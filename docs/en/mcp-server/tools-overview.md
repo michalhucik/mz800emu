@@ -366,9 +366,19 @@ Optional deadline in emulated time, at most one of:
 - `deadline_ms` (int, 1..86400000) - stop after N ms of emulated time
 - `deadline_ticks` (int) - stop after N GDG clock ticks
 
-The deadline is deterministic (emulated time, not wall clock); `ms` and
-`ticks` stop at the first emulation event point at or after the
-deadline, less than one frame late. The stop has the reason
+The deadline is deterministic (emulated time, not wall clock).
+`frames` stops when the N-th frame boundary is reached: the instruction
+during which the frame ended completes and the emulator stops before the
+next one (like `emu_run` with `frames`). `ms` and `ticks` are checked only
+at the emulation event points (normally several per scan line) and stop at
+the first check at or after the deadline. A CPU that keeps waiting for
+VRAM can leave no such point until the end of the frame; the stop then
+comes only after the instruction during which that frame ended, which
+can be more than one frame late (measured on the MZ-1500 while waiting for
+a PCG plane: about 50 us beyond a whole frame, for example 719 or 723 GDG
+ticks depending on the starting phase; this is not a guaranteed maximum). For
+an exact point in time use `emu_run_until_tstate` with `target_ticks`. The
+stop has the reason
 `"deadline"`, the reply carries `deadline_ticks`. A deadline holds until
 the next pause and survives a machine reset during the run. Wait for
 the stop with `emu_wait_stop`.
@@ -417,11 +427,13 @@ If `frames` exceeds the limit, the tool returns an error.
 completed, not immediately after unpause. The emulator stops ITSELF
 deterministically exactly at the N-th frame boundary (emu-side
 frame-bounded stop), not via an asynchronous pause from the dispatch
-thread. Running the same number of frames from the same state is therefore
-bit-reproducible - important when tracing timing-sensitive programs. For
-PAL (= 50 Hz) `emu_run(frames=100)` blocks for ~2 s; for NTSC (= 60 Hz)
-~1.67 s. When a breakpoint or a pause stops the run earlier, the tool
-returns as soon as the emulator stops, and the stop is already in
+thread: the instruction during which the N-th frame ended completes and
+the emulator stops before the next one. Running the same number of
+frames from the same state is therefore bit-reproducible - important
+when tracing timing-sensitive programs. For PAL (= 50 Hz)
+`emu_run(frames=100)` blocks for ~2 s; for NTSC (= 60 Hz) ~1.67 s. When
+a breakpoint or a pause stops the run earlier, the tool returns as soon
+as the emulator stops, and the stop is already in
 `emu_get_stop_history`.
 
 Response contains:

@@ -361,11 +361,19 @@ v emulovaném čase, nejvýš jeden z:
 - `deadline_ms` (int, 1..86400000) - zastav po N ms emulovaného času
 - `deadline_ticks` (int) - zastav po N taktech GDG
 
-Deadline je deterministický (emulovaný čas, ne čas hostitele); `ms`
-a `ticks` zastaví v prvním bodě událostí emulace na nebo za deadlinem,
-méně než snímek pozdě. Zastavení má důvod `"deadline"`, odpověď nese
-`deadline_ticks`. Deadline platí do nejbližší pauzy a přežije reset
-stroje během běhu. Na konec běhu se čeká přes `emu_wait_stop`.
+Deadline je deterministický (emulovaný čas, ne čas hostitele).
+`frames` zastaví po dosažení N-té hranice snímku: doběhne instrukce, během
+níž snímek skončil, a emulátor stojí před další (stejně jako `emu_run`
+s `frames`). `ms` a `ticks` se kontrolují jen v bodech událostí emulace
+(běžně několik za řádek) a zastaví v první kontrole na nebo za deadlinem.
+Procesor, který neustále čeká u VRAM, nemusí do konce snímku žádný takový
+bod nechat; zastavení pak přijde až po instrukci, během níž tento snímek
+skončil, tedy i víc než snímek pozdě (změřeno na MZ-1500 při čekání u roviny
+PCG: asi o 50 us přes celý snímek, podle počáteční fáze například o 719
+nebo 723 taktů GDG; není to zaručené maximum). Přesný okamžik dá
+`emu_run_until_tstate` s `target_ticks`. Zastavení má důvod `"deadline"`,
+odpověď nese `deadline_ticks`. Deadline platí do nejbližší pauzy a přežije
+reset stroje během běhu. Na konec běhu se čeká přes `emu_wait_stop`.
 
 ### `emu_wait_stop`
 
@@ -409,7 +417,8 @@ Pokud `frames` přesáhne limit, tool vrátí chybu.
 **Blokující sémantika:** Tool se vrátí až po skončení N framů, ne hned po
 unpause. Emulátor se zastaví SÁM deterministicky přesně na N-té frame
 hranici (emu-side frame-bounded stop), ne asynchronní pauzou z dispatch
-vlákna. Běh stejného počtu framů ze stejného stavu je proto bitově
+vlákna: doběhne instrukce, během níž N-tý snímek skončil, a emulátor stojí
+před další. Běh stejného počtu framů ze stejného stavu je proto bitově
 reprodukovatelný - důležité při trasování časově citlivých programů.
 Pro PAL frame=50 Hz znamená `emu_run(frames=100)` cca 2 s blokování,
 pro NTSC (60 Hz) cca 1.67 s. Když běh dřív zastaví breakpoint nebo pauza,

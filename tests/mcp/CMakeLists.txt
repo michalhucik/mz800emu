@@ -2276,6 +2276,29 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # Test 7g: run(frames) a deadline přesně i při čekání u VRAM (pipe)
+    # -----------------------------------------------------------
+    # Regrese: procesor, který neustále čeká u VRAM (MZ-1500: LDIR do
+    # roviny PCG, jako mazání PCG po startu), zpracoval konec snímku
+    # uvnitř instrukce a per-event blok s kontrolou cíle run(frames)
+    # a drainem dbgapi se nespustil asi 10 snímků; run(frames=1) doběhl
+    # 10 až 11 snímků. Pro všechny nalezené binárky: 20x run(1), 3x run(7)
+    # a deadline frames=5 přesně. Bez binárek 77 (SKIP).
+    add_test(
+        NAME    mcp_run_frames_vram_wait
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_run_frames_vram_wait.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_run_frames_vram_wait PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_run_frames_vram_wait "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # Test 7b: omezená odpověď MCP při zaseknutém emu vlákně
     # -----------------------------------------------------------
     # Testovací háček (proměnné prostředí MZ800EMU_TEST_STALL_*) zasekne

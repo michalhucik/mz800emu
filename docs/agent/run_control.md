@@ -79,9 +79,20 @@ of `deadline_frames`, `deadline_ms`, `deadline_ticks`:
   PAL, 60 on NTSC), not with the crystal the emulator plays at (50.036 and
   59.923 frames per second of real time); it is part of the deterministic
   emulated time.
-- `deadline_frames` stops exactly at the N-th frame boundary.
-  `deadline_ms` / `deadline_ticks` stop at the first emulation event
-  point at or after the deadline, less than one frame late.
+- `deadline_frames` (like `emu_run(frames=N)`) stops when the N-th frame
+  boundary is reached: the instruction during which the frame ended
+  completes and the emulator stops before the next one.
+- `deadline_ms` / `deadline_ticks` are checked only at the emulation event
+  points (normally several per scan line) and stop at the first check at
+  or after the deadline. A CPU that keeps waiting for video memory can
+  leave no such point until the end of the frame; the stop then comes
+  only after the instruction during which that frame ended, which can
+  be more than one frame late (measured on the MZ-1500 while
+  the CPU waits for a PCG plane: about 50 us beyond a whole frame, for
+  example 719 or 723 GDG ticks depending on the starting phase; this is
+  not a guaranteed maximum). For an exact point in time use
+  `emu_run_until_tstate(target_ticks=...)`, which stops at the start of
+  the first instruction at or after the target.
 - A deadline holds until the next pause, then it is gone. A reset of the
   machine during the run does not cancel it (the GDG clock counter keeps
   counting over a reset).

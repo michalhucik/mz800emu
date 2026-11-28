@@ -1371,11 +1371,15 @@ async def emu_resume(deadline_frames: int | None = None,
     ``emu_wait_stop(run_seq)``; the stop also sends the event ``paused``.
 
     A deadline limits the run in emulated time (not wall clock) and is
-    deterministic: ``deadline_frames`` stops exactly at the N-th frame
-    boundary, ``deadline_ms`` / ``deadline_ticks`` stop at the first
-    emulation event point at or after the deadline (less than one frame
-    late). The stop has the reason ``"deadline"``. A deadline holds until
-    the next pause. Give at most one of the three.
+    deterministic: ``deadline_frames`` stops when the N-th frame boundary
+    is reached (the instruction during which the frame ended completes).
+    ``deadline_ms`` / ``deadline_ticks`` are checked only at emulation
+    event points and stop at the first check at or after the deadline;
+    while the CPU keeps waiting for VRAM that can be more than one frame
+    late (MZ-1500, PCG plane: up to about 720 GDG ticks beyond a whole
+    frame). For an exact point in time use ``emu_run_until_tstate`` with
+    ``target_ticks``. The stop has the reason ``"deadline"``. A deadline
+    holds until the next pause. Give at most one of the three.
 
     Args:
         deadline_frames: stop after N frame boundaries (1..1000000).
@@ -1692,7 +1696,9 @@ async def emu_run(frames: int) -> str:
 
     Blocking semantics: the emulator stops itself DETERMINISTICALLY
     exactly at the N-th frame boundary (emu-side frame-bounded stop),
-    not via an asynchronous pause from the dispatch thread. Running the
+    not via an asynchronous pause from the dispatch thread: the
+    instruction during which the N-th frame ended completes and the
+    emulator stops before the next one. Running the
     same number of frames from the same state is therefore bit-reproducible
     - important when tracing timing-sensitive programs.
 

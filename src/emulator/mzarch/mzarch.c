@@ -195,6 +195,12 @@ static inline void mzarch_main_event_callback_20ms(unsigned event_ticks)
  * a emulace pak ~240 s zpracovávala události bez provádění instrukcí,
  * další port I/O příkaz v tom okně zablokoval celé MCP.
  *
+ * Pokud konec snímku zpracuje insideop rozpracované instrukce, insideop
+ * vynutí per-event blok hned za touto instrukcí (událost MZEVENT_BREAK_*
+ * s takty 0, viz mzarch_main_insideop()). Bez toho by per-frame body
+ * čekaly na první událost mimo insideop; procesor, který neustále čeká
+ * u VRAM, by je odložil o mnoho snímků.
+ *
  * Pokud konec snímku zpracuje insideop příkazu vykonaného v paused smyčce
  * (port I/O těsně před koncem snímku), příznak zůstane nastavený a Freeze
  * Bytes tohoto snímku se uplatní až po rozběhu emulace (první průchod
@@ -663,10 +669,21 @@ static inline void mzarch_sync_ctc0_and_cmt(unsigned instruction_ticks)
  * druhu přístupu) a zpracuje události, které do té chvíle nastaly (i konec
  * snímku). Per-event blok hlavní smyčky pak vynutí hned za instrukcí
  * (událost s takty 0), když čeká přerušení, pauza nebo krok debuggeru,
- * nebo bod B_f záznamu vstupů (s_mzarch_replay_due). Bez vynucení by B_f
+ * bod B_f záznamu vstupů (s_mzarch_replay_due) nebo per-frame body
+ * debuggeru po konci snímku (s_mzarch_frame_done_hooks_due). Bez vynucení by B_f
  * proběhl až s další naplánovanou událostí a pauza vzniklá v callbacku
  * konce snímku (např. --exit-after-frames) by ho posunula jen při záznamu,
  * ne při přehrávání: rozdílný stav v posledním hashi (změřeno).
+ *
+ * Per-frame body debuggeru (drain fronty dbgapi, kontrola cíle run(frames)
+ * a deadline, Freeze Bytes, sekvence vstupu MCP) běží jen v per-event bloku.
+ * Bez vynucení by čekaly na první událost, která připadne mimo insideop.
+ * Procesor, který neustále čeká u VRAM, ale zpracuje každou událost GDG
+ * uvnitř instrukce: na MZ-1500 při mazání roviny PCG instrukcí LDIR (každý
+ * zápis čeká do konce okna řádku) se per-event blok nespustil asi 10 snímků
+ * a run(frames=50) po startu doběhl 55 až 58 snímků (změřeno na c6097ebd,
+ * emu-experiments cmthack-frames). Vynucení emulovaný stroj nemění, jen
+ * přesune per-frame body na první hranici instrukcí po konci snímku.
  *
  * @param insideop Druh přístupu (určuje čekací stavy).
  * @pre Emu vlákno uvnitř instrukce (callback přístupu CPU).
@@ -844,7 +861,8 @@ static inline void mzarch_main_insideop(const en_INSIDEOP insideop)
         MZ800_MAIN_SET_EVENT(MZEVENT_BREAK_MZARCH_INTERRUPT, 0);
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     }
-    else if ((EMULATOR_TEST_PAUSED) || (TEST_DEBUGGER_STEP_CALL) || (s_mzarch_replay_due))
+    else if ((EMULATOR_TEST_PAUSED) || (TEST_DEBUGGER_STEP_CALL) || (s_mzarch_replay_due)
+             || (s_mzarch_frame_done_hooks_due))
     {
 #else
     }
@@ -2015,8 +2033,8 @@ void mzarch_main(void)
              * I/O a zápisy do paměti z příkazů nemohou zpracovat konec snímku
              * podruhé. Kontrola je v per-event bloku, ne v per-instruction
              * hot path. Pokud konec snímku zpracovala insideop uvnitř
-             * instrukce, provede se drain v nejbližším dalším průchodu tímto
-             * blokem (nejpozději s další událostí). Před
+             * instrukce, insideop vynutí průchod tímto blokem hned za
+             * instrukcí (s_mzarch_frame_done_hooks_due). Před
              * mzarch_main_process_interrupt(), aby IRQ/NMI inject a změny
              * registrů z příkazů viděla obsluha přerušení ihned, stejně jako
              * při drainu v callbacku. */
