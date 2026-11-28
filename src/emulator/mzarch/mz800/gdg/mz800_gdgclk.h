@@ -47,12 +47,14 @@ extern "C"
  * Podle krystalu: zvukový výstup a tempo
  * emulace (živý zvuk, termíny bez zvukového zařízení), zachycení zvuku
  * (reference.wav, sdl.wav, časy v CSV) a výpisy v Hz a sekundách
- * převádějí takty na skutečný čas přes GDGCLK_REAL_TICKS_PER_SEC (gdgclk.h).
- * Zatím podle jmenovitého taktu GDGCLK_BASE: kazeta (převod času pásky na
- * takty) a video záznam AVI (celočíselná snímková frekvence, v emulačním
- * čase pevný počet vzorků na snímek; záznam podle reality bere zvuk ze
- * zvukového výstupu, tedy podle krystalu, obraz vzorkuje 50 / 60 ticky za
- * sekundu).
+ * převádějí takty na skutečný čas přes GDGCLK_REAL_TICKS_PER_SEC (gdgclk.h);
+ * kazeta převádí čas pásky na takty přes CMT_TICKS_PER_SEC
+ * (hw-generic/cmt/cmt_clock.h, = GDGCLK_REAL_TICKS_PER_SEC; meze nahrávání
+ * v sekundách zůstávají jmenovité).
+ * Zatím podle jmenovitého taktu GDGCLK_BASE: video záznam AVI (celočíselná
+ * snímková frekvence, v emulačním čase pevný počet vzorků na snímek; záznam
+ * podle reality bere zvuk ze zvukového výstupu, tedy podle krystalu, obraz
+ * vzorkuje 50 / 60 ticky za sekundu).
  *
  * | Signál        | Skutečný počítač | Jmenovitý takt (GDGCLK_BASE) |
  * |---------------|------------------|------------------------------|
@@ -75,8 +77,9 @@ extern "C"
  * @brief Jmenovitý takt GDG v Hz: emulované takty za jmenovitou sekundu, 1136 * 312 * 50 = 17 721 600.
  *
  * Vázaný na celý počet snímků za sekundu, ne na krystal; patří
- * k determinismu stroje (časové konstanty v taktech, kazeta, replay,
- * video záznam). Pro převod na skutečný čas se nepoužívá (viz popis souboru).
+ * k determinismu stroje (časové konstanty v taktech, meze nahrávání kazety
+ * v sekundách, replay, video záznam). Pro převod na skutečný čas ani pro
+ * převod času pásky na takty se nepoužívá (viz popis souboru).
  */
 #define GDGCLK_BASE (VIDEO_SCREEN_TICKS * VIDEO_SCREENS_PER_SEC)
 

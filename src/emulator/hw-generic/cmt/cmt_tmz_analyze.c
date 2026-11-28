@@ -383,6 +383,7 @@ static int an_build_format_block ( const st_MZF *mzf, const st_AN_SOURCE *src, u
             nb = cmttmz_build_mzf_block ( &mzf->header, mzf->body, fsize, CMTSPEED_2_1_CPM, NULL, pause_ms );
             if ( nb && sp ) {
                 sp->origin = CMTTMZ_SPEED_ORIGIN_FIXED;
+                sp->emu_built = 1;
                 sp->speed = CMTSPEED_2_1_CPM;
                 sp->pause_ms = pause_ms;
             }
@@ -873,6 +874,7 @@ static void an_build_opts ( st_CMTTMZ_IMPORT_OPTS *opts ) {
 static void an_file_speed ( const st_CMTTMZ_IMPORT_OPTS *opts, uint16_t pause_ms, st_CMTTMZ_BLOCK_SPEED *sp ) {
     memset ( sp, 0, sizeof ( *sp ) );
     sp->origin = CMTTMZ_SPEED_ORIGIN_DEFAULT;
+    sp->emu_built = 1;
     sp->speed = opts->default_speed;
     if ( cmtspeed_is_custom ( opts->default_speed ) ) sp->pulses = opts->custom_pulses;
     sp->pause_ms = pause_ms;

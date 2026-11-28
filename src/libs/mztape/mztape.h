@@ -1,7 +1,7 @@
 /**
  * @file   mztape.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.4.0
+ * @version 2.5.0
  * @brief  Veřejné API knihovny mztape — konverze MZF souborů na CMT audio streamy.
  *
  * Definuje typy, enumy, struktury a funkce pro práci s kazetovým záznamem
@@ -16,6 +16,8 @@
  *   jako záložní sada bitstreamu.
  * - 2026-11-09: kontrola rychlosti v bitstreamu (2.3.1)
  * - 2026-11-10: mztape_get_format() - definice formátové varianty jen pro čtení (2.4.0)
+ * - 2026-11-28: sady Intercopy a cmt.com v sekundách skutečného MZ-800 (takty / 17 734 475,
+ *   dřív / 17 721 600): o 0,073 % kratší, při 17 734 475 Hz tytéž takty (2.5.0)
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -417,7 +419,7 @@ extern "C" {
     extern void mztape_set_error_callback ( mztape_error_cb cb );
 
     /** @brief Verze knihovny mztape. */
-#define MZTAPE_VERSION "2.4.0"
+#define MZTAPE_VERSION "2.5.0"
 
     /**
      * @brief Vrátí řetězec s verzí knihovny mztape.

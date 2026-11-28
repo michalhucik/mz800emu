@@ -132,6 +132,8 @@ extern "C" {
 #include "hw-generic/pio8255/pio8255.h"
 #include "hw-generic/gdg/gdg.h"
 #include "hw-generic/gdg/gdgclk.h"
+#include "hw-generic/cmt/cmt_clock.h"
+#include "hw-generic/cmt/cmt_tmz_record.h"
 #include "hw-generic/memory/rom.h"
 #include "snapshot/snapshot_request.h"
 #include "debugger/png_encode.h"
@@ -317,13 +319,13 @@ static void add_mzf(st_TZX_FILE *f, const char *name, uint8_t ftype, uint16_t fs
     tmz_block_free(b);
 }
 
-/** @brief Přidá surový blok 0x18 (CSW, GDGCLK_BASE / 2 jako záznam emulátoru) s n pulzy délky 200 vzorků. */
+/** @brief Přidá surový blok 0x18 (CSW, CMTTMZ_REC_RAW_RATE jako záznam emulátoru) s n pulzy délky 200 vzorků. */
 static void add_raw(st_TZX_FILE *f, uint32_t n)
 {
     uint32_t *p = (uint32_t *)malloc(n * sizeof(uint32_t));
     for (uint32_t i = 0; i < n; i++) p[i] = 200;
     st_TZX_BLOCK b;
-    TEST_ASSERT_EQUAL_INT(TZX_OK, tzx_block_create_csw_recording(GDGCLK_BASE / 2, 1000, p, n, &b));
+    TEST_ASSERT_EQUAL_INT(TZX_OK, tzx_block_create_csw_recording(CMTTMZ_REC_RAW_RATE, 1000, p, n, &b));
     free(p);
     TEST_ASSERT_EQUAL_INT(TZX_OK, tzx_file_append_block(f, &b));
 }
@@ -673,11 +675,11 @@ void test_view_mzt_stop_play_pause(void)
     TEST_ASSERT_FALSE_MESSAGE(v.motor_known, "the core does not model the motor in STOP");
     TEST_ASSERT_TRUE(v.direct_block_loadable);
 
-    /* PLAY: 2 s v prvním bloku */
+    /* PLAY: 2 s v prvním bloku (čas pásky podle krystalu) */
     device_state_lock();
     cmt_play();
     device_state_unlock();
-    advance_ticks(2ull * GDGCLK_BASE);
+    advance_ticks(2ull * CMT_TICKS_PER_SEC);
     fill(&v);
     TEST_ASSERT_EQUAL_INT(CMT_VIEW_STATE_PLAY, v.state);
     TEST_ASSERT_FALSE(v.paused);
@@ -1286,11 +1288,11 @@ static void expect_cheap_equals_stream(int id, const char *what)
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmttmz_test_length_paths(id, &ck, &cs, &sk, &ss));
     device_state_unlock();
     fprintf(stderr, "lengths: block %d (%s): cheap %.9f s, stream %.9f s, diff %.3f samples\n", id, what, cs, ss,
-            (cs - ss) * (double)GDGCLK_BASE);
+            (cs - ss) * (double)CMT_STREAM_RATE);
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, ck, what);
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, sk, what);
     TEST_ASSERT_TRUE_MESSAGE(ss > 0.0, what);
-    TEST_ASSERT_DOUBLE_WITHIN_MESSAGE(1.0 / (double)GDGCLK_BASE, ss, cs, what);
+    TEST_ASSERT_DOUBLE_WITHIN_MESSAGE(1.0 / (double)CMT_STREAM_RATE, ss, cs, what);
 }
 
 /* Bloky TZX 0x10 až 0x14, 0x18 a 0x20: levná délka (bez streamu) = délka streamu do 1 vzorku. */
@@ -1342,7 +1344,7 @@ void test_lengths_cheap_tzx_blocks(void)
     put24(buf + 0x07, 33);
     memcpy(buf + 0x0A, data, 33);
     add_raw_block(f, TZX_BLOCK_ID_PURE_DATA, buf, 0x0A + 33);
-    /* 0x18: 44 100 Hz (poměr k GDGCLK_BASE není celý), délky přes 255 (32bitový únik), pauza 250 ms */
+    /* 0x18: 44 100 Hz (poměr k CMT_STREAM_RATE není celý), délky přes 255 (32bitový únik), pauza 250 ms */
     {
         uint32_t p[600];
         for (int i = 0; i < 600; i++) p[i] = (uint32_t)(7 + (i * 37) % 300);
@@ -1383,14 +1385,14 @@ void test_lengths_cheap_tzx_blocks(void)
 void test_lengths_cheap_recorded_raw_block(void)
 {
     open_tape(make_two_block_mzt());
-    /* jako cmttmz_rec_build_raw(): frekvence GDGCLK_BASE / 2, pauza 0, první pulz 1 vzorek */
+    /* jako cmttmz_rec_build_raw(): frekvence CMTTMZ_REC_RAW_RATE, pauza 0, první pulz 1 vzorek */
     uint32_t n = 20000;
     uint32_t *p = (uint32_t *)malloc(n * sizeof(uint32_t));
     p[0] = 1;
     for (uint32_t i = 1; i < n; i++) p[i] = 3000u + (i * 131u) % 9000u;
     p[n / 2] = 300000u; /* dlouhý pulz přes 32bitový únik */
     st_TZX_BLOCK b;
-    TEST_ASSERT_EQUAL_INT(TZX_OK, tzx_block_create_csw_recording(GDGCLK_BASE / 2, 0, p, n, &b));
+    TEST_ASSERT_EQUAL_INT(TZX_OK, tzx_block_create_csw_recording(CMTTMZ_REC_RAW_RATE, 0, p, n, &b));
     free(p);
     /* surový blok: záznam rychlosti nulový (ORIGIN_NONE), jako cmt_record_finish() */
     st_CMTTMZ_BLOCK_SPEED sp;

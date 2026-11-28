@@ -1031,6 +1031,7 @@ int cmt_direct_save_mzf(const st_MZF *mzf, int *block_id)
         st_CMTTMZ_BLOCK_SPEED speed;
         memset(&speed, 0, sizeof(speed));
         speed.origin = CMTTMZ_SPEED_ORIGIN_DEFAULT;
+        speed.emu_built = 1;
         speed.speed = opts.default_speed;
         if (cmtspeed_is_custom(opts.default_speed))
             speed.pulses = opts.custom_pulses;
@@ -1129,9 +1130,10 @@ int cmt_new_tape(void)
  * @brief Zapíše záznam z bufferu hran do WAV CMT_RECORD_WAV_RATE Hz.
  *
  * Úseky se převedou na vzorky kumulativně: konec úseku i =
- * round ( součet taktů 0 .. i * CMT_RECORD_WAV_RATE / GDGCLK_BASE ), takže
+ * round ( součet taktů 0 .. i * CMT_RECORD_WAV_RATE / CMT_TICKS_PER_SEC ), takže
  * se zaokrouhlovací chyba nesčítá (dříve se zaokrouhloval každý úsek
- * zvlášť). Úsek kratší než půl vzorku nedá žádný vzorek. Úroveň vzorku
+ * zvlášť); takty se převádějí na čas podle krystalu (cmt_clock.h).
+ * Úsek kratší než půl vzorku nedá žádný vzorek. Úroveň vzorku
  * je úroveň PC1 (vstream s normální polaritou jako dřívější nahrávání do
  * WAV). Doba před první hranou se nezapisuje.
  *
@@ -1159,7 +1161,7 @@ static int cmt_record_write_wav(const char *path)
     for (uint32_t i = 0; ok && i < rec->count; i++)
     {
         cum += rec->ticks[i];
-        uint64_t end = (cum * CMT_RECORD_WAV_RATE + GDGCLK_BASE / 2) / GDGCLK_BASE;
+        uint64_t end = (cum * CMT_RECORD_WAV_RATE + CMT_TICKS_PER_SEC / 2) / CMT_TICKS_PER_SEC;
         if (end > prev)
         {
             int level = (rec->first_level ^ (int)(i & 1u)) & 1;
@@ -1232,6 +1234,7 @@ static void cmt_record_finish(void)
                 if (info[i].kind != CMTTMZ_REC_BLOCK_MZF)
                     continue; /* surový blok: ORIGIN_NONE, rychlost ze souboru */
                 speeds[i].origin = CMTTMZ_SPEED_ORIGIN_DEFAULT;
+                speeds[i].emu_built = 1;
                 speeds[i].speed = opts.default_speed;
                 if (cmtspeed_is_custom(opts.default_speed))
                     speeds[i].pulses = opts.custom_pulses;
@@ -2588,10 +2591,10 @@ static void cmt_echo_play_walk(uint64_t now_ticks)
     if (!vs || !vs->rate || (now_ticks < g_cmt.start_time))
         return;
     /* stejný převod času na vzorky jako cmtext_block_get_output() */
-    uint64_t play_scans = round((double)(now_ticks - g_cmt.start_time) * vs->rate / GDGCLK_BASE);
+    uint64_t play_scans = round((double)(now_ticks - g_cmt.start_time) * vs->rate / CMT_TICKS_PER_SEC);
     /* úroveň na čtecí pozici (začátek bloku, po převinutí): echo se s ní srovná dřív než hrany */
     audio_cmt_echo_changed(vs->last_read_value != 0,
-                           g_cmt.start_time + (uint64_t)((double)vs->last_read_position_sample * GDGCLK_BASE / vs->rate));
+                           g_cmt.start_time + (uint64_t)((double)vs->last_read_position_sample * CMT_TICKS_PER_SEC / vs->rate));
     while (vs->last_read_position < vs->size)
     {
         int event_byte_length = 0;
@@ -2602,7 +2605,7 @@ static void cmt_echo_play_walk(uint64_t now_ticks)
         vs->last_read_position += event_byte_length;
         vs->last_read_position_sample = end;
         audio_cmt_echo_changed(vs->last_read_value != 0,
-                               g_cmt.start_time + (uint64_t)((double)end * GDGCLK_BASE / vs->rate));
+                               g_cmt.start_time + (uint64_t)((double)end * CMT_TICKS_PER_SEC / vs->rate));
     };
 }
 
@@ -2720,7 +2723,9 @@ void cmt_screen_done_period(void)
 
     /* Automatické ukončení záznamu: ticho při běžícím motoru (start_time
      * vylučuje dobu pauzy) po aspoň jedné hraně. Emulovaný čas, ne čas
-     * hostitele: stejné při přehrání záznamu vstupů i s CPU Boost. */
+     * hostitele: stejné při přehrání záznamu vstupů i s CPU Boost. Mez je
+     * v jmenovitých sekundách (GDGCLK_BASE), ne v čase pásky: nejde o signál
+     * pásky (cmt_clock.h). */
     if (CMT_TEST_RECORD && g_cmt.rec_autostop_s)
     {
         uint64_t last = 0;
@@ -2758,7 +2763,8 @@ void cmt_screen_done_period(void)
         else if (g_cmt.cpu_boost == CMT_CPU_BOOST_ENABLED)
         {
             /* Program 5 s nezapisuje -> MAX SPEED od boostu dočasně pryč,
-             * při další aktivitě zpět. Uživatelskou MAX SPEED nemění. */
+             * při další aktivitě zpět. Uživatelskou MAX SPEED nemění.
+             * 5 jmenovitých sekund (GDGCLK_BASE), ne čas pásky (cmt_clock.h). */
             if ((gdg_get_total_ticks() - g_cmt.recording_last_event) > (5 * GDGCLK_BASE))
             {
                 emulator_max_speed_boost(false);
@@ -2844,25 +2850,25 @@ void cmt_echo_set(int echo)
 }
 
 /**
- * @brief Délka streamu bloku v taktech GDGCLK_BASE.
+ * @brief Délka streamu bloku v taktech GDG.
  *
  * @param block Blok (nesmí být NULL, se streamem).
- * @return round ( počet vzorků * GDGCLK_BASE / frekvence ); u vstreamu
- *         s frekvencí GDGCLK_BASE přímo počet vzorků.
+ * @return round ( počet vzorků * CMT_TICKS_PER_SEC / frekvence ); u vstreamu
+ *         s frekvencí CMT_STREAM_RATE přímo počet vzorků.
  */
 static uint64_t cmt_block_length_ticks(st_CMTEXT_BLOCK *block)
 {
     uint32_t rate = cmtext_block_get_rate(block);
     uint64_t scans = cmtext_block_get_count_scans(block);
-    if (rate == GDGCLK_BASE)
+    if (rate == CMT_STREAM_RATE)
         return scans;
     if (!rate)
         return 0;
-    return (uint64_t)llround((double)scans * GDGCLK_BASE / rate);
+    return (uint64_t)llround((double)scans * CMT_TICKS_PER_SEC / rate);
 }
 
 /**
- * @brief Pozice pásky: otevřený blok a takty GDGCLK_BASE od začátku jeho streamu.
+ * @brief Pozice pásky: otevřený blok a takty GDG od začátku jeho streamu.
  *
  * Pozici nese dosavadní časová základna transportu, žádné další počítadlo:
  * - STOP: st_CMTEXT_BLOCK::start_gdgticks (odkud začne příští PLAY;
@@ -2875,7 +2881,7 @@ static uint64_t cmt_block_length_ticks(st_CMTEXT_BLOCK *block)
  * Bez vedlejších efektů a bez výpisu.
  *
  * @param[out] block_id Číslo otevřeného bloku (index v souboru pásky).
- * @param[out] ticks_in_block Pozice v taktech GDGCLK_BASE.
+ * @param[out] ticks_in_block Pozice v taktech GDG (CMT_TICKS_PER_SEC za sekundu).
  * @return EXIT_SUCCESS; EXIT_FAILURE bez pásky, bez otevřeného bloku,
  *         u pásky jiného rozšíření než cmt_tmz, při nahrávání nebo
  *         s NULL parametrem (výstupy se pak nemění).
@@ -2955,7 +2961,7 @@ int cmt_tape_get_ui_position(int *block_id, double *pos_s)
         uint64_t now = gdg_get_total_ticks();
         ticks = (now > g_cmt.start_time) ? (now - g_cmt.start_time) : 0;
     };
-    double pos = (double)ticks / (double)GDGCLK_BASE;
+    double pos = (double)ticks / (double)CMT_TICKS_PER_SEC;
     st_CMTTMZ_BLOCK_UI bui;
     if ((EXIT_SUCCESS == cmttmz_get_block_ui(id, &bui)) && (bui.length_state == CMTTMZ_LENGTH_KNOWN) && (pos > bui.length_s))
         pos = bui.length_s;
@@ -2983,14 +2989,14 @@ int cmt_record_get_progress(double *time_s, uint32_t *pulses)
         ticks = (now > g_cmt.start_time) ? (now - g_cmt.start_time) : 0;
     };
     if (time_s)
-        *time_s = (double)ticks / (double)GDGCLK_BASE;
+        *time_s = (double)ticks / (double)CMT_TICKS_PER_SEC;
     if (pulses)
         *pulses = cmttmz_rec_get()->count / 2u;
     return EXIT_SUCCESS;
 }
 
 /**
- * @brief Nastaví pozici pásky: blok a takty GDGCLK_BASE od začátku jeho streamu.
+ * @brief Nastaví pozici pásky: blok a takty GDG od začátku jeho streamu.
  *
  * Jiný blok než otevřený se otevře přímo (cmttmz_seek_block(): player se
  * přestaví na blok s prázdnými zásobníky a výchozí úrovní signálu, jako
@@ -3014,7 +3020,7 @@ int cmt_record_get_progress(double *time_s, uint32_t *pulses)
  * převine na začátek.
  *
  * @param block_id Index bloku v souboru pásky.
- * @param ticks_in_block Pozice v taktech GDGCLK_BASE.
+ * @param ticks_in_block Pozice v taktech GDG (CMT_TICKS_PER_SEC za sekundu).
  * @return EXIT_SUCCESS; EXIT_FAILURE bez pásky, u pásky jiného rozšíření,
  *         při nahrávání, při PLAY bez pauzy, pro blok mimo rozsah, blok
  *         CONTROL nebo blok, který se přeskakuje (pak se nic nemění).

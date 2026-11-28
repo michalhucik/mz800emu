@@ -97,6 +97,10 @@
 #include "libs/tmz/tmz_blocks.h"
 #include "libs/tmz/tmz_player.h"
 #include "libs/tmz/tmz_mzt.h"
+#include "libs/tmz/tmz_mzfile.h"
+#include "libs/tmz/tmz_part_fm.h"
+#include "libs/tmz/tmz_tlv.h"
+#include "libs/tmz/tmz_profile.h"
 #include "libs/mzcmt_fm/mzcmt_fm.h"
 #include "libs/generic_driver/generic_driver.h"
 #include "libs/generic_driver/memory_driver.h"
@@ -107,6 +111,7 @@
 #include "libs/cmtspeed/cmtspeed.h"
 #include "libs/cmt_stream/cmt_stream.h"
 #include "hw-generic/gdg/gdgclk.h"
+#include "cmt_clock.h"
 #include "baseui/baseui.h"
 
 #include "cmt.h"
@@ -532,6 +537,234 @@ static en_CMTTMZ_SPEED_KIND cmttmz_block_speed_kind ( int block_id ) {
 }
 
 
+/**
+ * @brief TIMEBASE profilu MZ800EMU-CMT ve verzích před převodem kazety na krystal (Hz).
+ *
+ * Jmenovitý takt GDG MZ-800 (1136 x 312 x 50) na všech sestaveních; bloky
+ * sestavené emulátorem z MZF ho měly do vydání TapeMZ 1.1.0. Jen pro
+ * cmttmz_legacy_emu_cmt_block().
+ */
+#define CMTTMZ_LEGACY_EMU_CMT_TIMEBASE 17721600u
+
+
+/**
+ * @brief Přečte PROFILE_ARGS z blokových TLV naparsovaného bloku 0x46.
+ * @param mf Naparsovaný blok. @param[out] args Parametry (při neúspěchu výchozí).
+ * @return 1 = přečteno, 0 = chybí nebo nejdou přečíst.
+ */
+static int cmttmz_mzfile_args ( const st_TMZ_MZFILE *mf, st_TMZ_PROFILE_ARGS *args ) {
+    tmz_profile_args_init ( args );
+    st_TMZ_TLV_ITER it;
+    st_TMZ_TLV t;
+    tmz_tlv_iter_init ( &it, mf->block_tlv, mf->block_tlv_length );
+    while ( tmz_tlv_iter_next ( &it, &t ) == 1 ) {
+        if ( t.tag != TMZ_TAG_PROFILE_ARGS ) continue;
+        return tmz_profile_args_parse ( ( const char* ) t.value, t.length, args ) == EXIT_SUCCESS;
+    }
+    return 0;
+}
+
+
+/**
+ * @brief Sestaví blok MZ800EMU-CMT tak, jak ho sestavila verze před převodem kazety na krystal.
+ *
+ * Vychází z bloku, který sestavil tento emulátor (TIMEBASE
+ * TMZ_PROFILE_MZ800EMU_CMT_TIMEBASE): části dostanou TIMEBASE
+ * CMTTMZ_LEGACY_EMU_CMT_TIMEBASE, vlastní pulzy z PROFILE_ARGS `cmtspeed`
+ * dřívější tiky round(µs / 10^6 * 17 721 600) (dnes round(µs / 10^6 *
+ * 17 734 475)) a nenulová pauza části dřívější (pause_ms * 17 721 600 + 500)
+ * / 1000. PULSES pevných sad (poměr rychlosti) zůstávají: TapeMZ 1.2.0 dává
+ * tytéž tiky jako 1.1.0 (test_tmz_profile). Ostatní parametry (tóny,
+ * tapemarky, data) jsou stejné.
+ *
+ * @param b Blok. @param def_tb Výchozí časová základna částí (takt CPU z bloku 0x43, jinak MZCMT_FM_DEFAULT_TIMEBASE).
+ * @return Nový blok (tmz_block_free()), nebo NULL, když blok není 0x46
+ *         MZ800EMU-CMT s TIMEBASE krystalu ve všech částech FM a čitelnými
+ *         PROFILE_ARGS, nebo při chybě alokace.
+ */
+static st_TZX_BLOCK* cmttmz_legacy_emu_cmt_block ( const st_TZX_BLOCK *b, uint32_t def_tb ) {
+    if ( b->id != TMZ_BLOCK_ID_MZ_FILE ) return NULL;
+    st_TMZ_MZFILE mf;
+    if ( tmz_mzfile_parse ( b, &mf ) != TZX_OK ) return NULL;
+    st_TMZ_PROFILE_ARGS args;
+    int ok = ( 0 == strcmp ( mf.profile_id, TMZ_PROFILE_ID_MZ800EMU_CMT ) ) && cmttmz_mzfile_args ( &mf, &args )
+             && ( mf.part_count > 0 );
+    int us = ok && args.cmtspeed[0] && args.cmtspeed[1] && args.cmtspeed[2] && args.cmtspeed[3];
+    st_TMZ_PART *parts = ok ? ( st_TMZ_PART* ) calloc ( mf.part_count, sizeof ( st_TMZ_PART ) ) : NULL;
+    st_TMZ_TLVBUF *bufs = ok ? ( st_TMZ_TLVBUF* ) calloc ( mf.part_count, sizeof ( st_TMZ_TLVBUF ) ) : NULL;
+    ok = ok && parts && bufs;
+    /* parametry FM mají pole kontextů, na zásobník emu vlákna je dávat nechceme */
+    static st_MZCMT_FM_PARAMS p;
+    uint32_t nbufs = 0;
+    for ( uint32_t i = 0; ok && i < mf.part_count; i++ ) {
+        st_TMZ_PART_COMMON c;
+        ok = ( mf.parts[i].family == TMZ_FAMILY_FM )
+             && ( tmz_part_fm_decode ( mf.parts[i].tlv, mf.parts[i].tlv_length, def_tb, &p, &c ) == TMZ_PART_OK )
+             && ( p.timebase == TMZ_PROFILE_MZ800EMU_CMT_TIMEBASE );
+        if ( !ok ) break;
+        p.timebase = CMTTMZ_LEGACY_EMU_CMT_TIMEBASE;
+        if ( us ) {
+            p.long_first = ( uint32_t ) round ( args.cmtspeed[0] / 1000000.0 * CMTTMZ_LEGACY_EMU_CMT_TIMEBASE );
+            p.long_second = ( uint32_t ) round ( args.cmtspeed[1] / 1000000.0 * CMTTMZ_LEGACY_EMU_CMT_TIMEBASE );
+            p.short_first = ( uint32_t ) round ( args.cmtspeed[2] / 1000000.0 * CMTTMZ_LEGACY_EMU_CMT_TIMEBASE );
+            p.short_second = ( uint32_t ) round ( args.cmtspeed[3] / 1000000.0 * CMTTMZ_LEGACY_EMU_CMT_TIMEBASE );
+        }
+        if ( p.pause ) {
+            uint64_t v = ( ( uint64_t ) args.pause_ms * CMTTMZ_LEGACY_EMU_CMT_TIMEBASE + 500u ) / 1000u;
+            ok = ( v <= UINT32_MAX );
+            p.pause = ( uint32_t ) v;
+        }
+        tmz_tlvbuf_init ( &bufs[i] );
+        nbufs = i + 1;
+        ok = ok && ( tmz_part_fm_encode ( &p, &c, def_tb, &bufs[i] ) == EXIT_SUCCESS );
+        parts[i] = mf.parts[i];
+        parts[i].tlv = bufs[i].data;
+        parts[i].tlv_length = bufs[i].length;
+    }
+    st_TZX_BLOCK *nb = NULL;
+    if ( ok ) {
+        st_TMZ_MZFILE mf2 = mf;
+        mf2.parts = parts;
+        nb = tmz_mzfile_create_block ( &mf2, NULL );
+    }
+    for ( uint32_t i = 0; bufs && i < nbufs; i++ ) tmz_tlvbuf_free ( &bufs[i] );
+    free ( bufs );
+    free ( parts );
+    tmz_mzfile_free ( &mf );
+    return nb;
+}
+
+
+/**
+ * @brief Čtečka běhů vstreamu: sousední eventy téže úrovně sloučí, nulové přeskočí.
+ *
+ * Vstream dělí běh delší než CMT_VSTREAM_MAX_EVENT na víc eventů téže
+ * úrovně; při různé frekvenci by se staré a nové dělení lišilo, proto se
+ * porovnávají sloučené běhy (jedna půlvlna nebo ticho = jeden běh).
+ *
+ * Invariant: have == 1 => samples > 0 (čekající event je první event
+ * dalšího běhu).
+ */
+typedef struct st_CMTTMZ_RUN_READER {
+    st_CMT_VSTREAM *v; /**< čtený vstream (vlastní ho volající) */
+    int have;          /**< 1 = samples a value nesou přečtený, ještě nevrácený event */
+    uint64_t samples;  /**< délka čekajícího eventu */
+    int value;         /**< úroveň čekajícího eventu */
+} st_CMTTMZ_RUN_READER;
+
+
+/**
+ * @brief Další sloučený běh.
+ * @param r Čtečka. @param[out] len Délka ve vzorcích. @param[out] value Úroveň.
+ * @return 1 = běh přečten, 0 = konec streamu (výstupy se nemění).
+ * @post Čtecí pozice vstreamu je za prvním eventem dalšího běhu.
+ */
+static int cmttmz_run_next ( st_CMTTMZ_RUN_READER *r, uint64_t *len, int *value ) {
+    uint64_t s = 0;
+    int v = 0;
+    while ( !r->have ) {
+        if ( cmt_vstream_read_pulse ( r->v, &s, &v ) != EXIT_SUCCESS ) return 0;
+        if ( !s ) continue;
+        r->have = 1;
+        r->samples = s;
+        r->value = v;
+    }
+    uint64_t total = r->samples;
+    int level = r->value;
+    r->have = 0;
+    while ( cmt_vstream_read_pulse ( r->v, &s, &v ) == EXIT_SUCCESS ) {
+        if ( !s ) continue;
+        if ( v == level ) {
+            total += s;
+            continue;
+        }
+        r->have = 1;
+        r->samples = s;
+        r->value = v;
+        break;
+    }
+    *len = total;
+    *value = level;
+    return 1;
+}
+
+
+/**
+ * @brief Přehraje jeden blok samostatně do vstreamu (stejná konfigurace jako přehrávání pásky).
+ * @param b Blok. @param rate Vzorkovací frekvence. @param cpu_clock Takt CPU z bloku 0x43 (0 = výchozí).
+ * @return Stream s vstreamem (cmt_stream_destroy()), nebo NULL, když blok signál nedá.
+ */
+static st_CMT_STREAM* cmttmz_play_alone ( const st_TZX_BLOCK *b, uint32_t rate, uint32_t cpu_clock ) {
+    st_TMZ_PLAYER_CONFIG cfg;
+    tmz_player_config_init ( &cfg );
+    cfg.sample_rate = rate;
+    cfg.stream_type = CMT_STREAM_TYPE_VSTREAM;
+    cfg.v1_convert = 1;
+    cfg.mz_cpu_clock = cpu_clock;
+    en_TMZ_PLAYER_ERROR perr = TMZ_PLAYER_OK;
+    st_CMT_STREAM *s = tmz_player_play_block ( b, &cfg, &perr );
+    if ( s && s->stream_type != CMT_STREAM_TYPE_VSTREAM ) {
+        cmt_stream_destroy ( s );
+        s = NULL;
+    }
+    return s;
+}
+
+
+int cmttmz_legacy_position ( int block_id, uint64_t old_ticks, uint32_t old_rate, uint64_t *new_ticks ) {
+    if ( !new_ticks || !old_rate || !g_cmttmz.file || block_id < 0 || ( uint32_t ) block_id >= g_cmttmz.file->block_count ) {
+        return EXIT_FAILURE;
+    }
+    const st_TZX_BLOCK *b = &g_cmttmz.file->blocks[block_id];
+    uint32_t cpu = cmttmz_cpu_clock_before ( ( uint32_t ) block_id );
+    uint32_t def_tb = cpu ? cpu : MZCMT_FM_DEFAULT_TIMEBASE;
+    /* stará reprezentace: blok MZ800EMU-CMT sestavený emulátorem starší verze
+     * sestavila se jmenovitou základnou, ostatní bloky hrála ze stejných dat */
+    st_TZX_BLOCK *legacy = g_cmttmz.speeds[block_id].emu_built ? cmttmz_legacy_emu_cmt_block ( b, def_tb ) : NULL;
+    st_CMT_STREAM *so = cmttmz_play_alone ( legacy ? legacy : b, old_rate, cpu );
+    if ( legacy ) tmz_block_free ( legacy );
+    st_CMT_STREAM *sn = so ? cmttmz_play_alone ( b, CMT_STREAM_RATE, cpu ) : NULL;
+    int ok = ( so && sn );
+    if ( ok ) {
+        st_CMTTMZ_RUN_READER ro = { so->str.vstream, 0, 0, 0 };
+        st_CMTTMZ_RUN_READER rn = { sn->str.vstream, 0, 0, 0 };
+        cmt_vstream_read_reset ( ro.v );
+        cmt_vstream_read_reset ( rn.v );
+        uint64_t a0 = 0, b0 = 0, la = 0, lb = 0;
+        int va = 0, vb = 0, found = 0;
+        for ( ;; ) {
+            int ha = cmttmz_run_next ( &ro, &la, &va );
+            int hb = cmttmz_run_next ( &rn, &lb, &vb );
+            if ( !ha || !hb ) {
+                /* za koncem starého streamu: zbytek poměrem frekvencí; nové má méně běhů: neshoda */
+                ok = !ha;
+                break;
+            }
+            if ( va != vb ) {
+                ok = 0;
+                break;
+            }
+            if ( old_ticks < a0 + la ) {
+                found = 1;
+                break;
+            }
+            a0 += la;
+            b0 += lb;
+        }
+        if ( ok && found ) {
+            /* stejný běh (půlvlna, ticho) a stejný poměrný díl jeho délky */
+            *new_ticks = b0 + ( uint64_t ) llround ( ( double ) ( old_ticks - a0 ) * ( double ) lb / ( double ) la );
+        } else if ( ok ) {
+            *new_ticks = b0 + ( uint64_t ) llround ( ( double ) ( old_ticks - a0 ) * ( double ) CMT_STREAM_RATE
+                                                     / ( double ) old_rate );
+        }
+    }
+    if ( so ) cmt_stream_destroy ( so );
+    if ( sn ) cmt_stream_destroy ( sn );
+    return ok ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+
 int cmttmz_block_speed_changeable ( int block_id, en_CMTSPEED cmtspeed ) {
     switch ( cmttmz_block_speed_kind ( block_id ) ) {
         case CMTTMZ_SPEED_KIND_MZF:
@@ -666,12 +899,13 @@ static void cmttmz_file_swap_block ( int block_id, st_TZX_BLOCK *nb, st_TZX_BLOC
 
 
 /**
- * @brief Zapíše do vedlejšího pole, jakou rychlostí je blok v souboru sestaven.
+ * @brief Zapíše do vedlejšího pole, jakou rychlostí je blok v souboru sestaven, a označí ho jako sestavený emulátorem (emu_built).
  * @param block_id Index bloku. @param speed Rychlost. @param pulses Pulzy (jen CMTSPEED_CUSTOM).
  */
 static void cmttmz_note_built_speed ( int block_id, en_CMTSPEED speed, const st_MZTAPE_PULSES_LENGTH *pulses ) {
     st_CMTTMZ_BLOCK_SPEED *sp = &g_cmttmz.speeds[block_id];
     sp->speed = speed;
+    sp->emu_built = 1;
     memset ( &sp->pulses, 0, sizeof ( sp->pulses ) );
     if ( cmtspeed_is_custom ( speed ) && pulses ) sp->pulses = *pulses;
 }
@@ -747,7 +981,7 @@ typedef enum en_CMTTMZ_STREAM_RESULT {
 /**
  * @brief Stav playeru pro přímé otevření bloku: blok block_id, prázdné zásobníky, výchozí úroveň.
  *
- * Config: vzorkovací frekvence GDGCLK_BASE (konstanta sestavení), vstream,
+ * Config: vzorkovací frekvence CMT_STREAM_RATE (krystal, konstanta sestavení), vstream,
  * převod bloků v1.0, takt CPU z posledního bloku 0x43 před blokem.
  *
  * @param[out] st Stav.
@@ -756,7 +990,7 @@ typedef enum en_CMTTMZ_STREAM_RESULT {
 static void cmttmz_player_init_at ( st_TMZ_PLAYER_STATE *st, uint32_t block_id ) {
     st_TMZ_PLAYER_CONFIG cfg;
     tmz_player_config_init ( &cfg );
-    cfg.sample_rate = GDGCLK_BASE;
+    cfg.sample_rate = CMT_STREAM_RATE;
     cfg.stream_type = CMT_STREAM_TYPE_VSTREAM;
     cfg.v1_convert = 1;
     cfg.mz_cpu_clock = cmttmz_cpu_clock_before ( block_id );
@@ -1608,7 +1842,7 @@ static void cmttmz_length_speed ( int i, en_CMTSPEED *speed, st_MZTAPE_PULSES_LE
 /** @brief Výsledek levného výpočtu délky bloku (cmttmz_length_cheap()). */
 typedef enum en_CMTTMZ_CHEAP {
     CMTTMZ_CHEAP_NONE = 0,  /**< levně spočítat nejde (blok MZ, přestavba jinou rychlostí, 0x15, chyba dat); zbývá stream */
-    CMTTMZ_CHEAP_KNOWN,     /**< délka spočítaná ve vzorcích GDGCLK_BASE */
+    CMTTMZ_CHEAP_KNOWN,     /**< délka spočítaná ve vzorcích CMT_STREAM_RATE */
     CMTTMZ_CHEAP_NO_SIGNAL, /**< blok signál nedá (0x20 s pauzou 0, player vrátí NULL bez chyby) */
 } en_CMTTMZ_CHEAP;
 
@@ -1619,13 +1853,13 @@ typedef enum en_CMTTMZ_CHEAP {
  * Generátor (tzx_add_pulse() v tzx.c) převádí T-states výrazem
  * tzx_tstates_to_samples() a dává nejméně 1 vzorek. Player pro bloky TZX
  * nechává takt TZX_DEFAULT_CPU_CLOCK (tmz_player_to_tzx_config()); výstup
- * má frekvenci GDGCLK_BASE jako stream přehrávání.
+ * má frekvenci CMT_STREAM_RATE jako stream přehrávání.
  *
  * @param tstates Délka pulzu v T-states.
  * @return Vzorky (>= 1).
  */
 static uint64_t cmttmz_tzx_pulse_samples ( uint32_t tstates ) {
-    uint32_t s = tzx_tstates_to_samples ( tstates, ( uint32_t ) GDGCLK_BASE, TZX_DEFAULT_CPU_CLOCK );
+    uint32_t s = tzx_tstates_to_samples ( tstates, CMT_STREAM_RATE, TZX_DEFAULT_CPU_CLOCK );
     return s ? s : 1;
 }
 
@@ -1641,7 +1875,7 @@ static uint64_t cmttmz_tzx_pulse_samples ( uint32_t tstates ) {
  */
 static uint64_t cmttmz_tzx_pause_samples ( uint16_t pause_ms ) {
     if ( pause_ms == 0 ) return 0;
-    uint32_t total = ( uint32_t ) ( ( double ) pause_ms * ( uint32_t ) GDGCLK_BASE / 1000.0 + 0.5 );
+    uint32_t total = ( uint32_t ) ( ( double ) pause_ms * CMT_STREAM_RATE / 1000.0 + 0.5 );
     return total ? total : 1;
 }
 
@@ -1681,7 +1915,7 @@ static uint64_t cmttmz_tzx_data_samples ( const uint8_t *data, uint32_t len, uin
  *
  * Stejný výpočet jako generátor knihovny (gen_csw_recording() v tzx.c):
  * konec k-tého pulzu je zaokrouhlený převod součtu prvních k délek
- * z frekvence záznamu na GDGCLK_BASE, pulz dostane nejméně 1 vzorek; za
+ * z frekvence záznamu na CMT_STREAM_RATE, pulz dostane nejméně 1 vzorek; za
  * pulzy pauza bloku. Platnost bloku (komprese, data, mez délky) ověřila
  * knihovna při vložení bloku (tzx_csw_recording_check() v
  * cmttmz_block_known_unplayable()); průchod tu jen nečte za koncem dat.
@@ -1691,7 +1925,7 @@ static uint64_t cmttmz_tzx_data_samples ( const uint8_t *data, uint32_t len, uin
  * @return 1 = spočítáno; 0 = data neodpovídají počtu pulzů (spočítat nejde).
  */
 static int cmttmz_csw_samples ( const st_TZX_CSW_RECORDING *p, uint64_t *samples ) {
-    const uint64_t dst = ( uint32_t ) GDGCLK_BASE;
+    const uint64_t dst = CMT_STREAM_RATE;
     const uint64_t src = p->sample_rate;
     if ( src == 0 || ( p->data_length && !p->data ) ) return 0;
     const uint8_t *d = p->data;
@@ -1720,7 +1954,7 @@ static int cmttmz_csw_samples ( const st_TZX_CSW_RECORDING *p, uint64_t *samples
 /**
  * @brief Délka bloku bez generování signálu: z parametrů bloku, nebo jedním průchodem dat 0x18.
  *
- * Počítá totéž, co by dal stream tmz_player_play_block() při GDGCLK_BASE
+ * Počítá totéž, co by dal stream tmz_player_play_block() při CMT_STREAM_RATE
  * (do 1 výstupního vzorku, ověřují testy proti streamu):
  * - 0x10: pilot TZX_PILOT_COUNT_HEADER / _DATA pulzů podle flag bajtu,
  *   dva synchronizační pulzy, datové bity, pauza;
@@ -1828,7 +2062,7 @@ static int cmttmz_length_try_cheap ( int i ) {
         inf->length_state = CMTTMZ_LENGTH_NO_SIGNAL;
         return 1;
     }
-    inf->length_s = ( double ) samples / ( double ) GDGCLK_BASE;
+    inf->length_s = ( double ) samples / ( double ) CMT_STREAM_RATE;
     cmttmz_length_speed ( i, &inf->length_speed, &inf->length_pulses );
     inf->length_state = CMTTMZ_LENGTH_KNOWN;
     return 1;
@@ -1870,7 +2104,7 @@ static en_CMTTMZ_LENGTH_STATE cmttmz_length_stream ( int i, double *len_s, int *
     }
     st_TMZ_PLAYER_CONFIG cfg;
     tmz_player_config_init ( &cfg );
-    cfg.sample_rate = GDGCLK_BASE;
+    cfg.sample_rate = CMT_STREAM_RATE;
     cfg.stream_type = CMT_STREAM_TYPE_VSTREAM;
     cfg.v1_convert = 1;
     cfg.mz_cpu_clock = cmttmz_cpu_clock_before ( ( uint32_t ) i );
@@ -1987,7 +2221,7 @@ int cmttmz_test_length_paths ( int block_id, int *cheap_known, double *cheap_s, 
     uint64_t samples = 0;
     en_CMTTMZ_CHEAP r = cmttmz_length_cheap ( block_id, &samples );
     *cheap_known = ( r == CMTTMZ_CHEAP_KNOWN ) ? 1 : ( ( r == CMTTMZ_CHEAP_NO_SIGNAL ) ? 0 : -1 );
-    *cheap_s = ( double ) samples / ( double ) GDGCLK_BASE;
+    *cheap_s = ( double ) samples / ( double ) CMT_STREAM_RATE;
     int unplayable = 0;
     *stream_known = ( CMTTMZ_LENGTH_KNOWN == cmttmz_length_stream ( block_id, stream_s, &unplayable ) ) ? 1 : 0;
     return EXIT_SUCCESS;
@@ -3936,6 +4170,14 @@ int cmttmz_save ( const char *path ) {
     g_free ( data );
 
     if ( rc == EXIT_SUCCESS ) {
+        /* původ dat bloků vůči novému souboru, jako by se právě otevřel: TMZ / TZX
+         * nese uložené bajty (starší verze je hraje tak, jak jsou), MZF / MZT
+         * import sestaví znovu profilem (emu_built pro převod starého snapshotu) */
+        int lossless = ext && ( !g_ascii_strcasecmp ( ext, "tmz" ) || !g_ascii_strcasecmp ( ext, "tzx" ) );
+        for ( uint32_t i = 0; i < g_cmttmz.file->block_count; i++ ) {
+            if ( lossless ) g_cmttmz.speeds[i].emu_built = 0;
+            else if ( g_cmttmz.file->blocks[i].id == TMZ_BLOCK_ID_MZ_FILE ) g_cmttmz.speeds[i].emu_built = 1;
+        }
         cmtext_container_set_filepath ( g_cmt_tmz_extension->container, target );
         cmt_tape_path_changed ( target );
         g_cmttmz.modified = 0;

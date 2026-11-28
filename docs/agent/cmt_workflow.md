@@ -185,7 +185,7 @@ be read in any state, also during an input replay.
 | `custom_pulses_us` | the stored custom pulse lengths, used when `cmtspeed` is 10 |
 | `output` | the current bit on the cassette input of the computer |
 | `playsts` | internal player phase (a number, for diagnostics only) |
-| `start_time`, `paused_time` | GDG clock ticks taken at transport changes |
+| `start_time`, `paused_time` | GDG clock ticks taken at transport changes (one tick of tape time is 1 / crystal s: 17 734 475 ticks per second on PAL, 14 318 180 on NTSC) |
 | `image_basename` | file name of the tape (or of the last opened tape file) without the directory; `""` = none |
 
 `state` and `paused` are independent: PLAY + `paused` true means the
@@ -211,6 +211,12 @@ the program's motor commands do not move it at all (see Loading mode).
 | `last_recording` | outcome of the most recent recording that finished or was discarded since the emulator started, `null` if none (see Recording) |
 | `blocks` | the block list, entries below |
 | `profiles` | the writer profiles a block can be converted to (also without a tape) |
+
+All times in seconds of the tape (`position_s`, `block_position_s`,
+`length_s`) are seconds of a real computer: the
+cassette converts tape time to GDG ticks by the crystal (PAL 17 734 475
+ticks per second, NTSC 14 318 180), not by 50 or 60 whole frames per
+second.
 
 `position_s` is `null` while recording, without a tape, and when the
 length of a playable block before the open one is not known yet;

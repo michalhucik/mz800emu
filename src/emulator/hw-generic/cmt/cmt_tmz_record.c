@@ -4,7 +4,7 @@
  *
  * Dvě části: buffer hran (stav je jedna statická struktura modulu; z
  * globálního stavu emulátoru čte jen úroveň PC1 v cmttmz_rec_begin()
- * a časovou základnu GDGCLK_BASE pro mez délky záznamu; pole délek úseků se
+ * a jmenovitou časovou základnu GDGCLK_BASE pro mez délky záznamu; pole délek úseků se
  * alokuje realloc() a uvolňuje free(), bez GLib, aby selhání alokace nebylo
  * fatální) a dekódování cmttmz_rec_decode() (čistá funkce nad obsahem
  * bufferu: pulzy, wav_analyzer_analyze_pulses(), plán částí, stavba bloků
@@ -37,6 +37,7 @@
 #include <string.h>
 
 #include "hw-generic/gdg/gdgclk.h"
+#include "cmt_clock.h"
 #include "hw-generic/pio8255/pio8255.h"
 #include "libs/wav_analyzer/wav_analyzer.h"
 #include "libs/tmz/tmz_blocks.h"
@@ -65,12 +66,18 @@ typedef struct st_CMTTMZ_REC_STATE {
     int limit_reached;   /**< 1 = mez dosažena, další hrany se zahazují */
     int have_edge;       /**< 1 = už byla přijata aspoň jedna hrana */
     int last_level;      /**< úroveň PC1 po poslední přijaté hraně (0 / 1) */
-    uint64_t last_time;  /**< čas poslední přijaté hrany (takty GDGCLK_BASE) */
+    uint64_t last_time;  /**< čas poslední přijaté hrany (takty GDG) */
 #ifdef MZTEST_HEADLESS
     uint32_t test_max_edges; /**< testovací mez položek, 0 = výchozí */
     uint64_t test_max_ticks; /**< testovací mez času hrany, 0 = výchozí */
+    uint64_t test_block_ticks; /**< testovací mez délky surového bloku v taktech, 0 = výchozí */
 #endif
 } st_CMTTMZ_REC_STATE;
+
+
+/* surový blok 0x18 v taktu CPU: celé číslo, 24bitové pole frekvence */
+_Static_assert((GDGCLK_REAL_BASE % GDGCLK2CPU_DIVIDER) == 0, "CMTTMZ_REC_RAW_RATE: the crystal is not a multiple of the CPU divider");
+_Static_assert((GDGCLK_REAL_BASE / GDGCLK2CPU_DIVIDER) <= 0xFFFFFF, "CMTTMZ_REC_RAW_RATE does not fit into 24 bits of block 0x18");
 
 
 /** @brief Jediná instance stavu (vlákno emulátoru). */
@@ -91,7 +98,8 @@ static uint32_t cmttmz_rec_max_edges ( void ) {
 
 /**
  * @brief Účinná mez času hrany od začátku záznamu.
- * @return CMTTMZ_REC_MAX_SECONDS * GDGCLK_BASE taktů, v testech případně hodnota z setteru.
+ * @return CMTTMZ_REC_MAX_SECONDS * GDGCLK_BASE taktů (jmenovité sekundy, ne čas pásky,
+ *         cmt_clock.h), v testech případně hodnota z setteru.
  */
 static uint64_t cmttmz_rec_max_ticks ( void ) {
 #ifdef MZTEST_HEADLESS
@@ -372,10 +380,120 @@ int cmttmz_rec_file_accepted ( const st_WAV_ANALYZER_FILE_RESULT *f, uint32_t np
 
 
 /**
- * @brief Sestaví blok 0x18 (CSW, GDGCLK_BASE / 2) z pulzů záznamu first_pulse .. end_pulse - 1.
+ * @brief Nejdelší signál jednoho surového bloku 0x18 v taktech GDG.
  *
- * Konce pulzů se počítají ze součtu taktů od začátku úseku (zaokrouhlení
- * polovinou nahoru), pulz má nejméně 1 vzorek. Úsek začínající HIGH dostane
+ * CMT_VSTREAM_MAX_BLOCK_SECONDS (mez bloku knihovny TapeMZ, 4 h času pásky)
+ * krát CMTTMZ_REC_RAW_RATE vzorků po CMTTMZ_REC_RAW_TICKS taktech. Mez
+ * sběru (cmttmz_rec_max_ticks()) je v jmenovitých sekundách, na NTSC tedy
+ * o 0,13 % delší; delší surový úsek proto cmttmz_rec_split_raw() rozdělí
+ * do víc bloků.
+ *
+ * @return Mez v taktech, v testech případně hodnota z cmttmz_rec_test_set_block_limit().
+ */
+static uint64_t cmttmz_rec_block_max_ticks ( void ) {
+#ifdef MZTEST_HEADLESS
+    if ( g_cmttmz_rec.test_block_ticks ) return g_cmttmz_rec.test_block_ticks;
+#endif
+    return ( uint64_t ) CMT_VSTREAM_MAX_BLOCK_SECONDS * CMTTMZ_REC_RAW_RATE * CMTTMZ_REC_RAW_TICKS;
+}
+
+
+/**
+ * @brief Rozdělí surové části plánu, které se nevejdou do jednoho bloku 0x18.
+ *
+ * Část RAW s víc než cmttmz_rec_block_max_ticks() taktů nebo víc než
+ * TMZ_PLAYER_MAX_BLOCK_PULSES - 1 pulzy se rozdělí na po sobě jdoucí části
+ * RAW. Dělí se jen před pulzem úrovně LOW: blok CSW začíná LOW, takže další
+ * blok nepotřebuje předřazený pulz a součet taktů i střídání úrovní zůstane
+ * přesně jako v záznamu (předchozí blok končí pulzem HIGH). Dělí se
+ * nejpozději tak, aby část s dalšími dvěma pulzy mez nepřekročila; jediný
+ * pulz delší než mez (ticho) rozdělit nejde, ten zkrátí cmttmz_rec_build_raw()
+ * jako dřív. Ostatní části se nemění.
+ *
+ * @param rec Záznam. @param in Části plánu. @param nin Počet částí.
+ * @param[out] out Nové pole částí (free()), při neúspěchu NULL.
+ * @param[out] nout Počet nových částí.
+ * @return EXIT_SUCCESS; EXIT_FAILURE při selhání alokace.
+ */
+static int cmttmz_rec_split_raw ( const st_CMTTMZ_REC *rec, const st_CMTTMZ_REC_PART *in, uint32_t nin,
+                                  st_CMTTMZ_REC_PART **out, uint32_t *nout ) {
+    const uint64_t max_ticks = cmttmz_rec_block_max_ticks ( );
+    const uint64_t max_pulses = ( uint64_t ) TMZ_PLAYER_MAX_BLOCK_PULSES - 1u;
+    uint32_t cap = nin + 4u, n = 0;
+    st_CMTTMZ_REC_PART *o = ( st_CMTTMZ_REC_PART* ) malloc ( ( size_t ) cap * sizeof ( st_CMTTMZ_REC_PART ) );
+    *out = NULL;
+    *nout = 0;
+    if ( !o ) return EXIT_FAILURE;
+    st_CMTTMZ_REC_PULSE_IT it = { rec, 0 };
+    uint32_t pos = 0;   /* index dalšího pulzu iterátoru it */
+    uint64_t len = 0;
+    for ( uint32_t i = 0; i < nin; i++ ) {
+        st_CMTTMZ_REC_PART pt = in[i];
+        if ( pt.kind == CMTTMZ_REC_BLOCK_RAW ) {
+            while ( pos < pt.first_pulse && cmttmz_rec_pulse_next ( &it, &len ) ) pos++;
+            /* úsek začínající HIGH dostane v bloku předřazený LOW 1 vzorek */
+            int high_first = ( rec->first_level ^ ( int ) ( pt.first_pulse & 1u ) ) & 1;
+            uint64_t ticks = high_first ? CMTTMZ_REC_RAW_TICKS : 0u;
+            uint64_t np = high_first ? 1u : 0u;
+            uint32_t start = pt.first_pulse;
+            for ( uint32_t k = pt.first_pulse; k < pt.end_pulse; k++ ) {
+                if ( !cmttmz_rec_pulse_next ( &it, &len ) ) break;
+                pos++;
+                int low = !( ( rec->first_level ^ ( int ) ( k & 1u ) ) & 1 );
+                if ( low && ( k > start ) ) {
+                    /* další dva pulzy (LOW k a HIGH k + 1) by mez překročily: dělit před k */
+                    uint64_t next = 0;
+                    st_CMTTMZ_REC_PULSE_IT peek = it;
+                    if ( k + 1u < pt.end_pulse ) ( void ) cmttmz_rec_pulse_next ( &peek, &next );
+                    if ( ( ticks + len + next > max_ticks ) || ( np + 2u > max_pulses ) ) {
+                        if ( n + 1u >= cap ) {
+                            cap *= 2u;
+                            st_CMTTMZ_REC_PART *g = ( st_CMTTMZ_REC_PART* ) realloc ( o, ( size_t ) cap * sizeof ( st_CMTTMZ_REC_PART ) );
+                            if ( !g ) {
+                                free ( o );
+                                return EXIT_FAILURE;
+                            }
+                            o = g;
+                        }
+                        o[n] = pt;
+                        o[n].first_pulse = start;
+                        o[n].end_pulse = k;
+                        n++;
+                        start = k;
+                        ticks = 0;
+                        np = 0;
+                    }
+                }
+                ticks += len;
+                np++;
+            }
+            pt.first_pulse = start;
+        }
+        if ( n + 1u >= cap ) {
+            cap *= 2u;
+            st_CMTTMZ_REC_PART *g = ( st_CMTTMZ_REC_PART* ) realloc ( o, ( size_t ) cap * sizeof ( st_CMTTMZ_REC_PART ) );
+            if ( !g ) {
+                free ( o );
+                return EXIT_FAILURE;
+            }
+            o = g;
+        }
+        o[n++] = pt;
+    }
+    *out = o;
+    *nout = n;
+    return EXIT_SUCCESS;
+}
+
+
+/**
+ * @brief Sestaví blok 0x18 (CSW, CMTTMZ_REC_RAW_RATE = takt CPU podle krystalu) z pulzů záznamu first_pulse .. end_pulse - 1.
+ *
+ * Vzorek bloku je jeden takt CPU (GDGCLK2CPU_DIVIDER taktů GDG). Konce
+ * pulzů se počítají ze součtu taktů od začátku úseku (zaokrouhlení
+ * polovinou nahoru), pulz má nejméně 1 vzorek. Hrany PC1 leží na hranách
+ * taktu CPU (změřeno na všech čtyřech sestaveních, viz cmt_tmz_record.h),
+ * takže převod je bez ztráty. Úsek začínající HIGH dostane
  * předřazený pulz LOW 1 vzorek. Pulz nad UINT32_MAX vzorků se zkrátí
  * a o zkrácení se posunou konce dalších pulzů. Nejvýš
  * TMZ_PLAYER_MAX_BLOCK_PULSES pulzů a CMT_VSTREAM_MAX_BLOCK_SECONDS
@@ -386,8 +504,9 @@ int cmttmz_rec_file_accepted ( const st_WAV_ANALYZER_FILE_RESULT *f, uint32_t np
  * @return EXIT_SUCCESS; EXIT_FAILURE při selhání alokace nebo stavby bloku.
  */
 static int cmttmz_rec_build_raw ( const st_CMTTMZ_REC *rec, uint32_t first_pulse, uint32_t end_pulse, st_TZX_BLOCK *block ) {
-    const uint32_t rate = ( uint32_t ) ( GDGCLK_BASE / 2 );
-    const uint64_t max_samples = ( uint64_t ) CMT_VSTREAM_MAX_BLOCK_SECONDS * rate;
+    const uint32_t rate = CMTTMZ_REC_RAW_RATE;
+    const uint64_t div = CMTTMZ_REC_RAW_TICKS;
+    const uint64_t max_samples = cmttmz_rec_block_max_ticks ( ) / div;
     uint64_t n = ( uint64_t ) ( end_pulse - first_pulse ) + 1u;
     if ( n > TMZ_PLAYER_MAX_BLOCK_PULSES ) n = TMZ_PLAYER_MAX_BLOCK_PULSES;
     uint32_t *pulses = ( uint32_t* ) malloc ( ( size_t ) n * sizeof ( uint32_t ) );
@@ -410,7 +529,7 @@ static int cmttmz_rec_build_raw ( const st_CMTTMZ_REC *rec, uint32_t first_pulse
     for ( uint32_t k = first_pulse; k < end_pulse && count < n; k++ ) {
         if ( !cmttmz_rec_pulse_next ( &it, &len ) ) break;
         cum += len;
-        uint64_t end = prepend + ( cum + 1u ) / 2u - shift;
+        uint64_t end = prepend + ( 2u * cum + div ) / ( 2u * div ) - shift;
         if ( end <= prev_end ) end = prev_end + 1u;
         uint64_t d = end - prev_end;
         if ( d > UINT32_MAX ) {
@@ -479,7 +598,7 @@ static int cmttmz_rec_analyze ( const st_CMTTMZ_REC *rec, uint32_t npulses, st_W
     seq.pulses = ( st_WAV_PULSE* ) malloc ( ( size_t ) npulses * sizeof ( st_WAV_PULSE ) );
     if ( !seq.pulses ) return EXIT_FAILURE;
     seq.count = seq.capacity = npulses;
-    seq.sample_rate = GDGCLK_BASE;
+    seq.sample_rate = CMT_STREAM_RATE;
     /* pulzy pro analyzátor: sloučené úseky, úroveň PC1, délka v µs přesně */
     st_CMTTMZ_REC_PULSE_IT it = { rec, 0 };
     uint64_t len = 0;
@@ -487,7 +606,7 @@ static int cmttmz_rec_analyze ( const st_CMTTMZ_REC *rec, uint32_t npulses, st_W
         ( void ) cmttmz_rec_pulse_next ( &it, &len );
         st_WAV_PULSE *p = &seq.pulses[k];
         p->duration_samples = ( len > UINT32_MAX ) ? UINT32_MAX : ( uint32_t ) len;
-        p->duration_us = ( double ) len * 1000000.0 / ( double ) GDGCLK_BASE;
+        p->duration_us = ( double ) len * 1000000.0 / ( double ) CMT_TICKS_PER_SEC;
         p->level = ( rec->first_level ^ ( int ) ( k & 1u ) ) & 1;
     }
     st_WAV_ANALYZER_CONFIG cfg;
@@ -662,6 +781,21 @@ int cmttmz_rec_decode ( const st_CMTTMZ_REC *rec, const st_CMTTMZ_IMPORT_OPTS *o
         return EXIT_SUCCESS;
     }
 
+    /* surový úsek delší než mez bloku 0x18 (NTSC: mez sběru je v jmenovitých sekundách) do víc bloků */
+    {
+        st_CMTTMZ_REC_PART *split = NULL;
+        uint32_t nsplit = 0;
+        if ( EXIT_SUCCESS != cmttmz_rec_split_raw ( rec, parts, nparts, &split, &nsplit ) ) {
+            free ( parts );
+            if ( analyzed ) wav_analyzer_result_destroy ( &res );
+            cmttmz_rec_rep_append ( rep, "Not enough memory" );
+            return EXIT_FAILURE;
+        }
+        free ( parts );
+        parts = split;
+        nparts = nsplit;
+    }
+
     st_TZX_BLOCK *blocks = ( st_TZX_BLOCK* ) calloc ( nparts, sizeof ( st_TZX_BLOCK ) );
     st_CMTTMZ_REC_BLOCK_INFO *info = ( st_CMTTMZ_REC_BLOCK_INFO* ) calloc ( nparts, sizeof ( st_CMTTMZ_REC_BLOCK_INFO ) );
     int ok = ( blocks && info );
@@ -732,6 +866,11 @@ int cmttmz_rec_decode ( const st_CMTTMZ_REC *rec, const st_CMTTMZ_IMPORT_OPTS *o
 void cmttmz_rec_test_set_limits ( uint32_t max_edges, uint64_t max_ticks ) {
     g_cmttmz_rec.test_max_edges = max_edges;
     g_cmttmz_rec.test_max_ticks = max_ticks;
+}
+
+
+void cmttmz_rec_test_set_block_limit ( uint64_t block_ticks ) {
+    g_cmttmz_rec.test_block_ticks = block_ticks;
 }
 
 

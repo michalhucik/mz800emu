@@ -454,6 +454,7 @@ static st_TZX_FILE* cmttmz_import_mzt ( const uint8_t *data, uint32_t size, cons
         if ( sp ) {
             st_CMTTMZ_BLOCK_SPEED *s = &sp[file->block_count - 1];
             s->origin = marker_active ? CMTTMZ_SPEED_ORIGIN_FIXED : CMTTMZ_SPEED_ORIGIN_DEFAULT;
+            s->emu_built = 1;
             s->speed = speed;
             if ( cmtspeed_is_custom ( speed ) ) s->pulses = *pulses;
             s->pause_ms = pause_ms;
@@ -773,6 +774,7 @@ static st_TZX_FILE* cmttmz_import_tap ( const uint8_t *data, uint32_t size, st_C
             }
             st_CMTTMZ_BLOCK_SPEED *s = &sp[file->block_count - 1];
             s->origin = CMTTMZ_SPEED_ORIGIN_FIXED;
+            s->emu_built = 1;
             s->speed = CMTSPEED_1_1;
             s->pause_ms = pause_ms;
         }
@@ -1041,6 +1043,7 @@ st_TZX_FILE* cmttmz_import_buffer_speeds ( en_CMTTMZ_SOURCE source, const uint8_
             file = cmttmz_import_mzf ( data, size, opts, rep );
             /* jediný blok výchozí rychlostí, pauza 0 (cmttmz_import_mzf()) */
             proto.origin = CMTTMZ_SPEED_ORIGIN_DEFAULT;
+            proto.emu_built = 1;
             proto.speed = opts->default_speed;
             if ( cmtspeed_is_custom ( opts->default_speed ) ) proto.pulses = opts->custom_pulses;
             break;

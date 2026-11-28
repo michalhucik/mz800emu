@@ -8,7 +8,8 @@
  * kontejner typu CMTEXT_CONTAINER_TYPE_SIMPLE_TAPE s indexem všech bloků
  * souboru (i řídicích, ty mají typ CMTEXT_BLOCK_TYPE_CONTROL) a otevírá
  * bloky přes stavový automat tmz_player: stream bloku (vstream s frekvencí
- * GDGCLK_BASE, včetně ticha pauzy za blokem) zabalí do st_CMTEXT_BLOCK.
+ * CMT_STREAM_RATE = takt GDG podle krystalu, cmt_clock.h, včetně ticha
+ * pauzy za blokem) zabalí do st_CMTEXT_BLOCK.
  *
  * Vlákna: vše (otevření, vysunutí, otevření bloku, změna rychlosti,
  * připojení bloků záznamu, úpravy pásky, dotazy cmttmz_*) běží ve vlákně
@@ -219,6 +220,38 @@ extern "C" {
      * @pre Volá se z vlákna emulátoru.
      */
     extern int cmttmz_block_speed_changeable ( int block_id, en_CMTSPEED cmtspeed );
+
+    /**
+     * @brief Převede pozici v bloku ze snapshotu verze před převodem kazety na krystal.
+     *
+     * Starší verze hrála blok jako stream s frekvencí @p old_rate (jmenovitý
+     * takt GDGCLK_BASE), pozice v taktech = vzorek toho streamu. Funkce
+     * sestaví starou i novou reprezentaci bloku a najde stejné místo signálu:
+     * stejný běh (půlvlnu, ticho) v pořadí a stejný poměrný díl jeho délky.
+     * Stará reprezentace: blok s emu_built (st_CMTTMZ_BLOCK_SPEED) a profilem
+     * MZ800EMU-CMT s TIMEBASE krystalu se sestaví jako ve starší verzi
+     * (TIMEBASE 17 721 600, vlastní pulzy v µs a pauza zaokrouhlené na ni);
+     * ostatní bloky (soubor TMZ, TZX, WAV, obraz ze snapshotu, TAP, jiné
+     * profily) starší verze hrála ze stejných dat, jen při @p old_rate.
+     * Jedno pravidlo tak pokryje neměnný signál (zachová se čas), pevné
+     * pulzy MZF v taktech (zachová se takt) i pulzy v µs zaokrouhlené po
+     * půlvlnách (zachová se pulz a fáze v něm). Pozice za koncem starého
+     * streamu se dopočítá od konce poměrem frekvencí.
+     *
+     * Čte blok tak, jak je teď v souboru pásky (po přestavbě rychlostí je to
+     * přestavěný blok); oba streamy generuje samostatně, stream otevřeného
+     * bloku se nemění.
+     *
+     * @param block_id Index bloku (po cmttmz_seek_block()).
+     * @param old_ticks Pozice ve starší verzi (takty od začátku bloku).
+     * @param old_rate Frekvence streamu starší verze (GDGCLK_BASE).
+     * @param[out] new_ticks Pozice v taktech CMT_TICKS_PER_SEC.
+     * @return EXIT_SUCCESS; EXIT_FAILURE bez pásky, mimo rozsah, když blok nejde
+     *         přehrát nebo se staré a nové běhy neshodují úrovní či počtem
+     *         (volající pak převede pozici jen poměrem frekvencí).
+     * @pre Vlákno emulátoru. Paměť: dva streamy bloku najednou.
+     */
+    extern int cmttmz_legacy_position ( int block_id, uint64_t old_ticks, uint32_t old_rate, uint64_t *new_ticks );
 
     /**
      * @brief Záznam rychlosti bloku vložené pásky (vedlejší pole: původ, rychlost sestavení, pulzy, pauza).
@@ -1006,7 +1039,7 @@ extern "C" {
      * při přehrávání přestavuje bez zámku).
      *
      * Odkud délka bloku pochází (délka = délka streamu, který dá
-     * tmz_player_play_block() při GDGCLK_BASE z bloku sestaveného rychlostí,
+     * tmz_player_play_block() při CMT_STREAM_RATE z bloku sestaveného rychlostí,
      * kterou by blok teď hrál):
      * - otevření bloku (přímé, postupné při PLAY, změna rychlosti otevřeného
      *   bloku): délka jeho streamu, zadarmo;
@@ -1232,7 +1265,10 @@ extern "C" {
      * .tzx), bloky zůstanou v paměti přestavěné rychlostí, kterou hrají
      * (přehrávání se nemění). Po úspěchu je cesta pásky
      * (kontejner, g_cmt.last_filename a jméno pro UI) @p path, Modified 0
-     * a všechny bloky uložené (st_CMTTMZ_BLOCK_UI::unsaved 0).
+     * a všechny bloky uložené (st_CMTTMZ_BLOCK_UI::unsaved 0); příznak
+     * st_CMTTMZ_BLOCK_SPEED::emu_built odpovídá novému souboru (.tmz, .tzx 0
+     * u všech bloků, .mzf, .mzt 1 u bloků 0x46), jako po jeho novém otevření,
+     * aby převod starého snapshotu nad touto vloženou páskou vyšel stejně.
      * Výsledek (anglicky) vrací cmttmz_get_save_message(), jde i do logu.
      *
      * @param path Cíl (UTF-8), nebo NULL = dosavadní cesta pásky (chyba "Tape

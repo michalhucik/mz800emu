@@ -1,7 +1,7 @@
 /**
  * @file   mztape.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.4.0
+ * @version 2.5.0
  * @brief  Implementace knihovny mztape — generování CMT audio streamů z MZF souborů.
  *
  * Obsahuje logiku konverze MZF dat na CMT bitstream/vstream, výpočet pulzů,
@@ -49,6 +49,8 @@
  *   jako záložní sada bitstreamu.
  * - 2026-11-09: kontrola rychlosti v bitstreamu (2.3.1)
  * - 2026-11-10: mztape_get_format() - definice formátové varianty jen pro čtení (2.4.0)
+ * - 2026-11-28: sady Intercopy a cmt.com v sekundách skutečného MZ-800 (takty / 17 734 475,
+ *   dřív / 17 721 600): o 0,073 % kratší, při 17 734 475 Hz tytéž takty (2.5.0)
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -213,25 +215,41 @@ const st_MZTAPE_PULSES_LENGTH g_mztape_pulses_800 = {
 };
 
 /**
+ * @brief Převod délky změřené v emulátoru na sekundy skutečného MZ-800.
+ *
+ * Sady Intercopy a cmt.com jsou změřené v emulátoru v taktech GDG a zapsané
+ * jako takty / 17 721 600 s (jmenovitý takt GDG emulátoru, 1136 x 312 x 50,
+ * zaokrouhleno na 1 ns). Skutečný MZ-800 má takt GDG podle krystalu
+ * 17 734 475 Hz, tytéž takty tedy trvají takty / 17 734 475 s. Vynásobení
+ * tímto poměrem dá sekundy skutečného stroje: při 17 734 475 Hz vyjdou
+ * přesně tytéž takty jako dřív při 17 721 600 Hz (i po vydělení poměrem
+ * rychlosti), v sekundách je délka o 0,073 % kratší.
+ */
+#define MZTAPE_EMU_GDG_TO_REAL ( 17721600.0 / 17734475.0 )
+
+/**
  * @brief Pulzní konstanty pro MZ-800 - výchozí sada vstream path.
  *
- * Změřeno v emulátoru z výstupu Intercopy 10.2 (takt GDG 17 721 600 Hz).
- * Ticky GDG (HIGH, LOW): LONG {8335, 8760}, SHORT {4356, 4930}.
+ * Změřeno v emulátoru z výstupu Intercopy 10.2, v sekundách skutečného
+ * stroje (MZTAPE_EMU_GDG_TO_REAL). Ticky GDG při 17 734 475 Hz (HIGH, LOW):
+ * LONG {8335, 8760}, SHORT {4356, 4930}.
  */
 static const st_MZTAPE_PULSES_LENGTH g_mztape_pulses_800_intercopy = {
-    { 0.000470330, 0.000494308, 0.000964638 }, /* LONG */
-    { 0.000245802, 0.000278204, 0.000524006 }, /* SHORT */
+    { 0.000470330 * MZTAPE_EMU_GDG_TO_REAL, 0.000494308 * MZTAPE_EMU_GDG_TO_REAL, 0.000964638 * MZTAPE_EMU_GDG_TO_REAL }, /* LONG */
+    { 0.000245802 * MZTAPE_EMU_GDG_TO_REAL, 0.000278204 * MZTAPE_EMU_GDG_TO_REAL, 0.000524006 * MZTAPE_EMU_GDG_TO_REAL }, /* SHORT */
 };
 
 /**
  * @brief Pulzní konstanty pro MZ-800 - CP/M cmt.com (vstream path, rychlost 2:1 CPM).
  *
- * Změřeno v emulátoru z výstupu cmt.com (takt GDG 17 721 600 Hz).
- * Ticky GDG (HIGH, LOW): LONG {9300, 8660}, SHORT {5400, 4660}.
+ * Změřeno v emulátoru z výstupu cmt.com, v sekundách skutečného stroje
+ * (MZTAPE_EMU_GDG_TO_REAL). Ticky GDG při 17 734 475 Hz (HIGH, LOW):
+ * LONG {9300, 8660}, SHORT {5401, 4660} (sekundy * 17 734 475 = 9300,22 /
+ * 8659,93 / 5400,87 / 4659,63).
  */
 static const st_MZTAPE_PULSES_LENGTH g_mztape_pulses_800_cmtcom = {
-    { 0.000524796, 0.000488665, 0.001013461 }, /* LONG */
-    { 0.000304762, 0.000262935, 0.000567697 }, /* SHORT */
+    { 0.000524796 * MZTAPE_EMU_GDG_TO_REAL, 0.000488665 * MZTAPE_EMU_GDG_TO_REAL, 0.001013461 * MZTAPE_EMU_GDG_TO_REAL }, /* LONG */
+    { 0.000304762 * MZTAPE_EMU_GDG_TO_REAL, 0.000262935 * MZTAPE_EMU_GDG_TO_REAL, 0.000567697 * MZTAPE_EMU_GDG_TO_REAL }, /* SHORT */
 };
 
 /** @brief Pulzní konstanty pro MZ-80B. */

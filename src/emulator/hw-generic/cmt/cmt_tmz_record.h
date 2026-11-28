@@ -3,8 +3,9 @@
  * @brief  Záznam Virtual CMT: buffer hran PC1 8255 a jeho dekódování na bloky pásky.
  *
  * Při RECORD zapisuje emulovaný program na pásku přes PC1 8255. Tento
- * modul sbírá hrany toho signálu s časem v taktech GDG (GDGCLK_BASE
- * sestavení) a drží je jako posloupnost délek úseků stálé úrovně. Po
+ * modul sbírá hrany toho signálu s časem v taktech GDG (takt trvá
+ * 1 / CMT_TICKS_PER_SEC sekundy, krystal, cmt_clock.h) a drží je jako
+ * posloupnost délek úseků stálé úrovně. Po
  * STOP z bufferu cmttmz_rec_decode() sestaví bloky pásky (0x46 a 0x18);
  * modul sám pásku nemění, bloky připojí volající. Buffer vypisuje jen
  * selhání alokace (stderr, anglicky); dosažení meze nehlásí, to dělá
@@ -30,7 +31,9 @@
  *
  * Meze (vstup z emulovaného programu je nedůvěryhodný): nejvýš
  * CMTTMZ_REC_MAX_EDGES položek v ticks (včetně položek z dělení) a čas hrany
- * nejvýš CMTTMZ_REC_MAX_SECONDS * GDGCLK_BASE taktů od začátku záznamu.
+ * nejvýš CMTTMZ_REC_MAX_SECONDS * GDGCLK_BASE taktů od začátku záznamu
+ * (jmenovité sekundy: na NTSC je to o 0,13 % víc než 4 hodiny času pásky,
+ * blok 0x18 pak ořízne CMT_VSTREAM_MAX_BLOCK_SECONDS, viz cmttmz_rec_decode()).
  * Hrana, která by mez překročila, se zahodí a od té chvíle
  * cmttmz_rec_limit_reached() vrací 1 a všechny další hrany se zahazují
  * (buffer už neroste). Stejně se chová selhání alokace. Ukončení záznamu
@@ -92,6 +95,8 @@ extern "C" {
 
 #include <stdint.h>
 
+#include "hw-generic/gdg/gdgclk.h"
+
 #include "libs/tzx/tzx.h"
 #include "libs/mzf/mzf.h"
 #include "libs/wav_analyzer/wav_analyzer.h"
@@ -108,10 +113,36 @@ extern "C" {
     /**
      * @brief Mez délky záznamu v sekundách (čas hrany od začátku záznamu).
      *
-     * Shodná s mezí bloku v knihovně TapeMZ; v taktech se násobí GDGCLK_BASE
-     * sestavení (MZ-800 17 721 600 Hz, MZ-700 a MZ-1500 14 336 640 Hz).
+     * Číselně shodná s mezí bloku v knihovně TapeMZ; v taktech se násobí
+     * jmenovitým GDGCLK_BASE sestavení (MZ-800 a MZ-700 PAL 17 721 600 Hz,
+     * MZ-1500 a MZ-700 NTSC 14 336 640 Hz), ne krystalem: mez v sekundách
+     * není signál pásky a zůstává jmenovitá (cmt_clock.h).
      */
 #define CMTTMZ_REC_MAX_SECONDS 14400u
+
+    /**
+     * @brief Počet taktů GDG na vzorek surového bloku 0x18 záznamu (= takt CPU).
+     *
+     * Hrany PC1 zapisuje CPU, v emulátoru leží na hranách taktu CPU:
+     * měřeno 2026-11-28 (mutant exact-clock2) přes SAVE z ROM na všech
+     * čtyřech sestaveních (MZ-800 i s nastaveným CKSW), 82 000 až 132 000 hran,
+     * všechny délky úseků dělitelné GDGCLK2CPU_DIVIDER. Jiný zdroj hran PC1
+     * než instrukce CPU emulátor nemá.
+     */
+#define CMTTMZ_REC_RAW_TICKS ((uint64_t) GDGCLK2CPU_DIVIDER)
+
+    /**
+     * @brief Vzorkovací frekvence surového bloku 0x18 záznamu v Hz: takt CPU podle krystalu.
+     *
+     * GDGCLK_REAL_BASE / GDGCLK2CPU_DIVIDER: MZ-800 a MZ-700 PAL 3 546 895 Hz,
+     * MZ-1500 a MZ-700 NTSC 3 579 545 Hz; obojí je celé číslo a vejde se do
+     * 24bitového pole frekvence bloku 0x18 (TZX_CSW_MAX_SAMPLE_RATE). Vzorek
+     * je jeden takt CPU, přehrání při CMT_STREAM_RATE dá přesně
+     * GDGCLK2CPU_DIVIDER taktů na vzorek. Dřívější frekvence GDGCLK_BASE / 2
+     * (jmenovitý takt) se při převodu kazety na krystal nahradila (krystal / 2
+     * u PAL není celé číslo).
+     */
+#define CMTTMZ_REC_RAW_RATE ((uint32_t) (GDGCLK_REAL_BASE / GDGCLK2CPU_DIVIDER))
 
     /**
      * @brief Počet položek prvního bloku bufferu (pak se kapacita zdvojnásobuje).
@@ -132,7 +163,7 @@ extern "C" {
      * cmttmz_rec_begin() nebo cmttmz_rec_discard().
      */
     typedef struct st_CMTTMZ_REC {
-        uint32_t *ticks; /**< délky úseků stálé úrovně v taktech GDGCLK_BASE */
+        uint32_t *ticks; /**< délky úseků stálé úrovně v taktech GDG */
         uint32_t count; /**< počet platných položek v ticks */
         int first_level; /**< úroveň PC1 (0 / 1) úseku ticks[0]; bez úseku úroveň PC1 po poslední přijaté hraně, bez hrany úroveň z begin */
         uint64_t total_ticks; /**< součet délek všech úseků (čas od první do poslední přijaté hrany) */
@@ -169,7 +200,7 @@ extern "C" {
      * - jinak první hrana jen zahájí úsek (zapamatuje čas a úroveň), každá
      *   další uzavře úsek délky play_ticks - čas předchozí hrany.
      *
-     * @param play_ticks  Čas hrany v taktech GDGCLK_BASE od začátku záznamu
+     * @param play_ticks  Čas hrany v taktech GDG od začátku záznamu
      *                    bez doby stojícího motoru (jako v cmt_write_data()).
      * @param level_after Úroveň PC1 po hraně (bere se bit 0).
      * @pre Vlákno emulátoru.
@@ -197,7 +228,7 @@ extern "C" {
      * nastaví příznak meze, záznam pak skončí jako po mezi bufferu.
      *
      * @param play_ticks Aktuální čas od začátku záznamu bez doby stojícího
-     *        motoru (takty GDGCLK_BASE, stejná základna jako u hran).
+     *        motoru (takty GDG, stejná základna jako u hran).
      * @return 1 = mez dosažena (i dřív, cmttmz_rec_limit_reached()); 0 jinak
      *         nebo bez aktivního záznamu.
      * @pre Vlákno emulátoru.
@@ -238,7 +269,7 @@ extern "C" {
 
     /**
      * @brief Čas poslední přijaté hrany (od začátku záznamu bez doby stojícího motoru).
-     * @param[out] play_ticks Čas v taktech GDGCLK_BASE (smí být NULL).
+     * @param[out] play_ticks Čas v taktech GDG (smí být NULL).
      * @return 1 = záznam běží a má aspoň jednu přijatou hranu, jinak 0 (*play_ticks pak 0).
      * @pre Vlákno emulátoru.
      */
@@ -341,9 +372,9 @@ extern "C" {
      * 2. Úseky se převedou na pulzy wav_analyzer: úsek rozdělený kvůli délce
      *    nad UINT32_MAX taktů (s úsekem délky 0) se sloučí zpět do jednoho
      *    pulzu, takže posloupnost nemá nulové pulzy a indexy pulzů ve výsledku
-     *    analýzy odpovídají pulzům 1:1. sample_rate = GDGCLK_BASE,
+     *    analýzy odpovídají pulzům 1:1. sample_rate = CMT_STREAM_RATE,
      *    duration_samples = takty (nad UINT32_MAX nasycené), duration_us =
-     *    takty * 1e6 / GDGCLK_BASE, úroveň PC1.
+     *    takty * 1e6 / CMT_TICKS_PER_SEC (krystal), úroveň PC1.
      * 3. wav_analyzer_analyze_pulses() s wav_analyzer_config_default() beze
      *    změny (keep_unknown 0, obnova recover_* vypnutá). Když analýza
      *    selže (alokace, chyba analyzátoru), záznam se neztratí: celý se
@@ -361,14 +392,18 @@ extern "C" {
      *    header_leader_pulse dalšího) a za posledním. Úsek s aspoň
      *    CMTTMZ_REC_MIN_EDGES pulzy dá blok 0x18 (bez přijatého souboru je to
      *    celý záznam), kratší úsek se zahodí.
-     * 6. Blok 0x18: frekvence GDGCLK_BASE / 2, pauza 0; konce pulzů se
+     * 6. Blok 0x18: frekvence CMTTMZ_REC_RAW_RATE (takt CPU podle krystalu,
+     *    vzorek = CMTTMZ_REC_RAW_TICKS taktů), pauza 0; konce pulzů se
      *    převádějí kumulativně (zaokrouhlením součtu taktů, ne každého pulzu
      *    zvlášť), pulz má nejméně 1 vzorek. Úsek začínající HIGH dostane
      *    předřazený pulz LOW délky 1 vzorek (první pulz CSW je LOW). Pulz delší
-     *    než UINT32_MAX vzorků (ticho nad asi 8 minut) se zkrátí na
+     *    než UINT32_MAX vzorků (ticho nad asi 20 minut) se zkrátí na
      *    UINT32_MAX vzorků. Blok má nejvýš TMZ_PLAYER_MAX_BLOCK_PULSES pulzů
-     *    a nejvýš CMT_VSTREAM_MAX_BLOCK_SECONDS * frekvence vzorků; co by mez
-     *    přesáhlo (jen při záznamu na mezi bufferu), se z konce úseku vynechá.
+     *    a nejvýš CMT_VSTREAM_MAX_BLOCK_SECONDS * frekvence vzorků (4 h času
+     *    pásky). Delší úsek (na NTSC, kde mez sběru v jmenovitých sekundách
+     *    je o 0,13 % delší, nebo s víc pulzy) se rozdělí do víc po sobě
+     *    jdoucích bloků 0x18, vždy před pulzem LOW, takže součet taktů
+     *    i úrovně zůstanou přesně; jen jediný pulz delší než mez se zkrátí.
      * Bloky jsou v pořadí, v jakém leží v záznamu.
      *
      * @param rec Záznam (cmttmz_rec_get()); nesmí být NULL. Funkce ho jen čte.
@@ -534,6 +569,19 @@ extern "C" {
      * @pre Vlákno testu (žádné souběžné volání modulu).
      */
     void cmttmz_rec_test_set_limits ( uint32_t max_edges, uint64_t max_ticks );
+
+    /**
+     * @brief Jen pro testy: mez délky jednoho surového bloku 0x18 v taktech místo výchozí.
+     *
+     * Výchozí mez je CMT_VSTREAM_MAX_BLOCK_SECONDS * CMTTMZ_REC_RAW_RATE *
+     * CMTTMZ_REC_RAW_TICKS (4 h času pásky). S menší mezí jde v testu
+     * ověřit rozdělení dlouhého surového úseku do víc bloků
+     * (cmttmz_rec_decode(), krok 6). Hodnota 0 vrací výchozí mez.
+     *
+     * @param block_ticks Mez v taktech (0 = výchozí).
+     * @pre Vlákno testu.
+     */
+    void cmttmz_rec_test_set_block_limit ( uint64_t block_ticks );
 
     /**
      * @brief Jen pro testy: další volání cmttmz_rec_decode() se chovají, jako by analýza selhala.

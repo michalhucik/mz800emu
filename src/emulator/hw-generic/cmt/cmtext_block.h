@@ -65,7 +65,7 @@ extern "C" {
         st_CMT_STREAM *stream;
         en_CMTEXT_BLOCK_SPEED block_speed;
         uint16_t pause_after; // Delka pauzy po prehrani bloku (ms)
-        /** Pozice ve STOP: takty GDGCLK_BASE od začátku streamu, odkud začne
+        /** Pozice ve STOP: takty GDG (CMT_TICKS_PER_SEC za sekundu, cmt_clock.h) od začátku streamu, odkud začne
          *  příští PLAY (cmt_tape_set_position()); nový blok 0, cmt_play() ji
          *  spotřebuje a vynuluje. */
         uint64_t start_gdgticks;
@@ -153,12 +153,31 @@ extern "C" {
     extern en_CMTEXT_BLOCK_SPEED cmtext_block_get_block_speed ( st_CMTEXT_BLOCK *block );
 
 
+    /** @brief Stav přehrávání bloku v daném čase (cmtext_block_get_output()). */
     typedef enum en_CMTEXT_BLOCK_PLAYSTS {
-        CMTEXT_BLOCK_PLAYSTS_BODY = 0,
-        CMTEXT_BLOCK_PLAYSTS_PAUSE,
-        CMTEXT_BLOCK_PLAYSTS_STOP
+        CMTEXT_BLOCK_PLAYSTS_BODY = 0, /**< čas leží ve streamu bloku, výstup platí */
+        CMTEXT_BLOCK_PLAYSTS_PAUSE,    /**< čas leží v pauze za blokem (pause_after) */
+        CMTEXT_BLOCK_PLAYSTS_STOP      /**< blok i pauza skončily */
     } en_CMTEXT_BLOCK_PLAYSTS;
 
+    /**
+     * @brief Úroveň signálu bloku v čase @p play_gdgticks od začátku bloku.
+     *
+     * Takty GDG se převádějí na vzorky streamu podle krystalu:
+     * `vzorek = round ( takty * frekvence streamu / CMT_TICKS_PER_SEC )`
+     * (cmt_clock.h); u vstreamu s frekvencí CMT_STREAM_RATE je to identita.
+     * Bitstream se převádí přes sekundy (`takty / CMT_TICKS_PER_SEC`). Pauza
+     * za blokem je pause_after ms.
+     *
+     * @param block Blok se streamem (nesmí být NULL).
+     * @param play_gdgticks Čas od začátku bloku v taktech GDG.
+     * @param[out] output Úroveň signálu (jen při CMTEXT_BLOCK_PLAYSTS_BODY).
+     * @param[out] transferred_gdgticks Takty za koncem pauzy (jen při
+     *             CMTEXT_BLOCK_PLAYSTS_STOP; přenesou se do dalšího bloku).
+     * @return Stav přehrávání v daném čase; neznámý typ streamu = STOP
+     *         s výpisem na stderr (transferred_gdgticks se pak nemění).
+     * @post U vstreamu se posune jeho čtecí pozice (stream se čte jen dopředu).
+     */
     extern en_CMTEXT_BLOCK_PLAYSTS cmtext_block_get_output ( st_CMTEXT_BLOCK *block, uint64_t play_gdgticks, int *output, uint64_t *transferred_gdgticks );
 
 #ifdef __cplusplus

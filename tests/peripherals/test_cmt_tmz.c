@@ -6,7 +6,7 @@
  *   - index pásky: kontejner SIMPLE_TAPE, block_id = index bloku v souboru,
  *     řídicí blok (0x30) má typ CONTROL a cb_next_block / cb_previous_block
  *     ho přeskočí,
- *   - otevření bloku: stream s frekvencí GDGCLK_BASE a nenulovou délkou,
+ *   - otevření bloku: stream s frekvencí CMT_STREAM_RATE a nenulovou délkou,
  *     pause_after 0 (pauzu nese stream),
  *   - páska bez bloku se signálem (0x30 + 0x42): otevření projde, blok
  *     otevřít nejde, cmt_play() zůstane ve STOP,
@@ -68,6 +68,7 @@
 #include "libs/wav_analyzer/wav_analyzer.h"
 #include "hw-generic/gdg/gdg.h"
 #include "hw-generic/gdg/gdgclk.h"
+#include "hw-generic/cmt/cmt_clock.h"
 #include "hw-generic/pio8255/pio8255.h"
 #include "hw-generic/cmt/cmthack.h"
 #include "emulator/snapshot/snapshot.h"
@@ -346,7 +347,7 @@ void test_index_skips_control_block(void)
     mzf_free(mzf);
 }
 
-/* cb_open_block(0): stream s frekvencí GDGCLK_BASE, nenulová délka, pause_after 0. */
+/* cb_open_block(0): stream s frekvencí CMT_STREAM_RATE, nenulová délka, pause_after 0. */
 void test_open_block_stream(void)
 {
     MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
@@ -364,12 +365,12 @@ void test_open_block_stream(void)
     TEST_ASSERT_NOT_NULL(b);
     TEST_ASSERT_EQUAL_INT(0, cmtext_block_get_block_id(b));
     TEST_ASSERT_EQUAL_INT(CMTEXT_BLOCK_TYPE_MZF, cmtext_block_get_type(b));
-    TEST_ASSERT_EQUAL_UINT32(GDGCLK_BASE, cmtext_block_get_rate(b));
+    TEST_ASSERT_EQUAL_UINT32(CMT_STREAM_RATE, cmtext_block_get_rate(b));
     TEST_ASSERT_EQUAL_INT(CMT_STREAM_TYPE_VSTREAM, cmtext_block_get_stream_type(b));
     TEST_ASSERT_TRUE(cmtext_block_get_count_scans(b) > 0);
     TEST_ASSERT_EQUAL_UINT16(0, cmtext_block_get_pause_after(b));
     /* pauza 1000 ms je součástí streamu: stream je delší než 1 s */
-    TEST_ASSERT_TRUE(cmtext_block_get_count_scans(b) > (uint64_t)GDGCLK_BASE);
+    TEST_ASSERT_TRUE(cmtext_block_get_count_scans(b) > (uint64_t)CMT_TICKS_PER_SEC);
 }
 
 /*
@@ -433,13 +434,13 @@ void test_eject_during_gap_then_reopen(void)
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_open_file_by_extension((char *)save_tmz(f, 0)));
 
     uint64_t scans = cmtext_block_get_count_scans(g_cmt.ext->block);
-    TEST_ASSERT_TRUE(scans > (uint64_t)GDGCLK_BASE);
+    TEST_ASSERT_TRUE(scans > (uint64_t)CMT_TICKS_PER_SEC);
 
     g_cmt.paused = 0;
     cmt_play();
     TEST_ASSERT_TRUE(CMT_TEST_PLAY);
     /* půl sekundy před koncem streamu bloku 0 = uvnitř pauzy 1000 ms */
-    advance_ticks(scans - GDGCLK_BASE / 2);
+    advance_ticks(scans - CMT_TICKS_PER_SEC / 2);
     (void)cmt_read_data();
     TEST_ASSERT_TRUE(CMT_TEST_PLAY);
     TEST_ASSERT_EQUAL_INT(0, cmtext_block_get_block_id(g_cmt.ext->block));
@@ -1498,7 +1499,7 @@ void test_position_clamp_and_errors(void)
     add_mzf_block(f, "PART B", 0);
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_open_file_by_extension((char *)save_tmz(f, 0)));
 
-    uint64_t end0 = cmtext_block_get_count_scans(g_cmt.ext->block); /* vstream s frekvencí GDGCLK_BASE */
+    uint64_t end0 = cmtext_block_get_count_scans(g_cmt.ext->block); /* vstream s frekvencí CMT_STREAM_RATE */
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_tape_set_position(0, 100ull * GDGCLK_BASE));
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_tape_get_position(&block_id, &ticks));
     TEST_ASSERT_EQUAL_INT(0, block_id);
@@ -1647,12 +1648,12 @@ void test_default_speed_rebuild_failure_is_atomic(void)
 /**
  * @brief Najde v otevřeném bloku prostředek prvního běhu dané úrovně dlouhého aspoň 4 takty.
  * @param level Hledaná úroveň (0 nebo 1).
- * @return Pozice v taktech GDGCLK_BASE (stream vstream s frekvencí GDGCLK_BASE).
+ * @return Pozice v taktech GDG (stream vstream s frekvencí CMT_STREAM_RATE).
  */
 static uint64_t find_run_middle(int level)
 {
     st_CMT_VSTREAM *v = g_cmt.ext->block->stream->str.vstream;
-    TEST_ASSERT_EQUAL_UINT32(GDGCLK_BASE, cmt_vstream_get_rate(v));
+    TEST_ASSERT_EQUAL_UINT32(CMT_STREAM_RATE, cmt_vstream_get_rate(v));
     cmt_vstream_read_reset(v);
     uint64_t pos = 0, samples = 0;
     int value = 0;
@@ -2299,9 +2300,9 @@ void test_wav_long_silence_plays_to_end(void)
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_open_file_by_extension((char *)path));
     TEST_ASSERT_NOT_NULL(g_cmt.ext->block);
     uint64_t scans = cmtext_block_get_count_scans(g_cmt.ext->block);
-    uint64_t want = (uint64_t)frames * GDGCLK_BASE / rate;
+    uint64_t want = (uint64_t)frames * CMT_TICKS_PER_SEC / rate;
     TEST_ASSERT_TRUE_MESSAGE(scans > 0xFFFFFFFFull, "block longer than one vstream event");
-    TEST_ASSERT_TRUE_MESSAGE(scans + GDGCLK_BASE / 1000 >= want && scans <= want + GDGCLK_BASE / 1000,
+    TEST_ASSERT_TRUE_MESSAGE(scans + CMT_TICKS_PER_SEC / 1000 >= want && scans <= want + CMT_TICKS_PER_SEC / 1000,
                              "block length equals the WAV length (within 1 ms)");
 
     g_cmt.paused = 0;
@@ -2310,7 +2311,7 @@ void test_wav_long_silence_plays_to_end(void)
     (void)cmt_read_data();
     TEST_ASSERT_TRUE(CMT_TEST_PLAY);
     TEST_ASSERT_EQUAL_INT(0, g_cmt.output == 1 ? 1 : 0); /* uprostřed ticha nízká úroveň */
-    advance_long(want / 2 + GDGCLK_BASE);
+    advance_long(want / 2 + CMT_TICKS_PER_SEC);
     (void)cmt_read_data();
     TEST_ASSERT_TRUE(CMT_TEST_STOP); /* dohráno do konce */
 }
@@ -2877,7 +2878,7 @@ static void rec_make_mzf(st_MZTAPE_MZF *m, const char *name)
 /**
  * @brief "Program" zapíše signál ROM (2x hlavička + 2x tělo) přes cmt_write_data().
  *
- * Každý pulz signálu mztape (GDGCLK_BASE) = zápis úrovně a posun času;
+ * Každý pulz signálu mztape (CMT_STREAM_RATE, takt podle krystalu) = zápis úrovně a posun času;
  * poslední pulz uzavře zápis opačné úrovně. PC1 při begin musí být opačná
  * k první úrovni (nastaví rec_start()).
  *
@@ -2885,7 +2886,7 @@ static void rec_make_mzf(st_MZTAPE_MZF *m, const char *name)
  */
 static uint64_t rec_write_rom(st_MZTAPE_MZF *m)
 {
-    st_CMT_VSTREAM *vs = mztape_create_cmt_vstream_from_mztmzf(m, MZTAPE_FORMATSET_MZ800, CMTSPEED_1_1, GDGCLK_BASE);
+    st_CMT_VSTREAM *vs = mztape_create_cmt_vstream_from_mztmzf(m, MZTAPE_FORMATSET_MZ800, CMTSPEED_1_1, CMT_STREAM_RATE);
     TEST_ASSERT_NOT_NULL(vs);
     uint64_t samples, total = 0;
     int value, last = 0;
@@ -3027,7 +3028,7 @@ void test_record_appends_to_tape(void)
     /* blok 1 (dřív poslední, pauza 0) má teď za sebou 1 s ticha */
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_tape_seek_block(1));
     uint64_t len1b = cmtext_block_get_count_scans(g_cmt.ext->block);
-    TEST_ASSERT_UINT64_WITHIN(GDGCLK_BASE / 1000, len1 + GDGCLK_BASE, len1b);
+    TEST_ASSERT_UINT64_WITHIN(CMT_TICKS_PER_SEC / 1000, len1 + CMT_TICKS_PER_SEC, len1b);
     /* blok 0 (pauza 1000 z importu) se nezměnil */
     TEST_ASSERT_EQUAL_INT(CMTEXT_BLOCK_SPEED_DEFAULT, cmtext_container_get_block_speed(c, 0));
 }
@@ -3141,7 +3142,7 @@ void test_record_to_wav_file(void)
     uint32_t rate = 0, samples = 0;
     rec_wav_info(wav, &rate, &samples);
     TEST_ASSERT_EQUAL_UINT32(44100, rate);
-    uint64_t want = (total * 44100u + GDGCLK_BASE / 2) / GDGCLK_BASE;
+    uint64_t want = (total * 44100u + CMT_TICKS_PER_SEC / 2) / CMT_TICKS_PER_SEC;
     TEST_ASSERT_UINT64_WITHIN(1, want, samples);
     TEST_ASSERT_EQUAL_INT(1, cmtext_container_get_count_blocks(g_cmt.ext->container));
     TEST_ASSERT_NOT_NULL(strstr(cmttmz_get_record_message(), "WAV saved"));

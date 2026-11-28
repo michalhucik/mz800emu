@@ -1,7 +1,7 @@
 /**
  * @file   tmz_profile.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.9.0
+ * @version 1.10.0
  * @brief  Registr profilů zapisovače pro blok 0x46 (TMZ v1.1).
  *
  * Profil popisuje, jak konkrétní program nebo ROM zapisuje soubor na
@@ -75,6 +75,19 @@ extern "C" {
      * souborů ale nesou staré ID.
      */
 #define TMZ_PROFILE_ID_MZ800EMU_CMT "MZ800EMU-CMT"
+
+
+    /**
+     * @brief Časová základna profilu MZ800EMU-CMT v Hz: takt GDG MZ-800 podle krystalu.
+     *
+     * 17 734 475 Hz je kmitočet krystalu MZ-800 (takt GDG, CPU = takt / 5).
+     * Emulátor převádí čas pásky na takty podle krystalu, takže blok s touto
+     * TIMEBASE hraje na MZ-800 jeden tik = jeden takt GDG. Do vydání 1.1.0
+     * profil zapisoval TIMEBASE 17 721 600 (jmenovitý takt GDG emulátoru,
+     * 1136 x 312 x 50); takové bloky v souborech zůstávají platné a hrají
+     * podle své TIMEBASE, tj. o 0,073 % déle než blok sestavený teď.
+     */
+#define TMZ_PROFILE_MZ800EMU_CMT_TIMEBASE 17734475u
 
 
     /**
@@ -231,10 +244,12 @@ extern "C" {
      * HEADER (tón lgap formátu, tapemark MZTAPE_LTM_*) a BODY (tón sgap,
      * tapemark MZTAPE_STM_*; i pro tělo 0 B, pak s checksumem 0000 jako
      * v mztape), bez kopií, bez READER
-     * a STOP, TIMEBASE 17 721 600 (takt GDG MZ-800). PULSES jsou délky
-     * z mztape_get_speed_pulses() pro args->speed (NONE = 1:1; u 2:1 CPM sada
-     * cmt.com) v tikách GDG, round(sekundy * 17 721 600); s args->cmtspeed
-     * (všechna čtyři pole nenulová) round(µs * 17,7216). Mezi hlavičkou
+     * a STOP, TIMEBASE TMZ_PROFILE_MZ800EMU_CMT_TIMEBASE (17 734 475, takt
+     * GDG MZ-800 podle krystalu). PULSES jsou délky z mztape_get_speed_pulses()
+     * pro args->speed (NONE = 1:1; u 2:1 CPM sada cmt.com) v tikách GDG,
+     * round(sekundy * 17 734 475) (při 1:1 LONG 8335/8760, SHORT 4356/4930,
+     * tytéž tiky jako do vydání 1.1.0); s args->cmtspeed (všechna čtyři pole
+     * nenulová) round(µs * 17,734475). Mezi hlavičkou
      * a tělem pauza 0, za posledním dílem args->pause_ms, LOW.
      * TMZ_PROFILE_ERROR_ARGS: neplatná rychlost (CMTSPEED_CUSTOM), cmtspeed
      * spolu se speed jiným než NONE, částečně vyplněné cmtspeed, pauza mimo

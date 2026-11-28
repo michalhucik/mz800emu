@@ -34,11 +34,12 @@
  * platformy):
  * - GDGCLK_BASE: emulované takty za jmenovitou sekundu, tj. takty snímku
  *   krát celý počet snímků (50 nebo 60). Patří k determinismu stroje
- *   (časové konstanty v taktech, autotype, kazeta, replay, video záznam);
- *   nemění se.
+ *   (časové konstanty v taktech, autotype, meze nahrávání kazety
+ *   v sekundách, replay, video záznam); nemění se.
  * - GDGCLK_REAL_BASE: kmitočet krystalu skutečného počítače. Převod taktů
  *   na skutečný čas (zvukový výstup, tempo emulace, zachycení zvuku, výpisy
- *   v Hz a sekundách) jde přes GDGCLK_REAL_TICKS_PER_SEC.
+ *   v Hz a sekundách) jde přes GDGCLK_REAL_TICKS_PER_SEC, převod času pásky
+ *   na takty přes CMT_TICKS_PER_SEC (hw-generic/cmt/cmt_clock.h).
  *
  * Počet taktů snímku (VIDEO_SCREEN_TICKS) je v obou případech stejný; liší
  * se jen délka snímku ve skutečném čase.
@@ -68,10 +69,11 @@
  * Hodnota je GDGCLK_REAL_BASE jako `uint64_t`, aby součin s počtem taktů
  * nebo vzorků nepřetekl v typu int.
  *
- * Patří jen do výstupu a výpisů (zvukový výstup a jeho tempo, zachycení
- * zvuku, výpisy). Všechno, co je součástí determinismu stroje (časové
- * konstanty v taktech, kazeta, replay, video záznam), počítá dál
- * s GDGCLK_BASE.
+ * Patří do výstupu a výpisů (zvukový výstup a jeho tempo, zachycení
+ * zvuku, výpisy) a do kazety jako zdroje s vlastním časem (přes
+ * CMT_TICKS_PER_SEC, cmt_clock.h). Ostatní součásti determinismu stroje
+ * (časové konstanty v taktech, meze nahrávání kazety v sekundách, replay,
+ * video záznam) počítají dál s GDGCLK_BASE.
  */
 #define GDGCLK_REAL_TICKS_PER_SEC ((uint64_t)GDGCLK_REAL_BASE)
 

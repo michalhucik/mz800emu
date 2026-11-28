@@ -1,7 +1,7 @@
 /**
  * @file   tmz_profile.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 1.9.0
+ * @version 1.10.0
  * @brief  Implementace registru profilů zapisovače (viz tmz_profile.h).
  *
  * Hodnoty profilů a jejich zdroje:
@@ -1202,8 +1202,8 @@ static int legacy_build ( st_BUILD *b, const st_TMZ_PROFILE_ARGS *a, const st_MZ
 }
 
 
-/** @brief Časová základna MZ800EMU-CMT: takt GDG MZ-800 v Hz (vzorkovací frekvence pásky v emulátoru MZ-800). */
-#define EMU_CMT_TIMEBASE 17721600u
+/** @brief Časová základna MZ800EMU-CMT: takt GDG MZ-800 podle krystalu v Hz (TMZ_PROFILE_MZ800EMU_CMT_TIMEBASE). */
+#define EMU_CMT_TIMEBASE TMZ_PROFILE_MZ800EMU_CMT_TIMEBASE
 
 
 /**

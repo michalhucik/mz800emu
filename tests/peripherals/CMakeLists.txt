@@ -101,6 +101,14 @@ mz_add_test(cmt_state
     LABELS   "emu;peripherals;cmt"
 )
 
+# Časová základna kazety podle krystalu: takty pulzů z WAV, z profilu
+# v T-stavech a z MZF, převod pozice ze snapshotu starší verze.
+mz_add_test(cmt_clock
+    TYPE     EMU
+    SOURCES  test_cmt_clock.c
+    LABELS   "emu;peripherals;cmt"
+)
+
 # Vlastní délky pulzů Virtual CMT a hlavičky CMTSPEED zařízení UniCMT v MZT.
 mz_add_test(cmt_unicmt
     TYPE     EMU

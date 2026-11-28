@@ -1433,6 +1433,7 @@ static st_TZX_BLOCK* meta_build_emu ( const st_MZF *mzf, const st_TMZ_PROFILE_AR
         sp->origin = CMTTMZ_SPEED_ORIGIN_DEFAULT;
     }
     sp->speed = bspeed;
+    sp->emu_built = 1;
     if ( pulses ) sp->pulses = *pulses;
     sp->pause_ms = ( uint16_t ) args->pause_ms;
     return cmttmz_build_mzf_block ( &mzf->header, mzf->body, mzf->body_size, bspeed, pulses, ( uint16_t ) args->pause_ms );

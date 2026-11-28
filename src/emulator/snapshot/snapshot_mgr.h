@@ -234,6 +234,19 @@ extern void snap_cmt_test_omit_tape(bool omit);
  */
 extern void snap_cmt_test_omit_unsaved(bool omit);
 
+/**
+ * @brief Jen pro testy: save zapíše pozici pásky jako verze před převodem kazety na krystal.
+ *
+ * Bez elementu <tape>/<ticks_hz>, ticks_in_block = @p ticks a při PLAY bez
+ * pauzy start_time = teď - @p ticks (pozice ve stejné jednotce jako starší
+ * verze, kterou test spočítá sám). Load pak pozici převede
+ * (snap_cmt_migrate_ticks() v snap_cmt.c).
+ *
+ * @param enable true = zapisovat jako starší verze, false = normálně.
+ * @param ticks Pozice v bloku v taktech starší verze.
+ */
+extern void snap_cmt_test_legacy_position(bool enable, uint64_t ticks);
+
 #endif
 
 #if CFG_HWEXT_HAVE_FDC

@@ -40,6 +40,7 @@
 
 #include "hw-generic/cmt/cmt_tmz_record.h"
 #include "hw-generic/gdg/gdgclk.h"
+#include "hw-generic/cmt/cmt_clock.h"
 #include "hw-generic/pio8255/pio8255.h"
 #include "libs/mztape/mztape.h"
 #include "libs/mzf/mzf.h"
@@ -61,6 +62,7 @@ void tearDown(void)
     cmttmz_rec_test_fail_analysis(0);
     cmttmz_rec_discard();
     cmttmz_rec_test_set_limits(0, 0);
+    cmttmz_rec_test_set_block_limit(0);
     g_pio8255.signal_pc01 = 0;
 }
 
@@ -369,8 +371,8 @@ void test_begin_after_discard_is_clean(void)
 /** @brief Velikost těla testovacího MZF. */
 #define DEC_BODY_SIZE 1024
 
-/** @brief Frekvence bloku 0x18 záznamu. */
-#define DEC_RAW_RATE (GDGCLK_BASE / 2)
+/** @brief Frekvence bloku 0x18 záznamu (takt CPU podle krystalu). */
+#define DEC_RAW_RATE CMTTMZ_REC_RAW_RATE
 
 /** @brief Stav generátoru pseudonáhodných čísel testu. */
 static uint32_t s_rng = 1;
@@ -417,10 +419,10 @@ static void dec_make_mzf(st_MZTAPE_MZF *m, uint8_t *body, const char *name, uint
     m->chkb = dec_popcount(body, DEC_BODY_SIZE);
 }
 
-/** @brief Signál ROM (2x hlavička + 2x tělo) při GDGCLK_BASE. */
+/** @brief Signál ROM (2x hlavička + 2x tělo) při CMT_STREAM_RATE (takt podle krystalu). */
 static st_CMT_VSTREAM *dec_rom_signal(st_MZTAPE_MZF *m)
 {
-    st_CMT_VSTREAM *vs = mztape_create_cmt_vstream_from_mztmzf(m, MZTAPE_FORMATSET_MZ800, CMTSPEED_1_1, GDGCLK_BASE);
+    st_CMT_VSTREAM *vs = mztape_create_cmt_vstream_from_mztmzf(m, MZTAPE_FORMATSET_MZ800, CMTSPEED_1_1, CMT_STREAM_RATE);
     TEST_ASSERT_NOT_NULL(vs);
     return vs;
 }
@@ -673,7 +675,7 @@ void test_decode_random_raw(void)
     uint32_t played = dec_play(&blocks[0], lens, levels, N + 8);
     TEST_ASSERT_TRUE(played >= N - 1);
     for (uint32_t i = 0; i < N - 1; i++) {
-        double want = seg[i] / 2.0;
+        double want = seg[i] / (double)CMTTMZ_REC_RAW_TICKS;
         double diff = (double)lens[i] - want;
         if (diff > 1.0 || diff < -1.0) {
             char msg[96];
@@ -683,6 +685,139 @@ void test_decode_random_raw(void)
         }
         TEST_ASSERT_EQUAL_INT((int)(i & 1u), levels[i]);
     }
+    cmttmz_rec_blocks_free(blocks, n);
+    free(kinds);
+}
+
+/*
+ * Hrany na taktu CPU (jako z emulovaného programu): blok 0x18 má frekvenci
+ * taktu CPU podle krystalu MZ-800 (3 546 895 Hz) a jeho přehrání dá každý
+ * úsek přesně v taktech CPU; přehrání při taktu GDG podle krystalu
+ * (17 734 475 Hz) vrátí původní délky v taktech GDG bez ztráty.
+ */
+void test_decode_raw_cpu_clock_lossless(void)
+{
+    enum { N = 2000 };
+    static uint32_t seg[N];
+    static uint64_t lens[N + 8];
+    static int levels[N + 8];
+    s_rng = 7;
+    dec_begin(0);
+    uint64_t t = 5000u * 5u;
+    int level = 0;
+    cmttmz_rec_edge(t, level);
+    for (uint32_t i = 0; i + 1 < N; i++) {
+        seg[i] = 5u * (4u + dec_rand() % 4000u); /* 4 až 4003 taktů CPU */
+        t += seg[i];
+        level ^= 1;
+        cmttmz_rec_edge(t, level);
+    }
+
+    st_TZX_BLOCK *blocks = NULL;
+    st_CMTTMZ_REC_BLOCK_INFO *kinds = NULL;
+    st_CMTTMZ_REC_REPORT rep;
+    uint32_t n = dec_run(&blocks, &kinds, &rep);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(1, n, rep.text);
+    TEST_ASSERT_EQUAL_UINT8(TZX_BLOCK_ID_CSW_RECORDING, blocks[0].id);
+    st_TZX_CSW_RECORDING csw;
+    TEST_ASSERT_EQUAL_INT(TZX_OK, tzx_parse_csw_recording(blocks[0].data, blocks[0].length, &csw));
+    TEST_ASSERT_EQUAL_UINT32(3546895u, csw.sample_rate);
+
+    uint32_t played = dec_play(&blocks[0], lens, levels, N + 8);
+    TEST_ASSERT_TRUE(played >= N - 1);
+    for (uint32_t i = 0; i < N - 1; i++)
+        TEST_ASSERT_EQUAL_UINT64(seg[i] / 5u, lens[i]);
+
+    /* totéž při taktu GDG podle krystalu: zpět přesně původní takty */
+    st_TMZ_PLAYER_CONFIG cfg;
+    tmz_player_config_init(&cfg);
+    cfg.sample_rate = 17734475u;
+    cfg.stream_type = CMT_STREAM_TYPE_VSTREAM;
+    en_TMZ_PLAYER_ERROR perr = TMZ_PLAYER_OK;
+    st_CMT_STREAM *s = tmz_player_play_block(&blocks[0], &cfg, &perr);
+    TEST_ASSERT_NOT_NULL(s);
+    cmt_vstream_read_reset(s->str.vstream);
+    uint64_t samples;
+    int value;
+    uint32_t k = 0, bad = 0;
+    while (k < N - 1 && cmt_vstream_read_pulse(s->str.vstream, &samples, &value) == EXIT_SUCCESS) {
+        if (!samples) continue;
+        if (samples != seg[k]) bad++;
+        k++;
+    }
+    cmt_stream_destroy(s);
+    TEST_ASSERT_EQUAL_UINT32(N - 1, k);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, bad, "segments come back in GDG ticks without loss");
+    cmttmz_rec_blocks_free(blocks, n);
+    free(kinds);
+}
+
+/*
+ * Surový úsek delší než mez jednoho bloku 0x18 (na NTSC je mez sběru
+ * v jmenovitých sekundách o 0,13 % delší než mez bloku 4 h času pásky): uloží
+ * se do víc po sobě jdoucích bloků 0x18 bez ztráty. Mez bloku je v testu
+ * zmenšená (cmttmz_rec_test_set_block_limit()). Ověří se: víc bloků, každý
+ * začíná LOW (bez předřazeného pulzu) a nepřekročí mez, přehrání všech bloků
+ * při taktu GDG podle krystalu dá přesně původní úseky a jejich úrovně,
+ * součet uložených taktů = celkový čas záznamu včetně posledního úseku do
+ * koncové hrany.
+ */
+void test_decode_raw_split_long_segment(void)
+{
+    enum { N = 3000 };
+    static uint32_t seg[N];
+    const uint64_t limit = 5u * 2000000u; /* 2 000 000 taktů CPU na blok */
+    cmttmz_rec_test_set_block_limit(limit);
+    s_rng = 11;
+    dec_begin(0);
+    uint64_t t = 5u * 1000u;
+    int level = 0;
+    cmttmz_rec_edge(t, level);
+    for (uint32_t i = 0; i + 1 < N; i++) {
+        seg[i] = 5u * (4u + dec_rand() % 20000u);
+        t += seg[i];
+        level ^= 1;
+        cmttmz_rec_edge(t, level);
+    }
+    const st_CMTTMZ_REC *rec = cmttmz_rec_get();
+
+    st_TZX_BLOCK *blocks = NULL;
+    st_CMTTMZ_REC_BLOCK_INFO *kinds = NULL;
+    st_CMTTMZ_REC_REPORT rep;
+    uint32_t n = dec_run(&blocks, &kinds, &rep);
+    TEST_ASSERT_TRUE_MESSAGE(n > 2, rep.text);
+    TEST_ASSERT_EQUAL_UINT32(n, rep.raw_blocks);
+
+    uint32_t k = 0, bad = 0;
+    uint64_t total = 0;
+    for (uint32_t b = 0; b < n; b++) {
+        TEST_ASSERT_EQUAL_INT(CMTTMZ_REC_BLOCK_RAW, kinds[b].kind);
+        TEST_ASSERT_EQUAL_UINT8(TZX_BLOCK_ID_CSW_RECORDING, blocks[b].id);
+        st_TMZ_PLAYER_CONFIG cfg;
+        tmz_player_config_init(&cfg);
+        cfg.sample_rate = CMT_STREAM_RATE;
+        cfg.stream_type = CMT_STREAM_TYPE_VSTREAM;
+        en_TMZ_PLAYER_ERROR perr = TMZ_PLAYER_OK;
+        st_CMT_STREAM *s = tmz_player_play_block(&blocks[b], &cfg, &perr);
+        TEST_ASSERT_NOT_NULL(s);
+        cmt_vstream_read_reset(s->str.vstream);
+        uint64_t samples, in_block = 0;
+        int value, first = 1;
+        while (cmt_vstream_read_pulse(s->str.vstream, &samples, &value) == EXIT_SUCCESS) {
+            if (!samples) continue;
+            if (first) TEST_ASSERT_EQUAL_INT_MESSAGE(0, value, "every raw block starts LOW (no prepended pulse)");
+            first = 0;
+            if (k < N - 1 && (samples != seg[k] || value != (int)(k & 1u))) bad++;
+            k++;
+            in_block += samples;
+        }
+        cmt_stream_destroy(s);
+        TEST_ASSERT_TRUE_MESSAGE(in_block <= limit, "block within the block limit");
+        total += in_block;
+    }
+    TEST_ASSERT_EQUAL_UINT32(N - 1, k);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, bad, "segments and levels kept across the blocks");
+    TEST_ASSERT_EQUAL_UINT64(rec->total_ticks, total);
     cmttmz_rec_blocks_free(blocks, n);
     free(kinds);
 }
@@ -729,7 +864,7 @@ void test_decode_truncated_body(void)
     TEST_ASSERT_EQUAL_UINT32(rec->count + extra, played);
     uint64_t sum = 0;
     for (uint32_t i = extra; i < played; i++) sum += lens[i];
-    double want = rec->total_ticks / 2.0;
+    double want = rec->total_ticks / (double)CMTTMZ_REC_RAW_TICKS;
     TEST_ASSERT_TRUE(sum + 1 >= want && sum <= want + 1);
     cmttmz_rec_blocks_free(blocks, n);
     free(kinds);
@@ -767,7 +902,7 @@ void test_decode_raw_polarity(void)
         TEST_ASSERT_TRUE(played >= off + N - 1);
         for (uint32_t i = 0; i < N - 1; i++) {
             TEST_ASSERT_EQUAL_INT(first ^ (int)(i & 1u), levels[off + i]);
-            double diff = (double)lens[off + i] - seg[i] / 2.0;
+            double diff = (double)lens[off + i] - seg[i] / (double)CMTTMZ_REC_RAW_TICKS;
             TEST_ASSERT_TRUE(diff <= 1.0 && diff >= -1.0);
         }
         cmttmz_rec_blocks_free(blocks, n);
@@ -794,11 +929,11 @@ static uint32_t dec_good_spans(st_DEC_SPAN *spans, uint32_t cap)
     seq.pulses = (st_WAV_PULSE *)malloc(rec->count * sizeof(st_WAV_PULSE));
     TEST_ASSERT_NOT_NULL(seq.pulses);
     seq.count = seq.capacity = rec->count;
-    seq.sample_rate = GDGCLK_BASE;
+    seq.sample_rate = CMT_STREAM_RATE;
     for (uint32_t k = 0; k < rec->count; k++) {
         TEST_ASSERT_NOT_EQUAL(0, rec->ticks[k]); /* tyto testy nemají rozdělené úseky */
         seq.pulses[k].duration_samples = rec->ticks[k];
-        seq.pulses[k].duration_us = rec->ticks[k] * 1e6 / GDGCLK_BASE;
+        seq.pulses[k].duration_us = rec->ticks[k] * 1e6 / CMT_TICKS_PER_SEC;
         seq.pulses[k].level = rec->first_level ^ (int)(k & 1u);
     }
     st_WAV_ANALYZER_CONFIG cfg;
@@ -853,7 +988,7 @@ static void dec_check_raw_span(const st_TZX_BLOCK *b, uint32_t start, uint32_t e
     uint64_t ticks = 0, samples = 0;
     for (uint32_t k = start; k < end; k++) ticks += rec->ticks[k];
     for (uint32_t i = off; i < played; i++) samples += lens[i];
-    double want = ticks / 2.0;
+    double want = ticks / (double)CMTTMZ_REC_RAW_TICKS;
     char msg[96];
     snprintf(msg, sizeof(msg), "raw block length %llu samples, want %.1f", (unsigned long long)samples, want);
     TEST_ASSERT_TRUE_MESSAGE((double)samples <= want + 1.0 && (double)samples + 1.0 >= want, msg);
@@ -1048,7 +1183,8 @@ void test_decode_analysis_failure_fallback(void)
 }
 
 /*
- * Ticho delší než UINT32_MAX taktů uprostřed nedekódovaného záznamu: úseky
+ * Ticho delší než UINT32_MAX vzorků bloku 0x18 (6 x UINT32_MAX taktů, vzorek
+ * = CMTTMZ_REC_RAW_TICKS taktů) uprostřed nedekódovaného záznamu: úseky
  * rozdělené bufferem se sloučí do jednoho pulzu, ten se v bloku 0x18 zkrátí
  * na UINT32_MAX vzorků a délky pulzů za ním zůstanou správné.
  */
@@ -1057,7 +1193,7 @@ void test_decode_long_silence(void)
     enum { N = 200 };
     static uint64_t lens[N + 8];
     static int levels[N + 8];
-    const uint64_t silence = (uint64_t)UINT32_MAX * 3u;
+    const uint64_t silence = (uint64_t)UINT32_MAX * 6u;
     dec_begin(0);
     uint64_t t = 1000;
     int level = 0;
@@ -1071,7 +1207,7 @@ void test_decode_long_silence(void)
     }
     cmttmz_rec_edge(t, level);
     const st_CMTTMZ_REC *rec = cmttmz_rec_get();
-    TEST_ASSERT_EQUAL_UINT32(N + 4u, rec->count); /* ticho = 5 položek (MAX, 0, MAX, 0, MAX) */
+    TEST_ASSERT_EQUAL_UINT32(N + 10u, rec->count); /* ticho = 11 položek (6x MAX, mezi nimi 5x 0) */
 
     st_TZX_BLOCK *blocks = NULL;
     st_CMTTMZ_REC_BLOCK_INFO *kinds = NULL;
@@ -1086,7 +1222,7 @@ void test_decode_long_silence(void)
         if (i == N / 2) {
             TEST_ASSERT_EQUAL_UINT64(UINT32_MAX, lens[i]);
         } else {
-            double diff = (double)lens[i] - seg[i] / 2.0;
+            double diff = (double)lens[i] - seg[i] / (double)CMTTMZ_REC_RAW_TICKS;
             TEST_ASSERT_TRUE(diff <= 1.0 && diff >= -1.0);
         }
     }
@@ -1124,6 +1260,8 @@ int main(int argc, char *argv[])
     RUN_TEST(test_decode_two_files);
     RUN_TEST(test_decode_too_short);
     RUN_TEST(test_decode_random_raw);
+    RUN_TEST(test_decode_raw_cpu_clock_lossless);
+    RUN_TEST(test_decode_raw_split_long_segment);
     RUN_TEST(test_decode_truncated_body);
     RUN_TEST(test_decode_raw_polarity);
     RUN_TEST(test_decode_mixed);

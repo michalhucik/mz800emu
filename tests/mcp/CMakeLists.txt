@@ -505,6 +505,23 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_cmt_snapshot "
                    "(Python ${Python3_VERSION})")
 
+    # Snapshot s rozjetou páskou ze starší verze (kazeta podle jmenovitého
+    # taktu, bez <ticks_hz>; data tests/data/cmt-legacy/): ROM dočte tělo
+    # na stejném místě signálu pro MZT UniCMT, MZF s vlastními pulzy, TMZ
+    # z TapeMZ 1.2.0 a pevné MZF, ve STOP, pauze i PLAY; totéž pro snapshot
+    # nového formátu; starý snapshot TMZ uloženého přes cmt_save s páskou
+    # pořád vloženou i po novém otevření.
+    add_test(
+        NAME    mcp_cmt_snapshot_legacy
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_cmt_snapshot_legacy.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_cmt_snapshot_legacy PROPERTIES
+        LABELS  "e2e;mcp;pipe;cmt"
+        TIMEOUT 300
+    )
+
     # CLI volby virtuální kazety --cmt, --cmt-play, --cmt-play-pause,
     # --cmt-boot (všechny 4 binárky): vložení pásky, vypnutí CMT hacku jen
     # pro běh (INI zůstane), PLAY / PLAY + PAUSE vůči hraně PC3 z inicializace

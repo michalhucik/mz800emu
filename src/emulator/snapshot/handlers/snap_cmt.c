@@ -27,6 +27,19 @@
  * cmt_tape_set_position(), při PLAY se start_time obnoví přímo z XML
  * (časová základna je takt GDG, který obnovuje snapshot GDG, a
  * cmt_tape_set_position() při PLAY bez pauzy nastavení odmítá).
+ *
+ * Časová základna pozice: <tape> nese <ticks_hz> = CMT_TICKS_PER_SEC
+ * (takty GDG za sekundu času pásky, podle krystalu, cmt_clock.h). Snapshot
+ * bez něj (starší verze) měl pozici v taktech, kdy páska převáděla čas
+ * přes jmenovitý takt GDGCLK_BASE; pozice v bloku (ticks_in_block, při PLAY
+ * doba od start_time) se proto převede na totéž místo signálu: stejný běh
+ * (půlvlna, ticho) a stejný poměrný díl jeho délky ve staré a nové
+ * reprezentaci bloku (cmttmz_legacy_position(), snap_cmt_migrate_ticks()).
+ * Neměnný signál (TMZ ze souboru, WAV, obraz pásky) tak zachová čas, MZF
+ * s pevnými pulzy na MZ-800 a MZ-700 PAL takt, MZF a MZT s pulzy v µs
+ * pulz a fázi v něm. Jiná hodnota <ticks_hz> než CMT_TICKS_PER_SEC (jiné
+ * sestavení) se převede jen poměrem frekvencí. Starší emulátor <ticks_hz>
+ * nečte a pozici bere v taktech, jak je.
  * Chybí-li soubor, transport skončí ve STOP bez pásky s varováním
  * "Snapshot tape file not found: <cesta>"; neodpovídá-li soubor
  * (počet nebo druh bloků), obnoví se rychlosti bloků, které odpovídají
@@ -138,6 +151,7 @@
 #include "device_request.h"
 #include "hw-generic/cmt/cmt.h"
 #include "hw-generic/cmt/cmt_tmz.h"
+#include "hw-generic/cmt/cmt_clock.h"
 #include "hw-generic/cmt/cmt_tmz_record.h"
 #include "hw-generic/cmt/cmtext_container.h"
 #include "libs/cmtspeed/cmtspeed.h"
@@ -166,6 +180,41 @@ static bool snap_cmt_is_network_path(const char *path)
 
 /** @brief Nejvyšší počet bloků, které loader ze snapshotu přijme (ochrana proti poškozenému XML). */
 #define SNAP_CMT_MAX_BLOCKS 100000
+
+
+/**
+ * @brief Převede pozici v bloku ze snapshotu na takty CMT_TICKS_PER_SEC.
+ *
+ * Pozice 0 a pozice s <ticks_hz> rovným CMT_TICKS_PER_SEC beze změny (bez
+ * generování signálu). Bez <ticks_hz> (has_hz
+ * false nebo 0, starší verze s kazetou podle jmenovitého GDGCLK_BASE):
+ * cmttmz_legacy_position() najde stejné místo signálu (stejný běh a stejný
+ * poměrný díl jeho délky ve staré a nové reprezentaci bloku); když to nejde
+ * (blok nejde přehrát, běhy se neshodují), `ticks * CMT_TICKS_PER_SEC /
+ * GDGCLK_BASE` (zachová čas). S jinou hodnotou <ticks_hz> (jiné sestavení)
+ * jen poměrem frekvencí. Výpočet v double, zaokrouhlení na celý takt.
+ *
+ * @param ticks Pozice ze snapshotu (takty od začátku bloku).
+ * @param block_id Otevřený blok (už po cmttmz_seek_block()).
+ * @param has_hz true = snapshot má <ticks_hz>.
+ * @param hz Hodnota <ticks_hz> (jen s has_hz; 0 = jako bez elementu).
+ * @return Pozice v taktech CMT_TICKS_PER_SEC.
+ * @pre Vlákno emulátoru, páska cmt_tmz vložená, blok otevřený.
+ */
+static uint64_t snap_cmt_migrate_ticks(uint64_t ticks, int block_id, bool has_hz, uint64_t hz)
+{
+    /* začátek bloku je v obou reprezentacích začátek: bez generování signálu */
+    if ((ticks == 0) || (has_hz && (hz == CMT_TICKS_PER_SEC)))
+        return ticks;
+    if (!has_hz || !hz)
+    {
+        uint64_t mapped = 0;
+        if (EXIT_SUCCESS == cmttmz_legacy_position(block_id, ticks, (uint32_t)GDGCLK_BASE, &mapped))
+            return mapped;
+        hz = (uint64_t)GDGCLK_BASE;
+    };
+    return (uint64_t)llround((double)ticks * (double)CMT_TICKS_PER_SEC / (double)hz);
+}
 
 
 /**
@@ -233,6 +282,20 @@ void snap_cmt_test_corrupt_image(int mode)
 
 /** @brief Jen pro testy: true = save element <tape> nezapíše (snapshot jako z verze 2.0.6). */
 static bool s_test_omit_tape = false;
+
+
+/** @brief Jen pro testy: true = save zapíše pozici jako starší verze (bez <ticks_hz>, pozice s_test_legacy_ticks). */
+static bool s_test_legacy = false;
+
+/** @brief Jen pro testy: pozice v bloku, kterou save zapíše při s_test_legacy (takty starší verze). */
+static uint64_t s_test_legacy_ticks = 0;
+
+
+void snap_cmt_test_legacy_position(bool enable, uint64_t ticks)
+{
+    s_test_legacy = enable;
+    s_test_legacy_ticks = ticks;
+}
 
 
 void snap_cmt_test_omit_tape(bool omit)
@@ -452,7 +515,18 @@ static void snap_cmt_save_tape(snapshot_xml_writer_t *w, bool embed)
     snapshot_xml_open_element(w, "tape");
     snapshot_xml_write_int(w, "block_count", count);
     snapshot_xml_write_int(w, "block_id", block_id);
+    bool write_hz = true;
+#ifdef MZTEST_HEADLESS
+    if (s_test_legacy)
+    {
+        ticks = s_test_legacy_ticks;
+        write_hz = false;
+    };
+#endif
     snapshot_xml_write_uint64(w, "ticks_in_block", ticks);
+    /* časová základna pozice (ticks_in_block, start_time při PLAY): takty za sekundu času pásky */
+    if (write_hz)
+        snapshot_xml_write_uint64(w, "ticks_hz", CMT_TICKS_PER_SEC);
     snapshot_xml_write_int(w, "default_speed", (int)g_cmt.mz_cmtspeed);
     snap_cmt_write_pulses(w, "default_pulses_us", &g_cmt.mz_custom_pulses);
 
@@ -567,7 +641,13 @@ static en_SNAPSHOT_RESULT snap_cmt_save(st_SNAPSHOT_CONTEXT *ctx)
     snapshot_xml_write_int(w, "playsts", (int)g_cmt.playsts);
 
     /* Časové údaje */
-    snapshot_xml_write_uint64(w, "start_time", g_cmt.start_time);
+    uint64_t start_time = g_cmt.start_time;
+#ifdef MZTEST_HEADLESS
+    /* jako starší verze: při PLAY bez pauzy pozice = teď - start_time (modulo 2^64) */
+    if (s_test_legacy && CMT_TEST_PLAY && !CMT_TEST_PAUSED)
+        start_time = gdg_get_total_ticks() - s_test_legacy_ticks;
+#endif
+    snapshot_xml_write_uint64(w, "start_time", start_time);
     snapshot_xml_write_uint64(w, "paused_time", g_cmt.paused_time);
     snapshot_xml_write_uint64(w, "recording_last_event", g_cmt.recording_last_event);
 
@@ -927,7 +1007,13 @@ static void snap_cmt_restore_unsaved(snapshot_xml_reader_t *r, int count)
  * tím nastaví g_cmt.state = PLAY a paused = 1, aby funkce pozici přijala;
  * nastaví paused_time a výstup signálu v daném místě). Při PLAY bez pauzy
  * cmt_tape_set_position() nastavení odmítá, start_time se proto obnoví
- * přímo z XML (snap_cmt_apply_transport()).
+ * přímo z XML (snap_cmt_apply_transport()). Pozice ze snapshotu bez
+ * <ticks_hz> (starší verze) se po otevření bloku převede
+ * snap_cmt_migrate_ticks(), a to jen údaj, který transport použije: ve STOP
+ * a v pauze ticks_in_block, při PLAY bez pauzy doba od start_time, podle
+ * které se přepočítá t->start_time (modulo 2^64, start_time smí ležet
+ * "před nulou" jako v cmt_update_output()); PLAY bez start_time v XML
+ * nechá start_time stroje jako dřív.
  *
  * Stav CMT hacku (<cmthack>) se jen přečte do @p hs, a to jen když páska
  * odpovídá snapshotu a má otevřený blok; nastaví ho volající až po
@@ -965,6 +1051,8 @@ static void snap_cmt_restore_tape(snapshot_xml_reader_t *r, const char *path, st
     snapshot_xml_read_int(r, "block_count", &count);
     snapshot_xml_read_int(r, "block_id", &block_id);
     snapshot_xml_read_uint64(r, "ticks_in_block", &ticks);
+    uint64_t ticks_hz = 0;
+    bool has_ticks_hz = snapshot_xml_read_uint64(r, "ticks_hz", &ticks_hz);
     snapshot_xml_read_int(r, "default_speed", &def_speed);
     (void)snap_cmt_read_pulses(r, "default_pulses_us", def_us);
     if (count < 0 || count > SNAP_CMT_MAX_BLOCKS)
@@ -1148,9 +1236,27 @@ static void snap_cmt_restore_tape(snapshot_xml_reader_t *r, const char *path, st
         SNAP_CMT_WARN("Snapshot tape player state is invalid, playback continues from block %d", block_id);
     };
 
-    /* pozice: ve STOP a v pauze přes cmt_tape_set_position(), při PLAY start_time z XML */
+    /* pozice: ve STOP a v pauze přes cmt_tape_set_position(), při PLAY start_time z XML;
+     * pozice ze starší verze (bez ticks_hz) převedená na takty podle krystalu */
     bool stop = !t->has_state || (t->state == (int)CMT_STATE_STOP);
     bool paused = !stop && (t->state == (int)CMT_STATE_PLAY) && t->has_paused && t->paused;
+    /* převádí se jen údaj, který transport použije (převod staré pozice generuje
+     * signál bloku dvakrát): ve STOP a v pauze ticks_in_block, při PLAY bez pauzy
+     * doba od start_time; bez start_time zůstane jako dřív start_time stroje */
+    if (stop || paused)
+    {
+        ticks = snap_cmt_migrate_ticks(ticks, block_id, has_ticks_hz, ticks_hz);
+    }
+    else if ((t->state == (int)CMT_STATE_PLAY) && t->has_start_time && !(has_ticks_hz && (ticks_hz == CMT_TICKS_PER_SEC)))
+    {
+        /* PLAY bez pauzy: pozice = teď - start_time (čas GDG už obnovil
+         * snapshot GDG). Rozdíl i nový start_time modulo 2^64 jako
+         * v cmt_update_output(): start_time smí být "před nulou" (páska
+         * spuštěná v pozici delší než čas od spuštění emulace). */
+        uint64_t now = gdg_get_total_ticks();
+        uint64_t pos = snap_cmt_migrate_ticks(now - t->start_time, block_id, has_ticks_hz, ticks_hz);
+        t->start_time = now - pos;
+    };
     if (stop)
     {
         (void)cmt_tape_set_position(block_id, ticks);

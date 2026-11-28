@@ -33,6 +33,7 @@
 #include "hw-generic/cmt/cmt.h"
 #include "hw-generic/cmt/cmt_tmz.h"
 #include "hw-generic/gdg/gdgclk.h"
+#include "hw-generic/cmt/cmt_clock.h"
 
 /** @brief Délka těla testovacích MZF v bajtech. */
 #define TEST_BODY_SIZE 64
@@ -123,6 +124,8 @@ static void assert_pulses_us(const st_MZTAPE_PULSES_LENGTH *p, double lh, double
 /**
  * @brief Ověří první krátký pulz otevřeného bloku (začátek dlouhého GAPu) v taktech GDG.
  *
+ * µs se převádějí na takty podle krystalu (CMT_TICKS_PER_SEC, cmt_clock.h).
+ *
  * @param sh_us Délka high krátkého pulzu (µs).
  * @param sl_us Délka low krátkého pulzu (µs).
  */
@@ -131,16 +134,16 @@ static void assert_block_first_pulse(double sh_us, double sl_us)
     st_CMT_STREAM *stream = g_cmt.ext->block->stream;
     TEST_ASSERT_EQUAL_INT(CMT_STREAM_TYPE_VSTREAM, stream->stream_type);
     st_CMT_VSTREAM *v = stream->str.vstream;
-    TEST_ASSERT_EQUAL_UINT32(GDGCLK_BASE, cmt_vstream_get_rate(v));
+    TEST_ASSERT_EQUAL_UINT32(CMT_STREAM_RATE, cmt_vstream_get_rate(v));
     cmt_vstream_read_reset(v);
     uint64_t samples;
     int value;
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_vstream_read_pulse(v, &samples, &value));
     TEST_ASSERT_EQUAL_INT(1, value);
-    TEST_ASSERT_EQUAL_UINT64((uint64_t)round(sh_us * 1e-6 * GDGCLK_BASE), samples);
+    TEST_ASSERT_EQUAL_UINT64((uint64_t)round(sh_us * 1e-6 * CMT_TICKS_PER_SEC), samples);
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_vstream_read_pulse(v, &samples, &value));
     TEST_ASSERT_EQUAL_INT(0, value);
-    TEST_ASSERT_EQUAL_UINT64((uint64_t)round(sl_us * 1e-6 * GDGCLK_BASE), samples);
+    TEST_ASSERT_EQUAL_UINT64((uint64_t)round(sl_us * 1e-6 * CMT_TICKS_PER_SEC), samples);
     cmt_vstream_read_reset(v);
 }
 
@@ -216,8 +219,8 @@ void test_mzt_markers_set_speed_of_following_blocks(void)
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, g_cmt.ext->container->cb_next_block());
     TEST_ASSERT_EQUAL_INT(1, cmtext_block_get_block_id(g_cmt.ext->block));
     assert_block_first_pulse(80, 92);
-    /* ekvivalent 3,0257:1 vůči 1200 Bd */
-    TEST_ASSERT_EQUAL_UINT16(3631, g_cmt.ext->block->cb_get_bdspeed(g_cmt.ext));
+    /* ekvivalent 3,0235:1 vůči 1200 Bd (sada Intercopy v sekundách skutečného MZ-800) */
+    TEST_ASSERT_EQUAL_UINT16(3628, g_cmt.ext->block->cb_get_bdspeed(g_cmt.ext));
 
     /* blok B nemá výchozí rychlost - změna výchozí rychlosti ho nepřegeneruje */
     TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_change_speed(CMTSPEED_2_1));

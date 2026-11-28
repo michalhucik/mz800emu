@@ -50,6 +50,7 @@
 #include "hw-generic/cmt/cmt_tmz_record.h"
 #include "hw-generic/gdg/gdg.h"
 #include "hw-generic/gdg/gdgclk.h"
+#include "hw-generic/cmt/cmt_clock.h"
 #include "libs/tzx/tzx.h"
 #include "libs/tmz/tmz.h"
 #include "libs/tmz/tmz_blocks.h"
@@ -480,12 +481,12 @@ static uint16_t block_pause(int id)
     return sp.pause_ms;
 }
 
-/** @brief Délka bloku pásky v µs přehráním playerem při GDGCLK_BASE (včetně pauzy). */
+/** @brief Délka bloku pásky v µs přehráním playerem při CMT_STREAM_RATE (včetně pauzy). */
 static double block_length_us(int id)
 {
     st_TMZ_PLAYER_CONFIG cfg;
     tmz_player_config_init(&cfg);
-    cfg.sample_rate = GDGCLK_BASE;
+    cfg.sample_rate = CMT_STREAM_RATE;
     cfg.stream_type = CMT_STREAM_TYPE_VSTREAM;
     en_TMZ_PLAYER_ERROR perr = TMZ_PLAYER_OK;
     st_CMT_STREAM *s = tmz_player_play_block(&cmttmz_get_file()->blocks[id], &cfg, &perr);

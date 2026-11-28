@@ -42,12 +42,14 @@
  * Podle krystalu: zvukový výstup a tempo
  * emulace (živý zvuk, termíny bez zvukového zařízení), zachycení zvuku
  * (reference.wav, sdl.wav, časy v CSV) a výpisy v Hz a sekundách
- * převádějí takty na skutečný čas přes GDGCLK_REAL_TICKS_PER_SEC (gdgclk.h).
- * Zatím podle jmenovitého taktu GDGCLK_BASE: kazeta (převod času pásky na
- * takty) a video záznam AVI (celočíselná snímková frekvence, v emulačním
- * čase pevný počet vzorků na snímek; záznam podle reality bere zvuk ze
- * zvukového výstupu, tedy podle krystalu, obraz vzorkuje 50 / 60 ticky za
- * sekundu).
+ * převádějí takty na skutečný čas přes GDGCLK_REAL_TICKS_PER_SEC (gdgclk.h);
+ * kazeta převádí čas pásky na takty přes CMT_TICKS_PER_SEC
+ * (hw-generic/cmt/cmt_clock.h, = GDGCLK_REAL_TICKS_PER_SEC; meze nahrávání
+ * v sekundách zůstávají jmenovité).
+ * Zatím podle jmenovitého taktu GDGCLK_BASE: video záznam AVI (celočíselná
+ * snímková frekvence, v emulačním čase pevný počet vzorků na snímek; záznam
+ * podle reality bere zvuk ze zvukového výstupu, tedy podle krystalu, obraz
+ * vzorkuje 50 / 60 ticky za sekundu).
  *
  * | Signál         | Skutečný počítač | Jmenovitý takt |
  * |----------------|------------------|----------------|

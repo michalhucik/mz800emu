@@ -12,7 +12,7 @@
  *     (delší soubor, kratší soubor, tělo 0 B), výchozí rychlost z voleb,
  *   - MZT: blok na každý MZF, rychlost z hlaviček CMTSPEED UniCMT, export
  *     MZT UniCMT bajtově shodný se vstupem, varování a chyby,
- *   - signál bloku přehraný playerem při GDGCLK_BASE proti dnešnímu mztape
+ *   - signál bloku přehraný playerem při CMT_STREAM_RATE proti dnešnímu mztape
  *     (stejné běhy, pauza jen mezi bloky, poslední blok bez pauzy),
  *   - TAP: blok 0x11 s časováním zxtape na každý blok TAP, pauzy jako
  *     dřívější rozšíření TAP, poškozený konec; signál bloku proti zxtape,
@@ -42,6 +42,7 @@
 
 #include "hw-generic/cmt/cmt_tmz_import.h"
 #include "hw-generic/gdg/gdgclk.h"
+#include "hw-generic/cmt/cmt_clock.h"
 #include "libs/tmz/tmz.h"
 #include "libs/tmz/tmz_blocks.h"
 #include "libs/tmz/tmz_mzt.h"
@@ -506,9 +507,9 @@ static void runs_compare(st_CMT_VSTREAM *ref, st_CMT_VSTREAM *got, st_RUNS_CMP *
  *
  * Reference je cesta dosavadního rozšíření MZF: st_MZTAPE_MZF z paměťového
  * handleru (mztape_create_mztapemzf) a vstream mztape formátem
- * MZTAPE_FORMATSET_MZ800_SANE při GDGCLK_BASE. Testy běží s jádrem MZ-800
- * (mz_test_core_mz800), GDGCLK_BASE je tedy 17 721 600 Hz = časová základna
- * profilu MZ800EMU-CMT.
+ * MZTAPE_FORMATSET_MZ800_SANE při CMT_STREAM_RATE. Testy běží s jádrem MZ-800
+ * (mz_test_core_mz800), CMT_STREAM_RATE je tedy 17 734 475 Hz (krystal) =
+ * časová základna profilu MZ800EMU-CMT.
  *
  * @param block Blok 0x46 z importu.
  * @param raw MZF bloku (hlavička + tělo). @param size Délka MZF.
@@ -522,7 +523,7 @@ static void assert_block_signal(const st_TZX_BLOCK *block, const uint8_t *raw, u
 {
     st_TMZ_PLAYER_CONFIG cfg;
     tmz_player_config_init(&cfg);
-    cfg.sample_rate = GDGCLK_BASE;
+    cfg.sample_rate = CMT_STREAM_RATE;
     cfg.stream_type = CMT_STREAM_TYPE_VSTREAM;
     en_TMZ_PLAYER_ERROR perr = TMZ_PLAYER_OK;
     st_CMT_STREAM *got = tmz_player_play_block(block, &cfg, &perr);
@@ -537,15 +538,16 @@ static void assert_block_signal(const st_TZX_BLOCK *block, const uint8_t *raw, u
     TEST_ASSERT_NOT_NULL(m);
     st_CMT_VSTREAM *ref;
     if (cmtspeed_is_custom(speed)) {
-        ref = mztape_create_cmt_vstream_from_mztmzf_pulses(m, MZTAPE_FORMATSET_MZ800_SANE, pulses, GDGCLK_BASE);
+        ref = mztape_create_cmt_vstream_from_mztmzf_pulses(m, MZTAPE_FORMATSET_MZ800_SANE, pulses, CMT_STREAM_RATE);
     } else {
-        ref = mztape_create_cmt_vstream_from_mztmzf(m, MZTAPE_FORMATSET_MZ800_SANE, speed, GDGCLK_BASE);
+        ref = mztape_create_cmt_vstream_from_mztmzf(m, MZTAPE_FORMATSET_MZ800_SANE, speed, CMT_STREAM_RATE);
     }
     TEST_ASSERT_NOT_NULL(ref);
 
     st_RUNS_CMP cmp;
     runs_compare(ref, got->str.vstream, &cmp);
-    uint64_t pause_ticks = (uint64_t)pause_ms * GDGCLK_BASE / 1000;
+    /* pauza profilu: round(ms * TIMEBASE / 1000), TIMEBASE = CMT_TICKS_PER_SEC (MZ-800) */
+    uint64_t pause_ticks = ((uint64_t)pause_ms * CMT_TICKS_PER_SEC + 500u) / 1000u;
     if (mztest_verbose) {
         printf("%s: mztape %llu runs, block %llu runs, last run mztape %llu/%d, block %llu/%d, pause %llu ticks\n",
                label, (unsigned long long)cmp.runs_ref, (unsigned long long)cmp.runs_got,
@@ -584,7 +586,7 @@ static void assert_mzf_signal(const uint8_t *raw, uint32_t size, const st_CMTTMZ
 }
 
 /*
- * Blok z MZF přehraný playerem při GDGCLK_BASE má stejné běhy jako
+ * Blok z MZF přehraný playerem při CMT_STREAM_RATE má stejné běhy jako
  * dnešní mztape (MZ800_SANE); jediný blok je bez pauzy, takže je shodný
  * celý. 1:1, navíc 3:1, vlastní pulzy UniCMT 2x a tělo 0 B.
  */

@@ -121,6 +121,14 @@ extern "C" {
         en_CMTSPEED speed;              /**< rychlost sestavení: poměr, CMTSPEED_CUSTOM (pak pulses), u TAP CMTSPEED_1_1, u ORIGIN_NONE CMTSPEED_NONE */
         st_MZTAPE_PULSES_LENGTH pulses; /**< vlastní délky pulzů v sekundách (jen CMTSPEED_CUSTOM) */
         uint16_t pause_ms;              /**< pauza za blokem v ms, se kterou import sestavil blok MZF nebo TAP; u ORIGIN_NONE 0 */
+        /** 1 = data bloku sestavil emulátor (cmttmz_build_mzf_block(), cmttmz_build_tap_block() nebo profil
+         *  při importu MZF / MZT / TAP, záznamu, analýze, převodu profilu, přestavbě jinou rychlostí);
+         *  0 = data pocházejí z načteného souboru (TMZ, TZX, WAV, obraz pásky ze snapshotu). Po uložení
+         *  pásky (cmttmz_save()) jako TMZ / TZX 0 u všech bloků, jako MZF / MZT 1 u bloků 0x46 (jako
+         *  po novém otevření uloženého souboru). Podle něj
+         *  převod pozice ze snapshotu starší verze pozná, zda starší verze blok hrála ze stejných dat
+         *  (cmttmz_legacy_position()). */
+        uint8_t emu_built;
     } st_CMTTMZ_BLOCK_SPEED;
 
 

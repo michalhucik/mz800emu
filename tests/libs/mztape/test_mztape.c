@@ -466,8 +466,16 @@ static void test_create_error_no_use_after_free ( void ) {
  * Vlastní délky pulzů a hlavička CMTSPEED (UniCMT)
  * ======================================================================== */
 
-/** @brief Takt GDG MZ-800 (Hz) - frekvence vstreamu MZF v emulátoru. */
+/** @brief Vysoká vzorkovací frekvence vstreamu pro testy (Hz; jmenovitý takt GDG MZ-800, emulátor hraje na taktu krystalu 17 734 475). */
 #define TEST_GDG_RATE 17721600
+
+/**
+ * @brief Převod sad Intercopy a cmt.com na sekundy skutečného MZ-800 (17 721 600 / 17 734 475).
+ *
+ * Sady jsou změřené v emulátoru jako takty / 17 721 600 s; knihovna je drží
+ * v sekundách skutečného stroje (takty / 17 734 475), viz mztape.c.
+ */
+#define TEST_EMU_TO_REAL ( 17721600.0 / 17734475.0 )
 
 /** @brief Porovná délky pulzů s hodnotami v µs (tolerance 1e-6 µs). */
 static void assert_pulses_us ( const st_MZTAPE_PULSES_LENGTH *p, double lh, double ll, double sh, double sl ) {
@@ -510,14 +518,17 @@ static void test_get_speed_pulses ( void ) {
 
     st_MZTAPE_PULSES_LENGTH p;
     TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, mztape_get_speed_pulses ( MZTAPE_FORMATSET_MZ800_SANE, CMTSPEED_1_1, &p ) );
-    assert_pulses_us ( &p, 470.330, 494.308, 245.802, 278.204 );
+    assert_pulses_us ( &p, 470.330 * TEST_EMU_TO_REAL, 494.308 * TEST_EMU_TO_REAL, 245.802 * TEST_EMU_TO_REAL,
+                       278.204 * TEST_EMU_TO_REAL );
 
     TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, mztape_get_speed_pulses ( MZTAPE_FORMATSET_MZ800_SANE, CMTSPEED_3_1, &p ) );
-    assert_pulses_us ( &p, 470.330 / 3, 494.308 / 3, 245.802 / 3, 278.204 / 3 );
+    assert_pulses_us ( &p, 470.330 * TEST_EMU_TO_REAL / 3, 494.308 * TEST_EMU_TO_REAL / 3, 245.802 * TEST_EMU_TO_REAL / 3,
+                       278.204 * TEST_EMU_TO_REAL / 3 );
 
     /* 2:1 CP/M má jiný tvar pulzu (cmt.com), ne jen jiný poměr */
     TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, mztape_get_speed_pulses ( MZTAPE_FORMATSET_MZ800_SANE, CMTSPEED_2_1_CPM, &p ) );
-    assert_pulses_us ( &p, 524.796 / 2, 488.665 / 2, 304.762 / 2, 262.935 / 2 );
+    assert_pulses_us ( &p, 524.796 * TEST_EMU_TO_REAL / 2, 488.665 * TEST_EMU_TO_REAL / 2, 304.762 * TEST_EMU_TO_REAL / 2,
+                       262.935 * TEST_EMU_TO_REAL / 2 );
 
     st_MZTAPE_PULSES_LENGTH saved = p;
     TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, mztape_get_speed_pulses ( MZTAPE_FORMATSET_MZ800_SANE, CMTSPEED_CUSTOM, &p ) );
@@ -535,9 +546,9 @@ static void test_pulses_get_ratio ( void ) {
     TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, mztape_get_speed_pulses ( MZTAPE_FORMATSET_MZ800_SANE, CMTSPEED_1_1, &p ) );
     TEST_ASSERT_DOUBLE_WITHIN ( 1e-9, 1.0, mztape_pulses_get_ratio ( MZTAPE_FORMATSET_MZ800_SANE, &p ) );
 
-    /* UniCMT 3x: (964,638 + 524,006) / (156 + 164 + 80 + 92) = 3,0257 */
+    /* UniCMT 3x: (964,638 + 524,006) * 17 721 600 / 17 734 475 / (156 + 164 + 80 + 92) = 3,0235 */
     TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, mztape_pulses_set_us ( &p, 156, 164, 80, 92 ) );
-    TEST_ASSERT_DOUBLE_WITHIN ( 0.0001, 3.0257, mztape_pulses_get_ratio ( MZTAPE_FORMATSET_MZ800_SANE, &p ) );
+    TEST_ASSERT_DOUBLE_WITHIN ( 0.0001, 3.0235, mztape_pulses_get_ratio ( MZTAPE_FORMATSET_MZ800_SANE, &p ) );
 
     TEST_ASSERT_EQUAL_DOUBLE ( 0.0, mztape_pulses_get_ratio ( MZTAPE_FORMATSET_COUNT, &p ) );
     TEST_ASSERT_EQUAL_DOUBLE ( 0.0, mztape_pulses_get_ratio ( MZTAPE_FORMATSET_MZ800_SANE, NULL ) );
