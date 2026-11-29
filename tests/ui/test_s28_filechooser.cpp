@@ -1,0 +1,470 @@
+/**
+ * @file   test_s28_filechooser.cpp
+ * @brief  Testy kroku S28: pořadí výběru souborů v ImGuiFileDialog a otevření více souborů obalem dialogu.
+ *
+ * Bez okna SDL a bez rendereru: kontext ImGui jen počítá rozvržení.
+ * Dialog čte skutečný dočasný adresář se soubory a.mzf, b.mzf, c.mzf.
+ * Kliknutí do seznamu souborů nahrazuje přímé volání
+ * IGFD::FileManager::SelectOrDeselectFileName() (totéž volá klik na řádek)
+ * se stisknutým Ctrl nebo Shift ve vstupu ImGui; Ctrl+A nahrazuje
+ * IGFD::FileManager::SelectAllFileNames() (totéž volá klávesa).
+ *
+ * - igfd: GetSelectionOrdered() vrací výběr v pořadí klikání, odebrání
+ *   a nové přidání souboru ho zařadí na konec, rozsah (Shift) a Ctrl+A
+ *   v pořadí, jak dialog soubory zobrazuje; GetSelection() zůstává podle
+ *   jména;
+ * - obal dialogu (baseui_filechooser): otevření jednoho souboru beze změny
+ *   (countSelectionMax 1, selected_paths NULL), otevření více souborů
+ *   (countSelectionMax 0, selected_paths v pořadí výběru, první položka
+ *   i v selected_filePathName).
+ *
+ * @par Licence:
+ * GNU General Public License v3 (GPLv3)
+ *
+ * Copyright (C) 2026 Michal Hucik <hucik@ordoz.com>
+ */
+
+#include <stdio.h>
+#include <string.h>
+#include <glib.h>
+#include <glib/gstdio.h>
+
+#include <string>
+#include <vector>
+
+#include "libs/imgui/imgui.h"
+#include "libs/imgui/imgui_internal.h"
+#include "libs/igfd/ImGuiFileDialog.h"
+
+extern "C" {
+#include "mztest.h"
+#include "unity.h"
+}
+
+#include "baseui/baseui_filechooser.h"
+#include "ui-imgui/bootstrap/myimgui.h"
+#include "ui-imgui/filechooser/imgui_filechooser.h"
+
+/** @brief UI globál, který jinak vytváří sdlapp_imgui_video.cpp. */
+static MyImGui s_gui;
+MyImGui *g_gui = &s_gui;
+
+/* ================================================================
+ * Přístup k vnitřku dialogu
+ * ================================================================ */
+
+/**
+ * @brief Přístup k chráněnému IGFD::FileDialog::m_FileDialogInternal (jen testy).
+ *
+ * Ukazatel na člen se bere v kontextu odvozené třídy, kde je chráněný člen
+ * přístupný; použije se pak na libovolnou instanci IGFD::FileDialog.
+ */
+struct S28Peek : IGFD::FileDialog {
+    /** @brief Ukazatel na člen m_FileDialogInternal. */
+    static IGFD::FileDialogInternal IGFD::FileDialog::*member(void)
+    {
+        return &S28Peek::m_FileDialogInternal;
+    }
+};
+
+/** @brief Vnitřní stav dialogu @p d. */
+static IGFD::FileDialogInternal &s28_internal(IGFD::FileDialog *d)
+{
+    return d->*S28Peek::member();
+}
+
+/* ================================================================
+ * Kontext ImGui a dočasný adresář
+ * ================================================================ */
+
+/** @brief Testovací kontext ImGui. */
+static ImGuiContext *s_ctx = NULL;
+/** @brief Dočasný adresář se soubory a.mzf, b.mzf, c.mzf (g_free). */
+static char *s_dir = NULL;
+
+/** @brief Vytvoří kontext ImGui bez okna a bez rendereru (písmo ImGui). */
+static void s28_context_create(void)
+{
+    s_ctx = ImGui::CreateContext();
+    ImGuiIO &io = ImGui::GetIO();
+    io.IniFilename = NULL;
+    io.DisplaySize = ImVec2(1600.0f, 1000.0f);
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+    io.Fonts->AddFontDefault();
+}
+
+/** @brief Zruší kontext z s28_context_create(). */
+static void s28_context_destroy(void)
+{
+    for (ImTextureData *tex : ImGui::GetPlatformIO().Textures) {
+        tex->SetTexID(ImTextureID_Invalid);
+        tex->SetStatus(ImTextureStatus_Destroyed);
+    }
+    ImGui::DestroyContext(s_ctx);
+    s_ctx = NULL;
+}
+
+/** @brief Celá cesta souboru @p name v dočasném adresáři (g_free). */
+static char *s28_path(const char *name)
+{
+    return g_build_filename(s_dir, name, NULL);
+}
+
+/** @brief Založí dočasný adresář se třemi soubory. */
+static void s28_dir_create(void)
+{
+    GError *err = NULL;
+    s_dir = g_dir_make_tmp("mztest_s28_fch_XXXXXX", &err);
+    TEST_ASSERT_NOT_NULL_MESSAGE(s_dir, err ? err->message : "g_dir_make_tmp");
+    const char *names[] = {"a.mzf", "b.mzf", "c.mzf"};
+    for (const char *n : names) {
+        char *p = s28_path(n);
+        TEST_ASSERT_TRUE(g_file_set_contents(p, "x", 1, NULL));
+        g_free(p);
+    }
+}
+
+/** @brief Smaže dočasný adresář. */
+static void s28_dir_remove(void)
+{
+    if (!s_dir) return;
+    const char *names[] = {"a.mzf", "b.mzf", "c.mzf"};
+    for (const char *n : names) {
+        char *p = s28_path(n);
+        g_remove(p);
+        g_free(p);
+    }
+    g_rmdir(s_dir);
+    g_free(s_dir);
+    s_dir = NULL;
+}
+
+/* ================================================================
+ * Samostatná instance dialogu (igfd)
+ * ================================================================ */
+
+/** @brief Klíč dialogu testů igfd. */
+#define S28_KEY "S28Dlg"
+
+extern "C" void imgui_file_chooser_window(void);
+
+/**
+ * @brief Vykreslí dialog @p d v právě běžícím snímku.
+ *
+ * Sdílenou instanci aplikace (ImGuiFileDialog::Instance()) kreslí jako
+ * aplikace imgui_file_chooser_window() (modál obalu), samostatnou instanci
+ * testu přímo IGFD::FileDialog::Display().
+ */
+static void s28_draw(IGFD::FileDialog *d)
+{
+    if (!d) return;
+    if (d == ImGuiFileDialog::Instance())
+        imgui_file_chooser_window();
+    else
+        d->Display(S28_KEY);
+}
+
+/** @brief Jeden snímek s dialogem @p d (vykreslí ho, při prvním snímku načte adresář). */
+static void s28_frame(IGFD::FileDialog *d)
+{
+    ImGui::NewFrame();
+    s28_draw(d);
+    ImGui::EndFrame();
+}
+
+/** @brief Řádky souborů (bez adresářů a "..") v pořadí, jak je dialog zobrazuje. */
+static std::vector<std::shared_ptr<IGFD::FileInfos> > s28_files(IGFD::FileDialog *d)
+{
+    IGFD::FileManager &fm = s28_internal(d).fileManager;
+    std::vector<std::shared_ptr<IGFD::FileInfos> > v;
+    for (size_t i = 0; i < fm.GetFilteredListSize(); i++) {
+        auto f = fm.GetFilteredFileAt(i);
+        if (f && !f->fileType.isDir()) v.push_back(f);
+    }
+    return v;
+}
+
+/**
+ * @brief Otevře dialog @p d nad dočasným adresářem s vícenásobným výběrem a nakreslí ho.
+ * @param d Dialog. @param max_sel countSelectionMax (0 = bez omezení).
+ */
+static void s28_open(IGFD::FileDialog *d, int max_sel)
+{
+    IGFD::FileDialogConfig cfg;
+    cfg.path = s_dir;
+    cfg.countSelectionMax = max_sel;
+    cfg.flags = ImGuiFileDialogFlags_DontShowHiddenFiles;
+    d->OpenDialog(S28_KEY, "S28", ".mzf", cfg);
+    for (int i = 0; i < 3; i++) s28_frame(d);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(3, (unsigned)s28_files(d).size(), "the dialog lists a.mzf, b.mzf, c.mzf");
+}
+
+/** @brief Řádek seznamu souborů se jménem @p name (test selže, není-li). */
+static std::shared_ptr<IGFD::FileInfos> s28_row(IGFD::FileDialog *d, const char *name)
+{
+    IGFD::FileManager &fm = s28_internal(d).fileManager;
+    for (size_t i = 0; i < fm.GetFilteredListSize(); i++) {
+        auto f = fm.GetFilteredFileAt(i);
+        if (f && f->fileNameExt == name) return f;
+    }
+    TEST_FAIL_MESSAGE(name);
+    return nullptr;
+}
+
+/**
+ * @brief Klik na řádek souboru @p name se zvolenými modifikátory (jako klik myší do seznamu).
+ * @param d Dialog. @param name Jméno souboru. @param ctrl Ctrl stisknutý. @param shift Shift stisknutý.
+ */
+static void s28_click(IGFD::FileDialog *d, const char *name, bool ctrl, bool shift)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddKeyEvent(ImGuiMod_Ctrl, ctrl);
+    io.AddKeyEvent(ImGuiMod_Shift, shift);
+    ImGui::NewFrame();
+    s28_draw(d);
+    s28_internal(d).fileManager.SelectOrDeselectFileName(s28_internal(d), s28_row(d, name));
+    ImGui::EndFrame();
+    io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    io.AddKeyEvent(ImGuiMod_Shift, false);
+    s28_frame(d);
+}
+
+/** @brief Jména souborů (bez adresáře) z celých cest @p paths. */
+static std::string s28_names(const std::vector<std::string> &paths)
+{
+    std::string s;
+    for (const std::string &p : paths) {
+        char *b = g_path_get_basename(p.c_str());
+        if (!s.empty()) s += ",";
+        s += b;
+        g_free(b);
+    }
+    return s;
+}
+
+/** @brief Jména souborů v pořadí, jak je dialog zobrazuje. */
+static std::string s28_display_order(IGFD::FileDialog *d)
+{
+    std::string s;
+    for (const auto &f : s28_files(d)) {
+        if (!s.empty()) s += ",";
+        s += f->fileNameExt;
+    }
+    return s;
+}
+
+/** @brief Jména souborů z GetSelection() (mapa podle jména). */
+static std::string s28_selection_by_name(IGFD::FileDialog *d)
+{
+    std::vector<std::string> v;
+    for (const auto &it : d->GetSelection()) v.push_back(it.second);
+    return s28_names(v);
+}
+
+/** @brief Celé cesty výběru odpovídají dočasnému adresáři. */
+static void s28_assert_full_paths(IGFD::FileDialog *d)
+{
+    for (const std::string &p : d->GetSelectionOrdered()) {
+        char *dir = g_path_get_dirname(p.c_str());
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(s_dir, dir, p.c_str());
+        g_free(dir);
+    }
+}
+
+/*
+ * Ctrl+klik postupně na B, A, C: výběr v pořadí klikání, GetSelection() dál podle jména.
+ */
+void test_s28_igfd_click_order(void)
+{
+    IGFD::FileDialog d;
+    s28_open(&d, 0);
+    s28_click(&d, "b.mzf", false, false);
+    s28_click(&d, "a.mzf", true, false);
+    s28_click(&d, "c.mzf", true, false);
+    std::string ordered = s28_names(d.GetSelectionOrdered());
+    printf("click order: ordered '%s', by name '%s'\n", ordered.c_str(), s28_selection_by_name(&d).c_str());
+    TEST_ASSERT_EQUAL_STRING("b.mzf,a.mzf,c.mzf", ordered.c_str());
+    TEST_ASSERT_EQUAL_STRING("a.mzf,b.mzf,c.mzf", s28_selection_by_name(&d).c_str());
+    s28_assert_full_paths(&d);
+    /* klik bez modifikátoru začne výběr znovu */
+    s28_click(&d, "c.mzf", false, false);
+    TEST_ASSERT_EQUAL_STRING("c.mzf", s28_names(d.GetSelectionOrdered()).c_str());
+    d.Close();
+}
+
+/*
+ * B, Ctrl A, Ctrl C, Ctrl B (odebere), Ctrl B (přidá na konec) -> A, C, B.
+ */
+void test_s28_igfd_deselect_reselect(void)
+{
+    IGFD::FileDialog d;
+    s28_open(&d, 0);
+    s28_click(&d, "b.mzf", false, false);
+    s28_click(&d, "a.mzf", true, false);
+    s28_click(&d, "c.mzf", true, false);
+    s28_click(&d, "b.mzf", true, false);
+    std::string removed = s28_names(d.GetSelectionOrdered());
+    s28_click(&d, "b.mzf", true, false);
+    std::string ordered = s28_names(d.GetSelectionOrdered());
+    printf("deselect/reselect: after removal '%s', after re-adding '%s'\n", removed.c_str(), ordered.c_str());
+    TEST_ASSERT_EQUAL_STRING("a.mzf,c.mzf", removed.c_str());
+    TEST_ASSERT_EQUAL_STRING("a.mzf,c.mzf,b.mzf", ordered.c_str());
+    d.Close();
+}
+
+/*
+ * Shift rozsah (klik na poslední zobrazený, Shift+klik na první) a Ctrl+A: v pořadí zobrazení.
+ */
+void test_s28_igfd_range_display_order(void)
+{
+    IGFD::FileDialog d;
+    s28_open(&d, 0);
+    const std::string shown = s28_display_order(&d);
+    IGFD::FileManager &fm = s28_internal(&d).fileManager;
+    const auto files = s28_files(&d);
+    const std::string first = files.front()->fileNameExt;
+    const std::string last = files.back()->fileNameExt;
+    s28_click(&d, last.c_str(), false, false);
+    s28_click(&d, first.c_str(), false, true);
+    std::string range = s28_names(d.GetSelectionOrdered());
+    /* Ctrl+A po výběru jednoho souboru (klik na prostřední) */
+    s28_click(&d, files[1]->fileNameExt.c_str(), false, false);
+    ImGui::NewFrame();
+    fm.SelectAllFileNames();
+    ImGui::EndFrame();
+    std::string all = s28_names(d.GetSelectionOrdered());
+    printf("display order '%s': shift range '%s', Ctrl+A '%s'\n", shown.c_str(), range.c_str(), all.c_str());
+    TEST_ASSERT_EQUAL_STRING(shown.c_str(), range.c_str());
+    TEST_ASSERT_EQUAL_STRING(shown.c_str(), all.c_str());
+    d.Close();
+}
+
+/* ================================================================
+ * Obal dialogu: baseui_filechooser_open_file() a _open_files()
+ * ================================================================ */
+
+/** @brief Dialog předaný posledním callbackem obalu (test ho uvolní). */
+static baseui_fchooser_t *s_cb_fch = NULL;
+/** @brief Počet volání callbacku obalu. */
+static int s_cb_count = 0;
+
+/** @brief Callback obalu: zapamatuje dialog. */
+static void s28_fch_cb(baseui_fchooser_t *fch)
+{
+    s_cb_fch = fch;
+    s_cb_count++;
+}
+
+/** @brief Jeden snímek se sdíleným dialogem aplikace (imgui_file_chooser_window()). */
+static void s28_app_frame(void)
+{
+    s28_frame(ImGuiFileDialog::Instance());
+}
+
+/** @brief Sdílená instance dialogu aplikace (otevřená obalem); test selže, není-li otevřená. */
+static IGFD::FileDialog *s28_app_dialog(void)
+{
+    IGFD::FileDialog *d = ImGuiFileDialog::Instance();
+    TEST_ASSERT_TRUE_MESSAGE(d->IsOpened(), "the wrapper opened the file dialog");
+    for (int i = 0; i < 3; i++) s28_app_frame();
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(3, (unsigned)s28_files(d).size(), "the dialog lists a.mzf, b.mzf, c.mzf");
+    return d;
+}
+
+/** @brief Ukončí dialog jako tlačítko OK (imgui_filechooser_finish()) a vrátí dialog z callbacku. */
+static baseui_fchooser_t *s28_app_ok(void)
+{
+    s_cb_fch = NULL;
+    s_cb_count = 0;
+    ImGui::NewFrame();
+    s28_draw(ImGuiFileDialog::Instance());
+    imgui_filechooser_finish(true);
+    ImGui::EndFrame();
+    s28_app_frame();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_cb_count, "the callback runs once");
+    TEST_ASSERT_NOT_NULL(s_cb_fch);
+    TEST_ASSERT_FALSE_MESSAGE(ImGuiFileDialog::Instance()->IsOpened(), "OK closes the dialog");
+    return s_cb_fch;
+}
+
+/*
+ * Dialog pro jeden soubor beze změny: countSelectionMax 1, selected_paths NULL, cesta v selected_filePathName.
+ */
+void test_s28_fchooser_single_unchanged(void)
+{
+    baseui_fchooser_t *fch = baseui_filechooser_open_file(BASEUI_FCHOOSER_CAT_CMT, "S28 single", ".mzf", s_dir, NULL, NULL,
+                                                          s28_fch_cb, NULL);
+    TEST_ASSERT_NOT_NULL(fch);
+    IGFD::FileDialog *d = s28_app_dialog();
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1, (unsigned)s28_internal(d).fileManager.dLGcountSelectionMax, "one file only");
+    s28_click(d, "b.mzf", false, false);
+    s28_click(d, "a.mzf", true, false); /* Ctrl při mezi 1 výběr nerozšíří */
+    baseui_fchooser_t *res = s28_app_ok();
+    TEST_ASSERT_EQUAL_PTR(fch, res);
+    TEST_ASSERT_EQUAL_INT(BASEUI_FCHOOSER_STATE_CLOSED_OK, res->state);
+    TEST_ASSERT_NULL_MESSAGE(res->selected_paths, "a single-file dialog has no list of paths");
+    char *b = s28_path("b.mzf");
+    printf("single: selected_filePathName '%s'\n", res->selected_filePathName ? res->selected_filePathName : "(null)");
+    TEST_ASSERT_EQUAL_STRING(b, res->selected_filePathName);
+    g_free(b);
+    baseui_filechooser_destroy(res);
+}
+
+/*
+ * Dialog pro více souborů: countSelectionMax 0, po výběru B, A selected_paths = {B, A, NULL}, první i v selected_filePathName.
+ */
+void test_s28_fchooser_multi_paths(void)
+{
+    baseui_fchooser_t *fch = baseui_filechooser_open_files(BASEUI_FCHOOSER_CAT_CMT, "S28 multi", ".mzf", s_dir, s28_fch_cb, NULL);
+    TEST_ASSERT_NOT_NULL(fch);
+    TEST_ASSERT_EQUAL_INT(BASEUI_FCHOOSER_TYPE_OPEN_FILES, fch->type);
+    IGFD::FileDialog *d = s28_app_dialog();
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, (unsigned)s28_internal(d).fileManager.dLGcountSelectionMax, "any number of files");
+    s28_click(d, "b.mzf", false, false);
+    s28_click(d, "a.mzf", true, false);
+    baseui_fchooser_t *res = s28_app_ok();
+    TEST_ASSERT_EQUAL_PTR(fch, res);
+    TEST_ASSERT_EQUAL_INT(BASEUI_FCHOOSER_STATE_CLOSED_OK, res->state);
+    TEST_ASSERT_NOT_NULL_MESSAGE(res->selected_paths, "the list of paths is filled");
+    char *a = s28_path("a.mzf");
+    char *b = s28_path("b.mzf");
+    printf("multi: selected_paths [%s, %s, %s]\n", res->selected_paths[0] ? res->selected_paths[0] : "(null)",
+           res->selected_paths[0] && res->selected_paths[1] ? res->selected_paths[1] : "(null)",
+           res->selected_paths[0] && res->selected_paths[1] && res->selected_paths[2] ? res->selected_paths[2] : "(null)");
+    TEST_ASSERT_EQUAL_UINT(2, g_strv_length(res->selected_paths));
+    TEST_ASSERT_EQUAL_STRING(b, res->selected_paths[0]);
+    TEST_ASSERT_EQUAL_STRING(a, res->selected_paths[1]);
+    TEST_ASSERT_EQUAL_STRING(b, res->selected_filePathName);
+    g_free(a);
+    g_free(b);
+    baseui_filechooser_destroy(res);
+}
+
+void setUp(void)
+{
+}
+
+void tearDown(void)
+{
+}
+
+int main(int argc, char *argv[])
+{
+    mztest_parse_args(argc, argv);
+    mztest_init();
+    s28_context_create();
+    s28_dir_create();
+
+    UNITY_BEGIN();
+    RUN_TEST(test_s28_igfd_click_order);
+    RUN_TEST(test_s28_igfd_deselect_reselect);
+    RUN_TEST(test_s28_igfd_range_display_order);
+    RUN_TEST(test_s28_fchooser_single_unchanged);
+    RUN_TEST(test_s28_fchooser_multi_paths);
+    int result = UNITY_END();
+
+    s28_dir_remove();
+    s28_context_destroy();
+    mztest_teardown();
+    return result;
+}

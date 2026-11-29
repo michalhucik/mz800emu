@@ -239,10 +239,41 @@ extern "C" {
 
     /**
      * @brief Parsuje INI soubor a nastavi hodnoty elementu modulu
+     *
+     * Hodnotu, kterou nejde použít (UNSIGNED: není celá šestnáctkové
+     * číslo nebo je mimo meze; FLOAT: není číslo nebo je mimo meze; BOOL:
+     * nezačíná 0 ani 1), element nedostane, zůstane mu výchozí, a čtení
+     * ji ohlásí varováním (cfgmodule_set_warning_handler()). Čísla typu
+     * UNSIGNED se čtou vždy šestnáctkově, i bez prefixu 0x.
+     *
      * @param m Ukazatel na modul
      * @return EXIT_SUCCESS pri uspechu, EXIT_FAILURE pri chybe
      */
     extern int cfgmodule_parse ( st_CFGMODULE *m );
+
+    /**
+     * @brief Příjemce varování o hodnotě z INI souboru, kterou čtení odmítlo.
+     *
+     * @param message Jeden řádek anglického textu bez konce řádku: "WARNING:
+     *        config file '<soubor>', [<sekce>] <klíč> = '<text hodnoty>':
+     *        <důvod a použitá výchozí hodnota>". Platí jen po dobu volání.
+     * @param data Uživatelská data z cfgmodule_set_warning_handler().
+     */
+    typedef void (*cfgmodule_warning_cb_t ) ( const char *message, void *data );
+
+    /**
+     * @brief Nastaví příjemce varování o odmítnutých hodnotách (cfgmodule_parse()).
+     *
+     * Bez příjemce (výchozí stav, nebo @p cb NULL) jdou varování na stderr,
+     * každé na vlastní řádek. Příjemce je jeden pro celou knihovnu.
+     *
+     * @param cb Příjemce, nebo NULL = stderr.
+     * @param data Uživatelská data předávaná příjemci; knihovna je nečte
+     *        ani neuvolňuje, musí platit, dokud je příjemce nastavený.
+     * @note Nastavení není zamykané: volat ze stejného vlákna, které čte
+     *       konfiguraci. Příjemce se volá ve vlákně, které volá cfgmodule_parse().
+     */
+    extern void cfgmodule_set_warning_handler ( cfgmodule_warning_cb_t cb, void *data );
 
 
 #ifdef __cplusplus

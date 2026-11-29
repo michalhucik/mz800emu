@@ -119,10 +119,32 @@ typedef enum en_IDE8_BUSMODE
 #define IDE8_DEFAULT_FILEPATH_DRIVE0 "hdd0-" MZARCH_NAME ".img"
 #define IDE8_DEFAULT_FILEPATH_DRIVE1 "hdd1-" MZARCH_NAME ".img"
 
+/**
+ * @brief Jeden disk IDE8 (master nebo slave).
+ *
+ * Invariant: connected == IDE8_STATE_CONNECTED právě tehdy, když je obraz
+ * otevřený (fp platný) a image_path ukazuje na jeho cestu.
+ */
 typedef struct st_IDE8_DRIVE
 {
-    en_IDE8_STATE connected;
-    char *filepath;
+    en_IDE8_STATE connected;  /**< obraz otevřený (IDE8_STATE_CONNECTED) */
+    char *filepath;           /**< cesta obrazu z INI (`hdd0_filepath` / `hdd1_filepath`); mění ji jen INI, výběr obrazu v GUI (ide8_request_set_image()) a MCP `media_insert` (ide8_drive_insert_image()) */
+    /**
+     * Cesta obrazu, který je právě otevřený, jak ji dostala
+     * ide8_drive_open_image() (relativní cesta bez rozřešení proti cfg_dir);
+     * NULL = žádný otevřený obraz. Vlastní ji modul (g_strdup()), uvolní
+     * ide8_drive_close_image(). Liší se od filepath během přehrávání
+     * záznamu vstupů (dočasná kopie obrazu) a po otevření obrazu, které
+     * filepath nemění (připojení disku, start z INI otevře právě filepath).
+     */
+    char *image_path;
+    /**
+     * 1 = image_path je dočasný soubor, který vytvořil emulátor sám,
+     * otevřený přes ide8_drive_open_temp_image(); ide8_drive_close_image()
+     * ho po zavření smaže. 0 = obraz zadaný uživatelem, INI nebo jiným modulem, nikdy se
+     * nemaže. Invariant: 1 jen při otevřeném obrazu (image_path != NULL).
+     */
+    uint8_t image_is_temp;
     en_IDE8_DRIVE drive_id;
     int geo_c;
     int geo_h;
@@ -160,6 +182,13 @@ extern st_IDE8 g_ide8;
 #define IDE8_HEAD_MSMASK (0x01 << 4)
 
 #define ide8_drive_get_filepath(drive_id) (g_ide8.drive[drive_id].filepath)
+/**
+ * @brief Cesta právě otevřeného obrazu disku @p drive_id (st_IDE8_DRIVE::image_path), NULL = žádný.
+ *
+ * Platí do dalšího ide8_drive_open_image() / ide8_drive_close_image() téhož disku
+ * (emu vlákno nebo pod device_state_lock()).
+ */
+#define ide8_drive_get_image_path(drive_id) (g_ide8.drive[drive_id].image_path)
 #define ide8_drive_get_connected(drive_id) (g_ide8.drive[drive_id].connected)
 
 #ifdef __cplusplus
@@ -175,8 +204,79 @@ extern "C"
     void ide8_write_byte(en_IDE8_ADDR addr, uint8_t value);
 
     void ide8_drive_set_connected(en_IDE8_DRIVE drive_id, en_IDE8_STATE connected);
+    /**
+     * @brief Zavře otevřený obraz disku (nic, když žádný není).
+     *
+     * Byl-li obraz otevřený jako dočasný soubor emulátoru
+     * (ide8_drive_open_temp_image(), image_is_temp), soubor po zavření
+     * smaže (chyba smazání se jen vypíše na stderr, např. soubor už
+     * smazaný). Jiný obraz se nikdy nemaže. Volá se při vysunutí, před
+     * otevřením jiného obrazu (ide8_drive_open_image()), při odpojení disku
+     * a při ukončení (ide8_exit()).
+     *
+     * @param drive Disk.
+     * @post connected == IDE8_STATE_DISCONNECTED, image_path == NULL,
+     *       image_is_temp == 0.
+     */
     void ide8_drive_close_image(st_IDE8_DRIVE *drive);
+
+    /**
+     * @brief Otevře obraz disku (předtím zavře otevřený).
+     *
+     * Relativní @p filepath se rozřeší proti cfg_dir; neexistující soubor
+     * vznikne. st_IDE8_DRIVE::filepath (INI) se nemění.
+     *
+     * @param drive    Disk.
+     * @param filepath Cesta obrazu v UTF-8 (smí být drive->filepath, nesmí
+     *                 být drive->image_path - ten zavření obrazu uvolní).
+     * @return EXIT_SUCCESS = otevřeno: connected, image_path = kopie
+     *         @p filepath; EXIT_FAILURE = obraz nejde otevřít nebo přečíst
+     *         (chyba na stderr), disk zůstane bez obrazu (image_path NULL).
+     */
     int ide8_drive_open_image(st_IDE8_DRIVE *drive, char *filepath);
+
+    /**
+     * @brief Vloží obraz disku jako uživatel: otevře ho a cestu uloží do INI.
+     *
+     * Totéž, co výběr obrazu v GUI (ide8_request_set_image()): obraz otevře
+     * ide8_drive_open_image() (předtím zavře otevřený) a po úspěchu nahradí
+     * st_IDE8_DRIVE::filepath kopií @p filepath. Ta se při ukončení uloží do
+     * INI (`hdd0_filepath` / `hdd1_filepath`, cfgmain_exit()) a příští start
+     * obraz otevře znovu. Volá ji MCP `media_insert` (slot `ide8`).
+     *
+     * @param drive    Disk.
+     * @param filepath Cesta obrazu v UTF-8 (zkopíruje se; smí být relativní
+     *                 vůči cfg_dir, nesmí být drive->image_path).
+     * @return EXIT_SUCCESS = otevřeno a filepath = kopie @p filepath;
+     *         EXIT_FAILURE = obraz nejde otevřít (jako ide8_drive_open_image():
+     *         disk zůstane bez obrazu), filepath se nemění.
+     * @pre Emu vlákno nebo pod device_state_lock().
+     */
+    int ide8_drive_insert_image(st_IDE8_DRIVE *drive, const char *filepath);
+
+    /**
+     * @brief Otevře dočasný soubor emulátoru jako obraz disku; při zavření ho smaže.
+     *
+     * Pro obraz, který emulátor sám vytvořil v adresáři pro dočasné
+     * soubory (určeno pro MCP `media_insert` s `bytes_b64`, soubor
+     * `mcp-media-XXXXXX`, volá ji debugger/dbgapi.c při
+     * st_DBGAPI_MEDIA_PARAM::filepath_is_temp): otevře ho jako ide8_drive_open_image()
+     * (st_IDE8_DRIVE::filepath, tedy INI, se nemění) a označí
+     * image_is_temp, takže ide8_drive_close_image() soubor smaže při
+     * vysunutí, vložení jiného obrazu, odpojení disku a ukončení. Na
+     * Windows je otevřený soubor jinak nesmazatelný.
+     *
+     * @param drive    Disk.
+     * @param filepath Cesta dočasného souboru (UTF-8, absolutní; zkopíruje
+     *                 se). Smí to být jen soubor, který vytvořil emulátor
+     *                 a nikdo jiný ho nepotřebuje - nikdy cesta od
+     *                 uživatele ani z INI.
+     * @return EXIT_SUCCESS = otevřeno, image_is_temp = 1;
+     *         EXIT_FAILURE = nejde otevřít (jako ide8_drive_open_image()),
+     *         soubor se nemaže (smaže ho volající).
+     * @pre Emu vlákno nebo pod device_state_lock().
+     */
+    int ide8_drive_open_temp_image(st_IDE8_DRIVE *drive, const char *filepath);
 
     /**
      * @brief Velikost obrazu připojeného disku v bajtech (záznam vstupů).

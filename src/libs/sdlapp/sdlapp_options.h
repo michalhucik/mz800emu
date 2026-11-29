@@ -109,9 +109,20 @@ extern "C"
      *
      * Volat na začátku main() před jakýmkoliv option dotazem.
      *
+     * Na Windows je argv z main() v kódové stránce ANSI. Modul si proto
+     * vezme tytéž argumenty v UTF-8 (g_win32_get_command_line()), pokud
+     * jejich počet sedí s @p argc a každý argument @p argv celý v ASCII se
+     * shoduje s argumentem v UTF-8 nebo s jeho obrazem v kódové stránce
+     * ANSI (znak mimo stránku jako "?" nebo náhrada best fit, jak argv
+     * skládá CRT); hodnoty voleb (cesty --cfg-dir, --config, ...) jsou pak
+     * v UTF-8 i se znaky mimo kódovou stránku ANSI. Jinak (například umělé
+     * argv testu nebo jiný rozklad příkazové řádky) platí @p argv beze změny.
+     * Přesné pravidlo: sdlapp_options_utf8_argv() v sdlapp_options.c.
+     *
      * @param argc Počet argumentů.
      * @param argv Pole argumentů (uložen pointer, neudělá kopii - argv musí
      *             žít po celý běh aplikace, což je u main() argv vždycky tak).
+     *             Kopie v UTF-8 (Windows) vlastní modul a žije do konce procesu.
      */
     extern void sdlapp_options_init ( int argc, char **argv );
 
@@ -131,7 +142,9 @@ extern "C"
      * @param name Plný long option včetně "--" (např. "--cdl-mode").
      * @return Pointer na argument za option v argv, nebo NULL pokud option není
      *         přítomen, nebo pokud následující argument chybí. Lifetime je
-     *         shodný s argv (= živé po celý běh aplikace).
+     *         shodný s argv (= živé po celý běh aplikace). Na Windows je
+     *         hodnota v UTF-8, pokud sdlapp_options_init() argumenty v UTF-8
+     *         převzal (viz tam).
      */
     extern const char *sdlapp_option_value ( const char *name );
 

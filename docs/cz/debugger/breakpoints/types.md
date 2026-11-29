@@ -26,26 +26,28 @@ dané adrese (= před fetch a decode).
 **Relevantní pole:**
 
 - Address - primární adresa (pro RANGE i jako lower bound)
-- End Addr - upper bound pro RANGE mode
-- Match Mode - SINGLE / RANGE / MASK
+- End address - upper bound pro RANGE mode
+- Match mode - SINGLE / RANGE / MASK
 - Mask - AND mask pro MASK mode
-- Zone a Bank ID (s vlastním Match Mode pro bank) - banking-aware filter
+- Zone a Bank ID (s vlastním Match mode pro bank) - banking-aware filter
   (viz `match-modes.md`)
 - společná pole: enabled, name, condition expression, action, hit count,
   skip count, edge-triggered, barvy
 
-**UI pole:** Type dropdown, Address textbox (hex), End Addr (RANGE),
-Mask (MASK), Zone dropdown, Bank ID (MMEXT_BANK).
+**UI pole (záložka `Trigger`):** `Type`, `Zone`, `Address` (hex),
+přepínač `Match mode`, pod ním `End address` (RANGE) nebo `Mask` (MASK);
+v zóně MMEXT_BANK navíc `Bank ID`, `Bank match mode`, `End bank` /
+`Bank mask` a `Address as`.
 
-**Match Mode support:** SINGLE / RANGE / MASK pro adresu, SINGLE /
+**Match mode support:** SINGLE / RANGE / MASK pro adresu, SINGLE /
 RANGE / MASK pro bank ID (jen v zone MMEXT_BANK).
 
 **Use case:**
 
 - Zastavit při dosažení vstupního bodu rutiny: `Type: PC_EXEC, Address:
   0x1200`.
-- Trace celého code segmentu (RANGE): `Address: 0x1000, End Addr:
-  0x10FF, Match Mode: RANGE, Action: log "PC=%X A=%X", PC, A`.
+- Trace celého code segmentu (RANGE): `Address: 0x1000, End address:
+  0x10FF, Match mode: RANGE, Action: log "PC=%X A=%X", PC, A`.
 - Watch dispatch table (MASK): `Address: 0x4000, Mask: 0xFFF0` -
   trigger pro 0x4000..0x400F (= dispatch slot bez ohledu na low nibble).
 
@@ -73,8 +75,8 @@ pokud čtená adresa je aktuálně mapovaná v ROM (= banking-aware).
 
 - Watch zápisu/čtení proměnné: `Type: MEM_R, Address: 0xE100, Action:
   log "read $%X = %X (PC=%X)", Address, Value, InsnPC`.
-- Detekovat ROM dump pokus: `Type: MEM_R, Address: 0x0000, End Addr:
-  0x0FFF, Match Mode: RANGE`.
+- Detekovat ROM dump pokus: `Type: MEM_R, Address: 0x0000, End address:
+  0x0FFF, Match mode: RANGE`.
 
 **Detail:** `match-modes.md`, `expression-syntax.md`.
 
@@ -94,7 +96,7 @@ akce `poke` z Action DSL ano.
 **Use case:**
 
 - Detekovat zápis do nepřípustné oblasti: `Type: MEM_W, Address:
-  0xC000, End Addr: 0xCFFF, Match Mode: RANGE`.
+  0xC000, End address: 0xCFFF, Match mode: RANGE`.
 - Trigger po naplnění magic value: `Type: MEM_W, Address: 0xE000,
   Condition: Value == 0x42`.
 
@@ -107,14 +109,14 @@ vidí už přečtenou hodnotu).
 **Relevantní pole:**
 
 - Port - primární port (pro RANGE i jako lower bound)
-- End Port - upper bound pro RANGE
-- Port Match Mode - SINGLE / RANGE / MASK
-- Port Mask - AND mask
-- Port Mode - **8BIT** (default) = match jen low byte portu; **16BIT**
+- End port - upper bound pro RANGE
+- Match mode - SINGLE / RANGE / MASK
+- Mask - AND mask
+- Port mode - **8BIT** (default) = match jen low byte portu; **16BIT**
   = match plný BC pattern
 - společná pole
 
-**Match Mode:** SINGLE / RANGE / MASK na portu. Plus `port_mode`
+**Match mode:** SINGLE / RANGE / MASK na portu. Plus `port_mode`
 (8BIT / 16BIT) - viz `match-modes.md` sekce "IORQ port mode".
 
 **Kontext:**
@@ -125,9 +127,9 @@ vidí už přečtenou hodnotu).
 
 **Use case:**
 
-- Watch CTC port: `Type: IORQ_R, Port: 0xCC, Port Mode: 8BIT`.
-- Detekovat 16-bit IO probing: `Type: IORQ_R, Port: 0x42CE, Port Mode:
-  16BIT, Match Mode: SINGLE`.
+- Watch CTC port: `Type: IORQ_R, Port: 0xCC, Port mode: 8BIT`.
+- Detekovat 16-bit IO probing: `Type: IORQ_R, Port: 0x42CE, Port mode:
+  16BIT, Match mode: SINGLE`.
 
 ## IORQ_W
 
@@ -142,8 +144,8 @@ vidí už přečtenou hodnotu).
 
 **Use case:**
 
-- Trace zápisů do GDG palety: `Type: IORQ_W, Port: 0xF0, End Port:
-  0xF3, Match Mode: RANGE, Action: log "PAL[%X] = %X", Address & 3,
+- Trace zápisů do GDG palety: `Type: IORQ_W, Port: 0xF0, End port:
+  0xF3, Match mode: RANGE, Action: log "PAL[%X] = %X", Address & 3,
   Value`.
 
 ## IRQ
@@ -159,19 +161,21 @@ acknowledge cyklu (= PC už ukazuje na ISR jump target).
 - IM 0 RST mask - 8-bit bitmask pro filter IM 0 RST opcode (bit 0 =
   RST 00h opcode 0xC7, bit 1 = RST 08h 0xCF, ... bit 7 = RST 38h 0xFF).
   Mask 0 = match-all.
-- IM 2 Vector filter (enable + addr + Match Mode + end + mask) - filter
+- IM 2 Vector filter (enable + addr + Match mode + end + mask) - filter
   na IM 2 vector table address `(I << 8) | vec`. Porovnává se celá
   adresa včetně bitu 0 (Z80 bit 0 vektoru nemaskuje); bit 0 lze vynechat
   režimem MASK s maskou 0xFFFE.
-- IM 2 ISR filter (enable + addr + Match Mode + end + mask) - filter
+- IM 2 ISR filter (enable + addr + Match mode + end + mask) - filter
   na ISR jump target (= PC po dispatch).
 - společná pole
 
-**Match Mode:** SINGLE / RANGE / MASK pro IM 2 vector i ISR.
+**Match mode:** SINGLE / RANGE / MASK pro IM 2 vector i ISR.
 
-**UI pole:** Type dropdown, IM 0/1/2 checkboxy, IM 0 RST opcode
-checkboxy (8 bitů), IM 2 Vector enable + addr + match mode,
-IM 2 ISR enable + addr + match mode.
+**UI pole (záložka `Trigger`):** `Type`, `IM modes` (zaškrtávátka IM 0 /
+IM 1 / IM 2), `IM 0 RST filter` (8 přepínacích tlačítek `0x00` až
+`0x38`), `Filter by IM2 vector address` + `IM2 vector` + `Vector match
+mode` + `Vector end` / `Vector mask`, `Filter by IM2 ISR address` +
+`IM2 ISR` + `ISR match mode` + `ISR end` / `ISR mask`.
 
 **Kontext:**
 
@@ -200,17 +204,18 @@ point-noparam).
 **Relevantní pole:**
 
 - Event name - persistence název (např. `vsync`, `ctc:zc0`, `raster:192`)
-- Event Param - parametr (např. raster row pro `raster:N`)
+- Parameter - parametr (např. raster row pro `raster:N`)
 - Event Trigger - trigger condition (RISING / FALLING / CHANGED /
   LOW / HIGH); aplikuje se jen pro signal eventy. Default RISING.
 - společná pole
 
-**Match Mode:** event-specific. Signal eventy - trigger condition. Point
+**Match mode:** event-specific. Signal eventy - trigger condition. Point
 events s parametrem - event_param hodnota. Change events - implicit
 "happened".
 
-**UI pole:** Type dropdown, Event dropdown (28 named events), Param
-textbox (jen pro `raster:N`), Trigger dropdown (jen pro signal events).
+**UI pole (záložka `Trigger`):** `Type`, `Event` (seznam 28 named
+events), `Trigger` (jen pro signal events, jinak zakázaný), `Parameter`
+(jen pro `raster:N`, jinak zakázaný).
 
 **Kontext (per-kind):**
 
@@ -227,7 +232,7 @@ textbox (jen pro `raster:N`), Trigger dropdown (jen pro signal events).
   zastaví na začátku každého frame.
 - Mid-frame palette change detect: `Type: HW_EVENT, Event:
   palette_change`.
-- Raster line trigger: `Type: HW_EVENT, Event: raster, Param: 192`.
+- Raster line trigger: `Type: HW_EVENT, Event: raster, Parameter: 192`.
 - NMI dispatch: `Type: HW_EVENT, Event: cpu:nmi`.
 
 **Detail:** `hw-events.md`.
@@ -250,13 +255,14 @@ Fire po každé instrukci, pokud SP změnil hodnotu.
 - SP threshold - dolní hranice (SINGLE: práh; WINDOW: lower bound)
 - SP upper - horní hranice (jen WINDOW; pokud `hi < lo`, runtime
   defenzivně prohodí)
-- SP Mode - SINGLE / WINDOW
+- Mode - SINGLE / WINDOW
 - společná pole
 
-**Match Mode:** SP mode je oddělený enum (žádný addr_match_mode).
+**Match mode:** SP mode je oddělený enum (žádný addr_match_mode).
 
-**UI pole:** Type dropdown, SP Mode radio (Single / Window),
-SP threshold textbox, SP Upper textbox (Window).
+**UI pole (záložka `Trigger`):** `Type`, `SP threshold` (v režimu
+Window se řádek jmenuje `Lower bound`), `Mode` (Single / Window),
+`Upper bound` (jen Window, jinak zakázaný).
 
 **Kontext:**
 
@@ -265,10 +271,10 @@ SP threshold textbox, SP Upper textbox (Window).
 
 **Use case:**
 
-- Stack overflow detect: `Type: SP_THRESHOLD, SP Mode: Single,
+- Stack overflow detect: `Type: SP_THRESHOLD, Mode: Single,
   SP threshold: 0x4000` - fire pokud SP klesne pod 0x4000.
-- Cross-task switch: `Type: SP_THRESHOLD, SP Mode: Window, lower:
-  0xF000, upper: 0xFFFF`.
+- Cross-task switch: `Type: SP_THRESHOLD, Mode: Window, Lower
+  bound: 0xF000, Upper bound: 0xFFFF`.
 
 ## GLOBAL
 
@@ -286,10 +292,10 @@ přechodu condition `false -> true`.
 - Edge-triggered flag
 - společná pole
 
-**Match Mode:** žádný (= jen condition).
+**Match mode:** žádný (= jen condition).
 
-**UI pole:** Type dropdown, Condition expression (mandatory), Edge
-trigger checkbox.
+**UI pole:** `Type` (záložka `Trigger`), `Condition (expression)`
+(mandatory) a `Edge-triggered` (záložka `Condition`).
 
 **Kontext:** `Address = 0`, `Value = 0`, `Is*` všechny 0. K dispozici
 jsou registry CPU a `BankPC`.
@@ -323,8 +329,9 @@ CPU **nedispatchne** (= EI maskování, nebo INT line raise když IFF1=0)
 `(source_mask & active_sources) != 0`. Multi-source BP
 = libovolný z vybraných.
 
-**UI pole:** Type dropdown, Source checkboxes (5 sources). Aspoň
-jeden musí být zaškrtnutý (= UI validation), jinak BP nikdy nefire.
+**UI pole (záložka `Trigger`):** `Type`, `Sources` (5 zaškrtávátek).
+Aspoň jeden musí být zaškrtnutý (= UI validation, v patičce `Select at
+least one source.`), jinak BP nikdy nefire.
 
 **Kontext:** `Address = 0`, `Value = active_sources` (raw bitmask
 z aktuálního edge).
@@ -397,7 +404,7 @@ Co chcete debugovat?
 |   +-- (s banking-aware: + Zone)
 |
 +-- I/O port
-|   +-- čtení              -> IORQ_R (+ Port Mode 8BIT/16BIT)
+|   +-- čtení              -> IORQ_R (+ Port mode 8BIT/16BIT)
 |   +-- zápis              -> IORQ_W
 |
 +-- interrupt

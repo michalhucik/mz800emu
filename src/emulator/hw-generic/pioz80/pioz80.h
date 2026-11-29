@@ -254,6 +254,64 @@ extern "C" {
     extern uint8_t g_pioz80_port_a_last_ctrl_byte;
     extern uint8_t g_pioz80_port_b_last_ctrl_byte;
 
+    /**
+     * @brief Ladicí zrcadlo: stav automatu řídicího portu PŘED zpracováním posledního zapsaného bajtu.
+     *
+     * Hodnota en_PIOZ80_EXPECT, kterou měl `port->ctrl_expect` ve chvíli,
+     * kdy přišel bajt uložený v `g_pioz80_port_a/b_last_ctrl_byte`. Teprve
+     * s ní jde poslední bajt správně vyložit (pioz80_ctrl_decode()):
+     * `port->ctrl_expect` se zápisem Mode Control Word pro Mode 3 nebo
+     * Interrupt Control Word s následující maskou posune dál.
+     *
+     * Zapisuje se na stejném místě jako `last_ctrl_byte`, nuluje se
+     * v pioz80_init() (PIOZ80_CWSTATE_EXPECT_COMMAND) a do snapshotu se
+     * neukládá. Na chování čipu nemá vliv.
+     */
+    extern uint8_t g_pioz80_port_a_last_ctrl_expect;
+    /** @brief Totéž co g_pioz80_port_a_last_ctrl_expect pro port B. */
+    extern uint8_t g_pioz80_port_b_last_ctrl_expect;
+
+    /** @brief Druh bajtu zapsaného na řídicí port Z80 PIO. */
+    typedef enum en_PIOZ80_CTRL_KIND {
+        PIOZ80_CTRL_KIND_IVW = 0,   /**< Interrupt Vector Word (bit 0 = 0). */
+        PIOZ80_CTRL_KIND_MCW,       /**< Mode Control Word (D3-D0 = 1111). */
+        PIOZ80_CTRL_KIND_ICW,       /**< Interrupt Control Word (D3-D0 = 0111). */
+        PIOZ80_CTRL_KIND_IDW,       /**< Interrupt Disable Word (D3-D0 = 0011). */
+        PIOZ80_CTRL_KIND_INVALID,   /**< Neplatné řídicí slovo (jiná kombinace D3-D0 s bitem 0 = 1). */
+        PIOZ80_CTRL_KIND_IO_SELECT, /**< Bajt výběru směru po Mode Control Word pro Mode 3. */
+        PIOZ80_CTRL_KIND_INT_MASK   /**< Bajt masky přerušení po Interrupt Control Word s bitem masky. */
+    } en_PIOZ80_CTRL_KIND;
+
+    /**
+     * @brief Výklad jednoho bajtu zapsaného na řídicí port Z80 PIO.
+     *
+     * Platná jsou jen pole patřící k `kind`; ostatní jsou nulová.
+     */
+    typedef struct st_PIOZ80_CTRL_DECODE {
+        en_PIOZ80_CTRL_KIND kind; /**< druh bajtu */
+        uint8_t value;            /**< zapsaný bajt beze změny (IO_SELECT, INT_MASK) */
+        uint8_t vector;           /**< IVW: vektor přerušení (bajt s nulovým bitem 0) */
+        uint8_t mode;             /**< MCW: číslo módu 0 až 3 (en_PIOZ80_PORT_MODE) */
+        uint8_t icena;            /**< ICW a IDW: 1 = přerušení povoleno (bit 7) */
+        uint8_t icfnc;            /**< ICW: 1 = AND, 0 = OR (bit 6) */
+        uint8_t iclvl;            /**< ICW: 1 = HIGH, 0 = LOW (bit 5) */
+        uint8_t mask_follows;     /**< ICW: 1 = následuje bajt masky (bit 4) */
+        uint8_t cmd;              /**< INVALID: dolní čtyři bity bajtu */
+    } st_PIOZ80_CTRL_DECODE;
+
+    /**
+     * @brief Vyloží bajt zapsaný na řídicí port stejně, jako ho zpracuje pioz80_port_wr_ctrl().
+     *
+     * Čistá funkce: nečte ani nemění stav čipu.
+     *
+     * @param byte          Zapsaný bajt.
+     * @param expect_before Stav automatu řídicího portu před zápisem bajtu
+     *                      (`g_pioz80_port_a/b_last_ctrl_expect`); neznámá hodnota se bere jako
+     *                      PIOZ80_CWSTATE_EXPECT_COMMAND.
+     * @param[out] out      Výklad; nesmí být NULL.
+     */
+    extern void pioz80_ctrl_decode ( uint8_t byte, en_PIOZ80_EXPECT expect_before, st_PIOZ80_CTRL_DECODE *out );
+
 
     extern void pioz80_init ( void );
     extern void pioz80_reset ( void );

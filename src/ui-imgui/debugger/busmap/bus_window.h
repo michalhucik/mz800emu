@@ -21,8 +21,13 @@
  * pod ní levá část roluje svisle; pravá část dostane svislý posuvník, když
  * se seznam (záhlaví + 3 řádky) a detail pevné výšky nevejdou.
  *
- * Položka okna je v menu HW & Devices na všech třech platformách (každá má
- * statickou tabulku vlastníků; zařízení devbus jen MZ-700).
+ * Položka okna je v menu HW & Devices a v nabídce Debugger (hlavní okno
+ * i okno Debugger) na všech třech platformách (každá má statickou tabulku
+ * vlastníků; zařízení devbus jen MZ-700). Rám okna je ui_window_begin()
+ * (krok 12c redesignu UI): strop první velikosti je pracovní plocha
+ * monitoru, Esc okno zavře a globální zkratky emulátoru platí i při fokusu
+ * okna. Hex: mřížka a sloupec Ports / Addresses bez předpony a přípony,
+ * ostatní texty "0x" (rozhodnutí R1 dávky 12).
  *
  * Vlákna: jen UI vlákno. Zásahy (připojení zařízení) jdou přes frontu
  * device_request (devbus_request_connect()), reset aktivity a peek přes
@@ -64,7 +69,8 @@ void bus_window_render(bool *p_open);
  * Klíče: color_mode (0 Owners, 1 Activity, 2 Drive - hodnoty zůstávají
  * kvůli starším INI, combo je řadí Owners, Drive, Activity), active_tab
  * (0 Ports, 1 MMIO; hodnota 2 ze staršího INI = zrušená záložka Devices,
- * bere se jako Ports), list_width (px; 0 = automaticky podle minima textů),
+ * bere se jako Ports), list_width (logické px, tedy nezávislé na měřítku UI;
+ * do kroku 12c redesignu fyzické px; 0 = automaticky podle minima textů),
  * tracking_active, detail_open (bool, výchozí 1 = detail vybrané adresy
  * rozbalený). Starší klíče inspector_width a show_legend se už
  * neregistrují, parser INI je přeskočí. Vybraná adresa se neukládá. Po
@@ -84,6 +90,11 @@ void bus_window_select(unsigned addr, bool mmio);
 
 /**
  * @brief Vybraná adresa aktivní záložky (testy).
+ *
+ * Bez výběru uživatele zvolí první kreslení okna port s přítomným
+ * vlastníkem (8253 CTC na 0xD4, jinak mapovač paměti na 0xE0, jinak první
+ * takový port); před prvním
+ * kreslením vrací 0.
  * @param mmio Výstup: true = aktivní je záložka MMIO (smí být NULL).
  * @return Adresa.
  */
@@ -191,6 +202,10 @@ typedef struct st_BUS_WINDOW_DEBUG {
     char status_line[96];  /**< Stavový řádek. */
     char state_tip[96];    /**< Text tooltipu ikony stavu zobrazeného v posledním snímku ("State: connected"); "" = žádný. */
     char row_tip_state[96];/**< Řádek stavu tooltipu řádku seznamu zobrazeného v posledním snímku; "" = žádný. */
+    char title_line[160];  /**< Titulek detailu vybrané adresy ("Port 0x74  DUMMY"). */
+    char sel_ports_text[64]; /**< Text sloupce Ports / Addresses vybraného řádku, jak se kreslil ("74-75"); "" = řádek se nekreslil. */
+    char strip_text[160];  /**< Text pruhu stavu nad mřížkou. */
+    int list_width_lp;     /**< Uložená šířka pravé části (persist list_width) v logických px; 0 = automaticky. */
 } st_BUS_WINDOW_DEBUG;
 
 /**

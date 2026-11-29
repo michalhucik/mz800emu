@@ -1,12 +1,13 @@
-/*
- * dbg_iconbar.h — Iconbar (toolbar) hlavního okna debuggeru
+/**
+ * @file dbg_iconbar.h
+ * @brief Lišta ikon okna Debugger a klávesy krokování (F4, F5, Ctrl+F5, F7, F8).
  *
- * Toolbar s tlačítky umístěný ve spodní části okna debuggeru.
- * Obsahuje 3 skupiny tlačítek oddělené separátory:
+ * Lišta leží nahoře pod nabídkovou lištou okna a má tři skupiny ikonových
+ * tlačítek (sdílená nástrojová lišta, ikony Lucide, zkratka v bublině):
  *
  * 1. Řízení emulace: Continue (F5), Pause (Ctrl+F5)
  * 2. Krokování: Step Over (F8), Step Into (F7), Run to Cursor (F4)
- * 3. Další okna: Breakpoints (Alt+B), Memory Browser (Alt+E), Disassembler (Alt+Shift+D)
+ * 3. Okna: Breakpoints (Alt+B), Memory Browser (Alt+E), Disassembler (Alt+Shift+D)
  *
  * ----------------------------- License -------------------------------------
  *
@@ -29,14 +30,67 @@
 #ifndef DBG_ICONBAR_H
 #define DBG_ICONBAR_H
 
-/*
- * Vykreslení iconbar debuggeru.
- * Volá se uvnitř ImGui::Begin() hlavního okna debuggeru,
- * typicky jako poslední prvek (pod středovou částí).
+#include <stdint.h>
+
+/**
+ * @brief Nakreslí lištu ikon okna Debugger (jedna řada nástrojové lišty).
  *
- * Iconbar zpracovává i klávesové zkratky (F4, F5, F7, F8, Ctrl+F5),
- * ale pouze pokud má okno debuggeru focus.
+ * Tlačítka volají totéž co dřívější lišta dole: Continue dbg_ui_run(), Pause
+ * dbg_ui_pause(), Step Over dbg_ui_step_over(), Step Into dbg_ui_step_into(),
+ * Run to Cursor dbg_ui_run_to() na vybraný řádek (g_dbg_ui.selected_addr),
+ * přepínače oken obracejí g_gui->showBreakpointsWindow,
+ * showMemoryBrowserWindow a showDisassemblerWindow. Krokovací tlačítka jsou
+ * povolená jen v pauze, Continue jen v pauze, Pause jen za běhu, Run to
+ * Cursor ne s výběrem na PC. Klávesy lišta nečte (dbg_iconbar_step_keys()).
+ * Tlačítka nejsou kandidáti výchozího fokusu navigace klávesnicí
+ * (ImGuiItemFlags_NoNavDefaultFocus); ImGui je ale bere jako náhradu, když
+ * jiného kandidáta nenajde - tu zahodí dbg_iconbar_drop_nav_fallback().
+ *
+ * @pre UI vlákno, uvnitř okna Debugger mimo jinou nástrojovou lištu.
+ * @post Kurzor okna je pod lištou.
+ * @note [test] Tlačítka nesou značky ui_test_mark() "dbg.tb_continue", "dbg.tb_pause",
+ *       "dbg.tb_step_over", "dbg.tb_step_into", "dbg.tb_run_to", "dbg.tb_breakpoints",
+ *       "dbg.tb_membrowser" a "dbg.tb_disassembler".
  */
 void dbg_iconbar_render(void);
+
+/**
+ * @brief Zahodí náhradní výchozí fokus navigace na první tlačítko lišty ikon.
+ *
+ * Když okno dostane výchozí fokus navigace (otevření s fokusem, klik na
+ * titulek) a ImGui v jeho hlavní vrstvě nenajde jiného kandidáta než
+ * tlačítka lišty s ImGuiItemFlags_NoNavDefaultFocus, zvolí první z nich
+ * (Continue) jako náhradu. Ta se uloží jako poslední položka navigace okna
+ * a po zavření nabídky nebo modálu klávesnicí na ní ImGui ukáže rámeček;
+ * Space by pak Continue stiskl (V4). Funkce čekající požadavek bez
+ * skutečného kandidáta nechá doběhnout bez výsledku: navigace okna zůstane
+ * bez položky (NavId 0), klávesy dál bere výpis.
+ *
+ * Požadavek vzniklý pohybem (Tab, šipka bez položky navigace) nechá být, Tab
+ * tedy na lištu dál dojde. Nabídkové vrstvy se netýká.
+ *
+ * @pre UI vlákno, uvnitř okna s lištou ikon jako poslední prvek obsahu okna
+ *      (po výpisu a stavovém řádku, před koncem okna), aby všechny položky
+ *      okna už měly šanci stát se kandidátem.
+ * @post Pokud čekal požadavek výchozího fokusu tohoto okna jen s náhradou,
+ *       ImGui v příštím snímku žádnou položku nevybere.
+ */
+void dbg_iconbar_drop_nav_fallback(void);
+
+/**
+ * @brief Klávesy řízení emulace okna výpisu: F5, Ctrl+F5, F7, F8, F4.
+ *
+ * Tytéž akce jako tlačítka lišty ikon okna Debugger: F5 = Continue,
+ * Ctrl+F5 = Pause, v pauze F8 = Step Over, F7 = Step Into a F4 = Run to
+ * Cursor na @p cursor_addr (ne, když je kurzor na PC). Platí jen při fokusu
+ * okna (bez hierarchie popupů), bez otevřeného popupu a bez Alt. Volá ji
+ * okno Debugger (po výpisu) a okna Disassembly #2 až #5 (rozhodnutí 5
+ * dávky 12).
+ *
+ * @param cursor_addr Adresa vybraného řádku výpisu okna (cíl F4).
+ * @pre UI vlákno, uvnitř okna (před jeho koncem).
+ * @post Příkazy jdou frontou dbgapi (dbg_ui_*()).
+ */
+void dbg_iconbar_step_keys(uint16_t cursor_addr);
 
 #endif /* DBG_ICONBAR_H */

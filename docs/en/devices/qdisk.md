@@ -24,6 +24,21 @@ reports it. Right after the submenu opens, a click may end with the
 message "Still checking whether the file exists. Try again in a moment"
 until the emulator finds out in the background whether the files exist.
 
+## Quick Disk with a connected Unicard
+
+With a connected Unicard (the default setting) the emulator switches the
+Quick Disk to the Unicard boot loader (HW & Devices > Quick Disk >
+**Unicard Boot Loader**) at every start and whenever Unicard is
+connected. This is intended: the Unicard Manager boots from the Quick
+Disk (RESET + Q). The .MZQ image saved in the INI file
+(`mz1f11_std_filepath`) is then not inserted at startup, even when it was
+inserted before the emulator exited; the INI file keeps its path (and
+saves the drive type UNICARD on exit). Switching the Quick Disk to
+**MZ 1F11** in the menu, or disconnecting Unicard, inserts the image
+from the INI file, the same as a start with Unicard disconnected; with
+no image in the INI file the drive stays empty. Switching back to the
+Unicard boot loader keeps the saved path.
+
 ## Storage mode (IMAGE / UNICARD)
 
 The choice is persisted in the INI key `mz1f11_storage_mode`.
@@ -84,22 +99,31 @@ handling:
 
 ## QDisk State debugger window
 
-From the menu DBG / "QDisk State" a window can be opened with the
-complete QD subsystem state:
+From the menu DBG / "QDisk State" a window can be opened with the QD
+subsystem state. The window refreshes every frame; a value that changed
+after at least half a second of quiet is amber for half a second. The
+name of the field in the emulator code is in the tooltip of the row
+name. The Esc key closes the window too.
 
-- **Connection**: type (IMAGE / VIRTUAL / UNICARD), connected flag
-- **Status flags**: IMG_READY, HEAD_HOME, IMG_SYNC, IMG_READONLY
-- **Channel A/B SIO**: current registers WR0-WR7, RR0-RR2
-- **Image**: filename, image_position
-- **Handler info** (IMAGE/UNICARD only): driver type (memory/file),
-  R/O status, dirty flag
-- **Storage mode + R/O 3-state**: user_readonly, fs_readonly, readonly
-- **Has unsaved changes**: live indicator (dirty / clean)
-- **Virtual scan** (VIRTUAL only): file count, current file_num, open
-  MZF info
+- **Drive status**: the drive state word in hex and four cells READONLY,
+  SYNC, HEAD HOME, READY (bits IMG_READONLY, IMG_SYNC, HEAD_HOME,
+  IMG_READY); under the name the mode (Image / Virtual / Unicard) and
+  the connection state.
+- **SIO registers**: a table with the columns Channel A and Channel B
+  and the rows WR0 to WR7 and RR0 to RR2, each in hex and as eight bit
+  cells. Under the table Register pointer A / B (the register selected
+  for the next write to the control port).
+- **Drive / Storage**: File, Head position (bytes) with a position bar,
+  Storage mode, Read-only (the effective protection and, in brackets,
+  the reasons user / file system), Output CRC16, Image open, Handler
+  type, Handler status, Buffer size, Size requested at open, Buffer
+  written, Unsaved changes, Changes in RAM. The image handler rows show
+  a dash when no image is open or the handler does not keep the image
+  in memory.
+- **Virtual mode** (VIRTUAL mode only): Virtual state, Files, Current
+  file, Saved file name, MZF body size, MZF file (open / closed).
 
-The window refreshes automatically on every ImGui render. Open/close
-via menu DBG / "QDisk State" (toggle).
+Open/close via menu DBG / "QDisk State" (toggle).
 
 ## Snapshot compatibility
 

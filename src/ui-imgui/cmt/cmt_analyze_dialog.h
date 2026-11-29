@@ -215,8 +215,8 @@ void cmt_analyze_dialog_shutdown ( void );
 /**
  * @brief Zpráva řádku zpráv po přidání souborů: "Files added from the recording: %d" (přeložená).
  *
- * Bez množného čísla (projekt nemá ngettext): štítek s počtem
- * za dvojtečkou platí pro každý počet.
+ * Bez množného čísla: štítek s počtem za dvojtečkou platí pro
+ * každý počet.
  *
  * @param count Počet přidaných bloků souborů; záporný = počet neznámý
  *        (chybí výsledek úpravy) - pak "Files added from the recording.".

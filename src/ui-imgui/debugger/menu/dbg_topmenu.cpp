@@ -1,43 +1,33 @@
 /*
- * dbg_topmenu.cpp — Top menu hlavního okna debuggeru
+ * dbg_topmenu.cpp - Nabídková lišta okna Debugger
  *
- * Menubar je umístěn v horní části hlavního okna debuggeru a obsahuje:
+ * Lišta (ui_tool_menubar_begin()) má čtyři nabídky:
  *
  * FILE
  * ----
- * - Load MZF into RAM — otevře dialog pro načtení MZF souboru do RAM
- *   na zadanou adresu. (Zatím neimplementováno — placeholder.)
- * - Hide — skryje hlavní okno debuggeru. Ekvivalent Alt+D nebo ESC.
+ * - Load MZF into RAM... - souborový dialog MZF, načtení do RAM bez
+ *   spuštění (dbg_load_mzf.cpp, DBGAPI_CMD_MEDIA_LOAD_MZF).
+ * - Hide (Alt+D) - zavře okno Debugger (jako Esc nebo křížek).
+ *
+ * WINDOWS
+ * -------
+ * Nabídka Debugger hlavního okna bez první položky (imgui_menu_debugger()
+ * s DBG_MENU_CALLER_DEBUGGER_WINDOW, menu_debugger.cpp): DBG Workplace
+ * a položky, které otevírají okna ladění. Dřív se jmenovala DbgTool.
  *
  * EMULATION
  * ---------
- * - Reset (F12) — provede reset emulátoru
- * - Max Speed (Alt+M) — přepíná mezi normální a maximální rychlostí
- * - Pause/Resume (Alt+P) — pozastaví nebo obnoví emulaci
+ * - Reset (F12), Max Speed (Alt+M), Pause Emulation (Alt+P)
+ * - Forced Full Screen Refresh (Ctrl+R) - vynutí překreslení obrazovky
+ *   emulátoru (při krokování se jinak neaktualizuje po každém kroku).
  *
- * SCREEN
- * ------
- * - Forced Full Screen Refresh (Ctrl+R) — vynutí kompletní překreslení
- *   obrazovky emulátoru. Užitečné při krokovacím režimu, kdy se obrazovka
- *   normálně neaktualizuje po každém kroku.
- *
- * DEBUGGER SETTINGS
- * -----------------
- * - Screen:
- *   - Auto refresh on edit: pokud uživatel přes debugger způsobí změnu
- *     obrazu (g_debugger.screen_refresh_on_edit), debugger automaticky
- *     vyvolá force screen update. Konkrétně se to týká:
- *       * zápisu do paměti přes debugger_memory_write_byte(), pokud
- *         v aktuálním banking/mode kontextu dopadl do VRAM/CGRAM/PCG
- *         (= zdroj inline assembleru, edit stack cell, future memory
- *         browser, ...);
- *       * změny DMD modu v Memory Map okně (MZ-800);
- *       * změny banking v Memory Map okně (left-click cell, popup
- *         Mount/Umount/Mount-All/Umount-All).
- *     Bez zapnutí flagu zůstává obrazovka beze změny do dalšího framu
- *     nebo step CPU.
- *   - Auto refresh at every CPU step: po každém kroku CPU překreslit
- *     obrazovku (g_debugger.screen_refresh_at_step)
+ * SETTINGS
+ * --------
+ * - CPU Instruction History, CDL, Trace Suite (kanály a jejich pole),
+ *   Disassembled (šipky skoků, pokrytí kódu), Screen (automatické
+ *   překreslení obrazovky po úpravě a po každém kroku CPU).
+ * Číselná pole v nabídce (Max size, Chunk, filtr PC) platí hned při psaní,
+ * Enter není potřeba: zavřením nabídky se hodnota neztratí.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -57,12 +47,14 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_show(): bubliny se zalamováním */
 #include "libs/igfd/ImGuiFileDialog.h"
 #include "ui-imgui/filechooser/imgui_filechooser.h"
 #include "i18n.h"
@@ -86,6 +78,9 @@
 #include "ui-imgui/topmenu/topmenu.h"
 
 #include "dbg_topmenu.h"
+#include "dbg_load_mzf.h"
+#include "ui-imgui/uikit/ui_table_tool.h" /* ui_tool_menubar_begin(), ui_test_mark() */
+#include "ui-imgui/uikit/ui_window.h"     /* ui_file_dialog_display() */
 
 /* Stav otevření dialogu pro výběr CDL exportního adresáře.
  * Drží se mimo menu callback, aby se dialog mohl renderovat i po zavření menu. */
@@ -102,18 +97,25 @@ static int    s_trace_dir_target_count = 0;
 
 /*
  * Menu "File":
- * - Load MZF into RAM (placeholder — zatím neimplementováno)
+ * - Load MZF into RAM... - souborový dialog MZF, načtení do RAM bez
+ *   spuštění (dbg_load_mzf.cpp, DBGAPI_CMD_MEDIA_LOAD_MZF)
  * - Hide — zavře okno debuggeru (nastaví *p_open na false)
  */
 static void dbg_menu_file(bool *p_open)
 {
-    if (ImGui::BeginMenu(_L("File")))
+    (void)p_open;
+    const bool open = ImGui::BeginMenu(_L("File"));
+    ui_test_mark("dbg.menu_file");
+    if (open)
     {
-        /* Placeholder — Load MZF into RAM bude implementován později */
+        /* Dialog a modál výsledku kreslí dbg_load_mzf_render() v okně Debugger */
         if (ImGui::MenuItem(_L("Load MZF into RAM...")))
         {
-            /* TODO: implementovat dialog pro načtení MZF do RAM */
+            dbg_load_mzf_open_dialog();
         };
+        ui_test_mark("dbg.file_load_mzf");
+        if (ImGui::IsItemHovered())
+            ui_tooltip_show(_("Load the program into memory at its load address without starting it"));
 
         ImGui::Separator();
 
@@ -126,6 +128,7 @@ static void dbg_menu_file(bool *p_open)
         {
             debugger_hide_main_window_request();
         };
+        ui_test_mark("dbg.file_hide");
 
         ImGui::EndMenu();
     };
@@ -143,7 +146,9 @@ static void dbg_menu_file(bool *p_open)
  */
 static void dbg_menu_emulation(void)
 {
-    if (ImGui::BeginMenu(_L("Emulation")))
+    const bool open = ImGui::BeginMenu(_L("Emulation"));
+    ui_test_mark("dbg.menu_emulation");
+    if (open)
     {
         if (ImGui::MenuItem(_L("Reset"), "F12"))
         {
@@ -164,11 +169,9 @@ static void dbg_menu_emulation(void)
 
         ImGui::Separator();
 
-        /* Forced Full Screen Refresh - presunute z drivejsiho top-level
-         * menu Screen (= ktere bylo zruseno, melo jen tuto polozku).
-         * Vynuti kompletni prekresleni emulatoru obrazovky - klicove pri
-         * krokovacim rezimu kde se obrazovka normalne neaktualizuje.
-         * Framebuffer plní emu vlákno, refresh proto vykoná ono
+        /* Forced Full Screen Refresh: vynutí překreslení obrazovky
+         * emulátoru (při krokování se jinak neaktualizuje). Framebuffer
+         * plní emu vlákno, refresh proto vykoná ono
          * (DBGAPI_CMD_SCREEN_REFRESH, ui-thread-writes T6d). */
         if (ImGui::MenuItem(_L("Forced Full Screen Refresh"), "Ctrl+R"))
         {
@@ -180,50 +183,56 @@ static void dbg_menu_emulation(void)
 }
 
 
-/*
- * Menu "Debugger Settings":
+/**
+ * @brief Číselné pole v nabídce Settings: hodnota platí hned při psaní (V220).
  *
- * Polozka "Animated Updates" (checkbox):
- *   Ridi chovani debuggeru, kdyz emulace bezi (animacni rezim).
- *   - off: debugger se neaktualizuje, zobrazi se indikator "paused"
- *   - on:  debugger se periodicky aktualizuje - uzivatel vidi prubeh
- *          emulace v realnem case (registry, disassembly, stack...)
+ * Pole se potvrzovalo jen Enterem (ImGuiInputTextFlags_EnterReturnsTrue);
+ * kdo nabídku zavřel bez Enteru (klik jinam, přejetí na jinou nabídku),
+ * hodnotu ztratil, protože prvek v zavřené nabídce už nedostane snímek, ve
+ * kterém by se deaktivoval. Teď vrací true při každé změně textu a text
+ * v @p buf je už nový: volající ho přečte a zapíše do configu. Esc vrátí
+ * text z doby před úpravou (chování ImGui) a tím i hodnotu.
  *
- * Podmenu "Screen":
- *   - Auto refresh on edit: při debugger-iniciované akci, která může změnit
- *     vizuální obraz, automaticky překreslit obrazovku emulátoru. Pokrývá
- *     (a) zápis do VRAM/CGRAM/PCG přes debugger_memory_write_byte() v aktuálním
- *     banking/mode kontextu (inline assembler, edit stack cell, future
- *     memory browser, ...), a (b) změnu DMD modu / banking v Memory Map
- *     okně. Bez tohoto se změny projeví až při dalším cyklu vykreslování.
- *     Logika je centralizovaná v debugger_screen_refresh_if_enabled().
- *   - Auto refresh at every CPU step: po každém kroku CPU (F7/F8)
- *     překreslit obrazovku. Užitečné při ladění grafického kódu,
- *     ale zpomaluje krokování.
+ * Při @p mixed je pole prázdné se zástupným textem "mixed" (různé hodnoty
+ * kanálů u All channels); zápis čísla je pak sjednotí.
+ *
+ * @param label    Popisek (tvar z _L()).
+ * @param buf      Buffer textu; volající ho každý snímek naplní z configu.
+ * @param buf_size Velikost bufferu.
+ * @param width    Šířka pole v logických px.
+ * @param flags    Další příznaky InputText (filtr znaků).
+ * @param mixed    true = hodnoty se liší, ukázat zástupný text místo čísla.
+ * @return true = text se v tomto snímku změnil (hodnotu zapsat).
  */
+static bool dbg_settings_field(const char *label, char *buf, size_t buf_size, float width, ImGuiInputTextFlags flags, bool mixed)
+{
+    if (mixed) buf[0] = '\0';
+    ImGui::SetNextItemWidth(ui_px(width));
+    return ImGui::InputTextWithHint(label, mixed ? _("mixed") : "", buf, buf_size, flags);
+}
+
 
 /**
- * @brief Sdílený InputText pro limit velikosti záznamu trace kanálu (max_total_mb).
+ * @brief Pole "Max size [MB]" trace kanálu (max_total_mb) s bublinou.
  *
- * Vykreslí pole "Max size [MB]" s aktuální hodnotou + hint (tooltip). Hodnota
- * je v MB (0 = bez omezení). Aplikuje se až při (znovu)spuštění záznamu kanálu
- * - writer čte max_total_mb v okamžiku open. Změna je prostý zápis configu (int),
- * nepotřebuje recompute ani thread marshalling.
+ * Hodnota je v MB (0 = bez omezení) a platí hned při psaní (dbg_settings_field()).
+ * Writer ji čte až při (znovu)spuštění záznamu kanálu; zápis configu je
+ * prostý zápis čísla bez přepočtu a bez fronty emu vlákna.
  *
  * @param p_max_total_mb Ukazatel na pole max_total_mb v configu kanálu.
- * @return true pokud uživatel hodnotu právě potvrdil (Enter) - caller ji už má
- *         zapsanou v @p *p_max_total_mb (u "All channels" ji rozkopíruje do všech).
+ * @param mixed          true = kanály mají různé hodnoty (All channels).
+ * @return true = uživatel hodnotu změnil; je už zapsaná v @p *p_max_total_mb
+ *         (u "All channels" ji volající rozkopíruje do všech).
  */
-static bool dbg_trace_max_size_input ( unsigned *p_max_total_mb )
+static bool dbg_trace_max_size_input ( unsigned *p_max_total_mb, bool mixed )
 {
     char buf[ 16 ];
     snprintf ( buf, sizeof ( buf ), "%u", *p_max_total_mb );
-    ImGui::SetNextItemWidth ( 80.0f );
-    bool changed = ImGui::InputText ( _L ( "Max size [MB]" ), buf, sizeof ( buf ),
-                                      ImGuiInputTextFlags_CharsDecimal |
-                                      ImGuiInputTextFlags_EnterReturnsTrue );
+    bool changed = dbg_settings_field ( _L ( "Max size [MB]" ), buf, sizeof ( buf ), 46.0f,
+                                        ImGuiInputTextFlags_CharsDecimal, mixed );
+    ui_test_mark ( "dbg.trace_max_size" );
     if ( ImGui::IsItemHovered ( ) )
-        ImGui::SetTooltip ( "%s", _ ( "Maximum recording size per channel in MB. "
+        ui_tooltip_show (_ ( "Maximum recording size per channel in MB. "
                                       "0 = unlimited. Takes effect when recording "
                                       "(re)starts." ) );
     if ( changed )
@@ -233,25 +242,26 @@ static bool dbg_trace_max_size_input ( unsigned *p_max_total_mb )
 
 
 /**
- * @brief Sdílený InputText pro velikost chunku trace kanálu (chunk_mb) + hint.
+ * @brief Pole "Chunk [MB]" trace kanálu (chunk_mb) s bublinou.
  *
- * Chunk = RAM buffer per kanál; po naplnění se flushne na disk jako další
- * `<name>.NNN.bin`. Hodnota v MB, ořezaná do rozsahu 1..4096 (shodně s cfg).
- * Aplikuje se až při (znovu)spuštění záznamu (writer čte při open).
+ * Chunk = RAM buffer na kanál; po naplnění se zapíše na disk jako další
+ * `<name>.NNN.bin`. Hodnota v MB, ořezaná do rozsahu 1 až 4096 (shodně
+ * s cfg), platí hned při psaní; writer ji čte při (znovu)spuštění záznamu.
+ * Prázdné pole při psaní dá 1 (dolní mez).
  *
  * @param p_chunk_mb Ukazatel na pole chunk_mb v configu kanálu.
- * @return true pokud uživatel hodnotu právě potvrdil (Enter).
+ * @param mixed      true = kanály mají různé hodnoty (All channels).
+ * @return true = uživatel hodnotu změnil.
  */
-static bool dbg_trace_chunk_mb_input ( unsigned *p_chunk_mb )
+static bool dbg_trace_chunk_mb_input ( unsigned *p_chunk_mb, bool mixed )
 {
     char buf[ 16 ];
     snprintf ( buf, sizeof ( buf ), "%u", *p_chunk_mb );
-    ImGui::SetNextItemWidth ( 80.0f );
-    bool changed = ImGui::InputText ( _L ( "Chunk [MB]" ), buf, sizeof ( buf ),
-                                      ImGuiInputTextFlags_CharsDecimal |
-                                      ImGuiInputTextFlags_EnterReturnsTrue );
+    bool changed = dbg_settings_field ( _L ( "Chunk [MB]" ), buf, sizeof ( buf ), 46.0f,
+                                        ImGuiInputTextFlags_CharsDecimal, mixed );
+    ui_test_mark ( "dbg.trace_chunk" );
     if ( ImGui::IsItemHovered ( ) )
-        ImGui::SetTooltip ( "%s", _ ( "RAM buffer size per chunk in MB before it is "
+        ui_tooltip_show (_ ( "RAM buffer size per chunk in MB before it is "
                                       "flushed to disk. Takes effect when recording "
                                       "(re)starts." ) );
     if ( changed ) {
@@ -291,7 +301,8 @@ static void dbg_trace_open_dir_dialog ( const char *current )
 /**
  * @brief Vykreslí společné položky submenu jednoho trace kanálu.
  *
- * mode radio (Off / Only With Debug Window / Always) -> při změně recompute na
+ * mode radio (Off / With Window / Always; With Window = jen při otevřeném okně
+ * Debugger, popisek jako v CDL a v liště okna Memory Heatmap) -> při změně recompute na
  * emu vlákně (dbg_ui_debugger_state_recompute), Save on Exit, Max size [MB],
  * Chunk [MB] a "Set directory...". Kanálově specifické položky (cputrack PC range,
  * marklog Stdout) přidává volající kolem tohoto helperu.
@@ -305,7 +316,7 @@ static void dbg_trace_channel_common_items ( en_TLOG_MODE *mode, char **dir,
     bool m_alw = ( *mode == TLOG_MODE_ALWAYS );
     if ( ImGui::MenuItem ( _L ( "Off" ), NULL, m_off ) ) {
         *mode = TLOG_MODE_OFF; dbg_ui_debugger_state_recompute ( ); }
-    if ( ImGui::MenuItem ( _L ( "Only With Debug Window" ), NULL, m_win ) ) {
+    if ( ImGui::MenuItem ( _L ( "With Window" ), NULL, m_win ) ) {
         *mode = TLOG_MODE_WITH_WINDOW; dbg_ui_debugger_state_recompute ( ); }
     if ( ImGui::MenuItem ( _L ( "Always" ), NULL, m_alw ) ) {
         *mode = TLOG_MODE_ALWAYS; dbg_ui_debugger_state_recompute ( ); }
@@ -315,8 +326,8 @@ static void dbg_trace_channel_common_items ( en_TLOG_MODE *mode, char **dir,
     bool save = ( *save_on_exit != 0 );
     if ( ImGui::MenuItem ( _L ( "Save on Exit" ), NULL, save ) ) {
         *save_on_exit = save ? 0u : 1u; }
-    dbg_trace_max_size_input ( max_total_mb );
-    dbg_trace_chunk_mb_input ( chunk_mb );
+    dbg_trace_max_size_input ( max_total_mb, false );
+    dbg_trace_chunk_mb_input ( chunk_mb, false );
     if ( ImGui::MenuItem ( _L ( "Set directory..." ) ) ) {
         s_trace_dir_targets[ 0 ] = dir;
         s_trace_dir_target_count = 1;
@@ -326,13 +337,18 @@ static void dbg_trace_channel_common_items ( en_TLOG_MODE *mode, char **dir,
 
 static void dbg_menu_settings(void)
 {
-    if (ImGui::BeginMenu(_L("Settings")))
+    const bool open = ImGui::BeginMenu(_L("Settings"));
+    ui_test_mark("dbg.menu_settings");
+    if (open)
     {
         /* Podmenu: CPU Instruction History
          * Řídí, kdy běží zaznamenávání instrukční historie (32-instr ring
          * zobrazený v horní části Debugger okna).
          *  - Off: vůbec nezaznamenávat.
-         *  - Only With Debug Window (default): jen pokud je debug okno otevřené.
+         *  - With Window: jen pokud je debug okno otevřené (popisek jako v CDL
+         *    a Trace Suite, dřív "Only With Debug Window").
+         *  - With Debug Window or Breakpoints (default, debugger.c): debug okno
+         *    otevřené, nebo aspoň jeden zapnutý breakpoint.
          *  - Always: trvale, nezávisle na stavu debug okna.
          *
          * Pozn.: Toto je informativní instrukční historie. Pro plnohodnotné
@@ -351,7 +367,7 @@ static void dbg_menu_settings(void)
                 dbg_ui_debugger_state_recompute();
             };
 
-            if (ImGui::MenuItem(_L("Only With Debug Window"), NULL, tl_with_window))
+            if (ImGui::MenuItem(_L("With Window"), NULL, tl_with_window))
             {
                 g_debugger.cpuhist_mode = DEBUGGER_CPUHIST_MODE_WITH_WINDOW;
                 dbg_ui_debugger_state_recompute();
@@ -375,7 +391,9 @@ static void dbg_menu_settings(void)
         /* Podmenu: CDL (Code/Data Logger)
          * Řídí, kdy běží zaznamenávání access counterů (R/W/X) do paměťových buněk.
          *  - Off (default): vůbec nezaznamenává, žádná režie.
-         *  - Only With Debug Window: jen pokud je debug okno otevřené.
+         *  - With Window: jen pokud je debug okno otevřené. Popisek je stejný jako
+         *    u přepínače režimu v liště okna Memory Heatmap (mhmap_window.cpp,
+         *    render_toolbar()): obě místa řídí tentýž stav a mají týž překlad.
          *  - Always: trvale.
          * Recording je drahý (per-access counter inkrement), proto default OFF.
          *
@@ -393,7 +411,7 @@ static void dbg_menu_settings(void)
                 dbg_ui_mhmap_set_mode(DEBUGGER_MHMAP_MODE_OFF);
             };
 
-            if (ImGui::MenuItem(_L("Only With Debug Window"), NULL, mh_with_window))
+            if (ImGui::MenuItem(_L("With Window"), NULL, mh_with_window))
             {
                 dbg_ui_mhmap_set_mode(DEBUGGER_MHMAP_MODE_WITH_WINDOW);
             };
@@ -456,7 +474,9 @@ static void dbg_menu_settings(void)
          *
          * Soubory v <trace-dir>/<basename>.json + <basename>.NNN.bin chunky.
          * Detail v docs/cz/debugger/Trace_Suite.md. */
-        if (ImGui::BeginMenu(_L("Trace Suite")))
+        const bool trace_open = ImGui::BeginMenu(_L("Trace Suite"));
+        ui_test_mark("dbg.set_trace");
+        if (trace_open)
         {
             /* Globální ovládání všech 5 trace kanálů (cputrack/iorqlog/intlog/
              * hwlog/marklog) najednou - mode / Save on Exit / Max size / Chunk /
@@ -489,7 +509,7 @@ static void dbg_menu_settings(void)
                     for (auto &c : ch) *c.mode = TLOG_MODE_OFF;
                     dbg_ui_debugger_state_recompute();
                 }
-                if (ImGui::MenuItem(_L("Only With Debug Window"), NULL, all_win)) {
+                if (ImGui::MenuItem(_L("With Window"), NULL, all_win)) {
                     for (auto &c : ch) *c.mode = TLOG_MODE_WITH_WINDOW;
                     dbg_ui_debugger_state_recompute();
                 }
@@ -507,13 +527,20 @@ static void dbg_menu_settings(void)
                     for (auto &c : ch) *c.save_on_exit = v;
                 }
 
-                /* Max size / Chunk: zobraz reprezentativně hodnotu prvního kanálu;
-                 * při potvrzení rozkopíruj do všech 5. */
+                /* Max size / Chunk: společná hodnota, nebo prázdné pole se
+                 * zástupným textem "mixed", když se kanály liší (dřív pole
+                 * ukazovalo hodnotu prvního kanálu, V220); změna se rozkopíruje
+                 * do všech 5. */
+                bool mt_mixed = false, chunk_mixed = false;
+                for (auto &c : ch) {
+                    mt_mixed    |= (*c.max_total_mb != *ch[0].max_total_mb);
+                    chunk_mixed |= (*c.chunk_mb != *ch[0].chunk_mb);
+                }
                 unsigned all_mt = *ch[0].max_total_mb;
-                if (dbg_trace_max_size_input(&all_mt))
+                if (dbg_trace_max_size_input(&all_mt, mt_mixed))
                     for (auto &c : ch) *c.max_total_mb = all_mt;
                 unsigned all_chunk = *ch[0].chunk_mb;
-                if (dbg_trace_chunk_mb_input(&all_chunk))
+                if (dbg_trace_chunk_mb_input(&all_chunk, chunk_mixed))
                     for (auto &c : ch) *c.chunk_mb = all_chunk;
 
                 /* Set directory pro všech 5 kanálů najednou. */
@@ -530,7 +557,9 @@ static void dbg_menu_settings(void)
 
             /* CPU Track: společné položky (mode / Save on Exit / Max size /
              * Chunk / Set directory) + navíc Z17b range-scope PC filtr. */
-            if (ImGui::BeginMenu(_L("CPU Track")))
+            const bool cputrack_open = ImGui::BeginMenu(_L("CPU Track"));
+            ui_test_mark("dbg.set_cputrack");
+            if (cputrack_open)
             {
                 dbg_trace_channel_common_items(&g_cputrack_config.mode,
                                                &g_cputrack_config.dir,
@@ -546,34 +575,29 @@ static void dbg_menu_settings(void)
                     g_cputrack_config.regs = regs ? 0u : 1u;
                 }
                 if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("%s", _("Store CPU registers after each instruction "
+                    ui_tooltip_show(_("Store CPU registers after each instruction "
                                               "(32 bytes per record instead of 12). Takes "
                                               "effect when recording (re)starts."));
 
                 ImGui::Separator();
-                /* Range-scope PC filtr. Buffery se inicializují z config při
-                 * každém vykreslení (menu je krátkodobé, držet syncované je
-                 * levné a vyhne se "stale buffer" stavu). Hex parsing přes
-                 * strtoul, hodnoty ořezané na 16 bitů. */
+                /* Range-scope PC filtr. Buffery se plní z configu každý snímek
+                 * (aktivní pole drží rozepsaný text samo); hodnota platí hned
+                 * při psaní (V220, dbg_settings_field()). Hex přes strtoul,
+                 * ořezané na 16 bitů; prázdné pole = 0. */
                 ImGui::TextDisabled("%s", _("PC range filter [lo,hi]:"));
                 char lo_buf[8];
                 char hi_buf[8];
                 snprintf(lo_buf, sizeof(lo_buf), "%04X", (unsigned)g_cputrack_config.pc_range_lo);
                 snprintf(hi_buf, sizeof(hi_buf), "%04X", (unsigned)g_cputrack_config.pc_range_hi);
-                ImGui::SetNextItemWidth(64.0f);
-                if (ImGui::InputText(_L("lo (hex)"), lo_buf, sizeof(lo_buf),
-                                     ImGuiInputTextFlags_CharsHexadecimal |
-                                     ImGuiInputTextFlags_CharsUppercase |
-                                     ImGuiInputTextFlags_EnterReturnsTrue)) {
+                const ImGuiInputTextFlags hex_flags = ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase;
+                if (dbg_settings_field(_L("lo (hex)"), lo_buf, sizeof(lo_buf), 37.0f, hex_flags, false)) {
                     g_cputrack_config.pc_range_lo = (uint16_t)(strtoul(lo_buf, NULL, 16) & 0xFFFF);
                 }
-                ImGui::SetNextItemWidth(64.0f);
-                if (ImGui::InputText(_L("hi (hex)"), hi_buf, sizeof(hi_buf),
-                                     ImGuiInputTextFlags_CharsHexadecimal |
-                                     ImGuiInputTextFlags_CharsUppercase |
-                                     ImGuiInputTextFlags_EnterReturnsTrue)) {
+                ui_test_mark("dbg.cputrack_lo");
+                if (dbg_settings_field(_L("hi (hex)"), hi_buf, sizeof(hi_buf), 37.0f, hex_flags, false)) {
                     g_cputrack_config.pc_range_hi = (uint16_t)(strtoul(hi_buf, NULL, 16) & 0xFFFF);
                 }
+                ui_test_mark("dbg.cputrack_hi");
                 if (ImGui::MenuItem(_L("Reset range (whole space)"))) {
                     g_cputrack_config.pc_range_lo = 0x0000;
                     g_cputrack_config.pc_range_hi = 0xFFFF;
@@ -623,7 +647,7 @@ static void dbg_menu_settings(void)
                     g_marklog_config.stdout_enabled = md_stdout ? 0u : 1u;
                 }
                 if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("%s", _("Print [BP-MARK] <name> to stdout when a "
+                    ui_tooltip_show(_("Print [BP-MARK] <name> to stdout when a "
                                               "mark fires; independent of the binary log."));
                 ImGui::EndMenu();
             }
@@ -709,21 +733,22 @@ static void dbg_menu_settings(void)
 }
 
 
-/*
- * Render dialogu pro výběr CDL exportního adresáře.
+/**
+ * @brief Nakreslí dialog výběru adresáře exportu CDL (Settings > CDL > Set directory...).
  *
- * Dialog se otevírá z menu "Debugger Settings > CDL > Set directory...",
- * ale display musí být mimo menu (menu se po kliknutí zavře a dialog by se
- * jinak nerenderoval). Po výběru se uložená cesta zapíše do
- * g_debugger.cdl_export_dir (alokovaný malloc, starý se uvolní).
+ * Kreslí se mimo nabídku (ta se po kliknutí zavře) přes
+ * ui_file_dialog_display(): výchozí a nejmenší velikost, na střed okna
+ * Debugger. Po potvrzení se cesta zapíše do g_debugger.cdl_export_dir
+ * (alokovaná malloc() jako v cfgmodule, stará hodnota se uvolní).
+ *
+ * @pre UI vlákno, uvnitř okna Debugger.
  */
 static void dbg_render_cdl_dir_dialog(void)
 {
     if (!s_cdl_dir_dialog_open)
         return;
 
-    ImGui::SetNextWindowSize(ImVec2(800, 500), ImGuiCond_FirstUseEver);
-    if (ImGuiFileDialog::Instance()->Display("CdlExportDir"))
+    if (ui_file_dialog_display("CdlExportDir"))
     {
         if (ImGuiFileDialog::Instance()->IsOk())
         {
@@ -744,22 +769,23 @@ static void dbg_render_cdl_dir_dialog(void)
 }
 
 
-/*
- * Render sdíleného dialogu "Set directory..." pro trace-suite kanály.
+/**
+ * @brief Nakreslí sdílený dialog "Set directory..." kanálů Trace Suite.
  *
- * Otevírá se z menu (Trace Suite > <kanál> nebo All channels > Set directory...),
- * display musí být mimo menu (menu se po kliknutí zavře). Po výběru se cesta
- * zapíše do všech cílových dir polí v s_trace_dir_targets - g_free starého +
- * g_strdup nového, shodně s tím, jak trace cfg.dir spravuje
- * cputrack_apply_cli_options / reclife_redirect_path.
+ * Otevírá se z nabídky (Trace Suite > kanál nebo All channels > Set
+ * directory...), kreslí se mimo ni přes ui_file_dialog_display(). Po
+ * potvrzení se cesta zapíše do všech cílových polí s_trace_dir_targets
+ * (g_free() starého, g_strdup() nového, shodně s
+ * cputrack_apply_cli_options() a reclife_redirect_path()).
+ *
+ * @pre UI vlákno, uvnitř okna Debugger.
  */
 static void dbg_render_trace_dir_dialog(void)
 {
     if (!s_trace_dir_dialog_open)
         return;
 
-    ImGui::SetNextWindowSize(ImVec2(800, 500), ImGuiCond_FirstUseEver);
-    if (ImGuiFileDialog::Instance()->Display("TraceSetDir"))
+    if (ui_file_dialog_display("TraceSetDir"))
     {
         if (ImGuiFileDialog::Instance()->IsOk())
         {
@@ -780,26 +806,70 @@ static void dbg_render_trace_dir_dialog(void)
 }
 
 
+/** @brief Nabídka, kterou má dbg_topmenu_render() držet otevřenou (-1 = žádná; dbg_topmenu_request_open()). */
+static int s_request_open_menu = -1;
+
+
+void dbg_topmenu_request_open(int index)
+{
+    s_request_open_menu = index;
+}
+
+
+/**
+ * @brief Drží otevřenou nabídku lišty, o kterou požádala dbg_topmenu_request_open().
+ *
+ * Volá se v liště těsně před BeginMenu() téže nabídky se stejným popiskem:
+ * ID popupu nabídky je ID popisku v zásobníku lišty, takže ho OpenPopup()
+ * otevře stejně jako klik. Otevírá znovu každý snímek, kdy je nabídka
+ * zavřená: prohlídka oken bere okno systému do popředí a fokus okna
+ * Debugger nabídku (jeho popup) zavře dřív, než se vyfotí.
+ *
+ * @param index Index nabídky (0 File, 1 Windows, 2 Emulation, 3 Settings).
+ * @param label Popisek nabídky přesně jako v BeginMenu() (tvar z _L()).
+ */
+static void dbg_topmenu_open_if_requested(int index, const char *label)
+{
+    if (s_request_open_menu != index)
+        return;
+    if (!ImGui::IsPopupOpen(label))
+        ImGui::OpenPopup(label);
+}
+
+
 void dbg_topmenu_render(bool *p_open)
 {
-    if (ImGui::BeginMenuBar())
+    if (ui_tool_menubar_begin())
     {
+        dbg_topmenu_open_if_requested(0, _L("File"));
         dbg_menu_file(p_open);
-        /* DbgTool - sdílí impl s topmenu Debugger (imgui_menu_debugger),
-         * jen vynechá první položku "MZ-800 Debugger" + separator. Skrz
-         * caller param menu má label "DbgTool" (= odlišení od topmenu). */
+        /* Windows (dřív DbgTool): nabídka Debugger hlavního okna bez první
+         * položky (imgui_menu_debugger(), menu_debugger.cpp) */
+        dbg_topmenu_open_if_requested(1, _L("Windows"));
         imgui_menu_debugger(DBG_MENU_CALLER_DEBUGGER_WINDOW);
+        dbg_topmenu_open_if_requested(2, _L("Emulation"));
         dbg_menu_emulation();
-        /* dbg_menu_screen() zruseno - jeho jedina polozka "Forced Full
-         * Screen Refresh" presunuta do menu Emulation (oddelena
-         * separatorem). */
+        dbg_topmenu_open_if_requested(3, _L("Settings"));
         dbg_menu_settings();
-        ImGui::EndMenuBar();
+        ui_tool_menubar_end();
     };
 
-    /* Dialogy mimo menu bar - musí se renderovat každý frame nezávisle. */
+    /* Dialogy mimo nabídkovou lištu: kreslí se každý snímek, i když je nabídka zavřená. */
     dbg_render_cdl_dir_dialog();
     dbg_render_trace_dir_dialog();
+}
+
+
+void dbg_topmenu_close_dialogs(void)
+{
+    /* IGFD je jedna instance: zavírá se jen dialog s klíčem okna Debugger */
+    ImGuiFileDialog *fd = ImGuiFileDialog::Instance();
+    if (fd->IsOpened("CdlExportDir") || fd->IsOpened("TraceSetDir") || fd->IsOpened("DbgLoadMzfFch"))
+        fd->Close();
+    s_cdl_dir_dialog_open = false;
+    s_trace_dir_dialog_open = false;
+    s_trace_dir_target_count = 0;
+    s_request_open_menu = -1;
 }
 
 #endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */

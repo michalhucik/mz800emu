@@ -240,6 +240,25 @@ def rmtree_retry(path, timeout=10.0):
         time.sleep(0.2)
 
 
+def tmpdir_finish(path, ok, timeout=10.0):
+    """Uklidí dočasný adresář testu podle výsledku běhu.
+
+    Po úspěchu adresář smaže (``rmtree_retry``), po selhání ho nechá
+    k rozboru a vypíše jeho cestu na stderr.
+
+    @param path Dočasný adresář testu (neexistující = nic se neděje).
+    @param ok True = test prošel.
+    @param timeout Nejdelší doba opakování mazání (s), viz ``rmtree_retry``.
+    @return True, pokud adresář po návratu neexistuje.
+    """
+    if not ok:
+        if os.path.exists(path):
+            print(f"test failed, temporary directory kept for analysis: {path}",
+                  file=sys.stderr)
+        return not os.path.exists(path)
+    return rmtree_retry(path, timeout)
+
+
 def _deadline_expired(deadline_s):
     """Vnitřní limit doby běhu vypršel: ukonči potomky a skonči kódem 1."""
     print(f"ERROR: test exceeded its internal deadline of {deadline_s:.0f} s "

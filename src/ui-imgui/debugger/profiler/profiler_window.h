@@ -11,7 +11,8 @@
  * Visibilita: g_gui->showProfilerWindow (toggle z Debugger menu nebo
  * Alt+Shift+P shortcut, konzistentní s ostatními debugger okny).
  * Persistence stavu mezi sezeními: INI sekce [PROFILER] klíč
- * show_window (= viz profiler_window_apply_persisted níže).
+ * show_window (uplatní ji první snímek profiler_window_render() po
+ * inicializaci debuggeru, viz níže).
  *
  * Refresh: dbg_profiler.cpp si drží vlastní throttle (250 ms / 4 Hz)
  * pro polling dbgapi snapshot.
@@ -45,27 +46,45 @@
 
 #include <stdbool.h>
 
+/** @brief Výchozí šířka okna CPU Profiler v logických px (lišta záložky Coverage se při 1,0 vejde v en, cs, de). */
+#define PROFILER_WIN_W 1000.0f
+/** @brief Výchozí výška okna CPU Profiler v logických px. */
+#define PROFILER_WIN_H 560.0f
+/** @brief Nejmenší šířka okna CPU Profiler v logických px. */
+#define PROFILER_WIN_MIN_W 720.0f
+/** @brief Nejmenší výška okna CPU Profiler v logických px. */
+#define PROFILER_WIN_MIN_H 320.0f
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 
 /**
- * @brief Render hlavního CPU Profiler okna.
+ * @brief Vykreslí okno CPU Profiler: lišta záložek Functions, Per PC, Coverage a obsah zvolené záložky.
  *
- * Volá se z main_window každý frame, pokud `*p_open` je true. Pokud
- * uživatel okno zavře přes (X), ImGui vynuluje *p_open na false -
- * caller musí mít p_open v persistent struktuře.
+ * Okno otevírá ui_window_begin() se stabilním ID `profiler_window`
+ * (titulek "CPU Profiler"), výchozí velikostí PROFILER_WIN_W x
+ * PROFILER_WIN_H a minimem PROFILER_WIN_MIN_W x PROFILER_WIN_MIN_H. Lišta
+ * záložek je ui_tabs_bar() (ID "profiler_tabs"); kreslí se a jádro se
+ * dotazuje jen zvolená záložka (dbg_profiler_render(),
+ * dbg_profiler_pc_render(), dbg_coverage_render()), která vyplní zbytek
+ * okna.
  *
- * Wrapper otevírá ImGui::Begin se stabilním ID `###profiler_window`
- * (= title se může měnit pro arch-specific označení bez ztráty
- * pozice/velikosti). Render delegován na dbg_profiler_render(),
- * která obsadí celou dostupnou plochu.
+ * Volá se každý snímek, i se zavřeným oknem. První volání za běh programu
+ * uplatní hodnotu show_window načtenou z INI: je-li 1, okno otevře
+ * (nastaví @p *p_open), jinak @p *p_open nemění (okno nikdy nezavře).
+ * Pak se stav otevření každý snímek, otevřeného i zavřeného okna, zapíše
+ * do zálohy pro INI (klíč show_window sekce [PROFILER]), takže zavření
+ * z nabídky, zkratkou nebo s oknem debuggeru se při konci uloží jako 0.
  *
- * @param p_open Pointer na bool řídící viditelnost. NULL nebo *p_open
- *               == false → no-op.
- *
- * @pre Volat pouze z UI vlákna mezi ImGui::NewFrame a ImGui::EndFrame.
+ * @param p_open Příznak viditelnosti (zavření křížkem ho vynuluje); NULL = nic,
+ *               false = okno se nekreslí (jen uplatnění z INI a záloha).
+ * @pre UI vlákno, mezi ImGui::NewFrame() a ImGui::Render(); v aplikaci jen
+ *      při debugger_is_initialized() != 0 (blok v main_window.cpp), aby
+ *      debugger_init() hodnotu z INI už načetl (zápis před nastavením
+ *      příznaku, čtení po jeho atomickém čtení).
+ * @post Po prvním volání se hodnota z INI už znovu neuplatní.
  */
 extern void profiler_window_render ( bool *p_open );
 
@@ -76,10 +95,10 @@ extern void profiler_window_render ( bool *p_open );
  * Volá se z profiler_init() (C jádro) přes pomocný void* na st_CFGMODULE,
  * obdobně jako event_viewer_window_register_persistence(). Zaregistruje
  * cfgelement nad file-static cache (s_persisted_show_window), která drží
- * hodnotu načtenou z INI dokud g_gui neexistuje. Po aplikaci (= viz
- * profiler_window_apply_persisted) g_gui->showProfilerWindow drží runtime
- * stav a sync zpět do cache probíhá per-frame v profiler_window_render
- * (cheap uint write).
+ * hodnotu načtenou z INI. Uplatní ji jednou první snímek
+ * profiler_window_render() po inicializaci debuggeru; pak
+ * g_gui->showProfilerWindow drží stav za běhu a sync zpět do cache
+ * probíhá každý snímek v profiler_window_render() (levný zápis uint).
  *
  * @param cmod_void Cíl: st_CFGMODULE* sekce [PROFILER]. NULL = no-op.
  *
@@ -89,15 +108,27 @@ extern void profiler_window_register_cfg ( void *cmod_void );
 
 
 /**
- * @brief Aplikace persistovaného show_window flagu na g_gui.
+ * @brief Otevře okno CPU Profiler, je-li v záloze pro INI show_window = 1.
  *
- * Volá se z hlavního vlákna POTÉ co byl g_gui alokován (= analogicky
- * event_viewer_window_apply_persisted). Přečte file-static cache
- * naplněnou cfgmain propagate cb a nastaví g_gui->showProfilerWindow.
+ * Volá ji iface_init() na hlavním vlákně hned po vzniku g_gui. Tehdy
+ * debugger_init() (vlákno emulátoru) INI ještě nenačetl a záloha drží
+ * výchozí 0, volání tedy nic nemění; skutečné uplatnění dělá první snímek
+ * profiler_window_render(). Jen otevírá: g_gui->showProfilerWindow nikdy
+ * nenuluje.
  *
  * Bezpečné pro g_gui == NULL (= no-op, hodnota čeká v cache).
+ * @pre Vlákno UI.
  */
 extern void profiler_window_apply_persisted ( void );
+
+
+/**
+ * @brief [test] Vrátí uplatnění show_window z INI do stavu po startu programu.
+ *
+ * Další profiler_window_render() hodnotu z INI znovu uplatní; záloha se
+ * vynuluje (jako před načtením INI).
+ */
+extern void profiler_window_test_reset_persisted ( void );
 
 
 #ifdef __cplusplus

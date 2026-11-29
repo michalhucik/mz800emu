@@ -16,23 +16,98 @@ CPU Registers a Alt+Shift+S pro Stack Regions).
 
 ## Layout okna
 
-| Toolbar řádek | Obsah |
-|---------------|-------|
-| 1 | `[+ Add]` + počet záznamů |
-| 2 | `[Save]` `[Save As...]` `[Load From...]` `[Clear All...]` + status |
+Výchozí velikost 760x440, nejmenší 480x240. Okno má shora dolů:
 
-Tabulka řádků (6 sloupců):
+| Část | Obsah |
+|------|-------|
+| Nabídková lišta | `File` (`Save`, `Save As...`, `Load...`, `Clear All...`) a `View` (`Highlight changes`, `Clear Snapshot`) |
+| Lišta nástrojů | Vlevo `Add`, pole filtru a `Snapshot`; vpravo text `N selected` a `Delete` |
+| Tabulka | Řádky hlídek; bez hlídek text `No watches yet` s tlačítkem `Add Watch` |
+| Stavový řádek | Vlevo stav snímku a výsledek poslední akce, vpravo počet řádků |
+
+Tabulka řádků:
 
 | Sloupec | Význam |
 |---------|--------|
-| (drag) | Drag handle pro drag-reorder |
-| Name | Volitelný jmenný label (double-click = inline rename) |
-| Addr / Expr | Hex adresa (mode=Address) nebo zkrácený text výrazu (mode=Expr*) s tooltipem pro plný expr + cílovou adresu pro deref |
+| (výběr) | Checkbox pro výběr řádku; v záhlaví třístavový checkbox pro výběr všech zobrazených řádků |
+| (úchop) | Tažením za úchop se řádek přesune na jiné místo |
+| Name | Volitelné jméno (dvojklik = přejmenování v buňce); řádek beze jména ukazuje `(anon)` |
+| Address | Adresa jako `0x1234` (mode=Address) nebo text výrazu (mode=Expr*) s tooltipem: režim, celý výraz a u deref cílová adresa |
 | Type | Typ + meta (`bit.N`, `ascii[N]`, ...) |
-| Value | Live polled hodnota (pravý klik = format menu pro int typy) |
-| (delete) | `x` button - okamžitý smaz bez konfirmace |
+| Value | Živá hodnota; tooltip ukazuje `Min:`, `Max:` a `Changes:` (pravý klik = nabídka buňky) |
+| Delta | Jen po `Snapshot`: změna hodnoty od snímku |
+| (křížek) | Okamžité smazání řádku bez dotazu |
+
+Vybraný řádek je zvýrazněný podkladem a pruhem u levého okraje.
+
+### Filtr
+
+Pole filtru má vlevo lupu a zástupný text `Filter by name, expression,
+address...`, vpravo počet `zobrazeno / celkem`. Hledá podřetězec bez
+ohledu na velikost písmen ve jméně, v textu výrazu, v popisku typu a u
+řádků s adresou v zápisech `0x1234` a `1234h`. U neprázdného filtru je
+v poli křížek, který text smaže. Když filtrem neprojde žádný řádek, je
+místo tabulky text `No rows match the filter.` s tlačítkem `Clear
+Filter`.
+
+### Výběr a mazání
+
+- Checkbox v řádku řádek vybere; checkbox v záhlaví vybere všechny
+  zobrazené řádky, nebo (když jsou vybrané všechny) jejich výběr zruší.
+  Výběr řádků skrytých filtrem se nemění.
+- Tlačítko `Delete` v liště a klávesa Delete smažou vybrané řádky.
+  Jeden vybraný řádek se smaže hned; při více vybraných se okno zeptá
+  ("Delete Selected Watches?"). Klávesa Delete působí, jen když se
+  právě nepíše do textového pole.
+- Křížek na konci řádku a položka `Delete` v nabídce řádku mažou hned.
+
+### Nabídka řádku a přejmenování
+
+Pravý klik na úchop, Name, Address, Type nebo Delta otevře nabídku
+řádku:
+
+- `Rename` - začne přejmenování v buňce Name (stejně jako dvojklik).
+- `Delete` - smaže řádek.
+- `Copy expression` - zkopíruje do schránky adresu (`0x1234`) nebo text
+  výrazu.
+
+Při přejmenování Enter nebo klik mimo pole jméno uloží, Esc úpravu
+zruší.
+
+### Snapshot a sloupec Delta
+
+Tlačítko `Snapshot` uloží současné hodnoty všech řádků (i skrytých
+filtrem) jako výchozí stav. Tabulka pak ukazuje sloupec Delta:
+
+| Text | Význam |
+|------|--------|
+| `=` | Hodnota je stejná jako ve snímku |
+| `+N` / `-N` | Rozdíl proti snímku ve formátu řádku (přírůstek zeleně, úbytek červeně) |
+| `changed` | Řetězec nebo bajty se od snímku změnily |
+| `(new)` | Řádek byl přidán až po snímku |
+| `(type changed)` | Řádek má jiný typ než v době snímku |
+
+Stavový řádek ukazuje `Snapshot @ frame N` a počet vykreslených snímků
+okna, které od té doby uběhly; bez snímku `No snapshot`. `View` ->
+`Clear Snapshot` snímek zahodí a sloupec Delta zmizí.
+
+### Zvýraznění změn
+
+Při zapnuté volbě `View` -> `Highlight changes` se hodnota po změně
+krátce obarví a barva plynule přejde zpět: zeleně při růstu, červeně
+při poklesu, jantarově při změně řetězce. Volba se pamatuje v
+konfiguraci.
 
 ## Add dialog (Mode + Type + parametry)
+
+Tlačítko `Add` v liště nástrojů (nebo `Add Watch` v prázdném okně)
+otevře okénko "Add watch entry" s poli `Mode`, `Address` nebo
+`Expression` (podle režimu), `Name`, `Type` a podle typu `Length` nebo
+`Bit`. Enter v poli adresy, výrazu nebo jména a tlačítko `Add` řádek
+přidají a okénko zavřou; `Cancel` nebo Esc ho zavře bez přidání. Okénko
+je modální a otevře se uprostřed okna Watch. Adresa, kterou
+nejde přečíst, a prázdný výraz se ohlásí chybou v okénku a řádek se
+nepřidá.
 
 ### Mode dropdown
 
@@ -44,12 +119,19 @@ Tabulka řádků (6 sloupců):
 
 ### Address input (mode=Address)
 
-Vstup pro adresu - akceptuje:
+Číslo bez předpony pole čte šestnáctkově, stejně jako rychlé přidání
+v okně Breakpoints: `1300` je 0x1300. Akceptuje:
 
-- C-style hex: `0xC080` / `0xc080`
-- IASM hex: `0C080h` / `C080h` (suffix `h`/`H`, musí začínat číslicí)
-- Decimal: `49280`
+- C-style hex: `0x1300` / `0xC080` / `0xc080`
+- IASM hex: `1300h` / `0C080h` / `C080h` (suffix `h`/`H`)
+- Hex s předponou: `$1300`, `#1300`
+- Hex bez předpony: `1300`, `c080`
 - Symbol jméno (resolve přes symbol DB, case-sensitive)
+
+Jméno, které je zároveň hex číslem (např. `beef`, `ADD`), znamená symbol,
+když takový symbol existuje; jinak se čte jako číslo. Desítkový zápis
+pole nebere. Nápověda v poli: "Hex, e.g. C080, 0xC080, $C080, 0C080h, or
+a symbol name".
 
 ### Expression input (mode=Expr*)
 
@@ -64,7 +146,8 @@ smart breakpointů. Cheat sheet níže.
 | `i8` | Signed 8-bit | 1 B | dec / hex / bin |
 | `u16le` / `u16be` | Unsigned 16-bit LE / BE | 2 B | dec / hex / bin |
 | `i16le` / `i16be` | Signed 16-bit LE / BE | 2 B | dec / hex / bin |
-| `u32le` | Unsigned 32-bit LE | 4 B | dec / hex |
+| `u32le` / `u32be` | Unsigned 32-bit LE / BE | 4 B | dec / hex |
+| `i32le` / `i32be` | Signed 32-bit LE / BE | 4 B | dec / hex |
 | `bit` | Jeden bit na adresa.bit | 1 B | `0` / `1` |
 | `ascii N` | ASCII řetězec, N bajtů | N B | string s `\xNN` escapy |
 | `mzascii N` | Sharp MZ ASCII (EU), N bajtů | N B | string přes Sharp -> UTF-8 konverzi |
@@ -72,12 +155,13 @@ smart breakpointů. Cheat sheet níže.
 
 ### Length spinner
 
-Zobrazuje se jen pro variabilní typy (`ascii`, `mzascii`, `bytes`).
-Rozsah: 1 .. 64 pro string typy, 1 .. 256 pro `bytes`.
+Pole `Length` se zobrazuje jen pro variabilní typy (`ascii`, `mzascii`,
+`bytes`). Rozsah: 1 .. 64 pro string typy, 1 .. 256 pro `bytes`;
+výchozí hodnota je 8.
 
 ### Bit index spinner
 
-Zobrazuje se jen pro typ `bit`. Rozsah 0-7.
+Pole `Bit` se zobrazuje jen pro typ `bit`. Rozsah 0-7.
 
 ### Name (optional)
 
@@ -86,8 +170,8 @@ Volitelný textový label, truncate na 63 znaků. Prázdný = anonymní řádek
 
 ## Display format menu (kontextové)
 
-Pro int typy (u8/i8/u16/i16/u32) pravý klik na buňku Value otevře menu
-"Display format" se 4 volbami:
+Pravý klik na buňku Value otevře nabídku buňky. Pro int typy
+(u8/i8/u16/i16/u32/i32) obsahuje oddíl "Display format" se 4 volbami:
 
 - `dec` - decimal (signed pro `i*`, unsigned pro `u*`)
 - `hex` - `0xNN` / `0xNNNN` / `0xNNNNNNNN`
@@ -98,6 +182,9 @@ Default formát:
 
 - Unsigned int -> `hex`
 - Signed int -> `dec`
+
+U všech typů je v nabídce buňky navíc `Reset min/max`, které řádku
+vynuluje sledované minimum, maximum a počet změn.
 
 ## Expression syntax (cheat sheet)
 
@@ -132,15 +219,14 @@ Subset nejčastěji použitelný ve Watch:
 `{addr}` i `port[N]` čte bez vedlejších efektů, takže Watch **nespouští
 MEM R ani IORQ breakpointy** a port nečte skutečným IN. Suffix `!`
 (čtení s vedlejším efektem v podmínkách a akcích breakpointů) se ve Watch
-ignoruje, stejně jako v Test Eval breakpointu a v hledání výrazem
+ignoruje, stejně jako v Live testu editoru breakpointu a v hledání výrazem
 v Memory Browseru. Čtení portu s vedlejším efektem jde přes akci
 breakpointu nebo MCP `emu_io_read`.
 
 ## Parse error display
 
-Pokud výraz neprojde parserem, řádek se přesto vloží (uživatel může
-opravit), ale buňka Value zobrazí červený text `!parse: <error>` místo
-hodnoty. Update přes editaci výrazu reparsuje a vyčistí error.
+Pokud výraz neprojde parserem, řádek se přesto vloží, ale buňka Value
+zobrazí červený text `!parse: <error>` místo hodnoty.
 
 ## Persistence
 
@@ -181,17 +267,20 @@ Schema JSON:
 Chybějící pole (`fmt` / `length` / `bit_index` / `mode` / `expr`) se při
 loadu nahradí defaulty.
 
-## Save / Load tlačítka
+## Save / Load (nabídka File)
 
-| Tlačítko | Akce |
-|----------|------|
+| Položka | Akce |
+|---------|------|
 | **Save** | Uloží do default per-arch souboru bez dialogu |
 | **Save As...** | Otevře file dialog pro výběr cílové cesty |
-| **Load From...** | Otevře file dialog + konfirmace (REPLACE = wipe + load) |
-| **Clear All...** | Konfirmace + smaže všechny řádky |
+| **Load...** | Otevře file dialog, pak se zeptá ("Replace Watches?", tlačítko `Replace`) a současné řádky nahradí obsahem souboru |
+| **Clear All...** | Zeptá se ("Clear All Watches?", tlačítko `Clear`) a smaže všechny řádky; dostupné, jen když nějaké řádky jsou |
 
-Status hláška (např. "Saved to ..." nebo "Load failed: ...") se zobrazuje
-inline za tlačítky a zůstává až do další akce.
+V potvrzovacích dialozích Enter potvrzuje, Esc a `Cancel` ruší.
+
+Výsledek akce (např. "Saved to ..." nebo "Load failed (parse/I/O
+error)") se zobrazuje ve stavovém řádku a zůstává až do další akce;
+chyba je červeně.
 
 ## Příklady použití
 
@@ -215,7 +304,7 @@ prostý `HL` v deref módu.
 
 ### 4. Sledovat user var `$framecnt`
 
-Mode `Expression (scalar)`, expr `$framecnt`, type `i32` (nebo `u8` /
+Mode `Expression (scalar)`, expr `$framecnt`, type `i32le` (nebo `u8` /
 `u16le` podle rozsahu). Hodnota = aktuální obsah user var z `$vars`
 panelu, vhodné pro počítadla nastavená smart BP akcemi.
 

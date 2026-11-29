@@ -16,6 +16,12 @@
  * @par Licence: GPLv3
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_window.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include <math.h>
 #include <glib.h>
 #include <stdio.h>
 #include <string.h>
@@ -199,7 +205,7 @@ void imgui_screenshot_menu(void)
         screenshot_ui_toggle_series();
     }
     if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("%s", _("Saves a PNG of every emulated frame that differs from the previous one "
+        ui_tooltip_show(_("Saves a PNG of every emulated frame that differs from the previous one "
                                   "(area and scale from Settings) until you stop it."));
     }
     ImGui::Separator();
@@ -289,15 +295,15 @@ void imgui_screenshot_series_overlay(void)
     g_snprintf(text, sizeof(text), _("FRAMES %u / %u"), (unsigned)st.files, (unsigned)st.frames_seen);
 
     ImDrawList *dl = ImGui::GetForegroundDrawList();
-    const float pad = 6.0f;
-    const float margin = 10.0f;
+    const float pad = ui_px(3.0f);
+    const float margin = ui_px(6.0f);
     ImVec2 ts = ImGui::CalcTextSize(text);
     float r = ts.y * 0.4f;
     float w = pad + 2.0f * r + pad + ts.x + pad;
     float h = ts.y + 2.0f * pad;
     ImVec2 box_min(img_min.x + margin, img_min.y + margin);
     ImVec2 box_max(img_min.x + margin + w, img_min.y + margin + h);
-    dl->AddRectFilled(box_min, box_max, IM_COL32(0, 0, 0, 160), 4.0f);
+    dl->AddRectFilled(box_min, box_max, IM_COL32(0, 0, 0, 160), ui_px(2.0f));
     /* Symbol série: dva překrývající se čtverečky (snímky). */
     ImVec2 c(box_min.x + pad + r, box_min.y + h * 0.5f);
     dl->AddRect(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r * 0.4f, c.y + r * 0.4f), IM_COL32(80, 200, 255, 255));
@@ -311,6 +317,13 @@ void imgui_screenshot_series_overlay(void)
  *                  Dialog nastavení
  *
  ******************************************************************************/
+
+/** @brief Výchozí šířka okna nastavení v logických px (delší překlad ji zvětší). */
+#define SCREENSHOT_SETUP_WIN_W 460.0f
+/** @brief Odhad výšky okna nastavení v logických px (okno má velikost podle obsahu). */
+#define SCREENSHOT_SETUP_WIN_H 330.0f
+/** @brief Počet položek měřítka (s_scale_labels): native a měřítka okna 1 až SCREENSHOT_WINDOW_SCALE_MAX. */
+#define SCREENSHOT_SETUP_SCALE_COUNT (SCREENSHOT_WINDOW_SCALE_MAX + 1)
 
 /** @brief Upravovaná kopie nastavení (aplikuje se po OK). */
 static st_SCREENSHOT_SETTINGS s_settings;
@@ -358,104 +371,124 @@ void imgui_screenshot_setup_dialog(void)
         s_initialized = true;
     }
 
+    /* přeložené texty; popisky řádků určují šířku sloupce popisků */
+    const char *labels[] = { _("Area"), _("Scale"), _("Output folder"), _("Frame series") };
+    enum { L_AREA, L_SCALE, L_DIR, L_SERIES, L_COUNT };
+    const char *area_items[] = { _("Whole frame with border"), _("Picture without border") };
+    const char *scale_items[SCREENSHOT_SETUP_SCALE_COUNT];
+    for (int i = 0; i < SCREENSHOT_SETUP_SCALE_COUNT; i++) scale_items[i] = _(s_scale_labels[i]);
+    const char *dir_placeholder = _("Default (screenshots folder)");
+
+    float control_px = ui_segmented_fit_width(area_items, 2);
+    const float scale_px = ui_combo_fit_width(scale_items, SCREENSHOT_SETUP_SCALE_COUNT);
+    if (scale_px > control_px) control_px = scale_px;
+    const float dir_px = ui_path_field_fit_width(dir_placeholder);
+    if (dir_px > control_px) control_px = dir_px;
+    const float win_w = ui_form_fit_window_width(SCREENSHOT_SETUP_WIN_W, labels, L_COUNT, control_px);
+
     ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse;
-    char title[128];
-    g_snprintf(title, sizeof(title), "%s###ScreenshotSetup", _("Screenshot Settings"));
+    const st_UI_WINDOW_SPEC win_spec = { _("Screenshot Settings"), "ScreenshotSetup", win_w, SCREENSHOT_SETUP_WIN_H,
+                                         win_w, 0.0f, flags, UI_WINDOW_PLACE_PORTRAIT, UI_WINDOW_KIND_FORM };
 
-    if (ImGui::Begin(title, &g_gui->showScreenshotSetupWindow, flags)) {
+    if (ui_window_begin(&win_spec, &g_gui->showScreenshotSetupWindow)) {
+        bool do_ok = false;
+        bool do_cancel = ui_window_escape_pressed();
 
-        /* Oblast */
-        ImGui::Text("%s:", _("Area"));
-        if (ImGui::RadioButton(_L("Whole frame with border"), s_settings.area == SCREENSHOT_AREA_FULL)) {
-            s_settings.area = SCREENSHOT_AREA_FULL;
-        }
-        if (ImGui::RadioButton(_L("Picture without border"), s_settings.area == SCREENSHOT_AREA_CANVAS)) {
-            s_settings.area = SCREENSHOT_AREA_CANVAS;
-        }
-        ImGui::Spacing();
-
-        /* Měřítko */
-        ImGui::Text("%s:", _("Scale"));
-        int cur = (s_settings.scale_mode == SCREENSHOT_SCALE_NATIVE) ? 0 : (int)s_settings.window_scale;
-        if (cur < 0 || cur > SCREENSHOT_WINDOW_SCALE_MAX) cur = 2;
-        ImGui::SetNextItemWidth(360.0f);
-        if (ImGui::BeginCombo("##screenshot_scale", _(s_scale_labels[cur]))) {
-            for (int i = 0; i <= SCREENSHOT_WINDOW_SCALE_MAX; i++) {
-                bool selected = (cur == i);
-                if (ImGui::Selectable(_L(s_scale_labels[i]), selected)) {
-                    if (i == 0) {
-                        s_settings.scale_mode = SCREENSHOT_SCALE_NATIVE;
-                        s_settings.window_scale = 1;
-                    } else {
-                        s_settings.scale_mode = SCREENSHOT_SCALE_WINDOW;
-                        s_settings.window_scale = (unsigned)i;
-                    }
-                }
-                if (selected) ImGui::SetItemDefaultFocus();
+        if (ui_form_begin("screenshot_setup", labels, L_COUNT)) {
+            /* Oblast */
+            ui_form_row(labels[L_AREA]);
+            int area = (s_settings.area == SCREENSHOT_AREA_CANVAS) ? 1 : 0;
+            if (ui_segmented("##screenshot_area", area_items, 2, &area)) {
+                s_settings.area = area ? SCREENSHOT_AREA_CANVAS : SCREENSHOT_AREA_FULL;
             }
-            ImGui::EndCombo();
-        }
-        char size_text[128];
-        ss_ui_size_text(size_text, sizeof(size_text));
-        ImGui::TextDisabled("%s", size_text);
-        if (s_settings.scale_mode == SCREENSHOT_SCALE_WINDOW && s_settings.window_scale == 1) {
-            ImGui::TextDisabled("%s", _("1x drops every second column in the 640-dot modes."));
-        }
-        ImGui::Spacing();
 
-        /* Výstupní adresář */
-        ImGui::Text("%s:", _("Output folder"));
-        float btn_width = ImGui::GetFrameHeight();
-        ImGui::SetNextItemWidth(360.0f);
-        ImGui::InputTextWithHint("##screenshot_dir", _("(default: screenshots folder next to the emulator)"),
-                                 s_settings.output_dir, sizeof(s_settings.output_dir));
-        ImGui::SameLine();
-        if (ImGui::Button("...##screenshot_dir_browse", ImVec2(btn_width, 0))) {
-            IGFD::FileDialogConfig config;
-            config.path = s_settings.output_dir[0] ? s_settings.output_dir : ".";
-            config.countSelectionMax = 1;
-            config.flags = ImGuiFileDialogFlags_Modal | ImGuiFileDialogFlags_DontShowHiddenFiles |
-                           ImGuiFileDialogFlags_ShowDevicesButton;
-            imgui_filechooser_prepare_config(BASEUI_FCHOOSER_CAT_SCREENSHOT, config);
-            ImGuiFileDialog::Instance()->OpenDialog("ScreenshotDirChooser", _("Select Directory"), nullptr, config);
-            s_dir_chooser_open = true;
+            /* Měřítko: 0 = native, 1..4 = měřítko okna */
+            ui_form_row(labels[L_SCALE]);
+            int cur = (s_settings.scale_mode == SCREENSHOT_SCALE_NATIVE) ? 0 : (int)s_settings.window_scale;
+            if (cur < 0 || cur > SCREENSHOT_WINDOW_SCALE_MAX) cur = 2;
+            if (ui_combo("##screenshot_scale", &cur, scale_items, SCREENSHOT_SETUP_SCALE_COUNT)) {
+                if (cur == 0) {
+                    s_settings.scale_mode = SCREENSHOT_SCALE_NATIVE;
+                    s_settings.window_scale = 1;
+                } else {
+                    s_settings.scale_mode = SCREENSHOT_SCALE_WINDOW;
+                    s_settings.window_scale = (unsigned)cur;
+                }
+            }
+            const float hint_y0 = ImGui::GetItemRectMax().y;
+            char size_text[128];
+            ss_ui_size_text(size_text, sizeof(size_text));
+            ui_form_hint(size_text);
+            const char *note_1x = _("1x drops every second column in the 640-dot modes.");
+            if (s_settings.scale_mode == SCREENSHOT_SCALE_WINDOW && s_settings.window_scale == 1) {
+                ui_form_hint(note_1x);
+            }
+            /* místo pro nejvyšší podobu nápovědy (rozměr a poznámka k 1x), aby se řádky pod ní při změně měřítka nehýbaly */
+            {
+                ImGui::PushFont(NULL, UI_FONT_SMALL);
+                const float wrap_w = ui_form_control_width();
+                const float hint_gap = ui_px(UI_FORM_HINT_GAP);
+                const float need = 2.0f * hint_gap + ImGui::CalcTextSize(size_text, NULL, false, wrap_w).y
+                                   + ImGui::CalcTextSize(note_1x, NULL, false, wrap_w).y;
+                ImGui::PopFont();
+                const float used = ImGui::GetItemRectMax().y - hint_y0;
+                if (need > used) {
+                    ui_gap(0.0f);
+                    ImGui::Dummy(ImVec2(1.0f, ceilf(need - used)));
+                }
+            }
+
+            /* Výstupní adresář */
+            ui_form_row(labels[L_DIR]);
+            bool browse = false;
+            ui_path_field("screenshot_dir", s_settings.output_dir, (int)sizeof(s_settings.output_dir), dir_placeholder, &browse);
+            if (browse) {
+                IGFD::FileDialogConfig config;
+                config.path = s_settings.output_dir[0] ? s_settings.output_dir : ".";
+                config.countSelectionMax = 1;
+                config.flags = ImGuiFileDialogFlags_Modal | ImGuiFileDialogFlags_DontShowHiddenFiles |
+                               ImGuiFileDialogFlags_ShowDevicesButton;
+                imgui_filechooser_prepare_config(BASEUI_FCHOOSER_CAT_SCREENSHOT, config);
+                ImGuiFileDialog::Instance()->OpenDialog("ScreenshotDirChooser", _("Select Directory"), nullptr, config);
+                s_dir_chooser_open = true;
+            }
+
+            /* Série snímků */
+            ui_form_row(labels[L_SERIES]);
+            ui_checkbox(_L("Only changed frames"), &s_settings.series_only_changed);
+            ui_tooltip(_("Checked: Record Changed Frames saves only frames that differ from the last "
+                         "saved one. Unchecked: every emulated frame."));
+            ui_form_end();
         }
 
-        ImGui::Spacing();
-        ImGui::Checkbox(_L("Frame series: only changed frames"), &s_settings.series_only_changed);
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", _("Checked: Record Changed Frames saves only frames that differ from the last "
-                                      "saved one. Unchecked: every emulated frame."));
-        }
+        /* nápověda ke zkratkám */
+        ui_divider();
+        ui_layout_push();
+        ui_hint_keycap(SCREENSHOT_SHORTCUT_LABEL, _("Save Screenshot saves the picture shown in the window."));
+        ui_hint_keycap(SCREENSHOT_SERIES_SHORTCUT_LABEL, _("Record Changed Frames saves emulated frames into a new folder."));
+        ui_layout_pop();
 
-        ImGui::Spacing();
-        ImGui::TextDisabled(_("Save Screenshot (%s) saves the picture shown in the window."), SCREENSHOT_SHORTCUT_LABEL);
-        ImGui::TextDisabled(_("Record Changed Frames (%s) saves emulated frames into a new folder."),
-                            SCREENSHOT_SERIES_SHORTCUT_LABEL);
-        ImGui::Separator();
-        ImGui::Spacing();
+        const char *buttons[] = { _L("Cancel"), _L("OK") };
+        ui_dialog_footer_begin(NULL, buttons, 2);
+        if (ui_dialog_footer_button(buttons[0], UI_BUTTON_DEFAULT)) do_cancel = true;
+        if (ui_dialog_footer_button(buttons[1], UI_BUTTON_PRIMARY)) do_ok = true;
+        ui_dialog_footer_end();
 
-        /* OK / Cancel na střed */
-        float total_btn_width = 120 * 2 + ImGui::GetStyle().ItemSpacing.x;
-        float offset = (ImGui::GetContentRegionAvail().x - total_btn_width) * 0.5f;
-        if (offset > 0.0f) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
-        if (ImGui::Button(_L("OK"), ImVec2(120, 0))) {
+        if (do_ok) {
             g_screenshot_settings = s_settings;
             g_gui->showScreenshotSetupWindow = false;
-        }
-        ImGui::SameLine();
-        if (ImGui::Button(_L("Cancel"), ImVec2(120, 0))) {
+        } else if (do_cancel) {
             g_gui->showScreenshotSetupWindow = false;
         }
     }
-    ImGui::End();
+    ui_window_end();
 
     /* Zavření (OK, Cancel, křížek) - příště znovu zkopírovat aktuální nastavení. */
     if (!g_gui->showScreenshotSetupWindow) s_initialized = false;
 
     /* Výběr adresáře (modální, nad dialogem) */
     if (s_dir_chooser_open) {
-        ImGui::SetNextWindowSize(ImVec2(800, 500), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ui_px2(457, 286), ImGuiCond_FirstUseEver);
         if (ImGuiFileDialog::Instance()->Display("ScreenshotDirChooser")) {
             if (ImGuiFileDialog::Instance()->IsOk()) {
                 std::string dir = ImGuiFileDialog::Instance()->GetCurrentPath();
@@ -525,139 +558,120 @@ void imgui_screenshot_window_apply_persisted(void)
     s_cfg_window_applied = true;
 }
 
-/**
- * @brief Řádek tabulky stavu: popisek a hodnota (zalomená na šířku okna).
- * @param label Přeložený popisek.
- * @param value Hodnota (UTF-8).
- * @param error true = hodnota je chyba (červeně).
- */
-static void ss_status_row(const char *label, const char *value, bool error = false)
-{
-    ImGui::TableNextRow();
-    ImGui::TableSetColumnIndex(0);
-    ImGui::TextUnformatted(label);
-    ImGui::TableSetColumnIndex(1);
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 24.0f);
-    if (error) {
-        ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", value);
-    } else {
-        ImGui::TextUnformatted(value);
-    }
-    ImGui::PopTextWrapPos();
-}
-
-/**
- * @brief Tlačítko akce na novém řádku tabulky akcí, zkratka viditelně ve druhém sloupci.
- * @param label Popisek s ImGui ID.
- * @param width Šířka tlačítka.
- * @param hint  Text zkratky nebo NULL.
- * @return true = stisknuto.
- */
-static bool ss_action(const char *label, float width, const char *hint)
-{
-    ImGui::TableNextRow();
-    ImGui::TableSetColumnIndex(0);
-    bool pressed = ImGui::Button(label, ImVec2(width, 0.0f));
-    if (hint) {
-        ImGui::TableSetColumnIndex(1);
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(hint);
-    }
-    return pressed;
-}
-
 void imgui_screenshot_window(void)
 {
     if (!g_gui->showScreenshotWindow) return;
 
-    char title[128];
-    g_snprintf(title, sizeof(title), "%s###ScreenshotRemote", _("Screenshot Control"));
     const ImGuiViewport *vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + 80.0f, vp->WorkPos.y + 80.0f), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin(title, &g_gui->showScreenshotWindow, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::End();
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + ui_px(46.0f), vp->WorkPos.y + ui_px(46.0f)), ImGuiCond_FirstUseEver);
+    const st_UI_WINDOW_SPEC win_spec = { _("Screenshot Control"), "ScreenshotRemote", UI_CONTROLLER_W, 0.0f,
+                                         UI_CONTROLLER_W, 0.0f, ImGuiWindowFlags_AlwaysAutoResize,
+                                         UI_WINDOW_PLACE_NONE, UI_WINDOW_KIND_FORM };
+    if (!ui_window_begin(&win_spec, &g_gui->showScreenshotWindow)) {
+        ui_window_end();
         return;
     }
 
     st_SCREENSHOT_SERIES_STATUS st;
     screenshot_series_get_status(&st);
+    /* poslední série skončila chybou (a žádná právě neběží ani se nedopisuje) */
+    const bool series_failed = !st.active && !st.writing && st.dir[0] && st.last_error[0];
 
-    if (ImGui::BeginTable("##ss_rc_status", 2, ImGuiTableFlags_SizingFixedFit)) {
+    /* Stavový pruh: stav série snímků */
+    {
+        char state[96];
+        en_UI_STATUS status = UI_STATUS_IDLE;
+        const char *text = _("Frame series off");
+        if (st.active) {
+            status = UI_STATUS_REC;
+            text = _("Frame series recording");
+        } else if (st.writing) {
+            status = UI_STATUS_WARN;
+            text = _("Frame series writing");
+        } else if (series_failed) {
+            status = UI_STATUS_ERROR;
+            text = _("Frame series failed");
+        }
+        ui_text_upper(state, sizeof(state), text);
+        ui_status_strip(status, state, NULL);
+    }
+
+    /* Údaje */
+    ui_gap(UI_STATUS_STRIP_GAP);
+    {
         char buf[1400];
-        ss_status_row(_("Area"), g_screenshot_settings.area == SCREENSHOT_AREA_CANVAS ? _("Picture without border")
-                                                                                      : _("Whole frame with border"));
+        ui_info_row_wrapped(_("Area"), g_screenshot_settings.area == SCREENSHOT_AREA_CANVAS ? _("Picture without border")
+                                                                                            : _("Whole frame with border"),
+                            false, UI_STATUS_IDLE);
         int cur = (g_screenshot_settings.scale_mode == SCREENSHOT_SCALE_NATIVE) ? 0 : (int)g_screenshot_settings.window_scale;
         if (cur < 0 || cur > SCREENSHOT_WINDOW_SCALE_MAX) cur = 2;
-        ss_status_row(_("Scale"), _(s_scale_labels[cur]));
+        ui_info_row_wrapped(_("Scale"), _(s_scale_labels[cur]), false, UI_STATUS_IDLE);
         char dir[1024];
         screenshot_resolve_output_dir(dir, sizeof(dir));
-        ss_status_row(_("Output folder"), dir);
+        ui_info_row_path(_("Output folder"), dir);
 
         if (!s_last_path[0]) {
-            ss_status_row(_("Last screenshot"), "-");
+            ui_info_row_wrapped(_("Last screenshot"), "-", false, UI_STATUS_IDLE);
         } else if (s_last_failed) {
-            ss_status_row(_("Last screenshot"), s_last_error, true);
+            ui_info_row_wrapped(_("Last screenshot"), s_last_error, false, UI_STATUS_ERROR);
         } else {
             char *base = g_path_get_basename(s_last_path);
             g_snprintf(buf, sizeof(buf), "%s (%u x %u)", base, s_last_w, s_last_h);
             g_free(base);
-            ss_status_row(_("Last screenshot"), buf);
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", s_last_path);
+            ui_info_row_wrapped(_("Last screenshot"), buf, true, UI_STATUS_IDLE);
+            ui_tooltip(s_last_path);
         }
 
+        /* Podrobnosti série; ve stavu "vypnuto" (žádná série v tomto běhu) je říká jen stavový pruh. */
         if (st.active) {
             g_snprintf(buf, sizeof(buf), _("Recording: %u files of %u frames"), (unsigned)st.files,
                        (unsigned)st.frames_seen);
-            ss_status_row(_("Frame series"), buf);
+            ui_info_row_wrapped(_("Frame series"), buf, false, UI_STATUS_IDLE);
         } else if (st.writing) {
             g_snprintf(buf, sizeof(buf), _("Writing: %u files"), (unsigned)st.files);
-            ss_status_row(_("Frame series"), buf);
+            ui_info_row_wrapped(_("Frame series"), buf, false, UI_STATUS_IDLE);
         } else if (st.dir[0]) {
             if (st.last_error[0]) {
                 g_snprintf(buf, sizeof(buf), _("Stopped after %u files: %s"), (unsigned)st.files, st.last_error);
-                ss_status_row(_("Frame series"), buf, true);
+                ui_info_row_wrapped(_("Frame series"), buf, false, UI_STATUS_ERROR);
             } else {
                 g_snprintf(buf, sizeof(buf), _("Last: %u files of %u frames"), (unsigned)st.files,
                            (unsigned)st.frames_seen);
-                ss_status_row(_("Frame series"), buf);
+                ui_info_row_wrapped(_("Frame series"), buf, false, UI_STATUS_IDLE);
             }
-        } else {
-            ss_status_row(_("Frame series"), _("off"));
         }
         if (st.dir[0]) {
-            ss_status_row(_("Series folder"), st.dir);
+            ui_info_row_path(_("Series folder"), st.dir);
         }
-        ImGui::EndTable();
     }
 
-    ImGui::SeparatorText(_("Controls"));
-    const ImGuiStyle &style = ImGui::GetStyle();
-    const char *const widest[] = { N_("Save Screenshot"), N_("Save Screenshot As..."), N_("Start Frame Series"),
-                                   N_("Stop Frame Series") };
-    float btn_w = 0.0f;
-    for (size_t i = 0; i < G_N_ELEMENTS(widest); i++) {
-        float w = ImGui::CalcTextSize(_(widest[i])).x;
-        if (w > btn_w) btn_w = w;
-    }
-    btn_w += style.FramePadding.x * 2.0f;
-    if (ImGui::BeginTable("##ss_rc_actions", 2, ImGuiTableFlags_SizingFixedFit)) {
-        if (ss_action(_L("Save Screenshot"), btn_w, SCREENSHOT_SHORTCUT_LABEL)) screenshot_ui_save_quick();
-        if (ss_action(_L("Save Screenshot As..."), btn_w, NULL)) screenshot_ui_save_as();
+    ui_gap(UI_GROUP_GAP);
+    if (ui_form_begin("ss_rc", NULL, 0)) {
+        ui_form_section(_("Controls"));
+        const char *const widest[] = { _("Save Screenshot"), _("Save Screenshot As..."), _("Start Frame Series"),
+                                       _("Stop Frame Series") };
+        const char *const keys[] = { SCREENSHOT_SHORTCUT_LABEL, SCREENSHOT_SERIES_SHORTCUT_LABEL };
+        ui_form_row_wide();
+        const float btn_w = ui_action_row_width(widest, (int)G_N_ELEMENTS(widest), keys, (int)G_N_ELEMENTS(keys));
+        if (ui_action_button(_L("Save Screenshot"), UI_BUTTON_PRIMARY, btn_w, SCREENSHOT_SHORTCUT_LABEL)) screenshot_ui_save_quick();
+        ui_form_row_wide();
+        if (ui_action_button(_L("Save Screenshot As..."), UI_BUTTON_DEFAULT, btn_w, NULL)) screenshot_ui_save_as();
+        ui_form_row_wide();
         char label[128];
         g_snprintf(label, sizeof(label), "%s###ss_rc_series", st.active ? _("Stop Frame Series") : _("Start Frame Series"));
         ImGui::BeginDisabled(!st.active && st.writing);
-        if (ss_action(label, btn_w, SCREENSHOT_SERIES_SHORTCUT_LABEL)) screenshot_ui_toggle_series();
+        if (ui_action_button(label, UI_BUTTON_DEFAULT, btn_w, SCREENSHOT_SERIES_SHORTCUT_LABEL)) screenshot_ui_toggle_series();
         ImGui::EndDisabled();
-        ImGui::EndTable();
+        ui_form_hint(_("The frame series saves a PNG of every changed emulated frame into a new folder."));
+        ui_form_end();
     }
-    ImGui::TextDisabled("%s", _("The frame series saves a PNG of every changed emulated frame into a new folder."));
 
-    ImGui::Separator();
-    if (ImGui::Button(_L("Open Output Folder"))) screenshot_ui_open_output_folder();
-    ImGui::SameLine();
-    if (ImGui::Button(_L("Settings..."))) g_gui->showScreenshotSetupWindow = true;
+    /* Patička: zkratka okna vlevo, složka a nastavení vpravo */
+    const char *buttons[] = { _L("Open Output Folder"), _L("Settings...") };
+    ui_dialog_footer_begin_keycap(SCREENSHOT_WINDOW_SHORTCUT_LABEL, _("show or hide"), buttons, 2);
+    if (ui_dialog_footer_button(buttons[0], UI_BUTTON_DEFAULT)) screenshot_ui_open_output_folder();
+    if (ui_dialog_footer_button(buttons[1], UI_BUTTON_DEFAULT)) g_gui->showScreenshotSetupWindow = true;
+    ui_dialog_footer_end();
 
-    ImGui::Separator();
-    ImGui::TextDisabled(_("Show or hide this window: %s"), SCREENSHOT_WINDOW_SHORTCUT_LABEL);
-    ImGui::End();
+    ui_window_end();
 }

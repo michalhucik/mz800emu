@@ -1,80 +1,77 @@
-/*
- * File:   event_viewer_window.cpp
+/**
+ * @file   event_viewer_window.cpp
+ * @brief  Okno Events: záznam událostí emulovaného stroje (ring z eventlog.c) jako tabulka a jako obraz rastru.
  *
- * Events panel - implementace Vlna 1 Commit 7.
+ * Rozvržení shora dolů:
+ *   - nabídková lišta: File (Export..., Import..., Clear...) a View (Color
+ *     Rows, Group By, Heatmap, Show Only Bookmarked, Clear All Bookmarks...);
+ *   - jedna řada nástrojů: kontrolka a kombo režimu záznamu, filtr výrazem
+ *     s počtem "zobrazeno / celkem", nápověda syntaxe, nabídka Presets,
+ *     vpravo počet záložek událostí, skok na předchozí a další záložku
+ *     a přepínač Follow;
+ *   - záložky Log, Strip, Triggers a Recording;
+ *   - stavový řádek: vlevo výsledek exportu a importu nebo chyba filtru,
+ *     vpravo počty a maska kategorií.
  *
- * Log tab UI nad in-memory ringem z @c eventlog.c:
- *   - Toolbar: Mode combo (OFF/WHEN_WINDOW_OPEN/ALWAYS), Capacity
- *     input + Clear button, per-kategorie visibility checkboxy,
- *     Quick filter preset buttony, filter textbox, Total/Filtered
- *     counters.
- *   - Tabulka: Frame | Cycle | Sline | Px | PC | Cat | Sub | Detail.
- *   - Klik na řádek context menu: "Show in disasm" /
- *     "Show port in Overview" / "Copy event to clipboard".
+ * Záložka Log: volitelný histogram a tabulka sloupců Pxclk | Frame | Line |
+ * Px | PC | hvězda | Category | Sub | Detail, nebo skupiny podle snímku,
+ * kategorie či PC. Kreslí se jen viditelné řádky (ImGuiListClipper) nad
+ * seznamem viditelných událostí, který se doplňuje o přírůstek ringu
+ * a celý přepočítává jen při změně filtru (st_EVW_VIEW).
  *
- * Strip tab (Vlna 2 Commit 10 + 11):
- *   - 2D canvas X = pixel column, Y = scanline (per-arch
- *     VIDEO_SCREEN_WIDTH x VIDEO_SCREEN_HEIGHT).
- *   - Per-frame ring iteration (= jen eventy z aktuálního screens_total).
- *   - Bod per event, color = kategorie, size = subtype priority.
- *   - Toolbar: "Fit to window" / "1:1" mode combo, zoom slider
- *     (0.5..4x), Colors collapsible sekce s per-kategorie ColorEdit3.
- *   - Default Mesen-inspired color scheme (= 24 hodnot v
- *     @c s_default_category_colors).
- *   - Hit-test: lineární scan nad per-frame draw cache
- *     @c s_strip_drawn (= O(N), typicky <0.5 ms pro N<2000).
- *   - Hover tooltip: Pxclk/Frame/Sline/Px/PC/Cat/Sub/Detail (reuse
- *     Vlna 1 dekódérů @c evw_format_subtype / @c evw_format_detail).
- *   - Single click = select highlight (bílý outline), double click =
- *     @c evw_click_pause(e, true) (pause + disasm focus), pravý klik
- *     = context popup (Pause+disasm / Pause here / Show in Log tab /
- *     Copy event to clipboard).
- *   - "Show in Log tab" přes cross-tab switch
- *     (@c want_switch_tab + @c ImGuiTabItemFlags_SetSelected) +
- *     scroll na řádek (@c want_scroll_to_idx + @c SetScrollHereY).
- *   - Show previous frame double buffer = Commit 12.
+ * Záložka Strip: obraz rastru X = sloupec, Y = řádek (VIDEO_SCREEN_WIDTH x
+ * VIDEO_SCREEN_HEIGHT) s bodem za každou událost současného (volitelně
+ * i předchozího) snímku; barva podle kategorie, velikost podle druhu.
+ * Bublina, výběr klikem, dvojklik = pauza a disassembler, kontextová
+ * nabídka.
  *
- * Vlna 2 Commit 14: Bookmarky (★) - per-event označení s pevným klíčem
- * @c (screens_total, pxclk_in_screen) drženým přes ring overflow. Log
- * tab dostane nový sloupec ★ s klikatelnou hvězdou (žlutá = bookmarked,
- * tlumená = ne). Strip context menu má "Bookmark this event" /
- * "Remove bookmark" položku. Strip canvas kreslí žlutý kroužek kolem
- * bookmarkovaných bodů. Toolbar (mezi Quick filter dropdown a Filter
- * textbox) má bookmark controls: "★ N" counter | Prev | Next | "Show
- * only ★" toggle | "Clear all" button s confirm popupem. Hotkeys
- * Ctrl+B (next bookmark) / Ctrl+Shift+B (prev bookmark). Storage:
- * file-static @c std::vector<st_EVW_BOOKMARK> (in-session only - cfg
- * persistence je follow-up commit).
+ * Záložka Triggers: spouštěče "Pause on match" a "Auto-mark on match"
+ * (filtr vyhodnocuje emu vlákno v eventlog_trigger.c). Záložka Recording:
+ * režim, kapacita ringu a kategorie, které se zaznamenávají.
  *
- * Mimo scope tohoto commitu (= dle README zadání):
- *   - Cfg persistence bookmarků (= follow-up po Commit 14).
- *   - Saved filter presets dropdown (Commit 15).
- *   - Row coloring per kategorie v Log tabu (Commit 16).
- *   - Rich decoder pro PSG/CTC/PIOZ80/GDG/FDC (Commit 20).
+ * Identita události: výběr, cíl posunu a seznamy řádků drží pořadová čísla
+ * (event_viewer_logic.h), ne indexy v ringu; ty se po zaplnění ringu
+ * s každou událostí posouvají. Záložky událostí (hvězda) mají klíč
+ * (snímek, pixelový takt) a žijí jen do konce běhu programu.
  *
+ * Vlákna: okno kreslí UI vlákno. Ring čte přímo bez zámku (eventlog.c
+ * zámek nemá): souběžný zápis emu vlákna může na jeden snímek ukázat
+ * sousední událost. Změny stavu jádra (režim, kapacita, vyprázdnění, maska,
+ * import, spouštěče) jdou příkazy fronty dbgapi; výjimkou je export, který
+ * čte ring přímo z UI vlákna.
  *
- * Lifecycle: open / close detekce volá @c eventlog_notify_window_open()
- * který v módu @c MODE_WHEN_WINDOW_OPEN spustí / zastaví ring recording.
+ * Životní cyklus: hranu otevření a zavření okna hlásí
+ * eventlog_notify_window_open(), která v režimu "While window is open"
+ * spouští a zastavuje záznam.
  *
- * ----------------------------- License -------------------------------------
- *
+ * @par Licence:
  * GPL-3.0-or-later.
- *
- * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_tokens.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
 #include "main.h"
 #include "libs/imgui/imgui.h"
+#include "libs/imgui/imgui_internal.h"
+#include "libs/igfd/ImGuiFileDialog.h"
 #include "i18n.h"
+#include <glib/gstdio.h> /* g_fopen(): cesta v UTF-8 nezávisle na locale CRT */
 
 #include "ui-imgui/bootstrap/myimgui.h"
-#include "ui-imgui/auto_layout.h"
 #include "ui-imgui/debugger/sections/dbg_disassembled.h"
 #include "ui-imgui/debugger/dbgapi_helpers.h"
+#include "ui-imgui/debugger/ioview/io_window.h"
+#include "ui-imgui/filechooser/imgui_filechooser.h"
+#include "ui-imgui/overlay/res/IconsLucide.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
 
 #include "debugger/trace/eventlog.h"
 #include "debugger/trace/tlog_common.h"  /* tlog_common_get_screens_total() = thread-safe accessor pro g_gdg. */
@@ -90,6 +87,7 @@
 #include "libs/cfgfile/cfgelement.h"
 #include "emulator/cfgmain.h"
 
+#include "event_viewer_logic.h"
 #include "event_viewer_window.h"
 #include "emulator/debugger/dbgapi_ui.h"
 
@@ -105,8 +103,49 @@
 #include <cstring>
 #include <cstdlib>
 #include <cstdint>
+#include <cmath>
 #include <vector>
-#include <algorithm>  /* std::sort - Group by skupin (Vlna 4 Commit 27). */
+#include <unordered_map>
+#include <algorithm>  /* std::sort - pořadí skupin Group By. */
+
+/* ===========================================================================
+ *  Rozměry okna a prvků v logických px (na pixely převádí ui_px())
+ * =========================================================================== */
+
+/** @brief Výchozí šířka okna. */
+#define EVW_WIN_W 980.0f
+/** @brief Výchozí výška okna. */
+#define EVW_WIN_H 560.0f
+/** @brief Nejmenší šířka okna: lišta se zúženým filtrem a přepínačem Follow jako ikonou se do ní ještě vejde. */
+#define EVW_WIN_MIN_W 760.0f
+/** @brief Nejmenší výška okna. */
+#define EVW_WIN_MIN_H 360.0f
+/** @brief Šířka pole filtru v liště (lišta ho smí zúžit až na UI_FILTER_MIN_W). */
+#define EVW_FILTER_W 330.0f
+/** @brief Šířka pole cesty v modálech Export a Import. */
+#define EVW_MODAL_PATH_W 440.0f
+/** @brief Šířka pole jména v modálu Save preset. */
+#define EVW_MODAL_NAME_W 320.0f
+/** @brief Strana barevného čtverečku kategorie v tabulce Log. */
+#define EVW_CAT_SQUARE 10.0f
+/** @brief Šířka pole kapacity na záložce Recording. */
+#define EVW_CAPACITY_W 110.0f
+/** @brief Šířka posuvníku Zoom v liště záložky Strip (drážka i pole hodnoty). */
+#define EVW_ZOOM_W 130.0f
+/** @brief Počet sloupců zaškrtávátek kategorií na záložce Recording. */
+#define EVW_CATEGORY_COLUMNS 5
+
+/** @brief ID lišty záložek okna (cíl ui_tabs_request_select()). */
+#define EVW_TABS_ID "evw_tabs"
+
+/** @brief Záložky okna v pořadí lišty. */
+enum en_EVW_TAB {
+    EVW_TAB_LOG = 0,   /**< Tabulka nebo skupiny událostí. */
+    EVW_TAB_STRIP,     /**< Obraz rastru s body událostí. */
+    EVW_TAB_TRIGGERS,  /**< Spouštěče Pause on match a Auto-mark on match. */
+    EVW_TAB_RECORDING, /**< Režim, kapacita a zaznamenávané kategorie. */
+    EVW_TAB_COUNT      /**< Počet záložek. */
+};
 
 /* ===========================================================================
  *  Konstanty
@@ -138,10 +177,11 @@
  * @brief Pixelová výška heatmap regionu nad Log tabulkou.
  *
  * Hodnota držena jako @c float aby šla přímo do @c ImVec2() bez konverze.
- * 70 px = dostatečně velké pro vizuálně čitelné bary, ale nezabírá příliš
+ * Hodnota je v logických px (použití přes ui_px()); 70 px při měřítku 1,75 =
+ * dostatečně velké pro vizuálně čitelné bary, ale nezabírá příliš
  * prostoru nad tabulkou.
  */
-#define EVW_HEATMAP_HEIGHT_PX 70.0f
+#define EVW_HEATMAP_HEIGHT_PX 40.0f
 
 /* ===========================================================================
  *  Heatmap bin struct (Vlna 4 Commit 28)
@@ -151,8 +191,9 @@
  * @brief Jeden bin per-frame heatmapy nad Log tabulkou.
  *
  * Lifecycle: file-static pole @c s_heatmap o @c EVW_HEATMAP_BIN_COUNT
- * prvcích. Reset @c memset(0) na začátku každého renderu Log tabu při
- * @c heatmap_enabled, naplnění lineárním scanem visible+matched eventů.
+ * prvcích. Při @c heatmap_enabled se vynuluje a naplní průchodem seznamu
+ * viditelných událostí, a to jen když se seznam změnil
+ * (evw_render_log_heatmap()).
  *
  * @field total    Součet všech eventů v binu (= výška sloupce).
  * @field per_cat  Histogram per kategorie (= stack chart segments).
@@ -170,10 +211,10 @@ typedef struct st_EVW_HEATMAP_BIN {
 /**
  * @brief Režim seskupování řádků v Log tabu.
  *
- * Toolbar dropdown @c "Group by" přepíná mezi chronologickým výpisem
- * (= výchozí) a třemi aggregate pohledy. Per-frame re-grouping běží
- * v @c evw_render_log_tab(), složitost O(N log N) podle počtu visible
- * eventů (po category mask + filter + bookmark-only filtru).
+ * Nabídka View > Group By přepíná mezi chronologickým výpisem
+ * (= výchozí) a třemi pohledy po skupinách. Skupiny udržuje
+ * evw_groups_update() nad seznamem viditelných událostí (po masce
+ * kategorií, filtru a volbě Show Only Bookmarked).
  *
  * Hodnoty se persistují v cfg klíči @c [EVENT_VIEWER_WINDOW] @c group_by
  * jako uint (= shoda s @c CFGENTYPE_UNSIGNED).
@@ -187,141 +228,104 @@ enum en_EVW_GROUP_BY {
 };
 
 /* ===========================================================================
- *  UI state (interní, file-static)
+ *  Stav okna (jen UI vlákno)
  * =========================================================================== */
 
+/** @brief Délka bufferu zprávy stavového řádku: přeložený text + cesta souboru (512 B) + rezerva. */
+#define EVW_STATUS_LEN 640
+
 /**
- * @brief Persistovaný UI stav Events okna.
+ * @brief Stav okna Events.
  *
- * Pole jsou drženy v file-static instanci @c s_state. Lifecycle:
- *   - Defaulty se nastavují v @c event_viewer_window_register_persistence().
- *   - Cfg propagate přepíše hodnoty z @c [EVENT_VIEWER_WINDOW] sekce.
- *   - @c event_viewer_window_apply_persisted() propaguje @c window_open
- *     do @c g_gui->showEventViewerWindow po vzniku @c g_gui struktury.
+ * Výchozí hodnoty nastavuje event_viewer_window_register_persistence();
+ * hodnoty z konfigurace (pole cfg_*) se do živých polí přenesou při prvním
+ * vykreslení okna.
  *
- * @field filter_text       Buffer pro ImGui InputText filter řádku.
- *                          NULL-terminated, max @c EVW_FILTER_BUF_LEN.
- * @field filter_handle     Parsovaný filter z @c filter_text (alokovaný
- *                          @c eventlog_filter_parse). Reparseuje se při
- *                          změně @c filter_text. Může být @c NULL při OOM.
- * @field filter_dirty      One-shot flag pro reparse v render loopu.
- * @field cfg_filter_text   Cfg-vlastněný pointer pro CFGENTYPE_TEXT bind
- *                          (cfgmodule vlastní paměť, my jen kopírujeme).
- * @field cfg_window_open   Cfg-vlastněný uint pro klíč "window_open".
- *                          Po propagate ho čte @ref
- *                          event_viewer_window_apply_persisted().
- * @field show_categories   Toggle "Categories" expand sekce v toolbaru.
- * @field cached_total      Počet všech eventů v ringu (cache per frame).
- * @field cached_filtered   Počet eventů po filter eval (cache per frame).
- * @field cached_frame      Frame number kdy byla cache spočítaná (= guard
- *                          proti opakovanému scanu uvnitř téhož framu).
- * @field follow_tail       Toggle "Follow tail" v toolbaru (live debug
- *                          UX). Default ON - tabulka auto-scrolluje na
- *                          konec po každém renderu. Klik na řádek (=
- *                          click-pause) vypne automaticky, opětovné
- *                          zapnutí jen explicit toggle. Persistováno
- *                          v cfg klíči "follow_tail".
- * @field cfg_follow_tail   Cfg-vlastněný uint pro klíč "follow_tail".
- *                          Default 1. Hodnota se kopíruje do
- *                          @c follow_tail při prvním renderu (= stejný
- *                          lifecycle jako @c cfg_filter_text -> @c
- *                          filter_text).
- * @field selected_idx      Index aktuálně označeného řádku v ringu
- *                          (= row highlight, click-pause cíl). @c -1
- *                          znamená "žádný výběr". Po close+open Events
- *                          okna se resetuje na @c -1 (lifecycle stejný
- *                          jako @c s_screen_width_initialized).
- * @field want_switch_tab   Cross-window tab switch request. Hodnoty:
- *                          @c -1 = žádný požadavek, @c 0 = přepni na
- *                          Log tab, @c 1 = přepni na Strip tab. Konzumuje
- *                          ho TabBar render (= předá @c
- *                          ImGuiTabItemFlags_SetSelected do @c
- *                          BeginTabItem) a resetuje zpět na @c -1.
- * @field want_scroll_to_idx Index řádku v ringu, na který má Log tab po
- *                          přepnutí scrollovat. @c -1 = bez scrollu.
- *                          Konzumuje ho @c evw_render_log_tab() jakmile
- *                          ve své iteraci narazí na shodný @c i.
- * @field show_only_bookmarked  Toggle "Show only ★" v toolbaru (Commit 14).
- *                          Pokud @c true, filter pipeline v Log i Strip
- *                          tabu navíc AND-uje @c evw_bookmark_contains()
- *                          (= viditelné jen bookmarked eventy bez ohledu
- *                          na filter expression). In-session only.
- * @field confirm_clear_bookmarks_open  Jednorázový flag - příští render
- *                          otevře "Clear all bookmarks?" confirm popup.
+ * Invarianty: `selected_seq` a `want_scroll_seq` jsou pořadová čísla podle
+ * s_ring (event_viewer_logic.h) nebo EVW_SEQ_NONE; při změně segmentu ringu
+ * se ruší. `group_by` je hodnota en_EVW_GROUP_BY. `filter_handle` odpovídá
+ * textu `filter_text`, kromě snímku, ve kterém je `filter_dirty`.
  */
 typedef struct st_EVW_STATE {
-    char filter_text[EVW_FILTER_BUF_LEN];
-    st_EVENTLOG_FILTER *filter_handle;
-    bool filter_dirty;
+    char filter_text[EVW_FILTER_BUF_LEN]; /**< text filtru (pole v liště) */
+    st_EVENTLOG_FILTER *filter_handle;    /**< rozebraný filtr z filter_text; NULL při nedostatku paměti */
+    bool filter_dirty;                    /**< text se změnil, filtr se má rozebrat znovu */
+    unsigned filter_gen;                  /**< číslo rozboru filtru; změna = seznam viditelných řádků neplatí */
 
-    char *cfg_filter_text;
-    unsigned cfg_window_open;
+    char *cfg_filter_text;    /**< text filtru z konfigurace (paměť vlastní cfgmodule) */
+    unsigned cfg_window_open; /**< klíč window_open */
 
-    bool show_categories;
+    bool follow_tail;         /**< přepínač Follow: tabulka Log drží konec */
+    unsigned cfg_follow_tail; /**< klíč follow_tail */
 
-    size_t cached_total;
-    size_t cached_filtered;
-    int    cached_frame;
+    uint64_t selected_seq;    /**< vybraná událost tabulky Log; EVW_SEQ_NONE = žádná */
+    uint64_t want_scroll_seq; /**< událost, na kterou má tabulka Log posunout; EVW_SEQ_NONE = nic */
 
-    bool     follow_tail;
-    unsigned cfg_follow_tail;
-    int64_t  selected_idx;
+    bool show_only_bookmarked; /**< View > Show Only Bookmarked (jen do konce běhu programu) */
 
-    int     want_switch_tab;
-    int64_t want_scroll_to_idx;
+    bool row_coloring;         /**< View > Color Rows: podklad řádku barvou kategorie */
+    unsigned cfg_row_coloring; /**< klíč row_coloring */
 
-    bool    show_only_bookmarked;
-    bool    confirm_clear_bookmarks_open;
+    int group_by;          /**< View > Group By (en_EVW_GROUP_BY) */
+    unsigned cfg_group_by; /**< klíč group_by */
 
-    /* Toggle barevné kategorie v Log tabulce. Sdílí
-     * s_strip_state.category_colors[], alpha snížená na ~40 aby text
-     * zůstal čitelný. Cfg klíč log_row_coloring. */
-    bool    row_coloring;
-    unsigned cfg_row_coloring;
+    bool heatmap_enabled;         /**< View > Heatmap: histogram nad tabulkou */
+    unsigned cfg_heatmap_enabled; /**< klíč heatmap */
 
-    /* Group by režim Log tabu (Vlna 4 Commit 27). Hodnota z
-     * @ref en_EVW_GROUP_BY, default @c EVW_GROUP_NONE (= chronologický
-     * výpis). Cfg klíč @c group_by jako uint (CFGENTYPE_UNSIGNED). */
-    int      group_by;
-    unsigned cfg_group_by;
+    bool open_export;             /**< žádost o otevření modálu Export events */
+    bool open_import;             /**< žádost o otevření modálu Import events */
+    bool confirm_import;          /**< otevřený dotaz Confirm import */
+    bool confirm_clear_ring;      /**< otevřený dotaz před vyprázdněním ringu */
+    bool confirm_capacity;        /**< otevřený dotaz před změnou kapacity */
+    bool confirm_clear_bookmarks; /**< otevřený dotaz před smazáním záložek událostí */
 
-    /* Heatmapa per-frame nad Log tabulkou (Vlna 4 Commit 28). Default
-     * OFF (= region zabírá místo, user zapne explicit). Cfg klíč
-     * @c heatmap (CFGENTYPE_BOOL). */
-    bool     heatmap_enabled;
-    unsigned cfg_heatmap_enabled;
+    int pending_capacity; /**< rozepsaná kapacita na záložce Recording; < 0 = ještě nepřevzatá z jádra */
+
+    char status[EVW_STATUS_LEN]; /**< zpráva stavového řádku (výsledek exportu, importu, příkazu); "" = žádná */
+    en_UI_STATUS status_tone;    /**< barva zprávy: UI_STATUS_OK úspěch, UI_STATUS_ERROR chyba */
 } st_EVW_STATE;
 
 static st_EVW_STATE s_state = {};
 
 /**
- * @brief Pending flag pro cross-window focus request.
+ * @brief Čeká žádost o fokus okna z jiného okna (event_viewer_window_request_focus())?
  *
- * Nastaven @c event_viewer_window_request_focus(), aplikován v
- * @c event_viewer_window_render() PŘED @c ImGui::Begin. Pattern shodný
- * se @c memmap_window / @c stack_history_window.
+ * Uplatní se v event_viewer_window_render() před otevřením okna.
  */
 static bool s_focus_pending = false;
 
 /**
- * @brief Předchozí stav viditelnosti okna (= edge detekce open / close).
+ * @brief Stav otevření okna v minulém snímku (hrana otevření a zavření).
  *
- * Při změně @c *p_open != @c s_prev_open zavoláme
- * @c eventlog_notify_window_open() aby emu vrstva propagovala
- * @c MODE_WHEN_WINDOW_OPEN start / stop recordingu.
+ * Při změně se volá eventlog_notify_window_open(), aby jádro v režimu
+ * "While window is open" spustilo nebo zastavilo záznam.
  */
 static bool s_prev_open = false;
 
 /**
- * @brief One-shot flag pro init šíře filter screenu.
+ * @brief Už se hodnota window_open z INI uplatnila na okno (jednou za běh programu)?
  *
- * Filter parser používá @c eventlog_filter_set_screen_width() pro
- * dekódování @c sline / @c px z @c pxclk_in_screen. Width = celý
- * pxclk per scanline včetně blanking (@c VIDEO_SCREEN_WIDTH z
- * @c mz{800,700,1500}_video.h, typicky 1136 pro MZ-800 PAL).
- * Per-arch hodnota je compile-time, takže stačí nastavit 1×.
+ * Nastaví ji první volání event_viewer_window_render(). To přichází až
+ * z bloku debugger_is_initialized() v main_window.cpp, tedy po načtení
+ * INI v debugger_init(); dřívější event_viewer_window_apply_persisted()
+ * v iface_init() čte ještě výchozí 0. Jen vlákno UI.
+ */
+static bool s_persisted_applied = false;
+
+/**
+ * @brief Převzalo už okno hodnoty z konfigurace a nastavilo filtru šíři řádku?
+ *
+ * Filtr dekóduje `sline:` a `px:` z pixelového taktu ve snímku dělením
+ * šíří řádku včetně zatemnění (VIDEO_SCREEN_WIDTH, konstanta překladu);
+ * stačí ji nastavit jednou.
  */
 static bool s_screen_width_initialized = false;
+
+/** @brief Poloha ringu v pořadových číslech okna, přepočítaná na začátku každého snímku okna. */
+static st_EVW_RING_POS s_ring = {};
+
+/** @brief Číslo změny záložek událostí; mění se při každém přidání a smazání (seznam viditelných řádků s volbou Show Only Bookmarked pak neplatí). */
+static unsigned s_bookmark_gen = 0;
 
 /* ===========================================================================
  *  Strip tab - state + default colors (Vlna 2 Commit 10)
@@ -372,12 +376,19 @@ static bool s_screen_width_initialized = false;
  *                          Persistováno v cfg klíči @c strip_grid.
  * @field cfg_show_grid     Cfg-vlastněný uint pro klíč @c strip_grid.
  * @field show_legend       Toggle "Legend" v Strip toolbaru. Default
- *                          @c true. Při ON Strip toolbar renderuje
+ *                          @c false. Při ON Strip tab renderuje
  *                          collapsible sekci "Legend" s barevnými
- *                          čtverečky + názvy aktivních kategorií
+ *                          body + názvy aktivních kategorií
  *                          (dle @c g_eventlog_active_mask).
  *                          Persistováno v cfg klíči @c strip_legend.
  * @field cfg_show_legend   Cfg-vlastněný uint pro klíč @c strip_legend.
+ * @field selected_idx      Index vybraného bodu v ringu, platný jen
+ *                          v jednom snímku (@c -1 = nic). Mezi snímky
+ *                          drží výběr evw_render_strip_tab_stable()
+ *                          v pořadových číslech.
+ * @field hovered_idx       Index bodu pod ukazatelem myši v tomto snímku.
+ * @field popup_idx         Index bodu, pro který je otevřená kontextová
+ *                          nabídka; mezi snímky jako @c selected_idx.
  */
 typedef struct st_EVW_STRIP_STATE {
     bool     fit_to_window;
@@ -516,7 +527,7 @@ static bool evw_bookmark_contains ( uint32_t screens, uint32_t pxclk )
  * Pokud klíč @c (screens, pxclk) existuje v @c s_bookmarks, odstraní
  * ho (= remove bookmark). Jinak přidá nový (= add bookmark).
  *
- * Side effect: mutace @c s_bookmarks vectoru.
+ * Side effect: mutace @c s_bookmarks vectoru a zvýšení @c s_bookmark_gen.
  *
  * @param screens   Frame number eventu.
  * @param pxclk     Pxclk pozice uvnitř framu.
@@ -526,6 +537,7 @@ static void evw_bookmark_toggle ( uint32_t screens, uint32_t pxclk )
     for ( auto it = s_bookmarks.begin ( ); it != s_bookmarks.end ( ); ++it ) {
         if ( it->screens_total == screens && it->pxclk_in_screen == pxclk ) {
             s_bookmarks.erase ( it );
+            s_bookmark_gen++;
             return;
         }
     }
@@ -533,80 +545,21 @@ static void evw_bookmark_toggle ( uint32_t screens, uint32_t pxclk )
     nb.screens_total   = screens;
     nb.pxclk_in_screen = pxclk;
     s_bookmarks.push_back ( nb );
+    s_bookmark_gen++;
 }
 
 
 /**
  * @brief Smaže všechny bookmarky.
  *
- * Side effect: vyprázdní @c s_bookmarks (= @c clear()). Kapacita
- * vectoru se nevolá uvolnit - další push_back reuse paměť.
+ * Side effect: vyprázdní @c s_bookmarks (= @c clear()) a zvýší
+ * @c s_bookmark_gen. Kapacita vectoru se neuvolňuje - další push_back
+ * paměť využije znovu.
  */
 static void evw_bookmark_clear_all ( void )
 {
     s_bookmarks.clear ( );
-}
-
-
-/**
- * @brief Najde idx eventu v ringu, který je bookmarkovaný, ve směru
- *        @c direction od @c s_state.selected_idx.
- *
- * Algoritmus:
- *  1. Start = @c s_state.selected_idx + direction (= o jeden krok dál).
- *  2. Pokud @c selected_idx == -1, start = 0 (+1) nebo count-1 (-1).
- *  3. Iteruj v daném směru a hledej event s
- *     @c evw_bookmark_contains(e->screens_total, e->pxclk_in_screen) ==
- *     @c true. Vrátí první match.
- *  4. Pokud žádný match, vrátí @c -1.
- *
- * Komplexita: O(N * B), N = count ringu, B = počet bookmarků
- * (contains scan). Pro typické N<50000 a B<100 je to <5 ms na běžném
- * CPU, akceptovatelné pro interactive akci (button click). Pokud user
- * má 1000+ bookmarků, performance se může projevit - to je dokumentační
- * poznámka, ne optimalizace teď.
- *
- * @param direction   +1 = next (forward), -1 = prev (backward).
- * @return Idx eventu v ringu, nebo @c -1 pokud žádný bookmark match.
- */
-static int evw_bookmark_find_event_idx ( int direction )
-{
-    if ( s_bookmarks.empty ( ) ) return -1;
-    if ( direction != +1 && direction != -1 ) return -1;
-
-    const size_t count = eventlog_get_count ( );
-    if ( count == 0 ) return -1;
-
-    /* Start = selected + direction. Pokud selected je -1, výchozí
-     * pozice = -1 pro +1 (= scan začne od 0), nebo count pro -1
-     * (= scan začne od count-1). */
-    int64_t start;
-    if ( s_state.selected_idx < 0 ) {
-        start = ( direction == +1 ) ? -1 : (int64_t) count;
-    } else {
-        start = s_state.selected_idx;
-    }
-
-    if ( direction == +1 ) {
-        for ( int64_t i = start + 1; i < (int64_t) count; i++ ) {
-            const st_EVENTLOG_EVENT *e = eventlog_get_event ( (size_t) i );
-            if ( !e ) continue;
-            if ( evw_bookmark_contains ( e->screens_total,
-                                          e->pxclk_in_screen ) ) {
-                return (int) i;
-            }
-        }
-    } else {
-        for ( int64_t i = start - 1; i >= 0; i-- ) {
-            const st_EVENTLOG_EVENT *e = eventlog_get_event ( (size_t) i );
-            if ( !e ) continue;
-            if ( evw_bookmark_contains ( e->screens_total,
-                                          e->pxclk_in_screen ) ) {
-                return (int) i;
-            }
-        }
-    }
-    return -1;
+    s_bookmark_gen++;
 }
 
 
@@ -757,6 +710,9 @@ static void evw_format_detail ( const st_EVENTLOG_EVENT *e,
  * vrátí @c false pro všechny eventy, UI to logicky interpretuje jako
  * "match všeho NEbude" - ale stejné chování pro syntax error
  * zachovává handle s error stringem, kdy match také vrací @c false).
+ *
+ * Zvýší @c s_state.filter_gen: seznam viditelných událostí se při příštím
+ * evw_view_update() přepočítá celý.
  */
 static void evw_reparse_filter ( void )
 {
@@ -766,7 +722,320 @@ static void evw_reparse_filter ( void )
     }
     s_state.filter_handle = eventlog_filter_parse ( s_state.filter_text );
     s_state.filter_dirty = false;
+    s_state.filter_gen++;
 }
+
+/* ===========================================================================
+ *  Seznam viditelných událostí
+ * =========================================================================== */
+
+/**
+ * @brief Událost podle pořadového čísla.
+ *
+ * @param seq Pořadové číslo podle s_ring.
+ * @return Událost v ringu (paměť vlastní ring), nebo NULL, když už v ringu není.
+ * @pre s_ring odpovídá tomuto snímku (evw_view_update()).
+ */
+static const st_EVENTLOG_EVENT *evw_event_by_seq ( uint64_t seq )
+{
+    const int64_t idx = evw_seq_to_index ( seq, s_ring.end_seq, s_ring.count );
+    return ( idx < 0 ) ? NULL : eventlog_get_event ( (size_t) idx );
+}
+
+
+/**
+ * @brief Seznam událostí, které projdou maskou kategorií, filtrem a volbou Show Only Bookmarked.
+ *
+ * Tabulka Log, skupiny, histogram i počty berou řádky odsud; ring se kvůli
+ * nim neprochází. Seznam se každý snímek jen doplní o nové události
+ * a zepředu zkrátí o ty, které z ringu vypadly. Celý se přepočítá, když se
+ * změní filtr, maska, volba záložek (nebo záložky při zapnuté volbě) nebo
+ * segment ringu. Filtr s časovou podmínkou (before, after, near) závisí na
+ * okolních událostech, proto se s ním seznam přepočítá při každém
+ * přírůstku ringu.
+ *
+ * Invarianty: `rows` je vzestupný seznam seq událostí ringu; `gen` se
+ * změní při každé změně obsahu `rows`, `rebuild_gen` při každém úplném
+ * přepočtu; `appended` je počet položek přidaných od posledního úplného
+ * přepočtu.
+ */
+typedef struct st_EVW_VIEW {
+    st_EVW_SEQ_LIST rows;     /**< viditelné události */
+    bool valid;               /**< seznam byl aspoň jednou sestaven */
+    uint64_t done_seq;        /**< seq, po které je ring zpracovaný (první nezpracované) */
+    unsigned filter_gen;      /**< s_state.filter_gen při sestavení */
+    uint64_t mask;            /**< maska kategorií při sestavení */
+    bool only_bookmarked;     /**< volba Show Only Bookmarked při sestavení */
+    unsigned bookmark_gen;    /**< s_bookmark_gen při sestavení */
+    unsigned gen;             /**< číslo změny obsahu */
+    unsigned rebuild_gen;     /**< číslo úplného přepočtu */
+    uint64_t appended;        /**< počet položek přidaných od posledního úplného přepočtu */
+} st_EVW_VIEW;
+
+static st_EVW_VIEW s_view = {};
+
+
+/**
+ * @brief Projde událost maskou kategorií, filtrem a volbou Show Only Bookmarked?
+ *
+ * @param e   Událost; nesmí být NULL.
+ * @param ctx Kontext filtru (rozsah ringu pro časové podmínky).
+ * @return true = událost se v okně ukazuje.
+ */
+static bool evw_event_visible ( const st_EVENTLOG_EVENT *e, const st_EVENTLOG_FILTER_CTX *ctx )
+{
+    /* kategorie mimo masku (i neznámá z importovaného souboru) se neukazuje */
+    if ( e->category >= 64 ) return false;
+    if ( !( g_eventlog_active_mask & ( UINT64_C(1) << e->category ) ) ) return false;
+    if ( !eventlog_filter_match_ctx ( s_state.filter_handle, e, ctx ) ) return false;
+    if ( s_state.show_only_bookmarked
+         && !evw_bookmark_contains ( e->screens_total, e->pxclk_in_screen ) ) {
+        return false;
+    }
+    return true;
+}
+
+
+/**
+ * @brief Přečte stav ringu a doplní (nebo přepočítá) seznam viditelných událostí.
+ *
+ * Volá se jednou za snímek okna před kreslením. Při změně segmentu ringu
+ * zruší výběr a cíl posunu; výběr zruší i tehdy, když vybraná událost
+ * z ringu vypadla.
+ *
+ * @post s_ring a s_view odpovídají stavu ringu přečtenému na začátku volání.
+ *
+ * Vedlejší efekty: čte ring bez zámku (viz hlavička souboru).
+ */
+static void evw_view_update ( void )
+{
+    if ( s_state.filter_dirty ) evw_reparse_filter ( );
+
+    const bool renumbered = evw_ring_pos_update ( &s_ring, g_eventlog.segment, g_eventlog.next_seq,
+                                                  eventlog_get_count ( ) );
+    const uint64_t first_seq = s_ring.end_seq - s_ring.count;
+    if ( renumbered ) {
+        s_state.selected_seq = EVW_SEQ_NONE;
+        s_state.want_scroll_seq = EVW_SEQ_NONE;
+    } else if ( s_state.selected_seq != EVW_SEQ_NONE && s_state.selected_seq < first_seq ) {
+        /* vybraná událost z ringu vypadla */
+        s_state.selected_seq = EVW_SEQ_NONE;
+    }
+
+    st_EVW_VIEW &v = s_view;
+    const uint64_t mask = g_eventlog_active_mask;
+    bool rebuild = !v.valid || renumbered
+                   || v.filter_gen != s_state.filter_gen
+                   || v.mask != mask
+                   || v.only_bookmarked != s_state.show_only_bookmarked
+                   || ( s_state.show_only_bookmarked && v.bookmark_gen != s_bookmark_gen )
+                   || v.done_seq > s_ring.end_seq;
+    if ( !rebuild && v.done_seq != s_ring.end_seq
+         && eventlog_filter_has_temporal ( s_state.filter_handle ) ) {
+        /* časová podmínka: nová událost může změnit shodu starších */
+        rebuild = true;
+    }
+
+    st_EVENTLOG_FILTER_CTX ctx;
+    ctx.events = NULL; /* NULL = filtr čte okolní události přes eventlog_get_event() */
+    ctx.count  = s_ring.count;
+
+    uint64_t from;
+    bool changed = false;
+    if ( rebuild ) {
+        v.rows.clear ( );
+        v.rebuild_gen++;
+        v.appended = 0;
+        v.valid = true;
+        v.filter_gen = s_state.filter_gen;
+        v.mask = mask;
+        v.only_bookmarked = s_state.show_only_bookmarked;
+        v.bookmark_gen = s_bookmark_gen;
+        from = first_seq;
+        changed = true;
+    } else {
+        if ( v.rows.trim ( first_seq ) > 0 ) changed = true;
+        from = ( v.done_seq > first_seq ) ? v.done_seq : first_seq;
+    }
+
+    for ( uint64_t seq = from; seq < s_ring.end_seq; seq++ ) {
+        const st_EVENTLOG_EVENT *e = eventlog_get_event ( (size_t) ( seq - first_seq ) );
+        if ( !e ) continue;
+        if ( !evw_event_visible ( e, &ctx ) ) continue;
+        v.rows.push ( seq );
+        v.appended++;
+        changed = true;
+    }
+    v.done_seq = s_ring.end_seq;
+    if ( changed ) v.gen++;
+}
+
+
+/**
+ * @brief Najde v ringu nejnovější událost s daným klíčem (snímek, pixelový takt ve snímku).
+ *
+ * Lineární průchod od konce ringu; volá se jen na stisk (skok na poslední
+ * shodu spouštěče).
+ *
+ * @param screens Číslo snímku.
+ * @param pxclk   Pixelový takt ve snímku.
+ * @return Pořadové číslo události, nebo EVW_SEQ_NONE, když v ringu není.
+ */
+static uint64_t evw_find_seq_by_key ( uint32_t screens, uint32_t pxclk )
+{
+    for ( size_t i = s_ring.count; i > 0; i-- ) {
+        const st_EVENTLOG_EVENT *e = eventlog_get_event ( i - 1 );
+        if ( !e ) continue;
+        if ( e->screens_total == screens && e->pxclk_in_screen == pxclk ) {
+            return evw_index_to_seq ( i - 1, s_ring.end_seq, s_ring.count );
+        }
+    }
+    return EVW_SEQ_NONE;
+}
+
+
+/**
+ * @brief Vybere událost, požádá tabulku Log o posun na ni a přepne na záložku Log.
+ *
+ * Vypne Follow, aby tabulka na události zůstala.
+ *
+ * @param seq Pořadové číslo události; EVW_SEQ_NONE = nic.
+ */
+static void evw_show_in_log ( uint64_t seq )
+{
+    if ( seq == EVW_SEQ_NONE ) return;
+    s_state.selected_seq = seq;
+    s_state.want_scroll_seq = seq;
+    s_state.follow_tail = false;
+    ui_tabs_request_select ( EVW_TABS_ID, EVW_TAB_LOG );
+}
+
+
+/**
+ * @brief Skočí na předchozí nebo další událost se záložkou mezi viditelnými řádky.
+ *
+ * Hledá od vybrané události (bez výběru od začátku, resp. od konce
+ * seznamu). Událost skrytou filtrem přeskočí, protože by na ni tabulka
+ * neměla kam posunout.
+ *
+ * @param direction +1 = další (novější), -1 = předchozí (starší).
+ * @return true = záložka nalezena a vybrána.
+ */
+static bool evw_bookmark_jump ( int direction )
+{
+    if ( s_bookmarks.empty ( ) || ( direction != +1 && direction != -1 ) ) return false;
+    const st_EVW_SEQ_LIST &rows = s_view.rows;
+    const size_t n = rows.size ( );
+    if ( n == 0 ) return false;
+
+    /* pozice, od které se hledá: první řádek za (před) vybranou událostí */
+    int64_t pos;
+    if ( s_state.selected_seq == EVW_SEQ_NONE ) {
+        pos = ( direction == +1 ) ? 0 : (int64_t) n - 1;
+    } else {
+        const size_t lb = rows.lower_bound ( s_state.selected_seq );
+        if ( direction == +1 ) {
+            pos = (int64_t) lb + ( ( lb < n && rows.at ( lb ) == s_state.selected_seq ) ? 1 : 0 );
+        } else {
+            pos = (int64_t) lb - 1;
+        }
+    }
+    for ( ; pos >= 0 && pos < (int64_t) n; pos += direction ) {
+        const uint64_t seq = rows.at ( (size_t) pos );
+        const st_EVENTLOG_EVENT *e = evw_event_by_seq ( seq );
+        if ( !e ) continue;
+        if ( evw_bookmark_contains ( e->screens_total, e->pxclk_in_screen ) ) {
+            evw_show_in_log ( seq );
+            return true;
+        }
+    }
+    return false;
+}
+
+
+/* ===========================================================================
+ *  Zpráva stavového řádku, pauza a schránka
+ * =========================================================================== */
+
+/**
+ * @brief Nastaví zprávu stavového řádku.
+ * @param tone Barva: UI_STATUS_OK = úspěch, UI_STATUS_ERROR = chyba.
+ * @param text Hotový (přeložený) text; NULL = zprávu smaže.
+ */
+static void evw_set_status ( en_UI_STATUS tone, const char *text )
+{
+    snprintf ( s_state.status, sizeof ( s_state.status ), "%s", text ? text : "" );
+    s_state.status_tone = tone;
+}
+
+
+/**
+ * @brief Pozastaví emulaci a volitelně ukáže PC události v disassembleru.
+ *
+ * Vypne Follow: uživatel si vybral konkrétní řádek a tabulka mu nemá
+ * ujet na konec.
+ *
+ * @param e            Událost; NULL = nic.
+ * @param focus_disasm true = ukázat e->pc v disassembleru 0.
+ *
+ * Vedlejší efekty: synchronní příkaz pauzy (dbg_ui_pause()); když se
+ * neprovede, stav pauzy se srovná v dalším snímku.
+ * @pre UI vlákno.
+ */
+static void evw_click_pause ( const st_EVENTLOG_EVENT *e, bool focus_disasm )
+{
+    if ( !e ) return;
+    dbg_ui_pause ( );
+    if ( focus_disasm ) {
+        dbg_disasm_show_in_slot ( 0, e->pc );
+    }
+    s_state.follow_tail = false;
+}
+
+
+/**
+ * @brief Zkopíruje do schránky jeden řádek textu s údaji události.
+ *
+ * Tvar: `frame=N pxclk=N sline=N px=N pc=0xXXXX cat=jméno sub=N popis`
+ * (pxclk = celkový čítač pixelových taktů, stejně jako sloupec Pxclk).
+ *
+ * @param e Událost; NULL = nic.
+ */
+static void evw_copy_event ( const st_EVENTLOG_EVENT *e )
+{
+    if ( !e ) return;
+    const char *cat_name = eventlog_filter_cat_to_name ( e->category );
+    if ( !cat_name ) cat_name = "?";
+    char detail[128];
+    evw_format_detail ( e, detail, sizeof ( detail ) );
+    uint32_t sline = 0, px = 0;
+    evw_decode_raster ( e->pxclk_in_screen, &sline, &px );
+    char dump[256];
+    snprintf ( dump, sizeof ( dump ),
+               "frame=%u pxclk=%llu sline=%u px=%u pc=0x%04X "
+               "cat=%s sub=%u %s",
+               (unsigned) e->screens_total,
+               (unsigned long long) e->pxclk_total,
+               (unsigned) sline, (unsigned) px,
+               (unsigned) e->pc, cat_name,
+               (unsigned) e->subtype, detail );
+    ImGui::SetClipboardText ( dump );
+}
+
+
+/**
+ * @brief Bublina se zalomeným textem u ukazatele myši (pro místa, kde poslední položka ImGui není ta, ke které text patří).
+ * @param text Přeložený text; NULL nebo prázdný = nic.
+ */
+static void evw_tooltip_text ( const char *text )
+{
+    if ( !text || !*text ) return;
+    /* písmo a zalamování se vyjmou před EndTooltip() (UiTooltipScope) */
+    if ( UiTooltipScope tip{} ) {
+        ImGui::TextUnformatted ( text );
+    }
+}
+
 
 /* ===========================================================================
  *  Triggery Pause on match (Commit 19) a Auto-mark on match (Commit 20)
@@ -844,42 +1113,6 @@ static void evw_trigger_apply ( en_EVENTLOG_TRIGGER_KIND kind, bool enabled,
     }
 }
 
-/**
- * @brief Vykreslí stavový odznak triggeru.
- *
- * Pořadí: "(empty)" pro prázdný výraz (u AUTOMARK i prázdné jméno),
- * "[Syntax error]" s tooltipem chyby, "[Armed]" když je trigger podle
- * eventlog vrstvy skutečně zapnutý, jinak "[OK]" (výraz platný, trigger
- * vypnutý - checkbox, temporální filtr nebo neprovedený příkaz).
- *
- * @param empty  Výraz (nebo jméno) je prázdný.
- * @param err    Kopie chybové zprávy parse ("" = bez chyby).
- * @param armed  Trigger zapnutý (eventlog_trigger_get_status).
- */
-static void evw_trigger_render_badge ( bool empty, const char *err, bool armed )
-{
-    if ( empty ) {
-        ImGui::PushStyleColor ( ImGuiCol_Text, IM_COL32 ( 140, 140, 140, 255 ) );
-        ImGui::TextUnformatted ( _("(empty)") );
-        ImGui::PopStyleColor ( );
-    } else if ( err[0] != '\0' ) {
-        ImGui::PushStyleColor ( ImGuiCol_Text, IM_COL32 ( 220, 80, 80, 255 ) );
-        ImGui::TextUnformatted ( _("[Syntax error]") );
-        ImGui::PopStyleColor ( );
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s", err );
-        }
-    } else if ( armed ) {
-        ImGui::PushStyleColor ( ImGuiCol_Text, IM_COL32 ( 90, 200, 90, 255 ) );
-        ImGui::TextUnformatted ( _("[Armed]") );
-        ImGui::PopStyleColor ( );
-    } else {
-        ImGui::PushStyleColor ( ImGuiCol_Text, IM_COL32 ( 180, 180, 180, 255 ) );
-        ImGui::TextUnformatted ( _("[OK]") );
-        ImGui::PopStyleColor ( );
-    }
-}
-
 
 /**
  * @brief Editační stav pause-on-match triggeru v okně Events.
@@ -902,82 +1135,6 @@ typedef struct st_EVW_PAUSE_TRIGGER {
 } st_EVW_PAUSE_TRIGGER;
 
 static st_EVW_PAUSE_TRIGGER s_pause_trigger = {};
-
-/**
- * @brief Vykreslí Pause-on-match toolbar řádek (Commit 19).
- *
- * Layout:
- *   [ ] Pause on match: [filter expr textbox]  [status badge]  [Last: frame=N pxclk=M] [Clear]
- *
- * Při shodě callback v eventlog_trigger.c (emu vlákno) zaznamená pozici
- * a zavolá emulator_pause(true).
- *
- * Side effects:
- *   - Toggle checkboxu nebo edit textboxu naparsuje nový filtr a pošle ho
- *     emu vláknu (@ref evw_trigger_apply).
- *   - Click na "Last match" indikátor scrollne Log tab na ten event
- *     (viz @c s_state.want_scroll_to_idx + want_switch_tab).
- *   - Click "Clear" smaže indikátor příkazem
- *     DBGAPI_CMD_EVENTLOG_TRIGGER_CLEAR_MATCHES.
- */
-static void evw_render_pause_trigger_row ( void )
-{
-    bool en = s_pause_trigger.enabled;
-    if ( ImGui::Checkbox ( _L("Pause on match##evw_pause_match_en"), &en ) ) {
-        s_pause_trigger.enabled = en;
-        s_pause_trigger.dirty = true;
-    }
-
-    ImGui::SameLine ( );
-    ImGui::SetNextItemWidth ( 260.0f );
-    if ( ImGui::InputTextWithHint ( _L("##evw_pause_match_expr"),
-                                     _("cat:gdg_colors sym:isr_*"),
-                                     s_pause_trigger.expr,
-                                     sizeof ( s_pause_trigger.expr ) ) ) {
-        s_pause_trigger.dirty = true;
-    }
-
-    if ( s_pause_trigger.dirty ) {
-        s_pause_trigger.dirty = false;
-        evw_trigger_apply ( EVENTLOG_TRIGGER_PAUSE, s_pause_trigger.enabled,
-                            s_pause_trigger.expr, NULL,
-                            s_pause_trigger.error, sizeof ( s_pause_trigger.error ) );
-    }
-
-    st_EVENTLOG_TRIGGER_STATUS st;
-    eventlog_trigger_get_status ( EVENTLOG_TRIGGER_PAUSE, &st );
-
-    ImGui::SameLine ( );
-    evw_trigger_render_badge ( s_pause_trigger.expr[0] == '\0',
-                               s_pause_trigger.error, st.armed );
-
-    /* Last match indikátor + click. */
-    if ( st.has_match ) {
-        ImGui::SameLine ( );
-        char lbl[96];
-        snprintf ( lbl, sizeof ( lbl ),
-                   "Last: frame=%u pxclk=%u##evw_pause_lastmatch",
-                   st.last_match_frame, st.last_match_pxclk );
-        if ( ImGui::SmallButton ( lbl ) ) {
-            if ( st.last_match_event_idx >= 0 ) {
-                s_state.selected_idx       = st.last_match_event_idx;
-                s_state.want_scroll_to_idx = st.last_match_event_idx;
-                s_state.want_switch_tab    = 0; /* Log tab */
-                s_state.follow_tail        = false;
-                s_state.cfg_follow_tail    = 0u;
-            }
-        }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                _("Click to scroll Log tab to last matched event.") );
-        }
-
-        ImGui::SameLine ( );
-        if ( ImGui::SmallButton ( _L("Clear##evw_pause_clear") ) ) {
-            (void) dbg_ui_eventlog_trigger_clear_matches ( (uint32_t) EVENTLOG_TRIGGER_PAUSE );
-        }
-    }
-}
 
 
 /**
@@ -1023,50 +1180,185 @@ typedef struct st_EVW_AUTOMARK_TRIGGER {
 
 static st_EVW_AUTOMARK_TRIGGER s_automark_trigger = {};
 
+
 /**
- * @brief Vykreslí Auto-mark on match toolbar řádek (Commit 20).
+ * @brief Vykreslí stav spouštěče: kontrolka a text.
  *
- * Layout (= podobný jako pause sekce, ale s name + filter):
- *   [ ] Auto-mark on match: name=[textbox] expr=[textbox]
- *     [status badge]  [Marker ID: N  (M fires)]  [Clear]
+ * Pořadí: "(empty)" pro prázdný výraz (u Auto-mark i prázdné jméno),
+ * "[Syntax error]" s textem chyby, "[Armed]", když je spouštěč podle jádra
+ * skutečně zapnutý, jinak "[OK]" (výraz platný, spouštěč vypnutý:
+ * zaškrtávátko, časová podmínka ve výrazu nebo neprovedený příkaz).
  *
- * Side effects:
- *   - Toggle / edit naparsuje nový filtr a pošle ho spolu se jménem emu
- *     vláknu (@ref evw_trigger_apply). Změna jména zneplatní ID markeru,
- *     další shoda ho zaregistruje pod novým jménem.
- *   - Click "Clear" vynuluje počítadla příkazem
- *     DBGAPI_CMD_EVENTLOG_TRIGGER_CLEAR_MATCHES (ID markeru zůstává).
+ * @param empty Výraz (nebo jméno) je prázdný.
+ * @param err   Kopie chybové zprávy rozboru ("" = bez chyby).
+ * @param armed Spouštěč je zapnutý (eventlog_trigger_get_status()).
+ * @pre Uvnitř řádku formuláře.
  */
-static void evw_render_automark_trigger_row ( void )
+static void evw_trigger_render_status ( bool empty, const char *err, bool armed )
 {
+    en_UI_STATUS led = UI_STATUS_IDLE;
+    ImU32 col = UI_COL_TEXT_SECONDARY;
+    const char *text = _("[OK]");
+    if ( empty ) {
+        text = _("(empty)");
+        col = UI_COL_TEXT_DISABLED;
+    } else if ( err[0] != '\0' ) {
+        led = UI_STATUS_ERROR;
+        col = UI_COL_RED_TEXT;
+        text = _("[Syntax error]");
+    } else if ( armed ) {
+        led = UI_STATUS_OK;
+        col = UI_COL_GREEN_TEXT;
+        text = _("[Armed]");
+    }
+    ImGui::AlignTextToFramePadding ( );
+    ui_led ( led );
+    ImGui::SameLine ( 0.0f, ui_px ( UI_ROW_GAP ) );
+    ImGui::PushStyleColor ( ImGuiCol_Text, ui_col ( col ) );
+    ImGui::TextUnformatted ( text );
+    if ( !empty && err[0] != '\0' ) {
+        ImGui::SameLine ( 0.0f, ui_px ( UI_ROW_GAP ) );
+        ImGui::TextUnformatted ( err );
+    }
+    ImGui::PopStyleColor ( );
+}
+
+
+/**
+ * @brief Je některý ze spouštěčů zapnutý? (značka u jména záložky Triggers)
+ * @return true = Pause on match nebo Auto-mark on match je podle jádra zapnutý.
+ */
+static bool evw_any_trigger_armed ( void )
+{
+    st_EVENTLOG_TRIGGER_STATUS st;
+    eventlog_trigger_get_status ( EVENTLOG_TRIGGER_PAUSE, &st );
+    if ( st.armed ) return true;
+    eventlog_trigger_get_status ( EVENTLOG_TRIGGER_AUTOMARK, &st );
+    return st.armed;
+}
+
+
+/**
+ * @brief Oddíl "Pause on match" záložky Triggers.
+ *
+ * Řádky: Enabled, Expression, Status, Last match (údaj, skok do tabulky
+ * Log a Clear). Při shodě emu vlákno zaznamená polohu a pozastaví emulaci
+ * (eventlog_trigger.c).
+ *
+ * Vedlejší efekty: změna zaškrtávátka nebo textu rozebere nový filtr
+ * a pošle ho emu vláknu (evw_trigger_apply()); "Show in Log" vybere
+ * událost poslední shody a přepne na záložku Log; "Clear" maže údaj
+ * o shodě příkazem fronty dbgapi.
+ *
+ * @pre Uvnitř otevřeného formuláře.
+ */
+static void evw_render_pause_trigger ( void )
+{
+    ui_form_section ( _("Pause on match") );
+
+    ui_form_row ( _("Enabled") );
+    bool en = s_pause_trigger.enabled;
+    if ( ui_checkbox ( _L("Pause the emulation when a recorded event matches##evw_pause_match_en"), &en ) ) {
+        s_pause_trigger.enabled = en;
+        s_pause_trigger.dirty = true;
+    }
+    ui_test_mark ( "evw.pause_enable" );
+
+    ui_form_row ( _("Expression") );
+    {
+        UiMonoFontScope mono;
+        if ( ImGui::InputTextWithHint ( "##evw_pause_match_expr",
+                                         _("cat:gdg_colors sym:isr_*"),
+                                         s_pause_trigger.expr,
+                                         sizeof ( s_pause_trigger.expr ) ) ) {
+            s_pause_trigger.dirty = true;
+        }
+    }
+    ui_test_mark ( "evw.pause_expr" );
+
+    if ( s_pause_trigger.dirty ) {
+        s_pause_trigger.dirty = false;
+        evw_trigger_apply ( EVENTLOG_TRIGGER_PAUSE, s_pause_trigger.enabled,
+                            s_pause_trigger.expr, NULL,
+                            s_pause_trigger.error, sizeof ( s_pause_trigger.error ) );
+    }
+
+    st_EVENTLOG_TRIGGER_STATUS st;
+    eventlog_trigger_get_status ( EVENTLOG_TRIGGER_PAUSE, &st );
+
+    ui_form_row ( _("Status") );
+    evw_trigger_render_status ( s_pause_trigger.expr[0] == '\0', s_pause_trigger.error, st.armed );
+
+    ui_form_row ( _("Last match") );
+    ImGui::AlignTextToFramePadding ( );
+    if ( st.has_match ) {
+        UiMonoFontScope mono;
+        ImGui::Text ( "frame=%u pxclk=%u", st.last_match_frame, st.last_match_pxclk );
+    } else {
+        ImGui::TextDisabled ( "%s", _("(none)") );
+    }
+    ImGui::BeginDisabled ( !st.has_match );
+    ImGui::SameLine ( 0.0f, ui_px ( UI_GROUP_GAP ) );
+    if ( ui_button ( _L("Show in Log##evw_pause_lastmatch"), UI_BUTTON_DEFAULT ) ) {
+        /* index z okamžiku shody přetečení ringu zneplatní; událost se hledá podle klíče */
+        const uint64_t seq = evw_find_seq_by_key ( st.last_match_frame, st.last_match_pxclk );
+        if ( seq != EVW_SEQ_NONE ) {
+            evw_show_in_log ( seq );
+        } else {
+            evw_set_status ( UI_STATUS_ERROR, _("The matched event is no longer in the ring.") );
+        }
+    }
+    ui_tooltip ( _("Click to scroll Log tab to last matched event.") );
+    ImGui::SameLine ( 0.0f, ui_px ( UI_ROW_GAP ) );
+    if ( ui_button ( _L("Clear##evw_pause_clear"), UI_BUTTON_DEFAULT ) ) {
+        (void) dbg_ui_eventlog_trigger_clear_matches ( (uint32_t) EVENTLOG_TRIGGER_PAUSE );
+    }
+    ImGui::EndDisabled ( );
+}
+
+
+/**
+ * @brief Oddíl "Auto-mark on match" záložky Triggers.
+ *
+ * Řádky: Enabled, Name, Expression, Status, Marker (ID a počet zápisů,
+ * Clear). Při shodě emu vlákno zapíše marker daného jména (událost
+ * kategorie user_mark v ringu a zápis do záznamu markerů, pokud běží).
+ *
+ * Vedlejší efekty: změna zaškrtávátka, jména nebo výrazu rozebere nový
+ * filtr a pošle ho spolu se jménem emu vláknu (evw_trigger_apply()); změna
+ * jména zneplatní ID markeru. "Clear" vynuluje počítadla příkazem fronty
+ * dbgapi (ID markeru zůstává).
+ *
+ * @pre Uvnitř otevřeného formuláře.
+ */
+static void evw_render_automark_trigger ( void )
+{
+    ui_form_section ( _("Auto-mark on match") );
+
+    ui_form_row ( _("Enabled") );
     bool en = s_automark_trigger.enabled;
-    if ( ImGui::Checkbox ( _L("Auto-mark on match##evw_automark_en"), &en ) ) {
+    if ( ui_checkbox ( _L("Write a marker when a recorded event matches##evw_automark_en"), &en ) ) {
         s_automark_trigger.enabled = en;
         s_automark_trigger.dirty = true;
     }
 
-    /* Name textbox (uzší než filter). */
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "%s", _("name:") );
-    ImGui::SameLine ( );
-    ImGui::SetNextItemWidth ( 120.0f );
-    if ( ImGui::InputTextWithHint ( _L("##evw_automark_name"),
+    ui_form_row ( _("Name") );
+    if ( ImGui::InputTextWithHint ( "##evw_automark_name",
                                      _("psg_writes"),
                                      s_automark_trigger.name,
                                      sizeof ( s_automark_trigger.name ) ) ) {
         s_automark_trigger.dirty = true;
     }
 
-    /* Filter expression textbox. */
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "%s", _("expr:") );
-    ImGui::SameLine ( );
-    ImGui::SetNextItemWidth ( 220.0f );
-    if ( ImGui::InputTextWithHint ( _L("##evw_automark_expr"),
-                                     _("cat:psg"),
-                                     s_automark_trigger.expr,
-                                     sizeof ( s_automark_trigger.expr ) ) ) {
-        s_automark_trigger.dirty = true;
+    ui_form_row ( _("Expression") );
+    {
+        UiMonoFontScope mono;
+        if ( ImGui::InputTextWithHint ( "##evw_automark_expr",
+                                         _("cat:psg"),
+                                         s_automark_trigger.expr,
+                                         sizeof ( s_automark_trigger.expr ) ) ) {
+            s_automark_trigger.dirty = true;
+        }
     }
 
     if ( s_automark_trigger.dirty ) {
@@ -1080,34 +1372,44 @@ static void evw_render_automark_trigger_row ( void )
     st_EVENTLOG_TRIGGER_STATUS st;
     eventlog_trigger_get_status ( EVENTLOG_TRIGGER_AUTOMARK, &st );
 
-    ImGui::SameLine ( );
-    evw_trigger_render_badge ( s_automark_trigger.expr[0] == '\0'
-                               || s_automark_trigger.name[0] == '\0',
-                               s_automark_trigger.error, st.armed );
+    ui_form_row ( _("Status") );
+    evw_trigger_render_status ( s_automark_trigger.expr[0] == '\0'
+                                || s_automark_trigger.name[0] == '\0',
+                                s_automark_trigger.error, st.armed );
 
-    /* Marker ID indikátor + fire counter. */
+    ui_form_row ( _("Marker") );
+    ImGui::AlignTextToFramePadding ( );
     if ( st.marker_id != MARKLOG_INVALID_ID ) {
-        ImGui::SameLine ( );
-        ImGui::TextDisabled ( "%s %u  (%llu fires)",
-                              _("Marker ID:"),
-                              (unsigned) st.marker_id,
-                              (unsigned long long) st.total_marks );
+        ImGui::Text ( _("Marker ID: %u  (%llu fires)"),
+                      (unsigned) st.marker_id,
+                      (unsigned long long) st.total_marks );
     } else if ( s_automark_trigger.enabled
                 && s_automark_trigger.name[0] != '\0'
                 && s_automark_trigger.expr[0] != '\0' ) {
-        ImGui::SameLine ( );
         ImGui::TextDisabled ( "%s", _("(not yet fired)") );
+    } else {
+        ImGui::TextDisabled ( "%s", _("(none)") );
     }
-
-    /* Clear button (= zobrazit jen pokud byly nějaké fires). */
-    if ( st.has_match ) {
-        ImGui::SameLine ( );
-        if ( ImGui::SmallButton ( _L("Clear##evw_automark_clear") ) ) {
-            (void) dbg_ui_eventlog_trigger_clear_matches ( (uint32_t) EVENTLOG_TRIGGER_AUTOMARK );
-        }
+    ImGui::BeginDisabled ( !st.has_match );
+    ImGui::SameLine ( 0.0f, ui_px ( UI_GROUP_GAP ) );
+    if ( ui_button ( _L("Clear##evw_automark_clear"), UI_BUTTON_DEFAULT ) ) {
+        (void) dbg_ui_eventlog_trigger_clear_matches ( (uint32_t) EVENTLOG_TRIGGER_AUTOMARK );
     }
+    ImGui::EndDisabled ( );
 }
 
+
+/**
+ * @brief Tělo záložky Triggers: formulář se dvěma oddíly.
+ */
+static void evw_render_triggers_tab ( void )
+{
+    const char *labels[] = { _("Enabled"), _("Expression"), _("Status"), _("Last match"), _("Name"), _("Marker") };
+    if ( !ui_form_begin ( "evw_triggers", labels, (int) ( sizeof ( labels ) / sizeof ( labels[0] ) ) ) ) return;
+    evw_render_pause_trigger ( );
+    evw_render_automark_trigger ( );
+    ui_form_end ( );
+}
 
 /* ===========================================================================
  *  Quick filter presets
@@ -1160,392 +1462,6 @@ static void evw_apply_quick_preset ( const char *expr )
     g_strlcpy ( s_state.filter_text, expr, sizeof ( s_state.filter_text ) );
     s_state.filter_dirty = true;
 }
-
-/* ===========================================================================
- *  Toolbar rendering
- * =========================================================================== */
-
-/**
- * @brief Vykreslí Mode combo (OFF / WHEN_WINDOW_OPEN / ALWAYS).
- *
- * Změnu režimu vykoná emu vlákno přes @c dbg_ui_eventlog_set_mode()
- * (@c DBGAPI_CMD_EVENTLOG_SET_MODE): zápis @c g_eventlog_config.mode
- * a @c eventlog_recompute_active(), aby se nová politika okamžitě
- * promítla do @c g_eventlog_active. Při timeoutu zůstane režim beze
- * změny (combo dál ukazuje původní hodnotu).
- */
-static void evw_render_mode_combo ( void )
-{
-    const char *items[] = { "OFF", "WHEN_WINDOW_OPEN", "ALWAYS" };
-    int current = (int) g_eventlog_config.mode;
-    if ( current < 0 || current > 2 ) current = 0;
-
-    ImGui::SetNextItemWidth ( 180.0f );
-    if ( ImGui::BeginCombo ( _L("Mode##evw_mode"), items[current] ) ) {
-        for ( int i = 0; i < 3; i++ ) {
-            bool sel = ( i == current );
-            if ( ImGui::Selectable ( items[i], sel ) ) {
-                (void) dbg_ui_eventlog_set_mode ( (uint32_t) i, NULL );
-            }
-            if ( sel ) ImGui::SetItemDefaultFocus ( );
-        }
-        ImGui::EndCombo ( );
-    }
-}
-
-
-/**
- * @brief Vykreslí Capacity input + Clear button.
- *
- * Capacity ImGui InputInt s clamp do [MIN..MAX]. Klik "Apply" volá
- * @c eventlog_set_capacity() (= zahodí stávající data ringu). Bez
- * explicitního Apply změna InputIntu jen mutuje lokální buffer, ne
- * @c g_eventlog_config.capacity (= safety proti náhodnému resize během
- * editace).
- */
-static void evw_render_capacity_controls ( void )
-{
-    static int s_pending_cap = -1;
-    if ( s_pending_cap < 0 ) {
-        s_pending_cap = (int) g_eventlog_config.capacity;
-    }
-
-    ImGui::SetNextItemWidth ( 120.0f );
-    if ( ImGui::InputInt ( _L("Capacity##evw_cap"), &s_pending_cap, 0, 0 ) ) {
-        if ( s_pending_cap < (int) EVENTLOG_MIN_CAPACITY )
-            s_pending_cap = (int) EVENTLOG_MIN_CAPACITY;
-        if ( s_pending_cap > (int) EVENTLOG_MAX_CAPACITY )
-            s_pending_cap = (int) EVENTLOG_MAX_CAPACITY;
-    }
-
-    ImGui::SameLine ( );
-    if ( ImGui::Button ( _L("Apply##evw_cap_apply") ) ) {
-        if ( (unsigned) s_pending_cap != g_eventlog_config.capacity ) {
-            /* Resize ringu (free + calloc) přes CMDRQ frontu: emu vlákno do
-             * ringu zapisuje, přímé volání z UI vlákna by mohlo zapisovat
-             * do uvolněné paměti. Viz DBGAPI_CMD_EVENTLOG_SET_CAPACITY. */
-            st_DBGAPI_EVENTLOG_CAPACITY_PARAM cp;
-            cp.capacity = (uint32_t) s_pending_cap;
-            cp.capacity_after = 0;
-            if ( dbgapi_ui_submit_cmd_sync ( &g_dbgapi_cmdrq_queue,
-                                             DBGAPI_CMD_EVENTLOG_SET_CAPACITY,
-                                             &cp, NULL, EVW_CMD_TIMEOUT_MS ) ) {
-                g_eventlog_config.capacity = cp.capacity_after;
-                s_pending_cap = (int) cp.capacity_after;
-            }
-        }
-    }
-
-    ImGui::SameLine ( );
-    if ( ImGui::Button ( _L("Clear##evw_clear") ) ) {
-        /* Vyprázdnění ringu vykoná emu vlákno (souběh s jeho zápisy). */
-        (void) dbgapi_ui_submit_cmd_sync ( &g_dbgapi_cmdrq_queue,
-                                           DBGAPI_CMD_EVENTLOG_CLEAR,
-                                           NULL, NULL, EVW_CMD_TIMEOUT_MS );
-    }
-}
-
-
-/* ===========================================================================
- *  Export / Import toolbar controls (Vlna 4 Commit 29)
- * =========================================================================== */
-
-/** Default cesta v Export popup-u (= relativní k current dir). */
-static char s_export_path[ 512 ] = "eventlog_dump.evlog";
-
-/** Default cesta v Import popup-u (= relativní k current dir). */
-static char s_import_path[ 512 ] = "eventlog_dump.evlog";
-
-/** Last toast text (= zobrazí se 4 s po Export/Import operaci). */
-/* 600 = source msg[600] z evw_render_export_import_controls obsahuje
- * s_export_path[512] + prefix přes %s; toast buffer musí pojmout stejný worst-case. */
-static char  s_evw_io_toast[ 600 ] = { 0 };
-
-/** Last toast deadline v ImGui frame čase (= getTime + 4 s). */
-static double s_evw_io_toast_until = 0.0;
-
-/** Pre-import zjištěný count (= pro confirm dialog). */
-static size_t s_pending_import_record_count = 0;
-
-
-/**
- * @brief Zobrazí toast notifikaci po Export / Import operaci.
- *
- * Volá se z render path pokud @c s_evw_io_toast_until > ImGui::GetTime().
- * Layout: jednoduchý ImGui::Text v hlavním okně pod toolbarem. Bez
- * decay animace, jen on/off (= V1).
- */
-static void evw_render_io_toast ( void )
-{
-    if ( s_evw_io_toast[0] == '\0' ) return;
-    if ( ImGui::GetTime ( ) >= s_evw_io_toast_until ) {
-        s_evw_io_toast[0] = '\0';
-        return;
-    }
-    ImGui::SameLine ( );
-    ImGui::TextColored ( ImVec4 ( 0.6f, 1.0f, 0.6f, 1.0f ), "%s", s_evw_io_toast );
-}
-
-
-/**
- * @brief Zaznamenat toast text + deadline 4 s.
- *
- * @param text Lokalizovaný / hotový text k zobrazení (kopíruje se do bufferu).
- */
-static void evw_set_io_toast ( const char *text )
-{
-    if ( text == NULL ) text = "";
-    snprintf ( s_evw_io_toast, sizeof ( s_evw_io_toast ), "%s", text );
-    s_evw_io_toast_until = ImGui::GetTime ( ) + 4.0;
-}
-
-
-/**
- * @brief Peek hlavičky import souboru pro confirm dialog (= record_count).
- *
- * Otevře soubor, načte 32 B hlavičku, vrátí @c record_count nebo @c 0
- * při jakékoliv chybě. Plné importu provede až vlastní
- * @c dbg_ui_eventlog_import_file (emu vlákno) po confirm.
- */
-static size_t evw_peek_import_record_count ( const char *path )
-{
-    if ( path == NULL || path[0] == '\0' ) return 0;
-    FILE *fp = fopen ( path, "rb" );
-    if ( fp == NULL ) return 0;
-    st_EVENTLOG_EXPORT_HEADER hdr;
-    size_t rc = fread ( &hdr, sizeof ( hdr ), 1, fp );
-    fclose ( fp );
-    if ( rc != 1 ) return 0;
-    if ( memcmp ( hdr.magic, EVENTLOG_EXPORT_MAGIC, EVENTLOG_EXPORT_MAGIC_LEN ) != 0 ) return 0;
-    if ( hdr.version != EVENTLOG_EXPORT_VERSION ) return 0;
-    if ( hdr.record_size != (uint32_t) sizeof ( st_EVENTLOG_EVENT ) ) return 0;
-    return (size_t) hdr.record_count;
-}
-
-
-/**
- * @brief Vykreslí Export / Import tlačítka a jejich modal popupy.
- *
- * Layout (SameLine s Clear button v capacity controls):
- *
- *   [Export...]  [Import...]
- *
- * Export popup: file path InputText (default "eventlog_dump.evlog") +
- * Save / Cancel. Po Save zavolá @c eventlog_export_to_file(path) a
- * zobrazí toast s počtem zapsaných events.
- *
- * Import popup: file path InputText + Load / Cancel. Po Load proběhne
- * 2-stage confirm: peek hlavičky -> "Replace ring (N) with file (M)?"
- * -> Replace / Cancel. Replace volá @c dbg_ui_eventlog_import_file(path)
- * (import vykoná emu vlákno přes @c DBGAPI_CMD_EVENTLOG_IMPORT_FILE).
- *
- * Pro V1 prostý ImGui popup - file picker (ImGuiFileDialog) je follow-up.
- */
-static void evw_render_export_import_controls ( void )
-{
-    /* Export tlačítko - otevře "Export events" popup. */
-    if ( ImGui::Button ( _L("Export...##evw_export_btn") ) ) {
-        ImGui::OpenPopup ( "Export events##evw_export_popup" );
-    }
-
-    ImGui::SameLine ( );
-
-    if ( ImGui::Button ( _L("Import...##evw_import_btn") ) ) {
-        ImGui::OpenPopup ( "Import events##evw_import_popup" );
-    }
-
-    /* --- Export popup ---------------------------------------------------- */
-    if ( ImGui::BeginPopupModal ( "Export events##evw_export_popup", NULL,
-                                   ImGuiWindowFlags_AlwaysAutoResize ) ) {
-        ImGui::Text ( "%s",
-                      _("Export the in-memory event ring to a binary file.") );
-        ImGui::Spacing ( );
-
-        ImGui::SetNextItemWidth ( 400.0f );
-        ImGui::InputText ( _L("File path##evw_export_path"),
-                            s_export_path, sizeof ( s_export_path ) );
-
-        ImGui::Text ( "%s %zu",
-                      _("Events to write:"), eventlog_get_count ( ) );
-
-        ImGui::Spacing ( );
-
-        if ( ImGui::Button ( _L("Save##evw_export_save"), ImVec2 ( 120, 0 ) ) ) {
-            int rc = eventlog_export_to_file ( s_export_path );
-            /* 600 = "Exported %zu events to " (~25) + s_export_path max 511 + rezerva. */
-            char msg[ 600 ];
-            if ( rc == 0 ) {
-                snprintf ( msg, sizeof ( msg ), "Exported %zu events to %s",
-                           eventlog_get_count ( ), s_export_path );
-            } else {
-                snprintf ( msg, sizeof ( msg ), "Export FAILED: %s", s_export_path );
-            }
-            evw_set_io_toast ( msg );
-            ImGui::CloseCurrentPopup ( );
-        }
-        ImGui::SameLine ( );
-        if ( ImGui::Button ( _L("Cancel##evw_export_cancel"), ImVec2 ( 120, 0 ) ) ) {
-            ImGui::CloseCurrentPopup ( );
-        }
-        ImGui::EndPopup ( );
-    }
-
-    /* --- Import popup --------------------------------------------------- */
-    if ( ImGui::BeginPopupModal ( "Import events##evw_import_popup", NULL,
-                                   ImGuiWindowFlags_AlwaysAutoResize ) ) {
-        ImGui::Text ( "%s",
-                      _("Replace the in-memory event ring with a previously exported file.") );
-        ImGui::Spacing ( );
-
-        ImGui::SetNextItemWidth ( 400.0f );
-        ImGui::InputText ( _L("File path##evw_import_path"),
-                            s_import_path, sizeof ( s_import_path ) );
-
-        ImGui::Spacing ( );
-
-        if ( ImGui::Button ( _L("Load##evw_import_load"), ImVec2 ( 120, 0 ) ) ) {
-            s_pending_import_record_count = evw_peek_import_record_count ( s_import_path );
-            if ( s_pending_import_record_count == 0 ) {
-                /* Hlavička invalid - rovnou error toast, popup necháme otevřený
-                 * aby user mohl upravit cestu. */
-                evw_set_io_toast ( _("Import FAILED: invalid file or header") );
-            } else {
-                ImGui::CloseCurrentPopup ( );
-                ImGui::OpenPopup ( "Confirm import##evw_import_confirm" );
-            }
-        }
-        ImGui::SameLine ( );
-        if ( ImGui::Button ( _L("Cancel##evw_import_cancel"), ImVec2 ( 120, 0 ) ) ) {
-            ImGui::CloseCurrentPopup ( );
-        }
-        ImGui::EndPopup ( );
-    }
-
-    /* --- Confirm import popup ------------------------------------------- */
-    if ( ImGui::BeginPopupModal ( "Confirm import##evw_import_confirm", NULL,
-                                   ImGuiWindowFlags_AlwaysAutoResize ) ) {
-        ImGui::Text ( "%s",
-                      _("Replace the current ring with the file contents?") );
-        ImGui::Text ( "%s %zu", _("Current ring:"), eventlog_get_count ( ) );
-        ImGui::Text ( "%s %zu", _("File records:"), s_pending_import_record_count );
-        ImGui::Spacing ( );
-
-        if ( ImGui::Button ( _L("Replace##evw_import_replace"), ImVec2 ( 120, 0 ) ) ) {
-            /* Import (případná realokace ringu + fread do něj) běží na emu
-             * vlákně přes DBGAPI_CMD_EVENTLOG_IMPORT_FILE - emu vlákno do
-             * ringu souběžně zapisuje v eventlog_record(). */
-            uint32_t count_after = 0;
-            bool ok = dbg_ui_eventlog_import_file ( s_import_path, NULL, &count_after );
-            /* 600 = přeložený text (~40) + s_import_path max 511 + rezerva. */
-            char msg[ 600 ];
-            if ( ok ) {
-                snprintf ( msg, sizeof ( msg ), _("Imported %u events from %s"),
-                           (unsigned) count_after, s_import_path );
-            } else {
-                snprintf ( msg, sizeof ( msg ), _("Import FAILED: %s"), s_import_path );
-            }
-            evw_set_io_toast ( msg );
-            ImGui::CloseCurrentPopup ( );
-        }
-        ImGui::SameLine ( );
-        if ( ImGui::Button ( _L("Cancel##evw_import_confirm_cancel"), ImVec2 ( 120, 0 ) ) ) {
-            ImGui::CloseCurrentPopup ( );
-        }
-        ImGui::EndPopup ( );
-    }
-}
-
-
-/**
- * @brief Vykreslí Categories expand sekci s 24 checkboxy.
- *
- * Bity v @c g_eventlog_active_mask odpovídají hodnotě
- * @ref en_EVENTLOG_CATEGORY. Změna bitu se okamžitě promítne do
- * hot-path gate (= další eventy té kategorie nepojdou do ringu).
- * Novou masku zapíše emu vlákno přes @c dbg_ui_eventlog_set_mask()
- * (existující @c DBGAPI_CMD_EVENTLOG_SET_MASK, nastaví i
- * @c g_eventlog_config.categories_mask). UI do masky přímo nezapisuje,
- * novou hodnotu ale počítá z masky přečtené v tomto snímku a posílá ji
- * celou: změnu masky přes MCP mezi čtením a provedením příkazu proto
- * přepíše (zbytkový read-modify-write, okno nejvýš jeden snímek; odstranit
- * by ho šlo jen set/clear bity v handleru, což mění kontrakt MCP
- * @c eventlog_set_mask). Při timeoutu zůstane maska beze změny.
- *
- * Layout: 4 sloupce x 6 řádků, label = lowercase jméno z
- * @c eventlog_filter_cat_to_name().
- */
-static void evw_render_categories_section ( void )
-{
-    if ( !ImGui::CollapsingHeader ( _L("Categories##evw_cats_hdr"),
-                                     s_state.show_categories
-                                        ? ImGuiTreeNodeFlags_DefaultOpen
-                                        : 0 ) ) {
-        return;
-    }
-
-    ImGui::Columns ( 4, "##evw_cat_cols", false );
-    for ( int i = 0; i < (int) EVENTLOG_CAT_COUNT; i++ ) {
-        const char *name = eventlog_filter_cat_to_name ( (uint8_t) i );
-        if ( !name ) name = "?";
-
-        bool on = ( g_eventlog_active_mask & ( UINT64_C(1) << i ) ) != 0;
-        char id[64];
-        snprintf ( id, sizeof ( id ), "%s##evw_cat_%d", name, i );
-        if ( ImGui::Checkbox ( id, &on ) ) {
-            uint64_t mask = g_eventlog_active_mask;
-            if ( on ) {
-                mask |= ( UINT64_C(1) << i );
-            } else {
-                mask &= ~( UINT64_C(1) << i );
-            }
-            (void) dbg_ui_eventlog_set_mask ( mask );
-        }
-        ImGui::NextColumn ( );
-    }
-    ImGui::Columns ( 1 );
-}
-
-
-/**
- * @brief Vykreslí quick filter preset dropdown.
- *
- * Místo řady buttonů (= horizontální stres v toolbaru) je preset list
- * v ComboBox. ComboBox sám neukládá vybrané = po kliku na položku se
- * filter nasadí a combo se zavře (= "akční dropdown"). Reset/Clear
- * položka je součástí seznamu.
- */
-static void evw_render_quick_filters ( void )
-{
-    ImGui::SetNextItemWidth ( 220.0f );
-    /* Preview text combo - statický placeholder, ne dynamický (= combo
-     * je akční, nevybrané hodnoty si nedrží). */
-    if ( ImGui::BeginCombo ( _L("Quick filter##evw_qf_combo"),
-                              _("(choose preset)"),
-                              ImGuiComboFlags_HeightLarge ) ) {
-        const int n = (int) ( sizeof ( k_quick_presets )
-                              / sizeof ( k_quick_presets[0] ) );
-        for ( int i = 0; i < n; i++ ) {
-            char id[80];
-            snprintf ( id, sizeof ( id ), "%s##evw_qf_item_%d",
-                       k_quick_presets[i].label, i );
-            if ( ImGui::Selectable ( _L(id) ) ) {
-                evw_apply_quick_preset ( k_quick_presets[i].expr );
-            }
-            /* Tooltip s expression - user vidí co preset reálně dělá. */
-            if ( ImGui::IsItemHovered ( ) ) {
-                const char *e = k_quick_presets[i].expr;
-                if ( !e || !*e ) e = "(empty - clears filter)";
-                ImGui::SetTooltip ( "%s", e );
-            }
-        }
-        ImGui::EndCombo ( );
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _("Apply predefined filter expression.  Hover items for syntax preview.") );
-    }
-}
-
 
 /* ===========================================================================
  *  Saved filter presets (Vlna 2 Commit 15)
@@ -1624,16 +1540,6 @@ static char s_saved_name_buf[EVW_SAVED_PRESET_NAME_LEN] = { 0 };
  *        existuje, otevře Replace confirm popup a uloží sem idx).
  */
 static int s_saved_replace_idx = -1;
-
-
-/**
- * @brief Vrátí počet aktuálně uložených presetů.
- */
-static size_t evw_saved_preset_count ( void )
-{
-    return s_saved_presets.size ( );
-}
-
 
 /**
  * @brief Najde index presetu podle jména (= case-sensitive equal).
@@ -1724,1486 +1630,895 @@ static void evw_saved_preset_remove ( int idx )
 }
 
 
-/**
- * @brief Const accessor pro položku vektoru saved presetů.
- *
- * @param idx Index (musí být v range).
- * @return Pointer na @c st_EVW_SAVED_PRESET nebo @c NULL při out of range.
- */
-static const st_EVW_SAVED_PRESET * evw_saved_preset_get ( int idx )
-{
-    if ( idx < 0 || (size_t) idx >= s_saved_presets.size ( ) ) return NULL;
-    return &s_saved_presets[(size_t) idx];
-}
-
+/* ===========================================================================
+ *  Nabídka Presets
+ * =========================================================================== */
 
 /**
- * @brief Vykreslí Saved filters combo + Save / Delete tlačítka.
+ * @brief Obsah nabídky Presets: rychlé filtry, uložené filtry, uložení a smazání.
  *
- * Layout (SameLine s ostatními toolbar prvky):
- *   [Saved filters: name v] [Save as...] [Delete]
+ * Položka rychlého nebo uloženého filtru přepíše text filtru (uložený se
+ * navíc označí jako zvolený); bublina položky ukazuje její výraz.
+ * "Save Current As..." otevře modál Save preset (zakázané při 32 uložených
+ * filtrech), "Delete Selected..." dotaz na smazání zvoleného filtru.
  *
- * Combo preview = jméno aktivního presetu nebo "(none)". Klik na item
- * nasadí @c expr do @c s_state.filter_text + označí item jako active.
- * "Save as..." otevře InputText popup; pokud name již existuje, popup
- * se přepne na Replace confirm. "Delete" otevře confirm popup pro
- * aktivní preset (disabled pokud active < 0).
+ * @pre Uvnitř otevřeného popupu.
  */
-static void evw_render_saved_presets ( void )
+static void evw_render_presets_menu ( void )
 {
-    ImGui::SetNextItemWidth ( 220.0f );
-
-    const char *preview = _("(none)");
-    if ( s_saved_preset_active >= 0
-         && (size_t) s_saved_preset_active < s_saved_presets.size ( ) ) {
-        preview = s_saved_presets[(size_t) s_saved_preset_active].name;
-    }
-
-    if ( ImGui::BeginCombo ( _L("Saved filters##evw_saved_combo"),
-                              preview, ImGuiComboFlags_HeightLarge ) ) {
-        const int n = (int) s_saved_presets.size ( );
-        if ( n == 0 ) {
-            ImGui::TextDisabled ( "%s",
-                _("(no presets - use 'Save as...' to create one)") );
+    ImGui::TextDisabled ( "%s", _("Quick filters") );
+    const int n = (int) ( sizeof ( k_quick_presets ) / sizeof ( k_quick_presets[0] ) );
+    for ( int i = 0; i < n; i++ ) {
+        /* popisek se překládá samostatně a ID se k němu připojí až potom */
+        char id[160];
+        snprintf ( id, sizeof ( id ), "%s##evw_qf_item_%d", _( k_quick_presets[i].label ), i );
+        if ( ImGui::MenuItem ( id ) ) {
+            evw_apply_quick_preset ( k_quick_presets[i].expr );
         }
-        for ( int i = 0; i < n; i++ ) {
-            /* 128 = name max EVW_SAVED_PRESET_NAME_LEN (64) + "##evw_saved_item_" (17) + %d (10) + rezerva. */
-            char id[128];
-            snprintf ( id, sizeof ( id ), "%s##evw_saved_item_%d",
-                       s_saved_presets[(size_t) i].name, i );
-            bool sel = ( i == s_saved_preset_active );
-            if ( ImGui::Selectable ( id, sel ) ) {
-                /* Nasaď expression do live filter bufferu + invalidate. */
-                g_strlcpy ( s_state.filter_text,
-                            s_saved_presets[(size_t) i].expr,
-                            sizeof ( s_state.filter_text ) );
-                s_state.filter_dirty = true;
-                /* Sync cfg_filter_text aby další save zachoval text. */
-                if ( s_state.cfg_filter_text ) {
-                    /* cfgmodule vlastní paměť - bezpečnější je nechat
-                     * cfg propagate při příští save (= save_handler
-                     * pointer čte přímo z s_state.filter_text? Ne -
-                     * je to oddělený buffer s vlastním g_strdup. Místo
-                     * toho budeme číst přes cfgelement_get_text_save.
-                     * Pro jednoduchost: s_state.cfg_filter_text se
-                     * synchronizuje v _sync_filters_to_cfg(). Filter
-                     * textbox má vlastní cfg klíč filter_expression
-                     * v [EVENT_VIEWER_WINDOW] - ten se aktualizuje
-                     * jiným handlerem (cfgmodule používá save_value_pointer
-                     * = same pointer). Pro běžný flow stačí, že
-                     * filter_text drží správnou hodnotu - save callback
-                     * ji při shutdown přečte. */
-                }
-                s_saved_preset_active = i;
-            }
-            /* Tooltip s expression preview. */
-            if ( ImGui::IsItemHovered ( ) ) {
-                const char *e = s_saved_presets[(size_t) i].expr;
-                if ( !e || !*e ) e = "(empty - matches all events)";
-                ImGui::SetTooltip ( "%s", e );
-            }
-        }
-        ImGui::EndCombo ( );
-    }
-    if ( ImGui::IsItemHovered ( ) && !ImGui::IsItemActive ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _("Apply user-saved filter expression. Save current with 'Save as...' button.") );
+        if ( i == 0 ) ui_test_mark ( "evw.preset_q0" );
+        const char *e = k_quick_presets[i].expr;
+        ui_tooltip ( ( e && *e ) ? e : _("(empty - clears filter)") );
     }
 
-    ImGui::SameLine ( );
-    const bool save_disabled =
-        ( s_saved_presets.size ( ) >= EVW_SAVED_PRESET_MAX_COUNT );
-    if ( save_disabled ) ImGui::BeginDisabled ( );
-    if ( ImGui::Button ( _L("Save as...##evw_saved_save_btn") ) ) {
-        /* Reset InputText buffer + otevři popup. */
+    ImGui::Separator ( );
+    ImGui::TextDisabled ( "%s", _("Saved filters") );
+    const int saved = (int) s_saved_presets.size ( );
+    if ( saved == 0 ) {
+        ImGui::TextDisabled ( "%s", _("(none - use Save Current As...)") );
+    }
+    for ( int i = 0; i < saved; i++ ) {
+        /* 128 = jméno nejvýš EVW_SAVED_PRESET_NAME_LEN (64) + "##evw_saved_item_" (17) + číslo (10) + rezerva */
+        char id[128];
+        snprintf ( id, sizeof ( id ), "%s##evw_saved_item_%d", s_saved_presets[(size_t) i].name, i );
+        if ( ImGui::MenuItem ( id, NULL, i == s_saved_preset_active ) ) {
+            g_strlcpy ( s_state.filter_text, s_saved_presets[(size_t) i].expr, sizeof ( s_state.filter_text ) );
+            s_state.filter_dirty = true;
+            s_saved_preset_active = i;
+        }
+        const char *e = s_saved_presets[(size_t) i].expr;
+        ui_tooltip ( ( e && *e ) ? e : _("(empty - matches all events)") );
+    }
+
+    ImGui::Separator ( );
+    const bool full = ( s_saved_presets.size ( ) >= EVW_SAVED_PRESET_MAX_COUNT );
+    if ( ImGui::MenuItem ( _L("Save Current As...##evw_saved_save_btn"), NULL, false, !full ) ) {
         s_saved_name_buf[0] = '\0';
         s_saved_open_save_popup = true;
     }
-    if ( save_disabled ) ImGui::EndDisabled ( );
-    if ( ImGui::IsItemHovered ( ) ) {
-        if ( save_disabled ) {
-            ImGui::SetTooltip ( "%s",
-                _("Maximum 32 presets - delete one to make space.") );
-        } else {
-            ImGui::SetTooltip ( "%s",
-                _("Save current filter expression as a named preset.") );
-        }
+    if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled ) ) {
+        evw_tooltip_text ( full ? _("Maximum 32 presets - delete one to make space.")
+                                : _("Save current filter expression as a named preset.") );
     }
-
-    ImGui::SameLine ( );
-    const bool delete_disabled = ( s_saved_preset_active < 0 );
-    if ( delete_disabled ) ImGui::BeginDisabled ( );
-    if ( ImGui::Button ( _L("Delete##evw_saved_del_btn") ) ) {
+    if ( ImGui::MenuItem ( _L("Delete Selected...##evw_saved_del_btn"), NULL, false, s_saved_preset_active >= 0 ) ) {
         s_saved_open_delete_popup = true;
     }
-    if ( delete_disabled ) ImGui::EndDisabled ( );
-    if ( ImGui::IsItemHovered ( ) && !delete_disabled ) {
-        ImGui::SetTooltip ( "%s",
-            _("Delete the currently selected preset.") );
+    ui_tooltip ( _("Delete the currently selected preset.") );
+}
+
+
+/* ===========================================================================
+ *  Režim záznamu a příkazy jádru
+ * =========================================================================== */
+
+/**
+ * @brief Kombo režimu záznamu (Off, While window is open, Always).
+ *
+ * Totéž kombo je v liště okna i na záložce Recording. Změnu vykoná emu
+ * vlákno přes dbg_ui_eventlog_set_mode() (zápis g_eventlog_config.mode
+ * a eventlog_recompute_active()); při neprovedení příkazu zůstane režim
+ * beze změny a kombo dál ukazuje původní hodnotu.
+ *
+ * @param id Řetězec pro ID komba (v liště a na záložce různý).
+ * @pre Uvnitř okna; šířku určuje ImGui::SetNextItemWidth() nebo formulář.
+ */
+static void evw_render_mode_combo ( const char *id )
+{
+    const char *items[3] = { _("Off"), _("While window is open"), _("Always") };
+    int current = (int) g_eventlog_config.mode;
+    if ( current < 0 || current > 2 ) current = 0;
+    if ( ui_combo ( id, &current, items, 3 ) ) {
+        if ( !dbg_ui_eventlog_set_mode ( (uint32_t) current, NULL ) ) {
+            evw_set_status ( UI_STATUS_ERROR, _("The emulator did not respond in time; the recording mode is unchanged.") );
+        }
     }
 }
 
 
 /**
- * @brief Render Save / Delete / Replace popupy (modal).
- *
- * Volá se z hlavního render flow po toolbaru. Tři popupy jsou nezávislé:
- *   - "Save preset" - InputText "Preset name" + Save/Cancel buttony.
- *     Validace: empty name = Save disabled. Tooltip varování pokud
- *     filter_text je prázdný. Pokud name již existuje, přepne se na
- *     Replace popup.
- *   - "Replace preset?" - confirm popup pokud user zadá duplicate name.
- *   - "Delete preset?" - confirm popup s name aktivního presetu.
- *
- * Pattern: @c s_saved_open_*_popup flag se nastaví v UI handleru,
- * @c OpenPopup() se volá zde JEN když flag je @c true, pak se flag
- * clearuje (= jednorázové otevření).
+ * @brief Šířka komba režimu záznamu podle nejdelší položky.
+ * @return Šířka v pixelech.
+ * @pre Uvnitř snímku ImGui.
  */
-static void evw_render_saved_presets_popups ( void )
+static float evw_mode_combo_width ( void )
 {
-    /* Volat SetKeyboardFocusHere() na InputText JEN při prvním renderu
-     * popup okna. Jinak focus se každý frame vrací do textboxu a klik
-     * na Save/Cancel se nikdy nedoručí (= ImGui ztratí button focus
-     * než hover→click cyklus dokončí). */
-    static bool s_save_popup_first_frame = false;
+    const char *items[3] = { _("Off"), _("While window is open"), _("Always") };
+    return ui_combo_fit_width ( items, 3 );
+}
 
-    /* ---- Save preset popup ---- */
-    if ( s_saved_open_save_popup ) {
-        ImGui::OpenPopup ( "###evw_saved_save_popup" );
-        s_saved_open_save_popup = false;
-        s_save_popup_first_frame = true;
-    }
-    if ( ImGui::BeginPopupModal ( _L("Save preset###evw_saved_save_popup"),
-                                    NULL,
-                                    ImGuiWindowFlags_AlwaysAutoResize ) ) {
-        ImGui::Text ( "%s", _("Preset name:") );
-        ImGui::SetNextItemWidth ( 320.0f );
-        if ( s_save_popup_first_frame ) {
-            ImGui::SetKeyboardFocusHere ( );
-            s_save_popup_first_frame = false;
-        }
-        ImGui::InputText ( "###evw_saved_save_input",
-                            s_saved_name_buf, sizeof ( s_saved_name_buf ) );
 
-        const bool name_empty = ( s_saved_name_buf[0] == '\0' );
-        const bool expr_empty = ( s_state.filter_text[0] == '\0' );
-
-        if ( name_empty ) {
-            ImGui::TextColored ( ImVec4 ( 1.0f, 0.6f, 0.2f, 1.0f ),
-                "%s", _("Name cannot be empty.") );
-        }
-        if ( expr_empty ) {
-            ImGui::TextColored ( ImVec4 ( 1.0f, 0.8f, 0.2f, 1.0f ),
-                "%s",
-                _("Warning: saving an empty filter (matches all events).") );
-        }
-
-        ImGui::Text ( "%s %s", _("Expression:"),
-                       s_state.filter_text[0] ? s_state.filter_text
-                                              : _("(empty)") );
-
-        ImGui::Separator ( );
-        if ( name_empty ) ImGui::BeginDisabled ( );
-        if ( ImGui::Button ( _L("Save##evw_saved_save_ok"),
-                              ImVec2 ( 120.0f, 0.0f ) ) ) {
-            int existing = evw_saved_preset_find ( s_saved_name_buf );
-            if ( existing >= 0 ) {
-                /* Duplicate - přepni na Replace confirm. */
-                s_saved_replace_idx = existing;
-                s_saved_open_replace_popup = true;
-                ImGui::CloseCurrentPopup ( );
-            } else {
-                int new_idx = evw_saved_preset_add ( s_saved_name_buf,
-                                                      s_state.filter_text );
-                if ( new_idx >= 0 ) {
-                    s_saved_preset_active = new_idx;
-                }
-                ImGui::CloseCurrentPopup ( );
-            }
-        }
-        if ( name_empty ) ImGui::EndDisabled ( );
-        ImGui::SameLine ( );
-        if ( ImGui::Button ( _L("Cancel##evw_saved_save_cancel"),
-                              ImVec2 ( 120.0f, 0.0f ) ) ) {
-            ImGui::CloseCurrentPopup ( );
-        }
-        ImGui::EndPopup ( );
-    }
-
-    /* ---- Replace preset popup ---- */
-    if ( s_saved_open_replace_popup ) {
-        ImGui::OpenPopup ( "###evw_saved_replace_popup" );
-        s_saved_open_replace_popup = false;
-    }
-    if ( ImGui::BeginPopupModal ( _L("Replace preset###evw_saved_replace_popup"),
-                                    NULL,
-                                    ImGuiWindowFlags_AlwaysAutoResize ) ) {
-        const char *existing_name =
-            ( s_saved_replace_idx >= 0
-              && (size_t) s_saved_replace_idx < s_saved_presets.size ( ) )
-            ? s_saved_presets[(size_t) s_saved_replace_idx].name
-            : "?";
-        ImGui::Text ( _("Preset '%s' already exists. Replace?"),
-                       existing_name );
-        ImGui::Separator ( );
-        if ( ImGui::Button ( _L("Replace##evw_saved_repl_ok"),
-                              ImVec2 ( 120.0f, 0.0f ) ) ) {
-            int new_idx = evw_saved_preset_add ( s_saved_name_buf,
-                                                  s_state.filter_text );
-            if ( new_idx >= 0 ) {
-                s_saved_preset_active = new_idx;
-            }
-            s_saved_replace_idx = -1;
-            ImGui::CloseCurrentPopup ( );
-        }
-        ImGui::SameLine ( );
-        if ( ImGui::Button ( _L("Cancel##evw_saved_repl_cancel"),
-                              ImVec2 ( 120.0f, 0.0f ) ) ) {
-            s_saved_replace_idx = -1;
-            ImGui::CloseCurrentPopup ( );
-        }
-        ImGui::EndPopup ( );
-    }
-
-    /* ---- Delete preset popup ---- */
-    if ( s_saved_open_delete_popup ) {
-        ImGui::OpenPopup ( "###evw_saved_delete_popup" );
-        s_saved_open_delete_popup = false;
-    }
-    if ( ImGui::BeginPopupModal ( _L("Delete preset###evw_saved_delete_popup"),
-                                    NULL,
-                                    ImGuiWindowFlags_AlwaysAutoResize ) ) {
-        const char *active_name =
-            ( s_saved_preset_active >= 0
-              && (size_t) s_saved_preset_active < s_saved_presets.size ( ) )
-            ? s_saved_presets[(size_t) s_saved_preset_active].name
-            : "?";
-        ImGui::Text ( _("Delete preset '%s'?"), active_name );
-        ImGui::Separator ( );
-        if ( ImGui::Button ( _L("Delete##evw_saved_del_ok"),
-                              ImVec2 ( 120.0f, 0.0f ) ) ) {
-            evw_saved_preset_remove ( s_saved_preset_active );
-            ImGui::CloseCurrentPopup ( );
-        }
-        ImGui::SameLine ( );
-        if ( ImGui::Button ( _L("Cancel##evw_saved_del_cancel"),
-                              ImVec2 ( 120.0f, 0.0f ) ) ) {
-            ImGui::CloseCurrentPopup ( );
-        }
-        ImGui::EndPopup ( );
+/**
+ * @brief Vyprázdní ring událostí (příkaz DBGAPI_CMD_EVENTLOG_CLEAR, vykoná emu vlákno).
+ *
+ * Vedlejší efekty: synchronní příkaz fronty dbgapi (čeká nejvýš
+ * EVW_CMD_TIMEOUT_MS na vyzvednutí); výsledek jde do stavového řádku. Při
+ * úspěchu smaže i záložky událostí (evw_bookmark_clear_all()): patřily
+ * událostem, které v ringu už nejsou, a počet u hvězdy v liště by jinak
+ * dál ukazoval jejich počet. Když jádro nestihne odpovědět, ring ani
+ * záložky se nemění.
+ */
+static void evw_ring_clear ( void )
+{
+    if ( dbgapi_ui_submit_cmd_sync ( &g_dbgapi_cmdrq_queue, DBGAPI_CMD_EVENTLOG_CLEAR,
+                                     NULL, NULL, EVW_CMD_TIMEOUT_MS ) ) {
+        evw_bookmark_clear_all ( );
+        evw_set_status ( UI_STATUS_OK, _("The event ring was cleared.") );
+    } else {
+        evw_set_status ( UI_STATUS_ERROR, _("The emulator did not respond in time; the event ring was not cleared.") );
     }
 }
 
 
 /**
- * @brief Vykreslí bookmark control řádek v toolbaru (Commit 14).
+ * @brief Změní kapacitu ringu na s_state.pending_capacity (příkaz DBGAPI_CMD_EVENTLOG_SET_CAPACITY).
  *
- * Layout (SameLine):
- *   [★ N]   Prev   Next   [v] Show only ★   Clear all
+ * Změnu vykoná emu vlákno (uvolnění a nová alokace ringu, do kterého
+ * samo zapisuje); zahodí zaznamenané události.
  *
- * @c [★ N]    Statický text "Bookmarks (N)" s počtem.
- * @c Prev    Skok na předchozí bookmark od @c s_state.selected_idx.
- * @c Next    Skok na další bookmark od @c s_state.selected_idx.
- * @c Show only ★  Toggle filter override - skryje neoznačené eventy.
- * @c Clear all   Otevře confirm popup "Remove N bookmarks?".
- *
- * Side effects:
- *   - Prev/Next mutace @c s_state.selected_idx + nastavení
- *     @c want_scroll_to_idx (= Log tab po renderu auto-scrolluje).
- *   - "Show only ★" mutuje @c s_state.show_only_bookmarked.
- *   - "Clear all" otevře popup, který v případě potvrzení volá
- *     @c evw_bookmark_clear_all().
- *
- * Tlačítka Prev/Next jsou disabled pokud @c s_bookmarks.empty().
- * "Clear all" je disabled pokud nejsou žádné bookmarky.
+ * Vedlejší efekty: synchronní příkaz fronty dbgapi; při úspěchu se
+ * g_eventlog_config.capacity a rozepsaná hodnota srovnají se skutečnou
+ * kapacitou a smažou se záložky událostí (zahozené události už v ringu
+ * nejsou, viz evw_ring_clear()).
  */
-static void evw_render_bookmark_controls ( void )
+static void evw_ring_set_capacity ( void )
 {
-    const size_t bm_count = evw_bookmark_count ( );
-
-    /* Žlutý text "★ N" - informativní counter (žlutá pro vizuální
-     * harmonii s bookmark glyfy v Log tab + outline ve Strip). */
-    ImGui::PushStyleColor ( ImGuiCol_Text,
-                             IM_COL32 ( 255, 220, 0, 255 ) );
-    ImGui::Text ( "\xE2\x98\x85 %zu", bm_count );
-    ImGui::PopStyleColor ( );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _("Bookmarks count.") );
+    st_DBGAPI_EVENTLOG_CAPACITY_PARAM cp;
+    cp.capacity = (uint32_t) s_state.pending_capacity;
+    cp.capacity_after = 0;
+    if ( dbgapi_ui_submit_cmd_sync ( &g_dbgapi_cmdrq_queue, DBGAPI_CMD_EVENTLOG_SET_CAPACITY,
+                                     &cp, NULL, EVW_CMD_TIMEOUT_MS ) ) {
+        evw_bookmark_clear_all ( );
+        g_eventlog_config.capacity = cp.capacity_after;
+        s_state.pending_capacity = (int) cp.capacity_after;
+        char msg[160];
+        snprintf ( msg, sizeof ( msg ), _("The ring capacity is %u events."), (unsigned) cp.capacity_after );
+        evw_set_status ( UI_STATUS_OK, msg );
+    } else {
+        evw_set_status ( UI_STATUS_ERROR, _("The emulator did not respond in time; the capacity is unchanged.") );
     }
+}
 
-    ImGui::SameLine ( );
-    ImGui::BeginDisabled ( bm_count == 0 );
-    if ( ImGui::SmallButton ( _L("< Prev##evw_bm_prev") ) ) {
-        const int idx = evw_bookmark_find_event_idx ( -1 );
-        if ( idx >= 0 ) {
-            s_state.selected_idx       = (int64_t) idx;
-            s_state.want_scroll_to_idx = (int64_t) idx;
-            s_state.follow_tail        = false;
-            s_state.cfg_follow_tail    = 0u;
+
+/**
+ * @brief Pošle jádru novou masku zaznamenávaných kategorií.
+ *
+ * Masku zapíše emu vlákno (dbg_ui_eventlog_set_mask(): g_eventlog_active_mask
+ * i g_eventlog_config.categories_mask). Okno ji počítá z masky přečtené
+ * v tomto snímku a posílá celou; změnu masky přes MCP mezi čtením
+ * a provedením příkazu proto přepíše (okno nejvýš jeden snímek).
+ *
+ * @param mask Nová maska (bit = hodnota en_EVENTLOG_CATEGORY).
+ */
+static void evw_set_category_mask ( uint64_t mask )
+{
+    if ( !dbg_ui_eventlog_set_mask ( mask ) ) {
+        evw_set_status ( UI_STATUS_ERROR, _("The emulator did not respond in time; the recorded categories are unchanged.") );
+    }
+}
+
+
+/** @brief Maska se všemi známými kategoriemi (bity 0 až EVENTLOG_CAT_COUNT - 1). */
+#define EVW_ALL_CATEGORIES ( ( UINT64_C(1) << EVENTLOG_CAT_COUNT ) - 1u )
+
+
+/* ===========================================================================
+ *  Modály
+ * =========================================================================== */
+
+/** @brief Cesta v modálu Export events (ručně psaná cesta se bere vůči pracovnímu adresáři). */
+static char s_export_path[ 512 ] = "eventlog_dump.evlog";
+
+/** @brief Cesta v modálu Import events. */
+static char s_import_path[ 512 ] = "eventlog_dump.evlog";
+
+/** @brief Počet záznamů v hlavičce souboru zvoleného k importu (pro dotaz Confirm import). */
+static size_t s_pending_import_record_count = 0;
+
+/** @brief Chybová hláška v patičce modálu Import events ("" = žádná). */
+static char s_import_error[ 160 ] = "";
+
+/** @brief Klíč souborového dialogu exportu (ImGuiFileDialog). */
+#define EVW_FD_EXPORT "EvwExportDialog"
+/** @brief Klíč souborového dialogu importu (ImGuiFileDialog). */
+#define EVW_FD_IMPORT "EvwImportDialog"
+
+
+/**
+ * @brief Otevře vlastní modál okna (obal ImGui::BeginPopupModal()).
+ *
+ * Modál se otevírá uprostřed okna systému, ve kterém okno Events leží,
+ * s okrajem obsahu UI_WINDOW_PAD a rozestupy ui_layout_push().
+ *
+ * @param id      Stabilní ID modálu bez "###".
+ * @param title   Přeložený titulek.
+ * @param request Žádost o otevření; po otevření se vynuluje. Nesmí být NULL.
+ * @return true = modál je otevřený a volající MUSÍ zavolat evw_modal_end();
+ *         false = zavřený, evw_modal_end() se volat nesmí.
+ * @pre Uvnitř okna Events na úrovni okna (ne v liště ani v těle záložky),
+ *      každý snímek na stejné úrovni zásobníku ID.
+ */
+static bool evw_modal_begin ( const char *id, const char *title, bool *request )
+{
+    char name[192];
+    snprintf ( name, sizeof ( name ), "%s###%s", title, id );
+    if ( *request ) {
+        ImGui::OpenPopup ( name );
+        *request = false;
+    }
+    const ImVec2 center = ImGui::GetWindowViewport ( )->GetCenter ( );
+    ImGui::SetNextWindowPos ( center, ImGuiCond_Appearing, ImVec2 ( 0.5f, 0.5f ) );
+    ImGui::PushStyleVar ( ImGuiStyleVar_WindowPadding, ImVec2 ( ui_px ( UI_WINDOW_PAD ), ui_px ( UI_WINDOW_PAD ) ) );
+    if ( !ImGui::BeginPopupModal ( name, NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings ) ) {
+        ImGui::PopStyleVar ( );
+        return false;
+    }
+    ui_layout_push ( );
+    return true;
+}
+
+
+/**
+ * @brief Uzavře modál otevřený evw_modal_begin().
+ * @param close true = modál se má zavřít.
+ */
+static void evw_modal_end ( bool close )
+{
+    ui_layout_pop ( );
+    if ( close ) {
+        /* Enter nebo Esc, které modál vyřídily, nesmí v tomto snímku dostat nikdo další */
+        ui_modal_consume_keys ( );
+        ImGui::CloseCurrentPopup ( );
+    }
+    ImGui::EndPopup ( );
+    ImGui::PopStyleVar ( );
+}
+
+
+/**
+ * @brief Žádá uživatel zavření modálu klávesou Esc?
+ * @return true = Esc byl právě stisknut, žádný prvek není rozepsaný a souborový dialog není otevřený.
+ */
+static bool evw_modal_escape ( void )
+{
+    return ImGui::IsKeyPressed ( ImGuiKey_Escape, false ) && !ImGui::IsAnyItemActive ( )
+           && !ImGuiFileDialog::Instance ( )->IsOpened ( );
+}
+
+
+/**
+ * @brief Otevře souborový dialog pro cestu exportu nebo importu.
+ * @param key  Klíč dialogu (EVW_FD_EXPORT nebo EVW_FD_IMPORT).
+ * @param save true = dialog ukládání (s dotazem na přepsání existujícího souboru).
+ */
+static void evw_open_file_dialog ( const char *key, bool save )
+{
+    IGFD::FileDialogConfig config;
+    config.path = ".";
+    config.flags = ImGuiFileDialogFlags_Modal | ImGuiFileDialogFlags_DontShowHiddenFiles;
+    if ( save ) config.flags |= ImGuiFileDialogFlags_ConfirmOverwrite;
+    imgui_filechooser_prepare_config ( BASEUI_FCHOOSER_CAT_DBG_EXPORT, config );
+    ImGuiFileDialog::Instance ( )->OpenDialog ( key, save ? _("Export Events To...") : _("Import Events From..."),
+                                               ".evlog,.*", config );
+}
+
+
+/**
+ * @brief Vykreslí souborový dialog otevřený z modálu a zvolenou cestu zapíše do pole cesty.
+ *
+ * Volá se uvnitř modálu, ze kterého byl dialog otevřen (dialog je jeho
+ * vnořený modál).
+ *
+ * @param key      Klíč dialogu.
+ * @param path     Buffer cesty, do kterého se zvolený soubor zapíše.
+ * @param path_len Velikost bufferu.
+ */
+static void evw_file_dialog_display ( const char *key, char *path, size_t path_len )
+{
+    ImGuiFileDialog *fd = ImGuiFileDialog::Instance ( );
+    if ( !ui_file_dialog_display ( key ) ) return;
+    if ( fd->IsOk ( ) ) {
+        g_strlcpy ( path, fd->GetFilePathName ( ).c_str ( ), path_len );
+    }
+    fd->Close ( );
+}
+
+
+/**
+ * @brief Počet záznamů v hlavičce souboru exportu (pro dotaz před importem).
+ *
+ * Otevře soubor a přečte hlavičku; plný import provede až
+ * dbg_ui_eventlog_import_file() (emu vlákno) po potvrzení.
+ *
+ * @param path Cesta souboru (UTF-8, otevře se g_fopen()).
+ * @return Počet záznamů; 0 při jakékoli chybě (soubor nejde otevřít, jiný
+ *         formát, jiná verze nebo velikost záznamu) i u prázdného exportu.
+ */
+static size_t evw_peek_import_record_count ( const char *path )
+{
+    if ( path == NULL || path[0] == '\0' ) return 0;
+    FILE *fp = g_fopen ( path, "rb" );
+    if ( fp == NULL ) return 0;
+    st_EVENTLOG_EXPORT_HEADER hdr;
+    size_t rc = fread ( &hdr, sizeof ( hdr ), 1, fp );
+    fclose ( fp );
+    if ( rc != 1 ) return 0;
+    if ( memcmp ( hdr.magic, EVENTLOG_EXPORT_MAGIC, EVENTLOG_EXPORT_MAGIC_LEN ) != 0 ) return 0;
+    if ( hdr.version != EVENTLOG_EXPORT_VERSION ) return 0;
+    if ( hdr.record_size != (uint32_t) sizeof ( st_EVENTLOG_EVENT ) ) return 0;
+    return (size_t) hdr.record_count;
+}
+
+
+/**
+ * @brief Modál "Export events": cesta (pole a Browse...), počet událostí, Cancel a Save.
+ *
+ * Save zapíše ring do souboru voláním eventlog_export_to_file() přímo
+ * z UI vlákna (čtení ringu bez zámku, souběžně se zápisy emu vlákna)
+ * a výsledek ohlásí ve stavovém řádku. Existující soubor se přepíše;
+ * dotaz na přepsání klade jen souborový dialog.
+ */
+static void evw_modal_export ( void )
+{
+    if ( !evw_modal_begin ( "evw_export_popup", _("Export events"), &s_state.open_export ) ) return;
+    bool close = false;
+
+    ImGui::TextUnformatted ( _("Export the in-memory event ring to a binary file.") );
+    ui_labeled_begin ( _("File path"), EVW_MODAL_PATH_W );
+    bool browse = false;
+    ui_path_field ( "##evw_export_path", s_export_path, sizeof ( s_export_path ), NULL, &browse );
+    ui_labeled_end ( );
+    if ( browse ) evw_open_file_dialog ( EVW_FD_EXPORT, true );
+    evw_file_dialog_display ( EVW_FD_EXPORT, s_export_path, sizeof ( s_export_path ) );
+
+    ImGui::Text ( "%s %zu", _("Events to write:"), eventlog_get_count ( ) );
+
+    const char *cancel_lbl = _L("Cancel##evw_export_cancel");
+    const char *save_lbl = _L("Save##evw_export_save");
+    const char *buttons[2] = { cancel_lbl, save_lbl };
+    ui_dialog_footer_begin ( NULL, buttons, 2 );
+    if ( ui_dialog_footer_button ( cancel_lbl, UI_BUTTON_DEFAULT ) ) close = true;
+    ImGui::BeginDisabled ( s_export_path[0] == '\0' );
+    const bool save = ui_dialog_footer_button ( save_lbl, UI_BUTTON_PRIMARY );
+    ImGui::EndDisabled ( );
+    ui_dialog_footer_end ( );
+
+    if ( save ) {
+        const size_t count = eventlog_get_count ( );
+        const int rc = eventlog_export_to_file ( s_export_path );
+        char msg[ EVW_STATUS_LEN ];
+        if ( rc == 0 ) {
+            snprintf ( msg, sizeof ( msg ), _("Exported %zu events to %s"), count, s_export_path );
+            evw_set_status ( UI_STATUS_OK, msg );
+        } else {
+            snprintf ( msg, sizeof ( msg ), _("Export FAILED: %s"), s_export_path );
+            evw_set_status ( UI_STATUS_ERROR, msg );
+        }
+        close = true;
+    }
+    if ( evw_modal_escape ( ) ) close = true;
+    evw_modal_end ( close );
+}
+
+
+/**
+ * @brief Modál "Import events": cesta (pole a Browse...), Cancel a Load.
+ *
+ * Load přečte hlavičku souboru: neplatný soubor ohlásí v patičce modálu
+ * (modál zůstane otevřený, aby šla cesta opravit), platný modál zavře
+ * a otevře dotaz Confirm import.
+ */
+static void evw_modal_import ( void )
+{
+    const bool opening = s_state.open_import;
+    if ( !evw_modal_begin ( "evw_import_popup", _("Import events"), &s_state.open_import ) ) return;
+    if ( opening ) s_import_error[0] = '\0';
+    bool close = false;
+
+    ImGui::TextUnformatted ( _("Replace the in-memory event ring with a previously exported file.") );
+    ui_labeled_begin ( _("File path"), EVW_MODAL_PATH_W );
+    bool browse = false;
+    if ( ui_path_field ( "##evw_import_path", s_import_path, sizeof ( s_import_path ), NULL, &browse ) ) {
+        s_import_error[0] = '\0';
+    }
+    ui_labeled_end ( );
+    if ( browse ) {
+        s_import_error[0] = '\0';
+        evw_open_file_dialog ( EVW_FD_IMPORT, false );
+    }
+    evw_file_dialog_display ( EVW_FD_IMPORT, s_import_path, sizeof ( s_import_path ) );
+
+    const char *cancel_lbl = _L("Cancel##evw_import_cancel");
+    const char *load_lbl = _L("Load##evw_import_load");
+    const char *buttons[2] = { cancel_lbl, load_lbl };
+    ui_dialog_footer_begin_error ( s_import_error, buttons, 2 );
+    if ( ui_dialog_footer_button ( cancel_lbl, UI_BUTTON_DEFAULT ) ) close = true;
+    ImGui::BeginDisabled ( s_import_path[0] == '\0' );
+    const bool load = ui_dialog_footer_button ( load_lbl, UI_BUTTON_PRIMARY );
+    ImGui::EndDisabled ( );
+    ui_dialog_footer_end ( );
+
+    if ( load ) {
+        s_pending_import_record_count = evw_peek_import_record_count ( s_import_path );
+        if ( s_pending_import_record_count == 0 ) {
+            snprintf ( s_import_error, sizeof ( s_import_error ), "%s", _("Import FAILED: invalid file or header") );
+        } else {
+            s_state.confirm_import = true;
+            close = true;
         }
     }
-    ImGui::EndDisabled ( );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _("Jump to previous bookmark.  Hotkey: Ctrl+Shift+B") );
-    }
+    if ( evw_modal_escape ( ) ) close = true;
+    evw_modal_end ( close );
+}
 
-    ImGui::SameLine ( );
-    ImGui::BeginDisabled ( bm_count == 0 );
-    if ( ImGui::SmallButton ( _L("Next >##evw_bm_next") ) ) {
-        const int idx = evw_bookmark_find_event_idx ( +1 );
-        if ( idx >= 0 ) {
-            s_state.selected_idx       = (int64_t) idx;
-            s_state.want_scroll_to_idx = (int64_t) idx;
-            s_state.follow_tail        = false;
-            s_state.cfg_follow_tail    = 0u;
+
+/**
+ * @brief Modál "Save preset": jméno uloženého filtru, Cancel a Save.
+ *
+ * Prázdné jméno Save zakáže; prázdný výraz jen varuje. Existující jméno
+ * modál zavře a otevře dotaz Replace preset. Enter v poli jména ukládá.
+ */
+static void evw_modal_save_preset ( void )
+{
+    const bool opening = s_saved_open_save_popup;
+    if ( !evw_modal_begin ( "evw_saved_save_popup", _("Save preset"), &s_saved_open_save_popup ) ) return;
+    bool close = false;
+    bool submit = false;
+
+    ui_labeled_begin ( _("Preset name:"), EVW_MODAL_NAME_W );
+    /* fokus do pole jen při otevření: při každém snímku by tlačítka nedostala klik */
+    if ( opening ) ImGui::SetKeyboardFocusHere ( );
+    if ( ImGui::InputText ( "##evw_saved_save_input", s_saved_name_buf, sizeof ( s_saved_name_buf ),
+                            ImGuiInputTextFlags_EnterReturnsTrue ) ) {
+        submit = true;
+    }
+    ui_labeled_end ( );
+
+    const bool name_empty = ( s_saved_name_buf[0] == '\0' );
+    const bool expr_empty = ( s_state.filter_text[0] == '\0' );
+    if ( expr_empty ) {
+        ImGui::PushStyleColor ( ImGuiCol_Text, ui_col ( UI_COL_AMBER ) );
+        ImGui::TextUnformatted ( _("Warning: saving an empty filter (matches all events).") );
+        ImGui::PopStyleColor ( );
+    }
+    ImGui::PushTextWrapPos ( ImGui::GetCursorPosX ( ) + ui_px ( EVW_MODAL_NAME_W ) );
+    ImGui::Text ( "%s %s", _("Expression:"), expr_empty ? _("(empty)") : s_state.filter_text );
+    ImGui::PopTextWrapPos ( );
+
+    const char *cancel_lbl = _L("Cancel##evw_saved_save_cancel");
+    const char *save_lbl = _L("Save##evw_saved_save_ok");
+    const char *buttons[2] = { cancel_lbl, save_lbl };
+    ui_dialog_footer_begin_error ( name_empty ? _("Name cannot be empty.") : NULL, buttons, 2 );
+    if ( ui_dialog_footer_button ( cancel_lbl, UI_BUTTON_DEFAULT ) ) close = true;
+    ImGui::BeginDisabled ( name_empty );
+    if ( ui_dialog_footer_button ( save_lbl, UI_BUTTON_PRIMARY ) ) submit = true;
+    ImGui::EndDisabled ( );
+    ui_dialog_footer_end ( );
+
+    if ( submit && !name_empty ) {
+        const int existing = evw_saved_preset_find ( s_saved_name_buf );
+        if ( existing >= 0 ) {
+            /* jméno už existuje: zeptat se na nahrazení */
+            s_saved_replace_idx = existing;
+            s_saved_open_replace_popup = true;
+        } else {
+            const int new_idx = evw_saved_preset_add ( s_saved_name_buf, s_state.filter_text );
+            if ( new_idx >= 0 ) s_saved_preset_active = new_idx;
+        }
+        close = true;
+    }
+    if ( evw_modal_escape ( ) ) close = true;
+    evw_modal_end ( close );
+}
+
+
+/**
+ * @brief Vykreslí všechny modály okna: Export, Import, Save preset a potvrzovací dotazy.
+ *
+ * Dotazy (ui_confirm_modal()): Confirm import, Replace preset, Delete
+ * preset, smazání záložek událostí, vyprázdnění ringu a změna kapacity.
+ * Enter potvrzuje, Esc a Cancel ruší. Dotazy na vyprázdnění ringu a změnu
+ * kapacity řeknou, že zmizí i záložky událostí, když nějaké jsou.
+ *
+ * Dotazy se kreslí PŘED modály Import a Save preset, které je otevírají:
+ * dotaz se tak otevře až v příštím snímku. V témže snímku by ho potvrdil
+ * tentýž stisk klávesy Enter, kterým uživatel potvrdil modál.
+ *
+ * @pre Uvnitř okna Events na úrovni okna, každý snímek.
+ */
+static void evw_render_modals ( void )
+{
+    char text[ 768 ];
+
+    /* Confirm import */
+    snprintf ( text, sizeof ( text ), "%s\n%s %zu\n%s %zu",
+               _("Replace the current ring with the file contents?"),
+               _("Current ring:"), eventlog_get_count ( ),
+               _("File records:"), s_pending_import_record_count );
+    if ( ui_confirm_modal ( "evw_import_confirm", &s_state.confirm_import, _("Confirm import"), text,
+                            _L("Replace##evw_import_replace"), true ) == 1 ) {
+        /* Import (případná nová alokace ringu a čtení do něj) vykoná emu vlákno, které do ringu samo zapisuje. */
+        uint32_t count_after = 0;
+        const bool ok = dbg_ui_eventlog_import_file ( s_import_path, NULL, &count_after );
+        char msg[ EVW_STATUS_LEN ];
+        if ( ok ) {
+            snprintf ( msg, sizeof ( msg ), _("Imported %u events from %s"), (unsigned) count_after, s_import_path );
+            evw_set_status ( UI_STATUS_OK, msg );
+        } else {
+            snprintf ( msg, sizeof ( msg ), _("Import FAILED: %s"), s_import_path );
+            evw_set_status ( UI_STATUS_ERROR, msg );
         }
     }
-    ImGui::EndDisabled ( );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _("Jump to next bookmark.  Hotkey: Ctrl+B") );
-    }
 
-    ImGui::SameLine ( );
+    /* Replace preset */
     {
-        bool sob = s_state.show_only_bookmarked;
-        if ( ImGui::Checkbox ( _L("Show only \xE2\x98\x85###evw_bm_show_only"),
-                                &sob ) ) {
-            s_state.show_only_bookmarked = sob;
+        const char *existing_name =
+            ( s_saved_replace_idx >= 0 && (size_t) s_saved_replace_idx < s_saved_presets.size ( ) )
+            ? s_saved_presets[(size_t) s_saved_replace_idx].name : "?";
+        snprintf ( text, sizeof ( text ), _("Preset '%s' already exists. Replace?"), existing_name );
+        const int r = ui_confirm_modal ( "evw_saved_replace_popup", &s_saved_open_replace_popup, _("Replace preset"), text,
+                                         _L("Replace##evw_saved_repl_ok"), true );
+        if ( r == 1 ) {
+            const int new_idx = evw_saved_preset_add ( s_saved_name_buf, s_state.filter_text );
+            if ( new_idx >= 0 ) s_saved_preset_active = new_idx;
         }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                _("Show only bookmarked events (overrides filter expression).") );
+        if ( r != -1 ) s_saved_replace_idx = -1;
+    }
+
+    /* Delete preset */
+    {
+        const char *active_name =
+            ( s_saved_preset_active >= 0 && (size_t) s_saved_preset_active < s_saved_presets.size ( ) )
+            ? s_saved_presets[(size_t) s_saved_preset_active].name : "?";
+        snprintf ( text, sizeof ( text ), _("Delete preset '%s'?"), active_name );
+        if ( ui_confirm_modal ( "evw_saved_delete_popup", &s_saved_open_delete_popup, _("Delete preset"), text,
+                                _L("Delete##evw_saved_del_ok"), true ) == 1 ) {
+            evw_saved_preset_remove ( s_saved_preset_active );
         }
     }
 
-    ImGui::SameLine ( );
-    ImGui::BeginDisabled ( bm_count == 0 );
-    if ( ImGui::SmallButton ( _L("Clear all##evw_bm_clear") ) ) {
-        s_state.confirm_clear_bookmarks_open = true;
-    }
-    ImGui::EndDisabled ( );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _("Remove all bookmarks (confirmation required).") );
+    /* záložky událostí */
+    snprintf ( text, sizeof ( text ), _("Remove %zu bookmarks?"), evw_bookmark_count ( ) );
+    if ( ui_confirm_modal ( "evw_bm_clear_confirm", &s_state.confirm_clear_bookmarks, _("Clear All Bookmarks?"), text,
+                            _L("Clear All##evw_bm_clear_yes"), true ) == 1 ) {
+        evw_bookmark_clear_all ( );
     }
 
-    /* Confirm popup - "Remove N bookmarks?". Pattern OpenPopup +
-     * BeginPopupModal - musí být ve scope dokud popup je otevřen.
-     * Otevření per one-shot flag z Clear all tlačítka výše. */
-    if ( s_state.confirm_clear_bookmarks_open ) {
-        ImGui::OpenPopup ( "##evw_bm_clear_confirm" );
-        s_state.confirm_clear_bookmarks_open = false;
+    /* vyprázdnění ringu */
+    snprintf ( text, sizeof ( text ), _("Remove all %zu recorded events?"), eventlog_get_count ( ) );
+    if ( evw_bookmark_count ( ) > 0 ) {
+        const size_t used = strlen ( text );
+        snprintf ( text + used, sizeof ( text ) - used, "\n%s", _("Their bookmarks are removed too.") );
     }
-    if ( ImGui::BeginPopupModal ( "##evw_bm_clear_confirm", NULL,
-                                    ImGuiWindowFlags_AlwaysAutoResize ) ) {
-        ImGui::Text ( _("Remove %zu bookmarks?"), bm_count );
-        ImGui::Separator ( );
-        if ( ImGui::Button ( _L("Yes##evw_bm_clear_yes"),
-                              ImVec2 ( 80, 0 ) ) ) {
-            evw_bookmark_clear_all ( );
-            ImGui::CloseCurrentPopup ( );
-        }
-        ImGui::SameLine ( );
-        if ( ImGui::Button ( _L("Cancel##evw_bm_clear_no"),
-                              ImVec2 ( 80, 0 ) ) ) {
-            ImGui::CloseCurrentPopup ( );
-        }
-        ImGui::EndPopup ( );
+    if ( ui_confirm_modal ( "evw_clear_confirm", &s_state.confirm_clear_ring, _("Clear the Event Ring?"), text,
+                            _L("Clear##evw_clear_yes"), true ) == 1 ) {
+        evw_ring_clear ( );
     }
+
+    /* změna kapacity */
+    snprintf ( text, sizeof ( text ), _("Change the ring capacity to %d events?\nThis discards the %zu recorded events."),
+               s_state.pending_capacity, eventlog_get_count ( ) );
+    if ( evw_bookmark_count ( ) > 0 ) {
+        const size_t used = strlen ( text );
+        snprintf ( text + used, sizeof ( text ) - used, "\n%s", _("Their bookmarks are removed too.") );
+    }
+    if ( ui_confirm_modal ( "evw_capacity_confirm", &s_state.confirm_capacity, _("Change the Ring Capacity?"), text,
+                            _L("Apply##evw_cap_apply_yes"), true ) == 1 ) {
+        evw_ring_set_capacity ( );
+    }
+
+    evw_modal_export ( );
+    evw_modal_import ( );
+    evw_modal_save_preset ( );
 }
 
 
+/* ===========================================================================
+ *  Nabídková lišta, nástrojová lišta a stavový řádek
+ * =========================================================================== */
+
 /**
- * @brief Vykreslí "Follow tail" toggle checkbox v toolbaru.
+ * @brief Nastaví režim skupin tabulky Log.
  *
- * Toggle button kontroluje auto-scroll Log tabulky na konec. Default ON
- * (= typický @c tail-f live debug UX). Klik na řádek tabulky / context
- * menu click-pause akce toggle vypne automaticky - vrátí se na ON jen
- * explicit klik tady. Hodnota persistovaná v cfg klíči @c follow_tail.
+ * Jiný režim než None vypne Follow: skupiny nemají konec, na kterém by
+ * tabulka držela.
+ *
+ * @param group_by Hodnota en_EVW_GROUP_BY.
  */
-static void evw_render_follow_tail_toggle ( void )
+static void evw_set_group_by ( int group_by )
 {
-    bool ft = s_state.follow_tail;
-    if ( ImGui::Checkbox ( _L("Follow tail###evw_follow"), &ft ) ) {
-        s_state.follow_tail = ft;
-        s_state.cfg_follow_tail = ft ? 1u : 0u;
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _("Auto-scroll Log table to newest event.  Hotkey: F") );
-    }
-
-    /* Row coloring toggle - barvy řádků v Log tabulce dle kategorie
-     * (sdílí color picker se Strip tab). Default ON. */
-    ImGui::SameLine ( );
-    bool rc = s_state.row_coloring;
-    if ( ImGui::Checkbox ( _L("Color rows###evw_row_color"), &rc ) ) {
-        s_state.row_coloring = rc;
-        s_state.cfg_row_coloring = rc ? 1u : 0u;
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _("Tint Log table rows by event category color (shared with Strip tab).") );
-    }
-
-    /* Group by combo (Vlna 4 Commit 27) - chronologický vs aggregate
-     * pohled v Log tabu. Default None. Cfg klíč group_by. */
-    ImGui::SameLine ( );
-    const char *group_labels[EVW_GROUP_COUNT] = {
-        N_("None"),
-        N_("Frame"),
-        N_("Category"),
-        N_("PC"),
-    };
-    int gb_idx = s_state.group_by;
-    if ( gb_idx < 0 || gb_idx >= (int) EVW_GROUP_COUNT ) gb_idx = EVW_GROUP_NONE;
-    ImGui::SetNextItemWidth ( 110.0f );
-    if ( ImGui::BeginCombo ( _L("Group by###evw_group_by"),
-                              _( group_labels[gb_idx] ) ) ) {
-        for ( int i = 0; i < (int) EVW_GROUP_COUNT; i++ ) {
-            bool sel = ( i == gb_idx );
-            /* Stable per-item ID nutný kvůli překladu labelu - dva různé
-             * překlady stejného slova by jinak měly stejné ImGui ID. */
-            char item_id[48];
-            snprintf ( item_id, sizeof ( item_id ), "%s###evw_grp_item_%d",
-                       _( group_labels[i] ), i );
-            if ( ImGui::Selectable ( item_id, sel ) ) {
-                s_state.group_by = i;
-                s_state.cfg_group_by = (unsigned) i;
-                /* Group by != None vypne follow_tail - per-group
-                 * CollapsingHeadery nemají smysluplný "tail" stav. */
-                if ( i != EVW_GROUP_NONE && s_state.follow_tail ) {
-                    s_state.follow_tail = false;
-                    s_state.cfg_follow_tail = 0u;
-                }
-            }
-            if ( sel ) ImGui::SetItemDefaultFocus ( );
-        }
-        ImGui::EndCombo ( );
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _("Group Log entries by Frame / Category / PC, or show chronologically (None).") );
-    }
-
-    /* Heatmap toggle (Vlna 4 Commit 28) - per-frame histogram nad Log
-     * tabulkou ukazující distribuci eventů v čase (X = pxclk bin index,
-     * Y = count, color stack per kategorie). Default OFF aby region
-     * nezabíral místo když ho user nepoužívá. Cfg klíč heatmap. */
-    ImGui::SameLine ( );
-    bool hm = s_state.heatmap_enabled;
-    if ( ImGui::Checkbox ( _L("Heatmap###evw_heatmap"), &hm ) ) {
-        s_state.heatmap_enabled = hm;
-        s_state.cfg_heatmap_enabled = hm ? 1u : 0u;
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _("Show per-frame event distribution histogram above Log table.") );
-    }
+    if ( group_by < 0 || group_by >= (int) EVW_GROUP_COUNT ) group_by = EVW_GROUP_NONE;
+    s_state.group_by = group_by;
+    s_state.cfg_group_by = (unsigned) group_by;
+    if ( group_by != EVW_GROUP_NONE ) s_state.follow_tail = false;
 }
 
 
 /**
- * @brief Vykreslí filter řádek (InputText) + error badge + counters.
+ * @brief Nabídková lišta okna: File a View.
+ *
+ * File: Export..., Import..., Clear... (s dotazem; zakázané nad prázdným
+ * ringem). View: Color Rows, Group By (None, Frame, Category, PC),
+ * Heatmap, Show Only Bookmarked, Clear All Bookmarks... (s dotazem).
+ *
+ * Vedlejší efekty: mění volby zobrazení v s_state (a jejich zrcadla pro
+ * konfiguraci) a nastavuje žádosti o otevření modálů.
  */
-static void evw_render_filter_row ( void )
+static void evw_render_menubar ( void )
 {
-    ImGui::SetNextItemWidth ( 280.0f );
-    /* Placeholder hint zobrazený pokud je buffer prázdný (= rychlý hint
-     * co tam napsat). Plný syntax help je v "?" tlačítku napravo. */
-    if ( ImGui::InputTextWithHint ( _L("Filter##evw_filter"),
-                                      _("cat:cpu_int pc:4000-40FF (! for negate)"),
-                                      s_state.filter_text,
-                                      sizeof ( s_state.filter_text ) ) ) {
+    if ( !ui_tool_menubar_begin ( ) ) return;
+
+    const bool file_open = ImGui::BeginMenu ( _L("File##evw_menu_file") );
+    if ( !file_open ) ui_test_mark ( "evw.menu_file" );
+    if ( file_open ) {
+        if ( ImGui::MenuItem ( _L("Export...##evw_export_btn") ) ) s_state.open_export = true;
+        ui_test_mark ( "evw.file_export" );
+        if ( ImGui::MenuItem ( _L("Import...##evw_import_btn") ) ) s_state.open_import = true;
+        ui_test_mark ( "evw.file_import" );
+        ImGui::Separator ( );
+        if ( ImGui::MenuItem ( _L("Clear...##evw_clear"), NULL, false, s_ring.count > 0 ) ) s_state.confirm_clear_ring = true;
+        ui_test_mark ( "evw.file_clear" );
+        ImGui::EndMenu ( );
+    }
+
+    const bool view_open = ImGui::BeginMenu ( _L("View##evw_menu_view") );
+    if ( !view_open ) ui_test_mark ( "evw.menu_view" );
+    if ( view_open ) {
+        if ( ImGui::MenuItem ( _L("Color Rows###evw_row_color"), NULL, s_state.row_coloring ) ) {
+            s_state.row_coloring = !s_state.row_coloring;
+            s_state.cfg_row_coloring = s_state.row_coloring ? 1u : 0u;
+        }
+        ui_tooltip ( _("Tint Log table rows by event category color (shared with Strip tab).") );
+
+        const bool group_open = ImGui::BeginMenu ( _L("Group By###evw_group_by") );
+        if ( !group_open ) ui_test_mark ( "evw.view_group" );
+        if ( group_open ) {
+            const char *group_labels[EVW_GROUP_COUNT] = { N_("None"), N_("Frame"), N_("Category"), N_("PC") };
+            for ( int i = 0; i < (int) EVW_GROUP_COUNT; i++ ) {
+                /* ID položky nezávislé na překladu popisku */
+                char item_id[96];
+                snprintf ( item_id, sizeof ( item_id ), "%s###evw_grp_item_%d", _( group_labels[i] ), i );
+                if ( ImGui::MenuItem ( item_id, NULL, i == s_state.group_by ) ) evw_set_group_by ( i );
+                if ( i == EVW_GROUP_CATEGORY ) ui_test_mark ( "evw.group_cat" );
+            }
+            ImGui::EndMenu ( );
+        }
+
+        if ( ImGui::MenuItem ( _L("Heatmap###evw_heatmap"), NULL, s_state.heatmap_enabled ) ) {
+            s_state.heatmap_enabled = !s_state.heatmap_enabled;
+            s_state.cfg_heatmap_enabled = s_state.heatmap_enabled ? 1u : 0u;
+        }
+        ui_tooltip ( _("Show per-frame event distribution histogram above Log table.") );
+
+        ImGui::Separator ( );
+        if ( ImGui::MenuItem ( _L("Show Only Bookmarked###evw_bm_show_only"), NULL, s_state.show_only_bookmarked ) ) {
+            s_state.show_only_bookmarked = !s_state.show_only_bookmarked;
+        }
+        ui_tooltip ( _("Show only bookmarked events (overrides filter expression).") );
+        if ( ImGui::MenuItem ( _L("Clear All Bookmarks...##evw_bm_clear"), NULL, false, evw_bookmark_count ( ) > 0 ) ) {
+            s_state.confirm_clear_bookmarks = true;
+        }
+        ui_test_mark ( "evw.bm_clear" );
+        ui_tooltip ( _("Remove all bookmarks (confirmation required).") );
+        ImGui::EndMenu ( );
+    }
+
+    ui_tool_menubar_end ( );
+}
+
+
+/**
+ * @brief Obsah popupu nápovědy syntaxe filtru.
+ *
+ * Řádky jsou zarovnané mezerami, proto se kreslí neproporcionálním písmem.
+ *
+ * @pre Uvnitř otevřeného popupu.
+ */
+static void evw_render_filter_help ( void )
+{
+    UiMonoFontScope mono;
+    ImGui::TextUnformatted ( _("Filter syntax (Tier 1):") );
+    ImGui::Separator ( );
+    ImGui::TextUnformatted ( _("  cat:NAME[,NAME]   - per-category (cpu_int, gdg_mode, ...)") );
+    ImGui::TextUnformatted ( _("  sub:N[,N]         - per-subtype (uint8)") );
+    ImGui::TextUnformatted ( _("  pc:HEX            - PC exact match (e.g. pc:4042)") );
+    ImGui::TextUnformatted ( _("  pc:HEX-HEX        - PC range (e.g. pc:4000-40FF)") );
+    ImGui::TextUnformatted ( _("  frame:N / >N / <N - frame number") );
+    ImGui::TextUnformatted ( _("  cycle:N[M|k] / >N - pxclk range, M/k suffix") );
+    {
+        /* sline a px se dekódují dělením šíří celého řádku včetně zatemnění */
+        char line[160];
+        snprintf ( line, sizeof ( line ), _("  sline:N-N         - scanline range, decimal (0..%u)"),
+                   (unsigned) VIDEO_SCREEN_HEIGHT - 1u );
+        ImGui::TextUnformatted ( line );
+        snprintf ( line, sizeof ( line ), _("  px:N-N            - position in the whole line incl. blanking, decimal (0..%u)"),
+                   (unsigned) VIDEO_SCREEN_WIDTH - 1u );
+        ImGui::TextUnformatted ( line );
+    }
+    ImGui::TextUnformatted ( _("  payload:HEX       - payload uint32 match") );
+    ImGui::TextUnformatted ( _("  !TOKEN            - negation (e.g. !cat:gdg_video)") );
+    ImGui::TextUnformatted ( _("  ( T1 or T2 )      - OR group (parens required)") );
+    ImGui::TextUnformatted ( _("  TOKEN TOKEN       - AND (whitespace separator)") );
+    ImGui::Separator ( );
+    ImGui::TextUnformatted ( _("Tier 2 (symbol-aware):") );
+    ImGui::TextUnformatted ( _("  sym:NAME / sym:PREFIX_*       - PC == addr of symbol(s)") );
+    ImGui::TextUnformatted ( _("  from_sym:A to_sym:B           - PC in [A.addr, B.addr]") );
+    ImGui::Separator ( );
+    ImGui::TextUnformatted ( _("Tier 3 - state-aware:") );
+    ImGui::TextUnformatted ( _("  if iff1:0|1                   - CPU interrupt enable") );
+    ImGui::TextUnformatted ( _("  if im:0|1|2                   - Z80 IM mode") );
+    ImGui::TextUnformatted ( _("  if reason:NAME                - BP fire reason") );
+    ImGui::TextUnformatted ( _("    (reset/ei/di/int_ack/nmi_ack/reti/retn/none)") );
+    ImGui::TextUnformatted ( _("  if banking:NAME               - memory banking summary") );
+    ImGui::TextUnformatted ( _("    (default/all_ram/rom_low_off/rom_high_off/") );
+    ImGui::TextUnformatted ( _("     cgrom/vram_640/pcg_high/other)") );
+    ImGui::Separator ( );
+    ImGui::TextUnformatted ( _("Tier 3 - temporal:") );
+    ImGui::TextUnformatted ( _("  before(N) <ref>               - events in last N pxclk before match") );
+    ImGui::TextUnformatted ( _("  after(M) <ref>                - events in M pxclk after match") );
+    ImGui::TextUnformatted ( _("  near(K) <ref>                 - events in window +-K around match") );
+    ImGui::TextUnformatted ( _("    N/M/K: dec, 'k' (=1000) / 'M' (=10^6) suffix") );
+    ImGui::TextUnformatted ( _("    <ref>: any sub-expression (cat:/sym:/if/...)") );
+    ImGui::TextUnformatted ( _("    Max nesting depth = 2 levels") );
+    ImGui::Separator ( );
+    ImGui::TextDisabled ( "%s", _("Example: cat:bp_fire,user_mark ( pc:4000-40FF or pc:5000 )") );
+    ImGui::TextDisabled ( "%s", _("Example: cat:cpu_int if iff1:0  (= INT taken while IFF1=0)") );
+    ImGui::TextDisabled ( "%s", _("Example: before(1k) cat:irq_ack_im2  (= what preceded IRQ)") );
+    ImGui::Separator ( );
+    ImGui::TextUnformatted ( _("Group By (menu View):") );
+    ImGui::TextUnformatted ( _("  None / Frame / Category / PC - aggregates filtered") );
+    ImGui::TextUnformatted ( _("  events into collapsible groups. Filter syntax above") );
+    ImGui::TextUnformatted ( _("  applies first; grouping operates on filter result.") );
+}
+
+
+/**
+ * @brief Položka lišty s počtem záložek událostí: hvězda a číslo.
+ *
+ * Hvězda je jantarová, když nějaká záložka existuje, jinak tlumená (stav
+ * je poznat i z čísla).
+ *
+ * @param count Počet záložek.
+ * @pre Mezi ui_toolbar_begin() a ui_toolbar_end().
+ */
+static void evw_toolbar_bookmark_count ( size_t count )
+{
+    ImGuiWindow *window = ImGui::GetCurrentWindow ( );
+    if ( window->SkipItems ) return;
+    ui_toolbar_item ( );
+    const float h = ui_px ( UI_CONTROL_H );
+    const float is = ui_px ( UI_ICON_SIZE );
+    const float gap = ui_px ( UI_ROW_GAP * 0.5f );
+    /* účaří jako u ostatních prvků lišty (základní písmo) */
+    float base_y = floorf ( ( h - ImGui::GetFontSize ( ) ) * 0.5f );
+    if ( base_y < 0.0f ) base_y = 0.0f;
+    char num[24];
+    snprintf ( num, sizeof ( num ), "%zu", count );
+    ImGui::PushFont ( ui_font_mono ( ), UI_FONT_SMALL );
+    const ImVec2 ts = ImGui::CalcTextSize ( num, NULL, false );
+    const ImVec2 pos = window->DC.CursorPos;
+    const ImRect bb ( pos, ImVec2 ( pos.x + is + gap + ceilf ( ts.x ), pos.y + h ) );
+    ImGui::ItemSize ( bb.GetSize ( ), base_y );
+    if ( ImGui::ItemAdd ( bb, 0 ) ) {
+        ImDrawList *dl = window->DrawList;
+        const ImU32 star = ui_col ( count > 0 ? UI_COL_AMBER : UI_COL_MUTED );
+        if ( !ui_draw_icon ( dl, ImVec2 ( pos.x, floorf ( pos.y + ( h - is ) * 0.5f ) ), is, ICON_LC_STAR, star ) ) {
+            dl->AddText ( ImVec2 ( pos.x, floorf ( pos.y + ( h - ts.y ) * 0.5f ) ), star, "*" );
+        }
+        dl->AddText ( ImVec2 ( pos.x + is + gap, floorf ( pos.y + ( h - ts.y ) * 0.5f ) ), ui_col ( UI_COL_TEXT_SECONDARY ), num );
+    }
+    ImGui::PopFont ( );
+    ui_tooltip ( _("Bookmarks count.") );
+}
+
+
+/**
+ * @brief Nástrojová lišta okna.
+ *
+ * Vlevo: kontrolka záznamu a kombo režimu, filtr výrazem s počtem
+ * "zobrazeno / celkem" (při chybě syntaxe s červeným rámečkem), nápověda
+ * syntaxe, nabídka Presets. Vpravo: počet záložek událostí, skok na
+ * předchozí a další záložku, přepínač Follow.
+ *
+ * Vedlejší efekty: změna textu filtru nastaví s_state.filter_dirty (filtr
+ * se rozebere na začátku příštího snímku); kombo režimu posílá příkaz
+ * emu vláknu; skoky po záložkách mění výběr a přepínají na záložku Log.
+ */
+static void evw_render_toolbar ( void )
+{
+    ui_toolbar_begin ( "evw_toolbar" );
+
+    ui_toolbar_item ( );
+    ImGui::AlignTextToFramePadding ( );
+    ui_led ( g_eventlog_active ? UI_STATUS_OK : UI_STATUS_IDLE );
+    ui_tooltip ( g_eventlog_active ? _("Events are being recorded.") : _("Recording is stopped.") );
+    ImGui::SameLine ( 0.0f, ui_px ( UI_ROW_GAP ) );
+    ImGui::SetNextItemWidth ( evw_mode_combo_width ( ) );
+    evw_render_mode_combo ( "##evw_mode" );
+    ui_tooltip ( _("When events are recorded: never, only while this window is open, or always.") );
+
+    const char *err = eventlog_filter_get_error ( s_state.filter_handle );
+    /* počet v poli má místo pro celý ring: lišta neposkočí, když počet událostí přejde přes řád */
+    ui_filter_set_next_capacity ( (size_t) g_eventlog_config.capacity );
+    if ( ui_filter_field_ex ( "evw_filter", s_state.filter_text, (int) sizeof ( s_state.filter_text ),
+                              _("cat:cpu_int pc:4000-40FF (! for negate)"),
+                              s_view.rows.size ( ), s_ring.count, EVW_FILTER_W, ICON_LC_FUNNEL, err != NULL ) ) {
         s_state.filter_dirty = true;
     }
+    ui_test_mark ( "evw.filter" );
 
-    /* Help popup s plnou syntax referencí - "?" ikonka. */
-    ImGui::SameLine ( );
-    if ( ImGui::SmallButton ( _L("?##evw_filter_help") ) ) {
+    ui_toolbar_item ( );
+    if ( ui_tool_icon_button ( "##evw_filter_help", ICON_LC_CIRCLE_HELP, "?", _("Filter syntax help") ) ) {
         ImGui::OpenPopup ( "##evw_filter_help_popup" );
     }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _("Filter syntax help") );
-    }
     if ( ImGui::BeginPopup ( "##evw_filter_help_popup" ) ) {
-        ImGui::TextUnformatted ( _("Filter syntax (Tier 1):") );
-        ImGui::Separator ( );
-        ImGui::TextUnformatted (
-            _("  cat:NAME[,NAME]   - per-category (cpu_int, gdg_mode, ...)") );
-        ImGui::TextUnformatted (
-            _("  sub:N[,N]         - per-subtype (uint8)") );
-        ImGui::TextUnformatted (
-            _("  pc:HEX            - PC exact match (e.g. pc:4042)") );
-        ImGui::TextUnformatted (
-            _("  pc:HEX-HEX        - PC range (e.g. pc:4000-40FF)") );
-        ImGui::TextUnformatted (
-            _("  frame:N / >N / <N - frame number") );
-        ImGui::TextUnformatted (
-            _("  cycle:N[M|k] / >N - pxclk range, M/k suffix") );
-        ImGui::TextUnformatted (
-            _("  sline:N-N         - scanline range (0..311 PAL)") );
-        ImGui::TextUnformatted (
-            _("  px:N-N            - pixel column range") );
-        ImGui::TextUnformatted (
-            _("  payload:HEX       - payload uint32 match") );
-        ImGui::TextUnformatted (
-            _("  !TOKEN            - negation (e.g. !cat:gdg_video)") );
-        ImGui::TextUnformatted (
-            _("  ( T1 or T2 )      - OR group (parens required)") );
-        ImGui::TextUnformatted (
-            _("  TOKEN TOKEN       - AND (whitespace separator)") );
-        ImGui::Separator ( );
-        ImGui::TextUnformatted ( _("Tier 2 (symbol-aware):") );
-        ImGui::TextUnformatted (
-            _("  sym:NAME / sym:PREFIX_*       - PC == addr of symbol(s)") );
-        ImGui::TextUnformatted (
-            _("  from_sym:A to_sym:B           - PC in [A.addr, B.addr]") );
-        ImGui::Separator ( );
-        ImGui::TextUnformatted ( _("Tier 3 (Vlna 4) - state-aware:") );
-        ImGui::TextUnformatted (
-            _("  if iff1:0|1                   - CPU interrupt enable") );
-        ImGui::TextUnformatted (
-            _("  if im:0|1|2                   - Z80 IM mode") );
-        ImGui::TextUnformatted (
-            _("  if reason:NAME                - BP fire reason") );
-        ImGui::TextUnformatted (
-            _("    (reset/ei/di/int_ack/nmi_ack/reti/retn/none)") );
-        ImGui::TextUnformatted (
-            _("  if banking:NAME               - memory banking summary") );
-        ImGui::TextUnformatted (
-            _("    (default/all_ram/rom_low_off/rom_high_off/") );
-        ImGui::TextUnformatted (
-            _("     cgrom/vram_640/pcg_high/other)") );
-        ImGui::Separator ( );
-        ImGui::TextUnformatted ( _("Tier 3 (Vlna 4) - temporal:") );
-        ImGui::TextUnformatted (
-            _("  before(N) <ref>               - events in last N pxclk before match") );
-        ImGui::TextUnformatted (
-            _("  after(M) <ref>                - events in M pxclk after match") );
-        ImGui::TextUnformatted (
-            _("  near(K) <ref>                 - events in window +-K around match") );
-        ImGui::TextUnformatted (
-            _("    N/M/K: dec, 'k' (=1000) / 'M' (=10^6) suffix") );
-        ImGui::TextUnformatted (
-            _("    <ref>: any sub-expression (cat:/sym:/if/...)") );
-        ImGui::TextUnformatted (
-            _("    Max nesting depth = 2 levels") );
-        ImGui::Separator ( );
-        ImGui::TextDisabled (
-            _("Example: cat:bp_fire,user_mark ( pc:4000-40FF or pc:5000 )") );
-        ImGui::TextDisabled (
-            _("Example: cat:cpu_int if iff1:0  (= INT taken while IFF1=0)") );
-        ImGui::TextDisabled (
-            _("Example: before(1k) cat:irq_ack_im2  (= what preceded IRQ)") );
-        ImGui::Separator ( );
-        ImGui::TextUnformatted ( _("UI: Group by (Log tab toolbar):") );
-        ImGui::TextUnformatted (
-            _("  None / Frame / Category / PC - aggregates filtered") );
-        ImGui::TextUnformatted (
-            _("  events into collapsible groups. Filter syntax above") );
-        ImGui::TextUnformatted (
-            _("  applies first; grouping operates on filter result.") );
+        evw_render_filter_help ( );
         ImGui::EndPopup ( );
     }
 
-    /* Reparse pokud user změnil text. */
-    if ( s_state.filter_dirty ) {
-        evw_reparse_filter ( );
+    if ( ui_toolbar_button ( _L("Presets##evw_presets"), ICON_LC_CHEVRON_DOWN, true,
+                             _("Apply a quick or saved filter expression, save the current one.") ) ) {
+        ImGui::OpenPopup ( "##evw_presets_menu" );
+    }
+    ui_test_mark ( "evw.presets" );
+    {
+        const ImVec2 below ( ImGui::GetItemRectMin ( ).x, ImGui::GetItemRectMax ( ).y );
+        ImGui::SetNextWindowPos ( below, ImGuiCond_Appearing );
+        if ( ImGui::BeginPopup ( "##evw_presets_menu" ) ) {
+            evw_render_presets_menu ( );
+            ImGui::EndPopup ( );
+        }
     }
 
-    /* Syntax error badge (= červený text vedle textboxu). */
+    ui_toolbar_right ( );
+    const size_t bm_count = evw_bookmark_count ( );
+    evw_toolbar_bookmark_count ( bm_count );
+    ImGui::BeginDisabled ( bm_count == 0 );
+    ui_toolbar_item ( );
+    if ( ui_tool_icon_button ( "##evw_bm_prev", ICON_LC_CHEVRON_LEFT, "<",
+                               _("Jump to previous bookmark.  Hotkey: Ctrl+Shift+B") ) ) {
+        (void) evw_bookmark_jump ( -1 );
+    }
+    ui_test_mark ( "evw.bm_prev" );
+    ui_toolbar_item ( );
+    if ( ui_tool_icon_button ( "##evw_bm_next", ICON_LC_CHEVRON_RIGHT, ">",
+                               _("Jump to next bookmark.  Hotkey: Ctrl+B") ) ) {
+        (void) evw_bookmark_jump ( +1 );
+    }
+    ui_test_mark ( "evw.bm_next" );
+    ImGui::EndDisabled ( );
+    ui_follow_toggle ( &s_state.follow_tail );
+    ui_test_mark ( "evw.follow" );
+    ui_toolbar_end ( );
+}
+
+
+/**
+ * @brief Stavový řádek: vlevo chyba filtru nebo poslední zpráva, vpravo počty a maska kategorií.
+ *
+ * Chyba syntaxe filtru má přednost před zprávou a je červená; zpráva
+ * o úspěchu je zelená, o chybě červená.
+ */
+static void evw_render_statusline ( void )
+{
+    char right[ 160 ];
+    snprintf ( right, sizeof ( right ), _("Total: %zu  Filtered: %zu  Mask: 0x%016llX"),
+               s_ring.count, s_view.rows.size ( ), (unsigned long long) g_eventlog_active_mask );
     const char *err = eventlog_filter_get_error ( s_state.filter_handle );
     if ( err ) {
-        ImGui::SameLine ( );
-        ImGui::PushStyleColor ( ImGuiCol_Text, IM_COL32 ( 220, 80, 80, 255 ) );
-        ImGui::TextUnformatted ( _("[Syntax error]") );
-        ImGui::PopStyleColor ( );
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s", err );
-        }
-    }
-
-    /* Counters - cache per frame. */
-    int frame_no = ImGui::GetFrameCount ( );
-    if ( s_state.cached_frame != frame_no ) {
-        s_state.cached_total    = eventlog_get_count ( );
-        /* Temporal filter ctx (Vlna 4 Commit 26) - rozsah viditelných
-         * eventů pro reference lookup. events=NULL = ctx_event_at()
-         * deleguje na eventlog_get_event() (= read-only iterace ringem). */
-        st_EVENTLOG_FILTER_CTX flt_ctx;
-        flt_ctx.events = NULL;
-        flt_ctx.count  = s_state.cached_total;
-
-        size_t filtered = 0;
-        for ( size_t i = 0; i < s_state.cached_total; i++ ) {
-            const st_EVENTLOG_EVENT *e = eventlog_get_event ( i );
-            if ( !e ) continue;
-            /* Per-kategorie visibility gate (UI checkboxy). */
-            if ( !( g_eventlog_active_mask
-                    & ( UINT64_C(1) << e->category ) ) ) continue;
-            if ( !eventlog_filter_match_ctx ( s_state.filter_handle, e, &flt_ctx ) ) continue;
-            filtered++;
-        }
-        s_state.cached_filtered = filtered;
-        s_state.cached_frame    = frame_no;
-    }
-
-    ImGui::SameLine ( );
-    ImGui::Text ( _("Total: %zu  Filtered: %zu  Mask: 0x%016llX"),
-                  s_state.cached_total, s_state.cached_filtered,
-                  (unsigned long long) g_eventlog_active_mask );
-}
-
-/* ===========================================================================
- *  Click-pause helpers
- * =========================================================================== */
-
-/**
- * @brief Provede click-pause akci na vybraný event.
- *
- * Side effects:
- *   - Pošle @c DBGAPI_CMD_PAUSE přes synchronní helper @c dbg_ui_pause().
- *     Pattern shodný s "Pause" tlačítkem v iconbaru (= F5 / Ctrl+F5).
- *   - Pokud @c focus_disasm je @c true, zavolá @c dbg_disasm_show_in_slot()
- *     na PC eventu (slot 0 = hlavní disasm instance).
- *   - Vypne @c follow_tail (= user chce konkrétní řádek, ne ho ztratit
- *     auto-scrollem).
- *
- * @param e             Pointer na event (nesmí být @c NULL).
- * @param focus_disasm  Pokud @c true, otevři disasm okno na @c e->pc.
- *
- * Thread safety: pouze UI vlákno. @c dbg_ui_pause() volá synchronní
- * CMDRQ s 200 ms timeoutem; pokud selže, UI flag @c g_debugger_paused se
- * dorovná na příštím framu standardní propagací (= side effect ignorován).
- */
-static void evw_click_pause ( const st_EVENTLOG_EVENT *e, bool focus_disasm )
-{
-    if ( !e ) return;
-
-    /* Pauza emu - synchronní helper (= pattern stejný jako iconbar
-     * Pause tlačítko / Ctrl+F5 shortcut). */
-    dbg_ui_pause ( );
-
-    /* Disasm focus na PC eventu - reuse cross-window pattern z Commit 7. */
-    if ( focus_disasm ) {
-        dbg_disasm_show_in_slot ( 0, e->pc );
-    }
-
-    /* Vypnout Follow tail - user explicit vybral konkrétní řádek a
-     * nechce ho ztratit příštím auto-scroll na konec. Vrátí se na ON
-     * jen explicit toggle v toolbaru. */
-    s_state.follow_tail = false;
-    s_state.cfg_follow_tail = 0u;
-}
-
-/* ===========================================================================
- *  Log tab rendering
- * =========================================================================== */
-
-/**
- * @brief Context popup obsah pro klik pravým tlačítkem na řádek tabulky.
- *
- * Položky:
- *   - "Pause emu + show in disasm" - kombinovaná click-pause akce
- *     (DBGAPI_CMD_PAUSE + @c dbg_disasm_show_in_slot na PC eventu).
- *   - "Pause emu here" - jen pause, bez disasm focus.
- *   - "Show in disasm" - @c dbg_disasm_show_in_slot(0, e->pc) (= focus
- *     hlavní disasm instance) bez pauzy.
- *   - "Show port in Overview" - jen pro IORQ_* / MMIO_* kategorie -
- *     otevře I/O Ports okno (@c g_gui->showIoWindow = true).
- *   - "Copy event to clipboard" - raw textový dump.
- *
- * @param e    Event pro který se renderuje popup.
- * @param idx  Index v ringu (= součást stable popup ID).
- */
-static void evw_render_row_popup ( const st_EVENTLOG_EVENT *e, size_t idx )
-{
-    if ( !e ) return;
-
-    char popup_id[64];
-    snprintf ( popup_id, sizeof ( popup_id ), "##evw_row_ctx_%zu", idx );
-
-    if ( ImGui::BeginPopup ( popup_id ) ) {
-        if ( ImGui::MenuItem ( _L("Pause emu + show in disasm###evw_pause_disasm") ) ) {
-            evw_click_pause ( e, true );
-        }
-        if ( ImGui::MenuItem ( _L("Pause emu here###evw_pause_here") ) ) {
-            evw_click_pause ( e, false );
-        }
-
-        ImGui::Separator ( );
-
-        if ( ImGui::MenuItem ( _L("Show in disasm##evw_row_disasm") ) ) {
-            dbg_disasm_show_in_slot ( 0, e->pc );
-        }
-
-        bool is_io_or_mmio = ( e->category == EVENTLOG_CAT_IORQ_IN
-                            || e->category == EVENTLOG_CAT_IORQ_OUT
-                            || e->category == EVENTLOG_CAT_MMIO_R
-                            || e->category == EVENTLOG_CAT_MMIO_W );
-        if ( is_io_or_mmio ) {
-            if ( ImGui::MenuItem ( _L("Show port in Overview##evw_row_io") ) ) {
-                /* Otevři I/O Ports okno - okno samo načte aktuální stav
-                 * portů; uživatel manuálně vyhledá konkrétní port v
-                 * Overview tabulce. Hlubší cross-window propagace
-                 * (= prefill filter na konkrétní port) přidá pozdější
-                 * commit, až se sjednotí API se goto-port-overview
-                 * mutantem. */
-                g_gui->showIoWindow = true;
-            }
-        }
-
-        ImGui::Separator ( );
-
-        if ( ImGui::MenuItem ( _L("Copy to clipboard##evw_row_copy") ) ) {
-            const char *cat_name = eventlog_filter_cat_to_name ( e->category );
-            if ( !cat_name ) cat_name = "?";
-            char detail[128];
-            evw_format_detail ( e, detail, sizeof ( detail ) );
-            char dump[256];
-            uint32_t sline = 0, px = 0;
-            evw_decode_raster ( e->pxclk_in_screen, &sline, &px );
-            snprintf ( dump, sizeof ( dump ),
-                       "frame=%u cycle=%llu sline=%u px=%u pc=0x%04X "
-                       "cat=%s sub=%u %s",
-                       (unsigned) e->screens_total,
-                       (unsigned long long) e->pxclk_total,
-                       (unsigned) sline, (unsigned) px,
-                       (unsigned) e->pc, cat_name,
-                       (unsigned) e->subtype, detail );
-            ImGui::SetClipboardText ( dump );
-        }
-
-        ImGui::EndPopup ( );
-    }
-}
-
-
-/**
- * @brief Vykreslí Log tab - tabulku všech eventů po filteru.
- *
- * Implementace iteruje sekvenčně přes celý ring - bez clipperu, protože
- * po filteru může být počet zobrazených řádků mnohem menší než
- * @c eventlog_get_count(). Pro velké ringy s žádným filterem to může
- * znamenat několik tisíc řádků renderovaných ImGuiem; pokud se ukáže
- * jako perf bottleneck, follow-up commit přidá clipper s pre-filtered
- * list cache.
- */
-/**
- * @brief Bitmaska sloupců, které mají být v Log tabulce vynechány.
- *
- * Group by režim vynechá redundantní sloupec (= klíč skupiny zobrazený
- * v CollapsingHeader). Hodnoty jsou nezávislé bity → lze kombinovat
- * (zatím se kombinace nepoužívá, ale architektura je připravená).
- */
-enum en_EVW_LOG_SKIP {
-    EVW_LOG_SKIP_NONE  = 0,
-    EVW_LOG_SKIP_FRAME = 1u << 0,
-    EVW_LOG_SKIP_PC    = 1u << 1,
-    EVW_LOG_SKIP_CAT   = 1u << 2,
-};
-
-
-/**
- * @brief Vykreslí jeden řádek Log tabulky pro daný event.
- *
- * Tělo bylo původně inline v @c evw_render_log_tab(). Vyčleněno pro
- * Group by režim (Vlna 4 Commit 27), kde se identická row logika
- * spouští z per-group tabulky se @c skip_cols maskou (= vynechá sloupce
- * redundantní s group key).
- *
- * Side effects:
- *   - Volá @c ImGui::TableNextRow() (= caller musí být uvnitř BeginTable).
- *   - Aplikuje per-row tinting podle @c s_state.row_coloring.
- *   - Mutuje @c s_state.selected_idx na klik / right-click.
- *   - Mutuje @c s_state.want_scroll_to_idx (= konzumace cross-tab requestu).
- *   - Otevírá row context popup přes @c evw_render_row_popup().
- *
- * @param e          Pointer na event, NESMÍ být NULL.
- * @param i          Globální event index v ringu (= stable ImGui ID).
- * @param skip_cols  Bitmaska sloupců k vynechání (@ref en_EVW_LOG_SKIP).
- */
-static void evw_render_log_row ( const st_EVENTLOG_EVENT *e, size_t i,
-                                  unsigned skip_cols )
-{
-    ImGui::TableNextRow ( );
-
-    /* Row coloring - barevné pozadí řádku per kategorie (sdílí
-     * s_strip_state.category_colors[] se Strip tab color pickerem).
-     * Alpha 96 = výrazně viditelné, text bílý zůstává čitelný.
-     * Zebra striping (RowBg flag) je vypnut když row_coloring ON,
-     * jinak by přepsal override na lichých řádcích. */
-    if ( s_state.row_coloring ) {
-        ImU32 base = s_strip_state.category_colors[e->category];
-        ImU32 r = ( base       ) & 0xFFu;
-        ImU32 g = ( base >>  8 ) & 0xFFu;
-        ImU32 b = ( base >> 16 ) & 0xFFu;
-        ImU32 tinted = IM_COL32 ( r, g, b, 96 );
-        ImGui::TableSetBgColor ( ImGuiTableBgTarget_RowBg0, tinted );
-    }
-
-    uint32_t sline = 0, px = 0;
-    evw_decode_raster ( e->pxclk_in_screen, &sline, &px );
-
-    /* První sloupec = Pxclk + Selectable spanning přes celý řádek (=
-     * clickable hit area pro click-pause UX). */
-    ImGui::TableNextColumn ( );
-    char row_label[48];
-    snprintf ( row_label, sizeof ( row_label ), "%llu##evw_row_%zu",
-               (unsigned long long) e->pxclk_total, i );
-    bool is_selected = ( s_state.selected_idx == (int64_t) i );
-    ImGuiSelectableFlags sel_flags = ImGuiSelectableFlags_SpanAllColumns
-                                   | ImGuiSelectableFlags_AllowDoubleClick
-                                   | ImGuiSelectableFlags_AllowOverlap;
-    if ( ImGui::Selectable ( row_label, is_selected, sel_flags ) ) {
-        s_state.selected_idx = (int64_t) i;
-        if ( ImGui::IsMouseDoubleClicked ( ImGuiMouseButton_Left ) ) {
-            evw_click_pause ( e, true );
-        }
-    }
-    if ( ImGui::IsItemHovered ( ) && !ImGui::IsMouseDown ( ImGuiMouseButton_Left ) ) {
-        ImGui::SetTooltip ( "%s",
-            _("Double-click to pause emu + show in disasm") );
-    }
-
-    /* Frame (lze vynechat v Group by Frame). */
-    if ( !( skip_cols & EVW_LOG_SKIP_FRAME ) ) {
-        ImGui::TableNextColumn ( );
-        ImGui::Text ( "%u", (unsigned) e->screens_total );
-    }
-
-    ImGui::TableNextColumn ( );
-    ImGui::Text ( "%u", (unsigned) sline );
-
-    ImGui::TableNextColumn ( );
-    ImGui::Text ( "%u", (unsigned) px );
-
-    /* PC (lze vynechat v Group by PC). */
-    if ( !( skip_cols & EVW_LOG_SKIP_PC ) ) {
-        ImGui::TableNextColumn ( );
-        ImGui::Text ( "0x%04X", (unsigned) e->pc );
-    }
-
-    /* Bookmark column - klikatelná hvězda. */
-    ImGui::TableNextColumn ( );
-    {
-        const bool is_bm = evw_bookmark_contains ( e->screens_total,
-                                                   e->pxclk_in_screen );
-        const ImU32 col_on  = IM_COL32 ( 255, 220,  0, 255 );
-        const ImU32 col_off = IM_COL32 ( 110, 110, 110, 200 );
-        ImGui::PushStyleColor ( ImGuiCol_Text,
-                                 is_bm ? col_on : col_off );
-        char bm_label[40];
-        snprintf ( bm_label, sizeof ( bm_label ),
-                   "\xE2\x98\x85##evw_bm_%zu", i );
-        if ( ImGui::Selectable ( bm_label, false,
-                                  ImGuiSelectableFlags_None,
-                                  ImVec2 ( 18.0f, 0.0f ) ) ) {
-            evw_bookmark_toggle ( e->screens_total,
-                                   e->pxclk_in_screen );
-        }
-        ImGui::PopStyleColor ( );
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                is_bm ? _("Remove bookmark")
-                      : _("Add bookmark") );
-        }
-    }
-
-    /* Cat (lze vynechat v Group by Category). */
-    if ( !( skip_cols & EVW_LOG_SKIP_CAT ) ) {
-        ImGui::TableNextColumn ( );
-        const char *cat_name = eventlog_filter_cat_to_name ( e->category );
-        ImGui::TextUnformatted ( cat_name ? cat_name : "?" );
-    }
-
-    ImGui::TableNextColumn ( );
-    char sub_label[16];
-    evw_format_subtype ( e->category, e->subtype, sub_label,
-                          sizeof ( sub_label ) );
-    ImGui::TextUnformatted ( sub_label );
-    if ( ImGui::IsItemHovered ( ) ) {
-        char sub_full[ 96 ];
-        evw_format_subtype_full ( e->category, e->subtype,
-                                   sub_full, sizeof ( sub_full ) );
-        ImGui::SetTooltip ( "%s", sub_full );
-    }
-
-    ImGui::TableNextColumn ( );
-    char detail[128];
-    evw_format_detail ( e, detail, sizeof ( detail ) );
-    ImGui::TextUnformatted ( detail );
-
-    /* Right-click detekce na posledním cellu řádku (= Detail text)
-     * pro context popup. Stejné chování jako Vlna 1 Commit 7. */
-    char popup_id[64];
-    snprintf ( popup_id, sizeof ( popup_id ), "##evw_row_ctx_%zu", i );
-    if ( ImGui::IsItemHovered ( )
-         && ImGui::IsMouseClicked ( ImGuiMouseButton_Right ) ) {
-        s_state.selected_idx = (int64_t) i;
-        ImGui::OpenPopup ( popup_id );
-    }
-    evw_render_row_popup ( e, i );
-
-    /* Cross-tab scroll request konzumace. */
-    if ( s_state.want_scroll_to_idx == (int64_t) i ) {
-        ImGui::SetScrollHereY ( 0.5f );
-        s_state.want_scroll_to_idx = -1;
-    }
-}
-
-
-/**
- * @brief Vykreslí TableSetupColumn hlavičky podle @c skip_cols masky.
- *
- * Pro každý ID musí být ImGui ID stable per call - @c id_suffix slouží
- * jako differentiator (= různé tabulky v různých group-by skupinách
- * dostanou různé IDs aby ImGui neresetoval per-sloupcové width).
- *
- * @param skip_cols  Bitmaska sloupců k vynechání (@ref en_EVW_LOG_SKIP).
- * @param id_suffix  String suffix pro stable ID per tabulka (např.
- *                   "main" pro chronological, "g42" pro group 42).
- *                   Smí být NULL = použije se "main".
- */
-static void evw_log_setup_columns ( unsigned skip_cols, const char *id_suffix )
-{
-    if ( !id_suffix ) id_suffix = "main";
-    char buf[64];
-
-    ImGui::TableSetupScrollFreeze ( 0, 1 );
-
-    snprintf ( buf, sizeof ( buf ), "%s##evw_col_pxclk_%s", _("Pxclk"), id_suffix );
-    ImGui::TableSetupColumn ( buf, ImGuiTableColumnFlags_WidthFixed, 100.0f );
-
-    if ( !( skip_cols & EVW_LOG_SKIP_FRAME ) ) {
-        snprintf ( buf, sizeof ( buf ), "%s##evw_col_frame_%s", _("Frame"), id_suffix );
-        ImGui::TableSetupColumn ( buf, ImGuiTableColumnFlags_WidthFixed, 56.0f );
-    }
-
-    snprintf ( buf, sizeof ( buf ), "%s##evw_col_sline_%s", _("Sline"), id_suffix );
-    ImGui::TableSetupColumn ( buf, ImGuiTableColumnFlags_WidthFixed, 48.0f );
-
-    snprintf ( buf, sizeof ( buf ), "%s##evw_col_px_%s", _("Px"), id_suffix );
-    ImGui::TableSetupColumn ( buf, ImGuiTableColumnFlags_WidthFixed, 44.0f );
-
-    if ( !( skip_cols & EVW_LOG_SKIP_PC ) ) {
-        snprintf ( buf, sizeof ( buf ), "%s##evw_col_pc_%s", _("PC"), id_suffix );
-        ImGui::TableSetupColumn ( buf, ImGuiTableColumnFlags_WidthFixed, 60.0f );
-    }
-
-    /* Bookmark sloupec - vždy přítomen. */
-    snprintf ( buf, sizeof ( buf ), "\xE2\x98\x85##evw_col_bm_%s", id_suffix );
-    ImGui::TableSetupColumn ( buf, ImGuiTableColumnFlags_WidthFixed, 26.0f );
-
-    if ( !( skip_cols & EVW_LOG_SKIP_CAT ) ) {
-        snprintf ( buf, sizeof ( buf ), "%s##evw_col_cat_%s", _("Cat"), id_suffix );
-        ImGui::TableSetupColumn ( buf, ImGuiTableColumnFlags_WidthFixed, 110.0f );
-    }
-
-    snprintf ( buf, sizeof ( buf ), "%s##evw_col_sub_%s", _("Sub"), id_suffix );
-    ImGui::TableSetupColumn ( buf, ImGuiTableColumnFlags_WidthFixed, 80.0f );
-
-    snprintf ( buf, sizeof ( buf ), "%s##evw_col_detail_%s", _("Detail"), id_suffix );
-    ImGui::TableSetupColumn ( buf, ImGuiTableColumnFlags_WidthStretch );
-
-    ImGui::TableHeadersRow ( );
-}
-
-
-/**
- * @brief Spočítá počet sloupců tabulky pro daný @c skip_cols.
- *
- * Plná tabulka = 9 sloupců (Pxclk, Frame, Sline, Px, PC, ★, Cat, Sub, Detail).
- * Každý bit v @c skip_cols ubere jeden sloupec.
- *
- * @param skip_cols  Bitmaska sloupců k vynechání.
- * @return  Počet sloupců pro @c ImGui::BeginTable().
- */
-static int evw_log_column_count ( unsigned skip_cols )
-{
-    int n = 9;
-    if ( skip_cols & EVW_LOG_SKIP_FRAME ) n--;
-    if ( skip_cols & EVW_LOG_SKIP_PC )    n--;
-    if ( skip_cols & EVW_LOG_SKIP_CAT )   n--;
-    return n;
-}
-
-
-/**
- * @brief Jedna skupina eventů pro Group by režim.
- *
- * Naplnění probíhá per render frame v @c evw_render_log_tab() po průchodu
- * filter pipeline (= category mask AND filter match AND show-only-★).
- * Sort kritérium podle @ref s_state.group_by:
- *   - @c EVW_GROUP_FRAME    -> @c key = @c screens_total, ascending.
- *   - @c EVW_GROUP_CATEGORY -> @c key = @c category, enum order.
- *   - @c EVW_GROUP_PC       -> @c key = @c pc, ascending.
- *
- * @field key      Hodnota klíče skupiny (= sjednocené pole 32 bitů).
- * @field indices  Globální indexy eventů v ringu, v původním pořadí
- *                 (= chronologicky uvnitř skupiny).
- */
-struct st_EVW_GROUP {
-    uint32_t key;
-    std::vector<size_t> indices;
-};
-
-
-/**
- * @brief Vykreslí chronologický (= Group by None) výpis Log tabulky.
- *
- * Side effects: viz @ref evw_render_log_row().
- */
-static void evw_render_log_chronological ( void )
-{
-    ImGuiTableFlags flags = ImGuiTableFlags_Borders
-                          | ImGuiTableFlags_Resizable
-                          | ImGuiTableFlags_ScrollY
-                          | ImGuiTableFlags_SizingStretchProp;
-    if ( !s_state.row_coloring ) {
-        flags |= ImGuiTableFlags_RowBg;
-    }
-
-    if ( !ImGui::BeginTable ( "##evw_log_table", 9, flags ) ) return;
-
-    evw_log_setup_columns ( EVW_LOG_SKIP_NONE, "main" );
-
-    size_t total = eventlog_get_count ( );
-    /* Temporal filter ctx (Vlna 4 Commit 26) - viz comments u counter cache. */
-    st_EVENTLOG_FILTER_CTX flt_ctx;
-    flt_ctx.events = NULL;
-    flt_ctx.count  = total;
-    size_t rendered_count = 0;
-    for ( size_t i = 0; i < total; i++ ) {
-        const st_EVENTLOG_EVENT *e = eventlog_get_event ( i );
-        if ( !e ) continue;
-
-        if ( !( g_eventlog_active_mask
-                & ( UINT64_C(1) << e->category ) ) ) continue;
-        if ( !eventlog_filter_match_ctx ( s_state.filter_handle, e, &flt_ctx ) ) continue;
-        if ( s_state.show_only_bookmarked
-             && !evw_bookmark_contains ( e->screens_total,
-                                          e->pxclk_in_screen ) ) {
-            continue;
-        }
-
-        evw_render_log_row ( e, i, EVW_LOG_SKIP_NONE );
-        rendered_count++;
-    }
-
-    /* Auto-scroll na konec při follow_tail = ON. */
-    if ( s_state.follow_tail && rendered_count > 0 ) {
-        ImGui::SetScrollHereY ( 1.0f );
-    }
-
-    ImGui::EndTable ( );
-}
-
-
-/**
- * @brief Vrátí klíč skupiny pro daný event a aktuální @c group_by.
- *
- * @param e         Pointer na event (nesmí být NULL).
- * @param group_by  Aktuální režim (@ref en_EVW_GROUP_BY).
- * @return  32-bit klíč použitelný jako sort kritérium + map key.
- */
-static uint32_t evw_event_group_key ( const st_EVENTLOG_EVENT *e, int group_by )
-{
-    switch ( group_by ) {
-        case EVW_GROUP_FRAME:    return (uint32_t) e->screens_total;
-        case EVW_GROUP_CATEGORY: return (uint32_t) e->category;
-        case EVW_GROUP_PC:       return (uint32_t) e->pc;
-        default:                 return 0u;
-    }
-}
-
-
-/**
- * @brief Sestaví header label pro CollapsingHeader skupiny.
- *
- * Formát podle @c group_by:
- *   - Frame:    "Frame N (M events)"
- *   - Category: "CAT_NAME (M events)"
- *   - PC:       "0xXXXX (M events)"
- *
- * @param group_by    Režim grupování.
- * @param key         Klíč skupiny.
- * @param count       Počet eventů ve skupině.
- * @param idx_in_seq  Sekvenční index skupiny (= stable suffix pro ImGui ID).
- * @param buf         Výstupní buffer (min 96 B doporučeno).
- * @param buf_size    Velikost @c buf.
- */
-static void evw_format_group_header ( int group_by, uint32_t key, size_t count,
-                                       size_t idx_in_seq, char *buf, size_t buf_size )
-{
-    switch ( group_by ) {
-        case EVW_GROUP_FRAME:
-            snprintf ( buf, buf_size, "%s %u (%zu %s)###evw_grp_%zu",
-                       _("Frame"), (unsigned) key, count, _("events"), idx_in_seq );
-            break;
-        case EVW_GROUP_CATEGORY: {
-            const char *cn = eventlog_filter_cat_to_name ( (uint8_t) key );
-            snprintf ( buf, buf_size, "%s (%zu %s)###evw_grp_%zu",
-                       cn ? cn : "?", count, _("events"), idx_in_seq );
-            break;
-        }
-        case EVW_GROUP_PC:
-            snprintf ( buf, buf_size, "0x%04X (%zu %s)###evw_grp_%zu",
-                       (unsigned) key, count, _("events"), idx_in_seq );
-            break;
-        default:
-            snprintf ( buf, buf_size, "?###evw_grp_%zu", idx_in_seq );
-            break;
-    }
-}
-
-
-/**
- * @brief Vykreslí Log tabulku v Group by režimu (Frame / Category / PC).
- *
- * Algoritmus:
- *   1. Pass 1: scan ringu, pro každý visible+matched event akumuluj
- *      do hash mapy @c key->indices.
- *   2. Sort skupiny podle klíče (ascending; pro Category = enum order).
- *   3. Pass 2: per skupina render CollapsingHeader + BeginTable + řádky.
- *
- * Per-frame O(N log G) kde N = visible events, G = počet skupin.
- * Pro N=50000 reálně <16 ms (= acceptable pro 60 fps render budget).
- * Cache mezi rendery = follow-up, V1 spoléhá na ImGui MultiThreaded
- * skip pokud frame nemá co měnit.
- *
- * @param group_by  Aktivní režim (@ref en_EVW_GROUP_BY), nesmí být
- *                  @c EVW_GROUP_NONE (= caller volá chronological path).
- */
-static void evw_render_log_grouped ( int group_by )
-{
-    size_t total = eventlog_get_count ( );
-    st_EVENTLOG_FILTER_CTX flt_ctx;
-    flt_ctx.events = NULL;
-    flt_ctx.count  = total;
-
-    /* Pass 1: bucket events do skupin. Použijeme prostý vector + sekvenční
-     * hledání klíče - pro typický počet skupin (<300) je rychlejší než
-     * std::map / std::unordered_map (= hash overhead u malé G). */
-    std::vector<st_EVW_GROUP> groups;
-    groups.reserve ( 32 );
-
-    for ( size_t i = 0; i < total; i++ ) {
-        const st_EVENTLOG_EVENT *e = eventlog_get_event ( i );
-        if ( !e ) continue;
-
-        if ( !( g_eventlog_active_mask
-                & ( UINT64_C(1) << e->category ) ) ) continue;
-        if ( !eventlog_filter_match_ctx ( s_state.filter_handle, e, &flt_ctx ) ) continue;
-        if ( s_state.show_only_bookmarked
-             && !evw_bookmark_contains ( e->screens_total,
-                                          e->pxclk_in_screen ) ) {
-            continue;
-        }
-
-        uint32_t key = evw_event_group_key ( e, group_by );
-
-        /* Lineární hledání v groups vektoru - pro >300 skupin by se to
-         * vyplatilo nahradit hashmapou; pro typický debug session
-         * (10-100 skupin) je linear OK. */
-        bool found = false;
-        for ( size_t g = 0; g < groups.size ( ); g++ ) {
-            if ( groups[g].key == key ) {
-                groups[g].indices.push_back ( i );
-                found = true;
-                break;
-            }
-        }
-        if ( !found ) {
-            st_EVW_GROUP grp;
-            grp.key = key;
-            grp.indices.push_back ( i );
-            groups.push_back ( grp );
-        }
-    }
-
-    /* Sort skupiny ascending podle klíče (Frame/PC numeric, Category
-     * enum order = také ascending uint hodnota). Stable sort není
-     * nutný - klíče jsou unikátní v rámci skupin. */
-    std::sort ( groups.begin ( ), groups.end ( ),
-                [] ( const st_EVW_GROUP &a, const st_EVW_GROUP &b ) {
-                    return a.key < b.key;
-                } );
-
-    /* Skip mask pro per-group tabulku - vynechá sloupec redundantní
-     * s group key (= zobrazený v CollapsingHeader). */
-    unsigned skip_cols = EVW_LOG_SKIP_NONE;
-    switch ( group_by ) {
-        case EVW_GROUP_FRAME:    skip_cols = EVW_LOG_SKIP_FRAME; break;
-        case EVW_GROUP_CATEGORY: skip_cols = EVW_LOG_SKIP_CAT;   break;
-        case EVW_GROUP_PC:       skip_cols = EVW_LOG_SKIP_PC;    break;
-        default: break;
-    }
-    int col_count = evw_log_column_count ( skip_cols );
-
-    /* Pass 2: render per skupina jako CollapsingHeader + tabulka. Každá
-     * tabulka má vlastní stable ID (= "g42") aby ImGui per-sloupcové
-     * width zachoval mezi rendery samostatně. */
-    for ( size_t gi = 0; gi < groups.size ( ); gi++ ) {
-        const st_EVW_GROUP &g = groups[gi];
-        char header[96];
-        evw_format_group_header ( group_by, g.key, g.indices.size ( ),
-                                   gi, header, sizeof ( header ) );
-
-        if ( !ImGui::CollapsingHeader ( header ) ) continue;
-
-        char tbl_id[64];
-        snprintf ( tbl_id, sizeof ( tbl_id ), "##evw_log_table_g%zu", gi );
-
-        ImGuiTableFlags flags = ImGuiTableFlags_Borders
-                              | ImGuiTableFlags_Resizable
-                              | ImGuiTableFlags_SizingStretchProp;
-        if ( !s_state.row_coloring ) {
-            flags |= ImGuiTableFlags_RowBg;
-        }
-
-        if ( !ImGui::BeginTable ( tbl_id, col_count, flags ) ) continue;
-
-        char id_suffix[32];
-        snprintf ( id_suffix, sizeof ( id_suffix ), "g%zu", gi );
-        evw_log_setup_columns ( skip_cols, id_suffix );
-
-        for ( size_t k = 0; k < g.indices.size ( ); k++ ) {
-            size_t i = g.indices[k];
-            const st_EVENTLOG_EVENT *e = eventlog_get_event ( i );
-            if ( !e ) continue;
-            evw_render_log_row ( e, i, skip_cols );
-        }
-
-        ImGui::EndTable ( );
-    }
-}
-
-
-/**
- * @brief File-static buffer per-frame heatmap binů.
- *
- * Resetovaný @c memset(0) na začátku každého renderu heatmapy. Po
- * naplnění (= scan visible+matched eventů) se použije pro vykreslení
- * stack chart bars. Lifecycle per render Log tabu, žádná cross-frame
- * cache (= V1 dělá O(N) scan, optimalizace přijde pokud profiling
- * ukáže potřebu).
- */
-static st_EVW_HEATMAP_BIN s_heatmap[EVW_HEATMAP_BIN_COUNT];
-
-
-/**
- * @brief Vykreslí per-frame heatmapu nad Log tabulkou (Vlna 4 Commit 28).
- *
- * Algoritmus:
- *   1. Reset @c s_heatmap (memset 0).
- *   2. Scan ringu - pro každý visible+matched event spočítá bin index z
- *      @c pxclk_in_screen a inkrementuje @c total + @c per_cat[category].
- *   3. Najde max bin total (= self-normalizing Y-osa).
- *   4. Render bars přes @c ImDrawList::AddRectFilled v invisible BeginChild
- *      regionu. Color stack per kategorie (= reuse
- *      @c s_strip_state.category_colors[]).
- *   5. Hover detekce + tooltip s bin range (pxclk + sline) + total + top
- *      kategorie. Klik = scroll Log na první event v binu (= reuse
- *      @c want_scroll_to_idx mechanismus).
- *
- * Filter pipeline shodný s @c evw_render_log_chronological() - aplikuje
- * category mask, filter expression i show_only_bookmarked. Volí stejnou
- * sadu eventů jako co tabulka pod heatmapou ukáže (= konzistence).
- *
- * Side effects:
- *   - Mutuje @c s_heatmap (file-static buffer).
- *   - Klik na bin: nastaví @c s_state.want_scroll_to_idx + vypne
- *     @c follow_tail (= aby scroll nepřeskočil zpět na konec).
- *
- * @pre  @c s_state.heatmap_enabled == @c true (caller guard).
- * @post @c s_heatmap obsahuje histogram pro tento render.
- */
-static void evw_render_log_heatmap ( void )
-{
-    /* Bin size v pxclk - celý frame (= VIDEO_SCREEN_WIDTH * HEIGHT)
-     * rozdělený na EVW_HEATMAP_BIN_COUNT stejných binů. */
-    const uint32_t bin_size_pxclk =
-        ( (uint32_t) VIDEO_SCREEN_WIDTH * (uint32_t) VIDEO_SCREEN_HEIGHT )
-        / EVW_HEATMAP_BIN_COUNT;
-
-    /* Pass 1: reset bins. */
-    memset ( s_heatmap, 0, sizeof ( s_heatmap ) );
-
-    /* Pass 2: scan ringu, akumulace visible+matched eventů. Filter
-     * pipeline shodný s evw_render_log_chronological. */
-    size_t total = eventlog_get_count ( );
-    st_EVENTLOG_FILTER_CTX flt_ctx;
-    flt_ctx.events = NULL;
-    flt_ctx.count  = total;
-
-    for ( size_t i = 0; i < total; i++ ) {
-        const st_EVENTLOG_EVENT *e = eventlog_get_event ( i );
-        if ( !e ) continue;
-
-        if ( !( g_eventlog_active_mask
-                & ( UINT64_C(1) << e->category ) ) ) continue;
-        if ( !eventlog_filter_match_ctx ( s_state.filter_handle, e, &flt_ctx ) ) continue;
-        if ( s_state.show_only_bookmarked
-             && !evw_bookmark_contains ( e->screens_total,
-                                          e->pxclk_in_screen ) ) {
-            continue;
-        }
-
-        uint32_t bin_idx = ( bin_size_pxclk > 0u )
-                            ? ( e->pxclk_in_screen / bin_size_pxclk )
-                            : 0u;
-        if ( bin_idx >= EVW_HEATMAP_BIN_COUNT ) {
-            bin_idx = EVW_HEATMAP_BIN_COUNT - 1u;
-        }
-        s_heatmap[bin_idx].total++;
-        if ( (int) e->category < (int) EVENTLOG_CAT_COUNT ) {
-            s_heatmap[bin_idx].per_cat[e->category]++;
-        }
-    }
-
-    /* Pass 3a: max bin total pro Y normalizaci (= self-normalizing). */
-    uint32_t max_count = 0;
-    for ( int i = 0; i < EVW_HEATMAP_BIN_COUNT; i++ ) {
-        if ( s_heatmap[i].total > max_count ) max_count = s_heatmap[i].total;
-    }
-
-    /* Pass 3b: render bars v invisible child regionu. Borders aby uživatel
-     * měl jasný rámeček heatmapy i když je prázdná. */
-    ImGui::BeginChild ( "##evw_heatmap", ImVec2 ( 0.0f, EVW_HEATMAP_HEIGHT_PX ),
-                        ImGuiChildFlags_Borders );
-
-    ImVec2 origin    = ImGui::GetCursorScreenPos ( );
-    ImDrawList *dl   = ImGui::GetWindowDrawList ( );
-    float avail_w    = ImGui::GetContentRegionAvail ( ).x;
-    float child_h    = ImGui::GetContentRegionAvail ( ).y;
-    if ( child_h < 8.0f ) child_h = 8.0f;
-    float bin_w      = ( avail_w > 0.0f )
-                         ? ( avail_w / (float) EVW_HEATMAP_BIN_COUNT )
-                         : 0.0f;
-
-    if ( max_count == 0u ) {
-        /* Žádné visible eventy v tomto framu - jen placeholder text. */
-        ImGui::TextDisabled ( "%s", _("(no events in heatmap range)") );
-    } else if ( bin_w > 0.0f ) {
-        const float y_bottom_base = origin.y + child_h - 2.0f;
-        const float bar_max_h     = child_h - 4.0f;
-        for ( int i = 0; i < EVW_HEATMAP_BIN_COUNT; i++ ) {
-            if ( s_heatmap[i].total == 0u ) continue;
-
-            float x0 = origin.x + (float) i * bin_w;
-            float x1 = x0 + bin_w - 1.0f;
-            if ( x1 <= x0 ) x1 = x0 + 1.0f;
-
-            /* Stack per kategorie zdola nahoru. Použije sdílené Strip
-             * barvy aby koleace mezi histogramem a Strip canvasem byla
-             * jasná. */
-            float y_bottom = y_bottom_base;
-            for ( int cat = 0; cat < (int) EVENTLOG_CAT_COUNT; cat++ ) {
-                uint32_t c = s_heatmap[i].per_cat[cat];
-                if ( c == 0u ) continue;
-                float seg_h = ( (float) c / (float) max_count ) * bar_max_h;
-                if ( seg_h < 1.0f ) seg_h = 1.0f;
-                ImU32 color = s_strip_state.initialized
-                                ? s_strip_state.category_colors[cat]
-                                : s_default_category_colors[cat];
-                dl->AddRectFilled ( ImVec2 ( x0, y_bottom - seg_h ),
-                                    ImVec2 ( x1, y_bottom ),
-                                    color );
-                y_bottom -= seg_h;
-            }
-        }
-    }
-
-    /* Hover/click detekce - invisible button přes celou plochu pro
-     * IsItemHovered + IsItemClicked. Pozici myši nad ním přepočítáme
-     * na bin index. */
-    ImGui::SetCursorScreenPos ( origin );
-    ImGui::InvisibleButton ( "##evw_heatmap_hit",
-                              ImVec2 ( avail_w > 0.0f ? avail_w : 1.0f,
-                                       child_h ) );
-    bool hit_hovered = ImGui::IsItemHovered ( );
-    bool hit_clicked = ImGui::IsItemClicked ( ImGuiMouseButton_Left );
-
-    if ( hit_hovered && bin_w > 0.0f ) {
-        ImVec2 mouse = ImGui::GetIO ( ).MousePos;
-        int hover_bin = (int) ( ( mouse.x - origin.x ) / bin_w );
-        if ( hover_bin >= 0 && hover_bin < EVW_HEATMAP_BIN_COUNT ) {
-            uint64_t pxclk_lo = (uint64_t) hover_bin * (uint64_t) bin_size_pxclk;
-            uint64_t pxclk_hi = pxclk_lo + (uint64_t) bin_size_pxclk - 1u;
-            uint32_t sline_lo = (uint32_t) ( pxclk_lo / (uint64_t) VIDEO_SCREEN_WIDTH );
-            uint32_t sline_hi = (uint32_t) ( pxclk_hi / (uint64_t) VIDEO_SCREEN_WIDTH );
-
-            if ( s_heatmap[hover_bin].total > 0u ) {
-                ImGui::BeginTooltip ( );
-                ImGui::Text ( _("Bin %d: pxclk %llu..%llu (sline %u..%u)"),
-                              hover_bin,
-                              (unsigned long long) pxclk_lo,
-                              (unsigned long long) pxclk_hi,
-                              (unsigned) sline_lo, (unsigned) sline_hi );
-                ImGui::Text ( _("Total: %u events"),
-                              (unsigned) s_heatmap[hover_bin].total );
-                ImGui::Separator ( );
-                for ( int cat = 0; cat < (int) EVENTLOG_CAT_COUNT; cat++ ) {
-                    uint32_t c = s_heatmap[hover_bin].per_cat[cat];
-                    if ( c == 0u ) continue;
-                    const char *name = eventlog_filter_cat_to_name ( (uint8_t) cat );
-                    ImGui::Text ( "  %s: %u", name ? name : "?",
-                                  (unsigned) c );
-                }
-                ImGui::EndTooltip ( );
-
-                /* Klik = scroll Log na první event v binu. */
-                if ( hit_clicked ) {
-                    uint32_t pxclk_lo_u = (uint32_t) pxclk_lo;
-                    uint32_t pxclk_hi_u = (uint32_t) pxclk_hi;
-                    size_t total_ev = eventlog_get_count ( );
-                    for ( size_t i = 0; i < total_ev; i++ ) {
-                        const st_EVENTLOG_EVENT *e = eventlog_get_event ( i );
-                        if ( !e ) continue;
-                        if ( !( g_eventlog_active_mask
-                                & ( UINT64_C(1) << e->category ) ) ) continue;
-                        if ( !eventlog_filter_match_ctx ( s_state.filter_handle,
-                                                            e, &flt_ctx ) ) continue;
-                        if ( s_state.show_only_bookmarked
-                             && !evw_bookmark_contains ( e->screens_total,
-                                                          e->pxclk_in_screen ) ) {
-                            continue;
-                        }
-                        if ( e->pxclk_in_screen >= pxclk_lo_u
-                             && e->pxclk_in_screen <= pxclk_hi_u ) {
-                            s_state.selected_idx       = (int64_t) i;
-                            s_state.want_scroll_to_idx = (int64_t) i;
-                            s_state.follow_tail        = false;
-                            s_state.cfg_follow_tail    = 0u;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    ImGui::EndChild ( );
-}
-
-
-static void evw_render_log_tab ( void )
-{
-    /* Heatmapa (Vlna 4 Commit 28) - před tabulkou, jen pokud user
-     * zapne toggle v toolbaru. Region zabírá ~70 px nad tabulkou,
-     * proto default OFF. */
-    if ( s_state.heatmap_enabled ) {
-        evw_render_log_heatmap ( );
-    }
-
-    if ( s_state.group_by == EVW_GROUP_NONE ) {
-        evw_render_log_chronological ( );
+        char left[ 400 ];
+        snprintf ( left, sizeof ( left ), "%s %s", _("[Syntax error]"), err );
+        ui_statusline_tone ( left, UI_STATUS_ERROR, right );
     } else {
-        evw_render_log_grouped ( s_state.group_by );
+        ui_statusline_tone ( s_state.status, s_state.status[0] ? s_state.status_tone : UI_STATUS_IDLE, right );
     }
 }
 
@@ -3238,7 +2553,7 @@ static void evw_init_strip_state_once ( void )
      * show_previous_frame. */
     s_strip_state.show_grid =
         ( s_strip_state.cfg_show_grid != 0u );
-    /* Legend toggle - default ON (zadání: "Legend default ON"),
+    /* Legend toggle - default OFF (viz registrace klíče strip_legend),
      * cfg propagate stejným patternem. */
     s_strip_state.show_legend =
         ( s_strip_state.cfg_show_legend != 0u );
@@ -3329,118 +2644,981 @@ static float evw_subtype_radius ( uint8_t cat, uint8_t sub )
 static uint32_t evw_get_current_screen ( void );
 
 
+/* ===========================================================================
+ *  Záložka Log
+ * =========================================================================== */
+
 /**
- * @brief Vykreslí Strip toolbar (mode combo + zoom slider + Colors).
+ * @brief Bitová maska sloupců, které se v tabulce Log vynechávají.
  *
- * Layout:
- *   - 1. řádek: Mode combo ("Fit to window" / "1:1"), Zoom slider
- *     (0.5..4x), Frame number, Events drawn počet.
- *   - 2. řádek (volitelný): Colors collapsible sekce s ColorEdit3 per
- *     kategorie ve 4 sloupcích (= analogie Categories sekce v hlavním
- *     toolbaru, aby UX bylo konzistentní).
+ * V režimu skupin se vynechá sloupec, který je klíčem skupiny (jeho
+ * hodnota je v nadpisu skupiny).
+ */
+enum en_EVW_LOG_SKIP {
+    EVW_LOG_SKIP_NONE  = 0,       /**< Všech devět sloupců. */
+    EVW_LOG_SKIP_FRAME = 1u << 0, /**< Bez sloupce Frame. */
+    EVW_LOG_SKIP_PC    = 1u << 1, /**< Bez sloupce PC. */
+    EVW_LOG_SKIP_CAT   = 1u << 2, /**< Bez sloupce Category. */
+};
+
+
+/**
+ * @brief Text buňky tabulky Log bez vlastního chování (kliky patří položce přes celý řádek).
  *
- * Side effects:
- *   - Mutace @c s_strip_state.fit_to_window, @c .zoom, @c .show_colors,
- *     @c .category_colors[].
+ * Text je svisle vystředěný na výšku řádku (uvnitř tabulky nástroje má
+ * rámeček prvku výšku řádku).
  *
- * @param current_screen  Aktuální frame number (= pro display).
- * @param drawn_count     Počet bodů vykreslených v poslední iteraci
- *                        (= pro display, hodnota z předchozího framu).
+ * @param text  Text.
+ * @param col   Token barvy (UI_COL_*).
+ * @param mono  true = neproporcionálním písmem.
+ * @param right true = zarovnat k pravé hraně buňky.
+ * @post Poslední položkou ImGui je text buňky.
+ */
+static void evw_cell ( const char *text, ImU32 col, bool mono, bool right )
+{
+    ImFont *font = mono ? ui_font_mono ( ) : NULL;
+    if ( font ) ImGui::PushFont ( font, 0.0f );
+    if ( right ) {
+        const float w = ImGui::CalcTextSize ( text ).x;
+        const float avail = ImGui::GetContentRegionAvail ( ).x;
+        if ( avail > w ) ImGui::SetCursorPosX ( ImGui::GetCursorPosX ( ) + avail - w );
+    }
+    ImGui::AlignTextToFramePadding ( );
+    ImGui::PushStyleColor ( ImGuiCol_Text, ui_col ( col ) );
+    ImGui::TextUnformatted ( text );
+    ImGui::PopStyleColor ( );
+    if ( font ) ImGui::PopFont ( );
+}
+
+
+/**
+ * @brief Šířka sloupce, do které se vejde záhlaví i vzorek obsahu.
+ *
+ * @param header Přeložené jméno sloupce (kreslí se verzálkami písmem UI_FONT_SMALL).
+ * @param sample Nejširší očekávaný obsah; NULL = jen záhlaví.
+ * @param mono   true = obsah je neproporcionálním písmem.
+ * @return Šířka v pixelech.
+ * @pre Uvnitř snímku ImGui, základní písmo.
+ */
+static float evw_column_width ( const char *header, const char *sample, bool mono )
+{
+    char upper[96];
+    ui_text_upper ( upper, sizeof ( upper ), header ? header : "" );
+    ImGui::PushFont ( NULL, UI_FONT_SMALL );
+    float w = ceilf ( ImGui::CalcTextSize ( upper ).x );
+    ImGui::PopFont ( );
+    if ( sample ) {
+        ImFont *font = mono ? ui_font_mono ( ) : NULL;
+        if ( font ) ImGui::PushFont ( font, 0.0f );
+        const float sw = ceilf ( ImGui::CalcTextSize ( sample ).x );
+        if ( font ) ImGui::PopFont ( );
+        if ( sw > w ) w = sw;
+    }
+    return w;
+}
+
+
+/**
+ * @brief Počet sloupců tabulky Log pro danou masku vynechaných sloupců.
+ * @param skip_cols Maska en_EVW_LOG_SKIP.
+ * @return 9 minus počet vynechaných sloupců.
+ */
+static int evw_log_column_count ( unsigned skip_cols )
+{
+    int n = 9;
+    if ( skip_cols & EVW_LOG_SKIP_FRAME ) n--;
+    if ( skip_cols & EVW_LOG_SKIP_PC )    n--;
+    if ( skip_cols & EVW_LOG_SKIP_CAT )   n--;
+    return n;
+}
+
+
+/**
+ * @brief Nastaví sloupce tabulky Log a vykreslí řádek záhlaví.
+ *
+ * Sloupce: Pxclk, Frame, Line, Px, PC, hvězda, Category, Sub, Detail.
+ * Šířky se berou ze záhlaví a z nejširšího očekávaného obsahu, Detail
+ * zabere zbytek. Sloupec hvězdy má v záhlaví ikonu.
+ *
+ * @param skip_cols Maska en_EVW_LOG_SKIP.
+ * @pre Po otevření tabulky nástroje s evw_log_column_count() sloupci.
+ */
+static void evw_log_setup_columns ( unsigned skip_cols )
+{
+    /* nejdelší jméno kategorie + čtvereček */
+    float cat_w = 0.0f;
+    for ( int i = 0; i < (int) EVENTLOG_CAT_COUNT; i++ ) {
+        const char *name = eventlog_filter_cat_to_name ( (uint8_t) i );
+        if ( !name ) continue;
+        const float w = ImGui::CalcTextSize ( name ).x;
+        if ( w > cat_w ) cat_w = w;
+    }
+    cat_w = ceilf ( cat_w ) + ui_px ( EVW_CAT_SQUARE ) + ui_px ( UI_ROW_GAP * 0.75f );
+    const float cat_head = evw_column_width ( _("Category"), NULL, false );
+    if ( cat_head > cat_w ) cat_w = cat_head;
+
+    /* jméno sloupce = přeložený text + ID nezávislé na jazyku */
+    char name[ 96 ];
+    int star_col = 3;
+    snprintf ( name, sizeof ( name ), "%s##evw_col_pxclk", _("Pxclk") );
+    ImGui::TableSetupColumn ( name, ImGuiTableColumnFlags_WidthFixed, evw_column_width ( _("Pxclk"), "000000000000", true ) );
+    if ( !( skip_cols & EVW_LOG_SKIP_FRAME ) ) {
+        snprintf ( name, sizeof ( name ), "%s##evw_col_frame", _("Frame") );
+        ImGui::TableSetupColumn ( name, ImGuiTableColumnFlags_WidthFixed, evw_column_width ( _("Frame"), "00000000", true ) );
+        star_col++;
+    }
+    snprintf ( name, sizeof ( name ), "%s##evw_col_sline", _("Line") );
+    ImGui::TableSetupColumn ( name, ImGuiTableColumnFlags_WidthFixed, evw_column_width ( _("Line"), "000", true ) );
+    snprintf ( name, sizeof ( name ), "%s##evw_col_px", _("Px") );
+    ImGui::TableSetupColumn ( name, ImGuiTableColumnFlags_WidthFixed, evw_column_width ( _("Px"), "0000", true ) );
+    if ( !( skip_cols & EVW_LOG_SKIP_PC ) ) {
+        snprintf ( name, sizeof ( name ), "%s##evw_col_pc", _("PC") );
+        ImGui::TableSetupColumn ( name, ImGuiTableColumnFlags_WidthFixed, evw_column_width ( _("PC"), "0x0000", true ) );
+        star_col++;
+    }
+    ImGui::TableSetupColumn ( "##evw_col_bm", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoResize,
+                              ui_px ( UI_CONTROL_H ) );
+    if ( !( skip_cols & EVW_LOG_SKIP_CAT ) ) {
+        snprintf ( name, sizeof ( name ), "%s##evw_col_cat", _("Category") );
+        ImGui::TableSetupColumn ( name, ImGuiTableColumnFlags_WidthFixed, cat_w );
+    }
+    snprintf ( name, sizeof ( name ), "%s##evw_col_sub", _("Sub") );
+    ImGui::TableSetupColumn ( name, ImGuiTableColumnFlags_WidthFixed, evw_column_width ( _("Sub"), "00000000", true ) );
+    snprintf ( name, sizeof ( name ), "%s##evw_col_detail", _("Detail") );
+    ImGui::TableSetupColumn ( name, ImGuiTableColumnFlags_WidthStretch, 1.0f );
+    ui_tool_table_headers ( );
+
+    /* hvězda v záhlaví sloupce záložek */
+    if ( ImGui::TableSetColumnIndex ( star_col ) ) {
+        const float is = ui_px ( UI_ICON_SIZE );
+        const float h = ui_px ( UI_TOOL_ROW_H );
+        const ImVec2 p = ImGui::GetCursorScreenPos ( );
+        ui_draw_icon ( ImGui::GetWindowDrawList ( ),
+                       ImVec2 ( floorf ( p.x + ( ui_px ( UI_CONTROL_H ) - is ) * 0.5f ), floorf ( p.y + ( h - is ) * 0.5f ) ),
+                       is, ICON_LC_STAR, ui_col ( UI_COL_TEXT_SECONDARY ) );
+    }
+}
+
+
+/**
+ * @brief Obsah kontextové nabídky řádku tabulky Log.
+ *
+ * Položky: "Pause emu + show in disasm", "Pause emu here", "Show in
+ * disasm", "Show port in Overview" (jen u kategorií iorq_in, iorq_out,
+ * mmio_r a mmio_w; otevře okno I/O Ports na portu události), "Copy event".
+ *
+ * @param e Událost řádku; nesmí být NULL.
+ * @pre Uvnitř otevřeného popupu.
+ */
+static void evw_render_row_menu ( const st_EVENTLOG_EVENT *e )
+{
+    if ( ImGui::MenuItem ( _L("Pause emu + show in disasm###evw_pause_disasm") ) ) {
+        evw_click_pause ( e, true );
+    }
+    if ( ImGui::MenuItem ( _L("Pause emu here###evw_pause_here") ) ) {
+        evw_click_pause ( e, false );
+    }
+
+    ImGui::Separator ( );
+
+    if ( ImGui::MenuItem ( _L("Show in disasm##evw_row_disasm") ) ) {
+        dbg_disasm_show_in_slot ( 0, e->pc );
+    }
+
+    const bool is_iorq = ( e->category == EVENTLOG_CAT_IORQ_IN || e->category == EVENTLOG_CAT_IORQ_OUT );
+    const bool is_mmio = ( e->category == EVENTLOG_CAT_MMIO_R || e->category == EVENTLOG_CAT_MMIO_W );
+    if ( is_iorq || is_mmio ) {
+        if ( ImGui::MenuItem ( _L("Show port in Overview##evw_row_io") ) ) {
+            /* dolních 16 bitů payloadu: u IORQ adresa portu (okno hledá podle dolního bajtu), u MMIO celá adresa */
+            const uint16_t addr = (uint16_t) ( e->payload & 0xFFFFu );
+            io_window_request_show_port ( is_iorq ? (uint16_t) ( addr & 0xFFu ) : addr );
+        }
+    }
+
+    ImGui::Separator ( );
+
+    if ( ImGui::MenuItem ( _L("Copy event##evw_ctx_copy") ) ) {
+        evw_copy_event ( e );
+    }
+}
+
+
+/** @brief Událost, pro kterou je otevřená kontextová nabídka řádku tabulky Log (pořadové číslo). */
+static uint64_t s_row_ctx_seq = EVW_SEQ_NONE;
+/** @brief Žádost o otevření kontextové nabídky řádku (pravý klik v tomto snímku). */
+static bool s_row_ctx_request = false;
+
+
+/**
+ * @brief Kontextová nabídka řádku tabulky Log, kreslená mimo řádek.
+ *
+ * Nabídka patří události (s_row_ctx_seq), ne řádku: zůstane otevřená,
+ * i když řádek za běžící emulace odroluje, takže ho tabulka přestane
+ * kreslit. Když událost mezitím z ringu vypadne, nabídka to řekne místo
+ * položek.
+ *
+ * @pre V těle záložky Log, po tabulce, každý snímek na stejné úrovni zásobníku ID.
+ */
+static void evw_render_row_context ( void )
+{
+    if ( s_row_ctx_request ) {
+        ImGui::OpenPopup ( "##evw_row_ctx" );
+        s_row_ctx_request = false;
+    }
+    if ( !ImGui::BeginPopup ( "##evw_row_ctx" ) ) return;
+    const st_EVENTLOG_EVENT *e = evw_event_by_seq ( s_row_ctx_seq );
+    if ( e ) {
+        evw_render_row_menu ( e );
+    } else {
+        ImGui::TextDisabled ( "%s", _("The event is no longer in the ring.") );
+    }
+    ImGui::EndPopup ( );
+}
+
+
+/**
+ * @brief Vykreslí jeden řádek tabulky Log.
+ *
+ * Položka přes celý řádek nese výběr (klik), dvojklik (pauza a PC
+ * v disassembleru) a kontextovou nabídku (pravý klik kdekoli na řádku;
+ * řádek také vybere). Každý výběr řádku vypne Follow, aby vybraný řádek
+ * neodjel;
+ * hvězda ve svém sloupci přepíná záložku události. Texty buněk se kreslí
+ * přes položku řádku a kliky jí neberou.
+ *
+ * @param e         Událost; nesmí být NULL.
+ * @param seq       Pořadové číslo události (ID řádku a identita výběru).
+ * @param skip_cols Maska vynechaných sloupců (en_EVW_LOG_SKIP).
+ * @param first     true = první vykreslený řádek tabulky (značky pro testy).
+ *
+ * Vedlejší efekty: mění s_state.selected_seq, s_state.follow_tail, záložky událostí, může
+ * pozastavit emulaci (evw_click_pause()).
+ * @pre Uvnitř otevřené tabulky nástroje se sloupci z evw_log_setup_columns().
+ */
+static void evw_render_log_row ( const st_EVENTLOG_EVENT *e, uint64_t seq, unsigned skip_cols, bool first )
+{
+    const bool selected = ( s_state.selected_seq == seq );
+    ui_tool_table_row ( selected );
+    if ( s_state.row_coloring && !selected ) {
+        /* podklad barvou kategorie (sdílená se záložkou Strip), zeslabený kvůli čitelnosti textu */
+        const ImU32 base = evw_category_color ( e->category );
+        ImGui::TableSetBgColor ( ImGuiTableBgTarget_RowBg0, ( base & ~IM_COL32_A_MASK ) | ( (ImU32) 72 << IM_COL32_A_SHIFT ) );
+    }
+
+    const float row_h = ui_px ( UI_TOOL_ROW_H );
+    ImDrawList *dl = ImGui::GetWindowDrawList ( );
+    ImGui::PushID ( (const void *) (uintptr_t) seq );
+    const char *cell_tip = NULL;
+    char sub_full[ 96 ];
+
+    /* položka přes celý řádek: výběr, dvojklik, kontextová nabídka */
+    const ImVec2 pos = ImGui::GetCursorScreenPos ( );
+    ImGui::PushStyleColor ( ImGuiCol_Header, ImVec4 ( 0.0f, 0.0f, 0.0f, 0.0f ) );
+    if ( ImGui::Selectable ( "##row", selected,
+                             ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap
+                             | ImGuiSelectableFlags_AllowDoubleClick,
+                             ImVec2 ( 0.0f, row_h ) ) ) {
+        s_state.selected_seq = seq;
+        /* výběr (myší i klávesnicí) vypne Follow, aby vybraný řádek neodjel; stejně jako v okně I/O Ports */
+        s_state.follow_tail = false;
+        if ( ImGui::IsMouseDoubleClicked ( ImGuiMouseButton_Left ) ) {
+            evw_click_pause ( e, true );
+        }
+    }
+    ImGui::PopStyleColor ( );
+    if ( first ) ui_test_mark ( "evw.row0" );
+    const bool row_tip = ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip );
+    if ( ImGui::IsItemHovered ( ) && ImGui::IsMouseReleased ( ImGuiMouseButton_Right ) ) {
+        /* nabídku kreslí evw_render_row_context() mimo řádek: vydrží, i když řádek odroluje nebo se přestane kreslit */
+        s_state.selected_seq = seq;
+        s_state.follow_tail = false;
+        s_row_ctx_seq = seq;
+        s_row_ctx_request = true;
+    }
+    ImGui::SetCursorScreenPos ( pos );
+
+    uint32_t sline = 0, px = 0;
+    evw_decode_raster ( e->pxclk_in_screen, &sline, &px );
+    char num[ 32 ];
+
+    snprintf ( num, sizeof ( num ), "%llu", (unsigned long long) e->pxclk_total );
+    evw_cell ( num, UI_COL_TEXT_SECONDARY, true, true );
+
+    if ( !( skip_cols & EVW_LOG_SKIP_FRAME ) ) {
+        ImGui::TableNextColumn ( );
+        snprintf ( num, sizeof ( num ), "%u", (unsigned) e->screens_total );
+        evw_cell ( num, UI_COL_TEXT, true, true );
+    }
+
+    ImGui::TableNextColumn ( );
+    snprintf ( num, sizeof ( num ), "%u", (unsigned) sline );
+    evw_cell ( num, UI_COL_TEXT, true, true );
+
+    ImGui::TableNextColumn ( );
+    snprintf ( num, sizeof ( num ), "%u", (unsigned) px );
+    evw_cell ( num, UI_COL_TEXT, true, true );
+
+    if ( !( skip_cols & EVW_LOG_SKIP_PC ) ) {
+        ImGui::TableNextColumn ( );
+        evw_cell ( "0x", UI_COL_TEXT_SECONDARY, true, false );
+        ImGui::SameLine ( 0.0f, 0.0f );
+        snprintf ( num, sizeof ( num ), "%04X", (unsigned) e->pc );
+        evw_cell ( num, UI_COL_TEXT, true, false );
+    }
+
+    /* hvězda: klik přepíná záložku události */
+    ImGui::TableNextColumn ( );
+    {
+        const bool is_bm = evw_bookmark_contains ( e->screens_total, e->pxclk_in_screen );
+        const ImVec2 p = ImGui::GetCursorScreenPos ( );
+        if ( ui_tool_icon_button ( "##bm", ICON_LC_STAR, "*", is_bm ? _("Remove bookmark") : _("Add bookmark") ) ) {
+            evw_bookmark_toggle ( e->screens_total, e->pxclk_in_screen );
+        }
+        if ( first ) ui_test_mark ( "evw.star0" );
+        if ( is_bm ) {
+            /* označená hvězda jantarově přes ikonu tlačítka */
+            const float side = ui_px ( UI_CONTROL_H );
+            const float is = ui_px ( UI_ICON_SIZE );
+            ui_draw_icon ( dl, ImVec2 ( floorf ( p.x + ( side - is ) * 0.5f ), floorf ( p.y + ( side - is ) * 0.5f ) ),
+                           is, ICON_LC_STAR, ui_col ( UI_COL_AMBER ) );
+        }
+    }
+
+    if ( !( skip_cols & EVW_LOG_SKIP_CAT ) ) {
+        ImGui::TableNextColumn ( );
+        const char *cat_name = eventlog_filter_cat_to_name ( e->category );
+        const float sq = ui_px ( EVW_CAT_SQUARE );
+        const ImVec2 p = ImGui::GetCursorScreenPos ( );
+        const float sy = floorf ( p.y + ( row_h - sq ) * 0.5f );
+        dl->AddRectFilled ( ImVec2 ( p.x, sy ), ImVec2 ( p.x + sq, sy + sq ), evw_category_color ( e->category ), ui_px ( 2.0f ) );
+        ImGui::SetCursorPosX ( ImGui::GetCursorPosX ( ) + sq + ui_px ( UI_ROW_GAP * 0.75f ) );
+        evw_cell ( cat_name ? cat_name : "?", UI_COL_TEXT, false, false );
+    }
+
+    ImGui::TableNextColumn ( );
+    char sub_label[ 16 ];
+    evw_format_subtype ( e->category, e->subtype, sub_label, sizeof ( sub_label ) );
+    evw_cell ( sub_label, UI_COL_TEXT_SECONDARY, true, false );
+    if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip ) ) {
+        /* plný popis podtypu */
+        evw_format_subtype_full ( e->category, e->subtype, sub_full, sizeof ( sub_full ) );
+        cell_tip = sub_full;
+    }
+
+    ImGui::TableNextColumn ( );
+    char detail[ 128 ];
+    evw_format_detail ( e, detail, sizeof ( detail ) );
+    evw_cell ( detail, UI_COL_TEXT, false, false );
+
+    if ( cell_tip ) {
+        evw_tooltip_text ( cell_tip );
+    } else if ( row_tip && !ImGui::IsMouseDown ( ImGuiMouseButton_Left ) ) {
+        evw_tooltip_text ( _("Double-click to pause emu + show in disasm") );
+    }
+    ImGui::PopID ( );
+}
+
+
+/**
+ * @brief Tabulka Log v časovém pořadí (Group By = None).
+ *
+ * Kreslí jen viditelné řádky seznamu s_view (ImGuiListClipper). Vyřídí
+ * žádost o posun na událost (s_state.want_scroll_seq) a Follow
+ * (ui_follow_apply()).
+ *
+ * @pre s_view.rows není prázdný.
+ */
+static void evw_render_log_chronological ( void )
+{
+    const st_EVW_SEQ_LIST &rows = s_view.rows;
+    if ( !ui_tool_table_begin ( "##evw_log", 9, ImGuiTableFlags_None ) ) return;
+    evw_log_setup_columns ( EVW_LOG_SKIP_NONE );
+
+    const float row_h = ui_px ( UI_TOOL_ROW_H );
+    ImGuiListClipper clip;
+    clip.Begin ( (int) rows.size ( ), row_h );
+    bool first = true;
+    while ( clip.Step ( ) ) {
+        for ( int r = clip.DisplayStart; r < clip.DisplayEnd; r++ ) {
+            const uint64_t seq = rows.at ( (size_t) r );
+            const st_EVENTLOG_EVENT *e = evw_event_by_seq ( seq );
+            if ( !e ) {
+                /* událost mezitím vypadla z ringu: prázdný řádek drží výšku seznamu */
+                ui_tool_table_row ( false );
+                continue;
+            }
+            evw_render_log_row ( e, seq, EVW_LOG_SKIP_NONE, first );
+            first = false;
+        }
+    }
+
+    ui_follow_apply ( &s_state.follow_tail );
+    if ( s_state.want_scroll_seq != EVW_SEQ_NONE ) {
+        const int64_t pos = rows.find ( s_state.want_scroll_seq );
+        if ( pos >= 0 ) {
+            /* řádek doprostřed plochy pod zamrzlým záhlavím */
+            float y = ( (float) pos + 0.5f ) * row_h - ( ImGui::GetWindowHeight ( ) - row_h ) * 0.5f;
+            if ( y < 0.0f ) y = 0.0f;
+            ImGui::SetScrollY ( y );
+        }
+        s_state.want_scroll_seq = EVW_SEQ_NONE;
+    }
+    ui_tool_table_end ( );
+}
+
+
+/* ---------------------------------------------------------------------------
+ *  Skupiny (Group By)
+ * --------------------------------------------------------------------------- */
+
+/**
+ * @brief Jedna skupina událostí režimu Group By.
+ *
+ * Invariant: `rows` je vzestupný seznam seq událostí, které mají klíč `key`.
+ */
+struct st_EVW_GROUP {
+    uint32_t key;         /**< klíč skupiny: číslo snímku, kategorie nebo PC */
+    st_EVW_SEQ_LIST rows; /**< události skupiny v časovém pořadí */
+};
+
+/**
+ * @brief Skupiny viditelných událostí pro režim Group By.
+ *
+ * Stav se udržuje mezi snímky: nové události seznamu s_view se zařadí do
+ * svých skupin (hledání klíče v mapě), události vypadlé z ringu se
+ * skupinám odeberou zepředu. Celé se skupiny sestaví znovu jen po úplném
+ * přepočtu s_view, při změně režimu a když přibude příliš prázdných
+ * skupin (snímky, které z ringu vypadly celé).
+ *
+ * Invarianty: `by_key` mapuje klíč na index do `groups`; `order` jsou
+ * indexy skupin seřazené podle klíče vzestupně (platí, když není
+ * `order_dirty`).
+ */
+struct st_EVW_GROUPS {
+    std::vector<st_EVW_GROUP> groups;            /**< skupiny v pořadí vzniku */
+    std::unordered_map<uint32_t, size_t> by_key; /**< klíč -> index skupiny */
+    std::vector<size_t> order;                   /**< indexy skupin podle klíče */
+    bool order_dirty;                            /**< `order` je třeba seřadit */
+    bool valid;                                  /**< skupiny byly sestaveny */
+    int group_by;                                /**< režim, pro který skupiny platí */
+    unsigned rebuild_gen;                        /**< s_view.rebuild_gen při sestavení */
+    uint64_t appended;                           /**< kolik položek s_view (od jeho přepočtu) je zařazeno */
+    uint64_t first_seq;                          /**< nejstarší seq ringu při posledním zkrácení */
+};
+
+static st_EVW_GROUPS s_groups = {};
+
+
+/**
+ * @brief Klíč skupiny události pro daný režim.
+ * @param e        Událost; nesmí být NULL.
+ * @param group_by Režim (en_EVW_GROUP_BY).
+ * @return Číslo snímku, kategorie nebo PC; 0 pro neznámý režim.
+ */
+static uint32_t evw_event_group_key ( const st_EVENTLOG_EVENT *e, int group_by )
+{
+    switch ( group_by ) {
+        case EVW_GROUP_FRAME:    return (uint32_t) e->screens_total;
+        case EVW_GROUP_CATEGORY: return (uint32_t) e->category;
+        case EVW_GROUP_PC:       return (uint32_t) e->pc;
+        default:                 return 0u;
+    }
+}
+
+
+/**
+ * @brief Zařadí událost do její skupiny (skupinu založí, když neexistuje).
+ * @param seq      Pořadové číslo události (větší než všechna dříve zařazená).
+ * @param group_by Režim.
+ */
+static void evw_groups_add ( uint64_t seq, int group_by )
+{
+    const st_EVENTLOG_EVENT *e = evw_event_by_seq ( seq );
+    if ( !e ) return;
+    const uint32_t key = evw_event_group_key ( e, group_by );
+    st_EVW_GROUPS &g = s_groups;
+    auto it = g.by_key.find ( key );
+    size_t gi;
+    if ( it == g.by_key.end ( ) ) {
+        gi = g.groups.size ( );
+        g.groups.emplace_back ( );
+        g.groups.back ( ).key = key;
+        g.by_key.emplace ( key, gi );
+        /* klíč větší než dosud největší (nový snímek) pořadí nerozbije */
+        if ( !g.order.empty ( ) && g.groups[g.order.back ( )].key > key ) g.order_dirty = true;
+        g.order.push_back ( gi );
+    } else {
+        gi = it->second;
+    }
+    g.groups[gi].rows.push ( seq );
+}
+
+
+/**
+ * @brief Srovná skupiny se seznamem viditelných událostí.
+ *
+ * @param group_by Režim (ne EVW_GROUP_NONE).
+ * @post s_groups odpovídá s_view; `order` je seřazené.
+ */
+static void evw_groups_update ( int group_by )
+{
+    st_EVW_GROUPS &g = s_groups;
+    const st_EVW_SEQ_LIST &rows = s_view.rows;
+    const uint64_t first_seq = s_ring.end_seq - s_ring.count;
+
+    bool rebuild = !g.valid || g.group_by != group_by || g.rebuild_gen != s_view.rebuild_gen
+                   || g.appended > s_view.appended;
+    if ( !rebuild && g.first_seq != first_seq ) {
+        /* události vypadlé z ringu; skupiny, které tím zanikly, se jednou za čas uklidí přestavbou */
+        size_t empty = 0;
+        for ( st_EVW_GROUP &grp : g.groups ) {
+            grp.rows.trim ( first_seq );
+            if ( grp.rows.size ( ) == 0 ) empty++;
+        }
+        g.first_seq = first_seq;
+        if ( empty > 64 && empty > g.groups.size ( ) / 2 ) rebuild = true;
+    }
+
+    if ( rebuild ) {
+        g.groups.clear ( );
+        g.by_key.clear ( );
+        g.order.clear ( );
+        g.order_dirty = false;
+        g.valid = true;
+        g.group_by = group_by;
+        g.rebuild_gen = s_view.rebuild_gen;
+        g.first_seq = first_seq;
+        for ( size_t i = 0; i < rows.size ( ); i++ ) evw_groups_add ( rows.at ( i ), group_by );
+        g.appended = s_view.appended;
+    } else if ( g.appended < s_view.appended ) {
+        /* nové položky jsou na konci seznamu */
+        uint64_t add = s_view.appended - g.appended;
+        if ( add > rows.size ( ) ) add = rows.size ( );
+        for ( size_t i = rows.size ( ) - (size_t) add; i < rows.size ( ); i++ ) evw_groups_add ( rows.at ( i ), group_by );
+        g.appended = s_view.appended;
+    }
+
+    if ( g.order_dirty ) {
+        std::sort ( g.order.begin ( ), g.order.end ( ),
+                    [&g] ( size_t a, size_t b ) { return g.groups[a].key < g.groups[b].key; } );
+        g.order_dirty = false;
+    }
+}
+
+
+/**
+ * @brief Sestaví nadpis skupiny: "Frame N (M events)", "kategorie (M events)" nebo "0xXXXX (M events)".
+ *
+ * ID nadpisu závisí jen na klíči skupiny, takže rozbalení skupiny vydrží,
+ * i když přibudou jiné skupiny nebo se změní počet.
+ *
+ * @param group_by Režim.
+ * @param key      Klíč skupiny.
+ * @param count    Počet událostí skupiny.
+ * @param buf      Výstupní buffer (aspoň 96 B).
+ * @param buf_size Velikost bufferu.
+ */
+static void evw_format_group_header ( int group_by, uint32_t key, size_t count, char *buf, size_t buf_size )
+{
+    switch ( group_by ) {
+        case EVW_GROUP_FRAME:
+            snprintf ( buf, buf_size, "%s %u (%zu %s)###evw_grp_%u",
+                       _("Frame"), (unsigned) key, count, _("events"), (unsigned) key );
+            break;
+        case EVW_GROUP_CATEGORY: {
+            const char *cn = eventlog_filter_cat_to_name ( (uint8_t) key );
+            snprintf ( buf, buf_size, "%s (%zu %s)###evw_grp_%u",
+                       cn ? cn : "?", count, _("events"), (unsigned) key );
+            break;
+        }
+        case EVW_GROUP_PC:
+            snprintf ( buf, buf_size, "0x%04X (%zu %s)###evw_grp_%u",
+                       (unsigned) key, count, _("events"), (unsigned) key );
+            break;
+        default:
+            snprintf ( buf, buf_size, "?###evw_grp_%u", (unsigned) key );
+            break;
+    }
+}
+
+
+/**
+ * @brief Tabulka Log v režimu skupin (Frame, Category, PC).
+ *
+ * Řada sbalitelných nadpisů s počtem událostí; rozbalená skupina má
+ * tabulku bez vlastního posuvu a bez sloupce, který je klíčem skupiny.
+ * Všechny skupiny leží v jedné rolovací oblasti a jejich tabulky sdílejí
+ * šířky sloupců. Kreslí se jen viditelné řádky. Žádost o posun na událost
+ * rozbalí její skupinu a posune na řádek.
+ *
+ * @param group_by Režim (ne EVW_GROUP_NONE).
+ * @pre s_view.rows není prázdný.
+ */
+static void evw_render_log_grouped ( int group_by )
+{
+    evw_groups_update ( group_by );
+    st_EVW_GROUPS &g = s_groups;
+
+    unsigned skip_cols = EVW_LOG_SKIP_NONE;
+    switch ( group_by ) {
+        case EVW_GROUP_FRAME:    skip_cols = EVW_LOG_SKIP_FRAME; break;
+        case EVW_GROUP_CATEGORY: skip_cols = EVW_LOG_SKIP_CAT;   break;
+        case EVW_GROUP_PC:       skip_cols = EVW_LOG_SKIP_PC;    break;
+        default: break;
+    }
+    const int col_count = evw_log_column_count ( skip_cols );
+    char table_id[ 32 ];
+    snprintf ( table_id, sizeof ( table_id ), "##evw_log_grp%d", group_by );
+
+    /* skupina události, na kterou se má posunout */
+    bool want_scroll = false;
+    uint32_t scroll_key = 0;
+    if ( s_state.want_scroll_seq != EVW_SEQ_NONE ) {
+        const st_EVENTLOG_EVENT *e = evw_event_by_seq ( s_state.want_scroll_seq );
+        if ( e ) {
+            want_scroll = true;
+            scroll_key = evw_event_group_key ( e, group_by );
+        }
+    }
+
+    const float row_h = ui_px ( UI_TOOL_ROW_H );
+    if ( ImGui::BeginChild ( "##evw_groups", ImVec2 ( 0.0f, 0.0f ) ) ) {
+        bool first = true;
+        for ( size_t oi = 0; oi < g.order.size ( ); oi++ ) {
+            const st_EVW_GROUP &grp = g.groups[g.order[oi]];
+            const size_t n = grp.rows.size ( );
+            if ( n == 0 ) continue;
+            char header[ 128 ];
+            evw_format_group_header ( group_by, grp.key, n, header, sizeof ( header ) );
+            const bool target = want_scroll && grp.key == scroll_key;
+            if ( target ) ImGui::SetNextItemOpen ( true );
+            /* nadpisy skupin jsou řádky seznamu, ne zvýrazněné prvky: plocha z tokenů místo akcentu */
+            ImGui::PushStyleColor ( ImGuiCol_Header, UI_COL_RAISED );
+            ImGui::PushStyleColor ( ImGuiCol_HeaderHovered, UI_COL_SELECTED );
+            ImGui::PushStyleColor ( ImGuiCol_HeaderActive, UI_COL_PRESSED );
+            const bool open = ImGui::CollapsingHeader ( header );
+            ImGui::PopStyleColor ( 3 );
+            if ( !open ) continue;
+
+            /* stejné ID tabulky u všech skupin: ImGui je bere jako instance jedné tabulky se společnými šířkami sloupců */
+            if ( ui_tool_table_begin_ex ( table_id, col_count, ImGuiTableFlags_None, false ) ) {
+                evw_log_setup_columns ( skip_cols );
+                if ( target ) {
+                    const int64_t k = grp.rows.find ( s_state.want_scroll_seq );
+                    if ( k >= 0 ) {
+                        const float y = ImGui::GetCursorScreenPos ( ).y + ( (float) k + 0.5f ) * row_h;
+                        ImGui::SetScrollFromPosY ( y - ImGui::GetWindowPos ( ).y, 0.5f );
+                    }
+                }
+                ImGuiListClipper clip;
+                clip.Begin ( (int) n, row_h );
+                while ( clip.Step ( ) ) {
+                    for ( int r = clip.DisplayStart; r < clip.DisplayEnd; r++ ) {
+                        const uint64_t seq = grp.rows.at ( (size_t) r );
+                        const st_EVENTLOG_EVENT *e = evw_event_by_seq ( seq );
+                        if ( !e ) {
+                            ui_tool_table_row ( false );
+                            continue;
+                        }
+                        evw_render_log_row ( e, seq, skip_cols, first );
+                        first = false;
+                    }
+                }
+                ui_tool_table_end ( );
+            }
+        }
+    }
+    ImGui::EndChild ( );
+    s_state.want_scroll_seq = EVW_SEQ_NONE;
+}
+
+
+/**
+ * @brief Počet skupin s aspoň jednou událostí (pro testy).
+ * @return Počet neprázdných skupin naposledy sestavených evw_groups_update().
+ */
+static size_t evw_groups_nonempty ( void )
+{
+    size_t n = 0;
+    for ( const st_EVW_GROUP &grp : s_groups.groups ) {
+        if ( grp.rows.size ( ) > 0 ) n++;
+    }
+    return n;
+}
+
+
+/* ---------------------------------------------------------------------------
+ *  Histogram
+ * --------------------------------------------------------------------------- */
+
+/** @brief Sloupce histogramu naplněné při poslední změně seznamu viditelných událostí. */
+static st_EVW_HEATMAP_BIN s_heatmap[EVW_HEATMAP_BIN_COUNT];
+/** @brief s_view.gen, pro které s_heatmap platí. */
+static unsigned s_heatmap_gen = 0;
+/** @brief Byl s_heatmap aspoň jednou naplněn? */
+static bool s_heatmap_valid = false;
+
+
+/**
+ * @brief Histogram rozložení viditelných událostí ve snímku nad tabulkou Log.
+ *
+ * Osa X dělí pixelové takty jednoho snímku (VIDEO_SCREEN_WIDTH x
+ * VIDEO_SCREEN_HEIGHT) na EVW_HEATMAP_BIN_COUNT sloupců; do sloupce se
+ * sčítají viditelné události všech snímků v ringu podle polohy ve snímku.
+ * Sloupec je složený z barev kategorií (sdílené se záložkou Strip), výška
+ * je vztažená k nejvyššímu sloupci. Sloupce se přepočítávají jen při
+ * změně seznamu viditelných událostí.
+ *
+ * Bublina ukazuje rozsah sloupce a počty podle kategorií; klik vybere
+ * první viditelnou událost sloupce a posune na ni tabulku (vypne Follow).
+ *
+ * Vedlejší efekty: přepisuje s_heatmap; klik mění výběr a s_state.want_scroll_seq.
+ */
+static void evw_render_log_heatmap ( void )
+{
+    const st_EVW_SEQ_LIST &rows = s_view.rows;
+    const uint32_t bin_size_pxclk =
+        ( (uint32_t) VIDEO_SCREEN_WIDTH * (uint32_t) VIDEO_SCREEN_HEIGHT ) / EVW_HEATMAP_BIN_COUNT;
+
+    if ( !s_heatmap_valid || s_heatmap_gen != s_view.gen ) {
+        memset ( s_heatmap, 0, sizeof ( s_heatmap ) );
+        for ( size_t i = 0; i < rows.size ( ); i++ ) {
+            const st_EVENTLOG_EVENT *e = evw_event_by_seq ( rows.at ( i ) );
+            if ( !e ) continue;
+            uint32_t bin_idx = ( bin_size_pxclk > 0u ) ? ( e->pxclk_in_screen / bin_size_pxclk ) : 0u;
+            if ( bin_idx >= EVW_HEATMAP_BIN_COUNT ) bin_idx = EVW_HEATMAP_BIN_COUNT - 1u;
+            s_heatmap[bin_idx].total++;
+            if ( (int) e->category < (int) EVENTLOG_CAT_COUNT ) s_heatmap[bin_idx].per_cat[e->category]++;
+        }
+        s_heatmap_gen = s_view.gen;
+        s_heatmap_valid = true;
+    }
+
+    uint32_t max_count = 0;
+    for ( int i = 0; i < EVW_HEATMAP_BIN_COUNT; i++ ) {
+        if ( s_heatmap[i].total > max_count ) max_count = s_heatmap[i].total;
+    }
+
+    ImGui::BeginChild ( "##evw_heatmap", ImVec2 ( 0.0f, ui_px ( EVW_HEATMAP_HEIGHT_PX ) ), ImGuiChildFlags_Borders );
+
+    ImVec2 origin    = ImGui::GetCursorScreenPos ( );
+    ImDrawList *dl   = ImGui::GetWindowDrawList ( );
+    float avail_w    = ImGui::GetContentRegionAvail ( ).x;
+    float child_h    = ImGui::GetContentRegionAvail ( ).y;
+    if ( child_h < 8.0f ) child_h = 8.0f;
+    float bin_w      = ( avail_w > 0.0f ) ? ( avail_w / (float) EVW_HEATMAP_BIN_COUNT ) : 0.0f;
+
+    if ( max_count == 0u ) {
+        ImGui::TextDisabled ( "%s", _("(no events in heatmap range)") );
+    } else if ( bin_w > 0.0f ) {
+        const float y_bottom_base = origin.y + child_h - ui_px ( 1.0f );
+        const float bar_max_h     = child_h - ui_px ( 2.0f );
+        for ( int i = 0; i < EVW_HEATMAP_BIN_COUNT; i++ ) {
+            if ( s_heatmap[i].total == 0u ) continue;
+
+            float x0 = origin.x + (float) i * bin_w;
+            float x1 = x0 + bin_w - 1.0f;
+            if ( x1 <= x0 ) x1 = x0 + 1.0f;
+
+            /* kategorie na sobě zdola nahoru */
+            float y_bottom = y_bottom_base;
+            for ( int cat = 0; cat < (int) EVENTLOG_CAT_COUNT; cat++ ) {
+                uint32_t c = s_heatmap[i].per_cat[cat];
+                if ( c == 0u ) continue;
+                float seg_h = ( (float) c / (float) max_count ) * bar_max_h;
+                if ( seg_h < 1.0f ) seg_h = 1.0f;
+                dl->AddRectFilled ( ImVec2 ( x0, y_bottom - seg_h ), ImVec2 ( x1, y_bottom ),
+                                    evw_category_color ( (uint8_t) cat ) );
+                y_bottom -= seg_h;
+            }
+        }
+    }
+
+    /* neviditelné tlačítko přes plochu: bublina a klik */
+    ImGui::SetCursorScreenPos ( origin );
+    ImGui::InvisibleButton ( "##evw_heatmap_hit", ImVec2 ( avail_w > 0.0f ? avail_w : 1.0f, child_h ) );
+    bool hit_hovered = ImGui::IsItemHovered ( );
+    bool hit_clicked = ImGui::IsItemClicked ( ImGuiMouseButton_Left );
+
+    if ( hit_hovered && bin_w > 0.0f ) {
+        ImVec2 mouse = ImGui::GetIO ( ).MousePos;
+        int hover_bin = (int) ( ( mouse.x - origin.x ) / bin_w );
+        if ( hover_bin >= 0 && hover_bin < EVW_HEATMAP_BIN_COUNT && s_heatmap[hover_bin].total > 0u ) {
+            uint64_t pxclk_lo = (uint64_t) hover_bin * (uint64_t) bin_size_pxclk;
+            uint64_t pxclk_hi = pxclk_lo + (uint64_t) bin_size_pxclk - 1u;
+            uint32_t sline_lo = (uint32_t) ( pxclk_lo / (uint64_t) VIDEO_SCREEN_WIDTH );
+            uint32_t sline_hi = (uint32_t) ( pxclk_hi / (uint64_t) VIDEO_SCREEN_WIDTH );
+
+            /* písmo bubliny se vyjme před EndTooltip() (UiTooltipScope) */
+            if ( UiTooltipScope tip{} ) {
+                ImGui::Text ( _("Bin %d: pxclk %llu..%llu (sline %u..%u)"),
+                              hover_bin,
+                              (unsigned long long) pxclk_lo,
+                              (unsigned long long) pxclk_hi,
+                              (unsigned) sline_lo, (unsigned) sline_hi );
+                ImGui::Text ( _("Total: %u events"), (unsigned) s_heatmap[hover_bin].total );
+                ImGui::Separator ( );
+                for ( int cat = 0; cat < (int) EVENTLOG_CAT_COUNT; cat++ ) {
+                    uint32_t c = s_heatmap[hover_bin].per_cat[cat];
+                    if ( c == 0u ) continue;
+                    const char *name = eventlog_filter_cat_to_name ( (uint8_t) cat );
+                    ImGui::Text ( "  %s: %u", name ? name : "?", (unsigned) c );
+                }
+            }
+
+            /* klik: první viditelná událost sloupce */
+            if ( hit_clicked ) {
+                for ( size_t i = 0; i < rows.size ( ); i++ ) {
+                    const st_EVENTLOG_EVENT *e = evw_event_by_seq ( rows.at ( i ) );
+                    if ( !e ) continue;
+                    if ( e->pxclk_in_screen >= (uint32_t) pxclk_lo && e->pxclk_in_screen <= (uint32_t) pxclk_hi ) {
+                        s_state.selected_seq    = rows.at ( i );
+                        s_state.want_scroll_seq = rows.at ( i );
+                        s_state.follow_tail     = false;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    ImGui::EndChild ( );
+}
+
+
+/**
+ * @brief Tělo záložky Log: volitelný histogram a tabulka, skupiny nebo prázdný stav.
+ *
+ * Prázdné stavy: záznam vypnutý (tlačítko přepne režim na "While window is
+ * open"), žádné události, žádná událost neprojde filtrem (tlačítko smaže
+ * text filtru a volbu Show Only Bookmarked).
+ */
+static void evw_render_log_tab ( void )
+{
+    if ( s_ring.count == 0 ) {
+        s_state.want_scroll_seq = EVW_SEQ_NONE;
+        if ( g_eventlog_config.mode == EVENTLOG_MODE_OFF ) {
+            if ( ui_empty_state_ex ( ICON_LC_CIRCLE_OFF, _("Recording is off"),
+                                     _("Events are recorded while the mode is \"While window is open\" or \"Always\"."),
+                                     _L("Record While Window Is Open##evw_empty_rec"), ICON_LC_PLAY ) ) {
+                if ( !dbg_ui_eventlog_set_mode ( (uint32_t) EVENTLOG_MODE_WHEN_WINDOW_OPEN, NULL ) ) {
+                    evw_set_status ( UI_STATUS_ERROR, _("The emulator did not respond in time; the recording mode is unchanged.") );
+                }
+            }
+            ui_test_mark ( "evw.empty_action" );
+        } else {
+            ui_empty_state ( ICON_LC_ACTIVITY, _("No events yet"),
+                             _("Events appear here as the emulated machine runs. A paused emulation records nothing."), NULL );
+        }
+        return;
+    }
+    if ( s_view.rows.size ( ) == 0 ) {
+        s_state.want_scroll_seq = EVW_SEQ_NONE;
+        /* neplatný výraz nepropustí nic: říct to jinak než u filtru, který jen nic nenašel */
+        const char *err = eventlog_filter_get_error ( s_state.filter_handle );
+        const bool pressed = err
+            ? ui_empty_state_ex ( ICON_LC_FUNNEL_X, _("The filter expression is not valid."), err,
+                                  _L("Clear Filter##evw_empty_clear"), NULL )
+            : ui_empty_state_ex ( ICON_LC_SEARCH, _("No rows match the filter."),
+                                  _("Events are hidden by the filter expression, by Show Only Bookmarked or by the recorded categories."),
+                                  _L("Clear Filter##evw_empty_clear"), NULL );
+        if ( pressed ) {
+            s_state.filter_text[0] = '\0';
+            s_state.filter_dirty = true;
+            s_state.show_only_bookmarked = false;
+        }
+        ui_test_mark ( "evw.empty_action" );
+        return;
+    }
+
+    if ( s_state.heatmap_enabled ) {
+        evw_render_log_heatmap ( );
+    }
+    if ( s_state.group_by == EVW_GROUP_NONE ) {
+        evw_render_log_chronological ( );
+    } else {
+        evw_render_log_grouped ( s_state.group_by );
+    }
+    evw_render_row_context ( );
+}
+
+
+/**
+ * @brief Lišta záložky Strip a sbalitelný oddíl barev kategorií.
+ *
+ * Lišta: Mode ("Fit to window" / "1:1"), Zoom (0,5 až 4; v režimu Fit
+ * zakázaný), Show previous frame, Grid, Legend; vpravo číslo snímku
+ * a počet nakreslených bodů. Pod lištou oddíl "Strip colors": tlačítko
+ * "Reset to defaults" a výběr barvy pro každou kategorii.
+ *
+ * Vedlejší efekty: mění s_strip_state (režim, zoom, volby a jejich
+ * zrcadla pro konfiguraci, barvy kategorií).
+ *
+ * @param current_screen Číslo zobrazeného snímku.
+ * @param drawn_count    Počet bodů nakreslených v minulém snímku okna.
  */
 static void evw_render_strip_toolbar ( uint32_t current_screen,
                                         size_t drawn_count )
 {
-    /* Mode combo - "Fit to window" vs "1:1". */
-    const char *mode_items[2] = { "Fit to window", "1:1" };
+    ui_toolbar_begin ( "evw_strip_toolbar" );
+
+    ui_toolbar_text ( _("Mode") );
+    ui_toolbar_item ( );
+    const char *mode_items[2] = { _("Fit to window"), _("1:1") };
     int mode_idx = s_strip_state.fit_to_window ? 0 : 1;
-    ImGui::SetNextItemWidth ( 160.0f );
-    if ( ImGui::BeginCombo ( _L("Mode##evw_strip_mode"),
-                              mode_items[mode_idx] ) ) {
-        for ( int i = 0; i < 2; i++ ) {
-            bool sel = ( i == mode_idx );
-            if ( ImGui::Selectable ( mode_items[i], sel ) ) {
-                s_strip_state.fit_to_window = ( i == 0 );
-            }
-            if ( sel ) ImGui::SetItemDefaultFocus ( );
-        }
-        ImGui::EndCombo ( );
+    ImGui::SetNextItemWidth ( ui_combo_fit_width ( mode_items, 2 ) );
+    if ( ui_combo ( "##evw_strip_mode", &mode_idx, mode_items, 2 ) ) {
+        s_strip_state.fit_to_window = ( mode_idx == 0 );
     }
 
-    ImGui::SameLine ( );
-    ImGui::SetNextItemWidth ( 180.0f );
-    /* Ve "Fit to window" módu je zoom slider grayed out (= Fit znamená
-     * vždy fit, žádné zoom násobení). V "1:1" módu funguje 0.5..4x. */
+    ui_toolbar_text ( _("Zoom") );
+    ui_toolbar_item ( );
+    ImGui::SetNextItemWidth ( ui_px ( EVW_ZOOM_W ) );
+    /* v režimu "Fit to window" obraz vyplňuje plochu, zoom se nepoužije; dvojklik vrací 1,00x */
     ImGui::BeginDisabled ( s_strip_state.fit_to_window );
-    ImGui::SliderFloat ( _L("Zoom##evw_strip_zoom"),
-                          &s_strip_state.zoom, 0.5f, 4.0f, "%.2fx" );
+    ui_slider_float ( "##evw_strip_zoom", &s_strip_state.zoom, 0.5f, 4.0f, "%.2fx", 1.0f );
     ImGui::EndDisabled ( );
-    if ( ImGui::IsItemHovered ( ) ) {
-        if ( s_strip_state.fit_to_window ) {
-            ImGui::SetTooltip ( "%s",
-                _("Switch Mode to '1:1' to enable zoom.  In '1:1' you can also Ctrl+wheel over canvas.") );
-        } else {
-            ImGui::SetTooltip ( "%s",
-                _("Zoom 0.5x..4x.  Ctrl+mouse wheel over canvas = zoom in/out.") );
-        }
+    if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled ) ) {
+        evw_tooltip_text ( s_strip_state.fit_to_window
+            ? _("Switch Mode to '1:1' to enable zoom.  In '1:1' you can also Ctrl+wheel over canvas.")
+            : _("Zoom 0.5x..4x.  Ctrl+mouse wheel over canvas = zoom in/out.") );
     }
 
-    ImGui::SameLine ( );
-    /* "Show previous frame" toggle (Commit 12). Při ON render iteruje
-     * eventy z (current, current-1) screens_total a previous frame se
-     * kreslí s alpha/2 (= ghost overlay). Cfg klíč strip_show_prev. */
-    if ( ImGui::Checkbox ( _L("Show previous frame##evw_strip_prev"),
-                            &s_strip_state.show_previous_frame ) ) {
-        s_strip_state.cfg_show_previous_frame =
-            s_strip_state.show_previous_frame ? 1u : 0u;
+    ui_toolbar_item ( );
+    if ( ui_checkbox ( _L("Show previous frame##evw_strip_prev"), &s_strip_state.show_previous_frame ) ) {
+        s_strip_state.cfg_show_previous_frame = s_strip_state.show_previous_frame ? 1u : 0u;
+    }
+    ui_toolbar_item ( );
+    if ( ui_checkbox ( _L("Grid##evw_strip_grid"), &s_strip_state.show_grid ) ) {
+        s_strip_state.cfg_show_grid = s_strip_state.show_grid ? 1u : 0u;
+    }
+    ui_toolbar_item ( );
+    if ( ui_checkbox ( _L("Legend##evw_strip_legend"), &s_strip_state.show_legend ) ) {
+        s_strip_state.cfg_show_legend = s_strip_state.show_legend ? 1u : 0u;
     }
 
-    ImGui::SameLine ( );
-    /* "Grid" toggle - vykreslí jemnou mřížku v logical Strip souřadnicích
-     * (sekundární čáry každých 64 px / 32 sline, primární zvýrazněné
-     * každých 256 px / 128 sline). Default OFF. Cfg klíč strip_grid. */
-    if ( ImGui::Checkbox ( _L("Grid##evw_strip_grid"),
-                            &s_strip_state.show_grid ) ) {
-        s_strip_state.cfg_show_grid =
-            s_strip_state.show_grid ? 1u : 0u;
-    }
+    ui_toolbar_right ( );
+    char info[ 96 ];
+    snprintf ( info, sizeof ( info ), _("Frame: %u  Events drawn: %zu"), (unsigned) current_screen, drawn_count );
+    ui_toolbar_text ( info );
+    ui_toolbar_end ( );
 
-    ImGui::SameLine ( );
-    /* "Legend" toggle - per-kategorie color key + jméno aktivních
-     * kategorií jako collapsible sekce pod canvasem. Default ON.
-     * Cfg klíč strip_legend. */
-    if ( ImGui::Checkbox ( _L("Legend##evw_strip_legend"),
-                            &s_strip_state.show_legend ) ) {
-        s_strip_state.cfg_show_legend =
-            s_strip_state.show_legend ? 1u : 0u;
-    }
-
-    ImGui::SameLine ( );
-    ImGui::Text ( _("Frame: %u  Events drawn: %zu"),
-                  (unsigned) current_screen, drawn_count );
-
-    /* Colors collapsible - per-kategorie ColorEdit3. */
+    /* barvy kategorií (sdílené s podkladem řádků tabulky Log a s histogramem) */
     if ( ImGui::CollapsingHeader ( _L("Strip colors##evw_strip_colors_hdr"),
-                                    s_strip_state.show_colors
-                                       ? ImGuiTreeNodeFlags_DefaultOpen
-                                       : 0 ) ) {
-        /* "Reset" tlačítko = obnoví všechny barvy na default Mesen
-         * scheme (= s_default_category_colors). */
-        if ( ImGui::Button ( _L("Reset to defaults##evw_strip_colors_reset") ) ) {
+                                    s_strip_state.show_colors ? ImGuiTreeNodeFlags_DefaultOpen : 0 ) ) {
+        if ( ui_button ( _L("Reset to defaults##evw_strip_colors_reset"), UI_BUTTON_DEFAULT ) ) {
             for ( int i = 0; i < (int) EVENTLOG_CAT_COUNT; i++ ) {
                 s_strip_state.category_colors[i] = s_default_category_colors[i];
             }
         }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                _("Restore all Strip colors to default Mesen-inspired scheme.") );
-        }
+        ui_tooltip ( _("Restore all Strip colors to default Mesen-inspired scheme.") );
         ImGui::Separator ( );
         ImGui::Columns ( 4, "##evw_strip_color_cols", false );
         for ( int i = 0; i < (int) EVENTLOG_CAT_COUNT; i++ ) {
             const char *name = eventlog_filter_cat_to_name ( (uint8_t) i );
             if ( !name ) name = "?";
 
-            /* ColorEdit3 očekává float[3] - konverze z ImU32 a zpět. */
+            /* ColorEdit3 pracuje s float[3]; převod z ImU32 a zpět */
             ImU32 col_u32 = s_strip_state.category_colors[i];
             float col_f[3];
             col_f[0] = ( ( col_u32       ) & 0xFF ) / 255.0f;
@@ -3459,8 +3637,7 @@ static void evw_render_strip_toolbar ( uint32_t current_screen,
                 if ( r > 255 ) r = 255;
                 if ( g > 255 ) g = 255;
                 if ( b > 255 ) b = 255;
-                s_strip_state.category_colors[i] =
-                    IM_COL32 ( r, g, b, 255 );
+                s_strip_state.category_colors[i] = IM_COL32 ( r, g, b, 255 );
             }
             ImGui::SameLine ( );
             ImGui::TextUnformatted ( name );
@@ -3469,7 +3646,6 @@ static void evw_render_strip_toolbar ( uint32_t current_screen,
         ImGui::Columns ( 1 );
     }
 }
-
 
 /**
  * @brief Hit-test lineárním scanem nad @c s_strip_drawn cache.
@@ -3555,42 +3731,42 @@ static void evw_render_strip_tooltip ( const st_EVENTLOG_EVENT *e,
     char detail[128];
     evw_format_detail ( e, detail, sizeof ( detail ) );
 
-    ImGui::BeginTooltip ( );
+    /* písmo a zalamování se vyjmou před EndTooltip() (UiTooltipScope) */
+    UiTooltipScope tip;
+    if ( !tip ) return;
     if ( from_prev_frame ) {
         ImGui::TextDisabled ( "%s", _("(previous frame)") );
         ImGui::Separator ( );
     }
-    ImGui::Text ( "Pxclk: %llu", (unsigned long long) e->pxclk_total );
-    ImGui::Text ( "Frame: %u  Sline: %u  Px: %u",
-                  (unsigned) e->screens_total,
-                  (unsigned) sline, (unsigned) px );
-    ImGui::Text ( "PC: 0x%04X", (unsigned) e->pc );
+    /* popisky jsou jména sloupců tabulky Log (stejné překlady) */
+    ImGui::Text ( "%s: %llu", _("Pxclk"), (unsigned long long) e->pxclk_total );
+    ImGui::Text ( "%s: %u  %s: %u  %s: %u",
+                  _("Frame"), (unsigned) e->screens_total,
+                  _("Line"), (unsigned) sline, _("Px"), (unsigned) px );
+    ImGui::Text ( "%s: 0x%04X", _("PC"), (unsigned) e->pc );
     ImGui::Separator ( );
-    ImGui::Text ( "Cat: %s", cat_name );
+    ImGui::Text ( "%s: %s", _("Category"), cat_name );
     /* Krátká zkratka + plný popis v závorkách - kontext pro uživatele,
      * který si zatím nepamatuje všechny zkratky. */
     if ( strcmp ( sub_label, sub_full ) == 0 ) {
-        ImGui::Text ( "Sub: %s", sub_label );
+        ImGui::Text ( "%s: %s", _("Sub"), sub_label );
     } else {
-        ImGui::Text ( "Sub: %s  (%s)", sub_label, sub_full );
+        ImGui::Text ( "%s: %s  (%s)", _("Sub"), sub_label, sub_full );
     }
     ImGui::Separator ( );
     ImGui::TextUnformatted ( detail );
-    ImGui::EndTooltip ( );
 }
 
 
 /**
- * @brief Context popup pro pravý klik na bod ve Strip tabu.
+ * @brief Kontextová nabídka bodu na záložce Strip.
  *
- * Položky shodné s Log tabem + 1 navíc ("Show in Log tab"):
- *   - "Pause emu + show in disasm" - kombinovaná pause + disasm focus.
- *   - "Pause emu here" - jen pause.
- *   - "Show in Log tab" - cross-tab switch + scroll na řádek.
- *   - "Copy event to clipboard" - textový dump (= shodný formát s Log tab).
+ * Položky: "Pause emu + show in disasm", "Pause emu here", "Bookmark this
+ * event" / "Remove bookmark", "Show in Log tab" (vybere událost v tabulce
+ * Log, posune na ni a přepne záložku), "Copy event".
  *
- * @param e          Event pod popupem (nesmí být @c NULL).
- * @param event_idx  Index v ringu (= cíl scrollu při "Show in Log tab").
+ * @param e         Událost bodu; NULL = nic.
+ * @param event_idx Index události v ringu v tomto snímku.
  */
 static void evw_render_strip_popup ( const st_EVENTLOG_EVENT *e,
                                        size_t event_idx )
@@ -3607,7 +3783,7 @@ static void evw_render_strip_popup ( const st_EVENTLOG_EVENT *e,
 
         ImGui::Separator ( );
 
-        /* Bookmark toggle (Commit 14) - label podle aktuálního stavu. */
+        /* popisek podle toho, zda událost záložku má */
         {
             const bool is_bm = evw_bookmark_contains (
                 e->screens_total, e->pxclk_in_screen );
@@ -3627,36 +3803,18 @@ static void evw_render_strip_popup ( const st_EVENTLOG_EVENT *e,
         ImGui::Separator ( );
 
         if ( ImGui::MenuItem ( _L("Show in Log tab##evw_strip_ctx_log") ) ) {
-            s_state.want_switch_tab   = 0;            /* 0 = Log */
-            s_state.want_scroll_to_idx = (int64_t) event_idx;
-            s_state.selected_idx       = (int64_t) event_idx;
+            evw_show_in_log ( evw_index_to_seq ( event_idx, s_ring.end_seq, s_ring.count ) );
         }
 
         ImGui::Separator ( );
 
-        if ( ImGui::MenuItem ( _L("Copy event##evw_strip_ctx_copy") ) ) {
-            const char *cat_name = eventlog_filter_cat_to_name ( e->category );
-            if ( !cat_name ) cat_name = "?";
-            char detail[128];
-            evw_format_detail ( e, detail, sizeof ( detail ) );
-            uint32_t sline = 0, px = 0;
-            evw_decode_raster ( e->pxclk_in_screen, &sline, &px );
-            char dump[256];
-            snprintf ( dump, sizeof ( dump ),
-                       "frame=%u pxclk=%llu sline=%u px=%u pc=0x%04X "
-                       "cat=%s sub=%u %s",
-                       (unsigned) e->screens_total,
-                       (unsigned long long) e->pxclk_total,
-                       (unsigned) sline, (unsigned) px,
-                       (unsigned) e->pc, cat_name,
-                       (unsigned) e->subtype, detail );
-            ImGui::SetClipboardText ( dump );
+        if ( ImGui::MenuItem ( _L("Copy event##evw_ctx_copy") ) ) {
+            evw_copy_event ( e );
         }
 
         ImGui::EndPopup ( );
     }
 }
-
 
 /**
  * @brief Vykreslí overlay - bílý obrys viditelné display area + šedý obrys
@@ -3852,13 +4010,13 @@ static void evw_render_strip_scanline_cursor ( ImDrawList *dl,
                (unsigned) sline, (unsigned) px );
 
     const ImVec2 text_size = ImGui::CalcTextSize ( label );
-    float lx = cx + 4.0f;
-    float ly = cy + 2.0f;
+    float lx = cx + ui_px(2.0f);
+    float ly = cy + ui_px(1.0f);
     if ( lx + text_size.x > canvas_origin.x + sx_full ) {
-        lx = cx - text_size.x - 4.0f;
+        lx = cx - text_size.x - ui_px(2.0f);
     }
     if ( ly + text_size.y > canvas_origin.y + sy_full ) {
-        ly = cy - text_size.y - 2.0f;
+        ly = cy - text_size.y - ui_px(1.0f);
     }
     /* Stín pro čitelnost nad tmavým + barevným pozadím. */
     dl->AddText ( ImVec2 ( lx + 1.0f, ly + 1.0f ),
@@ -3905,12 +4063,12 @@ static void evw_render_strip_legend ( void )
     const int n_size_rows = (int) ( sizeof ( size_legend ) / sizeof ( size_legend[0] ) );
     for ( int s = 0; s < n_size_rows; s++ ) {
         ImVec2 p = ImGui::GetCursorScreenPos ( );
-        float cx = p.x + 8.0f;
+        float cx = p.x + ui_px(5.0f);
         float cy = p.y + text_h * 0.5f;
         dl->AddCircleFilled ( ImVec2 ( cx, cy ),
                                size_legend[s].radius,
                                IM_COL32 ( 220, 220, 220, 255 ) );
-        ImGui::Dummy ( ImVec2 ( 20.0f, text_h ) );
+        ImGui::Dummy ( ImVec2 ( ui_px(11.0f), text_h ) );
         ImGui::SameLine ( );
         ImGui::Text ( "%s - %s", _( size_legend[s].label ),
                                    _( size_legend[s].cats ) );
@@ -3934,12 +4092,12 @@ static void evw_render_strip_legend ( void )
          * bod této kategorie na Stripu". */
         const float radius = evw_subtype_radius ( (uint8_t) i, 0u );
         ImVec2 p = ImGui::GetCursorScreenPos ( );
-        float cx = p.x + 8.0f;
+        float cx = p.x + ui_px(5.0f);
         float cy = p.y + text_h * 0.5f;
         dl->AddCircleFilled ( ImVec2 ( cx, cy ), radius,
                                s_strip_state.category_colors[i] );
 
-        ImGui::Dummy ( ImVec2 ( 20.0f, text_h ) );
+        ImGui::Dummy ( ImVec2 ( ui_px(11.0f), text_h ) );
         ImGui::SameLine ( );
         ImGui::TextUnformatted ( name );
 
@@ -4356,9 +4514,149 @@ static uint32_t evw_get_current_screen ( void )
     return max_screen;
 }
 
+
 /* ===========================================================================
- *  Public API
+ *  Záložka Recording
  * =========================================================================== */
+
+/**
+ * @brief Tělo záložky Recording: režim, kapacita ringu a zaznamenávané kategorie.
+ *
+ * Mode je totéž kombo jako v liště okna. Capacity se píše do pole a platí
+ * až po Apply (změna zahodí zaznamenané události; nad neprázdným ringem se
+ * okno zeptá). Zaškrtávátka kategorií mění masku ZÁZNAMU v jádře: událost
+ * nezaškrtnuté kategorie se vůbec nezapíše (a táž maska ji skrývá i mezi
+ * už zaznamenanými). Skrýt kategorii bez zastavení jejího záznamu jde jen
+ * filtrem `!cat:`.
+ *
+ * Vedlejší efekty: příkazy fronty dbgapi (režim, kapacita, maska).
+ */
+static void evw_render_recording_tab ( void )
+{
+    if ( s_state.pending_capacity < 0 ) s_state.pending_capacity = (int) g_eventlog_config.capacity;
+
+    const char *labels[] = { _("Mode"), _("Capacity") };
+    if ( !ui_form_begin ( "evw_recording", labels, (int) ( sizeof ( labels ) / sizeof ( labels[0] ) ) ) ) return;
+
+    ui_form_section ( _("Mode and capacity") );
+    ui_form_row ( _("Mode") );
+    ImGui::SetNextItemWidth ( evw_mode_combo_width ( ) );
+    evw_render_mode_combo ( "##evw_rec_mode" );
+
+    ui_form_row ( _("Capacity") );
+    ImGui::SetNextItemWidth ( ui_px ( EVW_CAPACITY_W ) );
+    ImGui::InputInt ( "##evw_cap", &s_state.pending_capacity, 0, 0 );
+    if ( !ImGui::IsItemActive ( ) ) {
+        /* rozsah se hlídá až po dopsání, aby šlo číslo psát po číslicích */
+        if ( s_state.pending_capacity < (int) EVENTLOG_MIN_CAPACITY ) s_state.pending_capacity = (int) EVENTLOG_MIN_CAPACITY;
+        if ( s_state.pending_capacity > (int) EVENTLOG_MAX_CAPACITY ) s_state.pending_capacity = (int) EVENTLOG_MAX_CAPACITY;
+    }
+    ImGui::SameLine ( 0.0f, ui_px ( UI_ROW_GAP ) );
+    const bool cap_changed = ( (unsigned) s_state.pending_capacity != g_eventlog_config.capacity );
+    ImGui::BeginDisabled ( !cap_changed );
+    if ( ui_button ( _L("Apply##evw_cap_apply"), UI_BUTTON_DEFAULT ) ) {
+        if ( eventlog_get_count ( ) > 0 ) s_state.confirm_capacity = true;
+        else evw_ring_set_capacity ( );
+    }
+    ImGui::EndDisabled ( );
+    {
+        char hint[ 200 ];
+        snprintf ( hint, sizeof ( hint ), _("%u to %u events. Applying a new capacity discards the recorded events."),
+                   (unsigned) EVENTLOG_MIN_CAPACITY, (unsigned) EVENTLOG_MAX_CAPACITY );
+        ui_form_hint ( hint );
+    }
+
+    ui_form_section ( _("Recorded categories") );
+    ui_form_row_wide ( );
+    ImGui::AlignTextToFramePadding ( );
+    ImGui::TextUnformatted ( _("Unchecked categories are not recorded at all.") );
+    const uint64_t mask = g_eventlog_active_mask;
+    ImGui::SameLine ( 0.0f, ui_px ( UI_GROUP_GAP ) );
+    if ( ui_button ( _L("All##evw_cat_all"), UI_BUTTON_DEFAULT ) ) evw_set_category_mask ( mask | EVW_ALL_CATEGORIES );
+    ImGui::SameLine ( 0.0f, ui_px ( UI_ROW_GAP ) );
+    if ( ui_button ( _L("None##evw_cat_none"), UI_BUTTON_DEFAULT ) ) evw_set_category_mask ( mask & ~EVW_ALL_CATEGORIES );
+
+    ui_form_row_wide ( );
+    if ( ImGui::BeginTable ( "##evw_cat_grid", EVW_CATEGORY_COLUMNS, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings ) ) {
+        for ( int i = 0; i < (int) EVENTLOG_CAT_COUNT; i++ ) {
+            const char *name = eventlog_filter_cat_to_name ( (uint8_t) i );
+            if ( !name ) name = "?";
+            ImGui::TableNextColumn ( );
+            bool on = ( mask & ( UINT64_C(1) << i ) ) != 0;
+            char id[ 64 ];
+            /* jméno kategorie je slovo jazyka filtru (cat:jméno), nepřekládá se */
+            snprintf ( id, sizeof ( id ), "%s##evw_cat_%d", name, i );
+            if ( ui_checkbox ( id, &on ) ) {
+                evw_set_category_mask ( on ? ( mask | ( UINT64_C(1) << i ) ) : ( mask & ~( UINT64_C(1) << i ) ) );
+            }
+            if ( i == 0 ) ui_test_mark ( "evw.cat0" );
+        }
+        ImGui::EndTable ( );
+    }
+
+    ui_form_end ( );
+}
+
+
+/* ===========================================================================
+ *  Veřejné API
+ * =========================================================================== */
+
+/** @brief Vybraný bod záložky Strip jako pořadové číslo (kreslení plátna pracuje s indexem tohoto snímku). */
+static uint64_t s_strip_selected_seq = EVW_SEQ_NONE;
+/** @brief Bod záložky Strip, pro který je otevřená kontextová nabídka, jako pořadové číslo. */
+static uint64_t s_strip_popup_seq = EVW_SEQ_NONE;
+/** @brief Záložka zvolená v naposledy vykresleném snímku okna (en_EVW_TAB). */
+static int s_active_tab = EVW_TAB_LOG;
+
+
+/**
+ * @brief Vykreslí záložku Strip s výběrem drženým mezi snímky v pořadových číslech.
+ *
+ * evw_render_strip_tab() pracuje s indexy ringu platnými jen v jednom
+ * snímku (s_strip_state.selected_idx, popup_idx). Před kreslením se do
+ * nich převedou uložená pořadová čísla a po kreslení zpět, takže výběr
+ * po zaplnění ringu nepřeskakuje na jiné události.
+ */
+static void evw_render_strip_tab_stable ( void )
+{
+    s_strip_state.selected_idx = evw_seq_to_index ( s_strip_selected_seq, s_ring.end_seq, s_ring.count );
+    s_strip_state.popup_idx = evw_seq_to_index ( s_strip_popup_seq, s_ring.end_seq, s_ring.count );
+    evw_render_strip_tab ( );
+    s_strip_selected_seq = ( s_strip_state.selected_idx >= 0 )
+        ? evw_index_to_seq ( (size_t) s_strip_state.selected_idx, s_ring.end_seq, s_ring.count ) : EVW_SEQ_NONE;
+    s_strip_popup_seq = ( s_strip_state.popup_idx >= 0 )
+        ? evw_index_to_seq ( (size_t) s_strip_state.popup_idx, s_ring.end_seq, s_ring.count ) : EVW_SEQ_NONE;
+}
+
+
+/**
+ * @brief Převezme hodnoty z konfigurace do živého stavu okna (jednou, při prvním vykreslení).
+ *
+ * Nastaví filtru šíři řádku (VIDEO_SCREEN_WIDTH), zkopíruje uložený text
+ * filtru a volby Follow, Color Rows, Group By a Heatmap.
+ */
+static void evw_apply_cfg_once ( void )
+{
+    if ( s_screen_width_initialized ) return;
+    eventlog_filter_set_screen_width ( (uint32_t) VIDEO_SCREEN_WIDTH );
+    s_screen_width_initialized = true;
+    if ( s_state.cfg_filter_text && s_state.cfg_filter_text[0] ) {
+        g_strlcpy ( s_state.filter_text, s_state.cfg_filter_text, sizeof ( s_state.filter_text ) );
+    }
+    s_state.filter_dirty = true;
+    s_state.follow_tail = ( s_state.cfg_follow_tail != 0u );
+    s_state.row_coloring = ( s_state.cfg_row_coloring != 0u );
+    {
+        unsigned gb = s_state.cfg_group_by;
+        if ( gb >= (unsigned) EVW_GROUP_COUNT ) gb = EVW_GROUP_NONE;
+        s_state.group_by = (int) gb;
+    }
+    s_state.heatmap_enabled = ( s_state.cfg_heatmap_enabled != 0u );
+    s_state.selected_seq = EVW_SEQ_NONE;
+    s_state.want_scroll_seq = EVW_SEQ_NONE;
+}
+
 
 extern "C" void event_viewer_window_request_focus ( void )
 {
@@ -4370,7 +4668,18 @@ extern "C" void event_viewer_window_render ( bool *p_open )
 {
     if ( !p_open ) return;
 
-    /* Open / close edge detekce - lifecycle do eventlog. */
+    /* Viditelnost z INI jednou za běh: hodnotu načte debugger_init() na
+     * vlákně emulátoru až po iface_init(), a proto ji uplatní až první
+     * snímek po inicializaci debuggeru (volající je v bloku
+     * debugger_is_initialized()). Jen otevírá; hrana níže pak ohlásí
+     * otevření jádru jako u otevření z nabídky. */
+    if ( !s_persisted_applied ) {
+        s_persisted_applied = true;
+        if ( s_state.cfg_window_open != 0u ) *p_open = true;
+    }
+
+    /* Hrana otevření a zavření: ohlásit jádru (režim "While window is open"). */
+    const bool opened_now = *p_open && !s_prev_open;
     if ( *p_open != s_prev_open ) {
         eventlog_notify_window_open ( *p_open ? 1 : 0 );
         s_prev_open = *p_open;
@@ -4379,76 +4688,33 @@ extern "C" void event_viewer_window_render ( bool *p_open )
 
     if ( !*p_open ) return;
 
-    /* Inicializace Strip state (= category_colors[] defaulty) i pokud
-     * user otevře jen Log tab. Bez tohoto by row coloring v Log tabu
-     * tintoval s nulovými (transparentními) barvami. Idempotentní guard
-     * uvnitř. */
+    /* Barvy kategorií jsou potřeba i pro tabulku Log a histogram, ne jen pro záložku Strip. */
     evw_init_strip_state_once ( );
 
-    /* První render po open - sync filter handle z perzistovaného textu
-     * + nastav screen width. */
-    if ( !s_screen_width_initialized ) {
-        /* VIDEO_SCREEN_WIDTH = total pxclk/scanline včetně blanking
-         * (= compile-time per-arch konstanta, MZ-800 PAL 1136). */
-        eventlog_filter_set_screen_width ( (uint32_t) VIDEO_SCREEN_WIDTH );
-        s_screen_width_initialized = true;
-        /* Pokud cfg propagate naplnil cfg_filter_text, zkopíruj do live
-         * bufferu a parsuj (jednou). */
-        if ( s_state.cfg_filter_text && s_state.cfg_filter_text[0] ) {
-            g_strlcpy ( s_state.filter_text, s_state.cfg_filter_text,
-                        sizeof ( s_state.filter_text ) );
-        }
-        s_state.filter_dirty = true;
-        /* Propagace cfg_follow_tail -> live follow_tail. Pokud cfg
-         * propagate proběhl, hodnota odpovídá uložené konfiguraci;
-         * jinak zůstává default 1 z register_persistence. Při close+open
-         * (= subsequent open) tento blok běží jen jednou (init guard),
-         * takže user zachovaný follow_tail po manuálním vypnutí
-         * NEztratí. Per zadání: "Pokud Events okno se zavře a znovu
-         * otevře -> vrátí se na default ON" - explicit reset níže. */
-        s_state.follow_tail = ( s_state.cfg_follow_tail != 0u );
-        s_state.row_coloring = ( s_state.cfg_row_coloring != 0u );
-        /* group_by propagace cfg -> live (Vlna 4 Commit 27). Clamp na
-         * platný rozsah (= ochrana proti out-of-range cfg hodnotě). */
-        {
-            unsigned gb = s_state.cfg_group_by;
-            if ( gb >= (unsigned) EVW_GROUP_COUNT ) gb = EVW_GROUP_NONE;
-            s_state.group_by = (int) gb;
-        }
-        /* heatmap_enabled propagace cfg -> live (Vlna 4 Commit 28). */
-        s_state.heatmap_enabled = ( s_state.cfg_heatmap_enabled != 0u );
-        /* selected_idx reset při čerstvém otevření okna. */
-        s_state.selected_idx = -1;
+    const bool first_render = !s_screen_width_initialized;
+    evw_apply_cfg_once ( );
+
+    /* Znovuotevření okna za běhu programu: Follow zapnout a výběr zrušit
+     * (okno zavřené po kliknutí na řádek by jinak po otevření stálo se
+     * starým výběrem a vypnutým Follow). První otevření po startu bere
+     * volbu Follow z konfigurace. */
+    if ( opened_now && !first_render ) {
+        s_state.selected_seq = EVW_SEQ_NONE;
+        s_state.want_scroll_seq = EVW_SEQ_NONE;
+        /* ve skupinách Follow nemá smysl (evw_set_group_by()) */
+        s_state.follow_tail = ( s_state.group_by == EVW_GROUP_NONE );
     }
 
-    /* Reset selected_idx + obnov default follow_tail při close->open
-     * transition (= druhé a další otevření okna v rámci běhu emu).
-     * Persistovaný follow_tail v cfg odpovídá uživatelově poslední
-     * volbě ze session - zadání ale říká "při znovuotevření default
-     * ON". Per spec: ON unless explicit toggle. Implementace volí
-     * návrat na ON aby user neměl "překvapivě OFF follow_tail po
-     * zavření okna z předchozí click-pause akce". */
-    if ( *p_open && !s_prev_open ) {
-        s_state.selected_idx = -1;
-        s_state.follow_tail = true;
-        s_state.cfg_follow_tail = 1u;
-    }
-
-    /* Cross-window focus request - pattern shodný s memmap_window. */
     if ( s_focus_pending ) {
         ImGui::SetNextWindowFocus ( );
     }
 
-    /* Default size jen při prvním renderu - imgui.ini layout dál spravuje. */
-    auto_layout_first_use_portrait ( "Events", 720.0f, 600.0f );
-
-    /* Stable ID s ###suffix (= dynamic title ready, viz memory note
-     * "ImGui stable ID je ###suffix"). Window title je překládán přes
-     * _L() na úrovni ID; ImGui interně ID hashuje z části za "###". */
-    if ( !ImGui::Begin ( _L("Events###event_viewer_window"), p_open, ImGuiWindowFlags_NoCollapse ) ) {
-        ImGui::End ( );
-        /* X tlačítko v titlebaru mohlo nastavit *p_open = false i při
-         * collapsed okně - lifecycle dolů. */
+    const st_UI_WINDOW_SPEC spec = { _("Events###event_viewer_window"), "event_viewer_window", EVW_WIN_W, EVW_WIN_H,
+                                     EVW_WIN_MIN_W, EVW_WIN_MIN_H, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_MenuBar,
+                                     UI_WINDOW_PLACE_PORTRAIT, UI_WINDOW_KIND_TOOL };
+    if ( !ui_window_begin ( &spec, p_open ) ) {
+        ui_window_end ( );
+        /* křížek v titulku mohl okno zavřít i ve sbaleném stavu */
         if ( !*p_open && s_prev_open ) {
             eventlog_notify_window_open ( 0 );
             s_prev_open = false;
@@ -4457,8 +4723,7 @@ extern "C" void event_viewer_window_render ( bool *p_open )
         return;
     }
 
-    /* Krok 2 cross-window focus: po Begin víme do kterého platform
-     * viewportu okno patří. V multi-viewport módu raise OS-level okno. */
+    /* Žádost o fokus z jiného okna: okno nástroje má vlastní okno systému, které je třeba zvednout. */
     if ( s_focus_pending ) {
         ImGuiViewport *vp      = ImGui::GetWindowViewport ( );
         ImGuiViewport *main_vp = ImGui::GetMainViewport ( );
@@ -4470,125 +4735,158 @@ extern "C" void event_viewer_window_render ( bool *p_open )
         s_focus_pending = false;
     }
 
-    /* Hotkey F (= Follow tail toggle) je řešen na konci render funkce
-     * (po EndTabBar) - viz tam. */
+    evw_view_update ( );
 
-    /* ---- Toolbar -------------------------------------------------------- */
-    evw_render_mode_combo ( );
-    ImGui::SameLine ( );
-    evw_render_capacity_controls ( );
-    ImGui::SameLine ( );
-    /* Vlna 4 Commit 29 - Export/Import binárního dumpu ringu. */
-    evw_render_export_import_controls ( );
-    ImGui::SameLine ( );
-    /* Toast po Export/Import operaci (4 s decay). */
-    evw_render_io_toast ( );
-    ImGui::SameLine ( );
-    evw_render_follow_tail_toggle ( );
+    evw_render_menubar ( );
+    evw_render_toolbar ( );
 
-    evw_render_categories_section ( );
-    evw_render_quick_filters ( );
-    ImGui::SameLine ( );
-    evw_render_saved_presets ( );
-    ImGui::SameLine ( );
-    evw_render_bookmark_controls ( );
-    evw_render_filter_row ( );
+    /* Záložky; značka u jména říká, že na záložce je zapnuté něco, co platí i jinde. */
+    const char *tab_labels[EVW_TAB_COUNT] = {
+        _L("Log###evw_tab_log"), _L("Strip###evw_tab_strip"), _L("Triggers##evw_tab_triggers"), _L("Recording##evw_tab_recording")
+    };
+    en_UI_TAB_MARK tab_marks[EVW_TAB_COUNT] = { UI_TAB_MARK_NONE, UI_TAB_MARK_NONE, UI_TAB_MARK_NONE, UI_TAB_MARK_NONE };
+    if ( evw_any_trigger_armed ( ) ) tab_marks[EVW_TAB_TRIGGERS] = UI_TAB_MARK_ACCENT;
+    if ( ( g_eventlog_active_mask & EVW_ALL_CATEGORIES ) != EVW_ALL_CATEGORIES ) tab_marks[EVW_TAB_RECORDING] = UI_TAB_MARK_ACCENT;
+    const int tab = ui_tabs_bar_marked ( EVW_TABS_ID, tab_labels, EVW_TAB_COUNT, tab_marks );
+    s_active_tab = tab;
 
-    /* Pause-on-match trigger řádek (Commit 19) - samostatný sub-řádek
-     * pod hlavním filter textboxem. Killer feature Vlny 3 - stream-level
-     * BP přes filter expression. */
-    evw_render_pause_trigger_row ( );
-
-    /* Auto-mark on match trigger řádek (Commit 20) - druhý stream
-     * trigger, místo pauznutí generuje synthetic USER_MARK event s
-     * uživatelským jménem (= Strip canvas markery). */
-    evw_render_automark_trigger_row ( );
-
-    /* Popupy saved presets (Save / Replace / Delete) - vykreslí se vždy,
-     * vlastní zobrazení řídí OpenPopup() v evw_render_saved_presets. */
-    evw_render_saved_presets_popups ( );
-
-    ImGui::Separator ( );
-
-    /* ---- TabBar -------------------------------------------------------- */
-    if ( ImGui::BeginTabBar ( "###evw_tabbar" ) ) {
-        /* Cross-tab switch request (= "Show in Log tab" ze Strip popupu
-         * nastaví want_switch_tab=0). Flag se konzumuje jednorázově. */
-        ImGuiTabItemFlags log_flags = 0;
-        if ( s_state.want_switch_tab == 0 ) {
-            log_flags |= ImGuiTabItemFlags_SetSelected;
-            s_state.want_switch_tab = -1;
+    if ( ImGui::BeginChild ( "##evw_body", ImVec2 ( 0.0f, -ui_statusline_height ( ) ) ) ) {
+        switch ( tab ) {
+            case EVW_TAB_STRIP:     evw_render_strip_tab_stable ( ); break;
+            case EVW_TAB_TRIGGERS:  evw_render_triggers_tab ( ); break;
+            case EVW_TAB_RECORDING: evw_render_recording_tab ( ); break;
+            case EVW_TAB_LOG:
+            default:                evw_render_log_tab ( ); break;
         }
-        if ( ImGui::BeginTabItem ( _L("Log###evw_tab_log"), NULL, log_flags ) ) {
-            evw_render_log_tab ( );
-            ImGui::EndTabItem ( );
-        }
-
-        ImGuiTabItemFlags strip_flags = 0;
-        if ( s_state.want_switch_tab == 1 ) {
-            strip_flags |= ImGuiTabItemFlags_SetSelected;
-            s_state.want_switch_tab = -1;
-        }
-        if ( ImGui::BeginTabItem ( _L("Strip###evw_tab_strip"), NULL,
-                                    strip_flags ) ) {
-            evw_render_strip_tab ( );
-            ImGui::EndTabItem ( );
-        }
-        ImGui::EndTabBar ( );
     }
+    ImGui::EndChild ( );
 
-    /* Hotkey Alt+P = pause toggle. Propagujeme na úrovni Events okna
-     * (= funguje v obou tabech Log + Strip, dokud má okno focus). Globální
-     * Alt+P binding v topmenu.cpp je RouteFocused-only - když má focus
-     * Events okno, topmenu shortcut se nedostane. Duplikace tady zajistí
-     * konzistentní UX. F hotkey (= Follow tail toggle) viz níže. */
+    evw_render_statusline ( );
+    evw_render_modals ( );
+
+    /* Alt+P = přepnutí pauzy (na všech záložkách). Vlastní zkratka okna má
+     * přednost: klávesa se zamkne, aby ji globální zkratky v rámu okna
+     * (ui_window_end()) nevykonaly podruhé. */
     if ( ImGui::Shortcut ( ImGuiMod_Alt | ImGuiKey_P,
                             ImGuiInputFlags_RouteFocused ) ) {
         dbg_ui_pause_toggle ( );
+        ui_window_key_consume ( ImGuiKey_P );
     }
 
-    /* Hotkey Ctrl+B = next bookmark, Ctrl+Shift+B = prev bookmark
-     * (Commit 14). RouteFocused = aktivní jen když má Events okno
-     * focus (= žádný globální clash). Test Ctrl+Shift+B PŘED Ctrl+B,
-     * jinak by Ctrl+B match na Ctrl+Shift+B (= Shift v ImGui jako
-     * další modifier neblokuje base match). */
+    /* Ctrl+B = další záložka události, Ctrl+Shift+B = předchozí (jen při
+     * fokusu okna). Kombinace se Shift se zkouší první. */
     if ( ImGui::Shortcut ( ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_B,
                             ImGuiInputFlags_RouteFocused ) ) {
-        const int idx = evw_bookmark_find_event_idx ( -1 );
-        if ( idx >= 0 ) {
-            s_state.selected_idx       = (int64_t) idx;
-            s_state.want_scroll_to_idx = (int64_t) idx;
-            s_state.follow_tail        = false;
-            s_state.cfg_follow_tail    = 0u;
-        }
+        (void) evw_bookmark_jump ( -1 );
     } else if ( ImGui::Shortcut ( ImGuiMod_Ctrl | ImGuiKey_B,
                                     ImGuiInputFlags_RouteFocused ) ) {
-        const int idx = evw_bookmark_find_event_idx ( +1 );
-        if ( idx >= 0 ) {
-            s_state.selected_idx       = (int64_t) idx;
-            s_state.want_scroll_to_idx = (int64_t) idx;
-            s_state.follow_tail        = false;
-            s_state.cfg_follow_tail    = 0u;
-        }
+        (void) evw_bookmark_jump ( +1 );
     }
 
-    /* Hotkey F = Follow tail toggle. Guard !IsAnyItemActive() zabrání
-     * toggle při psaní 'f' do filter textboxu. */
+    /* F = přepnutí Follow; ne při psaní do pole a ne, když je nad oknem otevřený modál nebo nabídka. */
     if ( !ImGui::IsAnyItemActive ( )
-         && ImGui::IsWindowFocused ( ImGuiFocusedFlags_RootAndChildWindows )
+         && ImGui::IsWindowFocused ( ImGuiFocusedFlags_RootAndChildWindows | ImGuiFocusedFlags_NoPopupHierarchy )
          && ImGui::IsKeyPressed ( ImGuiKey_F, false ) ) {
         s_state.follow_tail = !s_state.follow_tail;
-        s_state.cfg_follow_tail = s_state.follow_tail ? 1u : 0u;
     }
 
-    ImGui::End ( );
+    /* zrcadlo volby Follow pro konfiguraci (mění ji přepínač, klávesa, odrolování i skoky) */
+    s_state.cfg_follow_tail = s_state.follow_tail ? 1u : 0u;
 
-    /* X tlačítko v titulbaru - po End. Sync cfg_window_open + lifecycle. */
+    ui_window_end ( );
+
+    /* křížek v titulku */
     if ( !*p_open && s_prev_open ) {
         eventlog_notify_window_open ( 0 );
         s_prev_open = false;
         s_state.cfg_window_open = 0u;
     }
+}
+
+
+/* ===========================================================================
+ *  Rozhraní pro testy (tests/ui/test_d9b_events.cpp)
+ * =========================================================================== */
+
+extern "C" bool event_viewer_window_test_follow ( void )
+{
+    return s_state.follow_tail;
+}
+
+extern "C" long long event_viewer_window_test_selected_payload ( void )
+{
+    const st_EVENTLOG_EVENT *e = evw_event_by_seq ( s_state.selected_seq );
+    return e ? (long long) e->payload : -1;
+}
+
+extern "C" size_t event_viewer_window_test_shown ( void )
+{
+    return s_view.rows.size ( );
+}
+
+extern "C" size_t event_viewer_window_test_bookmarks ( void )
+{
+    return evw_bookmark_count ( );
+}
+
+extern "C" const char *event_viewer_window_test_filter ( void )
+{
+    return s_state.filter_text;
+}
+
+extern "C" const char *event_viewer_window_test_status ( void )
+{
+    return s_state.status;
+}
+
+extern "C" int event_viewer_window_test_group_by ( void )
+{
+    return s_state.group_by;
+}
+
+extern "C" size_t event_viewer_window_test_group_count ( void )
+{
+    return evw_groups_nonempty ( );
+}
+
+extern "C" int event_viewer_window_test_tab ( void )
+{
+    return s_active_tab;
+}
+
+extern "C" void event_viewer_window_test_reset ( void )
+{
+    if ( s_state.filter_handle ) eventlog_filter_free ( s_state.filter_handle );
+    char *cfg_filter = s_state.cfg_filter_text;
+    s_state = st_EVW_STATE ( );
+    s_state.cfg_filter_text = cfg_filter;
+    s_state.cfg_follow_tail = 1u;
+    s_state.follow_tail = true;
+    s_state.cfg_row_coloring = 1u;
+    s_state.row_coloring = true;
+    s_state.selected_seq = EVW_SEQ_NONE;
+    s_state.want_scroll_seq = EVW_SEQ_NONE;
+    s_state.pending_capacity = -1;
+    s_prev_open = false;
+    s_persisted_applied = false;
+    s_focus_pending = false;
+    s_screen_width_initialized = false;
+    s_ring = st_EVW_RING_POS ( );
+    s_view = st_EVW_VIEW ( );
+    s_groups = st_EVW_GROUPS ( );
+    s_heatmap_valid = false;
+    s_bookmarks.clear ( );
+    s_bookmark_gen++;
+    s_pause_trigger = st_EVW_PAUSE_TRIGGER ( );
+    s_automark_trigger = st_EVW_AUTOMARK_TRIGGER ( );
+    s_strip_selected_seq = EVW_SEQ_NONE;
+    s_strip_popup_seq = EVW_SEQ_NONE;
+    s_row_ctx_seq = EVW_SEQ_NONE;
+    s_row_ctx_request = false;
+    s_active_tab = EVW_TAB_LOG;
+    s_saved_presets.clear ( );
+    s_saved_preset_active = -1;
+    ui_tabs_request_select ( EVW_TABS_ID, EVW_TAB_LOG );
 }
 
 /* ===========================================================================
@@ -4643,8 +4941,10 @@ extern "C" void event_viewer_window_register_persistence ( void *cmod_void )
      * cfg_follow_tail). */
     s_state.cfg_group_by = 0u;
     s_state.group_by = EVW_GROUP_NONE;
+    /* CFGENTYPE_UNSIGNED bere výchozí hodnotu, minimum a maximum. */
     elm = cfgmodule_register_new_element ( cmod, (char *) "group_by",
-                                            CFGENTYPE_UNSIGNED, 0 );
+                                            CFGENTYPE_UNSIGNED, 0, 0,
+                                            (int) EVW_GROUP_COUNT - 1 );
     cfgelement_set_handlers ( elm,
                               (void *) &s_state.cfg_group_by,
                               (void *) &s_state.cfg_group_by );
@@ -4694,22 +4994,20 @@ extern "C" void event_viewer_window_register_persistence ( void *cmod_void )
                               (void *) &s_strip_state.cfg_show_legend,
                               (void *) &s_strip_state.cfg_show_legend );
 
-    /* Init selected_idx -> "žádný výběr". */
-    s_state.selected_idx = -1;
-
-    /* Cross-tab request flagy - default "nic neaktivní". */
-    s_state.want_switch_tab    = -1;
-    s_state.want_scroll_to_idx = -1;
+    /* žádný výběr, žádná žádost o posun, kapacita se převezme z jádra při prvním zobrazení záložky Recording */
+    s_state.selected_seq = EVW_SEQ_NONE;
+    s_state.want_scroll_seq = EVW_SEQ_NONE;
+    s_state.pending_capacity = -1;
 }
 
 
 extern "C" void event_viewer_window_apply_persisted ( void )
 {
     if ( !g_gui ) return;
-    g_gui->showEventViewerWindow = ( s_state.cfg_window_open != 0 );
-    /* Pokud okno startuje otevřené, nastav s_prev_open=false (default)
-     * tak, aby první render edge detekoval open transition a zavolal
-     * eventlog_notify_window_open(1). */
+    /* jen otevírá: okno, které je už otevřené, nezavře; s_prev_open zůstává
+     * false, takže hranu otevření (eventlog_notify_window_open(1)) ohlásí
+     * první render */
+    if ( s_state.cfg_window_open != 0 ) g_gui->showEventViewerWindow = true;
 }
 
 

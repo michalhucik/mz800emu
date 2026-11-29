@@ -3,6 +3,7 @@
  * @brief Dialog pro načtení snapshotu — ImGuiFileDialog s náhledem
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include <stdio.h>
 #include <string.h>
@@ -166,8 +167,8 @@ static void Snapshot_InfoPane(const char *vFilter, IGFD::UserDatas vUserDatas, b
         float img_height = img_width / aspect;
 
         /* Omezit výšku */
-        if (img_height > 200.0f) {
-            img_height = 200.0f;
+        if (img_height > ui_px(114.0f)) {
+            img_height = ui_px(114.0f);
             img_width = img_height * aspect;
         }
 
@@ -232,7 +233,7 @@ static void snapshot_load_open_file_dialog(void)
                    ImGuiFileDialogFlags_CaseInsensitiveExtentionFiltering |
                    ImGuiFileDialogFlags_ReadOnlyFileNameField;
     config.sidePane = Snapshot_InfoPane;
-    config.sidePaneWidth = 350.0f;
+    config.sidePaneWidth = ui_px(200.0f);
 
     imgui_filechooser_prepare_config(BASEUI_FCHOOSER_CAT_SNAPSHOT, config);
     ImGuiFileDialog::Instance()->OpenDialog(
@@ -262,7 +263,7 @@ extern "C" void imgui_snapshot_load_dialog(void)
 
     /* Fáze 2: Zpracování souborového dialogu */
     if (s_file_dialog_open) {
-        ImGui::SetNextWindowSize(ImVec2(1200, 768), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ui_px2(686, 439), ImGuiCond_FirstUseEver);
         if (ImGuiFileDialog::Instance()->Display("SnapshotLoadDialog")) {
             if (ImGuiFileDialog::Instance()->IsOk()) {
                 std::string path = ImGuiFileDialog::Instance()->GetFilePathName();

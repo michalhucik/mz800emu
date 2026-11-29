@@ -204,7 +204,7 @@ def _start(exe, bpt_name, port, tmp, overlap):
         "groups": []}), encoding="utf-8")
     # port None = volný port přidělený systémem (souběžné běhy testů).
     port = port or emu_test_proc.free_tcp_port()
-    args = [str(exe), "--headless", "--no-save-ini", "--no-first-run-windows",
+    args = [str(exe), "--headless", "--no-save-ini", "--no-version-check",
             f"--cfg-dir={tmp}", f"--work-dir={tmp}", f"--config={ini}",
             f"--mcp-tcp-port={port}", "--run-mzf", str(mzf)]
     emu = TcpEmu(args, tmp, port)

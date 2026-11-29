@@ -31,8 +31,8 @@ For SP_THRESHOLD there is a separate mode:
 Default. Match only on an exact value match.
 
 ```
-Match Mode: Single
-Address:    0x1234
+Address      0x1234
+Match mode   Single
 ```
 
 Triggers if `value == 0x1234`.
@@ -42,9 +42,9 @@ Triggers if `value == 0x1234`.
 Matches if the value lies in the inclusive range `[start..end]`.
 
 ```
-Match Mode: Range
-Address:    0x1000
-End Addr:   0x10FF
+Address      0x1000
+Match mode   Range
+End address  0x10FF
 ```
 
 Triggers for addresses `0x1000`, `0x1001`, ..., `0x10FF` (256
@@ -54,33 +54,37 @@ addresses).
 
 1. **Memory buffer watch** - track writes into a buffer:
    ```
-   Type:       MEM_W
-   Address:    0xE000
-   End Addr:   0xE0FF
-   Match Mode: Range
+   Type         MEM_W
+   Address      0xE000
+   Match mode   Range
+   End address  0xE0FF
    ```
 
 2. **I/O port group** - track writes to the group of PSG ports:
    ```
-   Type:       IORQ_W
-   Port:       0xF0
-   End Port:   0xFF
-   Match Mode: Range
+   Type         IORQ_W
+   Port         0xF0
+   Match mode   Range
+   End port     0xFF
    ```
 
 3. **PEHU overlay range** - debug a group of overlay banks:
    ```
-   Type:       PC_EXEC
-   Zone:       MMEXT_BANK
-   Bank ID:    08
-   End Bank:   0F
-   Match Mode: Range  (bank Match Mode)
+   Type             PC_EXEC
+   Zone             MMEXT_BANK
+   Bank ID          0x08
+   Bank match mode  Range
+   End bank         0x0F
    ```
 
 ### Validation
 
-End must be `>= start`, otherwise the UI deactivates the OK button +
-shows a warning. At runtime there is a defensive swap for SP WINDOW
+End must be `>= start`, otherwise the OK button in the editor is
+disabled and the reason is on the left in the footer (e.g. `End address
+must not be lower than Address.`). On a switch to Range the editor
+itself sets an end that lies below the start to the start. In Single
+mode the end row is visible but disabled. At runtime there is a
+defensive swap for SP WINDOW
 (= safety against a manually edited `.bpt` JSON), but for an address
 RANGE `addr_end < addr` is interpreted as `addr_end == addr` (=
 effectively SINGLE).
@@ -91,9 +95,9 @@ Matches if `(value & mask) == (ref & mask)`. Useful for groups of
 addresses / ports sharing a bit pattern.
 
 ```
-Match Mode: Mask
-Address:    0x0042
-Mask:       0x00FF
+Address      0x0042
+Match mode   Mask
+Mask         0x00FF
 ```
 
 Triggers for addresses with the low byte `0x42`: `0x0042`, `0x0142`,
@@ -103,34 +107,34 @@ Triggers for addresses with the low byte `0x42`: `0x0042`, `0x0142`,
 
 1. **Low byte watch** - whenever PC hits an address ending in `0x42`:
    ```
-   Type:       PC_EXEC
-   Address:    0x0042
-   Mask:       0x00FF
-   Match Mode: Mask
+   Type         PC_EXEC
+   Address      0x0042
+   Match mode   Mask
+   Mask         0x00FF
    ```
 
 2. **I/O port group** - track ports `0xCC..0xCF` (e.g. the WD279x FDC
    register group):
    ```
-   Type:       IORQ_W
-   Port:       0xCC
-   Mask:       0xFC
-   Match Mode: Mask
+   Type         IORQ_W
+   Port         0xCC
+   Match mode   Mask
+   Mask         0xFC
    ```
 
 3. **PEHU bank group** - track banks 8..11 (share the upper 5 bits):
    ```
-   Type:       PC_EXEC (or MEM_R/W)
-   Zone:       MMEXT_BANK
-   Bank ID:    08
-   Mask:       18
-   Match Mode: Mask  (bank Match Mode)
+   Type             PC_EXEC (or MEM_R/W)
+   Zone             MMEXT_BANK
+   Bank ID          0x08
+   Bank match mode  Mask
+   Bank mask        0x18
    ```
 
 ### Edge cases
 
 - `Mask = 0` matches anything (= equivalent to a missing condition).
-  The UI shows a warning but accepts. If you want "always fire", use
+  The editor accepts such a mask. If you want "always fire", use
   the GLOBAL type with `expr = 1` instead.
 - `Mask = 0xFFFF` (or `0xFF` for a bank) is equivalent to SINGLE.
 
@@ -142,10 +146,10 @@ pre-existing outside SP at emu startup (= it must first be inside,
 then transition out).
 
 ```
-Type:        SP_THRESHOLD
-Lower bound: 0xFE00
-Upper bound: 0xFFFE
-Mode:        Window
+Type         SP_THRESHOLD
+Lower bound  0xFE00
+Mode         Window
+Upper bound  0xFFFE
 ```
 
 Triggers if SP transitions from a value inside `[0xFE00..0xFFFE]` to
@@ -167,12 +171,12 @@ A match mode on **address** is applied **in addition to** the Zone
 filter. Example:
 
 ```
-Type:       PC_EXEC
-Zone:       MMEXT_BANK
-Bank ID:    9
-Address:    0x2000
-End Addr:   0x3FFF
-Match Mode: Range  (addr Match Mode)
+Type         PC_EXEC
+Zone         MMEXT_BANK
+Bank ID      0x09
+Address      0x2000
+Match mode   Range
+End address  0x3FFF
 ```
 
 The BP fires only if:
@@ -180,8 +184,8 @@ The BP fires only if:
 2. The currently mapped overlay bank == 9
 3. PC is in `[0x2000..0x3FFF]`
 
-The Bank Match Mode (separate from the addr Match Mode) can cover a
-group of banks (RANGE/MASK on bank).
+The `Bank match mode` row (separate from the `Match mode` row of the
+address) can cover a group of banks (RANGE/MASK on bank).
 
 ## Address as (MMEXT_BANK MEM_R / MEM_W)
 
@@ -196,11 +200,12 @@ field is interpreted:
 
 - The choice is available **only for the `MMEXT_BANK` zone and only for
   the PEHU memext** (8 KB bank, offset `0x0000-0x1FFF`).
-- In the Edit BP dialog, when `Zone = MMEXT_BANK`, a dropdown
-  `Address as: CPU view | Bank offset` appears. When `Bank offset` is
-  selected the `Address:` row is renamed to `Offset:`.
-- **The Match Mode (SINGLE / RANGE / MASK) works in both modes.** In
-  `Bank offset` mode the Match Mode is applied to the offset
+- In the breakpoint editor, when `Zone = MMEXT_BANK`, the `Trigger` tab
+  shows an `Address as` row with the choice `CPU view` / `Bank offset`.
+  When `Bank offset` is selected the `Address` row is renamed to
+  `Offset`.
+- **The Match mode (SINGLE / RANGE / MASK) works in both modes.** In
+  `Bank offset` mode the Match mode is applied to the offset
   (`0x0000-0x1FFF`) instead of the CPU address.
 
 Difference: `Bank offset` tracks the physical bank across remapping - it
@@ -275,7 +280,7 @@ fires (= most Z80 software).
 hardware with extended port addressing via the B register (e.g.
 unicard / internal peripherals with a 16-bit decoder).
 
-The Match Mode (`SINGLE` / `RANGE` / `MASK`) is applied **inside the
+The Match mode (`SINGLE` / `RANGE` / `MASK`) is applied **inside the
 chosen port_mode**:
 
 - `8BIT` + RANGE / MASK = compares only the low byte.

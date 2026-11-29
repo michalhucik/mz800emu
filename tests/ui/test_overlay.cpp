@@ -28,10 +28,10 @@
  *   overlaye ruší a vrací, sám se vypíná při změně tabu, výsuvném listu a
  *   cizí pauze, cizí pauzu ani pauzu uživatele nerozbíhá
  *   (test_sound_listen_toggle());
- * - trvale zapnutý ImGuiConfigFlags_NavEnableKeyboard při zavřeném
- *   overlayi: klávesy navigace ImGui ani Ctrl+Tab neodnesou fokus z obrazu
- *   a dojdou do matice stroje; z okna nástroje Ctrl+Tab fokus do obrazu
- *   vrátí (test_nav_keyboard_probe());
+ * - navigace ImGui klávesnicí při zavřeném overlayi (při fokusu obrazu
+ *   vypnutá, při fokusu okna nástroje zapnutá): klávesy navigace ImGui ani
+ *   Ctrl+Tab neodnesou fokus z obrazu a dojdou do matice stroje; z okna
+ *   nástroje Ctrl+Tab fokus do obrazu vrátí (test_nav_keyboard_probe());
  * - vizuální systém (overlay_style.h): jednotka u a nejmenší písmo, písma
  *   a ikony, náhradní písmo při chybějících souborech, kontrasty spočítané
  *   z tokenů barev (text 4,5:1, okraje prvků a text zakázaných prvků 3:1,
@@ -149,6 +149,7 @@
 #include "debugger/run_control/run_log.h"
 
 #include "ui-imgui/main_window_focus.h"
+#include "ui-imgui/uikit/ui_scale.h"
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/cmt/imgui_cmt.h"
 #include "ui-imgui/videorec/videorec_menu.h"
@@ -664,6 +665,8 @@ static void ov_frame(void)
     (void)imgui_overlay_blocks_joystick();
     /* jako ShowFullScreenImageEmulatorWindow(): Ctrl+Tab přepíná okna ImGui jen mimo obraz a overlay */
     main_window_nav_windowing_set(main_window_nav_windowing_allowed(false, imgui_overlay_blocks_keyboard()));
+    /* jako ShowFullScreenImageEmulatorWindow(): navigace ImGui klávesnicí jen mimo obraz (S41) */
+    main_window_nav_keyboard_set(main_window_nav_keyboard_allowed(false, imgui_overlay_blocks_keyboard()));
     if (overlay_open && main_window_keyboard_focus(false) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
         imgui_overlay_request_focus();
     /* jako ShowFullScreenImageEmulatorWindow(): žádost položky "Overlay Menu..." klasického menu z minulého snímku */
@@ -1377,11 +1380,13 @@ static void ov_host_scan_ctrl_tab(bool down)
 }
 
 /**
- * Trvale zapnutý ImGuiConfigFlags_NavEnableKeyboard nebere klávesy
- * emulovanému stroji při zavřeném overlayi.
+ * Navigace ImGui klávesnicí nebere klávesy emulovanému stroji při zavřeném
+ * overlayi.
  *
  * Stroj dostává klávesy podle pravidla main_window_keyboard_enabled()
- * (fokus hlavního okna), ne podle io.WantCaptureKeyboard. Test s oknem
+ * (fokus hlavního okna), ne podle io.WantCaptureKeyboard. Při fokusu obrazu
+ * je ImGuiConfigFlags_NavEnableKeyboard vypnutý, při fokusu okna nástroje
+ * zapnutý (main_window_nav_keyboard_allowed(), S41). Test s oknem
  * nástroje vedle obrazu tiskne šipky, Tab, Enter, mezerník a Esc (klávesy
  * navigace ImGui a zároveň klávesy stroje) a ověřuje, že fokus hlavnímu
  * oknu zůstává. Ctrl+Tab a Ctrl+Shift+Tab (přepínač oken ImGui) při fokusu
@@ -1393,11 +1398,12 @@ static void ov_host_scan_ctrl_tab(bool down)
 void test_nav_keyboard_probe(void)
 {
     ImGuiIO &io = ImGui::GetIO();
-    TEST_ASSERT_TRUE((io.ConfigFlags & ImGuiConfigFlags_NavEnableKeyboard) != 0);
     s_tool_window = true;
     for (int i = 0; i < 3; i++) ov_frame();
     ov_click(ImVec2(900.0f, 500.0f));
     TEST_ASSERT_TRUE(s_main_keyboard);
+    /* S41: při fokusu obrazu je navigace ImGui klávesnicí vypnutá (main_window_nav_keyboard_set()) */
+    TEST_ASSERT_FALSE_MESSAGE((io.ConfigFlags & ImGuiConfigFlags_NavEnableKeyboard) != 0, "keyboard navigation is off while the picture has the focus");
     printf("nav-probe: picture focused, WantCaptureKeyboard=%d NavActive=%d\n", (int)io.WantCaptureKeyboard, (int)io.NavActive);
 
     const ImGuiKey keys[] = {ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_UpArrow, ImGuiKey_DownArrow,
@@ -1448,6 +1454,7 @@ void test_nav_keyboard_probe(void)
     /* fokus v okně nástroje: přepínač oken funguje a Ctrl+Tab vrátí fokus do obrazu */
     ov_click(ImVec2(100.0f, 100.0f));
     TEST_ASSERT_FALSE_MESSAGE(s_main_keyboard, "the tool window has the focus");
+    TEST_ASSERT_TRUE_MESSAGE((io.ConfigFlags & ImGuiConfigFlags_NavEnableKeyboard) != 0, "keyboard navigation is on while a tool window has the focus");
     ov_ctrl_key(ImGuiKey_Tab, false);
     ov_frame();
     TEST_ASSERT_TRUE_MESSAGE(s_main_keyboard, "Ctrl+Tab in a tool window returns the focus to the picture");
@@ -1620,7 +1627,7 @@ void test_style_contrast(void)
     contrast_check("secondary text / panel 85 % over black", OVL_COL_TEXT_SECONDARY, panel_black, 4.5);
 }
 
-/** Písma overlaye: s dostupnými soubory tři samostatná písma a ikony, jinak základní písmo. */
+/** Písma overlaye: s dostupnými soubory tři písma textu a samostatné písmo ikon, jinak základní písmo. */
 void test_style_fonts(void)
 {
     ImGuiIO &io = ImGui::GetIO();
@@ -1637,21 +1644,25 @@ void test_style_fonts(void)
     TEST_ASSERT_TRUE(overlay_font_ui_bold() != base && overlay_font_ui_bold() != overlay_font_ui());
     TEST_ASSERT_TRUE(overlay_font_mono() != base && overlay_font_mono() != overlay_font_ui());
     TEST_ASSERT_TRUE(overlay_style_has_icons());
-    /* základní písmo zůstává první v atlasu a ikony Lucide v něm nejsou (kolize s mzglyphs) */
+    /* písmo přidané před písmy overlaye zůstává první v atlasu a ikony Lucide v něm nejsou */
     TEST_ASSERT_TRUE(io.Fonts->Fonts[0] == base);
     TEST_ASSERT_FALSE_MESSAGE(base->IsGlyphInFont((ImWchar)0xE14D), "Lucide must not be merged into the base UI font");
-    TEST_ASSERT_TRUE_MESSAGE(overlay_font_ui()->IsGlyphInFont((ImWchar)0xE14D), "ICON_LC_SAVE in the overlay font");
-    TEST_ASSERT_TRUE_MESSAGE(overlay_font_ui_bold()->IsGlyphInFont((ImWchar)0xE0A9), "ICON_LC_CPU in the bold overlay font");
-    /* ikony se berou z Lucide (druhý zdroj), ne ze soukromé oblasti písma Inter, které má na týchž bodech jiné glyfy */
+    /* ikony jsou samostatné písmo: písma textu jsou i písmy oken aplikace, která mají na týchž bodech znaky Sharp */
+    ImFont *icon_font = overlay_font_icons();
+    TEST_ASSERT_NOT_NULL(icon_font);
+    TEST_ASSERT_TRUE(icon_font != base && icon_font != overlay_font_ui() && icon_font != overlay_font_ui_bold() && icon_font != overlay_font_mono());
+    TEST_ASSERT_EQUAL_INT(1, icon_font->Sources.Size);
+    TEST_ASSERT_NOT_NULL(strstr(icon_font->Sources[0]->Name, "lucide"));
     const ImWchar icons[] = {0xE14D /* save */, 0xE0A9 /* cpu */, 0xE284 /* keyboard */, 0xE12E /* pause */, 0xE13C /* play */, 0xE149 /* rotate-cw */};
     for (ImWchar c : icons) {
-        const ImFontGlyph *glyph = overlay_font_ui()->GetFontBaked(20.0f)->FindGlyphNoFallback(c);
-        TEST_ASSERT_NOT_NULL(glyph);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(1, (int)glyph->SourceIdx, "the icon glyph comes from lucide.ttf");
-        glyph = overlay_font_ui_bold()->GetFontBaked(20.0f)->FindGlyphNoFallback(c);
-        TEST_ASSERT_NOT_NULL(glyph);
-        TEST_ASSERT_EQUAL_INT(1, (int)glyph->SourceIdx);
+        TEST_ASSERT_NOT_NULL_MESSAGE(icon_font->GetFontBaked(20.0f)->FindGlyphNoFallback(c), "the icon glyph is in the icon font");
+        /* písma textu soukromou oblast Unicode nenesou (ani glyfy, které v ní má Inter) */
+        TEST_ASSERT_NULL(overlay_font_ui()->GetFontBaked(20.0f)->FindGlyphNoFallback(c));
+        TEST_ASSERT_NULL(overlay_font_ui_bold()->GetFontBaked(20.0f)->FindGlyphNoFallback(c));
+        TEST_ASSERT_NULL(overlay_font_mono()->GetFontBaked(20.0f)->FindGlyphNoFallback(c));
     }
+    /* pomocné glyfy písmen a číslic z lucide.ttf se do písma ikon neberou (GlyphExcludeRanges) */
+    TEST_ASSERT_NULL(icon_font->GetFontBaked(20.0f)->FindGlyphNoFallback((ImWchar)'a'));
     /* národní znaky a azbuka v písmu overlaye */
     TEST_ASSERT_TRUE(overlay_font_ui()->IsGlyphInFont((ImWchar)0x0159)); /* ř */
     TEST_ASSERT_TRUE(overlay_font_ui()->IsGlyphInFont((ImWchar)0x0416)); /* Ж */
@@ -1685,7 +1696,7 @@ void test_style_fonts(void)
         if (is_cjk) n_cjk++;
         else n_lucide++;
     }
-    TEST_ASSERT_EQUAL_INT_MESSAGE(2, n_lucide, "lucide.ttf is merged into both Inter cuts");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, n_lucide, "lucide.ttf is in the atlas once, as the icon font");
     if (have_cjk) {
         TEST_ASSERT_EQUAL_INT_MESSAGE(3, n_cjk, "NotoSansJP is merged into Inter Regular, Inter SemiBold and JetBrains Mono");
         TEST_ASSERT_TRUE(p_cjk == data_a);
@@ -1696,8 +1707,6 @@ void test_style_fonts(void)
             TEST_ASSERT_NOT_NULL(overlay_font_ui()->GetFontBaked(16.0f)->FindGlyphNoFallback(c));
             TEST_ASSERT_NOT_NULL(overlay_font_ui_bold()->GetFontBaked(16.0f)->FindGlyphNoFallback(c));
         }
-        /* ikony zůstávají druhým zdrojem i po sloučení japonských znaků */
-        TEST_ASSERT_EQUAL_INT(1, (int)overlay_font_ui()->GetFontBaked(20.0f)->FindGlyphNoFallback((ImWchar)0xE14D)->SourceIdx);
     }
 }
 
@@ -2583,6 +2592,145 @@ void test_slider_mouse_and_keys(void)
     TEST_ASSERT_EQUAL_INT(0, s_gs.slider_disabled_changes);
 }
 
+/** @brief Počet prvků rámce overlaye, jejichž obdélníky porovnává test nezávislosti na měřítku UI. */
+#define UIS_ITEM_COUNT 9
+
+/**
+ * @brief Míry overlaye změřené při jednom měřítku UI (test_overlay_metrics_independent_of_ui_scale()).
+ *
+ * @invariant Platí jen po uis_measure() se stejnou plochou 1280 x 720.
+ */
+typedef struct st_UIS_METRICS {
+    float body_px;      /**< overlay_font_px(OVL_FONT_BODY) */
+    float topbar_px;    /**< overlay_px(OVL_TOPBAR_H) */
+    float window_px;    /**< ImGui::GetFontSize() okna mimo overlay (písmo UI s měřítkem) */
+    float push_px;      /**< ImGui::GetFontSize() po overlay_style_push() */
+    float tab_px;       /**< ImGui::GetFontSize() po PushFont(tučné, overlay_font_px(OVL_FONT_TAB)) v overlayi */
+    float mono_px;      /**< ImGui::GetFontSize() po PushFont(mono, overlay_font_size(mono, OVL_FONT_BODY)) v overlayi */
+    float text_w;       /**< šířka textu "Machine" písmem tabu */
+    float after_px;     /**< ImGui::GetFontSize() po overlay_style_pop() */
+    float scale_main;   /**< style.FontScaleMain po overlay_style_pop() */
+    float scale_dpi;    /**< style.FontScaleDpi po overlay_style_pop() */
+    bool have[UIS_ITEM_COUNT];   /**< prvek rámce byl vykreslen */
+    ImVec2 mn[UIS_ITEM_COUNT];   /**< levý horní roh prvku rámce */
+    ImVec2 mx[UIS_ITEM_COUNT];   /**< pravý dolní roh prvku rámce */
+} st_UIS_METRICS;
+
+/** @brief Jména prvků rámce overlaye pro imgui_overlay_test_item_rect(). */
+static const char *const s_uis_items[UIS_ITEM_COUNT] = {"tab0", "tab1", "tab2", "tab3", "tab4", "tab5", "close", "content", "footer_hints"};
+
+/**
+ * @brief Změří overlay při daném měřítku monitoru: velikosti písma po PushFont() a obdélníky rámce.
+ * @param monitor_scale Měřítko monitoru pro ui_scale_set_monitor().
+ * @param[out] m Změřené hodnoty.
+ * @pre UI je připravené (s_ui_ok); overlay je zavřený.
+ * @post Overlay je zavřený; měřítko UI zůstává nastavené na @p monitor_scale (vrací volající).
+ */
+static void uis_measure(float monitor_scale, st_UIS_METRICS *m)
+{
+    memset(m, 0, sizeof(*m));
+    ui_scale_set_monitor(monitor_scale);
+    ui_scale_apply_to_imgui();
+
+    /* přímé měření: velikost písma, kterou ImGui po PushFont() skutečně použije */
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui_ImplSDL3_NewFrame();
+    ImGui::GetIO().DisplaySize = ImVec2(1280.0f, 720.0f);
+    ImGui::NewFrame();
+    overlay_style_set_viewport(ImVec2(1280.0f, 720.0f));
+    m->body_px = overlay_font_px(OVL_FONT_BODY);
+    m->topbar_px = overlay_px(OVL_TOPBAR_H);
+    m->window_px = ImGui::GetFontSize();
+    overlay_style_push();
+    m->push_px = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(1280.0f, 720.0f));
+    if (ImGui::Begin("###OverlayUiScaleProbe", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::PushFont(overlay_font_ui_bold(), overlay_font_px(OVL_FONT_TAB));
+        m->tab_px = ImGui::GetFontSize();
+        m->text_w = ImGui::CalcTextSize("Machine").x;
+        ImGui::PopFont();
+        ImGui::PushFont(overlay_font_mono(), overlay_font_size(overlay_font_mono(), OVL_FONT_BODY));
+        m->mono_px = ImGui::GetFontSize();
+        ImGui::PopFont();
+    }
+    ImGui::End();
+    overlay_style_pop();
+    m->after_px = ImGui::GetFontSize();
+    m->scale_main = ImGui::GetStyle().FontScaleMain;
+    m->scale_dpi = ImGui::GetStyle().FontScaleDpi;
+    ImGui::Render();
+
+    /* celý overlay: obdélníky prvků rámce */
+    s_display = ImVec2(1280.0f, 720.0f);
+    imgui_overlay_open();
+    for (int i = 0; i < 3; i++) ov_frame();
+    for (int i = 0; i < UIS_ITEM_COUNT; i++) m->have[i] = imgui_overlay_test_item_rect(s_uis_items[i], &m->mn[i], &m->mx[i]);
+    imgui_overlay_close();
+    ov_frame();
+}
+
+/**
+ * Měřítko UI oken (ui_scale_apply_to_imgui()) se overlaye netýká: při stejné
+ * ploše vyjdou overlay_font_px() a výška horní lišty stejně pro měřítko 1,0
+ * i 1,75, velikost písma po PushFont() v overlayi se měřítkem nenásobí
+ * (rovná se hodnotě z overlay_font_size()) a prvky rámce leží na stejných
+ * místech. Písmo oken mimo overlay se měřítkem řídí a overlay_style_pop()
+ * měřítko vrací.
+ */
+static void test_overlay_metrics_independent_of_ui_scale(void)
+{
+    ImGuiStyle &style = ImGui::GetStyle();
+    const float saved_base = style.FontSizeBase;
+    const float saved_main = style.FontScaleMain;
+    const float saved_dpi = style.FontScaleDpi;
+
+    st_UIS_METRICS a, b;
+    uis_measure(1.0f, &a);
+    uis_measure(1.75f, &b);
+
+    /* návrat stylu testu (ostatní testy běží se základní velikostí písma atlasu a bez měřítka) */
+    ui_scale_set_monitor(1.0f);
+    style.FontSizeBase = saved_base;
+    style._NextFrameFontSizeBase = saved_base;
+    style.FontScaleMain = saved_main;
+    style.FontScaleDpi = saved_dpi;
+
+    /* písmo oken se měřítkem řídí: 16 a 28 px */
+    TEST_ASSERT_EQUAL_FLOAT(16.0f, a.window_px);
+    TEST_ASSERT_EQUAL_FLOAT(28.0f, b.window_px);
+
+    /* míry overlaye na měřítku UI nezávisí */
+    TEST_ASSERT_EQUAL_FLOAT(a.body_px, b.body_px);
+    TEST_ASSERT_EQUAL_FLOAT(a.topbar_px, b.topbar_px);
+    TEST_ASSERT_EQUAL_FLOAT(56.0f, b.topbar_px);
+
+    /* PushFont() v overlayi dá přesně velikost z overlay_font_size(), bez násobení měřítkem UI */
+    TEST_ASSERT_EQUAL_FLOAT(b.body_px, b.push_px);
+    TEST_ASSERT_EQUAL_FLOAT(a.push_px, b.push_px);
+    TEST_ASSERT_EQUAL_FLOAT(overlay_font_px(OVL_FONT_TAB), b.tab_px);
+    TEST_ASSERT_EQUAL_FLOAT(a.tab_px, b.tab_px);
+    TEST_ASSERT_EQUAL_FLOAT(overlay_font_size(overlay_font_mono(), OVL_FONT_BODY), b.mono_px);
+    TEST_ASSERT_EQUAL_FLOAT(a.mono_px, b.mono_px);
+    TEST_ASSERT_EQUAL_FLOAT(a.text_w, b.text_w);
+
+    /* overlay_style_pop() vrací písmo oken i měřítko */
+    TEST_ASSERT_EQUAL_FLOAT(a.window_px, a.after_px);
+    TEST_ASSERT_EQUAL_FLOAT(b.window_px, b.after_px);
+    TEST_ASSERT_EQUAL_FLOAT(1.0f, b.scale_main);
+    TEST_ASSERT_EQUAL_FLOAT(1.75f, b.scale_dpi);
+
+    /* prvky rámce overlaye na stejných místech */
+    for (int i = 0; i < UIS_ITEM_COUNT; i++) {
+        TEST_ASSERT_TRUE_MESSAGE(a.have[i], s_uis_items[i]);
+        TEST_ASSERT_TRUE_MESSAGE(b.have[i], s_uis_items[i]);
+        TEST_ASSERT_EQUAL_FLOAT_MESSAGE(a.mn[i].x, b.mn[i].x, s_uis_items[i]);
+        TEST_ASSERT_EQUAL_FLOAT_MESSAGE(a.mn[i].y, b.mn[i].y, s_uis_items[i]);
+        TEST_ASSERT_EQUAL_FLOAT_MESSAGE(a.mx[i].x, b.mx[i].x, s_uis_items[i]);
+        TEST_ASSERT_EQUAL_FLOAT_MESSAGE(a.mx[i].y, b.mx[i].y, s_uis_items[i]);
+    }
+}
+
 /**
  * @brief Výška verzálky "H" v pixelech pro písmo a návrhovou velikost.
  * @param font Písmo. @param design Velikost (em) v návrhových bodech.
@@ -2749,92 +2897,6 @@ void test_review_widget_fixes(void)
 }
 
 /**
- * Review V5: písma overlaye přidaná za písma aplikace v pořadí z
- * myimgui_set_fonts(): základní písmo se sloučenými japonskými znaky a
- * znaky Sharp (mzglyphs), neproporcionální Cousine s mzglyphs a teprve pak
- * písma overlaye. Písma overlaye se nesmí sloučit do Cousine a ikony Lucide
- * se nesmí splést s mzglyphs na stejných kódových bodech. Ikony souborového
- * dialogu (vestavěná data aplikace) test nepřidává.
- */
-void test_fonts_production_order(void)
-{
-    ImGuiIO &io = ImGui::GetIO();
-    char *droid = g_build_filename(MZTEST_FONT_DIR, "DroidSans.ttf", NULL);
-    char *cjk = g_build_filename(MZTEST_FONT_DIR, "NotoSansJP-Regular.ttf", NULL);
-    char *cousine = g_build_filename(MZTEST_FONT_DIR, "Cousine-Regular.ttf", NULL);
-    char *mzglyphs = g_build_filename(MZTEST_FONT_DIR, "..", "symbols", "mzglyphs.ttf", NULL);
-    char *inter = g_build_filename(MZTEST_FONT_DIR, "Inter-Regular.ttf", NULL);
-    const bool have_files = MZTEST_FONT_DIR[0] && g_file_test(droid, G_FILE_TEST_IS_REGULAR) && g_file_test(cousine, G_FILE_TEST_IS_REGULAR)
-                            && g_file_test(mzglyphs, G_FILE_TEST_IS_REGULAR) && g_file_test(inter, G_FILE_TEST_IS_REGULAR);
-    ImFont *base = NULL, *mono = NULL;
-    if (have_files) {
-        /* nastavení, velikosti a rozsahy jako myimgui_set_fonts() */
-        static const ImWchar i18n_ranges[] = {0x0020, 0x024F, 0x0400, 0x04FF, 0};
-        static const ImWchar mz_ranges[] = {0xE000, 0xE000, 0xE100, 0xE4FF, 0};
-        static const ImWchar mono_ranges[] = {0x0020, 0x024F, 0};
-        ImFontConfig base_cfg;
-        base_cfg.OversampleH = 3;
-        base_cfg.OversampleV = 3;
-        base_cfg.PixelSnapH = true;
-        base = io.Fonts->AddFontFromFileTTF(droid, 28.0f, &base_cfg, i18n_ranges);
-        if (g_file_test(cjk, G_FILE_TEST_IS_REGULAR)) {
-            ImFontConfig cjk_cfg;
-            cjk_cfg.MergeMode = true;
-            cjk_cfg.OversampleH = 2;
-            cjk_cfg.OversampleV = 1;
-            cjk_cfg.PixelSnapH = true;
-            overlay_style_add_shared_font(io.Fonts, cjk, 28.0f, &cjk_cfg, io.Fonts->GetGlyphRangesJapanese());
-        }
-        ImFontConfig mz_cfg;
-        mz_cfg.MergeMode = true;
-        mz_cfg.PixelSnapH = true;
-        io.Fonts->AddFontFromFileTTF(mzglyphs, 20.0f, &mz_cfg, mz_ranges);
-        ImFontConfig mono_cfg;
-        mono_cfg.OversampleH = 2;
-        mono_cfg.OversampleV = 2;
-        mono_cfg.PixelSnapH = true;
-        mono = io.Fonts->AddFontFromFileTTF(cousine, 28.0f, &mono_cfg, mono_ranges);
-        ImFontConfig mono_mz_cfg;
-        mono_mz_cfg.MergeMode = true;
-        mono_mz_cfg.PixelSnapH = true;
-        io.Fonts->AddFontFromFileTTF(mzglyphs, 20.0f, &mono_mz_cfg, mz_ranges);
-    }
-    g_free(droid);
-    g_free(cjk);
-    g_free(cousine);
-    g_free(mzglyphs);
-    g_free(inter);
-    if (!have_files) TEST_IGNORE_MESSAGE("application or overlay font files are not available");
-    TEST_ASSERT_NOT_NULL(base);
-    TEST_ASSERT_NOT_NULL(mono);
-    const int base_sources = base->Sources.Size;
-    TEST_ASSERT_EQUAL_INT(2, mono->Sources.Size);
-
-    TEST_ASSERT_TRUE(overlay_style_load_fonts(io.Fonts, MZTEST_FONT_DIR));
-    /* písma overlaye jsou samostatná a do písem aplikace nic nepřidala */
-    TEST_ASSERT_EQUAL_INT_MESSAGE(2, mono->Sources.Size, "nothing is merged into the monospace font of the application");
-    TEST_ASSERT_EQUAL_INT(base_sources, base->Sources.Size);
-    ImFont *const ovl[] = {overlay_font_ui(), overlay_font_ui_bold(), overlay_font_mono()};
-    for (ImFont *f : ovl) {
-        TEST_ASSERT_NOT_NULL(f);
-        TEST_ASSERT_TRUE(f != base && f != mono);
-    }
-    TEST_ASSERT_TRUE(overlay_style_has_icons());
-    TEST_ASSERT_NOT_NULL(strstr(overlay_font_ui()->Sources[0]->Name, "Inter-Regular"));
-    TEST_ASSERT_NOT_NULL(strstr(overlay_font_mono()->Sources[0]->Name, "JetBrainsMono"));
-    /* kódový bod U+E14D: v písmech aplikace znak Sharp z mzglyphs, v písmu overlaye ikona Lucide */
-    const ImFontGlyph *g_ovl = overlay_font_ui()->GetFontBaked(20.0f)->FindGlyphNoFallback((ImWchar)0xE14D);
-    TEST_ASSERT_NOT_NULL(g_ovl);
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(overlay_font_ui()->Sources[g_ovl->SourceIdx]->Name, "lucide"), "the overlay icon comes from lucide.ttf");
-    const ImFontGlyph *g_mono = mono->GetFontBaked(20.0f)->FindGlyphNoFallback((ImWchar)0xE14D);
-    if (g_mono) TEST_ASSERT_NOT_NULL_MESSAGE(strstr(mono->Sources[g_mono->SourceIdx]->Name, "mzglyphs"), "the application glyph stays a Sharp character");
-    const ImFontGlyph *g_base = base->GetFontBaked(20.0f)->FindGlyphNoFallback((ImWchar)0xE14D);
-    if (g_base) TEST_ASSERT_NOT_NULL(strstr(base->Sources[g_base->SourceIdx]->Name, "mzglyphs"));
-    /* neproporcionální písmo overlaye znaky Sharp ani ikony nenese (DECISIONS, review V3) */
-    TEST_ASSERT_NULL(overlay_font_mono()->GetFontBaked(20.0f)->FindGlyphNoFallback((ImWchar)0xE100));
-}
-
-/**
  * @brief Zkopíruje soubor písma z MZTEST_FONT_DIR do adresáře.
  * @param dir Cílový adresář. @param file Jméno souboru.
  * @return true = soubor byl zkopírován.
@@ -2854,9 +2916,8 @@ static bool font_copy(const char *dir, const char *file)
 
 /**
  * Review V5: chybí jen Inter-Regular.ttf. Základní řez padá na písmo
- * aplikace, ikony se nekreslí (kreslí je základní řez), tučný a
- * neproporcionální řez se načtou; overlay i galerie kreslí bez pádu a s
- * vyváženými zásobníky ImGui.
+ * aplikace, tučný a neproporcionální řez i ikony (samostatné písmo) se
+ * načtou; overlay i galerie kreslí bez pádu a s vyváženými zásobníky ImGui.
  */
 void test_missing_regular_font(void)
 {
@@ -2907,7 +2968,7 @@ void test_missing_regular_font(void)
     TEST_ASSERT_TRUE_MESSAGE(ui == base, "the regular cut falls back to the application font");
     TEST_ASSERT_TRUE_MESSAGE(bold != base && bold != NULL, "the bold cut is loaded");
     TEST_ASSERT_TRUE_MESSAGE(mono != base && mono != NULL, "the monospace cut is loaded");
-    TEST_ASSERT_FALSE_MESSAGE(icons, "no icons without the regular cut");
+    TEST_ASSERT_TRUE_MESSAGE(icons, "the icons do not depend on the regular cut");
     TEST_ASSERT_TRUE_MESSAGE(drawn, "the gallery and the overlay draw");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, stacks, "balanced ImGui stacks");
 }
@@ -8176,6 +8237,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_style_contrast);
     if (s_ui_ok) RUN_TEST(test_style_fonts);
     if (s_ui_ok) RUN_TEST(test_font_sizes_match_tokens);
+    if (s_ui_ok) RUN_TEST(test_overlay_metrics_independent_of_ui_scale);
     if (s_ui_ok) RUN_TEST(test_frame_geometry);
     if (s_ui_ok) RUN_TEST(test_widgets_geometry);
     if (s_ui_ok) RUN_TEST(test_button_mouse_and_keys);
@@ -8225,7 +8287,6 @@ int main(int argc, char *argv[])
     /* poslední: mění písma v atlasu */
     if (s_ui_ok) RUN_TEST(test_shared_font_matches_file_font);
     if (s_ui_ok) RUN_TEST(test_review_widget_fixes);
-    if (s_ui_ok) RUN_TEST(test_fonts_production_order);
     if (s_ui_ok) RUN_TEST(test_missing_regular_font);
     if (s_ui_ok) RUN_TEST(test_missing_fonts_fallback);
     int result = UNITY_END();

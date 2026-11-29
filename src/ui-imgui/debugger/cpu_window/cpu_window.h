@@ -43,16 +43,15 @@ extern "C" {
  * Pokud uživatel okno zavře přes (X), ImGui vynuluje *p_open na
  * false - caller musí mít p_open ve své persistent struktuře.
  *
- * Wrapper otevírá ImGui::Begin se stabilním ID `###cpu_window`
- * (= title se může měnit pro arch-specific označení bez ztráty
- * pozice/velikosti). Render delegovan na dbg_cpu_panel_render(),
- * která obsadí celou dostupnou plochu.
+ * Okno otevírá ui_window_begin() se stabilním ID `cpu_window`
+ * (titulek se může měnit bez ztráty uložené polohy). Obsah kreslí
+ * dbg_cpu_panel_render(); velikost okna určuje obsah.
  *
  * @param p_open Pointer na bool řídící viditelnost (typicky
  *               &g_gui->showCpuWindow).
  *
  * Side effects: může spustit auto-pauzu emulátoru přes
- *               dbg_autopause_on_interaction() (klik na editovatelnou
+ *               dbg_autopause_silent() (klik na editovatelnou
  *               hodnotu registru / flag bitu v running mode).
  *
  * @pre Volat pouze z UI vlákna mezi NewFrame a EndFrame ImGui.

@@ -390,6 +390,9 @@ static gpointer _stdin_reader_thread(gpointer data)
 /* CLI - whitelist                                                         */
 /* ====================================================================== */
 
+/** @brief Hodnoty --cmt-order (pořadí souborů z adresáře, cmt_cli.h); zakončené NULL. */
+static const char *const g_pipe_cmt_order_values[] = { "name", "time", NULL };
+
 /**
  * @brief Whitelist CLI options pro mz800emu_pipe.
  *
@@ -403,9 +406,11 @@ static gpointer _stdin_reader_thread(gpointer data)
  *  - --home-dir / --cfg-dir / --work-dir (= override paths pro
  *    asset directories - klíčové pro CI / batch runtime)
  *  - --config (= explicit cesta k INI)
- *  - --no-save-ini / --no-first-run-windows (= chování v CI)
- *  - --cmt, --cmt-play, --cmt-play-pause, --cmt-boot (= páska ve
- *    virtuálním CMT od startu, pro AI klienty i testy; viz cmt_cli.h)
+ *  - --no-save-ini / --no-version-check (= chování v CI; zastaralý alias
+ *    --no-first-run-windows má stejný účinek jako --no-version-check)
+ *  - --cmt (víckrát, i adresář), --cmt-recursive, --cmt-order, --cmt-play,
+ *    --cmt-play-pause, --cmt-boot (= páska ve virtuálním CMT od startu, pro
+ *    AI klienty i testy; viz cmt_cli.h)
  *  - --fdd, --fdd0 .. --fdd7, --fdd-readonly (= DSK obrazy v disketových
  *    mechanikách od startu; viz fdc_cli.h)
  *
@@ -432,11 +437,23 @@ static const st_SDLAPP_OPTION_DEF g_pipe_known_options[] = {
       "Path to the main config file (mz<arch>emu.ini)." },
     { "--no-save-ini",          SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,   NULL, NULL,
       "Do not write the .ini file at exit." },
+    { "--no-version-check",     SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,   NULL, NULL,
+      "Do not check online for a new version at this start, even when the "
+      "check period saved in the .ini file says so." },
     { "--no-first-run-windows", SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,   NULL, NULL,
-      "Suppress About + Version Check windows on first run." },
-    { "--cmt",                  SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING, NULL, "<filepath>",
+      "Deprecated, use --no-version-check (same effect)." },
+    { "--ui-dpi-scale",         SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING, NULL, "<scale>",
+      "Force the monitor scale used by the UI (no effect without a window; "
+      "accepted so that the same command line works in pipe mode)." },
+    { "--cmt",                  SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING, NULL, "<filepath|dir>",
       "Insert a tape into the virtual cassette recorder at startup "
-      "(CMT hack off for this session)." },
+      "(CMT hack off for this session). Repeatable (a new tape from all "
+      "files in the given order); a directory adds its .mzf, .m12 and .mzt files." },
+    { "--cmt-recursive",        SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,   NULL, NULL,
+      "With --cmt <dir>: also take files from subdirectories." },
+    { "--cmt-order",            SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_ENUM,   g_pipe_cmt_order_values, "<name|time>",
+      "With --cmt <dir>: file order by name or by modification time "
+      "(this start only; INI [CMT] dir_order is kept)." },
     { "--cmt-play",             SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,   NULL, NULL,
       "With --cmt: press PLAY after inserting the tape." },
     { "--cmt-play-pause",       SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,   NULL, NULL,

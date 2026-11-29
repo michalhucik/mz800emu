@@ -103,7 +103,7 @@ log "ret to %X (%s)", {SP}, {SP}         # %s with 16-bit memory deref
 ## Register writes (`set <reg> <value>`)
 
 `<reg>` is a Z80 register identifier (case-insensitive). `<value>`
-is a BP DSL expression. Outside of BP enforcement (= Test Eval, no
+is a BP DSL expression. Outside of BP enforcement (= Live test, no
 CPU context) the command prints a stderr warning and is a no-op.
 
 Supported register identifiers:
@@ -205,7 +205,7 @@ field (case-sensitive linear scan). The argument is **not quoted** -
 the name is the rest of the line after the keyword + whitespace.
 
 If the target BP does not exist, the command prints a stderr warning
-and is a no-op. `disable_self` outside of BP enforcement (Test Eval
+and is a no-op. `disable_self` outside of BP enforcement (Live test
 or manual trigger) also warns + no-ops.
 
 ## Full examples
@@ -428,7 +428,7 @@ item 5) is intentionally **not** implemented - the range-scope feature
 
 Lexer / parser errors (bad keyword, unterminated string, bad `set` /
 `poke` syntax, missing `then`, ...) appear as an inline error below
-the action textbox in the Edit BP dialog. The BP runtime behaves as
+the action field in the breakpoint editor (Action tab). The BP runtime behaves as
 empty action (= Stop fallback) until you fix the error.
 
 ### Runtime
@@ -438,7 +438,7 @@ Most runtime errors are tolerant with a stderr warning:
 - `enable` / `disable` with non-existent target -> warning, no-op.
 - `set` with unknown register -> warning, no-op.
 - `set` without a CPU context -> warning, no-op.
-- `disable_self` outside enforcement (= Test Eval) -> warning, no-op.
+- `disable_self` outside enforcement (= Live test) -> warning, no-op.
 - `poke` outside addressable RAM -> typically no-op or bank-aliased
   write, depending on the memory subsystem.
 

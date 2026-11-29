@@ -6,10 +6,15 @@
  * koncepty cmt-analyze-v2 a cmt-analyze-empty-v2): věta výsledku, ztlumený
  * souhrn bloku, tabulka (zaškrtnutí, #, Name, Type, Format, Start, Size,
  * Checksum, Result; ImGuiListClipper, pořadí podle polohy v záznamu),
- * řádek nápovědy k vybranému řádku, volby (Leader tolerance 2-35 % s Reset
- * a Analyze again, pod nimi tři opravy), sbalený oddíl Signal details
- * (histogram délek pulzů), varování, tlačítka Add files after recording
- * (výchozí, Enter), Replace recording, Cancel (Escape).
+ * řádek nápovědy k vybranému řádku, volby ve sdíleném formuláři
+ * (ui_form_begin(), dávka 14: popisek Leader tolerance ve sloupci popisků,
+ * posuvník 2-35 % s Reset a Analyze again a pod nimi tři opravy ve sloupci
+ * prvků), sbalený oddíl Signal details (histogram délek pulzů) a sdílená
+ * patička (ui_dialog_footer_begin_messages()): hlášky nad tlačítky
+ * (varování o neuloženém záznamu nebo výzva po změně pásky, důvod zákazu
+ * akce; bez hlášky vyhrazený řádek), tlačítka zleva doprava (DESIGN 5.4)
+ * Cancel (Escape), Replace recording, Add files after recording (výchozí,
+ * Enter, úplně vpravo).
  *
  * Stavy: kopie pulzů a analýza běží (Analyzing..., uplynulý čas, akce
  * zakázané), hotovo, nic nenalezeno (Signal details se samy rozbalí),
@@ -80,6 +85,7 @@
 #include "cmt_window.h"
 #include "cmt_analyze_dialog.h"
 #include "ui-imgui/imgui_modal.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 
 
 /* ------------------------------------------------------------------------- */
@@ -1449,11 +1455,6 @@ static float cad_button_w ( const char *label )
     return imgui_cmt_button_w ( label );
 }
 
-/** @brief Šířka zaškrtávátka s popiskem. @param label Popisek. @return px. */
-static float cad_checkbox_w ( const char *label )
-{
-    return ImGui::GetFrameHeight ( ) + ImGui::GetStyle ( ).ItemInnerSpacing.x + ImGui::CalcTextSize ( label, NULL, true ).x;
-}
 
 /**
  * @brief Zalomí text po slovech na šířku.
@@ -1497,15 +1498,26 @@ static void cad_wrapped ( const char *name, const std::string &text, ImU32 color
     std::vector<std::string> lines = cad_wrap ( text, m->W );
     ImVec2 p0 = ImGui::GetCursorScreenPos ( );
     ImGui::PushStyleColor ( ImGuiCol_Text, color );
-    float wmax = 0.0f;
-    for ( const std::string &l : lines ) {
+    ( void ) p0;
+    for ( size_t k = 0; k < lines.size ( ); k++ ) {
+        const std::string &l = lines[k];
         cad_mark ( );
         ImGui::TextUnformatted ( l.c_str ( ), l.c_str ( ) + l.size ( ) );
-        wmax = ImMax ( wmax, cad_text_w ( l ) );
+        /* každý řádek zvlášť (hrana posouvané oblasti smí ležet mezi řádky téhož textu): první záznam nese
+         * celý text, další "<name>_<k>" text svého řádku */
+        const ImVec2 a = ImGui::GetItemRectMin ( );
+        const ImVec2 b ( a.x + cad_text_w ( l ), ImGui::GetItemRectMax ( ).y );
+        if ( k == 0 ) {
+            cad_record ( name, text, a, b, false, false, false, NULL );
+        } else {
+#ifdef MZTEST_HEADLESS
+            char nb[64];
+            snprintf ( nb, sizeof ( nb ), "%s_%d", name, ( int ) k );
+            cad_record ( nb, l, a, b, false, false, false, NULL );
+#endif
+        }
     }
     ImGui::PopStyleColor ( );
-    ImVec2 p1 = ImGui::GetItemRectMax ( );
-    cad_record ( name, text, p0, ImVec2 ( p0.x + wmax, p1.y ), false, false, false, NULL );
 }
 
 /**
@@ -1524,6 +1536,31 @@ static bool cad_button ( const char *label, const char *name, const char *reason
     cad_record_item ( name, shown, reason != NULL, reason );
     if ( primary && !reason ) cad_record_value ( "ad_primary", name );
     return pressed;
+}
+
+/**
+ * @brief Tlačítko sdílené patičky dialogu (ui_dialog_footer_button_ex()) se zákazem a důvodem v bublině.
+ *
+ * Klávesu Enter tlačítko nebere (vyřizuje ji dialog podle fokusu, cmt_analyze_dialog_draw()).
+ *
+ * @param label Popisek (_L()), tentýž jako v poli popisků patičky. @param name Jméno prvku (testy).
+ * @param reason Důvod zákazu (NULL = povolené). @param primary Hlavní tlačítko patičky.
+ * @param[out] id ID tlačítka (smí být NULL).
+ * @return true = stisknuté a povolené.
+ * @pre Mezi ui_dialog_footer_begin_messages() a ui_dialog_footer_end().
+ * @note Testy dostanou u hlavního povoleného tlačítka hodnotu "ad_primary" = @p name (jako cad_button()).
+ */
+static bool cad_footer_button ( const char *label, const char *name, const char *reason, bool primary, ImGuiID *id )
+{
+    ImGui::BeginDisabled ( reason != NULL );
+    const bool pressed = ui_dialog_footer_button_ex ( label, primary ? UI_BUTTON_PRIMARY : UI_BUTTON_DEFAULT, false );
+    ImGui::EndDisabled ( );
+    if ( id ) *id = ImGui::GetItemID ( );
+    if ( reason && ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled ) ) ui_tooltip_show ( reason );
+    std::string shown ( label, ImGui::FindRenderedTextEnd ( label ) );
+    cad_record_item ( name, shown, reason != NULL, reason );
+    if ( primary && !reason ) cad_record_value ( "ad_primary", name );
+    return pressed && !reason;
 }
 
 /**
@@ -1636,7 +1673,8 @@ static bool cad_cell_left ( const char *name, const std::string &text, ImU32 col
     cad_record ( name, elided ? text : shown, ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), false, true, false,
                  t.empty ( ) ? NULL : t.c_str ( ) );
     bool hov = ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip );
-    if ( hov && !t.empty ( ) ) ImGui::SetTooltip ( "%s", t.c_str ( ) );
+    /* bubliny dialogu se zalamováním (ui_tooltip_show(), V285) */
+    if ( hov && !t.empty ( ) ) ui_tooltip_show ( t.c_str ( ) );
     return hov;
 }
 
@@ -1725,7 +1763,7 @@ static void cad_table_row ( const st_CAD_METRICS *m, int i, bool last, const std
         ImGui::PopStyleVar ( );
         std::string why = u->addable ? std::string ( ) : cad_row_detail ( r, speed_text );
         if ( !u->addable && ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled ) )
-            ImGui::SetTooltip ( "%s", why.c_str ( ) );
+            ui_tooltip_show ( why.c_str ( ) );
         cad_record ( CAD_NAME ( nb, "ad_check", i ), c ? "1" : "0", ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), false, true,
                      !u->addable, why.empty ( ) ? NULL : why.c_str ( ) );
     }
@@ -2120,36 +2158,45 @@ static void cad_flow ( float x0, const st_CAD_METRICS *m, float w, ImVec2 *pos, 
 }
 
 /**
- * @brief Volby analýzy: Leader tolerance (slider 2-35 %, hodnota, Reset), Analyze again vpravo; pod nimi tři opravy.
+ * @brief Volby analýzy ve sdíleném formuláři: Leader tolerance (slider 2-35 %, hodnota, Reset), Analyze again vpravo; pod nimi tři opravy.
  *
- * Při delších textech se položky zalomí na další řádek (SPEC). Volby jde
- * měnit i během analýzy (výsledek pak bude zastaralý).
+ * Popisek Leader tolerance je ve sloupci popisků formuláře (ui_form_row()),
+ * prvky řádku a opravy začínají na hraně sloupce prvků (dávka 14). Při
+ * delších textech se položky zalomí na další řádek (SPEC); opravy, které se
+ * do sloupce prvků nevejdou na jeden řádek, začínají u levé hrany dialogu.
+ * Volby jde měnit i během analýzy (výsledek pak bude zastaralý).
  *
- * @param m Rozměry. @param again_reason Důvod zákazu Analyze again (NULL = povolené).
+ * @param m_dialog Rozměry dialogu (W = šířka obsahu těla). @param again_reason Důvod zákazu Analyze again (NULL = povolené).
  * @param enter Enter stisknutý v tomto snímku (Enter na zaškrtávátku opravy ho přepne, cad_enter_toggles()).
  * @param again_primary Analyze again je další krok (zastaralé výsledky): plocha výchozího tlačítka.
  * @param[out] again_id ID tlačítka Analyze again.
  * @return true = Analyze again stisknuté.
  */
-static bool cad_draw_options ( const st_CAD_METRICS *m, const char *again_reason, bool enter, bool again_primary, ImGuiID *again_id )
+static bool cad_draw_options ( const st_CAD_METRICS *m_dialog, const char *again_reason, bool enter, bool again_primary, ImGuiID *again_id )
 {
-    const ImGuiStyle &st = ImGui::GetStyle ( );
-    const float x0 = ImGui::GetCursorScreenPos ( ).x;
-    ImVec2 pos = ImGui::GetCursorScreenPos ( );
-    cad_mark ( pos.y );
-    const float F = m->F;
-    /* řádek 1 */
+    /* sdílený formulář (dávka 14): popisek "Leader tolerance" ve sloupci popisků, prvky řádku a opravy pod nimi na
+     * společné hraně sloupce prvků; uvnitř sloupce prvků se položky dál zalamují (delší překlady) */
     const char *tol_label = _ ( "Leader tolerance" );
     const char *tol_tip = _ ( "How much pulse lengths in the leader tone may vary. Raise it for worn or unstable recordings." );
-    float lw = cad_text_w ( tol_label );
-    cad_flow ( x0, m, lw, &pos, F );
-    ImGui::SetCursorScreenPos ( ImVec2 ( pos.x, pos.y + st.FramePadding.y ) );
-    ImGui::PushStyleColor ( ImGuiCol_Text, CMT_TOK_TEXT_DIM );
-    ImGui::TextUnformatted ( tol_label );
-    ImGui::PopStyleColor ( );
-    if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip ) ) ImGui::SetTooltip ( "%s", tol_tip );
+    const char *form_labels[] = { tol_label };
+    cad_mark ( ImGui::GetCursorScreenPos ( ).y );
+    const float dialog_x0 = ImGui::GetCursorScreenPos ( ).x;
+    const bool form = ui_form_begin ( "cad_options", form_labels, 1 );
+    const ImGuiStyle &st = ImGui::GetStyle ( );
+    ui_form_row ( tol_label );
+    if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip ) ) ui_tooltip_show ( tol_tip );
     cad_record_item ( "ad_tol_label", tol_label, false, tol_tip );
-    pos.x += lw + m->sp;
+    /* sloupec prvků formuláře: levá hrana a šířka pro zalamování položek */
+    st_CAD_METRICS mc = *m_dialog;
+    const float x0 = ImGui::GetCursorScreenPos ( ).x;
+    /* pravá hrana z šířky obsahu dialogu (m_dialog->W), ne ze zbývající šířky těla: posuvník těla, který se
+     * objeví na snímek při změně výšky, by jinak položky na ten snímek zalomil a tělo by kmitalo */
+    mc.W = ImMax ( 0.0f, dialog_x0 + m_dialog->W - x0 );
+    const st_CAD_METRICS *m = &mc;
+    ImVec2 pos = ImGui::GetCursorScreenPos ( );
+    /* výška prvků uvnitř formuláře (ui_layout_push()) */
+    const float F = ImGui::GetFrameHeight ( );
+    /* řádek 1 */
     float sw = floorf ( 7.0f * ImGui::GetFontSize ( ) );
     cad_flow ( x0, m, sw, &pos, F );
     ImGui::SetCursorScreenPos ( pos );
@@ -2158,7 +2205,7 @@ static bool cad_draw_options ( const st_CAD_METRICS *m, const char *again_reason
     ImGui::PushStyleColor ( ImGuiCol_SliderGrabActive, CMT_TOK_ACCENT );
     ImGui::SliderInt ( "##cad_tol", &s_cad.tol_pct, CAD_TOL_MIN, CAD_TOL_MAX, "", ImGuiSliderFlags_AlwaysClamp );
     ImGui::PopStyleColor ( 2 );
-    if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip ) ) ImGui::SetTooltip ( "%s", tol_tip );
+    if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip ) ) ui_tooltip_show ( tol_tip );
     cad_record_item ( "ad_tol_slider", "", false, NULL );
     pos.x += sw + m->sp;
     char val[16];
@@ -2201,27 +2248,44 @@ static bool cad_draw_options ( const st_CAD_METRICS *m, const char *again_reason
     };
     bool *vals[3] = { &s_cad.rep_header, &s_cad.rep_body, &s_cad.rep_bsd };
     float cw[3];
-    float colw = floorf ( m->W / 3.0f );
-    bool grid = true;
+    float cw_sum = 0.0f;
     for ( int k = 0; k < 3; k++ ) {
-        cw[k] = cad_checkbox_w ( labels[k] );
-        if ( cw[k] + m->sp > colw ) grid = false;
+        /* šířka ui_checkbox(): čtverec, mezera a popisek */
+        cw[k] = ui_px ( UI_CHECKBOX_SIZE ) + ui_px ( UI_ROW_GAP ) + ceilf ( ImGui::CalcTextSize ( labels[k], NULL, true ).x );
+        cw_sum += cw[k] + ( k ? 2.0f * m->sp : 0.0f );
     }
+    /* opravy v jednom řádku ve sloupci prvků; nevejdou-li se tam (delší překlady, větší písmo), od levé hrany
+     * dialogu přes celou šířku (jako před dávkou 14), aby řádek nepřibyl */
+    float rx0 = x0;
+    st_CAD_METRICS mr = mc;
+    if ( cw_sum > mc.W + 0.5f ) {
+        rx0 = dialog_x0;
+        mr.W = m_dialog->W;
+        pos.x = rx0;
+    }
+    float colw = floorf ( mr.W / 3.0f );
+    bool grid = true;
+    for ( int k = 0; k < 3; k++ )
+        if ( cw[k] + m->sp > colw ) grid = false;
     for ( int k = 0; k < 3; k++ ) {
         if ( grid ) {
-            pos.x = x0 + ( float ) k * colw;
+            pos.x = rx0 + ( float ) k * colw;
         } else {
-            cad_flow ( x0, m, cw[k], &pos, F );
+            cad_flow ( rx0, &mr, cw[k], &pos, F );
         }
         ImGui::SetCursorScreenPos ( pos );
-        ImGui::Checkbox ( labels[k], vals[k] );
+        /* sdílené zaškrtávátko formulářů (čtverec UI_CHECKBOX_SIZE v řádku výšky prvku) */
+        ( void ) ui_checkbox ( labels[k], vals[k] );
         ( void ) cad_enter_toggles ( vals[k], enter );
-        if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip ) ) ImGui::SetTooltip ( "%s", tips[k] );
+        if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip ) ) ui_tooltip_show ( tips[k] );
         std::string shown ( labels[k], ImGui::FindRenderedTextEnd ( labels[k] ) );
         cad_record_item ( names[k], shown, false, tips[k] );
         if ( !grid ) pos.x += cw[k] + 2.0f * m->sp;
     }
-    ImGui::SetCursorScreenPos ( ImVec2 ( x0, pos.y + F + st.ItemSpacing.y ) );
+    /* kurzor pod poslední řádek voleb, na levou hranu dialogu (položka potvrdí rozsah obsahu) */
+    ImGui::SetCursorScreenPos ( ImVec2 ( x0, pos.y + F ) );
+    ImGui::Dummy ( ImVec2 ( 0.0f, 0.0f ) );
+    if ( form ) ui_form_end ( );
     return again;
 }
 
@@ -2275,10 +2339,16 @@ void cmt_analyze_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
     const char *l_add = _L ( "Add files after recording" );
     const char *l_replace = _L ( "Replace recording" );
     const char *l_cancel = _L ( "Cancel" );
-    const float bw[3] = { cad_button_w ( l_add ), cad_button_w ( l_replace ), cad_button_w ( l_cancel ) };
-    const float buttons_w = bw[0] + bw[1] + bw[2] + 2.0f * m.sp;
+    /* pořadí zleva doprava (DESIGN 5.4): Cancel, Replace recording, hlavní Add files after recording vpravo */
+    /* sdílená patička (dávka 14): tři stejně široká tlačítka podle nejdelšího popisku (ui_dialog_footer_begin_messages());
+     * nevejdou-li se do 90 % plochy, patička je zúží podle popisků nebo zalomí */
+    const float footer_btn_w = ImMax ( ImMax ( ImGui::CalcTextSize ( l_cancel, NULL, true ).x, ImGui::CalcTextSize ( l_replace, NULL, true ).x ),
+                                       ImGui::CalcTextSize ( l_add, NULL, true ).x ) + ui_px ( UI_FOOTER_BUTTON_PAD_W );
+    const float buttons_w = 3.0f * ceilf ( ImMax ( footer_btn_w, ui_px ( UI_FOOTER_BUTTON_MIN_W ) ) ) + 2.0f * ui_px ( UI_ROW_GAP );
     float opts_w = cad_text_w ( _ ( "Leader tolerance" ) ) + floorf ( 7.0f * ImGui::GetFontSize ( ) ) + cad_button_w ( _L ( "Reset" ) )
         + cad_button_w ( _L ( "Analyze again" ) ) + ImGui::CalcTextSize ( "35 %" ).x + 5.0f * m.sp;
+    /* volby jsou ve sdíleném formuláři (dávka 14): mezera za sloupcem popisků a širší okraje a mezery jeho prvků */
+    opts_w += ui_px ( UI_FORM_LABEL_GAP ) + 4.0f * ui_px ( UI_CONTROL_PAD_X ) + 4.0f * ui_px ( UI_ROW_GAP );
     const int nrows = ( int ) s_cad.rows.size ( );
     const float rh = m.rh;
     const float deco = m.F + 2.0f * st.WindowPadding.y + 2.0f * st.WindowBorderSize;
@@ -2342,7 +2412,8 @@ void cmt_analyze_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
     }
 
     ImGui::SetNextWindowSizeConstraints ( ImVec2 ( 0.0f, 0.0f ), ImVec2 ( floorf ( 0.9f * work.x ), max_h ) );
-    imgui_cmt_window_modal_center ( s_cad.last_size, s_cad.recenter_frames > 0 ? ImGuiCond_Always : ImGuiCond_Appearing );
+    /* velikost z obsahu, ne z okna minulého snímku: skrytý snímek otevření má jen nejmenší okno (S13, D14-V3) */
+    imgui_cmt_window_modal_center_popup ( full_title.c_str ( ), s_cad.recenter_frames > 0 ? ImGuiCond_Always : ImGuiCond_Appearing );
     if ( s_cad.recenter_frames > 0 ) s_cad.recenter_frames--;
     if ( !ImGui::BeginPopupModal ( full_title.c_str ( ), NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings ) ) {
         /* modál zavřel někdo jiný (jiný modál, reset): jako Cancel */
@@ -2526,8 +2597,8 @@ void cmt_analyze_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
 
     /* --- patička: varování a tlačítka (vždy vidět) --- */
     const float y_footer = ImGui::GetCursorScreenPos ( ).y;
-    if ( tape_changed ) cad_wrapped ( "ad_warning", cad_text_tape_changed ( ), CMT_TOK_WARN, &mf );
-    else if ( s_cad.unsaved ) cad_wrapped ( "ad_warning", _ ( "This recording is not saved yet. Replacing it cannot be undone." ), CMT_TOK_WARN, &mf );
+    const char *warning = tape_changed ? cad_text_tape_changed ( )
+        : ( s_cad.unsaved ? _ ( "This recording is not saved yet. Replacing it cannot be undone." ) : NULL );
 
     /* --- tlačítka: vpravo; nevejdou-li se, zalomí se (každý řádek vpravo) --- */
     const char *r_act = NULL;
@@ -2541,38 +2612,36 @@ void cmt_analyze_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
     ImGuiID add_id = 0, replace_id = 0, cancel_id = 0;
     bool do_add = false, do_replace = false, do_cancel = false;
     {
-        const float x0 = ImGui::GetCursorScreenPos ( ).x;
-        float y = ImGui::GetCursorScreenPos ( ).y;
-        int first = 0;
-        while ( first < 3 ) {
-            int last = first;
-            float line_w = bw[first];
-            while ( last + 1 < 3 && line_w + m.sp + bw[last + 1] <= W + 0.5f ) {
-                last++;
-                line_w += m.sp + bw[last];
-            }
-            float x = x0 + W - line_w;
-            for ( int k = first; k <= last; k++ ) {
-                ImGui::SetCursorScreenPos ( ImVec2 ( x, y ) );
-                if ( k == 0 ) do_add = cad_button ( l_add, "ad_add", r_act, true, &add_id );
-                else if ( k == 1 ) do_replace = cad_button ( l_replace, "ad_replace", r_act, false, &replace_id );
-                else do_cancel = cad_button ( l_cancel, "ad_cancel", NULL, false, &cancel_id );
-                if ( k == 0 ) {
-                    /* výchozí tlačítko: počáteční fokus navigace i zakázané (Enter pak nic) a viditelný kurzor
-                     * navigace; počitadlo klesá každý snímek, fokus později nepřeskočí */
-                    ImGui::SetItemDefaultFocus ( );
-                    if ( s_cad.focus_add_frames > 0 ) {
-                        ImGui::SetFocusID ( add_id, win );
-                        /* rámeček fokusu jen u povoleného Add (zakázané s rámečkem by mátlo) */
-                        if ( !r_act ) ImGui::SetNavCursorVisible ( true );
-                        s_cad.focus_add_frames--;
-                    }
-                }
-                x += bw[k] + m.sp;
-            }
-            y += m.F + st.ItemSpacing.y;
-            first = last + 1;
+        /* sdílená patička (dávka 14): hlášky nad tlačítky (varování o neuloženém záznamu nebo výzva po změně pásky
+         * jantarově, pod ní důvod zákazu akce ztlumeně; bez hlášky vyhrazený řádek), tlačítka vpravo v pořadí Cancel,
+         * Replace recording, hlavní Add files after recording; nevejdou-li se, patička je zalomí (každá řada vpravo).
+         * Enter a Escape vyřizuje dialog sám (níže), tlačítka proto klávesu Enter neberou. */
+        const char *labels[3] = { l_cancel, l_replace, l_add };
+        const char *reason_line = ( r_act && ( !warning || strcmp ( warning, r_act ) != 0 ) ) ? r_act : NULL;
+        const st_UI_FOOTER_MESSAGE msgs[2] = { { warning, UI_FOOTER_TONE_WARN }, { reason_line, UI_FOOTER_TONE_INFO } };
+        ui_dialog_footer_set_next_fit_width ( W );
+        ui_dialog_footer_begin_messages ( msgs, 2, labels, 3 );
+        if ( warning ) {
+            const ImVec4 r = ui_dialog_footer_message_rect ( 0 );
+            cad_record ( "ad_warning", warning, ImVec2 ( r.x, r.y ), ImVec2 ( r.z, r.w ), false, false, false, NULL );
         }
+        if ( reason_line ) {
+            const ImVec4 r = ui_dialog_footer_message_rect ( 1 );
+            cad_record ( "ad_reason", reason_line, ImVec2 ( r.x, r.y ), ImVec2 ( r.z, r.w ), false, false, false, NULL );
+        }
+        do_cancel = cad_footer_button ( l_cancel, "ad_cancel", NULL, false, &cancel_id );
+        do_replace = cad_footer_button ( l_replace, "ad_replace", r_act, false, &replace_id );
+        do_add = cad_footer_button ( l_add, "ad_add", r_act, true, &add_id );
+        /* výchozí tlačítko: počáteční fokus navigace i zakázané (Enter pak nic) a viditelný kurzor
+         * navigace; počitadlo klesá každý snímek, fokus později nepřeskočí */
+        ImGui::SetItemDefaultFocus ( );
+        if ( s_cad.focus_add_frames > 0 ) {
+            ImGui::SetFocusID ( add_id, win );
+            /* rámeček fokusu jen u povoleného Add (zakázané s rámečkem by mátlo) */
+            if ( !r_act ) ImGui::SetNavCursorVisible ( true );
+            s_cad.focus_add_frames--;
+        }
+        ui_dialog_footer_end ( );
     }
     s_cad.footer_h = ImGui::GetCursorScreenPos ( ).y - y_footer;
     /* klávesy: Enter = Add (fokus na Add, na řádku tabulky nebo nikde), Escape = Cancel */

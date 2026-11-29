@@ -1521,15 +1521,17 @@ int cmt_record_to_file(const char *path)
      * zkrácení existujícího souboru: zápis až po STOP. Neexistující soubor
      * .wav zkouška vytvoří prázdný a nechá ho po dobu nahrávání (MCP smoke
      * test čeká soubor hned po zahájení); když se nakonec nic nezapíše,
-     * smaže ho cmt_record_probe_remove(). */
+     * smaže ho cmt_record_probe_remove(). Cesta je v UTF-8: g_fopen() (na
+     * Windows převod do UTF-16), ne baseui_tools_file_open() s kódovou
+     * stránkou ANSI (ta po i18n_init() cestu s diakritikou neotevře). */
     bool existed = g_file_test(path, G_FILE_TEST_EXISTS);
-    FILE *wtst = baseui_tools_file_open(path, "ab");
+    FILE *wtst = g_fopen(path, "ab");
     if (!wtst)
     {
         baseui_error("CMT recording: path not writable: '%s'\n", path);
         return EXIT_FAILURE;
     };
-    baseui_tools_file_close(wtst);
+    fclose(wtst);
     /* pásku zapíše až cmttmz_save() po STOP; prázdný soubor ze zkoušky nenechat */
     if (is_tape && !existed)
         g_remove(path);
@@ -2352,6 +2354,13 @@ void cmt_init(void)
                                          CMT_REC_AUTOSTOP_MAX_S);
     cfgelement_set_handlers(elm, (void *)&g_cmt.rec_autostop_s, (void *)&g_cmt.rec_autostop_s);
 
+    /* pořadí souborů z adresáře pro --cmt <adresář> (cmt_cli_dir_files()), výchozí podle jména */
+    elm = cfgmodule_register_new_element(cmod, "dir_order", CFGENTYPE_KEYWORD, CMT_DIR_ORDER_NAME,
+                                         CMT_DIR_ORDER_NAME, "name",
+                                         CMT_DIR_ORDER_TIME, "time",
+                                         -1);
+    cfgelement_set_handlers(elm, (void *)&g_cmt.dir_order, (void *)&g_cmt.dir_order);
+
     /* kód zařízení v BC při přímém spuštění MZF (run_mzf_device, výchozí cmt);
      * stav drží bootstrap_device.c, sekce [CMT] je jen místo v INI */
     bootdev_cfg_register(cmod);
@@ -2847,6 +2856,12 @@ void cmt_mzfsize_autofix_set(int autofix)
 void cmt_echo_set(int echo)
 {
     g_cmt.echo = echo ? 1 : 0;
+}
+
+/* Doxygen viz cmt.h. */
+void cmt_dir_order_set(int order)
+{
+    g_cmt.dir_order = (order == CMT_DIR_ORDER_TIME) ? CMT_DIR_ORDER_TIME : CMT_DIR_ORDER_NAME;
 }
 
 /**

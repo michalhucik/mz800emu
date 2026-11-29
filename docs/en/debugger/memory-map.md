@@ -6,8 +6,8 @@ the 64K Z80 address space and a parallel MemExt map. It is per-platform
 toggles the state of the banking flags; MZ-800 additionally gets a combo
 box for switching the DMD mode (MZ-700 emulation mode vs MZ-800 native +
 its 8 video sub-modes). The MExt column is an independent visualization
-of the MemExt map with a button to open the "MemExt Map Settings"
-configuration window.
+of the MemExt map; its values are links that open the "MemExt Map
+Settings" configuration window.
 
 ## Purpose
 
@@ -38,22 +38,22 @@ response to user input (click), not periodically.
 +------+---+---------+---------------+
 | Addr |   | Banking |     MExt      |
 +------+---+---------+---------------+
-| $0000| O | ROM     |    [$00]      |
-| $1000|   | CG-ROM  |    [$01]      |
-| $2000|   | RAM     |    [$02]      |
-| $3000|   | RAM     |    [$03]      |
-| $4000|   | RAM     |    [$04]      |
-| $5000|   | RAM     |    [$05]      |
-| $6000|   | RAM     |    [$06]      |
-| $7000|   | RAM     |    [$07]      |
-| $8000| O | VRAM I  |    [$08]      |
-| $9000| O | VRAM I  |    [$09]      |
-| $A000|   | RAM     |    [$0A]      |
-| $B000|   | RAM     |    [$0B]      |
-| $C000|   | RAM     |    [$0C]      |
-| $D000|   | RAM     |    [$0D]      |
-| $E000| O | ROM     |    [$0E]      |
-| $F000| O | ROM     |    [$0F]      |
+| 0000 | O | ROM     |    [00]       |
+| 1000 |   | CG-ROM  |    [01]       |
+| 2000 |   | RAM     |    [02]       |
+| 3000 |   | RAM     |    [03]       |
+| 4000 |   | RAM     |    [04]       |
+| 5000 |   | RAM     |    [05]       |
+| 6000 |   | RAM     |    [06]       |
+| 7000 |   | RAM     |    [07]       |
+| 8000 | O | VRAM I  |    [08]       |
+| 9000 | O | VRAM I  |    [09]       |
+| A000 |   | RAM     |    [0A]       |
+| B000 |   | RAM     |    [0B]       |
+| C000 |   | RAM     |    [0C]       |
+| D000 |   | RAM     |    [0D]       |
+| E000 | O | ROM     |    [0E]       |
+| F000 | O | ROM     |    [0F]       |
 +------+---+---------+---------------+
 ```
 
@@ -61,10 +61,10 @@ Description of the 4 columns:
 
 | # | Column | Content |
 |---|--------|---------|
-| 1 | **Addr** | hex labels $0000..$F000 (16 rows of 4 kB) |
+| 1 | **Addr** | hex labels 0000..F000 (16 rows of 4 kB) |
 | 2 | **Marker** | narrow prefix sub-column; contains a white dot if the row is clickable; otherwise empty (shares background with Banking) |
 | 3 | **Banking** | region text + color, fixed width so the window stays stable on toggle |
-| 4 | **MExt** | button `$XX` (Luftner: 4 kB raw bank including bit 7 FLASH; PEHU: text on even rows, odd ones empty); disconnected MemExt = plain "--", inert |
+| 4 | **MExt** | link `XX` (Luftner: 4 kB raw bank including bit 7 FLASH; PEHU: link on even rows, odd ones empty); disconnected MemExt = dimmed "--", inert |
 
 Marker and Banking share a single row cell (a two-column pair). Clicking
 anywhere within this cell - either over the marker or over the Banking
@@ -185,23 +185,23 @@ options for the given mode:
 
 **MZ-800:**
 
-- ROM $0000 -> Mount / Umount
-- CG-ROM $1000 -> Mount / Umount (= alias for CG-RAM/VRAM)
+- ROM 0000 -> Mount / Umount
+- CG-ROM 1000 -> Mount / Umount (= alias for CG-RAM/VRAM)
 - CG-RAM/VRAM -> Mount / Umount
-- ROM $E000 -> Mount / Umount / Inhibit (= activate Prohibited)
+- ROM E000 -> Mount / Umount / Inhibit (= activate Prohibited)
 - ----
 - Mount All / Umount All
 
 **MZ-700:**
 
-- ROM $0000 -> Mount / Umount
-- ROM $E000 -> Mount / Umount / Inhibit
+- ROM 0000 -> Mount / Umount
+- ROM E000 -> Mount / Umount / Inhibit
 - ----
 - Mount All / Umount All
 
 **MZ-1500:**
 
-- ROM $0000 -> Mount / Umount
+- ROM 0000 -> Mount / Umount
 - Upper area -> Mount / Umount
 - D000 SPEC -> radio: NONE / CGROM / PCG1 / PCG2 / PCG3
 - ----
@@ -221,14 +221,19 @@ Hovering the "Banking" header shows the tooltip "Left: rotate, Right: menu".
 
 | State | Render |
 |-------|--------|
-| Disconnected | plain `--`, inert (no click, no hover) |
-| Luftner (4K) | 16 cells, each a `$XX` button (raw bank including bit 7 = FLASH/SRAM distinction) |
-| PEHU (8K) | 8 dual cells, even row is a `$XX` button, odd row empty |
+| Disconnected | `--` in the dimmed color of disabled text (not the color of links), inert (no click, no hover) |
+| Luftner (4K) | 16 cells, each a `XX` link (raw bank including bit 7 = FLASH/SRAM distinction) |
+| PEHU (8K) | 8 dual cells, even row is a `XX` link, odd row empty |
 
-Clicking the button = open the "MemExt Map Settings" window (identical to
-the matching item in the HW & Devices menu).
+The value is a link without a frame, in the color of links, so a row is
+as high as a row of text (the same as in the Addr column). Under the
+mouse it is underlined and the pointer is a hand. Clicking the value,
+or Enter or Space when it has the keyboard focus, opens the "MemExt Map
+Settings" window (identical to the matching item in the HW & Devices
+menu); the map does not change.
 
-Tooltip over the button: "MemExt remap...".
+Tooltip over the value: "MemExt page 0x02 - open MemExt map settings"
+(with the value of the row).
 
 **Important:** the MExt column is **independent of the Banking column** -
 it always shows the current MemExt map regardless of whether Sharp

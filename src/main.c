@@ -26,6 +26,7 @@
 #include "emulator/automation.h"
 #include "emulator/replay_cli.h"
 #include "version_info.h"
+#include "fatal_mode.h"
 
 #ifdef MZ800EMU_CFG_MCP_SERVER_ENABLED
 #include "emulator/mcp/main_pipe.h"
@@ -73,6 +74,9 @@ static const char *const COVERAGE_VALUES[] = { "off", "branch", "detail", NULL }
 /* Klíč verze kódu pro --coverage-key. */
 static const char *const COVERAGE_KEY_VALUES[] = { "opcode", "full_bytes", NULL };
 
+/* Pořadí souborů z adresáře pro --cmt-order (cmt_cli.h). */
+static const char *const CMT_ORDER_VALUES[] = { "name", "time", NULL };
+
 /* FDC voličí pro --fdc-bus-xlate. */
 static const char *const FDC_BUS_XLATE_VALUES[] = { "invert", "passthrough", NULL };
 
@@ -108,11 +112,24 @@ static const st_SDLAPP_OPTION_DEF g_known_options[] = {
       "number without leading zeros, 0200 is an error). "
       "Applies to this start only; the INI setting [CMT] run_mzf_device is "
       "kept. Invalid value = error and exit." },
-    { "--cmt",              SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<filepath>",
+    { "--cmt",              SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<filepath|dir>",
       "Insert a tape (.tmz, .tzx, .mzf, .m12, .mzt, .tap, .wav, .wave) into the virtual "
       "cassette recorder at startup and open the Virtual CMT window. If the "
       "CMT hack is on, it is turned off for this session only (the INI value "
-      "is kept). Missing file or unknown extension = error and exit." },
+      "is kept). Repeatable: more files make a new tape from all of them in "
+      "the given order (a file given twice is on the tape twice). A directory "
+      "adds its .mzf, .m12 and .mzt files in the order set by --cmt-order. "
+      "Missing file or directory, unknown extension or a directory without "
+      "such a file = error and exit." },
+    { "--cmt-recursive",    SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,
+      "With --cmt <dir>: also take files from subdirectories (by name: the "
+      "files of a directory first, then its subdirectories; directory links "
+      "are skipped)." },
+    { "--cmt-order",        SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_ENUM,        CMT_ORDER_VALUES, "<name|time>",
+      "With --cmt <dir>: order of the files taken from a directory - name "
+      "(numbers as numbers, game2 before game10) or time (modification time, "
+      "oldest first). Applies to this start only; the INI setting [CMT] "
+      "dir_order is kept." },
     { "--cmt-play",         SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,
       "With --cmt: press PLAY after inserting the tape. A normal ROM boot "
       "stops the cassette motor, so the tape then waits in PLAY for the "
@@ -300,15 +317,21 @@ static const st_SDLAPP_OPTION_DEF g_known_options[] = {
       "available on MZ-800." },
     { "--no-save-ini",      SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,
       "Do not write the .ini file at exit (CLI overrides become session-only)." },
+    { "--no-version-check", SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,
+      "Do not check online for a new version at this start, even when the check "
+      "period saved in the .ini file says so; an unset period (first start or an "
+      "older .ini file) stays unset. Useful for scripted launches. "
+      "Tools > Version Check still works." },
     { "--no-first-run-windows", SDLAPP_OPTION_FLAG, SDLAPP_OPTVAL_NONE,     NULL,        NULL,
-      "Suppress About + Version Check Setup windows shown automatically on first run "
-      "(when no .ini file exists). Useful for headless / scripted launches." },
+      "Deprecated, use --no-version-check (same effect)." },
     { "--headless",         SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,
       "Run the emulator without GUI window and audio output. SDL3 video/audio "
       "subsystems run in no-op mode (no SDL window, no audio device opened). "
       "Framebuffer is still rendered into memory (usable later via MCP frame "
       "Resources). Intended for CI / batch / subprocess scenarios where no "
-      "display or audio device is available. Implies --no-first-run-windows. "
+      "display or audio device is available. An unset version check period stays "
+      "unset (no online check unless a period is saved in the .ini file; "
+      "--no-version-check skips it always). "
       "The process keeps running until SIGINT (Ctrl+C), SDL quit event or an "
       "exit condition (--exit-after-frames, --timeout-*, --exit-on-*, breakpoint "
       "action 'exit')." },
@@ -390,6 +413,11 @@ static const st_SDLAPP_OPTION_DEF g_known_options[] = {
       "Default: current working directory at startup." },
     { "--config",           SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<filepath>",
       "Path to the main config file (mz<arch>emu.ini). Default: cfg-dir/mz<arch>emu.ini." },
+    { "--ui-dpi-scale",     SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<scale>",
+      "Force the monitor scale used by the UI instead of the value reported by "
+      "the system (1.0 = 100 %, 1.75 = 175 %; allowed range 0.5 to 4.0). The UI "
+      "font size is 16 px times this scale. Intended for testing the UI layout "
+      "for another display." },
     { "--imgui-ini",        SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<filepath>",
       "Path to the ImGui state file (mz<arch>emu-imgui.ini). Default: "
       "cfg-dir/mz<arch>emu-imgui.ini." },
@@ -459,6 +487,12 @@ int main(int argc, char *argv[])
     /* Inicializace options moduly před čímkoliv jiným, aby si moduly mohly
      * své options vytáhnout v dalších fázích startu. */
     sdlapp_options_init(argc, argv);
+
+    /* Neinteraktivní režim chyb (fatal_mode.h): proměnná prostředí
+     * MZ800EMU_NONINTERACTIVE, --headless nebo --mcp-pipe (ta --headless
+     * vkládá až ve své větvi). Zapíná se před jakoukoli inicializací, aby
+     * režim pokryl i chyby při startu; bez zapnutí se nic nemění. */
+    fatal_mode_enable(sdlapp_option_present("--headless") || sdlapp_option_present("--mcp-pipe"));
 
     /* --help: vypsat usage a skončit. Na Windows se GUI binárka nejdřív
      * připojí ke konzoli rodiče, jinak by se výpis z cmd.exe ztratil. */
@@ -534,8 +568,9 @@ int main(int argc, char *argv[])
         };
     };
 
-    /* --cmt, --cmt-play, --cmt-play-pause, --cmt-boot: kombinace voleb
-     * a soubor pásky se ověří hned (chyba = konec), pásku vloží až
+    /* --cmt (víckrát, i adresář), --cmt-recursive, --cmt-order, --cmt-play,
+     * --cmt-play-pause, --cmt-boot: kombinace voleb a soubory a adresáře
+     * pásky se ověří hned (chyba = konec), pásku vloží až
      * emulátorové vlákno po resetu (mzarch_main -> cmt_cli_apply). */
     if (!cmt_cli_validate())
     {

@@ -12,12 +12,14 @@
  * @par Licence: GPLv3
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include <glib.h>
 #include <stdio.h>
 #include <string.h>
 #include <SDL3/SDL.h>
 
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_show(): bubliny se zalamováním */
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/videorec/videorec_menu.h"
 
@@ -453,7 +455,7 @@ void imgui_videorec_menu(void)
         videorec_ui_toggle_timebase();
     }
     if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("%s", _("Checked: the recording follows real time (what was on the screen and in the "
+        ui_tooltip_show(_("Checked: the recording follows real time (what was on the screen and in the "
                                   "speakers). Unchecked: emulated time (one emulated frame = one video frame)."));
     }
 
@@ -495,8 +497,8 @@ void imgui_videorec_overlay(void)
     videorec_ui_overlay_text(&status, text, sizeof(text));
 
     ImDrawList *dl = ImGui::GetForegroundDrawList();
-    const float pad = 6.0f;
-    const float margin = 10.0f;
+    const float pad = ui_px(3.0f);
+    const float margin = ui_px(6.0f);
     ImVec2 ts = ImGui::CalcTextSize(text);
     float r = ts.y * 0.4f;
     float w = pad + 2.0f * r + pad + ts.x + pad;
@@ -504,7 +506,7 @@ void imgui_videorec_overlay(void)
     ImVec2 box_min(img_max.x - margin - w, img_min.y + margin);
     ImVec2 box_max(img_max.x - margin, img_min.y + margin + h);
 
-    dl->AddRectFilled(box_min, box_max, IM_COL32(0, 0, 0, 160), 4.0f);
+    dl->AddRectFilled(box_min, box_max, IM_COL32(0, 0, 0, 160), ui_px(2.0f));
     ImVec2 c(box_min.x + pad + r, box_min.y + h * 0.5f);
     if (st == VIDEOREC_STATE_PAUSED) {
         /* pauza: dva svislé pruhy */

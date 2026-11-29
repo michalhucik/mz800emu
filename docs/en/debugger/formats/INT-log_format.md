@@ -15,7 +15,7 @@ analyze race conditions between banking switching and IRQ delivery,
 and verify correctness of EI/RETI sequences.
 
 intlog is controlled from the menu `Debugger Settings -> Trace Suite ->
-Interrupt Log` (Off / Only With Debug Window / Always + Save on Exit +
+Interrupt Log` (Off / With Window / Always + Save on Exit +
 Max size [MB] + Chunk [MB] + Set directory...). Basename (name) only via
 CLI / INI. Persistent in INI section `[TRACE_INTLOG]`.
 

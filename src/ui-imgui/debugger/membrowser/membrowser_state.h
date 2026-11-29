@@ -284,15 +284,15 @@ void membrowser_group_to_region ( en_MEMBROWSER_REGION_GROUP group,
                                    int *out_kind, int *out_sub );
 
 /**
- * @brief Lokalizovaný label grupy pro dropdown (klíč pro _L()).
+ * @brief Anglické jméno skupiny regionů pro kombo regionu v liště (msgid katalogu).
  *
- * Vrací anglický zdroj (ne přeloženou hodnotu) - caller obalí _L()
- * pro stabilní ImGui ID. Pro grupy s ###StableID součástí ale použít
- * raw stringy bez ###suffix; ID je definováno samotným ImGui::Selectable
- * v render loop.
+ * Vrací anglický zdroj (ne přeloženou hodnotu); řetězce jsou v katalogu
+ * překladů (N_()), volající je překládá _(). ID položek komba řeší volající
+ * (ImGui::PushID() podle skupiny), jméno proto nenese příponu "###".
+ * Pravopis odpovídá stromu regionů ("Prohibited shadow", "Ramdisk PEZIK 0x68").
  *
  * @param group  Grupa.
- * @return       NUL-terminovaný anglický string ("Logical Z80", "Memext", ...).
+ * @return       NUL-terminovaný anglický string ("Logical Z80", "Memext", ...); "?" pro neznámou skupinu.
  */
 const char *membrowser_group_label_en ( en_MEMBROWSER_REGION_GROUP group );
 
@@ -349,7 +349,6 @@ typedef struct st_MEMBROWSER_STATE
      * stav. F2 zachováno jako klávesová zkratka pro toggle Edit (= klik
      * na tlačítko Edit: OFF/ON ekvivalent). */
     bool edit_enabled;                    /**< Editace povolena (default OFF - safety). F2 toggluje stejně jako tlačítko Edit. */
-    bool size_applied;                    /**< Runtime flag (not persisted): true po prvním aplikování default size 600x480 v session. Brání opakovanému force po user resize. */
     int edit_mode;                        /**< en_MEMBROWSER_EDIT_MODE. */
     int edit_nibble;                      /**< 0 = high, 1 = low nibble (HEX mode). */
     char edit_input[8];                   /**< Buffer pro InputText (HEX 2-3 znaky, ASCII UTF-8 ~4). */
@@ -364,6 +363,7 @@ typedef struct st_MEMBROWSER_STATE
      * Threading: vše UI-thread only. Engine běží v chunked režimu - každý
      * frame posune scan_pos o search_chunk_budget bajtů. */
     bool search_panel_open;
+    bool search_focus_pending;            /**< true = příští kreslení panelu hledání dá fokus klávesnice do pole vzoru (Ctrl+F); nepersistuje se. */
     int search_type;                      /**< en_MEMBROWSER_SEARCH_TYPE. */
     char search_pattern[MB_SEARCH_PATTERN_SIZE];
     uint32_t last_match_addr;             /**< Poslední nalezená pozice (-1 = nic). */
@@ -396,8 +396,14 @@ typedef struct st_MEMBROWSER_STATE
     char search_history[MB_SEARCH_HISTORY_SIZE][MB_SEARCH_PATTERN_SIZE];
     int search_history_types[MB_SEARCH_HISTORY_SIZE]; /**< Typ patternu pro každý history slot. */
 
-    /* Goto input buffer. */
-    char goto_input[32];
+    /** Adresa v poli Go to lišty (hex a desítkově, ui_hexdec_field()); skok
+     *  na ni až Enter nebo tlačítko Go. Vždy 0 až velikost regionu - 1
+     *  (pole ji ořezává). Nepersistuje se. */
+    uint32_t goto_addr;
+
+    /** Index vybraného řádku tabulky výsledků hledání (poslední klik na
+     *  výsledek); -1 = žádný. Nepersistuje se. */
+    int search_result_sel;
 
     /* V1 Layers panel - color overlay nad hex view.
      *
@@ -421,7 +427,8 @@ typedef struct st_MEMBROWSER_STATE
      * 0 = "auto-compute" = při prvním renderu se spočítá optimal width
      * z labelů (delší texty kvůli lokalizaci se vejdou). User může pak
      * resize přes splitter handle mezi hex view a layers panelem. Hodnota
-     * se persistuje v cfgmain jako layers_panel_width. Clamp 200..600 px. */
+     * se persistuje v cfgmain jako layers_panel_width (skutečné px). Clamp 114..343 logických px
+     * (200..600 px při měřítku UI 1,75). */
     int layers_panel_width;        /**< Px (0 = auto-compute při příštím renderu). */
 
     /* V2: per-row physical origin label v Logical Z80 view.
@@ -442,7 +449,8 @@ typedef struct st_MEMBROWSER_STATE
      *
      * Default ON (= primary navigation; uživatel chce vidět dostupné regiony
      * hned po startu). Šířka panelu se chová stejně jako layers_panel_width
-     * (0 = auto-compute z labelů, jinak px clamp 180..420). Persist v cfgmain
+     * (0 = auto-compute z labelů, jinak clamp 103..240 logických px, tj.
+     * 180..420 px při měřítku UI 1,75). Persist v cfgmain
      * pod klíči regions_panel_open + regions_panel_width. */
     bool regions_panel_open;       /**< Levý kolaps panel viditelný (default ON). */
     int regions_panel_width;       /**< Px (0 = auto-compute při příštím renderu). */
@@ -460,6 +468,21 @@ typedef struct st_MEMBROWSER_STATE
      * neviděl staré badge z předchozího (možná nesouvisejícího) regionu. */
     int last_region_kind;          /**< Předchozí kind (-1 = uninited). */
     int last_region_sub_id;        /**< Předchozí sub_id. */
+
+    /** Řádek kurzoru, na který hex pohled naposledy reagoval automatickým
+     *  posunem (-1 = ještě žádný). Na instanci, ne společný: se společnou
+     *  hodnotou (V171) dvě instance s kurzorem na různých řádcích viděly
+     *  "pohyb kurzoru" každý snímek a odrolovaný pohled skákal zpět.
+     *  Nepersistuje se. */
+    int last_cursor_row;
+
+    /** Šířka v px, kterou hex pohled potřebuje pro celý řádek (adresa, bajty,
+     *  sloupec ASCII, posuvník) při současném počtu bajtů na řádek, písmu
+     *  a měřítku; měří ji membrowser_hexview_render_ex() každý snímek ze
+     *  sloupců tabulky. 0 = ještě neměřeno. Bez popisků symbolů a původu
+     *  (ty se při úzkém okně oříznou). Okno z ní počítá svou minimální
+     *  šířku. Nepersistuje se. */
+    float hex_content_w;
 } st_MEMBROWSER_STATE;
 
 /**
@@ -509,6 +532,22 @@ void membrowser_state_apply_persisted ( st_MEMBROWSER_STATE *st );
  * @param st Zdrojový state (nesmí být NULL).
  */
 void membrowser_state_save_to_persisted ( const st_MEMBROWSER_STATE *st );
+
+/**
+ * @brief Přepne instanci na jiný region: klíč regionu, kurzor na začátek, uložení.
+ *
+ * Jediné místo přepnutí regionu z lišty (kombo skupiny, komba banky
+ * a zařízení) i ze stromu regionů. Kurzor, horní řádek pohledu a půlbajt
+ * editace se nulují; Edit zůstává, jak ho uživatel nastavil.
+ *
+ * @param st        Stav instance; nesmí být NULL.
+ * @param region_id ID regionu v posledním výčtu instance; -1 = dohledá ho
+ *                  příští kreslení instance podle (kind, sub_id).
+ * @param kind      en_REGION_KIND cílového regionu.
+ * @param sub_id    Disambiguator cílového regionu (banka, rovina).
+ * @post Stav instance je uložený do persist slotu (membrowser_state_save_to_persisted()).
+ */
+void membrowser_state_select_region ( st_MEMBROWSER_STATE *st, int region_id, int kind, int sub_id );
 
 /**
  * @brief Legacy fallback: zkopíruje persisted hodnoty MAIN slotu (=0) ze

@@ -2,8 +2,8 @@
 
 A breakpoint action is a sequence of commands that runs when the BP
 fires (= the `condition` returned true and the hit/skip counts have
-elapsed). In the Edit BP dialog the action is selected by the Mode
-radio button:
+elapsed). In the breakpoint editor the action is selected on the
+`Action` tab with the `Mode` switch:
 
 | Mode | Effect | Action string |
 |------|--------|---------------|
@@ -40,7 +40,7 @@ A BP that logs and then stops: `log "A=%X", A; stop`, or shorter
   condition - see `expression-syntax.md`.
 - The parser is strict: an unknown command, wrong arity or an
   unterminated string literal = error; a BP with an unparsable action
-  shows an inline error in the UI below the textbox, and the runtime
+  shows an inline error in the UI below the action field, and the runtime
   behaves as an empty action (= stop fallback).
 
 ## Commands
@@ -123,7 +123,7 @@ continue
 
 Disables the BP that triggered the action (= one-shot pattern).
 
-If the action is being evaluated outside of enforcement (= Test Eval,
+If the action is being evaluated outside of enforcement (= Live test,
 manual trigger), the command prints a warning to stderr and is a no-op.
 
 ```
@@ -553,10 +553,11 @@ if $count >= 100 then $count = 0
 ### Parse-time
 
 A lexer / parser error (bad keyword, unterminated string, bad `set` /
-`poke` syntax, missing `then`, ...) is shown as an inline error below
-the action textbox in the Edit BP dialog. The BP runtime behaves as
-an empty action (= Stop fallback - the emulator stops) until you fix
-the error.
+`poke` syntax, missing `then`, ...) is shown after pressing OK as an
+inline error below the action field on the `Action` tab of the
+breakpoint editor; the editor stays open and the tab has a red dot next
+to its name. The BP runtime behaves as an empty action (= Stop fallback
+- the emulator stops) until you fix the error.
 
 ### Runtime
 
@@ -565,7 +566,7 @@ Most runtime errors are tolerant with a stderr warning:
 - `enable` / `disable` with a non-existent target -> warning, no-op.
 - `set` with an unknown register -> warning, no-op.
 - `set` without a CPU context -> warning, no-op.
-- `disable_self` outside enforcement (= Test Eval) -> warning, no-op.
+- `disable_self` outside enforcement (= Live test) -> warning, no-op.
 - `poke` outside addressable RAM (= banking) -> typically a no-op or a
   write into the bank-aliased area, depending on the memory subsystem
   behavior.

@@ -219,16 +219,30 @@ typedef enum en_DBGAPI_CMD
     /* === mutant mcp-server V1.B.1: Media Tools =========================
      *
      * Sjednocený přístup k media operacím (CMT pásek, FDC disk, QD disk,
-     * IDE8 HDD obraz). Handler v dbgapi.c dispatchuje podle slot stringu
-     * na příslušné hw-generic API:
-     *   - cmt   -> cmt_open_file_by_extension / cmt_eject
-     *   - cmthack (load_mzf) -> cmthack_load_mzf_filename (instant load)
-     *   - fdc0/fdc1 -> fdc_mount_dskfile / fdc_umount
-     *   - qd    -> qdisk_open (přes CFGELM) / qdisk_umount
-     *   - ide8  -> ide8_drive_open_image / ide8_drive_close_image
+     * IDE8 HDD obraz). MCP dispatch převede jméno slotu na
+     * en_DBGAPI_MEDIA_SLOT, handler v dbgapi.c volá hw-generic API
+     * (INSERT / EJECT; STATE jen čte stav mechanik):
+     *   - cmt   -> dbgapi_cmt_open_file (cmt_open_file) / dbgapi_cmt_eject
+     *   - load_mzf -> cmthack (instant load hlavičky a těla do RAM)
+     *   - run_mzf  -> mzarch_main_reset_and_run_mzf (reset a spuštění
+     *                 jako CLI --run-mzf)
+     *   - fdc0/fdc1 -> fdc_mount_dskfile (s keep_cfg
+     *                  fdc_mount_dskfile_keep_cfg) / fdc_umount
+     *   - qd    -> qdisk_apply_connection (přepnutí na MZ-1F11),
+     *              qdisk_set_write_protected + qdisk_mount_path (s keep_cfg
+     *              qdisk_mount_image_keep_cfg) / qdisk_umount
+     *   - ide8  -> ide8_drive_insert_image (s keep_cfg
+     *              ide8_drive_open_image, s filepath_is_temp
+     *              ide8_drive_open_temp_image - IDE8 dočasný soubor
+     *              převezme a smaže) / ide8_drive_close_image
+     * Vložení s cestou ukládá cestu do INI jako výběr v GUI (zápis při
+     * ukončení), do historie médií [RECENT_MEDIA] MCP nezapisuje
+     * (recent_media_suspend()).
      *
      * Pro buffer (bytes_b64) load: MCP dispatch dekóduje base64 do dočasného
-     * tmp souboru a předá filepath. Media subsystem nemá in-memory load API.
+     * souboru mcp-media-XXXXXX, předá filepath a u INSERT nastaví keep_cfg
+     * (nastavení mechaniky se nemění, viz st_DBGAPI_MEDIA_PARAM). Media
+     * subsystem nemá in-memory load API.
      */
     DBGAPI_CMD_MEDIA_LOAD_MZF,       /* CMT hack instant load MZF do RAM - data_ptr: st_DBGAPI_MEDIA_PARAM* (slot ignorován, filepath povinný) */
     DBGAPI_CMD_MEDIA_LOAD_BINARY,    /* Raw bytes do Z80 paměti na addr - data_ptr: st_DBGAPI_MEDIA_PARAM* (filepath + load_addr) */
@@ -3574,8 +3588,10 @@ typedef enum en_DBGAPI_MEDIA_SLOT
  *
  * Vlastnictví: caller (MCP dispatch.c) alokuje stringy přes g_strdup
  * a po návratu z submit je uvolňuje. Handler v dbgapi.c stringy POUZE čte.
+ * Vlastnictví dočasného souboru `filepath` na disku (ne řetězce) může
+ * handler INSERT převzít, viz filepath_is_temp a out_temp_taken.
  *
- * @field slot         IN: cílový slot. Pro LOAD_MZF / LOAD_BINARY = NONE.
+ * @field slot        IN: cílový slot. Pro LOAD_MZF / LOAD_BINARY = NONE.
  * @field filepath     IN: cesta k souboru. Při insert/eject prázdná =
  *                     ekvivalent eject. Pro buffer variantu MCP vrstva
  *                     předá tmp file path.
@@ -3583,6 +3599,28 @@ typedef enum en_DBGAPI_MEDIA_SLOT
  *                     pro ostatní CMD.
  * @field read_only    IN: 1 = R/O mount (pokud subsystem podporuje, jinak
  *                     ignorováno).
+ * @field keep_cfg     IN: jen INSERT: 1 = `filepath` je dočasný soubor
+ *                     (MCP `bytes_b64`), nastavení mechaniky se nemění:
+ *                     disketa nezapíše cestu do INI (ani při neúspěchu ji
+ *                     nevyčistí), Quick Disk nezapíše cestu ani ochranu
+ *                     proti zápisu (`read_only` platí jen pro vložený
+ *                     obraz) a cestu nesmaže ani přepnutím ze zavaděče
+ *                     Unicard (qdisk_mount_image_keep_cfg()), IDE8
+ *                     nezmění `hdd0_filepath`. 0 = vložení
+ *                     s cestou, nastavení jako výběr v GUI. Nulová
+ *                     inicializace = 0.
+ * @field filepath_is_temp IN: jen INSERT: 1 = `filepath` je dočasný soubor,
+ *                     který vytvořil volající (MCP `bytes_b64`,
+ *                     `mcp-media-XXXXXX`) a smí ho převzít slot, který
+ *                     obraz drží otevřený (IDE8, ide8_drive_open_temp_image():
+ *                     soubor smaže při vysunutí, vložení jiného obrazu,
+ *                     odpojení disku a ukončení). 0 = soubor od uživatele
+ *                     nebo z INI, nikdy se nepřebírá ani nemaže. Nulová
+ *                     inicializace = 0.
+ * @field out_temp_taken OUT: jen INSERT: 1 = slot dočasný soubor převzal
+ *                     (filepath_is_temp a úspěšné vložení do IDE8);
+ *                     volající ho pak NESMÍ smazat. 0 = soubor zůstal
+ *                     volajícímu (smaže ho sám). Caller nuluje.
  * @field out_size     OUT: velikost nahraných dat v bajtech. Pro LOAD_MZF
  *                     = fsize z MZF hlavičky (= délka body bloku), pro
  *                     LOAD_BINARY = počet zapsaných bajtů. 0 pokud neznámé.
@@ -3637,6 +3675,9 @@ typedef struct st_DBGAPI_MEDIA_PARAM
     const char          *filepath;
     uint16_t             load_addr;
     uint8_t              read_only;
+    uint8_t              keep_cfg;
+    uint8_t              filepath_is_temp;
+    uint8_t              out_temp_taken;
     uint8_t              has_device;
     st_BOOTDEV_CHOICE    device;
     uint16_t             out_bc;

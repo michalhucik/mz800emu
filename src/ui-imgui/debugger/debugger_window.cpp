@@ -1,77 +1,53 @@
 /*
- * debugger_window.cpp — Hlavní okno debuggeru (ImGui)
+ * debugger_window.cpp - Okno Debugger (ImGui)
  *
  * PŘEHLED
  * =======
- * Hlavní okno debuggeru MZ-800/MZ-1500. Obsahuje:
- * - Top menu (File, Emulation, Screen, Debugger Settings)
- * - Středovou část s moduly (Disassembled, registry, stack, ...)
- * - Iconbar (toolbar s tlačítky pro řízení emulace)
- *
- * LAYOUT OKNA
- * ===========
+ * Hlavní okno ladění MZ-800 / MZ-700 / MZ-1500 s výpisem Disassembly #1.
+ * Shora dolů:
  *
  *  ┌──────────────────────────────────────────────────┐
- *  │ File  Emulation  Screen  Debugger settings       │ ← menubar
- *  ├───────────────────┬──────────────────────────────┤
- *  │                   │                              │
- *  │   Disassembled    │   (budoucí sekce:            │
- *  │   (historie +     │    CPU Registers, Stack,     │
- *  │    disassembly +  │    Memory Map, GDG, CTC,     │
- *  │    slider)        │    Internals, ...)           │
- *  │                   │                              │
- *  ├───────────────────┴──────────────────────────────┤
- *  │ [Continue][Pause] | [StepOver][StepInto][RunTo]  │ ← iconbar
- *  │                   | [BP] [MEM] [DASM]            │
+ *  │ File  Windows  Emulation  Settings               │ ← nabídková lišta (dbg_topmenu.cpp)
+ *  │ [>][||] | [F8][F7][F4] | [BP][MEM][DASM]         │ ← lišta ikon (dbg_iconbar.cpp)
+ *  │ hlavička výpisu, historie, výpis, šoupátko       │ ← dbg_disassembled.cpp
+ *  │ ● Paused | Loaded GAME.MZF: ...                  │ ← stavový řádek
  *  └──────────────────────────────────────────────────┘
  *
- * DVA REŽIMY DEBUGGERU
- * ====================
- *
- * 1. ANIMAČNÍ REŽIM (emulace běží):
- *    - Debugger periodicky obnovuje svůj stav
- *    - Interaktivní prvky ve středové části jsou disabled
- *    - Pokud uživatel klikne na interaktivní prvek, emulace se automaticky
- *      pozastaví a zobrazí se modální info okno "Emulation was paused..."
- *
- * 2. EDITAČNÍ REŽIM (emulace v pauze):
- *    - Všechny prvky jsou enabled
- *    - Uživatel může editovat registry, disassembly, navigovat atd.
- *    - Při obnovení emulace (F5/Continue) se přejde zpět do animačního režimu
+ * Rám okna je sdílený ui_window_begin() / ui_window_end(): stabilní ID
+ * (dřívější anglické jméno okna, poloha z imgui.ini platí dál), přeložený
+ * titulek, nejmenší velikost, strop podle monitoru, Esc a globální zkratky.
  *
  * SYNCHRONIZACE S EMULÁTOREM
  * ==========================
  * - Stav emulace: EMULATOR_TEST_PAUSED (g_emulator.paused)
- * - Viditelnost debuggeru: g_gui->showDebuggerWindow
- * - Aktivita v jádru: g_debugger.active — synchronizujeme s showDebuggerWindow
- * - UI stav: g_dbg_ui (DebuggerUIState) — focus, selekce, split ratio
+ * - Viditelnost okna: g_gui->showDebuggerWindow (zapisuje jen vlákno UI)
+ * - Zásah breakpointu (vlákno emulátoru): jen čekající požadavek
+ *   ui_debugger_request_show_main_window(); okno a okna pracoviště otevře
+ *   vlákno UI na začátku snímku (ui_debugger_take_show_request())
+ * - Aktivita v jádru: g_debugger.active - drží se s viditelností okna
+ * - UI stav: g_dbg_ui (DebuggerUIState) - focus, výběr, obnova dat
  *
- * INICIALIZACE
- * ============
- * Při prvním otevření okna (initialized == false):
- * 1. Zavoláme debugger_ui_state_init() — inicializace UI stavu
- * 2. Zavoláme debugger_ui_state_refresh_from_cpu() — sync s CPU registry
+ * Při prvním otevření okna (initialized == false) se zavolá
+ * debugger_ui_state_init() a výpis jde na PC (dbg_disassembled_cpu_sync(),
+ * rozhoduje dbg_focus_sync_frame(); čekající skok z jiného okna má před
+ * adresou PC přednost).
  *
- * Při každém renderu otevřeného okna: pokud g_debugger.active == 0
- * (rozjetí flagu a okna, např. po MCP debugger_deactivate), nastavíme
- * g_debugger.active = 1 a přepočet callbacků pošleme emu vláknu
+ * Při každém snímku otevřeného okna: když g_debugger.active == 0 (rozjetí
+ * příznaku a okna, např. po MCP debugger_deactivate), nastaví se
+ * g_debugger.active = 1 a přepočet callbacků se pošle emu vláknu
  * (dbg_ui_debugger_state_recompute).
  *
- * Při zavření okna:
- * 1. debugger_hide_main_window_request() - g_debugger.active = 0
- *    + přepočet callbacků na emu vlákně
+ * Při zavření okna: debugger_hide_main_window_request() (g_debugger.active
+ * = 0 a přepočet callbacků na emu vlákně) a zavření souborových dialogů okna.
  *
  * KLÁVESOVÉ ZKRATKY
  * =================
- * - ESC: zavře okno debuggeru
- * - F5: Continue (pokračovat v emulaci)
- * - Ctrl+F5: Pause (pozastavit emulaci)
- * - F7: Step Into
- * - F8: Step Over
- * - F4: Run to Cursor
+ * - Esc: zavře okno (ne při psaní do pole a ne Esc, který zavírá nabídku)
+ * - F5 Continue, Ctrl+F5 Pause, F7 Step Into, F8 Step Over, F4 Run to Cursor
+ *   (dbg_iconbar_step_keys(): bez Alt, ne pod popupem)
  * - Ctrl+R: Forced Full Screen Refresh
- * - Všechny globální zkratky (Alt+P, Alt+M, Alt+B, Alt+D, F12, ...)
- * (Zkratky F4/F5/F7/F8 jsou obslouženy v iconbaru)
+ * - globální zkratky emulátoru (Alt+P, Alt+M, Alt+B, Alt+D, F12, ...) přes
+ *   ui_window_end()
  *
  * ----------------------------- License -------------------------------------
  *
@@ -91,10 +67,14 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_window.h"
 #include "main.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+
+#include <stdio.h>
 
 #include "libs/imgui/imgui.h"
 #include "i18n.h"
@@ -102,19 +82,31 @@
 #include "emulator/emulator.h"
 #include "debugger/debugger.h"
 #include "ui-imgui/topmenu/topmenu.h"
-#include "ui-imgui/message/message_window.h"
 #include "mzarch/mzarch.h"
 #include "libs/cpu-z80/z80.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 
 #include "debugger_window.h"
 #include "debugger_state.h"
+#include "dbg_focus_sync.h"
 #include "menu/dbg_topmenu.h"
-#include "ui-imgui/auto_layout.h"
+#include "menu/dbg_load_mzf.h"
 #include "iconbar/dbg_iconbar.h"
 #include "sections/dbg_disassembled.h"
-#include "sections/dbg_inline_asm.h"
-#include "sections/dbg_focus_to.h"
 #include "dbgapi_helpers.h"
+
+
+/**
+ * @brief Výchozí výška okna v logických px (jen okno bez záznamu v imgui.ini).
+ *
+ * Dřív 517 s lištou ikon dole (rezerva 43 px při 1,0); lišta nahoře a
+ * stavový řádek berou 36 + 28 px, o 21 px víc, výpis tak má stejnou výšku
+ * jako dřív (změřeno testem ui-d12e-debugger, MZTEST_D12E_MARKS=1).
+ */
+#define DBG_WINDOW_DEFAULT_H 538.0f
+/** @brief Nejmenší výška okna v logických px (lišty, pár řádků výpisu, stavový řádek). */
+#define DBG_WINDOW_MIN_H 240.0f
 
 
 /*
@@ -136,7 +128,7 @@ static void dbg_workplace_apply(bool open)
     if (g_debugger.wp_breakpoints)     g_gui->showBreakpointsWindow = open;
     if (g_debugger.wp_watch)           g_gui->showWatchWindow       = open;
     if (g_debugger.wp_membrowser)      g_gui->showMemoryBrowserWindow = open;
-    /* V3 multi-view: workplace flagy pro sekundarni Memory Browser okna. */
+    /* V3 multi-view: workplace příznaky pro sekundární okna Memory Browser. */
     for (int i = 0; i < 4; i++)
     {
         if (g_debugger.wp_membrowser_extra[i])
@@ -167,9 +159,25 @@ static void dbg_workplace_apply(bool open)
 }
 
 
-/*
- * ui_debugger_show_main_window — nastaví viditelnost okna debuggeru na true.
- * Volá se z jádra debuggeru (debugger_show_main_window() v debugger.c).
+/**
+ * @brief Čekající požadavek jádra na otevření okna debuggeru (0 = žádný, 1 = čeká).
+ *
+ * Nastavuje ho vlákno emulátoru (ui_debugger_request_show_main_window() ze
+ * zásahu breakpointu), vyřizuje vlákno UI na začátku snímku
+ * (ui_debugger_take_show_request()). Přístup jen atomicky (g_atomic_int_*).
+ */
+static gint s_show_request = 0;
+
+
+/**
+ * @brief Otevře okno debuggeru a okna pracoviště (příznaky wp_*).
+ *
+ * Nastaví g_gui->showDebuggerWindow a příznaky oken pracoviště
+ * (dbg_workplace_apply()). Aktivitu jádra (g_debugger.active, přepočet
+ * callbacků) neřeší - to dělá volající (debugger_show_main_window_request()).
+ *
+ * @pre Vlákno UI (zapisuje g_gui); g_gui platný.
+ * @post g_gui->showDebuggerWindow == true.
  */
 void ui_debugger_show_main_window(void)
 {
@@ -177,9 +185,14 @@ void ui_debugger_show_main_window(void)
     dbg_workplace_apply(true);
 }
 
-/*
- * ui_debugger_hide_main_window — nastaví viditelnost okna debuggeru na false.
- * Volá se z jádra debuggeru (debugger_hide_main_window() v debugger.c).
+/**
+ * @brief Zavře okno debuggeru a okna pracoviště (příznaky wp_*).
+ *
+ * Volá ho debugger_hide_main_window_request() (Esc, Alt+D, File > Hide,
+ * zavření okna).
+ *
+ * @pre Vlákno UI (zapisuje g_gui); g_gui platný.
+ * @post g_gui->showDebuggerWindow == false.
  */
 void ui_debugger_hide_main_window(void)
 {
@@ -188,12 +201,30 @@ void ui_debugger_hide_main_window(void)
 }
 
 
-/*
- * Sledování přechodu z animačního do editačního režimu.
- * Potřebujeme detekovat okamžik, kdy se emulace zastavila,
- * abychom provedli refresh UI stavu z CPU registrů.
+void ui_debugger_request_show_main_window(void)
+{
+    g_atomic_int_set(&s_show_request, 1);
+}
+
+
+bool ui_debugger_take_show_request(void)
+{
+    if (!g_atomic_int_compare_and_exchange(&s_show_request, 1, 0))
+        return false;
+    ui_debugger_show_main_window();
+    return true;
+}
+
+
+/**
+ * @brief Stav srovnávání focusu disassembleru se stavem CPU mezi snímky okna.
+ *
+ * Drží stav pauzy, čítač resetů a PC z minulého vykresleného snímku a
+ * čekající žádost o skok na adresu (debugger_window_request_disasm_focus()).
+ * Vyhodnocuje ho imgui_debugger_window() přes dbg_disassembled_cpu_sync()
+ * (pravidla dbg_focus_sync_frame()).
  */
-static bool s_was_paused = false;
+static st_DBG_FOCUS_SYNC s_focus_sync = { false, 0, 0, false, 0 };
 
 
 /**
@@ -214,58 +245,23 @@ extern "C" void debugger_window_request_focus(void)
 }
 
 
-/*
- * render_pause_info_modal — modální okno "Emulation was paused..."
- *
- * Zobrazí se pouze pokud pauza byla vyvolána kliknutím na interaktivní
- * prvek v debuggeru (ne externě přes Alt+P, breakpoint apod.).
- *
- * Obsahuje informační text a tlačítko OK pro potvrzení.
- * Po kliknutí na OK se okno zavře a uživatel může pracovat s debuggerem.
- */
-static void render_pause_info_modal(void)
+extern "C" void debugger_window_request_disasm_focus(uint16_t addr)
 {
-    if (!g_dbg_ui.show_pause_info_modal)
-        return;
-
-    ImGui::OpenPopup(_L("Info##dbg_pause"));
-
-    if (ImGui::BeginPopupModal(_L("Info##dbg_pause"), NULL,
-                               ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
-    {
-        ImGui::Text("%s", _("Emulation was paused. Now you can make any changes."));
-        ImGui::Separator();
-
-        /* Zarovnání tlačítka OK na střed */
-        float btn_width = 120.0f;
-        float avail = ImGui::GetContentRegionAvail().x;
-        float offset = (avail - btn_width) * 0.5f;
-        if (offset > 0.0f)
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
-
-        if (ImGui::Button("OK", ImVec2(btn_width, 0)) ||
-            ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
-            ImGui::IsKeyPressed(ImGuiKey_Escape, false))
-        {
-            g_dbg_ui.show_pause_info_modal = false;
-            ImGui::CloseCurrentPopup();
-        };
-
-        ImGui::EndPopup();
-    };
+    dbg_focus_sync_request(&s_focus_sync, addr);
 }
 
 
-/*
- * Titul okna debuggeru — dynamický podle architektury (MZARCH makro).
- * Suffix " - Disassembly #1" odkazuje na hlavní disasm instanci v okně
- * (= je to "Disassembly #1", sekundární jsou #2..#5 v samostatných oknech).
+/**
+ * @brief Stabilní ID okna Debugger: dřívější anglické jméno okna podle architektury.
  *
- * MZ-800:  "MZ-800 Debugger - Disassembly #1"
- * MZ-1500: "MZ-1500 Debugger - Disassembly #1"
- * MZ-700:  "MZ-700 Debugger - Disassembly #1"
+ * Okno se dřív jmenovalo jen titulkem (bez "###"); pod tímto textem má
+ * záznam polohy a velikosti v imgui.ini. Rám ui_window_begin() skládá jméno
+ * "<přeložený titulek>###<ID>" a ImGui počítá ID i záznam jen z části za
+ * "###", takže uložená poloha platí dál (ui_window.h).
+ *
+ * @return Řetězec ID (statický).
  */
-static const char *get_window_title(void)
+static const char *dbg_window_id(void)
 {
 #if MZARCH == 800
     return "MZ-800 Debugger - Disassembly #1";
@@ -276,6 +272,55 @@ static const char *get_window_title(void)
 #else
     return "MZ Debugger - Disassembly #1";
 #endif
+}
+
+
+/**
+ * @brief Přeložený titulek okna Debugger podle architektury.
+ *
+ * Celý titulek je jeden text k překladu (slovosled jde přeložit; V223).
+ * Suffix "Disassembly #1" odkazuje na hlavní výpis v okně (#2 až #5 jsou
+ * samostatná okna).
+ *
+ * @return Přeložený text (platí do další změny jazyka).
+ */
+static const char *dbg_window_title(void)
+{
+#if MZARCH == 800
+    return _("MZ-800 Debugger - Disassembly #1");
+#elif MZARCH == 1500
+    return _("MZ-1500 Debugger - Disassembly #1");
+#elif MZARCH == 700
+    return _("MZ-700 Debugger - Disassembly #1");
+#else
+    return _("MZ Debugger - Disassembly #1");
+#endif
+}
+
+
+/**
+ * @brief Stavový řádek okna: stav emulace a výsledek posledního File > Load MZF into RAM.
+ *
+ * Vlevo kontrolka a "Paused" (jantarová) nebo "Running" / "Running at max
+ * speed" (zelená), za svislou čarou výsledek načtení MZF
+ * (dbg_load_mzf_status_text()). Text, který se nevejde, zkrátí
+ * ui_statusline_led() výpustkou. Po načtení MZF je v bublině levé části
+ * celá hláška výsledku (dbg_load_mzf_detail_text()); úspěch jiný ohlas nemá.
+ *
+ * @pre Uvnitř okna Debugger, na jeho konci (nad řádkem zbývá ui_statusline_height()).
+ */
+static void dbg_statusline_render(void)
+{
+    const bool paused = EMULATOR_TEST_PAUSED;
+    const char *state = paused ? _("Paused") : (EMULATOR_TEST_MAX_SPEED ? _("Running at max speed") : _("Running"));
+    char left[512];
+    const char *load = dbg_load_mzf_status_text(NULL);
+    if (load)
+        snprintf(left, sizeof(left), "%s  |  %s", state, load);
+    else
+        snprintf(left, sizeof(left), "%s", state);
+    ui_statusline_set_next_left_tooltip(dbg_load_mzf_detail_text());
+    ui_statusline_led(paused ? UI_STATUS_WARN : UI_STATUS_OK, left, UI_STATUS_IDLE, NULL);
 }
 
 
@@ -293,8 +338,8 @@ void imgui_debugger_window(bool *p_open)
     {
         /*
          * Okno je zavřené — zajistíme korektní deaktivaci debuggeru.
-         * Sem se dostaneme buď po debugger_hide_main_window_request() (z ESC, Alt+D,
-         * File→Hide), nebo po kliknutí na X tlačítko v titulbaru (ImGui
+         * Sem se dostaneme buď po debugger_hide_main_window_request() (z Esc,
+         * Alt+D, File > Hide), nebo po kliknutí na křížek v titulku (ImGui
          * nastaví *p_open = false interně).
          *
          * Kontrola g_debugger.active zabraňuje duplicitnímu volání
@@ -304,6 +349,8 @@ void imgui_debugger_window(bool *p_open)
         {
             debugger_hide_main_window_request();
         };
+        /* dialogy okna se kreslí jen v otevřeném okně: nenechat je viset */
+        dbg_topmenu_close_dialogs();
         return;
     };
 
@@ -311,12 +358,9 @@ void imgui_debugger_window(bool *p_open)
      * Inicializace při prvním otevření.
      * Provedeme pouze jednou — stav přetrvává po dobu života okna.
      */
-    if (!g_dbg_ui.initialized)
-    {
+    const bool first_open = !g_dbg_ui.initialized;
+    if (first_open)
         debugger_ui_state_init();
-        debugger_ui_state_refresh_from_cpu();
-        s_was_paused = EMULATOR_TEST_PAUSED;
-    };
 
     /*
      * Synchronizace g_debugger.active s viditelností okna.
@@ -341,55 +385,25 @@ void imgui_debugger_window(bool *p_open)
     };
 
     /*
-     * Detekce přechodu z animačního do editačního režimu.
-     * Pokud se emulace právě zastavila (přešla z běhu do pauzy),
-     * provedeme refresh UI stavu z aktuálních CPU registrů.
+     * Srovnání adresy focusu disassembleru se stavem CPU (pravidla a jejich
+     * pořadí viz dbg_focus_sync.h):
+     *  - první otevření okna: focus na PC;
+     *  - přechod z běhu do pauzy: focus na PC + okamžitý refresh dat;
+     *  - reset (i z pauzy, kde přechod z běhu do pauzy nenastane): UI by
+     *    jinak ukazovalo starý focus i po změně PC na 0000;
+     *  - změna PC v pauze (krokování F7/F8, dokončení Run To Cursor,
+     *    dočasný BP): když je nové PC mezi zobrazenými řádky, jen refresh
+     *    (zvýraznění na správném řádku), jinak focus na PC. Příklad: BP na
+     *    0000 obsahuje JP E800; po Step Into je PC = E800, ale focus by
+     *    zůstal na 0000 a značka PC by nebyla vidět;
+     *  - žádost o skok z jiného okna (dbg_disasm_show_in_slot(0, ..)): po
+     *    všech předchozích krocích focus na adresu žádosti. Bez toho skok
+     *    do zavřeného (nebo poprvé otevíraného) okna přepsala srovnání výše
+     *    adresou PC, protože proběhnou až v prvním vykresleném snímku okna.
      */
-    bool is_paused = EMULATOR_TEST_PAUSED;
-    if (is_paused && !s_was_paused)
-    {
-        /* Přechod do editačního režimu — sync s CPU + okamžitý refresh dat */
-        debugger_ui_state_refresh_from_cpu();
-        dbg_refresh_request();
-    };
-    s_was_paused = is_paused;
-
-    /*
-     * Detekce resetu (i z paused stavu, kde se emulace nepřepnula z run
-     * do pause - normální transition trigger by se nezavolal). UI by jinak
-     * zobrazovala starý focus_addr i po změně PC na 0000.
-     */
-    static unsigned s_last_reset_count = 0;
-    if (g_mzarch_main.reset_count != s_last_reset_count)
-    {
-        s_last_reset_count = g_mzarch_main.reset_count;
-        debugger_ui_state_refresh_from_cpu();
-        dbg_refresh_request();
-    };
-
-    /*
-     * Detekce změny PC za paused stavu (= krokování F7/F8, dokončení
-     * Run To Cursor / temporary BP). is_paused→is_paused přechod neexistuje
-     * (transition výše se nespustí), ale focus_addr se musí přepočítat
-     * pokud nové PC je mimo aktuálně viditelné okno disasm tabulky.
-     *
-     * Příklad: BP na 0000 obsahuje JP E8000. Po Step Into přes JP je PC
-     * = E8000, ale focus_addr stále 0000. Bez tohoto checku by zelený PC
-     * marker zůstal nezobrazen a uživatel by viděl statický 0000-okolí.
-     *
-     * Pokud je PC v dosahu zobrazených řádků, jen request refresh
-     * (= rerender highlightu na správném řádku, ne scroll). Pokud mimo,
-     * sync focus_addr na pc (= scroll na nové místo).
-     */
-    static uint16_t s_last_known_pc = 0;
-    uint16_t current_pc = g_mzarch_main.cpu->pc;
-    if (is_paused && current_pc != s_last_known_pc)
-    {
-        if (!dbg_dasm_is_addr_visible(current_pc))
-            debugger_ui_state_refresh_from_cpu();
-        dbg_refresh_request();
-    };
-    s_last_known_pc = current_pc;
+    /* Stejná cesta jako okna Disassembly #2 až #5 (dbg_disasm_view_cpu_sync(),
+     * S8 Z2); hlavní výpis jde na PC i bez zapnutého Follow PC. */
+    dbg_disassembled_cpu_sync(&s_focus_sync, first_open);
 
     /*
      * Centralizované řízení refreshe dat — vyhodnotí pravidla a nastaví
@@ -405,32 +419,24 @@ void imgui_debugger_window(bool *p_open)
     dbg_disassembled_frame_init();
 
     /*
-     * Nastavení okna:
-     * - NoCollapse: zakazujeme sbalení okna (konvence projektu)
-     * - MenuBar: okno má vlastní menubar
-     * - Počáteční velikost se nastaví jen při prvním otevření
+     * Rám okna: stabilní ID (dřívější jméno okna, poloha z imgui.ini platí
+     * dál), přeložený titulek, výchozí šířka z obsahu (hlavička výpisu
+     * z přeložených textů a tabulka bez sloupce T-states), nejmenší šířka
+     * podle hlavičky, první umístění podél boků hlavního okna
+     * (auto_layout_first_use_portrait()). Výchozí velikost jen pro okno bez
+     * záznamu v imgui.ini.
      */
-    /* Vychozi velikost - dynamicky vypocet podle obsahu (CalcTextSize
-     * + style) tak aby cely header + disasm tabulka byly viditelne hned
-     * pri prvnim spusteni. Vyska 904 px = ~30 viditelnych disasm radku
-     * (radek ~20 px) + horni historie + headery + slider. Aplikuje se
-     * jen pri FirstUseEver - ulozeny layout v imgui.ini ji prepise.
-     *
-     * include_table_extras=false: T-states sloupec je defaultně skrytý
-     * (per-instance show_tstates = false pro main, viz dbg_disassembled.cpp).
-     * Pokud user T-states zapne, ImGui umožní okno roztáhnout - počáteční
-     * šířka se počítá pro výchozí stav, ne pro hypotetický maximální.
-     *
-     * Vychozi pozice - dbg_auto_layout najde volné místo na primárním
-     * monitoru, prednostne napravo od SDL emulator okna (= mimo main
-     * viewport rect). Multi-viewport mod ImGui vytvori samostatne
-     * platform okno pokud pozice leží mimo SDL window. */
-    {
-        float w = dbg_disasm_view_compute_default_width(false /* without T-states */);
-        auto_layout_first_use_portrait(get_window_title(), w, 904.0f);
-    }
-
-    ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_MenuBar;
+    /* px -> logické px: přesné měřítko (ui_px(1.0f) je zaokrouhlené na celé px) */
+    const float scale = ui_scale_get();
+    st_UI_WINDOW_SPEC spec = {};
+    spec.title = dbg_window_title();
+    spec.id = dbg_window_id();
+    spec.w = dbg_disasm_view_compute_default_width(false /* without T-states */) / scale;
+    spec.h = DBG_WINDOW_DEFAULT_H;
+    spec.min_w = dbg_disasm_view_compute_min_width() / scale;
+    spec.min_h = DBG_WINDOW_MIN_H;
+    spec.flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_MenuBar;
+    spec.place = UI_WINDOW_PLACE_PORTRAIT;
 
     /* V9.3 dual-step bring-to-front (krok 1 ze 2): konzumace pending flagu
      * z `debugger_window_request_focus()` PŘED Begin. ImGui-internal
@@ -443,163 +449,97 @@ void imgui_debugger_window(bool *p_open)
         ImGui::SetNextWindowFocus();
     s_focus_pending = false;
 
-    if (!ImGui::Begin(get_window_title(), p_open, flags))
-    {
-        ImGui::End();
-        /* X tlačítko mohlo nastavit *p_open = false i při kolapsnutém okně */
-        if (!*p_open && g_debugger.active)
-            debugger_hide_main_window_request();
-        return;
-    };
+    const bool visible = ui_window_begin(&spec, p_open);
 
-    /* V9.3 dual-step bring-to-front (krok 2 ze 2): po Begin víme, do
-     * kterého platform viewportu okno patří. Pokud je v separate
-     * viewportu (multi-viewport mode + okno mimo main window obrys),
-     * volej explicit Platform_SetWindowFocus (= SDL_RaiseWindow) pro
-     * OS-level bring-to-front. Bez tohoto by SetNextWindowFocus jen
-     * blikl title bez reálného raise OS okna nad ostatní.
-     * focus_on_open NEpotřebuje krok 2 - při otevření okna ImGui samo
-     * platform raise provede; krok 2 je čistě pro request_focus cestu. */
-    if (was_focus_pending)
+    /* Esc zavře okno jen tehdy, když ho nevzalo textové pole (Address or
+     * symbol, pole nabídky Settings) ani popup: posuzuje se PŘED kreslením
+     * prvků (pole by Esc zpracovalo dřív a přestalo být aktivní) a Esc,
+     * kterým navigace ImGui zavřela nabídku, se nepočítá (ui_window_end()
+     * si otevřený popup zapamatuje). */
+    const bool esc_close = ui_window_escape_pressed();
+
+    if (visible)
     {
-        ImGuiViewport *vp = ImGui::GetWindowViewport();
-        ImGuiViewport *main_vp = ImGui::GetMainViewport();
-        ImGuiPlatformIO &pio = ImGui::GetPlatformIO();
-        if (vp && vp != main_vp && vp->PlatformWindowCreated
-            && pio.Platform_SetWindowFocus)
+        /* V9.3 dual-step bring-to-front (krok 2 ze 2): po Begin víme, do
+         * kterého platform viewportu okno patří. Pokud je v separate
+         * viewportu (multi-viewport mode + okno mimo main window obrys),
+         * volej explicit Platform_SetWindowFocus (= SDL_RaiseWindow) pro
+         * OS-level bring-to-front. Bez tohoto by SetNextWindowFocus jen
+         * blikl title bez reálného raise OS okna nad ostatní.
+         * focus_on_open NEpotřebuje krok 2 - při otevření okna ImGui samo
+         * platform raise provede; krok 2 je čistě pro request_focus cestu. */
+        if (was_focus_pending)
         {
-            pio.Platform_SetWindowFocus(vp);
+            ImGuiViewport *vp = ImGui::GetWindowViewport();
+            ImGuiViewport *main_vp = ImGui::GetMainViewport();
+            ImGuiPlatformIO &pio = ImGui::GetPlatformIO();
+            if (vp && vp != main_vp && vp->PlatformWindowCreated
+                && pio.Platform_SetWindowFocus)
+            {
+                pio.Platform_SetWindowFocus(vp);
+            };
         };
-    };
 
-    /* =====================
-     * TOP MENU
-     * =====================
-     * Menubar s položkami File, Emulation, Screen, Debugger Settings.
-     * Detailní popis v dbg_topmenu.cpp.
-     */
-    dbg_topmenu_render(p_open);
+        /* Nabídková lišta: File, Windows, Emulation, Settings (+ dialogy jejích položek) */
+        dbg_topmenu_render(p_open);
 
-    /* =====================
-     * STŘEDOVÁ ČÁST
-     * =====================
-     * Hlavní pracovní oblast debuggeru. Vertikálně rozdělena na sloupce.
-     * Aktuálně implementován pouze levý sloupec (Disassembled).
-     * Pravý sloupec (registry, stack, memory map, ...) bude doplněn později.
-     *
-     * V animačním režimu (emulace běží):
-     *   Středová část zobrazuje aktuální stav, ale interaktivní prvky
-     *   jsou logicky disabled. Pokud uživatel klikne na interaktivní prvek,
-     *   ten sám zavolá dbg_autopause_on_interaction(), která pozastaví
-     *   emulaci a zobrazí modální info okno. Neinteraktivní prvky (historie)
-     *   a ovládací prvky (menu, iconbar) tuto funkci nevolají.
-     *
-     * V editačním režimu (emulace v pauze):
-     *   Plná interakce — navigace, selekce, context menu, editace.
-     */
+        /* File > Load MZF into RAM...: souborový dialog a modál výsledku
+         * (středí se na okno Debugger) */
+        dbg_load_mzf_render();
 
-    /*
-     * Výpočet dostupné výšky pro středovou část.
-     * Odečteme odhadovanou výšku iconbaru:
-     *   5px Dummy + 2px separator + 5px Dummy + 36px ikony + ~20px padding/spacing = ~68px
-     */
-    float content_height = ImGui::GetContentRegionAvail().y - 68.0f;
-    if (content_height < 100.0f) content_height = 100.0f;
+        /* Lišta ikon nahoře: řízení emulace, krokování, okna */
+        dbg_iconbar_render();
 
-    /* Středová část - single-column layout (Variant B).
-     *
-     * Disassembled obsadí celou dostupnou šířku debug okna. CPU registry,
-     * memory map a další náhledy jsou vyčleněny do samostatných plovoucích
-     * oken - konkrétně CPU Registers v cpu_window.cpp (Alt+R, default
-     * visible). Po zavření user-em zůstanou zavřené až do dalšího toggle.
-     *
-     * Historicky V0 obsahoval dvousloupcový BeginChild + SameLine +
-     * BeginChild pattern s CPU panelem v pravém sloupci - odstraněno při
-     * migraci z Variant A na Variant B.
-     */
-    dbg_disassembled_render(content_height);
+        /* Výpis (hlavička, historie, výpis, šoupátko) dostane výšku až ke
+         * stavovému řádku. Okna CPU Registers, Memory Map a další jsou
+         * samostatná (workplace). */
+        float content_height = ImGui::GetContentRegionAvail().y - ui_statusline_height();
+        if (content_height < ui_px(57.0f)) content_height = ui_px(57.0f);
+        dbg_disassembled_render(content_height);
 
-    /* =====================
-     * ICONBAR
-     * =====================
-     * Toolbar s tlačítky ve spodní části okna.
-     * Obsahuje: Continue, Pause, Step Over, Step Into, Run to Cursor,
-     *           Breakpoints, Memory, Disassembler.
-     * Detailní popis v dbg_iconbar.cpp.
-     */
-    dbg_iconbar_render();
+        /* Klávesy F4, F5, Ctrl+F5, F7, F8 po výpisu (F4 cílí na výběr z tohoto
+         * snímku), jedno místo pro okno Debugger i okna #2 až #5 */
+        dbg_iconbar_step_keys(g_dbg_ui.selected_addr);
 
-    /*
-     * AUTOMATICKÁ PAUZA — ARCHITEKTURA
-     * =================================
-     * V animačním režimu (emulace běží) jsou interaktivní prvky
-     * ve středové části logicky disabled. Pokud uživatel klikne
-     * na interaktivní prvek (řádek disassembly, budoucí editor registrů...),
-     * emulace se automaticky pozastaví a zobrazí se modální info okno.
-     *
-     * Implementace: interaktivní prvky volají dbg_autopause_on_interaction()
-     * (definovaná v debugger_state.cpp). Ta rozhodne, zda je potřeba
-     * pozastavit emulaci a zobrazit modal. Pokud vrátí true, volající
-     * přeskočí normální zpracování kliku.
-     *
-     * Tímto se vyhýbáme plošné detekci kliků v okně, která chybně
-     * zachytávala i kliknutí na menubar, iconbar tlačítka a neinteraktivní
-     * prvky (horní tabulka historie).
-     */
+        dbg_statusline_render();
 
-    /* =====================
-     * MODÁLNÍ OKNO — PAUZA
-     * =====================
-     * Zobrazí se pouze pokud pauza byla vyvolána kliknutím na interaktivní
-     * prvek v debuggeru (automatická pauza z animačního režimu).
-     */
-    render_pause_info_modal();
-
-    /*
-     * Pozn.: dbg_iasm_render() a dbg_focus_to_render() byly přesunuty do
-     * main_window.cpp, aby se renderovaly i když hlavní debug okno není
-     * otevřené. Sekundární disasm okna (#2 - #5) tak mohou tyto modální
-     * dialogy otevřít z context menu nezávisle na stavu hlavního okna.
-     */
-
-    /* =====================
-     * KLÁVESOVÉ ZKRATKY OKNA
-     * =====================
-     * ESC: zavře okno debuggeru
-     * Alt+D: toggle okna (zavře debugger)
-     * Ctrl+R: vynutí refresh obrazovky emulátoru
-     */
-    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)
-        && !ImGui::IsPopupOpen(NULL, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
-    {
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
-        {
-            debugger_hide_main_window_request();
-        };
+        /* Výchozí fokus navigace bez skutečného kandidáta nesmí skončit na
+         * Continue (náhrada ImGui; po zavření nabídky nebo modálu klávesnicí
+         * by na něm byl rámeček a Space by rozběhl emulaci, V4). Až po všech
+         * položkách okna. */
+        dbg_iconbar_drop_nav_fallback();
 
         /* Ctrl+R: Forced Full Screen Refresh. Framebuffer plní emu vlákno,
-         * refresh proto vykoná ono (DBGAPI_CMD_SCREEN_REFRESH); dřív se
-         * volal přímo odsud bez ohledu na pauzu. */
-        if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_R, false))
+         * refresh proto vykoná ono (DBGAPI_CMD_SCREEN_REFRESH). Jen při
+         * fokusu okna a bez otevřeného popupu. */
+        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)
+            && !ImGui::IsPopupOpen(NULL, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
         {
-            (void)dbg_ui_screen_refresh();
-        };
-
-        /*
-         * Globální zkratky (Alt+P, Alt+M, Alt+B, Alt+D, F12, ...).
-         * Normálně se volají z main_window.cpp, ale jen pokud má hlavní okno
-         * focus. Když má focus debugger, musíme je volat odtud.
-         * Guard !MainWindowHasFocus zabraňuje dvojímu zavolání na jednom framu.
-         */
-        if (!g_gui->MainWindowHasFocus)
-        {
-            imgui_global_shortcuts();
+            if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_R, false))
+            {
+                (void)dbg_ui_screen_refresh();
+            };
         };
     };
 
-    ImGui::End();
+    /* Inline Assembler a Focus To se kreslí z main_window.cpp (i bez okna
+     * Debugger; otevírají je i okna Disassembly #2 až #5). */
 
-    /* X tlačítko v titulbaru — ImGui nastavil *p_open = false v Begin() */
+    if (esc_close)
+    {
+        debugger_hide_main_window_request();
+    };
+
+    /*
+     * Globální zkratky (Alt+P, Alt+M, Alt+B, Alt+D, F12, ...) vykoná rám
+     * ui_window_end() stejně jako v oknech nástrojů: při fokusu okna, bez
+     * otevřeného popupu, bez aktivního prvku (psaní do pole) a nejvýš jednou
+     * za snímek. Zároveň si zapamatuje otevřený popup pro
+     * ui_window_escape_pressed() v příštím snímku.
+     */
+    ui_window_end();
+
+    /* Křížek v titulku: ImGui nastavil *p_open = false v Begin() */
     if (!*p_open && g_debugger.active)
         debugger_hide_main_window_request();
 }

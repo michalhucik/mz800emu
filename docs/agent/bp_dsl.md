@@ -52,7 +52,7 @@ character (`'A'`) or string literals.
 ### Breakpoint hit context
 
 Filled by the BP enforcement layer at hit time. Zero outside a hit
-(= ad-hoc Test Eval).
+(= ad-hoc Live test).
 
 | Identifier | Meaning |
 |------------|---------|

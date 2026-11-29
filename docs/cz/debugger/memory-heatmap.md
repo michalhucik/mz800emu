@@ -1,268 +1,346 @@
 # Memory Heatmap - uživatelská příručka
 
-Memory Heatmap (interní jméno modulu: **CDL** = Code/Data Logger) je nástroj
-debuggeru, který během běhu emulace agreguje statistiku přístupů do každé
-paměťové buňky (a každého I/O portu) a vizualizuje ji jako grid s barevnou
-kódovací škálou. Slouží k pochopení, kde program kdy čte data, zapisuje
-proměnné, vykonává kód, případně k oddělení kódu od dat (klasické CDL pro
-disassembler workflow).
+Memory Heatmap (interní jméno modulu: **CDL** = Code/Data Logger) je
+nástroj debuggeru, který během emulace sbírá statistiku přístupů do každé
+paměťové buňky (a každého I/O portu) a zobrazuje ji jako mřížku s barevnou
+škálou. Slouží k pochopení, kde program čte data, zapisuje proměnné,
+vykonává kód, případně k oddělení kódu od dat (klasické CDL pro práci
+s disassemblerem).
 
-Toto okno je samostatné, dokovatelné a může být otevřené souběžně s běžícím
-emulátorem i s hlavním debuggerem.
+Toto okno je samostatné, dokovatelné a může být otevřené souběžně
+s běžícím emulátorem i s hlavním debuggerem.
 
-> Architektury: MZ-800 a MZ-1500. Pro MZ-700 je v emulátoru vždy MZ-800
-> v MZ-700 modu, takže tam stejně jede MZ-800 verze.
+> Architektury: MZ-800, MZ-1500 a MZ-700; každý stroj má vlastní seznam
+> regionů (viz Seznam regionů níže).
 
 ## Otevření okna
 
-- **Hlavní menu emulátoru** -> `Debugger` -> `Memory Heatmap`
-- **Debug okno menu** -> `Debugger Settings` -> `CDL` -> `Show heatmap window`
+- **Hlavní nabídka emulátoru** -> `Debugger` -> `Memory Heatmap`
+- **Nabídka debug okna** -> `Debugger Settings` -> `CDL` -> `Show heatmap window`
+- **Okno Disassembler** -> `View` -> `Heatmap...`
 
-Obě cesty otevírají totéž okno. Stav viditelnosti je per-session (default
-zavřeno), pozici/velikost/dock state si pamatuje ImGui automaticky přes
-`imgui.ini`.
+Všechny cesty otevírají totéž okno. Viditelnost platí jen pro dané sezení
+(výchozí stav je zavřeno); pozici, velikost a stav ukotvení si ImGui
+pamatuje automaticky přes `imgui.ini`. **Esc** okno zavře (ne při otevřené
+nabídce, rozbalovacím seznamu nebo dialogu; tehdy Esc zavře jen ten).
 
-## Tři režimy nahrávání (Mode)
+## Tři režimy nahrávání (Off / With Window / Always)
 
-CDL nahrávání je drahé (per-access counter inkrement) a vypnuté v hot path
-emulátoru by bylo nesmyslné. Tři režimy:
+Nahrávání CDL je drahé (inkrement čítače při každém přístupu) a nechat ho
+zapnuté v hot path emulátoru by nedávalo smysl. Tři režimy:
 
-- **Off** (default) - vůbec se nenahrává, žádná režie. Hot path je
-  bit-identický s vanilla emulátorem (callback swap).
-- **With Window** - nahrává se pouze pokud je otevřené hlavní debug okno.
-  Užitečné pro krátké analyzační průchody.
-- **Always** - nahrává se trvale, nezávisle na stavu debug okna. Užitečné
+- **Off** (výchozí) - vůbec se nenahrává, žádná režie. Hot path je
+  bit-identický s vanilla emulátorem (výměna callbacků).
+- **With Window** - nahrává se jen tehdy, když je otevřené hlavní debug
+  okno (ne toto okno Memory Heatmap). Užitečné pro krátké analytické běhy.
+- **Always** - nahrává se trvale bez ohledu na stav debug okna. Užitečné
   pro automatické testovací běhy s `--cdl-save-on-exit`.
 
-Změna režimu triggeruje swap CPU callbacků. Aktuální stav vidíte v Status
-řádku pod top barem ("Recording active" zeleně / "Recording inactive"
-šedě).
+Změna režimu vyvolá výměnu CPU callbacků. Režim se volí na liště;
+kontrolka před ním svítí zeleně, dokud se čítače plní. Stavový řádek dole
+říká totéž slovy: `Recording always`,
+`Recording while the Debugger window is open`,
+`Not recording: the Debugger window is closed` nebo `Not recording`.
 
-## Tři typy přístupů (R / W / X)
+## Čtyři typy přístupů (R / W / X / S)
 
-Každá buňka drží čtyři 32-bit countery:
+Každá buňka drží čtyři 32bitové čítače:
 
 | Symbol | Význam |
 |--------|--------|
-| **R** | data read - běžné LOAD instrukce mimo M1 fetch |
+| **R** | data read - běžné instrukce LOAD mimo M1 fetch |
 | **W** | write - libovolný zápis (LD, PUSH, OUT) mimo stack regiony |
 | **X** | execute - bajt načtený jako součást instrukce (M1 nebo její operandy) |
 | **S** | stack write - zápis do aktivního stack regionu (místo W; bez stack regionů zůstává 0) |
 
-Klasické CDL flagy ve stylu FCEUX se z toho dají odvodit: flag = (counter > 0).
+Klasické CDL příznaky ve stylu FCEUX se z toho dají odvodit:
+flag = (counter > 0).
 
-## Layout okna
+## Rozložení okna
 
 ```
-+-----------------------------------------------------+
-| [Mode] [x] Export on Exit  [Reset] [Export] [Import]|
-| Status: ...                                          |
-+-----------------------------------------------------+
-| [bus | ram | rom-lower | ... | iorq-8bit | iorq-gdg]|
-+----------------------------------------+------------+
-| <region stats>                         | <selected> |
-| Color/Scale/Threshold/Zoom filter      |            |
-+----------------------------------------+ <stats>    |
-|                                        |            |
-|       H E A T M A P    G R I D         | <reset>    |
-|                                        |            |
-+----------------------------------------+------------+
++------------------------------------------------------------------------+
+| File  View                                                             |
+| (o) [Off|With Window|Always] [RGB][R][W][X][S] [Linear|Log]            |
+|     Threshold [0 - +]                                      Zoom [2x v] |
++-------------+--------------------------------------+-------------------+
+| REGION      |                                      | SELECTED CELL     |
+| Bus    2140 |                                      | Address  0x1234   |
+| RAM    1980 |         H E A T M A P   G R I D      | ...               |
+| ROM lower 0 |                                      | REGION STATISTICS |
+| ...         |                                      | SOURCE            |
+|             |                                      | [Reset Region...] |
++-------------+--------------------------------------+-------------------+
+| (o) Not recording                65536 cells   max R 0  W 0  X 0  S 0  |
++------------------------------------------------------------------------+
 ```
 
-### Top control bar
+### Nabídka File
+
+| Položka | Účinek |
+|---------|--------|
+| **Export...** | otevře souborový dialog; zapíše meta soubor a jeden soubor `.cdl` na každý region (viz Export) |
+| **Import...** | otevře souborový dialog; načte export CDL k prohlížení (viz Import) |
+| **Export on Exit** | zaškrtávací položka: export automaticky při zavření emulátoru |
+| **Add Imported to Live** | přičte importované čítače k živým (každý čítač se nasytí na UINT32_MAX); jen s importovanými daty |
+| **Subtract Imported from Live...** | odečte importované čítače od živých (každý čítač se zastaví na 0); nejdřív se zeptá; jen s importovanými daty |
+| **Drop Imported Data...** | uvolní importovaná data a znovu ukáže živá data; nejdřív se zeptá; jen s importovanými daty |
+| **Reset All Counters...** | vynuluje živé čítače všech regionů; nejdřív se zeptá |
+
+### Nabídka View
+
+| Položka | Účinek |
+|---------|--------|
+| **Side Panel** | zaškrtávací položka: ukáže nebo skryje boční panel vpravo |
+| **Regions** | podnabídka: `Show All`, `Hide All`, `Groups` (Only Bus and RAM, Only ROM, Only VRAM (all), Only VRAM 320 modes, Only VRAM 640 modes, Only PCG (MZ-1500), Only I/O, Only Memext; skupina, kterou stroj nemá, je zakázaná) a zaškrtávací položka pro každý region; zaškrtnutí regionu nechá nabídku otevřenou |
+| **Channel Colors** | podnabídka: barvy R, W, X a S v kanálu RGB (klik na barvu otevře výběr barvy) a `Reset to Defaults`; názvy položek (`R - data read`, `W - write`, `X - execute`, `S - stack write`) jsou zároveň legendou barev |
+| **Show S** | zaškrtávací položka: S se počítá v kanálu RGB a v testu prahu a kanál S lze zvolit; vypnutí při zvoleném kanálu S vrátí RGB |
+
+### Lišta
 
 | Prvek | Účinek |
 |-------|--------|
-| **Mode** (radio) | přepíná Off / With Window / Always |
-| **Export on Exit** (checkbox) | při ukončení emulátoru exportovat CDL |
-| **Reset** | vynuluje counters ve všech regionech (`mhmap_reset`) |
-| **Export...** | otevře file dialog, do vybraného adresáře zapíše `meta.json` + per-region `.cdl` soubory |
-| **Import...** | otevře file dialog, načte CDL adresář pro vizualizaci (read-only, neovlivní běžící recording) |
-| **Hide/Show panel** | toggle pravého side panelu |
+| kontrolka | zelená = čítače se právě plní, nevyplněná = nenahrává se |
+| **Off / With Window / Always** | režim nahrávání (viz výše) |
+| **RGB / R / W / X / S** | barevný kanál (zapnutý je právě jeden; S je zakázaný, dokud je View > Show S vypnuté) |
+| **Linear / Log** | škála jasu buňky |
+| **Threshold** | buňky, jejichž největší čítač je pod hodnotou, zůstanou černé; `-` a `+` krokují po 1, s Ctrl po 10 |
+| **Zoom** | velikost buňky v pixelech (1x až 32x) |
 
-### Region tab bar
+### Seznam regionů
 
-Záložky odpovídají paměťovým regionům dostupným pro aktuální architekturu:
+Seznam vlevo ukazuje regiony zvolené ve View > Regions, s čitelným jménem
+a vpravo s počtem buněk, které mají alespoň jeden přístup. Technické jméno
+regionu (jméno použité v souborech exportu) je v bublině řádku. Klik na
+řádek zobrazí daný region. Počet u zobrazeného regionu je aktuální
+v každém snímku, počty ostatních regionů se obnovují čtyřikrát za sekundu.
 
-#### MZ-800 (22 regionů)
+Když jsou skryté všechny regiony, okno napíše `All regions are hidden`
+a nabídne tlačítko `Show All Regions`.
 
-- `bus` - logická CPU adresa 0000-FFFF (64 KB)
-- `ram` - hlavní DRAM 64 KB
-- `rom-lower` - monitor ROM 0000-0FFF (4 KB)
-- `rom-cg` - CG-ROM 1000-1FFF (4 KB)
-- `rom-upper` - monitor ROM E000-FFFF (8 KB)
-- `vram` - fyzická VRAM 32 KB (4 banky x 8 KB stack VRAM1..4)
-- `vram700-cg` - MZ-700 mód CG-RAM C000-CFFF (4 KB)
-- `vram700` - MZ-700 mód text+attr D000-DFFF (4 KB)
-- `vram800-320x200_16-{I,II,III,IV}` - 320x200x16 hicolor, 4 plane (8 KB každá)
-- `vram800-320x200_4{A,B}-{I,II}` - 320x200x4, banka A/B, 2 plane (8 KB každá)
-- `vram800-640x200_4-{I,II}` - 640x200x4, 2 plane (16 KB každá)
-- `vram800-640x200_2{A,B}` - 640x200x2, banka A/B (16 KB každá)
-- `iorq-8bit` - 8-bit I/O porty 00-FF (256 cell)
-- `iorq-gdg` - 16-bit GDG sub-funkce (256 cell, placeholder)
+#### MZ-800 (23 regionů)
 
-VRAM má dva pohledy: **fyzický** (`vram`) odráží stav 4 hardware bank
-podle WE bitmask během zápisu, **logický mode-specific** (`vram800-...`)
-sleduje, do které logické plane v aktivním grafickém modu se zapsalo
-(řízeno WF/RF registry GDG). Stejný zápis tedy obvykle inkrementuje cell
-v obou pohledech.
+| Jméno v seznamu | Technické jméno | Obsah |
+|-----------------|-----------------|-------|
+| Bus | `bus` | logická CPU adresa 0000-FFFF (64 KB) |
+| RAM | `ram` | hlavní DRAM 64 KB |
+| ROM lower | `rom-lower` | monitor ROM 0000-0FFF (4 KB) |
+| CG-ROM | `rom-cg` | CG-ROM 1000-1FFF (4 KB) |
+| ROM upper | `rom-upper` | monitor ROM E000-FFFF (8 KB) |
+| VRAM | `vram` | fyzická VRAM 32 KB (4 banky x 8 KB) |
+| MZ-700 CG-RAM | `vram700-cg` | CG-RAM v režimu MZ-700 C000-CFFF (4 KB) |
+| MZ-700 VRAM | `vram700` | text+atributy v režimu MZ-700 D000-DFFF (4 KB) |
+| 320x200x16 plane I až IV | `vram800-320x200_16-{I,II,III,IV}` | 320x200x16 hicolor, 4 roviny (každá 8 KB) |
+| 320x200x4 A plane I, II, 320x200x4 B plane I, II | `vram800-320x200_4{A,B}-{I,II}` | 320x200x4, banka A/B, 2 roviny (každá 8 KB) |
+| 640x200x4 plane I, II | `vram800-640x200_4-{I,II}` | 640x200x4, 2 roviny (každá 16 KB) |
+| 640x200x2 A, B | `vram800-640x200_2{A,B}` | 640x200x2, banka A/B (každá 16 KB) |
+| I/O ports | `iorq-8bit` | 8bitové I/O porty 00-FF (256 buněk) |
+| GDG I/O | `iorq-gdg` | 16bitové subfunkce GDG (256 buněk, zástupný region) |
+| Memext | `memext` | Memext RAM 512 KB |
 
-#### MZ-1500 (9 regionů)
+VRAM má dva pohledy: **fyzický** (`VRAM`) odráží stav 4 hardwarových bank
+podle bitové masky WE během zápisu; **logický podle režimu**
+(`320x200x16 plane I` atd.) sleduje, do které logické roviny v aktivním
+grafickém režimu se zapsalo (řízeno registry WF/RF GDG). Stejný zápis tedy
+obvykle inkrementuje buňku v obou pohledech.
 
-- `bus`, `ram`, `rom`, `cgrom`, `vram`, `pcg-1`, `pcg-2`, `pcg-3`,
-  `iorq-8bit`
+#### MZ-1500 (10 regionů)
 
-### Heatmap grid
+Bus, RAM, ROM (16 KB), CG-ROM, VRAM (4 KB), PCG bank 1, PCG bank 2,
+PCG bank 3, I/O ports, Memext (technická jména `bus`, `ram`, `rom`,
+`cgrom`, `vram`, `pcg-1`, `pcg-2`, `pcg-3`, `iorq-8bit`, `memext`).
 
-Grid se velikostí přizpůsobuje regionu:
+#### MZ-700 (7 regionů)
 
-| Velikost regionu | Layout |
-|------------------|--------|
-| 64 KB (bus, ram) | 256 x 256 |
-| 32 KB (vram MZ-800) | 256 x 128 |
-| 16 KB (640x200 plane, MZ-1500 rom) | 256 x 64 |
-| 8 KB (320x200 plane, vram-plane, pcg, rom-upper) | 128 x 64 |
-| 4 KB (vram700, rom-cg/lower, cgrom, vram MZ-1500) | 64 x 64 |
-| 256 cell (iorq) | 16 x 16 |
+Bus, RAM, ROM, CG-ROM, VRAM, I/O ports, Memext (technická jména `bus`,
+`ram`, `rom`, `cgrom`, `vram`, `iorq-8bit`, `memext`).
 
-Velikost jednoho cell na obrazovce řídí Zoom (1x = 1 px per cell, 8x = 8 px).
-U velkých regionů se okno horizontálně/vertikálně scrolluje.
+### Mřížka heatmapy
 
-#### Barevné kódování (Color)
+Mřížka se velikostí přizpůsobí regionu:
 
-- **RGB** (default) - tříkanálové: R counter -> red, W -> green, X -> blue.
-  Kombinace barev říká poměr access types (např. žlutý = R+W, fialový = R+X).
-- **R / W / X** - jediný counter v grayscale (čím vyšší counter, tím
+| Velikost regionu | Rozložení |
+|------------------|-----------|
+| 512 KB (Memext) | 512 x 1024 |
+| 64 KB (Bus, RAM) | 256 x 256 |
+| 32 KB (VRAM MZ-800) | 256 x 128 |
+| 16 KB (rovina 640x200, ROM MZ-1500) | 256 x 64 |
+| 8 KB (rovina 320x200, PCG bank, ROM upper) | 128 x 64 |
+| 4 KB (MZ-700 VRAM, CG-ROM, ROM lower, VRAM MZ-1500) | 64 x 64 |
+| 256 buněk (I/O) | 16 x 16 |
+
+Velikost jedné buňky na obrazovce řídí Zoom (1x = 1 px na buňku,
+8x = 8 px). U velkých regionů se mřížka posouvá vodorovně i svisle.
+**Ctrl + kolečko myši** nad mřížkou mění zoom (mřížka se pak neposouvá).
+
+Region bez jediného přístupu ukáže místo černé mřížky větu:
+`Recording is off` (s radou zvolit With Window nebo Always),
+`Not recording` (With Window při zavřeném okně Debugger),
+`No accesses recorded yet` (nahrávání běží, region zatím nebyl použit)
+nebo `No accesses in the imported data`.
+
+#### Barevný kanál (RGB / R / W / X / S)
+
+- **RGB** (výchozí) - všechny čítače smíchané aditivně ve svých barvách:
+  R modrá, W červená, X zelená, S azurová (mění je View > Channel Colors).
+  Smíšené barvy ukazují kombinaci typů přístupu (např. žlutá = W + X
+  při výchozích barvách).
+- **R / W / X / S** - jediný čítač ve stupních šedi (čím vyšší čítač, tím
   světlejší šedá).
 
-Každý kanál se normalizuje proti svému max v regionu (nezávisle), takže
-slabý W counter může být stejně vidět jako silný R counter.
+Každý čítač se normalizuje proti svému vlastnímu maximu v regionu
+(nezávisle), takže slabý čítač W může být vidět stejně jako silný čítač R.
 
-#### Měřítko (Scale)
+#### Škála
 
 - **Linear** - `intensity = count / max_in_region`
-- **Log** - `intensity = log(count+1) / log(max+1)` (default).
-  Logaritmické měřítko pomůže vidět detail v oblastech s velkým rozptylem
-  (málo přístupných cell oproti často přístupným).
+- **Log** - `intensity = log(count+1) / log(max+1)` (výchozí).
+  Logaritmická škála pomáhá vidět detail v oblastech s velkým rozptylem
+  (zřídka používané buňky vedle často používaných).
 
 #### Threshold
 
-Cell s `max(R, W, X) < threshold` se nezobrazí (zůstane černá). Užitečné
-pro filtrování šumu (např. threshold=5 schová cell s méně než 5 přístupy
-za celý běh).
+Buňky, kde `max(R, W, X, S) < threshold`, se nezobrazí (zůstanou černé);
+S se počítá jen se zapnutým View > Show S. Užitečné pro odfiltrování šumu
+(např. threshold = 5 skryje buňky s méně než 5 přístupy každého druhu za
+celý běh).
 
-#### Hover a klik
+#### Najetí myší a klik
 
-- **Hover nad cell** - tooltip ukáže region, offset (hex+dec), R/W/X
-- **Levý klik** - vybere cell (žlutý rámeček), detail se objeví v side panelu
-- **Pravý klik** - kontextové menu (zatím prázdné placeholder pro budoucí
-  "Open in memory browser")
+- **Najetí myší nad buňku** - bublina ukáže region, offset (hex + dec)
+  a R, W, X, S
+- **Levý klik** - vybere buňku (bílý a jantarový rámeček); detail se
+  objeví v bočním panelu
 
-### Side panel (pravá strana)
+### Boční panel (pravá strana)
 
-#### Show: Live / Imported
-
-- **Live** (default) - zobrazí aktuální data z běžícího recordingu
-- **Imported** (disabled dokud Import nebyl proveden) - zobrazí načtený
-  snapshot z disku
-
-Toggle nemodifikuje recording - jen mění to, co se vykresluje.
+Šířku panelu lze změnit tažením jeho levého okraje; šířka se pamatuje.
 
 #### Selected cell
 
-Detail vybrané cell:
-- **Addr** - bus adresa (jen u regionu `bus`; pro fyzické regiony není
-  dobře definovaná, zobrazí se "n/a")
+Detail vybrané buňky:
+- **Address** - CPU adresa (jen u regionu Bus; ostatní regiony ukazují
+  `-`, jejich offset je místo v jejich vlastní paměti)
 - **Region**, **Offset** (hex + dec)
-- **R / W / X** - counter hodnoty + procento z region max
+- **R / W / X / S** - hodnoty čítačů + procento z maxima regionu
 
 #### Region statistics
 
-- **Active cells** - kolik cell má `max(R,W,X) > 0` z celkového počtu
-- **Total R/W/X** - sumace counterů přes celý region
-- **Max R/W/X** - největší jednotlivý counter v regionu
+- **Active cells** - kolik buněk má alespoň jeden přístup, z celkového
+  počtu
+- **R / W / X / S** - součet čítače přes celý region a jeho největší
+  hodnota v jedné buňce
 
-#### Reset region only
+#### Source: Live / Imported
 
-Vynuluje counters jen v aktivním regionu (rychlejší než globální Reset).
-V Imported módu disabled (importovaná data jsou snapshot, neměníme je).
+- **Live** (výchozí) - zobrazuje aktuální data z běžícího nahrávání
+- **Imported** (zakázané, dokud neproběhl import) - zobrazuje data
+  načtená z disku; popis importu (počet regionů, stroj, datum) je pod
+  přepínačem
+
+Přepínač nemění nahrávání - jen přepíná, co se vykresluje.
+
+#### Reset Region...
+
+Vynuluje živé čítače jen zobrazeného regionu (nejdřív se zeptá). Zakázané,
+dokud jsou zobrazená importovaná data (importovaná data jsou snapshot,
+nemění se).
+
+### Stavový řádek
+
+Vlevo stav nahrávání (se stejnou kontrolkou jako na liště); několik sekund
+po exportu nebo importu místo něj jeho výsledek. Vpravo počet buněk
+regionu a největší čítače R, W, X a S (před nimi `Imported data`, dokud
+jsou zobrazená importovaná data).
 
 ## Export
 
-Tlačítko `Export...` v top baru otevře file dialog. Po výběru cílového
-adresáře se vytvoří:
+File > `Export...` otevře souborový dialog se jménem meta souboru (výchozí
+`cdl-export.json` ve složce `cdl-export`). Zvolené jméno bez `.json` se
+stane prefixem souborů regionů:
 
 ```
 <dir>/
-    meta.json                       # format_version, mzarch, region list
-    bus.cdl                         # raw 12-byte cells (R, W, X uint32 LE)
-    ram.cdl
-    rom-lower.cdl
+    cdl-export.json                 # format_version, mzarch, region list
+    cdl-export_bus.cdl              # raw 16-byte cells (R, W, X, S uint32 LE)
+    cdl-export_ram.cdl
+    cdl-export_rom-lower.cdl
     ...
-    iorq-8bit.cdl
-    iorq-gdg.cdl
+    cdl-export_iorq-8bit.cdl
+    cdl-export_iorq-gdg.cdl
+    cdl-export_memext.cdl
 ```
 
-Per-region soubor je raw binary: `size_cells * 16 bytes`, kde 16 bytes per
-cell = `r:uint32 LE, w:uint32 LE, x:uint32 LE, s:uint32 LE`.
+Každý soubor regionu je surová binárka: `size_cells * 16 bytes`, kde
+16 bajtů na buňku = `r:uint32 LE, w:uint32 LE, x:uint32 LE, s:uint32 LE`.
 
-Pokud adresář existuje, soubory se přepisují bez warningu. Pokud
-neexistuje, vytvoří se (`g_mkdir_with_parents`).
+Existující soubory se přepíší (před přepsáním meta souboru se dialog
+zeptá). Když složka neexistuje, vytvoří se. Úspěšný export ohlásí stavový
+řádek (`Exported to ...`), chybu dialog `Export Failed`.
 
-`meta.json` výstup vypadá takhle:
+Meta soubor vypadá takto:
 
 ```json
 {
   "format_version": 2,
   "format": "memory-heatmap",
   "mzarch": 800,
+  "file_prefix": "cdl-export",
   "cell_size_bytes": 16,
   "cell_layout": "r:uint32_le, w:uint32_le, x:uint32_le, s:uint32_le",
   "regions": [
-    { "name": "bus", "file": "bus.cdl", "size_cells": 65536, "size_bytes": 1048576 },
+    { "name": "bus", "file": "cdl-export_bus.cdl", "size_cells": 65536, "size_bytes": 1048576 },
     ...
   ]
 }
 ```
 
+Složku a jméno zvolené naposledy použije další export i Export on Exit.
+Podrobnosti: [cdl_format.md](formats/cdl_format.md).
+
 ### Export on Exit
 
-Pokud je checkbox aktivní, při ukončení emulátoru (graceful, přes
-window-close) se automaticky zavolá export do nastaveného adresáře.
-Cílový adresář je ten naposledy vybraný v dialogu (default `./cdl-export/`).
+Je-li položka zaškrtnutá, při ukončení emulátoru (řádném, přes zavření
+okna) se automaticky spustí export se složkou a jménem zvolenými naposledy
+(výchozí: složka `cdl-export`, jméno `cdl-export`).
 
 ## Import
 
-Tlačítko `Import...` otevře file dialog. Vyberete adresář s dříve
-vyexportovaným CDL exportem.
+File > `Import...` otevře souborový dialog. Vyberte meta soubor (`.json`)
+dříve exportovaného CDL výpisu; soubory regionů se hledají ve stejné
+složce.
 
 Načítání:
-1. Validuje `meta.json` - musí obsahovat `"format_version": 2` a
-   `"mzarch": <aktuální arch>`
-2. Pro každý region v tabulce načte soubor (např. `bus.cdl`) do paměti
-3. Pokud chybí jednotlivé region soubory, jsou tolerovány (zůstanou
-   vynulované) a zobrazí se warning v Import status řádku
-4. Po úspěchu se Show toggle automaticky přepne na **Imported**
+1. Ověří meta soubor - musí obsahovat `"format_version": 2`,
+   `"mzarch": <current machine>` a `"cell_size_bytes": 16`
+2. Pro každý region uvedený v meta souboru, který aktuální stroj má,
+   načte soubor regionu do paměti
+3. Chybějící soubory regionů se tolerují (zůstanou vynulované); výsledek
+   pak řekne, kolik souborů chybí (jantarově ve stavovém řádku)
+4. Po úspěchu se přepínač Source v bočním panelu přepne na **Imported**
+
+Import, který nenačte nic, skončí dialogem `Import Failed` s důvodem.
 
 Import alokuje paralelní buffer (~13,5 MB pro MZ-800, ~11 MB pro MZ-1500
-a MZ-700).
-Buffer žije, dokud se okno nezavře nebo emulátor neukončí.
+a MZ-700). Buffer žije do File > `Drop Imported Data...` nebo do ukončení
+emulátoru.
 
-Důležité: Import je **read-only vizualizace**. Live recording běží dál,
-nedochází k mergování s importovanými daty. Pro porovnání live vs
-imported přepínejte Show toggle.
+Import nemění živé nahrávání, které běží dál. Pro porovnání živých
+a importovaných dat přepínejte přepínač Source; File >
+`Add Imported to Live` a `Subtract Imported from Live...` je kombinují.
 
-## CLI options
+## Volby příkazové řádky
 
 CDL lze ovládat z příkazové řádky pro automatizované běhy:
 
 ```
-mz800emu --cdl-mode <off|window|always>     # spustit s daným režimem
-         --cdl-dir <dirpath>                # cílový adresář exportu
-         --cdl-save-on-exit <on|off>        # exportovat při ukončení
+mz800emu --cdl-mode <off|window|always>     # start with the given mode
+         --cdl-dir <dirpath>                # target export directory
+         --cdl-name <basename>              # export basename (without .json)
+         --cdl-save-on-exit <on|off>        # export on shutdown
 ```
 
-Příklad: spustit MZF program a po dokončení (zavření okna) zapsat CDL:
+Příklad: spustit program MZF a po dokončení (zavření okna) zapsat CDL:
 
 ```
 mz800emu --run-mzf game.mzf \
@@ -271,67 +349,77 @@ mz800emu --run-mzf game.mzf \
          --cdl-save-on-exit on
 ```
 
-CLI override má přednost před hodnotami v `mz800emu.ini` (aplikuje se
-po `cfgmodule_propagate`).
+Volby z příkazové řádky mají přednost před hodnotami v `mz800emu.ini`
+(uplatní se po `cfgmodule_propagate`).
 
 ## Persistence (mz800emu.ini)
 
 Sekce `[DEBUGGER]` v `mz800emu.ini`:
 
-| Klíč | Typ | Default | Popis |
+| Klíč | Typ | Výchozí | Popis |
 |------|-----|---------|-------|
 | `cdl_mode` | KEYWORD | `OFF` | OFF / WITH_WINDOW / ALWAYS |
-| `cdl_export_on_exit` | BOOL | 0 | Auto-export při ukončení |
-| `cdl_export_dir` | TEXT | `./cdl-export/` | Cílový adresář exportu |
-| `mhwindow_color_mode` | KEYWORD | `RGB` | RGB / R / W / X |
-| `mhwindow_log_scale` | BOOL | 1 | Log normalizace |
-| `mhwindow_threshold` | UNSIGNED | 0 | Hide cells pod prahem |
-| `mhwindow_zoom` | UNSIGNED | 2 | 1, 2, 4, 8 |
-| `mhwindow_side_panel_visible` | BOOL | 1 | Toggle side panelu |
-| `mhwindow_selected_region_idx` | UNSIGNED | 0 | Aktivní region tab idx |
+| `cdl_export_on_exit` | BOOL | 1 | Automatický export při ukončení |
+| `cdl_export_dir` | TEXT | `cdl-export` | Cílový adresář exportu |
+| `cdl_export_name` | TEXT | `cdl-export` | Základní jméno exportu |
+| `mhwindow_color_mode` | KEYWORD | `RGB` | RGB / R / W / X / S |
+| `mhwindow_log_scale` | BOOL | 1 | Logaritmická normalizace |
+| `mhwindow_threshold` | UNSIGNED | 0 | Skrýt buňky pod prahem |
+| `mhwindow_zoom` | UNSIGNED | 2 | 1, 2, 4, 8, 16, 32 |
+| `mhwindow_side_panel_visible` | BOOL | 1 | Boční panel zobrazen |
+| `mhwindow_selected_region_idx` | UNSIGNED | 0 | Zobrazený region (index) |
+| `mhwindow_region_visibility_mask` | UNSIGNED | všechny | Regiony v seznamu (bit na region) |
+| `mhwindow_color_r_rgba` ... `mhwindow_color_s_rgba` | UNSIGNED | modrá, červená, zelená, azurová | Barvy kanálů |
+| `mhwindow_show_s_category` | BOOL | 1 | View > Show S |
 
 Viditelnost samotného okna se **nepersistuje** - po startu je vždy
-zavřené a uživatel ho otevře z menu. Pozice / velikost / dock state
-spravuje ImGui automaticky přes `imgui.ini` (vlastní soubor).
+zavřené a uživatel ho otevře z nabídky. Pozici / velikost / stav ukotvení
+a šířku bočního panelu spravuje ImGui automaticky přes `imgui.ini`
+(vlastní soubor).
 
-## Tipy a typické workflow
+## Tipy a typické postupy
 
 ### Disassembly: oddělit kód od dat
 
-1. `Mode = Always`, `Color = RGB`, `Scale = Log`
-2. Spustit program, hrát ho dlouho, navštívit všechny obrazovky / menu
-3. `Export...` -> CDL adresář
-4. Externí disassembler nakreslí instrukce jen tam, kde X > 0; ostatní
+1. Režim `Always`, kanál `RGB`, škála `Log`
+2. Spusťte program, hrajte ho dost dlouho, navštivte všechny obrazovky /
+   nabídky
+3. File > `Export...` -> adresář CDL
+4. Externí disassembler vykreslí instrukce jen tam, kde X > 0; zbylé
    bajty jsou data
 
-### Najít často čtená data (= constants, tabulky)
+### Najít často čtená data (= konstanty, tabulky)
 
-1. `Color = R only`, `Scale = Log`, `Threshold = 100`
-2. Filtrace skryje cells s méně než 100 R; zbylé jsou hot data
+1. Kanál `R`, škála `Log`, Threshold `100`
+2. Filtr skryje buňky s méně než 100 R; zbylé jsou hot data
 
-### Najít self-modifikující kód
+### Najít samomodifikující kód
 
-1. `Color = RGB`
-2. Hledat cells, které mají zelenou (W > 0) **a zároveň** modrou (X > 0).
-   Cyan / bílé cells = bajt který byl zapsán a později vykonán = self-mod
+1. Kanál `RGB` s výchozími barvami
+2. Hledejte buňky, které jsou zároveň červené (W > 0) **a** zelené
+   (X > 0): žluté buňky = bajt, který byl zapsán a později vykonán =
+   self-mod
 
-### Sledovat write pattern do VRAM
+### Sledovat vzor zápisů do VRAM
 
-1. Vybrat tab `vram` (fyzický 32 KB)
-2. `Color = W only`
-3. Vidíte kam program zapisuje pixely. Pro detail per-mode přepněte na
-   `vram800-320x200_16-I` atd.
+1. Vyberte region `VRAM` (fyzická 32 KB)
+2. Kanál `W`
+3. Vidíte, kam program zapisuje pixely. Pro detail podle režimu přepněte
+   na `320x200x16 plane I` atd.
 
-## Performance
+## Výkon
 
-Okno renderuje grid každý frame - pro 64K cell @ 4x zoom je to 1024x1024 px,
-desítky tisíc `AddRectFilled` volání per frame. Na běžném HW funguje, ale
-pokud je UI laggy:
+Mřížka kreslí jen buňky ve viditelné části okna, takže velký region
+(Memext, 524 288 buněk) stojí zhruba tolik jako jeho viditelná část.
+Statistika zobrazeného regionu (maximum, součty, aktivní buňky) ale dál
+v každém snímku prochází všechny jeho buňky. Pokud UI působí trhaně:
 
-- Snižte zoom (1x je nejrychlejší)
-- Aplikujte threshold (skrytá cells = bez render volání)
-- Zavřete okno když ho nepoužíváte (s Mode=With Window vypne i recording)
+- Snižte zoom (1x ukáže nejvíc buněk najednou)
+- Použijte práh (skryté buňky = žádná volání vykreslování)
+- Zavřete okno, když ho nepoužíváte (při Mode = With Window to nahrávání
+  nezastaví; rozhoduje okno Debugger)
 
 ## Související dokumenty
 
-- [cdl_format.md](formats/cdl_format.md) - detailní popis CDL formátu
+- [cdl_format.md](formats/cdl_format.md) - podrobný popis formátu CDL
+- [stack-window.md](stack-window.md) - stack regiony a čítač S

@@ -566,6 +566,152 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_cli_cmt "
                    "(Python ${Python3_VERSION})")
 
+    # Páska z více souborů z příkazové řádky (krok S28, jen mz800emu):
+    # --cmt víckrát v pořadí zadání, adresář (přípony, čísla jako čísla,
+    # diakritika), --cmt-recursive, --cmt-order a INI [CMT] dir_order,
+    # vadný soubor uprostřed (emulátor běží, hlášení), chyby s ukončením
+    # v --headless i --mcp-pipe. Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_cli_cmt_multi
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_cli_cmt_multi.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_cli_cmt_multi PROPERTIES
+        LABELS  "e2e;mcp;pipe;tcp;cmt"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+
+    # Média s diakritikou v cestě (S29): --cmt, import a nahrávání kazety,
+    # disketa, Quick Disk a snapshot v adresáři pásky-ř (MCP pipe, mz800emu).
+    # Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_utf8_media_paths
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_utf8_media_paths.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_utf8_media_paths PROPERTIES
+        LABELS  "e2e;mcp;pipe;cmt;fdc;qd;snapshot"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+
+    # INI v adresáři s diakritikou (S30): hodnota z INI se použije a při
+    # ukončení uloží, cdl_export do adresáře s diakritikou; v prostředí bez
+    # LANG / LC_ALL i s LC_ALL=C (MCP pipe, mz800emu). Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_utf8_ini_path
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_utf8_ini_path.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_utf8_ini_path PROPERTIES
+        LABELS  "e2e;mcp;pipe;cfg"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+
+    # Volby --cfg-dir, --config, --run-mzf, --replay (a s MZ_GUI_TESTS=1
+    # --imgui-ini) s cestou se znaky mimo kódovou stránku ANSI (S33): soubor
+    # se použije; bez LANG i s LANG=cs_CZ.UTF-8 (MCP pipe a headless,
+    # mz800emu). Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_utf8_cli_args
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_utf8_cli_args.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_utf8_cli_args PROPERTIES
+        LABELS  "e2e;mcp;pipe;cfg;replay"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+
+    # media_state hlásí cestu obrazu vloženého přes media_insert, ne cestu
+    # z INI (S33; dřív u IDE8): ide8, fdc0_fd0, qd, cmt (MCP pipe, mz800emu).
+    # Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_media_state_paths
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_media_state_paths.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_media_state_paths PROPERTIES
+        LABELS  "e2e;mcp;pipe;ide8;fdc;qd;cmt"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+
+    # media_insert zapíše cestu obrazu do INI jako GUI (S34; dřív ne u IDE8):
+    # INI po ukončení a obraz po dalším startu (fdc0_fd0, ide8, qd), neúspěšné
+    # vložení IDE8 cestu nemění (MCP pipe bez --no-save-ini, mz800emu).
+    # Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_media_insert_ini
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_media_insert_ini.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_media_insert_ini PROPERTIES
+        LABELS  "e2e;mcp;pipe;ide8;fdc;qd;cfg"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+
+    # media_insert s bytes_b64 INI nemění (S35; dřív cesta dočasného souboru
+    # mcp-media-* v INI): po vložení s cestou a pak s bytes_b64 má INI dál
+    # cestu a další start ji otevře (fdc0_fd0, qd, ide8), neúspěšné vložení
+    # diskety INI nevyčistí, páska jako hlídač. Dočasný soubor mcp-media-*
+    # po ukončení nezůstane; IDE8 ho smaže po vysunutí, vložení jiného
+    # obrazu a ukončení (S37). Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_media_insert_b64_ini
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_media_insert_b64_ini.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_media_insert_b64_ini PROPERTIES
+        LABELS  "e2e;mcp;pipe;ide8;fdc;qd;cmt;cfg"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+
+    # Start bez prodlevy a ukončení hned po startu (S36): první pause po
+    # hello odpoví hned (dřív asi 1 s v pipe), shutdown hned po hello, po
+    # ping a po 300 ms uloží INI se stejnými sekcemi jako běh s pause (dřív
+    # INI neuložil); hlídač --headless --exit-after-frames 1. MCP pipe bez
+    # --no-save-ini, mz800emu. Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_start_shutdown_ini
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_start_shutdown_ini.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_start_shutdown_ini PROPERTIES
+        LABELS  "e2e;mcp;pipe;cfg"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+
+    # Quick Disk po přepnutí ze zavaděče Unicard na MZ-1F11 (periph_attach
+    # jako volba v menu, S36): vloží obraz z INI a cestu nechá (dřív prázdná
+    # mechanika a smazaná cesta), zpět na zavaděč cestu nemění, bez cesty
+    # v INI nic nevloží. S37: vysunutí zavaděče a bytes_b64 s neexistujícím
+    # obrazem v INI cestu MZ-1F11 nemění. MCP pipe bez --no-save-ini,
+    # mz800emu. Bez binárky 77.
+    add_test(
+        NAME    mcp_qd_unicard_switch
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_qd_unicard_switch.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_qd_unicard_switch PROPERTIES
+        LABELS  "e2e;mcp;pipe;qd;cfg"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
     # CLI volby disketových mechanik --fdd, --fdd<N>, --fdd-readonly:
     # vložení do FDC0 i FDC1, nahrazení disku z INI, zápis cesty do INI,
     # read-only jen pro běh; chyby voleb (kód 1) a chyby při inicializaci
@@ -1156,6 +1302,43 @@ if(Python3_FOUND)
     )
     message(STATUS "  tests/mcp: registered mcp_headless_exit "
                    "(Python ${Python3_VERSION})")
+
+    # Konfigurační soubor, který program sám uložil, se načte bez varování
+    # (celý kořen konfigurace); staré nesmyslné hodnoty prvků BOOL se jednou
+    # nahradí výchozí; hodnoty 0 a [UNICARD] managed_fdc přežijí dva běhy.
+    # Běhy bez okna s ukládáním INI do dočasného adresáře; mz800emu nutný,
+    # binárky MZ-700 a MZ-1500, pokud jsou. Bez mz800emu 77.
+    add_test(
+        NAME    mcp_cfg_ini_roundtrip
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_cfg_ini_roundtrip.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_cfg_ini_roundtrip PROPERTIES
+        LABELS  "e2e;cli;config"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+
+    # Kontrola nových verzí při startu (S44, S44b): --headless a --mcp-pipe
+    # s novým i starším INI (perioda nevyplněná) kontrolu nespustí a
+    # perioda zůstane UNKNOWN; NEVER z INI platí dál; --no-version-check
+    # i zastaralý alias --no-first-run-windows vynechají i kontrolu, která
+    # by podle INI byla na řadě. S MZ_GUI_TESTS=1 i start s oknem: s
+    # --no-version-check bez výchozí periody, bez něj výchozí týdně a při
+    # prvním startu poslední kontrola dnešek (MCP TCP settings_get). Proxy
+    # na nepoužívaný místní port, žádná síť. Bez mz800emu 77.
+    add_test(
+        NAME    mcp_version_check_first_run
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_version_check_first_run.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_version_check_first_run PROPERTIES
+        LABELS  "e2e;cli;config"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
 
     # Snapshot uloží a obnoví skrytý stav Z80 (WZ, čekající INT/NMI,
     # total_cycles); starý snapshot bez hidden_state nastaví výchozí
@@ -2238,6 +2421,23 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # Plotter MZ-1P16 v --headless (S12 Z2): bez okna zůstane připojený
+    # podle startu (INI [MZ1P16] active); v GUI o připojení rozhoduje okno
+    # -----------------------------------------------------------
+    add_test(
+        NAME    mcp_plotter_headless
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_plotter_headless.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_plotter_headless PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+    )
+    message(STATUS "  tests/mcp: registered mcp_plotter_headless "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # Periferie a nastavení za běhu (M21): media_state qd ro efektivní,
     # periph_attach/detach za běhu, settings_set do proměnné a do INI
     # -----------------------------------------------------------
@@ -2380,6 +2580,31 @@ if(Python3_FOUND)
         SKIP_RETURN_CODE 77
     )
     message(STATUS "  tests/mcp: registered mcp_gui_no_audio "
+                   "(Python ${Python3_VERSION}, needs MZ_GUI_TESTS=1)")
+
+    # -----------------------------------------------------------
+    # Zavření hlavního okna během inicializace emulátoru i po ní (S38)
+    # -----------------------------------------------------------
+    # Spustí GUI mz800emu opakovaně (otevře okno) a zavře hlavní okno
+    # WM_CLOSE podle HWND 0,27 až 0,75 s po spuštění (60 běhů) a 0,8 až
+    # 2,0 s po zviditelnění (10 běhů); kód procesu 0 a INI shodné
+    # s referenčním během. Dřív MyImGui uvolněná při zničení okna
+    # (g_gui dál ukazoval do uvolněné paměti): pád, prázdné INI, chybné
+    # hodnoty viditelnosti oken. Jen Windows a jen s MZ_GUI_TESTS=1,
+    # jinak 77 (SKIP).
+    add_test(
+        NAME    mcp_gui_close_during_init
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_gui_close_during_init.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_gui_close_during_init PROPERTIES
+        LABELS  "e2e;gui"
+        TIMEOUT 600
+        RUN_SERIAL TRUE
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_gui_close_during_init "
                    "(Python ${Python3_VERSION}, needs MZ_GUI_TESTS=1)")
 else()
     message(STATUS "  tests/mcp: mcp_pipe_e2e SKIPPED "

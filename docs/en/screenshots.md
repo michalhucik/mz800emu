@@ -59,7 +59,7 @@ until you press it again. Area and scale are those from Settings.
 - While the series runs, a counter `FRAMES files / frames` is shown in the
   top left corner of the picture; when it ends, a notification shows the
   folder.
-- Settings... -> **Frame series: only changed frames** (INI key
+- Settings... -> **Frame series** -> **Only changed frames** (INI key
   `series_only_changed`, default on). Unchecked = every frame.
 
 ## MCP

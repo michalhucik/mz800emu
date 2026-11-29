@@ -52,6 +52,11 @@
 #include "hal.h"
 #include "monitor.h"
 #include "mzint.h"
+
+/** @brief Otevření souboru obrazu nebo MZF (build firmwaru Unicard: FS_LAYER_FOPEN()). */
+#define QDISK_FOPEN( fh, path, mode ) FS_LAYER_FOPEN ( fh, path, mode )
+/** @brief Zkouška existence a práva zápisu (build firmwaru Unicard: beze změny). */
+#define QDISK_ACCESS( path, mode ) baseui_tools_file_access ( path, mode )
 #else
 #include "mzarch/mzarch_config.h"
 #include <stdint.h>
@@ -79,6 +84,35 @@
 #include "media_writes.h"
 #include "qdisk_request.h"
 #include "recent_media/recent_media.h"
+#include <glib/gstdio.h>
+
+/**
+ * @brief Otevře soubor s cestou v UTF-8 (g_fopen()), návratový kód jako FS_LAYER_FOPEN().
+ *
+ * Cesty z UI, příkazové řádky, INI a MCP jsou v UTF-8. FS_LAYER_FOPEN()
+ * (baseui_tools_file_open()) převádí cestu do kódové stránky ANSI, ale CRT
+ * má po i18n_init() locale s UTF-8, takže cesta s diakritikou se na
+ * Windows neotevřela. g_fopen() převede cestu do UTF-16.
+ *
+ * @param fh Proměnná FILE* (lvalue), do které se uloží otevřený soubor (NULL při chybě).
+ * @param path Cesta v UTF-8.
+ * @param mode Režim fopen() (FS_LAYER_FMODE_RO / _RW / _W).
+ * @return FS_LAYER_FR_OK, nebo FS_LAYER_DISK_ERR (errno nastaví CRT).
+ */
+#define QDISK_FOPEN( fh, path, mode ) ( ( NULL != ( ( fh ) = g_fopen ( ( path ), ( mode ) ) ) ) ? FS_LAYER_FR_OK : FS_LAYER_DISK_ERR )
+
+/**
+ * @brief Zkouška existence (F_OK) nebo práva zápisu (W_OK) s cestou v UTF-8 (g_access()).
+ *
+ * baseui_tools_file_access() převádí cestu do kódové stránky ANSI: po
+ * i18n_init() se obraz s diakritikou v cestě tvářil jako chráněný proti
+ * zápisu.
+ *
+ * @param path Cesta v UTF-8.
+ * @param mode F_OK nebo W_OK.
+ * @return 0 = platí, -1 = neplatí (errno).
+ */
+#define QDISK_ACCESS( path, mode ) g_access ( ( path ), ( mode ) )
 
 #define ui_qdisk_set_std_path( x ) {g_free( g_qdisk.ui_std_filepath ); g_qdisk.ui_std_filepath = (x) ? g_strdup( x ) : g_strdup( "" );}
 #define ui_qdisk_set_virt_path( x ) {g_free( g_qdisk.ui_virt_filepath ); g_qdisk.ui_virt_filepath = (x) ? g_strdup( x ) : g_strdup( "" );}
@@ -203,7 +237,7 @@ void qdisk_virt_close_mzf ( ) {
 
 void qdisk_virt_open_mzf_for_read ( const char *dirpath, const char *filename ) {
     const char *filepath = baseui_tools_build_filepath ( dirpath, filename );
-    if ( FS_LAYER_FR_OK != FS_LAYER_FOPEN ( g_qdisk.mzf_fp, (char*) filepath, FS_LAYER_FMODE_RW ) ) {
+    if ( FS_LAYER_FR_OK != QDISK_FOPEN ( g_qdisk.mzf_fp, (char*) filepath, FS_LAYER_FMODE_RW ) ) {
         DBGPRINTF ( DBGERR, "fopen()\n" );
 #ifdef COMPILE_FOR_EMULATOR
         baseui_error ( "Can't create open file '%s': %s", filepath, strerror ( errno ) );
@@ -391,7 +425,7 @@ void qdisk_create_image ( char *filename ) {
 
     printf ( "\nQuick Disk: create new QD image '%s'\n", filename );
 
-    if ( FS_LAYER_FR_OK != FS_LAYER_FOPEN ( fp, filename, FS_LAYER_FMODE_W ) ) {
+    if ( FS_LAYER_FR_OK != QDISK_FOPEN ( fp, filename, FS_LAYER_FMODE_W ) ) {
         DBGPRINTF ( DBGERR, "fopen()\n" );
 #ifdef COMPILE_FOR_EMULATOR
         baseui_error ( "Can't create file '%s': %s", filename, strerror ( errno ) );
@@ -529,7 +563,7 @@ static void qdisk_open_image_internal ( const char *filepath,
             } else {
                 g_qdisk.user_readonly = cfgelement_get_bool_value ( g_elm_wrprt ) ? 1 : 0;
             };
-            g_qdisk.fs_readonly = ( baseui_tools_file_access ( filepath, W_OK ) == -1 ) ? 1 : 0;
+            g_qdisk.fs_readonly = ( QDISK_ACCESS ( filepath, W_OK ) == -1 ) ? 1 : 0;
             g_qdisk.readonly = ( g_qdisk.user_readonly || g_qdisk.fs_readonly ) ? 1 : 0;
             readonly_effective = g_qdisk.readonly;
             read_only_flag = readonly_effective ? QDSTS_IMG_READONLY : 0;
@@ -799,7 +833,7 @@ int qdisk_mount_path ( const char *path, int is_dir ) {
     int rc = 0;
 
     if ( !is_dir && ( g_qdisk.type == QDISK_TYPE_IMAGE ) ) {
-        if ( baseui_tools_file_access ( pathdup, F_OK ) == -1 ) {
+        if ( QDISK_ACCESS ( pathdup, F_OK ) == -1 ) {
             /* soubor neexistuje - vyrobime novy */
             qdisk_create_image ( pathdup );
         };
@@ -823,6 +857,34 @@ int qdisk_mount_path ( const char *path, int is_dir ) {
     g_free ( pathdup );
     return rc;
 }
+
+
+#ifdef COMPILE_FOR_EMULATOR
+int qdisk_mount_image_keep_cfg ( const char *path, int readonly, int *switched ) {
+    if ( switched ) *switched = 0;
+    if ( path == NULL || path[0] == 0 ) return -1;
+    char *pathdup = g_strdup ( path );
+    if ( !QDISK_TEST_CONNECTED || !QDISK_TEST_TYPE_IMAGE ) {
+        /* Přepnutí na MZ-1F11 stejnými kroky jako volba v menu
+         * (qdisk_switch_to_mz1f11_no_open(), sdílí ji
+         * qdisk_apply_connection(QDISK_REQ_MZ1F11)), jen bez závěrečného
+         * qdisk_open(): obraz z nastavení se neotevírá, hned by ho nahradil
+         * dočasný obraz níže. Kdyby soubor z nastavení chyběl, qdisk_open()
+         * by jeho cestu v CFGELM smazal a ohlásil chybu (tak to bylo dřív);
+         * takto cesta zůstane vždy. */
+        qdisk_switch_to_mz1f11_no_open ( );
+        if ( switched ) *switched = 1;
+    };
+    /* Jako qdisk_open_image(), ale s override ochrany a bez zápisu do
+     * CFGELM: mz1f11_std_filepath ani mz1f11_write_protected se nemění
+     * (stejná cesta jako zavaděč Unicard, qdisk_open()). Do historie
+     * médií se dočasný soubor nezapisuje. Menu ukáže vložený obraz. */
+    qdisk_open_image_internal ( pathdup, -1, readonly ? 1 : 0, 1 );
+    ui_qdisk_set_std_path ( g_qdisk.filename );
+    g_free ( pathdup );
+    return 0;
+}
+#endif
 
 
 /**
@@ -876,9 +938,27 @@ void qdisk_ui_mount ( void ) {
 }
 
 
+/**
+ * @brief Vysune médium Quick Disku jako volba Unmount v menu.
+ *
+ * Zavře otevřený obraz nebo adresář a u MZ-1F11 (typ IMAGE) smaže cestu
+ * obrazu v nastavení (`mz1f11_std_filepath`), u virtuálního QD cestu
+ * adresáře (`mz1f11_virtual_filepath`); příští start pak mechaniku nechá
+ * prázdnou. Mechanika na zavaděči Unicard (typ UNICARD) jen zavře obraz
+ * zavaděče: cesta MZ-1F11 v nastavení patří obrazu, který se vloží po
+ * přepnutí na MZ-1F11, a nemění se (jako při přepnutí, viz
+ * qdisk_deactivate_unicard_boot_loader()). Dřív (i 2.0.7) vysunutí
+ * zavaděče, např. MCP `media_eject` slot `qd`, tuto cestu smazalo.
+ *
+ * @pre Emu vlákno pod device_state_lock() nebo zásah device_request.
+ * @post Mechanika bez obrazu (status bez QDSTS_IMG_READY); typ UNICARD:
+ *       nastavení i cesta v menu beze změny.
+ */
 void qdisk_umount ( void ) {
     qdisk_close ( );
-    if ( ( g_qdisk.type == QDISK_TYPE_IMAGE ) || ( g_qdisk.type == QDISK_TYPE_UNICARD ) ) {
+    if ( g_qdisk.type == QDISK_TYPE_UNICARD ) {
+        /* zavaděč Unicard: cesta MZ-1F11 zůstane (obraz po přepnutí) */
+    } else if ( g_qdisk.type == QDISK_TYPE_IMAGE ) {
         cfgelement_set_text_value ( g_elm_std_fp, "" );
         ui_qdisk_set_std_path ( "" );
     } else {
@@ -1634,7 +1714,7 @@ void qdisk_write_byte ( en_QDSIO_ADDR SIO_addr, uint8_t value ) {
                                             char *dirpath = cfgelement_get_text_value ( g_elm_virt_fp );
                                             const char *filepath = baseui_tools_build_filepath ( dirpath, QDISK_VIRT_TEMP_FNAME );
 
-                                            if ( FS_LAYER_FR_OK != FS_LAYER_FOPEN ( g_qdisk.mzf_fp, (char*) filepath, FS_LAYER_FMODE_W ) ) {
+                                            if ( FS_LAYER_FR_OK != QDISK_FOPEN ( g_qdisk.mzf_fp, (char*) filepath, FS_LAYER_FMODE_W ) ) {
                                                 DBGPRINTF ( DBGERR, "fopen()\n" );
 #ifdef COMPILE_FOR_EMULATOR
                                                 baseui_error ( "Can't create open file '%s': %s", filepath, strerror ( errno ) );
@@ -1687,18 +1767,41 @@ void qdisk_write_byte ( en_QDSIO_ADDR SIO_addr, uint8_t value ) {
 }
 
 
+/**
+ * @brief Odpojí zavaděč Unicard: mechanika zůstane prázdná typu IMAGE (MZ-1F11).
+ *
+ * Má účinek jen pro připojenou mechaniku typu UNICARD: zavře obraz
+ * zavaděče a nastaví typ IMAGE, obraz MZ-1F11 neotevírá. Nastavení
+ * (`mz1f11_std_filepath`, `mz1f11_write_protected`) se nemění: obraz
+ * z nastavení otevře volající přes qdisk_open() (qdisk_apply_connection()
+ * pro MZ-1F11, odpojení Unicardu v unicard_set_connected()), stejně jako
+ * start s MZ-1F11 bez Unicardu. Přepnutí na virtuální QD (typ VIRTUAL
+ * hned potom) tak obraz MZ-1F11 neotevře vůbec.
+ *
+ * Dřív (i 2.0.7) se tu volalo qdisk_open_image(""), které cestu
+ * `mz1f11_std_filepath` v nastavení smazalo, takže přepnutí ze zavaděče
+ * na MZ-1F11 nechalo mechaniku prázdnou i po restartu.
+ *
+ * @post Byla-li mechanika připojená typu UNICARD: typ IMAGE, žádný obraz
+ *       (status QDSTS_NO_DISC | QDSTS_HEAD_HOME), nastavení beze změny.
+ *       Jinak beze změny.
+ * @pre Emu vlákno nebo zásah device_request (jako ostatní změny QD).
+ */
 void qdisk_deactivate_unicard_boot_loader ( void ) {
     if ( ( g_qdisk.connected == QDISK_CONNECTED ) && ( g_qdisk.type == QDISK_TYPE_UNICARD ) ) {
         /* Faze 5 (qdisk-rewrite): NEzapisovat do CFGELM mz1f11_write_protected.
          * Force R/O byl jen runtime přes qdisk_open_image_internal, user pref
          * (= mz1f11_write_protected v INI) zůstal po celou dobu UNICARD modu
          * netknutý. qdisk_open() pro IMAGE branch ho při reopen načte zpět
-         * skrz standardní defaultní cestu (qdisk_open_image -> CFGELM read). */
+         * skrz standardní defaultní cestu (qdisk_open_image -> CFGELM read).
+         * Totéž platí pro mz1f11_std_filepath: dřívější qdisk_open_image("")
+         * ho mazalo, teď zůstane a obraz otevře volající (viz Doxygen). */
         qdisk_close ( );
         g_qdisk.type = QDISK_TYPE_IMAGE;
-        qdisk_open_image ( "" );
-        qdisk_open ( );
-    };
+        g_qdisk.status = QDSTS_NO_DISC;
+        qdisk_drive_reset ( );
+        /* jako dřív konec qdisk_open() */
+        g_qdisk.virt_saved_filename[0] = 0x00;    };
 }
 
 

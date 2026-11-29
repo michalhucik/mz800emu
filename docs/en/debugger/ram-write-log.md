@@ -14,29 +14,54 @@ breakpoint actions and from the command line.
 
 - Main menu `Debugger` -> `RAM Write Log`.
 - Memory Browser: right-click a byte -> **Who wrote this byte?** Opens the
-  window and shows the last writer and the write history of that byte.
+  window on the **Who wrote** tab and shows the last writer and the write
+  history of that byte. The same item is in the context menu of a
+  candidate in [Memory Search](memory-search.md).
 
 Whether the window is open is not saved. Recording does not depend on
 the window: it is controlled from the window, over MCP, by breakpoint
 actions or from the command line.
 
+## Window layout
+
+From top to bottom:
+
+- the **status strip** - an indicator with the state **RECORDING**,
+  **STOPPED** or **NOT STARTED**. Once a log exists, the strip also
+  shows the range (`Range: all memory` or `Range: CPU 0x1200-0x12FF`)
+  and, on the right, `N records of M writes, overwritten X, dropped Y,
+  Z MB`: the records the log holds, the writes seen, the writes
+  overwritten (Ring) or dropped (Fill) and the memory used. While all
+  memory is being recorded, the strip adds the warning `(all memory:
+  emulation is slower)`;
+- the **setup row** with the recording settings and the buttons (see
+  Recording);
+- the tabs **Newest writes** and **Who wrote**;
+- the **status line** - the error of the last operation (in red), or
+  the limit of the listing: `Showing the newest 200 records` when the
+  table of the newest writes is full, `Showing at most 100 records per
+  cell` on the Who wrote tab with a result.
+
 ## Recording
 
-Top part of the window:
+The setup row has the labels above the fields:
 
-- **From** / **To** - range of CPU addresses (hex). Both empty = all
-  memory. Only From = a single byte.
-- **Mode** - what happens when the log is full: **Ring** keeps the
-  newest records (the oldest are overwritten), **Fill** keeps the first
-  records and only counts the following writes as dropped.
+- **From** / **To** - range of CPU addresses (hex). The fields show the
+  `0x` prefix and accept the notations `1200`, `0x1200` and `1200h`.
+  Both empty = all memory. Only From = a single byte.
+- **Mode** - what happens when the log is full: **Ring (keep newest)**
+  keeps the newest records (the oldest are overwritten), **Fill (keep
+  first)** keeps the first records and only counts the following writes
+  as dropped.
 - **Records** - size of the log (16-16777216 records, 32 bytes each,
   default 1048576 = 32 MB).
-- **Start** starts recording (a running log is replaced), **Stop** stops
-  it (the records stay readable), **Clear** empties the log.
-
-The status line shows whether the log records, how many records it holds
-and how many writes were overwritten (Ring) or dropped (Fill), the memory
-used and the range.
+- On the right is one main button: **Start** while the log does not
+  record, **Stop** while it records. **Start** starts recording with
+  the settings of the row; when the log already holds records, it asks
+  first, because the new recording discards them. **Stop** stops the
+  recording (the records stay readable). To record with other settings,
+  press Stop and then Start.
+- **Clear** empties the log; it asks first when the log holds records.
 
 A reset of the computer and loading a snapshot empty the log; a running
 recording continues.
@@ -52,9 +77,10 @@ the emulation speed does not change.
 
 ## Who wrote
 
-Enter a CPU address and press **Find** (or use **Who wrote this byte?**
-in the Memory Browser). For every memory cell at that address the window
-shows:
+On the **Who wrote** tab enter a **CPU address** (the field shows the
+`0x` prefix) and press **Find** or Enter, or use **Who wrote this
+byte?** in the Memory Browser or in Memory Search. For every memory cell
+at that address the window shows:
 
 - the **last writer** - address of the writing instruction and the
   source. It is kept for every cell even when the record of that write
@@ -74,11 +100,19 @@ for exactly the cell of that region.
 
 ## Newest writes
 
-The table at the bottom shows the last 200 writes, refreshed twice per
-second while **Auto refresh** is on. **Show unchanged writes** also shows
-writes that did not change the cell.
+The **Newest writes** tab shows the last 200 writes, the newest first,
+refreshed twice per second while **Auto refresh** is on. With Auto
+refresh off, the **Refresh** button appears and reads the records on
+demand. **Show unchanged** also shows writes that did not change the
+cell.
+
+Before the first recording, and while the log holds no records, the tab
+shows a hint instead of the table.
 
 ## Columns
+
+Both tables have the same columns. Hexadecimal values are shown with the
+`0x` prefix.
 
 | Column | Meaning |
 |--------|---------|
@@ -86,7 +120,7 @@ writes that did not change the cell.
 | Frame | Emulated frame |
 | PC | Address of the instruction that wrote. For an interrupt (source Interrupt / NMI) the return address that the CPU pushed. `-` for writes without an instruction (Debugger, Freeze, Tape, Load) |
 | Address | CPU address of the write, `-` when the write had none (e.g. a write into a Memory Browser region) |
-| Cell | Memory and offset: RAM, MemExt (with a connected MemExt the RAM pages are MemExt banks), VRAM (MZ-800 graphic VRAM: plane x 2000h + offset, with the plane number), PCG (MZ-1500), ROM |
+| Cell | Memory and offset: RAM, MemExt (with a connected MemExt the RAM pages are MemExt banks), VRAM (MZ-800 graphic VRAM: plane x 0x2000 + offset, with the plane number), PCG (MZ-1500), ROM |
 | Old / New | Value before and after the write |
 | Source | Instruction, Interrupt (return address), NMI (return address), Debugger (Memory Browser, MCP memory write), Breakpoint poke, Freeze, Tape (CMT hack), Load |
 | Note | `N bytes loaded` = one summary record of a loaded block; `dropped (ROM)` = a write under ROM that did not change memory; `value unchanged` |
@@ -116,7 +150,10 @@ Notes:
 | `--ramlog-hi <addr>` | `range_hi` | Last CPU address (`0` + `0xFFFF` = all memory) |
 
 Numbers in the INI file are hexadecimal (with or without the `0x`
-prefix), for example `capacity = 0x100000`, `range_lo = 0x4000`. On the
+prefix), for example `capacity = 0x100000`, `range_lo = 0x4000`. A value
+the emulator cannot use (not a hexadecimal number, or out of range) keeps
+the default and is reported by a `WARNING: config file ...` line on the
+console (on Windows start the emulator with `--console`). On the
 command line decimal and `0x` hex are accepted.
 
 A log started from the configuration is stopped by the configuration only

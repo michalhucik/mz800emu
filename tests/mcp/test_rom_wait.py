@@ -132,9 +132,11 @@ def _rom_ret(emu):
 def run_waiting(exe):
     """Kroky 1 až 8 pro stroj s čekacím taktem u ROM (MZ-700, MZ-1500). Vrací True = PASS."""
     print(f"\n=== {exe.name} ===")
+    tmp = Path(tempfile.mkdtemp(prefix="rom_wait_"))
     emu = None
+    ok = False
     try:
-        emu = _start(exe, Path(tempfile.mkdtemp(prefix="rom_wait_")))
+        emu = _start(exe, tmp)
         per_t = _per_t(emu)
         _expect(emu, "read RAM 3000h", _RD, 0x3000, _LD_T, 0, per_t)
         for addr in (0x0000, 0x0010, 0x0FFF):
@@ -153,20 +155,25 @@ def run_waiting(exe):
         _expect(emu, f"OUT 0E0h, CALL {ret:04X}h (RET in RAM)", call, 0x3000, _CALL_RET_T, 0, per_t)
         emu.call("io_write", {"port": 0xE4, "value": 0})
         _expect(emu, "OUT 0E4h, read ROM 0010h", _RD, 0x0010, _LD_T, 1, per_t)
+        ok = True
         return True
     except TestFailure:
         return False
     finally:
         if emu is not None:
             emu.close()
+        # po úspěchu smazat, po selhání nechat k rozboru (cesta se vypíše)
+        emu_test_proc.tmpdir_finish(tmp, ok)
 
 
 def run_mz800(exe):
     """MZ-800: čtení z ROM bez čekání v režimu MZ-800 i MZ-700. Vrací True = PASS."""
     print(f"\n=== {exe.name} ===")
+    tmp = Path(tempfile.mkdtemp(prefix="mz800_rom_wait_"))
     emu = None
+    ok = False
     try:
-        emu = _start(exe, Path(tempfile.mkdtemp(prefix="mz800_rom_wait_")))
+        emu = _start(exe, tmp)
         for dmd, mode in ((0x00, "MZ-800"), (0x08, "MZ-700")):
             emu.call("io_write", {"port": 0xCE, "value": dmd})
             emu.call("io_write", {"port": 0xE4, "value": 0})
@@ -176,12 +183,15 @@ def run_mz800(exe):
             ret = _rom_ret(emu)
             _expect(emu, f"{mode} mode, CALL {ret:04X}h (RET in ROM)", [0xCD, ret & 0xFF, ret >> 8],
                     0x3000, _CALL_RET_T, 0, per_t)
+        ok = True
         return True
     except TestFailure:
         return False
     finally:
         if emu is not None:
             emu.close()
+        # po úspěchu smazat, po selhání nechat k rozboru (cesta se vypíše)
+        emu_test_proc.tmpdir_finish(tmp, ok)
 
 
 def main():

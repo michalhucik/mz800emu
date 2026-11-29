@@ -1,42 +1,54 @@
-/*
- * io_window.cpp - I/O Ports panel (D.7 / V1.5 Sprint 1 redesign).
+/**
+ * @file   io_window.cpp
+ * @brief  Okno I/O Ports: přehled portů podle zařízení (Overview) a historie přístupů na porty (History).
  *
- * Layout (per UX spec ux-io-ports.md schvaleny 2026-05-04):
- *   +-------------------------------------------------------------------+
- *   | I/O Ports                                                  [X]   |
- *   +-------------------------------------------------------------------+
- *   | [Overview] [History]                                              |
- *   +-------------------------------------------------------------------+
- *   | Sticky header:                                                    |
- *   |   Filter:[___________] [Clear]   (visible/total)                  |
- *   |   [Reset Activity] | Capacity:[10000] Auto-follow                 |
- *   +-------------------------------------------------------------------+
- *   | Section: GDG                                            [v]       |
- *   |   Addr   | Name             | Hex | Bin    | R/W | Activity       |
- *   |   0xCC   | GDG - WF (W)     | 42  | 010... | W   |   42 hits/s    |
- *   |   ...                                                              |
- *   +-------------------------------------------------------------------+
+ * Rozvržení shora dolů:
+ *   - nabídková lišta: View (History Capacity, Heat Thresholds..., Reset
+ *     Activity);
+ *   - záložky Overview a History;
+ *   - jedna řada nástrojů záložky;
+ *   - tělo záložky;
+ *   - stavový řádek: vlevo stav sledování (na záložce History chyba filtru),
+ *     vpravo počet událostí historie a její kapacita.
  *
- * Sprint 1 = Overview tab (data + UI), History tab placeholder.
- * Sprint 2 = History tab UI rendering, persistence, filter syntax.
+ * Záložka Overview: vlevo seznam zařízení s počty portů ("All" a sekce
+ * katalogu, které mají na dané sestavě aspoň jeden port), vpravo tabulka
+ * portů vybraného zařízení se sloupci Address | Name | Value | Bits | R/W |
+ * Activity | Rec. V pohledu "All" dělí porty řádky s nadpisy sekcí. Port
+ * s rozpisem bitů se rozbalí klikem na adresu; rozpis jsou další řádky
+ * tabulky. Tabulka se skládá jednou za snímek do seznamu řádků stejné
+ * výšky a kreslí se jen viditelné (ImGuiListClipper).
  *
- * Pattern dle Variables panel (vars_window.cpp):
- *  - Sticky header s filter input + tlacitka inline
- *  - Tooltipy pres IsItemHovered + SetTooltip (zadne (?) markery)
- *  - CollapsingHeader per chip group (default expanded)
+ * Záložka History: tabulka událostí ringu historie (Frame | Line | Px | CPU
+ * Cycle | PC | Type | Port | Address | Value | Description) a pod ní
+ * panel s detailem vybrané události, oddělený tažnou lištou. Kreslí se jen
+ * viditelné řádky nad seznamem událostí, které prošly filtrem; seznam se
+ * doplňuje o přírůstek ringu a celý se přepočítá jen při změně filtru
+ * (st_IO_HIST_VIEW). Výraz filtru se rozebírá jen při změně textu.
  *
- * Tracking flag g_io_window_tracking_active:
- *  - Sets na 1 pri otevreni panelu (begin = open)
- *  - Sets na 0 pri zavreni
- *  - Hot-path hook v port_*_with_logging_cb je gated pres tento flag
+ * Identita události: výběr, kontextová nabídka řádku i seznam řádků drží
+ * pořadová čísla (io_window_logic.h), ne indexy v ringu; ty se po zaplnění
+ * ringu s každou událostí posouvají. Výběr navíc drží kopii události
+ * a zaniká, když se událost na jeho místě liší.
  *
- * ----------------------------- License -------------------------------------
+ * Sledování: čítače aktivity a historii plní emu vlákno jen tehdy, když
+ * o to žádá aspoň jeden klient (io_activity_tracking_set_client()); okno
+ * je klientem, dokud je otevřené a zapnutý přepínač Track.
  *
- * GPL-3.0-or-later, viz licence header v breakpoints.h.
+ * Vlákna: okno kreslí UI vlákno. Stav čipů (port->read_value()), čítače
+ * aktivity a ring historie čte přímo bez zámku; souběžný zápis emu vlákna
+ * může na jeden snímek ukázat starší hodnotu. Masku zaznamenávaných portů
+ * (g_io_history_record_enabled[]) zapisuje přímo (zápis bajtu). Ostatní
+ * změny stavu jádra (nulování čítačů, kapacita, vyprázdnění historie,
+ * přepočet zpětných volání) jdou příkazy fronty dbgapi.
  *
- * ---------------------------------------------------------------------------
+ * @par Licence:
+ * GPL-3.0-or-later.
  */
 
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_tokens.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -45,18 +57,30 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
+
+#include <vector>
 
 #include "libs/imgui/imgui.h"
+#include "libs/imgui/imgui_internal.h"
 #include "i18n.h"
 #include "ui-imgui/bootstrap/myimgui.h"
-#include "ui-imgui/auto_layout.h"
 
 #include "io_window.h"
+#include "io_window_logic.h"
+#include "io_catalog_msgids.h"
 #include "ui-imgui/debugger/breakpoints/bpt_edit_panel.h"
+#include "ui-imgui/debugger/eventview/event_viewer_logic.h"
 #include "ui-imgui/debugger/sections/dbg_disassembled.h"
 #include "ui-imgui/debugger/dbgapi_helpers.h"
 #include "ui-imgui/debugger/debugger_state.h"
 #include "ui-imgui/debugger/memmap/memmap_window.h"
+#include "ui-imgui/overlay/res/IconsLucide.h"
+#include "ui-imgui/uikit/ui_chip.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
 
 extern "C"
 {
@@ -67,8 +91,7 @@ extern "C"
 #include "emulator/debugger/debugger.h"
 #include "emulator/debugger/symbols/sym_db.h"
 #include "emulator/debugger/bookmarks/bookmarks.h"
-/* GDG include pro g_gdg (= total_elapsed.screens cur_frame v fix #10
- * last value cache age), per-arch dispatch jako v io_catalog.c. */
+/* g_gdg: číslo současného snímku pro stáří hodnoty z mezipaměti. */
 #if MZARCH == 800
 #include "emulator/mzarch/mz800/gdg/mz800_gdg.h"
 #elif MZARCH == 1500
@@ -80,250 +103,223 @@ extern "C"
 #include "libs/cfgfile/cfgelement.h"
 }
 
+/* ================================================================
+ * Rozměry v logických pixelech (na pixely převádí ui_px())
+ * ================================================================ */
+
+/** @brief Výchozí šířka okna. */
+#define IO_WIN_W 980.0f
+/** @brief Výchozí výška okna. */
+#define IO_WIN_H 580.0f
+/** @brief Nejmenší šířka okna. */
+#define IO_WIN_MIN_W 760.0f
+/** @brief Nejmenší výška okna. */
+#define IO_WIN_MIN_H 360.0f
+/** @brief Šířka levého seznamu zařízení. */
+#define IO_DEVICES_W 220.0f
+/** @brief Nejmenší šířka dialogu prahů aktivity (delší popisky ho rozšíří). */
+#define IO_HEAT_DIALOG_W 320.0f
+/** @brief Šířka pole filtru v liště (lišta ho smí zúžit). */
+#define IO_FILTER_W 300.0f
+/** @brief Mezera mezi rozbalovací šipkou a adresou portu a mezi značkou a textem typu události. */
+#define IO_ICON_GAP 4.0f
+/** @brief Odsazení řádků rozpisu bitů od levé hrany tabulky. */
+#define IO_DETAIL_INDENT 36.0f
+/** @brief Mezera mezi značkou bitu a jeho významem v rozpisu bitů. */
+#define IO_DETAIL_GAP 16.0f
+/** @brief Velikost písma řádků rozpisu bitů a nadpisů sekcí. */
+#define IO_DETAIL_FONT 13.0f
+/** @brief Výška tažné lišty mezi tabulkou historie a panelem detailu. */
+#define IO_SPLITTER_H 4.0f
+/** @brief Nejmenší výška panelu detailu události. */
+#define IO_DETAIL_MIN_H 60
+/** @brief Největší výška panelu detailu události. */
+#define IO_DETAIL_MAX_H 400
+/** @brief Výchozí výška panelu detailu události. */
+#define IO_DETAIL_DEFAULT_H 160
+/** @brief Nejmenší výška tabulky historie nad panelem detailu. */
+#define IO_HIST_TABLE_MIN_H 84.0f
+/** @brief Průhlednost červeného podkladu řádku portu nad prahem "horký" (0 až 255). */
+#define IO_HOT_BG_ALPHA 44
+/** @brief Jak dlouho zůstane zvýrazněný řádek portu, na který skočilo jiné okno, v sekundách. */
+#define IO_JUMP_HIGHLIGHT_S 1.5
+/** @brief Stáří hodnoty z mezipaměti (ve snímcích emulace), od kterého se kreslí zašedle (asi 10 s při 50 Hz). */
+#define IO_CACHE_STALE_FRAMES 500u
+
+/** @brief ID lišty záložek okna (pro ui_tabs_request_select()). */
+#define IO_TABS_ID "io_tabs"
+
+/** @brief Záložky okna; hodnota je index záložky v liště. */
+enum en_IO_TAB {
+    IO_TAB_OVERVIEW = 0, /**< přehled portů */
+    IO_TAB_HISTORY,      /**< historie přístupů */
+    IO_TAB_COUNT
+};
 
 /**
- * @brief Konverze IO katalog adresy (Sharp notace) na 16-bit IORQ bus addr.
+ * @brief Převede adresu položky katalogu portů na adresu, pod kterou je port v čítačích aktivity.
  *
- * V1.5 fix #1: io_activity[] indexuje plnou 16-bit IORQ adresu = obsah
- * BC při IN/OUT instrukci.
+ * Čítače aktivity se indexují celou šestnáctibitovou adresou sběrnice při
+ * IN / OUT (obsah BC).
  *
- * 8-bit katalog porty (addr <= 0xFF): bus low byte = catalog addr,
- *   high byte (B reg) je libovolný. UI agreguje přes 256 high-byte slotů
- *   (= io_activity_*_8bit helpers), tato funkce vrací jen low byte.
+ * - Osmibitový port (adresa do 0xFF): vrací ji beze změny; horní bajt
+ *   sběrnice je libovolný a čítače se sčítají přes všech 256 hodnot
+ *   (funkce io_activity_*_8bit()).
+ * - MMIO 0xE000 až 0xE008 (zrcadlo MZ-700): čítače vede paměťový háček pod
+ *   adresou paměti, vrací ji beze změny.
+ * - Rodina 0xCF<RR> (zápis Sharp: port 0xCF, registr RR): adresa sběrnice
+ *   je (RR << 8) | 0xCF, bajty se prohodí.
  *
- * 16-bit katalog porty (addr > 0xFF, např. 0xCF01..0xCF07):
- *   Sharp notace 0xCF<RR> = "port 0xCF, sub-register RR".
- *   Skutečná Z80 bus addr = (RR << 8) | 0xCF (= např. 0x01CF pro 0xCF01).
- *   Funkce provede byte-swap.
- *
- * @param catalog_addr  Adresa z IO katalogu (port->addr).
- * @return 16-bit Z80 IORQ bus adresa pro indexování g_io_activity[].
+ * @param catalog_addr Adresa položky katalogu (port->addr).
+ * @return Adresa pro čítače aktivity a pro filtr historie port16.
  */
 static inline uint16_t io_catalog_to_bus_addr ( uint16_t catalog_addr )
 {
     if ( catalog_addr <= 0xFF ) return catalog_addr;
-    /*
-     * V1.5.E: MZ-700 mem-mapped IO 0xE000-0xE008 (= MMIO mirror, ne IORQ).
-     * Activity tracking ulozi pod klic = MMIO addr (memory hook predava
-     * addr primo). Tj. zde NEdelat byte-swap, vratit addr beze zmeny.
-     */
-    if ( catalog_addr >= 0xE000 && catalog_addr <= 0xE008 ) {
-        return catalog_addr;
-    }
-    /* 0xCF<RR> family: byte-swap katalog 0xCF<RR> -> bus 0x<RR>CF. */
-    uint8_t lo = (uint8_t) ( catalog_addr >> 8 );
-    uint8_t hi = (uint8_t) ( catalog_addr & 0xFF );
+    if ( catalog_addr >= 0xE000 && catalog_addr <= 0xE008 ) return catalog_addr;
+    const uint8_t lo = (uint8_t) ( catalog_addr >> 8 );
+    const uint8_t hi = (uint8_t) ( catalog_addr & 0xFF );
     return (uint16_t) ( ( (uint16_t) hi << 8 ) | lo );
 }
 
 
 /* ========================================================================= */
-/*  UI state                                                                 */
+/*  Sekce katalogu (zařízení) a stav okna                                    */
 /* ========================================================================= */
 
 namespace {
 
 /**
- * @brief Identifikátor section group (pro collapse persist).
+ * @brief Sekce katalogu portů = zařízení v levém seznamu.
  *
- * Pořadí v poli definuje pořadí render. UI iteruje skupiny + filtruje
- * porty per group_name match na port name prefix.
+ * Port patří do první sekce, jejíž `match_prefix` je začátkem jeho jména
+ * v katalogu. Pořadí pole je pořadí v seznamu zařízení a v pohledu "All".
  */
 struct SectionGroup {
-    const char *id;          /* stable ID pro cfg persist (V1.5 Sprint 2) */
-    const char *display;     /* zobrazený nadpis */
-    const char *match_prefix;/* substring match na port->name pro filtraci */
+    const char *id;           /**< stálé ID (ID prvků ImGui, testy) */
+    const char *display;      /**< anglický název, klíč překladu (N_()) */
+    const char *match_prefix; /**< začátek jména portu v katalogu */
 };
 
 
 /**
- * @brief V1.5 Sprint 1 sekce - hardcoded order.
+ * @brief Sekce v pořadí zobrazení (zhruba podle adres).
  *
- * Sprint 2 přidá cfg persist collapse_<id>. Pořadí cca podle adresy.
+ * Poznámky k jednotlivým sekcím:
+ * - "memext": samostatná karta rozšíření paměti s jediným portem 0xE7,
+ *   není to banking (porty 0xE0 až 0xE6 jsou v sekci "memory"); viz
+ *   mz800-knowledge public/reference/agent/hw/23-memext.md.
+ * - "psg_1500": MZ-1500 má dva čipy SN76489; položky mají v katalogu
+ *   prefix "PSG stereo -", na ostatních sestavách je sekce prázdná.
+ * - "mmio": 9 položek 0xE000 až 0xE008 (PPI, CTC a GDG mapované do
+ *   paměti); na MZ-800 a MZ-1500 zrcadlo režimu MZ-700, na MZ-700 jediný
+ *   přístup.
+ * - "devices": volitelná zařízení devbus (jen připojená), položky mají
+ *   prefix "Device - " (devdoc/devbus.md).
  */
 static const SectionGroup g_sections[] = {
-    { "gdg",       "GDG video",                "GDG -" },
-    { "ppi8255",   "8255 PPI",                 "8255 PPI -" },
-    { "ctc8253",   "8253 CTC",                 "8253 CTC -" },
-    { "fdc",       "FDC (standard)",           "FDC -" },
-    { "fdc1",      "FDC1 (secondary)",         "FDC1 -" },
-    { "memory",    "Memory banking",           "Memory bank -" },
-    /* MemExt = oddělená HW karta (paměťová extenze 64 kB -> 512 kB SRAM),
-     * jediný port 0xE7. NENÍ to banking - Sharp banking porty (0xE0-0xE6)
-     * jsou v sekci "Memory banking" výše. Reference: mz800-knowledge
-     * public/reference/agent/hw/23-memext.md. */
-    { "memext",    "Memory expansion (MemExt)", "Memory ext -" },
-    { "psg",       "PSG sound",                "PSG -" },
-    /* MZ-1500 ma dva SN76489 (stereo L+R) na portech 0xE9/0xF2/0xF3.
-     * Distinkcni prefix "PSG stereo -" v io_catalog.c sem zaradi jen
-     * MZ-1500 PSG entries; v MZ-800/MZ-700 buildech bude sec_visible==0
-     * a sekce se skryje (viz io_window_render Overview tab). */
-    { "psg_1500",  "PSG (stereo SN76489 x2)", "PSG stereo -" },
-    { "joystick",  "Joystick",                 "JOY" },
-    { "pioz80",    "Z80 PIO",                  "Z80 PIO -" },
-    /* MMIO sekce - 9 entries 0xE000-0xE008 = mem-mapped PPI/CTC/GDG.
-     * Na MZ-800/MZ-1500 to je MZ-700 compat mode mirror, na MZ-700 native
-     * to je primarni (jediny) zpusob pristupu. Display nazev se per-arch
-     * uzpusobuje v render kodu (g_sections.display). */
+    { "gdg",       N_("GDG video"),                 "GDG -" },
+    { "ppi8255",   N_("8255 PPI"),                  "8255 PPI -" },
+    { "ctc8253",   N_("8253 CTC"),                  "8253 CTC -" },
+    { "fdc",       N_("FDC (standard)"),            "FDC -" },
+    { "fdc1",      N_("FDC1 (secondary)"),          "FDC1 -" },
+    { "memory",    N_("Memory banking"),            "Memory bank -" },
+    { "memext",    N_("Memory expansion (MemExt)"), "Memory ext -" },
+    { "psg",       N_("PSG sound"),                 "PSG -" },
+    { "psg_1500",  N_("PSG (stereo SN76489 x2)"),   "PSG stereo -" },
+    { "joystick",  N_("Joystick"),                  "JOY" },
+    { "pioz80",    N_("Z80 PIO"),                   "Z80 PIO -" },
 #if MZARCH == 700
-    { "mmio",      "Mem-mapped IO",            "MMIO -" },
+    { "mmio",      N_("Mem-mapped IO"),             "MMIO -" },
 #else
-    { "mmio",      "MZ-700 mem-mapped IO",     "MMIO -" },
+    { "mmio",      N_("MZ-700 mem-mapped IO"),      "MMIO -" },
 #endif
-    /* V1.5.F: chybejici peripherie - cmthack, Unicard, Ramdisk, IDE8, QDISK */
-    { "cmthack",   "CMT loader hack",          "CMT hack -" },
-    { "unicard",   "Unicard (SD/FAT storage)", "Unicard -" },
-    { "ramdisk",   "Ramdisk (Pezik / Std)",    "Ramdisk -" },
-    { "ide8",      "IDE8 (8-bit ATA)",         "IDE8 -" },
-    { "qdisk",     "QDISK (Z80 SIO)",          "QDISK -" },
-    /* Volitelná zařízení devbus (jen připojená): položky katalogu zařízení
-     * mají jméno s prefixem "Device - " (devdoc/devbus.md). */
-    { "devices",   "Expansion devices",        "Device -" },
+    { "cmthack",   N_("CMT loader hack"),           "CMT hack -" },
+    { "unicard",   N_("Unicard (SD/FAT storage)"),  "Unicard -" },
+    { "ramdisk",   N_("Ramdisk (Pezik / Std)"),     "Ramdisk -" },
+    { "ide8",      N_("IDE8 (8-bit ATA)"),          "IDE8 -" },
+    { "qdisk",     N_("QDISK (Z80 SIO)"),           "QDISK -" },
+    { "devices",   N_("Expansion devices"),         "Device -" },
 };
-static const size_t g_sections_count = sizeof(g_sections) / sizeof(g_sections[0]);
+/** @brief Počet sekcí v g_sections. */
+static const int g_sections_count = (int) ( sizeof ( g_sections ) / sizeof ( g_sections[0] ) );
 
-/** @brief Kapacita pole stavu sbalení sekcí (g_io_ui.section_collapsed). */
+/** @brief Index zbytkové sekce "Other" pro porty, jejichž jméno neodpovídá žádné sekci (běžně je prázdná). */
+#define IO_SECTION_OTHER g_sections_count
+/** @brief Počet sekcí včetně zbytkové. */
+#define IO_SECTION_SLOTS ( g_sections_count + 1 )
+/** @brief Kapacita polí indexovaných sekcí. */
 #define IO_UI_MAX_SECTIONS 32
-static_assert ( sizeof ( g_sections ) / sizeof ( g_sections[0] ) <= IO_UI_MAX_SECTIONS,
-                "g_io_ui.section_collapsed is too small for g_sections" );
+static_assert ( sizeof ( g_sections ) / sizeof ( g_sections[0] ) + 1 <= IO_UI_MAX_SECTIONS,
+                "per-section arrays are too small for g_sections" );
+/** @brief Hodnota výběru zařízení pro pohled "All". */
+#define IO_DEVICE_ALL ( -1 )
 
 
 /**
- * @brief Persistent UI state pro I/O Ports panel (V1.5 Sprint 1 in-memory).
+ * @brief Stav okna I/O Ports.
  *
- * Sprint 2 přidá cfg persist [IO_PORTS_PANEL] roundtrip.
+ * Do konfigurace ([IO_PORTS_PANEL]) se ukládá `auto_follow`,
+ * `cfg_tracking_active`, `detail_panel_height` a oba prahy aktivity; pro
+ * obsluhu konfigurace jsou to typy int. Ostatní žije do konce běhu.
+ *
+ * Invarianty: `device` je IO_DEVICE_ALL nebo index sekce 0 až
+ * IO_SECTION_OTHER; `selected_seq` je EVW_SEQ_NONE, nebo pořadové číslo
+ * události, jejíž kopie je v `selected_event`; totéž platí pro `ctx_seq`
+ * a `ctx_event`; `detail_panel_height` je v IO_DETAIL_MIN_H až
+ * IO_DETAIL_MAX_H.
  */
 struct IoUiState {
-    char filter[128] = "";
-    int  tracking_enable = 1;        /* user toggle - default ON pri panel open
-                                       * (int kvuli cfgmodule BOOL handler). */
-    int  auto_follow = 1;            /* int pro cfgmodule BOOL handler. */
-    /* Tracking opt-in z cfg (= user persist preferenci). */
-    int  cfg_tracking_active = 1;    /* default ON - tracking se vykonává jen
-                                        při otevřeném okně, takže overhead se
-                                        projeví jen v UI session. User si může
-                                        odškrtnout a uložit do cfg jako 0. */
-    /* Collapse state per section - default expanded. int pro cfgmodule. */
-    /* Kapacita IO_UI_MAX_SECTIONS hlídá static_assert u g_sections (dřív 16
-     * při 17 sekcích: sekce QDISK četla a zapisovala mimo pole). */
-    int  section_collapsed[IO_UI_MAX_SECTIONS] = { 0 };
-    /* Track že okno bylo poprvé otevřeno - prevence opakovaného
-     * tracking_active = 1 přepsání. */
-    bool was_open_last_frame = false;
+    /* --- Overview --- */
+    char filter[128] = "";                 /**< filtr portů (podřetězec ve jménu, adrese nebo směru) */
+    int  device = IO_DEVICE_ALL;           /**< zařízení vybrané v levém seznamu */
+    std::vector<unsigned char> expanded;   /**< rozbalený rozpis bitů, indexováno položkou katalogu */
+    int  jump_port = -1;                   /**< adresa portu, na který se má Overview posunout; -1 = žádná */
+    int  filter_clear_frames = 0;          /**< počet snímků, po které se filtr po vykreslení pole ještě maže (skok na skrytý port) */
+    int  jump_highlight_cat = -1;          /**< položka katalogu zvýrazněná po skoku; -1 = žádná */
+    double jump_highlight_until = 0.0;     /**< čas ImGui, do kdy zvýraznění po skoku trvá */
 
-    /* === History tab state (Sprint 2 Fáze 3) === */
-    /**
-     * Filter syntax string. Prázdný = všechny eventy. Parser ve
-     * io_history_filter.c, viz docs/cz/debugger/io-ports.md pro
-     * syntax (port:CE, pc:4042, frame:>100, plain text = name).
-     */
-    char history_filter[128] = "";
-    /**
-     * Index vybraného řádku v aktuálním (filtered) view, nebo -1.
-     * Index je do filtered seznamu, ne do raw ringu - drží
-     * highlight i při změně filtru (= ne, drop highlight on filter change).
-     */
-    int  history_selected_visible = -1;
-    /**
-     * Logical event index uloženého výběru (= io_history_get index).
-     * Slouží pro persist selection přes scroll - reselect po novém renderu.
-     */
-    int  history_selected_logical = -1;
-    /**
-     * Cache poslední scroll pozice History tabulky pro detekci user
-     * scroll up. Detect logika: pokud auto_follow je 1 a user posune
-     * scrollbar (= scroll_y se změní jiným způsobem než SetScrollHereY
-     * skok dolů), ten frame zachytíme rozdíl proti očekávané "u dna"
-     * pozici a vypneme auto_follow. Fix #3 detection robustness.
-     */
-    float history_last_scroll_y = 0.0f;
-    float history_last_scroll_max_y = 0.0f;
-    /**
-     * Request flag pro switch na History tab z Overview context menu
-     * (= "Show in History tab" položka). UI při dalším render vidí
-     * true a předá ImGuiTabItemFlags_SetSelected do BeginTabItem
-     * History; pak resetuje flag. Fix #4.
-     */
-    bool want_switch_to_history = false;
-    /**
-     * Request flag pro switch na Overview tab z History context menu
-     * (= "Show port in Overview" položka). UI při dalším render vidí
-     * true a předá ImGuiTabItemFlags_SetSelected do BeginTabItem
-     * Overview; pak resetuje flag. CHECKLIST 2.8.
-     */
-    bool want_switch_to_overview = false;
+    /* --- sledování --- */
+    int  tracking_enable = 1;              /**< přepínač Track */
+    int  cfg_tracking_active = 1;          /**< volba Track pro konfiguraci (uplatní se při otevření okna) */
+    bool was_open_last_frame = false;      /**< okno se v minulém snímku kreslilo (hrana otevření) */
 
-    /**
-     * Vyska Selected event detail panelu v History tabu (V1.5.D fix #1).
-     *
-     * Drive byl panel fixed-height 100 px (V1.5 round1 fix #7). Detail
-     * presahoval - chybel jeden radek pro Description (zejmena Cycle).
-     * Po V1.5.D je default 160 px + horizontal splitter umoznuje user
-     * resize 60..400 px.
-     *
-     * Persist v cfg modulu IO_PORTS_PANEL pod klicem
-     * "detail_panel_height" jako UNSIGNED (= integer px).
-     */
-    int detail_panel_height = 160;
+    /* --- History --- */
+    char history_filter[128] = "";         /**< výraz filtru historie (io_history_filter.h) */
+    char history_filter_parsed[128] = "";  /**< text, ze kterého je rozebraný současný filtr */
+    bool hf_valid = false;                 /**< filtr byl aspoň jednou rozebrán */
+    bool hf_ok = true;                     /**< poslední rozbor uspěl */
+    bool hf_uses_name = false;             /**< filtr porovnává jméno portu */
+    char hf_err[80] = "";                  /**< chyba posledního rozboru */
+    unsigned hf_gen = 0;                   /**< číslo rozboru (změna = přepočítat seznam řádků) */
+    int  auto_follow = 1;                  /**< přepínač Follow (int kvůli konfiguraci) */
+    uint64_t selected_seq = EVW_SEQ_NONE;  /**< vybraná událost */
+    st_IO_HISTORY_EVENT selected_event = {}; /**< kopie vybrané události */
+    uint64_t ctx_seq = EVW_SEQ_NONE;       /**< událost, pro kterou je otevřená kontextová nabídka řádku */
+    st_IO_HISTORY_EVENT ctx_event = {};    /**< kopie události kontextové nabídky */
+    bool ctx_request = false;              /**< žádost o otevření kontextové nabídky řádku (pravý klik v tomto snímku) */
+    int  detail_panel_height = IO_DETAIL_DEFAULT_H; /**< výška panelu detailu v logických px */
+    bool pc_popup_open = false;            /**< žádost o otevření nabídky tlačítka PC */
+    uint16_t pc_popup_addr = 0;            /**< adresa PC pro nabídku tlačítka PC */
 
-    /**
-     * @brief Trigger flag pro otevreni RMB popupu na PC v Selected Event detailu.
-     *
-     * Nastaveno true v render scopu pri RMB klik na PC value; OpenPopup
-     * se vola mimo SameLine retezec aby se ID popupu nehashovalo s widget
-     * stack contextem (analogie patternu z bm_window.cpp). Po
-     * vyhodnoceni v render scope se resetuje na false.
-     */
-    bool     pc_popup_open = false;
-
-    /**
-     * @brief Cilova PC adresa pro RMB popup akce.
-     *
-     * Snapshot e->pc v okamziku RMB kliku. Drzime samostatne, protoze
-     * popup se renderuje az po BulletText/SameLine retezci a `e` uz
-     * nemusi byt v scope (i kdyz typicky je - safety pres explicit copy).
-     */
-    uint16_t pc_popup_addr = 0;
-
-    /**
-     * @brief Práh hits/s, od kterého se text radku barví zeleně (= aktivní port).
-     *
-     * Default 1 = jakýkoliv hit → zelený text. Uživatel může nastavit
-     * vyšší práh aby filtroval šum (např. 10 = ignorovat ojedinělé probes
-     * a zvýraznit jen porty s pravidelnou aktivitou).
-     *
-     * Persist v cfg [IO_PORTS_PANEL] pod klíčem "heat_text_active".
-     * Konfigurace přes inline popup "Heat..." v toolbaru.
-     *
-     * V1.7+ CHECKLIST.md 2.7 (debugger-fixes-5).
-     */
-    int heat_text_active_threshold = 1;
-
-    /**
-     * @brief Práh hits/s, od kterého se radek tintuje jemně červeně (= bottleneck).
-     *
-     * Default 10000 = původní hardcoded hodnota (fix #9, Michal preference
-     * = subtilní tint, nezatahuje pozornost). Uživatel může snížit (např.
-     * 1000) aby spotřeboval bottlenecks dřív, nebo zvýšit (např. 50000)
-     * pokud pracuje s vysoko-frekvenčním IO patternem.
-     *
-     * Persist v cfg [IO_PORTS_PANEL] pod klíčem "heat_bg_hot".
-     * Konfigurace přes inline popup "Heat..." v toolbaru.
-     *
-     * V1.7+ CHECKLIST.md 2.7 (debugger-fixes-5).
-     */
-    int heat_bg_hot_threshold = 10000;
+    /* --- nabídka View a dotazy --- */
+    int  heat_text_active_threshold = 1;   /**< práh (přístupy za sekundu), od kterého má řádek portu zelený text */
+    int  heat_bg_hot_threshold = 10000;    /**< práh, od kterého má řádek portu červený podklad */
+    bool heat_popup_request = false;       /**< žádost o otevření formuláře prahů */
+    bool confirm_clear = false;            /**< otevřený dotaz před vyprázdněním historie */
+    bool confirm_capacity = false;         /**< otevřený dotaz před změnou kapacity */
+    int  pending_capacity = 0;             /**< kapacita čekající na potvrzení */
+    bool focus_pending = false;            /**< okno se má vynést do popředí (skok z jiného okna) */
 };
-
 
 }  /* anonymous namespace */
 
 
-/** Globalní UI state instance. */
+/** @brief Stav okna. */
 static IoUiState g_io_ui;
 
-/** @brief Požadovaný skok na port (-1 = žádný); konzumuje render řádku. */
-static int s_jump_port = -1;
+/** @brief Záložka zvolená v naposledy kresleném snímku okna. */
+static int s_active_tab = IO_TAB_OVERVIEW;
 
 
 extern "C" void io_window_heat_thresholds ( int *text_active, int *bg_hot )
@@ -336,19 +332,21 @@ extern "C" void io_window_heat_thresholds ( int *text_active, int *bg_hot )
 extern "C" void io_window_request_show_port ( uint16_t addr )
 {
     g_gui->showIoWindow = true;
-    g_io_ui.want_switch_to_overview = true;
-    s_jump_port = (int) addr;
+    g_io_ui.jump_port = (int) addr;
+    g_io_ui.focus_pending = true;
+    ui_tabs_request_select ( IO_TABS_ID, IO_TAB_OVERVIEW );
 }
 
 
 /* ========================================================================= */
-/*  Helpers                                                                  */
+/*  Pomocné funkce                                                           */
 /* ========================================================================= */
 
 /**
- * @brief MZ_AVAIL_* mask pro aktualni MZARCH compile-time arch.
+ * @brief Maska MZ_AVAIL_* sestavy, pro kterou je binárka přeložená.
+ * @return Maska pro porovnání s st_IO_PORT_DESC::available_for_mzarch.
  */
-static unsigned io_window_current_arch_mask(void)
+static unsigned io_window_current_arch_mask ( void )
 {
 #if MZARCH == 800
     return MZ_AVAIL_800;
@@ -363,620 +361,162 @@ static unsigned io_window_current_arch_mask(void)
 
 
 /**
- * @brief Naformatuj 8-bit hodnotu jako binarni string (LSB vpravo).
+ * @brief Text směru portu.
+ * @param dir Směr.
+ * @return "R", "W", "R/W" nebo "?".
  */
-static void io_window_format_bin(uint8_t value, char *out)
+static const char *io_window_dir_str ( en_IO_PORT_DIR dir )
 {
-    for (int i = 7; i >= 0; --i)
-    {
-        out[7 - i] = ((value >> i) & 1) ? '1' : '0';
-    }
-    out[8] = '\0';
-}
-
-
-/**
- * @brief Lidsky citelny string pro smer portu.
- */
-static const char *io_window_dir_str(en_IO_PORT_DIR dir)
-{
-    switch (dir)
-    {
-    case IO_PORT_DIR_R:  return "R";
-    case IO_PORT_DIR_W:  return "W";
-    case IO_PORT_DIR_RW: return "R/W";
-    default: return "?";
+    switch ( dir ) {
+        case IO_PORT_DIR_R:  return "R";
+        case IO_PORT_DIR_W:  return "W";
+        case IO_PORT_DIR_RW: return "R/W";
+        default: return "?";
     }
 }
 
 
 /**
- * @brief Case-insensitive substring match.
+ * @brief Je položka katalogu port, který se na této sestavě ukazuje?
+ *
+ * @param i   Index položky katalogu.
+ * @param[out] out Položka; smí být NULL.
+ * @return true = položka je přítomná (připojené zařízení), má jméno a platí pro sestavu binárky.
  */
-static bool io_str_contains_ci ( const char *haystack, const char *needle )
+static bool io_port_listed ( size_t i, const st_IO_PORT_DESC **out )
 {
-    if ( !needle || !*needle ) return true;
-    if ( !haystack ) return false;
-    size_t hl = strlen ( haystack );
-    size_t nl = strlen ( needle );
-    if ( nl > hl ) return false;
-    for ( size_t i = 0; i + nl <= hl; i++ ) {
-        size_t j = 0;
-        for ( ; j < nl; j++ ) {
-            char a = haystack[ i + j ];
-            char b = needle[ j ];
-            if ( a >= 'A' && a <= 'Z' ) a = (char) ( a - 'A' + 'a' );
-            if ( b >= 'A' && b <= 'Z' ) b = (char) ( b - 'A' + 'a' );
-            if ( a != b ) break;
-        }
-        if ( j == nl ) return true;
-    }
-    return false;
-}
-
-
-/**
- * @brief Filter match: na port name, addr hex string, direction.
- *
- * Match se aplikuje OR (= jakákoliv shoda projde).
- *
- * @param port  Port descriptor.
- * @param filter  Filter string z UI (g_io_ui.filter).
- * @return true pokud port projde filtrem nebo filter prázdný.
- */
-static bool io_filter_match ( const st_IO_PORT_DESC *port, const char *filter )
-{
-    if ( !filter || !filter[ 0 ] ) return true;
-
-    /* Match na name */
-    if ( io_str_contains_ci ( port->name, filter ) ) return true;
-
-    /* Match na addr hex (4-digit + 2-digit) */
-    char addr_hex4[ 8 ];
-    snprintf ( addr_hex4, sizeof ( addr_hex4 ), "%04X", (unsigned) port->addr );
-    if ( io_str_contains_ci ( addr_hex4, filter ) ) return true;
-    char addr_hex2[ 4 ];
-    snprintf ( addr_hex2, sizeof ( addr_hex2 ), "%02X",
-               (unsigned)( port->addr & 0xFF ) );
-    if ( io_str_contains_ci ( addr_hex2, filter ) ) return true;
-
-    /* Match na direction (R / W / R/W) */
-    if ( io_str_contains_ci ( io_window_dir_str ( port->direction ),
-                              filter ) ) return true;
-
-    return false;
-}
-
-
-/**
- * @brief Vyber background tint barvu pro radek dle hits/s.
- *
- * Fix #9 (Michal preference): bg tint zruseny / decentni - pouze
- * pro velmi aktivni porty (>= g_io_ui.heat_bg_hot_threshold) jemny
- * cerveny tint pro spotting performance bottlenecks. Aktivita se
- * primarne indikuje barvou textu v io_activity_text_color (zelena).
- *
- * Práh je user-configurable (V1.7+ 2.7), default 10000 = puvodni
- * hardcoded hodnota.
- *
- * @param hits_per_sec  Aktualni hits/s pro port.
- * @return ImU32 barva (0 = bez barvy).
- */
-static ImU32 io_activity_bg_color ( uint32_t hits_per_sec )
-{
-    uint32_t threshold = (uint32_t) g_io_ui.heat_bg_hot_threshold;
-    if ( hits_per_sec < threshold ) return 0;
-    return IM_COL32 ( 255, 80, 80, 30 );  /* very light red - bottleneck warn */
-}
-
-
-/**
- * @brief Barva textu radky podle aktivity (fix #9).
- *
- * Aktivni port (= hits/s >= g_io_ui.heat_text_active_threshold): light
- * green = jasna vizualni indikace "tady se neco deje". Pod prahem:
- * vraci false (= UI pouzije default text barvu).
- *
- * Práh je user-configurable (V1.7+ 2.7), default 1 = puvodni chovani
- * "jakýkoliv nenulový hit aktivuje zelený text".
- *
- * @param hits_per_sec  Aktualni hits/s.
- * @param out_color     Vystupni ImVec4 barva (validni jen pri true).
- * @return true pokud ma byt push barvy, false = nepushovat.
- */
-static bool io_activity_text_color ( uint32_t hits_per_sec,
-                                      ImVec4 *out_color )
-{
-    uint32_t threshold = (uint32_t) g_io_ui.heat_text_active_threshold;
-    if ( threshold == 0 ) threshold = 1;  /* clamp - 0 by hned ukázalo zeleně i neaktivní */
-    if ( hits_per_sec < threshold ) return false;
-    *out_color = ImVec4 ( 0.5f, 1.0f, 0.5f, 1.0f );  /* light green */
+    if ( !io_catalog_present ( i ) ) return false;
+    const st_IO_PORT_DESC *p = io_catalog_at ( i );
+    if ( !p || !p->name ) return false;
+    if ( p->available_for_mzarch != 0 && ( p->available_for_mzarch & io_window_current_arch_mask ( ) ) == 0 ) return false;
+    if ( out ) *out = p;
     return true;
 }
 
 
-/* ========================================================================= */
-/*  Bit detail render                                                        */
-/* ========================================================================= */
-
 /**
- * @brief Render bit-by-bit detailu jednoho portu (uvnitr collapse).
+ * @brief Sekce, do které port patří.
+ * @param port Port; nesmí být NULL a musí mít jméno.
+ * @return Index sekce v g_sections, nebo IO_SECTION_OTHER, když jméno neodpovídá žádné.
  */
-static void io_window_render_bit_details ( const st_IO_PORT_DESC *port,
-                                            uint8_t value )
+static int io_port_section ( const st_IO_PORT_DESC *port )
 {
-    if ( !port->bits || port->bit_count == 0 ) {
-        ImGui::TextDisabled ( "%s", _( "(no bit-level decode available)" ) );
-        return;
+    for ( int s = 0; s < g_sections_count; s++ ) {
+        const size_t pl = strlen ( g_sections[s].match_prefix );
+        if ( strncmp ( port->name, g_sections[s].match_prefix, pl ) == 0 ) return s;
     }
-
-    ImGui::Indent ( );
-    for ( size_t i = 0; i < port->bit_count; ++i ) {
-        const st_IO_BIT_DESC *bit = &port->bits[ i ];
-
-        if ( bit->bit_count == 1 ) {
-            bool b = ( ( value >> bit->bit_index ) & 1 ) != 0;
-            /* '0'/'1' misto ' '/'X' - v proporcionalnim fontu by 'X' a
-             * mezera mely jinou sirku a zbytek radku by skakal. */
-            ImGui::Text ( "bit %u [%c] : %-8s - %s",
-                          (unsigned) bit->bit_index,
-                          b ? '1' : '0',
-                          bit->label ? bit->label : "",
-                          bit->description ? bit->description : "" );
-        } else {
-            unsigned mask = ( 1u << bit->bit_count ) - 1u;
-            unsigned field_val = ( value >> bit->bit_index ) & mask;
-            unsigned msb = bit->bit_index + bit->bit_count - 1u;
-
-            char binbuf[ 16 ];
-            int bidx = 0;
-            for ( int b = (int) bit->bit_count - 1; b >= 0; --b ) {
-                binbuf[ bidx++ ] = ( ( field_val >> b ) & 1 ) ? '1' : '0';
-            }
-            binbuf[ bidx ] = '\0';
-
-            ImGui::Text ( "bits %u..%u [%s] = %u (0x%X) : %-8s - %s",
-                          (unsigned) bit->bit_index, msb,
-                          binbuf, field_val, field_val,
-                          bit->label ? bit->label : "",
-                          bit->description ? bit->description : "" );
-        }
-    }
-
-    if ( port->decode ) {
-        const char *txt = port->decode ( value );
-        if ( txt ) {
-            ImGui::Spacing ( );
-            ImGui::Text ( "decoded: %s", txt );
-        }
-    }
-    ImGui::Unindent ( );
+    return IO_SECTION_OTHER;
 }
 
 
 /**
- * @brief Format addr per V1.5 konvence.
- *
- * 8-bit IO porty: zobrazi 0x00..0xFF (= low byte).
- * 16-bit IO porty (0xCF<RR>): zobrazi 0xCF01..0xCF07 (= MZ konvence).
- *
- * @param addr  Port address.
- * @param out   Cilovy buffer (min 8 chars).
+ * @brief Přeložený název sekce.
+ * @param section Index sekce 0 až IO_SECTION_OTHER.
+ * @return Název (paměť katalogu překladů nebo literál).
  */
-static void io_format_addr ( uint16_t addr, char *out, size_t out_size )
+static const char *io_section_name ( int section )
 {
-    if ( addr >= 0xCF01 && addr <= 0xCF07 ) {
-        snprintf ( out, out_size, "0x%04X", (unsigned) addr );
-    } else if ( addr >= 0xE000 && addr <= 0xE008 ) {
-        /* V1.5.E: MZ-700 MMIO mirror - 16-bit MMIO adresa zobrazena plne. */
-        snprintf ( out, out_size, "0x%04X", (unsigned) addr );
-    } else {
-        snprintf ( out, out_size, "0x%02X", (unsigned)( addr & 0xFF ) );
-    }
+    if ( section < 0 || section >= g_sections_count ) return _("Other");
+    return _( g_sections[section].display );
 }
 
 
-/* ========================================================================= */
-/*  Render row                                                               */
-/* ========================================================================= */
+/**
+ * @brief Je položka katalogu portem namapovaným do paměti (MMIO 0xE000 až 0xE008)?
+ * @param addr Adresa položky katalogu.
+ * @return true = přístup jde přes paměť, ne přes IORQ.
+ */
+static bool io_addr_is_mmio ( uint16_t addr )
+{
+    return addr >= 0xE000 && addr <= 0xE008;
+}
+
 
 /**
- * @brief Render jednoho radku tabulky.
- *
- * Sloupce: Addr (collapsible), Name, Hex, Bin, R/W, Activity.
- * Right-click na adresu otevre context menu.
+ * @brief Je položka katalogu z rodiny 0xCF<RR> (registry GDG volené horním bajtem adresy)?
+ * @param addr Adresa položky katalogu.
+ * @return true = 0xCF01 až 0xCF07.
  */
-static void io_window_render_port_row ( size_t idx, const st_IO_PORT_DESC *port )
+static bool io_addr_is_cf_family ( uint16_t addr )
 {
-    ImGui::PushID ( (int) idx );
-    ImGui::TableNextRow ( );
+    return addr >= 0xCF01 && addr <= 0xCF07;
+}
 
-    /* Background tint per activity hits/s (fix #9: decentni - jen >10000/s).
-     * V1.5 fix #1: 16-bit indexing. 8-bit porty agregujeme přes 256
-     * high-byte slotů, 16-bit porty (catalog > 0xFF) lookup na bus addr.
-     *
-     * V1.5.D fix #2: counter je per smer (IN vs OUT). Volime smer podle
-     * port->direction:
-     *   - DIR_R  => is_in=true  (jen IN counter)
-     *   - DIR_W  => is_in=false (jen OUT counter)
-     *   - DIR_RW => secteme oba smery (= jeden katalogovy radek pokryva
-     *               oba) - rozliseni je na zodpovednost UI checkbox/toggle
-     *               v V1.7+, V1.5 zobrazuje aggregat. */
-    uint32_t hps;
+
+/**
+ * @brief Projde port filtrem záložky Overview?
+ *
+ * Filtr je podřetězec bez ohledu na velikost písmen; hledá se ve jméně
+ * portu, v adrese zapsané hex čtyřmi i dvěma číslicemi a ve směru
+ * (R, W, R/W). Stačí jedna shoda.
+ *
+ * @param port   Port.
+ * @param filter Text filtru; NULL nebo prázdný = projde vše.
+ * @return true = port se ukazuje.
+ */
+static bool io_filter_match ( const st_IO_PORT_DESC *port, const char *filter )
+{
+    if ( !filter || !filter[0] ) return true;
+    if ( ui_filter_match ( filter, port->name ) ) return true;
+    char hex[8];
+    snprintf ( hex, sizeof ( hex ), "%04X", (unsigned) port->addr );
+    if ( ui_filter_match ( filter, hex ) ) return true;
+    snprintf ( hex, sizeof ( hex ), "%02X", (unsigned) ( port->addr & 0xFF ) );
+    if ( ui_filter_match ( filter, hex ) ) return true;
+    return ui_filter_match ( filter, io_window_dir_str ( port->direction ) );
+}
+
+
+/**
+ * @brief Číslice adresy portu tak, jak se zapisuje: 0xCF<RR> a MMIO čtyřmi číslicemi, ostatní dvěma.
+ * @param addr     Adresa položky katalogu.
+ * @param[out] out Číslice bez předpony.
+ * @param out_size Velikost bufferu (aspoň 5).
+ */
+static void io_format_addr_digits ( uint16_t addr, char *out, size_t out_size )
+{
+    if ( io_addr_is_cf_family ( addr ) || io_addr_is_mmio ( addr ) ) snprintf ( out, out_size, "%04X", (unsigned) addr );
+    else snprintf ( out, out_size, "%02X", (unsigned) ( addr & 0xFF ) );
+}
+
+
+/**
+ * @brief Počet přístupů na port za sekundu ve směru, který položka katalogu popisuje.
+ *
+ * Čítače jsou zvlášť pro čtení a zápis: položka R bere čtení, W zápisy,
+ * R/W součet obou. Osmibitový port se sčítá přes všech 256 hodnot horního
+ * bajtu adresy.
+ *
+ * @param port Port.
+ * @return Přístupy za poslední sekundu.
+ */
+static uint32_t io_port_hits_per_sec ( const st_IO_PORT_DESC *port )
+{
+    const bool is8 = ( port->addr <= 0xFF );
+    const uint16_t bus = io_catalog_to_bus_addr ( port->addr );
     if ( port->direction == IO_PORT_DIR_RW ) {
-        if ( port->addr <= 0xFF ) {
-            hps = io_activity_get_hits_per_sec_8bit ( (uint8_t) port->addr, true )
-                + io_activity_get_hits_per_sec_8bit ( (uint8_t) port->addr, false );
-        } else {
-            uint16_t bus = io_catalog_to_bus_addr ( port->addr );
-            hps = io_activity_get_hits_per_sec ( bus, true )
-                + io_activity_get_hits_per_sec ( bus, false );
+        if ( is8 ) {
+            return io_activity_get_hits_per_sec_8bit ( (uint8_t) port->addr, true )
+                   + io_activity_get_hits_per_sec_8bit ( (uint8_t) port->addr, false );
         }
-    } else {
-        bool dir_in = ( port->direction == IO_PORT_DIR_R );
-        if ( port->addr <= 0xFF ) {
-            hps = io_activity_get_hits_per_sec_8bit ( (uint8_t) port->addr,
-                                                       dir_in );
-        } else {
-            hps = io_activity_get_hits_per_sec (
-                io_catalog_to_bus_addr ( port->addr ), dir_in );
-        }
+        return io_activity_get_hits_per_sec ( bus, true ) + io_activity_get_hits_per_sec ( bus, false );
     }
-    ImU32 tint = io_activity_bg_color ( hps );
-    if ( tint != 0 ) {
-        ImGui::TableSetBgColor ( ImGuiTableBgTarget_RowBg0, tint );
-    }
-
-    /* Fix #9: aktivni port (hits/s > 0) -> zelena barva textu cele radky.
-     * Push pred prvnim sloupcem; Pop az pred PopID na konci funkce. */
-    ImVec4 act_color;
-    bool pushed_text_color = io_activity_text_color ( hps, &act_color );
-    if ( pushed_text_color ) {
-        ImGui::PushStyleColor ( ImGuiCol_Text, act_color );
-    }
-
-    /* Sloupec 0: Adresa (= TreeNode pokud má bit details) */
-    ImGui::TableNextColumn ( );
-    char addr_str[ 16 ];
-    io_format_addr ( port->addr, addr_str, sizeof ( addr_str ) );
-
-    bool has_details = ( port->bits && port->bit_count > 0 ) ||
-                       ( port->decode != NULL );
-
-    bool is_open = false;
-    /* 48 = addr_str max 15 + "##port_" 7 + %zu max 20 + rezerva. */
-    char addr_label[ 48 ];
-    snprintf ( addr_label, sizeof ( addr_label ), "%s##port_%zu",
-               addr_str, idx );
-
-    if ( has_details ) {
-        is_open = ImGui::TreeNodeEx ( addr_label,
-                                       ImGuiTreeNodeFlags_SpanFullWidth );
-    } else {
-        ImGui::TextUnformatted ( addr_str );
-    }
-
-    /* Tooltip pro 0xCF entries */
-    if ( port->addr >= 0xCF01 && port->addr <= 0xCF07
-         && ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip (
-            "%s",
-            _( "16-bit CRTC family port. Bus addr is 0x<RR>CF "
-               "(Z80 OUT (C),A pattern with B=register index, C=0xCF). "
-               "MZ notation 0xCF<RR> is human-readable display." ) );
-    }
-
-    /* V1.5 fix #2: popup menu nesmi dedit row-level zelenou barvu.
-     * Pop pred Begin, re-push po End. */
-    if ( pushed_text_color ) {
-        ImGui::PopStyleColor ( );
-    }
-
-    /* Right-click context menu */
-    if ( ImGui::BeginPopupContextItem ( "##iorq_ctx" ) ) {
-        /* V1.5.E: MMIO entries (0xE000-0xE008) nepouzivaji IORQ BP - jdou
-         * pres MREQ -> nabidnout MEM_R / MEM_W BP misto IORQ R/W.
-         * V1.5.F: pridany Add MEM R/W BP polozky (drive jen TextDisabled). */
-        bool is_mmio_entry = ( port->addr >= 0xE000 && port->addr <= 0xE008 );
-        if ( !is_mmio_entry ) {
-            if ( ImGui::MenuItem ( _L ( "Add IORQ R BP##ioctx" ) ) ) {
-                bpt_edit_panel_open_new_iorq ( port->addr, false );
-            }
-            if ( ImGui::MenuItem ( _L ( "Add IORQ W BP##ioctx" ) ) ) {
-                bpt_edit_panel_open_new_iorq ( port->addr, true );
-            }
-        } else {
-            if ( ImGui::MenuItem ( _L ( "Add MEM R BP##ioctx" ) ) ) {
-                bpt_edit_panel_open_new_mem ( port->addr, false );
-            }
-            if ( ImGui::MenuItem ( _L ( "Add MEM W BP##ioctx" ) ) ) {
-                bpt_edit_panel_open_new_mem ( port->addr, true );
-            }
-        }
-        ImGui::Separator ( );
-        if ( ImGui::MenuItem ( _L ( "Reset activity counter##ioctx" ) ) ) {
-            /* V1.5 fix #1: per 16-bit slot reset. 8-bit porty agreguj
-             * přes 256 high-byte slotů. Reset vykoná emu vlákno
-             * (DBGAPI_CMD_IO_ACTIVITY_RESET_PORT) - tabulku g_io_activity
-             * souběžně plní io_activity_record_hit(). */
-            if ( port->addr <= 0xFF ) {
-                (void) dbg_ui_io_activity_reset_port ( port->addr, true );
-            } else {
-                (void) dbg_ui_io_activity_reset_port (
-                    io_catalog_to_bus_addr ( port->addr ), false );
-            }
-        }
-        if ( ImGui::MenuItem ( _L ( "Show in History tab##ioctx" ) ) ) {
-            /* Fix #4: prefill history filter + switch na History tab.
-             *
-             * 16-bit porty (catalog addr 0xCF01..0xCF07): bus addr =
-             * (RR << 8) | 0xCF, kde RR = 0x01..0x07. Filter `port16:RRCF`
-             * matchuje e->port == 0xRRCF přesně (full 16-bit).
-             *
-             * 8-bit porty: bus addr = (B << 8) | low_byte, kde B
-             * je arbitrary (IN A,(N) má B=A, IN A,(C) má B=cokoliv).
-             * V1.5.D+ má parser `port:` prefix s low-byte-only match
-             * (= ignoruje high byte), takže matchuje VŠECHNY IORQ s
-             * daným low byte bez ohledu na random B reg. */
-            if ( port->addr >= 0xE000 && port->addr <= 0xE008 ) {
-                /* V1.5.E: MMIO entry - addr: filter (= jen MMIO eventy). */
-                snprintf ( g_io_ui.history_filter,
-                           sizeof ( g_io_ui.history_filter ),
-                           "addr:%04X", (unsigned) port->addr );
-            } else if ( port->addr >= 0xCF01 && port->addr <= 0xCF07 ) {
-                snprintf ( g_io_ui.history_filter,
-                           sizeof ( g_io_ui.history_filter ),
-                           "port16:%04X",
-                           (unsigned) io_catalog_to_bus_addr ( port->addr ) );
-            } else {
-                /* 8-bit port - low byte match přes port: prefix. */
-                snprintf ( g_io_ui.history_filter,
-                           sizeof ( g_io_ui.history_filter ),
-                           "port:%02X",
-                           (unsigned)( port->addr & 0xFF ) );
-            }
-            g_io_ui.want_switch_to_history = true;
-        }
-        /* Cross-window navigation: hint katalogu na související debug okno.
-         * Banking porty 0xE0-0xE7 ukazují g_memory.map mirror (resp. MemExt
-         * je per-page state v g_memext.map[16]) - plný decoded view (= per
-         * 4 kB stránka Z80 prostoru) drží Memory Map debug okno. */
-        if ( port->cross_target == IO_CROSS_MEMORY_MAP ) {
-            ImGui::Separator ( );
-            if ( ImGui::MenuItem ( _L ( "Show in Memory Map##ioctx" ) ) ) {
-                g_gui->showMemoryMapWindow = true;
-                memmap_window_request_focus ( );
-            }
-        }
-        ImGui::EndPopup ( );
-    }
-
-    /* V1.5 fix #2: re-push row-level zelenou pro zbyle sloupce. */
-    if ( pushed_text_color ) {
-        ImGui::PushStyleColor ( ImGuiCol_Text, act_color );
-    }
-
-    /* Sloupec 1: Name */
-    ImGui::TableNextColumn ( );
-    ImGui::TextUnformatted ( port->name ? port->name : "" );
-    if ( port->long_name && port->long_name[ 0 ]
-         && ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", port->long_name );
-    }
-
-    /* Live hodnota */
-    uint8_t value = 0;
-    bool have_value = false;
-    if ( port->read_value ) {
-        value = port->read_value ( );
-        have_value = true;
-    }
-
-    /* Fix #10: pokud nemame real mirror, zkusime last value cache.
-     * Distinct per smer: pro DIR_R volame is_in=true cache, jinak write.
-     * Pro DIR_RW preferujeme write cache (= typicky se nastavuje hodnota
-     * kterou pak emulator pouziva, write je relevantnejsi pro debugging). */
-    bool cached = false;
-    bool cached_stale = false;
-    uint32_t cache_age = 0;
-    if ( !have_value ) {
-        bool prefer_in = ( port->direction == IO_PORT_DIR_R );
-        uint32_t cur_frame = (uint32_t) g_gdg.total_elapsed.screens;
-        uint8_t cv = 0;
-        /* V1.5 fix #1: 16-bit indexing. 8-bit porty agregujeme přes
-         * 256 high-byte slotů (= io_activity_get_last_value_8bit).
-         * 16-bit porty (catalog > 0xFF): bus addr lookup. */
-        bool got;
-        if ( port->addr <= 0xFF ) {
-            got = io_activity_get_last_value_8bit (
-                (uint8_t) port->addr, prefer_in,
-                cur_frame, &cv, &cache_age );
-        } else {
-            got = io_activity_get_last_value (
-                io_catalog_to_bus_addr ( port->addr ), prefer_in,
-                cur_frame, &cv, &cache_age );
-        }
-        if ( got ) {
-            value = cv;
-            have_value = true;  /* uz mame value (= z cache), pokracuj normalne */
-            cached = true;
-            /* 10s timeout @ 50Hz = ~500 frames. */
-            cached_stale = ( cache_age >= 500 );
-        } else if ( port->direction == IO_PORT_DIR_RW
-                    || port->direction == IO_PORT_DIR_W ) {
-            /* Pro RW zkus jeste read cache jako fallback. */
-            bool got2;
-            if ( port->addr <= 0xFF ) {
-                got2 = io_activity_get_last_value_8bit (
-                    (uint8_t) port->addr, true,
-                    cur_frame, &cv, &cache_age );
-            } else {
-                got2 = io_activity_get_last_value (
-                    io_catalog_to_bus_addr ( port->addr ), true,
-                    cur_frame, &cv, &cache_age );
-            }
-            if ( got2 ) {
-                value = cv;
-                have_value = true;
-                cached = true;
-                cached_stale = ( cache_age >= 500 );
-            }
-        }
-    }
-
-    /* Sloupec 2: Hex
-     * Fix #10:
-     *  - Real mirror -> normalni hex
-     *  - Cached < 500 frames -> normalni hex + tooltip "cached, age N frames"
-     *  - Cached >= 500 frames -> dimmed (TextDisabled) + age tooltip
-     *  - No data -> "??" + tooltip "no data captured" */
-    ImGui::TableNextColumn ( );
-    if ( have_value ) {
-        if ( cached_stale ) {
-            ImGui::TextDisabled ( "0x%02X", (unsigned) value );
-        } else {
-            ImGui::Text ( "0x%02X", (unsigned) value );
-        }
-        if ( cached && ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( _( "Last cached value %u frames ago" ),
-                                 (unsigned) cache_age );
-        }
-    } else {
-        ImGui::TextDisabled ( "??" );
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                _( "No data captured (port has no mirror and no IORQ event yet)" ) );
-        }
-    }
-
-    /* Sloupec 3: Binary */
-    ImGui::TableNextColumn ( );
-    if ( have_value ) {
-        char binbuf[ 9 ];
-        io_window_format_bin ( value, binbuf );
-        if ( cached_stale ) {
-            ImGui::TextDisabled ( "%s", binbuf );
-        } else {
-            ImGui::TextUnformatted ( binbuf );
-        }
-    } else {
-        ImGui::TextDisabled ( "--------" );
-    }
-
-    /* Sloupec 4: R/W */
-    ImGui::TableNextColumn ( );
-    ImGui::TextUnformatted ( io_window_dir_str ( port->direction ) );
-
-    /* Sloupec 5: Activity */
-    ImGui::TableNextColumn ( );
-    if ( g_io_window_tracking_active ) {
-        ImGui::Text ( "%u/s", (unsigned) hps );
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip (
-                "%s",
-                _( "Hits per second over last 1s window (50 buckets)" ) );
-        }
-    } else {
-        ImGui::TextDisabled ( "--" );
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip (
-                "%s", _( "Tracking disabled (panel closed or toggled off)" ) );
-        }
-    }
-
-    /* Sloupec 6: Rec - V1.7+ 2.6 selective per-port history capture.
-     *
-     * Flag indexovany low byte adresy (= 8-bit I/O space). Pro MMIO
-     * entries (0xE000-0xE008) je checkbox disabled - MMIO eventy
-     * NEJSOU filtrovany v io_history_record_mem (= cely 0xE000-0xE008
-     * rozsah jde do ringu vzdy, low-byte filtr by je nesmyslne mappnul
-     * do 8-bit I/O prostoru).
-     *
-     * Default vsech portu = 1 (= back-compat).
-     */
-    ImGui::TableNextColumn ( );
-    {
-        bool is_mmio = ( port->addr >= 0xE000 && port->addr <= 0xE008 );
-        if ( is_mmio ) {
-            bool rec_dummy = true;
-            ImGui::BeginDisabled ( true );
-            ImGui::Checkbox ( "##io_rec", &rec_dummy );
-            ImGui::EndDisabled ( );
-            if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_AllowWhenDisabled ) ) {
-                ImGui::SetTooltip ( "%s",
-                    _( "MMIO events (0xE000-0xE008) are always recorded "
-                       "(per-port filter applies to 8-bit IORQ space only)" ) );
-            }
-        } else {
-            uint8_t lb = (uint8_t) ( port->addr & 0xFF );
-            bool rec_enabled = ( g_io_history_record_enabled[ lb ] != 0 );
-            if ( ImGui::Checkbox ( "##io_rec", &rec_enabled ) ) {
-                /* Atomic byte write - emu vlakno vidi novou hodnotu okamzite. */
-                g_io_history_record_enabled[ lb ] = rec_enabled ? 1u : 0u;
-            }
-            if ( ImGui::IsItemHovered ( ) ) {
-                ImGui::BeginTooltip ( );
-                ImGui::PushTextWrapPos ( ImGui::GetFontSize ( ) * 35.0f );
-                ImGui::TextUnformatted (
-                    _( "Record IORQ events for this port into History "
-                       "ring buffer. Uncheck to skip high-frequency ports "
-                       "and preserve ring capacity for events of interest." ) );
-                ImGui::PopTextWrapPos ( );
-                ImGui::EndTooltip ( );
-            }
-        }
-    }
-
-    /* Bit detail (uvnitr expanderu) */
-    if ( has_details && is_open ) {
-        ImGui::TableNextRow ( );
-        ImGui::TableNextColumn ( );
-        ImGui::TableSetColumnIndex ( 1 );
-        io_window_render_bit_details ( port, have_value ? value : 0 );
-        ImGui::TreePop ( );
-    }
-
-    if ( pushed_text_color ) {
-        ImGui::PopStyleColor ( );  /* uzavri row text color (fix #9). */
-    }
-    ImGui::PopID ( );
-}
-
-
-/* ========================================================================= */
-/*  Render Overview tab                                                      */
-/* ========================================================================= */
-
-/**
- * @brief Vrati true pokud port name pasuje na section match_prefix.
- *
- * Poznamka: 0xCF<RR> entries maji name "GDG - SOF0 (W)" atd. = match na
- * "GDG -" prefix => spadnou do "gdg" sekce.
- */
-static bool io_port_in_section ( const st_IO_PORT_DESC *port,
-                                  const SectionGroup *sec )
-{
-    if ( !port->name || !sec || !sec->match_prefix ) return false;
-    /* Prefix match na zacatku name. */
-    size_t pl = strlen ( sec->match_prefix );
-    return strncmp ( port->name, sec->match_prefix, pl ) == 0;
+    const bool dir_in = ( port->direction == IO_PORT_DIR_R );
+    return is8 ? io_activity_get_hits_per_sec_8bit ( (uint8_t) port->addr, dir_in ) : io_activity_get_hits_per_sec ( bus, dir_in );
 }
 
 
 /**
- * @brief Požádá emu vlákno o změnu kapacity ringu historie I/O.
+ * @brief Požádá emu vlákno o změnu kapacity ringu historie.
  *
- * Realokaci ringu (free + calloc) vykoná emu vlákno přes
- * DBGAPI_CMD_IO_HISTORY_SET_CAPACITY (dbg_ui_io_history_set_capacity);
- * přímé volání io_history_set_capacity() z UI vlákna by souběžně
- * s io_history_record() mohlo zapisovat do uvolněné paměti.
+ * Ring realokuje emu vlákno (dbg_ui_io_history_set_capacity()); přímé
+ * volání z UI vlákna by souběžně se zápisem události mohlo zapisovat do
+ * uvolněné paměti.
  *
- * @param requested Požadovaná kapacita z comboboxu.
- *
- * @post Při úspěchu emu vlákno nastavilo g_io_history_cfg_capacity na
- *       skutečnou kapacitu (po clampu) - combobox ji zobrazí a cfg save
- *       ji zapíše do INI. Při neúspěchu (timeout = příkaz neproveden)
- *       zůstává původní hodnota, ring se nezměnil.
+ * @param requested Požadovaná kapacita.
+ * @post Při úspěchu drží g_io_history_cfg_capacity skutečnou (oříznutou)
+ *       kapacitu a historie je prázdná; při neúspěchu (příkaz se
+ *       neprovedl včas) se nic nezměnilo.
  */
 static void io_window_request_history_capacity ( int requested )
 {
@@ -985,302 +525,932 @@ static void io_window_request_history_capacity ( int requested )
 
 
 /**
- * @brief Render Overview tab - section grouping + tabulka.
+ * @brief Šířka sloupce, do které se vejde záhlaví i vzorek obsahu.
+ *
+ * @param header Přeložené jméno sloupce (kreslí se verzálkami písmem UI_FONT_SMALL).
+ * @param sample Nejširší očekávaný obsah; NULL = jen záhlaví.
+ * @param mono   true = obsah je neproporcionálním písmem.
+ * @return Šířka v pixelech.
+ * @pre Uvnitř snímku ImGui, základní písmo.
  */
-static void io_window_render_overview_tab ( void )
+static float io_column_width ( const char *header, const char *sample, bool mono )
 {
-    unsigned arch_mask = io_window_current_arch_mask ( );
+    char upper[96];
+    ui_text_upper ( upper, sizeof ( upper ), header ? header : "" );
+    ImGui::PushFont ( NULL, UI_FONT_SMALL );
+    float w = ceilf ( ImGui::CalcTextSize ( upper ).x );
+    ImGui::PopFont ( );
+    if ( sample ) {
+        ImFont *font = mono ? ui_font_mono ( ) : NULL;
+        if ( font ) ImGui::PushFont ( font, 0.0f );
+        const float sw = ceilf ( ImGui::CalcTextSize ( sample ).x );
+        if ( font ) ImGui::PopFont ( );
+        if ( sw > w ) w = sw;
+    }
+    return w;
+}
 
-    /* Spočítej kolik portů je viditelných pro arch + filter */
-    size_t total_arch = 0;
-    size_t visible = 0;
-    for ( size_t i = 0, n_cat = io_catalog_count ( ); i < n_cat; i++ ) {
-        if ( !io_catalog_present ( i ) ) continue;
-        const st_IO_PORT_DESC *p = io_catalog_at ( i );
-        if ( !p->name ) continue;
-        if ( p->available_for_mzarch != 0
-             && ( p->available_for_mzarch & arch_mask ) == 0 ) continue;
-        total_arch++;
-        if ( io_filter_match ( p, g_io_ui.filter ) ) visible++;
-    }
 
-    /* === Sticky header (radek 1: filter) === */
-    ImGui::SetNextItemWidth ( 240.0f );
-    ImGui::InputTextWithHint ( "##io_filter",
-                                _( "Filter..." ),
-                                g_io_ui.filter, sizeof ( g_io_ui.filter ) );
-    /* Plný filter syntax na hover (= placeholder zkracen na minimum,
-     * fix #1). */
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "Filter visible ports (case-insensitive substring match on "
-               "name, address hex, or direction r/w/rw)." ) );
-    }
-    ImGui::SameLine ( );
-    if ( ImGui::Button ( _L ( "Clear##io_clear_filter" ) ) ) {
-        g_io_ui.filter[ 0 ] = '\0';
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Clear filter" ) );
-    }
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "(%zu/%zu)", visible, total_arch );
+/**
+ * @brief Nastaví sloupec tabulky: přeložené záhlaví se stálým ID.
+ *
+ * @param header Přeložené jméno sloupce.
+ * @param id     Stálé ID sloupce (bez "##").
+ * @param flags  Příznaky sloupce.
+ * @param width  Šířka v pixelech (pevný sloupec) nebo váha (pružný).
+ * @pre Po otevření tabulky, před záhlavím.
+ */
+static void io_setup_column ( const char *header, const char *id, ImGuiTableColumnFlags flags, float width )
+{
+    char name[128];
+    snprintf ( name, sizeof ( name ), "%s##%s", header, id );
+    ImGui::TableSetupColumn ( name, flags, width );
+}
 
-    /* === Sticky header (radek 2: tracking + capacity + auto-follow) === */
-    if ( ImGui::Button ( _L ( "Reset Activity##io_reset_act" ) ) ) {
-        /* Vynulování tabulky, kterou emu vlákno inkrementuje, vykoná
-         * emu vlákno (DBGAPI_CMD_IO_ACTIVITY_RESET). */
-        (void) dbg_ui_io_activity_reset_all ( );
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "Clear activity counters for all 256 ports" ) );
-    }
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
 
-    ImGui::TextUnformatted ( _( "Capacity:" ) );
-    ImGui::SameLine ( );
-    ImGui::SetNextItemWidth ( 90.0f );
-    /* Dropdown s 5 hodnotami - Sprint 2 Fáze 4.3 (per Michalovo
-     * rozhodnutí #6: inline dropdown, ne modal Settings). */
-    static const int s_capacity_options[]    = { 1000, 5000, 10000, 25000, 50000 };
-    static const char *const s_capacity_labels[] = {
-        "1000", "5000", "10000", "25000", "50000"
-    };
-    const int s_capacity_count = (int)( sizeof ( s_capacity_options )
-                                       / sizeof ( s_capacity_options[ 0 ] ) );
-    /* Najdi current option (= nejbližší match, fallback default 10000). */
-    int sel_idx = 2;  /* default 10000 */
-    for ( int i = 0; i < s_capacity_count; i++ ) {
-        if ( (int) g_io_history_cfg_capacity == s_capacity_options[ i ] ) {
-            sel_idx = i;
-            break;
-        }
-    }
-    if ( ImGui::BeginCombo ( "##io_capacity",
-                              s_capacity_labels[ sel_idx ] ) ) {
-        for ( int i = 0; i < s_capacity_count; i++ ) {
-            bool is_sel = ( i == sel_idx );
-            if ( ImGui::Selectable ( s_capacity_labels[ i ], is_sel ) ) {
-                /* Kapacitu zobrazenou v comboboxu bere UI z výsledku
-                 * příkazu (emu vlákno ring realokuje a clampuje). */
-                io_window_request_history_capacity ( s_capacity_options[ i ] );
-            }
-            if ( is_sel ) ImGui::SetItemDefaultFocus ( );
-        }
-        ImGui::EndCombo ( );
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "History buffer size. Resize discards existing events." ) );
-    }
-    /* Auto-follow checkbox + Latest button přemístěny do History tab
-     * sticky header (= fix #3, logicky tam patří). */
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-    bool track_b = ( g_io_ui.tracking_enable != 0 );
-    if ( ImGui::Checkbox ( _L ( "Track##io_track" ), &track_b ) ) {
-        g_io_ui.tracking_enable = track_b ? 1 : 0;
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "Enable IORQ activity + history capture (gated). "
-               "Default ON when panel is open. Toggle off to reduce overhead." ) );
-    }
+/**
+ * @brief Bublina naposledy kresleného prvku, i když je zakázaný.
+ *
+ * ui_tooltip() se nad zakázaným prvkem neukáže; tady se text ukáže a zalomí
+ * stejně.
+ *
+ * @param text Přeložený text.
+ * @pre Hned po prvku (po ImGui::EndDisabled()).
+ */
+static void io_tooltip_disabled ( const char *text )
+{
+    if ( !text || !*text ) return;
+    if ( !ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled ) ) return;
+    ui_tooltip_show ( text );
+}
 
-    /* Heat thresholds inline popup (V1.7+ 2.7).
-     *
-     * Globální prahy pro coloring Activity sloupce:
-     *   - text_active_threshold: hits/s od kterého se text zbarví zeleně
-     *   - bg_hot_threshold:      hits/s od kterého se radek tintuje červeně
-     * Default 1 / 10000 = původní hardcoded chování (fix #9).
-     *
-     * Per Michalovo rozhodnutí #6: inline popup, ne modal Settings. */
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-    if ( ImGui::Button ( _L ( "Heat...##io_heat_btn" ) ) ) {
-        ImGui::OpenPopup ( "io_heat_popup" );
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "Configure activity heat coloring thresholds." ) );
-    }
-    if ( ImGui::BeginPopup ( "io_heat_popup" ) ) {
-        ImGui::TextUnformatted ( _( "Heat coloring thresholds (hits/s):" ) );
-        ImGui::Separator ( );
-        ImGui::SetNextItemWidth ( 120.0f );
-        if ( ImGui::InputInt ( _L ( "Text active (green)##io_heat_text" ),
-                                &g_io_ui.heat_text_active_threshold, 1, 10 ) ) {
-            if ( g_io_ui.heat_text_active_threshold < 1 ) {
-                g_io_ui.heat_text_active_threshold = 1;
-            }
-            if ( g_io_ui.heat_text_active_threshold > 1000000 ) {
-                g_io_ui.heat_text_active_threshold = 1000000;
-            }
-        }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                _( "Minimum hits/s to color row text green. Default 1." ) );
-        }
-        ImGui::SetNextItemWidth ( 120.0f );
-        if ( ImGui::InputInt ( _L ( "Bg hot tint (red)##io_heat_bg" ),
-                                &g_io_ui.heat_bg_hot_threshold, 100, 1000 ) ) {
-            if ( g_io_ui.heat_bg_hot_threshold < 1 ) {
-                g_io_ui.heat_bg_hot_threshold = 1;
-            }
-            if ( g_io_ui.heat_bg_hot_threshold > 10000000 ) {
-                g_io_ui.heat_bg_hot_threshold = 10000000;
-            }
-        }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                _( "Minimum hits/s for red row background tint "
-                   "(bottleneck warn). Default 10000." ) );
-        }
-        ImGui::Separator ( );
-        if ( ImGui::Button ( _L ( "Reset to defaults##io_heat_reset" ) ) ) {
-            g_io_ui.heat_text_active_threshold = 1;
-            g_io_ui.heat_bg_hot_threshold      = 10000;
-        }
-        ImGui::EndPopup ( );
-    }
 
-    /* Apply tracking flag - propagate UI checkbox to hot-path flag.
-     * Také aktualizuj cfg klíč (= persist user preference při exit).
-     *
-     * KRITICKÉ: při změně g_io_window_tracking_active (= 0→1 nebo 1→0)
-     * je nutné přepočítat debugger callbacky přes dbg_ui_debugger_state_recompute()
-     * (= mzarch_platform_fn_debugger_state_changed na EMU vlákně), aby
-     * Z80 CPU pře-bindovala port_read/write callbacks na logging variantu
-     * (jinak zůstanou default callbacks bez io_activity / io_history hooku
-     * a Activity column + History tab zůstanou prázdné). Recompute jde přes
-     * dbgapi na emu vlákno (ne přímo z UI vlákna) kvůli thread-safety.
-     *
-     * Volat jen na edge change, ne každý frame (= zbytečné z80_set_pread
-     * každých 16 ms). */
-    {
-        if ( io_activity_tracking_set_client ( IO_TRACKING_CLIENT_IO_WINDOW,
-                                               g_io_ui.tracking_enable != 0 ) ) {
-            dbg_ui_debugger_state_recompute ( );
-        }
+/**
+ * @brief Uplatní přepínač Track: přihlásí nebo odhlásí okno jako klienta sledování.
+ *
+ * Při změně výsledného příznaku sledování (g_io_window_tracking_active)
+ * požádá emu vlákno o přepočet zpětných volání procesoru
+ * (dbg_ui_debugger_state_recompute()); bez něj by čítače aktivity
+ * a historie zůstaly prázdné. Volá se jednou za snímek okna, příkaz odejde
+ * jen na hraně.
+ *
+ * @post g_io_ui.cfg_tracking_active odpovídá přepínači.
+ */
+static void io_tracking_apply ( void )
+{
+    if ( io_activity_tracking_set_client ( IO_TRACKING_CLIENT_IO_WINDOW, g_io_ui.tracking_enable != 0 ) ) {
+        dbg_ui_debugger_state_recompute ( );
     }
     g_io_ui.cfg_tracking_active = g_io_ui.tracking_enable;
+}
 
-    ImGui::Separator ( );
 
-    /* === Section grouping + tabulka === */
-    ImGuiTableFlags table_flags = ImGuiTableFlags_Borders
-                                | ImGuiTableFlags_RowBg
-                                | ImGuiTableFlags_Resizable
-                                | ImGuiTableFlags_SizingStretchProp
-                                | ImGuiTableFlags_ScrollY;
-
-    /* Pokud žádný filter match - zobraz hint místo tabulky */
-    if ( visible == 0 && g_io_ui.filter[ 0 ] != '\0' ) {
-        ImGui::TextDisabled ( "%s", _( "No ports match filter" ) );
-        return;
+/**
+ * @brief Přepínač Track v nástrojové liště.
+ * @param mark Jméno značky pro testy (ui_test_mark()).
+ * @pre Mezi ui_toolbar_begin() a ui_toolbar_end().
+ */
+static void io_toolbar_track ( const char *mark )
+{
+    bool track = ( g_io_ui.tracking_enable != 0 );
+    if ( ui_toolbar_toggle ( _L("Track##io_track"), ICON_LC_ACTIVITY, &track,
+                             _("Count port activity and record the history while this window is open. Turn off to reduce overhead.") ) ) {
+        g_io_ui.tracking_enable = track ? 1 : 0;
     }
-
-    /* Vyska tabulky - vyplni dostupny prostor */
-    ImVec2 avail = ImGui::GetContentRegionAvail ( );
-
-    if ( ! ImGui::BeginTable ( "##io_tbl", 7, table_flags,
-                                ImVec2 ( 0.0f, avail.y ) ) ) {
-        return;
-    }
-
-    /* Headery anglicky natvrdo (= bypass cs překlad "Název" apod.,
-     * konzistentně s Variables / Symbols panely V1.5.B/D). */
-    ImGui::TableSetupColumn ( "Addr",
-                               ImGuiTableColumnFlags_WidthStretch, 0.10f );
-    ImGui::TableSetupColumn ( "Name",
-                               ImGuiTableColumnFlags_WidthStretch, 0.30f );
-    ImGui::TableSetupColumn ( "Hex",
-                               ImGuiTableColumnFlags_WidthStretch, 0.07f );
-    ImGui::TableSetupColumn ( "Binary",
-                               ImGuiTableColumnFlags_WidthStretch, 0.16f );
-    ImGui::TableSetupColumn ( "R/W",
-                               ImGuiTableColumnFlags_WidthStretch, 0.06f );
-    ImGui::TableSetupColumn ( "Activity",
-                               ImGuiTableColumnFlags_WidthStretch, 0.13f );
-    ImGui::TableSetupColumn ( "Rec",
-                               ImGuiTableColumnFlags_WidthFixed, 40.0f );
-    ImGui::TableHeadersRow ( );
-
-    /* Render per section */
-    for ( size_t s = 0; s < g_sections_count; s++ ) {
-        const SectionGroup *sec = &g_sections[ s ];
-
-        /* Spočítej kolik portů v této section je viditelných */
-        size_t sec_visible = 0;
-        for ( size_t i = 0, n_cat = io_catalog_count ( ); i < n_cat; i++ ) {
-            if ( !io_catalog_present ( i ) ) continue;
-            const st_IO_PORT_DESC *p = io_catalog_at ( i );
-            if ( !p->name ) continue;
-            if ( p->available_for_mzarch != 0
-                 && ( p->available_for_mzarch & arch_mask ) == 0 ) continue;
-            if ( !io_port_in_section ( p, sec ) ) continue;
-            if ( !io_filter_match ( p, g_io_ui.filter ) ) continue;
-            sec_visible++;
-        }
-        if ( sec_visible == 0 ) continue;
-
-        /* Section header jako pseudo-row pres CollapsingHeader.
-         * BeginTable + CollapsingHeader nelze stackovat primo, takze
-         * TableNextRow + Selectable s manualnim collapse state. */
-        ImGui::TableNextRow ( ImGuiTableRowFlags_Headers );
-        ImGui::TableNextColumn ( );
-        ImGui::PushID ( (int) ( 1000 + s ) );
-        char hdr_label[ 96 ];
-        snprintf ( hdr_label, sizeof ( hdr_label ), "%s %s (%zu)",
-                   g_io_ui.section_collapsed[ s ] ? "[+]" : "[-]",
-                   sec->display, sec_visible );
-        if ( ImGui::Selectable ( hdr_label, false,
-                                  ImGuiSelectableFlags_SpanAllColumns ) ) {
-            g_io_ui.section_collapsed[ s ] = !g_io_ui.section_collapsed[ s ];
-        }
-        ImGui::PopID ( );
-
-        /* Skok na port (Bus Map): sekce s hledaným portem se rozbalí. */
-        if ( s_jump_port >= 0 && g_io_ui.section_collapsed[ s ] ) {
-            for ( size_t i = 0, n_cat = io_catalog_count ( ); i < n_cat; i++ ) {
-                const st_IO_PORT_DESC *p = io_catalog_at ( i );
-                if ( io_catalog_present ( i ) && p->name && p->addr == (uint16_t) s_jump_port
-                     && io_port_in_section ( p, sec ) ) {
-                    g_io_ui.section_collapsed[ s ] = 0;
-                    break;
-                }
-            }
-        }
-        if ( g_io_ui.section_collapsed[ s ] ) continue;
-
-        /* Render port rows v této section */
-        for ( size_t i = 0, n_cat = io_catalog_count ( ); i < n_cat; i++ ) {
-            if ( !io_catalog_present ( i ) ) continue;
-            const st_IO_PORT_DESC *p = io_catalog_at ( i );
-            if ( !p->name ) continue;
-            if ( p->available_for_mzarch != 0
-                 && ( p->available_for_mzarch & arch_mask ) == 0 ) continue;
-            if ( !io_port_in_section ( p, sec ) ) continue;
-            if ( !io_filter_match ( p, g_io_ui.filter ) ) continue;
-            io_window_render_port_row ( i, p );
-            if ( s_jump_port >= 0 && p->addr == (uint16_t) s_jump_port ) {
-                ImGui::SetScrollHereY ( 0.3f );
-                s_jump_port = -1;
-            }
-        }
-    }
-
-    ImGui::EndTable ( );
+    ui_test_mark ( mark );
 }
 
 
 /* ========================================================================= */
-/*  Render History tab                                                       */
+/*  Overview: model tabulky                                                  */
+/* ========================================================================= */
+
+/** @brief Druh řádku tabulky Overview. */
+enum en_IO_OV_ROW {
+    IO_OV_SECTION = 0, /**< nadpis sekce (jen v pohledu "All") */
+    IO_OV_PORT,        /**< port */
+    IO_OV_BIT,         /**< řádek rozpisu bitů: jedno pole bitů */
+    IO_OV_DECODE,      /**< řádek rozpisu bitů: text dekodéru hodnoty */
+    IO_OV_NOBITS       /**< řádek rozpisu bitů: port nemá co ukázat */
+};
+
+/**
+ * @brief Jeden řádek tabulky Overview.
+ *
+ * Invarianty: u IO_OV_SECTION platí `section`, u ostatních `cat`; `line` je
+ * index pole bitů (IO_OV_BIT).
+ */
+struct st_IO_OV_ROW {
+    unsigned char kind; /**< en_IO_OV_ROW */
+    short section;      /**< index sekce */
+    int cat;            /**< index položky katalogu */
+    short line;         /**< index pole bitů */
+};
+
+/**
+ * @brief Hodnota portu přečtená v tomto snímku a její zvýraznění.
+ *
+ * Invarianty: `have == false` znamená, že `value` nemá význam; `cached`
+ * a `stale` platí jen s `have`; `listed_frame` je číslo snímku ImGui, ve
+ * kterém byl port naposledy v seznamu řádků.
+ */
+struct st_IO_LIVE {
+    uint8_t value;       /**< hodnota */
+    bool have;           /**< hodnota je známá */
+    bool cached;         /**< hodnota je z mezipaměti posledního přístupu (port nemá zrcadlo) */
+    bool stale;          /**< hodnota z mezipaměti je starší než IO_CACHE_STALE_FRAMES */
+    uint32_t age;        /**< stáří hodnoty z mezipaměti ve snímcích emulace */
+    bool changed;        /**< hodnota je právě zvýrazněná jako změněná */
+    uint8_t mask;        /**< bity změněné při poslední změně (jen při `changed`) */
+    int listed_frame;    /**< snímek ImGui posledního zařazení do seznamu řádků */
+    st_UI_CHANGE chg;    /**< paměť zvýraznění změny */
+    float tag_w;         /**< šířka nejširší značky bitu rozpisu v pixelech (jen u rozbaleného portu) */
+};
+
+/**
+ * @brief Model záložky Overview sestavený jednou za snímek.
+ *
+ * Invarianty: `rows` obsahuje jen porty vybraného zařízení, které prošly
+ * filtrem; `sec_total[s]` je počet portů sekce na této sestavě bez ohledu
+ * na filtr, `sec_match[s]` počet těch, které filtrem prošly; `total`
+ * a `match` jsou jejich součty; `live` má velikost katalogu.
+ */
+struct st_IO_OV_MODEL {
+    std::vector<st_IO_OV_ROW> rows;       /**< řádky tabulky shora dolů */
+    std::vector<st_IO_LIVE> live;         /**< hodnoty portů, indexováno položkou katalogu */
+    size_t sec_total[IO_UI_MAX_SECTIONS]; /**< porty sekce na sestavě */
+    size_t sec_match[IO_UI_MAX_SECTIONS]; /**< porty sekce, které prošly filtrem */
+    size_t total;                         /**< porty na sestavě */
+    size_t match;                         /**< porty, které prošly filtrem */
+    int jump_row;                         /**< řádek, na který se má tabulka posunout; -1 = žádný */
+};
+
+static st_IO_OV_MODEL s_ov = {};
+
+/** @brief Číslo snímku ImGui, ve kterém se okno naposledy kreslilo (ui_change_frame_gap()). */
+static int s_change_frame = -1;
+
+/**
+ * @brief [test] Počet řádků portů nakreslených v posledním snímku záložky Overview se zeleným textem aktivity
+ *        a s červeným podkladem; nuluje je io_render_overview_tab().
+ */
+static int s_test_rows_active = 0, s_test_rows_hot = 0;
+
+/** @brief [test] Počet zařízení (bez řádku "All"), která seznam Device nakreslil v posledním snímku záložky Overview. */
+static int s_test_devices_shown = 0;
+
+
+/**
+ * @brief Přečte současnou hodnotu portu: ze zrcadla čipu, jinak z mezipaměti posledního přístupu.
+ *
+ * Port bez zrcadla (read_value == NULL) bere poslední hodnotu, kterou
+ * zachytily čítače aktivity: položka R hodnotu posledního čtení, ostatní
+ * hodnotu posledního zápisu a teprve když žádná není, posledního čtení.
+ *
+ * @param port      Port.
+ * @param[out] live Výsledek: value, have, cached, stale, age. Ostatní pole nemění.
+ *
+ * Vedlejší efekty: čte stav čipu a mezipaměť aktivity bez zámku.
+ */
+static void io_port_read_live ( const st_IO_PORT_DESC *port, st_IO_LIVE *live )
+{
+    live->value = 0;
+    live->have = false;
+    live->cached = false;
+    live->stale = false;
+    live->age = 0;
+    if ( port->read_value ) {
+        live->value = port->read_value ( );
+        live->have = true;
+        return;
+    }
+    const uint32_t cur_frame = (uint32_t) g_gdg.total_elapsed.screens;
+    const bool is8 = ( port->addr <= 0xFF );
+    const uint16_t bus = io_catalog_to_bus_addr ( port->addr );
+    const bool prefer_in = ( port->direction == IO_PORT_DIR_R );
+    uint8_t v = 0;
+    uint32_t age = 0;
+    bool got = is8 ? io_activity_get_last_value_8bit ( (uint8_t) port->addr, prefer_in, cur_frame, &v, &age )
+                   : io_activity_get_last_value ( bus, prefer_in, cur_frame, &v, &age );
+    if ( !got && !prefer_in ) {
+        got = is8 ? io_activity_get_last_value_8bit ( (uint8_t) port->addr, true, cur_frame, &v, &age )
+                  : io_activity_get_last_value ( bus, true, cur_frame, &v, &age );
+    }
+    if ( !got ) return;
+    live->value = v;
+    live->have = true;
+    live->cached = true;
+    live->age = age;
+    live->stale = ( age >= IO_CACHE_STALE_FRAMES );
+}
+
+
+/**
+ * @brief Má port rozpis bitů nebo dekodér hodnoty (dá se rozbalit)?
+ * @param port Port.
+ * @return true = řádek portu má rozbalovací šipku.
+ */
+static bool io_port_has_details ( const st_IO_PORT_DESC *port )
+{
+    return ( port->bits && port->bit_count > 0 ) || ( port->decode != NULL );
+}
+
+
+/**
+ * @brief Značka jednoho pole bitů rozpisu: číslo bitu (rozsah bitů) a jeho hodnota.
+ *
+ * Jeden bit: "bit 3 [1]". Pole více bitů: "bits 1..0 [10] = 2 (0x2)".
+ *
+ * @param bit      Popis pole bitů.
+ * @param value    Hodnota portu.
+ * @param[out] out Text značky.
+ * @param out_size Velikost bufferu.
+ */
+static void io_ov_format_bit_tag ( const st_IO_BIT_DESC *bit, uint8_t value, char *out, size_t out_size )
+{
+    if ( bit->bit_count == 1 ) {
+        snprintf ( out, out_size, "bit %u [%c]", (unsigned) bit->bit_index, ( ( value >> bit->bit_index ) & 1 ) ? '1' : '0' );
+        return;
+    }
+    const unsigned mask = ( 1u << bit->bit_count ) - 1u;
+    const unsigned field = ( value >> bit->bit_index ) & mask;
+    const unsigned msb = bit->bit_index + bit->bit_count - 1u;
+    char bin[16];
+    int n = 0;
+    for ( int b = (int) bit->bit_count - 1; b >= 0 && n < (int) sizeof ( bin ) - 1; b-- ) bin[n++] = ( ( field >> b ) & 1 ) ? '1' : '0';
+    bin[n] = '\0';
+    snprintf ( out, out_size, "bits %u..%u [%s] = %u (0x%X)", (unsigned) bit->bit_index, msb, bin, field, field );
+}
+
+
+/**
+ * @brief Maska bitů portu, které pokrývá jedno pole rozpisu.
+ * @param bit Popis pole bitů.
+ * @return Maska v rámci osmi bitů hodnoty.
+ */
+static uint8_t io_ov_bit_mask ( const st_IO_BIT_DESC *bit )
+{
+    const unsigned mask = ( ( 1u << bit->bit_count ) - 1u ) << bit->bit_index;
+    return (uint8_t) ( mask & 0xFFu );
+}
+
+
+/**
+ * @brief Přidá do modelu řádky jednoho portu: port a při rozbalení jeho rozpis bitů.
+ *
+ * Přečte hodnotu portu, zaznamená ji do paměti zvýraznění změny a pro
+ * rozbalený port spočítá šířku sloupce značek bitů.
+ *
+ * @param cat  Index položky katalogu.
+ * @param port Port.
+ */
+static void io_ov_add_port ( int cat, const st_IO_PORT_DESC *port )
+{
+    const int frame = ImGui::GetFrameCount ( );
+    st_IO_LIVE &live = s_ov.live[(size_t) cat];
+    /* port, který v minulém snímku v seznamu nebyl, začíná bez historie změn */
+    if ( live.listed_frame != frame - 1 && live.listed_frame != frame ) memset ( &live.chg, 0, sizeof ( live.chg ) );
+    live.listed_frame = frame;
+    io_port_read_live ( port, &live );
+    /* neznámá hodnota je pro sledování změn zvláštní stav mimo rozsah bajtu */
+    live.changed = ui_change_update ( &live.chg, live.have ? (uint64_t) live.value : UINT64_C(0x100) );
+    live.mask = (uint8_t) ( ui_change_mask ( &live.chg, live.chg.last, live.chg.prev ) & 0xFFu );
+
+    st_IO_OV_ROW row = { IO_OV_PORT, 0, cat, 0 };
+    s_ov.rows.push_back ( row );
+    if ( g_io_ui.jump_port >= 0 && s_ov.jump_row < 0 && port->addr == (uint16_t) g_io_ui.jump_port ) {
+        s_ov.jump_row = (int) s_ov.rows.size ( ) - 1;
+        g_io_ui.jump_highlight_cat = cat;
+        g_io_ui.jump_highlight_until = ImGui::GetTime ( ) + IO_JUMP_HIGHLIGHT_S;
+    }
+    if ( !io_port_has_details ( port ) || !g_io_ui.expanded[(size_t) cat] ) return;
+
+    const uint8_t value = live.have ? live.value : 0;
+    float tag_w = 0.0f;
+    size_t lines = 0;
+    ImFont *mono = ui_font_mono ( );
+    ImGui::PushFont ( mono, IO_DETAIL_FONT );
+    for ( size_t i = 0; port->bits && i < port->bit_count; i++ ) {
+        char tag[64];
+        io_ov_format_bit_tag ( &port->bits[i], value, tag, sizeof ( tag ) );
+        const float w = ImGui::CalcTextSize ( tag ).x;
+        if ( w > tag_w ) tag_w = w;
+        row.kind = IO_OV_BIT;
+        row.line = (short) i;
+        s_ov.rows.push_back ( row );
+        lines++;
+    }
+    if ( port->decode && port->decode ( value ) ) {
+        const float w = ImGui::CalcTextSize ( "decoded" ).x;
+        if ( w > tag_w ) tag_w = w;
+        row.kind = IO_OV_DECODE;
+        row.line = 0;
+        s_ov.rows.push_back ( row );
+        lines++;
+    }
+    ImGui::PopFont ( );
+    if ( lines == 0 ) {
+        row.kind = IO_OV_NOBITS;
+        row.line = 0;
+        s_ov.rows.push_back ( row );
+    }
+    live.tag_w = ceilf ( tag_w );
+}
+
+
+/**
+ * @brief Sestaví model záložky Overview pro tento snímek.
+ *
+ * Spočítá porty podle sekcí, ověří výběr zařízení (zařízení, které po
+ * změně konfigurace zmizelo, nahradí "All"), vyřídí žádost o skok na port
+ * (vybere jeho zařízení a zruší filtr, který by port skryl) a sestaví
+ * řádky tabulky.
+ *
+ * Vedlejší efekty: čte stav čipů portů vybraného zařízení; může změnit
+ * g_io_ui.device, g_io_ui.filter a g_io_ui.jump_port.
+ *
+ * @post s_ov odpovídá katalogu, filtru a výběru zařízení v okamžiku volání.
+ */
+static void io_ov_build ( void )
+{
+    const size_t n_cat = io_catalog_count ( );
+    if ( s_ov.live.size ( ) != n_cat ) {
+        st_IO_LIVE blank = {};
+        blank.listed_frame = -1;
+        s_ov.live.assign ( n_cat, blank );
+    }
+    if ( g_io_ui.expanded.size ( ) != n_cat ) g_io_ui.expanded.resize ( n_cat, 0 );
+    if ( ui_change_frame_gap ( &s_change_frame ) ) {
+        for ( st_IO_LIVE &l : s_ov.live ) {
+            memset ( &l.chg, 0, sizeof ( l.chg ) );
+            l.listed_frame = -1;
+        }
+    }
+
+    /* skok na port: vybrat jeho zařízení; filtr, který by port skryl, zrušit */
+    if ( g_io_ui.jump_port >= 0 ) {
+        bool found = false;
+        for ( size_t i = 0; i < n_cat && !found; i++ ) {
+            const st_IO_PORT_DESC *p = NULL;
+            if ( !io_port_listed ( i, &p ) || p->addr != (uint16_t) g_io_ui.jump_port ) continue;
+            found = true;
+            g_io_ui.device = io_port_section ( p );
+            if ( !io_filter_match ( p, g_io_ui.filter ) ) {
+                g_io_ui.filter[0] = '\0';
+                /* rozepsané pole filtru by text vrátilo ze své kopie: ukončit úpravu a smazat text ještě po vykreslení pole
+                 * (pole při ukončení úpravy zapíše rozepsaný text zpět) */
+                ImGui::ClearActiveID ( );
+                g_io_ui.filter_clear_frames = 2;
+            }
+        }
+        if ( !found ) g_io_ui.jump_port = -1; /* port v katalogu této sestavy není: zůstává jen otevřená záložka */
+    }
+
+    for ( int s = 0; s < IO_SECTION_SLOTS; s++ ) {
+        s_ov.sec_total[s] = 0;
+        s_ov.sec_match[s] = 0;
+    }
+    s_ov.total = 0;
+    s_ov.match = 0;
+    for ( size_t i = 0; i < n_cat; i++ ) {
+        const st_IO_PORT_DESC *p = NULL;
+        if ( !io_port_listed ( i, &p ) ) continue;
+        const int s = io_port_section ( p );
+        s_ov.sec_total[s]++;
+        s_ov.total++;
+        if ( io_filter_match ( p, g_io_ui.filter ) ) {
+            s_ov.sec_match[s]++;
+            s_ov.match++;
+        }
+    }
+    /* vybrané zařízení už na sestavě není (odpojený řadič, RAM disk) */
+    if ( g_io_ui.device != IO_DEVICE_ALL
+         && ( g_io_ui.device < 0 || g_io_ui.device >= IO_SECTION_SLOTS || s_ov.sec_total[g_io_ui.device] == 0 ) ) {
+        g_io_ui.device = IO_DEVICE_ALL;
+    }
+
+    s_ov.rows.clear ( );
+    s_ov.jump_row = -1;
+    for ( int s = 0; s < IO_SECTION_SLOTS; s++ ) {
+        if ( g_io_ui.device != IO_DEVICE_ALL && g_io_ui.device != s ) continue;
+        if ( s_ov.sec_match[s] == 0 ) continue;
+        if ( g_io_ui.device == IO_DEVICE_ALL ) {
+            const st_IO_OV_ROW row = { IO_OV_SECTION, (short) s, -1, 0 };
+            s_ov.rows.push_back ( row );
+        }
+        for ( size_t i = 0; i < n_cat; i++ ) {
+            const st_IO_PORT_DESC *p = NULL;
+            if ( !io_port_listed ( i, &p ) ) continue;
+            if ( io_port_section ( p ) != s ) continue;
+            if ( !io_filter_match ( p, g_io_ui.filter ) ) continue;
+            io_ov_add_port ( (int) i, p );
+        }
+    }
+}
+
+
+/* ========================================================================= */
+/*  Overview: kreslení                                                       */
+/* ========================================================================= */
+
+/**
+ * @brief Začne kreslení přes celou šířku řádku tabulky (přes hranice sloupců).
+ *
+ * Přepne seznam kreslení do vrstvy pozadí tabulky, jejíž ořez je celá
+ * tabulka pod zamrzlým záhlavím; text nakreslený mezi touto funkcí
+ * a io_row_span_end() tedy nepřekryje záhlaví ani ho neořízne sloupec.
+ *
+ * Plochu řádku pod jeho horní linkou vyplní barvou @p fill_token, aby text
+ * nekřížily svislé linky mezi sloupci (kreslí se ve vrstvě pod touto).
+ *
+ * @param[out] min   Levý horní roh řádku.
+ * @param[out] max   Pravý dolní roh řádku.
+ * @param fill_token Token barvy plochy řádku (UI_COL_*).
+ * @return true = tabulka existuje a volající MUSÍ zavolat io_row_span_end().
+ * @pre Hned po ui_tool_table_row().
+ */
+static bool io_row_span_begin ( ImVec2 *min, ImVec2 *max, unsigned fill_token )
+{
+    ImGuiTable *table = ImGui::GetCurrentTable ( );
+    if ( !table ) return false;
+    *min = ImVec2 ( table->WorkRect.Min.x, table->RowPosY1 );
+    *max = ImVec2 ( table->WorkRect.Max.x, table->RowPosY1 + ui_px ( UI_TOOL_ROW_H ) );
+    ImGui::TablePushBackgroundChannel ( );
+    ImGui::GetWindowDrawList ( )->AddRectFilled ( ImVec2 ( min->x, min->y + ui_border_px ( ) ), *max, ui_col ( fill_token ) );
+    return true;
+}
+
+
+/**
+ * @brief Ukončí kreslení přes celou šířku řádku.
+ * @pre io_row_span_begin() vrátila true.
+ */
+static void io_row_span_end ( void )
+{
+    ImGui::TablePopBackgroundChannel ( );
+}
+
+
+/**
+ * @brief Řádek s nadpisem sekce v pohledu "All": název sekce a počet jejích portů, které prošly filtrem.
+ * @param section Index sekce.
+ * @pre Uvnitř otevřené tabulky Overview.
+ */
+static void io_ov_section_row ( int section )
+{
+    ui_tool_table_row ( false );
+    ImVec2 min, max;
+    if ( !io_row_span_begin ( &min, &max, UI_COL_RAISED ) ) return;
+    ImDrawList *dl = ImGui::GetWindowDrawList ( );
+    const float pad = ui_px ( UI_TOOL_CELL_PAD_X );
+    const char *name = io_section_name ( section );
+    ImFont *bold = ui_font_bold ( );
+    ImGui::PushFont ( bold, IO_DETAIL_FONT );
+    const ImVec2 ns = ImGui::CalcTextSize ( name );
+    dl->AddText ( ImVec2 ( min.x + pad, floorf ( min.y + ( max.y - min.y - ns.y ) * 0.5f ) ), ui_col ( UI_COL_TEXT ), name );
+    ImGui::PopFont ( );
+    char count[24];
+    snprintf ( count, sizeof ( count ), "%zu", s_ov.sec_match[section] );
+    ImGui::PushFont ( ui_font_mono ( ), UI_FONT_SMALL );
+    const ImVec2 cs = ImGui::CalcTextSize ( count );
+    dl->AddText ( ImVec2 ( min.x + pad + ns.x + ui_px ( UI_ROW_GAP ), floorf ( min.y + ( max.y - min.y - cs.y ) * 0.5f ) ),
+                  ui_col ( UI_COL_TEXT_SECONDARY ), count );
+    ImGui::PopFont ( );
+    io_row_span_end ( );
+}
+
+
+/**
+ * @brief Řádek rozpisu bitů rozbaleného portu: značka bitu neproporcionálně a význam, ve dvou sloupcích.
+ *
+ * Značka pole, jehož bity se právě změnily, je jantarová. Řádky téhož
+ * portu mají význam na společné levé hraně (st_IO_LIVE::tag_w).
+ *
+ * @param row Řádek modelu druhu IO_OV_BIT, IO_OV_DECODE nebo IO_OV_NOBITS.
+ * @pre Uvnitř otevřené tabulky Overview.
+ */
+static void io_ov_detail_row ( const st_IO_OV_ROW &row )
+{
+    ui_tool_table_row ( false );
+    const st_IO_PORT_DESC *port = io_catalog_at ( (size_t) row.cat );
+    if ( !port ) return;
+    const st_IO_LIVE &live = s_ov.live[(size_t) row.cat];
+    const uint8_t value = live.have ? live.value : 0;
+
+    char tag[64] = "";
+    char meaning[256] = "";
+    bool tag_changed = false;
+    if ( row.kind == IO_OV_BIT && port->bits && (size_t) row.line < port->bit_count ) {
+        const st_IO_BIT_DESC *bit = &port->bits[row.line];
+        io_ov_format_bit_tag ( bit, value, tag, sizeof ( tag ) );
+        const char *label = bit->label ? bit->label : "";
+        /* popis bitu je anglický text katalogu jádra; překládá se až tady (io_catalog_msgids.h) */
+        const char *descr = io_catalog_tr ( bit->description );
+        /* katalog značí nepojmenovaný bit pomlčkou: jméno se pak nevypisuje */
+        if ( strcmp ( label, "-" ) == 0 && descr[0] ) label = "";
+        if ( label[0] && descr[0] ) snprintf ( meaning, sizeof ( meaning ), "%s - %s", label, descr );
+        else snprintf ( meaning, sizeof ( meaning ), "%s%s", label, descr );
+        tag_changed = live.changed && ( live.mask & io_ov_bit_mask ( bit ) ) != 0;
+    } else if ( row.kind == IO_OV_DECODE && port->decode ) {
+        snprintf ( tag, sizeof ( tag ), "decoded" );
+        const char *txt = port->decode ( value );
+        snprintf ( meaning, sizeof ( meaning ), "%s", txt ? txt : "" );
+        tag_changed = live.changed;
+    } else {
+        snprintf ( meaning, sizeof ( meaning ), "%s", _("(no bit-level decode available)") );
+    }
+
+    ImVec2 min, max;
+    if ( !io_row_span_begin ( &min, &max, UI_COL_CARD ) ) return;
+    ImDrawList *dl = ImGui::GetWindowDrawList ( );
+    float x = min.x + ui_px ( IO_DETAIL_INDENT );
+    if ( tag[0] ) {
+        ImGui::PushFont ( ui_font_mono ( ), IO_DETAIL_FONT );
+        const float th = ImGui::GetFontSize ( );
+        dl->AddText ( ImVec2 ( x, floorf ( min.y + ( max.y - min.y - th ) * 0.5f ) ),
+                      ui_col ( tag_changed ? UI_COL_AMBER : UI_COL_TEXT_SECONDARY ), tag );
+        ImGui::PopFont ( );
+        x += live.tag_w + ui_px ( IO_DETAIL_GAP );
+    }
+    ImGui::PushFont ( NULL, IO_DETAIL_FONT );
+    const float mh = ImGui::GetFontSize ( );
+    dl->AddText ( ImVec2 ( x, floorf ( min.y + ( max.y - min.y - mh ) * 0.5f ) ),
+                  ui_col ( tag[0] ? UI_COL_TEXT : UI_COL_TEXT_SECONDARY ), meaning );
+    ImGui::PopFont ( );
+    io_row_span_end ( );
+}
+
+
+/**
+ * @brief Kontextová nabídka buňky adresy portu.
+ *
+ * Položky: "Add IORQ R BP" a "Add IORQ W BP" (u MMIO "Add MEM R BP"
+ * a "Add MEM W BP"), "Reset activity counter", "Show in History tab"
+ * a u portů mapování paměti "Show in Memory Map".
+ *
+ * Vedlejší efekty: otevírá editor breakpointu, posílá příkaz nulování
+ * čítače, přepisuje filtr historie a přepíná záložku, otevírá okno Memory
+ * Map.
+ *
+ * @param port  Port řádku.
+ * @param first true = první vykreslený řádek portu (značky pro testy).
+ * @pre Uvnitř otevřeného popupu.
+ */
+static void io_ov_port_menu ( const st_IO_PORT_DESC *port, bool first )
+{
+    /* porty MMIO se čtou a zapisují přes paměť: breakpoint na přístup do paměti, ne na IORQ */
+    if ( !io_addr_is_mmio ( port->addr ) ) {
+        if ( ImGui::MenuItem ( _L("Add IORQ R BP##ioctx") ) ) bpt_edit_panel_open_new_iorq ( port->addr, false );
+        if ( ImGui::MenuItem ( _L("Add IORQ W BP##ioctx") ) ) bpt_edit_panel_open_new_iorq ( port->addr, true );
+        if ( first ) ui_test_mark ( "io.ctx_bp_w" );
+    } else {
+        if ( ImGui::MenuItem ( _L("Add MEM R BP##ioctx") ) ) bpt_edit_panel_open_new_mem ( port->addr, false );
+        if ( ImGui::MenuItem ( _L("Add MEM W BP##ioctx") ) ) bpt_edit_panel_open_new_mem ( port->addr, true );
+        if ( first ) ui_test_mark ( "io.ctx_bp_w" );
+    }
+    ImGui::Separator ( );
+    if ( ImGui::MenuItem ( _L("Reset activity counter##ioctx") ) ) {
+        /* čítače nuluje emu vlákno; osmibitový port přes všech 256 hodnot horního bajtu adresy */
+        if ( port->addr <= 0xFF ) (void) dbg_ui_io_activity_reset_port ( port->addr, true );
+        else (void) dbg_ui_io_activity_reset_port ( io_catalog_to_bus_addr ( port->addr ), false );
+    }
+    if ( ImGui::MenuItem ( _L("Show in History tab##ioctx") ) ) {
+        /* filtr historie: MMIO podle adresy paměti, rodina 0xCF<RR> celou adresou sběrnice, ostatní dolním bajtem */
+        if ( io_addr_is_mmio ( port->addr ) ) {
+            snprintf ( g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ), "addr:%04X", (unsigned) port->addr );
+        } else if ( io_addr_is_cf_family ( port->addr ) ) {
+            snprintf ( g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ), "port16:%04X",
+                       (unsigned) io_catalog_to_bus_addr ( port->addr ) );
+        } else {
+            snprintf ( g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ), "port:%02X", (unsigned) ( port->addr & 0xFF ) );
+        }
+        ui_tabs_request_select ( IO_TABS_ID, IO_TAB_HISTORY );
+    }
+    if ( first ) ui_test_mark ( "io.ctx_hist" );
+    if ( port->cross_target == IO_CROSS_MEMORY_MAP ) {
+        ImGui::Separator ( );
+        if ( ImGui::MenuItem ( _L("Show in Memory Map##ioctx") ) ) {
+            g_gui->showMemoryMapWindow = true;
+            memmap_window_request_focus ( );
+        }
+    }
+}
+
+
+/**
+ * @brief Buňka tabulky s hex bajtem: předpona "0x" vedlejší barvou a dvě číslice danou barvou.
+ *
+ * @param id        Řetězec pro ID buňky.
+ * @param value     Hodnota.
+ * @param col_token Token barvy číslic.
+ * @pre Uvnitř buňky otevřené tabulky nástroje.
+ * @post Poslední položkou ImGui je buňka (lze navázat bublinou).
+ */
+static void io_cell_hex_byte ( const char *id, unsigned value, unsigned col_token )
+{
+    const ImVec2 pos = ImGui::GetCursorScreenPos ( );
+    (void) ui_tool_cell_text ( id, NULL, UI_COL_TEXT, true, false, NULL );
+    char num[8];
+    snprintf ( num, sizeof ( num ), "%02X", value & 0xFFu );
+    UiMonoFontScope mono;
+    const float fs = ImGui::GetFontSize ( );
+    const float y = floorf ( pos.y + ( ui_px ( UI_TOOL_ROW_H ) - fs ) * 0.5f );
+    const float prefix_w = ImGui::CalcTextSize ( "0x", NULL, false ).x;
+    ImDrawList *dl = ImGui::GetWindowDrawList ( );
+    dl->AddText ( ImVec2 ( pos.x, y ), ui_col ( col_token == UI_COL_TEXT_DISABLED ? UI_COL_TEXT_DISABLED : UI_COL_TEXT_SECONDARY ), "0x" );
+    dl->AddText ( ImVec2 ( pos.x + prefix_w, y ), ui_col ( col_token ), num );
+}
+
+
+/**
+ * @brief Řádek portu tabulky Overview.
+ *
+ * Sloupce: Address (klik rozbalí rozpis bitů, pravý klik otevře nabídku),
+ * Name, Value, Bits, R/W, Activity, Rec. Port s aktivitou nad prahem má
+ * zelený text, nad prahem "horký" navíc červený podklad; změněná hodnota
+ * a její bity jsou jantarové. Při vypnutém sledování (g_io_window_tracking_active
+ * == 0) ukazuje sloupec Activity "--" a řádek barvy aktivity nemá.
+ *
+ * Vedlejší efekty: mění g_io_ui.expanded, masku zaznamenávaných portů
+ * g_io_history_record_enabled[] (přímý zápis bajtu, který emu vlákno čte)
+ * a přes nabídku totéž co io_ov_port_menu().
+ *
+ * @param cat   Index položky katalogu.
+ * @param first true = první vykreslený řádek portu (značky pro testy).
+ * @pre Uvnitř otevřené tabulky Overview; s_ov.live[cat] je z tohoto snímku.
+ */
+static void io_ov_port_row ( int cat, bool first )
+{
+    const st_IO_PORT_DESC *port = io_catalog_at ( (size_t) cat );
+    if ( !port ) {
+        ui_tool_table_row ( false );
+        return;
+    }
+    const st_IO_LIVE &live = s_ov.live[(size_t) cat];
+    const bool tracking = ( g_io_window_tracking_active != 0 );
+    const uint32_t hps = io_port_hits_per_sec ( port );
+    uint32_t active_from = (uint32_t) g_io_ui.heat_text_active_threshold;
+    if ( active_from == 0 ) active_from = 1;
+    /* bez sledování čítače stojí na posledních hodnotách: sloupec Activity ukazuje "--" a řádek barvy aktivity nemá */
+    const bool active = tracking && hps >= active_from;
+    const bool hot = tracking && hps >= (uint32_t) g_io_ui.heat_bg_hot_threshold;
+    if ( active ) s_test_rows_active++;
+    if ( hot ) s_test_rows_hot++;
+    const bool jumped = ( g_io_ui.jump_highlight_cat == cat && ImGui::GetTime ( ) < g_io_ui.jump_highlight_until );
+    const unsigned text_col = active ? UI_COL_GREEN_TEXT : UI_COL_TEXT;
+    const float row_h = ui_px ( UI_TOOL_ROW_H );
+
+    ui_tool_table_row ( jumped );
+    if ( hot && !jumped ) {
+        ImGui::TableSetBgColor ( ImGuiTableBgTarget_RowBg0,
+                                 ( ui_col ( UI_COL_RED ) & ~IM_COL32_A_MASK ) | ( (ImU32) IO_HOT_BG_ALPHA << IM_COL32_A_SHIFT ) );
+    }
+    ImGui::PushID ( cat );
+    ImDrawList *dl = ImGui::GetWindowDrawList ( );
+
+    /* Address: položka přes buňku nese rozbalení a kontextovou nabídku */
+    {
+        const bool has_details = io_port_has_details ( port );
+        const bool open = has_details && g_io_ui.expanded[(size_t) cat];
+        const ImVec2 pos = ImGui::GetCursorScreenPos ( );
+        ImGui::PushStyleColor ( ImGuiCol_Header, ImVec4 ( 0.0f, 0.0f, 0.0f, 0.0f ) );
+        if ( ImGui::Selectable ( "##addr", false, ImGuiSelectableFlags_AllowOverlap, ImVec2 ( 0.0f, row_h ) ) && has_details ) {
+            g_io_ui.expanded[(size_t) cat] = open ? 0 : 1;
+        }
+        ImGui::PopStyleColor ( );
+        if ( first ) ui_test_mark ( "io.port_first" );
+        if ( io_addr_is_cf_family ( port->addr ) ) {
+            ui_tooltip ( _("16-bit CRTC family port. Bus addr is 0x<RR>CF (Z80 OUT (C),A pattern with B=register index, C=0xCF). "
+                           "MZ notation 0xCF<RR> is human-readable display.") );
+        }
+        if ( ImGui::BeginPopupContextItem ( "##iorq_ctx" ) ) {
+            io_ov_port_menu ( port, first );
+            ImGui::EndPopup ( );
+        }
+        const float is = ui_px ( UI_ICON_SIZE );
+        if ( has_details ) {
+            const ImVec2 ip ( pos.x, floorf ( pos.y + ( row_h - is ) * 0.5f ) );
+            if ( !ui_draw_icon ( dl, ip, is, open ? ICON_LC_CHEVRON_DOWN : ICON_LC_CHEVRON_RIGHT, ui_col ( UI_COL_TEXT_SECONDARY ) ) ) {
+                dl->AddText ( ip, ui_col ( UI_COL_TEXT_SECONDARY ), open ? "-" : "+" );
+            }
+        }
+        char digits[8];
+        io_format_addr_digits ( port->addr, digits, sizeof ( digits ) );
+        UiMonoFontScope mono;
+        const float fs = ImGui::GetFontSize ( );
+        const float tx = pos.x + is + ui_px ( IO_ICON_GAP );
+        const float ty = floorf ( pos.y + ( row_h - fs ) * 0.5f );
+        dl->AddText ( ImVec2 ( tx, ty ), ui_col ( UI_COL_TEXT_SECONDARY ), "0x" );
+        dl->AddText ( ImVec2 ( tx + ImGui::CalcTextSize ( "0x", NULL, false ).x, ty ), ui_col ( text_col ), digits );
+    }
+
+    /* Name */
+    ImGui::TableSetColumnIndex ( 1 );
+    (void) ui_tool_cell_text ( "##name", port->name, text_col, false, false, NULL );
+    /* dlouhý název portu je anglický text katalogu jádra; překládá se až tady (io_catalog_msgids.h) */
+    if ( port->long_name && port->long_name[0] ) ui_tooltip ( io_catalog_tr ( port->long_name ) );
+
+    /* Value */
+    ImGui::TableSetColumnIndex ( 2 );
+    if ( live.have ) {
+        const unsigned col = live.stale ? UI_COL_TEXT_DISABLED : ( live.changed ? UI_COL_AMBER : text_col );
+        io_cell_hex_byte ( "##value", live.value, col );
+        if ( live.cached ) {
+            char tip[96];
+            snprintf ( tip, sizeof ( tip ), _("Last cached value %u frames ago"), (unsigned) live.age );
+            ui_tooltip ( tip );
+        }
+    } else {
+        (void) ui_tool_cell_text ( "##value", "??", UI_COL_TEXT_DISABLED, true, false, NULL );
+        ui_tooltip ( _("No data captured (port has no mirror and no IORQ event yet)") );
+    }
+
+    /* Bits */
+    ImGui::TableSetColumnIndex ( 3 );
+    if ( live.have ) {
+        ImGui::SetCursorPosY ( ImGui::GetCursorPosY ( ) + floorf ( ( row_h - ImGui::GetFontSize ( ) ) * 0.5f ) );
+        if ( live.stale ) ImGui::PushStyleVar ( ImGuiStyleVar_Alpha, ImGui::GetStyle ( ).Alpha * 0.5f );
+        ui_bit_cells ( live.value, 8, NULL, live.changed ? (uint64_t) live.mask : 0 );
+        if ( live.stale ) ImGui::PopStyleVar ( );
+    } else {
+        (void) ui_tool_cell_text ( "##bits", "--------", UI_COL_TEXT_DISABLED, true, false, NULL );
+    }
+
+    /* R/W */
+    ImGui::TableSetColumnIndex ( 4 );
+    (void) ui_tool_cell_text ( "##dir", io_window_dir_str ( port->direction ), active ? UI_COL_GREEN_TEXT : UI_COL_TEXT_SECONDARY, false,
+                               false, NULL );
+
+    /* Activity */
+    ImGui::TableSetColumnIndex ( 5 );
+    if ( tracking ) {
+        char act[24];
+        snprintf ( act, sizeof ( act ), "%u/s", (unsigned) hps );
+        (void) ui_tool_cell_text ( "##act", act, active ? UI_COL_GREEN_TEXT : UI_COL_TEXT_SECONDARY, true, true, NULL );
+        ui_tooltip ( _("Hits per second over last 1s window (50 buckets)") );
+    } else {
+        (void) ui_tool_cell_text ( "##act", "--", UI_COL_TEXT_DISABLED, true, true, NULL );
+        ui_tooltip ( _("Tracking disabled (panel closed or toggled off)") );
+    }
+
+    /* Rec: zaznamenávat přístupy na port do historie; index masky je dolní bajt adresy */
+    ImGui::TableSetColumnIndex ( 6 );
+    if ( io_addr_is_mmio ( port->addr ) ) {
+        bool always = true;
+        ImGui::BeginDisabled ( true );
+        (void) ui_checkbox ( "##io_rec", &always );
+        ImGui::EndDisabled ( );
+        io_tooltip_disabled ( _("MMIO events (0xE000-0xE008) are always recorded (per-port filter applies to 8-bit IORQ space only)") );
+    } else {
+        const uint8_t lb = (uint8_t) ( port->addr & 0xFF );
+        bool rec = ( g_io_history_record_enabled[lb] != 0 );
+        if ( ui_checkbox ( "##io_rec", &rec ) ) {
+            /* zápis jednoho bajtu, emu vlákno ho čte při každém přístupu na port */
+            g_io_history_record_enabled[lb] = rec ? 1u : 0u;
+        }
+        if ( first ) ui_test_mark ( "io.rec_first" );
+        ui_tooltip ( _("Record IORQ events for this port into History ring buffer. Uncheck to skip high-frequency ports and preserve "
+                       "ring capacity for events of interest.") );
+    }
+    ImGui::PopID ( );
+}
+
+
+/**
+ * @brief Tabulka portů záložky Overview (pravá část těla).
+ *
+ * Kreslí jen viditelné řádky modelu s_ov (ImGuiListClipper; všechny řádky
+ * mají výšku UI_TOOL_ROW_H) a vyřídí posun na port po skoku z jiného okna.
+ *
+ * @pre s_ov.rows není prázdný.
+ */
+static void io_ov_render_table ( void )
+{
+    if ( !ui_tool_table_begin ( "##io_ports", 7, ImGuiTableFlags_None ) ) return;
+    const float addr_w = ui_px ( UI_ICON_SIZE ) + ui_px ( IO_ICON_GAP ) + io_column_width ( _("Address"), "0xCF01", true );
+    const float bits_w = ceilf ( ui_px ( UI_BIT_CELL ) * 8.0f + ui_px ( UI_BIT_CELL_GAP ) * 7.0f );
+    const float bits_head = io_column_width ( _("Bits"), NULL, false );
+    io_setup_column ( _("Address"), "io_col_addr", ImGuiTableColumnFlags_WidthFixed, addr_w );
+    io_setup_column ( _("Name"), "io_col_name", ImGuiTableColumnFlags_WidthStretch, 1.0f );
+    io_setup_column ( _("Value"), "io_col_value", ImGuiTableColumnFlags_WidthFixed, io_column_width ( _("Value"), "0x00", true ) );
+    io_setup_column ( _("Bits"), "io_col_bits", ImGuiTableColumnFlags_WidthFixed, bits_w > bits_head ? bits_w : bits_head );
+    io_setup_column ( "R/W", "io_col_dir", ImGuiTableColumnFlags_WidthFixed, io_column_width ( "R/W", "R/W", false ) );
+    io_setup_column ( _("Activity"), "io_col_act", ImGuiTableColumnFlags_WidthFixed, io_column_width ( _("Activity"), "000000/s", true ) );
+    io_setup_column ( _("Rec"), "io_col_rec", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoResize,
+                      fmaxf ( ui_px ( UI_CONTROL_H ), io_column_width ( _("Rec"), NULL, false ) ) );
+    ui_tool_table_headers ( );
+
+    const float row_h = ui_px ( UI_TOOL_ROW_H );
+    ImGuiListClipper clip;
+    clip.Begin ( (int) s_ov.rows.size ( ), row_h );
+    bool first = true;
+    while ( clip.Step ( ) ) {
+        for ( int r = clip.DisplayStart; r < clip.DisplayEnd; r++ ) {
+            const st_IO_OV_ROW &row = s_ov.rows[(size_t) r];
+            if ( row.kind == IO_OV_SECTION ) {
+                io_ov_section_row ( row.section );
+            } else if ( row.kind == IO_OV_PORT ) {
+                io_ov_port_row ( row.cat, first );
+                first = false;
+            } else {
+                io_ov_detail_row ( row );
+            }
+        }
+    }
+    if ( s_ov.jump_row >= 0 ) {
+        /* řádek doprostřed plochy pod zamrzlým záhlavím */
+        float y = ( (float) s_ov.jump_row + 0.5f ) * row_h - ( ImGui::GetWindowHeight ( ) - row_h ) * 0.5f;
+        if ( y < 0.0f ) y = 0.0f;
+        ImGui::SetScrollY ( y );
+        g_io_ui.jump_port = -1;
+    }
+    ui_tool_table_end ( );
+}
+
+
+/**
+ * @brief Záložka Overview: lišta, seznam zařízení a tabulka portů.
+ *
+ * Lišta: filtr s počtem "zobrazeno / celkem", přepínač Track, vpravo Reset
+ * Activity. Seznam zařízení: "All" a sekce, které mají na sestavě aspoň
+ * jeden port; počet u zařízení je počet portů, které prošly filtrem.
+ * S neprázdným filtrem seznam ukazuje jen zařízení s aspoň jednou shodou;
+ * vybrané zařízení v něm zůstává i s počtem 0, aby výběr neskákal.
+ *
+ * Vedlejší efekty: sestaví model s_ov (io_ov_build()), mění filtr, výběr
+ * zařízení a přepínač Track, posílá příkaz nulování čítačů aktivity.
+ */
+static void io_render_overview_tab ( void )
+{
+    io_ov_build ( );
+    s_test_rows_active = 0;
+    s_test_rows_hot = 0;
+
+    ui_toolbar_begin ( "io_ov_toolbar" );
+    (void) ui_filter_field ( "io_filter", g_io_ui.filter, (int) sizeof ( g_io_ui.filter ), _("Filter by name, address or direction"),
+                             s_ov.match, s_ov.total, IO_FILTER_W );
+    ui_test_mark ( "io.filter" );
+    ui_tooltip ( _("Filter visible ports (case-insensitive substring match on name, address hex, or direction r/w/rw).") );
+    io_toolbar_track ( "io.track" );
+    ui_toolbar_right ( );
+    if ( ui_toolbar_button ( _L("Reset Activity##io_reset_act"), ICON_LC_ROTATE_CCW, true, _("Clear the activity counters of all ports.") ) ) {
+        /* čítače plní emu vlákno, nuluje je tedy ono */
+        (void) dbg_ui_io_activity_reset_all ( );
+    }
+    ui_test_mark ( "io.reset" );
+    ui_toolbar_end ( );
+    if ( g_io_ui.filter_clear_frames > 0 ) {
+        /* skok na port zrušil filtr, který port skrýval (io_ov_build()) */
+        g_io_ui.filter[0] = '\0';
+        g_io_ui.filter_clear_frames--;
+    }
+
+    static const char *const dev_marks[] = { "io.dev0", "io.dev1", "io.dev2", "io.dev3" };
+    if ( ui_group_panel_begin ( "##io_devices", IO_DEVICES_W ) ) {
+        ui_group_panel_caption ( _("Device") );
+        if ( ui_group_panel_row ( "##dev_all", _("All"), s_ov.match, g_io_ui.device == IO_DEVICE_ALL, 0, NULL, NULL ) ) {
+            g_io_ui.device = IO_DEVICE_ALL;
+        }
+        ui_test_mark ( "io.dev_all" );
+        int shown = 0;
+        const bool filtered = ( g_io_ui.filter[0] != '\0' );
+        for ( int s = 0; s < IO_SECTION_SLOTS; s++ ) {
+            if ( s_ov.sec_total[s] == 0 ) continue;
+            /* s filtrem jen zařízení se shodou; vybrané zůstává i s počtem 0, aby výběr neskákal */
+            if ( filtered &&s_ov.sec_match[s] == 0 && g_io_ui.device != s ) continue;
+            char row_id[32];
+            snprintf ( row_id, sizeof ( row_id ), "##dev_%s", s < g_sections_count ? g_sections[s].id : "other" );
+            if ( ui_group_panel_row ( row_id, io_section_name ( s ), s_ov.sec_match[s], g_io_ui.device == s, 0, NULL, NULL ) ) {
+                g_io_ui.device = s;
+            }
+            if ( shown < (int) ( sizeof ( dev_marks ) / sizeof ( dev_marks[0] ) ) ) ui_test_mark ( dev_marks[shown] );
+            shown++;
+        }
+        s_test_devices_shown = shown;
+    }
+    ui_group_panel_end ( );
+
+    ImGui::SameLine ( 0.0f, 0.0f );
+    if ( ImGui::BeginChild ( "##io_ports_pane", ImVec2 ( 0.0f, 0.0f ) ) ) {
+        if ( s_ov.rows.empty ( ) ) {
+            /* bez řádků je tabulka jen tehdy, když porty skryl filtr (katalog sestavy prázdný není) */
+            if ( g_io_ui.filter[0] ) {
+                const char *title = ( g_io_ui.device == IO_DEVICE_ALL || s_ov.match == 0 ) ? _("No ports match the filter.")
+                                                                                             : _("No ports of this device match the filter.");
+                if ( ui_empty_state_ex ( ICON_LC_SEARCH, title, NULL, _L("Clear Filter##io_empty_clear"), NULL ) ) g_io_ui.filter[0] = '\0';
+                ui_test_mark ( "io.empty_action" );
+            }
+            g_io_ui.jump_port = -1;
+        } else {
+            io_ov_render_table ( );
+        }
+    }
+    ImGui::EndChild ( );
+}
+
+
+/* ========================================================================= */
+/*  History: jména a popisy událostí                                         */
 /* ========================================================================= */
 
 /**
@@ -1603,278 +1773,44 @@ static const char* io_history_describe ( uint16_t port, uint8_t value,
 }
 
 
+/* ========================================================================= */
+/*  History: ring, filtr a seznam viditelných událostí                       */
+/* ========================================================================= */
+
 /**
- * @brief Format adresy portu pro History tab (= MZ notace).
+ * @brief Seznam událostí historie, které prošly filtrem.
  *
- * 0xCF<RR> z bus addr (= port & 0xFF == 0xCF + port >> 8 in 1..7) zobrazí
- * jako "0xCF01" (= MZ konvence). Ostatní 8-bit jako "0xCC".
+ * Tabulka History i počet v poli filtru berou řádky odsud; ring se kvůli
+ * nim neprochází. Seznam se každý snímek záložky jen doplní o nové události
+ * a zepředu zkrátí o ty, které z ringu vypadly. Celý se přepočítá, když se
+ * změní filtr nebo když pořadová čísla začnou znovu (vyprázdnění ringu,
+ * změna kapacity).
  *
- * @param port  16-bit BC IORQ addr.
- * @param out   Cilovy buffer (min 8 chars).
- * @param sz    Velikost out bufferu.
+ * Invarianty: `rows` je vzestupný seznam seq událostí ringu, které filtrem
+ * prošly; `done_seq` je první seq, které ještě filtrem neprošlo.
  */
-static void io_history_format_port ( uint16_t port, char *out, size_t sz )
-{
-    uint8_t low = (uint8_t)( port & 0xFF );
-    uint8_t high = (uint8_t)( port >> 8 );
-    if ( low == 0xCF && high >= 0x01 && high <= 0x07 ) {
-        /* MZ notace = 0xCF<RR> */
-        snprintf ( out, sz, "0xCF%02X", (unsigned) high );
-    } else {
-        snprintf ( out, sz, "0x%02X", (unsigned) low );
-    }
-}
+struct st_IO_HIST_VIEW {
+    st_EVW_SEQ_LIST rows; /**< viditelné události */
+    bool valid;           /**< seznam odpovídá současnému číslování a filtru `filter_gen` */
+    uint64_t done_seq;    /**< seq, po které je ring zpracovaný */
+    unsigned filter_gen;  /**< g_io_ui.hf_gen při sestavení */
+};
 
-
-/**
- * @brief Render detail panelu pro vybraný event.
- *
- * V1.5 fix #7: Panel je v fixed-height BeginChild s vlastnim scrollbar
- * pro pripad, ze obsah presahne (= delsi descriptions). Multiline format
- * misto jedne dlouhe BulletText radky. NULL event = "(no selection)"
- * placeholder.
- *
- * V1.5.D fix #1: pridan horizontal splitter mezi tabulkou a detail
- * panelem. User muze drag splitter vertikalne pro resize. Vyska persist
- * v g_io_ui.detail_panel_height (60..400 px). Default 160 px (= 5 radku
- * + padding) pro pohodlne zobrazeni Cycle pole pridaneho v fix #3.
- *
- * @param e  Event nebo NULL (= nic nezobrazí).
- */
-static void io_history_render_selected_detail ( const st_IO_HISTORY_EVENT *e )
-{
-    ImGui::Separator ( );
-
-    /* V1.5.D fix #1: drag splitter pro resize panelu. ImGui nema native
-     * splitter widget, implementujeme pres tenky Button + IsItemActive
-     * + MouseDelta.y. Vertical drag posouva detail_panel_height. */
-    {
-        ImGui::PushStyleColor ( ImGuiCol_Button,
-                                  ImVec4 ( 0.30f, 0.30f, 0.32f, 1.0f ) );
-        ImGui::PushStyleColor ( ImGuiCol_ButtonHovered,
-                                  ImVec4 ( 0.45f, 0.45f, 0.50f, 1.0f ) );
-        ImGui::PushStyleColor ( ImGuiCol_ButtonActive,
-                                  ImVec4 ( 0.55f, 0.55f, 0.60f, 1.0f ) );
-        ImGui::Button ( "##io_hist_splitter", ImVec2 ( -1.0f, 4.0f ) );
-        ImGui::PopStyleColor ( 3 );
-
-        if ( ImGui::IsItemActive ( ) ) {
-            float dy = ImGui::GetIO ( ).MouseDelta.y;
-            int nh = g_io_ui.detail_panel_height - (int) dy;
-            if ( nh < 60 )  nh = 60;
-            if ( nh > 400 ) nh = 400;
-            g_io_ui.detail_panel_height = nh;
-        }
-        if ( ImGui::IsItemHovered ( ) || ImGui::IsItemActive ( ) ) {
-            ImGui::SetMouseCursor ( ImGuiMouseCursor_ResizeNS );
-        }
-    }
-
-    /* Dynamic-height child s vlastni scroll - panel uz nikdy ne-prelije
-     * hlavni window. Vyska z g_io_ui.detail_panel_height (60..400 px). */
-    int dh = g_io_ui.detail_panel_height;
-    if ( dh < 60 )  dh = 60;
-    if ( dh > 400 ) dh = 400;
-    if ( !ImGui::BeginChild ( "##io_hist_sel_detail",
-                               ImVec2 ( 0.0f, (float) dh ),
-                               false,
-                               ImGuiWindowFlags_NoSavedSettings ) ) {
-        ImGui::EndChild ( );
-        return;
-    }
-
-    if ( !e ) {
-        ImGui::TextDisabled ( "%s", _( "(no selection)" ) );
-        ImGui::TextDisabled ( "%s", _( "Click a row to see details" ) );
-        ImGui::EndChild ( );
-        return;
-    }
-
-    bool is_in  = ( ( e->flags & IO_HISTORY_FLAG_READ ) != 0 );
-    bool is_mem = ( ( e->flags & IO_HISTORY_FLAG_MEMORY ) != 0 );
-    const char *pname = io_history_lookup_port_name ( e->port, is_in, is_mem );
-    const char *descr = io_history_describe ( e->port, e->value, is_in, is_mem );
-    char addr_str[ 16 ];
-    io_history_format_port ( e->port, addr_str, sizeof ( addr_str ) );
-
-    ImGui::Text ( "%s", _( "Selected event:" ) );
-    /* V1.5 fix #7: multiline format - kazdy klic na vlastnim radku misto
-     * jedne dlouhe BulletText, ktera se v uzkem okne orezavala.
-     * V1.5.D fix #3: Cycle pridan na prvni radek.
-     *
-     * disasm-upgrade: PC value je interaktivni widget (focus to disasm,
-     * RMB popup s "Focus to..." submenu, Add to bookmarks, Add breakpoint).
-     * Z toho duvodu se prvni radek nerendruje jako jeden BulletText, ale
-     * jako sekvence Bullet + Text + SameLine + tlacitko PC. */
-    ImGui::Bullet ( );
-    /* AlignTextToFramePadding aby textovy obsah radku fluiy zarovnal
-     * s tlacitkem PC (= jinak by text seděl výše než button glyph). */
-    ImGui::AlignTextToFramePadding ( );
-    ImGui::Text ( "Frame: %u  Scanline: %u  px: %u  Cycle: %u  ",
-                   (unsigned) e->frame,
-                   (unsigned) e->scanline,
-                   (unsigned) e->px,
-                   (unsigned) e->cpu_cycle );
-    ImGui::SameLine ( 0.0f, 0.0f );
-    ImGui::TextUnformatted ( "PC:" );
-    ImGui::SameLine ( );
-
-    /* Klikatelny PC jako tlacitko. LMB -> dbg_disasm_show_in_slot(0);
-     * RMB -> trigger popup mimo widget scope (popup ID nesmi zaviset
-     * na widget stacku). Tooltip popis dual chovani. */
-    {
-        char pc_btn[ 24 ];
-        snprintf ( pc_btn, sizeof ( pc_btn ), "0x%04X###io_pc_btn",
-                   (unsigned) e->pc );
-        if ( ImGui::SmallButton ( pc_btn ) ) {
-            dbg_disasm_show_in_slot ( 0, e->pc );
-        }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                _( "Focus to primary disassembly. "
-                   "Right-click for additional actions." ) );
-        }
-        if ( ImGui::IsItemClicked ( ImGuiMouseButton_Right ) ) {
-            g_io_ui.pc_popup_open = true;
-            g_io_ui.pc_popup_addr = e->pc;
-        }
-    }
-
-    /* V1.5.F fix: rozlisit IORQ vs MMIO event v detail panelu.
-     * IORQ: "Port: 0xCE  Type: IN/OUT"
-     * MMIO: "Addr: 0xE001 Type: MR/MW" (Port nedava smysl - neni IORQ adresa). */
-    if ( is_mem ) {
-        ImGui::BulletText ( "Addr: 0x%04X  Type: %s  Value: 0x%02X",
-                             (unsigned) e->port,
-                             is_in ? "MR" : "MW",
-                             (unsigned) e->value );
-    } else {
-        ImGui::BulletText ( "Port: %s  Type: %s  Value: 0x%02X",
-                             addr_str,
-                             is_in ? "IN" : "OUT",
-                             (unsigned) e->value );
-    }
-    ImGui::BulletText ( "Description: %s",
-                         descr ? descr : ( pname ? pname : "(unknown)" ) );
-
-    /* === RMB popup pro klikatelne PC ===
-     * OpenPopup volame az tady mimo SameLine retezec a hover scope, aby
-     * popup ID nezavislelo na widget stacku (= stejny pattern jako
-     * bm_window rmb_popup_open flag). Popup nabizi:
-     *   - Focus to ... ▶ (5x slot disasm #1..#5)
-     *   - Add to bookmarks
-     *   - Add breakpoint (PC_EXEC)
-     */
-    if ( g_io_ui.pc_popup_open ) {
-        ImGui::OpenPopup ( "io_pc_popup" );
-        g_io_ui.pc_popup_open = false;
-    }
-    if ( ImGui::BeginPopup ( "io_pc_popup" ) ) {
-        uint16_t addr = g_io_ui.pc_popup_addr;
-
-        if ( ImGui::BeginMenu ( _L ( "Focus to..." ) ) ) {
-            for ( int slot = 0; slot < 5; slot++ ) {
-                char buf[ 64 ];
-                snprintf ( buf, sizeof ( buf ),
-                           "Disassembly #%d###io_pc_show_%d",
-                           slot + 1, slot );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    dbg_disasm_show_in_slot ( slot, addr );
-                }
-            }
-            ImGui::EndMenu ( );
-        }
-
-        ImGui::Separator ( );
-
-        /* Add to bookmarks - kopiruje 1:1 vzor z dbg_disassembled.cpp
-         * (= symbol jmeno pokud existuje, jinak hex literal #XXXX;
-         * comment empty - user doplni v Bookmarks okne; po pridani
-         * okno otevreme = visual feedback). */
-        if ( ImGui::MenuItem ( _L ( "Add to bookmarks" ) ) ) {
-            const st_SYMBOL *sym = sym_db_lookup_by_addr ( addr, 0 );
-            char input_buf[ 64 ];
-            if ( sym && sym->name && sym->name[ 0 ] ) {
-                snprintf ( input_buf, sizeof ( input_buf ),
-                           "%s", sym->name );
-            } else {
-                snprintf ( input_buf, sizeof ( input_buf ),
-                           "#%04X", (unsigned) addr );
-            }
-            bookmarks_add ( input_buf, "" );
-            g_gui->showBookmarksWindow = true;
-        }
-
-        /* Add breakpoint - PC_EXEC fixed addr. Pokud BP na adrese uz
-         * existuje, dbg_ui_bp_add stejne zavola CMD_BP_ADD a vznikne
-         * druhy/N-ty BP; chovani identicke jako "Set Breakpoint" v
-         * dbg_disassembled.cpp (= zadna deduplikace na UI vrstve, BP
-         * core to pripousti). User-facing edge case je akceptovany. */
-        if ( ImGui::MenuItem ( _L ( "Add breakpoint" ) ) ) {
-            dbg_ui_bp_add ( addr, NULL );
-            dbg_refresh_request ( );
-        }
-
-        ImGui::EndPopup ( );
-    }
-
-    ImGui::EndChild ( );
-}
-
+/** @brief Obraz ringu historie z tohoto snímku okna. */
+static st_IOW_RING_SNAP s_snap = { NULL, 0, 0, 0, false };
+/** @brief Poloha ringu historie v pořadových číslech. */
+static st_IOW_RING_POS s_pos = {};
+/** @brief Seznam viditelných událostí historie. */
+static st_IO_HIST_VIEW s_hview = {};
 
 /**
- * @brief Append token do history filter bufferu se separátorem.
- *
- * Pokud je `g_io_ui.history_filter` prázdný, zapíše jen samotný formátovaný
- * token. Jinak nejprve prefixuje separátorem (`" "` pro AND chain, `" | "`
- * pro OR chain), pak naformátovaný token. Truncate-safe (snprintf clamp);
- * pokud by append nepřežil v buffer kapacitě, funkce mlčky neudělá nic
- * (= quick-action je silent fail, uživatel vidí že se filter nezměnil
- * a může napsat ručně).
- *
- * Helper extrahovaný z 18× duplikovaného snprintf+strlen patternu v
- * `Add AND:` / `Add OR:` quick-action menu položkách (V1.7+ položka 5.2
- * v CHECKLIST.md, debugger-fixes-5).
- *
- * @param sep        Separátor mezi current bufferem a tokenem (`" "` nebo `" | "`).
- * @param token_fmt  printf-style formát tokenu (např. `"port:%02X"`).
- */
-static void io_history_filter_append ( const char *sep,
-                                       const char *token_fmt, ... )
-{
-    size_t cur = strlen ( g_io_ui.history_filter );
-    size_t avail = sizeof ( g_io_ui.history_filter ) - cur;
-    if ( avail == 0 ) return;
-    char *p = g_io_ui.history_filter + cur;
-    if ( cur > 0 ) {
-        int n = snprintf ( p, avail, "%s", sep );
-        if ( n < 0 || (size_t) n >= avail ) return;
-        p += n;
-        avail -= (size_t) n;
-    }
-    va_list ap;
-    va_start ( ap, token_fmt );
-    vsnprintf ( p, avail, token_fmt, ap );
-    va_end ( ap );
-}
-
-
-/**
- * @brief File-scope History tab filter (lazy init, free přes atexit).
- *
- * Single instance per proces - History tab renderer je volaný z hlavního
- * vlákna a okno existuje nejvýše v jedné kopii. Lazy init při prvním
- * render_history_tab volání; uvolnění registrované přes atexit aby
- * valgrind nehlásil reachable block (V1.7+ položka 5.3 v CHECKLIST.md).
+ * @brief Rozebraný filtr historie (jeden na proces; vzniká při prvním použití, ruší ho atexit).
  */
 static st_IO_HISTORY_FILTER *s_io_history_filter = NULL;
 
 
 /**
- * @brief atexit callback - uvolní s_io_history_filter pokud byl alokován.
- *
- * Registruje se jednou při první lazy-init v io_window_render_history_tab().
- * Idempotentní (NULL check), volání po free znova nic neudělá.
+ * @brief Zruší filtr historie při ukončení programu (zaregistrováno přes atexit()).
  */
 static void io_window_history_filter_cleanup ( void )
 {
@@ -1886,51 +1822,729 @@ static void io_window_history_filter_cleanup ( void )
 
 
 /**
- * @brief Render History tab - plná 7-sloupcová tabulka events.
+ * @brief Rozebere výraz filtru historie, pokud se jeho text od posledního rozboru změnil.
  *
- * Layout:
- *   Sticky header: filter input + counter + Latest button
- *   Tabulka: Frame, Cycle, Type, Port, Value, PC, Direction
- *   Detail panel: vybraný event s lookup name z io_catalog
+ * Text mění pole filtru, položky kontextové nabídky řádku i "Show in
+ * History tab"; proto se neporovnává příznak změny, ale text sám.
  *
- * Filter syntax (Fáze 3.2/3.3): "port:CE", "pc:4042", "frame:>100",
- * "in"/"out", plain text = name match.
- *
- * Auto-follow: při g_io_ui.auto_follow == true scrolluje na poslední
- * řádek. User scroll up = automaticky disable; tlačítko [Latest] re-enable.
- *
- * Click row = highlight + detail panel pod tabulkou (= žádný goto disasm
- * v V1.5, viz Michalovo rozhodnutí #2).
+ * @post g_io_ui.hf_ok, hf_err a hf_uses_name odpovídají textu
+ *       g_io_ui.history_filter; při změně textu se zvýší g_io_ui.hf_gen.
  */
-static void io_window_render_history_tab ( void )
+static void io_hist_reparse_if_changed ( void )
 {
-    /* === Parse filter syntax (Fáze 3.3) ===
-     *
-     * V1.5.F (boolean-expr refactor Fáze 1): filter je nyní opaque AST
-     * + arena alokovaný heap. Single static instance per okno (lazy init,
-     * lifetime aplikace - free přes atexit, viz s_io_history_filter +
-     * io_window_history_filter_cleanup). Arena se recykluje uvnitř
-     * parse() / reset(), takže žádný leak per-frame. */
     if ( !s_io_history_filter ) {
         s_io_history_filter = io_history_filter_new ( );
         atexit ( io_window_history_filter_cleanup );
     }
-    st_IO_HISTORY_FILTER *s_hf = s_io_history_filter;
-    char hf_err[ 80 ] = "";
-    bool hf_ok = ( s_hf != NULL )
-                 && io_history_filter_parse ( g_io_ui.history_filter, s_hf,
-                                               hf_err, sizeof ( hf_err ) );
-    bool hf_uses_name = io_history_filter_uses_name ( s_hf );
+    if ( g_io_ui.hf_valid && strcmp ( g_io_ui.history_filter, g_io_ui.history_filter_parsed ) == 0 ) return;
+    snprintf ( g_io_ui.history_filter_parsed, sizeof ( g_io_ui.history_filter_parsed ), "%s", g_io_ui.history_filter );
+    g_io_ui.hf_err[0] = '\0';
+    g_io_ui.hf_ok = ( s_io_history_filter != NULL )
+                    && io_history_filter_parse ( g_io_ui.history_filter, s_io_history_filter, g_io_ui.hf_err, sizeof ( g_io_ui.hf_err ) );
+    g_io_ui.hf_uses_name = g_io_ui.hf_ok && io_history_filter_uses_name ( s_io_history_filter );
+    g_io_ui.hf_valid = true;
+    g_io_ui.hf_gen++;
+}
 
-    /* === Sticky header (řádek 1: filter + counter + Latest) === */
-    ImGui::SetNextItemWidth ( 280.0f );
-    ImGui::InputTextWithHint ( "##io_hist_filter",
-        _( "Filter..." ),
-        g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ) );
-    /* Plný filter syntax na hover (= placeholder zkracen na minimum,
-     * fix #1). */
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
+
+/**
+ * @brief Událost historie podle pořadového čísla.
+ *
+ * @param seq Pořadové číslo podle s_pos.
+ * @return Událost v ringu (paměť vlastní ring), nebo NULL, když už v ringu není.
+ * @pre s_snap a s_pos jsou z tohoto snímku (io_hist_ring_update()).
+ */
+static const st_IO_HISTORY_EVENT *io_hist_event_by_seq ( uint64_t seq )
+{
+    const int64_t idx = evw_seq_to_index ( seq, s_pos.end_seq, s_pos.count );
+    return ( idx < 0 ) ? NULL : iow_ring_snap_event ( &s_snap, (size_t) idx );
+}
+
+
+/**
+ * @brief Přečte stav ringu historie a ověří výběr.
+ *
+ * Volá se jednou za snímek okna na obou záložkách (jinak by se po delším
+ * pobytu na záložce Overview nedalo navázat číslování). Výběr zanikne, když
+ * číslování začalo znovu, když vybraná událost z ringu vypadla, nebo když
+ * na jejím místě leží jiná událost.
+ *
+ * @post s_snap a s_pos odpovídají ringu v okamžiku volání.
+ *
+ * Vedlejší efekty: čte ring bez zámku (viz hlavička souboru).
+ */
+static void io_hist_ring_update ( void )
+{
+    s_snap = iow_ring_snap_read ( &g_io_history );
+    if ( iow_ring_pos_update ( &s_pos, &s_snap ) ) {
+        g_io_ui.selected_seq = EVW_SEQ_NONE;
+        g_io_ui.ctx_seq = EVW_SEQ_NONE;
+        s_hview.valid = false;
+        return;
+    }
+    if ( g_io_ui.selected_seq != EVW_SEQ_NONE
+         && !iow_event_same ( io_hist_event_by_seq ( g_io_ui.selected_seq ), &g_io_ui.selected_event ) ) {
+        g_io_ui.selected_seq = EVW_SEQ_NONE;
+    }
+}
+
+
+/* io_history_lookup_port_name() je definovaná výše; filtr se jménem ji volá pro každou novou událost. */
+
+/**
+ * @brief Doplní (nebo přepočítá) seznam viditelných událostí historie.
+ *
+ * Volá se jednou za snímek záložky History před kreslením.
+ *
+ * @pre io_hist_ring_update() už v tomto snímku proběhla.
+ * @post s_hview odpovídá obrazu s_snap a filtru g_io_ui.history_filter.
+ */
+static void io_hist_view_update ( void )
+{
+    io_hist_reparse_if_changed ( );
+    st_IO_HIST_VIEW &v = s_hview;
+    const uint64_t first_seq = s_pos.end_seq - s_pos.count;
+    uint64_t from;
+    if ( !v.valid || v.filter_gen != g_io_ui.hf_gen || v.done_seq > s_pos.end_seq ) {
+        v.rows.clear ( );
+        v.valid = true;
+        v.filter_gen = g_io_ui.hf_gen;
+        from = first_seq;
+    } else {
+        (void) v.rows.trim ( first_seq );
+        from = ( v.done_seq > first_seq ) ? v.done_seq : first_seq;
+    }
+    if ( g_io_ui.hf_ok ) {
+        for ( uint64_t seq = from; seq < s_pos.end_seq; seq++ ) {
+            const st_IO_HISTORY_EVENT *e = iow_ring_snap_event ( &s_snap, (size_t) ( seq - first_seq ) );
+            if ( !e ) continue;
+            const char *pname = NULL;
+            if ( g_io_ui.hf_uses_name ) {
+                pname = io_history_lookup_port_name ( e->port, ( e->flags & IO_HISTORY_FLAG_READ ) != 0,
+                                                      ( e->flags & IO_HISTORY_FLAG_MEMORY ) != 0 );
+            }
+            if ( io_history_filter_match ( s_io_history_filter, e, pname ) ) v.rows.push ( seq );
+        }
+    }
+    v.done_seq = s_pos.end_seq;
+}
+
+
+/**
+ * @brief Nahradí výraz filtru historie jedním tokenem.
+ * @param token Token jazyka filtru (např. "port:CE").
+ */
+static void io_hist_filter_set ( const char *token )
+{
+    snprintf ( g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ), "%s", token );
+}
+
+
+/**
+ * @brief Připojí token na konec výrazu filtru historie.
+ *
+ * Prázdný výraz se nahradí samotným tokenem, jinak se před token vloží
+ * oddělovač. Když se výsledek do bufferu nevejde, výraz se nezmění
+ * (uživatel vidí, že se filtr nezměnil, a může ho napsat ručně).
+ *
+ * @param sep   Oddělovač mezi dosavadním výrazem a tokenem (" " = AND, " | " = OR).
+ * @param token Token jazyka filtru.
+ */
+static void io_hist_filter_append ( const char *sep, const char *token )
+{
+    const size_t cur = strlen ( g_io_ui.history_filter );
+    const size_t need = cur + ( cur > 0 ? strlen ( sep ) : 0 ) + strlen ( token ) + 1;
+    if ( need > sizeof ( g_io_ui.history_filter ) ) return;
+    snprintf ( g_io_ui.history_filter + cur, sizeof ( g_io_ui.history_filter ) - cur, "%s%s", cur > 0 ? sep : "", token );
+}
+
+
+/* ========================================================================= */
+/*  History: kreslení                                                        */
+/* ========================================================================= */
+
+/**
+ * @brief Token barvy textu události podle jejího typu.
+ *
+ * IN zelená, OUT jantarová, MR modrá, MW červená (tokeny textových barev).
+ * Typ nese i text a šipka směru ve sloupci Type, barva je jen pomůcka.
+ *
+ * @param is_mem  true = přístup do paměti (MR, MW), false = IORQ (IN, OUT).
+ * @param is_read true = čtení (IN, MR).
+ * @return Token UI_COL_*.
+ */
+static unsigned io_hist_type_color ( bool is_mem, bool is_read )
+{
+    if ( is_mem ) return is_read ? UI_COL_ACCENT_TEXT : UI_COL_RED_TEXT;
+    return is_read ? UI_COL_GREEN_TEXT : UI_COL_AMBER;
+}
+
+
+/**
+ * @brief Text typu události.
+ * @param is_mem  true = přístup do paměti.
+ * @param is_read true = čtení.
+ * @return "IN", "OUT", "MR" nebo "MW" (slova jazyka filtru, nepřekládají se).
+ */
+static const char *io_hist_type_str ( bool is_mem, bool is_read )
+{
+    if ( is_mem ) return is_read ? "MR" : "MW";
+    return is_read ? "IN" : "OUT";
+}
+
+
+/**
+ * @brief Adresa portu události v zápisu katalogu.
+ *
+ * Událost IORQ nese celou adresu sběrnice; rodina 0xCF<RR> se zapisuje
+ * jako 0xCF<RR> (čtyři číslice), ostatní porty dolním bajtem. Událost MMIO
+ * nese adresu paměti.
+ *
+ * @param e           Událost.
+ * @param[out] digits Počet hex číslic zápisu (2 nebo 4).
+ * @return Adresa položky katalogu.
+ */
+static uint16_t io_hist_catalog_addr ( const st_IO_HISTORY_EVENT *e, int *digits )
+{
+    if ( e->flags & IO_HISTORY_FLAG_MEMORY ) {
+        *digits = 4;
+        return e->port;
+    }
+    const uint8_t low = (uint8_t) ( e->port & 0xFF );
+    const uint8_t high = (uint8_t) ( e->port >> 8 );
+    if ( low == 0xCF && high >= 0x01 && high <= 0x07 ) {
+        *digits = 4;
+        return (uint16_t) ( 0xCF00u | high );
+    }
+    *digits = 2;
+    return low;
+}
+
+
+/**
+ * @brief Text buňky řádku historie, svisle vystředěný na výšku řádku.
+ *
+ * @param text      Text.
+ * @param col_token Token barvy (UI_COL_*).
+ * @param mono      true = neproporcionálním písmem.
+ * @param right     true = zarovnat k pravé hraně buňky.
+ * @post Poslední položkou ImGui je text buňky.
+ */
+static void io_cell ( const char *text, unsigned col_token, bool mono, bool right )
+{
+    ImFont *font = mono ? ui_font_mono ( ) : NULL;
+    if ( font ) ImGui::PushFont ( font, 0.0f );
+    if ( right ) {
+        const float w = ImGui::CalcTextSize ( text ).x;
+        const float avail = ImGui::GetContentRegionAvail ( ).x;
+        if ( avail > w ) ImGui::SetCursorPosX ( ImGui::GetCursorPosX ( ) + avail - w );
+    }
+    ImGui::AlignTextToFramePadding ( );
+    ImGui::PushStyleColor ( ImGuiCol_Text, ui_col ( col_token ) );
+    ImGui::TextUnformatted ( text );
+    ImGui::PopStyleColor ( );
+    if ( font ) ImGui::PopFont ( );
+}
+
+
+/**
+ * @brief Buňka řádku historie s hex číslem: předpona "0x" vedlejší barvou a číslice danou barvou.
+ *
+ * @param value     Hodnota.
+ * @param digits    Počet číslic.
+ * @param col_token Token barvy číslic.
+ */
+static void io_cell_hex ( unsigned value, int digits, unsigned col_token )
+{
+    char num[16];
+    snprintf ( num, sizeof ( num ), "%0*X", digits, value );
+    io_cell ( "0x", UI_COL_TEXT_SECONDARY, true, false );
+    ImGui::SameLine ( 0.0f, 0.0f );
+    io_cell ( num, col_token, true, false );
+}
+
+
+/**
+ * @brief Tokeny jazyka filtru odvozené z jedné události (pro kontextovou nabídku řádku).
+ *
+ * Invariant: u události MMIO (`is_mem`) jsou `port` a `port16` prázdné,
+ * u události IORQ je prázdné `addr`.
+ */
+struct st_IO_HIST_TOKENS {
+    bool is_mem;     /**< událost MMIO */
+    char port[16];   /**< "port:CE" (dolní bajt adresy) */
+    char port16[20]; /**< "port16:12CE" (celá adresa sběrnice) */
+    char addr[16];   /**< "addr:E008" */
+    char pc[16];     /**< "pc:4042" */
+    char type[8];    /**< "in", "out", "mr" nebo "mw" */
+    char value[16];  /**< "value:42" */
+    char cycle[24];  /**< "cycle:123456" */
+};
+
+
+/**
+ * @brief Sestaví tokeny filtru pro událost.
+ * @param e      Událost.
+ * @param[out] t Tokeny.
+ */
+static void io_hist_tokens ( const st_IO_HISTORY_EVENT *e, st_IO_HIST_TOKENS *t )
+{
+    const bool is_read = ( e->flags & IO_HISTORY_FLAG_READ ) != 0;
+    memset ( t, 0, sizeof ( *t ) );
+    t->is_mem = ( e->flags & IO_HISTORY_FLAG_MEMORY ) != 0;
+    if ( t->is_mem ) {
+        snprintf ( t->addr, sizeof ( t->addr ), "addr:%04X", (unsigned) e->port );
+        snprintf ( t->type, sizeof ( t->type ), "%s", is_read ? "mr" : "mw" );
+    } else {
+        snprintf ( t->port, sizeof ( t->port ), "port:%02X", (unsigned) ( e->port & 0xFFu ) );
+        snprintf ( t->port16, sizeof ( t->port16 ), "port16:%04X", (unsigned) e->port );
+        snprintf ( t->type, sizeof ( t->type ), "%s", is_read ? "in" : "out" );
+    }
+    snprintf ( t->pc, sizeof ( t->pc ), "pc:%04X", (unsigned) e->pc );
+    snprintf ( t->value, sizeof ( t->value ), "value:%02X", (unsigned) e->value );
+    snprintf ( t->cycle, sizeof ( t->cycle ), "cycle:%u", (unsigned) e->cpu_cycle );
+}
+
+
+/**
+ * @brief Položka nabídky, jejíž popisek je token filtru (nepřekládá se), s volitelnou předponou.
+ *
+ * @param prefix Text před tokenem ("" nebo "AND ", "OR "); slova jazyka filtru.
+ * @param neg    true = token s negací ("!token").
+ * @param token  Token.
+ * @param id     Stálé ID položky (jedinečné v podnabídce).
+ * @param[out] out      Token včetně negace, jak se má vložit do filtru.
+ * @param      out_size Velikost bufferu @p out.
+ * @return true = položka byla zvolena.
+ * @pre Uvnitř otevřené nabídky.
+ */
+static bool io_hctx_item ( const char *prefix, bool neg, const char *token, const char *id, char *out, size_t out_size )
+{
+    snprintf ( out, out_size, "%s%s", neg ? "!" : "", token );
+    char label[96];
+    snprintf ( label, sizeof ( label ), "%s%s###%s%s", prefix, out, id, neg ? "_n" : "" );
+    return ImGui::MenuItem ( label );
+}
+
+
+/**
+ * @brief Obsah kontextové nabídky řádku historie.
+ *
+ * Podnabídky s tokeny odvozenými z události:
+ * - "Set Filter": nahradí výraz filtru (IORQ 12 položek: port, port16, pc,
+ *   typ, value, cycle a jejich negace; MMIO 10: addr místo port a port16);
+ * - "Add AND" a "Add OR": připojí token mezerou, resp. " | " (IORQ 8
+ *   položek: port, port16, pc, cycle a negace; MMIO 6: addr, pc, cycle);
+ * - "Add Group": uzavře dosavadní výraz do závorek a připojí token spojkou
+ *   "&" nebo "|" (8 položek: port nebo addr a pc, obojí s negací, pro AND
+ *   i OR);
+ * a položka "Show Port in Overview" (skok na port v záložce Overview).
+ * U události MMIO se tokeny port: a port16: nenabízejí v žádné podnabídce.
+ *
+ * Vedlejší efekty: přepisuje g_io_ui.history_filter; skok mění záložku,
+ * výběr zařízení a případně filtr záložky Overview.
+ *
+ * @param e Událost řádku; nesmí být NULL.
+ * @pre Uvnitř otevřeného popupu.
+ */
+static void io_hist_row_menu ( const st_IO_HISTORY_EVENT *e )
+{
+    st_IO_HIST_TOKENS t;
+    io_hist_tokens ( e, &t );
+    char tok[48];
+    /* tokeny, které identifikují místo přístupu: u IORQ port a port16, u MMIO addr */
+    const char *where[2] = { t.is_mem ? t.addr : t.port, t.is_mem ? NULL : t.port16 };
+
+    const bool set_open = ImGui::BeginMenu ( _L("Set Filter##io_hctx_set") );
+    if ( !set_open ) ui_test_mark ( "io.hctx_set" );
+    if ( set_open ) {
+        const char *list[6] = { where[0], where[1], t.pc, t.type, t.value, t.cycle };
+        bool first = true;
+        for ( int i = 0; i < 6; i++ ) {
+            if ( !list[i] ) continue;
+            char id[24];
+            snprintf ( id, sizeof ( id ), "io_sf_%d", i );
+            for ( int neg = 0; neg < 2; neg++ ) {
+                if ( io_hctx_item ( "", neg != 0, list[i], id, tok, sizeof ( tok ) ) ) io_hist_filter_set ( tok );
+                if ( first ) ui_test_mark ( "io.hctx_set_first" );
+                first = false;
+            }
+        }
+        ImGui::EndMenu ( );
+    }
+
+    for ( int op = 0; op < 2; op++ ) {
+        const bool is_or = ( op == 1 );
+        if ( !ImGui::BeginMenu ( is_or ? _L("Add OR##io_hctx_or") : _L("Add AND##io_hctx_and") ) ) {
+            if ( !is_or ) ui_test_mark ( "io.hctx_and" );
+            continue;
+        }
+        const char *list[4] = { where[0], where[1], t.pc, t.cycle };
+        bool first = true;
+        for ( int i = 0; i < 4; i++ ) {
+            if ( !list[i] ) continue;
+            char id[24];
+            snprintf ( id, sizeof ( id ), "io_a%d_%d", op, i );
+            for ( int neg = 0; neg < 2; neg++ ) {
+                if ( io_hctx_item ( "", neg != 0, list[i], id, tok, sizeof ( tok ) ) ) io_hist_filter_append ( is_or ? " | " : " ", tok );
+                if ( first && !is_or ) ui_test_mark ( "io.hctx_and_first" );
+                first = false;
+            }
+        }
+        ImGui::EndMenu ( );
+    }
+
+    if ( ImGui::BeginMenu ( _L("Add Group##io_hctx_group") ) ) {
+        /* operátor & váže těsněji než |: skupina uzavře dosavadní výraz do závorek a teprve pak připojí token */
+        const char *tip_and = _("Wraps the current filter in parentheses, then appends ' & token'. Use to AND-narrow an OR chain "
+                                "(parser precedence: & binds tighter than |).");
+        const char *tip_or = _("Wraps the current filter in parentheses, then appends ' | token'. Use when the current filter is "
+                               "itself an AND chain that should be OR-extended as a whole.");
+        const char *list[2] = { where[0], t.pc };
+        for ( int i = 0; i < 2; i++ ) {
+            for ( int op = 0; op < 2; op++ ) {
+                const bool is_or = ( op == 1 );
+                char id[24];
+                snprintf ( id, sizeof ( id ), "io_g%d_%d", op, i );
+                for ( int neg = 0; neg < 2; neg++ ) {
+                    if ( io_hctx_item ( is_or ? "OR " : "AND ", neg != 0, list[i], id, tok, sizeof ( tok ) ) ) {
+                        (void) io_history_filter_string_group_wrap ( g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ),
+                                                                     is_or ? IOFILT_GROUP_OR : IOFILT_GROUP_AND, tok );
+                    }
+                    ui_tooltip ( is_or ? tip_or : tip_and );
+                }
+            }
+        }
+        ImGui::EndMenu ( );
+    }
+
+    ImGui::Separator ( );
+    if ( ImGui::MenuItem ( _L("Show Port in Overview##io_hctx_show") ) ) {
+        int digits = 2;
+        io_window_request_show_port ( io_hist_catalog_addr ( e, &digits ) );
+    }
+    ui_test_mark ( "io.hctx_show" );
+}
+
+
+/**
+ * @brief Kontextová nabídka řádku historie, kreslená mimo řádek.
+ *
+ * Nabídka patří události (g_io_ui.ctx_seq a její kopie), ne řádku: zůstane
+ * otevřená, i když řádek za běžící emulace odroluje. Když událost mezitím
+ * z ringu vypadne, nabídka to řekne místo položek.
+ *
+ * @pre V těle záložky History, po tabulce, každý snímek na stejné úrovni zásobníku ID.
+ */
+static void io_hist_row_context ( void )
+{
+    if ( g_io_ui.ctx_request ) {
+        ImGui::OpenPopup ( "##io_hist_ctx" );
+        g_io_ui.ctx_request = false;
+    }
+    if ( !ImGui::BeginPopup ( "##io_hist_ctx" ) ) return;
+    const st_IO_HISTORY_EVENT *e = io_hist_event_by_seq ( g_io_ui.ctx_seq );
+    if ( e && iow_event_same ( e, &g_io_ui.ctx_event ) ) {
+        io_hist_row_menu ( &g_io_ui.ctx_event );
+    } else {
+        ImGui::TextDisabled ( "%s", _("The event is no longer in the history.") );
+    }
+    ImGui::EndPopup ( );
+}
+
+
+/**
+ * @brief Vykreslí jeden řádek tabulky History.
+ *
+ * Položka přes celý řádek nese výběr (klik) a kontextovou nabídku (pravý
+ * klik kdekoli na řádku; řádek také vybere). Každý výběr řádku vypne
+ * Follow, aby vybraný řádek neodjel. Text
+ * řádku má barvu podle typu události; typ navíc nese text a šipka směru
+ * (čtení doleva, zápis doprava).
+ *
+ * @param e     Událost; nesmí být NULL.
+ * @param seq   Pořadové číslo události (ID řádku a identita výběru).
+ * @param mark_pending Vstup i výstup: true = značka prvního celého viditelného řádku (pro testy) ještě nebyla
+ *                     v tomto snímku položena; řádek, který ji položí, nastaví false. Nesmí být NULL.
+ *
+ * Vedlejší efekty: mění výběr, přepínač Follow a žádost o kontextovou nabídku.
+ * @pre Uvnitř otevřené tabulky History.
+ */
+static void io_hist_row ( const st_IO_HISTORY_EVENT *e, uint64_t seq, bool *mark_pending )
+{
+    const bool selected = ( g_io_ui.selected_seq == seq );
+    ui_tool_table_row ( selected );
+    const float row_h = ui_px ( UI_TOOL_ROW_H );
+    ImGui::PushID ( (const void *) (uintptr_t) seq );
+
+    const ImVec2 pos = ImGui::GetCursorScreenPos ( );
+    ImGui::PushStyleColor ( ImGuiCol_Header, ImVec4 ( 0.0f, 0.0f, 0.0f, 0.0f ) );
+    if ( ImGui::Selectable ( "##row", selected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap,
+                             ImVec2 ( 0.0f, row_h ) ) ) {
+        g_io_ui.selected_seq = seq;
+        g_io_ui.selected_event = *e;
+        g_io_ui.auto_follow = 0;
+    }
+    ImGui::PopStyleColor ( );
+    /* značka pro testy: první řádek, který není zčásti schovaný pod zamrzlým záhlavím */
+    if ( *mark_pending && ImGui::GetItemRectMin ( ).y >= ImGui::GetCurrentWindow ( )->ClipRect.Min.y ) {
+        ui_test_mark ( "io.row0" );
+        *mark_pending = false;
+    }
+    if ( ImGui::IsItemHovered ( ) && ImGui::IsMouseReleased ( ImGuiMouseButton_Right ) ) {
+        /* nabídku kreslí io_hist_row_context() mimo řádek: vydrží, i když řádek odroluje */
+        g_io_ui.selected_seq = seq;
+        g_io_ui.selected_event = *e;
+        g_io_ui.auto_follow = 0;
+        g_io_ui.ctx_seq = seq;
+        g_io_ui.ctx_event = *e;
+        g_io_ui.ctx_request = true;
+    }
+    ImGui::SetCursorScreenPos ( pos );
+
+    const bool is_read = ( e->flags & IO_HISTORY_FLAG_READ ) != 0;
+    const bool is_mem = ( e->flags & IO_HISTORY_FLAG_MEMORY ) != 0;
+    const unsigned col = io_hist_type_color ( is_mem, is_read );
+    char num[32];
+
+    snprintf ( num, sizeof ( num ), "%u", (unsigned) e->frame );
+    io_cell ( num, col, true, true );
+
+    ImGui::TableNextColumn ( );
+    snprintf ( num, sizeof ( num ), "%u", (unsigned) e->scanline );
+    io_cell ( num, col, true, true );
+
+    ImGui::TableNextColumn ( );
+    snprintf ( num, sizeof ( num ), "%u", (unsigned) e->px );
+    io_cell ( num, col, true, true );
+
+    ImGui::TableNextColumn ( );
+    snprintf ( num, sizeof ( num ), "%u", (unsigned) e->cpu_cycle );
+    io_cell ( num, col, true, true );
+
+    ImGui::TableNextColumn ( );
+    io_cell_hex ( e->pc, 4, col );
+
+    /* Type: šipka směru a text */
+    ImGui::TableNextColumn ( );
+    {
+        const float is = ui_px ( UI_ICON_SIZE );
+        const ImVec2 p = ImGui::GetCursorScreenPos ( );
+        (void) ui_draw_icon ( ImGui::GetWindowDrawList ( ), ImVec2 ( p.x, floorf ( p.y + ( row_h - is ) * 0.5f ) ), is,
+                              is_read ? ICON_LC_ARROW_LEFT : ICON_LC_ARROW_RIGHT, ui_col ( col ) );
+        ImGui::SetCursorPosX ( ImGui::GetCursorPosX ( ) + is + ui_px ( IO_ICON_GAP ) );
+        io_cell ( io_hist_type_str ( is_mem, is_read ), col, false, false );
+    }
+
+    /* Port (IORQ) a Address (MMIO): vyplněný je vždy jen jeden sloupec */
+    int digits = 2;
+    const uint16_t caddr = io_hist_catalog_addr ( e, &digits );
+    ImGui::TableNextColumn ( );
+    if ( is_mem ) io_cell ( "-", UI_COL_TEXT_DISABLED, true, false );
+    else io_cell_hex ( caddr, digits, col );
+    ImGui::TableNextColumn ( );
+    if ( is_mem ) io_cell_hex ( caddr, digits, col );
+    else io_cell ( "-", UI_COL_TEXT_DISABLED, true, false );
+
+    ImGui::TableNextColumn ( );
+    io_cell_hex ( e->value, 2, col );
+
+    /* Description: popis podle portu a hodnoty, jinak jméno z katalogu */
+    ImGui::TableNextColumn ( );
+    const char *descr = io_history_describe ( e->port, e->value, is_read, is_mem );
+    if ( !descr ) descr = io_history_lookup_port_name ( e->port, is_read, is_mem );
+    io_cell ( descr ? descr : "", col, false, false );
+
+    ImGui::PopID ( );
+}
+
+
+/**
+ * @brief Tabulka History.
+ *
+ * Kreslí jen viditelné řádky seznamu s_hview (ImGuiListClipper) a drží
+ * tabulku na konci podle přepínače Follow (ui_follow_apply()).
+ *
+ * @pre s_hview.rows není prázdný.
+ */
+static void io_hist_render_table ( void )
+{
+    const st_EVW_SEQ_LIST &rows = s_hview.rows;
+    if ( !ui_tool_table_begin ( "##io_hist", 10, ImGuiTableFlags_None ) ) return;
+    const float type_w = ui_px ( UI_ICON_SIZE ) + ui_px ( IO_ICON_GAP ) + io_column_width ( _("Type"), "OUT", false );
+    io_setup_column ( _("Frame"), "io_hcol_frame", ImGuiTableColumnFlags_WidthFixed, io_column_width ( _("Frame"), "00000000", true ) );
+    io_setup_column ( _("Line"), "io_hcol_line", ImGuiTableColumnFlags_WidthFixed, io_column_width ( _("Line"), "000", true ) );
+    io_setup_column ( _("Px"), "io_hcol_px", ImGuiTableColumnFlags_WidthFixed, io_column_width ( _("Px"), "0000", true ) );
+    io_setup_column ( _("CPU Cycle"), "io_hcol_cycle", ImGuiTableColumnFlags_WidthFixed, io_column_width ( _("CPU Cycle"), "0000000000", true ) );
+    io_setup_column ( _("PC"), "io_hcol_pc", ImGuiTableColumnFlags_WidthFixed, io_column_width ( _("PC"), "0x0000", true ) );
+    io_setup_column ( _("Type"), "io_hcol_type", ImGuiTableColumnFlags_WidthFixed, type_w );
+    io_setup_column ( _("Port"), "io_hcol_port", ImGuiTableColumnFlags_WidthFixed, io_column_width ( _("Port"), "0xCF00", true ) );
+    io_setup_column ( _("Address"), "io_hcol_addr", ImGuiTableColumnFlags_WidthFixed, io_column_width ( _("Address"), "0xE000", true ) );
+    io_setup_column ( _("Value"), "io_hcol_value", ImGuiTableColumnFlags_WidthFixed, io_column_width ( _("Value"), "0x00", true ) );
+    io_setup_column ( _("Description"), "io_hcol_descr", ImGuiTableColumnFlags_WidthStretch, 1.0f );
+    ui_tool_table_headers ( );
+
+    const float row_h = ui_px ( UI_TOOL_ROW_H );
+    ImGuiListClipper clip;
+    clip.Begin ( (int) rows.size ( ), row_h );
+    bool mark_pending = true;
+    while ( clip.Step ( ) ) {
+        for ( int r = clip.DisplayStart; r < clip.DisplayEnd; r++ ) {
+            const uint64_t seq = rows.at ( (size_t) r );
+            const st_IO_HISTORY_EVENT *e = io_hist_event_by_seq ( seq );
+            if ( !e ) {
+                /* událost mezitím vypadla z ringu: prázdný řádek drží výšku seznamu */
+                ui_tool_table_row ( false );
+                continue;
+            }
+            io_hist_row ( e, seq, &mark_pending );
+        }
+    }
+    bool follow = ( g_io_ui.auto_follow != 0 );
+    ui_follow_apply ( &follow );
+    g_io_ui.auto_follow = follow ? 1 : 0;
+    ui_tool_table_end ( );
+}
+
+
+/**
+ * @brief Nabídka tlačítka PC v panelu detailu (pravý klik).
+ *
+ * Položky: podnabídka "Focus to..." s pěti okny disassembleru, "Add to
+ * bookmarks" (záložka se jménem symbolu na adrese, jinak s adresou; otevře
+ * okno Bookmarks) a "Add breakpoint" (breakpoint na provedení adresy; na
+ * adrese, kde už breakpoint je, vznikne další, stejně jako z disassembleru).
+ *
+ * @pre V panelu detailu, mimo tabulky "jméno hodnota" (stejná úroveň zásobníku ID každý snímek).
+ */
+static void io_hist_pc_popup ( void )
+{
+    if ( g_io_ui.pc_popup_open ) {
+        ImGui::OpenPopup ( "io_pc_popup" );
+        g_io_ui.pc_popup_open = false;
+    }
+    if ( !ImGui::BeginPopup ( "io_pc_popup" ) ) return;
+    const uint16_t addr = g_io_ui.pc_popup_addr;
+    if ( ImGui::BeginMenu ( _L("Focus to...") ) ) {
+        for ( int slot = 0; slot < 5; slot++ ) {
+            char name[48], label[80];
+            snprintf ( name, sizeof ( name ), _("Disassembly #%d"), slot + 1 );
+            snprintf ( label, sizeof ( label ), "%s###io_pc_show_%d", name, slot );
+            if ( ImGui::MenuItem ( label ) ) dbg_disasm_show_in_slot ( slot, addr );
+        }
+        ImGui::EndMenu ( );
+    }
+    ImGui::Separator ( );
+    if ( ImGui::MenuItem ( _L("Add to bookmarks") ) ) {
+        /* vstup pro bookmarks_add(): jméno symbolu, jinak adresa v jeho zápisu "#XXXX" */
+        const st_SYMBOL *sym = sym_db_lookup_by_addr ( addr, 0 );
+        char input[64];
+        if ( sym && sym->name && sym->name[0] ) snprintf ( input, sizeof ( input ), "%s", sym->name );
+        else snprintf ( input, sizeof ( input ), "#%04X", (unsigned) addr );
+        bookmarks_add ( input, "" );
+        g_gui->showBookmarksWindow = true;
+    }
+    if ( ImGui::MenuItem ( _L("Add breakpoint") ) ) {
+        dbg_ui_bp_add ( addr, NULL );
+        dbg_refresh_request ( );
+    }
+    ImGui::EndPopup ( );
+}
+
+
+/**
+ * @brief Panel detailu vybrané události.
+ *
+ * Dvě tabulky "jméno hodnota" vedle sebe (kdy: Frame, Line, Px, CPU cycle;
+ * co: PC, Type, Port nebo Address, Value) a pod nimi řádek Description.
+ * Hodnota PC je tlačítko: klik ukáže adresu v prvním okně disassembleru,
+ * pravý klik otevře nabídku io_hist_pc_popup().
+ *
+ * @param e Vybraná událost (kopie); NULL = nic není vybráno.
+ * @pre Uvnitř vnořeného okna panelu detailu.
+ */
+static void io_hist_render_detail ( const st_IO_HISTORY_EVENT *e )
+{
+    if ( !e ) {
+        (void) ui_empty_state ( NULL, _("No event selected"), _("Click a row to see details"), NULL );
+        return;
+    }
+    const bool is_read = ( e->flags & IO_HISTORY_FLAG_READ ) != 0;
+    const bool is_mem = ( e->flags & IO_HISTORY_FLAG_MEMORY ) != 0;
+    char num[32];
+
+    if ( ImGui::BeginTable ( "##io_det_cols", 2, ImGuiTableFlags_SizingStretchSame ) ) {
+        ImGui::TableNextRow ( );
+        ImGui::TableSetColumnIndex ( 0 );
+        if ( ui_kv_table_begin ( "io_det_when" ) ) {
+            ui_kv_row ( _("Frame") );
+            snprintf ( num, sizeof ( num ), "%u", (unsigned) e->frame );
+            ui_kv_text ( num, false, NULL, 0 );
+            ui_kv_row ( _("Line") );
+            snprintf ( num, sizeof ( num ), "%u", (unsigned) e->scanline );
+            ui_kv_text ( num, false, NULL, 0 );
+            ui_kv_row ( _("Px") );
+            snprintf ( num, sizeof ( num ), "%u", (unsigned) e->px );
+            ui_kv_text ( num, false, NULL, 0 );
+            ui_kv_row ( _("CPU Cycle") );
+            snprintf ( num, sizeof ( num ), "%u", (unsigned) e->cpu_cycle );
+            ui_kv_text ( num, false, NULL, 0 );
+            ui_kv_table_end ( );
+        }
+        ImGui::TableSetColumnIndex ( 1 );
+        if ( ui_kv_table_begin ( "io_det_what" ) ) {
+            ui_kv_row ( _("PC") );
+            {
+                UiMonoFontScope mono;
+                char pc_btn[24];
+                snprintf ( pc_btn, sizeof ( pc_btn ), "0x%04X###io_pc_btn", (unsigned) e->pc );
+                if ( ImGui::SmallButton ( pc_btn ) ) dbg_disasm_show_in_slot ( 0, e->pc );
+            }
+            ui_test_mark ( "io.pc_btn" );
+            if ( ImGui::IsItemClicked ( ImGuiMouseButton_Right ) ) {
+                g_io_ui.pc_popup_open = true;
+                g_io_ui.pc_popup_addr = e->pc;
+            }
+            ui_tooltip ( _("Focus to primary disassembly. Right-click for additional actions.") );
+            ui_kv_row ( _("Type") );
+            ui_kv_text ( io_hist_type_str ( is_mem, is_read ), false, NULL, 0 );
+            int digits = 2;
+            const uint16_t caddr = io_hist_catalog_addr ( e, &digits );
+            ui_kv_row ( is_mem ? _("Address") : _("Port") );
+            ui_hex_text ( caddr, digits, false );
+            ui_kv_row ( _("Value") );
+            ui_hex_text ( e->value, 2, false );
+            ui_kv_table_end ( );
+        }
+        ImGui::EndTable ( );
+    }
+    if ( ui_kv_table_begin ( "io_det_descr" ) ) {
+        const char *descr = io_history_describe ( e->port, e->value, is_read, is_mem );
+        if ( !descr ) descr = io_history_lookup_port_name ( e->port, is_read, is_mem );
+        ui_kv_row ( _("Description") );
+        if ( descr ) {
+            /* popis je text, ne číslo: základním písmem */
+            ImGui::TextUnformatted ( descr );
+        } else {
+            ui_kv_text ( _("(unknown)"), true, NULL, 0 );
+        }
+        ui_kv_table_end ( );
+    }
+    io_hist_pc_popup ( );
+}
+
+
+/**
+ * @brief Nápověda syntaxe filtru historie (obsah popupu značky nápovědy).
+ *
+ * Řádky jsou zarovnané mezerami, proto se kreslí neproporcionálním písmem.
+ *
+ * @pre Uvnitř otevřeného popupu.
+ */
+static void io_hist_render_filter_help ( void )
+{
+    UiMonoFontScope mono;
+    ImGui::TextUnformatted (
             _( "Filter syntax (boolean expression):\n"
                "Atoms (leaf tokens):\n"
                "  port:CE       low byte match (8-bit IORQ, ignores random B reg)\n"
@@ -1955,841 +2569,323 @@ static void io_window_render_history_tab ( void )
                "  port:CE | port:CF          either port\n"
                "  (port:CE pc:42) | port:CF  group OR group\n"
                "  !(in | out)                neither IN nor OUT" ) );
-    }
-    ImGui::SameLine ( );
-    if ( ImGui::Button ( _L ( "Clear##io_hist_clear" ) ) ) {
-        g_io_ui.history_filter[ 0 ] = '\0';
-    }
-    ImGui::SameLine ( );
+}
 
-    /* Counter visible/total - vypocitame az pri renderingu, zatim placeholder. */
-    size_t total = g_io_history.count;
-    /* visible spocitam below pri prvnim prochodu (= 2x loop). Pro rozumny
-     * default tady pouzij total a pak Update inline. */
-    /* Pro presny counter projedeme eventy 1x predem. */
-    size_t visible = 0;
-    if ( hf_ok ) {
-        for ( size_t k = 0; k < total; k++ ) {
-            const st_IO_HISTORY_EVENT *e = io_history_get ( k );
-            if ( !e ) continue;
-            const char *pname = NULL;
-            if ( hf_uses_name ) {
-                pname = io_history_lookup_port_name (
-                    e->port,
-                    ( e->flags & IO_HISTORY_FLAG_READ ) != 0,
-                    ( e->flags & IO_HISTORY_FLAG_MEMORY ) != 0 );
-            }
-            if ( io_history_filter_match ( s_hf, e, pname ) ) visible++;
-        }
-    }
-    ImGui::TextDisabled ( "(%zu/%zu)", visible, total );
 
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
+/**
+ * @brief Tažná lišta mezi tabulkou historie a panelem detailu.
+ *
+ * Tah svisle mění g_io_ui.detail_panel_height (logické px, IO_DETAIL_MIN_H
+ * až IO_DETAIL_MAX_H). Pohyb myši se převádí z pixelů na logické px a jeho
+ * zlomek se drží mezi snímky, aby lišta při měřítku nad 1 nezaostávala.
+ */
+static void io_hist_splitter ( void )
+{
+    static float s_drag_rest = 0.0f;
+    const float h = ui_px ( IO_SPLITTER_H );
+    const ImVec2 pos = ImGui::GetCursorScreenPos ( );
+    const float w = ImGui::GetContentRegionAvail ( ).x;
+    ImGui::InvisibleButton ( "##io_hist_splitter", ImVec2 ( w > 1.0f ? w : 1.0f, h ) );
+    const bool active = ImGui::IsItemActive ( );
+    const bool hovered = ImGui::IsItemHovered ( );
+    if ( active ) {
+        const float scale = ui_px ( 1.0f );
+        s_drag_rest -= ImGui::GetIO ( ).MouseDelta.y / ( scale > 0.0f ? scale : 1.0f );
+        const int step = (int) s_drag_rest;
+        s_drag_rest -= (float) step;
+        int nh = g_io_ui.detail_panel_height + step;
+        if ( nh < IO_DETAIL_MIN_H ) nh = IO_DETAIL_MIN_H;
+        if ( nh > IO_DETAIL_MAX_H ) nh = IO_DETAIL_MAX_H;
+        g_io_ui.detail_panel_height = nh;
+    } else {
+        s_drag_rest = 0.0f;
+    }
+    if ( hovered || active ) ImGui::SetMouseCursor ( ImGuiMouseCursor_ResizeNS );
+    const float ly = floorf ( pos.y + h * 0.5f );
+    ImGui::GetWindowDrawList ( )->AddLine ( ImVec2 ( pos.x, ly ), ImVec2 ( pos.x + w, ly ),
+                                            ui_col ( ( hovered || active ) ? UI_COL_ACCENT : UI_COL_BORDER ), ui_border_px ( ) );
+}
 
-    /* Latest tlačítko = re-enable auto-follow + immediate scroll to bottom
-     * (= request signal pro render kód níže). Fix #3. */
-    bool want_jump_latest = false;
-    if ( ImGui::Button ( _L ( "Latest##io_hist_latest" ) ) ) {
-        g_io_ui.auto_follow = 1;
-        want_jump_latest = true;
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "Re-enable auto-follow and scroll to latest event" ) );
-    }
-    ImGui::SameLine ( );
-    bool af_hist_b = ( g_io_ui.auto_follow != 0 );
-    if ( ImGui::Checkbox ( _L ( "Auto-follow##io_hist_af" ), &af_hist_b ) ) {
-        g_io_ui.auto_follow = af_hist_b ? 1 : 0;
-        /* Při toggle na ON treat jako [Latest] click = bypass scroll detect
-         * (jinak by detection logika vypla auto_follow ihned protože scroll_y
-         * != scroll_max při toggle uprostřed tabulky). */
-        if ( af_hist_b ) {
-            want_jump_latest = true;
-        }
-    }
-    /* Fix #2: smysluplny tooltip (= Sprint 2 blabol nahrazen). */
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "Auto-scroll History tab to latest event. User scroll up "
-               "disables follow; click [Latest] re-enables." ) );
-    }
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-    if ( ImGui::Button ( _L ( "Clear history##io_hist_purge" ) ) ) {
-        /* Vyprázdnění ringu vykoná emu vlákno (DBGAPI_CMD_IO_HISTORY_CLEAR),
-         * souběžně s ním head/count inkrementuje. Výběr se ruší jen když
-         * se ring opravdu vyprázdnil. */
-        if ( dbg_ui_io_history_clear ( ) ) {
-            g_io_ui.history_selected_visible = -1;
-            g_io_ui.history_selected_logical = -1;
-        }
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "Discard all recorded IORQ events" ) );
-    }
 
-    /* === V1.5 fix #3: druhý řádek - Capacity + Track ===
-     *
-     * Stejny widget jako v Overview sticky header, sdileny stav
-     * g_io_history_cfg_capacity (jádro) / g_io_ui.tracking_enable. Logicky
-     * zde patri (= Capacity je primarne pro History, Track ovlivnuje
-     * History capture). */
-    ImGui::TextUnformatted ( _( "Capacity:" ) );
-    ImGui::SameLine ( );
-    ImGui::SetNextItemWidth ( 90.0f );
-    static const int s_hcap_options[] = { 1000, 5000, 10000, 25000, 50000 };
-    static const char *const s_hcap_labels[] = {
-        "1000", "5000", "10000", "25000", "50000"
-    };
-    const int s_hcap_count = (int)( sizeof ( s_hcap_options )
-                                    / sizeof ( s_hcap_options[ 0 ] ) );
-    int hsel_idx = 2;
-    for ( int i = 0; i < s_hcap_count; i++ ) {
-        if ( (int) g_io_history_cfg_capacity == s_hcap_options[ i ] ) {
-            hsel_idx = i;
-            break;
-        }
-    }
-    if ( ImGui::BeginCombo ( "##io_hist_capacity",
-                              s_hcap_labels[ hsel_idx ] ) ) {
-        for ( int i = 0; i < s_hcap_count; i++ ) {
-            bool is_sel = ( i == hsel_idx );
-            if ( ImGui::Selectable ( s_hcap_labels[ i ], is_sel ) ) {
-                /* Viz Overview: realokaci ringu vykoná emu vlákno. */
-                io_window_request_history_capacity ( s_hcap_options[ i ] );
-            }
-            if ( is_sel ) ImGui::SetItemDefaultFocus ( );
-        }
-        ImGui::EndCombo ( );
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "History buffer size. Resize discards existing events." ) );
-    }
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-    bool track_h_b = ( g_io_ui.tracking_enable != 0 );
-    if ( ImGui::Checkbox ( _L ( "Track##io_hist_track" ), &track_h_b ) ) {
-        g_io_ui.tracking_enable = track_h_b ? 1 : 0;
-        /* Edge change → propagate hot-path flag (stejne jako Overview). */
-        if ( io_activity_tracking_set_client ( IO_TRACKING_CLIENT_IO_WINDOW,
-                                               g_io_ui.tracking_enable != 0 ) ) {
-            dbg_ui_debugger_state_recompute ( );
-        }
-        g_io_ui.cfg_tracking_active = g_io_ui.tracking_enable;
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "Enable IORQ activity + history capture (gated). "
-               "Default ON when panel is open. Toggle off to reduce overhead." ) );
-    }
+/**
+ * @brief Záložka History: lišta, tabulka událostí a panel detailu.
+ *
+ * Lišta: filtr výrazem s počtem "zobrazeno / celkem" (při chybě syntaxe
+ * s červeným rámečkem), značka nápovědy syntaxe, přepínač Track, vpravo
+ * přepínač Follow a Clear (s dotazem).
+ *
+ * Vedlejší efekty: doplní seznam viditelných událostí
+ * (io_hist_view_update()), mění filtr, výběr, přepínače Track a Follow
+ * a výšku panelu detailu.
+ */
+static void io_render_history_tab ( void )
+{
+    io_hist_view_update ( );
 
-    /* Parse error indikace pod headerem (red text). */
-    if ( !hf_ok ) {
-        ImVec4 red ( 1.0f, 0.4f, 0.4f, 1.0f );
-        ImGui::TextColored ( red, "%s: %s", _( "Filter error" ),
-                              hf_err[ 0 ] ? hf_err : "?" );
+    ui_toolbar_begin ( "io_hist_toolbar" );
+    /* počet v poli má místo pro celou historii: lišta neposkočí, když počet událostí přejde přes řád */
+    ui_filter_set_next_capacity ( s_snap.capacity );
+    (void) ui_filter_field_ex ( "io_hist_filter", g_io_ui.history_filter, (int) sizeof ( g_io_ui.history_filter ),
+                                _("port:CE pc:4042 (! for negate)"), s_hview.rows.size ( ), s_snap.count, IO_FILTER_W, ICON_LC_FUNNEL,
+                                !g_io_ui.hf_ok );
+    ui_test_mark ( "io.hist_filter" );
+    ui_toolbar_item ( );
+    if ( ui_tool_icon_button ( "##io_hist_help", ICON_LC_CIRCLE_HELP, "?", _("Filter syntax help") ) ) {
+        ImGui::OpenPopup ( "##io_hist_help_popup" );
     }
+    ui_test_mark ( "io.hist_help" );
+    if ( ImGui::BeginPopup ( "##io_hist_help_popup" ) ) {
+        io_hist_render_filter_help ( );
+        ImGui::EndPopup ( );
+    }
+    io_toolbar_track ( "io.hist_track" );
+    ui_toolbar_right ( );
+    {
+        bool follow = ( g_io_ui.auto_follow != 0 );
+        (void) ui_follow_toggle ( &follow );
+        g_io_ui.auto_follow = follow ? 1 : 0;
+        ui_test_mark ( "io.follow" );
+    }
+    if ( ui_toolbar_button ( _L("Clear##io_hist_purge"), ICON_LC_TRASH_2, s_snap.count > 0, _("Discard all recorded I/O events.") ) ) {
+        g_io_ui.confirm_clear = true;
+    }
+    ui_test_mark ( "io.clear" );
+    ui_toolbar_end ( );
 
-    ImGui::Separator ( );
-
-    /* === Tabulka events === */
-    ImGuiTableFlags hflags = ImGuiTableFlags_Borders
-                           | ImGuiTableFlags_RowBg
-                           | ImGuiTableFlags_ScrollY
-                           | ImGuiTableFlags_Resizable
-                           | ImGuiTableFlags_NoSavedSettings;
-
-    /* Vyhradime prostor: tabulka vyplni az na detail panel.
-     * V1.5 fix #7 -> V1.5.D fix #1: panel je dynamic-height z
-     * g_io_ui.detail_panel_height + Separator + splitter (4 px) +
-     * spacing => rezerva = detail_h + 19 px (Separator ~3, splitter
-     * 4, internal padding ~12). */
+    /* tabulka vyplní plochu nad tažnou lištou a panelem detailu; malé okno panel zkrátí, tabulka si drží nejmenší výšku */
     int dh = g_io_ui.detail_panel_height;
-    if ( dh < 60 )  dh = 60;
-    if ( dh > 400 ) dh = 400;
-    float detail_h = (float) dh + 19.0f;
-    ImVec2 avail = ImGui::GetContentRegionAvail ( );
-    float tbl_h = avail.y - detail_h;
-    if ( tbl_h < 100.0f ) tbl_h = 100.0f;
-
-    /* Fix #6: Direction column odstranen (= duplicita s Type IN/OUT).
-     * Fix #8: pridan 7. sloupec Description (smart decode per port).
-     * V1.5 fix #6: pridan 8. sloupec px (pixel position v scanline).
-     * V1.5.D fix #3: pridan CPU Cycle (4. sloupec) + reorder PC pred Type.
-     * V1.5.E: pridan 10. sloupec Addr pro MMIO eventy (= IORQ events maji
-     * "Port", MMIO eventy maji "Addr"; dle flags se naplnuje jen jeden,
-     * druhy je "-").
-     * Sloupcu celkem 10 (Frame, Scanline, px, Cycle, PC, Type, Port, Addr,
-     * Value, Description). */
-    if ( !ImGui::BeginTable ( "##io_hist_tbl", 10, hflags,
-                               ImVec2 ( 0.0f, tbl_h ) ) ) {
-        return;
+    if ( dh < IO_DETAIL_MIN_H ) dh = IO_DETAIL_MIN_H;
+    if ( dh > IO_DETAIL_MAX_H ) dh = IO_DETAIL_MAX_H;
+    const float gap = ImGui::GetStyle ( ).ItemSpacing.y;
+    const float split_h = ui_px ( IO_SPLITTER_H );
+    const float avail = ImGui::GetContentRegionAvail ( ).y;
+    float detail_h = ui_px ( (float) dh );
+    float table_h = avail - detail_h - split_h - 2.0f * gap;
+    if ( table_h < ui_px ( IO_HIST_TABLE_MIN_H ) ) {
+        table_h = ui_px ( IO_HIST_TABLE_MIN_H );
+        detail_h = avail - table_h - split_h - 2.0f * gap;
+        if ( detail_h < 1.0f ) detail_h = 1.0f;
     }
 
-    /* Headery anglicky natvrdo (= bypass cs překlad konzistentně s Overview). */
-    ImGui::TableSetupScrollFreeze ( 0, 1 );  /* zmraz header při scroll */
-    ImGui::TableSetupColumn ( "Frame",
-                               ImGuiTableColumnFlags_WidthFixed, 80.0f );
-    /* Fix #5: "Cycle" -> "Scanline" (zaznam g_gdg.beam_row, 0..311). */
-    ImGui::TableSetupColumn ( "Scanline",
-                               ImGuiTableColumnFlags_WidthFixed, 60.0f );
-    /* V1.5 fix #6: px = pixel column ve scanline pro presnejsi raster timing. */
-    ImGui::TableSetupColumn ( "px",
-                               ImGuiTableColumnFlags_WidthFixed, 50.0f );
-    /* V1.5.D fix #3: CPU Cycle = kumulativni T-state counter
-     * (cpu->total_cycles) v okamziku zaznamu. Decimal format. */
-    ImGui::TableSetupColumn ( "CPU Cycle",
-                               ImGuiTableColumnFlags_WidthFixed, 100.0f );
-    /* V1.5.D fix #3: PC reordered pred Type (drive na konci pred Description). */
-    ImGui::TableSetupColumn ( "PC",
-                               ImGuiTableColumnFlags_WidthFixed, 80.0f );
-    ImGui::TableSetupColumn ( "Type",
-                               ImGuiTableColumnFlags_WidthFixed, 50.0f );
-    ImGui::TableSetupColumn ( "Port",
-                               ImGuiTableColumnFlags_WidthFixed, 80.0f );
-    /* V1.5.E: novy sloupec Addr pro MMIO eventy 0xE000-0xE008. */
-    ImGui::TableSetupColumn ( "Addr",
-                               ImGuiTableColumnFlags_WidthFixed, 80.0f );
-    ImGui::TableSetupColumn ( "Value",
-                               ImGuiTableColumnFlags_WidthFixed, 70.0f );
-    ImGui::TableSetupColumn ( "Description",
-                               ImGuiTableColumnFlags_WidthStretch );
-    ImGui::TableHeadersRow ( );
-
-    /* Render eventy s filter aplikací. */
-    int new_selected = g_io_ui.history_selected_visible;
-    size_t cnt = g_io_history.count;
-    for ( size_t k = 0; k < cnt; k++ ) {
-        const st_IO_HISTORY_EVENT *e = io_history_get ( k );
-        if ( !e ) continue;
-
-        /* Filter (Fáze 3.3) - skip non-matching. */
-        if ( hf_ok ) {
-            const char *pname_for_filter = NULL;
-            if ( hf_uses_name ) {
-                pname_for_filter = io_history_lookup_port_name (
-                    e->port,
-                    ( e->flags & IO_HISTORY_FLAG_READ ) != 0,
-                    ( e->flags & IO_HISTORY_FLAG_MEMORY ) != 0 );
-            }
-            if ( !io_history_filter_match ( s_hf, e, pname_for_filter ) ) continue;
-        }
-
-        ImGui::TableNextRow ( );
-
-        /* Fix #7: per-row barva textu podle smeru.
-         *  - IN  = light green (rgba 0.5, 1.0, 0.5, 1.0)
-         *  - OUT = light orange (rgba 1.0, 0.7, 0.4, 1.0)
-         * Push pred prvnim sloupcem, Pop na konci radku. */
-        bool ev_is_read = ( ( e->flags & IO_HISTORY_FLAG_READ ) != 0 );
-        bool ev_is_mem  = ( ( e->flags & IO_HISTORY_FLAG_MEMORY ) != 0 );
-        /* V1.5.E: 4-color matrix podle (mem, read):
-         *   IORQ IN  = light green   (R, !mem)
-         *   IORQ OUT = light orange  (W, !mem)
-         *   MR       = light cyan    (R,  mem)
-         *   MW       = light yellow  (W,  mem) */
-        ImVec4 row_color;
-        if ( ev_is_mem ) {
-            row_color = ev_is_read
-                ? ImVec4 ( 0.5f, 0.95f, 0.95f, 1.0f )   /* MR: cyan */
-                : ImVec4 ( 0.95f, 0.95f, 0.5f, 1.0f );  /* MW: yellow */
-        } else {
-            row_color = ev_is_read
-                ? ImVec4 ( 0.5f, 1.0f, 0.5f, 1.0f )     /* IN:  green */
-                : ImVec4 ( 1.0f, 0.7f, 0.4f, 1.0f );    /* OUT: orange */
-        }
-        ImGui::PushStyleColor ( ImGuiCol_Text, row_color );
-
-        /* Frame (= sloupec 0) je Selectable s SpanAllColumns pro click row. */
-        ImGui::TableNextColumn ( );
-        bool is_selected = ( (int) k == g_io_ui.history_selected_visible );
-        /* 64 = uint32 frame (max 10) + "##io_hist_row_" (14) + size_t k (max 20) + null. */
-        char sel_label[ 64 ];
-        snprintf ( sel_label, sizeof ( sel_label ), "%u##io_hist_row_%zu",
-                   (unsigned) e->frame, k );
-        if ( ImGui::Selectable ( sel_label, is_selected,
-                                  ImGuiSelectableFlags_SpanAllColumns ) ) {
-            new_selected = (int) k;
-            g_io_ui.history_selected_logical = (int) k;
-            /* User klik = pause auto-follow (= chce inspect). */
-            g_io_ui.auto_follow = 0;
-        }
-
-        /* V1.5 fix #5: right-click context menu pro filter quick-actions.
-         * Pop barvu pred popupem (= menu items default barva, jako #2). */
-        ImGui::PopStyleColor ( );
-        /* 64 = "##io_hist_ctx_" (14) + size_t k (max 20) + rezerva. */
-        char ctx_id[ 64 ];
-        snprintf ( ctx_id, sizeof ( ctx_id ), "##io_hist_ctx_%zu", k );
-        if ( ImGui::BeginPopupContextItem ( ctx_id ) ) {
-            /* 128 = prefix (~16) + tok max 47 (sizeof tok[48]) + "##xxx_yyyy_" max 12 + %zu max 20 + rezerva. */
-            char buf[ 128 ];
-            ImGui::TextDisabled ( "%s",
-                _( "Filter actions for this event:" ) );
-            ImGui::Separator ( );
-            /* V1.5.E: rozdelene quick actions per event kind.
-             * MMIO event = addr: filter (jen MMIO eventy s presnou adresou).
-             * IORQ event = port: / port16: jak drive. */
-            bool ev_is_mem_ctx = ( ( e->flags & IO_HISTORY_FLAG_MEMORY ) != 0 );
-            unsigned port_lo = (unsigned)( e->port & 0xFFu );
-            if ( ev_is_mem_ctx ) {
-                snprintf ( buf, sizeof ( buf ), "Set: addr:%04X##sf_addr_%zu",
-                           (unsigned) e->port, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    snprintf ( g_io_ui.history_filter,
-                               sizeof ( g_io_ui.history_filter ),
-                               "addr:%04X", (unsigned) e->port );
-                }
-                snprintf ( buf, sizeof ( buf ), "Set: !addr:%04X##sf_naddr_%zu",
-                           (unsigned) e->port, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    snprintf ( g_io_ui.history_filter,
-                               sizeof ( g_io_ui.history_filter ),
-                               "!addr:%04X", (unsigned) e->port );
+    if ( ImGui::BeginChild ( "##io_hist_table_pane", ImVec2 ( 0.0f, table_h ) ) ) {
+        if ( s_snap.count == 0 ) {
+            if ( g_io_ui.tracking_enable == 0 ) {
+                if ( ui_empty_state_ex ( ICON_LC_CIRCLE_OFF, _("Tracking is off"), _("Port accesses are recorded only while Track is on."),
+                                         _L("Start Tracking##io_hist_empty_track"), ICON_LC_PLAY ) ) {
+                    g_io_ui.tracking_enable = 1;
                 }
             } else {
-                /* Set filter: port (low byte 8-bit) - vhodné pro 8-bit IORQ
-                 * (OUT (n),A / IN A,(n)) ignoruje random high byte na bus. */
-                snprintf ( buf, sizeof ( buf ), "Set: port:%02X##sf_port_%zu",
-                           port_lo, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    snprintf ( g_io_ui.history_filter,
-                               sizeof ( g_io_ui.history_filter ),
-                               "port:%02X", port_lo );
-                }
-                snprintf ( buf, sizeof ( buf ), "Set: !port:%02X##sf_nport_%zu",
-                           port_lo, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    snprintf ( g_io_ui.history_filter,
-                               sizeof ( g_io_ui.history_filter ),
-                               "!port:%02X", port_lo );
-                }
-                /* Set filter: port16 (full 16-bit) - rozlišuje konkrétní
-                 * BC pattern (= 0xCF family sub-registry GDG/I/O, nebo
-                 * explicitní LD BC,nn pred OUT (C),A). */
-                snprintf ( buf, sizeof ( buf ), "Set: port16:%04X##sf_port16_%zu",
-                           (unsigned) e->port, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    snprintf ( g_io_ui.history_filter,
-                               sizeof ( g_io_ui.history_filter ),
-                               "port16:%04X", (unsigned) e->port );
-                }
-                snprintf ( buf, sizeof ( buf ), "Set: !port16:%04X##sf_nport16_%zu",
-                           (unsigned) e->port, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    snprintf ( g_io_ui.history_filter,
-                               sizeof ( g_io_ui.history_filter ),
-                               "!port16:%04X", (unsigned) e->port );
-                }
+                (void) ui_empty_state ( ICON_LC_ACTIVITY, _("No I/O events yet"),
+                                        _("Port accesses appear here as the emulated machine runs. A paused emulation records nothing."), NULL );
             }
-            /* Set filter: pc */
-            snprintf ( buf, sizeof ( buf ), "Set: pc:%04X##sf_pc_%zu",
-                       (unsigned) e->pc, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                snprintf ( g_io_ui.history_filter,
-                           sizeof ( g_io_ui.history_filter ),
-                           "pc:%04X", (unsigned) e->pc );
-            }
-            snprintf ( buf, sizeof ( buf ), "Set: !pc:%04X##sf_npc_%zu",
-                       (unsigned) e->pc, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                snprintf ( g_io_ui.history_filter,
-                           sizeof ( g_io_ui.history_filter ),
-                           "!pc:%04X", (unsigned) e->pc );
-            }
-            /* Set filter: type keyword. V1.5.E: MMIO event preferuje
-             * mr/mw (= jen memory eventy stejneho smeru), IORQ event
-             * pouziva sjednocene in/out (matchuje IORQ + opacny smer
-             * MMIO se nestane v praxi pri vybrane konkretni adrese). */
-            const char *type_kw, *type_kw_n;
-            if ( ev_is_mem_ctx ) {
-                type_kw   = ( e->flags & IO_HISTORY_FLAG_READ ) ? "mr"  : "mw";
-                type_kw_n = ( e->flags & IO_HISTORY_FLAG_READ ) ? "!mr" : "!mw";
-            } else {
-                type_kw   = ( e->flags & IO_HISTORY_FLAG_READ ) ? "in"  : "out";
-                type_kw_n = ( e->flags & IO_HISTORY_FLAG_READ ) ? "!in" : "!out";
-            }
-            snprintf ( buf, sizeof ( buf ), "Set: %s##sf_type_%zu",
-                       type_kw, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                snprintf ( g_io_ui.history_filter,
-                           sizeof ( g_io_ui.history_filter ),
-                           "%s", type_kw );
-            }
-            snprintf ( buf, sizeof ( buf ), "Set: %s##sf_ntype_%zu",
-                       type_kw_n, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                snprintf ( g_io_ui.history_filter,
-                           sizeof ( g_io_ui.history_filter ),
-                           "%s", type_kw_n );
-            }
-            /* Set filter: value */
-            snprintf ( buf, sizeof ( buf ), "Set: value:%02X##sf_val_%zu",
-                       (unsigned) e->value, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                snprintf ( g_io_ui.history_filter,
-                           sizeof ( g_io_ui.history_filter ),
-                           "value:%02X", (unsigned) e->value );
-            }
-            snprintf ( buf, sizeof ( buf ), "Set: !value:%02X##sf_nval_%zu",
-                       (unsigned) e->value, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                snprintf ( g_io_ui.history_filter,
-                           sizeof ( g_io_ui.history_filter ),
-                           "!value:%02X", (unsigned) e->value );
-            }
-            /* V1.5.D fix #3: cycle:N a !cycle:N quick-actions. */
-            snprintf ( buf, sizeof ( buf ), "Set: cycle:%u##sf_cyc_%zu",
-                       (unsigned) e->cpu_cycle, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                snprintf ( g_io_ui.history_filter,
-                           sizeof ( g_io_ui.history_filter ),
-                           "cycle:%u", (unsigned) e->cpu_cycle );
-            }
-            snprintf ( buf, sizeof ( buf ), "Set: !cycle:%u##sf_ncyc_%zu",
-                       (unsigned) e->cpu_cycle, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                snprintf ( g_io_ui.history_filter,
-                           sizeof ( g_io_ui.history_filter ),
-                           "!cycle:%u", (unsigned) e->cpu_cycle );
-            }
-            ImGui::Separator ( );
-            /* Add AND: port / !port / port16 / !port16 / pc / !pc - append
-             * do current filter. port: = low byte (8-bit IORQ),
-             * port16: = full 16-bit (přesný BC pattern). */
-            snprintf ( buf, sizeof ( buf ), "Add AND: port:%02X##af_port_%zu",
-                       port_lo, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_append ( " ", "port:%02X", port_lo );
-            }
-            snprintf ( buf, sizeof ( buf ), "Add AND: !port:%02X##af_nport_%zu",
-                       port_lo, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_append ( " ", "!port:%02X", port_lo );
-            }
-            snprintf ( buf, sizeof ( buf ), "Add AND: port16:%04X##af_port16_%zu",
-                       (unsigned) e->port, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_append ( " ", "port16:%04X",
-                                           (unsigned) e->port );
-            }
-            snprintf ( buf, sizeof ( buf ), "Add AND: !port16:%04X##af_nport16_%zu",
-                       (unsigned) e->port, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_append ( " ", "!port16:%04X",
-                                           (unsigned) e->port );
-            }
-            snprintf ( buf, sizeof ( buf ), "Add AND: pc:%04X##af_pc_%zu",
-                       (unsigned) e->pc, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_append ( " ", "pc:%04X", (unsigned) e->pc );
-            }
-            snprintf ( buf, sizeof ( buf ), "Add AND: !pc:%04X##af_npc_%zu",
-                       (unsigned) e->pc, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_append ( " ", "!pc:%04X", (unsigned) e->pc );
-            }
-            /* V1.5.D fix #3: cycle Add AND. */
-            snprintf ( buf, sizeof ( buf ), "Add AND: cycle:%u##af_cyc_%zu",
-                       (unsigned) e->cpu_cycle, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_append ( " ", "cycle:%u",
-                                           (unsigned) e->cpu_cycle );
-            }
-            snprintf ( buf, sizeof ( buf ), "Add AND: !cycle:%u##af_ncyc_%zu",
-                       (unsigned) e->cpu_cycle, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_append ( " ", "!cycle:%u",
-                                           (unsigned) e->cpu_cycle );
-            }
-            ImGui::Separator ( );
-            /* F4: Add OR: varianty - paralelně k Add AND: výše.
-             * Append na konec current filteru se separátorem " | " pokud
-             * je buffer neprázdný, jinak jen bare token (= "match cokoliv
-             * z bare tokenu, žádné leading |").
-             *
-             * Příklad: buffer = "port:CE", klik na "Add OR: port:CF"
-             *          → buffer = "port:CE | port:CF".
-             *
-             * Buffer overflow: snprintf je truncate-safe, ale výsledek
-             * by mohl být nezavřený token. Quick-action je tichý fail
-             * pokud by append nepřežil v 128 B - uživatel viděl, že se
-             * filter nezměnil, může napsat ručně.
-             *
-             * ImGui ID prefix "of_" (= "or filter") liší se od Add AND
-             * "af_" prefixu - zabráníme ID kolizi v rámci popupu. */
-            if ( ev_is_mem_ctx ) {
-                /* Add OR: addr (MMIO event). */
-                snprintf ( buf, sizeof ( buf ), "Add OR: addr:%04X##of_addr_%zu",
-                           (unsigned) e->port, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    io_history_filter_append ( " | ", "addr:%04X",
-                                               (unsigned) e->port );
-                }
-                snprintf ( buf, sizeof ( buf ), "Add OR: !addr:%04X##of_naddr_%zu",
-                           (unsigned) e->port, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    io_history_filter_append ( " | ", "!addr:%04X",
-                                               (unsigned) e->port );
-                }
-            } else {
-                /* Add OR: port / !port (low byte 8-bit IORQ). */
-                snprintf ( buf, sizeof ( buf ), "Add OR: port:%02X##of_port_%zu",
-                           port_lo, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    io_history_filter_append ( " | ", "port:%02X", port_lo );
-                }
-                snprintf ( buf, sizeof ( buf ), "Add OR: !port:%02X##of_nport_%zu",
-                           port_lo, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    io_history_filter_append ( " | ", "!port:%02X", port_lo );
-                }
-                /* Add OR: port16 / !port16 (full 16-bit BC pattern). */
-                snprintf ( buf, sizeof ( buf ), "Add OR: port16:%04X##of_port16_%zu",
-                           (unsigned) e->port, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    io_history_filter_append ( " | ", "port16:%04X",
-                                               (unsigned) e->port );
-                }
-                snprintf ( buf, sizeof ( buf ), "Add OR: !port16:%04X##of_nport16_%zu",
-                           (unsigned) e->port, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    io_history_filter_append ( " | ", "!port16:%04X",
-                                               (unsigned) e->port );
-                }
-            }
-            /* Add OR: pc / !pc (společné pro IORQ i MMIO). */
-            snprintf ( buf, sizeof ( buf ), "Add OR: pc:%04X##of_pc_%zu",
-                       (unsigned) e->pc, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_append ( " | ", "pc:%04X", (unsigned) e->pc );
-            }
-            snprintf ( buf, sizeof ( buf ), "Add OR: !pc:%04X##of_npc_%zu",
-                       (unsigned) e->pc, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_append ( " | ", "!pc:%04X", (unsigned) e->pc );
-            }
-            /* Add OR: cycle / !cycle. */
-            snprintf ( buf, sizeof ( buf ), "Add OR: cycle:%u##of_cyc_%zu",
-                       (unsigned) e->cpu_cycle, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_append ( " | ", "cycle:%u",
-                                           (unsigned) e->cpu_cycle );
-            }
-            snprintf ( buf, sizeof ( buf ), "Add OR: !cycle:%u##of_ncyc_%zu",
-                       (unsigned) e->cpu_cycle, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_append ( " | ", "!cycle:%u",
-                                           (unsigned) e->cpu_cycle );
-            }
-            ImGui::Separator ( );
-            /* V1.7+ položka 5.1: Add AND/OR group quick-actions.
-             *
-             * Rozdíl proti "Add AND:" / "Add OR:" nahoře: tato varianta
-             * obalí CELÝ dosavadní filter do závorky a teprve pak
-             * připojí token spojkou "&" / "|". Smysl: operator precedence
-             * v parseru je "&" > "|", takže např. buf="port:CE | port:CF"
-             * + "Add AND: pc:42" dá nepříjemně "port:CE | port:CF pc:42"
-             * = port:CE OR (port:CF AND pc:42). Group wrap udělá správně
-             * "(port:CE | port:CF) & pc:42".
-             *
-             * Při prázdném filteru "group wrap" degraduje na bare token
-             * (= match-all AND X == X), takže UX je beze ztráty.
-             *
-             * ImGui ID prefix "afg_" / "ofg_" liší se od "af_" / "of_"
-             * v Add AND / Add OR sekcích výše -> žádná ID kolize. */
-            char tok[ 48 ];
-            char tok_n[ 48 ];
-
-            /* Tooltip texty pro AND/OR group items (= konvence vars_window:
-             * žádné "(?)" markery, tooltip přímo na hover prvku). Vysvětlují
-             * proč group varianta existuje vedle Add AND / Add OR výše. */
-            const char *tip_and = _( "Wraps the current filter in parentheses, "
-                                     "then appends ' & token'. Use to AND-narrow "
-                                     "an OR chain (parser precedence: & binds "
-                                     "tighter than |)." );
-            const char *tip_or  = _( "Wraps the current filter in parentheses, "
-                                     "then appends ' | token'. Use when the "
-                                     "current filter is itself an AND chain "
-                                     "that should be OR-extended as a whole." );
-
-            if ( ev_is_mem_ctx ) {
-                /* MMIO: addr / !addr. */
-                snprintf ( tok,   sizeof ( tok   ), "addr:%04X",  (unsigned) e->port );
-                snprintf ( tok_n, sizeof ( tok_n ), "!addr:%04X", (unsigned) e->port );
-
-                snprintf ( buf, sizeof ( buf ), "Add AND group: %s##afg_addr_%zu",
-                           tok, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    io_history_filter_string_group_wrap (
-                        g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ),
-                        IOFILT_GROUP_AND, tok );
-                }
-                if ( ImGui::IsItemHovered ( ) ) ImGui::SetTooltip ( "%s", tip_and );
-                snprintf ( buf, sizeof ( buf ), "Add AND group: %s##afg_naddr_%zu",
-                           tok_n, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    io_history_filter_string_group_wrap (
-                        g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ),
-                        IOFILT_GROUP_AND, tok_n );
-                }
-                if ( ImGui::IsItemHovered ( ) ) ImGui::SetTooltip ( "%s", tip_and );
-                snprintf ( buf, sizeof ( buf ), "Add OR group: %s##ofg_addr_%zu",
-                           tok, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    io_history_filter_string_group_wrap (
-                        g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ),
-                        IOFILT_GROUP_OR, tok );
-                }
-                if ( ImGui::IsItemHovered ( ) ) ImGui::SetTooltip ( "%s", tip_or );
-                snprintf ( buf, sizeof ( buf ), "Add OR group: %s##ofg_naddr_%zu",
-                           tok_n, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    io_history_filter_string_group_wrap (
-                        g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ),
-                        IOFILT_GROUP_OR, tok_n );
-                }
-                if ( ImGui::IsItemHovered ( ) ) ImGui::SetTooltip ( "%s", tip_or );
-            } else {
-                /* IORQ: port (low byte) + port16 (full 16-bit BC pattern). */
-                snprintf ( tok,   sizeof ( tok   ), "port:%02X",  port_lo );
-                snprintf ( tok_n, sizeof ( tok_n ), "!port:%02X", port_lo );
-
-                snprintf ( buf, sizeof ( buf ), "Add AND group: %s##afg_port_%zu",
-                           tok, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    io_history_filter_string_group_wrap (
-                        g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ),
-                        IOFILT_GROUP_AND, tok );
-                }
-                if ( ImGui::IsItemHovered ( ) ) ImGui::SetTooltip ( "%s", tip_and );
-                snprintf ( buf, sizeof ( buf ), "Add AND group: %s##afg_nport_%zu",
-                           tok_n, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    io_history_filter_string_group_wrap (
-                        g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ),
-                        IOFILT_GROUP_AND, tok_n );
-                }
-                if ( ImGui::IsItemHovered ( ) ) ImGui::SetTooltip ( "%s", tip_and );
-                snprintf ( buf, sizeof ( buf ), "Add OR group: %s##ofg_port_%zu",
-                           tok, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    io_history_filter_string_group_wrap (
-                        g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ),
-                        IOFILT_GROUP_OR, tok );
-                }
-                if ( ImGui::IsItemHovered ( ) ) ImGui::SetTooltip ( "%s", tip_or );
-                snprintf ( buf, sizeof ( buf ), "Add OR group: %s##ofg_nport_%zu",
-                           tok_n, k );
-                if ( ImGui::MenuItem ( buf ) ) {
-                    io_history_filter_string_group_wrap (
-                        g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ),
-                        IOFILT_GROUP_OR, tok_n );
-                }
-                if ( ImGui::IsItemHovered ( ) ) ImGui::SetTooltip ( "%s", tip_or );
-            }
-            /* pc / !pc (společné IORQ i MMIO). */
-            snprintf ( tok,   sizeof ( tok   ), "pc:%04X",  (unsigned) e->pc );
-            snprintf ( tok_n, sizeof ( tok_n ), "!pc:%04X", (unsigned) e->pc );
-
-            snprintf ( buf, sizeof ( buf ), "Add AND group: %s##afg_pc_%zu",
-                       tok, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_string_group_wrap (
-                    g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ),
-                    IOFILT_GROUP_AND, tok );
-            }
-            if ( ImGui::IsItemHovered ( ) ) ImGui::SetTooltip ( "%s", tip_and );
-            snprintf ( buf, sizeof ( buf ), "Add AND group: %s##afg_npc_%zu",
-                       tok_n, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_string_group_wrap (
-                    g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ),
-                    IOFILT_GROUP_AND, tok_n );
-            }
-            if ( ImGui::IsItemHovered ( ) ) ImGui::SetTooltip ( "%s", tip_and );
-            snprintf ( buf, sizeof ( buf ), "Add OR group: %s##ofg_pc_%zu",
-                       tok, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_string_group_wrap (
-                    g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ),
-                    IOFILT_GROUP_OR, tok );
-            }
-            if ( ImGui::IsItemHovered ( ) ) ImGui::SetTooltip ( "%s", tip_or );
-            snprintf ( buf, sizeof ( buf ), "Add OR group: %s##ofg_npc_%zu",
-                       tok_n, k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                io_history_filter_string_group_wrap (
-                    g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ),
-                    IOFILT_GROUP_OR, tok_n );
-            }
-            if ( ImGui::IsItemHovered ( ) ) ImGui::SetTooltip ( "%s", tip_or );
-            ImGui::Separator ( );
-            /* CHECKLIST 2.8: cross-tab navigation - "Show port in Overview".
-             * Nastaví Overview tab filter na hex hodnotu portu + požádá
-             * switch na Overview tab. Symetrický counterpart k akci
-             * "Show in History tab" v Overview row context menu
-             * (řádek ~671). */
-            snprintf ( buf, sizeof ( buf ),
-                       "Show port in Overview##sf_ov_%zu", k );
-            if ( ImGui::MenuItem ( buf ) ) {
-                if ( ev_is_mem_ctx ) {
-                    /* MMIO event: full 4-digit hex (catalog addr == bus
-                     * addr, např. "E001" matchuje addr_hex4 substring
-                     * unique). */
-                    snprintf ( g_io_ui.filter,
-                               sizeof ( g_io_ui.filter ),
-                               "%04X", (unsigned) e->port );
-                } else {
-                    /* IORQ non-MMIO: low byte 2-digit hex. Narrowuje
-                     * na port_lo a případnou 0xCF family - user vidí
-                     * všechny matching rows v Overview substring
-                     * match. */
-                    snprintf ( g_io_ui.filter,
-                               sizeof ( g_io_ui.filter ),
-                               "%02X", port_lo );
-                }
-                g_io_ui.want_switch_to_overview = true;
-            }
-            ImGui::EndPopup ( );
-        }
-        /* Re-push row barva pro zbytek sloupcu. */
-        ImGui::PushStyleColor ( ImGuiCol_Text, row_color );
-
-        /* Scanline (= g_gdg.beam_row v okamziku zaznamu, fix #5). */
-        ImGui::TableNextColumn ( );
-        ImGui::Text ( "%u", (unsigned) e->scanline );
-
-        /* V1.5 fix #6: px = pixel column ve scanline. */
-        ImGui::TableNextColumn ( );
-        ImGui::Text ( "%u", (unsigned) e->px );
-
-        /* V1.5.D fix #3: CPU Cycle (decimal). */
-        ImGui::TableNextColumn ( );
-        ImGui::Text ( "%u", (unsigned) e->cpu_cycle );
-
-        /* V1.5.D fix #3: PC presunut pred Type. */
-        ImGui::TableNextColumn ( );
-        ImGui::Text ( "0x%04X", (unsigned) e->pc );
-
-        /* Type (= IN / OUT / MR / MW). V1.5.E: memory-mapped event = MR/MW. */
-        ImGui::TableNextColumn ( );
-        const char *type_str;
-        if ( ev_is_mem ) {
-            type_str = ev_is_read ? "MR" : "MW";
+            ui_test_mark ( "io.empty_action" );
+        } else if ( s_hview.rows.size ( ) == 0 ) {
+            /* neplatný výraz nepropustí nic: říct to jinak než u filtru, který jen nic nenašel */
+            const bool pressed = !g_io_ui.hf_ok
+                ? ui_empty_state_ex ( ICON_LC_FUNNEL_X, _("The filter expression is not valid."), g_io_ui.hf_err,
+                                      _L("Clear Filter##io_empty_clear"), NULL )
+                : ui_empty_state_ex ( ICON_LC_SEARCH, _("No rows match the filter."), NULL, _L("Clear Filter##io_empty_clear"), NULL );
+            if ( pressed ) g_io_ui.history_filter[0] = '\0';
+            ui_test_mark ( "io.empty_action" );
         } else {
-            type_str = ev_is_read ? "IN" : "OUT";
+            io_hist_render_table ( );
         }
-        ImGui::TextUnformatted ( type_str );
-
-        /* Port (= IORQ MZ notace) - MMIO event ma "-".
-         * V1.5.E: rozdeleny na 2 sloupce (Port = IORQ, Addr = MMIO). */
-        ImGui::TableNextColumn ( );
-        char addr_str[ 16 ];
-        if ( ev_is_mem ) {
-            ImGui::TextUnformatted ( "-" );
-        } else {
-            io_history_format_port ( e->port, addr_str, sizeof ( addr_str ) );
-            ImGui::TextUnformatted ( addr_str );
-        }
-
-        /* Addr (= MMIO addr 0xE000-0xE008) - IORQ event ma "-". */
-        ImGui::TableNextColumn ( );
-        if ( ev_is_mem ) {
-            ImGui::Text ( "0x%04X", (unsigned) e->port );
-        } else {
-            ImGui::TextUnformatted ( "-" );
-        }
-
-        /* Value */
-        ImGui::TableNextColumn ( );
-        ImGui::Text ( "0x%02X", (unsigned) e->value );
-
-        /* Description (fix #8) - smart decode per port + fallback name.
-         * V1.5.F fix: is_mem flag rozlisuje IORQ vs MMIO event - bez nej
-         * MR/MW eventy nesprávně padaly přes 8-bit low byte na IORQ
-         * entries (0xE001 -> CMT hack 0x01 atd.). */
-        ImGui::TableNextColumn ( );
-        const char *descr = io_history_describe ( e->port, e->value,
-                                                   ev_is_read, ev_is_mem );
-        if ( descr ) {
-            ImGui::TextUnformatted ( descr );
-        } else {
-            const char *pname = io_history_lookup_port_name (
-                e->port, ev_is_read, ev_is_mem );
-            ImGui::TextUnformatted ( pname ? pname : "" );
-        }
-
-        ImGui::PopStyleColor ( );  /* uzavri row_color (fix #7). */
+        io_hist_row_context ( );
     }
-    g_io_ui.history_selected_visible = new_selected;
+    ImGui::EndChild ( );
 
-    /* Auto-follow logika (fix #3):
-     *  - want_jump_latest = klik na [Latest] => bezpodminecny scroll dolu
-     *    + auto_follow = 1 (uz nastaveno v handleru tlacitka).
-     *  - auto_follow == 1 => SetScrollHereY(1.0) každý frame.
-     *  - User scroll detect: pokud byl auto_follow == 1 v predchozim
-     *    frame, frame N+1 vidi scroll_y = max (= ImGui drzel u dna).
-     *    Pokud uzivatel manualne scrolluje pryc, scroll_y klesne pod
-     *    max - 32 v tomto frame -> vypni auto_follow.
-     *
-     * Pouzivame cached last_scroll_max z prev frame - new max muze byt
-     * jiny pokud pribyl event (= ImGui pohne scroll dolu automaticky pri
-     * SetScrollHereY scenario, ale rucni user scroll fixuje y na old max
-     * + pak novy max-y rozdil = vidim ze user není u dna).
-     */
-    float scroll_y = ImGui::GetScrollY ( );
-    float scroll_max = ImGui::GetScrollMaxY ( );
+    io_hist_splitter ( );
 
-    if ( want_jump_latest ) {
-        /* [Latest] click - hard scroll. */
-        ImGui::SetScrollHereY ( 1.0f );
-    } else if ( g_io_ui.auto_follow ) {
-        /* Detect: pokud user scrolloval pryč od dna (= scroll_y výrazně
-         * pod max), vypni auto_follow A NEDOTLAČUJ tento frame zpět.
-         * Threshold 32 px = cca 2 řádky tolerance. */
-        if ( scroll_max > 0.0f && ( scroll_max - scroll_y ) > 32.0f ) {
-            g_io_ui.auto_follow = 0;
-        } else {
-            ImGui::SetScrollHereY ( 1.0f );
-        }
+    if ( ImGui::BeginChild ( "##io_hist_sel_detail", ImVec2 ( 0.0f, detail_h ), ImGuiChildFlags_None, ImGuiWindowFlags_NoSavedSettings ) ) {
+        io_hist_render_detail ( g_io_ui.selected_seq != EVW_SEQ_NONE ? &g_io_ui.selected_event : NULL );
     }
-
-    /* Cache pro pripadne dalsi frame detekce. */
-    g_io_ui.history_last_scroll_y     = scroll_y;
-    g_io_ui.history_last_scroll_max_y = scroll_max;
-
-    ImGui::EndTable ( );
-
-    /* === Detail panel (= vybraný event nebo hint) === */
-    const st_IO_HISTORY_EVENT *sel = NULL;
-    if ( g_io_ui.history_selected_visible >= 0
-         && (size_t) g_io_ui.history_selected_visible < g_io_history.count ) {
-        sel = io_history_get ( (size_t) g_io_ui.history_selected_visible );
-    }
-    io_history_render_selected_detail ( sel );
+    ImGui::EndChild ( );
 }
 
 
 /* ========================================================================= */
-/*  Public API                                                               */
+/*  Okno                                                                     */
 /* ========================================================================= */
+
+/** @brief Volby kapacity historie v nabídce View. */
+static const int s_capacity_options[] = { 1000, 5000, 10000, 25000, 50000 };
+
+
+/**
+ * @brief Změní kapacitu historie; nad neprázdnou historií se nejdřív zeptá.
+ *
+ * Změna kapacity ring realokuje a zahodí zaznamenané události.
+ *
+ * @param capacity Nová kapacita.
+ */
+static void io_capacity_request ( int capacity )
+{
+    if ( (unsigned) capacity == g_io_history_cfg_capacity ) return;
+    if ( s_snap.count > 0 ) {
+        g_io_ui.pending_capacity = capacity;
+        g_io_ui.confirm_capacity = true;
+    } else {
+        io_window_request_history_capacity ( capacity );
+    }
+}
+
+
+/**
+ * @brief Nabídková lišta okna: View > History Capacity, Heat Thresholds..., Reset Activity.
+ *
+ * Vedlejší efekty: žádost o změnu kapacity (s dotazem), žádost o otevření
+ * formuláře prahů, příkaz nulování čítačů aktivity.
+ */
+static void io_render_menubar ( void )
+{
+    if ( !ui_tool_menubar_begin ( ) ) return;
+    const bool view_open = ImGui::BeginMenu ( _L("View##io_menu_view") );
+    if ( !view_open ) ui_test_mark ( "io.menu_view" );
+    if ( view_open ) {
+        const bool cap_open = ImGui::BeginMenu ( _L("History Capacity##io_menu_cap") );
+        if ( !cap_open ) ui_test_mark ( "io.view_cap" );
+        if ( cap_open ) {
+            for ( size_t i = 0; i < sizeof ( s_capacity_options ) / sizeof ( s_capacity_options[0] ); i++ ) {
+                char label[48];
+                snprintf ( label, sizeof ( label ), "%d###io_cap_%d", s_capacity_options[i], s_capacity_options[i] );
+                if ( ImGui::MenuItem ( label, NULL, (unsigned) s_capacity_options[i] == g_io_history_cfg_capacity ) ) {
+                    io_capacity_request ( s_capacity_options[i] );
+                }
+                if ( i == 0 ) ui_test_mark ( "io.cap_first" );
+            }
+            ImGui::EndMenu ( );
+        }
+        if ( ImGui::MenuItem ( _L("Heat Thresholds...##io_menu_heat") ) ) g_io_ui.heat_popup_request = true;
+        ui_test_mark ( "io.view_heat" );
+        ui_tooltip ( _("Configure activity heat coloring thresholds.") );
+        ImGui::Separator ( );
+        if ( ImGui::MenuItem ( _L("Reset Activity##io_reset_act") ) ) (void) dbg_ui_io_activity_reset_all ( );
+        ui_tooltip ( _("Clear the activity counters of all ports.") );
+        ImGui::EndMenu ( );
+    }
+    ui_tool_menubar_end ( );
+}
+
+
+/**
+ * @brief Formulář prahů obarvení aktivity (dialog položky View > Heat Thresholds...).
+ *
+ * Dva prahy v přístupech za sekundu: od prvního má řádek portu zelený text,
+ * od druhého červený podklad. Hodnoty platí hned (tabulka se pod dialogem
+ * překresluje); "Reset to defaults" vrátí výchozí 1 a 10000, "Close", Enter
+ * i Esc dialog zavřou. Dialog se otevírá uprostřed okna systému, ve kterém
+ * okno I/O Ports leží.
+ *
+ * @pre V okně na úrovni okna, každý snímek na stejné úrovni zásobníku ID.
+ */
+static void io_render_heat_modal ( void )
+{
+    char name[160];
+    snprintf ( name, sizeof ( name ), "%s###io_heat_modal", _("Heat Thresholds") );
+    if ( g_io_ui.heat_popup_request ) {
+        ImGui::OpenPopup ( name );
+        g_io_ui.heat_popup_request = false;
+    }
+    ImGui::SetNextWindowPos ( ImGui::GetWindowViewport ( )->GetCenter ( ), ImGuiCond_Appearing, ImVec2 ( 0.5f, 0.5f ) );
+    ImGui::PushStyleVar ( ImGuiStyleVar_WindowPadding, ImVec2 ( ui_px ( UI_WINDOW_PAD ), ui_px ( UI_WINDOW_PAD ) ) );
+    if ( !ImGui::BeginPopupModal ( name, NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings ) ) {
+        ImGui::PopStyleVar ( );
+        return;
+    }
+    ui_layout_push ( );
+    bool close = false;
+    ImGui::PushFont ( NULL, UI_FONT_SMALL );
+    ImGui::PushStyleColor ( ImGuiCol_Text, ui_col ( UI_COL_TEXT_SECONDARY ) );
+    ImGui::TextUnformatted ( _("Heat coloring thresholds (hits/s):") );
+    ImGui::PopStyleColor ( );
+    ImGui::PopFont ( );
+    const char *labels[2] = { _("Green text from"), _("Red background from") };
+    const float control_w = ui_stepper_width ( ui_stepper_field_width ( 1, 10000000 ), NULL );
+    /* dialog má šířku podle obsahu: neviditelná položka mu dá šířku, při které se popisky nezalomí */
+    ImGui::Dummy ( ImVec2 ( ui_px ( ui_form_fit_window_width ( IO_HEAT_DIALOG_W, labels, 2, control_w ) - 2.0f * UI_WINDOW_PAD ), 0.0f ) );
+    ui_form_set_next_control_need ( control_w );
+    if ( ui_form_begin ( "io_heat_form", labels, 2 ) ) {
+        ui_form_row ( labels[0] );
+        (void) ui_stepper_int ( "##io_heat_text", &g_io_ui.heat_text_active_threshold, 1, 1000000, 10, NULL );
+        ui_tooltip ( _("Minimum hits/s to color row text green. Default 1.") );
+        ui_form_row ( labels[1] );
+        (void) ui_stepper_int ( "##io_heat_bg", &g_io_ui.heat_bg_hot_threshold, 1, 10000000, 1000, NULL );
+        ui_tooltip ( _("Minimum hits/s for red row background tint (bottleneck warn). Default 10000.") );
+        ui_form_end ( );
+    }
+    const char *reset_lbl = _L("Reset to defaults##io_heat_reset");
+    const char *close_lbl = _L("Close##io_heat_close");
+    const char *buttons[2] = { reset_lbl, close_lbl };
+    ui_dialog_footer_begin ( NULL, buttons, 2 );
+    if ( ui_dialog_footer_button ( reset_lbl, UI_BUTTON_DEFAULT ) ) {
+        g_io_ui.heat_text_active_threshold = 1;
+        g_io_ui.heat_bg_hot_threshold = 10000;
+    }
+    ui_test_mark ( "io.heat_reset" );
+    if ( ui_dialog_footer_button ( close_lbl, UI_BUTTON_PRIMARY ) ) close = true;
+    ui_dialog_footer_end ( );
+    if ( ImGui::IsKeyPressed ( ImGuiKey_Escape, false ) && !ImGui::IsAnyItemActive ( ) ) close = true;
+    ui_layout_pop ( );
+    if ( close ) {
+        /* Enter nebo Esc, které modál vyřídily, nesmí v tomto snímku dostat nikdo další */
+        ui_modal_consume_keys ( );
+        ImGui::CloseCurrentPopup ( );
+    }
+    ImGui::EndPopup ( );
+    ImGui::PopStyleVar ( );
+}
+
+
+/**
+ * @brief Stavový řádek: vlevo stav sledování (na záložce History chyba filtru), vpravo počet událostí historie a kapacita.
+ * @param tab Zvolená záložka (en_IO_TAB).
+ */
+static void io_render_statusline ( int tab )
+{
+    char right[128];
+    snprintf ( right, sizeof ( right ), _("History: %zu events, capacity %zu"), s_snap.count, s_snap.capacity );
+    if ( tab == IO_TAB_HISTORY && g_io_ui.hf_valid && !g_io_ui.hf_ok ) {
+        char left[200];
+        snprintf ( left, sizeof ( left ), "%s: %s", _("Filter error"), g_io_ui.hf_err[0] ? g_io_ui.hf_err : "?" );
+        ui_statusline_tone ( left, UI_STATUS_ERROR, right );
+    } else if ( g_io_ui.tracking_enable != 0 ) {
+        ui_statusline_tone ( _("Tracking"), UI_STATUS_OK, right );
+    } else {
+        ui_statusline_tone ( _("Not tracking"), UI_STATUS_WARN, right );
+    }
+}
+
+
+/**
+ * @brief Dotazy před zahozením historie: vyprázdnění a změna kapacity.
+ *
+ * @pre V okně, každý snímek na stejné úrovni zásobníku ID.
+ *
+ * Vedlejší efekty: po potvrzení posílá emu vláknu příkaz vyprázdnění nebo
+ * změny kapacity; výběr se ruší jen když se ring opravdu vyprázdnil.
+ */
+static void io_render_modals ( void )
+{
+    char text[256];
+    snprintf ( text, sizeof ( text ), _("Discard all %zu recorded I/O events?"), s_snap.count );
+    if ( ui_confirm_modal ( "io_confirm_clear", &g_io_ui.confirm_clear, _("Clear I/O History?"), text, _L("Clear##io_confirm_clear_yes"),
+                            true ) == 1 ) {
+        if ( dbg_ui_io_history_clear ( ) ) g_io_ui.selected_seq = EVW_SEQ_NONE;
+    }
+    snprintf ( text, sizeof ( text ), _("Change the history capacity to %d events?\nThe %zu recorded events will be discarded."),
+               g_io_ui.pending_capacity, s_snap.count );
+    if ( ui_confirm_modal ( "io_confirm_capacity", &g_io_ui.confirm_capacity, _("Change History Capacity?"), text,
+                            _L("Change##io_confirm_capacity_yes"), true ) == 1 ) {
+        io_window_request_history_capacity ( g_io_ui.pending_capacity );
+    }
+}
+
 
 void io_window_render ( bool *p_open )
 {
     if ( !p_open || !*p_open ) {
-        /* Panel closed - vypni tracking flag (zero overhead).
-         * Při skutečné změně 1→0 musíme volat debugger_state_changed,
-         * aby se CPU callbacks vrátily na default (bez logging overhead). */
-        /* Sdílený čítač s oknem Bus Map: flag padne na 0, až když nesleduje
-         * ani druhé okno. */
+        /* Zavřené okno nesleduje: příznak sledování padne, až když ho nedrží ani okno Bus Map.
+         * Změnu příznaku musí následovat přepočet zpětných volání procesoru na emu vlákně. */
         if ( io_activity_tracking_set_client ( IO_TRACKING_CLIENT_IO_WINDOW, false ) ) {
             dbg_ui_debugger_state_recompute ( );
         }
@@ -2797,79 +2893,53 @@ void io_window_render ( bool *p_open )
         return;
     }
 
-    /* Default 1297x918: 6 sloupců (Addr/Name/Hex/Binary/R/W/Activity)
-     * + sticky header s 5 inline tlačítky vyžaduje šířku ~920px minimum.
-     * Při menší šířce se Addr column ořezává. */
-    ImGui::SetNextWindowSize ( ImVec2 ( 1297, 918 ), ImGuiCond_FirstUseEver );
-    ImGui::SetNextWindowSizeConstraints ( ImVec2 ( 800, 400 ),
-                                            ImVec2 ( FLT_MAX, FLT_MAX ) );
+    /* Při otevření platí volba Track z konfigurace (sleduje se jen při otevřeném okně). Hrana otevření se vyřizuje
+     * před otevřením okna ImGui: okno, které se zrovna nekreslí (celé oříznuté), by ji jinak hlásilo každý snímek. */
+    const bool opened_now = !g_io_ui.was_open_last_frame;
+    if ( opened_now ) g_io_ui.tracking_enable = g_io_ui.cfg_tracking_active;
+    g_io_ui.was_open_last_frame = true;
+    io_tracking_apply ( );
 
-    /* Focus-on-open: detekce false -> true transition pomocí stávajícího
-     * was_open_last_frame flagu. Při otevření okna jednorázově nastavíme
-     * focus, aby se vykreslilo nad ostatními. Standardní z-order = klik
-     * na jiné okno funguje normálně. */
-    if ( !g_io_ui.was_open_last_frame )
-        ImGui::SetNextWindowFocus ( );
+    /* Při otevření a při skoku z jiného okna se okno vynese nad ostatní. */
+    if ( opened_now || g_io_ui.focus_pending ) ImGui::SetNextWindowFocus ( );
 
-    /* Auto-layout při fresh open - cache _L() do lokální proměnné. */
-    const char *io_title = _L ( "I/O Ports###io_main" );
-    auto_layout_first_use_portrait ( io_title, 1297.0f, 918.0f );
-    if ( !ImGui::Begin ( io_title, p_open,
-                          ImGuiWindowFlags_NoCollapse ) ) {
-        ImGui::End ( );
+    const st_UI_WINDOW_SPEC spec = { _("I/O Ports###io_main"), "io_main", IO_WIN_W, IO_WIN_H, IO_WIN_MIN_W, IO_WIN_MIN_H,
+                                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_MenuBar, UI_WINDOW_PLACE_PORTRAIT,
+                                     UI_WINDOW_KIND_TOOL };
+    if ( !ui_window_begin ( &spec, p_open ) ) {
+        ui_window_end ( );
         return;
     }
 
-    /* Při prvním otevření aplikuj cfg preferenci tracking_active (default 1 =
-     * tracking ON; uživatel může odškrtnout a uložit do cfg jako 0 pro
-     * trvalé vypnutí). Tracking je gated na otevřené okno = overhead jen
-     * při UI session.
-     *
-     * Změna g_io_window_tracking_active musí vyvolat recompute callbacků přes
-     * dbg_ui_debugger_state_recompute() (= mzarch_platform_fn_debugger_state_changed
-     * na emu vlákně), jinak hooky v port_*_with_logging_cb nikdy neběží. */
-    if ( !g_io_ui.was_open_last_frame ) {
-        g_io_ui.tracking_enable = g_io_ui.cfg_tracking_active;
-        if ( io_activity_tracking_set_client ( IO_TRACKING_CLIENT_IO_WINDOW,
-                                               g_io_ui.cfg_tracking_active != 0 ) ) {
-            dbg_ui_debugger_state_recompute ( );
-        }
-    }
-    g_io_ui.was_open_last_frame = true;
-
-    /* === Tab system === */
-    if ( ImGui::BeginTabBar ( "##io_tabs" ) ) {
-        /* CHECKLIST 2.8: switch request z History "Show port in Overview"
-         * mirroruje fix #4 pattern v opačném směru. Flag se konzumuje
-         * (= reset na false) - switch proběhne pouze jednou. */
-        ImGuiTabItemFlags ov_flags = 0;
-        if ( g_io_ui.want_switch_to_overview ) {
-            ov_flags |= ImGuiTabItemFlags_SetSelected;
-            g_io_ui.want_switch_to_overview = false;
-        }
-        if ( ImGui::BeginTabItem ( _L ( "Overview##io_tab_ov" ),
-                                    NULL, ov_flags ) ) {
-            io_window_render_overview_tab ( );
-            ImGui::EndTabItem ( );
-        }
-        /* Fix #4: pokud Overview "Show in History tab" requestnul switch,
-         * předáme ImGuiTabItemFlags_SetSelected pro forced activation.
-         * Flag se konzumuje (= reset na false) - aby switch proběhl
-         * pouze jednou. */
-        ImGuiTabItemFlags hist_flags = 0;
-        if ( g_io_ui.want_switch_to_history ) {
-            hist_flags |= ImGuiTabItemFlags_SetSelected;
-            g_io_ui.want_switch_to_history = false;
-        }
-        if ( ImGui::BeginTabItem ( _L ( "History##io_tab_hist" ),
-                                    NULL, hist_flags ) ) {
-            io_window_render_history_tab ( );
-            ImGui::EndTabItem ( );
-        }
-        ImGui::EndTabBar ( );
+    /* Žádost o fokus z jiného okna: okno nástroje má vlastní okno systému, které je třeba zvednout. */
+    if ( g_io_ui.focus_pending ) {
+        ImGuiViewport *vp = ImGui::GetWindowViewport ( );
+        ImGuiViewport *main_vp = ImGui::GetMainViewport ( );
+        ImGuiPlatformIO &pio = ImGui::GetPlatformIO ( );
+        if ( vp && vp != main_vp && vp->PlatformWindowCreated && pio.Platform_SetWindowFocus ) pio.Platform_SetWindowFocus ( vp );
+        g_io_ui.focus_pending = false;
     }
 
-    ImGui::End ( );
+    io_hist_ring_update ( );
+    io_render_menubar ( );
+
+    const char *tab_labels[IO_TAB_COUNT] = { _L("Overview##io_tab_ov"), _L("History##io_tab_hist") };
+    const int tab = ui_tabs_bar ( IO_TABS_ID, tab_labels, IO_TAB_COUNT );
+    s_active_tab = tab;
+
+    if ( ImGui::BeginChild ( "##io_body", ImVec2 ( 0.0f, -ui_statusline_height ( ) ) ) ) {
+        if ( tab == IO_TAB_HISTORY ) io_render_history_tab ( );
+        else io_render_overview_tab ( );
+    }
+    ImGui::EndChild ( );
+
+    /* přepínač Track se mohl změnit v liště: uplatnit ještě v tomto snímku */
+    io_tracking_apply ( );
+    io_render_statusline ( tab );
+    io_render_modals ( );
+    io_render_heat_modal ( );
+
+    ui_window_end ( );
 }
 
 
@@ -2880,25 +2950,108 @@ void io_window_show_hide ( void )
 
 
 /* ========================================================================= */
-/*  Persistence (Sprint 2 Fáze 4.1)                                          */
+/*  Rozhraní pro testy (tests/ui/test_d9c_ioports.cpp)                       */
 /* ========================================================================= */
 
-/**
- * @brief Helper - vrátí klíč collapse_<chip> podle indexu g_sections.
- *
- * Buffer musí mít alespoň 32 bajtů.
- */
-static const char* io_window_cfg_collapse_key ( size_t section_idx,
-                                                  char *buf, size_t bufsz )
+extern "C" void io_window_test_reset ( void )
 {
-    if ( section_idx >= g_sections_count ) {
-        snprintf ( buf, bufsz, "collapse_unknown_%zu", section_idx );
-        return buf;
-    }
-    snprintf ( buf, bufsz, "collapse_%s", g_sections[ section_idx ].id );
-    return buf;
+    g_io_ui = IoUiState ( );
+    s_ov = st_IO_OV_MODEL ( );
+    s_change_frame = -1;
+    s_snap = st_IOW_RING_SNAP ( );
+    s_pos = st_IOW_RING_POS ( );
+    s_hview = st_IO_HIST_VIEW ( );
+    s_active_tab = IO_TAB_OVERVIEW;
+    ui_tabs_request_select ( IO_TABS_ID, IO_TAB_OVERVIEW );
 }
 
+extern "C" void io_window_test_select_tab ( int tab )
+{
+    ui_tabs_request_select ( IO_TABS_ID, tab );
+}
+
+extern "C" void io_window_test_set_history_filter ( const char *expr )
+{
+    snprintf ( g_io_ui.history_filter, sizeof ( g_io_ui.history_filter ), "%s", expr ? expr : "" );
+}
+
+extern "C" int io_window_test_tab ( void )
+{
+    return s_active_tab;
+}
+
+extern "C" const char *io_window_test_device ( void )
+{
+    if ( g_io_ui.device == IO_DEVICE_ALL ) return "all";
+    if ( g_io_ui.device >= 0 && g_io_ui.device < g_sections_count ) return g_sections[g_io_ui.device].id;
+    return "other";
+}
+
+extern "C" size_t io_window_test_overview_rows ( void )
+{
+    return s_ov.rows.size ( );
+}
+
+extern "C" size_t io_window_test_overview_ports ( size_t *total )
+{
+    if ( total ) *total = s_ov.total;
+    return s_ov.match;
+}
+
+extern "C" bool io_window_test_expanded ( uint16_t addr )
+{
+    for ( size_t i = 0, n = io_catalog_count ( ); i < n && i < g_io_ui.expanded.size ( ); i++ ) {
+        const st_IO_PORT_DESC *p = NULL;
+        if ( io_port_listed ( i, &p ) && p->addr == addr && g_io_ui.expanded[i] ) return true;
+    }
+    return false;
+}
+
+extern "C" const char *io_window_test_overview_filter ( void )
+{
+    return g_io_ui.filter;
+}
+
+extern "C" const char *io_window_test_history_filter ( void )
+{
+    return g_io_ui.history_filter;
+}
+
+extern "C" size_t io_window_test_history_shown ( void )
+{
+    return s_hview.rows.size ( );
+}
+
+extern "C" long long io_window_test_selected_cycle ( void )
+{
+    return ( g_io_ui.selected_seq != EVW_SEQ_NONE ) ? (long long) g_io_ui.selected_event.cpu_cycle : -1;
+}
+
+extern "C" bool io_window_test_follow ( void )
+{
+    return g_io_ui.auto_follow != 0;
+}
+
+extern "C" bool io_window_test_tracking ( void )
+{
+    return g_io_ui.tracking_enable != 0;
+}
+
+extern "C" int io_window_test_devices_shown ( void )
+{
+    return s_test_devices_shown;
+}
+
+extern "C" int io_window_test_heat_rows ( int *hot )
+{
+    if ( hot ) *hot = s_test_rows_hot;
+    return s_test_rows_active;
+}
+
+
+/* ========================================================================= */
+/*  Konfigurace                                                              */
+/* ========================================================================= */
 
 extern "C" void io_window_register_persistence ( void *cmod_void )
 {
@@ -2907,68 +3060,28 @@ extern "C" void io_window_register_persistence ( void *cmod_void )
     st_CFGMODULE *cmod = (st_CFGMODULE *) cmod_void;
     st_CFGELEMENT *elm;
 
-    /* Per-chip collapse state. Default 0 = expanded (user vidí všechno).
-     * Indexovány v g_sections pořadí - název klíče je "collapse_<id>". */
-    for ( size_t s = 0; s < g_sections_count && s < IO_UI_MAX_SECTIONS; s++ ) {
-        char keybuf[ 64 ];
-        const char *key = io_window_cfg_collapse_key ( s, keybuf,
-                                                        sizeof ( keybuf ) );
-        elm = cfgmodule_register_new_element ( cmod, (char *) key,
-                                                CFGENTYPE_BOOL, 0 );
-        cfgelement_set_handlers ( elm,
-            (void *) &g_io_ui.section_collapsed[ s ],
-            (void *) &g_io_ui.section_collapsed[ s ] );
-    }
+    /* Kapacitu historie (history_capacity) a masku zaznamenávaných portů (record_mask) registruje jádro
+     * (io_history_register_persistence()); okno je jen čte. */
 
-    /* History buffer capacity: klíč history_capacity registruje jádro
-     * (io_history_register_persistence, g_io_history_cfg_capacity) -
-     * debugger_init z něj alokuje ring, UI proměnnou číst nesmí. */
+    /* Přepínač Follow záložky History. */
+    elm = cfgmodule_register_new_element ( cmod, (char *) "history_auto_follow", CFGENTYPE_BOOL, 1 );
+    cfgelement_set_handlers ( elm, (void *) &g_io_ui.auto_follow, (void *) &g_io_ui.auto_follow );
 
-    /* Auto-follow History tab (BOOL, default 1). */
-    elm = cfgmodule_register_new_element ( cmod,
-        (char *) "history_auto_follow", CFGENTYPE_BOOL, 1 );
-    cfgelement_set_handlers ( elm,
-        (void *) &g_io_ui.auto_follow,
-        (void *) &g_io_ui.auto_follow );
+    /* Přepínač Track; uplatní se při otevření okna (sleduje se jen při otevřeném okně). */
+    elm = cfgmodule_register_new_element ( cmod, (char *) "tracking_active", CFGENTYPE_BOOL, 1 );
+    cfgelement_set_handlers ( elm, (void *) &g_io_ui.cfg_tracking_active, (void *) &g_io_ui.cfg_tracking_active );
 
-    /* Tracking default ON (BOOL, default 1). Tracking je gated na otevřené
-     * okno - overhead se projeví jen v UI session. User si může odškrtnout
-     * a uložit do cfg jako 0 (= opt-out preference). */
-    elm = cfgmodule_register_new_element ( cmod,
-        (char *) "tracking_active", CFGENTYPE_BOOL, 1 );
-    cfgelement_set_handlers ( elm,
-        (void *) &g_io_ui.cfg_tracking_active,
-        (void *) &g_io_ui.cfg_tracking_active );
+    /* Výška panelu detailu události v logických px. */
+    elm = cfgmodule_register_new_element ( cmod, (char *) "detail_panel_height", CFGENTYPE_UNSIGNED, IO_DETAIL_DEFAULT_H,
+                                           IO_DETAIL_MIN_H, IO_DETAIL_MAX_H );
+    cfgelement_set_handlers ( elm, (void *) &g_io_ui.detail_panel_height, (void *) &g_io_ui.detail_panel_height );
 
-    /* V1.5.D fix #1: Selected event detail panel height (UNSIGNED 60..400,
-     * default 160). User muze drag splitter v History tab pro resize;
-     * hodnota persist mezi sessions. */
-    elm = cfgmodule_register_new_element ( cmod,
-        (char *) "detail_panel_height", CFGENTYPE_UNSIGNED, 160, 60, 400 );
-    cfgelement_set_handlers ( elm,
-        (void *) &g_io_ui.detail_panel_height,
-        (void *) &g_io_ui.detail_panel_height );
+    /* Prahy obarvení aktivity v přístupech za sekundu: zelený text a červený podklad řádku portu. */
+    elm = cfgmodule_register_new_element ( cmod, (char *) "heat_text_active", CFGENTYPE_UNSIGNED, 1, 1, 1000000 );
+    cfgelement_set_handlers ( elm, (void *) &g_io_ui.heat_text_active_threshold, (void *) &g_io_ui.heat_text_active_threshold );
 
-    /* V1.7+ 2.7: Heat coloring thresholds (UNSIGNED).
-     *
-     * text_active = minimum hits/s pro zelený text (default 1).
-     * bg_hot      = minimum hits/s pro červený bg tint (default 10000).
-     * Konfigurovatelné v Heat... popupu v toolbaru I/O okna. */
-    elm = cfgmodule_register_new_element ( cmod,
-        (char *) "heat_text_active", CFGENTYPE_UNSIGNED, 1, 1, 1000000 );
-    cfgelement_set_handlers ( elm,
-        (void *) &g_io_ui.heat_text_active_threshold,
-        (void *) &g_io_ui.heat_text_active_threshold );
-
-    elm = cfgmodule_register_new_element ( cmod,
-        (char *) "heat_bg_hot", CFGENTYPE_UNSIGNED, 10000, 1, 10000000 );
-    cfgelement_set_handlers ( elm,
-        (void *) &g_io_ui.heat_bg_hot_threshold,
-        (void *) &g_io_ui.heat_bg_hot_threshold );
-
-    /* V1.7+ 2.6: maska zaznamenávaných portů (klíč record_mask) patří
-     * jádru - registruje ji io_history_register_persistence(), viz
-     * debugger_init(). */
+    elm = cfgmodule_register_new_element ( cmod, (char *) "heat_bg_hot", CFGENTYPE_UNSIGNED, 10000, 1, 10000000 );
+    cfgelement_set_handlers ( elm, (void *) &g_io_ui.heat_bg_hot_threshold, (void *) &g_io_ui.heat_bg_hot_threshold );
 }
 
 

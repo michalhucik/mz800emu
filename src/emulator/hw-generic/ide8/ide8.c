@@ -23,6 +23,18 @@
  * ---------------------------------------------------------------------------
  */
 
+/**
+ * @file ide8.c
+ * @brief Emulace rozhraní IDE8 a obrazů jeho disků (master, slave).
+ *
+ * Obrazy disků otevírá ide8_drive_open_image() (z INI, z GUI, z MCP).
+ * Dočasný soubor, který vytvořil emulátor sám, otevírá
+ * ide8_drive_open_temp_image() a ide8_drive_close_image() ho po zavření
+ * smaže. Volá ji MCP `media_insert` s `bytes_b64` (debugger/dbgapi.c,
+ * st_DBGAPI_MEDIA_PARAM::filepath_is_temp); dispatch pak soubor nemaže
+ * (out_temp_taken).
+ */
+
 // http://www.elektronika.kvalitne.cz/ATMEL/necoteorie/IDEtesty/rizeni_CF_HDD.html
 
 /*
@@ -49,6 +61,7 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include <glib.h>
+#include <glib/gstdio.h>
 
 #include "fs_layer.h"
 #include "cfgmain.h"
@@ -58,12 +71,27 @@
 
 st_IDE8 g_ide8;
 
+/* Doxygen viz ide8.h. */
 void ide8_drive_close_image(st_IDE8_DRIVE *drive)
 {
-    if (!drive->connected)
-        return;
-    FS_LAYER_FCLOSE(drive->fp);
-    drive->connected = IDE8_STATE_DISCONNECTED;
+    if (drive->connected)
+    {
+        FS_LAYER_FCLOSE(drive->fp);
+        drive->connected = IDE8_STATE_DISCONNECTED;
+    };
+    /* Dočasný soubor, který vytvořil emulátor (ide8_drive_open_temp_image()),
+     * smazat až po zavření (na Windows otevřený soubor smazat nejde). Jiný
+     * obraz se nemaže nikdy. */
+    if (drive->image_is_temp && drive->image_path)
+    {
+        if (0 != g_unlink(drive->image_path))
+        {
+            fprintf(stderr, "%s():%d - Can't delete temporary image '%s'\n", __func__, __LINE__, drive->image_path);
+        };
+    };
+    drive->image_is_temp = 0;
+    g_free(drive->image_path);
+    drive->image_path = NULL;
 }
 
 void ide8_exit(void)
@@ -209,6 +237,37 @@ int ide8_drive_open_image(st_IDE8_DRIVE *drive, char *filepath)
     g_print("\tc: %d, h: %d, s: %d = blocks: %d\n", drive->geo_c, drive->geo_h, drive->geo_s, (drive->geo_c * drive->geo_h * drive->geo_s));
 
     drive->connected = IDE8_STATE_CONNECTED;
+    /* cesta otevřeného obrazu pro media_state (MCP); filepath = INI se tu
+     * nemění (mění ho volající: ide8_drive_insert_image(), výběr v GUI) */
+    drive->image_path = g_strdup(filepath);
+    return EXIT_SUCCESS;
+}
+
+int ide8_drive_insert_image(st_IDE8_DRIVE *drive, const char *filepath)
+{
+    char *path = g_strdup(filepath);
+    if (EXIT_SUCCESS != ide8_drive_open_image(drive, path))
+    {
+        g_free(path);
+        return EXIT_FAILURE;
+    };
+    /* Jako ide8_request_exec_set_image(): `filepath` alokuje cfgfile (malloc)
+     * nebo vložení obrazu (g_malloc); g_free() uvolní obojí (GLib >= 2.46
+     * používá systémový alokátor). */
+    g_free(drive->filepath);
+    drive->filepath = path;
+    return EXIT_SUCCESS;
+}
+
+/* Doxygen viz ide8.h. */
+int ide8_drive_open_temp_image(st_IDE8_DRIVE *drive, const char *filepath)
+{
+    char *path = g_strdup(filepath);
+    int ret = ide8_drive_open_image(drive, path);
+    g_free(path);
+    if (EXIT_SUCCESS != ret)
+        return EXIT_FAILURE;
+    drive->image_is_temp = 1;
     return EXIT_SUCCESS;
 }
 

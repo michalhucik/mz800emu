@@ -45,6 +45,17 @@ echo $?            # 0 pass, 1 fail, 2 timeout, 3 error
   1 as before).
 - `result.json` is written also on timeout and errors. After an option
   error it has no `time` / `cpu` / `hashes`.
+- An internal error of the emulator (failed assert, abort, crash) never
+  waits on a dialog in `--headless` / `--mcp-pipe`: stderr gets one line
+  `MZFATAL kind=<assert|abort|crash> program=... pid=...` (assert adds
+  `file= line= expr=`, crash adds `code= addr=`) and the process ends with
+  code 70 (assert), 71 (abort) or 72 (crash) without `result.json`. The
+  codes overlap the program range 64-255: the `MZFATAL` line and the
+  missing `result.json` tell them apart. `MZ800EMU_FATAL_LOG=<file>`
+  appends the lines to a file too. Message windows of the emulator are
+  not shown in this mode; their text goes to stderr as
+  `MZFATAL kind=message ... level=<error|warning|info> text=...` and the
+  run continues.
 - `hashes` (SHA-256 of RAM, MemExt, VRAM, PCG, screen and `cpu` =
   registers with the hidden Z80 state) are deterministic: two runs with
   the same options and the same files give the same values, so a script

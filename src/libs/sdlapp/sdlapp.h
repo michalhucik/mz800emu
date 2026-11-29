@@ -10,6 +10,7 @@
  *
  * @par Changelog:
  * - 2026-03-14: Proběhla kompletní revize a refaktorizace. Vytvořeny unit testy.
+ * - 2026-11-27: Callback rozběhu hlavní smyčky (sdlapp_set_run_started_callback()).
  *
  * @par Licence:
  * This program is free software: you can redistribute it and/or modify
@@ -72,6 +73,17 @@ typedef enum SdlAppLoopMode
 typedef gboolean (*SdlAppTimerCb)(guint timer_id, gpointer user_data);
 
 /**
+ * @brief Typ callbacku pro rozběh hlavní smyčky.
+ *
+ * Volá ho sdlapp_run() ve vlákně, které ji zavolalo (hlavní vlákno), hned
+ * po nastavení running=TRUE a před první iterací smyčky; viz
+ * sdlapp_set_run_started_callback().
+ *
+ * @param user_data Uživatelská data předaná při registraci.
+ */
+typedef void (*SdlAppRunStartedCb)(gpointer user_data);
+
+/**
  * @brief Hlavní struktura aplikace SdlApp.
  *
  * Obsahuje stav hlavní smyčky, window manager, nastavení FPS limitu,
@@ -92,6 +104,8 @@ typedef struct SdlApp
     guint next_timer_id;                 /**< Další volné ID pro nový timer */
     Uint32 timer_event_type;             /**< SDL event type pro doručení timer callbacků do hlavního vlákna */
     SdlAppPaths *paths;                  /**< Aplikační adresáře (HOME/CFG/WORK) — viz sdlapp_paths.h */
+    SdlAppRunStartedCb run_started_cb;   /**< Callback rozběhu hlavní smyčky (NULL = žádný), viz sdlapp_set_run_started_callback() */
+    gpointer run_started_user_data;      /**< Uživatelská data pro run_started_cb */
 } SdlApp;
 
 #ifdef __cplusplus
@@ -142,12 +156,31 @@ extern "C"
     /**
      * @brief Spustí hlavní smyčku aplikace.
      *
-     * Nastaví running=TRUE a opakovaně volá sdlapp_iteration() dokud
-     * running zůstává TRUE.
+     * Nastaví running=TRUE, zavolá callback rozběhu (je-li nastavený, viz
+     * sdlapp_set_run_started_callback()) a opakovaně volá sdlapp_iteration()
+     * dokud running zůstává TRUE a ukončení nebylo vyžádáno.
      *
      * @param app Ukazatel na aplikaci.
      */
     void sdlapp_run(SdlApp *app);
+
+    /**
+     * @brief Nastaví callback, který sdlapp_run() zavolá po rozběhu smyčky.
+     *
+     * Callback se volá jednou za každé volání sdlapp_run(), ve vlákně, které
+     * sdlapp_run() zavolalo, hned po nastavení running=TRUE a před první
+     * iterací. Volá se i tehdy, když ukončení bylo vyžádáno už dřív
+     * (sdlapp_quit() před sdlapp_run()) - smyčka se pak nerozběhne, ale
+     * kdo na rozběh čeká, se tak dozví, že čekat už nemá na co. Slouží
+     * jiným vláknům, která potřebují vědět, že sdlapp_is_running() už vrací
+     * TRUE (místo dotazování s prodlevou).
+     *
+     * @param app       Ukazatel na aplikaci (NULL = nic se nestane).
+     * @param cb        Callback, NULL = zrušit.
+     * @param user_data Uživatelská data předaná callbacku.
+     * @pre Volat před sdlapp_run() ze stejného vlákna (pole se čte bez zámku).
+     */
+    void sdlapp_set_run_started_callback(SdlApp *app, SdlAppRunStartedCb cb, gpointer user_data);
 
     /**
      * @brief Požádá o ukončení hlavní smyčky.

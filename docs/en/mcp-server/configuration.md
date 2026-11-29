@@ -31,7 +31,10 @@ Numbers (`unsigned`) are hexadecimal in the INI file, like everywhere in
 the configuration file: the emulator saves them with the `0x` prefix and
 reads them as hexadecimal even without it (`wrapper_log_rotate_size_mb = 50`
 means 80 MB). `bool` values are `0` and `1`. The table gives the defaults
-in decimal.
+in decimal. A value the emulator cannot use (not a hexadecimal number, out
+of range, a `bool` other than `0` and `1`) keeps the default and is
+reported by a `WARNING: config file ...` line on the console (on Windows
+start the emulator with `--console`).
 
 Example INI:
 
@@ -68,6 +71,13 @@ stable - safe to grep in shell scripts. Writes are best-effort: if
 the file cannot be opened (= disk full, permission error), the entry
 is still written into the Activity window RAM ring buffer and the
 write error is silently ignored.
+
+The **Pause** button of the MCP Activity window freezes only the
+displayed list. Entries keep being recorded in the ring buffer of the
+window and in the action log file, and they appear in the window after
+Pause is switched off (unless they dropped out of the ring of 1000
+entries in the meantime). Up to version 2.0.7 Pause discarded new
+entries, including their lines in the action log file.
 
 To disable: omit the key or set it to an empty string.
 
@@ -188,29 +198,33 @@ the server - no `kb` resources are registered.
 ## GUI Settings dialog
 
 In the main window, **Tools -> MCP TCP Server -> Settings...** opens
-a dialog with editable fields for all keys. Changes are saved back
-to the INI when the dialog is confirmed via **OK**.
+the **MCP Server Settings** window with editable fields for all keys.
+The window has two tabs; both edit the same working copy and switching
+the tab saves nothing. Changes are saved back to the INI with the
+**Save** button (or the Enter key); **Cancel**, Esc and the close button
+close the window without changes.
 
-Fields:
+Tab **Server**:
 
-- **TCP Port** - numeric input, range validated 1024-65535
-- **Bind Address** - dropdown (`127.0.0.1` / `0.0.0.0`)
-- **Security Profile** - dropdown (`wild` / `confined` / `sandboxed`
+- **TCP port** - numeric field with - and + buttons, range 1024-65535
+  (a typed value outside the range is clamped when the field is finished)
+- **Bind address** - dropdown (`127.0.0.1` / `0.0.0.0`)
+- **Security profile** - dropdown (`wild` / `confined` / `sandboxed`
   / `observer`)
-- **Auto-start TCP server** - checkbox
+- **Auto-start TCP server on emulator startup** - checkbox
 
-Sub-section **MCP Wrapper Log**:
+Tab **Wrapper log**:
 
-- **Log Level** - dropdown (`OFF` / `ERROR` / `WARNING` / `INFO` / `DEBUG`)
-- **Log Path** - text input (empty = default `mcp_server.log` in the wrapper directory)
+- **Log level** - dropdown (`OFF` / `ERROR` / `WARNING` / `INFO` / `DEBUG`)
+- **Log path** - text input (empty = default `mcp_server.log` in the wrapper directory)
 - **Rotation** - dropdown (`none` / `size` / `time`)
-- **Max Size (MB)** - numeric input (active only for `size`)
-- **Time When** - text input (active only for `time`)
-- **Keep Files** - numeric input
+- **Max size (MB)** - numeric field 1-10240 (active only for `size`)
+- **Time when** - text input (active only for `time`)
+- **Keep files** - numeric field 0-1000
 
 Disabled states follow the log level and rotation kind (= a disabled
 log disables everything else, `none` rotation disables rotation
-fields). Changes are persisted to the INI on **Save**, but **take
+fields); inactive rows stay visible, only grayed out. Changes are persisted to the INI on **Save**, but **take
 effect only at the next startup** of `mcp_server.py` - the C emu
 side does not control the wrapper at runtime.
 

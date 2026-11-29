@@ -25,7 +25,8 @@ condition expression a action mini-DSL.
   disable, mark, ...) - viz `action-dsl.md`
 - Persistence v JSON `.bpt` formátu s tolerancí starších souborů -
   viz `persistence.md`
-- Live Test Eval s reálným CPU kontextem
+- Live test - zkouška výrazu s reálným CPU kontextem - viz
+  `test-eval.md`
 
 ## Mapa dokumentů
 
@@ -41,34 +42,217 @@ condition expression a action mini-DSL.
 | `irq-sig.md` | pre-dispatch peripheral source filter | typ IRQ_SIG |
 | `persistence.md` | `.bpt` JSON schema + BC tabulka | editujete `.bpt` ručně / migrujete |
 | `groups.md` | BP skupiny (hierarchie + cascade enable + drag-drop) | organizujete BPs do skupin |
-| `test-eval.md` | Live Test Eval (real ctx) | testujete výrazy před uložením |
+| `test-eval.md` | Live test (real ctx) | testujete výrazy před uložením |
 | `vars.md` | `$vars` user variables (storage, action, expression, file ops, UI panel) | používáte `$name` v podmínkách / akcích |
 
 ## Quick-start - vytvoření prvního BP
 
 1. Otevřete Breakpoints okno (klávesa Alt+B nebo menu).
-2. V Breakpoints klikněte pravým tlačítkem myši "Add Breakpoint Event...".
-3. V Edit BP dialogu nastavte:
-   - **Type** - vyberte typ z dropdownu (default `PC_EXEC` = klasický
+2. Nejrychlejší cesta ke klasickému PC breakpointu: do pole adresy v
+   liště napište hex adresu a stiskněte Enter nebo `Add`. Vznikne
+   breakpoint `PC_EXEC` s automatickým jménem.
+3. Pro jakýkoli jiný breakpoint stiskněte v liště `New...` (nebo pravým
+   tlačítkem myši "Add Breakpoint Event..."). Otevře se editor
+   `New Breakpoint`. Na záložce `Trigger` nastavte:
+   - **Type** - vyberte typ ze seznamu (default `PC_EXEC` = klasický
      PC breakpoint). Viz `types.md` pro popis ostatních typů.
    - **Address** (nebo Port / Event / SP threshold) - závisí na typu.
-   - **Name** - volitelné, jinak se vygeneruje automaticky podle adresy
-     (např. `Addr: 0x1234`).
-4. Volitelně:
-   - **Match Mode** - SINGLE (default) / RANGE / MASK. Pro RANGE
-     vyplňte druhé pole `End Addr`.
-   - **Mode** (radio) - Stop / Log only / Custom DSL.
+     Nový breakpoint má adresu `0x0000`.
+   - **Match mode** - Single (default) / Range / Mask. Pro Range
+     vyplňte řádek `End address`, pro Mask řádek `Mask`.
+4. Volitelně na dalších záložkách:
+   - `Condition`: **Condition (expression)** - volitelný výraz, BP fire
+     jen pokud vrátí non-zero - viz `expression-syntax.md`.
+     **Hit count** - trigger až po N. hitu (0 = každý hit).
+     **Skip count** - skip prvních N hitů.
+   - `Action`: **Mode** - přepínač Stop / Log only / Custom.
      - Stop = klasický breakpoint, zastaví emulátor.
      - Log only = jen vypíše do TTY a pokračuje (ekvivalent action
        string `log "BP <jmeno>"`).
-     - Custom = otevře action textbox pro skript - viz `action-dsl.md`.
-   - **Condition** - volitelný výraz, BP fire jen pokud vrátí non-zero -
-     viz `expression-syntax.md`.
-   - **Hit count** - trigger až po N. hitu (0 = každý hit).
-   - **Skip count** - skip prvních N hitů.
-5. Stiskněte OK. BP je okamžitě aktivní.
+     - Custom = zpřístupní pole pro skript - viz `action-dsl.md`.
+   - `Name and group`: **Name** - volitelné; při zapnuté volbě
+     `Auto-generated name` se jméno vytvoří automaticky podle adresy
+     (např. `Addr: 0x1234`).
+5. Stiskněte OK (nebo Enter). BP je okamžitě aktivní.
 6. BP persist do `.bpt` souboru při exitu (pokud `auto_save = 1` v
-   konfiguraci) nebo manuálně přes Save BP.
+   konfiguraci) nebo manuálně položkou `File` -> `Save`.
+
+## Okno Breakpoints
+
+Otevírá se z menu nebo zkratkou Alt+B. Výchozí velikost
+1080x520. Klávesa Esc okno zavře.
+
+### Layout
+
+Okno má shora dolů:
+
+1. **Nabídkovou lištu** s nabídkami `File` a `Settings`.
+2. **Lištu nástrojů**: pole adresy s tlačítkem `Add`, tlačítko `New...`,
+   filtr a volbu `Enabled only`.
+3. **Levý panel** se seznamy `Type` a `Groups` a vpravo od něj **pohled**
+   (strom nebo tabulku podle zvoleného řádku levého panelu).
+4. **Stavový řádek**: vlevo výsledek posledního uložení nebo načtení
+   (např. `Saved to <soubor>`, `Loaded N breakpoints from <soubor>`;
+   chyba je červeně), vpravo `N breakpoints, M groups`.
+
+### Nabídky
+
+| Položka                        | Akce |
+|--------------------------------|------|
+| `File` -> `Load Default`       | Nahradí všechny breakpointy obsahem výchozího souboru |
+| `File` -> `Save`               | Uloží do výchozího souboru (prázdný stav soubor také přepíše) |
+| `File` -> `Load...`            | File dialog, nahradí všechny breakpointy obsahem zvoleného souboru |
+| `File` -> `Save As...`         | File dialog (extension `.bpt`) |
+| `File` -> `Hide` (Alt+B)       | Skryje okno |
+| `Settings` -> `Auto Load`      | Načtení výchozího souboru při startu |
+| `Settings` -> `Auto Save`      | Uložení do výchozího souboru při ukončení |
+| `Settings` -> `Default BPT file...` | Volba výchozího souboru |
+| `Settings` -> `Groups First`   | Ve stromu `All` jsou skupiny před breakpointy |
+
+`Load Default` a `Load...` se ptají ("Replace All Breakpoints?",
+potvrzení `Replace`), když existuje aspoň jeden breakpoint nebo
+skupina. Načtení nahradí breakpointy, skupiny i proměnné.
+
+### Lišta nástrojů
+
+- **Pole adresy** má uvnitř předponu `0x` a zástupný text `address`;
+  přijímá jen hex číslice. Tlačítko `Add` nebo Enter v poli přidá
+  breakpoint `PC_EXEC` na zadané adrese s automatickým jménem. Bez
+  platné adresy je `Add` zakázané.
+- **`New...`** otevře editor nového breakpointu (libovolný typ,
+  podmínka, akce).
+- **Filtr** se zástupným textem `Filter by label, condition or target`
+  hledá podřetězec ve jméně, v podmínce a v cíli bez ohledu na velikost
+  písmen. Vpravo v poli je počet `zobrazeno / celkem`, u neprázdného
+  filtru křížek, který text smaže.
+- **`Enabled only`** ukáže jen povolené breakpointy.
+
+Filtr a `Enabled only` fungují v typových pohledech a v pohledu skupiny.
+Ve stromu `All` a v tabulce `Groups` jsou zakázané (ukazuje se vše).
+
+### Levý panel
+
+Seznam **`Type`** má řádky `All`, `EXEC`, `Memory`, `I/O`, `IRQ`,
+`Events`, `Misc` a `Groups`, každý s počtem položek. Klik na řádek
+přepne pohled vpravo.
+
+Pod ním je seznam **`Groups`**: řádek `(root)` a uživatelské skupiny,
+každá s počtem přímých členů a se zaškrtávátkem povolení. Vnořené
+skupiny jsou odsazené. Klik na skupinu ukáže tabulku breakpointů, které
+jsou přímo v ní (`(root)` = breakpointy mimo skupiny).
+
+### Pohledy
+
+| Řádek levého panelu | Pohled |
+|---------------------|--------|
+| `All` | Strom skupin a breakpointů (viz `groups.md`): tah myší do skupiny, na prázdnou plochu = do kořene; breakpoint pod vypnutou nadřazenou skupinou je přeškrtnutý |
+| `EXEC`, `Memory`, `I/O`, `IRQ`, `Events`, `Misc` | Tabulka breakpointů daného typu |
+| `Groups` (v seznamu `Type`) | Tabulka skupin |
+| skupina nebo `(root)` | Tabulka breakpointů, které jsou přímo ve skupině |
+
+Tabulka breakpointů má sloupce: (povoleno), `ID`, `Own`, `Type`,
+`Group`, `Label`, `Target`, `Condition`, `Hits`. Tabulka skupin má
+sloupce: (povoleno), `ID`, `Name`, `Parent`, `Breakpoints`.
+
+Dvojklik na řádek otevře editor položky. Naposledy zasažený breakpoint
+má zvýrazněný podklad, dokud emulace nepokračuje.
+
+**Prázdné stavy.** Bez breakpointů je místo pohledu text `No
+breakpoints yet` s tlačítkem `New Breakpoint`. Když filtrem neprojde
+žádný řádek, je tam text `No breakpoints match the filter.` s tlačítkem
+`Clear Filter`. Prázdná tabulka skupin nabízí tlačítko `New Group`.
+
+### Kontextové nabídky a mazání
+
+Pravé tlačítko myši v pohledu otevře kontextovou nabídku (`Add
+Breakpoint Event...`, `Add Group...`, `Edit row...`, `Unparent`,
+`Delete ...`, `Delete All`; ve stromu navíc `Expand All` a `Collapse
+All`). `Unparent` je i v nabídce tabulky skupin. Přehled položek je v
+`groups.md`.
+
+| Akce | Dotaz |
+|------|-------|
+| Smazání jednoho breakpointu | bez dotazu |
+| Smazání prázdné skupiny | bez dotazu |
+| Smazání skupiny s obsahem | "Delete Group?" |
+| `Delete All` | "Delete All Breakpoints?" (maže i proměnné) |
+
+Klávesa Delete maže vybraný řádek stejně jako položka nabídky.
+
+### Vazba na Disassembly
+
+Položka kontextové nabídky disassembleru `Show N Breakpoints at 0x....
+in BP List` (na adrese s víc breakpointy) otevře okno Breakpoints v
+pohledu `EXEC` s adresou ve filtru.
+
+## Editor breakpointu a skupiny
+
+Editor je samostatné okno. Otevírá se z okna Breakpoints (`New...`,
+dvojklik, kontextová nabídka) i odjinud (Disassembly, I/O Ports, Bus
+Map, ...) a na okně Breakpoints nezávisí: ukáže se i tehdy, když je okno
+Breakpoints zavřené, a jeho zavření editor neskryje.
+
+Titulek je `New Breakpoint`, `Edit Breakpoint #N`, `New Group` nebo
+`Edit Group <jméno>`; při neuložených změnách je za ním hvězdička.
+
+### Hlavička a záložky (breakpoint)
+
+V hlavičce je zaškrtávátko `Enabled`. U existujícího breakpointu je
+vpravo `Hits` s počtem zásahů a tlačítko `Reset`, které počítadlo
+vynuluje.
+
+| Záložka | Obsah |
+|---------|-------|
+| `Trigger` | `Type`, řádky podle typu (viz `types.md`), oddíl `Live test` (viz `test-eval.md`) |
+| `Condition` | `Condition (expression)`, `Edge-triggered`, `Hit count`, `Skip count` |
+| `Action` | `Mode` (Stop / Log only / Custom) a text akce |
+| `Name and group` | `Group`, `Auto-generated name`, `Name`, `Text color`, `Background color` |
+
+Záložka, na které je neplatné pole, má u jména červenou tečku.
+
+Řádky záložky `Trigger` podle typu:
+
+| Typ | Řádky |
+|-----|-------|
+| PC_EXEC, MEM_R, MEM_W | `Zone`, `Address`, `Match mode`, `End address` / `Mask`; v zóně MMEXT_BANK navíc `Bank ID`, `Bank match mode`, `End bank` / `Bank mask`, `Address as` (řádek `Address` se při volbě `Bank offset` jmenuje `Offset`) |
+| IORQ_R, IORQ_W | `Port mode`, `Port`, `Match mode`, `End port` / `Mask` |
+| HW_EVENT | `Event`, `Trigger`, `Parameter` |
+| SP_THRESHOLD | `SP threshold` (v režimu Window `Lower bound`), `Mode`, `Upper bound` |
+| IRQ | `IM modes`, `IM 0 RST filter`, `IM2 vector`, `Vector match mode`, `Vector end` / `Vector mask`, `IM2 ISR`, `ISR match mode`, `ISR end` / `ISR mask` |
+| IRQ_SIG | `Sources` |
+
+- Hex pole mají předponu `0x` uvnitř pole (i `Bank ID` a `End bank`).
+- `Match mode` je přepínač `Single` / `Range` / `Mask`. Řádek pod ním je
+  vidět vždy: v režimu Mask je to maska, jinak konec rozsahu, který je
+  v režimu Single zakázaný. Okno tak s režimem nemění výšku.
+- Řádek, který se zvoleného nastavení netýká (`Trigger` a `Parameter`
+  u událostí, `Upper bound` v režimu Single), je zakázaný.
+- `IM 0 RST filter` je řada přepínacích tlačítek `0x00` až `0x38`.
+
+**Automatické jméno.** Při zapnuté volbě `Auto-generated name` je pole
+`Name` zašedlé a ukazuje jméno ve tvaru, jaký breakpoint dostane
+(`Addr: 0x1234`). Jméno, které jste napsali dřív, se nezahodí - po
+vypnutí volby je v poli zpět.
+
+### Editor skupiny
+
+Zaškrtávátko `Enabled (cascade)`, `Name`, `Text color` a `Background
+color`. U existující skupiny je dole počet přímých členů.
+
+### Patička, klávesy a chyby
+
+- Tlačítka `Cancel` a `OK`. Enter potvrzuje jako `OK` (ve víceřádkovém
+  poli podmínky a akce vkládá řádek), Esc zavírá jako `Cancel`.
+- Esc, `Cancel` i křížek okna se při neuložených změnách ptají
+  ("Discard and close?").
+- Když je `OK` zakázané, je vlevo v patičce důvod, např. `End address
+  must not be lower than Address.`, `Select at least one source.`,
+  `Select an event.` nebo `Name must not be empty.`
+- Chyba v zápisu podmínky nebo akce uložení neblokuje (breakpoint se
+  chová jako bez podmínky, resp. bez akce), editor ale zůstane otevřený
+  na záložce s chybou; hláška je pod polem.
+- Když emulátor na uložení neodpoví včas, editor zůstane otevřený, změny
+  se neztratí a v patičce je hláška `Not saved: ...`.
 
 ## Architektura - vysoká úroveň
 
@@ -218,8 +402,8 @@ compound operátorů). Plus comment field per-var + `persist_value` flag
 na 0 při load - pattern pro counter).
 
 UI panel `Variables` (= menu Debugger) umožňuje Add / Edit / Delete /
-Rename interaktivně + bulk ops + file ops (Save / Save As / Load From
-/ Merge / Clear Values / Clear All). Detail v `vars.md`.
+Rename interaktivně + bulk ops + file ops (Save / Save As / Load /
+Merge / Clear Values / Clear All). Detail v `vars.md`.
 
 ### Persistence
 

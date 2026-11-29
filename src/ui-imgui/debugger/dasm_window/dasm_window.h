@@ -1,20 +1,17 @@
 /**
  * @file dasm_window.h
- * @brief Disassembler V1 - public API samostatného range-based okna.
+ * @brief Okno Disassembler: statický výpis zadaného rozsahu adres a jeho export do zdrojového textu.
  *
- * Mutant disassembler-window-v1. Aktivuje DASM tlačítko v iconbaru
- * (dbg_iconbar.cpp:304-313), které doposud bylo BeginDisabled(true)
- * stub. Otevírá samostatné dokovatelné okno, ve kterém uživatel zadá
- * rozsah adres From/To, klikne Disassemble a vidí read-only listing.
+ * Uživatel zadá rozsah From a To, stiskne Disassemble a dostane výpis
+ * jen pro čtení (adresa, bajty, návěští, instrukce) s automatickými
+ * návěštími, volitelně se jmény z databáze symbolů a s rozlišením kódu
+ * a dat podle Memory Heatmap. Výpis jde uložit (Save..., dialekty pasmo,
+ * sjasmplus, sdcc-asz80) nebo zkopírovat do schránky. Okno je jediné
+ * (`###dasm_window`); není to živý pohled disassembly okna Debugger.
  *
- * F0+F1 (tento stav): minimální skelet + range UI + ImGui table se
- * 4 sloupci (Addr | Bytes | Label | Mnemonic). Sloupec Label zůstává
- * prázdný - bude naplněn ve F2 (auto-labely S/L/D/W). Save dialog,
- * symbol substituce a per-dialect rendering přijdou ve F3-F6.
- *
- * Vlastní state okna je file-static v dasm_window.cpp; persistence
- * pozice/velikosti probíhá přes standardní ImGui ini mechanizmus
- * (window state ImGui ukládá sám podle stable ID @c ###dasm_window).
+ * Stav okna je v dasm_window.cpp; poloha a velikost se ukládají do
+ * souboru rozvržení ImGui pod stálým ID, volby do sekce [DASM_WINDOW]
+ * konfigurace.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -30,52 +27,82 @@
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 /**
- * @brief Vykreslí Disassembler V1 okno do aktuálního ImGui frame.
+ * @brief Vykreslí okno Disassembler, je-li otevřené (g_gui->showDisassemblerWindow).
  *
- * Volá se per-frame z hlavní debugger render smyčky v
- * @c main_window.cpp. Pokud @c g_gui->showDisassemblerWindow je
- * false, funkce ihned vrátí (nevykresluje nic).
+ * Volá se každý snímek z hlavního okna; zavřené okno nic nekreslí. Výpis
+ * vzniká jen na vyžádání uživatele (Disassemble, F5, Refresh, Focus to
+ * target); paměť se pak čte z UI vlákna přes aktuální mapování CPU.
  *
- * Sám si interně řídí vlastní state (range From/To, výsledek
- * posledního disassemble). První render lazy-inicializuje
- * @c s_state s default rozsahem 0x0000-0x00FF.
- *
- * @pre Volat pouze z UI vlákna mezi ImGui::NewFrame a EndFrame.
- * @pre @c g_gui != NULL (existuje po sdlapp_imgui_video init).
+ * @pre UI vlákno, mezi ImGui::NewFrame() a ImGui::Render(); g_gui != NULL.
  */
 void dasm_window_render(void);
 
 /**
- * @brief Registruje cfgmain klíče sekce [DASM_WINDOW] pro persistenci.
+ * @brief Registruje klíče sekce [DASM_WINDOW] konfigurace.
  *
- * F7: range, options, dialect, save_path. Volá se z @c debugger_init
- * po @c cfgroot_register_new_module na samostatném modulu.
+ * Klíče: range_from, range_to, use_symdb, use_cdl, save_dialect,
+ * save_include_org, save_include_bytes, save_uppercase, save_path. Volá se
+ * z debugger_init() po založení modulu.
  *
- * @param cmod_void Pointer na @c st_CFGMODULE (cast přes @c void* aby
- *                  header nemusel includovat cfgfile/cfgmodule.h).
- *                  Pokud NULL, funkce nic neudělá.
- *
- * @post Klíče jsou registrované; uživatel okna ji uvidí v INI souboru
- *       po prvním ukončení emulátoru.
+ * @param cmod_void Modul konfigurace (st_CFGMODULE *, předaný jako void *, aby hlavička
+ *                  nemusela vkládat cfgfile); NULL = nic.
+ * @post Před zápisem INI se stav okna zkopíruje do klíčů (obsluha uložení modulu).
  */
 void dasm_window_register_persistence(void *cmod_void);
 
 /**
- * @brief Aplikuje persisted hodnoty na živý UI state.
+ * @brief Uplatní hodnoty načtené z konfigurace ve stavu okna (rozsah, štítky, volby uložení, cesta).
  *
- * F7: volá se po @c cfgmodule_propagate v @c debugger_init - po
- * načtení .ini z disku se zkopírují @c persist_* pole do živých UI
- * polí (typové konverze + clamping).
- *
- * @post UI state je sync s persisted hodnotami; první render uvidí
- *       obnovené range/options.
+ * Volá se po cfgmodule_propagate() v debugger_init(). Výpis nevytváří.
  */
 void dasm_window_apply_persisted(void);
+
+/**
+ * @brief [test] Funkce čtení paměti pro výpis.
+ * @param addr      Adresa.
+ * @param user_data Nepoužito (NULL).
+ * @return Bajt.
+ */
+typedef uint8_t (*dasm_window_read_fn)(uint16_t addr, void *user_data);
+
+/** @brief [test] Náhradní čtení paměti místo aktuálního mapování CPU; NULL = paměť CPU. */
+void dasm_window_test_set_reader(dasm_window_read_fn fn);
+/** @brief [test] Zapíše do polí From a To (jako by je napsal uživatel); výpis nemění. */
+void dasm_window_test_set_range(uint16_t from, uint16_t to);
+/** @brief [test] Nastaví štítky Symbols a Heatmap data (jako klik); výpis nemění. */
+void dasm_window_test_set_sources(bool use_symdb, bool use_cdl);
+/** @brief [test] Totéž co Disassemble. @return true = výpis vznikl (false při From > To). */
+bool dasm_window_test_run(void);
+/** @brief [test] Totéž co Copy (vypsaný výpis do schránky ImGui). */
+void dasm_window_test_copy(void);
+/** @brief [test] Vrátí okno do výchozího stavu: bez výpisu, rozsah 0x0000 až 0x00FF, štítky vypnuté, bez hlášení. */
+void dasm_window_test_reset(void);
+/** @brief [test] Zapíše cestu do pole File modálu uložení. */
+void dasm_window_test_set_save_path(const char *path);
+/** @brief [test] Současná cesta pole File. @return Ukazatel do stavu okna (platí do další změny). */
+const char *dasm_window_test_save_path(void);
+/** @brief [test] Zvolí dialekt exportu (0 = pasmo, 1 = sjasmplus, 2 = sdcc-asz80; jiná hodnota = beze změny). */
+void dasm_window_test_set_dialect(int dialect);
+/** @brief [test] Byl v posledním snímku vidět pruh upozornění? */
+bool dasm_window_test_notice_shown(void);
+/** @brief [test] Byl v posledním snímku otevřený modál uložení? */
+bool dasm_window_test_save_open(void);
+/**
+ * @brief [test] Výsledek poslední akce ve stavovém řádku.
+ * @param[out] tone en_UI_STATUS výsledku; smí být NULL.
+ * @return Text; prázdný = stavový řádek ukazuje počty.
+ */
+const char *dasm_window_test_status(int *tone);
+/** @brief [test] Počet řádků vypsaného výpisu. @return -1 = nic vypsáno. */
+int dasm_window_test_rows(void);
 
 #ifdef __cplusplus
 }

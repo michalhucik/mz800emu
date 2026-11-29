@@ -1,13 +1,15 @@
 /**
  * @file membrowser_annot_dialog.h
- * @brief ImGui dialog pro přidávání/editaci annotací + auto-load/save (V6).
+ * @brief Modál Add / Edit Annotation Memory Browseru a ukládání poznámek do souboru (V6).
  *
- * Drží globální pending request (request_open) + popup state. Renderuje
- * modal "Add comment..." s text editorem a color picker.
+ * Drží žádost (request_open) a stav modálu. Modál patří instanci Memory
+ * Browseru, která o něj požádala: kreslí ho jen její okno a středí se nad
+ * ním. Formulář Address, Text (víceřádkové pole), Color tag; patička
+ * Delete (jen u existující poznámky), Cancel, Save; Esc = Cancel.
  *
- * V6 také zařizuje auto-load při startu a auto-save při shutdown přes
- * relative path "membrowser_annotations.txt" v current working directory
- * (= obvykle adresář s mz800emu.exe). Volá se z window register/destroy.
+ * Modul zařizuje i načtení poznámek při startu a uložení při ukončení přes
+ * relativní cestu "membrowser_annotations.txt" v pracovním adresáři
+ * (obvykle adresář s mz800emu.exe); Save a Delete ukládají hned.
  *
  * Threading: UI-thread only.
  *
@@ -30,39 +32,47 @@ extern "C" {
 
 
 /**
- * @brief Vyžádá otevření Add/Edit annotation dialogu.
+ * @brief Vyžádá otevření modálu poznámky bajtu (Add Annotation nebo Edit Annotation).
  *
+ * Žádost spotřebuje jen membrowser_annot_dialog_render() téže instance.
+ *
+ * @param instance_idx  Instance, které modál patří.
  * @param region_kind   en_REGION_KIND.
  * @param region_sub_id Disambiguator.
  * @param addr          Offset (typicky pozice kurzoru).
  */
-void membrowser_annot_dialog_request_open ( int region_kind, int region_sub_id,
-                                              uint32_t addr );
+void membrowser_annot_dialog_request_open ( int instance_idx, int region_kind, int region_sub_id, uint32_t addr );
 
 
 /**
- * @brief Renderuje annotation modal (volá se z mb_window render).
+ * @brief Kreslí modál poznámky instance (volá okno instance každý snímek).
  *
- * Spotřebuje pending request, zobrazí popup s aktuálním textem (pokud
- * existuje), umožní edit / smazat / barva.
+ * Spotřebuje žádost téže instance, předvyplní text a barvu existující
+ * poznámky. Save poznámku uloží (i do souboru), Delete ji smaže (jen
+ * u existující poznámky, dřív aktivní i u nové, V180), Cancel a Esc zavřou
+ * bez změny; klávesu modál zamkne pro okno pod ním.
+ *
+ * @param instance_idx Instance, jejíž okno kreslí.
+ * @param addr_digits  Počet hex číslic adresy v regionu (4, 6 nebo 8).
+ * @pre Uvnitř okna instance.
  */
-void membrowser_annot_dialog_render ( void );
+void membrowser_annot_dialog_render ( int instance_idx, int addr_digits );
 
 
 /**
- * @brief Renderuje hover tooltip pro daný (kind, sub_id, addr) pokud
- *        annotace existuje.
- *
- * Caller (hexview) volá tuto fci po ImGui::IsItemHovered() detekci nad
- * řádkem/buňkou. Pokud annotace neexistuje, no-op.
- *
+ * @brief Smaže poznámku bajtu a hned uloží soubor poznámek (Delete Annotation z nabídek).
  * @param region_kind   en_REGION_KIND.
  * @param region_sub_id Disambiguator.
  * @param addr          Offset.
  */
-void membrowser_annot_dialog_render_tooltip ( int region_kind,
-                                                int region_sub_id,
-                                                uint32_t addr );
+void membrowser_annot_dialog_delete_at ( int region_kind, int region_sub_id, uint32_t addr );
+
+
+/**
+ * @brief Instance zaniká (okno #2 až #5 zavřené): zahodí její žádost a modál.
+ * @param instance_idx Index instance.
+ */
+void membrowser_annot_dialog_instance_closed ( int instance_idx );
 
 
 /**

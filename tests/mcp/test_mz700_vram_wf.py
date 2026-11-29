@@ -67,6 +67,7 @@ def run(exe):
     exp = _tables(_DATA / "wf700_meas1_tables.asm")
     tmp = Path(tempfile.mkdtemp(prefix="mz700_vram_wf_"))
     emu = None
+    ok = False
     try:
         emu = h.PipeEmu(exe, tmp)
         emu.call("pause")
@@ -86,6 +87,7 @@ def run(exe):
                 print(f"    first difference: index {i:02X}h read {res[s][i]:02X}h, a real MZ-800 {exp['EXPM'][s][i]:02X}h")
             h.check(not bad, f"table {t} as on a real MZ-800")
         h.check(res[0x200:0x300] == res[0xA00:0xB00], "attribute read right after the write as after a delay")
+        ok = True
         return True
     except h.TestFailure as e:
         print(f"  FAILED: {e}")
@@ -93,6 +95,8 @@ def run(exe):
     finally:
         if emu is not None:
             emu.close()
+        # po úspěchu smazat, po selhání nechat k rozboru (cesta se vypíše)
+        emu_test_proc.tmpdir_finish(tmp, ok)
 
 
 def main():

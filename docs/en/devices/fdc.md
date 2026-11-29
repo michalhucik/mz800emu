@@ -238,28 +238,37 @@ CLI override is persisted to INI on exit.
 ## FDC State debugger window
 
 From the menu HW & Devices / FD Controller / "FDC State (debugger)..." a
-window opens with the complete FDC subsystem state (available only in
-debug build of the emulator). The window refreshes automatically on
-each ImGui render.
+window opens with the FDC subsystem state (available only in debug build
+of the emulator). The window refreshes every frame. A value that changed
+after at least half a second of quiet is amber for half a second. The
+name of the field in the emulator code is in the tooltip of the row
+name. The Esc key closes the window too.
 
-Window sections:
+The tabs **FDC0 (standard)** and **FDC1 (secondary)** switch the
+controller. At the right end of the tab row there is the flag
+**Connected** / **Not connected**.
 
-- **Connection**: controller state (yes / no)
-- **Registers (true-bus)**: STATUS, COMMAND, TRACK, SECTOR, DATA,
-  MOTOR, SIDE, DENSITY, EINT - each in hex + binary bit representation
-- **Transfer state**: data_counter (bytes remaining for R/W),
-  buffer_pos, current_sector_size, status_mode (Type I vs II/III),
-  multiblock_rw, reading_status_counter, waitForInt (HD Patch INT
-  throttle), positioned_track / positioned_side / positioned_sector
-  (drive head position)
-- **Sticky flags**: intrq_active, pending_busy_status, pending_drq,
-  direction_latch (+1 = step in, -1 = step out)
-- **Type III state (WRITE/READ TRACK)**: write_track_stage,
-  write_track_counter, rt_sectors, rt_sector_bytes, rt_ssize_code,
-  rt_cached_sec_idx
-- **Drives**: per drive (FDD 0..3) - mount status, R/O, filename,
-  storage mode, user_ro / fs_ro, geometry (tracks, sides, total,
-  image size in bytes)
+Parts of a tab:
+
+- **Registers**: STATUS, COMMAND, TRACK, SECTOR, DATA, Motor / drive
+  select, Side, Density, HD Patch INT enable - each in hex and as eight
+  bit cells (bit 7 on the left). The Motor row has a note with the drive
+  number and the motor state.
+- **Transfer**: Bytes remaining, Buffer position, Sector size (bytes),
+  Status semantics (Type I or Type II/III), Multi-sector R/W, STATUS
+  reads in a row, HD Patch INT throttle, Head track / side / sector
+  (drive head position).
+- **Flags**: INTRQ, BUSY pending, DRQ delayed and Step direction
+  (+1 = the last step went inwards, -1 = outwards).
+- **Track read / write**: Format stage (number and name of the stage),
+  Format bytes in stage, Sectors on track, Sector size (bytes), Sector
+  size code, Buffered sector index (a dash = no sector in the buffer).
+- **Drives**: a table with the columns FDD 0 to FDD 3 and the rows Disk
+  (mounted / empty), File, Storage, Read-only, Geometry, Total tracks,
+  Image size. The Read-only row shows the effective protection and, in
+  brackets, its reasons (user = user setting, file system = the file
+  cannot be written). A long file path is shortened in the middle; the
+  whole path is in the tooltip.
 
 ## Snapshot compatibility
 

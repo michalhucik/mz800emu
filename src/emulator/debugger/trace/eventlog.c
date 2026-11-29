@@ -21,6 +21,7 @@
 #include <time.h>
 #include <errno.h>
 #include <glib.h>
+#include <glib/gstdio.h> /* g_fopen(): cesta v UTF-8 nezávisle na locale CRT */
 
 #include "libs/cfgfile/cfgmodule.h"
 #include "emulator/cfgmain.h"
@@ -600,7 +601,7 @@ int eventlog_export_to_file ( const char *path )
         return -1;
     }
 
-    FILE *fp = fopen ( path, "wb" );
+    FILE *fp = g_fopen ( path, "wb" );
     if ( fp == NULL ) {
         fprintf ( stderr, "[event-viewer] eventlog_export: fopen('%s') failed: %s\n",
                   path, g_strerror ( errno ) );
@@ -666,7 +667,7 @@ int eventlog_import_from_file ( const char *path )
         return -1;
     }
 
-    FILE *fp = fopen ( path, "rb" );
+    FILE *fp = g_fopen ( path, "rb" );
     if ( fp == NULL ) {
         fprintf ( stderr, "[event-viewer] eventlog_import: fopen('%s') failed: %s\n",
                   path, g_strerror ( errno ) );

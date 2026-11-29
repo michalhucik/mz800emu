@@ -7,10 +7,12 @@
  * dbgapi_regions_read/write/enumerate. Core hex view + ostatní moduly
  * hex_view_backend abstrakci NESMÍ obejít.
  *
- * Page cache: V0 minimální - bez cache (každý read jde rovnou na dbgapi).
- * Pokud bude scroll Ramdisk 16 MB lagovat, V1 přidá 64 KB LRU chunk cache.
+ * Page cache: regiony nad 32 KB kromě Logical Z80 a RAM se čtou po
+ * stránkách 16 KB (LRU, 16 stránek). Cache platí jen do dalšího
+ * membrowser_io_refresh_regions() (jeden snímek okna), protože zápis mimo
+ * Memory Browser (emulovaný program, snapshot, MCP) nepozná (V182).
  *
- * Region enumerate cache: per-frame, invalidovaná při HW reconfigure.
+ * Seznam regionů: každý snímek nový výčet, snapshot instance je jeho kopie.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -35,29 +37,85 @@ extern "C" {
 struct st_REGION_DESC;
 
 /**
- * @brief Per-frame snapshot region listu.
+ * @brief Snapshot seznamu regionů jedné instance (okna).
  *
- * Drží výsledek dbgapi_regions_enumerate_dup (všechny regiony sestavy, bez
- * stropu na počet). UI ho čte read-only během jednoho framu. Po edit /
- * banking change se refreshne.
+ * Drží vlastní kopii výsledku dbgapi_regions_enumerate_dup (všechny regiony
+ * sestavy, bez stropu na počet). UI ho čte read-only. Refresh jiné instance
+ * tento snapshot neuvolní; zastará jen ID regionů (platí v rámci jednoho
+ * výčtu), proto kód, který čte snapshot mimo kreslení jeho okna, volá
+ * membrowser_io_snapshot_revalidate().
+ *
+ * Invarianty: `items` je NULL, nebo pole `count` prvků alokované tímto
+ * modulem; `generation` je 0 u nenaplněného snapshotu.
+ * Vlastnictví: pole `items` patří snapshotu; uvolní ho další refresh
+ * téhož snapshotu nebo membrowser_io_snapshot_release().
  */
 typedef struct st_MEMBROWSER_REGION_SNAPSHOT
 {
     int count;                              /**< Skutečný počet enumerated regionů. */
-    struct st_REGION_DESC *items;           /**< Pole z dbgapi_regions_enumerate_dup (vlastní membrowser_io). */
+    struct st_REGION_DESC *items;           /**< Vlastní kopie pole z dbgapi_regions_enumerate_dup (g_malloc). */
+    uint64_t generation;                    /**< Pořadí výčtu, ze kterého snapshot pochází (0 = nenaplněný). */
 } st_MEMBROWSER_REGION_SNAPSHOT;
 
 /**
  * @brief Refresh region snapshot (volá se per frame nebo on demand).
  *
- * Naplní vnitřní buffer přes dbgapi_regions_enumerate_dup (všechny regiony,
- * bez stropu). Pointer vrácený v out zůstává platný do dalšího refresh
- * volání (refresh předchozí buffer uvolní).
+ * Nový výčet přes dbgapi_regions_enumerate_dup (všechny regiony, bez
+ * stropu) se stane současným výčtem modulu (podle něj čte backend velikost
+ * a druh regionu) a snapshot @p out dostane jeho vlastní kopii; předchozí
+ * pole snapshotu se uvolní. Snapshoty ostatních instancí zůstávají platné.
  *
- * @param[out] out Snapshot struktura (NESmí být NULL).
- * @return Počet enumerated regionů (0 = žádný).
+ * @param[in,out] out Snapshot (NESmí být NULL); nulový nebo dříve naplněný
+ *                    touto funkcí (jinak se uvolní neplatný ukazatel).
+ * @return Počet enumerated regionů (0 = žádný nebo selhání alokace).
+ * @pre Jen UI vlákno.
+ * @post membrowser_io_snapshot_is_current(out) platí, pokud výčet něco vrátil.
  */
 int membrowser_io_refresh_regions ( st_MEMBROWSER_REGION_SNAPSHOT *out );
+
+/**
+ * @brief Uvolní pole snapshotu.
+ *
+ * Volá vlastník snapshotu při zániku (instance okna Memory Browseru,
+ * dočasný snapshot editoru PCG).
+ *
+ * @param snap Snapshot; NULL = nic.
+ * @pre Jen UI vlákno.
+ * @post `snap->items` je NULL, `count` a `generation` 0.
+ */
+void membrowser_io_snapshot_release ( st_MEMBROWSER_REGION_SNAPSHOT *snap );
+
+/**
+ * @brief Pochází snapshot z posledního výčtu regionů?
+ *
+ * ID regionů platí jen v rámci jednoho výčtu a backend
+ * (membrowser_io_make_emu_backend()) je čte proti poslednímu výčtu modulu.
+ * Snapshot, který od svého naplnění zažil cizí refresh (jiná instance
+ * Memory Browseru, editor PCG), je dál čitelný, ale jeho ID se nemusí
+ * shodovat s posledním výčtem.
+ *
+ * @param snap Snapshot; NULL = false.
+ * @return true = snapshot je z posledního výčtu (ID platí); false = snapshot
+ *         je zastaralý nebo nenaplněný.
+ * @pre Jen UI vlákno.
+ */
+bool membrowser_io_snapshot_is_current ( const st_MEMBROWSER_REGION_SNAPSHOT *snap );
+
+/**
+ * @brief Obnoví snapshot, pokud není současný.
+ *
+ * Pro kód, který snapshot čte mimo kreslení okna, jež ho naplnilo (dotazy
+ * z jiných oken): mezitím mohl proběhnout cizí refresh a ID regionů ve
+ * snapshotu nemusí odpovídat poslednímu výčtu, podle kterého čte backend.
+ *
+ * @param snap Snapshot; nesmí být NULL.
+ * @return true = snapshot byl zastaralý a funkce ho obnovila
+ *         (membrowser_io_refresh_regions()); false = byl současný.
+ * @pre Jen UI vlákno.
+ * @post Snapshot ukazuje na současný buffer (při selhání výčtu regionů má
+ *       count 0 a items NULL).
+ */
+bool membrowser_io_snapshot_revalidate ( st_MEMBROWSER_REGION_SNAPSHOT *snap );
 
 /**
  * @brief Najde region_id v aktuálním snapshotu dle (kind, sub_id).
@@ -97,7 +155,8 @@ void membrowser_io_make_emu_backend ( st_HEX_VIEW_BACKEND *be,
  *     stránky, full flush je pro vnější změny)
  *   - encoding change (encoding sám o sobě page data nemění, ale uživatel
  *     očekává fresh view; per V0-leftovers brief explicit požadavek)
- *   - region snapshot refresh kdy se změnily region_id mapování
+ *   - každý refresh snapshotu regionů (volá ho membrowser_io_refresh_regions
+ *     sama: data regionu mohl změnit zápis mimo Memory Browser, V182)
  *
  * Bezpečné volat z UI vlákna, no-op pokud cache prázdná.
  */

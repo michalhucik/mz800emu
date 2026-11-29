@@ -21,6 +21,7 @@
  *  8) sym_db gating: symdb=NULL = bez override (auto názvy)
  *  9) sym_db gating: symdb=non-NULL hit = sym_db jméno + from_symdb=true
  * 10) Edge case: sym_db match na mid-instruction → name z sym_db, type=WARN
+ * 11) S30: export do souboru s diakritikou v cestě (UTF-8, locale "" i "C")
  *
  * Standalone test - linkuje mzlib_dasm_z80 + dasm_export.c + Unity.
  */
@@ -31,6 +32,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <locale.h>
+
+#include <glib.h>
+#include <glib/gstdio.h>
 
 #include "libs/dasm-z80/z80_dasm.h"
 #include "emulator/debugger/dasm_export.h"
@@ -1388,9 +1393,45 @@ void test_render_data_zone_surrounded_by_code(void)
  *  Main
  * ========================================================================= */
 
+/**
+ * @brief S30: export do souboru s diakritikou v cestě (UTF-8).
+ *
+ * V locale CRT "" (bez libintl kódová stránka ANSI systému) i "C" úzké
+ * fopen() cestu v UTF-8 s diakritikou neotevře; dřív export vrátil
+ * DASM_EXPORT_ERR_OPEN_FAIL. g_fopen() na locale nezávisí.
+ */
+void test_export_write_utf8_path(void)
+{
+    uint8_t bytes[1] = { 0x00 };
+    test_ctx_t ctx = { .base_addr = 0xC000, .bytes = bytes, .len = 1 };
+    gchar *name = g_strdup_printf("mz_dasm_výpis-ř_%u", (unsigned)g_random_int());
+    char *dir = g_build_filename(g_get_tmp_dir(), name, NULL);
+    g_free(name);
+    TEST_ASSERT_EQUAL_INT(0, g_mkdir_with_parents(dir, 0755));
+    char *path = g_build_filename(dir, "program-č.asm", NULL);
+    const char *locales[2] = { "", "C" };
+    for (int k = 0; k < 2; k++) {
+        const char *loc = setlocale(LC_ALL, locales[k]);
+        printf("locale '%s' -> %s\n", locales[k], loc ? loc : "(null)");
+        dasm_export_opts_t opts = default_pasmo_opts();
+        int rc = dasm_export_write(path, 0xC000, 0xC000, test_read, &ctx, NULL, 0, &opts);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(DASM_EXPORT_OK, rc, "the export was written");
+        GStatBuf st;
+        TEST_ASSERT_EQUAL_INT(0, g_stat(path, &st));
+        TEST_ASSERT_TRUE(st.st_size > 0);
+        g_remove(path);
+    }
+    setlocale(LC_ALL, "C");
+    g_rmdir(dir);
+    g_free(path);
+    g_free(dir);
+}
+
+
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_export_write_utf8_path);
     RUN_TEST(test_jp_creates_jump_label);
     RUN_TEST(test_call_creates_subroutine_label);
     RUN_TEST(test_rst_creates_subroutine_label);

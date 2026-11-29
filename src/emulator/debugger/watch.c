@@ -80,7 +80,8 @@ static int s_next_id = 1;
  * @brief Cfg-bound stav modulu WATCH_PANEL.
  *
  * Hodnoty plní `cfgmodule_propagate()` v `watch_cfg_init()`. Stringy
- * vlastní cfg knihovna (= nesmí se g_free).
+ * vlastní cfg knihovna (= nesmí se g_free). Pole `bool` jsou vázaná přes
+ * `cfgelement_bind_bool()`.
  */
 static struct {
     char     *watch_file;        /**< Per-arch default `.watch` filename */
@@ -1461,16 +1462,19 @@ void watch_cfg_init ( void ) {
                                             DEFAULT_WATCH_FILE );
     cfgelement_bind ( elm, (void *) &s_watch_cfg.watch_file );
 
+    /* Pole jsou bool: vazba cfgelement_bind_bool() (cfgelement_bind() by
+     * četla a zapisovala int, uložila i sousední pole včetně nižších bajtů
+     * highlight_fade_ms, "auto_load = -201326335", a čtení by je přepsalo). */
     elm = cfgmodule_register_new_element ( cmod, "auto_save", CFGENTYPE_BOOL, 1 );
-    cfgelement_bind ( elm, (void *) &s_watch_cfg.auto_save );
+    cfgelement_bind_bool ( elm, &s_watch_cfg.auto_save );
 
     elm = cfgmodule_register_new_element ( cmod, "auto_load", CFGENTYPE_BOOL, 1 );
-    cfgelement_bind ( elm, (void *) &s_watch_cfg.auto_load );
+    cfgelement_bind_bool ( elm, &s_watch_cfg.auto_load );
 
     /* Phase E.1: highlight changes toggle + fade duration. */
     elm = cfgmodule_register_new_element ( cmod, "highlight_changes",
                                             CFGENTYPE_BOOL, 1 );
-    cfgelement_bind ( elm, (void *) &s_watch_cfg.highlight_changes );
+    cfgelement_bind_bool ( elm, &s_watch_cfg.highlight_changes );
 
     elm = cfgmodule_register_new_element ( cmod, "highlight_fade_ms",
                                             CFGENTYPE_UNSIGNED, 500, 1, 10000 );

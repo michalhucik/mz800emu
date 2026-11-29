@@ -1,22 +1,18 @@
 /*
- * menu_debugger.cpp — Podmenu "Debugger" / "DbgTool"
+ * menu_debugger.cpp - Nabídka "Debugger" / "Windows"
  *
- * Sdílená implementace pro dva callsity:
- *  - Hlavní menu emulátoru (caller = DBG_MENU_CALLER_TOPMENU, label
- *    "Debugger"). První položka "MZ-800 Debugger" (Alt+D) toggle-uje
- *    okno debuggeru, oddělena separátorem.
- *  - Menubar hlavního okna debuggeru (caller = DBG_MENU_CALLER_DEBUGGER_WINDOW,
- *    label "DbgTool"). První položka + separator se vynechá - okno
- *    debuggeru je už zobrazené, toggle nedává smysl.
+ * Sdílená implementace pro dvě místa:
+ *  - Hlavní menu emulátoru (caller = DBG_MENU_CALLER_TOPMENU, popisek
+ *    "Debugger"). První položka "MZ-800 Debugger" (Alt+D) otevírá a zavírá
+ *    okno Debugger.
+ *  - Nabídková lišta okna Debugger (caller = DBG_MENU_CALLER_DEBUGGER_WINDOW,
+ *    popisek "Windows", dřív "DbgTool"). První položka se vynechá - okno
+ *    Debugger je už otevřené.
  *
- * Obsahuje položky pro otevření dalších oken debuggeru:
- * - Breakpoints (Alt+B) — okno breakpointů (placeholder)
- * - Memory Map — banking + memext debug okno (per 4 kB stránku)
- * - Memory Browser (Alt+E) — memory browser (placeholder)
- * - Disassembler — disassembler (placeholder)
- *
- * Položky Breakpoints, Memory Browser, Disassembler jsou prozatím
- * disabled — budou implementovány v pozdějších fázích.
+ * Obsah: DBG Workplace (která okna se otevírají a zavírají s oknem
+ * Debugger) a položky, které otevírají okna ladění (CPU, zásobník,
+ * breakpointy, paměť, disassembler, I/O Ports, Bus Map, Events, stavy čipů
+ * a úložišť). Bus Map je i v nabídce HW & Devices.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -42,6 +38,7 @@
 #include "mzarch/mzarch_config.h"
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/topmenu/topmenu.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
 #include "debugger/debugger.h"
 #if (MZARCH == 800) || (MZARCH == 1500) || (MZARCH == 700)
 #include "ui-imgui/debugger/heatmap/mhmap_window.h"
@@ -56,15 +53,17 @@ extern "C"
 
 void imgui_menu_debugger(en_DBG_MENU_CALLER caller)
 {
-    /* Label menu se liší podle volajícího (= odlišuje topmenu od debugger
-     * window menubaru aby user věděl kde je). */
+    /* Popisek podle volajícího: v okně Debugger nabídka jen otevírá okna
+     * (rozhodnutí 3 dávky 12: "Windows", dřív "DbgTool"). */
     const char *menu_label = (caller == DBG_MENU_CALLER_DEBUGGER_WINDOW)
-                              ? _L("DbgTool")
+                              ? _L("Windows")
                               : _L("Debugger");
-    if (ImGui::BeginMenu(menu_label))
+    const bool menu_open = ImGui::BeginMenu(menu_label);
+    ui_test_mark((caller == DBG_MENU_CALLER_DEBUGGER_WINDOW) ? "dbg.menu_windows" : "menu_dbg.menu");
+    if (menu_open)
     {
         /*
-         * Hlavní okno debuggeru — toggle přes debugger_show_hide_main_window().
+         * Hlavní okno debuggeru — toggle přes debugger_show_hide_main_window_request().
          * Zkratka Alt+D je obsloužena v global_shortcuts.cpp.
          *
          * Volání z menubaru hlavního okna debuggeru tuto položku vynechá -
@@ -528,9 +527,17 @@ void imgui_menu_debugger(en_DBG_MENU_CALLER caller)
             g_gui->showIoWindow = !g_gui->showIoWindow;
         };
         /*
-         * Bus Map (plán D6 bus-model) je v menu HW & Devices (menu_devices.cpp):
-         * je to přehled "co je kde" na sběrnici, ne ladicí nástroj.
+         * Bus Map (plán D6 bus-model) - kdo vlastní který port a MMIO adresu.
+         * Položka je i v menu HW & Devices (menu_devices.cpp, přehled "co je
+         * kde" mezi zařízeními); tady vedle I/O Ports, se kterým okno sdílí
+         * sledování aktivity (rozhodnutí R8 dávky 12 redesignu UI). Obě
+         * položky přepínají týž příznak. Bez zkratky.
          */
+        if (ImGui::MenuItem(_L("Bus Map"), NULL, g_gui->showBusMapWindow))
+        {
+            g_gui->showBusMapWindow = !g_gui->showBusMapWindow;
+        };
+        ui_test_mark("menu_dbg.bus_map");
         /*
          * Events - real-time pohled na eventlog ring (Vlna 1 = Log tab,
          * Vlna 2 = Strip tab). V módu WHEN_WINDOW_OPEN otevírá ring

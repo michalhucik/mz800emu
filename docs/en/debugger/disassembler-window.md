@@ -21,67 +21,84 @@ Three equivalent paths:
 - **Keyboard shortcut**: `Alt+Shift+D` (pattern matching `Alt+D` for
   the main debug window)
 - **Top menu**: Debugger → Disassembler
-- **Iconbar in the debug window**: button `DASM`
+- **Toolbar of the debug window**: the button with a document with code
+  (the last one)
 
-The tooltip over the DASM icon in the iconbar shows "Disassembler
-window (Alt+Shift+D)".
+The tooltip over the button shows "Disassembler window (Alt+Shift+D)";
+the button looks pressed while the window is open.
 
-The default size on first open is 1024x480 px; subsequent openings
-preserve the last size/position stored in the ImGui ini.
+The default size on first open is 900x540 px (minimum 640x300 px);
+subsequent openings preserve the last size/position stored in the
+ImGui ini. `Esc` does not close the window.
 
 ## Window layout
 
+From top to bottom the window has the **File** and **View** menus, a
+toolbar, a notice bar (only when the fields do not match the listing),
+the listing table and a status line. Illustration (`/!\` stands for the
+warning icon):
+
 ```
-+------------------------------------------------------------------+
-| Disassembler                                                 [X] |
-+------------------------------------------------------------------+
-| [From: XXXX] [To: XXXX]  Bank: CPU  [Disassemble]    [Heatmap...]|
-| External sources: [_] use sym_db (N syms) [Browse...]            |
-|                   [_] use CDL/mhmap                              |
-+------------------------------------------------------------------+
-| Addr  | Bytes        | Label    | Mnemonic                       |
-| C000  | F3 31 00 D0  | start:   | di                             |
-| C001  |              |          | ld sp,$D000                    |
-| C004  | CD 20 C0     |          | call Sc020                     |
-| ...                                                              |
-| C020  | 3E 00        | Sc020:   | ld a,$00                       |
-+------------------------------------------------------------------+
-| [Save .asm/.s...] [Copy to clipboard] [Refresh]                  |
-| N instr | auto: A | sym: S | warn: W | range: $XXXX-$XXXX        |
-|                                       dialect: name  mhmap: <state>|
-+------------------------------------------------------------------+
++--------------------------------------------------------------------------------------------------+
+| Disassembler                                                                                 [X] |
+| File  View                                                                                       |
++--------------------------------------------------------------------------------------------------+
+| From [0x0000] To [0x01FF] [Disassemble] [Symbols] [Heatmap data]                [Copy] [Save...] |
+| /!\ The range changed. The listing below still shows 0x0000-0x00FF.                    [Refresh] |
++--------------------------------------------------------------------------------------------------+
+| Address | Bytes      | Label   | Instruction                                                     |
+| 0000    | C3 00 E8   | L0000:  | JP #E800                                                        |
+| 0003    | C3 E6 07   | S0003:  | JP #07E6                                                        |
+| 0006    | C3 0E 09   |         | JP #090E                                                        |
+| ...                                                                                              |
++--------------------------------------------------------------------------------------------------+
+| Instructions: 107  Automatic labels: 13  Warnings: 0 Bank: CPU  0x0000-0x00FF  Export: sjasmplus |
++--------------------------------------------------------------------------------------------------+
 ```
 
-## Top bar (row 1)
+## Menus
+
+| Menu | Item | Action |
+|------|------|--------|
+| File | `Save...` (`Ctrl+S`) | Opens the Save Disassembly modal (see Save dialog) |
+| File | `Copy to Clipboard` | Copies the listing to the clipboard (see Copy to clipboard) |
+| View | `Heatmap...` | Opens the Memory Heatmap window - quick access to mhmap recording configuration (OFF / WITH_WINDOW / ALWAYS) and counter visualization |
+| View | `Browse Symbols...` | Opens the Symbols window ([symbols.md](symbols.md)) for symbol management (load / save / edit) |
+
+`Save...` and `Copy to Clipboard` are disabled until something has been
+disassembled.
+
+## Toolbar
 
 ### From / To (hex inputs)
 
-Address range to disassemble. 16-bit hex (0000-FFFF), no prefix.
-Changing any field marks the state as "dirty" - the listing is
-regenerated **only on Disassemble click** (= no auto-update).
+Address range to disassemble (To is included). The `From` and `To`
+labels stand before the fields; each field holds 4 hex digits
+(0000-FFFF) with the `0x` prefix inside the field.
 
-### Bank: CPU
+Changing a field does **not** regenerate the listing (= no
+auto-update). The listing is regenerated only by `Disassemble`, `F5`
+or `Refresh` in the notice bar; until then the window shows the notice
+bar (see below).
 
-In V1 only an indicator - export always operates on the **CPU view**
-0000-FFFF (= the current banking configuration). Per-bank export is
-planned for a future version.
+When From is greater than To, `Disassemble` leaves the listing as it is
+and the status line reports "The range is invalid: From 0x0100 is
+greater than To 0x0010." (with the values from the fields).
 
 ### Disassemble button
 
-Runs a two-pass auto-label scanner over the given range:
+The main (blue) button with an icon; `F5` does the same. Runs a
+two-pass auto-label scanner over the given range:
 - **Pass 1**: map all instruction start addresses
 - **Pass 2**: detect targets of jumps / calls / data references
-- **Pass 3** (only if `use CDL/mhmap` is ON): detect data zones
+- **Pass 3** (only if the `Heatmap data` chip is on): detect data zones
 
-The result appears in the table below.
+The result appears in the table below. The memory content of the
+range is captured at the moment of the listing; the table, `Save...`
+and `Copy` then work with these bytes. Memory is read directly from
+the UI thread (without stopping the emulation).
 
-### Heatmap... button (right-aligned)
-
-Always visible (independent of the `use CDL/mhmap` state). Opens the
-Memory Heatmap window - quick access to mhmap recording configuration
-(OFF / WITH_WINDOW / ALWAYS) and counter visualization.
-
-## External sources (row 2)
+### Symbols and Heatmap data chips
 
 **Key UX rule**: both sources (sym_db and CDL/mhmap) are **off by
 default** and must be explicitly enabled by the user as needed. The
@@ -92,24 +109,21 @@ reason: implicit use would cause false hits when:
 - ROM monitor + game symbols in sym_db (name collisions)
 - raw memory dump without context for the current session
 
-### Checkbox `use sym_db`
+Both chips apply to the next `Disassemble`.
 
-When ON, existing symbols in the Symbol Browser
+#### `Symbols` chip
+
+When on, existing symbols in the Symbol Browser
 ([symbols.md](symbols.md)) **override** auto-generated labels. Symbols
 from `.lbl` / `.noi` / `.map` / `.sym` files with priority order
 (LBL > MAP > NOI > SJASMPLUS).
 
-Next to the checkbox an informational text:
-- `(off)` when OFF
-- `(N syms in range)` when ON - number of symbols within the current
-  From-To range
+The number of symbols within the current From-To range is shown in the
+tooltip over the chips.
 
-The `Browse...` button opens the Symbols window
-([symbols.md](symbols.md)) for symbol management (load / save / edit).
+#### `Heatmap data` chip
 
-### Checkbox `use CDL/mhmap`
-
-When ON, data from the Memory Heatmap
+When on, data from the Memory Heatmap
 ([memory-heatmap.md](memory-heatmap.md)) is used to detect data zones
 in the range. A byte is considered "data" if `exec counter == 0 &&
 read counter > 0` (it was read but never executed).
@@ -118,23 +132,56 @@ Contiguous data zones are rendered as `DB ...` (per-dialect:
 `DB`/`DB`/`.byte`) instead of being disassembled as code, both in the
 listing and the export.
 
-The mhmap recording state is shown in the status bar below
-(right-aligned):
-- yellow `mhmap: OFF (no data)` - mhmap is off, no data
-- disabled `mhmap: WITH_WINDOW` / `mhmap: ALWAYS` - active mode
+The mhmap recording state is shown in the status line (see Status
+bar):
+- amber `Heatmap data: off (no data)` on the left - mhmap is off, no
+  data
+- `Heatmap: with window` / `Heatmap: always` on the right - active mode
+
+### Copy and Save... (right-aligned)
+
+`Copy` copies the listing to the clipboard (same as File > Copy to
+Clipboard), `Save...` opens the Save Disassembly modal (same as
+File > Save... and `Ctrl+S`). Both buttons are disabled until something
+has been disassembled.
+
+### Bank: CPU
+
+Only an indicator in the status line - export always operates on the
+**CPU view** 0000-FFFF (= the current banking configuration). Per-bank
+export is planned for a future version.
+
+## Notice bar
+
+An amber bar below the toolbar appears when the From or To field or
+one of the chips changes after the listing was made:
+
+- range changed: "The range changed. The listing below still shows
+  0x0000-0x00FF." (with the range of the listing shown)
+- only the chips changed: "The Symbols or Heatmap data choice changed.
+  The listing below was made with the previous choice."
+
+The `Refresh` button in the bar disassembles the range from the fields
+(same as `Disassemble`). The listing does not refresh by itself.
 
 ## Listing table
 
 | Column | Content |
 |--------|---------|
-| Addr | Hex address of instruction / data zone |
-| Bytes | Up to 4 opcode bytes (max Z80 instruction width) |
+| Address | Hex address of instruction / data zone (no prefix) |
+| Bytes | Up to 4 opcode bytes (max Z80 instruction width), no prefix |
 | Label | Auto-label or sym_db name (see Auto-labels) |
-| Mnemonic | Z80 mnemonic with substituted labels |
+| Instruction | Z80 mnemonic with substituted labels (in the disassembler library format, independent of the chosen export dialect) |
 
 For large ranges (up to the full 64 KB) the table uses
 ImGuiListClipper for high performance (only visible rows are
 rendered).
+
+Clicking a row selects it.
+
+Until something has been disassembled, the window shows the text
+"Nothing disassembled yet" with a `Disassemble` button instead of the
+table.
 
 ### Auto-labels
 
@@ -153,9 +200,16 @@ Convention: prefix + lowercase hex address (e.g. `Sc020`):
 A **WARN** label marks likely self-modifying code or an incorrect
 range (= jump target does not align with instruction boundaries).
 
-**sym_db override**: if `use sym_db` is ON and sym_db contains a name
-for the target address, the auto-label is overridden. Sym_db labels
-are visually distinguished by color in the listing.
+**sym_db override**: if the `Symbols` chip is on and sym_db contains a
+name for the target address, the auto-label is overridden.
+
+**Label colors** in the listing by type: subroutine (`S`) blue, jump
+(`L`) green, data (`D`) amber, warning (`W`) red, name from the symbol
+database white.
+
+A listing uses at most 2048 labels; when the limit is reached, the
+status line reports "Only the first 2048 labels are used; narrow the
+range.".
 
 ### Right-click on a row - context menu
 
@@ -165,92 +219,139 @@ are visually distinguished by color in the listing.
 | Set Breakpoint | Add an execution breakpoint at the address |
 | Copy address | Copy `%04X` hex string of address to clipboard |
 | Copy mnemonic | Copy full instruction text to clipboard |
-| Focus to target | If the row has a statically known target (JP/JR/CALL), move the range to that target (range_from = target, range_to = target+0x100) and re-disassemble |
+| Focus to target 0x1234 | If the row has a statically known target (JP/JR/CALL), move the range to that target (range_from = target, range_to = target+0xFF, at most 0xFFFF) and re-disassemble; the item shows the target address |
 
 ## Save dialog
 
-Triggered by the `Save .asm/.s...` button in the bottom bar or by the
-`Ctrl+S` shortcut (when the window is focused).
+The **Save Disassembly** modal. Triggered by the `Save...` button in
+the toolbar, by File > Save... or by the `Ctrl+S` shortcut (when the
+window is focused). It cannot be opened until something has been
+disassembled.
 
-### Dialect selection
+At the top the sentence "Saves the listing shown: 0x0000-0x00FF
+(instructions: N)." - the modal saves **the listing shown**: its range, its
+labels and the same bytes the table shows (the memory content as of
+the moment of the listing), not the range currently typed in the From
+and To fields.
 
-| Radio | Hex | ORG | DB/DW | Label | IX/IY | Suffix |
-|-------|-----|-----|-------|-------|-------|--------|
+### Assembler (dialect selection)
+
+The **Assembler** switch with the choices pasmo / sjasmplus /
+sdcc-asz80. The dialect applies to the saved file and to `Copy`.
+
+| Choice | Hex | ORG | DB/DW | Label | IX/IY | Suffix |
+|--------|-----|-----|-------|-------|-------|--------|
 | pasmo | `0CEh` | `ORG` | `DB`/`DW` | `Sc020:` | `(IX+d)` | `.asm` |
 | sjasmplus (default) | `$CE` | `ORG` | `DB`/`DW` | `Sc020:` | `(IX+d)` | `.asm` |
 | sdcc-asz80 | `0xCE` | `.org` | `.byte`/`.word` | `Sc020::` | `(d,IX)` (Motorola) | `.s` |
 
-When the radio is changed, the extension in the Path field is
-automatically updated (only if the user did not enter a custom
-explicit path).
+The suffix is the extension added to a file name without an extension
+(see File). Changing the dialect does not change the path in the File
+field.
 
-### Options checkboxes
+### Options
 
-- **include ORG directive** - emit `ORG 0XXXXh` / `ORG $XXXX` /
+- **Include ORG directive** - emit `ORG 0XXXXh` / `ORG $XXXX` /
   `.org 0xXXXX` at the start of the file (default ON)
-- **include bytes as comments** - after each instruction list the
+- **Include bytes as comments** - after each instruction list the
   hex bytes as a comment (default ON, helps verifying round-trip)
-- **uppercase mnemonics** - `LD A,$00` instead of `ld a,$00` (default
+- **Uppercase mnemonics** - `LD A,$00` instead of `ld a,$00` (default
   OFF)
 
-### Path field + Browse
+### File (path + Browse...)
 
 Path to the target file. Editable manually, or via the `Browse...`
-button which opens an ImGuiFileDialog file picker (filter by dialect:
-`.asm,.txt,.*` for pasmo/sjasmplus, `.s,.txt,.*` for sdcc).
+button which opens a file dialog (filter by dialect: `.asm,.txt,.*`
+for pasmo/sjasmplus, `.s,.txt,.*` for sdcc).
+
+Below the field there is the hint "A name without an extension gets
+.asm." (or `.s` for sdcc-asz80):
+
+- **the extension chosen by the user is kept** - e.g. `listing.txt` is
+  saved as `listing.txt`
+- `.asm` or `.s` (by dialect) is only added to a name without an
+  extension
+
+**Existing file**: when a hand-typed path leads to an existing file,
+`Save` asks first - the **Replace File?** dialog with the text "The
+file ... already exists. Replace it?" and the buttons **Cancel** and
+**Replace**. A path chosen in the file dialog (which asks about
+overwriting itself) is not asked about again.
 
 ### Save / Cancel
 
-`Save` writes the file, shows an info / error message in the message
-bar. `Cancel` (or `Esc`) closes the dialog without writing.
+`Save` (or `Enter`) writes the file; the result ("Disassembly saved to
+...") is shown in the window status line. `Save` is disabled while the
+File field is empty. `Cancel` (or `Esc`, unless the file dialog is
+open) closes the dialog without writing.
+
+On a write error the modal stays open and the error message is shown
+in red in its footer (and in the window status line).
 
 Error messages:
-- "Cannot open file - check path and permissions" (open fail)
-- "Write failed - disk full or I/O error"
+- "Cannot open file - check path and permissions: <path>" (open fail)
+- "Write failed - disk full or I/O error: <path>"
 - "Invalid range (From > To)"
-- "Selected dialect not yet implemented" (reserved for future
-  dialects beyond F4-F6)
+- "Selected dialect not supported"
+- "Out of memory during export"
+- "Unknown error during export (rc=N)"
 
 ## Copy to clipboard
 
-Same output as Save, but to the system clipboard. The default dialect
-is the current `Save dialect` (= whatever is set in the Save dialog
-state). Use this for a quick paste into an editor without saving a
-file.
-
-## Refresh button
-
-Forces a re-disassembly of the current range (= alternative to
-Disassemble when you want to re-run the scan without changing
-From/To). Keyboard shortcut `F5`.
+The `Copy` button in the toolbar or File > Copy to Clipboard. Same
+output as Save (the listing shown, its range, labels and bytes as of
+the moment of the listing), but to the system clipboard. The dialect
+and options are those set in the Save Disassembly modal. Use this for a
+quick paste into an editor without saving a file. The result
+("Disassembly copied to clipboard" or an error) is shown in the status
+line.
 
 ## Status bar (bottom)
 
-Single-line status with `|` separators:
+**On the left** the result of the last action (save, copy, range
+error, label limit; success in green, error in red), otherwise the
+counts of the listing shown:
 
 ```
-N instr | auto: A | sym: S | warn: W | range: $XXXX-$XXXX | dialect: name        mhmap: <state>
+Instructions: N   Automatic labels: N   Symbols: N   Warnings: N   Heatmap data: off (no data)
 ```
 
-- **N instr** - count of disassembled instructions in the range
-- **auto** - count of auto-generated labels (S/L/D without sym_db
-  override)
-- **sym** - count of labels from sym_db (only if `use sym_db` ON)
-- **warn** - count of WARN labels; **red** if > 0
-- **range** - current range with `$` prefix
-- **dialect** - name of the currently selected save dialect
-- **mhmap** (right-aligned) - mhmap recording state; only displayed
-  if `use CDL/mhmap` ON. Yellow `OFF (no data)` if
-  `mhmap_mode == OFF`, otherwise disabled mode label.
+- **Instructions: N** - count of disassembled instructions in the range
+- **Automatic labels: N** - count of auto-generated labels (S/L/D
+  without sym_db override)
+- **Symbols: N** - count of labels from sym_db (only if the listing was
+  made with the `Symbols` chip on)
+- **Warnings: N** - count of WARN labels
+- **Heatmap data: off (no data)** - only when the `Heatmap data` chip
+  is on and the Memory Heatmap is not collecting data
+
+The counts are **amber** when there are warnings or when the
+`Heatmap data` chip is on and the Memory Heatmap is not collecting
+data.
+
+**On the right**:
+
+```
+Bank: CPU   0x0000-0x00FF   Heatmap: with window   Export: sjasmplus
+```
+
+- **Bank: CPU** - see Bank: CPU above
+- **range** - range of the listing **shown** (not the range from the
+  fields); missing when nothing is listed
+- **Heatmap: with window** / **Heatmap: always** - active mhmap mode;
+  only when the `Heatmap data` chip is on and mhmap is on
+- **Export: name** - export dialect; it applies only to saving and the
+  clipboard, the table is always in the disassembler library format
 
 ## Keyboard shortcuts
 
 | Shortcut | Action |
 |----------|--------|
 | `Alt+Shift+D` | Toggle the window (open / close) |
-| `Ctrl+S` | Open Save dialog (window must be focused) |
-| `F5` | Refresh (re-disassemble) |
-| `Esc` | Inside Save dialog: close dialog without saving |
+| `Ctrl+S` | Open Save dialog (window must be focused, something must be listed) |
+| `F5` | Disassemble - list the range from the fields (window must be focused) |
+| `Enter` | Inside Save dialog: save |
+| `Esc` | Inside Save dialog: close dialog without saving (not while the file dialog is open) |
 
 ## Persistence
 
@@ -269,7 +370,9 @@ Persistence via the `[DASM_WINDOW]` section in `mz<N>.cfg`:
 | `save_uppercase` | bool | false |
 | `save_path` | string | `disasm.asm` |
 
-The ImGui ini stores window position and size separately.
+The `use_symdb` key corresponds to the `Symbols` chip, `use_cdl` to the
+`Heatmap data` chip. The ImGui ini stores window position and size
+separately.
 
 ## References
 

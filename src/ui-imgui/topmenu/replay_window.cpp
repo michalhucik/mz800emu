@@ -4,11 +4,13 @@
  *         vstupů a jejich ovládání, persistence viditelnosti okna.
  *
  * Plovoucí okno jako dálkové ovládání nahrávání videa
- * (videorec_remote_window.cpp): stav (režim, soubor, snímek a čas, události,
- * hashe, checkpointy, návraty, odchýlení, poslední výsledek) a tlačítka
- * Record Inputs..., Play Replay..., Stop, Rewind a Seek (cílový snímek přímo
- * v okně). U tlačítek se zkratkou je zkratka viditelně vypsaná
- * (IMGUI_REPLAY_SHORTCUT_* z topmenu.h, stejný text jako v nabídce).
+ * (videorec_remote_window.cpp), složené ze sdílených prvků ovladačů
+ * (ui_widgets.h): stavový pruh (režim a čas), informační řádky (soubor,
+ * snímek, události, checkpointy, návraty, odchýlení, poslední výsledek),
+ * tlačítka Record Inputs..., Play Replay..., Stop Replay a Rewind ve dvou
+ * řadách po dvou a oddíl Seek (cílový snímek přímo v okně). U tlačítka se
+ * zkratkou je zkratka v klávesovém štítku za ním (IMGUI_REPLAY_SHORTCUT_*
+ * z topmenu.h, stejný text jako v nabídce).
  *
  * Stav se čte jen přes replay_get_status() (kopie pod zámkem modulu
  * záznamu), okno tedy nikdy nečeká na emu vlákno. Akce posílají požadavky
@@ -26,6 +28,11 @@
  * @par Licence: GPLv3
  */
 
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
 #include <glib.h>
 #include <stdio.h>
 #include <string.h>
@@ -116,48 +123,22 @@ void imgui_replay_window_apply_persisted(void)
  *
  ******************************************************************************/
 
-/**
- * @brief Řádek tabulky stavu: popisek v prvním sloupci, hodnota ve druhém.
- * @param label Přeložený popisek.
- * @param value Hodnota (UTF-8).
- */
-static void rp_status_row(const char *label, const char *value)
-{
-    ImGui::TableNextRow();
-    ImGui::TableSetColumnIndex(0);
-    ImGui::TextUnformatted(label);
-    ImGui::TableSetColumnIndex(1);
-    ImGui::TextUnformatted(value);
-}
+/** @brief Největší hodnota, podle které se počítá šířka pole cílového snímku (pole se stavem přehrávání šířku nemění). */
+#define RP_SEEK_LAYOUT_MAX 9999999
 
 /**
- * @brief Text zkratky do druhého sloupce tabulky akcí (mimo BeginDisabled tlačítka).
- * @param label Text zkratky nebo NULL (prázdná buňka).
+ * @brief Tlačítko akce dané šířky; stisk se počítá jen u dostupné akce.
+ * @param label    Popisek s ImGui ID (`_L()`).
+ * @param enabled  Akce je dostupná (jinak je tlačítko zakázané).
+ * @param width    Šířka tlačítka v pixelech.
+ * @param shortcut Text zkratky za tlačítkem nebo NULL.
+ * @return true = stisknuto a akce je dostupná.
  */
-static void rp_shortcut_hint(const char *label)
+static bool rp_action(const char *label, bool enabled, float width, const char *shortcut)
 {
-    if (!label) return;
-    ImGui::TableSetColumnIndex(1);
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(label);
-}
-
-/**
- * @brief Tlačítko akce na novém řádku tabulky akcí.
- * @param label   Popisek s ImGui ID (`_L()`).
- * @param enabled Akce je dostupná.
- * @param width   Šířka tlačítka.
- * @param hint    Text zkratky nebo NULL.
- * @return true = stisknuto.
- */
-static bool rp_action(const char *label, bool enabled, float width, const char *hint)
-{
-    ImGui::TableNextRow();
-    ImGui::TableSetColumnIndex(0);
     ImGui::BeginDisabled(!enabled);
-    bool pressed = ImGui::Button(label, ImVec2(width, 0.0f));
+    bool pressed = ui_action_button(label, UI_BUTTON_DEFAULT, width, shortcut);
     ImGui::EndDisabled();
-    rp_shortcut_hint(hint);
     return pressed && enabled;
 }
 
@@ -165,13 +146,14 @@ void imgui_replay_window(void)
 {
     if (!g_gui->showReplayWindow) return;
 
-    char title[128];
-    g_snprintf(title, sizeof(title), "%s###ReplayRemote", _("Replay Control"));
     const ImGuiViewport *vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + 60.0f, vp->WorkPos.y + 60.0f), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin(title, &g_gui->showReplayWindow, ImGuiWindowFlags_AlwaysAutoResize))
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + ui_px(34.0f), vp->WorkPos.y + ui_px(34.0f)), ImGuiCond_FirstUseEver);
+    const st_UI_WINDOW_SPEC win_spec = { _("Replay Control"), "ReplayRemote", UI_CONTROLLER_W, 0.0f,
+                                         UI_CONTROLLER_W, 0.0f, ImGuiWindowFlags_AlwaysAutoResize,
+                                         UI_WINDOW_PLACE_NONE, UI_WINDOW_KIND_FORM };
+    if (!ui_window_begin(&win_spec, &g_gui->showReplayWindow))
     {
-        ImGui::End();
+        ui_window_end();
         return;
     };
 
@@ -192,43 +174,30 @@ void imgui_replay_window(void)
         s_seek_for[0] = '\0';
     };
 
-    /* Stav */
-    if (ImGui::BeginTable("##rp_status", 2, ImGuiTableFlags_SizingFixedFit))
+    char buf[REPLAY_STATUS_PATH_MAX + 64];
+
+    /* Stavový pruh: stav a čas (při přehrávání "čas / délka", při nahrávání čas) */
     {
-        char buf[REPLAY_STATUS_PATH_MAX + 64];
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0);
-        ImGui::TextUnformatted(_("State"));
-        ImGui::TableSetColumnIndex(1);
+        char state[64];
+        en_UI_STATUS status = UI_STATUS_IDLE;
+        const char *text = _("Off");
         if (st.mode == REPLAY_MODE_RECORDING)
         {
-            ImGui::TextColored(ImVec4(0.95f, 0.30f, 0.30f, 1.0f), "%s", _("Recording"));
+            status = UI_STATUS_REC;
+            text = _("Recording");
         }
         else if (playing && st.seeking)
         {
-            ImGui::TextColored(ImVec4(0.95f, 0.70f, 0.20f, 1.0f), "%s", _("Seeking"));
+            status = UI_STATUS_WARN;
+            text = _("Seeking");
         }
         else if (playing)
         {
-            ImGui::TextColored(ImVec4(0.45f, 0.90f, 0.45f, 1.0f), "%s", _("Playing"));
-        }
-        else
-        {
-            ImGui::TextUnformatted(_("Off"));
+            status = UI_STATUS_OK;
+            text = _("Playing");
         };
-
-        if (st.path[0])
-        {
-            char *base = g_path_get_basename(st.path);
-            rp_status_row(_("File"), base);
-            g_free(base);
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", st.path);
-        }
-        else
-        {
-            rp_status_row(_("File"), "-");
-        };
-
+        ui_text_upper(state, sizeof(state), text);
+        buf[0] = '\0';
         if (!off)
         {
             char t1[64], t2[64];
@@ -236,129 +205,161 @@ void imgui_replay_window(void)
             if (playing)
             {
                 videorec_ui_format_time(st.frames, fps, t2, sizeof(t2));
-                g_snprintf(buf, sizeof(buf), _("%u / %u (%s / %s)"), st.frame, st.frames, t1, t2);
+                g_snprintf(buf, sizeof(buf), "%s / %s", t1, t2);
             }
             else
             {
-                g_snprintf(buf, sizeof(buf), "%u (%s)", st.frame, t1);
+                g_strlcpy(buf, t1, sizeof(buf));
             };
-            rp_status_row(_("Frame"), buf);
-
-            g_snprintf(buf, sizeof(buf), "%u", st.events);
-            rp_status_row(_("Events"), buf);
-
-            if (st.checkpoint_interval == 0)
-            {
-                g_strlcpy(buf, _("off"), sizeof(buf));
-            }
-            else if (st.checkpoints)
-            {
-                g_snprintf(buf, sizeof(buf), _("%u (frames %u - %u, %u kB)"), st.checkpoints, st.checkpoint_first,
-                           st.checkpoint_last, (unsigned)((st.checkpoint_bytes + 1023) / 1024));
-            }
-            else
-            {
-                g_strlcpy(buf, "0", sizeof(buf));
-            };
-            rp_status_row(_("Checkpoints"), buf);
-
-            if (st.mode == REPLAY_MODE_RECORDING || st.rerecord_count)
-            {
-                g_snprintf(buf, sizeof(buf), "%u", st.rerecord_count);
-                rp_status_row(_("Rewinds"), buf);
-            };
-            if (playing && st.seeking)
-            {
-                g_snprintf(buf, sizeof(buf), "%u", st.seek_target);
-                rp_status_row(_("Seek target"), buf);
-            };
-            if (playing && st.deviated)
-            {
-                ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex(0);
-                ImGui::TextUnformatted(_("Deviated"));
-                ImGui::TableSetColumnIndex(1);
-                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 22.0f);
-                ImGui::TextColored(ImVec4(0.95f, 0.70f, 0.20f, 1.0f), "%s", st.deviation);
-                ImGui::PopTextWrapPos();
-            };
-        }
-        else if (st.outcome != REPLAY_OUTCOME_NONE)
-        {
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex(0);
-            ImGui::TextUnformatted(_("Last result"));
-            ImGui::TableSetColumnIndex(1);
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 22.0f);
-            if (st.outcome == REPLAY_OUTCOME_DESYNC || st.outcome == REPLAY_OUTCOME_ERROR)
-            {
-                ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", st.outcome_message);
-            }
-            else
-            {
-                ImGui::TextUnformatted(st.outcome_message);
-            };
-            ImGui::PopTextWrapPos();
         };
-        ImGui::EndTable();
+        ui_status_strip(status, state, buf);
     };
 
-    /* Akce: tlačítko + viditelná zkratka. */
-    ImGui::SeparatorText(_("Controls"));
-    const ImGuiStyle &style = ImGui::GetStyle();
-    const char *const widest[] = { N_("Record Inputs..."), N_("Play Replay..."), N_("Stop Replay"), N_("Rewind") };
-    float btn_w = 0.0f;
-    for (size_t i = 0; i < G_N_ELEMENTS(widest); i++)
+    /* Údaje */
+    ui_gap(UI_STATUS_STRIP_GAP);
+    if (st.path[0])
     {
-        float w = ImGui::CalcTextSize(_(widest[i])).x;
-        if (w > btn_w) btn_w = w;
-    };
-    btn_w += style.FramePadding.x * 2.0f;
-
-    if (ImGui::BeginTable("##rp_actions", 2, ImGuiTableFlags_SizingFixedFit))
-    {
-        if (rp_action(_L("Record Inputs..."), off, btn_w, NULL)) imgui_replay_open_record_dialog();
-        if (rp_action(_L("Play Replay..."), off, btn_w, NULL)) imgui_replay_open_play_dialog();
-        if (rp_action(_L("Stop Replay"), !off, btn_w, NULL)) imgui_replay_request(replay_request_stop());
-        if (rp_action(_L("Rewind"), !off && st.checkpoints > 0 && !st.seeking, btn_w, IMGUI_REPLAY_SHORTCUT_REWIND))
-        {
-            imgui_replay_rewind();
-        };
-        ImGui::EndTable();
-    };
-    ImGui::TextDisabled("%s", _("Rewind goes back to the previous checkpoint; while recording the inputs after it are dropped."));
-
-    /* Seek: jen při přehrávání. */
-    ImGui::SeparatorText(_("Seek"));
-    ImGui::BeginDisabled(!playing || st.seeking);
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
-    ImGui::InputInt("##rp_seek_frame", &s_seek_frame, 50, (int)(fps ? fps * 10 : 500));
-    if (s_seek_frame < 0) s_seek_frame = 0;
-    if (playing && s_seek_frame > (int)st.frames) s_seek_frame = (int)st.frames;
-    ImGui::SameLine();
-    if (ImGui::Button(_L("Seek")) && playing && !st.seeking)
-    {
-        imgui_replay_request(replay_request_seek((uint32_t)s_seek_frame));
-    };
-    ImGui::SameLine();
-    if (ImGui::Button(_L("Current")) && playing)
-    {
-        s_seek_frame = (int)st.frame;
-    };
-    ImGui::EndDisabled();
-    if (playing)
-    {
-        char t[64];
-        videorec_ui_format_time((uint64_t)s_seek_frame, fps, t, sizeof(t));
-        ImGui::TextDisabled(_("Frame %d = %s; back via a checkpoint, forward at maximum speed."), s_seek_frame, t);
+        char *base = g_path_get_basename(st.path);
+        ui_info_row_wrapped(_("File"), base, true, UI_STATUS_IDLE);
+        g_free(base);
+        ui_tooltip(st.path);
     }
     else
     {
-        ImGui::TextDisabled("%s", _("Available while playing a replay."));
+        ui_info_row_wrapped(_("File"), "-", false, UI_STATUS_IDLE);
     };
 
-    ImGui::Separator();
-    ImGui::TextDisabled(_("Show or hide this window: %s"), IMGUI_REPLAY_SHORTCUT_WINDOW);
+    if (!off)
+    {
+        if (playing)
+        {
+            g_snprintf(buf, sizeof(buf), "%u / %u", st.frame, st.frames);
+        }
+        else
+        {
+            g_snprintf(buf, sizeof(buf), "%u", st.frame);
+        };
+        ui_info_row_wrapped(_("Frame"), buf, true, UI_STATUS_IDLE);
 
-    ImGui::End();
+        g_snprintf(buf, sizeof(buf), "%u", st.events);
+        ui_info_row_wrapped(_("Events"), buf, true, UI_STATUS_IDLE);
+
+        if (st.checkpoint_interval == 0)
+        {
+            g_strlcpy(buf, _("off"), sizeof(buf));
+        }
+        else if (st.checkpoints)
+        {
+            g_snprintf(buf, sizeof(buf), _("%u (frames %u - %u, %u kB)"), st.checkpoints, st.checkpoint_first,
+                       st.checkpoint_last, (unsigned)((st.checkpoint_bytes + 1023) / 1024));
+        }
+        else
+        {
+            g_strlcpy(buf, "0", sizeof(buf));
+        };
+        ui_info_row_wrapped(_("Checkpoints"), buf, false, UI_STATUS_IDLE);
+
+        if (st.mode == REPLAY_MODE_RECORDING || st.rerecord_count)
+        {
+            g_snprintf(buf, sizeof(buf), "%u", st.rerecord_count);
+            ui_info_row_wrapped(_("Rewinds"), buf, true, UI_STATUS_IDLE);
+        };
+        if (playing && st.seeking)
+        {
+            g_snprintf(buf, sizeof(buf), "%u", st.seek_target);
+            ui_info_row_wrapped(_("Seek target"), buf, true, UI_STATUS_IDLE);
+        };
+        if (playing && st.deviated)
+        {
+            ui_info_row_wrapped(_("Deviated"), st.deviation, false, UI_STATUS_WARN);
+        };
+    }
+    else if (st.outcome != REPLAY_OUTCOME_NONE)
+    {
+        const bool failed = (st.outcome == REPLAY_OUTCOME_DESYNC || st.outcome == REPLAY_OUTCOME_ERROR);
+        ui_info_row_wrapped(_("Last result"), st.outcome_message, false, failed ? UI_STATUS_ERROR : UI_STATUS_IDLE);
+    };
+
+    const char *labels[] = { _("Frame") };
+
+    ui_gap(UI_GROUP_GAP);
+    if (ui_form_begin("rp", labels, 1))
+    {
+        /* Akce: čtyři tlačítka ve dvou řadách po dvou, zkratka Rewind za druhým sloupcem.
+         * Když se popisky do sloupců nevejdou (dlouhý překlad), jsou tlačítka pod sebou. */
+        ui_form_section(_("Controls"));
+        const char *const widest[] = { _("Record Inputs..."), _("Play Replay..."), _("Stop Replay"), _("Rewind") };
+        const char *const keys[] = { IMGUI_REPLAY_SHORTCUT_REWIND };
+        const bool can_rewind = !off && st.checkpoints > 0 && !st.seeking;
+        const float gap = ui_px(UI_ROW_GAP);
+        ui_form_row_wide();
+        const float avail = floorf(ImGui::GetContentRegionAvail().x);
+        float need = 0.0f;
+        for (size_t i = 0; i < G_N_ELEMENTS(widest); i++)
+        {
+            const float w = ceilf(ImGui::CalcTextSize(widest[i]).x) + 2.0f * ui_px(UI_BUTTON_PAD_X);
+            if (w > need) need = w;
+        };
+        const float col_w = floorf((avail - 2.0f * gap - ui_keycap_width(keys[0])) * 0.5f);
+        if (need <= col_w)
+        {
+            if (rp_action(_L("Record Inputs..."), off, col_w, NULL)) imgui_replay_open_record_dialog();
+            ImGui::SameLine(0.0f, gap);
+            if (rp_action(_L("Play Replay..."), off, col_w, NULL)) imgui_replay_open_play_dialog();
+            ui_form_row_wide();
+            if (rp_action(_L("Stop Replay"), !off, col_w, NULL)) imgui_replay_request(replay_request_stop());
+            ImGui::SameLine(0.0f, gap);
+            if (rp_action(_L("Rewind"), can_rewind, col_w, keys[0])) imgui_replay_rewind();
+        }
+        else
+        {
+            const float btn_w = ui_action_row_width(widest, (int)G_N_ELEMENTS(widest), keys, 1);
+            if (rp_action(_L("Record Inputs..."), off, btn_w, NULL)) imgui_replay_open_record_dialog();
+            ui_form_row_wide();
+            if (rp_action(_L("Play Replay..."), off, btn_w, NULL)) imgui_replay_open_play_dialog();
+            ui_form_row_wide();
+            if (rp_action(_L("Stop Replay"), !off, btn_w, NULL)) imgui_replay_request(replay_request_stop());
+            ui_form_row_wide();
+            if (rp_action(_L("Rewind"), can_rewind, btn_w, keys[0])) imgui_replay_rewind();
+        };
+        ui_form_hint_wide(_("Rewind goes back to the previous checkpoint; while recording the inputs after it are dropped."));
+
+        /* Seek: jen při přehrávání. */
+        ui_form_section(_("Seek"));
+        ui_form_row(labels[0]);
+        ImGui::BeginDisabled(!playing || st.seeking);
+        ui_stepper_int_ex("##rp_seek_frame", &s_seek_frame, 0, playing ? (int)st.frames : G_MAXINT, 50,
+                          (int)(fps ? fps * 10 : 500), ui_stepper_field_width(0, RP_SEEK_LAYOUT_MAX), NULL);
+        if (s_seek_frame < 0) s_seek_frame = 0;
+        if (playing && s_seek_frame > (int)st.frames) s_seek_frame = (int)st.frames;
+        ImGui::SameLine(0.0f, gap);
+        if (ui_button(_L("Seek"), UI_BUTTON_DEFAULT) && playing && !st.seeking)
+        {
+            imgui_replay_request(replay_request_seek((uint32_t)s_seek_frame));
+        };
+        ImGui::SameLine(0.0f, gap);
+        if (ui_button(_L("Current"), UI_BUTTON_DEFAULT) && playing)
+        {
+            s_seek_frame = (int)st.frame;
+        };
+        ImGui::EndDisabled();
+        if (playing)
+        {
+            char t[64], hint[256];
+            videorec_ui_format_time((uint64_t)s_seek_frame, fps, t, sizeof(t));
+            g_snprintf(hint, sizeof(hint), _("Frame %d = %s; back via a checkpoint, forward at maximum speed."), s_seek_frame, t);
+            ui_form_hint(hint);
+        }
+        else
+        {
+            ui_form_hint(_("Available while playing a replay."));
+        };
+        ui_form_end();
+    };
+
+    /* Patička: zkratka okna */
+    ui_dialog_footer_begin_keycap(IMGUI_REPLAY_SHORTCUT_WINDOW, _("show or hide"), NULL, 0);
+    ui_dialog_footer_end();
+
+    ui_window_end();
 }

@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <glib.h>
+#include <glib/gstdio.h> /* g_fopen(): cesta v UTF-8 nezávisle na locale CRT */
 
 #include <math.h>
 #ifndef M_PI
@@ -49,9 +50,18 @@ G_STATIC_ASSERT(VIDEOREC_AUDIO_OUT_KNEE == AUDIO_OUT_LIMIT_KNEE);
 
 st_IFACE_AUDIO g_iface_audio;
 
+/**
+ * @brief Ladicí výpis: připíše surové vzorky na konec souboru.
+ *
+ * @param filename Cesta v UTF-8 (otevře se g_fopen() v režimu "ab").
+ * @param samples Vzorky (nesmí být NULL při samples_size > 0).
+ * @param samples_size Počet bajtů.
+ * @note Chyba otevření se jen vypíše na stderr. V kódu je volání
+ *       zakomentované (jen pro ruční ladění).
+ */
 void iface_audio_debug_save_raw_audio_file(const char *filename, void *samples, size_t samples_size)
 {
-    FILE *f = fopen(filename, "ab");
+    FILE *f = g_fopen(filename, "ab");
     if (f == NULL)
     {
         fprintf(stderr, "%s():%d - Unable to open file: %s\n", __func__, __LINE__, filename);

@@ -1,28 +1,42 @@
 /**
  * @file ramdisk_window.cpp
- * @brief Debugger: Memory Disk State inspector window.
+ * @brief Debugger: okno stavu paměťových disků (Memory Disk State).
  *
- * Real-time snapshot stavu vsech paametovych disku (ramdisku) emulatoru:
- *   - MZ-1R18 kompatibilni standardni ramdisk (typ STD/SRAM/ROM, velikost,
- *     aktualni banka, offset, backing soubor),
- *   - Pezik 0xE8-0xEF (latch, portmask, backup, soubor) - jen MZ-700/MZ-800,
- *   - Pezik 0x68-0x6F (latch, portmask, backup, soubor).
+ * Živý pohled na stav všech paměťových disků emulátoru v jedné porovnávací
+ * tabulce, obnovovaný každý snímek. Sloupce:
+ *   - standardní ramdisk kompatibilní s MZ-1R18 (typ STD / SRAM / ROM,
+ *     velikost, vybraná banka, offset, soubor zálohy),
+ *   - Pezik na portech E8h až EFh - jen MZ-700 a MZ-800 (MZ-1500 tyto
+ *     porty pro Pezik nemá),
+ *   - Pezik na portech 68h až 6Fh.
+ * Údaj, který disk nemá, má v buňce pomlčku.
  *
- * Side-effect free: jen cte z `g_ramdisk`, zadny setter/write. Refresh per
- * frame. Vzorem je qdisk_window.cpp.
+ * Bez vedlejších účinků: jen čte `g_ramdisk`, bez zámku (skaláry a ukazatel
+ * na cestu k souboru, stejně jako dřív). Hodnota, která se změnila po klidu,
+ * je UI_CHANGE_HOLD_S jantarová. Řádky nesou lidské popisky; název pole
+ * struktury je v bublině.
  *
  * License: GPLv3.
  */
 
+#include "ui-imgui/uikit/ui_chip.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
 #include "main.h"
 #include "libs/sdlapp/sdlapp.h"
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "libs/imgui/imgui.h"
 #include <stdio.h>
+#include <string.h>
 
 #include "i18n.h"
 
 #include "mzarch/mzarch_config.h"
+
+#include "ui-imgui/debugger/chip_window_helpers.h"
 
 #if CFG_HWEXT_HAVE_RAMDISK
 #include "hw-generic/ramdisk/ramdisk.h"
@@ -35,134 +49,225 @@ extern "C"
 
 #if CFG_HWEXT_HAVE_RAMDISK
 
+#if MZARCH != 1500
+/** @brief Počet sloupců tabulky: standardní ramdisk a dva Peziky. */
+#define RAMDISK_COLUMNS 3
+/** @brief Logická šířka okna Memory Disk State. */
+#define RAMDISK_WINDOW_W 760.0f
+#else
+/** @brief Počet sloupců tabulky: standardní ramdisk a Pezik 68h (MZ-1500 Pezik na E8h nemá). */
+#define RAMDISK_COLUMNS 2
+/** @brief Logická šířka okna Memory Disk State. */
+#define RAMDISK_WINDOW_W 580.0f
+#endif
+
+/** @brief Počet bank Peziku (pevná velikost 8 x 64 KB). */
+#define RAMDISK_PEZIK_BANKS 8u
+
+/** @brief Řádky tabulky, které mají paměť zvýraznění změny. */
+enum en_RAMDISK_ROW
+{
+    RAMDISK_ROW_CONNECTED = 0, /**< Connected */
+    RAMDISK_ROW_TYPE,          /**< Type */
+    RAMDISK_ROW_BANKMASK,      /**< Bank mask */
+    RAMDISK_ROW_SIZE,          /**< Size */
+    RAMDISK_ROW_BANK,          /**< Bank */
+    RAMDISK_ROW_OFFSET,        /**< Offset */
+    RAMDISK_ROW_LATCH,         /**< Address latch */
+    RAMDISK_ROW_PORTMASK,      /**< Enabled ports */
+    RAMDISK_ROW_BACKUPED,      /**< Backed by file */
+    RAMDISK_ROW_MEMORY,        /**< Buffer */
+    RAMDISK_ROW_COUNT
+};
+
 /**
- * @brief Vrati textovou reprezentaci en_RAMDISK_TYPE standardniho ramdisku.
+ * @brief Paměť zvýraznění změn okna (řádek x sloupec).
  *
- * @param t Hodnota g_ramdisk.std.type.
- * @return Staticky retezec ("STD (volatile)" / "SRAM (backed)" /
- *         "ROM (read-only)" / "?").
+ * Nuluje se, když se okno minulý snímek nekreslilo (po otevření začíná bez historie).
  */
-static const char *ramdisk_std_type_str(en_RAMDISK_TYPE t)
+static st_UI_CHANGE s_chg[RAMDISK_ROW_COUNT][RAMDISK_COLUMNS];
+
+/** @brief Číslo snímku, ve kterém se okno naposledy kreslilo. */
+static int s_last_frame = -100;
+
+/**
+ * @brief Index Peziku pro sloupec tabulky.
+ * @param col Sloupec 1 až RAMDISK_COLUMNS - 1 (sloupec 0 je standardní ramdisk).
+ * @return RAMDISK_PEZIK_E8 nebo RAMDISK_PEZIK_68.
+ */
+static int ramdisk_col_pezik(int col)
+{
+#if MZARCH != 1500
+    return (col == 1) ? RAMDISK_PEZIK_E8 : RAMDISK_PEZIK_68;
+#else
+    (void)col;
+    return RAMDISK_PEZIK_68;
+#endif
+}
+
+/**
+ * @brief Přeložený text typu standardního ramdisku.
+ * @param t Hodnota `g_ramdisk.std.type`.
+ * @return Přeložený text; pro neznámou hodnotu "?".
+ */
+static const char *ramdisk_std_type_text(en_RAMDISK_TYPE t)
 {
     switch (t)
     {
-    case RAMDISK_TYPE_STD:
-        return "STD (volatile)";
-    case RAMDISK_TYPE_SRAM:
-        return "SRAM (backed)";
-    case RAMDISK_TYPE_ROM:
-        return "ROM (read-only)";
-    default:
-        return "?";
+        case RAMDISK_TYPE_STD:
+            return _("STD (volatile)");
+        case RAMDISK_TYPE_SRAM:
+            return _("SRAM (backed)");
+        case RAMDISK_TYPE_ROM:
+            return _("ROM (read-only)");
+        default:
+            return "?";
     }
 }
 
 /**
- * @brief Zformatuje kapacitu ramdisku z bankmask hodnoty do bufferu.
- *
- * Pocet bank = bankmask + 1 (0x00=1, 0x03=4, 0x07=8, 0x0f=16, 0xff=256),
- * kazda banka ma 64 KB. Vystup je napr. "4 banks x 64 KB = 256 KB".
- *
- * @param buf      Cilovy buffer.
- * @param bufsize  Velikost bufferu v bytech.
- * @param bankmask Hodnota g_ramdisk.std.size (en_RAMDISK_BANKMASK).
+ * @brief Složí text velikosti disku z počtu bank po 64 KB, např. "16 x 64 KB = 1 MB".
+ * @param[out] buf   Výstupní text, vždy ukončený nulou.
+ * @param      size  Velikost výstupu v bajtech (> 0).
+ * @param      banks Počet bank.
+ * @param      fixed true = velikost je pevná (Pezik); text to uvede v závorce.
  */
-static void ramdisk_std_size_str(char *buf, size_t bufsize, en_RAMDISK_BANKMASK bankmask)
+static void ramdisk_size_text(char *buf, size_t size, unsigned banks, bool fixed)
 {
-    unsigned banks = (unsigned)bankmask + 1u;
-    unsigned long total_kb = (unsigned long)banks * 64ul;
-    if (total_kb >= 1024ul)
-        snprintf(buf, bufsize, "%u banks x 64 KB = %lu MB", banks, total_kb / 1024ul);
-    else
-        snprintf(buf, bufsize, "%u banks x 64 KB = %lu KB", banks, total_kb);
+    const unsigned long total_kb = (unsigned long)banks * 64ul;
+    char total[32];
+    if (total_kb >= 1024ul) snprintf(total, sizeof(total), "%lu MB", total_kb / 1024ul);
+    else snprintf(total, sizeof(total), "%lu KB", total_kb);
+    if (fixed) snprintf(buf, size, "%u x 64 KB = %s (%s)", banks, total, _("fixed"));
+    else snprintf(buf, size, "%u x 64 KB = %s", banks, total);
 }
 
 /**
- * @brief Vykresli sekci se stavem standardniho MZ-1R18 ramdisku.
+ * @brief Buňka s pomlčkou: údaj, který disk tohoto sloupce nemá.
  */
-static void render_std_section(void)
+static void cell_na(void)
+{
+    ui_cmp_cell_text("-", true, NULL, 0);
+}
+
+/**
+ * @brief Porovnávací tabulka paměťových disků.
+ *
+ * Bez vedlejších účinků: čte jen `g_ramdisk`.
+ */
+static void render_ramdisk_table(void)
 {
     const st_RAMDISKSTD *r = &g_ramdisk.std;
-    bool connected = (r->connected == RAMDISK_CONNECTED);
+#if MZARCH != 1500
+    const char *const columns[RAMDISK_COLUMNS] = {_("MZ-1R18 (Standard)"), _("Pezik 0xE8 - 0xEF"), _("Pezik 0x68 - 0x6F")};
+#else
+    const char *const columns[RAMDISK_COLUMNS] = {_("MZ-1R18 (Standard)"), _("Pezik 0x68 - 0x6F")};
+#endif
+    char buf[96];
 
-    ImGui::Text("connected: %s", connected ? "YES" : "NO");
-    ImGui::Text("type:      %s", ramdisk_std_type_str(r->type));
+    if (!ui_cmp_table_begin("ramdisk", columns, RAMDISK_COLUMNS)) return;
 
-    char sizebuf[48];
-    ramdisk_std_size_str(sizebuf, sizeof(sizebuf), r->size);
-    ImGui::Text("size:      0x%02X (%s)", (unsigned)r->size, sizebuf);
+    ui_cmp_row(_("Connected"));
+    chip_tooltip(NULL, "connected");
+    ui_cmp_cell_flag(r->connected == RAMDISK_CONNECTED, &s_chg[RAMDISK_ROW_CONNECTED][0]);
+    for (int c = 1; c < RAMDISK_COLUMNS; c++)
+        ui_cmp_cell_flag(g_ramdisk.pezik[ramdisk_col_pezik(c)].connected == RAMDISK_CONNECTED, &s_chg[RAMDISK_ROW_CONNECTED][c]);
 
-    ImGui::Separator();
-    ImGui::Text("bank:      %u (0x%02X)", (unsigned)r->bank, (unsigned)r->bank);
-    ImGui::Text("offset:    %u (0x%04X)", (unsigned)r->offset, (unsigned)r->offset);
+    ui_cmp_row(_("Type"));
+    chip_tooltip(NULL, "std.type");
+    ui_cmp_cell_text(ramdisk_std_type_text(r->type), false, &s_chg[RAMDISK_ROW_TYPE][0], (uint64_t)r->type);
+    for (int c = 1; c < RAMDISK_COLUMNS; c++) cell_na();
 
-    ImGui::Separator();
-    const char *fp = (r->filepath && r->filepath[0]) ? r->filepath : "-";
-    ImGui::Text("filepath:  %s", fp);
-    ImGui::Text("memory:    %s", r->memory ? "allocated" : "NULL");
-}
+    ui_cmp_row(_("Bank mask"));
+    chip_tooltip(_("Mask of the bank number; the number of banks is the mask plus one"), "std.size");
+    ui_cmp_cell_hex((unsigned)r->size, 2, NULL, false, &s_chg[RAMDISK_ROW_BANKMASK][0]);
+    for (int c = 1; c < RAMDISK_COLUMNS; c++) cell_na();
 
-/**
- * @brief Vykresli sekci se stavem jednoho Pezik ramdisku.
- *
- * @param pezik_type RAMDISK_PEZIK_E8 nebo RAMDISK_PEZIK_68.
- */
-static void render_pezik_section(int pezik_type)
-{
-    const st_RAMDISKPEZIK *p = &g_ramdisk.pezik[pezik_type];
-    bool connected = (p->connected == RAMDISK_CONNECTED);
+    ui_cmp_row(_("Size"));
+    chip_tooltip(_("Number of banks x bank size"), "std.size");
+    ramdisk_size_text(buf, sizeof(buf), (unsigned)r->size + 1u, false);
+    ui_cmp_cell_text(buf, false, &s_chg[RAMDISK_ROW_SIZE][0], (uint64_t)r->size);
+    ramdisk_size_text(buf, sizeof(buf), RAMDISK_PEZIK_BANKS, true);
+    for (int c = 1; c < RAMDISK_COLUMNS; c++) ui_cmp_cell_text(buf, false, NULL, 0);
 
-    ImGui::Text("connected: %s", connected ? "YES" : "NO");
-    ImGui::Text("latch:     0x%04X", (unsigned)p->latch);
-    ImGui::Text("portmask:  0x%02X", (unsigned)p->portmask);
-    ImGui::Text("backuped:  %s", (p->backuped == PEZIK_BACKUPED_YES) ? "YES" : "NO");
+    ui_cmp_divider();
+    ui_cmp_row(_("Bank"));
+    chip_tooltip(NULL, "std.bank");
+    ui_cmp_cell_hexdec(r->bank, 2, &s_chg[RAMDISK_ROW_BANK][0]);
+    for (int c = 1; c < RAMDISK_COLUMNS; c++) cell_na();
 
-    /* Pezik ma pevnou velikost 8 bank x 64 KB = 512 KB. */
-    ImGui::Text("size:      8 banks x 64 KB = 512 KB (fixed)");
+    ui_cmp_row(_("Offset"));
+    chip_tooltip(NULL, "std.offset");
+    ui_cmp_cell_hexdec(r->offset, 4, &s_chg[RAMDISK_ROW_OFFSET][0]);
+    for (int c = 1; c < RAMDISK_COLUMNS; c++) cell_na();
 
-    ImGui::Separator();
-    const char *fp = (p->filepath && p->filepath[0]) ? p->filepath : "-";
-    ImGui::Text("filepath:  %s", fp);
-    ImGui::Text("memory:    %s", p->memory ? "allocated" : "NULL");
+    ui_cmp_row(_("Address latch"));
+    chip_tooltip(NULL, "pezik[].latch");
+    cell_na();
+    for (int c = 1; c < RAMDISK_COLUMNS; c++)
+        ui_cmp_cell_hex(g_ramdisk.pezik[ramdisk_col_pezik(c)].latch, 4, NULL, false, &s_chg[RAMDISK_ROW_LATCH][c]);
+
+    ui_cmp_row(_("Enabled ports"));
+    chip_tooltip(_("Port mask: bit n enables the port base + n"), "pezik[].portmask");
+    cell_na();
+    for (int c = 1; c < RAMDISK_COLUMNS; c++)
+        ui_cmp_cell_hex(g_ramdisk.pezik[ramdisk_col_pezik(c)].portmask & 0xFFu, 2, NULL, false, &s_chg[RAMDISK_ROW_PORTMASK][c]);
+
+    ui_cmp_divider();
+    ui_cmp_row(_("Backed by file"));
+    chip_tooltip(NULL, "pezik[].backuped");
+    cell_na();
+    for (int c = 1; c < RAMDISK_COLUMNS; c++)
+        ui_cmp_cell_flag(g_ramdisk.pezik[ramdisk_col_pezik(c)].backuped == PEZIK_BACKUPED_YES, &s_chg[RAMDISK_ROW_BACKUPED][c]);
+
+    ui_cmp_row(_("Backup file"));
+    chip_tooltip(NULL, "filepath");
+    for (int c = 0; c < RAMDISK_COLUMNS; c++)
+    {
+        const char *fp = (c == 0) ? r->filepath : g_ramdisk.pezik[ramdisk_col_pezik(c)].filepath;
+        if (fp && fp[0]) ui_cmp_cell_path(fp, false);
+        else cell_na();
+    }
+
+    ui_cmp_row(_("Buffer"));
+    chip_tooltip(NULL, "memory");
+    for (int c = 0; c < RAMDISK_COLUMNS; c++)
+    {
+        const bool allocated = ((c == 0) ? r->memory : g_ramdisk.pezik[ramdisk_col_pezik(c)].memory) != NULL;
+        ui_cmp_cell_text(allocated ? _("allocated") : _("none"), !allocated, &s_chg[RAMDISK_ROW_MEMORY][c], allocated ? 1u : 0u);
+    }
+
+    ui_cmp_table_end();
 }
 
 #endif /* CFG_HWEXT_HAVE_RAMDISK */
 
 /**
- * @brief Render Memory Disk State debugger okno (viz ramdisk_window.h).
+ * @brief Okno Memory Disk State: porovnávací tabulka paměťových disků.
+ *
+ * Okno má pevnou šířku RAMDISK_WINDOW_W a výšku podle obsahu. V buildu bez
+ * `CFG_HWEXT_HAVE_RAMDISK` funkce nic nedělá.
+ *
+ * @param p_open Příznak otevření okna; křížek a Esc ho nastaví na false. Nesmí být NULL.
+ * @pre UI vlákno, uvnitř snímku ImGui.
  */
 void imgui_ramdisk_state_window(bool *p_open)
 {
 #if CFG_HWEXT_HAVE_RAMDISK
-    ImGui::SetNextWindowSize(ImVec2(440, 420), ImGuiCond_FirstUseEver);
 
-    if (!ImGui::Begin(_L("Memory Disk State"), p_open, ImGuiWindowFlags_NoCollapse))
+    const st_UI_WINDOW_SPEC win_spec = { _("Memory Disk State"), "Memory Disk State##Memory Disk State", RAMDISK_WINDOW_W, 0.0f,
+                                         RAMDISK_WINDOW_W, 0.0f, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize,
+                                         UI_WINDOW_PLACE_PORTRAIT, UI_WINDOW_KIND_FORM };
+    if (ui_window_begin(&win_spec, p_open))
     {
-        ImGui::End();
-        return;
-    }
+        const bool do_close = ui_window_escape_pressed();
+        if (ui_change_frame_gap(&s_last_frame)) memset(s_chg, 0, sizeof(s_chg));
 
-    /* === MZ-1R18 (Standard) === (default open) */
-    if (ImGui::CollapsingHeader(_L("MZ-1R18 (Standard)"), ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        render_std_section();
-    }
+        render_ramdisk_table();
 
-    /* === Pezik 0xE8 - 0xEF === (jen MZ-700/MZ-800; MZ-1500 tento port nema) */
-#if MZARCH != 1500
-    if (ImGui::CollapsingHeader(_L("Pezik 0xE8 - 0xEF"), 0))
-    {
-        render_pezik_section(RAMDISK_PEZIK_E8);
+        if (do_close) *p_open = false;
     }
-#endif
-
-    /* === Pezik 0x68 - 0x6F === */
-    if (ImGui::CollapsingHeader(_L("Pezik 0x68 - 0x6F"), 0))
-    {
-        render_pezik_section(RAMDISK_PEZIK_68);
-    }
-
-    ImGui::End();
+    ui_window_end();
 #else
     (void)p_open;
 #endif

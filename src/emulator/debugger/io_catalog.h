@@ -87,13 +87,20 @@ extern "C"
      *
      * label  = krátký název bitu / pole (max ~12 znaků pro UI layout)
      * desc   = jednořádkový popis (max ~80 znaků)
+     *
+     * Texty jsou anglické. Jádro je nepřekládá; popis (description) je
+     * zároveň klíč překladu, který okno I/O Ports přeloží při kreslení.
+     * Texty základního katalogu (io_catalog.c) proto musí být i v seznamu
+     * N_() v src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp (hlídá
+     * test tests/ui/test_d9c_ioports.cpp). Název bitu (label) je jméno
+     * signálu nebo registru a nepřekládá se.
      */
     typedef struct st_IO_BIT_DESC
     {
         uint8_t bit_index;       /**< LSB index (0..7) */
         uint8_t bit_count;       /**< 1 = single bit, >1 = bit-field */
         const char *label;       /**< Krátký label (např. "DMD2", "VBANK") */
-        const char *description; /**< Jednořádkový popis */
+        const char *description; /**< Jednořádkový popis, anglicky (klíč překladu pro okno I/O Ports) */
     } st_IO_BIT_DESC;
 
     /**
@@ -128,7 +135,7 @@ extern "C"
     {
         uint16_t addr;                         /**< Adresa portu (typicky 8bit, ale 16bit IORQ existuje pro GDG scroll) */
         const char *name;                      /**< Krátký název (např. "GDG WMD") */
-        const char *long_name;                 /**< Delší popis pro tooltip */
+        const char *long_name;                 /**< Delší popis pro tooltip, anglicky (klíč překladu pro okno I/O Ports, viz st_IO_BIT_DESC) */
         en_IO_PORT_DIR direction;              /**< R / W / RW */
         const st_IO_BIT_DESC *bits;            /**< Pole bitových popisů, nebo NULL */
         size_t bit_count;                      /**< Počet záznamů v bits[] */

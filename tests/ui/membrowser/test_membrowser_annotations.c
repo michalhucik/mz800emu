@@ -12,6 +12,7 @@
  *   - count / at iteration
  *   - file roundtrip s escape (\\n, \\t, \\\\)
  *   - load skip syntax-bad řádků
+ *   - file roundtrip s diakritikou v cestě (UTF-8, S30)
  *
  * Licence: GPLv3
  */
@@ -22,6 +23,9 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <locale.h>
+#include <glib.h>
+#include <glib/gstdio.h>
 
 
 void setUp(void)
@@ -189,9 +193,42 @@ static void test_text_truncation(void)
 }
 
 
+/**
+ * @brief T11 (S30): uložení a načtení souboru s diakritikou v cestě (UTF-8).
+ *
+ * V locale CRT "" (bez libintl kódová stránka ANSI systému) i "C" úzké
+ * fopen() cestu v UTF-8 s diakritikou neotevře; dřív se annotace neuložily
+ * ani nenačetly. g_fopen() na locale nezávisí.
+ */
+static void test_file_roundtrip_utf8_path(void)
+{
+    gchar *name = g_strdup_printf ( "mz_mb_annot_poznámky-ř_%u", ( unsigned ) g_random_int ( ) );
+    char *dir = g_build_filename ( g_get_tmp_dir ( ), name, NULL );
+    g_free ( name );
+    TEST_ASSERT_EQUAL_INT ( 0, g_mkdir_with_parents ( dir, 0755 ) );
+    char *fn = g_build_filename ( dir, "anotace-č.txt", NULL );
+    const char *locales[2] = { "", "C" };
+    for ( int k = 0; k < 2; k++ ) {
+        const char *loc = setlocale ( LC_ALL, locales[k] );
+        printf ( "locale '%s' -> %s\n", locales[k], loc ? loc : "(null)" );
+        membrowser_annotations_clear_all ( );
+        TEST_ASSERT_EQUAL_INT ( 0, membrowser_annotations_set ( 1, 0, 0x10, "note", 0 ) );
+        TEST_ASSERT_EQUAL_INT_MESSAGE ( 0, membrowser_annotations_save_to_file ( fn ), "the annotations were saved" );
+        membrowser_annotations_clear_all ( );
+        TEST_ASSERT_EQUAL_INT_MESSAGE ( 1, membrowser_annotations_load_from_file ( fn ), "the annotations were read back" );
+        g_remove ( fn );
+    }
+    setlocale ( LC_ALL, "C" );
+    g_rmdir ( dir );
+    g_free ( fn );
+    g_free ( dir );
+}
+
+
 int main(int argc, char **argv)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_file_roundtrip_utf8_path);
     RUN_TEST(test_set_and_find);
     RUN_TEST(test_set_null_text);
     RUN_TEST(test_set_overwrites);

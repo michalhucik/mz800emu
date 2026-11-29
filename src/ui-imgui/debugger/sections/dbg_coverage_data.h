@@ -149,6 +149,17 @@ bool dbg_cov_data_op ( en_DBGAPI_COVERAGE_OP op, const st_COVERAGE_CONFIG *cfg, 
  */
 bool dbg_cov_data_export ( const char *path, bool csv, size_t *out_rows, char *err, size_t err_size );
 
+/**
+ * @brief [test, prohlídka oken] Nahradí obě kopie dat zadaným snímkem a vypne obnovu z jádra.
+ *
+ * Snímek se zkopíruje (i pole jednotek); dbg_cov_data_poll() pak nic
+ * nežádá, dokud se nezavolá s NULL.
+ *
+ * @param src Snímek (vlastní volající, po návratu ho smí uvolnit); NULL = zahodit vložená data a vrátit obnovu z jádra.
+ * @pre UI vlákno.
+ */
+void dbg_cov_data_test_inject ( const st_COVERAGE_SNAPSHOT *src );
+
 #ifdef __cplusplus
 }
 #endif

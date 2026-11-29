@@ -5,8 +5,9 @@
  * Cesta k ffmpeg přichází jako argv[1] (z CMake find_program); prázdná = testy ignorovány.
  *
  * Všechny soubory (AVI, dekódovaná data) vznikají v unikátním dočasném
- * adresáři (g_dir_make_tmp), který se na konci smaže - nic se nezapisuje do
- * CWD sdíleného s ostatními testy. ffmpeg se spouští přes g_spawn_sync
+ * adresáři (mztest_tmpdir_make), který se po úspěšném běhu smaže; po selhání
+ * zůstane k rozboru a jeho cesta se vypíše - nic se nezapisuje do CWD
+ * sdíleného s ostatními testy. ffmpeg se spouští přes g_spawn_sync
  * s polem argumentů (žádné parsování příkazové řádky, cesty s '\' jsou
  * v pořádku). Při selhání se vypíše výsledek spawn, exit status v hex
  * (např. 0xC0000142 = STATUS_DLL_INIT_FAILED na Windows) a stderr ffmpeg -
@@ -16,6 +17,7 @@
  */
 
 #include "unity.h"
+#include "mztest_tmpdir.h"
 
 #include <glib.h>
 #include <glib/gstdio.h>
@@ -33,10 +35,10 @@
 
 static const char *g_ffmpeg = "";
 static const uint32_t PAL[4] = { 0x000000u, 0xFF0000u, 0x00FF00u, 0x0000FFu };
-/** Dočasný adresář testu (g_dir_make_tmp), NULL = nevytvořen. */
-static gchar *g_tmp = NULL;
-/** Jména souborů, které testy v g_tmp vytvářejí (pro úklid). */
-static const char *const TMP_FILES[] = { "rt.avi", "rt_crash.avi", "rt_video.rgb", "rt_audio.raw" };
+/** Dočasný adresář testu (mztest_tmpdir_make, vlastní ho registr), NULL = nevytvořen. */
+static const gchar *g_tmp = NULL;
+/** Nefinalizovaný zapisovač testu "pádu"; drží soubor otevřený, zavře ho main() před úklidem. */
+static st_AVI_WRITER *g_unfinalized = NULL;
 
 /** Cesta souboru @p name v dočasném adresáři (g_free). */
 static gchar *tmp_path(const char *name) { return g_build_filename(g_tmp, name, NULL); }
@@ -79,9 +81,10 @@ static void write_avi(const char *name, int frames, int keyint, bool finalize)
     }
     zmbv_enc_free(e);
     if (finalize) avi_writer_close(w);
-    else { /* simulace pádu: soubor jen uzavřít bez finalizace */
-        /* záměrně únik w - test běží v samostatném procesu */
+    else { /* simulace pádu: soubor zůstane otevřený bez finalizace */
+        /* zapisovač se zavře až na konci main() (jinak soubor na Windows nejde smazat) */
         fflush(NULL);
+        g_unfinalized = w;
     }
 }
 
@@ -192,20 +195,12 @@ static void test_unfinalized_file_decodes(void)
 int main(int argc, char **argv)
 {
     if (argc > 1) g_ffmpeg = argv[1];
-    g_tmp = g_dir_make_tmp("avirec_ffmpeg_XXXXXX", NULL);
+    g_tmp = mztest_tmpdir_make("avirec_ffmpeg_XXXXXX");
     UNITY_BEGIN();
     RUN_TEST(test_video_roundtrip_with_keyframes);
     RUN_TEST(test_audio_roundtrip);
     RUN_TEST(test_unfinalized_file_decodes);
     int r = UNITY_END();
-    if (g_tmp) {
-        for (size_t i = 0; i < G_N_ELEMENTS(TMP_FILES); i++) {
-            gchar *p = tmp_path(TMP_FILES[i]);
-            (void)g_remove(p);
-            g_free(p);
-        }
-        (void)g_rmdir(g_tmp);
-        g_free(g_tmp);
-    }
-    return r;
+    if (g_unfinalized) avi_writer_close(g_unfinalized);   /* jen uvolní soubor, výsledek nehraje roli */
+    return mztest_tmpdir_finish(r);
 }

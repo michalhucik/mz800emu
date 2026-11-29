@@ -8,8 +8,8 @@ K dispozici jsou tyto filtry:
 
 - **IM mode discriminator** (per-IM enable/disable)
 - **IM 0 RST opcode filter**
-- **IM 2 vector address filter** (s Match Mode)
-- **IM 2 ISR address filter** (s Match Mode)
+- **IM 2 vector address filter** (s Match mode)
+- **IM 2 ISR address filter** (s Match mode)
 
 Pro **pre-dispatch** detekci peripheral signal raise existuje samostatný
 typ `IRQ_SIG` - viz `irq-sig.md`.
@@ -40,10 +40,11 @@ IRQ dispatches" = intuitivní pro debug ISR handleru.
 **Default pro nový BP**: všechny 3 enabled (= fire-na-každý-IRQ-dispatch).
 
 UI **vyžaduje aspoň 1** IM mode enabled (= jinak BP nikdy nefire,
-validation zablokuje OK button).
+validation zablokuje OK button a v patičce editoru je `Select at least
+one IM mode.`).
 
 ```
-IM modes: [x] IM 0   [x] IM 1   [x] IM 2     (?)
+IM modes   [x] IM 0   [x] IM 1   [x] IM 2     (?)
 ```
 
 Po vypnutí IM checkboxu se příslušná sub-sekce skryje.
@@ -73,10 +74,13 @@ filtruje pouze RST varianty, non-RST opcody nikdy nematchují.
 Mask `0` = match-all (= fire na každý RST). Mask != 0 = fire pouze
 pokud aktuální RST opcode má nastavený příslušný bit.
 
+V editoru je filtr řada osmi přepínacích tlačítek, popsaných cílovou
+adresou RST (`0x00` = RST 00 = opcode 0xC7, ..., `0x38` = RST 38 =
+opcode 0xFF). Zapnuté tlačítko = nastavený bit masky:
+
 ```
-IM 0 RST filter (none = match all):
-[ ] 0xC7 (RST 00)  [ ] 0xCF (RST 08)  [ ] 0xD7 (RST 10)  [ ] 0xDF (RST 18)
-[ ] 0xE7 (RST 20)  [ ] 0xEF (RST 28)  [ ] 0xF7 (RST 30)  [x] 0xFF (RST 38)
+IM 0 RST filter   0x00  0x08  0x10  0x18  0x20  0x28  0x30 [0x38]   (?)
+                  None selected = match all.
 ```
 
 V příkladu výše BP fire jen na `RST 38h` v IM 0 dispatchi (mask = 0x80).
@@ -92,8 +96,8 @@ V IM 1 Z80 vždy dispatchuje přes `RST 38h` (= jump na 0x0038). Není
 **každý** IM 1 dispatch fire BP (subject to dalším BP rules - condition,
 hit_count, skip_count).
 
-UI v této sub-sekci zobrazuje jen info text + tooltip "no extra filter
-available".
+UI v této sub-sekci zobrazuje jen info text `IM 1 always dispatches RST
+0x38 (no extra filter)` s nápovědou.
 
 ## IM 2 sub-filter: vector + ISR
 
@@ -103,7 +107,7 @@ available".
 |------|--------|
 | `im2_vector_enabled` | true = filter aktivní |
 | `im2_vector_addr` | očekávaná hodnota `(I << 8) \| vec` |
-| `im2_vector_match_mode` | SINGLE / RANGE / MASK (UI dropdown) |
+| `im2_vector_match_mode` | SINGLE / RANGE / MASK (UI přepínač `Vector match mode`) |
 | `im2_vector_addr_end` | RANGE upper bound (inclusive) |
 | `im2_vector_mask` | MASK bitmask |
 
@@ -123,35 +127,39 @@ Match modes (per `match-modes.md`):
 | `RANGE`  | `im2_vector_addr <= vector_addr <= im2_vector_addr_end` |
 | `MASK`   | `(vector_addr & im2_vector_mask) == (im2_vector_addr & im2_vector_mask)` |
 
-UI layout v Edit BP dialogu (IRQ branch, IM 2 sub-section):
+UI layout v editoru breakpointu (záložka `Trigger`, typ IRQ, oddíl
+`IM 2 sub-filters`):
 
 ```
-IM 2 sub-filters:
-[x] Filter by IM2 vector address      (?)
-    IM2 Vector:        0x [40CE]
-    Vector Match Mode: [SINGLE  v]
+IM 2 sub-filters
+                   [x] Filter by IM2 vector address      (?)
+IM2 vector         [0x40CE]
+Vector match mode  [Single] Range  Mask                  (?)
+Vector end         [0x40CE]   (zakázané)                 (?)
 ```
 
-Při přepnutí dropdownu na RANGE / MASK se dynamicky zobrazí druhý input
-(End / Mask):
+Řádek pod přepínačem `Vector match mode` je vidět vždy: v režimu Range
+je to `Vector end`, v režimu Mask `Vector mask`; v režimu Single je
+`Vector end` zakázaný. Při vypnutém `Filter by IM2 vector address` jsou
+zakázané všechny tři řádky.
 
 ```
-[x] Filter by IM2 vector address      (?)
-    IM2 Vector:        0x [FE00]
-    Vector Match Mode: [RANGE   v]
-    Vector End:        0x [FE3F]      (?)
+                   [x] Filter by IM2 vector address      (?)
+IM2 vector         [0xFE00]
+Vector match mode   Single [Range] Mask                  (?)
+Vector end         [0xFE3F]                              (?)
 ```
 
 ```
-[x] Filter by IM2 vector address      (?)
-    IM2 Vector:        0x [FE10]
-    Vector Match Mode: [MASK    v]
-    Vector Mask:       0x [FFE0]      (?)
+                   [x] Filter by IM2 vector address      (?)
+IM2 vector         [0xFE10]
+Vector match mode   Single  Range [Mask]                 (?)
+Vector mask        [0xFFE0]                              (?)
 ```
 
-OK button validation: RANGE = End musí být parsovatelný a `End >= Start`.
-MASK = Mask musí být parsovatelný (libovolná
-hodnota včetně 0xFFFF = identical to SINGLE).
+OK button validation: RANGE = `End >= Start` (celá adresa včetně bitu 0),
+jinak je v patičce `Vector End must not be lower than IM2 Vector.`
+MASK = libovolná hodnota včetně 0xFFFF (= identical to SINGLE).
 
 Trigger pokud (SINGLE):
 1. CPU dispatchuje INT,
@@ -169,7 +177,7 @@ break na celou skupinu peripherálů (= např. všechny vectors v `0xFE00 -
 |------|--------|
 | `im2_isr_enabled` | true = filter aktivní |
 | `im2_isr_addr` | očekávaná ISR adresa = `cpu->pc` po dispatchi |
-| `im2_isr_match_mode` | SINGLE / RANGE / MASK (UI dropdown) |
+| `im2_isr_match_mode` | SINGLE / RANGE / MASK (UI přepínač `ISR match mode`) |
 | `im2_isr_addr_end` | RANGE upper bound (inclusive) |
 | `im2_isr_mask` | MASK bitmask |
 
@@ -183,19 +191,20 @@ Match modes (per `match-modes.md`):
 
 ISR adresa je hodnota, kterou CPU nahrál z IM2 vector table do PC.
 
-UI layout (IM 2 sub-section, ISR řádek po Vector řádcích):
+UI layout (oddíl `IM 2 sub-filters`, řádky ISR po řádcích Vector):
 
 ```
-[x] Filter by IM2 ISR address         (?)
-    IM2 ISR:        0x [0148]
-    ISR Match Mode: [SINGLE  v]
+                [x] Filter by IM2 ISR address         (?)
+IM2 ISR         [0x0148]
+ISR match mode  [Single] Range  Mask                  (?)
+ISR end         [0x0148]   (zakázané)                 (?)
 ```
 
 ```
-[x] Filter by IM2 ISR address         (?)
-    IM2 ISR:        0x [0100]
-    ISR Match Mode: [RANGE   v]
-    ISR End:        0x [01FF]         (?)
+                [x] Filter by IM2 ISR address         (?)
+IM2 ISR         [0x0100]
+ISR match mode   Single [Range] Mask                  (?)
+ISR end         [0x01FF]                              (?)
 ```
 
 Use case RANGE: break když ISR skočí kdekoliv v rozsahu jedné ROM stránky
@@ -278,34 +287,40 @@ Příklad `.bpt` JSON záznamu:
 
 ## UI
 
-Edit panel pro `IRQ` typ:
+Záložka `Trigger` editoru breakpointu pro `IRQ` typ:
 
 ```
+Type               [IRQ           v]                     (?)
 IRQ - CPU acknowledged INT (post-dispatch)
-IM modes:  [x] IM 0   [x] IM 1   [x] IM 2     (?)
+IM modes           [x] IM 0   [x] IM 1   [x] IM 2        (?)
 
 [Pokud IM 0 enabled:]
-IM 0 RST filter (none = match all):
-[ ] 0xC7 (RST 00)  [ ] 0xCF (RST 08)  [ ] 0xD7 (RST 10)  [ ] 0xDF (RST 18)
-[ ] 0xE7 (RST 20)  [ ] 0xEF (RST 28)  [ ] 0xF7 (RST 30)  [ ] 0xFF (RST 38)
+IM 0 RST filter    0x00  0x08  0x10  0x18  0x20  0x28  0x30  0x38   (?)
+                   None selected = match all.
 
 [Pokud IM 1 enabled:]
-IM 1 always dispatches RST 38h (no extra filter)
+IM 1 always dispatches RST 0x38 (no extra filter)        (?)
 
 [Pokud IM 2 enabled:]
-IM 2 sub-filters:
-[ ] Filter by IM2 vector address     (?)
-    IM2 Vector:  0x [____]
-[ ] Filter by IM2 ISR address        (?)
-    IM2 ISR:     0x [____]
+IM 2 sub-filters
+                   [ ] Filter by IM2 vector address      (?)
+IM2 vector         [0x0000]
+Vector match mode  [Single] Range  Mask                  (?)
+Vector end         [0x0000]                              (?)
+                   [ ] Filter by IM2 ISR address         (?)
+IM2 ISR            [0x0000]
+ISR match mode     [Single] Range  Mask                  (?)
+ISR end            [0x0000]                              (?)
 ```
 
-Validation OK button:
-- aspoň 1 IM mode musí být enabled
-- pokud IM 2 enabled + některý sub-filter on, hex addr musí parsovat
+Validation OK button (důvod je vlevo v patičce editoru):
+- aspoň 1 IM mode musí být enabled (`Select at least one IM mode.`)
+- pokud IM 2 enabled + sub-filter on v režimu Range, konec nesmí ležet
+  pod začátkem (`Vector End must not be lower than IM2 Vector.`, `ISR
+  End must not be lower than IM2 ISR.`)
 
-Hex inputy persistují hodnotu i v disabled stavu (= toggle off / on
-neztratí dříve zadaný vector slot).
+Hex pole mají předponu `0x` uvnitř pole a drží hodnotu i v disabled
+stavu (= toggle off / on neztratí dříve zadaný vector slot).
 
 ## Související dokumenty
 

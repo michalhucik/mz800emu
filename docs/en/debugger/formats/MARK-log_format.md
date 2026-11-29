@@ -25,7 +25,7 @@ Used for:
   counting T-states between them
 
 marklog is controlled from the menu `Debugger Settings -> Trace Suite ->
-Marker Log` (Off / Only With Debug Window / Always + Save on Exit + Max size
+Marker Log` (Off / With Window / Always + Save on Exit + Max size
 [MB] + Chunk [MB] + Set directory... + a "Print marks to stdout" toggle). Also
 via CLI (`--marklog-mode`, `--marklog-save-on-exit`, `--marklog-max-total-mb`,
 `--marklog-stdout`, `--marklog-dir`, `--marklog-name`, `--marklog-chunk-mb`),

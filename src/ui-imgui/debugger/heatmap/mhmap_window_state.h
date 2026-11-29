@@ -149,6 +149,6 @@ extern "C"
 }
 #endif
 
-#endif /* MZ800EMU_CFG_DEBUGGER_ENABLED && (MZARCH == 800 || MZARCH == 1500) */
+#endif /* MZ800EMU_CFG_DEBUGGER_ENABLED && (MZARCH == 800 || MZARCH == 1500 || MZARCH == 700) */
 
 #endif /* MHMAP_WINDOW_STATE_H */

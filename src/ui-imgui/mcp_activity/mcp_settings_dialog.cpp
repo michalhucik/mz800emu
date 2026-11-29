@@ -1,18 +1,18 @@
-/*
- * File:   mcp_settings_dialog.cpp
+/**
+ * @file   mcp_settings_dialog.cpp
+ * @brief  Okno MCP Server Settings: konfigurace MCP backendu (V0.B.4).
  *
- * GUI dialog pro konfiguraci MCP backendu (V0.B.4).
+ * Formulář ze sdílených prvků (ui_form.h, ui_widgets.h) ve dvou záložkách:
+ * Server (port, adresa, bezpečnostní profil, automatický start) a Wrapper
+ * log (log Python wrapperu mcp_server.py). Obě záložky upravují jednu
+ * editační kopii; přepnutí záložky nic neukládá.
  *
- * Implementace pravidel z INSTRUKCE V0.B.4:
- *  - Pri otevreni se z g_mcp_config nakopiruje lokální editační kopie.
- *  - Save: zapíše s_local zpět do g_mcp_config, zavolá cfgroot_save,
+ * Pravidla z INSTRUKCE V0.B.4:
+ *  - Při otevření se z g_mcp_config nakopíruje lokální editační kopie.
+ *  - Save (i Enter): zapíše s_local zpět do g_mcp_config, zavolá cfgroot_save,
  *    pokud TCP server běží, restartuje ho s novými hodnotami.
- *  - Cancel / zavření křížkem: zahodí dočasný stav.
- *  - Bind != LOCALHOST a Profile != WILD generují varovný banner.
- *
- * Pattern (ImGui::Begin + NoCollapse + AlwaysAutoResize) je převzat
- * z mz800new snapshot_setup_dialog.cpp pro konzistenci s ostatními
- * konfiguračními okny v projektu.
+ *  - Cancel, Esc a zavření křížkem: zahodí dočasný stav.
+ *  - Bind != LOCALHOST a Profile != WILD ukazují varování.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -29,12 +29,20 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_window.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 #include "main.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <glib.h>
 
 #include "libs/imgui/imgui.h"
+#include "libs/imgui/imgui_internal.h"
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/auto_layout.h"
 
@@ -62,7 +70,13 @@ extern "C" {
  * aktuální stav. Save kopíruje zpět; Cancel jen resetuje s_initialized.
  */
 static st_MCP_CONFIG s_local;
+/** @brief Editační kopie je načtená z g_mcp_config (do zavření okna). */
 static bool s_initialized = false;
+
+/** @brief Výchozí šířka okna v logických px (delší překlad ji zvětší). */
+#define MCP_SETTINGS_WIN_W 560.0f
+/** @brief Odhad výšky okna v logických px pro první umístění (okno má velikost podle obsahu). */
+#define MCP_SETTINGS_WIN_H 400.0f
 
 
 /* Položky combo boxů. Texty jsou UI-facing v angličtině. N_() je
@@ -75,11 +89,13 @@ static bool s_initialized = false;
  * wild/confined/sandboxed/observer, log úrovně OFF/ERROR/WARNING/INFO/
  * DEBUG) zůstávají v originále i v překladu; lokalizuje se jen popisná
  * část v závorce. */
+/** @brief Položky rolety Bind address - musí odpovídat pořadí en_MCP_BIND_ADDR. */
 static const char *const s_bind_items[] = {
     N_("127.0.0.1 (localhost only)"),
     N_("0.0.0.0 (all interfaces - RISKY)")
 };
 
+/** @brief Položky rolety Security profile - musí odpovídat pořadí en_MCP_PROFILE. */
 static const char *const s_profile_items[] = {
     N_("wild (no restrictions, dev default)"),
     N_("confined (workspace write-only) [V1.A]"),
@@ -168,6 +184,208 @@ static void apply_and_save(void)
 }
 
 
+/** @brief Indexy popisků řádků formuláře (pořadí pole labels v imgui_mcp_settings_dialog()). */
+enum en_MCP_LABEL {
+    MCP_L_PORT,     /**< TCP port */
+    MCP_L_BIND,     /**< Bind address */
+    MCP_L_PROFILE,  /**< Security profile */
+    MCP_L_LEVEL,    /**< Log level */
+    MCP_L_PATH,     /**< Log path */
+    MCP_L_ROTATION, /**< Rotation */
+    MCP_L_SIZE,     /**< Max size (MB) */
+    MCP_L_WHEN,     /**< Time when */
+    MCP_L_KEEP,     /**< Keep files */
+    MCP_L_COUNT     /**< Počet popisků. */
+};
+
+/** @brief Největší počet položek jedné rolety dialogu (velikost pomocných polí přeložených textů). */
+#define MCP_COMBO_MAX 8
+
+/**
+ * @brief Přeloží pole anglických msgid do pole ukazatelů na přeložené texty.
+ * @param[out] out   Přeložené texty (řetězce vlastní gettext).
+ * @param      msgid Anglická msgid.
+ * @param      count Počet položek, nejvýš MCP_COMBO_MAX.
+ */
+static void mcp_translate(const char *out[MCP_COMBO_MAX], const char *const *msgid, int count)
+{
+    for (int i = 0; i < count && i < MCP_COMBO_MAX; i++) out[i] = _(msgid[i]);
+}
+
+/**
+ * @brief Uvolní heap řetězce editační kopie a zneplatní ji.
+ *
+ * Volá se při zavření bez uložení (Cancel, Esc, křížek); při Save řetězce
+ * převezme g_mcp_config (apply_and_save()).
+ *
+ * @post s_initialized je false, ukazatele v s_local jsou NULL.
+ */
+static void mcp_discard_local(void)
+{
+    g_free(s_local.action_log_path);
+    g_free(s_local.wrapper_log_path);
+    g_free(s_local.wrapper_log_rotate_when);
+    s_local.action_log_path = NULL;
+    s_local.wrapper_log_path = NULL;
+    s_local.wrapper_log_rotate_when = NULL;
+    s_initialized = false;
+}
+
+/**
+ * @brief Tělo záložky Server: port, adresa, bezpečnostní profil a automatický start.
+ *
+ * Varování k adrese 0.0.0.0 a k profilu jinému než wild leží pod
+ * zaškrtávátkem, aby jejich zobrazení neposouvalo řádky formuláře.
+ *
+ * @param labels Přeložené popisky řádků (MCP_L_COUNT položek).
+ * @pre Uvnitř ui_tabs_body_begin() / ui_tabs_body_end().
+ */
+static void mcp_tab_server(const char *const *labels)
+{
+    if (!ui_form_begin("server", labels, MCP_L_COUNT)) return;
+    const char *items[MCP_COMBO_MAX];
+
+    /* TCP port 1024 až 65535 (privilegované porty pod 1024 vyžadují na Linuxu roota) */
+    ui_form_row(labels[MCP_L_PORT]);
+    int port = s_local.tcp_port;
+    if (ui_stepper_int("mcp_port", &port, 1024, 65535, 1, "1024 - 65535")) s_local.tcp_port = port;
+
+    /* Bind address - dva pevné výběry */
+    ui_form_row(labels[MCP_L_BIND]);
+    mcp_translate(items, s_bind_items, (int)MCP_BIND__COUNT);
+    int bind_idx = (int)s_local.bind_addr;
+    if (bind_idx < 0 || bind_idx >= (int)MCP_BIND__COUNT) bind_idx = 0;
+    if (ui_combo("##mcp_bind", &bind_idx, items, (int)MCP_BIND__COUNT)) s_local.bind_addr = (en_MCP_BIND_ADDR)bind_idx;
+
+    /* Security profile - jen persistuje, plné enforcement v V1.A */
+    ui_form_row(labels[MCP_L_PROFILE]);
+    mcp_translate(items, s_profile_items, (int)MCP_PROFILE__COUNT);
+    int prof_idx = (int)s_local.profile;
+    if (prof_idx < 0 || prof_idx >= (int)MCP_PROFILE__COUNT) prof_idx = 0;
+    if (ui_combo("##mcp_profile", &prof_idx, items, (int)MCP_PROFILE__COUNT)) s_local.profile = (en_MCP_PROFILE)prof_idx;
+
+    ui_form_row_nolabel();
+    bool auto_start = s_local.auto_start_tcp;
+    if (ui_checkbox(_L("Auto-start TCP server on emulator startup##mcp_auto_start"), &auto_start)) s_local.auto_start_tcp = auto_start;
+
+    /* varování přes šířku formuláře */
+    const float wrap_x = ImGui::GetCursorPosX() + floorf(ImGui::GetContentRegionAvail().x);
+    if (s_local.bind_addr == MCP_BIND_ALL_INTERFACES) {
+        ui_form_row_wide();
+        ImGui::PushStyleColor(ImGuiCol_Text, UI_COL_RED_TEXT);
+        ImGui::PushTextWrapPos(wrap_x);
+        ImGui::TextUnformatted(_("WARNING: 0.0.0.0 exposes the server to any network "
+                                 "client. V0 has no authentication."));
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+    }
+    if (s_local.profile != MCP_PROFILE_WILD) {
+        ui_form_row_wide();
+        ImGui::PushStyleColor(ImGuiCol_Text, UI_COL_AMBER);
+        ImGui::PushTextWrapPos(wrap_x);
+        ImGui::TextUnformatted(_("Note: profile enforcement (file whitelist, capability "
+                                 "gating, tool restrictions) lands in V1.A. V0 only "
+                                 "persists the selected value."));
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
+    }
+
+    ui_form_end();
+}
+
+/**
+ * @brief Tělo záložky Wrapper log: úroveň, cesta a rotace logu Python wrapperu mcp_server.py.
+ *
+ * Řádky pod úrovní logu jsou při úrovni OFF zakázané; Max size platí jen
+ * pro rotaci podle velikosti, Time when jen podle času a Keep files pro
+ * obě. Neplatné řádky zůstávají vidět zakázané.
+ *
+ * @param labels Přeložené popisky řádků (MCP_L_COUNT položek).
+ * @pre Uvnitř ui_tabs_body_begin() / ui_tabs_body_end().
+ */
+static void mcp_tab_wrapper_log(const char *const *labels)
+{
+    /* úvodní věta přes šířku okna */
+    ImGui::PushFont(NULL, UI_FONT_SMALL);
+    ImGui::PushStyleColor(ImGuiCol_Text, UI_COL_TEXT_SECONDARY);
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + floorf(ImGui::GetContentRegionAvail().x));
+    ImGui::TextUnformatted(_("Log of the Python wrapper mcp_server.py. Changes apply on its next startup."));
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+    ui_gap(UI_ROW_GAP);
+
+    if (!ui_form_begin("wrapper_log", labels, MCP_L_COUNT)) return;
+    const char *items[MCP_COMBO_MAX];
+
+    ui_form_row(labels[MCP_L_LEVEL]);
+    mcp_translate(items, s_wrapper_log_level_items, (int)MCP_WRAPPER_LOG_LEVEL__COUNT);
+    int level_idx = (int)s_local.wrapper_log_level;
+    if (level_idx < 0 || level_idx >= (int)MCP_WRAPPER_LOG_LEVEL__COUNT) level_idx = 0;
+    if (ui_combo("##mcp_wrapper_log_level", &level_idx, items, (int)MCP_WRAPPER_LOG_LEVEL__COUNT)) {
+        s_local.wrapper_log_level = (en_MCP_WRAPPER_LOG_LEVEL)level_idx;
+    }
+
+    /* zbývající řádky jsou zakázané, když se log nepíše */
+    ui_form_disabled_begin(s_local.wrapper_log_level == MCP_WRAPPER_LOG_LEVEL_OFF);
+
+    ui_form_row(labels[MCP_L_PATH]);
+    if (ui_path_field("mcp_wrapper_log_path", s_wrapper_log_path_buf, (int)sizeof(s_wrapper_log_path_buf), NULL, NULL)) {
+        g_free(s_local.wrapper_log_path);
+        s_local.wrapper_log_path = (s_wrapper_log_path_buf[0] != '\0') ? g_strdup(s_wrapper_log_path_buf) : NULL;
+    }
+    ui_tooltip(_("Empty = default mcp-server/mcp_server.log. "
+                 "Absolute path recommended."));
+
+    ui_form_row(labels[MCP_L_ROTATION]);
+    mcp_translate(items, s_wrapper_log_rotate_items, (int)MCP_WRAPPER_LOG_ROTATE_KIND__COUNT);
+    int kind_idx = (int)s_local.wrapper_log_rotate_kind;
+    if (kind_idx < 0 || kind_idx >= (int)MCP_WRAPPER_LOG_ROTATE_KIND__COUNT) kind_idx = 0;
+    if (ui_combo("##mcp_wrapper_log_rotate_kind", &kind_idx, items, (int)MCP_WRAPPER_LOG_ROTATE_KIND__COUNT)) {
+        s_local.wrapper_log_rotate_kind = (en_MCP_WRAPPER_LOG_ROTATE_KIND)kind_idx;
+    }
+
+    /* velikost jen pro rotaci podle velikosti */
+    ui_form_disabled_begin(s_local.wrapper_log_rotate_kind != MCP_WRAPPER_LOG_ROTATE_SIZE);
+    ui_form_row(labels[MCP_L_SIZE]);
+    int size_mb = s_local.wrapper_log_rotate_size_mb;
+    if (ui_stepper_int("mcp_wrapper_log_size_mb", &size_mb, 1, 10240, 1, "1 - 10240")) s_local.wrapper_log_rotate_size_mb = size_mb;
+    ui_form_disabled_end();
+
+    /* token času jen pro rotaci podle času */
+    ui_form_disabled_begin(s_local.wrapper_log_rotate_kind != MCP_WRAPPER_LOG_ROTATE_TIME);
+    ui_form_row(labels[MCP_L_WHEN]);
+    if (ImGui::InputText("##mcp_wrapper_log_when", s_wrapper_log_when_buf, sizeof(s_wrapper_log_when_buf))) {
+        g_free(s_local.wrapper_log_rotate_when);
+        s_local.wrapper_log_rotate_when = (s_wrapper_log_when_buf[0] != '\0') ? g_strdup(s_wrapper_log_when_buf) : NULL;
+    }
+    ui_tooltip(_("Python TimedRotatingFileHandler 'when' token: "
+                 "S (seconds), M (minutes), H (hours), D (days), "
+                 "midnight, W0-W6 (weekday)."));
+    ui_form_disabled_end();
+
+    /* počet souborů pro rotaci podle velikosti i času */
+    ui_form_disabled_begin(s_local.wrapper_log_rotate_kind == MCP_WRAPPER_LOG_ROTATE_NONE);
+    ui_form_row(labels[MCP_L_KEEP]);
+    int keep = s_local.wrapper_log_rotate_keep;
+    if (ui_stepper_int("mcp_wrapper_log_keep", &keep, 0, 1000, 1, "0 - 1000")) s_local.wrapper_log_rotate_keep = keep;
+    ui_form_disabled_end();
+
+    ui_form_disabled_end();
+    ui_form_end();
+}
+
+/**
+ * @brief Vykreslí okno MCP Server Settings.
+ *
+ * Volá se každý snímek; kreslí jen při g_gui->showMcpSettingsWindow. Při
+ * otevření zkopíruje g_mcp_config do editační kopie (řetězce duplikuje).
+ * Obě záložky upravují tutéž kopii; přepnutí záložky nic neukládá. Save
+ * (i Enter) zavolá apply_and_save() a okno zavře; Cancel, Esc a křížek
+ * kopii zahodí.
+ *
+ * @pre UI vlákno, uvnitř snímku ImGui; g_gui je platné.
+ */
 extern "C" void imgui_mcp_settings_dialog(void)
 {
     if (!g_gui->showMcpSettingsWindow)
@@ -208,298 +426,87 @@ extern "C" void imgui_mcp_settings_dialog(void)
         s_initialized = true;
     }
 
+    /* přeložené popisky obou záložek: jeden sloupec popisků pro celé okno */
+    const char *labels[MCP_L_COUNT];
+    labels[MCP_L_PORT] = _("TCP port");
+    labels[MCP_L_BIND] = _("Bind address");
+    labels[MCP_L_PROFILE] = _("Security profile");
+    labels[MCP_L_LEVEL] = _("Log level");
+    labels[MCP_L_PATH] = _("Log path");
+    labels[MCP_L_ROTATION] = _("Rotation");
+    labels[MCP_L_SIZE] = _("Max size (MB)");
+    labels[MCP_L_WHEN] = _("Time when");
+    labels[MCP_L_KEEP] = _("Keep files");
+
+    const char *items[MCP_COMBO_MAX];
+    mcp_translate(items, s_bind_items, (int)MCP_BIND__COUNT);
+    float control_px = ui_combo_fit_width(items, (int)MCP_BIND__COUNT);
+    mcp_translate(items, s_profile_items, (int)MCP_PROFILE__COUNT);
+    control_px = ImMax(control_px, ui_combo_fit_width(items, (int)MCP_PROFILE__COUNT));
+    mcp_translate(items, s_wrapper_log_level_items, (int)MCP_WRAPPER_LOG_LEVEL__COUNT);
+    control_px = ImMax(control_px, ui_combo_fit_width(items, (int)MCP_WRAPPER_LOG_LEVEL__COUNT));
+    mcp_translate(items, s_wrapper_log_rotate_items, (int)MCP_WRAPPER_LOG_ROTATE_KIND__COUNT);
+    control_px = ImMax(control_px, ui_combo_fit_width(items, (int)MCP_WRAPPER_LOG_ROTATE_KIND__COUNT));
+    const float win_w = ui_form_fit_window_width(MCP_SETTINGS_WIN_W, labels, MCP_L_COUNT, control_px);
+
     ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize |
                              ImGuiWindowFlags_NoCollapse;
-
-    const char *title = _L("MCP Server Settings###mcp_settings_window");
-    auto_layout_first_use_portrait(title, 520.0f, 380.0f);
-
-    if (ImGui::Begin(title, &g_gui->showMcpSettingsWindow, flags))
+    const st_UI_WINDOW_SPEC win_spec = { _("MCP Server Settings"), "mcp_settings_window", win_w, MCP_SETTINGS_WIN_H,
+                                         win_w, 0.0f, flags, UI_WINDOW_PLACE_PORTRAIT, UI_WINDOW_KIND_FORM };
+    if (ui_window_begin(&win_spec, &g_gui->showMcpSettingsWindow))
     {
-        /* TCP port. InputInt s rozsahem 1024..65535 (privilegované
-         * porty < 1024 vyžadují root na Linuxu, nemá smysl je nabízet
-         * pro user-mode emu). */
-        ImGui::Text("%s:", _("TCP Port"));
-        ImGui::SetNextItemWidth(180.0f);
-        int port = s_local.tcp_port;
-        if (ImGui::InputInt("##mcp_port", &port, 1, 100))
-        {
-            if (port < 1024) port = 1024;
-            if (port > 65535) port = 65535;
-            s_local.tcp_port = port;
-        }
-        ImGui::SameLine();
-        ImGui::TextDisabled("(1024 - 65535)");
+        bool do_save = false;
+        bool do_cancel = ui_window_escape_pressed();
 
-        ImGui::Spacing();
-
-        /* Bind address - dva pevné výběry. */
-        ImGui::Text("%s:", _("Bind Address"));
-        int bind_idx = (int)s_local.bind_addr;
-        if (bind_idx < 0 || bind_idx >= (int)MCP_BIND__COUNT) bind_idx = 0;
-        ImGui::SetNextItemWidth(360.0f);
-        if (ImGui::BeginCombo("##mcp_bind", _(s_bind_items[bind_idx])))
-        {
-            for (int i = 0; i < (int)MCP_BIND__COUNT; i++)
-            {
-                bool selected = (bind_idx == i);
-                if (ImGui::Selectable(_L(s_bind_items[i]), selected))
-                {
-                    s_local.bind_addr = (en_MCP_BIND_ADDR)i;
-                }
-                if (selected) ImGui::SetItemDefaultFocus();
+        if (ui_tabs_begin("mcp_tabs")) {
+            if (ui_tab(_L("Server"))) {
+                ui_tabs_body_begin("server");
+                mcp_tab_server(labels);
+                ui_tabs_body_end();
             }
-            ImGui::EndCombo();
-        }
-
-        if (s_local.bind_addr == MCP_BIND_ALL_INTERFACES)
-        {
-            ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f),
-                "%s",
-                _("WARNING: 0.0.0.0 exposes the server to any network "
-                  "client. V0 has no authentication."));
-        }
-
-        ImGui::Spacing();
-
-        /* Security profile - jen persistuje, plné enforcement v V1.A. */
-        ImGui::Text("%s:", _("Security Profile"));
-        int prof_idx = (int)s_local.profile;
-        if (prof_idx < 0 || prof_idx >= (int)MCP_PROFILE__COUNT) prof_idx = 0;
-        ImGui::SetNextItemWidth(360.0f);
-        if (ImGui::BeginCombo("##mcp_profile", _(s_profile_items[prof_idx])))
-        {
-            for (int i = 0; i < (int)MCP_PROFILE__COUNT; i++)
-            {
-                bool selected = (prof_idx == i);
-                if (ImGui::Selectable(_L(s_profile_items[i]), selected))
-                {
-                    s_local.profile = (en_MCP_PROFILE)i;
-                }
-                if (selected) ImGui::SetItemDefaultFocus();
+            if (ui_tab(_L("Wrapper log"))) {
+                ui_tabs_body_begin("wrapper_log");
+                mcp_tab_wrapper_log(labels);
+                ui_tabs_body_end();
             }
-            ImGui::EndCombo();
+            ui_tabs_end();
         }
 
-        if (s_local.profile != MCP_PROFILE_WILD)
-        {
-            ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.0f, 1.0f),
-                "%s",
-                _("Note: profile enforcement (file whitelist, capability "
-                  "gating, tool restrictions) lands in V1.A. V0 only "
-                  "persists the selected value."));
-        }
+        const char *buttons[] = { _L("Cancel"), _L("Save") };
+        ui_dialog_footer_begin(NULL, buttons, 2);
+        if (ui_dialog_footer_button(buttons[0], UI_BUTTON_DEFAULT)) do_cancel = true;
+        if (ui_dialog_footer_button(buttons[1], UI_BUTTON_PRIMARY)) do_save = true;
+        ui_dialog_footer_end();
 
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-
-        /* Auto-start checkbox. */
-        bool auto_start = s_local.auto_start_tcp;
-        if (ImGui::Checkbox(_L("Auto-start TCP server on emulator startup##mcp_auto_start"),
-                            &auto_start))
-        {
-            s_local.auto_start_tcp = auto_start;
-        }
-
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-
-        /* --- MCP Wrapper Log sekce ----------------------------------- */
-        ImGui::TextColored(ImVec4(0.7f, 0.9f, 1.0f, 1.0f),
-                           "%s", _("MCP Wrapper Log (Python mcp_server.py)"));
-        ImGui::TextDisabled("%s", _("Changes apply on next mcp_server.py startup."));
-
-        ImGui::Spacing();
-
-        /* Log Level combo. */
-        ImGui::Text("%s:", _("Log Level"));
-        int level_idx = (int)s_local.wrapper_log_level;
-        if (level_idx < 0 || level_idx >= (int)MCP_WRAPPER_LOG_LEVEL__COUNT) {
-            level_idx = 0;
-        }
-        ImGui::SetNextItemWidth(360.0f);
-        if (ImGui::BeginCombo("##mcp_wrapper_log_level",
-                              _(s_wrapper_log_level_items[level_idx])))
-        {
-            for (int i = 0; i < (int)MCP_WRAPPER_LOG_LEVEL__COUNT; i++)
-            {
-                bool selected = (level_idx == i);
-                if (ImGui::Selectable(_L(s_wrapper_log_level_items[i]), selected))
-                {
-                    s_local.wrapper_log_level = (en_MCP_WRAPPER_LOG_LEVEL)i;
-                }
-                if (selected) ImGui::SetItemDefaultFocus();
-            }
-            ImGui::EndCombo();
-        }
-
-        bool wrapper_log_disabled =
-            (s_local.wrapper_log_level == MCP_WRAPPER_LOG_LEVEL_OFF);
-
-        /* Zbývající widgety jsou disabled pokud log == OFF. */
-        if (wrapper_log_disabled) ImGui::BeginDisabled();
-
-        /* Log Path. */
-        ImGui::Text("%s:", _("Log Path"));
-        ImGui::SetNextItemWidth(360.0f);
-        if (ImGui::InputText("##mcp_wrapper_log_path",
-                             s_wrapper_log_path_buf,
-                             sizeof(s_wrapper_log_path_buf)))
-        {
-            g_free(s_local.wrapper_log_path);
-            s_local.wrapper_log_path =
-                (s_wrapper_log_path_buf[0] != '\0')
-                    ? g_strdup(s_wrapper_log_path_buf)
-                    : NULL;
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s",
-                _("Empty = default mcp-server/mcp_server.log. "
-                  "Absolute path recommended."));
-        }
-
-        /* Rotation Kind combo. */
-        ImGui::Text("%s:", _("Rotation"));
-        int kind_idx = (int)s_local.wrapper_log_rotate_kind;
-        if (kind_idx < 0 || kind_idx >= (int)MCP_WRAPPER_LOG_ROTATE_KIND__COUNT) {
-            kind_idx = 0;
-        }
-        ImGui::SetNextItemWidth(360.0f);
-        if (ImGui::BeginCombo("##mcp_wrapper_log_rotate_kind",
-                              _(s_wrapper_log_rotate_items[kind_idx])))
-        {
-            for (int i = 0; i < (int)MCP_WRAPPER_LOG_ROTATE_KIND__COUNT; i++)
-            {
-                bool selected = (kind_idx == i);
-                if (ImGui::Selectable(_L(s_wrapper_log_rotate_items[i]), selected))
-                {
-                    s_local.wrapper_log_rotate_kind =
-                        (en_MCP_WRAPPER_LOG_ROTATE_KIND)i;
-                }
-                if (selected) ImGui::SetItemDefaultFocus();
-            }
-            ImGui::EndCombo();
-        }
-
-        /* Size MB - jen pokud kind == size. */
-        bool size_disabled =
-            (s_local.wrapper_log_rotate_kind != MCP_WRAPPER_LOG_ROTATE_SIZE);
-        if (size_disabled) ImGui::BeginDisabled();
-        ImGui::Text("%s:", _("Max Size (MB)"));
-        ImGui::SetNextItemWidth(180.0f);
-        int size_mb = s_local.wrapper_log_rotate_size_mb;
-        if (ImGui::InputInt("##mcp_wrapper_log_size_mb", &size_mb, 1, 10))
-        {
-            if (size_mb < 1) size_mb = 1;
-            if (size_mb > 10240) size_mb = 10240;
-            s_local.wrapper_log_rotate_size_mb = size_mb;
-        }
-        ImGui::SameLine();
-        ImGui::TextDisabled("(1 - 10240)");
-        if (size_disabled) ImGui::EndDisabled();
-
-        /* When token - jen pokud kind == time. */
-        bool when_disabled =
-            (s_local.wrapper_log_rotate_kind != MCP_WRAPPER_LOG_ROTATE_TIME);
-        if (when_disabled) ImGui::BeginDisabled();
-        ImGui::Text("%s:", _("Time When"));
-        ImGui::SetNextItemWidth(180.0f);
-        if (ImGui::InputText("##mcp_wrapper_log_when",
-                             s_wrapper_log_when_buf,
-                             sizeof(s_wrapper_log_when_buf)))
-        {
-            g_free(s_local.wrapper_log_rotate_when);
-            s_local.wrapper_log_rotate_when =
-                (s_wrapper_log_when_buf[0] != '\0')
-                    ? g_strdup(s_wrapper_log_when_buf)
-                    : NULL;
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s",
-                _("Python TimedRotatingFileHandler 'when' token: "
-                  "S (seconds), M (minutes), H (hours), D (days), "
-                  "midnight, W0-W6 (weekday)."));
-        }
-        if (when_disabled) ImGui::EndDisabled();
-
-        /* Keep files - relevantní pro size i time. */
-        bool keep_disabled =
-            (s_local.wrapper_log_rotate_kind == MCP_WRAPPER_LOG_ROTATE_NONE);
-        if (keep_disabled) ImGui::BeginDisabled();
-        ImGui::Text("%s:", _("Keep Files"));
-        ImGui::SetNextItemWidth(180.0f);
-        int keep = s_local.wrapper_log_rotate_keep;
-        if (ImGui::InputInt("##mcp_wrapper_log_keep", &keep, 1, 5))
-        {
-            if (keep < 0) keep = 0;
-            if (keep > 1000) keep = 1000;
-            s_local.wrapper_log_rotate_keep = keep;
-        }
-        ImGui::SameLine();
-        ImGui::TextDisabled("(0 - 1000)");
-        if (keep_disabled) ImGui::EndDisabled();
-
-        if (wrapper_log_disabled) ImGui::EndDisabled();
-
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-
-        /* Tlačítka Save / Cancel zarovnaná na střed. */
-        const float btn_w = 120.0f;
-        float total_w = btn_w * 2 + ImGui::GetStyle().ItemSpacing.x;
-        float avail = ImGui::GetContentRegionAvail().x;
-        float offset = (avail - total_w) * 0.5f;
-        if (offset > 0.0f)
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
-
-        if (ImGui::Button(_L("Save##mcp_save"), ImVec2(btn_w, 0)))
+        if (do_save)
         {
             apply_and_save();
             s_initialized = false;
             g_gui->showMcpSettingsWindow = false;
         }
-
-        ImGui::SameLine();
-
-        if (ImGui::Button(_L("Cancel##mcp_cancel"), ImVec2(btn_w, 0)))
+        else if (do_cancel)
         {
             /* Uvolnit heap stringy lokální kopie - apply_and_save je
              * převede do g_mcp_config jen při Save. */
-            g_free(s_local.action_log_path);
-            g_free(s_local.wrapper_log_path);
-            g_free(s_local.wrapper_log_rotate_when);
-            s_local.action_log_path = NULL;
-            s_local.wrapper_log_path = NULL;
-            s_local.wrapper_log_rotate_when = NULL;
-            s_initialized = false;
+            mcp_discard_local();
             g_gui->showMcpSettingsWindow = false;
         }
     }
-    ImGui::End();
+    ui_window_end();
 
     /* Zavření křížkem -> zahodit dočasný stav včetně heap kopií. */
     if (!g_gui->showMcpSettingsWindow)
     {
-        if (s_initialized) {
-            g_free(s_local.action_log_path);
-            g_free(s_local.wrapper_log_path);
-            g_free(s_local.wrapper_log_rotate_when);
-            s_local.action_log_path = NULL;
-            s_local.wrapper_log_path = NULL;
-            s_local.wrapper_log_rotate_when = NULL;
-        }
+        if (s_initialized) mcp_discard_local();
         s_initialized = false;
     }
 }
 
 #else /* !MZ800EMU_CFG_MCP_TCP_ENABLED */
 
+/** @brief MCP TCP backend je vypnutý (NO_MCP_TCP=1 nebo NO_MCP=1): okno neexistuje, funkce nic nedělá. */
 extern "C" void imgui_mcp_settings_dialog(void)
 {
-    /* MCP TCP backend vypnut (NO_MCP_TCP=1 nebo NO_MCP=1) - no-op. */
 }
 
 #endif /* MZ800EMU_CFG_MCP_TCP_ENABLED */

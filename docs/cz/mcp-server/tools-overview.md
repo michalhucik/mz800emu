@@ -2280,7 +2280,7 @@ Sjednocený přístup k media operacím napříč 11 podporovanými sloty:
 | `cmt` | CMT pásek (.tmz, .tzx, .mzf, .m12, .mzt, .tap, .wav, .wave) |
 | `fdc0_fd0` .. `fdc0_fd3` | WD279x FDC0 (standard, porty 0xD8-0xDF) mechaniky 0..3 (.dsk) |
 | `fdc1_fd0` .. `fdc1_fd3` | WD279x FDC1 (secondary, porty 0x58-0x5F) mechaniky 0..3 (.dsk) |
-| `qd` | Quick Disk (.qd) |
+| `qd` | Quick Disk MZ-1F11 (.mzq) |
 | `ide8` | IDE8 master HDD (.img) |
 
 Slot není dostupný pokud arch sestava nemá příslušný HW modul. V
@@ -2416,7 +2416,7 @@ auto-eject (= ekvivalent eject + insert v jednom kroku).
 ```
 emu_media_insert(slot="fdc0_fd0", path="/disks/cpm.dsk")
 emu_media_insert(slot="fdc1_fd0", path="/disks/data.dsk")
-emu_media_insert(slot="cmt", bytes_b64="...", ro=True)
+emu_media_insert(slot="cmt", path="/pasky/hra.mzf")
 emu_media_insert(slot="qd", path="/disks/hra.mzq", ro=True)
 ```
 
@@ -2425,6 +2425,37 @@ Vrací `{"ok": true, "slot": "fdc0_fd0", "result_code": 0}`.
 Do historie naposledy vložených médií (Recent media v overlay menu, sekce
 INI `[RECENT_MEDIA]`) se vložení přes MCP nezapisuje; totéž platí pro
 `emu_cmt_open`.
+
+Obraz vložený s `path` si konfigurace pamatuje stejně jako výběr v GUI:
+obraz diskety (`[FDC] wd279x_fdd<n>_dskpath`, `[FDC1] fdc1_fdd<n>_dskpath`),
+obraz Quick Disku (`[QDISK] mz1f11_std_filepath` s `mz1f11_type =
+STANDARD` a `mz1f11_write_protected` podle `ro`) a obraz IDE8
+(`[IDE8] hdd0_filepath`, `hdd0_connected = 1`). Soubor INI se zapíše při
+ukončení emulátoru (ne v okamžiku vložení a s `--no-save-ini` vůbec);
+příští start obraz vloží znovu. Páska se do INI neukládá, příští start je
+tedy bez pásky. S připojeným Unicardem (výchozí nastavení) přepne každý
+start Quick Disk na zavaděč Unicard (záměrně, stejně jako připojení
+Unicardu v menu): obraz z INI se nevloží, jeho cesta ale v INI zůstane.
+Přepnutí Quick Disku na MZ-1F11 (menu,
+`emu_periph_attach(kind="qd", options={"type": "mz1f11"})` nebo
+odpojení Unicardu v menu) obraz z INI vloží, stejně jako start
+s odpojeným Unicardem (`[UNICARD] connected = 0`); bez cesty obrazu v INI
+zůstane mechanika prázdná. Přepnutí zpět na zavaděč Unicard
+`mz1f11_std_filepath` nemění.
+
+Obraz vložený s `bytes_b64` se dekóduje do dočasného souboru
+(`mcp-media-XXXXXX` v adresáři pro dočasné soubory) a konfiguraci nemění:
+INI si nechá cestu obrazu, kterou mělo před vložením (u Quick Disku
+i `mz1f11_write_protected`; `ro` platí jen pro vložený obraz), takže
+příští start vloží obraz z INI (Quick Disk s připojeným Unicardem viz
+výše). Mechanika se přepne na MZ-1F11 stejně
+jako s `path` (INI pak má `mz1f11_type = STANDARD`), cesta obrazu v INI
+ale zůstane. Neúspěšné vložení diskety
+s `bytes_b64` cestu v INI nechá (s `path` ji vyčistí). Dočasný soubor
+obrazu diskety a Quick Disku se smaže hned po vložení (obraz drží paměť
+ve výchozím režimu úložiště `cached`); disk IDE8 má soubor otevřený
+a emulátor dočasný soubor smaže při vysunutí obrazu, při vložení jiného
+obrazu a při ukončení. Obraz vložený s `path` se nemaže nikdy.
 
 Sloty `fdc0_fd*` a `fdc1_fd*`: když je tentýž soubor obrazu už vložený
 v jiné disketové mechanice, vloží se obraz **chráněný proti zápisu** (do
@@ -2440,7 +2471,12 @@ a ověří, takže soubor, který nejde otevřít (chybí, je poškozený nebo
 nepodporovaný), vrátí chybu a vloženou pásku, její neuložené změny
 i probíhající nahrávání nechá beze změny. Odpověď má `warning` s textem
 "Unsaved tape changes were discarded", když dosavadní páska měla
-neuložené změny nebo běželo nahrávání, a varování otevření pásky.
+neuložené změny nebo běželo nahrávání, a varování otevření pásky. Slot
+`cmt` bere jen `path`: formát pásky se pozná podle přípony jména souboru,
+proto `bytes_b64` vrátí chybu "bytes_b64 is not supported for the cmt
+slot ..." a vložená páska se nezmění. Program MZF předaný jako
+`bytes_b64` jde nahrát přes `emu_media_load_mzf` nebo spustit přes
+`emu_media_run_mzf`.
 
 Slot `qd` připojí obraz Quick Disku MZ-1F11 (`.mzq`). Soubor musí
 existovat (nový prázdný obraz vytvoří dialog Quick Disku v GUI).
@@ -2460,7 +2496,10 @@ emu_media_eject(slot="fdc0_fd0")
 
 Vrací `{"ok": true, "slot": "fdc0_fd0"}`. Slot `cmt` se chová jako
 `emu_cmt_eject`: `warning` "Unsaved tape changes were discarded", když
-páska měla neuložené změny nebo běželo nahrávání.
+páska měla neuložené změny nebo běželo nahrávání. Slot `qd` s obrazem
+MZ-1F11 smaže cestu obrazu v INI (`mz1f11_std_filepath`, jako Unmount v menu);
+se zavaděčem Unicard v mechanice vysune jen zavaděč a cesta obrazu
+MZ-1F11 zůstane (pozdější přepnutí na MZ-1F11 ten obraz vloží).
 
 ### `emu_media_state`
 
@@ -2476,7 +2515,7 @@ Vrací:
 {
   "count": 11,
   "slots": [
-    {"slot": "cmt",      "inserted": true,  "path": "/cassettes/sapo-p.mzf", "ro": false},
+    {"slot": "cmt",      "inserted": true,  "path": "sapo-p.mzf", "ro": false},
     {"slot": "fdc0_fd0", "inserted": false, "path": "", "ro": false},
     {"slot": "fdc0_fd1", "inserted": false, "path": "", "ro": false},
     {"slot": "fdc0_fd2", "inserted": false, "path": "", "ro": false},
@@ -2490,6 +2529,15 @@ Vrací:
   ]
 }
 ```
+
+`path` je to, co emulátor drží o vloženém médiu, podle slotu:
+
+| Slot | `path` |
+|------|--------|
+| `cmt` | Jen jméno souboru bez složky (`sapo-p.mzf`), jak ho ukazuje okno kazety: jméno souboru, ze kterého se páska otevřela nebo do kterého se naposledy uložila (`emu_cmt_save`). Bez pásky a u pásky bez souboru (`emu_cmt_new_tape`) `""`. Celou cestu si pamatujte z volání `emu_media_insert` / `emu_cmt_open`. |
+| `fdc0_fd*`, `fdc1_fd*` | Cesta obrazu tak, jak byla zadána (`emu_media_insert`, menu, hodnota INI při startu). Prázdná mechanika `""`. |
+| `qd` | Cesta otevřeného obrazu; se zavaděčem Unicard cesta obrazu zavaděče (`unicard/mzfloader.mzq` ve složce SD karty Unicardu, výchozí `SD-mz800`). Bez média `""`. |
+| `ide8` | Cesta otevřeného obrazu tak, jak byla zadána (relativní hodnota INI, např. výchozí `hdd0-mz800.img`, zůstane relativní; emulátor ji otevře ve složce konfigurace). Bez obrazu hodnota INI `hdd0_filepath` a `inserted: false`. |
 
 `ro` je skutečná ochrana vloženého média proti zápisu (volba uživatele,
 soubor bez práva zápisu, zavaděč Unicard v Quick Disku); bez média
@@ -2540,6 +2588,11 @@ Whitelist:
   ostatní živé klíče se hodnota při ukončení uloží do INI, zůstane tedy
   nastavením uživatele; při přehrávání záznamu vstupů zápis projde, ale
   platí jen do konce přehrávání, pak se vrátí hodnota z doby před ním)
+- `CMT/dir_order` (klíčové slovo `name` nebo `time`; pořadí souborů, které
+  volba příkazové řádky `--cmt <adresář>` vezme z adresáře: podle jména
+  s čísly jako čísly, nebo podle času změny; platí od příštího spuštění,
+  `--cmt-order` ho přepíše pro jedno spuštění; jiná hodnota se odmítne
+  s `Invalid value (expected name or time)`)
 - `CMT/run_mzf_device` (text; kód zařízení v registru BC při přímém
   spuštění MZF přes `emu_media_run_mzf` nebo `--run-mzf`: `cmt`, `fd`,
   `qd`, `rd`, `sram` v libovolné velikosti písmen, uloží se malými
@@ -2584,8 +2637,9 @@ emu_settings_get(key="QDISK/mz1f11_type")
 
 `value` je hodnota v konfiguraci: načtená při startu nebo zapsaná přes
 `emu_settings_set`. Změny z menu nebo z jiných nástrojů (např.
-`emu_periph_attach`, `emu_media_insert`) se do ní promítnou až při
-ukládání INI. `live` je hodnota, se kterou emulátor právě pracuje; je
+`emu_periph_attach`, `emu_media_insert`) se do ní většinou promítnou až
+při ukládání INI; cesty obrazu diskety a Quick Disku po
+`emu_media_insert` s `path` v ní jsou hned (s `bytes_b64` se nemění). `live` je hodnota, se kterou emulátor právě pracuje; je
 jen u klíčů přímo navázaných na číselnou proměnnou (připojení a typy
 zařízení, nastavení zobrazení), jinak chybí.
 
@@ -3155,20 +3209,28 @@ Args: `enabled` (bool). Returns: `{"enabled": bool}`.
 
 ### `emu_stack_history_reset`
 
-Flush ring bufferu bez vypnutí recording flagu (= UI "Reset
-history" tlačítko před sledováním konkrétní code path). Returns:
-`{"reset": true}`.
+Flush ring bufferu bez vypnutí recording flagu (např. před
+sledováním konkrétní code path; okna zásobníku tuto akci nenabízejí).
+Returns: `{"reset": true}`.
 
 ### `emu_stack_regions_add`
 
 Přidá monitorovaný region. Args: `name` (max 31 znaků), `base`
 (vrchol = nejvyšší addr), `limit` (dno; `base > limit`).
-Validation v `stack_regions_add` (= overlap, duplicate). Returns:
-`{"index": int, "added": bool}` (= -1 při invalidu).
+`stack_regions_add` odmítne neplatné jméno (jiné znaky než písmena,
+číslice a `_`), jméno, které už má jiný region, `base <= limit`
+a devátý region (nejvýš 8). Překryv rozsahu s jiným regionem
+**nekontroluje**: překrývající se regiony přidat jdou, SP a čítače
+push/pop se pak připisují prvnímu z nich v seznamu
+a `emu_stack_regions_edit` u nich přijme jen rozsah, který se už
+nepřekrývá (samotné přejmenování odmítne). Returns: `{"index": int, "added": bool}` (= -1 při
+invalidu).
 
 ### `emu_stack_regions_edit`
 
 Edit regionu na indexu. Args: `index`, `name`, `base`, `limit`.
+Na rozdíl od `emu_stack_regions_add` odmítne i rozsah, který se
+překrývá s jiným regionem (upravovaný region sám se nepočítá).
 Při úspěchu resetuje watermark + push/pop counters (= staré stats
 nesedí na nový rozsah). Returns: `{"updated": bool}`.
 

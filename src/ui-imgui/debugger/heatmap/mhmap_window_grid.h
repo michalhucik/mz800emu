@@ -41,6 +41,7 @@
 
 #ifdef __cplusplus
 
+#include "libs/imgui/imgui.h"
 #include "debugger/mhmap.h"
 
 
@@ -87,6 +88,52 @@ extern st_MHMAP_GRID_LAYOUT mhmap_grid_pick_layout ( unsigned size_cells );
 
 
 /**
+ * @brief Lidské jméno regionu pro UI (seznam regionů, bublina, boční panel).
+ *
+ * Technické jméno (`bus`, `vram800-320x200_16-I`, ...) a krátký štítek
+ * (`vram320@16-I`) zůstávají v souborech exportu a v bublině seznamu.
+ *
+ * @param region Region z mhmap_get_export_regions(); NULL = prázdný text.
+ * @return Přeložené jméno; neznámý region vrací svůj štítek (label). Řetězec je statický nebo z katalogu
+ *         překladů, volající ho neuvolňuje.
+ * @pre UI vlákno (překlad přes _()).
+ */
+extern const char *mhmap_grid_region_title ( const st_MHMAP_EXPORT_REGION *region );
+
+
+/**
+ * @brief Počet hex číslic offsetu buňky v regionu (bublina, boční panel).
+ * @param region Region; NULL = 4.
+ * @return 5 pro regiony nad 64 K buněk (Memext 512 K), jinak 4.
+ */
+extern int mhmap_grid_offset_digits ( const st_MHMAP_EXPORT_REGION *region );
+
+
+/**
+ * @brief Rozsah buněk mřížky, které protínají obdélník ořezu (viditelná část).
+ *
+ * Buňka (x, y) leží na obrazovce v obdélníku od
+ * `origin + (x, y) * zoom` o straně @p zoom. Rozsah je polootevřený:
+ * kreslí se sloupce `x0 <= x < x1` a řádky `y0 <= y < y1`; buňky jen
+ * částečně viditelné na okraji ořezu patří do rozsahu. Mřížka celá mimo
+ * ořez dá prázdný rozsah (x0 == x1 nebo y0 == y1).
+ *
+ * @param layout   Rozměry mřížky v buňkách.
+ * @param zoom     Strana buňky v px (menší než 1 se bere jako 1).
+ * @param origin   Levý horní roh mřížky na obrazovce.
+ * @param clip_min Levý horní roh ořezu na obrazovce (ImDrawList::GetClipRectMin()).
+ * @param clip_max Pravý dolní roh ořezu na obrazovce.
+ * @param[out] x0  První viditelný sloupec (0 až layout.width).
+ * @param[out] x1  Sloupec za posledním viditelným (x0 až layout.width).
+ * @param[out] y0  První viditelný řádek (0 až layout.height).
+ * @param[out] y1  Řádek za posledním viditelným (y0 až layout.height).
+ * @pre Výstupní ukazatele nejsou NULL.
+ */
+extern void mhmap_grid_visible_range ( st_MHMAP_GRID_LAYOUT layout, int zoom, ImVec2 origin, ImVec2 clip_min, ImVec2 clip_max,
+                                       int *x0, int *x1, int *y0, int *y1 );
+
+
+/**
  * @brief Spočítat statistiky regionu (max + total + active count).
  *
  * O(N) průchod přes všechny cell. Volá se 1× per frame.
@@ -105,8 +152,13 @@ extern st_MHMAP_REGION_STATS mhmap_grid_compute_stats ( const st_MHMAP_CELL *cel
  * @c g_mhmap_window.zoom, color mode z @c g_mhmap_window.color_mode, threshold
  * z @c g_mhmap_window.threshold a normalizaci dle @c g_mhmap_window.log_scale.
  *
- * Hover tooltip ukazuje offset + R/W/X. Levý klik nastaví
- * @c g_mhmap_window.selected_cell_offset (Phase E side panel ukazuje detail).
+ * Kreslí jen buňky ve viditelné části okna (mhmap_grid_visible_range());
+ * místo pro celou mřížku zabere neviditelnou položkou, takže rolování
+ * vnořeného okna se nemění. Bublina nad buňkou ukazuje region, offset
+ * a čítače R, W, X, S. Levý klik nastaví
+ * @c g_mhmap_window.selected_cell_offset (boční panel okna ukazuje detail).
+ * Ctrl + kolečko mění zoom; vnořené okno se přitom neroluje
+ * (ImGui s drženým Ctrl kolečkem neroluje, imgui.cpp UpdateMouseWheel()).
  *
  * @param region Pointer na region popis (z @c mhmap_get_export_regions).
  * @param cells  Pointer na cell array (Live = @c region->buffer, Imported =
@@ -119,6 +171,6 @@ extern void mhmap_grid_render ( const st_MHMAP_EXPORT_REGION *region,
 
 #endif /* __cplusplus */
 
-#endif /* MZ800EMU_CFG_DEBUGGER_ENABLED && (MZARCH == 800 || MZARCH == 1500) */
+#endif /* MZ800EMU_CFG_DEBUGGER_ENABLED && (MZARCH == 800 || MZARCH == 1500 || MZARCH == 700) */
 
 #endif /* MHMAP_WINDOW_GRID_H */

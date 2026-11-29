@@ -57,6 +57,7 @@
 
 extern "C" {
 #include "mztest.h"
+#include "mztest_tmpdir.h"
 #include "device_request.h"
 #include "replay.h"
 #include "emulator/emulator.h"
@@ -261,7 +262,8 @@ static st_TZX_FILE *new_tmz(void)
 static void new_path(const char *file)
 {
     gchar *dir = g_strdup_printf("mztest_cmt_tools_%u", (unsigned)g_random_int());
-    gchar *full = g_build_filename(g_get_tmp_dir(), dir, NULL);
+    /* společný adresář procesu: tearDown maže jen poslední pásku, zbytek uklidí mztest_tmpdir_finish() */
+    gchar *full = g_build_filename(mztest_tmpdir_shared("mztest_cmt_tools_XXXXXX"), dir, NULL);
     g_mkdir_with_parents(full, 0700);
     g_free(s_path);
     s_path = g_build_filename(full, file, NULL);
@@ -450,22 +452,24 @@ static ImVec2 s_display = ImVec2(0.0f, 0.0f);
 static st_CMT_VIEW s_tv;
 /** @brief Písma už načtená. */
 static bool s_fonts_done = false;
+/** @brief Poloha okna Virtual CMT, kterou tt_frame() vnucuje každý snímek (výchozí levý horní roh). */
+static ImVec2 s_wpos = ImVec2(0.0f, 0.0f);
 
-/** @brief Načte písma aplikace (DroidSans a Cousine 28 px) jednou; bez souborů výchozí písmo ImGui. */
+/** @brief Načte písma aplikace (Inter a JetBrains Mono 28 px) jednou; bez souborů výchozí písmo ImGui. */
 static void tt_fonts(void)
 {
     if (s_fonts_done) return;
     s_fonts_done = true;
     if (!MZTEST_FONT_DIR[0]) return;
     ImGuiIO &io = ImGui::GetIO();
-    char *path = g_build_filename(MZTEST_FONT_DIR, "DroidSans.ttf", NULL);
+    char *path = g_build_filename(MZTEST_FONT_DIR, "Inter-Regular.ttf", NULL);
     if (g_file_test(path, G_FILE_TEST_EXISTS)) {
         static const ImWchar ranges[] = {0x0020, 0x024F, 0x0400, 0x04FF, 0};
         ImFont *f = io.Fonts->AddFontFromFileTTF(path, 28.0f, NULL, ranges);
         if (f) io.FontDefault = f;
     }
     g_free(path);
-    path = g_build_filename(MZTEST_FONT_DIR, "Cousine-Regular.ttf", NULL);
+    path = g_build_filename(MZTEST_FONT_DIR, "JetBrainsMono-Regular.ttf", NULL);
     if (g_file_test(path, G_FILE_TEST_EXISTS)) s_mono = io.Fonts->AddFontFromFileTTF(path, 28.0f);
     g_free(path);
 }
@@ -490,7 +494,7 @@ static void tt_frame(bool render = false)
     /* náhradní velikost displeje (hlavní viewport a jeho pracovní plocha, např. 1920 x 1040) */
     if (s_display.x > 0.0f) ImGui::GetIO().DisplaySize = s_display;
     ImGui::NewFrame();
-    if (ImGui::FindWindowByName(TT_W_ID)) ImGui::SetWindowPos(TT_W_ID, ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    if (ImGui::FindWindowByName(TT_W_ID)) ImGui::SetWindowPos(TT_W_ID, s_wpos, ImGuiCond_Always);
     device_state_lock();
     if (g_gui->showVirtualCmtWindow) imgui_cmt_window(&g_gui->showVirtualCmtWindow);
     imgui_cmt_check_window();
@@ -846,6 +850,8 @@ void test_j5_info_form_reads_values(void)
                              "Comment is a multi-line field");
     TEST_ASSERT_EQUAL_STRING("OK", item_text(i_item("ti_ok")).c_str());
     TEST_ASSERT_EQUAL_STRING("Cancel", item_text(i_item("ti_cancel")).c_str());
+    /* pořadí DESIGN 5.4 (krok 13b): Cancel vlevo, hlavní OK úplně vpravo */
+    TEST_ASSERT_TRUE_MESSAGE(i_item("ti_cancel")->max.x <= i_item("ti_ok")->min.x, "Cancel lies left of OK");
     TEST_ASSERT_NULL_MESSAGE(i_item("ti_format_note"), "a TMZ tape keeps the information");
     TEST_ASSERT_NULL(i_item("ti_other_note"));
     TEST_ASSERT_FALSE(i_item("ti_ok")->disabled);
@@ -1236,6 +1242,102 @@ void test_finalb_check_outdated_after_recording(void)
     TEST_ASSERT_EQUAL_STRING("No problems found. Blocks checked: 4.", item_text(c_item("ck_summary")).c_str());
 }
 
+/*
+ * S12 Z4 (V289): souhrn okna Tape check je běžným písmem (dřív 1,2x) a okno bez nálezů je
+ * široké podle obsahu (dřív pevně 32 em i pro jedinou větu); okno s nálezy hlídá test_s17_check_width_by_content.
+ */
+void test_s12_check_summary_font_and_width(void)
+{
+    tt_setup(TT_TAPE_PLAIN);
+    tt_menu("menu_check");
+    tt_frames(3);
+    const st_CMT_WINDOW_TEST_ITEM *s = c_item("ck_summary");
+    const st_CMT_WINDOW_TEST_ITEM *a = c_item("ck_again");
+    TEST_ASSERT_NOT_NULL(s);
+    TEST_ASSERT_NOT_NULL(a);
+    TEST_ASSERT_NULL(c_item("ck_row_0"));
+    const float line = ImGui::GetTextLineHeight();
+    const float text_w = ImGui::CalcTextSize(item_text(s).c_str()).x;
+    char msg[200];
+    snprintf(msg, sizeof(msg), "summary %.1f x %.1f px, text of the base font %.1f x %.1f px", s->max.x - s->min.x, s->max.y - s->min.y, text_w, line);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, line, s->max.y - s->min.y, msg);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, text_w, s->max.x - s->min.x, msg);
+    ImVec2 wmin, wmax, imin, imax;
+    TEST_ASSERT_TRUE(cmt_check_window_test_rect(&wmin, &wmax, &imin, &imax));
+    const ImGuiStyle &st = ImGui::GetStyle();
+    const float content = ImMax(text_w, a->max.x - a->min.x);
+    snprintf(msg, sizeof(msg), "window %.1f px wide, content %.1f px, 32 em %.1f px", wmax.x - wmin.x, content, 32.0f * ImGui::GetFontSize());
+    TEST_ASSERT_TRUE_MESSAGE(wmax.x - wmin.x <= ceilf(content) + 2.0f * st.WindowPadding.x + 2.0f * st.WindowBorderSize + 2.0f, msg);
+    TEST_ASSERT_TRUE_MESSAGE(wmax.x - wmin.x < 32.0f * ImGui::GetFontSize(), msg);
+    /* Check again končí u pravého okraje obsahu */
+    TEST_ASSERT_TRUE_MESSAGE(a->max.x <= imax.x + 0.5f, msg);
+}
+
+/*
+ * S17 bod 2: okno Tape check s nálezy je široké podle obsahu, nejvýš 32 em. Dřív mělo s nálezy vždy
+ * 32 em: krátké nálezy nechávaly vpravo prázdný pruh. Krátké nálezy se nezalomí a okno je užší než
+ * 32 em; nález delší než 32 em okno na 32 em nechá a text se zalomí.
+ */
+void test_s17_check_width_by_content(void)
+{
+    char msg[240];
+    const ImGuiStyle &st = ImGui::GetStyle();
+    /* krátké nálezy: "Loop end without a loop start", "Group start without a group end" */
+    tt_setup(TT_TAPE_FINDINGS);
+    tt_menu("menu_check");
+    tt_frames(5);
+    const float em32 = 32.0f * ImGui::GetFontSize();
+    const float line = ImGui::GetTextLineHeight();
+    ImVec2 wmin, wmax, imin, imax;
+    TEST_ASSERT_TRUE(cmt_check_window_test_rect(&wmin, &wmax, &imin, &imax));
+    float widest = 0.0f;
+    for (int i = 0; i < 2; i++) {
+        const st_CMT_WINDOW_TEST_ITEM *t = c_item(nm("ck_text", i));
+        const st_CMT_WINDOW_TEST_ITEM *r = c_item(nm("ck_row", i));
+        TEST_ASSERT_NOT_NULL(t);
+        TEST_ASSERT_NOT_NULL(r);
+        const float tw = ImGui::CalcTextSize(item_text(t).c_str()).x;
+        widest = ImMax(widest, tw);
+        snprintf(msg, sizeof(msg), "finding %d: text %.1f x %.1f px, one line %.1f x %.1f px, window %.1f px, 32 em %.1f px", i, t->max.x - t->min.x,
+                 t->max.y - t->min.y, tw, line, wmax.x - wmin.x, em32);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, line, t->max.y - t->min.y, msg);
+        TEST_ASSERT_TRUE_MESSAGE(t->max.x <= imax.x + 0.5f && r->max.x <= imax.x + 0.5f, msg);
+    }
+    snprintf(msg, sizeof(msg), "short findings: window %.1f px wide, widest finding %.1f px, 32 em %.1f px", wmax.x - wmin.x, widest, em32);
+    TEST_ASSERT_TRUE_MESSAGE(wmax.x - wmin.x < em32, msg);
+    /* text sloupce končí nejvýš pár px před pravým okrajem seznamu (žádný prázdný pruh) */
+    const st_CMT_WINDOW_TEST_ITEM *row0 = c_item("ck_row_0");
+    float text_right = 0.0f;
+    for (int i = 0; i < 2; i++) text_right = ImMax(text_right, c_item(nm("ck_text", i))->max.x);
+    snprintf(msg, sizeof(msg), "short findings: widest text ends at %.1f, the row at %.1f", text_right, row0->max.x);
+    TEST_ASSERT_TRUE_MESSAGE(row0->max.x - text_right <= ImGui::GetFontSize(), msg);
+
+    /* dlouhý nález: okno zůstane 32 em a text se zalomí */
+    tt_setup(TT_TAPE_PLAIN);
+    {
+        /* jméno přes celé pole hlavičky (bez ukončení 0Dh): "File name in the header has no terminator 0Dh"
+         * a k tomu dlouhé jméno ve sloupci bloku */
+        st_TZX_FILE *f = new_tmz();
+        TEST_ASSERT_EQUAL_UINT(17, sizeof(((st_MZF_HEADER *)0)->fname));
+        add_mzf(f, "ABCDEFGHIJKLMNOPQ", 64);
+        add_mzf(f, "B", 64);
+        save_tape(f, "s17long.tmz");
+    }
+    tt_frames(3);
+    tt_menu("menu_check");
+    tt_frames(5);
+    TEST_ASSERT_TRUE(cmt_check_window_test_rect(&wmin, &wmax, &imin, &imax));
+    const st_CMT_WINDOW_TEST_ITEM *lt = c_item("ck_text_0");
+    TEST_ASSERT_NOT_NULL(lt);
+    const float ltw = ImGui::CalcTextSize(item_text(lt).c_str()).x;
+    snprintf(msg, sizeof(msg), "long finding '%s': text %.1f x %.1f px, one line %.1f x %.1f px, window %.1f px, 32 em %.1f px", item_text(lt).c_str(),
+             lt->max.x - lt->min.x, lt->max.y - lt->min.y, ltw, line, wmax.x - wmin.x, em32);
+    TEST_ASSERT_TRUE_MESSAGE(lt->max.y - lt->min.y > 1.5f * line, msg);
+    TEST_ASSERT_TRUE_MESSAGE(wmax.x - wmin.x >= floorf(em32), msg);
+    TEST_ASSERT_TRUE_MESSAGE(wmax.x - wmin.x <= floorf(em32) + 2.0f * st.WindowPadding.x + 2.0f * st.WindowBorderSize + 2.0f, msg);
+    TEST_ASSERT_TRUE_MESSAGE(lt->max.x <= imax.x + 0.5f, msg);
+}
+
 /* Páska bez nálezů: "No problems found. Blocks checked: N.", žádné řádky; vysunutí pásky = zastaralé. */
 void test_j5_check_no_problems(void)
 {
@@ -1280,6 +1382,8 @@ void test_j5_convert_dialog(void)
     TEST_ASSERT_TRUE(v_item("cv_ok")->disabled);
     TEST_ASSERT_EQUAL_STRING("Nothing to change.", v_item("cv_ok")->reason.c_str());
     TEST_ASSERT_EQUAL_STRING("Convert", item_text(v_item("cv_ok")).c_str());
+    /* pořadí DESIGN 5.4 (krok 13b): Cancel vlevo, hlavní Convert úplně vpravo */
+    TEST_ASSERT_TRUE_MESSAGE(v_item("cv_cancel")->max.x <= v_item("cv_ok")->min.x, "Cancel lies left of Convert");
     TEST_ASSERT_NOT_NULL_MESSAGE(v_item("cv_speed"), "MZ800EMU-CMT accepts a speed: Speed combo");
     TEST_ASSERT_FALSE(v_item("cv_speed")->disabled);
     TEST_ASSERT_NULL(v_item("cv_speed_fixed"));
@@ -1411,6 +1515,10 @@ void test_j5_core_text_numbers(void)
                                  .c_str());
     TEST_ASSERT_EQUAL_STRING("Can't import ... Block 5/Game Row 3.wav: Block 3 is broken",
                              cmt_view_core_text_path("Can't import ... Block 5/Game Row 3.wav: Block 2 is broken", p).c_str());
+    /* zkrácená cesta a celá cesta v důvodu v jednom textu (dlouhá cesta, soubor nejde otevřít): obě beze změny */
+    TEST_ASSERT_EQUAL_STRING("Can't import ...e Block 5/Game Row 3.wav: Can't open file C:/Tape Block 5/Game Row 3.wav",
+                             cmt_view_core_text_path("Can't import ...e Block 5/Game Row 3.wav: Can't open file C:/Tape Block 5/Game Row 3.wav", p)
+                                 .c_str());
     TEST_ASSERT_EQUAL_STRING("Block 3 does not exist", cmt_view_core_text_path("Block 2 does not exist", p).c_str());
     TEST_ASSERT_EQUAL_STRING("", cmt_view_core_text(NULL).c_str());
 }
@@ -2059,6 +2167,336 @@ void test_e4b_convert_list(void)
 }
 
 /* ================================================================
+ * Dávka 14: modály přes sdílený formulář a patičku, Tape check
+ * ================================================================ */
+
+/**
+ * @brief D14: Tape information: formulář se společnými hranami, patička s hláškou nad tlačítky, Reload vlevo, Esc a Enter.
+ *
+ * Popisky levého sloupce začínají na jedné hraně, pole na druhé a končí na
+ * pravé hraně obsahu; Cancel leží vlevo od hlavního OK, to končí na pravé
+ * hraně. Výzva po změně pásky je nad tlačítky a Reload u levého okraje
+ * řady tlačítek. Esc = Cancel, Enter mimo pole = OK.
+ */
+void test_d14_info_form_and_footer(void)
+{
+    tt_setup(TT_TAPE_INFO);
+    tt_open_info();
+    tt_frames(3);
+    const int left_fields[7] = {0, 1, 2, 3, 5, 7, 9};
+    const st_CMT_WINDOW_TEST_ITEM *l0 = i_item("ti_label_0");
+    const st_CMT_WINDOW_TEST_ITEM *f0 = i_item("ti_field_0");
+    TEST_ASSERT_NOT_NULL(l0);
+    TEST_ASSERT_NOT_NULL(f0);
+    for (int f : left_fields) {
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, l0->min.x, i_item(nm("ti_label", f))->min.x, "labels of the left column share one edge");
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, f0->min.x, i_item(nm("ti_field", f))->min.x, "fields of the left column share one edge");
+    }
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, l0->min.x, i_item("ti_machine_label")->min.x);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, f0->min.x, i_item("ti_machine")->min.x);
+    TEST_ASSERT_TRUE_MESSAGE(f0->min.x > l0->max.x, "the fields start right of the labels");
+    const int right_edge[6] = {1, 2, 4, 6, 8, 9};
+    for (int f : right_edge)
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, f0->max.x, i_item(nm("ti_field", f))->max.x, "the fields end at one right edge");
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, f0->max.x, i_item("ti_machine")->max.x);
+    /* druhé popisky dvojic na jedné hraně, druhá pole na jedné hraně */
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, i_item("ti_label_4")->min.x, i_item("ti_label_6")->min.x);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, i_item("ti_label_4")->min.x, i_item("ti_label_8")->min.x);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, i_item("ti_field_4")->min.x, i_item("ti_field_6")->min.x);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, i_item("ti_field_4")->min.x, i_item("ti_field_8")->min.x);
+    /* patička: Cancel vlevo od OK, OK na pravé hraně, bez hlášky žádná výzva ani Reload */
+    const st_CMT_WINDOW_TEST_ITEM *ok = i_item("ti_ok");
+    const st_CMT_WINDOW_TEST_ITEM *cancel = i_item("ti_cancel");
+    TEST_ASSERT_TRUE(cancel->max.x <= ok->min.x);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, cancel->min.y, ok->min.y);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, f0->max.x, ok->max.x, "the main button ends at the right edge of the content");
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, cancel->max.x - cancel->min.x, ok->max.x - ok->min.x, "footer buttons have one width");
+    TEST_ASSERT_NULL(i_item("ti_status"));
+    TEST_ASSERT_NULL(i_item("ti_reload"));
+    const float ok_y = ok->min.y;
+    /* změna pásky: výzva nad tlačítky, Reload vlevo v řadě tlačítek; řada tlačítek neposkočí (jeden řádek hlášky) */
+    core_set_info("Changed elsewhere", "1990", "English", "", TMZ_MACHINE_MZ800);
+    tt_frames(4);
+    const st_CMT_WINDOW_TEST_ITEM *status = i_item("ti_status");
+    const st_CMT_WINDOW_TEST_ITEM *reload = i_item("ti_reload");
+    ok = i_item("ti_ok");
+    TEST_ASSERT_NOT_NULL(status);
+    TEST_ASSERT_NOT_NULL(reload);
+    TEST_ASSERT_TRUE_MESSAGE(status->max.y <= ok->min.y, "the message lies above the buttons");
+    TEST_ASSERT_TRUE_MESSAGE(status->min.y >= i_item("ti_machine")->max.y, "the message lies below the form");
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, l0->min.x, reload->min.x, "Reload lies at the left edge");
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, ok->min.y, reload->min.y);
+    TEST_ASSERT_TRUE(ok->disabled);
+    char msg[96];
+    snprintf(msg, sizeof(msg), "button row at y %.1f without a message, %.1f with one", ok_y, ok->min.y);
+    TEST_ASSERT_TRUE_MESSAGE(ok->min.y - ok_y < ImGui::GetTextLineHeight(), msg);
+    /* Esc = Cancel */
+    tt_key(ImGuiKey_Escape);
+    tt_frames(2);
+    TEST_ASSERT_FALSE_MESSAGE(cmt_tapeinfo_dialog_is_open(), "Esc closes the dialog");
+    /* Enter mimo pole = OK (se změnou zařadí zápis) */
+    tt_open_info();
+    cmt_tapeinfo_dialog_test_set_text(0, "Enter title");
+    tt_frames(3);
+    s_poll = false;
+    tt_drain();
+    tt_key(ImGuiKey_Enter);
+    tt_frames(2);
+    TEST_ASSERT_TRUE_MESSAGE(tt_take_request(CMT_REQUEST_TAPE_INFO_SET_NAME, NULL), "Enter outside a field presses OK");
+    cmt_tapeinfo_dialog_test_reset();
+    s_poll = true;
+}
+
+/**
+ * @brief D14: Convert to profile: Speed ve formuláři, patička s hláškou (důvod zákazu nebo výzva) nad tlačítky, Esc a Enter.
+ */
+void test_d14_convert_form_and_footer(void)
+{
+    tt_setup(TT_TAPE_PLAIN);
+    tt_open_convert(0);
+    tt_frames(3);
+    const st_CMT_WINDOW_TEST_ITEM *ok = v_item("cv_ok");
+    const st_CMT_WINDOW_TEST_ITEM *cancel = v_item("cv_cancel");
+    const st_CMT_WINDOW_TEST_ITEM *label = v_item("cv_speed_label");
+    const st_CMT_WINDOW_TEST_ITEM *speed = v_item("cv_speed");
+    TEST_ASSERT_NOT_NULL(ok);
+    TEST_ASSERT_NOT_NULL(cancel);
+    TEST_ASSERT_NOT_NULL(label);
+    TEST_ASSERT_NOT_NULL(speed);
+    /* formulář: popisek vlevo, výběr za ním na stejném řádku, pod seznamem profilů */
+    TEST_ASSERT_TRUE(speed->min.x > label->max.x);
+    TEST_ASSERT_TRUE(label->min.y >= speed->min.y - 0.5f && label->max.y <= speed->max.y + 0.5f);
+    /* patička: důvod zákazu Convert nad tlačítky (ztlumeně), Cancel vlevo od hlavního, stejně široká */
+    const st_CMT_WINDOW_TEST_ITEM *reason = v_item("cv_reason");
+    TEST_ASSERT_NOT_NULL_MESSAGE(reason, "the reason why Convert is disabled is shown above the buttons");
+    TEST_ASSERT_EQUAL_STRING("Nothing to change.", reason->text.c_str());
+    TEST_ASSERT_TRUE(reason->max.y <= ok->min.y);
+    TEST_ASSERT_TRUE(reason->min.y >= speed->max.y);
+    TEST_ASSERT_TRUE(cancel->max.x <= ok->min.x);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, cancel->max.x - cancel->min.x, ok->max.x - ok->min.x);
+    const float ok_y = ok->min.y;
+    /* jiný profil: hláška zmizí, řada tlačítek zůstane na místě (vyhrazený řádek); Enter = Convert */
+    cmt_convert_dialog_test_select("ROM-800-NOMINAL");
+    tt_frames(3);
+    TEST_ASSERT_NULL(v_item("cv_reason"));
+    TEST_ASSERT_FALSE(v_item("cv_ok")->disabled);
+    TEST_ASSERT_NOT_NULL_MESSAGE(v_item("cv_note"), "the note about Set speed stays under the Speed row");
+    TEST_ASSERT_TRUE(v_item("cv_note")->max.y <= v_item("cv_ok")->min.y);
+    char msg[96];
+    snprintf(msg, sizeof(msg), "button row at y %.1f with a message, %.1f without", ok_y, v_item("cv_ok")->min.y);
+    TEST_ASSERT_TRUE_MESSAGE(v_item("cv_ok")->min.y - ok_y < 2.0f * ImGui::GetTextLineHeight(), msg);
+    s_poll = false;
+    tt_drain();
+    tt_key(ImGuiKey_Enter);
+    tt_frames(2);
+    TEST_ASSERT_TRUE_MESSAGE(tt_take_request(CMT_REQUEST_CONVERT_BLOCK_NAME, NULL), "Enter presses Convert");
+    TEST_ASSERT_FALSE(cmt_convert_dialog_is_open());
+    s_poll = true;
+    /* Esc = Cancel */
+    tt_open_convert(0);
+    tt_frames(2);
+    tt_key(ImGuiKey_Escape);
+    tt_frames(2);
+    TEST_ASSERT_FALSE_MESSAGE(cmt_convert_dialog_is_open(), "Esc closes the dialog");
+}
+
+/**
+ * @brief S14 (D14-V6): výběr profilu v Convert to profile nezmění výšku modálu ani polohu tlačítek.
+ *
+ * Poznámka pod řádkem Speed se kreslí jen u profilu jiného než MZ800EMU-CMT.
+ * Dřív neměla vyhrazené místo: po výběru profilu modál vyrostl o její řádek
+ * (437 -> 453 px) a Cancel i Convert poskočily dolů. Místo poznámky je proto
+ * vyhrazené vždy (ui_form_hint_wide_reserved()), i bez vybraného profilu.
+ */
+void test_s14_convert_note_row_reserved(void)
+{
+    tt_setup(TT_TAPE_PLAIN);
+    tt_open_convert(0);
+    tt_frames(6);
+    ImVec2 wmin, wmax, imin, imax;
+    TEST_ASSERT_TRUE(cmt_convert_dialog_test_rect(&wmin, &wmax, &imin, &imax));
+    TEST_ASSERT_NOT_NULL(v_item("cv_ok"));
+    TEST_ASSERT_NOT_NULL(v_item("cv_cancel"));
+    TEST_ASSERT_NULL_MESSAGE(v_item("cv_note"), "the current profile MZ800EMU-CMT has no note");
+    const float h0 = wmax.y - wmin.y;
+    const float ok0 = v_item("cv_ok")->min.y - wmin.y;
+    const float cancel0 = v_item("cv_cancel")->min.y - wmin.y;
+    /* profil bez výběru rychlosti, profil s výběrem rychlosti, zpět profil bez poznámky */
+    const char *const profiles[3] = {"ROM-800-NOMINAL", "TC-1.21", "MZ800EMU-CMT"};
+    char msg[200];
+    for (int i = 0; i < 3; i++) {
+        TEST_ASSERT_TRUE(cmt_convert_dialog_test_select(profiles[i]));
+        tt_frames(6);
+        TEST_ASSERT_TRUE(cmt_convert_dialog_test_rect(&wmin, &wmax, &imin, &imax));
+        if (i < 2) {
+            TEST_ASSERT_NOT_NULL_MESSAGE(v_item("cv_note"), profiles[i]);
+            TEST_ASSERT_TRUE(v_item("cv_note")->max.y <= v_item("cv_ok")->min.y);
+        } else {
+            TEST_ASSERT_NULL_MESSAGE(v_item("cv_note"), profiles[i]);
+        }
+        snprintf(msg, sizeof(msg), "%s: modal height %.1f (was %.1f), Convert at %.1f (was %.1f), Cancel at %.1f (was %.1f)", profiles[i],
+                 wmax.y - wmin.y, h0, v_item("cv_ok")->min.y - wmin.y, ok0, v_item("cv_cancel")->min.y - wmin.y, cancel0);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, h0, wmax.y - wmin.y, msg);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, ok0, v_item("cv_ok")->min.y - wmin.y, msg);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, cancel0, v_item("cv_cancel")->min.y - wmin.y, msg);
+    }
+    cmt_convert_dialog_test_reset();
+    tt_frames(3);
+}
+
+/**
+ * @brief S14: modál širší než okno kazety u okraje pracovní plochy z ní nevyčnívá.
+ *
+ * Convert to profile je širší než úzké okno kazety; vystředěný nad oknem
+ * u levého (pravého, horního, dolního) okraje pracovní plochy by přesahoval
+ * ven. Poloha se proto omezuje do pracovní plochy monitoru okna kazety
+ * (cw_modal_place(); bez oken systému pracovní plocha hlavního viewportu),
+ * a to ve všech viditelných snímcích od otevření.
+ */
+void test_s14_wide_modal_stays_in_work_area(void)
+{
+    tt_setup(TT_TAPE_PLAIN);
+    const ImGuiViewport *mv = ImGui::GetMainViewport();
+    const ImVec2 a = mv->WorkPos;
+    const ImVec2 b(mv->WorkPos.x + mv->WorkSize.x, mv->WorkPos.y + mv->WorkSize.y);
+    /* úzké okno kazety (nejmenší šířka Full), modál je širší */
+    ImGui::SetWindowSize(TT_W_ID, ImVec2(1.0f, 23.0f * ImGui::GetFrameHeight()), ImGuiCond_Always);
+    tt_frames(4);
+    ImGuiWindow *w = ImGui::FindWindowByName(TT_W_ID);
+    TEST_ASSERT_NOT_NULL(w);
+    const ImVec2 wsz = w->Size;
+    /* okno u levého horního a u pravého dolního rohu pracovní plochy */
+    const ImVec2 corners[2] = {ImVec2(a.x, a.y), ImVec2(b.x - wsz.x, b.y - wsz.y)};
+    char msg[240];
+    for (int c = 0; c < 2; c++) {
+        s_wpos = corners[c];
+        tt_frames(3);
+        st_CMT_VIEW v;
+        cmt_view_reset(&v);
+        fill(&v);
+        cmt_convert_dialog_open(&v, 0);
+        int visible = 0;
+        for (int i = 0; i < 20; i++) {
+            tt_frame();
+            const char *title = cmt_convert_dialog_test_title();
+            ImGuiWindow *pw = (title && title[0]) ? ImGui::FindWindowByName(title) : NULL;
+            if (!pw || !pw->Active || pw->Hidden) continue;
+            visible++;
+            snprintf(msg, sizeof(msg), "corner %d, visible frame %d: window %.0f,%.0f %.0f x %.0f, modal %.0f,%.0f %.0f x %.0f, work area %.0f,%.0f - %.0f,%.0f",
+                     c, visible, w->Pos.x, w->Pos.y, w->Size.x, w->Size.y, pw->Pos.x, pw->Pos.y, pw->Size.x, pw->Size.y, a.x, a.y, b.x, b.y);
+            TEST_ASSERT_TRUE_MESSAGE(pw->Size.x > w->Size.x, msg);
+            TEST_ASSERT_TRUE_MESSAGE(pw->Size.x <= b.x - a.x && pw->Size.y <= b.y - a.y, msg);
+            TEST_ASSERT_TRUE_MESSAGE(pw->Pos.x >= a.x - 0.5f && pw->Pos.y >= a.y - 0.5f, msg);
+            TEST_ASSERT_TRUE_MESSAGE(pw->Pos.x + pw->Size.x <= b.x + 0.5f && pw->Pos.y + pw->Size.y <= b.y + 0.5f, msg);
+        }
+        TEST_ASSERT_TRUE_MESSAGE(visible >= 15, "the Convert to profile modal was visible");
+        cmt_convert_dialog_test_reset();
+        tt_frames(3);
+    }
+    s_wpos = ImVec2(0.0f, 0.0f);
+    tt_frames(2);
+}
+
+/**
+ * @brief S13 (D14-V3): od prvního viditelného snímku leží modál středem na středu okna kazety.
+ * @param convert true = Convert to profile (blok 0), false = Tape information.
+ * @param ctx Popis varianty pro hlášení chyby.
+ * @pre tt_setup() s páskou; okno kazety na s_wpos.
+ */
+static void s13_modal_centred_case(bool convert, const char *ctx)
+{
+    st_CMT_VIEW v;
+    cmt_view_reset(&v);
+    fill(&v);
+    if (convert) cmt_convert_dialog_open(&v, 0);
+    else cmt_tapeinfo_dialog_open(&v);
+    const float tol = ImGui::GetFrameHeight();
+    int visible = 0;
+    char msg[200];
+    for (int i = 0; i < 20; i++) {
+        tt_frame();
+        const char *title = convert ? cmt_convert_dialog_test_title() : cmt_tapeinfo_dialog_test_title();
+        ImGuiWindow *pw = (title && title[0]) ? ImGui::FindWindowByName(title) : NULL;
+        ImGuiWindow *w = ImGui::FindWindowByName(TT_W_ID);
+        TEST_ASSERT_NOT_NULL(w);
+        if (!pw || !pw->Active || pw->Hidden) continue;
+        visible++;
+        const ImVec2 wc(w->Pos.x + w->Size.x * 0.5f, w->Pos.y + w->Size.y * 0.5f);
+        const ImVec2 pc(pw->Pos.x + pw->Size.x * 0.5f, pw->Pos.y + pw->Size.y * 0.5f);
+        snprintf(msg, sizeof(msg), "%s, visible frame %d: window centre %.0f,%.0f, modal %.0f,%.0f size %.0f x %.0f", ctx, visible, wc.x, wc.y,
+                 pw->Pos.x, pw->Pos.y, pw->Size.x, pw->Size.y);
+        /* první viditelné snímky: velikost se ještě ustaluje (výška patičky), střed nejvýš o výšku rámečku vedle */
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(tol, wc.x, pc.x, msg);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(tol, wc.y, pc.y, msg);
+        if (i >= 16) {
+            TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, wc.x, pc.x, msg);
+            TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, wc.y, pc.y, msg);
+        }
+    }
+    TEST_ASSERT_TRUE_MESSAGE(visible >= 15, ctx);
+    cmt_convert_dialog_test_reset();
+    cmt_tapeinfo_dialog_test_reset();
+    tt_frames(3);
+}
+
+/**
+ * @brief S13 (D14-V3): modály Convert to profile a Tape information leží nad středem okna kazety už v prvním viditelném snímku.
+ *
+ * Dřív se první viditelný snímek umístil podle velikosti ze skrytého snímku
+ * otevření (16 x 50 px): levý horní roh modálu ležel u středu okna kazety
+ * a na střed se modál dostal až dalším snímkem. S okny systému se modál,
+ * který se takto nevešel do okna kazety, stal v tom snímku vlastním oknem
+ * systému na špatném místě (zkouška D14: roh modálu 806,277 od rohu okna
+ * kazety; že tam zůstal kvůli událostem nového okna systému, je hypotéza).
+ * Poloha se proto počítá z velikosti, kterou modál v daném snímku dostane
+ * (imgui_cmt_window_modal_center_popup()).
+ */
+void test_s13_modals_centred_from_first_frame(void)
+{
+    tt_setup(TT_TAPE_PLAIN);
+    s_wpos = ImVec2(500.0f, 300.0f);
+    tt_frames(3);
+    s13_modal_centred_case(false, "Tape information");
+    s13_modal_centred_case(true, "Convert to profile");
+    s_wpos = ImVec2(0.0f, 0.0f);
+    tt_frames(2);
+}
+
+/**
+ * @brief D14 (rozhodnutí 7): Tape check má sdílenou patičku: věta o zastaralých nálezech nad tlačítkem Check again vpravo.
+ */
+void test_d14_check_footer(void)
+{
+    tt_setup(TT_TAPE_FINDINGS);
+    tt_menu("menu_check");
+    tt_frames(4);
+    const st_CMT_WINDOW_TEST_ITEM *again = c_item("ck_again");
+    const st_CMT_WINDOW_TEST_ITEM *row = c_item("ck_row_0");
+    TEST_ASSERT_NOT_NULL(again);
+    TEST_ASSERT_NOT_NULL(row);
+    TEST_ASSERT_NULL(c_item("ck_outdated"));
+    TEST_ASSERT_TRUE(again->min.y >= row->max.y);
+    /* řádek končí uvnitř okraje seznamu, tlačítko na pravé hraně seznamu (obsahu okna) */
+    TEST_ASSERT_TRUE_MESSAGE(again->max.x >= row->max.x && again->max.x - row->max.x <= ImGui::GetStyle().WindowPadding.x + 1.0f,
+                             "Check again ends at the right edge of the list");
+    const float again_y = again->min.y;
+    device_state_lock();
+    int rem = 4;
+    cmt_tape_remove_blocks(&rem, 1);
+    device_state_unlock();
+    tt_frames(4);
+    const st_CMT_WINDOW_TEST_ITEM *out = c_item("ck_outdated");
+    again = c_item("ck_again");
+    TEST_ASSERT_NOT_NULL(out);
+    TEST_ASSERT_TRUE_MESSAGE(out->max.y <= again->min.y, "the outdated note lies above the button");
+    TEST_ASSERT_TRUE_MESSAGE(out->min.y >= c_item("ck_row_0")->max.y, "the outdated note lies below the list, in the footer");
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(2.0f, again_y, again->min.y, "the button does not jump when the note appears");
+    tt_click_item(c_item("ck_again"));
+    tt_frames(2);
+    TEST_ASSERT_NULL(c_item("ck_outdated"));
+}
+
+/* ================================================================
  * Snímky (MZ_CMT_SHOT_DIR, sada j5)
  * ================================================================ */
 
@@ -2223,6 +2661,8 @@ int main(int argc, char *argv[])
     RUN_TEST(test_j5_info_keeps_selection);
     RUN_TEST(test_j5_check_window);
     RUN_TEST(test_j5_check_no_problems);
+    RUN_TEST(test_s12_check_summary_font_and_width);
+    RUN_TEST(test_s17_check_width_by_content);
     RUN_TEST(test_finalb_check_outdated_after_recording);
     RUN_TEST(test_j5_check_capped);
     RUN_TEST(test_j5_check_bench);
@@ -2238,8 +2678,14 @@ int main(int argc, char *argv[])
     RUN_TEST(test_e4b_check_column_gap);
     RUN_TEST(test_e4b_info_form_fits);
     RUN_TEST(test_e4b_convert_list);
+    RUN_TEST(test_d14_info_form_and_footer);
+    RUN_TEST(test_d14_convert_form_and_footer);
+    RUN_TEST(test_d14_check_footer);
+    RUN_TEST(test_s13_modals_centred_from_first_frame);
+    RUN_TEST(test_s14_convert_note_row_reserved);
+    RUN_TEST(test_s14_wide_modal_stays_in_work_area);
     int result = UNITY_END();
     ui_teardown();
     mztest_teardown();
-    return result;
+    return mztest_tmpdir_finish(result);
 }

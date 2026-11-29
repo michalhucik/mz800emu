@@ -42,52 +42,70 @@ An idle HALT (the CPU waiting for an interrupt) is not counted.
 Open the CPU Profiler window (main menu `Debugger` -> `CPU Profiler`,
 `Alt+Shift+P`) and select the **Coverage** tab.
 
-Toolbar:
+The tab has a one-row toolbar on top, the **State** list on the left
+below it and the table on the right, and a status line at the bottom.
+
+Toolbar (from the left):
 
 - **Level** - `branch` or `detail`; **Capacity** - size of the detail
-  table (entries). Both apply when collecting starts.
+  table (entries), shown only at the detail level. Both apply when
+  collecting starts and are disabled while collecting runs.
 - **Start** begins collecting. If data with the same level and capacity
   exist (also data collected from the command line or over MCP), it
   continues into them; otherwise it starts with empty data. **Stop**
   stops collecting, the data stay.
-- **Reset** clears the data (collecting continues if it is running).
-- **Mark** starts a new epoch. The filter **New since mark** then lists
+- **Mark** starts a new epoch. The state **New since mark** then lists
   only code executed for the first time after the mark, for example what
   a key press or a new game level adds.
-- **Export...** writes all rows into a file, JSON or CSV by the file
-  extension (the same format as MCP `emu_coverage_export`).
+- **From** and **To** - only addresses within the range (hex, fields
+  with the `0x` prefix).
+- On the right, **Export...** writes all coverage data into a file, JSON
+  or CSV by the file extension (the same format as MCP
+  `emu_coverage_export`). Neither the State list nor the range applies
+  to the export.
+- On the right, **Reset** asks first ("Reset Coverage?") and then clears
+  the data (collecting continues if it is running).
 
-Filter:
+The **State** list on the left selects which rows the table shows; each
+item has the number of its rows in the current address range:
 
-- **Show** - **Partial branches** (conditional instructions with one
-  result only, or none yet), **Both branches**, **All conditional**,
-  **New since mark**, **All**.
-- **Range** - only addresses within the range (hex).
+- **Partial branches** (default) - conditional instructions whose
+  condition was only met or only not met,
+- **Both branches**, **All conditional**, **New since mark**, **All**.
 
 Columns:
 
 | Column | Meaning |
 |---|---|
-| Addr | address of the instruction (logical PC) |
+| Address | address of the instruction (logical PC) |
 | Symbol | nearest loaded symbol at or below the address, `+N` = offset |
-| State | `none` = not conditional; `both`, `taken_only`, `not_taken_only` = which results of the condition were seen; `unobserved` = none yet |
+| State | `none` = not conditional; `both`, `taken_only`, `not_taken_only` = which results of the condition were seen; `unobserved` = none yet. Colors as the marks in the Disassembly windows: `both` green, `taken_only` yellow, `not_taken_only` orange, `unobserved` gray, `none` dimmed |
 | Exec | executions of this code version (detail) |
-| Taken / Not taken | how many times the condition was met / not met (detail) |
-| Cell | physical memory cell of the first byte and its offset (detail); `bus` = no physical cell (graphic VRAM, mapped ports) |
+| Taken / Not Taken | how many times the condition was met / not met (detail) |
+| Cell | physical memory cell of the first byte and its offset, for example `ram 0x001D44` (detail); `bus` = no physical cell (graphic VRAM, mapped ports) |
 | Key | bytes that tell code versions apart (prefixes and opcode, detail) |
 | Epoch | epoch of the first execution |
 | Flags | `int` = first instruction of an interrupt handler, `smc` = the operand changed, `cmt` = the CMT hack stepped in, `halt`, `fallback` = a byte was read from memory instead of the CPU fetch, `saturated` = a counter overflowed, `bus`, `prefixes`, `long` |
 
 At the branch level the table has one row per executed address and no
-counters; at the detail level one row per code version.
+counters; at the detail level one row per code version, and the table
+also scrolls horizontally.
 
-A left click on a row opens the address in Disassembly #1, a right click
-offers a breakpoint and Disassembly #2-#5.
+When the table has nothing to show, a text appears instead: without data
+"No data. Press Start and let the emulation run." with a **Start**
+button, while collecting without rows "Collecting - the table fills
+while the emulation runs.", and when the State selection and the range
+hide all rows, "No rows match the filter." with a **Show All** button
+(selects All and the range 0x0000 to 0xFFFF).
 
-The status line shows whether collecting runs, the level, the number of
-instructions, the conditional instructions and their results, whether the
-data are complete (the tooltip lists why not), the epoch and the number
-of rows shown.
+A left click on a row selects it and opens the address in Disassembly
+#1, a right click offers a breakpoint and Disassembly #2-#5.
+
+The status line shows on the left a status light and **Running** or
+**Stopped** and **Complete**, or **Incomplete** in amber when the data
+are not complete (the tooltip lists why not); on the right the level,
+the number of instructions, the conditional instructions and their
+results, the epoch and the number of rows shown.
 
 The window asks the emulator for the data about twice a second while
 collecting runs (the detail table once a second), only while the tab is

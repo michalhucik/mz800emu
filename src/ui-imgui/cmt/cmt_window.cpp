@@ -2,23 +2,27 @@
  * @file   cmt_window.cpp
  * @brief  Okno Virtual CMT: tokeny, velké počítadlo, deck, rozvržení Compact a Full, režimy načítání, zkratky.
  *
- * Deck (SPEC v2, "Deck = displej nad ovládáním") má čtyři řádky:
+ * Deck (SPEC v2, "Deck = displej nad ovládáním"; dávka 14) má čtyři řádky:
  * 1. páska: název souboru (elipsa uprostřed, tooltip s cestou), "Modified",
- *    vpravo Open... / Eject / Blocks (bez pásky "No tape", Open tape... /
- *    New tape / Blocks);
+ *    vpravo Open... / Eject s ikonou (bez pásky "No tape", Open tape... /
+ *    New tape);
  * 2. displej: vlevo velké počítadlo (skutečný řez monospace 2,2x
  *    základní velikosti, PushFont(mono, velikost)) s popiskem, vpravo
- *    "Block n / m", název bloku, průběh bloku a stavový řádek se stavem
- *    a motorem;
- * 3. transport: Rewind, Previous block, Play / Pause, Stop, Next block,
- *    vpravo Record (ikony kreslené DrawListem);
+ *    "Block n / m", název bloku, průběh bloku a motor (stav decku je ve
+ *    stavovém řádku okna);
+ * 3. transport, vše od levého okraje: Rewind, Previous block, Play / Pause,
+ *    Stop, Next block, za linkou Record a za další linkou přepínače Blocks
+ *    a Echo (sdílená ikonová tlačítka s ikonami Lucide; od levého okraje
+ *    proto, aby Blocks při rozšíření okna do Full neujel zpod kurzoru);
  * 4. vlevo "Signal speed" a výběr rychlosti, vpravo "Loading" a přepínač
  *    Tape | Boost | Direct.
  * Pod deckem je v rozvržení Full tabulka bloků (ImGuiListClipper, výběr
  * řádku je stav okna, kontextové menu řádku) a sbalitelná sekce
  * vlastností vybraného bloku (bez výběru vlastnosti pásky; výchozí
- * sbalená); dole vždy řádek zpráv. Tabulka i vlastnosti ukazují jen celé
- * řádky a posouvají se po celých řádcích.
+ * sbalená); dole vždy sdílený stavový řádek (ui_statusline_state()): vlevo
+ * kontrolka a stav decku, za linkou poslední zpráva, vpravo blok, čas
+ * počítadla a rychlost. Tabulka i vlastnosti ukazují jen celé řádky
+ * a posouvají se po celých řádcích.
  *
  * Rozměry: jednotkou je výška rámečku (GetFrameHeight()) a výška řádku
  * textu, mezery jsou násobky 4 px škálované písmem (GetFontSize() / 7, při
@@ -100,6 +104,7 @@
 #include <string.h>
 #include <math.h>
 #include <float.h>
+#include <limits.h>
 #include <glib.h>
 #include <string>
 #include <vector>
@@ -125,6 +130,14 @@
 
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/auto_layout.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_window.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/overlay/res/IconsLucide.h"
 #include "device_request.h"
 #include "imgui_cmt.h"
 #include "ImGuiCmt.hpp"
@@ -178,8 +191,16 @@ static const char *cw_test_trl ( const char *msgid )
 /** @brief Výška tlačítek transportu v násobcích výšky rámečku (D-G2-6). */
 #define CW_TRANSPORT_H_FACTOR 1.6f
 
-/** @brief Šířka tlačítek transportu v násobcích výšky rámečku (D-G2-6). */
-#define CW_TRANSPORT_W_FACTOR 2.5f
+/**
+ * @brief Šířka tlačítek transportu v násobcích výšky rámečku.
+ *
+ * Od dávky 14 čtverec (dřív 2,5 L, D-G2-6): v řádku transportu jsou navíc
+ * přepínače Blocks a Echo a okno Compact má zůstat stejně široké.
+ */
+#define CW_TRANSPORT_W_FACTOR 1.6f
+
+/** @brief Ikona vysunutí v písmu Lucide (U+E733); hlavička IconsLucide.h ji nezná (končí na U+E6FD), písmo lucide.ttf ji má. */
+#define CW_ICON_EJECT "\xee\x9c\xb3"
 
 /** @brief Výchozí šířka okna Compact v násobcích výšky rámečku (SPEC K01: asi 25 L). */
 #define CW_COMPACT_W_FACTOR 25.0f
@@ -203,9 +224,20 @@ static const char *cw_test_trl ( const char *msgid )
  * vlastností + řádek zpráv; obsah vlastností dostane, co
  * zbude, v celých řádcích a posouvá se. Je-li okno menší (pracovní plocha),
  * tabulka smí mít i méně řádků (nejméně jeden, pak se skryje i hlavička
- * vlastností, když se nevejde).
+ * vlastností, když se nevejde). Rozbalení vlastností okno samo zvětší
+ * (cw_props_fit_window()); posouvaný obsah vlastností tak zbývá oknu, které
+ * uživatel zmenšil, a malé pracovní ploše.
  */
 #define CW_TABLE_MIN_ROWS 3
+
+/**
+ * @brief Nejvíc řádků tabulky, které okno Full drží při rozbalení vlastností (S13, D14-V1).
+ *
+ * Rozbalené vlastnosti dostanou všechny své řádky a tabulce zůstane tolik
+ * řádků, kolik má páska bloků, nejméně CW_TABLE_MIN_ROWS a nejvýš tento
+ * počet; nevejde-li se obojí, okno povyroste (cw_props_fit_window()).
+ */
+#define CW_TABLE_PROPS_ROWS 5
 
 /**
  * @brief Celé řádky tabulky ve výchozí velikosti Full se sbalenými vlastnostmi.
@@ -238,15 +270,25 @@ typedef enum en_CW_COL {
  * @brief Stav okna mimo kopii jádra (rozvržení, pamatované velikosti, režim počítadla).
  *
  * @invariant layout < CMT_WINDOW_LAYOUT_COUNT.
- * @invariant cfg_w / cfg_h jsou velikosti okna v px pro každé rozvržení
- *            (0 = dosud žádná, platí výchozí velikost z výšky rámečku);
- *            cfgfile je čte a zapisuje přímo (UNSIGNED).
+ * @invariant cfg_w / cfg_h jsou velikosti okna v logických px (px při měřítku
+ *            UI 100 %, na skutečné px násobí ui_scale_get()) pro každé
+ *            rozvržení (0 = dosud žádná, platí výchozí velikost z výšky
+ *            rámečku); cfgfile je čte a zapisuje přímo (UNSIGNED, klíče
+ *            compact_lw, compact_lh, full_lw, full_lh).
+ * @invariant cfg_px_w / cfg_px_h jsou dřívější velikosti ve skutečných px
+ *            (klíče compact_w, compact_h, full_w, full_h, do kroku 13c);
+ *            první vykreslení je převede měřítkem UI do cfg_w / cfg_h
+ *            (jen když nové klíče chybí) a vynuluje (cw_apply_cfg()).
+ * @invariant props_need == 0 <=> okno od posledního sbalení vlastností žádné
+ *            rozbalené s obsahem nekreslilo; props_growth.grown > 0 jen s props_need > 0.
  */
 typedef struct st_CW_STATE {
     en_CMT_WINDOW_LAYOUT layout; /**< aktuální rozvržení */
     unsigned cfg_layout;          /**< rozvržení pro INI (0 Compact, 1 Full) */
-    unsigned cfg_w[CMT_WINDOW_LAYOUT_COUNT]; /**< pamatovaná šířka okna podle rozvržení (px, 0 = výchozí) */
-    unsigned cfg_h[CMT_WINDOW_LAYOUT_COUNT]; /**< pamatovaná výška okna podle rozvržení (px, 0 = výchozí) */
+    unsigned cfg_w[CMT_WINDOW_LAYOUT_COUNT]; /**< pamatovaná šířka okna podle rozvržení (logické px, 0 = výchozí) */
+    unsigned cfg_h[CMT_WINDOW_LAYOUT_COUNT]; /**< pamatovaná výška okna podle rozvržení (logické px, 0 = výchozí) */
+    unsigned cfg_px_w[CMT_WINDOW_LAYOUT_COUNT]; /**< dřívější šířka z INI ve skutečných px (jen převod, pak 0) */
+    unsigned cfg_px_h[CMT_WINDOW_LAYOUT_COUNT]; /**< dřívější výška z INI ve skutečných px (jen převod, pak 0) */
     bool apply_size;              /**< v příštím snímku nastavit velikost okna podle rozvržení */
     bool cfg_applied;             /**< hodnoty z INI už převzaté do layout (první vykreslení) */
     bool drawn_once;              /**< okno se od otevření aspoň jednou nakreslilo (zaostření při otevření) */
@@ -270,6 +312,8 @@ typedef struct st_CW_STATE {
     int menu_block;               /**< blok, ke kterému otevřené kontextové menu patří */
     int menu_frame;               /**< ImGui::GetFrameCount() snímku, ve kterém se menu naposledy kreslilo */
     bool col_show_all;            /**< menu View > Columns > Show all: příští vykreslení tabulky zapne všechny sloupce */
+    float props_need;             /**< výška tabulky a rozbalených vlastností (px), pro kterou už cw_props_fit_window() okno zvětšovala; 0 = vlastnosti sbalené */
+    st_UI_WINDOW_GROWTH props_growth; /**< o kolik px cw_props_fit_window() okno zvětšila od posledního rozbalení a výška po posledním zvětšení (sdílený záznam uikit, ui_window_growth_*()) */
 } st_CW_STATE;
 
 /**
@@ -280,9 +324,9 @@ typedef struct st_CW_STATE {
 static unsigned s_cw_cfg_auto_analyze = 1u;
 
 static st_CW_STATE s_cw = {
-    CMT_WINDOW_LAYOUT_COMPACT, 0, {0, 0}, {0, 0}, true, false, false, false, false,
+    CMT_WINDOW_LAYOUT_COMPACT, 0, {0, 0}, {0, 0}, {0, 0}, {0, 0}, true, false, false, false, false,
     -1, 0u, 0u, { true, true, true, true, false, false, false, false, true, true }, -1, 0, 0, 0u, false, false, 0, 0u, 0u, false,
-    0, -1, -1, false
+    0, -1, -1, false, 0.0f, { 0.0f, 0.0f }
 };
 
 
@@ -302,7 +346,7 @@ typedef struct st_CW_EDIT {
     bool range_reset;               /**< výběr nastavil program (obnova po úpravě): kotvu Shift+klik ImGui zahodit */
     int focus_row = -1;             /**< řádek, na který po obnově výběru přejde fokus navigace a posun (-1 = žádný) */
     bool table_focus;               /**< fokus navigace je v tabulce (BeginMultiSelect IsFocused) v posledním snímku */
-    ImGuiID keys_owner;             /**< vlastník kláves Up / Down při držení Alt (Alt+Up / Alt+Down místo navigace) */
+    ImGuiID keys_owner;             /**< vlastník kláves, které okno bere navigaci ImGui: Up / Down při držení Alt, Home / PageUp / PageDown / Space / Enter při držení Ctrl */
     bool del_pending;               /**< modál Delete blocks se má otevřít (OpenPopup v kontextu okna) */
     bool del_open;                  /**< modál Delete blocks je otevřený */
     std::vector<int> del_ids;       /**< bloky k potvrzení smazání (vzestupně) */
@@ -366,9 +410,12 @@ static std::vector<st_CMT_WINDOW_TEST_ITEM> s_cw_items; /**< prvky rozpracované
 static std::vector<st_CMT_WINDOW_TEST_ITEM> s_cw_items_done; /**< prvky posledního dokončeného snímku */
 static ImVec2 s_cw_inner_min, s_cw_inner_max; /**< vnitřní obdélník okna z posledního snímku */
 static ImVec2 s_cw_min_size;                  /**< minimální velikost okna z posledního snímku */
+static float s_cw_style_fr, s_cw_style_fb, s_cw_style_cr; /**< FrameRounding, FrameBorderSize a ChildRounding uvnitř okna v posledním snímku */
 static std::string s_cw_title;                /**< titulek okna z posledního snímku */
 static bool s_cw_table_scroll_x = false;      /**< tabulka bloků měla v posledním snímku vodorovný posuvník */
 static bool s_cw_props_scroll_y = false;      /**< obsah vlastností měl v posledním snímku svislý posuvník */
+static std::string s_cw_tip;                  /**< text naposledy ukázané bubliny cw_tooltip() */
+static int s_cw_tip_frame = -1;               /**< snímek, ve kterém se bublina s_cw_tip ukázala (-1 = nikdy) */
 #endif
 
 /** @brief Kotva prvku pro test posunu decku mezi rozvrženími. */
@@ -689,23 +736,31 @@ static en_CW_STATUS cw_status ( const st_CMT_VIEW *v )
 }
 
 /**
- * @brief Text a barva stavu decku.
- * @param st Stav. @param[out] color Barva (token). @param[out] dot true = před textem tečka v barvě stavu.
+ * @brief Text stavu decku a stav kontrolky stavového řádku okna (dávka 14: stav už není v displeji decku).
+ *
+ * Kontrolka ukazuje stav přehrávání, ne závažnost poslední zprávy: bez
+ * pásky, zastaveno a Direct dutý kroužek, hraje zelená, čeká na motor
+ * a pauza jantarová, nahrává červená.
+ *
+ * @param st Stav. @param[out] led Stav kontrolky (NULL = nezajímá).
  * @return Přeložený text.
  */
-static const char *cw_status_text ( en_CW_STATUS st, ImU32 *color, bool *dot )
+static const char *cw_status_text ( en_CW_STATUS st, en_UI_STATUS *led )
 {
-    *dot = true;
+    en_UI_STATUS l = UI_STATUS_IDLE;
+    const char *t;
     switch ( st ) {
-        case CW_STATUS_NO_TAPE: *color = CMT_TOK_TEXT_DIM; *dot = false; return _ ( "No tape" );
-        case CW_STATUS_STOPPED: *color = CMT_TOK_TEXT; *dot = false; return _ ( "Stopped" );
-        case CW_STATUS_PLAYING: *color = CMT_TOK_PLAY; return _ ( "Playing" );
-        case CW_STATUS_WAITING: *color = CMT_TOK_WARN; return _ ( "Waiting for motor" );
-        case CW_STATUS_PAUSED: *color = CMT_TOK_WARN; return _ ( "Paused" );
-        case CW_STATUS_RECORDING: *color = CMT_TOK_REC; return _ ( "Recording" );
+        case CW_STATUS_NO_TAPE: t = _ ( "No tape" ); break;
+        case CW_STATUS_STOPPED: t = _ ( "Stopped" ); break;
+        case CW_STATUS_PLAYING: l = UI_STATUS_OK; t = _ ( "Playing" ); break;
+        case CW_STATUS_WAITING: l = UI_STATUS_WARN; t = _ ( "Waiting for motor" ); break;
+        case CW_STATUS_PAUSED: l = UI_STATUS_WARN; t = _ ( "Paused" ); break;
+        case CW_STATUS_RECORDING: l = UI_STATUS_REC; t = _ ( "Recording" ); break;
         case CW_STATUS_DIRECT:
-        default: *color = CMT_TOK_ACCENT; return _ ( "Direct load" );
+        default: t = _ ( "Direct load" ); break;
     }
+    if ( led ) *led = l;
+    return t;
 }
 
 /**
@@ -839,6 +894,79 @@ static void cw_counter ( const st_CMT_VIEW *v, bool remaining, st_CW_COUNTER *c 
     }
 }
 
+/**
+ * @brief Text "Block n / m" displeje a stavového řádku (jeden zdroj pro obě místa).
+ *
+ * Při nahrávání vznikající blok (m + 1 z m + 1), s otevřeným blokem jeho
+ * pořadí, prázdná páska "Block 0 / 0", jinak "No block".
+ *
+ * @param v Kopie. @param[out] dim true = text ztlumeně (žádný blok); NULL = nezajímá.
+ * @return Přeložený text.
+ */
+static std::string cw_block_line ( const st_CMT_VIEW *v, bool *dim )
+{
+    char line[96];
+    bool d = false;
+    if ( v->has_tape && v->state == CMT_VIEW_STATE_RECORD ) {
+        snprintf ( line, sizeof ( line ), _ ( "Block %d / %d" ), v->block_count + 1, v->block_count + 1 );
+    } else if ( cw_current_block ( v ) ) {
+        snprintf ( line, sizeof ( line ), _ ( "Block %d / %d" ), v->current_block + 1, v->block_count );
+    } else if ( v->has_tape && v->block_count == 0 ) {
+        snprintf ( line, sizeof ( line ), _ ( "Block %d / %d" ), 0, 0 );
+        d = true;
+    } else {
+        snprintf ( line, sizeof ( line ), "%s", _ ( "No block" ) );
+        d = true;
+    }
+    if ( dim ) *dim = d;
+    return std::string ( line );
+}
+
+/**
+ * @brief Rychlost pro pravou část stavového řádku: rychlost, kterou hraje aktuální blok.
+ *
+ * Blok s vlastní nebo zvolenou rychlostí svůj text ("2:1", "Custom pulses"),
+ * blok bez měnitelné rychlosti (surový záznam, rychlost daná souborem bez
+ * textu) nic; bez bloku výchozí rychlost decku. V režimu Direct se signál
+ * nehraje, proto nic (při nahrávání v Direct také).
+ *
+ * @param v Kopie. @return Text, "" = rychlost se neukazuje.
+ */
+static std::string cw_status_speed ( const st_CMT_VIEW *v )
+{
+    if ( v->mode == CMT_VIEW_MODE_DIRECT ) return std::string ( );
+    const st_CMT_VIEW_BLOCK *b = cw_current_block ( v );
+    if ( !b ) return v->default_speed_text;
+    if ( b->speed_kind == CMT_VIEW_SPEED_NONE ) return std::string ( );
+    return b->speed_text;
+}
+
+/**
+ * @brief Pravá část stavového řádku okna: "Block n / m | čas | rychlost".
+ *
+ * Čas je stejný údaj, jaký ukazuje velké počítadlo (cw_counter(), tedy
+ * i s přepínačem Elapsed / Remaining); blok jako displej (cw_block_line()).
+ * Části bez údaje se vynechají (bez pásky jen "No block").
+ *
+ * @param v Kopie. @param remaining Počítadlo ukazuje čas do konce pásky.
+ * @return Text (nepřekládané oddělovače " | ").
+ */
+static std::string cw_status_right ( const st_CMT_VIEW *v, bool remaining )
+{
+    std::string out = cw_block_line ( v, NULL );
+    if ( !v->has_tape ) return out;
+    st_CW_COUNTER c;
+    cw_counter ( v, remaining, &c );
+    out += " | ";
+    out += c.text;
+    std::string sp = cw_status_speed ( v );
+    if ( !sp.empty ( ) ) {
+        out += " | ";
+        out += sp;
+    }
+    return out;
+}
+
 
 /* ------------------------------------------------------------------------- */
 /*  Rozměry decku                                                            */
@@ -854,12 +982,13 @@ static void cw_counter ( const st_CMT_VIEW *v, bool remaining, st_CW_COUNTER *c 
  * "Block n / m" a text výchozí rychlosti.
  *
  * Zalomení (malá obrazovka): když se okno nevejde na pracovní
- * plochu, smí být užší než jednořádkový deck. Pak se stavový řádek
- * displeje (motor pod stav) a řádek 4 (Loading pod Signal speed) zalomí
- * na dva řádky, viz cw_metrics_wrap().
+ * plochu, smí být užší než jednořádkový deck. Pak se řádek 4 (Loading pod
+ * Signal speed) zalomí na dva řádky, viz cw_metrics_wrap(). Displej se od
+ * dávky 14 nezalamuje (stav decku je ve stavovém řádku okna, motor má svůj
+ * řádek).
  *
  * @invariant Všechny délky jsou v px a > 0 (kromě volitelných textů).
- * @invariant row2_h, row4_h a deck_h odpovídají wrap2 a wrap4 (cw_metrics_wrap()).
+ * @invariant row4_h a deck_h odpovídají wrap4 (cw_metrics_wrap()).
  */
 typedef struct st_CW_METRICS {
     float F;            /**< výška rámečku (GetFrameHeight()) */
@@ -871,30 +1000,29 @@ typedef struct st_CW_METRICS {
     float big_size;     /**< velikost písma počítadla bez měřítka (PushFont) */
     float big_h;        /**< výška řádku velkého počítadla (px) */
     float counter_w;    /**< šířka sloupce počítadla */
-    float status_w;     /**< šířka nejdelšího stavu decku (tečka, mezera, text) */
+    float status_min_w; /**< nejmenší šířka stavového řádku okna: kontrolka, nejdelší stav a pravá část (bez zprávy) */
     float motor_w;      /**< šířka indikátoru motoru (tečka, mezera, delší z Motor on / off) */
-    float right_min_w;  /**< nejmenší šířka pravého sloupce displeje (stav a motor na jednom řádku) */
-    float right_wrap_w; /**< nejmenší šířka pravého sloupce displeje se zalomeným motorem */
+    float right_min_w;  /**< nejmenší šířka pravého sloupce displeje */
     float row1_h;       /**< výška řádku pásky */
-    float row2_h;       /**< výška displeje (podle wrap2) */
+    float row2_h;       /**< výška displeje */
     float btn_w;        /**< šířka tlačítka transportu */
     float btn_h;        /**< výška tlačítka transportu */
     float row4_h;       /**< výška řádku rychlosti a režimu (podle wrap4) */
-    float deck_h;       /**< výška celého panelu decku (podle wrap2, wrap4) */
+    float deck_h;       /**< výška celého panelu decku (podle wrap4) */
+    float blocks_w;     /**< šířka přepínače Blocks (popisek, ikona) */
+    float echo_w;       /**< šířka přepínače Echo (popisek, ikona) */
     float speed_label_w;  /**< šířka popisku "Signal speed" */
     float speed_value_w;  /**< šířka místa pro výběr rychlosti nebo text pevné rychlosti */
     float combo_w;        /**< šířka výběru rychlosti */
     float loading_label_w; /**< šířka popisku "Loading" */
     float seg_w;        /**< šířka jednoho segmentu Tape / Boost / Direct */
     float row13_min_w;  /**< nejmenší šířka řádků 1 a 3 (nezalamují se) */
-    float row2_min_w;   /**< nejmenší šířka řádku 2 se stavem a motorem na jednom řádku */
-    float row2_wrap_w;  /**< nejmenší šířka řádku 2 se zalomeným motorem */
+    float row2_min_w;   /**< nejmenší šířka řádku 2 (nezalamuje se) */
     float row4_min_w;   /**< nejmenší šířka řádku 4 na jednom řádku */
     float row4_wrap_w;  /**< nejmenší šířka řádku 4 zalomeného (Loading pod Signal speed) */
     float deck_min_w;   /**< nejmenší šířka obsahu decku bez zalomení (bez okrajů panelu) */
     float deck_wrap_w;  /**< nejmenší šířka obsahu decku se zalomením obou řádků */
-    bool wrap2;         /**< stavový řádek displeje zalomený (motor pod stavem) */
-    bool wrap4;         /**< řádek 4 zalomený (Loading a přepínač pod Signal speed) */
+    bool wrap4;        /**< řádek 4 zalomený (Loading a přepínač pod Signal speed) */
     float table_min_w;  /**< nejmenší šířka tabulky bloků (Full; zapnuté sloupce bez oříznutí) */
     float table_min_h;  /**< nejmenší výška tabulky (hlavička + CW_TABLE_MIN_ROWS řádků) */
     float props_min_h;  /**< nejmenší výška sekce vlastností (jen hlavička, obsah se posouvá) */
@@ -914,6 +1042,22 @@ static float cw_button_w ( const char *label )
 {
     return ImGui::CalcTextSize ( label, NULL, true ).x + ImGui::GetStyle ( ).FramePadding.x * 2.0f + 4.0f * ImGui::GetFontSize ( ) / 7.0f;
 }
+
+/**
+ * @brief Šířka tlačítka s ikonou před textem: cw_button_w() a místo ikony (jen když ji písmo ikon má).
+ *
+ * Místo ikony je rozdíl šířek sdíleného tlačítka s ikonou a bez ní
+ * (ui_button_icon_fit_width()); bez písma ikon (testy bez okna) je nulové
+ * a tlačítko se kreslí jen s textem.
+ *
+ * @param label Popisek (může obsahovat "##"). @param icon Kód ikony (ICON_LC_*), NULL = bez ikony.
+ * @return Šířka v px.
+ */
+static float cw_icon_button_w ( const char *label, const char *icon )
+{
+    return cw_button_w ( label ) + ( icon ? ui_button_icon_fit_width ( label, icon ) - ui_button_icon_fit_width ( label, NULL ) : 0.0f );
+}
+
 
 /**
  * @brief Vrátí základní velikost písma bez měřítka (pro PushFont(font, velikost)).
@@ -961,6 +1105,7 @@ typedef struct st_CW_MEASURE_CACHE {
     float row1_min;      /**< nejmenší šířka řádku 1 */
     float row3_min;      /**< nejmenší šířka řádku 3 */
     float right_static_w; /**< nejdelší pevný text pravého sloupce displeje (bez "Block n / m") */
+    float status_state_w; /**< nejdelší text stavu decku písmem stavového řádku (UI_FONT_SMALL) */
     float combo_static_w; /**< nejdelší popisek výběru rychlosti (bez textu výchozí rychlosti) */
     float fixed_speed_w; /**< nejdelší text pevné rychlosti ("Not used in Direct mode", ...) */
 } st_CW_MEASURE_CACHE;
@@ -1023,14 +1168,14 @@ static void cw_measure_static ( void )
     for ( const char *t : captions ) captions_w = ImMax ( captions_w, ImGui::CalcTextSize ( t ).x );
     m->counter_w = ImMax ( ImMax ( digits_w, none_w ), captions_w );
 
-    /* pravý sloupec displeje: nejdelší text všech stavů (okno při změně stavu neposkočí) */
-    m->status_w = 0.0f;
+    /* stavový řádek okna: nejdelší text všech stavů písmem řádku (okno při změně stavu neposkočí) */
+    s_cw_mc.status_state_w = 0.0f;
+    ImGui::PushFont ( NULL, UI_FONT_SMALL );
     for ( int s = CW_STATUS_NO_TAPE; s <= CW_STATUS_DIRECT; s++ ) {
-        ImU32 col;
-        bool dot;
-        const char *t = cw_status_text ( ( en_CW_STATUS ) s, &col, &dot );
-        m->status_w = ImMax ( m->status_w, m->dot_w + m->u + ImGui::CalcTextSize ( t ).x );
+        const char *t = cw_status_text ( ( en_CW_STATUS ) s, NULL );
+        s_cw_mc.status_state_w = ImMax ( s_cw_mc.status_state_w, ImGui::CalcTextSize ( t ).x );
     }
+    ImGui::PopFont ( );
     m->motor_w = m->dot_w + m->u + ImMax ( ImGui::CalcTextSize ( _ ( "Motor on" ) ).x, ImGui::CalcTextSize ( _ ( "Motor off" ) ).x );
     const char *right_texts[] = {
         _ ( "No block" ), _ ( "New recording" ), _ ( "Next LOAD takes this block" ), _ ( "This block cannot be loaded directly" ),
@@ -1051,15 +1196,17 @@ static void cw_measure_static ( void )
     m->btn_h = floorf ( m->F * CW_TRANSPORT_H_FACTOR + 0.5f );
     m->btn_w = floorf ( m->F * CW_TRANSPORT_W_FACTOR + 0.5f );
 
-    /* řádek 1: jméno (aspoň 4 znaky s elipsou), Modified, tři tlačítka (delší ze dvou sad) */
+    /* řádek 1: jméno (aspoň 4 znaky s elipsou), Modified, dvě tlačítka (delší ze dvou sad) */
     float name_min = ImGui::CalcTextSize ( "WW...WW" ).x;
-    float set_tape = cw_button_w ( _L ( "Open..." ) ) + cw_button_w ( _L ( "Eject" ) ) + cw_button_w ( _L ( "Blocks" ) );
-    float set_none = cw_button_w ( _L ( "Open tape..." ) ) + cw_button_w ( _L ( "New tape" ) ) + cw_button_w ( _L ( "Blocks" ) );
+    float set_tape = cw_icon_button_w ( _L ( "Open..." ), ICON_LC_FOLDER_OPEN ) + cw_icon_button_w ( _L ( "Eject" ), CW_ICON_EJECT );
+    float set_none = cw_icon_button_w ( _L ( "Open tape..." ), ICON_LC_FOLDER_OPEN ) + cw_button_w ( _L ( "New tape" ) );
     s_cw_mc.row1_min = ImMax ( name_min + m->gap + ImGui::CalcTextSize ( _ ( "Modified" ) ).x, ImGui::CalcTextSize ( _ ( "No tape" ) ).x )
-        + 2.0f * m->gap + ImMax ( set_tape, set_none ) + 2.0f * m->u;
+        + 2.0f * m->gap + ImMax ( set_tape, set_none ) + m->gap;
 
-    /* řádek 3: pět tlačítek, mezera, Record */
-    s_cw_mc.row3_min = 5.0f * m->btn_w + 4.0f * m->u + 2.0f * m->gap + m->btn_w;
+    /* řádek 3: pět tlačítek, linka, Record, linka, Blocks a Echo (cw_row_transport()) */
+    m->blocks_w = cw_icon_button_w ( _L ( "Blocks" ), ICON_LC_LIST );
+    m->echo_w = cw_icon_button_w ( _L ( "Echo" ), ICON_LC_VOLUME_2 );
+    s_cw_mc.row3_min = 6.0f * m->btn_w + 4.0f * m->u + 2.0f * ( 2.0f * m->gap + 1.0f ) + m->blocks_w + m->u + m->echo_w;
 
     /* řádek 4: popisky, výběr rychlosti, pevné texty, segmenty */
     m->speed_label_w = ImGui::CalcTextSize ( _ ( "Signal speed" ) ).x;
@@ -1084,10 +1231,10 @@ static void cw_measure_static ( void )
  */
 static void cw_metrics_wrap ( st_CW_METRICS *m, float deck_w )
 {
-    m->wrap2 = deck_w + 0.5f < m->row2_min_w;
     m->wrap4 = deck_w + 0.5f < m->row4_min_w;
     float left_h = m->big_h + m->Lh;
-    float right_h = m->wrap2 ? ( 5.0f * m->Lh + 4.0f * m->u ) : ( 4.0f * m->Lh + 3.0f * m->u );
+    /* pravý sloupec displeje: blok, název, průběh, motor */
+    float right_h = 4.0f * m->Lh + 3.0f * m->u;
     m->row2_h = ImMax ( left_h, right_h );
     m->row4_h = m->wrap4 ? ( 2.0f * m->F + m->u ) : m->F;
     /* pad, řádek, 2 pad (čára), řádek, ... , pad */
@@ -1115,8 +1262,19 @@ static void cw_measure ( const st_CMT_VIEW *v, st_CW_METRICS *m )
     int count = ImMax ( v->block_count + 1, 1 );
     snprintf ( line, sizeof ( line ), _ ( "Block %d / %d" ), count, count );
     float right_text_w = ImMax ( s_cw_mc.right_static_w, ImGui::CalcTextSize ( line ).x );
-    m->right_min_w = ImMax ( right_text_w, m->status_w + 3.0f * m->u + m->motor_w );
-    m->right_wrap_w = ImMax ( right_text_w, ImMax ( m->status_w, m->motor_w ) );
+    m->right_min_w = ImMax ( right_text_w, m->motor_w );
+    {
+        /* stavový řádek okna: kontrolka, nejdelší stav a nejširší pravá část (počet bloků kopie, čas, rychlost);
+         * zpráva dostane, co zbude, a zkrátí se */
+        std::string right = std::string ( line ) + " | 00:00.0";
+        std::string sp = cw_status_speed ( v );
+        if ( cw_text_w ( v->default_speed_text ) > cw_text_w ( sp ) ) sp = v->default_speed_text;
+        if ( !sp.empty ( ) ) right += " | " + sp;
+        ImGui::PushFont ( NULL, UI_FONT_SMALL );
+        m->status_min_w = ui_px ( UI_LED_SIZE ) + ui_px ( UI_STATUSLINE_LED_GAP ) + s_cw_mc.status_state_w + ui_px ( UI_STATUSLINE_GAP )
+            + ceilf ( cw_text_w ( right ) );
+        ImGui::PopFont ( );
+    }
 
     m->combo_w = ImMax ( s_cw_mc.combo_static_w, ImGui::CalcTextSize ( v->default_speed_text.c_str ( ) ).x );
     m->combo_w += st.FramePadding.x * 2.0f + m->F;
@@ -1124,7 +1282,6 @@ static void cw_measure ( const st_CMT_VIEW *v, st_CW_METRICS *m )
 
     /* řádek 2: počítadlo, oddělovač, pravý sloupec */
     m->row2_min_w = m->counter_w + 4.0f * m->gap + m->right_min_w;
-    m->row2_wrap_w = m->counter_w + 4.0f * m->gap + m->right_wrap_w;
     /* řádek 4: Signal speed + výběr / text, Loading + 3 segmenty (zalomený: delší z obou částí) */
     float speed_part = m->speed_label_w + m->gap + m->speed_value_w;
     float loading_part = m->loading_label_w + m->gap + 3.0f * m->seg_w;
@@ -1133,7 +1290,7 @@ static void cw_measure ( const st_CMT_VIEW *v, st_CW_METRICS *m )
     m->row13_min_w = ImMax ( s_cw_mc.row1_min, s_cw_mc.row3_min );
 
     m->deck_min_w = ImMax ( ImMax ( m->row13_min_w, m->row2_min_w ), m->row4_min_w );
-    m->deck_wrap_w = ImMax ( ImMax ( m->row13_min_w, m->row2_wrap_w ), m->row4_wrap_w );
+    m->deck_wrap_w = ImMax ( ImMax ( m->row13_min_w, m->row2_min_w ), m->row4_wrap_w );
     cw_metrics_wrap ( m, m->deck_min_w );
     /* tabulka a vlastnosti doplní cw_measure_full() (potřebuje šířky sloupců) */
     m->table_min_w = 0.0f;
@@ -1147,9 +1304,13 @@ static ImVec2 s_cw_test_work ( 0.0f, 0.0f );
 #endif
 
 /**
- * @brief Pracovní plocha hlavního okna aplikace pro velikost okna kazety.
+ * @brief Pracovní plocha monitoru okna kazety pro jeho velikost a velikost jeho dialogů.
  *
- * Velikost pracovní plochy hlavního viewportu (bez hlavního menu); testy ji
+ * Pracovní plocha monitoru, na kterém okno Virtual CMT leží (dřív plocha
+ * hlavního viewportu, tedy okna emulátoru: V287); okno, které ještě
+ * neexistuje, monitor hlavního okna (ui_window_work_area()). Bez oken
+ * systému (ImGuiConfigFlags_ViewportsEnable vypnutý: okno nemůže z hlavního
+ * viewportu) a bez údajů o monitorech plocha hlavního viewportu. Testy ji
  * mohou nahradit (imgui_cmt_window_test_set_work_size()).
  *
  * @return Velikost v px (aspoň 1 x 1).
@@ -1157,11 +1318,22 @@ static ImVec2 s_cw_test_work ( 0.0f, 0.0f );
  */
 static ImVec2 cw_work_size ( void )
 {
-    ImVec2 ws = ImGui::GetMainViewport ( )->WorkSize;
+    /* bez oken systému (multi-viewport vypnutý) okno nesmí z hlavního viewportu: strop je jeho pracovní plocha */
+    ImVec2 ws = ( ImGui::GetIO ( ).ConfigFlags & ImGuiConfigFlags_ViewportsEnable ) ? ui_window_work_area ( CW_WINDOW_ID )
+                                                                                : ImGui::GetMainViewport ( )->WorkSize;
 #ifdef MZTEST_HEADLESS
     if ( s_cw_test_work.x > 0.0f ) ws = ImVec2 ( s_cw_test_work.x, ( s_cw_test_work.y > 0.0f ) ? s_cw_test_work.y : ws.y );
 #endif
     return ImVec2 ( ImMax ( ws.x, 1.0f ), ImMax ( ws.y, 1.0f ) );
+}
+
+/**
+ * @brief Výška sdíleného stavového řádku okna včetně jeho linky (ui_statusline_state()).
+ * @return ui_px(UI_STATUSLINE_H) v px; řádek leží u spodního okraje obsahu okna.
+ */
+static float cw_status_h ( void )
+{
+    return ui_px ( UI_STATUSLINE_H );
 }
 
 /**
@@ -1182,15 +1354,17 @@ static ImVec2 cw_min_window_size ( st_CW_METRICS *m, en_CMT_WINDOW_LAYOUT layout
     const ImGuiStyle &st = ImGui::GetStyle ( );
     float frame_w = 2.0f * m->pad + 2.0f * st.WindowPadding.x;
     float table_w = ( layout == CMT_WINDOW_LAYOUT_FULL ) ? m->table_min_w + 2.0f * st.WindowPadding.x : 0.0f;
-    float w = ImMax ( m->deck_min_w + frame_w, table_w );
-    if ( w > work.x ) w = ImMax ( m->deck_wrap_w + frame_w, table_w );
+    /* stavový řádek okna: kontrolka, stav a pravá část se nezkracují (šířka obsahu okna) */
+    const float status_w = m->status_min_w + 2.0f * st.WindowPadding.x;
+    float w = ImMax ( ImMax ( m->deck_min_w + frame_w, table_w ), status_w );
+    if ( w > work.x ) w = ImMax ( ImMax ( m->deck_wrap_w + frame_w, table_w ), status_w );
     if ( w > work.x ) w = work.x;
     cw_metrics_wrap ( m, w - frame_w );
     /* titulek a menu bar mají výšku rámečku (TitleBarHeight, MenuBarHeight) */
     float h = 2.0f * m->F + 2.0f * st.WindowPadding.y + m->deck_h;
     if ( layout == CMT_WINDOW_LAYOUT_FULL ) h += m->gap + m->table_min_h + m->gap + m->props_min_h;
-    /* řádek zpráv: mezera, čára, mezera, text */
-    h += 2.0f * m->gap + 1.0f + m->Lh;
+    /* stavový řádek: mezera a sdílený řádek s linkou (cw_status_h()) */
+    h += m->gap + cw_status_h ( );
     h = ImMin ( h, work.y );
     return ImVec2 ( ceilf ( w ), ceilf ( h ) );
 }
@@ -1222,12 +1396,13 @@ static ImVec2 cw_default_window_size ( const st_CW_METRICS *m, en_CMT_WINDOW_LAY
 /* ------------------------------------------------------------------------- */
 
 /**
- * @brief Tooltip prvku: "Popisek (Zkratka)" a na dalším řádku důvod zákazu.
+ * @brief Tooltip prvku: "Popisek (Zkratka)" a na dalším řádku důvod zákazu (UiTooltipScope, zalomení UI_TOOLTIP_WRAP).
  * @param label Popisek (přeložený), NULL = jen důvod. @param shortcut Zkratka (nepřekládá se), NULL = bez ní.
  * @param reason Důvod zákazu (přeložený), NULL = prvek je povolený.
+ * @param anchor Levý horní roh bubliny (px obrazovky, ui_tooltip_next_at()); NULL = u ukazatele myši (výchozí poloha ImGui).
  * @pre Hned po prvku; funguje i u zakázaného prvku.
  */
-static void cw_tooltip ( const char *label, const char *shortcut, const char *reason )
+static void cw_tooltip_at ( const char *label, const char *shortcut, const char *reason, const ImVec2 *anchor )
 {
     if ( !ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled ) ) return;
     std::string t;
@@ -1243,7 +1418,27 @@ static void cw_tooltip ( const char *label, const char *shortcut, const char *re
         if ( !t.empty ( ) ) t += "\n";
         t += reason;
     }
-    if ( !t.empty ( ) ) ImGui::SetTooltip ( "%s", t.c_str ( ) );
+    if ( t.empty ( ) ) return;
+#ifdef MZTEST_HEADLESS
+    s_cw_tip = t;
+    s_cw_tip_frame = ImGui::GetFrameCount ( );
+#endif
+    /* bublina se zalamováním a písmem UI (V285; dřív SetTooltip bez zalamování přes šířku obrazovky) */
+    if ( anchor ) ui_tooltip_next_at ( anchor->x, anchor->y );
+    if ( UiTooltipScope tip {} ) {
+        ImGui::TextUnformatted ( t.c_str ( ), t.c_str ( ) + t.size ( ) );
+    }
+}
+
+/**
+ * @brief Tooltip prvku u ukazatele myši (cw_tooltip_at() bez kotvy).
+ * @param label Popisek (přeložený), NULL = jen důvod. @param shortcut Zkratka (nepřekládá se), NULL = bez ní.
+ * @param reason Důvod zákazu (přeložený), NULL = prvek je povolený.
+ * @pre Hned po prvku; funguje i u zakázaného prvku.
+ */
+static void cw_tooltip ( const char *label, const char *shortcut, const char *reason )
+{
+    cw_tooltip_at ( label, shortcut, reason, NULL );
 }
 
 /**
@@ -1322,78 +1517,34 @@ static const char *cw_glyph_name ( en_CW_GLYPH g )
 }
 
 /**
- * @brief Nakreslí ikonu tlačítka transportu (tvary podle glyfů dřívějšího okna, velikost z výšky tlačítka).
- * @param g Ikona. @param rmin Levý horní roh tlačítka. @param rmax Pravý dolní roh. @param color Barva.
+ * @brief Ikona Lucide tlačítka transportu a náhradní text bez písma ikon (dávka 14; dřív kresba přes DrawList).
+ * @param g Ikona. @param[out] fallback Krátký text místo ikony (znaky ASCII, nepřekládá se).
+ * @return Kód ikony (ICON_LC_*).
  */
-static void cw_draw_glyph ( en_CW_GLYPH g, ImVec2 rmin, ImVec2 rmax, ImU32 color )
+static const char *cw_glyph_icon ( en_CW_GLYPH g, const char **fallback )
 {
-    ImDrawList *dl = ImGui::GetWindowDrawList ( );
-    float h = ( rmax.y - rmin.y ) * 0.42f;   /* výška ikony */
-    float tw = h * 0.8f;                      /* šířka trojúhelníku */
-    float bw = ImMax ( 1.0f, floorf ( h * 0.16f + 0.5f ) ); /* šířka svislé čáry */
-    float cx = floorf ( ( rmin.x + rmax.x ) * 0.5f );
-    float cy = floorf ( ( rmin.y + rmax.y ) * 0.5f );
-    float top = cy - h * 0.5f, bot = cy + h * 0.5f;
     switch ( g ) {
-        case CW_GLYPH_REWIND:
-        {
-            float x = cx - ( bw + 2.0f * tw ) * 0.5f;
-            dl->AddRectFilled ( ImVec2 ( x, top ), ImVec2 ( x + bw, bot ), color );
-            x += bw;
-            dl->AddTriangleFilled ( ImVec2 ( x, cy ), ImVec2 ( x + tw, top ), ImVec2 ( x + tw, bot ), color );
-            x += tw;
-            dl->AddTriangleFilled ( ImVec2 ( x, cy ), ImVec2 ( x + tw, top ), ImVec2 ( x + tw, bot ), color );
-            break;
-        }
-        case CW_GLYPH_PREV:
-        {
-            float x = cx - ( bw + tw ) * 0.5f;
-            dl->AddRectFilled ( ImVec2 ( x, top ), ImVec2 ( x + bw, bot ), color );
-            x += bw;
-            dl->AddTriangleFilled ( ImVec2 ( x, cy ), ImVec2 ( x + tw, top ), ImVec2 ( x + tw, bot ), color );
-            break;
-        }
-        case CW_GLYPH_PLAY:
-        {
-            float x = cx - tw * 0.5f;
-            dl->AddTriangleFilled ( ImVec2 ( x, top ), ImVec2 ( x, bot ), ImVec2 ( x + tw, cy ), color );
-            break;
-        }
-        case CW_GLYPH_PAUSE:
-        {
-            float pw = ImMax ( 2.0f, floorf ( h * 0.28f + 0.5f ) );
-            float sp = floorf ( pw * 0.8f + 0.5f );
-            float x = cx - ( 2.0f * pw + sp ) * 0.5f;
-            dl->AddRectFilled ( ImVec2 ( x, top ), ImVec2 ( x + pw, bot ), color );
-            dl->AddRectFilled ( ImVec2 ( x + pw + sp, top ), ImVec2 ( x + 2.0f * pw + sp, bot ), color );
-            break;
-        }
-        case CW_GLYPH_STOP:
-        {
-            float s = h * 0.8f * 0.5f;
-            dl->AddRectFilled ( ImVec2 ( cx - s, cy - s ), ImVec2 ( cx + s, cy + s ), color );
-            break;
-        }
-        case CW_GLYPH_NEXT:
-        {
-            float x = cx - ( bw + tw ) * 0.5f;
-            dl->AddTriangleFilled ( ImVec2 ( x, top ), ImVec2 ( x, bot ), ImVec2 ( x + tw, cy ), color );
-            x += tw;
-            dl->AddRectFilled ( ImVec2 ( x, top ), ImVec2 ( x + bw, bot ), color );
-            break;
-        }
-        case CW_GLYPH_RECORD:
-            dl->AddCircle ( ImVec2 ( cx, cy ), h * 0.5f - bw * 0.5f, color, 0, bw );
-            break;
+        case CW_GLYPH_REWIND: *fallback = "|<<"; return ICON_LC_REWIND;
+        case CW_GLYPH_PREV: *fallback = "|<"; return ICON_LC_SKIP_BACK;
+        case CW_GLYPH_PLAY: *fallback = ">"; return ICON_LC_PLAY;
+        case CW_GLYPH_PAUSE: *fallback = "||"; return ICON_LC_PAUSE;
+        case CW_GLYPH_STOP: *fallback = "[]"; return ICON_LC_SQUARE;
+        case CW_GLYPH_NEXT: *fallback = ">|"; return ICON_LC_SKIP_FORWARD;
+        case CW_GLYPH_RECORD: *fallback = "O"; return ICON_LC_CIRCLE;
         case CW_GLYPH_RECORD_ON:
-        default:
-            dl->AddCircleFilled ( ImVec2 ( cx, cy ), h * 0.5f, color );
-            break;
+        default: *fallback = "O"; return ICON_LC_CIRCLE_DOT;
     }
 }
 
 /**
- * @brief Tlačítko transportu s ikonou, tooltipem "Popisek (Zkratka)" a důvodem zákazu.
+ * @brief Tlačítko transportu: sdílené ikonové tlačítko (ui_icon_button_styled()) s ikonou Lucide, tooltipem
+ *        "Popisek (Zkratka)" a důvodem zákazu.
+ *
+ * Rozměr je z mřížky decku (m->btn_w x m->btn_h), vzhled sdílený s lištami
+ * ostatních oken. Zapnutý stav (akcentní linka u spodní hrany): Pause při
+ * hrající pásce zeleně, Record při nahrávání červeně na ploše
+ * CMT_TOK_REC_ACTIVE_BG; ikona Record je vždy červená. Zakázané tlačítko
+ * kreslí průhlednost stylu.
  *
  * @param id ID tlačítka ("##..."). @param name Jméno prvku pro testy.
  * @param g Ikona. @param pos Levý horní roh. @param m Rozměry.
@@ -1404,28 +1555,58 @@ static void cw_draw_glyph ( en_CW_GLYPH g, ImVec2 rmin, ImVec2 rmax, ImU32 color
 static bool cw_transport_button ( const char *id, const char *name, en_CW_GLYPH g, ImVec2 pos, const st_CW_METRICS *m,
                                   const char *label, const char *shortcut, const char *reason, en_CW_ANCHOR anchor )
 {
-    bool disabled = ( reason != NULL );
-    bool rec_on = ( g == CW_GLYPH_RECORD_ON );
-    if ( rec_on ) {
-        ImGui::PushStyleColor ( ImGuiCol_Button, CMT_TOK_REC_ACTIVE_BG );
-        ImGui::PushStyleColor ( ImGuiCol_ButtonHovered, CMT_TOK_REC_ACTIVE_BG );
-        ImGui::PushStyleColor ( ImGuiCol_ButtonActive, CMT_TOK_REC_ACTIVE_BG );
+    const bool disabled = ( reason != NULL );
+    const bool rec = ( g == CW_GLYPH_RECORD || g == CW_GLYPH_RECORD_ON );
+    const bool on = !disabled && ( g == CW_GLYPH_RECORD_ON || g == CW_GLYPH_PAUSE );
+    st_UI_ICON_BUTTON_STYLE style = { m->btn_w, m->btn_h, 0.0f, 0u, 0u, 0u };
+    if ( rec ) {
+        style.icon_col = CMT_TOK_REC;
+        style.on_fill = CMT_TOK_REC_ACTIVE_BG;
+        style.on_line = CMT_TOK_REC;
+    } else {
+        style.on_line = CMT_TOK_PLAY;
     }
+    const char *fallback = NULL;
+    const char *icon = cw_glyph_icon ( g, &fallback );
     ImGui::SetCursorScreenPos ( pos );
-    ImGui::BeginDisabled ( disabled );
     /* bez navigace klávesnicí (ani po kliknutí myší): mezerník ani Enter akci
      * decku nespustí, z klávesnice jen zkratky s Ctrl (D-G4-1) */
     ImGui::PushItemFlag ( ImGuiItemFlags_NoNav, true );
-    bool pressed = ImGui::ButtonEx ( id, ImVec2 ( m->btn_w, m->btn_h ), ImGuiButtonFlags_NoNavFocus );
+    const bool pressed = ui_icon_button_styled ( id, icon, fallback, on, !disabled, &style );
     ImGui::PopItemFlag ( );
-    ImGui::EndDisabled ( );
-    if ( rec_on ) ImGui::PopStyleColor ( 3 );
-    ImU32 color = CMT_TOK_TEXT;
-    if ( disabled ) color = CMT_TOK_ICON_DISABLED;
-    else if ( g == CW_GLYPH_RECORD || g == CW_GLYPH_RECORD_ON ) color = CMT_TOK_REC;
-    cw_draw_glyph ( g, ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), color );
     cw_tooltip ( label, shortcut, reason );
     cw_record_item ( name, cw_glyph_name ( g ), anchor, disabled );
+    cw_record_reason ( reason );
+    return pressed && !disabled;
+}
+
+/**
+ * @brief Tlačítko decku s ikonou před textem (sdílené ui_button_icon_sized()): Open..., Eject, Open tape..., New tape.
+ *
+ * Výška řádku decku, šířka cw_icon_button_w(); bez navigace klávesnicí jako
+ * ostatní prvky decku (D-G4-1). Tooltip "Popisek (Zkratka)" a důvod zákazu.
+ *
+ * @param label Popisek s ID (_L()). @param icon Kód ikony (ICON_LC_*), NULL = bez ikony. @param name Jméno prvku.
+ * @param pos Levý horní roh. @param height Výška v px. @param primary Hlavní tlačítko (výplň akcentu).
+ * @param reason Důvod zákazu, NULL = povolené. @param tip Popisek tooltipu (přeložený).
+ * @param shortcut Zkratka do tooltipu, NULL = bez ní. @param anchor Kotva.
+ * @return true = stisknuto (jen povolené).
+ */
+static bool cw_icon_text_button ( const char *label, const char *icon, const char *name, ImVec2 pos, float height, bool primary,
+                                  const char *reason, const char *tip, const char *shortcut, en_CW_ANCHOR anchor )
+{
+    const bool disabled = ( reason != NULL );
+    ImGui::SetCursorScreenPos ( pos );
+    ImGui::BeginDisabled ( disabled );
+    ImGui::PushItemFlag ( ImGuiItemFlags_NoNav, true );
+    const bool pressed = ui_button_icon_sized ( label, icon, ( primary && !disabled ) ? UI_BUTTON_PRIMARY : UI_BUTTON_DEFAULT,
+                                                ImVec2 ( cw_icon_button_w ( label, icon ), height ) );
+    ImGui::PopItemFlag ( );
+    ImGui::EndDisabled ( );
+    cw_tooltip ( tip, shortcut, reason );
+    const char *end = ImGui::FindRenderedTextEnd ( label );
+    std::string shown ( label, end );
+    cw_record_item ( name, shown.c_str ( ), anchor, disabled );
     cw_record_reason ( reason );
     return pressed && !disabled;
 }
@@ -1461,6 +1642,74 @@ static bool cw_text_button ( const char *label, const char *name, ImVec2 pos, bo
     cw_record_item ( name, shown.c_str ( ), anchor, disabled );
     cw_record_reason ( reason );
     return pressed && !disabled;
+}
+
+/**
+ * @brief Sdílený přepínač se stavem (ui_toggle_button_sized()) na dané poloze: Blocks a Echo v řádku transportu.
+ *
+ * Zapnutý stav má plochu výběru a akcentní linku u spodní hrany jako
+ * přepínače nástrojových lišt ostatních oken; vypnutý vypadá jako běžné
+ * tlačítko (ne jako zakázaný prvek, V282). Rozměr je z mřížky okna kazety
+ * (šířka cw_icon_button_w(), výška řádku), aby přepínač lícoval s tlačítky
+ * decku. Bez navigace klávesnicí jako ostatní prvky decku (D-G4-1): ani po
+ * kliknutí myší ho mezerník znovu nepřepne.
+ *
+ * @param label Popisek s ID (_L()). @param icon Kód ikony (ICON_LC_*), NULL = bez ikony.
+ * @param name Jméno prvku. @param pos Levý horní roh.
+ * @param height Výška přepínače v px (výška řádku decku).
+ * @param on Stav přepínače. @param reason Důvod zákazu, NULL = povolené.
+ * @param tip Popisek tooltipu (přeložený; NULL = jen důvod). @param anchor Kotva.
+ * @param kind Druh záznamu pro testy (deck nebo prvek mimo deck).
+ * @return true = uživatel přepínač stiskl (jen povolený); stav mění volající.
+ */
+static bool cw_toggle_button ( const char *label, const char *icon, const char *name, ImVec2 pos, float height, bool on, const char *reason,
+                               const char *tip, en_CW_ANCHOR anchor, en_CW_KIND kind )
+{
+    const bool disabled = ( reason != NULL );
+    bool state = on;
+    ImGui::SetCursorScreenPos ( pos );
+    ImGui::BeginDisabled ( disabled );
+    ImGui::PushItemFlag ( ImGuiItemFlags_NoNav, true );
+    const bool pressed = ui_toggle_button_sized ( label, icon, &state, NULL, cw_icon_button_w ( label, icon ), height );
+    ImGui::PopItemFlag ( );
+    ImGui::EndDisabled ( );
+    cw_tooltip ( tip, NULL, reason );
+    const char *end = ImGui::FindRenderedTextEnd ( label );
+    std::string shown ( label, end );
+    cw_record ( name, shown.c_str ( ), ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), kind, anchor, disabled );
+    cw_record_reason ( reason );
+    return pressed && !disabled;
+}
+
+/**
+ * @brief Plocha panelu okna kazety s rámečkem: zaoblení a tloušťka okraje ze stylu (sdílené tokeny, S12 Z4).
+ *
+ * Deck, vlastnosti bloku, prázdný stav, bublina tažení a sbalovací
+ * hlavičky se kreslí vlastním obdélníkem; dřív měly ostré rohy a okraj
+ * 1 px bez ohledu na styl. Zaoblení je ImGuiStyle::ChildRounding, okraj
+ * ImGuiStyle::ChildBorderSize (nejméně 1 px).
+ *
+ * @param dl Kam kreslit. @param pmin Levý horní roh. @param pmax Pravý dolní roh.
+ * @param border Barva rámečku (token).
+ */
+static void cw_panel_rect ( ImDrawList *dl, ImVec2 pmin, ImVec2 pmax, ImU32 border )
+{
+    const ImGuiStyle &st = ImGui::GetStyle ( );
+    dl->AddRectFilled ( pmin, pmax, CMT_TOK_PANEL, st.ChildRounding );
+    dl->AddRect ( pmin, pmax, border, st.ChildRounding, 0, ImMax ( 1.0f, st.ChildBorderSize ) );
+}
+
+/**
+ * @brief Zvýraznění řádku hlavičky panelu pod myší uvnitř rámečku cw_panel_rect() (stejné zaoblení).
+ * @param dl Kam kreslit. @param pmin Levý horní roh panelu. @param pmax Pravý dolní roh zvýrazněné části.
+ * @param top_only true = zvýrazněná část je jen horní řádek vyššího panelu (zaoblí se horní rohy).
+ */
+static void cw_panel_hover ( ImDrawList *dl, ImVec2 pmin, ImVec2 pmax, bool top_only )
+{
+    const ImGuiStyle &st = ImGui::GetStyle ( );
+    const float b = ImMax ( 1.0f, st.ChildBorderSize );
+    dl->AddRectFilled ( ImVec2 ( pmin.x + b, pmin.y + b ), ImVec2 ( pmax.x - b, top_only ? pmax.y : pmax.y - b ), CMT_TOK_CONTROL_HOVER,
+                        ImMax ( 0.0f, st.ChildRounding - b ), top_only ? ImDrawFlags_RoundCornersTop : ImDrawFlags_RoundCornersAll );
 }
 
 /**
@@ -1777,36 +2026,30 @@ static ImVec2 s_cw_table_max = ImVec2 ( 0.0f, 0.0f );
 static int s_cw_table_frame = -1;
 
 /**
- * @brief Řádek 1: páska (jméno, Modified, Open... / Eject / Blocks; bez pásky Open tape... / New tape / Blocks).
+ * @brief Řádek 1: páska (jméno, Modified, Open... / Eject s ikonou; bez pásky Open tape... / New tape).
  * @param v Kopie. @param m Rozměry. @param x0 Levý okraj obsahu decku. @param x1 Pravý okraj. @param y Horní okraj řádku.
  */
 static void cw_row_tape ( const st_CMT_VIEW *v, const st_CW_METRICS *m, float x0, float x1, float y )
 {
     const char *all = cw_reason_all ( v );
     float ty = y + ImGui::GetStyle ( ).FramePadding.y;
-    bool full = ( s_cw.layout == CMT_WINDOW_LAYOUT_FULL );
 
-    /* tlačítka zprava doleva: Blocks, pak Eject / New tape, pak Open... / Open tape... */
-    const char *l_blocks = _L ( "Blocks" );
-    float w_blocks = cw_button_w ( l_blocks );
-    float bx = x1 - w_blocks;
-    const char *r_blocks = v->has_tape ? NULL : _ ( "Open or create a tape to see its blocks." );
-    if ( cw_text_button ( l_blocks, "btn_blocks", ImVec2 ( bx, y ), full && v->has_tape, r_blocks,
-                          full ? _ ( "Show only the deck" ) : _ ( "Show the list of blocks" ), NULL, CW_ANCHOR_RIGHT, 0.0f ) ) {
-        imgui_cmt_window_set_layout ( full ? CMT_WINDOW_LAYOUT_COMPACT : CMT_WINDOW_LAYOUT_FULL );
-    }
-
+    /* tlačítka zprava doleva: Eject / New tape, pak Open... / Open tape... (Blocks je od dávky 14 v řádku transportu) */
     if ( v->has_tape ) {
         const char *l_eject = _L ( "Eject" );
         const char *l_open = _L ( "Open..." );
-        float ex = bx - m->gap - cw_button_w ( l_eject );
-        float ox = ex - m->gap - cw_button_w ( l_open );
+        float ex = x1 - cw_icon_button_w ( l_eject, CW_ICON_EJECT );
+        float ox = ex - m->gap - cw_icon_button_w ( l_open, ICON_LC_FOLDER_OPEN );
         const char *r_open = cw_reason_open ( v );
         const char *r_eject = cw_reason_eject ( v );
-        if ( cw_text_button ( l_open, "btn_open", ImVec2 ( ox, y ), false, r_open, _ ( "Open a tape file" ), "Ctrl+O", CW_ANCHOR_RIGHT, 0.0f ) )
+        if ( cw_icon_text_button ( l_open, ICON_LC_FOLDER_OPEN, "btn_open", ImVec2 ( ox, y ), m->row1_h, false, r_open, _ ( "Open a tape file" ),
+                                   "Ctrl+O", CW_ANCHOR_RIGHT ) )
             imgui_cmt_tape_action ( IMGUI_CMT_TAPE_ACTION_OPEN );
-        if ( cw_text_button ( l_eject, "btn_eject", ImVec2 ( ex, y ), false, r_eject, _ ( "Eject the tape" ), "Ctrl+E", CW_ANCHOR_RIGHT, 0.0f ) )
+        ui_test_mark ( "cmt.open" );
+        if ( cw_icon_text_button ( l_eject, CW_ICON_EJECT, "btn_eject", ImVec2 ( ex, y ), m->row1_h, false, r_eject, _ ( "Eject the tape" ),
+                                   "Ctrl+E", CW_ANCHOR_RIGHT ) )
             imgui_cmt_tape_action ( IMGUI_CMT_TAPE_ACTION_EJECT );
+        ui_test_mark ( "cmt.eject" );
 
         /* jméno: elipsa uprostřed, tooltip s celou cestou */
         std::string name = v->tape_name.empty ( ) ? std::string ( _ ( "(new tape)" ) ) : v->tape_name;
@@ -1824,20 +2067,23 @@ static void cw_row_tape ( const st_CMT_VIEW *v, const st_CW_METRICS *m, float x0
     } else {
         const char *l_new = _L ( "New tape" );
         const char *l_open = _L ( "Open tape..." );
-        float nx = bx - m->gap - cw_button_w ( l_new );
-        float ox = nx - m->gap - cw_button_w ( l_open );
+        float nx = x1 - cw_button_w ( l_new );
+        float ox = nx - m->gap - cw_icon_button_w ( l_open, ICON_LC_FOLDER_OPEN );
         const char *r_open = cw_reason_open ( v );
-        if ( cw_text_button ( l_open, "btn_open_tape", ImVec2 ( ox, y ), r_open == NULL, r_open, _ ( "Open a tape file" ),
-                              "Ctrl+O", CW_ANCHOR_RIGHT, 0.0f ) )
+        if ( cw_icon_text_button ( l_open, ICON_LC_FOLDER_OPEN, "btn_open_tape", ImVec2 ( ox, y ), m->row1_h, true, r_open,
+                                   _ ( "Open a tape file" ), "Ctrl+O", CW_ANCHOR_RIGHT ) )
             imgui_cmt_tape_action ( IMGUI_CMT_TAPE_ACTION_OPEN );
-        if ( cw_text_button ( l_new, "btn_new_tape", ImVec2 ( nx, y ), false, all, _ ( "Insert a new empty tape" ), NULL, CW_ANCHOR_RIGHT, 0.0f ) )
+        ui_test_mark ( "cmt.open_tape" );
+        if ( cw_icon_text_button ( l_new, NULL, "btn_new_tape", ImVec2 ( nx, y ), m->row1_h, false, all, _ ( "Insert a new empty tape" ), NULL,
+                                   CW_ANCHOR_RIGHT ) )
             imgui_cmt_tape_action ( IMGUI_CMT_TAPE_ACTION_NEW_TAPE );
+        ui_test_mark ( "cmt.new_tape" );
         cw_text_at ( "no_tape", ImVec2 ( x0, ty ), _ ( "No tape" ), CMT_TOK_TEXT_DIM, CW_ANCHOR_LEFT );
     }
 }
 
 /**
- * @brief Řádek 2: displej (počítadlo s popiskem, blok, název, průběh, stav a motor).
+ * @brief Řádek 2: displej (počítadlo s popiskem, blok, název, průběh a motor; stav decku je ve stavovém řádku okna).
  * @param v Kopie. @param m Rozměry. @param x0 Levý okraj obsahu decku. @param x1 Pravý okraj. @param y Horní okraj řádku.
  */
 static void cw_row_display ( const st_CMT_VIEW *v, const st_CW_METRICS *m, float x0, float x1, float y )
@@ -1853,9 +2099,12 @@ static void cw_row_display ( const st_CMT_VIEW *v, const st_CW_METRICS *m, float
     ImGui::PopItemFlag ( );
     ImGui::EndDisabled ( );
     cw_record ( "counter_area", NULL, ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), CW_KIND_CONTAINER, CW_ANCHOR_LEFT, !c.can_toggle );
-    if ( c.can_toggle ) cw_tooltip ( s_cw.show_remaining ? _ ( "Click to show the time from the start of the tape" )
-                                                         : _ ( "Click to show the time to the end of the tape" ), NULL, NULL );
-    else cw_tooltip ( NULL, NULL, c.reason );
+    /* bublina pod řádkem displeje od levé hrany počítadla: u ukazatele myši by zakryla jméno bloku
+     * a ukazatel průběhu vpravo od počítadla (S13, D14-V4) */
+    const ImVec2 tip_pos ( x0, y + m->row2_h + m->pad );
+    if ( c.can_toggle ) cw_tooltip_at ( s_cw.show_remaining ? _ ( "Click to show the time from the start of the tape" )
+                                                            : _ ( "Click to show the time to the end of the tape" ), NULL, NULL, &tip_pos );
+    else cw_tooltip_at ( NULL, NULL, c.reason, &tip_pos );
     ImGui::PushFont ( m->mono, m->big_size );
     cw_text_at ( "counter", ImVec2 ( x0, y ), c.text, c.dim ? CMT_TOK_TEXT_DIM : CMT_TOK_TEXT, CW_ANCHOR_LEFT );
     ImGui::PopFont ( );
@@ -1871,21 +2120,13 @@ static void cw_row_display ( const st_CMT_VIEW *v, const st_CW_METRICS *m, float
     float step = m->Lh + m->u;
     en_CW_STATUS st = cw_status ( v );
     const st_CMT_VIEW_BLOCK *b = cw_current_block ( v );
-    char line[96];
     bool recording = v->has_tape && v->state == CMT_VIEW_STATE_RECORD;
 
-    /* 1: Block n / m */
-    if ( recording ) {
-        snprintf ( line, sizeof ( line ), _ ( "Block %d / %d" ), v->block_count + 1, v->block_count + 1 );
-        cw_text_at ( "block_line", ImVec2 ( rx, y ), line, CMT_TOK_TEXT, CW_ANCHOR_LEFT );
-    } else if ( b ) {
-        snprintf ( line, sizeof ( line ), _ ( "Block %d / %d" ), v->current_block + 1, v->block_count );
-        cw_text_at ( "block_line", ImVec2 ( rx, y ), line, CMT_TOK_TEXT, CW_ANCHOR_LEFT );
-    } else if ( v->has_tape && v->block_count == 0 ) {
-        snprintf ( line, sizeof ( line ), _ ( "Block %d / %d" ), 0, 0 );
-        cw_text_at ( "block_line", ImVec2 ( rx, y ), line, CMT_TOK_TEXT_DIM, CW_ANCHOR_LEFT );
-    } else {
-        cw_text_at ( "block_line", ImVec2 ( rx, y ), _ ( "No block" ), CMT_TOK_TEXT_DIM, CW_ANCHOR_LEFT );
+    /* 1: Block n / m (stejný text má pravá část stavového řádku) */
+    {
+        bool dim = false;
+        const std::string line = cw_block_line ( v, &dim );
+        cw_text_at ( "block_line", ImVec2 ( rx, y ), line, dim ? CMT_TOK_TEXT_DIM : CMT_TOK_TEXT, CW_ANCHOR_LEFT );
     }
 
     /* 2: název bloku (elipsa na konci, tooltip s celým jménem) */
@@ -1921,25 +2162,11 @@ static void cw_row_display ( const st_CMT_VIEW *v, const st_CW_METRICS *m, float
         cw_record_item ( "progress", NULL, CW_ANCHOR_LEFT, false );
     }
 
-    /* 4: stav a motor (motor jen při známém stavu, ne bez pásky ani v Direct; SPEC K06) */
+    /* 4: motor (jen při známém stavu, ne bez pásky ani v Direct; SPEC K06). Stav decku ukazuje stavový řádek okna
+     * (dávka 14, rozhodnutí 1). */
     float y4 = y + 3.0f * step;
-    ImU32 col;
-    bool dot;
-    const char *stext = cw_status_text ( st, &col, &dot );
     float x = rx;
-    if ( dot ) {
-        cw_dot_at ( "status_dot", ImVec2 ( x, y4 ), m, col );
-        x += m->dot_w + m->u;
-    }
-    x += cw_text_at ( "status_text", ImVec2 ( x, y4 ), stext, col, CW_ANCHOR_LEFT );
     if ( v->has_tape && st != CW_STATUS_DIRECT && v->motor_known ) {
-        /* úzké okno (malá obrazovka): motor na dalším řádku pod stavem */
-        if ( m->wrap2 ) {
-            x = rx;
-            y4 += step;
-        } else {
-            x += 3.0f * m->u;
-        }
         cw_dot_at ( "motor_dot", ImVec2 ( x, y4 ), m, CMT_TOK_TEXT_DIM );
         x += m->dot_w + m->u;
         cw_text_at ( "motor_text", ImVec2 ( x, y4 ), v->motor_on ? _ ( "Motor on" ) : _ ( "Motor off" ), CMT_TOK_TEXT_DIM, CW_ANCHOR_LEFT );
@@ -2112,7 +2339,21 @@ static void cw_do_record ( const st_CW_ACTIONS *a )
 }
 
 /**
- * @brief Řádek 3: transport (Rewind, Previous block, Play / Pause, Stop, Next block; vpravo Record).
+ * @brief Svislá dělicí linka mezi skupinami řádku transportu (token border, 1 px, mezera gap z obou stran).
+ * @param x Pravý okraj předchozího prvku. @param y Horní okraj řádku. @param m Rozměry.
+ * @return Levý okraj dalšího prvku.
+ */
+static float cw_transport_sep ( float x, float y, const st_CW_METRICS *m )
+{
+    const float lx = floorf ( x + m->gap );
+    const float inset = floorf ( m->btn_h * 0.125f );
+    ImGui::GetWindowDrawList ( )->AddRectFilled ( ImVec2 ( lx, y + inset ), ImVec2 ( lx + 1.0f, y + m->btn_h - inset ), CMT_TOK_BORDER );
+    return lx + 1.0f + m->gap;
+}
+
+/**
+ * @brief Řádek 3: transport (Rewind, Previous block, Play / Pause, Stop, Next block), za linkou Record, za další
+ *        linkou přepínače Blocks a Echo; vše od levého okraje.
  *
  * Požadavky jdou frontou replay_host_cmt() (záznam vstupů je zachytí),
  * Record = REPLAY_CMT_RECORD bez cesty. Rewind = REPLAY_CMT_SEEK na první
@@ -2133,24 +2374,54 @@ static void cw_row_transport ( const st_CMT_VIEW *v, const st_CW_ACTIONS *a, con
     float x = x0;
     if ( cw_transport_button ( "##cw_rewind", "btn_rewind", CW_GLYPH_REWIND, ImVec2 ( x, y ), m, C_ ( "cmt", "Rewind" ), "Ctrl+Home", a->r_rewind, CW_ANCHOR_LEFT ) )
         cw_do_rewind ( v, a );
+    ui_test_mark ( "cmt.rewind" );
     x += step;
     if ( cw_transport_button ( "##cw_prev", "btn_prev", CW_GLYPH_PREV, ImVec2 ( x, y ), m, _ ( "Previous block" ), "Ctrl+PageUp", a->r_prev, CW_ANCHOR_LEFT ) )
         replay_host_cmt ( REPLAY_CMT_PREV, 0, NULL );
+    ui_test_mark ( "cmt.prev" );
     x += step;
     if ( cw_transport_button ( "##cw_play", "btn_play", a->show_pause ? CW_GLYPH_PAUSE : CW_GLYPH_PLAY, ImVec2 ( x, y ), m,
                                a->show_pause ? _ ( "Pause" ) : _ ( "Play" ), "Ctrl+Space", a->r_play, CW_ANCHOR_LEFT ) )
         cw_do_play_pause ( v );
+    ui_test_mark ( "cmt.play" );
     x += step;
     if ( cw_transport_button ( "##cw_stop", "btn_stop", CW_GLYPH_STOP, ImVec2 ( x, y ), m, _ ( "Stop" ), "Ctrl+.", a->r_stop, CW_ANCHOR_LEFT ) )
         replay_host_cmt ( REPLAY_CMT_STOP_BUTTON, 0, NULL );
+    ui_test_mark ( "cmt.stop" );
     x += step;
     if ( cw_transport_button ( "##cw_next", "btn_next", CW_GLYPH_NEXT, ImVec2 ( x, y ), m, _ ( "Next block" ), "Ctrl+PageDown", a->r_next, CW_ANCHOR_LEFT ) )
         replay_host_cmt ( REPLAY_CMT_NEXT, 0, NULL );
+    ui_test_mark ( "cmt.next" );
+    x += m->btn_w;
 
-    /* Record vpravo: přepínač (při nahrávání plná výplň, klik = Stop) */
-    if ( cw_transport_button ( "##cw_record", "btn_record", a->rec ? CW_GLYPH_RECORD_ON : CW_GLYPH_RECORD, ImVec2 ( x1 - m->btn_w, y ), m,
-                               a->rec ? _ ( "Stop recording" ) : _ ( "Record" ), "Ctrl+R", a->r_record, CW_ANCHOR_RIGHT ) )
+    /* Record za dělicí linkou (oddělený od transportu, rozhodnutí 5): při nahrávání zapnutý stav, klik = Stop */
+    x = cw_transport_sep ( x, y, m );
+    if ( cw_transport_button ( "##cw_record", "btn_record", a->rec ? CW_GLYPH_RECORD_ON : CW_GLYPH_RECORD, ImVec2 ( x, y ), m,
+                               a->rec ? _ ( "Stop recording" ) : _ ( "Record" ), "Ctrl+R", a->r_record, CW_ANCHOR_LEFT ) )
         cw_do_record ( a );
+    ui_test_mark ( "cmt.record" );
+    x += m->btn_w;
+
+    /* Blocks a Echo za další linkou, od levého okraje: okno roste při přepnutí do Full doprava, takže
+     * přepínač Blocks zůstane pod kurzorem a druhý klik vrátí Compact (zkoušky myší, K5) */
+    x = cw_transport_sep ( x, y, m );
+    const float ty = floorf ( y + ( m->btn_h - m->row1_h ) * 0.5f );
+    const bool full = ( s_cw.layout == CMT_WINDOW_LAYOUT_FULL );
+    const char *r_blocks = v->has_tape ? NULL : _ ( "Open or create a tape to see its blocks." );
+    /* sdílený přepínač se stavem (S12 Z4): zapnutý = rozvržení Full se seznamem bloků */
+    if ( cw_toggle_button ( _L ( "Blocks" ), ICON_LC_LIST, "btn_blocks", ImVec2 ( x, ty ), m->row1_h, full && v->has_tape, r_blocks,
+                            full ? _ ( "Show only the deck" ) : _ ( "Show the list of blocks" ), CW_ANCHOR_LEFT, CW_KIND_DECK ) ) {
+        imgui_cmt_window_set_layout ( full ? CMT_WINDOW_LAYOUT_COMPACT : CMT_WINDOW_LAYOUT_FULL );
+    }
+    ui_test_mark ( "cmt.blocks" );
+    x += m->blocks_w + m->u;
+    /* Echo (dřív v liště menu): přepínač echa kazety (st_CMT_VIEW::echo, cmt_echo_set()), totéž co položka
+     * CMT Options > Echo hlavního menu; mění jen příznak jádra (zvuk), proto povolený vždy */
+    if ( cw_toggle_button ( _L ( "Echo" ), ICON_LC_VOLUME_2, "btn_echo", ImVec2 ( x, ty ), m->row1_h, v->echo, NULL,
+                            _ ( "Play the tape signal through the speaker" ), CW_ANCHOR_LEFT, CW_KIND_DECK ) )
+        cmt_echo_set ( v->echo ? 0 : 1 );
+    ui_test_mark ( "cmt.echo" );
+    ( void ) x1;
 }
 
 /**
@@ -2168,15 +2439,23 @@ static bool cw_chord ( ImGuiKey key )
  *
  * Ctrl+Space Play / Pause, Ctrl+. Stop, Ctrl+R Record, Ctrl+Home Rewind,
  * Ctrl+PageUp / Ctrl+PageDown předchozí / další blok, Ctrl+O Open...,
- * Ctrl+S Save, Ctrl+E Eject, Ctrl+I Import file... (na konec pásky);
+ * Ctrl+S Save, Ctrl+E Eject, Ctrl+I Import file... (na konec pásky).
+ * Home, PageUp, PageDown, mezerník a Enter (i na číselné klávesnici) si
+ * okno při drženém Ctrl (bez dalších modifikátorů) bere (SetKeyOwner(),
+ * vlastník st_CW_EDIT::keys_owner), aby zkratka nepohnula navigací ImGui
+ * v tabulce bloků ani neaktivovala prvek s kurzorem navigace (Ctrl+Enter
+ * je zkratka řádku tabulky, cw_table_row()); bez Ctrl zůstávají navigací;
  * Del a Alt+Up / Alt+Down platí jen při fokusu tabulky (cw_table_keys());
  * zakázaná akce (stejný důvod jako tlačítko) nic neudělá; zakázané Ctrl+I
  * (úprava pásky) ukáže důvod jako varování v řádku zpráv
  * a během tažení řádku se ignoruje.
- * Alt+C (globální zkratka hlavního okna, global_shortcuts.cpp)
- * okno zavře i při jeho fokusu - globální zkratky běží jen při fokusu
- * hlavního okna; ve snímku, kdy se okno otevřelo, ho Alt+C nezavře
- * (s_cw_opened_this_frame). Escape okno nezavírá. Klávesy bez Ctrl nic nespustí:
+ * Alt+C (i globální zkratka, global_shortcuts.cpp) okno zavře vlastní
+ * obsluhou a klávesu zamkne (ui_window_key_consume()): okno má rám uikit
+ * a globální zkratky emulátoru volá při svém fokusu ui_window_end(), kde by
+ * globální Alt+C okno hned znovu otevřelo (inventura V277); ve snímku, kdy
+ * se okno otevřelo, ho Alt+C nezavře (s_cw_opened_this_frame). Ostatní
+ * globální zkratky (Alt+P, F12, ...) v okně platí. Escape okno zavře
+ * (rám, imgui_cmt_window_draw()). Klávesy bez Ctrl nic nespustí:
  * emulovaná klávesnice při fokusu okna kazety stejně nic nedostává
  * (main_window.cpp, jen při fokusu hlavního okna, D-G4-1 v devdoc/cmt.md).
  *
@@ -2191,7 +2470,24 @@ static void cw_shortcuts ( const st_CMT_VIEW *v, const st_CW_ACTIONS *a, bool *p
     /* ne ve snímku otevření: tentýž stisk okno právě otevřel (s_cw_opened_this_frame) */
     if ( !s_cw_opened_this_frame && ImGui::IsKeyChordPressed ( ImGuiMod_Alt | ImGuiKey_C ) ) {
         *p_open = false;
+        /* globální Alt+C (ui_window_end()) by okno znovu otevřelo */
+        ui_window_key_consume ( ImGuiKey_C );
         return;
+    }
+    /* navigace ImGui bere Home, PageUp a PageDown i s drženým Ctrl (NavUpdatePageUpPageDown() modifikátory
+     * nezkoumá): zkratka transportu by navíc přesunula fokus navigace v tabulce bloků a zapnula kurzor navigace
+     * (D14-V7). Stejně bere mezerník a Enter jako aktivaci prvku s viditelným kurzorem navigace (NavUpdate(),
+     * "Process manual activation request"): Ctrl+Space by kromě Play / Pause stisklo prvek s fokusem, u fokusu
+     * na tabulce jako celku vstoupilo do tabulky a vybralo řádek (D14-V10). Při drženém Ctrl si proto okno
+     * klávesy bere; navigace čte jen klávesy bez vlastníka, zkratky okna (IsKeyChordPressed()) vlastníka
+     * nezkoumají. Vlastnictví platí od dalšího snímku, Ctrl se tedy mačká dřív než klávesa (obvyklé pořadí,
+     * jako u Alt+šipka). Ostatní zkratky (tečka, písmena) navigace nečte */
+    {
+        const ImGuiIO &io = ImGui::GetIO ( );
+        if ( io.KeyCtrl && !io.KeyAlt && !io.KeyShift && !io.KeySuper ) {
+            static const ImGuiKey keys[] = { ImGuiKey_Home, ImGuiKey_PageUp, ImGuiKey_PageDown, ImGuiKey_Space, ImGuiKey_Enter, ImGuiKey_KeypadEnter };
+            for ( ImGuiKey key : keys ) ImGui::SetKeyOwner ( key, s_cw4.keys_owner );
+        }
     }
     if ( cw_chord ( ImGuiKey_Space ) && !a->r_play ) cw_do_play_pause ( v );
     if ( cw_chord ( ImGuiKey_Period ) && !a->r_stop ) replay_host_cmt ( REPLAY_CMT_STOP_BUTTON, 0, NULL );
@@ -2446,8 +2742,8 @@ static void cw_table_widths ( const st_CMT_VIEW *v, const st_CW_METRICS *m )
     snprintf ( buf, sizeof ( buf ), "%d", ImMax ( v->block_count + 1, 999 ) );
     w[CW_COL_NUM] = ImMax ( w[CW_COL_NUM], ImGui::CalcTextSize ( buf ).x );
     w[CW_COL_SIZE] = ImMax ( w[CW_COL_SIZE], ImGui::CalcTextSize ( "65 535 B" ).x );
-    w[CW_COL_LOAD] = ImMax ( w[CW_COL_LOAD], ImGui::CalcTextSize ( "FFFFh" ).x );
-    w[CW_COL_EXEC] = ImMax ( w[CW_COL_EXEC], ImGui::CalcTextSize ( "FFFFh" ).x );
+    w[CW_COL_LOAD] = ImMax ( w[CW_COL_LOAD], ImGui::CalcTextSize ( "0xFFFF" ).x );
+    w[CW_COL_EXEC] = ImMax ( w[CW_COL_EXEC], ImGui::CalcTextSize ( "0xFFFF" ).x );
     float len_w = ImGui::CalcTextSize ( "00:00" ).x;
     for ( const st_CMT_VIEW_BLOCK &b : v->blocks ) len_w = ImMax ( len_w, cw_text_w ( cw_len_text ( b.length_s ) ) );
     w[CW_COL_LENGTH] = ImMax ( w[CW_COL_LENGTH], len_w );
@@ -3033,12 +3329,13 @@ static void cw_table_row ( const st_CMT_VIEW *v, const st_CW_METRICS *m, const s
         cw_cell_right ( CW_CELL_NAME ( nb, "size", b->id ), t, text_col );
     }
     if ( ImGui::TableSetColumnIndex ( CW_COL_LOAD ) ) {
-        if ( b->has_mzf ) snprintf ( buf, sizeof ( buf ), "%04Xh", ( unsigned ) b->fstrt & 0xFFFFu );
+        /* adresy zápisem 0x (DESIGN 5.4, rozhodnutí 4; dřív 1200h) */
+        if ( b->has_mzf ) snprintf ( buf, sizeof ( buf ), "0x%04X", ( unsigned ) b->fstrt & 0xFFFFu );
         else snprintf ( buf, sizeof ( buf ), "-" );
         cw_cell_right ( CW_CELL_NAME ( nb, "load", b->id ), buf, text_col );
     }
     if ( ImGui::TableSetColumnIndex ( CW_COL_EXEC ) ) {
-        if ( b->has_mzf ) snprintf ( buf, sizeof ( buf ), "%04Xh", ( unsigned ) b->fexec & 0xFFFFu );
+        if ( b->has_mzf ) snprintf ( buf, sizeof ( buf ), "0x%04X", ( unsigned ) b->fexec & 0xFFFFu );
         else snprintf ( buf, sizeof ( buf ), "-" );
         cw_cell_right ( CW_CELL_NAME ( nb, "exec", b->id ), buf, text_col );
     }
@@ -3267,7 +3564,9 @@ static bool cw_move_key_submit ( const st_CMT_VIEW *v, int id, int dir )
  * jako Ctrl+A) v zaostřeném okně kazety bez otevřeného popupu. Při držení
  * Alt si okno vezme šipky Up / Down (SetKeyOwner()), aby Alt+šipka
  * nepohnula navigací a s ní výběrem; vlastnictví platí od dalšího snímku,
- * proto se Alt zmáčkne dřív než šipka (obvyklé pořadí kláves).
+ * proto se Alt zmáčkne dřív než šipka (obvyklé pořadí kláves). Po přečtení
+ * šipky zamkne (ui_window_key_consume()), aby globální zkratka Alt+Up /
+ * Alt+Down (rychlost emulace) v témže snímku neproběhla.
  *
  * Během tažení řádku se klávesy ignorují. Zakázaná úprava
  * ukáže důvod jako varování v řádku zpráv (stejný text jako tooltip
@@ -3288,11 +3587,24 @@ static void cw_table_keys ( const st_CMT_VIEW *v )
         ImGui::SetKeyOwner ( ImGuiKey_UpArrow, s_cw4.keys_owner );
         ImGui::SetKeyOwner ( ImGuiKey_DownArrow, s_cw4.keys_owner );
     }
-    if ( cw_row_dragging ( ) ) return;
+    if ( cw_row_dragging ( ) ) {
+        /* Alt+šipka při tažení nic nepřesune a nesmí ani změnit rychlost emulace (globální zkratka) */
+        if ( alt_only ) {
+            ui_window_key_consume ( ImGuiKey_UpArrow );
+            ui_window_key_consume ( ImGuiKey_DownArrow );
+        }
+        return;
+    }
     const bool del = ImGui::IsKeyChordPressed ( ImGuiKey_Delete );
     int dir = 0;
     if ( alt_only && ImGui::IsKeyPressed ( ImGuiKey_UpArrow, ImGuiInputFlags_None, s_cw4.keys_owner ) ) dir = -1;
     else if ( alt_only && ImGui::IsKeyPressed ( ImGuiKey_DownArrow, ImGuiInputFlags_None, s_cw4.keys_owner ) ) dir = +1;
+    /* Alt+Up / Alt+Down při fokusu tabulky patří přesunu bloku (i zakázanému), ne globální rychlosti emulace
+     * (Alt+Up / Alt+Down, global_shortcuts.cpp; ui_window_end() ji volá až po kreslení okna, V277) */
+    if ( alt_only ) {
+        ui_window_key_consume ( ImGuiKey_UpArrow );
+        ui_window_key_consume ( ImGuiKey_DownArrow );
+    }
     if ( !del && dir == 0 ) return;
     const char *r = cw_reason_edit ( v );
     if ( r ) {
@@ -3359,12 +3671,13 @@ static void cw_draw_insert_line ( ImGuiWindow *inner, const st_CW_METRICS *m, in
  * (jeden: "Delete this unsaved block? Its data is not stored anywhere
  * else."); smíšený výběr "Delete blocks: N. Unsaved: M. Data of the unsaved
  * blocks is not stored anywhere else." (bez tvarů množného čísla).
- * Tlačítka Delete blocks a Cancel; výchozí (Enter a počáteční fokus
- * navigace) je Cancel, Escape = Cancel. Fokus navigace je vidět hned po
- * otevření i myší (SetNavCursorVisible()), takže je
- * vidět, kam jde Enter. Modál se otevírá uprostřed okna kazety a v jeho
- * viewportu (imgui_cmt_window_modal_next_pos()); nad i pod čarou je
- * mezera stylu. Vymění-li se páska nebo se upraví (čítač výměn pásky
+ * Patička dialogu (ui_dialog_footer_begin(), DESIGN 5.4): vlevo Cancel,
+ * vpravo nevratné Delete blocks červeně (UI_BUTTON_DANGER); výchozí
+ * (Enter a počáteční fokus navigace) je dál Cancel, Escape = Cancel,
+ * Enter stiskne Delete blocks jen s fokusem navigace na něm. Fokus
+ * navigace je vidět hned po otevření i myší (SetNavCursorVisible()), takže
+ * je vidět, kam jde Enter. Modál se otevírá uprostřed okna kazety a v jeho
+ * viewportu (imgui_cmt_window_modal_next_pos()). Vymění-li se páska nebo se upraví (čítač výměn pásky
  * jiný než při žádosti), modál se zavře s varováním "The tape changed; the
  * action was cancelled." a nic se nesmaže. Delete blocks
  * ověří povolení úprav znovu (deck mezitím mimo STOP = varování "The tape
@@ -3398,7 +3711,7 @@ static void cw_delete_modal ( const st_CMT_VIEW *v )
         s_cw4.del_open = true;
     }
     std::string title = std::string ( _ ( "Delete blocks" ) ) + CW_DELETE_POPUP_ID;
-    imgui_cmt_window_modal_next_pos ( );
+    imgui_cmt_window_modal_next_pos ( title.c_str ( ) );
     if ( !ImGui::BeginPopupModal ( title.c_str ( ), NULL, ImGuiWindowFlags_AlwaysAutoResize ) ) {
         /* modál zavřel někdo jiný: jako Cancel */
         s_cw4.del_open = false;
@@ -3420,20 +3733,13 @@ static void cw_delete_modal ( const st_CMT_VIEW *v )
     ImGui::TextWrapped ( "%s", text );
     ImGui::PopTextWrapPos ( );
     cw_record ( "del_text", text, ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), CW_KIND_POPUP, CW_ANCHOR_LEFT, false );
-    /* rytmus mezer: text - čára - tlačítka stejně jako tlačítka - hrana okna */
-    ImGui::Spacing ( );
-    ImGui::Separator ( );
-    ImGui::Spacing ( );
+    /* patička dialogu (DESIGN 5.4): Cancel vlevo, nevratné Delete blocks vpravo červeně; Enter dál patří
+     * výchozímu Cancel (SPEC), proto Delete blocks bez Enteru patičky */
     const char *l_del = _L ( "Delete blocks" );
     const char *l_cancel = _L ( "Cancel" );
-    bool do_delete = ImGui::Button ( l_del );
-    ImGuiID del_id = ImGui::GetItemID ( );
-    {
-        std::string shown ( l_del, ImGui::FindRenderedTextEnd ( l_del ) );
-        cw_record ( "del_confirm", shown.c_str ( ), ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), CW_KIND_POPUP, CW_ANCHOR_LEFT, false );
-    }
-    ImGui::SameLine ( );
-    bool do_cancel = ImGui::Button ( l_cancel );
+    const char *footer[2] = { l_cancel, l_del };
+    ui_dialog_footer_begin ( NULL, footer, 2 );
+    bool do_cancel = ui_dialog_footer_button ( l_cancel, UI_BUTTON_DEFAULT );
     ImGuiID cancel_id = ImGui::GetItemID ( );
     /* výchozí tlačítko je Cancel (SPEC): počáteční fokus navigace */
     ImGui::SetItemDefaultFocus ( );
@@ -3442,14 +3748,23 @@ static void cw_delete_modal ( const st_CMT_VIEW *v )
     {
         std::string shown ( l_cancel, ImGui::FindRenderedTextEnd ( l_cancel ) );
         cw_record ( "del_cancel", shown.c_str ( ), ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), CW_KIND_POPUP, CW_ANCHOR_LEFT, false );
+    }
+    bool do_delete = ui_dialog_footer_button_ex ( l_del, UI_BUTTON_DANGER, false );
+    ImGuiID del_id = ImGui::GetItemID ( );
+    {
+        std::string shown ( l_del, ImGui::FindRenderedTextEnd ( l_del ) );
+        cw_record ( "del_confirm", shown.c_str ( ), ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), CW_KIND_POPUP, CW_ANCHOR_LEFT, false );
+    }
+    ui_dialog_footer_end ( );
 #ifdef MZTEST_HEADLESS
+    {
         ImGuiContext &g = *ImGui::GetCurrentContext ( );
         /* testy: zvýrazněný fokus navigace na Cancel (jméno prvku, text = co má fokus) */
         const char *focus = ( !g.NavCursorVisible ) ? "none" : ( ImGui::GetFocusID ( ) == cancel_id ? "cancel"
                                                                 : ( ImGui::GetFocusID ( ) == del_id ? "delete" : "other" ) );
         cw_record ( "del_focus", focus, ImVec2 ( 0.0f, 0.0f ), ImVec2 ( 0.0f, 0.0f ), CW_KIND_POPUP, CW_ANCHOR_LEFT, false );
-#endif
     }
+#endif
     ( void ) cancel_id;
     /* Escape = Cancel; Enter = Cancel, pokud fokus navigace nestojí na Delete blocks
      * (Enter ze snímku, kdy se modál otevřel, se nepočítá) */
@@ -3476,10 +3791,10 @@ static void cw_delete_modal ( const st_CMT_VIEW *v )
  * souborů postupně na místo pod kurzorem (pod posledním řádkem a nad
  * hlavičkou tabulky na konec, stejně jako ukazuje čára místa vložení; bez
  * pásky do nové pásky s čítačem 0). Nad jinou částí okna Virtual CMT (i nad
- * sbaleným oknem): otevření prvního souboru obvyklým postupem (dotazy na
- * nahrávání a neuložené změny). Žádné přetažení se nezahodí mlčky:
- * víc souborů nad deckem = otevře se první a varování "Only one
- * file can be opened as a tape."; běží-li jiný dotaz automatu pásky nebo je
+ * sbaleným oknem): jeden soubor se otevře obvyklým postupem, více souborů
+ * složí novou pásku ze všech v pořadí od systému (imgui_cmt_tape_open_paths();
+ * oboje s dotazy na nahrávání a neuložené změny). Žádné přetažení se
+ * nezahodí mlčky: běží-li jiný dotaz automatu pásky nebo je
  * nad oknem otevřený popup (modál i obyčejný: kontextové menu řádku, menu
  * Tape, menu sloupců) = varování "Finish the open dialog
  * first.";
@@ -3531,11 +3846,11 @@ static void cw_os_drop_process ( const st_CMT_VIEW *v )
         cmt_view_post ( r, CMT_VIEW_MSG_WARNING );
         return;
     }
-    if ( !imgui_cmt_tape_open_path ( files[0].c_str ( ) ) ) {
+    std::vector<const char *> paths;
+    for ( const std::string &f : files ) paths.push_back ( f.c_str ( ) );
+    if ( !imgui_cmt_tape_open_paths ( paths.data ( ), ( int ) paths.size ( ) ) ) {
         cmt_view_post ( _ ( "Finish the open dialog first." ), CMT_VIEW_MSG_WARNING );
-        return;
     }
-    if ( files.size ( ) > 1 ) cmt_view_post ( _ ( "Only one file can be opened as a tape." ), CMT_VIEW_MSG_WARNING );
 }
 
 /**
@@ -3586,8 +3901,7 @@ static std::vector<std::string> cw_wrap_words ( const std::string &text, float m
 static void cw_draw_empty_state ( const st_CW_METRICS *m, ImVec2 pmin, ImVec2 pmax )
 {
     ImDrawList *dl = ImGui::GetWindowDrawList ( );
-    dl->AddRectFilled ( pmin, pmax, CMT_TOK_PANEL );
-    dl->AddRect ( pmin, pmax, CMT_TOK_BORDER );
+    cw_panel_rect ( dl, pmin, pmax, CMT_TOK_BORDER );
     cw_record ( "empty_area", NULL, pmin, pmax, CW_KIND_OTHER_CONTAINER, CW_ANCHOR_LEFT, false );
     const char *sentences[2] = { _ ( "This tape is empty." ), _ ( "Press Record to save a program from the computer, or open a tape file." ) };
     const char *names[2] = { "empty_1", "empty_2" };
@@ -3666,8 +3980,7 @@ static void cw_draw_drag_label ( const st_CMT_VIEW *v, const st_CW_METRICS *m )
     pmin.y = ImMax ( vp->Pos.y, ImMin ( pmin.y, vmax.y - size.y ) );
     ImVec2 pmax ( pmin.x + size.x, pmin.y + size.y );
     ImDrawList *dl = ImGui::GetForegroundDrawList ( vp );
-    dl->AddRectFilled ( pmin, pmax, CMT_TOK_PANEL );
-    dl->AddRect ( pmin, pmax, CMT_TOK_CONTROL_BORDER );
+    cw_panel_rect ( dl, pmin, pmax, CMT_TOK_CONTROL_BORDER );
     ImVec2 tp ( pmin.x + pad, pmin.y + m->u );
     dl->AddText ( tp, dim ? CMT_TOK_TEXT_DIM : CMT_TOK_TEXT, text.c_str ( ), text.c_str ( ) + text.size ( ) );
 #ifdef MZTEST_HEADLESS
@@ -3971,9 +4284,10 @@ static void cw_props_build ( const st_CMT_VIEW *v, const st_CMT_VIEW_BLOCK *b, s
         {
             out->push_back ( { _ ( "Type" ), b->type_text, CMT_TOK_TEXT } );
             out->push_back ( { _ ( "Size" ), cw_thousands ( ( uint32_t ) b->fsize ) + " B", CMT_TOK_TEXT } );
-            snprintf ( buf, sizeof ( buf ), "%04Xh", ( unsigned ) b->fstrt & 0xFFFFu );
+            /* adresy zápisem 0x (DESIGN 5.4, rozhodnutí 4; dřív 1200h) */
+            snprintf ( buf, sizeof ( buf ), "0x%04X", ( unsigned ) b->fstrt & 0xFFFFu );
             out->push_back ( { _ ( "Load address" ), buf, CMT_TOK_TEXT } );
-            snprintf ( buf, sizeof ( buf ), "%04Xh", ( unsigned ) b->fexec & 0xFFFFu );
+            snprintf ( buf, sizeof ( buf ), "0x%04X", ( unsigned ) b->fexec & 0xFFFFu );
             out->push_back ( { _ ( "Exec address" ), buf, CMT_TOK_TEXT } );
             out->push_back ( { _ ( "Speed" ), ( b->speed_kind == CMT_VIEW_SPEED_NONE ) ? std::string ( _ ( "(set in file)" ) ) : b->speed_text, CMT_TOK_TEXT } );
             if ( b->pulses_us[0] > 0.0 ) {
@@ -4076,8 +4390,7 @@ static void cw_draw_props ( const st_CW_METRICS *m, ImVec2 pos, float width, int
 #ifdef MZTEST_HEADLESS
     s_cw_props_scroll_y = false;
 #endif
-    dl->AddRectFilled ( pos, pmax, CMT_TOK_PANEL );
-    dl->AddRect ( pos, pmax, CMT_TOK_BORDER );
+    cw_panel_rect ( dl, pos, pmax, CMT_TOK_BORDER );
     cw_record ( "props", NULL, pos, pmax, CW_KIND_OTHER_CONTAINER, CW_ANCHOR_LEFT, false );
 
     /* hlavička */
@@ -4092,7 +4405,7 @@ static void cw_draw_props ( const st_CW_METRICS *m, ImVec2 pos, float width, int
         ImGui::Dummy ( ImVec2 ( width, m->F ) );
     }
     cw_record ( "props_header", NULL, ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), CW_KIND_OTHER_CONTAINER, CW_ANCHOR_LEFT, false );
-    if ( hovered ) dl->AddRectFilled ( ImVec2 ( pos.x + 1.0f, pos.y + 1.0f ), ImVec2 ( pmax.x - 1.0f, pos.y + m->F ), CMT_TOK_CONTROL_HOVER );
+    if ( hovered ) cw_panel_hover ( dl, pos, ImVec2 ( pmax.x, ImMin ( pos.y + m->F, pmax.y ) ), pmax.y > pos.y + m->F + 0.5f );
     float ty = pos.y + ImGui::GetStyle ( ).FramePadding.y;
     float ax = pos.x + m->pad;
     if ( expandable ) {
@@ -4153,6 +4466,58 @@ static void cw_draw_props ( const st_CW_METRICS *m, ImVec2 pos, float width, int
     }
     ImGui::EndChild ( );
     ImGui::PopStyleColor ( );
+}
+
+/* deklarace předem; popis u definice (plocha monitoru okna, sdílená s umístěním modálů) */
+static bool cw_modal_area ( const ImGuiWindow *w, ImVec2 *a, ImVec2 *b );
+
+/**
+ * @brief Zvětší okno Full tak, aby se do něj vešly rozbalené vlastnosti celé a tabulka s rozumným počtem řádků (S13, D14-V1).
+ *
+ * Výchozí okno Full počítá se sbalenými vlastnostmi; po rozbalení by
+ * tabulce zbyly CW_TABLE_MIN_ROWS řádky a vlastnostem zbytek s posuvníkem.
+ * Okno proto povyroste o chybějící výšku, jednou pro každé zvýšení potřeby
+ * (rozbalení, více řádků vlastností po výběru jiného bloku, více bloků
+ * pásky): okno, které uživatel potom zmenší, se znovu nezvětšuje, dokud
+ * potřeba nevzroste. Výška nepřesáhne pracovní plochu @p work_h; okno,
+ * které by po zvětšení přesáhlo dolní okraj plochy svého monitoru, se
+ * posune nahoru. Sbalení vrátí výšku, o kterou okno vyrostlo, jen když ji
+ * uživatel mezitím nezměnil; okno, které uživatel zvětšil sám, se nikdy
+ * nezmenšuje (záznam růstu s_cw.props_growth, sdílený s Memory Browserem:
+ * ui_window_growth_note(), ui_window_growth_take_back()). Nová velikost
+ * platí od příštího snímku (ImGui::SetWindowSize()).
+ *
+ * @param win Okno Virtual CMT (právě kreslené, nesbalené).
+ * @param need Potřebná výška oblasti tabulky a vlastností v px; 0 = vlastnosti sbalené.
+ *        Rozbalené vlastnosti bez obsahu (více vybraných bloků, bez pásky) funkci nevolají.
+ * @param avail Výška, kterou oblast v tomto snímku má (px).
+ * @param work_h Výška pracovní plochy (strop výšky okna, cw_work_size()).
+ * @pre UI vlákno, mezi Begin() a End() okna @p win v rozvržení Full.
+ * @post s_cw.props_need == @p need.
+ */
+static void cw_props_fit_window ( ImGuiWindow *win, float need, float avail, float work_h )
+{
+    const ImVec2 ws = win->SizeFull;
+    if ( need <= 0.0f ) {
+        /* sbaleno: vrátit jen výšku, kterou okno získalo samo a uživatel ji nezměnil */
+        const float h = ui_window_growth_take_back ( &s_cw.props_growth, ws.y, 0.0f );
+        if ( s_cw.props_need > 0.0f && h < ws.y ) ImGui::SetWindowSize ( win, ImVec2 ( ws.x, h ) );
+        s_cw.props_need = 0.0f;
+        ui_window_growth_forget ( &s_cw.props_growth );
+        return;
+    }
+    if ( need > s_cw.props_need + 0.5f && avail < need ) {
+        const float target = ImMin ( ws.y + ceilf ( need - avail ), ImMax ( work_h, ws.y ) );
+        if ( target > ws.y + 0.5f ) {
+            ui_window_growth_note ( &s_cw.props_growth, ws.y, target );
+            ImGui::SetWindowSize ( win, ImVec2 ( ws.x, target ) );
+            /* zvětšené okno nesmí pod dolní okraj plochy monitoru: posunout nahoru */
+            ImVec2 a, b;
+            if ( cw_modal_area ( win, &a, &b ) && win->Pos.y + target > b.y )
+                ImGui::SetWindowPos ( win, ImVec2 ( win->Pos.x, ImMax ( a.y, b.y - target ) ) );
+        }
+    }
+    s_cw.props_need = need;
 }
 
 /**
@@ -4247,7 +4612,7 @@ static float cw_title_avail_w ( void )
     return w->Size.x - 2.0f * ( st.FramePadding.x + ImGui::GetFontSize ( ) + 2.0f * st.ItemInnerSpacing.x );
 }
 
-/** @brief Mezera nulové šířky (U+200B v UTF-8); písmo aplikace DroidSans ji má s nulovým posunem. */
+/** @brief Mezera nulové šířky (U+200B v UTF-8); základní písmo aplikace (Inter) ji má s nulovým posunem. */
 #define CW_ZERO_WIDTH_SPACE "\xE2\x80\x8B"
 
 /**
@@ -4258,8 +4623,10 @@ static float cw_title_avail_w ( void )
  * hvězdičky Modified). Za každým '#' (i posledním před ###virtual_cmt)
  * následuje U+200B, takže viditelná část žádné "##" nemá, ID je jen
  * koncové ###virtual_cmt a titulek vypadá stejně.
- * Písmo DroidSans.ttf má pro U+200B glyf s nulovým posunem (cmap uni200B,
- * hmtx 0); jiné písmo bez tohoto glyfu by ukázalo náhradní znak.
+ * Písmo Inter-Regular.ttf má pro U+200B glyf s nulovým posunem (cmap, hmtx 0;
+ * stejně záložní DroidSans.ttf); jiné písmo bez tohoto glyfu by ukázalo
+ * náhradní znak. JetBrains Mono má tento glyf se šířkou znaku, titulek se
+ * jím nekreslí.
  *
  * @param text Viditelná část titulku (UTF-8). @return Text bez dvou '#' za sebou.
  */
@@ -4304,9 +4671,32 @@ static std::string cw_title ( const st_CMT_VIEW *v, float avail_w )
     return t;
 }
 
-/** @brief Převezme hodnoty z INI (rozvržení) při prvním vykreslení. */
+/**
+ * @brief Převezme hodnoty z INI (rozvržení, velikosti) při prvním vykreslení.
+ *
+ * Velikosti z dřívějších klíčů ve skutečných px (cfg_px_w / cfg_px_h) převede
+ * současným měřítkem UI na logické px, jen když nové klíče (logické px)
+ * chybějí; dřívější klíče pak vynuluje (příští uložení je zapíše jako 0).
+ * Převod je přesný, když se měřítko od uložení nezměnilo (V284).
+ *
+ * @pre Uvnitř snímku ImGui (měřítko UI je platné).
+ */
 static void cw_apply_cfg ( void )
 {
+    /* převod dřívějších velikostí ve skutečných px nezávisle na rozvržení (to smí převzít už set_layout()) */
+    bool converted = false;
+    const float scale = ImMax ( ui_scale_get ( ), 0.01f );
+    for ( int i = 0; i < CMT_WINDOW_LAYOUT_COUNT; i++ ) {
+        if ( !s_cw.cfg_px_w[i] && !s_cw.cfg_px_h[i] ) continue;
+        if ( !s_cw.cfg_w[i] && !s_cw.cfg_h[i] && s_cw.cfg_px_w[i] && s_cw.cfg_px_h[i] ) {
+            s_cw.cfg_w[i] = ( unsigned ) ImMin ( ( float ) s_cw.cfg_px_w[i] / scale + 0.5f, ( float ) CW_CFG_SIZE_MAX );
+            s_cw.cfg_h[i] = ( unsigned ) ImMin ( ( float ) s_cw.cfg_px_h[i] / scale + 0.5f, ( float ) CW_CFG_SIZE_MAX );
+            converted = true;
+        }
+        s_cw.cfg_px_w[i] = 0;
+        s_cw.cfg_px_h[i] = 0;
+    }
+    if ( converted ) s_cw.apply_size = true;
     if ( s_cw.cfg_applied ) return;
     s_cw.cfg_applied = true;
     s_cw.layout = ( s_cw.cfg_layout == 1u ) ? CMT_WINDOW_LAYOUT_FULL : CMT_WINDOW_LAYOUT_COMPACT;
@@ -4411,56 +4801,40 @@ static void cw_view_menu ( void )
 }
 
 /**
- * @brief Přepínač Echo v liště menu okna, zarovnaný k pravému okraji decku.
+ * @brief Stavový řádek okna (sdílený ui_statusline_state(), dávka 14): stav decku s kontrolkou, poslední zpráva, poloha a rychlost.
  *
- * Malé zaškrtávátko echa kazety (st_CMT_VIEW::echo, cmt_echo_set()): totéž
- * co položka CMT Options > Echo hlavního menu. Kreslí se vlastní: čtvereček
- * o něco menší než výška písma s okrajem (token border, pod myší
- * zvýrazněný), zapnutý vyplněný barvou segment-on se zatržítkem, za ním
- * popisek v barvě textu menu; celek je svisle na střed lišty a jeho pravý
- * okraj lícuje s pravým okrajem panelu decku. Standardní Checkbox() by
- * zabral celou výšku lišty a neměl okraj. Mění jen příznak jádra (zvuk),
- * proto je povolený vždy, i bez pásky a při záznamu vstupů. Bez navigace
- * klávesnicí jako tlačítka decku (D-G4-1).
+ * Vlevo kontrolka a stav (cw_status(); kontrolka patří stavu přehrávání, ne
+ * závažnosti zprávy), za svislou linkou poslední zpráva kopie
+ * (st_CMT_VIEW::message): ztlumeně, varování jantarově, chyba červeně;
+ * zkrácená tak, aby zůstalo vidět jméno souboru z cesty
+ * (cw_ellipsize_message()), celá v bublině. Vpravo "Block n / m | čas |
+ * rychlost" (cw_status_right(); čas je údaj velkého počítadla). Řádek leží
+ * u spodního okraje obsahu okna a v obou rozvrženích je stejný.
  *
- * @param v Kopie.
- * @pre Uvnitř BeginMenuBar(), po položkách menu.
+ * @param v Kopie. @param x0 Levý okraj obsahu okna. @param y Horní okraj řádku (linka).
+ * @pre Uvnitř okna; pod @p y zbývá cw_status_h().
  */
-static void cw_menu_bar_echo ( const st_CMT_VIEW *v )
+static void cw_draw_status ( const st_CMT_VIEW *v, float x0, float y )
 {
-    const ImGuiStyle &st = ImGui::GetStyle ( );
-    ImGuiWindow *win = ImGui::GetCurrentWindow ( );
-    const char *label = _ ( "Echo" );
-    float fs = ImGui::GetFontSize ( );
-    float box = floorf ( fs * 0.8f );
-    float gap = floorf ( fs * 0.35f );
-    float text_w = ImGui::CalcTextSize ( label ).x;
-    float w = box + gap + text_w;
-    ImRect bar = win->MenuBarRect ( );
-    /* pravý okraj jako panel decku (pracovní oblast okna); nikdy přes položky menu */
-    float x = win->WorkRect.Max.x - w;
-    x = ImMax ( x, ImGui::GetCursorScreenPos ( ).x + st.ItemSpacing.x );
-    ImVec2 pos ( floorf ( x ), bar.Min.y );
-    ImGui::SetCursorScreenPos ( pos );
-    ImGui::PushItemFlag ( ImGuiItemFlags_NoNav, true );
-    bool pressed = ImGui::InvisibleButton ( "##cw_echo", ImVec2 ( w, bar.GetHeight ( ) ), ImGuiButtonFlags_NoNavFocus );
-    ImGui::PopItemFlag ( );
-    bool hovered = ImGui::IsItemHovered ( );
-    cw_tooltip ( _ ( "Play the tape signal through the speaker" ), NULL, NULL );
-    cw_record ( "btn_echo", label, ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), CW_KIND_POPUP, CW_ANCHOR_RIGHT, false );
-
-    ImDrawList *dl = ImGui::GetWindowDrawList ( );
-    float cy = floorf ( ( bar.Min.y + bar.Max.y ) * 0.5f );
-    ImVec2 bmin ( pos.x, cy - floorf ( box * 0.5f ) );
-    ImVec2 bmax ( bmin.x + box, bmin.y + box );
-    dl->AddRectFilled ( bmin, bmax, v->echo ? CMT_TOK_SEGMENT_ON : CMT_TOK_PANEL );
-    dl->AddRect ( bmin, bmax, hovered ? CMT_TOK_TEXT_DIM : CMT_TOK_BORDER );
-    if ( v->echo ) {
-        float padc = ImMax ( 1.0f, floorf ( box / 5.0f ) );
-        ImGui::RenderCheckMark ( dl, ImVec2 ( bmin.x + padc, bmin.y + padc ), CMT_TOK_TEXT, box - 2.0f * padc );
-    }
-    dl->AddText ( ImVec2 ( bmax.x + gap, cy - floorf ( fs * 0.5f ) ), hovered ? CMT_TOK_TEXT : CMT_TOK_TEXT_DIM, label );
-    if ( pressed ) cmt_echo_set ( v->echo ? 0 : 1 );
+    en_UI_STATUS led = UI_STATUS_IDLE;
+    const char *state = cw_status_text ( cw_status ( v ), &led );
+    const std::string right = cw_status_right ( v, s_cw.show_remaining );
+    ImGui::SetCursorScreenPos ( ImVec2 ( x0, y ) );
+    /* zprávu zkracuje okno samo (cesta uprostřed), písmem stavového řádku */
+    bool elided = false;
+    ImGui::PushFont ( NULL, UI_FONT_SMALL );
+    const std::string msg = cw_ellipsize_message ( v->message, ui_statusline_state_message_width ( state, right.c_str ( ) ), &elided );
+    ImGui::PopFont ( );
+    const en_UI_STATUS tone = v->message_is_error ? UI_STATUS_ERROR : ( v->message_is_warning ? UI_STATUS_WARN : UI_STATUS_IDLE );
+    ui_statusline_state ( led, state, msg.c_str ( ), elided ? v->message.c_str ( ) : NULL, tone, right.c_str ( ) );
+    ImVec4 r_led, r_state, r_msg;
+    ui_statusline_state_rects ( &r_led, &r_state, &r_msg );
+    const ImVec4 r_right = ui_statusline_right_rect ( );
+    cw_record ( "status_dot", NULL, ImVec2 ( r_led.x, r_led.y ), ImVec2 ( r_led.z, r_led.w ), CW_KIND_OTHER, CW_ANCHOR_LEFT, false );
+    cw_record ( "status_text", state, ImVec2 ( r_state.x, r_state.y ), ImVec2 ( r_state.z, r_state.w ), CW_KIND_OTHER, CW_ANCHOR_LEFT, false );
+    cw_record ( "message", msg.c_str ( ), ImVec2 ( r_msg.x, r_msg.y ), ImVec2 ( r_msg.z, r_msg.w ), CW_KIND_OTHER, CW_ANCHOR_LEFT, false );
+    cw_record ( "status_right", right.c_str ( ), ImVec2 ( r_right.x, r_right.y ), ImVec2 ( r_right.z, r_right.w ), CW_KIND_OTHER, CW_ANCHOR_RIGHT,
+                false );
 }
 
 void imgui_cmt_window_draw ( st_CMT_VIEW *v, bool *p_open )
@@ -4558,8 +4932,10 @@ void imgui_cmt_window_draw ( st_CMT_VIEW *v, bool *p_open )
     auto_layout_first_use_portrait ( CW_WINDOW_ID, def.x, def.y );
     if ( s_cw.apply_size ) {
         /* výchozí i pamatovaná velikost nejvýš pracovní plocha (malá obrazovka), aspoň minimum */
+        /* pamatovaná velikost je v logických px (V284): na skutečné px měřítkem UI */
+        const float ui_s = ui_scale_get ( );
         ImVec2 sz = ( s_cw.cfg_w[layout] && s_cw.cfg_h[layout] )
-            ? ImVec2 ( ( float ) s_cw.cfg_w[layout], ( float ) s_cw.cfg_h[layout] ) : def;
+            ? ImVec2 ( floorf ( ( float ) s_cw.cfg_w[layout] * ui_s + 0.5f ), floorf ( ( float ) s_cw.cfg_h[layout] * ui_s + 0.5f ) ) : def;
         sz = ImVec2 ( ImMin ( sz.x, ImMax ( work.x, min_size.x ) ), ImMin ( sz.y, ImMax ( work.y, min_size.y ) ) );
         ImGui::SetNextWindowSize ( ImVec2 ( ImMax ( sz.x, min_size.x ), ImMax ( sz.y, min_size.y ) ), ImGuiCond_Always );
         s_cw.apply_size = false;
@@ -4574,16 +4950,23 @@ void imgui_cmt_window_draw ( st_CMT_VIEW *v, bool *p_open )
 
     ImGui::PushStyleColor ( ImGuiCol_WindowBg, CMT_TOK_BG );
     ImGui::PushStyleColor ( ImGuiCol_MenuBarBg, CMT_TOK_BG );
-    bool visible = ImGui::Begin ( title.c_str ( ), p_open, ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse );
+    /* rám uikit (krok 13c, rozhodnutí 2): stabilní ID, globální zkratky při fokusu (ui_window_end()), Esc;
+     * velikost, strop a umístění počítá okno samo z metrik písma (self_sized); titulek už končí "###virtual_cmt" */
+    st_UI_WINDOW_SPEC spec = { title.c_str ( ), "virtual_cmt" /* = CW_WINDOW_ID bez "###" */, 0.0f, 0.0f, 0.0f, 0.0f,
+                               ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse,
+                               UI_WINDOW_PLACE_NONE, UI_WINDOW_KIND_TOOL, true };
+    bool visible = ui_window_begin ( &spec, p_open );
     ImGui::PopStyleColor ( 2 );
     if ( !visible ) {
-        /* sbalené okno: zprávy jdou modálně (cmt_view_post()); Alt+C ho zavře i tak
-         * (fokus má okno, globální zkratky hlavního okna neběží) */
+        /* sbalené okno: zprávy jdou modálně (cmt_view_post()); Alt+C ho zavře i tak a klávesu zamkne,
+         * aby ji globální zkratka (ui_window_end()) okno hned znovu neotevřela */
         if ( !s_cw_opened_this_frame
              && ImGui::IsWindowFocused ( ImGuiFocusedFlags_RootAndChildWindows )
              && !ImGui::IsPopupOpen ( "", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel )
-             && ImGui::IsKeyChordPressed ( ImGuiMod_Alt | ImGuiKey_C ) )
+             && ImGui::IsKeyChordPressed ( ImGuiMod_Alt | ImGuiKey_C ) ) {
             *p_open = false;
+            ui_window_key_consume ( ImGuiKey_C );
+        }
         /* soubor přetažený nad sbalené okno: otevření jako nad deckem, ne tiché zahození */
         cw_os_drop_process ( v );
         /* obsah se v tomto snímku nekreslí: modály okna (analýza, informace, převod) se nezavírají jako Cancel,
@@ -4594,50 +4977,45 @@ void imgui_cmt_window_draw ( st_CMT_VIEW *v, bool *p_open )
         modal = cmt_convert_dialog_skip_frame ( ) || modal;
         modal = modal || s_cw4.del_open;
         if ( modal && ImGui::IsWindowCollapsed ( ) ) s_cw_expand_for_modal = true;
-        ImGui::End ( );
+        ui_window_end ( );
         return;
     }
+    /* Esc rámu (rozhodnutí 2, dřív okno Esc záměrně nezavíralo, V286): ne při psaní do pole, při tažení
+     * řádku (aktivní prvek), pod nabídkou, výběrem ani modálem; posuzuje se před kreslením prvků */
+    const bool esc_close = ui_window_escape_pressed ( ) && !cw_row_dragging ( );
     /* křížek v titulku nastaví *p_open = false už v Begin(): okno se zavírá, ne zobrazuje */
     if ( *p_open ) cmt_view_window_mark_shown ( );
     else cmt_view_window_mark_hidden ( );
-    /* vlastník šipek pro Alt+Up / Alt+Down (stabilní ID v kontextu okna) */
+    /* vlastník kláves pro Alt+Up / Alt+Down a Ctrl+Home / PageUp / PageDown (stabilní ID v kontextu okna) */
     s_cw4.keys_owner = ImGui::GetID ( "##cw_move_keys" );
 
-    /* pamatovaná velikost rozvržení (před případným přepnutím v tomto snímku) */
+    /* pamatovaná velikost rozvržení (před případným přepnutím v tomto snímku) v logických px (V284) */
     if ( !ImGui::IsWindowCollapsed ( ) ) {
         ImVec2 ws = ImGui::GetWindowSize ( );
-        s_cw.cfg_w[layout] = ( unsigned ) ImMin ( ws.x + 0.5f, ( float ) CW_CFG_SIZE_MAX );
-        s_cw.cfg_h[layout] = ( unsigned ) ImMin ( ws.y + 0.5f, ( float ) CW_CFG_SIZE_MAX );
+        const float ui_s = ImMax ( ui_scale_get ( ), 0.01f );
+        s_cw.cfg_w[layout] = ( unsigned ) ImMin ( ws.x / ui_s + 0.5f, ( float ) CW_CFG_SIZE_MAX );
+        s_cw.cfg_h[layout] = ( unsigned ) ImMin ( ws.y / ui_s + 0.5f, ( float ) CW_CFG_SIZE_MAX );
     }
 
-    /* tokeny jen uvnitř okna */
-    ImGui::PushStyleColor ( ImGuiCol_Text, CMT_TOK_TEXT );
+    /* Styl okna (S12 Z4): zaoblení a okraje prvků okno nepřepisuje, platí sdílené hodnoty stylu
+     * (dřív FrameBorderSize 1, FrameRounding 0, ChildRounding 0). Barvy shodné s tématem (text, plocha
+     * a hover tlačítek a polí, okraj, popup, oddělovač) se nevkládají. Zůstává sedm rolí, které má okno
+     * kazety jiné než téma: vedlejší text místo zakázaného (TextDisabled() tu značí vedlejší údaj, ne
+     * zákaz), stisk prvku, výběr a hover řádků a položek nabídek a plocha vnořených panelů. */
     ImGui::PushStyleColor ( ImGuiCol_TextDisabled, CMT_TOK_TEXT_DIM );
-    ImGui::PushStyleColor ( ImGuiCol_Button, CMT_TOK_CONTROL );
-    ImGui::PushStyleColor ( ImGuiCol_ButtonHovered, CMT_TOK_CONTROL_HOVER );
     ImGui::PushStyleColor ( ImGuiCol_ButtonActive, CMT_TOK_CONTROL_ACTIVE );
-    ImGui::PushStyleColor ( ImGuiCol_FrameBg, CMT_TOK_CONTROL );
-    ImGui::PushStyleColor ( ImGuiCol_FrameBgHovered, CMT_TOK_CONTROL_HOVER );
     ImGui::PushStyleColor ( ImGuiCol_FrameBgActive, CMT_TOK_CONTROL_ACTIVE );
-    ImGui::PushStyleColor ( ImGuiCol_Border, CMT_TOK_CONTROL_BORDER );
-    ImGui::PushStyleColor ( ImGuiCol_PopupBg, CMT_TOK_PANEL );
     ImGui::PushStyleColor ( ImGuiCol_Header, CMT_TOK_SEGMENT_ON );
     ImGui::PushStyleColor ( ImGuiCol_HeaderHovered, CMT_TOK_CONTROL_HOVER );
     ImGui::PushStyleColor ( ImGuiCol_HeaderActive, CMT_TOK_CONTROL_ACTIVE );
     ImGui::PushStyleColor ( ImGuiCol_ChildBg, CMT_TOK_PANEL );
-    ImGui::PushStyleColor ( ImGuiCol_Separator, CMT_TOK_BORDER );
-    const int n_colors = 15;
-    ImGui::PushStyleVar ( ImGuiStyleVar_FrameBorderSize, 1.0f );
-    ImGui::PushStyleVar ( ImGuiStyleVar_FrameRounding, 0.0f );
-    ImGui::PushStyleVar ( ImGuiStyleVar_ChildRounding, 0.0f );
-    const int n_vars = 3;
+    const int n_colors = 7;
 
     st_CW_ACTIONS act;
     cw_actions ( v, &act );
     if ( ImGui::BeginMenuBar ( ) ) {
         cw_tape_menu ( v, &act );
         cw_view_menu ( );
-        cw_menu_bar_echo ( v );
         ImGui::EndMenuBar ( );
     }
 
@@ -4645,6 +5023,9 @@ void imgui_cmt_window_draw ( st_CMT_VIEW *v, bool *p_open )
 #ifdef MZTEST_HEADLESS
     s_cw_inner_min = win->InnerRect.Min;
     s_cw_inner_max = win->InnerRect.Max;
+    s_cw_style_fr = ImGui::GetStyle ( ).FrameRounding;
+    s_cw_style_fb = ImGui::GetStyle ( ).FrameBorderSize;
+    s_cw_style_cr = ImGui::GetStyle ( ).ChildRounding;
 #endif
     ImVec2 o = ImGui::GetCursorScreenPos ( );
     float cw = ImGui::GetContentRegionAvail ( ).x;
@@ -4656,8 +5037,7 @@ void imgui_cmt_window_draw ( st_CMT_VIEW *v, bool *p_open )
     ImDrawList *dl = ImGui::GetWindowDrawList ( );
     ImVec2 dmin = o;
     ImVec2 dmax ( o.x + cw, o.y + m.deck_h );
-    dl->AddRectFilled ( dmin, dmax, CMT_TOK_PANEL );
-    dl->AddRect ( dmin, dmax, CMT_TOK_BORDER );
+    cw_panel_rect ( dl, dmin, dmax, CMT_TOK_BORDER );
     cw_record ( "deck", NULL, dmin, dmax, CW_KIND_CONTAINER, CW_ANCHOR_LEFT, false );
 
     float x0 = o.x + m.pad;
@@ -4677,14 +5057,15 @@ void imgui_cmt_window_draw ( st_CMT_VIEW *v, bool *p_open )
     y += m.pad;
     cw_row_speed_mode ( v, &m, x0, x1, y );
 
-    /* řádek zpráv dole: poslední zpráva ztlumeně, chyba v barvě error (K18) */
-    float my = wbottom - m.Lh;
-    float line_y = my - m.gap - 1.0f;
+    /* stavový řádek dole (dávka 14): stav decku, poslední zpráva (chyba v barvě error, K18), poloha a rychlost */
+    float line_y = wbottom - cw_status_h ( );
     if ( layout == CMT_WINDOW_LAYOUT_FULL ) {
         /* Tabulka nahoře, vlastnosti u řádku zpráv; obě jen v celých řádcích:
          * vlastnosti dostanou všechny své řádky, pokud tabulce zbude aspoň
          * CW_TABLE_MIN_ROWS řádků, jinak jen tolik celých řádků, kolik se vejde
-         * (obsah se posouvá); tabulka zbytek v celých řádcích. Zbylé pixely
+         * (obsah se posouvá; nastává jen v okně, které uživatel zmenšil, a na
+         * malé pracovní ploše, jinak okno při rozbalení povyroste,
+         * cw_props_fit_window()); tabulka zbytek v celých řádcích. Zbylé pixely
          * (méně než řádek) zůstanou jako mezera mezi tabulkou a vlastnostmi. */
         float top = dmax.y + m.gap;
         float bottom = line_y - m.gap;
@@ -4704,6 +5085,15 @@ void imgui_cmt_window_draw ( st_CMT_VIEW *v, bool *p_open )
         float rh = cw_row_h ( &m );
         float avail = bottom - top - m.gap;
         int prows = ( s_cw.props_open && !props.empty ( ) ) ? pl.rows : 0;
+        /* rozbalené vlastnosti celé a tabulka s řádky podle počtu bloků (3 až CW_TABLE_PROPS_ROWS):
+         * nevejde-li se to, okno od příštího snímku povyroste (S13); tento snímek ještě rozdělí, co má */
+        if ( !s_cw.props_open ) {
+            cw_props_fit_window ( win, 0.0f, avail, work.y );
+        } else if ( prows > 0 ) {
+            const int blocks = v->block_count + ( ( v->state == CMT_VIEW_STATE_RECORD ) ? 1 : 0 );
+            const int keep = ImClamp ( blocks, CW_TABLE_MIN_ROWS, CW_TABLE_PROPS_ROWS );
+            cw_props_fit_window ( win, cw_table_frame_h ( &m, keep ) + cw_props_frame_h ( &m, prows ), avail, work.y );
+        } /* rozbalené bez obsahu (více vybraných bloků, bez pásky): velikost okna se nemění */
         int table_rows = ( int ) floorf ( ( avail - cw_props_frame_h ( &m, prows ) - cw_table_frame_h ( &m, 0 ) ) / rh );
         if ( table_rows < CW_TABLE_MIN_ROWS && prows > 0 ) {
             /* vlastnosti ustoupí tabulce: jen celé řádky, které se vejdou (i žádný = jen hlavička) */
@@ -4727,20 +5117,7 @@ void imgui_cmt_window_draw ( st_CMT_VIEW *v, bool *p_open )
             cw_draw_props ( &m, ImVec2 ( o.x, top + avail + m.gap - props_h ), cw, prows, props, &pl, ptitle, psub, s_cw4.sel.Size <= 1 );
         }
     }
-    cw_hline ( o.x, o.x + cw, line_y );
-    {
-        bool elided = false;
-        /* cesta ve zprávě: elipsa uprostřed adresáře, jméno souboru zůstane vidět */
-        /* vpravo dole je úchyt změny velikosti okna (ImGui: asi 1,1 x výška písma) */
-        float msg_w = cw - m.pad - ImMax ( m.pad, ImGui::GetFontSize ( ) * 1.1f );
-        std::string msg = cw_ellipsize_message ( v->message, msg_w, &elided );
-        ImGui::SetCursorScreenPos ( ImVec2 ( o.x + m.pad, my ) );
-        ImGui::PushStyleColor ( ImGuiCol_Text, v->message_is_error ? CMT_TOK_ERROR : ( v->message_is_warning ? CMT_TOK_WARN : CMT_TOK_TEXT_DIM ) );
-        ImGui::TextUnformatted ( msg.c_str ( ), msg.c_str ( ) + msg.size ( ) );
-        ImGui::PopStyleColor ( );
-        if ( elided ) cw_tooltip ( v->message.c_str ( ), NULL, NULL );
-        cw_record ( "message", msg.c_str ( ), ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), CW_KIND_OTHER, CW_ANCHOR_LEFT, false );
-    }
+    cw_draw_status ( v, o.x, line_y );
 
     /* potvrzení mazání neuložených bloků a soubor přetažený z OS (geometrie tabulky z tohoto snímku) */
     cw_delete_modal ( v );
@@ -4764,12 +5141,15 @@ void imgui_cmt_window_draw ( st_CMT_VIEW *v, bool *p_open )
 
     /* zkratky s Ctrl při fokusu okna (stejné akce a zákazy jako tlačítka) */
     cw_shortcuts ( v, &act, p_open );
-    /* Alt+C v tomto snímku: výsledky zpracované po kreslení oken jdou podle pravidel skrytého okna */
+    /* Esc zavře okno jako křížek */
+    if ( esc_close ) *p_open = false;
+    /* Alt+C nebo Esc v tomto snímku: výsledky zpracované po kreslení oken jdou podle pravidel skrytého okna */
     if ( !*p_open ) cmt_view_window_mark_hidden ( );
 
-    ImGui::PopStyleVar ( n_vars );
     ImGui::PopStyleColor ( n_colors );
-    ImGui::End ( );
+    /* globální zkratky emulátoru při fokusu okna; vlastní zkratky okna (Alt+C, Alt+šipky v tabulce)
+     * klávesu zamkly (ui_window_key_consume()) a mají přednost */
+    ui_window_end ( );
 #ifdef MZTEST_HEADLESS
     s_cw_items_done = s_cw_items;
 #endif
@@ -4790,31 +5170,38 @@ void imgui_cmt_window ( bool *p_open )
     imgui_cmt_window_draw ( &s_view, p_open );
 }
 
-void imgui_cmt_window_modal_next_pos ( void )
+/** @brief Kolik snímků po otevření drží imgui_cmt_window_modal_next_pos() modál na středu okna kazety (IMGUI_CMT_MODAL_PLACE_FRAMES). */
+#define CW_MODAL_PLACE_FRAMES IMGUI_CMT_MODAL_PLACE_FRAMES
+
+/**
+ * @brief Stáří otevřeného popupu ve snímcích.
+ * @param pw Okno popupu z minulých snímků (NULL = ještě nevzniklo).
+ * @return 0 = popup se otevírá v tomto snímku (minulý snímek se nekreslil);
+ *         jinak počet snímků od otevření (ImGuiPopupData::OpenFrameCount);
+ *         INT_MAX = okno se kreslilo, ale popup už otevřený není.
+ */
+static int cw_popup_age ( const ImGuiWindow *pw )
 {
-    ImGuiWindow *w = ImGui::FindWindowByName ( CW_WINDOW_ID );
-    /* okno se v tomto ani minulém snímku nekreslilo (zavřené): výchozí poloha ImGui (střed hlavního viewportu) */
-    if ( !w || !( w->Active || w->WasActive ) ) return;
-    ImVec2 c ( w->Pos.x + w->Size.x * 0.5f, w->Pos.y + w->Size.y * 0.5f );
-    /* jen poloha: viewport si ImGui zvolí sám (modál větší než vytažené okno kazety dostane vlastní
-     * okno OS a jde přetáhnout kamkoli; připnutí k viewportu okna kazety ho v něm věznilo) */
-    ImGui::SetNextWindowPos ( c, ImGuiCond_Appearing, ImVec2 ( 0.5f, 0.5f ) );
+    if ( !pw || !pw->WasActive ) return 0;
+    const ImGuiContext &g = *GImGui;
+    for ( const ImGuiPopupData &d : g.OpenPopupStack )
+        if ( d.Window == pw ) return g.FrameCount - d.OpenFrameCount;
+    return INT_MAX;
 }
 
 /**
- * @brief Plocha, do které se má vejít modál okna kazety: pracovní plocha monitoru okna, jinak jeho viewportu.
+ * @brief Plocha, do které se má vejít modál: pracovní plocha monitoru viewportu, jinak viewportu samotného.
  *
  * S okny mimo hlavní okno (ImGuiConfigFlags_ViewportsEnable) je to pracovní
- * plocha monitoru, na kterém je viewport okna kazety (okno vytažené jako
- * samostatné okno OS má viewport jen velký jako ono samo); bez nich
- * pracovní plocha viewportu.
+ * plocha monitoru, na kterém viewport leží (okno vytažené jako samostatné
+ * okno OS má viewport jen velký jako ono samo); bez nich pracovní plocha
+ * viewportu.
  *
- * @param w Okno Virtual CMT. @param[out] a Levý horní roh. @param[out] b Pravý dolní roh.
+ * @param vp Viewport (NULL = plocha neznámá). @param[out] a Levý horní roh. @param[out] b Pravý dolní roh.
  * @return true = plocha známá.
  */
-static bool cw_modal_area ( const ImGuiWindow *w, ImVec2 *a, ImVec2 *b )
+static bool cw_viewport_area ( const ImGuiViewportP *vp, ImVec2 *a, ImVec2 *b )
 {
-    ImGuiViewportP *vp = ( ImGuiViewportP * ) ImGui::FindViewportByID ( w->ViewportId );
     if ( !vp ) return false;
     *a = vp->WorkPos;
     *b = ImVec2 ( vp->WorkPos.x + vp->WorkSize.x, vp->WorkPos.y + vp->WorkSize.y );
@@ -4826,6 +5213,106 @@ static bool cw_modal_area ( const ImGuiWindow *w, ImVec2 *a, ImVec2 *b )
         *b = ImVec2 ( mon.WorkPos.x + mon.WorkSize.x, mon.WorkPos.y + mon.WorkSize.y );
     }
     return true;
+}
+
+/**
+ * @brief Plocha, do které se má vejít modál okna kazety: pracovní plocha monitoru okna, jinak jeho viewportu.
+ * @param w Okno Virtual CMT. @param[out] a Levý horní roh. @param[out] b Pravý dolní roh.
+ * @return true = plocha známá (cw_viewport_area()).
+ */
+static bool cw_modal_area ( const ImGuiWindow *w, ImVec2 *a, ImVec2 *b )
+{
+    return cw_viewport_area ( ( ImGuiViewportP * ) ImGui::FindViewportByID ( w->ViewportId ), a, b );
+}
+
+/**
+ * @brief Nastaví příštímu modálu polohu se středem v bodě @p c, celý uvnitř pracovní plochy viewportu @p vp.
+ *
+ * Bez známé velikosti (x <= 0) jen střed s pivotem 0,5 (ImGui ho uplatní,
+ * až velikost spočítá). Viewport se nepřipíná: modál jde přetáhnout kamkoli.
+ *
+ * @param c Střed v souřadnicích ImGui. @param vp Viewport, podle jehož monitoru se omezuje (NULL = bez omezení).
+ * @param size Velikost modálu. @param cond Podmínka ImGui.
+ * @pre UI vlákno, před BeginPopupModal().
+ */
+static void cw_modal_place ( ImVec2 c, const ImGuiViewportP *vp, ImVec2 size, ImGuiCond cond )
+{
+    if ( size.x <= 0.0f || size.y <= 0.0f ) {
+        ImGui::SetNextWindowPos ( c, cond, ImVec2 ( 0.5f, 0.5f ) );
+        return;
+    }
+    ImVec2 p ( floorf ( c.x - size.x * 0.5f ), floorf ( c.y - size.y * 0.5f ) );
+    /* celý modál v pracovní ploše monitoru (nebo viewportu): velký dialog u okraje obrazovky */
+    ImVec2 a, b;
+    if ( cw_viewport_area ( vp, &a, &b ) ) {
+        p.x = ImMax ( a.x, ImMin ( p.x, b.x - size.x ) );
+        p.y = ImMax ( a.y, ImMin ( p.y, b.y - size.y ) );
+    }
+    ImGui::SetNextWindowPos ( p, cond );
+}
+
+/**
+ * @brief Nastaví příštímu modálu kazety rodiče okna systému: okno systému okna Virtual CMT, bez okna kazety výchozí.
+ *
+ * Modál, který se kreslí mimo Begin / End okna kazety (MZF Size Warning,
+ * Unsaved tape changes, Recording in progress volá main_window.cpp na
+ * nejvyšší úrovni), by s okny systému dostal výchozího rodiče
+ * (ConfigViewportsNoDefaultParent = true: žádného, jinak hlavní okno).
+ * Okno kazety ve vlastním okně systému a modál pak byly dvě nezávislá okna
+ * a aktivace okna kazety (klik na titulek) modál překryla (S11 Z1, zkouška
+ * 13-0 edge). Rodič viewportu z ImGuiWindowClass::ParentViewportId udělá
+ * backend SDL3 rodičem okna systému (SDL_SetWindowParent()) a modál leží
+ * nad oknem kazety, stejně jako modály, které okno kazety kreslí ve svém
+ * Begin / End (rodič z okna v zásobníku). Poloha ani viewport se
+ * nevnucují: modál dál smí ven z okna kazety. Třída okna v ImGui přetrvává
+ * mezi snímky, proto se nastavuje každý snímek, bez okna kazety výchozí
+ * (ParentViewportId = -1).
+ *
+ * @param host Okno Virtual CMT kreslené v tomto nebo minulém snímku; NULL = okno kazety se nekreslí.
+ * @pre UI vlákno, před BeginPopupModal() modálu kazety (spotřebuje ho další Begin*()).
+ */
+static void cw_modal_parent ( const ImGuiWindow *host )
+{
+    ImGuiWindowClass wc;
+    if ( host ) wc.ParentViewportId = host->ViewportId;
+    ImGui::SetNextWindowClass ( &wc );
+}
+
+void imgui_cmt_window_modal_next_pos ( const char *popup_name )
+{
+    ImGuiWindow *w = ImGui::FindWindowByName ( CW_WINDOW_ID );
+    /* okno kazety se v tomto ani minulém snímku nekreslilo (zavřené) */
+    const bool host = w && ( w->Active || w->WasActive );
+    /* každý snímek (i po vnucené poloze): modál nad oknem kazety i po aktivaci okna kazety */
+    cw_modal_parent ( host ? w : NULL );
+    if ( !popup_name ) {
+        /* bez jména modálu nejde poznat jeho stáří ani velikost: jen střed okna kazety při objevení */
+        if ( host )
+            ImGui::SetNextWindowPos ( ImVec2 ( w->Pos.x + w->Size.x * 0.5f, w->Pos.y + w->Size.y * 0.5f ), ImGuiCond_Appearing,
+                                      ImVec2 ( 0.5f, 0.5f ) );
+        return;
+    }
+    ImGuiWindow *pw = ImGui::FindWindowByName ( popup_name );
+    const int age = cw_popup_age ( pw );
+    if ( age >= CW_MODAL_PLACE_FRAMES ) return;
+    /* první snímky po otevření: střed okna kazety, celý modál v pracovní ploše monitoru okna
+     * (V278: modál vyšší než okno u horního okraje obrazovky měl titulek nad obrazovkou).
+     * Ve snímku otevření je velikost neznámá (pivot 0,5, snímek je skrytý), dál velikost,
+     * kterou modál s automatickou velikostí v tomto snímku dostane. Jen poloha: viewport
+     * si ImGui zvolí sám (modál větší než vytažené okno kazety dostane vlastní okno OS
+     * a jde přetáhnout kamkoli; připnutí k viewportu okna kazety ho v něm věznilo). */
+    const ImVec2 size = ( age > 0 && pw ) ? ImGui::CalcWindowNextAutoFitSize ( pw ) : ImVec2 ( 0.0f, 0.0f );
+    if ( host ) {
+        ( void ) imgui_cmt_window_modal_center ( size, ImGuiCond_Always );
+        return;
+    }
+    /* okno kazety se nekreslí (MZF Size Warning při zavřeném okně, dotazy při ukončení): střed pracovní plochy
+     * hlavního viewportu, celý v pracovní ploše jeho monitoru. Výchozí poloha ImGui (střed jen při prvním
+     * použití okna, ImGuiCond_FirstUseEver) nechala modál, kde byl naposledy, i mimo obrazovku (prohlídka 1,75:
+     * MZF Size Warning y = -27 se zavřeným oknem kazety). */
+    const ImGuiViewportP *mv = ( const ImGuiViewportP * ) ImGui::GetMainViewport ( );
+    cw_modal_place ( ImVec2 ( mv->WorkPos.x + mv->WorkSize.x * 0.5f, mv->WorkPos.y + mv->WorkSize.y * 0.5f ), mv, size,
+                     ImGuiCond_Always );
 }
 
 void imgui_cmt_window_select_block ( int block_id, unsigned tape_serial )
@@ -4852,19 +5339,16 @@ bool imgui_cmt_window_modal_center ( ImVec2 size, ImGuiCond cond )
     if ( !w || !( w->Active || w->WasActive ) ) return false;
     ImVec2 c ( w->Pos.x + w->Size.x * 0.5f, w->Pos.y + w->Size.y * 0.5f );
     /* viewport se nepřipíná (viz imgui_cmt_window_modal_next_pos()): modál jde přetáhnout mimo okno */
-    if ( size.x <= 0.0f || size.y <= 0.0f ) {
-        ImGui::SetNextWindowPos ( c, cond, ImVec2 ( 0.5f, 0.5f ) );
-        return true;
-    }
-    ImVec2 p ( floorf ( c.x - size.x * 0.5f ), floorf ( c.y - size.y * 0.5f ) );
-    /* celý modál v pracovní ploše monitoru (nebo viewportu) okna: velký dialog u okraje obrazovky */
-    ImVec2 a, b;
-    if ( cw_modal_area ( w, &a, &b ) ) {
-        p.x = ImMax ( a.x, ImMin ( p.x, b.x - size.x ) );
-        p.y = ImMax ( a.y, ImMin ( p.y, b.y - size.y ) );
-    }
-    ImGui::SetNextWindowPos ( p, cond );
+    cw_modal_place ( c, ( ImGuiViewportP * ) ImGui::FindViewportByID ( w->ViewportId ), size, cond );
     return true;
+}
+
+bool imgui_cmt_window_modal_center_popup ( const char *popup_name, ImGuiCond cond )
+{
+    ImGuiWindow *pw = popup_name ? ImGui::FindWindowByName ( popup_name ) : NULL;
+    /* ve snímku otevření velikost neznámá (pivot 0,5); dál velikost, kterou modál v tomto snímku dostane */
+    const ImVec2 size = ( pw && cw_popup_age ( pw ) > 0 ) ? ImGui::CalcWindowNextAutoFitSize ( pw ) : ImVec2 ( 0.0f, 0.0f );
+    return imgui_cmt_window_modal_center ( size, cond );
 }
 
 float imgui_cmt_window_place_beside ( ImVec2 size, ImGuiCond cond, float min_h )
@@ -4938,14 +5422,13 @@ bool imgui_cmt_button ( const char *label, float width, const char *reason, bool
     ImGui::PushStyleColor ( ImGuiCol_ButtonActive, on ? CMT_TOK_SEGMENT_ON : CMT_TOK_CONTROL_ACTIVE );
     ImGui::PushStyleColor ( ImGuiCol_Border, CMT_TOK_CONTROL_BORDER );
     ImGui::PushStyleColor ( ImGuiCol_Text, CMT_TOK_TEXT );
-    ImGui::PushStyleVar ( ImGuiStyleVar_FrameBorderSize, 1.0f );
-    ImGui::PushStyleVar ( ImGuiStyleVar_FrameRounding, 0.0f );
+    /* zaoblení a okraj tlačítka ze stylu (S12 Z4; dřív vnucené FrameBorderSize 1 a FrameRounding 0) */
     ImGui::BeginDisabled ( reason != NULL );
     const bool pressed = ImGui::Button ( label, ImVec2 ( ( width > 0.0f ) ? width : imgui_cmt_button_w ( label ), 0.0f ) );
     ImGui::EndDisabled ( );
-    ImGui::PopStyleVar ( 2 );
     ImGui::PopStyleColor ( 5 );
-    if ( reason && ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled ) ) ImGui::SetTooltip ( "%s", reason );
+    /* důvod zákazu v bublině se zalamováním (V285) */
+    if ( reason ) cw_tooltip ( NULL, NULL, reason );
     return pressed && !reason;
 }
 
@@ -4958,10 +5441,9 @@ bool imgui_cmt_section_header ( const char *id, const char *title, bool open, fl
     const ImVec2 pmax ( pos.x + width, pos.y + F );
     ImDrawList *dl = ImGui::GetWindowDrawList ( );
     /* jako cw_draw_props(): panel, rámeček border, pod myší control-hover uvnitř rámečku, šipka 0,7 řádku, nadpis */
-    dl->AddRectFilled ( pos, pmax, CMT_TOK_PANEL );
-    dl->AddRect ( pos, pmax, CMT_TOK_BORDER );
+    cw_panel_rect ( dl, pos, pmax, CMT_TOK_BORDER );
     if ( ImGui::InvisibleButton ( id, ImVec2 ( width, F ) ) ) open = !open;
-    if ( ImGui::IsItemHovered ( ) ) dl->AddRectFilled ( ImVec2 ( pos.x + 1.0f, pos.y + 1.0f ), ImVec2 ( pmax.x - 1.0f, pmax.y - 1.0f ), CMT_TOK_CONTROL_HOVER );
+    if ( ImGui::IsItemHovered ( ) ) cw_panel_hover ( dl, pos, pmax, false );
     const float ty = pos.y + ImGui::GetStyle ( ).FramePadding.y;
     const float ax = pos.x + 2.0f * u;
     ImGui::RenderArrow ( dl, ImVec2 ( ax, ty ), CMT_TOK_TEXT, open ? ImGuiDir_Down : ImGuiDir_Right, 0.7f );
@@ -5030,14 +5512,24 @@ void imgui_cmt_window_cfg_init ( void )
     if ( !cmod ) return; /* duplicitní modul: okno pojede bez persistence */
     CFGELM *elm = cfgmodule_register_new_element ( cmod, ( char * ) "layout", CFGENTYPE_UNSIGNED, 0, 0, 1 );
     cfgelement_set_handlers ( elm, ( void * ) &s_cw.cfg_layout, ( void * ) &s_cw.cfg_layout );
-    elm = cfgmodule_register_new_element ( cmod, ( char * ) "compact_w", CFGENTYPE_UNSIGNED, 0, 0, CW_CFG_SIZE_MAX );
+    /* velikosti v logických px (od kroku 13c, V284) */
+    elm = cfgmodule_register_new_element ( cmod, ( char * ) "compact_lw", CFGENTYPE_UNSIGNED, 0, 0, CW_CFG_SIZE_MAX );
     cfgelement_set_handlers ( elm, ( void * ) &s_cw.cfg_w[CMT_WINDOW_LAYOUT_COMPACT], ( void * ) &s_cw.cfg_w[CMT_WINDOW_LAYOUT_COMPACT] );
-    elm = cfgmodule_register_new_element ( cmod, ( char * ) "compact_h", CFGENTYPE_UNSIGNED, 0, 0, CW_CFG_SIZE_MAX );
+    elm = cfgmodule_register_new_element ( cmod, ( char * ) "compact_lh", CFGENTYPE_UNSIGNED, 0, 0, CW_CFG_SIZE_MAX );
     cfgelement_set_handlers ( elm, ( void * ) &s_cw.cfg_h[CMT_WINDOW_LAYOUT_COMPACT], ( void * ) &s_cw.cfg_h[CMT_WINDOW_LAYOUT_COMPACT] );
-    elm = cfgmodule_register_new_element ( cmod, ( char * ) "full_w", CFGENTYPE_UNSIGNED, 0, 0, CW_CFG_SIZE_MAX );
+    elm = cfgmodule_register_new_element ( cmod, ( char * ) "full_lw", CFGENTYPE_UNSIGNED, 0, 0, CW_CFG_SIZE_MAX );
     cfgelement_set_handlers ( elm, ( void * ) &s_cw.cfg_w[CMT_WINDOW_LAYOUT_FULL], ( void * ) &s_cw.cfg_w[CMT_WINDOW_LAYOUT_FULL] );
-    elm = cfgmodule_register_new_element ( cmod, ( char * ) "full_h", CFGENTYPE_UNSIGNED, 0, 0, CW_CFG_SIZE_MAX );
+    elm = cfgmodule_register_new_element ( cmod, ( char * ) "full_lh", CFGENTYPE_UNSIGNED, 0, 0, CW_CFG_SIZE_MAX );
     cfgelement_set_handlers ( elm, ( void * ) &s_cw.cfg_h[CMT_WINDOW_LAYOUT_FULL], ( void * ) &s_cw.cfg_h[CMT_WINDOW_LAYOUT_FULL] );
+    /* dřívější velikosti ve skutečných px: jen čtení pro převod (cw_apply_cfg()), pak 0 */
+    elm = cfgmodule_register_new_element ( cmod, ( char * ) "compact_w", CFGENTYPE_UNSIGNED, 0, 0, CW_CFG_SIZE_MAX );
+    cfgelement_set_handlers ( elm, ( void * ) &s_cw.cfg_px_w[CMT_WINDOW_LAYOUT_COMPACT], ( void * ) &s_cw.cfg_px_w[CMT_WINDOW_LAYOUT_COMPACT] );
+    elm = cfgmodule_register_new_element ( cmod, ( char * ) "compact_h", CFGENTYPE_UNSIGNED, 0, 0, CW_CFG_SIZE_MAX );
+    cfgelement_set_handlers ( elm, ( void * ) &s_cw.cfg_px_h[CMT_WINDOW_LAYOUT_COMPACT], ( void * ) &s_cw.cfg_px_h[CMT_WINDOW_LAYOUT_COMPACT] );
+    elm = cfgmodule_register_new_element ( cmod, ( char * ) "full_w", CFGENTYPE_UNSIGNED, 0, 0, CW_CFG_SIZE_MAX );
+    cfgelement_set_handlers ( elm, ( void * ) &s_cw.cfg_px_w[CMT_WINDOW_LAYOUT_FULL], ( void * ) &s_cw.cfg_px_w[CMT_WINDOW_LAYOUT_FULL] );
+    elm = cfgmodule_register_new_element ( cmod, ( char * ) "full_h", CFGENTYPE_UNSIGNED, 0, 0, CW_CFG_SIZE_MAX );
+    cfgelement_set_handlers ( elm, ( void * ) &s_cw.cfg_px_h[CMT_WINDOW_LAYOUT_FULL], ( void * ) &s_cw.cfg_px_h[CMT_WINDOW_LAYOUT_FULL] );
     /* vlastnosti výchozí sbalené (D-G3-9) */
     elm = cfgmodule_register_new_element ( cmod, ( char * ) "props_open", CFGENTYPE_UNSIGNED, 0, 0, 1 );
     cfgelement_set_handlers ( elm, ( void * ) &s_cw.props_open, ( void * ) &s_cw.props_open );
@@ -5202,6 +5694,18 @@ ImVec2 imgui_cmt_window_test_min_size ( void )
     return s_cw_min_size;
 }
 
+const char *imgui_cmt_window_test_tooltip ( void )
+{
+    return ( s_cw_tip_frame == ImGui::GetFrameCount ( ) ) ? s_cw_tip.c_str ( ) : "";
+}
+
+void imgui_cmt_window_test_style ( float *frame_rounding, float *frame_border, float *child_rounding )
+{
+    *frame_rounding = s_cw_style_fr;
+    *frame_border = s_cw_style_fb;
+    *child_rounding = s_cw_style_cr;
+}
+
 void imgui_cmt_window_test_set_stretch ( bool on )
 {
     cmt_view_test_set_stretch ( on );
@@ -5214,6 +5718,8 @@ void imgui_cmt_window_test_reset ( void )
     for ( int i = 0; i < CMT_WINDOW_LAYOUT_COUNT; i++ ) {
         s_cw.cfg_w[i] = 0;
         s_cw.cfg_h[i] = 0;
+        s_cw.cfg_px_w[i] = 0;
+        s_cw.cfg_px_h[i] = 0;
     }
     s_cw.apply_size = true;
     s_cw.cfg_applied = true;
@@ -5241,6 +5747,8 @@ void imgui_cmt_window_test_reset ( void )
     if ( ImGui::GetCurrentContext ( ) && ImGui::IsPopupOpen ( "", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel ) )
         ImGui::ClosePopupToLevel ( 0, false );
     s_cw.props_open = 0u;
+    s_cw.props_need = 0.0f;
+    ui_window_growth_forget ( &s_cw.props_growth );
     s_cw.col_toggle = -1;
     s_cw.col_show_all = false;
     s_cw_cfg_auto_analyze = 1u;

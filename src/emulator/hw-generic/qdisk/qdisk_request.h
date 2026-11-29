@@ -9,8 +9,9 @@
  *
  * Funkce `qdisk_request_*`: libovolné vlákno (typicky UI), nečekají na
  * provedení, vrací pořadové číslo zásahu (device_request_submit()),
- * 0 = nezařazeno. Výjimkou je qdisk_apply_connection(), která změnu
- * provede hned a volá se jen z emu vlákna.
+ * 0 = nezařazeno. Výjimkou jsou qdisk_apply_connection()
+ * a qdisk_switch_to_mz1f11_no_open(), které změnu provedou hned a volají
+ * se jen z emu vlákna.
  */
 
 #ifndef QDISK_REQUEST_H
@@ -46,7 +47,8 @@ uint32_t qdisk_request_set_connection(en_QDISK_REQ_CONNECTION conn);
  * Tělo zásahu qdisk_request_set_connection(); sdílí ho i MCP
  * `media_insert` se slotem `qd`, které běží v emu vlákně. MZ-1F11
  * a VIRTUAL odpojí zavaděč Unicard; MZ-1F11 a UNICARD po přepnutí
- * otevřou obraz z INI (qdisk_open()).
+ * otevřou obraz z INI (qdisk_open()). Kroky přepnutí na MZ-1F11 před
+ * otevřením obrazu jsou v qdisk_switch_to_mz1f11_no_open().
  *
  * @param conn Způsob připojení.
  * @return 0 = provedeno; -1 = neplatná hodnota, nebo UNICARD bez
@@ -57,6 +59,25 @@ uint32_t qdisk_request_set_connection(en_QDISK_REQ_CONNECTION conn);
  *       (DISCONNECTED: jen odpojeno).
  */
 int qdisk_apply_connection(en_QDISK_REQ_CONNECTION conn);
+
+/**
+ * @brief Přepne mechaniku na MZ-1F11 (typ IMAGE) bez otevření obrazu.
+ *
+ * Kroky volby MZ-1F11 v menu kromě závěrečného qdisk_open(): zavře
+ * médium, připojí mechaniku, odpojí zavaděč Unicard a nastaví typ IMAGE
+ * (typ mechaniky se tím změní i v INI). Obraz z nastavení se neotevírá,
+ * cesta `mz1f11_std_filepath` v INI zůstane beze změny. Jediné místo
+ * s těmito kroky: volá ho qdisk_apply_connection(QDISK_REQ_MZ1F11)
+ * (pak otevře obraz z INI) i qdisk_mount_image_keep_cfg() (pak otevře
+ * vlastní obraz).
+ *
+ * @pre Jako qdisk_apply_connection(): emu vlákno (nebo zastavená emulace)
+ *      a zámek device_state_lock(), pokud UI vlákno může současně číst
+ *      stav mechaniky.
+ * @post `g_qdisk.connected` platí, `g_qdisk.type` je IMAGE, žádný obraz
+ *       není otevřený, zavaděč Unicard je odpojený.
+ */
+void qdisk_switch_to_mz1f11_no_open(void);
 
 /**
  * @brief Zařadí mount image nebo adresáře (qdisk_mount_path()).
@@ -82,7 +103,13 @@ uint32_t qdisk_request_mount(const char *path, int is_dir);
 uint32_t qdisk_request_create_image(const char *path);
 
 /**
- * @brief Zařadí odpojení média (qdisk_umount(): cesta v INI se smaže).
+ * @brief Zařadí odpojení média (qdisk_umount()).
+ *
+ * Médium se zavře. Cesta v INI se smaže u mechaniky MZ-1F11 (typ IMAGE,
+ * `mz1f11_std_filepath`) a u virtuálního QD (adresář); u zavaděče Unicard
+ * (typ UNICARD) cesta MZ-1F11 zůstane, aby se obraz po přepnutí na
+ * MZ-1F11 znovu otevřel.
+ *
  * @return Pořadové číslo zásahu (od 1).
  */
 uint32_t qdisk_request_umount(void);

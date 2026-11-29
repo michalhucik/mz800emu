@@ -24,6 +24,7 @@
  * frontu jen pozdrží.
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include "libs/sdlapp/sdlapp.h"
 #include "ui-imgui/bootstrap/myimgui.h"
@@ -38,6 +39,7 @@
 #include "i18n.h"
 
 #include "message_window.h"
+#include "libs/mzfatal/mzfatal.h"
 #include "ui-imgui/imgui_modal.h"
 #include "ui-imgui/cmt/imgui_cmt.h"
 
@@ -87,10 +89,19 @@ static GMutex s_message_lock;
  * @param message Text (zkopíruje se); NULL nebo "" = nic.
  * @note Libovolné vlákno. Řazení a mez fronty viz popis souboru; zahozená
  *       zpráva se ohlásí na stderr.
+ * @note V neinteraktivním režimu chyb s přebíráním hlášek (fatal_mode.h,
+ *       mzfatal_message()) se zpráva do fronty nezařadí a okno se neukáže:
+ *       text jde do záznamu kind=message a běh pokračuje, jako by ji
+ *       uživatel potvrdil.
  */
 void imgui_message_create(ui_message_type_t type, const char *message)
 {
     if ((message == NULL) || (message[0] == '\0'))
+    {
+        return;
+    };
+    const char *level = (type == MESSAGE_TYPE_ERROR) ? "error" : ((type == MESSAGE_TYPE_WARNING) ? "warning" : "info");
+    if (mzfatal_message(level, message))
     {
         return;
     };
@@ -200,7 +211,7 @@ static void ShowModalMessage(ui_message_type_t type, const std::string &message,
         g_message_title += MESSAGE_POPUP_ID;
     };
 
-    ImGui::SetNextWindowSize(ImVec2(400, 200), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ui_px2(229, 114), ImGuiCond_FirstUseEver);
 
     if (!ImGui::BeginPopupModal(g_message_title.c_str(), NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
     {
@@ -219,7 +230,7 @@ static void ShowModalMessage(ui_message_type_t type, const std::string &message,
 
     ImGui::Separator();
 
-    if (ImGui::Button(_L("OK"), ImVec2(120, 0)))
+    if (ImGui::Button(_L("OK"), ui_px2(69, 0)))
     {
         imgui_message_clear();
         ImGui::CloseCurrentPopup();

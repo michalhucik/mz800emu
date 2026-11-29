@@ -2,15 +2,17 @@
  * @file   videorec_remote_window.cpp
  * @brief  Okno dálkového ovládání nahrávání videa (`###VideorecRemote`) a persistence jeho viditelnosti.
  *
- * Plovoucí okno s tlačítky Start/Stop, Pause/Resume a Add Marker (s volitelným
- * popiskem), u každého tlačítka je viditelně vypsaná klávesová zkratka - text
+ * Plovoucí okno pevné šířky UI_CONTROLLER_W složené ze sdílených prvků
+ * ovladačů (ui_widgets.h): stavový pruh (stav nahrávání a čas), informační
+ * řádky (počet snímků videa, velikost souborů, aktuální segment, časová
+ * základna - skutečná, v realtime i činnost vzorkovače - a poslední událost),
+ * oddíl Controls s tlačítky Start/Stop, Pause/Resume a Add Marker
+ * (s volitelným popiskem) a oddíl Options (přepínač časové základny emulační
+ * čas / podle reality, platí hned i během nahrávání, a rychlý přepínač režimu
+ * retake). U každého tlačítka je v klávesovém štítku vypsaná zkratka - text
  * pochází z tabulky zkratek ve videorec_menu.cpp (videorec_ui_shortcut_label()),
- * takže se nemůže rozejít s obsluhou zkratek ani s menu. Dále ukazuje stav
- * nahrávání, čas a počet snímků videa, velikost souborů, aktuální segment,
- * časovou základnu (skutečnou, v realtime i činnost vzorkovače), poslední
- * událost, přepínač časové základny emulační čas / podle reality (s viditelnou
- * zkratkou Alt+U, platí hned i během nahrávání), rychlý přepínač režimu
- * retake a tlačítka Open Output Folder a Settings...
+ * takže se nemůže rozejít s obsluhou zkratek ani s menu. V patičce je zkratka
+ * okna a tlačítka Open Output Folder a Settings...
  *
  * Stav se čte jen přes videorec_get_status() (zveřejněná kopie pod listovým
  * zámkem), takže okno nikdy nečeká na emu vlákno. Akce volají stejné funkce
@@ -27,6 +29,11 @@
  * @par Licence: GPLv3
  */
 
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
 #include <glib.h>
 #include <stdio.h>
 #include <float.h>
@@ -115,155 +122,151 @@ void imgui_videorec_remote_apply_persisted(void)
  *
  ******************************************************************************/
 
-/**
- * @brief Řádek tabulky stavu: popisek v prvním sloupci, hodnota (text) ve druhém.
- * @param label Přeložený popisek.
- * @param value Hodnota (UTF-8).
- */
-static void vr_status_row(const char *label, const char *value)
-{
-    ImGui::TableNextRow();
-    ImGui::TableSetColumnIndex(0);
-    ImGui::TextUnformatted(label);
-    ImGui::TableSetColumnIndex(1);
-    ImGui::TextUnformatted(value);
-}
+/** @brief Indexy popisků formuláře oddílu Options. */
+enum {
+    VR_RC_L_TIMEBASE = 0, /**< "Time base" */
+    VR_RC_L_RETAKE,       /**< "Retake mode" */
+    VR_RC_L_COUNT         /**< počet popisků */
+};
 
 /**
- * @brief Vykreslí viditelný text klávesové zkratky do druhého sloupce tabulky akcí.
+ * @brief Stav nahrávání pro stavový pruh.
  *
- * Text je mimo případný BeginDisabled tlačítka - zkratka je čitelná i tehdy,
- * když akce právě není dostupná.
+ * Kopíruje větvení videorec_ui_remote_model() (popisek `state_label`):
+ * nahrávání = UI_STATUS_REC, pauza = UI_STATUS_WARN, čekající start =
+ * UI_STATUS_WARN, klid = UI_STATUS_IDLE.
  *
- * @param id Zkratka.
+ * @param state         Stav nahrávání (videorec_get_status()).
+ * @param start_pending UI čeká na start nahrávání (videorec_ui_is_start_pending()).
+ * @return Stav pro ui_status_strip().
  */
-static void vr_shortcut_hint(en_VIDEOREC_SHORTCUT id)
+static en_UI_STATUS vr_rc_status(en_VIDEOREC_STATE state, bool start_pending)
 {
-    ImGui::TableSetColumnIndex(1);
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(videorec_ui_shortcut_label(id));
+    switch (state) {
+    case VIDEOREC_STATE_RECORDING: return UI_STATUS_REC;
+    case VIDEOREC_STATE_PAUSED: return UI_STATUS_WARN;
+    default: break;
+    }
+    return start_pending ? UI_STATUS_WARN : UI_STATUS_IDLE;
 }
 
 void imgui_videorec_remote_window(void)
 {
     if (!g_gui->showVideorecRemoteWindow) return;
 
-    char title[128];
-    g_snprintf(title, sizeof(title), "%s###VideorecRemote", _("Recording Remote Control"));
     /* První zobrazení: levý horní roh hlavního okna (souřadnice jsou absolutní -
      * při multi-viewport by pevná pozice skončila mimo hlavní okno). */
     const ImGuiViewport *vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + 40.0f, vp->WorkPos.y + 40.0f), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin(title, &g_gui->showVideorecRemoteWindow, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::End();
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + ui_px(23.0f), vp->WorkPos.y + ui_px(23.0f)), ImGuiCond_FirstUseEver);
+    const st_UI_WINDOW_SPEC win_spec = { _("Recording Remote Control"), "VideorecRemote", UI_CONTROLLER_W, 0.0f,
+                                         UI_CONTROLLER_W, 0.0f, ImGuiWindowFlags_AlwaysAutoResize,
+                                         UI_WINDOW_PLACE_NONE, UI_WINDOW_KIND_FORM };
+    if (!ui_window_begin(&win_spec, &g_gui->showVideorecRemoteWindow)) {
+        ui_window_end();
         return;
     }
 
     st_VIDEOREC_STATUS st;
     videorec_get_status(&st);
-    st_VIDEOREC_UI_REMOTE_MODEL m = videorec_ui_remote_model(&st, videorec_ui_is_start_pending());
+    const bool start_pending = videorec_ui_is_start_pending();
+    st_VIDEOREC_UI_REMOTE_MODEL m = videorec_ui_remote_model(&st, start_pending);
     bool active = (st.state != VIDEOREC_STATE_IDLE);
 
-    /* Stav */
-    if (ImGui::BeginTable("##vr_rc_status", 2, ImGuiTableFlags_SizingFixedFit)) {
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0);
-        ImGui::TextUnformatted(_("State"));
-        ImGui::TableSetColumnIndex(1);
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(m.state_rgba), "%s", _(m.state_label));
-
-        char buf[128];
+    /* Stavový pruh: stav a čas nahrávky */
+    char buf[128];
+    {
+        char state[64];
+        ui_text_upper(state, sizeof(state), _(m.state_label));
         videorec_ui_format_time(active ? st.frames : 0, videorec_get_fps(), buf, sizeof(buf));
-        vr_status_row(_("Time"), buf);
-
-        g_snprintf(buf, sizeof(buf), "%" G_GUINT64_FORMAT, active ? st.frames : (uint64_t)0);
-        vr_status_row(_("Video frames"), buf);
-
-        if (active && st.bytes > 0) {
-            char *sz = g_format_size(st.bytes);
-            if (st.parts > 1) {
-                g_snprintf(buf, sizeof(buf), _("%s (%u files)"), sz, st.parts);
-            } else {
-                g_strlcpy(buf, sz, sizeof(buf));
-            }
-            g_free(sz);
-        } else {
-            g_strlcpy(buf, "-", sizeof(buf));
-        }
-        vr_status_row(_("File size"), buf);
-
-        if (active) {
-            if (st.segment_open) {
-                g_snprintf(buf, sizeof(buf), "%u", st.segment);
-            } else {
-                g_snprintf(buf, sizeof(buf), _("%u (paused)"), st.segment);
-            }
-        } else {
-            g_strlcpy(buf, "-", sizeof(buf));
-        }
-        vr_status_row(_("Segment"), buf);
-
-        vr_status_row(_("Time base"), _(videorec_ui_timebase_status_msgid(&st, active)));
-
-        bool ev_error = false;
-        const char *ev = videorec_ui_last_event(&ev_error);
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0);
-        ImGui::TextUnformatted(_("Last event"));
-        ImGui::TableSetColumnIndex(1);
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 22.0f);
-        if (!ev[0]) {
-            ImGui::TextUnformatted("-");
-        } else if (ev_error) {
-            ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", ev);
-        } else {
-            ImGui::TextUnformatted(ev);
-        }
-        ImGui::PopTextWrapPos();
-        ImGui::EndTable();
+        ui_status_strip(vr_rc_status(st.state, start_pending), state, buf);
     }
 
-    /* Akce: tlačítko + viditelná zkratka (ze sdílené tabulky zkratek). */
-    ImGui::SeparatorText(_("Controls"));
-    const ImGuiStyle &style = ImGui::GetStyle();
-    const char *const widest[] = { m.actions.start_stop_label, N_("Start Recording"), N_("Stop Recording"),
-                                   N_("Pause Recording"), N_("Resume Recording"), N_("Add Marker") };
-    float btn_w = 0.0f;
-    for (size_t i = 0; i < G_N_ELEMENTS(widest); i++) {
-        float w = ImGui::CalcTextSize(_(widest[i])).x;
-        if (w > btn_w) btn_w = w;
-    }
-    btn_w += style.FramePadding.x * 2.0f;
+    /* Údaje */
+    ui_gap(UI_STATUS_STRIP_GAP);
+    g_snprintf(buf, sizeof(buf), "%" G_GUINT64_FORMAT, active ? st.frames : (uint64_t)0);
+    ui_info_row_wrapped(_("Video frames"), buf, true, UI_STATUS_IDLE);
 
-    if (ImGui::BeginTable("##vr_rc_actions", 2, ImGuiTableFlags_SizingFixedFit)) {
+    if (active && st.bytes > 0) {
+        char *sz = g_format_size(st.bytes);
+        if (st.parts > 1) {
+            g_snprintf(buf, sizeof(buf), _("%s (%u files)"), sz, st.parts);
+        } else {
+            g_strlcpy(buf, sz, sizeof(buf));
+        }
+        g_free(sz);
+    } else {
+        g_strlcpy(buf, "-", sizeof(buf));
+    }
+    ui_info_row_wrapped(_("File size"), buf, false, UI_STATUS_IDLE);
+
+    if (active) {
+        if (st.segment_open) {
+            g_snprintf(buf, sizeof(buf), "%u", st.segment);
+        } else {
+            g_snprintf(buf, sizeof(buf), _("%u (paused)"), st.segment);
+        }
+    } else {
+        g_strlcpy(buf, "-", sizeof(buf));
+    }
+    ui_info_row_wrapped(_("Segment"), buf, false, UI_STATUS_IDLE);
+
+    ui_info_row_wrapped(_("Time base"), _(videorec_ui_timebase_status_msgid(&st, active)), false, UI_STATUS_IDLE);
+
+    bool ev_error = false;
+    const char *ev = videorec_ui_last_event(&ev_error);
+    ui_info_row_wrapped(_("Last event"), ev[0] ? ev : "-", false, (ev[0] && ev_error) ? UI_STATUS_ERROR : UI_STATUS_IDLE);
+
+    const char *labels[VR_RC_L_COUNT];
+    labels[VR_RC_L_TIMEBASE] = _("Time base");
+    labels[VR_RC_L_RETAKE] = _("Retake mode");
+
+    /* Oddíl Options: přepínač časové základny se zkratkou a roleta režimu retake se mají vejít celé;
+     * sloupec popisků dostane zbytek pevné šířky okna (delší popisek se zalomí). */
+    const char *timebase_items[2] = { _(videorec_ui_timebase_msgid(VIDEOREC_TIMEBASE_EMULATED)),
+                                      _(videorec_ui_timebase_msgid(VIDEOREC_TIMEBASE_REALTIME)) };
+    const char *retake_items[VIDEOREC_UI_RETAKE_MODES];
+    for (int i = 0; i < VIDEOREC_UI_RETAKE_MODES; i++) retake_items[i] = _(videorec_ui_retake_mode_msgid(i));
+    const char *timebase_shortcut = videorec_ui_shortcut_label(VIDEOREC_SHORTCUT_TOGGLE_TIMEBASE);
+    const float timebase_cap_w = ui_keycap_width(timebase_shortcut);
+    {
+        float need = ui_segmented_fit_width(timebase_items, 2);
+        if (timebase_cap_w > 0.0f) need += timebase_cap_w + ui_px(UI_ROW_GAP);
+        const float combo_need = ui_combo_fit_width(retake_items, VIDEOREC_UI_RETAKE_MODES);
+        ui_form_set_next_control_need((combo_need > need) ? combo_need : need);
+    }
+
+    ui_gap(UI_GROUP_GAP);
+    if (ui_form_begin("vr_rc", labels, VR_RC_L_COUNT)) {
+        /* Akce: tlačítko + viditelná zkratka (ze sdílené tabulky zkratek). */
+        ui_form_section(_("Controls"));
+        const char *const widest[] = { _(m.actions.start_stop_label), _("Start Recording"), _("Stop Recording"),
+                                       _("Pause Recording"), _("Resume Recording"), _("Add Marker") };
+        const char *const keys[] = { videorec_ui_shortcut_label(VIDEOREC_SHORTCUT_TOGGLE_RECORDING),
+                                     videorec_ui_shortcut_label(VIDEOREC_SHORTCUT_TOGGLE_PAUSE),
+                                     videorec_ui_shortcut_label(VIDEOREC_SHORTCUT_ADD_MARKER) };
+        ui_form_row_wide();
+        const float btn_w = ui_action_row_width(widest, (int)G_N_ELEMENTS(widest), keys, (int)G_N_ELEMENTS(keys));
         char label[128];
 
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0);
         g_snprintf(label, sizeof(label), "%s###vr_rc_start", _(m.actions.start_stop_label));
         ImGui::BeginDisabled(!m.actions.start_stop_enabled);
-        if (ImGui::Button(label, ImVec2(btn_w, 0.0f))) videorec_ui_toggle_recording();
+        if (ui_action_button(label, UI_BUTTON_PRIMARY, btn_w, keys[0])) videorec_ui_toggle_recording();
         ImGui::EndDisabled();
-        vr_shortcut_hint(VIDEOREC_SHORTCUT_TOGGLE_RECORDING);
 
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0);
+        ui_form_row_wide();
         g_snprintf(label, sizeof(label), "%s###vr_rc_pause", _(m.pause_label));
         ImGui::BeginDisabled(!m.actions.pause_enabled);
-        if (ImGui::Button(label, ImVec2(btn_w, 0.0f))) videorec_ui_toggle_pause();
+        if (ui_action_button(label, UI_BUTTON_DEFAULT, btn_w, keys[1])) videorec_ui_toggle_pause();
         ImGui::EndDisabled();
-        vr_shortcut_hint(VIDEOREC_SHORTCUT_TOGGLE_PAUSE);
 
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0);
+        ui_form_row_wide();
         ImGui::BeginDisabled(!m.actions.marker_enabled);
-        bool add = ImGui::Button(_L("Add Marker"), ImVec2(btn_w, 0.0f));
+        bool add = ui_action_button(_L("Add Marker"), UI_BUTTON_DEFAULT, btn_w, keys[2]);
         ImGui::EndDisabled();
-        vr_shortcut_hint(VIDEOREC_SHORTCUT_ADD_MARKER);
-        ImGui::EndTable();
 
+        /* Pole popisku přes celou šířku okna (nápověda: prázdné pole dá "Marker N"). */
+        ui_form_row_wide();
         ImGui::BeginDisabled(!m.actions.marker_enabled);
-        /* Celá šířka okna, aby se vešla nápověda (popisek "Marker N" pro prázdné pole). */
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (ImGui::InputTextWithHint("##vr_rc_marker_label", _("Marker label (empty = Marker N)"), s_marker_label,
                                      sizeof(s_marker_label), ImGuiInputTextFlags_EnterReturnsTrue)) {
@@ -274,50 +277,52 @@ void imgui_videorec_remote_window(void)
             videorec_ui_add_marker_label(s_marker_label);
             s_marker_label[0] = '\0';
         }
-    }
 
-    /* Časová základna: přepíná se hned, i během nahrávání (hranice segmentu);
-     * bez nahrávání platí pro příští start. Zkratka viditelně vedle přepínače. */
-    ImGui::SeparatorText(_("Time base"));
-    {
-        bool rt = (st.timebase == VIDEOREC_TIMEBASE_REALTIME);
-        char label[128];
-        g_snprintf(label, sizeof(label), "%s###vr_rc_tb_emu", _(videorec_ui_timebase_msgid(VIDEOREC_TIMEBASE_EMULATED)));
-        if (ImGui::RadioButton(label, !rt) && rt) videorec_ui_set_timebase(VIDEOREC_TIMEBASE_EMULATED);
-        ImGui::SameLine();
-        g_snprintf(label, sizeof(label), "%s###vr_rc_tb_rt", _(videorec_ui_timebase_msgid(VIDEOREC_TIMEBASE_REALTIME)));
-        if (ImGui::RadioButton(label, rt) && !rt) videorec_ui_set_timebase(VIDEOREC_TIMEBASE_REALTIME);
-        ImGui::SameLine();
-        ImGui::TextUnformatted(videorec_ui_shortcut_label(VIDEOREC_SHORTCUT_TOGGLE_TIMEBASE));
-        ImGui::TextDisabled("%s", _("Switches immediately, also while recording (starts a new segment)."));
-    }
+        ui_form_section(_("Options"));
 
-    /* Rychlé přepnutí režimu retake (zapisuje přímo g_videorec_settings, ukládá se do INI). */
-    ImGui::SeparatorText(_("Retake mode"));
-    int rm = (int)g_videorec_settings.retake_mode;
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16.0f);
-    if (ImGui::BeginCombo("##vr_rc_retake", _(videorec_ui_retake_mode_msgid(rm)))) {
-        for (int i = 0; i < VIDEOREC_UI_RETAKE_MODES; i++) {
-            bool selected = (rm == i);
-            if (ImGui::Selectable(_L(videorec_ui_retake_mode_msgid(i)), selected)) {
-                g_videorec_settings.retake_mode = (en_VIDEOREC_RETAKE)i;
+        /* Časová základna: přepíná se hned, i během nahrávání (hranice segmentu);
+         * bez nahrávání platí pro příští start. Zkratka viditelně vedle přepínače. */
+        ui_form_row(labels[VR_RC_L_TIMEBASE]);
+        {
+            const char *shortcut = timebase_shortcut;
+            const float cap_w = timebase_cap_w;
+            const float gap = ui_px(UI_ROW_GAP);
+            if (cap_w > 0.0f) ImGui::SetNextItemWidth(ui_form_control_width() - cap_w - gap);
+            const bool rt = (st.timebase == VIDEOREC_TIMEBASE_REALTIME);
+            int tb = rt ? 1 : 0;
+            if (ui_segmented("##vr_rc_tb", timebase_items, 2, &tb) && (tb == 1) != rt) {
+                videorec_ui_set_timebase((tb == 1) ? VIDEOREC_TIMEBASE_REALTIME : VIDEOREC_TIMEBASE_EMULATED);
             }
-            if (selected) ImGui::SetItemDefaultFocus();
+            if (cap_w > 0.0f) {
+                ImGui::SameLine(0.0f, gap);
+                ui_keycap(shortcut);
+            }
         }
-        ImGui::EndCombo();
+        ui_form_hint(_("Switches immediately, also while recording (starts a new segment)."));
+
+        /* Rychlé přepnutí režimu retake (zapisuje přímo g_videorec_settings, ukládá se do INI). */
+        ui_form_row(labels[VR_RC_L_RETAKE]);
+        {
+            int rm = (int)g_videorec_settings.retake_mode;
+            if (ui_combo("##vr_rc_retake", &rm, retake_items, VIDEOREC_UI_RETAKE_MODES)) {
+                g_videorec_settings.retake_mode = (en_VIDEOREC_RETAKE)rm;
+            }
+        }
+        ui_form_hint(_("Applies from the next recording."));
+        if (active && st.retake_mode != g_videorec_settings.retake_mode) {
+            char cur[160];
+            g_snprintf(cur, sizeof(cur), _("Current recording: %s"), _(videorec_ui_retake_mode_msgid((int)st.retake_mode)));
+            ui_form_hint(cur);
+        }
+        ui_form_end();
     }
-    ImGui::TextDisabled("%s", _("Applies from the next recording."));
-    if (active && st.retake_mode != g_videorec_settings.retake_mode) {
-        ImGui::TextDisabled(_("Current recording: %s"), _(videorec_ui_retake_mode_msgid((int)st.retake_mode)));
-    }
 
-    ImGui::Separator();
-    if (ImGui::Button(_L("Open Output Folder"))) videorec_ui_open_output_folder();
-    ImGui::SameLine();
-    if (ImGui::Button(_L("Settings..."))) g_gui->showVideorecSetupWindow = true;
+    /* Patička: zkratka okna vlevo, složka a nastavení vpravo */
+    const char *buttons[] = { _L("Open Output Folder"), _L("Settings...") };
+    ui_dialog_footer_begin_keycap(videorec_ui_shortcut_label(VIDEOREC_SHORTCUT_REMOTE_WINDOW), _("show or hide"), buttons, 2);
+    if (ui_dialog_footer_button(buttons[0], UI_BUTTON_DEFAULT)) videorec_ui_open_output_folder();
+    if (ui_dialog_footer_button(buttons[1], UI_BUTTON_DEFAULT)) g_gui->showVideorecSetupWindow = true;
+    ui_dialog_footer_end();
 
-    ImGui::Separator();
-    ImGui::TextDisabled(_("Show or hide this window: %s"), videorec_ui_shortcut_label(VIDEOREC_SHORTCUT_REMOTE_WINDOW));
-
-    ImGui::End();
+    ui_window_end();
 }

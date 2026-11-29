@@ -1,25 +1,35 @@
-/*
- * dbg_callstack.cpp - implementace Callstack panelu (mutant callstack, Fáze 2A).
+/**
+ * @file   dbg_callstack.cpp
+ * @brief  Obsah okna Callstack (experimental): nabídka View, lišta, tabulka stínového zásobníku, stavový řádek a dialogy.
  *
- * Renderuje shadow stack jako sloupcovou tabulku (#/Ret/Call/Target/Sym/
- * Kind/Cyc-in), nad ní toolbar (Active toggle + Reset + filtry), pod ní
- * status footer (divergence/sp-swap/overflow counters).
+ * Okno ukazuje stínový zásobník volání, který vede jádro (emulator/debugger/
+ * callstack.h): rámce vznikají při CALL, RST, přijetí přerušení a NMI,
+ * zanikají při RET. Shora dolů: nabídka View (sloupce Frame a Pxclk),
+ * nástrojová lišta (přepínač Record, štítky druhů rámců Interrupts a
+ * Synthetic, nápověda, vpravo Divergences s počtem a Reset), tabulka rámců
+ * (nejmladší nahoře) a stavový řádek (stav záznamu, hloubka a čítače).
  *
- * Refresh: g_dbg_ui.refresh.should_refresh - panel volá dbgapi
- * (CMD_GET_CALLSTACK) jen kdyz je tick. Snapshot pattern: handler
- * v emu vlákně alokuje pole, UI ho zkopíruje do local cache (
- * panel_state.entries Vector) a uvolní pres callstack_snapshot_free.
+ * Data: při taktu obnovy debuggeru (g_dbg_ui.refresh.should_refresh) panel
+ * pošle DBGAPI_CMD_GET_CALLSTACK s limitem 50 ms a odpověď zkopíruje do
+ * vlastní kopie (g_cs). Když je fronta příkazů plná nebo příkaz nestihne
+ * limit, zůstane poslední kopie. Výjimka: dialog Divergences čte ring
+ * nedávných divergencí jádra přímo (callstack_get_recent_diverg()) z UI
+ * vlákna, bez fronty a bez zámku (inventura V135; důsledek [neověřeno]).
  *
- * Symbol resolution: per-frame na render time pres sym_db_lookup_by_addr
- * pro každý entry.target_addr. Žádné cachování (V1 = jednoduchost,
- * V1.5 case-by-case optimalizace).
+ * Výběr řádku drží identitu rámce (takt CPU při vstupu, SP a návratová
+ * adresa), ne pozici v tabulce: zásobník se za běhu emulace mění každou
+ * obnovu. Kontextová nabídka řádku patří kopii rámce z okamžiku pravého
+ * kliku, takže při změně zásobníku pod otevřenou nabídkou nepůsobí na jiný
+ * rámec.
  *
- * Self-rate-limit: pokud CMDRQ fronta plná (emu vlakno blokovano,
- * napr. CMT/FileBrowser), skipuje request a zachova cache.
+ * Jména symbolů cílů se hledají jen po obnově kopie nebo po změně databáze
+ * symbolů (sym_db_get_version()), ne každý snímek.
  *
- * Threading: pouze UI vlákno. Pristup ke g_cs je single-threaded.
+ * @par Vlákna
+ * Jen UI vlákno; g_cs čte a zapisuje jen ono.
  *
- * ----------------------------- License -------------------------------------
+ * @par Licence:
+ * GNU General Public License v3 (GPLv3)
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -33,30 +43,36 @@
  *
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- *
- * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <string>
 #include <vector>
 
 #include "libs/imgui/imgui.h"
+#include "libs/imgui/imgui_internal.h"
 #include "i18n.h"
 
 #include "dbg_callstack.h"
 #include "ui-imgui/debugger/debugger_state.h"
 #include "ui-imgui/debugger/dbgapi_helpers.h"
 #include "ui-imgui/debugger/sections/dbg_disassembled.h"
-
-#include "ui-imgui/debugger/dbgapi_helpers.h"
 #include "ui-imgui/bootstrap/myimgui.h"
+#include "ui-imgui/overlay/res/IconsLucide.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 
 extern "C" {
 #include "emulator/debugger/dbgapi_cmdrq.h"
@@ -69,795 +85,985 @@ extern "C" {
 #include "libs/cfgfile/cfgmodule.h"
 #include "libs/cfgfile/cfgelement.h"
 }
-#include "gdg/video.h"   /* VIDEO_SCREEN_WIDTH per-arch pro raster decode. */
+#include "gdg/video.h" /* VIDEO_SCREEN_WIDTH pro rozklad polohy rastru na řádek a sloupec */
 
-/* g_dbgapi_cmdrq_queue je definovany v emulator/debugger/dbgapi.c. */
+/* g_dbgapi_cmdrq_queue je definovaná v emulator/debugger/dbgapi.c. */
 extern "C" st_DBGAPI_CMDRQ_QUEUE g_dbgapi_cmdrq_queue;
 
+/** @brief Index sloupce Frame v tabulce rámců (výchozí skrytý). */
+#define CS_COL_FRAME 6
+/** @brief Index sloupce Pxclk v tabulce rámců (výchozí skrytý). */
+#define CS_COL_PXCLK 9
+/** @brief Počet sloupců tabulky rámců. */
+#define CS_COLUMNS 11
+/** @brief Počet sloupců tabulky dialogu Divergences. */
+#define CS_DIVERG_COLUMNS 9
+/** @brief Počet řádků, na které má tabulka dialogu Divergences výšku (víc roluje). */
+#define CS_DIVERG_ROWS 8
 
 /* ========================================================================= */
-/*  Panel state                                                              */
+/*  Stav panelu                                                              */
 /* ========================================================================= */
 
 namespace {
 
 /**
- * @brief Persistent panel state mezi framy.
+ * @brief Identita rámce stínového zásobníku pro výběr řádku.
  *
- * Cache poslední odpovědi dbgapi + UI preference. Single-thread access
- * (jen UI vlákno).
+ * Rámec se pozná podle taktu CPU při vstupu, SP po uložení návratové adresy
+ * a návratové adresy; pozice v tabulce se s hloubkou mění.
+ */
+struct CsFrameKey {
+    uint64_t cycles = 0;  /**< st_CALLSTACK_ENTRY.cycles_at_entry */
+    uint16_t sp = 0;      /**< st_CALLSTACK_ENTRY.sp_at_entry */
+    uint16_t ret = 0;     /**< st_CALLSTACK_ENTRY.return_addr */
+};
+
+/**
+ * @brief Stav panelu mezi snímky: kopie poslední odpovědi jádra a volby UI.
  *
- * @invariant valid == false na startu, true až po prvním úspěšném
- *            CMD_GET_CALLSTACK.
- * @invariant entries.size() == count (= synchronizováno při refresh).
+ * Invarianty: `valid` je false do první úspěšné obnovy; `sym_names` má
+ * po cs_sym_cache_update() stejný počet prvků jako `entries`; `has_sel`
+ * znamená, že rámec `sel` v `entries` je (jinak se výběr zruší).
+ * Přístup jen z UI vlákna.
  */
 struct CallstackPanelState {
-    /* Lokální kopie entries (= bezpečné držet mezi framy, callee
-     * snapshot je uvolněn ihned po kopii). */
-    std::vector< st_CALLSTACK_ENTRY > entries;
+    std::vector<st_CALLSTACK_ENTRY> entries; /**< kopie zásobníku, od nejstaršího rámce po nejmladší */
 
-    /* Stats z posledniho refresh. */
-    int      current_depth     = 0;
-    int      max_depth_reached = 0;
-    uint32_t divergence_count  = 0;
-    uint32_t diverg_trampoline = 0;
-    uint32_t diverg_longjmp    = 0;
-    uint32_t diverg_mismatch   = 0;
-    uint32_t sp_swap_count     = 0;
-    uint32_t overflow_count    = 0;
-    uint32_t stack_discard_count = 0;
-    bool     active            = false;
-    bool     valid             = false;
+    int current_depth = 0;          /**< hloubka zásobníku při poslední obnově */
+    int max_depth_reached = 0;      /**< největší hloubka od posledního nulování */
+    uint32_t divergence_count = 0;  /**< součet divergencí (trampolína + longjmp + nesoulad) */
+    uint32_t diverg_trampoline = 0; /**< RET nad prázdným zásobníkem (PUSH + RET) */
+    uint32_t diverg_longjmp = 0;    /**< RET odebral víc rámců naráz */
+    uint32_t diverg_mismatch = 0;   /**< RET nesouhlasil s vrcholem, odebrán jeden rámec */
+    uint32_t sp_swap_count = 0;     /**< výměny SP (jádro V1 nepočítá, vždy 0) */
+    uint32_t overflow_count = 0;    /**< pokusy o vložení nad CALLSTACK_MAX_DEPTH */
+    uint32_t stack_discard_count = 0; /**< SP vyskočil nad nejhlubší sledovaný rámec */
+    bool active = false;            /**< záznam běží (g_callstack_active jádra) */
+    bool valid = false;             /**< kopie pochází z odpovědi jádra (nebo z testu) */
 
-    /* CPU total_cycles v okamžiku snapshotu. Pro Cyc-in výpočet
-     * (= cycles_now - entry.cycles_at_entry = reálné cycles uvnitř
-     * frame od jeho push do snapshot momentu). */
-    uint64_t cycles_now        = 0;
+    /** Takt CPU v okamžiku kopie; sloupec Cycles In = cycles_now - cycles_at_entry. */
+    uint64_t cycles_now = 0;
 
-    /* Filtry (persistent přes cfgmain). */
-    bool hide_irq   = false;
-    bool hide_synth = false;
+    /* volby ukládané do INI ([CALLSTACK_PANEL]) */
+    bool hide_irq = false;   /**< skrýt rámce přerušení a NMI (štítek Interrupts vypnutý) */
+    bool hide_synth = false; /**< skrýt syntetické rámce (štítek Synthetic vypnutý) */
+
+    /* výběr a nabídka řádku */
+    bool has_sel = false;                /**< nějaký rámec je vybraný */
+    CsFrameKey sel;                      /**< vybraný rámec */
+    bool ctx_request = false;            /**< pravý klik: otevřít nabídku řádku v tomto snímku */
+    st_CALLSTACK_ENTRY ctx_entry = {};   /**< kopie rámce, ke kterému nabídka patří */
+
+    /* dialogy */
+    bool confirm_reset = false;   /**< dotaz před nulováním je otevřený */
+    bool diverg_request = false;  /**< otevřít dialog Divergences */
+    int diverg_center_frames = 0; /**< snímky, po které se dialog Divergences drží na středu okna (ui_modal_center_next()) */
+
+    /* sloupce Frame a Pxclk (nabídka View) */
+    bool col_frame_on = false;    /**< sloupec Frame je zobrazený (stav tabulky z minulého snímku) */
+    bool col_pxclk_on = false;    /**< sloupec Pxclk je zobrazený */
+    bool col_frame_toggle = false; /**< žádost nabídky o přepnutí sloupce Frame */
+    bool col_pxclk_toggle = false; /**< žádost nabídky o přepnutí sloupce Pxclk */
+
+    /* jména symbolů cílů (obnova jen při nové kopii nebo nové verzi sym_db) */
+    std::vector<std::string> sym_names; /**< jméno symbolu cíle pro každý prvek entries; prázdné = bez symbolu */
+    bool sym_dirty = true;              /**< kopie se změnila, jména je třeba najít znovu */
+    unsigned sym_version = 0;           /**< verze sym_db, pro kterou jména platí */
+
+    /** [test] Obnova z jádra je vypnutá (data dodal dbg_callstack_test_inject()). */
+    bool test_hold = false;
 };
 
 CallstackPanelState g_cs;
-
-constexpr float K_DEFAULT_WIDTH  = 880.0f;
-constexpr float K_DEFAULT_HEIGHT = 560.0f;
 
 }  /* anonymous namespace */
 
 
 /* ========================================================================= */
-/*  Refresh logika - volání dbgapi CMD_GET_CALLSTACK                          */
+/*  Obnova z jádra                                                           */
 /* ========================================================================= */
 
 /**
- * @brief Refresh shadow stacku snapshot z emulátoru.
+ * @brief Obnoví kopii stínového zásobníku z jádra (DBGAPI_CMD_GET_CALLSTACK).
  *
- * Volá dbgapi CMD_GET_CALLSTACK. Handler alokuje pole entries
- * (callee-allocated, g_malloc) - UI ho zkopíruje do g_cs.entries
- * (std::vector) a okamžitě uvolní pres callstack_snapshot_free.
+ * Obsluha příkazu v emu vlákně alokuje pole rámců; panel ho zkopíruje do
+ * g_cs.entries a uvolní přes callstack_snapshot_free(). Při plné frontě
+ * nebo vypršení limitu 50 ms zůstane poslední kopie.
  *
- * Self-rate-limit + 50 ms timeout shoda se stack_panel pristupem.
- *
- * Side effects: aktualizuje g_cs (entries, stats, active, valid).
- *               Při dbgapi chybě cache zustane (= zachová poslední
- *               platný snímek).
+ * Vedlejší efekty: mění g_cs (rámce, čítače, active, valid); označí jména
+ * symbolů k obnově.
  */
-static void callstack_refresh ( void )
+static void callstack_refresh(void)
 {
-    if ( dbgapi_ui_queue_is_full ( &g_dbgapi_cmdrq_queue ) ) {
-        return;
-    };
+    if (dbgapi_ui_queue_is_full(&g_dbgapi_cmdrq_queue)) return;
 
     st_DBGAPI_CALLSTACK_GET_PARAM p;
-    memset ( &p, 0, sizeof ( p ) );
+    memset(&p, 0, sizeof(p));
+    if (!dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_GET_CALLSTACK, &p, NULL, 50)) return;
 
-    if ( !dbgapi_ui_submit_cmd_sync ( &g_dbgapi_cmdrq_queue,
-                                       DBGAPI_CMD_GET_CALLSTACK,
-                                       &p, NULL, 50 ) )
-    {
-        return;
-    };
-
-    /* Kopie do lokální cache. Vlastnictví entries pres p.entries -
-     * uvolnit po kopii. */
-    g_cs.entries.clear ( );
-    if ( p.entries && p.count > 0 ) {
-        const st_CALLSTACK_ENTRY *src = (const st_CALLSTACK_ENTRY *) p.entries;
-        g_cs.entries.assign ( src, src + p.count );
-    };
-    g_cs.current_depth     = p.current_depth;
+    /* vlastnictví p.entries přechází na volajícího: po kopii uvolnit */
+    g_cs.entries.clear();
+    if (p.entries && p.count > 0) {
+        const st_CALLSTACK_ENTRY *src = (const st_CALLSTACK_ENTRY *)p.entries;
+        g_cs.entries.assign(src, src + p.count);
+    }
+    g_cs.current_depth = p.current_depth;
     g_cs.max_depth_reached = p.max_depth_reached;
-    g_cs.divergence_count  = p.divergence_count;
+    g_cs.divergence_count = p.divergence_count;
     g_cs.diverg_trampoline = p.diverg_trampoline;
-    g_cs.diverg_longjmp    = p.diverg_longjmp;
-    g_cs.diverg_mismatch   = p.diverg_mismatch;
-    g_cs.sp_swap_count     = p.sp_swap_count;
-    g_cs.overflow_count    = p.overflow_count;
+    g_cs.diverg_longjmp = p.diverg_longjmp;
+    g_cs.diverg_mismatch = p.diverg_mismatch;
+    g_cs.sp_swap_count = p.sp_swap_count;
+    g_cs.overflow_count = p.overflow_count;
     g_cs.stack_discard_count = p.stack_discard_count;
-    g_cs.cycles_now        = p.cycles_now;
-    g_cs.active            = ( p.active != 0 );
-    g_cs.valid             = true;
+    g_cs.cycles_now = p.cycles_now;
+    g_cs.active = (p.active != 0);
+    g_cs.valid = true;
+    g_cs.sym_dirty = true;
 
-    /* Uvolnit callee-allocated buffer (snapshot ownership patří caller). */
-    if ( p.entries ) {
-        callstack_snapshot_free ( (st_CALLSTACK_ENTRY *) p.entries );
-    };
+    if (p.entries) callstack_snapshot_free((st_CALLSTACK_ENTRY *)p.entries);
+}
+
+
+/**
+ * @brief Vyprázdní kopii zásobníku a čítače v panelu (po nulování nebo zapnutí záznamu).
+ *
+ * Vedlejší efekty: zruší výběr; jména symbolů se obnoví.
+ */
+static void cs_clear_copy(void)
+{
+    g_cs.entries.clear();
+    g_cs.current_depth = 0;
+    g_cs.max_depth_reached = 0;
+    g_cs.divergence_count = 0;
+    g_cs.diverg_trampoline = 0;
+    g_cs.diverg_longjmp = 0;
+    g_cs.diverg_mismatch = 0;
+    g_cs.sp_swap_count = 0;
+    g_cs.overflow_count = 0;
+    g_cs.stack_discard_count = 0;
+    g_cs.has_sel = false;
+    g_cs.sym_dirty = true;
+}
+
+
+/**
+ * @brief Má panel co nulovat (rámce nebo nenulové čítače)?
+ * @return true = Reset by zahodil data a má se zeptat.
+ */
+static bool cs_has_data(void)
+{
+    return !g_cs.entries.empty() || g_cs.max_depth_reached > 0 || g_cs.divergence_count > 0 || g_cs.sp_swap_count > 0 ||
+           g_cs.overflow_count > 0 || g_cs.stack_discard_count > 0;
+}
+
+
+/**
+ * @brief Vynuluje stínový zásobník a čítače v jádře (DBGAPI_CMD_CALLSTACK_RESET) a při úspěchu i kopii panelu.
+ *
+ * Při neúspěchu (vypršení limitu) zůstane kopie do příští obnovy.
+ */
+static void cs_do_reset(void)
+{
+    if (dbg_ui_callstack_reset()) cs_clear_copy();
+}
+
+
+/**
+ * @brief Obnoví jména symbolů cílů, když se změnila kopie zásobníku nebo databáze symbolů.
+ *
+ * Hledá v bance rámce (st_CALLSTACK_ENTRY.bank_id), stejně jako dřív při
+ * kreslení řádku.
+ */
+static void cs_sym_cache_update(void)
+{
+    const unsigned version = sym_db_get_version();
+    if (!g_cs.sym_dirty && g_cs.sym_version == version && g_cs.sym_names.size() == g_cs.entries.size()) return;
+    g_cs.sym_names.assign(g_cs.entries.size(), std::string());
+    for (size_t i = 0; i < g_cs.entries.size(); i++) {
+        const st_CALLSTACK_ENTRY &e = g_cs.entries[i];
+        const st_SYMBOL *sym = sym_db_lookup_by_addr((uint32_t)e.target_addr, e.bank_id);
+        if (sym && sym->name) g_cs.sym_names[i] = sym->name;
+    }
+    g_cs.sym_dirty = false;
+    g_cs.sym_version = version;
 }
 
 
 /* ========================================================================= */
-/*  Pomocné funkce - kind/flag jako text                                     */
+/*  Pomocné funkce                                                           */
 /* ========================================================================= */
 
 /**
- * @brief Převede en_CALLSTACK_ENTRY_KIND na čitelný short text.
- *
- * Vrací statický string (= bez ownership), bezpečný pro ImGui::Text*.
- *
- * @param kind  Hodnota z en_CALLSTACK_ENTRY_KIND (cast přes uint8_t).
- * @return Krátký textový popis (např. "CALL", "RST", "IRQ1").
+ * @brief Krátké jméno druhu rámce pro sloupec Kind.
+ * @param kind Hodnota en_CALLSTACK_ENTRY_KIND.
+ * @return Statický řetězec ("CALL", "RST", "IRQ0" ... "SYNT", "?"); nepřekládá se (je to značka druhu).
  */
-static const char *kind_to_str ( uint8_t kind )
+static const char *kind_to_str(uint8_t kind)
 {
-    switch ( kind ) {
-        case CS_KIND_CALL:      return "CALL";
-        case CS_KIND_RST:       return "RST";
-        case CS_KIND_IRQ_IM0:   return "IRQ0";
-        case CS_KIND_IRQ_IM1:   return "IRQ1";
-        case CS_KIND_IRQ_IM2:   return "IRQ2";
-        case CS_KIND_NMI:       return "NMI";
+    switch (kind) {
+        case CS_KIND_CALL: return "CALL";
+        case CS_KIND_RST: return "RST";
+        case CS_KIND_IRQ_IM0: return "IRQ0";
+        case CS_KIND_IRQ_IM1: return "IRQ1";
+        case CS_KIND_IRQ_IM2: return "IRQ2";
+        case CS_KIND_NMI: return "NMI";
         case CS_KIND_SYNTHETIC: return "SYNT";
-        default:                return "?";
-    };
+        default: return "?";
+    }
 }
 
 
 /**
- * @brief Posoudí, zda řádek odpovídá IRQ/NMI kategorii pro filtr.
- *
- * @param kind  uint8_t z en_CALLSTACK_ENTRY_KIND.
- * @return true pokud je to IRQ_IM0/IM1/IM2 nebo NMI.
+ * @brief Je rámec přerušením nebo NMI (štítek Interrupts)?
+ * @param kind Hodnota en_CALLSTACK_ENTRY_KIND.
+ * @return true pro IRQ v IM 0, 1, 2 a NMI.
  */
-static bool kind_is_irq_or_nmi ( uint8_t kind )
+static bool kind_is_irq_or_nmi(uint8_t kind)
 {
-    return kind == CS_KIND_IRQ_IM0
-        || kind == CS_KIND_IRQ_IM1
-        || kind == CS_KIND_IRQ_IM2
-        || kind == CS_KIND_NMI;
+    return kind == CS_KIND_IRQ_IM0 || kind == CS_KIND_IRQ_IM1 || kind == CS_KIND_IRQ_IM2 || kind == CS_KIND_NMI;
+}
+
+
+/**
+ * @brief Prošel rámec štítky druhů?
+ * @param e Rámec.
+ * @return true = řádek se zobrazí.
+ */
+static bool cs_frame_shown(const st_CALLSTACK_ENTRY &e)
+{
+    if (g_cs.hide_irq && kind_is_irq_or_nmi(e.kind)) return false;
+    if (g_cs.hide_synth && e.kind == CS_KIND_SYNTHETIC) return false;
+    return true;
+}
+
+
+/**
+ * @brief Patří rámec k identitě výběru?
+ * @param e Rámec.
+ * @param k Identita.
+ * @return true = je to tentýž rámec.
+ */
+static bool cs_key_match(const st_CALLSTACK_ENTRY &e, const CsFrameKey &k)
+{
+    return e.cycles_at_entry == k.cycles && e.sp_at_entry == k.sp && e.return_addr == k.ret;
+}
+
+
+/**
+ * @brief Identita rámce pro výběr.
+ * @param e Rámec.
+ * @return Identita.
+ */
+static CsFrameKey cs_key_of(const st_CALLSTACK_ENTRY &e)
+{
+    CsFrameKey k;
+    k.cycles = e.cycles_at_entry;
+    k.sp = e.sp_at_entry;
+    k.ret = e.return_addr;
+    return k;
+}
+
+
+/**
+ * @brief Bublina se zalomeným textem, když je ukazatel nad poslední položkou nebo když @p force.
+ * @param text  Přeložený text; NULL nebo prázdný = nic.
+ * @param force true = ukázat bez ohledu na poslední položku (volající ověřil polohu myši sám).
+ */
+static void cs_tooltip(const char *text, bool force)
+{
+    if (!text || !*text) return;
+    if (!force && !ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
+    /* písmo a zalamování se vyjmou před EndTooltip() (UiTooltipScope) */
+    if (UiTooltipScope tip{}) {
+        ImGui::TextUnformatted(text);
+    }
+}
+
+
+/**
+ * @brief Šířka sloupce tabulky z nejširšího vzorku obsahu a ze záhlaví (verzálky, malé písmo).
+ * @param header Jméno sloupce (část od "##" se nepočítá).
+ * @param sample Nejširší očekávaný obsah buňky.
+ * @param mono   true = obsah se kreslí neproporcionálním písmem.
+ * @param extra  Přídavek k šířce obsahu v pixelech (ikona).
+ * @return Šířka obsahu sloupce v pixelech (bez okrajů buňky).
+ */
+static float cs_col_w(const char *header, const char *sample, bool mono, float extra)
+{
+    char shown[64], upper[64];
+    const char *end = ImGui::FindRenderedTextEnd(header);
+    snprintf(shown, sizeof(shown), "%.*s", (int)(end - header), header);
+    ui_text_upper(upper, sizeof(upper), shown);
+    ImGui::PushFont(NULL, UI_FONT_SMALL);
+    const float hw = ImGui::CalcTextSize(upper, NULL, false).x;
+    ImGui::PopFont();
+    float cw;
+    {
+        ImFont *font = mono ? ui_font_mono() : NULL;
+        if (font) ImGui::PushFont(font, 0.0f);
+        cw = ImGui::CalcTextSize(sample, NULL, false).x + extra;
+        if (font) ImGui::PopFont();
+    }
+    return ceilf(hw > cw ? hw : cw);
 }
 
 
 /* ========================================================================= */
-/*  Render - toolbar                                                         */
+/*  Nabídka View a lišta                                                     */
 /* ========================================================================= */
 
 /**
- * @brief Vykreslí horní toolbar s Active checkboxem, Reset stats, filtry
- *        a indikátorem hloubky.
+ * @brief Nabídka okna: View > Frame Column, Pxclk Column.
+ *
+ * Položky jen žádají přepnutí; tabulka ho provede v témže snímku
+ * (ImGui::TableSetColumnEnabled() smí jen uvnitř tabulky). Zaškrtnutí
+ * ukazuje stav tabulky z minulého snímku.
  */
-static void render_toolbar ( void )
+static void cs_render_menubar(void)
 {
-    /* Active checkbox - hot toggle subsystému.
-     *
-     * callstack_set_active(enable) vykoná emu vlákno přes frontu dbgapi
-     * (dbg_ui_callstack_set_active, ui-thread-writes T6c):
-     *   - při ON: zaregistruje Z80 CALL/RET callback sloty (z80_set_call/ret)
-     *     a vyresetuje shadow + stats (= čistý start),
-     *   - při OFF: deregistruje sloty (NULL) a ponechá shadow pro
-     *     poslední zobrazení.
-     *
-     * Dřív se volalo přímo z UI vlákna: reset shadow stacku (g_depth = 0)
-     * souběžně s push/pop v CALL/RET hoocích mohl g_depth snížit pod nulu
-     * (další push pak píše mimo pole). UI cache g_cs.active se přepíše jen
-     * při úspěchu, jinak ji srovná příští refresh (GET_CALLSTACK). */
-    bool active = g_cs.active;
-    if ( ImGui::Checkbox ( _L ( "Active###cs_active" ), &active ) ) {
-        bool active_after = g_cs.active;
-        if ( dbg_ui_callstack_set_active ( active, &active_after ) ) {
-            g_cs.active = active_after;
-        };
-    };
-
-    ImGui::SameLine ( );
-    if ( ImGui::Button ( _L ( "Reset###cs_reset" ) )
-         && dbg_ui_callstack_reset ( ) ) {
-        /* Full reset: shadow stack + stats (= jako po emu reset).
-         * callstack_reset() vykoná emu vlákno přes frontu dbgapi (shadow
-         * stack mění CALL/RET hooky na emu vlákně). UI cache se vyčistí
-         * hned jen při úspěchu, jinak zůstane do dalšího refresh ticku. */
-        g_cs.entries.clear ( );
-        g_cs.current_depth     = 0;
-        g_cs.max_depth_reached = 0;
-        g_cs.divergence_count  = 0;
-        g_cs.diverg_trampoline = 0;
-        g_cs.diverg_longjmp    = 0;
-        g_cs.diverg_mismatch   = 0;
-        g_cs.sp_swap_count     = 0;
-        g_cs.overflow_count    = 0;
-        g_cs.stack_discard_count = 0;
-    };
-
-    ImGui::SameLine ( );
-    ImGui::Checkbox ( _L ( "Hide IRQ###cs_hide_irq" ), &g_cs.hide_irq );
-    ImGui::SameLine ( );
-    ImGui::Checkbox ( _L ( "Hide Synth###cs_hide_synth" ), &g_cs.hide_synth );
-
-    /* Diverg log - tlačítko otevřé popup s posledními N divergence events
-     * pro diagnostiku (= kde se mismatch / trampoline / longjmp dějí). */
-    ImGui::SameLine ( );
-    if ( ImGui::Button ( _L ( "Diverg log###cs_diverg_log_btn" ) ) ) {
-        ImGui::OpenPopup ( "cs_diverg_log_popup" );
-    };
-
-    /* Hint marker - "(?)" který na hover ukáže nápovědu k ovládacím
-     * gestům. Bez něho user nezná že existuje right-click menu nad
-     * řádkem ani right-click menu nad hlavičkou sloupce pro show/hide. */
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "(?)" );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::BeginTooltip ( );
-        ImGui::TextUnformatted ( _( "Callstack panel controls" ) );
-        ImGui::Separator ( );
-        ImGui::BulletText ( "%s",
-            _( "Row click: focus disasm at Call address" ) );
-        ImGui::BulletText ( "%s",
-            _( "Row Shift+click: focus disasm at Target address" ) );
-        ImGui::BulletText ( "%s",
-            _( "Row double-click: open Disasm #2 at Call" ) );
-        ImGui::BulletText ( "%s",
-            _( "Row right-click: context menu (bookmark, BP, copy, ...)" ) );
-        ImGui::BulletText ( "%s",
-            _( "Row hover: tooltip with frame details" ) );
-        ImGui::Separator ( );
-        ImGui::BulletText ( "%s",
-            _( "Column header right-click: show/hide columns" ) );
-        ImGui::BulletText ( "%s",
-            _( "Column header drag: reorder columns" ) );
-        ImGui::BulletText ( "%s",
-            _( "Column border drag: resize" ) );
-        ImGui::Separator ( );
-        ImGui::TextDisabled ( "%s",
-            _( "Frame and Pxclk columns are hidden by default." ) );
-        ImGui::EndTooltip ( );
-    };
-    /* Pozn: depth indikator je v status footeru, ne tady (= nesouvisí
-     * s Hide checkboxy). */
+    if (!ui_tool_menubar_begin()) return;
+    if (ImGui::BeginMenu(_L("View##cs_menu_view"))) {
+        if (ImGui::MenuItem(_L("Frame Column##cs_view_frame"), NULL, g_cs.col_frame_on)) g_cs.col_frame_toggle = true;
+        if (ImGui::MenuItem(_L("Pxclk Column##cs_view_pxclk"), NULL, g_cs.col_pxclk_on)) g_cs.col_pxclk_toggle = true;
+        ImGui::EndMenu();
+    }
+    ui_test_mark("cs.menu_view");
+    ui_tool_menubar_end();
 }
 
 
-/* ========================================================================= */
-/*  Render - tabulka entries                                                 */
-/* ========================================================================= */
+/**
+ * @brief Text nápovědy okna (značka za štítky druhů): ovládání řádků a sloupců.
+ * @param buf  Výstup.
+ * @param size Velikost výstupu.
+ */
+static void cs_help_text(char *buf, size_t size)
+{
+    snprintf(buf, size, "%s\n\n- %s\n- %s\n- %s\n- %s\n- %s\n\n- %s\n- %s\n- %s\n\n%s %s", _("Callstack panel controls"),
+             _("Row click: focus disasm at Call address"), _("Row Shift+click: focus disasm at Target address"),
+             _("Row double-click: open Disasm #2 at Call"), _("Row right-click: context menu (bookmark, BP, copy, ...)"),
+             _("Row hover: tooltip with frame details"), _("Column header right-click: show/hide columns"),
+             _("Column header drag: reorder columns"), _("Column border drag: resize"),
+             _("Frame and Pxclk columns are hidden by default."), _("The View menu shows them."));
+}
+
 
 /**
- * @brief Vykreslí tabulku se shadow stack entries.
+ * @brief Nástrojová lišta: Record, štítky Interrupts a Synthetic, nápověda; vpravo Divergences a Reset.
  *
- * Sloupce: #, Ret, Call, Target, Sym, Kind, Cyc-in.
- * Interakce: klik LMB = focus disasm na call_site, Shift+klik = focus
- * na target, double-click = open extra disasm slot na call_site.
- *
- * Pořadí řádků: TOP nejmladší frame = horní řádek (= g_cs.entries
- * sestupně od end()-1 k begin()).
+ * Record zapíná a vypíná záznam v jádře (DBGAPI_CMD_CALLSTACK_SET_ACTIVE,
+ * dbg_ui_callstack_set_active()); zapnutí jádro spojí s vynulováním
+ * zásobníku a čítačů, panel proto při úspěšném zapnutí vyprázdní i kopii.
+ * Při neúspěchu (vypršení limitu) zůstane stav, který srovná příští obnova.
+ * Štítky mění jen zobrazení (hide_irq, hide_synth). Reset nad neprázdným
+ * zásobníkem nebo nenulovými čítači se zeptá.
  */
-static void render_table ( void )
+static void cs_render_toolbar(void)
 {
-    if ( g_cs.entries.empty ( ) ) {
-        ImGui::TextDisabled ( "%s",
-            _( "Stack is empty (callstack inactive or no frames pushed)" ) );
-        return;
-    };
-
-    /* Resizable + Reorderable + Hideable - user může táhnout border,
-     * měnit pořadí, skrývat sloupce přes right-click na hlavičce.
-     * SizingStretchProp = nepoužité místo se rozdělí proporcionálně. */
-    ImGuiTableFlags flags = ImGuiTableFlags_Borders
-                          | ImGuiTableFlags_RowBg
-                          | ImGuiTableFlags_ScrollY
-                          | ImGuiTableFlags_Resizable
-                          | ImGuiTableFlags_Reorderable
-                          | ImGuiTableFlags_Hideable
-                          | ImGuiTableFlags_SizingStretchProp;
-
-    if ( !ImGui::BeginTable ( "###cs_table", 11, flags ) ) {
-        return;
-    };
-
-    /* Default šířky vyladěné na default font + monospaced hex (4 chars =
-     * "FFFF" ~ 36 px). Stretch = Sym, ostatní fixed s rezervou na padding.
-     * Frame/Sline/Px/Pxclk + Cyc-in jsou Hideable - skryjí se přes
-     * right-click na hlavičce pokud uživatel nepotřebuje raster info. */
-    const float w_hex = ImGui::CalcTextSize ( "FFFF" ).x + 16.0f;  /* ~48 px */
-    ImGui::TableSetupScrollFreeze ( 0, 1 );  /* Sticky header. */
-    ImGui::TableSetupColumn ( "#",      ImGuiTableColumnFlags_WidthFixed,
-                              ImGui::CalcTextSize ( "999" ).x + 14.0f );
-    ImGui::TableSetupColumn ( "Ret",    ImGuiTableColumnFlags_WidthFixed, w_hex );
-    ImGui::TableSetupColumn ( "Call",   ImGuiTableColumnFlags_WidthFixed, w_hex );
-    ImGui::TableSetupColumn ( "Target", ImGuiTableColumnFlags_WidthFixed, w_hex );
-    ImGui::TableSetupColumn ( "Sym",    ImGuiTableColumnFlags_WidthStretch );
-    ImGui::TableSetupColumn ( "Kind",   ImGuiTableColumnFlags_WidthFixed,
-                              ImGui::CalcTextSize ( "IRQ2" ).x + 14.0f );
-    ImGui::TableSetupColumn ( "Frame",  ImGuiTableColumnFlags_WidthFixed
-                              | ImGuiTableColumnFlags_DefaultHide,
-                              ImGui::CalcTextSize ( "99999" ).x + 14.0f );
-    ImGui::TableSetupColumn ( "Sline",  ImGuiTableColumnFlags_WidthFixed,
-                              ImGui::CalcTextSize ( "999" ).x + 14.0f );
-    ImGui::TableSetupColumn ( "Px",     ImGuiTableColumnFlags_WidthFixed,
-                              ImGui::CalcTextSize ( "9999" ).x + 14.0f );
-    ImGui::TableSetupColumn ( "Pxclk",  ImGuiTableColumnFlags_WidthFixed
-                              | ImGuiTableColumnFlags_DefaultHide,
-                              ImGui::CalcTextSize ( "999999999" ).x + 14.0f );
-    ImGui::TableSetupColumn ( "Cyc-in", ImGuiTableColumnFlags_WidthFixed,
-                              ImGui::CalcTextSize ( "9999999" ).x + 14.0f );
-    ImGui::TableHeadersRow ( );
-
-    /* Aktuální cycle pro výpočet Cyc-in (= cycles_now - cycles_at_entry).
-     * cycles_now je cpu->total_cycles v okamžiku snapshotu (zapsáno
-     * handlerem v dbgapi.c). Tj. Cyc-in je reálný počet T-states
-     * uvnitř frame od jeho push do snapshot momentu. */
-    const uint64_t cycles_now = g_cs.cycles_now;
-
-    /* Iterace TOP-first (= last vector entry = top of stack = index 0
-     * v UI). Depth index zobrazuje #0 = top, #N = nejstarší frame. */
-    const int n = (int) g_cs.entries.size ( );
-    for ( int ui_idx = 0; ui_idx < n; ui_idx++ ) {
-        int vec_idx = ( n - 1 ) - ui_idx;  /* vector je oldest..newest. */
-        const st_CALLSTACK_ENTRY &e = g_cs.entries[ vec_idx ];
-
-        /* Filtry. */
-        if ( g_cs.hide_irq && kind_is_irq_or_nmi ( e.kind ) ) continue;
-        if ( g_cs.hide_synth && e.kind == CS_KIND_SYNTHETIC ) continue;
-
-        ImGui::TableNextRow ( );
-
-        /* # depth index. */
-        ImGui::TableSetColumnIndex ( 0 );
-        ImGui::PushID ( ui_idx );
-
-        /* Row-wide klikabilita: Selectable přes celý řádek pro reakci
-         * na klik / Shift+klik / double-klik. */
-        char idx_lbl[ 16 ];
-        snprintf ( idx_lbl, sizeof ( idx_lbl ), "%d", ui_idx );
-        bool sel_clicked = ImGui::Selectable (
-            idx_lbl, false,
-            ImGuiSelectableFlags_SpanAllColumns
-            | ImGuiSelectableFlags_AllowDoubleClick );
-
-        if ( sel_clicked ) {
-            bool is_shift  = ImGui::GetIO ( ).KeyShift;
-            bool is_double = ImGui::IsMouseDoubleClicked ( 0 );
-            uint16_t addr  = is_shift ? e.target_addr : e.call_site_addr;
-            if ( is_double ) {
-                /* Otevři/Focus sekundární disasm slot #2 (Disassembly #2).
-                 * dbg_disasm_show_in_slot interně řeší ensure-open. */
-                dbg_disasm_show_in_slot ( 1, addr );
-            }
-            else {
-                /* Focus hlavní disasm (slot 0 = main view, eager create
-                 * pokud ještě neexistuje). */
-                dbg_disasm_show_in_slot ( 0, addr );
-            };
-        };
-
-        /* Hover tooltip - vysvětlí klik akce + ukáže detaily entry. */
-        if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_DelayNormal ) ) {
-            ImGui::BeginTooltip ( );
-            ImGui::Text ( "%s",
-                _( "Click: focus disasm at Call" ) );
-            ImGui::Text ( "%s",
-                _( "Shift+Click: focus disasm at Target" ) );
-            ImGui::Text ( "%s",
-                _( "Double-click: open in Disasm #2 at Call" ) );
-            ImGui::Text ( "%s",
-                _( "Right-click: more actions" ) );
-            ImGui::Separator ( );
-            ImGui::Text ( "Ret:    %04Xh", e.return_addr );
-            ImGui::Text ( "Call:   %04Xh", e.call_site_addr );
-            ImGui::Text ( "Target: %04Xh", e.target_addr );
-            ImGui::Text ( "SP:     %04Xh", e.sp_at_entry );
-            ImGui::Text ( "Kind:   %s", kind_to_str ( e.kind ) );
-            if ( e.kind == CS_KIND_IRQ_IM2 ) {
-                ImGui::Text ( "IM2 vec: %04Xh", e.im2_vector_addr );
-            };
-            if ( ( e.flags & CS_FLAG_DIVERGENT ) != 0 ) {
-                ImGui::TextColored (
-                    ImVec4 ( 1.0f, 0.86f, 0.31f, 1.0f ),
-                    "%s", _( "DIVERGENT (push+ret trampoline or longjmp)" ) );
-            };
-            ImGui::EndTooltip ( );
-        };
-
-        /* Right-click context menu. */
-        if ( ImGui::BeginPopupContextItem ( "###cs_row_ctx" ) ) {
-            char buf[ 64 ];
-
-            if ( ImGui::MenuItem ( _L ( "Focus disasm at Call###cs_focus_call" ) ) ) {
-                dbg_disasm_show_in_slot ( 0, e.call_site_addr );
-            };
-            if ( ImGui::MenuItem ( _L ( "Focus disasm at Target###cs_focus_target" ) ) ) {
-                dbg_disasm_show_in_slot ( 0, e.target_addr );
-            };
-            if ( ImGui::MenuItem ( _L ( "Open Disasm #2 at Call###cs_disasm2_call" ) ) ) {
-                dbg_disasm_show_in_slot ( 1, e.call_site_addr );
-            };
-            if ( ImGui::MenuItem ( _L ( "Open Disasm #2 at Target###cs_disasm2_target" ) ) ) {
-                dbg_disasm_show_in_slot ( 1, e.target_addr );
-            };
-
-            ImGui::Separator ( );
-
-            if ( ImGui::MenuItem ( _L ( "Add bookmark at Call###cs_bm_call" ) ) ) {
-                const st_SYMBOL *sym = sym_db_lookup_by_addr (
-                    (uint32_t) e.call_site_addr, e.bank_id );
-                if ( sym && sym->name && sym->name[ 0 ] ) {
-                    snprintf ( buf, sizeof ( buf ), "%s", sym->name );
-                }
-                else {
-                    snprintf ( buf, sizeof ( buf ), "#%04X", e.call_site_addr );
-                };
-                bookmarks_add ( buf, "" );
-                g_gui->showBookmarksWindow = true;
-            };
-            if ( ImGui::MenuItem ( _L ( "Add bookmark at Target###cs_bm_target" ) ) ) {
-                const st_SYMBOL *sym = sym_db_lookup_by_addr (
-                    (uint32_t) e.target_addr, e.bank_id );
-                if ( sym && sym->name && sym->name[ 0 ] ) {
-                    snprintf ( buf, sizeof ( buf ), "%s", sym->name );
-                }
-                else {
-                    snprintf ( buf, sizeof ( buf ), "#%04X", e.target_addr );
-                };
-                bookmarks_add ( buf, "" );
-                g_gui->showBookmarksWindow = true;
-            };
-
-            ImGui::Separator ( );
-
-            if ( ImGui::MenuItem ( _L ( "Set BP at Call###cs_bp_call" ) ) ) {
-                dbg_ui_bp_add ( e.call_site_addr, NULL );
-            };
-            if ( ImGui::MenuItem ( _L ( "Set BP at Target###cs_bp_target" ) ) ) {
-                dbg_ui_bp_add ( e.target_addr, NULL );
-            };
-
-            ImGui::Separator ( );
-
-            /* Copy hex helpers. */
-            snprintf ( buf, sizeof ( buf ), "%04Xh", e.call_site_addr );
-            if ( ImGui::MenuItem ( _L ( "Copy Call address###cs_copy_call" ) ) ) {
-                ImGui::SetClipboardText ( buf );
-            };
-            snprintf ( buf, sizeof ( buf ), "%04Xh", e.target_addr );
-            if ( ImGui::MenuItem ( _L ( "Copy Target address###cs_copy_target" ) ) ) {
-                ImGui::SetClipboardText ( buf );
-            };
-            snprintf ( buf, sizeof ( buf ), "%04Xh", e.return_addr );
-            if ( ImGui::MenuItem ( _L ( "Copy Return address###cs_copy_ret" ) ) ) {
-                ImGui::SetClipboardText ( buf );
-            };
-
-            ImGui::EndPopup ( );
-        };
-
-        ImGui::TableSetColumnIndex ( 1 );
-        ImGui::Text ( "%04Xh", e.return_addr );
-
-        ImGui::TableSetColumnIndex ( 2 );
-        ImGui::Text ( "%04Xh", e.call_site_addr );
-
-        ImGui::TableSetColumnIndex ( 3 );
-        ImGui::Text ( "%04Xh", e.target_addr );
-
-        /* Sym lookup per render frame (V1 = bez cache). */
-        ImGui::TableSetColumnIndex ( 4 );
-        const st_SYMBOL *sym = sym_db_lookup_by_addr (
-            (uint32_t) e.target_addr, e.bank_id );
-        if ( sym && sym->name ) {
-            ImGui::TextUnformatted ( sym->name );
+    ui_toolbar_begin("cs_toolbar");
+    bool rec = g_cs.active;
+    if (ui_toolbar_toggle(_L("Record##cs_record"), ICON_LC_CIRCLE_DOT, &rec,
+                          _("Record the call stack. Switching recording on clears the stack and the counters."))) {
+        bool after = g_cs.active;
+        if (dbg_ui_callstack_set_active(rec, &after)) {
+            if (after && !g_cs.active) cs_clear_copy();
+            g_cs.active = after;
         }
-        else {
-            ImGui::TextDisabled ( "%s", _( "(no sym)" ) );
-        };
+    }
+    ui_test_mark("cs.record");
 
-        ImGui::TableSetColumnIndex ( 5 );
-        const char *kind_s = kind_to_str ( e.kind );
-        if ( ( e.flags & CS_FLAG_DIVERGENT ) != 0 ) {
-            /* Divergentní řádek - žlutá. */
-            ImGui::PushStyleColor ( ImGuiCol_Text,
-                IM_COL32 ( 255, 220, 80, 255 ) );
-            ImGui::TextUnformatted ( kind_s );
-            ImGui::PopStyleColor ( );
+    ui_toolbar_item();
+    const char *chips[2] = {_("Interrupts"), _("Synthetic")};
+    bool states[2] = {!g_cs.hide_irq, !g_cs.hide_synth};
+    if (ui_toggle_chips("cs_kinds", chips, states, 2)) {
+        g_cs.hide_irq = !states[0];
+        g_cs.hide_synth = !states[1];
+    }
+    ui_tooltip(_("Show frames by kind: Interrupts = IRQ in IM 0, 1, 2 and NMI; Synthetic = frames added when a RET did not "
+                 "match the stack. Calls (CALL and RST) are always shown."));
+    ui_test_mark("cs.chips");
+    char help[2048];
+    cs_help_text(help, sizeof(help));
+    ui_help_marker(help);
+
+    ui_toolbar_right();
+    char diverg[96];
+    snprintf(diverg, sizeof(diverg), "%s %u###cs_diverg", _("Divergences"), (unsigned)g_cs.divergence_count);
+    if (ui_toolbar_button(diverg, ICON_LC_GIT_BRANCH, true, _("Show the recent divergence events (where a RET did not match the stack).")))
+        g_cs.diverg_request = true;
+    ui_test_mark("cs.diverg");
+    if (ui_toolbar_button(_L("Reset##cs_reset"), ICON_LC_ROTATE_CCW, true,
+                          _("Clear the call stack and all counters (asks first when there is something to clear)."))) {
+        if (cs_has_data()) g_cs.confirm_reset = true;
+        else cs_do_reset();
+    }
+    ui_test_mark("cs.reset");
+    ui_toolbar_end();
+}
+
+
+/* ========================================================================= */
+/*  Tabulka rámců                                                            */
+/* ========================================================================= */
+
+/**
+ * @brief Bublina řádku: návod ke klikání a údaje rámce.
+ * @param e Rámec.
+ */
+static void cs_row_tooltip(const st_CALLSTACK_ENTRY &e)
+{
+    /* písmo bubliny se vyjme před EndTooltip() (UiTooltipScope) */
+    UiTooltipScope tip;
+    if (!tip) return;
+    {
+        ImGui::TextUnformatted(_("Click: focus disasm at Call"));
+        ImGui::TextUnformatted(_("Shift+Click: focus disasm at Target"));
+        ImGui::TextUnformatted(_("Double-click: open in Disasm #2 at Call"));
+        ImGui::TextUnformatted(_("Right-click: more actions"));
+        ImGui::Separator();
+        ImGui::Text("%s 0x%04X", _("Return:"), e.return_addr);
+        ImGui::Text("%s 0x%04X", _("Call:"), e.call_site_addr);
+        ImGui::Text("%s 0x%04X", _("Target:"), e.target_addr);
+        ImGui::Text("%s 0x%04X", _("SP:"), e.sp_at_entry);
+        ImGui::Text("%s %s", _("Kind:"), kind_to_str(e.kind));
+        if (e.kind == CS_KIND_IRQ_IM2) ImGui::Text("%s 0x%04X", _("IM2 vector:"), e.im2_vector_addr);
+        if ((e.flags & CS_FLAG_DIVERGENT) != 0) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ui_col(UI_COL_AMBER));
+            ImGui::TextUnformatted(_("DIVERGENT (push+ret trampoline or longjmp)"));
+            ImGui::PopStyleColor();
         }
-        else {
-            ImGui::TextUnformatted ( kind_s );
-        };
-
-        /* Raster timing snapshot v okamžiku push framu. Frame = číslo
-         * snímku, Sline = scanline 0..VIDEO_SCREEN_HEIGHT-1, Px = pixel
-         * column 0..VIDEO_SCREEN_WIDTH-1, Pxclk = total pxclk counter
-         * (= integer rostoucí přes všechny snímky). */
-        const uint32_t v_width = (uint32_t) VIDEO_SCREEN_WIDTH;
-        const uint32_t sline   = e.pxclk_in_screen / v_width;
-        const uint32_t px_col  = e.pxclk_in_screen % v_width;
-
-        ImGui::TableSetColumnIndex ( 6 );
-        ImGui::Text ( "%u", e.screens_total );
-
-        ImGui::TableSetColumnIndex ( 7 );
-        ImGui::Text ( "%u", sline );
-
-        ImGui::TableSetColumnIndex ( 8 );
-        ImGui::Text ( "%u", px_col );
-
-        ImGui::TableSetColumnIndex ( 9 );
-        ImGui::Text ( "%llu", (unsigned long long) e.pxclk_total );
-
-        ImGui::TableSetColumnIndex ( 10 );
-        /* Cyc-in = cycles_now - entry.cycles_at_entry = reálný počet
-         * T-states strávených uvnitř frame od jeho push do snapshot
-         * okamžiku. Nejmladší frame (#0) má nejmenší hodnotu, nejstarší
-         * frame (#N) největší (= obsahuje cycles celé volací řetězec). */
-        uint64_t cyc_in = 0;
-        if ( cycles_now > e.cycles_at_entry ) {
-            cyc_in = cycles_now - e.cycles_at_entry;
-        };
-        ImGui::Text ( "%llu", (unsigned long long) cyc_in );
-
-        ImGui::PopID ( );
-    };
-
-    ImGui::EndTable ( );
+    }
 }
 
 
-/* ========================================================================= */
-/*  Render - status footer                                                   */
-/* ========================================================================= */
-
 /**
- * @brief Vykreslí status footer s counters (divergence, sp-swap, overflow).
- */
-static void render_footer ( void )
-{
-    ImGui::Separator ( );
-    ImGui::Text ( "Depth: %d / max=%d",
-                  g_cs.current_depth, g_cs.max_depth_reached );
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-    /* Diverg breakdown - trampoline (typ PUSH+RET dispatch v CP/M BDOS),
-     * longjmp (RET pop přes více framů), mismatch (= konzervativní pop
-     * po neúspěšném match). Hover ukáže detail. */
-    ImGui::Text ( "Diverg: %u", g_cs.divergence_count );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::BeginTooltip ( );
-        ImGui::TextUnformatted ( _( "Divergence breakdown" ) );
-        ImGui::Separator ( );
-        ImGui::Text ( "Trampoline: %u",  g_cs.diverg_trampoline );
-        ImGui::Text ( "Longjmp:    %u",  g_cs.diverg_longjmp );
-        ImGui::Text ( "Mismatch:   %u",  g_cs.diverg_mismatch );
-        ImGui::Separator ( );
-        ImGui::TextDisabled ( "%s",
-            _( "Trampoline = PUSH+RET (e.g. CP/M BDOS dispatch)" ) );
-        ImGui::TextDisabled ( "%s",
-            _( "Longjmp    = RET unwinds multiple frames at once" ) );
-        ImGui::TextDisabled ( "%s",
-            _( "Mismatch   = RET top mismatch, conservative pop" ) );
-        ImGui::EndTooltip ( );
-    };
-    ImGui::SameLine ( );
-    ImGui::Text ( " SP-swap: %u  Overflow: %u  Discard: %u",
-                  g_cs.sp_swap_count,
-                  g_cs.overflow_count,
-                  g_cs.stack_discard_count );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::BeginTooltip ( );
-        ImGui::PushTextWrapPos ( ImGui::GetFontSize ( ) * 35.0f );
-        ImGui::TextUnformatted (
-            _( "Discard counter = SP jumped above deepest tracked frame "
-               "(possible stack reset: warm boot, ROM reset, exception, "
-               "OS scheduler). Counter only - shadow is NOT auto-cleared "
-               "(OS patterns like CP/M BDOS multi-stack would false-trigger). "
-               "If counter grows during analysis, press Reset for clean start." ) );
-        ImGui::PopTextWrapPos ( );
-        ImGui::EndTooltip ( );
-    };
-}
-
-
-/* ========================================================================= */
-/*  Render - Diverg log popup                                                */
-/* ========================================================================= */
-
-/**
- * @brief Vykreslí popup s ring bufferem nedávných divergence events.
+ * @brief Kontextová nabídka řádku, kreslená mimo řádek nad kopií rámce z okamžiku pravého kliku.
  *
- * Otevírá se přes Button "Diverg log" v toolbar (= OpenPopup
- * "cs_diverg_log_popup"). Volá public API @c callstack_get_recent_diverg
- * a renderuje tabulku s detaily pro diagnostiku.
+ * Položky beze změny proti dřívějšímu panelu: skoky do disassembleru
+ * (hlavní okno a Disassembly #2), záložky, breakpointy a kopie adres do
+ * schránky (zápis "1234h" jako dřív; schránka se nemění).
+ *
+ * @pre Uvnitř okna, po tabulce, každý snímek na stejné úrovni zásobníku ID.
  */
-static void render_diverg_log_popup ( void )
+static void cs_row_context(void)
 {
-    /* Modal popup s explicit Close, fixed size pro stabilitu layoutu.
-     * AlwaysAutoResize aby user neviděl scrollbar pro malý počet entries. */
-    if ( !ImGui::BeginPopup ( "cs_diverg_log_popup",
-                              ImGuiWindowFlags_AlwaysAutoResize ) ) {
+    if (g_cs.ctx_request) {
+        ImGui::OpenPopup("##cs_row_ctx");
+        g_cs.ctx_request = false;
+    }
+    if (!ImGui::BeginPopup("##cs_row_ctx")) return;
+    const st_CALLSTACK_ENTRY &e = g_cs.ctx_entry;
+    char buf[64];
+
+    if (ImGui::MenuItem(_L("Focus disasm at Call###cs_focus_call"))) dbg_disasm_show_in_slot(0, e.call_site_addr);
+    if (ImGui::MenuItem(_L("Focus disasm at Target###cs_focus_target"))) dbg_disasm_show_in_slot(0, e.target_addr);
+    if (ImGui::MenuItem(_L("Open Disasm #2 at Call###cs_disasm2_call"))) dbg_disasm_show_in_slot(1, e.call_site_addr);
+    if (ImGui::MenuItem(_L("Open Disasm #2 at Target###cs_disasm2_target"))) dbg_disasm_show_in_slot(1, e.target_addr);
+    ImGui::Separator();
+    if (ImGui::MenuItem(_L("Add bookmark at Call###cs_bm_call"))) {
+        const st_SYMBOL *sym = sym_db_lookup_by_addr((uint32_t)e.call_site_addr, e.bank_id);
+        if (sym && sym->name && sym->name[0]) snprintf(buf, sizeof(buf), "%s", sym->name);
+        else snprintf(buf, sizeof(buf), "#%04X", e.call_site_addr);
+        bookmarks_add(buf, "");
+        g_gui->showBookmarksWindow = true;
+    }
+    if (ImGui::MenuItem(_L("Add bookmark at Target###cs_bm_target"))) {
+        const st_SYMBOL *sym = sym_db_lookup_by_addr((uint32_t)e.target_addr, e.bank_id);
+        if (sym && sym->name && sym->name[0]) snprintf(buf, sizeof(buf), "%s", sym->name);
+        else snprintf(buf, sizeof(buf), "#%04X", e.target_addr);
+        bookmarks_add(buf, "");
+        g_gui->showBookmarksWindow = true;
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem(_L("Set BP at Call###cs_bp_call"))) dbg_ui_bp_add(e.call_site_addr, NULL);
+    if (ImGui::MenuItem(_L("Set BP at Target###cs_bp_target"))) dbg_ui_bp_add(e.target_addr, NULL);
+    ImGui::Separator();
+    if (ImGui::MenuItem(_L("Copy Call address###cs_copy_call"))) {
+        snprintf(buf, sizeof(buf), "%04Xh", e.call_site_addr);
+        ImGui::SetClipboardText(buf);
+    }
+    if (ImGui::MenuItem(_L("Copy Target address###cs_copy_target"))) {
+        snprintf(buf, sizeof(buf), "%04Xh", e.target_addr);
+        ImGui::SetClipboardText(buf);
+    }
+    if (ImGui::MenuItem(_L("Copy Return address###cs_copy_ret"))) {
+        snprintf(buf, sizeof(buf), "%04Xh", e.return_addr);
+        ImGui::SetClipboardText(buf);
+    }
+    ImGui::EndPopup();
+}
+
+
+/**
+ * @brief Buňka Kind: značka druhu; divergentní rámec jantarově s ikonou varování, přerušení barvou akcentu.
+ * @param e Rámec.
+ */
+static void cs_cell_kind(const st_CALLSTACK_ENTRY &e)
+{
+    unsigned col = UI_COL_TEXT;
+    if ((e.flags & CS_FLAG_DIVERGENT) != 0) {
+        col = UI_COL_AMBER;
+        const float is = ui_px(UI_ICON_SIZE);
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        if (ui_draw_icon(ImGui::GetWindowDrawList(), ImVec2(pos.x, floorf(pos.y + (ui_px(UI_TOOL_ROW_H) - is) * 0.5f)), is,
+                         ICON_LC_TRIANGLE_ALERT, ui_col(UI_COL_AMBER))) {
+            ImGui::SetCursorScreenPos(ImVec2(pos.x + is + ui_px(UI_ROW_GAP * 0.5f), pos.y));
+        } else {
+            /* bez písma ikon nese značku text */
+            char text[16];
+            snprintf(text, sizeof(text), "! %s", kind_to_str(e.kind));
+            ui_tool_cell_static(text, col, true, false);
+            return;
+        }
+    } else if (kind_is_irq_or_nmi(e.kind)) {
+        col = UI_COL_ACCENT_TEXT;
+    } else if (e.kind == CS_KIND_SYNTHETIC) {
+        col = UI_COL_TEXT_SECONDARY;
+    }
+    ui_tool_cell_static(kind_to_str(e.kind), col, true, false);
+}
+
+
+/**
+ * @brief Jeden řádek tabulky rámců.
+ *
+ * Položka přes celý řádek nese výběr a kliky jako dřív: klik vybere a skočí
+ * v hlavním disassembleru na adresu volání, Shift+klik na cíl, dvojklik
+ * otevře Disassembly #2 na adrese volání; pravý klik vybere a otevře
+ * nabídku nad kopií rámce.
+ *
+ * @param ui_idx  Pozice od vrcholu (0 = nejmladší rámec).
+ * @param vec_idx Index v g_cs.entries.
+ * @param first   true = první vykreslený řádek (značka pro testy).
+ */
+static void cs_render_row(int ui_idx, int vec_idx, bool first)
+{
+    const st_CALLSTACK_ENTRY &e = g_cs.entries[(size_t)vec_idx];
+    const bool selected = g_cs.has_sel && cs_key_match(e, g_cs.sel);
+    ui_tool_table_row(selected);
+    ImGui::PushID(ui_idx);
+
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    if (ImGui::Selectable("##row", selected,
+                          ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick,
+                          ImVec2(0.0f, ui_px(UI_TOOL_ROW_H)))) {
+        g_cs.has_sel = true;
+        g_cs.sel = cs_key_of(e);
+        const bool shift = ImGui::GetIO().KeyShift;
+        const uint16_t addr = shift ? e.target_addr : e.call_site_addr;
+        dbg_disasm_show_in_slot(ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) ? 1 : 0, addr);
+    }
+    ImGui::PopStyleColor();
+    if (first) ui_test_mark("cs.row0");
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) cs_row_tooltip(e);
+    if (ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+        g_cs.has_sel = true;
+        g_cs.sel = cs_key_of(e);
+        g_cs.ctx_entry = e;
+        g_cs.ctx_request = true;
+    }
+    ImGui::SetCursorScreenPos(pos);
+
+    char num[32];
+    snprintf(num, sizeof(num), "%d", ui_idx);
+    ui_tool_cell_static(num, UI_COL_TEXT_SECONDARY, true, true);
+    ImGui::TableSetColumnIndex(1);
+    ui_tool_cell_static_hex(e.return_addr, 4, UI_COL_TEXT);
+    ImGui::TableSetColumnIndex(2);
+    ui_tool_cell_static_hex(e.call_site_addr, 4, UI_COL_TEXT);
+    ImGui::TableSetColumnIndex(3);
+    ui_tool_cell_static_hex(e.target_addr, 4, UI_COL_TEXT);
+    ImGui::TableSetColumnIndex(4);
+    const std::string &sym = g_cs.sym_names[(size_t)vec_idx];
+    if (!sym.empty()) ui_tool_cell_static(sym.c_str(), UI_COL_TEXT, false, false);
+    else ui_tool_cell_static(_("(no symbol)"), UI_COL_TEXT_SECONDARY, false, false);
+    ImGui::TableSetColumnIndex(5);
+    cs_cell_kind(e);
+
+    /* poloha rastru při vstupu do rámce: řádek a sloupec v celém řádku (šířka VIDEO_SCREEN_WIDTH) */
+    const uint32_t v_width = (uint32_t)VIDEO_SCREEN_WIDTH;
+    if (ImGui::TableSetColumnIndex(CS_COL_FRAME)) {
+        snprintf(num, sizeof(num), "%u", (unsigned)e.screens_total);
+        ui_tool_cell_static(num, UI_COL_TEXT, true, true);
+    }
+    ImGui::TableSetColumnIndex(7);
+    snprintf(num, sizeof(num), "%u", (unsigned)(e.pxclk_in_screen / v_width));
+    ui_tool_cell_static(num, UI_COL_TEXT, true, true);
+    ImGui::TableSetColumnIndex(8);
+    snprintf(num, sizeof(num), "%u", (unsigned)(e.pxclk_in_screen % v_width));
+    ui_tool_cell_static(num, UI_COL_TEXT, true, true);
+    if (ImGui::TableSetColumnIndex(CS_COL_PXCLK)) {
+        snprintf(num, sizeof(num), "%llu", (unsigned long long)e.pxclk_total);
+        ui_tool_cell_static(num, UI_COL_TEXT, true, true);
+    }
+    ImGui::TableSetColumnIndex(10);
+    /* takty CPU od vstupu do rámce po okamžik kopie (nejstarší rámec má nejvíc) */
+    const uint64_t cyc_in = (g_cs.cycles_now > e.cycles_at_entry) ? g_cs.cycles_now - e.cycles_at_entry : 0;
+    snprintf(num, sizeof(num), "%llu", (unsigned long long)cyc_in);
+    ui_tool_cell_static(num, UI_COL_TEXT, true, true);
+
+    ImGui::PopID();
+}
+
+
+/**
+ * @brief Tabulka rámců (jen viditelné řádky přes clipper) nebo prázdný stav.
+ *
+ * Prázdné stavy: záznam vypnutý a zásobník prázdný (tlačítko Start
+ * Recording zapne záznam), záznam běží a zásobník je prázdný, štítky
+ * skryly všechny rámce (tlačítko Show All).
+ */
+static void cs_render_body(void)
+{
+    if (g_cs.entries.empty()) {
+        if (!g_cs.active) {
+            if (ui_empty_state_ex(ICON_LC_CIRCLE_DOT, _("Recording is off"),
+                                  _("Switch Record on to follow calls, interrupts and returns of the running program."),
+                                  _L("Start Recording##cs_empty_record"), ICON_LC_CIRCLE_DOT)) {
+                bool after = false;
+                if (dbg_ui_callstack_set_active(true, &after)) {
+                    if (after) cs_clear_copy();
+                    g_cs.active = after;
+                }
+            }
+            ui_test_mark("cs.empty_action");
+        } else {
+            ui_empty_state(ICON_LC_LAYERS, _("The call stack is empty"),
+                           _("A frame appears when the program calls a subroutine or an interrupt is accepted."), NULL);
+        }
         return;
-    };
+    }
 
-    ImGui::Text ( "%s", _( "Recent divergence events (ring buffer, oldest first)" ) );
-    ImGui::Separator ( );
-
-    /* Pull recent events z jádra. */
-    st_CALLSTACK_DIVERG_EVENT events[ CALLSTACK_DIVERG_RING_SIZE ];
-    int n = callstack_get_recent_diverg ( events );
-
-    if ( n == 0 ) {
-        ImGui::TextDisabled ( "%s", _( "No divergence events recorded yet." ) );
-        if ( ImGui::Button ( _L ( "Close###cs_diverg_close" ) ) ) {
-            ImGui::CloseCurrentPopup ( );
-        };
-        ImGui::EndPopup ( );
+    /* viditelné rámce od vrcholu (vector je od nejstaršího) */
+    const int n = (int)g_cs.entries.size();
+    std::vector<int> vis;
+    vis.reserve((size_t)n);
+    for (int ui_idx = 0; ui_idx < n; ui_idx++) {
+        const int vec_idx = (n - 1) - ui_idx;
+        if (cs_frame_shown(g_cs.entries[(size_t)vec_idx])) vis.push_back(ui_idx);
+    }
+    if (vis.empty()) {
+        if (ui_empty_state_ex(ICON_LC_FILTER, _("No rows match the filter."), _("All frames are hidden by the Interrupts and Synthetic switches."),
+                              _L("Show All##cs_empty_show_all"), NULL)) {
+            g_cs.hide_irq = false;
+            g_cs.hide_synth = false;
+        }
+        ui_test_mark("cs.empty_action");
         return;
-    };
+    }
 
-    ImGuiTableFlags flags = ImGuiTableFlags_Borders
-                          | ImGuiTableFlags_RowBg
-                          | ImGuiTableFlags_Resizable
-                          | ImGuiTableFlags_SizingFixedFit
-                          | ImGuiTableFlags_ScrollY;
+    if (!ui_tool_table_begin("##cs_frames", CS_COLUMNS, ImGuiTableFlags_Reorderable | ImGuiTableFlags_Hideable)) return;
+    const float pad = ui_px(UI_ROW_GAP * 0.5f);
+    const float w_hex = cs_col_w(_L("Return##cs_col_ret"), "0x0000", true, 0.0f);
+    ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, cs_col_w("#", "999", true, 0.0f));
+    ImGui::TableSetupColumn(_L("Return##cs_col_ret"), ImGuiTableColumnFlags_WidthFixed, w_hex);
+    ImGui::TableSetupColumn(_L("Call##cs_col_call"), ImGuiTableColumnFlags_WidthFixed, w_hex);
+    ImGui::TableSetupColumn(_L("Target##cs_col_target"), ImGuiTableColumnFlags_WidthFixed, w_hex);
+    ImGui::TableSetupColumn(_L("Symbol##cs_col_sym"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    ImGui::TableSetupColumn(_L("Kind##cs_col_kind"), ImGuiTableColumnFlags_WidthFixed,
+                            cs_col_w(_L("Kind##cs_col_kind"), "SYNT", true, ui_px(UI_ICON_SIZE) + pad));
+    ImGui::TableSetupColumn(_L("Frame##cs_col_frame"), ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_DefaultHide,
+                            cs_col_w(_L("Frame##cs_col_frame"), "9999999", true, 0.0f));
+    ImGui::TableSetupColumn(_L("Line##cs_col_line"), ImGuiTableColumnFlags_WidthFixed, cs_col_w(_L("Line##cs_col_line"), "999", true, 0.0f));
+    ImGui::TableSetupColumn(_L("Px##cs_col_px"), ImGuiTableColumnFlags_WidthFixed, cs_col_w(_L("Px##cs_col_px"), "9999", true, 0.0f));
+    ImGui::TableSetupColumn(_L("Pxclk##cs_col_pxclk"), ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_DefaultHide,
+                            cs_col_w(_L("Pxclk##cs_col_pxclk"), "9999999999", true, 0.0f));
+    ImGui::TableSetupColumn(_L("Cycles In##cs_col_cyc"), ImGuiTableColumnFlags_WidthFixed,
+                            cs_col_w(_L("Cycles In##cs_col_cyc"), "99999999", true, 0.0f));
+    /* žádosti nabídky View; stav pro zaškrtnutí položek */
+    if (g_cs.col_frame_toggle) ImGui::TableSetColumnEnabled(CS_COL_FRAME, !g_cs.col_frame_on);
+    if (g_cs.col_pxclk_toggle) ImGui::TableSetColumnEnabled(CS_COL_PXCLK, !g_cs.col_pxclk_on);
+    g_cs.col_frame_toggle = false;
+    g_cs.col_pxclk_toggle = false;
+    g_cs.col_frame_on = (ImGui::TableGetColumnFlags(CS_COL_FRAME) & ImGuiTableColumnFlags_IsEnabled) != 0;
+    g_cs.col_pxclk_on = (ImGui::TableGetColumnFlags(CS_COL_PXCLK) & ImGuiTableColumnFlags_IsEnabled) != 0;
+    ui_tool_table_headers();
 
-    /* 9 columns: #, Kind, RET pc, Pop tgt, SP before, Top return, Top sp,
-     * Top kind, Shadow depth at event */
-    if ( ImGui::BeginTable ( "###cs_diverg_table", 9, flags,
-                              ImVec2 ( 800.0f, 280.0f ) ) ) {
-        ImGui::TableSetupScrollFreeze ( 0, 1 );
-        ImGui::TableSetupColumn ( "#",         ImGuiTableColumnFlags_WidthFixed, 30.0f );
-        ImGui::TableSetupColumn ( "Kind",      ImGuiTableColumnFlags_WidthFixed, 75.0f );
-        ImGui::TableSetupColumn ( "RET pc",    ImGuiTableColumnFlags_WidthFixed, 60.0f );
-        ImGui::TableSetupColumn ( "Pop tgt",   ImGuiTableColumnFlags_WidthFixed, 60.0f );
-        ImGui::TableSetupColumn ( "SP before", ImGuiTableColumnFlags_WidthFixed, 70.0f );
-        ImGui::TableSetupColumn ( "Top ret",   ImGuiTableColumnFlags_WidthFixed, 60.0f );
-        ImGui::TableSetupColumn ( "Top sp",    ImGuiTableColumnFlags_WidthFixed, 60.0f );
-        ImGui::TableSetupColumn ( "Top kind",  ImGuiTableColumnFlags_WidthFixed, 70.0f );
-        ImGui::TableSetupColumn ( "Depth",     ImGuiTableColumnFlags_WidthFixed, 50.0f );
-        ImGui::TableHeadersRow ( );
-
-        for ( int i = 0; i < n; i++ ) {
-            const st_CALLSTACK_DIVERG_EVENT &e = events[ i ];
-            ImGui::TableNextRow ( );
-
-            ImGui::TableSetColumnIndex ( 0 );
-            ImGui::Text ( "%d", i );
-
-            ImGui::TableSetColumnIndex ( 1 );
-            const char *k = "?";
-            switch ( e.kind ) {
-                case CS_DIVERG_TRAMPOLINE:    k = "Trampoline"; break;
-                case CS_DIVERG_LONGJMP:       k = "Longjmp";    break;
-                case CS_DIVERG_MISMATCH:      k = "Mismatch";   break;
-                case CS_DIVERG_STACK_DISCARD: k = "Discard";    break;
-                default: break;
-            }
-            ImGui::TextUnformatted ( k );
-
-            ImGui::TableSetColumnIndex ( 2 );
-            if ( e.ret_pc == 0 && e.pop_target == 0 && e.sp_before == 0 ) {
-                ImGui::TextDisabled ( "RETI/N" );  /* nedostupné z hooku */
-            }
-            else {
-                ImGui::Text ( "%04Xh", e.ret_pc );
-            };
-
-            ImGui::TableSetColumnIndex ( 3 );
-            ImGui::Text ( "%04Xh", e.pop_target );
-
-            ImGui::TableSetColumnIndex ( 4 );
-            ImGui::Text ( "%04Xh", e.sp_before );
-
-            ImGui::TableSetColumnIndex ( 5 );
-            if ( e.shadow_depth == 0 ) {
-                ImGui::TextDisabled ( "-" );
-            }
-            else {
-                ImGui::Text ( "%04Xh", e.top_return );
-            };
-
-            ImGui::TableSetColumnIndex ( 6 );
-            if ( e.shadow_depth == 0 ) {
-                ImGui::TextDisabled ( "-" );
-            }
-            else {
-                ImGui::Text ( "%04Xh", e.top_sp );
-            };
-
-            ImGui::TableSetColumnIndex ( 7 );
-            if ( e.top_kind == 0xFF ) {
-                ImGui::TextDisabled ( "empty" );
-            }
-            else {
-                ImGui::TextUnformatted ( kind_to_str ( e.top_kind ) );
-            };
-
-            ImGui::TableSetColumnIndex ( 8 );
-            ImGui::Text ( "%u", (unsigned) e.shadow_depth );
-        };
-
-        ImGui::EndTable ( );
-    };
-
-    ImGui::Separator ( );
-    if ( ImGui::Button ( _L ( "Close###cs_diverg_close" ) ) ) {
-        ImGui::CloseCurrentPopup ( );
-    };
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "%s",
-        _( "Tip: RET pc shows where divergence occurred. Open it in disasm to investigate the calling pattern." ) );
-
-    ImGui::EndPopup ( );
+    ImGuiListClipper clip;
+    clip.Begin((int)vis.size(), ui_px(UI_TOOL_ROW_H));
+    bool first = true;
+    while (clip.Step()) {
+        for (int r = clip.DisplayStart; r < clip.DisplayEnd; r++) {
+            const int ui_idx = vis[(size_t)r];
+            cs_render_row(ui_idx, (n - 1) - ui_idx, first);
+            first = false;
+        }
+    }
+    ui_tool_table_end();
 }
 
 
 /* ========================================================================= */
-/*  Public API                                                               */
+/*  Stavový řádek a dialogy                                                  */
 /* ========================================================================= */
 
-extern "C" void dbg_callstack_render ( void )
+/**
+ * @brief Stavový řádek: vlevo stav záznamu, vpravo hloubka a čítače s bublinou rozpisu.
+ */
+static void cs_render_statusline(void)
 {
-    /* Refresh dat pokud je refresh tick. */
-    if ( g_dbg_ui.refresh.should_refresh ) {
-        callstack_refresh ( );
-    };
+    char right[256];
+    snprintf(right, sizeof(right), _("Depth %d (max %d)   Divergences %u   SP swaps %u   Overflow %u   Discarded %u"), g_cs.current_depth,
+             g_cs.max_depth_reached, (unsigned)g_cs.divergence_count, (unsigned)g_cs.sp_swap_count, (unsigned)g_cs.overflow_count,
+             (unsigned)g_cs.stack_discard_count);
+    ui_statusline(g_cs.active ? _("Recording is on") : _("Recording is off"), false, right);
+    if (ui_statusline_right_hovered()) {
+        char tip[2048];
+        snprintf(tip, sizeof(tip), "%s\n%s %u\n%s %u\n%s %u\n\n%s\n%s\n%s\n\n%s", _("Divergence breakdown"), _("Trampoline:"),
+                 (unsigned)g_cs.diverg_trampoline, _("Longjmp:"), (unsigned)g_cs.diverg_longjmp, _("Mismatch:"), (unsigned)g_cs.diverg_mismatch,
+                 _("Trampoline = PUSH+RET (e.g. CP/M BDOS dispatch)"), _("Longjmp    = RET unwinds multiple frames at once"),
+                 _("Mismatch   = RET top mismatch, conservative pop"),
+                 _("Discard counter = SP jumped above deepest tracked frame "
+                   "(possible stack reset: warm boot, ROM reset, exception, "
+                   "OS scheduler). Counter only - shadow is NOT auto-cleared "
+                   "(OS patterns like CP/M BDOS multi-stack would false-trigger). "
+                   "If counter grows during analysis, press Reset for clean start."));
+        cs_tooltip(tip, true);
+    }
+}
 
-    render_toolbar ( );
-    ImGui::Separator ( );
 
-    /* Tabulka v dostupné ploše (footer nechá místo na 2-3 řádky). */
-    ImVec2 avail = ImGui::GetContentRegionAvail ( );
-    float footer_h = ImGui::GetTextLineHeightWithSpacing ( )
-                   + ImGui::GetStyle ( ).ItemSpacing.y * 2.0f;
-    float table_h  = avail.y - footer_h;
-    if ( table_h < 60.0f ) table_h = 60.0f;
+/**
+ * @brief Jméno druhu události divergence.
+ * @param kind Hodnota en_CALLSTACK_DIVERG_KIND.
+ * @return Přeložené jméno.
+ */
+static const char *cs_diverg_kind_str(uint8_t kind)
+{
+    switch (kind) {
+        case CS_DIVERG_TRAMPOLINE: return _("Trampoline");
+        case CS_DIVERG_LONGJMP: return _("Longjmp");
+        case CS_DIVERG_MISMATCH: return _("Mismatch");
+        case CS_DIVERG_STACK_DISCARD: return _("Discard");
+        default: return "?";
+    }
+}
 
-    ImGui::BeginChild ( "###cs_table_child",
-                        ImVec2 ( 0.0f, table_h ),
-                        false, ImGuiWindowFlags_None );
-    render_table ( );
-    ImGui::EndChild ( );
 
-    render_footer ( );
+/**
+ * @brief Dialog Divergences: tabulka posledních událostí divergence z ringu jádra a tlačítko Close.
+ *
+ * Ring čte přímo z UI vlákna každý snímek, kdy je dialog otevřený
+ * (callstack_get_recent_diverg(), viz hlavička souboru). Close, Enter
+ * i Esc dialog zavřou; klávesu, která ho zavřela, nedostane okno pod ním.
+ *
+ * Dialog leží na středu okna Callstack jako dotaz Reset. Zalamovaná nápověda
+ * patičky mění v prvních snímcích jeho výšku, proto ho ui_modal_center_next()
+ * po otevření drží na středu UI_MODAL_RECENTER_FRAMES snímků (dřív se
+ * středil jen při objevení a zůstal posunutý nahoru přes titulek okna).
+ *
+ * @pre Uvnitř okna na úrovni okna, každý snímek na stejné úrovni zásobníku ID.
+ */
+static void cs_render_diverg_modal(void)
+{
+    char name[160];
+    snprintf(name, sizeof(name), "%s###cs_diverg_modal", _("Divergence Events"));
+    if (g_cs.diverg_request) {
+        ImGui::OpenPopup(name);
+        g_cs.diverg_request = false;
+        g_cs.diverg_center_frames = UI_MODAL_RECENTER_FRAMES;
+    }
+    ui_modal_center_next(&g_cs.diverg_center_frames);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui_px(UI_WINDOW_PAD), ui_px(UI_WINDOW_PAD)));
+    if (!ImGui::BeginPopupModal(name, NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::PopStyleVar();
+        return;
+    }
+    ui_layout_push();
+    bool close = false;
 
-    /* Diverg log popup (rendering trigger v render_toolbar). */
-    render_diverg_log_popup ( );
+    st_CALLSTACK_DIVERG_EVENT events[CALLSTACK_DIVERG_RING_SIZE];
+    const int n = callstack_get_recent_diverg(events);
+
+    /* šířky sloupců z textu; tabulka má šířku jejich součtu */
+    const char *heads[CS_DIVERG_COLUMNS] = {
+        "#",              _L("Kind##cs_dv_kind"),     _L("RET Address##cs_dv_ret"), _L("Popped Target##cs_dv_pop"),
+        _L("SP Before##cs_dv_sp"), _L("Top Return##cs_dv_topret"), _L("Top SP##cs_dv_topsp"), _L("Top Kind##cs_dv_topkind"),
+        _L("Depth##cs_dv_depth")};
+    const char *samples[CS_DIVERG_COLUMNS] = {"99", "Trampoline", "0x0000", "0x0000", "0x0000", "0x0000", "0x0000", "SYNT", "999"};
+    float widths[CS_DIVERG_COLUMNS];
+    float total_w = 0.0f;
+    for (int c = 0; c < CS_DIVERG_COLUMNS; c++) {
+        widths[c] = cs_col_w(heads[c], samples[c], c != 1, 0.0f);
+        total_w += widths[c] + 2.0f * ui_px(UI_TOOL_CELL_PAD_X);
+    }
+    total_w += ImGui::GetStyle().ScrollbarSize + 2.0f * ui_border_px();
+
+    ImGui::PushFont(NULL, UI_FONT_SMALL);
+    ImGui::PushStyleColor(ImGuiCol_Text, ui_col(UI_COL_TEXT_SECONDARY));
+    ImGui::TextUnformatted(_("Recent divergence events (ring buffer, oldest first)"));
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+
+    const float body_h = ui_px(UI_TOOL_ROW_H) * (float)(CS_DIVERG_ROWS + 1) + 2.0f * ui_border_px();
+    if (ImGui::BeginChild("##cs_diverg_body", ImVec2(total_w, body_h), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar)) {
+        if (n == 0) {
+            ui_empty_state(ICON_LC_GIT_BRANCH, _("No divergence events recorded yet."), NULL, NULL);
+        } else if (ui_tool_table_begin("##cs_diverg_table", CS_DIVERG_COLUMNS, ImGuiTableFlags_None)) {
+            for (int c = 0; c < CS_DIVERG_COLUMNS; c++) ImGui::TableSetupColumn(heads[c], ImGuiTableColumnFlags_WidthFixed, widths[c]);
+            ui_tool_table_headers();
+            for (int i = 0; i < n; i++) {
+                const st_CALLSTACK_DIVERG_EVENT &e = events[i];
+                ImGui::PushID(i);
+                ui_tool_table_row(false);
+                char num[16];
+                snprintf(num, sizeof(num), "%d", i);
+                ui_tool_cell_static(num, UI_COL_TEXT_SECONDARY, true, true);
+                ImGui::TableSetColumnIndex(1);
+                ui_tool_cell_static(cs_diverg_kind_str(e.kind), UI_COL_TEXT, false, false);
+                ImGui::TableSetColumnIndex(2);
+                /* RETI a RETN hook neumí přečíst: jádro zapíše nuly */
+                if (e.ret_pc == 0 && e.pop_target == 0 && e.sp_before == 0) ui_tool_cell_static("RETI/N", UI_COL_TEXT_SECONDARY, true, false);
+                else ui_tool_cell_static_hex(e.ret_pc, 4, UI_COL_TEXT);
+                ImGui::TableSetColumnIndex(3);
+                ui_tool_cell_static_hex(e.pop_target, 4, UI_COL_TEXT);
+                ImGui::TableSetColumnIndex(4);
+                ui_tool_cell_static_hex(e.sp_before, 4, UI_COL_TEXT);
+                ImGui::TableSetColumnIndex(5);
+                if (e.shadow_depth == 0) ui_tool_cell_static("-", UI_COL_TEXT_SECONDARY, true, false);
+                else ui_tool_cell_static_hex(e.top_return, 4, UI_COL_TEXT);
+                ImGui::TableSetColumnIndex(6);
+                if (e.shadow_depth == 0) ui_tool_cell_static("-", UI_COL_TEXT_SECONDARY, true, false);
+                else ui_tool_cell_static_hex(e.top_sp, 4, UI_COL_TEXT);
+                ImGui::TableSetColumnIndex(7);
+                if (e.top_kind == 0xFF) ui_tool_cell_static(_("empty"), UI_COL_TEXT_SECONDARY, false, false);
+                else ui_tool_cell_static(kind_to_str(e.top_kind), UI_COL_TEXT, true, false);
+                ImGui::TableSetColumnIndex(8);
+                snprintf(num, sizeof(num), "%u", (unsigned)e.shadow_depth);
+                ui_tool_cell_static(num, UI_COL_TEXT, true, true);
+                ImGui::PopID();
+            }
+            ui_tool_table_end();
+        }
+    }
+    ImGui::EndChild();
+
+    const char *close_lbl = _L("Close##cs_diverg_close");
+    const char *buttons[1] = {close_lbl};
+    ui_dialog_footer_begin(_("Tip: RET pc shows where divergence occurred. Open it in disasm to investigate the calling pattern."), buttons, 1);
+    if (ui_dialog_footer_button(close_lbl, UI_BUTTON_PRIMARY)) close = true;
+    ui_test_mark("cs.diverg_close");
+    ui_dialog_footer_end();
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsAnyItemActive()) close = true;
+    ui_layout_pop();
+    if (close) {
+        /* Enter nebo Esc, které dialog vyřídily, nesmí v tomto snímku dostat nikdo další */
+        ui_modal_consume_keys();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+    ImGui::PopStyleVar();
 }
 
 
 /* ========================================================================= */
-/*  cfgmain - [CALLSTACK_PANEL] sekce                                        */
+/*  Veřejné rozhraní                                                         */
 /* ========================================================================= */
 
-extern "C" void dbg_callstack_cfg_init ( void )
+extern "C" void dbg_callstack_render(void)
+{
+    if (g_dbg_ui.refresh.should_refresh && !g_cs.test_hold) callstack_refresh();
+
+    /* výběr rámce, který ze zásobníku zmizel, se zruší */
+    if (g_cs.has_sel) {
+        bool found = false;
+        for (const st_CALLSTACK_ENTRY &e : g_cs.entries) {
+            if (cs_key_match(e, g_cs.sel)) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) g_cs.has_sel = false;
+    }
+    cs_sym_cache_update();
+
+    cs_render_menubar();
+    cs_render_toolbar();
+    if (ImGui::BeginChild("##cs_body", ImVec2(0.0f, -ui_statusline_height()))) {
+        cs_render_body();
+        cs_row_context();
+    }
+    ImGui::EndChild();
+    cs_render_statusline();
+
+    if (ui_confirm_modal("cs_confirm_reset", &g_cs.confirm_reset, _("Reset Callstack?"),
+                         _("Clear the recorded call stack and all counters (depth maximum, divergences, overflows, discards)?"),
+                         _L("Reset##cs_confirm_reset_yes"), true) == 1)
+        cs_do_reset();
+    cs_render_diverg_modal();
+}
+
+
+extern "C" bool dbg_callstack_test_record_active(void)
+{
+    return g_cs.active;
+}
+
+
+extern "C" bool dbg_callstack_test_kind_shown(int which)
+{
+    return which == 0 ? !g_cs.hide_irq : !g_cs.hide_synth;
+}
+
+
+extern "C" int dbg_callstack_test_selected_depth(void)
+{
+    if (!g_cs.has_sel) return -1;
+    const int n = (int)g_cs.entries.size();
+    for (int i = 0; i < n; i++) {
+        if (cs_key_match(g_cs.entries[(size_t)i], g_cs.sel)) return (n - 1) - i;
+    }
+    return -1;
+}
+
+
+extern "C" void dbg_callstack_test_inject(const st_CALLSTACK_ENTRY *entries, int count, bool active, uint32_t divergences)
+{
+    g_cs.test_hold = true;
+    g_cs.entries.clear();
+    if (entries && count > 0) g_cs.entries.assign(entries, entries + count);
+    g_cs.current_depth = count;
+    g_cs.max_depth_reached = (count > g_cs.max_depth_reached) ? count : g_cs.max_depth_reached;
+    g_cs.active = active;
+    g_cs.valid = true;
+    g_cs.divergence_count = divergences;
+    g_cs.diverg_trampoline = divergences;
+    g_cs.sym_dirty = true;
+}
+
+
+extern "C" void dbg_callstack_test_release(void)
+{
+    /* přiřazení drží objekt na místě: adresy voleb navázané na INI platí dál */
+    g_cs = CallstackPanelState();
+}
+
+
+/* ========================================================================= */
+/*  cfgmain - sekce [CALLSTACK_PANEL]                                        */
+/* ========================================================================= */
+
+extern "C" void dbg_callstack_cfg_init(void)
 {
     static bool s_registered = false;
-    if ( s_registered ) return;
+    if (s_registered) return;
     s_registered = true;
 
-    CFGMOD *cmod = cfgroot_register_new_module ( g_cfgmain, (char *) "CALLSTACK_PANEL" );
-    if ( !cmod ) return;
+    CFGMOD *cmod = cfgroot_register_new_module(g_cfgmain, (char *)"CALLSTACK_PANEL");
+    if (!cmod) return;
 
     CFGELM *elm;
+    /* pole jsou bool: vazba cfgelement_bind_bool() (vazba handlery by četla a zapisovala int přes sousední pole) */
+    elm = cfgmodule_register_new_element(cmod, (char *)"hide_irq", CFGENTYPE_BOOL, 0);
+    cfgelement_bind_bool(elm, &g_cs.hide_irq);
+    elm = cfgmodule_register_new_element(cmod, (char *)"hide_synth", CFGENTYPE_BOOL, 0);
+    cfgelement_bind_bool(elm, &g_cs.hide_synth);
 
-    elm = cfgmodule_register_new_element ( cmod, (char *) "hide_irq", CFGENTYPE_BOOL, 0 );
-    cfgelement_set_handlers ( elm, (void *) &g_cs.hide_irq,
-                                    (void *) &g_cs.hide_irq );
-
-    elm = cfgmodule_register_new_element ( cmod, (char *) "hide_synth", CFGENTYPE_BOOL, 0 );
-    cfgelement_set_handlers ( elm, (void *) &g_cs.hide_synth,
-                                    (void *) &g_cs.hide_synth );
-
-    cfgmodule_parse ( cmod );
-    cfgmodule_propagate ( cmod );
+    cfgmodule_parse(cmod);
+    cfgmodule_propagate(cmod);
 }
 
 

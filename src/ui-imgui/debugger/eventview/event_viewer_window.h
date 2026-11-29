@@ -1,47 +1,28 @@
-/*
- * File:   event_viewer_window.h
+/**
+ * @file   event_viewer_window.h
+ * @brief  Okno Events: pohled na ring událostí z emulator/debugger/trace/eventlog.c.
  *
- * Events panel - samostatné dokovatelné ImGui okno pro real-time
- * pohled na ring eventů z @c emulator/debugger/trace/eventlog.c.
+ * Okno má nabídky File a View, jednu řadu nástrojů (režim záznamu, filtr
+ * výrazem, Presets, záložky událostí, Follow), záložky Log, Strip,
+ * Triggers a Recording a stavový řádek; popis rozvržení je v hlavičce
+ * event_viewer_window.cpp.
  *
- * Vlna 1 Commit 7: pouze Log tab s tabulkou
- *   Frame | Cycle | Sline | Px | PC | Cat | Sub | Detail
- * + filter řádek + per-kategorie visibility checkboxy + quick filter
- * preset buttony (Only IRQ / banking / video / PSG / memory / Hide noise)
- * + Total/Filtered counters + cross-window context menu
- * ("Show in disasm" / "Show port in Overview").
+ * Životní cyklus: při otevření a zavření okno volá
+ * eventlog_notify_window_open(), což v režimu
+ * EVENTLOG_MODE_WHEN_WINDOW_OPEN spouští a zastavuje záznam do ringu.
+ * Viditelnost drží g_gui->showEventViewerWindow.
  *
- * Vlna 2 Commit 10: Strip tab base canvas - Mesen-style 2D vizualizace
- * per-frame eventů. X = pixel column 0..VIDEO_SCREEN_WIDTH-1, Y =
- * scanline 0..VIDEO_SCREEN_HEIGHT-1. Bod per event s color = kategorie,
- * size = subtype priority. Strip toolbar: "Fit to window" vs "1:1" mode,
- * zoom slider 0.5..4x, per-kategorie color picker v Colors collapsible
- * sekci.
+ * Konfigurace: sekce [EVENT_VIEWER_WINDOW] (window_open,
+ * filter_expression, follow_tail, row_coloring, group_by, heatmap,
+ * strip_show_prev, strip_grid, strip_legend) a [EVENT_LOG_FILTERS]
+ * (32 dvojic preset_NN_name a preset_NN_expr). Sekce registruje UI
+ * vrstva, aby jádro o příznaku okna nemuselo vědět.
  *
- * Vlna 2 Commit 11: Strip hit-test + hover tooltip + click-pause UX.
- * Per-frame draw cache (vector<DRAWN_EVENT>) populovaný v render loopu,
- * lineární hit-test s radius + slack tolerance. Tooltip s Pxclk/Frame/
- * Sline/Px/PC/Cat/Sub/Detail (reuse Vlna 1 dekódérů). Single click =
- * select highlight (bílý outline), double click = pause emu + dbg_disasm
- * focus, right click = context popup (Pause+disasm / Pause here /
- * Show in Log tab / Copy). Cross-tab switch přes
- * ImGuiTabItemFlags_SetSelected + SetScrollHereY ve scroll cíli.
+ * @par Vlákna
+ * Jen UI vlákno.
  *
- * Lifecycle: při open / close volá @c eventlog_notify_window_open(), což
- * v módu @c EVENTLOG_MODE_WHEN_WINDOW_OPEN spouští / zastavuje recording
- * ringu (= úspora hot-path overhead u uživatelů kteří okno nepoužívají).
- *
- * Visibilita drží @c g_gui->showEventViewerWindow.
- *
- * Persistence: vlastní cfg sekce @c [EVENT_VIEWER_WINDOW] (klíče
- * @c window_open, @c filter_expression). Aby emu vrstva nemusela
- * vědět o UI flagu, sekci registruje a propaguje samostatně UI vrstva.
- *
- * ----------------------------- License -------------------------------------
- *
+ * @par Licence:
  * GPL-3.0-or-later.
- *
- * ---------------------------------------------------------------------------
  */
 
 #ifndef EVENT_VIEWER_WINDOW_H
@@ -52,6 +33,7 @@
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -61,12 +43,16 @@ extern "C" {
 /**
  * @brief Render Events okna.
  *
- * Volá se z @c main_window každý frame, pokud @c *p_open je @c true.
+ * Volá se z @c main_window každý frame, i se zavřeným oknem
+ * (@c *p_open == @c false).
  * Pokud uživatel okno zavře přes (X), ImGui vynuluje @c *p_open na
  * @c false - caller drží @c p_open ve své persistent struktuře
  * (typicky @c &g_gui->showEventViewerWindow).
  *
  * Side effects:
+ *   - První volání za běh programu uplatní @c window_open načtené z INI:
+ *     je-li 1, okno otevře (nastaví @c *p_open), jinak @c *p_open nemění
+ *     (okno nikdy nezavře). Pak už se hodnota z INI neuplatní.
  *   - Detekuje open / close edge a volá @c eventlog_notify_window_open().
  *   - Quick filter button nebo Clear button mutuje interní UI stav
  *     (filter expression, ring obsah).
@@ -76,7 +62,11 @@ extern "C" {
  * krátký data race vůči souběžnému zápisu má za následek nejvýše
  * "ulomek" eventu zobrazený jeden frame.
  *
- * @param p_open  Pointer na bool řídící viditelnost.
+ * @param p_open  Pointer na bool řídící viditelnost; NULL = nic.
+ * @pre V aplikaci jen při @c debugger_is_initialized() != 0 (blok
+ *      v @c main_window.cpp), aby @c debugger_init() hodnotu z INI už
+ *      načetl (zápis před nastavením příznaku, čtení po jeho atomickém
+ *      čtení).
  */
 extern void event_viewer_window_render ( bool *p_open );
 
@@ -109,16 +99,17 @@ extern void event_viewer_window_register_persistence ( void *cmod_void );
 
 
 /**
- * @brief Aplikuje načtenou hodnotu @c window_open z cfg do
- *        @c g_gui->showEventViewerWindow.
+ * @brief Otevře okno Events, je-li načtená hodnota @c window_open 1.
  *
- * Cfg parse / propagate u @c [EVENT_VIEWER_WINDOW] proběhne v
- * @c debugger_init() PŘED inicializací @c g_gui (= MyImGui struktura
- * existuje, ale flag se zatím nečte). Tato funkce se volá z
- * @c myimgui_init() callbacku po vytvoření @c g_gui aby se uložené
- * UI volby propagovaly do živé struktury.
+ * Volá ji @c iface_init() na hlavním vlákně hned po vzniku @c g_gui.
+ * Tehdy @c debugger_init() (vlákno emulátoru) sekci
+ * @c [EVENT_VIEWER_WINDOW] ještě nenačetl a hodnota je výchozí 0, volání
+ * tedy nic nemění; skutečné uplatnění dělá první volání
+ * @ref event_viewer_window_render. Jen otevírá:
+ * @c g_gui->showEventViewerWindow nikdy nenuluje. Bezpečné pro
+ * @c g_gui == NULL (no-op).
  *
- * Idempotentní - opakované volání pouze přepíše flag stejnou hodnotou.
+ * @pre Vlákno UI.
  */
 extern void event_viewer_window_apply_persisted ( void );
 
@@ -165,6 +156,76 @@ extern void event_viewer_window_apply_filters_persisted ( void );
  * každým re-save (= idempotentní stav cfg).
  */
 extern void event_viewer_window_sync_filters_to_cfg ( void );
+
+
+/* ---------------------------------------------------------------------------
+ *  Rozhraní pro testy (tests/ui/test_d9b_events.cpp). Jen UI vlákno.
+ * --------------------------------------------------------------------------- */
+
+/**
+ * @brief [test] Stav přepínače Follow.
+ * @return true = tabulka Log drží konec.
+ */
+extern bool event_viewer_window_test_follow ( void );
+
+/**
+ * @brief [test] Payload vybrané události tabulky Log.
+ * @return Payload, nebo -1, když není vybraná žádná událost (nebo vybraná z ringu vypadla).
+ */
+extern long long event_viewer_window_test_selected_payload ( void );
+
+/**
+ * @brief [test] Počet událostí, které prošly maskou kategorií, filtrem a volbou Show Only Bookmarked.
+ * @return Počet řádků tabulky Log po posledním vykreslení okna.
+ */
+extern size_t event_viewer_window_test_shown ( void );
+
+/**
+ * @brief [test] Počet záložek událostí.
+ * @return Počet.
+ */
+extern size_t event_viewer_window_test_bookmarks ( void );
+
+/**
+ * @brief [test] Text filtru.
+ * @return Buffer pole filtru (vlastní okno; platí do další změny).
+ */
+extern const char *event_viewer_window_test_filter ( void );
+
+/**
+ * @brief [test] Zpráva stavového řádku.
+ * @return Text poslední zprávy ("" = žádná); vlastní okno.
+ */
+extern const char *event_viewer_window_test_status ( void );
+
+/**
+ * @brief [test] Režim skupin tabulky Log.
+ * @return 0 = None, 1 = Frame, 2 = Category, 3 = PC.
+ */
+extern int event_viewer_window_test_group_by ( void );
+
+/**
+ * @brief [test] Počet neprázdných skupin po posledním vykreslení tabulky v režimu skupin.
+ * @return Počet skupin.
+ */
+extern size_t event_viewer_window_test_group_count ( void );
+
+/**
+ * @brief [test] Záložka zvolená v naposledy vykresleném snímku okna.
+ * @return 0 = Log, 1 = Strip, 2 = Triggers, 3 = Recording.
+ */
+extern int event_viewer_window_test_tab ( void );
+
+/**
+ * @brief [test] Vrátí stav okna do výchozího stavu (jako po startu programu bez uložené konfigurace).
+ *
+ * Zruší filtr, výběr, záložky událostí, uložené filtry, rozepsané
+ * spouštěče a seznam viditelných událostí; Follow a Color Rows zapne,
+ * záložku přepne na Log; window_open vynuluje a další render ho znovu
+ * uplatní (jako první snímek po startu). Stav jádra (ring, režim, maska,
+ * spouštěče) nemění.
+ */
+extern void event_viewer_window_test_reset ( void );
 
 
 #ifdef __cplusplus

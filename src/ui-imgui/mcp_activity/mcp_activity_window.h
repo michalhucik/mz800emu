@@ -24,23 +24,22 @@
  *   - Při přetečení FIFO drop nejstaršího (head pointer rolování).
  *
  * UI prvky:
- *   - Tabulka 4 sloupců: Time | Origin | Cmd | Description.
- *   - Toolbar: Clear, Pause, Auto-scroll, Filter (= textový hledač).
- *   - Status bar: počet záznamů, počet po filtru, indikátor "PAUSED".
+ *   - Lišta: filtr s počtem, štítky původu (USER, AI, TEST, SYS), vpravo
+ *     Pause, Follow a Clear (s dotazem).
+ *   - Tabulka 4 sloupců: Time | Origin | Command | Description.
+ *   - Stavový řádek: stav (Recording / Paused) a počet záznamů.
  *
- * Owner badge:
- *   - Origin sloupec ukazuje textový badge [AI] / [USR] / [TEST] / [SYS]
- *     (= odpovídá enum en_DBGAPI_CMD_ORIGIN). Emoji se zatím nepoužívají
- *     kvůli omezení defaultního ImGui fontu.
+ * Pause:
+ *   - Zmrazí jen zobrazení. Zápis do ringu i do souboru akcí
+ *     ([MCP] action_log_path) běží dál; po uvolnění se ukážou i záznamy
+ *     z doby pauzy (pokud mezitím z ringu nevypadly).
  *
- * Visibilita:
- *   - g_gui->showMcpActivityWindow toggle (= menu Debugger / MCP Activity).
- *   - Show flag NENÍ persistovaný v INI (= per-session).
+ * Značka původu:
+ *   - Sloupec Origin ukazuje jedno písmeno (owner_badge_render_cell()).
  *
- * Scope V1.C.2:
- *   - Žádný persist na disk (= action_log_path je TODO pro V1.C.3+).
- *   - Žádné owner badges na BP/Watch UI (= V1.C.3).
- *   - Žádný toast (= V1.C.3).
+ * Viditelnost:
+ *   - g_gui->showMcpActivityWindow (nabídka Tools / MCP Activity).
+ *   - Příznak se do INI neukládá.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -64,6 +63,7 @@
 #define MCP_ACTIVITY_WINDOW_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "emulator/debugger/dbgapi_cmdrq.h"
 
@@ -110,14 +110,14 @@ void mcp_activity_window_shutdown(void);
 /**
  * @brief Render okna v aktuálním ImGui frame.
  *
- * Pokud `*p_open` je false, funkce je no-op. Jinak vykreslí toolbar,
- * status bar a tabulku záznamů z ring bufferu (případně filtrovaných).
+ * Pokud `*p_open` je false, funkce je no-op. Jinak vykreslí lištu,
+ * tabulku záznamů (kopii ringu, při pauze zmrazenou) a stavový řádek.
  *
  * @param p_open  Pointer na show flag; ImGui ho může nastavit na false
  *                pokud uživatel klikne na "X" v záhlaví okna.
  *
  * @pre Volá se v UI vlákně, ImGui kontext aktivní.
- * @post Bez vedlejších efektů na ring buffer (jen čtení).
+ * @post Ring buffer se mění jen tlačítkem Clear (po potvrzení).
  */
 void mcp_activity_window_render(bool *p_open);
 
@@ -129,13 +129,12 @@ void mcp_activity_window_render(bool *p_open);
  * uloží se prázdný řetězec. Buffer si dělá vlastní kopii description
  * (g_strdup), volající si dál spravuje původní řetězec.
  *
- * V "Pause" módu (= uživatel zaškrtl Pause v toolbar) jsou všechny
- * nové záznamy ignorovány - ring buffer není zapisován.
+ * Pauza okna (Pause v liště) zápis neovlivňuje: zmrazí jen zobrazení,
+ * záznam se do ringu i do souboru akcí zapíše vždy.
  *
- * V1.E.6.A: entity_kind + entity_id přidávají routing informaci pro
- * dvojklikový skok do cílového okna (BP / Watch / Symbol / Bookmark).
- * Pro řádky bez entity (= entity_kind = DBGAPI_ENTITY_KIND_NONE) je
- * dvojklik no-op.
+ * entity_kind a entity_id nesou cíl akce pro tlačítko skoku v řádku
+ * (BP / Watch / Symbol / Bookmark); řádek s DBGAPI_ENTITY_KIND_NONE
+ * tlačítko nemá.
  *
  * @param origin       Zdroj akce (USER/MCP/TEST/INTERNAL).
  * @param cmd          Identifikátor CMDRQ příkazu (en_DBGAPI_CMD).
@@ -149,8 +148,9 @@ void mcp_activity_window_render(bool *p_open);
  *                     a do souboru logu se připíše " (rejected)".
  *
  * @pre mcp_activity_window_init() byl zavolán.
- * @post Pokud Pause vypnut, v ring bufferu je o jeden záznam víc
- *       (případně po dropu nejstaršího).
+ * @post V ring bufferu je o jeden záznam víc (případně po zahození
+ *       nejstaršího); je-li nastaven [MCP] action_log_path, přibyl řádek
+ *       v souboru akcí.
  */
 void mcp_activity_window_log_action(en_DBGAPI_CMD_ORIGIN origin,
                                      en_DBGAPI_CMD cmd,
@@ -159,6 +159,42 @@ void mcp_activity_window_log_action(en_DBGAPI_CMD_ORIGIN origin,
                                      uint8_t entity_kind,
                                      int32_t entity_id,
                                      bool rejected);
+
+/**
+ * @brief Počet záznamů v ring bufferu.
+ * @return 0 až MCP_ACTIVITY_RING_MAX_ENTRIES; 0 před mcp_activity_window_init().
+ * @note Thread-safe (interní GMutex).
+ */
+size_t mcp_activity_window_entry_count(void);
+
+/**
+ * @brief Nastaví pauzu zobrazení okna (totéž co přepínač Pause v liště).
+ *
+ * Pauza zmrazí zobrazený seznam; záznam do ringu a do souboru akcí běží dál.
+ *
+ * @param paused true = zmrazit zobrazení.
+ * @pre UI vlákno.
+ */
+void mcp_activity_window_set_paused(bool paused);
+
+/**
+ * @brief Je zobrazení okna pozastavené?
+ * @return true = přepínač Pause je zapnutý.
+ * @pre UI vlákno.
+ */
+bool mcp_activity_window_is_paused(void);
+
+/**
+ * @brief [test] Počet řádků, které okno v posledním vykresleném snímku ukázalo (po pauze a filtru).
+ * @return Počet řádků tabulky.
+ */
+size_t mcp_activity_window_test_shown_count(void);
+
+/**
+ * @brief [test] Stav přepínače Follow.
+ * @return true = tabulka se drží na konci.
+ */
+bool mcp_activity_window_test_follow(void);
 
 #ifdef __cplusplus
 } /* extern "C" */

@@ -1,3 +1,16 @@
+/**
+ * @file   fps_measurement_window.cpp
+ * @brief  Okno FPS Measurement: měření snímkové frekvence UI a její statistika.
+ *
+ * @par Licence:
+ * GNU General Public License v3 (GPLv3)
+ */
+
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
 #include "main.h"
 #include "libs/sdlapp/sdlapp.h"
 #include "ui-imgui/bootstrap/myimgui.h"
@@ -121,8 +134,21 @@ void update_fps_measurement()
     }
 }
 
+/** @brief Nejmenší interval aktualizace zobrazených hodnot v sekundách. */
+#define FPS_UPDATE_INTERVAL_MIN 0.1f
+/** @brief Největší interval aktualizace zobrazených hodnot v sekundách. */
+#define FPS_UPDATE_INTERVAL_MAX 5.0f
+
 /**
- * @brief Vykreslí okno s měřením FPS pomocí ImGui.
+ * @brief Okno FPS Measurement: měří snímky UI a ukazuje jejich statistiku.
+ *
+ * Měření (update_fps_measurement()) běží při každém volání, i když je okno
+ * zavřené. Okno ukazuje tabulku hodnot (FPS, nejmenší, největší, medián
+ * a směrodatnou odchylku doby snímku v sekundách) a v oddílu Settings
+ * interval aktualizace hodnot.
+ *
+ * @param p_open Příznak otevření okna; křížek a Esc ho nastaví na false. Nesmí být NULL.
+ * @pre UI vlákno, uvnitř snímku ImGui.
  */
 void imgui_fps_measurement(bool *p_open)
 {
@@ -131,58 +157,44 @@ void imgui_fps_measurement(bool *p_open)
     if (!*p_open)
         return;
 
-    ImGui::SetNextWindowSize(ImVec2(280, 320), ImGuiCond_FirstUseEver);
-    /* Auto-layout při fresh open - cache _L() do lokální proměnné. */
-    const char *fps_title = _L("FPS Measurement");
-    auto_layout_first_use_portrait(fps_title, 400.0f, 400.0f);
-    if (ImGui::Begin(fps_title, p_open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize))
+    const st_UI_WINDOW_SPEC win_spec = { _("FPS Measurement"), "FPS Measurement##FPS Measurement", UI_MEASURE_W, 0.0f, UI_MEASURE_W, 0.0f, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize, UI_WINDOW_PLACE_PORTRAIT, UI_WINDOW_KIND_FORM };
+    if (ui_window_begin(&win_spec, p_open))
     {
+        const bool do_close = ui_window_escape_pressed();
 
-        if (ImGui::BeginTable("FPS Table", 2, ImGuiTableFlags_SizingFixedFit))
+        /* směrodatná odchylka se počítá z dob snímků, je tedy v sekundách */
+        const char *units[] = { "s" };
+        if (ui_value_table_begin("fps", units, 1))
         {
-            ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoResize, 180.0f); // Fixní šířka pro hodnoty
-
-            auto printRow = [](const char *label, float value, const char *format = "%.2f")
-            {
-                char buffer[32]; // Pro formátovanou hodnotu
-                snprintf(buffer, sizeof(buffer), format, value);
-
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                ImGui::TextUnformatted(label);
-                ImGui::TableNextColumn();
-
-                // Vypočítání šířky textu
-                float textWidth = ImGui::CalcTextSize(buffer).x;
-                float columnWidth = ImGui::GetColumnWidth();
-                float cursorX = ImGui::GetCursorPosX() + columnWidth - textWidth - ImGui::GetStyle().ItemSpacing.x;
-
-                ImGui::SetCursorPosX(cursorX);
-                ImGui::TextUnformatted(buffer);
-            };
-
-            printRow(_("FPS:"), fpsCounter.displayFPS);
-            printRow(_("Min FPS:"), fpsCounter.displayMin);
-            printRow(_("Max FPS:"), fpsCounter.displayMax);
-            printRow(_("Median FPS:"), fpsCounter.displayMedian);
-            printRow(_("Deviation:"), fpsCounter.displayDeviation, "%.5f");
-
-            ImGui::EndTable();
-
-            ImGui::Separator();
-
-            ImGui::Text("\n");
-            ImGui::Text(_("Measuring Update Interval (s):"));
-            ImGui::SliderFloat("###Update Interval (s) input", &updateInterval, 0.1f, 5.0f, "%.1f");
-            ImGui::InputFloat("###Update Interval (s) slider", &updateInterval, 0.1f, 0.5f, "%.1f");
+            char buffer[32];
+            snprintf(buffer, sizeof(buffer), "%.2f", fpsCounter.displayFPS);
+            ui_value_row(_("FPS"), buffer, NULL);
+            snprintf(buffer, sizeof(buffer), "%.2f", fpsCounter.displayMin);
+            ui_value_row(_("Min FPS"), buffer, NULL);
+            snprintf(buffer, sizeof(buffer), "%.2f", fpsCounter.displayMax);
+            ui_value_row(_("Max FPS"), buffer, NULL);
+            snprintf(buffer, sizeof(buffer), "%.2f", fpsCounter.displayMedian);
+            ui_value_row(_("Median FPS"), buffer, NULL);
+            snprintf(buffer, sizeof(buffer), "%.5f", fpsCounter.displayDeviation);
+            ui_value_row(_("Deviation"), buffer, units[0]);
+            ui_value_table_end();
         }
 
-        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape))
+        const char *labels[] = { _("Update interval") };
+        ui_gap(UI_GROUP_GAP);
+        ui_form_set_next_control_need(ui_px(UI_MEASURE_SLIDER_W));
+        if (ui_form_begin("fps_settings", labels, 1))
+        {
+            ui_form_section(_("Settings"));
+            ui_form_row(labels[0]);
+            ui_slider_float("##fps_update_interval", &updateInterval, FPS_UPDATE_INTERVAL_MIN, FPS_UPDATE_INTERVAL_MAX, "%.1f s", UI_SLIDER_NO_RESET);
+            ui_form_end();
+        }
+
+        if (do_close)
         {
             *p_open = false;
         };
-
-        ImGui::End();
     }
+    ui_window_end();
 }

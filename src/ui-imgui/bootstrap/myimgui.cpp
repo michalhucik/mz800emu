@@ -19,8 +19,6 @@
 #include "libs/sdlapp/sdlapp.h"
 #include "libs/sdlapp/sdlapp_options.h"
 #include "myimgui.h"
-#include "ui-imgui/filechooser/res/CustomFont.cpp"
-#include "ui-imgui/filechooser/res/CustomFont.h"
 
 #include "main.h"  /* g_sdlapp */
 #include "ui-imgui/cmt/cmt_window.h" /* imgui_cmt_window_os_drop_event() */
@@ -37,220 +35,109 @@ extern "C" void imgui_filechooser_settings_init(void);
 #include "ui-imgui/mcp_activity/mcp_activity_window.h"
 #include "ui-imgui/mcp_activity/action_toast.h"
 #endif
-/* Písma overlay menu se načítají v každé sestavě (i bez MCP a bez debuggeru) */
-#include "ui-imgui/overlay/overlay_style.h" /* overlay_style_load_fonts() */
+#include "ui-imgui/uikit/ui_fonts.h"        /* písma UI (i overlay menu), v každé sestavě */
+#include "ui-imgui/uikit/ui_scale.h"        /* měřítko UI */
+#include "ui-imgui/uikit/ui_theme.h"        /* vzhled oken (ImGuiStyle z tokenů) */
+#include "ui-imgui/uikit/ui_window.h"       /* ui_viewports_sync_order(), ui_viewports_activate_new() */
+
+/** @brief Volba příkazové řádky, která vnutí měřítko monitoru (pro zkoušky). */
+#define MYIMGUI_OPT_UI_DPI_SCALE "--ui-dpi-scale"
+
+/**
+ * @brief Měřítko monitoru vnucené volbou --ui-dpi-scale.
+ *
+ * Hodnotu čte z příkazové řádky při každém volání (levné, volá se jen při
+ * startu a při změně měřítka monitoru). Desetinný oddělovač je tečka bez
+ * ohledu na locale.
+ *
+ * @return Vnucené měřítko v rozsahu UI_SCALE_MONITOR_MIN až UI_SCALE_MONITOR_MAX;
+ *         0 = volba chybí nebo má neplatnou hodnotu (neplatná hodnota se ohlásí
+ *         chybovou hláškou a měřítko se bere z monitoru).
+ */
+static float myimgui_forced_monitor_scale(void)
+{
+    const char *opt = sdlapp_option_value(MYIMGUI_OPT_UI_DPI_SCALE);
+    if (!opt) return 0.0f;
+    gchar *end = NULL;
+    const double v = g_ascii_strtod(opt, &end);
+    if (end == opt || *end != '\0' || !(v >= UI_SCALE_MONITOR_MIN && v <= UI_SCALE_MONITOR_MAX))
+    {
+        static bool reported = false;
+        if (!reported)
+        {
+            SDLAPP_ERROR("Invalid " MYIMGUI_OPT_UI_DPI_SCALE " value '%s' (expected a number from %.1f to %.1f); using the monitor scale.",
+                         opt, (double)UI_SCALE_MONITOR_MIN, (double)UI_SCALE_MONITOR_MAX);
+            reported = true;
+        }
+        return 0.0f;
+    }
+    return (float)v;
+}
+
+/**
+ * @brief Zjistí měřítko monitoru hlavního okna a přenese měřítko UI do ImGui.
+ *
+ * Měřítko je vnucená hodnota (--ui-dpi-scale), jinak
+ * SDL_GetWindowDisplayScale() daného okna; selže-li dotaz nebo okno chybí,
+ * vyjde 1,0 (neplatnou hodnotu nahrazuje ui_scale_set_monitor()).
+ *
+ * @param sdl_window Hlavní okno; NULL = bez okna.
+ * @pre UI vlákno, aktuální kontext ImGui; mimo kreslení overlay menu.
+ * @post ui_scale_get() odpovídá monitoru okna a styl ImGui nese měřítko písma.
+ */
+static void myimgui_update_ui_scale(SDL_Window *sdl_window)
+{
+    float scale = myimgui_forced_monitor_scale();
+    if (scale <= 0.0f && sdl_window) scale = SDL_GetWindowDisplayScale(sdl_window);
+    ui_scale_set_monitor(scale);
+    ui_scale_apply_to_imgui();
+}
 
 static ImVec4 default_bg_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
 
-/* Monospace font - načten v myimgui_set_fonts() jako samostatný font
- * (NE merged) - takže ho lze přepnout přes PushFont() pro hex dumpy.
- * NULL pokud TTF soubor chybí (chytí to caller přes
- * myimgui_get_monospace_font() == NULL kontrolu). */
-static ImFont *s_monospace_font = nullptr;
-
 ImFont *myimgui_get_monospace_font(void)
 {
-    return s_monospace_font;
+    return ui_font_mono();
 }
 
 /**
- * @brief Zjistí, zda soubor s fontem existuje a je to běžný soubor.
+ * @brief Naplní atlas písem ImGui písmy UI a ohlásí chybějící soubory.
  *
- * ImGui při chybějícím souboru v AddFontFromFileTTF() hlásí uživatelskou
- * chybu přes IM_ASSERT_USER_ERROR, což v buildu se zapnutými asserty ukončí
- * proces. Existenci proto ověřujeme předem.
+ * Písma (Inter jako základní, JetBrains Mono, Inter SemiBold, ikony Lucide
+ * a sloučené zdroje) přidává ui_fonts_load() z adresáře ui_resources/imgui
+ * relativně k home_dir (adresář binárky, případně --home-dir); skladba
+ * písem je popsaná v ui-imgui/uikit/ui_fonts.h. Stejná písma používá
+ * overlay menu.
  *
- * @param path Absolutní cesta k souboru; smí být NULL (vrací false).
- * @return true pokud soubor existuje.
- */
-static bool myimgui_font_file_exists(const char *path)
-{
-    return path && g_file_test(path, G_FILE_TEST_IS_REGULAR);
-}
-
-/**
- * @brief Naplní atlas fontů ImGui: základní UI font, sloučené glyfy, monospace font a písma overlay menu.
+ * Chování při chybě: chybějící soubor písma nikdy neukončí proces.
+ * - Chybí-li základní písmo (Inter-Regular.ttf), vypíše se chybová hláška
+ *   s hledanou cestou a radou (--home-dir) a jako základní se použije
+ *   vestavěné písmo ImGui. UI je pak použitelné, ale bez národních znaků;
+ *   chybějící ui_resources/ znamená i chybějící obrázky.
+ * - Chybí-li jiný soubor, tiše se přeskočí; myimgui_get_monospace_font()
+ *   pak může vracet NULL.
  *
- * Fonty se hledají v ui_resources/ relativně k home_dir (adresář binárky,
- * případně --home-dir). Základní font DroidSans.ttf je první v atlasu, ostatní
- * (CJK, ikony file chooseru, mzglyphs) se do něj slučují přes MergeMode.
- * Obsah souboru NotoSansJP-Regular.ttf se drží ve sdílené paměti vizuálního
- * systému overlay menu (overlay_style_add_shared_font()) do konce procesu;
- * stejný buffer používají písma overlaye, takže je v paměti jen jednou.
+ * @param io ImGui IO aktuálního kontextu; jeho atlas (io.Fonts) se naplní.
  *
- * Chování při chybě: chybějící soubor fontu nikdy neukončí proces.
- * - Chybí-li DroidSans.ttf, vypíše se chybová hláška s hledanou cestou a radou
- *   (--home-dir) a jako základní font se použije vestavěný font ImGui. UI je pak
- *   použitelné, ale bez národních znaků; chybějící ui_resources/ znamená i
- *   chybějící obrázky.
- * - Chybí-li volitelný font (NotoSansJP, mzglyphs, Cousine), tiše se přeskočí;
- *   myimgui_get_monospace_font() pak vrací NULL.
- * - Písma overlay menu (Inter, JetBrains Mono, ikony Lucide) přidává
- *   overlay_style_load_fonts() jako samostatná písma za všechna ostatní;
- *   chybějící soubor se tiše přeskočí a overlay použije základní písmo.
- *   Ikony Lucide se do základního písma neslučují (jejich rozsah se
- *   překrývá s mzglyphs).
- *
- * @param io ImGui IO aktuálního kontextu; jeho atlas (io.Fonts) se doplní.
- *
- * @pre Existuje aktuální ImGui kontext a g_sdlapp->paths je inicializované.
- * @post io.Fonts obsahuje aspoň jeden font (základní je na indexu 0).
+ * @pre Existuje aktuální ImGui kontext, jeho atlas je prázdný a g_sdlapp->paths je inicializované.
+ * @post io.Fonts obsahuje aspoň jedno písmo (základní je na indexu 0).
  * @note Volat jen z hlavního (UI) vlákna.
  */
 void myimgui_set_fonts(ImGuiIO &io)
 {
-    ImFontConfig font_cfg;
-    font_cfg.OversampleH = 3; /* Lepší vykreslování */
-    font_cfg.OversampleV = 3;
-    font_cfg.PixelSnapH = true;
-
-    /* Rozsahy glyphů pro všechny podporované jazyky:
-     * CS, SK, PL, DE, FR, ES, IT, NL — latinka + rozšíření
-     * UK — cyrilice */
-    static const ImWchar i18nRanges[] = {
-        0x0020, 0x024F, /* Basic Latin + Latin Extended-A + Latin Extended-B */
-        0x0400, 0x04FF, /* Cyrilice (ukrajinština) */
-        0};
-
-    /* Cesty k fontům resolvujeme proti home_dir. Z hlediska paměti řetězce
-     * žijí dokud je ImGui nezpracuje (Build()) — drží se v lokálních proměnných
-     * uvnitř bloků a uvolní se až poté. ImGui si interně cestu nepamatuje. */
-    char *droid_path = sdlapp_paths_resolve_home(g_sdlapp->paths,
-                                                  "ui_resources/imgui/fonts/DroidSans.ttf");
-    if (myimgui_font_file_exists(droid_path))
+    char *res_dir = sdlapp_paths_resolve_home(g_sdlapp->paths, "ui_resources/imgui");
+    if (!ui_fonts_load(io.Fonts, res_dir))
     {
-        io.Fonts->AddFontFromFileTTF(droid_path, 28.0f, &font_cfg, i18nRanges);
-    }
-    else
-    {
-        /* Bez základního fontu by následující MergeMode fonty neměly do čeho
-         * slučovat (pád). Použijeme vestavěný font ImGui a řekneme proč. */
-        SDLAPP_ERROR("UI font not found: %s", droid_path);
+        char *font_path = sdlapp_paths_resolve_home(g_sdlapp->paths, "ui_resources/imgui/fonts/" UI_FONTS_BASE_FILE);
+        SDLAPP_ERROR("UI font not found: %s", font_path);
         SDLAPP_ERROR("The 'ui_resources' directory was not found in the home directory (%s). "
                      "By default that is the directory of the executable; use "
                      "--home-dir <dir> to point to the directory that contains "
                      "'ui_resources'. Falling back to the built-in font.",
                      g_sdlapp->paths->home_dir);
-        ImFontConfig fallback_cfg;
-        fallback_cfg.SizePixels = 28.0f;
-        io.Fonts->AddFontDefault(&fallback_cfg);
+        g_free(font_path);
     }
-    g_free(droid_path);
-
-    /* CJK font pro japonštinu — volitelný, pokud soubor existuje */
-    {
-        char *cjk_font_path = sdlapp_paths_resolve_home(g_sdlapp->paths,
-                                                        "ui_resources/imgui/fonts/NotoSansJP-Regular.ttf");
-        if (myimgui_font_file_exists(cjk_font_path))
-        {
-            ImFontConfig cjk_cfg;
-            cjk_cfg.MergeMode = true;
-            cjk_cfg.OversampleH = 2;
-            cjk_cfg.OversampleV = 1;
-            cjk_cfg.PixelSnapH = true;
-            /* Obsah souboru (16 MB) je v paměti jen jednou: stejný buffer
-             * používají i písma overlay menu (overlay_style_load_fonts()).
-             * Nastavení zdroje, velikost, rozsahy a pořadí v atlasu jsou
-             * stejné jako při načtení ze souboru; nejde-li soubor načíst do
-             * sdílené paměti, načte si ho atlas sám. */
-            if (!overlay_style_add_shared_font(io.Fonts, cjk_font_path, 28.0f, &cjk_cfg,
-                                               io.Fonts->GetGlyphRangesJapanese()))
-            {
-                io.Fonts->AddFontFromFileTTF(cjk_font_path, 28.0f, &cjk_cfg,
-                                             io.Fonts->GetGlyphRangesJapanese());
-            }
-        }
-        g_free(cjk_font_path);
-    }
-
-    { /* Glyphs — filechooser ikony */
-        static const ImWchar icons_ranges_3[] = {ICON_MIN_IGFD, ICON_MAX_IGFD, 0};
-        ImFontConfig icons_config_3;
-        icons_config_3.MergeMode = true;
-        icons_config_3.PixelSnapH = true;
-        io.Fonts->AddFontFromMemoryCompressedBase85TTF(FONT_ICON_BUFFER_NAME_IGFD, 28.0f, &icons_config_3, icons_ranges_3);
-    }
-
-    { /* Glyphs - MZ specifické ikony + CG-ROM glyfy (Memory Browser).
-       *
-       * Rozsahy:
-       *   U+E000        - kazetová páska a další UI ikony (původní use case)
-       *   U+E100-U+E4FF - 4x 256 CG-ROM glyfů z mzglyphs lib:
-       *                   E1xx=EU1, E2xx=EU2, E3xx=JP1, E4xx=JP2.
-       *
-       * Pokud font soubor chybí, přeskočí se - na relevantních místech
-       * (Memory Browser ASCII column) se zobrazí replacement glyph. */
-        static const ImWchar icon_ranges[] = {
-            0xE000, 0xE000,    /* UI ikony (kazeta apod.) */
-            0xE100, 0xE4FF,    /* mzglyphs CG-ROM glyfy (4 charsety) */
-            0
-        };
-        ImFontConfig config;
-        config.MergeMode = true;
-        config.PixelSnapH = true;
-        char *mzglyphs_path = sdlapp_paths_resolve_home(g_sdlapp->paths,
-                                                         "ui_resources/imgui/symbols/mzglyphs.ttf");
-        if (myimgui_font_file_exists(mzglyphs_path))
-        {
-            io.Fonts->AddFontFromFileTTF(mzglyphs_path, 20.0f, &config, icon_ranges);
-        }
-        g_free(mzglyphs_path);
-    }
-
-    /* Monospace font (Cousine-Regular) pro hex dumpy (Memory Browser
-     * a podobné). Načten jako SAMOSTATNÝ font (NE merge) - lze ho
-     * přepnout přes PushFont(). Merge mzglyphs nahoru zajišťuje, že
-     * DISPLAY EU/JP glyfy v ASCII column fungují i v monospace módu.
-     *
-     * Velikost 28 px = stejná jako default UI font (DroidSans) aby
-     * řádkování v okně zůstalo konzistentní. */
-    {
-        char *mono_path = sdlapp_paths_resolve_home(g_sdlapp->paths,
-                                                     "ui_resources/imgui/fonts/Cousine-Regular.ttf");
-        if (myimgui_font_file_exists(mono_path)) {
-            ImFontConfig mono_cfg;
-            mono_cfg.OversampleH = 2;
-            mono_cfg.OversampleV = 2;
-            mono_cfg.PixelSnapH = true;
-            /* Pouze ASCII + Latin Extended - hex dump používá jen
-             * 0-9 / A-F / běžné ASCII znaky. Pro národní znaky v ASCII
-             * column ve Sharp encodingu by se musely přidat rozsahy.
-             * V0-polish-2 záměrně omezeno - národní znaky se ukáží přes
-             * fallback. */
-            static const ImWchar mono_ranges[] = {
-                0x0020, 0x024F,
-                0
-            };
-            s_monospace_font = io.Fonts->AddFontFromFileTTF(mono_path, 28.0f,
-                                                             &mono_cfg, mono_ranges);
-
-            /* Merge mzglyphs nahoru aby DISPLAY EU/JP CG-ROM glyfy
-             * fungovaly v ASCII column při monospace módu. */
-            char *mzglyphs2_path = sdlapp_paths_resolve_home(g_sdlapp->paths,
-                                                              "ui_resources/imgui/symbols/mzglyphs.ttf");
-            if (myimgui_font_file_exists(mzglyphs2_path)) {
-                static const ImWchar mono_icon_ranges[] = {
-                    0xE000, 0xE000,
-                    0xE100, 0xE4FF,
-                    0
-                };
-                ImFontConfig mono_icon_cfg;
-                mono_icon_cfg.MergeMode = true;
-                mono_icon_cfg.PixelSnapH = true;
-                io.Fonts->AddFontFromFileTTF(mzglyphs2_path, 20.0f,
-                                              &mono_icon_cfg, mono_icon_ranges);
-            }
-            g_free(mzglyphs2_path);
-        }
-        g_free(mono_path);
-    }
-
-    /* Písma overlay menu - samostatná, až za základním (to musí zůstat první). */
-    {
-        char *overlay_font_dir = sdlapp_paths_resolve_home(g_sdlapp->paths, "ui_resources/imgui/fonts");
-        overlay_style_load_fonts(io.Fonts, overlay_font_dir);
-        g_free(overlay_font_dir);
-    }
+    g_free(res_dir);
 }
 
 static gboolean myimgui_init_for_sdl3_sdlrenderer(SdlAppWindow *win, gpointer user_data)
@@ -298,9 +185,8 @@ static gboolean myimgui_init_for_sdl3_sdlrenderer(SdlAppWindow *win, gpointer us
     // io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     // Multi-Viewport - není podporováno
 
-    // Setup Dear ImGui style
-    ImGui::StyleColorsDark();
-    // ImGui::StyleColorsLight();
+    /* vzhled oken z tokenů (ui_theme.h); měřítko doplní myimgui_update_ui_scale() níže */
+    ui_theme_apply(1.0f);
 
     if (!ImGui_ImplSDL3_InitForSDLRenderer(sdl_window, sdl_renderer))
     {
@@ -315,6 +201,9 @@ static gboolean myimgui_init_for_sdl3_sdlrenderer(SdlAppWindow *win, gpointer us
     };
 
     myimgui_set_fonts(io);
+
+    /* Měřítko UI podle monitoru hlavního okna (nebo vnucené volbou --ui-dpi-scale). */
+    myimgui_update_ui_scale(sdl_window);
 
     return TRUE;
 }
@@ -375,20 +264,9 @@ static gboolean myimgui_init_for_sdl3_opengl(SdlAppWindow *win, gpointer user_da
     // io.ConfigViewportsNoAutoMerge = true;
     // io.ConfigViewportsNoTaskBarIcon = true;
 
-    // Setup Dear ImGui style
-    ImGui::StyleColorsDark();
-    // ImGui::StyleColorsLight();
-
-    // pro filechooser je lepsi pouzit tento styl
-    // ApplyOrangeBlueTheme();
-
-    // When viewports are enabled we tweak WindowRounding/WindowBg so platform windows can look identical to regular ones.
-    ImGuiStyle &style = ImGui::GetStyle();
-    if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
-    {
-        style.WindowRounding = 0.0f;
-        style.Colors[ImGuiCol_WindowBg].w = 1.0f;
-    }
+    /* vzhled oken z tokenů (ui_theme.h); měřítko doplní myimgui_update_ui_scale() níže. Okna ve vlastních
+     * viewportech potřebují WindowRounding 0 a neprůhledné WindowBg; obojí drží ui_theme_apply(). */
+    ui_theme_apply(1.0f);
 
     if (!ImGui_ImplSDL3_InitForOpenGL(sdl_window, gl_context))
     {
@@ -418,6 +296,9 @@ static gboolean myimgui_init_for_sdl3_opengl(SdlAppWindow *win, gpointer user_da
     };
 
     myimgui_set_fonts(io);
+
+    /* Měřítko UI podle monitoru hlavního okna (nebo vnucené volbou --ui-dpi-scale). */
+    myimgui_update_ui_scale(sdl_window);
 
     return TRUE;
 }
@@ -598,6 +479,15 @@ void myimgui_event_cb(SdlAppWindow *win, SDL_Event *event, gpointer user_data)
      * všechny události SDL (i oken viewportů ImGui) jdou přes hlavní okno sdlapp */
     switch (event->type)
     {
+        case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+            /* Změna měřítka monitoru hlavního okna (přesun na jiný monitor, změna
+             * v nastavení systému). Okna viewportů ImGui mají vlastní události
+             * téhož typu; měřítko UI se řídí jen hlavním oknem. */
+            if (win->sdl_window && event->window.windowID == SDL_GetWindowID(win->sdl_window))
+            {
+                myimgui_update_ui_scale(win->sdl_window);
+            }
+            break;
         case SDL_EVENT_DROP_BEGIN:
         case SDL_EVENT_DROP_POSITION:
         case SDL_EVENT_DROP_FILE:
@@ -710,6 +600,12 @@ void myimgui_render_cb(SdlAppWindow *win, gpointer user_data)
     };
 
     ImGui_ImplSDL3_NewFrame();
+    /* Změna ručního měřítka UI (menu, konfigurace) se přenáší sem: mimo
+     * snímek, tedy i mimo kreslení overlay menu. */
+    ui_scale_apply_pending();
+    /* Podřízené okno systému (modál, popup) leží nad rodičem i tehdy, když systém aktivoval rodiče později:
+     * bez toho by ImGui v ploše rodiče hledalo okno pod myší v rodiči a modál by nereagoval (S16). */
+    ui_viewports_sync_order();
     ImGui::NewFrame();
 
     // zacatek kresleni ImGui
@@ -721,6 +617,10 @@ void myimgui_render_cb(SdlAppWindow *win, gpointer user_data)
     {
         ImGui::ShowDemoWindow();
     };
+
+    /* Nové okno nástroje s fokusem ImGui se ukáže s aktivací okna systému: bez ní by ho hlavní okno překrylo,
+     * jakmile zanikne aktivní okno nabídky, ze které se otevřelo (S18). */
+    ui_viewports_activate_new();
 
     // Rendering
     ImGui::Render();
@@ -789,8 +689,24 @@ void myimgui_destroy_cb(SdlAppWindow *win, gpointer user_data)
     action_toast_shutdown();
 #endif
 
-    g_free(gui);
     win->gui_data = NULL;
+
+    if (gui == g_gui)
+    {
+        /* Hlavní okno: g_gui čte a zapisuje i vlákno emulátoru (háčky
+         * propagate a save konfigurace UI, inicializace) až do svého konce,
+         * na který hlavní vlákno čeká teprve po sdlapp_run(). Uvolnění tady
+         * nechávalo g_gui ukazovat do uvolněné paměti: zavření okna během
+         * inicializace emulátoru poškozovalo haldu (pád, prázdné INI)
+         * a uložení INI četlo z uvolněné paměti viditelnost oken. Strukturu
+         * jen odpojíme, uvolní ji sdlapp_myimgui_video_exit(). */
+        gui->win = NULL;
+        gui->ctxptr = NULL;
+        gui->event_cb = NULL;
+        gui->render_cb = NULL;
+        return;
+    };
+    g_free(gui);
 }
 
 void myimgui_set_bg_clean(MyImGui *gui, bool enabled)

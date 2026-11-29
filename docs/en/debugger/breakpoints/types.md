@@ -26,26 +26,28 @@ instruction at the given address (= before fetch and decode).
 **Relevant fields:**
 
 - Address - primary address (also serves as the lower bound for RANGE)
-- End Addr - upper bound for RANGE mode
-- Match Mode - SINGLE / RANGE / MASK
+- End address - upper bound for RANGE mode
+- Match mode - SINGLE / RANGE / MASK
 - Mask - AND mask for MASK mode
-- Zone and Bank ID (with its own Match Mode for bank) - banking-aware
+- Zone and Bank ID (with its own Match mode for bank) - banking-aware
   filter (see `match-modes.md`)
 - common fields: enabled, name, condition expression, action, hit
   count, skip count, edge-triggered, colors
 
-**UI fields:** Type dropdown, Address textbox (hex), End Addr (RANGE),
-Mask (MASK), Zone dropdown, Bank ID (MMEXT_BANK).
+**UI fields (the `Trigger` tab):** `Type`, `Zone`, `Address` (hex),
+the `Match mode` switch, below it `End address` (RANGE) or `Mask`
+(MASK); in the MMEXT_BANK zone also `Bank ID`, `Bank match mode`, `End
+bank` / `Bank mask` and `Address as`.
 
-**Match Mode support:** SINGLE / RANGE / MASK for address, SINGLE /
+**Match mode support:** SINGLE / RANGE / MASK for address, SINGLE /
 RANGE / MASK for bank ID (only in zone MMEXT_BANK).
 
 **Use case:**
 
 - Stop on reaching the entry point of a routine: `Type: PC_EXEC,
   Address: 0x1200`.
-- Trace a whole code segment (RANGE): `Address: 0x1000, End Addr:
-  0x10FF, Match Mode: RANGE, Action: log "PC=%X A=%X", PC, A`.
+- Trace a whole code segment (RANGE): `Address: 0x1000, End address:
+  0x10FF, Match mode: RANGE, Action: log "PC=%X A=%X", PC, A`.
 - Watch a dispatch table (MASK): `Address: 0x4000, Mask: 0xFFF0` -
   triggers for 0x4000..0x400F (= dispatch slot regardless of the low
   nibble).
@@ -74,8 +76,8 @@ read address is currently mapped in ROM (= banking-aware).
 
 - Watch a variable read/write: `Type: MEM_R, Address: 0xE100, Action:
   log "read $%X = %X (PC=%X)", Address, Value, InsnPC`.
-- Detect a ROM dump attempt: `Type: MEM_R, Address: 0x0000, End Addr:
-  0x0FFF, Match Mode: RANGE`.
+- Detect a ROM dump attempt: `Type: MEM_R, Address: 0x0000, End address:
+  0x0FFF, Match mode: RANGE`.
 
 **Detail:** `match-modes.md`, `expression-syntax.md`.
 
@@ -95,7 +97,7 @@ freeze) do not fire it; the `poke` action of the Action DSL does.
 **Use case:**
 
 - Detect a write to a forbidden area: `Type: MEM_W, Address: 0xC000,
-  End Addr: 0xCFFF, Match Mode: RANGE`.
+  End address: 0xCFFF, Match mode: RANGE`.
 - Trigger after a magic value is set: `Type: MEM_W, Address: 0xE000,
   Condition: Value == 0x42`.
 
@@ -108,14 +110,14 @@ condition sees the value already read).
 **Relevant fields:**
 
 - Port - primary port (also serves as the lower bound for RANGE)
-- End Port - upper bound for RANGE
-- Port Match Mode - SINGLE / RANGE / MASK
-- Port Mask - AND mask
-- Port Mode - **8BIT** (default) = match only the low byte of the
+- End port - upper bound for RANGE
+- Match mode - SINGLE / RANGE / MASK
+- Mask - AND mask
+- Port mode - **8BIT** (default) = match only the low byte of the
   port; **16BIT** = match the full BC pattern
 - common fields
 
-**Match Mode:** SINGLE / RANGE / MASK on port. Plus `port_mode`
+**Match mode:** SINGLE / RANGE / MASK on port. Plus `port_mode`
 (8BIT / 16BIT) - see `match-modes.md` section "IORQ port mode".
 
 **Context:**
@@ -126,9 +128,9 @@ condition sees the value already read).
 
 **Use case:**
 
-- Watch a CTC port: `Type: IORQ_R, Port: 0xCC, Port Mode: 8BIT`.
-- Detect 16-bit IO probing: `Type: IORQ_R, Port: 0x42CE, Port Mode:
-  16BIT, Match Mode: SINGLE`.
+- Watch a CTC port: `Type: IORQ_R, Port: 0xCC, Port mode: 8BIT`.
+- Detect 16-bit IO probing: `Type: IORQ_R, Port: 0x42CE, Port mode:
+  16BIT, Match mode: SINGLE`.
 
 ## IORQ_W
 
@@ -144,7 +146,7 @@ condition sees the value already read).
 **Use case:**
 
 - Trace writes to the GDG palette: `Type: IORQ_W, Port: 0xF0, End
-  Port: 0xF3, Match Mode: RANGE, Action: log "PAL[%X] = %X", Address
+  Port: 0xF3, Match mode: RANGE, Action: log "PAL[%X] = %X", Address
   & 3, Value`.
 
 ## IRQ
@@ -161,19 +163,21 @@ target).
 - IM 0 RST mask - 8-bit bitmask for filtering the IM 0 RST opcode
   (bit 0 = RST 00h opcode 0xC7, bit 1 = RST 08h 0xCF, ... bit 7 =
   RST 38h 0xFF). Mask 0 = match-all.
-- IM 2 Vector filter (enable + addr + Match Mode + end + mask) -
+- IM 2 Vector filter (enable + addr + Match mode + end + mask) -
   filter on the IM 2 vector table address `(I << 8) | vec`. The whole
   address including bit 0 is compared (the Z80 does not mask bit 0 of
   the vector); bit 0 can be left out with MASK mode and mask 0xFFFE.
-- IM 2 ISR filter (enable + addr + Match Mode + end + mask) - filter
+- IM 2 ISR filter (enable + addr + Match mode + end + mask) - filter
   on the ISR jump target (= PC after dispatch).
 - common fields
 
-**Match Mode:** SINGLE / RANGE / MASK for both IM 2 vector and ISR.
+**Match mode:** SINGLE / RANGE / MASK for both IM 2 vector and ISR.
 
-**UI fields:** Type dropdown, IM 0/1/2 checkboxes, IM 0 RST opcode
-checkboxes (8 bits), IM 2 Vector enable + addr + match mode, IM 2
-ISR enable + addr + match mode.
+**UI fields (the `Trigger` tab):** `Type`, `IM modes` (the IM 0 / IM 1
+/ IM 2 checkboxes), `IM 0 RST filter` (8 toggle buttons `0x00` to
+`0x38`), `Filter by IM2 vector address` + `IM2 vector` + `Vector match
+mode` + `Vector end` / `Vector mask`, `Filter by IM2 ISR address` +
+`IM2 ISR` + `ISR match mode` + `ISR end` / `ISR mask`.
 
 **Context:**
 
@@ -203,18 +207,18 @@ point-noparam).
 
 - Event name - persistence name (e.g. `vsync`, `ctc:zc0`,
   `raster:192`)
-- Event Param - parameter (e.g. raster row for `raster:N`)
+- Parameter - parameter (e.g. raster row for `raster:N`)
 - Event Trigger - trigger condition (RISING / FALLING / CHANGED /
   LOW / HIGH); applied only to signal events. Default RISING.
 - common fields
 
-**Match Mode:** event-specific. Signal events - trigger condition.
+**Match mode:** event-specific. Signal events - trigger condition.
 Point events with a parameter - event_param value. Change events -
 implicit "happened".
 
-**UI fields:** Type dropdown, Event dropdown (28 named events), Param
-textbox (only for `raster:N`), Trigger dropdown (only for signal
-events).
+**UI fields (the `Trigger` tab):** `Type`, `Event` (a list of 28 named
+events), `Trigger` (only for signal events, otherwise disabled),
+`Parameter` (only for `raster:N`, otherwise disabled).
 
 **Context (per-kind):**
 
@@ -231,7 +235,7 @@ events).
   stops at the start of every frame.
 - Mid-frame palette change detect: `Type: HW_EVENT, Event:
   palette_change`.
-- Raster line trigger: `Type: HW_EVENT, Event: raster, Param: 192`.
+- Raster line trigger: `Type: HW_EVENT, Event: raster, Parameter: 192`.
 - NMI dispatch: `Type: HW_EVENT, Event: cpu:nmi`.
 
 **Detail:** `hw-events.md`.
@@ -257,13 +261,14 @@ Fires after every instruction if SP changed value.
 - SP threshold - lower bound (SINGLE: threshold; WINDOW: lower bound)
 - SP upper - upper bound (only WINDOW; if `hi < lo` the runtime
   defensively swaps)
-- SP Mode - SINGLE / WINDOW
+- Mode - SINGLE / WINDOW
 - common fields
 
-**Match Mode:** the SP mode is a separate enum (no addr_match_mode).
+**Match mode:** the SP mode is a separate enum (no addr_match_mode).
 
-**UI fields:** Type dropdown, SP Mode radio (Single / Window), SP
-threshold textbox, SP Upper textbox (Window).
+**UI fields (the `Trigger` tab):** `Type`, `SP threshold` (in Window
+mode the row is named `Lower bound`), `Mode` (Single / Window), `Upper
+bound` (only Window, otherwise disabled).
 
 **Context:**
 
@@ -272,10 +277,10 @@ threshold textbox, SP Upper textbox (Window).
 
 **Use case:**
 
-- Stack overflow detect: `Type: SP_THRESHOLD, SP Mode: Single, SP
+- Stack overflow detect: `Type: SP_THRESHOLD, Mode: Single, SP
   threshold: 0x4000` - fires if SP drops below 0x4000.
-- Cross-task switch: `Type: SP_THRESHOLD, SP Mode: Window, lower:
-  0xF000, upper: 0xFFFF`.
+- Cross-task switch: `Type: SP_THRESHOLD, Mode: Window, Lower
+  bound: 0xF000, Upper bound: 0xFFFF`.
 
 ## GLOBAL
 
@@ -294,10 +299,10 @@ on the condition transition `false -> true`.
 - Edge-triggered flag
 - common fields
 
-**Match Mode:** none (= condition only).
+**Match mode:** none (= condition only).
 
-**UI fields:** Type dropdown, Condition expression (mandatory), Edge
-trigger checkbox.
+**UI fields:** `Type` (the `Trigger` tab), `Condition (expression)`
+(mandatory) and `Edge-triggered` (the `Condition` tab).
 
 **Context:** `Address = 0`, `Value = 0`, `Is*` all 0. CPU registers
 and `BankPC` are available.
@@ -332,9 +337,9 @@ when IFF1=0) - IRQ BP would never see them.
 `(source_mask & active_sources) != 0`. A multi-source BP = any of
 the selected sources.
 
-**UI fields:** Type dropdown, Source checkboxes (5 sources). At
-least one must be checked (= UI validation), otherwise the BP never
-fires.
+**UI fields (the `Trigger` tab):** `Type`, `Sources` (5 checkboxes).
+At least one must be checked (= UI validation, the footer shows `Select
+at least one source.`), otherwise the BP never fires.
 
 **Context:** `Address = 0`, `Value = active_sources` (raw bitmask
 from the current edge).
@@ -407,7 +412,7 @@ What do you want to debug?
 |   +-- (banking-aware: + Zone)
 |
 +-- an I/O port
-|   +-- read                  -> IORQ_R (+ Port Mode 8BIT/16BIT)
+|   +-- read                  -> IORQ_R (+ Port mode 8BIT/16BIT)
 |   +-- write                 -> IORQ_W
 |
 +-- an interrupt

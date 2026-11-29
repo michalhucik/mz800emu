@@ -16,11 +16,13 @@
  *    - Double click / Enter → Inline Assembler
  *
  * 3. ŠOUPÁTKO (SLIDER)
- *    Vertikální slider (0x0000–0xFFFF) řídící adresu focusu.
- *    Mění obsah dolní tabulky.
+ *    Adresní šoupátko ##dbg_addr_slider (0x0000 nahoře až 0xFFFF dole)
+ *    přímo řídí adresu focusu; mění obsah dolní tabulky. Při držení za
+ *    běhu emulace obchází Follow PC.
  *
- * Mezi horní a dolní tabulkou je horizontální posuvník (splitter),
- * kterým uživatel nastavuje poměr výšek.
+ * Nad tabulkami je hlavička (nástrojová lišta: pole adresy, Follow PC,
+ * T-states). Mezi horní a dolní tabulkou je táhlo, kterým uživatel
+ * nastavuje počet viditelných řádků historie.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -65,8 +67,8 @@ extern "C" {
  *
  * Alokuje strukturu DisassembledView, vynuluje cache a nastaví výchozí
  * hodnoty stavu. Hlavní singleton instance ("main") sdílí UI stav s
- * g_dbg_ui (focus_addr, selected_row, ...) - sekundární instance budou
- * mít vlastní lokální storage (zatím není exposed pro plán č. 7).
+ * g_dbg_ui (focus_addr, selected_row, ...) - sekundární instance (okna
+ * Disassembly #2 až #5) mají vlastní lokální stav.
  *
  * @param enable_history    true = renderovat horní tabulku historie + splitter
  * @param window_id         stabilní ID instance ("main", "2", ..., "5"),
@@ -100,24 +102,30 @@ void dbg_disasm_view_destroy(DisassembledView *self);
 void dbg_disasm_view_render(DisassembledView *self, float section_height);
 
 /**
- * @brief Spocita doporucenou vychozi sirku okna obsahujiciho disasm view.
+ * @brief Spočítá doporučenou výchozí šířku okna obsahujícího výpis.
  *
- * Vraci dynamickou hodnotu zalozenou na aktualnim ImGui style + aktualnim
- * fontu (CalcTextSize). Vypocet zakladni komponenty:
+ * Největší z šířek:
+ *   - hlavičky (pole adresy na 16 číslic a dva ikonové přepínače),
+ *   - tabulky výpisu písmem výpisu (sloupce, okraj a rámeček plochy výpisu,
+ *     mezera, adresní šoupátko),
+ * plus okraj okna z obou stran, a 361 logických px (šířka oken před
+ * hlavičkou s textovými přepínači). Nezávisí na jazyce (S12 Z3).
  *
- *   - hlavicka disasm sekce: text entry "Address or symbol" + 2 checkboxy
- *     (Follow PC, T-states) + spacing
- *   - vertikalni slider (~22 px)
- *   - window padding + border + scrollbar
+ * Hodnota slouží výchozí velikosti okna při prvním otevření (bez záznamu
+ * v souboru rozvržení).
  *
- * Hodnota se pouziva v `SetNextWindowSize(..., ImGuiCond_FirstUseEver)`
- * pri prvnim spusteni okna pro vychozi sirku.
- *
- * @return doporucena sirka v pixelech (typicky 480..640 px)
- *
- * @pre Volat pouze z UI vlakna mezi NewFrame a EndFrame ImGui.
+ * @param include_table_extras true = počítat i se sloupcem T-states
+ * @return doporučená šířka v px (při platném měřítku UI)
+ * @pre Volat pouze z UI vlákna mezi NewFrame a EndFrame ImGui; platí základní písmo UI.
  */
 float dbg_disasm_view_compute_default_width(bool include_table_extras);
+
+/**
+ * @brief Nejmenší šířka okna, ve které se vejde celá hlavička výpisu (pole adresy na 16 číslic a ikonové přepínače; nezávisí na jazyce).
+ * @return šířka v px (při platném měřítku UI)
+ * @pre Jako dbg_disasm_view_compute_default_width().
+ */
+float dbg_disasm_view_compute_min_width(void);
 
 /**
  * @brief Zjistí, zda zadaná adresa leží v některém aktuálně rendrovaném
@@ -175,6 +183,18 @@ void dbg_disasm_view_set_focus_addr(DisassembledView *self, uint16_t addr);
 uint16_t dbg_disasm_view_get_focus_addr(const DisassembledView *self);
 
 /**
+ * @brief Vrací adresu instrukce na vybraném řádku instance (cíl Run to Cursor, F4).
+ *
+ * Hodnota se obnovuje při každém vykreslení instance; před prvním
+ * vykreslením je 0x0000. Pro hlavní instanci je totožná s
+ * g_dbg_ui.selected_addr.
+ *
+ * @param self instance; NULL = 0
+ * @return adresa vybraného řádku
+ */
+uint16_t dbg_disasm_view_get_selected_addr(const DisassembledView *self);
+
+/**
  * @brief Aplikuje uživatelské focus na danou adresu v této instanci.
  *
  * Vysokoúrovňová varianta @ref dbg_disasm_view_set_focus_addr určená
@@ -198,6 +218,36 @@ uint16_t dbg_disasm_view_get_focus_addr(const DisassembledView *self);
  */
 void dbg_disasm_view_focus_to(DisassembledView *self, uint16_t addr);
 
+struct st_DBG_FOCUS_SYNC;
+
+/**
+ * @brief Srovná výpis instance se stavem CPU na začátku snímku okna (společná cesta okna Debugger a oken #2 až #5).
+ *
+ * O krocích rozhoduje dbg_focus_sync_frame() (pravidla a jejich pořadí viz
+ * dbg_focus_sync.h): první otevření, přechod z běhu do pauzy, reset, změna
+ * PC v pauze (krokování F7 / F8, doběh Run to Cursor; když PC není mezi
+ * zobrazenými řádky této instance, výpis jde na PC, jinak jen obnova dat)
+ * a čekající žádost o skok. Funkce kroky provede:
+ *  - posun na PC: adresa fokusu = PC, výběr na prvním řádku, záznamy PgDn
+ *    zneplatněné; s @p follow_only jen se zapnutým Follow PC v pauze (za
+ *    běhu výpis s Follow PC sleduje PC sám, bez Follow PC výpis stojí);
+ *  - žádost o skok: dbg_disasm_view_focus_to();
+ *  - obnova dat: dbg_refresh_request().
+ *
+ * Dřív srovnávalo jen okno Debugger hlavní výpis; okna #2 až #5 po kroku
+ * v pauze výpis nesrovnala a PC z výpisu zmizelo i se zapnutým Follow PC
+ * (S8 Z2).
+ *
+ * @param self        instance; NULL = nic (stav @p sync se neaktualizuje)
+ * @param sync        stav srovnávání okna (jeden na okno, žije s ním); NULL = nic
+ * @param first_open  true = okno se v tomto snímku otevírá poprvé (výpis na PC)
+ * @param follow_only true = posun na PC jen se zapnutým Follow PC (okna #2 až
+ *                    #5); false = vždy (okno Debugger, dosavadní chování)
+ * @pre UI vlákno, jednou za snímek, ve kterém se okno kreslí, před kreslením výpisu.
+ * @post @p sync nese hodnoty tohoto snímku (dbg_focus_sync_frame()).
+ */
+void dbg_disasm_view_cpu_sync(DisassembledView *self, struct st_DBG_FOCUS_SYNC *sync, bool first_open, bool follow_only);
+
 /**
  * @brief Zajistí otevření cílové disasm instance + focus na adresu.
  *
@@ -208,7 +258,7 @@ void dbg_disasm_view_focus_to(DisassembledView *self, uint16_t addr);
  * Mapování slotů:
  *   - @c slot_idx == 0 = main DisassembledView (= disasm v hlavním
  *     debug okně). Pokud je hlavní debug okno zavřené, otevře ho přes
- *     @c debugger_show_main_window. Následně @ref dbg_disasm_view_focus_to
+ *     @c debugger_show_main_window_request. Následně @ref dbg_disasm_view_focus_to
  *     na main instanci (pokud už existuje).
  *   - @c slot_idx 1..4 = sekundární okna Disassembly #2..#5. Deleguje
  *     na @c dbg_extra_disasm_show_window(slot_idx + 1, addr), který
@@ -280,12 +330,28 @@ bool dbg_disasm_view_get_show_tstates(const DisassembledView *self);
 void dbg_disassembled_render(float section_height);
 
 /**
+ * @brief Srovná hlavní výpis okna Debugger se stavem CPU (dbg_disasm_view_cpu_sync() s follow_only = false).
+ *
+ * Hlavní instanci založí (a přenese do ní uložené hodnoty), když ještě
+ * neexistuje: při prvním otevření okna se srovnání provede před prvním
+ * dbg_disassembled_render() v témže snímku.
+ *
+ * @param sync       stav srovnávání okna Debugger (i se žádostmi o skok); NULL = nic
+ * @param first_open true = stav UI debuggeru se v tomto snímku teprve inicializuje
+ * @pre UI vlákno, jednou za vykreslený snímek okna Debugger, před dbg_disassembled_render().
+ * @post Viz dbg_disasm_view_cpu_sync(); při selhání alokace instance se nic nestane.
+ */
+void dbg_disassembled_cpu_sync(struct st_DBG_FOCUS_SYNC *sync, bool first_open);
+
+/**
  * @brief Registrace cfgmain klíčů pro persist hlavní disasm instance.
  *
- * Zaregistruje klíče @c disasm_main_follow_pc a @c disasm_main_show_tstates
- * v zadaném cfgmain modulu (obvykle DEBUGGER) s výchozími hodnotami:
- *   - follow_pc = 1 (hlavní okno follow PC - UI checkbox bude disabled)
+ * Zaregistruje klíče @c disasm_main_follow_pc, @c disasm_main_show_tstates
+ * a @c disasm_main_history_rows v zadaném cfgmain modulu (obvykle DEBUGGER)
+ * s výchozími hodnotami:
+ *   - follow_pc = 1 (hlavní okno sleduje PC; přepínač v hlavičce)
  *   - show_tstates = 0
+ *   - history_rows = 3 (počet viditelných řádků historie, 1 až 32)
  *
  * Při loadu cfgmain z .ini se hodnoty uloží do interního static
  * úložiště modulu. Při lazy-create singleton hlavní instance v
@@ -355,6 +421,48 @@ typedef struct {
  * Stateless - nepoužívá žádný stav instance DisassembledView.
  */
 bool dbg_dasm_get_line(uint16_t addr, DbgDasmLine *out);
+
+/**
+ * @brief [test] Údaje instance z posledního vykresleného snímku (geometrie, písma, texty bublin).
+ *
+ * Plní je dbg_disasm_view_render() při každém snímku; testy bez okna
+ * systému z nich čtou polohu prvků (kliknutí, tah šoupátka) a ověřují
+ * rozměry. Obdélníky jsou (x0, y0, x1, y1) v souřadnicích obrazovky.
+ *
+ * Invarianty: hodnoty platí pro poslední snímek, ve kterém se instance
+ * kreslila; obdélník prvku, který se nekreslil, je nulový.
+ */
+typedef struct {
+    float text_font_size;     /**< Velikost písma okna, do kterého se výpis kreslí (px). */
+    float list_font_size;     /**< Velikost písma řádků výpisu (px). */
+    float hist_font_size;     /**< Velikost písma řádků historie (px); 0 = instance bez historie. */
+    float hist_row_h;         /**< Výška řádku historie (px). */
+    float hist_cut_top;       /**< O kolik px je horní viditelný řádek historie uříznutý shora (0 = celý). */
+    float hist_cut_bottom;    /**< O kolik px je dolní viditelný řádek historie uříznutý zdola (0 = celý). */
+    int   hist_rows_visible;  /**< Počet celých viditelných řádků historie. */
+    float view_right;         /**< Pravý okraj obsahu okna, do kterého se výpis kreslí (px obrazovky). */
+    float header_field[4];    /**< Pole Address or symbol. */
+    float header_follow[4];   /**< Přepínač Follow PC. */
+    float header_tstates[4];  /**< Přepínač T-states (poslední prvek hlavičky). */
+    float slider[4];          /**< Adresní šoupátko ##dbg_addr_slider. */
+    unsigned slider_track_col;/**< Barva drážky šoupátka (ImU32), se kterou se kreslilo. */
+    unsigned slider_grab_col; /**< Barva jezdce šoupátka v klidu (ImU32), se kterou se kreslilo. */
+    float list_row0[4];       /**< První řádek výpisu. */
+    float list_row_h;         /**< Výška řádku výpisu (px). */
+    char  bpt_tip_line[128];  /**< První řádek popisu breakpointu v naposledy kreslené bublině řádku. */
+    char  bpt_menu_label[128];/**< Jméno breakpointu v naposledy kreslené podnabídce Quick action on... */
+    float hist_mnem_last[4];  /**< Mnemonika posledního (nejnovějšího, viditelného) řádku historie; nulový bez historie. */
+    int   hist_tip_kind;      /**< Bublina historie naposledy kreslená v posledním snímku: 0 žádná, 1 registry
+                                   (mnemonika řádku), 2 obecná "History of already executed instructions",
+                                   3 symbol (adresa řádku). */
+} DbgDisasmViewTestInfo;
+
+/**
+ * @brief [test] Zkopíruje údaje instance z posledního snímku.
+ * @param self Instance; NULL = výstup se vynuluje.
+ * @param[out] out Výstup; nesmí být NULL.
+ */
+void dbg_disasm_view_test_info(const DisassembledView *self, DbgDisasmViewTestInfo *out);
 
 #ifdef __cplusplus
 }

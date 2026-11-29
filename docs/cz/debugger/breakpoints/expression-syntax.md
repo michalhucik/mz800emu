@@ -1,8 +1,8 @@
 # Breakpoint - syntaxe výrazů (Condition expression)
 
 Výraz je jazyk používaný v poli `condition` breakpointu, v argumentech
-většiny příkazů action mini-DSL (viz `action-dsl.md`) a v Live Test Eval
-panelu. Podmínka breakpointu se vyhodnotí těsně před spuštěním akce -
+většiny příkazů action mini-DSL (viz `action-dsl.md`) a v oddílu Live
+test editoru breakpointu. Podmínka breakpointu se vyhodnotí těsně před spuštěním akce -
 pokud výraz vrátí 0, BP nestřelí; nenulová hodnota znamená "trigger".
 
 Tento dokument popisuje gramatiku, lexikální pravidla a sémantiku
@@ -82,15 +82,15 @@ Postfix `f` zabraňuje kolizi s registry `C` (= registr C, ne carry) a
 ### Kontext breakpointu
 
 Tato pole naplňuje breakpoint enforcement vrstva v okamžiku triggeru
-podle typu BP. Pokud je výraz vyhodnocován mimo enforcement (= Test
-Eval, ad-hoc), zůstávají nulová.
+podle typu BP. Pokud je výraz vyhodnocován mimo enforcement (= Live
+test, ad-hoc), zůstávají nulová.
 
 | Identifikátor | Význam |
 |---------------|--------|
 | `Address` | Memory adresa accessu (MEM_R/MEM_W/PC_EXEC); pro IORQ port hodnota |
 | `Value` | Bajt čtený / zapisovaný v daném accessu |
 | `IsRead`, `IsWrite`, `IsExec`, `IsPort` | Typ accessu (0/1) |
-| `InsnPC` | Adresa právě vykonávané instrukce (její první bajt opkódu). V PC_EXEC shodná s `PC`; v MEM_R / MEM_W / IORQ instrukce, která přístup dělá (`PC` už je za ní). Platí i mimo enforcement (Test Eval). |
+| `InsnPC` | Adresa právě vykonávané instrukce (její první bajt opkódu). V PC_EXEC shodná s `PC`; v MEM_R / MEM_W / IORQ instrukce, která přístup dělá (`PC` už je za ní). Platí i mimo enforcement (Live test). |
 | `BankPC` | Aktivní banking zóna pro živé `PC` |
 | `BankAddr` | Aktivní banking zóna pro `Address` (typicky shodná s `BankPC`) |
 | `Reason` | IFF change reason - platí jen v rámci aktivního IFF*_CHANGE fire; mimo aktivní fire vrací `none` (0xFF). Viz [Reason vocabulary](#reason-vocabulary). |
@@ -339,8 +339,9 @@ Pokud je condition prázdná, breakpoint se chová jako "always true"
 ### Parse-time
 
 Lexer / parser chyby (špatný literál, neuzavřená závorka, neznámá
-funkce, špatná arita, single `=`, ...) zobrazí inline error pod
-textboxem v Edit BP dialogu. BP s neparsovatelným condition se chová
+funkce, špatná arita, single `=`, ...) zobrazí po stisku OK inline
+error pod polem podmínky na záložce `Condition` editoru breakpointu
+(editor zůstane otevřený). BP s neparsovatelným condition se chová
 jako "always true fallback" (= střelí při každém hit-u), dokud
 neopravíte.
 

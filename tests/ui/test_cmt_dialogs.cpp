@@ -37,7 +37,10 @@
  *   (smazání, chyba přesunu, jiná páska, odmítnutí při záznamu vstupů,
  *   příliš mnoho rozsahů, export celé pásky), výsledek úpravy čtený ve
  *   stejném držení zámku jako vyzvednutí z fronty, otevření přetaženého
- *   souboru obvyklým postupem (dotaz na neuložené změny).
+ *   souboru obvyklým postupem (dotaz na neuložené změny);
+ * - import souboru s diakritikou v cestě v locale emulátoru, souhrn importu
+ *   více souborů (Import, Open, varování v souhrnu, zastavení bez souhrnu),
+ *   tečka za důvodem zastaveného importu.
  * Bez SDL/GL test skončí kódem 77 (ctest SKIP).
  *
  * Licence: GPLv3
@@ -49,6 +52,8 @@
 #include <glib/gstdio.h>
 #include <string.h>
 #include <stdio.h>
+#include <libintl.h>    /* setlocale = libintl_setlocale, stejně jako i18n_init() */
+#include <locale.h>
 
 #include "libs/imgui/imgui.h"
 #include "libs/imgui/imgui_internal.h"
@@ -57,6 +62,7 @@
 
 extern "C" {
 #include "mztest.h"
+#include "libs/mzfatal/mzfatal.h"
 #include "device_request.h"
 #include "hw-generic/cmt/cmt.h"
 #include "hw-generic/cmt/cmt_tmz.h"
@@ -75,6 +81,7 @@ extern "C" {
 }
 #include <string>
 
+#include "baseui/baseui_filechooser.h"
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/cmt/imgui_cmt.h"
 #include "ui-imgui/cmt/cmt_view.h"
@@ -108,7 +115,7 @@ static void note_lock(void)
 extern "C" bool imgui_cmt_replay_recording(void) { return s_replay_recording; }
 extern "C" bool imgui_cmt_replay_playing(void) { return s_replay_playing; }
 /** @brief Okno Virtual CMT se v tomto testu nekreslí: modály dostanou výchozí polohu ImGui (jako se zavřeným oknem). */
-extern "C" void imgui_cmt_window_modal_next_pos(void) {}
+extern "C" void imgui_cmt_window_modal_next_pos(const char *popup_name) { (void)popup_name; }
 extern "C" void snapshot_ui_request_load_now(void) { note_lock(); s_snapshot_load_now++; }
 extern "C" void snapshot_ui_request_quickload_now(void) { note_lock(); }
 extern "C" void snapshot_ui_load_cancelled(void) { note_lock(); s_snapshot_cancelled++; }
@@ -399,6 +406,24 @@ void test_message_dedup(void)
     TEST_ASSERT_EQUAL_UINT(2, imgui_message_test_queued());
     frame();
     TEST_ASSERT_TRUE(imgui_message_test_popup_open());
+}
+
+/*
+ * Neinteraktivní režim chyb s přebíráním hlášek (emulátor s --headless nebo
+ * MZ800EMU_NONINTERACTIVE): zpráva se do fronty nezařadí a okno se neukáže,
+ * text jde do záznamu kind=message. Bez přebírání (výchozí stav testů) se
+ * zpráva zařadí jako dřív.
+ */
+void test_message_captured_in_noninteractive_mode(void)
+{
+    TEST_ASSERT_TRUE_MESSAGE(mzfatal_is_enabled(), "tests run in the non-interactive error mode");
+    mzfatal_set_message_capture(true);
+    imgui_message_create(MESSAGE_TYPE_ERROR, "captured error");
+    imgui_message_create(MESSAGE_TYPE_INFO, "captured info");
+    mzfatal_set_message_capture(false);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, imgui_message_test_queued(), "a captured message is not queued");
+    imgui_message_create(MESSAGE_TYPE_ERROR, "queued error");
+    TEST_ASSERT_EQUAL_UINT(1, imgui_message_test_queued());
 }
 
 /* ================================================================
@@ -1646,6 +1671,477 @@ void test_h4_drop_open_asks(void)
     device_request_clear();
 }
 
+/* ================================================================
+ * S28: Open a Import s více soubory (dialog více souborů)
+ * ================================================================ */
+
+/**
+ * @brief Dialog více souborů zachycený testem (náhrada baseui_filechooser_open_files()).
+ *
+ * Náhrada dialog neotevře: vrátí strukturu, kterou test vyplní jako
+ * potvrzený výběr (s28_finish()) a předá zachycenému callbacku.
+ */
+static struct {
+    int count;              /**< počet otevření od s28_dlg_reset() */
+    std::string title;      /**< titulek posledního otevření */
+    baseui_fchooser_t *fch; /**< struktura posledního otevření (uvolní ji callback přes destroy) */
+} s_s28_dlg;
+
+/**
+ * @brief Zapomene zachycený dialog více souborů a vyprázdní frontu operací kazety z UI.
+ *
+ * Starší testy zařazují operace (New tape, vysunutí) přes replay_host_cmt()
+ * a nikdo je nevyřídí; s28_run_eject() má vidět jen operace testu S28.
+ */
+static void s28_dlg_reset(void)
+{
+    s_s28_dlg.count = 0;
+    s_s28_dlg.title.clear();
+    s_s28_dlg.fch = NULL;
+    while (replay_test_take_ui_cmt(NULL, NULL)) {
+    }
+}
+
+/* Náhrada dialogu více souborů (weak stub v app_stubs.c dialog neotevře). */
+extern "C" baseui_fchooser_t *baseui_filechooser_open_files(baseui_fchooser_category_t category, const char *title, const char *filter,
+                                                            const char *path, BaseuiFchooserCb cb, gpointer user_data)
+{
+    (void)filter;
+    (void)path;
+    baseui_fchooser_t *fch = g_new0(baseui_fchooser_t, 1);
+    fch->type = BASEUI_FCHOOSER_TYPE_OPEN_FILES;
+    fch->category = category;
+    fch->state = BASEUI_FCHOOSER_STATE_OPENED;
+    fch->cb = cb;
+    fch->user_data = user_data;
+    s_s28_dlg.count++;
+    s_s28_dlg.title = title ? title : "";
+    s_s28_dlg.fch = fch;
+    return fch;
+}
+
+/* Uvolní strukturu náhrady dialogu (callbacky kazety ji uvolňují přes destroy). */
+extern "C" void baseui_filechooser_destroy(baseui_fchooser_t *fch)
+{
+    if (!fch) return;
+    g_free(fch->selected_filePathName);
+    g_free(fch->selected_path);
+    g_strfreev(fch->selected_paths);
+    g_free(fch);
+}
+
+/**
+ * @brief Potvrdí zachycený dialog s vybranými soubory (pořadí výběru) a zavolá jeho callback.
+ * @param paths Cesty v pořadí výběru. @param count Počet (0 = zrušený dialog).
+ */
+static void s28_finish(const char *const *paths, int count)
+{
+    baseui_fchooser_t *fch = s_s28_dlg.fch;
+    TEST_ASSERT_NOT_NULL_MESSAGE(fch, "a multi-file dialog was opened");
+    s_s28_dlg.fch = NULL;
+    if (count > 0) {
+        fch->state = BASEUI_FCHOOSER_STATE_CLOSED_OK;
+        fch->selected_paths = g_new0(char *, count + 1);
+        for (int i = 0; i < count; i++) fch->selected_paths[i] = g_strdup(paths[i]);
+        fch->selected_filePathName = g_strdup(paths[0]);
+    } else {
+        fch->state = BASEUI_FCHOOSER_STATE_CLOSED_CANCEL;
+    }
+    fch->cb(fch);
+}
+
+/** @brief Jména bloků vložené pásky oddělená čárkou. */
+static std::string s28_names(void)
+{
+    std::string s;
+    for (int i = 0; i < h4_block_count(); i++) {
+        if (i) s += ",";
+        s += h4_block_name(i);
+    }
+    return s;
+}
+
+/** @brief Vyřídí za emu vlákno vysunutí, které UI zařadilo (replay_host_cmt()); vrátí false, nebylo-li žádné. */
+static bool s28_run_eject(void)
+{
+    en_REPLAY_CMT_OP op;
+    if (!replay_test_take_ui_cmt(&op, NULL)) return false;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_CMT_EJECT, op, "the queued tape operation is Eject");
+    cmt_eject();
+    return true;
+}
+
+/*
+ * Import file here... s výběrem B, A na pozici 1: bloky B, pak A od pozice 1 (před původní druhý blok).
+ */
+void test_s28_import_dialog_multi_order(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    cmt_view_test_force_window_shown(1);
+    ff_message_begin();
+    char *x = h4_mzf("XRAY", 16), *y = h4_mzf("YANKEE", 16), *b = h4_mzf("BETA", 16), *a = h4_mzf("ALPHA", 16);
+    const char *base[2] = {x, y};
+    imgui_cmt_tape_import_paths(base, 2, -1, 0u);
+    for (int i = 0; i < 2; i++) h4_device_round();
+    TEST_ASSERT_EQUAL_STRING("XRAY,YANKEE", s28_names().c_str());
+    s28_dlg_reset();
+    imgui_cmt_tape_import(1, cmttmz_get_tape_serial());
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_s28_dlg.count, "Import file here... opens a multi-file dialog");
+    TEST_ASSERT_EQUAL_STRING("Import file", s_s28_dlg.title.c_str());
+    const char *sel[2] = {b, a};
+    s28_finish(sel, 2);
+    for (int i = 0; i < 3; i++) h4_device_round();
+    printf("import B, A at 1: %s\n", s28_names().c_str());
+    TEST_ASSERT_EQUAL_STRING("XRAY,BETA,ALPHA,YANKEE", s28_names().c_str());
+    TEST_ASSERT_FALSE(imgui_cmt_tape_test_import_active());
+    const char *files[4] = {x, y, b, a};
+    for (const char *f : files) {
+        g_remove(f);
+        g_free((char *)f);
+    }
+    cmt_view_test_force_window_shown(-1);
+}
+
+/*
+ * Open... s výběrem B, A: nová páska bez jména z B, za ní A (vložená páska se vysune);
+ * s jedním vybraným souborem se soubor otevře jako dřív (cmt_open).
+ */
+void test_s28_open_dialog_multi(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    cmt_view_test_force_window_shown(1);
+    ff_message_begin();
+    char *x = h4_mzf("XRAY", 16), *b = h4_mzf("BETA", 16), *a = h4_mzf("ALPHA", 16);
+    const char *base[1] = {x};
+    imgui_cmt_tape_import_paths(base, 1, -1, 0u);
+    h4_device_round();
+    cmttmz_set_modified(0);
+    TEST_ASSERT_EQUAL_STRING("XRAY", s28_names().c_str());
+
+    /* jeden soubor: obvyklé otevření */
+    s28_dlg_reset();
+    imgui_cmt_tape_action(IMGUI_CMT_TAPE_ACTION_OPEN);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_s28_dlg.count, "Open... opens a multi-file dialog");
+    TEST_ASSERT_EQUAL_STRING("Select CMT file to open", s_s28_dlg.title.c_str());
+    const char *one[1] = {b};
+    s28_finish(one, 1);
+    TEST_ASSERT_EQUAL_INT(IMGUI_CMT_TAPE_ACTION_OPEN_FILE, imgui_cmt_tape_test_take_last_run());
+    TEST_ASSERT_EQUAL_INT(1, device_request_pending());
+    device_request_clear();
+
+    /* dva soubory: vysunutí, pak postupný import do prázdného decku */
+    (void)imgui_cmt_tape_test_take_last_run();
+    s28_dlg_reset();
+    imgui_cmt_tape_action(IMGUI_CMT_TAPE_ACTION_OPEN);
+    const char *two[2] = {b, a};
+    s28_finish(two, 2);
+    const int run = imgui_cmt_tape_test_take_last_run();
+    frame();
+    const bool ejected = s28_run_eject();
+    for (int i = 0; i < 2; i++) frame();
+    for (int i = 0; i < 3; i++) {
+        h4_device_round();
+        frame();
+    }
+    printf("open B, A: last run %d, eject queued %d, tape '%s', blocks %s\n", run, ejected ? 1 : 0, g_cmt.last_filename,
+           s28_names().c_str());
+    TEST_ASSERT_TRUE_MESSAGE(ejected, "the inserted tape is ejected first");
+    TEST_ASSERT_EQUAL_STRING("BETA,ALPHA", s28_names().c_str());
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("", g_cmt.last_filename, "the new tape has no file (like New tape)");
+    TEST_ASSERT_FALSE(imgui_cmt_tape_flow_active());
+    TEST_ASSERT_FALSE(imgui_cmt_tape_test_import_active());
+    const char *files[3] = {x, b, a};
+    for (const char *f : files) {
+        g_remove(f);
+        g_free((char *)f);
+    }
+    cmt_view_test_force_window_shown(-1);
+}
+
+/*
+ * Neuložené změny a Cancel v dotazu: páska beze změny, nic se nevysune ani později nenaimportuje
+ * (přetažení více souborů i Open... s dotazem před dialogem souboru).
+ */
+void test_s28_open_multi_cancel_unsaved(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    char *b = h4_mzf("BETA", 16), *a = h4_mzf("ALPHA", 16);
+    s28_dlg_reset();
+    modified_tape();
+    const unsigned serial = cmttmz_get_tape_serial();
+    const char *two[2] = {b, a};
+    TEST_ASSERT_TRUE(imgui_cmt_tape_open_paths(two, 2));
+    frame();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(2, imgui_cmt_tape_test_dialog_shown(), "the unsaved-changes dialog asks first");
+    imgui_cmt_tape_test_choose(IMGUI_CMT_TEST_CHOICE_CANCEL);
+    frame();
+    TEST_ASSERT_FALSE(imgui_cmt_tape_flow_active());
+    bool ejected = false;
+    for (int i = 0; i < 4; i++) {
+        ejected |= s28_run_eject();
+        h4_device_round();
+        frame();
+    }
+    TEST_ASSERT_FALSE_MESSAGE(ejected, "Cancel: no eject");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, device_request_pending(), "Cancel: no import, now or later");
+    TEST_ASSERT_TRUE(CMT_TEST_FILLED);
+    TEST_ASSERT_EQUAL_UINT(serial, cmttmz_get_tape_serial());
+    TEST_ASSERT_TRUE(cmt_has_unsaved_changes());
+
+    /* Open...: dotaz, Discard, pak zrušený dialog souboru -> nic */
+    s28_dlg_reset();
+    imgui_cmt_tape_action(IMGUI_CMT_TAPE_ACTION_OPEN);
+    frame();
+    imgui_cmt_tape_test_choose(IMGUI_CMT_TEST_CHOICE_DISCARD);
+    frame();
+    TEST_ASSERT_EQUAL_INT(1, s_s28_dlg.count);
+    s28_finish(NULL, 0);
+    for (int i = 0; i < 3; i++) {
+        ejected |= s28_run_eject();
+        h4_device_round();
+        frame();
+    }
+    TEST_ASSERT_FALSE(ejected);
+    TEST_ASSERT_EQUAL_INT(0, device_request_pending());
+    TEST_ASSERT_EQUAL_UINT(serial, cmttmz_get_tape_serial());
+    cmttmz_set_modified(0);
+    g_remove(b);
+    g_remove(a);
+    g_free(b);
+    g_free(a);
+}
+
+/*
+ * Import B, vadný, A z dialogu: B se naimportuje, hlášení jmenuje vadný soubor a dodá
+ * "The remaining files were not imported.", A na pásce není.
+ */
+void test_s28_import_multi_stops_on_bad(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    cmt_view_test_force_window_shown(1);
+    ff_message_begin();
+    char *b = h4_mzf("BETA", 16), *a = h4_mzf("ALPHA", 16);
+    char *bad = ff_tmp("broken.mzf");
+    TEST_ASSERT_TRUE(g_file_set_contents(bad, "\x01\x02\x03", 3, NULL));
+    s28_dlg_reset();
+    imgui_cmt_tape_import(-1, 0u);
+    TEST_ASSERT_EQUAL_INT(1, s_s28_dlg.count);
+    const char *sel[3] = {b, bad, a};
+    s28_finish(sel, 3);
+    for (int i = 0; i < 4; i++) {
+        h4_device_round();
+        frame();
+    }
+    bool is_error = false;
+    std::string msg = ff_message_line(&is_error);
+    printf("import B, bad, A: blocks %s, message '%s'\n", s28_names().c_str(), msg.c_str());
+    TEST_ASSERT_EQUAL_STRING("BETA", s28_names().c_str());
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(msg.c_str(), "broken.mzf"), msg.c_str());
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(msg.c_str(), "The remaining files were not imported."), msg.c_str());
+    TEST_ASSERT_TRUE(is_error);
+    TEST_ASSERT_FALSE(imgui_cmt_tape_test_import_active());
+    const char *files[3] = {b, a, bad};
+    for (const char *f : files) {
+        g_remove(f);
+        g_free((char *)f);
+    }
+    cmt_view_test_force_window_shown(-1);
+}
+
+/**
+ * @brief MZF s krátkým tělem v adresáři @p dir pod jménem @p file (UTF-8).
+ * @param dir Adresář (existuje). @param file Jméno souboru. @param name Jméno v hlavičce MZF (ASCII).
+ * @return Cesta (g_free).
+ */
+static char *s29_mzf_in(const char *dir, const char *file, const char *name)
+{
+    uint8_t buf[128 + 16];
+    memset(buf, 0, sizeof(buf));
+    buf[0] = 0x01;
+    memset(buf + 1, 0x0D, 17);
+    memcpy(buf + 1, name, strlen(name));
+    buf[0x12] = 16;
+    buf[0x15] = 0x12;
+    buf[0x17] = 0x12;
+    char *path = g_build_filename(dir, file, NULL);
+    TEST_ASSERT_TRUE(g_file_set_contents(path, (const gchar *)buf, sizeof(buf), NULL));
+    return path;
+}
+
+/*
+ * Import file... se souborem s diakritikou v cestě (adresář pásky-ř,
+ * soubor díl-č.mzf) v locale jako emulátor (setlocale(LC_ALL, "") z libintl,
+ * i18n_init()). Dřív jádro soubor neotevřelo (generic_driver převáděl cestu
+ * do kódové stránky ANSI, CRT po i18n_init() čeká UTF-8): "Can't import ...".
+ */
+void test_s29_import_utf8_path(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    cmt_view_test_force_window_shown(1);
+    ff_message_begin();
+    gchar *dn = g_strdup_printf("mztest_cmt_dialogs_%u_pásky-ř", (unsigned)g_random_int());
+    char *dir = g_build_filename(g_get_tmp_dir(), dn, NULL);
+    g_free(dn);
+    TEST_ASSERT_EQUAL_INT(0, g_mkdir_with_parents(dir, 0755));
+    char *f = s29_mzf_in(dir, "díl-č.mzf", "DIL");
+    const char *loc = setlocale(LC_ALL, "");
+    printf("locale: %s\n", loc ? loc : "(null)");
+    s28_dlg_reset();
+    imgui_cmt_tape_import(-1, 0u);
+    const char *sel[1] = {f};
+    s28_finish(sel, 1);
+    for (int i = 0; i < 2; i++) {
+        h4_device_round();
+        frame();
+    }
+    setlocale(LC_ALL, "C");
+    bool is_error = true;
+    std::string msg = ff_message_line(&is_error);
+    printf("import díl-č.mzf: blocks %s, message '%s'\n", s28_names().c_str(), msg.c_str());
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("DIL", s28_names().c_str(), msg.c_str());
+    TEST_ASSERT_FALSE_MESSAGE(is_error, msg.c_str());
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(msg.c_str(), "díl-č.mzf"), msg.c_str());
+    g_remove(f);
+    g_free(f);
+    g_rmdir(dir);
+    g_free(dir);
+    cmt_view_test_force_window_shown(-1);
+}
+
+/*
+ * Souhrn importu více souborů: po posledním souboru řádek zpráv ukáže
+ * "Imported N files, blocks: M" (Import file... i Open... s více soubory);
+ * jeden soubor dál "Imported <soubor>, blocks: M". Varování souboru řetězu
+ * zůstane v souhrnu v závorce (úroveň varování). Zastavení na vadném souboru
+ * souhrn neukáže (zůstává hlášení vadného souboru).
+ */
+void test_s29_import_multi_summary(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    cmt_view_test_force_window_shown(1);
+    ff_message_begin();
+    char *a = h4_mzf("ALPHA", 16), *b = h4_mzf("BETA", 16), *c = h4_mzf("GAMMA", 16);
+    bool is_error = true;
+
+    /* Import file... se třemi soubory do prázdného decku */
+    s28_dlg_reset();
+    imgui_cmt_tape_import(-1, 0u);
+    const char *three[3] = {a, b, c};
+    s28_finish(three, 3);
+    for (int i = 0; i < 4; i++) {
+        h4_device_round();
+        frame();
+    }
+    std::string msg = ff_message_line(&is_error);
+    printf("import A, B, C: blocks %s, message '%s'\n", s28_names().c_str(), msg.c_str());
+    TEST_ASSERT_EQUAL_STRING("ALPHA,BETA,GAMMA", s28_names().c_str());
+    TEST_ASSERT_EQUAL_STRING("Imported 3 files, blocks: 3", msg.c_str());
+    TEST_ASSERT_FALSE(is_error);
+    TEST_ASSERT_FALSE(s_ff_view.message_is_warning);
+
+    /* jeden soubor: beze změny */
+    s28_dlg_reset();
+    imgui_cmt_tape_import(-1, cmttmz_get_tape_serial());
+    const char *one[1] = {a};
+    s28_finish(one, 1);
+    for (int i = 0; i < 2; i++) {
+        h4_device_round();
+        frame();
+    }
+    gchar *base = g_path_get_basename(a);
+    gchar *exp = g_strdup_printf("Imported %s, blocks: 1", base);
+    TEST_ASSERT_EQUAL_STRING(exp, ff_message_line(&is_error).c_str());
+    g_free(exp);
+    g_free(base);
+
+    /* Open... se dvěma soubory: nová páska, souhrn */
+    cmttmz_set_modified(0);
+    s28_dlg_reset();
+    imgui_cmt_tape_action(IMGUI_CMT_TAPE_ACTION_OPEN);
+    const char *two[2] = {c, b};
+    s28_finish(two, 2);
+    frame();
+    TEST_ASSERT_TRUE_MESSAGE(s28_run_eject(), "the inserted tape is ejected first");
+    for (int i = 0; i < 2; i++) frame();
+    for (int i = 0; i < 3; i++) {
+        h4_device_round();
+        frame();
+    }
+    msg = ff_message_line(&is_error);
+    printf("open C, B: blocks %s, message '%s'\n", s28_names().c_str(), msg.c_str());
+    TEST_ASSERT_EQUAL_STRING("GAMMA,BETA", s28_names().c_str());
+    TEST_ASSERT_EQUAL_STRING("Imported 2 files, blocks: 2", msg.c_str());
+
+    /* varování (takt CPU) souboru řetězu zůstane v souhrnu */
+    char *w = wave_clock_tmz("clock.tmz", 4000000u);
+    const char *warn[2] = {w, a};
+    imgui_cmt_tape_import_paths(warn, 2, 0, cmttmz_get_tape_serial());
+    for (int i = 0; i < 3; i++) h4_device_round();
+    msg = ff_message_line(&is_error);
+    printf("import clock.tmz, A: message '%s'\n", msg.c_str());
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, strncmp("Imported 2 files, blocks: ", msg.c_str(), 26), msg.c_str());
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(msg.c_str(), "clock.tmz"), msg.c_str());
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(msg.c_str(), "The tape clock setting now applies to different blocks"), msg.c_str());
+    TEST_ASSERT_NULL_MESSAGE(strstr(msg.c_str(), ".;"), msg.c_str());
+    TEST_ASSERT_TRUE(s_ff_view.message_is_warning);
+    TEST_ASSERT_FALSE(is_error);
+
+    /* zastavení na vadném souboru: hlášení vadného souboru, žádný souhrn */
+    char *bad = ff_tmp("broken.mzf");
+    TEST_ASSERT_TRUE(g_file_set_contents(bad, "\x01\x02\x03", 3, NULL));
+    const char *stop[3] = {a, bad, b};
+    imgui_cmt_tape_import_paths(stop, 3, -1, cmttmz_get_tape_serial());
+    for (int i = 0; i < 4; i++) {
+        h4_device_round();
+        frame();
+    }
+    msg = ff_message_line(&is_error);
+    printf("import A, bad, B: message '%s'\n", msg.c_str());
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(msg.c_str(), "broken.mzf"), msg.c_str());
+    TEST_ASSERT_NULL_MESSAGE(strstr(msg.c_str(), "Imported 2 files"), msg.c_str());
+    TEST_ASSERT_TRUE(is_error);
+
+    char *files[5] = {a, b, c, w, bad};
+    for (char *f : files) {
+        g_remove(f);
+        g_free(f);
+    }
+    cmt_view_test_force_window_shown(-1);
+}
+
+/*
+ * Zastavený import: důvod jádra bez tečky na konci (MZF kratší než
+ * hlavička) dostane tečku před větou "The remaining files were not
+ * imported."; důvod, který tečkou končí, druhou tečku nedostane.
+ */
+void test_s29_import_stop_sentence(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    cmt_view_test_force_window_shown(1);
+    ff_message_begin();
+    char *a = h4_mzf("ALPHA", 16), *b = h4_mzf("BETA", 16);
+    char *bad = ff_tmp("short.mzf");
+    TEST_ASSERT_TRUE(g_file_set_contents(bad, "\x01\x02\x03", 3, NULL));
+    const char *p[3] = {a, bad, b};
+    imgui_cmt_tape_import_paths(p, 3, -1, 0u);
+    for (int i = 0; i < 4; i++) {
+        h4_device_round();
+        frame();
+    }
+    bool is_error = false;
+    std::string msg = ff_message_line(&is_error);
+    printf("import A, short, B: message '%s'\n", msg.c_str());
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(msg.c_str(), "header. The remaining files were not imported."), msg.c_str());
+    TEST_ASSERT_NULL_MESSAGE(strstr(msg.c_str(), ".. "), msg.c_str());
+    TEST_ASSERT_TRUE(is_error);
+    char *files[3] = {a, b, bad};
+    for (char *f : files) {
+        g_remove(f);
+        g_free(f);
+    }
+    cmt_view_test_force_window_shown(-1);
+}
+
 int main(int argc, char *argv[])
 {
     mztest_parse_args(argc, argv);
@@ -1666,6 +2162,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_dialog_closed_by_other_modal_reopens);
     RUN_TEST(test_file_action_rechecks_state);
     RUN_TEST(test_message_dedup);
+    RUN_TEST(test_message_captured_in_noninteractive_mode);
     RUN_TEST(test_replay_playback_never_asks);
     RUN_TEST(test_replay_recording_offers_no_save);
     RUN_TEST(test_quit_during_playback_stops_it_first);
@@ -1689,6 +2186,13 @@ int main(int argc, char *argv[])
     RUN_TEST(test_wave_deleted_single_block_message);
     RUN_TEST(test_wave_export_tape_carries_serial);
     RUN_TEST(test_h4_drop_open_asks);
+    RUN_TEST(test_s28_import_dialog_multi_order);
+    RUN_TEST(test_s28_open_dialog_multi);
+    RUN_TEST(test_s28_open_multi_cancel_unsaved);
+    RUN_TEST(test_s28_import_multi_stops_on_bad);
+    RUN_TEST(test_s29_import_utf8_path);
+    RUN_TEST(test_s29_import_multi_summary);
+    RUN_TEST(test_s29_import_stop_sentence);
     int result = UNITY_END();
 
     ui_teardown();

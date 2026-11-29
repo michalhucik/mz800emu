@@ -34,10 +34,14 @@ extern iface_video_callbacks_t *g_iface_video_callbacks;
 
 typedef struct iface_video_t
 {
-    // mz800_main_thread pri startu ceka na inicializaci video rozhrani
-    app_mutex_t *is_initialized_mutex;
-    app_cond_t *is_initialized_cond;
-    bool is_initialized;
+    /* Rozběh hlavní smyčky: emulator_thread() při startu čeká, dokud
+     * is_initialized není true (nastaví ho pod is_initialized_mutex
+     * callback rozběhu sdlapp_run(), viz iface_video_init(), a signalizuje
+     * is_initialized_cond), nebo dokud není vyžádáno ukončení. Testy ho
+     * nastavují ve stubu init callbacku videa. */
+    app_mutex_t *is_initialized_mutex; /**< chrání is_initialized */
+    app_cond_t *is_initialized_cond;   /**< signál změny is_initialized */
+    bool is_initialized;               /**< true = hlavní smyčka běží (sdlapp_run()) */
 
     int32_t last_wsizeX;
     int32_t last_wsizeY;
@@ -127,6 +131,20 @@ extern "C"
      *
      * Verejne funkce obsazene v iface_video.c
      *
+     */
+
+    /**
+     * @brief Vytvoří g_iface_video (zámky, podmínky) a zavolá init callback videa.
+     *
+     * Navíc zaregistruje u g_sdlapp callback rozběhu hlavní smyčky
+     * (sdlapp_set_run_started_callback()): sdlapp_run() pak nastaví
+     * is_initialized a probudí emulátorové vlákno, které na rozběh čeká
+     * v emulator_thread().
+     *
+     * @return true = OK; false = chyba alokace, zámku nebo podmínky, chybí
+     *         callbacky, nebo selhal init callback videa.
+     * @pre Hlavní vlákno, před spuštěním emulátorového vlákna a před sdlapp_run();
+     *      g_sdlapp existuje (NULL = callback se nezaregistruje).
      */
     extern bool iface_video_init(void);
     extern void iface_video_exit(void);

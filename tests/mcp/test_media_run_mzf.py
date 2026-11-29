@@ -222,7 +222,7 @@ def _start(exe, tmp, port, extra_args=(), bpt_name=None):
     else:
         ini.write_text("", encoding="utf-8")
     port = port or emu_test_proc.free_tcp_port()
-    args = [str(exe), "--headless", "--no-save-ini", "--no-first-run-windows",
+    args = [str(exe), "--headless", "--no-save-ini", "--no-version-check",
             f"--cfg-dir={tmp}", f"--work-dir={tmp}", f"--config={ini}",
             f"--mcp-tcp-port={port}", *extra_args]
     return TcpEmu(args, tmp, port)

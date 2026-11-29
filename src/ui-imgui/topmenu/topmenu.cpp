@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <glib.h>
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_show(): bubliny se zalamováním */
 #include "ui-imgui/bootstrap/myimgui.h"
 
 // Lokalizace
@@ -71,7 +72,7 @@ void imgui_topmenu_body(void)
     ImGui::EndDisabled();
     if (replay_active && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     {
-        ImGui::SetTooltip("%s", _("Machine settings cannot be changed while a replay is recorded or played. "
+        ui_tooltip_show(_("Machine settings cannot be changed while a replay is recorded or played. "
                                   "Stop it in the Replay menu first."));
     };
     imgui_menu_interface();

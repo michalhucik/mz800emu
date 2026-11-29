@@ -94,8 +94,8 @@ Use case difference:
   `persist_value=true`; keep the user choice across sessions.
 
 Toggle from the UI: a checkbox in the Persist column of the table.
-The default in the `[+ Add]` form is `true` (= safe default, value is
-saved).
+In the add form `Persist` is checked by default (= safe default, value
+is saved).
 
 ## Lifecycle
 
@@ -204,22 +204,34 @@ Backward compatibility with a minimalist schema:
 
 ## File ops (UI panel)
 
-| Button            | Action                                                  |
-|-------------------|---------------------------------------------------------|
-| `Save`            | Save to the default per-arch file (`mz800.vars` etc.)   |
-| `Save As...`      | File dialog (extension `.vars`, confirm overwrite)      |
-| `Load From...`    | File dialog -> REPLACE confirm                          |
-| `Merge...`        | File dialog -> 3 choices (Overwrite all / Skip all / Cancel) |
-| `Clear Values`    | Reset values (keep entries) - confirm                   |
-| `Clear All`       | Delete all entries - confirm                            |
+File actions are in the `File` menu, resetting values is in the `Edit`
+menu:
 
-Confirm dialogs:
-- **Clear All** - "Delete all N variables?"
-- **Clear Values** - "Reset all values to 0?"
-- **Delete selected** (bulk) - "Delete N selected vars?"
-- **Load From** - "Replace current N vars with file content?"
-- **Merge OVERWRITE / SKIP / Cancel** - 3 choices for conflicting
-  names.
+| Item                     | Action                                                  |
+|--------------------------|---------------------------------------------------------|
+| `File` -> `Save`         | Save to the default per-arch file (`mz800.vars` etc.)   |
+| `File` -> `Save As...`   | File dialog (extension `.vars`, confirm overwrite)      |
+| `File` -> `Load...`      | File dialog -> confirmation -> REPLACE                  |
+| `File` -> `Merge...`     | File dialog -> choice `Skip all` / `Overwrite all` / `Cancel` |
+| `File` -> `Clear All...` | Delete all entries - asks first                         |
+| `Edit` -> `Clear Values...` | Reset values (keep entries) - asks first             |
+
+`Clear All...` and `Clear Values...` are enabled only when at least
+one variable exists. The result of a save, load or merge is written to
+the status line.
+
+Confirmation dialogs (Enter confirms, Esc and `Cancel` cancel):
+
+| Action                  | Dialog title                 | Confirm button       |
+|-------------------------|------------------------------|----------------------|
+| `Clear All...`          | "Clear All Variables?"       | `Delete All`         |
+| `Clear Values...`       | "Clear All Values?"          | `Reset Values`       |
+| `Delete` (more than one row selected) | "Delete Selected Variables?" | `Delete` |
+| `Load...`               | "Replace All Variables?"     | `Replace`            |
+| `Merge...`              | "Merge Variables?"           | `Skip all` or `Overwrite all` (Enter = `Overwrite all`) |
+
+`Delete` with a single selected row and the cross at the end of a row
+delete without asking.
 
 Per-arch default path:
 
@@ -239,113 +251,141 @@ Cfg section `[BP_VARS]`:
 
 ## UI panel `Variables`
 
-Opened from the menu Debugger -> Variables (no keyboard shortcut).
-Default size 800x360, min 760x300. A window-level horizontal
-scrollbar appears if the user resizes the window below min content
-width (= scrolls the sticky header + the table together, a single
-scroll for the whole window).
+Opened from the menu Debugger -> Variables or with Alt+V.
+Default size 760x440, minimum 480x240.
 
 ### Layout
 
-**Sticky header** (2 rows, always visible at the top of the window):
+From top to bottom the window has:
 
-1. `[+ Add]` toggle + Filter input + Clear + count `(visible/total)`
-2. `Selected: N` + bulk actions: Delete / Set 0 / +1 / -1 / **Set...**
-   | File ops: Save / Save As... / Load From... / Merge... / Clear
-   Values / Clear All
+1. A **menu bar** with the `File` menu (files, see "File ops") and
+   the `Edit` menu (bulk actions on the selected rows and
+   `Clear Values...`).
+2. A **toolbar.** On the left the `Add` button and the filter field,
+   on the right the text `N selected` and the bulk actions `Set 0`,
+   `+1`, `-1`, `Set...` and `Delete`. The bulk actions are enabled
+   only while at least one row is selected. In a narrow window the
+   `Delete` button shrinks to its icon.
+3. The **add form** - only after pressing `Add`.
+4. The **table** of variables.
+5. A **status line** with the result of the last file action (e.g.
+   `Saved to <file>`); an error is shown in red.
 
-**Add Var form** (collapsible block BELOW the sticky header, ABOVE
-the table) - only if the user clicked `[+ Add]`:
+The **add form** is a single row below the toolbar:
 
 ```
-[Name:    ___________________________________]  [Value: ___] [Persist]
-[Comment: ___________________________________]                     [OK] [Cancel]
+Name [__________]  Value [0____]  [x] Persist  Comment [______________]  [Cancel] [Add]
 ```
 
-Widths are **dynamic** according to actual content - localization
-tolerance, no hardcoded px. The Name + Comment text entries have
-aligned starts and stretch / shrink with the window size.
+- An empty `Value` field means 0.
+- Enter in any field, or the `Add` button, creates the variable and
+  closes the form.
+- Esc, `Cancel` or pressing `Add` in the toolbar again closes the form
+  and discards what was typed.
+- An invalid name, a name that already exists or an invalid value is
+  reported in red below the row and the form stays open.
+
+The **filter** has a magnifier on the left and the placeholder
+`Filter by name or comment`, and the count `shown / total` on the
+right. It is a case-insensitive substring match against the **name or
+comment**. While the filter is not empty the field shows a cross that
+clears it.
+
+**Empty state.** With no variables the table is replaced by the text
+`No variables yet` and an `Add Variable` button that opens the add
+form. When no row matches the filter, the text is `No rows match the
+filter.` with a `Clear Filter` button.
 
 ### Table (7 columns)
 
-| Column    | Edit                                | Meaning                       |
-|-----------|-------------------------------------|-------------------------------|
-| Sel       | click checkbox                      | Bulk selection (per-row)      |
-| Name      | double-click = **rename** inline    | `$<name>`                     |
-| Value     | double-click = inline IASM input    | Decimal display               |
-| Hex       | double-click = inline IASM input    | `0x<HEX>` predfilled          |
-| Persist   | click checkbox                      | Toggle persist_value flag     |
-| Comment   | double-click = inline text input    | User comment (max 256)        |
-| x         | click = delete (no confirm)         | Per-row delete button         |
+| Column      | Edit                                | Meaning                       |
+|-------------|-------------------------------------|-------------------------------|
+| (selection) | click checkbox                      | Selects the row for bulk actions |
+| Name        | double-click = **rename** in the cell | `$<name>`                   |
+| Value       | double-click = edit in the cell     | Value in decimal              |
+| Hex         | double-click = edit in the cell     | Value in hex without a prefix |
+| Persist     | click checkbox                      | Toggle persist_value flag     |
+| Comment     | double-click = edit in the cell     | User comment (max 256); an empty one shows as `(none)` |
+| (cross)     | click = delete (no confirm)         | Deletes the row               |
 
-**Tooltips** directly on buttons + edit cells (= no `(?)` markers).
-Tooltip for Name: "Double-click to rename. Existing BPs with $oldname
-references stay unchanged (no refactor)."
+A selected row is highlighted by its background and a bar at the left
+edge. A value that has just changed is briefly shown in amber in the
+Value and Hex columns.
 
-**Filter** (case-insensitive substring) matches against **name or
-comment**.
+Buttons and editable cells have tooltips. Tooltip for Name:
+"Double-click to rename. Existing BPs with $oldname references stay
+unchanged (no refactor)."
 
 ### Tristate select-all checkbox
 
-The header of the Sel column is a **tristate** select-all checkbox:
+The header of the selection column holds a **tristate** select-all
+checkbox:
 
 | State            | Visual                              | Click action                                     |
 |------------------|-------------------------------------|--------------------------------------------------|
 | **none** (= 0 selected) | empty square                  | Selects all visible                              |
-| **all** (= all visible selected) | V-checkmark           | Deselects all visible                            |
-| **some** (= subset)    | filled smaller square         | Selects all visible (= upgrades to "all")        |
+| **all** (= all visible selected) | checked square        | Deselects all visible                            |
+| **some** (= subset)    | square with a dash             | Selects all visible (= upgrades to "all")        |
 
-The V-checkmark stroke uses the same visual as the standard ImGui
-checkbox in rows.
+It works only on rows that pass the filter; the selection of rows
+hidden by the filter does not change.
 
 ### Rename behavior (Name column)
 
-Double-click on `$<name>` -> InputText edit. Rules:
+Double-clicking `$<name>` opens the name for editing in the cell.
+Rules:
 
-- Validation: regex - parse error inline.
+- Validation: the name must follow the rule in "Identifier syntax";
+  an error is shown in red below the field.
 - Duplicate check: if the new name already exists, error "Name
   already exists".
 - **No refactor of BPs**: existing BPs with `$oldname` in the
   condition / action stay with the old name (= broken reference,
   lookup returns 0). The user must fix the BPs manually, or
   `set $oldname = ...` in the action creates a new entry.
-- Apply: snapshot value/comment/persist + unset the old name + set
-  the new name + restore comment + restore persist.
-- Selection set update: if the old one was selected, the new one is
-  too.
+- The value, comment and Persist flag carry over to the new name.
+- Selection: if the row was selected, it stays selected under the new
+  name.
 
 ### Inline edit Hex column
 
-Double-click on the `0x<HEX>` cell -> InputText edit prefilled with
-`"0x{value}"` (unsigned 32-bit hex for correct display of
-negatives). The apply path is **shared** with the Value column - the
-user can type `42` or `#2A` or `%101010` in the Hex edit; everything
-parses the same through the IASM parser.
+The Hex column shows the value as hex digits **without a prefix**
+(`2A`); a negative value is shown as a sign and the absolute value
+(`-1`). Double-click opens the edit with the same text the cell
+shows. Text without a prefix is read as hex digits, optionally with a
+sign (`2A`, `-2A`). Input with a prefix (`0x2A`, `#2A`, `%101010`) is
+read the same way as in the Value column.
 
 ### Bulk Set... popup
 
-The `Set...` button in the sticky-header bulk-ops section -> popup
-with a text input:
+The `Set...` button in the toolbar (or `Edit` -> `Set...`) opens a
+small popup "Set value for all selected:" with a text input:
 
-- IASM parser (42 / 0x2A / #2A / %101010).
-- Enter or OK = apply to all selected.
-- Esc or Cancel = close without changes.
-- Inline error if parse fails.
+- The value is written as in the Value column (42 / 0x2A / #2A /
+  %101010).
+- Enter or `OK` = apply to all selected.
+- `Cancel` = close without changes.
+- On invalid input "Invalid format" appears below the field.
 
 ### Inline edit - keys
 
 | Key        | Action                                |
 |------------|---------------------------------------|
 | Enter      | Apply (parse + save)                  |
-| Esc        | Cancel (no changes)                   |
-| Click out  | Apply (= save by default)             |
+| Esc        | Cancel the edit (no changes)          |
+| Click out  | Apply (same as Enter)                 |
+| Delete     | Delete the selected rows (same as the `Delete` button) |
 
-If Value/Hex/Name parse / validation fails, the edit stays active
-with red error text.
+If Value / Hex / Name parsing or validation fails, the edit stays
+active with a red error text below the field.
+
+The Delete key works only while no text field is being typed into.
+Both the button and the key delete a single selected row immediately;
+with more rows selected they ask first (see "File ops").
 
 ### IASM value parser
 
-Input for the Value column and the Add Var form:
+Input for the Value column, the add form and the `Set...` popup:
 
 | Input        | Value | Note |
 |--------------|-------|------|
@@ -354,11 +394,12 @@ Input for the Value column and the Add Var form:
 | `0x2A`       | 42    | hex C-style |
 | `#2A`        | 42    | hex Sharp/IASM |
 | `%101010`    | 42    | binary |
+| `-0x2A`      | -42   | sign before the prefix |
 | `abc`        | error | non-numeric |
-| (empty)      | 0     | (Add form; inline edit error) |
+| (empty)      | 0     | (add form only; an error elsewhere) |
 
-Whitespace tolerant (leading + trailing). Hex / bin do not accept a
-sign (= bit interpretation, sign makes no sense).
+Leading and trailing spaces and tabs are ignored. A value outside the
+signed 32-bit range is an error.
 
 ## Validation rules summary
 

@@ -2,7 +2,8 @@
  * @file   overlay_style.h
  * @brief  Vizuální systém overlay menu: tokeny barev a rozměrů, jednotka u, písma a ikony.
  *
- * Barvy jsou kroky škál Radix Colors (tmavé škály slate, blue, green, amber
+ * Barvy jsou aliasy sdílených tokenů UI_COL_* (ui-imgui/uikit/ui_tokens.h),
+ * hodnoty se zadávají jen tam. Jsou to kroky škál Radix Colors (tmavé škály slate, blue, green, amber
  * a red; hodnoty ověřené proti src/dark.ts repa radix-ui/colors, commit
  * dbdb8547 z 2025-12-17). Každý token nese jméno role, ne jméno barvy;
  * krok škály je v komentáři.
@@ -13,11 +14,15 @@
  * navíc nikdy nedostane pod OVL_FONT_MIN_PX skutečných pixelů
  * (overlay_font_px()).
  *
- * Písma: Inter Regular a SemiBold (text), JetBrains Mono (jména souborů),
- * ikony Lucide sloučené jen do písem overlaye (rozsah Lucide se překrývá
- * se soukromým rozsahem mzglyphs.ttf, do základního písma UI se proto
- * neslučuje; z písem textu se soukromá oblast Unicode vylučuje, protože
- * Inter má na kódových bodech ikon vlastní glyfy). Evidence licencí je v
+ * Písma: Inter Regular a SemiBold (text), JetBrains Mono (jména souborů)
+ * a ikony Lucide. Jsou to tatáž písma (tytéž objekty ImFont), kterými kreslí
+ * okna aplikace: Inter Regular je základní písmo UI a JetBrains Mono jeho
+ * neproporcionální písmo (ui-imgui/uikit/ui_fonts.h, které do nich navíc
+ * slučuje znaky Sharp z mzglyphs.ttf a ikony výběru souborů). Ikony Lucide
+ * jsou proto samostatné písmo (overlay_font_icons()): jejich rozsah se
+ * překrývá se soukromým rozsahem mzglyphs.ttf a do písem textu se sloučit
+ * nedají. Z písem textu se soukromá oblast Unicode vylučuje, protože Inter
+ * v ní má vlastní glyfy. Evidence licencí je v
  * ui_resources/imgui/fonts/LICENSES.md. Chybí-li soubor písma, vrací overlay_font_*() základní písmo
  * ImGui a ikony se nekreslí (overlay_style_has_icons()).
  *
@@ -48,52 +53,54 @@
 
 #include "libs/imgui/imgui.h"
 
+#include "ui-imgui/uikit/ui_tokens.h"
+
 /* ================================================================
- * Barvy (ImU32, neprůhledné)
+ * Barvy (ImU32, neprůhledné): aliasy sdílených tokenů UI_COL_* z ui_tokens.h
  * ================================================================ */
 
 /** @brief Plocha overlaye nad obrazem emulátoru (slate 1); kreslí se s krytím OVL_PANEL_OPACITY. */
-#define OVL_COL_PANEL IM_COL32(0x11, 0x11, 0x13, 0xFF)
+#define OVL_COL_PANEL UI_COL_PANEL
 /** @brief Plocha karty (slate 2). */
-#define OVL_COL_CARD IM_COL32(0x18, 0x19, 0x1B, 0xFF)
+#define OVL_COL_CARD UI_COL_CARD
 /** @brief Plocha ovládacího prvku a prvku pod ukazatelem myši (slate 3). */
-#define OVL_COL_RAISED IM_COL32(0x21, 0x22, 0x25, 0xFF)
+#define OVL_COL_RAISED UI_COL_RAISED
 /** @brief Plocha vybraného prvku, např. zvoleného segmentu (slate 4). */
-#define OVL_COL_SELECTED IM_COL32(0x27, 0x2A, 0x2D, 0xFF)
+#define OVL_COL_SELECTED UI_COL_SELECTED
 /** @brief Plocha stisknutého prvku (slate 5). */
-#define OVL_COL_PRESSED IM_COL32(0x2E, 0x31, 0x35, 0xFF)
+#define OVL_COL_PRESSED UI_COL_PRESSED
 /** @brief Okraj karty a oddělovací linky (slate 6). */
-#define OVL_COL_BORDER IM_COL32(0x36, 0x3A, 0x3F, 0xFF)
+#define OVL_COL_BORDER UI_COL_BORDER
 /** @brief Okraj klávesového štítku, stavového štítku a zakázaného prvku (slate 7). */
-#define OVL_COL_BORDER_STRONG IM_COL32(0x43, 0x48, 0x4E, 0xFF)
+#define OVL_COL_BORDER_STRONG UI_COL_BORDER_STRONG
 /** @brief Vyplněná část drážky zakázaného posuvníku (slate 8); informaci nenese, proti kartě má jen 2,81:1. */
-#define OVL_COL_MUTED_DIM IM_COL32(0x5A, 0x61, 0x69, 0xFF)
+#define OVL_COL_MUTED_DIM UI_COL_MUTED_DIM
 /** @brief Zhasnutá kontrolka, tečka zakázaného stavu a drážka posuvníku (slate 9; kontrast proti kartě nejméně 3:1). */
-#define OVL_COL_MUTED IM_COL32(0x69, 0x6E, 0x77, 0xFF)
+#define OVL_COL_MUTED UI_COL_MUTED
 /** @brief Okraj ovládacího prvku: tlačítko, pole, přepínač, segmentová volba (slate 9; kontrast proti kartě nejméně 3:1). */
-#define OVL_COL_BORDER_CONTROL IM_COL32(0x69, 0x6E, 0x77, 0xFF)
+#define OVL_COL_BORDER_CONTROL UI_COL_BORDER_CONTROL
 /** @brief Text zakázaného prvku (slate 10; kontrast proti kartě nejméně 3:1). */
-#define OVL_COL_TEXT_DISABLED IM_COL32(0x77, 0x7B, 0x84, 0xFF)
+#define OVL_COL_TEXT_DISABLED UI_COL_TEXT_DISABLED
 /** @brief Vedlejší text: popisky, nápověda, nadpisy karet (slate 11). */
-#define OVL_COL_TEXT_SECONDARY IM_COL32(0xB0, 0xB4, 0xBA, 0xFF)
+#define OVL_COL_TEXT_SECONDARY UI_COL_TEXT_SECONDARY
 /** @brief Hlavní text (slate 12). */
-#define OVL_COL_TEXT IM_COL32(0xED, 0xEE, 0xF0, 0xFF)
+#define OVL_COL_TEXT UI_COL_TEXT
 /** @brief Akcent: obrys fokusu, podtržení aktivního tabu a zvoleného segmentu, zapnutý přepínač, výplň posuvníku (blue 9). */
-#define OVL_COL_ACCENT IM_COL32(0x00, 0x90, 0xFF, 0xFF)
+#define OVL_COL_ACCENT UI_COL_ACCENT
 /** @brief Text a ikona v barvě akcentu, např. tlačítko OVL_BUTTON_PRIMARY (blue 11). */
-#define OVL_COL_ACCENT_TEXT IM_COL32(0x70, 0xB8, 0xFF, 0xFF)
+#define OVL_COL_ACCENT_TEXT UI_COL_ACCENT_TEXT
 /** @brief Stav "činné": kontrolka mechaniky, běžící páska (green 9). */
-#define OVL_COL_GREEN IM_COL32(0x30, 0xA4, 0x6C, 0xFF)
+#define OVL_COL_GREEN UI_COL_GREEN
 /** @brief Text stavu "činné" (green 11). */
-#define OVL_COL_GREEN_TEXT IM_COL32(0x3D, 0xD6, 0x8C, 0xFF)
+#define OVL_COL_GREEN_TEXT UI_COL_GREEN_TEXT
 /** @brief Stav "pozor": neuložené změny, pauza; i jako text (amber 9). */
-#define OVL_COL_AMBER IM_COL32(0xFF, 0xC5, 0x3D, 0xFF)
+#define OVL_COL_AMBER UI_COL_AMBER
 /** @brief Nebezpečná akce a záznam, jen ikony a okraje (red 9). */
-#define OVL_COL_RED IM_COL32(0xE5, 0x48, 0x4D, 0xFF)
+#define OVL_COL_RED UI_COL_RED
 /** @brief Text nebezpečné akce (red 11; kontrast proti kartě nejméně 4,5:1). */
-#define OVL_COL_RED_TEXT IM_COL32(0xFF, 0x95, 0x92, 0xFF)
+#define OVL_COL_RED_TEXT UI_COL_RED_TEXT
 /** @brief Jezdec přepínače a posuvníku (bílá). */
-#define OVL_COL_KNOB IM_COL32(0xFF, 0xFF, 0xFF, 0xFF)
+#define OVL_COL_KNOB UI_COL_KNOB
 
 /** @brief Krytí plochy overlaye nad obrazem emulátoru (0 až 1). */
 #define OVL_PANEL_OPACITY 0.85f
@@ -211,6 +218,10 @@ float overlay_border_px(void);
 /**
  * @brief Velikost písma pro ImGui::PushFont() a ImDrawList::AddText() tak, aby velikost em odpovídala návrhové velikosti.
  *
+ * Hodnota je ve skutečných pixelech a na měřítku UI oken nezávisí; do
+ * ImGui::PushFont() se smí předat jen mezi overlay_style_push() a
+ * overlay_style_pop(), kde je měřítko písma UI vypnuté.
+ *
  * Jediné místo převodu tokenu (velikost em v návrhových bodech) na velikost,
  * kterou čeká ImGui (výška řádku písma): em = design * overlay_unit(),
  * nejméně OVL_FONT_MIN_PX, krát poměr výšky řádku k em daného písma
@@ -251,22 +262,25 @@ ImU32 overlay_color_alpha(ImU32 col, float alpha);
  * ================================================================ */
 
 /**
- * @brief Přidá písma overlaye do atlasu ImGui.
+ * @brief Přidá do atlasu ImGui písma Inter, JetBrains Mono a ikony Lucide.
  *
- * Z adresáře načte Inter-Regular.ttf, Inter-SemiBold.ttf a
- * JetBrainsMono-Regular.ttf jako samostatná písma (ne sloučená do
- * základního). Do obou řezů Inter sloučí ikony lucide.ttf a do všech tří
- * písem, je-li v adresáři, japonské znaky z NotoSansJP-Regular.ttf. Obsah
- * souborů lucide.ttf a NotoSansJP-Regular.ttf se čte jednou a sdílí ho
- * všechny zdroje (overlay_style_add_shared_font(); NotoSansJP má asi 16 MB
- * a stejný buffer používá i základní písmo UI). Z písem textu se
- * neberou glyfy soukromé oblasti Unicode (patří ikonám). Chybějící soubor se tiše
+ * Z adresáře načte v tomto pořadí Inter-Regular.ttf, Inter-SemiBold.ttf,
+ * JetBrainsMono-Regular.ttf a lucide.ttf jako čtyři samostatná písma. Do
+ * tří písem textu sloučí, je-li v adresáři, japonské znaky z
+ * NotoSansJP-Regular.ttf. Obsah souborů lucide.ttf a NotoSansJP-Regular.ttf
+ * se čte jednou a drží ve sdílené paměti (overlay_style_add_shared_font();
+ * NotoSansJP má asi 16 MB). Z písem textu se neberou glyfy soukromé
+ * oblasti Unicode, z lucide.ttf se berou jen ty. Chybějící soubor se tiše
  * přeskočí: příslušné overlay_font_*() pak vrací náhradní písmo.
+ *
+ * Aplikace volá funkci nad prázdným atlasem (ui_fonts_load()): Inter
+ * Regular je pak první, tedy základní písmo ImGui. Volání nad atlasem,
+ * který už písmo má, základní písmo nemění.
  *
  * @param atlas    Atlas písem aktuálního kontextu ImGui; NULL = jen zapomene dříve načtená písma.
  * @param font_dir Adresář se soubory písem; NULL nebo neexistující = nic se nenačte.
- * @return true = načetla se všechna tři písma i ikony.
- * @pre Volá se při inicializaci kontextu ImGui po přidání základního písma (to musí zůstat první v atlasu).
+ * @return true = načetla se všechna tři písma textu i ikony.
+ * @pre UI vlákno; atlas není zamčený.
  * @post Dříve vrácené ukazatele overlay_font_*() z předchozího volání se už nepoužívají.
  */
 bool overlay_style_load_fonts(ImFontAtlas *atlas, const char *font_dir);
@@ -312,13 +326,25 @@ ImFont *overlay_style_add_shared_font(ImFontAtlas *atlas, const char *path, floa
 int overlay_style_test_font_file_loads(void);
 
 /**
- * @brief Písmo běžného textu overlaye (Inter Regular s ikonami Lucide).
+ * @brief Načtená písma bez náhrad: co overlay_style_load_fonts() skutečně přidala do atlasu.
+ *
+ * @param[out] ui    Inter Regular nebo NULL; smí být NULL.
+ * @param[out] bold  Inter SemiBold nebo NULL; smí být NULL.
+ * @param[out] mono  JetBrains Mono nebo NULL; smí být NULL.
+ * @param[out] icons Ikony Lucide nebo NULL; smí být NULL.
+ * @return true = načtena jsou všechna čtyři písma.
+ * @note Ukazatele platí do dalšího overlay_style_load_fonts() nebo do zrušení atlasu.
+ */
+bool overlay_style_fonts_loaded(ImFont **ui, ImFont **bold, ImFont **mono, ImFont **icons);
+
+/**
+ * @brief Písmo běžného textu overlaye (Inter Regular).
  * @return Písmo; není-li načtené, základní písmo ImGui. NULL jen bez kontextu ImGui.
  */
 ImFont *overlay_font_ui(void);
 
 /**
- * @brief Tučnější písmo overlaye (Inter SemiBold s ikonami Lucide).
+ * @brief Tučnější písmo overlaye (Inter SemiBold).
  * @return Písmo; není-li načtené, overlay_font_ui().
  */
 ImFont *overlay_font_ui_bold(void);
@@ -330,8 +356,18 @@ ImFont *overlay_font_ui_bold(void);
 ImFont *overlay_font_mono(void);
 
 /**
+ * @brief Písmo ikon Lucide (kódy ICON_LC_*; jen soukromá oblast Unicode).
+ *
+ * Ikona se kreslí jako znak tímto písmem (ovl_draw_icon()); do textu
+ * kresleného písmem textu se kód ikony vložit nedá.
+ *
+ * @return Písmo; NULL = lucide.ttf není načtený.
+ */
+ImFont *overlay_font_icons(void);
+
+/**
  * @brief Jsou k dispozici ikony Lucide?
- * @return true = lucide.ttf je sloučený do písem overlaye; false = ikony z písma se nekreslí.
+ * @return true = písmo ikon je načtené (overlay_font_icons() != NULL); false = ikony z písma se nekreslí.
  */
 bool overlay_style_has_icons(void);
 
@@ -345,13 +381,27 @@ bool overlay_style_has_icons(void);
  * Zakázané prvky se neprůhledností netlumí (DisabledAlpha 1): widgety pro
  * ně používají vlastní tokeny s ověřeným kontrastem.
  *
+ * Po dobu do overlay_style_pop() nahrazuje styl oken (ui_theme_apply())
+ * výchozím stylem ImGui v neškálovaných pixelech, nad kterým overlay
+ * vznikl; vzhled a rozměry overlaye proto na stylu oken nezávisí.
+ *
+ * Zároveň vypíná měřítko písma UI (`style.FontScaleMain`
+ * a `style.FontScaleDpi` jsou 1): velikosti z overlay_font_size() jsou skutečné
+ * pixely odvozené z jednotky u a ImGui je nesmí násobit měřítkem oken
+ * (ui_scale_apply_to_imgui()). Každé ImGui::PushFont() s velikostí z
+ * overlay_font_size() nebo overlay_font_px() proto patří mezi
+ * overlay_style_push() a overlay_style_pop().
+ *
  * @pre Plocha je nastavená (overlay_style_set_viewport()); mezi ImGui::NewFrame() a ImGui::Render().
- * @post Zásobníky stylů a písem ImGui jsou hlubší; vrací je overlay_style_pop().
+ *      Volání se nevnořují: styl oken má jediný úložný slot. Vnoření hlídá IM_ASSERT; v sestavě bez
+ *      assertů vnořené volání uložený styl oken nepřepíše.
+ * @post Zásobníky stylů a písem ImGui jsou hlubší, styl oken je nahrazený a měřítko písma UI vypnuté;
+ *       vrací to overlay_style_pop().
  */
 void overlay_style_push(void);
 
 /**
- * @brief Vrátí styl ImGui nastavený overlay_style_push().
+ * @brief Vrátí styl ImGui platný před overlay_style_push(), včetně měřítka písma UI.
  * @pre Párové volání po overlay_style_push().
  */
 void overlay_style_pop(void);

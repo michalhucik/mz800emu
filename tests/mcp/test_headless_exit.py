@@ -111,7 +111,7 @@ class Run:
             (cfg / fname).write_text(text, encoding="utf-8")
         ini = cfg / "emu.ini"
         ini.write_text(ini_text, encoding="utf-8")
-        args = [str(exe), "--headless", "--no-save-ini", "--no-first-run-windows",
+        args = [str(exe), "--headless", "--no-save-ini", "--no-version-check",
                 f"--cfg-dir={cfg}", f"--work-dir={wdir}", f"--config={ini}",
                 "--speed", "max"]
         if mzf:

@@ -4,6 +4,7 @@
 #include <glib.h>
 
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltipf(): bubliny se zalamováním */
 
 // Lokalizace
 #include "i18n.h"
@@ -34,7 +35,7 @@ void imgui_menu_mz800_exvram(void)
     {
         mzarch_request_exvram(!installed);
     };
-    ImGui::SetItemTooltip(_("Optional extension of the video RAM from 16 KB to 32 KB (planes III and IV). Without it, frame B, the 16-color mode and the 4-color 640x200 mode show only some of the colors: planes III and IV read as 0xFF and writes to them are lost."));
+    ui_tooltipf(_("Optional extension of the video RAM from 16 KB to 32 KB (planes III and IV). Without it, frame B, the 16-color mode and the 4-color 640x200 mode show only some of the colors: planes III and IV read as 0xFF and writes to them are lost."));
 }
 
 void imgui_menu_mz800_hw_compat(void)
@@ -45,7 +46,7 @@ void imgui_menu_mz800_hw_compat(void)
         {
             mzarch_request_allow_psg1(!MZ800_TEST_MZ800_HWCOMPAT_ALLOW_PSG1);
         };
-        ImGui::SetItemTooltip(_("Enables a second PSG (SN76489), providing stereo sound similar to the MZ-1500. Port 0xF2 is still used as a mono audio PSG (left + right channel).\nPort 0xF3 is only PSG0 (left) and port 0xF9 is only PSG1 (right)."));
+        ui_tooltipf(_("Enables a second PSG (SN76489), providing stereo sound similar to the MZ-1500. Port 0xF2 is still used as a mono audio PSG (left + right channel).\nPort 0xF3 is only PSG0 (left) and port 0xF9 is only PSG1 (right)."));
 
         ImGui::EndMenu();
     };

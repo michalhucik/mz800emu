@@ -1,34 +1,23 @@
-/*
- * dbg_iconbar.cpp — Iconbar (toolbar) hlavního okna debuggeru
+/**
+ * @file dbg_iconbar.cpp
+ * @brief Lišta ikon okna Debugger (nahoře pod nabídkovou lištou) a klávesy krokování.
  *
- * Toolbar ve spodní části okna debuggeru. Tlačítka jsou ikonová (24×24 px),
- * ikony se načítají přes images.c z ui_resources/imgui/images/debugger/.
- * Pokud ikona chybí, použije se textový fallback.
+ * Jedna řada ikonových tlačítek sdílené nástrojové lišty (ui_toolbar_*,
+ * ikony Lucide, zkratka v bublině), skupiny oddělené svislou linkou:
  *
- * Obsahuje 3 skupiny tlačítek. Veškerá akce řízení emulace probíhá přes
- * dbgapi CMDRQ kanál (helpery dbg_ui_* z dbgapi_helpers.h) - UI vlákno
- * jen submituje příkaz, vlastní logika je v EMU dispatcheru
- * (src/emulator/debugger/dbgapi.c).
+ * 1. Řízení emulace: Continue (F5), Pause (Ctrl+F5).
+ * 2. Krokování: Step Over (F8), Step Into (F7), Run to Cursor (F4).
+ * 3. Okna: Breakpoints (Alt+B), Memory Browser (Alt+E), Disassembler
+ *    (Alt+Shift+D); přepínače, zapnutý stav = okno je otevřené.
  *
- * SKUPINA 1 — ŘÍZENÍ EMULACE
- * ===========================
- * - Continue (F5): dbg_ui_run() -> CMD_RUN -> emulator_pause(false)
- * - Pause (Ctrl+F5): dbg_ui_pause() -> CMD_PAUSE -> emulator_pause(true)
+ * Řízení emulace jde frontou dbgapi (helpery dbg_ui_* z dbgapi_helpers.h):
+ * UI vlákno jen odešle příkaz, vlastní logika je v dispatcheru emu vlákna
+ * (src/emulator/debugger/dbgapi.c). Step Over rozpoznání CALL/RST/blokových
+ * instrukcí a dočasný breakpoint řeší dispatcher (DBGAPI_CMD_STEP_OVER),
+ * Run to Cursor běží na vybraný řádek výpisu (g_dbg_ui.selected_addr).
  *
- * SKUPINA 2 — KROKOVÁNÍ
- * =====================
- * - Step Over (F8): dbg_ui_step_over() -> CMD_STEP_OVER. Detekce
- *   CALL/RST/blokových instrukcí + nastavení temp BP na addr+length
- *   řeší EMU dispatcher (dbgapi_emu_do_step_over).
- * - Step Into (F7): dbg_ui_step_into() -> CMD_STEP_INTO -> debugger_step_call(1)
- * - Run to Cursor (F4): dbg_ui_run_to(addr) -> CMD_RUN_TO. Cíl: adresa
- *   selektovaného řádku disassembly (g_dbg_ui.selected_addr).
- *
- * SKUPINA 3 — DALŠÍ OKNA (PLACEHOLDER)
- * =====================================
- * - Breakpoints (Alt+B): Otevře okno breakpointů
- * - Memory Browser (Alt+E): Otevře memory browser (zatím neimplementováno)
- * - Disassembler (Alt+Shift+D): Otevře samostatné Disassembler okno V1.
+ * Klávesy F4, F5, Ctrl+F5, F7 a F8 obsluhuje dbg_iconbar_step_keys(), kterou
+ * volá okno Debugger po výpisu a okna Disassembly #2 až #5.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -48,11 +37,13 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
 #include "libs/imgui/imgui.h"
+#include "libs/imgui/imgui_internal.h"
 #include "i18n.h"
 #include "emulator/emulator.h"
 #include "debugger/debugger.h"
@@ -63,83 +54,20 @@
 #include "../debugger_state.h"
 #include "../dbgapi_helpers.h"
 #include "ui-imgui/bootstrap/myimgui.h"
-#include "ui-imgui/bootstrap/images.h"
+#include "ui-imgui/overlay/res/IconsLucide.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
 
 #include <stdint.h>
+#include <stdio.h>
 
 
-/*
- * Velikost ikon v iconbaru.
- * Ikony jsou 24×24 pixelové obrázky načtené přes images.c,
- * zobrazené v 1,5× velikosti (36×36) pro lepší viditelnost.
- */
-static const ImVec2 ICON_SIZE = ImVec2(36, 36);
-
-
-/*
- * dbg_icon_button — tlačítko s ikonou v iconbaru
+/**
+ * @brief Run to Cursor (F4 a tlačítko) přes dbgapi DBGAPI_CMD_RUN_TO.
  *
- * Vykreslí ImGui::ImageButton() s ikonou z images cache.
- * Pokud ikona není nalezena (chybí soubor), použije textový fallback.
- *
- * Styl tlačítka:
- * - V klidu: transparentní pozadí (ikona splývá s pozadím okna)
- * - Při hover: tlačítko se "rozsvítí" (standardní hover barva)
- * - Při stisku: standardní active barva
- *
- * Parametry:
- *   str_id    — ImGui identifikátor tlačítka (např. "##dbg_continue")
- *   img_name  — název obrázku v images cache (např. "dbg-continue")
- *   fallback  — textový fallback pokud ikona chybí
- *
- * Návratová hodnota: true pokud bylo tlačítko stisknuto
- */
-static bool dbg_icon_button(const char *str_id, const char *img_name, const char *fallback)
-{
-    ui_glimage_t *img = imgui_images_get_image_by_name(img_name);
-    if (img && img->texture)
-    {
-        /* Transparentní pozadí v klidu — ikona splývá s oknem */
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-        bool pressed = ImGui::ImageButton(str_id, (ImTextureID)(intptr_t)img->texture, ICON_SIZE);
-        ImGui::PopStyleColor();
-        return pressed;
-    };
-    /* Fallback — textové tlačítko pokud ikona nebyla nalezena */
-    return ImGui::Button(fallback);
-}
-
-
-/*
- * dbg_do_step_over — Step Over (F8) přes dbgapi.
- *
- * Logika rozpoznání CALL/RST/blokových instrukcí + nastavení temp BP
- * je v EMU straně dispatcheru (DBGAPI_CMD_STEP_OVER, dbgapi.c +
- * dbgapi_emu_do_step_over). UI vlákno jen odešle CMDRQ a čeká na
- * potvrzení.
- *
- * Pokud emulace běží, dispatcher ji pozastaví (CMD_STEP_OVER má
- * tu logiku zabudovanou).
- */
-static void dbg_do_step_over(void)
-{
-    dbg_ui_step_over();
-}
-
-
-/*
- * dbg_do_run_to_cursor — Run to Cursor (F4) přes dbgapi CMD_RUN_TO.
- *
- * Cíl: adresa SELEKTOVANÉHO řádku v disasm (= selected_addr), ne
- * focus_addr. selected_addr se cachuje v render funkci disasm sekce
- * každý frame.
- *
- * Safety: pokud selected_addr == pc, return. UI tlačítko + F4 keybind
- * jsou v iconbaru disabled v této situaci, ale tato kontrola je
- * defenzivní (= ochrana proti race conditions / double-trigger).
- *
- * Pokud emulace běží, dispatcher CMD_RUN_TO ji pozastaví (UX shodné
- * s předchozí inline implementací).
+ * Cíl je adresa VYBRANÉHO řádku výpisu (g_dbg_ui.selected_addr), ne adresa
+ * pohledu. Leží-li výběr na PC, nedělá nic (tlačítko je pak zakázané a F4
+ * se přeskočí; kontrola tu je pro jistotu). Za běhu emulace ji dispatcher
+ * pozastaví.
  */
 static void dbg_do_run_to_cursor(void)
 {
@@ -150,164 +78,178 @@ static void dbg_do_run_to_cursor(void)
 }
 
 
-/*
- * Vertikální separátor mezi skupinami tlačítek v iconbaru.
- * Přidává mezery a vertikální čáru pro vizuální oddělení.
+/**
+ * @brief Smí lišta ikon v tomto snímku vzít své klávesy (F4, F5, Ctrl+F5, F7, F8)?
+ *
+ * Ano jen tehdy, když má fokus okno Debugger nebo jeho vnořené okno (bez
+ * hierarchie popupů), nad oknem není otevřený popup (nabídka lišty,
+ * kontextová nabídka výpisu, modál) a není držený Alt. Alt+F4 zavírá okno
+ * systému a Alt+F7 / Alt+F8 jsou globální zkratky Load Snapshot a Quick
+ * Save (global_shortcuts.cpp), které okno vykoná ve stejném snímku; lišta
+ * je proto s Alt nesmí brát za krok.
+ *
+ * @return true = klávesy lišty platí.
+ * @pre UI vlákno, uvnitř okna Debugger.
  */
-static void dbg_iconbar_separator(void)
+static bool dbg_iconbar_keys_allowed(void)
 {
-    ImGui::SameLine();
-    ImGui::Text("|");
-    ImGui::SameLine();
+    if (ImGui::GetIO().KeyAlt)
+        return false;
+    if (ImGui::IsPopupOpen((const char *) NULL, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
+        return false;
+    return ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows | ImGuiFocusedFlags_NoPopupHierarchy);
+}
+
+
+void dbg_iconbar_step_keys(uint16_t cursor_addr)
+{
+    if (!dbg_iconbar_keys_allowed())
+        return;
+    const bool is_paused = EMULATOR_TEST_PAUSED;
+    const bool ctrl = ImGui::GetIO().KeyCtrl;
+
+    /* F5 = Continue, Ctrl+F5 = Pause (jako dřív bez testu stavu emulace) */
+    if (ImGui::IsKeyPressed(ImGuiKey_F5, false))
+    {
+        if (ctrl)
+            dbg_ui_pause();
+        else
+            dbg_ui_run();
+    };
+    if (!is_paused)
+        return;
+    if (ImGui::IsKeyPressed(ImGuiKey_F8, false))
+        dbg_ui_step_over();
+    if (ImGui::IsKeyPressed(ImGuiKey_F7, false))
+        dbg_ui_step_into();
+    /* Run to Cursor: ne, když kurzor leží přímo na PC */
+    if (ImGui::IsKeyPressed(ImGuiKey_F4, false) && cursor_addr != g_mzarch_main.cpu->pc)
+        dbg_ui_run_to(cursor_addr);
+}
+
+
+/**
+ * @brief Složí text bubliny tlačítka: popis akce a zkratka v závorce.
+ * @param buf      Výstupní buffer.
+ * @param size     Velikost bufferu v bajtech.
+ * @param text     Přeložený popis akce.
+ * @param shortcut Zkratka (nepřekládá se), např. "F5".
+ * @return @p buf
+ */
+static const char *dbg_iconbar_tip(char *buf, size_t size, const char *text, const char *shortcut)
+{
+    snprintf(buf, size, "%s (%s)", text, shortcut);
+    return buf;
 }
 
 
 void dbg_iconbar_render(void)
 {
-    /* Mezera 5px nad separátorem */
-    ImGui::Dummy(ImVec2(0, 5.0f));
-    ImGui::Separator();
-    /* Mezera 5px pod separátorem */
-    ImGui::Dummy(ImVec2(0, 5.0f));
+    const bool is_paused = EMULATOR_TEST_PAUSED;
+    char tip[256];
 
-    bool is_paused = EMULATOR_TEST_PAUSED;
-    bool has_focus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    ui_toolbar_begin("dbg_toolbar");
 
-    /*
-     * SKUPINA 1 — Řízení emulace
-     *
-     * Continue (F5): pokračovat v emulaci (nebo pozastavit, pokud běží).
-     * Pause (Ctrl+F5): pozastavit emulaci.
-     */
+    /* Tlačítka lišty nejsou kandidáti výchozího fokusu navigace klávesnicí
+     * (ImGuiItemFlags_NoNavDefaultFocus, jako tlačítka titulku okna). Lišta je
+     * od 12e první řada okna: po zavření nabídky nebo dialogu (Inline
+     * Assembler, Esc) ImGui hledá výchozí položku okna a navigační rámeček
+     * skončil na Continue; Space (aktivace navigace) pak rozběhl emulaci
+     * (K13 ze zkoušek po 12e, S9 Z4). Sám příznak nestačí: bez jiného
+     * kandidáta je ImGui bere jako náhradu, tu zahodí okno voláním
+     * dbg_iconbar_drop_nav_fallback() na konci obsahu (V4, S10 Z1). Myší,
+     * F-klávesami a Tabem tlačítka fungují dál. */
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNavDefaultFocus, true);
 
-    /* Continue — disabled pokud emulace běží (už je v "continue" stavu).
-     * step_call flag je v paused stavu už 0 (mzarch.c:582 paused loop ho
-     * vynuluje při entry), takže CMD_RUN -> emulator_pause(false) nevyrobí
-     * regrese vůči staré dvojici debugger_step_call(0); emulator_pause(false). */
-    ImGui::BeginDisabled(!is_paused);
-    if (dbg_icon_button("##dbg_continue", "dbg-continue", "Continue") ||
-        (has_focus && ImGui::IsKeyPressed(ImGuiKey_F5, false) && !ImGui::GetIO().KeyCtrl))
+    /* Skupina 1: řízení emulace. Continue jen v pauze, Pause jen za běhu.
+     * step_call je v pauze už 0 (smyčka pauzy v mzarch.c ho při vstupu
+     * nuluje), takže DBGAPI_CMD_RUN -> emulator_pause(false) stačí. */
+    if (ui_toolbar_icon_button("##dbg_continue", ICON_LC_PLAY, _("Continue"), is_paused,
+                               dbg_iconbar_tip(tip, sizeof(tip), _("Continue emulation"), "F5")))
     {
         dbg_ui_run();
     };
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s (F5)", _("Continue emulation"));
-    ImGui::EndDisabled();
+    ui_test_mark("dbg.tb_continue");
 
-    ImGui::SameLine();
-
-    /* Pause — disabled pokud emulace už je pozastavena */
-    ImGui::BeginDisabled(is_paused);
-    if (dbg_icon_button("##dbg_pause", "dbg-pause", "Pause") ||
-        (has_focus && ImGui::IsKeyPressed(ImGuiKey_F5, false) && ImGui::GetIO().KeyCtrl))
+    if (ui_toolbar_icon_button("##dbg_pause", ICON_LC_PAUSE, _("Pause"), !is_paused,
+                               dbg_iconbar_tip(tip, sizeof(tip), _("Pause emulation"), "Ctrl+F5")))
     {
         dbg_ui_pause();
     };
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s (Ctrl+F5)", _("Pause emulation"));
-    ImGui::EndDisabled();
+    ui_test_mark("dbg.tb_pause");
 
-    /*
-     * SKUPINA 2 — Krokování
-     *
-     * Step Over (F8): přeskočí CALL/RST/blokové instrukce
-     * Step Into (F7): provede jednu instrukci (vstoupí do podprogramů)
-     * Run to Cursor (F4): běží do adresy na aktivním řádku
-     *
-     * Všechna tlačítka jsou disabled pokud emulace běží (animační režim).
-     */
-    dbg_iconbar_separator();
+    ui_toolbar_separator();
 
-    ImGui::BeginDisabled(!is_paused);
-
-    if (dbg_icon_button("##dbg_step_over", "dbg-step-over", "Step Over") ||
-        (has_focus && is_paused && ImGui::IsKeyPressed(ImGuiKey_F8, false)))
+    /* Skupina 2: krokování, jen v pauze. Run to Cursor navíc ne, když
+     * vybraný řádek leží na PC (cíl by byl aktuální PC). */
+    if (ui_toolbar_icon_button("##dbg_step_over", ICON_LC_REDO_DOT, _("Step Over"), is_paused,
+                               dbg_iconbar_tip(tip, sizeof(tip), _("Step over CALL/RST/block instructions"), "F8")))
     {
-        dbg_do_step_over();
+        dbg_ui_step_over();
     };
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s (F8)", _("Step over CALL/RST/block instructions"));
+    ui_test_mark("dbg.tb_step_over");
 
-    ImGui::SameLine();
-
-    if (dbg_icon_button("##dbg_step_into", "dbg-step-into", "Step Into") ||
-        (has_focus && is_paused && ImGui::IsKeyPressed(ImGuiKey_F7, false)))
+    if (ui_toolbar_icon_button("##dbg_step_into", ICON_LC_ARROW_DOWN_TO_DOT, _("Step Into"), is_paused,
+                               dbg_iconbar_tip(tip, sizeof(tip), _("Execute single instruction"), "F7")))
     {
         dbg_ui_step_into();
     };
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s (F7)", _("Execute single instruction"));
+    ui_test_mark("dbg.tb_step_into");
 
-    ImGui::SameLine();
-
-    /* Run To Cursor: navíc disabled pokud kurzor leží přímo na PC.
-     * Cíl by se rovnal aktuálnímu PC → emu by stejně musela proběhnout
-     * celý cyklus zpět nebo nedělat nic. Lepší UX = tlačítko vizuálně
-     * disable + F4 keybind ignorovat. Vnořené BeginDisabled (uvnitř
-     * vnějšího is_paused) - pokud vnější disable, vnitřní ho nezruší. */
-    bool cursor_at_pc = (g_dbg_ui.selected_addr == g_mzarch_main.cpu->pc);
-    ImGui::BeginDisabled(cursor_at_pc);
-
-    if (dbg_icon_button("##dbg_run_to_cursor", "dbg-run-to-cursor", "Run to Cursor") ||
-        (has_focus && is_paused && !cursor_at_pc && ImGui::IsKeyPressed(ImGuiKey_F4, false)))
+    const bool cursor_at_pc = (g_dbg_ui.selected_addr == g_mzarch_main.cpu->pc);
+    if (cursor_at_pc)
+        snprintf(tip, sizeof(tip), "%s (F4) - %s", _("Run to cursor address"), _("disabled: cursor is at current PC"));
+    else
+        dbg_iconbar_tip(tip, sizeof(tip), _("Run to cursor address"), "F4");
+    if (ui_toolbar_icon_button("##dbg_run_to_cursor", ICON_LC_ARROW_RIGHT_TO_LINE, _("Run to Cursor"),
+                               is_paused && !cursor_at_pc, tip))
     {
         dbg_do_run_to_cursor();
     };
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-    {
-        if (cursor_at_pc)
-            ImGui::SetTooltip("%s (F4) - %s",
-                              _("Run to cursor address"),
-                              _("disabled: cursor is at current PC"));
-        else
-            ImGui::SetTooltip("%s (F4)", _("Run to cursor address"));
-    };
+    ui_test_mark("dbg.tb_run_to");
 
-    ImGui::EndDisabled();
+    ui_toolbar_separator();
 
-    ImGui::EndDisabled();
+    /* Skupina 3: okna. Přepínač ukazuje, zda je okno otevřené; stisk ho
+     * otevře nebo zavře stejně jako dřív (příznak g_gui->show*). */
+    (void)ui_toolbar_icon_toggle("##dbg_breakpoints", ICON_LC_CIRCLE_DOT, "BP", &g_gui->showBreakpointsWindow,
+                                 dbg_iconbar_tip(tip, sizeof(tip), _("Breakpoints window"), "Alt+B"));
+    ui_test_mark("dbg.tb_breakpoints");
 
+    (void)ui_toolbar_icon_toggle("##dbg_memory", ICON_LC_GRID_2X2, "MEM", &g_gui->showMemoryBrowserWindow,
+                                 dbg_iconbar_tip(tip, sizeof(tip), _("Memory Browser window"), "Alt+E"));
+    ui_test_mark("dbg.tb_membrowser");
+
+    (void)ui_toolbar_icon_toggle("##dbg_disasm", ICON_LC_FILE_CODE, "DASM", &g_gui->showDisassemblerWindow,
+                                 dbg_iconbar_tip(tip, sizeof(tip), _("Disassembler window"), "Alt+Shift+D"));
+    ui_test_mark("dbg.tb_disassembler");
+
+    ImGui::PopItemFlag();
+    ui_toolbar_end();
+}
+
+void dbg_iconbar_drop_nav_fallback(void)
+{
     /*
-     * SKUPINA 3 — Další okna (placeholder)
-     *
-     * Breakpoints, Memory Browser, Disassembler — budou implementovány
-     * jako samostatná okna v pozdějších fázích.
+     * ImGui při výchozím fokusu okna (NavInitWindow(): otevření s fokusem,
+     * klik na titulek) bere první položku i s NoNavDefaultFocus jako náhradu,
+     * když jiného kandidáta nenajde (imgui.cpp NavProcessItem(), "record the
+     * first ResultId so they can be used as a fallback"). Výpis je celý ve
+     * vnořeném okně (##dbg_section), jehož položka v okně Debugger je při
+     * prvním snímku bez navigace; jediný kandidát je tak Continue. Náhrada
+     * se uloží do NavLastIds okna a po zavření nabídky nebo modálu klávesnicí
+     * na ní ImGui ukáže rámeček; Space pak rozběhl emulaci (V4, S10 Z1).
+     * Požadavek ještě čeká (NavInitRequest) = skutečného kandidáta nenašel:
+     * náhradu zahodíme, navigace zůstane bez položky (NavId 0). Požadavek
+     * z pohybu (Tab, šipka bez položky) se nechá být: tam je náhrada cílem
+     * pohybu, který uživatel chtěl.
      */
-    dbg_iconbar_separator();
-
-    /* Placeholder tlačítka — zatím disabled (kromě Breakpoints) */
-
-    if (dbg_icon_button("##dbg_breakpoints", "dbg-breakpoints", "BP"))
+    ImGuiContext &g = *GImGui;
+    if (g.NavInitRequest && !g.NavInitRequestFromMove && g.NavInitResult.ID != 0 && g.NavLayer == ImGuiNavLayer_Main
+        && g.NavWindow == ImGui::GetCurrentWindow())
     {
-        g_gui->showBreakpointsWindow = !g_gui->showBreakpointsWindow;
+        g.NavInitResult.ID = 0;
     };
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s (Alt+B)", _("Breakpoints window"));
-
-    ImGui::SameLine();
-
-    /*
-     * Memory Map iconbar tlačítko bylo v review V0 zrušeno - okno se
-     * otevírá z hlavního topmenu emulátoru (Debugger -> Memory Map).
-     */
-
-    /* Memory Browser - V0 hex MVP (membrowser mutant). */
-    if (dbg_icon_button("##dbg_memory", "dbg-memory", "MEM"))
-    {
-        g_gui->showMemoryBrowserWindow = !g_gui->showMemoryBrowserWindow;
-    };
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s (Alt+E)", _("Memory Browser window"));
-
-    ImGui::SameLine();
-
-    /* Disassembler V1 - samostatné range-based disasm okno. */
-    if (dbg_icon_button("##dbg_disasm", "dbg-disasm", "DASM"))
-    {
-        g_gui->showDisassemblerWindow = !g_gui->showDisassemblerWindow;
-    };
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s (Alt+Shift+D)", _("Disassembler window"));
 }
 
 #endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */

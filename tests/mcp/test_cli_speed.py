@@ -68,7 +68,7 @@ def check(cond, what):
 
 def _base_args(exe, tmp, ini):
     """Společné argumenty: headless, izolované prostředí."""
-    return [str(exe), "--headless", "--no-save-ini", "--no-first-run-windows",
+    return [str(exe), "--headless", "--no-save-ini", "--no-version-check",
             f"--cfg-dir={tmp}", f"--work-dir={tmp}", f"--config={ini}"]
 
 

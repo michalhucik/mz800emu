@@ -5,17 +5,17 @@
  * pojmenovaných adresových záložek (= dvojice user_input + comment).
  *
  * Funkce:
- *   - Tabulka přes všechny záložky z bookmarks storage:
- *     Sel | Label | $address | Comment | Actions
- *   - Filter (sticky header) - case-insensitive substring nad
- *     user_input + resolved sym_db jméno + comment
- *   - Add form (= "Address or symbol" + "Comment" + Add button +
- *     Insert PC tlačítko)
- *   - Inline edit per řádek (Edit toggle -> Apply / Cancel)
- *   - Multi-select přes per-row checkbox + Bulk delete
- *   - File ops (Save, Save As..., Load, Merge) přes ImGuiFileDialog
- *   - Klikatelné řádky (Label / $address): focus do Disassembly
- *     (LMB = main, RMB context menu pro slot 1..5)
+ *   - Tabulka všech záložek z úložiště bookmarks:
+ *     výběr | Own | Label | Address | Comment | smazání řádku
+ *   - Filtr v nástrojové liště: podřetězec bez ohledu na velikost písmen
+ *     ve vstupu záložky, v dohledaném jménu symbolu, v komentáři a v adrese
+ *   - Formulář přidání pod lištou (Bookmark, Insert PC, Comment, Cancel, Add)
+ *   - Úprava buňky Label a Comment dvojklikem (Enter a ztráta fokusu
+ *     zapíšou, Esc při fokusu v poli zruší)
+ *   - Výběr zaškrtávátky a hromadné Delete (tlačítko i klávesa Delete)
+ *   - Nabídka "File": Save, Save As..., Load..., Merge... (ImGuiFileDialog)
+ *   - Tlačítko skoku ve sloupci Label: levý klik ukáže adresu v hlavním
+ *     disassembleru, pravý klik nabídne okna disassembleru 1 až 5
  *
  * Visibilita drží g_gui->showBookmarksWindow.
  *
@@ -54,18 +54,18 @@ extern "C" {
  *               &g_gui->showBookmarksWindow).
  *
  * Side effects: může mutovat bookmarks storage (Add / Edit / Delete /
- *               Clear / Load / Merge).
+ *               Load / Merge).
  */
 extern void bm_window_render ( bool *p_open );
 
 
 /**
- * @brief Otevře Bookmarks okno a zafokusuje add-form input.
+ * @brief Otevře okno Bookmarks, rozbalí formulář přidání a dá fokus do pole Bookmark.
  *
- * Použití: shortcut z context menu "Add to bookmarks" (commit 4),
- * pokud uživatel chce přidat ručně přes okno. Aktuálně jen
- * nastaví g_gui->showBookmarksWindow=true a flagne focus pro
- * příští render.
+ * Nastaví g_gui->showBookmarksWindow na true; formulář se rozbalí
+ * a fokus se přesune při nejbližším kreslení okna.
+ *
+ * @pre UI vlákno.
  */
 extern void bm_window_open_with_focus_to_input ( void );
 

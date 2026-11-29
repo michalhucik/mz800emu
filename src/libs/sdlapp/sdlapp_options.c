@@ -26,6 +26,11 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef _WIN32
+#include <windows.h> /* WideCharToMultiByte(): obraz argumentu v kódové stránce ANSI */
+#include <glib.h> /* g_win32_get_command_line(): argumenty v UTF-8 */
+#endif
+
 #include "sdlapp_options.h"
 
 
@@ -78,12 +83,135 @@ static int sdlapp_options_find_index ( const char *name )
 }
 
 
+#ifdef _WIN32
+/** @brief Argumenty příkazové řádky v UTF-8 (g_win32_get_command_line()); žijí do konce procesu. */
+static gchar **s_cmdline_utf8 = NULL;
+
+/** @brief Pole argumentů předané dál (ukazatele do s_cmdline_utf8 nebo do argv); žije do konce procesu. */
+static char **s_argv_utf8 = NULL;
+
+
+/**
+ * @brief Zjistí, zda je řetězec celý v ASCII (bajty 0x00 až 0x7F).
+ * @param s Řetězec (nesmí být NULL).
+ */
+static bool sdlapp_options_is_ascii ( const char *s )
+{
+    for ( ; *s; s++ )
+    {
+        if ( ( unsigned char ) *s > 0x7F ) return false;
+    }
+    return true;
+}
+
+
+/**
+ * @brief Zjistí, zda je @p arg obrazem argumentu @p utf8 v kódové stránce ANSI.
+ *
+ * Převede @p utf8 do UTF-16 a pak WideCharToMultiByte(CP_ACP, 0) s výchozím
+ * znakem NULL (tedy "?") a s náhradou best fit. Stejný převod dělá systém
+ * pro GetCommandLineA(), ze které CRT (UCRT, mingw-w64) skládá argv z main():
+ * sonda (krok S33, česká Windows, CP1250; argv, GetCommandLineA() a tento
+ * převod vedle sebe) dala shodné bajty pro česká písmena, znaky
+ * bez obrazu ("ф", "テ" na 3Fh, emoji na 3Fh 3Fh), best fit ("à" na "a",
+ * "Ａ" na "A", "ー" na 97h) i pro "?" zadaný přímo; na prostředí (LANG,
+ * LC_ALL) argv nezávisí.
+ *
+ * @param arg  Argument z argv (nesmí být NULL).
+ * @param utf8 Tentýž argument z g_win32_get_command_line() (nesmí být NULL).
+ * @return true = převod se povedl a dal přesně @p arg.
+ */
+static bool sdlapp_options_matches_acp ( const char *arg, const char *utf8 )
+{
+    gunichar2 *w = g_utf8_to_utf16 ( utf8, -1, NULL, NULL, NULL );
+    if ( !w ) return false;
+    bool ok = false;
+    const int n = WideCharToMultiByte ( CP_ACP, 0, ( LPCWCH ) w, -1, NULL, 0, NULL, NULL );
+    if ( n > 0 )
+    {
+        char *a = g_malloc ( ( gsize ) n );
+        if ( WideCharToMultiByte ( CP_ACP, 0, ( LPCWCH ) w, -1, a, n, NULL, NULL ) == n )
+        {
+            ok = ( strcmp ( a, arg ) == 0 );
+        }
+        g_free ( a );
+    }
+    g_free ( w );
+    return ok;
+}
+
+
+/**
+ * @brief Na Windows složí argumenty v UTF-8, pokud příkazová řádka procesu odpovídá @p argv.
+ *
+ * argv z main() je na Windows v kódové stránce ANSI: cesta s diakritikou
+ * (--cfg-dir, --config, --run-mzf, ...) by pak nebyla v UTF-8, kterou čekají
+ * souborové funkce GLib a zbytek programu, a znak mimo stránku ANSI by se
+ * ztratil úplně ("?", případně náhrada best fit). g_win32_get_command_line()
+ * vrací argumenty procesu v UTF-8 (z GetCommandLineW()).
+ *
+ * Pravidlo shody: příkazová řádka nemá víc argumentů než @p argc; argument
+ * @p argv celý v ASCII se shoduje s argumentem v UTF-8 na stejném místě,
+ * nebo s jeho obrazem v kódové stránce ANSI (sdlapp_options_matches_acp();
+ * např. "????-?" za "файл-テ", "cat" za "càt"); argument s bajtem nad 0x7F
+ * se nekontroluje (jako před krokem S33); argumenty navíc na konci @p argv
+ * (například --headless, které doplní režim pipe) jsou celé v ASCII. Při
+ * shodě se každý argument na místě z příkazové řádky nahradí argumentem
+ * v UTF-8 (argument v ASCII shodný s UTF-8 má tutéž hodnotu), argumenty
+ * navíc zůstanou. Jinak (umělé argv testu, jiný rozklad příkazové řádky,
+ * např. "＂" s náhradou na uvozovku) zůstane @p argv celé beze změny.
+ *
+ * @param argc Počet argumentů.
+ * @param argv Argumenty z main() (případně s doplněnými argumenty na konci).
+ * @return true = s_argv_utf8 (a s_cmdline_utf8) nastavené; false = beze změny.
+ * @post Při true ukazuje s_argv_utf8 na argc + 1 položek (poslední NULL);
+ *       paměť vlastní modul a žije do konce procesu (ani další volání
+ *       předchozí pole neuvolní).
+ */
+static bool sdlapp_options_utf8_argv ( int argc, char **argv )
+{
+    gchar **w = g_win32_get_command_line ( );
+    if ( !w ) return false;
+    const int wn = ( int ) g_strv_length ( w );
+    bool ok = ( wn <= argc );
+    for ( int i = 0; ok && i < argc; i++ )
+    {
+        if ( !argv[i] ) ok = false;
+        else if ( i >= wn ) ok = sdlapp_options_is_ascii ( argv[i] );
+        else if ( sdlapp_options_is_ascii ( argv[i] ) )
+        {
+            ok = ( strcmp ( argv[i], w[i] ) == 0 ) || sdlapp_options_matches_acp ( argv[i], w[i] );
+        }
+    }
+    if ( !ok )
+    {
+        g_strfreev ( w );
+        return false;
+    }
+    char **out = g_new0 ( char *, ( gsize ) argc + 1 );
+    for ( int i = 0; i < argc; i++ )
+    {
+        out[i] = ( i < wn ) ? w[i] : argv[i];
+    }
+    /* Předchozí pole se záměrně neuvolňuje: hodnoty z sdlapp_option_value()
+     * po prvním volání (main()) mohou být ještě držené, když režim pipe
+     * volá sdlapp_options_init() podruhé. */
+    s_cmdline_utf8 = w;
+    s_argv_utf8 = out;
+    return true;
+}
+#endif
+
+
 /* === Public API === */
 
 void sdlapp_options_init ( int argc, char **argv )
 {
     s_argc = argc;
     s_argv = argv;
+#ifdef _WIN32
+    if ( argv && sdlapp_options_utf8_argv ( argc, argv ) ) s_argv = s_argv_utf8;
+#endif
 }
 
 

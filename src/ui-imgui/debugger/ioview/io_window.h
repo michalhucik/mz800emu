@@ -1,39 +1,20 @@
-/*
- * io_window.h - I/O Ports viewer panel (D.7).
+/**
+ * @file   io_window.h
+ * @brief  Okno I/O Ports: přehled portů podle zařízení a historie přístupů na porty.
  *
- * Strukturovany pohled na vsechny dokumentovane I/O porty MZ-800 /
- * MZ-700 / MZ-1500 s bit-by-bit popisky a live hodnotami. Inspirovano
- * no$gba IO Map viewer.
+ * Okno má záložky Overview (seznam zařízení vlevo, tabulka portů s živou
+ * hodnotou, bity, směrem a aktivitou vpravo; port s rozpisem bitů se dá
+ * rozbalit) a History (tabulka zaznamenaných přístupů s filtrem výrazem
+ * a detailem vybrané události). Rozvržení a chování popisuje hlavička
+ * io_window.cpp.
  *
- * Layout:
- *   +----------------------------------------------+
- *   | I/O Ports                              [X]  |
- *   +----------------------------------------------+
- *   | Addr | Name        | Hex | Bin      | R/W   |
- *   |------|-------------|-----|----------|-------|
- *   | 0CCh | GDG WF      | 0x42| 01000010 | W     | -- expand
- *   | 0CDh | GDG RF      | ...                    |
- *   | 0CEh | GDG DMD/Sts | 0x07| 00000111 | R/W   | v expanded
- *   |        bit 7 [_] : -                        |
- *   |        bit 2 [v] : DMD2 (high res)          |
- *   |        ...                                  |
- *   |        decoded: screen=320x200, gfx-bits=3  |
- *   +----------------------------------------------+
+ * Viditelnost řídí g_gui->showIoWindow.
  *
- * Right-click na port -> context menu "Add IORQ R BP" /
- * "Add IORQ W BP" -> otevre Edit BP panel s pre-fill type+port
- * (volá bpt_edit_panel_open_new_iorq).
+ * @par Vlákna
+ * Jen UI vlákno.
  *
- * Live update: kazdy frame cte aktualni hodnoty z g_* state. Refresh
- * je polling-based; pri pause emulatoru hodnoty zustavaji stale.
- *
- * Visibility: g_gui->showIoWindow (pridano do MyImGui).
- *
- * ----------------------------- License -------------------------------------
- *
- * GPL-3.0-or-later, viz licence header v breakpoints.h.
- *
- * ---------------------------------------------------------------------------
+ * @par Licence:
+ * GPL-3.0-or-later.
  */
 
 #ifndef IO_WINDOW_H
@@ -44,6 +25,8 @@
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C"
@@ -51,66 +34,169 @@ extern "C"
 #endif
 
     /**
-     * @brief Render hlavniho I/O Ports okna.
+     * @brief Vykreslí okno I/O Ports.
      *
-     * Vola se z imgui_main_window kazdy frame, pokud
-     * g_gui->showIoWindow == true. Po zavreni krizkem ImGui
-     * vynuluje *p_open na false.
+     * Volá se každý snímek. Se zavřeným oknem (*p_open == false) jen
+     * odhlásí okno ze sledování portů; po zavření křížkem ImGui nastaví
+     * *p_open na false.
      *
-     * @param p_open Pointer na bool ridici viditelnost
-     *               (typicky &g_gui->showIoWindow).
+     * @param p_open Příznak viditelnosti (obvykle &g_gui->showIoWindow); NULL = jako zavřené okno.
      *
-     * Side effects: muze otevrit Edit BP panel pres
-     * bpt_edit_panel_open_new_iorq pri "Add IORQ BP" akci.
+     * Vedlejší efekty: přihlašuje a odhlašuje okno jako klienta sledování
+     * portů (io_activity_tracking_set_client()), čte stav čipů, čítače
+     * aktivity a ring historie bez zámku, posílá příkazy fronty dbgapi
+     * (nulování čítačů, kapacita a vyprázdnění historie), zapisuje masku
+     * zaznamenávaných portů, otevírá editor breakpointu a jiná okna
+     * debuggeru.
      *
-     * Threading: jen UI vlakno. Cteni hodnot z g_* je side-effect
-     * free, race s emu vlaknem ma nejvyse efekt "stale display
-     * jeden frame", ne korupci.
+     * @pre UI vlákno, mezi ImGui::NewFrame() a ImGui::Render().
      */
     extern void io_window_render(bool *p_open);
 
     /**
-     * @brief Toggle viditelnost okna.
-     *
-     * Prepne g_gui->showIoWindow. Vola se z menu polozky.
+     * @brief Přepne viditelnost okna (g_gui->showIoWindow); volá položka nabídky a zkratka.
      */
     extern void io_window_show_hide(void);
 
     /**
-     * @brief Registrace persistence klíčů panelu I/O Ports do cfgmain.
+     * @brief Zaregistruje klíče okna do modulu konfigurace "IO_PORTS_PANEL".
      *
-     * Do modulu "IO_PORTS_PANEL" (vytváří debugger_init) registruje klíče:
-     *   - collapse_<chip>      (bool, default 0 = expanded) - per chip skupina
-     *   - history_auto_follow  (bool, default 1)
-     *   - tracking_active      (bool, default 1, gated na otevřené okno)
+     * Klíče: `history_auto_follow` (bool, výchozí 1; přepínač Follow),
+     * `tracking_active` (bool, výchozí 1; přepínač Track, uplatní se při
+     * otevření okna), `detail_panel_height` (60 až 400, výchozí 160;
+     * výška panelu detailu události v logických px), `heat_text_active`
+     * a `heat_bg_hot` (prahy obarvení aktivity v přístupech za sekundu,
+     * výchozí 1 a 10000).
      *
-     * Klíče history_capacity a record_mask registruje jádro
-     * (io_history_register_persistence).
+     * Klíče `history_capacity` a `record_mask` registruje jádro
+     * (io_history_register_persistence()). Dřívější klíče `collapse_<sekce>`
+     * zanikly se sbalováním sekcí.
      *
-     * Po registraci volat cfgmodule_parse + cfgmodule_propagate (= viz
-     * existující debugger.c pattern).
-     *
-     * @param cmod_void Pointer na st_CFGMODULE (typeless kvůli C/C++ headeru).
+     * @param cmod_void Ukazatel na st_CFGMODULE (bez typu kvůli hlavičce společné pro C a C++); NULL = nic.
+     * @pre Volat před cfgmodule_parse() a cfgmodule_propagate() modulu.
      */
     extern void io_window_register_persistence(void *cmod_void);
 
     /**
-     * @brief Prahy obarvení aktivity (hits/s) sdílené s oknem Bus Map.
+     * @brief Prahy obarvení aktivity (přístupy za sekundu) sdílené s oknem Bus Map.
      * @param text_active Výstup prahu "aktivní" (smí být NULL).
      * @param bg_hot      Výstup prahu "horký" (smí být NULL).
      */
     extern void io_window_heat_thresholds(int *text_active, int *bg_hot);
 
     /**
-     * @brief Otevře okno I/O Ports na záložce Overview a sroluje na port.
+     * @brief Otevře okno I/O Ports na záložce Overview a posune tabulku na port.
      *
-     * Křížový skok z Bus Map (a dalších oken). Řádek se najde podle adresy
-     * položky katalogu (8bitový port, nebo MMIO adresa 0E0xxh); je-li jeho
-     * sekce sbalená, rozbalí se. Jen UI vlákno.
+     * Skok z jiných oken (Bus Map, Events) a z historie tohoto okna. Port
+     * se hledá podle adresy položky katalogu. V levém seznamu se vybere
+     * zařízení portu, filtr, který by port skryl, se zruší, řádek portu se
+     * posune doprostřed tabulky a krátce zvýrazní. Okno se vynese do
+     * popředí. Když port s touto adresou v katalogu sestavy není, okno se
+     * jen otevře na záložce Overview.
      *
-     * @param addr Adresa portu (dolní bajt) nebo MMIO adresa.
+     * @param addr Adresa položky katalogu: osmibitový port (dolní bajt), registr
+     *             rodiny 0xCF<RR> jako 0xCF01 až 0xCF07, nebo adresa MMIO 0xE000 až 0xE008.
+     * @pre Jen UI vlákno.
      */
     extern void io_window_request_show_port(uint16_t addr);
+
+    /**
+     * @brief [test] Vrátí stav okna do výchozího stavu (jako po startu programu bez konfigurace).
+     */
+    extern void io_window_test_reset(void);
+
+    /**
+     * @brief [test] Požádá o přepnutí záložky při příštím vykreslení.
+     * @param tab 0 = Overview, 1 = History.
+     */
+    extern void io_window_test_select_tab(int tab);
+
+    /**
+     * @brief [test] Nastaví výraz filtru historie.
+     * @param expr Výraz; NULL = prázdný.
+     */
+    extern void io_window_test_set_history_filter(const char *expr);
+
+    /**
+     * @brief [test] Záložka zvolená v naposledy kresleném snímku.
+     * @return 0 = Overview, 1 = History.
+     */
+    extern int io_window_test_tab(void);
+
+    /**
+     * @brief [test] Zařízení vybrané v levém seznamu.
+     * @return "all", stálé ID sekce (např. "gdg"), nebo "other".
+     */
+    extern const char *io_window_test_device(void);
+
+    /**
+     * @brief [test] Počet řádků tabulky Overview v naposledy sestaveném modelu (nadpisy sekcí, porty a řádky rozpisu bitů).
+     * @return Počet řádků.
+     */
+    extern size_t io_window_test_overview_rows(void);
+
+    /**
+     * @brief [test] Počet portů, které prošly filtrem záložky Overview.
+     * @param[out] total Počet všech portů sestavy; smí být NULL.
+     * @return Počet portů po filtru.
+     */
+    extern size_t io_window_test_overview_ports(size_t *total);
+
+    /**
+     * @brief [test] Je rozbalený rozpis bitů některého portu s danou adresou?
+     * @param addr Adresa položky katalogu.
+     * @return true = ano.
+     */
+    extern bool io_window_test_expanded(uint16_t addr);
+
+    /**
+     * @brief [test] Text filtru záložky Overview.
+     * @return Text (paměť vlastní okno).
+     */
+    extern const char *io_window_test_overview_filter(void);
+
+    /**
+     * @brief [test] Výraz filtru historie.
+     * @return Text (paměť vlastní okno).
+     */
+    extern const char *io_window_test_history_filter(void);
+
+    /**
+     * @brief [test] Počet událostí historie, které prošly filtrem (řádky tabulky History).
+     * @return Počet řádků.
+     */
+    extern size_t io_window_test_history_shown(void);
+
+    /**
+     * @brief [test] Čítač T-stavů vybrané události historie.
+     * @return Hodnota cpu_cycle vybrané události, nebo -1, když nic není vybráno.
+     */
+    extern long long io_window_test_selected_cycle(void);
+
+    /**
+     * @brief [test] Stav přepínače Follow.
+     * @return true = zapnutý.
+     */
+    extern bool io_window_test_follow(void);
+
+    /**
+     * @brief [test] Stav přepínače Track.
+     * @return true = zapnutý.
+     */
+    extern bool io_window_test_tracking(void);
+
+    /**
+     * @brief [test] Počet řádků portů, které záložka Overview v posledním snímku nakreslila s barvou aktivity.
+     * @param[out] hot Počet řádků s červeným podkladem ("horký" port); smí být NULL.
+     * @return Počet řádků se zeleným textem aktivity (jen viditelné řádky tabulky).
+     */
+    extern int io_window_test_heat_rows(int *hot);
+
+    /**
+     * @brief [test] Počet zařízení v seznamu Device záložky Overview v posledním snímku.
+     * @return Počet řádků seznamu bez řádku "All".
+     */
+    extern int io_window_test_devices_shown(void);
 
 #ifdef __cplusplus
 }

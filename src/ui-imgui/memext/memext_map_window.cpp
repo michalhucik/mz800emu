@@ -3,12 +3,22 @@
  * @brief Konfigurační okno pro mapování banků MemExt na adresní prostor Z80
  *
  * 16 address pointů po 4 KB (0x0000-0xFFFF).
- * PEHU: 8 editovatelných řádků (sudé address pointy, číslo 8 KB banky
+ * PEHU: 8 řádků tabulky (sudé address pointy, číslo 8 KB banky
  *       0x00-0x3F = hodnota OUT E7h, ne 4 KB raw banka z g_memext.map[])
- * Luftner: 16 editovatelných řádků (4 KB banky, bit 7 = FLASH)
+ * Luftner: 16 řádků tabulky (4 KB banky, bit 7 = FLASH)
+ *
+ * Okno skládá sdílené prvky (ui-imgui/uikit): informační pás s tlačítkem
+ * Refresh, tabulka s řádkem na banku a patička Cancel, Apply, OK.
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_window.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/overlay/res/IconsLucide.h"
 #include "main.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
@@ -25,6 +35,19 @@ extern "C"
 {
 #include "emulator/hw-generic/memory/memext.h"
 }
+
+/** @brief Výchozí šířka okna v logických px (delší překlad ji zvětší). */
+#define MEMEXT_MAP_WIN_W 480.0f
+/** @brief Odhad výšky okna v logických px pro první umístění (okno má velikost podle obsahu). */
+#define MEMEXT_MAP_WIN_H 480.0f
+/** @brief Počet sloupců tabulky mapování. */
+#define MEMEXT_MAP_COLUMNS 4
+/** @brief Podíl šířky sloupce adres vůči ostatním sloupcům tabulky. */
+#define MEMEXT_MAP_ADDR_WEIGHT 1.5f
+/** @brief Počet řádků informačního pásu u modelu Peroutka & Hucik. */
+#define MEMEXT_MAP_INFO_ROWS_PEHU 3
+/** @brief Počet řádků informačního pásu u modelu Luftner (navíc řádek FLASH). */
+#define MEMEXT_MAP_INFO_ROWS_LUFTNER 4
 
 /**
  * @brief Editované hodnoty mapování - hodnoty zápisu OUT E7h pro address
@@ -68,6 +91,53 @@ static void apply_map(void) {
     memext_map_request(s_bank_values);
 }
 
+/**
+ * @brief Šířka tlačítka Refresh (ikona, mezera, popisek, okraje).
+ * @param label Přeložený popisek.
+ * @return Šířka v pixelech.
+ */
+static float refresh_button_width(const char *label) {
+    return 2.0f * ui_px(UI_BUTTON_PAD_X) + ui_px(UI_ICON_SIZE) + ui_px(UI_ROW_GAP) + ceilf(ImGui::CalcTextSize(label, NULL, true).x);
+}
+
+/**
+ * @brief Tlačítko Refresh s ikonou otočení vlevo od popisku.
+ * @param label Přeložený popisek.
+ * @param width Šířka tlačítka v pixelech (refresh_button_width()).
+ * @return true = tlačítko bylo stisknuto.
+ * @pre Uvnitř okna; kurzor je na levém horním rohu tlačítka.
+ */
+static bool refresh_button(const char *label, float width) {
+    const float h = ui_px(UI_CONTROL_H);
+    const bool pressed = ui_button_ex("##refresh", UI_BUTTON_DEFAULT, ImVec2(width, h), 0);
+    const ImVec2 p = ImGui::GetItemRectMin();
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    const float icon = ui_px(UI_ICON_SIZE);
+    const ImU32 col = ui_col(UI_COL_TEXT);
+    float x = p.x + ui_px(UI_BUTTON_PAD_X);
+    if (ui_draw_icon(dl, ImVec2(floorf(x), floorf(p.y + (h - icon) * 0.5f)), icon, ICON_LC_ROTATE_CW, col)) {
+        x += icon + ui_px(UI_ROW_GAP);
+    } else {
+        /* bez písma ikon: popisek na střed */
+        x = p.x + (width - ImGui::CalcTextSize(label, NULL, true).x) * 0.5f;
+    }
+    dl->AddText(ImVec2(floorf(x), floorf(p.y + (h - ImGui::GetFontSize()) * 0.5f)), col, label, strstr(label, "##"));
+    return pressed;
+}
+
+/**
+ * @brief Vykreslí okno MemExt Map Settings.
+ *
+ * Při otevření načte hodnoty mapování přes memext_map_get_out_values().
+ * Refresh je načte znovu, Apply je předá emu vláknu (memext_map_request()),
+ * OK (i Enter) udělá totéž a okno zavře; Cancel, Esc a křížek okno zavřou
+ * beze změny. Tabulka má řádek na banku: 8 u modelu Peroutka & Hucik
+ * (hodnota platí pro oba address pointy páru), 16 u modelu Luftner
+ * (hustší řádky, aby se okno vešlo na obrazovku).
+ *
+ * @param p_open Příznak otevření okna; při zavření se nastaví na false. Nesmí být NULL.
+ * @pre UI vlákno, uvnitř snímku ImGui.
+ */
 extern "C" void imgui_memext_map_window(bool *p_open) {
     if (!*p_open)
         return;
@@ -77,227 +147,122 @@ extern "C" void imgui_memext_map_window(bool *p_open) {
         s_initialized = true;
     }
 
-    bool is_pehu = MEMEXT_TEST_TYPE_PEHU;
-    bool is_luftner = MEMEXT_TEST_TYPE_LUFTNER;
-    int max_bank = is_pehu ? MEMEXT_PEHU_MASK : 0xFF;
+    const bool is_pehu = MEMEXT_TEST_TYPE_PEHU;
+    const bool is_luftner = MEMEXT_TEST_TYPE_LUFTNER;
+    const unsigned int max_bank = is_pehu ? MEMEXT_PEHU_MASK : 0xFF;
+    /* počet address pointů na řádek tabulky */
+    const int step = is_pehu ? 2 : 1;
 
     ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse;
 
-    /* Auto-layout při fresh open - cache _L() do lokální proměnné. */
-    const char *memext_title = _L("MemExt Map Settings");
-    auto_layout_first_use_portrait(memext_title, 500.0f, 400.0f);
-    if (ImGui::Begin(memext_title, p_open, flags)) {
+    const st_UI_WINDOW_SPEC win_spec = { _("MemExt Map Settings"), "MemExt Map Settings##MemExt Map Settings", MEMEXT_MAP_WIN_W, MEMEXT_MAP_WIN_H,
+                                         MEMEXT_MAP_WIN_W, 0.0f, flags, UI_WINDOW_PLACE_PORTRAIT, UI_WINDOW_KIND_FORM };
+    if (ui_window_begin(&win_spec, p_open)) {
+        bool do_ok = false;
+        bool do_apply = false;
+        bool do_cancel = ui_window_escape_pressed();
 
-        /* Refresh tlačítko vpravo nahoře */
-        float avail_w = ImGui::GetContentRegionAvail().x;
-        float btn_w = ImGui::CalcTextSize(_("Refresh")).x + ImGui::GetStyle().FramePadding.x * 2;
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + avail_w - btn_w);
-        if (ImGui::Button(_L("Refresh"))) {
-            load_map_state();
-        }
-
-        ImGui::Spacing();
-        ImGui::Spacing();
-
-        /* Info sekce — zarovnání dvojteček do sloupce */
+        /* Informační pás; tlačítko Refresh vpravo, svisle na střed pásu */
         {
-            /* Vypočítat šířku nejdelšího labelu pro zarovnání */
-            const char *lbl_type = _("Type");
-            const char *lbl_banksize = _("Bank size");
-            const char *lbl_ram = "RAM 512 kB";
-            const char *lbl_flash = "FLASH 512 kB";
+            const int info_rows = is_pehu ? MEMEXT_MAP_INFO_ROWS_PEHU : MEMEXT_MAP_INFO_ROWS_LUFTNER;
+            ImGui::PushFont(NULL, UI_FONT_SMALL);
+            const float band_h = (float)info_rows * ceilf(ImGui::GetFontSize()) + (float)(info_rows - 1) * ui_px(UI_INFO_ROW_GAP);
+            ImGui::PopFont();
+            const float btn_h = ui_px(UI_CONTROL_H);
+            const float area_h = (band_h > btn_h) ? band_h : btn_h;
 
-            float w_type = ImGui::CalcTextSize(lbl_type).x;
-            float w_banksize = ImGui::CalcTextSize(lbl_banksize).x;
-            float w_ram = ImGui::CalcTextSize(lbl_ram).x;
-            float max_lbl_w = w_type;
-            if (w_banksize > max_lbl_w) max_lbl_w = w_banksize;
-            if (w_ram > max_lbl_w) max_lbl_w = w_ram;
+            const ImVec2 band_pos = ImGui::GetCursorScreenPos();
+            const float avail = floorf(ImGui::GetContentRegionAvail().x);
+            const char *refresh = _L("Refresh");
+            const float btn_w = refresh_button_width(refresh);
+            ImGui::SetCursorScreenPos(ImVec2(band_pos.x + avail - btn_w, band_pos.y + floorf((area_h - btn_h) * 0.5f)));
+            if (refresh_button(refresh, btn_w)) {
+                load_map_state();
+            }
+
+            ImGui::SetCursorScreenPos(ImVec2(band_pos.x, band_pos.y + floorf((area_h - band_h) * 0.5f)));
+            ImGui::BeginGroup();
+            char banks[64];
+            ui_info_row(_("Type"), is_pehu ? "Peroutka & Hucik" : "Luftner", false);
+            ui_info_row(_("Bank size"), is_pehu ? "0x2000" : "0x1000", true);
+            snprintf(banks, sizeof(banks), _("banks 0x%02X - 0x%02X"), 0x00, is_pehu ? 0x3F : 0x7F);
+            ui_info_row("RAM 512 kB", banks, true);
             if (!is_pehu) {
-                float w_flash = ImGui::CalcTextSize(lbl_flash).x;
-                if (w_flash > max_lbl_w) max_lbl_w = w_flash;
+                snprintf(banks, sizeof(banks), _("banks 0x%02X - 0x%02X"), 0x80, 0xFF);
+                ui_info_row("FLASH 512 kB", banks, true);
             }
-            /* Zarovnávací pozice pro " : hodnota" */
-            float colon_x = max_lbl_w + ImGui::GetStyle().ItemSpacing.x;
-
-            if (is_pehu) {
-                ImGui::Text("%s", lbl_type); ImGui::SameLine(colon_x);
-                ImGui::Text(":   %s", _("Model 'Peroutka & Hucik'"));
-                ImGui::Text("%s", lbl_banksize); ImGui::SameLine(colon_x);
-                ImGui::Text(":   0x2000");
-                ImGui::Text("%s", lbl_ram); ImGui::SameLine(colon_x);
-                ImGui::Text(":   0x00 - 0x3F");
-            } else {
-                ImGui::Text("%s", lbl_type); ImGui::SameLine(colon_x);
-                ImGui::Text(":   %s", _("Model 'Luftner'"));
-                ImGui::Text("%s", lbl_banksize); ImGui::SameLine(colon_x);
-                ImGui::Text(":   0x1000");
-                ImGui::Text("%s", lbl_ram); ImGui::SameLine(colon_x);
-                ImGui::Text(":   0x00 - 0x7F");
-                ImGui::Text("%s", lbl_flash); ImGui::SameLine(colon_x);
-                ImGui::Text(":   0x80 - 0xFF");
-            }
+            ImGui::EndGroup();
+            /* pás zabírá celou výšku plochy i tehdy, když je tlačítko vyšší než řádky */
+            ImGui::SetCursorScreenPos(band_pos);
+            ImGui::Dummy(ImVec2(1.0f, area_h));
         }
 
-        ImGui::Spacing();
-        ImGui::Spacing();
-        ImGui::Spacing();
+        /* Tabulka mapování: řádek na banku */
+        ui_gap(UI_GROUP_GAP);
+        /* 16 řádků modelu Luftner má hustou tabulku, aby se okno vešlo na obrazovku 1920 x 1080 i při měřítku 1,5 */
+        if (ui_table_begin_ex("map", MEMEXT_MAP_COLUMNS, is_pehu ? UI_TABLE_ROW_H : UI_TABLE_ROW_DENSE_H)) {
+            ImGui::TableSetupColumn(_("Address (hex)"), ImGuiTableColumnFlags_WidthStretch, MEMEXT_MAP_ADDR_WEIGHT);
+            ImGui::TableSetupColumn(_("Bank (hex)"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+            ImGui::TableSetupColumn(_("Bank (dec)"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+            ImGui::TableSetupColumn(_("Memory"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+            ui_table_headers();
 
-        /* Pozice sloupců tabulky — zvětšené rozestupy */
-        float col_loc = 0;
-        float col_hex = 170;
-        float col_dec = 300;
-        float col_type = 420;
+            for (int i = 0; i < MEMEXT_RAW_MAP_SIZE; i += step) {
+                ui_table_row();
+                ImGui::PushID(i);
 
-        /* Zvýrazněné záhlaví tabulky */
-        {
-            ImVec2 hdr_min = ImGui::GetCursorScreenPos();
-            hdr_min.x = ImGui::GetWindowPos().x;
-            float hdr_h = ImGui::GetFrameHeightWithSpacing();
-            ImVec2 hdr_max = ImVec2(hdr_min.x + ImGui::GetWindowWidth(), hdr_min.y + hdr_h);
-            ImDrawList *dl = ImGui::GetWindowDrawList();
-            ImU32 hdr_bg = ImGui::GetColorU32(ImGuiCol_TableHeaderBg, 1.0f);
-            dl->AddRectFilled(hdr_min, hdr_max, hdr_bg);
-        }
+                /* Adresa (sloupec říká hex: bez předpony) */
+                ImGui::TableSetColumnIndex(0);
+                char addr[24];
+                snprintf(addr, sizeof(addr), "%X000 - %XFFF", i, i + step - 1);
+                ui_table_text(addr, true, false);
 
-        ImGui::SetCursorPosX(col_loc);
-        ImGui::Text("%s", _("Location"));
-        ImGui::SameLine(col_hex);
-        ImGui::Text("%s", _("Bank HEX"));
-        ImGui::SameLine(col_dec);
-        ImGui::Text("%s", _("Bank DEC"));
-        ImGui::SameLine(col_type);
-        ImGui::Text("%s", _("Memory type"));
-
-        ImGui::Separator();
-        ImGui::Spacing();
-        ImGui::Spacing();
-
-        /* Barva pro střídavé pozadí řádků — výrazná */
-        ImU32 row_bg_alt = ImGui::GetColorU32(ImGuiCol_TableRowBgAlt, 1.0f);
-        ImDrawList *draw_list = ImGui::GetWindowDrawList();
-
-        /* Tabulka mapování */
-        for (int i = 0; i < MEMEXT_RAW_MAP_SIZE; i++) {
-            /* Na začátku každého páru (sudý řádek): mezera mezi páry */
-            if (i > 0 && (i % 2) == 0) {
-                ImGui::Spacing();
-                ImGui::Spacing();
-            }
-
-            /* Střídavé pozadí — na začátku zvýrazněného páru nakreslit obdélník přes oba řádky */
-            if ((i % 2) == 0 && (i / 2) % 2 == 1) {
-                ImVec2 pair_min = ImGui::GetCursorScreenPos();
-                pair_min.x = ImGui::GetWindowPos().x;
-                /* Výška pro 2 řádky */
-                float row_h = ImGui::GetFrameHeightWithSpacing();
-                float pair_h = row_h * 2;
-                ImVec2 pair_max = ImVec2(pair_min.x + ImGui::GetWindowWidth(), pair_min.y + pair_h);
-                draw_list->AddRectFilled(pair_min, pair_max, row_bg_alt);
-            }
-
-            /* Adresa */
-            ImGui::Text("%X000 - %XFFF", i, i);
-
-            /* U PEHU: jen sudé řádky mají editovatelná pole */
-            bool editable;
-            if (is_pehu) {
-                editable = ((i % 2) == 0);
-            } else {
-                editable = true;
-            }
-
-            if (editable) {
-                ImGui::SameLine(col_hex);
-
-                /* Hex vstup — pouze hex znaky, max 2 znaky */
-                char hex_buf[4];
-                snprintf(hex_buf, sizeof(hex_buf), "%02X", s_bank_values[i]);
-                char id_hex[32];
-                snprintf(id_hex, sizeof(id_hex), "##mhex%d", i);
-                ImGui::SetNextItemWidth(50);
-                if (ImGui::InputText(id_hex, hex_buf, sizeof(hex_buf),
-                                     ImGuiInputTextFlags_CharsHexadecimal |
-                                     ImGuiInputTextFlags_CharsUppercase)) {
-                    int v = (int)strtol(hex_buf, NULL, 16);
-                    if (v < 0) v = 0;
+                /* Banka hex a desítkově: dvě pole nad jednou hodnotou */
+                unsigned int v = s_bank_values[i];
+                bool changed = false;
+                ImGui::TableSetColumnIndex(1);
+                if (ui_hex_field("hex", &v, 2)) changed = true;
+                ImGui::TableSetColumnIndex(2);
+                if (ui_dec_field("dec", &v, max_bank)) changed = true;
+                if (changed) {
                     if (v > max_bank) v = max_bank;
                     s_bank_values[i] = (uint8_t)v;
-                    /* PEHU: párování — nastavit i lichý */
+                    /* PEHU: párování - nastavit i lichý */
                     if (is_pehu && (i + 1 < MEMEXT_RAW_MAP_SIZE)) {
                         s_bank_values[i + 1] = s_bank_values[i];
                     }
                 }
 
-                ImGui::SameLine(col_dec);
+                /* Typ paměti */
+                ImGui::TableSetColumnIndex(3);
+                ui_table_text((is_luftner && (s_bank_values[i] & 0x80)) ? "FLASH" : "RAM", false, true);
 
-                /* Dec vstup — pouze čísla */
-                int dec_val = s_bank_values[i];
-                char id_dec[32];
-                snprintf(id_dec, sizeof(id_dec), "##mdec%d", i);
-                ImGui::SetNextItemWidth(60);
-                if (ImGui::InputInt(id_dec, &dec_val, 0, 0,
-                                    ImGuiInputTextFlags_CharsDecimal)) {
-                    if (dec_val < 0) dec_val = 0;
-                    if (dec_val > max_bank) dec_val = max_bank;
-                    s_bank_values[i] = (uint8_t)dec_val;
-                    if (is_pehu && (i + 1 < MEMEXT_RAW_MAP_SIZE)) {
-                        s_bank_values[i + 1] = s_bank_values[i];
-                    }
-                }
-
-                ImGui::SameLine(col_type);
-
-                /* Memory type */
-                if (is_luftner && (s_bank_values[i] & 0x80)) {
-                    ImGui::Text("FLASH");
-                } else {
-                    ImGui::Text("RAM");
-                }
-            } else {
-                /* Lichý řádek u PEHU — zobrazit RAM/FLASH bez vstupních polí */
-                ImGui::SameLine(col_type);
-                ImGui::Text("RAM");
+                ImGui::PopID();
             }
+            ui_table_end();
         }
 
-        /* Tlačítka — větší mezery nad a pod */
-        ImGui::Spacing();
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-        ImGui::Spacing();
+        const char *buttons[] = { _L("Cancel"), _L("Apply"), _L("OK") };
+        ui_dialog_footer_begin(NULL, buttons, 3);
+        if (ui_dialog_footer_button(buttons[0], UI_BUTTON_DEFAULT)) do_cancel = true;
+        if (ui_dialog_footer_button(buttons[1], UI_BUTTON_DEFAULT)) do_apply = true;
+        if (ui_dialog_footer_button(buttons[2], UI_BUTTON_PRIMARY)) do_ok = true;
+        ui_dialog_footer_end();
 
-        float total_btn_width = 120 * 3 + ImGui::GetStyle().ItemSpacing.x * 2;
-        float avail = ImGui::GetContentRegionAvail().x;
-        float offset = (avail - total_btn_width) * 0.5f;
-        if (offset > 0.0f)
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
-
-        if (ImGui::Button(_L("Apply"), ImVec2(120, 0))) {
-            apply_map();
-        }
-
-        ImGui::SameLine();
-
-        if (ImGui::Button("OK", ImVec2(120, 0))) {
+        if (do_ok) {
             apply_map();
             s_initialized = false;
             *p_open = false;
-        }
-
-        ImGui::SameLine();
-
-        if (ImGui::Button(_L("Cancel"), ImVec2(120, 0))) {
+        } else if (do_apply) {
+            apply_map();
+        } else if (do_cancel) {
             s_initialized = false;
             *p_open = false;
         }
-
-        ImGui::Spacing();
     }
-    ImGui::End();
+    ui_window_end();
 
-    /* Zavření křížkem — zahodit dočasný stav */
+    /* Zavření křížkem - zahodit dočasný stav */
     if (!*p_open) {
         s_initialized = false;
     }

@@ -154,7 +154,7 @@ def cli(exe, tmp, name, args, timeout=60):
     d.mkdir()
     cfg, ini = _ini(d, "cfg")
     res = d / "result.json"
-    cmd = [str(exe), "--headless", "--no-save-ini", "--no-first-run-windows", f"--cfg-dir={cfg}",
+    cmd = [str(exe), "--headless", "--no-save-ini", "--no-version-check", f"--cfg-dir={cfg}",
            f"--work-dir={d}", f"--config={ini}", f"--result-json={res}"] + [str(a) for a in args]
     with open(d / "emu.log", "w", encoding="utf-8", errors="replace") as log:
         proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=str(d))

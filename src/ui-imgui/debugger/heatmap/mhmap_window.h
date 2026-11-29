@@ -46,6 +46,7 @@
 #if defined(MZ800EMU_CFG_DEBUGGER_ENABLED) && ( ( MZARCH == 800 ) || ( MZARCH == 1500 ) || ( MZARCH == 700 ) )
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C"
@@ -91,10 +92,68 @@ extern "C"
      */
     void mhmap_window_register_persistence ( void *cmod_void );
 
+
+    /** @brief Žádost testu nebo prohlídky oken (mhmap_window_test_request()). */
+    typedef enum en_MHMAP_WINDOW_TEST_REQUEST
+    {
+        MHMAP_WINDOW_TEST_NONE = 0,              /**< nic; zavře otevřené dotazy okna */
+        MHMAP_WINDOW_TEST_CONFIRM_RESET_ALL,     /**< otevře dotaz Reset All Counters */
+        MHMAP_WINDOW_TEST_CONFIRM_RESET_REGION,  /**< otevře dotaz Reset Region pro vybraný region */
+    } en_MHMAP_WINDOW_TEST_REQUEST;
+
+
+    /**
+     * @brief [test] Otevře dotaz okna, jako by ho uživatel vyvolal z nabídky nebo bočního panelu.
+     *
+     * Pro testy bez okna systému a pro prohlídku oken (snímek dotazu).
+     *
+     * @param what Co otevřít; MHMAP_WINDOW_TEST_NONE dotazy zavře.
+     * @pre UI vlákno.
+     * @post Dotaz se ukáže v příštím snímku okna (je-li okno otevřené).
+     */
+    void mhmap_window_test_request ( en_MHMAP_WINDOW_TEST_REQUEST what );
+
+
+    /**
+     * @brief [test] Kreslilo okno v posledním snímku mřížku (true), nebo prázdný stav (false)?
+     * @return true = mřížka vybraného regionu; false = prázdný stav nebo okno nic nekreslilo.
+     */
+    bool mhmap_window_test_grid_shown ( void );
+
+
+    /**
+     * @brief [test] Počet aktivních buněk regionu, který ukazuje seznam regionů.
+     * @param region_idx Index regionu v mhmap_get_export_regions().
+     * @return Počet z posledního obnovení seznamu; 0 pro skrytý nebo neplatný region.
+     */
+    size_t mhmap_window_test_list_count ( int region_idx );
+
+
+    /**
+     * @brief [test] Importuje meta.json jako po potvrzení dialogu File > Import... (bez dialogu a bez okna).
+     *
+     * @param meta_path Cesta k meta.json (soubory regionů leží v jeho adresáři).
+     * @param[out] status Text hlášky importu (úspěch i chyba); platí do příštího
+     *                    importu; smí být NULL.
+     * @return 0 = import proběhl (data jsou v g_mhmap_window.import_data,
+     *         zdroj Imported); -1 = chyba (důvod v @p status).
+     * @pre UI vlákno; mhmap_window_state_init() proběhlo.
+     */
+    int mhmap_window_test_import ( const char *meta_path, const char **status );
+
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* MZ800EMU_CFG_DEBUGGER_ENABLED && (MZARCH == 800 || MZARCH == 1500) */
+/** @brief Výchozí šířka okna Memory Heatmap v logických px. */
+#define MHMAP_WIN_W 1080.0f
+/** @brief Výchozí výška okna Memory Heatmap v logických px. */
+#define MHMAP_WIN_H 660.0f
+/** @brief Nejmenší šířka okna Memory Heatmap v logických px. */
+#define MHMAP_WIN_MIN_W 720.0f
+/** @brief Nejmenší výška okna Memory Heatmap v logických px. */
+#define MHMAP_WIN_MIN_H 420.0f
+
+#endif /* MZ800EMU_CFG_DEBUGGER_ENABLED && (MZARCH == 800 || MZARCH == 1500 || MZARCH == 700) */
 
 #endif /* MHMAP_WINDOW_H */

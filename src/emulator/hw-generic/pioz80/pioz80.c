@@ -59,6 +59,61 @@ st_PIOZ80 g_pioz80;
 uint8_t g_pioz80_port_a_last_ctrl_byte = 0x00;
 uint8_t g_pioz80_port_b_last_ctrl_byte = 0x00;
 
+/* Ladicí zrcadlo stavu automatu řídicího portu před zpracováním posledního
+ * zapsaného bajtu (viz pioz80.h). Zapisuje se spolu s last_ctrl_byte. */
+uint8_t g_pioz80_port_a_last_ctrl_expect = PIOZ80_CWSTATE_EXPECT_COMMAND;
+uint8_t g_pioz80_port_b_last_ctrl_expect = PIOZ80_CWSTATE_EXPECT_COMMAND;
+
+
+void pioz80_ctrl_decode ( uint8_t byte, en_PIOZ80_EXPECT expect_before, st_PIOZ80_CTRL_DECODE *out ) {
+    memset ( out, 0x00, sizeof ( *out ) );
+
+    if ( expect_before == PIOZ80_CWSTATE_EXPECT_INTMCW ) {
+        out->kind = PIOZ80_CTRL_KIND_INT_MASK;
+        out->value = byte;
+        return;
+    };
+
+    if ( expect_before == PIOZ80_CWSTATE_EXPECT_IOMCW ) {
+        out->kind = PIOZ80_CTRL_KIND_IO_SELECT;
+        out->value = byte;
+        return;
+    };
+
+    /* stav COMMAND: stejné pořadí testů jako v pioz80_port_wr_ctrl() */
+    if ( PIOZ80_CTRL_IVW == ( byte & PIOZ80_CTRL_IVW_MASK ) ) {
+        out->kind = PIOZ80_CTRL_KIND_IVW;
+        out->vector = byte & 0xfe;
+        return;
+    };
+
+    switch ( byte & PIOZ80_CTRL_MASK ) {
+
+        case PIOZ80_CTRL_MCW:
+            out->kind = PIOZ80_CTRL_KIND_MCW;
+            out->mode = ( byte >> 6 ) & 0x03;
+            break;
+
+        case PIOZ80_CTRL_ICW:
+            out->kind = PIOZ80_CTRL_KIND_ICW;
+            out->icena = ( byte & ( PIOZ80_ICENA_BIT << 4 ) ) ? 1 : 0;
+            out->icfnc = ( byte & ( PIOZ80_ICFNC_BIT << 4 ) ) ? 1 : 0;
+            out->iclvl = ( byte & ( PIOZ80_ICLVL_BIT << 4 ) ) ? 1 : 0;
+            out->mask_follows = ( byte & ( PIOZ80_ICMSK_BIT << 4 ) ) ? 1 : 0;
+            break;
+
+        case PIOZ80_CTRL_IDW:
+            out->kind = PIOZ80_CTRL_KIND_IDW;
+            out->icena = ( byte >> 7 ) & 0x01;
+            break;
+
+        default:
+            out->kind = PIOZ80_CTRL_KIND_INVALID;
+            out->cmd = byte & PIOZ80_CTRL_MASK;
+            break;
+    };
+}
+
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
@@ -347,6 +402,8 @@ static inline const char* pioz80_dbg_get_port_event_name ( en_PIOZ80_PORT_EVENT 
 void pioz80_init ( void ) {
     g_pioz80_port_a_last_ctrl_byte = 0x00;
     g_pioz80_port_b_last_ctrl_byte = 0x00;
+    g_pioz80_port_a_last_ctrl_expect = PIOZ80_CWSTATE_EXPECT_COMMAND;
+    g_pioz80_port_b_last_ctrl_expect = PIOZ80_CWSTATE_EXPECT_COMMAND;
     DBGPRINTF ( DBGINF, "\n" );
     memset ( &g_pioz80, 0x00, sizeof ( g_pioz80 ) );
     g_pioz80.port[0].port_id = PIOZ80_PORT_A;
@@ -1153,16 +1210,20 @@ void pioz80_write_byte ( en_PIOZ80_ADDR addr, uint8_t value ) {
         }
 #endif
     } else {
+        /* stav automatu před zpracováním bajtu: s ním jde bajt později vyložit (pioz80_ctrl_decode()) */
+        const uint8_t expect_before = (uint8_t) port->ctrl_expect;
         pioz80_port_wr_ctrl ( port, value );
         /* Debug/UI mirror: zachyt jakykoliv byte zapsany na control port
          * (= MCW, ICW, INT vector, IOW mask post-MCW3, IM mask post-ICW).
          * HW samotne neuklada, sequencer state je v port->ctrl_expect a
          * port->mode. Cache reflektuje posledni byte tak, jak ho CPU
-         * zapsal, bez interpretace. */
+         * zapsal, bez interpretace; vedle něj stav automatu před zápisem. */
         if ( port_id == PIOZ80_PORT_A ) {
             g_pioz80_port_a_last_ctrl_byte = value;
+            g_pioz80_port_a_last_ctrl_expect = expect_before;
         } else {
             g_pioz80_port_b_last_ctrl_byte = value;
+            g_pioz80_port_b_last_ctrl_expect = expect_before;
         };
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
         if ( hwlog_active ) {

@@ -186,10 +186,13 @@ bool imgui_overlay_take_main_focus_request(void);
  * (main_window_keyboard_release()); vyžádá fokus okna overlaye pro příští
  * kreslení; vypne přepínání oken ImGui klávesami Ctrl+Tab (ty v overlayi
  * přepínají taby; main_window_nav_windowing_set()), po dobu otevření ho
- * vypnuté drží hlavní okno. Zvolený tab se nemění.
+ * vypnuté drží hlavní okno; zapne navigaci ImGui klávesnicí
+ * (main_window_nav_keyboard_set(), hlavní okno ji při fokusu obrazu
+ * vypíná), po dobu otevření ji zapnutou drží hlavní okno. Zvolený tab se
+ * nemění.
  *
  * @pre UI vlákno. Kontext ImGui existovat nemusí (bez něj se přepínání
- *      oken ImGui neřeší).
+ *      oken ImGui ani navigace klávesnicí neřeší).
  * @post imgui_overlay_is_open() == true. Otevřený overlay volání ignoruje.
  * @note S debuggerem může dbg_ui_pause() čekat na emu vlákno nejvýš
  *       DBG_UI_DEFAULT_TIMEOUT_MS. Nepovede-li se zastavení, overlay se

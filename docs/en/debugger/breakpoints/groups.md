@@ -110,35 +110,63 @@ overlay (a line across the label) on every BP in the given branch.
 
 ### Tree view
 
-The main `Breakpoints` window renders the tree. Per level:
+The `Breakpoints` window renders the tree in the `All` view (the `All`
+row of the `Type` list in the left panel). Per level:
 
 - **Group** = TreeNode openable by the arrow on the left, clicking
-  the label = select.
-- **Breakpoint** = row with double-click = open the Edit panel.
+  the label = select, double-click = open the group editor (`Edit
+  Group <name>`).
+- **Breakpoint** = row with double-click = open the breakpoint editor
+  (`Edit Breakpoint #N`).
+
+The `Settings` -> `Groups First` menu item sorts groups before
+breakpoints in the tree.
+
+### Left panel and tables
+
+- The **`Groups`** list in the left panel shows `(root)` and all groups
+  with the number of direct members and an enable checkbox (cascade);
+  nested groups are indented. Clicking a group shows a table of the
+  breakpoints that are directly in it; the toolbar filter works there.
+- The **`Groups`** row of the `Type` list shows a table of groups with
+  the columns (enabled), `ID`, `Name`, `Parent`, `Breakpoints`.
 
 ### Operations - context menu (right-click)
+
+The tree (the `All` view):
 
 | Item                   | Action |
 |------------------------|--------|
 | Expand All             | Expands all TreeNodes |
 | Collapse All           | Collapses all TreeNodes |
-| Add Breakpoint Event...| Opens the Edit panel for a new BP |
-| Add Group...           | Opens the Edit panel for a new group |
-| Edit row...            | Opens the Edit panel for the selected item |
+| Add Breakpoint Event...| Opens the editor for a new BP |
+| Add Group...           | Opens the editor for a new group |
+| Edit row...            | Opens the editor for the selected item |
 | Unparent               | Moves the selected item to root (parent = -1) |
-| Delete Row/Branch      | Deletes the selected item |
-| Delete All             | Deletes everything (BPs + groups) |
+| Delete Row             | Deletes the selected item; the content of a deleted group moves to root |
+| Delete All             | Deletes everything (BPs, groups and variables) |
+
+The breakpoint table has a menu without `Expand All`, `Collapse All`
+and `Add Group...`, the group table a menu with `Add Group...`,
+`Edit row...`, `Unparent`, `Delete Group`, `Delete All`. Deleting a
+group does not delete its content: the breakpoints and subgroups move
+to root.
+
+Deleting: a breakpoint and an empty group are deleted at once, for a
+group with content the window asks ("Delete Group?"), `Delete All`
+always asks ("Delete All Breakpoints?"). The Delete key deletes the
+selected row the same way.
 
 ### Drag-drop reparenting
 
-Source = any row (group or BP).
+Source = any row of the tree (group or BP).
 
 Target sites:
 
 - **Group** - drop on a group label = reparent the dropped item under
   the target group.
-- **Root** - drop below the tree view (outside all groups) = reparent
-  to root.
+- **Root** - drop on the empty area of the tree (outside all groups) =
+  reparent to root.
 
 ## Validation - cycle prevention
 

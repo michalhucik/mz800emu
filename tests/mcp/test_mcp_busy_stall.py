@@ -90,7 +90,7 @@ class PipeEmu:
         env["MZ800EMU_TEST_STALL_MCP_CMD"] = "get_registers"
         env["MZ800EMU_TEST_STALL_MS"] = str(_STALL_MS)
         args = [str(exe), "--mcp-pipe", "--headless", "--no-save-ini",
-                "--no-first-run-windows", f"--cfg-dir={tmp}",
+                "--no-version-check", f"--cfg-dir={tmp}",
                 f"--work-dir={tmp}", f"--config={ini}"]
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE,

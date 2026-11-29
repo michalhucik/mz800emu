@@ -54,99 +54,123 @@ Cfg section `[BOOKMARKS]`:
 
 ## UI window
 
-Activation: top menu **Debugger -> Bookmarks**. Default closed. The
-window position and size are remembered via `imgui.ini`.
+Activation: top menu **Debugger -> Bookmarks** or the shortcut
+Alt+Shift+B. Default closed. Default size 700x420, minimum 480x240.
 
 ### Layout
 
 ```
-+------------------------------------------------------------+
-| Bookmarks                                            [X]   |
-+------------------------------------------------------------+
-| Filter:[__________] [Clear]   3 bookmarks (2 filtered)     |
-| Selected: 0  [Delete selected]                             |
-| [Save] [Save As...] [Load...] [Merge...]                   |
-+------------------------------------------------------------+
-| Add                                                        |
-|   Bookmark: [_______________________] [Insert PC]          |
-|   Comment:  [_______________________] [Add]                |
-+------------------------------------------------------------+
-| [v] | [> ...] Label  | $address | Comment       | Del      |
-| [ ] | [> ...] MAIN_..| $E6CA    | main loop     | [x]      |
-| [ ] | [> ...] 0x1234 | $1234    |               | [x]      |
-| [ ] | (--unresolvable--) ----   | invalid sym   | [x]      |
-+------------------------------------------------------------+
++----------------------------------------------------------------------+
+| Bookmarks                                                        [X] |
++----------------------------------------------------------------------+
+| File                                                                 |
++----------------------------------------------------------------------+
+| [+ Add] [Filter by label, comment...  3 / 3]   0 selected  [Delete]  |
++----------------------------------------------------------------------+
+| Bookmark [________] [Insert PC] Comment [________] [Cancel] [Add]    |
++----------------------------------------------------------------------+
+| [ ] | OWN | LABEL          | ADDRESS | COMMENT          |            |
+| [ ] | [U] | [>] MAIN_LOOP  | 0xE6CA  | main loop        | [x]        |
+| [ ] | [U] | [>] 0x1234     | 0x1234  | (no comment)     | [x]        |
+| [ ] | [U] | [>] NO_SUCH    | ----    | invalid sym      | [x]        |
++----------------------------------------------------------------------+
+| Saved to <file>                                                      |
++----------------------------------------------------------------------+
 ```
+
+From top to bottom: a menu bar with the `File` menu, a toolbar (on the
+left `Add` and the filter field, on the right the text `N selected`
+and the `Delete` button), the add form (only after pressing `Add`),
+the table and a status line with the result of the last file action
+(an error is shown in red).
+
+With no bookmarks the table is replaced by the text `No bookmarks yet`
+and an `Add Bookmark` button that opens the add form.
 
 ### Add form
 
-Layout: 2 rows, label + input + button:
+The add form is a single row below the toolbar; the `Add` button in
+the toolbar opens and closes it:
 
-- **Bookmark:** InputText (placeholder "address or symbol") +
-  **[Insert PC]** (inserts the current `PC` as `#XXXX` into the entry)
-- **Comment:** InputText + **[Add]**
+- **Bookmark** - text field (placeholder "address or symbol") +
+  **`Insert PC`** (inserts the current `PC` as `#XXXX` into the field)
+- **Comment** - text field
+- **`Cancel`** and **`Add`**
 
-Validation: an empty bookmark input -> red border + tooltip "Address
-or symbol required" + Add button disabled. After a successful Add
-both buffers are cleared and focus returns to the Bookmark entry.
+Enter in any field, or the `Add` button, creates the bookmark and
+closes the form. The `Add` button is disabled while the Bookmark field
+is empty; Enter with an empty field prints "Address or symbol
+required" in red below the row. Esc, `Cancel` or pressing `Add` in the
+toolbar again closes the form and discards what was typed.
 
 ### Table
 
-4 columns (+ select checkbox as column 0):
+6 columns:
 
 | # | Column | Contents | Width |
 |---|--------|----------|-------|
-| 0 | Sel | per-row checkbox + 3-state header (none/some/all) | fixed |
-| 1 | Label | `[> ...]` button + plain text label | flex |
-| 2 | $address | dynamic hex `$XXXX` or `----` | fixed |
-| 3 | Comment | clickable (= edit on click) | flex |
-| 4 | Del | `[x]` button | fixed |
+| 0 | (selection) | per-row checkbox + tristate checkbox in the header | fixed |
+| 1 | Own | badge showing who created the record | fixed |
+| 2 | Label | arrow button + label text | flex |
+| 3 | Address | dynamic hex `0xXXXX` or `----` | fixed |
+| 4 | Comment | comment (double-click = edit) | flex |
+| 5 | (cross) | deletes the row without confirmation | fixed |
+
+A selected row is highlighted by its background and a bar at the left
+edge.
 
 **Label column** contains:
 
-- **`[> ...]` SmallButton:**
+- **Arrow button:**
   - LMB click -> focus in the primary disasm instance (Disassembly #1)
-  - RMB click -> popup "Show in Disassembly #1..#5"
+  - RMB click -> menu "Show in Disassembly (main)", "Show in
+    Disassembly #2" to "#5"
   - Disabled if the address is not resolvable
   - Tooltip: "Focus in primary disassembly. Right-click for additional
     actions."
-- **Plain text label** (= `user_input`, or the symbol name):
-  - Hover -> underline + tooltip "Click to edit"
-  - Click -> switches the row into inline edit mode
-  - Greyed disabled if unresolvable
+- **Label text** (= `user_input`, or the symbol name):
+  - Double-click -> edit in the cell (tooltip "Double-click to edit
+    the address or symbol.")
+  - Greyed out if the address is not resolvable
 
 **Comment column:**
 
-- Hover -> underline + tooltip "Click to edit"
-- Click -> switches the row into inline edit mode
+- Double-click -> edit in the cell
 - Shows `(no comment)` if the comment is empty
 
 ### Inline edit
 
-A click on Label or Comment switches the row into edit mode:
+A double-click on Label or Comment opens the edit right in the cell:
 
-- Label column -> InputText with the current `user_input`
-- Comment column -> InputText with the current comment
-- Del column -> replaced by the buttons `[v]` Apply + `[x]` Cancel
+- Label column -> text field with the current `user_input`
+- Comment column -> text field with the current comment
 
 **Keys:**
 
-- **Enter** in InputText -> Apply (saves the changes)
-- **Escape** -> Cancel (discards the changes)
-- If the user presses Enter and Escape in the same frame, Apply has
-  priority
+- **Enter** or a click outside the field -> saves the change
+- **Escape** -> cancels the edit
+
+An empty Label is not saved: "Address or symbol required" appears in
+red below the field and the edit continues.
 
 ### Filter
 
-InputText "name, comment..." - case-insensitive substring match over:
+The filter field in the toolbar has a magnifier on the left and the
+placeholder `Filter by label, comment or address`, and the count
+`shown / total` on the right. While the filter is not empty the field
+shows a cross that clears it. It is a case-insensitive substring match
+over:
 
 - `user_input` (raw input)
 - the resolved label (symbol name if `user_input` is hex)
 - `comment`
+- the address written as four hex digits (e.g. `E6CA`)
 
-An empty filter shows all bookmarks.
+An empty filter shows all bookmarks. When no row matches, the table is
+replaced by the text `No rows match the filter.` and a `Clear Filter`
+button.
 
-### 3-state checkbox in the Sel column header
+### 3-state checkbox in the selection column header
 
 Visualizes the selection state across visible rows (= after the filter
 is applied):
@@ -154,20 +178,35 @@ is applied):
 | State | Symbol | Click action |
 |-------|--------|--------------|
 | **none** | empty square | select all visible |
-| **some** | indeterminate (filled square) | select all visible |
-| **all** | checkmark | deselect all visible |
+| **some** | square with a dash | select all visible |
+| **all** | checked square | deselect all visible |
+
+### Deleting
+
+- The cross at the end of a row deletes the bookmark immediately.
+- The `Delete` button in the toolbar and the Delete key delete the
+  selected bookmarks. A single selected one is deleted immediately;
+  with more selected the window asks first ("Delete Selected
+  Bookmarks?", button `Delete`). The Delete key works only while no
+  text field is being typed into.
 
 ### File ops
 
-Buttons in the window header open a file dialog:
+File actions are in the `File` menu:
 
 - **Save** - quick save into the default file
 - **Save As...** - file dialog, save to the chosen path
-- **Load...** - file dialog, replace mode (replaces the current list)
+- **Load...** - file dialog, replace mode (replaces the current list);
+  the window asks before replacing ("Replace All Bookmarks?", button
+  `Replace`)
 - **Merge...** - file dialog, append mode (adds bookmarks,
-  deduplication by ID and identical contents)
+  deduplication by ID and identical contents); no confirmation
 
-## Click behavior of the `[> ...]` button
+In the confirmation dialogs Enter confirms, Esc and `Cancel` cancel.
+The result of an action (e.g. "Saved to ..." or "Load failed
+(parse/I/O error)") is written to the status line.
+
+## Click behavior of the arrow button
 
 **LMB click**: focus in the primary disasm instance (Disassembly #1):
 
@@ -176,7 +215,8 @@ Buttons in the window header open a file dialog:
    permanently turned off
 3. The disasm is pointed at the bookmark address
 
-**RMB click** opens a popup with 5 items "Show in Disassembly #1..#5".
+**RMB click** opens a menu with 5 items: "Show in Disassembly (main)"
+and "Show in Disassembly #2" to "#5".
 For a secondary window the window is opened, focus is set and (if the
 emu is running) Follow PC is permanently turned off.
 
@@ -191,13 +231,13 @@ item **"Add to bookmarks"**:
 3. The Bookmarks window is opened so the user can see the added
    bookmark and optionally fill in the comment.
 
-The same item is available in the RMB popup of the clickable PC in the
-I/O Ports History (Selected Event panel).
+The same item is available in the RMB popup of the PC button in the
+event detail panel on the History tab of the I/O Ports window.
 
 ## Coupling to other panels
 
 - **Disassembly** ([disassembly.md](disassembly.md)) - the target of
-  LMB/RMB from the `[> ...]` button and from the "Add to bookmarks"
+  LMB/RMB from the arrow button and from the "Add to bookmarks"
   item in the context menu.
 - **Symbols** - the resolution of a symbol name to an address goes
   through the symbol DB; importing `.lbl`/`.map` is immediately
@@ -207,12 +247,8 @@ I/O Ports History (Selected Event panel).
 
 ## Known limitations
 
-1. **Multi-select**: per-row checkbox + bulk delete in the header.
+1. **Multi-select**: per-row checkbox + bulk `Delete` in the toolbar.
    There is no Ctrl/Shift range select nor Click-and-Drag for a
    range.
-2. **Inline edit cancel via Escape** is global within the frame -
-   Escape anywhere cancels the edit.
-3. **No keyboard shortcut** for toggling the Bookmarks window - only
-   the menu item.
-4. **Comment max length** is a soft 256 characters (UI buffer);
+2. **Comment max length** is a soft 256 characters (UI buffer);
    storage accepts longer texts.

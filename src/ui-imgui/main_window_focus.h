@@ -13,7 +13,22 @@
  * a levý Alt s levým tlačítkem myši (main_window_overlay_open_click()).
  * Je tu i jediné pravidlo, kdy smí ImGui přepínat okna klávesnicí
  * (Ctrl+Tab): main_window_nav_windowing_allowed() a
- * main_window_nav_windowing_set().
+ * main_window_nav_windowing_set(), a pravidlo, kdy smí na klávesy reagovat
+ * navigace ImGui (šipky, mezerník, Enter, Tab, PageUp / PageDown,
+ * Home / End): main_window_nav_keyboard_allowed() a
+ * main_window_nav_keyboard_set(). Žádost o fokus hlavního okna (od
+ * emulátoru po startu a po rozběhnutí z debuggeru) se jen zapíše
+ * (main_window_focus_request()) a vyřídí ji hlavní okno uvnitř snímku před
+ * svým Begin (main_window_focus_request_apply()).
+ *
+ * Kdo klávesy dostává: při fokusu obrazu (hlavní okno nebo jeho potomek)
+ * nebo okna virtuální klávesnice emulovaná klávesnice a žádné okno ImGui
+ * (navigace vypnutá, přepínač oken také); globální zkratky emulátoru
+ * (Alt+..., F10, F12, ...) obsluhuje hlavní okno. Při fokusu okna nástroje
+ * nebo overlay menu klávesy patří ImGui (navigace zapnutá) a emulovaná
+ * klávesnice nedostane nic. Popup otevřený z hlavního okna (klasické menu)
+ * má navigaci zapnutou; zda klávesy dostává i emulovaná klávesnice, určuje
+ * main_window_keyboard_enabled() beze změny.
  */
 
 #ifndef MAIN_WINDOW_FOCUS_H
@@ -129,12 +144,153 @@ static inline void main_window_nav_windowing_set(bool enabled)
 }
 
 /**
+ * @brief Smí na klávesy reagovat navigace ImGui (šipky, mezerník, Enter, Tab, PageUp / PageDown, Home / End)?
+ *
+ * Ne, dokud klávesy dostává emulovaná klávesnice
+ * (main_window_keyboard_enabled()) a fokus má přímo obraz (hlavní okno nebo
+ * jeho potomek bez hierarchie popupů) nebo okno virtuální klávesnice: žádné
+ * okno nesmí emulátoru klávesy brát. Navigace ImGui by jinak šipkou
+ * zapnula kurzor navigace (g.NavCursorVisible) a mezerník nebo Enter by
+ * aktivoval prvek s g.NavId, i když je to prvek jiného okna. Takové g.NavId
+ * hlavní okno mělo do S46: když se fokus do hlavního okna přesunul mezi
+ * snímky (ImGui::SetWindowFocus() v sdlapp_set_main_window_focus()) v době,
+ * kdy ImGui ještě vybíralo výchozí prvek nově otevřeného okna nástroje,
+ * zapsal se výsledek výběru (např. tabulka bloků okna Virtual CMT) hlavnímu
+ * oknu (S41, doloženo ve skutečném okně). Od S46 se žádost vyřizuje uvnitř
+ * snímku (main_window_focus_request_apply()) a pojistka zůstává pro
+ * případ, že se cizí g.NavId do hlavního okna dostane jinou cestou.
+ *
+ * Ano při fokusu okna nástroje (jeho navigace klávesnicí funguje jako
+ * dosud), overlay menu (klávesy zadržuje, main_window_keyboard_enabled()
+ * je false) a popupu otevřeného z hlavního okna (klasické menu se ovládá
+ * šipkami jako dřív).
+ *
+ * @param vkbd_has_focus Fokus má okno virtuální klávesnice (MyImGui::VkbdWindowHasFocus).
+ * @param overlay_blocks Overlay menu klávesy zadržuje (imgui_overlay_blocks_keyboard()).
+ * @return true = navigace ImGui klávesnicí má být zapnutá.
+ * @pre UI vlákno, uvnitř Begin() / End() hlavního okna emulátoru.
+ */
+static inline bool main_window_nav_keyboard_allowed(bool vkbd_has_focus, bool overlay_blocks)
+{
+    if (!main_window_keyboard_enabled(vkbd_has_focus, overlay_blocks)) return true;
+    if (vkbd_has_focus) return false;
+    /* fokus má popup otevřený z hlavního okna (patří do jeho hierarchie popupů), ne obraz sám */
+    return !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows | ImGuiFocusedFlags_NoPopupHierarchy);
+}
+
+/**
+ * @brief Zapne nebo vypne navigaci ImGui klávesnicí (šipky, mezerník, Enter, Tab, PageUp / PageDown, Home / End).
+ *
+ * Jediné místo, které za běhu mění ImGuiConfigFlags_NavEnableKeyboard
+ * a ConfigNavEnableTabbing kontextu ImGui (Tab ImGui obsluhuje
+ * i bez ImGuiConfigFlags_NavEnableKeyboard, imgui.cpp
+ * NavUpdateCreateTabbingRequest()). Hlavní okno ho volá každý snímek
+ * s výsledkem main_window_nav_keyboard_allowed(); overlay menu ho při
+ * otevření zapne (aby jeho klávesy platily hned od příštího snímku, i když
+ * hlavní okno v témže snímku navigaci vypnulo). Vypnutí zároveň skryje
+ * kurzor navigace (ImGui::SetNavCursorVisible(false)): ten se kreslí podle
+ * g.NavCursorVisible bez ohledu na příznak navigace, takže kurzor
+ * zapnutý dřív (např. přepínačem oken) by jinak zůstal vidět.
+ * ImGui navigaci vyhodnocuje v NewFrame() (NavUpdate()), změna příznaků
+ * tedy platí od příštího snímku.
+ *
+ * @param enabled true = navigaci klávesnicí zapnout (výchozí stav aplikace, myimgui.cpp), false = vypnout.
+ * @pre UI vlákno. Bez kontextu ImGui nedělá nic.
+ * @post Příznak ImGuiConfigFlags_NavEnableKeyboard a ConfigNavEnableTabbing odpovídají @p enabled;
+ *       při false je g.NavCursorVisible false (pokud není zapnuté io.ConfigNavCursorVisibleAlways).
+ */
+static inline void main_window_nav_keyboard_set(bool enabled)
+{
+    ImGuiContext *ctx = ImGui::GetCurrentContext();
+    if (!ctx) return;
+    if (enabled) {
+        ctx->IO.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+        ctx->ConfigNavEnableTabbing = true;
+    } else {
+        ctx->IO.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
+        ctx->ConfigNavEnableTabbing = false;
+        ImGui::SetNavCursorVisible(false);
+    }
+}
+
+/**
+ * @brief Čekající žádost o fokus hlavního okna (main_window_focus_request()); vyřídí ji main_window_focus_request_apply().
+ *
+ * Jedna proměnná pro všechny překladové jednotky (inline proměnná C++17):
+ * žádost zapisuje sdlapp_imgui_video.cpp, vyřizuje main_window.cpp a testy.
+ * Jen vlákno UI, bez zámku.
+ */
+inline bool g_main_window_focus_request = false;
+
+/**
+ * @brief Zapíše žádost o fokus hlavního okna; vyřídí ji hlavní okno v nejbližším snímku před svým Begin.
+ *
+ * Pro žádosti, které přicházejí mimo snímek ImGui nebo v něm před hlavním
+ * oknem: obsluha žádosti emulátoru (sdlapp_set_main_window_focus(), po
+ * startu vlákna emulátoru a po rozběhnutí z debuggeru) a odložené zvednutí
+ * okna po startu (video_sdlapp_imgui_render_cb()). Dřív obě volala přímo
+ * ImGui::SetWindowFocus("##MainEmulatorWindow"); mimo snímek to hlavnímu
+ * oknu nechávalo cizí g.NavId (viz main_window_focus_request_apply()).
+ * Opakovaná žádost před vyřízením je jedna žádost.
+ *
+ * @pre Vlákno UI (zprávy SDL obsluhuje hlavní smyčka sdlapp na vlákně UI).
+ *      Kontext ImGui není potřeba.
+ * @post g_main_window_focus_request je true.
+ */
+static inline void main_window_focus_request(void)
+{
+    g_main_window_focus_request = true;
+}
+
+/**
+ * @brief Vyřídí čekající žádost o fokus hlavního okna: ImGui::SetNextWindowFocus() pro nejbližší Begin.
+ *
+ * Volá ji hlavní okno (ShowFullScreenImageEmulatorWindow()) každý snímek
+ * těsně před ImGui::Begin("##MainEmulatorWindow"); testy, které hlavní okno
+ * nahrazují, totéž. ImGui pak fokus přesune uvnitř Begin (příznak
+ * ImGuiNextWindowDataFlags_HasFocus -> FocusWindow(), imgui.cpp Begin())
+ * a g.NavId nastaví na NavLastIds[0] hlavního okna, tedy na jeho vlastní
+ * prvek nebo 0 (FocusWindow(), "Restore NavId").
+ *
+ * Proč ne ImGui::SetWindowFocus() mimo snímek (S41, S46): SetNavWindow()
+ * zruší jen čekající požadavek výchozího výběru (g.NavInitRequest), ne jeho
+ * hotový výsledek (g.NavInitResult), a NavUpdate() v dalším NewFrame()
+ * výsledek zapíše oknu, které je právě g.NavWindow
+ * (NavInitRequestApplyResult() -> SetNavID() -> NavLastIds[0]). Otevřelo-li
+ * se v minulém snímku okno nástroje s fokusem, dostalo hlavní okno ID jeho
+ * prvku. Uvnitř snímku před Begin hlavního okna je výsledek minulého snímku
+ * už zapsaný oknu, které ho vybíralo, a v tomto snímku zatím žádné okno
+ * výběr nezačalo (hlavní okno kreslí snímek jako první, imgui_main_window();
+ * před ním je jen implicitní okno Debug##Default, které otevírá NewFrame()).
+ *
+ * Fokus hlavního okna zavře popupy nad ním (FocusWindow() ->
+ * ClosePopupsOverWindow()) stejně jako dřívější ImGui::SetWindowFocus().
+ * Otevře-li se v témže snímku za hlavním oknem okno nástroje s
+ * SetNextWindowFocus(), fokus dostane ono (pořadí Begin), stejně jako dřív
+ * při žádosti mezi snímky před jeho otevřením.
+ *
+ * @return true = žádost čekala a SetNextWindowFocus() se zavolal.
+ * @pre Vlákno UI, uvnitř snímku ImGui (mezi NewFrame() a Render()), těsně
+ *      před ImGui::Begin() hlavního okna, které je první okno kreslené
+ *      snímkem; mezi tímto voláním a Begin hlavního okna žádné jiné Begin.
+ * @post g_main_window_focus_request je false.
+ */
+static inline bool main_window_focus_request_apply(void)
+{
+    if (!g_main_window_focus_request) return false;
+    g_main_window_focus_request = false;
+    ImGui::SetNextWindowFocus();
+    return true;
+}
+
+/**
  * @brief Byla právě stisknuta klávesa, která z hlavního okna otevírá overlay menu?
  *
  * F10 bez Shift, Ctrl, Alt a Super, bez opakování při držení. Pravidlo se
  * záměrně vyhodnocuje jen ve větvi hlavního okna (MyImGui::MainWindowHasFocus),
- * ne v imgui_global_shortcuts(): ty volá při svém fokusu i okno debuggeru,
- * kde je F10 obvyklá klávesa pro krok přes instrukci a overlay otevírat nesmí.
+ * ne v imgui_global_shortcuts(): ty volá při svém fokusu i okno debuggeru
+ * (kde je F10 obvyklá klávesa pro krok přes instrukci) a okno nástroje
+ * (ui_window_end()), kde overlay otevírat nesmí.
  * Zavření overlaye klávesou F10 obsluhuje overlay sám.
  *
  * @return true = otevřít overlay menu.

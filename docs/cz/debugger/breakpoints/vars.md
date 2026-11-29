@@ -89,8 +89,8 @@ Use case rozdíl:
 - `$gameStateConfig` (= user-set config volba) - `persist_value=true`,
   uchovat user volbu mezi sezeními.
 
-Toggle z UI: checkbox v Persist sloupci tabulky. Default při `[+ Add]`
-formuláři je `true` (= safe default, value se ukládá).
+Toggle z UI: checkbox v Persist sloupci tabulky. Ve formuláři přidání
+je `Persist` ve výchozím stavu zaškrtnuté (= safe default, value se ukládá).
 
 ## Lifecycle
 
@@ -194,21 +194,33 @@ Zpětná kompatibilita s minimalistickým schématem:
 
 ## File ops (UI panel)
 
-| Tlačítko          | Akce                                                    |
-|-------------------|---------------------------------------------------------|
-| `Save`            | Save do default per-arch file (`mz800.vars` etc.)       |
-| `Save As...`      | File dialog (extension `.vars`, confirm overwrite)      |
-| `Load From...`    | File dialog → REPLACE confirm                          |
-| `Merge...`        | File dialog → 3-volby (Overwrite all / Skip all / Cancel) |
-| `Clear Values`    | Vynulovat hodnoty (záznamy zachovat) - confirm         |
-| `Clear All`       | Smazat všechny záznamy - confirm                       |
+Souborové akce jsou v nabídce `File`, vynulování hodnot v nabídce `Edit`:
 
-Confirm dialogy:
-- **Clear All** - "Delete all N variables?"
-- **Clear Values** - "Reset all values to 0?"
-- **Delete selected** (bulk) - "Delete N selected vars?"
-- **Load From** - "Replace current N vars with file content?"
-- **Merge OVERWRITE / SKIP / Cancel** - 3-volby pro konfliktní jména.
+| Položka                  | Akce                                                    |
+|--------------------------|---------------------------------------------------------|
+| `File` -> `Save`         | Save do default per-arch file (`mz800.vars` etc.)       |
+| `File` -> `Save As...`   | File dialog (extension `.vars`, confirm overwrite)      |
+| `File` -> `Load...`      | File dialog → potvrzení → REPLACE                       |
+| `File` -> `Merge...`     | File dialog → volba `Skip all` / `Overwrite all` / `Cancel` |
+| `File` -> `Clear All...` | Smazat všechny záznamy - s potvrzením                   |
+| `Edit` -> `Clear Values...` | Vynulovat hodnoty (záznamy zachovat) - s potvrzením  |
+
+`Clear All...` a `Clear Values...` jsou dostupné, jen když existuje
+aspoň jedna proměnná. Výsledek uložení, načtení a sloučení se vypíše do
+stavového řádku.
+
+Potvrzovací dialogy (Enter potvrzuje, Esc a `Cancel` ruší):
+
+| Akce                    | Titulek dialogu              | Potvrzení            |
+|-------------------------|------------------------------|----------------------|
+| `Clear All...`          | "Clear All Variables?"       | `Delete All`         |
+| `Clear Values...`       | "Clear All Values?"          | `Reset Values`       |
+| `Delete` (víc než jeden vybraný řádek) | "Delete Selected Variables?" | `Delete` |
+| `Load...`               | "Replace All Variables?"     | `Replace`            |
+| `Merge...`              | "Merge Variables?"           | `Skip all` nebo `Overwrite all` (Enter = `Overwrite all`) |
+
+`Delete` s jediným vybraným řádkem a křížek na konci řádku mažou bez
+dotazu.
 
 Per-arch default path:
 
@@ -228,107 +240,135 @@ Cfg sekce `[BP_VARS]`:
 
 ## UI panel `Variables`
 
-Otevírá se z menu Debugger → Variables (bez klávesové zkratky).
-Default velikost 800x360, min 760x300. Window-level horizontal scrollbar
-se objeví pokud user zmenší okno pod min content width (= scrolluje
-sticky header + tabulku spolu, jeden scroll pro celé okno).
+Otevírá se z menu Debugger -> Variables nebo zkratkou Alt+V.
+Výchozí velikost 760x440, nejmenší 480x240.
 
 ### Layout
 
-**Sticky header** (2 řádky, vždy viditelné nahoře okna):
+Okno má shora dolů:
 
-1. `[+ Add]` toggle + Filter input + Clear + count `(visible/total)`
-2. `Selected: N` + bulk akce: Delete / Set 0 / +1 / -1 / **Set...** |
-   File ops: Save / Save As... / Load From... / Merge... / Clear Values /
-   Clear All
+1. **Nabídkovou lištu** s nabídkami `File` (soubory, viz "File ops") a
+   `Edit` (hromadné akce nad vybranými řádky a `Clear Values...`).
+2. **Lištu nástrojů.** Vlevo tlačítko `Add` a pole filtru, vpravo text
+   `N selected` a hromadné akce `Set 0`, `+1`, `-1`, `Set...` a `Delete`.
+   Hromadné akce jsou dostupné jen tehdy, když je vybraný aspoň jeden
+   řádek. V úzkém okně se tlačítko `Delete` zúží na ikonu.
+3. **Formulář přidání** - jen po stisku `Add`.
+4. **Tabulku** proměnných.
+5. **Stavový řádek** s výsledkem poslední souborové akce (např.
+   `Saved to <soubor>`); chyba je červeně.
 
-**Add Var form** (collapsible blok POD sticky header, NAD tabulkou) - jen
-pokud user kliknul `[+ Add]`:
+**Formulář přidání** je jeden řádek pod lištou nástrojů:
 
 ```
-[Name:    ___________________________________]  [Value: ___] [Persist]
-[Comment: ___________________________________]                     [OK] [Cancel]
+Name [__________]  Value [0____]  [x] Persist  Comment [______________]  [Cancel] [Add]
 ```
 
-Šířky **dynamicky** podle skutečného obsahu - lokalizační tolerance,
-žádné hardcoded px. Name + Comment textentry mají zarovnané začátky a
-roztahují se / stahují s velikostí okna.
+- Prázdné pole `Value` znamená 0.
+- Enter v kterémkoli poli nebo tlačítko `Add` proměnnou založí a
+  formulář zavře.
+- Esc, `Cancel` nebo opětovný stisk `Add` v liště formulář zavře a
+  rozepsané hodnoty zahodí.
+- Neplatné jméno, už existující jméno nebo neplatná hodnota se ohlásí
+  červeným textem pod řádkem a formulář zůstane otevřený.
+
+**Filtr** má vlevo lupu a zástupný text `Filter by name or comment`,
+vpravo počet `zobrazeno / celkem`. Hledá podřetězec ve **jménu nebo
+komentáři** bez ohledu na velikost písmen. U neprázdného filtru je v
+poli křížek, který text smaže.
+
+**Prázdný stav.** Bez proměnných je místo tabulky text `No variables
+yet` s tlačítkem `Add Variable`, které otevře formulář přidání. Když
+filtrem neprojde žádný řádek, je tam text `No rows match the filter.`
+s tlačítkem `Clear Filter`.
 
 ### Tabulka (7 sloupců)
 
 | Sloupec   | Edit                                | Význam                       |
 |-----------|-------------------------------------|------------------------------|
-| Sel       | click checkbox                      | Bulk selection (per-row)     |
-| Name      | dvojklik = **rename** inline        | `$<name>`                    |
-| Value     | dvojklik = inline IASM input        | Decimal display              |
-| Hex       | dvojklik = inline IASM input        | `0x<HEX>` predfilled         |
-| Persist   | click checkbox                      | Toggle persist_value flag    |
-| Comment   | dvojklik = inline text input        | User comment (max 256)       |
-| x         | klik = delete (no confirm)          | Per-row mazací tlačítko      |
+| (výběr)   | klik na checkbox                    | Výběr řádku pro hromadné akce |
+| Name      | dvojklik = **přejmenování** v buňce | `$<name>`                    |
+| Value     | dvojklik = úprava v buňce           | Hodnota desítkově            |
+| Hex       | dvojklik = úprava v buňce           | Hodnota hex bez předpony     |
+| Persist   | klik na checkbox                    | Přepíná persist_value flag   |
+| Comment   | dvojklik = úprava v buňce           | Komentář (max 256), prázdný se ukazuje jako `(none)` |
+| (křížek)  | klik = smazání (bez dotazu)         | Smazání řádku                |
 
-**Tooltipy** přímo na tlačítkách + edit cells (= bez `(?)` markerů).
-Tooltip pro Name: "Double-click to rename. Existing BPs with $oldname
-references stay unchanged (no refactor)."
+Vybraný řádek je zvýrazněný podkladem a pruhem u levého okraje.
+Hodnota, která se právě změnila, je ve sloupcích Value a Hex krátce
+jantarová.
 
-**Filter** (case-insensitive substring) matchne na **name nebo comment**.
+Tlačítka a upravitelné buňky mají tooltipy. Tooltip pro Name:
+"Double-click to rename. Existing BPs with $oldname references stay
+unchanged (no refactor)."
 
 ### Tristate select-all checkbox
 
-Hlavička sloupce Sel je **tristate** select-all checkbox:
+V záhlaví sloupce výběru je **třístavový** checkbox pro výběr všech
+řádků:
 
-| Stav             | Visual                              | Klik akce                                        |
+| Stav             | Vzhled                              | Akce po kliknutí                                 |
 |------------------|-------------------------------------|--------------------------------------------------|
-| **none** (= 0 vybráno) | prázdný čtvereček             | Vybere všechny visible                           |
-| **all** (= vše visible vybráno) | V-checkmark            | Odznačí všechny visible                          |
-| **some** (= subset)    | vyplněný menší čtvereček      | Vybere všechny visible (= dotáhne na "all")      |
+| **nic** (= 0 vybráno) | prázdný čtvereček              | Vybere všechny zobrazené                         |
+| **vše** (= všechny zobrazené vybrány) | zaškrtnutý čtvereček | Zruší výběr všech zobrazených               |
+| **část**         | čtvereček s pomlčkou                | Vybere všechny zobrazené (= dotáhne na "vše")    |
 
-V-checkmark stroke používá identický vizuál jako standardní ImGui
-checkbox v řádcích.
+Pracuje jen s řádky, které prošly filtrem; výběr řádků skrytých filtrem
+se nemění.
 
 ### Rename behavior (Name sloupec)
 
-Double-click na `$<name>` → InputText edit. Pravidla:
+Dvojklik na `$<name>` otevře úpravu jména v buňce. Pravidla:
 
-- Validace: regex - parse error inline.
-- Duplicate check: pokud nový název už existuje, error "Name already exists".
+- Validace: jméno musí odpovídat pravidlu z "Identifier syntax"; chyba
+  se píše červeně pod pole.
+- Kontrola duplicity: pokud nový název už existuje, chyba "Name already
+  exists".
 - **Bez refactor BPs**: existující BPs s `$oldname` v condition / action
   zůstanou se starým jménem (= broken reference, lookup vrátí 0). User
   musí ručně opravit BPs, nebo `set $oldname = ...` v action vytvoří
   nový záznam.
-- Apply: snapshot value/comment/persist + unset starého jména + set
-  nového jména + restore comment + restore persist.
-- Selection set update: pokud starý byl selected, nový je též.
+- Hodnota, komentář a příznak Persist se přenesou na nové jméno.
+- Výběr: pokud byl řádek vybraný, zůstane vybraný i pod novým jménem.
 
 ### Inline edit Hex sloupec
 
-Double-click na `0x<HEX>` cell → InputText edit s předvyplněnou hodnotou
-`"0x{value}"` (unsigned 32-bit hex pro správné zobrazení záporných).
-Apply path **sdílený** s Value sloupcem - user může v Hex edit napsat
-`42` nebo `#2A` nebo `%101010` - vše parsuje stejně přes IASM parser.
+Sloupec Hex ukazuje hodnotu hex číslicemi **bez předpony** (`2A`),
+zápornou jako znaménko a absolutní hodnotu (`-1`). Dvojklik otevře
+úpravu se stejným textem, jaký buňka ukazuje. Text bez předpony se čte
+jako hex číslice, volitelně se znaménkem (`2A`, `-2A`). Zápisy s
+předponou (`0x2A`, `#2A`, `%101010`) se čtou stejně jako ve sloupci
+Value.
 
 ### Bulk Set... popup
 
-Tlačítko `Set...` v sticky header bulk ops sekci → popup s text input:
+Tlačítko `Set...` v liště nástrojů (nebo `Edit` -> `Set...`) otevře
+okénko "Set value for all selected:" s textovým polem:
 
-- IASM parser (42 / 0x2A / #2A / %101010).
-- Enter nebo OK = apply na všechny vybrané.
-- Esc nebo Cancel = zavřít bez změn.
-- Inline error pokud parse selže.
+- Zápis hodnoty jako ve sloupci Value (42 / 0x2A / #2A / %101010).
+- Enter nebo `OK` = nastaví hodnotu všem vybraným.
+- `Cancel` = zavře beze změn.
+- Při neplatném zápisu se pod polem objeví "Invalid format".
 
 ### Inline edit - klávesy
 
 | Klávesa    | Akce                                  |
 |------------|---------------------------------------|
-| Enter      | Apply (parse + uložit)                |
-| Esc        | Cancel (žádné změny)                  |
-| Click mimo | Apply (= save by default)             |
+| Enter      | Zapíše (rozbor + uložení)             |
+| Esc        | Zruší úpravu (žádné změny)            |
+| Klik mimo  | Zapíše (stejně jako Enter)            |
+| Delete     | Smaže vybrané řádky (jako tlačítko `Delete`) |
 
-Pokud Value/Hex/Name parse / validace selže, edit zůstává aktivní s
-červeným error textem.
+Pokud rozbor nebo validace Value / Hex / Name selže, úprava zůstává
+aktivní s červeným textem chyby pod polem.
+
+Klávesa Delete působí, jen když se právě nepíše do textového pole.
+Tlačítko i klávesa smažou jeden vybraný řádek hned; při více vybraných
+se nejdřív zeptají (viz "File ops").
 
 ### IASM value parser
 
-Vstup pro Value sloupec a Add Var formulář:
+Vstup pro sloupec Value, formulář přidání a okénko `Set...`:
 
 | Vstup        | Hodnota | Pozn. |
 |--------------|---------|-------|
@@ -337,11 +377,12 @@ Vstup pro Value sloupec a Add Var formulář:
 | `0x2A`       | 42      | hex C-style |
 | `#2A`        | 42      | hex Sharp/IASM |
 | `%101010`    | 42      | binary |
+| `-0x2A`      | -42     | znaménko před předponou |
 | `abc`        | error   | non-numeric |
-| (prázdné)    | 0       | (Add formulář; inline edit error) |
+| (prázdné)    | 0       | (jen formulář přidání; jinde error) |
 
-Whitespace tolerantní (leading + trailing). Hex / bin nepřijímají
-znaménko (= bitová interpretace, sign nedává smysl).
+Mezery a tabulátory na začátku a na konci se ignorují. Hodnota mimo
+rozsah signed 32-bit je chyba.
 
 ## Validation rules summary
 

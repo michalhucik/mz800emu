@@ -301,7 +301,8 @@ const bp_var_t* bp_vars_get_by_index ( size_t idx ) {
  * @brief Cfg-bound stav modulu BP_VARS.
  *
  * Hodnoty plní `cfgmodule_propagate()` v `bp_vars_cfg_init()`. Stringy
- * vlastní cfg knihovna (= nesmí se g_free).
+ * vlastní cfg knihovna (= nesmí se g_free). Pole `bool` jsou vázaná přes
+ * `cfgelement_bind_bool()`.
  */
 static struct {
     char    *vars_file;     /**< Per-arch default `.vars` filename (relativní k cfg dir) */
@@ -600,11 +601,13 @@ void bp_vars_cfg_init ( void ) {
     elm = cfgmodule_register_new_element ( cmod, "vars_file", CFGENTYPE_TEXT, DEFAULT_VARS_FILE );
     cfgelement_bind ( elm, (void*) &s_vars_cfg.vars_file );
 
+    /* Pole jsou bool: vazba cfgelement_bind_bool() (cfgelement_bind() by
+     * četla a zapisovala int a uložila i sousední pole, "auto_save = 257"). */
     elm = cfgmodule_register_new_element ( cmod, "auto_save", CFGENTYPE_BOOL, 1 );
-    cfgelement_bind ( elm, (void*) &s_vars_cfg.auto_save );
+    cfgelement_bind_bool ( elm, &s_vars_cfg.auto_save );
 
     elm = cfgmodule_register_new_element ( cmod, "auto_load", CFGENTYPE_BOOL, 1 );
-    cfgelement_bind ( elm, (void*) &s_vars_cfg.auto_load );
+    cfgelement_bind_bool ( elm, &s_vars_cfg.auto_load );
 
     cfgmodule_parse ( cmod );
     cfgmodule_propagate ( cmod );

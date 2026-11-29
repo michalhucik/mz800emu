@@ -23,7 +23,7 @@ CDL recording se ovládá z menu debug okna v položce
 `Debugger Settings -> CDL`. Má tři režimy:
 
 - `Off` (výchozí) - žádné zaznamenávání, žádná režie.
-- `Only With Debug Window` - zaznamenává se jen když je otevřené debug okno.
+- `With Window` - zaznamenává se jen když je otevřené debug okno.
 - `Always` - zaznamenává se trvale.
 
 Volby `Export on Exit` a `Set directory...` v témže menu řídí automatický
@@ -370,7 +370,7 @@ Pro grafiku spritu MZ-1500 obsazují PCG[1..3] tři barevné složky R, G, B
 
 V debug okně menu `Debugger Settings -> CDL`:
 
-1. Vybrat režim recording (Off / Only With Debug Window / Always).
+1. Vybrat režim recording (Off / With Window / Always).
 2. Volitelně zapnout `Export on Exit` a nastavit cílový adresář
    přes `Set directory...`.
 3. Spustit emulovaný program. Counters se aktualizují za běhu.

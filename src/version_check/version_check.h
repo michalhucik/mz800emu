@@ -48,7 +48,88 @@ extern "C" {
         VERSION_CHECK_PERIOD_UNKNOWN = 999,
     } en_VERSION_CHECK_PERIOD;
 
-#define VERSION_CHECK_DEFAULT_PERIOD VERSION_CHECK_PERIOD_MONTHLY
+    /**
+     * @brief Výchozí perioda kontroly nových verzí (týdně).
+     *
+     * Použije se ve dvou případech:
+     * - při startu s oknem, když v INI není perioda vyplněná
+     *   (@c VERSION_CHECK_PERIOD_UNKNOWN), viz version_check_startup_period();
+     * - jako předvolba okna Version Check Setup, když je perioda stále
+     *   nevyplněná (běh s @c --no-version-check).
+     */
+#define VERSION_CHECK_DEFAULT_PERIOD VERSION_CHECK_PERIOD_WEEKLY
+
+
+    /**
+     * @brief Určí periodu kontroly verzí, se kterou program po startu pracuje.
+     *
+     * Nevyplněná perioda (@c VERSION_CHECK_PERIOD_UNKNOWN - nové INI nebo
+     * starší INI bez volby) se při startu s oknem nahradí výchozí periodou
+     * @ref VERSION_CHECK_DEFAULT_PERIOD. Při běhu bez obsluhy (@c --headless,
+     * @c --mcp-pipe, @c --no-version-check a jeho zastaralý alias
+     * @c --no-first-run-windows) zůstane nevyplněná, takže se kontrola
+     * nespustí a žádný síťový dotaz neodejde. Perioda vyplněná v INI
+     * (i @c VERSION_CHECK_PERIOD_NEVER) platí vždy beze změny.
+     *
+     * Čistá funkce bez vedlejších efektů; zápis do INI dělá volající
+     * (version_check_init()).
+     *
+     * @param stored Perioda načtená z INI.
+     * @param unattended TRUE = běh bez obsluhy (bez okna nebo skriptovaný start).
+     * @return Perioda pro rozhodnutí o kontrole při startu.
+     */
+    static inline en_VERSION_CHECK_PERIOD version_check_startup_period ( en_VERSION_CHECK_PERIOD stored, gboolean unattended ) {
+        if ( ( stored == VERSION_CHECK_PERIOD_UNKNOWN ) && !unattended ) return VERSION_CHECK_DEFAULT_PERIOD;
+        return stored;
+    }
+
+
+    /**
+     * @brief Určí den poslední kontroly verzí, se kterým program po startu pracuje.
+     *
+     * Když version_check_startup_period() nevyplněnou periodu nahradí výchozí
+     * (první start s oknem nebo starší INI bez volby), zapíše se jako poslední
+     * kontrola dnešek: první dotaz na server tak proběhne nejdřív za
+     * @ref VERSION_CHECK_DEFAULT_PERIOD dní a první start neotevře okno
+     * s výsledkem. Ve všech ostatních případech (perioda vyplněná v INI, běh
+     * bez obsluhy) zůstane den z INI beze změny.
+     *
+     * Čistá funkce bez vedlejších efektů; zápis do INI dělá volající
+     * (version_check_init()).
+     *
+     * @param stored Perioda načtená z INI.
+     * @param unattended TRUE = běh bez obsluhy (viz version_check_startup_period()).
+     * @param last_check Den poslední kontroly z INI (dny od 1970-01-01, 0 = nikdy).
+     * @param today Dnešní den (version_check_get_unix_days()).
+     * @return Den poslední kontroly pro rozhodnutí o kontrole při startu.
+     */
+    static inline uint32_t version_check_startup_last_check ( en_VERSION_CHECK_PERIOD stored, gboolean unattended,
+                                                              uint32_t last_check, uint32_t today ) {
+        if ( version_check_startup_period ( stored, unattended ) != stored ) return today;
+        return last_check;
+    }
+
+
+    /**
+     * @brief Rozhodne, zda je automatická kontrola verzí na řadě.
+     *
+     * Na řadě je, když je perioda vyplněná a kladná (ne nevyplněná ani
+     * @c VERSION_CHECK_PERIOD_NEVER) a od poslední kontroly uplynul aspoň
+     * počet dní periody, nebo kontrola ještě neproběhla (@p last_check = 0).
+     * Den v budoucnosti (posun hodin zpět) se počítá jako uplynulá perioda
+     * (rozdíl bez znaménka přeteče).
+     *
+     * Čistá funkce bez vedlejších efektů.
+     *
+     * @param period Perioda (výsledek version_check_startup_period()).
+     * @param last_check Den poslední kontroly (dny od 1970-01-01, 0 = nikdy).
+     * @param today Dnešní den (version_check_get_unix_days()).
+     * @return TRUE = spustit kontrolu, FALSE = nespouštět.
+     */
+    static inline gboolean version_check_is_due ( en_VERSION_CHECK_PERIOD period, uint32_t last_check, uint32_t today ) {
+        if ( ( period == VERSION_CHECK_PERIOD_UNKNOWN ) || ( period <= VERSION_CHECK_PERIOD_NEVER ) ) return FALSE;
+        return ( ( last_check == 0 ) || ( ( today - last_check ) >= (uint32_t) period ) ) ? TRUE : FALSE;
+    }
 
 
     typedef enum en_VERSION_CHECK_PROXY {
@@ -80,6 +161,23 @@ extern "C" {
     } st_VERSION_REPORT;
 
 
+    /**
+     * @brief Zaregistruje sekci [VERSION_CHECK] v INI a podle periody případně spustí kontrolu verzí.
+     *
+     * Nevyplněnou periodu při startu s oknem nastaví na výchozí
+     * (@ref VERSION_CHECK_DEFAULT_PERIOD) a jako poslední kontrolu zapíše
+     * dnešek (obojí se uloží do INI), takže první kontrola proběhne nejdřív
+     * za týden; při běhu bez obsluhy (@c --headless, @c --mcp-pipe,
+     * @c --no-version-check, zastaralý alias @c --no-first-run-windows)
+     * obojí ponechá (viz version_check_startup_period(),
+     * version_check_startup_last_check()). Okno nastavení kontroly se při
+     * startu neotevírá. Je-li kontrola podle periody a posledního data
+     * kontroly na řadě (version_check_is_due()), spustí ji na pozadí
+     * (version_check_run_test()).
+     *
+     * @pre Konfigurace (g_cfgmain) a volby příkazové řádky jsou inicializované.
+     * @post Prvky sekce [VERSION_CHECK] jsou zaregistrované a načtené z INI.
+     */
     extern void version_check_init ( void );
     extern void version_check_exit ( void );
 

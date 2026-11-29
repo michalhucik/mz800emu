@@ -75,6 +75,7 @@
 
 extern "C" {
 #include "mztest.h"
+#include "mztest_tmpdir.h"
 #include "device_request.h"
 #include "replay.h"
 #include "emulator/emulator.h"
@@ -101,6 +102,7 @@ extern "C" {
 #include "ui-imgui/cmt/cmt_window.h"
 #include "ui-imgui/cmt/cmt_analyze_dialog.h"
 #include "ui-imgui/cmt/cmt_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 #include "ui-imgui/devices/device_request_ui.h"
 #include "hw-generic/cmt/cmt_request.h"
 #include "ui-imgui/filechooser/res/CustomFont.cpp"
@@ -261,7 +263,8 @@ static void open_analyze_tape(void)
     TEST_ASSERT_EQUAL_INT(TZX_OK, tzx_file_append_block(f, &raw));
     add_mzf(f, "POST", 64);
     gchar *dir = g_strdup_printf("mztest_cmt_analyze_%u", (unsigned)g_random_int());
-    gchar *full = g_build_filename(g_get_tmp_dir(), dir, NULL);
+    /* společný adresář procesu: tearDown maže jen poslední pásku, zbytek uklidí mztest_tmpdir_finish() */
+    gchar *full = g_build_filename(mztest_tmpdir_shared("mztest_cmt_analyze_XXXXXX"), dir, NULL);
     g_mkdir_with_parents(full, 0700);
     g_free(s_path);
     s_path = g_build_filename(full, "analyze.tmz", NULL);
@@ -416,21 +419,21 @@ static void (*s_in_frame)(void) = NULL;
 /** @brief Písma už načtená (at_fonts() nebo režim snímků z proměnných). */
 static bool s_fonts_done = false;
 
-/** @brief Načte písma aplikace (DroidSans a Cousine 28 px) jednou; bez souborů výchozí písmo ImGui. */
+/** @brief Načte písma aplikace (Inter a JetBrains Mono 28 px) jednou; bez souborů výchozí písmo ImGui. */
 static void at_fonts(void)
 {
     if (s_fonts_done) return;
     s_fonts_done = true;
     if (!MZTEST_FONT_DIR[0]) return;
     ImGuiIO &io = ImGui::GetIO();
-    char *path = g_build_filename(MZTEST_FONT_DIR, "DroidSans.ttf", NULL);
+    char *path = g_build_filename(MZTEST_FONT_DIR, "Inter-Regular.ttf", NULL);
     if (g_file_test(path, G_FILE_TEST_EXISTS)) {
         static const ImWchar ranges[] = {0x0020, 0x024F, 0x0400, 0x04FF, 0};
         ImFont *f = io.Fonts->AddFontFromFileTTF(path, 28.0f, NULL, ranges);
         if (f) io.FontDefault = f;
     }
     g_free(path);
-    path = g_build_filename(MZTEST_FONT_DIR, "Cousine-Regular.ttf", NULL);
+    path = g_build_filename(MZTEST_FONT_DIR, "JetBrainsMono-Regular.ttf", NULL);
     if (g_file_test(path, G_FILE_TEST_EXISTS)) s_mono = io.Fonts->AddFontFromFileTTF(path, 28.0f);
     g_free(path);
 }
@@ -911,8 +914,9 @@ void test_j4_layout_and_texts(void)
     TEST_ASSERT_EQUAL_STRING("Cancel", d_text("ad_cancel").c_str());
     TEST_ASSERT_FALSE(d_item("ad_add")->disabled);
     TEST_ASSERT_FALSE(d_item("ad_replace")->disabled);
-    TEST_ASSERT_TRUE(d_item("ad_add")->max.x <= d_item("ad_replace")->min.x);
-    TEST_ASSERT_TRUE(d_item("ad_replace")->max.x <= d_item("ad_cancel")->min.x);
+    /* pořadí DESIGN 5.4 (krok 13b): Cancel, Replace recording, hlavní Add files after recording vpravo */
+    TEST_ASSERT_TRUE(d_item("ad_cancel")->max.x <= d_item("ad_replace")->min.x);
+    TEST_ASSERT_TRUE(d_item("ad_replace")->max.x <= d_item("ad_add")->min.x);
     TEST_ASSERT_EQUAL_STRING_MESSAGE("add", d_text("ad_focus").c_str(), "the default button is Add files after recording");
     TEST_ASSERT_EQUAL_STRING("0", d_text("ad_table_dim").c_str());
 }
@@ -995,6 +999,68 @@ void test_j4_replace_unsaved_warning(void)
     TEST_ASSERT_EQUAL_STRING("FLAPPY", tv.blocks[2].name.c_str());
     TEST_ASSERT_EQUAL_STRING("Raw recording", tv.blocks[3].name.c_str());
     TEST_ASSERT_EQUAL_INT(1, imgui_cmt_window_test_get_selection());
+}
+
+/**
+ * @brief D14: Analyze recording: volby ve sdíleném formuláři, sdílená patička s hláškami nad tlačítky, Esc.
+ *
+ * Popisek Leader tolerance je ve sloupci popisků, posuvník, hodnota, Reset
+ * a opravy začínají na společné hraně sloupce prvků (opravy v jednom řádku,
+ * když se tam vejdou). Tlačítka patičky jsou stejně široká v pořadí Cancel,
+ * Replace recording, hlavní Add files after recording na pravé hraně.
+ * Varování o neuloženém záznamu a důvod zákazu akce leží nad tlačítky.
+ */
+void test_d14_analyze_form_and_footer(void)
+{
+    at_setup();
+    append_unsaved_raw();
+    at_frames(3);
+    at_open_analyzed(3);
+    at_frames(3);
+    const st_CMT_WINDOW_TEST_ITEM *label = d_item("ad_tol_label");
+    const st_CMT_WINDOW_TEST_ITEM *slider = d_item("ad_tol_slider");
+    const st_CMT_WINDOW_TEST_ITEM *again = d_item("ad_again");
+    const st_CMT_WINDOW_TEST_ITEM *table = d_item("ad_table");
+    TEST_ASSERT_NOT_NULL(label);
+    TEST_ASSERT_NOT_NULL(slider);
+    TEST_ASSERT_NOT_NULL(again);
+    TEST_ASSERT_NOT_NULL(table);
+    /* formulář: popisek na levé hraně dialogu, prvky na společné hraně sloupce prvků, Analyze again na pravé hraně */
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, table->min.x, label->min.x);
+    TEST_ASSERT_TRUE(slider->min.x > label->max.x);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, slider->min.x, d_item("ad_rep_header")->min.x, "the repairs start at the edge of the controls");
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, d_item("ad_rep_header")->min.y, d_item("ad_rep_bsd")->min.y, "the three repairs share one line");
+    TEST_ASSERT_TRUE(d_item("ad_rep_header")->min.y >= slider->max.y);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, table->max.x, again->max.x);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, slider->min.y, again->min.y);
+    /* patička: pořadí, stejné šířky, hlavní vpravo, varování nad tlačítky */
+    const st_CMT_WINDOW_TEST_ITEM *cancel = d_item("ad_cancel");
+    const st_CMT_WINDOW_TEST_ITEM *replace = d_item("ad_replace");
+    const st_CMT_WINDOW_TEST_ITEM *add = d_item("ad_add");
+    TEST_ASSERT_TRUE(cancel->max.x <= replace->min.x && replace->max.x <= add->min.x);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, cancel->min.y, add->min.y);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, add->max.x - add->min.x, cancel->max.x - cancel->min.x, "footer buttons have one width");
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, table->max.x, add->max.x, "the main button ends at the right edge of the content");
+    TEST_ASSERT_EQUAL_STRING("ad_add", d_text("ad_primary").c_str());
+    const st_CMT_WINDOW_TEST_ITEM *warn = d_item("ad_warning");
+    TEST_ASSERT_NOT_NULL(warn);
+    TEST_ASSERT_TRUE(warn->max.y <= add->min.y);
+    TEST_ASSERT_TRUE_MESSAGE(warn->min.y >= d_item("ad_details")->max.y, "the warning lies in the footer, below the scrolled body");
+    TEST_ASSERT_NULL(d_item("ad_reason"));
+    /* důvod zákazu akce pod varováním, nad tlačítky */
+    d_click("ad_check_0");
+    d_click("ad_check_1");
+    at_frames(3);
+    const st_CMT_WINDOW_TEST_ITEM *reason = d_item("ad_reason");
+    TEST_ASSERT_NOT_NULL_MESSAGE(reason, "the reason why the actions are disabled is shown above the buttons");
+    TEST_ASSERT_EQUAL_STRING("Check at least one file to add it.", reason->text.c_str());
+    TEST_ASSERT_TRUE(reason->min.y >= d_item("ad_warning")->max.y);
+    TEST_ASSERT_TRUE(reason->max.y <= d_item("ad_add")->min.y);
+    TEST_ASSERT_TRUE(d_item("ad_add")->disabled);
+    /* Esc = Cancel */
+    at_key(ImGuiKey_Escape);
+    at_frames(2);
+    TEST_ASSERT_FALSE_MESSAGE(cmt_analyze_dialog_is_open(), "Esc closes the dialog");
 }
 
 /* Odškrtnutí všech souborů zakáže obě akce s důvodem; zaškrtnutí jedné je povolí. */
@@ -1516,6 +1582,9 @@ void test_j4_histogram_max_once(void)
     }
     TEST_ASSERT_EQUAL_STRING("Pulse lengths, Unknown signal", d_text("ad_hist_caption").c_str());
     /* Analyze again nad touž kopií: maximum se nepočítá znovu */
+    /* dávka 14: nápověda řádku 2 má dva řádky, řádku 3 jeden; dialog se po změně výšky znovu vystředí
+     * (velikost o snímek později, poloha o další), klik až po ustálení */
+    at_frames(4);
     d_click("ad_again");
     TEST_ASSERT_EQUAL_INT(1, cmt_analyze_dialog_test_run_jobs());
     at_frames(4);
@@ -1937,6 +2006,52 @@ void test_e4b_stale_analyze_again_default(void)
     TEST_ASSERT_EQUAL_STRING("ad_add", d_text("ad_primary").c_str());
 }
 
+/**
+ * @brief S14 (D14-V8): myš nad zakázaným Add files after recording ukáže bublinu s důvodem zákazu.
+ *
+ * Stav jako při zkoušce myší: analýza bez nalezeného souboru (důvod "There
+ * are no files to add."), ukazatel na středu tlačítka, snímky po 1/60 s jako
+ * ve skutečném okně (prodleva bubliny ImGui se měří časem snímků).
+ */
+void test_s14_disabled_add_tooltip(void)
+{
+    at_setup();
+    s_syn = AT_SYN_NONE;
+    at_open_analyzed(1);
+    const st_CMT_WINDOW_TEST_ITEM *add = d_item("ad_add");
+    TEST_ASSERT_NOT_NULL(add);
+    TEST_ASSERT_TRUE_MESSAGE(add->disabled, "Add is disabled when no file was found");
+    const std::string reason = d_text("ad_reason");
+    TEST_ASSERT_TRUE(!reason.empty());
+    const ImVec2 c((add->min.x + add->max.x) * 0.5f, (add->min.y + add->max.y) * 0.5f);
+    s_dt = 1.0f / 60.0f;
+    /* jako zkouška myší: ukazatel nejdřív půl sekundy stojí na hlášce nad tlačítky, pak přejde na Add */
+    const st_CMT_WINDOW_TEST_ITEM *rs = d_item("ad_reason");
+    TEST_ASSERT_NOT_NULL(rs);
+    ImGui::GetIO().AddMousePosEvent((rs->min.x + rs->max.x) * 0.5f, (rs->min.y + rs->max.y) * 0.5f);
+    at_frames(30);
+    TEST_ASSERT_NULL_MESSAGE(ui_widgets_test_tooltip_text(), "the message above the buttons has no tooltip");
+    ImGui::GetIO().AddMousePosEvent(c.x, c.y);
+    bool shown = false;
+    std::string tip;
+    for (int i = 0; i < 90 && !shown; i++) {
+        at_frame();
+        const char *t = ui_widgets_test_tooltip_text();
+        if (t && *t) {
+            tip = t;
+            shown = true;
+        }
+    }
+    s_dt = 0.0f;
+    char msg[240];
+    ImGuiContext &g = *ImGui::GetCurrentContext();
+    snprintf(msg, sizeof(msg), "no tooltip over the disabled Add in 1.5 s; hovered id %08X, active id %08X, nav id %08X, nav cursor %d, under nav %d",
+             g.HoveredId, g.ActiveId, g.NavId, (int)g.NavCursorVisible, (int)g.NavHighlightItemUnderNav);
+    at_mouse_away();
+    TEST_ASSERT_TRUE_MESSAGE(shown, msg);
+    TEST_ASSERT_EQUAL_STRING(reason.c_str(), tip.c_str());
+}
+
 /*
  * Přetažení dialogu (i zčásti mimo pracovní plochu) se nevrátí doprostřed; změna velikosti
  * (rozbalení Signal details) dialog znovu vystředí do plochy.
@@ -2224,10 +2339,12 @@ int main(int argc, char *argv[])
     RUN_TEST(test_e4b_one_scrollbar_histogram_visible);
     RUN_TEST(test_e4b_selected_row_colors_and_name_width);
     RUN_TEST(test_e4b_stale_analyze_again_default);
+    RUN_TEST(test_d14_analyze_form_and_footer);
+    RUN_TEST(test_s14_disabled_add_tooltip);
     RUN_TEST(test_e4b_drag_not_recentered);
     RUN_TEST(test_e4b_popup_closed_and_table_id);
     int result = UNITY_END();
     ui_teardown();
     mztest_teardown();
-    return result;
+    return mztest_tmpdir_finish(result);
 }

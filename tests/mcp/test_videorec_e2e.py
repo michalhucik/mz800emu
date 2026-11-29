@@ -114,7 +114,7 @@ class PipeEmu:
 
     @emu_test_proc.kill_on_init_failure
     def __init__(self, exe, cfg_dir, ini):
-        args = [str(exe), "--mcp-pipe", "--no-save-ini", "--no-first-run-windows",
+        args = [str(exe), "--mcp-pipe", "--no-save-ini", "--no-version-check",
                 f"--cfg-dir={cfg_dir}", f"--work-dir={cfg_dir}", f"--config={ini}"]
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True, bufsize=1,

@@ -106,7 +106,7 @@ class PipeEmu:
         ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n"
                        "[CMTHACK]\nenable = 0\n", encoding="utf-8")
         args = [str(exe), "--mcp-pipe", "--no-save-ini", "--headless",
-                "--no-first-run-windows", f"--cfg-dir={cfg_dir}",
+                "--no-version-check", f"--cfg-dir={cfg_dir}",
                 f"--work-dir={cfg_dir}", f"--config={ini}", *extra_args]
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True, bufsize=1,

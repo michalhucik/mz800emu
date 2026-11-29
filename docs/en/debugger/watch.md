@@ -17,23 +17,106 @@ Alt+Shift+R for CPU Registers and Alt+Shift+S for Stack Regions).
 
 ## Window layout
 
-| Toolbar row | Contents |
-|-------------|----------|
-| 1 | `[+ Add]` + entry count |
-| 2 | `[Save]` `[Save As...]` `[Load From...]` `[Clear All...]` + status |
+Default size 760x440, minimum 480x240. From top to bottom the window
+has:
 
-Table of rows (6 columns):
+| Part | Contents |
+|------|----------|
+| Menu bar | `File` (`Save`, `Save As...`, `Load...`, `Clear All...`) and `View` (`Highlight changes`, `Clear Snapshot`) |
+| Toolbar | On the left `Add`, the filter field and `Snapshot`; on the right the text `N selected` and `Delete` |
+| Table | The watch rows; with no watches the text `No watches yet` and an `Add Watch` button |
+| Status line | On the left the snapshot state and the result of the last action, on the right the row count |
+
+Table of rows:
 
 | Column | Meaning |
 |--------|---------|
-| (drag) | Drag handle for drag-reorder |
-| Name | Optional name label (double-click = inline rename) |
-| Addr / Expr | Hex address (mode=Address) or shortened text of the expression (mode=Expr*) with a tooltip for the full expr + target address for deref |
+| (selection) | Checkbox that selects the row; the header holds a tristate checkbox that selects all visible rows |
+| (grip) | Drag the grip to move the row to another position |
+| Name | Optional name (double-click = rename in the cell); a row without a name shows `(anon)` |
+| Address | Address as `0x1234` (mode=Address) or the expression text (mode=Expr*) with a tooltip: mode, full expression and, for deref, the target address |
 | Type | Type + meta (`bit.N`, `ascii[N]`, ...) |
-| Value | Live polled value (right click = format menu for int types) |
-| (delete) | `x` button - immediate delete without confirmation |
+| Value | Live value; the tooltip shows `Min:`, `Max:` and `Changes:` (right click = cell menu) |
+| Delta | Only after `Snapshot`: change of the value since the snapshot |
+| (cross) | Deletes the row immediately, without confirmation |
+
+A selected row is highlighted by its background and a bar at the left
+edge.
+
+### Filter
+
+The filter field has a magnifier on the left and the placeholder
+`Filter by name, expression, address...`, and the count `shown / total`
+on the right. It is a case-insensitive substring match against the
+name, the expression text, the type label and, for address rows, the
+address written as `0x1234` and `1234h`. While the filter is not empty
+the field shows a cross that clears it. When no row matches, the table
+is replaced by the text `No rows match the filter.` and a `Clear
+Filter` button.
+
+### Selection and deleting
+
+- The checkbox in a row selects it; the checkbox in the header selects
+  all visible rows or, when all of them are selected, deselects them.
+  The selection of rows hidden by the filter does not change.
+- The `Delete` button in the toolbar and the Delete key delete the
+  selected rows. A single selected row is deleted immediately; with
+  more rows selected the window asks first ("Delete Selected
+  Watches?"). The Delete key works only while no text field is being
+  typed into.
+- The cross at the end of a row and `Delete` in the row menu delete
+  immediately.
+
+### Row menu and renaming
+
+A right click on the grip, Name, Address, Type or Delta opens the row
+menu:
+
+- `Rename` - starts renaming in the Name cell (same as a double-click).
+- `Delete` - deletes the row.
+- `Copy expression` - copies the address (`0x1234`) or the expression
+  text to the clipboard.
+
+While renaming, Enter or a click outside the field saves the name and
+Esc cancels the edit.
+
+### Snapshot and the Delta column
+
+The `Snapshot` button stores the current values of all rows (including
+those hidden by the filter) as a baseline. The table then shows the
+Delta column:
+
+| Text | Meaning |
+|------|---------|
+| `=` | The value equals the snapshot |
+| `+N` / `-N` | Difference from the snapshot in the row's format (increase in green, decrease in red) |
+| `changed` | The string or bytes differ from the snapshot |
+| `(new)` | The row was added after the snapshot |
+| `(type changed)` | The row has a different type than at snapshot time |
+
+The status line shows `Snapshot @ frame N` and the number of rendered
+UI frames elapsed since then; without a snapshot it shows `No snapshot`.
+`View` -> `Clear Snapshot` discards the snapshot and the Delta column
+disappears.
+
+### Change highlighting
+
+With `View` -> `Highlight changes` enabled, a value is briefly colored
+after it changes and the color fades back: green when it grows, red
+when it drops, amber when a string changes. The setting is remembered
+in the configuration.
 
 ## Add dialog (Mode + Type + parameters)
+
+The `Add` button in the toolbar (or `Add Watch` in an empty window)
+opens the "Add watch entry" popup with the fields `Mode`, `Address` or
+`Expression` (depending on the mode), `Name`, `Type` and, depending on
+the type, `Length` or `Bit`. Enter in the address, expression or name
+field, or the `Add` button, adds the row and closes the popup;
+`Cancel` or Esc closes it without adding. The popup is modal and opens
+in the middle of the Watch window. An address that cannot be parsed
+and an empty expression are reported as an error in the popup and no
+row is added.
 
 ### Mode dropdown
 
@@ -45,12 +128,19 @@ Table of rows (6 columns):
 
 ### Address input (mode=Address)
 
-Address input - accepts:
+The field reads a number without a prefix as hexadecimal, the same as
+the quick add in the Breakpoints window: `1300` is 0x1300. It accepts:
 
-- C-style hex: `0xC080` / `0xc080`
-- IASM hex: `0C080h` / `C080h` (suffix `h`/`H`, must start with a digit)
-- Decimal: `49280`
+- C-style hex: `0x1300` / `0xC080` / `0xc080`
+- IASM hex: `1300h` / `0C080h` / `C080h` (suffix `h`/`H`)
+- Hex with a prefix: `$1300`, `#1300`
+- Hex without a prefix: `1300`, `c080`
 - Symbol name (resolve via the symbol DB, case-sensitive)
+
+A name that is also a hex number (for example `beef`, `ADD`) means the
+symbol when such a symbol exists; otherwise it is read as a number. The
+field does not take decimal numbers. The field hint: "Hex, e.g. C080,
+0xC080, $C080, 0C080h, or a symbol name".
 
 ### Expression input (mode=Expr*)
 
@@ -65,7 +155,8 @@ smart breakpoint conditions. Cheat sheet below.
 | `i8` | Signed 8-bit | 1 B | dec / hex / bin |
 | `u16le` / `u16be` | Unsigned 16-bit LE / BE | 2 B | dec / hex / bin |
 | `i16le` / `i16be` | Signed 16-bit LE / BE | 2 B | dec / hex / bin |
-| `u32le` | Unsigned 32-bit LE | 4 B | dec / hex |
+| `u32le` / `u32be` | Unsigned 32-bit LE / BE | 4 B | dec / hex |
+| `i32le` / `i32be` | Signed 32-bit LE / BE | 4 B | dec / hex |
 | `bit` | A single bit at address.bit | 1 B | `0` / `1` |
 | `ascii N` | ASCII string, N bytes | N B | string with `\xNN` escapes |
 | `mzascii N` | Sharp MZ ASCII (EU), N bytes | N B | string via Sharp -> UTF-8 conversion |
@@ -73,12 +164,13 @@ smart breakpoint conditions. Cheat sheet below.
 
 ### Length spinner
 
-Shown only for variable-length types (`ascii`, `mzascii`, `bytes`).
-Range: 1 .. 64 for string types, 1 .. 256 for `bytes`.
+The `Length` field is shown only for variable-length types (`ascii`,
+`mzascii`, `bytes`). Range: 1 .. 64 for string types, 1 .. 256 for
+`bytes`; the default is 8.
 
 ### Bit index spinner
 
-Shown only for the `bit` type. Range 0-7.
+The `Bit` field is shown only for the `bit` type. Range 0-7.
 
 ### Name (optional)
 
@@ -87,8 +179,9 @@ row (shown as `(anon)`).
 
 ## Display format menu (context)
 
-For int types (u8/i8/u16/i16/u32) a right click on the Value cell opens
-the "Display format" menu with 4 options:
+A right click on the Value cell opens the cell menu. For int types
+(u8/i8/u16/i16/u32/i32) it contains a "Display format" section with 4
+options:
 
 - `dec` - decimal (signed for `i*`, unsigned for `u*`)
 - `hex` - `0xNN` / `0xNNNN` / `0xNNNNNNNN`
@@ -100,6 +193,9 @@ Default format:
 
 - Unsigned int -> `hex`
 - Signed int -> `dec`
+
+For every type the cell menu also offers `Reset min/max`, which clears
+the tracked minimum, maximum and change count of the row.
 
 ## Expression syntax (cheat sheet)
 
@@ -134,16 +230,14 @@ A subset most commonly used in Watch:
 `{addr}` and `port[N]` are read without side effects, so Watch **does
 not trigger MEM R or IORQ breakpoints** and does not read a port with a
 real IN. The `!` suffix (a read with a side effect in breakpoint
-conditions and actions) is ignored in Watch, as in the breakpoint Test
-Eval and in the expression search of the Memory Browser. Read a port
+conditions and actions) is ignored in Watch, as in the Live test of the
+breakpoint editor and in the expression search of the Memory Browser. Read a port
 with its side effect through a breakpoint action or MCP `emu_io_read`.
 
 ## Parse error display
 
-If an expression fails to parse, the row is still inserted (the user
-can fix it), but the Value cell shows red text
-`!parse: <error>` instead of a value. Updating the expression
-re-parses and clears the error.
+If an expression fails to parse, the row is still inserted, but the
+Value cell shows red text `!parse: <error>` instead of a value.
 
 ## Persistence
 
@@ -185,17 +279,20 @@ JSON schema:
 Missing fields (`fmt` / `length` / `bit_index` / `mode` / `expr`) are
 replaced with defaults on load.
 
-## Save / Load buttons
+## Save / Load (File menu)
 
-| Button | Action |
-|--------|--------|
+| Item | Action |
+|------|--------|
 | **Save** | Saves into the default per-arch file without a dialog |
 | **Save As...** | Opens a file dialog to choose the target path |
-| **Load From...** | Opens a file dialog + confirmation (REPLACE = wipe + load) |
-| **Clear All...** | Confirmation + deletes all rows |
+| **Load...** | Opens a file dialog, then asks ("Replace Watches?", button `Replace`) and replaces the current rows with the file contents |
+| **Clear All...** | Asks ("Clear All Watches?", button `Clear`) and deletes all rows; enabled only when there are rows |
 
-The status message (e.g. "Saved to ..." or "Load failed: ...") is
-displayed inline next to the buttons and stays until the next action.
+In the confirmation dialogs Enter confirms, Esc and `Cancel` cancel.
+
+The result of an action (e.g. "Saved to ..." or "Load failed
+(parse/I/O error)") is shown in the status line and stays until the
+next action; an error is shown in red.
 
 ## Usage examples
 
@@ -219,7 +316,7 @@ the address `*HL` another address is taken). For a single-indirect
 
 ### 4. Watch the user var `$framecnt`
 
-Mode `Expression (scalar)`, expr `$framecnt`, type `i32` (or `u8` /
+Mode `Expression (scalar)`, expr `$framecnt`, type `i32le` (or `u8` /
 `u16le` based on range). The value = the current contents of the user
 var from the `$vars` panel, useful for counters set by smart BP
 actions.

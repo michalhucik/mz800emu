@@ -496,6 +496,9 @@ void imgui_overlay_open(void)
         /* Ctrl+Tab v overlayi přepíná taby; přepínání oken ImGui by fokus odneslo jinam. Vypnutí platí hned;
          * dál ho drží a po zavření o něm rozhoduje hlavní okno (main_window_nav_windowing_allowed()) */
         main_window_nav_windowing_set(false);
+        /* overlay se ovládá i navigací ImGui; hlavní okno ji v tomto snímku mohlo vypnout (fokus obrazu),
+         * zapnutí platí hned od příštího snímku, dál o ní rozhoduje hlavní okno (main_window_nav_keyboard_allowed()) */
+        main_window_nav_keyboard_set(true);
     } else {
         s_open_frame = -1;
     }

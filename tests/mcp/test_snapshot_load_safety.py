@@ -85,7 +85,7 @@ class PipeEmu:
         ini = tmp / "emu.ini"
         ini.write_text(ini_text, encoding="utf-8")
         args = [str(exe), "--mcp-pipe", "--headless", "--no-save-ini",
-                "--no-first-run-windows", f"--cfg-dir={tmp}",
+                "--no-version-check", f"--cfg-dir={tmp}",
                 f"--work-dir={tmp}", f"--config={ini}"]
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True, bufsize=1,

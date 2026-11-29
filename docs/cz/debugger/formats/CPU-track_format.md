@@ -12,7 +12,7 @@ cputrack se ovládá z menu debug okna v položce
 `Debugger Settings -> Trace Suite -> CPU Track`. Má tři režimy:
 
 - `Off` (výchozí) - žádné zaznamenávání, žádná režie.
-- `Only With Debug Window` - aktivní jen pokud je otevřené debug okno.
+- `With Window` - aktivní jen pokud je otevřené debug okno.
 - `Always` - aktivní trvale.
 
 V témže menu jsou dále volby `Save on Exit` (finalizace záznamu při
@@ -374,7 +374,7 @@ RAMdisků se neukládá.
 
 `Debugger Settings -> Trace Suite -> CPU Track`:
 
-1. Vybrat režim recording (Off / Only With Debug Window / Always).
+1. Vybrat režim recording (Off / With Window / Always).
 2. Volitelně zapnout `Save on Exit` (default zapnuto) a `Record registers`
    (formát v3 s registry).
 3. Volitelně nastavit `Max size [MB]` (limit), `Chunk [MB]`, cílový adresář

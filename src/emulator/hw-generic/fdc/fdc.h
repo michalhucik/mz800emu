@@ -200,6 +200,8 @@ extern "C"
      *    z paměti má file_backed == 0.
      *  - shared_readonly == 1 vyžaduje file_backed == 1 a znamená
      *    readonly == 1.
+     *  - cfg_keep == 1 jen u vloženého obrazu (mounted == 1); INI klíč cesty
+     *    mechaniky pak drží hodnotu z doby před vložením.
      *  - Přes všechny mechaniky obou řadičů: mezi mechanikami se shodnou
      *    `fileid` má nejvýš jedna readonly == 0.
      *
@@ -224,6 +226,7 @@ extern "C"
         int shared_readonly;         /**< 1 = ochrana kvůli sdílení: soubor byl při vložení už v jiné mechanice. */
         int file_backed;             /**< 1 = obraz je vložený ze souboru `filename` (ne z paměti). */
         int share_notice;            /**< Nevyzvednuté upozornění na sdílení: 0 = žádné, jinak číslo druhé mechaniky (0-7) + 1; viz fdc_drive_take_share_notice(). */
+        int cfg_keep;                /**< 1 = cesta obrazu se do INI nezapisuje: obraz vložený přes fdc_mount_dskfile_keep_cfg() (dočasný soubor MCP `bytes_b64`); platí i pro nové otevření téhož obrazu (změna read-only nebo režimu úložiště), zruší ho odpojení. */
         st_FDC_FILEID fileid;        /**< Identita souboru obrazu z okamžiku vložení (prázdná bez file_backed). */
         en_FDC_STORAGE_MODE storage_mode; /**< Cached / direct / discard. */
         st_DSK_GEOMETRY geometry;    /**< Geometrie DSK obrazu (tracks, sides, total_data_bytes...). */
@@ -385,6 +388,11 @@ extern "C"
      *
      * Pokud filename[0] == 0, provede umount (ekvivalent fdc_umount).
      *
+     * INI: úspěšné vložení zapíše cestu do klíče `<prefix>_fdd<n>_dskpath`
+     * (uloží se při ukončení), neúspěšné ho vyčistí. Neplatí pro obraz
+     * vložený přes fdc_mount_dskfile_keep_cfg() a jeho nové otevření
+     * (`cfg_keep`): klíč se pak nemění.
+     *
      * Stejný obraz ve více mechanikách (viz popis souboru): drží-li tentýž
      * soubor už jiná mechanika, vloží se obraz s ochranou kvůli sdílení
      * (`shared_readonly`), na stderr se vypíše záznam a mechanika si zapamatuje
@@ -401,6 +409,26 @@ extern "C"
      * @post Platí invariant jediné mechaniky se zápisem na soubor.
      */
     extern void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename);
+
+    /**
+     * @brief Vloží DSK soubor jako fdc_mount_dskfile(), ale bez zápisu do INI.
+     *
+     * Pro obraz z dočasného souboru (MCP `media_insert` s `bytes_b64`):
+     * INI klíč cesty mechaniky se nezmění ani při úspěchu, ani při
+     * neúspěchu, takže příští start vloží obraz, který byl v INI předtím.
+     * Mechanika si to pamatuje (`cfg_keep`), takže ani nové otevření téhož
+     * obrazu (změna read-only, režimu úložiště) cestu do INI nezapíše;
+     * odpojení (fdc_umount()) klíč vyčistí jako vždy. Do historie
+     * naposledy vložených médií se dočasný soubor nezapíše. Ostatní chování
+     * (sdílení, ochrana, režim úložiště) je jako u fdc_mount_dskfile().
+     *
+     * @param fdc      instance FDC řadiče (NULL = no-op)
+     * @param drive_id index mechaniky (0..3)
+     * @param filename cesta k DSK souboru (neprázdná)
+     * @pre Jako fdc_mount_dskfile().
+     * @post Úspěch: `mounted == 1`, `cfg_keep == 1`; INI klíč beze změny.
+     */
+    extern void fdc_mount_dskfile_keep_cfg(st_FDC *fdc, unsigned drive_id, char *filename);
 
     /**
      * @brief Kopie obsahu nasazeného DSK obrazu (záznam vstupů).

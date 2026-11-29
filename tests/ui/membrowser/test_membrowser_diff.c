@@ -216,6 +216,101 @@ static void test_callback_early_terminate(void)
 }
 
 
+/* T11 (V189): počet "z kolika" je počet porovnávaných pozic = delší zdroj,
+ * procento změn nepřesáhne 100. Dřív "Changed: 65536 of 0 (0.00 %)" při
+ * prázdném B a nad 100 % při různé délce. */
+static void test_total_and_percent(void)
+{
+    uint8_t a[5] = { 1, 2, 3, 4, 5 };
+    uint8_t b[2] = { 1, 9 };
+    st_MB_DIFF_STATS s;
+
+    /* prefix 1 rozdíl + tail 3 = 4 změny z 5 pozic */
+    membrowser_diff_compute ( a, 5, b, 2, NULL, NULL, &s );
+    TEST_ASSERT_EQUAL_UINT64 ( 4, s.changed );
+    TEST_ASSERT_EQUAL_UINT64 ( 5, s.total_bytes );
+    TEST_ASSERT_DOUBLE_WITHIN ( 0.0001, 80.0, membrowser_diff_changed_percent ( &s ) );
+
+    /* A živě 64 KB, B bez snímku: vše změněné, 100 % */
+    static uint8_t big[65536];
+    membrowser_diff_compute ( big, sizeof ( big ), NULL, 0, NULL, NULL, &s );
+    TEST_ASSERT_EQUAL_UINT64 ( 65536, s.changed );
+    TEST_ASSERT_EQUAL_UINT64 ( 65536, s.total_bytes );
+    TEST_ASSERT_DOUBLE_WITHIN ( 0.0001, 100.0, membrowser_diff_changed_percent ( &s ) );
+
+    /* stejné délky: z kolika = délka */
+    uint8_t c[4] = { 1, 2, 3, 4 };
+    uint8_t d[4] = { 1, 0, 3, 4 };
+    membrowser_diff_compute ( c, 4, d, 4, NULL, NULL, &s );
+    TEST_ASSERT_EQUAL_UINT64 ( 4, s.total_bytes );
+    TEST_ASSERT_DOUBLE_WITHIN ( 0.0001, 25.0, membrowser_diff_changed_percent ( &s ) );
+
+    /* nic k porovnání */
+    membrowser_diff_compute ( NULL, 0, NULL, 0, NULL, NULL, &s );
+    TEST_ASSERT_EQUAL_UINT64 ( 0, s.total_bytes );
+    TEST_ASSERT_DOUBLE_WITHIN ( 0.0001, 0.0, membrowser_diff_changed_percent ( &s ) );
+    TEST_ASSERT_DOUBLE_WITHIN ( 0.0001, 0.0, membrowser_diff_changed_percent ( NULL ) );
+}
+
+
+/*
+ * 11a: seznam řádků "jen změněné": datové řádky se změnou, mezi nimi
+ * oddělovače s počtem skrytých řádků (i na začátku a na konci).
+ */
+static void test_rows_changed_only(void)
+{
+    /* 8 řádků po 4 bajtech; změny v řádcích 2, 3 a 6 */
+    uint8_t a[32];
+    uint8_t b[32];
+    memset ( a, 0, sizeof ( a ) );
+    memset ( b, 0, sizeof ( b ) );
+    b[2 * 4 + 1] = 1;
+    b[3 * 4 + 3] = 1;
+    b[6 * 4] = 1;
+    st_MB_DIFF_VIEW_ROW rows[16];
+    uint32_t changed = 99;
+    uint32_t n = membrowser_diff_rows_changed_only ( a, 32, b, 32, 4, rows, 16, &changed );
+    TEST_ASSERT_EQUAL_UINT32 ( 3, changed );
+    /* [skryto 0-1] 2 3 [skryto 4-5] 6 [skryto 7] */
+    TEST_ASSERT_EQUAL_UINT32 ( 6, n );
+    TEST_ASSERT_EQUAL_UINT32 ( 0, rows[0].row );
+    TEST_ASSERT_EQUAL_UINT32 ( 2, rows[0].hidden );
+    TEST_ASSERT_EQUAL_UINT32 ( 2, rows[1].row );
+    TEST_ASSERT_EQUAL_UINT32 ( 0, rows[1].hidden );
+    TEST_ASSERT_EQUAL_UINT32 ( 3, rows[2].row );
+    TEST_ASSERT_EQUAL_UINT32 ( 0, rows[2].hidden );
+    TEST_ASSERT_EQUAL_UINT32 ( 4, rows[3].row );
+    TEST_ASSERT_EQUAL_UINT32 ( 2, rows[3].hidden );
+    TEST_ASSERT_EQUAL_UINT32 ( 6, rows[4].row );
+    TEST_ASSERT_EQUAL_UINT32 ( 0, rows[4].hidden );
+    TEST_ASSERT_EQUAL_UINT32 ( 7, rows[5].row );
+    TEST_ASSERT_EQUAL_UINT32 ( 1, rows[5].hidden );
+
+    /* stejné buffery: jen jeden oddělovač přes všechny řádky */
+    n = membrowser_diff_rows_changed_only ( a, 32, a, 32, 4, rows, 16, &changed );
+    TEST_ASSERT_EQUAL_UINT32 ( 0, changed );
+    TEST_ASSERT_EQUAL_UINT32 ( 1, n );
+    TEST_ASSERT_EQUAL_UINT32 ( 8, rows[0].hidden );
+
+    /* různá délka: řádky jen v A jsou změněné; neúplný poslední řádek se počítá */
+    n = membrowser_diff_rows_changed_only ( a, 30, a, 20, 4, rows, 16, &changed );
+    TEST_ASSERT_EQUAL_UINT32 ( 3, changed ); /* řádky 5 (bajty 20 až 23), 6 a 7 (neúplný) */
+    TEST_ASSERT_EQUAL_UINT32 ( 4, n );
+    TEST_ASSERT_EQUAL_UINT32 ( 5, rows[0].hidden );
+    TEST_ASSERT_EQUAL_UINT32 ( 5, rows[1].row );
+    TEST_ASSERT_EQUAL_UINT32 ( 7, rows[3].row );
+
+    /* malá kapacita: počet se vrací celý, zápis se zastaví */
+    n = membrowser_diff_rows_changed_only ( a, 32, b, 32, 4, rows, 2, NULL );
+    TEST_ASSERT_EQUAL_UINT32 ( 6, n );
+
+    /* prázdné zdroje */
+    n = membrowser_diff_rows_changed_only ( NULL, 0, NULL, 0, 16, rows, 16, &changed );
+    TEST_ASSERT_EQUAL_UINT32 ( 0, n );
+    TEST_ASSERT_EQUAL_UINT32 ( 0, changed );
+}
+
+
 int main(int argc, char **argv)
 {
     UNITY_BEGIN();
@@ -230,6 +325,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_is_changed_in_range);
     RUN_TEST(test_is_changed_tail);
     RUN_TEST(test_callback_early_terminate);
+    RUN_TEST(test_total_and_percent);
+    RUN_TEST(test_rows_changed_only);
 
     (void) argc; (void) argv;
     return UNITY_END();

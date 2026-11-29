@@ -11,7 +11,7 @@ debug raster effects (mid-frame palette/border changes přes port 0xF0
 / 0xCF) a re-simulaci HW state externím tooligem.
 
 iorqlog se ovládá z menu `Debugger Settings -> Trace Suite -> IORQ Log`
-analogicky jako cputrack (Off / Only With Debug Window / Always +
+analogicky jako cputrack (Off / With Window / Always +
 Save on Exit + Max size [MB] + Chunk [MB] + Set directory...). Basename
 (name) jen přes CLI / INI. Persistentní v ini sekci `[TRACE_IORQLOG]`.
 

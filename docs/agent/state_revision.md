@@ -161,7 +161,9 @@ Rules:
   recording. During playback, state-changing tools are refused as before
   (`emulator://docs/replay`).
 - **GUI.** The MCP Activity window shows a refused call as a row with
-  "rejected: state changed since it was read".
+  "rejected: state changed since it was read". The Pause button of that
+  window freezes only the display: the action is still recorded and
+  still written to the `action_log_path` file.
 
 Keys typed on the host keyboard into the emulator window (and the
 joystick on the numeric keypad) reach the machine at the next frame

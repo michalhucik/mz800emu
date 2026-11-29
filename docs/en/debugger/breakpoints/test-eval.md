@@ -1,6 +1,6 @@
-# Live Test Eval
+# Live test
 
-Live Test Eval is a UI helper in the Edit BP dialog that lets you
+Live test is a UI helper in the breakpoint editor that lets you
 evaluate any condition expression against the **current emu state**
 **without having to create and save a BP**. It is used to debug
 expressions before they are finally written into `condition` or
@@ -8,25 +8,25 @@ expressions before they are finally written into `condition` or
 
 ## UI
 
-The "Live Eval Test (optional)" section is the last block in the Edit
-BP panel, below the BP Options / Name / Trigger logic / Action on
-trigger sections.
+The `Live test` section is the last block of the `Trigger` tab in the
+breakpoint editor (`New Breakpoint` / `Edit Breakpoint #N`), below the
+rows of the chosen type.
 
 Components:
 
-- **Textbox** - full-width input for the expression.
-- **Button "Test Eval"** - 100 pt wide, right-aligned, on its own row
-  below the textbox.
-- **Result** - text below the button. Format `= <dec> (0x<hex>)` for
-  success, `ERR: <message>` for a syntax/eval error.
+- **Expression field** - with the placeholder `expression`, across the
+  width of the form. Enter in the field evaluates the expression.
+- **The `Test` button** - to the right of the field, on the same row.
+- **Result** - the row below the field. Format `= <dec>  (0x<hex>)` in
+  green for success, the error text in red for a syntax/eval error.
 
-The textbox is not tied to the condition or action field - it is an
-independent scratch buffer per Edit panel session. The value is not
+The field is not tied to the condition or action field - it is an
+independent scratch buffer per editor session. The value is not
 stored anywhere (not into the BP, not into persistence).
 
 ## Context population
 
-After pressing Test Eval the expression context is filled from the
+After pressing `Test` the expression context is filled from the
 live emu state:
 
 - **CPU registers** - the current contents of the Z80 CPU.
@@ -37,10 +37,10 @@ live emu state:
 
 Fields that depend on the BP hit context (Address / Value / IsRead /
 IsWrite / IsExec / IsPort) stay at 0 / false (= the caller usually
-fills them per-type via the enforcement layer, but Test Eval has no
+fills them per-type via the enforcement layer, but Live test has no
 hook context).
 
-### What Test Eval fills = works
+### What Live test fills = works
 
 - **CPU registers** - `A`, `B`, `C`, `D`, `E`, `H`, `L`, `BC`, `DE`,
   `HL`, `SP`, `PC`, `IX`, `IY`.
@@ -57,12 +57,12 @@ hook context).
   `s32`.
 - **`Cycle`, `Frame`, `Scanline`** - from GDG state.
 
-### What Test Eval does NOT fill = always 0 / false
+### What Live test does NOT fill = always 0 / false
 
 - **`Address`, `Value`** - without a BP hit context both are 0.
-  Expressions `Address` / `Value` always return 0 in Test Eval.
+  Expressions `Address` / `Value` always return 0 in Live test.
 - **`IsRead`, `IsWrite`, `IsExec`, `IsPort`** - all false. Expressions
-  like `IsWrite && Value == 0x42` are always false in Test Eval.
+  like `IsWrite && Value == 0x42` are always false in Live test.
 - **`self_id`** - explicitly -1, not the ID of any BP (not even the
   one being edited).
 
@@ -83,9 +83,9 @@ identifiers of one expression come from the same moment:
   for "right now A is 0x42", not for precise debugging.
 
 If the emulator does not answer within one second, the result is
-`ERR: The emulator did not respond in time.`
+`The emulator did not respond in time.`
 
-Recommendation: use Test Eval **while the debugger is paused** (=
+Recommendation: use Live test **while the debugger is paused** (=
 classic workflow before pressing Run).
 
 ## Debugging examples
@@ -163,7 +163,7 @@ Tests a threshold. A non-existent name -> 0 (= no error). Detail in
 
 ## What CANNOT be tested
 
-These expressions are **syntactically valid** in Test Eval but do not
+These expressions are **syntactically valid** in Live test but do not
 give a meaningful result:
 
 - **`Address`, `Value`** - always 0 (= no BP hit ctx).
@@ -171,7 +171,7 @@ give a meaningful result:
 - **`Cycle`** - returns GDG pixel ticks (= not pure Z80 T-state).
   For per-frame relative timing it is OK.
 - **Side-effect memory read** `[addr]!` - parsed, but the `!` flag is
-  ignored in Test Eval (= always a regular memory read without
+  ignored in Live test (= always a regular memory read without
   side-effect: MEM_R breakpoints on the address do not fire, see
   `expression-syntax.md`).
 - **Side-effect port read** `port[N]!` - ditto: read as the probe
@@ -186,9 +186,9 @@ observe its fire (= action `log "%X", Value`).
 ## Related documents
 
 - `expression-syntax.md` - complete grammar of condition expressions
-  (= what can be tested in Test Eval)
-- `action-dsl.md` - action DSL syntax (= Test Eval evaluates **only**
+  (= what can be tested in Live test)
+- `action-dsl.md` - action DSL syntax (= Live test evaluates **only**
   the expression, not the action; there is no analog for the action)
 - `types.md` - per-type context (= what BP enforce fills, in contrast
-  to Test Eval)
+  to Live test)
 - `README.md` - subsystem overview

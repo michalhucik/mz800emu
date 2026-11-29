@@ -21,29 +21,29 @@ Manual resize is disabled - the window adapts to the content (the
 table layout has fixed columns).
 
 ```
-+----------- CPU Registers ----------+
-| F: [s][z][5][h][3][P][n][c]        |
-|                                    |
-| > AF  : 0604    > AF' : 0000       |
-| > HL  : E001    > HL' : 0000       |
-| > DE  : 0005    > DE' : 0000       |
-| > BC  : 0DFF    > BC' : 0000       |
-| > PC  : E6C4    > IX  : CEE9       |
-| > SP  : 10E4    > IY  : 0000       |
-| > R   : 6F      > I   : 00         |
-|   IFF1: ON        IM  : [1 v]      |
-|   IFF2: ON                         |
-|                                    |
-| VECA: FE34    ISRA: 1234           |   (MZ-800 / MZ-1500 only)
-| VECB: FE36    ISRB: 5678           |
-+------------------------------------+
-| v Cycles & raster                  |
-| Frame: 534  Line: 0  Col: 12       |
-|                                    |
-| Frame cyc : 0                      |
-| Total cyc : 37853340               |
-| User cyc  : 37853340  [Set0]       |
-+------------------------------------+
++--------------- CPU Registers ----------------+
+| F: [s][z][5][h][3][P][n][c]                  |
+|                                              |
+| > AF  : 0604    > AF' : 0000                 |
+| > HL  : E001    > HL' : 0000                 |
+| > DE  : 0005    > DE' : 0000                 |
+| > BC  : 0DFF    > BC' : 0000                 |
+| > PC  : E6C4    > IX  : CEE9                 |
+| > SP  : 10E4    > IY  : 0000                 |
+| > R   : 6F      > I   : 00                   |
+|   IFF1: ON        IM  : [1 v]                |
+|   IFF2: ON                                   |
+|                                              |
+| VECA: FE34    ISRA: 1234                     |   (MZ-800 / MZ-1500 only)
+| VECB: FE36    ISRB: 5678                     |
++----------------------------------------------+
+| v Cycles & raster                            |
+| Frame:       534   Line:     0   Col:    12  |
+|                                              |
+| Frame cyc :          0                       |
+| Total cyc :   37853340                       |
+| User cyc  :   37853340  [Set0]               |
++----------------------------------------------+
 ```
 
 ### Flag breakdown F
@@ -51,8 +51,8 @@ table layout has fixed columns).
 The row above the register table shows the 8 bits of register F:
 **S Z 5 H 3 P N C** (bit 7..0).
 
-- Large golden symbol = bit set (1)
-- Small grey symbol = bit cleared (0)
+- Bright large symbol on a filled button = bit set (1)
+- Greyed small symbol without a fill = bit cleared (0)
 - Hover shows a tooltip explaining the flag
 
 In paused mode, clicking a bit toggles the corresponding bit in the F
@@ -108,15 +108,16 @@ A `>` button precedes each 16-bit register pair.
   emulation - navigation works even during execution.
 - **Right click** = popup with the following options:
   - Focus in Disassembly (main) / Focus in Disassembly #2..#5
-  - Toggle format (cycle hex -> dec -> bin)
-  - Add to Watch $<name> = $<hex>
-  - Add breakpoint at <reg> ($<hex>)
+  - Add to Watch $<name> = 0x<hex> (`$` is the Watch variable notation)
+  - Add breakpoint at <reg> (0x<hex>)
   - Copy hex / Copy dec / Copy bin
 
 For the 8-bit virtual registers I and R (= not 16-bit addresses) the
-popup only offers Copy hex / dec / bin and Toggle format. Focus, Watch
-and Add breakpoint are not shown (they do not make sense for an 8-bit
-value).
+popup only offers Copy hex / dec / bin. Focus, Watch and Add breakpoint
+are not shown (they do not make sense for an 8-bit value).
+
+The register value itself has no right-click menu; only the `>` button
+opens it.
 
 ### Add to Watch limitation
 
@@ -135,49 +136,24 @@ Click on a register value:
 
 Keys in edit mode:
 
-- **Enter** - parse the value according to the current format, validate
-  the range, write the value. On invalid input, the edit mode stays
-  open (no modal dialog) - the user can correct it.
+- **Enter** - reads the hex value, validates the range and writes it.
+  On invalid input, the edit mode stays open (no modal dialog) - the
+  user can correct it.
 - **Esc** - cancel without changes.
-- **Tab** - apply + jump to the next register in order:
-  AF, BC, DE, HL, IX, IY, SP, PC, AF', BC', DE', HL', R, I.
-- **Click outside the InputText** - cancel.
+- **Tab** and **a click outside the InputText** - the field loses focus
+  and the edit is cancelled without changes.
 
 If the emulator transitions to the running state while an edit is open
 (Play / step / breakpoint resume), the edit is automatically cancelled.
 
-### Per-register format
+### Value notation
 
-Cycle via the **Toggle format (cur -> next)** item in the RMB popup
-over the `>` button. Formats:
+Register values are hex in uppercase without a prefix (`042A`, for R and
+I `2A`). In tooltips and in the menu of the `>` button the values have
+the `0x` prefix.
 
-- **HEX** (default): 4 characters in uppercase, no prefix (`042A`).
-- **DEC**: unsigned 0..65535.
-- **BIN**: 16-bit split by a space into two 8-bit groups
-  (`00000100 00101010`).
-
-The format is session-only - it does not persist; on emulator restart
-it reverts to HEX. The value column width is fixed (5 monospace
-glyphs), so switching formats does not cause layout jitter.
-
-### Parser - tolerance and range
-
-Accepted input:
-
-- HEX prefix `0x` / `$` (optional), characters `0-9` `a-f` `A-F`
-- DEC sign `+` / `-`, characters `0-9`
-- BIN prefix `0b` (optional), characters `0` `1`
-- Whitespace, underscore and `_` separators inside the number
-
-Range:
-
-- 16-bit unsigned: 0..65535
-- 16-bit signed: -32768..32767 (signed DEC, converted to two's
-  complement)
-- 8-bit unsigned: 0..255 (R, I)
-
-On overflow or invalid character, parsing returns false and the edit
-stays open.
+The editor accepts hex digits only (`0-9`, `a-f`, `A-F`), at most four,
+two for the registers R and I. On invalid input the editor stays open.
 
 ### Editing IFF1 / IFF2 / IM
 
@@ -187,12 +163,16 @@ stays open.
 - **IM** is a combo with items `0`, `1`, `2`. Changing the value
   silently pauses + writes the new mode.
 
-## Change highlighting (golden fade)
+## Change highlighting
 
-After each refresh tick the values are compared against the previous
-ones. A changed register lights up golden for 1.5 s and linearly fades
-back to default. The 8-bit virtual registers (I, R) do not have this
-fade.
+A register value that changed after at least half a second of quiet is
+amber for half a second (the same rule as in the chip state windows).
+A value that changes more often (a running program) stays without
+highlighting after the first blink. This applies to all values of the
+table including R, I and the VEC / ISR rows. After the window is opened
+the half second of quiet counts from that moment (what happened before
+is unknown), so a running program does not make the values blink and a
+value that changes within the first half second is not highlighted.
 
 ## Cycles & raster section
 
@@ -200,9 +180,12 @@ A default-collapsed section below the register table. Power user
 information, collapsed by default (= saves refresh round-trips to the
 emu thread).
 
-First row: raster position (`Frame: NNN  Line: NNN  Col: NNN`).
+First row: raster position, three separate items Frame, Line and Col.
 
-Below it a counter table:
+Below it a counter table. Every number has a field as wide as its
+largest value (10 digits for Frame and the counters, 5 digits for Line
+and Col) and is right-aligned in a fixed-width font, so the items and
+the Set0 button do not move when the values change.
 
 | Column | Meaning |
 |--------|---------|
@@ -235,7 +218,7 @@ The configuration file `imgui.ini` keeps the window position. The
 visibility flag (open / closed) is session-only - the default state at
 startup is closed.
 
-The per-register format, edit history and fade timer are session-only.
+The edit history and the change highlighting memory are session-only.
 
 ## Keyboard shortcuts (summary)
 
@@ -244,7 +227,8 @@ The per-register format, edit history and fade timer are session-only.
 | Alt+R | Toggle CPU window visibility |
 | Enter | Apply value edit |
 | Esc | Cancel edit |
-| Tab | Apply + jump to next register |
+| Tab | Leaves the editor, the edit is cancelled |
+| Esc (outside the editor) | Closes the window |
 
 ## Related documentation
 

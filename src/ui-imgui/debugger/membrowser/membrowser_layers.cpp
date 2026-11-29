@@ -25,6 +25,11 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -305,20 +310,96 @@ extern "C" uint32_t membrowser_layers_compute_byte_bg (
 }
 
 
-extern "C" void membrowser_layers_render_toolbar_toggle ( st_MEMBROWSER_STATE *st )
+/* ============================================================================
+ *  Panel vrstev (krok 11c)
+ * ============================================================================
+ */
+
+/** @brief Strana vzorku barvy vrstvy v logických px. */
+#define LAYER_SWATCH 12.0f
+/** @brief Chladný konec přechodu vrstvy Heatmap (málo přístupů), stejný vzorec jako membrowser_layers_compute_byte_bg(). */
+#define LAYER_HEAT_COOL IM_COL32 ( 50, 160, 210, 255 )
+/** @brief Horký konec přechodu vrstvy Heatmap (nejvíc přístupů). */
+#define LAYER_HEAT_HOT IM_COL32 ( 230, 80, 30, 255 )
+
+
+/**
+ * @brief Nadpis skupiny panelu vrstev: verzálky, UI_FONT_SMALL, vedlejší barva.
+ * @param caption Přeložený nadpis.
+ * @pre Uvnitř panelu vrstev.
+ */
+static void layers_caption ( const char *caption )
 {
-    if ( !st ) return;
-    const char *label = st->layers_panel_open
-        ? _L ( "Layers \xE2\x96\xBC###mb_layers_toggle" )   /* "Layers ▼" */
-        : _L ( "Layers \xE2\x96\xB6###mb_layers_toggle" );  /* "Layers ▶" */
-    if ( ImGui::Button ( label ) ) {
-        st->layers_panel_open = !st->layers_panel_open;
-        membrowser_state_save_to_persisted ( st );
+    char upper[128];
+    ui_text_upper ( upper, sizeof ( upper ), caption );
+    ImGui::PushFont ( NULL, UI_FONT_SMALL );
+    ImGui::PushStyleColor ( ImGuiCol_Text, ui_col ( UI_COL_TEXT_SECONDARY ) );
+    ImGui::TextUnformatted ( upper );
+    ImGui::PopStyleColor ( );
+    ImGui::PopFont ( );
+}
+
+
+/**
+ * @brief Malý text panelu vrstev (UI_FONT_SMALL, vedlejší barva).
+ * @param text Text.
+ * @pre Uvnitř panelu vrstev.
+ */
+static void layers_note ( const char *text )
+{
+    ImGui::PushFont ( NULL, UI_FONT_SMALL );
+    ImGui::PushStyleColor ( ImGuiCol_Text, ui_col ( UI_COL_TEXT_SECONDARY ) );
+    ImGui::TextUnformatted ( text );
+    ImGui::PopStyleColor ( );
+    ImGui::PopFont ( );
+}
+
+
+/**
+ * @brief Vzorek barvy vrstvy před zaškrtávátkem (legenda: jakou barvou vrstva bajty podbarví).
+ *
+ * Čtverec barvy vrstvy bez průhlednosti, svisle na středu výšky prvku
+ * (UI_CONTROL_H). Za vzorkem se zaškrtávátko klade přes ImGui::SameLine().
+ *
+ * @param col Barva vrstvy; 0 = přechod vrstvy Heatmap (chladná -> horká); 1 = bez barvy (jen místo).
+ * @pre Uvnitř panelu vrstev.
+ * @post Kurzor je za vzorkem na stejném řádku.
+ */
+static void layer_swatch ( ImU32 col )
+{
+    const float h = ui_px ( UI_CONTROL_H );
+    const float d = floorf ( ui_px ( LAYER_SWATCH ) );
+    const ImVec2 p = ImGui::GetCursorScreenPos ( );
+    const ImVec2 a ( p.x, floorf ( p.y + ( h - d ) * 0.5f ) );
+    const ImVec2 b ( a.x + d, a.y + d );
+    ImDrawList *dl = ImGui::GetWindowDrawList ( );
+    if ( col == 0 ) {
+        dl->AddRectFilledMultiColor ( a, b, LAYER_HEAT_COOL, LAYER_HEAT_HOT, LAYER_HEAT_HOT, LAYER_HEAT_COOL );
+    } else if ( col != 1 ) {
+        dl->AddRectFilled ( a, b, col | IM_COL32_A_MASK );
     }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Toggle Layers side panel "
-                                      "(color overlays, snapshot, freeze)" ) );
-    }
+    ImGui::Dummy ( ImVec2 ( d, h ) );
+    ImGui::SameLine ( 0.0f, ui_px ( UI_ROW_GAP ) );
+}
+
+
+/**
+ * @brief Řádek vrstvy: vzorek barvy, zaškrtávátko s popiskem a bublina.
+ * @param col     Barva vrstvy (viz layer_swatch()).
+ * @param label   Popisek (tvar z _L()).
+ * @param value   Stav vrstvy.
+ * @param tip     Přeložená bublina.
+ * @param mark    Značka ui_test_mark(); NULL = bez značky.
+ * @return true = uživatel stav změnil.
+ * @pre Uvnitř panelu vrstev.
+ */
+static bool layer_row ( ImU32 col, const char *label, bool *value, const char *tip, const char *mark )
+{
+    layer_swatch ( col );
+    const bool changed = ui_checkbox ( label, value );
+    if ( mark ) ui_test_mark ( mark );
+    ui_tooltip ( tip );
+    return changed;
 }
 
 
@@ -326,202 +407,101 @@ extern "C" void membrowser_layers_render_panel ( st_MEMBROWSER_STATE *st,
                                                   int current_region_id )
 {
     if ( !st || !st->layers_panel_open ) return;
-
-    ImGui::TextUnformatted ( _( "Layers" ) );
-    ImGui::Separator ( );
-
-    /* Status badge - MH/CDL recording stav. Zelená "Recording" pokud aktivní,
-     * oranžová "Recording OFF" pokud ne. Hint user kde to zapnout. */
-    bool mh_active = layers_mhmap_recording_active ( );
-    if ( mh_active ) {
-        ImGui::TextColored ( ImVec4 ( 0.30f, 0.85f, 0.30f, 1.0f ),
-                             "%s", _( "* MH/CDL recording ON" ) );
-    } else {
-        ImGui::TextColored ( ImVec4 ( 1.00f, 0.60f, 0.20f, 1.0f ),
-                             "%s", _( "o MH/CDL recording OFF" ) );
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::BeginTooltip ( );
-        ImGui::PushTextWrapPos ( ImGui::GetFontSize ( ) * 28.0f );
-        ImGui::TextUnformatted ( _( "Memory Heatmap / CDL recording state. "
-                                     "Enable in Memory Heatmap window "
-                                     "(Debugger -> Memory Heatmap). "
-                                     "Without recording, CDL X/R/W and Heatmap "
-                                     "layers stay invisible." ) );
-        ImGui::PopTextWrapPos ( );
-        ImGui::EndTooltip ( );
-    }
-    ImGui::Separator ( );
-
+    ui_layout_push ( );
+    /* řádky vrstev těsněji pod sebou (výška prvku zůstává UI_CONTROL_H) */
+    ImGui::PushStyleVar ( ImGuiStyleVar_ItemSpacing, ImVec2 ( ui_px ( UI_ROW_GAP ), ui_px ( UI_ROW_GAP * 0.25f ) ) );
     bool changed = false;
+    const char *needs_rec = _( "Requires MH/CDL recording active (enable in Memory Heatmap window)." );
+    char tip[512];
 
-    if ( ImGui::Checkbox ( _L ( "CDL Code (X)###mb_layer_cdl_x" ),
-                            &st->layer_cdl_x ) ) changed = true;
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::BeginTooltip ( );
-        ImGui::PushTextWrapPos ( ImGui::GetFontSize ( ) * 28.0f );
-        ImGui::TextUnformatted ( _( "Highlight bytes executed as instructions" ) );
-        ImGui::Spacing ( );
-        ImGui::TextUnformatted ( _( "Requires MH/CDL recording active "
-                                    "(enable in Memory Heatmap window)." ) );
-        ImGui::PopTextWrapPos ( );
-        ImGui::EndTooltip ( );
-    }
+    layers_caption ( _( "Layers" ) );
+    /* stav záznamu přístupů: bez něj vrstvy CDL a Heatmap nic neukážou */
+    ImGui::AlignTextToFramePadding ( );
+    ui_led ( TEST_DEBUGGER_MHMAP_ACTIVE ? UI_STATUS_OK : UI_STATUS_IDLE );
+    ImGui::SameLine ( 0.0f, ui_px ( UI_ROW_GAP ) );
+    ImGui::TextUnformatted ( TEST_DEBUGGER_MHMAP_ACTIVE ? _( "Recording" ) : _( "Not recording" ) );
+    ui_tooltip ( _( "Memory Heatmap / CDL recording state. Enable in Memory Heatmap window (Debugger -> Memory Heatmap). "
+                    "Without recording, CDL X/R/W and Heatmap layers stay invisible." ) );
+    ui_test_mark ( "mb.layers_rec" );
 
-    if ( ImGui::Checkbox ( _L ( "CDL Data Read (R)###mb_layer_cdl_r" ),
-                            &st->layer_cdl_r ) ) changed = true;
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::BeginTooltip ( );
-        ImGui::PushTextWrapPos ( ImGui::GetFontSize ( ) * 28.0f );
-        ImGui::TextUnformatted ( _( "Highlight bytes read as data" ) );
-        ImGui::Spacing ( );
-        ImGui::TextUnformatted ( _( "Requires MH/CDL recording active "
-                                    "(enable in Memory Heatmap window)." ) );
-        ImGui::PopTextWrapPos ( );
-        ImGui::EndTooltip ( );
-    }
+    std::snprintf ( tip, sizeof ( tip ), "%s\n%s", _( "Highlight bytes executed as instructions" ), needs_rec );
+    changed |= layer_row ( c_bg_cdl_x, _L ( "Code (X)##mb_layer_cdl_x" ), &st->layer_cdl_x, tip, "mb.layer_x" );
+    std::snprintf ( tip, sizeof ( tip ), "%s\n%s", _( "Highlight bytes read as data" ), needs_rec );
+    changed |= layer_row ( c_bg_cdl_r, _L ( "Data read (R)##mb_layer_cdl_r" ), &st->layer_cdl_r, tip, NULL );
+    std::snprintf ( tip, sizeof ( tip ), "%s\n%s", _( "Highlight bytes written by CPU" ), needs_rec );
+    changed |= layer_row ( c_bg_cdl_w, _L ( "Data write (W)##mb_layer_cdl_w" ), &st->layer_cdl_w, tip, NULL );
+    std::snprintf ( tip, sizeof ( tip ), "%s\n%s", _( "Color by access count (cool -> hot)" ), needs_rec );
+    changed |= layer_row ( 0, _L ( "Heatmap##mb_layer_heatmap" ), &st->layer_heatmap, tip, NULL );
+    changed |= layer_row ( c_bg_snapshot_delta, _L ( "Snapshot changes##mb_layer_delta" ), &st->layer_snapshot_delta,
+                           _( "Highlight bytes changed since snapshot" ), NULL );
+    changed |= layer_row ( 1, _L ( "Symbols##mb_layer_symbols" ), &st->layer_symbols,
+                           _( "Show symbol labels in ASCII column (Logical region only)" ), NULL );
 
-    if ( ImGui::Checkbox ( _L ( "CDL Data Write (W)###mb_layer_cdl_w" ),
-                            &st->layer_cdl_w ) ) changed = true;
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::BeginTooltip ( );
-        ImGui::PushTextWrapPos ( ImGui::GetFontSize ( ) * 28.0f );
-        ImGui::TextUnformatted ( _( "Highlight bytes written by CPU" ) );
-        ImGui::Spacing ( );
-        ImGui::TextUnformatted ( _( "Requires MH/CDL recording active "
-                                    "(enable in Memory Heatmap window)." ) );
-        ImGui::PopTextWrapPos ( );
-        ImGui::EndTooltip ( );
-    }
-
-    if ( ImGui::Checkbox ( _L ( "Heatmap###mb_layer_heatmap" ),
-                            &st->layer_heatmap ) ) changed = true;
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::BeginTooltip ( );
-        ImGui::PushTextWrapPos ( ImGui::GetFontSize ( ) * 28.0f );
-        ImGui::TextUnformatted ( _( "Color by access count (cool -> hot)" ) );
-        ImGui::Spacing ( );
-        ImGui::TextUnformatted ( _( "Requires MH/CDL recording active "
-                                    "(enable in Memory Heatmap window)." ) );
-        ImGui::PopTextWrapPos ( );
-        ImGui::EndTooltip ( );
-    }
-
-    ImGui::Separator ( );
-
-    if ( ImGui::Checkbox ( _L ( "Snapshot \xCE\x94###mb_layer_delta" ),    /* "Snapshot Δ" */
-                            &st->layer_snapshot_delta ) ) changed = true;
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Highlight bytes changed since snapshot" ) );
-    }
-
-    /* Snapshot tlačítka. */
-    bool has_snap = membrowser_snapshot_has ( current_region_id );
-    bool snap_dis = ( current_region_id < 0 );
-    if ( snap_dis ) ImGui::BeginDisabled ( );
-    if ( ImGui::Button ( _L ( "Snapshot Now###mb_snap_take" ) ) ) {
-        membrowser_snapshot_take ( current_region_id );
-    }
-    if ( snap_dis ) ImGui::EndDisabled ( );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Capture current region content as snapshot baseline" ) );
-    }
-
-    ImGui::SameLine ( );
-    bool reset_dis = !has_snap;
-    if ( reset_dis ) ImGui::BeginDisabled ( );
-    if ( ImGui::Button ( _L ( "Reset###mb_snap_reset" ) ) ) {
-        membrowser_snapshot_reset ( current_region_id );
-    }
-    if ( reset_dis ) ImGui::EndDisabled ( );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Discard snapshot for current region" ) );
-    }
-
+    ui_gap ( UI_GROUP_GAP );
+    layers_caption ( _( "Snapshot" ) );
+    const bool has_snap = membrowser_snapshot_has ( current_region_id );
+    char info[64];
     if ( has_snap ) {
-        uint32_t sz = membrowser_snapshot_size ( current_region_id );
-        ImGui::TextDisabled ( _( "Snapshot: %u B" ), ( unsigned ) sz );
+        std::snprintf ( info, sizeof ( info ), _( "Snapshot: %u B" ), ( unsigned ) membrowser_snapshot_size ( current_region_id ) );
+        layers_note ( info );
     } else {
-        ImGui::TextDisabled ( "%s", _( "No snapshot" ) );
+        layers_note ( _( "No snapshot" ) );
     }
+    ImGui::BeginDisabled ( current_region_id < 0 );
+    if ( ui_button ( _L ( "Take Snapshot##mb_snap_take" ), UI_BUTTON_DEFAULT ) ) membrowser_snapshot_take ( current_region_id );
+    ImGui::EndDisabled ( );
+    ui_test_mark ( "mb.snap_take" );
+    ui_tooltip ( _( "Capture current region content as snapshot baseline" ) );
+    ImGui::SameLine ( 0.0f, ui_px ( UI_ROW_GAP ) );
+    ImGui::BeginDisabled ( !has_snap );
+    if ( ui_button ( _L ( "Clear##mb_snap_reset" ), UI_BUTTON_DEFAULT ) ) membrowser_snapshot_reset ( current_region_id );
+    ImGui::EndDisabled ( );
+    ui_test_mark ( "mb.snap_clear" );
+    ui_tooltip ( _( "Discard snapshot for current region" ) );
 
-    ImGui::Separator ( );
+    ui_gap ( UI_GROUP_GAP );
+    layers_caption ( _( "Frozen Bytes" ) );
+    changed |= layer_row ( c_bg_frozen, _L ( "Show frozen bytes##mb_layer_frozen" ), &st->layer_frozen,
+                           _( "Highlight frozen bytes (cheat engine style)" ), NULL );
+    std::snprintf ( info, sizeof ( info ), _( "Frozen: %u" ), ( unsigned ) freeze_count ( ) );
+    layers_note ( info );
 
-    if ( ImGui::Checkbox ( _L ( "Frozen Bytes###mb_layer_frozen" ),
-                            &st->layer_frozen ) ) changed = true;
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Highlight frozen bytes (cheat engine style)" ) );
-    }
-    ImGui::TextDisabled ( _( "Frozen: %u" ), ( unsigned ) freeze_count ( ) );
-
-    ImGui::Separator ( );
-
-    if ( ImGui::Checkbox ( _L ( "Symbols###mb_layer_symbols" ),
-                            &st->layer_symbols ) ) changed = true;
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Show symbol labels in ASCII column "
-                                      "(Logical region only)" ) );
-    }
-
-    if ( changed ) {
-        membrowser_state_save_to_persisted ( st );
-    }
+    ImGui::PopStyleVar ( );
+    ui_layout_pop ( );
+    if ( changed ) membrowser_state_save_to_persisted ( st );
 }
 
 
 extern "C" int membrowser_layers_compute_optimal_panel_width ( void )
 {
-    /* Auto-compute optimal width = max(CalcTextSize(label)) přes všechny
-     * vykreslované labely + reservation pro checkbox glyph, scrollbar
-     * a border padding. Hodnoty se musí počítat za běhu kvůli lokalizaci
-     * - delší jazyky (CZ/DE) potřebují širší panel.
-     *
-     * Vykreslované texty:
-     *   - sekce header _("Layers")
-     *   - 7 checkbox labels (CDL X/R/W, Heatmap, Snapshot Δ, Frozen, Symbols)
-     *   - 2 tlačítka (Snapshot Now, Reset)
-     *   - 2 info řádky (Snapshot: %u B, Frozen: %u)
-     *
-     * Reservation:
-     *   - Checkbox: ~20 px glyph + 4 px gap (ItemSpacing.x default)
-     *   - Border padding: 2 * WindowPadding.x (~8 px each)
-     *   - Scrollbar reserve: 14 px (pro případ že obsah překročí výšku)
-     *   - Bezpečnostní buffer: 8 px
-     * Suma reservation ~ 60 px. */
+    /* Šířka z nejdelšího textu panelu (přeložené texty jsou v jiných jazycích
+     * delší) a místa pro vzorek, zaškrtávátko a okraje; výsledek v logických px. */
     static const char *labels[] = {
-        N_( "Layers" ),
-        N_( "CDL Code (X)" ),
-        N_( "CDL Data Read (R)" ),
-        N_( "CDL Data Write (W)" ),
+        N_( "Code (X)" ),
+        N_( "Data read (R)" ),
+        N_( "Data write (W)" ),
         N_( "Heatmap" ),
-        N_( "Snapshot \xCE\x94" ),       /* "Snapshot Δ" */
-        N_( "Snapshot Now" ),
-        N_( "Reset" ),
-        N_( "Frozen Bytes" ),
+        N_( "Snapshot changes" ),
         N_( "Symbols" ),
-        /* Format strings - aproximace expanded šířky po sprintf. */
-        N_( "Snapshot: 16777216 B" ),
-        N_( "Frozen: 99999" ),
-        N_( "No snapshot" ),
+        N_( "Show frozen bytes" ),
+        N_( "Not recording" ),
     };
-
     float max_w = 0.0f;
-    int n = ( int ) ( sizeof ( labels ) / sizeof ( labels[0] ) );
-    for ( int i = 0; i < n; i++ ) {
-        /* N_() je jen marker; pro CalcTextSize potřebujeme reálný překlad
-         * skrz _() = gettext(). */
-        const char *txt = _( labels[i] );
-        float w = ImGui::CalcTextSize ( txt ).x;
+    for ( size_t i = 0; i < sizeof ( labels ) / sizeof ( labels[0] ); i++ ) {
+        const float w = ImGui::CalcTextSize ( _( labels[i] ) ).x;
         if ( w > max_w ) max_w = w;
     }
-
-    /* Reservation pro checkbox + border + safety. */
-    const float reservation = 60.0f;
-    int width = ( int ) ( max_w + reservation );
-
-    /* Clamp na povolený rozsah 200..600 px. */
-    if ( width < 200 ) width = 200;
-    if ( width > 600 ) width = 600;
+    /* dvě tlačítka snímku vedle sebe */
+    const float buttons = ui_button_icon_fit_width ( _( "Take Snapshot" ), NULL ) + ui_button_icon_fit_width ( _( "Clear" ), NULL )
+                          + ui_px ( UI_ROW_GAP );
+    float need = max_w + ui_px ( LAYER_SWATCH ) + ui_px ( UI_CHECKBOX_SIZE ) + 2.0f * ui_px ( UI_ROW_GAP );
+    if ( buttons > need ) need = buttons;
+    /* okraje panelu a svislý posuvník */
+    need += 2.0f * ImGui::GetStyle ( ).WindowPadding.x + ImGui::GetStyle ( ).ScrollbarSize;
+    const float scale = ( ui_scale_get ( ) > 0.0f ) ? ui_scale_get ( ) : 1.0f;
+    int width = ( int ) ceilf ( need / scale );
+    if ( width < MB_LAYERS_PANEL_MIN_W ) width = MB_LAYERS_PANEL_MIN_W;
+    if ( width > MB_LAYERS_PANEL_MAX_W ) width = MB_LAYERS_PANEL_MAX_W;
     return width;
 }
 

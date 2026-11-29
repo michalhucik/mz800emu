@@ -76,7 +76,7 @@ void imgui_screenshot_series_poll(void);
  * @brief Dialog nastavení screenshotu (zobrazí se při g_gui->showScreenshotSetupWindow).
  *
  * Edituje kopii nastavení, OK ji zapíše do g_screenshot_settings (uloží se
- * do INI při ukončení emulátoru), Cancel ji zahodí.
+ * do INI při ukončení emulátoru; i klávesou Enter), Cancel, Esc a křížek ji zahodí.
  */
 void imgui_screenshot_setup_dialog(void);
 

@@ -46,9 +46,14 @@ extern "C" {
  */
 #define MEMBROWSER_WRITE_TIMEOUT_MS 1000
 
-/* Buffer region snapshotu (dbgapi_regions_enumerate_dup), refresh ho nahradí. */
+/* Poslední výčet regionů (dbgapi_regions_enumerate_dup), refresh ho nahradí.
+ * Čte ho jen tento modul (backend: velikost a druh regionu podle ID);
+ * snapshoty instancí mají vlastní kopie (V170: dřív ukazovaly všechny sem
+ * a refresh jedné instance uvolnil pole, které četly ostatní). */
 static st_REGION_DESC *s_regions_buf = NULL;  /* g_free, nahrazuje ho refresh */
 static int s_regions_count = 0;
+/* Pořadí posledního výčtu; snapshot z téhož výčtu má stejnou generation. */
+static uint64_t s_regions_generation = 0;
 
 
 /* ===========================================================================
@@ -64,7 +69,9 @@ static int s_regions_count = 0;
  *  random access hraje cache do karet.
  *
  *  LRU: monotonní access counter, eviction = lowest counter.
- *  Invalidate granularity: full flush (jednoduché, dost rychlé pro velikost).
+ *  Invalidate granularity: full flush (jednoduché, dost rychlé pro velikost),
+ *  při každém membrowser_io_refresh_regions (V182): cache šetří čtení po
+ *  řádcích v rámci snímku, mezi snímky se data čtou znovu.
  * ========================================================================= */
 
 #define MB_CACHE_PAGE_SIZE   (16 * 1024)   /**< 16 KB - chunky alignment. */
@@ -247,12 +254,6 @@ extern "C" int membrowser_io_refresh_regions ( st_MEMBROWSER_REGION_SNAPSHOT *ou
 {
     if ( !out ) return 0;
 
-    /* Snapshot fingerprint - levný hash (count + size + connected flagy)
-     * detekuje strukturální změnu mapování regionů (= banking změnilo
-     * region_id přiřazení). Při změně flush cache. Per-frame stejný
-     * snapshot → no-op, cache zůstává. */
-    static uint32_t s_last_fingerprint = 0;
-
     int n = 0;
     st_REGION_DESC *fresh = dbgapi_regions_enumerate_dup ( &n );
     g_free ( s_regions_buf );
@@ -260,21 +261,51 @@ extern "C" int membrowser_io_refresh_regions ( st_MEMBROWSER_REGION_SNAPSHOT *ou
     if ( !s_regions_buf ) n = 0;
     s_regions_count = n;
 
-    uint32_t fp = ( uint32_t ) n;
-    for ( int i = 0; i < n; i++ ) {
-        fp = fp * 31u + ( uint32_t ) s_regions_buf[i].size;
-        fp = fp * 31u + ( s_regions_buf[i].connected ? 1u : 0u );
-        fp = fp * 31u + ( uint32_t ) s_regions_buf[i].kind;
-        fp = fp * 31u + ( uint32_t ) s_regions_buf[i].sub_id;
-    }
-    if ( fp != s_last_fingerprint ) {
-        membrowser_io_cache_invalidate_all ( );
-        s_last_fingerprint = fp;
-    }
+    /* Stránková cache platí jen do dalšího obnovení (= jeden snímek okna).
+     * Do regionu mohl mezitím zapsat emulovaný program, načtený snapshot
+     * nebo MCP, a to cache nepozná (V182: dřív ji zneplatnil jen vlastní
+     * zápis, změna kódování nebo změna struktury seznamu regionů, takže
+     * náhled Ramdisku ukazoval stará data). V rámci snímku cache dál
+     * šetří čtení po řádcích: jedno čtení na stránku 16 KB. */
+    membrowser_io_cache_invalidate_all ( );
 
-    out->count = n;
-    out->items = s_regions_buf;
-    return n;
+    s_regions_generation++;
+
+    /* Vlastní kopie pro snapshot volajícího; předchozí kopie téhož
+     * snapshotu se uvolní, kopie jiných snapshotů zůstávají. */
+    g_free ( out->items );
+    out->items = ( n > 0 )
+                     ? ( st_REGION_DESC * ) g_memdup2 ( s_regions_buf, ( gsize ) n * sizeof ( st_REGION_DESC ) )
+                     : NULL;
+    out->count = out->items ? n : 0;
+    out->generation = s_regions_generation;
+    return out->count;
+}
+
+
+extern "C" void membrowser_io_snapshot_release ( st_MEMBROWSER_REGION_SNAPSHOT *snap )
+{
+    if ( !snap ) return;
+    g_free ( snap->items );
+    snap->items = NULL;
+    snap->count = 0;
+    snap->generation = 0;
+}
+
+
+extern "C" bool membrowser_io_snapshot_is_current ( const st_MEMBROWSER_REGION_SNAPSHOT *snap )
+{
+    /* Snapshot má vlastní kopii, takže se dá číst vždy; tady jde jen o to,
+     * zda jeho ID odpovídají poslednímu výčtu, podle kterého čte backend. */
+    return snap && snap->items && snap->generation == s_regions_generation;
+}
+
+
+extern "C" bool membrowser_io_snapshot_revalidate ( st_MEMBROWSER_REGION_SNAPSHOT *snap )
+{
+    if ( membrowser_io_snapshot_is_current ( snap ) ) return false;
+    membrowser_io_refresh_regions ( snap );
+    return true;
 }
 
 

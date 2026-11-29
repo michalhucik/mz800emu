@@ -45,6 +45,8 @@
 #include <string.h>
 #include <time.h>
 
+#include <glib/gstdio.h> /* g_fopen(): cesta v UTF-8 nezávisle na locale CRT */
+
 #include "printer/printer.h"
 #include "pioz80/pioz80.h"
 
@@ -67,6 +69,8 @@ static bool s_initialized = false;
  * Název: "printer-<std>-YYYYMMDD-HHMMSS.bin" (std = mz|centronics dle zadního
  * DIP SW2/SW3) v aktuálním pracovním adresáři.
  * Při kolizi (více souborů ve stejné sekundě) se připojí pořadové číslo.
+ * Soubor se otevírá g_fopen() (jméno je ASCII a relativní, na locale CRT
+ * tedy nezávisí ani dřív; sjednoceno s ostatními soubory).
  * Po úspěchu je @ref g_printer.fp != NULL a @ref filename vyplněn.
  *
  * @return true při úspěchu, jinak false (soubor zůstane neotevřen)
@@ -100,14 +104,14 @@ static bool printer_open_new_file ( void ) {
             snprintf ( candidate, sizeof ( candidate ), "printer-%s-%s-%u.bin", std, stamp, seq );
         };
         /* Existuje už? (zabráníme přepsání souboru ze stejné sekundy.) */
-        FILE *test = fopen ( candidate, "rb" );
+        FILE *test = g_fopen ( candidate, "rb" );
         if ( test ) {
             fclose ( test );
             seq++;
             if ( seq > 9999 ) break; /* pojistka proti nekonečné smyčce */
             continue;
         };
-        fp = fopen ( candidate, "wb" );
+        fp = g_fopen ( candidate, "wb" );
         break;
     };
 

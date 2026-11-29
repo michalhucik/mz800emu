@@ -67,6 +67,19 @@
     } en_CMT_AUTOREWIND;
 
 
+    /**
+     * @brief Pořadí souborů z adresáře pro --cmt <adresář> (st_CMT::dir_order, INI [CMT] dir_order).
+     *
+     * Platí jen pro soubory, které příkazová řádka bere z adresáře
+     * (cmt_cli_dir_files()); soubory vyjmenované uživatelem jdou na pásku
+     * v pořadí zadání.
+     */
+    typedef enum en_CMT_DIR_ORDER {
+        CMT_DIR_ORDER_NAME = 0, /**< podle jména, čísla jako čísla (hra2 před hra10); s podadresáři do hloubky (výchozí, INI "name") */
+        CMT_DIR_ORDER_TIME = 1  /**< podle času změny souboru vzestupně, všechny soubory dohromady (INI "time") */
+    } en_CMT_DIR_ORDER;
+
+
     /** @brief Výchozí doba ticha pro automatické ukončení záznamu v s (INI [CMT] rec_autostop_s); 0 = vypnuto. */
 #define CMT_REC_AUTOSTOP_DEFAULT_S 0u
 
@@ -169,6 +182,14 @@
          *  Uživatelská volba, INI [CMT] echo (výchozí 0; cfg element ukazuje
          *  přímo sem); snapshot ji neukládá. */
         int echo;
+        /** Pořadí souborů z adresáře pro --cmt <adresář> (en_CMT_DIR_ORDER,
+         *  hodnota int kvůli vazbě prvku INI). Uživatelská volba, INI [CMT]
+         *  dir_order = name | time (výchozí name; cfg element ukazuje přímo
+         *  sem). Mění ji menu (UI vlákno, cmt_dir_order_set()) a MCP
+         *  settings_set (emu vlákno); čte ji emu vlákno při startu
+         *  (cmt_cli_apply()). Přepínač --cmt-order ji nemění (platí jen pro
+         *  běh). Snapshot ji neukládá. */
+        int dir_order;
     } st_CMT;
 
     extern st_CMT g_cmt;
@@ -1142,6 +1163,15 @@ extern "C" {
      *       (cmt_echo_frame()).
      */
     void cmt_echo_set ( int echo );
+
+    /**
+     * @brief Nastaví pořadí souborů z adresáře pro --cmt <adresář> (g_cmt.dir_order, INI [CMT] dir_order).
+     * @param order CMT_DIR_ORDER_NAME nebo CMT_DIR_ORDER_TIME; jiná hodnota = CMT_DIR_ORDER_NAME.
+     * @note Jen zápis volby; smí ho volat UI vlákno (menu). Do INI se zapíše
+     *       při ukládání konfigurace (vazba prvku INI). Platí od příštího
+     *       startu s --cmt <adresář>.
+     */
+    void cmt_dir_order_set ( int order );
 
     /**
      * @brief Echo kazety na konci snímku: doručí hrany signálu pásky do zvukového logu.

@@ -70,7 +70,7 @@ def run_capture(exe, tmp, ini_text):
     ini.write_text(ini_text, encoding="utf-8")
     out = tmp / "capture"
     port = emu_test_proc.free_tcp_port()
-    args = [str(exe), "--headless", "--no-save-ini", "--no-first-run-windows",
+    args = [str(exe), "--headless", "--no-save-ini", "--no-version-check",
             f"--cfg-dir={tmp}", f"--work-dir={tmp}", f"--config={ini}",
             f"--mcp-tcp-port={port}",
             "--audio-capture", str(out), "--audio-capture-frames", str(FRAMES)]

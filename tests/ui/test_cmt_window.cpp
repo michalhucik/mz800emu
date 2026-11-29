@@ -51,7 +51,8 @@
  * - deck: pauza uživatele a motor, požadavky tlačítek decku, páska
  *   s řídicími bloky na obou koncích, INI přes soubor, malá obrazovka;
  * - zkratky jen s Ctrl a jen při fokusu okna, Escape
- *   okno nezavře, Alt+C ano; přepínač Loading (zásah režimu, tabulka režim
+ *   i Alt+C okno zavřou (Escape od kroku 13c); zavření okna nezastaví
+ *   nahrávání ani přehrávání (S13); přepínač Loading (zásah režimu, tabulka režim
  *   x prvek, zákazy při PLAY, RECORD a záznamu vstupů), zásah režimu nad
  *   jádrem, řádek zpráv místo okna zpráv, menu Tape;
  * - ROM bez podpory přímého načtení (CMT hacku): příznak kopie
@@ -80,7 +81,10 @@
  *   nad deck a mimo okno; obnova výběru po výsledku úpravy nad jádrem
  *   (cestou imgui_device_request_results()); Unsaved podle příznaku bloku;
  *   úprava pásky při otevřeném dialogu souboru; geometrie
- *   nových prvků při 100 % a 175 % i s texty o 40 % delšími.
+ *   nových prvků při 100 % a 175 % i s texty o 40 % delšími;
+ * - S13: rozbalené vlastnosti zvětší okno Full (vlastnosti bez posuvníku,
+ *   tabulka až 5 řádků, sbalení výšku vrátí, okno změněné uživatelem se
+ *   nemění); bublina počítadla času leží pod displejem.
  *
  * Režim snímků (mimo CTest): proměnná MZ_CMT_SHOT_DIR = adresář snímků
  * okna z testovacích stavů. Volitelně MZ_CMT_SHOT_FONT (TTF hlavního písma
@@ -120,6 +124,7 @@
 
 extern "C" {
 #include "mztest.h"
+#include "mztest_tmpdir.h"
 #include "device_request.h"
 #include "machine_hash.h"
 #include "replay.h"
@@ -162,10 +167,33 @@ extern "C" {
 #include "ui-imgui/imgui_modal.h"
 #include "emulator/cfgmain.h"
 #include "libs/cfgfile/cfgroot.h"
+#include "libs/cfgfile/cfgmodule.h"
+#include "libs/cfgfile/cfgelement.h"
 /* data ikon IGFD (static pole) jako myimgui.cpp: zahrnutím .cpp */
 #include "ui-imgui/filechooser/res/CustomFont.cpp"
 #include "ui-imgui/filechooser/res/CustomFont.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_window.h"
+#include "ui-imgui/uikit/ui_scale.h"
 #include "i18n.h"
+
+/**
+ * @brief Je v obdélníku vrchol kresby s danou barvou (výplň tlačítka, krok 13b)?
+ * @param a Levý horní roh (px obrazovky). @param b Pravý dolní roh. @param col Barva (s průhledností stylu, ui_col()).
+ * @return true = některý seznam kreslení minulého snímku má uvnitř vrchol této barvy.
+ */
+static bool w3_rect_has_color(ImVec2 a, ImVec2 b, ImU32 col)
+{
+    for (ImGuiWindow *w : GImGui->Windows) {
+        if (!w->WasActive || !w->DrawList) continue;
+        for (const ImDrawVert &vx : w->DrawList->VtxBuffer)
+            if (vx.col == col && vx.pos.x >= a.x - 0.5f && vx.pos.x <= b.x + 0.5f && vx.pos.y >= a.y - 0.5f && vx.pos.y <= b.y + 0.5f)
+                return true;
+    }
+    return false;
+}
 
 /* Písma aplikace a katalogy překladů (tests/ui/CMakeLists.txt); prázdné = nejsou. */
 #ifndef MZTEST_FONT_DIR
@@ -268,7 +296,8 @@ static char *s_paths[4] = {NULL, NULL, NULL, NULL};
 static const char *tmp_named(int slot, const char *name)
 {
     gchar *dir = g_strdup_printf("mztest_cmt_window_%u", (unsigned)g_random_int());
-    gchar *full_dir = g_build_filename(g_get_tmp_dir(), dir, NULL);
+    /* společný adresář procesu: tearDown maže jen poslední pásku slotu, zbytek uklidí mztest_tmpdir_finish() */
+    gchar *full_dir = g_build_filename(mztest_tmpdir_shared("mztest_cmt_window_XXXXXX"), dir, NULL);
     g_mkdir_with_parents(full_dir, 0700);
     g_free(s_paths[slot]);
     s_paths[slot] = g_build_filename(full_dir, name, NULL);
@@ -469,8 +498,17 @@ static en_CMT_CPU_BOOST s_saved_boost;
 /** @brief ROM před testem (testy ROM bez podpory CMT hacku ji mění; vrací ji tearDown i po selhání). */
 static st_ROM_CONFIG_ROW *s_saved_rom;
 
+/** @brief true = ff_frame_with_main() navigaci klávesnicí nevypíná (pojistka S41 dočasně vypnutá, test S46 V1); vrací setUp(). */
+static bool s_s46_guard_off = false;
+/** @brief true = ff_frame_with_main() ohlásí ImGui připojený gamepad (ImGuiBackendFlags_HasGamepad, test S46 V2); vrací setUp(). */
+static bool s_s46_gamepad = false;
+
 void setUp(void)
 {
+    /* varianty scénáře S41 / S46 po selhání asertace (Unity longjmp) nesmí ovlivnit další test */
+    s_s46_guard_off = false;
+    s_s46_gamepad = false;
+    g_main_window_focus_request = false; /* nevyřízená žádost o fokus z testu, který selhal */
     g_gdg.total_elapsed.screens += g_gdg.total_elapsed.ticks / VIDEO_SCREEN_TICKS;
     g_gdg.total_elapsed.ticks %= VIDEO_SCREEN_TICKS;
     s_saved_speed = g_cmt.mz_cmtspeed;
@@ -1558,9 +1596,9 @@ void test_window_draw_smoke(void)
  * Okno Virtual CMT: deck, rozvržení, geometrie prvků
  * ================================================================ */
 
-/** @brief Monospace písmo testu (Cousine), vrací ho myimgui_get_monospace_font(). */
+/** @brief Monospace písmo testu (JetBrains Mono), vrací ho myimgui_get_monospace_font(). */
 static ImFont *s_mono = NULL;
-/** @brief Písmo aplikace (DroidSans 28 px), je-li dostupné. */
+/** @brief Písmo aplikace (Inter 28 px), je-li dostupné. */
 static ImFont *s_app_font = NULL;
 
 /* Stub: okno bere velké počítadlo z monospace písma aplikace. */
@@ -1576,7 +1614,7 @@ static const char *s_test_lang = NULL;
 #define W2_TEST_COLS 10
 
 /**
- * @brief Načte písma aplikace (DroidSans 28 px a Cousine 28 px) jednou.
+ * @brief Načte písma aplikace (Inter 28 px a JetBrains Mono 28 px) jednou.
  *
  * Bez souborů (MZTEST_FONT_DIR prázdné) zůstane výchozí písmo ImGui; testy
  * geometrie pak běží s ním (měří totéž, jen jiné rozměry).
@@ -1588,14 +1626,14 @@ static void w2_fonts(void)
     done = true;
     if (!MZTEST_FONT_DIR[0]) return;
     ImGuiIO &io = ImGui::GetIO();
-    char *path = g_build_filename(MZTEST_FONT_DIR, "DroidSans.ttf", NULL);
+    char *path = g_build_filename(MZTEST_FONT_DIR, "Inter-Regular.ttf", NULL);
     if (g_file_test(path, G_FILE_TEST_EXISTS)) {
         static const ImWchar i18n_ranges[] = {0x0020, 0x024F, 0x0400, 0x04FF, 0};
         s_app_font = io.Fonts->AddFontFromFileTTF(path, 28.0f, NULL, i18n_ranges);
         if (s_app_font) io.FontDefault = s_app_font;
     }
     g_free(path);
-    path = g_build_filename(MZTEST_FONT_DIR, "Cousine-Regular.ttf", NULL);
+    path = g_build_filename(MZTEST_FONT_DIR, "JetBrainsMono-Regular.ttf", NULL);
     if (g_file_test(path, G_FILE_TEST_EXISTS)) s_mono = io.Fonts->AddFontFromFileTTF(path, 28.0f);
     g_free(path);
 }
@@ -2369,11 +2407,11 @@ void test_w3_table_and_properties(void)
     TEST_ASSERT_TRUE(w2_item("prop_label_3")->min.x > w2_item("prop_value_0")->max.x);
     TEST_ASSERT_FLOAT_WITHIN(1.0f, w2_item("prop_label_0")->min.y, w2_item("prop_label_3")->min.y);
 
-    /* blok MZF: Long pulse / Short pulse (µs) jako "horní / dolní půlvlna", adresy 1200h */
+    /* blok MZF: Long pulse / Short pulse (µs) jako "horní / dolní půlvlna", adresy 0x1200 (krok 13c, dřív 1200h) */
     imgui_cmt_window_test_set_selection(1, v.tape_serial);
     for (int i = 0; i < 2; i++) w2_frame(&v);
     const char *ml[9] = {"Type", "Size", "Load address", "Exec address", "Speed", "Long pulse (µs)", "Short pulse (µs)", "Length", "Source"};
-    const char *mv[9] = {"01 machine code", "12 288 B", "1200h", "1200h", "1:1", "470 / 494", "240 / 278", "1:52", "From tape file"};
+    const char *mv[9] = {"01 machine code", "12 288 B", "0x1200", "0x1200", "1:1", "470 / 494", "240 / 278", "1:52", "From tape file"};
     for (int i = 0; i < 9; i++) {
         char nm[24];
         snprintf(nm, sizeof(nm), "prop_label_%d", i);
@@ -2638,9 +2676,11 @@ void test_w2_echo_toggle(void)
     TEST_ASSERT_NOT_NULL(w2_item("btn_echo"));
     TEST_ASSERT_FALSE(w2_item("btn_echo")->disabled);
     TEST_ASSERT_EQUAL_STRING("Echo", w2_text("btn_echo").c_str());
-    /* v liště menu: vpravo od View, nad deckem, pravý okraj u pravého okraje decku */
-    TEST_ASSERT_TRUE(w2_item("btn_echo")->min.x >= w2_item("menu_view")->max.x);
-    TEST_ASSERT_TRUE(w2_item("btn_echo")->max.y <= w2_item("btn_record")->min.y);
+    /* dávka 14 (dřív v liště menu): v řádku transportu, vpravo od Blocks, ten vpravo od Record */
+    TEST_ASSERT_TRUE(w2_item("btn_echo")->min.x >= w2_item("btn_blocks")->max.x);
+    TEST_ASSERT_TRUE(w2_item("btn_blocks")->min.x > w2_item("btn_record")->max.x);
+    TEST_ASSERT_TRUE(w2_item("btn_echo")->min.y >= w2_item("btn_record")->min.y - 0.5f);
+    TEST_ASSERT_TRUE(w2_item("btn_echo")->max.y <= w2_item("btn_record")->max.y + 0.5f);
     TEST_ASSERT_TRUE(w2_item("btn_echo")->min.x > w2_item("btn_next")->max.x);
     w3_click_at(&v, "btn_echo", 0);
     TEST_ASSERT_EQUAL_INT(1, g_cmt.echo);
@@ -2648,6 +2688,407 @@ void test_w2_echo_toggle(void)
     w3_click_at(&v, "btn_echo", 0);
     TEST_ASSERT_EQUAL_INT(0, g_cmt.echo);
     g_cmt.echo = saved;
+    imgui_cmt_window_test_reset();
+}
+
+/**
+ * @brief S12 Z4: okno kazety nepřepisuje zaoblení ani okraje prvků; platí hodnoty stylu (sdílené tokeny).
+ *
+ * Dřív okno vnucovalo FrameBorderSize 1, FrameRounding 0 a ChildRounding 0
+ * (V282), tlačítka dialogů kazety (imgui_cmt_button()) totéž.
+ */
+void test_s12_style_not_overridden(void)
+{
+    st_CMT_VIEW v;
+    w3_setup(&v, CMT_VIEW_FIXTURE_PLAYING_FULL);
+    ImGuiStyle &st = ImGui::GetStyle();
+    const float fr = st.FrameRounding, fb = st.FrameBorderSize, cr = st.ChildRounding;
+    st.FrameRounding = 6.0f;
+    st.FrameBorderSize = 2.0f;
+    st.ChildRounding = 5.0f;
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    float in_fr = -1.0f, in_fb = -1.0f, in_cr = -1.0f;
+    imgui_cmt_window_test_style(&in_fr, &in_fb, &in_cr);
+    TEST_ASSERT_EQUAL_FLOAT_MESSAGE(6.0f, in_fr, "the frame rounding inside the window comes from the style");
+    TEST_ASSERT_EQUAL_FLOAT_MESSAGE(2.0f, in_fb, "the frame border inside the window comes from the style");
+    TEST_ASSERT_EQUAL_FLOAT_MESSAGE(5.0f, in_cr, "the child rounding inside the window comes from the style");
+    st.FrameRounding = fr;
+    st.FrameBorderSize = fb;
+    st.ChildRounding = cr;
+    imgui_cmt_window_test_reset();
+}
+
+/**
+ * @brief S12 Z4: Echo a Blocks jsou sdílené přepínače se stavem (ui_toolbar_toggle()), ne vlastní kresba.
+ *
+ * Echo bylo vlastní zaškrtávátko s šedým popiskem (vypadalo zakázaně,
+ * V282), Blocks tlačítko s výplní hlavního tlačítka. Oba kreslí sdílený
+ * přepínač (ui_toggle_button_sized()) v rozměrech mřížky okna kazety:
+ * Blocks lícuje se sousedním tlačítkem decku, Echo má tvar tlačítka na
+ * výšku lišty menu. Funkce zůstává: Echo přepíná echo, Blocks rozvržení;
+ * Blocks bez pásky je zakázané.
+ */
+void test_s12_echo_blocks_shared_toggles(void)
+{
+    st_CMT_VIEW v;
+    w3_setup(&v, CMT_VIEW_FIXTURE_PLAYING_FULL);
+    int saved = g_cmt.echo;
+    g_cmt.echo = 0;
+    v.echo = false;
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    TEST_ASSERT_TRUE_MESSAGE(ui_table_tool_test_toggles_drawn() >= 2, "Echo and Blocks are drawn by the shared toggle");
+    const st_CMT_WINDOW_TEST_ITEM *e = w2_item("btn_echo");
+    const st_CMT_WINDOW_TEST_ITEM *b = w2_item("btn_blocks");
+    const st_CMT_WINDOW_TEST_ITEM *o = w2_item("btn_open");
+    TEST_ASSERT_NOT_NULL(e);
+    TEST_ASSERT_NOT_NULL(b);
+    TEST_ASSERT_NOT_NULL(o);
+    char msg[200];
+    snprintf(msg, sizeof(msg), "Echo %.1f x %.1f, Blocks %.1f x %.1f at y %.1f, Open... height %.1f at y %.1f", e->max.x - e->min.x,
+             e->max.y - e->min.y, b->max.x - b->min.x, b->max.y - b->min.y, b->min.y, o->max.y - o->min.y, o->min.y);
+    /* Blocks má výšku tlačítek decku (dávka 14: leží v řádku transportu vedle Echo, ne vedle Open...) */
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, e->min.y, b->min.y, msg);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, o->max.y - o->min.y, b->max.y - b->min.y, msg);
+    /* Echo: tvar tlačítka (širší než popisek o okraje, dřív čtvereček a popisek bez okrajů), výška do lišty menu */
+    const float text_w = ImGui::CalcTextSize(w2_text("btn_echo").c_str()).x;
+    TEST_ASSERT_TRUE_MESSAGE(e->max.x - e->min.x >= text_w + 2.0f * ImGui::GetStyle().FramePadding.x, msg);
+    TEST_ASSERT_TRUE_MESSAGE(e->max.y - e->min.y <= o->max.y - o->min.y + 0.5f, msg);
+    TEST_ASSERT_TRUE_MESSAGE(e->max.y - e->min.y >= ImGui::GetTextLineHeight(), msg);
+    /* Echo: v decku vpravo od Blocks (dávka 14; dřív v liště menu u pravého okraje decku); přepíná echo */
+    TEST_ASSERT_TRUE(e->max.x <= w2_item("deck")->max.x);
+    TEST_ASSERT_TRUE(b->max.x <= e->min.x);
+    w3_click_at(&v, "btn_echo", 0);
+    TEST_ASSERT_EQUAL_INT(1, g_cmt.echo);
+    g_cmt.echo = saved;
+    imgui_cmt_window_test_reset();
+}
+
+/* ================================================================
+ * Dávka 14: stavový řádek, ikony transportu, Echo a Blocks v řádku transportu
+ * ================================================================ */
+
+/* pomocné funkce testů zkratek (definice níže, oddíl G4) */
+static void g4_frame(st_CMT_VIEW *v);
+static void g4_key(st_CMT_VIEW *v, ImGuiKey key, ImGuiKey mod);
+static bool g4_nothing_queued(void);
+static void g4_setup(st_CMT_VIEW *v, en_CMT_VIEW_FIXTURE f);
+
+/**
+ * @brief D14: stavový řádek okna: vlevo kontrolka a stav, za ním poslední zpráva, vpravo blok, čas počítadla a rychlost.
+ *
+ * Stav decku je jen ve stavovém řádku (pod deckem), displej decku si
+ * nechává motor. Varování a chyba obarví jen text zprávy; kontrolka
+ * a text stavu se nemění. Dlouhá zpráva se zkrátí výpustkou a nepřekryje
+ * pravou část. Platí v Compact i Full.
+ */
+void test_d14_statusline(void)
+{
+    st_CMT_VIEW v;
+    w3_setup(&v, CMT_VIEW_FIXTURE_PLAYING_FULL);
+    for (int lay = 0; lay < 2; lay++) {
+        imgui_cmt_window_test_reset();
+        imgui_cmt_window_set_layout(lay ? CMT_WINDOW_LAYOUT_FULL : CMT_WINDOW_LAYOUT_COMPACT);
+        cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_PLAYING_FULL);
+        v.message = "Recorded \"SAVED GAME\", 4096 B";
+        v.message_is_error = false;
+        v.message_is_warning = false;
+        for (int i = 0; i < 3; i++) w2_frame(&v);
+        const st_CMT_WINDOW_TEST_ITEM *deck = w2_item("deck");
+        const st_CMT_WINDOW_TEST_ITEM *st = w2_item("status_text");
+        const st_CMT_WINDOW_TEST_ITEM *dot = w2_item("status_dot");
+        const st_CMT_WINDOW_TEST_ITEM *msg = w2_item("message");
+        const st_CMT_WINDOW_TEST_ITEM *right = w2_item("status_right");
+        TEST_ASSERT_NOT_NULL(deck);
+        TEST_ASSERT_NOT_NULL(st);
+        TEST_ASSERT_NOT_NULL(dot);
+        TEST_ASSERT_NOT_NULL(msg);
+        TEST_ASSERT_NOT_NULL_MESSAGE(right, "the status line has a right part");
+        /* stav pod deckem (ne v displeji), kontrolka před ním, zpráva za ním, pravá část vpravo, vše na jednom řádku */
+        TEST_ASSERT_TRUE_MESSAGE(st->min.y >= deck->max.y, "the state is below the deck, in the status line");
+        TEST_ASSERT_FALSE_MESSAGE(st->deck, "the state is not a deck item");
+        TEST_ASSERT_EQUAL_STRING("Playing", st->text.c_str());
+        TEST_ASSERT_TRUE(dot->max.x <= st->min.x);
+        TEST_ASSERT_TRUE(dot->max.x - dot->min.x > 1.0f);
+        TEST_ASSERT_TRUE(st->max.x < msg->min.x);
+        TEST_ASSERT_TRUE(msg->max.x < right->min.x);
+        TEST_ASSERT_TRUE(msg->min.y < st->max.y && st->min.y < msg->max.y);
+        TEST_ASSERT_TRUE(right->min.y < st->max.y && st->min.y < right->max.y);
+        TEST_ASSERT_EQUAL_STRING("Recorded \"SAVED GAME\", 4096 B", msg->text.c_str());
+        /* vpravo blok, čas počítadla a rychlost aktuálního bloku */
+        const std::string want = w2_text("block_line") + " | " + w2_text("counter") + " | 1:1";
+        TEST_ASSERT_EQUAL_STRING(want.c_str(), right->text.c_str());
+        /* motor zůstal v displeji decku */
+        TEST_ASSERT_NOT_NULL(w2_item("motor_text"));
+        TEST_ASSERT_TRUE(w2_item("motor_text")->deck);
+        /* běžná zpráva vedlejší barvou, varování jantarově, chyba červeně; stav a kontrolka beze změny */
+        const ImU32 plain = ui_table_tool_test_statusline_color();
+        TEST_ASSERT_EQUAL_HEX32(ImGui::GetColorU32(UI_COL_TEXT_SECONDARY), plain);
+        ImVec4 led0;
+        ui_table_tool_test_statusline_led(&led0, NULL);
+        v.message_is_warning = true;
+        for (int i = 0; i < 2; i++) w2_frame(&v);
+        TEST_ASSERT_EQUAL_HEX32(ImGui::GetColorU32(UI_COL_AMBER), ui_table_tool_test_statusline_color());
+        TEST_ASSERT_EQUAL_STRING("Playing", w2_text("status_text").c_str());
+        v.message_is_warning = false;
+        v.message_is_error = true;
+        for (int i = 0; i < 2; i++) w2_frame(&v);
+        TEST_ASSERT_EQUAL_HEX32(ImGui::GetColorU32(UI_COL_RED_TEXT), ui_table_tool_test_statusline_color());
+        TEST_ASSERT_EQUAL_STRING("Playing", w2_text("status_text").c_str());
+        /* dlouhá zpráva: výpustka, nepřekryje pravou část; geometrie bez vad (čitelné i v Compact) */
+        v.message_is_error = false;
+        v.message = "Block 4: files found in the recording: 3. Use Analyze recording to add them to the tape as separate blocks of the tape.";
+        for (int i = 0; i < 3; i++) v.message += " " + v.message;
+        for (int i = 0; i < 2; i++) w2_frame(&v);
+        msg = w2_item("message");
+        right = w2_item("status_right");
+        TEST_ASSERT_TRUE(msg->text.size() < v.message.size());
+        TEST_ASSERT_NOT_NULL(strstr(msg->text.c_str(), "..."));
+        TEST_ASSERT_TRUE(msg->max.x < right->min.x);
+        TEST_ASSERT_EQUAL_INT(0, w2_geometry_faults(lay ? "d14 status full" : "d14 status compact"));
+    }
+    /* bez pásky: stav "No tape", vpravo jen "No block" */
+    cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_NO_TAPE);
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    TEST_ASSERT_EQUAL_STRING("No tape", w2_text("status_text").c_str());
+    TEST_ASSERT_EQUAL_STRING("No block", w2_text("status_right").c_str());
+    imgui_cmt_window_test_reset();
+}
+
+/**
+ * @brief D14 a zkoušky myší K5: Blocks a Echo leží v řádku transportu od levého okraje; Blocks je v Compact i Full na stejném místě.
+ *
+ * Okno při přepnutí do Full roste doprava. Blocks kotvený vpravo ujel
+ * zpod kurzoru a druhý klik na totéž místo stiskl Open... (K5). Dva kliky
+ * na stejné místo obrazovky teď rozvržení přepnou tam a zpět a dialog Open
+ * se neotevře.
+ */
+void test_d14_blocks_stays_under_cursor(void)
+{
+    st_CMT_VIEW v;
+    g4_setup(&v, CMT_VIEW_FIXTURE_PLAYING_COMPACT);
+    const st_CMT_WINDOW_TEST_ITEM *b = w2_item("btn_blocks");
+    const st_CMT_WINDOW_TEST_ITEM *e = w2_item("btn_echo");
+    const st_CMT_WINDOW_TEST_ITEM *r = w2_item("btn_record");
+    TEST_ASSERT_NOT_NULL(b);
+    TEST_ASSERT_NOT_NULL(e);
+    TEST_ASSERT_NOT_NULL(r);
+    /* oba v řádku transportu (svisle uvnitř výšky tlačítka Record), ukotvené vlevo */
+    TEST_ASSERT_TRUE(b->min.y >= r->min.y - 0.5f && b->max.y <= r->max.y + 0.5f);
+    TEST_ASSERT_TRUE(e->min.y >= r->min.y - 0.5f && e->max.y <= r->max.y + 0.5f);
+    TEST_ASSERT_FALSE_MESSAGE(b->right, "Blocks is anchored to the left edge");
+    TEST_ASSERT_FALSE_MESSAGE(e->right, "Echo is anchored to the left edge");
+    const ImVec2 c((b->min.x + b->max.x) * 0.5f, (b->min.y + b->max.y) * 0.5f);
+    const ImVec2 size_compact = w2_window_size();
+    ImGuiIO &io = ImGui::GetIO();
+    for (int click = 0; click < 2; click++) {
+        io.AddMousePosEvent(c.x, c.y);
+        g4_frame(&v);
+        io.AddMouseButtonEvent(0, true);
+        g4_frame(&v);
+        io.AddMouseButtonEvent(0, false);
+        for (int i = 0; i < 4; i++) g4_frame(&v);
+        imgui_cmt_tape_run_deferred();
+        if (click == 0) {
+            TEST_ASSERT_EQUAL_INT_MESSAGE(CMT_WINDOW_LAYOUT_FULL, imgui_cmt_window_get_layout(), "the first click switches to Full");
+            TEST_ASSERT_TRUE_MESSAGE(w2_window_size().x > size_compact.x + 1.0f, "the Full window is wider");
+            const st_CMT_WINDOW_TEST_ITEM *bf = w2_item("btn_blocks");
+            char msg[160];
+            snprintf(msg, sizeof(msg), "Blocks at x %.1f in Compact, %.1f in Full, cursor %.1f", c.x, (bf->min.x + bf->max.x) * 0.5f, c.x);
+            TEST_ASSERT_TRUE_MESSAGE(c.x > bf->min.x && c.x < bf->max.x && c.y > bf->min.y && c.y < bf->max.y, msg);
+        }
+    }
+    TEST_ASSERT_EQUAL_INT_MESSAGE(CMT_WINDOW_LAYOUT_COMPACT, imgui_cmt_window_get_layout(), "the second click at the same place returns to Compact");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(IMGUI_CMT_TAPE_ACTION_NONE, imgui_cmt_tape_test_take_last_run(), "no tape action (Open...) was run");
+    io.AddMousePosEvent(-1.0f, -1.0f);
+    g4_frame(&v);
+    imgui_cmt_window_test_reset();
+}
+
+/**
+ * @brief D14: transport kreslí sdílená ikonová tlačítka, bubliny mají tvar "Popisek (Zkratka)" a u zakázaného tlačítka důvod.
+ *
+ * Šest tlačítek transportu (Rewind, Previous block, Play / Pause, Stop,
+ * Next block, Record) kreslí ui_icon_button_styled() (dřív vlastní kresba
+ * přes DrawList); Open... a Eject jsou tlačítka decku s výškou řádku.
+ */
+void test_d14_transport_icons_and_tooltips(void)
+{
+    st_CMT_VIEW v;
+    g4_setup(&v, CMT_VIEW_FIXTURE_PLAYING_COMPACT);
+    g4_frame(&v);
+    TEST_ASSERT_TRUE_MESSAGE(ui_table_tool_test_icon_buttons_drawn() >= 6, "the six transport buttons are shared icon buttons");
+    TEST_ASSERT_TRUE_MESSAGE(ui_table_tool_test_toggles_drawn() >= 2, "Echo and Blocks are shared toggles");
+    /* tlačítka transportu jsou čtvercová a stejně velká */
+    const char *names[6] = {"btn_rewind", "btn_prev", "btn_play", "btn_stop", "btn_next", "btn_record"};
+    const st_CMT_WINDOW_TEST_ITEM *first = w2_item(names[0]);
+    TEST_ASSERT_NOT_NULL(first);
+    for (const char *n : names) {
+        const st_CMT_WINDOW_TEST_ITEM *it = w2_item(n);
+        TEST_ASSERT_NOT_NULL_MESSAGE(it, n);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, it->max.y - it->min.y, it->max.x - it->min.x, n);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, first->min.y, it->min.y, n);
+    }
+    /* bubliny: popisek a zkratka; čas snímku 0,5 s kvůli zpoždění bubliny */
+    struct {
+        const char *name;
+        const char *tip;
+    } tips[] = {
+        {"btn_rewind", "Rewind (Ctrl+Home)"},     {"btn_prev", "Previous block (Ctrl+PageUp)"}, {"btn_play", "Pause (Ctrl+Space)"},
+        {"btn_stop", "Stop (Ctrl+.)"},            {"btn_next", "Next block (Ctrl+PageDown)"},
+        {"btn_record", "Record (Ctrl+R)\nStop the tape first."},
+        {"btn_open", "Open a tape file (Ctrl+O)"}, {"btn_eject", "Eject the tape (Ctrl+E)"},
+        {"btn_blocks", "Show the list of blocks"}, {"btn_echo", "Play the tape signal through the speaker"},
+    };
+    const float dt = s_w2_dt;
+    ImGuiIO &io = ImGui::GetIO();
+    std::string got[IM_ARRAYSIZE(tips)];
+    /* čas snímku se vrací před kontrolami: selhání by ho jinak nechalo dalším testům (dvojklik) */
+    s_w2_dt = 0.5f;
+    for (int k = 0; k < IM_ARRAYSIZE(tips); k++) {
+        const st_CMT_WINDOW_TEST_ITEM *it = w2_item(tips[k].name);
+        if (!it) continue;
+        io.AddMousePosEvent((it->min.x + it->max.x) * 0.5f, (it->min.y + it->max.y) * 0.5f);
+        for (int i = 0; i < 4; i++) w2_frame(&v);
+        got[k] = imgui_cmt_window_test_tooltip();
+    }
+    s_w2_dt = dt;
+    io.AddMousePosEvent(-1.0f, -1.0f);
+    g4_frame(&v);
+    for (int k = 0; k < IM_ARRAYSIZE(tips); k++) TEST_ASSERT_EQUAL_STRING_MESSAGE(tips[k].tip, got[k].c_str(), tips[k].name);
+    TEST_ASSERT_TRUE(g4_nothing_queued());
+    imgui_cmt_window_test_reset();
+}
+
+/**
+ * @brief S13 (D14-V4): bublina počítadla času leží pod počítadlem a nezakrývá displej (jméno bloku, ukazatel průběhu).
+ *
+ * Bublina u ukazatele myši (výchozí poloha ImGui: vpravo dole od ukazatele)
+ * ležela přes řádky displeje vpravo od počítadla. Okno bubliny proto začíná
+ * pod plochou počítadla (pod řádkem displeje) a jeho levá hrana na levé
+ * hraně počítadla; s žádným prvkem displeje se nepřekrývá.
+ */
+void test_s13_counter_tooltip_below(void)
+{
+    st_CMT_VIEW v;
+    g4_setup(&v, CMT_VIEW_FIXTURE_PLAYING_COMPACT);
+    g4_frame(&v);
+    const st_CMT_WINDOW_TEST_ITEM *counter = w2_item("counter_area");
+    TEST_ASSERT_NOT_NULL(counter);
+    const ImVec2 cmin = counter->min, cmax = counter->max;
+    const float dt = s_w2_dt;
+    ImGuiIO &io = ImGui::GetIO();
+    s_w2_dt = 0.5f;
+    io.AddMousePosEvent((cmin.x + cmax.x) * 0.5f, (cmin.y + cmax.y) * 0.5f);
+    for (int i = 0; i < 5; i++) w2_frame(&v);
+    const std::string tip = imgui_cmt_window_test_tooltip();
+    /* okno bubliny z posledního snímku */
+    ImVec2 tmin(0.0f, 0.0f), tmax(0.0f, 0.0f);
+    bool found = false;
+    for (ImGuiWindow *w : ImGui::GetCurrentContext()->Windows) {
+        if (!(w->Flags & ImGuiWindowFlags_Tooltip) || !w->Active || w->Hidden) continue;
+        tmin = w->Pos;
+        tmax = ImVec2(w->Pos.x + w->Size.x, w->Pos.y + w->Size.y);
+        found = true;
+    }
+    /* prvky displeje vpravo od počítadla */
+    const char *names[] = {"block_line", "block_name", "progress", "motor_text", "pulses"};
+    struct {
+        bool drawn;
+        ImVec2 min, max;
+    } rects[IM_ARRAYSIZE(names)];
+    int drawn = 0;
+    for (int k = 0; k < IM_ARRAYSIZE(names); k++) {
+        const st_CMT_WINDOW_TEST_ITEM *it = w2_item(names[k]);
+        rects[k].drawn = (it != NULL);
+        if (!it) continue;
+        rects[k].min = it->min;
+        rects[k].max = it->max;
+        drawn++;
+    }
+    s_w2_dt = dt;
+    io.AddMousePosEvent(-1.0f, -1.0f);
+    g4_frame(&v);
+    TEST_ASSERT_EQUAL_STRING("Click to show the time to the end of the tape", tip.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(found, "the bubble of the counter is shown");
+    char msg[160];
+    snprintf(msg, sizeof(msg), "counter %.0f,%.0f - %.0f,%.0f, bubble %.0f,%.0f - %.0f,%.0f", cmin.x, cmin.y, cmax.x, cmax.y, tmin.x, tmin.y, tmax.x,
+             tmax.y);
+    TEST_ASSERT_TRUE_MESSAGE(tmin.y >= cmax.y - 0.5f, msg);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, cmin.x, tmin.x, msg);
+    TEST_ASSERT_TRUE_MESSAGE(drawn >= 2, "the display rows next to the counter are drawn");
+    for (int k = 0; k < IM_ARRAYSIZE(names); k++) {
+        if (!rects[k].drawn) continue;
+        const bool overlap = tmin.x < rects[k].max.x && tmax.x > rects[k].min.x && tmin.y < rects[k].max.y && tmax.y > rects[k].min.y;
+        TEST_ASSERT_FALSE_MESSAGE(overlap, names[k]);
+    }
+    imgui_cmt_window_test_reset();
+}
+
+/**
+ * @brief D14: mezerník nespustí Play omylem: ani po zavření nabídky klávesou Esc, ani po kliknutí myší na tlačítko decku.
+ *
+ * Prvky decku nemají navigaci klávesnicí (D-G4-1). Sdílená tlačítka by po
+ * kliknutí myší dostala fokus navigace a mezerník by je stiskl znovu
+ * (přepínač Blocks to od S12 dělal); po zavření nabídky Tape vrací ImGui
+ * fokus oknu a jeho výchozí položce.
+ */
+void test_d14_space_does_not_press_deck(void)
+{
+    st_CMT_VIEW v;
+    g4_setup(&v, CMT_VIEW_FIXTURE_PAUSED);
+    ImGuiIO &io = ImGui::GetIO();
+    /* nabídka Tape otevřená klikem, zavřená Esc, pak mezerník a Enter */
+    w3_click_at(&v, "menu_tape", 0);
+    TEST_ASSERT_NOT_NULL_MESSAGE(w2_item("menu_open"), "the Tape menu is open");
+    io.AddMousePosEvent(-1.0f, -1.0f);
+    g4_key(&v, ImGuiKey_Escape, ImGuiMod_None);
+    for (int i = 0; i < 2; i++) g4_frame(&v);
+    TEST_ASSERT_NULL_MESSAGE(w2_item("menu_open"), "Esc closed the Tape menu");
+    TEST_ASSERT_NOT_NULL_MESSAGE(w2_item("btn_play"), "Esc closed the menu, not the window");
+    w3_drain();
+    (void)imgui_cmt_tape_test_take_last_run();
+    g4_key(&v, ImGuiKey_Space, ImGuiMod_None);
+    TEST_ASSERT_TRUE_MESSAGE(g4_nothing_queued(), "Space after closing the menu runs nothing");
+    g4_key(&v, ImGuiKey_Enter, ImGuiMod_None);
+    TEST_ASSERT_TRUE_MESSAGE(g4_nothing_queued(), "Enter after closing the menu runs nothing");
+    /* klik myší na Play (pauza uživatele: zruší ji), pak mezerník: žádná další operace */
+    int32_t arg = -1;
+    w3_click_at(&v, "btn_play", 0);
+    TEST_ASSERT_TRUE_MESSAGE(w3_take_cmt_op(REPLAY_CMT_PAUSE, &arg), "the click on Play resumes the tape");
+    io.AddMousePosEvent(-1.0f, -1.0f);
+    g4_frame(&v);
+    /* Tab zviditelní navigaci klávesnicí (v Compact nemá kam dojít); mezerník pak aktivuje položku navigace */
+    g4_key(&v, ImGuiKey_Tab, ImGuiMod_None);
+    g4_key(&v, ImGuiKey_DownArrow, ImGuiMod_None);
+    g4_key(&v, ImGuiKey_Space, ImGuiMod_None);
+    TEST_ASSERT_TRUE_MESSAGE(g4_nothing_queued(), "Space after a click on Play does not press it again");
+    /* Echo: klik, Tab, mezerník nepřepne zpět */
+    int saved = g_cmt.echo;
+    g_cmt.echo = 0;
+    v.echo = false;
+    g4_frame(&v);
+    w3_click_at(&v, "btn_echo", 0);
+    TEST_ASSERT_EQUAL_INT(1, g_cmt.echo);
+    v.echo = true;
+    io.AddMousePosEvent(-1.0f, -1.0f);
+    g4_frame(&v);
+    g4_key(&v, ImGuiKey_Tab, ImGuiMod_None);
+    g4_key(&v, ImGuiKey_DownArrow, ImGuiMod_None);
+    g4_key(&v, ImGuiKey_Space, ImGuiMod_None);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, g_cmt.echo, "Space after a click on Echo does not toggle it again");
+    g_cmt.echo = saved;
+    /* Blocks: z Full klikem do Compact (v Compact Tab nemá kam dojít), mezerník rozvržení nevrátí */
+    imgui_cmt_window_set_layout(CMT_WINDOW_LAYOUT_FULL);
+    for (int i = 0; i < 3; i++) g4_frame(&v);
+    w3_click_at(&v, "btn_blocks", 0);
+    TEST_ASSERT_EQUAL_INT(CMT_WINDOW_LAYOUT_COMPACT, imgui_cmt_window_get_layout());
+    io.AddMousePosEvent(-1.0f, -1.0f);
+    for (int i = 0; i < 3; i++) g4_frame(&v);
+    g4_key(&v, ImGuiKey_Tab, ImGuiMod_None);
+    g4_key(&v, ImGuiKey_DownArrow, ImGuiMod_None);
+    g4_key(&v, ImGuiKey_Space, ImGuiMod_None);
+    for (int i = 0; i < 2; i++) g4_frame(&v);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(CMT_WINDOW_LAYOUT_COMPACT, imgui_cmt_window_get_layout(), "Space after a click on Blocks does not toggle it again");
     imgui_cmt_window_test_reset();
 }
 
@@ -3018,6 +3459,56 @@ void test_g2f_ini_round_trip(void)
     imgui_cmt_window_test_reset();
     g_remove(ini);
     g_free(ini);
+}
+
+/**
+ * @brief 13c (V284): velikost okna se v INI ukládá v logických px; dřívější klíče ve skutečných px se převedou.
+ *
+ * Dřív compact_w / compact_h / full_w / full_h ve skutečných px: po změně
+ * měřítka UI okno nesedělo. Teď klíče compact_lw ... (logické px, na
+ * skutečné px násobí ui_scale_get()); dřívější klíče se přečtou, převedou
+ * současným měřítkem a uloží jako 0. Při měřítku UI 2,0 dá dřívějších
+ * 1000 x 500 px okno 1000 x 500 px a uloží 500 x 250 logických px.
+ */
+void test_g2g_ini_logical_px(void)
+{
+    w2_fonts();
+    w2_apply_scale(1.0f);
+    imgui_cmt_window_test_reset();
+    gchar *ini = g_build_filename(g_get_tmp_dir(), "mztest_cmt_window_lpx.ini", NULL);
+    TEST_ASSERT_TRUE(g_file_set_contents(ini, "[VIRTUAL_CMT_UI]\nlayout = 0x00\ncompact_w = 0x3e8\ncompact_h = 0x1f4\n", -1, NULL));
+    st_CFGROOT *saved_root = g_cfgmain;
+    s_g2f_saved_cfgroot = saved_root;
+    s_g2f_cfgroot_replaced = true;
+    ui_scale_set_monitor(2.0f);
+    g_cfgmain = cfgroot_new(ini);
+    imgui_cmt_window_test_cfg_forget();
+    imgui_cmt_window_cfg_init();
+
+    st_CMT_VIEW v;
+    cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_PLAYING_COMPACT);
+    for (int i = 0; i < 3; i++) w2_frame(&v);
+    const ImVec2 ws = w2_window_size();
+    cfgroot_save(g_cfgmain);
+    cfgroot_destroy(g_cfgmain);
+    g_cfgmain = saved_root;
+    s_g2f_cfgroot_replaced = false;
+    ui_scale_set_monitor(1.0f);
+    gchar *text = NULL;
+    TEST_ASSERT_TRUE(g_file_get_contents(ini, &text, NULL, NULL));
+    std::string t = text ? text : "";
+    g_free(text);
+    g_remove(ini);
+    g_free(ini);
+    imgui_cmt_window_test_cfg_forget();
+    imgui_cmt_window_test_reset();
+    char msg[160];
+    snprintf(msg, sizeof(msg), "window %.0f x %.0f", ws.x, ws.y);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, 1000.0f, ws.x, msg);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, 500.0f, ws.y, msg);
+    TEST_ASSERT_TRUE_MESSAGE(t.find("compact_lw = 0x1f4") != std::string::npos, t.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(t.find("compact_lh = 0xfa") != std::string::npos, t.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(t.find("compact_w = 0x00") != std::string::npos, "the old key in px is cleared after the conversion");
 }
 
 /**
@@ -3710,6 +4201,8 @@ void test_ff_guarded_cmt_ops(void)
 
 /** @brief Výsledek ff_frame_with_main(): pravidlo klávesnice hlavního okna v posledním snímku. */
 static bool s_ff_main_keyboard = false;
+/** @brief true = ff_frame_with_main() okno kazety nekreslí (zavřené okno; S41 ho pak otevře s fokusem). */
+static bool s_s41_hide_cmt = false;
 
 /**
  * @brief Snímek s náhradou hlavního okna emulátoru (přes celou plochu, vzadu) a oknem kazety.
@@ -3717,26 +4210,43 @@ static bool s_ff_main_keyboard = false;
  * Náhrada má okenní příznaky hlavního okna (MAIN_WINDOW_FLAGS ze sdílené
  * hlavičky main_window_focus.h, tytéž jako main_window.cpp) a uvnitř
  * vyhodnotí totéž pravidlo jako aplikace (main_window_keyboard_focus()),
- * výsledek uloží do s_ff_main_keyboard.
+ * výsledek uloží do s_ff_main_keyboard, a stejně jako aplikace před Begin
+ * vyřídí žádost o fokus (main_window_focus_request_apply()) a zapne nebo
+ * vypne navigaci ImGui klávesnicí (main_window_nav_keyboard_set()). Okno
+ * kazety nekreslí, když je nastavené s_s41_hide_cmt. Se s_s46_guard_off
+ * navigaci klávesnicí nechá zapnutou (pojistka S41 vypnutá), se
+ * s_s46_gamepad po NewFrame backendu ohlásí gamepad (backend bez
+ * připojeného gamepadu příznak každý snímek maže,
+ * ImGui_ImplSDL3_UpdateGamepads()).
  *
  * @param v Kopie stavu okna kazety.
+ * @post Navigace klávesnicí je po snímku s fokusem obrazu vypnutá; test,
+ *       který tak skončí, ji zapne (main_window_nav_keyboard_set(true)),
+ *       aby další testy měly výchozí stav aplikace.
  */
 static void ff_frame_with_main(st_CMT_VIEW *v)
 {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
+    if (s_s46_gamepad) ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_HasGamepad;
     ImGui::NewFrame();
     const ImGuiViewport *vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->Pos);
     ImGui::SetNextWindowSize(vp->Size);
+    /* jako ShowFullScreenImageEmulatorWindow(): žádost o fokus hlavního okna uvnitř snímku před Begin (S46) */
+    (void)main_window_focus_request_apply();
     ImGui::Begin("##MainEmulatorWindow", NULL, MAIN_WINDOW_FLAGS);
     s_ff_main_keyboard = main_window_keyboard_focus(false);
+    /* jako ShowFullScreenImageEmulatorWindow(): navigace ImGui klávesnicí jen mimo obraz (S41) */
+    if (!s_s46_guard_off) main_window_nav_keyboard_set(main_window_nav_keyboard_allowed(false, false));
     ImGui::End();
-    if (ImGui::FindWindowByName(W2_ID)) ImGui::SetWindowPos(W2_ID, ImVec2(0.0f, 0.0f), ImGuiCond_Always);
-    bool open = true;
-    device_state_lock();
-    imgui_cmt_window_draw(v, &open);
-    device_state_unlock();
+    if (!s_s41_hide_cmt) {
+        if (ImGui::FindWindowByName(W2_ID)) ImGui::SetWindowPos(W2_ID, ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+        bool open = true;
+        device_state_lock();
+        imgui_cmt_window_draw(v, &open);
+        device_state_unlock();
+    }
     ImGui::Render();
 }
 
@@ -3807,7 +4317,278 @@ void test_ff_keyboard_not_routed_while_cmt_focused(void)
     io.AddMousePosEvent(-1.0f, -1.0f);
     ff_frame_with_main(&v);
     w3_drain();
+    /* výchozí stav aplikace pro další testy (fokus obrazu navigaci vypnul) */
+    main_window_nav_keyboard_set(true);
     imgui_cmt_window_test_reset();
+}
+
+/**
+ * @brief Stav navigace ImGui a pravidla klávesnice po kroku testu S41 (doklad do výpisu testu).
+ *
+ * Vypíše okno navigace (g.NavWindow), g.NavId, g.NavCursorVisible,
+ * poslední NavId hlavního okna a okna kazety (NavLastIds[0]), zda je
+ * zapnutá navigace klávesnicí (ImGuiConfigFlags_NavEnableKeyboard)
+ * a gamepadem (ImGuiConfigFlags_NavEnableGamepad i
+ * ImGuiBackendFlags_HasGamepad), výsledek pravidla hlavního okna
+ * (s_ff_main_keyboard) a výběr v seznamu bloků.
+ *
+ * @param step Popis kroku (do výpisu).
+ */
+static void s41_dump(const char *step)
+{
+    ImGuiContext &g = *GImGui;
+    const ImGuiWindow *mw = ImGui::FindWindowByName("##MainEmulatorWindow");
+    const ImGuiWindow *cw = ImGui::FindWindowByName(W2_ID);
+    char buf[480];
+    snprintf(buf, sizeof(buf),
+             "S41 %s: NavWindow=%s NavId=%08X NavCursorVisible=%d main.NavLastIds0=%08X cmt.NavLastIds0=%08X nav_keyboard=%d nav_gamepad=%d emu_keyboard=%d "
+             "selection=%d",
+             step, g.NavWindow ? g.NavWindow->Name : "(null)", (unsigned)g.NavId, (int)g.NavCursorVisible, mw ? (unsigned)mw->NavLastIds[0] : 0u,
+             cw ? (unsigned)cw->NavLastIds[0] : 0u, (int)((g.IO.ConfigFlags & ImGuiConfigFlags_NavEnableKeyboard) != 0),
+             (int)((g.IO.ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) != 0 && (g.IO.BackendFlags & ImGuiBackendFlags_HasGamepad) != 0),
+             (int)s_ff_main_keyboard, imgui_cmt_window_test_get_selection());
+    TEST_MESSAGE(buf);
+}
+
+/** @brief Stisk a uvolnění klávesy v ff_frame_with_main() (dva snímky na stisk, dva na uvolnění). */
+static void s41_key(st_CMT_VIEW *v, ImGuiKey key, bool *emu_on_press)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddKeyEvent(key, true);
+    ff_frame_with_main(v);
+    if (emu_on_press) *emu_on_press = s_ff_main_keyboard;
+    ff_frame_with_main(v);
+    io.AddKeyEvent(key, false);
+    ff_frame_with_main(v);
+    ff_frame_with_main(v);
+}
+
+/** @brief Klik levým tlačítkem na bod obrazovky v ff_frame_with_main() (myš pak pryč). */
+static void s41_click(st_CMT_VIEW *v, ImVec2 p)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddMousePosEvent(p.x, p.y);
+    ff_frame_with_main(v);
+    io.AddMouseButtonEvent(0, true);
+    ff_frame_with_main(v);
+    io.AddMouseButtonEvent(0, false);
+    ff_frame_with_main(v);
+    io.AddMousePosEvent(-1.0f, -1.0f);
+    ff_frame_with_main(v);
+    ff_frame_with_main(v);
+}
+
+/**
+ * @brief Ověří po klávese, že ji dostala emulovaná klávesnice a navigace ImGui nikam nevede.
+ *
+ * Fokus ImGui (g.NavWindow) zůstává v hlavním okně a kurzor navigace
+ * (modrý rámeček, RenderNavCursor() kreslí prvek s ID g.NavId, je-li
+ * g.NavCursorVisible) není vidět nikde.
+ *
+ * @param key Klávesa (do zprávy). @param emu Pravidlo hlavního okna ve snímku stisku.
+ */
+static void s41_assert_emulator_keys(ImGuiKey key, bool emu)
+{
+    ImGuiContext &g = *GImGui;
+    ImGuiWindow *mw = ImGui::FindWindowByName("##MainEmulatorWindow");
+    char msg[200];
+    snprintf(msg, sizeof(msg), "%s: the emulated keyboard gets the key", ImGui::GetKeyName(key));
+    TEST_ASSERT_TRUE_MESSAGE(emu && s_ff_main_keyboard, msg);
+    snprintf(msg, sizeof(msg), "%s: ImGui focus stays in the main window", ImGui::GetKeyName(key));
+    TEST_ASSERT_TRUE_MESSAGE(g.NavWindow && mw && g.NavWindow->RootWindow == mw, msg);
+    snprintf(msg, sizeof(msg), "%s: no navigation cursor (NavId %08X, cursor visible %d)", ImGui::GetKeyName(key), (unsigned)g.NavId, (int)g.NavCursorVisible);
+    TEST_ASSERT_FALSE_MESSAGE(g.NavCursorVisible && g.NavId != 0, msg);
+}
+
+/**
+ * @brief Žádost emulátoru o fokus hlavního okna tak, jak ji podává aplikace (sdlapp_set_main_window_focus()).
+ *
+ * Volá se mezi snímky (obsluha zprávy SDL běží mimo snímek ImGui). Od S46
+ * jen zapíše žádost (main_window_focus_request()), vyřídí ji náhrada
+ * hlavního okna v ff_frame_with_main() před Begin; do S46 aplikace volala
+ * ImGui::SetWindowFocus("##MainEmulatorWindow") hned.
+ */
+static void s46_request_main_focus(void)
+{
+    main_window_focus_request();
+}
+
+/**
+ * @brief S46 V1: po žádosti o fokus nemá hlavní okno cizí NavId.
+ *
+ * Náhrada hlavního okna nemá žádný prvek navigace, vlastní prvek tedy
+ * znamená 0: g.NavId (fokus je v hlavním okně) i NavLastIds[0] hlavního
+ * okna musí být 0, ne ID prvku okna nástroje (výsledek výchozího výběru
+ * NavInitRequest okna nástroje, S41 ve skutečném okně tabulka bloků).
+ *
+ * @param step Popis kroku (do zprávy).
+ */
+static void s46_assert_main_nav_clean(const char *step)
+{
+    ImGuiContext &g = *GImGui;
+    const ImGuiWindow *mw = ImGui::FindWindowByName("##MainEmulatorWindow");
+    char msg[240];
+    TEST_ASSERT_NOT_NULL(mw);
+    snprintf(msg, sizeof(msg), "%s: ImGui focus is in the main window", step);
+    TEST_ASSERT_TRUE_MESSAGE(g.NavWindow && g.NavWindow->RootWindow == mw, msg);
+    snprintf(msg, sizeof(msg), "%s: NavId is 0 or an item of the main window, not of a tool window (NavId %08X)", step, (unsigned)g.NavId);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, (unsigned)g.NavId, msg);
+    snprintf(msg, sizeof(msg), "%s: NavLastIds[0] of the main window is 0 or its own item (%08X)", step, (unsigned)mw->NavLastIds[0]);
+    TEST_ASSERT_EQUAL_HEX32_MESSAGE(0u, (unsigned)mw->NavLastIds[0], msg);
+}
+
+/**
+ * @brief Scénář S41 a S46: okno kazety se otevře s fokusem, žádost o fokus hlavního okna, klávesy navigace.
+ *
+ * Cesta doložená ve skutečném okně (S41, výpis diagnostiky): okno Virtual
+ * CMT se otevře s fokusem ImGui (start s --cmt) a v témže snímku si
+ * navigace ImGui vybere výchozí prvek okna (NavInitRequest, tabulka bloků);
+ * pak přijde žádost emulátoru o fokus hlavního okna
+ * (s46_request_main_focus()). Do S46 ji aplikace vyřizovala voláním
+ * ImGui::SetWindowFocus("##MainEmulatorWindow") mimo snímek a výsledek
+ * výchozího výběru se v dalším NewFrame() zapsal hlavnímu oknu (g.NavId =
+ * ID tabulky bloků, NavLastIds[0] hlavního okna); šipka pak zapnula
+ * g.NavCursorVisible a okno kazety kreslilo kolem tabulky kurzor navigace,
+ * mezerník tabulku aktivoval a fokus odnesl z obrazu.
+ *
+ * Ověří: po žádosti nemá hlavní okno cizí NavId (s46_assert_main_nav_clean(),
+ * jen bez @p guard_off a @p gamepad, aby varianty ukázaly samotný následek);
+ * dokud klávesy dostává emulovaná klávesnice, šipky, mezerník, Enter, Tab,
+ * PageUp / PageDown, Home / End (s @p gamepad D-pad, A a Y, každé zvlášť,
+ * a D-pad s A stisknutým o snímek později) nezapnou kurzor navigace, fokus
+ * zůstane v hlavním okně a okno kazety nic nespustí. Po
+ * kliku do okna kazety jeho navigace (šipka dolů, s @p gamepad D-pad dolů)
+ * funguje jako dosud; po kliku zpět do obrazu opět ne.
+ *
+ * @param guard_off true = pojistka S41 vypnutá (navigace klávesnicí zůstává
+ *        zapnutá i při fokusu obrazu): ověří, že samotné vyřízení žádosti
+ *        uvnitř snímku cizí NavId nenechá (S46 V1).
+ * @param gamepad true = místo kláves gamepad (navigace gamepadem zapnutá
+ *        jako v aplikaci, myimgui.cpp; S46 V2), pojistka S41 zapnutá.
+ * @post Navigace klávesnicí zapnutá, gamepad a pojistka ve výchozím stavu.
+ */
+static void s41_scenario(bool guard_off, bool gamepad)
+{
+    st_CMT_VIEW v;
+    w3_setup(&v, CMT_VIEW_FIXTURE_PAUSED);
+    ImGuiIO &io = ImGui::GetIO();
+    s_s46_guard_off = guard_off;
+    s_s46_gamepad = gamepad;
+    if (gamepad) io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    /* okno kazety zavřené, pak se otevře s fokusem (jako start s --cmt) */
+    s_s41_hide_cmt = true;
+    for (int i = 0; i < 3; i++) ff_frame_with_main(&v);
+    s_s41_hide_cmt = false;
+    ff_frame_with_main(&v);
+    s41_dump("CMT window appeared");
+    /* žádost emulátoru o fokus hlavního okna (po startu vlákna emulátoru, po rozběhnutí z debuggeru) */
+    s46_request_main_focus();
+    for (int i = 0; i < 3; i++) ff_frame_with_main(&v);
+    s41_dump("after the main window focus request");
+    if (!guard_off && !gamepad) s46_assert_main_nav_clean("after the main window focus request");
+    ImGuiWindow *cw = ImGui::FindWindowByName(W2_ID);
+    TEST_ASSERT_NOT_NULL(cw);
+    TEST_ASSERT_TRUE_MESSAGE(s_ff_main_keyboard, "the emulated keyboard gets keys after the start");
+    w3_drain();
+    const int sel0 = imgui_cmt_window_test_get_selection();
+    bool emu = false;
+    /* všechny čtyři šipky (D-pad): příčina hlášení */
+    const ImGuiKey arrows_kb[] = {ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_UpArrow, ImGuiKey_DownArrow};
+    const ImGuiKey arrows_gp[] = {ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadDpadDown};
+    const ImGuiKey *arrows = gamepad ? arrows_gp : arrows_kb;
+    for (int i = 0; i < 4; i++) {
+        s41_key(&v, arrows[i], &emu);
+        s41_dump(ImGui::GetKeyName(arrows[i]));
+        s41_assert_emulator_keys(arrows[i], emu);
+    }
+    /* následek a ostatní klávesy navigace (gamepad: A = aktivace, Y = vstup do pole) */
+    const ImGuiKey others_kb[] = {ImGuiKey_Space, ImGuiKey_Enter, ImGuiKey_Tab, ImGuiKey_PageDown, ImGuiKey_PageUp, ImGuiKey_End, ImGuiKey_Home};
+    const ImGuiKey others_gp[] = {ImGuiKey_GamepadFaceDown, ImGuiKey_GamepadFaceUp};
+    const ImGuiKey *others = gamepad ? others_gp : others_kb;
+    const int n_others = gamepad ? (int)IM_ARRAYSIZE(others_gp) : (int)IM_ARRAYSIZE(others_kb);
+    for (int i = 0; i < n_others; i++) {
+        s41_key(&v, others[i], &emu);
+        s41_dump(ImGui::GetKeyName(others[i]));
+        s41_assert_emulator_keys(others[i], emu);
+    }
+    if (gamepad) {
+        /* D-pad a hned v dalším snímku A: výsledek pohybu (bez cíle) zapne kurzor navigace v NewFrame() před
+         * vyhodnocením aktivace (imgui.cpp NavUpdate(): NavMoveRequestApplyResult() před "Process manual
+         * activation request"); pojistka S41 kurzor skryje až v Begin hlavního okna, tedy pozdě */
+        io.AddKeyEvent(ImGuiKey_GamepadDpadDown, true);
+        ff_frame_with_main(&v);
+        io.AddKeyEvent(ImGuiKey_GamepadFaceDown, true);
+        ff_frame_with_main(&v);
+        emu = s_ff_main_keyboard;
+        ff_frame_with_main(&v);
+        io.AddKeyEvent(ImGuiKey_GamepadDpadDown, false);
+        io.AddKeyEvent(ImGuiKey_GamepadFaceDown, false);
+        ff_frame_with_main(&v);
+        ff_frame_with_main(&v);
+        s41_dump("GamepadDpadDown then GamepadFaceDown");
+        s41_assert_emulator_keys(ImGuiKey_GamepadFaceDown, emu);
+    }
+    TEST_ASSERT_FALSE_MESSAGE(replay_test_take_ui_cmt(NULL, NULL), "the keys start no CMT window action");
+    TEST_ASSERT_FALSE(device_request_test_take_pending(NULL, NULL));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(sel0, imgui_cmt_window_test_get_selection(), "the block selection does not change");
+    /* klik do okna kazety (na titulek): jeho navigace funguje jako dosud */
+    s41_click(&v, ImVec2(cw->Pos.x + cw->Size.x * 0.5f, cw->Pos.y + ImGui::GetFrameHeight() * 0.5f));
+    s41_dump("after click into the CMT window");
+    TEST_ASSERT_FALSE(s_ff_main_keyboard);
+    s41_key(&v, arrows[3], &emu);
+    s41_dump("down in the CMT window");
+    ImGuiContext &g = *GImGui;
+    TEST_ASSERT_FALSE_MESSAGE(emu, "the emulated keyboard gets nothing while the CMT window has the focus");
+    TEST_ASSERT_TRUE_MESSAGE(g.NavWindow && g.NavWindow->RootWindow == cw, "the navigation stays in the focused CMT window");
+    TEST_ASSERT_TRUE_MESSAGE(g.NavCursorVisible && g.NavId != 0, "down shows the navigation cursor in the focused CMT window");
+    /* klik zpět do obrazu: šipky opět jen emulátoru */
+    s41_click(&v, ImVec2(cw->Pos.x + cw->Size.x + 40.0f, cw->Pos.y + cw->Size.y * 0.5f));
+    s41_dump("after click into the picture");
+    for (int i = 0; i < 4; i++) {
+        s41_key(&v, arrows[i], &emu);
+        s41_assert_emulator_keys(arrows[i], emu);
+    }
+    w3_drain();
+    /* výchozí stav aplikace pro další testy (fokus obrazu navigaci vypnul); gamepad zpět jako dřív */
+    s_s46_guard_off = false;
+    s_s46_gamepad = false;
+    io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+    main_window_nav_keyboard_set(true);
+    imgui_cmt_window_test_reset();
+}
+
+/**
+ * @brief S41: kurzorové šipky při fokusu obrazu nezapnou navigaci v okně kazety (a mezerník pak nic nevezme).
+ *
+ * Scénář s41_scenario() s pojistkou S41 a klávesnicí; navíc S46 V1:
+ * po žádosti o fokus hlavní okno nemá cizí NavId ani NavLastIds[0].
+ */
+void test_s41_arrows_do_not_reach_tool_windows(void)
+{
+    s41_scenario(false, false);
+}
+
+/**
+ * @brief S46 V1: s vypnutou pojistkou S41 šipka nezapne kurzor navigace v okně kazety.
+ *
+ * Scénář s41_scenario() s navigací klávesnicí zapnutou i při fokusu obrazu:
+ * po vyřízení žádosti o fokus uvnitř snímku nemá hlavní okno cizí NavId,
+ * šipky tedy nemají v okně kazety co ukázat a mezerník co aktivovat.
+ */
+void test_s46_arrows_without_s41_guard(void)
+{
+    s41_scenario(true, false);
+}
+
+/**
+ * @brief S46 V2: D-pad a tlačítka A / Y gamepadu při fokusu obrazu nic v okně kazety nezapnou ani neaktivují.
+ *
+ * Scénář s41_scenario() s gamepadem (navigace gamepadem zapnutá jako
+ * v aplikaci, pojistka S41 zapnutá; ta gamepad nevypíná).
+ */
+void test_s46_gamepad_does_not_reach_tool_windows(void)
+{
+    s41_scenario(false, true);
 }
 
 /**
@@ -4313,6 +5094,95 @@ void test_g3f_full_min_height(void)
     imgui_cmt_window_test_reset();
 }
 
+/**
+ * @brief S13 (D14-V1): rozbalené vlastnosti dostanou výšku podle obsahu, tabulce zůstane až 5 řádků a okno Full kvůli tomu povyroste.
+ *
+ * Výchozí okno Full (5 řádků tabulky, vlastnosti sbalené) po rozbalení
+ * vlastností bloku MZF (5 řádků ve dvou sloupcích) vyroste: vlastnosti jsou
+ * bez posuvníku a všechny viditelné, tabulka má dál 5 celých řádků. Sbalení
+ * vrátí původní výšku. Okno, které uživatel zvětšil, se rozbalením ani
+ * sbalením nemění; okno, které uživatel po rozbalení zmenšil na minimum,
+ * se znovu nezvětší (vlastnosti se pak posouvají jako dřív).
+ */
+void test_s13_props_grow_window(void)
+{
+    st_CMT_VIEW v;
+    w2_fonts();
+    w2_apply_scale(1.0f);
+    imgui_cmt_window_test_reset();
+    imgui_cmt_window_set_layout(CMT_WINDOW_LAYOUT_FULL);
+    cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_PLAYING_FULL);
+    TEST_ASSERT_TRUE(v.block_count >= 5);
+    imgui_cmt_window_test_set_selection(1, v.tape_serial); /* MZF: 5 řádků vlastností */
+    for (int i = 0; i < 4; i++) w2_frame(&v);
+    const ImVec2 ws0 = w2_window_size();
+    TEST_ASSERT_EQUAL_UINT(0u, imgui_cmt_window_test_props_open());
+
+    /* rozbalení: okno vyroste, vlastnosti bez posuvníku, tabulka 5 řádků */
+    w3_click_at(&v, "props_header", 0);
+    TEST_ASSERT_EQUAL_UINT(1u, imgui_cmt_window_test_props_open());
+    for (int i = 0; i < 4; i++) w2_frame(&v);
+    const ImVec2 ws1 = w2_window_size();
+    char msg[128];
+    snprintf(msg, sizeof(msg), "Full %.0f x %.0f, with the properties open %.0f x %.0f", ws0.x, ws0.y, ws1.x, ws1.y);
+    fprintf(stderr, "%s\n", msg);
+    TEST_ASSERT_TRUE_MESSAGE(ws1.y > ws0.y + 1.0f, msg);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, ws0.x, ws1.x, msg);
+    TEST_ASSERT_FALSE_MESSAGE(imgui_cmt_window_test_props_scrollbar(), "the open properties need no scrollbar");
+    int labels = 0;
+    for (int i = 0; i < 16; i++) {
+        char nm[32];
+        snprintf(nm, sizeof(nm), "prop_label_%d", i);
+        const st_CMT_WINDOW_TEST_ITEM *it = w2_item(nm);
+        if (!it) break;
+        labels++;
+        TEST_ASSERT_TRUE_MESSAGE(it->min.y >= it->clip_min.y - 0.5f && it->max.y <= it->clip_max.y + 0.5f, nm);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(labels >= 7, "all the properties of an MZF block are drawn");
+    for (int r = 0; r < 5; r++) {
+        char nm[16];
+        snprintf(nm, sizeof(nm), "num_%d", r);
+        const st_CMT_WINDOW_TEST_ITEM *it = w2_item(nm);
+        TEST_ASSERT_NOT_NULL_MESSAGE(it, nm);
+        TEST_ASSERT_TRUE_MESSAGE(it->min.y >= it->clip_min.y - 0.5f && it->max.y <= it->clip_max.y + 0.5f, nm);
+    }
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, w2_geometry_faults("Full with the properties open"), "Full with the properties open");
+
+    /* sbalení vrátí původní výšku */
+    w3_click_at(&v, "props_header", 0);
+    TEST_ASSERT_EQUAL_UINT(0u, imgui_cmt_window_test_props_open());
+    for (int i = 0; i < 4; i++) w2_frame(&v);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, ws0.y, w2_window_size().y, "closing the properties returns the height the window gained");
+
+    /* okno zvětšené uživatelem: rozbalení ani sbalení ho nemění */
+    const ImVec2 big(ws0.x, ws1.y + 200.0f);
+    ImGui::SetWindowSize(W2_ID, big, ImGuiCond_Always);
+    for (int i = 0; i < 3; i++) w2_frame(&v);
+    w3_click_at(&v, "props_header", 0);
+    for (int i = 0; i < 4; i++) w2_frame(&v);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, big.y, w2_window_size().y, "a window enlarged by the user does not change when the properties open");
+    TEST_ASSERT_FALSE(imgui_cmt_window_test_props_scrollbar());
+    w3_click_at(&v, "props_header", 0);
+    for (int i = 0; i < 4; i++) w2_frame(&v);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, big.y, w2_window_size().y, "a window enlarged by the user does not shrink when the properties close");
+
+    /* po rozbalení zmenšené uživatelem na minimum: znovu se nezvětší, sbalení ho nezmenší */
+    ImGui::SetWindowSize(W2_ID, ws0, ImGuiCond_Always);
+    for (int i = 0; i < 3; i++) w2_frame(&v);
+    w3_click_at(&v, "props_header", 0);
+    for (int i = 0; i < 4; i++) w2_frame(&v);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, ws1.y, w2_window_size().y);
+    const ImVec2 min_size = imgui_cmt_window_test_min_size();
+    ImGui::SetWindowSize(W2_ID, min_size, ImGuiCond_Always);
+    for (int i = 0; i < 6; i++) w2_frame(&v);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, min_size.y, w2_window_size().y, "a window the user made smaller is not enlarged again");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, w2_geometry_faults("Full at its minimum with the properties open"), "Full at its minimum with the properties open");
+    w3_click_at(&v, "props_header", 0);
+    for (int i = 0; i < 4; i++) w2_frame(&v);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, min_size.y, w2_window_size().y, "closing the properties does not shrink a window resized by the user");
+    imgui_cmt_window_test_reset();
+}
+
 /** @brief Šířka sloupce tabulky (požadovaná) podle indexu sloupce. */
 static float g3f_col_width(int c)
 {
@@ -4454,7 +5324,9 @@ static int g6_table_body_fault(const char *ctx)
  *     (výběr surového bloku a bloku MZF, 300 bloků odrolovaných na blok 151,
  *     záznam, prázdná páska) a výšku okna od minima po krocích 3 px: žádná
  *     vada geometrie včetně napůl viditelného řádku, tělo tabulky celý počet
- *     řádků. (c) Rozbalené vlastnosti, které se vejdou, nemají posuvník.
+ *     řádků. (c) Rozbalené vlastnosti, které se vejdou, nemají posuvník;
+ *     výchozí okno kvůli nim samo povyroste (S13), posuvník má až okno
+ *     zmenšené uživatelem.
  * (d) Kolečko myši nad tabulkou 300 bloků posune po celých řádcích.
  */
 void test_g6_full_whole_rows(void)
@@ -4515,14 +5387,19 @@ void test_g6_full_whole_rows(void)
     w2_apply_scale(1.0f);
     imgui_cmt_window_test_reset();
     imgui_cmt_window_set_layout(CMT_WINDOW_LAYOUT_FULL);
-    imgui_cmt_window_test_set_props_open(1u);
     cmt_view_make_fixture(&v, CMT_VIEW_FIXTURE_PLAYING_FULL);
     imgui_cmt_window_test_set_selection(3, v.tape_serial);
     for (int i = 0; i < 3; i++) w2_frame(&v);
-    /* ve výchozí výšce se tři řádky surového bloku vedle 3 řádků tabulky nevejdou:
-     * celé řádky a posuvník; o 3 řádky vyšší okno je pojme všechny */
+    const ImVec2 dws = w2_window_size(); /* výchozí velikost Full (vlastnosti sbalené) */
+    imgui_cmt_window_test_set_props_open(1u);
+    for (int i = 0; i < 4; i++) w2_frame(&v);
+    /* výchozí okno s rozbalenými vlastnostmi samo povyroste (S13): bez posuvníku */
+    TEST_ASSERT_FALSE_MESSAGE(imgui_cmt_window_test_props_scrollbar(), "the default Full grows for the open properties");
+    /* v okně, které uživatel vrátí na výchozí výšku, se tři řádky surového bloku vedle 3 řádků tabulky
+     * nevejdou: celé řádky a posuvník; o 3 řádky vyšší okno je pojme všechny */
+    ImGui::SetWindowSize(W2_ID, dws, ImGuiCond_Always);
+    for (int i = 0; i < 3; i++) w2_frame(&v);
     TEST_ASSERT_TRUE(imgui_cmt_window_test_props_scrollbar());
-    ImVec2 dws = w2_window_size();
     ImGui::SetWindowSize(W2_ID, ImVec2(dws.x, dws.y + 3.0f * g6_row_h()), ImGuiCond_Always);
     for (int i = 0; i < 3; i++) w2_frame(&v);
     TEST_ASSERT_FALSE_MESSAGE(imgui_cmt_window_test_props_scrollbar(), "expanded properties that fit have no scrollbar");
@@ -4705,8 +5582,8 @@ static void g4_setup(st_CMT_VIEW *v, en_CMT_VIEW_FIXTURE f)
  * (ani přes navigaci klávesnicí na tlačítko decku). S Ctrl: Play /
  * Pause, Stop, Rewind, Previous / Next, Record (ve STOP), Open...,
  * Save (dialog Save As u pásky bez souboru), Eject. Bez fokusu okna
- * Ctrl+mezerník nic. Escape okno nezavře, Alt+C ano. Zakázaná akce ani
- * se zkratkou nic nevydá.
+ * Ctrl+mezerník nic. Escape i Alt+C okno zavřou (Escape od kroku 13c).
+ * Zakázaná akce ani se zkratkou nic nevydá.
  */
 void test_g4_shortcuts(void)
 {
@@ -4762,9 +5639,14 @@ void test_g4_shortcuts(void)
     imgui_cmt_tape_test_save_as_finish(NULL);
     w3_drain();
 
-    /* Escape okno nezavře */
+    /* Escape okno zavře (rám uikit, krok 13c, rozhodnutí 2; dřív okno Esc nezavíralo, V286) */
     g4_key(&v, ImGuiKey_Escape, ImGuiMod_None);
-    TEST_ASSERT_TRUE_MESSAGE(s_g4_open, "Escape must not close the window");
+    TEST_ASSERT_FALSE_MESSAGE(s_g4_open, "Escape closes the window (frame of the tool windows)");
+    s_g4_open = true;
+    for (int i = 0; i < 3; i++) g4_frame(&v);
+    ImGui::SetWindowFocus(W2_ID);
+    for (int i = 0; i < 2; i++) g4_frame(&v);
+    w3_drain();
 
     /* bez fokusu okna: nic */
     ImGui::SetWindowFocus(NULL);
@@ -4799,6 +5681,268 @@ void test_g4_shortcuts(void)
     g4_key(&v, ImGuiKey_C, ImGuiMod_Alt);
     TEST_ASSERT_FALSE_MESSAGE(s_g4_open, "the next Alt+C closes the window");
     s_g4_open = true;
+    imgui_cmt_tape_test_reset();
+    imgui_cmt_window_test_reset();
+}
+
+/** @brief Stav transportu jádra kazety pro porovnání před zavřením okna a po něm (test_s13_close_keeps_tape_running()). */
+typedef struct st_S13_CORE {
+    en_CMT_VIEW_STATE state; /**< STOP / PLAY / RECORD */
+    bool paused;             /**< páska stojí */
+    bool user_paused;        /**< pauza uživatele */
+    bool motor_on;           /**< motor běží */
+    bool has_tape;           /**< páska vložená */
+    int block_count;         /**< počet bloků */
+    unsigned tape_serial;    /**< čítač výměn pásky */
+    bool modified;           /**< neuložené změny */
+} st_S13_CORE;
+
+/** @brief Přečte stav transportu z jádra (kopií pod zámkem). @return Stav. */
+static st_S13_CORE s13_core(void)
+{
+    st_CMT_VIEW v;
+    cmt_view_reset(&v);
+    fill(&v);
+    return {v.state, v.paused, v.user_paused, v.motor_on, v.has_tape, v.block_count, v.tape_serial, v.modified};
+}
+
+/**
+ * @brief Zavře okno kazety nad běžícím jádrem (Esc, pak cesta zavřeného okna) a ověří, že se stav jádra nezměnil.
+ *
+ * Po Esc nesmí být ve frontách žádná operace kazety, zásah ani akce automatu
+ * pásky; stav jádra se nezmění ani poté, co emu vlákno fronty zpracuje,
+ * a páska běží dál (čas záznamu nebo pozice přehrávání roste).
+ *
+ * @param what Popis stavu pro hlášení chyby. @param expect Očekávaný stav transportu.
+ * @pre Jádro kazety v běžícím stavu @p expect, okno kazety zavřené nebo otevřené.
+ */
+static void s13_close_case(const char *what, en_CMT_VIEW_STATE expect)
+{
+    st_CMT_VIEW v;
+    cmt_view_reset(&v);
+    fill(&v);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(expect, v.state, what);
+    TEST_ASSERT_FALSE_MESSAGE(v.paused, what);
+    s_g4_open = true;
+    for (int i = 0; i < 3; i++) g4_frame(&v);
+    ImGui::SetWindowFocus(W2_ID);
+    for (int i = 0; i < 2; i++) g4_frame(&v);
+    imgui_cmt_tape_test_reset();
+    w3_drain();
+    (void)imgui_cmt_tape_test_take_last_run();
+    const st_S13_CORE before = s13_core();
+    const double rec0 = v.rec_time_s, pos0 = v.block_pos_s;
+
+    g4_key(&v, ImGuiKey_Escape, ImGuiMod_None);
+    TEST_ASSERT_FALSE_MESSAGE(s_g4_open, what);
+    TEST_ASSERT_TRUE_MESSAGE(g4_nothing_queued(), what);
+    /* cesta zavřeného okna (křížek: *p_open == false už při volání) */
+    {
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplSDL3_NewFrame();
+        ImGui::NewFrame();
+        bool closed = false;
+        device_state_lock();
+        imgui_cmt_window_draw(&v, &closed);
+        device_state_unlock();
+        ImGui::Render();
+    }
+    TEST_ASSERT_TRUE_MESSAGE(g4_nothing_queued(), what);
+    /* emu vlákno zpracuje fronty (kdyby zavření něco zařadilo) a čas běží dál */
+    replay_on_paused();
+    device_request_poll();
+    advance_ticks(GDGCLK_BASE);
+    const st_S13_CORE after = s13_core();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(before.state, after.state, what);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(before.paused, after.paused, what);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(before.user_paused, after.user_paused, what);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(before.motor_on, after.motor_on, what);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(before.has_tape, after.has_tape, what);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(before.block_count, after.block_count, what);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(before.tape_serial, after.tape_serial, what);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(before.modified, after.modified, what);
+    fill(&v);
+    if (expect == CMT_VIEW_STATE_RECORD) TEST_ASSERT_TRUE_MESSAGE(v.rec_time_s > rec0 + 0.5, "the recording keeps running after the window is closed");
+    else TEST_ASSERT_TRUE_MESSAGE(v.block_pos_s > pos0 + 0.5, "the playback keeps running after the window is closed");
+    s_g4_open = true;
+}
+
+/**
+ * @brief S13 (D14-V2): zavření okna Virtual CMT klávesou Esc ani křížkem nezastaví nahrávání ani přehrávání.
+ *
+ * Nad skutečným jádrem kazety: běžící nahrávání (cmt_record() a rozjezd
+ * čekající pásky) a běžící přehrávání (cmt_play()). Okno se zavře klávesou
+ * Esc a pak se projde cesta zavřeného okna (imgui_cmt_window_draw()
+ * s *p_open == false, jako po křížku). Stav transportu, páska i příznak
+ * změn zůstanou a čas záznamu i pozice přehrávání rostou dál. Echo se
+ * nemění (příznak jádra).
+ */
+void test_s13_close_keeps_tape_running(void)
+{
+    st_CMT_VIEW v;
+    g4_setup(&v, CMT_VIEW_FIXTURE_PLAYING_COMPACT);
+    const int echo = g_cmt.echo;
+
+    /* nahrávání: Record a rozjezd pásky čekající na motor (jako Play v okně) */
+    device_state_lock();
+    int rc = cmt_record();
+    if (rc == EXIT_SUCCESS) cmt_pause(0);
+    device_state_unlock();
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, rc);
+    s13_close_case("recording", CMT_VIEW_STATE_RECORD);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(echo, g_cmt.echo, "closing the window does not change Echo");
+    device_state_lock();
+    cmt_stop();
+    cmt_eject();
+    device_state_unlock();
+
+    /* přehrávání pásky se dvěma bloky */
+    open_tape(make_two_block_mzt());
+    device_state_lock();
+    cmt_play();
+    device_state_unlock();
+    advance_ticks(GDGCLK_BASE);
+    s13_close_case("playback", CMT_VIEW_STATE_PLAY);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(echo, g_cmt.echo, "closing the window does not change Echo");
+    device_state_lock();
+    cmt_stop();
+    cmt_eject();
+    device_state_unlock();
+    w3_drain();
+    imgui_cmt_tape_test_reset();
+    imgui_cmt_window_test_reset();
+}
+
+/** @brief Kolikrát rám okna kazety vykonal náhradní globální zkratky snapshotu (test_s14_recording_query_from_cmt_window()). */
+static int s_s14_global_runs = 0;
+
+/**
+ * @brief Náhradní globální zkratky snapshotu: Alt+F7 a Alt+F9 jako global_shortcuts.cpp a menu_snapshot.cpp.
+ *
+ * Opis dvou větví imgui_global_shortcuts() (IsKeyPressed bez opakování při
+ * drženém Alt) a těl snapshot_ui_request_load() / _quickload() (bez záznamu
+ * vstupů akce automatu pásky). Skutečné soubory test nelinkuje (táhnou
+ * celé hlavní okno); volá je skutečný rám okna (ui_window_end()).
+ */
+static void s14_snapshot_shortcuts(void)
+{
+    s_s14_global_runs++;
+    if (!ImGui::GetIO().KeyAlt) return;
+    if (ImGui::IsKeyPressed(ImGuiKey_F7, false) && !replay_is_active()) imgui_cmt_tape_action(IMGUI_CMT_TAPE_ACTION_SNAPSHOT_LOAD);
+    if (ImGui::IsKeyPressed(ImGuiKey_F9, false) && !replay_is_active()) imgui_cmt_tape_action(IMGUI_CMT_TAPE_ACTION_QUICK_LOAD);
+}
+
+/**
+ * @brief Snímek jako hlavní okno: okno kazety a po něm dotazy automatu pásky (imgui_cmt_tape_dialogs()), pak odložené akce.
+ * @param v Kopie stavu pro okno.
+ */
+static void s14_frame(st_CMT_VIEW *v)
+{
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui_ImplSDL3_NewFrame();
+    ImGui::NewFrame();
+    if (ImGui::FindWindowByName(W2_ID)) ImGui::SetWindowPos(W2_ID, ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    device_state_lock();
+    if (s_g4_open) imgui_cmt_window_draw(v, &s_g4_open);
+    imgui_cmt_tape_dialogs();
+    device_state_unlock();
+    imgui_cmt_tape_run_deferred();
+    ImGui::Render();
+}
+
+/**
+ * @brief Stisk klávesy s Alt jako na klávesnici (Alt dolů o snímek dřív, nahoru o snímek později), snímky s dotazy.
+ * @param v Kopie. @param key Klávesa.
+ */
+static void s14_alt_key(st_CMT_VIEW *v, ImGuiKey key)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddKeyEvent(ImGuiMod_Alt, true);
+    io.AddKeyEvent(ImGuiKey_LeftAlt, true);
+    s14_frame(v);
+    io.AddKeyEvent(key, true);
+    s14_frame(v);
+    io.AddKeyEvent(key, false);
+    s14_frame(v);
+    io.AddKeyEvent(ImGuiKey_LeftAlt, false);
+    io.AddKeyEvent(ImGuiMod_Alt, false);
+    for (int i = 0; i < 4; i++) s14_frame(v);
+}
+
+/**
+ * @brief S14: Alt+F9 (Quick Load) a Alt+F7 (Load Snapshot) při fokusu okna kazety a běžícím záznamu otevřou dotaz Recording in progress.
+ *
+ * Cesta jako v programu: okno kazety má fokus, jeho rám (ui_window_end())
+ * vykoná globální zkratky, ty zahájí automat pásky
+ * (IMGUI_CMT_TAPE_ACTION_QUICK_LOAD / _SNAPSHOT_LOAD), ten při běžícím
+ * záznamu nad skutečným jádrem položí dotaz a imgui_cmt_tape_dialogs() ho
+ * otevře. Esc i Cancel dotaz zavřou, akce se neprovede, okno kazety zůstane
+ * otevřené a záznam běží dál (čas záznamu roste). Zkouška myší D14 dotaz
+ * po Alt+F9 neviděla; tento test hlídá, že cesta v programu funguje.
+ * Globální zkratky samy jsou v testu opsané (s14_snapshot_shortcuts()).
+ */
+void test_s14_recording_query_from_cmt_window(void)
+{
+    st_CMT_VIEW v;
+    g4_setup(&v, CMT_VIEW_FIXTURE_PLAYING_COMPACT);
+    device_state_lock();
+    int rc = cmt_record();
+    if (rc == EXIT_SUCCESS) cmt_pause(0);
+    device_state_unlock();
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, rc);
+    cmt_view_reset(&v);
+    fill(&v);
+    TEST_ASSERT_EQUAL_INT(CMT_VIEW_STATE_RECORD, v.state);
+    ui_window_set_global_shortcuts(s14_snapshot_shortcuts);
+    s_g4_open = true;
+    for (int i = 0; i < 3; i++) s14_frame(&v);
+    ImGui::SetWindowFocus(W2_ID);
+    for (int i = 0; i < 2; i++) s14_frame(&v);
+    imgui_cmt_tape_test_reset();
+    w3_drain();
+    (void)imgui_cmt_tape_test_take_last_run();
+
+    const ImGuiKey keys[2] = {ImGuiKey_F9, ImGuiKey_F7};
+    for (int k = 0; k < 2; k++) {
+        const char *what = ImGui::GetKeyName(keys[k]);
+        const double rec0 = v.rec_time_s;
+        s_s14_global_runs = 0;
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, imgui_cmt_tape_test_dialog_shown(), what);
+        s14_alt_key(&v, keys[k]);
+        TEST_ASSERT_TRUE_MESSAGE(s_s14_global_runs > 0, "the frame of the Virtual CMT window runs the global shortcuts");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(1, imgui_cmt_tape_test_dialog_shown(), what);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IMGUI_CMT_TAPE_ACTION_NONE, imgui_cmt_tape_test_take_last_run(), what);
+        if (k == 0) {
+            /* Esc = Cancel; okno kazety pod dotazem Esc nezavře */
+            ImGuiIO &io = ImGui::GetIO();
+            io.AddKeyEvent(ImGuiKey_Escape, true);
+            s14_frame(&v);
+            io.AddKeyEvent(ImGuiKey_Escape, false);
+            for (int i = 0; i < 3; i++) s14_frame(&v);
+        } else {
+            /* tlačítko Cancel (volba testu, kterou dialog čte na místě tlačítka) */
+            imgui_cmt_tape_test_choose(IMGUI_CMT_TEST_CHOICE_CANCEL);
+            for (int i = 0; i < 3; i++) s14_frame(&v);
+        }
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, imgui_cmt_tape_test_dialog_shown(), what);
+        TEST_ASSERT_TRUE_MESSAGE(s_g4_open, "the Virtual CMT window stays open");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(IMGUI_CMT_TAPE_ACTION_NONE, imgui_cmt_tape_test_take_last_run(), what);
+        /* záznam běží dál */
+        replay_on_paused();
+        device_request_poll();
+        advance_ticks(GDGCLK_BASE);
+        fill(&v);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(CMT_VIEW_STATE_RECORD, v.state, what);
+        TEST_ASSERT_FALSE_MESSAGE(v.paused, what);
+        TEST_ASSERT_TRUE_MESSAGE(v.rec_time_s > rec0 + 0.5, "the recording keeps running after Cancel");
+        for (int i = 0; i < 2; i++) s14_frame(&v);
+    }
+    ui_window_set_global_shortcuts(NULL);
+    device_state_lock();
+    cmt_stop();
+    cmt_eject();
+    device_state_unlock();
+    w3_drain();
     imgui_cmt_tape_test_reset();
     imgui_cmt_window_test_reset();
 }
@@ -5375,6 +6519,268 @@ void test_g4f_full_layout_shortcuts(void)
      * pět řádků, PageDown skončí na posledním) */
     TEST_ASSERT_EQUAL_INT(imgui_cmt_window_test_get_selection(), arg);
     TEST_ASSERT_TRUE(arg >= 0);
+    w3_drain();
+    imgui_cmt_tape_test_reset();
+    imgui_cmt_window_test_reset();
+}
+
+/**
+ * @brief Stisk klávesy s Ctrl jako na klávesnici: Ctrl jde dolů o snímek dřív než klávesa a nahoru o snímek později.
+ * @param v Kopie. @param key Klávesa.
+ */
+static void s14_ctrl_key(st_CMT_VIEW *v, ImGuiKey key)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    g4_frame(v);
+    io.AddKeyEvent(key, true);
+    g4_frame(v);
+    io.AddKeyEvent(key, false);
+    g4_frame(v);
+    io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    g4_frame(v);
+    g4_frame(v);
+    imgui_cmt_tape_run_deferred();
+}
+
+/**
+ * @brief S14 (D14-V7): Ctrl+PageDown, Ctrl+PageUp a Ctrl+Home jsou jen zkratky transportu, navigací ImGui nepohnou.
+ *
+ * Navigace ImGui bere PageUp, PageDown a Home i s drženým Ctrl
+ * (NavUpdatePageUpPageDown() modifikátory nezkoumá): zkratka transportu tak
+ * navíc přesunula fokus navigace do tabulky bloků, zapnula viditelný kurzor
+ * navigace (modrý rámeček, který kliky myší na tlačítka transportu neruší)
+ * a s fokusem řádku mohla změnit výběr. Okno si proto při drženém Ctrl
+ * klávesy bere (SetKeyOwner(), jako Alt+Up / Alt+Down).
+ */
+void test_s14_ctrl_page_keys_do_not_navigate(void)
+{
+    st_CMT_VIEW v;
+    w3_setup(&v, CMT_VIEW_FIXTURE_PLAYING_FULL);
+    imgui_cmt_window_set_layout(CMT_WINDOW_LAYOUT_FULL);
+    s_g4_open = true;
+    for (int i = 0; i < 3; i++) g4_frame(&v);
+    ImGui::SetWindowFocus(W2_ID);
+    for (int i = 0; i < 2; i++) g4_frame(&v);
+    imgui_cmt_tape_test_reset();
+    w3_drain();
+    ImGuiContext &g = *ImGui::GetCurrentContext();
+    const struct {
+        ImGuiKey key;
+        int op;
+    } keys[3] = {{ImGuiKey_PageDown, REPLAY_CMT_NEXT}, {ImGuiKey_PageUp, REPLAY_CMT_PREV}, {ImGuiKey_Home, REPLAY_CMT_SEEK}};
+    /* (a) bez fokusu řádku (stav zkoušky myší), (b) po kliknutí na řádek tabulky */
+    for (int pass = 0; pass < 2; pass++) {
+        if (pass == 1) {
+            const st_CMT_WINDOW_TEST_ITEM *it = w2_item("name_2");
+            TEST_ASSERT_NOT_NULL(it);
+            ImGuiIO &io = ImGui::GetIO();
+            io.AddMousePosEvent((it->min.x + it->max.x) * 0.5f, (it->min.y + it->max.y) * 0.5f);
+            g4_frame(&v);
+            io.AddMouseButtonEvent(0, true);
+            g4_frame(&v);
+            io.AddMouseButtonEvent(0, false);
+            g4_frame(&v);
+            g4_frame(&v);
+            w3_drain();
+        }
+        for (int k = 0; k < 3; k++) {
+            const ImGuiID nav_id = g.NavId;
+            const int sel = imgui_cmt_window_test_get_selection();
+            const bool cursor = g.NavCursorVisible;
+            s14_ctrl_key(&v, keys[k].key);
+            char msg[160];
+            snprintf(msg, sizeof(msg), "pass %d, Ctrl+%s: nav id %08X -> %08X, nav cursor %d -> %d, selection %d -> %d", pass,
+                     ImGui::GetKeyName(keys[k].key), nav_id, g.NavId, (int)cursor, (int)g.NavCursorVisible, sel,
+                     imgui_cmt_window_test_get_selection());
+            TEST_ASSERT_TRUE_MESSAGE(w3_take_cmt_op((en_REPLAY_CMT_OP)keys[k].op, NULL), msg);
+            TEST_ASSERT_EQUAL_HEX32_MESSAGE(nav_id, g.NavId, msg);
+            TEST_ASSERT_TRUE_MESSAGE(cursor == g.NavCursorVisible, msg);
+            TEST_ASSERT_EQUAL_INT_MESSAGE(sel, imgui_cmt_window_test_get_selection(), msg);
+            w3_drain();
+        }
+    }
+    /* bez Ctrl zůstávají PageDown a Home navigací tabulky (D-G3-5) */
+    const ImGuiID before = g.NavId;
+    g4_key(&v, ImGuiKey_Home, ImGuiMod_None);
+    g4_key(&v, ImGuiKey_PageDown, ImGuiMod_None);
+    TEST_ASSERT_TRUE_MESSAGE(g.NavId != before || g.NavCursorVisible, "plain Home / PageDown still navigate the block table");
+    w3_drain();
+    imgui_cmt_tape_test_reset();
+    imgui_cmt_window_test_reset();
+}
+
+/**
+ * @brief Stisk klávesy s Ctrl jako s14_ctrl_key(), navíc hlídá, že navigace ImGui v žádném snímku nic neaktivovala.
+ * @param v Kopie. @param key Klávesa.
+ * @return true = navigace v některém snímku aktivovala prvek (NavActivateId nebo NavActivatePressedId nenulové).
+ */
+static bool s15_ctrl_key_activates(st_CMT_VIEW *v, ImGuiKey key)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    const ImGuiContext &g = *ImGui::GetCurrentContext();
+    bool activated = false;
+    io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    g4_frame(v);
+    io.AddKeyEvent(key, true);
+    g4_frame(v);
+    activated = activated || g.NavActivateId != 0 || g.NavActivatePressedId != 0;
+    io.AddKeyEvent(key, false);
+    g4_frame(v);
+    activated = activated || g.NavActivateId != 0 || g.NavActivatePressedId != 0;
+    io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    g4_frame(v);
+    g4_frame(v);
+    imgui_cmt_tape_run_deferred();
+    return activated;
+}
+
+/**
+ * @brief Klik levým tlačítkem na střed řádku tabulky bloků (fokus navigace přejde do tabulky).
+ * @param v Kopie. @param name Jméno prvku řádku (např. "name_2").
+ */
+static void s15_click_row(st_CMT_VIEW *v, const char *name)
+{
+    const st_CMT_WINDOW_TEST_ITEM *it = w2_item(name);
+    TEST_ASSERT_NOT_NULL_MESSAGE(it, name);
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddMousePosEvent((it->min.x + it->max.x) * 0.5f, (it->min.y + it->max.y) * 0.5f);
+    g4_frame(v);
+    io.AddMouseButtonEvent(0, true);
+    g4_frame(v);
+    io.AddMouseButtonEvent(0, false);
+    g4_frame(v);
+    g4_frame(v);
+}
+
+/**
+ * @brief S15 (D14-V10): zkratky okna s Ctrl nic neaktivují v navigaci ImGui (mezerník, Enter).
+ *
+ * Navigace ImGui bere mezerník a Enter jako aktivaci prvku s viditelným
+ * kurzorem navigace bez ohledu na Ctrl (NavUpdate(), "Process manual
+ * activation request"). Ctrl+Space tak kromě Play / Pause aktivovalo prvek
+ * s fokusem: u rámečku kolem celé tabulky bloků (fokus na potomku okna)
+ * vstoupilo do tabulky a vybralo řádek, u řádku s fokusem ho stisklo. Okno
+ * si proto při drženém Ctrl bere i mezerník a Enter (SetKeyOwner()).
+ *
+ * Hlídá oba stavy: (a) fokus navigace na tabulce jako celku s viditelným
+ * kurzorem, (b) fokus na řádku s viditelným kurzorem. Zkratky okna s Ctrl
+ * (a Ctrl+Enter, zkratka řádku): fokus navigace, okno navigace ani výběr se
+ * nezmění, navigace nic neaktivuje; Ctrl+Space dál vydá Play / Pause. Bez
+ * Ctrl mezerník prvek s kurzorem navigace aktivuje dál.
+ */
+void test_s15_ctrl_shortcuts_do_not_activate(void)
+{
+    st_CMT_VIEW v;
+    ImGuiContext &g = *ImGui::GetCurrentContext();
+    const ImGuiKey keys[] = {ImGuiKey_Space,    ImGuiKey_Period, ImGuiKey_R,          ImGuiKey_Home, ImGuiKey_PageUp,
+                             ImGuiKey_PageDown, ImGuiKey_Enter,  ImGuiKey_KeypadEnter};
+    for (int pass = 0; pass < 2; pass++) {
+        w3_setup(&v, CMT_VIEW_FIXTURE_PLAYING_FULL);
+        imgui_cmt_window_set_layout(CMT_WINDOW_LAYOUT_FULL);
+        s_g4_open = true;
+        for (int i = 0; i < 3; i++) g4_frame(&v);
+        ImGui::SetWindowFocus(W2_ID);
+        for (int i = 0; i < 2; i++) g4_frame(&v);
+        s15_click_row(&v, "name_2");
+        TEST_ASSERT_NOT_NULL(g.NavWindow);
+        if (pass == 0) {
+            /* fokus na tabulce jako celku: stav po Esc v tabulce (navigace ImGui: "Exit child window") */
+            ImGuiWindow *child = g.NavWindow;
+            TEST_ASSERT_TRUE_MESSAGE(child->ChildId != 0 && child->ParentWindow != NULL, "a click on a row focuses the table child window");
+            ImGuiWindow *parent = child->ParentWindow;
+            ImGui::FocusWindow(parent);
+            ImGui::SetNavID(child->ChildId, ImGuiNavLayer_Main, 0, ImGui::WindowRectAbsToRel(parent, child->Rect()));
+        }
+        ImGui::SetNavCursorVisible(true);
+        for (int i = 0; i < 2; i++) g4_frame(&v);
+        TEST_ASSERT_TRUE(g.NavCursorVisible);
+        TEST_ASSERT_TRUE(g.NavId != 0);
+        imgui_cmt_tape_test_reset();
+        w3_drain();
+        for (size_t k = 0; k < sizeof(keys) / sizeof(keys[0]); k++) {
+            const ImGuiID nav_id = g.NavId;
+            const ImGuiWindow *nav_window = g.NavWindow;
+            const int sel = imgui_cmt_window_test_get_selection();
+            const bool activated = s15_ctrl_key_activates(&v, keys[k]);
+            char msg[240];
+            snprintf(msg, sizeof(msg), "pass %d, Ctrl+%s: nav id %08X -> %08X, nav window %s -> %s, selection %d -> %d, activated %d", pass,
+                     ImGui::GetKeyName(keys[k]), nav_id, g.NavId, nav_window ? nav_window->Name : "-", g.NavWindow ? g.NavWindow->Name : "-",
+                     sel, imgui_cmt_window_test_get_selection(), (int)activated);
+            if (keys[k] == ImGuiKey_Space) TEST_ASSERT_TRUE_MESSAGE(w3_take_cmt_op(REPLAY_CMT_PAUSE, NULL), msg);
+            TEST_ASSERT_FALSE_MESSAGE(activated, msg);
+            TEST_ASSERT_EQUAL_HEX32_MESSAGE(nav_id, g.NavId, msg);
+            TEST_ASSERT_TRUE_MESSAGE(nav_window == g.NavWindow, msg);
+            TEST_ASSERT_EQUAL_INT_MESSAGE(sel, imgui_cmt_window_test_get_selection(), msg);
+            TEST_ASSERT_TRUE_MESSAGE(s_g4_open, msg);
+            w3_drain();
+            imgui_cmt_tape_test_reset();
+        }
+        /* bez Ctrl mezerník prvek s kurzorem navigace dál aktivuje (klávesnicové ovládání zůstává) */
+        ImGuiIO &io = ImGui::GetIO();
+        io.AddKeyEvent(ImGuiKey_Space, true);
+        g4_frame(&v);
+        const bool plain = g.NavActivateId != 0;
+        io.AddKeyEvent(ImGuiKey_Space, false);
+        g4_frame(&v);
+        g4_frame(&v);
+        TEST_ASSERT_TRUE_MESSAGE(plain, "plain Space still activates the item under the nav cursor");
+        ImGui::SetNavCursorVisible(false);
+        w3_drain();
+        imgui_cmt_tape_test_reset();
+        imgui_cmt_window_test_reset();
+    }
+}
+
+/**
+ * @brief S15 (D14-V9): okno zavřené klávesou Esc s fokusem v tabulce bloků se neotevře s rámečkem kolem tabulky.
+ *
+ * Esc při fokusu navigace v potomku okna (tabulka bloků po kliknutí na
+ * řádek) zpracuje nejdřív navigace ImGui: vystoupí z potomka, fokus dá
+ * potomku jako celku a zapne viditelný kurzor navigace. Týž stisk okno
+ * zavře (ui_window_escape_pressed()); kurzor zůstal zapnutý a po dalším
+ * otevření (Alt+C) byl kolem celé tabulky modrý rámeček. Sdílená obsluha
+ * Esc proto kurzor, který zapnul týž stisk, zase vypne. Šipka kurzor
+ * navigace ukáže dál.
+ */
+void test_s15_escape_close_leaves_no_nav_cursor(void)
+{
+    st_CMT_VIEW v;
+    ImGuiContext &g = *ImGui::GetCurrentContext();
+    ImGuiIO &io = ImGui::GetIO();
+    w3_setup(&v, CMT_VIEW_FIXTURE_PLAYING_FULL);
+    imgui_cmt_window_set_layout(CMT_WINDOW_LAYOUT_FULL);
+    s_g4_open = true;
+    for (int i = 0; i < 3; i++) g4_frame(&v);
+    ImGui::SetWindowFocus(W2_ID);
+    for (int i = 0; i < 2; i++) g4_frame(&v);
+    s15_click_row(&v, "name_2");
+    TEST_ASSERT_FALSE(g.NavCursorVisible);
+    g4_key(&v, ImGuiKey_Escape, ImGuiMod_None);
+    TEST_ASSERT_FALSE_MESSAGE(s_g4_open, "Esc closes the window");
+    char msg[200];
+    snprintf(msg, sizeof(msg), "after Esc: nav cursor %d, nav id %08X", (int)g.NavCursorVisible, g.NavId);
+    TEST_ASSERT_FALSE_MESSAGE(g.NavCursorVisible, msg);
+    for (int i = 0; i < 3; i++) g4_frame(&v);
+    /* znovuotevření klávesou Alt+C (globální zkratka přepne viditelnost; tady přímo) */
+    io.AddKeyEvent(ImGuiMod_Alt, true);
+    g4_frame(&v);
+    io.AddKeyEvent(ImGuiKey_C, true);
+    s_g4_open = true;
+    g4_frame(&v);
+    io.AddKeyEvent(ImGuiKey_C, false);
+    g4_frame(&v);
+    io.AddKeyEvent(ImGuiMod_Alt, false);
+    for (int i = 0; i < 3; i++) g4_frame(&v);
+    TEST_ASSERT_TRUE_MESSAGE(s_g4_open, "the window stays open after Alt+C opened it");
+    snprintf(msg, sizeof(msg), "after reopening: nav cursor %d, nav id %08X, nav window %s", (int)g.NavCursorVisible, g.NavId,
+             g.NavWindow ? g.NavWindow->Name : "-");
+    TEST_ASSERT_FALSE_MESSAGE(g.NavCursorVisible, msg);
+    /* šipka kurzor navigace ukáže (klávesnicové ovládání zůstává) */
+    g4_key(&v, ImGuiKey_DownArrow, ImGuiMod_None);
+    g4_key(&v, ImGuiKey_DownArrow, ImGuiMod_None);
+    TEST_ASSERT_TRUE_MESSAGE(g.NavCursorVisible, "an arrow key shows the nav cursor");
+    ImGui::SetNavCursorVisible(false);
     w3_drain();
     imgui_cmt_tape_test_reset();
     imgui_cmt_window_test_reset();
@@ -6014,6 +7420,92 @@ static bool g6_bootdev_modal_open(void)
  * Custom value ukazuje hodnotu (1234h). Po zavření modálu smí otevřít jiný
  * modál (imgui_modal_can_open()).
  */
+extern "C" bool imgui_menu_cmt_test_item_selected(const char *name, bool *selected);
+
+/**
+ * @brief Otevře HW & Devices > CMT > CMT Options > Directory Order (zanoření z g6_nested_frame()).
+ * @return Okno podnabídky Directory Order (`###Menu_03`).
+ */
+static ImGuiWindow *s28_open_dir_order_menu(void)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddMousePosEvent(-1.0f, -1.0f);
+    for (int i = 0; i < 2; i++) g6_nested_frame();
+    for (int k = 0; k < 6 && ImGui::GetCurrentContext()->OpenPopupStack.Size > 0; k++) {
+        io.AddKeyEvent(ImGuiKey_Escape, true);
+        g6_nested_frame();
+        io.AddKeyEvent(ImGuiKey_Escape, false);
+        g6_nested_frame();
+    }
+    ImGuiWindow *host = ImGui::FindWindowByName("menu host###g6_menu_host");
+    TEST_ASSERT_NOT_NULL(host);
+    const ImGuiStyle &st = ImGui::GetStyle();
+    ImRect mb = host->MenuBarRect();
+    g6_nested_click(ImVec2(mb.Min.x + st.WindowPadding.x + 8.0f, (mb.Min.y + mb.Max.y) * 0.5f));
+    ImGuiWindow *dev = ImGui::FindWindowByName("###Menu_00");
+    TEST_ASSERT_TRUE_MESSAGE(dev && dev->Active, "HW & Devices is open");
+    ImVec2 row;
+    ImGuiWindow *cmt = g6_hover_submenu(dev, "###Menu_01", "CMT", &row);
+    (void)g6_hover_submenu(cmt, "###Menu_02", "CMT Options", &row);
+    ImVec2 item = g6_item_center("dir_order_menu");
+    io.AddMousePosEvent(item.x, item.y);
+    for (int i = 0; i < 3; i++) g6_nested_frame();
+    ImGuiWindow *dm = ImGui::FindWindowByName("###Menu_03");
+    TEST_ASSERT_TRUE_MESSAGE(dm && dm->Active && strncmp(dm->Name, "Directory Order", 15) == 0, "the Directory Order submenu is open");
+    io.AddMousePosEvent(dm->DC.CursorStartPos.x + 8.0f, item.y);
+    for (int i = 0; i < 2; i++) g6_nested_frame();
+    return dm;
+}
+
+/** @brief Je položka nabídky CMT při posledním kreslení zaškrtnutá? (test selže, nebyla-li nakreslena) */
+static bool s28_menu_selected(const char *name)
+{
+    bool sel = false;
+    TEST_ASSERT_TRUE_MESSAGE(imgui_menu_cmt_test_item_selected(name, &sel), name);
+    return sel;
+}
+
+/*
+ * S28: HW & Devices > CMT > CMT Options > Directory Order: přepínače By Name / By Time
+ * zaškrtnuté podle g_cmt.dir_order, volba změní hodnotu (prvek INI [CMT] dir_order je na ni
+ * navázaný, uloží se s INI) a zavře nabídky.
+ */
+void test_s28_menu_dir_order(void)
+{
+    w2_fonts();
+    w2_apply_scale(1.0f);
+    w3_drain();
+    const int saved = g_cmt.dir_order;
+    cmt_dir_order_set(CMT_DIR_ORDER_NAME);
+    s28_open_dir_order_menu();
+    std::string log;
+    g6_nested_frame(&log);
+    TEST_ASSERT_TRUE_MESSAGE(log.find("By Name") != std::string::npos, "By Name row");
+    TEST_ASSERT_TRUE_MESSAGE(log.find("By Time") != std::string::npos, "By Time row");
+    TEST_ASSERT_TRUE_MESSAGE(s28_menu_selected("dir_order_name"), "By Name is checked for name");
+    TEST_ASSERT_FALSE_MESSAGE(s28_menu_selected("dir_order_time"), "By Time is not checked for name");
+    g6_nested_click(g6_item_center("dir_order_time"));
+    printf("Directory Order: after By Time g_cmt.dir_order = %d\n", g_cmt.dir_order);
+    TEST_ASSERT_EQUAL_INT(CMT_DIR_ORDER_TIME, g_cmt.dir_order);
+    g6_nested_frame();
+    ImGuiWindow *m0 = ImGui::FindWindowByName("###Menu_00");
+    TEST_ASSERT_FALSE_MESSAGE(m0 && m0->Active, "the click closes the menus");
+    s28_open_dir_order_menu();
+    g6_nested_frame();
+    TEST_ASSERT_TRUE_MESSAGE(s28_menu_selected("dir_order_time"), "By Time is checked for time");
+    TEST_ASSERT_FALSE_MESSAGE(s28_menu_selected("dir_order_name"), "By Name is not checked for time");
+    g6_nested_click(g6_item_center("dir_order_name"));
+    TEST_ASSERT_EQUAL_INT(CMT_DIR_ORDER_NAME, g_cmt.dir_order);
+    /* prvek INI je navázaný na g_cmt.dir_order: uložení INI zapíše volbu menu */
+    CFGMOD *mod = cfgroot_get_module_by_name(g_cfgmain, (char *)"CMT");
+    st_CFGELEMENT *elm = mod ? cfgmodule_get_element_by_name(mod, (char *)"dir_order") : NULL;
+    TEST_ASSERT_NOT_NULL_MESSAGE(elm, "INI element [CMT] dir_order");
+    TEST_ASSERT_EQUAL_PTR_MESSAGE(&g_cmt.dir_order, elm->save_value_handler, "the INI element saves g_cmt.dir_order");
+    TEST_ASSERT_FALSE_MESSAGE(w3_take_request(CMT_REQUEST_LOADING_MODE_NAME, NULL), "no device request");
+    cmt_dir_order_set(saved);
+    g6_nested_frame();
+}
+
 void test_g6_main_menu_bootdev(void)
 {
     w2_fonts();
@@ -6389,8 +7881,25 @@ void test_h4_delete_unsaved_modal(void)
     imgui_cmt_window_test_reset();
 }
 
+/** @brief Kolikrát rám okna vykonal náhradní globální zkratky (krok 13c). */
+static int s_h4_global_runs = 0;
+/** @brief Kolikrát náhradní globální zkratky viděly Alt+Up nebo Alt+Down (rychlost emulace, global_shortcuts.cpp). */
+static int s_h4_global_speed = 0;
+
+/** @brief Náhradní globální zkratky: počítá volání a Alt+Up / Alt+Down jako global_shortcuts.cpp (IsKeyPressed s opakováním). */
+static void h4_global_speed_keys(void)
+{
+    s_h4_global_runs++;
+    if (ImGui::GetIO().KeyAlt && (ImGui::IsKeyPressed(ImGuiKey_UpArrow, true) || ImGui::IsKeyPressed(ImGuiKey_DownArrow, true)))
+        s_h4_global_speed++;
+}
+
 /**
  * @brief Move up / Move down (menu i Alt+Up / Alt+Down) pošlou move se správným cílem; na krajích a při více vybraných zakázané.
+ *
+ * Od kroku 13c má okno rám uikit: globální zkratky běží i při jeho fokusu
+ * a Alt+šipka tabulky klávesu zamkne, aby se zároveň nezměnila rychlost
+ * emulace (globální Alt+Up / Alt+Down, V277).
  */
 void test_h4_move_up_down(void)
 {
@@ -6444,7 +7953,10 @@ void test_h4_move_up_down(void)
     TEST_ASSERT_EQUAL_STRING("Import file here...", w2_text("ctx_import_here").c_str());
     w3_close_popups(&v);
 
-    /* Alt+Up / Alt+Down při fokusu tabulky s jedním vybraným blokem */
+    /* Alt+Up / Alt+Down při fokusu tabulky s jedním vybraným blokem; okno má rám uikit (krok 13c):
+     * globální zkratky běží, ale Alt+šipka tabulky nezmění rychlost emulace (globální Alt+Up / Alt+Down) */
+    ui_window_set_global_shortcuts(h4_global_speed_keys);
+    s_h4_global_runs = s_h4_global_speed = 0;
     w2_click(&v, "name_3");
     w3_drain();
     h4_key(&v, ImGuiKey_UpArrow, ImGuiMod_Alt);
@@ -6456,6 +7968,9 @@ void test_h4_move_up_down(void)
     TEST_ASSERT_TRUE(w3_take_request(CMT_REQUEST_MOVE_BLOCK_NAME, &a));
     TEST_ASSERT_EQUAL_INT(3, a.i[0]);
     TEST_ASSERT_EQUAL_INT(4, a.i[1]);
+    TEST_ASSERT_TRUE_MESSAGE(s_h4_global_runs > 0, "the global shortcuts run while Virtual CMT has the focus");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, s_h4_global_speed, "Alt+Up / Alt+Down of the block table has priority over the emulation speed");
+    ui_window_set_global_shortcuts(NULL);
     /* Alt+Up na prvním bloku a při více vybraných nic */
     w2_click(&v, "name_0");
     w3_drain();
@@ -7048,7 +8563,9 @@ void test_h4_geometry(void)
                 fprintf(stderr, "%s: the dialog does not fit the screen\n", ctx);
                 faults++;
             }
-            TEST_ASSERT_TRUE_MESSAGE(b1->max.x <= b2->min.x, ctx);
+            /* pořadí DESIGN 5.4 (krok 13b): Cancel vlevo, nevratné Delete blocks vpravo červeně */
+            TEST_ASSERT_TRUE_MESSAGE(b2->max.x <= b1->min.x, ctx);
+            TEST_ASSERT_TRUE_MESSAGE(w3_rect_has_color(b1->min, b1->max, ui_col(UI_COL_RED_FILL)), ctx);
             w3_click_at(&v, "del_cancel", 0);
             /* čára místa vložení */
             ImVec2 c1 = h4_center("name_1");
@@ -7235,8 +8752,9 @@ void test_final_os_drop_over_popup_warns(void)
 
 /*
  * Přetažení, které se nepoužije, ohlásí jedno varování:
- * víc souborů nad deckem (otevře se první), puštění nad modál, puštění
- * během jiného dotazu automatu; nad sbaleným oknem se soubor otevře.
+ * puštění nad modál, puštění během jiného dotazu automatu; nad sbaleným
+ * oknem se soubor otevře. (Víc souborů nad deckem složí novou pásku, viz
+ * test_s28_drop_multi_outside_table().)
  */
 void test_wave_os_drop_never_silent(void)
 {
@@ -7245,15 +8763,13 @@ void test_wave_os_drop_never_silent(void)
     (void)imgui_cmt_tape_test_take_last_run();
     ImVec2 d = h4_center("counter_area");
     bool warn = false;
-    /* víc souborů nad deckem */
+    /* soubor nad deckem: automat ho otevře až po uvolnění zámku (odložená akce) */
     wave_msg_begin();
     h4_drop(SDL_EVENT_DROP_BEGIN, 0.0f, 0.0f, NULL);
     h4_drop(SDL_EVENT_DROP_FILE, d.x, d.y, "C:/tapes/first.tmz");
-    h4_drop(SDL_EVENT_DROP_FILE, d.x, d.y, "C:/tapes/second.tmz");
     h4_drop(SDL_EVENT_DROP_COMPLETE, 0.0f, 0.0f, NULL);
     for (int i = 0; i < 2; i++) w2_frame(&v);
-    TEST_ASSERT_EQUAL_STRING("Only one file can be opened as a tape.", wave_message(&warn).c_str());
-    TEST_ASSERT_TRUE(warn);
+    TEST_ASSERT_EQUAL_STRING("", wave_message(&warn).c_str());
     /* druhé přetažení, než automat vyřídil první: varování, nic dalšího se nezařadí */
     wave_msg_begin();
     h4_drop(SDL_EVENT_DROP_BEGIN, 0.0f, 0.0f, NULL);
@@ -7300,6 +8816,45 @@ void test_wave_os_drop_never_silent(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(IMGUI_CMT_TAPE_ACTION_OPEN_FILE, imgui_cmt_tape_test_take_last_run(), "a drop over a collapsed window opens");
     ImGui::SetWindowCollapsed(W2_ID, false);
     w2_frame(&v);
+    imgui_cmt_tape_test_reset();
+    w3_drain();
+    imgui_cmt_window_test_reset();
+}
+
+/*
+ * S28: víc souborů přetažených nad okno mimo tabulku (deck) složí novou pásku
+ * ze všech v pořadí od systému: automat (bez dotazu, páska bez změn) do
+ * prázdného decku zařadí import prvního souboru s čítačem 0, další až po
+ * výsledku předchozího; hlášení "Only one file can be opened as a tape." už
+ * nevzniká.
+ */
+void test_s28_drop_multi_outside_table(void)
+{
+    st_CMT_VIEW v;
+    h4_setup(&v);
+    cmt_eject(); /* prázdný deck: import bez vysunutí */
+    (void)imgui_cmt_tape_test_take_last_run();
+    ImVec2 d = h4_center("counter_area");
+    bool warn = false;
+    wave_msg_begin();
+    h4_drop(SDL_EVENT_DROP_BEGIN, 0.0f, 0.0f, NULL);
+    h4_drop(SDL_EVENT_DROP_FILE, d.x, d.y, "C:/tapes/first.mzf");
+    h4_drop(SDL_EVENT_DROP_FILE, d.x, d.y, "C:/tapes/second.mzf");
+    h4_drop(SDL_EVENT_DROP_COMPLETE, 0.0f, 0.0f, NULL);
+    for (int i = 0; i < 2; i++) w2_frame(&v);
+    std::string msg = wave_message(&warn);
+    imgui_cmt_tape_run_deferred();
+    const int run = imgui_cmt_tape_test_take_last_run();
+    st_DEVICE_REQ_ARGS a;
+    memset(&a, 0, sizeof(a));
+    const bool import = w3_take_request(CMT_REQUEST_IMPORT_NAME, &a);
+    printf("drop two files over the deck: message '%s', last run %d, import %d '%s'\n", msg.c_str(), run, import ? 1 : 0,
+           import ? a.str : "");
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("", msg.c_str(), "no 'Only one file' warning");
+    TEST_ASSERT_EQUAL_INT(IMGUI_CMT_TAPE_ACTION_OPEN_FILES, run);
+    TEST_ASSERT_TRUE_MESSAGE(import, "the first file is imported into the empty deck");
+    TEST_ASSERT_EQUAL_STRING("C:/tapes/first.mzf", a.str);
+    TEST_ASSERT_TRUE_MESSAGE(imgui_cmt_tape_test_import_active(), "the second file waits for the first result");
     imgui_cmt_tape_test_reset();
     w3_drain();
     imgui_cmt_window_test_reset();
@@ -7938,7 +9493,7 @@ int main(int argc, char *argv[])
         snprintf(s_shot_tag, sizeof(s_shot_tag), "%s-%03d", (lang && *lang) ? lang : "en", (int)(scale * 100.0f + 0.5f));
         const char *font = getenv("MZ_CMT_SHOT_FONT");
         if (font && *font) {
-            /* jako myimgui.cpp: DroidSans 28 px + ikony IGFD (tlačítka dnešního okna) */
+            /* jako písma aplikace: základní písmo 28 px + ikony IGFD (tlačítka dnešního okna) */
             static const ImWchar i18n_ranges[] = {0x0020, 0x024F, 0x0400, 0x04FF, 0};
             io.Fonts->AddFontFromFileTTF(font, 28.0f, NULL, i18n_ranges);
             static const ImWchar icons_ranges[] = {ICON_MIN_IGFD, ICON_MAX_IGFD, 0};
@@ -8014,7 +9569,7 @@ int main(int argc, char *argv[])
         int lres = UNITY_END();
         ui_teardown();
         mztest_teardown();
-        return lres;
+        return mztest_tmpdir_finish(lres);
     }
 
     /* kreslení oken potřebuje SDL + GL; bez nich proběhnou jen testy kopie a ctest test ukáže jako přeskočený */
@@ -8025,6 +9580,13 @@ int main(int argc, char *argv[])
     RUN_TEST(test_view_no_tape);
     RUN_TEST(test_view_direct_supported_follows_rom);
     RUN_TEST(test_w2_echo_toggle);
+    RUN_TEST(test_s12_style_not_overridden);
+    RUN_TEST(test_s12_echo_blocks_shared_toggles);
+    RUN_TEST(test_d14_statusline);
+    RUN_TEST(test_d14_blocks_stays_under_cursor);
+    RUN_TEST(test_d14_transport_icons_and_tooltips);
+    RUN_TEST(test_s13_counter_tooltip_below);
+    RUN_TEST(test_d14_space_does_not_press_deck);
     RUN_TEST(test_view_mzt_stop_play_pause);
     RUN_TEST(test_view_after_recording);
     RUN_TEST(test_view_unsaved_survives_tape_mark);
@@ -8056,8 +9618,11 @@ int main(int argc, char *argv[])
     if (s_ui_ok) RUN_TEST(test_g2f_deck_button_requests);
     if (s_ui_ok) RUN_TEST(test_g2f_control_block_ends);
     if (s_ui_ok) RUN_TEST(test_g2f_ini_round_trip);
+    if (s_ui_ok) RUN_TEST(test_g2g_ini_logical_px);
     if (s_ui_ok) RUN_TEST(test_g2f_small_work_area);
     if (s_ui_ok) RUN_TEST(test_g4_shortcuts);
+    if (s_ui_ok) RUN_TEST(test_s13_close_keeps_tape_running);
+    if (s_ui_ok) RUN_TEST(test_s14_recording_query_from_cmt_window);
     if (s_ui_ok) RUN_TEST(test_g4_mode_switch);
     if (s_ui_ok) RUN_TEST(test_g4_direct_unsupported_rom);
     RUN_TEST(test_g4_mode_request_core);
@@ -8066,12 +9631,16 @@ int main(int argc, char *argv[])
     if (s_ui_ok) RUN_TEST(test_g4f_messages_hidden_window);
     RUN_TEST(test_g4f_mode_request_core_direct);
     if (s_ui_ok) RUN_TEST(test_g4f_full_layout_shortcuts);
+    if (s_ui_ok) RUN_TEST(test_s14_ctrl_page_keys_do_not_navigate);
+    if (s_ui_ok) RUN_TEST(test_s15_ctrl_shortcuts_do_not_activate);
+    if (s_ui_ok) RUN_TEST(test_s15_escape_close_leaves_no_nav_cursor);
     if (s_ui_ok) RUN_TEST(test_g4_tape_menu);
     if (s_ui_ok) RUN_TEST(test_g3f_stale_block_actions);
     if (s_ui_ok) RUN_TEST(test_g3f_set_speed_only_in_stop);
     if (s_ui_ok) RUN_TEST(test_g3f_row_actions_in_states);
     if (s_ui_ok) RUN_TEST(test_g3f_enter_needs_table_focus);
     if (s_ui_ok) RUN_TEST(test_g3f_full_min_height);
+    if (s_ui_ok) RUN_TEST(test_s13_props_grow_window);
     if (s_ui_ok) RUN_TEST(test_g3f_column_widths);
     if (s_ui_ok) RUN_TEST(test_g2f2_record_user_pause_resume);
     if (s_ui_ok) RUN_TEST(test_ff_record_waiting_play_starts);
@@ -8082,12 +9651,16 @@ int main(int argc, char *argv[])
     if (s_ui_ok) RUN_TEST(test_ff_record_play_guarded);
     RUN_TEST(test_h0_dropped_op_warning_once);
     if (s_ui_ok) RUN_TEST(test_ff_keyboard_not_routed_while_cmt_focused);
+    if (s_ui_ok) RUN_TEST(test_s41_arrows_do_not_reach_tool_windows);
+    if (s_ui_ok) RUN_TEST(test_s46_arrows_without_s41_guard);
+    if (s_ui_ok) RUN_TEST(test_s46_gamepad_does_not_reach_tool_windows);
     if (s_ui_ok) RUN_TEST(test_g6_full_whole_rows);
     if (s_ui_ok) RUN_TEST(test_g6_texts);
     if (s_ui_ok) RUN_TEST(test_g6_message_in_closing_frame);
     if (s_ui_ok) RUN_TEST(test_g6_main_menu_routing);
     if (s_ui_ok) RUN_TEST(test_g6_main_menu_hack_unsupported_rom);
     if (s_ui_ok) RUN_TEST(test_g6_main_menu_bootdev);
+    if (s_ui_ok) RUN_TEST(test_s28_menu_dir_order);
     if (s_ui_ok) RUN_TEST(test_g7_main_menu_recent);
     RUN_TEST(test_h4_unsaved_by_flag);
     if (s_ui_ok) RUN_TEST(test_h4_multi_select);
@@ -8105,6 +9678,7 @@ int main(int argc, char *argv[])
     if (s_ui_ok) RUN_TEST(test_wave_os_drop_over_header);
     if (s_ui_ok) RUN_TEST(test_wave_os_drop_never_silent);
     if (s_ui_ok) RUN_TEST(test_final_os_drop_over_popup_warns);
+    if (s_ui_ok) RUN_TEST(test_s28_drop_multi_outside_table);
     if (s_ui_ok) RUN_TEST(test_wave_drag_autoscroll);
     if (s_ui_ok) RUN_TEST(test_wave_alt_move_queued);
     if (s_ui_ok) RUN_TEST(test_wave_modals_centred);
@@ -8113,6 +9687,7 @@ int main(int argc, char *argv[])
 
     if (s_ui_ok) ui_teardown();
     mztest_teardown();
+    mztest_tmpdir_finish(result);
     if (!s_ui_ok && result == 0) {
         /* testy kopie prošly, kreslení oken ověřit nešlo: ctest SKIP (SKIP_RETURN_CODE 77), ne PASS */
         fprintf(stderr, "ui-cmt-window: SDL/GL not available, window drawing skipped\n");

@@ -226,27 +226,34 @@ INI při exitu.
 ## FDC State debugger window
 
 Z menu HW & Devices / FD Controller / "FDC State (debugger)..." se otevře
-okno s kompletním stavem FDC subsystému (k dispozici jen v debug build
-emulátoru). Okno se refreshuje automaticky při každém ImGui rendru.
+okno se stavem FDC subsystému (k dispozici jen v debug build emulátoru).
+Okno se obnovuje každý snímek. Hodnota, která se změnila po aspoň půl
+sekundě klidu, je půl sekundy jantarová. Název pole v kódu emulátoru je
+v bublině nad jménem řádku. Okno zavře i klávesa Esc.
 
-Sekce okna:
+Záložky **FDC0 (standard)** a **FDC1 (secondary)** přepínají řadič. Vpravo
+v řadě záložek je příznak **Connected** / **Not connected**.
 
-- **Connection**: stav řadiče (yes / no)
-- **Registers (true-bus)**: STATUS, COMMAND, TRACK, SECTOR, DATA,
-  MOTOR, SIDE, DENSITY, EINT - každý hex + binární reprezentace bitů
-- **Transfer state**: data_counter (zbývajících bytů pro R/W),
-  buffer_pos, current_sector_size, status_mode (Type I vs II/III),
-  multiblock_rw, reading_status_counter, waitForInt (HD Patch INT
-  throttle), positioned_track / positioned_side / positioned_sector
-  (drive head position)
-- **Sticky flags**: intrq_active, pending_busy_status, pending_drq,
-  direction_latch (+1 = step in, -1 = step out)
-- **Type III state (WRITE/READ TRACK)**: write_track_stage,
-  write_track_counter, rt_sectors, rt_sector_bytes, rt_ssize_code,
-  rt_cached_sec_idx
-- **Drives**: per mechanika (FDD 0..3) - mount status, R/O, filename,
-  storage mode, user_ro / fs_ro, geometrie (tracks, sides, total,
-  image size v bajtech)
+Části záložky:
+
+- **Registers**: STATUS, COMMAND, TRACK, SECTOR, DATA, Motor / drive
+  select, Side, Density, HD Patch INT enable - každý hex a osm buněk
+  s bity (bit 7 vlevo). U řádku Motor je poznámka s číslem mechaniky
+  a stavem motoru.
+- **Transfer**: Bytes remaining, Buffer position, Sector size (bytes),
+  Status semantics (Type I nebo Type II/III), Multi-sector R/W, STATUS
+  reads in a row, HD Patch INT throttle, Head track / side / sector
+  (poloha hlavy).
+- **Flags**: INTRQ, BUSY pending, DRQ delayed a Step direction
+  (+1 = poslední krok dovnitř, -1 = ven).
+- **Track read / write**: Format stage (číslo a jméno fáze), Format bytes
+  in stage, Sectors on track, Sector size (bytes), Sector size code,
+  Buffered sector index (pomlčka = v bufferu není žádný sektor).
+- **Drives**: tabulka se sloupci FDD 0 až FDD 3 a řádky Disk (mounted /
+  empty), File, Storage, Read-only, Geometry, Total tracks, Image size.
+  Řádek Read-only ukazuje výslednou ochranu a v závorce její důvody
+  (user = nastavení uživatele, file system = soubor nejde zapisovat).
+  Dlouhá cesta k souboru se zkrátí uprostřed, celá je v bublině.
 
 ## Snapshot kompatibilita
 

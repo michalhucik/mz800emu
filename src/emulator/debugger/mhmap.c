@@ -733,7 +733,7 @@ static int mhmap_write_region_file ( const char *dir, const char *prefix,
     }
     char *path = g_build_filename ( dir, file_with_prefix ? file_with_prefix : r->filename, NULL );
 
-    FILE *f = fopen ( path, "wb" );
+    FILE *f = g_fopen ( path, "wb" );
     if ( !f )
     {
         fprintf ( stderr, "mhmap_export: cannot open '%s' for writing\n", path );

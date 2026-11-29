@@ -23,12 +23,26 @@
  * ---------------------------------------------------------------------------
  */
 
+/**
+ * @file   baseui_tools.c
+ * @brief  Pomocné funkce baseui: paměť, jména souborů, soubory a adresáře přes GLib.
+ *
+ * Cesty jsou všude v UTF-8 (UI, příkazová řádka, INI, MCP). Souborové
+ * funkce je předávají GLib (g_fopen(), g_access(), g_open(), g_rename(),
+ * g_dir_open()), která je na Windows převede do UTF-16; na locale CRT ani
+ * na kódové stránce ANSI tedy nezávisí.
+ */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <string.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <sys/types.h>
+#ifdef _WIN32
+#include <io.h> /* _chsize_s(), _close() */
+#endif
 
 #include <glib.h>
 #include <glib/gstdio.h>
@@ -114,28 +128,74 @@ char *baseui_tools_basename(const char *file_name)
  *
  */
 
+/**
+ * @brief Převede jméno souboru z UTF-8 do kódování locale (jen pro výpis).
+ *
+ * Výsledek slouží jen k vypsání jména na stdout / stderr. Do souborových
+ * funkcí ho nepředávat: na Windows je to kódová stránka ANSI, kdežto CRT
+ * po setlocale(LC_ALL, "") z libintl (i18n_init()) čeká UTF-8, a znak
+ * mimo stránku ANSI se nepřevede vůbec. Soubory otevírají funkce níže
+ * (GLib, cesta v UTF-8).
+ *
+ * @param filename_in_utf8 Jméno v UTF-8 (nesmí být NULL).
+ * @return Nově alokovaný řetězec (uvolnit baseui_tools_mem_free() nebo
+ *         g_free()), nebo NULL, když převod selže.
+ */
 char *baseui_tools_file_name_locale_from_utf8(const char *filename_in_utf8)
 {
     return g_locale_from_utf8(filename_in_utf8, -1, NULL, NULL, NULL);
 }
 
+/**
+ * @brief Otevře soubor s cestou v UTF-8.
+ *
+ * g_fopen() (GLib): na Windows převede cestu do UTF-16 a volá _wfopen(),
+ * takže výsledek nezávisí na locale CRT ani na kódové stránce ANSI; jinde
+ * je to fopen(). Dřív se cesta převáděla do kódové stránky ANSI a volalo
+ * se fopen(): po i18n_init() (CRT v UTF-8) se pak soubor s diakritikou
+ * v cestě neotevřel.
+ *
+ * @param filename_in_utf8 Cesta v UTF-8 (nesmí být NULL).
+ * @param mode Režim jako u fopen().
+ * @return Otevřený soubor (zavřít baseui_tools_file_close()), nebo NULL
+ *         při chybě (errno nastaví CRT).
+ */
 FILE *baseui_tools_file_open(const char *filename_in_utf8, const char *mode)
 {
-    char *filename_in_locale;
-    FILE *fp;
-
-    filename_in_locale = baseui_tools_file_name_locale_from_utf8(filename_in_utf8);
-    fp = fopen(filename_in_locale, mode);
-    baseui_tools_mem_free(filename_in_locale);
-    return fp;
+    return g_fopen(filename_in_utf8, mode);
 }
 
+/**
+ * @brief Zkrátí (nebo prodlouží nulami) soubor s cestou v UTF-8 na @p length bajtů.
+ *
+ * Na Windows otevře soubor přes g_open() (cesta v UTF-8, UTF-16 pro CRT)
+ * a délku nastaví _chsize_s(); jinde volá truncate() s cestou beze změny
+ * (g_open() i souborové funkce tam berou cestu tak, jak je). Dřív se
+ * cesta převáděla do kódové stránky ANSI (viz baseui_tools_file_open()).
+ *
+ * @param filename_in_utf8 Cesta v UTF-8 (nesmí být NULL).
+ * @param length Nová délka v bajtech (nezáporná).
+ * @return 0 při úspěchu, -1 při chybě; errno popisuje chybu (otevření,
+ *         nebo kód z _chsize_s()). Při chybě otevření se soubor nemění.
+ * @note Soubor po návratu není otevřený.
+ */
 int baseui_tools_file_truncate(const char *filename_in_utf8, off_t length)
 {
-    char *filename_in_locale = baseui_tools_file_name_locale_from_utf8(filename_in_utf8);
-    int ret = truncate(filename_in_locale, length);
-    baseui_tools_mem_free(filename_in_locale);
-    return ret;
+#ifdef _WIN32
+    int fd = g_open(filename_in_utf8, O_RDWR | O_BINARY, 0);
+    if (fd < 0)
+        return -1;
+    errno_t err = _chsize_s(fd, (__int64)length);
+    _close(fd);
+    if (err != 0)
+    {
+        errno = err;
+        return -1;
+    };
+    return 0;
+#else
+    return truncate(filename_in_utf8, length);
+#endif
 }
 
 void baseui_tools_file_close(FILE *fh)
@@ -161,13 +221,21 @@ unsigned int baseui_tools_file_write(void *buffer, unsigned int size, unsigned i
     return fwrite(buffer, size, count_bytes, fh);
 }
 
+/**
+ * @brief Zkouška přístupu k souboru s cestou v UTF-8 (jako access()).
+ *
+ * g_access() (GLib): na Windows převede cestu do UTF-16 (_waccess()),
+ * jinde access(). Dřív se cesta převáděla do kódové stránky ANSI (viz
+ * baseui_tools_file_open()), takže soubor s diakritikou v cestě po
+ * i18n_init() "neexistoval" a W_OK hlásilo ochranu proti zápisu.
+ *
+ * @param filename_in_utf8 Cesta v UTF-8 (nesmí být NULL).
+ * @param type F_OK, R_OK, W_OK (nebo jejich součet) jako u access().
+ * @return 0 = přístup je možný, -1 = není nebo chyba (errno nastaví CRT).
+ */
 int baseui_tools_file_access(const char *filename_in_utf8, int type)
 {
-    char *filename_in_locale;
-    filename_in_locale = baseui_tools_file_name_locale_from_utf8(filename_in_utf8);
-    int retval = access(filename_in_locale, type);
-    baseui_tools_mem_free(filename_in_locale);
-    return retval;
+    return g_access(filename_in_utf8, type);
 }
 
 int baseui_tools_file_rename(char *path, char *oldname, char *newname)

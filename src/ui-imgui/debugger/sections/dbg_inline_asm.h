@@ -45,9 +45,33 @@ typedef enum {
 void dbg_iasm_open(uint16_t addr, const char *mnemonic, char first_char, IasmOpenMode mode);
 
 /*
- * Vykreslení modálního dialogu inline assembleru.
- * Volat z debugger_window.cpp uvnitř Begin/End (za render_pause_info_modal).
+ * Vykreslení modálního dialogu Inline Assembler (a jeho nápovědy).
+ * Volá se každý snímek z main_window.cpp (i bez otevřeného okna Debugger;
+ * otevírají ho i okna Disassembly #2 až #5).
  */
 void dbg_iasm_render(void);
+
+/**
+ * @brief Otevře nápovědu dialogu Inline Assembler (prohlídka oken, testy; jinak tlačítko Help).
+ *
+ * Nápověda se otevře v nejbližším dbg_iasm_render() s otevřeným dialogem;
+ * není-li dialog otevřený, žádost počká na jeho otevření.
+ *
+ * @pre UI vlákno.
+ */
+void dbg_iasm_request_help(void);
+
+/**
+ * @brief Hláška o nezapsané instrukci, kterou dialog ukazuje v patičce (testy, prohlídka oken).
+ *
+ * Vzniká po Apply / Enteru, když jádro příkaz zápisu nevykonalo nebo když
+ * zpětné čtení ukázalo, že paměť (ROM, nepřipojená adresa) bajty nepřijala;
+ * maže ji úspěšný zápis, úprava pole adresy nebo instrukce a nové otevření
+ * dialogu.
+ *
+ * @return Přeložený text (platný do příštího zápisu nebo otevření); "" = žádná hláška. Nikdy NULL.
+ * @pre UI vlákno.
+ */
+const char *dbg_iasm_error_text(void);
 
 #endif /* DBG_INLINE_ASM_H */

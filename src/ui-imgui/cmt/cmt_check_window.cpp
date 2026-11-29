@@ -5,17 +5,22 @@
  * Rozvržení (návrh okna, SPEC, část Kontrola pásky):
  * nadpis = souhrn ("Blocks checked: %d. Warnings: %d.", při mezi počtu nálezů
  * jádra "Blocks checked: %d. Warnings: more than %d.", bez nálezů "No
- * problems found. Blocks checked: %d.", bez pásky "No tape inserted."), při
- * zastaralých nálezech věta "The tape changed. Run the check again." (barva
- * warn), tabulka nálezů (Závažnost | Block N NAME | text, u řídicího bloku
+ * problems found. Blocks checked: %d.", bez pásky "No tape inserted."),
+ * tabulka nálezů (Závažnost | Block N NAME | text, u řídicího bloku
  * jen Block N; mezi sloupci 2 x 3u; text se zalamuje; tabulka se posouvá)
- * a tlačítko Check again vpravo dole (společný tvar, imgui_cmt_button()).
+ * a sdílená patička (ui_dialog_footer_begin_messages(), dávka 14): při
+ * zastaralých nálezech věta "The tape changed. Run the check again." (barva
+ * warn) nad tlačítkem, tlačítko Check again vpravo.
  * Okno má velikost z obsahu (nejvýš 90 % pracovní plochy) a při otevření se
  * objeví vedle okna Virtual CMT tak, aby nezakrylo tabulku bloků
  * (imgui_cmt_window_place_beside(), případně se zmenšeným seznamem; bez okna
  * kazety uprostřed pracovní plochy; vyčnívá-li později z plochy, vrátí se).
  * Klik na nález okno kazety dopředu nevynáší (okno kontroly zůstane vidět).
  * Výšky zalomených řádků se počítají jen při změně nálezů, šířky nebo písma.
+ * Okno má rám uikit (ui_window_begin() s vlastní velikostí, ui_window_end()):
+ * při jeho fokusu platí globální zkratky emulátoru, Esc ho zavře (ne při
+ * zavírání nabídky), titulek nejde sbalit. Strop velikosti je pracovní
+ * plocha monitoru okna kazety (imgui_cmt_window_work_size()).
  *
  * Nálezy a jména bloků se čtou jen při otevření (i opakovaném z menu)
  * a tlačítkem Check again, pod zámkem stavu zařízení, který drží volající
@@ -63,6 +68,10 @@
 #include "cmt_tokens.h"
 #include "cmt_window.h"
 #include "cmt_check_window.h"
+#include "ui-imgui/uikit/ui_window.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_tokens.h"
 
 
 /* ------------------------------------------------------------------------- */
@@ -86,7 +95,7 @@
 /** @brief Stabilní ID okna (titulek se překládá, ID ne). */
 #define CCK_WINDOW_ID "###cmt_tape_check"
 
-/** @brief Šířka okna v násobcích velikosti písma (omezí ji 90 % plochy). */
+/** @brief Největší šířka obsahu okna v násobcích velikosti písma (omezí ji 90 % plochy); okno je široké podle obsahu, delší nálezy se zalomí. */
 #define CCK_W_EM 32.0f
 
 /** @brief Nejvýš tolik řádků nálezů je vidět bez posouvání (při dost velké ploše). */
@@ -126,8 +135,10 @@ typedef struct st_CCK {
     float heights_key_tw;        /**< šířka sloupce textu, pro kterou heights platí */
     float heights_key_font;      /**< velikost písma, pro kterou heights platí */
     float blk_w;                 /**< nejširší text sloupce bloku (mezipaměť) */
-    float blk_w_font;            /**< velikost písma, pro kterou blk_w platí (0 = neplatné) */
-    int blk_w_reads;             /**< reads, pro které blk_w platí */
+    float txt_w;                 /**< nejširší nezalomený text nálezu (mezipaměť, platí s blk_w) */
+    float blk_w_font;            /**< velikost písma, pro kterou blk_w a txt_w platí (0 = neplatné) */
+    int blk_w_reads;             /**< reads, pro které blk_w a txt_w platí */
+    bool list_scrollbar;         /**< seznam nálezů měl v minulém snímku svislý posuvník (šířka okna s ním počítá) */
 } st_CCK;
 
 static st_CCK s_cck; /**< stav okna */
@@ -316,10 +327,75 @@ void imgui_cmt_check_window ( void )
     const ImVec2 work = imgui_cmt_window_work_size ( );
     const float max_w = floorf ( 0.9f * work.x ) - 2.0f * st.WindowPadding.x - 2.0f * st.WindowBorderSize;
     const float max_h = floorf ( 0.9f * work.y );
-    const float W = floorf ( ImMin ( CCK_W_EM * ImGui::GetFontSize ( ), max_w ) );
+    /* --- souhrn (text nadpisu; potřebuje ho i šířka okna bez nálezů) --- */
+    std::string summary;
+    if ( !s_cck.read_has_tape ) {
+        summary = _ ( "No tape inserted." );
+    } else if ( s_cck.rows.empty ( ) ) {
+        /* počet zkontrolovaných bloků i bez nálezu (prázdná páska vs. 50 bloků) */
+        char buf[128];
+        snprintf ( buf, sizeof ( buf ), _ ( "No problems found. Blocks checked: %d." ), ( int ) s_cck.blocks_checked );
+        summary = buf;
+    } else {
+        char buf[128];
+        /* při mezi počtu nálezů jádro další jen započítá: počet varování je dolní mez */
+        if ( s_cck.capped )
+            snprintf ( buf, sizeof ( buf ), _ ( "Blocks checked: %d. Warnings: more than %d." ), ( int ) s_cck.blocks_checked, s_cck.warnings );
+        else
+            snprintf ( buf, sizeof ( buf ), _ ( "Blocks checked: %d. Warnings: %d." ), ( int ) s_cck.blocks_checked, s_cck.warnings );
+        summary = buf;
+    }
+    const char *l_again = _L ( "Check again" );
+    /* Šířka obsahu (V289, S17): podle obsahu (souhrn, věta zastaralosti, tlačítko, nezalomené řádky nálezů),
+     * nejvýš 32 em a 90 % pracovní plochy; delší texty nálezů se v tabulce zalomí. */
+    const float w_full = floorf ( ImMin ( CCK_W_EM * ImGui::GetFontSize ( ), max_w ) );
+    /* mezera mezi sloupci tabulky nálezů 2 x 3u (při 28 px 24 px): sloupce bez hlavičky drží jen mezera */
+    const float cell_pad_x = 3.0f * ImGui::GetFontSize ( ) / 7.0f;
+    /* závažnost nálezu (kontext: "Warning" je jinde titulek okna zpráv) */
+    const char *w_warn = C_ ( "Tape check severity", "Warning" );
+    const char *w_info = C_ ( "Tape check severity", "Info" );
+    const float sev_w = ImMax ( ImGui::CalcTextSize ( w_warn ).x, ImGui::CalcTextSize ( w_info ).x );
+    /* nejširší "Block N JMÉNO" a nejširší text nálezu jen při změně nálezů nebo písma (mezipaměť jako výšky řádků) */
+    if ( s_cck.blk_w_font != ImGui::GetFontSize ( ) || s_cck.blk_w_reads != s_cck.reads ) {
+        s_cck.blk_w = 0.0f;
+        s_cck.txt_w = 0.0f;
+        for ( const st_CCK_ROW &r : s_cck.rows ) {
+            s_cck.blk_w = ImMax ( s_cck.blk_w, ImGui::CalcTextSize ( r.block.c_str ( ) ).x );
+            s_cck.txt_w = ImMax ( s_cck.txt_w, ImGui::CalcTextSize ( r.text.c_str ( ) ).x );
+        }
+        s_cck.blk_w_font = ImGui::GetFontSize ( );
+        s_cck.blk_w_reads = s_cck.reads;
+    }
+    /* sloupec bloku nejvýš třetina největší šířky (dlouhé jméno se zalomí) */
+    const float blk_w = ImMin ( s_cck.blk_w, floorf ( w_full / 3.0f ) );
+    float W;
+    {
+        /* tlačítko patičky: popisek a okraje, nejméně nejmenší šířka tlačítka patičky */
+        const float again_w = ImMax ( ceilf ( ImGui::CalcTextSize ( l_again, NULL, true ).x ) + ui_px ( UI_FOOTER_BUTTON_PAD_W ),
+                                      ui_px ( UI_FOOTER_BUTTON_MIN_W ) );
+        float need = ImMax ( ImGui::CalcTextSize ( summary.c_str ( ) ).x, again_w );
+        if ( outdated ) {
+            /* hláška patičky se kreslí písmem UI_FONT_SMALL */
+            ImGui::PushFont ( NULL, UI_FONT_SMALL );
+            need = ImMax ( need, ImGui::CalcTextSize ( _ ( "The tape changed. Run the check again." ) ).x );
+            ImGui::PopFont ( );
+        }
+        /* titulek s křížkem se do úzkého okna musí vejít (šířku okna určuje obsah) */
+        need = ImMax ( need, ImGui::CalcTextSize ( _ ( "Tape check" ) ).x + 2.0f * F );
+        if ( !s_cck.rows.empty ( ) ) {
+            /* tabulka nálezů bez zalomení: okraje seznamu, tři sloupce s vnějším okrajem a dvěma mezerami
+             * (6 x cell_pad_x; imgui_tables.cpp: PadOuterX, mezera sloupců 2 x CellPadding.x), svislý posuvník
+             * seznamu, pokud ho měl minulý snímek, a 1 px na zaokrouhlení šířky sloupce textu */
+            const float table_w = 2.0f * st.WindowPadding.x + 6.0f * cell_pad_x + ceilf ( sev_w ) + ceilf ( blk_w ) + ceilf ( s_cck.txt_w ) + 1.0f
+                                  + ( s_cck.list_scrollbar ? st.ScrollbarSize : 0.0f );
+            need = ImMax ( need, table_w );
+        }
+        W = ImMin ( w_full, ceilf ( need ) );
+    }
     const float row_h = Lh + 2.0f * st.CellPadding.y;
-    /* titulek, nadpis (1,2x), věta zastaralosti, tlačítko, mezery */
-    const float other_h = F + 2.0f * st.WindowPadding.y + 1.2f * Lh + Lh + F + 4.0f * st.ItemSpacing.y + 2.0f;
+    /* titulek, souhrn, mezery a sdílená patička (mezera, linka, mezera, řádek hlášky, mezera, tlačítko) */
+    const float footer_h = 2.0f * ui_px ( UI_GROUP_GAP ) + ui_border_px ( ) + ui_px ( UI_FONT_SMALL ) * 1.5f + ui_px ( UI_ROW_GAP ) + ui_px ( UI_CONTROL_H );
+    const float other_h = F + 2.0f * st.WindowPadding.y + Lh + footer_h + 4.0f * st.ItemSpacing.y + 2.0f;
     /* při otevření vedle okna kazety tak, aby nezakrylo tabulku bloků (vpravo, pod, nad, jinak v pásu okna kazety nad
      * nebo pod tabulkou se zmenšeným seznamem); okno, které vyčnívá z pracovní plochy, se vrátí */
     if ( s_cck.place_frames > 0 ) {
@@ -347,35 +423,23 @@ void imgui_cmt_check_window ( void )
     ImGui::PushStyleColor ( ImGuiCol_HeaderActive, CMT_TOK_CONTROL_ACTIVE );
     ImGui::PushStyleColor ( ImGuiCol_TableRowBgAlt, CMT_TOK_ROW_ALT );
     const int n_colors = 12;
-    std::string title = std::string ( _ ( "Tape check" ) ) + CCK_WINDOW_ID;
-    const bool visible = ImGui::Begin ( title.c_str ( ), &s_cck.open, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoScrollbar );
+    /* rám uikit (krok 13c, rozhodnutí 2, V288): stabilní ID, globální zkratky při fokusu (ui_window_end()),
+     * Esc zavře; velikost a strop okno počítá samo (self_sized); titulek nejde sbalit */
+    const st_UI_WINDOW_SPEC spec = { _ ( "Tape check" ), "cmt_tape_check" /* = CCK_WINDOW_ID bez "###" */, 0.0f, 0.0f, 0.0f, 0.0f,
+                                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoCollapse,
+                                     UI_WINDOW_PLACE_NONE, UI_WINDOW_KIND_TOOL, true };
+    const bool visible = ui_window_begin ( &spec, &s_cck.open );
     if ( !visible ) {
-        ImGui::End ( );
+        ui_window_end ( );
         ImGui::PopStyleColor ( n_colors );
         return;
     }
+    /* Esc rámu: ne při zavírání nabídky nebo modálu; posuzuje se před kreslením prvků */
+    const bool esc_close = ui_window_escape_pressed ( );
     ImGuiWindow *win = ImGui::GetCurrentWindow ( );
     ImGui::Dummy ( ImVec2 ( W, 0.0f ) );
 
-    /* --- nadpis: souhrn --- */
-    std::string summary;
-    if ( !s_cck.read_has_tape ) {
-        summary = _ ( "No tape inserted." );
-    } else if ( s_cck.rows.empty ( ) ) {
-        /* počet zkontrolovaných bloků i bez nálezu (prázdná páska vs. 50 bloků) */
-        char buf[128];
-        snprintf ( buf, sizeof ( buf ), _ ( "No problems found. Blocks checked: %d." ), ( int ) s_cck.blocks_checked );
-        summary = buf;
-    } else {
-        char buf[128];
-        /* při mezi počtu nálezů jádro další jen započítá: počet varování je dolní mez */
-        if ( s_cck.capped )
-            snprintf ( buf, sizeof ( buf ), _ ( "Blocks checked: %d. Warnings: more than %d." ), ( int ) s_cck.blocks_checked, s_cck.warnings );
-        else
-            snprintf ( buf, sizeof ( buf ), _ ( "Blocks checked: %d. Warnings: %d." ), ( int ) s_cck.blocks_checked, s_cck.warnings );
-        summary = buf;
-    }
-    ImGui::PushFont ( NULL, ImGui::GetCurrentContext ( )->FontSizeBase * 1.2f );
+    /* --- nadpis: souhrn běžným písmem okna (V289; dřív 1,2x větší než zbytek UI) --- */
     {
         ImVec2 p0 = ImGui::GetCursorScreenPos ( );
         ImGui::PushTextWrapPos ( ImGui::GetCursorPosX ( ) + W );
@@ -384,43 +448,15 @@ void imgui_cmt_check_window ( void )
         ImVec2 p1 = ImGui::GetItemRectMax ( );
         cck_record ( "ck_summary", summary, p0, ImVec2 ( ImMin ( p1.x, p0.x + W ), p1.y ), false );
     }
-    ImGui::PopFont ( );
-    if ( outdated ) {
-        const char *t = _ ( "The tape changed. Run the check again." );
-        ImVec2 p0 = ImGui::GetCursorScreenPos ( );
-        ImGui::PushStyleColor ( ImGuiCol_Text, CMT_TOK_WARN );
-        ImGui::PushTextWrapPos ( ImGui::GetCursorPosX ( ) + W );
-        ImGui::TextUnformatted ( t );
-        ImGui::PopTextWrapPos ( );
-        ImGui::PopStyleColor ( );
-        ImVec2 p1 = ImGui::GetItemRectMax ( );
-        cck_record ( "ck_outdated", t, p0, ImVec2 ( ImMin ( p1.x, p0.x + W ), p1.y ), false );
-    }
-
-    /* --- tabulka nálezů --- */
+    /* --- tabulka nálezů (věta o zastaralých nálezech je od dávky 14 hláška patičky nad tlačítkem) --- */
     int clicked_block = -1;
     if ( !s_cck.rows.empty ( ) ) {
         ImGui::BeginChild ( "##cck_list", ImVec2 ( W, list_h ), ImGuiChildFlags_NavFlattened | ImGuiChildFlags_Borders, 0 );
 #ifdef MZTEST_HEADLESS
         s_cck_in_list = true;
 #endif
-        /* závažnost nálezu (kontext: "Warning" je jinde titulek okna zpráv) */
-        const char *w_warn = C_ ( "Tape check severity", "Warning" );
-        const char *w_info = C_ ( "Tape check severity", "Info" );
-        float sev_w = ImMax ( ImGui::CalcTextSize ( w_warn ).x, ImGui::CalcTextSize ( w_info ).x );
-        /* nejširší "Block N JMÉNO" jen při změně nálezů nebo písma (mezipaměť jako výšky řádků) */
-        if ( s_cck.blk_w_font != ImGui::GetFontSize ( ) || s_cck.blk_w_reads != s_cck.reads ) {
-            s_cck.blk_w = 0.0f;
-            for ( const st_CCK_ROW &r : s_cck.rows ) s_cck.blk_w = ImMax ( s_cck.blk_w, ImGui::CalcTextSize ( r.block.c_str ( ) ).x );
-            s_cck.blk_w_font = ImGui::GetFontSize ( );
-            s_cck.blk_w_reads = s_cck.reads;
-        }
-        float blk_w = s_cck.blk_w;
-        /* sloupec bloku nejvýš třetina šířky (dlouhé jméno se zalomí) */
-        blk_w = ImMin ( blk_w, floorf ( W / 3.0f ) );
         const ImU32 dim = CMT_TOK_TEXT_DIM;
-        /* mezera mezi sloupci 2 x 3u (při 28 px 24 px): sloupce bez hlavičky drží jen mezera */
-        ImGui::PushStyleVar ( ImGuiStyleVar_CellPadding, ImVec2 ( 3.0f * ImGui::GetFontSize ( ) / 7.0f, st.CellPadding.y ) );
+        ImGui::PushStyleVar ( ImGuiStyleVar_CellPadding, ImVec2 ( cell_pad_x, st.CellPadding.y ) );
         const bool table_open = ImGui::BeginTable ( "##cck_table", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX );
         ImGui::PopStyleVar ( );
         if ( table_open ) {
@@ -489,6 +525,7 @@ void imgui_cmt_check_window ( void )
         {
             ImGuiWindow *lw = ImGui::GetCurrentWindow ( );
             s_cck.list_content_h = ceilf ( lw->DC.CursorMaxPos.y - lw->DC.CursorStartPos.y + 2.0f * st.WindowPadding.y );
+            s_cck.list_scrollbar = lw->ScrollbarY;
         }
 #ifdef MZTEST_HEADLESS
         s_cck_in_list = false;
@@ -496,16 +533,21 @@ void imgui_cmt_check_window ( void )
         ImGui::EndChild ( );
     }
 
-    /* --- Check again vpravo dole --- */
+    /* --- sdílená patička (dávka 14, rozhodnutí 7): hláška nad tlačítkem (zastaralé nálezy jantarově; bez hlášky
+     *     vyhrazený řádek, okno při změně pásky neposkočí), Check again vpravo; Enter tlačítko nebere --- */
     {
-        const char *l_again = _L ( "Check again" );
-        /* tvar a hrana jako ostatní tlačítka okna kazety */
-        const float bw = imgui_cmt_button_w ( l_again );
-        const float x0 = ImGui::GetCursorScreenPos ( ).x;
-        ImGui::SetCursorScreenPos ( ImVec2 ( x0 + W - bw, ImGui::GetCursorScreenPos ( ).y ) );
-        if ( imgui_cmt_button ( l_again, bw, NULL, false ) ) s_cck.read_pending = true;
+        const char *t_outdated = _ ( "The tape changed. Run the check again." );
+        const st_UI_FOOTER_MESSAGE msgs[1] = { { outdated ? t_outdated : NULL, UI_FOOTER_TONE_WARN } };
+        ui_dialog_footer_set_next_fit_width ( W );
+        ui_dialog_footer_begin_messages ( msgs, 1, &l_again, 1 );
+        if ( outdated ) {
+            const ImVec4 r = ui_dialog_footer_message_rect ( 0 );
+            cck_record ( "ck_outdated", t_outdated, ImVec2 ( r.x, r.y ), ImVec2 ( ImMin ( r.z, r.x + W ), r.w ), false );
+        }
+        if ( ui_dialog_footer_button_ex ( l_again, UI_BUTTON_DEFAULT, false ) ) s_cck.read_pending = true;
         cck_record ( "ck_again", std::string ( l_again, ImGui::FindRenderedTextEnd ( l_again ) ), ImGui::GetItemRectMin ( ),
                      ImGui::GetItemRectMax ( ), false );
+        ui_dialog_footer_end ( );
     }
     s_cck.last_size = win->Size;
     /* okno vyčnívá z pracovní plochy viewportu (větší písmo, delší nálezy): znovu vedle okna kazety */
@@ -517,7 +559,8 @@ void imgui_cmt_check_window ( void )
     s_cck_imax = win->InnerRect.Max;
     s_cck_drawn = true;
 #endif
-    ImGui::End ( );
+    if ( esc_close ) s_cck.open = false;
+    ui_window_end ( );
     ImGui::PopStyleColor ( n_colors );
     /* klik na nález: blok v tabulce okna kazety (čítač pásky ze čtení nálezů), řádek do pohledu; okno kazety se dopředu
      * nevynáší - okno kontroly zůstane vidět */
@@ -569,5 +612,6 @@ void cmt_check_window_test_reset ( void )
     s_cck.capped = false;
     s_cck.heights_valid = false;
     s_cck.blk_w_font = 0.0f;
+    s_cck.list_scrollbar = false;
 }
 #endif

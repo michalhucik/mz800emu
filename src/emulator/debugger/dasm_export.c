@@ -37,6 +37,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <glib/gstdio.h> /* g_fopen(): cesta v UTF-8 nezávisle na locale CRT */
+
 
 /**
  * @brief Klasifikuje typ labelu podle @c z80_flow_type_t instrukce.
@@ -1023,7 +1025,7 @@ int dasm_export_write(
         return DASM_EXPORT_ERR_INVALID_RANGE;
     }
 
-    FILE *fp = fopen(path, "w");
+    FILE *fp = g_fopen(path, "w");
     if (fp == NULL) {
         return DASM_EXPORT_ERR_OPEN_FAIL;
     }

@@ -36,8 +36,9 @@ extern "C" {
 /**
  * @brief Vykreslí okno Memory Search.
  *
- * Tlačítka New search, Sample a Filter synchronně čekají na vzorek z emu
- * vlákna (za běhu nejbližší hranice snímku, v pauze hned).
+ * Tlačítka New Search, Sample a Apply Filter synchronně čekají na vzorek
+ * z emu vlákna (za běhu nejbližší hranice snímku, v pauze hned). New Search
+ * nad běžícím hledáním se nejdřív zeptá.
  *
  * @param p_open Viditelnost okna; NULL nebo false = nic.
  * @pre Volá se z UI vlákna v rámci ImGui snímku.
@@ -56,6 +57,18 @@ void memsearch_window_render(bool *p_open);
  * @pre Volá se jednou při startu před cfgmodule_parse().
  */
 void memsearch_window_register_persistence(void *cmod);
+
+/**
+ * @brief [test] Počet kandidátů běžícího hledání.
+ * @return Počet kandidátů; -1, když žádné hledání neběží.
+ */
+long long memsearch_window_test_candidates(void);
+
+/**
+ * @brief [test] Zpráva, kterou okno ukazuje ve stavovém řádku.
+ * @return Text zprávy posledního kroku ("" = žádná); platí do dalšího kroku.
+ */
+const char *memsearch_window_test_message(void);
 
 #ifdef __cplusplus
 }

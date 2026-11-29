@@ -1031,7 +1031,18 @@ versionsort(
     return alphasort (a, b);
 }
 
-/* Convert multi-byte string to wide character string */
+/*
+ * mz800emu: obě převodní funkce převádějí mezi UTF-8 a UTF-16
+ * (MultiByteToWideChar / WideCharToMultiByte s CP_UTF8), ne podle locale
+ * CRT (mbstowcs / wcstombs, mbstowcs_s / wcstombs_s). ImGuiFileDialog
+ * i emulátor mají jména souborů v UTF-8; s locale CRT bez UTF-8 (LC_ALL=C,
+ * a bez LANG / LC_* v prostředí kódová stránka ANSI) opendir() adresář
+ * s diakritikou neotevřel a readdir() vracel jména v kódové stránce ANSI
+ * nebo je vynechal. Volající volají obě funkce vždy s bufferem (opendir(),
+ * readdir_r()); parametr count se nepoužívá.
+ */
+
+/* Convert multi-byte string to wide character string (mz800emu: UTF-8 -> UTF-16) */
 static int
 dirent_mbstowcs_s(
     size_t *pReturnValue,
@@ -1040,50 +1051,26 @@ dirent_mbstowcs_s(
     const char *mbstr,
     size_t count)
 {
-    int error;
+    int n;
+    (void) count;
 
-#if defined(_MSC_VER)  &&  _MSC_VER >= 1400
-
-    /* Microsoft Visual Studio 2005 or later */
-    error = mbstowcs_s (pReturnValue, wcstr, sizeInWords, mbstr, count);
-
-#else
-
-    /* Older Visual Studio or non-Microsoft compiler */
-    size_t n;
-
-    /* Convert to wide-character string (or count characters) */
-    n = mbstowcs (wcstr, mbstr, sizeInWords);
-    if (!wcstr  ||  n < count) {
-
-        /* Zero-terminate output buffer */
+    /* -1 = včetně ukončovací nuly; neplatné UTF-8 nebo malý buffer = chyba */
+    n = MultiByteToWideChar (CP_UTF8, MB_ERR_INVALID_CHARS, mbstr, -1, wcstr, (int) sizeInWords);
+    if (n <= 0) {
         if (wcstr  &&  sizeInWords) {
-            if (n >= sizeInWords) {
-                n = sizeInWords - 1;
-            }
-            wcstr[n] = 0;
+            wcstr[0] = 0;
         }
-
-        /* Length of resulting multi-byte string WITH zero terminator */
-        if (pReturnValue) {
-            *pReturnValue = n + 1;
-        }
-
-        /* Success */
-        error = 0;
-
-    } else {
-
-        /* Could not convert string */
-        error = 1;
-
+        return 1;
     }
 
-#endif
-    return error;
+    /* Length of resulting wide-character string WITH zero terminator */
+    if (pReturnValue) {
+        *pReturnValue = (size_t) n;
+    }
+    return 0;
 }
 
-/* Convert wide-character string to multi-byte string */
+/* Convert wide-character string to multi-byte string (mz800emu: UTF-16 -> UTF-8) */
 static int
 dirent_wcstombs_s(
     size_t *pReturnValue,
@@ -1092,47 +1079,24 @@ dirent_wcstombs_s(
     const wchar_t *wcstr,
     size_t count)
 {
-    int error;
+    int n;
+    (void) count;
 
-#if defined(_MSC_VER)  &&  _MSC_VER >= 1400
-
-    /* Microsoft Visual Studio 2005 or later */
-    error = wcstombs_s (pReturnValue, mbstr, sizeInBytes, wcstr, count);
-
-#else
-
-    /* Older Visual Studio or non-Microsoft compiler */
-    size_t n;
-
-    /* Convert to multi-byte string (or count the number of bytes needed) */
-    n = wcstombs (mbstr, wcstr, sizeInBytes);
-    if (!mbstr  ||  n < count) {
-
-        /* Zero-terminate output buffer */
+    /* -1 = včetně ukončovací nuly; jméno delší než buffer v UTF-8 = chyba
+     * (readdir_r() pak zkusí krátké jméno 8.3) */
+    n = WideCharToMultiByte (CP_UTF8, 0, wcstr, -1, mbstr, (int) sizeInBytes, NULL, NULL);
+    if (n <= 0) {
         if (mbstr  &&  sizeInBytes) {
-            if (n >= sizeInBytes) {
-                n = sizeInBytes - 1;
-            }
-            mbstr[n] = '\0';
+            mbstr[0] = '\0';
         }
-
-        /* Length of resulting multi-bytes string WITH zero-terminator */
-        if (pReturnValue) {
-            *pReturnValue = n + 1;
-        }
-
-        /* Success */
-        error = 0;
-
-    } else {
-
-        /* Cannot convert string */
-        error = 1;
-
+        return 1;
     }
 
-#endif
-    return error;
+    /* Length of resulting multi-bytes string WITH zero-terminator */
+    if (pReturnValue) {
+        *pReturnValue = (size_t) n;
+    }
+    return 0;
 }
 
 /* Set errno variable */

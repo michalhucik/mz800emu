@@ -22,7 +22,7 @@
  * - ikona stavu: tooltip ikony i tooltip řádku říkají stav slovem;
  * - sbalení detailu šipkou: pevná výška sbaleného detailu, seznam dostane
  *   víc řádků, persistence detail_open (výchozí rozbaleno, uložení a načtení);
- * - s písmem aplikace (DroidSans 28 px z ui_resources, chybí-li, test se
+ * - s písmem aplikace (Inter 28 px z ui_resources, chybí-li, test se
  *   přeskočí): přirozená šířka okna <= 1824 px (95 % FullHD), při výšce
  *   720 px buňka na mezi čitelnosti V1 (zkratka + 2 x 2 px) a shodná na
  *   obou záložkách, mřížka celá právě od min_full_h; za nejdelším názvem
@@ -34,6 +34,12 @@
  *   (i po zmenšení okna) se dorovná;
  * - záhlaví sloupce ikony: značka "(?)" nad ikonami, tooltip <= 35 em (P02,
  *   P03); záložka MMIO má sloupec Addresses (P05).
+ * - krok 12c redesignu: výchozí výběr je port s přítomným vlastníkem (V231),
+ *   první velikost omezuje monitor, ne hlavní okno (V225, samostatný kontext
+ *   bez backendu), Esc a globální zkratky při fokusu (V226), šířka seznamu
+ *   v logických px přežije změnu měřítka (V229), hex podle R1 (V230), dlouhý
+ *   řádek detailu oříznutý s bublinou (V227), položka Bus Map v nabídce
+ *   Debugger otevře okno (R8).
  *   Druhá registrace CTest (ui-bus-window-de) spustí
  *   s MZ_BUS_TEST_LANG=de jen test šířky v němčině (bez katalogu de se
  *   přeskočí).
@@ -78,6 +84,11 @@ extern "C" {
 
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/debugger/busmap/bus_window.h"
+#include "ui-imgui/topmenu/topmenu.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
 #include "i18n.h"
 
 #ifndef MZTEST_FONT_DIR
@@ -104,10 +115,14 @@ static uint16_t s_last_jump = 0xFFFF;
 static ImFont *s_mono = NULL;
 
 extern "C" void dbg_ui_debugger_state_recompute(void) { s_recompute++; }
+/** @brief true = stub peeku selže (jako peek MMIO na MZ-800 nebo vypršení limitu fronty dbgapi). */
+static bool s_peek_fail = false;
+
 extern "C" bool dbg_ui_bus_peek(uint16_t addr, bool mmio, uint8_t *value, uint8_t *driven, int *source)
 {
     (void) mmio;
     s_peeks++;
+    if (s_peek_fail) return false;
     if (value) *value = (uint8_t) (addr & 0xFF);
     if (driven) *driven = 0xFF;
     if (source) *source = DBGAPI_BUS_PEEK_SRC_DEVBUS;
@@ -122,6 +137,22 @@ extern "C" void io_window_heat_thresholds(int *text_active, int *bg_hot)
     if (bg_hot) *bg_hot = 10000;
 }
 ImFont *myimgui_get_monospace_font(void) { return s_mono; }
+/* Nabídka Debugger (menu_debugger.cpp) volá okno Memory Heatmap, které test nelinkuje. */
+extern "C" void mhmap_window_show_hide(void) { }
+
+/** Počet vykonání napodobené globální zkratky Alt+F8 (Quick Save). */
+static int s_quick_save_calls = 0;
+
+/**
+ * @brief Napodobené globální zkratky emulátoru: Alt+F8 = Quick Save.
+ *
+ * Skutečné imgui_global_shortcuts() potřebují celé jádro a hlavní okno;
+ * test ověřuje, že rám okna Bus Map zkratky při svém fokusu vykoná.
+ */
+static void bw_global_shortcuts(void)
+{
+    if (ImGui::GetIO().KeyAlt && ImGui::IsKeyPressed(ImGuiKey_F8, false)) s_quick_save_calls++;
+}
 
 /* ================================================================
  * SDL3 + GL + ImGui (vzor test_ui_smoke.cpp)
@@ -132,7 +163,7 @@ static SDL_GLContext s_gl = NULL;
 static ImGuiContext *s_ctx = NULL;
 static bool s_ui_ok = false;
 static int s_canvas_w = 1280, s_canvas_h = 800;
-/** Písmo aplikace pro testy geometrie (DroidSans 28 px); NULL = výchozí písmo ImGui. */
+/** Písmo aplikace pro testy geometrie (Inter 28 px); NULL = výchozí písmo ImGui. */
 static ImFont *s_app_font = NULL;
 /** Písmo, které frame_begin() pushne pro celý snímek (NULL = žádné). */
 static ImFont *s_frame_font = NULL;
@@ -189,6 +220,18 @@ static void frame_begin(void)
 {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
+    /* Rám okna (ui_window_begin()) omezuje velikost pracovní plochou monitoru. Backend SDL3 dává skutečné
+     * monitory počítače; testy, které okno vnucují větší (geometrie při 1,75), by pak závisely na monitoru,
+     * proto jeden pevný velký monitor (strop podle monitoru zkouší test_first_size_capped_by_monitor()). */
+    {
+        ImGuiPlatformIO &pio = ImGui::GetPlatformIO();
+        ImGuiPlatformMonitor mon;
+        mon.MainPos = mon.WorkPos = ImVec2(0.0f, 0.0f);
+        mon.MainSize = mon.WorkSize = ImVec2(8000.0f, 6000.0f);
+        mon.DpiScale = 1.0f;
+        pio.Monitors.resize(0);
+        pio.Monitors.push_back(mon);
+    }
     ImGui::NewFrame();
     if (GImGui->DebugDrawIdConflictsId != 0) s_id_conflicts++;
     if (s_frame_font) ImGui::PushFont(s_frame_font, 28.0f);
@@ -239,6 +282,9 @@ static struct st_CFGROOT *s_tmp_root;
 void setUp(void)
 {
     s_recompute = s_peeks = s_resets = s_bp_opens = s_io_jumps = 0;
+    s_quick_save_calls = 0;
+    ui_window_set_global_shortcuts(bw_global_shortcuts);
+    s_peek_fail = false;
     memset(&s_a, 0, sizeof(s_a));
     devbus_dummy_make_desc(&s_desc_a, "dummy", "DUMMY", 0);
     s_ini_path = g_build_filename(g_get_tmp_dir(), "mz_bus_window_test.ini", NULL);
@@ -258,6 +304,7 @@ void tearDown(void)
 {
     bool closed = false;
     s_frame_font = NULL;
+    if (!getenv("MZ_BUS_SHOT_DIR")) s_mono = NULL; /* široké písmo testu V227 (v režimu snímků zůstává písmo z MZ_BUS_SHOT_MONO) */
     frame_with_window(&closed);
     devbus_exit();
     g_cfgmain = s_saved_root;
@@ -292,12 +339,12 @@ static void click_at_sized(bool *open, float x, float y, float w, float h)
     frame_with_window_sized(open, w, h);
 }
 
-/** Načte písmo aplikace (DroidSans 28 px) jednou; false = soubor není (test se přeskočí). */
+/** Načte písmo aplikace (Inter 28 px) jednou; false = soubor není (test se přeskočí). */
 static bool app_font_ready(void)
 {
     if (s_app_font) return true;
     if (!MZTEST_FONT_DIR[0]) return false;
-    char *path = g_build_filename(MZTEST_FONT_DIR, "DroidSans.ttf", NULL);
+    char *path = g_build_filename(MZTEST_FONT_DIR, "Inter-Regular.ttf", NULL);
     if (g_file_test(path, G_FILE_TEST_EXISTS)) s_app_font = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 28.0f);
     g_free(path);
     return s_app_font != NULL;
@@ -463,7 +510,7 @@ static void test_peek_when_paused(void)
     TEST_ASSERT_EQUAL_INT(1, s_peeks);
     bus_window_debug_get(&d);
     TEST_ASSERT_NOT_NULL(strstr(d.peek_line, "automatic"));
-    TEST_ASSERT_NOT_NULL(strstr(d.peek_line, "74h"));
+    TEST_ASSERT_NOT_NULL(strstr(d.peek_line, "0x74"));
     bus_window_select(0x75, false);
     frame_with_window(&open);
     TEST_ASSERT_EQUAL_INT(2, s_peeks);
@@ -471,6 +518,33 @@ static void test_peek_when_paused(void)
     for (int i = 0; i < 2; i++) frame_with_window(&open);
     bus_window_debug_get(&d);
     TEST_ASSERT_NULL(strstr(d.peek_line, "automatic"));
+}
+
+/* V232: neúspěšný peek v pauze se neopakuje každý snímek (synchronní dotaz dbgapi s limitem). */
+static void test_peek_failure_not_repeated(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    bool open = true;
+    bus_window_select(0x74, false);
+    s_peek_fail = true;
+    g_emulator.paused = true;
+    for (int i = 0; i < 10; i++) frame_with_window(&open);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_peeks, "a failed peek while paused is tried once for the selection, not every frame");
+    st_BUS_WINDOW_DEBUG d;
+    bus_window_debug_get(&d);
+    TEST_ASSERT_NOT_NULL(strstr(d.peek_line, "Peek: -"));
+    /* nový výběr zkusí peek znovu */
+    bus_window_select(0x75, false);
+    for (int i = 0; i < 3; i++) frame_with_window(&open);
+    TEST_ASSERT_EQUAL_INT(2, s_peeks);
+    /* po úspěchu stejné adresy (jiný výběr a zpět) hodnota platí */
+    s_peek_fail = false;
+    bus_window_select(0x74, false);
+    for (int i = 0; i < 3; i++) frame_with_window(&open);
+    TEST_ASSERT_EQUAL_INT(3, s_peeks);
+    bus_window_debug_get(&d);
+    TEST_ASSERT_NOT_NULL(strstr(d.peek_line, "0x74"));
+    g_emulator.paused = false;
 }
 
 /* Záložka MMIO se vykreslí a drží výběr; zrušená záložka Devices (2) = Ports. */
@@ -657,11 +731,14 @@ static void test_detail_collapse_persistence(void)
     TEST_ASSERT_TRUE(d.detail_open);
 }
 
-/* Písmo aplikace 28 px: přirozená šířka okna se vejde do 95 % FullHD (1824 px) bez vodorovného posuvníku. */
+/* Písmo aplikace 28 px (měřítko UI 1,75): přirozená šířka okna se vejde do 95 % šířky plochy, která při tomto
+ * měřítku odpovídá FullHD (1920 x 1,75 = 3360 px, mez 3192 px), bez vodorovného posuvníku. Dokud bylo písmo 28 px
+ * i na FullHD při 100 %, byla mez 1824 px; s měřítkem UI podle monitoru má FullHD při 100 % písmo 16 px a okno
+ * je úměrně užší. Naměřeno při 28 px: en 1824 px, de 1861 px (s dřívějším písmem DroidSans 1781 a 1821 px). */
 static void test_natural_width_fullhd(void)
 {
     if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
-    if (!app_font_ready()) TEST_IGNORE_MESSAGE("application font DroidSans.ttf not found");
+    if (!app_font_ready()) TEST_IGNORE_MESSAGE("application font Inter-Regular.ttf not found");
     if (s_test_lang[0] && strcmp(_("Connect"), "Connect") == 0) TEST_IGNORE_MESSAGE("translation catalog not active");
     s_frame_font = s_app_font;
     bool open = true;
@@ -671,7 +748,7 @@ static void test_natural_width_fullhd(void)
     bus_window_debug_get(&d);
     fprintf(stderr, "natural width (%s): content %.1f px, window %.1f px\n", s_test_lang[0] ? s_test_lang : "en", d.natural_w, d.natural_win_w);
     TEST_ASSERT_FLOAT_WITHIN(0.5f, 28.0f, d.font_size);
-    TEST_ASSERT_TRUE(d.natural_win_w <= 1824.0f);
+    TEST_ASSERT_TRUE(d.natural_win_w <= 0.95f * 1920.0f * 1.75f);
     /* P04: za nejdelším názvem ve sloupci Owner zbude při přirozené šířce aspoň 0,5 em + mezera sloupců
      * (2 x CellPadding.x) = 22 px při 28 px (2 x největší mezera mezi slovy názvu, 11 px) */
     for (int i = 0; i < 3; i++) frame_with_window_sized(&open, d.natural_win_w, 1000.0f);
@@ -687,7 +764,7 @@ static void test_natural_width_fullhd(void)
 static void test_cell_shrinks_with_height(void)
 {
     if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
-    if (!app_font_ready()) TEST_IGNORE_MESSAGE("application font DroidSans.ttf not found");
+    if (!app_font_ready()) TEST_IGNORE_MESSAGE("application font Inter-Regular.ttf not found");
     s_frame_font = s_app_font;
     bool open = true;
     bus_window_select(0x70, false);
@@ -748,7 +825,7 @@ static void test_cell_shrinks_with_height(void)
 static void test_right_part_reaches_detail_buttons(void)
 {
     if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
-    if (!app_font_ready()) TEST_IGNORE_MESSAGE("application font DroidSans.ttf not found");
+    if (!app_font_ready()) TEST_IGNORE_MESSAGE("application font Inter-Regular.ttf not found");
     s_frame_font = s_app_font;
     const ImGuiStyle saved = ImGui::GetStyle();
     const float scales[2] = { 1.0f, 1.75f };
@@ -849,26 +926,32 @@ static void test_select_visible_row_keeps_list_scroll(void)
     TEST_ASSERT_EQUAL_FLOAT(0.0f, d.list_scroll_y);
     first = last = -1;
     for (int r = 0; r < d.row_count; r++) if (bus_window_row_center(r, NULL, NULL)) { if (first < 0) first = r; last = r; }
-    /* řádek v dolní polovině seznamu, celý vidět (poslední vykreslený může být useknutý) */
-    const int target = last - 1;
-    TEST_ASSERT_TRUE(target > first + 2);
-    /* adresa řádku: klik na řádek vybere jeho první adresu */
+    /* Řádek v dolní polovině seznamu, celý vidět (poslední vykreslený může být useknutý), jehož první adresa
+     * patří primárně jemu: výběr adresy vybere primárního vlastníka buňky, u řádku nepřítomného vlastníka
+     * sdílené adresy by to byl jiný řádek. Který řádek to je, závisí na výšce seznamu (krok 12c změnil výšku
+     * lišty a stavového řádku), proto se hledá od last - 1 nahoru. */
+    int target = -1;
+    unsigned addr = 0;
     float y0 = 0, y1 = 0;
-    TEST_ASSERT_TRUE(bus_window_row_center(target, &x, &y0));
-    click_at_sized(&open, x, y0, W, H);
-    unsigned addr = bus_window_selected(NULL);
-    TEST_ASSERT_TRUE(bus_window_row_center(first, &x, &y));
-    click_at_sized(&open, x, y, W, H);
-    ImGui::GetIO().AddMousePosEvent(-1.0f, -1.0f);
-    for (int i = 0; i < 2; i++) frame_with_window_sized(&open, W, H);
-    bus_window_debug_get(&d);
-    TEST_ASSERT_EQUAL_INT(first, d.selected_row);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, d.list_scroll_y);
-    /* výběr adresy viditelného řádku (jako klik do mřížky): seznam se nehýbe */
-    bus_window_select(addr, false);
-    for (int i = 0; i < 3; i++) frame_with_window_sized(&open, W, H);
-    bus_window_debug_get(&d);
-    TEST_ASSERT_EQUAL_INT(target, d.selected_row);
+    for (int t = last - 1; t > first + 2 && target < 0; t--) {
+        /* adresa řádku: klik na řádek vybere jeho první adresu */
+        TEST_ASSERT_TRUE(bus_window_row_center(t, &x, &y0));
+        click_at_sized(&open, x, y0, W, H);
+        addr = bus_window_selected(NULL);
+        TEST_ASSERT_TRUE(bus_window_row_center(first, &x, &y));
+        click_at_sized(&open, x, y, W, H);
+        ImGui::GetIO().AddMousePosEvent(-1.0f, -1.0f);
+        for (int i = 0; i < 2; i++) frame_with_window_sized(&open, W, H);
+        bus_window_debug_get(&d);
+        TEST_ASSERT_EQUAL_INT(first, d.selected_row);
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, d.list_scroll_y);
+        /* výběr adresy viditelného řádku (jako klik do mřížky): seznam se nehýbe */
+        bus_window_select(addr, false);
+        for (int i = 0; i < 3; i++) frame_with_window_sized(&open, W, H);
+        bus_window_debug_get(&d);
+        if (d.selected_row == t) target = t;
+    }
+    TEST_ASSERT_TRUE_MESSAGE(target > first + 2, "a visible row in the lower half owns its first address");
     TEST_ASSERT_TRUE(bus_window_row_center(target, &x, &y1));
     fprintf(stderr, "select visible row: list_h %.1f, row %d, scroll %.1f, row y %.1f -> %.1f\n", d.list_h, target, d.list_scroll_y, y0, y1);
     TEST_ASSERT_EQUAL_FLOAT(0.0f, d.list_scroll_y);
@@ -918,6 +1001,363 @@ static void test_state_header_tooltip(void)
     ImGui::GetIO().AddMousePosEvent(-1.0f, -1.0f);
     for (int i = 0; i < 2; i++) frame_with_window(&open);
     st.HoverStationaryDelay = sd; st.HoverDelayShort = ds; st.HoverDelayNormal = dn;
+}
+
+/* ================================================================
+ * Krok 12c redesignu (vady V225 až V231, položka v nabídce Debugger)
+ * ================================================================ */
+
+/* V231: výchozí výběr (bez předchozího výběru) je port s přítomným vlastníkem, ne prázdný port 70h z MZ-700.
+ * Musí běžet jako první test binárky: výběr je stav okna, který další testy mění. */
+static void test_default_selection_real_port(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    bool open = true;
+    for (int i = 0; i < 3; i++) frame_with_window(&open);
+    bool mmio = true;
+    unsigned addr = bus_window_selected(&mmio);
+    TEST_ASSERT_FALSE(mmio);
+    static st_BUS_MAP_SNAPSHOT snap;
+    bus_map_snapshot(&snap, BUS_WANT_ALL);
+    bool present = false;
+    for (unsigned k = 0; k < snap.ports[addr & 0xFF].owner_count; k++) {
+        if (snap.ports[addr & 0xFF].owners[k].connected) present = true;
+    }
+    fprintf(stderr, "default selection: port 0x%02X, present owner %d\n", addr, (int) present);
+    TEST_ASSERT_TRUE_MESSAGE(present, "the default selection is a port with a present owner");
+    st_BUS_WINDOW_DEBUG d;
+    bus_window_debug_get(&d);
+    TEST_ASSERT_TRUE(d.selected_row >= 0);
+    TEST_ASSERT_NULL(strstr(d.title_line, "no owner"));
+}
+
+/** Snímek okna Bus Map v samostatném kontextu bez backendu (test V225). */
+static void bw_bare_frame(bool *open)
+{
+    ImGui::NewFrame();
+    bus_window_render(open);
+    ImGui::EndFrame();
+}
+
+/**
+ * @brief Velikost, se kterou se okno Bus Map otevře poprvé (bez uloženého rozvržení).
+ *
+ * Nový kontext ImGui bez backendu: hlavní okno emulátoru (hlavní viewport)
+ * má velikost @p display, monitor pracovní plochu @p monitor.
+ *
+ * @param display Velikost hlavního viewportu.
+ * @param monitor Pracovní plocha jediného monitoru.
+ * @param d       Výstup: ladicí stav okna po třetím snímku.
+ * @return Velikost okna po třetím snímku.
+ * @post Aktuální je zase kontext testu (s_ctx), okno Bus Map je zavřené.
+ */
+static ImVec2 bw_first_size(ImVec2 display, ImVec2 monitor, st_BUS_WINDOW_DEBUG *d)
+{
+    ImGuiContext *prev = ImGui::GetCurrentContext();
+    ImGuiContext *ctx = ImGui::CreateContext();
+    ImGui::SetCurrentContext(ctx); /* CreateContext() při existujícím kontextu vrátí jako aktuální ten předchozí */
+    ImGuiIO &io = ImGui::GetIO();
+    io.IniFilename = NULL;
+    io.DisplaySize = display;
+    io.DeltaTime = 1.0f / 60.0f;
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+    io.Fonts->AddFontDefault();
+    ImGuiPlatformMonitor mon;
+    mon.MainPos = mon.WorkPos = ImVec2(0.0f, 0.0f);
+    mon.MainSize = mon.WorkSize = monitor;
+    mon.DpiScale = 1.0f;
+    ImGui::GetPlatformIO().Monitors.push_back(mon);
+    bool open = true;
+    for (int i = 0; i < 3; i++) bw_bare_frame(&open);
+    ImGuiWindow *w = ImGui::FindWindowByName("###bus_map");
+    ImVec2 size = w ? w->Size : ImVec2(0.0f, 0.0f);
+    bus_window_debug_get(d);
+    open = false;
+    bw_bare_frame(&open);
+    for (ImTextureData *tex : ImGui::GetPlatformIO().Textures) {
+        tex->SetTexID(ImTextureID_Invalid);
+        tex->SetStatus(ImTextureStatus_Destroyed);
+    }
+    ImGui::DestroyContext(ctx);
+    ImGui::SetCurrentContext(prev);
+    return size;
+}
+
+/* V225: strop první velikosti je pracovní plocha monitoru, ne hlavní okno emulátoru (dřív 0,95 x hlavní viewport). */
+static void test_first_size_capped_by_monitor(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    st_BUS_WINDOW_DEBUG d;
+    /* malé hlavní okno, velký monitor: okno má přirozenou velikost, větší než hlavní okno */
+    ImVec2 s = bw_first_size(ImVec2(600.0f, 400.0f), ImVec2(6000.0f, 2000.0f), &d);
+    fprintf(stderr, "V225 big monitor: window %.0f x %.0f, natural %.0f x %.0f\n", s.x, s.y, d.natural_win_w, d.natural_h);
+    TEST_ASSERT_TRUE_MESSAGE(d.natural_win_w > 600.0f && d.natural_h > 400.0f, "precondition: the natural size exceeds the main window");
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, d.natural_win_w, s.x, "first width = natural width, not capped by the main window");
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(2.0f, d.natural_h, s.y, "first height = natural height, not capped by the main window");
+    /* monitor menší než přirozená velikost: okno dostane jeho pracovní plochu */
+    s = bw_first_size(ImVec2(600.0f, 400.0f), ImVec2(700.0f, 420.0f), &d);
+    fprintf(stderr, "V225 small monitor: window %.0f x %.0f\n", s.x, s.y);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 700.0f, s.x);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 420.0f, s.y);
+}
+
+/** Stisk a uvolnění klávesy (s modifikátorem nebo bez), dva snímky okna. */
+static void bw_key(bool *open, ImGuiKey mod, ImGuiKey key)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    if (mod != ImGuiKey_None) io.AddKeyEvent(mod, true);
+    io.AddKeyEvent(key, true);
+    frame_with_window(open);
+    io.AddKeyEvent(key, false);
+    if (mod != ImGuiKey_None) io.AddKeyEvent(mod, false);
+    frame_with_window(open);
+}
+
+/* V226: globální zkratky při fokusu okna; Esc zavře kontextovou nabídku buňky, další Esc okno. */
+static void test_esc_and_global_shortcuts(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    bool open = true;
+    bus_window_select(0x74, false);
+    for (int i = 0; i < 3; i++) frame_with_window(&open);
+    bw_key(&open, ImGuiMod_Alt, ImGuiKey_F8);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_quick_save_calls, "Alt+F8 in the Bus Map window runs the global shortcut");
+    TEST_ASSERT_TRUE(open);
+    /* kontextová nabídka buňky: Esc zavře jen ji */
+    float x = 0, y = 0;
+    TEST_ASSERT_TRUE(bus_window_cell_center(0x74, &x, &y));
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddMousePosEvent(x, y);
+    frame_with_window(&open);
+    io.AddMouseButtonEvent(1, true);
+    frame_with_window(&open);
+    io.AddMouseButtonEvent(1, false);
+    frame_with_window(&open);
+    TEST_ASSERT_TRUE(ImGui::IsPopupOpen("##bus_cell_ctx", ImGuiPopupFlags_AnyPopupId));
+    bw_key(&open, ImGuiKey_None, ImGuiKey_Escape);
+    frame_with_window(&open);
+    TEST_ASSERT_TRUE_MESSAGE(open, "Esc that closes the context menu keeps the window open");
+    bw_key(&open, ImGuiKey_None, ImGuiKey_Escape);
+    TEST_ASSERT_FALSE_MESSAGE(open, "Esc closes the window");
+    io.AddMousePosEvent(-1.0f, -1.0f);
+    frame_with_window(&open);
+}
+
+/* V229: šířka pravé části se ukládá v logických px, změna měřítka UI ji úměrně zvětší. */
+static void test_list_width_logical(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    bool open = true;
+    /* W: seznam smí být o 100 px širší než minimum; W2: místo pro 1,75 x tutéž šířku */
+    const float W = 1300.0f, W2 = 2600.0f, H = 900.0f;
+    for (int i = 0; i < 3; i++) frame_with_window_sized(&open, W, H);
+    st_BUS_WINDOW_DEBUG d;
+    bus_window_debug_get(&d);
+    const float l0 = d.list_w;
+    /* tah oddělovačem o 100 px doleva = seznam o 100 px širší */
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddMousePosEvent(d.split_x, d.split_y);
+    frame_with_window_sized(&open, W, H);
+    io.AddMouseButtonEvent(0, true);
+    frame_with_window_sized(&open, W, H);
+    io.AddMousePosEvent(d.split_x - 100.0f, d.split_y);
+    frame_with_window_sized(&open, W, H);
+    io.AddMouseButtonEvent(0, false);
+    for (int i = 0; i < 2; i++) frame_with_window_sized(&open, W, H);
+    io.AddMousePosEvent(-1.0f, -1.0f);
+    frame_with_window_sized(&open, W, H);
+    bus_window_debug_get(&d);
+    const float l1 = d.list_w;
+    fprintf(stderr, "V229: list %.1f -> %.1f px, saved %d\n", l0, l1, d.list_width_lp);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, l0 + 100.0f, l1);
+    /* měřítko UI 1,75: tatáž logická šířka */
+    ui_scale_set_monitor(1.75f);
+    for (int i = 0; i < 3; i++) frame_with_window_sized(&open, W2, H);
+    bus_window_debug_get(&d);
+    fprintf(stderr, "V229: at 1.75 list %.1f px (expected %.1f), saved %d\n", d.list_w, l1 * 1.75f, d.list_width_lp);
+    ui_scale_set_monitor(1.0f);
+    TEST_ASSERT_FLOAT_WITHIN_MESSAGE(2.0f, l1 * 1.75f, d.list_w, "the saved list width follows the UI scale");
+    TEST_ASSERT_INT_WITHIN(1, (int) l1, d.list_width_lp);
+    for (int i = 0; i < 3; i++) frame_with_window_sized(&open, W2, H);
+    bus_window_debug_get(&d);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, l1, d.list_w);
+    /* dvojklik na oddělovač = automatická šířka (v okně šířky W: při W2 leží oddělovač mimo plátno testu,
+     * kde myš žádné okno nenajde) */
+    for (int i = 0; i < 3; i++) frame_with_window_sized(&open, W, H);
+    bus_window_debug_get(&d);
+    io.AddMousePosEvent(d.split_x, d.split_y);
+    frame_with_window_sized(&open, W, H);
+    for (int k = 0; k < 2; k++) {
+        io.AddMouseButtonEvent(0, true);
+        frame_with_window_sized(&open, W, H);
+        io.AddMouseButtonEvent(0, false);
+        frame_with_window_sized(&open, W, H);
+    }
+    io.AddMousePosEvent(-1.0f, -1.0f);
+    frame_with_window_sized(&open, W, H);
+    bus_window_debug_get(&d);
+    TEST_ASSERT_EQUAL_INT(0, d.list_width_lp);
+}
+
+/* V230: mřížka a sloupec Ports bez předpony a bez přípony h, ostatní texty 0x. */
+static void test_hex_notation(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    bool open = true;
+    bus_window_debug_set(-1, 1);
+    bus_window_select(0x74, false);
+    g_emulator.paused = true;
+    for (int i = 0; i < 3; i++) frame_with_window(&open);
+    st_BUS_WINDOW_DEBUG d;
+    bus_window_debug_get(&d);
+    fprintf(stderr, "V230: ports '%s', title '%s', peek '%s', strip '%s'\n", d.sel_ports_text, d.title_line, d.peek_line, d.strip_text);
+    TEST_ASSERT_EQUAL_STRING("74-75", d.sel_ports_text);
+    TEST_ASSERT_NOT_NULL(strstr(d.title_line, "Port 0x74"));
+    TEST_ASSERT_NOT_NULL(strstr(d.peek_line, "Peek: 0x74"));
+    TEST_ASSERT_EQUAL_STRING("Ports 0x00-0xFF (low address byte)", d.strip_text);
+    bus_window_select(0xE013, true);
+    for (int i = 0; i < 3; i++) frame_with_window(&open);
+    bus_window_debug_get(&d);
+    fprintf(stderr, "V230 MMIO: ports '%s', title '%s', tab %d, rows %d, sel row %d, grid %d\n", d.sel_ports_text, d.title_line,
+            d.active_tab, d.row_count, d.selected_row, (int) bus_window_cell_center(0xE013, NULL, NULL));
+    TEST_ASSERT_NOT_NULL(strstr(d.title_line, "Address 0xE013"));
+    TEST_ASSERT_NULL(strchr(d.sel_ports_text, 'h'));
+    g_emulator.paused = false;
+    bus_window_select(0x74, false);
+    for (int i = 0; i < 2; i++) frame_with_window(&open);
+}
+
+/* V227: dlouhý řádek aktivity detailu se ořízne na šířku pravé části a celý je v bublině. */
+static void test_detail_long_lines_clipped(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    ImGuiStyle &st = ImGui::GetStyle();
+    float sd = st.HoverStationaryDelay, ds = st.HoverDelayShort, dn = st.HoverDelayNormal;
+    st.HoverStationaryDelay = 0.0f; st.HoverDelayShort = 0.0f; st.HoverDelayNormal = 0.0f;
+    if (!MZTEST_FONT_DIR[0]) TEST_IGNORE_MESSAGE("font directory not set");
+    /* Neproporcionální písmo s 12 px navíc za každým znakem: v angličtině se řádky aktivity do pravé části
+     * vejdou, delší překlad nebo jiné písmo je přeplní; tohle písmo přeplnění vynutí. */
+    static ImFont *wide = NULL;
+    if (!wide) {
+        char *path = g_build_filename(MZTEST_FONT_DIR, "Inter-Regular.ttf", NULL);
+        if (g_file_test(path, G_FILE_TEST_EXISTS)) {
+            ImFontConfig cfg;
+            cfg.GlyphExtraAdvanceX = 12.0f;
+            wide = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 13.0f, &cfg);
+        }
+        g_free(path);
+    }
+    if (!wide) TEST_IGNORE_MESSAGE("application font Inter-Regular.ttf not found");
+    s_mono = wide;
+    bool open = true;
+    bus_window_debug_set(-1, 1);
+    bus_window_select(0x74, false);
+    for (int i = 0; i < 3; i++) frame_with_window(&open);
+    st_BUS_WINDOW_DEBUG d;
+    bus_window_debug_get(&d);
+    const ImVec4 r = ui_test_rect("bus.activity");
+    frame_begin();
+    ImGui::PushFont(wide, 0.0f);
+    const float text_w = ImGui::CalcTextSize(d.activity_line).x;
+    ImGui::PopFont();
+    frame_end();
+    fprintf(stderr, "V227: activity line %.1f px, item %.1f px, list %.1f px: '%s'\n", text_w, r.z - r.x, d.list_w, d.activity_line);
+    TEST_ASSERT_TRUE_MESSAGE(r.z > r.x, "the activity line is a clipped item");
+    TEST_ASSERT_TRUE_MESSAGE(text_w > r.z - r.x, "precondition: the activity line is longer than the right part");
+    TEST_ASSERT_TRUE(r.z - r.x <= d.list_w + 0.5f);
+    ImGui::GetIO().AddMousePosEvent((r.x + r.z) * 0.5f, (r.y + r.w) * 0.5f);
+    const char *tip = NULL;
+    for (int i = 0; i < 4; i++) {
+        frame_with_window(&open);
+        if (ui_widgets_test_tooltip_text()) tip = ui_widgets_test_tooltip_text();
+    }
+    TEST_ASSERT_NOT_NULL_MESSAGE(tip, "a clipped line shows its full text in a tooltip");
+    TEST_ASSERT_NOT_NULL(strstr(tip, d.activity_line));
+    s_mono = NULL;
+    ImGui::GetIO().AddMousePosEvent(-1.0f, -1.0f);
+    for (int i = 0; i < 2; i++) frame_with_window(&open);
+    st.HoverStationaryDelay = sd; st.HoverDelayShort = ds; st.HoverDelayNormal = dn;
+}
+
+/* S7 Z7: najetí na pravý text stavového řádku (Activity tracking) ukáže bublinu s nebuzenými bity, politikou a snímkem.
+ * Dřív okno volalo ui_tooltip(), který čeká na hover posledního prvku; tím je ale Dummy přes levou část řádku. */
+static void test_statusline_right_tooltip(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    ImGuiStyle &st = ImGui::GetStyle();
+    float sd = st.HoverStationaryDelay, ds = st.HoverDelayShort, dn = st.HoverDelayNormal;
+    st.HoverStationaryDelay = 0.0f; st.HoverDelayShort = 0.0f; st.HoverDelayNormal = 0.0f;
+    bool open = true;
+    /* okno celé uvnitř plátna testu (1280 x 800), jinak by myš na stavovém řádku byla mimo plochu */
+    for (int i = 0; i < 3; i++) frame_with_window_sized(&open, 1100.0f, 700.0f);
+    const ImVec4 r = ui_statusline_right_rect();
+    TEST_ASSERT_TRUE_MESSAGE(r.z > r.x && r.w > r.y, "the status line has a right text");
+    ImGui::GetIO().AddMousePosEvent((r.x + r.z) * 0.5f, (r.y + r.w) * 0.5f);
+    const char *tip = NULL;
+    for (int i = 0; i < 4; i++) {
+        frame_with_window_sized(&open, 1100.0f, 700.0f);
+        if (ui_widgets_test_tooltip_text()) tip = ui_widgets_test_tooltip_text();
+    }
+    TEST_ASSERT_NOT_NULL_MESSAGE(tip, "hovering the right part of the status line shows its tooltip");
+    TEST_ASSERT_NOT_NULL(strstr(tip, "Conflict policy:"));
+    ImGui::GetIO().AddMousePosEvent(-1.0f, -1.0f);
+    for (int i = 0; i < 2; i++) frame_with_window(&open);
+    st.HoverStationaryDelay = sd; st.HoverDelayShort = ds; st.HoverDelayNormal = dn;
+}
+
+/** Snímek s hostitelským oknem s nabídkovou lištou (nabídka Debugger) a oknem Bus Map podle s_gui. */
+static void bw_menu_frame(en_DBG_MENU_CALLER caller)
+{
+    frame_begin();
+    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(500.0f, 120.0f), ImGuiCond_Always);
+    ImGui::Begin("##bw_menu_host", NULL, ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoTitleBar);
+    if (ImGui::BeginMenuBar()) {
+        imgui_menu_debugger(caller);
+        ImGui::EndMenuBar();
+    }
+    ImGui::End();
+    bus_window_render(&s_gui.showBusMapWindow);
+    frame_end();
+}
+
+/** Klik levým tlačítkem v hostitelském okně nabídky (pohyb, stisk, uvolnění, snímek po kliku). */
+static void bw_menu_click(en_DBG_MENU_CALLER caller, float x, float y)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    io.AddMousePosEvent(x, y);
+    bw_menu_frame(caller);
+    io.AddMouseButtonEvent(0, true);
+    bw_menu_frame(caller);
+    io.AddMouseButtonEvent(0, false);
+    bw_menu_frame(caller);
+    bw_menu_frame(caller);
+}
+
+/* R8 (V233): položka Bus Map v nabídce Debugger hlavního okna i v nabídce okna Debugger okno otevře. */
+static void test_debugger_menu_opens_window(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    const en_DBG_MENU_CALLER callers[2] = { DBG_MENU_CALLER_TOPMENU, DBG_MENU_CALLER_DEBUGGER_WINDOW };
+    for (en_DBG_MENU_CALLER caller : callers) {
+        s_gui.showBusMapWindow = false;
+        for (int i = 0; i < 2; i++) bw_menu_frame(caller);
+        ImGuiWindow *host = ImGui::FindWindowByName("##bw_menu_host");
+        TEST_ASSERT_NOT_NULL(host);
+        const ImRect mb = host->MenuBarRect();
+        bw_menu_click(caller, mb.Min.x + 20.0f, (mb.Min.y + mb.Max.y) * 0.5f);
+        const ImVec4 r = ui_test_rect("menu_dbg.bus_map");
+        fprintf(stderr, "menu caller %d: Bus Map item %.0f,%.0f-%.0f,%.0f\n", (int) caller, r.x, r.y, r.z, r.w);
+        TEST_ASSERT_TRUE_MESSAGE(r.z > r.x && r.w > r.y, "the Debugger menu has a Bus Map item");
+        bw_menu_click(caller, (r.x + r.z) * 0.5f, (r.y + r.w) * 0.5f);
+        TEST_ASSERT_TRUE_MESSAGE(s_gui.showBusMapWindow, "the item opens the Bus Map window");
+        ImGuiWindow *w = ImGui::FindWindowByName("###bus_map");
+        TEST_ASSERT_NOT_NULL(w);
+        TEST_ASSERT_TRUE(w->Active);
+        s_gui.showBusMapWindow = false;
+        ImGui::GetIO().AddMousePosEvent(-1.0f, -1.0f);
+        bw_menu_frame(caller);
+    }
 }
 
 /* ================================================================
@@ -1238,12 +1678,14 @@ int main(int argc, char *argv[])
     s_ui_ok = ui_setup();
 
     UNITY_BEGIN();
+    RUN_TEST(test_default_selection_real_port); /* první: výchozí výběr bez předchozího výběru */
     RUN_TEST(test_render_frames_and_tracking);
     RUN_TEST(test_click_selects_cell_and_row);
     RUN_TEST(test_hover_row_highlights_cells);
     RUN_TEST(test_tracking_off_shows_dash);
     RUN_TEST(test_min_width_no_reflow);
     RUN_TEST(test_peek_when_paused);
+    RUN_TEST(test_peek_failure_not_repeated);
     RUN_TEST(test_mmio_tab);
     RUN_TEST(test_persistence_keys);
     RUN_TEST(test_mz800_list_scroll_selected_visible);
@@ -1254,6 +1696,13 @@ int main(int argc, char *argv[])
     RUN_TEST(test_right_part_reaches_detail_buttons);
     RUN_TEST(test_select_visible_row_keeps_list_scroll);
     RUN_TEST(test_state_header_tooltip);
+    RUN_TEST(test_first_size_capped_by_monitor);
+    RUN_TEST(test_esc_and_global_shortcuts);
+    RUN_TEST(test_list_width_logical);
+    RUN_TEST(test_hex_notation);
+    RUN_TEST(test_detail_long_lines_clipped);
+    RUN_TEST(test_statusline_right_tooltip);
+    RUN_TEST(test_debugger_menu_opens_window);
     int result = UNITY_END();
 
     ui_teardown();

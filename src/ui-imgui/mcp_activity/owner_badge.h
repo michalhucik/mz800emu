@@ -91,6 +91,23 @@ const char *owner_badge_bracketed(en_DBGAPI_CMD_ORIGIN origin);
 void owner_badge_render(en_DBGAPI_CMD_ORIGIN origin);
 
 
+/**
+ * @brief Vykreslí značku původu do buňky tabulky nástroje (ui_table_tool.h).
+ *
+ * Jedno písmeno (owner_badge_short_code()) neproporcionálním písmem,
+ * svisle vystředěné na výšku řádku UI_TOOL_ROW_H, barvou z tokenů: uživatel modře, AI
+ * jantarově, test vedlejší barvou, systém barvou zakázaného textu. Při
+ * najetí ukáže bublinu se jménem původu.
+ *
+ * @param origin Hodnota enum en_DBGAPI_CMD_ORIGIN.
+ *
+ * @pre UI vlákno, uvnitř buňky tabulky otevřené ui_tool_table_begin().
+ * @post Poslední položkou ImGui je značka (široká jako písmeno, vysoká jako řádek); další prvek lze
+ *       připojit přes ImGui::SameLine().
+ */
+void owner_badge_render_cell(en_DBGAPI_CMD_ORIGIN origin);
+
+
 #ifdef __cplusplus
 } /* extern "C" */
 #endif

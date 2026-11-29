@@ -42,51 +42,68 @@ nepočítá.
 Otevřete okno CPU Profiler (hlavní menu `Debugger` -> `CPU Profiler`,
 `Alt+Shift+P`) a zvolte záložku **Coverage**.
 
-Lišta nástrojů:
+Záložka má nahoře lištu nástrojů v jednom řádku, pod ní vlevo seznam
+**State** a vpravo tabulku, dole stavový řádek.
+
+Lišta nástrojů (zleva):
 
 - **Level** - `branch` nebo `detail`; **Capacity** - velikost tabulky
-  úrovně detail (počet záznamů). Obojí platí při spuštění sběru.
+  úrovně detail (počet záznamů), ukazuje se jen u úrovně detail. Obojí
+  platí při spuštění sběru a za běhu sběru je zakázané.
 - **Start** spustí sběr. Pokud existují data se stejnou úrovní
   a kapacitou (i data sbíraná z příkazové řádky nebo přes MCP), pokračuje
   do nich, jinak začne s prázdnými daty. **Stop** sběr zastaví, data
   zůstanou.
-- **Reset** smaže data (sběr pokračuje, pokud běží).
-- **Mark** začne novou epochu. Filtr **New since mark** pak ukáže jen
+- **Mark** začne novou epochu. Stav **New since mark** pak ukáže jen
   kód vykonaný poprvé po značce, třeba co přidá stisk klávesy nebo nová
   úroveň hry.
-- **Export...** zapíše všechny řádky do souboru, JSON nebo CSV podle
-  přípony (stejný formát jako MCP `emu_coverage_export`).
+- **From** a **To** - jen adresy v rozsahu (hex, pole s předponou
+  `0x`).
+- Vpravo **Export...** zapíše všechna data pokrytí do souboru, JSON nebo
+  CSV podle přípony (stejný formát jako MCP `emu_coverage_export`).
+  Seznam State ani rozsah se na export neuplatní.
+- Vpravo **Reset** se nejdřív zeptá ("Reset Coverage?") a pak smaže
+  data (sběr pokračuje, pokud běží).
 
-Filtr:
+Seznam **State** vlevo vybírá, které řádky tabulka ukazuje; u každé
+položky je počet řádků v aktuálním rozsahu adres:
 
-- **Show** - **Partial branches** (podmíněné instrukce jen s jedním
-  výsledkem nebo zatím bez výsledku), **Both branches**, **All
-  conditional**, **New since mark**, **All**.
-- **Range** - jen adresy v rozsahu (hex).
+- **Partial branches** (výchozí) - podmíněné instrukce, jejichž podmínka
+  byla jen splněna nebo jen nesplněna,
+- **Both branches**, **All conditional**, **New since mark**, **All**.
 
 Sloupce:
 
 | Sloupec | Význam |
 |---|---|
-| Addr | adresa instrukce (logické PC) |
+| Address | adresa instrukce (logické PC) |
 | Symbol | nejbližší načtený symbol na adrese nebo pod ní, `+N` = posun |
-| State | `none` = nepodmíněná; `both`, `taken_only`, `not_taken_only` = které výsledky podmínky nastaly; `unobserved` = zatím žádný |
+| State | `none` = nepodmíněná; `both`, `taken_only`, `not_taken_only` = které výsledky podmínky nastaly; `unobserved` = zatím žádný. Barvy jako značky v oknech Disassembly: `both` zeleně, `taken_only` žlutě, `not_taken_only` oranžově, `unobserved` šedě, `none` tlumeně |
 | Exec | počet vykonání této verze kódu (detail) |
-| Taken / Not taken | kolikrát byla podmínka splněna / nesplněna (detail) |
-| Cell | fyzická buňka paměti prvního bajtu a její offset (detail); `bus` = bez fyzické buňky (grafická VRAM, mapované porty) |
+| Taken / Not Taken | kolikrát byla podmínka splněna / nesplněna (detail) |
+| Cell | fyzická buňka paměti prvního bajtu a její offset, např. `ram 0x001D44` (detail); `bus` = bez fyzické buňky (grafická VRAM, mapované porty) |
 | Key | bajty, které rozlišují verze kódu (prefixy a opkód, detail) |
 | Epoch | epocha prvního vykonání |
 | Flags | `int` = první instrukce obsluhy přerušení, `smc` = operand se měnil, `cmt` = zasáhl CMT hack, `halt`, `fallback` = bajt se četl z paměti místo z načtení procesorem, `saturated` = čítač přetekl, `bus`, `prefixes`, `long` |
 
 U úrovně branch má tabulka jeden řádek na vykonanou adresu a nemá
-čítače, u úrovně detail jeden řádek na verzi kódu.
+čítače, u úrovně detail jeden řádek na verzi kódu a tabulka se posouvá
+i vodorovně.
 
-Levý klik na řádek otevře adresu v Disassembly #1, pravý klik nabídne
-breakpoint a Disassembly #2-#5.
+Když tabulka nemá co ukázat, ukáže místo ní text: bez dat "No data.
+Press Start and let the emulation run." s tlačítkem **Start**, za běhu
+sběru bez řádků "Collecting - the table fills while the emulation
+runs.", a když stav v seznamu State a rozsah skryjí všechny řádky, "No
+rows match the filter." s tlačítkem **Show All** (vybere All a rozsah
+0x0000 až 0xFFFF).
 
-Stavový řádek ukazuje, jestli sběr běží, úroveň, počet instrukcí,
-podmíněné instrukce a jejich výsledky, jestli jsou data úplná (tooltip
-uvede, proč ne), epochu a počet zobrazených řádků.
+Levý klik na řádek ho vybere a otevře adresu v Disassembly #1, pravý
+klik nabídne breakpoint a Disassembly #2-#5.
+
+Stavový řádek ukazuje vlevo kontrolku a **Running** nebo **Stopped**
+a **Complete**, nebo jantarově **Incomplete**, když data nejsou úplná
+(tooltip uvede, proč ne); vpravo úroveň, počet instrukcí, podmíněné
+instrukce a jejich výsledky, epochu a počet zobrazených řádků.
 
 Okno si za běhu sběru říká emulátoru o data zhruba dvakrát za sekundu
 (tabulku úrovně detail jednou za sekundu), a to jen při zobrazené

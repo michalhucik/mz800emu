@@ -32,6 +32,7 @@
 #endif
 
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_show(): bubliny se zalamováním */
 
 // Lokalizace
 #include "i18n.h"
@@ -182,7 +183,7 @@ bool imgui_menu_recent(en_RECENT_MEDIA_KIND kind, bool enabled, menu_recent_filt
         char name[32];
         g_snprintf(name, sizeof(name), "recent_%u", shown);
         menu_recent_test_record(name);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", l->path[i]);
+        if (ImGui::IsItemHovered()) ui_tooltip_show(l->path[i]);
         if (clicked && out_path && strlen(l->path[i]) < out_size)
         {
             g_strlcpy(out_path, l->path[i], out_size);

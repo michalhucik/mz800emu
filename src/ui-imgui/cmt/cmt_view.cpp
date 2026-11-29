@@ -37,6 +37,7 @@
 #include <glib.h>
 #include <string>
 #include <vector>
+#include <algorithm>
 
 #include "i18n.h"
 
@@ -516,33 +517,34 @@ std::string cmt_view_core_text_path ( const char *core, const char *path )
 {
     std::string in = core ? core : "";
     if ( !path || !path[0] ) return cmt_view_core_text ( in.c_str ( ) );
-    std::string p ( path );
-    /* jádro dlouhou cestu zkrátí na "...<konec cesty>" (cmttmz_import_error()): celá cesta v textu není, chrání se
-     * nejdelší konec cesty, který v textu je (aspoň CMT_VIEW_PATH_TAIL_MIN bajtů) */
-    if ( in.find ( p ) == std::string::npos ) {
-        std::string tail;
-        for ( size_t k = p.size ( ) - 1; k >= CMT_VIEW_PATH_TAIL_MIN && k < p.size ( ); k-- ) {
-            std::string t = p.substr ( p.size ( ) - k );
-            if ( in.find ( t ) != std::string::npos ) {
-                tail = t;
-                break;
-            }
-        }
-        if ( tail.empty ( ) ) return cmt_view_core_text ( in.c_str ( ) );
-        p = tail;
+    const std::string p ( path );
+    /* chráněné bajty textu (cesta a její zkrácený konec se nepřevádějí) */
+    std::vector<bool> keep ( in.size ( ), false );
+    for ( size_t at = in.find ( p ); at != std::string::npos; at = in.find ( p, at + p.size ( ) ) ) {
+        std::fill ( keep.begin ( ) + at, keep.begin ( ) + at + p.size ( ), true );
     }
-    std::string out;
-    size_t from = 0;
-    for ( ;; ) {
-        size_t at = in.find ( p, from );
-        if ( at == std::string::npos ) {
-            out += cmt_view_core_text ( in.substr ( from ).c_str ( ) );
-            break;
+    /* jádro dlouhou cestu zkrátí na "...<konec cesty>" (cmttmz_import_error()) a celá cesta může být navíc
+     * v důvodu ("Can't import ...<konec>: Can't open file <cesta>"): chrání se i nejdelší konec cesty (aspoň
+     * CMT_VIEW_PATH_TAIL_MIN bajtů), který v textu začíná mimo celou cestu - všechny jeho takové výskyty */
+    for ( size_t k = p.size ( ) - 1; k >= CMT_VIEW_PATH_TAIL_MIN && k < p.size ( ); k-- ) {
+        const std::string t = p.substr ( p.size ( ) - k );
+        bool found = false;
+        for ( size_t at = in.find ( t ); at != std::string::npos; at = in.find ( t, at + 1 ) ) {
+            if ( keep[at] ) continue;
+            std::fill ( keep.begin ( ) + at, keep.begin ( ) + at + t.size ( ), true );
+            found = true;
         }
-        /* text před cestou převést, cestu ponechat beze změny */
-        out += cmt_view_core_text ( in.substr ( from, at - from ).c_str ( ) );
-        out += p;
-        from = at + p.size ( );
+        if ( found ) break;
+    }
+    /* úseky mimo cestu převést, chráněné úseky ponechat beze změny */
+    std::string out;
+    size_t i = 0;
+    while ( i < in.size ( ) ) {
+        size_t e = i;
+        while ( e < in.size ( ) && keep[e] == keep[i] ) e++;
+        if ( keep[i] ) out.append ( in, i, e - i );
+        else out += cmt_view_core_text ( in.substr ( i, e - i ).c_str ( ) );
+        i = e;
     }
     return out;
 }
@@ -551,6 +553,17 @@ std::string cmt_view_core_text_path ( const char *core, const char *path )
 std::string cmt_view_imported_message ( const char *name, int blocks )
 {
     char *text = g_strdup_printf ( _( "Imported %s, blocks: %d" ), name ? name : "", blocks );
+    std::string s ( text ? text : "" );
+    g_free ( text );
+    return s;
+}
+
+
+std::string cmt_view_imported_files_message ( int files, int blocks )
+{
+    char *text = g_strdup_printf ( ngettext ( "Imported %d file, blocks: %d", "Imported %d files, blocks: %d",
+                                              ( unsigned long ) ( files < 0 ? 0 : files ) ),
+                                   files, blocks );
     std::string s ( text ? text : "" );
     g_free ( text );
     return s;

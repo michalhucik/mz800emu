@@ -200,7 +200,7 @@ class PipeEmu:
     @emu_test_proc.kill_on_init_failure
     def __init__(self, exe, cfg_dir, ini, save_ini=False, stderr_path=None):
         args = [str(exe), "--mcp-pipe", "--headless",
-                "--no-first-run-windows", f"--cfg-dir={cfg_dir}",
+                "--no-version-check", f"--cfg-dir={cfg_dir}",
                 f"--work-dir={cfg_dir}", f"--config={ini}"]
         if not save_ini:
             args.insert(3, "--no-save-ini")

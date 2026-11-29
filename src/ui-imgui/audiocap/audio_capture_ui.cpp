@@ -12,9 +12,11 @@
  * @par Licence: GPLv3
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include <glib.h>
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include <string>
 #include <SDL3/SDL.h>
 
@@ -25,6 +27,11 @@
 #include "gdg/video.h"
 #include "hw-generic/gdg/gdgclk.h"
 #include "ui-imgui/audiocap/audio_capture_ui.h"
+#include "ui-imgui/uikit/ui_window.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 #include "emulator/audio_capture.h"
 #include "emulator/screenshot/screenshot_series.h"
 #include "ui-imgui/bootstrap/myimgui.h"
@@ -42,6 +49,15 @@ extern "C" void snapshot_notification_show_ex(const char *message, bool is_error
 #define AUDIO_CAPTURE_SHORTCUT_LABEL "Alt+Q"
 /** @brief Zobrazovaný popisek zkratky okna Audio Capture Control. */
 #define AUDIO_CAPTURE_WINDOW_SHORTCUT_LABEL "Alt+Shift+Q"
+
+/** @brief Výchozí šířka okna nastavení v logických px (delší překlad ji zvětší). */
+#define AUDIO_CAPTURE_SETUP_WIN_W 460.0f
+/** @brief Odhad výšky okna nastavení v logických px (okno má velikost podle obsahu). */
+#define AUDIO_CAPTURE_SETUP_WIN_H 360.0f
+/** @brief Počet souborů, které zachycení umí zapsat (řádků oddílu "Files to write"). */
+#define AUDIO_CAPTURE_SETUP_FILES 4
+/** @brief Mezera mezi sloupcem jmen souborů a sloupcem popisů v logických px. */
+#define AUDIO_CAPTURE_SETUP_COL_GAP 16.0f
 
 /** @brief GUI spustilo zachycení a ještě neohlásilo jeho konec. */
 static bool s_pending_report = false;
@@ -99,7 +115,7 @@ void imgui_audio_capture_menu(void)
         audio_capture_ui_toggle();
     }
     if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("%s", _("Records what the sound hardware does into a new folder until you stop it:\n"
+        ui_tooltip_show(_("Records what the sound hardware does into a new folder until you stop it:\n"
                                   "changes of the channel levels, PSG writes, the exact sound (reference.wav)\n"
                                   "and the sound you hear (sdl.wav). For finding sound bugs."));
     }
@@ -170,8 +186,8 @@ void imgui_audio_capture_overlay(void)
 
     ImVec2 img_min = ImGui::GetItemRectMin();
     ImDrawList *dl = ImGui::GetForegroundDrawList();
-    const float pad = 6.0f;
-    const float margin = 10.0f;
+    const float pad = ui_px(3.0f);
+    const float margin = ui_px(6.0f);
     ImVec2 ts = ImGui::CalcTextSize(text);
     float r = ts.y * 0.4f;
     float w = pad + 2.0f * r + pad + ts.x + pad;
@@ -182,7 +198,7 @@ void imgui_audio_capture_overlay(void)
     float y0 = img_min.y + margin + (ss.active ? h + margin * 0.5f : 0.0f);
     ImVec2 box_min(img_min.x + margin, y0);
     ImVec2 box_max(img_min.x + margin + w, y0 + h);
-    dl->AddRectFilled(box_min, box_max, IM_COL32(0, 0, 0, 160), 4.0f);
+    dl->AddRectFilled(box_min, box_max, IM_COL32(0, 0, 0, 160), ui_px(2.0f));
     /* Symbol: tři svislé pruhy (úrovně zvuku). */
     ImVec2 c(box_min.x + pad + r, box_min.y + h * 0.5f);
     ImU32 col = st.active ? IM_COL32(120, 230, 120, 255) : IM_COL32(200, 200, 200, 255);
@@ -208,61 +224,135 @@ void imgui_audio_capture_setup_dialog(void)
         s_initialized = true;
     }
 
-    ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse;
-    char title[128];
-    g_snprintf(title, sizeof(title), "%s###AudioCaptureSetup", _("Audio Capture Settings"));
+    /* řádky oddílu "Files to write": jméno souboru (nepřekládá se), popis, volba v pracovní kopii */
+    const struct {
+        const char *name;  /* jméno souboru; slouží i jako ID zaškrtávátka */
+        const char *desc;  /* přeložený popis */
+        bool *value;       /* volba v s_settings */
+    } files[AUDIO_CAPTURE_SETUP_FILES] = {
+        { "events.csv", _("Changes of the channel levels"), &s_settings.events },
+        { "psg_writes.csv", _("PSG writes, decoded"), &s_settings.psg_writes },
+        { "reference.wav", _("Exact sound in emulated time"), &s_settings.reference_wav },
+        { "sdl.wav", _("Sound of the audio output (what you hear)"), &s_settings.sdl_wav },
+    };
+    const char *labels[] = { _("Output folder") };
+    const char *dir_placeholder = _("Default (audio_captures folder)");
 
-    if (ImGui::Begin(title, &s_setup_open, flags)) {
-        ImGui::Text("%s:", _("Files to write"));
-        ImGui::Checkbox(_L("events.csv - changes of the channel levels"), &s_settings.events);
-        ImGui::Checkbox(_L("psg_writes.csv - PSG writes, decoded"), &s_settings.psg_writes);
-        ImGui::Checkbox(_L("reference.wav - exact sound in emulated time"), &s_settings.reference_wav);
-        ImGui::Checkbox(_L("sdl.wav - sound of the audio output (what you hear)"), &s_settings.sdl_wav);
-        ImGui::Spacing();
-
-        /* Výstupní složka */
-        ImGui::Text("%s:", _("Output folder"));
-        float btn_width = ImGui::GetFrameHeight();
-        ImGui::SetNextItemWidth(360.0f);
-        ImGui::InputTextWithHint("##audio_capture_dir", _("(default: audio_captures folder next to the emulator)"),
-                                 s_settings.output_dir, sizeof(s_settings.output_dir));
-        ImGui::SameLine();
-        if (ImGui::Button("...##audio_capture_dir_browse", ImVec2(btn_width, 0))) {
-            IGFD::FileDialogConfig config;
-            config.path = s_settings.output_dir[0] ? s_settings.output_dir : ".";
-            config.countSelectionMax = 1;
-            config.flags = ImGuiFileDialogFlags_Modal | ImGuiFileDialogFlags_DontShowHiddenFiles |
-                           ImGuiFileDialogFlags_ShowDevicesButton;
-            imgui_filechooser_prepare_config(BASEUI_FCHOOSER_CAT_AUDIO_CAPTURE, config);
-            ImGuiFileDialog::Instance()->OpenDialog("AudioCaptureDirChooser", _("Select Directory"), nullptr, config);
-            s_dir_chooser_open = true;
+    /* sloupec jmen má šířku nejdelšího jména (neproporcionálně), sloupec popisů nejdelšího popisu */
+    float name_w = 0.0f, desc_w = 0.0f;
+    {
+        UiMonoFontScope mono;
+        for (int i = 0; i < AUDIO_CAPTURE_SETUP_FILES; i++) {
+            const float w = ImGui::CalcTextSize(files[i].name).x;
+            if (w > name_w) name_w = w;
         }
-        ImGui::TextDisabled("%s", _("Each capture creates a new folder in the output folder."));
-        ImGui::TextDisabled(_("Record Audio Capture (%s) starts and stops the capture."), AUDIO_CAPTURE_SHORTCUT_LABEL);
-        ImGui::Separator();
-        ImGui::Spacing();
+    }
+    for (int i = 0; i < AUDIO_CAPTURE_SETUP_FILES; i++) {
+        const float w = ImGui::CalcTextSize(files[i].desc).x;
+        if (w > desc_w) desc_w = w;
+    }
+    name_w = ceilf(name_w);
+    desc_w = ceilf(desc_w);
+    const float box_w = ui_px(UI_CHECKBOX_SIZE);
+    const float gap = ui_px(UI_ROW_GAP);
+    const float col_gap = ui_px(AUDIO_CAPTURE_SETUP_COL_GAP);
+    const float files_px = box_w + gap + name_w + col_gap + desc_w;
 
+    /* šířka okna: řádek formuláře se složkou, nebo řádky souborů přes celou šířku */
+    float win_w = ui_form_fit_window_width(AUDIO_CAPTURE_SETUP_WIN_W, labels, 1, ui_path_field_fit_width(dir_placeholder));
+    {
+        const float scale = ui_px(1000.0f) / 1000.0f;
+        const float files_w = ceilf((files_px + 2.0f * ui_px(UI_WINDOW_PAD)) / scale) + 1.0f;
+        if (files_w > win_w) win_w = (files_w < UI_FORM_WINDOW_MAX_W) ? files_w : UI_FORM_WINDOW_MAX_W;
+    }
+
+    ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse;
+    const st_UI_WINDOW_SPEC win_spec = { _("Audio Capture Settings"), "AudioCaptureSetup", win_w, AUDIO_CAPTURE_SETUP_WIN_H,
+                                         win_w, 0.0f, flags, UI_WINDOW_PLACE_PORTRAIT, UI_WINDOW_KIND_FORM };
+
+    if (ui_window_begin(&win_spec, &s_setup_open)) {
+        bool do_ok = false;
+        bool do_cancel = ui_window_escape_pressed();
+
+        if (ui_form_begin("audio_capture_setup", labels, 1)) {
+            ui_form_section(_("Files to write"));
+            for (int i = 0; i < AUDIO_CAPTURE_SETUP_FILES; i++) {
+                /* řádky seznamu na sebe navazují bez mezery */
+                if (i > 0) ui_gap(0.0f);
+                ui_form_row_wide();
+                const float x0 = ImGui::GetCursorScreenPos().x;
+                const float wrap_x = x0 + ImGui::GetContentRegionAvail().x;
+                bool toggle = false;
+                ImGui::PushID(files[i].name);
+                ui_checkbox("##file", files[i].value);
+                ImGui::SameLine(0.0f, 0.0f);
+                ImGui::SetCursorScreenPos(ImVec2(x0 + box_w + gap, ImGui::GetCursorScreenPos().y));
+                {
+                    UiMonoFontScope mono;
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextUnformatted(files[i].name);
+                }
+                toggle = toggle || ImGui::IsItemClicked();
+                ImGui::SameLine(0.0f, 0.0f);
+                ImGui::SetCursorScreenPos(ImVec2(x0 + box_w + gap + name_w + col_gap, ImGui::GetCursorScreenPos().y));
+                ImGui::AlignTextToFramePadding();
+                ImGui::PushStyleColor(ImGuiCol_Text, UI_COL_TEXT_SECONDARY);
+                ImGui::PushTextWrapPos(wrap_x - ImGui::GetWindowPos().x + ImGui::GetScrollX());
+                ImGui::TextUnformatted(files[i].desc);
+                ImGui::PopTextWrapPos();
+                ImGui::PopStyleColor();
+                toggle = toggle || ImGui::IsItemClicked();
+                ImGui::PopID();
+                /* klik na jméno nebo popis přepne volbu stejně jako klik na zaškrtávátko */
+                if (toggle) *files[i].value = !*files[i].value;
+            }
+
+            /* Výstupní složka */
+            ui_form_section(_("Output"));
+            ui_form_row(labels[0]);
+            bool browse = false;
+            ui_path_field("audio_capture_dir", s_settings.output_dir, (int)sizeof(s_settings.output_dir), dir_placeholder, &browse);
+            if (browse) {
+                IGFD::FileDialogConfig config;
+                config.path = s_settings.output_dir[0] ? s_settings.output_dir : ".";
+                config.countSelectionMax = 1;
+                config.flags = ImGuiFileDialogFlags_Modal | ImGuiFileDialogFlags_DontShowHiddenFiles |
+                               ImGuiFileDialogFlags_ShowDevicesButton;
+                imgui_filechooser_prepare_config(BASEUI_FCHOOSER_CAT_AUDIO_CAPTURE, config);
+                ImGuiFileDialog::Instance()->OpenDialog("AudioCaptureDirChooser", _("Select Directory"), nullptr, config);
+                s_dir_chooser_open = true;
+            }
+            ui_form_hint(_("Each capture creates a new folder in the output folder."));
+            ui_form_end();
+        }
+
+        /* nápověda ke zkratce */
+        ui_divider();
+        ui_hint_keycap(AUDIO_CAPTURE_SHORTCUT_LABEL, _("Record Audio Capture starts and stops the capture."));
+
+        /* bez jediného souboru nejde nastavení potvrdit */
         bool any = s_settings.events || s_settings.psg_writes || s_settings.reference_wav || s_settings.sdl_wav;
-        float total_btn_width = 120 * 2 + ImGui::GetStyle().ItemSpacing.x;
-        float offset = (ImGui::GetContentRegionAvail().x - total_btn_width) * 0.5f;
-        if (offset > 0.0f) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
+        const char *buttons[] = { _L("Cancel"), _L("OK") };
+        ui_dialog_footer_begin(NULL, buttons, 2);
+        if (ui_dialog_footer_button(buttons[0], UI_BUTTON_DEFAULT)) do_cancel = true;
         ImGui::BeginDisabled(!any);
-        if (ImGui::Button(_L("OK"), ImVec2(120, 0))) {
+        if (ui_dialog_footer_button(buttons[1], UI_BUTTON_PRIMARY)) do_ok = true;
+        ImGui::EndDisabled();
+        ui_dialog_footer_end();
+
+        if (do_ok) {
             g_audio_capture_settings = s_settings;
             s_setup_open = false;
-        }
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        if (ImGui::Button(_L("Cancel"), ImVec2(120, 0))) {
+        } else if (do_cancel) {
             s_setup_open = false;
         }
     }
-    ImGui::End();
+    ui_window_end();
     if (!s_setup_open) s_initialized = false;
 
     /* Výběr adresáře (modální, nad dialogem) */
     if (s_dir_chooser_open) {
-        ImGui::SetNextWindowSize(ImVec2(800, 500), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ui_px2(457, 286), ImGuiCond_FirstUseEver);
         if (ImGuiFileDialog::Instance()->Display("AudioCaptureDirChooser")) {
             if (ImGuiFileDialog::Instance()->IsOk()) {
                 std::string dir = ImGuiFileDialog::Instance()->GetCurrentPath();
@@ -332,106 +422,96 @@ void imgui_audio_capture_window_apply_persisted(void)
     s_cfg_window_applied = true;
 }
 
-/**
- * @brief Řádek tabulky stavu: popisek a hodnota (zalomená na šířku okna).
- * @param label Přeložený popisek.
- * @param value Hodnota (UTF-8).
- * @param error true = hodnota je chyba (červeně).
- */
-static void ac_status_row(const char *label, const char *value, bool error = false)
-{
-    ImGui::TableNextRow();
-    ImGui::TableSetColumnIndex(0);
-    ImGui::TextUnformatted(label);
-    ImGui::TableSetColumnIndex(1);
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 24.0f);
-    if (error) {
-        ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", value);
-    } else {
-        ImGui::TextUnformatted(value);
-    }
-    ImGui::PopTextWrapPos();
-}
-
 void imgui_audio_capture_window(void)
 {
     if (!g_gui->showAudioCaptureWindow) return;
 
-    char title[128];
-    g_snprintf(title, sizeof(title), "%s###AudioCaptureRemote", _("Audio Capture Control"));
     const ImGuiViewport *vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + 100.0f, vp->WorkPos.y + 100.0f), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin(title, &g_gui->showAudioCaptureWindow, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::End();
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + ui_px(57.0f), vp->WorkPos.y + ui_px(57.0f)), ImGuiCond_FirstUseEver);
+    const st_UI_WINDOW_SPEC win_spec = { _("Audio Capture Control"), "AudioCaptureRemote", UI_CONTROLLER_W, 0.0f,
+                                         UI_CONTROLLER_W, 0.0f, ImGuiWindowFlags_AlwaysAutoResize,
+                                         UI_WINDOW_PLACE_NONE, UI_WINDOW_KIND_FORM };
+    if (!ui_window_begin(&win_spec, &g_gui->showAudioCaptureWindow)) {
+        ui_window_end();
         return;
     }
 
     st_AUDIO_CAPTURE_STATUS st;
     audio_capture_get_status(&st);
     bool running = st.active || st.pending;
+    char buf[AUDIO_CAPTURE_PATH_MAX + 64];
 
-    if (ImGui::BeginTable("##ac_rc_status", 2, ImGuiTableFlags_SizingFixedFit)) {
-        char buf[AUDIO_CAPTURE_PATH_MAX + 64];
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0);
-        ImGui::TextUnformatted(_("State"));
-        ImGui::TableSetColumnIndex(1);
+    /* Stavový pruh: stav a při běhu délka zachycení */
+    {
+        char state[64];
+        en_UI_STATUS status = UI_STATUS_IDLE;
+        const char *text = _("Off");
         if (st.active) {
-            ImGui::TextColored(ImVec4(0.45f, 0.90f, 0.45f, 1.0f), "%s", _("Capturing"));
+            status = UI_STATUS_OK;
+            text = _("Capturing");
         } else if (st.pending) {
-            ImGui::TextUnformatted(_("Starting"));
-        } else {
-            ImGui::TextUnformatted(_("Off"));
+            status = UI_STATUS_WARN;
+            text = _("Starting");
         }
-
-        if (running || st.dir[0]) {
-            g_snprintf(buf, sizeof(buf), "%.1f s", ac_ui_seconds(st.frames));
-            ac_status_row(running ? _("Time") : _("Last length"), buf);
-            ac_status_row(_("Folder"), st.dir[0] ? st.dir : "-");
-            g_snprintf(buf, sizeof(buf), _("%llu level changes, %llu PSG writes"), (unsigned long long)st.events,
-                       (unsigned long long)st.psg_writes);
-            ac_status_row(_("Recorded"), buf);
-        }
-        if (!running && st.last_error[0]) {
-            ac_status_row(_("Last result"), st.last_error, true);
-        } else if (!running && st.stop_reason[0]) {
-            ac_status_row(_("Last result"), st.stop_reason);
-        }
-
-        GString *files = g_string_new(NULL);
-        if (g_audio_capture_settings.events) g_string_append(files, "events.csv ");
-        if (g_audio_capture_settings.psg_writes) g_string_append(files, "psg_writes.csv ");
-        if (g_audio_capture_settings.reference_wav) g_string_append(files, "reference.wav ");
-        if (g_audio_capture_settings.sdl_wav) g_string_append(files, "sdl.wav");
-        ac_status_row(_("Files"), files->len ? files->str : "-");
-        g_string_free(files, TRUE);
-
-        char dir[AUDIO_CAPTURE_PATH_MAX];
-        audio_capture_resolve_output_dir(dir, sizeof(dir));
-        ac_status_row(_("Output folder"), dir);
-        ImGui::EndTable();
+        ui_text_upper(state, sizeof(state), text);
+        g_snprintf(buf, sizeof(buf), "%.1f s", ac_ui_seconds(st.frames));
+        ui_status_strip(status, state, running ? buf : NULL);
     }
 
-    ImGui::SeparatorText(_("Controls"));
-    const ImGuiStyle &style = ImGui::GetStyle();
-    float btn_w = ImGui::CalcTextSize(_("Start Audio Capture")).x;
-    float w2 = ImGui::CalcTextSize(_("Stop Audio Capture")).x;
-    if (w2 > btn_w) btn_w = w2;
-    btn_w += style.FramePadding.x * 2.0f;
-    char label[128];
-    g_snprintf(label, sizeof(label), "%s###ac_rc_toggle", running ? _("Stop Audio Capture") : _("Start Audio Capture"));
-    if (ImGui::Button(label, ImVec2(btn_w, 0.0f))) audio_capture_ui_toggle();
-    ImGui::SameLine();
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(AUDIO_CAPTURE_SHORTCUT_LABEL);
-    ImGui::TextDisabled("%s", _("Each capture creates a new folder in the output folder."));
+    /* Údaje */
+    ui_gap(UI_STATUS_STRIP_GAP);
+    if (running || st.dir[0]) {
+        if (!running) {
+            g_snprintf(buf, sizeof(buf), "%.1f s", ac_ui_seconds(st.frames));
+            ui_info_row_wrapped(_("Last length"), buf, true, UI_STATUS_IDLE);
+        }
+        if (st.dir[0]) {
+            ui_info_row_path(_("Folder"), st.dir);
+        } else {
+            ui_info_row_wrapped(_("Folder"), "-", false, UI_STATUS_IDLE);
+        }
+        g_snprintf(buf, sizeof(buf), _("%llu level changes, %llu PSG writes"), (unsigned long long)st.events,
+                   (unsigned long long)st.psg_writes);
+        ui_info_row_wrapped(_("Recorded"), buf, false, UI_STATUS_IDLE);
+    }
+    if (!running && st.last_error[0]) {
+        ui_info_row_wrapped(_("Last result"), st.last_error, false, UI_STATUS_ERROR);
+    } else if (!running && st.stop_reason[0]) {
+        ui_info_row_wrapped(_("Last result"), st.stop_reason, false, UI_STATUS_IDLE);
+    }
 
-    ImGui::Separator();
-    if (ImGui::Button(_L("Open Output Folder"))) ac_ui_open_output_folder();
-    ImGui::SameLine();
-    if (ImGui::Button(_L("Settings..."))) s_setup_open = true;
+    GString *files = g_string_new(NULL);
+    if (g_audio_capture_settings.events) g_string_append(files, "events.csv ");
+    if (g_audio_capture_settings.psg_writes) g_string_append(files, "psg_writes.csv ");
+    if (g_audio_capture_settings.reference_wav) g_string_append(files, "reference.wav ");
+    if (g_audio_capture_settings.sdl_wav) g_string_append(files, "sdl.wav");
+    ui_info_row_wrapped(_("Files"), files->len ? files->str : "-", true, UI_STATUS_IDLE);
+    g_string_free(files, TRUE);
 
-    ImGui::Separator();
-    ImGui::TextDisabled(_("Show or hide this window: %s"), AUDIO_CAPTURE_WINDOW_SHORTCUT_LABEL);
-    ImGui::End();
+    char dir[AUDIO_CAPTURE_PATH_MAX];
+    audio_capture_resolve_output_dir(dir, sizeof(dir));
+    ui_info_row_path(_("Output folder"), dir);
+
+    ui_gap(UI_GROUP_GAP);
+    if (ui_form_begin("ac_rc", NULL, 0)) {
+        ui_form_section(_("Controls"));
+        const char *const widest[] = { _("Start Audio Capture"), _("Stop Audio Capture") };
+        const char *const keys[] = { AUDIO_CAPTURE_SHORTCUT_LABEL };
+        ui_form_row_wide();
+        const float btn_w = ui_action_row_width(widest, (int)G_N_ELEMENTS(widest), keys, (int)G_N_ELEMENTS(keys));
+        char label[128];
+        g_snprintf(label, sizeof(label), "%s###ac_rc_toggle", running ? _("Stop Audio Capture") : _("Start Audio Capture"));
+        if (ui_action_button(label, UI_BUTTON_PRIMARY, btn_w, AUDIO_CAPTURE_SHORTCUT_LABEL)) audio_capture_ui_toggle();
+        ui_form_hint(_("Each capture creates a new folder in the output folder."));
+        ui_form_end();
+    }
+
+    /* Patička: zkratka okna vlevo, složka a nastavení vpravo */
+    const char *buttons[] = { _L("Open Output Folder"), _L("Settings...") };
+    ui_dialog_footer_begin_keycap(AUDIO_CAPTURE_WINDOW_SHORTCUT_LABEL, _("show or hide"), buttons, 2);
+    if (ui_dialog_footer_button(buttons[0], UI_BUTTON_DEFAULT)) ac_ui_open_output_folder();
+    if (ui_dialog_footer_button(buttons[1], UI_BUTTON_DEFAULT)) s_setup_open = true;
+    ui_dialog_footer_end();
+
+    ui_window_end();
 }

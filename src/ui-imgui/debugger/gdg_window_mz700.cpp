@@ -1,23 +1,20 @@
 /**
  * @file gdg_window_mz700.cpp
- * @brief Debugger: GDG state inspector - MZ-700 specifický render
- *        (gdg-panel F4).
+ * @brief Debugger: okno stavu GDG - tělo pro MZ-700.
  *
- * MZ-700 GDG nemá žádný platform-specifický stav, který by panel ukazoval
- * (atributová RAM, znakový generátor a cursor blink nejsou součást GDG).
- * Reálný obsah okna pro MZ-700 = sekce "Raster" společná všem architekturám,
- * kterou doplní F6 v `gdg_window.cpp` shell vrstvě.
+ * GDG na MZ-700 nemá žádný vlastní stav, který by okno ukazovalo
+ * (atributová RAM, generátor znaků a blikání kurzoru nejsou součást GDG).
+ * Tělo okna je proto věta, která to říká, a společný oddíl Raster.
  *
- * Tato render funkce je proto úmyslně minimalistická - jen informativní
- * text, aby okno nebylo prázdné a uživatel věděl proč nevidí další obsah.
- *
- * Soubor je do překladu zařazen pouze pro MZARCH == 700; v MZ-800 a MZ-1500
- * buildu je celé tělo vyřazené `#if MZARCH == 700`, takže CMake GLOB může
- * soubor bezpečně chytnout pro všechny archy.
+ * Soubor se překládá jen pro MZARCH == 700; v buildu MZ-800 a MZ-1500 je
+ * celé tělo vyřazené, takže ho CMake smí sbírat pro všechny stroje.
  *
  * License: GPLv3.
  */
 
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_tokens.h"
 #include "mzarch/mzarch_config.h"
 
 #if MZARCH == 700
@@ -29,20 +26,26 @@
 
 #include "i18n.h"
 
+#include "ui-imgui/debugger/gdg_window.h"
+
 /**
- * @brief Vykreslí tělo GDG State okna pro MZ-700.
+ * @brief Vykreslí tělo okna GDG State pro MZ-700: informační větu a společný oddíl Raster.
  *
- * Volá se z `gdg_window.cpp` shell vrstvy mezi `ImGui::Begin()` a
- * `ImGui::End()`. MZ-700 GDG nemá platform-specifický state - jen
- * informativní text. Společný raster (scanline / VBLN / HBLN / tempo)
- * doplní F6 ve shell vrstvě nad per-arch render.
+ * Volá se z `gdg_window.cpp` uvnitř otevřeného okna. Stav GDG nemění.
  */
 void gdg_window_render_mz700(void)
 {
-    ImGui::TextUnformatted(
-        _("MZ-700 GDG has no platform-specific state."));
-    ImGui::TextUnformatted(
-        _("See common Raster section below for live timing info."));
+    ImGui::PushFont(NULL, UI_FONT_SMALL);
+    ImGui::PushStyleColor(ImGuiCol_Text, UI_COL_TEXT_SECONDARY);
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextUnformatted(_("MZ-700 GDG has no platform-specific state."));
+    ImGui::TextUnformatted(_("See common Raster section below for live timing info."));
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+    ui_gap(UI_ROW_GAP);
+
+    gdg_window_render_raster(-1);
 }
 
 #endif /* MZARCH == 700 */

@@ -1,8 +1,8 @@
 /**
  * @file cmt_cli.c
- * @brief CLI volby virtuální kazety: --cmt, --cmt-play, --cmt-play-pause, --cmt-boot.
+ * @brief CLI volby virtuální kazety: --cmt, --cmt-recursive, --cmt-order, --cmt-play, --cmt-play-pause, --cmt-boot.
  *
- * Popis voleb a průběhu viz cmt_cli.h. Výpisy pro uživatele jsou anglicky
+ * Popis voleb a průběhu viz cmt_cli.h; výpis adresáře cmt_cli_dir_files(). Výpisy pro uživatele jsou anglicky
  * (jádro emulátoru bez lokalizace).
  */
 
@@ -10,13 +10,21 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <glib.h>
+#include <glib/gstdio.h>
+#ifdef G_OS_WIN32
+#include <windows.h>
+#endif
 
 #include "libs/sdlapp/sdlapp_options.h"
 #include "mzarch/mzarch.h"
 #include "hw-generic/pio8255/pio8255.h"
+#include "baseui/baseui.h"
 #include "cmt.h"
 #include "cmtext.h"
+#include "cmtext_container.h"
+#include "cmt_tmz.h"
 #include "cmthack.h"
 #include "cmt_cli.h"
 #include "device_request.h"
@@ -43,6 +51,73 @@ static bool cmt_cli_fail ( const char *fmt, const char *arg ) {
 }
 
 
+/**
+ * @brief Pořadí souborů z adresáře pro tento běh: --cmt-order, jinak volba g_cmt.dir_order (INI).
+ * @return CMT_DIR_ORDER_NAME nebo CMT_DIR_ORDER_TIME.
+ * @note Volbu g_cmt.dir_order přepínač nemění (platí jen pro běh). Před
+ *       načtením INI (main()) dává g_cmt.dir_order výchozí hodnotu; tam na
+ *       pořadí nezáleží (ověřují se jen soubory).
+ */
+static en_CMT_DIR_ORDER cmt_cli_dir_order ( void ) {
+    const char *o = sdlapp_option_value ( "--cmt-order" );
+    if ( o ) return ( strcmp ( o, "time" ) == 0 ) ? CMT_DIR_ORDER_TIME : CMT_DIR_ORDER_NAME;
+    return ( g_cmt.dir_order == CMT_DIR_ORDER_TIME ) ? CMT_DIR_ORDER_TIME : CMT_DIR_ORDER_NAME;
+}
+
+
+/**
+ * @brief Rozvine všechny výskyty --cmt na soubory pásky v pořadí zadání.
+ *
+ * Soubor jde na pásku, jak byl zadán (i opakovaně); adresář se rozvine na
+ * svém místě přes cmt_cli_dir_files() (s --cmt-recursive i podadresáře,
+ * pořadí @p order). Hodnoty se čtou v UTF-8 z příkazové řádky systému
+ * (mzarch_cli_option_value_utf8_nth()), takže projde i diakritika.
+ *
+ * @param order Pořadí souborů z adresáře.
+ * @param[out] err Při chybě anglický text (g_free, bez "Error: "), jinak NULL.
+ * @return Pole celých cest (prvky g_free, uvolní g_ptr_array_unref()); NULL při chybě:
+ *         soubor ani adresář neexistuje, soubor s nepodporovanou příponou
+ *         (cmtext_is_playable_filename()), adresář nejde číst nebo v něm
+ *         není vhodný soubor.
+ * @note Bez vedlejších efektů kromě čtení souborového systému.
+ */
+static GPtrArray *cmt_cli_expand ( en_CMT_DIR_ORDER order, char **err ) {
+    *err = NULL;
+    const gboolean recursive = sdlapp_option_present ( "--cmt-recursive" );
+    const int n = sdlapp_option_count ( "--cmt" );
+    GPtrArray *out = g_ptr_array_new_with_free_func ( g_free );
+    for ( int i = 0; i < n && !*err; i++ ) {
+        gchar *path = mzarch_cli_option_value_utf8_nth ( "--cmt", i );
+        if ( path && path[0] && g_file_test ( path, G_FILE_TEST_IS_DIR ) ) {
+            GPtrArray *files = cmt_cli_dir_files ( path, recursive, order );
+            if ( !files ) {
+                *err = g_strdup_printf ( "--cmt: cannot read directory: %s", path );
+            } else if ( files->len == 0 ) {
+                *err = g_strdup_printf ( "--cmt: no tape file (.mzf, .m12, .mzt) in directory: %s%s", path,
+                                         recursive ? "" : " (subdirectories are searched only with --cmt-recursive)" );
+            } else {
+                for ( guint k = 0; k < files->len; k++ ) g_ptr_array_add ( out, g_strdup ( ( const char * ) g_ptr_array_index ( files, k ) ) );
+            };
+            if ( files ) g_ptr_array_unref ( files );
+        } else if ( !path || !g_file_test ( path, G_FILE_TEST_IS_REGULAR ) ) {
+            *err = g_strdup_printf ( "--cmt: file not found: %s", path ? path : "" );
+        } else if ( !cmtext_is_playable_filename ( path ) ) {
+            char exts[128];
+            cmtext_get_playable_extensions_list ( exts, sizeof ( exts ) );
+            *err = g_strdup_printf ( "--cmt: unsupported tape file extension: %s (supported: %s)", path, exts );
+        } else {
+            g_ptr_array_add ( out, g_strdup ( path ) );
+        };
+        g_free ( path );
+    };
+    if ( *err ) {
+        g_ptr_array_unref ( out );
+        return NULL;
+    };
+    return out;
+}
+
+
 bool cmt_cli_validate ( void ) {
     bool has_cmt = sdlapp_option_present ( "--cmt" );
     bool play = sdlapp_option_present ( "--cmt-play" );
@@ -53,6 +128,8 @@ bool cmt_cli_validate ( void ) {
         if ( play ) return cmt_cli_fail ( "%s requires --cmt <file>", "--cmt-play" );
         if ( play_pause ) return cmt_cli_fail ( "%s requires --cmt <file>", "--cmt-play-pause" );
         if ( boot ) return cmt_cli_fail ( "%s requires --cmt <file>", "--cmt-boot" );
+        if ( sdlapp_option_present ( "--cmt-recursive" ) ) return cmt_cli_fail ( "%s requires --cmt <directory>", "--cmt-recursive" );
+        if ( sdlapp_option_present ( "--cmt-order" ) ) return cmt_cli_fail ( "%s requires --cmt <directory>", "--cmt-order" );
         return true;
     };
 
@@ -69,20 +146,15 @@ bool cmt_cli_validate ( void ) {
         };
     };
 
-    gchar *path = mzarch_cli_option_value_utf8 ( "--cmt" );
-    if ( !path || !g_file_test ( path, G_FILE_TEST_IS_REGULAR ) ) {
-        cmt_cli_fail ( "--cmt: file not found: %s", path ? path : "" );
-        g_free ( path );
+    /* soubory a adresáře (pořadí tu nerozhoduje, INI ještě není načtené) */
+    char *err = NULL;
+    GPtrArray *files = cmt_cli_expand ( CMT_DIR_ORDER_NAME, &err );
+    if ( !files ) {
+        cmt_cli_fail ( "%s", err );
+        g_free ( err );
         return false;
     };
-    if ( !cmtext_is_playable_filename ( path ) ) {
-        char exts[128];
-        cmtext_get_playable_extensions_list ( exts, sizeof ( exts ) );
-        fprintf ( stderr, "Error: --cmt: unsupported tape file extension: %s (supported: %s)\n", path, exts );
-        g_free ( path );
-        return false;
-    };
-    g_free ( path );
+    g_ptr_array_unref ( files );
     return true;
 }
 
@@ -118,21 +190,96 @@ static void cmt_cli_boot_press ( void ) {
 
 
 /**
- * @brief Tělo cmt_cli_apply() (volající drží device_state_lock()).
- * @param path Cesta pásky z --cmt (UTF-8, vlastní ji volající).
+ * @brief Zjistí, zda text končí znakem konce věty (pravidlo jako cmt_ui_ends_sentence() v okně kazety).
+ *
+ * Koncové mezery a konce řádků se přeskočí. Konec věty: `.`, `!`, `?`
+ * a japonské 。 ！ ？ (U+3002, U+FF01, U+FF1F v UTF-8).
+ *
+ * @param s Text v UTF-8 (NULL = prázdný).
+ * @return true = text končí koncem věty; false = nekončí nebo je prázdný.
  */
-static void cmt_cli_apply_locked ( const gchar *path ) {
+static bool cmt_cli_ends_sentence ( const char *s ) {
+    if ( !s ) return false;
+    size_t n = strlen ( s );
+    while ( n > 0 && ( s[n - 1] == ' ' || s[n - 1] == '\n' ) ) n--;
+    if ( n == 0 ) return false;
+    const char c = s[n - 1];
+    if ( c == '.' || c == '!' || c == '?' ) return true;
+    static const char *const cjk[3] = { "\xE3\x80\x82", "\xEF\xBC\x81", "\xEF\xBC\x9F" };
+    for ( int i = 0; i < 3; i++ ) {
+        if ( n >= 3 && 0 == memcmp ( s + n - 3, cjk[i], 3 ) ) return true;
+    };
+    return false;
+}
+
+
+/**
+ * @brief Složí novou pásku ze souborů: vysune vloženou pásku a soubory postupně importuje na konec.
+ *
+ * První import do prázdného decku vloží novou pásku bez souboru (jako New
+ * tape, cmt_tape_import_file()). Na prvním souboru, který nejde importovat,
+ * se skládání zastaví: chyba jádra (cmttmz_get_edit_error(), "Can't import
+ * <cesta>: <důvod>") jde na stderr i do okna zpráv (baseui_error()), zbývají-li
+ * soubory, s větou "The remaining files were not imported."; důvod, který
+ * nekončí koncem věty (cmt_cli_ends_sentence(), texty jádra jsou bez tečky),
+ * před ní dostane tečku. Páska pak nese soubory před vadným.
+ *
+ * @param files Soubory v pořadí pásky (aspoň dva).
+ * @return true = páska vznikla (aspoň jeden soubor naimportován); false = žádná páska.
+ * @pre EMU vlákno, volající drží device_state_lock().
+ */
+static bool cmt_cli_build_tape ( const GPtrArray *files ) {
+    if ( CMT_TEST_FILLED ) cmt_eject ( );
+    guint done = 0;
+    for ( guint i = 0; i < files->len; i++ ) {
+        const char *path = ( const char * ) g_ptr_array_index ( files, i );
+        st_CMTEXT_CONTAINER *c = CMT_TEST_FILLED ? cmtext_get_container ( g_cmt.ext ) : NULL;
+        const int at = c ? ( int ) cmtext_container_get_count_blocks ( c ) : 0;
+        uint32_t imported = 0;
+        if ( EXIT_SUCCESS != cmt_tape_import_file ( path, at, &imported ) ) {
+            const char *e = cmttmz_get_edit_error ( );
+            const char *reason = ( e && e[0] ) ? e : path;
+            const char *rest = "";
+            if ( i + 1 < files->len ) {
+                rest = cmt_cli_ends_sentence ( reason ) ? " The remaining files were not imported."
+                                                        : ". The remaining files were not imported.";
+            };
+            baseui_error ( "CLI --cmt: %s%s\n", reason, rest );
+            break;
+        };
+        done++;
+    };
+    if ( done ) g_print ( "CLI --cmt: new tape from %u of %u files\n", done, files->len );
+    return done > 0;
+}
+
+
+/**
+ * @brief Tělo cmt_cli_apply() (volající drží device_state_lock()).
+ *
+ * Jeden soubor se otevře jako páska (cmt_open_file_by_extension(), jméno
+ * pásky = soubor), více souborů složí novou pásku bez souboru
+ * (cmt_cli_build_tape()). Pak podle voleb PLAY / PLAY + PAUSE a --cmt-boot.
+ *
+ * @param files Soubory z --cmt v pořadí pásky (aspoň jeden, UTF-8, vlastní je volající).
+ */
+static void cmt_cli_apply_locked ( const GPtrArray *files ) {
 
     if ( CMTHACK_TEST_IS_INSTALLED ) {
         cmthack_disable_for_session ( );
         g_print ( "CLI --cmt: CMT hack disabled for this session\n" );
     };
 
-    if ( EXIT_SUCCESS != cmt_open_file_by_extension ( ( char * ) path ) ) {
-        fprintf ( stderr, "CLI --cmt: cannot open tape file: %s\n", path );
+    if ( files->len == 1 ) {
+        const char *path = ( const char * ) g_ptr_array_index ( files, 0 );
+        if ( EXIT_SUCCESS != cmt_open_file_by_extension ( ( char * ) path ) ) {
+            fprintf ( stderr, "CLI --cmt: cannot open tape file: %s\n", path );
+            return;
+        };
+        g_print ( "CLI --cmt: %s\n", path );
+    } else if ( !cmt_cli_build_tape ( files ) ) {
         return;
     };
-    g_print ( "CLI --cmt: %s\n", path );
 
     bool boot = sdlapp_option_present ( "--cmt-boot" );
     if ( sdlapp_option_present ( "--cmt-play" ) ) {
@@ -160,15 +307,23 @@ static void cmt_cli_apply_locked ( const gchar *path ) {
 
 
 void cmt_cli_apply ( void ) {
-    gchar *path = mzarch_cli_option_value_utf8 ( "--cmt" );
-    if ( !path ) return;
+    if ( !sdlapp_option_present ( "--cmt" ) ) return;
+    /* adresáře se rozvinou až teď: pořadí z INI (nebo --cmt-order) je načtené */
+    char *err = NULL;
+    GPtrArray *files = cmt_cli_expand ( cmt_cli_dir_order ( ), &err );
+    if ( !files ) {
+        /* soubor nebo adresář se změnil od kontroly v main() */
+        fprintf ( stderr, "CLI --cmt: %s\n", err );
+        g_free ( err );
+        return;
+    };
     /* Vložení pásky uvolňuje g_cmt.last_filename a mění kontejner; UI vlákno
      * (menu, okno kazety) je čte pod zámkem stavu zařízení a v tu chvíli už
      * může kreslit. */
     device_state_lock ( );
-    cmt_cli_apply_locked ( path );
+    cmt_cli_apply_locked ( files );
     device_state_unlock ( );
-    g_free ( path );
+    g_ptr_array_unref ( files );
 }
 
 
@@ -189,6 +344,185 @@ void cmt_cli_on_screen_done ( void ) {
         fprintf ( stderr, "Warning: --cmt-boot: the ROM did not start the tape motor within %u frames, key C released\n",
                   (unsigned) CMT_CLI_BOOT_HOLD_MAX_FRAMES );
     };
+}
+
+
+/**
+ * @brief Položka výpisu adresáře (cmt_cli_dir_files()).
+ *
+ * Vlastnictví: path, key a rel vlastní položka (uvolní cmt_cli_dir_entry_free()).
+ */
+typedef struct st_CMT_CLI_DIR_ENTRY {
+    char *path;   /**< celá cesta (UTF-8) */
+    char *rel;    /**< relativní cesta od kořene výpisu (UTF-8), u podadresáře jméno */
+    char *key;    /**< g_utf8_collate_key_for_filename(): u souboru a podadresáře ze jména, při řazení podle času z rel */
+    gint64 mtime; /**< čas změny souboru (s), u podadresáře 0 */
+} st_CMT_CLI_DIR_ENTRY;
+
+
+/** @brief Uvolní položku výpisu (GDestroyNotify). @param p st_CMT_CLI_DIR_ENTRY. */
+static void cmt_cli_dir_entry_free ( gpointer p ) {
+    st_CMT_CLI_DIR_ENTRY *e = ( st_CMT_CLI_DIR_ENTRY * ) p;
+    g_free ( e->path );
+    g_free ( e->rel );
+    g_free ( e->key );
+    g_free ( e );
+}
+
+
+/**
+ * @brief Porovná položky podle klíče jména (shoda klíče podle bajtů relativní cesty).
+ * @param a, b Ukazatele na st_CMT_CLI_DIR_ENTRY * (prvky GPtrArray).
+ * @return <0, 0, >0 jako strcmp().
+ */
+static gint cmt_cli_dir_cmp_name ( gconstpointer a, gconstpointer b ) {
+    const st_CMT_CLI_DIR_ENTRY *ea = *( const st_CMT_CLI_DIR_ENTRY * const * ) a;
+    const st_CMT_CLI_DIR_ENTRY *eb = *( const st_CMT_CLI_DIR_ENTRY * const * ) b;
+    int c = strcmp ( ea->key, eb->key );
+    return c ? c : strcmp ( ea->rel, eb->rel );
+}
+
+
+/**
+ * @brief Porovná položky podle času změny vzestupně, shoda podle relativní cesty (cmt_cli_dir_cmp_name()).
+ * @param a, b Ukazatele na st_CMT_CLI_DIR_ENTRY * (prvky GPtrArray).
+ * @return <0, 0, >0 jako strcmp().
+ */
+static gint cmt_cli_dir_cmp_time ( gconstpointer a, gconstpointer b ) {
+    const st_CMT_CLI_DIR_ENTRY *ea = *( const st_CMT_CLI_DIR_ENTRY * const * ) a;
+    const st_CMT_CLI_DIR_ENTRY *eb = *( const st_CMT_CLI_DIR_ENTRY * const * ) b;
+    if ( ea->mtime != eb->mtime ) return ( ea->mtime < eb->mtime ) ? -1 : 1;
+    return cmt_cli_dir_cmp_name ( a, b );
+}
+
+
+/**
+ * @brief Má jméno souboru příponu souboru s bloky MZF (.mzf, .m12, .mzt, bez ohledu na velikost písmen)?
+ * @param name Jméno souboru (UTF-8). @return TRUE = soubor patří do výpisu adresáře.
+ */
+static gboolean cmt_cli_dir_ext_ok ( const char *name ) {
+    const char *dot = strrchr ( name, '.' );
+    if ( !dot ) return FALSE;
+    return !g_ascii_strcasecmp ( dot, ".mzf" ) || !g_ascii_strcasecmp ( dot, ".m12" ) || !g_ascii_strcasecmp ( dot, ".mzt" );
+}
+
+
+/**
+ * @brief Je adresář @p path odkazem (symlink; na Windows symlink nebo junction)?
+ *
+ * g_file_test(G_FILE_TEST_IS_SYMLINK) na Windows junction (mklink /J)
+ * nepozná (ověřeno testem cmt_cli_dir), proto se tam u adresáře s atributem
+ * FILE_ATTRIBUTE_REPARSE_POINT čte značka reparse pointu (FindFirstFileW(),
+ * WIN32_FIND_DATAW::dwReserved0): odkaz je jen IO_REPARSE_TAG_MOUNT_POINT
+ * (junction) a IO_REPARSE_TAG_SYMLINK. Jiné reparse pointy (např. složky
+ * synchronizované s cloudem) jsou běžné adresáře a procházejí se
+ * [neověřeno na skutečné cloudové složce].
+ *
+ * @param path Cesta (UTF-8). @return TRUE = odkaz (výpis ho neprochází).
+ */
+static gboolean cmt_cli_dir_is_link ( const char *path ) {
+    if ( g_file_test ( path, G_FILE_TEST_IS_SYMLINK ) ) return TRUE;
+#ifdef G_OS_WIN32
+    gunichar2 *w = g_utf8_to_utf16 ( path, -1, NULL, NULL, NULL );
+    if ( !w ) return FALSE;
+    gboolean link = FALSE;
+    DWORD a = GetFileAttributesW ( ( LPCWSTR ) w );
+    if ( ( a != INVALID_FILE_ATTRIBUTES ) && ( a & FILE_ATTRIBUTE_REPARSE_POINT ) ) {
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW ( ( LPCWSTR ) w, &fd );
+        if ( h != INVALID_HANDLE_VALUE ) {
+            link = ( fd.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT ) || ( fd.dwReserved0 == IO_REPARSE_TAG_SYMLINK );
+            FindClose ( h );
+        };
+    };
+    g_free ( w );
+    return link;
+#else
+    return FALSE;
+#endif
+}
+
+
+/**
+ * @brief Projde jeden adresář výpisu: soubory s vhodnou příponou a (s @p recursive) podadresáře.
+ *
+ * Podle jména: soubory adresáře seřadí a přidá do @p out, pak podadresáře
+ * seřazené podle jména projde stejně (do hloubky). Podle času: soubory
+ * jen sbírá (řadí je volající najednou), podadresáře prochází v libovolném
+ * pořadí. Podadresář-odkaz (cmt_cli_dir_is_link()) vynechá.
+ *
+ * @param dir Adresář (UTF-8). @param rel Relativní cesta adresáře od kořene ("" = kořen).
+ * @param recursive TRUE = i podadresáře. @param order Pořadí.
+ * @param out [in,out] Položky (st_CMT_CLI_DIR_ENTRY, free func cmt_cli_dir_entry_free).
+ * @return FALSE = @p dir nejde otevřít (nic nepřidá); TRUE jinak.
+ */
+static gboolean cmt_cli_dir_walk ( const char *dir, const char *rel, gboolean recursive, en_CMT_DIR_ORDER order, GPtrArray *out ) {
+    GDir *d = g_dir_open ( dir, 0, NULL );
+    if ( !d ) return FALSE;
+    GPtrArray *files = g_ptr_array_new_with_free_func ( cmt_cli_dir_entry_free );
+    GPtrArray *subdirs = g_ptr_array_new_with_free_func ( cmt_cli_dir_entry_free );
+    const char *name;
+    while ( ( name = g_dir_read_name ( d ) ) != NULL ) {
+        char *path = g_build_filename ( dir, name, NULL );
+        char *r = rel[0] ? g_build_filename ( rel, name, NULL ) : g_strdup ( name );
+        st_CMT_CLI_DIR_ENTRY *e = NULL;
+        if ( g_file_test ( path, G_FILE_TEST_IS_DIR ) ) {
+            /* odkaz na adresář (symlink, junction) se neprochází: mohl by vést do smyčky */
+            if ( recursive && !cmt_cli_dir_is_link ( path ) ) {
+                e = g_new0 ( st_CMT_CLI_DIR_ENTRY, 1 );
+                e->key = g_utf8_collate_key_for_filename ( name, -1 );
+                g_ptr_array_add ( subdirs, e );
+            };
+        } else if ( g_file_test ( path, G_FILE_TEST_IS_REGULAR ) && cmt_cli_dir_ext_ok ( name ) ) {
+            e = g_new0 ( st_CMT_CLI_DIR_ENTRY, 1 );
+            GStatBuf st;
+            e->mtime = ( g_stat ( path, &st ) == 0 ) ? ( gint64 ) st.st_mtime : 0;
+            e->key = g_utf8_collate_key_for_filename ( ( order == CMT_DIR_ORDER_TIME ) ? r : name, -1 );
+            g_ptr_array_add ( files, e );
+        };
+        if ( e ) {
+            e->path = path;
+            e->rel = r;
+        } else {
+            g_free ( path );
+            g_free ( r );
+        };
+    };
+    g_dir_close ( d );
+
+    if ( order != CMT_DIR_ORDER_TIME ) g_ptr_array_sort ( files, cmt_cli_dir_cmp_name );
+    /* soubory převést do výstupu (vlastnictví položek přechází) */
+    for ( guint i = 0; i < files->len; i++ ) g_ptr_array_add ( out, g_ptr_array_index ( files, i ) );
+    g_ptr_array_set_free_func ( files, NULL );
+    g_ptr_array_unref ( files );
+
+    g_ptr_array_sort ( subdirs, cmt_cli_dir_cmp_name );
+    for ( guint i = 0; i < subdirs->len; i++ ) {
+        const st_CMT_CLI_DIR_ENTRY *s = ( const st_CMT_CLI_DIR_ENTRY * ) g_ptr_array_index ( subdirs, i );
+        ( void ) cmt_cli_dir_walk ( s->path, s->rel, recursive, order, out );
+    };
+    g_ptr_array_unref ( subdirs );
+    return TRUE;
+}
+
+
+GPtrArray *cmt_cli_dir_files ( const char *dir, gboolean recursive, en_CMT_DIR_ORDER order ) {
+    if ( order != CMT_DIR_ORDER_TIME ) order = CMT_DIR_ORDER_NAME;
+    if ( !dir || !g_file_test ( dir, G_FILE_TEST_IS_DIR ) ) return NULL;
+    GPtrArray *entries = g_ptr_array_new_with_free_func ( cmt_cli_dir_entry_free );
+    if ( !cmt_cli_dir_walk ( dir, "", recursive, order, entries ) ) {
+        g_ptr_array_unref ( entries );
+        return NULL;
+    };
+    if ( order == CMT_DIR_ORDER_TIME ) g_ptr_array_sort ( entries, cmt_cli_dir_cmp_time );
+    GPtrArray *res = g_ptr_array_new_with_free_func ( g_free );
+    for ( guint i = 0; i < entries->len; i++ ) {
+        st_CMT_CLI_DIR_ENTRY *e = ( st_CMT_CLI_DIR_ENTRY * ) g_ptr_array_index ( entries, i );
+        g_ptr_array_add ( res, e->path );
+        e->path = NULL;
+    };
+    g_ptr_array_unref ( entries );
+    return res;
 }
 
 

@@ -39,6 +39,7 @@ import argparse
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -175,6 +176,33 @@ def _origin(vals):
     return vals.get("build_revision_get_repo_origin_name")
 
 
+def _rmtree(path):
+    """Smaže dočasný strom testu i se soubory jen pro čtení.
+
+    Git zakládá objekty (``.git/objects/..``) jen pro čtení; na Windows je
+    ``shutil.rmtree`` bez úpravy práv nesmaže a s ``ignore_errors`` po sobě
+    tiše nechával celé ``mz_buildrev_*`` v TEMP.
+
+    @param path Mazaný adresář.
+    @return True, pokud adresář po návratu neexistuje (jinak vypíše varování).
+    """
+    def _writable(func, p, _exc):
+        os.chmod(p, stat.S_IWRITE)
+        func(p)
+
+    try:
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(path, onexc=_writable)
+        else:
+            shutil.rmtree(path, onerror=_writable)
+    except OSError:
+        pass
+    if os.path.exists(path):
+        print(f"WARNING: cannot remove temporary directory {path}", file=sys.stderr)
+        return False
+    return True
+
+
 def _parse_args(argv):
     """Zpracuje volby; vrátí seznam čísel scénářů (vše bez --scenarios)."""
     ap = argparse.ArgumentParser(description="Test of tools/generate_build_revision_git.sh")
@@ -205,11 +233,17 @@ def main(argv=None):
     # Git nesmí hledat repozitář nad dočasným adresářem.
     _ENV["GIT_CEILING_DIRECTORIES"] = str(tmp_root.parent)
     _ENV["GIT_CONFIG_NOSYSTEM"] = "1"
+    ok = False
     try:
         for n in nums:
             _SCENARIOS[n](tmp_root)
+        ok = not _failures
     finally:
-        shutil.rmtree(tmp_root, ignore_errors=True)
+        # po úspěchu smazat, po selhání (i výjimce) nechat k rozboru
+        if ok:
+            _rmtree(tmp_root)
+        else:
+            print(f"test failed, temporary directory kept for analysis: {tmp_root}", file=sys.stderr)
 
     if _failures:
         print(f"FAIL: {len(_failures)} check(s) failed")

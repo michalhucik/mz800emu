@@ -1,9 +1,21 @@
 /**
  * @file memext_save_dialog.cpp
  * @brief Dialog pro uložení obsahu MemExt RAM nebo FLASH do souboru
+ *
+ * Okno skládá sdílené prvky formuláře (ui-imgui/uikit): oddíly Memory
+ * range a MZF header, patička Cancel a Save. Cílový soubor se volí až po
+ * stisku Save ve výběru souboru; zápis proběhne po jeho potvrzení
+ * funkcí memext_file_save() (memext_file.h), kterou volají i testy.
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_window.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 #include "main.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
@@ -15,6 +27,8 @@
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/auto_layout.h"
 #include "memext_content.h"
+#include "memext_file.h"
+#include "memext_range.h"
 
 // Lokalizace
 #include "i18n.h"
@@ -24,71 +38,81 @@ extern "C"
 #include "emulator/hw-generic/memory/memext.h"
 }
 
-/* MZF hlavička (128 bytů) */
-#pragma pack(push, 1)
-struct MzfHeader {
-    uint8_t type;
-    char filename[16];
-    uint16_t size;
-    uint16_t start_addr;
-    uint16_t exec_addr;
-    char comment[104];
-};
-#pragma pack(pop)
+/** @brief Výchozí šířka okna v logických px (delší překlad ji zvětší). */
+#define MEMEXT_SAVE_WIN_W 520.0f
+/** @brief Odhad výšky okna v logických px pro první umístění (okno má velikost podle obsahu). */
+#define MEMEXT_SAVE_WIN_H 440.0f
+/** @brief Výška pole komentáře hlavičky MZF v logických px. */
+#define MEMEXT_SAVE_COMMENT_H 72.0f
+/** @brief Délka jména souboru v hlavičce MZF ve znacích (st_MEMEXT_MZF_HEADER::filename). */
+#define MEMEXT_SAVE_MZF_NAME_LEN MEMEXT_FILE_MZF_NAME_LEN
+/** @brief Délka komentáře v hlavičce MZF ve znacích (st_MEMEXT_MZF_HEADER::comment). */
+#define MEMEXT_SAVE_MZF_COMMENT_LEN MEMEXT_FILE_MZF_COMMENT_LEN
 
-/* Stav save dialogu */
+/** @brief Dialog je otevřený. */
 static bool s_save_open = false;
+/** @brief Zdrojová paměť: RAM, nebo FLASH. */
 static en_MemextContentType s_save_type = MEMEXT_CONTENT_RAM;
+/** @brief Adresa v paměti MemExt, od které se ukládá. */
 static uint32_t s_save_mem_from = 0;
+/** @brief Počet ukládaných bajtů. */
 static uint32_t s_save_mem_size = MEMEXT_RAM_SIZE;
+/** @brief Před data zapsat hlavičku MZF. */
 static bool s_save_add_mzf = false;
+/** @brief Hlavička MZF: typ souboru. */
 static uint8_t s_save_mzf_type = 0x01;
+/** @brief Hlavička MZF: adresa uložení. */
 static uint16_t s_save_mzf_start = 0x0000;
+/** @brief Hlavička MZF: adresa spuštění. */
 static uint16_t s_save_mzf_exec = 0x0000;
-static char s_save_mzf_filename[17] = "FILENAME";
-static char s_save_mzf_comment[105] = "";
+/** @brief Hlavička MZF: jméno souboru v UTF-8 (do Sharp MZ ASCII ho převede memext_file_mzf_header_init()). */
+static char s_save_mzf_filename[MEMEXT_SAVE_MZF_NAME_LEN + 1] = "FILENAME";
+/** @brief Hlavička MZF: komentář. */
+static char s_save_mzf_comment[MEMEXT_SAVE_MZF_COMMENT_LEN + 1] = "";
+/** @brief Je otevřený výběr cílového souboru. */
 static bool s_save_fch_open = false;
+/** @brief Chybová hláška v patičce; prázdná = žádná. */
 static char s_save_error[256] = "";
 
-/* Helper: Hex/Dec duální vstup */
-static bool HexDecInput(const char *label, uint32_t *value, uint32_t max_value, const char *id_suffix) {
-    bool changed = false;
-
-    if (label) {
-        ImGui::Text("%s", label);
-        ImGui::SameLine(80.0f);
-    }
-
-    char hex_buf[16];
-    snprintf(hex_buf, sizeof(hex_buf), "%05X", *value);
-    char id_hex[64];
-    snprintf(id_hex, sizeof(id_hex), "##hex_%s", id_suffix);
-    ImGui::Text("0x");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(70);
-    if (ImGui::InputText(id_hex, hex_buf, sizeof(hex_buf), ImGuiInputTextFlags_CharsHexadecimal)) {
-        uint32_t v = (uint32_t)strtoul(hex_buf, NULL, 16);
-        if (v > max_value) v = max_value;
-        *value = v;
-        changed = true;
-    }
-
-    ImGui::SameLine();
-
-    int dec_val = (int)*value;
-    char id_dec[64];
-    snprintf(id_dec, sizeof(id_dec), "##dec_%s", id_suffix);
-    ImGui::SetNextItemWidth(80);
-    if (ImGui::InputInt(id_dec, &dec_val, 0, 0)) {
-        if (dec_val < 0) dec_val = 0;
-        if ((uint32_t)dec_val > max_value) dec_val = (int)max_value;
-        *value = (uint32_t)dec_val;
-        changed = true;
-    }
-
-    return changed;
+/**
+ * @brief Vykreslí za polem velikosti její hodnotu v kB vedlejší barvou.
+ * @param size Velikost v bajtech.
+ * @pre Uvnitř okna, na řádku za polem (volá ImGui::SameLine()).
+ */
+static void save_size_kb(uint32_t size) {
+    char text[32];
+    if ((size % 1024u) == 0) snprintf(text, sizeof(text), "%u kB", size / 1024u);
+    else snprintf(text, sizeof(text), "%.2f kB", (double)size / 1024.0);
+    ImGui::SameLine(0.0f, ui_px(UI_STEPPER_HINT_GAP));
+    ImGui::PushFont(NULL, UI_FONT_SMALL);
+    /* malé písmo svisle na střed pole výšky UI_CONTROL_H */
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float off = floorf((ui_px(UI_CONTROL_H) - ImGui::GetFontSize()) * 0.5f);
+    ImGui::GetWindowDrawList()->AddText(ImVec2(floorf(pos.x), pos.y + off), ui_col(UI_COL_TEXT_SECONDARY), text);
+    ImGui::Dummy(ImVec2(ceilf(ImGui::CalcTextSize(text).x), ui_px(UI_CONTROL_H)));
+    ImGui::PopFont();
 }
 
+/**
+ * @brief Vedlejší popisek uvnitř řádku formuláře (před dalším polem téhož řádku).
+ * @param text Přeložený popisek.
+ * @pre Uvnitř řádku formuláře, za předchozím polem.
+ */
+static void save_inline_label(const char *text) {
+    ImGui::SameLine(0.0f, ui_px(UI_GROUP_GAP));
+    ImGui::AlignTextToFramePadding();
+    ImGui::PushStyleColor(ImGuiCol_Text, UI_COL_TEXT_SECONDARY);
+    ImGui::TextUnformatted(text);
+    ImGui::PopStyleColor();
+    ImGui::SameLine(0.0f, ui_px(UI_ROW_GAP));
+}
+
+/**
+ * @brief Otevře dialog Save MemExt pro RAM nebo FLASH s výchozím rozsahem.
+ * @param type Zdrojová paměť.
+ * @post Dialog je otevřený, rozsah = celá paměť, bez hlavičky MZF a bez chybové hlášky
+ *       (pole hlavičky si drží hodnoty z minulého otevření).
+ */
 extern "C" void imgui_memext_open_save(en_MemextContentType type) {
     s_save_type = type;
     s_save_open = true;
@@ -98,95 +122,116 @@ extern "C" void imgui_memext_open_save(en_MemextContentType type) {
     s_save_error[0] = '\0';
 }
 
+/**
+ * @brief Vykreslí dialog Save MemExt a případný výběr cílového souboru.
+ *
+ * Save (i Enter; jen s nenulovou velikostí) otevře výběr souboru. Po jeho
+ * potvrzení se ověří, že rozsah leží v paměti (memext_range_valid(); mimo
+ * rozsah se soubor neotevře a patička ukáže hlášku) a memext_file_save()
+ * (memext_file.h, cesta v UTF-8) otevře soubor pro zápis, při zaškrtnutém
+ * "Add MZF header" zapíše hlavičku MZF (128 bajtů v rozložení formátu MZF,
+ * memext_file_mzf_header_init(); jméno převedené do Sharp MZ ASCII) a za ní data
+ * z g_memext.RAM nebo g_memext.FLASH v zadaném rozsahu.
+ * Po úplném zápisu se okno zavře, jinak ukáže hlášku v patičce. Cancel, Esc
+ * a křížek okno zavřou bez akce.
+ *
+ * Meze polí: počátek 0 až velikost paměti - 1; velikost 0 až zbytek paměti
+ * od počátku. Velikost se ořízne v každém snímku (memext_range_clamp_save()),
+ * tedy i po změně počátku, ne jen při zápisu do pole velikosti.
+ *
+ * @pre UI vlákno, uvnitř snímku ImGui.
+ */
 extern "C" void imgui_memext_save_dialog(void) {
     if (!s_save_open) return;
 
     uint32_t max_mem = (s_save_type == MEMEXT_CONTENT_RAM) ? MEMEXT_RAM_SIZE : MEMEXT_FLASH_SIZE;
     const char *title = (s_save_type == MEMEXT_CONTENT_RAM) ?
-        _("Save MemExt RAM Into File") : _("Save MemExt FLASH Into File");
+        _("Save MemExt RAM to File") : _("Save MemExt FLASH to File");
+    /* ID okna = dřívější anglické jméno okna (záznam v souboru rozvržení platí dál) */
+    const char *win_id = (s_save_type == MEMEXT_CONTENT_RAM) ?
+        "Save MemExt RAM Into File" : "Save MemExt FLASH Into File";
+
+    const char *labels[] = { _("From"), _("Size (bytes)"), _("Type"), _("File name"), _("Comment") };
+    enum { L_FROM, L_SIZE, L_TYPE, L_NAME, L_COMMENT, L_COUNT };
+    const char *lbl_start = _("Start");
+    const char *lbl_exec = _("Exec");
+    const float win_w = ui_form_fit_window_width(MEMEXT_SAVE_WIN_W, labels, L_COUNT, ui_hexdec_field_width(max_mem));
 
     ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse;
 
-    /* Auto-layout poblíž kurzoru pro modální dialog. */
-    auto_layout_first_use_near_mouse(title, 500.0f, 400.0f);
-    if (ImGui::Begin(title, &s_save_open, flags)) {
+    const st_UI_WINDOW_SPEC win_spec = { title, win_id, win_w, MEMEXT_SAVE_WIN_H, win_w, 0.0f, flags, UI_WINDOW_PLACE_NEAR_MOUSE, UI_WINDOW_KIND_FORM };
+    if (ui_window_begin(&win_spec, &s_save_open)) {
+        bool do_save = false;
+        bool do_cancel = ui_window_escape_pressed();
 
-        /* Sekce: Memory Allocation */
-        ImGui::SeparatorText(_("Memory Allocation"));
+        if (ui_form_begin("memext_save", labels, L_COUNT)) {
+            /* Oddíl: rozsah paměti */
+            ui_form_section(_("Memory range"));
 
-        HexDecInput(_("From:"), &s_save_mem_from, max_mem - 1, "sfrom");
+            ui_form_row(labels[L_FROM]);
+            ui_hexdec_set_next_layout_max(max_mem);
+            ui_hexdec_field("sfrom", &s_save_mem_from, max_mem - 1);
 
-        ImGui::SameLine(0, 20);
-        uint32_t max_size = max_mem - s_save_mem_from;
-        HexDecInput(_("Size:"), &s_save_mem_size, max_size, "ssize");
+            ui_form_row(labels[L_SIZE]);
+            /* velikost se ořízne i po změně počátku, ne jen při zápisu do pole velikosti */
+            memext_range_clamp_save(max_mem, &s_save_mem_from, &s_save_mem_size);
+            ui_hexdec_set_next_layout_max(max_mem);
+            ui_hexdec_field("ssize", &s_save_mem_size, memext_range_max_size(max_mem, s_save_mem_from));
+            save_size_kb(s_save_mem_size);
 
-        /* Sekce: MZF Header */
-        ImGui::SeparatorText(_("MZF Header"));
+            /* Oddíl: hlavička MZF */
+            ui_form_section(_("MZF header"));
 
-        ImGui::Checkbox(_L("Add MZF Header"), &s_save_add_mzf);
+            ui_form_row_nolabel();
+            ui_checkbox(_L("Add MZF header"), &s_save_add_mzf);
 
-        if (!s_save_add_mzf) ImGui::BeginDisabled();
+            /* řádky hlavičky jsou bez zaškrtnutí vidět zakázané */
+            ui_form_disabled_begin(!s_save_add_mzf);
 
-        /* MZF Type */
-        int mzf_type_int = s_save_mzf_type;
-        ImGui::Text("%s", _("Type:"));
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(50);
-        char hex_type[4];
-        snprintf(hex_type, sizeof(hex_type), "%02X", s_save_mzf_type);
-        if (ImGui::InputText("##mzf_type", hex_type, sizeof(hex_type), ImGuiInputTextFlags_CharsHexadecimal)) {
-            s_save_mzf_type = (uint8_t)strtoul(hex_type, NULL, 16);
+            /* typ, adresa uložení a spuštění na jednom řádku */
+            ui_form_row(labels[L_TYPE]);
+            unsigned int mzf_type = s_save_mzf_type;
+            if (ui_hex_field_prefixed("mzf_type", &mzf_type, 2)) s_save_mzf_type = (uint8_t)mzf_type;
+            save_inline_label(lbl_start);
+            unsigned int mzf_start = s_save_mzf_start;
+            if (ui_hex_field_prefixed("mzf_start", &mzf_start, 4)) s_save_mzf_start = (uint16_t)mzf_start;
+            save_inline_label(lbl_exec);
+            unsigned int mzf_exec = s_save_mzf_exec;
+            if (ui_hex_field_prefixed("mzf_exec", &mzf_exec, 4)) s_save_mzf_exec = (uint16_t)mzf_exec;
+
+            /* jméno souboru v hlavičce */
+            ui_form_row(labels[L_NAME]);
+            {
+                UiMonoFontScope mono;
+                char sample[MEMEXT_SAVE_MZF_NAME_LEN + 1];
+                memset(sample, 'M', MEMEXT_SAVE_MZF_NAME_LEN);
+                sample[MEMEXT_SAVE_MZF_NAME_LEN] = '\0';
+                float name_w = ceilf(ImGui::CalcTextSize(sample).x) + 2.0f * ui_px(UI_CONTROL_PAD_X) + ui_px(UI_NUM_FIELD_SLACK);
+                if (name_w > ui_form_control_width()) name_w = ui_form_control_width();
+                ImGui::SetNextItemWidth(name_w);
+                ImGui::InputText("##mzf_fname", s_save_mzf_filename, sizeof(s_save_mzf_filename));
+            }
+
+            /* komentář v hlavičce */
+            ui_form_row(labels[L_COMMENT]);
+            ImGui::InputTextMultiline("##mzf_comment", s_save_mzf_comment, sizeof(s_save_mzf_comment),
+                                      ImVec2(ui_form_control_width(), ui_px(MEMEXT_SAVE_COMMENT_H)));
+
+            ui_form_disabled_end();
+            ui_form_end();
         }
 
-        /* MZF Start & Exec */
-        ImGui::SameLine(0, 20);
-        ImGui::Text("%s", _("Start:"));
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(60);
-        char hex_start[8];
-        snprintf(hex_start, sizeof(hex_start), "%04X", s_save_mzf_start);
-        if (ImGui::InputText("##mzf_start", hex_start, sizeof(hex_start), ImGuiInputTextFlags_CharsHexadecimal)) {
-            s_save_mzf_start = (uint16_t)strtoul(hex_start, NULL, 16);
-        }
+        /* Patička: chybová hláška vlevo, tlačítka vpravo */
+        const char *buttons[] = { _L("Cancel"), _L("Save") };
+        ui_dialog_footer_begin_error(s_save_error, buttons, 2);
+        if (ui_dialog_footer_button(buttons[0], UI_BUTTON_DEFAULT)) do_cancel = true;
+        bool can_save = memext_range_can_save(s_save_mem_size);
+        ImGui::BeginDisabled(!can_save);
+        if (ui_dialog_footer_button(buttons[1], UI_BUTTON_PRIMARY)) do_save = true;
+        ImGui::EndDisabled();
+        ui_dialog_footer_end();
 
-        ImGui::SameLine(0, 20);
-        ImGui::Text("%s", _("Exec:"));
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(60);
-        char hex_exec[8];
-        snprintf(hex_exec, sizeof(hex_exec), "%04X", s_save_mzf_exec);
-        if (ImGui::InputText("##mzf_exec", hex_exec, sizeof(hex_exec), ImGuiInputTextFlags_CharsHexadecimal)) {
-            s_save_mzf_exec = (uint16_t)strtoul(hex_exec, NULL, 16);
-        }
-
-        /* MZF Filename */
-        ImGui::Text("%s", _("Filename:"));
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(180);
-        ImGui::InputText("##mzf_fname", s_save_mzf_filename, sizeof(s_save_mzf_filename));
-
-        /* MZF Comment */
-        ImGui::Text("%s", _("Comment:"));
-        ImGui::InputTextMultiline("##mzf_comment", s_save_mzf_comment, sizeof(s_save_mzf_comment),
-                                   ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 3));
-
-        if (!s_save_add_mzf) ImGui::EndDisabled();
-
-        /* Tlačítka */
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-
-        float total_btn_width = 120 * 2 + ImGui::GetStyle().ItemSpacing.x;
-        float avail = ImGui::GetContentRegionAvail().x;
-        float offset = (avail - total_btn_width) * 0.5f;
-        if (offset > 0.0f)
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
-
-        bool can_save = (s_save_mem_size > 0);
-        if (!can_save) ImGui::BeginDisabled();
-
-        if (ImGui::Button(_L("Save"), ImVec2(120, 0))) {
+        if (do_save && can_save) {
             /* Otevřít file chooser pro výběr cílového souboru */
             IGFD::FileDialogConfig config;
             config.path = ".";
@@ -198,60 +243,44 @@ extern "C" void imgui_memext_save_dialog(void) {
             imgui_filechooser_prepare_config(BASEUI_FCHOOSER_CAT_MEMEXT, config);
             ImGuiFileDialog::Instance()->OpenDialog("MemextSaveFch", _("Save file"), ".dat,.bin,.mzf,.*", config);
             s_save_fch_open = true;
-        }
-
-        if (!can_save) ImGui::EndDisabled();
-
-        ImGui::SameLine();
-
-        if (ImGui::Button(_L("Cancel"), ImVec2(120, 0))) {
+        } else if (do_cancel) {
             s_save_open = false;
         }
-
-        /* Chybová hláška */
-        if (s_save_error[0] != '\0') {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.3f, 0.3f, 1.0f));
-            ImGui::TextWrapped("%s", s_save_error);
-            ImGui::PopStyleColor();
-        }
     }
-    ImGui::End();
+    ui_window_end();
 
     /* File chooser pro Save */
     if (s_save_fch_open) {
-        ImGui::SetNextWindowSize(ImVec2(800, 500), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ui_px2(457, 286), ImGuiCond_FirstUseEver);
         if (ImGuiFileDialog::Instance()->Display("MemextSaveFch")) {
             if (ImGuiFileDialog::Instance()->IsOk()) {
                 std::string path = ImGuiFileDialog::Instance()->GetFilePathName();
-                FILE *fp = fopen(path.c_str(), "wb");
-                if (fp) {
-                    /* Volitelně zapsat MZF hlavičku */
-                    if (s_save_add_mzf) {
-                        struct MzfHeader hdr;
-                        memset(&hdr, 0, sizeof(hdr));
-                        hdr.type = s_save_mzf_type;
-                        strncpy(hdr.filename, s_save_mzf_filename, 16);
-                        hdr.size = (uint16_t)(s_save_mem_size & 0xFFFF);
-                        hdr.start_addr = s_save_mzf_start;
-                        hdr.exec_addr = s_save_mzf_exec;
-                        strncpy(hdr.comment, s_save_mzf_comment, 104);
-                        fwrite(&hdr, 1, 128, fp);
-                    }
-
-                    /* Zapsat data z paměti */
-                    uint8_t *src = (s_save_type == MEMEXT_CONTENT_RAM) ?
-                        g_memext.RAM : g_memext.FLASH;
-                    size_t written = fwrite(src + s_save_mem_from, 1, s_save_mem_size, fp);
-                    fclose(fp);
-
-                    if (written == s_save_mem_size) {
-                        s_save_open = false;
-                    } else {
-                        snprintf(s_save_error, sizeof(s_save_error),
-                                 "Written only %u of %u bytes", (unsigned)written, s_save_mem_size);
-                    }
+                /* kontrola rozsahu nezávislá na polích dialogu: mimo paměť se nečte a soubor se nezakládá */
+                const bool range_ok = memext_range_valid(max_mem, s_save_mem_from, s_save_mem_size);
+                if (!range_ok) {
+                    snprintf(s_save_error, sizeof(s_save_error), "%s", _("Range is outside the memory"));
                 } else {
-                    snprintf(s_save_error, sizeof(s_save_error), "%s", _("Cannot open file for writing"));
+                    /* Volitelně hlavička MZF */
+                    st_MEMEXT_MZF_HEADER hdr;
+                    if (s_save_add_mzf) {
+                        memext_file_mzf_header_init(&hdr, s_save_mzf_type, s_save_mzf_filename, s_save_mem_size,
+                                                    s_save_mzf_start, s_save_mzf_exec, s_save_mzf_comment);
+                    }
+
+                    /* Zapsat hlavičku a data z paměti (soubor otevře memext_file_save()) */
+                    const uint8_t *src = (s_save_type == MEMEXT_CONTENT_RAM) ?
+                        g_memext.RAM : g_memext.FLASH;
+                    uint32_t written = 0;
+                    const en_MEMEXT_FILE_SAVE res = memext_file_save(path.c_str(), s_save_add_mzf ? &hdr : NULL,
+                                                                     src + s_save_mem_from, s_save_mem_size, &written);
+                    if (res == MEMEXT_FILE_SAVE_OK) {
+                        s_save_open = false;
+                    } else if (res == MEMEXT_FILE_SAVE_SHORT_WRITE) {
+                        snprintf(s_save_error, sizeof(s_save_error),
+                                 _("Written only %u of %u bytes"), (unsigned)written, s_save_mem_size);
+                    } else {
+                        snprintf(s_save_error, sizeof(s_save_error), "%s", _("Cannot open file for writing"));
+                    }
                 }
             }
             ImGuiFileDialog::Instance()->Close();

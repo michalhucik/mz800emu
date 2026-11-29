@@ -51,8 +51,8 @@ extern "C" {
  * @param window_name  Raw název okna předaný do ImGui::Begin() (vč.
  *                     "##" / "###" suffixu). Použije se pro self-exclusion
  *                     v collision detect.
- * @param pref_w       Preferovaná šířka okna v pixelech.
- * @param pref_h       Preferovaná výška okna v pixelech.
+ * @param pref_w       Preferovaná šířka okna ve skutečných pixelech (logické převádí volající přes ui_px()).
+ * @param pref_h       Preferovaná výška okna ve skutečných pixelech (logické převádí volající přes ui_px()).
  */
 void auto_layout_first_use_portrait(const char *window_name,
                                      float pref_w, float pref_h);
@@ -67,8 +67,8 @@ void auto_layout_first_use_portrait(const char *window_name,
  *
  * @param window_name  Raw název okna (zachováno pro symetrii s portrait API;
  *                     v near-mouse variantě se nepoužívá k collision detect).
- * @param pref_w       Preferovaná šířka.
- * @param pref_h       Preferovaná výška.
+ * @param pref_w       Preferovaná šířka ve skutečných pixelech (logické převádí volající přes ui_px()).
+ * @param pref_h       Preferovaná výška ve skutečných pixelech (logické převádí volající přes ui_px()).
  */
 void auto_layout_first_use_near_mouse(const char *window_name,
                                        float pref_w, float pref_h);

@@ -15,22 +15,7 @@
 #include <string.h>
 #include <stdio.h>
 
-#ifdef _WIN32
-#include <windows.h>
-#include <signal.h>
-
-/* MSVC CRT: přesměrování assert dialogů na stderr */
-__declspec(dllimport) int _set_error_mode(int mode);
-#define _OUT_TO_STDERR 1
-
-/* SIGABRT handler — zachytí abort() po assert() a ukončí bez dialogu */
-static void mztest_sigabrt_handler(int sig)
-{
-    (void)sig;
-    fprintf(stderr, "[mztest] SIGABRT zachycen (pravděpodobně assert failure)\n");
-    _exit(1);
-}
-#endif
+#include "libs/mzfatal/mzfatal.h"
 
 /* emulátorové hlavičky */
 #include "emulator/emulator.h"
@@ -76,12 +61,11 @@ void mztest_init(void)
 
     MZTEST_LOG("mztest_init(): začátek inicializace");
 
-    /* 0. Potlačit Windows chybové dialogy (crash/assert) — jdou na stderr */
-#ifdef _WIN32
-    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
-    _set_error_mode(_OUT_TO_STDERR);       /* CRT assert → stderr místo dialogu */
-    signal(SIGABRT, mztest_sigabrt_handler); /* zachytit abort() po assert() */
-#endif
+    /* 0. Neinteraktivní režim chyb: assert, abort() a pád jdou na stderr
+     *    a proces skončí kódem 70 až 72 místo dialogu. Režim už zapnul
+     *    konstruktor mztest_fatal_ctor.c (každý test z mz_add_test());
+     *    volání tady je pojistka pro binárku sestavenou jinak. */
+    mzfatal_enable(NULL, NULL);
 
     /* 1. Nainstalovat stub video callbacky PŘED iface_video_init() */
     mztest_install_video_stubs();

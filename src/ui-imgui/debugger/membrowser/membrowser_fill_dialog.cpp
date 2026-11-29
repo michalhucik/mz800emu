@@ -3,11 +3,16 @@
  * @brief Fill dialog ImGui modal + undo/redo dispatch - implementace.
  *
  * Pending request flow:
- *   1. RMB → context menu → "Fill at cursor" → request_open(kind, sub_id, addr)
- *   2. Při příštím membrowser_fill_dialog_render zavolá ImGui::OpenPopup
- *   3. Modal sbírá user vstup (mode combo, length, pattern, value, seed)
- *   4. OK button → membrowser_undo_push(read before) → membrowser_fill_apply
- *      → backend.write_bytes → status
+ *   1. Edit > Fill at Cursor... nebo nabídka řádku → request_open(instance,
+ *      kind, sub_id, addr, velikost regionu, jméno regionu)
+ *   2. Při příštím membrowser_fill_dialog_render téže instance zavolá
+ *      ImGui::OpenPopup (modál patří instanci, středí se nad jejím oknem)
+ *   3. Modál (ui_form, patička Cancel / Apply) sbírá režim, délku (nejvýš
+ *      do konce regionu), vzor, hodnotu, semínko; Enter = Apply, Esc = Cancel
+ *   4. Apply → read before → membrowser_fill_apply → zápis se zpětným
+ *      čtením (membrowser_hexview_write_verified()) → membrowser_undo_push,
+ *      jen když se něco zapsalo → hláška ve stavovém řádku instance
+ *      (paměť jen pro čtení = chyba nebo varování, ne "N bytes written")
  *
  * Undo/redo flow:
  *   1. Ctrl+Z → do_undo: pop undo → push redo (= current bytes) → write back
@@ -20,6 +25,12 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -30,6 +41,8 @@
 /* Edit semantics: po fill / undo / redo označit byte range jako
  * "recently edited" pro vizuální badge v hex view. */
 #include "membrowser_edited.h"
+#include "membrowser_hexview.h"
+#include "membrowser_status.h"
 
 #include "libs/imgui/imgui.h"
 #include "i18n.h"
@@ -42,58 +55,126 @@
 
 
 /* ------------------------------------------------------------------------- */
-/* Pending request - z context menu se nastavuje, modal render ho spotřebuje. */
+/* Žádost a stav modálu. Modál patří instanci, která o něj požádala: kreslí
+ * ho jen její okno (nad ním se středí) a výplň jde přes backend jejího
+ * regionu. Dřív žádost spotřebovala první kreslená instance snímku a výplň
+ * šla do regionu té instance. */
+
+/** @brief Největší délka výplně v bajtech (16 MB, velikost největšího regionu). */
+#define MB_FILL_MAX_LEN ( 16u * 1024u * 1024u )
 
 static bool      s_pending_open = false;
+static int       s_pending_owner = -1;
 static int       s_pending_region_kind = 0;
 static int       s_pending_region_sub_id = 0;
 static uint64_t  s_pending_start_offset = 0;
+static uint64_t  s_pending_region_size = 0;
+static char      s_pending_region_name[64] = "";
 
 /* Stav modálu (drží se mezi frame dokud uživatel modal nezavře). */
 static bool      s_dialog_active = false;
+static int       s_dialog_owner = -1;          /**< Instance, která modál kreslí; -1 = žádná. */
 static int       s_dialog_region_kind = 0;
 static int       s_dialog_region_sub_id = 0;
 static uint64_t  s_dialog_start_offset = 0;
+static uint64_t  s_dialog_region_size = 0;     /**< Velikost regionu (strop délky do konce regionu). */
+static char      s_dialog_region_name[64] = "";
 static int       s_dialog_mode = MB_FILL_MODE_ZERO;
-static int       s_dialog_length = 16;
+static unsigned  s_dialog_length = 16;
 static int       s_dialog_increment_start = 0;
-static uint32_t  s_dialog_random_seed = 0;
+static unsigned  s_dialog_random_seed = 0;
 static char      s_dialog_pattern_input[256] = "";
+static char      s_dialog_error[160] = "";     /**< Chyba vzoru v patičce modálu; prázdná = žádná. */
+static int       s_dialog_center_frames = 0;   /**< Snímky s vnucenou polohou modálu (ui_modal_center_next()). */
 
-/* Poslední status hláška (lokalizovaný anglický string). */
-static char      s_status_buf[160] = "";
-
+/* Jména módů výplně do katalogu překladů (membrowser_fill_mode_name() v C
+ * modulu bez i18n vrací tytéž anglické texty; pořadí podle en_MB_FILL_MODE). */
+static const char *const k_fill_mode_msgids[MB_FILL_MODE__COUNT] = {
+    N_( "Zeros (0x00)" ), N_( "Ones (0xFF)" ), N_( "Ramp (00 01 02 ...)" ),
+    N_( "Random" ), N_( "Pattern (hex)" ), N_( "Increment from value" )
+};
 
 /**
- * @brief Nastaví status hlášku z printf-style formátu.
+ * @brief Nastaví hlášku výplně, undo nebo redo ve stavovém řádku instance (printf-style).
  *
- * Bezpečné vůči přetečení; ukončuje řetězec '\0'.
+ * Hláška platí MEMBROWSER_STATUS_MESSAGE_SECONDS (V175: dřív zůstala do
+ * konce běhu) a nahradí starší hlášku instance (i chybu editace hex
+ * pohledu); patří jen instanci, ve které akce proběhla (dřív byla společná
+ * všem instancím).
+ *
+ * @param instance_idx Index instance; mimo rozsah = hláška se zahodí.
+ * @param tone         Barva hlášky (UI_STATUS_OK, UI_STATUS_WARN, UI_STATUS_ERROR).
+ * @param fmt          Formát printf.
+ * @pre Uvnitř kontextu ImGui (čas hlášky).
  */
-static void set_status ( const char *fmt, ... )
+static void set_status ( int instance_idx, en_UI_STATUS tone, const char *fmt, ... )
 {
+    char buf[MEMBROWSER_STATUS_TEXT_MAX];
     va_list ap;
     va_start ( ap, fmt );
-    std::vsnprintf ( s_status_buf, sizeof ( s_status_buf ), fmt, ap );
+    std::vsnprintf ( buf, sizeof ( buf ), fmt, ap );
     va_end ( ap );
-    s_status_buf[sizeof ( s_status_buf ) - 1] = '\0';
+    membrowser_status_set ( instance_idx, MB_STATUS_SRC_FILL, tone, buf );
 }
 
 
-extern "C" void membrowser_fill_dialog_request_open ( int region_kind,
-                                                       int region_sub_id,
-                                                       uint64_t start_offset )
+extern "C" void membrowser_fill_dialog_request_open ( int instance_idx, int region_kind, int region_sub_id,
+                                                       uint64_t start_offset, uint64_t region_size, const char *region_name )
 {
     s_pending_open = true;
+    s_pending_owner = instance_idx;
     s_pending_region_kind = region_kind;
     s_pending_region_sub_id = region_sub_id;
     s_pending_start_offset = start_offset;
+    s_pending_region_size = region_size;
+    std::snprintf ( s_pending_region_name, sizeof ( s_pending_region_name ), "%s", region_name ? region_name : "" );
+}
+
+
+extern "C" void membrowser_fill_dialog_instance_closed ( int instance_idx )
+{
+    if ( s_pending_owner == instance_idx ) s_pending_open = false;
+    if ( s_dialog_owner == instance_idx ) {
+        /* modál zavřené instance se už nekreslí; ImGui ho zavře sám, stav se uvolní */
+        s_dialog_active = false;
+        s_dialog_owner = -1;
+    }
 }
 
 
 /**
- * @brief Vykoná samotnou fill operaci - undo snapshot + apply + write.
+ * @brief Počet hex číslic adresy regionu dané velikosti (jako hex pohled).
+ * @param total Velikost regionu.
+ * @return 4, 6 nebo 8.
+ */
+static int fill_addr_digits ( uint64_t total )
+{
+    if ( total <= 0x10000ULL ) return 4;
+    if ( total <= 0x1000000ULL ) return 6;
+    return 8;
+}
+
+
+/**
+ * @brief Vykoná samotnou fill operaci - čtení před zápisem, apply, zápis se zpětným čtením, undo snapshot.
  *
- * @return 0 OK, jinak chybový kód (pro status zprávu).
+ * Hláška ve stavovém řádku instance: "Fill: N bytes written" (OK), při
+ * bajtech, které paměť nepřijala (ROM a podobně v regionu Logical Z80,
+ * membrowser_hexview_write_verified()), varování "N of M bytes written",
+ * a když se nezměnil žádný bajt, chyba bez úrovně undo a bez značek
+ * upravených bajtů.
+ *
+ * @param be            Backend regionu (read_bytes a write_bytes).
+ * @param region_kind   Druh regionu (klíč undo a značek).
+ * @param region_sub_id Podčíslo regionu.
+ * @param offset        Začátek výplně v regionu.
+ * @param length        Délka výplně v bajtech.
+ * @param params        Režim a hodnoty výplně.
+ * @param instance_idx  Instance (hláška, značky upravených bajtů).
+ * @return 0 OK (i částečný zápis), jinak chybový kód: -1 bez backendu, -2 bez zápisu (jen pro čtení),
+ *         -3 nulová délka, -4 paměť, -5 krátké čtení, -6 neplatné parametry, -7 chyba zápisu,
+ *         -8 paměť nepřijala žádný bajt.
+ * @pre UI vlákno, uvnitř kontextu ImGui (čas hlášky).
  */
 static int do_apply_fill ( const st_HEX_VIEW_BACKEND *be,
                             int region_kind, int region_sub_id,
@@ -102,15 +183,15 @@ static int do_apply_fill ( const st_HEX_VIEW_BACKEND *be,
                             int instance_idx )
 {
     if ( !be || !be->read_bytes ) {
-        set_status ( "%s", _( "Fill failed: no backend" ) );
+        set_status ( instance_idx, UI_STATUS_ERROR, "%s", _( "Fill failed: no backend" ) );
         return -1;
     }
     if ( !be->write_bytes ) {
-        set_status ( "%s", _( "Fill failed: region is read-only or Edit toggle is OFF" ) );
+        set_status ( instance_idx, UI_STATUS_ERROR, "%s", _( "Fill failed: region is read-only or Edit toggle is OFF" ) );
         return -2;
     }
     if ( length == 0 ) {
-        set_status ( "%s", _( "Fill failed: length is zero" ) );
+        set_status ( instance_idx, UI_STATUS_ERROR, "%s", _( "Fill failed: length is zero" ) );
         return -3;
     }
 
@@ -119,7 +200,7 @@ static int do_apply_fill ( const st_HEX_VIEW_BACKEND *be,
     if ( !before || !after ) {
         std::free ( before );
         std::free ( after );
-        set_status ( "%s", _( "Fill failed: out of memory" ) );
+        set_status ( instance_idx, UI_STATUS_ERROR, "%s", _( "Fill failed: out of memory" ) );
         return -4;
     }
 
@@ -127,7 +208,7 @@ static int do_apply_fill ( const st_HEX_VIEW_BACKEND *be,
     if ( got < 0 || ( uint32_t ) got != length ) {
         std::free ( before );
         std::free ( after );
-        set_status ( "%s", _( "Fill failed: read before write returned short" ) );
+        set_status ( instance_idx, UI_STATUS_ERROR, "%s", _( "Fill failed: read before write returned short" ) );
         return -5;
     }
 
@@ -135,178 +216,240 @@ static int do_apply_fill ( const st_HEX_VIEW_BACKEND *be,
     if ( frv != 0 ) {
         std::free ( before );
         std::free ( after );
-        set_status ( "%s", _( "Fill failed: invalid parameters" ) );
+        set_status ( instance_idx, UI_STATUS_ERROR, "%s", _( "Fill failed: invalid parameters" ) );
         return -6;
     }
 
-    /* Undo push - před vlastním write. Pokud selže (too large), pokračujeme
-     * ale uživatel se dozví, že undo nebude k dispozici. */
+    uint8_t *now = ( uint8_t * ) std::malloc ( length );
+    if ( !now ) {
+        std::free ( before );
+        std::free ( after );
+        set_status ( instance_idx, UI_STATUS_ERROR, "%s", _( "Fill failed: out of memory" ) );
+        return -4;
+    }
+
+    /* Zápis se zpětným čtením: region Logical Z80 píše přes sběrnici a ROM
+     * (nebo nepřipojená adresa) bajty zahodí, jádro přesto vrátí počet
+     * odeslaných bajtů. Dřív výplň do ROM hlásila "N bytes written", podtrhla
+     * bajty a přidala úroveň undo, ačkoli se nic nezměnilo (S6 Z3). */
+    uint32_t rejected = 0;
+    uint64_t first_rejected = offset;
+    int wrv = membrowser_hexview_write_verified ( be, offset, after, before, length, now, &rejected, &first_rejected );
+    bool changed = false;
+    for ( uint32_t i = 0; i < length && !changed; i++ ) changed = ( now[i] != before[i] );
+
+    if ( wrv < 0 ) {
+        std::free ( before );
+        std::free ( after );
+        std::free ( now );
+        set_status ( instance_idx, UI_STATUS_ERROR, "%s", _( "Fill failed: backend write returned error" ) );
+        return -7;
+    }
+
+    const uint64_t total = be->total_size ? be->total_size ( be->ctx ) : 0;
+    if ( rejected > 0 && !changed ) {
+        /* nic se nezměnilo: bez undo a bez značek upravených bajtů */
+        std::free ( before );
+        std::free ( after );
+        std::free ( now );
+        set_status ( instance_idx, UI_STATUS_ERROR, _( "Fill failed: 0x%0*X is read-only memory, nothing written" ),
+                     fill_addr_digits ( total ), ( unsigned ) first_rejected );
+        return -8;
+    }
+
+    /* Undo push - po zápisu, jen když se něco zapsalo. Pokud selže (too large),
+     * pokračujeme, ale uživatel se dozví, že undo nebude k dispozici. */
     int upr = membrowser_undo_push ( region_kind, region_sub_id,
                                       offset, before, length );
 
-    int wrv = be->write_bytes ( be->ctx, offset, after, length );
-
     /* V1.5+: po úspěšném fill označit range jako recently edited s
      * originals=before (pre-fill hodnoty pro session-original tracking),
-     * pak check_unmark s after (= bytes vyplněné fill pattern - pokud
-     * shodou okolností odpovídají session-original, badge se hned odebere). */
-    if ( wrv >= 0 && instance_idx >= 0 ) {
+     * pak check_unmark s obsahem po zápisu (bajty, které mají původní
+     * hodnotu - shodou okolností, nebo je paměť nepřijala - badge nemají). */
+    if ( instance_idx >= 0 ) {
         membrowser_edited_mark_range ( instance_idx, region_kind, region_sub_id,
                                         ( uint32_t ) offset, length, before );
         membrowser_edited_check_unmark_range ( instance_idx, region_kind,
                                                 region_sub_id,
                                                 ( uint32_t ) offset, length,
-                                                after );
+                                                now );
     }
 
     std::free ( before );
     std::free ( after );
+    std::free ( now );
 
-    if ( wrv < 0 ) {
-        set_status ( "%s", _( "Fill failed: backend write returned error" ) );
-        return -7;
-    }
-
-    if ( upr != 0 ) {
-        set_status ( _( "Fill: %u bytes written (undo unavailable - too large)" ),
+    if ( rejected > 0 ) {
+        set_status ( instance_idx, UI_STATUS_WARN, _( "Fill: %u of %u bytes written, %u bytes are read-only memory" ),
+                     ( unsigned ) ( length - rejected ), ( unsigned ) length, ( unsigned ) rejected );
+    } else if ( upr != 0 ) {
+        set_status ( instance_idx, UI_STATUS_WARN, _( "Fill: %u bytes written (undo unavailable - too large)" ),
                      ( unsigned ) length );
     } else {
-        set_status ( _( "Fill: %u bytes written, undo level available" ),
+        set_status ( instance_idx, UI_STATUS_OK, _( "Fill: %u bytes written, undo level available" ),
                      ( unsigned ) length );
     }
     return 0;
 }
 
 
-extern "C" void membrowser_fill_dialog_render ( const st_HEX_VIEW_BACKEND *be,
-                                                  int instance_idx )
+/**
+ * @brief Provede výplň podle voleb modálu (po Apply nebo Enter).
+ *
+ * Vzor se ověří; chyba vzoru zůstane v patičce a modál se nezavře.
+ *
+ * @param be           Backend regionu instance.
+ * @param instance_idx Instance (hláška, značky upravených bajtů).
+ * @return true = modál se má zavřít (výplň proběhla nebo selhala jinak než chybou vzoru).
+ */
+static bool fill_dialog_apply ( const st_HEX_VIEW_BACKEND *be, int instance_idx )
 {
-    /* Otevírání popupu (jednou per request). */
-    if ( s_pending_open ) {
+    st_MB_FILL_PARAMS p;
+    std::memset ( &p, 0, sizeof ( p ) );
+    p.mode = s_dialog_mode;
+    p.fixed_value = ( uint8_t ) ( s_dialog_increment_start & 0xFF );
+    p.random_seed = s_dialog_random_seed;
+    if ( s_dialog_mode == MB_FILL_MODE_PATTERN ) {
+        const int prv = membrowser_fill_parse_pattern ( s_dialog_pattern_input, p.pattern, MB_FILL_PATTERN_MAX_BYTES, &p.pattern_len );
+        if ( prv == -1 ) {
+            std::snprintf ( s_dialog_error, sizeof ( s_dialog_error ), "%s", _( "Fill failed: pattern syntax error" ) );
+            return false;
+        }
+        if ( prv == -2 ) {
+            std::snprintf ( s_dialog_error, sizeof ( s_dialog_error ), "%s", _( "Fill failed: pattern too long (max 64 bytes)" ) );
+            return false;
+        }
+        if ( p.pattern_len == 0 ) {
+            std::snprintf ( s_dialog_error, sizeof ( s_dialog_error ), "%s", _( "Fill failed: pattern is empty" ) );
+            return false;
+        }
+    }
+    ( void ) do_apply_fill ( be, s_dialog_region_kind, s_dialog_region_sub_id, s_dialog_start_offset, ( uint32_t ) s_dialog_length, &p,
+                             instance_idx );
+    return true;
+}
+
+
+extern "C" void membrowser_fill_dialog_render ( const st_HEX_VIEW_BACKEND *be, int instance_idx )
+{
+    /* žádost otevírá jen instance, která o ni požádala */
+    if ( s_pending_open && s_pending_owner == instance_idx ) {
         s_dialog_active = true;
+        s_dialog_owner = instance_idx;
         s_dialog_region_kind = s_pending_region_kind;
         s_dialog_region_sub_id = s_pending_region_sub_id;
         s_dialog_start_offset = s_pending_start_offset;
-        /* Reset rozumných defaults při každém otevření. */
+        s_dialog_region_size = s_pending_region_size;
+        std::snprintf ( s_dialog_region_name, sizeof ( s_dialog_region_name ), "%s", s_pending_region_name );
+        /* rozumné výchozí hodnoty při každém otevření */
         s_dialog_mode = MB_FILL_MODE_ZERO;
         s_dialog_length = 16;
         s_dialog_increment_start = 0;
-        s_dialog_random_seed = ( uint32_t ) std::time ( NULL );
+        s_dialog_random_seed = ( unsigned ) std::time ( NULL );
         s_dialog_pattern_input[0] = '\0';
+        s_dialog_error[0] = '\0';
         s_pending_open = false;
+        s_dialog_center_frames = UI_MODAL_RECENTER_FRAMES;
         ImGui::OpenPopup ( "###mb_fill_dialog" );
     }
+    if ( !s_dialog_active || s_dialog_owner != instance_idx ) return;
 
-    /* Modal popup s ### stable ID + dynamickým title. */
+    /* délka nejvýš do konce regionu a nejvýš 16 MB (dřív větší délka tiše oříznutá na 16 MB a výplň za koncem regionu selhala) */
+    uint64_t room = ( s_dialog_region_size > s_dialog_start_offset ) ? s_dialog_region_size - s_dialog_start_offset : 1u;
+    if ( room > MB_FILL_MAX_LEN ) room = MB_FILL_MAX_LEN;
+    const unsigned max_len = ( unsigned ) room;
+    if ( s_dialog_length < 1 ) s_dialog_length = 1;
+    if ( s_dialog_length > max_len ) s_dialog_length = max_len;
+
     char title[96];
-    std::snprintf ( title, sizeof ( title ),
-                    "%s###mb_fill_dialog", _( "Fill memory" ) );
-
-    /* Center + auto size. */
-    ImVec2 center = ImGui::GetMainViewport ( )->GetCenter ( );
-    ImGui::SetNextWindowPos ( center, ImGuiCond_Appearing, ImVec2 ( 0.5f, 0.5f ) );
-
-    if ( !ImGui::BeginPopupModal ( title, NULL,
-                                    ImGuiWindowFlags_AlwaysAutoResize ) ) {
+    std::snprintf ( title, sizeof ( title ), "%s###mb_fill_dialog", _( "Fill Memory" ) );
+    ui_modal_center_next ( &s_dialog_center_frames );
+    ImGui::PushStyleVar ( ImGuiStyleVar_WindowPadding, ImVec2 ( ui_px ( UI_WINDOW_PAD ), ui_px ( UI_WINDOW_PAD ) ) );
+    if ( !ImGui::BeginPopupModal ( title, NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings ) ) {
+        ImGui::PopStyleVar ( );
+        /* modál zavřel někdo jiný (ImGui): stav uvolnit */
+        s_dialog_active = false;
+        s_dialog_owner = -1;
         return;
     }
+    ui_layout_push ( );
+    bool close = false;
 
-    /* Hlavička s region + start address (read-only info). */
-    ImGui::Text ( _( "Region kind: %d  Sub-ID: %d" ),
-                  s_dialog_region_kind, s_dialog_region_sub_id );
-    ImGui::Text ( _( "Start offset: 0x%08X" ),
-                  ( unsigned ) s_dialog_start_offset );
-    ImGui::Separator ( );
-
-    /* Mode combo. */
-    const char *mode_label = _( membrowser_fill_mode_name ( s_dialog_mode ) );
-    if ( ImGui::BeginCombo ( _L( "Mode" ), mode_label ) ) {
-        for ( int i = 0; i < MB_FILL_MODE__COUNT; i++ ) {
-            bool sel = ( i == s_dialog_mode );
-            if ( ImGui::Selectable ( _( membrowser_fill_mode_name ( i ) ), sel ) ) {
-                s_dialog_mode = i;
+    const char *mode_names[MB_FILL_MODE__COUNT];
+    for ( int i = 0; i < MB_FILL_MODE__COUNT; i++ ) mode_names[i] = _( k_fill_mode_msgids[i] );
+    const char *labels[5] = { _( "Region" ), _( "Start" ), _( "Mode" ), _( "Length" ), _( "Start value" ) };
+    const char *extra_label = labels[4];
+    if ( s_dialog_mode == MB_FILL_MODE_RANDOM ) extra_label = _( "Random seed" );
+    else if ( s_dialog_mode == MB_FILL_MODE_PATTERN ) extra_label = _( "Pattern (hex)" );
+    const char *form_labels[5] = { labels[0], labels[1], labels[2], labels[3], extra_label };
+    const float mode_w = ui_combo_fit_width ( mode_names, MB_FILL_MODE__COUNT );
+    const float control_w = ( mode_w > ui_px ( 240.0f ) ) ? mode_w : ui_px ( 240.0f );
+    ImGui::Dummy ( ImVec2 ( ui_px ( ui_form_fit_window_width ( 0.0f, form_labels, 5, control_w ) - 2.0f * UI_WINDOW_PAD ), 0.0f ) );
+    ui_form_set_next_control_need ( control_w );
+    if ( ui_form_begin ( "mb_fill_form", form_labels, 5 ) ) {
+        ui_form_row ( labels[0] );
+        ImGui::TextUnformatted ( s_dialog_region_name[0] ? s_dialog_region_name : "?" );
+        ui_form_row ( labels[1] );
+        {
+            char start[32];
+            std::snprintf ( start, sizeof ( start ), "0x%0*llX", fill_addr_digits ( s_dialog_region_size ),
+                            ( unsigned long long ) s_dialog_start_offset );
+            UiMonoFontScope mono;
+            ImGui::TextUnformatted ( start );
+        }
+        ui_form_row ( labels[2] );
+        int mode = s_dialog_mode;
+        if ( ui_combo ( "##mb_fill_mode", &mode, mode_names, MB_FILL_MODE__COUNT ) ) {
+            s_dialog_mode = mode;
+            s_dialog_error[0] = '\0';
+        }
+        ui_test_mark ( "mb.fill_mode" );
+        ui_form_row ( labels[3] );
+        ui_dec_field ( "mb_fill_len", &s_dialog_length, max_len );
+        ui_test_mark ( "mb.fill_len" );
+        char hint[96];
+        std::snprintf ( hint, sizeof ( hint ), _( "1 to %u bytes (to the end of the region, at most 16 MB)" ), max_len );
+        ui_form_hint ( hint );
+        if ( s_dialog_mode == MB_FILL_MODE_INCREMENT ) {
+            ui_form_row ( extra_label );
+            ui_stepper_int ( "##mb_fill_start", &s_dialog_increment_start, 0, 255, 1, NULL );
+        } else if ( s_dialog_mode == MB_FILL_MODE_RANDOM ) {
+            ui_form_row ( extra_label );
+            ui_dec_field ( "mb_fill_seed", &s_dialog_random_seed, 0xFFFFFFFFu );
+        } else if ( s_dialog_mode == MB_FILL_MODE_PATTERN ) {
+            ui_form_row ( extra_label );
+            {
+                UiMonoFontScope mono;
+                if ( ImGui::InputText ( "##mb_fill_pattern", s_dialog_pattern_input, sizeof ( s_dialog_pattern_input ) ) ) {
+                    s_dialog_error[0] = '\0';
+                }
             }
-            if ( sel ) ImGui::SetItemDefaultFocus ( );
+            ui_form_hint ( _( "Example: \"AA BB CC\" or \"DEADBEEF\" - max 64 bytes" ) );
         }
-        ImGui::EndCombo ( );
+        ui_form_end ( );
     }
 
-    /* Length input - 1..0x7FFFFFFF. */
-    ImGui::InputInt ( _L( "Length (bytes)" ), &s_dialog_length );
-    if ( s_dialog_length < 1 ) s_dialog_length = 1;
-    if ( s_dialog_length > ( int ) ( 16 * 1024 * 1024 ) ) {
-        s_dialog_length = 16 * 1024 * 1024;
-    }
-
-    /* Mode-specific inputs. */
-    if ( s_dialog_mode == MB_FILL_MODE_INCREMENT ) {
-        ImGui::InputInt ( _L( "Start value (0-255)" ), &s_dialog_increment_start );
-        if ( s_dialog_increment_start < 0 ) s_dialog_increment_start = 0;
-        if ( s_dialog_increment_start > 255 ) s_dialog_increment_start = 255;
-    } else if ( s_dialog_mode == MB_FILL_MODE_RANDOM ) {
-        int seed_i = ( int ) s_dialog_random_seed;
-        if ( ImGui::InputInt ( _L( "Random seed" ), &seed_i ) ) {
-            s_dialog_random_seed = ( uint32_t ) seed_i;
-        }
-    } else if ( s_dialog_mode == MB_FILL_MODE_PATTERN ) {
-        ImGui::InputText ( _L( "Pattern (hex)" ),
-                            s_dialog_pattern_input,
-                            sizeof ( s_dialog_pattern_input ) );
-        ImGui::TextDisabled ( "%s",
-            _( "Example: \"AA BB CC\" or \"DEADBEEF\" - max 64 bytes" ) );
-    }
-
-    ImGui::Separator ( );
-
-    /* OK / Cancel buttons. */
-    bool clicked_ok = ImGui::Button ( _L( "Apply" ), ImVec2 ( 120, 0 ) );
-    ImGui::SameLine ( );
-    bool clicked_cancel = ImGui::Button ( _L( "Cancel" ), ImVec2 ( 120, 0 ) );
-
-    if ( clicked_ok ) {
-        st_MB_FILL_PARAMS p;
-        std::memset ( &p, 0, sizeof ( p ) );
-        p.mode = s_dialog_mode;
-        p.fixed_value = ( uint8_t ) ( s_dialog_increment_start & 0xFF );
-        p.random_seed = s_dialog_random_seed;
-
-        bool ok_to_apply = true;
-        if ( s_dialog_mode == MB_FILL_MODE_PATTERN ) {
-            int prv = membrowser_fill_parse_pattern (
-                s_dialog_pattern_input,
-                p.pattern,
-                MB_FILL_PATTERN_MAX_BYTES,
-                &p.pattern_len );
-            if ( prv == -1 ) {
-                set_status ( "%s", _( "Fill failed: pattern syntax error" ) );
-                ok_to_apply = false;
-            } else if ( prv == -2 ) {
-                set_status ( "%s", _( "Fill failed: pattern too long (max 64 bytes)" ) );
-                ok_to_apply = false;
-            } else if ( p.pattern_len == 0 ) {
-                set_status ( "%s", _( "Fill failed: pattern is empty" ) );
-                ok_to_apply = false;
-            }
-        }
-
-        if ( ok_to_apply ) {
-            /* V1.5+: mark_range + check_unmark_range jsou nyní uvnitř
-             * do_apply_fill (potřebují pre-fill `before` buffer pro originals
-             * a post-fill `after` pro check_unmark). instance_idx předáváme. */
-            ( void ) do_apply_fill ( be, s_dialog_region_kind,
-                                      s_dialog_region_sub_id,
-                                      s_dialog_start_offset,
-                                      ( uint32_t ) s_dialog_length,
-                                      &p, instance_idx );
-        }
+    const char *cancel_lbl = _L ( "Cancel##mb_fill_cancel" );
+    const char *ok_lbl = _L ( "Apply##mb_fill_apply" );
+    const char *buttons[2] = { cancel_lbl, ok_lbl };
+    ui_dialog_footer_begin_error ( s_dialog_error, buttons, 2 );
+    if ( ui_dialog_footer_button ( cancel_lbl, UI_BUTTON_DEFAULT ) ) close = true;
+    ui_test_mark ( "mb.fill_cancel" );
+    const bool ok = ui_dialog_footer_button ( ok_lbl, UI_BUTTON_PRIMARY );
+    ui_test_mark ( "mb.fill_ok" );
+    ui_dialog_footer_end ( );
+    if ( ok && !close && fill_dialog_apply ( be, instance_idx ) ) close = true;
+    if ( !close && ImGui::IsKeyPressed ( ImGuiKey_Escape, false ) && !ImGui::IsAnyItemActive ( ) ) close = true;
+    ui_layout_pop ( );
+    if ( close ) {
+        /* Enter nebo Esc, které modál vyřídily, nedostane okno pod ním (Esc by vypnul Edit nebo zavřel okno) */
+        ui_modal_consume_keys ( );
         s_dialog_active = false;
-        ImGui::CloseCurrentPopup ( );
-    } else if ( clicked_cancel ) {
-        s_dialog_active = false;
+        s_dialog_owner = -1;
         ImGui::CloseCurrentPopup ( );
     }
-
     ImGui::EndPopup ( );
+    ImGui::PopStyleVar ( );
 }
 
 
@@ -316,14 +459,14 @@ extern "C" bool membrowser_fill_dialog_do_undo ( const st_HEX_VIEW_BACKEND *be,
                                                   int instance_idx )
 {
     if ( !be || !be->write_bytes ) {
-        set_status ( "%s", _( "Undo failed: region is read-only or Edit toggle is OFF" ) );
+        set_status ( instance_idx, UI_STATUS_ERROR, "%s", _( "Undo failed: region is read-only or Edit toggle is OFF" ) );
         return false;
     }
     st_MB_UNDO_ENTRY e;
     std::memset ( &e, 0, sizeof ( e ) );
     int pr = membrowser_undo_pop ( region_kind, region_sub_id, &e );
     if ( pr != 0 || e.bytes == NULL || e.len == 0 ) {
-        set_status ( "%s", _( "Undo: nothing to undo" ) );
+        set_status ( instance_idx, UI_STATUS_WARN, "%s", _( "Undo: nothing to undo" ) );
         return false;
     }
 
@@ -361,10 +504,10 @@ extern "C" bool membrowser_fill_dialog_do_undo ( const st_HEX_VIEW_BACKEND *be,
     membrowser_undo_free_entry ( &e );
 
     if ( wr < 0 ) {
-        set_status ( "%s", _( "Undo failed: backend write returned error" ) );
+        set_status ( instance_idx, UI_STATUS_ERROR, "%s", _( "Undo failed: backend write returned error" ) );
         return false;
     }
-    set_status ( "%s", _( "Undo: applied" ) );
+    set_status ( instance_idx, UI_STATUS_OK, "%s", _( "Undo: applied" ) );
     return true;
 }
 
@@ -375,14 +518,14 @@ extern "C" bool membrowser_fill_dialog_do_redo ( const st_HEX_VIEW_BACKEND *be,
                                                   int instance_idx )
 {
     if ( !be || !be->write_bytes ) {
-        set_status ( "%s", _( "Redo failed: region is read-only or Edit toggle is OFF" ) );
+        set_status ( instance_idx, UI_STATUS_ERROR, "%s", _( "Redo failed: region is read-only or Edit toggle is OFF" ) );
         return false;
     }
     st_MB_UNDO_ENTRY e;
     std::memset ( &e, 0, sizeof ( e ) );
     int pr = membrowser_redo_pop ( region_kind, region_sub_id, &e );
     if ( pr != 0 || e.bytes == NULL || e.len == 0 ) {
-        set_status ( "%s", _( "Redo: nothing to redo" ) );
+        set_status ( instance_idx, UI_STATUS_WARN, "%s", _( "Redo: nothing to redo" ) );
         return false;
     }
 
@@ -425,23 +568,23 @@ extern "C" bool membrowser_fill_dialog_do_redo ( const st_HEX_VIEW_BACKEND *be,
     membrowser_undo_free_entry ( &e );
 
     if ( wr < 0 ) {
-        set_status ( "%s", _( "Redo failed: backend write returned error" ) );
+        set_status ( instance_idx, UI_STATUS_ERROR, "%s", _( "Redo failed: backend write returned error" ) );
         return false;
     }
-    set_status ( "%s", _( "Redo: applied" ) );
+    set_status ( instance_idx, UI_STATUS_OK, "%s", _( "Redo: applied" ) );
     return true;
 }
 
 
-extern "C" const char *membrowser_fill_dialog_last_status ( void )
+extern "C" const char *membrowser_fill_dialog_last_status ( int instance_idx )
 {
-    return ( s_status_buf[0] != '\0' ) ? s_status_buf : NULL;
+    return membrowser_status_get_from ( instance_idx, MB_STATUS_SRC_FILL );
 }
 
 
-extern "C" void membrowser_fill_dialog_clear_status ( void )
+extern "C" void membrowser_fill_dialog_clear_status ( int instance_idx )
 {
-    s_status_buf[0] = '\0';
+    membrowser_status_clear ( instance_idx, MB_STATUS_SRC_FILL );
 }
 
 

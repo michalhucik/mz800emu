@@ -2,7 +2,8 @@
 
 The expression is the language used in the breakpoint `condition`
 field, in arguments of most action mini-DSL commands (see
-`action-dsl.md`) and in the Live Test Eval panel. The breakpoint
+`action-dsl.md`) and in the Live test section of the breakpoint
+editor. The breakpoint
 condition is evaluated just before the action runs - if the expression
 returns 0, the BP does not fire; a non-zero value means "trigger".
 
@@ -89,14 +90,14 @@ C, not carry) and `F` (= the flag register as a whole). The value is
 
 These fields are filled by the breakpoint enforcement layer at the
 moment of the trigger, according to the BP type. If the expression is
-evaluated outside enforcement (= Test Eval, ad-hoc), they remain zero.
+evaluated outside enforcement (= Live test, ad-hoc), they remain zero.
 
 | Identifier | Meaning |
 |------------|---------|
 | `Address` | Memory access address (MEM_R/MEM_W/PC_EXEC); for IORQ the port value |
 | `Value` | Byte read / written in the given access |
 | `IsRead`, `IsWrite`, `IsExec`, `IsPort` | Access type (0/1) |
-| `InsnPC` | Address of the instruction being executed (its first opcode byte). Same as `PC` in PC_EXEC; in MEM_R / MEM_W / IORQ the instruction that makes the access (`PC` is already behind it). Valid also outside enforcement (Test Eval). |
+| `InsnPC` | Address of the instruction being executed (its first opcode byte). Same as `PC` in PC_EXEC; in MEM_R / MEM_W / IORQ the instruction that makes the access (`PC` is already behind it). Valid also outside enforcement (Live test). |
 | `BankPC` | Active banking zone for the live `PC` |
 | `BankAddr` | Active banking zone for `Address` (typically the same as `BankPC`) |
 | `Reason` | IFF change reason - valid only within an active IFF*_CHANGE fire; outside an active fire returns `none` (0xFF). See [Reason vocabulary](#reason-vocabulary). |
@@ -353,8 +354,9 @@ If the condition is empty, the breakpoint behaves as "always true"
 ### Parse-time
 
 Lexer / parser errors (bad literal, unclosed parenthesis, unknown
-function, wrong arity, single `=`, ...) show an inline error below
-the textbox in the Edit BP dialog. A BP with an unparsable condition
+function, wrong arity, single `=`, ...) show after pressing OK an
+inline error below the condition field on the `Condition` tab of the
+breakpoint editor (the editor stays open). A BP with an unparsable condition
 behaves as "always true fallback" (= fires on every hit) until you
 fix it.
 

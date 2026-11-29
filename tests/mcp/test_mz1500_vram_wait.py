@@ -159,6 +159,7 @@ def run(exe):
     print(f"\n=== {exe.name} ===")
     tmp = Path(tempfile.mkdtemp(prefix="mz1500_vram_wait_"))
     emu = None
+    ok = False
     try:
         emu = PipeEmu(exe, tmp)
         emu.call("pause")
@@ -190,12 +191,15 @@ def run(exe):
         passes = _measure(emu, 0x7E, 0x3000)
         lens = Counter(p[1] for p in passes)
         check(len(passes) > 1000 and set(lens) == {_PASS}, f"read 3000h: no wait ({dict(lens)})")
+        ok = True
         return True
     except TestFailure:
         return False
     finally:
         if emu is not None:
             emu.close()
+        # po úspěchu smazat, po selhání nechat k rozboru (cesta se vypíše)
+        emu_test_proc.tmpdir_finish(tmp, ok)
 
 
 def _start(exe, tmp):
@@ -211,9 +215,11 @@ def _start(exe, tmp):
 def run_mz700_ntsc(exe):
     """Krok 7: MZ-700 NTSC má stejná čísla jako MZ-1500. Vrací True = PASS."""
     print(f"\n=== {exe.name} ===")
+    tmp = Path(tempfile.mkdtemp(prefix="mz700n_vram_wait_"))
     emu = None
+    ok = False
     try:
-        emu = _start(exe, Path(tempfile.mkdtemp(prefix="mz700n_vram_wait_")))
+        emu = _start(exe, tmp)
         info = emu.call("get_platform_info")
         sl = info["scanline"]
         got = (sl["h_sync_ticks"], sl["h_back_porch_ticks"], sl["display_width"], sl["h_front_porch_ticks"])
@@ -225,20 +231,25 @@ def run_mz700_ntsc(exe):
         check(len(outside) >= 2, f"read 0D000h: {len(outside)} waits in rows outside the canvas")
         lens = Counter(p[1] for p in _measure(emu, 0x7E, 0x3000))
         check(set(lens) == {_PASS}, f"read 3000h: no wait ({dict(lens)})")
+        ok = True
         return True
     except TestFailure:
         return False
     finally:
         if emu is not None:
             emu.close()
+        # po úspěchu smazat, po selhání nechat k rozboru (cesta se vypíše)
+        emu_test_proc.tmpdir_finish(tmp, ok)
 
 
 def run_mz700_pal(exe):
     """Krok 8: MZ-700 PAL - rozložení řádku a okno čekání podle měření na stroji. Vrací True = PASS."""
     print(f"\n=== {exe.name} ===")
+    tmp = Path(tempfile.mkdtemp(prefix="mz700p_vram_wait_"))
     emu = None
+    ok = False
     try:
-        emu = _start(exe, Path(tempfile.mkdtemp(prefix="mz700p_vram_wait_")))
+        emu = _start(exe, tmp)
         sl = emu.call("get_platform_info")["scanline"]
         got = (sl["h_sync_ticks"], sl["h_back_porch_ticks"], sl["display_width"], sl["h_front_porch_ticks"])
         check(got == (81, 225, 704, 126), f"line layout is 81 + 225 + 704 + 126 ({got})")
@@ -269,12 +280,15 @@ def run_mz700_pal(exe):
         check(outside >= 2, f"{outside} waits in rows outside the canvas")
         lens = Counter(p[1] for p in _measure(emu, 0x7E, 0x3000, line=_LINE_PAL, hs_col=hs_col, before_end=15))
         check(set(lens) == {5 * 229}, f"read 3000h: no wait ({dict(lens)})")
+        ok = True
         return True
     except TestFailure:
         return False
     finally:
         if emu is not None:
             emu.close()
+        # po úspěchu smazat, po selhání nechat k rozboru (cesta se vypíše)
+        emu_test_proc.tmpdir_finish(tmp, ok)
 
 
 def main():

@@ -1,9 +1,12 @@
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_window.h" /* ui_dialog_host_capture(), ui_file_dialog_display_hosted() */
 #include "main.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <inttypes.h>
 #include <stdlib.h>
 #include <glib.h>
+#include <glib/gstdio.h> /* g_fopen(): cesta v UTF-8 nezávisle na locale CRT */
 
 #include <filesystem>
 #include <string>
@@ -33,14 +36,36 @@ extern "C"
 static struct {
     float placesPaneWidth = 200.0f;
     bool placesPaneShown = false;
-    float sidePaneWidth = 350.0f;
+    float sidePaneWidth = 0.0f; // šířka pravého panelu ve skutečných px; pod 50 = neurčeno, použije se igfd_side_pane_default_w()
     bool bookmarksOpen = false; // skupina Bookmarks rozbalená
     bool recentOpen = false;    // skupina Recent rozbalená
     bool devicesOpen = true;    // skupina Devices rozbalená
     bool loaded = false;
 } s_igfd_panel_state;
 
+/**
+ * @brief Vlákno, které kreslí globální souborový dialog (UI vlákno); NULL před prvním snímkem.
+ *
+ * Zapisuje imgui_file_chooser_window() každý snímek, čte
+ * imgui_filechooser_new() (atomicky: volá ji i emulátorové vlákno). Podle
+ * něj se pozná, že o dialog žádá kód okna v UI vlákně a smí se zaznamenat
+ * okno hostitele (ui_dialog_host_capture() čte stav ImGui).
+ */
+static gpointer s_fch_ui_thread = NULL;
+
 static void places_groups_apply(void);
+
+/**
+ * @brief Výchozí šířka pravého panelu souborového dialogu (náhled MZF).
+ *
+ * Počítá se při každém použití, protože závisí na měřítku UI.
+ *
+ * @return 200 logických px převedených na skutečné (350 px při měřítku 1,75).
+ */
+static float igfd_side_pane_default_w(void)
+{
+    return ui_px(200.0f);
+}
 
 // --- ImGuiSettingsHandler callbacky ---
 
@@ -48,7 +73,7 @@ static void IGFD_ClearAllFn(ImGuiContext *, ImGuiSettingsHandler *)
 {
     s_igfd_panel_state.placesPaneWidth = 200.0f;
     s_igfd_panel_state.placesPaneShown = false;
-    s_igfd_panel_state.sidePaneWidth = 350.0f;
+    s_igfd_panel_state.sidePaneWidth = 0.0f;
     s_igfd_panel_state.bookmarksOpen = false;
     s_igfd_panel_state.recentOpen = false;
     s_igfd_panel_state.devicesOpen = true;
@@ -89,7 +114,7 @@ static void IGFD_ReadLineFn(ImGuiContext *, ImGuiSettingsHandler *, void *entry,
         /* Defenzivní clamp - nesmyslně nízká hodnota = ignorovat, vrátit
          * default. Ochrana pro případ, že se v dříve uloženém .ini ocitla
          * 0 (regrese, viz IGFD_WriteAllFn). */
-        if (fval < 50.0f) fval = 350.0f;
+        if (fval < 50.0f) fval = 0.0f; /* neurčeno: výchozí šířka se dosadí až při použití (měřítko UI tu ještě nemusí být známé) */
         s_igfd_panel_state.sidePaneWidth = fval;
         s_igfd_panel_state.loaded = true;
     }
@@ -121,7 +146,7 @@ static void IGFD_WriteAllFn(ImGuiContext *, ImGuiSettingsHandler *handler, ImGui
      * Proto persistujeme z cached state @ref s_igfd_panel_state, který
      * se updatuje JEN při zavření dialogu, který sidePane má. */
     float cached_sidepane_w = s_igfd_panel_state.sidePaneWidth;
-    if (cached_sidepane_w < 50.0f) cached_sidepane_w = 350.0f;  /* defenzivní clamp */
+    if (cached_sidepane_w < 50.0f) cached_sidepane_w = igfd_side_pane_default_w();  /* defenzivní clamp */
 
     buf->appendf("[%s][Panels]\n", handler->TypeName);
     buf->appendf("PlacesPaneWidth=%.1f\n", dlg->GetPlacesPaneWidth());
@@ -375,7 +400,17 @@ void imgui_filechooser_settings_init(void)
 
 bool canValidateDialog = true;
 
-// Callback pro pravý panel (custom pane)
+/**
+ * @brief Pravý panel dialogu (custom pane): náhled hlavičky vybraného MZF.
+ *
+ * Existenci a velikost zjišťuje std::filesystem (libstdc++ na Windows bere
+ * úzký řetězec jako UTF-8), soubor otevírá g_fopen() (cesta v UTF-8
+ * nezávisle na locale CRT).
+ *
+ * @param vFilter Nepoužito.
+ * @param vUserDatas Nepoužito.
+ * @param vCantContinue Nepoužito.
+ */
 void MZ_InfoPane(const char *vFilter, IGFD::UserDatas vUserDatas, bool *vCantContinue)
 {
     (void)vFilter;
@@ -418,7 +453,7 @@ void MZ_InfoPane(const char *vFilter, IGFD::UserDatas vUserDatas, bool *vCantCon
             ImGui::SeparatorText("MZF Header");
 
             // Otevřeme soubor
-            FILE *file = fopen(fullPath.c_str(), "rb");
+            FILE *file = g_fopen(fullPath.c_str(), "rb");
             if (!file)
             {
                 fprintf(stderr, "%s(%d): Failed to open file: %s\n", __FILE__, __LINE__, fullPath.c_str());
@@ -451,7 +486,7 @@ void MZ_InfoPane(const char *vFilter, IGFD::UserDatas vUserDatas, bool *vCantCon
 
             if (ImGui::BeginTable("FileInfoTable", 2, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg))
             {
-                ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 50.0f);
+                ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, ui_px(29.0f));
                 ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
 
                 // NAME
@@ -507,8 +542,8 @@ void MZ_InfoPane(const char *vFilter, IGFD::UserDatas vUserDatas, bool *vCantCon
 
 void imgui_file_chooser_window(void)
 {
-    // ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 0.5f, 0.0f, 1.0f)); // Oranžová při hoveru
-    ImGui::SetNextWindowSize(ImVec2(1200, 768), ImGuiCond_FirstUseEver);
+    /* UI vlákno pro imgui_filechooser_new() (záznam okna hostitele jen z něj) */
+    g_atomic_pointer_set(&s_fch_ui_thread, (gpointer)g_thread_self());
 
     /* Paměť adresářů pro všechny IGFD dialogy (i ty z debuggeru). */
     lastdir_frame_update();
@@ -547,54 +582,72 @@ void imgui_file_chooser_window(void)
             ImGui::MarkIniSettingsDirty();
     }
 
-    if (ImGuiFileDialog::Instance()->Display("ChooseFileDlgKey"))
+    /* výchozí velikost 686 x 439 logických px (UI_FILE_DIALOG_W x UI_FILE_DIALOG_H); dialog otevřený z okna
+     * nástroje leží nad tímto oknem (střed, rodič okna systému), jinak na středu hlavního okna jako dřív */
+    if (ui_file_dialog_display_hosted("ChooseFileDlgKey"))
     {
-        baseui_fchooser_t *fch = (baseui_fchooser_t *)ImGuiFileDialog::Instance()->GetUserDatas();
-        if (fch == NULL)
-        {
-            fprintf(stderr, "%s(%d): Invalid filechooser data\n", __FILE__, __LINE__);
-            s_igfd_panel_state.placesPaneWidth = ImGuiFileDialog::Instance()->GetPlacesPaneWidth();
-            s_igfd_panel_state.placesPaneShown = ImGuiFileDialog::Instance()->IsPlacesPaneShown();
-            s_igfd_panel_state.sidePaneWidth = ImGuiFileDialog::Instance()->GetSidePaneWidth();
-            ImGui::MarkIniSettingsDirty();
-            ImGuiFileDialog::Instance()->Close();
-            // ImGui::PopStyleColor(); // Vrácení zpět na původní barvu
-            return;
-        };
+        imgui_filechooser_finish(ImGuiFileDialog::Instance()->IsOk());
+    }
+    // ImGui::PopStyleColor(); // Vrácení zpět na původní barvu
+}
 
-        g_mutex_lock(&fch->mutex);
-
-        if (ImGuiFileDialog::Instance()->IsOk())
-        {
-            std::string filePathName = ImGuiFileDialog::Instance()->GetFilePathName();
-            std::string filePath = ImGuiFileDialog::Instance()->GetCurrentPath();
-            // action
-            fch->selected_filePathName = g_strdup(filePathName.c_str());
-            fch->selected_path = g_strdup(filePath.c_str());
-            fch->state = BASEUI_FCHOOSER_STATE_CLOSED_OK;
-        }
-        else
-        {
-            fch->state = BASEUI_FCHOOSER_STATE_CLOSED_CANCEL;
-        }
-
-        // Aktualizace cache šířek panelů před zavřením
+void imgui_filechooser_finish(bool ok)
+{
+    baseui_fchooser_t *fch = (baseui_fchooser_t *)ImGuiFileDialog::Instance()->GetUserDatas();
+    if (fch == NULL)
+    {
+        fprintf(stderr, "%s(%d): Invalid filechooser data\n", __FILE__, __LINE__);
         s_igfd_panel_state.placesPaneWidth = ImGuiFileDialog::Instance()->GetPlacesPaneWidth();
         s_igfd_panel_state.placesPaneShown = ImGuiFileDialog::Instance()->IsPlacesPaneShown();
         s_igfd_panel_state.sidePaneWidth = ImGuiFileDialog::Instance()->GetSidePaneWidth();
         ImGui::MarkIniSettingsDirty();
-
-        // close
         ImGuiFileDialog::Instance()->Close();
+        return;
+    };
 
-        BaseuiFchooserCb cb = fch->cb;
-        g_cond_signal(&fch->cond);
-        g_mutex_unlock(&fch->mutex);
+    g_mutex_lock(&fch->mutex);
 
-        if (cb)
-            cb(fch);
+    if (ok)
+    {
+        std::string filePathName = ImGuiFileDialog::Instance()->GetFilePathName();
+        std::string filePath = ImGuiFileDialog::Instance()->GetCurrentPath();
+        if (fch->type == BASEUI_FCHOOSER_TYPE_OPEN_FILES)
+        {
+            /* výběr v pořadí, v jakém soubory přibyly; pole jména (jen pro čtení) při více souborech
+             * nese "N files Selected", proto se jedna cesta bere z výběru, jen bez výběru z pole */
+            std::vector<std::string> sel = ImGuiFileDialog::Instance()->GetSelectionOrdered();
+            if (sel.empty())
+                sel.push_back(filePathName);
+            fch->selected_paths = g_new0(char *, sel.size() + 1);
+            for (size_t i = 0; i < sel.size(); i++)
+                fch->selected_paths[i] = g_strdup(sel[i].c_str());
+            filePathName = sel[0];
+        };
+        // action
+        fch->selected_filePathName = g_strdup(filePathName.c_str());
+        fch->selected_path = g_strdup(filePath.c_str());
+        fch->state = BASEUI_FCHOOSER_STATE_CLOSED_OK;
     }
-    // ImGui::PopStyleColor(); // Vrácení zpět na původní barvu
+    else
+    {
+        fch->state = BASEUI_FCHOOSER_STATE_CLOSED_CANCEL;
+    }
+
+    // Aktualizace cache šířek panelů před zavřením
+    s_igfd_panel_state.placesPaneWidth = ImGuiFileDialog::Instance()->GetPlacesPaneWidth();
+    s_igfd_panel_state.placesPaneShown = ImGuiFileDialog::Instance()->IsPlacesPaneShown();
+    s_igfd_panel_state.sidePaneWidth = ImGuiFileDialog::Instance()->GetSidePaneWidth();
+    ImGui::MarkIniSettingsDirty();
+
+    // close
+    ImGuiFileDialog::Instance()->Close();
+
+    BaseuiFchooserCb cb = fch->cb;
+    g_cond_signal(&fch->cond);
+    g_mutex_unlock(&fch->mutex);
+
+    if (cb)
+        cb(fch);
 }
 
 void imgui_filechooser_new(baseui_fchooser_t *fch)
@@ -606,6 +659,7 @@ void imgui_filechooser_new(baseui_fchooser_t *fch)
 
     fch->selected_filePathName = NULL;
     fch->selected_path = NULL;
+    fch->selected_paths = NULL;
 
     // Pokud jiz exisuje bezici dialog, tak vratime error
     if (ImGuiFileDialog::Instance()->IsOpened("ChooseFileDlgKey"))
@@ -646,11 +700,13 @@ void imgui_filechooser_new(baseui_fchooser_t *fch)
     };
     imgui_filechooser_prepare_config(fch->category, config);
 
-    config.countSelectionMax = 1;
+    /* více souborů jen v dialogu, který si je vyžádal (baseui_filechooser_open_files()); ostatní dialogy jeden soubor */
+    config.countSelectionMax = (fch->type == BASEUI_FCHOOSER_TYPE_OPEN_FILES) ? 0 : 1;
     config.flags = ImGuiFileDialogFlags_Modal | ImGuiFileDialogFlags_DontShowHiddenFiles | ImGuiFileDialogFlags_ShowDevicesButton | ImGuiFileDialogFlags_CaseInsensitiveExtentionFiltering;
     switch (fch->type)
     {
     case BASEUI_FCHOOSER_TYPE_OPEN_FILE:
+    case BASEUI_FCHOOSER_TYPE_OPEN_FILES:
         config.flags |= ImGuiFileDialogFlags_ReadOnlyFileNameField;
         use_filter = (fch->filter != NULL) ? fch->filter : default_filter;
         break;
@@ -670,7 +726,7 @@ void imgui_filechooser_new(baseui_fchooser_t *fch)
 
     // Použití custom panelu pro .mzf soubory
     config.sidePane = std::bind(&MZ_InfoPane, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3);
-    config.sidePaneWidth = s_igfd_panel_state.sidePaneWidth;
+    config.sidePaneWidth = (s_igfd_panel_state.sidePaneWidth >= 50.0f) ? s_igfd_panel_state.sidePaneWidth : igfd_side_pane_default_w();
     config.userDatas = fch;
 
     ImVec4 mzfColor = ImVec4(0.0f, 1.0f, 1.0f, 0.9f);
@@ -689,6 +745,11 @@ void imgui_filechooser_new(baseui_fchooser_t *fch)
 
     // const char *filters = ".*, .mzf";
     const char *filters = use_filter;
+    /* okno nástroje, jehož kód o dialog žádá (tlačítko, položka nabídky okna): dialog se otevře nad ním
+     * (ui_file_dialog_display_hosted()). Jen z UI vlákna: emulátorové vlákno (emulace žádá soubor) stav ImGui
+     * číst nesmí a hostitele nemá. */
+    if (g_atomic_pointer_get(&s_fch_ui_thread) == (gpointer)g_thread_self())
+        ui_dialog_host_capture();
     ImGuiFileDialog::Instance()->OpenDialog("ChooseFileDlgKey", use_title, filters, config);
 
     g_cond_signal(&fch->cond);

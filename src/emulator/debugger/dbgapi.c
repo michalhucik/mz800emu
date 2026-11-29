@@ -6756,6 +6756,8 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             st_DBGAPI_MEDIA_PARAM *p =
                 (st_DBGAPI_MEDIA_PARAM *) rq->data_ptr;
             if ( p ) p->out_warning[ 0 ] = '\0';
+            /* dočasný soubor zůstává volajícímu, dokud ho nepřevezme slot */
+            if ( p ) p->out_temp_taken = 0;
             if ( !p || !p->filepath || p->filepath[0] == '\0' )
             {
                 if ( p ) p->out_result = -1;
@@ -6790,7 +6792,12 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     st_FDC *fdc = NULL;
                     unsigned drive = 0;
                     dbgapi_media_slot_to_fdc ( p->slot, &fdc, &drive );
-                    fdc_mount_dskfile ( fdc, drive, (char *) p->filepath );
+                    /* keep_cfg (bytes_b64, dočasný soubor): cesta v INI se
+                     * nemění ani při neúspěchu */
+                    if ( p->keep_cfg )
+                        fdc_mount_dskfile_keep_cfg ( fdc, drive, (char *) p->filepath );
+                    else
+                        fdc_mount_dskfile ( fdc, drive, (char *) p->filepath );
                     rc = FDC_TEST_DRIVE_ID_MOUNTED ( fdc, drive ) ? 0 : -3;
                     /* tentýž soubor už drží jiná mechanika: obraz je vložený
                      * s ochranou proti zápisu (fdc.h), klient to dostane v out_warning */
@@ -6829,15 +6836,27 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                         rc = -12;
                         break;
                     };
-                    if ( !QDISK_TEST_CONNECTED || !QDISK_TEST_TYPE_IMAGE )
+                    if ( p->keep_cfg )
                     {
-                        qdisk_apply_connection ( QDISK_REQ_MZ1F11 );
-                        p->out_qd_switched = 1;
+                        /* bytes_b64 (dočasný soubor): cesta ani ochrana
+                         * se do INI nezapíší (ani přepnutím ze zavaděče
+                         * Unicard), ochrana platí jen pro obraz */
+                        int switched = 0;
+                        rc = qdisk_mount_image_keep_cfg ( p->filepath, p->read_only ? 1 : 0, &switched );
+                        p->out_qd_switched = (uint8_t) switched;
+                    }
+                    else
+                    {
+                        if ( !QDISK_TEST_CONNECTED || !QDISK_TEST_TYPE_IMAGE )
+                        {
+                            qdisk_apply_connection ( QDISK_REQ_MZ1F11 );
+                            p->out_qd_switched = 1;
+                        };
+                        /* Ochrana jako přepínač v menu (uloží se do INI);
+                         * otevření obrazu ji z INI převezme. */
+                        qdisk_set_write_protected ( p->read_only ? 1 : 0 );
+                        rc = qdisk_mount_path ( p->filepath, 0 );
                     };
-                    /* Ochrana jako přepínač v menu (uloží se do INI);
-                     * otevření obrazu ji z INI převezme. */
-                    qdisk_set_write_protected ( p->read_only ? 1 : 0 );
-                    rc = qdisk_mount_path ( p->filepath, 0 );
                     if ( rc == 0 && g_qdisk.filename[ 0 ] == '\0' ) rc = -3;
                     break;
                 };
@@ -6849,9 +6868,28 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
 #if CFG_HWEXT_HAVE_IDE8
                 case DBGAPI_MEDIA_SLOT_IDE8:
                 {
-                    rc = ide8_drive_open_image ( &g_ide8.drive[ 0 ],
-                                                  (char *) p->filepath );
-                    /* ide8 vrací 0 = OK. */
+                    /* Jako výběr obrazu v GUI: cesta se uloží do INI
+                     * (hdd0_filepath), příští start obraz otevře znovu
+                     * (jako disketa, fdc_mount_dskfile()). keep_cfg
+                     * (bytes_b64, dočasný soubor): jen otevřít, hdd0_filepath
+                     * zůstane (jako 2.0.7). Dočasný soubor volajícího
+                     * (filepath_is_temp) IDE8 převezme: drží ho otevřený
+                     * a smaže ho při vysunutí, vložení jiného obrazu,
+                     * odpojení disku a ukončení (ide8_drive_close_image());
+                     * volající ho pak nemaže (out_temp_taken). ide8 vrací
+                     * 0 = OK. */
+                    if ( p->keep_cfg && p->filepath_is_temp )
+                    {
+                        rc = ide8_drive_open_temp_image ( &g_ide8.drive[ 0 ],
+                                                          p->filepath );
+                        if ( rc == 0 ) p->out_temp_taken = 1;
+                    }
+                    else if ( p->keep_cfg )
+                        rc = ide8_drive_open_image ( &g_ide8.drive[ 0 ],
+                                                     (char *) p->filepath );
+                    else
+                        rc = ide8_drive_insert_image ( &g_ide8.drive[ 0 ],
+                                                        p->filepath );
                     break;
                 };
 #else
@@ -7033,7 +7071,10 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 IDE8_TEST_MASTER_CONNECTED ? 1 : 0;
             p->slots[ idx ].read_only = 0;
             {
-                const char *fn = ide8_drive_get_filepath ( 0 );
+                /* Otevřený obraz (při přehrávání záznamu vstupů dočasná
+                 * kopie, ne cesta z INI); bez obrazu jako dřív cesta z INI. */
+                const char *fn = ide8_drive_get_image_path ( 0 );
+                if ( !fn ) fn = ide8_drive_get_filepath ( 0 );
                 if ( fn && fn[ 0 ] )
                 {
                     strncpy ( p->slots[ idx ].filepath, fn,
@@ -7172,9 +7213,10 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
              * zobrazení (int čtený UI vláknem každý snímek), meze PC
              * trasování (emu vlákno), automatické ukončení nahrávání
              * kazety CMT/rec_autostop_s (unsigned g_cmt.rec_autostop_s,
-             * čte ho emu vlákno na konci snímku). CMTHACK/direct_save má
-             * vlastní větev níže (jako zásah menu: jen ve STOP, ne při
-             * záznamu vstupů, pod device_state_lock()). */
+             * čte ho emu vlákno na konci snímku). CMT/dir_order (KEYWORD,
+             * jinak obecná větev KEYWORD odmítá) a CMTHACK/direct_save mají
+             * vlastní větev níže; CMTHACK/direct_save jako zásah menu (jen
+             * ve STOP, ne při záznamu vstupů, pod device_state_lock()). */
             st_DBGAPI_SETTINGS_PARAM *p =
                 (st_DBGAPI_SETTINGS_PARAM *) rq->data_ptr;
             if ( !p || !p->module || !p->element || !p->new_value )
@@ -7261,6 +7303,30 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 };
                 cmthack_direct_save_set ( (unsigned) bv );
                 if ( taken ) device_state_unlock ( );
+                p->out_result = 0;
+                rq->success = true;
+                break;
+            };
+            /* [CMT] dir_order (KEYWORD name | time): pořadí souborů z adresáře
+             * pro --cmt <adresář>. Předchozí = volba v použití (menu mění jen
+             * g_cmt.dir_order, prvek až při uložení INI); nastaví se volba
+             * i prvek, aby settings_get a INI viděly totéž; jiné slovo = -4. */
+            if ( !strcmp ( p->module, "CMT" ) && !strcmp ( p->element, "dir_order" ) )
+            {
+                char *kw = cfgelement_get_keyword_by_int ( elm, g_cmt.dir_order );
+                p->out_value = g_strdup ( kw ? kw : "" );
+                p->out_type  = DBGAPI_SETTINGS_TYPE_KEYWORD;
+                int order;
+                if ( !strcmp ( p->new_value, "name" ) ) order = CMT_DIR_ORDER_NAME;
+                else if ( !strcmp ( p->new_value, "time" ) ) order = CMT_DIR_ORDER_TIME;
+                else
+                {
+                    p->out_result = -4;
+                    rq->success = false;
+                    break;
+                };
+                cmt_dir_order_set ( order );
+                cfgelement_set_keyword_value ( elm, order );
                 p->out_result = 0;
                 rq->success = true;
                 break;

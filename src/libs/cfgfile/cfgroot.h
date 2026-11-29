@@ -95,9 +95,44 @@ extern "C" {
 
     /**
      * @brief Ulozi aktualni hodnoty vsech elementu do INI souboru
-     * @param r Ukazatel na root
+     *
+     * Zapisuje do dočasného souboru "<INI>.tmp-XXXXXX" ve stejném adresáři
+     * a po úspěšném zápisu a zavření ho přejmenuje na cíl (nahradí ho).
+     * Při chybě zápisu zůstane původní INI beze změny a dočasný soubor se
+     * smaže; kde dočasný soubor nejde vytvořit nebo přejmenovat (a u cíle,
+     * který je symbolický odkaz), zapíše INI přímo do cíle jako dřív.
+     * Podrobnosti v cfgroot.c.
+     *
+     * @param r Ukazatel na root (r->filename v UTF-8)
+     * @pre Volá jen jedno vlákno naráz.
+     * @post r->ini_fp == NULL.
      */
     extern void cfgroot_save ( st_CFGROOT *r );
+
+    /**
+     * @brief Testovací háček cfgroot_save(), volaný po zápisu každého modulu.
+     *
+     * @param r Ukládaný root.
+     * @param module_index Index právě zapsaného modulu (0 až modules_count - 1).
+     * @param data Data z cfgroot_set_save_hook().
+     * @return 0 = pokračovat; nenulová hodnota = zápis přerušit jako při chybě
+     *         zápisu (cfgroot_save() pak nechá původní INI). Háček smí také
+     *         ze zápisu vyskočit (longjmp) a tak napodobit konec procesu
+     *         uprostřed zápisu; soubor r->ini_fp pak zůstane otevřený.
+     */
+    typedef int ( *cfgroot_save_hook_t ) ( st_CFGROOT *r, int module_index, void *data );
+
+    /**
+     * @brief Nastaví nebo zruší testovací háček ukládání (jen pro testy).
+     *
+     * Háček je globální pro všechny rooty; běžný program ho nenastavuje
+     * (výchozí NULL = žádný háček).
+     *
+     * @param hook Háček, nebo NULL (zrušit).
+     * @param data Data předaná háčku.
+     * @pre Nevolat souběžně s cfgroot_save().
+     */
+    extern void cfgroot_set_save_hook ( cfgroot_save_hook_t hook, void *data );
 
 
 #ifdef __cplusplus

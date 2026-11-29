@@ -45,44 +45,147 @@ Panel slouží debuggeru k:
 
 ## Architektura
 
-Tab system uvnitř panelu (Overview default, History tab pro chronologii):
+Okno se otevírá a zavírá zkratkou Alt+I. Výchozí velikost okna je
+980 x 580, nejmenší 760 x 360.
+
+Rozvržení shora dolů:
+
+1. Nabídková lišta **View**.
+2. Záložky **Overview** (default) a **History** (chronologie).
+3. Jedna řada nástrojů (lišta) zvolené záložky.
+4. Tělo záložky.
+5. Stavový řádek.
 
 ```
-+-- I/O Ports ---------------------------------------------+
-| [Overview] [History]                                     |
-+----------------------------------------------------------+
-| Sticky header:                                           |
-|   Filter:[___] [Clear]   (visible/total)                 |
-|   [v] Track | [Reset Activity] | Capacity:[10000v]       |
-|   [v] Auto-follow | [Latest] | [Clear history]           |
-+----------------------------------------------------------+
-| Section: GDG                                  [v]        |
-|   Addr   | Name             | Hex | Bin    | R/W | Rec | Activ |
-|   0xCC   | GDG - WF (W)     | ??  | --     | W   |  v  |   0/s |
-|   0xCD   | GDG - RF (W)     | ??  | --     | W   |  v  |   0/s |
-|   0xCE   | GDG - DMD (W)    | 0E  | 000... | W   |  v  |   2/s |
-|   0xCE   | GDG - Status (R) | 80  | 100... | R   |  v  |   1/s |
-|   ...                                                    |
-| Section: 8255 PPI                              [v]       |
-|   ...                                                    |
-+----------------------------------------------------------+
++-- I/O Ports ----------------------------------------------------------------+
+| View                                                                        |
+| [Overview] [History]                                                        |
+| [Filter by name, address or direction  99 / 99] [Track]    [Reset Activity] |
++----------------+------------------------------------------------------------+
+| DEVICE         | ADDRESS  | NAME             | VALUE | BITS     | R/W | ACTIVITY | REC |
+| All         99 | GDG video  12                                              |
+| GDG video   12 | > 0xCC   | GDG - WF (W)     | 0x01  | 00000001 | W   |    0/s | [x] |
+| 8255 PPI     4 | > 0xCD   | GDG - RF (W)     | 0x01  | 00000001 | W   |    0/s | [x] |
+| 8253 CTC     4 | > 0xCE   | GDG - DMD (W)    | 0x08  | 00001000 | W   |    0/s | [x] |
+| FDC (stand.) 8 | > 0xCE   | GDG - Status (R) | 0x21  | 00100001 | R   |   50/s | [x] |
+| ...            | ...                                                        |
++----------------+------------------------------------------------------------+
+| Tracking                                History: 282 events, capacity 10000 |
++-----------------------------------------------------------------------------+
 ```
 
-Sticky header podle Variables panel vzoru: žádné `(?)` markery, tooltipy
-přes hover. Tlačítka jsou inline (méně kliků oproti modal dialogu).
+### Nabídka View
 
-Hex sloupec zobrazí aktuální hodnotu portu. Pokud port nemá readable
-mirror a ještě nezachytil žádný IORQ event, zobrazí `??` s tooltipem
-"No data captured". Pokud hodnota pochází z cache a je starší než
-500 frames (~10 s při 50 Hz), je zobrazena dimmed (TextDisabled)
-s tooltipem "Last cached value N frames ago".
+| Položka | Co dělá |
+|---------|---------|
+| **History Capacity** | Podnabídka **1000**, **5000**, **10000**, **25000**, **50000**; současná kapacita je zatržená - viz [History ring buffer](#history-ring-buffer) |
+| **Heat Thresholds...** | Otevře dialog **Heat Thresholds** s prahy barvení aktivity - viz [Activity tracking](#activity-tracking) |
+| **Reset Activity** | Vynuluje čítače aktivity všech portů (totéž tlačítko je v liště záložky Overview) |
+
+### Lišta záložky Overview
+
+Zleva:
+
+- **Pole filtru** s ikonou lupy a zástupným textem "Filter by name,
+  address or direction". Uvnitř pole vpravo je počet "zobrazeno /
+  celkem" a křížek pro smazání textu. Filtr je podřetězec bez ohledu na
+  velikost písmen; hledá se ve jméně portu, v adrese (hex, čtyři i dvě
+  číslice) a ve směru (R, W, R/W).
+- Přepínací tlačítko **Track** - zapíná a vypíná sledování (čítače
+  aktivity a zápis do historie). Zapnuté má akcentní linku dole. Totéž
+  tlačítko je v liště záložky History.
+- Vpravo **Reset Activity** - vynuluje čítače aktivity všech portů.
+
+### Seznam Device
+
+Vlevo v těle záložky je seznam **Device**: řádek **All** a pod ním
+zařízení v tomto pořadí: GDG video, 8255 PPI, 8253 CTC, FDC (standard),
+FDC1 (secondary), Memory banking, Memory expansion (MemExt), PSG sound,
+PSG (stereo SN76489 x2), Joystick, Z80 PIO, MZ-700 mem-mapped IO (na
+MZ-700 "Mem-mapped IO"), CMT loader hack, Unicard (SD/FAT storage),
+Ramdisk (Pezik / Std), IDE8 (8-bit ATA), QDISK (Z80 SIO), Expansion
+devices.
+
+- V seznamu jsou jen zařízení, která mají na dané sestavě aspoň jeden
+  port.
+- U každého řádku je vpravo počet portů, které prošly filtrem.
+- Když je ve filtru text, seznam ukazuje jen zařízení, která mají aspoň
+  jeden port vyhovující filtru. Vybrané zařízení v seznamu zůstává, i
+  když filtru nevyhovuje žádný jeho port (s počtem 0).
+- Klik zařízení vybere a tabulka vpravo ukáže jen jeho porty. **All**
+  ukáže porty všech zařízení; porty pak dělí řádky s názvem zařízení
+  a počtem jeho portů.
+- Výběr platí do konce běhu programu (do konfigurace se neukládá). Když
+  vybrané zařízení ze sestavy zmizí (například odpojením řadiče),
+  vybere se **All**.
+
+### Tabulka portů
+
+Sloupce: **Address**, **Name**, **Value**, **Bits**, **R/W**,
+**Activity**, **Rec**. Záhlaví zůstává při posuvu nahoře.
+
+| Sloupec | Význam |
+|---------|--------|
+| Address | `0xCE`; u rodiny 0xCF<RR> a u MMIO čtyři číslice (`0xCF06`, `0xE008`). Port s rozpisem bitů má před adresou šipku; klik na buňku rozpis rozbalí a sbalí. Pravý klik otevře kontextovou nabídku |
+| Name | Jméno portu z katalogu |
+| Value | Aktuální hodnota portu (`0x08`) |
+| Bits | Hodnota po bitech: osm buněk, bit 7 vlevo, buňka s jedničkou je vyplněná |
+| R/W | Směr: `R`, `W` nebo `R/W` |
+| Activity | Počet přístupů za sekundu (`N/s`); při vypnutém sledování `--` |
+| Rec | Zaškrtávátko zápisu přístupů na port do historie |
+
+**Value sloupec:** Pokud port nemá readable mirror a ještě nezachytil
+žádný IORQ event, zobrazí `??` s tooltipem "No data captured" a sloupec
+Bits ukáže `--------`. Pokud hodnota pochází z cache, má tooltip "Last
+cached value N frames ago"; je-li starší než 500 frames (~10 s při
+50 Hz), je zobrazena zašedle.
+
+**Zvýraznění změny:** Když se hodnota portu změní, jsou Value a buňky
+změněných bitů půl sekundy jantarové. Zvýrazní se jen změna hodnoty,
+která se předtím aspoň půl sekundy neměnila; po otevření okna se půl
+sekundy počítá od té chvíle.
+
+**Barvení řádku podle aktivity:** Port s aktivitou od prahu "Green text
+from" má zelený text řádku, od prahu "Red background from" navíc
+červený podklad - viz [Activity tracking](#activity-tracking).
+
+**Kontextová nabídka buňky Address** (pravý klik):
+
+- **Add IORQ R BP**, **Add IORQ W BP** - u MMIO entries **Add MEM R
+  BP**, **Add MEM W BP**.
+- **Reset activity counter** - vynuluje čítač aktivity tohoto portu.
+- **Show in History tab** - přepne na záložku History a nastaví její
+  filtr na port (přepíše dosavadní filtr): `port:XX`, u rodiny
+  0xCF<RR> `port16:XXXX` se sběrnicovou adresou, u MMIO `addr:XXXX`.
+- **Show in Memory Map** - jen u portů mapování paměti, viz
+  [Cross-window navigation](#cross-window-navigation).
+
+**Rozpis bitů:** Rozbalený port má pod sebou řádky ve dvou sloupcích:
+vlevo značka bitu neproporcionálním písmem (`bit 3 [1]`, u vícebitového
+pole `bits 1..0 [10] = 2 (0x2)`), vpravo význam (jméno a popis
+z katalogu; bit bez jména se vypisuje jen popisem). Port s dekodérem
+hodnoty má navíc řádek `decoded` se slovním popisem hodnoty; port,
+který má jen dekodér hodnoty, ukáže jen tento řádek. Značka pole, jehož
+bity se právě změnily, je jantarová.
 
 **Rec sloupec:** Per-port checkbox v Overview slouží jako selective
 recording mask - odškrtnutí potlačí zápis IORQ na ten port do History
 ring bufferu. Mask má rozsah 256 (low byte IORQ). Default je vše
 recordováno. Použití: zaznamenat jen události, které sledujeme (jeden
 konkrétní port, zbytek vypnutý) bez záplavy high-frequency portů
-(klávesnice, status polling).
+(klávesnice, status polling). U MMIO entries je checkbox zakázaný -
+MMIO eventy se zaznamenávají vždy.
+
+**Filtr bez shody:** Když filtr skryje všechny porty, tabulka ukáže
+"No ports match the filter." (u vybraného zařízení "No ports of this
+device match the filter.") a tlačítko **Clear Filter**, které filtr
+smaže.
+
+### Stavový řádek
+
+Vlevo stav sledování: "Tracking" (zeleně) nebo "Not tracking"
+(jantarově); na záložce History při chybě filtru místo toho
+"Filter error: ..." (červeně). Vpravo "History: N events, capacity M".
 
 ## Naming konvence
 
@@ -145,7 +248,7 @@ Panel kombinuje tři informační zdroje:
      s tooltipem.
    - **Last-write cache pattern** (write-only sequencer registry): pro
      Control Word PPI/CTC/PIO není možný non-destructive read z chipu,
-     ale debugger drží cache zachycující poslední CPU write. Hex sloupec
+     ale debugger drží cache zachycující poslední CPU write. Sloupec Value
      v Overview tak ukazuje aktuální obsah Control Word i pro tyto
      registry.
 
@@ -182,7 +285,7 @@ Sub-registry (všechny W-only):
 | 0xCF07 | 07 | CKSW (Superimpose enable, bit 7) |
 
 **UI zobrazení:**
-- Sloupec "Addr" zobrazí MZ notaci `0xCF01`..`0xCF07`.
+- Sloupec "Address" zobrazí MZ notaci `0xCF01`..`0xCF07`.
 - Tooltip popisuje sběrnicovou adresu `0xRRCF`.
 - Read mirror je k dispozici pro SOF0/SOF1, SW, SSA, SEA a BCOL. Pro
   CKSW mirror neexistuje; aktuální stav signálu CKSW lze číst v 0xCE
@@ -226,9 +329,9 @@ HW karta pod Sharp bankingem).
 
 ## Cross-window navigation
 
-Banking entries 0xE0-0xE6 + MemExt 0xE7 mají v Overview row right-click
-menu položku **"Show in Memory Map"**, která otevře a zafokusuje Memory
-Map debug okno.
+Banking entries 0xE0-0xE6 + MemExt 0xE7 mají v kontextové nabídce buňky
+Address (pravý klik v tabulce Overview) položku **"Show in Memory
+Map"**, která otevře a zafokusuje Memory Map debug okno.
 
 Důvod: MemExt 0xE7 per-port mirror v Overview nedává smysl (16-byte
 multi-page state); Memory Map okno už plně zobrazuje MemExt sloupec
@@ -237,6 +340,11 @@ Sharp banking porty.
 
 Viz [memory-map.md](memory-map.md) pro detaily Memory Map okna.
 
+V opačném směru otevírají okno I/O Ports na konkrétním portu okna Bus
+Map (**Show in I/O Ports**) a Events (**Show port in Overview**): okno
+se vynese do popředí, přepne na záložku Overview, vybere v seznamu
+Device zařízení portu a posune tabulku na jeho řádek.
+
 ## Activity tracking
 
 Per port (full 16-bit IORQ adresa) sliding window:
@@ -244,20 +352,29 @@ Per port (full 16-bit IORQ adresa) sliding window:
 - **Bucket array:** 60 bucketů, 1 bucket = 1 emulační frame (~20 ms při 50 Hz).
 - **Window size:** posledních 50 bucketů ~ 1 s.
 - **Advance:** posun bucketů probíhá na konci každého frame.
-- **Reset:** "Reset Activity" v sticky header (všechny porty) nebo
-  per-port přes right-click context menu.
+- **Reset:** **Reset Activity** v liště záložky Overview nebo v nabídce
+  **View** (všechny porty), nebo per-port položkou **Reset activity
+  counter** v kontextové nabídce buňky Address.
 
-UI sloupec "Activity" zobrazí `<N> hits/s` plus barvení řádku per heat
-map prahy. Dva prahy jsou configurable přes cfg klíče v sekci
-`[IO_PORTS_PANEL]`:
+Sledování se zapíná a vypíná přepínacím tlačítkem **Track** v liště
+obou záložek; stavový řádek ukazuje "Tracking" nebo "Not tracking".
+
+UI sloupec **Activity** zobrazí `N/s` (při vypnutém sledování `--`)
+plus barvení řádku per heat map prahy: od prvního prahu má řádek portu
+zelený text, od druhého navíc červený podklad. Při vypnutém sledování
+se řádky nebarví. Dva prahy jsou
+configurable přes cfg klíče v sekci `[IO_PORTS_PANEL]`:
 
 | Cfg klíč | Default | Smysl |
 |----------|---------|-------|
 | `heat_text_active` | 1 | hits/s práh pro zelený text aktivního řádku (= "port není mrtvý") |
 | `heat_bg_hot` | 10000 | hits/s práh pro červený bg tint bottleneck řádku (= "hot port, podívat se") |
 
-UI: inline **Heat...** popup v toolbaru (2x `InputInt` + Reset to defaults),
-clamp do rozsahu povolených cfg hodnot.
+UI: dialog **Heat Thresholds** (nabídka **View > Heat Thresholds...**)
+s řádkem "Heat coloring thresholds (hits/s):", poli **Green text from**
+(1 až 1000000) a **Red background from** (1 až 10000000) a tlačítky
+**Reset to defaults** a **Close**. Hodnoty platí hned; Enter i Esc
+dialog zavřou.
 
 **Counters per směr:** Activity je rozdělená na IN counter a OUT counter.
 Pro port jako 0xF0 (W = GDG Palette, R = JOY0) ukazuje Overview aktivitu
@@ -275,9 +392,14 @@ Per IORQ + MMIO event záznam obsahuje: frame, scanline, pixel column,
 CPU cycle, PC, port (resp. MMIO adresu), value, flagy (READ / MEMORY).
 Velikost záznamu je 20 bajtů.
 
-**Capacity:** default 10000 events (~200 KB). Sticky header `Capacity:`
-dropdown nabízí hodnoty 1000 / 5000 / 10000 / 25000 / 50000. Změna
-realokuje buffer a resetuje historii.
+**Capacity:** default 10000 events (~200 KB). Nabídka **View > History
+Capacity** nabízí hodnoty 1000 / 5000 / 10000 / 25000 / 50000 (současná
+je zatržená). Změna realokuje buffer a resetuje historii; nad
+neprázdnou historií se okno nejdřív zeptá ("Change History Capacity?" /
+"Change the history capacity to N events? The M recorded events will be
+discarded.", tlačítka **Cancel** a **Change**). Počet zaznamenaných
+událostí a kapacitu ukazuje stavový řádek vpravo ("History: N events,
+capacity M").
 
 **Ring layout:**
 - `head` - next write index (modulo capacity).
@@ -292,49 +414,62 @@ realokuje buffer a resetuje historii.
 **Layout:**
 
 ```
-+-- I/O Ports (History tab) ------------------------------+
-| [Filter...] [Clear] (visible/total) | [Latest]         |
-| [Auto-follow] | [Clear history]                        |
-| Filter error: <msg>                       (červeně,     |
-|                                            jen při parse|
-|                                            fail)        |
-+----------------------------------------------------------+
-| Frame | Scanline | px | CPU Cycle | PC | Type | Port | Addr | Value | Description |
-|-------|----------|----|-----------|----|------|------|------|-------|-------------|
-| 1234  |   128    | 42 | 4567890   | 0x4042 | OUT | 0xCE | -   | 0x02 | GDG DMD: 320x200x16 |
-| 1234  |   130    | 50 | 4567920   | 0x4055 | OUT | 0xCF06 | - | 0x05 | GDG BCOL = 5 |
-| 1235  |    50    | 30 | 4571200   | 0x40A0 | MR  | -    | 0xE001 | 0xC2 | MMIO PPI Port B read |
-+----------------------------------------------------------+
-| Selected event:                                          |
-|   Frame: 1235, Scanline: 50, PC: 0x40A0                  |
-|   Port: 0xCE (GDG - Status (R)), Type: IN, Value: 0x80   |
-+----------------------------------------------------------+
++-- I/O Ports (History tab) ---------------------------------------------------+
+| [Y port:CE pc:4042 (! for negate)  282 / 282  x] (?) [Track]  [Follow] [Clear] |
++------------------------------------------------------------------------------+
+| FRAME | LINE | PX | CPU CYCLE | PC     | TYPE   | PORT   | ADDRESS | VALUE | DESCRIPTION |
+| 1234  | 128  | 42 | 4567890   | 0x4042 | -> OUT | 0xCE   | -       | 0x02  | GDG DMD: 320x200x16 |
+| 1234  | 130  | 50 | 4567920   | 0x4055 | -> OUT | 0xCF06 | -       | 0x05  | GDG BCOL = 5 |
+| 1235  |  50  | 30 | 4571200   | 0x40A0 | <- MR  | -      | 0xE001  | 0xC2  | MMIO PPI Port B read |
++================================ tažná lišta =================================+
+| Frame      1235                     PC       [0x40A0]                        |
+| Line       50                       Type     MR                              |
+| Px         30                       Address  0xE001                          |
+| CPU Cycle  4571200                  Value    0xC2                            |
+| Description  MMIO PPI Port B read                                            |
++------------------------------------------------------------------------------+
+| Tracking                                 History: 282 events, capacity 10000 |
++------------------------------------------------------------------------------+
 ```
+
+**Lišta** (zleva):
+
+- **Pole filtru** s ikonou trychtýře a zástupným textem
+  `port:CE pc:4042 (! for negate)`. Uvnitř pole vpravo je počet
+  "zobrazeno / celkem" a křížek pro smazání textu. Syntax viz
+  [Filter syntax](#filter-syntax); při chybě syntaxe má pole červený
+  rámeček - viz [Parse error](#parse-error).
+- **Ikona otazníku** - klik otevře nápovědu syntaxe filtru.
+- Přepínací tlačítko **Track** - stejné jako v liště záložky Overview.
+- Vpravo přepínač **Follow** a tlačítko **Clear** - viz níže.
 
 **Sloupce tabulky:**
 
 | Sloupec | Význam |
 |---------|--------|
 | Frame | Číslo emulačního frame v okamžiku záznamu |
-| Scanline | Beam row 0..311 v okamžiku záznamu |
-| px | Pixel column ve scanline |
+| Line | Beam row 0..311 v okamžiku záznamu |
+| Px | Pixel column ve scanline |
 | CPU Cycle | Kumulativní T-state cycle CPU |
-| PC | Adresa instrukce (klikatelná - viz níže) |
-| Type | `IN` / `OUT` (IORQ) nebo `MR` / `MW` (MMIO) - 4-color row tinting |
+| PC | Adresa instrukce |
+| Type | Šipka směru (čtení doleva, zápis doprava) a text `IN` / `OUT` (IORQ) nebo `MR` / `MW` (MMIO) |
 | Port | IORQ MZ notace (`0xCE`, `0xCF06`); MMIO event = `-` |
-| Addr | MMIO addr (`0xE001`); IORQ event = `-` |
+| Address | MMIO addr (`0xE001`); IORQ event = `-` |
 | Value | `0x%02X` |
 | Description | Smart decode per port + fallback na catalog name |
 
-**Řádkové barvy (4-color tinting):**
+Záhlaví zůstává při posuvu nahoře. Šířky sloupců se ukládají.
 
-- IN  = light green text  - IORQ read
-- OUT = light orange text - IORQ write
-- MR  = light cyan text   - MMIO read
-- MW  = light yellow text - MMIO write
+**Řádkové barvy:**
+
+- IN  = zelený text   - IORQ read
+- OUT = jantarový text - IORQ write
+- MR  = modrý text    - MMIO read
+- MW  = červený text  - MMIO write
 
 Aplikuje se na celý řádek (všech 10 sloupců). Barva je určená podle
-kombinace flagů (READ, MEMORY).
+kombinace flagů (READ, MEMORY). Typ nese i text a šipka ve sloupci
+Type, barva je jen pomůcka.
 
 **Description column:**
 
@@ -356,13 +491,51 @@ Příklady MMIO:
 - MW 0xE008 0x0E -> "MMIO CTC0 GATE0 = 0 (audio gate)"
 - MR 0xE004 -> "MMIO CTC counter 0 (audio)"
 
-Headery tabulky jsou anglicky natvrdo (= konzistence s ostatními
-debugger panely).
+**Výběr řádku a panel detailu:**
 
-**Klikatelné PC v Selected Event panelu:**
+Click řádku v tabulce:
 
-`PC: 0xXXXX` v prvním řádku detail panelu je vykreslené jako tlačítko.
-Akce:
+1. Označí řádek visually.
+2. Zobrazí detail události v panelu pod tabulkou.
+3. Vypne **Follow** (= chce inspect, vybraný řádek neodjede).
+
+Výběr se drží události, ne pořadí v historii: po zaplnění historie
+zůstává zvýraznění i detail na téže události a výběr zanikne, až když
+událost z historie vypadne.
+
+Panel detailu ukazuje vlevo **Frame**, **Line**, **Px** a **CPU
+Cycle**, vpravo **PC** (tlačítko), **Type**, **Port** (u MMIO eventu
+**Address**) a **Value**, pod tím **Description**.
+
+Panel detailu pro IORQ event:
+
+```
+Frame      130135                     PC     [0x2BCF]
+Line       106                        Type   IN
+Px         42                         Port   0xCE
+CPU Cycle  4567890                    Value  0x70
+Description  GDG Status (VBLN/HBLN/VSY/HSY)
+```
+
+Panel detailu pro MMIO event:
+
+```
+Frame      130135                     PC       [0x2BCF]
+Line       106                        Type     MR
+Px         42                         Address  0xE001
+CPU Cycle  4567890                    Value    0xC2
+Description  MMIO PPI Port B read
+```
+
+Port name lookup používá multi-entry handling (= správně rozliší 0xCE
+IN "Status" od 0xCE OUT "DMD").
+
+Bez výběru panel ukazuje "No event selected" / "Click a row to see
+details".
+
+**Klikatelné PC v panelu detailu:**
+
+Hodnota **PC** v panelu detailu je vykreslená jako tlačítko. Akce:
 
 - **LMB klik** -> focus do Disassembly #1 (primary), viz
   [disassembly.md](disassembly.md). Otevře debug okno pokud zavřené +
@@ -378,51 +551,38 @@ Akce:
 Tooltip na hover: "Focus to primary disassembly. Right-click for
 additional actions."
 
-**Click row = highlight + detail panel:**
+**Panel detailu - tažná lišta:**
 
-Click řádku v tabulce:
+Mezi tabulkou a panelem detailu je vodorovná tažná lišta. Tahem svisle
+lze výšku panelu měnit v rozsahu 60..400 (default 160). Výška je
+persistovaná v cfg klíči `detail_panel_height`.
 
-1. Označí řádek visually.
-2. Zobrazí detail panel pod tabulkou.
-3. Pause auto-follow (= chce inspect, neskáče na nový event).
-
-Detail panel pro IORQ event:
-
-```
-Frame: 130135  Scanline: 106  px: 42  Cycle: 4567890  PC: 0x2BCF
-Port: 0xCE  Type: IN  Value: 0x70
-Description: GDG Status (VBLN/HBLN/VSY/HSY)
-```
-
-Detail panel pro MMIO event:
-
-```
-Frame: 130135  Scanline: 106  px: 42  Cycle: 4567890  PC: 0x2BCF
-Addr: 0xE001  Type: MR  Value: 0xC2
-Description: MMIO PPI Port B read
-```
-
-Port name lookup používá multi-entry handling (= správně rozliší 0xCE
-IN "Status" od 0xCE OUT "DMD").
-
-**Selected event panel - splitter:**
-
-Mezi tabulkou a Selected event panelem je horizontal splitter. User
-může splitter drag vertikálně pro libovolný resize 60..400 px. Výška
-je persistovaná v cfg klíči `detail_panel_height`.
-
-**Auto-follow:**
+**Follow:**
 
 - Default ON.
-- Checkbox + tlačítko `[Latest]` jsou v History tab sticky header.
-- Při auto-follow scrolluje tabulku na poslední řádek.
-- Detect user scroll up: pokud scroll position je výše než 32 px nad
-  spodkem, automaticky disable a nezavolá auto-scroll (= respektuje
-  user akci).
-- Tlačítko `[Latest]` re-enable + immediate scroll dolů (bezpodmínečně,
-  i když user byl výše).
+- Přepínač **Follow** je v liště záložky History vpravo.
+- Zapnutý drží tabulku na nejnovějším řádku.
+- Odrolování nahoru (kolečkem, posuvníkem) ho vypne (= respektuje user
+  akci). Vypne ho také výběr řádku (klik levým i pravým tlačítkem).
+- Klik na **Follow** ho zapne a tabulka skočí na konec.
 
-**Clear history:** tlačítko v sticky header zahodí všechny eventy.
+**Clear:** tlačítko v liště vpravo zahodí všechny eventy. Okno se
+nejdřív zeptá ("Clear I/O History?" / "Discard all N recorded I/O
+events?", tlačítka **Cancel** a **Clear**). S prázdnou historií je
+tlačítko zakázané.
+
+**Kontextová nabídka řádku:** pravý klik kdekoli na řádku řádek vybere
+a otevře nabídku - viz
+[UI quick-actions](#ui-quick-actions-right-click-row).
+
+**Prázdné stavy tabulky:**
+
+| Situace | Co tabulka ukáže |
+|---------|------------------|
+| Sledování vypnuté a žádné události | "Tracking is off" / "Port accesses are recorded only while Track is on." a tlačítko **Start Tracking**, které sledování zapne |
+| Sledování zapnuté a žádné události | "No I/O events yet" / "Port accesses appear here as the emulated machine runs. A paused emulation records nothing." |
+| Filtr bez shody | "No rows match the filter." a tlačítko **Clear Filter** |
+| Neplatný výraz filtru | "The filter expression is not valid.", text chyby a tlačítko **Clear Filter** |
 
 ## Filter syntax
 
@@ -554,43 +714,53 @@ Pravidla:
 
 ### UI quick-actions (right-click row)
 
-Right-click na řádek v History tabulce otevře kontext menu se čtyřmi
-sadami akcí, které manipulují s aktuálním filter stringem:
+Right-click kdekoli na řádku v History tabulce řádek vybere a otevře
+kontext menu se čtyřmi podnabídkami, které manipulují s aktuálním
+filter stringem. Položky podnabídek jsou tokeny odvozené z události
+řádku, každý i s negací (`port:CE` a `!port:CE`):
 
-- **`Set: ...`** - přepíše filter (= nahradí celý obsah inputu).
-- **`Add AND: ...`** - appendne token s mezerou před (= implicit AND).
-- **`Add OR: ...`** - appendne s ` | ` před (= OR s celým existing
-  filtrem). Pozor na operator precedence: `&` má vyšší prioritu než
-  `|`, takže `port:CE | port:CF` + `Add AND: pc:42` ->
-  `port:CE | port:CF pc:42` = `port:CE OR (port:CF AND pc:42)` (= CE
-  bez pc:42 projde). Pro správné "zúžit celý OR řetězec AND-em" je
-  varianta **`Add AND group:`** níže.
-- **`Add AND group: ...`** - obalí celý dosavadní filter do
-  závorky a připojí token přes `&`: `(current) & token`. Pro prázdný
-  filter degraduje na bare token.
-- **`Add OR group: ...`** - analogicky `(current) | token`.
+- **Set Filter** - přepíše filter (= nahradí celý obsah inputu)
+  zvoleným tokenem. IORQ event: `port:XX`, `port16:XXXX`, `pc:XXXX`,
+  `in` nebo `out`, `value:XX`, `cycle:N` a jejich negace (12 položek).
+  MMIO event: `addr:XXXX` místo `port:` a `port16:`, `mr` nebo `mw`
+  (10 položek).
+- **Add AND** - appendne token s mezerou před (= implicit AND). IORQ
+  event: `port:`, `port16:`, `pc:`, `cycle:` a negace (8 položek);
+  MMIO event: `addr:`, `pc:`, `cycle:` a negace (6 položek).
+- **Add OR** - appendne s ` | ` před (= OR s celým existing filtrem);
+  stejné tokeny jako **Add AND**. Pozor na operator precedence: `&` má
+  vyšší prioritu než `|`, takže `port:CE | port:CF` + **Add AND** >
+  `pc:42` -> `port:CE | port:CF pc:42` = `port:CE OR (port:CF AND
+  pc:42)` (= CE bez pc:42 projde). Pro správné "zúžit celý OR řetězec
+  AND-em" je podnabídka **Add Group** níže.
+- **Add Group** - obalí celý dosavadní filter do závorky a připojí
+  token: položky "AND ..." přes `&` (`(current) & token`), položky
+  "OR ..." přes `|` (`(current) | token`). Pro prázdný filter
+  degraduje na bare token. Nabízí `port:` (u MMIO eventu `addr:`)
+  a `pc:`, každý i s negací (8 položek); každá položka má tooltip
+  s popisem.
 
-Každá sada nabízí cca 6-12 variant (port low byte, port16 full, pc,
-cycle, value, addr, type R/W, negate varianty). `Add ... group:` sada
-je menší (= port/addr/pc + jejich negace), protože její typický use
-case je hrubé zúžení nad existujícím chainem, ne fine-grained tweak.
+Podnabídka **Add Group** je menší, protože její typický use case je
+hrubé zúžení nad existujícím chainem, ne fine-grained tweak.
 
-Pod blokem filter quick-actions je oddělená sekce s akcí:
+U MMIO eventu se tokeny `port:` a `port16:` nenabízejí v žádné
+podnabídce.
 
-- **`Show port in Overview`** - přepne aktivní tab z History na
-  Overview a nastaví Overview filter input tak, aby matchoval port
-  aktuálního eventu. Logika hodnoty filtru:
-  - **MMIO event** (Type = MR/MW, adresa 0xE000-0xE008): filter =
-    full 4-digit hex adresy (např. `E001`). Overview substring
-    match na MMIO entry je unikátní.
-  - **IORQ event** (Type = IN/OUT): filter = 2-digit hex z low byte
-    portu (např. `D8`). Overview ukáže všechny porty s tímto low
-    byte, včetně případné 0xCF family.
+Pod podnabídkami je oddělená položka:
 
-Akce je symetrický counterpart k položce `Show in History tab`
-v Overview row context menu (= opačný směr cross-tab navigace).
-Stejně jako "Show in History tab" akce **přepíše** aktuální
-Overview filter (= případný předchozí filter je ztracen).
+- **Show Port in Overview** - přepne aktivní tab z History na Overview,
+  vybere v seznamu Device zařízení portu aktuálního eventu a posune
+  tabulku na jeho řádek; řádek se krátce zvýrazní. Filter záložky
+  Overview zůstává, jak byl; smaže se jen tehdy, když by port skrýval.
+
+Akce je counterpart k položce **Show in History tab** v kontextové
+nabídce buňky Address v Overview (= opačný směr cross-tab navigace).
+"Show in History tab" naopak aktuální History filter **přepíše**
+(= případný předchozí filter je ztracen).
+
+Nabídka patří události, ne řádku: zůstane otevřená, i když řádek
+mezitím odroluje. Když událost z historie vypadne, nabídka místo
+položek ukáže "The event is no longer in the history.".
 
 ### Limity
 
@@ -603,14 +773,16 @@ Overview filter (= případný předchozí filter je ztracen).
 
 ### Parse error
 
-Pokud parser selže, History tab zobrazí pod sticky header **červený
-text** s error message, např.:
+Pokud parser selže, pole filtru dostane **červený rámeček** a stavový
+řádek ukáže červeně error message, např.:
 
 ```
 Filter error: Invalid port hex value (8-bit)
 ```
 
-Žádné události nejsou skryty (= bezpečné chování při typu).
+Dokud je výraz neplatný, tabulka neukazuje žádné události: místo řádků
+je text "The filter expression is not valid.", pod ním text chyby
+a tlačítko **Clear Filter**, které filtr smaže.
 
 Možné parse errors:
 
@@ -670,16 +842,17 @@ read) nebo `MW` (memory write).
 | 0xE007 | MZ-700 mmio - CTC Control (W)     | W         |
 | 0xE008 | MZ-700 mmio - GDG DMD/Status (R/W)| R/W       |
 
-V Overview tabu je 9 entries 0xE000-0xE008 sdružených do collapsible
-skupiny "MZ-700 mem-mapped IO".
+V Overview tabu tvoří 9 entries 0xE000-0xE008 zařízení "MZ-700
+mem-mapped IO" v seznamu Device (na MZ-700 "Mem-mapped IO").
 
 **Filter syntax** pro MMIO viz [Filter syntax](#filter-syntax) -
 relevantní tokeny: `addr:`, `mr`, `mw`, `!addr:`, `!mr`, `!mw` a
 sjednocené `in` / `out`.
 
-**Quick Add MEM BP:** Right-click menu nad MMIO entry v Overview nabízí
-**Add MEM R BP** a **Add MEM W BP**, které otevřou Edit panel
-breakpointu s pre-fill `addr` field (= analogie k Add IORQ R/W BP pro
+**Quick Add MEM BP:** Kontextová nabídka buňky Address u MMIO entry
+v Overview nabízí
+**Add MEM R BP** a **Add MEM W BP**, které otevřou editor
+breakpointu (`New Breakpoint`) s pre-fill `addr` field (= analogie k Add IORQ R/W BP pro
 IORQ entries). Viz [breakpoints/types.md](breakpoints/types.md).
 
 ## Persistence (cfg sekce)
@@ -689,27 +862,17 @@ v home dir). Klíče:
 
 | Klíč | Typ | Default | Význam |
 |------|-----|---------|--------|
-| `collapse_gdg` | BOOL | 0 | Overview - GDG sekce sbalená |
-| `collapse_ppi8255` | BOOL | 0 | Overview - 8255 PPI sekce sbalená |
-| `collapse_ctc8253` | BOOL | 0 | Overview - 8253 CTC sekce sbalená |
-| `collapse_fdc` | BOOL | 0 | Overview - FDC sekce sbalená |
-| `collapse_memory` | BOOL | 0 | Overview - Memory bank sekce sbalená |
-| `collapse_psg` | BOOL | 0 | Overview - PSG sekce sbalená |
-| `collapse_joystick` | BOOL | 0 | Overview - Joystick sekce sbalená |
-| `collapse_pioz80` | BOOL | 0 | Overview - Z80 PIO sekce sbalená |
-| `collapse_mz700_mmio` | BOOL | 0 | Overview - MZ-700 mem-mapped IO sekce sbalená |
-| `collapse_cmthack` | BOOL | 0 | Overview - CMT loader hack sekce sbalená |
-| `collapse_unicard` | BOOL | 0 | Overview - Unicard sekce sbalená |
-| `collapse_ramdisk` | BOOL | 0 | Overview - Ramdisk (Pezik / Std) sekce sbalená |
-| `collapse_ide8` | BOOL | 0 | Overview - IDE8 sekce sbalená |
-| `collapse_qdisk` | BOOL | 0 | Overview - QDISK (Z80 SIO) sekce sbalená |
 | `history_capacity` | UNSIGNED | 10000 | Velikost ringu (1000-50000) |
-| `history_auto_follow` | BOOL | 1 | Default auto-follow ON v History tab |
+| `history_auto_follow` | BOOL | 1 | Přepínač Follow v History tab (default ON) |
 | `tracking_active` | BOOL | 1 | IORQ + MMIO tracking (default ON; gated na otevřené okno) |
-| `detail_panel_height` | UNSIGNED | 160 | Výška Selected event panelu px (60-400) |
+| `detail_panel_height` | UNSIGNED | 160 | Výška panelu detailu události v logických px (60-400); násobí se měřítkem UI |
 | `heat_text_active` | UNSIGNED | 1 | hits/s práh pro zelený text aktivního řádku (rozsah 1..1000000) |
 | `heat_bg_hot` | UNSIGNED | 10000 | hits/s práh pro červený bg tint hot řádku (rozsah 1..10000000) |
 | `record_mask` | TEXT | (vše 1) | Per-port selective recording mask, 64-hex string = 256 bool flagů; změna z UI přes "Rec" sloupec v Overview |
+
+Klíče `collapse_<sekce>` (sbalení sekcí tabulky Overview) zanikly;
+sbalování sekcí nahradil výběr zařízení v seznamu Device. Výběr
+zařízení se do konfigurace neukládá.
 
 **Tracking default ON:** klíč `tracking_active` má default `1`.
 Tracking je **gated na otevřené okno** - hot-path hook se aktivuje jen
@@ -718,7 +881,7 @@ nastaví na 0 a callback path se vrátí na default (= zero overhead).
 Cfg preference zůstává zachovaná pro další otevření.
 
 Pokud uživatel chce **trvale tracking vypnout** (= žádný hot-path hook
-ani při otevřeném okně), odškrtne checkbox "Track" v sticky header a
+ani při otevřeném okně), vypne přepínač **Track** v liště a
 nastavení se uloží do INI (`tracking_active = 0`) při exit emulátoru.
 
 **Pozn. cfgmodule UNSIGNED:** Parser parsuje hodnoty vždy jako hex
@@ -743,12 +906,13 @@ Praktické scénáře použití History tabu při debugu MZ-800 software:
 
 **Workflow doporučení:**
 
-1. Zaškrtnout `Track` v sticky header (= zapnout zaznamenávání).
+1. Zapnout **Track** v liště (= zapnout zaznamenávání).
 2. Spustit emulátor v debugger active mode (= debugger loop musí být
    aktivní, jinak callbacky nejsou bound).
 3. Reprodukovat sledovaný scénář v emulátoru (= load MZF, spustit hru).
 4. Přepnout na History tab, aplikovat filter (viz tabulka výše).
-5. Click řádek pro detail (Frame/PC/Port name/Type/Value).
+5. Click řádek pro detail (Frame, Line, Px, CPU Cycle, PC, Type, Port
+   nebo Address, Value, Description).
 6. Pro bližší analýzu PC adres skočit do disasm panelu kliknutím na
    PC v detail panelu (viz [disassembly.md](disassembly.md)).
 
@@ -756,21 +920,25 @@ Praktické scénáře použití History tabu při debugu MZ-800 software:
 
 **Activity zůstává 0/s i při běhu emulátoru:**
 
-- Zkontrolovat `Track` checkbox v sticky header. Default je ON, ale
-  pokud byl dříve odškrtnut a uložen do cfg, zůstává OFF.
+- Zkontrolovat přepínač **Track** v liště (stavový řádek musí ukazovat
+  "Tracking", ne "Not tracking"). Default je ON, ale pokud byl dříve
+  vypnut a uložen do cfg, zůstává OFF.
 - Verify že debugger je v active mode. Pokud ne, hot-path hook se
-  nikdy nezavolá. Track checkbox edge triggeruje swap callbacků
+  nikdy nezavolá. Přepnutí Track triggeruje swap callbacků
   automaticky.
 - Verify že emulátor není pause (= žádné nové IORQ).
 
 **History tab je prázdný:**
 
+- Prázdná záložka sama říká proč: "Tracking is off" (s tlačítkem
+  **Start Tracking**), "No I/O events yet", nebo "No rows match the
+  filter." (s tlačítkem **Clear Filter**).
 - Stejné jako "Activity 0/s" - verify Track ON + emulátor běží.
 - Pokud Track byl zapnutý právě teď, history začne plnit od tohoto bodu.
   Buffer je in-memory ring, ne persistovaný (= restart emulátoru =
   clear).
 
-**Některé porty zobrazují `??` v Hex sloupci:**
+**Některé porty zobrazují `??` ve sloupci Value:**
 
 - Není to bug. `??` = port nemá readable mirror v emulátoru:
   - Write-only HW bez interního storage (= no side-effect-free read).
@@ -779,10 +947,11 @@ Praktické scénáře použití History tabu při debugu MZ-800 software:
 - Aktuální stav lze často přečíst nepřímo: GDG status registr 0xCE
   bit 2 čte CKSW signál (= mirror pro 0xCF07).
 
-**Filter "Filter error: ..." červený text:**
+**Pole filtru má červený rámeček a stavový řádek píše "Filter error: ...":**
 
 - Parser detekoval syntax chybu (= špatný hex literál, missing value,
-  invalid range). Žádné události skryté nejsou (= bezpečné chování).
+  invalid range). Dokud je výraz neplatný, tabulka neukazuje žádné
+  události a nabízí tlačítko **Clear Filter**.
 - Viz [Filter syntax](#filter-syntax) tabulka pro podporované tokeny.
 
 **16-bit IORQ port nezachycen filtrem `port:CE`:**

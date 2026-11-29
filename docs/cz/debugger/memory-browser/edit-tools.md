@@ -1,31 +1,49 @@
 # Memory Browser - Edit tools
 
 Souhrn editačních nástrojů Memory Browseru: režim editace, undo/redo,
-Pattern fill, Annotations, Freeze bytes a vizualizace nedávno
-editovaných bajtů. Všechny pracují přes hex view a toolbar Memory
-Browser okna.
+Pattern fill, Annotations, Freeze bytes, Load / Save BIN a vizualizace
+nedávno editovaných bajtů. Všechny pracují přes hex view, lištu menu
+a toolbar okna Memory Browser. Položky menu **Edit** i kontextového menu
+pracují s bajtem pod kurzorem.
+
+Všechny dialogy z této stránky se otevírají vystředěné nad oknem Memory
+Browser, ze kterého je otevřel; **Enter** potvrdí, **Esc** zruší.
 
 
 ## 1. Režim editace (Edit mode)
 
 Memory Browser má dva základní stavy - **prohlížecí** (default) a
 **editační**. V editačním režimu hex view přijímá klávesnicový vstup
-a změny se okamžitě zapisují přes backend `write_bytes` do paměti.
+a změny se okamžitě zapisují do paměti.
 
 ### Zapnutí / vypnutí
 
 | Cesta | Co se stane |
 |---|---|
 | **Klávesa F2** | Toggle Edit mode pro aktivní instanci Memory Browseru |
-| **Tlačítko Edit: OFF / ON** v 1. řádku toolbaru | Toggle (= ekvivalent F2) |
-| **Klávesa Esc** | Vypne Edit mode |
+| **Přepínač Edit** (ikona tužky) v toolbaru | Toggle (= ekvivalent F2) |
+| **Edit > Edit Mode** | Zaškrtávací položka, tentýž přepínač |
+| **Klávesa Esc** | Vypne Edit mode, pokud neběží hledání a není otevřený panel hledání (Esc nejdřív zruší hledání, pak zavře panel) |
 
-Tlačítko **Edit** má v zapnutém stavu **červené pozadí** jako vizuální
+Zapnutý Edit mode poznáš podle zvýrazněného přepínače Edit s čarou
+u spodního okraje a podle červeného kurzoru v hex view - vizuální
 varování, že vstup z klávesnice teď mění obsah paměti.
 
-Pro **read-only regiony** (ROM, FLASH) je editace force-disabled -
-tlačítko Edit je zašedlé a F2 nereaguje. Stejně tak pro **disconnected
-regiony** (= region momentálně nenamapovaný v banking schématu).
+Pro **read-only regiony** (ROM, FLASH) je editace zakázaná - přepínač
+Edit i **Edit > Edit Mode** jsou zašedlé a F2 nereaguje. Stejně tak pro
+**disconnected regiony** (= region momentálně nenamapovaný v banking
+schématu).
+
+Region **Logical Z80** je zapisovatelný jako celek, ale ukazuje paměť
+tak, jak ji vidí CPU, i s ROM, která je v tu chvíli namapovaná. Psaní do
+bajtu, který paměť nepřijme (ROM), ukáže `Edit error: 0x0000 is
+read-only memory, the byte did not change`; kurzor zůstane a úroveň undo
+nepřibude. Totéž platí pro znak vložený z Char Inserteru.
+
+V menu **Edit** jsou položky **Fill at Cursor...**, **Undo**, **Redo** a **Insert
+Character...** dostupné jen se zapnutým Edit mode; při vypnutém
+ukazují položky menu Edit bublinu `Turn on Edit Mode (F2) to write into
+the region.`
 
 ### Dva sub-mody editace
 
@@ -40,14 +58,16 @@ je aktivní:
   speciální znaky (česká diakritika, Kanji, MZ CG-ROM glyfy) viz
   Char Inserter v [search](search.md).
 
-Přepínání mezi sub-mody: klávesa **Tab**.
+Přepínání mezi sub-mody: klávesa **Tab**. Stavový řádek ukazuje
+`Mode: HEX (Tab to switch)` nebo `Mode: ASCII (Tab to switch)`.
 
 
-## 2. Recently edited badge (žluté podtržení)
+## 2. Recently edited badge (jantarové podtržení)
 
 Každý úspěšný edit byte přidá záznam do "recently edited" storage
 **per instance** Memory Browseru. Editované byty se v hex view zobrazují
-se **žlutým podtržením** pod hex digity i pod odpovídajícím ASCII glyfem.
+s **jantarovým podtržením** pod hex digity i pod odpovídajícím ASCII
+glyfem.
 
 ### Storage parametry
 
@@ -67,16 +87,16 @@ undo na B -> undo na A vrátí byte na A (= original), badge zmizí.
 
 ### Ruční / automatický clear
 
-- **Tlačítko Clear edited** v 1. řádku toolbaru - manuální vymazání
-  pro aktivní instanci
+- **Edit > Clear Edited Marks** - ruční vymazání pro aktivní instanci
+  (zakázané, když žádné značky nejsou)
 - **Region switch** - při přepnutí na jiný region se badges
   automaticky vymažou (= nová session)
 - **mzarch switch / shutdown** - vymazání napříč všemi instancemi
 
 ### Vizuální styl
 
-Tenký žlutý underline (`RGB 255, 220, 70`) pod hex bajtem i ASCII
-glyfem. Záměrně tenký, aby nezakrýval čitelnost hex digitů.
+Tenké jantarové podtržení pod hex bajtem i ASCII glyfem. Záměrně tenké,
+aby nezakrývalo čitelnost hex digitů.
 
 
 ## 3. Per-byte undo / redo
@@ -84,19 +104,20 @@ glyfem. Záměrně tenký, aby nezakrýval čitelnost hex digitů.
 Každá změna paměti přes Memory Browser pushne pre-write snapshot do
 **undo stacku**. Stacky jsou per region (klíč = `region_kind + sub_id`).
 
-### Klávesy
+### Klávesy a menu
 
 | Klávesa | Akce |
 |---|---|
 | **Ctrl+Z** | Undo - obnoví předchozí stav (per aktivní region) |
-| **Ctrl+Y** | Redo - znovu aplikuje právě undonenou změnu |
+| **Ctrl+Y** | Redo - znovu aplikuje právě vrácenou změnu |
 
-Stejné akce jsou dostupné v pravém-klik kontextovém menu hex view:
-- **"Undo (X levels)"** - X = počet dostupných úrovní pro region
-- **"Redo (Y levels)"** - Y = počet dostupných redo úrovní
+Stejné akce jsou v menu **Edit** (jen se zapnutým Edit mode) a v pravém-klik
+kontextovém menu hex view, se zkratkou vpravo:
+- **Undo (N levels)** - N = počet dostupných úrovní pro region
+- **Redo (N levels)** - N = počet dostupných redo úrovní
 
-V status řádku hex view se po operaci zobrazí "Undo: applied" nebo
-"Undo: nothing to undo".
+Po operaci se ve druhém řádku stavového řádku zobrazí "Undo: applied"
+nebo "Undo: nothing to undo".
 
 ### Limity stacku
 
@@ -113,6 +134,8 @@ V status řádku hex view se po operaci zobrazí "Undo: applied" nebo
 - Pattern fill (= 1 push pro celý range jako jeden snapshot)
 - Char Inserter direct write
 
+Load BIN do undo nepushuje (viz 7).
+
 Standardní browser/editor behavior: **nový edit po sérii undo zahodí
 redo stack**.
 
@@ -123,84 +146,105 @@ Modální dialog pro hromadné vyplnění range bajtů jedním z 6 generátorů.
 
 ### Otevření
 
-Pravý klik v hex view -> položka menu **"Fill at cursor..."**.
+**Edit > Fill at Cursor...** nebo pravý klik v hex view -> **Fill at
+Cursor...**. Položka menu Edit potřebuje zapnutý Edit mode, položka kontextového menu jen region, do kterého jde zapisovat. Dialog
+vždy vyplňuje region okna, ze kterého byl otevřen (i u Memory Browser #2
+až #5).
 
 ### Dialog Fill Memory
 
 ```
-+-- Fill Memory ----------------------------+
-| Region: User RAM                          |
-| Offset: 0x1000   Length: 256              |
-| Mode:                                     |
-|   ( ) Zero (0x00)                         |
-|   ( ) Fill (0xFF)                         |
-|   ( ) Ramp (0x00 + i)                     |
-|   ( ) Random (seed = ___)                 |
-|   ( ) Pattern (string AA BB CC)           |
-|   ( ) Increment (start = 0x__)            |
-| Pattern: [_________________________]      |
-|                                           |
-|         [Apply]   [Cancel]                |
-+-------------------------------------------+
++-- Fill Memory -------------------------------+
+| Region:  User RAM                            |
+| Start:   0x1000                              |
+| Mode:    [Pattern (hex)            v]        |
+| Length:  [256      ]                         |
+| Pattern (hex): [AA BB CC        ]            |
+|   (příklad vzoru)                            |
+|                                              |
+|                       [Cancel]  [Apply]      |
++----------------------------------------------+
 ```
+
+- **Region** - jméno vyplňovaného regionu
+- **Start** - adresa prvního bajtu (kurzor)
+- **Mode** - jeden ze 6 módů níže
+- **Length** - od 1 do konce regionu, nejvýš 16 MB. Délku za konec
+  regionu nejde zadat.
+- podle módu: **Start value** (Increment from value), **Random seed**
+  (Random) nebo **Pattern (hex)** s příkladem (Pattern)
 
 ### 6 fill módů
 
 | Mód | Význam |
 |---|---|
-| **Zero** | Vyplní všemi 0x00 |
-| **Fill 0xFF** | Vyplní všemi 0xFF |
-| **Ramp** | i-tý byte = `i mod 256` (0, 1, 2, ..., 255, 0, 1, ...) |
-| **Random** | Pseudo-random (seedovaný xorshift32; seed = 0 znamená "derive z času") |
-| **Pattern** | Opakovaný hex pattern z user stringu (max 64 bajtů per pattern, `MB_FILL_PATTERN_MAX_BYTES`) |
-| **Increment** | i-tý byte = `(start + i) mod 256` |
+| **Zeros (0x00)** | Vyplní všemi 0x00 |
+| **Ones (0xFF)** | Vyplní všemi 0xFF |
+| **Ramp (00 01 02 ...)** | i-tý byte = `i mod 256` (0, 1, 2, ..., 255, 0, 1, ...) |
+| **Random** | Pseudo-random (seedovaný xorshift32; seed = 0 znamená "odvodit z času") |
+| **Pattern (hex)** | Opakovaný hex pattern z user stringu (max 64 bajtů per pattern, `MB_FILL_PATTERN_MAX_BYTES`) |
+| **Increment from value** | i-tý byte = `(start value + i) mod 256` |
 
 ### Pattern parser
 
-Mód **Pattern** přijímá hex string ve formátu typu `"AA BB CC dd"` -
-2 hex digity per byte, oddělovače `space` / čárka / žádný (= páry typu
-`"AABBCC"`). Whitespace je ignorován. Při syntax chybě (lichý počet
-hex digitů, neplatný znak) dialog vrací chybu.
+Mód **Pattern (hex)** přijímá hex string ve formátu typu
+`"AA BB CC dd"` - 2 hex digity per byte, oddělovače `space` / čárka /
+žádný (= páry typu `"AABBCC"`). Whitespace je ignorován. Při syntax chybě (lichý počet hex
+digitů, neplatný znak) se chyba ukáže v dialogu a dialog zůstane otevřený.
 
 ### Workflow Apply
 
-Při kliknutí **Apply**:
+Při **Apply**:
 
-1. Backend načte aktuální obsah range do tmp bufferu (pre-fill snapshot)
-2. Snapshot se pushne do undo stacku pro aktivní region
-3. Backend zavolá `write_bytes` s vygenerovanými daty
+1. Aktuální obsah range se načte do dočasného bufferu (pre-fill snapshot)
+2. Vygenerovaná data se zapíšou a přečtou znovu
+3. Snapshot se pushne do undo stacku pro region (jen když se něco zapsalo)
 4. Range se označí jako "recently edited", **originals = pre-fill bajty**
-   (aby auto-unmark fungoval správně po undo)
+   (aby auto-unmark fungoval správně po undo); bajty, které si nechaly
+   původní hodnotu, označené nejsou
 
-V status řádku: `"Fill: %u bytes written, undo level available"`.
+Výsledek (počet zapsaných bajtů, zda je k dispozici úroveň undo) se
+ukáže ve druhém řádku stavového řádku. V regionu **Logical Z80** jde
+výplň přes sběrnici jako zápis CPU, takže ROM, která je v tu chvíli
+namapovaná (třeba na 0x0000), ji zahodí. Když se nezměnil žádný bajt,
+stavový řádek řekne `Fill failed: 0x0000 is read-only memory, nothing
+written` a úroveň undo nepřibude; výplň jen zčásti v ROM skončí
+varováním, např. `Fill: 8 of 16 bytes written, 8 bytes are read-only
+memory`.
 
 
 ## 5. Annotations s color tag
 
 Per-byte textový komentář + RGBA color tag. Storage v in-memory poli
 (max **1024 záznamů**, `MB_ANNOT_MAX_ENTRIES`). Perzistence do souboru
-`membrowser_annotations.txt` v pracovním adresáři - load při startu,
-save při shutdown.
+`membrowser_annotations.txt` v pracovním adresáři - načte se při startu;
+**Save** a **Delete** v dialogu (i **Delete Annotation** v menu) soubor
+hned zapíšou.
 
-### Přidání / editace
+### Přidání / editace / smazání
 
-Pravý klik v hex view -> položka menu:
-- **"Add annotation at cursor..."** - pokud na pozici žádná annotace
-  není
-- **"Edit annotation at cursor..."** - pokud již existuje
+Menu **Edit** nebo pravý klik v hex view:
+- **Add Annotation...** - pokud na pozici žádná anotace není
+- **Edit Annotation...** - pokud již existuje
+- **Delete Annotation** - jen když bajt anotaci má
 
 ### Dialog
 
 ```
-+-- Annotation @ 0xC100 ---------------------+
-| Color: [#] (color picker)                  |
-| Text:                                      |
-| [________________________________________] |
-| [________________________________________] |
-|                                            |
-|         [Save]  [Delete]  [Cancel]         |
-+--------------------------------------------+
++-- Edit Annotation ---------------------------+
+| Address:   0xC100                            |
+| Text:                                        |
+| [__________________________________________] |
+| [__________________________________________] |
+| Color tag: [#]                               |
+|                                              |
+|            [Delete]   [Cancel]   [Save]      |
++----------------------------------------------+
 ```
+
+Dialog se jmenuje **Add Annotation** nebo **Edit Annotation**. Pole
+**Address**, **Text** (víceřádkové) a **Color tag**. **Delete** je
+povolené jen u existující anotace.
 
 ### Limity textu
 
@@ -209,18 +253,18 @@ Pravý klik v hex view -> položka menu:
 
 ### Color tag
 
-RGBA picker s několika přednastavenými svatchemi. Hodnota `0` (= plně
-transparentní) znamená "neutrální default" - žádné barevné zvýraznění.
+Hodnota `0` (= plně transparentní) znamená "neutrální default" - žádné
+barevné zvýraznění.
 
 ### Hover tooltip
 
-Hover myší nad bytem s annotací v HEX nebo ASCII sloupci zobrazí ImGui
-tooltip s color swatch (12x12), adresou a textem annotace.
+Hover myší nad bytem s anotací v HEX nebo ASCII sloupci zobrazí bublinu
+s color swatch, adresou a textem anotace.
 
-### Indikátor v status řádku
+### Indikátor ve stavovém řádku
 
-Pokud byte pod kurzorem má annotaci, ve spodní bar liště se zobrazí
-swatch barvy + text annotace.
+Pokud byte pod kurzorem má anotaci, druhý řádek stavového řádku ukáže
+text anotace s její barvou.
 
 ### Formát perzistence
 
@@ -248,20 +292,22 @@ přepsání běžícím programem).
 
 ### Limity
 
-- **Max 256 současně zafrozených bajtů**
-- Pokud žádný byte není zafrozený, freeze nemá runtime overhead
+- **Max 256 současně zmrazených bajtů**
+- Pokud žádný byte není zmrazený, freeze nemá runtime overhead
 
 ### Freeze byte
 
-Pravý klik v hex view -> **"Freeze byte at cursor (= 0xXX)"** kde `XX`
-je aktuální hodnota bytu, která se zafreezuje.
+**Edit > Freeze Byte (= 0xNN)** nebo pravý klik v hex view ->
+**Freeze Byte (= 0xNN)**, kde `NN` je aktuální hodnota bytu, která se
+zmrazí.
 
-Vrstva **Frozen bytes** v Layers panelu (ON) vykreslí na zafrozených
-bajtech **tmavě fialové BG** jako vizuální indikaci.
+**Show frozen bytes** pod nadpisem **FROZEN BYTES** v panelu Layers
+vykreslí na zmrazených bajtech **fialové** pozadí; vedle je počet
+(`Frozen: N`).
 
 ### Unfreeze
 
-Pravý klik na zafrozeném bytu -> **"Unfreeze byte at cursor"**.
+Na zmrazeném bytu se tatáž položka jmenuje **Unfreeze Byte**.
 
 ### Banking-aware apply
 
@@ -277,52 +323,83 @@ Freeze záznamy jsou jen runtime - po restartu emulátoru se ztratí.
 ### Příklad použití: cheat HP lock
 
 1. Najít HP byte v game RAM (search nebo manual scroll)
-2. Pravý klik -> **"Freeze byte at cursor (= 0x64)"** (= 100 HP)
+2. Pravý klik -> **Freeze Byte (= 0x64)** (= 100 HP)
 3. Hra dál bere damage interně, ale viditelné HP zůstane 100
-4. Visual badge zapnout přes Layers panel -> **Frozen** ON
+4. Visual badge zapnout přes panel Layers -> **Show frozen bytes**
 
 
 ## 7. Save / Load BIN
 
-Tlačítka **Load BIN** a **Save BIN** v 1. řádku toolbaru.
+Položky **File > Save BIN...** a **File > Load BIN...**. Výsledek (`Saved N bytes to
+file.bin`, `Loaded N bytes from file.bin`) i chyby se ukážou ve druhém
+řádku stavového řádku okna.
 
 ### Save BIN
 
-Dialog:
+**Save BIN...** nejdřív otevře dialog **Save BIN Range**:
 
 ```
-+-- Save region as BIN -----+
-| From: 0x0000              |
-| Size: 65536               |
-| [x] Whole region          |
-| [ ] Offset from cursor    |
-|                           |
-| File: [_______________]   |
-|        [Save]  [Cancel]   |
-+---------------------------+
++-- Save BIN Range ----------------------------+
+| Region: (jméno, rozsah a velikost)           |
+| [x] Whole region                             |
+| From: [0x____  ]                             |
+| Size: [0x____  ]                             |
+|       N bytes                                |
+|                                              |
+| Range 0x.... - 0x....  [Cancel]  [Save...]   |
++----------------------------------------------+
 ```
 
-Disabled pokud je region prázdný nebo disconnected.
+- **Region** - jméno, rozsah a velikost regionu
+- **Whole region** - uloží celý region
+- **From** a **Size** - hex pole s předponou `0x`
+- vlevo od tlačítek rozsah, který se uloží (`Range 0x... - 0x...`), nebo
+  červeně `Invalid range`
+
+**Save...** pak otevře souborový dialog. Neplatný rozsah tlačítko
+**Save...** zakáže. **Save BIN...** je zakázané, když okno nemá region.
 
 ### Load BIN
 
-Načte binární soubor a zapíše do regionu od offsetu 0 (nebo od pozice
-kurzoru, podle volby). Disabled pokud:
-- Edit mode je vypnutý
-- Region je read-only (ROM, FLASH)
+**Load BIN...** je v regionu jen pro čtení (ROM, FLASH) zakázané
+(bublina `Region is read-only`). Po výběru souboru se otevře dialog
+**Load BIN Range**:
+
+```
++-- Load BIN Range ------------------------------------------------+
+| File:      game.bin                                              |
+| File size: 4096 B                                                |
+| Region:    User RAM                                              |
+| [x] Whole file                                                   |
+| To:            [0x1200  ]                                        |
+| Size:          [0x1000  ]                                        |
+| Source offset: [0x0000  ]                                        |
+|                                                                  |
+| File 0x0000 - 0x0FFF to region 0x1200 - 0x21FF  [Cancel]  [Load] |
++------------------------------------------------------------------+
+```
+
+- **File**, **File size**, **Region** - co se načítá a kam
+- **Whole file** - načte celý soubor
+- **To** - adresa v regionu, **Size** - počet bajtů, **Source offset** -
+  offset v souboru
+- vlevo od tlačítek plán `File 0x... - 0x... to region 0x... - 0x...`
+
+Tlačítko **Load** je červené: načtení přepíše paměť a nejde vrátit.
 
 
 ## 8. Char Inserter pro speciální znaky
 
 Pro vkládání znaků, které nelze typovat přímo z klávesnice (česká
 diakritika v Raw encoding, Kanji, MZ CG-ROM glyfy), použij okno
-**Char Inserter** - dostupné přes položku "Insert character..." v
-kontextovém menu hex view nebo přes Menu Debugger.
+**Char Inserter** - **Edit > Insert Character...** nebo položka
+**Insert Character...** v kontextovém menu hex view (obě jen se zapnutým
+Edit mode; otevřou Char Inserter pro toto okno), nebo přes Menu Debugger.
 
 Detailní popis: [search](search.md).
 
 
-## 9. ASCII edit dispatch (V1.5+)
+## 9. ASCII edit
 
 V Edit mode + ASCII sub-mode hex view přijímá raw printable 7-bit ASCII
 (0x20..0x7E) přímo z klávesnice. Pro českou diakritiku a extended
@@ -335,14 +412,15 @@ znaky je input silent skip - pro tyto znaky použij Char Inserter.
 |---------|------|
 | **F2** | Toggle Edit mode |
 | **Tab** | Přepnutí HEX <-> ASCII sub-mode |
-| **Esc** | Vypnutí Edit mode |
+| **Esc** | Jeden krok na stisk: zruší běžící hledání, jinak zavře panel hledání, jinak vypne Edit, jinak zavře okno; v dialogu dialog zruší |
+| **Enter** | Potvrdí dialog |
 | **Ctrl+Z** | Undo (per region) |
 | **Ctrl+Y** | Redo (per region) |
 
 
 ## 11. Související
 
-- [hex-view](hex-view.md) - core hex viewer, edit dispatch, kurzor
+- [hex-view](hex-view.md) - core hex viewer, edit dispatch, kurzor, stavový řádek
 - [search](search.md) - search engine a Char Inserter
-- [layers-regions](layers-regions.md) - Frozen layer a region switching
+- [layers-regions](layers-regions.md) - zmrazené bajty a region switching
 - [diff-pcg](diff-pcg.md) - Memory Diff a PCG editor

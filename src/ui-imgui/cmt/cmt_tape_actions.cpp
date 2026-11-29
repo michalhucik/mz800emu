@@ -53,6 +53,14 @@
  * dialog souboru a zásah cmt_request_export_tape_on_tape() s čítačem
  * výměn pásky z doby volby.
  *
+ * Nová páska z více souborů (dialog Open... s více vybranými soubory,
+ * přetažení více souborů mimo tabulku, imgui_cmt_tape_open_paths()) je akce
+ * automatu OPEN_FILES: po souhlasu vloženou pásku vysune a soubory
+ * postupně importuje do prázdného decku (jako New tape a Import všech
+ * souborů); import se zařadí, až UI vidí deck prázdný
+ * (cmt_ui_open_files_watch()). Dialog Import file předá více souborů
+ * postupnému importu od zvolené pozice.
+ *
  * Odložené provedení: akce automatu (a návrat zrušeného načtení
  * snapshotu) se nikdy neprovede pod device_state_lock(). Některé čekají
  * synchronně na emu vlákno (snapshot_ui_submit(), načtení snapshotu
@@ -96,6 +104,8 @@
 #include "ui-imgui/devices/device_request_ui.h"
 #include "ui-imgui/imgui_modal.h"
 #include "ui-imgui/snapshot/snapshot_request_ui.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
 
 extern "C"
 {
@@ -190,6 +200,30 @@ static bool s_deferred_load_cancelled = false;
  * (páska uživatele je zpět) pokračuje běžným krokem automatu.
  */
 static bool s_await_replay_off = false;
+/**
+ * @brief Soubory akce IMGUI_CMT_TAPE_ACTION_OPEN_FILES (nová páska z více souborů) v pořadí pásky.
+ *
+ * Nastaví je cmt_ui_flow_start_files(); platí, dokud je OPEN_FILES
+ * v s_pending nebo s_deferred (automat jinou akci nepřijme). Provedení akce
+ * (cmt_ui_open_files_run()) je převezme, zrušení (cmt_ui_flow_abort()) zahodí.
+ */
+static std::vector<std::string> s_open_files;
+/**
+ * @brief Nová páska z více souborů čekající, až emu vlákno vysune vloženou pásku.
+ *
+ * Vysunutí jde frontou operací kazety záznamu vstupů (replay_host_cmt()),
+ * import frontou zásahů zařízení; pořadí dvou front není dané, proto se
+ * import zařadí až snímek, ve kterém UI vidí prázdný deck
+ * (cmt_ui_open_files_watch()).
+ *
+ * @invariant waiting => paths neprázdné.
+ */
+static struct
+{
+    bool waiting;                   /**< čeká se na vysunutí */
+    unsigned tape_serial;           /**< čítač výměn pásky před vysunutím (jiný s vloženou páskou = vložil ji někdo jiný) */
+    std::vector<std::string> paths; /**< soubory nové pásky v pořadí */
+} s_open_wait = {false, 0u, {}};
 
 #ifdef MZTEST_HEADLESS
 /** @brief Jen pro testy: volba, kterou "stiskne" příští vykreslený dialog. */
@@ -293,6 +327,8 @@ static bool cmt_ui_savable_ext(const char *path)
 
 
 static void cmt_ui_open_chooser(bool play);
+static void cmt_ui_open_files_run(void);
+static gchar *cmt_ui_tape_dir(void);
 
 #ifdef MZTEST_HEADLESS
 /** @brief Jen pro testy: 0 = dialog Save As neotevřený, 1 = čeká (bez čekající akce), 2 = čeká s čekající akcí. */
@@ -352,6 +388,9 @@ static void cmt_ui_run_action(en_IMGUI_CMT_TAPE_ACTION action, const char *path)
             if (path && (0 == cmt_request_open(path, action == IMGUI_CMT_TAPE_ACTION_OPEN_FILE_PLAY)))
                 imgui_message_create(MESSAGE_TYPE_ERROR, _("The tape could not be opened: the file path is too long."));
             break;
+        case IMGUI_CMT_TAPE_ACTION_OPEN_FILES:
+            cmt_ui_open_files_run();
+            break;
         case IMGUI_CMT_TAPE_ACTION_NEW_TAPE:
             /* jako vysunutí: záznam vstupů operaci zapíše (událost cmt "new_tape") */
             replay_host_cmt(REPLAY_CMT_NEW_TAPE, 0, NULL);
@@ -389,6 +428,7 @@ static void cmt_ui_run_action(en_IMGUI_CMT_TAPE_ACTION action, const char *path)
  *
  * SNAPSHOT_LOAD_FILE: emulace se pozastavila už s dialogem snapshotu,
  * zrušení ji vrátí jako zrušený dialog (snapshot_ui_load_cancelled()).
+ * OPEN_FILES: soubory nové pásky (s_open_files) se zahodí.
  *
  * @pre UI vlákno.
  * @post Automat stojí (invariant s_pending == NONE).
@@ -403,6 +443,9 @@ static void cmt_ui_flow_abort(void)
     s_await_replay_off = false;
     g_free(s_pending_path);
     s_pending_path = NULL;
+    /* nová páska z více souborů: zrušená akce nic nevysune ani později nenaimportuje */
+    if (action == IMGUI_CMT_TAPE_ACTION_OPEN_FILES)
+        s_open_files.clear();
     if (action == IMGUI_CMT_TAPE_ACTION_SNAPSHOT_LOAD_FILE)
     {
         /* snapshot_ui_load_cancelled() čeká na emu vlákno (dbg_ui_run()):
@@ -521,6 +564,34 @@ static bool cmt_ui_flow_start(en_IMGUI_CMT_TAPE_ACTION action, const char *path,
     s_record_stopping = false;
     cmt_ui_flow_step();
     return true;
+}
+
+
+/**
+ * @brief Spustí automat pro novou pásku z více souborů (IMGUI_CMT_TAPE_ACTION_OPEN_FILES).
+ *
+ * Soubory si zkopíruje do s_open_files až po ověření, že automat akci
+ * přijme (jinak by přepsal soubory rozpracované akce).
+ *
+ * @param paths Soubory v pořadí pásky (NULL a prázdné se vynechají). @param count Počet.
+ * @param ok_recording Nahrávání už odsouhlasené (jen nahrávání s čítačem @p ok_rec_serial).
+ * @param ok_rec_serial Čítač výsledků nahrávání, ke kterému souhlas patří.
+ * @param ok_modified Modified už odsouhlasené.
+ * @return true = automat spuštěný (nebo žádný soubor); false = běží jiný dotaz nebo čeká odložená akce.
+ */
+static bool cmt_ui_flow_start_files(const char *const *paths, int count, bool ok_recording, unsigned ok_rec_serial, bool ok_modified)
+{
+    if ((s_pending != IMGUI_CMT_TAPE_ACTION_NONE) || (s_deferred != IMGUI_CMT_TAPE_ACTION_NONE))
+        return false;
+    s_open_files.clear();
+    for (int i = 0; i < count; i++)
+    {
+        if (paths[i] && paths[i][0])
+            s_open_files.push_back(paths[i]);
+    };
+    if (s_open_files.empty())
+        return true;
+    return cmt_ui_flow_start(IMGUI_CMT_TAPE_ACTION_OPEN_FILES, NULL, ok_recording, ok_rec_serial, ok_modified);
 }
 
 
@@ -937,12 +1008,16 @@ void imgui_cmt_tape_export_block(int block_id, bool wav, unsigned tape_serial)
 
 
 /**
- * @brief Callback dialogu otevření pásky (UI vlákno): vybraný soubor jde zpět do automatu.
+ * @brief Callback dialogu otevření pásky (UI vlákno): vybraný soubor (soubory) jde zpět do automatu.
  *
  * Mezi dotazem a výběrem souboru se stav pásky mohl zhoršit (automatické
- * ukončení nahrávání, MCP): imgui_cmt_tape_file_action() ho zkontroluje znovu.
+ * ukončení nahrávání, MCP): automat ho zkontroluje znovu se souhlasem
+ * z doby otevření dialogu (s_file_ok_*). Jeden soubor = otevření
+ * (imgui_cmt_tape_file_action()); více souborů z dialogu Open... (bez
+ * přehrání) = nová páska ze všech v pořadí výběru
+ * (IMGUI_CMT_TAPE_ACTION_OPEN_FILES).
  *
- * @param fch Dialog; callback ho uvolní. user_data != NULL = po otevření přehrát.
+ * @param fch Dialog; callback ho uvolní. user_data != NULL = po otevření přehrát (jen jeden soubor).
  */
 static void imgui_cmt_tape_open_cb(baseui_fchooser_t *fch)
 {
@@ -952,7 +1027,14 @@ static void imgui_cmt_tape_open_cb(baseui_fchooser_t *fch)
         return;
     };
     bool play = (fch->user_data != NULL);
-    if (fch->state == BASEUI_FCHOOSER_STATE_CLOSED_OK && fch->selected_filePathName && fch->selected_filePathName[0])
+    const guint n = fch->selected_paths ? g_strv_length(fch->selected_paths) : 0;
+    if (fch->state == BASEUI_FCHOOSER_STATE_CLOSED_OK && !play && n > 1)
+    {
+        /* jiný dotaz běží: požadavek se nepoužije (jako u jednoho souboru) */
+        (void)cmt_ui_flow_start_files((const char *const *)fch->selected_paths, (int)n, s_file_ok_recording, s_file_ok_rec_serial,
+                                      s_file_ok_modified);
+    }
+    else if (fch->state == BASEUI_FCHOOSER_STATE_CLOSED_OK && fch->selected_filePathName && fch->selected_filePathName[0])
     {
         imgui_cmt_tape_file_action(play ? IMGUI_CMT_TAPE_ACTION_OPEN_FILE_PLAY : IMGUI_CMT_TAPE_ACTION_OPEN_FILE,
                                    fch->selected_filePathName);
@@ -963,21 +1045,36 @@ static void imgui_cmt_tape_open_cb(baseui_fchooser_t *fch)
 
 /**
  * @brief Otevře dialog výběru souboru pásky (filtry cmt_ui_open_filters(), výchozí cesta = vložená páska).
+ *
+ * Open... (bez přehrání) dovolí vybrat víc souborů
+ * (baseui_filechooser_open_files(), výchozí adresář = adresář vložené
+ * pásky); Fast Open & Play jen jeden soubor (výchozí soubor = vložená páska).
+ *
  * @param play true = po otevření přehrát.
  * @pre UI vlákno.
  */
 static void cmt_ui_open_chooser(bool play)
 {
-    bool taken = cmt_ui_lock_if_needed();
-    gchar *last = g_strdup(g_cmt.last_filename ? g_cmt.last_filename : "");
-    if (taken)
-        device_state_unlock();
-    baseui_fchooser_t *fch = baseui_filechooser_open_file(BASEUI_FCHOOSER_CAT_CMT, _("Select CMT file to open"),
-                                                          cmt_ui_open_filters(), NULL, NULL, last,
-                                                          imgui_cmt_tape_open_cb, play ? GINT_TO_POINTER(1) : NULL);
+    baseui_fchooser_t *fch = NULL;
+    if (play)
+    {
+        bool taken = cmt_ui_lock_if_needed();
+        gchar *last = g_strdup(g_cmt.last_filename ? g_cmt.last_filename : "");
+        if (taken)
+            device_state_unlock();
+        fch = baseui_filechooser_open_file(BASEUI_FCHOOSER_CAT_CMT, _("Select CMT file to open"), cmt_ui_open_filters(), NULL, NULL,
+                                           last, imgui_cmt_tape_open_cb, GINT_TO_POINTER(1));
+        g_free(last);
+    }
+    else
+    {
+        gchar *dir = cmt_ui_tape_dir();
+        fch = baseui_filechooser_open_files(BASEUI_FCHOOSER_CAT_CMT, _("Select CMT file to open"), cmt_ui_open_filters(), dir,
+                                            imgui_cmt_tape_open_cb, NULL);
+        g_free(dir);
+    };
     if (!fch)
         fprintf(stderr, "%s(%d): filechooser error\n", __FILE__, __LINE__);
-    g_free(last);
 }
 
 
@@ -1077,7 +1174,9 @@ void imgui_cmt_tape_save(bool save_as)
  * imgui_cmt_tape_dialogs() i bez otevřeného popupu); pak automat pokračuje
  * dotazem na Modified. Discard recording odsouhlasí ztrátu nahrávání
  * (zahodí ho až akce: vysunutí, otevření, nová páska, konec) a pokračuje.
- * Cancel akci zruší (i během čekání na STOP).
+ * Cancel akci zruší (i během čekání na STOP). Tlačítka jsou v patičce
+ * dialogu (DESIGN 5.4) zleva Cancel, Discard recording a hlavní Stop
+ * recording (Enter); Esc = Cancel. Během čekání na STOP jen Cancel.
  *
  * @return true = dialog skončil (popup zavřený), automat udělal další krok.
  * @pre UI vlákno, drží zámek stavu zařízení, uvnitř popupu.
@@ -1087,8 +1186,12 @@ static bool cmt_ui_recording_dialog_body(void)
     if (s_record_stopping)
     {
         ImGui::TextUnformatted(_("Stopping the recording..."));
-        ImGui::Separator();
-        if (ImGui::Button(_L("Cancel")) || ImGui::IsKeyPressed(ImGuiKey_Escape) || cmt_ui_test_pick(IMGUI_CMT_TEST_CHOICE_CANCEL))
+        const char *l_cancel = _L("Cancel");
+        ui_dialog_footer_begin(NULL, &l_cancel, 1);
+        const bool cancel = ui_dialog_footer_button(l_cancel, UI_BUTTON_DEFAULT);
+        ui_test_mark("cmt.rec_cancel");
+        ui_dialog_footer_end();
+        if (cancel || ImGui::IsKeyPressed(ImGuiKey_Escape) || cmt_ui_test_pick(IMGUI_CMT_TEST_CHOICE_CANCEL))
         {
             ImGui::CloseCurrentPopup();
             cmt_ui_flow_abort();
@@ -1097,28 +1200,38 @@ static bool cmt_ui_recording_dialog_body(void)
         return false;
     };
     ImGui::TextUnformatted(_("A recording is in progress. Stop and keep it, discard it, or cancel?"));
-    ImGui::Separator();
-    if (ImGui::Button(_L("Stop recording")) || cmt_ui_test_pick(IMGUI_CMT_TEST_CHOICE_STOP_REC))
+    /* patička dialogu (DESIGN 5.4): Cancel, Discard recording, hlavní Stop recording vpravo (Enter) */
+    const char *l_cancel = _L("Cancel");
+    const char *l_discard = _L("Discard recording");
+    const char *l_stop = _L("Stop recording");
+    const char *labels[3] = {l_cancel, l_discard, l_stop};
+    ui_dialog_footer_begin(NULL, labels, 3);
+    const bool cancel = ui_dialog_footer_button(l_cancel, UI_BUTTON_DEFAULT);
+    ui_test_mark("cmt.rec_cancel");
+    const bool discard = ui_dialog_footer_button(l_discard, UI_BUTTON_DEFAULT);
+    ui_test_mark("cmt.rec_discard");
+    const bool stop = ui_dialog_footer_button(l_stop, UI_BUTTON_PRIMARY);
+    ui_test_mark("cmt.rec_stop");
+    ui_dialog_footer_end();
+    if (cancel || ImGui::IsKeyPressed(ImGuiKey_Escape) || cmt_ui_test_pick(IMGUI_CMT_TEST_CHOICE_CANCEL))
+    {
+        ImGui::CloseCurrentPopup();
+        cmt_ui_flow_abort();
+        return true;
+    };
+    if (stop || cmt_ui_test_pick(IMGUI_CMT_TEST_CHOICE_STOP_REC))
     {
         replay_host_cmt(REPLAY_CMT_STOP_BUTTON, 0, NULL);
         s_record_stopping = true;
         return false;
     };
-    ImGui::SameLine();
-    if (ImGui::Button(_L("Discard recording")) || cmt_ui_test_pick(IMGUI_CMT_TEST_CHOICE_DISCARD))
+    if (discard || cmt_ui_test_pick(IMGUI_CMT_TEST_CHOICE_DISCARD))
     {
         ImGui::CloseCurrentPopup();
         /* souhlas platí jen pro toto nahrávání (čítač výsledků) */
         s_ok_recording = true;
         cmttmz_get_record_result(NULL, NULL, &s_ok_rec_serial);
         cmt_ui_flow_step();
-        return true;
-    };
-    ImGui::SameLine();
-    if (ImGui::Button(_L("Cancel")) || ImGui::IsKeyPressed(ImGuiKey_Escape) || cmt_ui_test_pick(IMGUI_CMT_TEST_CHOICE_CANCEL))
-    {
-        ImGui::CloseCurrentPopup();
-        cmt_ui_flow_abort();
         return true;
     };
     return false;
@@ -1132,8 +1245,10 @@ static bool cmt_ui_recording_dialog_body(void)
  * pokračuje po úspěšném uložení (imgui_cmt_device_request_result());
  * Discard changes odsouhlasí ztrátu a pokračuje; Cancel akci zruší.
  * Během nahrávání záznamu vstupů se uložení odmítá: Save tape se
- * nenabízí a dialog to vysvětlí řádkem "The tape cannot be saved while
- * input recording is active.".
+ * nenabízí a dialog to vysvětlí hláškou patičky nad tlačítky "The tape
+ * cannot be saved while input recording is active." (dávka 14). Tlačítka jsou v patičce dialogu (DESIGN
+ * 5.4) zleva Cancel, Discard changes a hlavní Save tape (Enter); bez
+ * možnosti uložení jen Cancel a Discard changes a Enter nic. Esc = Cancel.
  *
  * @return true = dialog skončil (popup zavřený).
  * @pre UI vlákno, drží zámek stavu zařízení, uvnitř popupu.
@@ -1145,13 +1260,43 @@ static bool cmt_ui_unsaved_dialog_body(void)
     imgui_cmt_tape_name(name, sizeof(name));
     ImGui::Text("%s", name);
     ImGui::TextUnformatted(_("The tape has changes that are not saved to a file."));
-    if (can_save)
-        ImGui::TextUnformatted(_("Save them before you continue?"));
-    else
-        ImGui::TextUnformatted(_("The tape cannot be saved while input recording is active."));
-    ImGui::Separator();
+    if (can_save) ImGui::TextUnformatted(_("Save them before you continue?"));
 
-    if (can_save && (ImGui::Button(_L("Save tape")) || cmt_ui_test_pick(IMGUI_CMT_TEST_CHOICE_SAVE)))
+    /* patička dialogu (DESIGN 5.4): Cancel, Discard changes, hlavní Save tape vpravo (Enter);
+     * bez možnosti uložení jen Cancel a Discard changes (bez Enteru) a důvod jako hláška patičky
+     * nad tlačítky (dávka 14, rozhodnutí 7; dřív řádek textu dialogu) */
+    const char *l_cancel = _L("Cancel");
+    const char *l_discard = _L("Discard changes");
+    const char *l_save = _L("Save tape");
+    const char *labels[3] = {l_cancel, l_discard, l_save};
+    if (can_save)
+    {
+        ui_dialog_footer_begin(NULL, labels, 3);
+    }
+    else
+    {
+        const st_UI_FOOTER_MESSAGE msgs[1] = {{_("The tape cannot be saved while input recording is active."), UI_FOOTER_TONE_WARN}};
+        ui_dialog_footer_begin_messages(msgs, 1, labels, 2);
+    };
+    const bool cancel = ui_dialog_footer_button(l_cancel, UI_BUTTON_DEFAULT);
+    ui_test_mark("cmt.unsaved_cancel");
+    const bool discard = ui_dialog_footer_button(l_discard, UI_BUTTON_DEFAULT);
+    ui_test_mark("cmt.unsaved_discard");
+    bool save = false;
+    if (can_save)
+    {
+        save = ui_dialog_footer_button(l_save, UI_BUTTON_PRIMARY);
+        ui_test_mark("cmt.unsaved_save");
+    };
+    ui_dialog_footer_end();
+
+    if (cancel || ImGui::IsKeyPressed(ImGuiKey_Escape) || cmt_ui_test_pick(IMGUI_CMT_TEST_CHOICE_CANCEL))
+    {
+        ImGui::CloseCurrentPopup();
+        cmt_ui_flow_abort();
+        return true;
+    };
+    if (can_save && (save || cmt_ui_test_pick(IMGUI_CMT_TEST_CHOICE_SAVE)))
     {
         ImGui::CloseCurrentPopup();
         s_dialog = CMT_UI_DIALOG_NONE;
@@ -1159,20 +1304,11 @@ static bool cmt_ui_unsaved_dialog_body(void)
         cmt_ui_save(true);
         return true;
     };
-    if (can_save)
-        ImGui::SameLine();
-    if (ImGui::Button(_L("Discard changes")) || cmt_ui_test_pick(IMGUI_CMT_TEST_CHOICE_DISCARD))
+    if (discard || cmt_ui_test_pick(IMGUI_CMT_TEST_CHOICE_DISCARD))
     {
         ImGui::CloseCurrentPopup();
         s_ok_modified = true;
         cmt_ui_flow_step();
-        return true;
-    };
-    ImGui::SameLine();
-    if (ImGui::Button(_L("Cancel")) || ImGui::IsKeyPressed(ImGuiKey_Escape) || cmt_ui_test_pick(IMGUI_CMT_TEST_CHOICE_CANCEL))
-    {
-        ImGui::CloseCurrentPopup();
-        cmt_ui_flow_abort();
         return true;
     };
     return false;
@@ -1180,6 +1316,7 @@ static bool cmt_ui_unsaved_dialog_body(void)
 
 
 static void cmt_ui_import_watch(void);
+static void cmt_ui_open_files_watch(void);
 
 
 void imgui_cmt_tape_dialogs(void)
@@ -1197,6 +1334,8 @@ void imgui_cmt_tape_dialogs(void)
     cmt_view_poll_replay_warning();
     /* postupný import: výsledek, který se ztratil, import ukončí */
     cmt_ui_import_watch();
+    /* nová páska z více souborů: import až po vysunutí vložené pásky */
+    cmt_ui_open_files_watch();
     /* dialog analýzy: opuštění se zavřeným oknem, data ztraceného zásahu uplatnění */
     cmt_analyze_dialog_frame();
     /* modály informací o pásce a převodu profilu: opuštění, když je okno nenakreslilo */
@@ -1271,8 +1410,8 @@ void imgui_cmt_tape_dialogs(void)
         ImGui::OpenPopup(id);
         s_dialog_open = true;
     };
-    /* uprostřed okna Virtual CMT a v jeho viewportu */
-    imgui_cmt_window_modal_next_pos();
+    /* uprostřed okna Virtual CMT, celý v pracovní ploše monitoru */
+    imgui_cmt_window_modal_next_pos(title);
     if (!ImGui::BeginPopupModal(title, NULL, ImGuiWindowFlags_AlwaysAutoResize))
     {
         /* popup zavřel někdo jiný: automat čeká dál a otevře ho znovu, až bude volno */
@@ -1474,6 +1613,8 @@ static st_CMT_UI_CAPTURE s_capture;
  * @invariant at < 0 = na konec; jinak pozice dalšího souboru.
  * @invariant idle_frame >= 0 jen při active: snímek, ve kterém hlídač
  *            (cmt_ui_import_watch()) viděl frontu zásahů prázdnou.
+ * @invariant files_done <= next; blocks_done a warnings patří souborům
+ *            paths[0 .. files_done - 1] (pro souhrn importu více souborů).
  */
 typedef struct st_CMT_UI_IMPORT {
     bool active;                    /**< čeká se na výsledek importu */
@@ -1484,10 +1625,13 @@ typedef struct st_CMT_UI_IMPORT {
     int first_select;               /**< první importovaný blok prvního úspěšného souboru (-1 = žádný) */
     int idle_frame;                 /**< ImGui::GetFrameCount(), kdy hlídač viděl prázdnou frontu (-1 = neviděl) */
     bool warned;                    /**< některý soubor řetězu skončil varováním (zpráva varování se informací nepřepíše) */
+    int files_done;                 /**< počet úspěšně importovaných souborů řetězu */
+    int blocks_done;                /**< součet importovaných bloků těchto souborů */
+    std::string warnings;           /**< varování importovaných souborů pro souhrn: "<soubor>: <varování>", za větou mezera, jinak "; " */
 } st_CMT_UI_IMPORT;
 
 /** @brief Stav postupného importu (UI vlákno). */
-static st_CMT_UI_IMPORT s_import = {false, {}, 0, -1, 0, -1, -1, false};
+static st_CMT_UI_IMPORT s_import = {false, {}, 0, -1, 0, -1, -1, false, 0, 0, {}};
 
 #ifdef MZTEST_HEADLESS
 /** @brief Jen pro testy: dialog Import file byl vyžádán (imgui_cmt_tape_import()). */
@@ -1574,6 +1718,35 @@ static void cmt_ui_import_end(void)
     s_import.first_select = -1;
     s_import.idle_frame = -1;
     s_import.warned = false;
+    s_import.files_done = 0;
+    s_import.blocks_done = 0;
+    s_import.warnings.clear();
+}
+
+
+/**
+ * @brief Končí text větou? (poslední znak mimo mezery je tečka, vykřičník, otazník nebo jejich japonský tvar).
+ * @param s Text v UTF-8.
+ * @return true = končí znakem konce věty; false = ne, nebo je prázdný.
+ */
+static bool cmt_ui_ends_sentence(const std::string &s)
+{
+    size_t n = s.size();
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\n'))
+        n--;
+    if (n == 0)
+        return false;
+    const char c = s[n - 1];
+    if (c == '.' || c == '!' || c == '?')
+        return true;
+    /* 。 ！ ？ (U+3002, U+FF01, U+FF1F) v UTF-8 */
+    static const char *const cjk[3] = {"\xE3\x80\x82", "\xEF\xBC\x81", "\xEF\xBC\x9F"};
+    for (const char *e : cjk)
+    {
+        if (n >= 3 && 0 == s.compare(n - 3, 3, e))
+            return true;
+    };
+    return false;
 }
 
 
@@ -1582,7 +1755,10 @@ static void cmt_ui_import_end(void)
  *
  * Zpráva zůstane v řádku zpráv (při skrytém okně modálně, cmt_view_post()),
  * protože žádný další soubor ji nepřepíše. Zbývají-li neimportované
- * soubory, připojí se věta "The remaining files were not imported.".
+ * soubory, připojí se věta "The remaining files were not imported.";
+ * důvod, který nekončí znakem konce věty (texty jádra jsou bez tečky,
+ * například "MZF file is shorter than MZF header"), před ní dostane tečku.
+ * Souhrn importu více souborů se po zastavení neukáže.
  *
  * @param text Text chyby nebo varování (anglicky z jádra nebo přeložený).
  * @param level Úroveň zprávy (CMT_VIEW_MSG_ERROR / CMT_VIEW_MSG_WARNING).
@@ -1593,6 +1769,8 @@ static void cmt_ui_import_stop(const char *text, en_CMT_VIEW_MSG_LEVEL level)
     std::string msg = text ? text : "";
     if (s_import.next < s_import.paths.size())
     {
+        if (!msg.empty() && !cmt_ui_ends_sentence(msg))
+            msg += ".";
         msg += " ";
         msg += _("The remaining files were not imported.");
     };
@@ -1687,6 +1865,104 @@ void imgui_cmt_tape_import_paths(const char *const *paths, int count, int at, un
 
 
 /**
+ * @brief Importuje soubory nové pásky do prázdného decku (čítač 0, na konec, postupně).
+ * @param paths Soubory v pořadí pásky (neprázdné).
+ */
+static void cmt_ui_open_files_import(const std::vector<std::string> &paths)
+{
+    std::vector<const char *> p;
+    for (const std::string &s : paths)
+        p.push_back(s.c_str());
+    imgui_cmt_tape_import_paths(p.data(), (int)p.size(), -1, 0u);
+}
+
+
+/**
+ * @brief Provede akci IMGUI_CMT_TAPE_ACTION_OPEN_FILES: vysune vloženou pásku a soubory importuje do prázdného decku.
+ *
+ * Převezme s_open_files. Bez vložené pásky zařadí postupný import hned,
+ * jinak zařadí vysunutí (replay_host_cmt(REPLAY_CMT_EJECT), záznam vstupů
+ * ho zapíše) a import zařadí cmt_ui_open_files_watch() až v prázdném decku.
+ * Při přehrávání záznamu vstupů (páska patří přehrávání, operace kazety
+ * z UI se zahazují) nic neudělá a ohlásí varování.
+ *
+ * @pre UI vlákno; zámek stavu zařízení si vezme, nedrží-li ho.
+ */
+static void cmt_ui_open_files_run(void)
+{
+    std::vector<std::string> paths;
+    paths.swap(s_open_files);
+    s_open_wait.waiting = false;
+    s_open_wait.paths.clear();
+    if (paths.empty())
+        return;
+    if (cmt_ui_replay_playing())
+    {
+        cmt_view_post(_("Not available while an input replay is played."), CMT_VIEW_MSG_WARNING);
+        return;
+    };
+    bool taken = cmt_ui_lock_if_needed();
+    const bool filled = CMT_TEST_FILLED;
+    const unsigned serial = cmttmz_get_tape_serial();
+    if (taken)
+        device_state_unlock();
+    if (!filled)
+    {
+        cmt_ui_open_files_import(paths);
+        return;
+    };
+    replay_host_cmt(REPLAY_CMT_EJECT, 0, NULL);
+    s_open_wait.waiting = true;
+    s_open_wait.tape_serial = serial;
+    s_open_wait.paths.swap(paths);
+}
+
+
+/**
+ * @brief Hlídač nové pásky z více souborů: po vysunutí zařadí import, po cizí výměně pásky akci zruší.
+ *
+ * Prázdný deck = vysunutí proběhlo: zařadí postupný import do prázdného
+ * decku. Vložená páska s jiným čítačem výměn pásky = mezitím ji vložil
+ * někdo jiný (MCP): nic se neimportuje, varování "The tape changed; the
+ * action was cancelled.". Začne-li mezitím přehrávání záznamu vstupů,
+ * akce skončí varováním (operaci kazety přehrávání zahodí).
+ *
+ * @pre UI vlákno, jednou za snímek (imgui_cmt_tape_dialogs()); zámek si vezme, nedrží-li ho.
+ */
+static void cmt_ui_open_files_watch(void)
+{
+    if (!s_open_wait.waiting)
+        return;
+    if (cmt_ui_replay_playing())
+    {
+        s_open_wait.waiting = false;
+        s_open_wait.paths.clear();
+        cmt_view_post(_("Not available while an input replay is played."), CMT_VIEW_MSG_WARNING);
+        return;
+    };
+    bool taken = cmt_ui_lock_if_needed();
+    const bool filled = CMT_TEST_FILLED;
+    const unsigned serial = cmttmz_get_tape_serial();
+    if (taken)
+        device_state_unlock();
+    if (!filled)
+    {
+        std::vector<std::string> paths;
+        paths.swap(s_open_wait.paths);
+        s_open_wait.waiting = false;
+        cmt_ui_open_files_import(paths);
+        return;
+    };
+    if (serial != s_open_wait.tape_serial)
+    {
+        s_open_wait.waiting = false;
+        s_open_wait.paths.clear();
+        cmt_view_post(_("The tape changed; the action was cancelled."), CMT_VIEW_MSG_WARNING);
+    };
+}
+
+
+/**
  * @brief Pozice a čítač dialogu Import file.
  * Vlastnictví: alokuje imgui_cmt_tape_import() (g_new), uvolní callback dialogu.
  */
@@ -1697,7 +1973,12 @@ typedef struct st_CMT_UI_IMPORT_DLG {
 
 
 /**
- * @brief Callback dialogu Import file (UI vlákno): vybraný soubor importuje.
+ * @brief Callback dialogu Import file (UI vlákno): vybrané soubory importuje v pořadí výběru.
+ *
+ * Více souborů (fch->selected_paths) jde do postupného importu za sebe od
+ * zvolené pozice (imgui_cmt_tape_import_paths()); dialog bez seznamu dá
+ * jeden soubor (selected_filePathName).
+ *
  * @param fch Dialog; callback ho uvolní i s user_data (st_CMT_UI_IMPORT_DLG).
  */
 static void imgui_cmt_tape_import_cb(baseui_fchooser_t *fch)
@@ -1708,41 +1989,63 @@ static void imgui_cmt_tape_import_cb(baseui_fchooser_t *fch)
         return;
     };
     st_CMT_UI_IMPORT_DLG *d = (st_CMT_UI_IMPORT_DLG *)fch->user_data;
-    if (d && (fch->state == BASEUI_FCHOOSER_STATE_CLOSED_OK) && fch->selected_filePathName && fch->selected_filePathName[0])
+    if (d && (fch->state == BASEUI_FCHOOSER_STATE_CLOSED_OK))
     {
-        const char *p[1] = {fch->selected_filePathName};
-        imgui_cmt_tape_import_paths(p, 1, d->at, d->tape_serial);
+        if (fch->selected_paths && fch->selected_paths[0])
+        {
+            imgui_cmt_tape_import_paths((const char *const *)fch->selected_paths, (int)g_strv_length(fch->selected_paths), d->at,
+                                        d->tape_serial);
+        }
+        else if (fch->selected_filePathName && fch->selected_filePathName[0])
+        {
+            const char *p[1] = {fch->selected_filePathName};
+            imgui_cmt_tape_import_paths(p, 1, d->at, d->tape_serial);
+        };
     };
     g_free(d);
     baseui_filechooser_destroy(fch);
 }
 
 
+/**
+ * @brief Výchozí adresář dialogů Open... a Import file: adresář vložené pásky.
+ * @return Adresář (g_free), nebo NULL bez pásky se souborem (dialog vezme zapamatovaný adresář kategorie).
+ * @pre UI vlákno; zámek si vezme, nedrží-li ho.
+ */
+static gchar *cmt_ui_tape_dir(void)
+{
+    bool taken = cmt_ui_lock_if_needed();
+    gchar *dir = (g_cmt.last_filename && g_cmt.last_filename[0]) ? g_path_get_dirname(g_cmt.last_filename) : NULL;
+    if (taken)
+        device_state_unlock();
+    return dir;
+}
+
+
 void imgui_cmt_tape_import(int at, unsigned tape_serial)
 {
 #ifdef MZTEST_HEADLESS
-    /* test dialog nekreslí: dokončí ho imgui_cmt_tape_test_import_finish() */
+    /* testy okna dialog nekreslí: volbu zaznamenají a dokončí ji imgui_cmt_tape_test_import_finish();
+     * dialog více souborů (v testech náhrada baseui_filechooser_open_files()) se otevře i tak */
     s_test_import_req = true;
     s_test_import_at = at;
     s_test_import_serial = tape_serial;
-    return;
 #endif
-    bool taken = cmt_ui_lock_if_needed();
-    gchar *last = g_strdup(g_cmt.last_filename ? g_cmt.last_filename : "");
-    if (taken)
-        device_state_unlock();
+    gchar *dir = cmt_ui_tape_dir();
     st_CMT_UI_IMPORT_DLG *d = g_new(st_CMT_UI_IMPORT_DLG, 1);
     d->at = at;
     d->tape_serial = tape_serial;
-    /* filtry jako Open... (všechny formáty, které import převede) */
-    baseui_fchooser_t *fch = baseui_filechooser_open_file(BASEUI_FCHOOSER_CAT_CMT, _("Import file"), cmt_ui_open_filters(), NULL, NULL,
-                                                          last, imgui_cmt_tape_import_cb, d);
+    /* filtry jako Open... (všechny formáty, které import převede); více souborů v pořadí výběru */
+    baseui_fchooser_t *fch = baseui_filechooser_open_files(BASEUI_FCHOOSER_CAT_CMT, _("Import file"), cmt_ui_open_filters(), dir,
+                                                           imgui_cmt_tape_import_cb, d);
     if (!fch)
     {
+#ifndef MZTEST_HEADLESS
         fprintf(stderr, "%s(%d): filechooser error\n", __FILE__, __LINE__);
+#endif
         g_free(d);
     };
-    g_free(last);
+    g_free(dir);
 }
 
 
@@ -1752,6 +2055,17 @@ bool imgui_cmt_tape_open_path(const char *path)
         return true;
     /* jako návrat dialogu Open..., ale bez dřívějšího souhlasu: automat se zeptá */
     return cmt_ui_flow_start(IMGUI_CMT_TAPE_ACTION_OPEN_FILE, path, false, 0, false);
+}
+
+
+bool imgui_cmt_tape_open_paths(const char *const *paths, int count)
+{
+    if (!paths || count <= 0)
+        return true;
+    if (count == 1)
+        return imgui_cmt_tape_open_path(paths[0]);
+    /* bez dřívějšího souhlasu: automat se zeptá */
+    return cmt_ui_flow_start_files(paths, count, false, 0, false);
 }
 
 
@@ -1971,7 +2285,11 @@ static void cmt_ui_move_result(const st_DEVICE_REQ_RESULT *res)
  * (žádný další výsledek ji nepřepíše) s větou "The remaining files were not
  * imported." a zbylé soubory se neimportují. Úroveň zprávy během řetězu
  * neklesne: varování importu dřívějšího souboru (takt CPU, nepřehratelné
- * bloky) nepřepíše informace o dalším souboru.
+ * bloky) nepřepíše informace o dalším souboru. Po posledním souboru řetězu
+ * s více soubory ukáže řádek zpráv místo zprávy toho souboru souhrn
+ * (cmt_view_imported_files_message()) s varováními souborů v závorce
+ * ("<soubor>: <varování>"), s varováním úrovní varování. Řetěz s jedním
+ * souborem hlásí dál "Imported <soubor>, blocks: <n>".
  *
  * @param res Výsledek zásahu.
  */
@@ -1999,19 +2317,49 @@ static void cmt_ui_import_result(const st_DEVICE_REQ_RESULT *res)
         return;
     };
     gchar *base = g_path_get_basename(path.c_str());
-    std::string text = cmt_view_imported_message(path.empty() ? "" : base, (int)r.count);
+    const std::string name = path.empty() ? std::string() : std::string(base);
     g_free(base);
+    std::string text = cmt_view_imported_message(name.c_str(), (int)r.count);
+    std::string warning;
     if (r.message[0])
     {
         /* varování importu (takt CPU, nepřehratelné bloky) anglicky z jádra, čísla bloků od 1 */
+        warning = cmt_ui_core_text(r.message, path.c_str());
         text += " (";
-        text += cmt_ui_core_text(r.message, path.c_str());
+        text += warning;
         text += ")";
     };
     const bool warned = (r.message[0] != '\0');
-    /* v řetězu nepřepíše informace varování dřívějšího souboru */
-    if (!(chain && s_import.warned && !warned))
+    /* poslední soubor řetězu více souborů: místo zprávy souboru souhrn všech */
+    const bool summary = chain && (s_import.paths.size() > 1) && (s_import.next >= s_import.paths.size());
+    if (chain)
+    {
+        s_import.files_done++;
+        s_import.blocks_done += (int)r.count;
+        if (warned)
+        {
+            /* varování jádra končí tečkou: další za mezeru, jinak za středník */
+            if (!s_import.warnings.empty())
+                s_import.warnings += cmt_ui_ends_sentence(s_import.warnings) ? " " : "; ";
+            s_import.warnings += name + ": " + warning;
+        };
+    };
+    if (summary)
+    {
+        std::string sum = cmt_view_imported_files_message(s_import.files_done, s_import.blocks_done);
+        if (!s_import.warnings.empty())
+        {
+            sum += " (";
+            sum += s_import.warnings;
+            sum += ")";
+        };
+        cmt_view_post(sum.c_str(), (s_import.warned || warned) ? CMT_VIEW_MSG_WARNING : CMT_VIEW_MSG_INFO);
+    }
+    else if (!(chain && s_import.warned && !warned))
+    {
+        /* v řetězu nepřepíše informace varování dřívějšího souboru */
         cmt_view_post(text.c_str(), warned ? CMT_VIEW_MSG_WARNING : CMT_VIEW_MSG_INFO);
+    };
     if (!chain)
     {
         cmt_view_select_after_edit(r.tape_serial, r.select_block);
@@ -2301,6 +2649,9 @@ void imgui_cmt_tape_test_reset(void)
     s_test_save_as_serial = 0;
     s_await_replay_off = false;
     cmt_ui_import_end();
+    s_open_files.clear();
+    s_open_wait.waiting = false;
+    s_open_wait.paths.clear();
     s_capture.seq = 0;
     s_test_import_req = false;
     s_test_export_tape_req = false;

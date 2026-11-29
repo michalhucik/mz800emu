@@ -1,9 +1,11 @@
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <glib.h>
 
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_show(): bubliny se zalamováním */
 #include "ui-imgui/imgui_modal.h"
 
 // Lokalizace
@@ -96,7 +98,7 @@ void imgui_fdc_storage_switch_popup(bool *p_open)
         const char *btn_cancel  = _L("Cancel");
 
         const ImGuiStyle &style = ImGui::GetStyle();
-        float btn_pad = style.FramePadding.x * 2.0f + 8.0f; /* extra margin */
+        float btn_pad = style.FramePadding.x * 2.0f + ui_px(5.0f); /* extra margin */
         auto label_width = [&](const char *s) -> float {
             const char *id = strstr(s, "##");
             const char *end = id ? id : s + strlen(s);
@@ -285,7 +287,7 @@ void SubmenuFDDriveImage(st_FDC *fdc, int drive_id)
             fdc_request_set_readonly(fdc->index, (unsigned)drive_id, ro_pref ? 1 : 0);
         }
         if (locked && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip(_("The image is also inserted in FDD %d, which may write to it."), wp_blocker);
+            ui_tooltip_showf(_("The image is also inserted in FDD %d, which may write to it."), wp_blocker);
     }
 
     /* Storage mode: combo přes 3 radio položky. */
@@ -395,7 +397,7 @@ static void SubmenuFDCHardwareOptions(st_FDC *fdc)
         fdc_request_set_bus_xlate(fdc->index, FDC_BUS_XLATE_INVERT);
     };
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", _("Sharp MZ default - XOR 0xFF between CPU bus and WD279x chip."));
+        ui_tooltip_show(_("Sharp MZ default - XOR 0xFF between CPU bus and WD279x chip."));
 
     if (MenuRadioItem(_("Bus translation: passthrough"), !xlate_invert))
     {
@@ -403,12 +405,8 @@ static void SubmenuFDCHardwareOptions(st_FDC *fdc)
     };
     if (ImGui::IsItemHovered())
     {
-        ImGui::BeginTooltip();
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-        ImGui::TextUnformatted(_("NOT compatible with Sharp MZ - no inversion between CPU bus "
-                                  "and WD279x chip. Reserved for future 'true bus' ROMs / experiments."));
-        ImGui::PopTextWrapPos();
-        ImGui::EndTooltip();
+        ui_tooltip_show(_("NOT compatible with Sharp MZ - no inversion between CPU bus "
+                          "and WD279x chip. Reserved for future 'true bus' ROMs / experiments."));
     }
 }
 #endif
@@ -463,14 +461,14 @@ void imgui_menu_fdcontroller(void)
             fdc_request_set_connected(FDC0, fdc0_connected ? 1 : 0);
         };
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", _("Default FDC on ports 0xD8 - 0xDF"));
+            ui_tooltip_show(_("Default FDC on ports 0xD8 - 0xDF"));
 
         if (ImGui::MenuItem(_L("WD279x (secondary)"), NULL, &fdc1_connected, true))
         {
             fdc_request_set_connected(FDC1, fdc1_connected ? 1 : 0);
         };
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", _("Unicard alternate FDC ports 0x58 - 0x5F"));
+            ui_tooltip_show(_("Unicard alternate FDC ports 0x58 - 0x5F"));
 
         ImGui::Separator();
 

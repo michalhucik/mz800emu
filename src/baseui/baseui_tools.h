@@ -68,13 +68,17 @@ extern "C" {
      * Prace se soubory
      * 
      */
+    /** @brief Jméno z UTF-8 do kódování locale, jen pro výpis (ne pro souborové funkce); viz baseui_tools.c. */
     extern char* baseui_tools_file_name_locale_from_utf8 ( const char *filename_in_utf8 );
+    /** @brief Otevře soubor s cestou v UTF-8 (g_fopen()); NULL při chybě. Viz baseui_tools.c. */
     extern FILE* baseui_tools_file_open ( const char *filename_in_utf8, const char *mode );
     extern void baseui_tools_file_close ( FILE *fh );
     extern unsigned int baseui_tools_file_read ( void *buffer, unsigned int size, unsigned int count_bytes, FILE *fh );
     extern unsigned int baseui_tools_file_write ( void *buffer, unsigned int size, unsigned int count_bytes, FILE *fh );
+    /** @brief access() s cestou v UTF-8 (g_access()); 0 = přístup možný, -1 = ne. Viz baseui_tools.c. */
     extern int baseui_tools_file_access ( const char *filename_in_utf8, int type );
     extern int baseui_tools_file_rename ( char *path, char *oldname, char *newname );
+    /** @brief Nastaví délku souboru s cestou v UTF-8; 0 = úspěch, -1 = chyba (errno). Viz baseui_tools.c. */
     extern int baseui_tools_file_truncate ( const char *filename_in_utf8, off_t length );
 
     /*

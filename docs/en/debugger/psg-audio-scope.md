@@ -20,82 +20,116 @@ shortcut are not available.
 
 Open the window in one of these ways:
 
-- Menu **Debugger -> PSG Audio Scope**.
+- Menu **Debugger -> Chips -> PSG Audio Scope**.
 - Keyboard shortcut **Alt+Shift+A**.
-- From the DBG Workplace - in submenu **Workplace -> PSG Audio Scope**
+- From the DBG Workplace - in submenu **Debugger -> DBG Workplace -> PSG Audio Scope**
   you can enable it so that the window opens automatically together
   with the main debugger window. Off by default.
 
-Position, size, the collapsed/expanded state of sections, and the
-Tempo BPM value are remembered between emulator runs.
+Position and size of the window, the **Tempo BPM** value and the
+piano roll **Range** are remembered between emulator runs (Tempo BPM
+and Range in the configuration, section `[PSG_SCOPE_UI]`). The
+collapsed / expanded state of the sections is not remembered; every
+start opens them all.
 
 PSG sampling for rendering runs **continuously even when the window
 is closed**. As a result, once you open the window you immediately
-see roughly the last 10 seconds of history and the piano roll already
-contains the previously detected notes. The sampling overhead is
+see the recent volume history (the last 600 frames of the emulator
+window, see Per-channel envelope) and the piano roll already contains
+the previously detected notes. The sampling overhead is
 negligible and is side-effect free with respect to the emulator.
 
 
 ## Common UI elements
 
-- The window is **resizable** and its sections are in collapsible
-  **collapsing headers** - the collapsed state is remembered.
+- The window is **resizable**. The default size is 720 x 860 (720 x
+  1000 with two chips in stereo) at the UI scale 100 %, the minimum
+  560 x 600. The heights of the channel strips and of the piano roll
+  follow the window height, so the piano roll is visible right after
+  the window opens; in a smaller window the area with the sections
+  scrolls.
+- The chip and piano roll sections have a collapsible header (an
+  arrow and the name in capitals); a click on the header collapses or
+  expands the section and the remaining sections get the space.
 - Per-channel graphs (oscilloscope and envelope) automatically
   **respond to the window width**, so widening the window gives you
-  higher time and amplitude resolution.
+  higher time resolution of the envelope.
 - Piano roll bars have a **hover tooltip** with detail of the
-  individual note.
+  individual note. It appears only while the mouse is over the piano
+  roll of this window, not through another window, menu or dialog on
+  top of it.
+- **Esc** closes the window (an Esc that closes a question or a menu,
+  or that you press while typing the tempo, does nothing else). The
+  logs keep writing after the window closes. The global keyboard
+  shortcuts of the emulator (Alt + P, Alt + F8 and others) work while
+  the window has the focus.
 
 
 ## Window layout
 
 The window is divided top-to-bottom into these blocks:
 
-1. **Toolbar** - MIDI / CSV export and the Tempo BPM setting.
-2. **Info header (statusline)** - two lines:
-   - First line: frame counter, total number of recorded notes and an
-     indicator of currently active notes.
-   - Second line: three diagnostic checkboxes **Log samples**,
-     **Log events**, **Log writes** and an `(s:N e:N w:N)` indicator
-     showing the row count written into each log file.
-3. **Per-chip section PSG (chip 0)** in mono mode, or **PSG Left
+1. **Toolbar** - **Export MIDI...**, **Export CSV...**, **Tempo BPM**
+   (a number field with - and +; with Ctrl the buttons step by 10) and
+   on the right **Clear...**. Clear... deletes the recorded notes and
+   samples and starts the time again; when notes are recorded it asks
+   first (**Clear Recorded Notes?** - Esc or Cancel keep everything),
+   without notes it clears at once.
+2. **Per-chip section PSG (chip 0)** in mono mode, or **PSG Left
    (chip 0)** + **PSG Right (chip 1)** in stereo mode. Each section
-   contains 4 rows (channels 0-3); each row has an oscilloscope and
-   an envelope graph.
-4. **Piano roll** - timeline of detected notes.
+   contains 4 channels (0-3); each channel has its label, an
+   oscilloscope strip and an envelope strip.
+3. **Piano roll** - timeline of detected notes.
+4. **Logs** - the three diagnostic logs with their state, file and
+   size, and the folder of the logs (see Diagnostic logs). This block
+   is always at the bottom of the window, also when the sections
+   above scroll.
+5. **Status line** - on the left a light and **Capturing** (green)
+   while the emulation runs, or an empty ring and **Emulation paused,
+   nothing is captured**; for 5 seconds after a successful export the
+   result (**Exported to <file>, notes: N**) instead. On the right
+   **Time** - the emulated time the scope has recorded since it started
+   or since Clear (it does not run while the emulation is paused) - and
+   **Notes** - the number of recorded notes.
 
 
 ## Per-channel oscilloscope
 
 Below the label `Channel N (TONE)` or `Channel N (NOISE)` is a
 miniature oscilloscope that draws the current output waveform of the
-channel.
+channel in the color of the channel. It is the same drawing as the
+Waveform row of the **PSG State** window.
 
 | State | What is drawn |
 |-------|----------------|
-| Active TONE | Synthetic square waveform at the current frequency |
-| Active NOISE | Pseudo-random noise pattern (looks different each redraw) |
-| Attenuation = 15 | Label `silent` |
-| Tone divider < 2 | Label `DC` (no oscillation) |
+| Active TONE | Square wave with 50 % duty, amplitude by the attenuation |
+| Active NOISE | Fixed pseudo-random pattern (the same in every frame, different for each channel) |
+| Attenuation = 15 | Line in the middle and the label `silent` |
+| Tone divider = 1 | Constant level and the label `DC` (no oscillation; divider 0 behaves as 1024) |
 | Before first tick | Label `no data` |
 
 Limitations worth knowing:
 
-- The oscilloscope always draws approximately **4 periods**, regardless
-  of frequency. It is meant to let you tell that the channel is really
+- The oscilloscope always draws **4 periods**, regardless of
+  frequency. It is meant to let you tell that the channel is really
   oscillating and in what shape, not to precisely measure period length.
-- The graph width **scales responsively** with the window width -
-  widening it gives you a more detailed rendering.
+- The amplitude is linear, `(15 - attenuation) / 15`, not in dB.
+- In a low strip the line starts only after the `silent` or `DC`
+  label, so it never crosses the text.
 
 
 ## Per-channel envelope
 
 Below the oscilloscope is a second graph that shows the **history of
-the channel volume over time**. The horizontal axis is time (right =
-now, left = up to 10 s ago), the vertical axis is volume (top =
+the channel volume over time**. The horizontal axis holds the last
+600 samples, one per frame of the emulator window (right = now): at
+60 window frames per second that is about 10 s, at a faster refresh
+rate less; while the emulation is paused no samples are taken. The
+vertical axis is volume (top =
 `Attenuation = 0`, bottom = `Attenuation = 15`, silent).
 
-The graph is drawn as a filled area under the curve, which makes the
+The amber line at the right edge marks "now". The graph is drawn as a
+filled area under the curve in the color of the channel, which makes the
 **ADSR envelope shape** immediately recognizable - fast attack, decay
 to a sustain level, optionally a release ramp. It helps identify:
 
@@ -127,9 +161,12 @@ At the **note on** moment these values are recorded:
 
 Important behavior:
 
-- Pitch is captured **only at note on**. If the Tone divider changes
-  while the note is sustained (= glissando), the note is not split;
-  it keeps its initial pitch.
+- If the Tone divider changes while the note is sustained so much that
+  the nearest MIDI note is different, the note is split: the old note
+  ends and a new one with the new pitch starts (a melody played by
+  changing the divider without silence between the notes). A change
+  within the same MIDI note (vibrato, fine tuning) does not split the
+  note; the note keeps the cents measured at its start.
 - If the channel changes type TONE -> NOISE (or vice versa) during a
   note, the current note is closed and a new one starts with the
   corresponding type.
@@ -146,14 +183,14 @@ within the note (= further writes to the attn register of the same
 channel while the note is still on) are recorded. Each change is
 stored as a point in an internal list (max 32 points per note). If
 the note exceeds this limit, an "overflow" flag is set and further
-changes are silently dropped; the note itself keeps running.
+changes overwrite the oldest points; the note itself keeps running.
 
 These values are reflected in three places:
 
 - **Piano roll** - short vertical tick marks are drawn inside the
   note bar at the times where the volume changed.
-- **Note tooltip** - a `Volume changes: N (attn min..max)` line is
-  added to the standard tooltip, optionally suffixed with
+- **Note tooltip** - a `Volume changes: N (attenuation min to max)`
+  line is added to the standard tooltip, optionally suffixed with
   `(overflowed)` if the note exceeded the 32-point limit.
 - **CSV and MIDI export** - see the export section below.
 
@@ -165,24 +202,32 @@ notes as horizontal colored bars on a time axis.
 
 ### Controls
 
-- **Range** - time range selector:
+- **Range** - time range switch (remembered between runs):
   - **Last 10s** (default) - shows the last 10 seconds.
   - **Last 30s** - last 30 seconds.
   - **All** - everything in the buffer (can be 10+ minutes).
-- **Channels** - color legend (CH0, CH1, CH2, CH3 NOISE). Orientation
-  only, not a filter.
+- On the right the color legend (CH0, CH1, CH2, CH3 (Noise)).
+  Orientation only, not a filter. In stereo mode each swatch has the
+  color of the left chip in its left half and of the right chip in
+  its right half.
+
+While no note is recorded, the piano roll area says **No notes recorded
+yet. Play some audio to populate the piano roll.**
 
 ### Rendering
 
 - **Main area** - pitches on the vertical axis (MIDI pitch). The range
-  is **auto-fit** to the contents, so you do not see empty octaves
-  above or below the actual playing range.
+  is **auto-fit** to the notes in the selected range (two semitones
+  more on each side, at least 6 semitones; C3 to C5 without tone
+  notes), so you do not see empty octaves above or below the actual
+  playing range. The height of the area follows the window height.
 - **Left column** - octave labels (`C2`, `C3`, ...) as guide markers.
 - **Noise lane** (`NS`) - a narrow horizontal strip at the bottom for
   NOISE notes. Split into 4 sub-lanes by channel index, so you can
-  see overlaps.
+  see overlaps; each sub-lane is at least one pixel high at every UI
+  scale.
 - **Vertical grid** - adaptive time spacing (1 s, 5 s, or 10 s
-  depending on density); the right edge marks "now".
+  depending on density); the amber line at the right edge marks "now".
 - **Active note** (= currently playing) is drawn extended up to "now"
   with a thin outline.
 
@@ -191,21 +236,22 @@ notes as horizontal colored bars on a time axis.
 Hovering over a bar shows a tooltip with details:
 
 ```
-Channel 1 (chip 0)
-Pitch: A4 (MIDI 69) +5 cents
+Channel 1, chip 0
+Pitch: A4 (MIDI 69), +5 cents
 Duration: 0.250 s
 Velocity: 110
-Volume changes: 4 (attn 2..9)
+Volume changes: 4 (attenuation 2 to 9)
 ```
 
 If the note has tick marks inside its bar, those are exactly these
 volume changes. The `Volume changes` line only appears for notes
 where a change actually occurred. If the note exceeded the 32-point
-limit, the line is suffixed with `(overflowed)`.
+limit, the line is suffixed with `(overflowed)`. When bars overlap,
+the tooltip belongs to the bar drawn on top.
 
-Colors correspond to channels (CH0 blue, CH1 orange, CH2 yellow-green,
-CH3 NOISE pink). In stereo mode the right chip uses a lighter shade
-of the same palette.
+Colors correspond to channels (CH0 blue, CH1 teal, CH2 orange, CH3
+NOISE violet), the same as in the oscilloscope and envelope strips. In
+stereo mode the right chip uses a lighter shade of the same palette.
 
 
 ## Exporting notes
@@ -219,8 +265,14 @@ The toolbar at the top contains:
   default 120). Affects the notation grid in a DAW, not the actual
   playback speed.
 
-The buttons are disabled until at least one captured or currently
-active note exists in the buffer.
+The export buttons are disabled until at least one captured or
+currently active note exists in the buffer (the tooltip then says
+**No notes recorded yet**). They open the same file dialog as the
+other tool windows; it asks before it overwrites a file. A successful
+export is reported in the status line (**Exported to <file>, notes:
+N**), a failure in the **Export error** dialog with the cause (the file
+cannot be opened, writing or closing it failed), the file and the
+system error.
 
 ### MIDI export
 
@@ -304,10 +356,28 @@ piano roll.
 
 ## Diagnostic logs
 
-The second statusline row contains three independent checkboxes. Each
-of them enables a separate log file in the emulator's working
-directory. The `(s:N e:N w:N)` indicator shows the current number of
-rows written into each file.
+The **Logs** block at the bottom of the window contains three
+independent checkboxes. Each of them enables a separate log file in
+the emulator's working directory. A log writes as long as its checkbox
+is checked, **also while the window is closed**. Each row shows:
+
+- the light: red **REC** while the log writes into its file, amber
+  **waiting** while Log samples or Log events is checked but the file
+  is not created yet (it is created with the first record: Log samples
+  as soon as the emulation runs, Log events with the first detected
+  change, pause or resume), an empty ring and **off** while the log is
+  off;
+- the file name (the last file stays visible, greyed, after the log is
+  turned off; a long name is shortened in the middle and shown whole
+  in the tooltip);
+- on the right the file size and the number of rows written since the
+  log was turned on.
+
+Below the rows, **Folder** shows the working directory where the logs
+are written, and the button with a folder icon opens it in the file
+manager of the system. When a log file cannot be created, the log is
+turned off and the **Log error** dialog shows the file and the system
+error.
 
 | Checkbox | What it logs | Frequency |
 |----------|--------------|-----------|
@@ -337,11 +407,11 @@ Each subsequent line is tab-separated with three columns:
 
 - `pxclk_ticks` - absolute time in emulator ticks from the start of
   emulation. Divide by `emulator_clock_hz` to get seconds.
-- `channel_mask` - bitmask identifying which chip the write went to.
-  In mono mode always `0x01`; in stereo mode a combination of bits
-  for the left and right chip.
-- `raw_byte_hex` - the 8-bit value written to the PSG in hex notation
-  (e.g. `0x8F` for latch tone CH0 or `0x9A` for attn CH0).
+- `channel_mask` - bitmask identifying which chip the write went to,
+  written in decimal. In mono mode always `1`; in stereo mode `1`, `2`
+  or `3` (bits for the left and right chip).
+- `raw_byte_hex` - the 8-bit value written to the PSG, two hex digits
+  without a prefix (e.g. `8F` for latch tone CH0 or `9A` for attn CH0).
 
 From this trace the full PSG state machine can be reconstructed
 offline (see the example tool below).

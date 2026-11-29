@@ -15,6 +15,7 @@
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
+#include <stdlib.h>
 #include <string.h>
 #include <algorithm>
 
@@ -61,6 +62,9 @@ struct CovData {
 
     st_COVERAGE_ROW *rows = NULL;    /**< Řádky full (g_free). */
     size_t n_rows = 0;               /**< Počet řádků. */
+
+    /** [test, prohlídka] Data vložil dbg_cov_data_test_inject(); dbg_cov_data_poll() jádro nedotazuje. */
+    bool test_hold = false;
 };
 
 CovData *g_cd = NULL;
@@ -144,6 +148,7 @@ void refresh_full ( CovData &d )
 extern "C" void dbg_cov_data_poll ( bool need_units )
 {
     CovData &d = cd ( );
+    if ( d.test_hold ) return;
     const double now = (double) g_get_monotonic_time ( ) / 1e6;
     /* g_coverage_active mění jen emu vlákno; čtení z UI vlákna je jen
      * nápověda pro interval (stejně jako příznaky čtené jinými okny). */
@@ -272,6 +277,48 @@ extern "C" bool dbg_cov_data_export ( const char *path, bool csv, size_t *out_ro
     coverage_snapshot_clear ( s );
     g_free ( s );
     return ok;
+}
+
+
+extern "C" void dbg_cov_data_test_inject ( const st_COVERAGE_SNAPSHOT *src )
+{
+    CovData &d = cd ( );
+    g_free ( d.rows );
+    d.rows = NULL;
+    d.n_rows = 0;
+    coverage_snapshot_clear ( &d.full );
+    memset ( &d.light, 0, sizeof ( d.light ) );
+    memset ( &d.full, 0, sizeof ( d.full ) );
+    d.light_valid = false;
+    d.full_valid = false;
+    if ( !src ) {
+        /* zpět k obnově z jádra */
+        d.test_hold = false;
+        d.light_time = -1.0;
+        d.full_time = -1.0;
+        d.full_dirty = true;
+        return;
+    };
+    memcpy ( &d.light, src, sizeof ( d.light ) );
+    d.light.units = NULL;
+    d.light.n_units = 0;
+    d.light_valid = true;
+    memcpy ( &d.full, src, sizeof ( d.full ) );
+    d.full.units = NULL;
+    d.full.n_units = 0;
+    if ( src->units && src->n_units > 0 ) {
+        /* coverage_snapshot_clear() uvolňuje pole přes free() */
+        d.full.units = (st_COVERAGE_UNIT *) malloc ( sizeof ( st_COVERAGE_UNIT ) * src->n_units );
+        if ( d.full.units ) {
+            memcpy ( d.full.units, src->units, sizeof ( st_COVERAGE_UNIT ) * src->n_units );
+            d.full.n_units = src->n_units;
+        };
+    };
+    d.full_valid = true;
+    d.full_dirty = false;
+    d.rows = coverage_rows_build ( &d.full, &d.n_rows );
+    d.full_serial++;
+    d.test_hold = true;
 }
 
 #endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */

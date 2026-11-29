@@ -71,7 +71,9 @@ jsou odmítnuty s chybou - pro vygenerovaný výpis použijte `--help`.
 | `--console` | - | Pouze Windows: alokovat okno konzole pro stdout/stderr. |
 | `--run-mzf` | `<filepath>` | Po startu emulátoru automaticky načíst a spustit zadaný MZF soubor. Program startuje, jako by ho z pásky nahrála ROM, bez průchodu zavaděčem ROM; registr BC nese kód zařízení nastavený v menu HW & Devices > CMT > CMT Options > Device for Direct MZF Start (výchozí CMT). |
 | `--run-mzf-device` | `<cmt\|fd\|qd\|rd\|value>` | S `--run-mzf`: kód zařízení v registru BC, jako by byl program nahrán z daného zařízení: `cmt` (0100h, na MZ-700 0000h - hodnota, kterou nechá ROM po nahrání z pásky), `fd` (0200h), `qd` (0300h), `rd` nebo `sram` (0000h), nebo číslo 0-65535 (`512`, `0x0200` nebo `0200h`; desítkové číslo se píše bez úvodních nul (`0200` je chyba, pište `0x0200` nebo `0200h`)). Některé programy, například BASIC 1Z-016, podle něj volí výchozí zařízení. Platí jen pro tento start; nastavení v menu a v INI souboru zůstane. Neplatná hodnota nebo chybějící `--run-mzf` je chyba. |
-| `--cmt` | `<filepath>` | Po startu vložit pásku do virtuálního kazetofonu: `.tmz`, `.tzx`, `.mzf`, `.m12`, `.mzt`, `.tap`, `.wav` nebo `.wave` (viz [devices/cmt.md](devices/cmt.md)). Je-li zapnutý CMT hack, vypne se jen pro toto spuštění (v `.ini` zůstane původní nastavení). V okně se otevře okno Virtual CMT. Chybějící soubor nebo neznámá přípona = chyba a konec. |
+| `--cmt` | `<filepath\|dir>` | Po startu vložit pásku do virtuálního kazetofonu: `.tmz`, `.tzx`, `.mzf`, `.m12`, `.mzt`, `.tap`, `.wav` nebo `.wave` (viz [devices/cmt.md](devices/cmt.md)). Je-li zapnutý CMT hack, vypne se jen pro toto spuštění (v `.ini` zůstane původní nastavení). V okně se otevře okno Virtual CMT. Jde zadat víckrát: více souborů složí novou pásku ze všech v pořadí zadání (soubor zadaný dvakrát je na pásce dvakrát; páska nemá soubor, dokud ji neuložíte). Adresář přidá své soubory `.mzf`, `.m12` a `.mzt` v pořadí podle `--cmt-order`. Soubor, který nejde importovat, se ohlásí (`The remaining files were not imported.`) a emulátor běží se soubory před ním. Chybějící soubor nebo adresář, neznámá přípona nebo adresář bez takového souboru = chyba a konec. |
+| `--cmt-recursive` | - | S `--cmt <adresář>`: vzít soubory i z podadresářů (podle jména: nejdřív soubory adresáře, pak jeho podadresáře; odkaz na adresář se přeskočí). Bez `--cmt` = chyba a konec. |
+| `--cmt-order` | `<name\|time>` | S `--cmt <adresář>`: pořadí souborů z adresáře - `name` (čísla jako čísla, `hra2` před `hra10`) nebo `time` (čas změny, nejstarší první, všechny soubory dohromady). Platí jen pro toto spuštění; nastavení **CMT Options > Directory Order** (`[CMT] dir_order`) zůstane. Bez `--cmt` = chyba a konec. |
 | `--cmt-play` | - | S `--cmt`: po vložení stisknout PLAY. Když emulátor startuje přes ROM, ROM při své inicializaci motor kazetofonu zastaví, takže páska v PLAY čeká na motor (Waiting for motor); hned hraje jen spolu s `--run-mzf`. |
 | `--cmt-play-pause` | - | S `--cmt`: páska v PLAY čeká na motor (Waiting for motor) a rozjede se, až ROM nebo program zapne motor kazetofonu (např. `LOAD` v BASICu, nahrávání z monitoru). Nelze kombinovat s `--cmt-play`. |
 | `--cmt-boot` | - | Jen MZ-800, s `--cmt`: jako `--cmt-play-pause` a emulátor navíc od startu drží klávesu C, dokud ROM nezapne motor, takže bootovací nabídka nahraje program z pásky. Funguje v obou polohách přepínače režimu. Nelze kombinovat s `--run-mzf` ani s `--cmt-play`. |
@@ -111,8 +113,9 @@ jsou odmítnuty s chybou - pro vygenerovaný výpis použijte `--help`.
 | `--all-traces-mode` | `<off\|window\|always>` | Shorthand: nastavit režim recordingu pro VŠECHNY čtyři trace-suite subsystémy (cputrack, iorqlog, intlog, hwlog) najednou. Per-subsystém `--<sys>-mode` má precedenci. |
 | `--all-traces-dir` | `<dirpath>` | Shorthand: nastavit cílový adresář pro VŠECHNY čtyři trace-suite subsystémy. Per-subsystém `--<sys>-dir` má precedenci. |
 | `--no-save-ini` | - | Nezapisovat `.ini` soubor při ukončení. CLI override pak platí jen pro aktuální session. |
-| `--no-first-run-windows` | - | Potlačit automatické otevření oken About + Version Check Setup při prvním spuštění (kdy neexistuje `.ini` soubor). Užitečné pro headless / scriptované spouštění. |
-| `--headless` | - | Spustit emulátor bez GUI okna a bez audio výstupu. SDL3 video a audio subsystémy běží v no-op módu (žádné SDL okno, žádný audio device se neotevírá). Framebuffer se stále renderuje do paměti (= připraveno pro pozdější MCP frame Resources). Určeno pro CI / batch / subprocess scénáře bez displeje nebo audio zařízení. Proces běží do SIGINT (Ctrl+C), SDL quit eventu nebo podmínky konce automatického běhu (viz níže). Doporučeno kombinovat s `--no-first-run-windows`. |
+| `--no-version-check` | - | Skriptované spuštění: při tomto startu se nové verze přes internet nekontrolují, i když by podle periody uložené v `.ini` souboru kontrola byla na řadě; když `.ini` soubor periodu kontroly verzí nemá (první start nebo starší `.ini` soubor), zůstane nevyplněná. Bez volby start s oknem použije výchozí týdně (viz [Kontrola nových verzí](#kontrola-nových-verzí)). Tools -> Version Check funguje jako obvykle. |
+| `--no-first-run-windows` | - | Zastaralá, použijte `--no-version-check` (stejný účinek; zůstává kvůli stávajícím skriptům). |
+| `--headless` | - | Spustit emulátor bez GUI okna a bez audio výstupu. SDL3 video a audio subsystémy běží v no-op módu (žádné SDL okno, žádný audio device se neotevírá). Framebuffer se stále renderuje do paměti (= připraveno pro pozdější MCP frame Resources). Určeno pro CI / batch / subprocess scénáře bez displeje nebo audio zařízení. Proces běží do SIGINT (Ctrl+C), SDL quit eventu nebo podmínky konce automatického běhu (viz níže). Doporučeno kombinovat s `--no-version-check`. |
 | `--maxspeed-bench` | - | Spustit rovnou v MAX SPEED a periodicky (každých 5 s) vypisovat report MAX SPEED benchmarku na konzoli (efektivita %, throughput, FB-FPS, distribuce). Určeno pro headless měření efektivity emulace. Kombinujte s `--headless` a `--run-mzf`. Viz [`maxspeed-benchmark.md`](maxspeed-benchmark.md). |
 | `--speed` | `<procenta\|max>` | Nastavit rychlost emulace při startu: `max` = MAX SPEED (bez synchronizace na reálný čas), celé číslo 1-4000 = vlastní rychlost v procentech (100 = normální). Funguje v okně i v `--headless` (kde jinak emulace běží v reálném čase). Neplatná hodnota = chyba a konec. Při souběhu s `--maxspeed-bench` vyhrává MAX SPEED. |
 | `--mode-switch` | `<700\|800>` | Jen MZ-800: poloha zadního přepínače režimu (SW1) - `700` = MZ-700 mód, `800` = MZ-800 mód. Přepínač čte ROM při spouštění programu. Přepíše hodnotu `[MZ800] mode_switch` z `.ini` (stejně jako menu Rear DIP Switch). Neplatná hodnota = chyba a konec. |
@@ -293,6 +296,20 @@ pravé tlačítko myši funguje dál; nad otevřeným overlay menu pravé tlač�
 menu zavře a klasické menu otevře. Podrobnosti viz
 [`overlay-menu.md`](overlay-menu.md).
 
+## Měřítko UI
+
+Interface -> UI Scale nastavuje velikost písma a ovládacích prvků v menu
+a ve všech oknech nástrojů: 75, 90, 100 (výchozí), 110, 125 nebo 150 %.
+Hodnota násobí měřítko monitoru, na kterém je hlavní okno; na monitoru
+nastaveném na 175 % tedy výchozích 100 % dává stejnou velikost jako dosud.
+Změna se projeví hned, bez restartu; obraz emulátoru a overlay menu se
+nemění. Okna, která už mají uloženou velikost, si ji ponechají, po větší
+změně je proto u některých potřeba velikost upravit ručně.
+
+Nastavení se ukládá do INI souboru jako `[UI] ui_scale_percent`. Jako ostatní
+čísla v INI souboru se zapisuje hexadecimálně (`0x4b` = 75 %, `0x64` = 100 %,
+`0x96` = 150 %); hodnota mimo 75 až 150 % se ořízne na nejbližší mez.
+
 ## Kazetofon (Virtual CMT)
 
 HW & Devices -> CMT -> Show Virtual CMT (`Alt + C`) otevře virtuální
@@ -331,9 +348,10 @@ knoflík hlasitosti.
 
 Indikátory v okně Audio Mixer ukazují špičku: kanál hrající naplno
 s hlasitostí 0 dB rozsvítí celý svůj indikátor, stálá úroveň (není slyšet)
-nic. Svislý indikátor vpravo ukazuje špičku celého výstupu před hlavní
-hlasitostí a ztlumením; rozsvícené horní diody znamenají, že se špičky
-stlačují.
+nic. Indikátor v řádku **All channels** ukazuje špičku celého výstupu před
+hlavní hlasitostí a ztlumením; rozsvícené jantarové segmenty na jeho konci
+znamenají, že se špičky stlačují. Posuvník v témže řádku nastaví všem
+kanálům stejnou hlasitost.
 
 Reproduktor (CTC0, pípání, hudba přes 8253 a signál kazety) je jako na
 skutečném počítači vázaný střídavě: stálá úroveň do necelé sekundy dozní.
@@ -344,7 +362,8 @@ mlčí, je výstup do několika sekund na nule.
 
 Hlavní hlasitost poslechu (**Master volume**) a ztlumení (**Mute**) jsou
 v overlay menu na tabu Sound (`F10`, viz [`overlay-menu.md`](overlay-menu.md))
-a v okně Audio Mixer. Hlavní hlasitost má rozsah 0 až 200 % (výchozí 100 %,
+a v okně Audio Mixer (ztlumení tam je tlačítko s ikonou reproduktoru vpravo
+od Master volume; ztlumený výstup má ikonu přeškrtnutou). Hlavní hlasitost má rozsah 0 až 200 % (výchozí 100 %,
 na posuvníku vyznačených; dvojklik je vrátí): do 100 % ubírá, nad 100 %
 přidává až 6 dB a zvuk přitom prochází měkkým omezovačem, takže se špičky
 nezaříznou. Emulace při otevřeném overlay menu stojí; aby byly
@@ -385,6 +404,14 @@ jde zkoumat znovu a znovu s jinými breakpointy nebo trace, a zastaví se na
 prvním snímku, kde se stav liší. `--replay-verify` ověří nahraný běh v CI.
 Podrobnosti viz [`replay.md`](replay.md).
 
+## Plotter MZ-1P16 (MZ-800, MZ-1500)
+
+HW & Devices -> Printer -> Plotter MZ-1P16 connected (nebo `--mz1p16` při
+startu) otevře okno plotteru a připojí emulovaný čtyřbarevný perový plotter
+na rozhraní tiskárny; plotter je připojený, dokud je okno otevřené. Okno
+ukazuje kresbu a uloží ji jako obrázek PNG. Podrobnosti viz
+[`devices/plotter.md`](devices/plotter.md).
+
 ## Rozšiřující jednotky (MZ-700)
 
 Emulátor MZ-700 umí připojit volitelné rozšiřující jednotky skutečného MZ-700
@@ -418,6 +445,42 @@ vypíše report na konzoli a `Alt + Shift + T` měření resetuje. Pro headless 
 slouží volba `--maxspeed-bench`.
 
 Podrobnosti viz [`maxspeed-benchmark.md`](maxspeed-benchmark.md).
+
+## Okno About a DSK Tools
+
+**About...** (kořenové menu, pravé tlačítko myši nad obrazem) ukazuje verzi
+a build, fotku stroje (roste s měřítkem UI až do šířky textu), webovou
+stránku, copyright (2015 až rok sestavení), poděkování a licenci. **Close**
+nebo Esc okno zavře; Esc, který zavírá nabídku webového odkazu, zavře jen
+nabídku. Okno se otevírá jen z menu, při prvním startu se samo neotevře.
+
+**Tools -> DSK Tools...** otevře okno **DSK Tools - mzdisk**: nástroje pro
+obrazy DSK jsou v samostatné aplikaci mzdisk. **Copy URL** zkopíruje adresu
+její stránky projektu, **Open URL** ji otevře ve webovém prohlížeči (když
+prohlížeč otevřít nejde, okno to řekne a zůstane otevřené) a **Close** (i
+Enter nebo Esc) okno zavře. Když má okno fokus, platí globální klávesové
+zkratky.
+
+## Kontrola nových verzí
+
+Emulátor ve výchozím stavu kontroluje přes internet nové verze **jednou
+týdně**. Při prvním startu (i se starším `.ini` souborem bez volby) použije
+tuto výchozí hodnotu bez ptaní a uloží ji do `.ini` souboru; okno nastavení
+se samo neotevře. Tento start se zároveň počítá jako poslední kontrola,
+takže první kontrola proběhne až za týden a první start neukáže okno
+s jejím výsledkem.
+
+**Tools -> Version Check -> Version Check Setup** nastaví periodu a proxy
+server; perioda **never** kontrolu vypne. **Tools -> Version Check -> Make
+Online Version Check** zkontroluje hned. Perioda uložená v `.ini` souboru,
+i never, platí vždy.
+
+Běhy bez okna (`--headless`, `--mcp-pipe`) a běhy s `--no-version-check`
+výchozí hodnotu nepoužijí: když `.ini` soubor periodu nemá, zůstane
+nevyplněná a kontrola se nespustí. S `--no-version-check` se při tomto
+startu nekontroluje ani tehdy, když by podle periody uložené v `.ini`
+souboru kontrola byla na řadě. Starší volba `--no-first-run-windows` je
+zastaralá a má stejný účinek.
 
 
 ## Známé problémy

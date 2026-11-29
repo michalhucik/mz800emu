@@ -264,7 +264,7 @@ Without a tape: `available` false, `blocks` empty, `count` 0,
 | Tool | Effect |
 |--|--|
 | `emu_cmt_open(path, play_immediately=False)` | Inserts a tape file (extension decides the format). The file is read and checked before the inserted tape is ejected: a file that cannot be opened returns an error and the inserted tape, its unsaved changes and a running recording stay. `play_immediately=True` starts playback in the same call. |
-| `emu_media_insert(slot="cmt", path=...)` | The same insertion through the generic media tool (it accepts `expected_state_rev`). |
+| `emu_media_insert(slot="cmt", path=...)` | The same insertion through the generic media tool (it accepts `expected_state_rev`). Only `path`: `bytes_b64` is refused with an error, because the extension decides the format and the temporary file has none (for an MZF program use `emu_media_load_mzf` / `emu_media_run_mzf` with `bytes_b64`). |
 | `emu_cmt_play()` | STOP -> PLAY. Does nothing (and still answers `ok`) without a tape or when the deck is not in STOP. With Direct loading on, `warning` (see Loading mode). |
 | `emu_cmt_play_paused()` | STOP -> PLAY waiting for the motor: the tape moves when the program turns the motor on (not with Direct loading on: then `warning`, see Loading mode). |
 | `emu_cmt_pause(paused=True)` | On a moving tape: the user's pause (motor commands of the program then do not move the tape). On a stopped tape: like `emu_cmt_play_paused`. |
@@ -909,14 +909,34 @@ with `--mcp-pipe`.
 | Option | Effect |
 |--|--|
 | `--cmt <file>` | Insert the tape (`.tmz`, `.tzx`, `.mzf`, `.m12`, `.mzt`, `.tap`, `.wav`, `.wave`) in STOP. A CMT hack that is on is turned off for this session only (the INI keeps its value). |
+| `--cmt <file\|dir>` repeated | More files make a new tape (no file, `path` empty, like `cmt_new_tape`) from all of them in the given order; a file given twice is on the tape twice. A directory adds its `.mzf`, `.m12`, `.mzt` files at its place (not `.tmz`, `.tzx`, `.tap`, `.wav`). One resulting file is opened as with a single `--cmt`. The import stops at the first file that cannot be imported: stderr gets `CLI --cmt: Can't import <path>: <reason>. The remaining files were not imported.` (a reason that already ends a sentence gets no extra full stop), the emulator runs with the files before it. |
+| `--cmt-recursive` | With a directory in `--cmt`: also subdirectories (by name: the files of a directory first, then its subdirectories by name, depth first; a directory link or junction is skipped). |
+| `--cmt-order name\|time` | Order of the files from a directory for this start only: `name` (numbers as numbers, `game2` before `game10`; equal names by bytes) or `time` (modification time ascending, all files of all subdirectories together, equal times by relative path). Default is the setting `CMT/dir_order` (INI `[CMT] dir_order`, `name`), which the option does not change. |
 | `--cmt-play` | Also press PLAY. A normal ROM start stops the motor, so the tape is then in PLAY waiting for the motor (`paused` true, `user_paused` false); it plays at once only together with `--run-mzf`. |
 | `--cmt-play-pause` | PLAY waiting for the motor (`paused` true, `user_paused` false): the tape moves when the ROM turns the motor on (for example after LOAD). |
 | `--cmt-boot` | MZ-800 only: like `--cmt-play-pause`, and the C key is held from reset until the motor turns on, so the boot menu loads the first program from the tape. |
 
-A modifier without `--cmt`, `--cmt-play` with `--cmt-play-pause`,
-`--cmt-boot` with `--cmt-play` or `--run-mzf`, and a missing file or an
-unknown extension end the emulator before it starts, with an error on
-stderr. Pipe mode does not accept `--run-mzf` (any option it does not
+A modifier without `--cmt` (also `--cmt-recursive`, `--cmt-order`),
+`--cmt-play` with `--cmt-play-pause`, `--cmt-boot` with `--cmt-play` or
+`--run-mzf`, a missing file or directory, an unknown extension, a
+directory without an `.mzf`, `.m12` or `.mzt` file (`--cmt: no tape file
+(.mzf, .m12, .mzt) in directory: <dir>`) and a `--cmt-order` value other
+than `name` or `time` end the emulator before it starts, with an error on
+stderr. The setting `CMT/dir_order` (keyword `name` or `time`) can be read
+and written with `emu_settings_get` / `emu_settings_set`; it applies from
+the next start with `--cmt <dir>`. Paths are UTF-8; a path with
+non-ASCII characters (for example `pásky-ř/díl-č.mzf`) opens on Windows
+too (also in `emu_cmt_tape_import`, `emu_cmt_record` and `emu_media_insert`
+for a floppy and a Quick Disk image in every storage mode, Direct included),
+whatever `LANG` / `LC_ALL` the process has (`LC_ALL=C` included). The same
+holds for user ROM files, the MemExt FLASH file, IDE8 images, the Unicard
+SD root, the files of `emu_cdl_export` and the INI next to the emulator
+binary. Paths in command-line options (`--cfg-dir` / `--config` - the
+INI is read and saved there -, `--run-mzf`, `--replay`, `--imgui-ini`,
+`--cmt`, ...) reach the emulator in UTF-8 on Windows too, also with
+characters outside the Windows ANSI code page (for example Cyrillic or
+Japanese on Czech Windows).
+Pipe mode does not accept `--run-mzf` (any option it does not
 know ends it with `Unknown option: <option>`); start the first part with
 `emu_media_run_mzf` instead. For a program that loads further parts
 through the ROM: `--mcp-pipe --cmt rest.mzt --cmt-play-pause`, then

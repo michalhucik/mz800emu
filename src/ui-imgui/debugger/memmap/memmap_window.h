@@ -7,10 +7,10 @@
  * Layout (autoritativní per debugger/rozbory/budoucnost/memory-map/):
  *   [Roletka DMD mode]   <- jen MZ-800
  *   |  Addr  | Banking | MemExt |
- *   | $0000  | ROM low |   --   |
- *   | $1000  | CG-ROM  | SRAM 01h |
+ *   | 0000   | ROM low |   --   |
+ *   | 1000   | CG-ROM  | 01     |
  *   |   ...
- *   | $F000  | ROM up  |   --   |
+ *   | F000   | ROM up  |   --   |
  *
  * Sloupec Banking reflektuje aktuální g_memory.map (a g_gdg.regDMD pro
  * MZ-800) přes per-arch memmap_query() helper. Sloupec MemExt zobrazuje
@@ -20,7 +20,7 @@
  *   - 3 sloupce x 16 řádků
  *   - barevné kódování Banking sloupce
  *   - 3 stavy MExt sloupce (žádný / Luftner 4K / PEHU 8K) - tlačítka
- *     "$xx" bez akce, plánovaná funkčnost edit přijde V1+
+ *     "xx" bez akce, plánovaná funkčnost edit přijde V1+
  *   - DMD roletka (jen MZ-800), přímý zápis do g_gdg.regDMD (bez IORQ)
  *     provedený emu vláknem přes DBGAPI_CMD_MEMMAP_SET
  *   - okno se v prvním framu auto-sizuje na obsah (SetNextWindowSize +

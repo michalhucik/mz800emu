@@ -46,21 +46,38 @@ extern "C"
     bool imgui_cmt_replay_playing(void);
 
     /**
-     * @brief Nastaví příštímu modálu polohu uprostřed okna Virtual CMT a jeho viewport.
+     * @brief Nastaví příštímu modálu polohu uprostřed okna Virtual CMT, celý v pracovní ploše monitoru.
      *
      * Volá se těsně před BeginPopupModal() každého modálu okna kazety
      * (potvrzení mazání, dotazy na nahrávání a neuložené změny, editor
-     * vlastních pulzů, oprava velikosti MZF): modál se při každém otevření
-     * (ImGuiCond_Appearing, pivot 0,5) objeví uprostřed okna kazety, i když
-     * okno leží u kraje obrazovky nebo ve vlastním okně OS (multi-viewport).
-     * Nekreslilo-li se okno v tomto ani minulém snímku (zavřené), nic
-     * nenastaví: modál dostane výchozí polohu ImGui (střed hlavního viewportu).
+     * vlastních pulzů, oprava velikosti MZF): modál s automatickou
+     * velikostí se při každém otevření objeví uprostřed okna kazety, i když
+     * okno leží ve vlastním okně OS (multi-viewport), ale nepřesáhne
+     * pracovní plochu monitoru okna (bez oken mimo hlavní okno pracovní
+     * plochu viewportu): u okna při okraji obrazovky se posune dovnitř
+     * (imgui_cmt_window_modal_center()). Poloha z aktuální velikosti obsahu
+     * (CalcWindowNextAutoFitSize(); zalamovaný text se ustálí až po
+     * několika snímcích) se vnucuje 12 snímků po otevření, pak patří
+     * uživateli. Nekreslilo-li se okno kazety v tomto ani minulém
+     * snímku (zavřené), dostane modál stejně střed pracovní plochy hlavního
+     * viewportu, celý v pracovní ploše jeho monitoru (výchozí poloha ImGui
+     * platí jen při prvním použití okna a nechala modál i mimo obrazovku).
+     * Každý snímek navíc nastaví modálu rodiče okna systému: okno systému
+     * okna kazety (ImGuiWindowClass::ParentViewportId), takže modál
+     * kreslený mimo okno kazety (MZF Size Warning, dotazy automatu pásky)
+     * leží s okny mimo hlavní okno nad oknem kazety i po jeho aktivaci;
+     * se zavřeným oknem kazety výchozího rodiče.
      * Definice v cmt_window.cpp.
      *
-     * @pre UI vlákno, uvnitř snímku ImGui; další volání Begin*() musí být modál.
-     * @post Při otevřeném okně kazety: SetNextWindowPos() nastavené (viewport se nepřipíná, modál jde přetáhnout mimo okno).
+     * @param popup_name Úplné jméno modálu pro ImGui, stejné jako pro BeginPopupModal()
+     *        (přeložený titulek a "###id"); podle něj se zjistí stáří a velikost modálu.
+     *        NULL = jen střed okna kazety při objevení modálu (ImGuiCond_Appearing), bez omezení plochou;
+     *        se zavřeným oknem kazety nic.
+     * @pre UI vlákno, uvnitř snímku ImGui; další volání Begin*() musí být modál @p popup_name.
+     * @post V prvních snímcích modálu: SetNextWindowPos() nastavené (viewport se nepřipíná, modál jde
+     *       přetáhnout mimo okno). Vždy: SetNextWindowClass() s rodičem viewportu (okno kazety, nebo výchozí).
      */
-    void imgui_cmt_window_modal_next_pos(void);
+    void imgui_cmt_window_modal_next_pos(const char *popup_name);
 
     /**
      * @brief Akce, které vloženou pásku zahodí (dotaz na nahrávání a neuložené změny).
@@ -84,6 +101,7 @@ extern "C"
         IMGUI_CMT_TAPE_ACTION_QUICK_LOAD,         /**< Quick Load (snapshot_ui_request_quickload_now()). */
         IMGUI_CMT_TAPE_ACTION_REPLAY_PLAY,        /**< Dialog přehrání záznamu vstupů; soubor = REPLAY_PLAY_FILE. */
         IMGUI_CMT_TAPE_ACTION_REPLAY_PLAY_FILE,   /**< Start přehrání vybraného záznamu vstupů (imgui_replay_start_play()). */
+        IMGUI_CMT_TAPE_ACTION_OPEN_FILES,         /**< Nová páska z více souborů (imgui_cmt_tape_open_paths()): vysunutí a postupný import do prázdného decku. */
     } en_IMGUI_CMT_TAPE_ACTION;
 
     /**
@@ -395,11 +413,14 @@ extern "C"
     bool imgui_cmt_tape_move_done(uint32_t seq);
 
     /**
-     * @brief Otevře dialog Import file (filtry jako Open...) a vybraný soubor importuje před blok @p at.
+     * @brief Otevře dialog Import file (filtry jako Open...) a vybrané soubory importuje před blok @p at.
      *
-     * Po výběru souboru zavolá imgui_cmt_tape_import_paths() s jedním
-     * souborem. Dialog je asynchronní; čítač výměn pásky z doby volby ověří
-     * emu vlákno (jiná páska = "The tape changed; the action was cancelled.").
+     * Dialog dovolí vybrat víc souborů (baseui_filechooser_open_files());
+     * po výběru zavolá imgui_cmt_tape_import_paths() se soubory v pořadí
+     * výběru (vloží se za sebe od pozice @p at). Dialog je asynchronní; čítač
+     * výměn pásky z doby volby ověří emu vlákno (jiná páska = "The tape
+     * changed; the action was cancelled."). Výchozí adresář dialogu =
+     * adresář vložené pásky.
      *
      * @param at Pozice vložení (0 .. počet bloků), záporná = na konec.
      * @param tape_serial Čítač výměn pásky kopie stavu; bez pásky 0 (import vloží novou pásku).
@@ -417,8 +438,10 @@ extern "C"
      * U prvního neúspěšného souboru (nečitelný soubor, dlouhá cesta, jiná
      * páska, odmítnutí při záznamu vstupů) se import zastaví: zpráva toho
      * souboru zůstane v řádku zpráv (při skrytém okně modálně) s větou "The
-     * remaining files were not imported." a zbylé soubory se neimportují
-     * Výsledek, který nepřijde (vyprázdněná nebo přeplněná
+     * remaining files were not imported." (důvod bez tečky ji před větou
+     * dostane) a zbylé soubory se neimportují. Po posledním z více souborů
+     * řádek zpráv ukáže souhrn "Imported <n> files, blocks: <m>" (varování
+     * souborů v závorce). Výsledek, který nepřijde (vyprázdněná nebo přeplněná
      * fronta výsledků), import ukončí varováním "The import could not be
      * completed." (hlídač v imgui_cmt_tape_dialogs()); import tak nikdy
      * nečeká navždy. Po importu se vybere první importovaný blok prvního
@@ -446,6 +469,32 @@ extern "C"
      * @pre UI vlákno; pod zámkem stavu zařízení se akce odloží (imgui_cmt_tape_run_deferred()).
      */
     bool imgui_cmt_tape_open_path(const char *path);
+
+    /**
+     * @brief Otevře pásku z jednoho souboru, nebo složí novou pásku z více souborů (dotazy na nahrávání a neuložené změny).
+     *
+     * Jeden soubor: totéž co imgui_cmt_tape_open_path(). Více souborů: akce
+     * IMGUI_CMT_TAPE_ACTION_OPEN_FILES automatem dotazu (jako New tape: při
+     * nahrávání a u pásky s neuloženými změnami se nejdřív zeptá; Cancel
+     * nic nezmění a nic se ani později nenaimportuje). Po souhlasu vloženou
+     * pásku vysune (replay_host_cmt(REPLAY_CMT_EJECT)) a soubory postupně
+     * importuje do prázdného decku v pořadí @p paths
+     * (imgui_cmt_tape_import_paths() s čítačem 0 a pozicí na konec): vznikne
+     * nová páska bez souboru (neuložená, jako New tape). Import se zastaví
+     * na prvním vadném souboru s větou "The remaining files were not
+     * imported.". Vloží-li mezi vysunutím a importem pásku někdo jiný (MCP),
+     * nic se neimportuje ("The tape changed; the action was cancelled.").
+     * Používá ho dialog Open... s více vybranými soubory a soubory
+     * přetažené z OS nad okno Virtual CMT mimo tabulku bloků.
+     *
+     * @param paths Soubory (UTF-8, zkopírují se; NULL a prázdné se vynechají).
+     * @param count Počet položek @p paths (0 = nic).
+     * @return true = automat spuštěný (nebo nic k otevření); false = běží jiný
+     *         dotaz automatu nebo čeká odložená akce, požadavek se nepoužil
+     *         (volající ohlásí varování).
+     * @pre UI vlákno; pod zámkem stavu zařízení se akce odloží (imgui_cmt_tape_run_deferred()).
+     */
+    bool imgui_cmt_tape_open_paths(const char *const *paths, int count);
 
     /**
      * @brief Otevře dialog Export tape as WAV a vybraný soubor předá zásahu cmt_request_export_tape_on_tape().

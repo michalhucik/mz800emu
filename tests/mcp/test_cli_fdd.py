@@ -43,7 +43,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def _args(exe, d, ini):
     """Společné argumenty: headless, izolované prostředí."""
-    return [str(exe), "--headless", "--no-first-run-windows",
+    return [str(exe), "--headless", "--no-version-check",
             f"--cfg-dir={d}", f"--work-dir={d}", f"--config={ini}"]
 
 

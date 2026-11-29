@@ -71,7 +71,9 @@ are rejected with an error - use `--help` for a generated listing.
 | `--console` | - | Windows only: allocate a console window for stdout/stderr. |
 | `--run-mzf` | `<filepath>` | Automatically load and run the given MZF file after the emulator boots. The program starts as if the ROM had loaded it from the tape, without running the ROM loader; register BC holds the device code set in the menu HW & Devices > CMT > CMT Options > Device for Direct MZF Start (default CMT). |
 | `--run-mzf-device` | `<cmt\|fd\|qd\|rd\|value>` | With `--run-mzf`: the device code in register BC, as if the program was loaded from that device: `cmt` (0100h, on MZ-700 0000h - the value the ROM leaves after a tape load), `fd` (0200h), `qd` (0300h), `rd` or `sram` (0000h), or a number 0-65535 (`512`, `0x0200` or `0200h`; a decimal number is written without leading zeros (`0200` is an error, write `0x0200` or `0200h`)). Some programs, for example the BASIC 1Z-016, choose their default device by it. Applies to this start only; the setting in the menu and in the INI file is kept. An invalid value or a missing `--run-mzf` is an error. |
-| `--cmt` | `<filepath>` | Insert a tape into the virtual cassette recorder at startup: `.tmz`, `.tzx`, `.mzf`, `.m12`, `.mzt`, `.tap`, `.wav` or `.wave` (see [devices/cmt.md](devices/cmt.md)). If the CMT hack is on, it is turned off for this session only (the `.ini` keeps the original setting). In the window, the Virtual CMT window opens. Missing file or unknown extension = error and exit. |
+| `--cmt` | `<filepath\|dir>` | Insert a tape into the virtual cassette recorder at startup: `.tmz`, `.tzx`, `.mzf`, `.m12`, `.mzt`, `.tap`, `.wav` or `.wave` (see [devices/cmt.md](devices/cmt.md)). If the CMT hack is on, it is turned off for this session only (the `.ini` keeps the original setting). In the window, the Virtual CMT window opens. Can be given several times: more files make a new tape from all of them in the given order (a file given twice is on the tape twice; the tape has no file until you save it). A directory adds its `.mzf`, `.m12` and `.mzt` files in the order of `--cmt-order`. A file that cannot be imported is reported (`The remaining files were not imported.`) and the emulator runs with the files before it. Missing file or directory, unknown extension or a directory without such a file = error and exit. |
+| `--cmt-recursive` | - | With `--cmt <dir>`: also take the files from subdirectories (by name: the files of a directory first, then its subdirectories; a directory link is skipped). Without `--cmt` = error and exit. |
+| `--cmt-order` | `<name\|time>` | With `--cmt <dir>`: the order of the files from a directory - `name` (numbers as numbers, `game2` before `game10`) or `time` (modification time, oldest first, all files together). Applies to this start only; the setting **CMT Options > Directory Order** (`[CMT] dir_order`) is kept. Without `--cmt` = error and exit. |
 | `--cmt-play` | - | With `--cmt`: press PLAY after inserting the tape. When the emulator boots through the ROM, the ROM stops the tape motor during its startup, so the tape waits in PLAY for the motor (Waiting for motor); it plays at once only together with `--run-mzf`. |
 | `--cmt-play-pause` | - | With `--cmt`: the tape waits in PLAY for the motor (Waiting for motor) and starts moving when the ROM or the program turns the cassette motor on (e.g. `LOAD` in BASIC, loading from the monitor). Cannot be combined with `--cmt-play`. |
 | `--cmt-boot` | - | MZ-800 only, with `--cmt`: like `--cmt-play-pause`, and the emulator holds the C key from start until the ROM turns the motor on, so the boot menu loads the program from the tape. Works in both positions of the mode switch. Cannot be combined with `--run-mzf` or `--cmt-play`. |
@@ -111,8 +113,9 @@ are rejected with an error - use `--help` for a generated listing.
 | `--all-traces-mode` | `<off\|window\|always>` | Shorthand: set the recording mode for ALL four trace-suite subsystems (cputrack, iorqlog, intlog, hwlog) at once. Per-subsystem `--<sys>-mode` takes precedence. |
 | `--all-traces-dir` | `<dirpath>` | Shorthand: set the target directory for ALL four trace-suite subsystems. Per-subsystem `--<sys>-dir` takes precedence. |
 | `--no-save-ini` | - | Do not write the `.ini` file at exit. CLI overrides become session-only. |
-| `--no-first-run-windows` | - | Suppress automatic opening of About + Version Check Setup windows on first run (when no `.ini` file exists). Useful for headless / scripted launches. |
-| `--headless` | - | Run the emulator without a GUI window and without audio output. The SDL3 video and audio subsystems run in no-op mode (no SDL window, no audio device opened). The framebuffer is still rendered into memory (ready for later MCP frame Resources). Intended for CI / batch / subprocess scenarios with no display or audio device available. The process keeps running until SIGINT (Ctrl+C), an SDL quit event or an exit condition of an unattended run (see below). Recommended to combine with `--no-first-run-windows`. |
+| `--no-version-check` | - | Scripted launch: no online version check at this start, even when the period saved in the `.ini` file says so; when the `.ini` file has no version check period (the first start or an older `.ini` file), the period stays unset. Without the option a start with a window uses the weekly default (see [Version check](#version-check)). Tools -> Version Check works as usual. |
+| `--no-first-run-windows` | - | Deprecated, use `--no-version-check` (same effect; kept for existing scripts). |
+| `--headless` | - | Run the emulator without a GUI window and without audio output. The SDL3 video and audio subsystems run in no-op mode (no SDL window, no audio device opened). The framebuffer is still rendered into memory (ready for later MCP frame Resources). Intended for CI / batch / subprocess scenarios with no display or audio device available. The process keeps running until SIGINT (Ctrl+C), an SDL quit event or an exit condition of an unattended run (see below). Recommended to combine with `--no-version-check`. |
 | `--maxspeed-bench` | - | Start directly in MAX SPEED and periodically (every 5 s) print the MAX SPEED benchmark report to the console (efficiency %, throughput, FB-FPS, distribution). Intended for headless emulation efficiency measurement. Combine with `--headless` and `--run-mzf`. See [`maxspeed-benchmark.md`](maxspeed-benchmark.md). |
 | `--speed` | `<percent\|max>` | Set the emulation speed at start: `max` = MAX SPEED (no real-time pacing), an integer 1-4000 = custom speed in percent (100 = normal). Works in the window and with `--headless` (where emulation otherwise runs in real time). Invalid value = error and exit. Combined with `--maxspeed-bench`, MAX SPEED wins. |
 | `--mode-switch` | `<700\|800>` | MZ-800 only: position of the rear mode switch (SW1) - `700` = MZ-700 mode, `800` = MZ-800 mode. The ROM reads the switch when it starts a program. Overrides the `[MZ800] mode_switch` value from the `.ini` (same as the Rear DIP Switch menu). Invalid value = error and exit. |
@@ -281,6 +284,21 @@ classic menu on the right mouse button works as before; over the open
 overlay menu the right mouse button closes it and opens the classic menu.
 For details see [`overlay-menu.md`](overlay-menu.md).
 
+## UI scale
+
+Interface -> UI Scale sets the size of the text and controls in the menus
+and in all tool windows: 75, 90, 100 (default), 110, 125 or 150 %. The value
+multiplies the scale of the monitor the main window is on, so on a monitor
+set to 175 % the default 100 % gives the same size as before. The change
+applies at once, without a restart; the emulator picture and the overlay
+menu do not change. Windows that already have a stored size keep it, so
+after a larger change some of them may need resizing by hand.
+
+The setting is stored in the INI file as `[UI] ui_scale_percent`. Like other
+numbers in the INI file it is written in hexadecimal (`0x4b` = 75 %,
+`0x64` = 100 %, `0x96` = 150 %); a value outside 75 to 150 % is clamped to
+the nearest limit.
+
 ## Cassette recorder (Virtual CMT)
 
 HW & Devices -> CMT -> Show Virtual CMT (`Alt + C`) opens the virtual
@@ -321,9 +339,10 @@ its volume knob.
 
 The indicators in the Audio Mixer window show the peak: a channel playing at
 full level with its volume at 0 dB lights its whole indicator, a constant
-level (which is not audible) lights nothing. The vertical indicator on the
-right shows the peak of the whole output before the master volume and mute;
-lit top LEDs mean that the peaks are being compressed.
+level (which is not audible) lights nothing. The indicator in the
+**All channels** row shows the peak of the whole output before the master
+volume and mute; lit amber segments at its end mean that the peaks are being
+compressed. The slider in the same row sets all channels to the same volume.
 
 The speaker (CTC0, beeps, music
 through the 8253 and the tape signal) is AC coupled as on the real computer:
@@ -336,7 +355,8 @@ seconds.
 
 The master listening volume (**Master volume**) and **Mute** are in the
 overlay menu on the Sound tab (`F10`, see [`overlay-menu.md`](overlay-menu.md))
-and in the Audio Mixer window. The master volume has a range of 0 to 200 %
+and in the Audio Mixer window (mute is there a button with a speaker icon to
+the right of Master volume; a muted output shows the icon crossed out). The master volume has a range of 0 to 200 %
 (100 % by default, marked on the slider; a double-click sets it back): up to
 100 % it attenuates, above 100 % it boosts by up to 6 dB and the sound then
 goes through a soft limiter, so the peaks are not cut off. The emulation is
@@ -381,6 +401,14 @@ bug can be studied again and again with other breakpoints or trace, and
 stops at the first frame where the state differs. `--replay-verify` checks
 a recorded run in CI. For details see [`replay.md`](replay.md).
 
+## Plotter MZ-1P16 (MZ-800, MZ-1500)
+
+HW & Devices -> Printer -> Plotter MZ-1P16 connected (or `--mz1p16` at
+start) opens the plotter window and connects the emulated four-color pen
+plotter to the printer interface; the plotter is connected while the
+window is open. The window shows the drawing and saves it as a PNG
+image. For details see [`devices/plotter.md`](devices/plotter.md).
+
 ## Expansion devices (MZ-700)
 
 The MZ-700 emulator can connect optional expansion units of the real MZ-700
@@ -415,6 +443,42 @@ report to the console and `Alt + Shift + T` resets the measurement. For headless
 measurement use the `--maxspeed-bench` option.
 
 For details see [`maxspeed-benchmark.md`](maxspeed-benchmark.md).
+
+## About window and DSK Tools
+
+**About...** (the root menu, the right mouse button over the picture) shows
+the version and the build, a photo of the machine (it grows with the UI
+scale up to the width of the text), the web page, the copyright (2015 up
+to the year of the build), thanks and the licence. **Close** or Esc closes
+it; Esc that closes the menu of the web link closes only the menu. The
+window opens only from the menu, not by itself on the first start.
+
+**Tools -> DSK Tools...** opens the window **DSK Tools - mzdisk**: tools for
+DSK images are in the separate application mzdisk. **Copy URL** copies the
+address of its project page, **Open URL** opens it in the web browser (when
+the browser cannot be opened, the window says so and stays open) and
+**Close** (also Enter or Esc) closes the window. The global keyboard
+shortcuts work while the window has the focus.
+
+## Version check
+
+The emulator checks online for a new version **once a week** by default.
+On the first start (and with an older `.ini` file without the choice) it
+uses this default without asking and saves it to the `.ini` file; the
+settings window does not open by itself. That start also counts as the
+last check, so the first check runs a week later and the first start shows
+no window with its result.
+
+**Tools -> Version Check -> Version Check Setup** sets the period and the
+proxy server; the period **never** turns the check off. **Tools -> Version Check -> Make Online Version Check** checks now.
+A period saved in the `.ini` file, including never, always applies.
+
+Runs without a window (`--headless`, `--mcp-pipe`) and runs with
+`--no-version-check` do not use the default: when the `.ini` file has
+no period, the period stays unset and they do not check. With
+`--no-version-check` there is no check at that start even when the period
+saved in the `.ini` file says so. The older option `--no-first-run-windows`
+is deprecated and has the same effect.
 
 
 ## Known issues

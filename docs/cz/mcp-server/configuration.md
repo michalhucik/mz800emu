@@ -30,7 +30,11 @@ INI soubor `mz800emu.ini` v user config adresáři obsahuje sekci
 Čísla (`unsigned`) jsou v INI šestnáctková jako všude v konfiguračním
 souboru: emulátor je ukládá s prefixem `0x` a čte šestnáctkově i bez něj
 (`wrapper_log_rotate_size_mb = 50` znamená 80 MB). Hodnoty `bool` jsou
-`0` a `1`. Tabulka uvádí výchozí hodnoty desítkově.
+`0` a `1`. Tabulka uvádí výchozí hodnoty desítkově. Hodnotu, kterou
+emulátor nemůže použít (není šestnáctkové číslo, je mimo meze, `bool` jiný
+než `0` a `1`), nahradí výchozí a ohlásí ji řádkem
+`WARNING: config file ...` na konzoli (ve Windows spusťte emulátor
+s `--console`).
 
 Příklad INI:
 
@@ -66,6 +70,12 @@ Tokeny `origin` jsou `user` / `mcp` / `test` / `internal` a jsou
 stable - bezpečně grepuje shell skripty. Zápis je best-effort: pokud
 soubor nelze otevřít (= disk full, perm issue), entry se jen
 zapíše do RAM ring bufferu Activity okna a chyba zápisu se ignoruje.
+
+Tlačítko **Pause** okna MCP Activity zmrazí jen zobrazený seznam.
+Záznamy se dál zapisují do ring bufferu okna i do souboru akcí a v okně
+se objeví po vypnutí Pause (pokud mezitím nevypadly z ringu o 1000
+záznamech). Do verze 2.0.7 Pause nové záznamy zahazovala, včetně jejich
+řádků v souboru akcí.
 
 Vypnutí: vynech klíč v INI nebo nastav prázdnou hodnotu.
 
@@ -183,28 +193,32 @@ server - jen se nezaregistrují žádné `kb` resources.
 ## GUI Settings dialog
 
 V hlavním okně **Tools -> MCP TCP Server -> Settings...** otevře
-dialog s editovatelnými poli pro všechny klíče. Změny se ukládají
-zpět do INI při potvrzení dialogu **OK**.
+okno **MCP Server Settings** s editovatelnými poli pro všechny klíče.
+Okno má dvě záložky; obě upravují totéž rozepsané nastavení a přepnutí
+záložky nic neukládá. Změny se ukládají zpět do INI tlačítkem **Save**
+(nebo klávesou Enter); **Cancel**, Esc a křížek okno zavřou beze změny.
 
-Pole:
+Záložka **Server**:
 
-- **TCP Port** - číselný input, validace rozsahu 1024-65535
-- **Bind Address** - dropdown (`127.0.0.1` / `0.0.0.0`)
-- **Security Profile** - dropdown (`wild` / `confined` / `sandboxed`
+- **TCP port** - číselné pole s tlačítky - a +, rozsah 1024-65535
+  (ručně zapsaná hodnota mimo rozsah se ořízne po dokončení pole)
+- **Bind address** - dropdown (`127.0.0.1` / `0.0.0.0`)
+- **Security profile** - dropdown (`wild` / `confined` / `sandboxed`
   / `observer`)
-- **Auto-start TCP server** - checkbox
+- **Auto-start TCP server on emulator startup** - checkbox
 
-Sub-sekce **MCP Wrapper Log**:
+Záložka **Wrapper log**:
 
-- **Log Level** - dropdown (`OFF` / `ERROR` / `WARNING` / `INFO` / `DEBUG`)
-- **Log Path** - text input (prázdné = default `mcp_server.log` v adresáři wrapperu)
+- **Log level** - dropdown (`OFF` / `ERROR` / `WARNING` / `INFO` / `DEBUG`)
+- **Log path** - text input (prázdné = default `mcp_server.log` v adresáři wrapperu)
 - **Rotation** - dropdown (`none` / `size` / `time`)
-- **Max Size (MB)** - číselný input (aktivní jen pro `size`)
-- **Time When** - text input (aktivní jen pro `time`)
-- **Keep Files** - číselný input
+- **Max size (MB)** - číselné pole 1-10240 (aktivní jen pro `size`)
+- **Time when** - text input (aktivní jen pro `time`)
+- **Keep files** - číselné pole 0-1000
 
 Disabled stavy se řídí logem level a rotation kind (= vypnutý log
-disabluje vše ostatní, `none` rotation disabluje rotation pole). Změny
+disabluje vše ostatní, `none` rotation disabluje rotation pole);
+neaktivní řádky zůstávají vidět, jen jsou zašedlé. Změny
 hodnot se uloží do INI při **Save**, ale **aplikují se až při příštím
 startu** `mcp_server.py` - C strana emu wrapper běhově neřídí.
 

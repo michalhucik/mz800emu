@@ -106,35 +106,60 @@ overlay (čára přes label) na každém BP v dané větvi.
 
 ### Tree view
 
-Hlavní okno `Breakpoints` vykresluje strom. Per úroveň:
+Okno `Breakpoints` vykresluje strom v pohledu `All` (řádek `All`
+seznamu `Type` v levém panelu). Per úroveň:
 
 - **Skupina** = TreeNode otevíratelný šipkou vlevo, klik na label =
-  selekce.
-- **Breakpoint** = řádek s dvojklik = otevřít Edit panel.
+  selekce, dvojklik = otevřít editor skupiny (`Edit Group <jméno>`).
+- **Breakpoint** = řádek s dvojklik = otevřít editor breakpointu
+  (`Edit Breakpoint #N`).
+
+Položka nabídky `Settings` -> `Groups First` řadí ve stromu skupiny
+před breakpointy.
+
+### Levý panel a tabulky
+
+- Seznam **`Groups`** v levém panelu ukazuje `(root)` a všechny skupiny
+  s počtem přímých členů a se zaškrtávátkem povolení (cascade);
+  vnořené skupiny jsou odsazené. Klik na skupinu ukáže tabulku
+  breakpointů, které jsou přímo v ní; funguje v ní filtr z lišty.
+- Řádek **`Groups`** seznamu `Type` ukáže tabulku skupin se sloupci
+  (povoleno), `ID`, `Name`, `Parent`, `Breakpoints`.
 
 ### Operace - kontextové menu (right-click)
+
+Strom (pohled `All`):
 
 | Položka                | Akce |
 |------------------------|------|
 | Expand All             | Rozbalí všechny TreeNode |
 | Collapse All           | Sbalí všechny TreeNode |
-| Add Breakpoint Event...| Otevře Edit panel pro nový BP |
-| Add Group...           | Otevře Edit panel pro novou skupinu |
-| Edit row...            | Otevře Edit panel pro vybranou položku |
+| Add Breakpoint Event...| Otevře editor pro nový BP |
+| Add Group...           | Otevře editor pro novou skupinu |
+| Edit row...            | Otevře editor pro vybranou položku |
 | Unparent               | Přesune vybranou položku do root (parent = -1) |
-| Delete Row/Branch      | Smaže vybranou položku |
-| Delete All             | Smaže vše (BP i skupiny) |
+| Delete Row             | Smaže vybranou položku; obsah smazané skupiny se přesune do root |
+| Delete All             | Smaže vše (BP, skupiny i proměnné) |
+
+Tabulka breakpointů má nabídku bez `Expand All`, `Collapse All` a `Add
+Group...`, tabulka skupin nabídku `Add Group...`, `Edit row...`,
+`Unparent`, `Delete Group`, `Delete All`. Smazání skupiny její obsah
+nemaže: breakpointy a podskupiny se přesunou do root.
+
+Mazání: breakpoint a prázdná skupina se smažou hned, u skupiny s
+obsahem se okno ptá ("Delete Group?"), `Delete All` se ptá vždy
+("Delete All Breakpoints?"). Klávesa Delete maže vybraný řádek stejně.
 
 ### Drag-drop reparenting
 
-Source = každý řádek (skupina i BP).
+Source = každý řádek stromu (skupina i BP).
 
 Target sites:
 
 - **Skupina** - drop na label skupiny = reparent dropped item pod
   cílovou skupinu.
-- **Root** - drop pod tree view (mimo všechny skupiny) = reparent na
-  root.
+- **Root** - drop na prázdnou plochu stromu (mimo všechny skupiny) =
+  reparent na root.
 
 ## Validace - cycle prevention
 

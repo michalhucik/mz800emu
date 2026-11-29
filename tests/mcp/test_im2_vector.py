@@ -70,6 +70,7 @@ def run(exe):
     print(f"\n=== {exe.name} ===")
     tmp = Path(tempfile.mkdtemp(prefix="im2_vector_"))
     emu = None
+    ok = False
     try:
         emu = h.PipeEmu(exe, tmp)
         emu.call("pause")
@@ -95,6 +96,7 @@ def run(exe):
                 a, n, total = _top(raw[0x200:])
                 print(f"    {'':8s} register A {a:02X}h x{n} of {total} (real MZ-800 {areg:02X}h)")
                 h.check(a == areg, f"test {k} {name}: register A as on a real MZ-800")
+        ok = True
         return True
     except h.TestFailure as e:
         print(f"  FAILED: {e}")
@@ -102,6 +104,8 @@ def run(exe):
     finally:
         if emu is not None:
             emu.close()
+        # po úspěchu smazat, po selhání nechat k rozboru (cesta se vypíše)
+        emu_test_proc.tmpdir_finish(tmp, ok)
 
 
 def main():

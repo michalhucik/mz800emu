@@ -1,30 +1,22 @@
-/*
- * File:   sym_window.h
+/**
+ * @file   sym_window.h
+ * @brief  Okno "Symbols": prohlížeč a editor databáze symbolů debuggeru (sym_db.h).
  *
- * Symbol Browser panel - dokovatelné ImGui okno pro správu symbol DB
- * (D.8.6).
+ * Okno ukazuje všechny symboly databáze v tabulce (Own, Name, Address,
+ * Bank, Source, Comment) se seznamem skupin podle zdroje, textovým filtrem
+ * a výběrem řádků. Umí symbol přidat, přejmenovat, přesunout na jinou
+ * adresu, okomentovat a smazat (symboly všech zdrojů, i importované),
+ * načíst symboly ze souboru .noi, .map, .sym nebo .lbl, uložit symboly se
+ * zdrojem LBL do souboru .lbl a nastavit výchozí soubor .lbl s automatickým
+ * načtením a uložením.
  *
- * Funkce:
- *   - Tabulka přes všechny symboly z sym_db (Name | Addr | Bank |
- *     Source | Comment)
- *   - Search filter (= substring match na Name nebo Comment)
- *   - "Load From..." (= file dialog, auto-detekce formátu dle suffixu)
- *   - "Save .lbl As..." (= serializace jen LBL záznamů)
- *   - "Add User Label" form (addr + name + comment)
- *   - "Delete Selected" (= jen LBL záznamy, ostatní z buildchain
- *     nelze mazat - reload souboru je obnoví)
- *   - Inline edit Comment column - automatická promote na LBL
+ * Viditelnost řídí g_gui->showSymbolsWindow.
  *
- * Viditelnost: g_gui->showSymbolsWindow (přidáno do MyImGui).
+ * @par Vlákna
+ * Jen UI vlákno; databázi symbolů čte a mění jen UI vlákno.
  *
- * Threading: jen UI vlákno; sym_db lookup volá i disassembler section,
- * ale ten také běží na UI vlákně. Žádný přístup z hot path EMU vlákna.
- *
- * ----------------------------- License -------------------------------------
- *
- * GPL-3.0-or-later, viz licence header v breakpoints.h.
- *
- * ---------------------------------------------------------------------------
+ * @par Licence:
+ * GNU General Public License v3 (GPLv3), viz hlavička v breakpoints.h.
  */
 
 #ifndef SYM_WINDOW_H
@@ -43,46 +35,38 @@ extern "C" {
 
 
 /**
- * @brief Render hlavního Symbol Browser okna.
+ * @brief Vykreslí okno Symbols.
  *
- * Volá se z imgui_main_window každý frame, pokud je
- * g_gui->showSymbolsWindow == true. Po zavření křížkem ImGui
- * vynuluje *p_open na false.
+ * Volá se z hlavního okna každý snímek, když je g_gui->showSymbolsWindow
+ * true. Může měnit databázi symbolů (přidání, úprava, smazání, načtení
+ * souboru), zapisovat soubory .lbl a měnit nastavení výchozího souboru.
  *
- * @param p_open Pointer na bool řídící viditelnost
- *               (typicky &g_gui->showSymbolsWindow).
- *
- * Side effects: může mutovat sym_db storage (Add / Delete / Set comment
- * / Load file / Save file).
- *
- * Threading: jen UI vlákno.
+ * @param p_open Příznak otevření okna (typicky &g_gui->showSymbolsWindow); křížek ho nastaví na false.
+ *               NULL nebo false = nic se nekreslí.
+ * @pre UI vlákno, uvnitř snímku ImGui.
  */
 extern void sym_window_render ( bool *p_open );
 
 
 /**
- * @brief Toggle viditelnost okna.
- *
- * Přepne g_gui->showSymbolsWindow. Volá se z menu položky.
+ * @brief Přepne viditelnost okna (g_gui->showSymbolsWindow).
+ * @pre UI vlákno.
  */
 extern void sym_window_show_hide ( void );
 
 
 /**
- * @brief V1.E.6.A - otevře okno a požaduje focus na symbol s danou adresou.
+ * @brief Otevře okno a požádá o posun na symbol s danou adresou.
  *
- * Použití: routing z Activity okna (= dvojklik na řádek s
- * entity_kind = DBGAPI_ENTITY_KIND_SYMBOL, entity_id = adresa).
- * Nastaví show flag, vyčistí filter (aby symbol byl viditelný)
- * a označí selection podle sym_db_lookup_by_addr(addr, 0). Render-loop
- * při dalším frame scrollne na cílový řádek.
+ * Použití: dvojklik v okně Activity na řádek, který se týká symbolu.
+ * Okno v příštím snímku smaže textový filtr, vrátí skupinu zdrojů na All,
+ * vybere symbol, který pro adresu vrací sym_db_lookup_by_addr(addr, 0)
+ * (dosavadní výběr tím nahradí), a posune tabulku na první symbol s touto
+ * adresou. Když symbol s adresou neexistuje, okno se jen otevře a filtr
+ * se smaže; výběr se nemění.
  *
- * Pokud symbol s danou adresou neexistuje, focus se uplatní pouze
- * jako otevření okna a vyčištění filtru (= žádný selection change).
- *
- * Thread-safety: UI vlákno only.
- *
- * @param addr  CPU 16-bit adresa (= entity_id z MSG_DATA).
+ * @param addr Adresa CPU (16 bitů).
+ * @pre UI vlákno.
  */
 extern void sym_window_focus_addr ( uint16_t addr );
 

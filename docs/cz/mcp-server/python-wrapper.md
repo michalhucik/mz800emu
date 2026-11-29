@@ -18,7 +18,7 @@ zabudovaný v emulátoru. Wrapper komunikuje s emu přes JSONL transport
                                                             v
                   +---------------- pipe transport ----------------+
                   |   subprocess: mz800emu.exe --mcp-pipe          |
-                  |   --headless --no-first-run-windows            |
+                  |   --headless --no-version-check                |
                   |   (per-session vlastní instance)               |
                   +------------------------------------------------+
 
@@ -266,7 +266,7 @@ Po takovém nečekaném konci:
 
 Logování wrapperu je řízené INI sekcí `[MCP]` v `mz800emu.ini` přes
 klíče `wrapper_log_*` (= viz [Konfigurace MCP serveru](configuration.md)
-sub-sekce **MCP Wrapper Log**). **Default je log vypnutý** - žádný
+záložka **Wrapper log**). **Default je log vypnutý** - žádný
 soubor se nevytvoří, dokud uživatel explicit nezapne úroveň.
 
 Důležitá vlastnost: log **nesmí jít na stdout** - stdout je vyhrazen
@@ -286,7 +286,7 @@ tail -f mcp-server/mcp_server.log
 ```
 
 Wrapper čte INI při svém startu - změna v GUI Settings (Tools -> MCP
-TCP Server -> Settings... -> MCP Wrapper Log) **se aplikuje až při
+TCP Server -> Settings... -> Wrapper log) **se aplikuje až při
 příštím spuštění** `mcp_server.py` (= Claude Code typicky restart MCP
 hosta nebo přepnutí workspace).
 

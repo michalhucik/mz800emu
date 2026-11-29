@@ -7,7 +7,8 @@
  * emulátor spuštěný testy z kořene repa při ukončení přepsal zálohu RAM
  * disku, kterou používá GUI. Test ověřuje, že relativní cesta míří do
  * konfiguračního adresáře, absolutní cesta se použije beze změny a uložený
- * obsah se načte zpět.
+ * obsah se načte zpět. Cesta v UTF-8 s diakritikou se uloží i načte
+ * v locale emulátoru (setlocale z libintl) i v "C".
  *
  * Licence: GPLv3
  */
@@ -17,6 +18,8 @@
 #include <string.h>
 #include <glib.h>
 #include <glib/gstdio.h>
+#include <libintl.h>    /* setlocale = libintl_setlocale, stejně jako i18n_init() */
+#include <locale.h>
 
 #include "main.h"
 #include "libs/sdlapp/sdlapp_paths.h"
@@ -121,6 +124,47 @@ void test_missing_file_keeps_buffer(void)
 }
 
 
+/**
+ * @brief Cesta v UTF-8 s diakritikou (adresář pásky-ř, soubor rd-č.dat) se uloží i načte.
+ *
+ * Locale jako emulátor (setlocale(LC_ALL, "") z libintl, i18n_init()) i "C".
+ * Dřív záloha otevírala soubor přes kódovou stránku ANSI: po i18n_init()
+ * se uložení ohlásilo chybou a načtení zálohu tiše vynechalo (zkouška
+ * existence souboru selhala).
+ */
+void test_utf8_path_with_diacritics(void)
+{
+    static uint8_t out[TEST_RD_SIZE], in[TEST_RD_SIZE];
+    for (unsigned i = 0; i < TEST_RD_SIZE; i++) out[i] = (uint8_t) (i * 5 + 1);
+
+    gchar *name = g_strdup_printf("mz_rd_pásky-ř_%u", (unsigned) g_random_int());
+    char *dir = g_build_filename(g_get_tmp_dir(), name, NULL);
+    g_free(name);
+    TEST_ASSERT_EQUAL_INT(0, g_mkdir_with_parents(dir, 0755));
+    char *abs = g_build_filename(dir, "rd-č.dat", NULL);
+
+    const char *locales[2] = {"", "C"};
+    for (int k = 0; k < 2; k++) {
+        const char *loc = setlocale(LC_ALL, locales[k]);
+        printf("locale '%s' -> %s\n", locales[k], loc ? loc : "(null)");
+        memset(in, 0, sizeof(in));
+        g_remove(abs);
+        ramdisk_save_backup_file(out, abs, TEST_RD_SIZE);
+        GStatBuf st;
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, g_stat(abs, &st), "the backup file was written");
+        TEST_ASSERT_EQUAL_INT(TEST_RD_SIZE, (int) st.st_size);
+        ramdisk_load_backup_file(in, abs, TEST_RD_SIZE);
+        TEST_ASSERT_EQUAL_MEMORY_MESSAGE(out, in, TEST_RD_SIZE, "the backup file was read back");
+    }
+    setlocale(LC_ALL, "C");
+
+    g_remove(abs);
+    g_rmdir(dir);
+    g_free(abs);
+    g_free(dir);
+}
+
+
 int main(int argc, char **argv)
 {
     mztest_parse_args(argc, argv);
@@ -130,6 +174,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_relative_path_goes_to_cfg_dir);
     RUN_TEST(test_absolute_path_unchanged);
     RUN_TEST(test_missing_file_keeps_buffer);
+    RUN_TEST(test_utf8_path_with_diacritics);
     int result = UNITY_END();
 
     mztest_teardown();

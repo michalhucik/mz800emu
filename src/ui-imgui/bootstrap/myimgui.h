@@ -16,11 +16,27 @@ typedef struct FRGBA
 typedef void (*MyImGuiEventCb)(SdlAppWindow *win, SDL_Event *event, gpointer user_data);
 typedef void (*MyImGuiRenderCb)(SdlAppWindow *win, gpointer user_data);
 
+/**
+ * @brief Stav UI ImGui hlavního okna: kontext, callbacky a příznaky viditelnosti oken.
+ *
+ * Vlastnictví a životnost: alokuje ji myimgui_init_cb() (gui_data okna
+ * sdlapp), hlavní okno ji publikuje v g_gui. Příznaky (show*,
+ * MainWindowHasFocus) používá i vlákno emulátoru (např. háčky propagate
+ * a save konfigurace UI zapisují a čtou show*, i během inicializace
+ * emulátoru), proto struktura hlavního okna (g_gui) žije, dokud vlákno
+ * emulátoru neskončí: myimgui_destroy_cb() ji při zničení okna jen odpojí
+ * (win, ctxptr a callbacky NULL) a uvolní ji až úklid videa
+ * (sdlapp_myimgui_video_exit()) po g_thread_join() vlákna emulátoru.
+ *
+ * Invarianty: win == NULL právě tehdy, když je struktura odpojená od
+ * okna (okno zničené, nebo headless stub g_gui bez okna); ctxptr je
+ * platný ImGui kontext jen u připojené struktury.
+ */
 typedef struct MyImGui
 {
     SdlApp *app;
-    SdlAppWindow *win;
-    gpointer ctxptr;
+    SdlAppWindow *win;      /**< Okno sdlapp, ke kterému struktura patří; NULL = odpojená (okno zničené) nebo headless stub. */
+    gpointer ctxptr;        /**< ImGuiContext okna; NULL po zničení okna (kontext je zrušený). */
 
     gboolean use_bg_color;
     FRGBA bg;
@@ -159,6 +175,17 @@ typedef struct MyImGui
     bool showMcpActivityWindow;
 } MyImGui;
 
+/**
+ * @brief MyImGui hlavního okna (v headless režimu nulový stub bez okna).
+ *
+ * Nastavuje ho jen sdlapp_myimgui_video_init() (hlavní vlákno, před
+ * spuštěním vlákna emulátoru) a na NULL ho vrací jen
+ * sdlapp_myimgui_video_exit() (po skončení vlákna emulátoru); mezi tím se
+ * ukazatel nemění a ukazuje na platnou paměť, i když je hlavní okno už
+ * zničené (viz MyImGui). Po zničení okna je struktura odpojená
+ * (g_gui->win == NULL): příznaky se dají číst a zapisovat, ImGui kontext
+ * už neexistuje.
+ */
 extern MyImGui *g_gui;
 
 #ifdef __cplusplus
@@ -181,6 +208,30 @@ extern "C"
      * @pre UI (hlavní) vlákno.
      */
     void myimgui_event_cb(SdlAppWindow *win, SDL_Event *event, gpointer user_data);
+    /**
+     * @brief Callback zničení okna sdlapp: ukončí ImGui okna a uvolní (nebo odpojí) jeho MyImGui.
+     *
+     * Ukončí backendy ImGui (renderer, SDL3), zruší ImGui kontext okna,
+     * ukončí okno MCP Activity a toasty akcí MCP a nastaví win->gui_data na
+     * NULL. MyImGui jiného okna než g_gui uvolní hned. MyImGui hlavního okna
+     * (== g_gui) neuvolní, jen ji odpojí (win, ctxptr, event_cb a render_cb
+     * NULL): vlákno emulátoru může do ní ještě zapisovat a číst z ní
+     * (inicializace, uložení INI v cfgmain_exit()); uvolní ji
+     * sdlapp_myimgui_video_exit() po skončení vlákna emulátoru. Okno, které
+     * se zničí až po sdlapp_myimgui_video_exit() (g_gui už NULL, např.
+     * sdlapp_destroy() po ukončení přes SDL_EVENT_QUIT), uvolní svou MyImGui
+     * zde.
+     *
+     * @param win Ničené okno (NULL = chyba, nic se nestane).
+     * @param user_data Nepoužito.
+     * @pre Hlavní vlákno; win->gui_data je MyImGui z myimgui_init_cb().
+     * @post win->gui_data == NULL; g_gui se nemění.
+     * @note Synchronizace: g_gui se tu jen čte (mění ho jen hlavní vlákno při
+     *       inicializaci a úklidu videa). Pole, která odpojení mění (win,
+     *       ctxptr, event_cb, render_cb), mimo myimgui.cpp nikdo nečte ani
+     *       nemění; vlákno emulátoru pracuje s příznaky (bool), tedy s jinými
+     *       paměťovými místy.
+     */
     void myimgui_destroy_cb(SdlAppWindow *win, gpointer user_data);
 
     void myimgui_set_bg_clean(MyImGui *gui, bool enabled);
@@ -204,10 +255,12 @@ struct ImFont;
 /**
  * @brief Vrátí ukazatel na monospace font načtený v myimgui_set_fonts().
  *
- * Monospace font (Cousine-Regular.ttf, 28 px) slouží pro hex dumpy
- * (Memory Browser, případně Disassembler) - bajty pak mají fixed šířku
- * a sloupce hezky lícují. Font má merge mzglyphs (E000/E100-E4FF) takže
- * CG-ROM DISPLAY glyfy fungují i v monospace módu.
+ * Monospace font (JetBrainsMono-Regular.ttf, ui_font_mono() z
+ * ui-imgui/uikit/ui_fonts.h; referenční velikost stejná jako u základního
+ * písma) slouží pro hex dumpy (Memory Browser, případně Disassembler) -
+ * bajty pak mají fixed šířku a sloupce hezky lícují. Font má merge
+ * mzglyphs (E000/E100-E4FF) takže CG-ROM DISPLAY glyfy fungují
+ * i v monospace módu. Stejné písmo používá overlay menu.
  *
  * @return Ukazatel na ImFont; NULL pokud TTF soubor chybí (caller pak
  *         musí použít default font - PushFont(nullptr)). Pokud ImGui

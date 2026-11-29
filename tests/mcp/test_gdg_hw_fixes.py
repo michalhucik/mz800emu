@@ -643,7 +643,7 @@ class _IniPipeEmu(h.PipeEmu):
         ini = tmp / "emu.ini"
         ini.write_text(ini_text, encoding="utf-8")
         args = [str(exe), "--mcp-pipe", "--headless", "--no-save-ini",
-                "--no-first-run-windows", f"--cfg-dir={tmp}",
+                "--no-version-check", f"--cfg-dir={tmp}",
                 f"--work-dir={tmp}", f"--config={ini}"]
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True, bufsize=1,
@@ -677,13 +677,16 @@ def _frame_b_colors(emu):
     return colors
 
 
-def _step_exvram(emu, exe):
-    """Krok 11 (F1): MZ-800 bez rozšíření VRAM MZ-1R25."""
+def _step_exvram(emu, exe, base):
+    """Krok 11 (F1): MZ-800 bez rozšíření VRAM MZ-1R25.
+
+    @param base Dočasný adresář testu; druhý emulátor dostane podadresář (uklidí se s ním).
+    """
     v = _plane3_roundtrip(emu)
     h.check(v == 0x00, f"with the VRAM extension, plane III keeps a written 00h (read {v:02X}h)")
     with_ext = _frame_b_colors(emu)
     h.check(len(with_ext) == 1, f"with the VRAM extension, frame B with planes III and IV = 00h has one color")
-    tmp = Path(tempfile.mkdtemp(prefix="gdg_hw_fixes_noext_"))
+    tmp = Path(tempfile.mkdtemp(prefix="gdg_hw_fixes_noext_", dir=base))
     emu2 = _IniPipeEmu(exe, tmp, "[MZ800]\nexvram = 0\n")
     try:
         h._setup(emu2)
@@ -909,6 +912,7 @@ def run(exe):
     print(f"\n=== {exe.name} ===")
     tmp = Path(tempfile.mkdtemp(prefix="gdg_hw_fixes_"))
     emu = None
+    ok = False
     try:
         emu = h.PipeEmu(exe, tmp)
         h._setup(emu)
@@ -928,10 +932,11 @@ def run(exe):
         _step_palette_after_dmd0c(emu)
         _step_iorqlog_pulse(emu)
         _step_snapshot_row_counter(emu, tmp)
-        _step_exvram(emu, exe)
+        _step_exvram(emu, exe, tmp)
         emu.call("io_write", {"port": 0xCE, "value": 0x00})
         emu.call("io_write", {"port": 0xE0, "value": 0})
         emu.call("io_write", {"port": 0xE1, "value": 0})
+        ok = True
         return True
     except h.TestFailure as e:
         print(f"  FAILED: {e}")
@@ -939,6 +944,8 @@ def run(exe):
     finally:
         if emu is not None:
             emu.close()
+        # po úspěchu smazat, po selhání nechat k rozboru (cesta se vypíše)
+        emu_test_proc.tmpdir_finish(tmp, ok)
 
 
 def main():

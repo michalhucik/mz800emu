@@ -1,42 +1,27 @@
-/*
- * dbg_callstack.h - Callstack panel pro debugger (mutant callstack, Fáze 2A).
+/**
+ * @file   dbg_callstack.h
+ * @brief  Obsah okna Callstack (experimental): stínový zásobník volání jádra jako tabulka rámců.
  *
- * Sdílený render core pro Callstack okno. Vykresluje toolbar (Active /
- * Reset / Hide IRQ / Hide Synth filter + depth indicator), tabulku
- * shadow stacku (sloupce #/Ret/Call/Target/Sym/Kind/Cyc-in) a status
- * footer se statistikami divergence / sp-swap / overflow.
+ * Okno (callstack_window.cpp, `###callstack_window`) otevře rám s nabídkovou
+ * lištou a obsah kreslí dbg_callstack_render(): nabídka View (sloupce Frame
+ * a Pxclk), nástrojová lišta (Record, štítky Interrupts a Synthetic,
+ * nápověda, vpravo Divergences s počtem a Reset), tabulka rámců (nejmladší
+ * nahoře; sloupce #, Return, Call, Target, Symbol, Kind, Frame, Line, Px,
+ * Pxclk, Cycles In) a stavový řádek (stav záznamu, hloubka a čítače).
  *
- * Layout (Variant B - samostatné plovoucí okno):
+ * Řádky: klik vybere rámec a skočí v hlavním disassembleru na adresu
+ * volání, Shift+klik na cíl, dvojklik otevře Disassembly #2 na adrese
+ * volání; pravý klik otevře nabídku (skoky, záložky, breakpointy, kopie
+ * adres).
  *
- *   +--- Callstack -------------------------------------------+
- *   | [Active] [Reset] [Hide IRQ] [Hide Synth]  depth: N / M  |
- *   +---+------+------+--------+-----------+-------+----------+
- *   | # | Ret  | Call | Target | Sym       | Kind  | Cyc-in   |
- *   +---+------+------+--------+-----------+-------+----------+
- *   | 0 | 8123 | 8120 | 8500   | render    | CALL  | 1234     |
- *   | 1 | 8521 | 8500 | 9000   | clear     | CALL  | 567      |
- *   +---+------+------+--------+-----------+-------+----------+
- *   | Diverg: 2  SP-swap: 0  Overflow: 0                       |
- *   +---------------------------------------------------------+
+ * Data se obnovují při taktu obnovy debuggeru přes DBGAPI_CMD_GET_CALLSTACK
+ * (viz dbg_callstack.cpp); mezi tiky panel kreslí z vlastní kopie.
  *
- * Refresh: per-frame přes DbgRefreshController tick (= 100 ms + force
- * při pauze/step). Sekce volá dbgapi CMD_GET_CALLSTACK, callee alokuje
- * pole entries, UI ho zkopíruje do své cache a uvolní pres
- * callstack_snapshot_free. Mezi refresh tiky panel pracuje z cache.
+ * @par Vlákna
+ * Jen UI vlákno.
  *
- * Interakce řádky:
- *   - klik LMB    = dbg_disasm_view_focus_to(main, call_site_addr)
- *   - Shift+klik  = dbg_disasm_view_focus_to(main, target_addr)
- *   - double-klik = dbg_disasm_show_in_slot(1, call_site_addr) - otevře
- *                   sekundární disasm okno na adrese call site
- *
- * Stable ID strategie: okno má `###callstack_window` (tři hashe pro
- * stabilní pozici/velikost i při dynamickém title bez ztráty ini záznamu).
- *
- * Threading: jen UI vlákno. Cache je single-thread access. Dbgapi
- * submit_cmd_sync zajišťuje safe-point čtení z emu vlákna.
- *
- * ----------------------------- License -------------------------------------
+ * @par Licence:
+ * GNU General Public License v3 (GPLv3)
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -50,8 +35,6 @@
  *
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- *
- * ---------------------------------------------------------------------------
  */
 
 #ifndef DBG_CALLSTACK_H
@@ -62,49 +45,76 @@
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+#include "emulator/debugger/callstack.h"
 
 /**
- * @brief Vykreslí Callstack panel do aktuálního ImGui kontejneru.
+ * @brief Vykreslí obsah okna Callstack do právě otevřeného okna.
  *
- * Předpokládá se, že caller (= callstack_window.cpp wrapper) již vytvořil
- * top-level okno přes ImGui::Begin a panel obsadí celou dostupnou plochu
- * (= toolbar + tabulka + footer).
+ * Při taktu obnovy (g_dbg_ui.refresh.should_refresh) nejdřív obnoví kopii
+ * zásobníku z jádra (synchronní příkaz s limitem 50 ms; při plné frontě
+ * zůstane stará kopie). Pak kreslí nabídku View, lištu, tabulku nebo
+ * prázdný stav, stavový řádek, dotaz před nulováním a dialog Divergences.
  *
- * Data čte přes dbgapi (CMD_GET_CALLSTACK) v okamžicích kdy
- * g_dbg_ui.refresh.should_refresh == true. Mezi refresh tiky panel
- * pracuje s cache (panel_state.entries, panel_state.stats).
+ * Vedlejší efekty: příkazy dbgapi (zapnutí záznamu, nulování, breakpoint),
+ * skoky do disassembleru, bookmarks_add(), schránka.
  *
- * @pre Volat pouze z UI vlákna mezi NewFrame a EndFrame ImGui,
- *      uvnitř ImGui::Begin() okna.
+ * @pre UI vlákno, uvnitř okna otevřeného s ImGuiWindowFlags_MenuBar
+ *      (ui_window_begin()); obsah zabere celou zbylou plochu okna.
  */
-void dbg_callstack_render ( void );
-
+void dbg_callstack_render(void);
 
 /**
- * @brief Registruje cfgmain sekci [CALLSTACK_PANEL] pro persistenci UI
- *        preferencí.
+ * @brief Registruje sekci [CALLSTACK_PANEL] konfigurace (volby zobrazení okna).
  *
- * Sekce obsahuje:
- *   hide_irq    = bool 0/1   (filtr IRQ/NMI rows)
- *   hide_synth  = bool 0/1   (filtr SYNTHETIC rows)
+ * Klíče: `hide_irq` (štítek Interrupts vypnutý), `hide_synth` (štítek
+ * Synthetic vypnutý). Zapnutí záznamu samo je v sekci [CALLSTACK] jádra.
+ * Po registraci načte hodnoty z INI a uplatní je.
  *
- * Aktivace subsystému (g_callstack_active) je v samostatné sekci
- * [CALLSTACK] (= jádro callstack.c, viz callstack_init).
- *
- * Volá se z debugger_init() na hlavním vlákně. Idempotentní (= druhé
- * volání je no-op).
- *
- * Side effects: po načtení aplikuje hodnoty do panel state struktury.
- *
- * @pre g_cfgmain inicializován.
+ * @pre g_cfgmain je inicializovaný; volá se z debugger_init() na hlavním vlákně.
+ * @post Idempotentní: další volání nic nedělá.
  */
-void dbg_callstack_cfg_init ( void );
+void dbg_callstack_cfg_init(void);
 
+/**
+ * @brief [test] Vloží do panelu kopii zásobníku místo odpovědi jádra a vypne obnovu z jádra.
+ *
+ * @param entries     Rámce od nejstaršího po nejmladší; smí být NULL při count 0. Kopírují se.
+ * @param count       Počet rámců (0 až CALLSTACK_MAX_DEPTH).
+ * @param active      Stav záznamu (přepínač Record).
+ * @param divergences Počet divergencí (tlačítko Divergences a stavový řádek); jako rozpis se uvede trampolína.
+ * @post Panel kreslí z vložené kopie, dokud nezavoláš dbg_callstack_test_release().
+ */
+void dbg_callstack_test_inject(const st_CALLSTACK_ENTRY *entries, int count, bool active, uint32_t divergences);
+
+/**
+ * @brief [test] Vrátí panel do výchozího stavu (bez kopie, bez výběru, štítky zapnuté) a zapne obnovu z jádra.
+ */
+void dbg_callstack_test_release(void);
+
+/**
+ * @brief [test] Stav přepínače Record v panelu.
+ * @return true = záznam běží.
+ */
+bool dbg_callstack_test_record_active(void);
+
+/**
+ * @brief [test] Zobrazuje panel daný druh rámců?
+ * @param which 0 = Interrupts, 1 = Synthetic.
+ * @return true = štítek je zapnutý.
+ */
+bool dbg_callstack_test_kind_shown(int which);
+
+/**
+ * @brief [test] Pozice vybraného rámce od vrcholu zásobníku.
+ * @return 0 = nejmladší rámec; -1 = nic vybráno.
+ */
+int dbg_callstack_test_selected_depth(void);
 
 #ifdef __cplusplus
 }

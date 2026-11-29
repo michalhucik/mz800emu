@@ -41,9 +41,11 @@
 #define NOT_HAVE_DEBUGGER_UI
 
 /*
- * ui_debugger_show/hide_main_window — implementovány v ImGui UI vrstvě
- * (src/ui-imgui/debugger/debugger_window.cpp).
- * Manipulují s g_gui->showDebuggerWindow.
+ * ui_debugger_* — implementovány v ImGui UI vrstvě
+ * (src/ui-imgui/debugger/debugger_window.cpp). Z vlákna emulátoru jen
+ * ui_debugger_request_show_main_window() (čekající požadavek, bez zápisu
+ * do g_gui); ui_debugger_show/hide_main_window() jen z vlákna UI
+ * (*_request varianty).
  */
 #include "ui-imgui/debugger/debugger_window.h"
 #include "ui-imgui/debugger/breakpoints/bpt_window.h"
@@ -942,26 +944,11 @@ void debugger_show_main_window ( void ) {
      * makro pro rozhodnutí mezi rychlou a pomalou cestou. */
     g_debugger.active = 1;
     mzarch_platform_fn_debugger_state_changed(true);
-    ui_debugger_show_main_window ( );
+    /* Okno a okna pracoviště (g_gui->show*) otevře vlákno UI na začátku
+     * dalšího snímku; odsud jen čekající požadavek (žádný zápis do g_gui
+     * z vlákna emulátoru). */
+    ui_debugger_request_show_main_window ( );
     debugger_step_call ( 0 );
-}
-
-
-void debugger_hide_main_window ( void ) {
-    /* Stejné pořadí: nejdřív aktualizovat flag, pak provést swap. */
-    g_debugger.active = 0;
-    mzarch_platform_fn_debugger_state_changed(false);
-    ui_debugger_hide_main_window ( );
-    debugger_step_call ( 0 );
-}
-
-
-void debugger_show_hide_main_window ( void ) {
-    if ( !TEST_DEBUGGER_ACTIVE ) {
-        debugger_show_main_window ( );
-    } else {
-        debugger_hide_main_window ( );
-    };
 }
 
 

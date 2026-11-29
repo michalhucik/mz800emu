@@ -1,39 +1,35 @@
 /**
  * @file gdg_window_mz1500.cpp
- * @brief Debugger: GDG state inspector - MZ-1500 specifický render
- *        (gdg-panel F5 obsah - PCG state).
+ * @brief Debugger: okno stavu GDG - tělo pro MZ-1500 (stav PCG).
  *
- * MZ-1500 jediné specifikum oproti MZ-700 je PCG (Programmable Character
- * Generator). Panel ukazuje:
- *   - Mode & Priority: DMD bit 0 (MZ-700 vs MZ-1500 PCG mód) a bit 1
- *     (BPF = Background-PCG-Foreground vs BFP = Background-Foreground-PCG).
- *     PCG overlay se uplatní jen pokud MZ-1500 mód aktivní; priorita
- *     určuje, zda PCG je nad nebo pod foreground vrstvou.
- *   - PCG bank mapping: SPEC pole z `g_memory.map` určuje, která PCG
- *     banka (1/2/3) je aktuálně viditelná pro CPU v D000-EFFF (jen
- *     pokud ROM_UPPER aktivní). PCG data jsou jinak vždy renderovaná
- *     z `g_memory.PCG` (3 banky x 8 KB), banking ovlivňuje jen CPU
- *     přístup, ne GDG rendering.
- *   - PCG usage: počet znakových pozic s aktivním PCG overlay (bit 3
- *     v PCGHI VRAM byte). Indikátor zda aplikace PCG vůbec využívá.
- *   - PCG palette: 8 IGRB indexů (port 0xF1), barevný overlay PCG
- *     pixelů. Index 0 znamená "PCG pixel transparent" v shrunk renderer
- *     logice (viz `mz1500_framebuffer.c`).
+ * MZ-1500 se od MZ-700 liší programovatelným generátorem znaků (PCG).
+ * Rozvržení:
+ *   - pás DMD: dva bity (PRIORITY, MODE), vpravo mód (MZ-700, nebo vrstva
+ *     PCG) a pořadí vrstev BPF / BFP;
+ *   - levý sloupec: PCG bank mapping (která banka PCG je vidět pro CPU
+ *     v D000-EFFF podle pole SPEC z `g_memory.map`; vykreslovač čte vždy
+ *     všechny tři banky) a PCG usage (počet znakových pozic se zapnutou
+ *     vrstvou PCG);
+ *   - pravý sloupec: PCG palette (osm barev IGRB z portu 0xF1, živý obsah)
+ *     a společný oddíl Raster.
  *
- * Data source: výhradně přes `gdg_mirror_snapshot()` (side-effect free,
- * F2 + F5 mirror API). Žádné `gdg_write_*()`, žádný state mutation.
+ * Data jdou výhradně přes `gdg_mirror_snapshot()` (bez vedlejších účinků,
+ * bez zámku).
  *
- * Co panel NEzobrazuje (vědomě):
- *   - Per-position attribute RAM dump (CHAR/ATTR/PCGLO/PCGHI per buňka)
- *     - patří VRAM browser / Memory Map okno.
- *   - Dump PCG pattern dat (3 banky x 8 KB) - patří Memory Map okno
- *     (mhmap má `pcg-1`/`pcg-2`/`pcg-3` regiony).
- *   - Border (regBOR) - MZ-1500 nemá border port, vždy 0.
- *   - Raster pozice - přijde ve F6 (společná sekce pro 700/800/1500).
+ * Okno vědomě neukazuje: obsah atributové RAM po pozicích a data vzorů PCG
+ * (patří oknu Memory Map) ani okraj (MZ-1500 nemá port okraje).
+ *
+ * Soubor se překládá jen pro MZARCH == 1500.
  *
  * License: GPLv3.
  */
 
+#include "ui-imgui/uikit/ui_chip.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 #include "mzarch/mzarch_config.h"
 
 #if MZARCH == 1500
@@ -45,8 +41,13 @@
 
 #include "i18n.h"
 
+#include "ui-imgui/debugger/chip_window_helpers.h"
+#include "ui-imgui/debugger/gdg_window.h"
+
+#include <math.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <string.h>
 
 extern "C"
 {
@@ -55,14 +56,14 @@ extern "C"
 }
 
 /* ========================================================================
- * Konstanty a label tabulky
+ * Konstanty a tabulky textů
  * ====================================================================== */
 
 /**
- * @brief Lidsky čitelná jména SPEC mapování D000-EFFF.
+ * @brief Jména mapování oblasti D000-EFFF podle pole SPEC.
  *
- * Index = `pcg_spec_id` 0..4: 0 = žádné (VRAM/RAM), 1 = CGROM, 2-4 = PCG1-3.
- * N_() značí pro gettext extraction; runtime překlad přes _() v render.
+ * Index = `pcg_spec_id` 0..4: 0 = nic (VRAM nebo RAM), 1 = CGROM, 2 až 4 = banky PCG 1 až 3.
+ * Označené N_(); překládají se při kreslení.
  */
 static const char *const c_spec_id_names[5] = {
     N_("none (VRAM / RAM)"), /* 0 */
@@ -72,25 +73,38 @@ static const char *const c_spec_id_names[5] = {
     N_("PCG bank 3"),        /* 4 */
 };
 
+/** @brief Strana políčka barvy palety PCG v logických px. */
+#define GDG_SWATCH 21.0f
+/** @brief Mezera mezi políčky palety v logických px. */
+#define GDG_SWATCH_GAP 2.0f
+
 /**
- * @brief Velikost jednoho PCG palette swatch ve gridu (px).
+ * @brief Paměť zvýraznění změn okna (hodnoty rastru se nezvýrazňují).
  *
- * Stejný styl jako MZ-800 panel, jen 8 swatchů v jedné řadě.
+ * Nuluje se, když se okno minulý snímek nekreslilo (po otevření začíná bez historie).
  */
-static const ImVec2 c_pcg_swatch_size = ImVec2(36.0f, 36.0f);
+static struct
+{
+    st_UI_CHANGE dmd;        /**< registr DMD */
+    st_UI_CHANGE view;       /**< co vidí CPU v D000-EFFF */
+    st_UI_CHANGE spec;       /**< SPEC id */
+    st_UI_CHANGE bank_size;  /**< velikost banky PCG */
+    st_UI_CHANGE bank_count; /**< počet bank PCG */
+    st_UI_CHANGE cells;      /**< počet pozic s vrstvou PCG */
+    st_UI_CHANGE palette;    /**< paleta PCG */
+} s_chg;
+
+/** @brief Číslo snímku, ve kterém se okno naposledy kreslilo. */
+static int s_last_frame = -100;
 
 /* ========================================================================
  * Pomocné funkce
  * ====================================================================== */
 
 /**
- * @brief Vrátí ImVec4 (RGBA float) ze surového 24-bit RGB packed uint32.
- *
- * Vstup je formát `0x00RRGGBB` (= jako v `g_display_predef_colors[]`).
- * Alfa je vždy 1.0 (immutable swatches).
- *
- * @param rgb24  0xRRGGBB hodnota.
- * @return ImVec4 v rozsahu 0..1.
+ * @brief Převede barvu 0x00RRGGBB (jako v `g_display_predef_colors[]`) na ImVec4 s plnou neprůhledností.
+ * @param rgb24  Barva 0xRRGGBB.
+ * @return Složky v rozsahu 0 až 1.
  */
 static ImVec4 rgb24_to_imvec4(uint32_t rgb24)
 {
@@ -101,12 +115,8 @@ static ImVec4 rgb24_to_imvec4(uint32_t rgb24)
 }
 
 /**
- * @brief Vrátí aktuální IGRB → RGB tabulku podle nastaveného color schema.
- *
- * Color schema (Normal/Grayscale/Green) je live nastavení uživatele -
- * panel ukazuje barvy jak je vidí na displeji, ne pevné "kanonické" RGB.
- *
- * @return Pointer na 16-prvkové pole `uint32_t` (0xRRGGBB).
+ * @brief Tabulka IGRB -> RGB podle právě zvoleného barevného schématu.
+ * @return Ukazatel na 16 barev 0xRRGGBB (statická tabulka jádra).
  */
 static const uint32_t *current_color_table(void)
 {
@@ -122,261 +132,229 @@ static const uint32_t *current_color_table(void)
     }
 }
 
+/**
+ * @brief Poznámka malým písmem vedlejší barvou, zalomená na šířku sloupce.
+ * @param text Přeložený text.
+ */
+static void note_text(const char *text)
+{
+    ImGui::PushFont(NULL, UI_FONT_SMALL);
+    ImGui::PushStyleColor(ImGuiCol_Text, UI_COL_TEXT_SECONDARY);
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
+    ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+}
+
 /* ========================================================================
- * Render sekce
+ * Části okna
  * ====================================================================== */
 
 /**
- * @brief Vykreslí "Mode & Priority" sekci - dekód DMD bitů.
+ * @brief Pás registru DMD: bit 0 (mód MZ-1500 s vrstvou PCG, nebo MZ-700) a bit 1 (pořadí vrstev).
  *
- * Bit 0 (MODE) říká, zda je GDG v MZ-700 kompatibilním modu nebo v PCG
- * modu. Bit 1 (PRIORITY) určuje pořadí vrstev: BPF (background → PCG →
- * foreground) nebo BFP (background → foreground → PCG).
+ * BPF = pozadí, PCG, popředí; BFP = pozadí, popředí, PCG.
  *
- * @param snap  Snapshot mirror struktura.
+ * @param snap  Kopie stavu GDG.
  */
-static void render_mode_section(const st_GDG_MIRROR_MZ1500 *snap)
+static void render_dmd_band(const st_GDG_MIRROR_MZ1500 *snap)
 {
-    ImGui::Text("%s: 0x%02X",
-                _("DMD"),
-                (unsigned)snap->regDMD);
+    static const char *const caps[2] = {"PRIORITY", "MODE"};
+    char buf[160];
 
-    if (snap->dmd_mode1500)
-    {
-        ImGui::Text("%s: %s",
-                    _("Mode"),
-                    _("MZ-1500 PCG overlay active"));
-    }
-    else
-    {
-        ImGui::Text("%s: %s",
-                    _("Mode"),
-                    _("MZ-700 compat (no PCG overlay)"));
-    }
-
-    ImGui::Text("%s: %s",
-                _("Layer priority"),
-                snap->dmd_pmode_bfp
-                    ? _("BFP (background -> foreground -> PCG)")
-                    : _("BPF (background -> PCG -> foreground)"));
+    ui_reg_band_begin("DMD", _("display mode"));
+    ui_reg_band_value_ex(snap->regDMD & 0x03u, 2, &s_chg.dmd, caps, 0);
+    ui_reg_band_decode(_("Mode"), snap->dmd_mode1500 ? _("MZ-1500 PCG overlay active") : _("MZ-700 compat (no PCG overlay)"), false);
+    snprintf(buf, sizeof(buf), "%s: %s", _("Layer priority"),
+             snap->dmd_pmode_bfp ? _("BFP (background -> foreground -> PCG)") : _("BPF (background -> PCG -> foreground)"));
+    ui_reg_band_decode(NULL, buf, false);
+    ui_reg_band_end();
+    chip_tooltip(NULL, "regDMD, dmd_mode1500, dmd_pmode_bfp");
 }
 
 /**
- * @brief Vykreslí "PCG bank mapping" sekci.
+ * @brief Oddíl PCG bank mapping: co je vidět pro CPU v oblasti D000-EFFF.
  *
- * Ukazuje, která PCG banka je viditelná v CPU adresním prostoru
- * D000-EFFF (= SPEC pole `g_memory.map`). Mapování je aktivní jen
- * pokud ROM_UPPER (= horní oblast přepnutá na ROM/SPEC).
+ * Mapování platí jen při horní oblasti přepnuté na ROM / SPEC.
  *
- * @param snap  Snapshot mirror struktura.
+ * @param snap  Kopie stavu GDG.
  */
 static void render_pcg_mapping_section(const st_GDG_MIRROR_MZ1500 *snap)
 {
-    unsigned spec = snap->pcg_spec_id;
-    const char *spec_name = (spec < 5u)
-                                ? _(c_spec_id_names[spec])
-                                : "?";
+    char buf[64];
+    const unsigned spec = snap->pcg_spec_id;
+    const char *spec_name = (spec < 5u) ? _(c_spec_id_names[spec]) : "?";
 
-    /* Table layout: 2 sloupce (label + value). Vzor jako Raster sekce
-     * v gdg_window.cpp. Hint texty pod tabulkou zůstanou inline jako
-     * jednoduché řádky (nemají label:value strukturu). */
-    if (ImGui::BeginTable("##GDGMZ1500PCGMapTable", 2,
-                          ImGuiTableFlags_SizingFixedFit
-                              | ImGuiTableFlags_NoSavedSettings))
+    ui_chip_section(_("PCG bank mapping"));
+    if (ui_kv_table_begin("gdg_pcgmap"))
     {
-        ImGui::TableSetupColumn("label", ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
+        ui_kv_row(_("CPU view of D000-EFFF"));
+        chip_tooltip(NULL, "pcg_spec_active, pcg_spec_id");
+        ui_kv_text(snap->pcg_spec_active ? spec_name : _("VRAM / RAM (SPEC inactive)"), false, &s_chg.view,
+                   snap->pcg_spec_active ? spec + 1u : 0u);
 
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::Text("%s:", _("CPU view of D000-EFFF"));
-        ImGui::TableNextColumn();
-        ImGui::TextUnformatted(snap->pcg_spec_active
-                                   ? spec_name
-                                   : _("VRAM / RAM (SPEC inactive)"));
+        ui_kv_row(_("SPEC id"));
+        chip_tooltip(NULL, "pcg_spec_id");
+        snprintf(buf, sizeof(buf), "%u", spec);
+        ui_kv_text(buf, false, &s_chg.spec, spec);
 
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::Text("%s:", _("SPEC id"));
-        ImGui::TableNextColumn(); ImGui::Text("%u", spec);
+        ui_kv_row(_("PCG bank size"));
+        chip_tooltip(NULL, "pcg_bank_size");
+        ui_hex_text(snap->pcg_bank_size, 4, ui_change_update(&s_chg.bank_size, snap->pcg_bank_size));
+        ImGui::SameLine(0.0f, ui_px(4.0f));
+        ui_kv_text("B", true, NULL, 0);
 
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::Text("%s:", _("PCG bank size"));
-        ImGui::TableNextColumn(); ImGui::Text("0x%X B", snap->pcg_bank_size);
-
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::Text("%s:", _("PCG bank count"));
-        ImGui::TableNextColumn(); ImGui::Text("%u", snap->pcg_bank_count);
-
-        ImGui::EndTable();
+        ui_kv_row(_("PCG bank count"));
+        chip_tooltip(NULL, "pcg_bank_count");
+        snprintf(buf, sizeof(buf), "%u", snap->pcg_bank_count);
+        ui_kv_text(buf, false, &s_chg.bank_count, snap->pcg_bank_count);
+        ui_kv_table_end();
     }
-
-    ImGui::Spacing();
-    ImGui::TextUnformatted(_("Note: SPEC mapping affects only CPU access."));
-    ImGui::TextUnformatted(_("GDG always reads all 3 PCG banks for rendering."));
+    note_text(_("Note: SPEC mapping affects only CPU access."));
+    note_text(_("GDG always reads all 3 PCG banks for rendering."));
+    ui_gap(UI_GROUP_GAP);
 }
 
 /**
- * @brief Vykreslí "PCG usage" sekci - počet pozic s aktivním PCG overlay.
+ * @brief Oddíl PCG usage: počet znakových pozic se zapnutou vrstvou PCG.
  *
- * Spočítá bit 3 (PCG enable) v PCGHI VRAM regionu (0xC00-0xFFF).
- * 0 = aplikace PCG nepoužívá, > 0 = některé buňky mají PCG overlay.
+ * Počítá se bit 3 (povolení PCG) v oblasti PCGHI atributové VRAM.
  *
- * @param snap  Snapshot mirror struktura.
+ * @param snap  Kopie stavu GDG.
  */
 static void render_pcg_usage_section(const st_GDG_MIRROR_MZ1500 *snap)
 {
-    ImGui::Text("%s: %u / %u",
-                _("Cells with PCG overlay"),
-                snap->pcg_active_cells,
-                1024u);
+    char buf[64];
+    ui_chip_section(_("PCG usage"));
+    if (ui_kv_table_begin("gdg_pcguse"))
+    {
+        ui_kv_row(_("Cells with PCG overlay"));
+        chip_tooltip(NULL, "pcg_active_cells");
+        snprintf(buf, sizeof(buf), "%u / %u", snap->pcg_active_cells, 1024u);
+        ui_kv_text(buf, false, &s_chg.cells, snap->pcg_active_cells);
+        ui_kv_table_end();
+    }
     if (snap->pcg_active_cells == 0u)
     {
-        ImGui::TextUnformatted(
-            _("No PCG overlay in VRAM - app uses CGROM characters only."));
+        note_text(_("No PCG overlay in VRAM - app uses CGROM characters only."));
     }
     else if (snap->dmd_mode1500 == 0u)
     {
-        ImGui::TextUnformatted(
-            _("PCG enable bits set in VRAM but DMD mode = MZ-700"));
-        ImGui::TextUnformatted(
-            _("(PCG overlay is inactive in this frame)."));
+        note_text(_("PCG enable bits set in VRAM but DMD mode = MZ-700"));
+        note_text(_("(PCG overlay is inactive in this frame)."));
     }
 }
 
 /**
- * @brief Vykreslí "PCG palette" sekci - 8 IGRB swatchů.
+ * @brief Oddíl PCG palette: osm barev IGRB z portu 0xF1 (živý obsah palety).
  *
- * Paleta z portu 0xF1 (`mode1500_color[8]`). Index 0 v rendereru znamená
- * "PCG pixel transparent" (viz `mz1500_framebuffer.c`), zbylých 7 indexů
- * (1..7) je 3-bit kód poskládaný z MSB bitů PCG bank 0/1/2.
+ * Index 0 znamená ve vykreslovači průhledný bod PCG. Klik na políčko otevře
+ * bublinu s indexem a RGB.
  *
- * Klik na swatch otevře popup s informací o indexu a RGB.
- *
- * @param snap  Snapshot mirror struktura.
+ * @param snap  Kopie stavu GDG.
  */
 static void render_pcg_palette_section(const st_GDG_MIRROR_MZ1500 *snap)
 {
     const uint32_t *table = current_color_table();
-
-    /* Static state pro popup - drží index naposledy klinutého swatche. */
+    /* index naposledy kliknutého políčka pro vyskakovací okno */
     static int s_popup_index = -1;
 
-    /* Push style: tight spacing pro grid swatchů. */
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 4.0f));
+    ui_chip_section(_("PCG palette"));
 
+    const float side = floorf(ui_px(GDG_SWATCH));
+    const float gap = floorf(ui_px(GDG_SWATCH_GAP));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ui_px(2.0f));
     for (int idx = 0; idx < 8; ++idx)
     {
-        int igrb = snap->mode1500_color[idx] & 0x0F;
-        ImVec4 c = rgb24_to_imvec4(table[igrb]);
-
+        const int igrb = snap->mode1500_color[idx] & 0x0F;
         char btn_id[32];
         snprintf(btn_id, sizeof(btn_id), "##pcg_pal_%d", idx);
-        if (ImGui::ColorButton(btn_id, c,
-                               ImGuiColorEditFlags_NoTooltip
-                                   | ImGuiColorEditFlags_NoAlpha,
-                               c_pcg_swatch_size))
+        if (idx > 0) ImGui::SameLine();
+        if (ImGui::ColorButton(btn_id, rgb24_to_imvec4(table[igrb]), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoAlpha, ImVec2(side, side)))
         {
             s_popup_index = idx;
             ImGui::OpenPopup("##pcg_palette_popup");
         }
-        if (ImGui::IsItemHovered())
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
         {
-            ImGui::SetTooltip("PCG color %d -> IGRB %u (0x%X)",
-                              idx, (unsigned)igrb, (unsigned)igrb);
+            char tip[64];
+            snprintf(tip, sizeof(tip), "PCG color %d -> IGRB %u (0x%X)", idx, (unsigned)igrb, (unsigned)igrb);
+            ui_tooltip(tip);
         }
-        if (idx < 7)
-            ImGui::SameLine();
     }
+    ImGui::PopStyleVar(2);
+    ui_gap(UI_ROW_GAP * 0.5f);
 
-    ImGui::PopStyleVar();
-
-    /* Popup s detailem zvolené barvy. */
     if (ImGui::BeginPopup("##pcg_palette_popup"))
     {
         if (s_popup_index >= 0 && s_popup_index < 8)
         {
-            int igrb = snap->mode1500_color[s_popup_index] & 0x0F;
+            const int igrb = snap->mode1500_color[s_popup_index] & 0x0F;
             uint32_t rgb = table[igrb];
-            ImGui::Text("%s: %d",
-                        _("PCG color index"), s_popup_index);
-            ImGui::Text("IGRB = %u (0x%X)",
-                        (unsigned)igrb, (unsigned)igrb);
+            ImGui::Text("%s: %d", _("PCG color index"), s_popup_index);
+            ImGui::Text("IGRB = %u (0x%X)", (unsigned)igrb, (unsigned)igrb);
             ImGui::Text("RGB: 0x%06X", rgb & 0x00FFFFFFu);
-            ImGui::Text("R=%u  G=%u  B=%u",
-                        (unsigned)((rgb >> 16) & 0xFFu),
-                        (unsigned)((rgb >> 8)  & 0xFFu),
-                        (unsigned)((rgb)       & 0xFFu));
+            ImGui::Text("R=%u  G=%u  B=%u", (unsigned)((rgb >> 16) & 0xFFu), (unsigned)((rgb >> 8) & 0xFFu), (unsigned)((rgb) & 0xFFu));
             if (s_popup_index == 0)
             {
                 ImGui::Spacing();
-                ImGui::TextUnformatted(
-                    _("Color 0 = transparent in PCG overlay logic"));
-                ImGui::TextUnformatted(
-                    _("(see mz1500_framebuffer.c renderer)."));
+                ImGui::TextUnformatted(_("Color 0 = transparent in PCG overlay logic"));
             }
         }
         ImGui::EndPopup();
     }
 
-    /* Souhrnný výpis pod gridem. */
-    ImGui::Spacing();
-    ImGui::Text("mode1500_color[0..7] = %d, %d, %d, %d, %d, %d, %d, %d",
-                snap->mode1500_color[0],
-                snap->mode1500_color[1],
-                snap->mode1500_color[2],
-                snap->mode1500_color[3],
-                snap->mode1500_color[4],
-                snap->mode1500_color[5],
-                snap->mode1500_color[6],
-                snap->mode1500_color[7]);
+    if (ui_kv_table_begin("gdg_pcgpal"))
+    {
+        char buf[96];
+        uint64_t packed = 0;
+        for (int i = 0; i < 8; ++i) packed |= (uint64_t)(snap->mode1500_color[i] & 0xFF) << (8 * i);
+        ui_kv_row(_("PCG palette (IGRB)"));
+        chip_tooltip(NULL, "mode1500_color[0..7]");
+        snprintf(buf, sizeof(buf), "%d, %d, %d, %d, %d, %d, %d, %d", snap->mode1500_color[0], snap->mode1500_color[1], snap->mode1500_color[2],
+                 snap->mode1500_color[3], snap->mode1500_color[4], snap->mode1500_color[5], snap->mode1500_color[6], snap->mode1500_color[7]);
+        ui_kv_text(buf, false, &s_chg.palette, packed);
+        ui_kv_table_end();
+    }
 }
 
 /* ========================================================================
- * Entry point
+ * Vstupní bod
  * ====================================================================== */
 
 /**
- * @brief Vykreslí tělo GDG State okna pro MZ-1500.
+ * @brief Vykreslí tělo okna GDG State pro MZ-1500.
  *
- * Volá se z `gdg_window.cpp` shell vrstvy mezi `ImGui::Begin()` a
- * `ImGui::End()`. Side-effect free: jen čte přes `gdg_mirror_snapshot()`.
+ * Volá se z `gdg_window.cpp` uvnitř otevřeného okna. Bez vedlejších účinků:
+ * čte jen kopii z `gdg_mirror_snapshot()`.
  *
- * Sekce (CollapsingHeader, defaultně otevřené):
- *   - Mode & Priority (DMD dekód)
- *   - PCG bank mapping (SPEC mapping D000-EFFF)
- *   - PCG usage (počet aktivních PCG buněk v VRAM)
- *   - PCG palette (8 IGRB swatchů)
- *
- * Raster pozice + status signály budou doplněny ve F6 (společná sekce
- * pro 700/800/1500).
+ * Pás DMD přes celou šířku, pod ním dva sloupce: vlevo PCG bank mapping
+ * a PCG usage, vpravo PCG palette a společný oddíl Raster.
  */
 void gdg_window_render_mz1500(void)
 {
     st_GDG_MIRROR_MZ1500 snap;
     gdg_mirror_snapshot(&snap);
+    if (ui_change_frame_gap(&s_last_frame)) memset(&s_chg, 0, sizeof(s_chg));
 
-    if (ImGui::CollapsingHeader(_L("Mode & Priority###GDGMZ1500Mode"),
-                                ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        render_mode_section(&snap);
-    }
+    render_dmd_band(&snap);
 
-    if (ImGui::CollapsingHeader(_L("PCG bank mapping###GDGMZ1500PCGMap"),
-                                ImGuiTreeNodeFlags_DefaultOpen))
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(floorf(ui_px(UI_GROUP_GAP * 0.75f)), 0.0f));
+    if (ImGui::BeginTable("##gdg_columns", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX))
     {
+        ImGui::TableNextRow();
+        ImGui::TableSetColumnIndex(0);
         render_pcg_mapping_section(&snap);
-    }
-
-    if (ImGui::CollapsingHeader(_L("PCG usage###GDGMZ1500PCGUsage"),
-                                ImGuiTreeNodeFlags_DefaultOpen))
-    {
         render_pcg_usage_section(&snap);
-    }
-
-    if (ImGui::CollapsingHeader(_L("PCG palette###GDGMZ1500PCGPalette"),
-                                ImGuiTreeNodeFlags_DefaultOpen))
-    {
+        ImGui::TableSetColumnIndex(1);
         render_pcg_palette_section(&snap);
+        ui_gap(UI_GROUP_GAP);
+        gdg_window_render_raster(-1);
+        ImGui::EndTable();
     }
+    ImGui::PopStyleVar();
 }
 
 #endif /* MZARCH == 1500 */

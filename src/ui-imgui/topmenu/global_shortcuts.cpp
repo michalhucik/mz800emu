@@ -88,7 +88,8 @@ void imgui_global_shortcuts(void)
 
     /*
      * Overlay menu (F10) se zde záměrně neobsluhuje: tyto zkratky volá i
-     * okno debuggeru při svém fokusu, kde F10 overlay otevírat nesmí.
+     * okno debuggeru a okno nástroje (ui_window_end()) při svém fokusu, kde
+     * F10 overlay otevírat nesmí (F10 je v debuggeru krok přes instrukci).
      * Otevření F10 je v hlavním okně (main_window.cpp,
      * main_window_overlay_open_key()), zavření obsluhuje overlay sám.
      */
@@ -479,8 +480,6 @@ void imgui_global_shortcuts(void)
             else
 #endif
             {
-                if (!g_debugger.active)
-                    g_dbg_ui.opened_via_alt_d = true;
                 debugger_show_hide_main_window_request();
             }
         };

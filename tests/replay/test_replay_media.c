@@ -35,6 +35,7 @@
  */
 
 #include "mztest.h"
+#include "mztest_tmpdir.h"
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <string.h>
@@ -81,8 +82,8 @@
 #include "debugger/dbgapi_emu.h"
 #endif
 
-/** @brief Dočasný adresář testu. */
-static char *s_tmpdir = NULL;
+/** @brief Dočasný adresář testu (mztest_tmpdir_make; po úspěšném běhu se smaže i s obsahem). */
+static const char *s_tmpdir = NULL;
 
 void setUp(void)
 {
@@ -2251,7 +2252,7 @@ int main(int argc, char **argv)
     mztest_parse_args(argc, argv);
     mztest_init();
     replay_init();
-    s_tmpdir = g_dir_make_tmp("replay_media_XXXXXX", NULL);
+    s_tmpdir = mztest_tmpdir_make("replay_media_XXXXXX");
 
     UNITY_BEGIN();
     RUN_TEST(test_media_recorded_and_played_on_copies);
@@ -2283,8 +2284,6 @@ int main(int argc, char **argv)
     RUN_TEST(test_final_tape_mark_restores_last_block_speed);
     int result = UNITY_END();
 
-    g_rmdir(s_tmpdir);
-    g_free(s_tmpdir);
     mztest_teardown();
-    return result;
+    return mztest_tmpdir_finish(result);
 }

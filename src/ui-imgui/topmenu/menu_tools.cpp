@@ -31,7 +31,8 @@ void imgui_menu_tools(void)
     // Sekce Speed
     if (ImGui::BeginMenu(_L("Tools")))
     {
-        if (ImGui::MenuItem(_L("DSK Images..."), NULL, false, true))
+        /* jméno jako titulek okna DSK Tools - mzdisk (dřív "DSK Images...", V276) */
+        if (ImGui::MenuItem(_L("DSK Tools..."), NULL, false, true))
         {
             g_gui->showDskCreateWindow = true;
         };

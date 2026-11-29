@@ -194,6 +194,16 @@ static void emulator_print_hint(void)
     printf("\n");
 }
 
+/**
+ * @brief Vynuluje g_emulator a zaregistruje a načte sekci konfigurace [EMULATOR].
+ *
+ * Klíč development_mode (BOOL) je vázaný na pole typu bool přes
+ * cfgelement_bind_bool(): čtení zapíše jen toto pole a uloží se 0 nebo 1
+ * (vazba jako int by četla a přepisovala i sousední pole st_EMULATOR).
+ *
+ * @pre g_cfgmain existuje (cfgmain_init()); volá se jednou na emulátorovém vlákně.
+ * @post g_emulator.development_mode podle konfigurace, ostatní pole g_emulator nulová.
+ */
 static void emulator_init(void)
 {
     memset(&g_emulator, 0, sizeof(st_EMULATOR));
@@ -203,12 +213,42 @@ static void emulator_init(void)
 
     elm = cfgmodule_register_new_element(cmod, "development_mode", CFGENTYPE_BOOL, false);
 
-    cfgelement_set_handlers(elm, (void *)&g_emulator.development_mode, (void *)&g_emulator.development_mode);
+    /* pole je bool: vazba jako int by ukládala i sousední show_demo_window (257) */
+    cfgelement_bind_bool(elm, &g_emulator.development_mode);
 
     cfgmodule_parse(cmod);
     cfgmodule_propagate(cmod);
 }
 
+/**
+ * @brief Tělo emulátorového vlákna: čekání na rozběh, inicializace, hlavní smyčka.
+ *
+ * Postup:
+ * 1. Čeká pod g_iface_video->is_initialized_mutex, dokud hlavní vlákno
+ *    nerozběhne sdlapp_run() (callback rozběhu nastaví is_initialized
+ *    a signalizuje is_initialized_cond, viz iface_video_init()), nebo
+ *    dokud není vyžádáno ukončení (sdlapp_quit()). Časový limit 1 s je jen
+ *    pojistka pro případ, že callback zaregistrovaný není.
+ * 2. Inicializuje emulátor (moduly konfigurace, platforma, snapshot,
+ *    měření, volby --speed a --maxspeed-bench) - vždy, i když bylo
+ *    ukončení vyžádáno už v kroku 1.
+ * 3. Bylo-li ukončení vyžádáno (quit_requested nebo hlavní smyčka
+ *    neběží), skončí přes emulator_quit(EXIT_SUCCESS): běžný úklid
+ *    a uložení INI celého (cfgmain_exit()). Jinak mzarch_main().
+ *
+ * Konec emulace (emulator_quit(), emulator_quit_with_code()) se vrací
+ * longjmp() do setjmp() na začátku této funkce.
+ *
+ * @param ptr Nepoužito.
+ * @return Ukazatel na g_emulator_exit_value (návratový kód procesu).
+ * @pre g_sdlapp a g_iface_video existují (iface_init()); spouští se jednou
+ *      za život procesu jako samostatné vlákno, hlavní vlákno potom volá
+ *      sdlapp_run().
+ * @note Synchronizace: is_initialized se čte a mění jen pod
+ *       is_initialized_mutex; příznaky running a quit_requested g_sdlapp se
+ *       čtou bez zámku (jako v celé smyčce emulátoru); quit_requested se po
+ *       nastavení na TRUE už nikdy nevrací na FALSE.
+ */
 gpointer emulator_thread(gpointer ptr)
 {
     (void)ptr;
@@ -223,33 +263,33 @@ gpointer emulator_thread(gpointer ptr)
         if (!g_iface_video->is_initialized)
         {
             g_print("%s() - Waiting for video interface initialization...\n", __func__);
-            /* Smyčka musí vyskočit i při vyžádaném ukončení (sdlapp_quit
-             * před rozběhem sdlapp_run): bez kontroly quit_requested by se
-             * čekalo na running==TRUE, které už nikdy nepřijde (running a
-             * "quit požadován" jsou jinak nerozlišitelné - oba FALSE). */
+            /* Čeká se na rozběh hlavní smyčky (sdlapp_run()): ohlásí ho
+             * callback iface_video_main_loop_started() (is_initialized +
+             * signál), takže vlákno se rozběhne hned. Časový limit je jen
+             * pojistka pro případ, že callback zaregistrovaný není (pak
+             * rozhodne running). Smyčka musí vyskočit i při vyžádaném
+             * ukončení (sdlapp_quit před rozběhem sdlapp_run): running
+             * a "quit požadován" jsou jinak nerozlišitelné (oba FALSE). */
             while ((!g_iface_video->is_initialized) && (!sdlapp_is_running(g_sdlapp)) && (!sdlapp_is_quit_requested(g_sdlapp)))
             {
                 APP_COND_WAIT_TIMEOUT_MS(g_iface_video->is_initialized_cond, g_iface_video->is_initialized_mutex, 1000);
             };
 
-            if (!sdlapp_is_running(g_sdlapp))
+            if (sdlapp_is_quit_requested(g_sdlapp))
             {
                 /* Ukončení vyžádáno ještě před inicializací emulátoru
-                 * (emulator_init / snapshot_init / version_check_init /
-                 * emulator_measuring_init / mzarch_platform_fn_init níže
-                 * v této funkci zatím NEproběhly). Nesmíme volat
-                 * emulator_quit() - ten deinicializuje právě tyto
-                 * subsystémy, což by na neinicializovaném stavu
-                 * spadlo. Stačí ukončit vlákno; subsystémy
-                 * inicializované mimo toto vlákno uklidí volající
-                 * (např. main_pipe.c cleanup). */
-                g_print("%s() - Exit request detected before init!\n", __func__);
-                APP_MUTEX_UNLOCK(g_iface_video->is_initialized_mutex);
-                g_emulator_exit_value = EXIT_SUCCESS;
-                return &g_emulator_exit_value;
+                 * (např. MCP shutdown hned po hello). Inicializace níže
+                 * se přesto dokončí a vlákno skončí normálně přes
+                 * emulator_quit() (viz konec inicializace): jen tak se
+                 * zaregistrují všechny moduly konfigurace a INI se uloží
+                 * celé (cfgmain_exit()), stejně jako při ukončení po
+                 * startu. Dřív vlákno skončilo bez inicializace a INI
+                 * se neuložilo. */
+                g_print("%s() - Exit request detected before init, finishing init first\n", __func__);            }
+            else
+            {
+                g_print("%s() - Video interface initialized!\n", __func__);
             };
-
-            g_print("%s() - Video interface initialized!\n", __func__);
         };
         APP_MUTEX_UNLOCK(g_iface_video->is_initialized_mutex);
 
@@ -312,6 +352,16 @@ gpointer emulator_thread(gpointer ptr)
         {
             g_emulator_measuring.maxspeed.console_output_enabled = true;
             emulator_max_speed(true);
+        };
+
+        /* Ukončení vyžádané před inicializací nebo během ní: konec hned,
+         * běžnou cestou (úklid, uložení INI, longjmp zpět sem). Kontrola
+         * quit_requested je nutná: sdlapp_run() po dřívějším sdlapp_quit()
+         * nastaví running zase na TRUE, takže kontrola running
+         * v mzarch_main() by ukončení nepoznala. */
+        if (sdlapp_is_quit_requested(g_sdlapp) || !sdlapp_is_running(g_sdlapp))
+        {
+            emulator_quit(EXIT_SUCCESS);
         };
 
         mzarch_main();

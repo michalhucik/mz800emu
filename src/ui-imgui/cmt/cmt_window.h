@@ -13,9 +13,10 @@
  * samostatné okno "CMT Hack is activated!" ani Tape Filelist už nejsou
  * Zkratky okna jsou jen s Ctrl a jen při jeho fokusu.
  *
- * Rozvržení: Compact = jen deck a řádek zpráv; Full = deck, pod ním tabulka
- * bloků, sbalitelná sekce vlastností a řádek zpráv. Přepíná se jen ručně
- * (menu View, tlačítko Blocks); každé rozvržení si pamatuje vlastní
+ * Rozvržení: Compact = jen deck a stavový řádek (stav decku, poslední
+ * zpráva, poloha a rychlost); Full = deck, pod ním tabulka bloků, sbalitelná
+ * sekce vlastností a stavový řádek. Přepíná se jen ručně
+ * (menu View, přepínač Blocks v řádku transportu); každé rozvržení si pamatuje vlastní
  * velikost okna, sekce vlastností svůj stav (INI sekce [VIRTUAL_CMT_UI]);
  * šířky, pořadí a viditelnost sloupců tabulky ukládá ImGui do svého INI.
  *
@@ -58,8 +59,8 @@ extern "C"
     /** @brief Rozvržení okna Virtual CMT. */
     typedef enum en_CMT_WINDOW_LAYOUT
     {
-        CMT_WINDOW_LAYOUT_COMPACT = 0, /**< jen deck a řádek zpráv */
-        CMT_WINDOW_LAYOUT_FULL = 1,    /**< deck, seznam bloků a řádek zpráv */
+        CMT_WINDOW_LAYOUT_COMPACT = 0, /**< jen deck a stavový řádek */
+        CMT_WINDOW_LAYOUT_FULL = 1,    /**< deck, seznam bloků a stavový řádek */
         CMT_WINDOW_LAYOUT_COUNT        /**< počet rozvržení (sentinel) */
     } en_CMT_WINDOW_LAYOUT;
 
@@ -80,10 +81,13 @@ extern "C"
     /**
      * @brief Registruje persistenci okna: sekce INI [VIRTUAL_CMT_UI].
      *
-     * Klíče: layout (0 Compact, 1 Full), compact_w, compact_h, full_w,
-     * full_h (velikost okna v px pro každé rozvržení; 0 = výchozí velikost
-     * odvozená z výšky rámečku), props_open (sekce vlastností rozbalená).
-     * Opakované volání nic nedělá.
+     * Klíče: layout (0 Compact, 1 Full), compact_lw, compact_lh, full_lw,
+     * full_lh (velikost okna pro každé rozvržení v logických px, tedy px při
+     * měřítku UI 100 %; 0 = výchozí velikost odvozená z výšky rámečku),
+     * props_open (sekce vlastností rozbalená), auto_analyze. Dřívější klíče
+     * compact_w, compact_h, full_w, full_h (skutečné px) se jen přečtou:
+     * chybějí-li nové, první vykreslení je převede současným měřítkem UI
+     * a vynuluje. Opakované volání nic nedělá.
      *
      * @pre g_cfgmain existuje (po cfgmain_init()), volá se jednou při startu UI.
      */
@@ -110,10 +114,12 @@ extern "C"
 #include "libs/imgui/imgui.h"
 
 /**
- * @brief Pracovní plocha hlavního okna aplikace, podle které se omezuje velikost okna kazety a jeho dialogů.
+ * @brief Pracovní plocha monitoru okna kazety, podle které se omezuje velikost okna kazety a jeho dialogů.
  *
- * Velikost pracovní plochy hlavního viewportu (bez hlavního menu); testy ji
- * mohou nahradit (imgui_cmt_window_test_set_work_size()).
+ * Pracovní plocha monitoru, na kterém okno Virtual CMT leží (ui_window_work_area();
+ * dřív plocha hlavního viewportu, V287); bez oken systému (multi-viewport
+ * vypnutý) plocha hlavního viewportu. Testy ji mohou nahradit
+ * (imgui_cmt_window_test_set_work_size()).
  *
  * @return Velikost v px (aspoň 1 x 1).
  * @pre UI vlákno uvnitř snímku ImGui.
@@ -140,6 +146,45 @@ ImVec2 imgui_cmt_window_work_size(void);
  * @pre UI vlákno, před BeginPopupModal().
  */
 bool imgui_cmt_window_modal_center(ImVec2 size, ImGuiCond cond);
+
+/**
+ * @brief Kolik snímků po otevření se modály okna kazety drží na středu okna (umístění se vnucuje každý snímek).
+ *
+ * Snímek otevření je skrytý (ImGui měří obsah, velikost ještě neplatí).
+ * Zalamovaný text (TextWrapped) změří ImGui ve skrytém snímku při nulové
+ * šířce okna, takže první viditelný snímek má mnohem vyšší okno než
+ * výsledné (test bez okna systému, 1,75: 480 x 1030 místo 459 x 685);
+ * s okny systému se velikost ustálí ještě později (prohlídka 1,75 s modálem
+ * ve vlastním okně: poloha spočítaná v prvních třech snímcích odpovídala
+ * první, vysoké velikosti; x o 10 px vlevo, y = 0 po omezení plochou).
+ * Proto se poloha z aktuální velikosti obsahu vnucuje 12 snímků (asi
+ * 0,2 s), pak patří uživateli (modál jde přetáhnout). Platí pro
+ * imgui_cmt_window_modal_next_pos() i pro otevření dialogů Analyze
+ * recording, Convert to profile a Tape information (S13).
+ */
+#define IMGUI_CMT_MODAL_PLACE_FRAMES 12
+
+/**
+ * @brief Umístí příští modál s automatickou velikostí doprostřed okna Virtual CMT podle velikosti, kterou v tomto snímku dostane.
+ *
+ * Jako imgui_cmt_window_modal_center(), velikost si ale zjistí sama
+ * z obsahu modálu z minulého snímku (ImGui::CalcWindowNextAutoFitSize(),
+ * včetně omezení z ImGui::SetNextWindowSizeConstraints() volaného předtím).
+ * Velikost okna modálu z minulého snímku (ImGuiWindow::Size) k tomu
+ * nestačí: ve skrytém snímku otevření je to jen nejmenší okno (16 x 50 px)
+ * a první viditelný snímek by měl levý horní roh modálu u středu okna
+ * kazety (S13, D14-V3: s okny systému tam modál Convert to profile i Tape
+ * information zůstal). Ve snímku otevření (velikost neznámá) střed
+ * s pivotem 0,5.
+ *
+ * @param popup_name Úplné jméno modálu pro ImGui, stejné jako pro BeginPopupModal()
+ *        (přeložený titulek a "###id"); NULL = velikost neznámá.
+ * @param cond Podmínka ImGui (ImGuiCond_Appearing, ImGuiCond_Always pro vnucené vystředění).
+ * @return true = poloha nastavená; false = okno kazety se nekreslí (nic).
+ * @pre UI vlákno, před BeginPopupModal() modálu @p popup_name s ImGuiWindowFlags_AlwaysAutoResize;
+ *      případné ImGui::SetNextWindowSizeConstraints() už zavolané.
+ */
+bool imgui_cmt_window_modal_center_popup(const char *popup_name, ImGuiCond cond);
 
 /**
  * @brief Umístí příští nemodální okno vedle okna Virtual CMT tak, aby nezakrylo tabulku bloků (okno Tape check).
@@ -396,6 +441,25 @@ const char *imgui_cmt_window_test_title(void);
 
 /** @brief Jen testy: minimální velikost okna spočítaná v posledním snímku. @return Velikost v px. */
 ImVec2 imgui_cmt_window_test_min_size(void);
+
+/**
+ * @brief Jen testy: zaoblení a okraj prvků, které platily uvnitř okna v posledním snímku (S12 Z4).
+ *
+ * Okno styl nepřepisuje: hodnoty se musí rovnat stylu ImGui mimo okno.
+ *
+ * @param[out] frame_rounding ImGuiStyle::FrameRounding uvnitř okna.
+ * @param[out] frame_border   ImGuiStyle::FrameBorderSize uvnitř okna.
+ * @param[out] child_rounding ImGuiStyle::ChildRounding uvnitř okna.
+ * @pre Okno se v posledním snímku kreslilo; ukazatele nejsou NULL.
+ */
+void imgui_cmt_window_test_style(float *frame_rounding, float *frame_border, float *child_rounding);
+
+/**
+ * @brief Jen testy: text bubliny okna kazety ("Popisek (Zkratka)" a důvod zákazu), která se ukázala v právě
+ *        běžícím nebo posledním dokončeném snímku.
+ * @return Text bubliny; "" = v tom snímku se žádná bublina okna neukázala. Platí do dalšího kreslení okna.
+ */
+const char *imgui_cmt_window_test_tooltip(void);
 
 /**
  * @brief Jen testy: prodlouží každý přeložený text okna o 40 % (pseudo-překlad).

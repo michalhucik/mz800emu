@@ -10,6 +10,7 @@
  * @par Licence: GPLv3
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include <stdbool.h>
 #include <stdint.h>
@@ -18,6 +19,7 @@
 #include <glib.h>
 
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_showf(): bubliny se zalamováním */
 #include "libs/imgui/imgui_internal.h"
 
 // Lokalizace
@@ -228,7 +230,7 @@ static void devbus_settings_window(int slot)
                     if (s->edit[opt] > o->max) s->edit[opt] = o->max;
                 }
                 if (ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("%s %u - %u", _("Range:"), o->min, o->max);
+                    ui_tooltip_showf("%s %u - %u", _("Range:"), o->min, o->max);
                 }
                 break;
             }
@@ -240,7 +242,7 @@ static void devbus_settings_window(int slot)
         }
 
         ImGui::Separator();
-        if (ImGui::Button(_L("OK"), ImVec2(120, 0))) {
+        if (ImGui::Button(_L("OK"), ui_px2(69, 0))) {
             for (unsigned opt = 0; opt < d->option_count && opt < DEVBUS_MAX_OPTIONS; opt++) {
                 const st_DEVBUS_OPTION *o = &d->options[opt];
                 unsigned v = s->edit[opt];
@@ -253,7 +255,7 @@ static void devbus_settings_window(int slot)
             keep_open = false;
         }
         ImGui::SameLine();
-        if (ImGui::Button(_L("Cancel"), ImVec2(120, 0))) keep_open = false;
+        if (ImGui::Button(_L("Cancel"), ui_px2(69, 0))) keep_open = false;
     }
     ImGui::End();
     if (!keep_open) s->open = false;

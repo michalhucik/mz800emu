@@ -1,7 +1,14 @@
-/*
- * bpt_state.h — Stav UI okna Breakpoints
+/**
+ * @file   bpt_state.h
+ * @brief  Stav UI okna Breakpoints a editoru breakpointu.
  *
- * Sdílený stav pro všechny moduly breakpoints UI (okno, tree, editační dialogy).
+ * Sdílený stav všech modulů UI breakpointů (okno, strom, editor). Struktury
+ * jsou prostá data (nuluje je memset v bpt_state_init(), kterou volá i jádro
+ * debuggeru v C), nesmí proto nést typy C++.
+ *
+ * @par Vlákna
+ * Jen UI vlákno. Výjimka: `last_triggered_id` a `scroll_to_last_triggered`
+ * nastavuje dispatcher zpráv dbgapi, který běží také v UI vlákně.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -42,266 +49,224 @@
 #include "emulator/debugger/bp_event.h"
 
 
-/* Velikosti edit bufferů pro multiline texty (= condition / action mini-DSL).
- * 1024 znaků je dostatečné i pro nejdelší rozumnou condition (100 byte)
- * i pro 8-10 řádků action skriptu. */
+/** @brief Velikost bufferu textu podmínky v editoru (včetně ukončovací nuly). */
 #define BPT_EDIT_EXPR_BUFLEN     1024
+/** @brief Velikost bufferu textu akce v editoru (včetně ukončovací nuly). */
 #define BPT_EDIT_ACTION_BUFLEN   2048
+/** @brief Velikost bufferu chybové hlášky editoru (včetně ukončovací nuly). */
 #define BPT_EDIT_ERR_BUFLEN      256
+/** @brief Největší délka jména události HW_EVENT (včetně ukončovací nuly). */
 #define BPT_EDIT_EVENT_NAME_LEN  64
 
 
-/* Typ položky ve stromu */
+/** @brief Druh položky okna Breakpoints. */
 typedef enum {
-    BPT_ITEM_GROUP,
-    BPT_ITEM_EVENT
+    BPT_ITEM_GROUP, /**< Skupina breakpointů (st_BPTGROUP). */
+    BPT_ITEM_EVENT  /**< Breakpoint (st_BPT). */
 } BptItemType;
 
 
-/*
- * Mód action editoru (V1.5 UX).
+/**
+ * @brief Režim akce v editoru.
  *
- * UI-only stav - není perzistován. Při Apply se mode přeloží na concrete
- * action string v bpt->action:
- *   STOP      -> action = NULL (klasický BP, zastaví emu)
- *   LOG_ONLY  -> action = `log "BP <name>"; continue` (auto-generovaný)
- *   CUSTOM    -> action = textbox content (mini-DSL)
- *
- * Při open: detekce mode podle action content (= NULL → STOP, single-line
- * `log "..."; continue` → LOG_ONLY, jinak CUSTOM).
+ * Jen stav UI, neukládá se. Při uložení se přeloží na text akce:
+ * STOP = bez akce (breakpoint zastaví emulátor), LOG_ONLY = vygenerované
+ * `log "BP <jméno>"; continue`, CUSTOM = text z pole. Při otevření se
+ * režim pozná z textu akce (bpt_edit_detect_action_mode()).
  */
 typedef enum {
-    BPT_ACTION_MODE_STOP = 0,
-    BPT_ACTION_MODE_LOG_ONLY,
-    BPT_ACTION_MODE_CUSTOM
+    BPT_ACTION_MODE_STOP = 0, /**< Bez akce: breakpoint zastaví emulátor. */
+    BPT_ACTION_MODE_LOG_ONLY, /**< Vygenerovaný záznam do logu a pokračování. */
+    BPT_ACTION_MODE_CUSTOM    /**< Vlastní skript akce. */
 } BptActionMode;
 
 
-/* Jedna položka ve stromu — společný typ pro skupiny i eventy */
+/** @brief Položka přenášená tahem myši ve stromu (payload "BPT_ITEM"). */
 typedef struct BptTreeItem {
-    BptItemType type;
-    int id;             /* ID skupiny nebo eventu */
-    int parent;         /* ID rodičovské skupiny, nebo -1 */
+    BptItemType type; /**< Druh položky. */
+    int id;           /**< ID skupiny nebo breakpointu. */
+    int parent;       /**< ID nadřazené skupiny, nebo -1. */
 } BptTreeItem;
 
 
-/*
- * Stav editačního panelu (nemodální dockable okno).
+/**
+ * @brief Stav editoru breakpointu a skupiny (jedno nemodální okno, jedna instance).
  *
- * Single-instance model: další klik na BP/grupu přepíše obsah panelu.
- * Pokud uživatel má rozpracované změny (dirty == true), zobrazí se
- * confirm dialog "Discard changes?" před přepnutím.
+ * Pole `wc_*` jsou pracovní kopie: plní se z g_breakpoints při otevření
+ * a do jádra se zapisují jedním příkazem dbgapi při OK. Hex hodnoty jsou
+ * čísla (pole ui_hex_field_prefixed()); hodnoty polí, která současný typ
+ * breakpointu neukazuje, se drží a zapisují dál, aby přepnutí typu tam
+ * a zpět nic nesmazalo.
  *
- * Pole working copy (str/bool/float) drží UI stav během editace.
- * Apply propíše working copy do g_breakpoints přes 1 sync dbgapi cmd
- * (CMD_BP_UPDATE / _CREATE_WITH_INIT pro BPT_ITEM_EVENT, CMD_BPGRP_UPDATE
- * / _ADD pro BPT_ITEM_GROUP). Cancel zahodí working copy bez propagace.
+ * Invarianty: `edit_id` je -1 pro novou položku; `dirty` je true právě
+ * tehdy, když pracovní kopie obsahuje změnu, která není zapsaná v jádře
+ * (i po uložení, které skončilo chybou rozboru podmínky nebo akce);
+ * `wc_name` je vždy jméno zadané uživatelem (automatické jméno se do něj
+ * nepřepisuje).
  */
 typedef struct BptEditPanelState {
-    bool visible;                   /**< Panel zobrazen */
-    BptItemType type;               /**< BPT_ITEM_GROUP nebo BPT_ITEM_EVENT */
-    int edit_id;                    /**< ID editované položky, -1 = "new" */
-    bool dirty;                     /**< Working copy se liší od g_breakpoints */
-    bool initialized_for_id;        /**< Working copy je naplněna pro aktuální edit_id (= zabraňuje re-init při každém frame) */
-    int initialized_for_id_value;   /**< ID pro které je inicializováno */
+    bool visible;                   /**< Okno editoru je vidět. */
+    BptItemType type;               /**< Upravuje se skupina, nebo breakpoint. */
+    int edit_id;                    /**< ID upravované položky, -1 = nová. */
+    bool dirty;                     /**< Pracovní kopie má neuložené změny. */
+    bool initialized_for_id;        /**< Pracovní kopie je naplněná pro `initialized_for_id_value`. */
+    int initialized_for_id_value;   /**< ID, pro které je pracovní kopie naplněná. */
 
-    /* Working copy - společné pro Group i Event */
-    bool wc_enabled;
-    bool wc_auto_name;              /**< Jen pro EVENT */
-    char wc_name[128];
-    char wc_addr[7];                /**< Jen pro EVENT - max 6 hex + \0 */
-    int wc_parent_group_id;         /**< Jen pro EVENT - cíl grupy (-1 = root) */
-    float wc_fg_color[3];
-    float wc_bg_color[3];
+    /* společné skupině i breakpointu */
+    bool wc_enabled;                /**< Povoleno. */
+    bool wc_auto_name;              /**< Automatické jméno (jen breakpoint). */
+    char wc_name[128];              /**< Jméno zadané uživatelem. */
+    unsigned wc_addr;               /**< Adresa (PC_EXEC, MEM_R, MEM_W), 0 až 0xFFFF. */
+    int wc_parent_group_id;         /**< Nadřazená skupina breakpointu (-1 = kořen). */
+    float wc_fg_color[3];           /**< Barva textu, složky 0 až 1. */
+    float wc_bg_color[3];           /**< Barva podkladu, složky 0 až 1. */
 
-    /* === Smart BP V1 working copy fields (D.6) === */
-    en_BPT_TYPE wc_type;            /**< Typ BP (= dropdown 9 hodnot) */
-    char wc_addr_end[7];            /**< Range konec - hex string (jen MEM_R/MEM_W). Prázdné = single point (= addr_end == addr) */
-    en_BP_ZONE wc_zone;             /**< Memory zone (= jen pro mem typy) */
-    char wc_bank_id[4];             /**< Bank index pro MMEXT_BANK zone, hex string */
-    char wc_port[5];                /**< I/O port pro IORQ - hex string max 4 znaky */
-    en_BP_EVENT wc_event;           /**< HW event typ (jen HW_EVENT) */
-    char wc_event_param[8];         /**< Parametr event (raster:N), dec string */
-    en_BP_EVENT_TRIGGER wc_event_trigger; /**< V1.5 HWE: trigger condition pro signal eventy (LOW/HIGH/RISING/FALLING/CHANGED) */
-    char wc_sp_threshold[7];        /**< SP threshold hex (jen SP_THRESHOLD) */
-    char wc_expr[BPT_EDIT_EXPR_BUFLEN];      /**< Condition expression text */
-    char wc_action[BPT_EDIT_ACTION_BUFLEN];  /**< Action mini-DSL skript */
-    char wc_expr_err[BPT_EDIT_ERR_BUFLEN];   /**< Poslední parse chyba pro expr (prázdné = OK) */
-    char wc_action_err[BPT_EDIT_ERR_BUFLEN]; /**< Poslední parse chyba pro action */
-    bool wc_expr_validated;         /**< Po Apply/Test prošlo expr parse (= aktualizovat err panel) */
-    bool wc_action_validated;       /**< Po Apply/Test prošlo action parse */
-    uint32_t wc_hit_count;          /**< Trigger po N. hitu (0 = každý) */
-    uint32_t wc_skip_count;         /**< Skip prvních N hitů */
-    bool wc_edge_triggered;         /**< Edge-triggered flag */
+    /* co breakpoint spouští */
+    en_BPT_TYPE wc_type;                  /**< Typ breakpointu. */
+    unsigned wc_addr_end;                 /**< Konec rozsahu adres (režim RANGE). */
+    en_BP_ZONE wc_zone;                   /**< Zóna paměti (PC_EXEC, MEM_R, MEM_W). */
+    unsigned wc_bank_id;                  /**< Banka pro zónu MMEXT_BANK, 0 až 0xFF. */
+    unsigned wc_port;                     /**< Port (IORQ_R, IORQ_W), 0 až 0xFFFF. */
+    en_BP_EVENT wc_event;                 /**< Událost (HW_EVENT). */
+    char wc_event_param[8];               /**< Parametr události (číslo řádku rastru) desítkově; prázdný = nezadán. */
+    en_BP_EVENT_TRIGGER wc_event_trigger; /**< Podmínka spuštění u událostí druhu signál. */
+    unsigned wc_sp_threshold;             /**< Práh SP, v režimu okna dolní mez. */
+    char wc_expr[BPT_EDIT_EXPR_BUFLEN];      /**< Text podmínky. */
+    char wc_action[BPT_EDIT_ACTION_BUFLEN];  /**< Text akce (režim CUSTOM; v LOG_ONLY poslední vygenerovaný). */
+    char wc_expr_err[BPT_EDIT_ERR_BUFLEN];   /**< Chyba rozboru podmínky z posledního OK (prázdná = bez chyby). */
+    char wc_action_err[BPT_EDIT_ERR_BUFLEN]; /**< Chyba rozboru akce z posledního OK. */
+    bool wc_expr_validated;         /**< `wc_expr_err` platí pro současný text podmínky. */
+    bool wc_action_validated;       /**< `wc_action_err` platí pro současný text akce. */
+    uint32_t wc_hit_count;          /**< Spustit při N-tém průchodu (0 = při každém). */
+    uint32_t wc_skip_count;         /**< Přeskočit prvních N průchodů. */
+    bool wc_edge_triggered;         /**< Spouštět jen při přechodu podmínky z nepravdy na pravdu. */
 
-    /* === V1.5 UX: Action mode (radio Stop/Log only/Custom) === */
-    BptActionMode wc_action_mode;   /**< Mód action editoru (UI-only) */
+    BptActionMode wc_action_mode;   /**< Režim akce (jen UI). */
 
-    /* === V1.5.E: Match modes (RANGE / MASK pro adresové fieldy) === */
-    en_BP_MATCH_MODE wc_addr_match_mode; /**< PC_EXEC/MEM_R/MEM_W match mode */
-    char wc_addr_mask[7];                /**< AND mask pro addr MASK mode (hex) */
-    en_BP_MATCH_MODE wc_port_match_mode; /**< IORQ_R/IORQ_W match mode */
-    char wc_port_end[5];                 /**< RANGE upper pro port (max 4 hex) */
-    char wc_port_mask[5];                /**< AND mask pro port MASK mode */
-    en_BP_PORT_MODE wc_port_mode;        /**< V1.5.A7: 8BIT vs 16BIT IORQ adresace */
-    en_BP_MATCH_MODE wc_bank_match_mode; /**< MMEXT_BANK match mode */
-    char wc_bank_id_end[4];              /**< RANGE upper pro bank (max 2 hex + nul) */
-    char wc_bank_id_mask[4];             /**< AND mask pro bank MASK */
-    en_BP_ADDR_SPACE wc_bp_addr_space;   /**< Feature D: CPU_VIEW / BANK_OFFSET (MMEXT_BANK) */
-    en_BP_SP_MODE wc_sp_mode;            /**< SP_THRESHOLD mode (SINGLE/WINDOW) */
-    char wc_sp_upper[7];                 /**< Upper bound pro SP WINDOW (hex) */
+    /* režimy porovnání */
+    en_BP_MATCH_MODE wc_addr_match_mode; /**< Režim porovnání adresy. */
+    unsigned wc_addr_mask;               /**< Maska adresy (režim MASK). */
+    en_BP_MATCH_MODE wc_port_match_mode; /**< Režim porovnání portu. */
+    unsigned wc_port_end;                /**< Konec rozsahu portů. */
+    unsigned wc_port_mask;               /**< Maska portu. */
+    en_BP_PORT_MODE wc_port_mode;        /**< Port 8bitový, nebo 16bitový. */
+    en_BP_MATCH_MODE wc_bank_match_mode; /**< Režim porovnání banky. */
+    unsigned wc_bank_id_end;             /**< Konec rozsahu bank. */
+    unsigned wc_bank_id_mask;            /**< Maska banky. */
+    en_BP_ADDR_SPACE wc_bp_addr_space;   /**< Adresa jako adresa CPU, nebo posun v bance. */
+    en_BP_SP_MODE wc_sp_mode;            /**< Práh SP, nebo okno SP. */
+    unsigned wc_sp_upper;                /**< Horní mez okna SP. */
 
-    /* === V1.5.A8: IRQ vector + ISR address filter (BPT_TYPE_IRQ) === */
-    bool wc_im2_vector_enabled;          /**< Filter aktivní pro IM2 vector slot */
-    char wc_im2_vector_addr[7];          /**< IM2 vector address hex (max 4 + nul) */
-    bool wc_im2_isr_enabled;             /**< Filter aktivní pro IM2 ISR target */
-    char wc_im2_isr_addr[7];             /**< IM2 ISR address hex (max 4 + nul) */
+    /* IRQ: filtry IM 2 */
+    bool wc_im2_vector_enabled;                /**< Filtr podle adresy vektoru IM 2 je zapnutý. */
+    unsigned wc_im2_vector_addr;               /**< Adresa vektoru IM 2. */
+    bool wc_im2_isr_enabled;                   /**< Filtr podle adresy obsluhy IM 2 je zapnutý. */
+    unsigned wc_im2_isr_addr;                  /**< Adresa obsluhy IM 2. */
+    en_BP_MATCH_MODE wc_im2_vector_match_mode; /**< Režim porovnání vektoru. */
+    unsigned wc_im2_vector_addr_end;           /**< Konec rozsahu vektorů. */
+    unsigned wc_im2_vector_mask;               /**< Maska vektoru. */
+    en_BP_MATCH_MODE wc_im2_isr_match_mode;    /**< Režim porovnání adresy obsluhy. */
+    unsigned wc_im2_isr_addr_end;              /**< Konec rozsahu adres obsluhy. */
+    unsigned wc_im2_isr_mask;                  /**< Maska adresy obsluhy. */
 
-    /* === V1.6+ 4.4: IM2 vector/ISR match modes (SINGLE/RANGE/MASK) ===
-     * Default SINGLE/0000/FFFF zachovává V1.5 SINGLE-only chování. */
-    en_BP_MATCH_MODE wc_im2_vector_match_mode; /**< IM2 vector match mode */
-    char wc_im2_vector_addr_end[7];      /**< RANGE upper bound hex (max 4 + nul) */
-    char wc_im2_vector_mask[7];          /**< MASK bitmask hex (max 4 + nul) */
-    en_BP_MATCH_MODE wc_im2_isr_match_mode;    /**< IM2 ISR match mode */
-    char wc_im2_isr_addr_end[7];         /**< RANGE upper bound hex (max 4 + nul) */
-    char wc_im2_isr_mask[7];             /**< MASK bitmask hex (max 4 + nul) */
+    /* IRQ: režimy přerušení a maska RST */
+    bool wc_im0_enabled;                 /**< Spouštět v IM 0. */
+    bool wc_im1_enabled;                 /**< Spouštět v IM 1. */
+    bool wc_im2_enabled;                 /**< Spouštět v IM 2. */
+    uint8_t wc_im0_rst_mask;             /**< Maska instrukcí RST v IM 0 (0 = všechny). */
 
-    /* === V1.5.A8.5: IRQ IM mode discriminator + IM 0 RST mask === */
-    bool wc_im0_enabled;                 /**< IRQ BP fire na IM 0 dispatch */
-    bool wc_im1_enabled;                 /**< IRQ BP fire na IM 1 dispatch */
-    bool wc_im2_enabled;                 /**< IRQ BP fire na IM 2 dispatch */
-    uint8_t wc_im0_rst_mask;             /**< IM 0 RST opcode bitmask (0 = match-all) */
+    uint8_t wc_irq_sig_source_mask;      /**< IRQ_SIG: maska zdrojů (en_BP_IRQ_SIG_SOURCE). */
 
-    /* === V1.5.A8.5: IRQ_SIG source mask (BPT_TYPE_IRQ_SIG) === */
-    uint8_t wc_irq_sig_source_mask;      /**< Bitmask en_BP_IRQ_SIG_SOURCE */
+    /* zkouška výrazu */
+    char wc_test_expr[BPT_EDIT_EXPR_BUFLEN]; /**< Výraz ke zkoušce. */
+    char wc_test_result[384];                /**< Výsledek zkoušky nebo chyba (256 znaků chyby + předpona). */
+    bool wc_test_failed;                     /**< `wc_test_result` je chyba. */
 
-    /* Live evaluator test - input + výsledek (D.6 volitelné) */
-    char wc_test_expr[BPT_EDIT_EXPR_BUFLEN]; /**< Vstup pro Test Eval */
-    char wc_test_result[384];                /**< Formátovaný výsledek (dec/hex) nebo chyba.
-                                              *   384 = errbuf[256] + "ERR: " prefix + rezerva
-                                              *   (GCC -Wformat-truncation= jinak hlasi truncation). */
+    char apply_error[BPT_EDIT_ERR_BUFLEN];   /**< Chyba posledního uložení (přeložená; prázdná = žádná). */
 
-    /* Pending confirm dialog při přepnutí dirty edit */
-    bool show_discard_confirm;
-    BptItemType pending_type;
-    int pending_edit_id;
+    /* dotaz při otevření jiné položky s neuloženými změnami */
+    bool show_discard_confirm;      /**< Dotaz "Discard changes?" je otevřený. */
+    BptItemType pending_type;       /**< Druh položky, která čeká na otevření. */
+    int pending_edit_id;            /**< ID položky, která čeká na otevření. */
+    bool pending_prefill;           /**< Čekající položka je nový breakpoint s předvyplněním. */
+    en_BPT_TYPE pending_prefill_type; /**< Typ předvyplněného breakpointu. */
+    unsigned pending_prefill_value; /**< Port nebo adresa předvyplněného breakpointu. */
 
-    /* Pending confirm dialog při zavírání panelu se ztrátou dirty */
-    bool show_close_confirm;
+    bool show_close_confirm;        /**< Dotaz "Discard and close?" je otevřený. */
 } BptEditPanelState;
 
 
-/* Stav UI okna breakpointů */
-typedef struct BptUIState {
-    bool initialized;
-
-    /* Hex input v akční liště */
-    char hex_input[7];  /* max 6 hex znaků + '\0' */
-
-    /* Selekce v tree view */
-    int selected_id;            /* ID vybrané položky, nebo -1 */
-    BptItemType selected_type;  /* Typ vybrané položky */
-
-    /* Cache verze — pro detekci změn v g_breakpoints */
-    unsigned cached_version;
-
-    /* Editační panel (nemodální dockable, single-instance).
-     * Nahradil dřívější bpt_render_edit_*_dialog modální popup. */
-    BptEditPanelState edit_panel;
-
-    /* Flag pro Alt+B guard (stejný vzor jako opened_via_alt_d v debuggeru) */
-    bool opened_via_alt_b;
-
-    /* Požadavky na expand/collapse všech skupin (spotřebují se po vykreslení) */
-    bool request_expand_all;
-    bool request_collapse_all;
-
-    /* Odložené otevření kontextového menu (řeší problém s ID stackem) */
-    bool open_context_menu;
-
-    /* Odložené otevření kontextového menu v per-typ tabech (plochá tabulka)
-     * a v záložce Groups. Oddělené flagy = oddělené popupy s vlastním obsahem
-     * (per-typ: bez Expand/Collapse/Add Group; Groups: jen group operace). */
-    bool open_filtered_context;
-    bool open_groups_context;
-
-    /* === V1.7: Last triggered BP tracking ===
-     * Při DBGAPI_MSG_BREAKPOINT_HIT (= emu pause kvůli BP) dispatcher
-     * uloží id zasaženého BP. Slouží pro:
-     *   - vizuální highlight řádku v BP list okně
-     *   - auto-scroll na ten řádek (= scroll_to_last_triggered flag)
-     *   - tooltip "last hit" decoration v disasm gutter (později)
-     * Reset na -1 při DBGAPI_MSG_RUNNING (= user pustil Play). */
-    int last_triggered_id;                  /**< -1 = žádný, jinak bpt_id posledně zasaženého BP. */
-    uint64_t last_triggered_at_frame;       /**< g_gdg.total_elapsed.screens v okamžiku HIT - pro fade-out efekt (volitelné). */
-    bool scroll_to_last_triggered;          /**< One-shot: BP list okno na render zavolá SetScrollHereY, pak resetne na false. Set při HIT. */
-
-    /* === V1.7: Pending filter pro BP list okno ===
-     * Disasm context menu "Show all BPs at 0xXXXX in BP List" set těchto
-     * polí a otevře BP window (g_gui->showBreakpointsWindow). BP window
-     * při dalším renderu detekuje pending_filter_active, aplikuje filter
-     * (= ukáže jen BP které find_all_by_addr(addr) vrací), pak resetuje
-     * pending_filter_active na false. Plná podpora filter UI = Fáze C
-     * (Notebook redesign); zatím jen marker. */
-    bool pending_filter_active;             /**< true = BP window má aplikovat pending_filter_addr filter. */
-    uint16_t pending_filter_addr;           /**< CPU adresa pro filter (= BPs related to this addr). */
-
-    /* === V1.7 C.3.4: Per-tab filter state ===
-     * BP list okno má v každém per-typ tabu (EXEC / MEM / IO / IRQ /
-     * EVENTS / MISC) vlastní text filter (case-insensitive substring
-     * match nad label + condition + target text) a enabled-only flag.
-     * Indexace odpovídá en_BPT_TAB_FILTER (= 6 hodnot). Tab "All" má
-     * vlastní index pole pro symetrii, ale použití je v tree view
-     * V1.7 zatím nepovinné.
-     *
-     * Hodnoty se neresetují při zavření okna - persist se zapojí v
-     * C.3.5 (cfgmain BREAKPOINTS_PANEL sekce). */
-#define BPT_TAB_FILTER_COUNT 6              /**< EXEC, MEM, IO, IRQ, EVENTS, MISC */
+/** @brief Počet typových pohledů s vlastním filtrem (EXEC, Memory, I/O, IRQ, Events, Misc). */
+#define BPT_TAB_FILTER_COUNT 6
+/** @brief Velikost bufferu textu filtru (včetně ukončovací nuly). */
 #define BPT_TAB_FILTER_TEXT_LEN 128
-    char    tab_filter_text[BPT_TAB_FILTER_COUNT][BPT_TAB_FILTER_TEXT_LEN]; /**< Per-tab substring filter. */
-    bool    tab_filter_enabled_only[BPT_TAB_FILTER_COUNT];                  /**< Per-tab "jen enabled" toggle. */
+/** @brief Hodnota `active_tab` pro pohled Groups (tabulka skupin). */
+#define BPT_ACTIVE_TAB_GROUPS 7u
 
-    /* === V1.7 C.3.5: Aktivní tab + restore-on-startup ===
-     * Při změně tabu UI zaktualizuje active_tab. Při restartu cfgmain
-     * propaguje hodnotu z .ini do active_tab + nastaví restore_active_tab_once
-     * = true. První render BP okna pak forsne BeginTabItem flag
-     * ImGuiTabItemFlags_SetSelected na odpovídající tab a flag se
-     * vynuluje.
-     *
-     * Hodnoty: 0 = All (tree view), 1..6 = en_BPT_TAB_FILTER + 1
-     * (1=EXEC, 2=MEM, 3=IO, 4=IRQ, 5=EVENTS, 6=MISC). Offset o 1 je
-     * kvuli CFGENTYPE_KEYWORD persistence, kde sentinel -1 zabranuje
-     * pouzit hodnoty < 0 pro platne taby. Pro tab-to-enum konverzi
-     * pouzij BPT_ACTIVE_TAB_TO_FILTER macro. */
-    unsigned active_tab;                    /**< 0 = All, 1..6 = en_BPT_TAB_FILTER + 1. */
-    bool     restore_active_tab_once;       /**< One-shot trigger pro force-select po startu. */
+/**
+ * @brief Stav okna Breakpoints.
+ *
+ * Invarianty: `selected_id` je -1, když není nic vybráno; `active_tab` je
+ * 0 (All), 1 až 6 (typový pohled, en_BPT_TAB_FILTER + 1) nebo
+ * BPT_ACTIVE_TAB_GROUPS.
+ */
+typedef struct BptUIState {
+    bool initialized;           /**< Stav prošel bpt_state_init(). */
 
-    /* === V1.E.6.A: pending focus z Activity dvojkliku ===
-     * pending_focus_id > 0 = render-loop má najít BP s daným id, scrollnout
-     * a aktivovat selection (= otevřít editační panel pro daný BP). Po
-     * spotřebě je 0. */
-    int      pending_focus_id;              /**< BP ID požadovaný k zafokusování (0 = none). */
+    char hex_input[7];          /**< Pole adresy rychlého přidání (nejvýš 6 hex znaků). */
+
+    int selected_id;            /**< ID vybrané položky, nebo -1. */
+    BptItemType selected_type;  /**< Druh vybrané položky. */
+
+    BptEditPanelState edit_panel; /**< Editor breakpointu a skupiny. */
+
+    bool opened_via_alt_b;      /**< Okno právě otevřela zkratka Alt+B (ten stisk ho nesmí hned zavřít). */
+
+    bool request_expand_all;    /**< Rozbalit všechny skupiny stromu (spotřebuje se po vykreslení). */
+    bool request_collapse_all;  /**< Sbalit všechny skupiny stromu. */
+
+    bool open_context_menu;     /**< Otevřít nabídku stromu (odloženě, mimo zásobník ID řádku). */
+    bool open_filtered_context; /**< Otevřít nabídku tabulky breakpointů. */
+    bool open_groups_context;   /**< Otevřít nabídku tabulky skupin. */
+
+    int last_triggered_id;          /**< ID naposledy zasaženého breakpointu, -1 = žádný. */
+    bool scroll_to_last_triggered;  /**< Jednorázově: posunout seznam na naposledy zasažený breakpoint. */
+
+    /**
+     * Požadavek disassembleru "Show N Breakpoints at ... in BP List": okno
+     * při dalším kreslení přepne na pohled EXEC, vloží adresu do filtru
+     * a příznak vynuluje.
+     */
+    bool pending_filter_active;
+    uint16_t pending_filter_addr;   /**< Adresa pro `pending_filter_active`. */
+
+    char tab_filter_text[BPT_TAB_FILTER_COUNT][BPT_TAB_FILTER_TEXT_LEN]; /**< Text filtru typových pohledů (ukládá se do INI). */
+    bool tab_filter_enabled_only[BPT_TAB_FILTER_COUNT];                  /**< "Enabled only" typových pohledů (ukládá se do INI). */
+
+    unsigned active_tab;            /**< Zvolený pohled levého seznamu Type (ukládá se do INI). */
+
+    /**
+     * ID breakpointu, na který má seznam odrolovat (MCP Activity); 0 = žádný.
+     * Spotřebuje ho řádek tabulky nebo stromu, který breakpoint kreslí.
+     */
+    int pending_focus_id;
 } BptUIState;
 
 
 /**
- * @brief Konverze active_tab unsigned na en_BPT_TAB_FILTER nebo -1 (All).
- *
- * Vrátí -1 pokud active_tab == 0 (= "All" tab), jinak (active_tab - 1)
- * jako en_BPT_TAB_FILTER. Použij pro: porovnání s tab indexem v render
- * loopu, lookup do tab_filter_*[] polí, atd.
- *
- * Pro tab_filter_*[] polí (= 6 hodnot, indexy 0..5) je macro definované
- * tak, aby return value pro persist=0 (All) bylo -1 = caller musí check.
+ * @brief Převede `active_tab` na index typového pohledu.
+ * @param active_tab Hodnota BptUIState::active_tab.
+ * @return 0 až 5 pro typový pohled, -1 pro All; pro Groups vrací 6 (mimo pole filtrů, volající ověří rozsah).
  */
 #define BPT_ACTIVE_TAB_TO_FILTER(active_tab) \
     ( ( (active_tab) == 0 ) ? -1 : (int)( (active_tab) - 1 ) )
 
-/** @brief Reverzní konverze: en_BPT_TAB_FILTER hodnota nebo -1 -> persist unsigned. */
+/** @brief Opačný převod k BPT_ACTIVE_TAB_TO_FILTER(): index typového pohledu nebo -1 na `active_tab`. */
 #define BPT_FILTER_TO_ACTIVE_TAB(filter) \
     ( ( (filter) < 0 ) ? 0u : (unsigned)( (filter) + 1 ) )
 
 
+/** @brief Stav okna Breakpoints a editoru (definuje bpt_window.cpp). */
 extern BptUIState g_bpt_ui;
 
 

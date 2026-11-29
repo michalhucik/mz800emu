@@ -45,6 +45,8 @@
 #include <string.h>
 #include <ctype.h>
 
+#include <glib/gstdio.h> /* g_fopen(): cesta v UTF-8 nezávisle na locale CRT */
+
 #include "sym_db.h"
 
 
@@ -89,7 +91,7 @@ static int is_internal_symbol ( const char *name ) {
  */
 int sym_db_load_map ( const char *path ) {
     if ( !path ) return -1;
-    FILE *fp = fopen ( path, "r" );
+    FILE *fp = g_fopen ( path, "r" );
     if ( !fp ) return -1;
 
     char buf [ 1024 ];

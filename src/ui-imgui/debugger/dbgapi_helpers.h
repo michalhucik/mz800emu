@@ -173,6 +173,22 @@ bool dbg_ui_set_reg(uint8_t reg_id, uint16_t value);
  */
 bool dbg_ui_mem_write(uint16_t addr, const uint8_t *buf, uint16_t len);
 
+/**
+ * @brief Čtení bloku paměti přes CMD_MEM_READ (pohled CPU podle aktuálního bankování).
+ *
+ * Synchronní: dispatcher v EMU vlákně vyplní @p buf přes
+ * debugger_memory_read_byte() (bez vedlejších účinků čtení a bez MEM_R
+ * breakpointů). Slouží i ke zpětnému čtení po dbg_ui_mem_write(): ROM
+ * a nepřipojené adresy zápis zahodí, jádro přesto hlásí úspěch.
+ *
+ * @param addr Počáteční adresa (adresy za 0xFFFF pokračují od 0x0000).
+ * @param buf  Výstupní buffer o velikosti alespoň @p len (vlastní caller).
+ * @param len  Počet bajtů.
+ * @return true při úspěchu; false při chybě / timeoutu / NULL bufferu nebo
+ *         nulové délce (obsah @p buf pak není definovaný).
+ */
+bool dbg_ui_mem_read(uint16_t addr, uint8_t *buf, uint16_t len);
+
 /* ============================================================================
  * Breakpointy
  * ============================================================================ */
@@ -925,6 +941,136 @@ bool dbg_ui_ramlog(st_DBGAPI_RAMLOG_PARAM *p);
  * @pre Volat z UI vlákna; blokuje až do dokončení příkazu.
  */
 bool dbg_ui_coverage(st_DBGAPI_COVERAGE_PARAM *p, int timeout_ms);
+
+/* ============================================================================
+ * Profiler funkcí a profiler podle PC (záložky Functions a Per PC v CPU Profileru)
+ * ============================================================================ */
+
+/** @brief Limit vyzvednutí dotazu na agregát profileru funkcí a na řádky Per PC (ms); obnova se při vypršení vynechá. */
+#define DBG_UI_PROFILER_GET_TIMEOUT_MS 50
+/** @brief Limit vyzvednutí operací profileru (zapnutí, vynulování, start a stop Per PC) emu vláknem (ms). */
+#define DBG_UI_PROFILER_OP_TIMEOUT_MS 100
+/** @brief Limit vyzvednutí exportu Per PC (zápis souboru dělá emu vlákno) v ms. */
+#define DBG_UI_PROFILER_EXPORT_TIMEOUT_MS 2000
+
+/**
+ * @brief Přečte agregát profileru funkcí přes DBGAPI_CMD_GET_PROFILER.
+ *
+ * Při plné frontě příkaz neposílá (obnova se vynechá a okno ukazuje
+ * poslední kopii).
+ *
+ * @param[in,out] p Parametr příkazu (vynulovaný volajícím). Při úspěchu
+ *                  p->entries alokuje emu vlákno a uvolňuje volající
+ *                  (profiler_snapshot_free() nad st_PROF_SNAPSHOT).
+ * @return true = odpověď přišla; false = plná fronta nebo vypršení
+ *         DBG_UI_PROFILER_GET_TIMEOUT_MS (p->entries se nealokovalo).
+ * @pre Volat z UI vlákna; blokuje až do dokončení příkazu.
+ */
+bool dbg_ui_profiler_get(st_DBGAPI_PROFILER_GET_PARAM *p);
+
+/**
+ * @brief Zapne nebo vypne profiler funkcí přes DBGAPI_CMD_PROFILER_SET_ACTIVE.
+ * @param active true = zapnout (jádro zapne i callstack, je-li třeba), false = vypnout.
+ * @return true = emu vlákno příkaz provedlo; false = vypršel limit DBG_UI_PROFILER_OP_TIMEOUT_MS.
+ * @pre Volat z UI vlákna; blokuje až do dokončení příkazu.
+ */
+bool dbg_ui_profiler_set_active(bool active);
+
+/**
+ * @brief Vynuluje agregát profileru funkcí přes DBGAPI_CMD_PROFILER_RESET.
+ * @return true = emu vlákno příkaz provedlo; false = vypršel limit DBG_UI_PROFILER_OP_TIMEOUT_MS.
+ * @pre Volat z UI vlákna; blokuje až do dokončení příkazu.
+ */
+bool dbg_ui_profiler_reset(void);
+
+/**
+ * @brief Provede operaci profileru podle PC přes DBGAPI_CMD_PROFILER_PC.
+ *
+ * Operace GET při plné frontě nic neposílá (obnova se vynechá).
+ *
+ * @param p          Vstup a výstup (st_DBGAPI_PROFILER_PC_PARAM); pole p->rows alokuje volající.
+ * @param timeout_ms Limit vyzvednutí příkazu emu vláknem (ms, > 0).
+ * @return true = provedeno; false = plná fronta (GET), vypršení limitu nebo chyba operace
+ *         (anglický text v p->out_error, prázdný = vypršení).
+ * @pre Volat z UI vlákna; blokuje až do dokončení příkazu.
+ */
+bool dbg_ui_profiler_pc(st_DBGAPI_PROFILER_PC_PARAM *p, int timeout_ms);
+
+/* ============================================================================
+ * Okna zásobníku (Stack Monitor, Stack Regions, Stack History)
+ * ============================================================================ */
+
+/**
+ * @brief Limit vyzvednutí příkazů oken zásobníku emu vláknem (ms).
+ *
+ * 50 ms jako dřívější přímá volání v dbg_stack_panel.cpp (rezerva nad
+ * synchronizačním bodem 20 ms při 50 Hz).
+ */
+#define DBG_UI_STACK_TIMEOUT_MS 50
+
+/**
+ * @brief Přečte paměť kolem SP a odhad návratových adres přes DBGAPI_CMD_STACK_DUMP.
+ * @param[in,out] p Parametr příkazu (buf a decode_buf alokuje volající).
+ * @return true = odpověď přišla; false = plná fronta (příkaz se neposlal) nebo vypršení limitu.
+ * @pre Volat z UI vlákna; blokuje nejvýš DBG_UI_STACK_TIMEOUT_MS.
+ */
+bool dbg_ui_stack_dump(st_DBGAPI_STACK_DUMP_PARAM *p);
+
+/**
+ * @brief Přečte seznam regionů zásobníku a současný SP přes DBGAPI_CMD_STACK_REGIONS_LIST.
+ * @param[out] p Seznam (vynulovaný volajícím).
+ * @return true = odpověď přišla; false = plná fronta nebo vypršení limitu (p beze změny).
+ * @pre Volat z UI vlákna; blokuje nejvýš DBG_UI_STACK_TIMEOUT_MS.
+ */
+bool dbg_ui_stack_regions_list(st_DBGAPI_STACK_REGIONS_LIST_PARAM *p);
+
+/**
+ * @brief Přidá region přes DBGAPI_CMD_STACK_REGIONS_ADD.
+ * @param[in,out] p Jméno, Base a Limit; jádro vyplní result_index (index nového regionu, -1 = odmítnuto).
+ * @return true = odpověď přišla (o přijetí rozhoduje p->result_index); false = plná fronta nebo vypršení limitu.
+ * @pre Volat z UI vlákna; blokuje nejvýš DBG_UI_STACK_TIMEOUT_MS.
+ */
+bool dbg_ui_stack_regions_add(st_DBGAPI_STACK_REGIONS_ADD_PARAM *p);
+
+/**
+ * @brief Upraví region přes DBGAPI_CMD_STACK_REGIONS_EDIT (jádro zároveň vynuluje Min a čítače regionu).
+ * @param[in,out] p Index, nové jméno, Base a Limit; jádro vyplní success.
+ * @return true = jádro region upravilo; false = plná fronta, vypršení limitu nebo odmítnutí (p->success).
+ * @pre Volat z UI vlákna; blokuje nejvýš DBG_UI_STACK_TIMEOUT_MS.
+ */
+bool dbg_ui_stack_regions_edit(st_DBGAPI_STACK_REGIONS_EDIT_PARAM *p);
+
+/**
+ * @brief Smaže region přes DBGAPI_CMD_STACK_REGIONS_REMOVE (jádro posune regiony za ním o jeden index níž).
+ * @param index Index regionu v seznamu jádra.
+ * @return true = smazáno; false = plná fronta, vypršení limitu nebo neplatný index.
+ * @pre Volat z UI vlákna; blokuje nejvýš DBG_UI_STACK_TIMEOUT_MS.
+ */
+bool dbg_ui_stack_regions_remove(int index);
+
+/**
+ * @brief Vynuluje Min (watermark) a čítače Push a Pop regionu přes DBGAPI_CMD_STACK_REGIONS_RESET_WATERMARK.
+ * @param index Index regionu v seznamu jádra.
+ * @return true = provedeno; false = plná fronta, vypršení limitu nebo neplatný index.
+ * @pre Volat z UI vlákna; blokuje nejvýš DBG_UI_STACK_TIMEOUT_MS.
+ */
+bool dbg_ui_stack_regions_reset_watermark(int index);
+
+/**
+ * @brief Zapne nebo vypne záznam historie SP přes DBGAPI_CMD_STACK_HISTORY_ENABLE (vypnutí jádro spojí se smazáním vzorků).
+ * @param enable true = zapnout.
+ * @return true = provedeno; false = plná fronta nebo vypršení limitu (stav jádra beze změny).
+ * @pre Volat z UI vlákna; blokuje nejvýš DBG_UI_STACK_TIMEOUT_MS.
+ */
+bool dbg_ui_stack_history_enable(bool enable);
+
+/**
+ * @brief Přečte historii SP, stav záznamu a sklon přes DBGAPI_CMD_STACK_HISTORY_GET.
+ * @param[in,out] p Parametr (pole samples alokuje volající; max_count 0 = jen stav záznamu).
+ * @return true = odpověď přišla; false = plná fronta nebo vypršení limitu.
+ * @pre Volat z UI vlákna; blokuje nejvýš DBG_UI_STACK_TIMEOUT_MS.
+ */
+bool dbg_ui_stack_history_get(st_DBGAPI_STACK_HISTORY_GET_PARAM *p);
 
 #ifdef __cplusplus
 }

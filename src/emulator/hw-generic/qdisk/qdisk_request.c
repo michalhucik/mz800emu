@@ -15,6 +15,15 @@
 #include "unicard/unicard.h"
 
 
+void qdisk_switch_to_mz1f11_no_open(void)
+{
+    qdisk_close();
+    QDISK_SET_CONNECTED();
+    qdisk_deactivate_unicard_boot_loader();
+    QDISK_SET_TYPE_IMAGE();
+}
+
+
 int qdisk_apply_connection(en_QDISK_REQ_CONNECTION conn)
 {
     switch (conn) {
@@ -23,10 +32,7 @@ int qdisk_apply_connection(en_QDISK_REQ_CONNECTION conn)
             QDISK_SET_DISCONNECTED();
             return 0;
         case QDISK_REQ_MZ1F11:
-            qdisk_close();
-            QDISK_SET_CONNECTED();
-            qdisk_deactivate_unicard_boot_loader();
-            QDISK_SET_TYPE_IMAGE();
+            qdisk_switch_to_mz1f11_no_open();
             qdisk_open();
             return 0;
         case QDISK_REQ_VIRTUAL:

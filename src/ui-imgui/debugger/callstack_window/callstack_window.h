@@ -1,26 +1,19 @@
-/*
- * File:   callstack_window.h
+/**
+ * @file   callstack_window.h
+ * @brief  Okno Callstack (experimental): rám okna kolem obsahu dbg_callstack_render().
  *
- * Callstack - samostatne dokovatelne ImGui okno (mutant callstack Fáze 2C).
+ * Rám okna nástroje (ui_window_begin()) se stálým ID `###callstack_window`,
+ * nabídkovou lištou, výchozí a nejmenší velikostí a prvním umístěním podél
+ * boků hlavního okna. Obsah (nabídka View, lišta, tabulka, stavový řádek)
+ * kreslí dbg_callstack_render() ze sections/dbg_callstack.cpp.
  *
- * Wrapper kolem dbg_callstack_render() ze sections/dbg_callstack.cpp.
- * Otevre/zavre vlastni ImGui::Begin/End kontext s persistenci pozice
- * a velikosti (pres ImGui ini). Nema zadnou vlastni logiku - veskery
- * render obstarava sdilena dbg_callstack_render() funkce.
+ * Viditelnost drží g_gui->showCallstackWindow.
  *
- * Visibilita drzi g_gui->showCallstackWindow.
+ * @par Vlákna
+ * Jen UI vlákno.
  *
- * Refresh: kazdy frame ctve stav shadow stacku pres dbgapi
- * (CMD_GET_CALLSTACK), refresh tick rizen pres DbgRefreshController
- * z dbg_disassembled_frame_init().
- *
- * Threading: jen UI vlakno.
- *
- * ----------------------------- License -------------------------------------
- *
- * GPL-3.0-or-later, viz licence header v callstack_window.cpp.
- *
- * ---------------------------------------------------------------------------
+ * @par Licence:
+ * GPL-3.0-or-later, viz licence v callstack_window.cpp.
  */
 
 #ifndef CALLSTACK_WINDOW_H
@@ -36,26 +29,26 @@
 extern "C" {
 #endif
 
+/** @brief Výchozí šířka okna Callstack v logických px. */
+#define CALLSTACK_WIN_W 860.0f
+/** @brief Výchozí výška okna Callstack v logických px. */
+#define CALLSTACK_WIN_H 440.0f
+/** @brief Nejmenší šířka okna Callstack v logických px. */
+#define CALLSTACK_WIN_MIN_W 600.0f
+/** @brief Nejmenší výška okna Callstack v logických px. */
+#define CALLSTACK_WIN_MIN_H 260.0f
 
 /**
- * @brief Render hlavniho Callstack okna.
+ * @brief Vykreslí okno Callstack, je-li otevřené.
  *
- * Vola se z main_window kazdy frame, pokud `*p_open` je true. Pokud
- * uzivatel okno zavre pres (X), ImGui vynuluje *p_open na false -
- * caller musi mit p_open ve sve persistent strukture.
+ * Volá se z hlavního okna každý snímek. Před oknem zavolá
+ * dbg_disassembled_frame_init(), aby takt obnovy debuggeru běžel i bez
+ * hlavního okna Debugger. Křížek v titulku vynuluje *p_open.
  *
- * Wrapper otevira ImGui::Begin se stabilnim ID `###callstack_window`
- * (= title se muze menit pro arch-specific oznaceni bez ztraty
- * pozice/velikosti). Render delegovan na dbg_callstack_render(),
- * ktera obsadi celou dostupnou plochu.
- *
- * @param p_open Pointer na bool ridici viditelnost (typicky
- *               &g_gui->showCallstackWindow).
- *
- * @pre Volat pouze z UI vlakna mezi NewFrame a EndFrame ImGui.
+ * @param p_open Viditelnost okna (typicky &g_gui->showCallstackWindow); NULL nebo false = nic se nekreslí.
+ * @pre UI vlákno, mezi ImGui::NewFrame() a ImGui::Render().
  */
-extern void callstack_window_render ( bool *p_open );
-
+extern void callstack_window_render(bool *p_open);
 
 #ifdef __cplusplus
 }

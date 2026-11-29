@@ -1,7 +1,7 @@
 /**
  * @file   generic_driver.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.0.2
+ * @version 2.0.3
  * @brief  Jádrová implementace univerzální I/O abstrakce a volitelné zabudované callbacky.
  *
  * Tato knihovna slouží jako univerzální prostředek pro přístup k datovým blokům.
@@ -18,6 +18,9 @@
  *
  * @par Changelog:
  * - 2026-03-14: Proběhla kompletní kontrola kódu a refaktorizace. Vytvořeny unit testy.
+ * - 2026-11-26 (2.0.3): s baseui otevírá soubory g_fopen() (cesta v UTF-8 i na
+ *   Windows, nezávisle na locale CRT); zabudovaný souborový driver otevírá
+ *   soubor stejným makrem jako zbytek knihovny.
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -57,13 +60,28 @@
 
 #ifdef HAVE_BASEUI_TOOLS
 #include "../baseui_compat.h"
+#include <glib/gstdio.h>
 
 /** @brief Alokace paměti s vynulováním (přes baseui_tools) */
 #define generic_driver_utils_mem_alloc0( size ) baseui_tools_mem_alloc ( size )
 /** @brief Uvolnění paměti (přes baseui_tools) */
 #define generic_driver_utils_mem_free( ptr ) baseui_tools_mem_free ( ptr )
-/** @brief Otevření souboru (přes baseui_tools) */
-#define generic_driver_utils_file_open( filename, mode ) baseui_tools_file_open ( filename, mode )
+/**
+ * @brief Otevření souboru s cestou v UTF-8 (g_fopen() z GLib).
+ *
+ * Cesty z UI, příkazové řádky a INI jsou v UTF-8. Na Windows g_fopen()
+ * převede cestu do UTF-16 a otevře ji _wfopen(), takže na kódové stránce
+ * ANSI ani na locale CRT nezáleží; jinde je to fopen(). Dřívější
+ * baseui_tools_file_open() převáděla cestu do kódové stránky ANSI
+ * (g_locale_from_utf8()) a volala fopen(): po setlocale(LC_ALL, "")
+ * z libintl (i18n_init()) má ale CRT locale UTF-8 a cesta s diakritikou
+ * se neotevřela.
+ *
+ * @param filename Cesta v UTF-8.
+ * @param mode Režim jako u fopen().
+ * @return FILE*, nebo NULL při chybě (errno nastaví CRT).
+ */
+#define generic_driver_utils_file_open( filename, mode ) g_fopen ( filename, mode )
 /** @brief Čtení ze souboru (přes baseui_tools) */
 #define generic_driver_utils_file_read( buffer, size, count_bytes, fh ) baseui_tools_file_read ( buffer, size, count_bytes, fh )
 /** @brief Zápis do souboru (přes baseui_tools) */
@@ -90,7 +108,13 @@ static inline void* generic_driver_utils_mem_alloc0 ( uint32_t size ) {
 
 /** @brief Uvolnění paměti (fallback bez baseui) */
 #define generic_driver_utils_mem_free( ptr ) free ( ptr )
-/** @brief Otevření souboru (fallback bez baseui) */
+/**
+ * @brief Otevření souboru (fallback bez baseui): fopen().
+ *
+ * Bez GLib se cesta předá CRT beze změny: na Windows ji fopen() vykládá
+ * podle locale CRT (kódová stránka ANSI, po setlocale s UTF-8 jako UTF-8),
+ * cesta v UTF-8 s jinými než ASCII znaky se tedy nemusí otevřít.
+ */
 #define generic_driver_utils_file_open( filename, mode ) fopen ( filename, mode )
 
 
@@ -819,7 +843,7 @@ int generic_driver_open_file_cb ( st_HANDLER *h ) {
             break;
     }
 
-    filespec->fh = fopen ( filespec->filename, txt_mode );
+    filespec->fh = generic_driver_utils_file_open ( filespec->filename, txt_mode );
 
     if ( !filespec->fh ) {
         d->err = GENERIC_DRIVER_ERROR_FOPEN;

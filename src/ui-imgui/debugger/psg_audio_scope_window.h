@@ -1,48 +1,19 @@
 /**
  * @file psg_audio_scope_window.h
- * @brief Debugger: PSG Audio Scope - dynamická analýza zvukového výstupu (F2).
+ * @brief Debugger: okno PSG Audio Scope - slyšitelný výstup PSG SN76489 v čase (veřejné API).
  *
- * Samostatné debug okno pro **slyšitelný výstup** PSG SN76489. Liší se od
- * `psg_window.h` (PSG State), který ukazuje statický snapshot chip stavu.
+ * Samostatné okno (rozhodnutí D12 bod 9); liší se od PSG State
+ * (`psg_window.h`, okamžitý stav čipu). Sběr dat dělá psg_audio_scope_tick()
+ * každý snímek UI i se zavřeným oknem: ring 600 vzorků na kanál (obálka)
+ * a záznam not (1024 not na kanál; piano roll, export CSV a MIDI). Okno
+ * ukazuje pásy kanálů (schéma průběhu a obálka), piano roll, oddíl LOGS
+ * (logy píší podle zaškrtávátek i se zavřeným oknem) a stavový řádek.
+ * Popis kreslení a exportu je v psg_audio_scope_window.cpp.
  *
- * Audio Scope drží per-(chip, channel) ring buffer minulých vzorků
- * `{t, attn, divider, type}` (kapacita 600 vzorků; t je pxCLK gdg timebase)
- * a v UI thread každý ImGui frame:
- *   1) volá `psg_audio_scope_tick()` k uložení aktuálního snapshotu PSG
- *      mirror getterů (side-effect free vůči emulátoru),
- *   2) renderuje responsive oscilloscope per kanál (= šířka řádku
- *      odpovídá `ImGui::GetContentRegionAvail().x`).
+ * Viditelnost drží `g_gui->showPsgAudioScopeWindow`.
  *
- * F2 přidává per-kanál envelope renderer (attn historie z ring bufferu
- * vykreslená jako filled-rect timeline pod responsive scope řádkem).
- *
- * F3 přidává note event detector - state machine per (chip, channel)
- * která detekuje přechody silent ↔ playing v `psg_audio_scope_tick()`
- * a zaznamenává note on/off události s MIDI pitch + cents detune + velocity
- * do per-kanál events ring bufferu (kapacita 1024 not).
- *
- * F4 přidává piano roll renderer - vodorovné timeline pruhy
- * `(t_on..t_off, pitch)` per (chip, channel) v collapsible sekci pod
- * per-kanál scope + envelope řádky. Time range selector (10s / 30s / All),
- * auto-fit pitch range na základě obsahu events bufferu + active note,
- * per-channel coloring, hover tooltip s detailem noty.
- *
- * F5 přidává export aktuálního obsahu events bufferů do CSV nebo MIDI
- * souboru. IGFD save dialog (separátní pro CSV / MIDI), default timestamp
- * filename, locale-safe float formatting (`g_ascii_formatd`) pro CSV.
- * MIDI = Standard MIDI File type 1, 480 PPQN, jeden track per (chip,
- * channel), tempo configurable (40-300 BPM, default 120), NOISE eventy
- * mapované na MIDI drum channel (= "kanál 10" v 1-based, pitch 38 =
- * Acoustic Snare). Tlačítka v toolbaru, disabled stav pokud nejsou žádné
- * uzavřené ani aktivní noty.
- *
- * Plánované rozšíření ve dalších F-fázích (viz mutant README):
- *   F6 = docs + tests.
- *
- * Visibilitu drží `g_gui->showPsgAudioScopeWindow`.
- *
- * Arch guard: celé tělo se kompiluje jen pro `HAVE_PSG >= 1` (MZ-700 PSG
- * nemá).
+ * Arch guard: funkce okna a sběru existují jen pro `HAVE_PSG >= 1` (MZ-700
+ * PSG nemá; imgui_psg_audio_scope_window_cfg_init() je tam prázdná).
  *
  * License: GPLv3.
  */
@@ -148,17 +119,21 @@ typedef struct st_PSG_SCOPE_NOTE_EVENT
 unsigned psg_audio_scope_total_notes(void);
 
 /**
- * @brief Vykreslí ImGui okno PSG Audio Scope.
+ * @brief Vykreslí okno PSG Audio Scope (rám ui_window_begin() s ID `PSGAudioScope`).
  *
- * V F4 fázi obsahuje per-kanálový responsive oscilloscope, envelope
- * timeline (attn historie přes ring buffer), info hlavičku a piano roll
- * sekci (timeline pruhů per kanál); export se přidá v F5.
+ * Lišta (Export MIDI..., Export CSV..., Tempo BPM, Clear...), sbalovací
+ * oddíly čipů a piano rollu, oddíl LOGS a stavový řádek; Esc okno zavře
+ * (ne pod dotazem, dialogem ani při psaní tempa), globální zkratky platí
+ * i při fokusu okna (ui_window_end()). Výchozí velikost 720 x 860 logických
+ * px (stereo 720 x 1000), nejmenší 560 x 600. Volá se jen pro otevřené okno;
+ * sběr dat obstarává psg_audio_scope_tick() zvlášť.
  *
  * Pokud build je MZ-700 (HAVE_PSG == 0), funkce se vůbec nedefinuje a
  * volání odjinud musí být guardované shodným `#if HAVE_PSG >= 1`.
  *
- * @param p_open  Pointer na visibility flag (typicky
- *                `&g_gui->showPsgAudioScopeWindow`). Nesmí být NULL.
+ * @param p_open  Příznak otevření (typicky `&g_gui->showPsgAudioScopeWindow`);
+ *                křížek a Esc ho nastaví na false. Nesmí být NULL.
+ * @pre UI vlákno, uvnitř snímku ImGui.
  */
 void imgui_psg_audio_scope_window(bool *p_open);
 
@@ -169,7 +144,7 @@ void imgui_psg_audio_scope_window(bool *p_open);
  * Side-effect free vůči emulátoru - čte pouze přes `psg_mirror_*` gettery.
  *
  * Volá se z UI loopu **bezpodmínečně** (= i když je okno zavřené), aby
- * ring buffer průběžně obsahoval posledních ~10 s historie. Vnitřně
+ * ring buffer průběžně obsahoval posledních 600 snímků UI (při 60 Hz asi 10 s). Vnitřně
  * funkce dělá no-op pokud je emulátor v pauze (`EMULATOR_TEST_PAUSED`)
  * - jinak by se push do ring bufferu vyrobil phantom samples (stejný
  * attn/divider opakovaně, ale frame counter běží), což by po unpause
@@ -182,6 +157,169 @@ void imgui_psg_audio_scope_window(bool *p_open);
  * V MZ-700 buildu se funkce nedefinuje (HAVE_PSG == 0).
  */
 void psg_audio_scope_tick(void);
+
+/**
+ * @brief Naplní záznam not ukázkovými notami (prohlídka oken, testy, měření výkonu piano rollu).
+ *
+ * Smaže dosavadní noty všech kanálů a do každého kanálu každého čipu
+ * (MZ-800 mono jeden čip, stereo dva) zapíše @p per_channel uzavřených not
+ * rovnoměrně rozložených v posledních @p span_s sekundách emulovaného času:
+ * kanály 0 až 2 tóny v různých výškách, kanál 3 šum, každá čtvrtá nota se
+ * dvěma změnami hlasitosti. Časová osa okna se posune na konec rozsahu
+ * (nejméně na @p span_s, když emulace ještě neběžela).
+ *
+ * @param per_channel Počet not na kanál (nejvýš kapacita záznamu 1024; 0 = jen smazat).
+ * @param span_s      Rozsah v sekundách (<= 0 = 10 s).
+ * @post Vzorky obálky se nemění; další tick pokračuje od skutečného času emulace.
+ * @pre UI vlákno.
+ */
+void psg_audio_scope_demo_fill(unsigned per_channel, double span_s);
+
+/**
+ * @brief Otevře nebo zavře dotaz před smazáním záznamu (jako Clear... se záznamem not); prohlídka oken.
+ * @param open true = otevřít dotaz (zobrazí se v příštím snímku otevřeného okna), false = zavřít bez smazání.
+ * @pre UI vlákno.
+ */
+void psg_audio_scope_request_confirm_clear(bool open);
+
+/**
+ * @brief Zaregistruje INI sekci okna [PSG_SCOPE_UI] v hlavní konfiguraci a načte z ní volby.
+ *
+ * Volby: tempo MIDI exportu (`tempo_bpm`) a rozsah piano rollu (`range`).
+ * Volá se jednou při startu UI (sdlapp_imgui_video.cpp), i v režimu
+ * --headless, aby uložení INI sekci nepřepsalo. Druhé volání nic nedělá.
+ * V sestavě bez PSG (MZ-700) nedělá nic.
+ *
+ * @pre g_cfgmain existuje (cfgmain proběhl).
+ * @post Tempo a rozsah mají hodnoty z INI (nebo výchozí 120 BPM a posledních 10 s).
+ */
+void imgui_psg_audio_scope_window_cfg_init(void);
+
+/**
+ * @brief Zaregistruje prvky voleb okna do daného modulu konfigurace (testy, imgui_psg_audio_scope_window_cfg_init()).
+ *
+ * Prvky: `tempo_bpm` (UNSIGNED 40 až 300, výchozí 120) a `range`
+ * (UNSIGNED 0 až 2: posledních 10 s, posledních 30 s, vše; výchozí 0).
+ * Registrace propaguje výchozí hodnoty a převezme je do okna.
+ *
+ * @param cmod Modul konfigurace (st_CFGMODULE*); NULL = nic.
+ * @post Volby okna jsou svázané s prvky modulu (propagace a uložení).
+ */
+void psg_audio_scope_register_persistence(void *cmod);
+
+/**
+ * @brief Převezme do okna hodnoty voleb po propagaci modulu (cfgmodule_propagate()), testy.
+ * @post Tempo a rozsah okna odpovídají hodnotám prvků (oříznuté do rozsahu).
+ */
+void psg_audio_scope_cfg_reload(void);
+
+#ifdef MZTEST_HEADLESS
+/**
+ * @brief Jen testy: zvolí časový rozsah piano rollu.
+ * @param range 0 = posledních 10 s, 1 = posledních 30 s, 2 = vše.
+ */
+void psg_audio_scope_test_set_range(int range);
+
+/** @brief Jen testy: počet logů okna (Log samples, Log events, Log writes). */
+#define PSG_SCOPE_TEST_LOGS 3
+
+/**
+ * @brief Jen testy: co oddíl LOGS okna ukázal v posledním nakresleném snímku.
+ *
+ * Index logu: 0 = Log samples, 1 = Log events, 2 = Log writes.
+ *
+ * @invariant Všechny řetězce ukončené nulou.
+ */
+typedef struct st_PSG_SCOPE_TEST_LOGS
+{
+    char folder[ 512 ];                       /**< Ukázaná složka logů ("" = žádná). */
+    char file[ PSG_SCOPE_TEST_LOGS ][ 256 ];  /**< Ukázané jméno souboru logu ("" = žádné). */
+    char size[ PSG_SCOPE_TEST_LOGS ][ 48 ];   /**< Ukázaná velikost souboru ("" = žádná). */
+    bool rec[ PSG_SCOPE_TEST_LOGS ];          /**< Kontrolka záznamu svítí (log zapisuje). */
+    unsigned rows[ PSG_SCOPE_TEST_LOGS ];     /**< Řádky zapsané od zapnutí logu (stav logu, i se zavřeným oknem). */
+    char open_uri[ 600 ];                     /**< URI poslední žádosti "otevřít složku" ("" = žádná). */
+} st_PSG_SCOPE_TEST_LOGS;
+
+/**
+ * @brief Jen testy: stav oddílu LOGS (viz st_PSG_SCOPE_TEST_LOGS).
+ * @param out Výstup (nesmí být NULL).
+ */
+void psg_audio_scope_test_logs(st_PSG_SCOPE_TEST_LOGS *out);
+
+/**
+ * @brief Jen testy: je otevřený dotaz před smazáním záznamu (Clear)?
+ * @return true = ano.
+ */
+bool psg_audio_scope_test_confirm_open(void);
+
+/**
+ * @brief Jen testy: ukázala se v posledním snímku okna bublina noty piano rollu?
+ * @return true = ano.
+ */
+bool psg_audio_scope_test_tooltip_shown(void);
+
+/**
+ * @brief Jen testy: popisek kanálu, jak ho okno naposledy nakreslilo (např. "Channel 3 (NOISE)").
+ * @param chip Index čipu (0 nebo 1).
+ * @param ch   Index kanálu (0 až 3).
+ * @return Text popisku; "" = kanál se ještě nekreslil nebo index mimo rozsah. Platí do dalšího kreslení okna.
+ */
+const char *psg_audio_scope_test_channel_label(unsigned chip, unsigned ch);
+
+/**
+ * @brief Jen testy: obdélník prvního pruhu noty nakresleného v posledním snímku okna.
+ * @param out Výstup x0, y0, x1, y1 v px obrazovky (nesmí být NULL).
+ * @return true = nějaký pruh se nakreslil.
+ */
+bool psg_audio_scope_test_bar_rect(float out[ 4 ]);
+
+/**
+ * @brief Jen testy: tempo MIDI a rozsah piano rollu, jak je okno právě má.
+ * @param tempo Výstup BPM (nesmí být NULL).
+ * @param range Výstup rozsahu 0..2 (nesmí být NULL).
+ */
+void psg_audio_scope_test_get_ui(int *tempo, int *range);
+
+/**
+ * @brief Jen testy (MZTEST_HEADLESS): první údaj stavového řádku z posledního nakresleného snímku okna.
+ * @return Text ukončený nulou (prázdný, dokud se okno nenakreslilo); platí do dalšího snímku.
+ * @pre UI vlákno.
+ */
+const char *psg_audio_scope_test_status_time(void);
+
+/**
+ * @brief Jen testy: výsledek exportu, jak ho okno ukázalo uživateli.
+ *
+ * @invariant Všechny řetězce ukončené nulou.
+ */
+typedef struct st_PSG_SCOPE_TEST_EXPORT
+{
+    bool error_shown;        /**< Modál Export error se nakreslil. */
+    char error_line[ 160 ];  /**< První řádek modálu (příčina). */
+    char error_detail[ 600 ]; /**< Podrobnost modálu (soubor, systémová chyba). */
+    char status[ 300 ];      /**< Hláška úspěchu ve stavovém řádku ("" = žádná). */
+} st_PSG_SCOPE_TEST_EXPORT;
+
+/**
+ * @brief Jen testy: vykoná export do souboru jako potvrzený souborový dialog.
+ * @param midi true = MIDI, false = CSV.
+ * @param path Cílový soubor (UTF-8).
+ * @pre UI vlákno; výsledek ukáže okno v dalších snímcích.
+ */
+void psg_audio_scope_test_export(bool midi, const char *path);
+
+/**
+ * @brief Jen testy: export napodobí chybu v daném kroku zápisu.
+ * @param stage 0 = žádná, 1 = otevření, 2 = zápis, 3 = zavření.
+ */
+void psg_audio_scope_test_fail_stage(int stage);
+
+/**
+ * @brief Jen testy: co okno ukázalo k poslednímu exportu (modál chyby, hláška úspěchu).
+ * @param out Výstup (nesmí být NULL).
+ */
+void psg_audio_scope_test_export_report(st_PSG_SCOPE_TEST_EXPORT *out);
+#endif
 
 #ifdef __cplusplus
 }

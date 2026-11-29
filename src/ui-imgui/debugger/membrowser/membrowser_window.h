@@ -60,7 +60,12 @@ MembrowserView *membrowser_view_create ( const char *window_id );
 /**
  * @brief Uvolní instanci a před tím uloží state do persistu.
  *
+ * Před smazáním oznámí zánik instance Char Inserteru
+ * (membrowser_char_inserter_instance_closed()), který se od ní odpojí,
+ * je-li jeho cílem.
+ *
  * @param self Smí být NULL (no-op).
+ * @post @p self je neplatný; Char Inserter na instanci neodkazuje.
  */
 void membrowser_view_destroy ( MembrowserView *self );
 
@@ -123,7 +128,8 @@ void membrowser_window_show_hide ( void );
  *   - [MEMBROWSER_WINDOW_2..5] -> sloty 1..4 (sekundární okna),
  *   - [MEMBROWSER_WINDOW] (legacy) -> scratch slot - pokud sekce MAIN
  *     chybí v INI, hodnoty se zkopírují do MAIN slotu (jednorázová
- *     migrace; po prvním save bude zapsána MAIN a legacy už se neaplikuje).
+ *     migrace; po prvním save bude zapsána MAIN a legacy už se neaplikuje),
+ *   - [MEMORY_DIFF_WINDOW] -> okno Memory Diff (membrowser_diff_window_register_persistence()).
  *
  * Sekce se zaregistrují pomocí cfgroot_register_new_module - volajícímu
  * pošleme přes parametr ukazatel na funkci @ref membrowser_cfg_register_cb
@@ -184,7 +190,9 @@ bool membrowser_window_get_cursor_info ( int instance_idx,
  * @param byte         Byte k zapsání.
  * @return true při úspěchu; false pokud: instance nenaplněná, region_id<0,
  *         RO region, edit_enabled=false, write_bytes selhání, cursor mimo
- *         region size.
+ *         region size, nebo paměť bajt nepřijala (ROM v regionu Logical Z80,
+ *         zjištěno zpětným čtením; pak hláška ve stavovém řádku instance,
+ *         bez undo a bez posunu kurzoru).
  */
 bool membrowser_window_write_byte_at_cursor ( int instance_idx, uint8_t byte );
 
@@ -219,6 +227,79 @@ void membrowser_window_apply_persisted ( void );
  *       instance jako běžná změna regionu.
  */
 void membrowser_window_show_at ( int region_kind, int sub_id, uint32_t offset );
+
+/** @brief Výchozí šířka okna Memory Browser (všech pěti instancí) v logických px: hex pohled 16 bajtů na řádek se
+ *  sloupcem ASCII a posuvníkem a malá rezerva (krok S19; dřív 1080 kvůli plné liště a oběma panelům). Je-li změřené
+ *  minimum okna větší (jiný jazyk, region s komby bank, otevřený panel Regions nebo Layers, panel hledání), okno se
+ *  na ně samo rozšíří. */
+#define MB_WIN_W 640.0f
+/** @brief Výchozí výška okna Memory Browser v logických px. */
+#define MB_WIN_H 620.0f
+/** @brief Nejmenší šířka okna Memory Browser v logických px, dokud ji okno nezměří samo (první snímky instance).
+ *
+ *  Skutečné minimum počítá okno každý snímek z řádku výpisu s otevřenými panely, lišty nástrojů, řádku nabídky a panelu hledání (viz
+ *  view_update_min_width() v membrowser_window.cpp). Hodnota odpovídá měření anglicky při měřítku 1,0: řádek
+ *  výpisu 609 px a okraje okna 2 x 8 px. */
+#define MB_WIN_MIN_W 625.0f
+/** @brief Nejmenší výška okna Memory Browser v logických px. */
+#define MB_WIN_MIN_H 360.0f
+
+struct st_MEMBROWSER_STATE;
+
+/**
+ * @brief [test] Stav instance Memory Browseru pro testy bez okna systému a pro prohlídku oken.
+ *
+ * @param instance_idx Index instance 0..MB_INSTANCE_COUNT-1.
+ * @return Stav instance (smí se měnit, platí do zániku instance), nebo NULL, když instance neexistuje.
+ * @pre Jen UI vlákno.
+ */
+struct st_MEMBROWSER_STATE *membrowser_window_test_state ( int instance_idx );
+
+/**
+ * @brief [test] Počet řádků tabulky výsledků hledání nakreslených v posledním kreslení tabulky.
+ *
+ * Tabulka kreslí jen viditelné řádky (ImGuiListClipper); test tím ověřuje ořez.
+ *
+ * @return Počet řádků.
+ */
+int membrowser_window_test_result_rows ( void );
+
+/**
+ * @brief [test] Zkrátil se v naposledy kresleném stavovém řádku některý úsek výpustkou, nebo se nevešel vůbec?
+ * @return true = aspoň jeden úsek byl zkrácený nebo vynechaný.
+ */
+bool membrowser_window_test_status_truncated ( void );
+
+/**
+ * @brief [test] Text úseku režimu (MZ-700 / MZ-800) naposledy sestaveného stavového řádku.
+ * @return Řetězec platný do dalšího kreslení stavového řádku; NULL v sestavě bez tohoto úseku (jen MZ-800 ho má).
+ */
+const char *membrowser_window_test_status_mode ( void );
+
+/**
+ * @brief [test] Stav okna, který si vyžádá prohlídka oken nebo test (membrowser_window_test_request()).
+ */
+typedef enum en_MB_TEST_REQUEST
+{
+    MB_TEST_REQ_NONE = 0, /**< Nic. */
+    MB_TEST_REQ_PANELS,   /**< Panely regionů a vrstev, panel hledání s ukázkovými výsledky (vzor C3). */
+    MB_TEST_REQ_FILL,     /**< Edit zapnutý a modál Fill Memory na kurzoru. */
+    MB_TEST_REQ_SAVE,     /**< Modál Save BIN Range nad regionem. */
+    MB_TEST_REQ_ANNOT,    /**< Modál Add Annotation na kurzoru. */
+    MB_TEST_REQ_RESET     /**< Zpět: panely a hledání zavřené, výsledky smazané, Edit vypnutý. */
+} en_MB_TEST_REQUEST;
+
+/**
+ * @brief [test] Vyžádá stav okna instance; provede se při jejím příštím kreslení (po dohledání regionu).
+ *
+ * Pro prohlídku oken (větev ui-tour) a testy: modály a ukázková data bez
+ * klikání. Ukázkové výsledky hledání leží v současném regionu instance.
+ *
+ * @param instance_idx Index instance (0 = hlavní).
+ * @param req          Požadovaný stav.
+ * @pre Jen UI vlákno.
+ */
+void membrowser_window_test_request ( int instance_idx, en_MB_TEST_REQUEST req );
 
 #ifdef __cplusplus
 }

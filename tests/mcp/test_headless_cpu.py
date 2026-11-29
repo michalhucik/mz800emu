@@ -86,7 +86,7 @@ def main():
     try:
         port = emu_test_proc.free_tcp_port()
         proc = subprocess.Popen(
-            [str(exe), "--headless", "--no-save-ini", "--no-first-run-windows",
+            [str(exe), "--headless", "--no-save-ini", "--no-version-check",
              f"--cfg-dir={tmp}", f"--work-dir={tmp}", f"--mcp-tcp-port={port}"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=str(tmp))
         time.sleep(WARMUP_S)

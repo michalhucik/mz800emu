@@ -55,7 +55,8 @@ uint32_t memext_request_set_flash_filepath(const char *path);
  * přes baseui_show_message() a vrátí -1 (přečtená část v paměti zůstane).
  *
  * @param flash       false = RAM, true = FLASH.
- * @param path        Soubor (zkopíruje se; NULL nebo "" = nezařadí se).
+ * @param path        Soubor, cesta v UTF-8 (otevře se g_fopen()); zkopíruje
+ *                    se; NULL nebo "" = nezařadí se.
  * @param file_offset Offset v souboru.
  * @param mem_from    Offset v cílové paměti.
  * @param size        Počet bajtů (> 0; `mem_from + size` nesmí přesáhnout

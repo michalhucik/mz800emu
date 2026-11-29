@@ -1,14 +1,6 @@
-/*
- * callstack_window.cpp - Callstack okno wrapper (mutant callstack Fáze 2C).
- *
- * Tenky wrapper kolem dbg_callstack_render() ze sections/dbg_callstack.cpp.
- * Vytvari top-level ImGui okno s vlastnim title a persistentni geometrii
- * (ImGui ini), uvnitr vola sdileny render core.
- *
- * Stabilni ID: "Callstack###callstack_window" (= prefix lze pozdeji
- * obohatit o arch / mode bez invalidace pozice/velikosti v ini).
- *
- * Default size: 500x510 px (= 7 columns tabulka + toolbar + footer).
+/**
+ * @file   callstack_window.cpp
+ * @brief  Okno Callstack (experimental): rám okna nástroje kolem dbg_callstack_render() (viz callstack_window.h).
  *
  * ----------------------------- License -------------------------------------
  *
@@ -28,6 +20,7 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include "mzarch/mzarch_config.h"
 
@@ -39,38 +32,22 @@
 #include "callstack_window.h"
 #include "ui-imgui/debugger/sections/dbg_callstack.h"
 #include "ui-imgui/debugger/sections/dbg_disassembled.h"
-#include "ui-imgui/auto_layout.h"
+#include "ui-imgui/uikit/ui_window.h"
 
 
-extern "C" void callstack_window_render ( bool *p_open ) {
-    if ( !p_open || !*p_open ) return;
+extern "C" void callstack_window_render(bool *p_open)
+{
+    if (!p_open || !*p_open) return;
 
-    /* Per-frame init refresh kontroleru. Bez tohoto by Callstack okno
-     * otevrene samostatne (= bez hlavniho debug okna) nikdy nedostalo
-     * should_refresh = true a panel by ukazoval zamrzlou cache.
-     * Funkce je idempotentni v ramci jednoho framu. */
-    dbg_disassembled_frame_init ( );
+    /* takt obnovy debuggeru i bez hlavního okna Debugger (idempotentní v rámci snímku) */
+    dbg_disassembled_frame_init();
 
-    /* Default size pri prvnim pouziti - 11 columns (5 hex + Sym stretch
-     * + Kind + raster Frame/Sline/Px/Pxclk + Cyc-in) + toolbar + footer.
-     * User-modified velikost si ImGui zapamatuje pres ini. */
-    ImGui::SetNextWindowSize ( ImVec2 ( 880.0f, 560.0f ),
-                                ImGuiCond_FirstUseEver );
-
-    ImGuiWindowFlags wflags = ImGuiWindowFlags_NoCollapse;
-
-    /* Stabilni ID pres ###. */
-    const char *title = _L ( "Callstack (experimental)###callstack_window" );
-    auto_layout_first_use_portrait ( title, 880.0f, 560.0f );
-    if ( !ImGui::Begin ( title, p_open, wflags ) ) {
-        ImGui::End ( );
-        return;
-    };
-
-    /* Veskery vlastni obsah - toolbar + tabulka + footer. */
-    dbg_callstack_render ( );
-
-    ImGui::End ( );
+    const st_UI_WINDOW_SPEC spec = {_L("Callstack (experimental)###callstack_window"), "callstack_window", CALLSTACK_WIN_W,
+                                    CALLSTACK_WIN_H, CALLSTACK_WIN_MIN_W, CALLSTACK_WIN_MIN_H,
+                                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_MenuBar, UI_WINDOW_PLACE_PORTRAIT,
+                                    UI_WINDOW_KIND_TOOL};
+    if (ui_window_begin(&spec, p_open)) dbg_callstack_render();
+    ui_window_end();
 }
 
 #endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */

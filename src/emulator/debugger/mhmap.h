@@ -611,7 +611,9 @@ extern "C"
      * Pokud parent adresář neexistuje, vytvoří se přes
      * @c g_mkdir_with_parents.
      *
-     * @param meta_path Cesta k cílovému meta.json souboru.
+     * @param meta_path Cesta k cílovému meta.json souboru (UTF-8; meta.json
+     *                  i soubory regionů se otevírají g_fopen(), tedy
+     *                  nezávisle na locale CRT).
      * @return 0 při úspěchu, -1 při chybě.
      */
     extern int mhmap_export ( const char *meta_path );

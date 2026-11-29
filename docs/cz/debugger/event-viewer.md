@@ -9,9 +9,11 @@ PIO, FDC, BP fire, user mark, HALT/RST, SYS lifecycle). Inspirováno
 
 - [Účel panelu](#účel-panelu)
 - [Otevření okna](#otevření-okna)
-- [Toolbar](#toolbar)
+- [Rozložení okna](#rozložení-okna)
 - [Log tab](#log-tab)
 - [Strip tab](#strip-tab)
+- [Triggers tab](#triggers-tab)
+- [Recording tab](#recording-tab)
 - [Bookmarky](#bookmarky)
 - [Saved filter presety](#saved-filter-presety)
 - [Row coloring](#row-coloring)
@@ -22,13 +24,13 @@ PIO, FDC, BP fire, user mark, HALT/RST, SYS lifecycle). Inspirováno
 - [Auto-mark on match](#auto-mark-on-match)
 - [Detail sloupec dekódéry](#detail-sloupec-dekódéry)
 - [Sub sloupec short codes](#sub-sloupec-short-codes)
-- [Group by v Log tabu](#group-by-v-log-tabu)
+- [Group By v Log tabu](#group-by-v-log-tabu)
 - [Heatmapa per-frame](#heatmapa-per-frame)
 - [Export / Import ringu](#export--import-ringu)
 - [FDC command tracking](#fdc-command-tracking)
 - [SYS kategorie](#sys-kategorie)
 - [Interakce - klik a context menu](#interakce---klik-a-context-menu)
-- [Follow tail](#follow-tail)
+- [Follow](#follow)
 - [Persistence (cfg sekce)](#persistence-cfg-sekce)
 - [Související panely](#související-panely)
 
@@ -39,11 +41,11 @@ Events panel doplňuje Trace Suite (= post-mortem souborový log) o
 
 1. **Live debug** - "co se právě teď děje v emulátoru" v reálném čase,
    bez nutnosti zastavit emu a procházet stavy chip po chipu.
-2. **Cross-window navigace** - klik na řádek = pause emu a skok do
+2. **Cross-window navigace** - dvojklik na řádek = pause emu a skok do
    disassembleru na PC, kde event nastal.
-3. **Filter-first analýza** - kategorií je 24, eventů za sekundu
-   tisíce; filter syntax a per-kategorie checkboxy oddělují signál od
-   šumu.
+3. **Filter-first analýza** - kategorií je 25, eventů za sekundu
+   tisíce; filter syntax a výběr zaznamenávaných kategorií (záložka
+   Recording) oddělují signál od šumu.
 
 Rozdíl proti dalším existujícím panelům:
 
@@ -56,97 +58,137 @@ Rozdíl proti dalším existujícím panelům:
 ## Otevření okna
 
 Menu **Debugger -> Events** (klávesová zkratka zatím nedefinována).
-Okno je dokovatelné, persistované přes cfg klíč
-`[EVENT_VIEWER_WINDOW] window_open`.
+Okno je persistované přes cfg klíč
+`[EVENT_VIEWER_WINDOW] window_open`. Výchozí velikost okna je
+980 x 560, nejmenší 760 x 360.
 
 **První kroky po otevření:**
 
-1. V toolbaru přepni **Mode** combo z `OFF` (= default) na
-   `WHEN_WINDOW_OPEN` nebo `ALWAYS`. V `OFF` se do ringu nezapisuje
-   (= tabulka je prázdná).
+1. V liště přepni kombo režimu (vlevo, vedle kontrolky záznamu) z `Off`
+   (= default) na `While window is open` nebo `Always`. V `Off` se do
+   ringu nezapisuje a záložka Log ukazuje "Recording is off"
+   s tlačítkem **Record While Window Is Open**, které režim přepne.
 2. Spusť / dál nech běžet emu - eventy se začnou objevovat v tabulce.
-3. Pokud potřebuješ jen určité kategorie, klikni na **Categories**
-   dropdown v toolbaru a odškrtni zbytek.
+3. Pokud potřebuješ jen určité kategorie, otevři záložku **Recording**
+   a v oddílu **Recorded categories** odškrtni zbytek.
 
-## Toolbar
+## Rozložení okna
 
 ```
-Mode: [WHEN_WINDOW_OPEN v]   Capacity: [50000     ]   [Clear]
-Categories [v]   [Only IRQ] [Only banking] [Only video] [Only PSG] [Only memory] [Hide noise]
-Filter: [.........................................] [?]
-Follow tail: [x]
-Counters:  Total: 12450   Filtered: 230   CPU_INT: 12   IORQ: 1840   GDG: 80 ...
+File  View
+(o) [While window is open v]  [Y filter ......... 230 / 12450  x] (?) [Presets v]     * 5  <  >  [Follow]
+[ Log ] [ Strip ] [ Triggers ] [ Recording ]
+  ... obsah zvolené záložky ...
+Exported 12450 events to eventlog_dump.evlog          Total: 12450  Filtered: 230  Mask: 0x...
 ```
 
-### Mode combo
+Shora dolů:
 
-| Hodnota             | Aktivní kdy                                | Použití                  |
-|---------------------|--------------------------------------------|--------------------------|
-| `OFF`               | Nikdy                                      | Default, žádná režie     |
-| `WHEN_WINDOW_OPEN`  | Pouze pokud je Events okno otevřené v UI   | Standard debug           |
-| `ALWAYS`            | Vždy během běhu emu                        | Power user, vždy v paměti|
+1. Nabídková lišta **File** a **View**.
+2. Jedna řada nástrojů (lišta).
+3. Záložky **Log**, **Strip**, **Triggers**, **Recording**.
+4. Stavový řádek.
 
-Default je `OFF` aby běžní uživatelé neměli žádnou hot-path režii.
-Po prvním otevření okna typicky přepneš na `WHEN_WINDOW_OPEN`.
+### Nabídka File
 
-### Capacity
+| Položka       | Co dělá                                                        |
+|---------------|----------------------------------------------------------------|
+| **Export...** | Uloží ring do souboru - viz [Export / Import ringu](#export--import-ringu) |
+| **Import...** | Nahradí ring obsahem souboru - viz tamtéž                      |
+| **Clear...**  | Vyprázdní ring a smaže i všechny bookmarky. Okno se nejdřív ptá ("Clear the Event Ring?" / "Remove all N recorded events?"; jsou-li bookmarky, navíc "Their bookmarks are removed too.") |
 
-Slider v rozsahu 10 000 - 200 000 eventů. Default 50 000. Změna
-realokuje ring a **zahodí předchozí data** (= ImGui zobrazí potvrzovací
-hlášení).
+**Clear...** je vhodné po změně testovaného scénáře. Když emulátor
+nestihne odpovědět, ring ani bookmarky se nezmění.
 
-Paměťová stopa:
+### Nabídka View
 
-- 10 000 events = 240 KB
-- 50 000 events = 1.2 MB
-- 200 000 events = 4.8 MB
+| Položka                    | Co dělá                                             |
+|----------------------------|-----------------------------------------------------|
+| **Color Rows**             | Zaškrtávací. Podklad řádku barvou kategorie - viz [Row coloring](#row-coloring) |
+| **Group By**               | Podnabídka **None**, **Frame**, **Category**, **PC** - viz [Group By v Log tabu](#group-by-v-log-tabu) |
+| **Heatmap**                | Zaškrtávací. Histogram nad tabulkou - viz [Heatmapa per-frame](#heatmapa-per-frame) |
+| **Show Only Bookmarked**   | Zaškrtávací. Jen eventy s bookmarkem - viz [Bookmarky](#bookmarky) |
+| **Clear All Bookmarks...** | Smaže všechny bookmarky (s dotazem)                 |
 
-### Clear button
+### Lišta
 
-Vyprázdní ring (= count = 0, ring zůstane alokovaný). Vhodné po změně
-testovaného scénáře.
+Zleva:
 
-### Categories dropdown
+- **Kontrolka záznamu a kombo režimu.** Zelená plná kontrolka = eventy
+  se zaznamenávají, dutý kroužek = záznam stojí. Hodnoty komba:
 
-Per-kategorie visibility (24 zaškrtávacích položek). Vypnutá kategorie
-**vůbec nevstupuje do ringu** (= bitmask v hot-path gate, nulový
-overhead pro odfiltrovaná data).
+  | Hodnota                | Aktivní kdy                              | Použití                   |
+  |------------------------|------------------------------------------|---------------------------|
+  | `Off`                  | Nikdy                                    | Default, žádná režie      |
+  | `While window is open` | Pouze pokud je Events okno otevřené v UI | Standard debug            |
+  | `Always`               | Vždy během běhu emu                      | Power user, vždy v paměti |
 
-Quick toolbar buttony **Only IRQ / Only banking / ...** přednastaví
-masku na typický subset (= jeden klik namísto manuálního odškrtávání).
+  Default je `Off`, aby běžní uživatelé neměli žádnou hot-path režii.
+  Po prvním otevření okna typicky přepneš na `While window is open`.
+  Totéž kombo je i na záložce Recording (řádek **Mode**).
 
-### Filter textbox
+- **Pole filtru** s ikonou trychtýře. Text-based filter (viz
+  [Filter syntax](#filter-syntax) níže). Aplikuje se v UI vrstvě nad
+  ringem (= vidíš jen řádky, které matchnou). Uvnitř pole vpravo je
+  počet "zobrazeno / celkem" a křížek pro smazání textu. Zástupný text
+  je `cat:cpu_int pc:4000-40FF (! for negate)`. Při chybě syntaxe má
+  pole červený rámeček, text chyby je ve stavovém řádku
+  ("[Syntax error] ...") a tabulka ukáže "The filter expression is not
+  valid." s tlačítkem **Clear Filter**.
 
-Text-based filter (viz [Filter syntax](#filter-syntax) níže). Aplikuje
-se v UI vrstvě nad ringem (= vidíš jen řádky, které matchnou). Filtr
-funguje jako AND k Categories - oba musí dovolit, aby se řádek
-zobrazil.
+- **Ikona otazníku** - popup se stručným cheatsheetem syntaxe filtru.
 
-**?** popup vedle textboxu ukazuje stručný cheatsheet syntaxe.
+- **Presets** - nabídka s přednastavenými filtry ("Quick filters")
+  a s uloženými filtry ("Saved filters"), viz
+  [Saved filter presety](#saved-filter-presety).
 
-### Counters
+Vpravo:
 
-Live statistiky:
+- **Hvězda s počtem bookmarků** a **šipky vlevo a vpravo** = skok na
+  předchozí a další bookmark, viz [Bookmarky](#bookmarky).
+- **Follow** - přepínač, viz [Follow](#follow).
+
+### Stavový řádek
+
+Vlevo je chyba syntaxe filtru (červeně), jinak poslední zpráva -
+výsledek exportu, importu nebo příkazu (úspěch zeleně, chyba červeně).
+
+Vpravo jsou live počty `Total: N  Filtered: M  Mask: 0x...`:
 
 - **Total** = počet eventů v ringu (max = capacity)
-- **Filtered** = počet eventů po aplikaci Categories + Filter
-- **Per-kategorie** = počet eventů per kategorie v ringu (pomáhá poznat
-  "co tu vlastně je nejvíc")
+- **Filtered** = počet eventů, které jsou právě vidět (po filtru)
+- **Mask** = maska zaznamenávaných kategorií (bit per kategorie, viz
+  [Recording tab](#recording-tab))
 
 ## Log tab
 
 Tabulkový pohled. Sloupce:
 
-| Sloupec | Význam                                                          |
-|---------|-----------------------------------------------------------------|
-| Pxclk   | Pixel clock counter (NE CPU T-states) - sjednocený timestamp    |
-| Frame   | Číslo snímku (= `screens_total`)                                |
-| Sline   | Scanline v rámci aktuálního snímku                              |
-| Px      | Pixel column v rámci aktuálního scanline                        |
-| PC      | CPU PC v okamžiku eventu (hex 16-bit)                           |
-| Cat     | Název kategorie (= `cpu_int`, `iorq_in`, `gdg_mode`, ...)       |
-| Sub     | Subtype short code (max 8 znaků, např. `HALT_E`, `CTL_W`)       |
-| Detail  | Krátký dekódovaný popis (rich per-kategorie dekódér)            |
+| Sloupec  | Význam                                                          |
+|----------|-----------------------------------------------------------------|
+| Pxclk    | Pixel clock counter (NE CPU T-states) - sjednocený timestamp    |
+| Frame    | Číslo snímku (= `screens_total`)                                |
+| Line     | Scanline v rámci aktuálního snímku                              |
+| Px       | Poloha v rámci aktuálního scanline (celý řádek včetně zatemnění) |
+| PC       | CPU PC v okamžiku eventu (hex 16-bit, `0x1234`)                 |
+| (hvězda) | Bookmark eventu - klik přidá nebo odebere                       |
+| Category | Název kategorie (= `cpu_int`, `iorq_in`, `gdg_mode`, ...), před jménem barevný čtvereček kategorie |
+| Sub      | Subtype short code (max 8 znaků, např. `HALT_E`, `CTL_W`)       |
+| Detail   | Krátký dekódovaný popis (rich per-kategorie dekódér)            |
+
+Čísla jsou zarovnaná vpravo. Nad tabulkou může být histogram (View >
+Heatmap) a místo jedné tabulky skupiny (View > Group By).
+
+Tabulka kreslí jen viditelné řádky a filtr se nevyhodnocuje nad celým
+ringem každý snímek; okno je plynulé i s plným ringem 200000 eventů.
+
+### Prázdné stavy
+
+| Text v okně                 | Kdy                               | Tlačítko                          |
+|-----------------------------|-----------------------------------|-----------------------------------|
+| "Recording is off"          | Režim je `Off` a ring je prázdný  | **Record While Window Is Open** (přepne režim) |
+| "No events yet"             | Záznam je zapnutý, ring je prázdný | -                                |
+| "No rows match the filter." | Filtr skryl všechny řádky         | **Clear Filter** (smaže text filtru a volbu Show Only Bookmarked) |
 
 ### Význam Pxclk
 
@@ -158,12 +200,12 @@ events (= VBLN/VS/HS) musí být zachytitelné s pixel přesností.
 
 Přepočet: CPU cycle = `pxclk / 5` (MZ-800/700), `pxclk / 4` (MZ-1500).
 
-### Sline / Px = raster pozice
+### Line / Px = raster pozice
 
-`Sline` = `pxclk_in_screen / screen_width` (typicky 320 pro MZ-800 H40
-nebo MZ-700, 640 pro MZ-800 H80).
-
-`Px` = `pxclk_in_screen % screen_width`.
+`Line` = `pxclk_in_screen / délka řádku`, `Px` = `pxclk_in_screen %
+délka řádku`. Délka řádku je celý řádek včetně zatemnění; u MZ-800 PAL
+je `Line` v rozsahu 0..311 a `Px` v rozsahu 0..1135. `Px` tedy není
+sloupec viditelného obrazu, ale poloha v celém řádku.
 
 Použití: pro raster effects debug (= "v jaké scanline mi BP fíruje?"),
 mid-frame palette switching, border raster effekty.
@@ -201,25 +243,26 @@ kategorie, velikost podle priority.
   scanlines.
 - IRQ timing (IM2 dema) ukáže IRQ_ACK_IM2 jako pravidelné červené body.
 
-### Toolbar Strip tabu
+### Lišta Strip tabu
 
 ```
-Mode: [Fit to window v]   Zoom: [1.00x ====]   [x] Show previous frame   [ ] Grid   [x] Legend
-Frame: 1234  Events drawn: 487
+Mode [Fit to window v]  Zoom [==== 1.00x]  [x] Show previous frame  [ ] Grid  [ ] Legend      Frame: 1234  Events drawn: 487
 > Strip colors  (collapsible per-kategorie color picker)
+> Legend        (jen když je zapnutá volba Legend)
 ```
 
 ### Mode combo
 
 | Hodnota         | Význam                                                        |
 |-----------------|---------------------------------------------------------------|
-| Fit to window   | Canvas se proporčně škáluje do dostupného prostoru. Zoom slider grayed out. Default. |
+| Fit to window   | Canvas se proporčně škáluje do dostupného prostoru. Zoom slider je zakázaný. Default. |
 | 1:1             | Canvas má fixní velikost 1 logický px = 1 fyzický px x zoom. Scrollbars pokud nevejde do okna. |
 
 ### Zoom slider
 
-Funkční jen v "1:1" módu. Rozsah 0.5x..4.00x, default 1.00x. V canvas
-hover funguje **Ctrl+kolečko myši** = zoom in / out (v 1:1 módu).
+Funkční jen v "1:1" módu. Rozsah 0.50x..4.00x, default 1.00x, hodnota
+je vpravo od posuvníku; dvojklik vrací 1.00x. V canvas hover funguje
+**Ctrl+kolečko myši** = zoom in / out (v 1:1 módu).
 
 ### Show previous frame
 
@@ -243,7 +286,8 @@ Pomáhá při orientaci - rychle vidíš "tento bod je kolem sline 96".
 ### Legend (toggle)
 
 Default OFF (= šetří vertikální prostor v malém okně). Po zapnutí
-kreslí pod canvas (= mezi toolbar a canvas) dva bloky:
+přibude pod lištou záložky (= mezi lištou a canvasem) sbalitelný oddíl
+"Legend" se dvěma bloky:
 
 1. **Dot size legend** - "large/medium/normal/small/tiny" + popis
    kategorií které danou velikost mají.
@@ -262,9 +306,9 @@ kreslí pod canvas (= mezi toolbar a canvas) dva bloky:
 
 ### Color picker s Reset
 
-V toolbaru "> Strip colors" collapsible. Per-kategorie ColorEdit3 ve
-4-sloupcovém gridu. "Reset to defaults" tlačítko obnoví celou paletu
-na default Mesen-inspired scheme.
+Pod lištou záložky je "> Strip colors" collapsible: tlačítko "Reset to
+defaults" a barva každé kategorie. "Reset to defaults" obnoví celou
+paletu na default Mesen-inspired scheme.
 
 **Důležité:** Barva je **sdílená s Log tabem row coloring** - změna v
 Strip Colors picker okamžitě prosvítí v Log tabu (= jedna SSOT pro oba
@@ -301,17 +345,18 @@ Hover nad bodem zobrazí tooltip:
 (previous frame)         <- pokud event z N-1
 ---
 Pxclk: 12345678
-Frame: 1234  Sline: 96  Px: 240
+Frame: 1234  Line: 96  Px: 240
 PC: 0x4042
 ---
-Cat: bp_fire
-Sub: MARK
+Category: bp_fire
+Sub: MARK  (BP fire - mark action)
 ---
 BP #5 reason=2 action=MARK
 ```
 
-Tooltip obsahuje i plný popis subtype (= reuse stejných stringů, které
-ukazuje Log tab hover na Sub buňce).
+Popisky jsou jména sloupců tabulky Log. Tooltip obsahuje i plný popis
+subtype v závorce (= reuse stejných stringů, které ukazuje Log tab
+hover na Sub buňce).
 
 ### Klik UX
 
@@ -324,10 +369,57 @@ ukazuje Log tab hover na Sub buňce).
 
 ### "Show in Log tab"
 
-Context menu položka. Přepne TabBar na Log tab a auto-scroll na řádek
-příslušného eventu (= ve středu viewportu). Užitečné pro cross-tab
+Context menu položka. Vybere event v tabulce Log, posune na něj tabulku
+a přepne na záložku Log; přitom vypne Follow. Užitečné pro cross-tab
 přechod "ve Stripu vidím podezřelý bod -> chci ho zobrazit v
 tabulkovém detailu".
+
+## Triggers tab
+
+Formulář se dvěma oddíly:
+
+- **Pause on match** - řádky Enabled, Expression, Status, Last match.
+  Popis v sekci [Pause-on-match (stream BP)](#pause-on-match-stream-bp).
+- **Auto-mark on match** - řádky Enabled, Name, Expression, Status,
+  Marker. Popis v sekci [Auto-mark on match](#auto-mark-on-match).
+
+Záložka má u jména modrou tečku, když je některý spouštěč zapnutý
+(Status = "[Armed]").
+
+## Recording tab
+
+Nastavení záznamu: co a kolik se do ringu zapisuje.
+
+### Mode
+
+Totéž kombo režimu jako v liště (`Off` / `While window is open` /
+`Always`).
+
+### Capacity
+
+Pole **Capacity** a tlačítko **Apply**. Rozsah 10 000 - 200 000 eventů,
+default 50 000. Změna kapacity **zahodí zaznamenané eventy** a smaže
+i všechny bookmarky; nad neprázdným ringem se okno nejdřív ptá ("Change
+the Ring Capacity?"; jsou-li bookmarky, dotaz navíc říká "Their
+bookmarks are removed too."). Když emulátor nestihne odpovědět, ring
+ani bookmarky se nezmění.
+
+Paměťová stopa:
+
+- 10 000 events = 240 KB
+- 50 000 events = 1.2 MB
+- 200 000 events = 4.8 MB
+
+### Recorded categories
+
+Věta "Unchecked categories are not recorded at all.", tlačítka **All**
+a **None** a 25 zaškrtávátek kategorií. Zaškrtávátko mění, co se
+**zaznamenává**: event nezaškrtnuté kategorie se do ringu vůbec
+nezapíše (a táž maska ho skrývá i mezi už zaznamenanými). Skrýt
+kategorii bez zastavení jejího záznamu jde jen filtrem `!cat:jméno`.
+
+Záložka má u jména modrou tečku, když některá kategorie není
+zaškrtnutá.
 
 ## Bookmarky
 
@@ -336,41 +428,54 @@ pozdější návrat. Identifikováno klíčem `(frame, pxclk_in_screen)`.
 
 ### Jak přidat / odebrat
 
-- **Log tab** - sloupec s hvězdou. Klik = toggle. Žlutá = označený,
-  šedá = ne.
+- **Log tab** - sloupec s hvězdou. Klik = toggle. Označený event má
+  hvězdu jantarovou.
 - **Strip tab** - right click na bod -> context menu "Bookmark this
   event" / "Remove bookmark".
 
 ### Jak navigovat
 
-V toolbaru bookmark control řádek:
+V liště vpravo:
 
 ```
-* 5    < Prev   Next >   [ ] Show only *   Clear all
+* 5    <   >
 ```
 
-- **< Prev** - skok na předchozí bookmark od aktuálně vybraného řádku.
-  Hotkey: **Ctrl+Shift+B**.
-- **Next >** - skok na následující bookmark. Hotkey: **Ctrl+B**.
-- **Show only *** - filter override. Skryje neoznačené eventy
+- **Hvězda s číslem** - počet bookmarků.
+- **Šipka vlevo** - skok na předchozí bookmark. Hotkey:
+  **Ctrl+Shift+B**.
+- **Šipka vpravo** - skok na následující bookmark. Hotkey: **Ctrl+B**.
+
+V nabídce View:
+
+- **Show Only Bookmarked** - filter override. Skryje neoznačené eventy
   (nezávisle na aktuálním filter výrazu).
-- **Clear all** - mass delete s confirm popupem "Remove N bookmarks?".
+- **Clear All Bookmarks...** - mass delete s dotazem "Clear All
+  Bookmarks?" ("Remove N bookmarks?", tlačítka Cancel a Clear All).
 
-Skok na bookmark **vypne Follow tail** (= uživatel explicitně vybral
+Skok hledá mezi řádky, které jsou právě vidět (po filtru), vybere
+event, posune na něj tabulku a přepne na záložku Log.
+
+Skok na bookmark **vypne Follow** (= uživatel explicitně vybral
 pozici a nechce ji ztratit příštím auto-scrollem). Vrátí se na ON jen
-explicit klik na "Follow tail" v toolbaru nebo `F` hotkey.
+explicit klik na přepínač **Follow** v liště nebo `F` hotkey.
 
 ### Persistence
 
 Bookmarky jsou udržovány v rámci aktuální session. Po restartu
-emulátoru se seznam zahodí.
+emulátoru se seznam zahodí. Vyprázdnění ringu (File > **Clear...**)
+a změna kapacity (Recording > **Capacity** > **Apply**) smažou všechny
+bookmarky, protože patřily eventům, které v ringu už nejsou; dotaz to
+řekne větou "Their bookmarks are removed too." (jen když nějaké
+bookmarky jsou).
 
 ### Drží přes ring overflow
 
 Bookmark klíč `(frame, pxclk)` zůstává registrovaný i když daný event
-už není v ringu (= ring přepsal). Po wrap se Next/Prev navigace
-jednoduše přeskočí (= žádný match v aktuálním ringu). Když chceš
-úklid, "Clear all" smaže celý seznam.
+už není v ringu (= ring přepsal). Po wrap se navigace šipkami
+jednoduše přeskočí (= žádný match v aktuálním ringu); počet u hvězdy
+takové bookmarky započítává dál. Když chceš úklid, View > Clear All
+Bookmarks... smaže celý seznam.
 
 ## Saved filter presety
 
@@ -379,45 +484,51 @@ User-defined library filter výrazů s perzistencí v cfg sekci
 
 ### Save current as... workflow
 
-1. Napiš filter výraz do Filter textboxu (např. `cat:cpu_int pc:38-FF`).
-2. Klikni **"Save as..."** vedle Saved filters combo.
-3. Modal popup "Save preset" -> zadej **Preset name** (např.
+1. Napiš filter výraz do pole filtru v liště (např.
+   `cat:cpu_int pc:38-FF`).
+2. V liště otevři nabídku **Presets** a zvol **Save Current As...**.
+3. Modál "Save preset" -> zadej jméno do pole "Preset name:" (např.
    `isr_trace`).
-4. Klikni **Save**. Preset se uloží do combo + označí jako active.
+4. Klikni **Save** (nebo Enter). Preset přibude v nabídce Presets pod
+   nadpisem "Saved filters" a označí se jako zvolený (zatržítko).
 
-Pokud zadané jméno již existuje, popup se přepne na **Replace confirm**
-("Preset 'X' already exists. Replace?"). Confirm = update expr
+Pokud zadané jméno již existuje, otevře se dotaz "Replace preset"
+("Preset 'X' already exists. Replace?"). Replace = update expr
 existujícího slotu.
 
 Validace:
 
-- **Empty name** -> Save tlačítko disabled.
+- **Empty name** -> Save tlačítko disabled ("Name cannot be empty.").
 - **Empty filter expression** -> warning hlášení "Warning: saving an
   empty filter (matches all events)." Save jde dál (= legitimní case
   pro "Clear filter" preset).
 
-### Quick filter vs Saved filter
+### Quick filters vs Saved filters
 
-| Aspekt        | Quick filter dropdown                    | Saved filters                |
+Nabídka **Presets** má dvě části: nahoře pod nadpisem "Quick filters"
+přednastavené filtry, pod oddělovačem pod nadpisem "Saved filters"
+uložené filtry a pod dalším oddělovačem položky **Save Current As...**
+a **Delete Selected...**.
+
+| Aspekt        | Quick filters                            | Saved filters                |
 |---------------|------------------------------------------|------------------------------|
 | Definice      | Hardcoded compile-time (Only IRQ apod.)  | User-defined runtime         |
 | Persistence   | Žádná                                    | Cfg `[EVENT_LOG_FILTERS]`    |
-| Max count     | 10 buttonů                               | 32 slotů                     |
-| Editace       | Ne                                       | "Save as..." / "Delete"      |
+| Max count     | 11 položek                               | 32 slotů                     |
+| Editace       | Ne                                       | "Save Current As..." / "Delete Selected..." |
 | Tooltip       | Expression preview per item              | Expression preview per item  |
 
-Oba dropdowny žijí vedle sebe v toolbaru a jsou plně nezávislé. Quick
-filter slouží jako "ready-made" recepty, Saved jako personalizovaná
-knihovna.
+Obě části jsou plně nezávislé. Quick filters slouží jako "ready-made"
+recepty, Saved filters jako personalizovaná knihovna.
 
 ### Delete UX
 
-1. Aktivuj target preset v "Saved filters" combo (= klik na položku).
-2. Klikni **"Delete"** vedle combo.
-3. Confirm popup "Delete preset 'X'?" -> potvrď.
+1. Zvol target preset v nabídce **Presets** pod "Saved filters"
+   (= klik na položku; zvolený má zatržítko).
+2. V nabídce **Presets** zvol **Delete Selected...**.
+3. Dotaz "Delete preset" ("Delete preset 'X'?") -> potvrď.
 
-Po smazání se combo preview resetuje na "(none)", filter textbox
-zůstane nezměněný.
+Po smazání zůstane text v poli filtru nezměněný.
 
 ### Cfg sekce
 
@@ -438,19 +549,21 @@ cfg save.
 
 ## Row coloring
 
-Toggle "Color rows" v toolbaru (vedle "Follow tail"). Default ON, cfg
-klíč `row_coloring`.
+Zaškrtávací položka **View > Color Rows**. Default ON, cfg klíč
+`row_coloring`.
 
-Když ON, řádky Log tabulky mají tmavé barevné pozadí podle kategorie
-eventu (alpha 96 = výrazné ale text bílý zůstane čitelný). Sdílí barvu
-s Strip tab "Strip colors" pickerem.
+Když ON, řádky Log tabulky mají zeslabené barevné pozadí podle
+kategorie eventu (text zůstane čitelný). Sdílí barvu s Strip tab
+"Strip colors" pickerem.
 
-Když OFF, řádky jsou standardní zebra striping (alternující světlejší /
-tmavší šedá).
+Když OFF, řádky barevné pozadí kategorie nemají; kategorii dál ukazuje
+barevný čtvereček ve sloupci Category.
+
+Vybraný řádek má v obou případech tmavší podklad a modrý pruh vlevo.
 
 **Tip:** Pro vlastní paletu otevři Strip tab -> "Strip colors"
-collapsible -> uprav `ColorEdit3` per kategorie. Změna se okamžitě
-projeví v Log tabu při dalším renderu.
+collapsible -> uprav barvu kategorie. Změna se okamžitě projeví v Log
+tabu při dalším renderu.
 
 ## Hotkeys
 
@@ -459,19 +572,22 @@ Tabulka klávesových zkratek dostupných v Events okně:
 | Hotkey            | Akce                                  | Scope                              |
 |-------------------|---------------------------------------|------------------------------------|
 | `Alt+P`           | Pause / resume emu toggle             | Events window focus                |
-| `F`               | Follow tail toggle                    | Events okno focus (mimo textbox)   |
-| `Ctrl+B`          | Skok na další bookmark (Next)         | Events window focus                |
-| `Ctrl+Shift+B`    | Skok na předchozí bookmark (Prev)     | Events window focus                |
+| `F`               | Follow toggle                         | Events okno focus (mimo textbox)   |
+| `Ctrl+B`          | Skok na další bookmark                | Events window focus                |
+| `Ctrl+Shift+B`    | Skok na předchozí bookmark            | Events window focus                |
 | `Ctrl+kolečko`    | Zoom in / out Strip canvas (1:1 mode) | Strip canvas hover                 |
 | Double click      | Pause + show in disasm                | Log řádek / Strip bod              |
 | Right click       | Context menu                          | Log řádek / Strip bod              |
 
 Hotkey `F` je gated tak, aby psaní `f` do filter textboxu neotoggleovalo
-Follow tail.
+Follow.
+
+V modálech jsou tlačítka v pořadí Cancel, akce; Enter potvrzuje, Esc
+ruší.
 
 ## Kategorie a subtypy
 
-24 stabilních kategorií. Sloupec `Sub` v Log tabu zobrazuje **short code**
+25 stabilních kategorií. Sloupec `Sub` v Log tabu zobrazuje **short code**
 (max 8 znaků, např. `HALT_E`, `BORDER`, `CTL_W`) - kompletní tabulka
 v sekci [Sub sloupec short codes](#sub-sloupec-short-codes). Hover nad
 buňkou Sub ukáže plný popis v tooltipu. Numerické hodnoty subtype
@@ -555,7 +671,7 @@ a state-aware + temporal atomy (`if iff1:N`, `before(N) <expr>` ...).
 
 | Token       | Hodnota                                | Příklad                  |
 |-------------|----------------------------------------|--------------------------|
-| `cat:`      | name[,name]* z 24 jmen kategorií       | `cat:cpu_int,gdg_mode`   |
+| `cat:`      | name[,name]* z 25 jmen kategorií       | `cat:cpu_int,gdg_mode`   |
 | `sub:`      | num[,num]* (0..255)                    | `sub:0,1`                |
 | `pc:`       | hex (0..FFFF) nebo hex-hex range       | `pc:4000-40FF`           |
 | `frame:`    | dec, `>N`, `<N` nebo dec-dec range     | `frame:>100`             |
@@ -563,6 +679,11 @@ a state-aware + temporal atomy (`if iff1:N`, `before(N) <expr>` ...).
 | `sline:`    | dec nebo dec-dec range (0..311 PAL)    | `sline:50-150`           |
 | `px:`       | dec nebo dec-dec range (0..1135 PAL)   | `px:160-200`             |
 | `payload:`  | hex (`0x` prefix volitelný)            | `payload:0xCE`           |
+
+`sline:` a `px:` berou **desítková** čísla (na rozdíl od `pc:`
+a `payload:`). `sline` je číslo řádku (sloupec Line v tabulce), `px`
+je poloha v celém řádku včetně zatemnění (sloupec Px), ne sloupec
+viditelného obrazu. Horní meze 311 a 1135 platí pro MZ-800 PAL.
 
 ### Hodnoty pro `cat:`
 
@@ -593,10 +714,10 @@ adresou některého `isr_*` symbolu.
 
 #### Cache a re-parse
 
-Filter parser pre-resolvuje `sym:` názvy na konkrétní adresy při Apply
-(= stisk Enter v filter textboxu). Pokud později změníš symbol DB
-(= načteš další `.lbl`, přidáš user label), cached adresy jsou **stale**
-dokud filter znovu neaplikuješ (= klik do textboxu + Enter).
+Filter parser pre-resolvuje `sym:` názvy na konkrétní adresy při
+rozboru výrazu (= při změně textu v poli filtru). Pokud později změníš
+symbol DB (= načteš další `.lbl`, přidáš user label), cached adresy
+jsou **stale**, dokud se výraz znovu nerozebere (= uprav text filtru).
 
 Pokud `NAME` v DB neexistuje, leaf nematchne žádný event (= filter
 fakticky všechno vyfiltruje).
@@ -677,10 +798,11 @@ Max nesting depth temporal nodes = **2** úrovně (= `before(1000) (cat:X
 AND sym:Y)` OK, hlubší vnoření = parse error).
 
 **Pozor**: temporal filtry vyžadují stabilní ring snapshot. Jsou
-dostupné **jen v UI Log tab a Strip tab filterech**. V
-**pause-on-match a auto-mark trigger** filtrech je temporal node
-**zablokovaný** (= UI ho odmítne s warning hláškou), protože hot-path
-hook eval probíhá v EMU vlákně bez stabilního snapshotu ringu.
+dostupné **jen ve filtru okna (pole filtru v liště)**. Ve výrazech
+**Pause on match a Auto-mark on match** na záložce Triggers temporal
+node **nefunguje** (= spouštěč s takovým výrazem se nezapne, řádek
+Status neukáže "[Armed]"), protože hot-path hook eval probíhá v EMU
+vlákně bez stabilního snapshotu ringu.
 
 Příklady:
 
@@ -698,10 +820,9 @@ before(1k) ( cat:cpu_int and if reason:int_ack )
 #### Performance temporal
 
 Match s temporal nodem iteruje per event přes celý ring scope -
-celkové N x R operací per render (R = počet reference matches). Pro
-typický scénář (N=50000, R~100) je render scan 5-15 ms per frame. Pro
-extreme load (R=10000+) se UI cítí lehce trhaně - doporučení: zužte
-sub-expr filterem na konkrétní kategorii.
+celkové N x R operací na jedno vyhodnocení filtru (R = počet reference
+matches). Při velkém R je vyhodnocení znatelně pomalejší - doporučení:
+zužte sub-expr filterem na konkrétní kategorii.
 
 ### Příklady
 
@@ -715,45 +836,54 @@ cat:iorq_out payload:0xCE                # OUT na GDG MODE port
 ( cat:bp_fire or cat:user_mark ) sub:1   # BP fire (sub=MARK) nebo USER_MARK
 ```
 
-### Quick filter presety v toolbaru
+### Quick filters v nabídce Presets
 
-ComboBox v toolbaru s **10 přednastavenými filtry** (= predefined, klik
-nasadí expression do Filter textbox). Pro user-definovaný seznam viz
-[Saved filter presety](#saved-filter-presety).
+Nabídka **Presets** v liště má pod nadpisem "Quick filters"
+**11 přednastavených položek** (= predefined, klik nasadí expression do
+pole filtru). Bublina položky ukazuje její výraz. Pro user-definovaný
+seznam viz [Saved filter presety](#saved-filter-presety).
 
-| Skupina | Preset | Expression |
-|---|---|---|
-| HW Events | Only IRQ | `cat:cpu_int,cpu_pin_edge,irq_ack_im2` |
-| | Only banking | `cat:gdg_banking,memext` |
-| | Only video | `cat:gdg_mode,gdg_hwscroll,gdg_colors,gdg_video,gdg_wfrf` |
-| | Only PSG | `cat:psg` |
-| | Only FDC | `cat:fdc` |
-| | Only memory | `cat:mmio_r,mmio_w` |
-| | Only SYS | `cat:sys` |
-| Code scope | Only marks/BPs | `cat:user_mark,bp_fire` |
-| | ISR scope (PC 0038-00FF) | `pc:38-FF` |
-| Hide/reset | Hide noise | `!cat:gdg_video` |
-| | Clear filter | (empty) |
+| Preset | Expression |
+|---|---|
+| Only IRQ | `cat:cpu_int,cpu_pin_edge,irq_ack_im2` |
+| Only banking | `cat:gdg_banking,memext` |
+| Only video | `cat:gdg_mode,gdg_hwscroll,gdg_colors,gdg_video,gdg_wfrf` |
+| Only PSG | `cat:psg` |
+| Only FDC | `cat:fdc` |
+| Only memory | `cat:mmio_r,mmio_w` |
+| Only SYS | `cat:sys` |
+| Only marks/BPs | `cat:user_mark,bp_fire` |
+| ISR scope (PC 0038-00FF) | `pc:38-FF` |
+| Hide noise | `!cat:gdg_video` |
+| Clear filter | (empty) |
 
 ## Pause-on-match (stream BP)
 
-V toolbaru je sekce **"Pause on match"** - filter expression funguje
-jako stream-level breakpoint nad eventlog ringem. První event, který
-padne na filter, pauzne emu (= `Pause` button equivalent).
+Na záložce **Triggers** je oddíl **"Pause on match"** - filter
+expression funguje jako stream-level breakpoint nad eventlog ringem.
+Event, který padne na filter, pauzne emu (= `Pause` button equivalent).
 
-### Toolbar UI
+### Oddíl na záložce Triggers
 
 ```
-[ ] Pause on match: [filter expression......................] [Test parse: OK]
-                    Last match: frame=42 pxclk=18432   [Go to match]
+Pause on match
+  Enabled     [x] Pause the emulation when a recorded event matches
+  Expression  [cat:gdg_colors ...............................]
+  Status      (o) [Armed]
+  Last match  frame=42 pxclk=18432   [Show in Log] [Clear]
 ```
 
-- **Checkbox** vlevo aktivuje trigger. Off = žádný overhead.
-- **Filter expression textbox** - stejná syntax jako hlavní filter.
-- **Test parse badge** - "OK" / "Syntax error: ..." validuje filter bez
-  Apply. Zelený OK = filter připraven.
-- **Last match indicator** - pokud trigger už padl, ukazuje
-  `frame=N pxclk=M`. Klik = scroll Log na ten event a select.
+- **Enabled** - zaškrtávátko "Pause the emulation when a recorded
+  event matches" aktivuje trigger. Off = žádný overhead.
+- **Expression** - stejná syntax jako filtr okna (bez temporal atomů).
+- **Status** - kontrolka a text: "(empty)" pro prázdný výraz,
+  "[Syntax error]" s textem chyby, "[Armed]" = trigger je zapnutý,
+  "[OK]" = výraz je platný, ale trigger zapnutý není.
+- **Last match** - pokud trigger už padl, ukazuje `frame=N pxclk=M`,
+  jinak "(none)". Tlačítko **Show in Log** vybere ten event v tabulce
+  Log, posune na něj a přepne na záložku Log (když už event v ringu
+  není, ohlásí to stavový řádek). Tlačítko **Clear** údaj o shodě
+  smaže.
 
 ### Use cases
 
@@ -766,11 +896,11 @@ padne na filter, pauzne emu (= `Pause` button equivalent).
 | `cat:iorq_out payload:0xCE`             | první OUT na GDG DMD port                |
 | `sym:isr_*`                             | první PC v libovolném ISR rutině         |
 
-### One-shot semantika
+### Chování po shodě
 
-Po prvním match se trigger **automaticky vypne** (= checkbox zůstane
-checked, ale internal gate je clear). Pro další match je potřeba znovu
-aktivovat (= odznačit a znovu označit checkbox, nebo klik na "Re-arm").
+Trigger zůstává po shodě zapnutý (Status dál ukazuje "[Armed]"): po
+pokračování emulace ji další matching event pauzne znovu. Vypneš ho
+odškrtnutím **Enabled**.
 
 Pause je async - emu doběhne do dalšího "safe" bodu (= konec aktuální
 instrukce) a teprve potom skutečně zastaví. V UI to není znát (= halt
@@ -778,25 +908,33 @@ proběhne v desítkách mikrosekund max).
 
 ## Auto-mark on match
 
-Druhá toolbar sekce vedle Pause-on-match. Místo pauzování emu
-vygeneruje synthetic **USER_MARK** event s nastaveným jménem - každý
-matching event tedy zanechá viditelnou stopu v ringu.
+Druhý oddíl záložky **Triggers**, pod Pause on match. Místo pauzování
+emu vygeneruje synthetic **USER_MARK** event s nastaveným jménem -
+každý matching event tedy zanechá viditelnou stopu v ringu.
 
-### Toolbar UI
+### Oddíl na záložce Triggers
 
 ```
-[ ] Auto-mark on match: 'name......'  expr: [filter.....................]  Marker ID: 5
-                                       Marked: 23                          [Clear]
+Auto-mark on match
+  Enabled     [x] Write a marker when a recorded event matches
+  Name        [psg_w.........]
+  Expression  [cat:psg ......................................]
+  Status      (o) [Armed]
+  Marker      Marker ID: 5  (23 fires)   [Clear]
 ```
 
-- **Checkbox** aktivuje trigger. Off = žádný overhead.
-- **Name textbox** - libovolný string (typicky krátký 4-12 znaků).
+- **Enabled** - zaškrtávátko "Write a marker when a recorded event
+  matches" aktivuje trigger. Off = žádný overhead.
+- **Name** - libovolný string (typicky krátký 4-12 znaků).
   Sdílí marker registry s BP DSL action `mark "name"` - stejné jméno =
   stejný marker_id.
-- **Filter expression** - jako u pause-on-match.
-- **Marker ID** - allocated ID po prvním record (lazy register).
-- **Counter** - kolik USER_MARK eventů auto-mark vygeneroval.
-- **Clear** - reset counter.
+- **Expression** - jako u Pause on match.
+- **Status** - jako u Pause on match; "(empty)" i při prázdném jménu.
+- **Marker** - "Marker ID: N  (M fires)" = allocated ID po prvním
+  record (lazy register) a počet USER_MARK eventů, které auto-mark
+  vygeneroval; "(not yet fired)" = trigger je nastavený, ale ještě
+  nepadl; "(none)" jinak. Tlačítko **Clear** vynuluje počítadlo (ID
+  markeru zůstává).
 
 ### Use cases
 
@@ -907,9 +1045,9 @@ Sloupec `Sub` zobrazuje **krátký kód** (max 8 viditelných znaků) per
 Pro neznámou kombinaci kategorie+subtype fallback je decimální zápis
 (= `"42"`). Tooltip pak vrátí `"short (subtype N)"` fallback string.
 
-## Group by v Log tabu
+## Group By v Log tabu
 
-V toolbaru Log tabu je dropdown **"Group by"** s hodnotami:
+Podnabídka **View > Group By** má hodnoty:
 
 | Hodnota   | Význam                                              |
 |-----------|-----------------------------------------------------|
@@ -918,66 +1056,74 @@ V toolbaru Log tabu je dropdown **"Group by"** s hodnotami:
 | `Category` | Per-kategorie skupiny (= klíč `category`)           |
 | `PC`      | Per-PC skupiny (= klíč `pc`)                        |
 
-Při ne-None hodnotě se Log render přepne na **CollapsingHeader per
-skupinu** s vlastní mini-tabulkou uvnitř. Header text obsahuje group
-key + počet eventů (např. `Frame 142 (45 events)`).
+Při ne-None hodnotě se Log render přepne na **řadu sbalitelných
+nadpisů, jeden per skupinu**, s vlastní tabulkou uvnitř. Nadpis
+obsahuje group key + počet eventů: `Frame 142 (45 events)`,
+`cpu_int (45 events)` nebo `0x4042 (45 events)`.
 
-V mini-tabulce uvnitř skupiny se **vypustí sloupec** odpovídající
-group klíči (= duplicitní s header textem):
+V tabulce uvnitř skupiny se **vypustí sloupec** odpovídající
+group klíči (= duplicitní s nadpisem):
 
 - `Frame` group -> skryje sloupec **Frame**
-- `Category` group -> skryje sloupec **Cat**
+- `Category` group -> skryje sloupec **Category**
 - `PC` group -> skryje sloupec **PC**
 
-Klik na řádek funguje stejně jako v None módu (= pause + skok do
-disasm). Filter expression se aplikuje **před** groupováním.
+Všechny skupiny sdílejí šířky sloupců. Klik, dvojklik a kontextová
+nabídka řádku fungují stejně jako v None módu. Filter expression se
+aplikuje **před** groupováním.
 
-Stav dropdownu persistuje v cfg `[EVENT_VIEWER_WINDOW] group_by = 0..3`.
+Jiná hodnota než `None` vypne Follow.
 
-**Performance**: Pre-pass O(N) + render. Pro N=50000 a typický počet
-groups (300 pro Frame, 24 pro Category) render ~5-8 ms per frame. Group
-by PC s chaotickým trace (G=10000+) se může cítit pomalejší (8-15 ms).
+Volba persistuje v cfg `[EVENT_VIEWER_WINDOW] group_by = 0..3`.
 
 ## Heatmapa per-frame
 
-Toggle **"Heatmap"** v toolbaru zobrazí nad Log tabulkou mini histogram
-distribuce eventů v rámci snímku. Default OFF.
+Zaškrtávací položka **View > Heatmap** zobrazí nad Log tabulkou mini
+histogram distribuce eventů v rámci snímku. Default OFF.
 
 - **64 binů** rovnoměrně po pxclk doméně snímku (= per-arch frame width)
 - Výška sloupce = celkový počet eventů v binu (= self-normalizing, max
   bin = full height)
 - Color stack per kategorie (= reuse Strip color picker barev)
-- Hover tooltip nad sloupcem ukáže bin range + top kategorie v binu
-  (např. `Bin 23 (pxclk 25800..26900): total 145 events, CPU_INT:80
-  IORQ_OUT:45 ...`)
-- **Klik bin** = scroll Log tabulky na první event v daném binu
+- Hover tooltip nad sloupcem ukáže bin range, celkový počet a počty per
+  kategorie v binu (řádky `Bin N: pxclk A..B (sline C..D)`,
+  `Total: T events` a pod nimi `kategorie: počet`)
+- **Klik bin** = vybere první viditelný event v daném binu a posune na
+  něj Log tabulku; přitom vypne Follow
 
 Filter expression se aplikuje **před** binning - heatmapa ukazuje
 distribuci filtrovaných eventů.
 
-Stav toggle persistuje v cfg `[EVENT_VIEWER_WINDOW] heatmap = 0..1`.
+Stav volby persistuje v cfg `[EVENT_VIEWER_WINDOW] heatmap = 0..1`.
 
 ## Export / Import ringu
 
 Pro post-mortem analýzu je možné aktuální obsah ringu vyexportovat do
 binárního souboru a později ho re-importovat (= "replay").
 
-### UI toolbar
+### Nabídka File
 
-V toolbaru Events okna mezi **Capacity Clear** a **Follow tail** jsou
-dvě tlačítka:
-
-- **Export** otevře modal popup s text inputem pro filename (default
-  `eventlog_dump.evlog`) + Confirm tlačítko. Po Confirm zapíše ring do
+- **File > Export...** otevře modál "Export events": pole "File path"
+  (default `eventlog_dump.evlog`) s tlačítkem **Browse...**, řádek
+  "Events to write: N" a tlačítka Cancel a Save. **Browse...** otevře
+  souborový dialog, který se ptá na přepsání existujícího souboru.
+  Cestu lze i napsat ručně (bere se vůči pracovnímu adresáři); ručně
+  zapsaný existující soubor se přepíše bez dotazu. Save zapíše ring do
   souboru.
-- **Import** otevře modal popup s text inputem pro filename + Confirm.
-  Po Confirm volá **Confirm dialog** "Replace current ring?" - po
-  potvrzení vyčistí ring a načte data ze souboru.
+- **File > Import...** otevře modál "Import events": pole "File path"
+  s **Browse...** a tlačítka Cancel a Load. Neplatný soubor ohlásí
+  modál červeně v patičce ("Import FAILED: invalid file or header")
+  a zůstane otevřený. Platný soubor otevře dotaz "Confirm import"
+  (Current ring: N, File records: M; tlačítka Cancel a Replace) - po
+  Replace vyčistí ring a načte data ze souboru.
+
+Výsledek exportu i importu ukáže stavový řádek (úspěch zeleně, chyba
+červeně).
 
 Pro deterministický export se doporučuje:
 
-1. Pauzovat emu (Settings -> Pause) nebo přepnout Mode -> OFF
-2. Teprve pak Export
+1. Pauzovat emu (Alt+P) nebo přepnout režim záznamu na `Off`
+2. Teprve pak File > Export...
 
 (= jinak může emu zapisovat do ringu paralelně s exportem a poslední
 event může být ztracen nebo extra.)
@@ -1031,9 +1177,13 @@ Strip tab tooltip obsahuje plný subtype text (= reuse stejných stringů,
 které ukazuje Log tab hover na Sub buňce). Tooltip pak ukáže např.:
 
 ```
-frame=42 pxclk=18432
-sline=128 px=160
-CTC8253 / CTL_W (Control register write)
+Pxclk: 12345678
+Frame: 42  Line: 128  Px: 160
+PC: 0x4042
+---
+Category: ctc8253
+Sub: CTL_W  (Control register write)
+---
 CW: counter 2 mode 3 BIN
 ```
 
@@ -1052,7 +1202,7 @@ do žádného HW subsystému.
 Filename hash je djb2 z **basename** (= za posledním `/` nebo `\`), ne
 plné cesty. Stejný soubor z jiného adresáře dá stejný hash.
 
-**Quick filter preset** "Only SYS" je v Strip Quick Filter dropdown.
+**Quick filter** "Only SYS" je v nabídce Presets v liště.
 Strip render barva = šedo-zlatá pro kontrast vůči ostatním kategoriím.
 SYS markery jsou rare (= 1-10 per session), zobrazují se jako thicker
 vertical bars pro viditelnost.
@@ -1061,36 +1211,47 @@ vertical bars pro viditelnost.
 
 ### Single click na řádek
 
-Označí řádek (highlight). Žádná další akce.
+Vybere řádek (vybraný má tmavší podklad a modrý pruh vlevo). Žádná
+další akce.
+
+Výběr se drží eventu, ne pořadí v tabulce: po zaplnění ringu zůstává
+na témže eventu, a když event z ringu vypadne, výběr zanikne.
 
 ### Double click na řádek
 
 **Pause emu + show in disasm** na PC eventu. Klíčové online UX: "vidím
-něco divného -> klik -> vidím to v kódu".
+něco divného -> dvojklik -> vidím to v kódu".
 
 ### Right click na řádek
 
-Context menu:
+Context menu (pravý klik kdekoli na řádku):
 
-- **Pause and show in disasm** - identicky s double click
-- **Pause here** - jen pause, žádný skok
+- **Pause emu + show in disasm** - identicky s double click
+- **Pause emu here** - jen pause, žádný skok
 - **Show in disasm** - skok bez pause
 - **Show port in Overview** (jen pro IORQ_IN / IORQ_OUT / MMIO_R /
-  MMIO_W) - otevře I/O Ports Overview tab + nastaví filter na konkrétní
-  port
-- **Copy as text** - schránka
+  MMIO_W) - otevře okno I/O Ports na záložce Overview a doroluje na
+  port eventu
+- **Copy event** - zkopíruje event do schránky jako text ve tvaru
+  `frame=N pxclk=N sline=N px=N pc=0xXXXX cat=jméno sub=N popis`
 
-## Follow tail
+Stejná položka **Copy event** je i v context menu bodu na záložce
+Strip.
 
-Toolbar toggle. Když je zapnutý, tabulka automaticky scrolluje na
-nejnovější řádek (= "live tail" jako `tail -f`).
+## Follow
 
-**Interakce s click-pause:**
+Přepínač **Follow** v liště vpravo (klávesa `F`). Když je zapnutý,
+tabulka Log se drží na nejnovějším řádku (= "live tail" jako
+`tail -f`).
 
-- Manuální scroll uživatelem (= scrollbar drag, kolečko myši) dočasně
-  potlačí auto-scroll do dalšího renderu, kdy je tabulka na konci.
-- Click + pause emu zachová pozici scrollu - po resume se auto-scroll
-  spustí znovu.
+- Odrolování nahoru (kolečkem, posuvníkem) Follow **vypne**.
+- Klik na přepínač (nebo `F`) ho zapne a tabulka skočí na konec.
+- Vypne ho také výběr řádku (klik levým i pravým tlačítkem, dvojklik),
+  aby vybraný řádek neodjel, dále skok na bookmark, klik do
+  histogramu (Heatmap), skok "Show in Log" a "Show in Log tab"
+  a režim skupin (View > Group By jiné než None).
+- Po zavření a novém otevření okna se Follow zapne a výběr řádku se
+  zruší (v režimu skupin zůstane Follow vypnutý).
 
 Default = ON. Persistované v cfg `[EVENT_VIEWER_WINDOW] follow_tail`.
 
@@ -1100,7 +1261,7 @@ Default = ON. Persistované v cfg `[EVENT_VIEWER_WINDOW] follow_tail`.
 
 | Klíč               | Default        | Význam                             |
 |--------------------|----------------|------------------------------------|
-| `mode`             | `OFF`          | OFF / WHEN_WINDOW_OPEN / ALWAYS    |
+| `mode`             | `OFF`          | OFF / WHEN_WINDOW_OPEN / ALWAYS (v okně Off / While window is open / Always) |
 | `capacity`         | 50000          | Velikost ringu (clamp 10000..200000) |
 | `categories_mask`  | `0x00FFFFFF`   | Bit per kategorie (= 24 ON)        |
 
@@ -1109,11 +1270,11 @@ Default = ON. Persistované v cfg `[EVENT_VIEWER_WINDOW] follow_tail`.
 | Klíč                | Default | Význam                                       |
 |---------------------|---------|----------------------------------------------|
 | `window_open`       | 0       | Visibilita Events okna                       |
-| `filter_expression` | `""`    | Poslední filter v textboxu                   |
-| `follow_tail`       | 1       | Auto-scroll na nejnovější                    |
-| `group_by`          | 0       | Group by (0=None / 1=Frame / 2=Cat / 3=PC)   |
-| `heatmap`           | 0       | Heatmapa nad Log tabulkou (0=OFF / 1=ON)     |
-| `row_coloring`      | 1       | Barevné pozadí řádků podle kategorie         |
+| `filter_expression` | `""`    | Poslední filter v poli filtru                |
+| `follow_tail`       | 1       | Přepínač Follow (tabulka na nejnovějším řádku) |
+| `group_by`          | 0       | View > Group By (0=None / 1=Frame / 2=Category / 3=PC) |
+| `heatmap`           | 0       | View > Heatmap (0=OFF / 1=ON)                |
+| `row_coloring`      | 1       | View > Color Rows (barevné pozadí řádků podle kategorie) |
 
 ### `[EVENT_LOG_FILTERS]`
 

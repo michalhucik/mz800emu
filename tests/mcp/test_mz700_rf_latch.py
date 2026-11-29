@@ -94,6 +94,7 @@ def run(exe):
     print(f"\n=== {exe.name} ===")
     tmp = Path(tempfile.mkdtemp(prefix="mz700_rf_latch_"))
     emu = None
+    ok = False
     try:
         emu = h.PipeEmu(exe, tmp)
         emu.call("pause")
@@ -137,6 +138,7 @@ def run(exe):
                         far.append(f"cell {cell[0]:02X}h RF {rf:02X}h read {b4[ai * 12 + ri]:02X}h, "
                                    f"a real MZ-800 {_HW[var][ai][ri]:02X}h")
             h.check(not far, f"{name}: blanking reads at most 1 line from a real MZ-800 ({', '.join(far[:4])})")
+        ok = True
         return True
     except h.TestFailure as e:
         print(f"  FAILED: {e}")
@@ -144,6 +146,8 @@ def run(exe):
     finally:
         if emu is not None:
             emu.close()
+        # po úspěchu smazat, po selhání nechat k rozboru (cesta se vypíše)
+        emu_test_proc.tmpdir_finish(tmp, ok)
 
 
 def main():

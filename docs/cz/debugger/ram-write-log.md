@@ -13,28 +13,49 @@ breakpointů i z příkazové řádky.
 
 - Hlavní menu `Debugger` -> `RAM Write Log`.
 - Memory Browser: pravé tlačítko na bajtu -> **Who wrote this byte?**
-  Otevře okno a ukáže posledního zapisovatele a historii zápisů bajtu.
+  Otevře okno na záložce **Who wrote** a ukáže posledního zapisovatele
+  a historii zápisů bajtu. Stejná položka je v kontextovém menu kandidáta
+  v [Memory Search](memory-search.md).
 
 Zda je okno otevřené, se neukládá. Záznam na okně nezávisí: ovládá se
 z okna, přes MCP, akcemi breakpointů nebo z příkazové řádky.
 
+## Skladba okna
+
+Shora dolů:
+
+- **pruh stavu** - indikátor se stavem **RECORDING**, **STOPPED** nebo
+  **NOT STARTED**. Jakmile záznam existuje, ukazuje pruh i rozsah
+  (`Range: all memory` nebo `Range: CPU 0x1200-0x12FF`) a vpravo
+  `N records of M writes, overwritten X, dropped Y, Z MB`: položky, které
+  záznam drží, zachycené zápisy, zápisy přepsané (Ring) nebo zahozené
+  (Fill) a použitou paměť. Když se zaznamenává celá paměť, přidá pruh
+  varování `(all memory: emulation is slower)`;
+- **řada nastavení** s nastavením záznamu a tlačítky (viz Záznam);
+- záložky **Newest writes** a **Who wrote**;
+- **stavový řádek** - chyba poslední operace (červeně), nebo omezení
+  výpisu: `Showing the newest 200 records`, když je tabulka nejnovějších
+  zápisů plná, a `Showing at most 100 records per cell` na záložce Who
+  wrote s výsledkem.
+
 ## Záznam
 
-Horní část okna:
+Řada nastavení má popisky nad poli:
 
-- **From** / **To** - rozsah CPU adres (hex). Obě pole prázdná = celá
+- **From** / **To** - rozsah CPU adres (hex). Pole ukazují předponu `0x`
+  a přijímají zápisy `1200`, `0x1200` a `1200h`. Obě pole prázdná = celá
   paměť. Jen From = jeden bajt.
-- **Mode** - co se stane, když se záznam zaplní: **Ring** drží nejnovější
-  záznamy (nejstarší se přepisují), **Fill** drží první záznamy a další
-  zápisy jen počítá jako zahozené.
+- **Mode** - co se stane, když se záznam zaplní: **Ring (keep newest)**
+  drží nejnovější záznamy (nejstarší se přepisují), **Fill (keep first)**
+  drží první záznamy a další zápisy jen počítá jako zahozené.
 - **Records** - velikost záznamu (16-16777216 položek po 32 bajtech,
   výchozí 1048576 = 32 MB).
-- **Start** spustí záznam (běžící záznam se nahradí), **Stop** ho zastaví
-  (záznamy zůstanou čitelné), **Clear** záznam vyprázdní.
-
-Stavový řádek ukazuje, zda se zaznamenává, kolik položek záznam drží,
-kolik zápisů se přepsalo (Ring) nebo zahodilo (Fill), použitou paměť
-a rozsah.
+- Vpravo je jedno hlavní tlačítko: **Start**, když se nezaznamenává,
+  **Stop**, když se zaznamenává. **Start** spustí záznam s nastavením
+  z řady; když záznam už drží položky, nejdřív se zeptá, protože nový
+  záznam je zahodí. **Stop** záznam zastaví (záznamy zůstanou čitelné).
+  Pro záznam s jiným nastavením stiskněte Stop a pak Start.
+- **Clear** záznam vyprázdní; když záznam drží položky, nejdřív se zeptá.
 
 Reset počítače a načtení snapshotu záznam vyprázdní; běžící záznam
 pokračuje.
@@ -49,9 +70,10 @@ Změřeno na MZ-800 v MAX SPEED se dvěma programy: jeden bajt nebo jedna
 
 ## Kdo zapsal
 
-Zadejte CPU adresu a stiskněte **Find** (nebo použijte **Who wrote this
-byte?** v Memory Browseru). Pro každou paměťovou buňku na této adrese
-okno ukáže:
+Na záložce **Who wrote** zadejte **CPU address** (pole ukazuje předponu
+`0x`) a stiskněte **Find** nebo Enter, nebo použijte **Who wrote this
+byte?** v Memory Browseru nebo v Memory Search. Pro každou paměťovou
+buňku na této adrese okno ukáže:
 
 - **posledního zapisovatele** - adresu zapisující instrukce a zdroj.
   Drží se pro každou buňku, i když záznam toho zápisu ring už přepsal;
@@ -69,11 +91,19 @@ CG-RAM, PCG) se ptá přesně na buňku daného regionu.
 
 ## Nejnovější zápisy
 
-Tabulka dole ukazuje posledních 200 zápisů, obnovuje se dvakrát za
-sekundu, pokud je zapnuté **Auto refresh**. **Show unchanged writes**
-ukáže i zápisy, které buňku nezměnily.
+Záložka **Newest writes** ukazuje posledních 200 zápisů od nejnovějšího,
+obnovuje se dvakrát za sekundu, pokud je zapnuté **Auto refresh**. Při
+vypnutém Auto refresh se objeví tlačítko **Refresh**, které záznamy
+načte na vyžádání. **Show unchanged** ukáže i zápisy, které buňku
+nezměnily.
+
+Před prvním záznamem, a když záznam nedrží žádné položky, ukazuje
+záložka místo tabulky nápovědu.
 
 ## Sloupce
+
+Obě tabulky mají stejné sloupce. Šestnáctkové hodnoty se ukazují
+s předponou `0x`.
 
 | Sloupec | Význam |
 |---------|--------|
@@ -81,7 +111,7 @@ ukáže i zápisy, které buňku nezměnily.
 | Frame | Emulovaný snímek |
 | PC | Adresa instrukce, která zapsala. U přerušení (zdroj Interrupt / NMI) návratová adresa, kterou CPU uložil. `-` u zápisů bez instrukce (Debugger, Freeze, Tape, Load) |
 | Address | CPU adresa zápisu, `-` když ji zápis neměl (např. zápis do regionu Memory Browseru) |
-| Cell | Paměť a offset: RAM, MemExt (s připojeným MemExt jsou stránky RAM banky MemExt), VRAM (grafická VRAM MZ-800: plán x 2000h + offset, s číslem plánu), PCG (MZ-1500), ROM |
+| Cell | Paměť a offset: RAM, MemExt (s připojeným MemExt jsou stránky RAM banky MemExt), VRAM (grafická VRAM MZ-800: plán x 0x2000 + offset, s číslem plánu), PCG (MZ-1500), ROM |
 | Old / New | Hodnota před zápisem a po něm |
 | Source | Instruction, Interrupt (return address), NMI (return address), Debugger (Memory Browser, zápis do paměti přes MCP), Breakpoint poke, Freeze, Tape (CMT hack), Load |
 | Note | `N bytes loaded` = jeden souhrnný záznam nahraného bloku; `dropped (ROM)` = zápis pod ROM, který paměť nezměnil; `value unchanged` |
@@ -111,7 +141,10 @@ Poznámky:
 | `--ramlog-hi <addr>` | `range_hi` | Poslední CPU adresa (`0` + `0xFFFF` = celá paměť) |
 
 Čísla v souboru INI jsou šestnáctková (s prefixem `0x` i bez něj),
-např. `capacity = 0x100000`, `range_lo = 0x4000`. Na příkazové řádce se
+např. `capacity = 0x100000`, `range_lo = 0x4000`. Hodnotu, kterou
+emulátor nemůže použít (není šestnáctkové číslo, nebo je mimo meze),
+nahradí výchozí a ohlásí ji řádkem `WARNING: config file ...` na konzoli
+(ve Windows spusťte emulátor s `--console`). Na příkazové řádce se
 přijímá desítkový zápis i hex s `0x`.
 
 Záznam spuštěný z konfigurace zastaví zase jen konfigurace (režim

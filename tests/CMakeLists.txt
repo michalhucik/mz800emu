@@ -54,6 +54,9 @@ add_subdirectory(audio)
 # Python testy pomocných skriptů z docs/tools/ (bez Pythonu se neregistrují)
 add_subdirectory(tools)
 
+# Neinteraktivní režim chyb (podprocesy s pomocnou binárkou)
+add_subdirectory(mzfatal)
+
 # Informace o buildu: generátor build_revision.c a volba --version
 add_subdirectory(buildinfo)
 
@@ -66,6 +69,7 @@ add_subdirectory(snapshot)
 add_subdirectory(replay)
 add_subdirectory(baseui)
 add_subdirectory(recent_media)
+add_subdirectory(version_check)
 
 # UI
 add_subdirectory(ui)

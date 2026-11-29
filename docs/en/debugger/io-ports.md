@@ -45,46 +45,156 @@ The panel serves the debugger to:
 
 ## Architecture
 
-Tab system inside the panel (Overview default, History tab for
-chronology):
+The window is shown and hidden with the Alt+I shortcut. The default
+window size is 980 x 580, the minimum 760 x 360.
+
+Layout from top to bottom:
+
+1. The **View** menu bar.
+2. The tabs **Overview** (default) and **History** (chronology).
+3. A single toolbar of the selected tab.
+4. The tab body.
+5. The status line.
 
 ```
-+-- I/O Ports ---------------------------------------------+
-| [Overview] [History]                                     |
-+----------------------------------------------------------+
-| Sticky header:                                           |
-|   Filter:[___] [Clear]   (visible/total)                 |
-|   [v] Track | [Reset Activity] | Capacity:[10000v]       |
-|   [v] Auto-follow | [Latest] | [Clear history]           |
-+----------------------------------------------------------+
-| Section: GDG                                  [v]        |
-|   Addr   | Name             | Hex | Bin    | R/W | Rec | Activ |
-|   0xCC   | GDG - WF (W)     | ??  | --     | W   |  v  |   0/s |
-|   0xCD   | GDG - RF (W)     | ??  | --     | W   |  v  |   0/s |
-|   0xCE   | GDG - DMD (W)    | 0E  | 000... | W   |  v  |   2/s |
-|   0xCE   | GDG - Status (R) | 80  | 100... | R   |  v  |   1/s |
-|   ...                                                    |
-| Section: 8255 PPI                              [v]       |
-|   ...                                                    |
-+----------------------------------------------------------+
++-- I/O Ports ----------------------------------------------------------------+
+| View                                                                        |
+| [Overview] [History]                                                        |
+| [Filter by name, address or direction  99 / 99] [Track]    [Reset Activity] |
++----------------+------------------------------------------------------------+
+| DEVICE         | ADDRESS  | NAME             | VALUE | BITS     | R/W | ACTIVITY | REC |
+| All         99 | GDG video  12                                              |
+| GDG video   12 | > 0xCC   | GDG - WF (W)     | 0x01  | 00000001 | W   |    0/s | [x] |
+| 8255 PPI     4 | > 0xCD   | GDG - RF (W)     | 0x01  | 00000001 | W   |    0/s | [x] |
+| 8253 CTC     4 | > 0xCE   | GDG - DMD (W)    | 0x08  | 00001000 | W   |    0/s | [x] |
+| FDC (stand.) 8 | > 0xCE   | GDG - Status (R) | 0x21  | 00100001 | R   |   50/s | [x] |
+| ...            | ...                                                        |
++----------------+------------------------------------------------------------+
+| Tracking                                History: 282 events, capacity 10000 |
++-----------------------------------------------------------------------------+
 ```
 
-The sticky header follows the Variables panel pattern: no `(?)` markers,
-tooltips on hover. Buttons are inline (fewer clicks compared to a modal
-dialog).
+### View menu
 
-The Hex column shows the current value of the port. If the port has no
-readable mirror and has not yet captured any IORQ event, `??` is shown
-with the tooltip "No data captured". If the value comes from the cache
-and is older than 500 frames (~10 s at 50 Hz), it is shown dimmed
-(TextDisabled) with the tooltip "Last cached value N frames ago".
+| Item | What it does |
+|------|--------------|
+| **History Capacity** | Submenu **1000**, **5000**, **10000**, **25000**, **50000**; the current capacity is checked - see [History ring buffer](#history-ring-buffer) |
+| **Heat Thresholds...** | Opens the **Heat Thresholds** dialog with the activity coloring thresholds - see [Activity tracking](#activity-tracking) |
+| **Reset Activity** | Clears the activity counters of all ports (the same button is in the Overview tab toolbar) |
+
+### Overview tab toolbar
+
+From the left:
+
+- The **filter field** with a magnifier icon and the placeholder text
+  "Filter by name, address or direction". Inside the field on the right
+  are the count "shown / total" and a cross that clears the text. The
+  filter is a case-insensitive substring; it is searched in the port
+  name, in the address (hex, four and two digits) and in the direction
+  (R, W, R/W).
+- The **Track** toggle button - turns tracking (the activity counters
+  and recording into the history) on and off. When on, it has an accent
+  line at the bottom. The same button is in the History tab toolbar.
+- On the right **Reset Activity** - clears the activity counters of all
+  ports.
+
+### Device list
+
+On the left of the tab body is the **Device** list: the **All** row
+and below it the devices in this order: GDG video, 8255 PPI, 8253 CTC,
+FDC (standard), FDC1 (secondary), Memory banking, Memory expansion
+(MemExt), PSG sound, PSG (stereo SN76489 x2), Joystick, Z80 PIO, MZ-700
+mem-mapped IO ("Mem-mapped IO" on MZ-700), CMT loader hack, Unicard
+(SD/FAT storage), Ramdisk (Pezik / Std), IDE8 (8-bit ATA), QDISK (Z80
+SIO), Expansion devices.
+
+- The list contains only the devices that have at least one port on
+  the given machine.
+- Each row has on the right the number of its ports that passed the
+  filter.
+- While the filter holds a text, the list shows only the devices with
+  at least one port that matches the filter. The selected device stays
+  in the list even when none of its ports match (with the count 0).
+- A click selects the device and the table on the right shows only its
+  ports. **All** shows the ports of all devices; the ports are then
+  separated by rows with the device name and the number of its ports.
+- The selection lasts until the program exits (it is not saved to the
+  configuration). When the selected device disappears from the machine
+  (for example when a controller is disconnected), **All** is selected.
+
+### Port table
+
+Columns: **Address**, **Name**, **Value**, **Bits**, **R/W**,
+**Activity**, **Rec**. The header stays at the top while scrolling.
+
+| Column | Meaning |
+|--------|---------|
+| Address | `0xCE`; four digits for the 0xCF<RR> family and for MMIO (`0xCF06`, `0xE008`). A port with a bit breakdown has an arrow before the address; a click on the cell expands and collapses the breakdown. A right click opens the context menu |
+| Name | Port name from the catalog |
+| Value | Current value of the port (`0x08`) |
+| Bits | The value bit by bit: eight cells, bit 7 on the left, a cell holding a one is filled |
+| R/W | Direction: `R`, `W` or `R/W` |
+| Activity | Number of accesses per second (`N/s`); `--` while tracking is off |
+| Rec | Checkbox for recording accesses to the port into the history |
+
+**Value column:** If the port has no readable mirror and has not yet
+captured any IORQ event, `??` is shown with the tooltip "No data
+captured" and the Bits column shows `--------`. If the value comes from
+the cache, it has the tooltip "Last cached value N frames ago"; when it
+is older than 500 frames (~10 s at 50 Hz), it is shown dimmed.
+
+**Change highlight:** When the value of a port changes, Value and the
+cells of the changed bits are amber for half a second. Only a change of
+a value that had not changed for at least half a second before is
+highlighted; after the window is opened the half second counts from
+that moment.
+
+**Row coloring by activity:** A port with activity from the "Green
+text from" threshold up has green row text, from the "Red background
+from" threshold up also a red background - see
+[Activity tracking](#activity-tracking).
+
+**Context menu of the Address cell** (right click):
+
+- **Add IORQ R BP**, **Add IORQ W BP** - for MMIO entries **Add MEM R
+  BP**, **Add MEM W BP**.
+- **Reset activity counter** - clears the activity counter of this
+  port.
+- **Show in History tab** - switches to the History tab and sets its
+  filter to the port (overwrites the current filter): `port:XX`, for
+  the 0xCF<RR> family `port16:XXXX` with the bus address, for MMIO
+  `addr:XXXX`.
+- **Show in Memory Map** - only for the memory mapping ports, see
+  [Cross-window navigation](#cross-window-navigation).
+
+**Bit breakdown:** An expanded port has rows below it in two columns:
+on the left the bit tag in a monospace font (`bit 3 [1]`, for a
+multi-bit field `bits 1..0 [10] = 2 (0x2)`), on the right the meaning
+(name and description from the catalog; a bit without a name is listed
+by its description only). A port with a value decoder has an additional
+`decoded` row with the value described in words; a port that has only a
+value decoder shows just this row. The tag of a field whose bits have
+just changed is amber.
 
 **Rec column:** A per-port checkbox in Overview serves as a selective
 recording mask - unchecking suppresses writing IORQ on that port to the
 History ring buffer. The mask has a range of 256 (IORQ low byte). The
 default is to record everything. Usage: log only the events being
 watched (one specific port, the rest off) without a flood from
-high-frequency ports (keyboard, status polling).
+high-frequency ports (keyboard, status polling). For MMIO entries the
+checkbox is disabled - MMIO events are always recorded.
+
+**Filter without a match:** When the filter hides all ports, the table
+shows "No ports match the filter." (with a device selected "No ports of
+this device match the filter.") and a **Clear Filter** button that
+clears the filter.
+
+### Status line
+
+On the left the tracking state: "Tracking" (green) or "Not tracking"
+(amber); on the History tab, when the filter has an error, "Filter
+error: ..." (red) instead. On the right "History: N events, capacity
+M".
 
 ## Naming convention
 
@@ -149,7 +259,7 @@ The panel combines three information sources:
    - **Last-write cache pattern** (write-only sequencer registers): for
      the PPI/CTC/PIO Control Word a non-destructive read from the chip
      is impossible, but the debugger holds a cache that captures the
-     last CPU write. The Hex column in Overview thus shows the current
+     last CPU write. The Value column in Overview thus shows the current
      contents of the Control Word for these registers as well.
 
 3. **Dynamic activity / history** (runtime, gated):
@@ -185,7 +295,7 @@ Sub-registers (all W-only):
 | 0xCF07 | 07 | CKSW (Superimpose enable, bit 7) |
 
 **UI display:**
-- The "Addr" column shows the MZ notation `0xCF01`..`0xCF07`.
+- The "Address" column shows the MZ notation `0xCF01`..`0xCF07`.
 - The tooltip describes the bus address `0xRRCF`.
 - A read mirror is available for SOF0/SOF1, SW, SSA, SEA and BCOL. There
   is no mirror for CKSW; the current state of the CKSW signal can be
@@ -232,8 +342,9 @@ banking"** (ports 0xE0-0xE6 = Sharp banking via GDG dispatch) and
 ## Cross-window navigation
 
 The banking entries 0xE0-0xE6 + MemExt 0xE7 have an item **"Show in
-Memory Map"** in the Overview row right-click menu, which opens and
-focuses the Memory Map debug window.
+Memory Map"** in the context menu of the Address cell (right click in
+the Overview table), which opens and focuses the Memory Map debug
+window.
 
 The reason: a per-port MemExt 0xE7 mirror in Overview does not make
 sense (16-byte multi-page state); the Memory Map window already fully
@@ -243,6 +354,12 @@ the right UX solution for the Sharp banking ports as well.
 See [memory-map.md](memory-map.md) for details of the Memory Map
 window.
 
+In the opposite direction, the Bus Map window (**Show in I/O Ports**)
+and the Events window (**Show port in Overview**) open the I/O Ports
+window at a specific port: the window is brought to the front, switches
+to the Overview tab, selects the device of the port in the Device list
+and scrolls the table to its row.
+
 ## Activity tracking
 
 Per port (full 16-bit IORQ address) sliding window:
@@ -251,20 +368,30 @@ Per port (full 16-bit IORQ address) sliding window:
   50 Hz).
 - **Window size:** last 50 buckets ~ 1 s.
 - **Advance:** bucket shift happens at the end of each frame.
-- **Reset:** "Reset Activity" in the sticky header (all ports) or
-  per-port via the right-click context menu.
+- **Reset:** **Reset Activity** in the Overview tab toolbar or in the
+  **View** menu (all ports), or per-port with the **Reset activity
+  counter** item in the context menu of the Address cell.
 
-The "Activity" UI column shows `<N> hits/s` plus row coloring per heat
-map thresholds. Two thresholds are configurable via cfg keys in the
-`[IO_PORTS_PANEL]` section:
+Tracking is turned on and off with the **Track** toggle button in the
+toolbar of both tabs; the status line shows "Tracking" or "Not
+tracking".
+
+The **Activity** UI column shows `N/s` (`--` while tracking is off)
+plus row coloring per heat map thresholds: from the first threshold up
+the port row has green text, from the second one also a red background.
+While tracking is off, the rows are not colored. Two thresholds are configurable via cfg keys in the `[IO_PORTS_PANEL]`
+section:
 
 | Cfg key | Default | Meaning |
 |---------|---------|---------|
 | `heat_text_active` | 1 | hits/s threshold for green text on an active row (= "the port is not dead") |
 | `heat_bg_hot` | 10000 | hits/s threshold for a red bg tint on a bottleneck row (= "hot port, take a look") |
 
-UI: inline **Heat...** popup in the toolbar (2x `InputInt` + Reset to
-defaults), clamped to the allowed cfg value range.
+UI: the **Heat Thresholds** dialog (menu **View > Heat Thresholds...**)
+with the line "Heat coloring thresholds (hits/s):", the fields **Green
+text from** (1 to 1000000) and **Red background from** (1 to 10000000)
+and the buttons **Reset to defaults** and **Close**. The values apply
+immediately; both Enter and Esc close the dialog.
 
 **Counters per direction:** Activity is split into IN counter and OUT
 counter. For a port like 0xF0 (W = GDG Palette, R = JOY0) the Overview
@@ -282,9 +409,14 @@ Each IORQ + MMIO event record contains: frame, scanline, pixel column,
 CPU cycle, PC, port (or MMIO address), value, flags (READ / MEMORY).
 Record size is 20 bytes.
 
-**Capacity:** default 10000 events (~200 KB). The sticky header
-`Capacity:` dropdown offers values 1000 / 5000 / 10000 / 25000 / 50000.
-A change reallocates the buffer and resets history.
+**Capacity:** default 10000 events (~200 KB). The menu **View > History
+Capacity** offers values 1000 / 5000 / 10000 / 25000 / 50000 (the
+current one is checked). A change reallocates the buffer and resets
+history; over a non-empty history the window asks first ("Change
+History Capacity?" / "Change the history capacity to N events? The M
+recorded events will be discarded.", buttons **Cancel** and
+**Change**). The number of recorded events and the capacity are shown
+on the right of the status line ("History: N events, capacity M").
 
 **Ring layout:**
 - `head` - next write index (modulo capacity).
@@ -299,49 +431,65 @@ A change reallocates the buffer and resets history.
 **Layout:**
 
 ```
-+-- I/O Ports (History tab) ------------------------------+
-| [Filter...] [Clear] (visible/total) | [Latest]         |
-| [Auto-follow] | [Clear history]                        |
-| Filter error: <msg>                       (red,         |
-|                                            only on parse|
-|                                            fail)        |
-+----------------------------------------------------------+
-| Frame | Scanline | px | CPU Cycle | PC | Type | Port | Addr | Value | Description |
-|-------|----------|----|-----------|----|------|------|------|-------|-------------|
-| 1234  |   128    | 42 | 4567890   | 0x4042 | OUT | 0xCE | -   | 0x02 | GDG DMD: 320x200x16 |
-| 1234  |   130    | 50 | 4567920   | 0x4055 | OUT | 0xCF06 | - | 0x05 | GDG BCOL = 5 |
-| 1235  |    50    | 30 | 4571200   | 0x40A0 | MR  | -    | 0xE001 | 0xC2 | MMIO PPI Port B read |
-+----------------------------------------------------------+
-| Selected event:                                          |
-|   Frame: 1235, Scanline: 50, PC: 0x40A0                  |
-|   Port: 0xCE (GDG - Status (R)), Type: IN, Value: 0x80   |
-+----------------------------------------------------------+
++-- I/O Ports (History tab) ---------------------------------------------------+
+| [Y port:CE pc:4042 (! for negate)  282 / 282  x] (?) [Track]  [Follow] [Clear] |
++------------------------------------------------------------------------------+
+| FRAME | LINE | PX | CPU CYCLE | PC     | TYPE   | PORT   | ADDRESS | VALUE | DESCRIPTION |
+| 1234  | 128  | 42 | 4567890   | 0x4042 | -> OUT | 0xCE   | -       | 0x02  | GDG DMD: 320x200x16 |
+| 1234  | 130  | 50 | 4567920   | 0x4055 | -> OUT | 0xCF06 | -       | 0x05  | GDG BCOL = 5 |
+| 1235  |  50  | 30 | 4571200   | 0x40A0 | <- MR  | -      | 0xE001  | 0xC2  | MMIO PPI Port B read |
++================================== splitter ==================================+
+| Frame      1235                     PC       [0x40A0]                        |
+| Line       50                       Type     MR                              |
+| Px         30                       Address  0xE001                          |
+| CPU Cycle  4571200                  Value    0xC2                            |
+| Description  MMIO PPI Port B read                                            |
++------------------------------------------------------------------------------+
+| Tracking                                 History: 282 events, capacity 10000 |
++------------------------------------------------------------------------------+
 ```
+
+**Toolbar** (from the left):
+
+- The **filter field** with a funnel icon and the placeholder text
+  `port:CE pc:4042 (! for negate)`. Inside the field on the right are
+  the count "shown / total" and a cross that clears the text. For the
+  syntax see [Filter syntax](#filter-syntax); on a syntax error the
+  field has a red frame - see [Parse error](#parse-error).
+- The **question mark icon** - a click opens the filter syntax help.
+- The **Track** toggle button - the same as in the Overview tab
+  toolbar.
+- On the right the **Follow** toggle and the **Clear** button - see
+  below.
 
 **Table columns:**
 
 | Column | Meaning |
 |--------|---------|
 | Frame | Emulation frame number at the moment of recording |
-| Scanline | Beam row 0..311 at the moment of recording |
-| px | Pixel column within the scanline |
+| Line | Beam row 0..311 at the moment of recording |
+| Px | Pixel column within the scanline |
 | CPU Cycle | Cumulative T-state CPU cycle |
-| PC | Instruction address (clickable - see below) |
-| Type | `IN` / `OUT` (IORQ) or `MR` / `MW` (MMIO) - 4-color row tinting |
+| PC | Instruction address |
+| Type | Direction arrow (read to the left, write to the right) and the text `IN` / `OUT` (IORQ) or `MR` / `MW` (MMIO) |
 | Port | IORQ MZ notation (`0xCE`, `0xCF06`); MMIO event = `-` |
-| Addr | MMIO addr (`0xE001`); IORQ event = `-` |
+| Address | MMIO addr (`0xE001`); IORQ event = `-` |
 | Value | `0x%02X` |
 | Description | Smart per-port decode + fallback to catalog name |
 
-**Row colors (4-color tinting):**
+The header stays at the top while scrolling. The column widths are
+saved.
 
-- IN  = light green text  - IORQ read
-- OUT = light orange text - IORQ write
-- MR  = light cyan text   - MMIO read
-- MW  = light yellow text - MMIO write
+**Row colors:**
+
+- IN  = green text - IORQ read
+- OUT = amber text - IORQ write
+- MR  = blue text  - MMIO read
+- MW  = red text   - MMIO write
 
 Applied to the whole row (all 10 columns). The color is determined by
-the combination of flags (READ, MEMORY).
+the combination of flags (READ, MEMORY). The type is also carried by
+the text and the arrow in the Type column, the color is only an aid.
 
 **Description column:**
 
@@ -364,13 +512,53 @@ MMIO examples:
 - MW 0xE008 0x0E -> "MMIO CTC0 GATE0 = 0 (audio gate)"
 - MR 0xE004 -> "MMIO CTC counter 0 (audio)"
 
-Table headers are hardcoded in English (= consistency with the other
-debugger panels).
+**Row selection and the detail panel:**
 
-**Clickable PC in the Selected Event panel:**
+Clicking a row in the table:
 
-The `PC: 0xXXXX` in the first row of the detail panel is rendered as a
-button. Actions:
+1. Marks the row visually.
+2. Shows the event detail in the panel below the table.
+3. Turns **Follow** off (= the user wants to inspect, the selected row
+   does not scroll away).
+
+The selection sticks to the event, not to the position in the history:
+once the history is full, the highlight and the detail stay on the same
+event and the selection is gone only when the event drops out of the
+history.
+
+The detail panel shows **Frame**, **Line**, **Px** and **CPU Cycle** on
+the left, **PC** (a button), **Type**, **Port** (**Address** for an
+MMIO event) and **Value** on the right, and **Description** below.
+
+Detail panel for an IORQ event:
+
+```
+Frame      130135                     PC     [0x2BCF]
+Line       106                        Type   IN
+Px         42                         Port   0xCE
+CPU Cycle  4567890                    Value  0x70
+Description  GDG Status (VBLN/HBLN/VSY/HSY)
+```
+
+Detail panel for an MMIO event:
+
+```
+Frame      130135                     PC       [0x2BCF]
+Line       106                        Type     MR
+Px         42                         Address  0xE001
+CPU Cycle  4567890                    Value    0xC2
+Description  MMIO PPI Port B read
+```
+
+Port name lookup uses multi-entry handling (= correctly distinguishes
+0xCE IN "Status" from 0xCE OUT "DMD").
+
+Without a selection the panel shows "No event selected" / "Click a row
+to see details".
+
+**Clickable PC in the detail panel:**
+
+The **PC** value in the detail panel is rendered as a button. Actions:
 
 - **LMB click** -> focus into Disassembly #1 (primary), see
   [disassembly.md](disassembly.md). Opens the debug window if closed +
@@ -386,53 +574,40 @@ button. Actions:
 Hover tooltip: "Focus to primary disassembly. Right-click for additional
 actions."
 
-**Click row = highlight + detail panel:**
+**Detail panel - splitter:**
 
-Clicking a row in the table:
-
-1. Marks the row visually.
-2. Shows the detail panel below the table.
-3. Pauses auto-follow (= the user wants to inspect, no jump to a new
-   event).
-
-Detail panel for an IORQ event:
-
-```
-Frame: 130135  Scanline: 106  px: 42  Cycle: 4567890  PC: 0x2BCF
-Port: 0xCE  Type: IN  Value: 0x70
-Description: GDG Status (VBLN/HBLN/VSY/HSY)
-```
-
-Detail panel for an MMIO event:
-
-```
-Frame: 130135  Scanline: 106  px: 42  Cycle: 4567890  PC: 0x2BCF
-Addr: 0xE001  Type: MR  Value: 0xC2
-Description: MMIO PPI Port B read
-```
-
-Port name lookup uses multi-entry handling (= correctly distinguishes
-0xCE IN "Status" from 0xCE OUT "DMD").
-
-**Selected event panel - splitter:**
-
-Between the table and the Selected event panel there is a horizontal
-splitter. The user can drag the splitter vertically for arbitrary
-resize 60..400 px. The height is persisted in the cfg key
+Between the table and the detail panel there is a horizontal splitter.
+Dragging it vertically changes the panel height in the range 60..400
+(default 160). The height is persisted in the cfg key
 `detail_panel_height`.
 
-**Auto-follow:**
+**Follow:**
 
 - Default ON.
-- Checkbox + button `[Latest]` are in the History tab sticky header.
-- With auto-follow on, the table scrolls to the last row.
-- Detection of user scroll up: if the scroll position is more than 32
-  px above the bottom, it is automatically disabled and auto-scroll is
-  not invoked (= user action is respected).
-- The `[Latest]` button re-enables + immediate scroll down
-  (unconditionally, even if the user was above).
+- The **Follow** toggle is on the right of the History tab toolbar.
+- When on, it keeps the table at the newest row.
+- Scrolling up (mouse wheel, scrollbar) turns it off (= user action is
+  respected). Selecting a row (a click with the left or the right
+  button) turns it off as well.
+- A click on **Follow** turns it on and the table jumps to the end.
 
-**Clear history:** the sticky-header button discards all events.
+**Clear:** the button on the right of the toolbar discards all events.
+The window asks first ("Clear I/O History?" / "Discard all N recorded
+I/O events?", buttons **Cancel** and **Clear**). With an empty history
+the button is disabled.
+
+**Row context menu:** a right click anywhere on a row selects the row
+and opens the menu - see
+[UI quick-actions](#ui-quick-actions-right-click-row).
+
+**Empty states of the table:**
+
+| Situation | What the table shows |
+|-----------|----------------------|
+| Tracking off and no events | "Tracking is off" / "Port accesses are recorded only while Track is on." and a **Start Tracking** button that turns tracking on |
+| Tracking on and no events | "No I/O events yet" / "Port accesses appear here as the emulated machine runs. A paused emulation records nothing." |
+| Filter without a match | "No rows match the filter." and a **Clear Filter** button |
+| Invalid filter expression | "The filter expression is not valid.", the error text and a **Clear Filter** button |
 
 ## Filter syntax
 
@@ -565,48 +740,57 @@ Rules:
 
 ### UI quick-actions (right-click row)
 
-Right-clicking a row in the History table opens a context menu with
-four sets of actions that manipulate the current filter string:
+Right-clicking anywhere on a row in the History table selects the row
+and opens a context menu with four submenus that manipulate the current
+filter string. The submenu items are tokens derived from the event of
+the row, each also with a negation (`port:CE` and `!port:CE`):
 
-- **`Set: ...`** - overwrites the filter (= replaces the whole input
-  contents).
-- **`Add AND: ...`** - appends a token with a space before (= implicit
-  AND).
-- **`Add OR: ...`** - appends with ` | ` before (= OR with the entire
-  existing filter). Beware of operator precedence: `&` has higher
-  priority than `|`, so `port:CE | port:CF` + `Add AND: pc:42` ->
-  `port:CE | port:CF pc:42` = `port:CE OR (port:CF AND pc:42)` (= CE
-  passes without pc:42). For correct "narrow the whole OR chain with an
-  AND" use the variant **`Add AND group:`** below.
-- **`Add AND group: ...`** - wraps the entire current filter in
-  parentheses and appends the token via `&`: `(current) & token`. For
-  an empty filter it degrades to a bare token.
-- **`Add OR group: ...`** - analogously `(current) | token`.
+- **Set Filter** - overwrites the filter (= replaces the whole input
+  contents) with the chosen token. IORQ event: `port:XX`,
+  `port16:XXXX`, `pc:XXXX`, `in` or `out`, `value:XX`, `cycle:N` and
+  their negations (12 items). MMIO event: `addr:XXXX` instead of
+  `port:` and `port16:`, `mr` or `mw` (10 items).
+- **Add AND** - appends a token with a space before (= implicit AND).
+  IORQ event: `port:`, `port16:`, `pc:`, `cycle:` and negations
+  (8 items); MMIO event: `addr:`, `pc:`, `cycle:` and negations
+  (6 items).
+- **Add OR** - appends with ` | ` before (= OR with the entire
+  existing filter); the same tokens as **Add AND**. Beware of operator
+  precedence: `&` has higher priority than `|`, so `port:CE | port:CF`
+  + **Add AND** > `pc:42` -> `port:CE | port:CF pc:42` = `port:CE OR
+  (port:CF AND pc:42)` (= CE passes without pc:42). For correct "narrow
+  the whole OR chain with an AND" use the **Add Group** submenu below.
+- **Add Group** - wraps the entire current filter in parentheses and
+  appends the token: the "AND ..." items via `&` (`(current) & token`),
+  the "OR ..." items via `|` (`(current) | token`). For an empty filter
+  it degrades to a bare token. It offers `port:` (`addr:` for an MMIO
+  event) and `pc:`, each also with a negation (8 items); every item has
+  a tooltip with a description.
 
-Each set offers about 6-12 variants (port low byte, port16 full, pc,
-cycle, value, addr, type R/W, negate variants). The `Add ... group:`
-set is smaller (= port/addr/pc + their negations), because its typical
-use case is a rough narrowing over an existing chain, not a
-fine-grained tweak.
+The **Add Group** submenu is smaller, because its typical use case is
+a rough narrowing over an existing chain, not a fine-grained tweak.
 
-Below the filter quick-actions block there is a separate section with
-the action:
+For an MMIO event the `port:` and `port16:` tokens are not offered in
+any submenu.
 
-- **`Show port in Overview`** - switches the active tab from History to
-  Overview and sets the Overview filter input so that it matches the
-  port of the current event. Filter value logic:
-  - **MMIO event** (Type = MR/MW, address 0xE000-0xE008): filter =
-    full 4-digit hex address (e.g. `E001`). The Overview substring
-    match on the MMIO entry is unique.
-  - **IORQ event** (Type = IN/OUT): filter = 2-digit hex of the port
-    low byte (e.g. `D8`). Overview shows all ports with that low byte,
-    including any 0xCF family.
+Below the submenus there is a separate item:
 
-The action is the symmetric counterpart to the `Show in History tab`
-item in the Overview row context menu (= the opposite direction of
-cross-tab navigation). Like the "Show in History tab" action it
-**overwrites** the current Overview filter (= any previous filter is
-lost).
+- **Show Port in Overview** - switches the active tab from History to
+  Overview, selects the device of the port of the current event in the
+  Device list and scrolls the table to its row; the row is briefly
+  highlighted. The Overview tab filter stays as it was; it is cleared
+  only when it would hide the port.
+
+The action is the counterpart to the **Show in History tab** item in
+the context menu of the Address cell in Overview (= the opposite
+direction of cross-tab navigation). "Show in History tab", on the other
+hand, **overwrites** the current History filter (= any previous filter
+is lost).
+
+The menu belongs to the event, not to the row: it stays open even when
+the row scrolls away in the meantime. When the event drops out of the
+history, the menu shows "The event is no longer in the history."
+instead of the items.
 
 ### Limits
 
@@ -619,14 +803,16 @@ lost).
 
 ### Parse error
 
-If the parser fails, the History tab shows a **red text** below the
-sticky header with the error message, e.g.:
+If the parser fails, the filter field gets a **red frame** and the
+status line shows the error message in red, e.g.:
 
 ```
 Filter error: Invalid port hex value (8-bit)
 ```
 
-No events are hidden (= safe behavior while typing).
+While the expression is invalid, the table shows no events: instead of
+rows there is the text "The filter expression is not valid.", the error
+text below it and a **Clear Filter** button that clears the filter.
 
 Possible parse errors:
 
@@ -686,16 +872,17 @@ History table shows `MR` (memory read) or `MW` (memory write).
 | 0xE007 | MZ-700 mmio - CTC Control (W)     | W         |
 | 0xE008 | MZ-700 mmio - GDG DMD/Status (R/W)| R/W       |
 
-In the Overview tab the 9 entries 0xE000-0xE008 are grouped into the
-collapsible group "MZ-700 mem-mapped IO".
+In the Overview tab the 9 entries 0xE000-0xE008 form the device "MZ-700
+mem-mapped IO" in the Device list ("Mem-mapped IO" on MZ-700).
 
 **Filter syntax** for MMIO see [Filter syntax](#filter-syntax) -
 relevant tokens: `addr:`, `mr`, `mw`, `!addr:`, `!mr`, `!mw` and the
 unified `in` / `out`.
 
-**Quick Add MEM BP:** The right-click menu on an MMIO entry in Overview
-offers **Add MEM R BP** and **Add MEM W BP**, which open the
-breakpoint Edit panel with a pre-filled `addr` field (= analog to Add
+**Quick Add MEM BP:** The context menu of the Address cell of an MMIO
+entry in Overview offers **Add MEM R BP** and **Add MEM W BP**, which
+open the
+breakpoint editor (`New Breakpoint`) with a pre-filled `addr` field (= analog to Add
 IORQ R/W BP for IORQ entries). See
 [breakpoints/types.md](breakpoints/types.md).
 
@@ -706,27 +893,18 @@ Section `[IO_PORTS_PANEL]` in the emulator INI file (default
 
 | Key | Type | Default | Meaning |
 |-----|------|---------|---------|
-| `collapse_gdg` | BOOL | 0 | Overview - GDG section collapsed |
-| `collapse_ppi8255` | BOOL | 0 | Overview - 8255 PPI section collapsed |
-| `collapse_ctc8253` | BOOL | 0 | Overview - 8253 CTC section collapsed |
-| `collapse_fdc` | BOOL | 0 | Overview - FDC section collapsed |
-| `collapse_memory` | BOOL | 0 | Overview - Memory bank section collapsed |
-| `collapse_psg` | BOOL | 0 | Overview - PSG section collapsed |
-| `collapse_joystick` | BOOL | 0 | Overview - Joystick section collapsed |
-| `collapse_pioz80` | BOOL | 0 | Overview - Z80 PIO section collapsed |
-| `collapse_mz700_mmio` | BOOL | 0 | Overview - MZ-700 mem-mapped IO section collapsed |
-| `collapse_cmthack` | BOOL | 0 | Overview - CMT loader hack section collapsed |
-| `collapse_unicard` | BOOL | 0 | Overview - Unicard section collapsed |
-| `collapse_ramdisk` | BOOL | 0 | Overview - Ramdisk (Pezik / Std) section collapsed |
-| `collapse_ide8` | BOOL | 0 | Overview - IDE8 section collapsed |
-| `collapse_qdisk` | BOOL | 0 | Overview - QDISK (Z80 SIO) section collapsed |
 | `history_capacity` | UNSIGNED | 10000 | Ring size (1000-50000) |
-| `history_auto_follow` | BOOL | 1 | Default auto-follow ON in the History tab |
+| `history_auto_follow` | BOOL | 1 | The Follow toggle in the History tab (default ON) |
 | `tracking_active` | BOOL | 1 | IORQ + MMIO tracking (default ON; gated on the open window) |
-| `detail_panel_height` | UNSIGNED | 160 | Selected event panel height in px (60-400) |
+| `detail_panel_height` | UNSIGNED | 160 | Event detail panel height in logical px (60-400); multiplied by the UI scale |
 | `heat_text_active` | UNSIGNED | 1 | hits/s threshold for green text on an active row (range 1..1000000) |
 | `heat_bg_hot` | UNSIGNED | 10000 | hits/s threshold for a red bg tint on a hot row (range 1..10000000) |
 | `record_mask` | TEXT | (all 1s) | Per-port selective recording mask, 64-hex string = 256 bool flags; changed from the UI via the "Rec" column in Overview |
+
+The `collapse_<section>` keys (collapsed sections of the Overview
+table) are gone; collapsing sections was replaced by selecting a device
+in the Device list. The device selection is not saved to the
+configuration.
 
 **Tracking default ON:** the `tracking_active` key has default `1`.
 Tracking is **gated on the window being open** - the hot-path hook is
@@ -736,8 +914,8 @@ to the default (= zero overhead). The cfg preference remains preserved
 for the next opening.
 
 If the user wants to **permanently disable tracking** (= no hot-path
-hook even with the window open), they uncheck the "Track" checkbox in
-the sticky header and the setting is saved to the INI
+hook even with the window open), they turn off the **Track** toggle in
+the toolbar and the setting is saved to the INI
 (`tracking_active = 0`) on emulator exit.
 
 **Note on cfgmodule UNSIGNED:** The parser always parses values as hex
@@ -763,12 +941,13 @@ software:
 
 **Workflow recommendation:**
 
-1. Check `Track` in the sticky header (= enable recording).
+1. Turn on **Track** in the toolbar (= enable recording).
 2. Run the emulator in debugger active mode (= the debugger loop must
    be active, otherwise callbacks are not bound).
 3. Reproduce the scenario in the emulator (= load MZF, start a game).
 4. Switch to the History tab, apply the filter (see table above).
-5. Click a row for detail (Frame/PC/Port name/Type/Value).
+5. Click a row for detail (Frame, Line, Px, CPU Cycle, PC, Type, Port
+   or Address, Value, Description).
 6. For closer analysis of PC addresses jump into the disasm panel by
    clicking on PC in the detail panel (see
    [disassembly.md](disassembly.md)).
@@ -777,22 +956,25 @@ software:
 
 **Activity stays 0/s even while the emulator runs:**
 
-- Check the `Track` checkbox in the sticky header. The default is ON,
-  but if it was previously unchecked and saved to the cfg, it stays
-  OFF.
+- Check the **Track** toggle in the toolbar (the status line must show
+  "Tracking", not "Not tracking"). The default is ON, but if it was
+  previously turned off and saved to the cfg, it stays OFF.
 - Verify that the debugger is in active mode. If not, the hot-path hook
-  is never called. The Track checkbox edge triggers the callback swap
+  is never called. Toggling Track triggers the callback swap
   automatically.
 - Verify that the emulator is not paused (= no new IORQ).
 
 **The History tab is empty:**
 
+- The empty tab itself says why: "Tracking is off" (with a **Start
+  Tracking** button), "No I/O events yet", or "No rows match the
+  filter." (with a **Clear Filter** button).
 - Same as "Activity 0/s" - verify Track ON + emulator running.
 - If Track was just turned on, history starts filling from this point.
   The buffer is an in-memory ring, not persisted (= emulator restart =
   clear).
 
-**Some ports show `??` in the Hex column:**
+**Some ports show `??` in the Value column:**
 
 - This is not a bug. `??` = the port has no readable mirror in the
   emulator:
@@ -803,10 +985,11 @@ software:
 - The current state can often be read indirectly: the GDG status
   register 0xCE bit 2 reads the CKSW signal (= mirror for 0xCF07).
 
-**"Filter error: ..." red text on the filter:**
+**The filter field has a red frame and the status line says "Filter error: ...":**
 
 - The parser detected a syntax error (= bad hex literal, missing value,
-  invalid range). No events are hidden (= safe behavior).
+  invalid range). While the expression is invalid, the table shows no
+  events and offers a **Clear Filter** button.
 - See the [Filter syntax](#filter-syntax) table for supported tokens.
 
 **16-bit IORQ port not captured by the filter `port:CE`:**

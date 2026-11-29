@@ -533,8 +533,8 @@ void cmt_view_poll_replay_warning ( void );
  *
  * Jediné místo formátu: skládá ji výsledek zásahu otevření
  * (cmt_tape_actions.cpp) i testovací stavy (cmt_view_make_fixture()),
- * takže snímky ukazují skutečný text aplikace. Projekt nemá ngettext,
- * text je bez množného čísla.
+ * takže snímky ukazují skutečný text aplikace. Text je bez množného čísla:
+ * štítek s počtem za dvojtečkou platí pro každý počet.
  *
  * @param name Jméno souboru pásky; NULL nebo "" = "(new tape)".
  * @param blocks Počet bloků.
@@ -570,6 +570,22 @@ std::string cmt_view_opened_raw_message ( const char *name, int blocks );
 std::string cmt_view_imported_message ( const char *name, int blocks );
 
 /**
+ * @brief Souhrn importu více souborů: "Imported <n> files, blocks: <m>" (přeložený, s množným číslem).
+ *
+ * Jediné místo formátu souhrnu postupného importu (cmt_tape_actions.cpp).
+ * Tvar slova podle počtu souborů vybírá ngettext() podle Plural-Forms
+ * katalogu (například čeština 2 soubory / 5 souborů); anglický text pro
+ * jeden soubor ("Imported 1 file, ...") okno neukazuje, jeden soubor hlásí
+ * cmt_view_imported_message() se jménem souboru.
+ *
+ * @param files Počet importovaných souborů (záporný se bere jako 0 pro výběr tvaru).
+ * @param blocks Počet importovaných bloků všech souborů.
+ * @return Text zprávy.
+ * @pre UI vlákno.
+ */
+std::string cmt_view_imported_files_message ( int files, int blocks );
+
+/**
  * @brief Text jádra s čísly bloků a řádků od 1, jak je ukazuje okno.
  *
  * Texty jádra (anglicky, nepřekládají se) číslují bloky a řádky od 0
@@ -602,8 +618,10 @@ std::string cmt_view_core_text ( const char *core );
  * zná i strukturu zprávy ("Block 3 exported: <cesta>", "Tape saved: <cesta>
  * (Speed of block 2 ...)", "Can't import <cesta>: <důvod>"): převede se text
  * před cestou i za ní, cesta sama nikdy. Dlouhou cestu jádro zkrátí na
- * "...<konec cesty>" (chyba importu): pak se chrání nejdelší konec cesty
- * (aspoň 8 bajtů), který v textu je. Bez cesty (NULL, "") = cmt_view_core_text().
+ * "...<konec cesty>" (chyba importu) a celá cesta může být navíc v důvodu
+ * ("Can't import ...<konec>: Can't open file <cesta>"): chrání se proto vždy
+ * i nejdelší konec cesty (aspoň 8 bajtů), který v textu začíná mimo výskyt
+ * celé cesty (všechny jeho takové výskyty). Bez cesty (NULL, "") = cmt_view_core_text().
  *
  * @param core Text jádra (NULL = ""). @param path Cesta souboru ze zásahu (smí být NULL).
  * @return Text pro zobrazení.

@@ -21,6 +21,7 @@
 #include <glib.h>
 
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_show(): bubliny se zalamováním */
 
 // Lokalizace
 #include "i18n.h"
@@ -57,6 +58,7 @@ extern "C"
     void imgui_menu_cmt_bootdev_popup(void);
 #ifdef MZTEST_HEADLESS
     bool imgui_menu_cmt_test_item_rect(const char *name, float *x0, float *y0, float *x1, float *y1);
+    bool imgui_menu_cmt_test_item_selected(const char *name, bool *selected);
 #endif
 }
 
@@ -88,17 +90,18 @@ struct st_MENU_CMT_TEST_ITEM
     std::string name; /**< jméno prvku (stabilní ID bez ###) */
     ImVec2 min;       /**< levý horní roh */
     ImVec2 max;       /**< pravý dolní roh */
+    bool selected;    /**< přepínač byl zaškrtnutý (menu_cmt_test_record_sel()); jinak false */
 };
 /** @brief Prvky nabídky z posledního kreslení (testy hledají řádky podle jména). */
 static std::vector<st_MENU_CMT_TEST_ITEM> s_menu_cmt_test_items;
 #endif
 
 /**
- * @brief Zaznamená obdélník naposledy nakresleného prvku pro testy (v aplikaci nic).
- * @param name Jméno prvku (stabilní ID bez ###).
+ * @brief Zaznamená obdélník a zaškrtnutí naposledy nakresleného prvku pro testy (v aplikaci nic).
+ * @param name Jméno prvku (stabilní ID bez ###). @param selected Přepínač je zaškrtnutý.
  * @pre Uvnitř okna ImGui, hned za prvkem.
  */
-static void menu_cmt_test_record(const char *name)
+static void menu_cmt_test_record_sel(const char *name, bool selected)
 {
 #ifdef MZTEST_HEADLESS
     for (st_MENU_CMT_TEST_ITEM &it : s_menu_cmt_test_items)
@@ -107,13 +110,25 @@ static void menu_cmt_test_record(const char *name)
         {
             it.min = ImGui::GetItemRectMin();
             it.max = ImGui::GetItemRectMax();
+            it.selected = selected;
             return;
         };
     };
-    s_menu_cmt_test_items.push_back({name, ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
+    s_menu_cmt_test_items.push_back({name, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), selected});
 #else
     (void)name;
+    (void)selected;
 #endif
+}
+
+/**
+ * @brief Zaznamená obdélník naposledy nakresleného prvku pro testy (v aplikaci nic).
+ * @param name Jméno prvku (stabilní ID bez ###).
+ * @pre Uvnitř okna ImGui, hned za prvkem.
+ */
+static void menu_cmt_test_record(const char *name)
+{
+    menu_cmt_test_record_sel(name, false);
 }
 
 #ifdef MZTEST_HEADLESS
@@ -124,7 +139,8 @@ static void menu_cmt_test_record(const char *name)
  * MZF Start), `bootdev_cmt`, `bootdev_fd`, `bootdev_qd`, `bootdev_rd`,
  * `bootdev_custom` (řádky podnabídky), `direct_save` (položka Direct Save
  * v CMT Options), `echo` a `mzfsize_autofix` (položky Echo a Fix MZF Size
- * Automatically v CMT Options).
+ * Automatically v CMT Options), `dir_order_menu` (položka podnabídky
+ * Directory Order), `dir_order_name` a `dir_order_time` (řádky podnabídky).
  *
  * @param name Jméno prvku. @param[out] x0 @param[out] y0 Levý horní roh.
  * @param[out] x1 @param[out] y1 Pravý dolní roh.
@@ -140,6 +156,28 @@ bool imgui_menu_cmt_test_item_rect(const char *name, float *x0, float *y0, float
             *y0 = it.min.y;
             *x1 = it.max.x;
             *y1 = it.max.y;
+            return true;
+        };
+    };
+    return false;
+}
+
+/**
+ * @brief Zaškrtnutí přepínače nabídky CMT z posledního kreslení (jen testy).
+ *
+ * Zaškrtnutí nesou řádky `dir_order_name` a `dir_order_time` (podnabídka
+ * Directory Order); ostatní prvky false.
+ *
+ * @param name Jméno prvku. @param[out] selected Přepínač byl zaškrtnutý.
+ * @return true = prvek byl někdy nakreslen (hodnota z posledního kreslení).
+ */
+bool imgui_menu_cmt_test_item_selected(const char *name, bool *selected)
+{
+    for (const st_MENU_CMT_TEST_ITEM &it : s_menu_cmt_test_items)
+    {
+        if (it.name == name)
+        {
+            *selected = it.selected;
             return true;
         };
     };
@@ -163,6 +201,47 @@ static en_BOOTDEV_PARSE menu_cmt_bootdev_custom_parse(const char *text, uint16_t
     if (!c.custom) return BOOTDEV_PARSE_INVALID;
     if (value) *value = c.value;
     return BOOTDEV_PARSE_OK;
+}
+
+/**
+ * @brief Podnabídka Directory Order: pořadí souborů, které příkazová řádka --cmt <adresář> vezme z adresáře.
+ *
+ * Přepínače By Name a By Time zaškrtnuté podle g_cmt.dir_order; volba ho
+ * nastaví (cmt_dir_order_set()) a s INI se uloží jako [CMT] dir_order.
+ * Platí od příštího startu s --cmt <adresář>; --cmt-order ji pro jeden
+ * start přepíše. Stav stroje se nemění.
+ *
+ * @pre UI vlákno, uvnitř nabídky CMT Options.
+ */
+static void menu_cmt_dir_order_submenu(void)
+{
+    bool open = ImGui::BeginMenu(_L("Directory Order"));
+    menu_cmt_test_record("dir_order_menu");
+    if (!open)
+        return;
+    const bool by_time = (g_cmt.dir_order == CMT_DIR_ORDER_TIME);
+    if (MenuRadioItem(_L("By Name"), !by_time))
+    {
+        cmt_dir_order_set(CMT_DIR_ORDER_NAME);
+    };
+    menu_cmt_test_record_sel("dir_order_name", !by_time);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+    {
+        ui_tooltip_show(_("Files that --cmt <directory> takes from a directory go on the tape by name,\n"
+                          "numbers as numbers (game2 before game10). With --cmt-recursive the files\n"
+                          "of a directory come first, then its subdirectories by name."));
+    };
+    if (MenuRadioItem(_L("By Time"), by_time))
+    {
+        cmt_dir_order_set(CMT_DIR_ORDER_TIME);
+    };
+    menu_cmt_test_record_sel("dir_order_time", by_time);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+    {
+        ui_tooltip_show(_("Files that --cmt <directory> takes from a directory go on the tape\n"
+                          "by modification time, oldest first (with --cmt-recursive all files together)."));
+    };
+    ImGui::EndMenu();
 }
 
 /**
@@ -240,7 +319,7 @@ static void menu_cmt_bootdev_submenu(void)
     };
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     {
-        ImGui::SetTooltip("%s", _("The device code a program gets in register BC when an MZF file\n"
+        ui_tooltip_show(_("The device code a program gets in register BC when an MZF file\n"
                                   "is started directly (command line --run-mzf, MCP emu_media_run_mzf),\n"
                                   "as if it was loaded from that device.\n"
                                   "Some programs choose their default device by it."));
@@ -379,7 +458,7 @@ void imgui_menu_cmt(void)
         };
         if (hack_unsupported && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         {
-            ImGui::SetTooltip("%s", cmt_view_direct_unsupported_reason());
+            ui_tooltip_show(cmt_view_direct_unsupported_reason());
         };
 
         ImGui::Separator();
@@ -463,7 +542,7 @@ void imgui_menu_cmt(void)
             menu_cmt_test_record("echo");
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             {
-                ImGui::SetTooltip("%s", _("Plays the tape signal through the speaker while the tape\n"
+                ui_tooltip_show(_("Plays the tape signal through the speaker while the tape\n"
                                           "is playing or recording. Direct loading and saving have no signal."));
             };
 
@@ -483,7 +562,7 @@ void imgui_menu_cmt(void)
             menu_cmt_test_record("mzfsize_autofix");
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             {
-                ImGui::SetTooltip("%s", _("An MZF file longer than its header says is truncated\n"
+                ui_tooltip_show(_("An MZF file longer than its header says is truncated\n"
                                           "to the right size without asking."));
             };
 
@@ -504,16 +583,19 @@ void imgui_menu_cmt(void)
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             {
                 if (!CMTHACK_TEST_IS_INSTALLED)
-                    ImGui::SetTooltip("%s", _("Direct Save works only with Direct loading: turn on Use CMT Hack first."));
+                    ui_tooltip_show(_("Direct Save works only with Direct loading: turn on Use CMT Hack first."));
                 else if (!save_rom_ok)
-                    ImGui::SetTooltip("%s", _("The selected ROM does not support direct saving."));
+                    ui_tooltip_show(_("The selected ROM does not support direct saving."));
                 else
-                    ImGui::SetTooltip("%s", _("Without Record, a ROM SAVE stores the file at once as a new block at the end of the tape.\n"
+                    ui_tooltip_show(_("Without Record, a ROM SAVE stores the file at once as a new block at the end of the tape.\n"
                                               "With Record pressed, the signal is recorded as usual."));
             };
 
             /* kód zařízení v BC při přímém spuštění MZF (--run-mzf, MCP) */
             menu_cmt_bootdev_submenu();
+
+            /* pořadí souborů z adresáře pro --cmt <adresář> */
+            menu_cmt_dir_order_submenu();
 
             ImGui::EndMenu();
         };

@@ -1,9 +1,10 @@
-/*
- * mhmap_window_grid.cpp - Heatmap grid rendering.
+/**
+ * @file mhmap_window_grid.cpp
+ * @brief Mřížka okna Memory Heatmap: kresba buněk, bublina, výběr, statistika a jména regionů.
  *
- * Phase C - vykreslení gridu přes ImDrawList::AddRectFilled, RGB color mode,
- * hover tooltip, click select. Filter bar (color mode, log/linear, threshold,
- * zoom) přidá Phase D - tady jen čteme z g_mhmap_window s rozumnými defaulty.
+ * Mřížka se kreslí přes ImDrawList::AddRectFilled, jen buňky ve viditelné
+ * části rolovacího vnořeného okna (mhmap_grid_visible_range()). Volby
+ * (barevný kanál, měřítko, práh, zoom) čte z g_mhmap_window.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -23,6 +24,7 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 
 #include "mzarch/mzarch_config.h"
@@ -33,8 +35,13 @@
 #include <cstdint>
 #include <cstdio>
 
+#include <cstring>
+
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_fonts.h" /* UiTooltipScope: bublina se zalamováním */
 #include "i18n.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_tokens.h"
 
 #include "debugger/mhmap.h"
 
@@ -66,6 +73,105 @@ st_MHMAP_GRID_LAYOUT mhmap_grid_pick_layout ( unsigned size_cells )
     while ( (unsigned)( side * side ) < size_cells ) side *= 2;
     int height = (int)( ( size_cells + side - 1 ) / side );
     return { side, height };
+}
+
+
+/* ========================================================================= */
+/*  Jména regionů                                                            */
+/* ========================================================================= */
+
+
+/** @brief Lidské jméno regionu heatmapy k technickému jménu (st_MHMAP_EXPORT_REGION::name). */
+struct st_MHMAP_REGION_TITLE
+{
+    const char *name;  /**< technické jméno z tabulky mhmap_get_export_regions() */
+    const char *title; /**< anglické jméno pro UI (překládá se přes _() při použití) */
+};
+
+/**
+ * @brief Jména regionů pro UI (všechny architektury; jména se v tabulkách jádra neopakují s jiným významem).
+ *
+ * Význam regionů podle docs/en/debugger/memory-heatmap.md a komentářů
+ * v debugger/mhmap.h: "bus" je adresní prostor CPU 0000-FFFF, "vram" na
+ * MZ-800 fyzická VRAM 32 KB, "vram800-..." logické roviny podle režimu GDG.
+ */
+static const st_MHMAP_REGION_TITLE s_region_titles[ ] = {
+    { "bus",                    N_( "Bus" ) },
+    { "ram",                    N_( "RAM" ) },
+    { "rom",                    N_( "ROM" ) },
+    { "rom-lower",              N_( "ROM lower" ) },
+    { "rom-cg",                 N_( "CG-ROM" ) },
+    { "cgrom",                  N_( "CG-ROM" ) },
+    { "rom-upper",              N_( "ROM upper" ) },
+    { "vram",                   N_( "VRAM" ) },
+    { "vram700-cg",             N_( "MZ-700 CG-RAM" ) },
+    { "vram700",                N_( "MZ-700 VRAM" ) },
+    { "vram800-320x200_16-I",   N_( "320x200x16 plane I" ) },
+    { "vram800-320x200_16-II",  N_( "320x200x16 plane II" ) },
+    { "vram800-320x200_16-III", N_( "320x200x16 plane III" ) },
+    { "vram800-320x200_16-IV",  N_( "320x200x16 plane IV" ) },
+    { "vram800-320x200_4A-I",   N_( "320x200x4 A plane I" ) },
+    { "vram800-320x200_4A-II",  N_( "320x200x4 A plane II" ) },
+    { "vram800-320x200_4B-I",   N_( "320x200x4 B plane I" ) },
+    { "vram800-320x200_4B-II",  N_( "320x200x4 B plane II" ) },
+    { "vram800-640x200_4-I",    N_( "640x200x4 plane I" ) },
+    { "vram800-640x200_4-II",   N_( "640x200x4 plane II" ) },
+    { "vram800-640x200_2A",     N_( "640x200x2 A" ) },
+    { "vram800-640x200_2B",     N_( "640x200x2 B" ) },
+    { "pcg-1",                  N_( "PCG bank 1" ) },
+    { "pcg-2",                  N_( "PCG bank 2" ) },
+    { "pcg-3",                  N_( "PCG bank 3" ) },
+    { "iorq-8bit",              N_( "I/O ports" ) },
+    { "iorq-gdg",               N_( "GDG I/O" ) },
+    { "memext",                 N_( "Memext" ) },
+};
+
+
+const char *mhmap_grid_region_title ( const st_MHMAP_EXPORT_REGION *region )
+{
+    if ( !region ) return "";
+    for ( const st_MHMAP_REGION_TITLE &t : s_region_titles )
+    {
+        if ( strcmp ( t.name, region->name ) == 0 ) return _( t.title );
+    }
+    return region->label ? region->label : region->name;
+}
+
+
+int mhmap_grid_offset_digits ( const st_MHMAP_EXPORT_REGION *region )
+{
+    return ( region && region->size_cells > 0x10000u ) ? 5 : 4;
+}
+
+
+/**
+ * @brief Omezí celé číslo do rozsahu.
+ * @param v  Hodnota.
+ * @param lo Dolní mez.
+ * @param hi Horní mez (>= @p lo).
+ * @return @p v oříznuté do <lo, hi>.
+ */
+static inline int clamp_int ( int v, int lo, int hi )
+{
+    return ( v < lo ) ? lo : ( ( v > hi ) ? hi : v );
+}
+
+
+void mhmap_grid_visible_range ( st_MHMAP_GRID_LAYOUT layout, int zoom, ImVec2 origin, ImVec2 clip_min, ImVec2 clip_max,
+                                int *x0, int *x1, int *y0, int *y1 )
+{
+    if ( zoom < 1 ) zoom = 1;
+    const float z = (float)zoom;
+    /* první buňka, jejíž pravý (dolní) okraj leží za levým (horním) okrajem ořezu,
+     * a první buňka, jejíž levý (horní) okraj leží za pravým (dolním) okrajem */
+    int ax0 = (int)floorf ( ( clip_min.x - origin.x ) / z );
+    int ax1 = (int)ceilf  ( ( clip_max.x - origin.x ) / z );
+    int ay0 = (int)floorf ( ( clip_min.y - origin.y ) / z );
+    int ay1 = (int)ceilf  ( ( clip_max.y - origin.y ) / z );
+    *x0 = clamp_int ( ax0, 0, layout.width );
+    *x1 = clamp_int ( ax1, 0, layout.width );
+    *y0 = clamp_int ( ay0, 0, layout.height );
+    *y1 = clamp_int ( ay1, 0, layout.height );
 }
 
 
@@ -223,10 +329,18 @@ void mhmap_grid_render ( const st_MHMAP_EXPORT_REGION *region,
                         ImVec2 ( origin.x + total_w, origin.y + total_h ),
                         IM_COL32 ( 0, 0, 0, 255 ) );
 
+    /* Ořez na viditelnou část: kreslí se jen buňky, které protínají
+     * obdélník ořezu okna (rolovací vnořené okno). ImDrawList obdélníky
+     * mimo ořez sám nezahazuje, takže dřív se kreslily všechny buňky
+     * regionu (Memext 524 288 obdélníků za snímek). */
+    int vis_x0, vis_x1, vis_y0, vis_y1;
+    mhmap_grid_visible_range ( layout, zoom, origin, dl->GetClipRectMin ( ), dl->GetClipRectMax ( ),
+                               &vis_x0, &vis_x1, &vis_y0, &vis_y1 );
+
     /* Per-cell rect. Threshold-skryté cell zůstanou černé. */
-    for ( int y = 0; y < layout.height; y++ )
+    for ( int y = vis_y0; y < vis_y1; y++ )
     {
-        for ( int x = 0; x < layout.width; x++ )
+        for ( int x = vis_x0; x < vis_x1; x++ )
         {
             unsigned idx = (unsigned)( y * layout.width + x );
             if ( idx >= region->size_cells ) break;
@@ -290,15 +404,16 @@ void mhmap_grid_render ( const st_MHMAP_EXPORT_REGION *region,
             {
                 const st_MHMAP_CELL &c = cells[ idx ];
 
-                ImGui::BeginTooltip ( );
-                ImGui::Text ( "Region: %s",  region->name );
-                ImGui::Text ( "Offset: 0x%04X (%u)", idx, idx );
-                ImGui::Separator ( );
-                ImGui::Text ( "R = %u",      c.r );
-                ImGui::Text ( "W = %u",      c.w );
-                ImGui::Text ( "X = %u",      c.x );
-                ImGui::Text ( "S = %u",      c.s );
-                ImGui::EndTooltip ( );
+                /* písmo a zalamování se vyjmou před EndTooltip() (UiTooltipScope) */
+                if ( UiTooltipScope tip{} ) {
+                    ImGui::Text ( _( "Region: %s" ), mhmap_grid_region_title ( region ) );
+                    ImGui::Text ( _( "Offset: 0x%0*X (%u)" ), mhmap_grid_offset_digits ( region ), idx, idx );
+                    ImGui::Separator ( );
+                    ImGui::Text ( "R = %u",      c.r );
+                    ImGui::Text ( "W = %u",      c.w );
+                    ImGui::Text ( "X = %u",      c.x );
+                    ImGui::Text ( "S = %u",      c.s );
+                }
 
                 if ( ImGui::IsMouseClicked ( ImGuiMouseButton_Left ) )
                 {
@@ -308,8 +423,9 @@ void mhmap_grid_render ( const st_MHMAP_EXPORT_REGION *region,
         };
     };
 
-    /* Highlight selected cell - dvojitý rámeček bílý vnější + žlutý vnitřní,
-     * aby byl výrazně viditelný na libovolném podkladě (i na světle žlutém). */
+    /* Highlight selected cell - dvojitý rámeček, vnější bílý (UI_COL_KNOB)
+     * a vnitřní jantarový (UI_COL_AMBER), aby byl výrazně viditelný na
+     * libovolném podkladě (i na světle žlutém). */
     if ( g_mhmap_window.selected_cell_offset >= 0
          && g_mhmap_window.selected_cell_offset < (int)region->size_cells )
     {
@@ -322,17 +438,17 @@ void mhmap_grid_render ( const st_MHMAP_EXPORT_REGION *region,
         float py1 = py0 + (float)zoom;
 
         /* Vnější bílý rámeček (halo) - 3px tlustý, +/-3px přesah. */
-        dl->AddRect ( ImVec2 ( px0 - 3.0f, py0 - 3.0f ),
-                      ImVec2 ( px1 + 3.0f, py1 + 3.0f ),
-                      IM_COL32 ( 255, 255, 255, 255 ),
-                      0.0f, 0, 3.0f );
-        /* Vnitřní žlutý rámeček - 2px tlustý, +/-1px přesah. */
+        dl->AddRect ( ImVec2 ( px0 - ui_px(2.0f), py0 - ui_px(2.0f) ),
+                      ImVec2 ( px1 + ui_px(2.0f), py1 + ui_px(2.0f) ),
+                      ui_col ( UI_COL_KNOB ),
+                      0.0f, 0, ui_px(2.0f) );
+        /* Vnitřní jantarový rámeček - 2px tlustý, +/-1px přesah. */
         dl->AddRect ( ImVec2 ( px0 - 1.0f, py0 - 1.0f ),
                       ImVec2 ( px1 + 1.0f, py1 + 1.0f ),
-                      IM_COL32 ( 255, 220, 0, 255 ),
-                      0.0f, 0, 2.0f );
+                      ui_col ( UI_COL_AMBER ),
+                      0.0f, 0, ui_px(1.0f) );
     };
 }
 
 
-#endif /* MZ800EMU_CFG_DEBUGGER_ENABLED && (MZARCH == 800 || MZARCH == 1500) */
+#endif /* MZ800EMU_CFG_DEBUGGER_ENABLED && (MZARCH == 800 || MZARCH == 1500 || MZARCH == 700) */

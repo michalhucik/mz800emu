@@ -1,27 +1,24 @@
-/*
- * File:   mcp_activity_window.cpp
+/**
+ * @file   mcp_activity_window.cpp
+ * @brief  Okno MCP Activity: záznam akcí provedených přes MCP (viz mcp_activity_window.h).
  *
- * Implementace MCP Activity okna - viz mcp_activity_window.h pro
- * architekturu, threading model a scope V1.C.2.
+ * Rozhodnutí:
  *
- * Klíčová designová rozhodnutí:
+ *   1. Ring = std::deque<ActivityEntry>, nejvýš MCP_ACTIVITY_RING_MAX_ENTRIES
+ *      záznamů; při přetečení se zahazuje nejstarší.
  *
- *   1. Ring buffer = std::deque<ActivityEntry>. Drop-tail-old při
- *      přetečení MCP_ACTIVITY_RING_MAX_ENTRIES (pop_front + push_back).
- *      std::deque má amortizované O(1) na obou koncích a iteruje se
- *      lineárně pro render tabulky.
+ *   2. Okno kreslí vlastní kopii ringu (pohled). Kopie se obnovuje jen po
+ *      změně ringu a jen když není zapnutá pauza: Pause zmrazí zobrazení,
+ *      záznam do ringu i do souboru akcí běží dál.
  *
- *   2. Filtr = case-insensitive substring nad sloupcem Description.
- *      Filtruje se při renderu, ne při zápisu - počet pamětí stejný
- *      bez ohledu na uživatelský filter.
+ *   3. Filtr (text a původ) se vyhodnocuje při kreslení jedním průchodem
+ *      pohledu za snímek; tabulka kreslí jen viditelné řádky (clipper).
  *
- *   3. Owner badge = textový string "[AI]"/"[USR]"/"[TEST]"/"[SYS]".
- *      Emoji se zatím nepoužívají - defaultní ImGui font neobsahuje
- *      celou Unicode tabulku. Textová varianta je čitelná a stable.
+ *   4. Značka původu je jedno písmeno (owner_badge_render_cell()); soubor
+ *      akcí píše původ slovem (user, mcp, test, internal).
  *
- *   4. Pause stav je per-frame static lokální (= žádný persist).
- *      Auto-scroll také static. Při zavření a opětovném otevření okna
- *      se hodnoty udrží (= jsou static, ne member).
+ *   5. Stav okna (pauza, Follow, filtr, původy) se drží po dobu běhu
+ *      programu a do INI se neukládá.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -43,11 +40,21 @@
 
 #include "main.h"
 #include "libs/imgui/imgui.h"
+#include "libs/imgui/imgui_internal.h"
 #include "i18n.h"  /* lokalizace _() / _L() */
 #include "mcp_activity_window.h"
-#include "owner_badge.h"  /* V1.C.3 - sdílený badge renderer */
+#include "owner_badge.h"
 
-/* V1.E.6.A: dvojklik routing - includes pro 4 _focus_* API. */
+#include "ui-imgui/overlay/res/IconsLucide.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
+
+/* Skok na cílovou entitu záznamu do jejího okna. */
 #include "emulator/debugger/dbgapi_msg.h"  /* DBGAPI_ENTITY_KIND_* makra */
 #include "ui-imgui/debugger/breakpoints/bpt_window.h"   /* bpt_window_focus_id */
 #include "ui-imgui/debugger/watch/watch_window.h"       /* watch_window_focus_id */
@@ -55,134 +62,262 @@
 #include "ui-imgui/debugger/bookmarks/bm_window.h"      /* bm_window_focus_id */
 
 #ifdef MZ800EMU_CFG_MCP_TCP_ENABLED
-#include "emulator/mcp/mcp_config.h"  /* V1.D.2.C - action_log_path */
+#include "emulator/mcp/mcp_config.h"  /* action_log_path */
 #endif
 
 #include <deque>
 #include <string>
+#include <vector>
 #include <cstring>
 #include <cstdio>
-#include <cctype>
 #include <ctime>
 
 #include <glib.h>
-#include <glib/gstdio.h>  /* V1.D.2.C - g_fopen pro action_log_path */
+#include <glib/gstdio.h>  /* g_fopen pro action_log_path */
+
+/** @brief Výchozí šířka okna v logických px. */
+#define MCP_ACT_WIN_W 800.0f
+/** @brief Výchozí výška okna v logických px. */
+#define MCP_ACT_WIN_H 400.0f
+/** @brief Nejmenší šířka okna v logických px. */
+#define MCP_ACT_WIN_MIN_W 480.0f
+/** @brief Nejmenší výška okna v logických px. */
+#define MCP_ACT_WIN_MIN_H 240.0f
+/** @brief Šířka pole filtru v logických px. */
+#define MCP_ACT_FILTER_W 240.0f
+/** @brief Výchozí šířka sloupce Command v logických px. */
+#define MCP_ACT_COL_CMD_W 180.0f
+/** @brief Počet původů příkazu (štítků filtru). */
+#define MCP_ACT_ORIGINS 4
 
 /* ============================================================================
  * Interní data
  * ============================================================================ */
 
 /**
- * @brief Jeden záznam v ring bufferu.
+ * @brief Jeden záznam ringu.
  *
- * Description je vlastní kopie (std::string) - ring buffer si data drží
- * nezávisle na volajícím. cmd ukládáme jako enum hodnotu pro budoucí
- * routing (= klik na řádek otevře relevantní okno typu BP/Watch/Mem).
+ * `description` je vlastní kopie textu. `entity_kind` a `entity_id` nesou
+ * cíl akce pro tlačítko skoku (DBGAPI_ENTITY_KIND_NONE = řádek bez cíle);
+ * význam `entity_id` závisí na `entity_kind` (viz dbgapi_msg.h).
  *
- * V1.E.6.A: entity_kind + entity_id držíme z MSG_DATA pro dvojklikový
- * routing do cílového okna. entity_kind == DBGAPI_ENTITY_KIND_NONE
- * znamená "bez routing target" - dvojklik takový řádek nic neudělá.
- * Význam entity_id závisí na entity_kind (viz dbgapi_msg.h makra).
- *
- * Invariant: timestamp_us je monotonic-clock z g_get_monotonic_time(),
- * tj. delty mezi záznamy jsou smysluplné, absolutní hodnota není
- * wall-clock UTC.
+ * Invariant: `timestamp_us` je monotónní čas z g_get_monotonic_time()
+ * (smysl mají jen rozdíly); `time_text` je místní čas dne, kdy akce vznikla,
+ * ve tvaru HH:MM:SS.mmm.
  */
 struct ActivityEntry
 {
-    uint64_t timestamp_us;
-    en_DBGAPI_CMD_ORIGIN origin;
-    en_DBGAPI_CMD cmd;
-    std::string description;
-    uint8_t entity_kind;   /**< DBGAPI_ENTITY_KIND_* (0 = NONE). */
-    int32_t entity_id;     /**< ID nebo adresa cílové entity. */
-    bool rejected;         /**< Podmíněný zápis odmítnutý nesplněnou podmínkou (nic se nezměnilo). */
+    uint64_t timestamp_us;         /**< Monotónní čas vzniku akce [us]. */
+    en_DBGAPI_CMD_ORIGIN origin;   /**< Původ příkazu. */
+    en_DBGAPI_CMD cmd;             /**< Příkaz fronty dbgapi. */
+    std::string description;       /**< Popis akce z jádra (anglicky). */
+    uint8_t entity_kind;           /**< DBGAPI_ENTITY_KIND_* (0 = NONE). */
+    int32_t entity_id;             /**< ID nebo adresa cílové entity. */
+    bool rejected;                 /**< Podmíněný zápis odmítnutý nesplněnou podmínkou (nic se nezměnilo). */
+    char time_text[16];            /**< Místní čas dne "HH:MM:SS.mmm". */
 };
 
-/** @brief Ring buffer záznamů (drop-tail-old). */
+/** @brief Ring záznamů (při přetečení se zahazuje nejstarší). Chrání g_log_mutex. */
 static std::deque<ActivityEntry> g_log_ring;
 
+/** @brief Čítač změn ringu (zápis, vyprázdnění); podle něj okno pozná, že má obnovit pohled. Chrání g_log_mutex. */
+static uint64_t g_log_gen = 0;
+
+/** @brief Počet všech záznamů zapsaných od spuštění (i těch, které už z ringu vypadly). Chrání g_log_mutex. */
+static uint64_t g_log_total = 0;
+
 /**
- * @brief Mutex chránící g_log_ring.
+ * @brief Mutex chránící g_log_ring, g_log_gen a g_log_total.
  *
- * V1.C.2 oba callsity (log_action i render) běží v UI vlákně, mutex je
- * tedy defenzivní. Připraven na budoucí externí zápis (= harvest MCP
- * wrapper logu z jiného vlákna).
+ * Zápis (mcp_activity_window_log_action()) i kreslení dnes běží v UI
+ * vlákně; mutex je pro případ zápisu z jiného vlákna.
  */
 static GMutex g_log_mutex;
 
-/** @brief Stav inicializace - true mezi init a shutdown. */
+/** @brief Stav inicializace: true mezi init a shutdown. */
 static bool g_initialized = false;
 
-/** @brief Pause flag - true zastaví appending nových záznamů. */
-static bool g_paused = false;
+namespace {
+
+/**
+ * @brief Stav okna mezi snímky (jen UI vlákno).
+ *
+ * Invarianty: `view` je kopie ringu z okamžiku, kdy měl čítač změn hodnotu
+ * `view_gen`; při zapnuté pauze se neobnovuje. `rows` jsou indexy do `view`,
+ * které prošly filtrem, a platí pro právě kreslený snímek.
+ */
+struct McpActUi {
+    bool paused = false;                                        /**< zobrazení je zmrazené */
+    bool follow = true;                                         /**< tabulka se drží na konci */
+    char filter[128] = "";                                      /**< text filtru */
+    bool origin[MCP_ACT_ORIGINS] = {true, true, false, false};  /**< zobrazené původy: USER, AI, TEST, SYS */
+    std::vector<ActivityEntry> view;                            /**< zobrazená kopie ringu */
+    uint64_t view_gen = UINT64_MAX;                             /**< čítač změn ringu v okamžiku kopie */
+    uint64_t view_total = 0;                                    /**< g_log_total v okamžiku kopie */
+    std::vector<int> rows;                                      /**< indexy do view, které prošly filtrem */
+    bool confirm_clear = false;                                 /**< modál "Clear MCP Activity?" */
+};
+
+} /* namespace */
+
+/** @brief Stav okna. */
+static McpActUi g_ui_state;
 
 /* ============================================================================
- * Pomocné funkce - badge a formátování
+ * Pomocné funkce
  * ============================================================================ */
 
 /**
- * @brief Vykreslí časový sloupec ve formátu HH:MM:SS.mmm.
+ * @brief Místní čas dne, kdy akce vznikla, jako "HH:MM:SS.mmm".
  *
- * Vstup je monotonic timestamp v mikrosekundách. Konvertujeme na
- * sekundy modulo 24 hodin pro čitelnost. Vlastní hodnota není
- * wall-clock - je to relativní čas od startu emulátoru.
+ * Monotónní čas vzniku se převede na čas dne přes rozdíl proti současnému
+ * monotónnímu času; nulový nebo budoucí čas vzniku se bere jako "teď".
+ *
+ * @param[out] buf          Výstup, nejméně 13 bajtů.
+ * @param      size         Velikost výstupu.
+ * @param      timestamp_us Monotónní čas vzniku akce [us].
  */
-static void render_timestamp_cell(uint64_t ts_us)
+static void mcp_act_format_time(char *buf, size_t size, uint64_t timestamp_us)
 {
-    uint64_t ts_ms = ts_us / 1000ULL;
-    uint64_t total_s = ts_ms / 1000ULL;
-    uint32_t ms = (uint32_t)(ts_ms % 1000ULL);
-    uint32_t s = (uint32_t)(total_s % 60ULL);
-    uint32_t m = (uint32_t)((total_s / 60ULL) % 60ULL);
-    uint32_t h = (uint32_t)((total_s / 3600ULL) % 24ULL);
-    ImGui::Text("%02u:%02u:%02u.%03u", h, m, s, ms);
+    const gint64 mono_now = g_get_monotonic_time();
+    gint64 age_us = (timestamp_us != 0) ? mono_now - (gint64)timestamp_us : 0;
+    if (age_us < 0) age_us = 0;
+    const gint64 wall_us = g_get_real_time() - age_us;
+    const time_t sec = (time_t)(wall_us / G_USEC_PER_SEC);
+    const unsigned ms = (unsigned)((wall_us % G_USEC_PER_SEC) / 1000);
+    struct tm tm_local;
+#ifdef _WIN32
+    localtime_s(&tm_local, &sec);
+#else
+    localtime_r(&sec, &tm_local);
+#endif
+    snprintf(buf, size, "%02d:%02d:%02d.%03u", tm_local.tm_hour, tm_local.tm_min, tm_local.tm_sec, ms % 1000u);
 }
 
 /**
- * @brief Case-insensitive substring vyhledávání.
- *
- * Vrací true pokud `needle` (nebo prázdný string) je obsažen v `haystack`.
- * Prázdný needle = vždy match (= žádný filtr).
+ * @brief Index štítku původu (pořadí USER, AI, TEST, SYS).
+ * @param origin Původ příkazu.
+ * @return Index 0 až MCP_ACT_ORIGINS - 1; neznámý původ jako USER.
  */
-static bool ci_substr(const char *haystack, const char *needle)
+static int mcp_act_origin_index(en_DBGAPI_CMD_ORIGIN origin)
 {
-    if (!needle || !needle[0])
-    {
-        return true;
+    switch (origin) {
+        case DBGAPI_CMD_ORIGIN_MCP:      return 1;
+        case DBGAPI_CMD_ORIGIN_TEST:     return 2;
+        case DBGAPI_CMD_ORIGIN_INTERNAL: return 3;
+        case DBGAPI_CMD_ORIGIN_USER:
+        default:                         return 0;
     }
-    if (!haystack)
-    {
-        return false;
+}
+
+/**
+ * @brief Text sloupce Description: popis z jádra (liší-li se od jména příkazu) a cíl akce.
+ *
+ * Jádro dnes jako popis posílá jméno příkazu (dbgapi_cmd_to_str()), které
+ * ukazuje sloupec Command; takový popis se neopakuje. Cíl akce se skládá
+ * z druhu a ID entity, které záznam nese.
+ *
+ * @param      e    Záznam.
+ * @param[out] buf  Výstup (přeložený text; prázdný, když záznam nenese nic navíc).
+ * @param      size Velikost výstupu.
+ */
+static void mcp_act_describe(const ActivityEntry &e, char *buf, size_t size)
+{
+    char target[64] = "";
+    switch (e.entity_kind) {
+        case DBGAPI_ENTITY_KIND_BP:       snprintf(target, sizeof(target), _("Breakpoint #%d"), (int)e.entity_id); break;
+        case DBGAPI_ENTITY_KIND_WATCH:    snprintf(target, sizeof(target), _("Watch #%d"), (int)e.entity_id); break;
+        case DBGAPI_ENTITY_KIND_SYMBOL:   snprintf(target, sizeof(target), _("Symbol at 0x%04X"), (unsigned)(e.entity_id & 0xFFFF)); break;
+        case DBGAPI_ENTITY_KIND_BOOKMARK: snprintf(target, sizeof(target), _("Bookmark #%u"), (unsigned)e.entity_id); break;
+        default: break;
     }
-    size_t nlen = std::strlen(needle);
-    size_t hlen = std::strlen(haystack);
-    if (nlen > hlen)
-    {
-        return false;
+    const bool same_as_cmd = strcmp(e.description.c_str(), dbgapi_cmd_to_str(e.cmd)) == 0;
+    const char *desc = same_as_cmd ? "" : e.description.c_str();
+    if (desc[0] && target[0]) snprintf(buf, size, "%s (%s)", desc, target);
+    else snprintf(buf, size, "%s", desc[0] ? desc : target);
+}
+
+/**
+ * @brief Projde záznam filtrem (původ a text)?
+ * @param e Záznam.
+ * @return true = řádek se má zobrazit. Text filtru se hledá ve jménu příkazu, v popisu z jádra a v textu sloupce Description.
+ */
+static bool mcp_act_filter_match(const ActivityEntry &e)
+{
+    if (!g_ui_state.origin[mcp_act_origin_index(e.origin)]) return false;
+    if (!g_ui_state.filter[0]) return true;
+    if (ui_filter_match(g_ui_state.filter, dbgapi_cmd_to_str(e.cmd))) return true;
+    if (ui_filter_match(g_ui_state.filter, e.description.c_str())) return true;
+    char text[256];
+    mcp_act_describe(e, text, sizeof(text));
+    return ui_filter_match(g_ui_state.filter, text);
+}
+
+/**
+ * @brief Obnoví pohled z ringu (když se ring změnil a není pauza) a přepočítá řádky, které prošly filtrem.
+ *
+ * Jeden průchod pohledem za snímek. Kopie ringu se dělá pod zámkem, ale
+ * jen po změně ringu.
+ *
+ * @param[out] total   Počet záznamů v ringu (i při pauze skutečný stav ringu).
+ * @param[out] waiting Počet záznamů zapsaných od poslední obnovy pohledu (nenulový jen při pauze).
+ */
+static void mcp_act_update_view(size_t *total, uint64_t *waiting)
+{
+    McpActUi &u = g_ui_state;
+    g_mutex_lock(&g_log_mutex);
+    if (!u.paused && u.view_gen != g_log_gen) {
+        u.view.assign(g_log_ring.begin(), g_log_ring.end());
+        u.view_gen = g_log_gen;
+        u.view_total = g_log_total;
     }
-    for (size_t i = 0; i + nlen <= hlen; ++i)
-    {
-        size_t j = 0;
-        for (; j < nlen; ++j)
-        {
-            int a = std::tolower((unsigned char)haystack[i + j]);
-            int b = std::tolower((unsigned char)needle[j]);
-            if (a != b)
-            {
-                break;
-            }
-        }
-        if (j == nlen)
-        {
-            return true;
-        }
+    *total = g_log_ring.size();
+    *waiting = g_log_total - u.view_total;
+    g_mutex_unlock(&g_log_mutex);
+
+    u.rows.clear();
+    for (size_t i = 0; i < u.view.size(); i++)
+        if (mcp_act_filter_match(u.view[i])) u.rows.push_back((int)i);
+}
+
+/** @brief Vyprázdní ring i pohled (tlačítko Clear po potvrzení). Soubor akcí se nemění. */
+static void mcp_act_clear(void)
+{
+    g_mutex_lock(&g_log_mutex);
+    g_log_ring.clear();
+    g_log_gen++;
+    g_ui_state.view_total = g_log_total;
+    g_ui_state.view_gen = g_log_gen;
+    g_mutex_unlock(&g_log_mutex);
+    g_ui_state.view.clear();
+    g_ui_state.rows.clear();
+}
+
+/**
+ * @brief Otevře okno cílové entity záznamu.
+ *
+ * Skok existuje jen v buildu s debuggerem; bez něj nedělá nic.
+ *
+ * @param e Záznam s entity_kind != DBGAPI_ENTITY_KIND_NONE.
+ */
+static void mcp_act_goto(const ActivityEntry &e)
+{
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    switch (e.entity_kind) {
+        case DBGAPI_ENTITY_KIND_BP:       bpt_window_focus_id((int)e.entity_id); break;
+        case DBGAPI_ENTITY_KIND_WATCH:    watch_window_focus_id((int)e.entity_id); break;
+        /* entity_id nese 16bitovou adresu CPU */
+        case DBGAPI_ENTITY_KIND_SYMBOL:   sym_window_focus_addr((uint16_t)(e.entity_id & 0xFFFF)); break;
+        case DBGAPI_ENTITY_KIND_BOOKMARK: bm_window_focus_id((uint32_t)e.entity_id); break;
+        default: break;
     }
-    return false;
+#else
+    (void)e;
+#endif
 }
 
 /* ============================================================================
- * Veřejné API - lifecycle
+ * Veřejné API
  * ============================================================================ */
 
 extern "C" void mcp_activity_window_init(void)
@@ -193,7 +328,9 @@ extern "C" void mcp_activity_window_init(void)
     }
     g_mutex_init(&g_log_mutex);
     g_log_ring.clear();
-    g_paused = false;
+    g_log_gen = 0;
+    g_log_total = 0;
+    g_ui_state = McpActUi();
     g_initialized = true;
 }
 
@@ -207,6 +344,7 @@ extern "C" void mcp_activity_window_shutdown(void)
     g_log_ring.clear();
     g_mutex_unlock(&g_log_mutex);
     g_mutex_clear(&g_log_mutex);
+    g_ui_state = McpActUi();
     g_initialized = false;
 }
 
@@ -223,23 +361,6 @@ extern "C" void mcp_activity_window_log_action(en_DBGAPI_CMD_ORIGIN origin,
         return;
     }
 
-    g_mutex_lock(&g_log_mutex);
-
-    /* V Pause módu ignorujeme nové záznamy. Toolbar Pause checkbox ho
-     * přepíná. Pozor: drop pouze pro NOVÉ záznamy - již zapsané v ringu
-     * zůstávají (= konzistentní s tlačítkem Pause na video playeru). */
-    if (g_paused)
-    {
-        g_mutex_unlock(&g_log_mutex);
-        return;
-    }
-
-    /* Drop-tail-old při dosažení kapacity. */
-    while (g_log_ring.size() >= MCP_ACTIVITY_RING_MAX_ENTRIES)
-    {
-        g_log_ring.pop_front();
-    }
-
     ActivityEntry entry;
     entry.timestamp_us = timestamp_us;
     entry.origin = origin;
@@ -248,30 +369,34 @@ extern "C" void mcp_activity_window_log_action(en_DBGAPI_CMD_ORIGIN origin,
     entry.entity_kind = entity_kind;
     entry.entity_id = entity_id;
     entry.rejected = rejected;
-    g_log_ring.push_back(std::move(entry));
+    mcp_act_format_time(entry.time_text, sizeof(entry.time_text), timestamp_us);
 
+    /* Pauza okna zápis neovlivňuje: zmrazí jen zobrazení (mcp_act_update_view()). */
+    g_mutex_lock(&g_log_mutex);
+    while (g_log_ring.size() >= MCP_ACTIVITY_RING_MAX_ENTRIES)
+    {
+        g_log_ring.pop_front();
+    }
+    g_log_ring.push_back(std::move(entry));
+    g_log_gen++;
+    g_log_total++;
     g_mutex_unlock(&g_log_mutex);
 
 #ifdef MZ800EMU_CFG_MCP_TCP_ENABLED
-    /* V1.D.2.C - disk persist Activity log entry (best-effort).
-     *
-     * Pokud uživatel nastavil [MCP] action_log_path v INI, appenduje
-     * každý zaznamenaný entry do souboru ve formátu:
+    /* Soubor akcí (best-effort): je-li v INI [MCP] action_log_path, připíše
+     * se každý záznam jako
      *
      *   <ISO8601> [<origin>] <cmd>: <description>
      *
-     * Best-effort: chyba otevření/zápisu se ignoruje (= ring buffer
-     * v RAM zůstává validním záznamem). EN format jako wire convention.
-     */
+     * Chyba otevření nebo zápisu se ignoruje (ring v paměti platí dál).
+     * Formát je anglický a na jazyku UI nezávisí. */
     const char *log_path = mcp_config_get_action_log_path();
     if (log_path && log_path[0])
     {
         FILE *f = g_fopen(log_path, "a");
         if (f)
         {
-            /* ISO 8601 UTC timestamp ze sekundové wall-clock (= log
-             * persist se synchronizuje s ostatními system logy lépe
-             * než monotonic timestamp_us). */
+            /* čas UTC po sekundách (soubor se čte vedle jiných logů) */
             char iso[40];
             time_t now_sec = time(NULL);
             struct tm tm_utc;
@@ -299,15 +424,146 @@ extern "C" void mcp_activity_window_log_action(en_DBGAPI_CMD_ORIGIN origin,
                     rejected ? " (rejected)" : "");
             fclose(f);
         }
-        /* Tichý fallback pokud open/write selže (= disk full, perm
-         * issue, atd.). */
     }
 #endif /* MZ800EMU_CFG_MCP_TCP_ENABLED */
 }
 
+extern "C" size_t mcp_activity_window_entry_count(void)
+{
+    if (!g_initialized) return 0;
+    g_mutex_lock(&g_log_mutex);
+    const size_t n = g_log_ring.size();
+    g_mutex_unlock(&g_log_mutex);
+    return n;
+}
+
+extern "C" void mcp_activity_window_set_paused(bool paused)
+{
+    g_ui_state.paused = paused;
+}
+
+extern "C" bool mcp_activity_window_is_paused(void)
+{
+    return g_ui_state.paused;
+}
+
+extern "C" size_t mcp_activity_window_test_shown_count(void)
+{
+    return g_ui_state.rows.size();
+}
+
+extern "C" bool mcp_activity_window_test_follow(void)
+{
+    return g_ui_state.follow;
+}
+
 /* ============================================================================
- * Render
+ * Části okna
  * ============================================================================ */
+
+/**
+ * @brief Nástrojová lišta: filtr s počtem, štítky původu, vpravo Pause, Follow a Clear.
+ * @param total Počet záznamů v ringu.
+ */
+static void mcp_act_render_toolbar(size_t total)
+{
+    McpActUi &u = g_ui_state;
+    static const char *const k_origins[MCP_ACT_ORIGINS] = {"USER", "AI", "TEST", "SYS"};
+    ui_toolbar_begin("mcp_act_toolbar");
+    ui_filter_field("mcp_act_filter", u.filter, sizeof(u.filter), _("Filter by command or description"), u.rows.size(), u.view.size(),
+                    MCP_ACT_FILTER_W);
+    ui_tooltip(_("Filter matches the command name or the description (case-insensitive substring)."));
+    ui_toolbar_item();
+    ui_toggle_chips("mcp_act_origin", k_origins, u.origin, MCP_ACT_ORIGINS);
+    ui_tooltip(_("Show entries by origin: USER = user interface, AI = agent over MCP, TEST = test framework, SYS = emulator itself."));
+
+    ui_toolbar_right();
+    ui_toolbar_toggle(_L("Pause##mcp_act_pause"), ICON_LC_PAUSE, &u.paused,
+                      _("Freeze the list. Recording continues: new entries (and the action log file) are kept and appear after you resume."));
+    ui_test_mark("mcp_act.pause");
+    ui_follow_toggle(&u.follow);
+    ui_test_mark("mcp_act.follow");
+    if (ui_toolbar_button(_L("Clear##mcp_act_clear"), ICON_LC_TRASH_2, total > 0, _("Remove all entries from the list (asks first)."))) u.confirm_clear = true;
+    ui_test_mark("mcp_act.clear");
+    ui_toolbar_end();
+}
+
+/**
+ * @brief Tabulka záznamů (jen viditelné řádky), nebo prázdný stav.
+ * @param total Počet záznamů v ringu.
+ */
+static void mcp_act_render_body(size_t total)
+{
+    McpActUi &u = g_ui_state;
+    if (u.view.empty()) {
+        if (u.paused && total > 0)
+            ui_empty_state(ICON_LC_PAUSE, _("The list is paused"), _("New entries are being recorded. Switch Pause off to see them."), NULL);
+        else
+            ui_empty_state(ICON_LC_BOT, _("No MCP activity yet"), _("Commands sent by an agent over MCP are listed here as they run."), NULL);
+        return;
+    }
+    if (u.rows.empty()) {
+        if (ui_empty_state_ex(ICON_LC_SEARCH, _("No rows match the filter."), _("Entries are hidden by the filter text or by the origin switches."),
+                              _L("Show All##mcp_act_empty_clear"), NULL)) {
+            u.filter[0] = '\0';
+            for (int i = 0; i < MCP_ACT_ORIGINS; i++) u.origin[i] = true;
+        }
+        return;
+    }
+
+    if (!ui_tool_table_begin("mcp_activity_log", 4, ImGuiTableFlags_None)) return;
+    float time_w, origin_w;
+    {
+        UiMonoFontScope mono;
+        time_w = ceilf(ImGui::CalcTextSize("00:00:00.000").x);
+    }
+    ImGui::PushFont(NULL, UI_FONT_SMALL);
+    char origin_upper[64];
+    ui_text_upper(origin_upper, sizeof(origin_upper), _("Origin"));
+    origin_w = ceilf(ImGui::CalcTextSize(origin_upper).x);
+    ImGui::PopFont();
+    ImGui::TableSetupColumn(_L("Time##mcp_act_col_time"), ImGuiTableColumnFlags_WidthFixed, time_w);
+    ImGui::TableSetupColumn(_L("Origin##mcp_act_col_orig"), ImGuiTableColumnFlags_WidthFixed, origin_w);
+    ImGui::TableSetupColumn(_L("Command##mcp_act_col_cmd"), ImGuiTableColumnFlags_WidthFixed, ui_px(MCP_ACT_COL_CMD_W));
+    ImGui::TableSetupColumn(_L("Description##mcp_act_col_desc"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    ui_tool_table_headers();
+
+    ImGuiListClipper clip;
+    clip.Begin((int)u.rows.size(), ui_px(UI_TOOL_ROW_H));
+    while (clip.Step()) {
+        for (int r = clip.DisplayStart; r < clip.DisplayEnd; r++) {
+            const ActivityEntry &e = u.view[(size_t)u.rows[(size_t)r]];
+            ImGui::PushID(r);
+            ui_tool_table_row(false);
+            ui_tool_cell_text("##time", e.time_text, UI_COL_TEXT_SECONDARY, true, false, NULL);
+
+            ImGui::TableSetColumnIndex(1);
+            owner_badge_render_cell(e.origin);
+
+            ImGui::TableSetColumnIndex(2);
+            ui_tool_cell_text("##cmd", dbgapi_cmd_to_str(e.cmd), UI_COL_TEXT, true, false, NULL);
+
+            ImGui::TableSetColumnIndex(3);
+            if (e.entity_kind != DBGAPI_ENTITY_KIND_NONE) {
+                /* skok jen u řádků s cílem (breakpoint, watch, symbol, záložka) */
+                if (ui_tool_icon_button("##mcp_act_goto", ICON_LC_ARROW_RIGHT, ">", _("Open the related window"))) mcp_act_goto(e);
+                ImGui::SameLine(0.0f, ui_px(UI_ROW_GAP * 0.5f));
+            }
+            char text[320], desc[256];
+            mcp_act_describe(e, desc, sizeof(desc));
+            if (e.rejected) {
+                /* podmíněný zápis odmítnut: stav se od čtení agenta změnil, nic se nezapsalo */
+                snprintf(text, sizeof(text), "%s%s%s", desc, desc[0] ? "  " : "", _("rejected: state changed since it was read"));
+                ui_tool_cell_text("##desc", text, UI_COL_AMBER, false, false, NULL);
+            } else {
+                ui_tool_cell_text("##desc", desc, UI_COL_TEXT, false, false, NULL);
+            }
+            ImGui::PopID();
+        }
+    }
+    ui_follow_apply(&u.follow);
+    ui_tool_table_end();
+}
 
 extern "C" void mcp_activity_window_render(bool *p_open)
 {
@@ -317,238 +573,38 @@ extern "C" void mcp_activity_window_render(bool *p_open)
     }
     if (!g_initialized)
     {
-        /* Defenzivní - okno nesmí render-ovat před init. */
+        /* okno se nesmí kreslit před init */
         return;
     }
 
-    ImGui::SetNextWindowSize(ImVec2(800.0f, 400.0f), ImGuiCond_FirstUseEver);
-
-    /* Stable ID per memory feedback_imgui_window_id_three_hashes:
-     * tři hashe = title je čistě cosmetic, ImGui ID = mcp_activity_window. */
-    if (!ImGui::Begin(_L("MCP Activity###mcp_activity_window"),
-                      p_open,
-                      ImGuiWindowFlags_NoCollapse))
-    {
-        ImGui::End();
+    const st_UI_WINDOW_SPEC spec = {_("MCP Activity###mcp_activity_window"), "mcp_activity_window", MCP_ACT_WIN_W, MCP_ACT_WIN_H,
+                                    MCP_ACT_WIN_MIN_W, MCP_ACT_WIN_MIN_H, ImGuiWindowFlags_NoCollapse, UI_WINDOW_PLACE_NONE,
+                                    UI_WINDOW_KIND_TOOL};
+    if (!ui_window_begin(&spec, p_open)) {
+        ui_window_end();
         return;
     }
 
-    /* --- Toolbar --- */
-    if (ImGui::Button(_L("Clear##mcp_act_clear")))
-    {
-        g_mutex_lock(&g_log_mutex);
-        g_log_ring.clear();
-        g_mutex_unlock(&g_log_mutex);
-    }
-    ImGui::SameLine();
+    McpActUi &u = g_ui_state;
+    size_t total = 0;
+    uint64_t waiting = 0;
+    mcp_act_update_view(&total, &waiting);
 
-    /* Pause toggle - sdílíme s global g_paused, aby se nový log_action
-     * ze samostatného vlákna zachoval konzistentně mezi framy. */
-    bool paused_local = g_paused;
-    if (ImGui::Checkbox(_L("Pause##mcp_act_pause"), &paused_local))
-    {
-        g_mutex_lock(&g_log_mutex);
-        g_paused = paused_local;
-        g_mutex_unlock(&g_log_mutex);
-    }
-    ImGui::SameLine();
+    mcp_act_render_toolbar(total);
+    if (ImGui::BeginChild("##mcp_act_body", ImVec2(0.0f, -ui_statusline_height()))) mcp_act_render_body(total);
+    ImGui::EndChild();
 
-    static bool auto_scroll = true;
-    ImGui::Checkbox(_L("Auto-scroll##mcp_act_scroll"), &auto_scroll);
-    ImGui::SameLine();
+    char left[160], right[96];
+    if (u.paused) snprintf(left, sizeof(left), _("Paused - %llu new entries are waiting"), (unsigned long long)waiting);
+    else snprintf(left, sizeof(left), "%s", _("Recording"));
+    if (total >= MCP_ACTIVITY_RING_MAX_ENTRIES) snprintf(right, sizeof(right), _("%zu entries (the newest %d are kept)"), total, MCP_ACTIVITY_RING_MAX_ENTRIES);
+    else snprintf(right, sizeof(right), _("%zu entries"), total);
+    ui_statusline(left, false, right);
 
-    /* Filter - case-insensitive substring nad description sloupcem. */
-    static char filter_buf[128] = "";
-    ImGui::SetNextItemWidth(220.0f);
-    ImGui::InputTextWithHint("##mcp_act_filter",
-                             _("Filter description..."),
-                             filter_buf, sizeof(filter_buf));
+    char text[256];
+    snprintf(text, sizeof(text), _("Remove all %zu entries from the list?\nThe action log file is not changed."), total);
+    if (ui_confirm_modal("mcp_act_confirm_clear", &u.confirm_clear, _("Clear MCP Activity?"), text, _L("Clear##mcp_act_confirm_clear_yes"), true) == 1)
+        mcp_act_clear();
 
-    /* V1.C.3 - per-origin filter (4 checkboxy, default USER + MCP on,
-     * TEST + INTERNAL off = redukce noise pro běžnou práci). Stav je
-     * static = persistuje across frames v rámci session, nepřežije restart. */
-    static bool show_user = true;
-    static bool show_mcp = true;
-    static bool show_test = false;
-    static bool show_internal = false;
-    ImGui::Separator();
-    ImGui::TextUnformatted(_("Origin:"));
-    ImGui::SameLine();
-    ImGui::Checkbox(_L("USER##mcp_act_org_user"), &show_user);
-    ImGui::SameLine();
-    ImGui::Checkbox(_L("AI##mcp_act_org_mcp"), &show_mcp);
-    ImGui::SameLine();
-    ImGui::Checkbox(_L("TEST##mcp_act_org_test"), &show_test);
-    ImGui::SameLine();
-    ImGui::Checkbox(_L("SYS##mcp_act_org_sys"), &show_internal);
-
-    ImGui::Separator();
-
-    /* --- Status bar --- */
-    g_mutex_lock(&g_log_mutex);
-    size_t total_entries = g_log_ring.size();
-    size_t shown_entries = 0;
-    /* Snapshot copy pro render - vyhneme se držení mutexu během
-     * ImGui table loop (= ImGui může reentrant volat plotting, atd.). */
-    std::deque<ActivityEntry> snapshot = g_log_ring;
-    g_mutex_unlock(&g_log_mutex);
-
-    /* V1.C.3 - kombinovaný filter: text substring + origin checkbox.
-     * Origin matchuje pokud odpovídající show_* flag je true. */
-    auto origin_allowed = [&](en_DBGAPI_CMD_ORIGIN o) {
-        switch (o)
-        {
-            case DBGAPI_CMD_ORIGIN_USER:     return show_user;
-            case DBGAPI_CMD_ORIGIN_MCP:      return show_mcp;
-            case DBGAPI_CMD_ORIGIN_TEST:     return show_test;
-            case DBGAPI_CMD_ORIGIN_INTERNAL: return show_internal;
-        }
-        return true;
-    };
-
-    for (const auto &e : snapshot)
-    {
-        if (!origin_allowed(e.origin)) continue;
-        if (ci_substr(e.description.c_str(), filter_buf))
-        {
-            ++shown_entries;
-        }
-    }
-
-    ImGui::Text("%s: %zu / %zu",
-                _("Entries (shown / total)"),
-                shown_entries, total_entries);
-    if (g_paused)
-    {
-        ImGui::SameLine();
-        ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.0f, 1.0f), "  [%s]",
-                           _("PAUSED"));
-    }
-
-    ImGui::Separator();
-
-    /* --- Tabulka --- */
-    const ImGuiTableFlags flags = ImGuiTableFlags_Borders
-                                | ImGuiTableFlags_RowBg
-                                | ImGuiTableFlags_ScrollY
-                                | ImGuiTableFlags_Resizable
-                                | ImGuiTableFlags_SizingFixedFit;
-    if (ImGui::BeginTable("mcp_activity_log", 4, flags))
-    {
-        ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn(_L("Time##mcp_act_col_time"),
-                                ImGuiTableColumnFlags_WidthFixed, 110.0f);
-        ImGui::TableSetupColumn(_L("Origin##mcp_act_col_orig"),
-                                ImGuiTableColumnFlags_WidthFixed, 60.0f);
-        ImGui::TableSetupColumn(_L("Cmd##mcp_act_col_cmd"),
-                                ImGuiTableColumnFlags_WidthFixed, 180.0f);
-        ImGui::TableSetupColumn(_L("Description##mcp_act_col_desc"),
-                                ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableHeadersRow();
-
-        int row_idx = 0;
-        for (const auto &entry : snapshot)
-        {
-            row_idx++;
-            if (!origin_allowed(entry.origin)) continue;
-            if (!ci_substr(entry.description.c_str(), filter_buf))
-            {
-                continue;
-            }
-
-            ImGui::PushID(row_idx);
-            ImGui::TableNextRow();
-
-            /* Routing na asociovanou entitu (BP/Watch/Symbol/Bookmark) je
-             * přes explicitní tlačítko v Description sloupci - jen na
-             * řádcích, které cíl mají. Ostatní akce (step, memory, media,
-             * eventlog, ...) cíl nemají, takže bez tlačítka. Dříve to byl
-             * skrytý dvojklik na celý řádek (neobjevitelný). */
-            const bool has_target =
-                (entry.entity_kind != DBGAPI_ENTITY_KIND_NONE);
-
-            ImGui::TableNextColumn();
-            render_timestamp_cell(entry.timestamp_us);
-
-            ImGui::TableNextColumn();
-            /* V1.C.3 - barevný badge přes sdílený helper. */
-            owner_badge_render(entry.origin);
-
-            ImGui::TableNextColumn();
-            /* cmd ukládáme jako enum; description už obsahuje string
-             * dbgapi_cmd_to_str() z emit-site (viz dbgapi.c). Pro Cmd
-             * sloupec zobrazíme description (= zatím to samé), v
-             * budoucnu zde půjde rozparsovaný název příkazu odděleně. */
-            ImGui::Text("%s", entry.description.c_str());
-
-            ImGui::TableNextColumn();
-            /* Description V1.C.2 = pouze cmd_name. Klikatelné řádky (s
-             * entitou) mají vlevo tlačítko se šipkou, které otevře
-             * příslušné okno (BP/Watch/Symbol/Bookmark). ArrowButton
-             * kreslí ImGui, takže nezávisí na fontu. PushID(row_idx)
-             * zajistí unique ID pro stejné popisy ve více řádcích. */
-            if (has_target)
-            {
-                if (ImGui::ArrowButton("##mcp_act_goto", ImGuiDir_Right))
-                {
-                    switch (entry.entity_kind)
-                    {
-/* Routing do cílových debugger oken (BP/Watch/Symbol/Bookmark) existuje
- * jen v buildu s debuggerem. Bez něj (MZ800EMU_NO_DEBUGGER) jsou definující
- * překladové jednotky vyřazeny - bpt_window_focus_id by selhal při linkování,
- * watch/sym/bm už při kompilaci (jejich hlavičky deklarace guardují). Bez
- * debuggeru nemá kam routovat, takže je to korektní no-op. */
-#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
-                        case DBGAPI_ENTITY_KIND_BP:
-                            bpt_window_focus_id((int)entry.entity_id);
-                            break;
-                        case DBGAPI_ENTITY_KIND_WATCH:
-                            watch_window_focus_id((int)entry.entity_id);
-                            break;
-                        case DBGAPI_ENTITY_KIND_SYMBOL:
-                            /* entity_id drží 16-bit CPU adresu cast na int32. */
-                            sym_window_focus_addr(
-                                (uint16_t)(entry.entity_id & 0xFFFF));
-                            break;
-                        case DBGAPI_ENTITY_KIND_BOOKMARK:
-                            bm_window_focus_id((uint32_t)entry.entity_id);
-                            break;
-#endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */
-                        case DBGAPI_ENTITY_KIND_NONE:
-                        default:
-                            /* No-op - tento řádek nemá routing target. */
-                            break;
-                    }
-                }
-                if (ImGui::IsItemHovered())
-                {
-                    ImGui::SetTooltip("%s", _("Open the related window"));
-                }
-                ImGui::SameLine();
-            }
-            ImGui::Text("%s", entry.description.c_str());
-            if (entry.rejected)
-            {
-                /* observe-cas (M10): podmíněný zápis odmítnut, protože se
-                 * stav od čtení agenta změnil; nic se nezapsalo. */
-                ImGui::SameLine();
-                ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.0f, 1.0f), "%s",
-                                   _("rejected: state changed since it was read"));
-            }
-
-            /* Suppress unused warning pro cmd enum field. */
-            (void)entry.cmd;
-            ImGui::PopID();
-        }
-
-        /* Auto-scroll na konec pokud uživatel není manuálně odscroll-ovaný. */
-        if (auto_scroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY())
-        {
-            ImGui::SetScrollHereY(1.0f);
-        }
-
-        ImGui::EndTable();
-    }
-
-    ImGui::End();
+    ui_window_end();
 }

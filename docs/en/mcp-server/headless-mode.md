@@ -9,7 +9,7 @@ device is opened, but the emulation loop runs normally.
 ```
 mz800emu --headless
 mz800emu --headless --run-mzf <path-to-program.mzf>
-mz800emu --headless --no-first-run-windows
+mz800emu --headless --no-version-check
 ```
 
 The process keeps running until externally terminated (`Ctrl+C` on
@@ -105,6 +105,14 @@ mz800emu --headless --speed max --run-mzf test.mzf \
 
 Code 3 for an invalid option is used only when an unattended-run option is
 given; otherwise an invalid option returns 1 as before.
+
+An internal error of the emulator in `--headless` never waits on an error
+dialog: the emulator writes one line starting with `MZFATAL` to stderr and
+ends with code 70 (failed internal check), 71 (abort) or 72 (crash). No
+result file is written in that case. These three codes overlap the range
+free for program codes; the `MZFATAL` line on stderr and the missing result
+file tell them apart. Set the environment variable `MZ800EMU_FATAL_LOG` to
+a file path to get the `MZFATAL` lines appended to that file as well.
 
 ### Result file and artifacts
 

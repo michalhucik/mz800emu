@@ -5,8 +5,8 @@ adresního prostoru a paralelní MemExt mapu. Je per-platform (MZ-800,
 MZ-700, MZ-1500). Levý a pravý klik nad sloupcem Banking přepíná stav
 banking flagů, MZ-800 navíc dostává roletku pro přepínání DMD modu (MZ-700
 emulační mode vs MZ-800 native + jeho 8 video sub-modů). Sloupec MExt je
-nezávislá vizualizace MemExt mapy s tlačítkem na otevření "MemExt Map
-Settings" konfiguračního okna.
+nezávislá vizualizace MemExt mapy; jeho hodnoty jsou odkazy, které otevřou
+konfigurační okno "MemExt Map Settings".
 
 ## Účel
 
@@ -37,22 +37,22 @@ periodicky.
 +------+---+---------+---------------+
 | Addr |   | Banking |     MExt      |
 +------+---+---------+---------------+
-| $0000| O | ROM     |    [$00]      |
-| $1000|   | CG-ROM  |    [$01]      |
-| $2000|   | RAM     |    [$02]      |
-| $3000|   | RAM     |    [$03]      |
-| $4000|   | RAM     |    [$04]      |
-| $5000|   | RAM     |    [$05]      |
-| $6000|   | RAM     |    [$06]      |
-| $7000|   | RAM     |    [$07]      |
-| $8000| O | VRAM I  |    [$08]      |
-| $9000| O | VRAM I  |    [$09]      |
-| $A000|   | RAM     |    [$0A]      |
-| $B000|   | RAM     |    [$0B]      |
-| $C000|   | RAM     |    [$0C]      |
-| $D000|   | RAM     |    [$0D]      |
-| $E000| O | ROM     |    [$0E]      |
-| $F000| O | ROM     |    [$0F]      |
+| 0000 | O | ROM     |    [00]       |
+| 1000 |   | CG-ROM  |    [01]       |
+| 2000 |   | RAM     |    [02]       |
+| 3000 |   | RAM     |    [03]       |
+| 4000 |   | RAM     |    [04]       |
+| 5000 |   | RAM     |    [05]       |
+| 6000 |   | RAM     |    [06]       |
+| 7000 |   | RAM     |    [07]       |
+| 8000 | O | VRAM I  |    [08]       |
+| 9000 | O | VRAM I  |    [09]       |
+| A000 |   | RAM     |    [0A]       |
+| B000 |   | RAM     |    [0B]       |
+| C000 |   | RAM     |    [0C]       |
+| D000 |   | RAM     |    [0D]       |
+| E000 | O | ROM     |    [0E]       |
+| F000 | O | ROM     |    [0F]       |
 +------+---+---------+---------------+
 ```
 
@@ -60,10 +60,10 @@ Popis 4 sloupců:
 
 | # | Sloupec | Obsah |
 |---|---------|-------|
-| 1 | **Addr** | hex labely $0000..$F000 (16 řádků á 4 kB) |
+| 1 | **Addr** | hex labely 0000..F000 (16 řádků á 4 kB) |
 | 2 | **Marker** | úzký prefix sub-sloupec; obsahuje bílé kolečko pokud je řádek klikatelný; jinak prázdný (sdílí pozadí s Banking) |
 | 3 | **Banking** | text + barva regionu, pevná šířka pro stabilitu okna při toggle |
-| 4 | **MExt** | tlačítko `$XX` (Luftner: 4 kB raw bank vč. bit 7 FLASH; PEHU: text na sudém řádku, lichý prázdný); odpojený MemExt = plain "--", inertní |
+| 4 | **MExt** | odkaz `XX` (Luftner: 4 kB raw bank vč. bit 7 FLASH; PEHU: odkaz na sudém řádku, lichý prázdný); odpojený MemExt = ztlumené "--", inertní |
 
 Marker a Banking sdílí jednu řádkovou buňku (dvojsloupec). Klik kdekoliv
 v této buňce - tj. nad markerem nebo nad Banking textem - přepíná stav
@@ -181,23 +181,23 @@ režim:
 
 **MZ-800:**
 
-- ROM $0000 -> Mount / Umount
-- CG-ROM $1000 -> Mount / Umount (= alias pro CG-RAM/VRAM)
+- ROM 0000 -> Mount / Umount
+- CG-ROM 1000 -> Mount / Umount (= alias pro CG-RAM/VRAM)
 - CG-RAM/VRAM -> Mount / Umount
-- ROM $E000 -> Mount / Umount / Inhibit (= aktivovat Prohibited)
+- ROM E000 -> Mount / Umount / Inhibit (= aktivovat Prohibited)
 - ----
 - Mount All / Umount All
 
 **MZ-700:**
 
-- ROM $0000 -> Mount / Umount
-- ROM $E000 -> Mount / Umount / Inhibit
+- ROM 0000 -> Mount / Umount
+- ROM E000 -> Mount / Umount / Inhibit
 - ----
 - Mount All / Umount All
 
 **MZ-1500:**
 
-- ROM $0000 -> Mount / Umount
+- ROM 0000 -> Mount / Umount
 - Upper area -> Mount / Umount
 - D000 SPEC -> radio: NONE / CGROM / PCG1 / PCG2 / PCG3
 - ----
@@ -216,14 +216,18 @@ Hover nad headerem "Banking" zobrazí tooltip "Left: rotate, Right: menu".
 
 | Stav | Render |
 |------|--------|
-| Odpojený | plain `--`, inertní (žádný klik, žádný hover) |
-| Luftner (4K) | 16 buněk, každá tlačítko `$XX` (raw bank včetně bit 7 = FLASH/SRAM rozlišení) |
-| PEHU (8K) | 8 dvojbuněk, sudý řádek tlačítko `$XX`, lichý řádek prázdný |
+| Odpojený | `--` ztlumenou barvou zakázaného textu (ne barvou odkazů), inertní (žádný klik, žádný hover) |
+| Luftner (4K) | 16 buněk, každá odkaz `XX` (raw bank včetně bit 7 = FLASH/SRAM rozlišení) |
+| PEHU (8K) | 8 dvojbuněk, sudý řádek odkaz `XX`, lichý řádek prázdný |
 
-Klik na tlačítko = otevřít "MemExt Map Settings" okno (identické s
-odpovídající položkou v menu HW & Devices).
+Hodnota je odkaz bez rámečku v barvě odkazů, takže řádek je vysoký jako
+řádek textu (stejně jako ve sloupci Addr). Pod myší je podtržený
+a ukazatel má tvar ruky. Klik na hodnotu, nebo Enter či mezerník, když má
+fokus klávesnice, otevře okno "MemExt Map Settings" (identické
+s odpovídající položkou v menu HW & Devices); mapa se nemění.
 
-Tooltip nad tlačítkem: "MemExt remap...".
+Bublina nad hodnotou: "MemExt page 0x02 - open MemExt map settings"
+(s hodnotou řádku).
 
 **Důležité:** sloupec MExt je **nezávislý na sloupci Banking** - ukazuje
 vždy aktuální MemExt mapu bez ohledu na to, zda Sharp banking pokrývá

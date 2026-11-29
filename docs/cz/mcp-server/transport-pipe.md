@@ -21,14 +21,14 @@ a může zasahovat), použijte [TCP transport](transport-tcp.md).
 ## Příkaz
 
 ```bash
-mz800emu.exe --mcp-pipe --headless --no-first-run-windows
+mz800emu.exe --mcp-pipe --headless --no-version-check
 ```
 
 | Flag | Význam |
 |------|--------|
 | `--mcp-pipe` | aktivuje MCP backend ve stdio režimu; emu čte JSONL ze `stdin`, zapisuje na `stdout` |
 | `--headless` | nevykresluje GUI okno (per [Headless režim](headless-mode.md)) |
-| `--no-first-run-windows` | potlačí first-run dialogy, které by jinak blokovaly headless start |
+| `--no-version-check` | při tomto startu žádná kontrola nových verzí přes internet, ani podle periody uložené v INI |
 
 Tento příkaz Python wrapper spouští **automaticky** jako podproces -
 uživatel obvykle neinvokuje přímo z příkazové řádky. Manuální použití
@@ -46,8 +46,9 @@ jinou odmítne hláškou `Unknown option: <volba>` na stderr a nespustí se:
 | `--help`, `--version` | vypíše volby nebo verzi a skončí |
 | `--home-dir`, `--cfg-dir`, `--work-dir` | přesměrování adresářů (data, konfigurace, výchozí cesta dialogů) |
 | `--config <soubor>` | cesta k hlavnímu INI |
-| `--no-save-ini`, `--no-first-run-windows` | neukládat INI při ukončení, bez úvodních oken |
-| `--cmt <soubor>`, `--cmt-play`, `--cmt-play-pause`, `--cmt-boot` | páska ve virtuálním kazetofonu od startu |
+| `--no-save-ini`, `--no-version-check` | neukládat INI při ukončení, při tomto startu žádná kontrola nových verzí |
+| `--no-first-run-windows` | zastaralá, totéž co `--no-version-check` |
+| `--cmt <soubor\|adresář>` (opakovatelná), `--cmt-recursive`, `--cmt-order <name\|time>`, `--cmt-play`, `--cmt-play-pause`, `--cmt-boot` | páska ve virtuálním kazetofonu od startu (více souborů nebo adresář = nová páska ze všech souborů) |
 | `--fdd <N>=<soubor>`, `--fdd0` až `--fdd7`, `--fdd-readonly <N>` | obrazy DSK v disketových mechanikách od startu |
 
 Ostatní volby `mz800emu.exe` (např. `--run-mzf`, `--speed`, `--mode-switch`,
@@ -113,7 +114,7 @@ Pokud emu spadne hned po startu, zkuste spustit manuálně bez wrapperu
 a oddělte kanály do souborů:
 
 ```bash
-mz800emu.exe --mcp-pipe --headless --no-first-run-windows 1>out.jsonl 2>err.log
+mz800emu.exe --mcp-pipe --headless --no-version-check 1>out.jsonl 2>err.log
 # (zůstane viset, čeká na JSONL na stdin - ukončete Ctrl+C nebo EOF)
 ```
 

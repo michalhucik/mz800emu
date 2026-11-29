@@ -1,11 +1,12 @@
 /**
  * @file   generic_driver.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.0.2
+ * @version 2.0.3
  * @brief  Univerzální I/O abstrakce pro práci s datovými bloky (soubory, paměťové buffery).
  *
  * @par Historie:
  * - 2026-11-09: memory_driver přes makra baseui_tools_mem_* (2.0.2)
+ * - 2026-11-26: s baseui otevírá soubory g_fopen(), cesta v UTF-8 i na Windows (2.0.3)
  *
  * Virtualizuje datovou vrstvu — nadřazená vrstva používá vždy stejné API
  * nezávisle na typu úložiště. Obsahuje definice datových typů, enumů,

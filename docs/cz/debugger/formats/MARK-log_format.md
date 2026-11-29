@@ -25,7 +25,7 @@ Slouží pro:
   T-states mezi nimi
 
 marklog se ovládá z menu `Debugger Settings -> Trace Suite -> Marker Log`
-(Off / Only With Debug Window / Always + Save on Exit + Max size [MB] +
+(Off / With Window / Always + Save on Exit + Max size [MB] +
 Chunk [MB] + Set directory... + přepínač "Print marks to stdout"). Dále přes
 CLI (`--marklog-mode`, `--marklog-save-on-exit`, `--marklog-max-total-mb`,
 `--marklog-stdout`, `--marklog-dir`, `--marklog-name`, `--marklog-chunk-mb`),

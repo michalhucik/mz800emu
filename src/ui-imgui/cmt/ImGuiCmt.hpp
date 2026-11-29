@@ -1,3 +1,15 @@
+/**
+ * @file   ImGuiCmt.hpp
+ * @brief  Seznamy rychlostí kazety pro ImGui (MZ, ZX) a modální editor vlastních délek pulzů (Custom Tape Pulses).
+ *
+ * Seznamy rychlostí staví z UiCmt (popisky s jedinečným ID řádku pro
+ * výběrové prvky ImGui). Editor pulzů je jeden pro celé UI; otevírá ho okno
+ * Virtual CMT (výběr rychlosti, Set speed > Custom...) a kreslí se uvnitř
+ * okna, které ho otevřelo (implementace ImGuiCmt.cpp).
+ *
+ * @par Vlákna
+ * Jen UI vlákno, uvnitř snímku ImGui.
+ */
 #ifndef IMGUI_CMT_HPP
 #define IMGUI_CMT_HPP
 
@@ -17,13 +29,21 @@
  */
 #define IMGUI_CMT_PULSES_POPUP_ID "###cmt_custom_tape_pulses"
 
+/**
+ * @brief Položka seznamu rychlostí pro ImGui.
+ *
+ * Invariant: label_txt = cmtspeed_txt + "##speed_row_<index>" (jedinečné ID řádku).
+ */
 typedef struct ImGuiCmtSpeedList_t
 {
-    en_CMTSPEED cmtspeed;
-    std::string cmtspeed_txt;
-    std::string label_txt;
+    en_CMTSPEED cmtspeed;     /**< rychlost */
+    std::string cmtspeed_txt; /**< zobrazený text rychlosti */
+    std::string label_txt;    /**< popisek s ID pro prvek ImGui */
 } ImGuiCmtSpeedList_t;
 
+/**
+ * @brief Pomocné funkce ImGui pro kazetu (jen statické členy, instance nevznikají).
+ */
 class ImGuiCmt final
 {
 public:
@@ -34,11 +54,21 @@ public:
     ImGuiCmt(const ImGuiCmt &) = delete;
     ImGuiCmt &operator=(const ImGuiCmt &) = delete;
 
-    // ziskani pole s rychlostmi pro MZ
+    /**
+     * @brief Seznam rychlostí pro MZ (sestaví se při prvním volání a pak se kopíruje).
+     * @return Kopie seznamu.
+     */
     static std::vector<ImGuiCmtSpeedList_t> getMzSpeedList(void);
+    /**
+     * @brief Seznam výchozích rychlostí pro MZ (sestaví se při prvním volání).
+     * @return Kopie seznamu.
+     */
     static std::vector<ImGuiCmtSpeedList_t> getMzSpeedListDefault(void);
 
-    // ziskani pole s rychlostmi pro ZX
+    /**
+     * @brief Seznam rychlostí pro ZX (sestaví se při prvním volání).
+     * @return Kopie seznamu.
+     */
     static std::vector<ImGuiCmtSpeedList_t> getZxSpeedList(void);
 
     /**
@@ -59,8 +89,14 @@ public:
      * @brief Vykreslí editor vlastních délek pulzů, pokud patří danému scope.
      *
      * Volá se každý snímek z okna, které editor otevírá (mimo combo a
-     * tabulku). Neplatné délky (mimo rozsah mztape_pulses_set_us) nejde
-     * potvrdit.
+     * tabulku). Formulář (ui_form_begin()): popisky čtyř délek vlevo, pole
+     * vpravo, řádek Presets s předvolbami a Revert. Patička dialogu
+     * (ui_dialog_footer_begin()): vlevo ekvivalentní rychlost (při neplatných
+     * délkách chyba barvou UI_COL_RED_TEXT), vpravo Cancel a hlavní OK.
+     * Neplatné délky (mimo rozsah mztape_pulses_set_us) nejde potvrdit.
+     * Enter = OK (i při psaní do pole); Esc bez aktivního pole = Cancel; Esc
+     * při psaní do pole jen vrátí hodnotu pole a pole opustí, editor zůstane
+     * otevřený.
      *
      * Popup má stabilní ID IMGUI_CMT_PULSES_POPUP_ID (titulek se překládá,
      * ID ne), takže se po přepnutí jazyka nezavře ani nezmění uložený stav.

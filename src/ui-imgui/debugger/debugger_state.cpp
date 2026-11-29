@@ -48,9 +48,7 @@ void debugger_ui_state_init(void)
     g_dbg_ui.selected_row = 0;
     g_dbg_ui.selected_addr = 0;   /* updatuje se v render funkci dbg_disassembled */
     g_dbg_ui.visible_rows = 30; /* výchozí hodnota, přepočítá se při prvním renderingu */
-    g_dbg_ui.history_split_ratio = 0.15f; /* přepočítá se při prvním renderingu na 3 řádky */
     g_dbg_ui.paused_by_debugger_click = false;
-    g_dbg_ui.show_pause_info_modal = false;
     dbg_refresh_init();
     g_dbg_ui.initialized = true;
 }
@@ -75,37 +73,10 @@ void debugger_ui_state_refresh_from_cpu(void)
 }
 
 /*
- * dbg_autopause_on_interaction — automatická pauza při interakci v animačním režimu.
+ * dbg_autopause_silent - tichá auto-pauza (viz debugger_state.h).
  *
- * Volají ji interaktivní prvky debuggeru (disassembly Selectable, budoucí
- * editory registrů atd.), když detekují klik uživatele.
- *
- * Pokud emulace běží, pozastaví ji a nastaví modální info okno.
- * Vrací true = pauza právě proběhla (volající přeskočí normální zpracování),
- *        false = emulace už byla v pauze (volající zpracuje klik normálně).
- */
-bool dbg_autopause_on_interaction(void)
-{
-    if (EMULATOR_TEST_PAUSED)
-        return false;
-
-    dbg_ui_pause();
-    g_dbg_ui.paused_by_debugger_click = true;
-    g_dbg_ui.show_pause_info_modal = true;
-    return true;
-}
-
-
-/*
- * dbg_autopause_silent — tichá auto-pauza bez info modálu.
- *
- * Stejná sémantika jako dbg_autopause_on_interaction(), ale NEnastavuje
- * show_pause_info_modal. Použití: in-place edit hodnoty registru v CPU
- * panelu, kde by modální okno přebilo InputText a po kliknutí OK by ho
- * předčasně zavřelo (ImGui by ztratil focus na InputText).
- *
- * paused_by_debugger_click se nastavuje stejně jako u verze s modalem -
- * sémanticky pauznul debugger, jen UI feedback nedáváme.
+ * Použití: úprava hodnoty registru v CPU Registers - pole hodnoty zůstane
+ * aktivní, žádná hláška ho nepřekryje.
  */
 bool dbg_autopause_silent(void)
 {

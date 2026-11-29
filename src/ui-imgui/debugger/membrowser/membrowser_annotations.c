@@ -2,7 +2,8 @@
  * @file membrowser_annotations.c
  * @brief Annotation storage + perzistence - implementace.
  *
- * Pure C, žádný emu / ImGui dependency. UI vrstva (membrowser_annot_dialog)
+ * Pure C, žádný emu / ImGui dependency; z GLib jen g_fopen() (cesta
+ * souboru v UTF-8 nezávisle na locale CRT). UI vrstva (membrowser_annot_dialog)
  * volá tyto API.
  *
  * Storage je fixed-size pole st_MB_ANNOTATION[MB_ANNOT_MAX_ENTRIES] -
@@ -23,6 +24,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+
+#include <glib/gstdio.h>
 
 
 static st_MB_ANNOTATION s_storage[MB_ANNOT_MAX_ENTRIES];
@@ -177,7 +180,7 @@ static void unescape_text ( const char *src, char *out, size_t out_cap )
 int membrowser_annotations_load_from_file ( const char *filename )
 {
     if ( !filename ) return 0;
-    FILE *f = fopen ( filename, "rb" );
+    FILE *f = g_fopen ( filename, "rb" );
     if ( !f ) return 0;
 
     int loaded = 0;
@@ -211,7 +214,7 @@ int membrowser_annotations_load_from_file ( const char *filename )
 int membrowser_annotations_save_to_file ( const char *filename )
 {
     if ( !filename ) return -1;
-    FILE *f = fopen ( filename, "wb" );
+    FILE *f = g_fopen ( filename, "wb" );
     if ( !f ) return -1;
 
     fprintf ( f, "# Memory Browser annotations - auto-generated\n" );

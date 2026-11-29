@@ -270,8 +270,18 @@ recording, except the time base, which switches immediately when you change it
 and press OK).
 Numbers in the configuration file are **hexadecimal**, the way the emulator writes
 them (`transition_ms = 0x1f4` means 500 ms); a value without the `0x` prefix is
-read as hexadecimal too (`transition_ms = 500` would mean 1280 ms). Preferably
-change the values in the Settings dialog.
+read as hexadecimal too (`transition_ms = 500` would mean 1280 ms). A value the
+emulator cannot use (not a hexadecimal number, or out of range) keeps the default
+and is reported by a `WARNING: config file ...` line on the console (on Windows
+start the emulator with `--console`). Preferably change the values in the Settings
+dialog.
+
+The Settings dialog has three tabs: **General** (output folder, sound, retake
+and markers), **Transitions** and **Time base** (presets, the time base and
+the real time mode). All of them edit the same working copy; it is saved only
+by **OK** (or Enter), while **Cancel**, Esc and the close button discard it.
+The rows of the Time base tab have short labels, the full wording is in the
+tooltip.
 
 | Setting | INI key | Meaning |
 |---------|---------|---------|
@@ -279,20 +289,20 @@ change the values in the Settings dialog.
 | Audio sample rate | `audio_rate` | 48,000 Hz (default, in INI `0xbb80`) or 44,100 Hz (`0xac44`). |
 | Retake mode | `retake_mode` | `0x00` = Off, `0x01` = Discard frames (default), `0x02` = Keep as cut. |
 | Default transition | `default_transition` | Default transition at segment boundaries: `cut`, `fade` (default), `crossfade`, `card`. |
-| Transition length [ms] | `transition_ms` | Transition length in ms (0 to 5000, default 500 = `0x1f4`). |
+| Transition length (ms) | `transition_ms` | Transition length in ms (0 to 5000, default 500 = `0x1f4`). |
 | - | `keyframe_interval` | Keyframe interval in frames (1 to 3000, default 250 = `0xfa`). INI file only. |
 | Time base | `timebase` | `emulated` (default) or `realtime`. Also switched by `Alt + U`. |
-| Emulation paused (real time) | `realtime_pause` | `skip` (default), `freeze` (frozen picture and silence), `freeze_capped` (frozen picture, at most the limit). |
-| Frozen pause limit [s] | `realtime_pause_cap_s` | 1 to 60 s, default 3 (`0x03`); used with `freeze_capped`. |
-| Speed other than normal (real time) | `realtime_speed` | `as_seen` (default) or `emulated_when_fast` (switch to emulated time). |
-| Sound when faster than normal (real time) | `realtime_turbo_audio` | `as_heard` (default), `silence`, `attenuate` (-12 dB). Used with `as_seen`. |
-| Record debugger steps (real time) | `record_debugger_steps` | `0` = leave debugger stepping out (default), `1` = record it as a frozen picture. |
+| Emulation paused | `realtime_pause` | `skip` (default), `freeze` (frozen picture and silence), `freeze_capped` (frozen picture, at most the limit). |
+| Frozen pause limit (s) | `realtime_pause_cap_s` | 1 to 60 s, default 3 (`0x03`); used with `freeze_capped`. |
+| Other speed | `realtime_speed` | `as_seen` (default) or `emulated_when_fast` (switch to emulated time). |
+| Sound when faster | `realtime_turbo_audio` | `as_heard` (default), `silence`, `attenuate` (-12 dB). Used with `as_seen`. |
+| Record debugger steps | `record_debugger_steps` | `0` = leave debugger stepping out (default), `1` = record it as a frozen picture. |
 | Save state marks for export | `state_marks` | `sidecar` (default; state marks into `cuts.json`) or `none`. |
 | Automatic markers | `auto_markers` | `1` = on (default), `0` = off. |
 
 ### Presets
 
-The **Preset** buttons in the Settings dialog set several values at once; you
+The **Preset** switch in the Settings dialog (tab Time base) sets several values at once; you
 can then change any of them individually. The dialog shows which preset the
 current settings match (or "custom").
 

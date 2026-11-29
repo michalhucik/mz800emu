@@ -11,6 +11,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <glib/gstdio.h> /* g_fopen(): cesta v UTF-8 nezávisle na locale CRT */
+
 #include "memext.h"
 #include "memext_request.h"
 #include "device_request.h"
@@ -60,7 +62,7 @@ uint32_t memext_request_set_flash_filepath(const char *path)
 /** @brief Zásah: načtení souboru (i[0] FLASH, i[1] offset souboru, i[2] offset paměti, i[3] velikost). */
 static int memext_request_exec_load(const st_DEVICE_REQ_ARGS *a)
 {
-    FILE *fp = fopen(a->str, "rb");
+    FILE *fp = g_fopen(a->str, "rb");
     if (!fp) {
         baseui_show_message(1, "MemExt: can't open file '%s'.", a->str);
         return -1;

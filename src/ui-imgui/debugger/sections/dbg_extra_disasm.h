@@ -63,6 +63,8 @@ void dbg_extra_disasm_render_all(void);
  *     se zresetuje (= aplikace na nově vytvořenou instanci v dalším framu).
  *   - pokud okno je už otevřené, nastaví focus_addr přímo na běžící
  *     instanci přes její setter API.
+ *   - za běhu emulace v obou případech vypne Follow PC (u zavřeného okna
+ *     uloženou hodnotu), jinak by výpis adresu hned přepsal na PC.
  *
  * Pro N mimo rozsah 2..5 = no-op.
  *
@@ -108,6 +110,20 @@ void dbg_extra_disasm_request_focus(int slot_idx);
  * @param cmod CFGMODULE pointer (= "DEBUGGER" modul z debugger_init)
  */
 void dbg_extra_disasm_register_cfg(void *cmod);
+
+struct DisassembledView;
+
+/**
+ * @brief Instance výpisu otevřeného okna Disassembly #N.
+ *
+ * Instance vzniká v prvním snímku otevřeného okna a zaniká se zavřením
+ * okna; volající si ukazatel nedrží přes snímky.
+ *
+ * @param n Pořadové číslo okna (2 .. 5).
+ * @return Instance, nebo NULL (okno zavřené, instance ještě nevznikla, @p n mimo rozsah).
+ * @pre UI vlákno.
+ */
+struct DisassembledView *dbg_extra_disasm_get_view(int n);
 
 #ifdef __cplusplus
 }

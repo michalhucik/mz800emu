@@ -1,28 +1,11 @@
-/*
- * stack_history_window.cpp - V9 samostatne okno s SP history sparkline.
+/**
+ * @file   stack_history_window.cpp
+ * @brief  Okno Stack History: nabídka, lišta, graf historie SP a stavový řádek (viz stack_history_window.h).
  *
- * Plot resize s velikosti okna (X i Y) - umoznuje detailni prubeh SP v
- * case ve velkem zobrazeni, paralelne s hlavnim Stack Monitor oknem.
- * Sdileny state g_stack.selected_history_idx / show_events s hlavni
- * SP history sekci v Stack Monitor okne (= klik v jednom okne se projevi
- * v druhem).
+ * @par Licence:
+ * GNU General Public License v3 (GPLv3)
  *
- * Render delegovan na sdilene helpery dbg_stack_panel_render_history_plot
- * a dbg_stack_panel_render_history_info, ktere byly extrahovany z V2.1
- * stack_panel_render_history_sparkline pri V9 refaktoru.
- *
- * Refresh dat (regions + history) probiha pres
- * dbg_stack_panel_frame_refresh(), ktery je sdileny s hlavnim oknem a
- * idempotentni v ramci framu.
- *
- * V9.1: top action row - tlacitko [Stack Monitor] (otevre + focusne
- * hlavni okno) + right-aligned [SP history] checkbox (toggle history
- * recording pres dbg_stack_panel_set_history_enabled helper, sdileny
- * shadow s hlavnim oknem).
- *
- * Stabilni ID: "Stack History###stack_history_window".
- *
- * ----------------------------- License -------------------------------------
+ * Copyright (C) 2026 Michal Hucik <hucik@ordoz.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -36,198 +19,160 @@
  *
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- *
- * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
 #include <stdio.h>
+#include <string.h>
 #include <stdint.h>
 
 #include "libs/imgui/imgui.h"
 #include "i18n.h"
 
+#include "emulator/emulator.h"
+
 #include "stack_history_window.h"
-#include "ui-imgui/debugger/stack_window/stack_window.h"
-#include "ui-imgui/debugger/sections/dbg_stack_panel.h"
-#include "ui-imgui/debugger/sections/dbg_disassembled.h"
-#include "ui-imgui/debugger/debugger_state.h"
 #include "ui-imgui/bootstrap/myimgui.h"
+#include "ui-imgui/debugger/sections/dbg_disassembled.h"
+#include "ui-imgui/debugger/sections/dbg_stack_panel.h"
+#include "ui-imgui/debugger/stack_window/stack_window.h"
+#include "ui-imgui/overlay/res/IconsLucide.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
 
 
-/**
- * @brief Render top-level Stack History okna.
- *
- * Layout:
- *   - top info row: Samples/Slope + (Selected) + Show events
- *   - separator
- *   - plot rect vyplnujici zbylou plochu okna (= grow s velikosti okna)
- *
- * Pri vypnute history recording (= dbg_stack_panel_history_enabled() ==
- * false) vykresli hint a vraci se bez vykresleni plotu.
- *
- * @param p_open Pointer na bool s viditelnosti. NULL nebo false = no-op.
- */
-/**
- * @brief V9.2/V9.3: Pending flag pro bring-to-front request.
- *
- * Nastaven pres `stack_history_window_request_focus()` z cross-link
- * buttonu v jinem okne (= Stack Monitor "Stack History" tlacitko).
- * Konzumovan v `stack_history_window_render` PRED Begin
- * (`SetNextWindowFocus`) i PO Begin (V9.3 explicitni
- * `Platform_SetWindowFocus` pro OS-level raise v multi-viewport mode).
- * Detailni popis patternu + root cause viz s_focus_pending v
- * stack_window.cpp.
- */
+/** @brief Žádost o přenesení okna do popředí v příštím snímku (stack_history_window_request_focus()). */
 static bool s_focus_pending = false;
 
 
-extern "C" void stack_history_window_request_focus ( void ) {
+extern "C" void stack_history_window_request_focus(void)
+{
     s_focus_pending = true;
 }
 
 
-extern "C" void stack_history_window_render ( bool *p_open ) {
-    if ( !p_open || !*p_open ) return;
+/**
+ * @brief Nabídka View: Stack Monitor (otevře a přenese do popředí).
+ */
+static void history_render_menubar(void)
+{
+    if (!ui_tool_menubar_begin()) return;
+    if (ImGui::BeginMenu(_L("View##stack_hist_menu_view"))) {
+        if (ImGui::MenuItem(_L("Stack Monitor"), "Alt+S") && g_gui) {
+            g_gui->showStackWindow = true;
+            stack_window_request_focus();
+        }
+        ImGui::EndMenu();
+    }
+    ui_test_mark("history.menu_view");
+    ui_tool_menubar_end();
+}
 
-    /* Per-frame init refresh kontroleru - bez tohoto by okno ukazovalo
-     * zamrzlou cache pokud je otevrene samostatne (bez hlavniho debug
-     * okna a bez Stack Monitor okna). */
-    dbg_disassembled_frame_init ( );
 
-    /* Default size pri prvnim pouziti - 873x539 px (= dostatecne pro
-     * pohodlne sledovani sparkline + info radku). User si pak velikost
-     * upravi a ImGui ji ulozi pres ini. */
-    ImGui::SetNextWindowSize ( ImVec2 ( 873.0f, 539.0f ),
-                                ImGuiCond_FirstUseEver );
+/**
+ * @brief Lišta: History (záznam historie SP) a Events (značky změn nad grafem).
+ */
+static void history_render_toolbar(void)
+{
+    ui_toolbar_begin("stack_hist_toolbar");
+    bool rec = dbg_stack_panel_history_enabled();
+    if (ui_toolbar_toggle(_L("History##stack_hist_record"), ICON_LC_ACTIVITY, &rec,
+                          _("Record every change of SP for the history chart and the stack creep warning. Switching it off discards the "
+                            "recorded samples.")))
+        dbg_stack_panel_set_history_enabled(DBG_STACK_OWNER_HISTORY, rec);
+    ui_test_mark("history.record");
+    ui_toolbar_toggle(_L("Events##stack_hist_events"), ICON_LC_CHART_LINE, dbg_stack_panel_show_events(),
+                      _("Marks above the chart: red = PUSH, green = POP, amber = LD SP or interrupt dispatch. When the data is dense "
+                        "(more samples than twice the width), only the amber marks are shown."));
+    ui_test_mark("history.events");
+    ui_toolbar_end();
+}
 
-    /* V9.2: Konzumace pending focus requestu (cross-link button z hlavniho
-     * Stack Monitor okna). Viz stack_window.cpp s_focus_pending pro detail
-     * patternu (SetNextWindowFocus PRED Begin = ImGui pre frame preview
-     * okno do popredi z-orderu, backend volanim SDL_RaiseWindow promitne
-     * change do OS-level z-orderu). */
-    bool was_pending = s_focus_pending;
-    if ( s_focus_pending ) {
-        ImGui::SetNextWindowFocus ( );
-        s_focus_pending = false;
-    };
 
-    ImGuiWindowFlags wflags = ImGuiWindowFlags_NoCollapse;
-
-    /* Stabilni ID pres ###. */
-    if ( !ImGui::Begin ( _L ( "Stack History###stack_history_window" ),
-                          p_open, wflags ) ) {
-        ImGui::End ( );
+/**
+ * @brief Tělo okna: prázdný stav (záznam vypnutý; bez vzorků, v pauze emulace s větou, že vzorky přibývají jen za běhu), jinak řádky údajů a graf přes zbytek plochy.
+ */
+static void history_render_body(void)
+{
+    if (!dbg_stack_panel_history_enabled()) {
+        if (ui_empty_state_ex(ICON_LC_ACTIVITY, _("SP history is off"),
+                              _("Switch History on to record every change of SP for the chart and the stack creep warning."),
+                              _L("Turn History On##stack_hist_empty_on"), ICON_LC_ACTIVITY))
+            dbg_stack_panel_set_history_enabled(DBG_STACK_OWNER_HISTORY, true);
+        ui_test_mark("history.empty_action");
         return;
-    };
-
-    /* V9.3: Multi-viewport platform raise (viz stack_window.cpp pro
-     * detailni komentar root-cause). ImGui SetNextWindowFocus ZMENI
-     * pouze interni z-order, nikoliv Platform_SetWindowFocus -> v
-     * multi-viewport mode okno v separate platform window zustava
-     * pod ostatnimi OS window. Po Begin explicitne zavolame
-     * Platform_SetWindowFocus (= SDL_RaiseWindow). */
-    if ( was_pending ) {
-        ImGuiViewport *vp = ImGui::GetWindowViewport ( );
-        ImGuiViewport *main_vp = ImGui::GetMainViewport ( );
-        ImGuiPlatformIO &pio = ImGui::GetPlatformIO ( );
-        if ( vp && vp != main_vp && vp->PlatformWindowCreated
-             && pio.Platform_SetWindowFocus ) {
-            pio.Platform_SetWindowFocus ( vp );
-        };
-    };
-
-    /* Refresh dat (sdileny s hlavnim Stack Monitor oknem - idempotentni
-     * per frame). */
-    dbg_stack_panel_frame_refresh ( );
-
-    /* V9.1: top action row - vlevo tlacitko [Stack Monitor] (otevre +
-     * focusne hlavni Stack Monitor okno), vpravo zarovnany [SP history]
-     * checkbox (toggle history recording, sdileny shadow s hlavnim
-     * oknem pres dbg_stack_panel_set_history_enabled helper).
-     *
-     * Cross-link zajistuje, ze i kdyz user otevre samostatne Stack
-     * History okno (napr. pres Alt+Shift+H), muze odtud rychle dostat
-     * Stack Monitor na vrch obrazovky bez prochazeni menu. */
-    if ( ImGui::Button ( _L ( "Stack Monitor###sh_open_stack_mon" ) ) ) {
-        g_gui->showStackWindow = true;
-        /* V9.2: request_focus misto ImGui::SetWindowFocus(name). Pattern
-         * pres pending flag + SetNextWindowFocus PRED Begin v dalsim framu
-         * cizovho okna - viz s_focus_pending v stack_window.cpp pro detail.
-         * Puvodni SetWindowFocus(name) volane AFTER Begin cilovho okna v
-         * tomtez framu neaplikovalo platform raise (= title flash, OS
-         * z-order beze zmeny). */
-        stack_window_request_focus ( );
-    };
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _ ( "Open and focus the Stack Monitor window" ) );
-    };
-
-    ImGui::SameLine ( );
-
-    /* Right-align checkbox: spocti sirku samotneho widgetu (label +
-     * checkbox box + inner spacing) a umisti kurzor o tolik vlevo od
-     * praveho okraje radku. */
-    bool hist_enabled = dbg_stack_panel_history_enabled ( );
-    float cb_w = ImGui::CalcTextSize ( _ ( "SP history" ) ).x
-               + ImGui::GetFrameHeight ( )
-               + ImGui::GetStyle ( ).ItemInnerSpacing.x;
-    float avail_w = ImGui::GetContentRegionAvail ( ).x;
-    if ( avail_w > cb_w ) {
-        ImGui::SetCursorPosX (
-            ImGui::GetCursorPosX ( ) + avail_w - cb_w );
-    };
-    if ( ImGui::Checkbox ( _L ( "SP history###sh_top_history_toggle" ),
-                            &hist_enabled ) )
-    {
-        /* Posle CMDRQ STACK_HISTORY_ENABLE pres sdileny helper -
-         * stejna logika jako sticky header checkbox v hlavnim Stack
-         * Monitor okne. */
-        dbg_stack_panel_set_history_enabled ( hist_enabled );
-    };
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _ ( "Record SP changes for sparkline + stack creep "
-                "detection" ) );
-    };
-
-    ImGui::Separator ( );
-
-    /* Pokud history neni zapnuta - hint user otevrit Stack Monitor a
-     * zapnout. */
-    if ( !dbg_stack_panel_history_enabled ( ) ) {
-        ImGui::TextDisabled ( "%s",
-            _ ( "(SP history is disabled, enable in Stack Monitor)" ) );
-        ImGui::End ( );
+    }
+    if (dbg_stack_panel_history_count() == 0) {
+        /* jádro zapisuje vzorek při každé změně SP za běhu emulace; v pauze nepřibude žádný */
+        if (EMULATOR_TEST_PAUSED)
+            ui_empty_state(ICON_LC_PAUSE, _("The emulation is paused"),
+                           _("SP samples are recorded only while the emulation runs. Run it with Alt+P."), NULL);
+        else
+            ui_empty_state(ICON_LC_ACTIVITY, _("No samples yet"), _("Samples appear while the emulation runs."), NULL);
         return;
-    };
+    }
+    dbg_stack_panel_render_history_info("win", false);
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    dbg_stack_panel_render_history_plot(avail.x, avail.y);
+}
 
-    /* Info radek nad plotem - Samples/Slope + Selected + Show events.
-     * Suffix "win" pro ImGui ID Clear/Show events tlacitek - rozliseni
-     * od hlavni Stack Monitor SP history sekce (suffix "main").
-     * V9.1: druhy parametr false = neukazovat [Stack History] tlacitko
-     * (= redundance, jsme jiz uvnitr Stack History okna; top action
-     * row jiz ma [Stack Monitor] btn pro zpetny smer). */
-    dbg_stack_panel_render_history_info ( "win", false );
 
-    ImGui::Separator ( );
+/**
+ * @brief Stavový řádek: vlevo stav záznamu (a jantarově "stack creep"), vpravo počet vzorků a sklon.
+ */
+static void history_render_statusline(void)
+{
+    const bool on = dbg_stack_panel_history_enabled();
+    bool creep = false;
+    const float slope = dbg_stack_panel_history_slope(&creep);
+    char left[128];
+    snprintf(left, sizeof(left), "%s", on ? _("Recording is on") : _("Recording is off"));
+    if (creep) {
+        const size_t used = strlen(left);
+        snprintf(left + used, sizeof(left) - used, "   %s", _("stack creep"));
+    }
+    char right[160] = "";
+    if (on) {
+        char samples[64], sl[64];
+        snprintf(samples, sizeof(samples), _("Samples: %u"), (unsigned)dbg_stack_panel_history_count());
+        snprintf(sl, sizeof(sl), _("Slope: %.6f SP/cycle"), (double)slope);
+        snprintf(right, sizeof(right), "%s   %s", samples, sl);
+    }
+    ui_statusline_led(on ? UI_STATUS_OK : UI_STATUS_IDLE, left, creep ? UI_STATUS_WARN : UI_STATUS_IDLE, right);
+    ui_statusline_right_tooltip(_("Slope = linear regression of SP over the last 256 samples; a slope below -0.0001 SP/cycle shows the stack creep "
+                                  "warning (SP keeps going down)."));
+}
 
-    /* Plot area = zbyly prostor okna (= grow s velikosti okna). Minimum
-     * 60 px vyska, 80 px sirka - chranene proti prilis malemu oknu. */
-    ImVec2 avail = ImGui::GetContentRegionAvail ( );
-    float plot_w = avail.x;
-    float plot_h = avail.y;
-    if ( plot_w < 80.0f ) plot_w = 80.0f;
-    if ( plot_h < 60.0f ) plot_h = 60.0f;
 
-    dbg_stack_panel_render_history_plot ( plot_w, plot_h );
+extern "C" void stack_history_window_render(bool *p_open)
+{
+    if (!p_open || !*p_open) return;
 
-    ImGui::End ( );
+    /* takt obnovy debuggeru i bez hlavního okna Debugger (idempotentní v rámci snímku) */
+    dbg_disassembled_frame_init();
+
+    const bool was_pending = dbg_stack_window_focus_begin(&s_focus_pending);
+    const st_UI_WINDOW_SPEC spec = {_L("Stack History###stack_history_window"), "stack_history_window", STACK_HISTORY_WIN_W,
+                                    STACK_HISTORY_WIN_H, STACK_HISTORY_WIN_MIN_W, STACK_HISTORY_WIN_MIN_H,
+                                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_MenuBar, UI_WINDOW_PLACE_NONE, UI_WINDOW_KIND_TOOL};
+    if (ui_window_begin(&spec, p_open)) {
+        dbg_stack_window_focus_raise(was_pending);
+        dbg_stack_panel_frame_refresh();
+        history_render_menubar();
+        history_render_toolbar();
+        if (ImGui::BeginChild("##stack_hist_body", ImVec2(0.0f, -ui_statusline_height()), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar))
+            history_render_body();
+        ImGui::EndChild();
+        history_render_statusline();
+        dbg_stack_panel_render_modals(DBG_STACK_OWNER_HISTORY);
+    }
+    ui_window_end();
 }
 
 #endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */

@@ -11,6 +11,7 @@
  * Volá jen UI vlákno.
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include <stdio.h>
 #include <string.h>
@@ -18,6 +19,7 @@
 #include <glib.h>
 
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip(): bubliny se zalamováním */
 #include "ui-imgui/imgui_modal.h"
 #include "libs/igfd/ImGuiFileDialog.h"
 #include "ui-imgui/filechooser/imgui_filechooser.h"
@@ -140,7 +142,7 @@ void imgui_menu_replay(void)
     {
         s_record_dialog_request = true;
     };
-    ImGui::SetItemTooltip("%s", _("Record keyboard, joystick, resets and debugger writes from a start snapshot, "
+    ui_tooltip(_("Record keyboard, joystick, resets and debugger writes from a start snapshot, "
                                   "to repeat the run exactly later."));
     if (ImGui::MenuItem(_L("Play Replay..."), NULL, false, off))
     {
@@ -156,7 +158,7 @@ void imgui_menu_replay(void)
     {
         s_pending_seq = replay_request_rewind(0);
     };
-    ImGui::SetItemTooltip("%s", _("Go back to the previous checkpoint (again = further back). While recording, "
+    ui_tooltip(_("Go back to the previous checkpoint (again = further back). While recording, "
                                   "the inputs after the checkpoint are dropped and the recording goes on from "
                                   "there. Not possible past a write to a disk or the tape."));
     if (ImGui::MenuItem(_L("Seek..."), NULL, false, st.mode == REPLAY_MODE_PLAYING && !st.seeking))
@@ -164,7 +166,7 @@ void imgui_menu_replay(void)
         s_seek_frame = (int)st.frame;
         s_seek_dialog_request = true;
     };
-    ImGui::SetItemTooltip("%s", _("Jump the playback to a frame: back via a checkpoint, forward at maximum speed."));
+    ui_tooltip(_("Jump the playback to a frame: back via a checkpoint, forward at maximum speed."));
     if (ImGui::MenuItem(_L("Replay Control..."), IMGUI_REPLAY_SHORTCUT_WINDOW, g_gui->showReplayWindow))
     {
         g_gui->showReplayWindow = !g_gui->showReplayWindow;
@@ -243,7 +245,7 @@ static void replay_seek_dialog(void)
         return;
     };
     ImGui::Text(_("Current frame %u of %u"), st.frame, st.frames);
-    ImGui::SetNextItemWidth(160.0f);
+    ImGui::SetNextItemWidth(ui_px(91.0f));
     ImGui::InputInt(_L("Frame"), &s_seek_frame, 50, 500);
     if (s_seek_frame < 0) s_seek_frame = 0;
     if (s_seek_frame > (int)st.frames) s_seek_frame = (int)st.frames;
@@ -352,7 +354,7 @@ void imgui_replay_dialogs(void)
     if (s_dialog_open)
     {
         const char *key = (s_dialog_open == 1) ? "ReplayRecordDialog" : "ReplayPlayDialog";
-        ImGui::SetNextWindowSize(ImVec2(900, 600), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ui_px2(514, 343), ImGuiCond_FirstUseEver);
         if (ImGuiFileDialog::Instance()->Display(key))
         {
             if (ImGuiFileDialog::Instance()->IsOk())
@@ -399,15 +401,15 @@ void imgui_replay_overlay(void)
     ImVec2 img_min = ImGui::GetItemRectMin();
     ImVec2 img_max = ImGui::GetItemRectMax();
     ImDrawList *dl = ImGui::GetForegroundDrawList();
-    const float pad = 6.0f;
-    const float margin = 10.0f;
+    const float pad = ui_px(3.0f);
+    const float margin = ui_px(6.0f);
     ImVec2 ts = ImGui::CalcTextSize(text);
     float r = ts.y * 0.4f;
     float w = pad + 2.0f * r + pad + ts.x + pad;
     float h = ts.y + 2.0f * pad;
     ImVec2 box_min(img_min.x + margin, img_max.y - margin - h);
     ImVec2 box_max(img_min.x + margin + w, img_max.y - margin);
-    dl->AddRectFilled(box_min, box_max, IM_COL32(0, 0, 0, 160), 4.0f);
+    dl->AddRectFilled(box_min, box_max, IM_COL32(0, 0, 0, 160), ui_px(2.0f));
     ImVec2 c(box_min.x + pad + r, box_min.y + h * 0.5f);
     if (st.mode == REPLAY_MODE_RECORDING)
     {

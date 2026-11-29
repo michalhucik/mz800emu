@@ -34,6 +34,8 @@ void baseui_filechooser_destroy(baseui_fchooser_t *fch)
         free(fch->selected_path);
         fch->selected_path = NULL;
     };
+    g_strfreev(fch->selected_paths);
+    fch->selected_paths = NULL;
     if (fch->title != NULL)
     {
         g_free(fch->title);
@@ -106,6 +108,9 @@ static baseui_fchooser_t *baseui_filechooser_create_new(baseui_fchooser_category
     case BASEUI_FCHOOSER_TYPE_OPEN_DIR:
         default_title = _("Open Directory");
         break;
+    case BASEUI_FCHOOSER_TYPE_OPEN_FILES:
+        default_title = _("Open Files");
+        break;
     default:
         default_title = _("Untitled File Chooser");
         break;
@@ -126,6 +131,7 @@ static baseui_fchooser_t *baseui_filechooser_create_new(baseui_fchooser_category
 
     fch->selected_filePathName = NULL;
     fch->selected_path = NULL;
+    fch->selected_paths = NULL;
     fch->cb = cb;
     fch->user_data = user_data;
     fch->type = type;
@@ -150,6 +156,18 @@ static baseui_fchooser_t *baseui_filechooser_create_new(baseui_fchooser_category
 baseui_fchooser_t *baseui_filechooser_open_file(baseui_fchooser_category_t category, const char *title, const char *filter, const char *path, const char *fileName, const char *filePathName, BaseuiFchooserCb cb, gpointer user_data)
 {
     baseui_fchooser_t *fch = baseui_filechooser_create_new(category, title, filter, path, fileName, filePathName, cb, user_data, BASEUI_FCHOOSER_TYPE_OPEN_FILE);
+    if (fch == NULL)
+    {
+        return NULL;
+    };
+    imgui_filechooser_new(fch);
+    return fch;
+}
+
+/* Doxygen viz baseui_filechooser.h. */
+baseui_fchooser_t *baseui_filechooser_open_files(baseui_fchooser_category_t category, const char *title, const char *filter, const char *path, BaseuiFchooserCb cb, gpointer user_data)
+{
+    baseui_fchooser_t *fch = baseui_filechooser_create_new(category, title, filter, path, NULL, NULL, cb, user_data, BASEUI_FCHOOSER_TYPE_OPEN_FILES);
     if (fch == NULL)
     {
         return NULL;
@@ -278,6 +296,7 @@ static char *baseui_filechooser_wait(baseui_fchooser_t *fch, char **selected_pat
         switch (fch->type)
         {
         case BASEUI_FCHOOSER_TYPE_OPEN_FILE:
+        case BASEUI_FCHOOSER_TYPE_OPEN_FILES: /* blokující varianta nemá; vrátila by první soubor */
         case BASEUI_FCHOOSER_TYPE_SAVE_FILE:
         case BASEUI_FCHOOSER_TYPE_RW_FILE:
             if (selected_path != NULL)

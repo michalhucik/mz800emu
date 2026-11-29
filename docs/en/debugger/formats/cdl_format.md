@@ -23,7 +23,7 @@ CDL recording is controlled from the debug window menu under
 `Debugger Settings -> CDL`. It has three modes:
 
 - `Off` (default) - no recording, no overhead.
-- `Only With Debug Window` - records only while the debug window is open.
+- `With Window` - records only while the debug window is open.
 - `Always` - records continuously.
 
 The `Export on Exit` and `Set directory...` options in the same menu
@@ -382,7 +382,7 @@ mode).
 
 In the debug window menu `Debugger Settings -> CDL`:
 
-1. Select recording mode (Off / Only With Debug Window / Always).
+1. Select recording mode (Off / With Window / Always).
 2. Optionally enable `Export on Exit` and set the target directory via
    `Set directory...`.
 3. Run the emulated program. Counters are updated at runtime.

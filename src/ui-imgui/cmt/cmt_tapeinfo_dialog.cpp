@@ -3,14 +3,17 @@
  * @brief  Modál "Tape information - <jméno>" okna Virtual CMT: formulář Archive Info a Target machine.
  *
  * Rozvržení (návrh okna, SPEC, koncept
- * cmt-tapeinfo-v1 bez oddílu Check): posouvané tělo s formulářem (sloupec
- * popisků vlevo, šířka z nejdelšího popisku; deset polí a Target machine;
+ * cmt-tapeinfo-v1 bez oddílu Check; dávka 14): posouvané tělo se sdíleným
+ * formulářem (ui_form_begin(): sloupec popisků vlevo, pole na společné
+ * hraně; deset polí a Target machine;
  * krátká pole ve dvojicích na jednom řádku - Year + Language, Type + Price,
  * Protection + Origin - takže je formulář o tři řádky kratší), pod ním
- * mezera 2u a patička, která je vždy vidět:
- * ztlumené věty o formátu souboru a o dalším bloku informací, chyba zápisu,
- * výzva po změně pásky, vlevo Reload (jen po změně pásky) a vpravo OK /
- * Cancel (společný tvar tlačítek, imgui_cmt_button()). Celý dialog nejvýš
+ * sdílená patička (ui_dialog_footer_begin_messages()), která je vždy vidět:
+ * hlášky nad tlačítky (ztlumené věty o formátu souboru a o dalším bloku
+ * informací, chyba zápisu, výzva po změně pásky nebo jiný důvod zákazu OK;
+ * bez hlášky vyhrazený řádek), vlevo Reload (jen po změně pásky) a vpravo
+ * Cancel a hlavní OK úplně vpravo (DESIGN 5.4). Enter mimo pole = OK,
+ * Escape = Cancel. Celý dialog nejvýš
  * 90 % pracovní plochy; když se formulář nevejde, posouvá se jen tělo a jeho
  * spodní hrana leží mezi řádky formuláře. Každé pole přijme nejvýš
  * CMTTMZ_TAPE_INFO_MAX_CHARS znaků (cti_limit_cb()).
@@ -74,6 +77,9 @@
 #include "cmt_window.h"
 #include "cmt_tapeinfo_dialog.h"
 #include "ui-imgui/imgui_modal.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/overlay/res/IconsLucide.h"
 
 
 /* ------------------------------------------------------------------------- */
@@ -400,7 +406,7 @@ void cmt_tapeinfo_dialog_open ( const st_CMT_VIEW *v )
     cti_remember_selection ( v );
     s_cti.open = true;
     s_cti.open_pending = true;
-    s_cti.recenter_frames = 3;
+    s_cti.recenter_frames = IMGUI_CMT_MODAL_PLACE_FRAMES;
     s_cti.last_size = ImVec2 ( 0.0f, 0.0f );
     s_cti.body_content_h = 0.0f;
     s_cti.footer_h = 0.0f;
@@ -497,33 +503,6 @@ bool cmt_tapeinfo_dialog_request_result ( const st_DEVICE_REQ_RESULT *res, const
 /* ------------------------------------------------------------------------- */
 
 /**
- * @brief Zalomí text po slovech na šířku.
- * @param text Text. @param max_w Šířka (px). @return Řádky (aspoň jeden).
- */
-static std::vector<std::string> cti_wrap ( const std::string &text, float max_w )
-{
-    std::vector<std::string> lines;
-    std::string line, word;
-    for ( size_t i = 0; i <= text.size ( ); i++ ) {
-        if ( i == text.size ( ) || text[i] == ' ' ) {
-            if ( word.empty ( ) ) continue;
-            std::string cand = line.empty ( ) ? word : line + " " + word;
-            if ( !line.empty ( ) && ImGui::CalcTextSize ( cand.c_str ( ) ).x > max_w ) {
-                lines.push_back ( line );
-                line = word;
-            } else {
-                line = cand;
-            }
-            word.clear ( );
-        } else {
-            word += text[i];
-        }
-    }
-    if ( !line.empty ( ) || lines.empty ( ) ) lines.push_back ( line );
-    return lines;
-}
-
-/**
  * @brief Omezí text pole na CMTTMZ_TAPE_INFO_MAX_CHARS znaků.
  *
  * Blok 0x32 unese v položce nejvýš 255 bajtů ISO 8859-1; každý znak
@@ -547,24 +526,6 @@ static int cti_limit_cb ( ImGuiInputTextCallbackData *data )
         }
     }
     return 0;
-}
-
-/**
- * @brief Zalomený text na šířku (jeden záznam pro testy s celým textem).
- * @param name Jméno prvku. @param text Text. @param color Barva. @param w Šířka.
- */
-static void cti_wrapped ( const char *name, const std::string &text, ImU32 color, float w )
-{
-    std::vector<std::string> lines = cti_wrap ( text, w );
-    ImVec2 p0 = ImGui::GetCursorScreenPos ( );
-    float wmax = 0.0f;
-    ImGui::PushStyleColor ( ImGuiCol_Text, color );
-    for ( const std::string &l : lines ) {
-        ImGui::TextUnformatted ( l.c_str ( ), l.c_str ( ) + l.size ( ) );
-        wmax = ImMax ( wmax, ImGui::CalcTextSize ( l.c_str ( ) ).x );
-    }
-    ImGui::PopStyleColor ( );
-    cti_record ( name, text, p0, ImVec2 ( p0.x + wmax, ImGui::GetItemRectMax ( ).y ), false, NULL );
 }
 
 void cmt_tapeinfo_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
@@ -626,7 +587,8 @@ void cmt_tapeinfo_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
     W = floorf ( ImMin ( W, max_w ) );
 
     ImGui::SetNextWindowSizeConstraints ( ImVec2 ( 0.0f, 0.0f ), ImVec2 ( floorf ( 0.9f * work.x ), max_h ) );
-    imgui_cmt_window_modal_center ( s_cti.last_size, s_cti.recenter_frames > 0 ? ImGuiCond_Always : ImGuiCond_Appearing );
+    /* velikost z obsahu, ne z okna minulého snímku: skrytý snímek otevření má jen nejmenší okno (S13, D14-V3) */
+    imgui_cmt_window_modal_center_popup ( full_title.c_str ( ), s_cti.recenter_frames > 0 ? ImGuiCond_Always : ImGuiCond_Appearing );
     if ( s_cti.recenter_frames > 0 ) s_cti.recenter_frames--;
     if ( !ImGui::BeginPopupModal ( full_title.c_str ( ), NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings ) ) {
         /* modál zavřel někdo jiný: jako Cancel */
@@ -650,12 +612,20 @@ void cmt_tapeinfo_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
     s_cti_in_body = true;
 #endif
     {
-        const float field_w = ImMax ( 4.0f * F, ImGui::GetContentRegionAvail ( ).x - label_w );
+        /* sdílený formulář (dávka 14): popisky levého sloupce na společné hraně, pole na společné hraně sloupce
+         * prvků; dvojice krátkých polí ve dvou sloupcích uvnitř sloupce prvků */
+        const char *form_labels[8] = { cti_label ( 0 ), cti_label ( 1 ), cti_label ( 2 ), cti_label ( 3 ), cti_label ( 5 ), cti_label ( 7 ),
+                                       cti_label ( CTI_FIELD_COMMENT ), _ ( "Target machine" ) };
+        const bool form = ui_form_begin ( "cti_form", form_labels, 8 );
+        const ImGuiStyle &fst = ImGui::GetStyle ( );
+        const float field_w = ImMax ( 4.0f * F, ui_form_control_width ( ) );
+        const float form_comment_h = ceilf ( ( float ) CTI_COMMENT_LINES * Lh + 2.0f * fst.FramePadding.y );
         /* dvojice krátkých polí: druhý popisek ve sloupci podle nejdelšího z nich, obě pole stejně široká */
         float label2_w = 0.0f;
         for ( int f = 4; f <= 8; f += 2 ) label2_w = ImMax ( label2_w, ImGui::CalcTextSize ( cti_label ( f ) ).x );
-        label2_w = ceilf ( label2_w + 2.0f * st.ItemSpacing.x );
-        const float half_w = floorf ( ( field_w - label2_w - st.ItemSpacing.x ) * 0.5f );
+        label2_w = ceilf ( label2_w + ui_px ( UI_FORM_LABEL_GAP ) );
+        const float pair_gap = ui_px ( UI_FORM_LABEL_GAP );
+        const float half_w = floorf ( ( field_w - label2_w - pair_gap ) * 0.5f );
         char nb[32];
         s_cti.body_marks.clear ( );
         for ( int f = 0; f < ( int ) CMTTMZ_TAPE_INFO_FIELDS; f++ ) {
@@ -663,32 +633,26 @@ void cmt_tapeinfo_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
             /* Year (3), Type (5), Protection (7) začínají řádek s druhým polem vpravo; Language, Price, Origin jsou vpravo */
             const bool left = ( f == 3 || f == 5 || f == 7 );
             const bool right = ( f == 4 || f == 6 || f == 8 );
-            float x0, y0;
             if ( right ) {
-                ImGui::SameLine ( 0.0f, st.ItemSpacing.x );
-                x0 = ImGui::GetCursorPosX ( );
-                y0 = ImGui::GetCursorPosY ( );
+                /* druhý popisek na účaří pole, druhé pole končí na pravé hraně sloupce prvků */
+                ImGui::SameLine ( 0.0f, pair_gap );
+                const float x2 = ImGui::GetCursorPosX ( );
+                ImGui::AlignTextToFramePadding ( );
+                ImGui::TextUnformatted ( cti_label ( f ) );
+                cti_record_item ( CTI_NAME ( nb, "ti_label", f ), cti_label ( f ), false, NULL );
+                ImGui::SameLine ( x2 + label2_w, 0.0f );
             } else {
-                x0 = ImGui::GetCursorPosX ( );
-                y0 = ImGui::GetCursorPosY ( );
-                s_cti.body_marks.push_back ( y0 );
+                s_cti.body_marks.push_back ( ImGui::GetCursorPosY ( ) );
+                ui_form_row ( cti_label ( f ) );
+                cti_record_item ( CTI_NAME ( nb, "ti_label", f ), cti_label ( f ), false, NULL );
             }
-            const float lw = right ? label2_w : label_w;
-            /* popisek svisle na úrovni textu pole (vpravo za SameLine() přidá ImGui posun účaří řádku pole sám) */
-            ImGui::SetCursorPosY ( y0 + ( right ? 0.0f : st.FramePadding.y ) );
-            if ( right ) ImGui::SetCursorPosX ( x0 );
-            ImGui::PushStyleColor ( ImGuiCol_Text, CMT_TOK_TEXT_DIM );
-            ImGui::TextUnformatted ( cti_label ( f ) );
-            ImGui::PopStyleColor ( );
-            cti_record_item ( CTI_NAME ( nb, "ti_label", f ), cti_label ( f ), false, NULL );
-            ImGui::SetCursorPos ( ImVec2 ( x0 + lw, y0 ) );
             ImGui::PushID ( f );
             if ( f == CTI_FIELD_COMMENT ) {
                 /* Comment: víceřádkový, Enter = nový řádek */
-                ImGui::InputTextMultiline ( "##ti_field", buf, CMTTMZ_TAPE_INFO_TEXT_SIZE, ImVec2 ( field_w, comment_h ),
+                ImGui::InputTextMultiline ( "##ti_field", buf, CMTTMZ_TAPE_INFO_TEXT_SIZE, ImVec2 ( field_w, form_comment_h ),
                                             ImGuiInputTextFlags_CallbackEdit, cti_limit_cb );
             } else {
-                ImGui::SetNextItemWidth ( left ? half_w : ( right ? field_w - half_w - st.ItemSpacing.x - label2_w : field_w ) );
+                ImGui::SetNextItemWidth ( left ? half_w : ( right ? field_w - half_w - pair_gap - label2_w : field_w ) );
                 /* Enter v jednořádkovém poli = OK */
                 if ( ImGui::InputText ( "##ti_field", buf, CMTTMZ_TAPE_INFO_TEXT_SIZE,
                                         ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackEdit, cti_limit_cb ) )
@@ -698,17 +662,13 @@ void cmt_tapeinfo_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
             cti_record_item ( CTI_NAME ( nb, "ti_field", f ), buf, false, NULL );
         }
         /* Target machine */
-        const float x0 = ImGui::GetCursorPosX ( );
-        const float y0 = ImGui::GetCursorPosY ( );
-        s_cti.body_marks.push_back ( y0 );
-        ImGui::SetCursorPosY ( y0 + st.FramePadding.y );
-        ImGui::PushStyleColor ( ImGuiCol_Text, CMT_TOK_TEXT_DIM );
-        ImGui::TextUnformatted ( _ ( "Target machine" ) );
-        ImGui::PopStyleColor ( );
+        s_cti.body_marks.push_back ( ImGui::GetCursorPosY ( ) );
+        ui_form_row ( _ ( "Target machine" ) );
         cti_record_item ( "ti_machine_label", _ ( "Target machine" ), false, NULL );
-        ImGui::SetCursorPos ( ImVec2 ( x0 + label_w, y0 ) );
         ImGui::SetNextItemWidth ( field_w );
-        if ( ImGui::BeginCombo ( "##ti_machine", cti_machine_text ( s_cti.machine_sel ) ) ) {
+        const bool machine_open = ImGui::BeginCombo ( "##ti_machine", cti_machine_text ( s_cti.machine_sel ) );
+        /* formulář se zavírá až za výběrem; otevřený výběr kreslí položky ve vlastním okně */
+        if ( machine_open ) {
             combo_open = true;
             for ( int k = 0; k < CTI_MACHINE_ITEMS; k++ ) {
                 ImGui::PushID ( k );
@@ -721,6 +681,7 @@ void cmt_tapeinfo_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
             ImGui::EndCombo ( );
         }
         cti_record_item ( "ti_machine", cti_machine_text ( s_cti.machine_sel ), false, NULL );
+        if ( form ) ui_form_end ( );
     }
     {
         ImGuiWindow *bw = ImGui::GetCurrentWindow ( );
@@ -733,43 +694,50 @@ void cmt_tapeinfo_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
 
     /* --- patička: věty, řádek stavu, tlačítka (vždy vidět); nad ní mezera aspoň 2u --- */
     const float y_footer = ImGui::GetCursorScreenPos ( ).y;
-    ImGui::Dummy ( ImVec2 ( 0.0f, ImGui::GetFontSize ( ) / 7.0f ) );
-    /* formát souboru pásky metadata neunese (MZF, MZT): SPEC */
-    if ( !s_cti.orig.storable )
-        cti_wrapped ( "ti_format_note", _ ( "This tape file format cannot store this information. Save the tape as TMZ to keep it." ), CMT_TOK_TEXT_DIM,
-                      W );
-    /* další blok Archive Info dál na pásce (formulář ho nevidí ani nemění) */
-    if ( s_cti.orig.other_archive_blocks > 0 )
-        cti_wrapped ( "ti_other_note", _ ( "This tape has another information block further on; it is left unchanged." ), CMT_TOK_TEXT_DIM, W );
-    /* chyba zápisu (i částečně provedeného, který zvedl čítač pásky) a výzva po změně pásky - obojí, chyba první */
-    if ( !s_cti.status.empty ( ) ) cti_wrapped ( "ti_error", s_cti.status, s_cti.status_error ? CMT_TOK_ERROR : CMT_TOK_WARN, W );
-    if ( tape_changed ) cti_wrapped ( "ti_status", cti_text_tape_changed ( v ), CMT_TOK_WARN, W );
-
     const char *r_ok = NULL;
     if ( tape_changed ) r_ok = cti_text_tape_changed ( v );
     else if ( edit_reason ) r_ok = edit_reason;
     else if ( s_cti.seq ) r_ok = _ ( "Wait until the tape information is saved." );
     {
+        /* sdílená patička (dávka 14): hlášky nad tlačítky, každá na vlastním řádku: formát souboru metadata neunese
+         * (MZF, MZT; SPEC), další blok Archive Info dál na pásce (formulář ho nevidí ani nemění), chyba zápisu
+         * (i částečně provedeného, který zvedl čítač pásky) a výzva po změně pásky nebo jiný důvod zákazu OK;
+         * bez hlášky vyhrazený řádek. Reload vlevo, Cancel a hlavní OK úplně vpravo (DESIGN 5.4). */
         const char *l_ok = _L ( "OK" );
         const char *l_cancel = _L ( "Cancel" );
-        /* šířky podle společného pravidla tlačítek okna kazety */
-        const float bw_ok = imgui_cmt_button_w ( l_ok );
-        const float bw_cancel = imgui_cmt_button_w ( l_cancel );
-        const float x0 = ImGui::GetCursorScreenPos ( ).x;
-        const float y = ImGui::GetCursorScreenPos ( ).y;
+        const char *labels[2] = { l_cancel, l_ok };
+        const char *names[4] = { "ti_format_note", "ti_other_note", "ti_error", tape_changed ? "ti_status" : "ti_reason" };
+        const st_UI_FOOTER_MESSAGE msgs[4] = {
+            { s_cti.orig.storable ? NULL : _ ( "This tape file format cannot store this information. Save the tape as TMZ to keep it." ),
+              UI_FOOTER_TONE_INFO },
+            { ( s_cti.orig.other_archive_blocks > 0 ) ? _ ( "This tape has another information block further on; it is left unchanged." ) : NULL,
+              UI_FOOTER_TONE_INFO },
+            { s_cti.status.empty ( ) ? NULL : s_cti.status.c_str ( ), s_cti.status_error ? UI_FOOTER_TONE_ERROR : UI_FOOTER_TONE_WARN },
+            { r_ok, tape_changed ? UI_FOOTER_TONE_WARN : UI_FOOTER_TONE_INFO },
+        };
+        ui_dialog_footer_set_next_fit_width ( W );
+        ui_dialog_footer_begin_messages ( msgs, 4, labels, 2 );
+        for ( int i = 0; i < 4; i++ ) {
+            if ( !msgs[i].text ) continue;
+            const ImVec4 r = ui_dialog_footer_message_rect ( i );
+            cti_record ( names[i], msgs[i].text, ImVec2 ( r.x, r.y ), ImVec2 ( r.z, r.w ), false, NULL );
+        }
         /* Reload vlevo: jen po změně pásky s vloženou páskou a bez čekajícího zápisu */
         if ( tape_changed && v->has_tape && !s_cti.seq ) {
             const char *l_reload = _L ( "Reload" );
-            ImGui::SetCursorScreenPos ( ImVec2 ( x0, y ) );
-            if ( imgui_cmt_button ( l_reload, 0.0f, NULL, false ) ) do_reload = true;
+            if ( ui_dialog_footer_left_button ( l_reload, ICON_LC_REFRESH_CW ) ) do_reload = true;
             cti_record_item ( "ti_reload", std::string ( l_reload, ImGui::FindRenderedTextEnd ( l_reload ) ), false, NULL );
         }
-        ImGui::SetCursorScreenPos ( ImVec2 ( x0 + W - bw_ok - bw_cancel - st.ItemSpacing.x, y ) );
-        if ( imgui_cmt_button ( l_ok, bw_ok, r_ok, true ) ) do_ok = true;
-        cti_record_item ( "ti_ok", std::string ( l_ok, ImGui::FindRenderedTextEnd ( l_ok ) ), r_ok != NULL, r_ok );
-        ImGui::SameLine ( );
-        if ( imgui_cmt_button ( l_cancel, bw_cancel, NULL, false ) ) do_cancel = true;
+        if ( ui_dialog_footer_button ( l_cancel, UI_BUTTON_DEFAULT ) ) do_cancel = true;
         cti_record_item ( "ti_cancel", std::string ( l_cancel, ImGui::FindRenderedTextEnd ( l_cancel ) ), false, NULL );
+        /* hlavní OK: Enter mimo pole (v jednořádkovém poli ho hlásí pole samo, v poli Comment je to nový řádek) */
+        ImGui::BeginDisabled ( r_ok != NULL );
+        if ( ui_dialog_footer_button ( l_ok, UI_BUTTON_PRIMARY ) && !r_ok ) do_ok = true;
+        ImGui::EndDisabled ( );
+        /* důvod zákazu i v bublině zakázaného tlačítka */
+        if ( r_ok && ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled ) ) ui_tooltip_show ( r_ok );
+        cti_record_item ( "ti_ok", std::string ( l_ok, ImGui::FindRenderedTextEnd ( l_ok ) ), r_ok != NULL, r_ok );
+        ui_dialog_footer_end ( );
     }
     s_cti.footer_h = ImGui::GetCursorScreenPos ( ).y - y_footer;
     /* Escape bez aktivního pole = Cancel (bez dotazu i s úpravami); ne ze snímku otevření a ne Escape,

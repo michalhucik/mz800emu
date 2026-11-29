@@ -1,5 +1,10 @@
-/*
- * bpt_window.h — Veřejné API okna Breakpoints
+/**
+ * @file   bpt_window.h
+ * @brief  Veřejné funkce okna Breakpoints.
+ *
+ * @par Vlákna
+ * Jen UI vlákno; bpt_state_init() volá i jádro debuggeru při inicializaci
+ * (před prvním kreslením oken).
  *
  * ----------------------------- License -------------------------------------
  *
@@ -26,52 +31,63 @@
 extern "C" {
 #endif
 
+    /**
+     * @brief Vykreslí okno Breakpoints (je-li otevřené) a vždy editor breakpointu.
+     *
+     * Volá se každý snímek bez ohledu na příznak otevření: editor
+     * breakpointu a skupiny je samostatné okno a kreslí se i při zavřeném
+     * okně Breakpoints.
+     *
+     * @param p_open Příznak otevření okna Breakpoints; křížek, Esc, Alt+B a
+     *               File -> Hide ho nastaví na false. NULL = okno se nekreslí.
+     * @pre UI vlákno, uvnitř snímku ImGui; debugger je inicializovaný.
+     * @post Akce okna mohou blokovat do vyřízení synchronního příkazu dbgapi.
+     */
     void imgui_breakpoints_window ( bool *p_open );
 
-    /* Inicializace UI stavu breakpointů (volat z bootstrapu) */
+    /**
+     * @brief Vynuluje stav okna Breakpoints a editoru (nic vybráno, pohled All, editor zavřený).
+     * @post g_bpt_ui.initialized je true.
+     */
     void bpt_state_init ( void );
 
-    /* Toggle viditelnosti okna breakpointů */
+    /** @brief Přepne viditelnost okna Breakpoints. */
     void breakpoints_show_hide_window ( void );
 
     /**
-     * @brief V1.E.6.A - otevre okno, oznaci BP s danym ID a otevre
-     *        editacni panel.
+     * @brief Otevře okno Breakpoints, ukáže v něm breakpoint a otevře jeho editor.
      *
-     * Pouziti: routing z Activity okna (= dvojklik na radek s
-     * entity_kind = DBGAPI_ENTITY_KIND_BP, entity_id = bp_id).
-     * Volani provede:
-     *   1) Otevre Breakpoints okno
-     *   2) Pokud BP s danym ID v storage existuje, nastavi
-     *      selected_id + selected_type = EVENT
-     *   3) Otevre editacni panel pres bpt_edit_panel_open()
+     * Používá okno MCP Activity (dvojklik na záznam breakpointu). Okno se
+     * přepne na typový pohled, do kterého breakpoint patří, vybere ho
+     * a seznam se na něj posune. Breakpoint, který mezitím zanikl, jen
+     * otevře okno. Má-li editor neuložené změny jiné položky, zeptá se
+     * (bpt_edit_panel_open()).
      *
-     * Pokud BP s danym ID neexistuje (mezicasem smazan), okno se
-     * jen otevre bez selection (= silent fallback).
-     *
-     * Thread-safety: UI vlakno only.
-     *
-     * @param bp_id  Breakpoint ID (= field st_BPT.id, >= 1).
+     * @param bp_id ID breakpointu (st_BPT.id, >= 1); jiná hodnota = nic.
+     * @pre UI vlákno.
      */
     void bpt_window_focus_id ( int bp_id );
 
     /**
-     * @brief V1.7 C.3.5 - registrace persistence pro BP panel UI state.
+     * @brief Zaregistruje ukládání stavu okna do konfigurace (modul [BREAKPOINTS_PANEL]).
      *
-     * Volá se z debugger.c při registraci cfgmain modulů. Vytvoří
-     * cfgelementy v modulu [BREAKPOINTS_PANEL]:
-     *   active_tab       (int)   - posledně aktivní tab (-1 = All)
-     *   tab<N>_filter    (text)  - per-typ tab text filter (N = 0..5)
-     *   tab<N>_enabled_only (bool) - per-typ enabled-only toggle
+     * Klíče: `active_tab` (zvolený řádek seznamu Type: all, exec, mem, io,
+     * irq, events, misc, groups), `tab_<typ>_filter` a
+     * `tab_<typ>_enabled_only` pro šest typových pohledů.
      *
-     * Po propagaci z .ini se restore_active_tab_once = true a první
-     * render BP okna force-selectne odpovídající tab přes
-     * ImGuiTabItemFlags_SetSelected.
-     *
-     * @param cmod_void  Pointer na CFGMOD (jako void*, aby header zůstal
-     *                   bez cfg includes pro C/C++ kompat).
+     * @param cmod_void Modul konfigurace (st_CFGMODULE *); NULL = nic.
+     * @pre Volat při registraci modulů konfigurace, před načtením INI.
      */
     void bpt_window_register_persistence ( void *cmod_void );
+
+    /**
+     * @brief [test] Poslední přeškrtnutí řádku stromu (řádek ve vypnuté skupině).
+     *
+     * @param[out] line_y Svislá poloha čáry v px obrazovky; NULL = nevyplňovat.
+     * @param[out] row    Obdélník položky řádku (min x, min y, max x, max y); NULL = nevyplňovat.
+     * @return true = některý řádek se od startu přeškrtl.
+     */
+    bool bpt_window_test_last_strike ( float *line_y, float *row );
 
 #ifdef __cplusplus
 }

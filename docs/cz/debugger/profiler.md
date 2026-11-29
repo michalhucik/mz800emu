@@ -34,9 +34,9 @@ Profiler je **vypnutý** při startu emulátoru. Zapnout lze:
 |---|---|
 | **INI klíč** `[PROFILER] active=1` | Subsystém aktivován při startu, persistuje přes save/load INI |
 | **CLI flag** `--profiler` | Force ON nad INI hodnotu při startu |
-| **Menu** Debug -> CPU Profiler | Otevře okno a aktivuje subsystém |
+| **Menu** Debugger -> CPU Profiler | Otevře okno a aktivuje subsystém |
 | **Klávesa** Alt+Shift+P | Toggle CPU Profiler okno |
-| **UI Start tlačítko** v toolbaru | Start měření za běhu emulátoru |
+| **Tlačítko Start** v liště nástrojů | Start měření za běhu emulátoru |
 
 Profiler je listener nad callstack subsystémem. Zapnutí profileru
 automaticky vynutí zapnutí callstacku (= callstack se zapne i když ho
@@ -56,20 +56,20 @@ Typický průchod:
 1. **Načti symboly** (volitelné, ale doporučené) - File -> Load symbols,
    formáty `.sym` / `.lbl` / `.map` / NoICE. Profiler ukáže jména
    funkcí místo `func_C123`.
-2. **Otevři okno** přes menu Debug -> CPU Profiler, nebo přes
+2. **Otevři okno** přes menu Debugger -> CPU Profiler, nebo přes
    Alt+Shift+P.
-3. **Klikni Start** v toolbaru. Status bar přejde do `RUNNING`.
+3. **Klikni Start** v liště nástrojů. Stavový řádek ukáže **Running**.
 4. **V emulátoru spusť program** nebo herní úroveň, kterou chceš
    profilovat. Cycles se průběžně sčítají.
-5. **Klikni Stop**. Status bar přejde do `STOPPED`. Data v tabulce
+5. **Klikni Stop**. Stavový řádek ukáže **Stopped**. Data v tabulce
    zůstávají k dispozici (= Stop nezahodí agregátor).
-6. **Prohlédni tabulku**. Sort podle Excl% / Calls / Max - klikem na
+6. **Prohlédni tabulku**. Řazení podle Excl % / Calls / Max - klikem na
    hlavičku sloupce.
-7. **Export CSV** (volitelně) - pro post-process v Excelu / Python.
+7. **Export...** (volitelně) - CSV pro post-process v Excelu / Python.
 
-**Reset** explicitně vymaže agregátor. Bez Reset Profiler kumuluje
-data od posledního Start (= další Start bez Reset pokračuje v
-agregaci).
+**Reset** explicitně vymaže agregátor (když jsou data, nejdřív se
+zeptá). Bez Reset Profiler kumuluje data od posledního Start (= další
+Start bez Reset pokračuje v agregaci).
 
 
 ## 4. Metriky a sloupce tabulky
@@ -77,12 +77,12 @@ agregaci).
 | Sloupec | Význam |
 |---|---|
 | **Function** | Symbol z databáze (NoICE / .map / .sym / .lbl), jinak `func_XXXX` |
-| **Address** | Vstupní adresa funkce (CALL target) v hex |
-| **Kind** | CALL / RST / IRQ-IM0 / IRQ-IM1 / IRQ-IM2 / NMI |
+| **Address** | Vstupní adresa funkce (CALL target) v hex, např. `0x1F30` |
+| **Kind** | CALL / RST / IRQ-IM0 / IRQ-IM1 / IRQ-IM2 / NMI (přerušení a NMI modře) |
 | **Calls** | Počet párovaných on_enter eventů |
-| **Excl%** | Exclusive cycles jako % z celkového exclusive součtu všech entry |
+| **Excl %** | Exclusive cycles jako % ze součtu Excl všech viditelných řádků (po filtru a štítcích) |
+| (bez záhlaví) | Modrý proužek, jehož délka odpovídá hodnotě Excl % (jen zobrazení, nejde podle něj řadit) |
 | **Excl** | Exclusive cycles (= bez vnořených volání) |
-| **Incl%** | Inclusive cycles jako % z celkového inclusive |
 | **Incl** | Inclusive cycles (= včetně vnořených) |
 | **Avg** | Inclusive / Calls (= průměrný inclusive čas jedné instance) |
 | **Min** | Nejkratší jeden call (inclusive) |
@@ -129,8 +129,8 @@ child:
 
 | Otázka | Sort by | Hledej |
 |--------|---------|--------|
-| Co reálně spaluje CPU? | `Excl%` desc | Hot-spoty - funkce s velkým Excl jsou úzkým hrdlem |
-| Kde se tráví čas v call stromu? | `Incl%` desc | Funkce s vysokým Incl ale nízkým Excl jsou "dispatchers" - hodně volají, vlastní práce málo |
+| Co reálně spaluje CPU? | `Excl %` desc | Hot-spoty - funkce s velkým Excl jsou úzkým hrdlem |
+| Kde se tráví čas v call stromu? | `Incl` desc | Funkce s vysokým Incl ale nízkým Excl jsou "dispatchers" - hodně volají, vlastní práce málo |
 | Krátké volání tisíckrát vs jedno dlouhé? | `Calls` desc + `Avg` | Vysoký Calls + nízký Avg = micro-overhead |
 | Variabilita rasterových rutin? | filter na rutinu | `Min ~ Max` = stabilní; `Max >> Min` = občasný slow path |
 
@@ -139,37 +139,73 @@ child:
 - `sum Excl` všech entry = **Total cycles** (= 100 % CPU času v
   rozpoznaných voláních, zbytek = kód mezi calls a IRQ)
 - `sum Incl` > Total cycles - vnořená volání se počítají v každém
-  rodiči + zvlášť jako jejich vlastní entry. Proto je sloupec
-  `Incl%` jiné měřítko než `Excl%`.
+  rodiči + zvlášť jako jejich vlastní entry. Proto je podíl Incl
+  (sloupec `Inclusive_pct` v CSV exportu) jiné měřítko než `Excl %`.
 
 
 ## 5. UI ovládání
 
-### Toolbar
+### Okno
 
-- **Start / Stop** - vypínač měření (= equivalent INI active toggle)
-- **Reset** - vyčistí agregátor; status counters jdou na 0
-- **Snapshot** - explicit refresh tabulky (= mimo auto polling)
-- **Export CSV** - uloží data do souboru (sekce 7)
+Okno **CPU Profiler** má výchozí velikost 1000 x 560 (nejmenší 720 x
+320). Nahoře je lišta záložek **Functions**, **Per PC** a **Coverage**
+(zvolená záložka má pod jménem modrou linku). Každá záložka má jednu
+lištu nástrojů, pod ní tabulku a dole stavový řádek s kontrolkou
+(zelený plný kruh = běží, dutý kroužek = stojí) a textem **Running**
+nebo **Stopped**. Kreslí se a s emulátorem komunikuje jen zvolená
+záložka. Esc okno nezavírá.
 
-### Filter / kind toolbar
+Čísla adres jsou v tabulkách a stavových řádcích všech tří záložek
+zapsaná s předponou `0x` (např. `0x1F30`). Chyby exportu ukazuje
+okénko s tlačítkem **OK** (zavřou ho i Enter a Esc).
 
-- **Filter:** substring search nad Function name nebo Address (hex).
-  Case-insensitive.
-- **Kind checkboxy:** CALL / RST / IRQ / NMI - skrytí kategorií z
-  pohledu (data zůstávají v agregátoru, jen se nezobrazují).
+Tento oddíl popisuje záložku Functions; Per PC viz oddíl 10, Coverage
+oddíl 11.
 
-### Sort
+### Lišta nástrojů
 
-Klikni na hlavičku sloupce pro sort. Druhý klik obrátí směr. Sort
-spec persistuje v INI mezi sessions.
+Zleva:
+
+- **Start / Stop** - hlavní (modré) tlačítko, vypínač měření
+  (= equivalent INI active toggle). Zapne i callstack, pokud je
+  potřeba.
+- **Filtr** - pole se zástupným textem "Filter by name or address".
+  Hledá podřetězec ve jménu funkce a v adrese, a to v zápisu `1F30`
+  i `0x1F30`; velikost písmen nerozhoduje. Uvnitř pole je počet
+  zobrazených a všech řádků (např. `6 / 48`) a křížek, který filtr
+  smaže.
+- **CALL**, **RST**, **IRQ**, **NMI** - přepínací štítky podle druhu
+  vstupu; zapnutý štítek = řádky toho druhu jsou vidět. **IRQ** platí
+  pro přijetí přerušení v IM 0, 1 i 2. Data vypnutých druhů zůstávají
+  v agregátoru, jen se nezobrazují.
+- **Ikona nápovědy** - stručný přehled ovládání.
+
+Vpravo:
+
+- **Export...** - uloží do CSV řádky, které jsou vidět (po filtru
+  a štítcích), v aktuálním pořadí (oddíl 7). Bez viditelných řádků je
+  tlačítko zakázané.
+- **Reset** - vyčistí agregátor; čítače ve stavovém řádku jdou na 0.
+  Když jsou data, nejdřív se zeptá ("Reset Profiler?", tlačítka
+  **Cancel** a **Reset**).
+
+### Řazení
+
+Klikni na hlavičku sloupce. Druhý klik obrátí směr. Výchozí řazení je
+Excl % sestupně. Použije se jen první klíč řazení (Shift+klik na další
+záhlaví nic nezmění). Řazení a šířky sloupců si pamatuje soubor
+rozvržení oken podle ID tabulky; tabulky
+všech tří záložek mají nové ID, takže dřív uložené šířky a řazení se do
+nich nepřenesou.
+
+Funkce bez symbolu se jmenuje `func_XXXX` a je šedá.
 
 ### Hover, levý klik, pravý klik na řádku
 
-- **Hover (~250 ms)** zobrazí tooltip s názvem funkce, adresou,
-  kindem, počty calls/cycles a min/max/avg
-- **Levý klik** otevře / zaměří **Disassembly #1** na entry adrese
-  funkce
+- **Hover** zobrazí tooltip s názvem funkce, adresou, kindem, počty
+  calls/cycles a min/max/avg
+- **Levý klik** řádek vybere (zvýraznění s modrým pruhem vlevo)
+  a otevře / zaměří **Disassembly #1** na entry adrese funkce
 - **Pravý klik** otevře context menu:
   - **Set Breakpoint** - vloží BP na entry adresu
   - **Add Bookmark** - přidá bookmark s názvem sym nebo `#XXXX`
@@ -177,11 +213,27 @@ spec persistuje v INI mezi sessions.
   - **Show in Disassembly #2 / #3 / #4 / #5** - otevře / zaměří
     sekundární disasm slot na entry adrese
 
+### Prázdná tabulka
+
+Když tabulka nemá co ukázat, ukáže místo ní text:
+
+| Text | Kdy | Tlačítko |
+|---|---|---|
+| "No data from the emulator yet." | Před první odpovědí emulátoru | - |
+| "The function profiler is stopped" | Profiler stojí a nemá data | **Start** |
+| "No calls recorded yet" | Profiler běží, ale ještě nic nezachytil | - |
+| "No rows match the filter." | Filtr nebo štítky skryly všechny řádky | **Clear Filter** (smaže filtr a zapne všechny štítky) |
+
 ### Status bar
 
-Spodní řádek okna:
+Spodní řádek okna, vlevo:
 
-- **Status** `RUNNING` / `STOPPED` - běh subsystému
+- **Kontrolka** a **Running** / **Stopped** - běh subsystému
+- **Overflow N** (jantarově, jen při přetečení)
+
+Vpravo text "Total cycles N   Calls N   IRQ N   Unmatched N   Buckets
+N"; vysvětlení všech položek je v jedné bublině nad tímto textem:
+
 - **Total cycles** - celkový profilovaný čas (T-states) od posledního
   resetu, = `sum Excl` všech bucketů
 - **Calls** - celkem on_enter eventů (= součet sloupce Calls)
@@ -296,54 +348,60 @@ chybět data.
 
 ## 7. CSV export
 
-Tlačítko **Export CSV** v toolbaru otevře save dialog. Výstup je:
+Tlačítko **Export...** v liště nástrojů záložky Functions otevře save
+dialog. Výstup je:
 
 - **Encoding:** čisté UTF-8 bez BOM (moderní Excel UTF-8 detekuje sám,
   BOM by se v nástrojích bez BOM-awareness zobrazoval jako patvar)
 - **Separator:** `,` (čárka)
 - **Decimal:** `.` (= 12.34, ne 12,34) - locale-safe formátování, takže
   česká locale `cs_CZ` nerozbije strukturu
-- **Line endings:** podle platformy (LF na Unix, CRLF na Windows; Excel/
-  LibreOffice umí oboje)
+- **Line endings:** LF na všech platformách (Excel i LibreOffice ho
+  přečtou)
 
 Sloupce v CSV:
 
 ```
-Name,Addr,Kind,Calls,Excl_cyc,Incl_cyc,Excl_pct,Incl_pct,Min,Max,Avg
+Function,Address,Kind,Calls,Exclusive_cycles,Inclusive_cycles,Exclusive_pct,Inclusive_pct,Avg,Min,Max
 ```
 
-První řádek je hlavička. Filter a kind checkboxy CSV export
-**neovlivňují** - vždy se exportuje kompletní agregátor.
+První řádek je hlavička. Adresa se v CSV zapisuje jako `1F30h` (jinak
+než v okně, kde je `0x1F30`). Export zapíše jen řádky, které jsou
+v tabulce vidět po filtru a štítcích **CALL** / **RST** / **IRQ** /
+**NMI**, v aktuálním pořadí tabulky; procenta se počítají ze součtu
+těchto řádků. Pro export celého agregátoru smaž filtr a zapni všechny
+štítky.
 
 Vzor použití pro Python post-process:
 
 ```python
 import pandas as pd
 df = pd.read_csv('profile.csv')
-hot = df.sort_values('Excl_cyc', ascending=False).head(10)
-print(hot[['Name', 'Calls', 'Excl_cyc', 'Avg']])
+hot = df.sort_values('Exclusive_cycles', ascending=False).head(10)
+print(hot[['Function', 'Calls', 'Exclusive_cycles', 'Avg']])
 ```
 
 
 ## 8. Persistence
 
 Profiler data jsou **volatile** - mezi sessions emulátoru se nepřenáší.
-Explicitní Export CSV je jediná cesta pro long-term storage.
+Explicitní **Export...** je jediná cesta pro long-term storage.
 
 V INI sekci `[PROFILER]` se ukládají jen:
 
 - `active` - bool, auto-start subsystému při dalším spuštění emu
 - `show_window` - bool, auto-open okna
 
-Sort spec tabulky (= seřazení sloupců) ukládá ImGui sám do své INI.
+Řazení a šířky sloupců tabulek ukládá ImGui sám do souboru rozvržení
+oken (viz oddíl 5, Řazení).
 
 
 ## 9. Tipy
 
 - **Načti symboly PŘED Start** - jinak vidíš `func_XXXX` jména. Pokud
-  symboly načteš až po Start, jména se v dalším Snapshot doplní (=
-  lookup proběhne při render, ne při push).
-- **Pro hot-spot hledání** - sort podle Excl% desc. Nejhořejší entry
+  symboly načteš až po Start, jména se doplní, protože se tabulka při
+  změně symbolů přestaví (= jména se hledají v okně, ne při záznamu).
+- **Pro hot-spot hledání** - řazení podle Excl % sestupně. Nejhořejší entry
   = největší kandidát na optimalizaci.
 - **Pro raster timing** - profiler není ten správný nástroj (granularita
   je per-CALL, ne per-scanline). Použij Stack Monitor + breakpointy na
@@ -366,32 +424,53 @@ skáče, obsluhy přerušení a smyčky v hlavním programu - to, co záložka
 Functions přičte celé jedné funkci, tu je rozložené po jednotlivých
 instrukcích.
 
-Ovládání:
+Lišta nástrojů (zleva):
 
-- **Start** začne sbírat a smaže předchozí data, **Stop** sběr zastaví
-  (data zůstanou), **Reset** data smaže.
-- **Range** - zobrazit jen adresy v rozsahu (hex, např. `8000` - `8FFF`).
-- **Export CSV...** zapíše všechny vykonané adresy (ne jen zobrazené),
-  sloupce `pc,count,tstates,wait,tstates_pct`.
-- Levý klik na řádek otevře adresu v Disassembly #1, pravý klik nabídne
-  breakpoint a Disassembly #2-#5.
+- **Start** (hlavní modré tlačítko) začne sbírat a smaže předchozí
+  data, **Stop** sběr zastaví (data zůstanou).
+- **From** a **To** - zobrazit jen adresy v rozsahu (hex, pole
+  s předponou `0x`, např. `0x8000` až `0x8FFF`). Když je From větší
+  než To, rozsah se prohodí.
+- **Ikona nápovědy** - stručný přehled.
+- Vpravo **Export...** - emulátor zapíše do CSV všechny vykonané
+  adresy seřazené podle adresy, bez ohledu na rozsah a na zobrazené
+  řádky; sloupce `pc,count,tstates,wait,tstates_pct`.
+- Vpravo **Reset** data smaže; když jsou data, nejdřív se zeptá
+  ("Reset Per-PC Profile?").
+
+Levý klik na řádek ho vybere a otevře adresu v Disassembly #1, pravý
+klik nabídne breakpoint a Disassembly #2-#5.
 
 Sloupce:
 
 | Sloupec | Význam |
 |---|---|
-| Addr | adresa instrukce (logické PC) |
+| Address | adresa instrukce (logické PC) |
 | Symbol | nejbližší načtený symbol na adrese nebo pod ní, `+N` = posun |
 | Count | kolikrát se instrukce vykonala |
-| T% | podíl na T-stavech všech instrukcí |
+| T % | podíl na T-stavech všech instrukcí |
 | T-states | T-stavy strávené v instrukci včetně čekacích stavů |
 | Avg T | průměr na jedno vykonání |
-| WAIT | čekací stavy vložené hardwarem (přístup do VRAM, zápis do PSG) |
+| Wait | čekací stavy vložené hardwarem (přístup do VRAM, zápis do PSG); nula je šedá |
 
-Tabulka ukazuje nejvýš 1000 řádků podle zvoleného sloupce řazení
-(výchozí T-states sestupně, tedy nejdražší instrukce nahoře).
+Tabulka ukazuje nejvýš 1000 řádků, které emulátor vybere podle
+zvoleného sloupce řazení (výchozí T-states sestupně, tedy nejdražší
+instrukce nahoře). Řazení sestupně podle T-states, Count, T % nebo
+Wait ukáže 1000 nejvyšších hodnot, řazení podle Address vzestupně 1000
+nejnižších adres rozsahu. Vzestupné řazení podle počtů jen obrátí
+pořadí těchto 1000 řádků - neukáže nejnižší hodnoty ze všech adres.
+Říkají to i bubliny záhlaví sloupců.
 
-Stavový řádek rozdělí uplynulý emulovaný čas od Startu na **instrukce**,
+Když tabulka nemá co ukázat, ukáže místo ní text: bez dat "No data.
+Press Start and let the emulation run." s tlačítkem **Start**, za běhu
+sběru bez řádků "Collecting - the table fills while the emulation
+runs.", a když v rozsahu From až To není žádná vykonaná adresa, "No
+rows match the filter." s tlačítkem **Full Range** (rozsah 0x0000 až
+0xFFFF).
+
+Stavový řádek má vlevo kontrolku a **Running** / **Stopped**, vpravo
+Instructions, Time, WAIT a Addresses N of M (zobrazené a všechny
+vykonané adresy). Rozdělí uplynulý emulovaný čas od Startu na **instrukce**,
 **HALT** (CPU stojí v instrukci HALT a čeká na přerušení) a **ostatní**
 (hlavně přijetí přerušení). Čas v HALT je rezerva výkonu; program, který
 na snímek čeká smyčkou místo HALT, ukáže tutéž rezervu jako instrukce
@@ -415,7 +494,9 @@ pokrytí kódu (`emu_profiler_pc_bitmap`).
 Záložka **Coverage** sbírá pokrytí kódu: které instrukce se vykonaly
 a kterým směrem šly podmíněné instrukce (obě větve, jen skok, jen
 propad), na úrovni `branch` podle adresy, nebo na úrovni `detail` podle
-verze kódu s čítači. Ovládá sběr (Start, Stop, Reset, Mark, Export...),
-filtruje řádky (neúplné větve, obě větve, všechny podmíněné, nové od
-značky) a otevírá řádek v oknech Disassembly, která stejná data ukazují
-barevnými značkami. Úplný popis: [code-coverage.md](code-coverage.md).
+verze kódu s čítači. Lišta nástrojů v jednom řádku ovládá sběr (Level,
+Capacity, Start, Stop, Mark, From a To, Export..., Reset s dotazem),
+seznam **State** vlevo vybírá řádky (neúplné větve, obě větve, všechny
+podmíněné, nové od značky, vše) a ukazuje jejich počty, a klik na řádek
+ho otevře v oknech Disassembly, která stejná data ukazují barevnými
+značkami. Úplný popis: [code-coverage.md](code-coverage.md).

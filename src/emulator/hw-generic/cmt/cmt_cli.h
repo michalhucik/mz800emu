@@ -1,11 +1,22 @@
 /**
  * @file cmt_cli.h
- * @brief CLI volby virtuální kazety: --cmt, --cmt-play, --cmt-play-pause, --cmt-boot.
+ * @brief CLI volby virtuální kazety: --cmt, --cmt-recursive, --cmt-order, --cmt-play, --cmt-play-pause, --cmt-boot.
  *
  * - `--cmt <soubor>` vloží při startu pásku do virtuálního CMT (přípony
  *   přehrávatelných pásek cmtext_is_playable_filename(): tmz, tzx, mzf,
  *   m12, mzt, tap, wav, wave). Zapnutý CMT hack vypne jen pro běh
  *   (cmthack_disable_for_session) a v GUI otevře okno Virtual CMT.
+ * - `--cmt` lze zadat víckrát a místo souboru i adresář: soubory jdou na
+ *   pásku v pořadí zadání (i opakovaně), adresář se rozvine na svém místě
+ *   na soubory .mzf, .m12, .mzt (cmt_cli_dir_files()). Vyjde-li jeden
+ *   soubor, otevře se jako dosud (jméno pásky = soubor); více souborů složí
+ *   novou pásku bez souboru (vysunutí a import všech na konec, jako New
+ *   tape), import se zastaví na prvním vadném souboru (hlášení, emulátor
+ *   běží dál s tím, co se naimportovalo).
+ * - `--cmt-recursive` vezme z adresářů i podadresáře (odkazy ne).
+ * - `--cmt-order name|time` určí pořadí souborů z adresáře jen pro tento
+ *   běh; jinak platí INI [CMT] dir_order (g_cmt.dir_order), které přepínač
+ *   nemění.
  * - `--cmt-play` po vložení stiskne PLAY. Při bootu z ROM ji inicializace
  *   ROM (hrana PC3) přepne do PLAY + PAUSE; páska běží rovnou jen
  *   s --run-mzf.
@@ -35,6 +46,9 @@ extern "C" {
 #endif
 
 #include <stdbool.h>
+#include <glib.h>
+
+#include "cmt.h"
 
     /**
      * @brief Počet snímků, po který --cmt-boot nejdéle drží klávesu C.
@@ -47,9 +61,13 @@ extern "C" {
     /**
      * @brief Ověří kombinaci CLI voleb virtuální kazety.
      *
-     * Chyba (anglicky na stderr): soubor z --cmt neexistuje nebo nemá
-     * příponu přehrávatelné pásky; --cmt-play, --cmt-play-pause nebo
-     * --cmt-boot bez --cmt; --cmt-play spolu s --cmt-play-pause;
+     * Chyba (anglicky na stderr): soubor nebo adresář z některého --cmt
+     * neexistuje, soubor nemá příponu přehrávatelné pásky, adresář nejde
+     * číst nebo v něm (s --cmt-recursive ani v podadresářích) není soubor
+     * .mzf, .m12, .mzt; --cmt-play, --cmt-play-pause, --cmt-boot,
+     * --cmt-recursive nebo --cmt-order bez --cmt (neplatnou hodnotu
+     * --cmt-order odmítne už sdlapp_options_validate());
+     * --cmt-play spolu s --cmt-play-pause;
      * --cmt-boot spolu s --cmt-play nebo s --run-mzf; --cmt-boot mimo
      * MZ-800 build.
      *
@@ -64,11 +82,15 @@ extern "C" {
     /**
      * @brief Provede CLI volby virtuální kazety po resetu stroje.
      *
-     * Bez --cmt nic nedělá. Jinak vypne CMT hack jen pro běh, vloží pásku
-     * (cmt_open_file_by_extension), podle voleb stiskne PLAY nebo připraví
-     * PLAY + PAUSE (při bootu z ROM přes PLAY, viz popis souboru) a u
-     * --cmt-boot začne držet klávesu C. Chyba při otevření
-     * souboru se vypíše na stderr a emulátor běží dál bez pásky.
+     * Bez --cmt nic nedělá. Jinak rozvine --cmt na soubory (adresáře
+     * v pořadí --cmt-order, jinak g_cmt.dir_order z INI), vypne CMT hack
+     * jen pro běh, vloží pásku (jeden soubor cmt_open_file_by_extension(),
+     * více souborů nová páska z importu všech), podle voleb stiskne PLAY
+     * nebo připraví PLAY + PAUSE (při bootu z ROM přes PLAY, viz popis
+     * souboru) a u --cmt-boot začne držet klávesu C. Chyba při otevření
+     * souboru se vypíše na stderr a emulátor běží dál bez pásky; chyba
+     * importu dalšího souboru (stderr a okno zpráv, "The remaining files
+     * were not imported.") nechá pásku se soubory před vadným.
      *
      * @pre EMU vlákno, mzarch_main() po mzarch_main_reset(), před hlavní
      *      smyčkou; cmt_init() a cmthack_init() proběhly; volby ověřilo
@@ -103,6 +125,35 @@ extern "C" {
      * @post Klávesa C není volbou --cmt-boot držená.
      */
     extern void cmt_cli_on_reset ( void );
+
+    /**
+     * @brief Soubory pro pásku z adresáře (--cmt <adresář>) v pořadí pásky.
+     *
+     * Bere jen soubory s příponou .mzf, .m12, .mzt (bez ohledu na velikost
+     * písmen; pásky a nahrávky .tmz, .tzx, .tap, .wav ne), skryté soubory
+     * nevynechává. Pořadí:
+     * - CMT_DIR_ORDER_NAME: podle jména, čísla jako čísla
+     *   (g_utf8_collate_key_for_filename(), hra2 před hra10; shoda klíče
+     *   podle bajtů jména). S @p recursive do hloubky: nejdřív soubory
+     *   adresáře, pak jeho podadresáře podle jména, každý stejně
+     *   (a.mzf, c.mzf, b/x.mzf).
+     * - CMT_DIR_ORDER_TIME: podle času změny souboru vzestupně, s
+     *   @p recursive všechny soubory dohromady; shoda času podle relativní
+     *   cesty od @p dir (stejný klíč jako podle jména).
+     * Podadresář, který je odkazem (symlink; na Windows symlink nebo
+     * junction), se neprochází (ochrana před smyčkou); podadresář, který
+     * nejde číst, se vynechá.
+     *
+     * @param dir Adresář (UTF-8).
+     * @param recursive TRUE = i podadresáře (--cmt-recursive).
+     * @param order Pořadí (en_CMT_DIR_ORDER; jiná hodnota = podle jména).
+     * @return Pole celých cest (UTF-8, g_build_filename(); prvky uvolní
+     *         g_ptr_array_unref() volajícího); prázdné pole = v adresáři
+     *         není vhodný soubor; NULL = @p dir nejde otevřít jako adresář.
+     * @note Čistá funkce nad souborovým systémem, bez stavu emulátoru;
+     *       volá ji main() (cmt_cli_validate()) i emu vlákno (cmt_cli_apply()).
+     */
+    extern GPtrArray *cmt_cli_dir_files ( const char *dir, gboolean recursive, en_CMT_DIR_ORDER order );
 
 #ifdef __cplusplus
 }

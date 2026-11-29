@@ -1,7 +1,8 @@
 # Bus Map - kdo vlastní který port a MMIO adresu
 
-Okno debuggeru **Bus Map** (menu **HW & Devices / Bus Map**, MZ-700,
-MZ-800 i MZ-1500) ukazuje sběrnici Z80 emulovaného stroje ze strany adres:
+Okno debuggeru **Bus Map** (nabídky **Debugger / Bus Map** a **HW &
+Devices / Bus Map** hlavního okna, v okně Debugger nabídka **Windows /
+Bus Map**; MZ-700, MZ-800 i MZ-1500) ukazuje sběrnici Z80 emulovaného stroje ze strany adres:
 pro každý port 00h-0FFh a každou adresu okna mapovaných portů
 0E000h-0E0FFh říká, který čip desky nebo které rozšiřující zařízení tam
 odpovídá, v jakém směru, jak je připojené k datové sběrnici a co se stane,
@@ -26,28 +27,40 @@ MZ-700; na MZ-800 a MZ-1500 okno ukazuje čipy a periferie desky. Panel I/O Port
 ## Co okno ukazuje
 
 ```
-[Ports] [MMIO]   Color by [Owners v] (?)   [x] Track activity
+[Ports|MMIO]   Color by [Owners v] (?)   [~ Track activity]
 +-- pruh stavu nad mřížkou --------+||+-- Owner   Ports    Drive     (?) -------------+
-|     0  1  2  3 ... F             ||||[CH] CMT hack  01h-04h  none       (*)        |
-| 00  .  CH CH CH  ...             ||||[U]  Unicard   50h-51h  tri-state  (*)        |
-| 50  U  U  .   .  ... F1 F1 F1 F1 ||||[K8] K&P 80... 70h-73h  tri-state  (/) [Connect]
+|     0  1  2  3 ... F             ||||[CH] CMT hack  01-04    none       (*)        |
+| 00  .  CH CH CH  ...             ||||[U]  Unicard   50-51    tri-state  (*)        |
+| 50  U  U  .   .  ... F1 F1 F1 F1 ||||[K8] K&P 80... 70-73    tri-state  (/) [Connect]
 | 70  K8 K8 K8 K8  ...             ||||  ...  (ScrollY, řazení podle prvního portu) |
-| F0  G  G  .   .  Q  Q  Q  Q  RD  |||+-v [K8] Port 70h  K&P 80 Column Card ------+
+| F0  G  G  .   .  Q  Q  Q  Q  RD  |||+-v [K8] Port 0x70  K&P 80 Column Card -----+
 +----------------------------------+||| IN/s 0  OUT/s 0  ghost 0  conflicts 0       |
                                     ||| Last IN -   Last OUT -                       |
                                     ||| Peek: -  [Peek now]                          |
                                     ||| Flags: potential conflict                    |
                                     ||| [Show in I/O Ports]  [Reset activity]        |
                                     ||| [Break on IN]        [Break on OUT]          |
-MZ-700 | 3 devices, 0 connected (?)
+-------------------------------------------------------------------------------------
+MZ-700 | 3 devices, 0 connected                           Activity tracking: on
 ```
+
+Lišta má přepínač **Ports** / **MMIO**, **Color by** s rozbalovacím polem,
+ikonu nápovědy a přepínač **Track activity**. Mřížka a sloupec **Ports** /
+**Addresses** seznamu píšou čísla bez předpony (`70-73`, řádek `D0`,
+sloupec `4`); ostatní texty okna (pruh nad mřížkou, tooltipy, detail,
+kontextová nabídka, stavový řádek) používají `0x` (`Port 0xD4`,
+`Peek: 0x3C`). Při prvním otevření dostane okno přirozenou velikost (celá
+mřížka, seznam i detail), nejvýš pracovní plochu monitoru, na kterém leží,
+takže smí být větší než okno emulátoru. Dokud nic nevyberete, ukazuje
+detail port 0xD4 (8253 CTC), má-li přítomného vlastníka, jinak 0xE0
+(mapovač paměti), jinak první port s přítomným vlastníkem.
 
 Vlevo mřížka 16 x 16 (řádek = horní, sloupec = dolní polovina dolního
 bajtu adresy); velikost buňky se odvozuje z písma, takže zkratka se vždy
 vejde. Když okno nemá výšku na celou mřížku, buňky se zmenší až na
 velikost, kdy má nejširší zkratka ještě 2 px vzduchu z každé strany
 (odznaky se zmenší s nimi); pod touto mezí levá část roluje svisle.
-S výchozím písmem (28 px) potřebuje celá mřížka okno vysoké asi 880 px. Vpravo seznam vlastníků aktivní mřížky a pod ním detail vybrané
+Při měřítku rozhraní 100 % ukáže výchozí okno (1014 x 586 px) celou mřížku bez rolování. Vpravo seznam vlastníků aktivní mřížky a pod ním detail vybrané
 adresy. Každá buňka nese zkratku vlastníka (`U` Unicard, `F0` FDC 0, `M`
 paměťový mapper, `K8` karta K&P 80, `P7` PCG-700, ...), barvu podle
 zvoleného režimu a odznaky (tmavý kroužek s bílým glyfem, sedí na rohu
@@ -68,7 +81,7 @@ Režimy obarvení (combo **Color by**): **Owners** (modrá čip desky,
 zelená rozšiřující zařízení, tmavá šrafovaná nepřítomné / nepřipojené,
 šedá bez vlastníka), **Drive** (výstupní stupeň: tri-state, partial, open
 collector, none, not documented), **Activity** (teplo podle přístupů za
-sekundu, stejné prahy jako v panelu I/O Ports; **(?)** vedle comba je
+sekundu, stejné prahy jako v panelu I/O Ports; ikona nápovědy (?) vedle comba je
 vypíše). Mini buňky v seznamu vlastníků mění barvu s režimem, takže
 seznam je zároveň legenda; samostatná legenda není.
 
@@ -78,7 +91,9 @@ mapovaná (záložka MMIO). Najetí na buňku ukáže strukturovaný tooltip
 (vlastníci se směrem, druhem, stavem a výstupním stupněm, rozsah, zdroj
 deklarace, zrcadla, značky slovy, poslední hodnoty a aktivita); levý klik
 vybere adresu (a řádek jejího vlastníka v seznamu), pravý klik otevře menu
-(Show in I/O Ports, Break on IN, Break on OUT, Reset activity, Peek now).
+(Show in I/O Ports, Break on IN, Break on OUT, Reset activity of this port,
+Peek now (no side effects); na záložce MMIO Show in I/O Ports, Reset
+activity of this address a Peek now (no side effects)).
 
 ## Záložka Ports
 
@@ -135,7 +150,7 @@ barvou:
 | přeškrtnutý kruh | nepřipojené (rozšiřující zařízení registrované, ale nepřipojené) |
 
 Najetí na ikonu ukáže stav slovy ("State: not connected"); záhlaví
-sloupce nese značku **(?)**, jejíž tooltip ukáže všechny tři tvary
+sloupce nese ikonu nápovědy (?), jejíž tooltip ukáže všechny tři tvary
 nakreslené a vedle každého jeho význam. Na záložce MMIO se sloupec
 rozsahů jmenuje **Addresses** (šířka sloupců je pro obě záložky stejná).
 Tooltip řádku: úplný název, směr,
@@ -151,13 +166,13 @@ a MZ-1500 (bez rozšiřujících zařízení) sloupec s tlačítkem není.
 ## Detail vybrané adresy
 
 Pod seznamem panel stálé výšky (seznam nad ním se při změně výběru ani
-stavu neposouvá): titulek se šipkou, mini buňkou a názvem vlastníka ("Port 70h
-K&P 80 Column Card"; bez vlastníka "Port 20h - no owner"; tooltip titulku
+stavu neposouvá): titulek se šipkou, mini buňkou a názvem vlastníka ("Port 0x70
+K&P 80 Column Card"; bez vlastníka "Port 0x20 - no owner"; tooltip titulku
 vypíše všechny vlastníky), řádek o vlastníkovi (směr, výstupní stupeň
 a stav slovy, např. "IN/OUT, tri-state, not connected"; u částečného
 i buzené bity; další vlastníci téže adresy za **Also:**; bez
 vlastníka místo toho, co čtení vrátí: "A read returns the undriven bus:
-bus latch 5Ah"), řádek aktivity v neproporcionálním písmu (IN/s, OUT/s,
+bus latch 0x5A"), řádek aktivity v neproporcionálním písmu (IN/s, OUT/s,
 ghost, conflicts; u MMIO adresy writes/s), poslední IN a OUT se stářím ve
 snímcích, **Peek** (hodnota, kterou by CPU právě přečetl, bez vedlejších
 efektů: zařízení odpovídají přes své peek handlery, čipy desky přes
@@ -166,7 +181,9 @@ while paused)", za běhu tlačítkem **Peek now**; u částečného buzení
 i maska buzených bitů a zdroj hodnoty), **Flags** slovy a čtyři tlačítka
 stejné šířky: **Show in I/O Ports**, **Reset activity**, **Break on IN**,
 **Break on OUT** (u MMIO adres jsou breakpointy IORQ vypnuté). Dlouhý
-řádek se neořezává zalomením, ale useknutím; celé znění je v jeho
+řádek (titulek, řádek o vlastníkovi, řádky aktivity a posledních hodnot,
+Peek, Flags; delší překlad nebo písmo je prodlouží nad šířku panelu) se
+nezalamuje, ale usekne se na okraji panelu; celé znění je v jeho
 tooltipu. S vypnutým sledováním jsou místo čísel pomlčky a místo
 posledních hodnot řádek "Activity tracking is off".
 
@@ -179,16 +196,21 @@ nevejdou pod sebe, dostane pravá část svislý posuvník: seznam zůstane na
 třech řádcích a k tlačítkům detailu se dojede posuvníkem, kolečkem myši
 nad detailem nebo klávesou Tab. Při dostatečné výšce posuvník není.
 
-Stavový řádek: platforma a počet rozšiřujících zařízení ("MZ-700 |
+Stavový řádek: vlevo platforma a počet rozšiřujících zařízení ("MZ-700 |
 3 devices, 0 connected"; na MZ-800 a MZ-1500 jen platforma); nestandardní
 model nebuzené sběrnice (`const`) a politika kolize (`and`, `first`) se
-připojí za svislítko. **(?)** na konci ukáže stav sledování, model
-nebuzených bitů s aktuální hodnotou, politiku a číslo snímku.
+připojí za svislítko. Vpravo stav sledování ("Activity tracking: on");
+jeho tooltip ukáže model nebuzených bitů s aktuální hodnotou, politiku
+a číslo snímku.
 
 ## Klávesnice
 
-Tab přechází mezi toolbarem, mřížkou, seznamem, šipkou detailu
-a tlačítky detailu (Space nebo Enter na šipce detail sbalí nebo rozbalí); šipky
+Esc okno zavře (otevřenou kontextovou nabídku nebo rozbalovací seznam
+zavře nejdřív); globální klávesové zkratky emulátoru platí i při fokusu
+okna. Tab přechází mezi toolbarem, mřížkou, seznamem, šipkou detailu
+a tlačítky detailu (Space nebo Enter na šipce detail sbalí nebo rozbalí;
+na zaměřeném přepínači **Ports** / **MMIO** šipky vlevo a vpravo zvolí
+mřížku, Space nebo Enter přepne na druhou); šipky
 v mřížce posouvají výběr (zaměřená buňka má rámeček), Space nebo Enter na
 buňce ji vybere, Enter na řádku rozšiřujícího zařízení ho připojí nebo
 odpojí. Okno se pod přirozenou šířkou (mřížka + seznam) nepřeskládává,
@@ -208,9 +230,9 @@ připojen k datové sběrnici:
 | tri-state | budí všech osm bitů, dokud je dekódovaná jeho adresa | 8255 PPI, 8253 CTC (datasheet), Z80 PIO (technický manuál), Unicard (VHDL), karta K&P 80 (74LS245 za signálem výběru desky) |
 | partial | budí jen některé bity, ostatní plavou | budiče joysticku MZ-800 (74LS365, bity 0-5; bity 6-7 na HW nikdo nebudí, emulátor bez joysticku vrací 0FFh) |
 | open collector | wired-AND s klidovou 1 | na datových linkách žádného MZ nenalezen; jen pro úplnost |
-| unknown | báze znalostí nemá schéma ani datasheet výstupního stupně | karta FDC, IDE8, RAM disky, rozhraní Quick Disk, stav GDG (0CEh, 0E008h; zákaznický obvod bez datasheetu) |
+| not documented | báze znalostí nemá schéma ani datasheet výstupního stupně | karta FDC, IDE8, RAM disky, rozhraní Quick Disk, stav GDG (0CEh, 0E008h; zákaznický obvod bez datasheetu) |
 
-Deklarace vychází z dokumentů, nikdy z odhadu; `unknown` se ukazuje
+Deklarace vychází z dokumentů, nikdy z odhadu; `not documented` se ukazuje
 s `?` a bere se jako "může budit všechny bity".
 
 ## Nebuzená sběrnice a kolize
@@ -243,8 +265,9 @@ příznaky a čítače kolizí z jádra sběrnice.
 
 ## Nastavení (INI)
 
-Okno ukládá `color_mode`, `active_tab`, `list_width` (šířka seznamu v px,
-0 = automaticky), `tracking_active` a `detail_open` (detail vybrané adresy
+Okno ukládá `color_mode`, `active_tab`, `list_width` (šířka seznamu
+v pixelech při měřítku UI 100 %, takže roste s měřítkem UI jako zbytek
+okna; 0 = automaticky), `tracking_active` a `detail_open` (detail vybrané adresy
 rozbalený, výchozí 1) v sekci `[BUS_MAP_PANEL]`. Model sběrnice je v sekci
 `[DEVBUS]` emulátoru MZ-700 (jediná platforma s rozšiřujícími
 zařízeními) a v GUI přepínač nemá (je dostupný i přes MCP

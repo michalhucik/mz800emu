@@ -347,7 +347,8 @@ typedef enum {
  * V1 F4 neemitujeme EQU sekci (collect_labels neobsahuje out-of-range
  * cíle).
  *
- * @param[in] path      Cílový soubor (UTF-8). Existující se přepíše.
+ * @param[in] path      Cílový soubor (UTF-8, otevře se g_fopen(), tedy
+ *                      nezávisle na locale CRT). Existující se přepíše.
  * @param[in] from      Adresa rozsahu (inclusive).
  * @param[in] to        Adresa rozsahu (inclusive).
  * @param[in] read_fn   Memory read callback. Nesmí být NULL.

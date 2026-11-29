@@ -22,14 +22,14 @@ user can see and intervene), use the [TCP transport](transport-tcp.md).
 ## Command
 
 ```bash
-mz800emu.exe --mcp-pipe --headless --no-first-run-windows
+mz800emu.exe --mcp-pipe --headless --no-version-check
 ```
 
 | Flag | Meaning |
 |------|---------|
 | `--mcp-pipe` | enables MCP backend in stdio mode; emu reads JSONL from `stdin`, writes to `stdout` |
 | `--headless` | does not render a GUI window (see [Headless mode](headless-mode.md)) |
-| `--no-first-run-windows` | suppresses first-run dialogs that would otherwise block headless start |
+| `--no-version-check` | no online version check at this start, even when the period saved in the INI says so |
 
 The Python wrapper runs this command **automatically** as a subprocess
 - the user normally does not invoke it directly. Manual usage is useful
@@ -48,8 +48,9 @@ emulator does not start:
 | `--help`, `--version` | print the options or the version and exit |
 | `--home-dir`, `--cfg-dir`, `--work-dir` | override the directories (assets, configuration, default dialog path) |
 | `--config <file>` | path to the main INI file |
-| `--no-save-ini`, `--no-first-run-windows` | do not save the INI at exit, no first-run windows |
-| `--cmt <file>`, `--cmt-play`, `--cmt-play-pause`, `--cmt-boot` | tape in the virtual cassette recorder from the start |
+| `--no-save-ini`, `--no-version-check` | do not save the INI at exit, no online version check at this start |
+| `--no-first-run-windows` | deprecated, same as `--no-version-check` |
+| `--cmt <file\|dir>` (repeatable), `--cmt-recursive`, `--cmt-order <name\|time>`, `--cmt-play`, `--cmt-play-pause`, `--cmt-boot` | tape in the virtual cassette recorder from the start (more files or a directory = a new tape from all files) |
 | `--fdd <N>=<file>`, `--fdd0` to `--fdd7`, `--fdd-readonly <N>` | DSK images in the floppy drives from the start |
 
 Other `mz800emu.exe` options (e.g. `--run-mzf`, `--speed`, `--mode-switch`,
@@ -116,7 +117,7 @@ If emu crashes immediately on startup, try running it manually without
 the wrapper and split the channels into files:
 
 ```bash
-mz800emu.exe --mcp-pipe --headless --no-first-run-windows 1>out.jsonl 2>err.log
+mz800emu.exe --mcp-pipe --headless --no-version-check 1>out.jsonl 2>err.log
 # (will hang waiting for JSONL on stdin - terminate with Ctrl+C or EOF)
 ```
 

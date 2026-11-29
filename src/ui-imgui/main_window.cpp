@@ -18,12 +18,14 @@
 #include "ui-imgui/cmt/cmt_check_window.h"
 #include "ui-imgui/main_window_focus.h"
 #include "ui-imgui/overlay/overlay.h"
+#include "ui-imgui/uikit/ui_window.h"
 #include "emulator/emulator.h"
 #include "emulator/replay.h"
 
 #include "mzarch/mzarch_config.h"
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 #include "debugger/debugger.h"
+#include "ui-imgui/debugger/debugger_window.h"
 #include "ui-imgui/debugger/sections/dbg_extra_disasm.h"
 #include "ui-imgui/debugger/sections/dbg_focus_to.h"
 #include "ui-imgui/debugger/sections/dbg_inline_asm.h"
@@ -124,6 +126,24 @@ static void imgui_audio_device_notice(void)
 }
 
 /**
+ * @brief Globální zkratky emulátoru pro rám oken (ui_window_set_global_shortcuts()).
+ *
+ * Volá imgui_global_shortcuts(), jen když klávesy nezadržuje overlay menu:
+ * otevřené overlay nabízí vlastní výběr zkratek a ostatní nepouští
+ * (overlay-menu.md). U hlavního okna to platí už podmínkou fokusu
+ * (MainWindowHasFocus je při zadržení false), test tu kryje okno nástroje
+ * nebo debuggeru, které by fokus drželo pod overlayem.
+ *
+ * @pre UI vlákno, uvnitř snímku ImGui; volá jen ui_window_global_shortcuts_run().
+ */
+static void main_window_global_shortcuts(void)
+{
+    if (imgui_overlay_blocks_keyboard())
+        return;
+    imgui_global_shortcuts();
+}
+
+/**
  * @brief Hlavní okno emulátoru: obraz přes celý hlavní viewport, klávesnice stroje, kontextové menu, zkratky.
  *
  * Vykreslí texturu obrazu a indikátory nad ní, vyhodnotí, zda emulovaná
@@ -137,8 +157,16 @@ static void imgui_audio_device_notice(void)
  * (imgui_overlay_take_open_request()); při fokusu a zavřeném overlayi
  * otevře overlay menu klávesa F10 bez modifikátorů
  * (main_window_overlay_open_key()) a obslouží se globální zkratky
- * (imgui_global_shortcuts()). F10 se obsluhuje zde, ne v globálních
- * zkratkách, aby overlay neotevírala při fokusu okna debuggeru.
+ * (ui_window_global_shortcuts_run(), nejvýš jednou za snímek; tytéž
+ * zkratky vykoná při svém fokusu i okno nástroje, ui_window_end()).
+ * F10 se obsluhuje zde, ne v globálních zkratkách, aby overlay neotevírala
+ * při fokusu okna debuggeru nebo okna nástroje.
+ *
+ * Před Begin vyřídí čekající žádost o fokus hlavního okna
+ * (main_window_focus_request_apply(): žádost emulátoru po startu a po
+ * rozběhnutí z debuggeru, odložené zvednutí okna po startu) a žádost overlay
+ * menu o vrácení fokusu; obojí přes ImGui::SetNextWindowFocus(), aby hlavní
+ * okno nepřevzalo výchozí prvek navigace jiného okna (S46).
  *
  * Joystick stroje je po dobu otevření overlay menu a po zavření do klidu
  * hostitelského joysticku zadržený (imgui_overlay_blocks_joystick()).
@@ -155,6 +183,14 @@ static void imgui_audio_device_notice(void)
  * při fokusu obrazu nebo virtuální klávesnice jdou Ctrl i Tab do stroje
  * a fokus zůstává, kde je.
  *
+ * Kdo klávesy dostává: při fokusu obrazu nebo virtuální klávesnice jen
+ * emulovaná klávesnice (a globální zkratky emulátoru výše), žádné okno
+ * ImGui; navigace ImGui klávesnicí (šipky, mezerník, Enter, Tab, PageUp /
+ * PageDown, Home / End) je pak vypnutá a kurzor navigace skrytý
+ * (main_window_nav_keyboard_allowed(), main_window_nav_keyboard_set(),
+ * platí od příštího snímku). Při fokusu okna nástroje, popupu otevřeného
+ * z obrazu nebo overlay menu je navigace zapnutá jako dřív.
+ *
  * @param texture Textura obrazu emulátoru.
  * @pre UI vlákno, mezi ImGui::NewFrame() a ImGui::Render().
  */
@@ -168,6 +204,12 @@ static void ShowFullScreenImageEmulatorWindow(GLuint texture)
     // Vypnutí paddingu a okraje okna!
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+
+    /* Žádost emulátoru o fokus obrazu (po startu, po rozběhnutí z debuggeru)
+     * a odložené zvednutí okna po startu: vyřídí se tady, uvnitř snímku před
+     * Begin, ne mimo snímek - jinak by hlavní okno převzalo výchozí prvek
+     * navigace okna nástroje, které se právě otevřelo (S46). */
+    (void)main_window_focus_request_apply();
 
     /* Overlay menu se právě zavřelo: fokus zpět obrazu (otevírá se z něj),
      * ne oknu nástroje, které je v pořadí fokusu výš. Otevřený popup se
@@ -212,6 +254,9 @@ static void ShowFullScreenImageEmulatorWindow(GLuint texture)
     /* Ctrl+Tab nesmí odnést fokus z obrazu do okna nástroje (Ctrl i Tab jsou
      * klávesy stroje); při fokusu okna nástroje přepínač oken ImGui funguje */
     main_window_nav_windowing_set(main_window_nav_windowing_allowed(g_gui->VkbdWindowHasFocus, overlay_blocks));
+    /* navigace ImGui klávesnicí (šipky, mezerník, Enter, Tab, ...) jen mimo obraz: jinak by šipka zapnula
+     * kurzor navigace na prvku jiného okna a mezerník nebo Enter ho aktivoval (S41) */
+    main_window_nav_keyboard_set(main_window_nav_keyboard_allowed(g_gui->VkbdWindowHasFocus, overlay_blocks));
 
     /* Otevřený overlay a fokus zpět v hlavním okně (zavřel se dialog):
      * vrátit fokus overlayi, jinak by jeho klávesy nefungovaly. Otevřený
@@ -287,7 +332,7 @@ static void ShowFullScreenImageEmulatorWindow(GLuint texture)
         {
             imgui_overlay_open();
         };
-        imgui_global_shortcuts();
+        (void)ui_window_global_shortcuts_run();
     }
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -297,8 +342,29 @@ static void ShowFullScreenImageEmulatorWindow(GLuint texture)
     ImGui::PopStyleVar(2);
 }
 
+/**
+ * @brief Jeden snímek UI hlavního okna: požadavky jádra, obraz, overlay a všechna okna nástrojů.
+ *
+ * Na začátku vyřídí čekající požadavek jádra na otevření okna debuggeru
+ * (ui_debugger_take_show_request()), pak kreslí obraz emulátoru
+ * (ShowFullScreenImageEmulatorWindow()), overlay menu a okna podle
+ * příznaků g_gui->show*.
+ *
+ * @param texture Textura s obrazem emulátoru.
+ * @pre Vlákno UI, uvnitř snímku ImGui (mezi NewFrame() a Render()); g_gui platný.
+ */
 void imgui_main_window(GLuint texture)
 {
+    /* globální zkratky pro rám oken nástrojů a okno debuggeru (zápis ukazatele, levné) */
+    ui_window_set_global_shortcuts(main_window_global_shortcuts);
+
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    /* Zásah breakpointu na vlákně emulátoru jen nastaví čekající požadavek;
+     * okno debuggeru a okna pracoviště (g_gui->show*) otevře až vlákno UI
+     * tady, na začátku snímku (atomický test, levné). */
+    (void)ui_debugger_take_show_request();
+#endif
+
     // hlavní okno + scanování klávesnice pro pio8255
     ShowFullScreenImageEmulatorWindow(texture);
 
@@ -310,8 +376,8 @@ void imgui_main_window(GLuint texture)
         version_check_parse_thread_response();
     };
 
-    /* About okno se renderuje AŽ za Version Check Setup oknem, aby v
-     * first-run scénáři (kdy se obě otevřou současně) bylo vepředu.
+    /* About okno se renderuje AŽ za Version Check Setup oknem, aby při
+     * současném otevření obou oken (z menu) bylo vepředu.
      * ImGui z-order = render order, poslední render je nahoře. About
      * je důležitější pro uživatele než version-check setup. Volání bylo
      * původně na začátku UI dispatchu - viz níže po Version Check Setup. */
@@ -400,10 +466,10 @@ void imgui_main_window(GLuint texture)
 
 #if (MZARCH == 800) || (MZARCH == 1500)
     /* mz1p16-plotter: GUI okno plotteru MZ-1P16 - živý náhled kresby +
-     * ovládání. Plotter je aktivní jen když je okno otevřené; deaktivaci při
-     * zavření [X] detekuje imgui_plotter_window podle hrany *p_open uvnitř,
-     * proto ho voláme BEZPODMÍNEČNĚ (i při zavřeném okně - tam je render
-     * no-op, ale zpracuje open->close hranu a deaktivuje plotter). */
+     * ovládání. V GUI je okno připojením plotteru (S12 Z2): volá se
+     * BEZPODMÍNEČNĚ, i se zavřeným oknem - tam nic nekreslí, ale zpracuje
+     * zavření (odpojí plotter) a při startu s --mz1p16 nebo INI
+     * [MZ1P16] active okno otevře. */
     imgui_plotter_window(&g_gui->showPlotterWindow);
 #endif
 
@@ -425,8 +491,9 @@ void imgui_main_window(GLuint texture)
 #endif
 #endif
 
-    if (g_gui->showVirtualKeyboardWindow)
-        imgui_vkbd(&g_gui->showVirtualKeyboardWindow);
+    /* Bezpodmínečně: zavřené okno uvolní klávesu, kterou myš držela
+     * v okamžiku zavření (vkbd_window.cpp); kreslí se jen otevřené. */
+    imgui_vkbd(&g_gui->showVirtualKeyboardWindow);
 
     /* Detekce přechodu hidden -> visible pro Version Check Setup a About
      * okna. Při tomto přechodu zavoláme SetNextWindowFocus() PŘED Begin -
@@ -435,7 +502,8 @@ void imgui_main_window(GLuint texture)
      * + SetWindowFocus()` uvnitř Begin nestačí - main window má
      * NoBringToFrontOnFocus a SetWindowFocus aplikuje až další frame.
      *
-     * Universal pro all callers (first-run + menu otevření). */
+     * Platí pro každé otevření (menu, u Version Check Setup i tlačítko
+     * Setup okna s výsledkem kontroly). */
     static bool s_was_vcheck_open = false;
     if (g_gui->showVersionCheckSetupWindow && !s_was_vcheck_open)
         ImGui::SetNextWindowFocus();
@@ -546,9 +614,8 @@ void imgui_main_window(GLuint texture)
     if (g_gui->showDskCreateWindow)
         imgui_dsk_create_window(&g_gui->showDskCreateWindow);
 
-    /* Joystick Setup */
-    if (g_gui->showJoystickSetupWindow)
-        imgui_joy_setup_window(&g_gui->showJoystickSetupWindow);
+    /* Joystick Setup: volá se i pro zavřené okno, aby po zavření křížkem zahodilo rozepsané nastavení */
+    imgui_joy_setup_window(&g_gui->showJoystickSetupWindow);
 
     /* Debugger */
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -561,9 +628,9 @@ void imgui_main_window(GLuint texture)
     if (g_gui->showDebuggerWindow)
         imgui_debugger_window(&g_gui->showDebuggerWindow);
 
-    /* Breakpoints */
-    if (g_gui->showBreakpointsWindow)
-        imgui_breakpoints_window(&g_gui->showBreakpointsWindow);
+    /* Breakpoints a editor breakpointu: volá se vždy, editor je samostatné
+     * okno a kreslí se i při zavřeném okně Breakpoints. */
+    imgui_breakpoints_window(&g_gui->showBreakpointsWindow);
 
     /* $vars panel pro smart BP user-defined proměnné (D.6.2) */
     if (g_gui->showVarsWindow)
@@ -660,9 +727,11 @@ void imgui_main_window(GLuint texture)
     /* CPU Profiler (mutant profiler V1) - samostatné plovoucí okno
      * s per-function CPU profilací (Excl/Incl cycles, Calls, Min/Max).
      * Toggle přes Debug menu nebo Alt+Shift+P shortcut. Persistence
-     * stavu okna mezi sezeními: INI [PROFILER] show_window. */
-    if (g_gui->showProfilerWindow)
-        profiler_window_render(&g_gui->showProfilerWindow);
+     * stavu okna mezi sezeními: INI [PROFILER] show_window. Volá se
+     * bezpodmínečně: první snímek po inicializaci debuggeru uplatní
+     * hodnotu z INI (načtenou až v debugger_init()) a každý snímek zapíše
+     * stav okna, i zavřeného, zpět do zálohy pro INI. */
+    profiler_window_render(&g_gui->showProfilerWindow);
 
     /* Per-chip-panels: per-chip detail okna. CTC a PPI jsou ve všech 3
      * archech, Z80 PIO + PSG jen v MZ-800 / MZ-1500. Toggle přes menu
@@ -679,7 +748,7 @@ void imgui_main_window(GLuint texture)
     if (g_gui->showPsgStateWindow)
         imgui_psg_state_window(&g_gui->showPsgStateWindow);
     /* psg-audio-scope mutant F1: tick callback (= snapshot do ring bufferu)
-     * je nepodmíněný - ring buffer drží 10 s historie i pokud okno není
+     * je nepodmíněný - ring buffer drží 600 snímků UI historie i pokud okno není
      * otevřené, takže po otevření je rovnou plný. Vlastní render jen pokud
      * je okno viditelné. */
     psg_audio_scope_tick();
@@ -698,7 +767,8 @@ void imgui_main_window(GLuint texture)
      * Lifecycle: open / close edge volá eventlog_notify_window_open(),
      * což v módu WHEN_WINDOW_OPEN spouští / zastavuje ring recording.
      * Render volá funkci bezpodmínečně přes flag (= eventlog open transition
-     * je závislý na změně tohoto flagu mezi framy, ne na podmínce čtení). */
+     * je závislý na změně tohoto flagu mezi framy, ne na podmínce čtení).
+     * První snímek po inicializaci debuggeru uplatní window_open z INI. */
     event_viewer_window_render(&g_gui->showEventViewerWindow);
 
     /*

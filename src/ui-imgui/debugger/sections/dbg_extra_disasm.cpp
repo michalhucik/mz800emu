@@ -8,6 +8,13 @@
  * Uživatelský pohled:
  *   Debugger -> Other disassembly -> Disassembly #N (toggle)
  *
+ * Rám okna (krok 12d): ui_window_begin() / ui_window_end() se stabilním ID
+ * "disasm_extra_N" - Esc zavře okno (ne při psaní do pole adresy a ne pod
+ * nabídkou), globální zkratky emulátoru platí, F4, F5, Ctrl+F5, F7 a F8
+ * krokují jako v okně Debugger (dbg_iconbar_step_keys(), F4 na vybraný
+ * řádek tohoto okna). Po změně PC v pauze výpis se zapnutým Follow PC
+ * ukáže PC jako okno Debugger (dbg_disasm_view_cpu_sync(), S8 Z2).
+ *
  * Persistence:
  *   - Layout (pozice, velikost): ImGui imgui.ini (automaticky)
  *   - focus_addr: cfgmain modul DEBUGGER, klíč disasm_extra<N>_focus
@@ -37,6 +44,7 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include "mzarch/mzarch_config.h"
 
@@ -51,10 +59,14 @@
 #include "libs/cfgfile/cfgelement.h"
 
 #include "ui-imgui/bootstrap/myimgui.h"
+#include "ui-imgui/debugger/dbg_focus_sync.h"
 #include "ui-imgui/debugger/sections/dbg_disassembled.h"
 #include "ui-imgui/debugger/sections/dbg_extra_disasm.h"
-#include "ui-imgui/auto_layout.h"
+#include "ui-imgui/debugger/iconbar/dbg_iconbar.h"
+#include "ui-imgui/uikit/ui_window.h"
 #include "emulator/emulator.h"
+#include "mzarch/mzarch.h"
+#include "libs/cpu-z80/z80.h"
 
 
 /**
@@ -71,8 +83,8 @@ typedef struct
     DisassembledView *view;     /**< Instance, NULL pokud okno zavřeno */
     bool focus_applied;         /**< persisted_focus už byl aplikován do view */
     const char *window_id;      /**< stabilní string "2"/"3"/"4"/"5" */
-    const char *imgui_id_full;  /**< stabilní string "###disasm_extra_2" */
     const char *cfg_key;        /**< stabilní string "disasm_extra2_focus" */
+    st_DBG_FOCUS_SYNC cpu_sync; /**< srovnání výpisu se stavem CPU (dbg_disasm_view_cpu_sync()); založen při vzniku instance */
 } ExtraDisasmSlot;
 
 
@@ -83,11 +95,22 @@ static const char *const SLOT_WINDOW_ID[DBG_EXTRA_DISASM_COUNT] = {
     "2", "3", "4", "5"
 };
 
-static const char *const SLOT_IMGUI_ID_FULL[DBG_EXTRA_DISASM_COUNT] = {
-    "###disasm_extra_2",
-    "###disasm_extra_3",
-    "###disasm_extra_4",
-    "###disasm_extra_5",
+/* Stabilní ID oken pro rám ui_window_begin(): jméno pro ImGui je
+ * "<titulek>###disasm_extra_N" jako dřív (ID okna ani záznam v imgui.ini
+ * se nemění). */
+static const char *const SLOT_WINDOW_ID_STABLE[DBG_EXTRA_DISASM_COUNT] = {
+    "disasm_extra_2",
+    "disasm_extra_3",
+    "disasm_extra_4",
+    "disasm_extra_5",
+};
+
+/* Titulky oken (překládají se celé; tytéž msgid má nabídka Show in výpisu). */
+static const char *const SLOT_TITLE[DBG_EXTRA_DISASM_COUNT] = {
+    N_("Disassembly #2"),
+    N_("Disassembly #3"),
+    N_("Disassembly #4"),
+    N_("Disassembly #5"),
 };
 
 static const char *const SLOT_CFG_KEY[DBG_EXTRA_DISASM_COUNT] = {
@@ -126,12 +149,7 @@ static unsigned s_persisted_show_tstates[DBG_EXTRA_DISASM_COUNT] = { 0, 0, 0, 0 
 
 
 /* Per-instance runtime state. */
-static ExtraDisasmSlot s_slots[DBG_EXTRA_DISASM_COUNT] = {
-    { NULL, false, NULL, NULL, NULL },
-    { NULL, false, NULL, NULL, NULL },
-    { NULL, false, NULL, NULL, NULL },
-    { NULL, false, NULL, NULL, NULL },
-};
+static ExtraDisasmSlot s_slots[DBG_EXTRA_DISASM_COUNT] = {};
 
 
 /**
@@ -205,6 +223,11 @@ static void render_one_slot(int idx)
             return;
         };
         slot->focus_applied = false;
+        /* Srovnání se stavem CPU začne od současného stavu: otevření okna
+         * výpis na PC nepřesune (Show in v pauze s uloženým Follow PC ukáže
+         * požadovanou adresu). */
+        dbg_focus_sync_start(&slot->cpu_sync, EMULATOR_TEST_PAUSED ? true : false, g_mzarch_main.reset_count,
+                             g_mzarch_main.cpu->pc);
     };
 
     /* Aplikace persistovaných hodnot (jen jednou per existence instance):
@@ -222,31 +245,33 @@ static void render_one_slot(int idx)
         slot->focus_applied = true;
     };
 
-    /*
-     * Window title - lokalizovaný "Disassembly #N" + stabilní suffix
-     * "###disasm_extra_N" zaručující unikátní + překlad-invariant ImGui ID.
-     */
-    char title[96];
-    /* Pozn.: _("Disassembly #%d") prochází gettext klíčem - v anglickém
-     * zdroji je "Disassembly #2" / "#3" / atd. registrováno explicit
-     * jako menu položky, použijeme tvar bez čísla a number doplníme po. */
-    snprintf(title, sizeof(title), "%s #%d%s",
-             _("Disassembly"), idx + 2, SLOT_IMGUI_ID_FULL[idx]);
+    /* Po kroku v pauze (F7, F8, doběh F4) výpis se zapnutým Follow PC ukáže
+     * PC jako okno Debugger (S8 Z2): stejná cesta, posun jen s Follow PC. */
+    dbg_disasm_view_cpu_sync(slot->view, &slot->cpu_sync, false, true);
 
-    /* Vychozi velikost - dynamicky vypocet sirky podle obsahu (CalcTextSize
-     * + style). FirstUseEver = ulozeny layout v imgui.ini ma prednost.
-     * include_table_extras=false: pro sekundarni okna T-states default OFF,
-     * tj. tabulka je uzsi. Vyska 600 px = rozumny default.
+    /*
+     * Rám okna nástroje (V211, rozhodnutí 5): titulek "Disassembly #N"
+     * (přeložený celý, msgid jako v nabídce Show in) a stabilní ID
+     * "disasm_extra_N" - jméno pro ImGui "<titulek>###disasm_extra_N" je
+     * stejné jako dřív, poloha a velikost z imgui.ini platí dál. Rám dává
+     * Esc, globální zkratky emulátoru (ui_window_end()), nejmenší šířku
+     * podle hlavičky a strop podle monitoru.
      *
-     * Auto-layout dodá pozici + zachovanou velikost při fresh open. Velikost
-     * následně přepíše níže přes SetNextWindowSize (auto-layout setne pos
-     * + size obojí FirstUseEver, druhý SetNextWindowSize obnoví správnou
-     * šířku dle obsahu). Pozice z auto-layout zůstává. */
-    {
-        float w = dbg_disasm_view_compute_default_width(false /* without T-states */);
-        auto_layout_first_use_portrait(title, w, 600.0f);
-        ImGui::SetNextWindowSize(ImVec2(w, 600.0f), ImGuiCond_FirstUseEver);
-    }
+     * Výchozí velikost: šířka z obsahu (hlavička z přeložených textů a
+     * tabulka bez sloupce T-states), výška 343 logických px; jen pro okno
+     * bez záznamu v imgui.ini.
+     */
+    /* px -> logické px: přesné měřítko (ui_px(1.0f) je zaokrouhlené na celé px, při 1,5 by dalo 2) */
+    const float scale = ui_scale_get();
+    st_UI_WINDOW_SPEC spec = {};
+    spec.title = _(SLOT_TITLE[idx]);
+    spec.id = SLOT_WINDOW_ID_STABLE[idx];
+    spec.w = dbg_disasm_view_compute_default_width(false /* without T-states */) / scale;
+    spec.h = 343.0f;
+    spec.min_w = dbg_disasm_view_compute_min_width() / scale;
+    spec.min_h = 160.0f;
+    spec.flags = ImGuiWindowFlags_NoCollapse;
+    spec.place = UI_WINDOW_PLACE_PORTRAIT;
 
     /* V9.3 dual-step bring-to-front (krok 1 ze 2): konzumace per-slot
      * pending flagu z `dbg_extra_disasm_request_focus()` PŘED Begin.
@@ -259,7 +284,10 @@ static void render_one_slot(int idx)
         ImGui::SetNextWindowFocus();
     s_focus_pending[idx] = false;
 
-    if (ImGui::Begin(title, p_open, ImGuiWindowFlags_NoCollapse))
+    const bool visible = ui_window_begin(&spec, p_open);
+    /* Esc se posuzuje před prvky okna (pole adresy by ho vzalo samo) */
+    const bool esc_close = ui_window_escape_pressed();
+    if (visible)
     {
         /* V9.3 dual-step bring-to-front (krok 2 ze 2): po Begin víme,
          * do kterého platform viewportu okno patří. Pokud separate
@@ -286,7 +314,15 @@ static void render_one_slot(int idx)
             h = 1.0f;
         dbg_disasm_view_render(slot->view, h);
     };
-    ImGui::End();
+
+    /* Krokování F4, F5, Ctrl+F5, F7, F8 jako v okně Debugger (rozhodnutí 5);
+     * F4 běží na vybraný řádek tohoto okna. Před ui_window_end(), aby klávesy
+     * okna měly přednost před globálními zkratkami. */
+    dbg_iconbar_step_keys(dbg_disasm_view_get_selected_addr(slot->view));
+
+    if (esc_close)
+        *p_open = false;
+    ui_window_end();
 
     /*
      * Sync persistovaných hodnot z instance zpět do cfgmain bind targetu,
@@ -327,15 +363,26 @@ extern "C" void dbg_extra_disasm_show_window(int n, uint16_t addr)
     {
         /* Lazy: otevři okno a nastav persistovaný focus tak, aby ho
          * lazy-create v render_one_slot aplikoval na novou instanci.
-         * Pro lazy case není potřeba měnit follow_pc - default je 0
-         * pro sekundární okna; pokud user měl persistovanou hodnotu 1,
-         * zachovat ji (= měl zapnuté při uložení a chce ji zpět). */
+         * Za běhu emulace stejně jako u otevřeného okna vypnout i
+         * uložený Follow PC: nová instance by ho z uložené hodnoty
+         * zapnula a výpis by v prvním snímku přepsal adresu na PC
+         * (cílová adresa by se ztratila). V pauze uložená hodnota platí. */
+        if (!is_paused)
+            s_persisted_follow_pc[idx] = 0;
         s_persisted_focus[idx] = (unsigned) addr;
         slot->focus_applied = false;
     };
 
     /* Vždy zajistíme viditelnost. */
     g_gui->showDisasmExtraWindow[idx] = true;
+}
+
+
+extern "C" DisassembledView *dbg_extra_disasm_get_view(int n)
+{
+    if (n < 2 || n > (1 + DBG_EXTRA_DISASM_COUNT))
+        return NULL;
+    return s_slots[n - 2].view;
 }
 
 
@@ -406,5 +453,6 @@ extern "C" void dbg_extra_disasm_show_window(int n, uint16_t addr)
     (void) n; (void) addr;
 }
 extern "C" void dbg_extra_disasm_request_focus(int slot_idx) { (void) slot_idx; }
+extern "C" struct DisassembledView *dbg_extra_disasm_get_view(int n) { (void) n; return NULL; }
 
 #endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */

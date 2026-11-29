@@ -5,6 +5,7 @@
 #include <glib.h>
 
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip(): bubliny se zalamováním */
 #include "ui-imgui/bootstrap/myimgui.h"
 
 // Lokalizace
@@ -128,7 +129,7 @@ void imgui_menu_snapshot(void)
         }
         if (replay_active)
         {
-            ImGui::SetItemTooltip("%s", _("Not available while a replay is recorded or played."));
+            ui_tooltip(_("Not available while a replay is recorded or played."));
         };
 
         if (ImGui::MenuItem(_L("Save Snapshot..."), "Alt+F6"))

@@ -22,6 +22,19 @@ se odstraní a emulátor to ohlásí. Hned po otevření podnabídky může klik
 skončit zprávou "Still checking whether the file exists. Try again in a
 moment", než emulátor na pozadí zjistí, zda soubory existují.
 
+## Quick Disk s připojeným Unicardem
+
+S připojeným Unicardem (výchozí nastavení) přepne emulátor Quick Disk na
+zavaděč Unicard (HW & Devices > Quick Disk > **Unicard Boot Loader**) při
+každém startu a pokaždé, když se Unicard připojí. Je to záměr: z Quick
+Disku se zavádí Unicard Manager (RESET + Q). Obraz .MZQ uložený v INI
+(`mz1f11_std_filepath`) se pak při startu nevloží, ani když byl vložený
+před ukončením emulátoru; INI si jeho cestu ponechá (a při ukončení
+uloží typ mechaniky UNICARD). Přepnutí Quick Disku v menu na **MZ 1F11**
+nebo odpojení Unicardu obraz z INI vloží, stejně jako start s odpojeným
+Unicardem; bez obrazu v INI zůstane mechanika prázdná. Přepnutí zpět na
+zavaděč Unicard uloženou cestu nemění.
+
 ## Storage mode (IMAGE / UNICARD)
 
 Volba se persistuje v INI klíči `mz1f11_storage_mode`.
@@ -80,22 +93,29 @@ zacházení:
 
 ## QDisk State debugger window
 
-Z menu DBG / "QDisk State" lze otevřít okno s kompletním stavem QD
-subsystému:
+Z menu DBG / "QDisk State" lze otevřít okno se stavem QD subsystému.
+Okno se obnovuje každý snímek; hodnota, která se změnila po aspoň půl
+sekundě klidu, je půl sekundy jantarová. Název pole v kódu emulátoru je
+v bublině nad jménem řádku. Okno zavře i klávesa Esc.
 
-- **Connection**: typ (IMAGE / VIRTUAL / UNICARD), connected flag
-- **Status flags**: IMG_READY, HEAD_HOME, IMG_SYNC, IMG_READONLY
-- **Channel A/B SIO**: aktuální registry WR0-WR7, RR0-RR2
-- **Image**: filename, image_position
-- **Handler info** (jen IMAGE/UNICARD): driver type (memory/file),
-  R/O status, dirty flag
-- **Storage mode + R/O 3-state**: user_readonly, fs_readonly, readonly
-- **Has unsaved changes**: live indikátor (dirty / clean)
-- **Virtual scan** (jen VIRTUAL): počet souborů, aktuální file_num,
-  open MZF info
+- **Drive status**: stavové slovo mechaniky jako hex a čtyři buňky
+  READONLY, SYNC, HEAD HOME, READY (bity IMG_READONLY, IMG_SYNC,
+  HEAD_HOME, IMG_READY); pod jménem režim (Image / Virtual / Unicard)
+  a stav připojení.
+- **SIO registers**: tabulka se sloupci Channel A a Channel B a řádky
+  WR0 až WR7 a RR0 až RR2, každý hex a osm buněk s bity. Pod tabulkou
+  Register pointer A / B (registr vybraný pro příští zápis na řídicí
+  port).
+- **Drive / Storage**: File, Head position (bytes) s ukazatelem polohy,
+  Storage mode, Read-only (výsledná ochrana a v závorce důvody user /
+  file system), Output CRC16, Image open, Handler type, Handler status,
+  Buffer size, Size requested at open, Buffer written, Unsaved changes,
+  Changes in RAM. Řádky ovladače obrazu mají pomlčku, když obraz není
+  otevřený nebo ovladač nedrží obraz v paměti.
+- **Virtual mode** (jen režim VIRTUAL): Virtual state, Files, Current
+  file, Saved file name, MZF body size, MZF file (open / closed).
 
-Okno se refreshuje automaticky při každém ImGui rendru. Open/close
-přes menu DBG / "QDisk State" (toggle).
+Open/close přes menu DBG / "QDisk State" (toggle).
 
 ## Snapshot kompatibilita
 

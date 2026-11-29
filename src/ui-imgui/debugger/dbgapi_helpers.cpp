@@ -161,6 +161,23 @@ bool dbg_ui_mem_write(uint16_t addr, const uint8_t *buf, uint16_t len)
 }
 
 
+bool dbg_ui_mem_read(uint16_t addr, uint8_t *buf, uint16_t len)
+{
+    if (!buf || len == 0)
+        return false;
+
+    st_DBGAPI_MEM_PARAM p;
+    memset(&p, 0, sizeof(p));
+    p.addr = addr;
+    p.len = len;
+    p.buf = buf;
+    return dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue,
+                                     DBGAPI_CMD_MEM_READ,
+                                     &p, NULL,
+                                     DBG_UI_DEFAULT_TIMEOUT_MS);
+}
+
+
 bool dbg_ui_bp_add(uint16_t addr, int *out_id)
 {
     st_DBGAPI_BP_PARAM p;
@@ -662,6 +679,106 @@ bool dbg_ui_coverage(st_DBGAPI_COVERAGE_PARAM *p, int timeout_ms)
     return dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue,
                                      DBGAPI_CMD_COVERAGE,
                                      p, NULL, timeout_ms);
+}
+
+
+bool dbg_ui_profiler_get(st_DBGAPI_PROFILER_GET_PARAM *p)
+{
+    if (!p || dbgapi_ui_queue_is_full(&g_dbgapi_cmdrq_queue)) return false;
+    return dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_GET_PROFILER, p, NULL,
+                                     DBG_UI_PROFILER_GET_TIMEOUT_MS);
+}
+
+
+bool dbg_ui_profiler_set_active(bool active)
+{
+    st_DBGAPI_PROFILER_SET_ACTIVE_PARAM p;
+    memset(&p, 0, sizeof(p));
+    p.active = active ? 1 : 0;
+    return dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_PROFILER_SET_ACTIVE, &p, NULL,
+                                     DBG_UI_PROFILER_OP_TIMEOUT_MS);
+}
+
+
+bool dbg_ui_profiler_reset(void)
+{
+    return dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_PROFILER_RESET, NULL, NULL,
+                                     DBG_UI_PROFILER_OP_TIMEOUT_MS);
+}
+
+
+bool dbg_ui_profiler_pc(st_DBGAPI_PROFILER_PC_PARAM *p, int timeout_ms)
+{
+    if (!p) return false;
+    p->out_error[0] = '\0';
+    if (p->op == DBGAPI_PROFILER_PC_OP_GET && dbgapi_ui_queue_is_full(&g_dbgapi_cmdrq_queue)) return false;
+    return dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_PROFILER_PC, p, NULL, timeout_ms);
+}
+
+/**
+ * @brief Pošle příkaz oken zásobníku s limitem DBG_UI_STACK_TIMEOUT_MS; při plné frontě ho neposílá.
+ * @param cmd  Příkaz.
+ * @param data Parametr příkazu.
+ * @return Výsledek dbgapi_ui_submit_cmd_sync(); false i při plné frontě.
+ */
+static bool dbg_ui_stack_cmd(en_DBGAPI_CMD cmd, void *data)
+{
+    if (dbgapi_ui_queue_is_full(&g_dbgapi_cmdrq_queue)) return false;
+    return dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue, cmd, data, NULL, DBG_UI_STACK_TIMEOUT_MS);
+}
+
+
+bool dbg_ui_stack_dump(st_DBGAPI_STACK_DUMP_PARAM *p)
+{
+    return p && dbg_ui_stack_cmd(DBGAPI_CMD_STACK_DUMP, p);
+}
+
+
+bool dbg_ui_stack_regions_list(st_DBGAPI_STACK_REGIONS_LIST_PARAM *p)
+{
+    return p && dbg_ui_stack_cmd(DBGAPI_CMD_STACK_REGIONS_LIST, p);
+}
+
+
+bool dbg_ui_stack_regions_add(st_DBGAPI_STACK_REGIONS_ADD_PARAM *p)
+{
+    return p && dbg_ui_stack_cmd(DBGAPI_CMD_STACK_REGIONS_ADD, p);
+}
+
+
+bool dbg_ui_stack_regions_edit(st_DBGAPI_STACK_REGIONS_EDIT_PARAM *p)
+{
+    return p && dbg_ui_stack_cmd(DBGAPI_CMD_STACK_REGIONS_EDIT, p) && p->success;
+}
+
+
+bool dbg_ui_stack_regions_remove(int index)
+{
+    st_DBGAPI_STACK_REGIONS_REMOVE_PARAM p;
+    p.index = index;
+    return dbg_ui_stack_cmd(DBGAPI_CMD_STACK_REGIONS_REMOVE, &p);
+}
+
+
+bool dbg_ui_stack_regions_reset_watermark(int index)
+{
+    st_DBGAPI_STACK_REGIONS_REMOVE_PARAM p;
+    p.index = index;
+    return dbg_ui_stack_cmd(DBGAPI_CMD_STACK_REGIONS_RESET_WATERMARK, &p);
+}
+
+
+bool dbg_ui_stack_history_enable(bool enable)
+{
+    st_DBGAPI_STACK_HISTORY_ENABLE_PARAM p;
+    p.enable = enable ? 1u : 0u;
+    return dbg_ui_stack_cmd(DBGAPI_CMD_STACK_HISTORY_ENABLE, &p);
+}
+
+
+bool dbg_ui_stack_history_get(st_DBGAPI_STACK_HISTORY_GET_PARAM *p)
+{
+    return p && dbg_ui_stack_cmd(DBGAPI_CMD_STACK_HISTORY_GET, p);
 }
 
 #else /* !MZ800EMU_CFG_DEBUGGER_ENABLED */

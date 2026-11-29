@@ -422,24 +422,28 @@ extern int g_coverage_need_fetch; /* fwd decl pro TEST_DEBUGGER_NEED_DEBUG_CALLB
      *       úprav stavu za běhu - ty řeší fronta dbgapi.
      */
     extern int debugger_is_initialized(void);
-    /*
-     * Show/hide hlavního okna debuggeru - DVĚ sady podle vlákna:
+    /**
+     * @brief Zásah breakpointu: aktivuje debugger a požádá UI o otevření okna.
      *
-     *  - přímé varianty (bez _request): swap CPU callbacků provádí
-     *    synchronně na aktuálním vlákně. Volat POUZE z EMU vlákna
-     *    (BP hit v bptmap/breakpoints, dbgapi handlery).
+     * Nastaví g_debugger.active = 1 a synchronně přepne CPU callbacky
+     * (mzarch_platform_fn_debugger_state_changed()) na aktuálním vlákně.
+     * Okno debuggeru a okna pracoviště (g_gui->show*) nezapisuje - jen
+     * nastaví čekající požadavek ui_debugger_request_show_main_window(),
+     * který vlákno UI vyřídí na začátku dalšího snímku.
      *
-     *  - *_request varianty: pro UI vlákno (menu, Alt+D, vkbd,
-     *    Focus-to v Disassembled). Nastaví g_debugger.active a swap
-     *    callbacků delegují na EMU vlákno přes
-     *    DBGAPI_CMD_DEBUGGER_STATE_RECOMPUTE - přímé volání z UI by
-     *    souběžně s běžící instrukční smyčkou bylo data race.
-     *    Z EMU vlákna *_request NEvolat (sync submit na vlastní frontu
-     *    = deadlock do timeoutu).
+     * @pre Volat POUZE z EMU vlákna (zásah trvalého a dočasného breakpointu
+     *      v breakpoints.c).
+     * @post TEST_DEBUGGER_ACTIVE; okno se otevře v nejbližším snímku UI
+     *       (bez snímků UI - headless, --mcp-pipe - se neotevře nic).
+     *
+     * Pro vlákno UI (menu, Alt+D, vkbd, Focus-to v Disassembled) jsou
+     * *_request varianty: nastaví g_debugger.active a swap callbacků
+     * delegují na EMU vlákno přes DBGAPI_CMD_DEBUGGER_STATE_RECOMPUTE
+     * (přímé volání z UI by souběžně s běžící instrukční smyčkou bylo
+     * data race) a okno otevřou nebo zavřou hned. Z EMU vlákna *_request
+     * NEvolat (sync submit na vlastní frontu = deadlock do timeoutu).
      */
     extern void debugger_show_main_window(void);
-    extern void debugger_hide_main_window(void);
-    extern void debugger_show_hide_main_window(void);
     extern void debugger_show_main_window_request(void);
     extern void debugger_hide_main_window_request(void);
     extern void debugger_show_hide_main_window_request(void);

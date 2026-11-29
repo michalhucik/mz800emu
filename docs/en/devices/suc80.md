@@ -90,8 +90,9 @@ in 40 columns.
 
 ## Debugger, screenshots and video
 
-- The I/O Ports window shows the entry **Device - SUC latch** (0E00Ch) in
-  the section Expansion devices while the kit is connected. Its value is a
+- The I/O Ports window shows the entry **Device - SUC latch** (0E00Ch)
+  under the device Expansion devices in the Device list while the kit
+  is connected. Its value is a
   mirror of the mode (10h = 80 columns, 0 = 40 columns), the real latch
   cannot be read.
 - Screenshots, video recording and the MCP screenshot tools contain the

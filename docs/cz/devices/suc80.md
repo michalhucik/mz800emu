@@ -86,8 +86,8 @@ Volba platí hned, i za běhu programu. Ve 40 sloupcích nemá vliv.
 
 ## Debugger, snímky obrazovky a video
 
-- Okno I/O Ports ukazuje při připojeném kitu v sekci Expansion devices
-  položku **Device - SUC latch** (0E00Ch). Hodnota je zrcadlo režimu
+- Okno I/O Ports ukazuje při připojeném kitu pod zařízením Expansion
+  devices v seznamu Device položku **Device - SUC latch** (0E00Ch). Hodnota je zrcadlo režimu
   (10h = 80 sloupců, 0 = 40 sloupců), skutečný latch přečíst nejde.
 - Snímky obrazovky, nahrávání videa a nástroje MCP pro snímek obrazovky
   obsahují 80sloupcový obraz tak, jak je na obrazovce.

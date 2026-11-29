@@ -122,6 +122,16 @@ st_FDC g_fdc[FDC_INSTANCE_COUNT] = {
  */
 static int s_fdc_recent_hold = 0;
 
+/**
+ * @brief Nenulová hodnota = probíhá fdc_mount_dskfile_keep_cfg().
+ *
+ * fdc_mount_dskfile() pak nezapíše cestu do INI ani do historie médií
+ * a mechanice nastaví `cfg_keep`. Nastavuje jen fdc_mount_dskfile_keep_cfg()
+ * na dobu jednoho volání; volající drží device_state_lock() (emu vlákno
+ * nebo příkaz MCP), proto bez dalšího zámku.
+ */
+static int s_fdc_cfg_hold = 0;
+
 /* Forward declarations: pomocné funkce implementované v Drives / Mount
  * sekci níže. */
 static void fdc_drive_close(st_FDC *fdc, unsigned drive_id);
@@ -1086,6 +1096,7 @@ static void fdc_drive_close(st_FDC *fdc, unsigned drive_id)
     drv->shared_readonly = 0;
     drv->file_backed = 0;
     drv->share_notice = 0;
+    drv->cfg_keep = 0;
     fdc_fileid_clear(&drv->fileid);
     drv->storage_mode = FDC_STORAGE_CACHED;
     drv->geometry_valid = 0;
@@ -1141,6 +1152,10 @@ void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename)
     /* Nové otevření téhož obrazu (změna volby read-only nebo režimu úložiště)
      * není nové vložení: historie naposledy vložených médií se nemění. */
     const int same_image = (drv->mounted && (strcmp(drv->filename, filename) == 0)) ? 1 : 0;
+
+    /* Cesta do INI nejde u obrazu z fdc_mount_dskfile_keep_cfg() ani u jeho
+     * nového otevření (zavření níže `cfg_keep` vynuluje). */
+    const int keep_cfg = (s_fdc_cfg_hold || (same_image && drv->cfg_keep)) ? 1 : 0;
 
     /* Stejný obraz ve více mechanikách (fdc.h): identita nového souboru a
      * to, zda mechanika tentýž soubor už drží (pak se její ochrana kvůli
@@ -1218,10 +1233,12 @@ void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename)
         fprintf(stderr, "%s(%d): failed to open DSK image '%s' (mode=%s): %s\n",
                 __FILE__, __LINE__, drv->filename, mode_str,
                 generic_driver_error_message(&drv->handler, driver));
-        /* Při neúspěchu vrátíme drive do umounted stavu. INI vyčistíme. */
+        /* Při neúspěchu vrátíme drive do umounted stavu. INI vyčistíme
+         * (kromě keep_cfg: INI drží obraz z doby před vložením). */
         drv->filename[0] = 0x00;
         fdc_fileid_clear(&new_id);
-        fdc_cfg_set_dskpath(fdc, drive_id, "");
+        if (!keep_cfg)
+            fdc_cfg_set_dskpath(fdc, drive_id, "");
         ui_fdc_set_dsk(drive_id, drv->filename);
         return;
     }
@@ -1249,9 +1266,11 @@ void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename)
                 __FILE__, __LINE__, drv->filename,
                 dsk_error_message(&drv->handler, driver));
         /* Geometrie selhala - obraz považujeme za nepoužitelný. Zavřeme
-         * handler a vrátíme se do umounted stavu. INI vyčistíme. */
+         * handler a vrátíme se do umounted stavu. INI vyčistíme (kromě
+         * keep_cfg). */
         fdc_drive_close(fdc, drive_id);
-        fdc_cfg_set_dskpath(fdc, drive_id, "");
+        if (!keep_cfg)
+            fdc_cfg_set_dskpath(fdc, drive_id, "");
         ui_fdc_set_dsk(drive_id, drv->filename);
         return;
     }
@@ -1260,8 +1279,11 @@ void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename)
 
     /* Úspěšný mount - aktualizuj INI klíč. Při auto-mount z init flow
      * zapisujeme tu samou hodnotu (idempotent), při ručním UI mount
-     * persistujeme novou cestu pro příští spuštění. */
-    fdc_cfg_set_dskpath(fdc, drive_id, drv->filename);
+     * persistujeme novou cestu pro příští spuštění. Obraz z dočasného
+     * souboru (keep_cfg) INI nemění a mechanika si to pamatuje. */
+    drv->cfg_keep = keep_cfg;
+    if (!keep_cfg)
+        fdc_cfg_set_dskpath(fdc, drive_id, drv->filename);
     ui_fdc_set_dsk(drive_id, drv->filename);
 
     if (share_is_new)
@@ -1275,9 +1297,19 @@ void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename)
 
     /* Jediné místo, kde vložení diskety ze souboru uspěje (menu, zkratka,
      * overlay menu, příkazová řádka, MCP, Unicard): zápis do historie.
-     * MCP a Unicard drží zápis pozastavený (recent_media_suspend()). */
-    if (!same_image && !s_fdc_recent_hold)
+     * MCP a Unicard drží zápis pozastavený (recent_media_suspend()); dočasný
+     * soubor (keep_cfg) se nezapisuje nikdy. */
+    if (!same_image && !s_fdc_recent_hold && !keep_cfg)
         recent_media_add(RECENT_MEDIA_DSK, drv->filename);
+}
+
+void fdc_mount_dskfile_keep_cfg(st_FDC *fdc, unsigned drive_id, char *filename)
+{
+    if (!filename || filename[0] == 0x00)
+        return;
+    s_fdc_cfg_hold = 1;
+    fdc_mount_dskfile(fdc, drive_id, filename);
+    s_fdc_cfg_hold = 0;
 }
 
 uint8_t *fdc_drive_copy_image(st_FDC *fdc, unsigned drive_id, size_t *size)

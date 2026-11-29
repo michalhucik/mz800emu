@@ -34,6 +34,7 @@ extern "C" {
 #endif
 
 #include <stdarg.h>
+#include <stdbool.h>
 
     /* Forward deklarace — element odkazuje na svuj nadrazeny modul */
     struct st_CFGMODULE;
@@ -131,6 +132,13 @@ extern "C" {
         st_CFGELSAVECB save_cb;         /**< Callback volany pred save */
         void *save_value_handler;       /**< Vazba na promennou: zdroj pro save (KEYWORD, BOOL, UNSIGNED, FLOAT — memcpy) */
         void *save_value_pointer;       /**< Vazba na textovy ukazatel: zdroj pro save (TEXT — cteni z ukazatele) */
+        /**
+         * 1 = propagate_value_handler i save_value_handler ukazují na proměnnou
+         * typu `bool` (cfgelement_bind_bool()), čte a zapisuje se 1 bajt;
+         * 0 = proměnná je `int` (KEYWORD, BOOL) nebo `unsigned` (UNSIGNED).
+         * Invariant: 1 jen u prvku BOOL.
+         */
+        int handler_is_bool;
 
         /*
          * Připnutá INI hodnota (viz cfgelement_pin_save_value()).
@@ -194,10 +202,32 @@ extern "C" {
      * Pro TEXT: variable ukazuje na char* (ukazatel na retezec).
      * Stejna promenna se pouzije pro propagate i save.
      *
+     * @warning Proměnná prvku BOOL musí být `int` (čte a zapisuje se
+     *          sizeof(int) bajtů); pro proměnnou typu `bool` slouží
+     *          cfgelement_bind_bool(). Proměnná `bool` vázaná touto funkcí
+     *          se uloží i se sousedními bajty a čtení je přepíše.
+     *
      * @param e Ukazatel na element
      * @param variable Ukazatel na aplikacni promennou
      */
     extern void cfgelement_bind ( st_CFGELEMENT *e, void *variable );
+
+    /**
+     * @brief Obousměrná vazba prvku BOOL na proměnnou typu `bool`.
+     *
+     * Jako cfgelement_bind(), ale cfgelement_propagate() zapíše do
+     * proměnné jen `bool` (hodnota prvku různá od 0 = true) a
+     * cfgelement_save() i cfgelement_pin_save_value() čtou jen `bool`
+     * (true = 1). Sousední bajty proměnné se nečtou ani nemění.
+     * Pozdější cfgelement_set_handlers() / cfgelement_bind() vazbu vrátí
+     * na šířku `int`.
+     *
+     * @param e Ukazatel na element typu CFGENTYPE_BOOL (jiný typ: assert).
+     * @param variable Ukazatel na proměnnou `bool`; musí platit po celou dobu
+     *        života elementu (čte ji každé uložení). NULL = vazbu zrušit.
+     * @post e->handler_is_bool == 1 (při @p variable != NULL).
+     */
+    extern void cfgelement_bind_bool ( st_CFGELEMENT *e, bool *variable );
 
     /**
      * @brief Připne INI hodnotu elementu, jehož proměnná byla přepsána jen pro běh

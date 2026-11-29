@@ -1,8 +1,10 @@
-# Písma a ikony overlay menu - evidence licencí
+# Písma a ikony UI - evidence licencí
 
-Soubory, které používá overlay menu (`src/ui-imgui/overlay/`). Načítá je
-`overlay_style_load_fonts()`; chybějící soubor se přeskočí a overlay použije
-základní písmo UI.
+Soubory, které používají okna aplikace i overlay menu (tatáž písma: Inter je
+základní písmo UI, JetBrains Mono neproporcionální). Načítá je `ui_fonts_load()`
+(`src/ui-imgui/uikit/ui_fonts.cpp`) přes `overlay_style_load_fonts()`; chybí-li
+`Inter-Regular.ttf`, je základním písmem vestavěné písmo ImGui, jiný chybějící
+soubor se přeskočí.
 
 | Soubor | Co to je, verze | Licence | Text licence | Zdroj | SHA-256 |
 |---|---|---|---|---|---|
@@ -32,11 +34,15 @@ Staženo 2026-11-18.
   písmo má (U+E733), hlavička `IconsLucide.h` ji ale nezná (končí na U+E6FD);
   vysunutí proto kreslí `ovl_draw_icon()` přes `ImDrawList` (`OVL_ICON_EJECT`).
 - Kódové body Lucide leží v soukromé oblasti Unicode a překrývají se s
-  `ui_resources/imgui/symbols/mzglyphs.ttf` (U+E100 až U+E4FF). Lucide se proto
-  slučuje jen do písem overlaye, nikdy do základního písma UI.
-- Inter má v soukromé oblasti vlastní glyfy na týchž kódových bodech; při
+  `ui_resources/imgui/symbols/mzglyphs.ttf` (U+E100 až U+E4FF). Lucide je proto
+  samostatné písmo (`ui_font_icons()`, `overlay_font_icons()`) a do písem textu
+  se neslučuje; ikona se kreslí jen tímto písmem.
+- Inter má v soukromé oblasti vlastní glyfy na kódových bodech, kam se do
+  základního písma slučují znaky Sharp z mzglyphs a ikony výběru souborů; při
   načítání se z něj soukromá oblast vylučuje (`GlyphExcludeRanges`), jinak by
-  ikony zakryl.
+  je zakryl.
 - Ostatní písma v tomto adresáři (DroidSans, Cousine, Karla, NotoSansJP,
   Proggy, Roboto) tato evidence nepokrývá; z nich má vlastní text licence jen
-  Cousine (`Cousine-OFL.txt`).
+  Cousine (`Cousine-OFL.txt`). Z nich aplikace načítá NotoSansJP (japonské
+  znaky) a DroidSans (záloha za znaky, které Inter nemá); Cousine, Karla,
+  Proggy a Roboto aplikace nenačítá.

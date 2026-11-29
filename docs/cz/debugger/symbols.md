@@ -123,55 +123,89 @@ Neznámý suffix se nenačte.
 
 ## UI panel `Symbols`
 
-Otevírá se z menu Debugger -> Symbols. Default 820x420, min 760x300.
-Window-level horizontal scrollbar pokud user zmenší pod min content.
+Otevírá se z menu Debugger -> Symbols nebo zkratkou Alt+Y. Výchozí
+velikost 860x500, nejmenší 520x260.
 
 ### Layout
 
-**Sticky header (2 řádky, vždy nahoře okna):**
+Okno má shora dolů:
 
-1. `[+ Add]` toggle + Search:`[___]` + `[Clear]` + count `(visible/total symbols)`
-2. `Selected: N` + bulk: `[Delete]` | file ops: `[Load From...]` `[Save .lbl As...]` `[Clear All]`
+1. **Nabídkovou lištu** s nabídkou `File` (viz "File ops" a
+   "Persistence").
+2. **Lištu nástrojů.** Vlevo tlačítko `Add` a pole filtru, vpravo text
+   `N selected` a tlačítko `Delete`.
+3. **Formulář přidání** - jen po stisku `Add`.
+4. **Tělo:** vlevo seznam `Source`, vpravo tabulku symbolů.
+5. **Stavový řádek** s výsledkem poslední souborové akce nebo s chybou
+   úpravy buňky (červeně).
 
-**Add Label collapsible block** (pod sticky header, jen pokud `[+ Add]` aktivní):
+**Formulář přidání** je jeden řádek pod lištou nástrojů:
 
 ```
-Addr (hex):[____]  Name:[____________]
-Comment:[_______________________________]  [OK] [Cancel]
+Address [______]  Name [____________]  Comment [__________________]  [Cancel] [Add]
 ```
 
-Při validation chybě zobrazí inline error pod blokem (červený text).
+- `Address` je hex adresa zapsaná jako `4042`, `0x4042` nebo `#4042`.
+- Enter v kterémkoli poli nebo tlačítko `Add` symbol založí (se zdrojem
+  LBL) a formulář zavře.
+- Esc, `Cancel` nebo opětovný stisk `Add` v liště formulář zavře a
+  rozepsané hodnoty zahodí.
+- Neplatná adresa, neplatné jméno nebo už existující jméno se ohlásí
+  červeným textem pod řádkem a formulář zůstane otevřený.
 
-### Tabulka (7 sloupců)
+**Seznam `Source`** vlevo má řádky `All`, `LBL`, `MAP`, `NOI` a `SYM`,
+každý s počtem symbolů daného zdroje. Klik na řádek omezí tabulku na
+symboly tohoto zdroje; `All` ukazuje všechny. Počty se textovým
+filtrem nemění.
 
-| Sloupec | Edit | Význam |
-|---------|------|--------|
-| Sel     | klik checkbox | Bulk selection (per-row) |
-| Name    | dvojklik = rename inline | Identifier |
-| Addr    | dvojklik = relocate inline | `0x%04X` |
-| Bank    | (read-only) | `bank_id` decimal |
-| Source  | (read-only) | `LBL` / `MAP` / `NOI` / `SYM` |
-| Comment | dvojklik = inline edit | User comment, auto-promote LBL |
-| x       | klik = delete (no confirm) | Per-row delete |
+**Filtr** má vlevo lupu a zástupný text `Filter by name, comment or
+address`, vpravo počet `zobrazeno / celkem`. Hledá podřetězec bez
+ohledu na velikost písmen ve **jménu**, **komentáři** a v **adrese
+zapsané hex** (např. `40` najde `0x40FF`). U neprázdného filtru je v
+poli křížek, který text smaže. Filtr a seznam `Source` platí současně.
 
-**Tooltipy** přímo na hover prvků.
+**Prázdný stav.** Bez symbolů je místo těla text `No symbols yet` s
+tlačítkem `Add Symbol`, které otevře formulář přidání. Zdroj v seznamu
+`Source`, který nemá žádný symbol (např. `MAP` před načtením souboru
+`.map`), ukáže text `No symbols from this source.` s tlačítkem
+`Show All`, které vrátí seznam na `All`. Když filtrem a
+zvoleným zdrojem neprojde žádný řádek, je místo tabulky text `No rows
+match the filter.` s tlačítkem `Clear Filter`, které smaže filtr a
+vrátí seznam `Source` na `All`.
 
-**Filter** (case-insensitive substring) matchne na **name** nebo
-**comment** nebo **addr-hex string** (např. `"40"` najde `0x40FF`).
+### Tabulka (8 sloupců)
+
+| Sloupec  | Edit | Význam |
+|----------|------|--------|
+| (výběr)  | klik na checkbox | Výběr řádku pro hromadné smazání |
+| Own      | (read-only) | Značka, kdo záznam vytvořil |
+| Name     | dvojklik = přejmenování v buňce | Identifier |
+| Address  | dvojklik = změna adresy v buňce | `0x4042` |
+| Bank     | (read-only) | `bank_id` decimal |
+| Source   | (read-only) | `LBL` / `MAP` / `NOI` / `SYM` |
+| Comment  | dvojklik = úprava v buňce | User comment, auto-promote LBL |
+| (křížek) | klik = smazání (bez dotazu) | Smazání řádku |
+
+Vybraný řádek je zvýrazněný podkladem a pruhem u levého okraje.
+Tlačítka a upravitelné buňky mají tooltipy.
 
 ### Tristate select-all checkbox
 
-Hlavička sloupce Sel je **tristate** select-all checkbox:
+V záhlaví sloupce výběru je **třístavový** checkbox pro výběr všech
+řádků:
 
-| Stav | Visual | Klik akce |
-|------|--------|-----------|
-| **none** (0 vybráno) | prázdný čtvereček | Vybere všechny visible |
-| **all** (vše visible) | V-checkmark | Odznačí všechny visible |
-| **some** (subset) | vyplněný menší čtvereček | Vybere všechny visible |
+| Stav | Vzhled | Akce po kliknutí |
+|------|--------|------------------|
+| **nic** (0 vybráno) | prázdný čtvereček | Vybere všechny zobrazené |
+| **vše** (všechny zobrazené) | zaškrtnutý čtvereček | Zruší výběr všech zobrazených |
+| **část** | čtvereček s pomlčkou | Vybere všechny zobrazené |
+
+Pracuje jen se zobrazenými řádky; výběr řádků skrytých filtrem nebo
+seznamem `Source` se nemění.
 
 ### Inline edit Name (rename)
 
-Dvojklik na Name buňku -> InputText edit. Pravidla:
+Dvojklik na buňku Name otevře úpravu jména. Pravidla:
 
 - Validace: písmena/číslice/`_`/`.`/`'`, žádný leading digit, max 63.
 - Duplicate check: nový name nesmí kolidovat s existujícím.
@@ -183,36 +217,45 @@ Dvojklik na Name buňku -> InputText edit. Pravidla:
 
 ### Inline edit Addr (relocate)
 
-Dvojklik na Addr buňku -> InputText edit (hex characters only).
+Dvojklik na buňku Address otevře úpravu adresy; pole je předvyplněné
+současnou adresou (`0x4042`) a přijímá jen hex číslice a znaky předpon.
 Pravidla:
 
-- Parse hex ("4042" / "0x4042" / "#4042").
+- Parse hex (`4042` / `0x4042` / `#4042`).
 - Overwrite symbolu na novou addr (same name -> LBL promote).
 - Apply: Enter / klik mimo. Esc = cancel.
 
 ### Inline edit Comment
 
-Dvojklik na Comment buňku -> InputText. Při Enter / klik mimo se nastaví
-komentář a symbol se **auto-promote** na LBL source (= další save_lbl
-ho serializuje).
+Dvojklik na buňku Comment otevře úpravu komentáře. Při Enter / klik
+mimo se nastaví komentář a symbol se **auto-promote** na LBL source (=
+další uložení `.lbl` ho serializuje).
 
 ### Bulk Delete
 
-`[Delete]` v sticky header bulk sekci -> confirm dialog `"Delete N
-selected symbols?"`.
-
-Bulk Delete úspěšný jen pro **LBL** source symbols. Non-LBL symbols z
-import zůstávají.
+Tlačítko `Delete` v liště nástrojů a klávesa Delete smažou vybrané
+symboly, a to bez ohledu na jejich zdroj. Jeden vybraný řádek se smaže
+hned; při více vybraných se okno zeptá ("Delete Selected?", text
+"Delete N selected symbols?", tlačítko `Delete`). Klávesa Delete
+působí, jen když se právě nepíše do textového pole.
 
 ### File ops
 
-| Tlačítko | Akce |
-|----------|------|
-| `Load From...` | File dialog pro `.noi/.map/.sym/.lbl` (auto-detect podle suffixu) |
-| `Save .lbl As...` | File dialog s `.lbl` filtrem + confirm overwrite |
-| `Clear All` | Confirm dialog `"Wipe all N symbols (LBL + imported)?"` |
+Souborové akce jsou v nabídce `File`:
 
-Status řádek pod sticky header zobrazí výsledek poslední operace
+| Položka | Akce |
+|---------|------|
+| `Load...` | File dialog pro `.noi/.map/.sym/.lbl` (auto-detect podle suffixu); symboly se přidají k dosavadním, okno se neptá |
+| `Save .lbl As...` | File dialog s `.lbl` filtrem + confirm overwrite |
+| `Clear All...` | Confirm dialog "Clear All Symbols?" s textem "Wipe all N symbols (LBL + imported)?" a tlačítkem `Clear All` |
+
+Další položky nabídky `File` (`Auto Load on Start`, `Auto Save on
+Exit`, `Default File...`, `Load Default Now`, `Save Default Now`)
+popisuje oddíl "Persistence".
+
+V potvrzovacích dialozích Enter potvrzuje, Esc a `Cancel` ruší.
+
+Stavový řádek dole zobrazí výsledek poslední operace
 (`Loaded N symbols from path` / `Saved N LBL symbols to path` / chyba).
 
 ### Klávesové zkratky inline edit
@@ -222,9 +265,10 @@ Status řádek pod sticky header zobrazí výsledek poslední operace
 | Enter | Apply (= parse + uložit) |
 | Esc | Cancel (= žádné změny) |
 | Klik mimo | Apply |
+| Delete | Smaže vybrané řádky (jako tlačítko `Delete`) |
 
-Pokud Name / Addr parse selže, edit zůstává aktivní s červeným error
-textem.
+Pokud Name / Addr parse selže, edit zůstává aktivní a chyba se vypíše
+červeně do stavového řádku.
 
 ## Persistence
 
@@ -239,19 +283,21 @@ symetricky k breakpoints lifecycle.
 | `auto_load` | BOOL | 1 | Při startu zkusit načíst default `.lbl` (mlčky tolerantní k missing souboru = první start) |
 | `auto_save` | BOOL | 1 | Při ukončení uložit LBL záznamy do default `.lbl` |
 
-### UI Persist... popup
+### Persistence v nabídce File
 
-V toolbaru (vedle Load/Save/Clear All) je tlačítko **Persist...**, které
-otevře popup s:
+Nabídka `File` obsahuje:
 
-- **Auto Load on start** toggle (mění `auto_load` cfg)
-- **Auto Save on exit** toggle (mění `auto_save` cfg)
-- Display current default file path
-- **Browse...** pro override default cesty
-- **Load now** / **Save now** pro manual trigger nezávislý na auto-* flagách
+- **Auto Load on Start** - zaškrtávací položka (mění `auto_load` cfg)
+- **Auto Save on Exit** - zaškrtávací položka (mění `auto_save` cfg)
+- **Default File...** - výběr jiného default souboru; pod položkou je
+  vypsaná současná cesta, nebo `(unset)`. Výběr jen nastaví cestu;
+  soubor se zapíše při ukončení emulátoru nebo položkou `Save Default
+  Now`.
+- **Load Default Now** / **Save Default Now** pro manual trigger
+  nezávislý na auto-* flagách
 
 Default behavior = plně automatický persist obousměrně. User může vypnout
-přes Persist... popup nebo přímo INI editem.
+v nabídce `File` nebo přímo INI editem.
 
 ### Co se persistuje
 
@@ -265,20 +311,20 @@ z původních zdrojových souborů.
 
 ```
 1. Stáhnout sdcc kompilací: my_program.noi + my_program.map
-2. V Symbols panelu [Load From...] -> my_program.noi (= NOI source)
-3. [Load From...] -> my_program.map (= MAP overwrite NOI per priority)
+2. V Symbols panelu File -> Load... -> my_program.noi (= NOI source)
+3. File -> Load... -> my_program.map (= MAP overwrite NOI per priority)
 4. Disassembler nyní zobrazuje MAP-priority symboly.
 5. User dvojklik na Comment "main_loop" -> zadá "tick handler, called
    every 50Hz" -> auto-promote na LBL.
-6. [Save .lbl As...] -> my_program.lbl (= jen user comments, ne MAP/NOI).
+6. File -> Save .lbl As... -> my_program.lbl (= jen user comments, ne MAP/NOI).
 ```
 
 ### Vlastní labely pro ROM rutiny
 
 ```
-1. [+ Add] toggle.
-2. Addr: 0xD8A2, Name: wboot, Comment: BIOS warm boot
-3. [OK] -> LBL záznam.
+1. Tlačítko Add v liště nástrojů.
+2. Address: 0xD8A2, Name: wboot, Comment: BIOS warm boot
+3. Add (nebo Enter) -> LBL záznam.
 4. Disassembler ukazuje "CALL wboot" místo "CALL 0xD8A2".
 5. Při restartu emu - default `.lbl` se auto-loaduje a restoruje labels.
 ```
@@ -299,6 +345,6 @@ z původních zdrojových souborů.
 - **Žádné sub-symbol struktury** - jen flat name -> addr mapping.
 - **Rename non-LBL source nemůže smazat původní** (= import-driven
   symbol zůstává).
-- **Žádný diff/merge mezi loadnutými soubory** - second `[Load From...]`
-  prostě overwrite per priority. Pro merge workflow nutný explicit
-  `[Clear All]` před.
+- **Žádný diff/merge mezi loadnutými soubory** - second `File` ->
+  `Load...` prostě overwrite per priority. Pro merge workflow nutný
+  explicit `Clear All...` před.

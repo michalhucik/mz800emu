@@ -24,6 +24,47 @@ mz_add_test(memext_map_request
     LABELS   "emu;memory"
 )
 
+# Dialogy Load MemExt a Save MemExt: meze počátku, velikosti a posunu
+# v souboru a kontrola rozsahu před čtením a zápisem (čisté funkce bez
+# ImGui a bez emu core).
+mz_add_test(memext_range
+    TYPE     STANDALONE
+    SOURCES  test_memext_range.c
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/memext/memext_range.c
+    LABELS   "standalone;memory"
+)
+if(TARGET test_memext_range)
+    target_include_directories(test_memext_range PRIVATE ${CMAKE_SOURCE_DIR}/src/ui-imgui/memext)
+endif()
+
+# Dialogy Load MemExt a Save MemExt: otevření souboru, délka a zápis
+# hlavičky MZF a dat (memext_file.c, tytéž funkce volají dialogy) s cestou
+# s diakritikou v locale CRT "" i "C" (krok S31); jméno v hlavičce převádí
+# do Sharp MZ ASCII knihovna mzf (krok S33, proto mzlib_mzf a sharpmz_ascii).
+mz_add_test(memext_file
+    TYPE     STANDALONE
+    SOURCES  test_memext_file.c
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/memext/memext_file.c
+    LIBS     mzlib_mzf mzlib_sharpmz_ascii
+    LABELS   "standalone;memory"
+)
+if(TARGET test_memext_file)
+    target_include_directories(test_memext_file PRIVATE ${CMAKE_SOURCE_DIR}/src/ui-imgui/memext)
+endif()
+
+# Soubor ze Save MemExt s hlavičkou MZF otevře knihovna mzf emulátoru
+# (kazeta, přímé spuštění MZF) a přečte typ, jméno, velikost a adresy
+# zadané v dialogu (krok S32; dřív byla pole hlavičky o bajt posunutá).
+mz_add_test(memext_file_mzf
+    TYPE     LIB
+    SOURCES  test_memext_file_mzf.c
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/memext/memext_file.c
+    LABELS   "lib;memory"
+)
+if(TARGET test_memext_file_mzf)
+    target_include_directories(test_memext_file_mzf PRIVATE ${CMAKE_SOURCE_DIR}/src/ui-imgui/memext)
+endif()
+
 # Čtení mapovaných portů 0E000h-0E008h (režim MZ-700) debuggerem bez
 # vedlejšího efektu: autotype, vkbd probe, klopný obvod LSB/MSB 8253.
 mz_add_test(mapped_io_peek

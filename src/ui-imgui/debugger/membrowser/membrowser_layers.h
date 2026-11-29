@@ -45,29 +45,29 @@
 extern "C" {
 #endif
 
+/** @brief Nejmenší šířka panelu vrstev v logických px. */
+#define MB_LAYERS_PANEL_MIN_W 150
+/** @brief Největší šířka panelu vrstev v logických px. */
+#define MB_LAYERS_PANEL_MAX_W 343
+
 /**
- * @brief Vykreslí pravý kolaps panel "Layers".
+ * @brief Vykreslí pravý panel "Layers" (obsah vnořeného okna).
  *
- * Volá se z membrowser_view_render() jako BeginChild po hex view, pokud
- * st->layers_panel_open = true. Obsahuje:
- *   - 7 checkboxů (CDL X/R/W, Heatmap, Δ snapshot, Frozen, Symbols)
- *   - Snapshot Now / Reset Snapshot tlačítka (Δ layer)
- *   - Info text - aktuální počet frozen bytů, snapshot existence
+ * Volá se z membrowser_view_render() uvnitř vnořeného okna vpravo od hex
+ * pohledu, pokud st->layers_panel_open. Shora: nadpis LAYERS, kontrolka
+ * a stav záznamu přístupů (bez něj vrstvy CDL a Heatmap nic neukážou),
+ * vrstvy Code (X), Data read (R), Data write (W), Heatmap, Snapshot
+ * changes, každá se vzorkem barvy, kterou bajty podbarví (legenda, dřív
+ * jen slovy v bublině), a Symbols; skupina SNAPSHOT (velikost snímku,
+ * Take Snapshot, Clear) a FROZEN BYTES (vrstva zmrazených bajtů a jejich
+ * počet). Prvky jsou ui_checkbox() a ui_button() z tokenů.
  *
  * @param st                Memory Browser state instance (pro layer flags).
  * @param current_region_id Aktuální region (pro snapshot button context).
+ * @post Změna vrstvy se uloží do persist slotu instance.
  */
 void membrowser_layers_render_panel ( st_MEMBROWSER_STATE *st,
                                        int current_region_id );
-
-/**
- * @brief Vykreslí toolbar tlačítko pro otevření/zavření Layers panelu.
- *
- * Toggle button [Layers ▶/▼] - voláno z toolbar row v membrowser_window.cpp.
- *
- * @param st Memory Browser state instance.
- */
-void membrowser_layers_render_toolbar_toggle ( st_MEMBROWSER_STATE *st );
 
 /**
  * @brief Vypočítá background barvu pro daný byte podle enabled layers.
@@ -105,18 +105,15 @@ uint32_t membrowser_layers_compute_byte_bg ( const st_MEMBROWSER_STATE *st,
 bool membrowser_layers_any_color_active ( const st_MEMBROWSER_STATE *st );
 
 /**
- * @brief Vypočítá optimální šířku Layers panelu z lokalizovaných labelů.
+ * @brief Vypočítá výchozí šířku panelu vrstev z přeložených textů.
  *
- * Volá se z membrowser_window při st->layers_panel_width == 0 (= auto)
- * pro výpočet startovní šířky, aby se po lokalizaci do delších jazyků
- * (CZ/DE) nezkracovaly texty checkboxů a tlačítek. Iteruje přes texty
- * panelu (CDL labels, Snapshot/Reset tlačítka, info řádky) a vrací
- * max(CalcTextSize) + reservation pro checkbox/border padding.
+ * Volá se z membrowser_window při st->layers_panel_width == 0 (= auto),
+ * aby se po lokalizaci do delších jazyků (CZ/DE) nezkracovaly texty
+ * zaškrtávátek a tlačítek: nejdelší popisek vrstvy se vzorkem
+ * a zaškrtávátkem, nebo dvě tlačítka snímku vedle sebe, a okraje panelu.
  *
- * Musí být voláno v ImGui kontextu (frame already begun) - používá
- * ImGui::CalcTextSize z aktivního fontu.
- *
- * @return Šířka v px clampovaná na 200..600 (= validní user range).
+ * @return Šířka v logických px, MB_LAYERS_PANEL_MIN_W až MB_LAYERS_PANEL_MAX_W.
+ * @pre V kontextu ImGui uvnitř snímku (měří se současným písmem).
  */
 int membrowser_layers_compute_optimal_panel_width ( void );
 

@@ -1,8 +1,8 @@
 # Breakpoint - akce při triggeru (Action mini-DSL)
 
 Akce breakpointu je sekvence příkazů, které se vykonají když BP střelí
-(= `condition` vrátila true a hit/skip count proběhly). V Edit BP
-dialogu se akce vybírá radio buttonem Mode:
+(= `condition` vrátila true a hit/skip count proběhly). V editoru
+breakpointu se akce vybírá na záložce `Action` přepínačem `Mode`:
 
 | Mode | Působení | Action string |
 |------|----------|---------------|
@@ -38,7 +38,7 @@ BP, který zaloguje a zastaví: `log "A=%X", A; stop`, nebo kratší
   condition - viz `expression-syntax.md`.
 - Parser je striktní: neznámý příkaz, špatná arita nebo neukončený
   string literál = chyba; BP s neparsovatelnou akcí v UI signalizuje
-  inline error pod textboxem a runtime se chová jako prázdná akce
+  inline error pod polem akce a runtime se chová jako prázdná akce
   (= stop fallback).
 
 ## Příkazy
@@ -118,7 +118,7 @@ continue
 
 Vypne BP, který akci spustil (= one-shot pattern).
 
-Pokud je akce vyhodnocována mimo enforcement (= Test Eval, manual
+Pokud je akce vyhodnocována mimo enforcement (= Live test, manual
 trigger), příkaz vypíše warning na stderr a je no-op.
 
 ```
@@ -536,10 +536,11 @@ if $count >= 100 then $count = 0
 ### Parse-time
 
 Lexer / parser chyba (špatný keyword, neukončený string, špatná
-syntaxe `set` / `poke`, chybějící `then`, ...) zobrazí inline error
-pod action textboxem v Edit BP dialogu. BP runtime se chová jako
-prázdná akce (= Stop fallback - emulátor zastaví), dokud chybu
-neopravíte.
+syntaxe `set` / `poke`, chybějící `then`, ...) zobrazí po stisku OK
+inline error pod polem akce na záložce `Action` editoru breakpointu;
+editor zůstane otevřený a záložka má u jména červenou tečku. BP runtime
+se chová jako prázdná akce (= Stop fallback - emulátor zastaví), dokud
+chybu neopravíte.
 
 ### Runtime
 
@@ -548,7 +549,7 @@ Většina runtime chyb je tolerantní s warning na stderr:
 - `enable` / `disable` s neexistujícím target -> warning, no-op.
 - `set` s neznámým registrem -> warning, no-op.
 - `set` bez CPU kontextu -> warning, no-op.
-- `disable_self` mimo enforcement (= Test Eval) -> warning, no-op.
+- `disable_self` mimo enforcement (= Live test) -> warning, no-op.
 - `poke` mimo addressable RAM (= banking) -> typicky no-op nebo zápis
   do bank-aliased oblasti, podle chování paměťového subsystému.
 

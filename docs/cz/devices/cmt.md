@@ -17,8 +17,8 @@ jak je program ukazuje anglicky.
 1. Otevřete okno Virtual CMT (Alt+C).
 2. Tlačítkem **Open...** (bez pásky **Open tape...**, zkratka Ctrl+O)
    vyberte soubor pásky, například `game.mzf` nebo `games.tmz`. Páska je
-   v kazetofonu a stojí (Stopped; v režimu Direct displej ukazuje Direct
-   load).
+   v kazetofonu a stojí (Stopped; v režimu Direct stavový řádek ukazuje
+   Direct load).
 3. Zvolte režim načítání vpravo vedle **Loading** (viz Režim načítání):
    - **Tape** - signál pásky se přehrává ve skutečném čase, jako ze
      skutečného kazetofonu; funguje s každým zavaděčem,
@@ -34,8 +34,8 @@ jak je program ukazuje anglicky.
    BASICy 1Z-016 a 1Z-013B čtou pásku samy a v režimu Direct jejich `LOAD`
    čeká a páska se nerozjede (viz CMT hack a páska).
 5. V režimu Tape nebo Boost stiskněte **Play** (Ctrl+Space). Páska hraje,
-   dokud ji program nezastaví vypnutím motoru; displej ukazuje Playing,
-   po vypnutí motoru Waiting for motor. V režimu Direct je Play zakázané:
+   dokud ji program nezastaví vypnutím motoru; stavový řádek dole v okně
+   ukazuje Playing, po vypnutí motoru Waiting for motor. V režimu Direct je Play zakázané:
    program se nahraje rovnou z bloku, na kterém páska stojí.
 
 Páska s více programy: další program nahraje další příkaz pro nahrání.
@@ -70,8 +70,8 @@ potřeba v režimu Tape a Boost, u programů s vlastními rutinami pro kazetu
 2. V počítači spusťte uložení (například `SAVE` v BASICu). Nahrávání
    začne, až program zapne motor kazetofonu.
 3. Po uložení stiskněte **Stop recording** (to samé tlačítko, Ctrl+R) nebo
-   **Stop**. Řádek zpráv ohlásí výsledek, například `Recorded "NAME",
-   4096 B`, a páska stojí na prvním nahraném bloku.
+   **Stop**. Stavový řádek dole v okně ohlásí výsledek, například
+   `Recorded "NAME", 4096 B`, a páska stojí na prvním nahraném bloku.
 4. Program uložte do souboru: **Tape > Export block as MZF...** uloží
    aktuální blok jako soubor MZF; **Tape > Save as...** uloží celou pásku
    (TMZ, TZX, MZT nebo MZF).
@@ -92,8 +92,13 @@ Okno má dvě rozvržení:
   vybraného bloku. Pro práci s páskou s více programy, úpravy, nahrávání
   a export.
 
-Rozvržení se přepíná tlačítkem **Blocks** (ve Full je zamáčknuté; bez
-pásky je zakázané) nebo v menu **View > Compact / Full**. Každé
+Obě rozvržení mají dole v okně stavový řádek (viz Stavový řádek).
+
+Rozvržení se přepíná přepínacím tlačítkem **Blocks** v řádku tlačítek
+transportu (ve Full je zapnuté, s plochou výběru a modrou linkou dole;
+bez pásky je zakázané) nebo v menu **View > Compact / Full**. Tlačítko
+leží v obou rozvrženích na stejném místě, takže druhý klik na totéž místo
+vrátí předchozí rozvržení. Každé
 rozvržení si pamatuje svou velikost okna. Výchozí výška rozvržení Full se
 při výchozím písmu vejde na obrazovku vysokou 768 pixelů a ukáže aspoň
 pět řádků seznamu bloků. Nejmenší velikost okna se počítá z délky textů,
@@ -112,19 +117,26 @@ Shora dolů:
 
 1. **Páska**: jméno souboru (dlouhé jméno se zkrátí uprostřed, celá
    cesta je v tooltipu), u pásky s neuloženými změnami slovo **Modified**,
-   vpravo tlačítka **Open...**, **Eject** a **Blocks**. Bez pásky je tam
-   **No tape** a tlačítka **Open tape...**, **New tape** a zakázané
-   **Blocks**.
+   vpravo tlačítka **Open...** a **Eject**. Bez pásky je tam **No tape**
+   a tlačítka **Open tape...** (hlavní tlačítko) a **New tape**.
 2. **Displej**: vlevo velké počítadlo, vpravo číslo bloku (`Block 2 / 5`),
    jméno bloku (blok bez jména ukazuje svůj druh, například `Raw
-   recording`), průběh aktuálního bloku a pod ním stav kazetofonu
-   a motoru.
-3. **Tlačítka**: **Rewind** (na první přehratelný blok, stav přehrávání
-   se nemění), **Previous block**, **Play / Pause** (jedno tlačítko
-   ukazuje akci, kterou provede), **Stop**, **Next block** a vpravo
-   **Record** (při nahrávání **Stop recording**). Previous block a Next
-   block přeskakují řídicí bloky a bloky, které nejde přehrát. Zakázané
-   tlačítko má v tooltipu důvod, například `Stop the tape first.`.
+   recording`), průběh aktuálního bloku a stav motoru (**Motor on** /
+   **Motor off**). Stav kazetofonu displej neukazuje; ten je ve stavovém
+   řádku.
+3. **Transport**, vše od levého okraje: **Rewind** (na první přehratelný
+   blok, stav přehrávání se nemění), **Previous block**, **Play / Pause**
+   (jedno tlačítko ukazuje akci, kterou provede), **Stop**, **Next
+   block**, za svislou linkou **Record** (při nahrávání **Stop
+   recording**) a za další svislou linkou přepínací tlačítka **Blocks**
+   (viz Rozvržení) a **Echo** (viz Echo). Previous block a Next block
+   přeskakují řídicí bloky a bloky, které nejde přehrát. Tlačítka
+   transportu jsou čtvercová s ikonou a bez textu; tooltip tlačítka říká,
+   co tlačítko dělá, a jeho zkratku, například `Stop (Ctrl+.)`,
+   a u zakázaného tlačítka i důvod, například `Stop the tape first.`.
+   Když páska hraje, má tlačítko **Pause** zelenou linku u spodní hrany;
+   při nahrávání má **Record** červenou. **Blocks** a **Echo** mají ikonu
+   a text.
 4. **Signal speed** (výchozí rychlost signálu, viz Rychlost) a vpravo
    **Loading** (režim načítání, viz Režim načítání). U bloku s vlastní
    rychlostí (ze souboru nebo nastavenou přes **Set speed**) je místo výběru v zašedlém rámečku jeho rychlost
@@ -145,21 +157,35 @@ nahrávání ukazuje dobu nahrávání (**Recording time**) a místo průběhu
 počet nahraných pulzů, i v režimu Direct. Bez pásky a v režimu Direct
 (mimo nahrávání) ukazuje `--:--.-`.
 
+### Stavový řádek
+
+Stavový řádek je dole v okně v obou rozvrženích. Zleva:
+
+- kontrolka a stav kazetofonu (viz Stav kazetofonu a motor),
+- za svislou linkou poslední zpráva (viz Zprávy),
+- vpravo číslo bloku (`Block 2 / 5`), čas a rychlost. Čas je stejný údaj
+  jako velké počítadlo, včetně přepnutí mezi Elapsed a Remaining
+  kliknutím na počítadlo. Rychlost je rychlost, kterou hraje aktuální
+  blok (například `1:1`); v režimu Direct a u bloku, jehož rychlost měnit
+  nejde (surový záznam), se neukazuje. Bez pásky je vpravo jen `No
+  block`.
+
 ### Stav kazetofonu a motor
 
-Stav kazetofonu (vždy text i barva):
+Stav kazetofonu je vlevo ve stavovém řádku (vždy kontrolka i text):
 
-| Stav | Kdy |
-|------|-----|
-| **No tape** | v kazetofonu není páska |
-| **Stopped** | páska je vložená a stojí |
-| **Playing** | páska hraje a motor běží |
-| **Waiting for motor** | přehrávání nebo nahrávání čeká, až program zapne motor kazetofonu |
-| **Paused** | pauza tlačítkem Pause |
-| **Recording** | nahrávání a motor běží |
-| **Direct load** | režim načítání Direct (má přednost před ostatními stavy, i před No tape; při nahrávání kazetofon ukazuje Recording, Waiting for motor nebo Paused jako v ostatních režimech) |
+| Stav | Kontrolka | Kdy |
+|------|-----------|-----|
+| **No tape** | dutý kroužek | v kazetofonu není páska |
+| **Stopped** | dutý kroužek | páska je vložená a stojí |
+| **Playing** | zelená | páska hraje a motor běží |
+| **Waiting for motor** | jantarová (oranžová) | přehrávání nebo nahrávání čeká, až program zapne motor kazetofonu |
+| **Paused** | jantarová (oranžová) | pauza tlačítkem Pause |
+| **Recording** | červená | nahrávání a motor běží |
+| **Direct load** | dutý kroužek | režim načítání Direct (má přednost před ostatními stavy, i před No tape; při nahrávání kazetofon ukazuje Recording, Waiting for motor nebo Paused jako v ostatních režimech) |
 
-Vedle stavu je **Motor on** nebo **Motor off**, když emulátor stav motoru
+Displej kazetofonu ukazuje **Motor on** nebo **Motor off**, když emulátor
+stav motoru
 zná (ne u zastavené pásky, bez pásky a v režimu Direct mimo nahrávání).
 
 Motor kazetofonu zapíná a vypíná program v počítači. Datarekordéry
@@ -241,11 +267,19 @@ otevřelo. Zakázaná položka má v tooltipu důvod.
 
 Pod seznamem bloků je sekce vlastností, výchozí sbalená; rozbalí se
 kliknutím na její hlavičku nebo položkou **Properties** kontextového menu
-(stav si okno pamatuje). Rozbalené vlastnosti dostanou tolik celých
-řádků, kolik se vedle tří řádků seznamu vejde, zbytek se posouvá.
+(stav si okno pamatuje). Když se rozbalené vlastnosti nevejdou, okno
+povyroste: vlastnosti dostanou všechny své řádky a seznamu bloků zůstane
+tolik řádků, kolik má páska bloků, nejméně tři a nejvýš pět. Sbalení
+vlastností vrátí výšku, o kterou okno vyrostlo, pokud jste mezitím
+velikost okna nezměnili; okno, které jste zvětšili sami, se nikdy
+nezmenšuje. Když okno po rozbalení zmenšíte (nebo je obrazovka malá),
+dostanou vlastnosti tolik celých řádků, kolik se vedle tří řádků seznamu
+vejde, a zbytek se posouvá; okno se pak znovu zvětší, jen když vlastnosti
+potřebují víc řádků než předtím (výběr jiného bloku).
 
 - **Block properties** (jeden vybraný blok) - podle druhu bloku
-  například **Type**, **Size**, **Load address**, **Exec address**,
+  například **Type**, **Size**, **Load address**, **Exec address**
+  (zápisem `0x1200` jako sloupce **Load** a **Exec**),
   **Speed**, **Long pulse (µs)** a **Short pulse (µs)** (horní / dolní
   půlvlna), **Length** a **Source**; u surového záznamu **Sample rate**
   a **Pulse count**.
@@ -295,8 +329,8 @@ aby psaní na klávesnici nic nespustilo; šipky, Ctrl+A, Del a Alt+šipky
 platí jen v seznamu bloků (po kliknutí do seznamu). Když má okno fokus,
 klávesy do emulovaného počítače nejdou (klikněte do obrazu počítače).
 Zkratka, jejíž akce teď není k dispozici, nic neudělá; zkratky úprav
-pásky (Ctrl+I, Del, Alt+Up, Alt+Down) ukážou důvod jako varování v řádku
-zpráv (například `Stop the tape first.`).
+pásky (Ctrl+I, Del, Alt+Up, Alt+Down) ukážou důvod jako varování ve
+stavovém řádku (například `Stop the tape first.`).
 
 | Zkratka | Akce |
 |---------|------|
@@ -315,21 +349,29 @@ zpráv (například `Stop the tape first.`).
 | Alt+Up / Alt+Down | přesun vybraného bloku o jedno místo nahoru / dolů |
 | Ctrl+Enter | přesun pásky na vybraný blok v seznamu |
 | Alt+C | zavře okno (otevře ho i z hlavního okna) |
+| Esc | zavře okno (ne při psaní do pole, tažení řádku ani při zavírání nabídky nebo dialogu) |
 
-Escape okno nezavírá.
+Když má okno fokus, platí i globální klávesové zkratky emulátoru
+(například `Alt + P` pauza, `F12` reset; viz README-hotkeys). Vlastní
+`Alt + C` okna a `Alt + Up` / `Alt + Down` v seznamu bloků mají přednost:
+`Alt + C` okno zavře a znovu ho neotevře, `Alt + Up` / `Alt + Down`
+přesunou blok a rychlost emulace nezmění.
 
 ### Zprávy
 
-Výsledky akcí okna se ukazují v řádku zpráv dole v okně: výsledek
+Výsledky akcí okna se ukazují ve stavovém řádku dole v okně, za stavem
+kazetofonu: výsledek
 nahrávání (například `Recorded "NAME", 4096 B`), uložení pásky a exportu,
 otevření pásky (`Opened games.tmz, blocks: 5`), import souboru
-(`Imported prog.mzf, blocks: 1`), smazání bloků (`Deleted 2 blocks.`),
+(`Imported prog.mzf, blocks: 1`; více souborů `Imported 3 files, blocks:
+7`), smazání bloků (`Deleted 2 blocks.`),
 výsledky nástrojů nad páskou (`Files added from the recording: 2`, `Tape
 information updated.`, `Block 3 converted to ROM-800-NOMINAL.`), změna
 režimu načítání a odmítnutá akce. Poslední zpráva zůstává ztlumeně, dokud
 ji nenahradí další; chyba je červená, varování oranžové. Zpráva, která se
 nevejde, se zkrátí třemi tečkami (u cesty k souboru uprostřed, aby zůstalo
-vidět jméno souboru) a celý text je v tooltipu.
+vidět jméno souboru) a celý text je v tooltipu. Závažnost obarví jen text
+zprávy; kontrolka ukazuje stav kazetofonu.
 
 Když je okno zavřené nebo sbalené, chyby a varování se ukážou v okně
 zprávy (Error, Warning) a informace se zahodí (po otevření okna se
@@ -390,17 +432,37 @@ Blok podporovaného druhu, který přesto nedá signál (například s daty mimo
 meze přehrávače), se ohlásí v logu až ve chvíli, kdy na něj přehrávání
 dojde, a přeskočí se.
 
-Po otevření pásky, jejímž jediným blokem je surový záznam, řádek zpráv
+Po otevření pásky, jejímž jediným blokem je surový záznam, stavový řádek
 navrhne analýzu: `Opened recording.wav, blocks: 1. Use Analyze to find
 files.`
 
+**Páska z více souborů**: v dialogu **Open...** jde vybrat více souborů -
+Ctrl+klik přidá soubor do výběru (nebo ho z něj zase odebere), Shift+klik
+vybere rozsah, Ctrl+A všechny soubory. Soubory jdou na pásku v pořadí, v
+jakém jste je klikali; rozsah a Ctrl+A přidají soubory v pořadí, v jakém
+je dialog ukazuje, a soubor odebraný Ctrl+klikem a znovu kliknutý se
+zařadí na konec. S více soubory emulátor složí novou pásku ze všech,
+jako **New tape** a pak import každého souboru: nejdřív se zeptá na
+probíhající nahrávání a neuložené změny (Cancel nic nezmění), pak
+vloženou pásku vysune a soubory postupně naimportuje. Nová páska nemá
+soubor (`(new tape)`, jako nová páska), dokud ji neuložíte. Import se
+zastaví u prvního souboru, který nejde importovat: stavový řádek ukáže
+jeho chybu s větou `The remaining files were not imported.` a páska
+nese soubory před ním. Když se naimportují všechny soubory, stavový
+řádek ukáže souhrn (například `Imported 3 files, blocks: 7`); varování
+některého ze souborů (například o taktu CPU) v něm zůstane v závorce.
+S jedním vybraným souborem **Open...** soubor
+otevře jako dosud. **Fast Open CMT File & Play...** v menu HW & Devices >
+CMT bere vždy jeden soubor.
+
 Soubor přetažený z Průzkumníka Windows nad jinou část okna Virtual CMT
-než seznam bloků (kazetofon, menu, vlastnosti, řádek zpráv; v rozvržení
+než seznam bloků (kazetofon, menu, vlastnosti, stavový řádek; v rozvržení
 Compact celé okno) se otevře jako páska, stejně jako přes **Open...**,
 včetně dotazu na neuložené změny; platí to i pro sbalené okno. Když soubor
-teď otevřít nejde, řádek zpráv ukáže důvod jako varování (během nahrávání
-`Stop the recording first.`). Z více přetažených souborů se otevře jen
-první (`Only one file can be opened as a tape.`). Soubor přetažený při
+teď otevřít nejde, stavový řádek ukáže důvod jako varování (během nahrávání
+`Stop the recording first.`). Více přetažených souborů složí novou pásku
+ze všech v pořadí, v jakém je systém předá, stejně jako **Open...** s více
+soubory. Soubor přetažený při
 otevřeném dialogu nebo menu nebo během jiného dotazu k pásce se nepoužije
 (`Finish the open dialog first.`). Soubor přetažený jinam do hlavního okna
 emulátoru se nepoužije. Přetažení souboru je určené pro okno Virtual CMT
@@ -413,10 +475,17 @@ nic.
 soubor `.mzf` nebo `.m12` delší, než udává jeho hlavička (velikost
 programu + 128 bajtů hlavičky), emulátor otevře okno **MZF Size Warning**
 se jménem souboru a počtem přebývajících bajtů. Takový soubor vzniká
-například exportem z CP/M. **Ignore** soubor nechá, **Truncate** zkrátí
-původní soubor na správnou délku, **Save As** uloží zkrácenou kopii pod
-novým jménem (jméno bez přípony `.mzf`, `.m12` nebo `.mzt` dostane
-příponu `.mzf`). Zaškrtávátko **MZF size check enabled** v tomto okně
+například exportem z CP/M. Tlačítka zleva: **Ignore** (i Esc) soubor
+nechá, **Truncate** (červené, mění původní soubor) se nejdřív zeptá
+(**Truncate MZF File**; Esc nebo Cancel soubor nechá) a potom zkrátí
+původní soubor na správnou délku; výsledek ohlásí stavový řádek okna
+Virtual CMT. Když soubor zkrátit nejde, okno zůstane otevřené a ukáže
+chybu nad tlačítky. **Save as...** (hlavní tlačítko vpravo, i Enter)
+uloží zkrácenou kopii pod novým jménem: dialog **Save MZF file as** se před nahrazením existujícího
+souboru zeptá, jméno bez přípony `.mzf`, `.m12` nebo `.mzt` dostane
+příponu `.mzf` a uložená kopie nebo chyba se ohlásí ve stavovém řádku okna
+Virtual CMT (chyba v okně zpráv, když je Virtual CMT zavřené).
+Zaškrtávátko **MZF size check enabled** v tomto okně
 kontrolu vypne nebo zapne. Páska se otevře v každém případě. Stejná
 kontrola proběhne, když CMT hack nahrává soubor MZF vybraný v dialogu
 (viz CMT hack a páska).
@@ -424,10 +493,10 @@ kontrola proběhne, když CMT hack nahrává soubor MZF vybraný v dialogu
 Se zapnutou položkou **HW & Devices > CMT > CMT Options > Fix MZF Size
 Automatically** (výchozí vypnutá; totéž co zaškrtávátko **Fix
 automatically next time** v okně MZF Size Warning) se emulátor neptá:
-původní soubor hned zkrátí na správnou délku a ohlásí to v řádku zpráv
+původní soubor hned zkrátí na správnou délku a ohlásí to ve stavovém řádku
 okna Virtual CMT. Když soubor zkrátit nejde, otevře se okno MZF Size
-Warning jako obvykle. Položka platí jen se zapnutou Enable MZF Size
-Check.
+Warning jako obvykle a ukáže chybu nad tlačítky. Položka platí jen se
+zapnutou Enable MZF Size Check.
 
 ### Bloky
 
@@ -484,12 +553,14 @@ tape**, načtení snapshotu (**Load Snapshot...**, **Quick Load**, i jejich
 klávesovými zkratkami), start přehrávání záznamu vstupů (**Play
 Replay...**) nebo zavření okna emulátoru - se emulátor zeptá:
 
-- během nahrávání: **Stop recording** (nahrávání se dokončí a přidá na
-  pásku, pak následuje dotaz na neuložené změny), **Discard recording**
-  nebo **Cancel**,
-- při neuložených změnách: **Save tape**, **Discard changes** nebo
-  **Cancel**. Po **Save tape** akce pokračuje, jen když se uložení
-  povedlo.
+- během nahrávání: **Cancel**, **Discard recording** nebo **Stop
+  recording** (hlavní tlačítko vpravo, i Enter; nahrávání se dokončí
+  a přidá na pásku, pak následuje dotaz na neuložené změny),
+- při neuložených změnách: **Cancel**, **Discard changes** nebo **Save
+  tape** (hlavní tlačítko vpravo, i Enter). Po **Save tape** akce
+  pokračuje, jen když se uložení povedlo.
+
+Esc je v obou dotazech **Cancel**.
 
 V okně Virtual CMT jsou vysunutí, otevření a nová páska během nahrávání
 zakázané (`Stop the recording first.`); dotaz během nahrávání tedy
@@ -593,7 +664,7 @@ kazetofon. Postup je v Rychlém startu.
     neobrací a rychlost mu změnit nejde. Velmi krátký záznam (méně než
     64 pulzů signálu) žádný blok nepřidá.
 
-  Výsledek se ohlásí v řádku zpráv (například `Recorded "NAME", 4096 B`)
+  Výsledek se ohlásí ve stavovém řádku (například `Recorded "NAME", 4096 B`)
   a kazetofon stojí na prvním novém bloku, připravený ho přehrát.
   Zastavení pásku nevysouvá. Nové bloky jsou `Unsaved` a páska má
   neuložené změny.
@@ -614,11 +685,11 @@ rozvržení). Úpravy mění pásku v paměti a páska pak má neuložené změn
 
 Pravidla pro všechny úpravy (i pro nástroje, které pásku mění):
 
-- Upravovat jde jen **zastavenou pásku** (displej ukazuje Stopped,
+- Upravovat jde jen **zastavenou pásku** (stavový řádek ukazuje Stopped,
   v režimu Direct ukazuje Direct load): ne při přehrávání, v pauze ani
   při nahrávání (`Stop the tape first.`), a ne během nahrávání nebo
   přehrávání záznamu vstupů. Zakázaná položka menu má důvod v tooltipu,
-  zakázaná zkratka úprav v řádku zpráv.
+  zakázaná zkratka úprav ve stavovém řádku.
 - V režimu Direct úprava pásky zapomene hlavičku programu, kterou už
   načetl program v emulátoru: když program pak pokračuje v načítání těla,
   dostane přerušení načítání (Break) a tělo se nenačte; nové nahrávání
@@ -636,7 +707,7 @@ Pravidla pro všechny úpravy (i pro nástroje, které pásku mění):
 - Když po úpravě hraje některý blok programu (blok TMZ MZ File) jiným
   taktem počítače než předtím, protože se k němu vztahuje jiný informační
   blok TMZ o stroji (smazaný nebo přesunutý informační blok, program
-  přesunutý nebo importovaný přes něj), řádek zpráv to ohlásí varováním
+  přesunutý nebo importovaný přes něj), stavový řádek to ohlásí varováním
   `The tape clock setting now applies to different blocks; check their
   speed.` (u výsledku v závorce); zkontrolujte rychlost bloků. Úprava se
   i tak provede.
@@ -651,9 +722,9 @@ je vybraný jediný neuložený blok, `Delete 2 unsaved blocks? Their data is
 not stored anywhere else.`, když jsou neuložené všechny vybrané bloky,
 `Delete blocks: 5. Unsaved: 2. Data
 of the unsaved blocks is not stored anywhere else.`, když jen některé;
-tlačítka **Delete blocks** a **Cancel**. Výchozí volba pro Enter je
+tlačítka **Cancel** a vpravo červené **Delete blocks**. Výchozí volba pro Enter je
 **Cancel** a po otevření dotazu je zvýrazněná; Escape dotaz také zruší.
-Výsledek ohlásí řádek zpráv (`Deleted block 3.`, `Deleted 2 blocks.`)
+Výsledek ohlásí stavový řádek (`Deleted block 3.`, `Deleted 2 blocks.`)
 a vybraný je blok na místě prvního smazaného (nebo poslední blok). Výběr
 z velmi mnoha oddělených skupin bloků najednou smazat nejde (`Too many
 separate blocks selected.`); smažte ho po částech. Smazání všech bloků
@@ -682,22 +753,30 @@ soubor WAV jako jeden blok s nahrávkou).
   prázdného kazetofonu selže, kazetofon zůstane prázdný.
 - **Import file here...** v kontextovém menu řádku vloží bloky před tento
   řádek.
+- V dialogu obou položek jde vybrat více souborů (Ctrl+klik, Shift+klik,
+  Ctrl+A, stejně jako v **Open...**): vloží se za sebe v pořadí, v jakém
+  jste je klikali, od zvoleného místa. Import se zastaví u prvního souboru,
+  který nejde importovat, stejně jako u přetažených souborů níže. Když se
+  naimportují všechny soubory, stavový řádek ukáže souhrn (`Imported
+  3 files, blocks: 7`).
 - **Přetažení souboru** (například z Průzkumníka Windows) nad seznam
   bloků vloží jeho bloky na místo pod kurzorem (modrá čára ukazuje kam),
   pod poslední řádek nebo nad hlavičku tabulky na konec pásky. Více
   přetažených souborů se importuje postupně v pořadí, v jakém je systém
   předá. Import se zastaví u prvního souboru, který nejde importovat:
-  řádek zpráv ukáže jeho chybu s větou `The remaining files were not
+  stavový řádek ukáže jeho chybu s větou `The remaining files were not
   imported.` a soubory za ním se neimportují. Když import teď nejde
-  (například páska hraje), řádek zpráv ukáže důvod jako varování; soubor
+  (například páska hraje), stavový řádek ukáže důvod jako varování; soubor
   přetažený při otevřeném dialogu nebo menu se nepoužije (`Finish the open
   dialog first.`). Soubor přetažený jinam do okna se otevře jako páska
   (viz Otevření pásky).
-- Výsledek ohlásí řádek zpráv (`Imported prog.mzf, blocks: 1`) a vybraný
+- Výsledek ohlásí stavový řádek (`Imported prog.mzf, blocks: 1`) a vybraný
   je první importovaný blok. Importované bloky jsou `Unsaved`, dokud
   pásku neuložíte. Varování importu jsou ve zprávě v závorce (například
   když importované bloky nejdou přehrát). U více souborů zůstane varování
-  dřívějšího souboru v řádku zpráv.
+  dřívějšího souboru ve stavovém řádku, dokud se importují další soubory;
+  nakonec stavový řádek ukáže souhrn `Imported 3 files, blocks: 7`
+  s varováními v závorce, každé se jménem svého souboru.
 - Nový import během jiného ještě neskončeného importu se neprovede
   (`Another import is still in progress.`). Když výsledek importu nepřijde,
   import skončí zprávou `The import could not be completed.`.
@@ -724,7 +803,7 @@ Analyze recording...** s tímto jediným vybraným řádkem, otevře dialog
 (výchozí, klíč `auto_analyze`) se surový záznam analyzuje na pozadí, hned
 jak začne hrát, s výchozími volbami. Páska se tím nemění. Když záznam
 dohraje nebo se páska zastaví a našly se soubory, které jde přidat, řekne
-to řádek zpráv, například `Block 2: files found in the recording: 3. Use
+to stavový řádek, například `Block 2: files found in the recording: 3. Use
 Analyze recording... to add them to the tape.`; dialog se pak otevře rovnou
 s výsledkem. Záznam se takto analyzuje jednou; neanalyzuje se při nahrávání
 ani přehrávání záznamu vstupů a jen se zobrazeným oknem Virtual CMT.
@@ -781,22 +860,31 @@ tělem nebo spojí dvě poškozené kopie (chybějící bajty se vyplní 00h);
 (chybějící kusy se vyplní 00h). Opravený soubor je `Will be added (repaired)`;
 jeho data mohou mít místo ztracených bajtů 00h. Po změně volby jsou
 výsledky zastaralé: tabulka je ztlumená a nic nejde přidat, dokud
-**Analyze again** nespustí analýzu s novými volbami.
+**Analyze again** nespustí analýzu s novými volbami. Volby jsou uspořádané
+jako formulář: popisek **Leader tolerance** vlevo, vedle něj posuvník,
+hodnota, **Reset** a vpravo **Analyze again**; pod tím tři volby opravy
+v jednom řádku (při delších textech se zalomí).
 
 **Signal details** (výchozí sbalené) ukazují histogram délek pulzů
 vybraného řádku, bez vybraného řádku celého záznamu; u souboru značí jeho
 krátký a dlouhý pulz. Velmi dlouhé pulzy (pauzy, ticho) se nekreslí;
 dialog napíše, od jaké délky.
 
-**Add files after recording** (výchozí tlačítko, Enter) vloží zaškrtnuté
+Tlačítka dole, všechna stejně široká, jsou zleva **Cancel**, **Replace
+recording** a **Add files after recording**. Řádek nad tlačítky ukazuje
+hlášky dialogu: varování o neuloženém záznamu, výzvu po změně pásky
+a ztlumeně důvod, proč jsou akce zakázané (například `Check at least one
+file to add it.`); důvod je i v tooltipu zakázaného tlačítka.
+**Add files after recording** (výchozí tlačítko vpravo,
+Enter) vloží zaškrtnuté
 soubory jako nové bloky hned za záznam; záznam zůstane, jak byl.
 **Replace recording** nahradí záznam zaškrtnutými soubory; každá jiná část
 signálu (nezaškrtnuté soubory, soubory s chybou, jiné formáty, neznámý
 signál) zůstane na pásce v blocích surového záznamu v původním pořadí, takže
 se neztratí nic, co se nestane blokem s programem. Vynechají se jen velmi
 krátké úseky vedle souboru (méně než 64 pulzů, typicky ticho), stejně jako
-při nahrávání. Když záznam ještě není uložený v souboru pásky, dialog
-varuje `This recording is not saved yet. Replacing it cannot be undone.`:
+při nahrávání. Když záznam ještě není uložený v souboru pásky, řádek nad
+tlačítky varuje `This recording is not saved yet. Replacing it cannot be undone.`:
 po Replace jeho signál vrátit nejde (záznam uložený v souboru pásky v tom
 souboru zůstane, dokud pásku neuložíte).
 
@@ -804,10 +892,10 @@ Bloky s programem se sestaví jako nahraný program: vlastní signál emulátoru
 výchozí rychlostí (řídí se **Signal speed** a **Set speed** je může
 změnit), mezi dvěma z nich pauza 1000 ms; jejich signál se vytvoří znovu
 z dekódovaných dat, není to kopie záznamu. Po Add nebo Replace se dialog
-zavře, řádek zpráv ukáže `Files added from the recording: 2` a vybraný je
+zavře, stavový řádek ukáže `Files added from the recording: 2` a vybraný je
 první nový blok. Leží-li před záznamem informační blok TMZ o stroji s jiným
 taktem počítače, než je výchozí, hrají nové bloky s programem tímto taktem
-a řádek zpráv za výsledkem v závorce varuje `The tape clock setting now
+a stavový řádek za výsledkem v závorce varuje `The tape clock setting now
 applies to different blocks; check their speed.`; pak zkontrolujte
 rychlost bloků. Když se páska během otevřeného dialogu změní, dialog
 napíše `The tape changed. Close this dialog and analyze again.` a nic
@@ -825,16 +913,22 @@ jejich přidání posune čísla ostatních bloků.
 
 - Každý text unese nejvýš 255 znaků (pole víc nepřijme). Texty se ukládají
   v ISO 8859-1 (Latin-1): znak mimo tuto sadu (například česká č, ř, ě, ů
-  nebo azbuka) se uloží jako `?` a řádek zpráv varuje, kterých polí se to
+  nebo azbuka) se uloží jako `?` a stavový řádek varuje, kterých polí se to
   týká; á, é, í, ó, ú a ý se uloží.
 - **OK** zapisuje, jen když se něco změnilo (zpráva `Tape information
   updated.`); beze změny dialog zavře a páska zůstane nedotčená. **Cancel**
-  a Escape dialog zavřou bez zápisu. Vymazaný text odstraní svou položku;
+  a Escape (ne při psaní do pole) dialog zavřou bez zápisu. Enter
+  stisknutý mimo textové pole nebo v jednořádkovém poli je **OK**; v poli
+  **Comment** Enter začne nový řádek. Vymazaný text odstraní svou položku;
   položky, které dialog neukazuje, zůstanou.
+- Hlášky dialogu (formát souboru pásky informace neuloží, další
+  informační blok dál na pásce, chyba zápisu a výzva po změně pásky) jsou
+  v řádku nad tlačítky. **Reload** (jen po změně pásky) je vlevo,
+  **Cancel** a hlavní tlačítko **OK** vpravo.
 - **Target machine** zaznamená, pro jaký počítač páska je. Volba stroje na
   pásce bez bloku stroje přidá blok s výchozím taktem, takže se časování
   pásky nezmění; **Not specified** blok odstraní. Měl-li odstraněný blok
-  jiný takt CPU, bloky za ním hrají s jiným taktem a řádek zpráv varuje
+  jiný takt CPU, bloky za ním hrají s jiným taktem a stavový řádek varuje
   `The tape clock setting now applies to different blocks; check their
   speed.`. Páska, jejíž blok stroje jmenuje jiný stroj, ukazuje Not
   specified a blok zůstane beze změny, dokud stroj nevyberete.
@@ -845,8 +939,9 @@ jejich přidání posune čísla ostatních bloků.
   kept.`. **Reload** přečte pásku v kazetofonu, pole, která jste změnili,
   zůstanou, ostatní převezmou nové hodnoty a titulek ukáže jméno této
   pásky; **OK** pak zapisuje do ní.
-- Má-li páska dál další blok Archive Info, dialog to napíše; ten blok se
-  nemění.
+- Má-li páska dál další blok Archive Info, dialog to napíše (`This tape
+  has another information block further on; it is left unchanged.`); ten
+  blok se nemění.
 - Informace se zachovají při uložení pásky jako TMZ i jako TZX (s cílovým
   strojem se soubor zapíše ve formátu TMZ s varováním, stejně jako jiné
   bloky Sharp MZ). Páska otevřená z jiného formátu (MZF, MZT, WAV, TAP) je
@@ -871,10 +966,13 @@ nezná (informace). Součet těla nekontroluje a pásku nepřehrává.
   nálezů; při větším počtu souhrn říká `more than`.
 - Klik na nález vybere jeho blok v seznamu bloků okna Virtual CMT (okno
   přepne do Full a sbalené se rozbalí; páska se neposune).
-- Kontrola pásku čte jen při otevření okna a tlačítkem **Check again**.
-  Když se páska potom změní (úprava, informace o pásce, vysunutí, jiná
-  páska), okno napíše `The tape changed. Run the check again.` a nálezy
+- Kontrola pásku čte jen při otevření okna a tlačítkem **Check again**
+  (vpravo dole pod oddělovací linkou). Když se páska potom změní (úprava,
+  informace o pásce, vysunutí, jiná páska), okno napíše `The tape changed.
+  Run the check again.` dole nad tlačítkem **Check again** a nálezy
   ztlumí.
+- Esc okno zavře; když má okno fokus, platí globální klávesové zkratky
+  emulátoru. Okno nejde sbalit.
 
 ### Převod bloku na jiný profil
 
@@ -897,14 +995,19 @@ ověřený). **Speed** jde zvolit jen u profilu, který rychlost přijímá
 profile`.
 
 - Nastavení dosavadního profilu, která nový profil přijme (pauza za
-  blokem, rychlost a další), se přenesou. Co se přenést nedá, ohlásí řádek
-  zpráv jako varování, například `Settings of profile MZ800EMU-CMT not
+  blokem, rychlost a další), se přenesou. Co se přenést nedá, ohlásí
+  stavový řádek jako varování, například `Settings of profile MZ800EMU-CMT not
   carried over: speed`, jinak je zpráva `Block 3 converted to
   ROM-800-NOMINAL.`.
-- Tentýž profil bez jiné rychlosti nic nezmění (`Nothing to change.`).
+- Tlačítka jsou **Cancel** a vpravo hlavní tlačítko **Convert** (i Enter;
+  Esc je **Cancel**). Řádek nad tlačítky říká ztlumeně důvod, proč je
+  **Convert** zakázané: `Select a profile.`, nebo `Nothing to change.`
+  u téhož profilu bez jiné rychlosti. Když se páska během otevřeného
+  dialogu změní, řádek napíše oranžově `The tape changed. Close this
+  dialog and open it again.`.
 - Blok jiného profilu než MZ800EMU-CMT hraje rychlostí, kterou určil
   převod; **Set speed** pro něj není k dispozici a **Signal speed** se ho
-  netýká (dialog to připomene). Jeho rychlost změní jen další převod;
+  netýká (připomene to poznámka pod řádkem **Speed** dialogu). Jeho rychlost změní jen další převod;
   převedený zpět na MZ800EMU-CMT s `Profile default` se řídí **Signal
   speed** a **Set speed** zase funguje.
 
@@ -929,7 +1032,7 @@ Přepínač **Loading** v okně Virtual CMT:
   nepoužívá a pod jménem bloku je `Next LOAD takes this block` nebo
   `This block cannot be loaded directly`. **Record** funguje jako
   v ostatních režimech: při nahrávání povely motoru programu nahrávání
-  rozjíždějí a zastavují a displej ukazuje nahrávání (Recording, Waiting
+  rozjíždějí a zastavují a okno ukazuje nahrávání (Recording, Waiting
   for motor, dobu nahrávání); **Play** rozjede nahrávání čekající na
   motor; platí to i pro uložení rutinami ROM (Direct Save platí jen bez
   Record). Rewind, Previous block, Next
@@ -939,7 +1042,7 @@ Přepínač **Loading** v okně Virtual CMT:
   režimu Direct jedním krokem (jen při zastavené pásce a u bloku
   s programem MZF).
 - S ROM, která přímé načtení neumí (na MZ-800 Willy ROMs, na MZ-1500
-  monitor MZ-NEWMON, uživatelská ROM s volbou `Disabled CMT Hack Patch`),
+  monitor MZ-NEWMON, uživatelská ROM s volbou `Disabled` v řádku CMT hack patch),
   jsou **Direct**, **Load directly** i **Use CMT Hack** zakázané a jejich
   tooltip říká `The selected ROM does not support direct loading.`
 - Během nahrávání nebo přehrávání záznamu vstupů režim změnit nejde.
@@ -1034,13 +1137,16 @@ výchozí rychlostí; ostatní bloky ji převezmou, když se otevřou. Změna
 výchozí rychlosti pásku jako neuloženou neoznačí.
 
 **Custom pulses...** otevře editor **Custom Tape Pulses** s délkami pulzů
-v mikrosekundách v pořadí hlavičky UniCMT CMTSPEED: **Long pulse high
-(bit 1)**, **Long pulse low (bit 1)**, **Short pulse high (bit 0)**
-a **Short pulse low (bit 0)**. Tlačítka **Presets** (UniCMT 1x, UniCMT 2x,
-UniCMT 3x) délky vyplní, **Revert** vrátí délky při otevření editoru.
-Řádek **Equivalent speed** ukazuje odpovídající poměr a rychlost v Bd.
-Každá délka musí být větší než 0 a nejvýš 65535 µs; jinak je **OK**
-zakázané. Rychlost se změní až po **OK**.
+v mikrosekundách v pořadí hlavičky UniCMT CMTSPEED; popisky jsou vlevo od
+polí: **Long pulse high (bit 1)**, **Long pulse low (bit 1)**, **Short
+pulse high (bit 0)** a **Short pulse low (bit 0)**. Řádek **Presets** má
+tlačítka (UniCMT 1x, UniCMT 2x, UniCMT 3x), která délky vyplní, a **Revert**,
+které vrátí délky při otevření editoru. Řádek **Equivalent speed** dole
+v editoru ukazuje odpovídající poměr a rychlost v Bd. Každá délka musí být
+větší než 0 a nejvýš 65535 µs; jinak to řádek řekne červeně a **OK** je
+zakázané. Tlačítka jsou **Cancel** a vpravo **OK**; rychlost se změní až
+po **OK** nebo Enteru (i Enteru při psaní délky). Esc při psaní délky vrátí
+hodnotu pole a pole opustí; Esc mimo pole zavře editor jako **Cancel**.
 
 ### Rychlost bloku
 
@@ -1071,8 +1177,9 @@ působení přepínače u otevřeného souboru WAV zachovají.
 
 ### Echo
 
-Se zapnutým zaškrtávátkem **Echo** okna Virtual CMT (na pravém konci
-jeho lišty menu) nebo položkou **HW & Devices > CMT > CMT Options > Echo** (výchozí
+Se zapnutým přepínacím tlačítkem **Echo** okna Virtual CMT (v řádku
+tlačítek transportu vedle **Blocks**; zapnuté má plochu výběru a modrou
+linku dole) nebo položkou **HW & Devices > CMT > CMT Options > Echo** (výchozí
 vypnutá) je signál pásky slyšet z reproduktoru, když páska hraje (režimy
 Tape a Boost) a když nahrává. Přímé načtení a přímé uložení (režim
 Direct) signál nemají, takže jsou tiché. Echo sdílí zvukový kanál
@@ -1157,8 +1264,9 @@ a rychlosti změnit nejde.
 Páska s neuloženými změnami se uloží do záznamu; když se nevejde do
 limitu záznamu, nahrávání nezačne a vyzve k uložení pásky. Dotazy před
 ztrátou změn (viz Dotazy před ztrátou změn) zůstávají, jen **Save tape**
-se nenabízí, protože pásku tehdy uložit nejde (**Discard changes** nebo
-**Cancel**).
+se nenabízí, protože pásku tehdy uložit nejde (**Cancel** nebo **Discard
+changes**); dotaz to píše nad tlačítky (`The tape cannot be saved while
+input recording is active.`).
 
 Během **přehrávání** záznamu vstupů patří páska přehrávání (vaše páska se
 po něm vrátí) a okno Virtual CMT je zamčené
@@ -1181,19 +1289,33 @@ neuložené změny. Kontrola pásky jde i během záznamu vstupů.
 | `[CMT] autorewind` | 1 = páska se po dohrání převine na první blok | 0 |
 | `[CMT] rec_autostop_s` | automatické zastavení nahrávání po tolika sekundách ticha (0 až 600, 0 = vypnuto) | 0 |
 | `[CMT] run_mzf_device` | Device for Direct MZF Start: kód zařízení v registru BC programu spuštěného přímo (`cmt`, `fd`, `qd`, `rd`, `sram` nebo číslo 0 až 65535 zapsané jako v dialogu, viz Přímé spuštění souboru MZF; neplatná hodnota se ohlásí a použije se `cmt`) | `cmt` |
+| `[CMT] dir_order` | Directory Order: pořadí souborů, které volba příkazové řádky `--cmt <adresář>` vezme z adresáře - `name` (podle jména, čísla jako čísla: `hra2` před `hra10`; s `--cmt-recursive` nejdřív soubory adresáře, pak jeho podadresáře podle jména) nebo `time` (podle času změny, nejstarší první, všechny soubory dohromady) | `name` |
 | `[CMTHACK] enable` | Use CMT Hack (režim Direct) | 1 |
 | `[CMTHACK] fix_fname_terminator` | Fix FNAME Terminator | 1 |
 | `[CMTHACK] direct_save` | Direct Save: s CMT hackem a bez Record se uložení rutinami ROM uloží rovnou na pásku | 1 |
 | `[VIRTUAL_CMT_UI] layout` | rozvržení okna: 0 = Compact, 1 = Full | 0 |
-| `[VIRTUAL_CMT_UI] compact_w`, `compact_h`, `full_w`, `full_h` | velikost okna každého rozvržení v pixelech, 0 = výchozí velikost | 0 |
+| `[VIRTUAL_CMT_UI] compact_lw`, `compact_lh`, `full_lw`, `full_lh` | velikost okna každého rozvržení v pixelech při měřítku UI 100 % (s měřítkem UI roste), 0 = výchozí velikost; dřívější klíče `compact_w`, `compact_h`, `full_w`, `full_h` (pixely při tehdejším měřítku) se jednou převedou současným měřítkem UI a pak uloží jako 0 | 0 |
 | `[VIRTUAL_CMT_UI] props_open` | vlastnosti: 0 = sbalené, 1 = rozbalené | 0 |
 | `[VIRTUAL_CMT_UI] auto_analyze` | Find files while playing: 1 = hrající surový záznam se analyzuje na pozadí | 1 |
 
 ## Příkazová řádka
 
-Volby `--cmt`, `--cmt-play`, `--cmt-play-pause`, `--cmt-boot`,
-`--run-mzf` a `--run-mzf-device` popisuje
+Volby `--cmt`, `--cmt-recursive`, `--cmt-order`, `--cmt-play`,
+`--cmt-play-pause`, `--cmt-boot`, `--run-mzf` a `--run-mzf-device` popisuje
 [README](../README.md#volby-z-příkazové-řádky).
+
+`--cmt` jde zadat víckrát a může jmenovat adresář. Jeden soubor se otevře
+jako páska jako dosud. Více souborů (i z adresáře) složí novou pásku ze
+všech v pořadí zadání, jako **Open...** s více soubory: páska nemá soubor,
+dokud ji neuložíte. Adresář přidá své soubory `.mzf`, `.m12` a `.mzt`
+(ne pásky a nahrávky jako `.tmz` nebo `.wav`; soubory, které vyjmenujete
+sami, mohou být v jakémkoli formátu, který import umí); `--cmt-recursive`
+vezme i podadresáře (odkaz na adresář se přeskočí). Pořadí souborů
+z adresáře určuje **HW & Devices > CMT > CMT Options > Directory Order**
+(`By Name` nebo `By Time`, klíč `[CMT] dir_order`); `--cmt-order name|time`
+ho přepíše pro jedno spuštění a nastavení ponechá. Když soubor nejde
+importovat, emulátor to ohlásí (`The remaining files were not imported.`)
+a běží se soubory před ním.
 
 ## Omezení
 

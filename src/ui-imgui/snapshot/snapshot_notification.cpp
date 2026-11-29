@@ -1,8 +1,9 @@
 /**
  * @file snapshot_notification.cpp
- * @brief Notifikace pro snapshot operace — toast zprávy a chybové dialogy
+ * @brief Notifikace pro snapshot operace - toast zprávy a chybové dialogy
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include <stdio.h>
 #include <string.h>
@@ -84,11 +85,11 @@ extern "C" void snapshot_notification_show(const char *message, bool is_error)
  * vytvořený dřív by jinak zůstal pod ním a potvrzení Quick Save nebo
  * screenshotu spuštěného z overlaye by nebylo vidět. Při zavřeném overlayi
  * a při otevřeném popupu (modální dialog nad overlayem) se pořadí oken
- * nemění (toast může být pod oknem nástroje jako dřív). Při otevřeném
- * overlayi se toast navíc umisťuje vůči hlavnímu viewportu a připíná se k
- * němu (při více viewportech by jinak mohl skončit jako samostatné okno
- * systému mimo hlavní okno); při zavřeném overlayi zůstává pozice z
- * io.DisplaySize jako dřív.
+ * nemění (toast může být pod oknem nástroje jako dřív). Toast se vždy
+ * umisťuje dole uprostřed hlavního viewportu a připíná se k němu: při více
+ * viewportech jsou souřadnice oken souřadnice plochy a poloha z
+ * io.DisplaySize bez počátku hlavního okna ho posílala jako samostatné okno
+ * systému mimo hlavní okno.
  *
  * @pre UI vlákno, mezi ImGui::NewFrame() a ImGui::Render(), mimo Begin() / End() jiného okna.
  * @post Po uplynutí doby zobrazení nebo po potvrzení chyby notifikace zaniká.
@@ -100,7 +101,7 @@ extern "C" void imgui_snapshot_notification(void)
 
     Uint64 elapsed = SDL_GetTicks() - s_notification_start_time;
 
-    /* Chybové hlášení — modální dialog (bez fadeout) */
+    /* Chybové hlášení - modální dialog (bez fadeout) */
     if (s_notification_is_error) {
         /* Stabilní ID ###NotificationError: titulek se mění (snapshot / video záznam). */
         char popup_title[192];
@@ -114,7 +115,7 @@ extern "C" void imgui_snapshot_notification(void)
             ImGui::TextWrapped("%s", s_notification_message);
             ImGui::Spacing();
 
-            if (ImGui::Button(_L("OK"), ImVec2(120, 0))) {
+            if (ImGui::Button(_L("OK"), ui_px2(69, 0))) {
                 s_notification_active = false;
                 ImGui::CloseCurrentPopup();
             }
@@ -123,7 +124,7 @@ extern "C" void imgui_snapshot_notification(void)
         return;
     }
 
-    /* Toast notifikace pro úspěch — overlay s fadeout */
+    /* Toast notifikace pro úspěch - overlay s fadeout */
     if (elapsed > NOTIFICATION_DURATION_MS) {
         s_notification_active = false;
         return;
@@ -135,20 +136,15 @@ extern "C" void imgui_snapshot_notification(void)
         alpha = (float)(NOTIFICATION_DURATION_MS - elapsed) / (float)NOTIFICATION_FADE_MS;
     }
 
-    /* Pozice: dole uprostřed */
-    ImGuiIO &io = ImGui::GetIO();
-    ImVec2 window_pos = ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y - 60.0f);
-    ImVec2 window_pivot = ImVec2(0.5f, 1.0f);
+    /* Pozice: dole uprostřed hlavního okna. Toast patří vždy do hlavního okna: s více viewporty jsou pozice oken
+     * v souřadnicích plochy, proto se počítá od počátku hlavního viewportu, a okno se k němu připne, aby z něj
+     * nevzniklo samostatné okno systému mimo hlavní okno. Bez více viewportů je počátek (0, 0) a velikost
+     * io.DisplaySize, tedy stejná poloha jako dřív. */
+    const ImGuiViewport *main_vp = ImGui::GetMainViewport();
+    const ImVec2 window_pos = ImVec2(main_vp->Pos.x + main_vp->Size.x * 0.5f, main_vp->Pos.y + main_vp->Size.y - ui_px(34.0f));
+    const ImVec2 window_pivot = ImVec2(0.5f, 1.0f);
     const bool overlay_open = imgui_overlay_is_open();
-    if (overlay_open) {
-        /* Při otevřeném overlay menu patří toast do hlavního okna: s více viewporty jsou pozice oken v
-         * souřadnicích plochy, proto se počítá od počátku hlavního viewportu, a okno se k němu připne, aby z něj
-         * nevzniklo samostatné okno systému mimo hlavní okno. Bez více viewportů je počátek (0, 0) a pozice
-         * stejná jako dřív. Při zavřeném overlayi se chování nemění. */
-        const ImGuiViewport *main_vp = ImGui::GetMainViewport();
-        window_pos = ImVec2(main_vp->Pos.x + main_vp->Size.x * 0.5f, main_vp->Pos.y + main_vp->Size.y - 60.0f);
-        ImGui::SetNextWindowViewport(main_vp->ID);
-    }
+    ImGui::SetNextWindowViewport(main_vp->ID);
 
     ImGui::SetNextWindowPos(window_pos, ImGuiCond_Always, window_pivot);
     ImGui::SetNextWindowBgAlpha(alpha * 0.85f);

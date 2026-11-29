@@ -2,6 +2,19 @@
 
 Global keyboard shortcuts available across the entire emulator window.
 
+The shortcuts work when the focus is in the emulator screen, in the debugger
+window or in a tool window (Memory Browser, Watch, Stack History, CPU
+Profiler and the other debugger windows, settings windows, Virtual
+Keyboard, Virtual CMT, Tape check, DSK Tools). In a tool window and in the debugger window they do not work while you type into a text
+field or while a menu, a drop-down list or a dialog is open. A window that
+has its own shortcut with the same combination handles it itself and the
+global shortcut is not performed: in the Events window `Alt + P` toggles the
+pause once, in the Breakpoints window `Alt + B` closes the window, in the
+Virtual CMT window `Alt + C` closes the window (and does not open it again)
+and `Alt + Up` / `Alt + Down` in its block table move the selected block
+(the emulation speed does not change). They do not work yet in the Memory
+Map, PCG Editor and the MZ-700 device settings windows.
+
 ## Reset and general
 
 | Key                        | Action                                                                      |
@@ -151,6 +164,7 @@ window (e.g. `Alt + W` fixes aspect ratio, `Alt + Shift + W` toggles Watch).
 | `Alt + V`                  | Show / Hide Variables window                                                |
 | `Alt + I`                  | Show / Hide I/O Ports window                                                |
 | `Alt + E`                  | Show / Hide Memory Browser window                                           |
+| `Alt + Shift + E`          | Show / Hide Memory Search window                                            |
 | `Alt + Y`                  | Show / Hide Symbols window (NoICE / sdldz80 `.map` / sjasmplus `.sym`)      |
 | `Alt + Shift + R`          | Show / Hide CPU Registers window                                           |
 | `Alt + S`                  | Show / Hide Stack Monitor window                                            |
@@ -158,6 +172,40 @@ window (e.g. `Alt + W` fixes aspect ratio, `Alt + Shift + W` toggles Watch).
 | `Alt + Shift + H`          | Show / Hide Stack History window                                            |
 | `Alt + Shift + W`          | Show / Hide Watch window (user-defined memory watches)                      |
 | `Alt + Shift + P`          | Show / Hide CPU Profiler window                                             |
+
+Keys of the MZ-800 Debugger window itself work only while the window has the
+focus, no menu or dialog is open and `Alt` is not held (`Alt + F7` and
+`Alt + F8` stay Load Snapshot and Quick Save):
+
+| Key                        | Action                                                                      |
+|----------------------------|-----------------------------------------------------------------------------|
+| `F5` / `Ctrl + F5`         | Continue / Pause the emulation                                              |
+| `F8`                       | Step Over (in pause)                                                        |
+| `F7`                       | Step Into (in pause)                                                        |
+| `F4`                       | Run to the selected row (in pause)                                          |
+| `Ctrl + R`                 | Refresh the emulator screen                                                 |
+| `Esc`                      | Close the Debugger window (not while typing into a field or closing a menu) |
+
+The same keys `F5` / `Ctrl + F5`, `F8`, `F7`, `F4` and `Esc` work under the
+same conditions in the Disassembly #2 to #5 windows; there `F4` runs to the
+selected row of that window and `Esc` closes that window. `Ctrl + R` works
+only in the Debugger window.
+
+Keys of the disassembly listing (the Debugger window and the Disassembly #2
+to #5 windows) work while the window has the focus anywhere (the listing,
+the history, the header, the slider), not while typing into the address
+field, not under an open menu or dialog and not with `Alt` held. For details
+see [`debugger/disassembly.md`](debugger/disassembly.md).
+
+| Key                        | Action                                                                      |
+|----------------------------|-----------------------------------------------------------------------------|
+| `Down` / `Up`              | Move the selection by one row (at the edge the content scrolls)             |
+| `Pg_Down`                  | The last visible row comes to the top                                       |
+| `Pg_Up`                    | Back where the listing was before `Pg_Down`, otherwise up by one page       |
+| `Home`, `Ctrl + Pg_Up`     | Go to address 0x0000                                                        |
+| `End`, `Ctrl + Pg_Down`    | Go to address 0xFFF0                                                        |
+| `Enter`                    | Open the Inline Assembler with the selected row                             |
+| `A B C D E H I J L N O P R S X` | Open the Inline Assembler with this first character (without `Ctrl` or `Win`) |
 
 ## Chip / hardware state windows
 

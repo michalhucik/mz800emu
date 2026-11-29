@@ -138,6 +138,8 @@ static SdlApp *create_sdlapp(void)
     app->fps_limit = 0;
     app->last_frame_ticks = 0;
     app->quit_on_last_window_close = TRUE;
+    app->run_started_cb = NULL;
+    app->run_started_user_data = NULL;
     app->custom_events = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
     app->timers = NULL;
     app->next_timer_id = 1;
@@ -359,6 +361,14 @@ void sdlapp_run(SdlApp *app)
 {
     app->running = TRUE;
 
+    /* Rozběh smyčky ohlásit hned (jiné vlákno může čekat, až
+     * sdlapp_is_running() vrátí TRUE). Volá se i při dřív vyžádaném
+     * ukončení, ať čekající vlákno nezůstane viset. */
+    if (app->run_started_cb)
+    {
+        app->run_started_cb(app->run_started_user_data);
+    }
+
     /* Respektuj i quit_requested - pokud bylo ukončení vyžádáno ještě
      * před spuštěním smyčky (running se mezitím nastaví na TRUE), smyčka
      * se nesmí rozběhnout. */
@@ -366,6 +376,15 @@ void sdlapp_run(SdlApp *app)
     {
         sdlapp_iteration(app);
     }
+}
+
+/** @brief Nastaví callback rozběhu hlavní smyčky (viz sdlapp.h). */
+void sdlapp_set_run_started_callback(SdlApp *app, SdlAppRunStartedCb cb, gpointer user_data)
+{
+    if (!app)
+        return;
+    app->run_started_cb = cb;
+    app->run_started_user_data = user_data;
 }
 
 /* ======================================================================

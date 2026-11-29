@@ -1,35 +1,42 @@
 /**
  * @file gdg_window_mz800.cpp
- * @brief Debugger: GDG state inspector - MZ-800 specifický render
- *        (gdg-panel F3 obsah).
+ * @brief Debugger: okno stavu GDG - tělo pro MZ-800.
  *
- * Vykresluje sekce specifické pro MZ-800 GDG:
- *   - Video mode (dekód z DMD bitů [2:0] + MZ700 compat bit [3]).
- *   - RF/WF stav VRAM controlleru (`g_vramctrl`): plane select masky,
- *     write mode (SINGLE/EXOR/OR/RESET/REPLACE/PSET), search mask, VBANK,
- *     MZ-700 one-shot WAIT latch.
- *   - HW scroll stav (`g_hwscroll`): SSA, SEA, SW, SOF, enabled flag.
- *   - CG-RAM (700 compat mode): pouze informativní poznámka, samotná data
- *     v Memory Map okně (= 4 KB v `g_memoryVRAM[0..0xFFF]`, panel ji
- *     neduplikuje).
- *   - Palette: 16 IGRB swatchů 4x4 grid (regPALGRP + regPAL0..3 dekódované
- *     do 16 HW barev). RGB tabulka přes `g_display_predef_colors[16]`
- *     aktuálního color schema (Normal/Grayscale/Green). Klik na swatch ->
- *     popup s informací o indexu a RGB.
- *   - Border: regBOR jako IGRB index + ColorButton preview. BCOL live
- *     (mid-frame border change) zatím TODO (není field v `st_GDG`).
+ * Rozvržení:
+ *   - pás DMD: čtyři bity s popisky MZ700, SCRW640, HICOLOR a VBANK, vpravo
+ *     jméno videomódu a věty o CG-RAM podle stavu;
+ *   - levý sloupec: RF / WF (stav řadiče VRAM `g_vramctrl`: masky rovin,
+ *     režim zápisu, VBANK, příznak čekajícího zápisu) a HW scroll
+ *     (`g_hwscroll`: povolení a čtyři hodnoty);
+ *   - pravý sloupec: Palette (16 barev IGRB v řadě, označené ty, které jsou
+ *     právě v registrech PAL0 až PAL3; hodnoty PAL0-3, PALGRP a okraj)
+ *     a společný oddíl Raster (bit CKSW pro jeho řádek "CKSW" se bere
+ *     ze zrcadla registrů, pole `cksw`).
  *
- * Data source: výhradně přes `gdg_mirror_snapshot()` (side-effect free,
- * F2 + F3 mirror API). Žádné `gdg_write_*()`, žádný state mutation.
+ * Registry PAL0 až PAL3 nesou přímo barvu IGRB (0 až 15), kterou vykreslovač
+ * dosadí za kód palety 0 až 3 (`mz800_framebuffer.c`: `IGRB_output =
+ * g_gdg.regPALn`). PALGRP volí, pro kterou čtveřici kódů 16barevného módu
+ * se PAL0 až PAL3 použijí; na to, které barvy v registrech jsou, vliv nemá.
+ * Označená políčka jsou tedy barvy s indexem rovným `regPALn & 0x0F`.
  *
- * Video mode dekód: stejný switch jako v `mz800_framebuffer.c` řádky
- * 276-606 (case 0x00..0x07 na `g_gdg.regDMD & 0x07`). Zde duplikujeme
- * tabulku jako lokální LUT - veřejná dekódovací funkce v emulator core
- * neexistuje (renderer ji má jen jako interní switch).
+ * Barvy políček jsou z tabulky právě zvoleného barevného schématu
+ * (Normal / Grayscale / Green), tedy tak, jak je uživatel vidí na obraze.
+ *
+ * Data jdou výhradně přes `gdg_mirror_snapshot()` (bez vedlejších účinků,
+ * bez zámku). Jména videomódů odpovídají větvím `switch (g_gdg.regDMD & 0x07)`
+ * ve vykreslovači `mz800_framebuffer.c`; veřejná funkce jádra pro ně není.
+ *
+ * Soubor se překládá jen pro MZARCH == 800.
  *
  * License: GPLv3.
  */
 
+#include "ui-imgui/uikit/ui_chip.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 #include "mzarch/mzarch_config.h"
 
 #if MZARCH == 800
@@ -41,8 +48,13 @@
 
 #include "i18n.h"
 
+#include "ui-imgui/debugger/chip_window_helpers.h"
+#include "ui-imgui/debugger/gdg_window.h"
+
+#include <math.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <string.h>
 
 extern "C"
 {
@@ -51,16 +63,14 @@ extern "C"
 }
 
 /* ========================================================================
- * Konstanty a label tabulky
+ * Konstanty a tabulky textů
  * ====================================================================== */
 
 /**
- * @brief Lidsky čitelná jména 8 grafických módů MZ-800.
+ * @brief Jména osmi grafických módů MZ-800.
  *
- * Index = `regDMD & 0x07` (= DMD bity SCRW640 + HICOLOR + VBANK). Zdroj
- * pojmenování: `mz800_framebuffer.c` switch řádky 276-606, kde je každý
- * case okomentován reálnou rozlišovací popiskou. N_() značí pro gettext
- * extraction; runtime překlad přes _() v render funkci.
+ * Index = `regDMD & 0x07` (bity SCRW640, HICOLOR a VBANK). Označené N_();
+ * překládají se při kreslení.
  */
 static const char *const c_dmd_video_mode_names[8] = {
     N_("320x200 4-color VBANK A"), /* 0x00 */
@@ -74,10 +84,9 @@ static const char *const c_dmd_video_mode_names[8] = {
 };
 
 /**
- * @brief Jména WF_MODE pro WFR_MODE enum z `mz800_vramctrl.h`.
+ * @brief Jména režimů zápisu WF (výčet WFR_MODE z `mz800_vramctrl.h`).
  *
- * Enum hodnoty: SINGLE=0, EXOR=1, OR=2, RESET=3, REPLACE=4, (5 vynechán),
- * PSET=6. Index 5 = neznámý/undefined.
+ * SINGLE = 0, EXOR = 1, OR = 2, RESET = 3, REPLACE = 4, 5 není definováno, PSET = 6.
  */
 static const char *const c_wf_mode_names[7] = {
     N_("SINGLE"),  /* 0 */
@@ -85,30 +94,53 @@ static const char *const c_wf_mode_names[7] = {
     N_("OR"),      /* 2 */
     N_("RESET"),   /* 3 */
     N_("REPLACE"), /* 4 */
-    N_("???"),     /* 5 - undefined */
+    N_("???"),     /* 5 - nedefinováno */
     N_("PSET"),    /* 6 */
 };
 
+/** @brief Popisky buněk masek rovin VRAM (bit 0 = rovina I). */
+static const char *const c_plane_labels[4] = {"I", "II", "III", "IV"};
+
+/** @brief Strana políčka barvy palety v logických px. */
+#define GDG_SWATCH 18.0f
+/** @brief Mezera mezi políčky palety v logických px. */
+#define GDG_SWATCH_GAP 2.0f
+
 /**
- * @brief Velikost jednoho palette swatch ve gridu (px).
+ * @brief Paměť zvýraznění změn okna (hodnoty rastru se nezvýrazňují).
  *
- * Empiricky volené - dostatečně velké pro klik + popup, nepřebíjí
- * okolní text. Grid 4x4 = 4 sloupce * (size + spacing) zhruba 200 px.
+ * Nuluje se, když se okno minulý snímek nekreslilo (po otevření začíná bez historie).
  */
-static const ImVec2 c_palette_swatch_size = ImVec2(40.0f, 40.0f);
+static struct
+{
+    st_UI_CHANGE dmd;       /**< registr DMD */
+    st_UI_CHANGE wf_plane;  /**< roviny WF */
+    st_UI_CHANGE wf_mode;   /**< režim WF */
+    st_UI_CHANGE rf_plane;  /**< roviny RF */
+    st_UI_CHANGE rf_search; /**< hledání RF */
+    st_UI_CHANGE vbank;     /**< VBANK pro WF a RF */
+    st_UI_CHANGE wrff;      /**< čekající zápis */
+    st_UI_CHANGE hs_enabled; /**< HW scroll povolen */
+    st_UI_CHANGE hs_ssa;    /**< SSA */
+    st_UI_CHANGE hs_sea;    /**< SEA */
+    st_UI_CHANGE hs_sw;     /**< SW */
+    st_UI_CHANGE hs_sof;    /**< SOF */
+    st_UI_CHANGE pal;       /**< PAL0 až PAL3 */
+    st_UI_CHANGE palgrp;    /**< PALGRP */
+    st_UI_CHANGE bor;       /**< okraj */
+} s_chg;
+
+/** @brief Číslo snímku, ve kterém se okno naposledy kreslilo. */
+static int s_last_frame = -100;
 
 /* ========================================================================
  * Pomocné funkce
  * ====================================================================== */
 
 /**
- * @brief Vrátí ImVec4 (RGBA float) ze surového 24-bit RGB packed uint32.
- *
- * Vstup je formát `0x00RRGGBB` (= jako v `g_display_predef_colors[]`).
- * Alfa je vždy 1.0 (immutable swatches).
- *
- * @param rgb24  0xRRGGBB hodnota.
- * @return ImVec4 v rozsahu 0..1.
+ * @brief Převede barvu 0x00RRGGBB (jako v `g_display_predef_colors[]`) na ImVec4 s plnou neprůhledností.
+ * @param rgb24  Barva 0xRRGGBB.
+ * @return Složky v rozsahu 0 až 1.
  */
 static ImVec4 rgb24_to_imvec4(uint32_t rgb24)
 {
@@ -119,12 +151,8 @@ static ImVec4 rgb24_to_imvec4(uint32_t rgb24)
 }
 
 /**
- * @brief Vrátí aktuální IGRB → RGB tabulku podle nastaveného color schema.
- *
- * Color schema (Normal/Grayscale/Green) je live nastavení uživatele -
- * panel ukazuje barvy jak je vidí na displeji, ne pevné "kanonické" RGB.
- *
- * @return Pointer na 16-prvkové pole `uint32_t` (0xRRGGBB).
+ * @brief Tabulka IGRB -> RGB podle právě zvoleného barevného schématu.
+ * @return Ukazatel na 16 barev 0xRRGGBB (statická tabulka jádra).
  */
 static const uint32_t *current_color_table(void)
 {
@@ -141,355 +169,275 @@ static const uint32_t *current_color_table(void)
 }
 
 /**
- * @brief Vykreslí jeden 4-bit plane mask field jako řetězec "I II III IV".
- *
- * Bit 0 = plane I, bit 1 = II, bit 2 = III, bit 3 = IV. Pro nastavené
- * plane vypíše název, pro nenastavené tečku.
- *
- * @param mask   4-bit maska (bits 0..3).
- * @param out    Výstupní buffer (min 16 bajtů).
- * @param sz     Velikost bufferu.
+ * @brief Řádek tabulky s maskou rovin jako čtyřmi buňkami I až IV.
+ * @param name     Přeložené jméno.
+ * @param internal Název pole kopie stavu (do bubliny).
+ * @param mask     Maska rovin (bity 0 až 3).
+ * @param chg      Paměť změny.
  */
-static void format_plane_mask(uint8_t mask, char *out, size_t sz)
+static void kv_plane_mask(const char *name, const char *internal, uint8_t mask, st_UI_CHANGE *chg)
 {
-    snprintf(out, sz, "%s %s %s %s",
-             (mask & 0x01u) ? "I"   : ".",
-             (mask & 0x02u) ? "II"  : ".",
-             (mask & 0x04u) ? "III" : ".",
-             (mask & 0x08u) ? "IV"  : ".");
+    ui_kv_row(name);
+    chip_tooltip(NULL, internal);
+    ui_change_update(chg, mask);
+    ui_mask_cells(mask, 4, c_plane_labels, ui_change_mask(chg, chg->last, chg->prev));
+}
+
+/**
+ * @brief Řádek tabulky s hex hodnotou o čtyřech číslicích.
+ * @param name     Přeložené jméno.
+ * @param tip      Text bubliny (zkratka registru).
+ * @param internal Název pole kopie stavu (do bubliny).
+ * @param value    Hodnota.
+ * @param chg      Paměť změny.
+ */
+static void kv_hex16(const char *name, const char *tip, const char *internal, unsigned value, st_UI_CHANGE *chg)
+{
+    ui_kv_row(name);
+    chip_tooltip(tip, internal);
+    ui_hex_text(value & 0xFFFFu, 4, ui_change_update(chg, value));
 }
 
 /* ========================================================================
- * Render sekce
+ * Části okna
  * ====================================================================== */
 
 /**
- * @brief Vykreslí "Video mode" sekci - dekód DMD bitů.
+ * @brief Pás registru DMD se jménem videomódu a větami o CG-RAM.
  *
- * Ukazuje surovou hodnotu DMD (4 low bity), dekódované video mode jméno
- * (z low 3 bitů), a MZ-700 compat flag (bit 3). Banking bity (HICOLOR,
- * SCRW640, VBANK) ukazuje jen jako součást mode jména, neduplikuje
- * jednotlivé řádky (= patří Memory Map oknu).
+ * V módu MZ-700 se bity 2 až 0 jako grafický mód nevykládají (platí textový
+ * mód 40x25). Pás má vždy čtyři řádky textu, aby se jeho výška se stavem neměnila.
  *
- * @param snap  Snapshot mirror struktura.
+ * @param snap  Kopie stavu GDG.
  */
-static void render_video_mode_section(const st_GDG_MIRROR_MZ800 *snap)
+static void render_dmd_band(const st_GDG_MIRROR_MZ800 *snap)
 {
-    unsigned dmd_low = snap->regDMD & 0x07u;
-    const char *mode_name = _(c_dmd_video_mode_names[dmd_low]);
+    static const char *const caps[4] = {"MZ700", "SCRW640", "HICOLOR", "VBANK"};
+    const unsigned dmd = snap->regDMD & 0x0Fu;
 
+    ui_reg_band_begin("DMD", _("display mode"));
+    ui_reg_band_value_ex(dmd, 4, &s_chg.dmd, caps, 0);
+    ui_reg_band_decode(_("Mode"), snap->dmd_mz700 ? _("MZ-700 compat (text 40x25)") : _(c_dmd_video_mode_names[dmd & 0x07u]), false);
     if (snap->dmd_mz700)
     {
-        /* MZ-700 compat: bity [2:0] DMD nejsou jako 800 grafické módy
-         * interpretovány - aktivní je textový mód 40x25 z MZ-700. */
-        ImGui::Text("%s: %s", _("Mode"), _("MZ-700 compat (text 40x25)"));
+        ui_reg_band_decode("CG-RAM", _("MZ-700 compat mode active."), true);
+        ui_reg_band_decode(NULL, _("CG-RAM = first 4 KB of VRAM plane I."), true);
+        ui_reg_band_decode(NULL, _("See Memory Map window for active mapping."), true);
     }
     else
     {
-        ImGui::Text("%s: %s", _("Mode"), mode_name);
+        ui_reg_band_decode("CG-RAM", _("Not active - MZ-800 graphics mode."), true);
+        ui_reg_band_decode(NULL, _("CG-RAM is only meaningful in MZ-700 compat mode."), true);
+        ui_reg_band_decode(NULL, "", true);
     }
-
-    ImGui::Text("%s: 0x%02X  (MZ700=%u  SCRW640=%u  HICOLOR=%u  VBANK=%u)",
-                _("DMD"),
-                snap->regDMD,
-                (unsigned)snap->dmd_mz700,
-                (unsigned)snap->dmd_scrw640,
-                (unsigned)snap->dmd_hicolor,
-                (unsigned)snap->dmd_vbank);
+    ui_reg_band_end();
+    chip_tooltip(NULL, "regDMD, dmd_mz700, dmd_scrw640, dmd_hicolor, dmd_vbank");
 }
 
 /**
- * @brief Vykreslí "RF / WF" sekci - VRAM controller registry.
- *
- * @param snap  Snapshot mirror struktura.
+ * @brief Oddíl RF / WF: registry řadiče VRAM.
+ * @param snap  Kopie stavu GDG.
  */
 static void render_vramctrl_section(const st_GDG_MIRROR_MZ800 *snap)
 {
-    char wf_buf[16];
-    char rf_buf[16];
-    char search_buf[16];
-    format_plane_mask(snap->vc_wf_plane,  wf_buf,     sizeof(wf_buf));
-    format_plane_mask(snap->vc_rf_plane,  rf_buf,     sizeof(rf_buf));
-    format_plane_mask(snap->vc_rf_search, search_buf, sizeof(search_buf));
+    char buf[64];
+    ui_chip_section(_("RF / WF"));
+    if (!ui_kv_table_begin("gdg_rfwf")) return;
 
-    unsigned mode_idx = snap->vc_wf_mode;
-    const char *mode_name = (mode_idx < 7u)
-                                ? _(c_wf_mode_names[mode_idx])
-                                : "?";
+    kv_plane_mask(_("WF plane"), "vc_wf_plane", snap->vc_wf_plane, &s_chg.wf_plane);
 
-    /* Table layout: 2 sloupce (label + value) přes BeginTable, stejný vzor
-     * jako Raster sekce v gdg_window.cpp. SizingFixedFit nechá label
-     * sloupec růst přesně podle nejdelšího překladu (cs/sk labely jsou
-     * delší než anglické - bez Table by hodnoty nesvírali ve sloupci). */
-    if (ImGui::BeginTable("##GDGMZ800VRAMCtrlTable", 2,
-                          ImGuiTableFlags_SizingFixedFit
-                              | ImGuiTableFlags_NoSavedSettings))
-    {
-        ImGui::TableSetupColumn("label", ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
+    const unsigned mode_idx = snap->vc_wf_mode;
+    ui_kv_row(_("WF mode"));
+    chip_tooltip(NULL, "vc_wf_mode");
+    snprintf(buf, sizeof(buf), "%s (%u)", (mode_idx < 7u) ? _(c_wf_mode_names[mode_idx]) : "?", mode_idx);
+    ui_kv_text(buf, false, &s_chg.wf_mode, mode_idx);
 
-        /* POZN: msgid jsou ponechány bez dvojtečky (jak v F3); dvojtečka
-         * vlevo se přidává až přes format string, aby Task 2 (table polish)
-         * nevytvořil nové i18n msgid. */
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::Text("%s:", _("WF plane"));
-        ImGui::TableNextColumn(); ImGui::TextUnformatted(wf_buf);
+    kv_plane_mask(_("RF plane"), "vc_rf_plane", snap->vc_rf_plane, &s_chg.rf_plane);
+    kv_plane_mask(_("RF search"), "vc_rf_search", snap->vc_rf_search, &s_chg.rf_search);
 
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::Text("%s:", _("WF mode"));
-        ImGui::TableNextColumn(); ImGui::Text("%s (%u)", mode_name, mode_idx);
+    ui_kv_row(_("VBANK (WF/RF)"));
+    chip_tooltip(NULL, "vc_wfrf_vbank");
+    ui_kv_text(snap->vc_wfrf_vbank ? _("B") : _("A"), false, &s_chg.vbank, snap->vc_wfrf_vbank);
 
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::Text("%s:", _("RF plane"));
-        ImGui::TableNextColumn(); ImGui::TextUnformatted(rf_buf);
+    ui_kv_row(_("Write pending (WAIT)"));
+    chip_tooltip(_("WRITE FF: the last CPU write is not in the DRAM yet (the next access waits)."), "vc_vram_wrff_set");
+    ui_kv_text(snap->vc_vram_wrff_set ? _("set") : _("clear"), !snap->vc_vram_wrff_set, &s_chg.wrff, snap->vc_vram_wrff_set);
 
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::Text("%s:", _("RF search"));
-        ImGui::TableNextColumn(); ImGui::TextUnformatted(search_buf);
-
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::Text("%s:", _("VBANK (WF/RF)"));
-        ImGui::TableNextColumn();
-        ImGui::TextUnformatted(snap->vc_wfrf_vbank ? _("B") : _("A"));
-
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::Text("%s:", _("WRITE FF"));
-        ImGui::TableNextColumn();
-        ImGui::TextUnformatted(snap->vc_vram_wrff_set
-                                   ? _("set") : _("clear"));
-
-        ImGui::EndTable();
-    }
+    ui_kv_table_end();
 }
 
 /**
- * @brief Vykreslí "HW scroll" sekci.
+ * @brief Oddíl HW scroll.
  *
- * @param snap  Snapshot mirror struktura.
+ * Hodnoty jsou z kopie stavu už přepočtené na bajty roviny (ne surové bajty zapsané na port).
+ *
+ * @param snap  Kopie stavu GDG.
  */
 static void render_hwscroll_section(const st_GDG_MIRROR_MZ800 *snap)
 {
-    /* Table layout: 2 sloupce (label + value), stejný vzor jako Raster
-     * sekce v gdg_window.cpp. Labely SSA/SEA/SW/SOF nejsou v msgid
-     * (jsou to register zkratky bez překladu) - jen "Enabled" je _(). */
-    if (ImGui::BeginTable("##GDGMZ800HWScrollTable", 2,
-                          ImGuiTableFlags_SizingFixedFit
-                              | ImGuiTableFlags_NoSavedSettings))
-    {
-        ImGui::TableSetupColumn("label", ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
+    ui_chip_section(_("HW scroll"));
+    if (!ui_kv_table_begin("gdg_hwscroll")) return;
 
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::Text("%s:", _("Enabled"));
-        ImGui::TableNextColumn();
-        ImGui::TextUnformatted(snap->hs_enabled ? _("yes") : _("no"));
+    ui_kv_row(_("Enabled"));
+    chip_tooltip(NULL, "hs_enabled");
+    ui_kv_text(snap->hs_enabled ? _("yes") : _("no"), !snap->hs_enabled, &s_chg.hs_enabled, snap->hs_enabled);
 
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::TextUnformatted("SSA:");
-        ImGui::TableNextColumn(); ImGui::Text("0x%04X", snap->hs_ssa);
+    kv_hex16(_("Scroll start"), "SSA", "hs_ssa", snap->hs_ssa, &s_chg.hs_ssa);
+    kv_hex16(_("Scroll end"), "SEA", "hs_sea", snap->hs_sea, &s_chg.hs_sea);
+    kv_hex16(_("Scroll width"), "SW", "hs_sw", snap->hs_sw, &s_chg.hs_sw);
+    kv_hex16(_("Scroll offset"), "SOF", "hs_sof", snap->hs_sof, &s_chg.hs_sof);
 
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::TextUnformatted("SEA:");
-        ImGui::TableNextColumn(); ImGui::Text("0x%04X", snap->hs_sea);
-
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::TextUnformatted("SW:");
-        ImGui::TableNextColumn(); ImGui::Text("0x%04X", snap->hs_sw);
-
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::TextUnformatted("SOF:");
-        ImGui::TableNextColumn(); ImGui::Text("0x%04X", snap->hs_sof);
-
-        ImGui::EndTable();
-    }
+    ui_kv_table_end();
 }
 
 /**
- * @brief Vykreslí "CG-RAM (700 mode)" informativní sekci.
+ * @brief Oddíl Palette: 16 barev IGRB v řadě, hodnoty PAL0-3, PALGRP a okraj.
  *
- * V MZ-800 nemá samostatný field; data sídlí v `g_memoryVRAM[0..0xFFF]`
- * (= prvních 4 KB plane I). Aktuální mapování na $C000-$CFFF se rozhoduje
- * v Memory Map okně (MEMORY_MZ800_MAP_FLAG_CGRAM_VRAM). Tato sekce panelu
- * jen informativně referuje, nezobrazuje VRAM data.
+ * Políčka, jejichž index je právě v některém z registrů PAL0 až PAL3, mají
+ * rámeček a pod sebou číslo registru (víc čísel, je-li táž barva ve více
+ * registrech). Klik na políčko otevře bublinu s indexem a RGB.
  *
- * @param snap  Snapshot mirror struktura (zde použit jen pro dmd_mz700).
- */
-static void render_cgram_section(const st_GDG_MIRROR_MZ800 *snap)
-{
-    if (snap->dmd_mz700)
-    {
-        ImGui::TextUnformatted(_("MZ-700 compat mode active."));
-        ImGui::TextUnformatted(_("CG-RAM = first 4 KB of VRAM plane I."));
-        ImGui::TextUnformatted(_("See Memory Map window for active mapping."));
-    }
-    else
-    {
-        ImGui::TextUnformatted(_("Not active - MZ-800 graphics mode."));
-        ImGui::TextUnformatted(_("CG-RAM is only meaningful in MZ-700 compat mode."));
-    }
-}
-
-/**
- * @brief Vykreslí "Palette" sekci - 16 IGRB swatchů v 4x4 gridu.
+ * Změna okraje během snímku (BCOL) se neukazuje: kopie stavu nese jen
+ * současnou hodnotu registru.
  *
- * Aktivní paleta (regPALGRP + regPAL0..3) je live mapování 4-bit kódu
- * v graphics mode na 16-color HW barvu. Panel zobrazuje VŠECH 16 IGRB
- * indexů (0..15), neumi se ohraničit jen na "aktuálně používané".
- * regPALGRP a regPAL0..3 jsou navíc zobrazeny pod gridem jako text.
- *
- * Klik na swatch otevře popup s indexem a RGB.
- *
- * @param snap  Snapshot mirror struktura.
+ * @param snap  Kopie stavu GDG.
  */
 static void render_palette_section(const st_GDG_MIRROR_MZ800 *snap)
 {
     const uint32_t *table = current_color_table();
-
-    /* Static state pro popup - drží index naposledy klinutého swatche.
-     * Popup se otevírá přes OpenPopupOnItemClick + BeginPopup. */
+    /* index naposledy kliknutého políčka pro vyskakovací okno */
     static int s_popup_index = -1;
+    const unsigned pal[4] = {snap->regPAL0 & 0x0Fu, snap->regPAL1 & 0x0Fu, snap->regPAL2 & 0x0Fu, snap->regPAL3 & 0x0Fu};
 
-    /* Push style: tight spacing pro grid swatchů. */
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 4.0f));
+    ui_chip_section(_("Palette"));
 
-    for (int row = 0; row < 4; ++row)
+    const float gap = floorf(ui_px(GDG_SWATCH_GAP));
+    float side = floorf(ui_px(GDG_SWATCH));
     {
-        for (int col = 0; col < 4; ++col)
+        /* šestnáct políček se musí vejít do sloupce: při malém měřítku se zaokrouhlením políčko o pixel zmenší */
+        const float fit = floorf((floorf(ImGui::GetContentRegionAvail().x) + gap) / 16.0f) - gap;
+        if (fit < side && fit >= 4.0f) side = fit;
+    }
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ui_px(2.0f));
+    for (int idx = 0; idx < 16; ++idx)
+    {
+        char btn_id[32];
+        snprintf(btn_id, sizeof(btn_id), "##pal_%d", idx);
+        if (idx > 0) ImGui::SameLine();
+        if (ImGui::ColorButton(btn_id, rgb24_to_imvec4(table[idx]), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoAlpha, ImVec2(side, side)))
         {
-            int idx = row * 4 + col;
-            ImVec4 c = rgb24_to_imvec4(table[idx]);
-
-            char btn_id[32];
-            snprintf(btn_id, sizeof(btn_id), "##pal_%d", idx);
-            if (ImGui::ColorButton(btn_id, c,
-                                   ImGuiColorEditFlags_NoTooltip
-                                       | ImGuiColorEditFlags_NoAlpha,
-                                   c_palette_swatch_size))
-            {
-                s_popup_index = idx;
-                ImGui::OpenPopup("##palette_popup");
-            }
-            if (ImGui::IsItemHovered())
-            {
-                ImGui::SetTooltip("IGRB %u (0x%X)", (unsigned)idx, (unsigned)idx);
-            }
-            if (col < 3)
-                ImGui::SameLine();
+            s_popup_index = idx;
+            ImGui::OpenPopup("##palette_popup");
+        }
+        /* čísla registrů PAL, které tuto barvu právě nesou */
+        char slots[8];
+        int n = 0;
+        for (int p = 0; p < 4; ++p)
+            if ((int)pal[p] == idx) slots[n++] = (char)('0' + p);
+        slots[n] = '\0';
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+        {
+            char tip[64];
+            if (n > 0) snprintf(tip, sizeof(tip), "IGRB %u (0x%X)\nPAL %s", (unsigned)idx, (unsigned)idx, slots);
+            else snprintf(tip, sizeof(tip), "IGRB %u (0x%X)", (unsigned)idx, (unsigned)idx);
+            ui_tooltip(tip);
+        }
+        if (n > 0)
+        {
+            const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
+            const float bw = floorf(ui_px(2.0f));
+            dl->AddRect(ImVec2(mn.x - 1.0f, mn.y - 1.0f), ImVec2(mx.x + 1.0f, mx.y + 1.0f), ui_col(UI_COL_TEXT), ui_px(2.0f), 0, bw);
+            ImGui::PushFont(ui_font_mono(), UI_BIT_CAPTION_FONT);
+            const float tw = ImGui::CalcTextSize(slots).x;
+            dl->AddText(ImVec2(floorf((mn.x + mx.x - tw) * 0.5f), floorf(mx.y + ui_px(3.0f))), ui_col(UI_COL_TEXT), slots);
+            ImGui::PopFont();
         }
     }
+    ImGui::PopStyleVar(2);
+    /* místo pro čísla registrů pod políčky */
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + side));
+    ImGui::Dummy(ImVec2(16.0f * (side + gap) - gap, ceilf(ui_px(UI_BIT_CAPTION_FONT)) + floorf(ui_px(6.0f))));
 
-    ImGui::PopStyleVar();
-
-    /* Popup s detailem zvolené barvy. */
     if (ImGui::BeginPopup("##palette_popup"))
     {
         if (s_popup_index >= 0 && s_popup_index < 16)
         {
             uint32_t rgb = table[s_popup_index];
-            ImGui::Text("%s: %d (0x%X)",
-                        _("Index"), s_popup_index, (unsigned)s_popup_index);
+            ImGui::Text("%s: %d (0x%X)", _("Index"), s_popup_index, (unsigned)s_popup_index);
             ImGui::Text("RGB: 0x%06X", rgb & 0x00FFFFFFu);
-            ImGui::Text("R=%u  G=%u  B=%u",
-                        (unsigned)((rgb >> 16) & 0xFFu),
-                        (unsigned)((rgb >> 8)  & 0xFFu),
-                        (unsigned)((rgb)       & 0xFFu));
+            ImGui::Text("R=%u  G=%u  B=%u", (unsigned)((rgb >> 16) & 0xFFu), (unsigned)((rgb >> 8) & 0xFFu), (unsigned)((rgb) & 0xFFu));
         }
         ImGui::EndPopup();
     }
 
-    /* Aktivní palette registry pod gridem - tj. co se reálně použije
-     * v rendereru jako mapování 4-bit code -> IGRB. */
-    ImGui::Spacing();
-    ImGui::Text("PALGRP = %u   PAL0..3 = %u, %u, %u, %u",
-                (unsigned)snap->regPALGRP,
-                (unsigned)snap->regPAL0,
-                (unsigned)snap->regPAL1,
-                (unsigned)snap->regPAL2,
-                (unsigned)snap->regPAL3);
-}
+    if (!ui_kv_table_begin("gdg_palette")) return;
+    char buf[64];
 
-/**
- * @brief Vykreslí "Border" sekci - regBOR jako index + ColorButton preview.
- *
- * BCOL (mid-frame border change) zatím TODO - není field v `st_GDG`,
- * border se rendrují jednoznačně podle aktuálního regBOR v okamžiku
- * `framebuffer_border_all_rows_fill()`. Reálný BCOL live by potřeboval
- * sledování změn regBOR per scanline.
- *
- * @param snap  Snapshot mirror struktura.
- */
-static void render_border_section(const st_GDG_MIRROR_MZ800 *snap)
-{
-    const uint32_t *table = current_color_table();
-    uint8_t bor = snap->regBOR & 0x0Fu;
-    ImVec4 c = rgb24_to_imvec4(table[bor]);
+    ui_kv_row("PAL0-3");
+    chip_tooltip(_("IGRB colors used for palette codes 0 to 3."), "regPAL0, regPAL1, regPAL2, regPAL3");
+    snprintf(buf, sizeof(buf), "%u, %u, %u, %u", (unsigned)snap->regPAL0, (unsigned)snap->regPAL1, (unsigned)snap->regPAL2, (unsigned)snap->regPAL3);
+    ui_kv_text(buf, false, &s_chg.pal, (uint64_t)pal[0] | ((uint64_t)pal[1] << 4) | ((uint64_t)pal[2] << 8) | ((uint64_t)pal[3] << 12));
 
-    ImGui::Text("BOR = %u (0x%X)", (unsigned)bor, (unsigned)bor);
-    ImGui::SameLine();
-    ImGui::ColorButton("##border_preview", c,
-                       ImGuiColorEditFlags_NoTooltip
-                           | ImGuiColorEditFlags_NoAlpha,
-                       ImVec2(40.0f, 20.0f));
-    /* TODO: BCOL live (mid-frame border) - není field v st_GDG. */
+    ui_kv_row("PALGRP");
+    chip_tooltip(_("Palette group: which four codes of the 16-color mode go through PAL0-3."), "regPALGRP");
+    snprintf(buf, sizeof(buf), "%u", (unsigned)snap->regPALGRP);
+    ui_kv_text(buf, false, &s_chg.palgrp, snap->regPALGRP);
+
+    const unsigned bor = snap->regBOR & 0x0Fu;
+    ui_kv_row(_("Border"));
+    chip_tooltip("BOR", "regBOR");
+    snprintf(buf, sizeof(buf), "%u", bor);
+    ui_kv_text(buf, false, &s_chg.bor, bor);
+    ImGui::SameLine(0.0f, ui_px(UI_ROW_GAP));
+    ui_hex_text(bor, 1, false);
+    ImGui::SameLine(0.0f, ui_px(UI_ROW_GAP));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ui_px(2.0f));
+    ImGui::ColorButton("##border_preview", rgb24_to_imvec4(table[bor]), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoAlpha,
+                       ImVec2(floorf(ui_px(24.0f)), floorf(ui_px(14.0f))));
+    ImGui::PopStyleVar();
+
+    ui_kv_table_end();
 }
 
 /* ========================================================================
- * Entry point
+ * Vstupní bod
  * ====================================================================== */
 
 /**
- * @brief Vykreslí tělo GDG State okna pro MZ-800.
+ * @brief Vykreslí tělo okna GDG State pro MZ-800.
  *
- * Volá se z `gdg_window.cpp` shell vrstvy mezi `ImGui::Begin()` a
- * `ImGui::End()`. Side-effect free: jen čte přes `gdg_mirror_snapshot()`.
+ * Volá se z `gdg_window.cpp` uvnitř otevřeného okna. Bez vedlejších účinků:
+ * čte jen kopii z `gdg_mirror_snapshot()`.
  *
- * Sekce (CollapsingHeader, defaultně otevřené):
- *   - Video mode (DMD dekód)
- *   - RF / WF (VRAM controller)
- *   - HW scroll
- *   - CG-RAM (700 mode informativně)
- *   - Palette (4x4 swatch grid + popup)
- *   - Border (regBOR + preview)
+ * Pás DMD přes celou šířku, pod ním dva sloupce: vlevo RF / WF a HW scroll,
+ * vpravo Palette (s okrajem) a společný oddíl Raster.
  */
 void gdg_window_render_mz800(void)
 {
     st_GDG_MIRROR_MZ800 snap;
     gdg_mirror_snapshot(&snap);
+    if (ui_change_frame_gap(&s_last_frame)) memset(&s_chg, 0, sizeof(s_chg));
 
-    if (ImGui::CollapsingHeader(_L("Video mode###GDGMZ800VideoMode"),
-                                ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        render_video_mode_section(&snap);
-    }
+    render_dmd_band(&snap);
 
-    if (ImGui::CollapsingHeader(_L("RF / WF###GDGMZ800RFWF"),
-                                ImGuiTreeNodeFlags_DefaultOpen))
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(floorf(ui_px(UI_GROUP_GAP * 0.75f)), 0.0f));
+    if (ImGui::BeginTable("##gdg_columns", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX))
     {
+        ImGui::TableNextRow();
+        ImGui::TableSetColumnIndex(0);
         render_vramctrl_section(&snap);
-    }
-
-    if (ImGui::CollapsingHeader(_L("HW scroll###GDGMZ800HWScroll"),
-                                ImGuiTreeNodeFlags_DefaultOpen))
-    {
+        ui_gap(UI_GROUP_GAP);
         render_hwscroll_section(&snap);
-    }
-
-    if (ImGui::CollapsingHeader(_L("CG-RAM (MZ-700 mode)###GDGMZ800CGRAM")))
-    {
-        render_cgram_section(&snap);
-    }
-
-    if (ImGui::CollapsingHeader(_L("Palette###GDGMZ800Palette"),
-                                ImGuiTreeNodeFlags_DefaultOpen))
-    {
+        ImGui::TableSetColumnIndex(1);
         render_palette_section(&snap);
+        ui_gap(UI_GROUP_GAP);
+        gdg_window_render_raster(snap.cksw != 0 ? 1 : 0);
+        ImGui::EndTable();
     }
-
-    if (ImGui::CollapsingHeader(_L("Border###GDGMZ800Border"),
-                                ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        render_border_section(&snap);
-    }
+    ImGui::PopStyleVar();
 }
 
 #endif /* MZARCH == 800 */

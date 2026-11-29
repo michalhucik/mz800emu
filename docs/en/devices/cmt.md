@@ -18,7 +18,7 @@ program shows them in English.
 2. With the **Open...** button (without a tape **Open tape...**, shortcut
    Ctrl+O) choose a tape file, for example `game.mzf` or `games.tmz`.
    The tape is in the deck and stands (Stopped; in Direct mode the
-   display shows Direct load).
+   status line shows Direct load).
 3. Choose the loading mode on the right next to **Loading** (see Loading
    mode):
    - **Tape** - the tape signal plays in real time, as from a real
@@ -37,8 +37,9 @@ program shows them in English.
    their `LOAD` waits and the tape does not move (see The CMT hack and the
    tape).
 5. In Tape or Boost mode press **Play** (Ctrl+Space). The tape plays
-   until the program stops it by turning the motor off; the display shows
-   Playing, after the motor is turned off Waiting for motor. In Direct
+   until the program stops it by turning the motor off; the status line
+   at the bottom of the window shows Playing, after the motor is turned
+   off Waiting for motor. In Direct
    mode Play is disabled: the program loads straight from the block the
    tape stands on.
 
@@ -77,8 +78,9 @@ BASICs 1Z-016 and 1Z-013B) and with Direct Save off.
 2. In the computer start the save (for example `SAVE` in BASIC). The
    recording starts when the program turns the cassette motor on.
 3. After the save press **Stop recording** (the same button, Ctrl+R) or
-   **Stop**. The message line reports the result, for example `Recorded
-   "NAME", 4096 B`, and the tape stands at the first recorded block.
+   **Stop**. The status line at the bottom of the window reports the
+   result, for example `Recorded "NAME", 4096 B`, and the tape stands at
+   the first recorded block.
 4. Save the program to a file: **Tape > Export block as MZF...** saves the
    current block as an MZF file; **Tape > Save as...** saves the whole
    tape (TMZ, TZX, MZT or MZF).
@@ -99,8 +101,14 @@ The window has two layouts:
   properties of the selected block below it. For a tape with several
   programs, editing, recording and export.
 
-Switch the layout with the **Blocks** button (pressed in Full; disabled
-without a tape) or in the menu **View > Compact / Full**. Each layout
+Both layouts have the status line at the bottom of the window (see The
+status line).
+
+Switch the layout with the **Blocks** toggle button in the row of
+transport buttons (on in Full, with the selection background and a blue
+line at its bottom edge; disabled without a tape) or in the menu **View >
+Compact / Full**. The button lies at the same place in both layouts, so a
+second click at the same place returns the previous layout. Each layout
 remembers its own window size. With the default font the default height
 of the Full layout fits a screen 768 pixels high and shows at least five
 rows of the block list. The smallest window size is computed from the
@@ -120,20 +128,27 @@ From top to bottom:
 
 1. **Tape**: the file name (a long name is shortened in the middle, the
    full path is in the tooltip), the word **Modified** for a tape with
-   unsaved changes, on the right the buttons **Open...**, **Eject** and
-   **Blocks**. Without a tape it shows **No tape** and the buttons **Open
-   tape...**, **New tape** and a disabled **Blocks**.
+   unsaved changes, on the right the buttons **Open...** and **Eject**.
+   Without a tape it shows **No tape** and the buttons **Open tape...**
+   (the main button) and **New tape**.
 2. **Display**: on the left the large counter, on the right the block
    number (`Block 2 / 5`), the block name (a block without a name shows
    its kind, for example `Raw recording`), the progress of the current
-   block and below it the state of the deck and of the motor.
-3. **Buttons**: **Rewind** (to the first playable block, the playback
-   state does not change), **Previous block**, **Play / Pause** (one
-   button showing the action it performs), **Stop**, **Next block** and
-   on the right **Record** (while recording **Stop recording**). Previous
-   block and Next block skip control blocks and blocks that cannot be
-   played. A disabled button gives the reason in its tooltip, for example
-   `Stop the tape first.`.
+   block and the state of the motor (**Motor on** / **Motor off**). The
+   display does not show the deck state; that is in the status line.
+3. **Transport**, all from the left edge: **Rewind** (to the first
+   playable block, the playback state does not change), **Previous
+   block**, **Play / Pause** (one button showing the action it performs),
+   **Stop**, **Next block**, after a vertical line **Record** (while
+   recording **Stop recording**) and after another vertical line the
+   toggle buttons **Blocks** (see Layouts) and **Echo** (see Echo).
+   Previous block and Next block skip control blocks and blocks that
+   cannot be played. The transport buttons are square with an icon and no
+   text; the tooltip of a button says what it does and its shortcut, for
+   example `Stop (Ctrl+.)`, and for a disabled button also the reason, for
+   example `Stop the tape first.`. While the tape plays, the **Pause**
+   button has a green line at its bottom edge; while recording, **Record**
+   has a red one. **Blocks** and **Echo** have an icon and a text.
 4. **Signal speed** (the default signal speed, see Speed) and on the
    right **Loading** (the loading mode, see Loading mode). For a block
    with its own speed (from the file or set with **Set speed**) the selector is replaced by a
@@ -157,21 +172,36 @@ number of recorded pulses instead of the progress, also in Direct mode.
 Without a tape and in Direct mode (except while recording) it shows
 `--:--.-`.
 
+### The status line
+
+The status line is at the bottom of the window in both layouts. From the
+left:
+
+- an indicator light and the deck state (see Deck state and motor),
+- after a vertical line the last message (see Messages),
+- on the right the block number (`Block 2 / 5`), the time and the speed.
+  The time is the same value as the large counter, including the switch
+  between Elapsed and Remaining by clicking the counter. The speed is the
+  speed at which the current block plays (for example `1:1`); it is not
+  shown in Direct mode and for a block whose speed cannot be changed (a
+  raw recording). Without a tape the right side shows only `No block`.
+
 ### Deck state and motor
 
-The deck state (always text and colour):
+The deck state is at the left of the status line (always an indicator
+light and a text):
 
-| State | When |
-|-------|------|
-| **No tape** | there is no tape in the deck |
-| **Stopped** | a tape is inserted and stands |
-| **Playing** | the tape plays and the motor runs |
-| **Waiting for motor** | playback or recording waits until the program turns the cassette motor on |
-| **Paused** | paused with the Pause button |
-| **Recording** | recording and the motor runs |
-| **Direct load** | loading mode Direct (takes precedence over the other states, also over No tape; while recording the deck shows Recording, Waiting for motor or Paused as in the other modes) |
+| State | Indicator light | When |
+|-------|-----------------|------|
+| **No tape** | hollow ring | there is no tape in the deck |
+| **Stopped** | hollow ring | a tape is inserted and stands |
+| **Playing** | green | the tape plays and the motor runs |
+| **Waiting for motor** | amber (orange) | playback or recording waits until the program turns the cassette motor on |
+| **Paused** | amber (orange) | paused with the Pause button |
+| **Recording** | red | recording and the motor runs |
+| **Direct load** | hollow ring | loading mode Direct (takes precedence over the other states, also over No tape; while recording the deck shows Recording, Waiting for motor or Paused as in the other modes) |
 
-Next to the state there is **Motor on** or **Motor off** when the
+The display of the deck shows **Motor on** or **Motor off** when the
 emulator knows the motor state (not for a stopped tape, without a tape
 and in Direct mode except while recording).
 
@@ -262,13 +292,20 @@ tooltip.
 
 Below the block list there is a properties section, collapsed by default;
 expand it by clicking its header or with the context menu item
-**Properties** (the window remembers the state). The expanded properties
-get as many whole rows as fit next to three rows of the list, the rest
-scrolls.
+**Properties** (the window remembers the state). When the expanded
+properties do not fit, the window grows: the properties get all their
+rows and the block list keeps as many rows as the tape has blocks, at
+least three and at most five. Collapsing the properties returns the
+height the window gained, unless you resized the window in the meantime;
+a window you enlarged yourself is never made smaller. If you make the
+window smaller after expanding (or the screen is too small), the
+properties get as many whole rows as fit next to three rows of the list
+and the rest scrolls; the window is then enlarged again only when the
+properties need more rows than before (another block selected).
 
 - **Block properties** (one selected block) - depending on the kind of
   block for example **Type**, **Size**, **Load address**, **Exec
-  address**, **Speed**, **Long pulse (µs)** and **Short pulse (µs)**
+  address** (written as `0x1200`, like the **Load** and **Exec** columns), **Speed**, **Long pulse (µs)** and **Short pulse (µs)**
   (upper / lower half-wave), **Length** and **Source**; for a raw
   recording **Sample rate** and **Pulse count**.
 - **Source**: `Recorded` - a block recorded in the emulator, as long as
@@ -319,7 +356,7 @@ clicking into the list). While the window has the focus, keys do not go
 to the emulated computer (click into the computer's picture). A shortcut
 whose action is not available now does nothing; the tape editing
 shortcuts (Ctrl+I, Del, Alt+Up, Alt+Down) show the reason as a warning in
-the message line (for example `Stop the tape first.`).
+the status line (for example `Stop the tape first.`).
 
 | Shortcut | Action |
 |----------|--------|
@@ -338,22 +375,31 @@ the message line (for example `Stop the tape first.`).
 | Alt+Up / Alt+Down | move the selected block one place up / down |
 | Ctrl+Enter | move the tape to the selected block in the list |
 | Alt+C | closes the window (also opens it from the main window) |
+| Esc | closes the window (not while typing into a field, dragging a row or closing a menu or a dialog) |
 
-Escape does not close the window.
+While the window has the focus, the global keyboard shortcuts of the
+emulator work as well (for example `Alt + P` pause, `F12` reset; see
+README-hotkeys). The window's own `Alt + C` and `Alt + Up` / `Alt + Down`
+in the block list have priority: `Alt + C` closes the window and does not
+open it again, `Alt + Up` / `Alt + Down` move the block and do not change
+the emulation speed.
 
 ### Messages
 
-The results of the window's actions appear in the message line at the
-bottom of the window: the result of a recording (for example `Recorded
+The results of the window's actions appear in the status line at the
+bottom of the window, after the deck state: the result of a recording (for example `Recorded
 "NAME", 4096 B`), saving the tape and exports, opening a tape (`Opened
-games.tmz, blocks: 5`), importing a file (`Imported prog.mzf, blocks: 1`),
+games.tmz, blocks: 5`), importing a file (`Imported prog.mzf, blocks: 1`;
+several files `Imported 3 files, blocks: 7`),
 deleting blocks (`Deleted 2 blocks.`), the results of the tools over the
 tape (`Files added from the recording: 2`, `Tape information updated.`,
 `Block 3 converted to ROM-800-NOMINAL.`), a change of the loading mode and
 a refused action. The last message stays dimmed until another one
 replaces it; an error is red, a warning orange. A message that does not
 fit is shortened with three dots (a file path in the middle, so the file
-name stays visible) and the full text is in the tooltip.
+name stays visible) and the full text is in the tooltip. The severity
+colours only the text of the message; the indicator light shows the deck
+state.
 
 When the window is closed or collapsed, errors and warnings appear in a
 message window (Error, Warning) and information is dropped (it is not
@@ -418,18 +464,38 @@ A block of a supported kind that still gives no signal (for example with
 data outside the player's limits) is reported in the log only when
 playback reaches it, and it is skipped.
 
-After opening a tape whose only block is a raw recording, the message
+After opening a tape whose only block is a raw recording, the status
 line suggests the analysis: `Opened recording.wav, blocks: 1. Use Analyze
 to find files.`
 
+**A tape from several files**: in the **Open...** dialog you can select
+several files - Ctrl+click adds a file to the selection (or removes it
+again), Shift+click selects a range, Ctrl+A all files. The files go on
+the tape in the order you clicked them; a range and Ctrl+A add files in
+the order the dialog shows them, and a file removed with Ctrl+click and
+clicked again goes to the end. With several files the emulator makes a
+new tape from all of them, like **New tape** followed by importing each
+file: it first asks about a recording in progress and unsaved changes
+(Cancel changes nothing), then ejects the inserted tape and imports the
+files one after another. The new tape has no file (`(new tape)`, like a
+new tape) until you save it. The import stops at the first file that
+cannot be imported: the status line shows its error with the sentence
+`The remaining files were not imported.` and the tape keeps the files
+before it. When all files are imported, the status line shows a summary
+(for example `Imported 3 files, blocks: 7`); a warning of one of the
+files (for example about the CPU clock) stays in it in parentheses.
+With one selected file **Open...** opens it as before. **Fast Open CMT
+File & Play...** in the menu HW & Devices > CMT always takes one file.
+
 A file dropped from Windows Explorer on a part of the Virtual CMT window
 other than the block list (the deck, the menu, the properties, the
-message line; in the Compact layout the whole window) is opened as a
+status line; in the Compact layout the whole window) is opened as a
 tape, the same as with **Open...**, including the question about unsaved
 changes; this also works for a collapsed window. When the file cannot be
-opened now, the message line shows the reason as a warning (while
-recording `Stop the recording first.`). Of several dropped files only the
-first one is opened (`Only one file can be opened as a tape.`). A file
+opened now, the status line shows the reason as a warning (while
+recording `Stop the recording first.`). Several dropped files make a new
+tape from all of them in the order the system passes them, the same as
+**Open...** with several files. A file
 dropped while a dialog or a menu is open or during another question
 about the tape is not used (`Finish the open dialog first.`). A file
 dropped elsewhere on the main emulator window is not used. Dropping files
@@ -442,10 +508,19 @@ Enable MZF Size Check** is on (on by default) and an `.mzf` or `.m12`
 file longer than its header says (program size + 128 bytes of header)
 is opened, the emulator opens the window **MZF Size Warning** with the
 file name and the number of exceeding bytes. Such a file comes for
-example from an export from CP/M. **Ignore** leaves the file, **Truncate**
-truncates the original file to the correct length, **Save As** saves a
-truncated copy under a new name (a name without the extension `.mzf`,
-`.m12` or `.mzt` gets the extension `.mzf`). The checkbox **MZF size
+example from an export from CP/M. The buttons from the left: **Ignore**
+(also Esc) leaves the file, **Truncate** (red, it changes the original
+file) asks first (**Truncate MZF File**; Esc or Cancel keeps the file) and
+then truncates the original file to the correct length; the result is
+reported in the status line of the Virtual CMT window. When the file
+cannot be truncated, the window stays open and shows the error above the
+buttons. **Save as...** (the main button on the right, also Enter) saves
+a truncated copy under a new name: the dialog
+**Save MZF file as** asks before it replaces an existing file, a name
+without the extension `.mzf`, `.m12` or `.mzt` gets the extension `.mzf`,
+and the saved copy or an error is reported in the status line of the
+Virtual CMT window (an error in a message window when Virtual CMT is
+closed). The checkbox **MZF size
 check enabled** in this window switches the check off or on. The tape is
 opened in any case. The same check runs when the CMT hack loads an MZF
 file chosen in its file dialog (see The CMT hack and the tape).
@@ -454,9 +529,10 @@ With the item **HW & Devices > CMT > CMT Options > Fix MZF Size
 Automatically** on (off by default; the same as the checkbox **Fix
 automatically next time** in the MZF Size Warning window) the emulator
 does not ask: it truncates the original file to the correct length at
-once and reports it in the message line of the Virtual CMT window. If
+once and reports it in the status line of the Virtual CMT window. If
 the file cannot be truncated, the MZF Size Warning window opens as
-usual. The item works only with Enable MZF Size Check on.
+usual and shows the error above the buttons. The item works only with
+Enable MZF Size Check on.
 
 ### Blocks
 
@@ -517,11 +593,15 @@ the menu), **New tape**, loading a snapshot (**Load Snapshot...**,
 playback of an input replay (**Play Replay...**) or closing the emulator
 window - the emulator asks:
 
-- during a recording: **Stop recording** (the recording is finished and
-  added to the tape, then the question about unsaved changes follows),
-  **Discard recording** or **Cancel**,
-- with unsaved changes: **Save tape**, **Discard changes** or **Cancel**.
-  After **Save tape** the action continues only when the save succeeded.
+- during a recording: **Cancel**, **Discard recording** or **Stop
+  recording** (the main button on the right, also Enter; the recording is
+  finished and added to the tape, then the question about unsaved changes
+  follows),
+- with unsaved changes: **Cancel**, **Discard changes** or **Save tape**
+  (the main button on the right, also Enter). After **Save tape** the
+  action continues only when the save succeeded.
+
+Esc in both questions is **Cancel**.
 
 In the Virtual CMT window ejecting, opening and a new tape are disabled
 during a recording (`Stop the recording first.`); the question during a
@@ -632,7 +712,7 @@ deck, just like a real cassette recorder. The steps are in the Quick start.
     changed. A very short recording (fewer than 64 signal pulses) adds no
     block.
 
-  The result is reported in the message line (for example `Recorded
+  The result is reported in the status line (for example `Recorded
   "NAME", 4096 B`) and the deck stands at the first new block, ready to
   play it. Stopping does not eject the tape. The new blocks are `Unsaved`
   and the tape has unsaved changes.
@@ -653,11 +733,11 @@ changes (see Unsaved changes).
 
 Rules for all edits (also for the tools that change the tape):
 
-- Only a **stopped tape** can be edited (the display shows Stopped, or
+- Only a **stopped tape** can be edited (the status line shows Stopped, or
   Direct load in Direct mode): not while it plays, is paused or
   records (`Stop the tape first.`), and not while an input replay is
   recorded or played. A disabled menu item gives the reason in its
-  tooltip, a disabled editing shortcut in the message line.
+  tooltip, a disabled editing shortcut in the status line.
 - In Direct mode an edit forgets the program header that a program in the
   emulator has already loaded: when the program then goes on loading the
   body, it gets a load break (Break) and the body is not loaded; a new
@@ -675,7 +755,7 @@ Rules for all edits (also for the tools that change the tape):
 - When after an edit a program block (a TMZ MZ File block) plays at a
   different computer clock than before, because a different TMZ machine
   information block applies to it (a deleted or moved information block,
-  a program moved or imported across one), the message line reports it
+  a program moved or imported across one), the status line reports it
   with the warning `The tape clock setting now applies to different
   blocks; check their speed.` (in parentheses after the result); check
   the speed of the blocks. The edit is done anyway.
@@ -691,9 +771,9 @@ anywhere else.` when a single unsaved block is selected, `Delete 2 unsaved
 blocks? Their data is not stored anywhere else.` when all selected blocks
 are unsaved, `Delete blocks: 5.
 Unsaved: 2. Data of the unsaved blocks is not stored anywhere else.` when
-only some are; buttons **Delete blocks** and **Cancel**. The default
-choice for Enter is **Cancel** and it is highlighted when the question
-opens; Escape cancels the question too. The message line reports the
+only some are; buttons **Cancel** and, on the right in red, **Delete
+blocks**. The default choice for Enter is **Cancel** and it is
+highlighted when the question opens; Escape cancels the question too. The status line reports the
 result (`Deleted block 3.`, `Deleted 2 blocks.`) and the block in the
 place of the first deleted one (or the last block) is selected. A
 selection of very many separate groups of blocks cannot be deleted at
@@ -724,24 +804,32 @@ opening; a WAV file as one block with the recording).
   When an import into an empty deck fails, the deck stays empty.
 - **Import file here...** in the context menu of a row inserts the blocks
   before that row.
+- In the dialog of both items you can select several files (Ctrl+click,
+  Shift+click, Ctrl+A, the same as in **Open...**): they are inserted one
+  after another in the order you clicked them, from the chosen place on.
+  The import stops at the first file that cannot be imported, the same as
+  with dropped files below. When all files are imported, the status line
+  shows a summary (`Imported 3 files, blocks: 7`).
 - **Dropping a file** (for example from Windows Explorer) on the block
   list inserts its blocks at the place under the pointer (a blue line
   shows where), below the last row or above the table header at the end
   of the tape. Several dropped files are imported one after another in the
   order the system passes them. The import stops at the first file that
-  cannot be imported: the message line shows its error with the sentence
+  cannot be imported: the status line shows its error with the sentence
   `The remaining files were not imported.` and the files after it are not
   imported. When an import is not possible now (for example the tape
-  plays), the message line shows the reason as a warning; a file dropped
+  plays), the status line shows the reason as a warning; a file dropped
   while a dialog or a menu is open is not used (`Finish the open dialog
   first.`). A file dropped elsewhere on the window is opened as a tape
   (see Opening a tape).
-- The message line reports the result (`Imported prog.mzf, blocks: 1`)
+- The status line reports the result (`Imported prog.mzf, blocks: 1`)
   and the first imported block is selected. The imported blocks are
   `Unsaved` until you save the tape. Import warnings are in parentheses in
   the message (for example when the imported blocks cannot be played).
-  With several files the warning of an earlier file stays in the message
-  line.
+  With several files the warning of an earlier file stays in the status
+  line while the next files are imported; at the end the status line
+  shows the summary `Imported 3 files, blocks: 7` with the warnings in
+  parentheses, each with the name of its file.
 - A new import while another import has not finished yet is not done
   (`Another import is still in progress.`). When the result of an import
   does not arrive, the import ends with the message `The import could not
@@ -771,7 +859,7 @@ dialog `Analyze recording - block N`.
 default, key `auto_analyze`) a raw recording is analysed in the background
 as soon as it starts to play, with the default options. The tape is not
 changed. When the recording has played or the tape is stopped and files
-that can be added were found, the message line says so, for example
+that can be added were found, the status line says so, for example
 `Block 2: files found in the recording: 3. Use Analyze recording... to add
 them to the tape.`; the dialog then opens with the result at once. A
 recording is analysed this way once; it is not analysed while an input
@@ -834,14 +922,24 @@ BSD data file (missing pieces are filled with 00h). A repaired file
 is `Will be added (repaired)`; its data may have 00h in place of lost
 bytes. After an option changes the results are outdated: the table is
 dimmed and nothing can be added until **Analyze again** runs the analysis
-with the new options.
+with the new options. The options are laid out as a form: the label
+**Leader tolerance** on the left, next to it the slider, the value,
+**Reset** and on the right **Analyze again**; below it the three repair
+options in one row (with longer texts they wrap).
 
 **Signal details** (collapsed by default) show a histogram of the pulse
 lengths of the selected row, without a selected row of the whole
 recording; for a file it marks its short and long pulse. Very long pulses
 (pauses, silence) are not drawn; the dialog says from which length.
 
-**Add files after recording** (the default button, Enter) inserts the
+The buttons at the bottom, all of the same width, are from the left
+**Cancel**, **Replace recording** and **Add files after recording**. A
+line above the buttons shows the notices of the dialog: the warning about
+an unsaved recording, the prompt after the tape changed and, dimmed, the
+reason why the actions are disabled (for example `Check at least one file
+to add it.`); the reason is also in the tooltip of the disabled button.
+**Add files after recording** (the default
+button on the right, Enter) inserts the
 checked files as new blocks right after the recording; the recording
 stays as it was. **Replace recording** replaces the recording by the
 checked files; every other part of the signal (unchecked files, files
@@ -850,19 +948,19 @@ recording blocks in the original order, so nothing is lost that does not
 become a block with a program. Only very short pieces next to a file
 (fewer than 64 pulses, typically silence) are left out, as when
 recording. When the recording is not saved in the tape file yet, the
-dialog warns `This recording is not saved yet. Replacing it cannot be
-undone.`: after Replace its signal cannot be brought back (a recording
+line above the buttons warns `This recording is not saved yet. Replacing
+it cannot be undone.`: after Replace its signal cannot be brought back (a recording
 saved in the tape file stays in that file until you save the tape).
 
 The blocks with a program are built like a recorded program: the
 emulator's own signal at the default speed (it follows **Signal speed**
 and **Set speed** can change it), a pause of 1000 ms between two of them;
 their signal is created again from the decoded data, it is not a copy of
-the recording. After Add or Replace the dialog closes, the message line
+the recording. After Add or Replace the dialog closes, the status line
 shows `Files added from the recording: 2` and the first new block is
 selected. When a TMZ machine information block with a computer clock
 other than the default lies before the recording, the new program blocks
-play at that clock and the message line warns in parentheses after the
+play at that clock and the status line warns in parentheses after the
 result `The tape clock setting now applies to different blocks; check
 their speed.`; then check the speed of the blocks. When the tape changes
 while the dialog is open, the dialog says `The tape changed. Close this
@@ -882,17 +980,25 @@ numbers of the other blocks.
 - Each text holds at most 255 characters (the field takes no more). The
   texts are stored in ISO 8859-1 (Latin-1): a character outside this set
   (for example the Czech č, ř, ě, ů or Cyrillic) is stored as `?` and the
-  message line warns which fields are affected; á, é, í, ó, ú and ý are
+  status line warns which fields are affected; á, é, í, ó, ú and ý are
   stored.
 - **OK** writes only when something changed (message `Tape information
   updated.`); without a change it closes the dialog and the tape stays
-  untouched. **Cancel** and Escape close the dialog without writing. A
+  untouched. **Cancel** and Escape (not while typing into a field) close
+  the dialog without writing. Enter pressed outside a text field or in a
+  one-line field is **OK**; in the **Comment** field Enter starts a new
+  line. A
   cleared text removes its entry; entries the dialog does not show stay.
+- The notices of the dialog (the tape file format cannot store the
+  information, another information block further on, a write error and
+  the prompt after the tape changed) are in a line above the buttons.
+  **Reload** (shown only after the tape changed) is on the left,
+  **Cancel** and the main button **OK** on the right.
 - **Target machine** records which computer the tape is for. Choosing a
   machine on a tape without a machine block adds a block with the default
   clock, so the timing of the tape does not change; **Not specified**
   removes the block. When the removed block had a different CPU clock, the
-  blocks after it play at a different clock and the message line warns
+  blocks after it play at a different clock and the status line warns
   `The tape clock setting now applies to different blocks; check their
   speed.`. A tape whose machine block names another machine shows Not
   specified and the block stays unchanged until you choose a machine.
@@ -903,8 +1009,9 @@ numbers of the other blocks.
   your changes are kept.`. **Reload** reads the tape in the deck, the
   fields you changed stay, the others take the new values and the title
   shows the name of this tape; **OK** then writes into it.
-- When the tape has a further Archive Info block, the dialog says so; that
-  block is not changed.
+- When the tape has a further Archive Info block, the dialog says so
+  (`This tape has another information block further on; it is left
+  unchanged.`); that block is not changed.
 - The information is kept when the tape is saved as TMZ and as TZX (with
   a target machine the file is written in the TMZ format with a warning,
   like other Sharp MZ blocks). A tape opened from another format (MZF,
@@ -933,9 +1040,12 @@ and does not play the tape.
   CMT window (the window switches to Full and a collapsed window expands;
   the tape does not move).
 - The check reads the tape only when the window opens and with the
-  **Check again** button. When the tape changes afterwards (an edit, tape
-  information, eject, another tape), the window says `The tape changed.
-  Run the check again.` and dims the findings.
+  **Check again** button (at the bottom right, below a separating line).
+  When the tape changes afterwards (an edit, tape information, eject,
+  another tape), the window says `The tape changed. Run the check again.`
+  at the bottom above the **Check again** button and dims the findings.
+- Esc closes the window; while it has the focus, the global keyboard
+  shortcuts of the emulator work. The window cannot be collapsed.
 
 ### Converting a block to another profile
 
@@ -959,14 +1069,19 @@ a ratio); other profiles show `Set by the profile`.
 
 - Settings of the previous profile that the new profile accepts (the
   pause after the block, the speed and others) are carried over. What
-  cannot be carried over is reported in the message line as a warning,
+  cannot be carried over is reported in the status line as a warning,
   for example `Settings of profile MZ800EMU-CMT not carried over: speed`,
   otherwise the message is `Block 3 converted to ROM-800-NOMINAL.`.
-- The same profile without another speed changes nothing (`Nothing to
-  change.`).
+- The buttons are **Cancel** and, on the right, the main button
+  **Convert** (also Enter; Esc is **Cancel**). A line above the buttons
+  gives, dimmed, the reason why **Convert** is disabled: `Select a
+  profile.`, or `Nothing to change.` for the same profile without another
+  speed. When the tape changes while the dialog is open, the line says in
+  orange `The tape changed. Close this dialog and open it again.`.
 - A block of another profile than MZ800EMU-CMT plays at the speed set by
   the conversion; **Set speed** is not available for it and **Signal
-  speed** does not apply to it (the dialog reminds you). Only another
+  speed** does not apply to it (a note below the **Speed** row of the
+  dialog reminds you). Only another
   conversion changes its speed; converted back to MZ800EMU-CMT with
   `Profile default` it follows **Signal speed** and **Set speed** works
   again.
@@ -993,7 +1108,7 @@ The **Loading** switch in the Virtual CMT window:
   used and below the block name there is `Next LOAD takes this block` or
   `This block cannot be loaded directly`. **Record** works as in the other
   modes: while recording, the program's motor commands start and stop the
-  recording and the display shows the recording (Recording, Waiting for
+  recording and the window shows the recording (Recording, Waiting for
   motor, the recording time); **Play** starts a recording waiting for the
   motor; this holds for a save through the ROM routines too (Direct
   Save applies only without Record). Rewind, Previous
@@ -1003,8 +1118,8 @@ The **Loading** switch in the Virtual CMT window:
   switches to Direct mode in one step (only with the tape stopped and for
   a block with an MZF program).
 - With a ROM that cannot load directly (the Willy ROMs on the MZ-800, the
-  MZ-NEWMON monitor on the MZ-1500, a user-defined ROM with `Disabled CMT
-  Hack Patch`) **Direct**, **Load directly** and **Use CMT Hack** are
+  MZ-NEWMON monitor on the MZ-1500, a user-defined ROM with `Disabled` in the
+  CMT hack patch row) **Direct**, **Load directly** and **Use CMT Hack** are
   disabled and their tooltip says `The selected ROM does not support
   direct loading.`
 - The mode cannot be changed while an input replay is recorded or played.
@@ -1104,14 +1219,19 @@ other blocks take it when they are opened. A change of the default speed
 does not mark the tape as unsaved.
 
 **Custom pulses...** opens the editor **Custom Tape Pulses** with the
-pulse lengths in microseconds in the order of the UniCMT CMTSPEED header:
-**Long pulse high (bit 1)**, **Long pulse low (bit 1)**, **Short pulse
-high (bit 0)** and **Short pulse low (bit 0)**. The **Presets** buttons
-(UniCMT 1x, UniCMT 2x, UniCMT 3x) fill in the lengths, **Revert** restores
-the lengths from when the editor opened. The line **Equivalent speed**
-shows the matching ratio and the speed in Bd. Each length must be greater
-than 0 and at most 65535 µs; otherwise **OK** is disabled. The speed
-changes only after **OK**.
+pulse lengths in microseconds in the order of the UniCMT CMTSPEED header;
+the labels are on the left of the fields: **Long pulse high (bit 1)**,
+**Long pulse low (bit 1)**, **Short pulse high (bit 0)** and **Short pulse
+low (bit 0)**. The row **Presets** has buttons (UniCMT 1x, UniCMT 2x,
+UniCMT 3x) that fill in the lengths and **Revert**, which restores the
+lengths from when the editor opened. The line **Equivalent speed** at the
+bottom of the editor shows the matching ratio and the speed in Bd. Each length
+must be greater than 0 and at most 65535 µs; otherwise the line says so
+in red and **OK** is disabled. The buttons are **Cancel** and, on the
+right, **OK**; the speed changes only after **OK** or Enter (also Enter
+while typing a length). Esc while typing a length returns the value of
+the field and leaves the field; Esc outside a field closes the editor as
+**Cancel**.
 
 ### Block speed
 
@@ -1146,8 +1266,9 @@ the switch for an opened WAV file.
 
 ### Echo
 
-With the **Echo** checkbox of the Virtual CMT window (at the right end
-of its menu bar) or the item **HW & Devices > CMT > CMT Options > Echo** on (off
+With the **Echo** toggle button of the Virtual CMT window (in the row of
+transport buttons next to **Blocks**; when on it has the selection
+background and a blue line at its bottom edge) or the item **HW & Devices > CMT > CMT Options > Echo** on (off
 by default) the signal of the tape is heard from the speaker while the tape
 is playing (Tape and Boost mode) and while it is recording. A direct
 load and a direct save (Direct mode) have no signal, so they are silent.
@@ -1240,7 +1361,8 @@ is stored in the replay; when it does not fit the limit of the replay, the
 recording does not start and asks you to save the tape. The questions
 before losing changes (see Questions before losing changes) stay, only
 **Save tape** is not offered, because the tape cannot be saved then
-(**Discard changes** or **Cancel**).
+(**Cancel** or **Discard changes**); the question says so above the
+buttons (`The tape cannot be saved while input recording is active.`).
 
 While an input replay is **played**, the tape belongs to the playback
 (your tape returns after it) and the Virtual CMT window is locked (`Not
@@ -1264,19 +1386,34 @@ replay.
 | `[CMT] autorewind` | 1 = the tape rewinds to its first block after it has played to its end | 0 |
 | `[CMT] rec_autostop_s` | automatic stop of a recording after that many seconds of silence (0 to 600, 0 = off) | 0 |
 | `[CMT] run_mzf_device` | Device for Direct MZF Start: the device code in register BC of a program started directly (`cmt`, `fd`, `qd`, `rd`, `sram` or a number 0 to 65535 written as in the dialog, see Starting an MZF file directly; an invalid value is reported and `cmt` is used) | `cmt` |
+| `[CMT] dir_order` | Directory Order: order of the files the command line option `--cmt <directory>` takes from a directory - `name` (by name, numbers as numbers: `game2` before `game10`; with `--cmt-recursive` the files of a directory first, then its subdirectories by name) or `time` (by modification time, oldest first, all files together) | `name` |
 | `[CMTHACK] enable` | Use CMT Hack (Direct mode) | 1 |
 | `[CMTHACK] fix_fname_terminator` | Fix FNAME Terminator | 1 |
 | `[CMTHACK] direct_save` | Direct Save: with the CMT hack and without Record a save through the ROM routines is stored straight onto the tape | 1 |
 | `[VIRTUAL_CMT_UI] layout` | window layout: 0 = Compact, 1 = Full | 0 |
-| `[VIRTUAL_CMT_UI] compact_w`, `compact_h`, `full_w`, `full_h` | window size of each layout in pixels, 0 = default size | 0 |
+| `[VIRTUAL_CMT_UI] compact_lw`, `compact_lh`, `full_lw`, `full_lh` | window size of each layout in pixels at the UI scale 100 % (it grows with the UI scale), 0 = default size; the former keys `compact_w`, `compact_h`, `full_w`, `full_h` (pixels at the scale of that time) are converted once with the current UI scale and then stored as 0 | 0 |
 | `[VIRTUAL_CMT_UI] props_open` | properties: 0 = collapsed, 1 = expanded | 0 |
 | `[VIRTUAL_CMT_UI] auto_analyze` | Find files while playing: 1 = a raw recording that plays is analysed in the background | 1 |
 
 ## Command line
 
-The options `--cmt`, `--cmt-play`, `--cmt-play-pause`, `--cmt-boot`,
-`--run-mzf` and `--run-mzf-device` are described in the
-[README](../README.md#command-line-options).
+The options `--cmt`, `--cmt-recursive`, `--cmt-order`, `--cmt-play`,
+`--cmt-play-pause`, `--cmt-boot`, `--run-mzf` and `--run-mzf-device` are
+described in the [README](../README.md#command-line-options).
+
+`--cmt` can be given several times and can name a directory. One file is
+opened as a tape as before. More files (also from a directory) make a new
+tape from all of them in the order given, like **Open...** with several
+files: the tape has no file until you save it. A directory adds its
+`.mzf`, `.m12` and `.mzt` files (not tapes and recordings such as `.tmz`
+or `.wav`; files you name yourself can be in any format the import
+accepts); `--cmt-recursive` also takes the subdirectories (a directory
+link is skipped). The order of the files from a directory is set by
+**HW & Devices > CMT > CMT Options > Directory Order** (`By Name` or `By
+Time`, the key `[CMT] dir_order`); `--cmt-order name|time` overrides it
+for one start and keeps the setting. When a file cannot be imported, the
+emulator reports it (`The remaining files were not imported.`) and runs
+with the files before it.
 
 ## Limits
 

@@ -82,3 +82,5 @@ emu_set_cpu_flags(iff1=0, expected={"iff1": 1})
   replays exactly.
 - **GUI.** The MCP Activity window shows a refused write as a row with
   "rejected: state changed since it was read"; no notification pops up.
+  The Pause button of that window freezes only the display: the action
+  is still recorded and still written to the `action_log_path` file.

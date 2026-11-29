@@ -10,12 +10,14 @@
  * LAYOUT
  * ======
  *
- *  ┌─── Focus To... ───────────────────┐
- *  │                                   │
- *  │  Address:  [0012] [▼]            │
- *  │                                   │
- *  │           [Cancel]    [Apply]     │
+ *  ┌─── Focus To ──────────────────────┐
+ *  │  Address (hex)   [0012][▼]        │
+ *  │  ──────────────────────────────── │
+ *  │               [Cancel]  [Apply]   │
  *  └───────────────────────────────────┘
+ *
+ * Formulář ui_form (popisek vlevo, pole vpravo) a patička
+ * ui_dialog_footer_* (Cancel, hlavní Apply vpravo).
  *
  * CHOVÁNÍ
  * =======
@@ -54,6 +56,14 @@
 #include "libs/imgui/imgui.h"
 #include "i18n.h"
 #include "debugger/debugger.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+
+#include <math.h>
 
 #include "dbg_focus_to.h"
 #include "dbg_disassembled.h"
@@ -149,7 +159,8 @@ void dbg_focus_to_open(DisassembledView *target)
      * aby se dialog objevil u kurzoru, ne na zapamatované pozici z
      * předchozího otevření. */
     s_open_mouse_pos = ImGui::GetMousePos();
-    s_have_open_mouse_pos = true;
+    /* bez platné polohy myši (kurzor mimo okna aplikace) modál ImGui postaví na střed */
+    s_have_open_mouse_pos = ImGui::IsMousePosValid(&s_open_mouse_pos);
 
     /* Předvyplníme poslední použitou hodnotu, nebo 0000 pokud historie prázdná */
     if (s_has_last_value)
@@ -181,7 +192,7 @@ void dbg_focus_to_render(void)
 {
     if (s_should_open)
     {
-        ImGui::OpenPopup(_L("Focus To...##dbg_focus"));
+        ImGui::OpenPopup("###dbg_focus_to");
         s_should_open = false;
     };
 
@@ -193,85 +204,98 @@ void dbg_focus_to_render(void)
         s_have_open_mouse_pos = false;
     };
 
-    if (!ImGui::BeginPopupModal(_L("Focus To...##dbg_focus"), NULL,
-                                 ImGuiWindowFlags_AlwaysAutoResize |
-                                 ImGuiWindowFlags_NoSavedSettings))
-        return;
-
-    /* ESC → zavřít jen tento popup (ne rodičovské okno debuggeru) */
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    char title[128];
+    snprintf(title, sizeof(title), "%s###dbg_focus_to", _("Focus To"));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui_px(UI_WINDOW_PAD), ui_px(UI_WINDOW_PAD)));
+    if (!ImGui::BeginPopupModal(title, NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
     {
-        s_target = NULL;
-        ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
+        ImGui::PopStyleVar();
         return;
     };
+    ui_layout_push();
 
-    /* Popisek */
-    ImGui::Text("%s", _("Address:"));
-    ImGui::SameLine();
+    /* Esc zavře jen tento modál (ne okno pod ním: klávesa se zamkne) */
+    bool close = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
 
-    /* Šířka textového vstupu — 4 hex znaky + drobný padding */
-    float char_w = ImGui::CalcTextSize("0").x;
-    float input_w = char_w * 6.0f;
-
-    /* Textový vstup — hex filtrace, max 4 znaky, AutoSelectAll */
-    ImGuiInputTextFlags input_flags =
-        ImGuiInputTextFlags_CharsHexadecimal |
-        ImGuiInputTextFlags_CharsUppercase |
-        ImGuiInputTextFlags_EnterReturnsTrue |
-        ImGuiInputTextFlags_AutoSelectAll;
-
-    /* Při prvním zobrazení nastavíme focus na InputText */
-    if (s_focus_input)
+    /* Řádek formuláře: pole 4 hex číslic (popisek říká hex, bez předpony)
+     * a vedle roletka historie; šířka pole pro 4 číslice + okraje */
+    const char *labels[1] = { _("Address (hex)") };
+    const float input_w = ceilf(ImGui::CalcTextSize("0").x * 4.0f + 2.0f * ui_px(UI_CONTROL_PAD_X));
+    const float combo_w = ui_px(UI_CONTROL_H);
+    /* modál s automatickou velikostí: šířku obsahu (popisek bez zalomení + pole a roletka) dá rozpěrka */
+    ImGui::Dummy(ImVec2(ui_px(ui_form_fit_window_width(0.0f, labels, 1, input_w + combo_w) - 2.0f * UI_WINDOW_PAD), 0.0f));
+    ui_form_set_next_control_need(input_w + combo_w);
+    bool enter_pressed = false;
+    if (!close && ui_form_begin("dbg_focus_to_form", labels, 1))
     {
-        ImGui::SetKeyboardFocusHere();
-        s_focus_input = false;
-    };
+        ui_form_row(labels[0]);
 
-    ImGui::SetNextItemWidth(input_w);
-    bool enter_pressed = ImGui::InputText("##focus_addr", s_addr_buf,
-                                           sizeof(s_addr_buf), input_flags);
+        /* Textový vstup - hex filtrace, max 4 znaky, AutoSelectAll */
+        ImGuiInputTextFlags input_flags =
+            ImGuiInputTextFlags_CharsHexadecimal |
+            ImGuiInputTextFlags_CharsUppercase |
+            ImGuiInputTextFlags_EnterReturnsTrue |
+            ImGuiInputTextFlags_AutoSelectAll;
 
-    /*
-     * Roletka s historií — malý dropdown tlačítko vedle textového vstupu.
-     * ImGuiComboFlags_NoPreview zobrazí jen šipku ▼ bez textového náhledu.
-     * Při výběru položky se hodnota vyplní do InputText.
-     */
-    if (s_history_count > 0)
-    {
-        ImGui::SameLine(0, 0);
-        ImGui::SetNextItemWidth(ImGui::GetFrameHeight()); /* šířka = výška (čtvercové tlačítko) */
-        if (ImGui::BeginCombo("##focus_history", NULL, ImGuiComboFlags_NoPreview))
+        /* Při prvním zobrazení nastavíme focus na InputText */
+        if (s_focus_input)
         {
-            for (int i = 0; i < s_history_count; i++)
-            {
-                char label[5];
-                snprintf(label, sizeof(label), "%04X", s_history[i]);
-                if (ImGui::Selectable(label, false))
-                {
-                    /* Vybraná hodnota z historie → vyplníme do InputText */
-                    snprintf(s_addr_buf, sizeof(s_addr_buf), "%04X", s_history[i]);
-                };
-            };
-            ImGui::EndCombo();
+            ImGui::SetKeyboardFocusHere();
+            s_focus_input = false;
         };
+
+        ImGui::SetNextItemWidth(input_w);
+        {
+            UiMonoFontScope mono;
+            enter_pressed = ImGui::InputText("##focus_addr", s_addr_buf, sizeof(s_addr_buf), input_flags);
+        }
+        ui_test_mark("dbg.focusto_field");
+
+        /*
+         * Roletka s historií vedle pole: bez náhledu (jen šipka), výběr
+         * položky vyplní pole.
+         */
+        if (s_history_count > 0)
+        {
+            ImGui::SameLine(0, 0);
+            ImGui::SetNextItemWidth(combo_w);
+            if (ImGui::BeginCombo("##focus_history", NULL, ImGuiComboFlags_NoPreview))
+            {
+                for (int i = 0; i < s_history_count; i++)
+                {
+                    char label[5];
+                    snprintf(label, sizeof(label), "%04X", s_history[i]);
+                    if (ImGui::Selectable(label, false))
+                    {
+                        snprintf(s_addr_buf, sizeof(s_addr_buf), "%04X", s_history[i]);
+                    };
+                };
+                ImGui::EndCombo();
+            };
+            ui_tooltip(_("Recently used addresses"));
+        };
+        ui_form_end();
     };
 
-    ImGui::Separator();
+    /* Patička: Cancel, Apply (hlavní, Enter v poli dělá totéž) */
+    const char *cancel_lbl = _L("Cancel##dbg_focus_to");
+    const char *apply_lbl = _L("Apply##dbg_focus_to");
+    const char *buttons[2] = { cancel_lbl, apply_lbl };
+    ui_dialog_footer_begin(NULL, buttons, 2);
+    if (ui_dialog_footer_button(cancel_lbl, UI_BUTTON_DEFAULT))
+        close = true;
+    ui_test_mark("dbg.focusto_cancel");
+    const bool apply = ui_dialog_footer_button(apply_lbl, UI_BUTTON_PRIMARY);
+    ui_test_mark("dbg.focusto_apply");
+    ui_dialog_footer_end();
 
-    /* Tlačítka Cancel a Apply */
-    if (ImGui::Button(_L("Cancel")))
+    if (close)
     {
         s_target = NULL;
+        ui_modal_consume_keys();
         ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
-        return;
-    };
-
-    ImGui::SameLine();
-
-    if (ImGui::Button(_L("Apply")) || enter_pressed)
+    }
+    else if (apply || enter_pressed)
     {
         /*
          * Parsování adresy — debuger_hextext_to_uint32 převede hex text na číslo.
@@ -299,10 +323,14 @@ void dbg_focus_to_render(void)
         };
 
         s_target = NULL;
+        /* Enter v poli nesmí v tomto snímku potvrdit nic pod modálem */
+        ui_modal_consume_keys();
         ImGui::CloseCurrentPopup();
     };
 
+    ui_layout_pop();
     ImGui::EndPopup();
+    ImGui::PopStyleVar();
 }
 
 #endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */

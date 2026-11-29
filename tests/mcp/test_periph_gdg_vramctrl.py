@@ -65,7 +65,7 @@ def _run(exe, work):
                          "expr": None, "action": None, "edge_triggered": False}],
         "groups": []}), encoding="utf-8")
     port = emu_test_proc.free_tcp_port()
-    args = [str(exe), "--headless", "--no-save-ini", "--no-first-run-windows",
+    args = [str(exe), "--headless", "--no-save-ini", "--no-version-check",
             f"--cfg-dir={work}", f"--work-dir={work}", f"--config={ini}",
             f"--mcp-tcp-port={port}", "--mode-switch=800", "--run-mzf", str(mzf)]
     emu = TcpEmu(args, work, port)

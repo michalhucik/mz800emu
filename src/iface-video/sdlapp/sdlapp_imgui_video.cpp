@@ -22,6 +22,8 @@
 #include "ui-imgui/audiocap/audio_capture_ui.h"
 #include "ui-imgui/cmt/imgui_cmt.h"
 #include "ui-imgui/cmt/cmt_window.h"
+#include "ui-imgui/plotter/plotter_window.h"
+#include "ui-imgui/debugger/psg_audio_scope_window.h"
 #include "ui-imgui/cmt/cmt_analyze_dialog.h"
 #if MZARCH == 700
 #include "ui-imgui/mz700/devices/kp80/kp80_window.h"
@@ -30,7 +32,10 @@
 #include "ui-imgui/debugger/eventview/event_viewer_window.h"
 #include "ui-imgui/debugger/profiler/profiler_window.h"
 #include "ui-imgui/debugger/membrowser/membrowser_window.h"
+#include "ui-imgui/uikit/ui_scale_cfg.h"
 #endif
+/* žádost o fokus hlavního okna (main_window_focus_request()) */
+#include "ui-imgui/main_window_focus.h"
 
 // #include "imgui_impl_sdl3.h"
 // #include "imgui_impl_sdlrenderer3.h"
@@ -103,6 +108,16 @@ static void sdlapp_win32_force_foreground(SDL_Window *sdl_window)
 }
 #endif
 
+/**
+ * @brief Obsah snímku ImGui hlavního okna: odložené zvednutí okna po startu, textura obrazu, UI, Custom FPS.
+ *
+ * Třetí snímek po vytvoření okna (raise_pending_frames) okno systému zvedne
+ * a zapíše žádost o fokus hlavního okna (main_window_focus_request()), kterou
+ * imgui_main_window() vyřídí v témže snímku před Begin hlavního okna.
+ *
+ * @param win Hlavní okno sdlapp. @param user_data Nepoužité.
+ * @pre Vlákno UI, uvnitř snímku ImGui (volá myimgui_render_cb() mezi NewFrame() a Render()).
+ */
 static void video_sdlapp_imgui_render_cb(SdlAppWindow *win, gpointer user_data)
 {
     (void)user_data;
@@ -111,7 +126,8 @@ static void video_sdlapp_imgui_render_cb(SdlAppWindow *win, gpointer user_data)
     // SDL_Renderer *renderer = win->sdl_renderer;
     SDL_Surface *surface = g_sdlapp_myimgui_video->surface;
 
-    /* Odložený raise okna po startu hlavní smyčky */
+    /* Odložený raise okna po startu hlavní smyčky; fokus ImGui přesune hlavní
+     * okno v tomto snímku před svým Begin (main_window_focus_request_apply()) */
     if (g_sdlapp_myimgui_video->raise_pending_frames > 0)
     {
         g_sdlapp_myimgui_video->raise_pending_frames--;
@@ -121,7 +137,7 @@ static void video_sdlapp_imgui_render_cb(SdlAppWindow *win, gpointer user_data)
 #ifdef WINDOWS
             sdlapp_win32_force_foreground(win->sdl_window);
 #endif
-            ImGui::SetWindowFocus("##MainEmulatorWindow");
+            main_window_focus_request();
         }
     }
 
@@ -228,6 +244,15 @@ static gboolean sdlapp_myimgui_video_init(void)
     imgui_audio_capture_window_cfg_init();
     /* Rozvržení a velikosti nového okna Virtual CMT ([VIRTUAL_CMT_UI]). */
     imgui_cmt_window_cfg_init();
+    /* Zoom a Show carriage okna plotteru MZ-1P16 ([PLOTTER_UI]); v sestavě
+     * bez plotteru (MZ-700) funkce nic nedělá. */
+    imgui_plotter_window_cfg_init();
+    /* Tempo MIDI exportu a rozsah piano rollu okna PSG Audio Scope
+     * ([PSG_SCOPE_UI]); v sestavě bez PSG (MZ-700) funkce nic nedělá. */
+    imgui_psg_audio_scope_window_cfg_init();
+    /* Ruční měřítko UI ([UI] ui_scale_percent); do ImGui se přenese při
+     * inicializaci UI, případně na začátku nejbližšího snímku. */
+    ui_scale_cfg_register(g_cfgmain);
 #if MZARCH == 700
     /* Persistence okna druhého monitoru karty K&P 80 ([KP80_UI]); položku
      * menu a okno registruje mz700_devices_ui_register() (myimgui_init_cb). */
@@ -361,13 +386,6 @@ static gboolean sdlapp_myimgui_video_init(void)
     if (sdlapp_option_present("--cmt"))
         gui->showVirtualCmtWindow = true;
 
-    // Pri prvnim spusteni zobrazime okno s informacemi o programu.
-    // CLI flag --no-first-run-windows toto chování potlačí (= headless
-    // nebo scripted launch).
-    if (!g_cfgmain_ini_file_exists
-        && !sdlapp_option_present("--no-first-run-windows"))
-        gui->showAboutWindow = true;
-
 #if 0 // SDL_RENDERER_SDL
     myimgui_set_bg_clean(gui, false);
 #endif
@@ -414,7 +432,16 @@ static gboolean sdlapp_myimgui_video_init(void)
  * (cmt_analyze_dialog_shutdown(): na běžící pracovní vlákno analýzy čeká
  * nejvýš 2 s a připojí ho, jinak ho odpojí - doběhne nad vlastní kopií
  * pulzů a uvolní ji, na UI nesahá), pak uvolní timer titulku, surface,
- * stub g_gui (headless) a obrázky ImGui.
+ * g_gui a obrázky ImGui.
+ *
+ * g_gui uvolní, je-li to headless stub, nebo MyImGui už zničeného hlavního
+ * okna (odpojená, g_gui->win == NULL, viz myimgui_destroy_cb()); MyImGui
+ * hlavního okna, které ještě existuje, nechá na myimgui_destroy_cb() při
+ * sdlapp_destroy(). V obou případech je po návratu g_gui == NULL.
+ *
+ * @pre Hlavní vlákno; vlákno emulátoru už skončilo (iface_exit() v main()
+ *      po g_thread_join()), takže g_gui už nikdo jiný nepoužívá.
+ * @post g_gui == NULL, g_sdlapp_myimgui_video == NULL.
  */
 static void sdlapp_myimgui_video_exit(void)
 {
@@ -440,10 +467,16 @@ static void sdlapp_myimgui_video_exit(void)
         g_free(g_sdlapp_myimgui_video);
         g_sdlapp_myimgui_video = NULL;
     };
-    if (headless && g_gui)
+    if (g_gui && (headless || g_gui->win == NULL))
     {
-        /* Stub g_gui byl alokovaný v init headless větvi - free, ne destroy
-         * (žádný ImGui kontext k destroynutí). */
+        /* Headless: stub g_gui z init headless větve - free, ne destroy
+         * (žádný ImGui kontext k destroynutí). GUI s už zničeným hlavním
+         * oknem: myimgui_destroy_cb() MyImGui jen odpojila (win == NULL),
+         * protože ji vlákno emulátoru mohlo ještě používat; to už skončilo
+         * (iface_exit() běží po g_thread_join()). Hlavní okno, které ještě
+         * existuje (ukončení jinak než zavřením okna), zničí až
+         * sdlapp_destroy(): g_gui je pak NULL a MyImGui uvolní
+         * myimgui_destroy_cb(). */
         g_free(g_gui);
     };
     g_gui = NULL;
@@ -568,6 +601,22 @@ void iface_sdl3_video_window_resize_event_handler(SdlAppWindow *win, SDL_Event *
  *
  *******************************************************************************/
 
+/**
+ * @brief Zvedne hlavní okno systému a zapíše žádost o fokus ImGui hlavního okna emulátoru.
+ *
+ * Fokus ImGui (okno ##MainEmulatorWindow) nepřesouvá hned: volá se z obsluhy
+ * zprávy SDL mimo snímek ImGui a ImGui::SetWindowFocus() tady by hlavnímu
+ * oknu nechalo výchozí prvek navigace okna nástroje, které se v minulém
+ * snímku otevřelo s fokusem (S41, S46). Žádost (main_window_focus_request())
+ * vyřídí hlavní okno v nejbližším snímku před svým Begin
+ * (main_window_focus_request_apply()).
+ *
+ * @param win Hlavní okno sdlapp.
+ * @pre Vlákno UI.
+ * @post Okno systému zvednuté (SDL_RaiseWindow()) a žádost o fokus čeká;
+ *       při chybě SDL_RaiseWindow() chybu vypíše a fokus ImGui nežádá (jako
+ *       dřív). Bez okna SDL nedělá nic.
+ */
 static void sdlapp_set_main_window_focus(SdlAppWindow *win)
 {
     SDL_Window *sdl_window = win->sdl_window;
@@ -578,15 +627,30 @@ static void sdlapp_set_main_window_focus(SdlAppWindow *win)
         SDLAPP_ERROR("Could not raise window: %s", SDL_GetError());
         return;
     };
-    ImGui::SetWindowFocus("##MainEmulatorWindow");
+    main_window_focus_request();
 }
 
+/**
+ * @brief Obsluha zprávy SDLAPP_WINDOW_EVENT_WINDOW_CALLBACK_REQUEST se žádostí o fokus hlavního okna.
+ * @param win Hlavní okno sdlapp. @param event Událost (nepoužitá).
+ * @pre Vlákno UI (hlavní smyčka sdlapp), mimo snímek ImGui.
+ */
 static void sdlapp_imgui_video_set_main_window_focus_cb(SdlAppWindow *win, SDL_Event *event)
 {
     (void)event;
     sdlapp_set_main_window_focus(win);
 }
 
+/**
+ * @brief Žádost jádra o fokus hlavního okna (callback set_window_focus, iface_video.h).
+ *
+ * Volá ji vlákno emulátoru po startu a po rozběhnutí z debuggeru; jen pošle
+ * zprávu hlavnímu oknu, vyřídí ji vlákno UI
+ * (sdlapp_imgui_video_set_main_window_focus_cb()). Bez hlavního okna nedělá
+ * nic.
+ *
+ * @pre Volá ji vlákno emulátoru (emulator.c).
+ */
 static void sdlapp_imgui_video_set_main_window_focus_request(void)
 {
     SDL_Window *sdl_window = getSDL_Window_by_name("main_window");

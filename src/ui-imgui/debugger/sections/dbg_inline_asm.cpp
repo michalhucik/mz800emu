@@ -6,21 +6,25 @@
  * Modální popup dialog uvnitř debugger okna pro editaci Z80 instrukcí.
  * Umožňuje zadat adresu a instrukci, zkompilovat ji a zapsat do paměti.
  *
- * LAYOUT (dle starého screenshotu)
- * ================================
+ * LAYOUT (formulář ui_form, patička ui_dialog_footer_*)
+ * =====================================================
  *
- *  ┌─── inLine Assembler ──────────────── X ─┐
- *  │  Addr:        Enter Z80 Instruction      │
- *  │               to Assemble:               │
- *  │  [0012]       [________________________] │
+ *  ┌─── Inline Assembler ──────────────── X ─┐
+ *  │  Address (hex)   [0012]                  │
+ *  │  Instruction     [______________________]│
+ *  │                  nápověda                │
  *  │  ─────────────────────────────────────── │
- *  │  [Help]                 [Cancel] [Apply] │
+ *  │           [Help]  [Cancel]  [Apply]      │
  *  └─────────────────────────────────────────┘
  *
- * HELP OKNO
- * =========
- * Modální popup vnořený uvnitř IASM dialogu. Zavírá se křížkem v titulku
- * okna (ESC ho nezavře).
+ * Esc zavře dialog (ne okno pod ním). Enter v poli adresy přesune fokus do
+ * pole instrukce, Enter v poli instrukce = Apply.
+ *
+ * NÁPOVĚDA
+ * ========
+ * Modální popup vnořený v dialogu. Texty jsou přeložené (zápisy čísel,
+ * značky operandů a seznam instrukcí ne); zavírá ji Esc, tlačítko Close
+ * i křížek (rozhodnutí 7 dávky 12), dialog pod ní zůstane otevřený.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -40,6 +44,7 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include "mzarch/mzarch_config.h"
 
@@ -54,7 +59,12 @@
 #include "dbg_inline_asm.h"
 #include "../debugger_state.h"
 #include "../dbgapi_helpers.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
@@ -70,6 +80,7 @@ static struct {
     char addr_buf[5];          /* "0012" + '\0' */
     char instr_buf[IASM_MNEMONICS_MAXLEN + 1]; /* Textové pole instrukce */
     bool select_all_instr;     /* One-shot: AutoSelectAll na instrukčním poli */
+    char error[160];           /* Hláška o nezapsané instrukci v patičce; "" = žádná (S9 Z2) */
 } s_iasm;
 
 /* Zpožděný přesun focusu z addr do instrukce (Enter v addr) */
@@ -241,14 +252,27 @@ static int iasm_preprocess_symbols(const char *src, char *out_buf, size_t out_si
 }
 
 
-/*
- * apply_instruction — kompilace a zápis instrukce do paměti.
- * Vrací true při úspěchu (advance), false při chybě (dialog zůstane).
+/**
+ * @brief Přeloží instrukci z pole a zapíše ji do paměti; po úspěchu posune adresu za ni.
  *
  * Před vlastní kompilací proběhne pre-pass přes sym_db: každý identifikátor
  * který odpovídá symbolu se nahradí jeho 16-bit hex hodnotou (#XXXX).
  * Tím IASM library vidí už standardní hex literál a zbytek parseru
  * (registry, oddělovače, instrukční šablony) zůstává beze změny.
+ *
+ * Zápis se ověří zpětným čtením (jako výplň a zápis bajtu v Memory Browseru,
+ * S6 Z3): ROM a nepřipojené adresy bajty zahodí, jádro přesto hlásí úspěch.
+ * Bajt, který se nezměnil, ačkoli měl, se počítá jako nezapsaný; dřív dialog
+ * posunul adresu jako po úspěchu a nic neohlásil (S9 Z2). Nezapsaný bajt
+ * nebo selhání příkazu: hláška v patičce dialogu (s_iasm.error), adresa
+ * i instrukce v poli zůstanou a fokus se vrátí do pole instrukce (Enter
+ * pole opustil). Selže-li čtení před zápisem, zápis se neověří
+ * (chování před ověřováním).
+ *
+ * @return true = instrukce zapsaná, adresa posunutá; false = chyba překladu
+ *         (hlásí ji debugger_iasm_assemble_line() oknem chyby) nebo zápis
+ *         nedopadl (hláška v patičce), dialog zůstane beze změny.
+ * @post Při úspěchu je s_iasm.error prázdná a pole instrukce prázdné.
  */
 static bool apply_instruction(void)
 {
@@ -270,16 +294,60 @@ static bool apply_instruction(void)
 
     if (num_bytes == 0)
         return false;
+    if (num_bytes > IASM_MAX_INS_BYTES)
+        num_bytes = IASM_MAX_INS_BYTES;
+
+    /* Obsah před zápisem pro ověření; když čtení selže, zápis se neověří. */
+    uint8_t before[IASM_MAX_INS_BYTES];
+    const bool verify = dbg_ui_mem_read(addr, before, (uint16_t)num_bytes);
 
     /* Bloková zápis přes dbgapi CMD_MEM_WRITE - dispatcher přepošle
      * na debugger_memory_write_byte() v EMU vlákně, takže banking +
      * CDL flag jsou zachované. Auto refresh on edit + VRAM touch
      * detekce probíhá uvnitř debugger_memory_write_byte(). */
-    dbg_ui_mem_write((uint16_t)addr, compiled.byte, (uint16_t)num_bytes);
+    if (!dbg_ui_mem_write((uint16_t)addr, compiled.byte, (uint16_t)num_bytes))
+    {
+        snprintf(s_iasm.error, sizeof(s_iasm.error), _("Write failed at 0x%04X, the instruction was not written"), (unsigned)addr);
+        s_iasm.just_opened = true; /* Enter pole opustil: fokus zpět do pole instrukce */
+        return false;
+    };
 
     dbg_refresh_request();
 
+    /* Zpětné čtení: bajt, který se nezměnil, ačkoli měl, paměť nepřijala. */
+    uint8_t after[IASM_MAX_INS_BYTES];
+    if (verify && dbg_ui_mem_read(addr, after, (uint16_t)num_bytes))
+    {
+        unsigned rejected = 0;
+        uint16_t first_rejected = addr;
+        bool changed = false;
+        for (unsigned i = 0; i < num_bytes; i++)
+        {
+            if (after[i] != before[i])
+                changed = true;
+            if (after[i] == before[i] && before[i] != compiled.byte[i])
+            {
+                if (rejected == 0) first_rejected = (uint16_t)(addr + i);
+                rejected++;
+            };
+        };
+        if (rejected > 0 && !changed)
+        {
+            snprintf(s_iasm.error, sizeof(s_iasm.error), _("0x%04X is read-only memory, nothing written"), (unsigned)first_rejected);
+            s_iasm.just_opened = true;
+            return false;
+        };
+        if (rejected > 0)
+        {
+            snprintf(s_iasm.error, sizeof(s_iasm.error), _("%u of %u bytes written, 0x%04X is read-only memory"),
+                     num_bytes - rejected, num_bytes, (unsigned)first_rejected);
+            s_iasm.just_opened = true;
+            return false;
+        };
+    };
+
     /* Advance */
+    s_iasm.error[0] = '\0';
     update_addr_buf((uint16_t)(addr + num_bytes));
     s_iasm.instr_buf[0] = '\0';
     s_iasm.just_opened = true;
@@ -289,30 +357,56 @@ static bool apply_instruction(void)
 }
 
 
+/**
+ * @brief Dvousloupcová tabulka nápovědy: značka (neproporcionálně) a přeložený popis.
+ * @param id    ID tabulky.
+ * @param keys  Značky (zápis čísla nebo operandu, nepřekládá se).
+ * @param texts Přeložené popisy.
+ * @param n     Počet řádků.
+ */
+static void help_key_table(const char *id, const char *const *keys, const char *const *texts, int n)
+{
+    if (!ImGui::BeginTable(id, 2, ImGuiTableFlags_SizingFixedFit))
+        return;
+    ImGui::TableSetupColumn("##key", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn("##text", ImGuiTableColumnFlags_WidthStretch);
+    for (int i = 0; i < n; i++)
+    {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        {
+            UiMonoFontScope mono;
+            ImGui::TextUnformatted(keys[i]);
+        }
+        ImGui::TableNextColumn();
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(texts[i]);
+        ImGui::PopTextWrapPos();
+    };
+    ImGui::EndTable();
+}
+
+
 /*
- * render_help_modal — modální help popup vnořený uvnitř IASM dialogu.
+ * render_help_modal - modální nápověda vnořená v dialogu Inline Assembler.
  *
- * ESC NEZAVÍRÁ toto okno — zavření je možné pouze křížkem v titulku.
- * Implementace: pokud se popup zavře přes ESC, okamžitě ho znovu otevřeme.
- * Křížek nastaví s_help_should_stay = false, což re-open zablokuje.
+ * Zavírá ji Esc, tlačítko Close i křížek v titulku (dřív záměrně jen
+ * křížek; rozhodnutí 7 dávky 12). Esc zavře jen nápovědu: klávesa se zamkne
+ * (ui_modal_consume_keys()), takže dialog Inline Assembler pod ní zůstane
+ * otevřený. Texty jsou přeložené; zápisy čísel, značky operandů a seznam
+ * instrukcí se nepřekládají.
  */
 static void render_help_modal(void)
 {
     /* Otevření (z Help tlačítka) */
     if (s_help_open)
     {
-        ImGui::OpenPopup("Z80 Inline Assembler Help");
+        ImGui::OpenPopup("###iasm_help");
         s_help_open = false;
         s_help_should_stay = true;
     };
 
-    /* Blokování zavření přes ESC — pokud se popup zavřel jinak než křížkem, znovu otevřít */
-    if (s_help_should_stay && !ImGui::IsPopupOpen("Z80 Inline Assembler Help"))
-    {
-        ImGui::OpenPopup("Z80 Inline Assembler Help");
-    };
-
-    ImGui::SetNextWindowSize(ImVec2(520, 560), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ui_px2(400, 480), ImGuiCond_FirstUseEver);
 
     /* Pozice dialogu při Appearing = u kurzoru. */
     if (s_iasm_help_have_open_mouse_pos)
@@ -321,69 +415,51 @@ static void render_help_modal(void)
         s_iasm_help_have_open_mouse_pos = false;
     };
 
-    if (!ImGui::BeginPopupModal("Z80 Inline Assembler Help", &s_help_should_stay,
-                                 ImGuiWindowFlags_NoSavedSettings))
+    char title[160];
+    snprintf(title, sizeof(title), "%s###iasm_help", _("Z80 Inline Assembler Help"));
+    if (!ImGui::BeginPopupModal(title, &s_help_should_stay, ImGuiWindowFlags_NoSavedSettings))
     {
         return;
     };
+    ui_layout_push();
 
-    /*
-     * Celý obsah v scrollovatelném child okně.
-     * Bez Close tlačítka — celý prostor pro obsah.
-     */
-    if (ImGui::BeginChild("##iasm_help_content", ImVec2(0, 0),
+    bool close = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+
+    /* Obsah v rolovací oblasti nad patičkou (linka, mezery a tlačítko) */
+    const float footer_h = ui_px(UI_GROUP_GAP) * 2.0f + ui_border_px() + ui_px(UI_CONTROL_H);
+    if (ImGui::BeginChild("##iasm_help_content", ImVec2(0.0f, -footer_h),
                            ImGuiChildFlags_None, ImGuiWindowFlags_None))
     {
-        /* === Line Assembler — formáty čísel === */
-        ImGui::SeparatorText("Line Assembler");
+        /* === Zápis čísel === */
+        ImGui::SeparatorText(_("Numbers"));
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(_("The line assembler accepts numbers in several bases; the base is given by a prefix:"));
+        ImGui::PopTextWrapPos();
+        {
+            static const char *const keys[3] = { "0x...", "#...", "%..." };
+            const char *texts[3] = { _("hexadecimal (0x0, 0x1234, 0xDEad)"), _("hexadecimal (#0, #12aB, #beeF)"),
+                                     /* xgettext:no-c-format */
+                                     _("binary (%0, %1010, %11111111)") };
+            help_key_table("##iasm_help_numbers", keys, texts, 3);
+        }
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(_("A number without a prefix is decimal; when a letter A to F follows right after it, "
+                                 "the number is read as hexadecimal."));
+        ImGui::PopTextWrapPos();
         ImGui::Spacing();
 
-        ImGui::TextWrapped(
-            "Line assembler accepts several ways to enter numeric values "
-            "in the different numerical bases designated by the prefix:"
-        );
-
-        ImGui::Spacing();
-        ImGui::Spacing();
-        ImGui::Indent(40.0f);
-        ImGui::Text("0x...  - hex values ( 0x0, 0x1234, 0xDEad )");
-        ImGui::Text("#...   - hex values ( #0, #12aB, #beeF )");
-        ImGui::Text("%%...   - bin values ( %%0, %%1010, %%11111111 )");
-        ImGui::Unindent(40.0f);
-        ImGui::Spacing();
-        ImGui::Spacing();
-
-        ImGui::TextWrapped(
-            "Variables without a prefix are automatically considered as a decimal "
-            "numbers, however if immediately after the number is followed "
-            "another character of 'A' to 'F', so variable is understood "
-            "as a hexadecimal number."
-        );
-
-        ImGui::Spacing();
-        ImGui::Spacing();
-        ImGui::Spacing();
-
-        /* === Supported Z80 instructions === */
-        ImGui::SeparatorText("Supported Z80 instructions");
-        ImGui::Spacing();
-
-        ImGui::TextWrapped(
-            "If any instruction requires some variables, so these are "
-            "labeled in the optocode by a special character:"
-        );
-
-        ImGui::Spacing();
-        ImGui::Spacing();
-        ImGui::Indent(40.0f);
-        ImGui::Text("# - variable is 8 bit value 0 ... 255");
-        ImGui::Text("@ - variable is 16 bit value 0 ... 65535");
-        ImGui::Text("$ - variable is 8 bit signed value -128 ... +127");
-        ImGui::Text("%% - variable is a 16 bit address, that the assembler");
-        ImGui::Text("    converts to relative from the current row");
-        ImGui::Unindent(40.0f);
-
-        ImGui::Spacing();
+        /* === Podporované instrukce === */
+        ImGui::SeparatorText(_("Supported Z80 instructions"));
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(_("Operands of an instruction are marked in the list by a special character:"));
+        ImGui::PopTextWrapPos();
+        {
+            static const char *const keys[4] = { "#", "@", "$", "%" };
+            const char *texts[4] = { _("8-bit value 0 ... 255"), _("16-bit value 0 ... 65535"),
+                                     _("8-bit signed value -128 ... +127"),
+                                     _("16-bit address; the assembler converts it to an offset relative to the current row") };
+            help_key_table("##iasm_help_operands", keys, texts, 4);
+        }
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
@@ -548,6 +624,8 @@ static void render_help_modal(void)
             "  XOR #", "  XOR (IX+$)", "  XOR (IY+$)",
         };
 
+        /* Seznam instrukcí neproporcionálním písmem; písmena oddílů akcentem (token, ne barva natvrdo) */
+        UiMonoFontScope mono;
         for (int i = 0; i < IM_ARRAYSIZE(instructions); i++)
         {
             const char *line = instructions[i];
@@ -562,7 +640,9 @@ static void render_help_modal(void)
             /* Písmeno sekce (A:, B:, ...) — zvýrazněné barvou */
             if (line[0] != ' ' && line[1] == ':')
             {
-                ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.3f, 1.0f), "%s", line);
+                ImGui::PushStyleColor(ImGuiCol_Text, ui_col(UI_COL_ACCENT));
+                ImGui::TextUnformatted(line);
+                ImGui::PopStyleColor();
             }
             else
             {
@@ -572,6 +652,22 @@ static void render_help_modal(void)
     };
     ImGui::EndChild();
 
+    /* Patička: Close (hlavní; Enter i Esc zavírají) */
+    const char *close_lbl = _L("Close##iasm_help");
+    const char *buttons[1] = { close_lbl };
+    ui_dialog_footer_begin(NULL, buttons, 1);
+    if (ui_dialog_footer_button(close_lbl, UI_BUTTON_PRIMARY))
+        close = true;
+    ui_test_mark("dbg.iasm_help_close");
+    ui_dialog_footer_end();
+
+    if (close)
+    {
+        s_help_should_stay = false;
+        ui_modal_consume_keys();
+        ImGui::CloseCurrentPopup();
+    };
+    ui_layout_pop();
     ImGui::EndPopup();
 }
 
@@ -580,12 +676,15 @@ void dbg_iasm_open(uint16_t addr, const char *mnemonic, char first_char, IasmOpe
 {
     s_iasm.open = true;
     s_iasm.just_opened = true;
+    s_iasm.error[0] = '\0';
     s_pending_focus_instr = false;
     update_addr_buf(addr);
 
-    /* Zachytíme pozici myši - dialog se zobrazí u kurzoru. */
+    /* Zachytíme pozici myši - dialog se zobrazí u kurzoru. Bez platné polohy
+     * myši (kurzor mimo okna aplikace) se poloha nenastaví a modál ImGui
+     * postaví na střed. */
     s_iasm_open_mouse_pos = ImGui::GetMousePos();
-    s_iasm_have_open_mouse_pos = true;
+    s_iasm_have_open_mouse_pos = ImGui::IsMousePosValid(&s_iasm_open_mouse_pos);
 
     switch (mode)
     {
@@ -611,80 +710,36 @@ void dbg_iasm_open(uint16_t addr, const char *mnemonic, char first_char, IasmOpe
 }
 
 
-void dbg_iasm_render(void)
+/**
+ * @brief Řádky formuláře dialogu Inline Assembler: adresa a instrukce s nápovědou.
+ *
+ * Enter v poli adresy přesune fokus do pole instrukce (až v příštím snímku,
+ * aby týž Enter nepotvrdil instrukci); Enter v poli instrukce ji přeloží
+ * a zapíše (apply_instruction()), adresa se posune za ni.
+ *
+ * @param labels         Popisky řádků (adresa, instrukce), přeložené.
+ * @param addr_w         Šířka pole adresy v px.
+ * @param instr_w        Šířka pole instrukce v px.
+ * @param do_focus_instr true = v tomto snímku dát fokus poli instrukce (po Enter v adrese).
+ * @pre Mezi ui_form_begin() a ui_form_end() dialogu Inline Assembler.
+ */
+static void iasm_form_rows(const char *const *labels, float addr_w, float instr_w, bool do_focus_instr)
 {
-    if (s_iasm.open)
-    {
-        ImGui::OpenPopup(_L("inLine Assembler##iasm"));
-        s_iasm.open = false;
-    };
-
-    /* Pozice dialogu při Appearing = u kurzoru zachycený v open(). */
-    if (s_iasm_have_open_mouse_pos)
-    {
-        ImGui::SetNextWindowPos(s_iasm_open_mouse_pos, ImGuiCond_Appearing);
-        s_iasm_have_open_mouse_pos = false;
-    };
-
-    /*
-     * AlwaysAutoResize — dialog se přizpůsobí obsahu.
-     * Všechny šířky prvků jsou fixní, žádný -FLT_MIN ani GetContentRegionAvail
-     * pro sizing → žádná zpětnovazební smyčka.
-     */
-    static bool s_iasm_popup_open = true;
-    s_iasm_popup_open = true;
-    if (!ImGui::BeginPopupModal(_L("inLine Assembler##iasm"), &s_iasm_popup_open,
-                                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
-    {
-        return;
-    };
-
-    if (!s_iasm_popup_open)
-    {
-        ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
-        return;
-    };
-
-    /* ESC → zavřít jen tento popup (ne rodičovské okno debuggeru).
-     * Zpracováváme jen pokud NENÍ otevřený vnořený help popup. */
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)
-        && !ImGui::IsPopupOpen("Z80 Inline Assembler Help"))
-    {
-        ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
-        return;
-    };
-
-    /*
-     * Layout:
-     *   Addr:          Enter Z80 Instruction to Assemble:
-     *   [0012]         [__________________________________]
-     *   ──────────────────────────────────────────────────
-     *   [Help]                          [Cancel]  [Apply]
-     *
-     * Addr input šířka 70px (55 * 1.25), mezera 50px, instruction vyplní zbytek.
-     */
-    float addr_input_w = 70.0f;
-    float gap = 50.0f;
-    float instr_x = addr_input_w + gap;
-
-    /* Zachycení pending focus z předchozího framu (Enter v addr) */
-    bool do_focus_instr = s_pending_focus_instr;
-    s_pending_focus_instr = false;
-
-    /* Řádek 1: labels */
-    ImGui::Text("Addr:");
-    ImGui::SameLine(instr_x);
-    ImGui::Text("%s", _("Enter Z80 Instruction to Assemble:"));
-
-    /* Řádek 2: inputy */
+    ui_form_row(labels[0]);
 
     /* Addr input — Enter přesune focus do instrukčního pole */
-    ImGui::SetNextItemWidth(addr_input_w);
-    bool addr_enter = ImGui::InputText("##iasm_addr", s_iasm.addr_buf, sizeof(s_iasm.addr_buf),
-                     ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase
-                     | ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::SetNextItemWidth(addr_w);
+    bool addr_enter;
+    {
+        UiMonoFontScope mono;
+        addr_enter = ImGui::InputText("##iasm_addr", s_iasm.addr_buf, sizeof(s_iasm.addr_buf),
+                                      ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase
+                                      | ImGuiInputTextFlags_EnterReturnsTrue);
+    }
+    /* hláška o nezapsané instrukci platí pro zadání, při kterém vznikla */
+    if (ImGui::IsItemEdited())
+        s_iasm.error[0] = '\0';
+    ui_test_mark("dbg.iasm_addr");
 
     if (addr_enter)
     {
@@ -693,7 +748,7 @@ void dbg_iasm_render(void)
         s_pending_focus_instr = true;
     };
 
-    ImGui::SameLine(instr_x);
+    ui_form_row(labels[1]);
 
     /* Focus management — nastavení focusu na instrukční pole */
     if (s_iasm.just_opened)
@@ -715,65 +770,151 @@ void dbg_iasm_render(void)
         s_iasm.select_all_instr = false;
     };
 
-    /* Instrukční pole — fixní šířka (s AutoResize nelze použít -FLT_MIN) */
-    ImGui::SetNextItemWidth(250.0f);
-    bool instr_enter = ImGui::InputText("##iasm_instr", s_iasm.instr_buf,
-                                         sizeof(s_iasm.instr_buf), instr_flags);
+    /* Instrukční pole - pevná šířka (s AutoResize nelze použít -FLT_MIN) */
+    ImGui::SetNextItemWidth(instr_w);
+    bool instr_enter;
+    {
+        UiMonoFontScope mono;
+        instr_enter = ImGui::InputText("##iasm_instr", s_iasm.instr_buf, sizeof(s_iasm.instr_buf), instr_flags);
+    }
+    if (ImGui::IsItemEdited())
+        s_iasm.error[0] = '\0';
+    ui_test_mark("dbg.iasm_instr");
 
     /* Enter v instrukčním poli → Apply */
     if (instr_enter)
     {
         apply_instruction();
     };
+    ui_form_hint(_("Enter writes the instruction to memory and moves to the next address. "
+                   "Symbol names are replaced by their address."));
+}
 
-    /* Separator s 5px mezerou nad a pod */
-    ImGui::Dummy(ImVec2(0, 5.0f));
-    ImGui::Separator();
-    ImGui::Dummy(ImVec2(0, 5.0f));
+
+void dbg_iasm_render(void)
+{
+    if (s_iasm.open)
+    {
+        ImGui::OpenPopup("###dbg_iasm");
+        s_iasm.open = false;
+    };
+
+    /* Pozice dialogu při Appearing = u kurzoru zachycený v open(). */
+    if (s_iasm_have_open_mouse_pos)
+    {
+        ImGui::SetNextWindowPos(s_iasm_open_mouse_pos, ImGuiCond_Appearing);
+        s_iasm_have_open_mouse_pos = false;
+    };
 
     /*
-     * Tlačítka roztažená přes celou šířku dialogu (dle starého screenshotu):
-     *   [  Help  ]                        [ Cancel ] [ Apply  ]
-     *
-     * Šířka tlačítek se počítá z okna: Help ~25%, Cancel ~20%, Apply ~20%.
-     * GetWindowWidth() je s AutoResize stabilní po prvním framu.
+     * AlwaysAutoResize - dialog se přizpůsobí obsahu (pole mají pevné
+     * šířky, formulář se nerozpíná do dostupné šířky).
      */
-    float pad = ImGui::GetStyle().WindowPadding.x;
-    float spacing = ImGui::GetStyle().ItemSpacing.x;
-    float content_w = ImGui::GetWindowWidth() - 2.0f * pad;
+    char title[128];
+    snprintf(title, sizeof(title), "%s###dbg_iasm", _("Inline Assembler"));
+    static bool s_iasm_popup_open = true;
+    s_iasm_popup_open = true;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui_px(UI_WINDOW_PAD), ui_px(UI_WINDOW_PAD)));
+    if (!ImGui::BeginPopupModal(title, &s_iasm_popup_open,
+                                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
+    {
+        ImGui::PopStyleVar();
+        return;
+    };
 
-    float btn_help_w = content_w * 0.22f;
-    float btn_cancel_w = content_w * 0.20f;
-    float btn_apply_w = content_w * 0.20f;
+    if (!s_iasm_popup_open)
+    {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        ImGui::PopStyleVar();
+        return;
+    };
+    ui_layout_push();
 
-    if (ImGui::Button(_L("Help##iasm"), ImVec2(btn_help_w, 0)))
+    /* Esc zavře jen tento dialog (ne okno pod ním), a jen když není
+     * otevřená nápověda (tu zavře Esc sama, render_help_modal()). */
+    bool close = ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsPopupOpen("###iasm_help");
+
+    /*
+     * Formulář:
+     *   Address (hex)   [0012]
+     *   Instruction     [______________________]
+     *                   nápověda
+     *   ─────────────────────────────────────────
+     *            [Help]  [Cancel]  [Apply]
+     */
+    /* Zachycení pending focus z předchozího framu (Enter v addr) */
+    bool do_focus_instr = s_pending_focus_instr;
+    s_pending_focus_instr = false;
+
+    const char *labels[2] = { _("Address (hex)"), _("Instruction") };
+    float addr_w;
+    {
+        UiMonoFontScope mono;
+        addr_w = ceilf(ImGui::CalcTextSize("0000").x + 2.0f * ui_px(UI_CONTROL_PAD_X));
+    }
+    const float instr_w = ui_px(220.0f);
+    /* modál s automatickou velikostí: šířku obsahu (popisky bez zalomení + pole) dá rozpěrka,
+     * jinak by formulář dostal jen dosavadní šířku okna a popisky by se zalamovaly */
+    ImGui::Dummy(ImVec2(ui_px(ui_form_fit_window_width(0.0f, labels, 2, instr_w) - 2.0f * UI_WINDOW_PAD), 0.0f));
+    ui_form_set_next_control_need(instr_w);
+    if (ui_form_begin("dbg_iasm_form", labels, 2))
+    {
+        iasm_form_rows(labels, addr_w, instr_w, do_focus_instr);
+        ui_form_end();
+    };
+
+    /* Patička: Help, Cancel, Apply (hlavní). Enter v polích má vlastní
+     * význam (přesun do instrukce, Apply), patička ho proto nebere.
+     * Vlevo hláška o nezapsané instrukci (S9 Z2). */
+    const char *help_lbl = _L("Help##iasm");
+    const char *cancel_lbl = _L("Cancel##iasm");
+    const char *apply_lbl = _L("Apply##iasm");
+    const char *buttons[3] = { help_lbl, cancel_lbl, apply_lbl };
+    ui_dialog_footer_begin_error(s_iasm.error[0] ? s_iasm.error : NULL, buttons, 3);
+    if (ui_dialog_footer_button(help_lbl, UI_BUTTON_DEFAULT))
     {
         s_help_open = true;
         /* Zachytíme pozici myši - help dialog se zobrazí u kurzoru. */
         s_iasm_help_open_mouse_pos = ImGui::GetMousePos();
         s_iasm_help_have_open_mouse_pos = true;
     };
-
-    /* Cancel a Apply zarovnané doprava */
-    float cancel_x = content_w - btn_cancel_w - spacing - btn_apply_w;
-    ImGui::SameLine(cancel_x + pad);
-
-    if (ImGui::Button(_L("Cancel##iasm"), ImVec2(btn_cancel_w, 0)))
+    ui_test_mark("dbg.iasm_help");
+    if (ui_dialog_footer_button(cancel_lbl, UI_BUTTON_DEFAULT))
     {
-        ImGui::CloseCurrentPopup();
+        close = true;
     };
-
-    ImGui::SameLine();
-
-    if (ImGui::Button(_L("Apply##iasm"), ImVec2(btn_apply_w, 0)))
+    ui_test_mark("dbg.iasm_cancel");
+    if (ui_dialog_footer_button(apply_lbl, UI_BUTTON_PRIMARY))
     {
         apply_instruction();
     };
+    ui_test_mark("dbg.iasm_apply");
+    ui_dialog_footer_end();
 
-    /* Vnořený modální help popup */
+    /* Vnořená modální nápověda */
     render_help_modal();
 
+    if (close)
+    {
+        ui_modal_consume_keys();
+        ImGui::CloseCurrentPopup();
+    };
+    ui_layout_pop();
     ImGui::EndPopup();
+    ImGui::PopStyleVar();
+}
+
+
+void dbg_iasm_request_help(void)
+{
+    s_help_open = true;
+}
+
+
+const char *dbg_iasm_error_text(void)
+{
+    return s_iasm.error;
 }
 
 

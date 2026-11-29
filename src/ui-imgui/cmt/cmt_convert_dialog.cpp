@@ -8,11 +8,14 @@
  * výběru tabulky okna row-selected, ne barvou primárního tlačítka; popisy
  * knihovny včetně značky " [unverified]" a s µs, cmt_view_profile_description();
  * seznam se posouvá, když se nevejde),
- * řádek Speed (výběr rychlosti jen u profilu, který ji přijímá, jinak text
- * "Set by the profile"), ztlumená poznámka, že po převodu na jiný profil než
- * MZ800EMU-CMT Set speed rychlost bloku nezmění (znění odliší výběr "teď"
- * a Set speed "potom"), řádek stavu (změna pásky) a tlačítka Convert /
- * Cancel vpravo (společný tvar, imgui_cmt_button()). Celý dialog nejvýš
+ * řádek Speed ve sdíleném formuláři (ui_form_begin(); výběr rychlosti jen
+ * u profilu, který ji přijímá, jinak text "Set by the profile"), pod ním
+ * ztlumená poznámka, že po převodu na jiný profil než MZ800EMU-CMT Set speed
+ * rychlost bloku nezmění (znění odliší výběr "teď" a Set speed "potom"),
+ * a sdílená patička (ui_dialog_footer_begin_messages(), dávka 14): hláška
+ * nad tlačítky (výzva po změně pásky nebo důvod zákazu Convert; bez hlášky
+ * vyhrazený řádek), tlačítka Cancel a hlavní Convert úplně vpravo
+ * (DESIGN 5.4). Celý dialog nejvýš
  * 90 % pracovní plochy.
  *
  * Výběr profilu: klik nebo šipky (výběr jde s fokusem navigace); výchozí je
@@ -63,6 +66,8 @@
 #include "ImGuiCmt.hpp"
 #include "cmt_convert_dialog.h"
 #include "ui-imgui/imgui_modal.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 
 
 /* ------------------------------------------------------------------------- */
@@ -294,7 +299,7 @@ void cmt_convert_dialog_open ( const st_CMT_VIEW *v, int block_id )
     s_ccv.open = true;
     s_ccv.open_pending = true;
     s_ccv.skipped = false;
-    s_ccv.recenter_frames = 3;
+    s_ccv.recenter_frames = IMGUI_CMT_MODAL_PLACE_FRAMES;
     s_ccv.last_size = ImVec2 ( 0.0f, 0.0f );
     s_ccv.list_content_h = 0.0f;
     s_ccv.footer_h = 0.0f;
@@ -423,7 +428,8 @@ void cmt_convert_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
     const float list_h = floorf ( ImMin ( list_content, list_max ) );
 
     ImGui::SetNextWindowSizeConstraints ( ImVec2 ( 0.0f, 0.0f ), ImVec2 ( floorf ( 0.9f * work.x ), max_h ) );
-    imgui_cmt_window_modal_center ( s_ccv.last_size, s_ccv.recenter_frames > 0 ? ImGuiCond_Always : ImGuiCond_Appearing );
+    /* velikost z obsahu, ne z okna minulého snímku: skrytý snímek otevření má jen nejmenší okno (S13, D14-V3) */
+    imgui_cmt_window_modal_center_popup ( full_title.c_str ( ), s_ccv.recenter_frames > 0 ? ImGuiCond_Always : ImGuiCond_Appearing );
     if ( s_ccv.recenter_frames > 0 ) s_ccv.recenter_frames--;
     if ( !ImGui::BeginPopupModal ( full_title.c_str ( ), NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings ) ) {
         s_ccv.popup_id = 0;
@@ -543,12 +549,11 @@ void cmt_convert_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
          * (výška řádku stejná, dialog při změně výběru neposkočí) */
         const bool accepts = ccv_sel_accepts_speed ( );
         const char *l_speed = _ ( "Speed" );
-        ImGui::AlignTextToFramePadding ( );
-        ImGui::PushStyleColor ( ImGuiCol_Text, CMT_TOK_TEXT_DIM );
-        ImGui::TextUnformatted ( l_speed );
-        ImGui::PopStyleColor ( );
+        /* sdílený formulář (dávka 14): popisek vlevo, prvek na společné hraně, poznámka pod prvkem */
+        const char *form_labels[] = { l_speed };
+        const bool form = ui_form_begin ( "ccv_form", form_labels, 1 );
+        ui_form_row ( l_speed );
         ccv_record_item ( "cv_speed_label", l_speed, false, NULL );
-        ImGui::SameLine ( );
         if ( accepts ) {
             ImGui::SetNextItemWidth ( ImMin ( floorf ( 12.0f * ImGui::GetFontSize ( ) ), ImGui::GetContentRegionAvail ( ).x ) );
             const std::string preview = ccv_speed_text ( s_ccv.speed );
@@ -568,23 +573,28 @@ void cmt_convert_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
             ccv_record_item ( "cv_speed", preview, false, NULL );
         } else {
             const char *fixed = _ ( "Set by the profile" );
+            /* text na účaří pole, řádek stejně vysoký jako s výběrem */
+            ImGui::AlignTextToFramePadding ( );
             ImGui::TextUnformatted ( fixed );
             ccv_record_item ( "cv_speed_fixed", fixed, false, NULL );
+            ImGui::SameLine ( 0.0f, 0.0f );
+            ImGui::Dummy ( ImVec2 ( 0.0f, ImGui::GetFrameHeight ( ) ) );
         }
         /* rychlost bloku jiného profilu než MZ800EMU-CMT okno měnit neumí (Set speed zakázané); znění odliší
-         * "teď" (výběr rychlosti zde) a "potom" (Set speed po převodu) */
-        if ( s_ccv.sel >= 0 && s_ccv.sel < ( int ) s_ccv.profiles.size ( )
-             && s_ccv.profiles[( size_t ) s_ccv.sel].id != TMZ_PROFILE_ID_MZ800EMU_CMT ) {
-            const char *note = accepts ? _ ( "Choose the speed here. After the conversion, Set speed cannot change this block." )
-                                       : _ ( "After the conversion, Set speed cannot change this block." );
-            ImVec2 p0 = ImGui::GetCursorScreenPos ( );
-            ImGui::PushStyleColor ( ImGuiCol_Text, CMT_TOK_TEXT_DIM );
-            ImGui::PushTextWrapPos ( ImGui::GetCursorPosX ( ) + W );
-            ImGui::TextUnformatted ( note );
-            ImGui::PopTextWrapPos ( );
-            ImGui::PopStyleColor ( );
-            ccv_record ( "cv_note", note, p0, ImVec2 ( ImMin ( ImGui::GetItemRectMax ( ).x, p0.x + W ), ImGui::GetItemRectMax ( ).y ), false, NULL );
+         * "teď" (výběr rychlosti zde) a "potom" (Set speed po převodu). Místo poznámky je vyhrazené vždy
+         * (výška vyšší z obou znění), i bez vybraného profilu a u MZ800EMU-CMT: výběr profilu výšku dialogu
+         * ani polohu tlačítek nemění */
+        const char *const notes[2] = { _ ( "Choose the speed here. After the conversion, Set speed cannot change this block." ),
+                                       _ ( "After the conversion, Set speed cannot change this block." ) };
+        const bool has_note = ( s_ccv.sel >= 0 && s_ccv.sel < ( int ) s_ccv.profiles.size ( )
+                                && s_ccv.profiles[( size_t ) s_ccv.sel].id != TMZ_PROFILE_ID_MZ800EMU_CMT );
+        const char *note = has_note ? notes[accepts ? 0 : 1] : NULL;
+        ui_form_hint_wide_reserved ( note, notes, 2 );
+        if ( note ) {
+            ccv_record ( "cv_note", note, ImGui::GetItemRectMin ( ),
+                         ImVec2 ( ImMin ( ImGui::GetItemRectMax ( ).x, ImGui::GetItemRectMin ( ).x + W ), ImGui::GetItemRectMax ( ).y ), false, NULL );
         }
+        if ( form ) ui_form_end ( );
     }
     const en_CMTSPEED send_speed = ccv_sel_accepts_speed ( ) ? s_ccv.speed : CMTSPEED_NONE;
     const bool same = ( s_ccv.sel >= 0 && s_ccv.sel < ( int ) s_ccv.profiles.size ( ) && s_ccv.profiles[( size_t ) s_ccv.sel].id == s_ccv.current
@@ -594,33 +604,32 @@ void cmt_convert_dialog_draw ( const st_CMT_VIEW *v, const char *edit_reason )
     else if ( edit_reason ) r_ok = edit_reason;
     else if ( s_ccv.sel < 0 ) r_ok = _ ( "Select a profile." );
     else if ( same ) r_ok = _ ( "Nothing to change." );
-    if ( tape_changed ) {
-        std::string t = _ ( "The tape changed. Close this dialog and open it again." );
-        ImVec2 p0 = ImGui::GetCursorScreenPos ( );
-        ImGui::PushStyleColor ( ImGuiCol_Text, CMT_TOK_WARN );
-        ImGui::PushTextWrapPos ( ImGui::GetCursorPosX ( ) + W );
-        ImGui::TextUnformatted ( t.c_str ( ) );
-        ImGui::PopTextWrapPos ( );
-        ImGui::PopStyleColor ( );
-        ccv_record ( "cv_status", t, p0, ImVec2 ( ImMin ( ImGui::GetItemRectMax ( ).x, p0.x + W ), ImGui::GetItemRectMax ( ).y ), false, NULL );
-    }
     {
+        /* sdílená patička (dávka 14): hláška nad tlačítky (výzva po změně pásky jantarově, jinak důvod zákazu
+         * Convert ztlumeně; bez hlášky vyhrazený řádek), Cancel a hlavní Convert úplně vpravo (DESIGN 5.4) */
         const char *l_ok = _L ( "Convert" );
         const char *l_cancel = _L ( "Cancel" );
-        /* šířky podle společného pravidla tlačítek okna kazety */
-        const float bw_ok = imgui_cmt_button_w ( l_ok );
-        const float bw_cancel = imgui_cmt_button_w ( l_cancel );
-        const float x0 = ImGui::GetCursorScreenPos ( ).x;
-        const float y = ImGui::GetCursorScreenPos ( ).y;
-        ImGui::SetCursorScreenPos ( ImVec2 ( x0 + W - bw_ok - bw_cancel - st.ItemSpacing.x, y ) );
-        if ( imgui_cmt_button ( l_ok, bw_ok, r_ok, true ) ) do_ok = true;
-        ccv_record_item ( "cv_ok", std::string ( l_ok, ImGui::FindRenderedTextEnd ( l_ok ) ), r_ok != NULL, r_ok );
-        ImGui::SameLine ( );
-        if ( imgui_cmt_button ( l_cancel, bw_cancel, NULL, false ) ) do_cancel = true;
+        const char *labels[] = { l_cancel, l_ok };
+        const st_UI_FOOTER_MESSAGE msgs[1] = { { r_ok, tape_changed ? UI_FOOTER_TONE_WARN : UI_FOOTER_TONE_INFO } };
+        ui_dialog_footer_set_next_fit_width ( W );
+        ui_dialog_footer_begin_messages ( msgs, 1, labels, 2 );
+        if ( r_ok ) {
+            const ImVec4 mr = ui_dialog_footer_message_rect ( 0 );
+            ccv_record ( tape_changed ? "cv_status" : "cv_reason", r_ok, ImVec2 ( mr.x, mr.y ), ImVec2 ( mr.z, mr.w ), false, NULL );
+        }
+        /* Enter a Escape vyřizuje dialog sám (níže), tlačítka proto klávesu Enter neberou */
+        if ( ui_dialog_footer_button_ex ( l_cancel, UI_BUTTON_DEFAULT, false ) ) do_cancel = true;
         /* nic vybraného: počáteční fokus na Cancel - jinak by ho dostal první řádek seznamu a výběr s fokusem
          * (SelectOnNav) by profil předvybral */
         if ( s_ccv.sel < 0 && appearing ) ImGui::SetItemDefaultFocus ( );
         ccv_record_item ( "cv_cancel", std::string ( l_cancel, ImGui::FindRenderedTextEnd ( l_cancel ) ), false, NULL );
+        ImGui::BeginDisabled ( r_ok != NULL );
+        if ( ui_dialog_footer_button_ex ( l_ok, UI_BUTTON_PRIMARY, false ) && !r_ok ) do_ok = true;
+        ImGui::EndDisabled ( );
+        /* důvod zákazu i v bublině zakázaného tlačítka */
+        if ( r_ok && ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled ) ) ui_tooltip_show ( r_ok );
+        ccv_record_item ( "cv_ok", std::string ( l_ok, ImGui::FindRenderedTextEnd ( l_ok ) ), r_ok != NULL, r_ok );
+        ui_dialog_footer_end ( );
     }
     s_ccv.footer_h = ImGui::GetCursorScreenPos ( ).y - y_footer;
     /* klávesy: Enter = Convert, Escape = Cancel - ne při otevřeném výběru rychlosti a ani v prvním snímku po jeho

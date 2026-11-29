@@ -8,6 +8,9 @@
  * (KEYWORD, BOOL, TEXT, UNSIGNED, FLOAT), propagate/save cyklus,
  * handler/pointer binding, cfgelement_bind(), INI parsovani a zapis,
  * by_name wrappery, reset, chybove stavy a memory management.
+ * Bezpečné ukládání (S38): přerušený zápis i chyba zápisu nechají původní
+ * INI celé, běžné uložení v cestě s diakritikou a znaky mimo CP1250
+ * nenechá dočasný soubor.
  *
  * Standalone test — cfgfile pouziva baseui_tools_file_open pro I/O,
  * proto se linkuje s TEST_ALL_OBJS.
@@ -31,13 +34,16 @@
  */
 
 #include "mztest.h"
+#include "mztest_tmpdir.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <setjmp.h>
 
 #include <glib.h>
+#include <glib/gstdio.h>
 
 #include "libs/cfgfile/cfgroot.h"
 #include "libs/cfgfile/cfgmodule.h"
@@ -788,6 +794,133 @@ void test_ini_parse_float_out_of_range ( void ) {
 }
 
 
+/** @brief Největší počet varování, která si test_warning_cb() zapamatuje. */
+#define TEST_WARNINGS_MAX 16
+/** @brief Varování přijatá test_warning_cb() v pořadí, jak přišla. */
+static char s_test_warnings [ TEST_WARNINGS_MAX ][ 1024 ];
+/** @brief Počet přijatých varování (i těch nad TEST_WARNINGS_MAX). */
+static int s_test_warnings_count = 0;
+
+/**
+ * @brief Příjemce varování knihovny (cfgmodule_set_warning_handler()): uloží text do s_test_warnings.
+ * @param message Text varování. @param data Nepoužito.
+ */
+static void test_warning_cb ( const char *message, void *data ) {
+    (void) data;
+    if ( s_test_warnings_count < TEST_WARNINGS_MAX ) {
+        snprintf ( s_test_warnings [ s_test_warnings_count ], sizeof ( s_test_warnings [ 0 ] ), "%s", message );
+    };
+    s_test_warnings_count++;
+}
+
+/**
+ * @brief Najde přijaté varování, které se týká klíče.
+ * @param key Text "[SEKCE] klíč = '".
+ * @return Text varování, nebo "" (žádné takové).
+ */
+static const char* test_warning_for ( const char *key ) {
+    for ( int i = 0; i < s_test_warnings_count && i < TEST_WARNINGS_MAX; i++ ) {
+        if ( strstr ( s_test_warnings [ i ], key ) ) return s_test_warnings [ i ];
+    };
+    return "";
+}
+
+/**
+ * @brief Odmítnutá číselná hodnota z INI se ohlásí varováním, jednou na klíč, a element si nechá výchozí hodnotu.
+ *
+ * Past formátu: čísla se čtou vždy šestnáctkově, takže ručně psané
+ * "tempo_bpm = 150" je 0x150 = 336, mimo mez 40 až 300, a hodnota se dřív
+ * zahodila beze slova. Varování nese sekci, klíč, text hodnoty, jak byla
+ * přečtena, meze a výchozí hodnotu. Ohlásí se i text, který není celý
+ * šestnáctkové číslo (dřív se z něj vzala číslice od konce, nebo nula),
+ * číslo s více než 8 číslicemi, FLOAT mimo meze nebo nečitelný a BOOL
+ * jiný než 0 a 1. Platná hodnota (i bez prefixu) varování nedá.
+ */
+void test_ini_parse_rejected_value_warns ( void ) {
+    create_test_ini (
+        "[TEST]\n"
+        "tempo_bpm = 150\n"
+        "ok_plain = 64\n"
+        "ok_prefix = 0x40\n"
+        "junk = 12 bpm\n"
+        "junk_head = zz12\n"
+        "empty =\n"
+        "long = 0x123456789\n"
+        "vol = 1.5\n"
+        "vol_text = loud\n"
+        "flag = yes\n"
+        "flag_ok = 1\n"
+    );
+
+    s_test_warnings_count = 0;
+    cfgmodule_set_warning_handler ( test_warning_cb, NULL );
+
+    st_CFGROOT *r = cfgroot_new ( test_ini_file );
+    st_CFGMODULE *m = cfgroot_register_new_module ( r, "TEST" );
+    cfgmodule_register_new_element ( m, "tempo_bpm", CFGENTYPE_UNSIGNED, 120, 40, 300 );
+    cfgmodule_register_new_element ( m, "ok_plain", CFGENTYPE_UNSIGNED, 1, 0, 300 );
+    cfgmodule_register_new_element ( m, "ok_prefix", CFGENTYPE_UNSIGNED, 1, 0, 300 );
+    cfgmodule_register_new_element ( m, "junk", CFGENTYPE_UNSIGNED, 7, 0, 300 );
+    cfgmodule_register_new_element ( m, "junk_head", CFGENTYPE_UNSIGNED, 7, 0, 300 );
+    cfgmodule_register_new_element ( m, "empty", CFGENTYPE_UNSIGNED, 7, 0, 300 );
+    cfgmodule_register_new_element ( m, "long", CFGENTYPE_UNSIGNED, 7, 0, 0xFFFFFFFF );
+    cfgmodule_register_new_element ( m, "vol", CFGENTYPE_FLOAT, 0.5, 0.0, 1.0 );
+    cfgmodule_register_new_element ( m, "vol_text", CFGENTYPE_FLOAT, 0.5, 0.0, 1.0 );
+    cfgmodule_register_new_element ( m, "flag", CFGENTYPE_BOOL, 1 );
+    cfgmodule_register_new_element ( m, "flag_ok", CFGENTYPE_BOOL, 0 );
+
+    int ret = cfgmodule_parse ( m );
+    cfgmodule_set_warning_handler ( NULL, NULL );
+
+    unsigned tempo = cfgmodule_get_element_unsigned_value_by_name ( m, "tempo_bpm" );
+    unsigned ok_plain = cfgmodule_get_element_unsigned_value_by_name ( m, "ok_plain" );
+    unsigned ok_prefix = cfgmodule_get_element_unsigned_value_by_name ( m, "ok_prefix" );
+    unsigned junk = cfgmodule_get_element_unsigned_value_by_name ( m, "junk" );
+    unsigned junk_head = cfgmodule_get_element_unsigned_value_by_name ( m, "junk_head" );
+    unsigned empty = cfgmodule_get_element_unsigned_value_by_name ( m, "empty" );
+    unsigned longv = cfgmodule_get_element_unsigned_value_by_name ( m, "long" );
+    float vol = cfgmodule_get_element_float_value_by_name ( m, "vol" );
+    float vol_text = cfgmodule_get_element_float_value_by_name ( m, "vol_text" );
+    int flag = cfgmodule_get_element_bool_value_by_name ( m, "flag" );
+    int flag_ok = cfgmodule_get_element_bool_value_by_name ( m, "flag_ok" );
+    cfgroot_destroy ( r );
+
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, ret );
+
+    /* hodnoty: odmítnuté nechávají výchozí, platné se načtou šestnáctkově */
+    TEST_ASSERT_EQUAL_UINT ( 120, tempo );
+    TEST_ASSERT_EQUAL_UINT ( 0x64, ok_plain );
+    TEST_ASSERT_EQUAL_UINT ( 0x40, ok_prefix );
+    TEST_ASSERT_EQUAL_UINT_MESSAGE ( 7, junk, "a value with other characters keeps the default" );
+    TEST_ASSERT_EQUAL_UINT_MESSAGE ( 7, junk_head, "a value with other characters before the digits keeps the default" );
+    TEST_ASSERT_EQUAL_UINT_MESSAGE ( 7, empty, "an empty value keeps the default" );
+    TEST_ASSERT_EQUAL_UINT_MESSAGE ( 7, longv, "a number with more than 8 digits keeps the default" );
+    TEST_ASSERT_FLOAT_WITHIN ( 0.001f, 0.5f, vol );
+    TEST_ASSERT_FLOAT_WITHIN ( 0.001f, 0.5f, vol_text );
+    TEST_ASSERT_EQUAL_INT ( 1, flag );
+    TEST_ASSERT_EQUAL_INT ( 1, flag_ok );
+
+    /* varování: jedno na odmítnutý klíč, žádné pro platné */
+    TEST_ASSERT_EQUAL_INT_MESSAGE ( 8, s_test_warnings_count, "one warning for each rejected key" );
+    const char *w = test_warning_for ( "[TEST] tempo_bpm = '150'" );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( strstr ( w, "WARNING: config file '" ), w );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( strstr ( w, test_ini_file ), w );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( strstr ( w, "read as hexadecimal 0x150 (336)" ), w );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( strstr ( w, "out of the range 0x28 to 0x12c (40 to 300)" ), w );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( strstr ( w, "the default value 0x78 (120) is used" ), w );
+    TEST_ASSERT_NOT_NULL ( strstr ( test_warning_for ( "[TEST] junk = '12 bpm'" ), "not a hexadecimal number" ) );
+    TEST_ASSERT_NOT_NULL ( strstr ( test_warning_for ( "[TEST] junk_head = 'zz12'" ), "not a hexadecimal number" ) );
+    TEST_ASSERT_NOT_NULL ( strstr ( test_warning_for ( "[TEST] empty = ''" ), "not a hexadecimal number" ) );
+    TEST_ASSERT_NOT_NULL ( strstr ( test_warning_for ( "[TEST] long = '0x123456789'" ), "more than 8 digits" ) );
+    TEST_ASSERT_NOT_NULL ( strstr ( test_warning_for ( "[TEST] vol = '1.5'" ), "read as 1.5, which is out of the range 0 to 1; the default value 0.5 is used" ) );
+    TEST_ASSERT_NOT_NULL ( strstr ( test_warning_for ( "[TEST] vol_text = 'loud'" ), "not a number; the default value 0.5 is used" ) );
+    TEST_ASSERT_NOT_NULL ( strstr ( test_warning_for ( "[TEST] flag = 'yes'" ), "expected 0 or 1; the default value 1 is used" ) );
+    TEST_ASSERT_EQUAL_STRING ( "", test_warning_for ( "ok_plain" ) );
+    TEST_ASSERT_EQUAL_STRING ( "", test_warning_for ( "ok_prefix" ) );
+    TEST_ASSERT_EQUAL_STRING ( "", test_warning_for ( "flag_ok" ) );
+}
+
+
 /**
  * @brief Klíč, který modul neregistruje, se při čtení tiše přeskočí a při uložení ze souboru zmizí.
  *
@@ -820,6 +953,91 @@ void test_ini_parse_unknown_key_ignored ( void ) {
     TEST_ASSERT_TRUE ( g_file_get_contents ( test_ini_file, &saved, NULL, NULL ) );
     TEST_ASSERT_NULL_MESSAGE ( strstr ( saved, "mute" ), "an unregistered key is not written back" );
     TEST_ASSERT_NOT_NULL ( strstr ( saved, "volume_master" ) );
+    g_free ( saved );
+}
+
+
+/**
+ * @brief Obsahuje uložený soubor celý řádek (konec řádku LF i CRLF)?
+ * @param saved Obsah souboru. @param line Řádek bez konce řádku.
+ * @return true = řádek začíná na začátku souboru nebo po konci řádku a končí koncem řádku.
+ */
+static bool test_saved_has_line ( const char *saved, const char *line ) {
+    const size_t n = strlen ( line );
+    for ( const char *p = strstr ( saved, line ); p; p = strstr ( p + 1, line ) ) {
+        const bool starts = ( p == saved ) || ( p[ -1 ] == '\n' );
+        if ( starts && ( p[ n ] == '\r' || p[ n ] == '\n' || p[ n ] == 0 ) ) return true;
+    };
+    return false;
+}
+
+/**
+ * @brief Prvky BOOL vázané na proměnné typu bool (cfgelement_bind_bool()) se uloží jako 0 a 1 a čtení nezmění sousední bajty.
+ *
+ * Vzor vady (S20): struktura { bool auto_save; bool auto_load; } vázaná
+ * přes cfgelement_bind() se ukládala jako int, tedy "auto_save = 257"
+ * (0x0101 z obou polí), a při čtení se 4 B zápisem přepsala i sousední
+ * pole. Struktura v testu má za třemi bool strážní bajty 0xA5.
+ */
+void test_bind_bool_variable ( void ) {
+    struct {
+        bool a;
+        bool b;
+        bool c;
+        unsigned char guard [ 5 ];
+    } v;
+    memset ( &v, 0xA5, sizeof ( v ) );
+    v.a = true;
+    v.b = false;
+    v.c = true;
+
+    st_CFGROOT *r1 = cfgroot_new ( test_ini_file );
+    st_CFGMODULE *m1 = cfgroot_register_new_module ( r1, "BOOLS" );
+    cfgelement_bind_bool ( cfgmodule_register_new_element ( m1, "a", CFGENTYPE_BOOL, 0 ), &v.a );
+    cfgelement_bind_bool ( cfgmodule_register_new_element ( m1, "b", CFGENTYPE_BOOL, 1 ), &v.b );
+    cfgelement_bind_bool ( cfgmodule_register_new_element ( m1, "c", CFGENTYPE_BOOL, 0 ), &v.c );
+    cfgroot_save ( r1 );
+    cfgroot_destroy ( r1 );
+
+    gchar *saved = NULL;
+    TEST_ASSERT_TRUE ( g_file_get_contents ( test_ini_file, &saved, NULL, NULL ) );
+    TEST_ASSERT_TRUE_MESSAGE ( test_saved_has_line ( saved, "a = 1" ), saved );
+    TEST_ASSERT_TRUE_MESSAGE ( test_saved_has_line ( saved, "b = 0" ), saved );
+    TEST_ASSERT_TRUE_MESSAGE ( test_saved_has_line ( saved, "c = 1" ), saved );
+    g_free ( saved );
+
+    /* čtení do jiných hodnot: jen tři bool, stráže beze změny, žádné varování */
+    v.a = false;
+    v.b = true;
+    v.c = false;
+    s_test_warnings_count = 0;
+    cfgmodule_set_warning_handler ( test_warning_cb, NULL );
+    st_CFGROOT *r2 = cfgroot_new ( test_ini_file );
+    st_CFGMODULE *m2 = cfgroot_register_new_module ( r2, "BOOLS" );
+    cfgelement_bind_bool ( cfgmodule_register_new_element ( m2, "a", CFGENTYPE_BOOL, 0 ), &v.a );
+    cfgelement_bind_bool ( cfgmodule_register_new_element ( m2, "b", CFGENTYPE_BOOL, 1 ), &v.b );
+    cfgelement_bind_bool ( cfgmodule_register_new_element ( m2, "c", CFGENTYPE_BOOL, 0 ), &v.c );
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, cfgmodule_parse ( m2 ) );
+    cfgmodule_propagate ( m2 );
+    cfgmodule_set_warning_handler ( NULL, NULL );
+    TEST_ASSERT_EQUAL_INT ( 0, s_test_warnings_count );
+    TEST_ASSERT_TRUE ( v.a );
+    TEST_ASSERT_FALSE ( v.b );
+    TEST_ASSERT_TRUE ( v.c );
+    for ( unsigned i = 0; i < sizeof ( v.guard ); i++ ) {
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE ( 0xA5, v.guard [ i ], "a byte after the bool variables is unchanged" );
+    };
+
+    /* připnutí hodnoty pracuje s bool jako 0/1 */
+    st_CFGELEMENT *eb = cfgmodule_get_element_by_name ( m2, "b" );
+    v.b = true;
+    cfgelement_pin_save_value ( eb, 0 );
+    TEST_ASSERT_TRUE ( eb->save_pin_active );
+    TEST_ASSERT_EQUAL_UINT ( 1, eb->save_pin_runtime );
+    cfgroot_save ( r2 );
+    cfgroot_destroy ( r2 );
+    TEST_ASSERT_TRUE ( g_file_get_contents ( test_ini_file, &saved, NULL, NULL ) );
+    TEST_ASSERT_TRUE_MESSAGE ( test_saved_has_line ( saved, "b = 0" ), saved );
     g_free ( saved );
 }
 
@@ -1135,6 +1353,239 @@ void test_destroy_null ( void ) {
 
 
 /* ========================================================================
+ * TESTY BEZPEČNÉHO UKLÁDÁNÍ (dočasný soubor a přejmenování)
+ * ======================================================================== */
+
+/** @brief Obsah INI před přerušeným uložením (musí zůstat beze změny). */
+static const char *const SAFE_SAVE_ORIGINAL =
+    "\n[ALPHA]\nvalue = 0x11\n\n[BETA]\nvalue = 0x22\n\n[GAMMA]\nvalue = 0x33\n\n";
+
+/** @brief Index modulu, po jehož zápisu háček zasáhne. */
+static int g_safe_save_hook_at = -1;
+
+/** @brief Návrat z přerušeného cfgroot_save() (napodobení konce procesu). */
+static jmp_buf g_safe_save_jmp;
+
+
+/** @brief Háček: po modulu g_safe_save_hook_at ohlásí chybu zápisu. */
+static int safe_save_hook_error ( st_CFGROOT *r, int module_index, void *data ) {
+    (void) r;
+    (void) data;
+    return ( module_index == g_safe_save_hook_at ) ? 1 : 0;
+}
+
+
+/** @brief Háček: po modulu g_safe_save_hook_at vyskočí ze zápisu (jako konec procesu uprostřed zápisu). */
+static int safe_save_hook_abort ( st_CFGROOT *r, int module_index, void *data ) {
+    (void) r;
+    (void) data;
+    if ( module_index == g_safe_save_hook_at ) longjmp ( g_safe_save_jmp, 1 );
+    return 0;
+}
+
+
+/**
+ * @brief Root se třemi moduly ALPHA, BETA, GAMMA (UNSIGNED value = 0xA1, 0xB2, 0xC3).
+ * @param filename Cesta INI (UTF-8); ukazatel si root drží.
+ * @return Nový root (uvolnit cfgroot_destroy()).
+ */
+static st_CFGROOT *safe_save_root ( const char *filename ) {
+    static const char *names[] = { "ALPHA", "BETA", "GAMMA" };
+    static const unsigned values[] = { 0xA1, 0xB2, 0xC3 };
+    st_CFGROOT *r = cfgroot_new ( filename );
+    int i;
+    for ( i = 0; i < 3; i++ ) {
+        st_CFGMODULE *m = cfgroot_register_new_module ( r, (char *) names[i] );
+        st_CFGELEMENT *e = cfgmodule_register_new_element ( m, "value", CFGENTYPE_UNSIGNED, 0, 0, 0xFFFF );
+        cfgelement_set_unsigned_value ( e, values[i] );
+    };
+    return r;
+}
+
+
+/**
+ * @brief Zapíše soubor s daným obsahem (binárně, bajty beze změny).
+ * @param path Cesta (UTF-8). @param content Obsah.
+ */
+static void safe_save_write_file ( const char *path, const char *content ) {
+    GError *err = NULL;
+    gboolean ok = g_file_set_contents ( path, content, -1, &err );
+    TEST_ASSERT_TRUE_MESSAGE ( ok, err ? err->message : "g_file_set_contents" );
+}
+
+
+/**
+ * @brief Přečte celý soubor (binárně).
+ * @param path Cesta (UTF-8).
+ * @return Obsah (uvolnit g_free()), nebo NULL, když soubor nejde přečíst.
+ */
+static gchar *safe_save_read_file ( const char *path ) {
+    gchar *text = NULL;
+    if ( !g_file_get_contents ( path, &text, NULL, NULL ) ) return NULL;
+    return text;
+}
+
+
+/**
+ * @brief Vypíše jména položek adresáře (seřazená, oddělená ", ").
+ * @param dir Adresář (UTF-8).
+ * @param[out] count Počet položek.
+ * @return Text (uvolnit g_free()).
+ */
+static gchar *safe_save_list_dir ( const char *dir, int *count ) {
+    GDir *d = g_dir_open ( dir, 0, NULL );
+    TEST_ASSERT_NOT_NULL ( d );
+    GPtrArray *names = g_ptr_array_new_with_free_func ( g_free );
+    const gchar *n;
+    while ( ( n = g_dir_read_name ( d ) ) != NULL ) g_ptr_array_add ( names, g_strdup ( n ) );
+    g_dir_close ( d );
+    g_ptr_array_sort ( names, (GCompareFunc) g_strcmp0 );
+    *count = (int) names->len;
+    g_ptr_array_add ( names, NULL );
+    gchar *s = g_strjoinv ( ", ", (gchar **) names->pdata );
+    g_ptr_array_free ( names, TRUE );
+    return s;
+}
+
+
+/**
+ * @brief Založí podadresář s diakritikou a znaky mimo CP1250 v dočasném adresáři testu.
+ * @param tmpl Šablona dočasného adresáře (mztest_tmpdir_make()).
+ * @return Cesta podadresáře (uvolnit g_free()).
+ */
+static gchar *safe_save_make_dir ( const char *tmpl ) {
+    const char *base = mztest_tmpdir_make ( tmpl );
+    TEST_ASSERT_NOT_NULL ( base );
+    /* "Příliš žluťoučký" (CP1250) + řečtina a japonština (mimo CP1250) */
+    gchar *dir = g_build_filename ( base, "P\xc5\x99\xc3\xadli\xc5\xa1 \xc5\xbelu\xc5\xa5ou\xc4\x8dk\xc3\xbd "
+                                          "\xce\x95\xce\xbb\xce\xbb\xce\xb7\xce\xbd\xce\xb9\xce\xba\xce\xac "
+                                          "\xe6\x97\xa5\xe6\x9c\xac", NULL );
+    TEST_ASSERT_EQUAL_INT ( 0, g_mkdir_with_parents ( dir, 0755 ) );
+    return dir;
+}
+
+
+/**
+ * @brief Uložení INI přerušené uprostřed zápisu (konec procesu) nechá původní INI celé.
+ *
+ * Háček vyskočí ze zápisu po druhém modulu (longjmp): nic za tím místem se
+ * neprovede, jako když proces uprostřed zápisu skončí. Dřív cfgroot_save()
+ * otevřelo cíl "w" (zkrácení na 0 B) a zapisovalo přímo do něj.
+ */
+void test_save_interrupted_keeps_original ( void ) {
+    gchar *dir = safe_save_make_dir ( "cfgroot_abort_XXXXXX" );
+    gchar *ini = g_build_filename ( dir, "emu.ini", NULL );
+    safe_save_write_file ( ini, SAFE_SAVE_ORIGINAL );
+
+    st_CFGROOT *r = safe_save_root ( ini );
+    g_safe_save_hook_at = 1;
+    cfgroot_set_save_hook ( safe_save_hook_abort, NULL );
+    if ( setjmp ( g_safe_save_jmp ) == 0 ) {
+        cfgroot_save ( r );
+        cfgroot_set_save_hook ( NULL, NULL );
+        TEST_FAIL_MESSAGE ( "the save hook did not interrupt cfgroot_save()" );
+    };
+    cfgroot_set_save_hook ( NULL, NULL );
+
+    gchar *text = safe_save_read_file ( ini );
+    TEST_ASSERT_NOT_NULL ( text );
+    TEST_ASSERT_EQUAL_STRING_MESSAGE ( SAFE_SAVE_ORIGINAL, text,
+                                       "INI after the save was interrupted (expected the original content)" );
+    g_free ( text );
+
+    /* soubor otevřený přerušeným zápisem zavřít (jinak ho nejde smazat) */
+    if ( r->ini_fp != NULL ) {
+        fclose ( r->ini_fp );
+        r->ini_fp = NULL;
+    };
+    cfgroot_destroy ( r );
+    g_free ( ini );
+    g_free ( dir );
+}
+
+
+/**
+ * @brief Chyba zápisu při uložení INI nechá původní INI a smaže dočasný soubor.
+ */
+void test_save_write_error_keeps_original ( void ) {
+    gchar *dir = safe_save_make_dir ( "cfgroot_error_XXXXXX" );
+    gchar *ini = g_build_filename ( dir, "emu.ini", NULL );
+    safe_save_write_file ( ini, SAFE_SAVE_ORIGINAL );
+
+    st_CFGROOT *r = safe_save_root ( ini );
+    g_safe_save_hook_at = 1;
+    cfgroot_set_save_hook ( safe_save_hook_error, NULL );
+    cfgroot_save ( r );
+    cfgroot_set_save_hook ( NULL, NULL );
+    TEST_ASSERT_NULL ( r->ini_fp );
+
+    gchar *text = safe_save_read_file ( ini );
+    TEST_ASSERT_NOT_NULL ( text );
+    TEST_ASSERT_EQUAL_STRING_MESSAGE ( SAFE_SAVE_ORIGINAL, text,
+                                       "INI after a write error (expected the original content)" );
+    g_free ( text );
+
+    int count = 0;
+    gchar *list = safe_save_list_dir ( dir, &count );
+    TEST_ASSERT_EQUAL_STRING_MESSAGE ( "emu.ini", list, "directory after a write error (expected only emu.ini)" );
+    TEST_ASSERT_EQUAL_INT ( 1, count );
+    g_free ( list );
+
+    cfgroot_destroy ( r );
+    g_free ( ini );
+    g_free ( dir );
+}
+
+
+/**
+ * @brief Běžné uložení v cestě s diakritikou a znaky mimo CP1250: nový i existující INI, žádný dočasný soubor.
+ */
+void test_save_replaces_utf8_path_no_temp ( void ) {
+    gchar *dir = safe_save_make_dir ( "cfgroot_utf8_XXXXXX" );
+    gchar *ini = g_build_filename ( dir, "nastaven\xc3\xad \xe6\x97\xa5.ini", NULL );
+
+    /* 1. INI ještě neexistuje */
+    st_CFGROOT *r = safe_save_root ( ini );
+    cfgroot_save ( r );
+    TEST_ASSERT_NULL ( r->ini_fp );
+    gchar *first = safe_save_read_file ( ini );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( first, "INI not created" );
+#ifdef _WIN32
+    /* textový režim jako dřívější "w": konce řádků CRLF */
+    TEST_ASSERT_NOT_NULL_MESSAGE ( strstr ( first, "[GAMMA]\r\nvalue = 0xc3\r\n" ), first );
+#else
+    TEST_ASSERT_NOT_NULL_MESSAGE ( strstr ( first, "[GAMMA]\nvalue = 0xc3\n" ), first );
+#endif
+
+    /* 2. INI existuje (původní obsah jiný): uložení ho nahradí */
+    safe_save_write_file ( ini, SAFE_SAVE_ORIGINAL );
+    st_CFGELEMENT *e = cfgmodule_get_element_by_name ( cfgroot_get_module_by_name ( r, "BETA" ), "value" );
+    cfgelement_set_unsigned_value ( e, 0x1234 );
+    cfgroot_save ( r );
+    cfgroot_destroy ( r );
+
+    st_CFGROOT *r2 = safe_save_root ( ini );
+    int i;
+    for ( i = 0; i < r2->modules_count; i++ ) {
+        TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, cfgmodule_parse ( r2->modules[i] ) );
+    };
+    TEST_ASSERT_EQUAL_UINT ( 0xA1, cfgmodule_get_element_unsigned_value_by_name ( cfgroot_get_module_by_name ( r2, "ALPHA" ), "value" ) );
+    TEST_ASSERT_EQUAL_UINT ( 0x1234, cfgmodule_get_element_unsigned_value_by_name ( cfgroot_get_module_by_name ( r2, "BETA" ), "value" ) );
+    TEST_ASSERT_EQUAL_UINT ( 0xC3, cfgmodule_get_element_unsigned_value_by_name ( cfgroot_get_module_by_name ( r2, "GAMMA" ), "value" ) );
+    cfgroot_destroy ( r2 );
+
+    int count = 0;
+    gchar *list = safe_save_list_dir ( dir, &count );
+    TEST_ASSERT_EQUAL_INT_MESSAGE ( 1, count, list );
+    g_free ( list );
+
+    g_free ( first );
+    g_free ( ini );
+    g_free ( dir );
+}
+
+
+/* ========================================================================
  * MAIN
  * ======================================================================== */
 
@@ -1191,7 +1642,9 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_ini_parse_multiple_modules );
     RUN_TEST ( test_ini_parse_unsigned_out_of_range );
     RUN_TEST ( test_ini_parse_float_out_of_range );
+    RUN_TEST ( test_ini_parse_rejected_value_warns );
     RUN_TEST ( test_ini_parse_unknown_key_ignored );
+    RUN_TEST ( test_bind_bool_variable );
 
     /* Save/load roundtrip */
     RUN_TEST ( test_ini_save_load_roundtrip );
@@ -1213,10 +1666,15 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_destroy_complex );
     RUN_TEST ( test_destroy_null );
 
+    /* Bezpečné ukládání (dočasný soubor a přejmenování) */
+    RUN_TEST ( test_save_interrupted_keeps_original );
+    RUN_TEST ( test_save_write_error_keeps_original );
+    RUN_TEST ( test_save_replaces_utf8_path_no_temp );
+
     int result = UNITY_END();
 
     g_free ( test_ini_file );
     test_ini_file = NULL;
 
-    return result;
+    return mztest_tmpdir_finish ( result );
 }

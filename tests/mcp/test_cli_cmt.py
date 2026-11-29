@@ -118,7 +118,7 @@ class PipeEmu:
     @emu_test_proc.kill_on_init_failure
     def __init__(self, exe, cfg_dir, ini, extra_args=(), save_ini=False):
         args = [str(exe), "--mcp-pipe", "--headless",
-                "--no-first-run-windows", f"--cfg-dir={cfg_dir}",
+                "--no-version-check", f"--cfg-dir={cfg_dir}",
                 f"--work-dir={cfg_dir}", f"--config={ini}", *extra_args]
         if not save_ini:
             args.insert(3, "--no-save-ini")
@@ -185,7 +185,7 @@ def _start(exe, cfg_dir, ini, cmt_args, mzf_for_run=None):
     if mzf_for_run is None:
         return PipeEmu(exe, cfg_dir, ini, cmt_args)
     port = emu_test_proc.free_tcp_port()
-    args = [str(exe), "--headless", "--no-save-ini", "--no-first-run-windows",
+    args = [str(exe), "--headless", "--no-save-ini", "--no-version-check",
             f"--cfg-dir={cfg_dir}", f"--work-dir={cfg_dir}", f"--config={ini}",
             f"--mcp-tcp-port={port}", *cmt_args, "--run-mzf", str(mzf_for_run)]
     return TcpEmu(args, cfg_dir, port)
@@ -333,7 +333,7 @@ def _run_invalid(exe, tmp, args, expect):
     d.mkdir(exist_ok=True)
     ini = d / "emu.ini"
     _write_ini(ini)
-    cmd = [str(exe), "--headless", "--no-save-ini", "--no-first-run-windows",
+    cmd = [str(exe), "--headless", "--no-save-ini", "--no-version-check",
            f"--cfg-dir={d}", f"--work-dir={d}", f"--config={ini}", *args]
     try:
         r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

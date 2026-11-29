@@ -1,9 +1,22 @@
+/**
+ * @file menu_unicard.cpp
+ * @brief Menu HW & Devices > Unicard a dotazy Unicard (nesoulad runtime na SD, volba verze manageru).
+ *
+ * Volby jen zařazují zásahy do emu vlákna (unicard_request.h); výsledky
+ * reinicializace hlásí imgui_unicard_device_request_result(). Texty
+ * rozhraní jsou přeložitelné (_(), _L()); označení verzí firmware
+ * a manageru (uc1, uc3, mgr V2.4, mgr V2.11b) se nepřekládají.
+ *
+ * Vlákna: jen UI vlákno.
+ */
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <glib.h>
 
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_show(): bubliny se zalamováním */
 #include "ui-imgui/imgui_modal.h"
 
 // Lokalizace
@@ -40,17 +53,39 @@ static const char *unicard_fw_label(en_UNICARD_FW fw)
 }
 
 
-/* Pomocna - co je v SD podle pending detekce. Pokrývá všechny en_UNICARD_RUNTIME_CHECK
- * stavy které mohou triggerovat dialog (DETECTED_UC*, UNKNOWN, NO_DIR). */
+/**
+ * @brief Stabilní ID dotazu nesouladu runtime na SD (část za "###" se nepřekládá).
+ *
+ * Otevření (imgui_modal_open_when_free()) i BeginPopupModal() s přeloženým
+ * titulkem dají totéž ID v každém jazyce.
+ */
+#define UNICARD_RT_MISMATCH_POPUP_ID "###unicard_rt_mismatch"
+
+/**
+ * @brief Stabilní ID dotazu volby verze manageru při ruční reinicializaci (část za "###" se nepřekládá).
+ */
+#define UNICARD_REINIT_CHOICE_POPUP_ID "###unicard_reinit_choice"
+
+
+/**
+ * @brief Popis stavu runtime na SD pro řádek "State on SD:" dotazu nesouladu.
+ *
+ * Pokrývá všechny stavy en_UNICARD_RUNTIME_CHECK, které mohou dotaz otevřít
+ * (DETECTED_UC*, UNKNOWN, NO_DIR). Označení verzí ("uc1 (mgr V2.4)") se
+ * nepřekládá, slovní popisy ano.
+ *
+ * @param detected Stav z g_unicard_runtime_mismatch_pending.
+ * @return Text v jazyce rozhraní; statický řetězec (nebo řetězec katalogu gettext), neuvolňuje se.
+ */
 static const char *unicard_runtime_label(int detected)
 {
     switch (detected)
     {
     case UNICARD_RUNTIME_CHECK_DETECTED_UC1: return "uc1 (mgr V2.4)";
     case UNICARD_RUNTIME_CHECK_DETECTED_UC3: return "uc3 (mgr V2.11b)";
-    case UNICARD_RUNTIME_CHECK_UNKNOWN:      return "incomplete / inconsistent";
-    case UNICARD_RUNTIME_CHECK_NO_DIR:       return "missing '{SD}/unicard/' subdir";
-    default:                                  return "unknown";
+    case UNICARD_RUNTIME_CHECK_UNKNOWN:      return _("incomplete / inconsistent");
+    case UNICARD_RUNTIME_CHECK_NO_DIR:       return _("missing '{SD}/unicard/' subdir");
+    default:                                  return _("unknown");
     }
 }
 
@@ -119,12 +154,14 @@ void imgui_unicard_runtime_mismatch_dialog(void)
     if (g_unicard_runtime_mismatch_pending == 0) return;
 
     /* Otevre popup pri prvnim frame s pending flagem. */
-    /* jen při volnu: jinak by OpenPopup() zavřel jiný otevřený modál (imgui_modal.h) */
-    imgui_modal_open_when_free("Unicard runtime mismatch##unicard_rt_mismatch");
+    /* jen při volnu: jinak by OpenPopup() zavřel jiný otevřený modál (imgui_modal.h);
+     * ID nezávislé na překladu titulku ("###") */
+    imgui_modal_open_when_free(UNICARD_RT_MISMATCH_POPUP_ID);
 
-    ImGui::SetNextWindowSize(ImVec2(480, 0), ImGuiCond_Appearing);
-    if (ImGui::BeginPopupModal("Unicard runtime mismatch##unicard_rt_mismatch",
-                               NULL, ImGuiWindowFlags_AlwaysAutoResize))
+    char title[160];
+    snprintf(title, sizeof(title), "%s%s", _("Unicard runtime mismatch"), UNICARD_RT_MISMATCH_POPUP_ID);
+    ImGui::SetNextWindowSize(ui_px2(274, 0), ImGuiCond_Appearing);
+    if (ImGui::BeginPopupModal(title, NULL, ImGuiWindowFlags_AlwaysAutoResize))
     {
         const char *detected = unicard_runtime_label(g_unicard_runtime_mismatch_pending);
         const char *selected = unicard_fw_label(unicard_get_fw());
@@ -143,7 +180,7 @@ void imgui_unicard_runtime_mismatch_dialog(void)
               "the Unicard disconnected."));
         ImGui::Separator();
 
-        if (ImGui::Button(_L("Reinitialize##unicard_rt_reinit"), ImVec2(120, 0)))
+        if (ImGui::Button(_L("Reinitialize##unicard_rt_reinit"), ui_px2(69, 0)))
         {
             /* Smaze stary MGR + nainstaluje aktualni FW manager + cfg,
              * po uspechu pripoji (emu vlakno). Selhani ohlasi okno zprav,
@@ -153,7 +190,7 @@ void imgui_unicard_runtime_mismatch_dialog(void)
             unicard_request_reinit(UNICARD_REQUEST_NAME_REINIT_CONNECT);
         }
         ImGui::SameLine();
-        if (ImGui::Button(_L("Continue##unicard_rt_continue"), ImVec2(120, 0)))
+        if (ImGui::Button(_L("Continue##unicard_rt_continue"), ui_px2(69, 0)))
         {
             g_unicard_runtime_mismatch_pending = 0;
             ImGui::CloseCurrentPopup();
@@ -163,7 +200,7 @@ void imgui_unicard_runtime_mismatch_dialog(void)
             unicard_request_connect_bypass_check();
         }
         ImGui::SameLine();
-        if (ImGui::Button(_L("Cancel##unicard_rt_cancel"), ImVec2(120, 0)))
+        if (ImGui::Button(_L("Cancel##unicard_rt_cancel"), ui_px2(69, 0)))
         {
             g_unicard_runtime_mismatch_pending = 0;
             ImGui::CloseCurrentPopup();
@@ -188,11 +225,13 @@ void imgui_unicard_reinit_choice_dialog(void)
 {
     if (!s_unicard_reinit_choice_pending) return;
 
-    /* jen při volnu: jinak by OpenPopup() zavřel jiný otevřený modál (imgui_modal.h) */
-    imgui_modal_open_when_free("Reinitialize Unicard runtime##unicard_reinit_choice");
+    /* jen při volnu: jinak by OpenPopup() zavřel jiný otevřený modál (imgui_modal.h);
+     * ID nezávislé na překladu titulku ("###") */
+    imgui_modal_open_when_free(UNICARD_REINIT_CHOICE_POPUP_ID);
 
-    if (ImGui::BeginPopupModal("Reinitialize Unicard runtime##unicard_reinit_choice",
-                               NULL, ImGuiWindowFlags_AlwaysAutoResize))
+    char title[160];
+    snprintf(title, sizeof(title), "%s%s", _("Reinitialize Unicard runtime"), UNICARD_REINIT_CHOICE_POPUP_ID);
+    if (ImGui::BeginPopupModal(title, NULL, ImGuiWindowFlags_AlwaysAutoResize))
     {
         ImGui::TextWrapped("%s",
             _("Choose which manager version to install in '{SD}/unicard/'. "
@@ -289,7 +328,7 @@ void imgui_menu_unicard(void)
         };
         if (ImGui::IsItemHovered())
         {
-            ImGui::SetTooltip("%s",
+            ui_tooltip_show(
                 _("On Connect, verify that {SD}/unicard/ contains the manager "
                   "matching the selected firmware. Mismatch shows a dialog "
                   "with option to reinitialize."));
@@ -313,7 +352,7 @@ void imgui_menu_unicard(void)
         bool managed_fdc_menu_open = ImGui::BeginMenu(_L("Managed FDC"));
         if (ImGui::IsItemHovered())
         {
-            ImGui::SetTooltip("%s",
+            ui_tooltip_show(
                 _("Which FDC controller the Unicard API manages (DSK mount).\n"
                   "'None' disables Unicard FDD commands.\n"
                   "Change affects only future operations."));
@@ -347,7 +386,7 @@ void imgui_menu_unicard(void)
         };
         if (ImGui::IsItemHovered())
         {
-            ImGui::SetTooltip("%s",
+            ui_tooltip_show(
                 _("Change the host directory used as the Unicard SD root.\n"
                   "If connected, the Unicard is automatically reconnected "
                   "to the new root."));
@@ -382,7 +421,7 @@ void imgui_menu_unicard(void)
         };
         if (ImGui::IsItemHovered())
         {
-            ImGui::SetTooltip("%s",
+            ui_tooltip_show(
                 _("Overwrites manager files in '{SD}/unicard/' (mgr.mzf, "
                   "mgr800.mzf, mgr700.mzf, mgr1500.mzf) with the selected "
                   "version.\nOn MZ-800 prompts for mgr V2.4 vs V2.11b."));

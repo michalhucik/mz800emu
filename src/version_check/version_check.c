@@ -42,9 +42,7 @@
 
 #include "ui-imgui/version_check/imgui_version_check.h"
 #include "libs/sdlapp/sdlapp_options.h"
-#include "ui-imgui/bootstrap/myimgui.h"
 #define ui_version_check_show_report_window(a) imgui_version_check_report_done ( a )
-#define ui_version_check_show_setup_window() {g_gui->showVersionCheckSetupWindow = true;}
 #include "baseui/baseui.h"
 #define ui_show_error(a,...) baseui_show_message ( TRUE, a, ##__VA_ARGS__ )
 #define ui_show_warning(a,...) baseui_show_message ( FALSE, a, ##__VA_ARGS__ )
@@ -814,25 +812,39 @@ void version_check_init ( void ) {
     cfgmodule_parse ( cmod );
 
     version_check_increment_startup_counter ( );
-    en_VERSION_CHECK_PERIOD period = version_check_get_period ( );
 
-    if ( period == VERSION_CHECK_PERIOD_UNKNOWN ) {
-        /* First-run scénář: setup okno se otevře aby uživatel zvolil
-         * frekvenci. CLI flag --no-first-run-windows to potlačí (= headless
-         * / scripted launch nechá period UNKNOWN, příští spuštění zase
-         * nabídne setup). */
-        if ( !sdlapp_option_present ( "--no-first-run-windows" ) ) {
-            ui_version_check_show_setup_window ( );
-        };
-    } else {
-        if ( period > VERSION_CHECK_PERIOD_NEVER ) {
-            uint32_t last_check = version_check_get_last_check ( );
-            uint32_t unix_days = version_check_get_unix_days ( );
-            //g_print ( "VERSION_CHECK: last_check = %d, unix_days = %d\n", last_check, unix_days );
-            if ( ( last_check == 0 ) || ( ( unix_days - last_check ) >= period ) ) {
-                version_check_run_test ( FALSE );
-            };
-        };
+    /* Nevyplněná perioda (nové INI, starší INI bez volby): při startu
+     * s oknem platí výchozí perioda a jako poslední kontrola dnešek, obojí
+     * se uloží do INI; první dotaz na server tak proběhne nejdřív za týden
+     * a okno nastavení se neotevírá. Běh bez obsluhy (testy, skripty, MCP)
+     * obojí nechá - žádný síťový dotaz. --no-version-check (a jeho
+     * zastaralý alias --no-first-run-windows) navíc při tomto startu
+     * nespustí kontrolu ani podle periody uložené v INI. */
+    const gboolean no_check = sdlapp_option_present ( "--no-version-check" )
+            || sdlapp_option_present ( "--no-first-run-windows" );
+    const gboolean unattended = no_check
+            || sdlapp_option_present ( "--headless" )
+            || sdlapp_option_present ( "--mcp-pipe" );
+    en_VERSION_CHECK_PERIOD stored = version_check_get_period ( );
+    en_VERSION_CHECK_PERIOD period = version_check_startup_period ( stored, unattended );
+    uint32_t today = version_check_get_unix_days ( );
+    uint32_t stored_last_check = version_check_get_last_check ( );
+    uint32_t last_check = version_check_startup_last_check ( stored, unattended, stored_last_check, today );
+
+    if ( period != stored ) {
+        version_check_set_period ( period );
+        printf ( "VERSION_CHECK: check period not set, using the default (%d days)\n", (int) period );
+    };
+
+    if ( last_check != stored_last_check ) {
+        cfgelement_set_unsigned_value ( g_version_check.elm_last_check, last_check );
+        printf ( "VERSION_CHECK: the first check runs in %d days\n", (int) period );
+    };
+
+    if ( no_check ) {
+        printf ( "VERSION_CHECK: skipped at this start (--no-version-check)\n" );
+    } else if ( version_check_is_due ( period, last_check, today ) ) {
+        version_check_run_test ( FALSE );
     };
 }
 

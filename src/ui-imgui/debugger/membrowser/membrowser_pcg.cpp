@@ -29,6 +29,7 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -78,7 +79,11 @@ static int find_pcg_region_id ( int bank_idx )
     st_MEMBROWSER_REGION_SNAPSHOT snap;
     std::memset ( &snap, 0, sizeof ( snap ) );
     membrowser_io_refresh_regions ( &snap );
-    return membrowser_io_find_region ( &snap, REGION_KIND_PCG_1500, bank_idx );
+    const int id = membrowser_io_find_region ( &snap, REGION_KIND_PCG_1500, bank_idx );
+    /* Snapshot má vlastní kopii seznamu; ID platí pro poslední výčet modulu,
+     * podle kterého čte backend (membrowser_io_make_emu_backend). */
+    membrowser_io_snapshot_release ( &snap );
+    return id;
 }
 
 
@@ -187,7 +192,8 @@ extern "C" void membrowser_pcg_window_render ( bool *p_open )
         ImGui::SetNextWindowFocus ( );
     }
 
-    ImGui::SetNextWindowSize ( ImVec2 ( 460, 480 ), ImGuiCond_FirstUseEver );
+    /* Šířka 430 logických px: vejde se řada operací (Inverse až Fill). */
+    ImGui::SetNextWindowSize ( ui_px2 ( 430, 274 ), ImGuiCond_FirstUseEver );
 
     char title[96];
     std::snprintf ( title, sizeof ( title ),
@@ -213,7 +219,7 @@ extern "C" void membrowser_pcg_window_render ( bool *p_open )
 
     /* Char index - InputInt + < > arrows. */
     ImGui::SameLine ( );
-    ImGui::SetNextItemWidth ( 80.0f );
+    ImGui::SetNextItemWidth ( ui_px(46.0f) );
     ImGui::InputInt ( _L( "Char #" ), &s_char_idx );
     if ( s_char_idx < 0 ) s_char_idx = 0;
     if ( s_char_idx > MEMBROWSER_PCG_CHAR_COUNT - 1 ) s_char_idx = MEMBROWSER_PCG_CHAR_COUNT - 1;
@@ -253,7 +259,7 @@ extern "C" void membrowser_pcg_window_render ( bool *p_open )
 
     /* 8x8 grid editor. Cell size 32 px, frame 1 px. */
     ImGui::Separator ( );
-    const float cell = 32.0f;
+    const float cell = ui_px(18.0f);
     ImDrawList *dl = ImGui::GetWindowDrawList ( );
     ImVec2 origin = ImGui::GetCursorScreenPos ( );
 

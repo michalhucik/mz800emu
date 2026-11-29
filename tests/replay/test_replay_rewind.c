@@ -24,6 +24,7 @@
  */
 
 #include "mztest.h"
+#include "mztest_tmpdir.h"
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <string.h>
@@ -36,15 +37,15 @@
 #include "hw-generic/gdg/gdg.h"
 #include "hw-generic/memory/memory.h"
 
-/** @brief Dočasný adresář testu. */
-static char *s_tmpdir = NULL;
+/** @brief Dočasný adresář testu (mztest_tmpdir_make; po úspěšném běhu se smaže i s obsahem). */
+static const char *s_tmpdir = NULL;
 
 /** @brief Adresa RAM, kterou test mění jako "program". */
 #define TEST_ADDR 0x2000
 
 void setUp(void)
 {
-    if (!s_tmpdir) s_tmpdir = g_dir_make_tmp("replay_rw_XXXXXX", NULL);
+    if (!s_tmpdir) s_tmpdir = mztest_tmpdir_make("replay_rw_XXXXXX");
     g_emulator.paused = true;
     emulator_max_speed(false);
 }
@@ -294,5 +295,5 @@ int main(int argc, char **argv)
     RUN_TEST(test_seek_playback);
     int result = UNITY_END();
     mztest_teardown();
-    return result;
+    return mztest_tmpdir_finish(result);
 }

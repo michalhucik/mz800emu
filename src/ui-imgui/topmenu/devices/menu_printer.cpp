@@ -12,6 +12,7 @@
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "emulator/hw-generic/printer/printer.h"
 #include "emulator/hw-generic/mz1p16/mz1p16_emu.h"
+#include "emulator/hw-generic/mz1p16/mz1p16_request.h"
 #include "emulator/hw-generic/pioz80/pioz80.h"
 #include "emulator/hw-generic/printer/printer_request.h"
 
@@ -23,7 +24,7 @@ extern "C"
 /**
  * Položka menu pro virtuální tiskárnu (capture + plotter MZ-1P16).
  *
- * Tiskárna je ONLINE, pokud je zapnutý capture NEBO je otevřené okno plotteru
+ * Tiskárna je ONLINE, pokud je zapnutý capture NEBO je připojený plotter
  * MZ-1P16. Oba subsystémy jsou nezávislé (lze zároveň zachytávat i tisknout,
  * nebo jen jedno z toho).
  *
@@ -39,9 +40,9 @@ void imgui_menu_printer(void)
 {
     if (ImGui::BeginMenu(_L("Printer")))
     {
-        // Tiskárna je ONLINE, pokud běží capture nebo je otevřené okno plotteru.
+        // Tiskárna je ONLINE, pokud běží capture nebo je připojený plotter.
         bool capture_active = printer_get_active();
-        bool plotter_on = g_gui->showPlotterWindow;
+        bool plotter_on = mz1p16_emu_get_active();
         bool online = capture_active || plotter_on;
         if (online)
         {
@@ -114,19 +115,19 @@ void imgui_menu_printer(void)
 
         /* --- Plotter MZ-1P16 (mz1p16-plotter) ---
          *
-         * Vztah connected <-> okno: plotter je "připojený" a aktivní právě
-         * tehdy, když je jeho okno otevřené (zavřené okno = plotter odpojený,
-         * MCU se nekrokuje). Proto "connected" toggle i
-         * "Open plotter window" sdílí jeden stav = g_gui->showPlotterWindow.
-         * Aktivaci/deaktivaci jádra řeší imgui_plotter_window podle hrany
-         * stavu okna (v main_window.cpp se volá bezpodmínečně každý frame).
-         * plotter_on je deklarováno výše (pro ONLINE status). */
-        if (ImGui::MenuItem(_L("Plotter MZ-1P16 connected"), NULL, plotter_on))
+         * Okno plotteru je jeho připojením (S12 Z2): otevřené okno = plotter
+         * připojený, zavřené = odpojený. Obě položky proto jen otevírají
+         * a zavírají okno (g_gui->showPlotterWindow); připojení a odpojení
+         * zařadí imgui_plotter_window() podle stavu okna (v main_window.cpp
+         * se volá každý snímek; při replay jádro zásah odmítne s hláškou).
+         * Zaškrtnutí ukazuje okno, řádek ONLINE výše skutečný stav jádra. */
+        const bool plotter_window_open = g_gui->showPlotterWindow;
+        if (ImGui::MenuItem(_L("Plotter MZ-1P16 connected"), NULL, plotter_window_open))
         {
-            g_gui->showPlotterWindow = !plotter_on;
+            g_gui->showPlotterWindow = !plotter_window_open;
         };
 
-        if (ImGui::MenuItem(_L("Open plotter window"), NULL, false, !plotter_on))
+        if (ImGui::MenuItem(_L("Open plotter window"), NULL, false, !plotter_window_open))
         {
             g_gui->showPlotterWindow = true;
         };

@@ -41,19 +41,29 @@
 /** @brief Počet proměnných stylu, které overlay_style_push() ukládá na zásobník ImGui. */
 #define OVL_STYLE_VAR_COUNT 9
 
+/**
+ * @brief Styl ImGui uložený vnějším overlay_style_push() a vracený odpovídajícím overlay_style_pop().
+ *
+ * Jediný úložný slot: platí jen při s_style_depth > 0 a zapisuje ho jen
+ * nejvnější volání (vnořené by ho přepsalo stylem overlaye).
+ */
+static ImGuiStyle s_saved_style;
+/** @brief Hloubka vnoření overlay_style_push(); správně nejvýš 1 (vnoření je chyba volajícího). */
+static int s_style_depth = 0;
+
 /** @brief Jednotka u plochy nastavené overlay_style_set_viewport(). */
 static float s_unit = 1.0f;
 /** @brief Šířka plochy v návrhových bodech (šířka v pixelech / u). */
 static float s_design_width = OVL_DESIGN_WIDTH;
 
-/** @brief Inter Regular s ikonami; NULL = nenačteno. */
+/** @brief Inter Regular; NULL = nenačteno. */
 static ImFont *s_font_ui = NULL;
-/** @brief Inter SemiBold s ikonami; NULL = nenačteno. */
+/** @brief Inter SemiBold; NULL = nenačteno. */
 static ImFont *s_font_bold = NULL;
 /** @brief JetBrains Mono; NULL = nenačteno. */
 static ImFont *s_font_mono = NULL;
-/** @brief Ikony Lucide jsou sloučené do obou řezů Inter. */
-static bool s_has_icons = false;
+/** @brief Ikony Lucide (samostatné písmo jen se soukromou oblastí Unicode); NULL = nenačteno. */
+static ImFont *s_font_icons = NULL;
 
 /** @brief Jméno souboru s japonskými znaky slučovaného do písem overlaye (stejný soubor slučuje základní písmo UI). */
 #define OVL_FONT_CJK_FILE "NotoSansJP-Regular.ttf"
@@ -140,10 +150,20 @@ ImU32 overlay_color_alpha(ImU32 col, float alpha)
  * @brief Soukromá oblast Unicode, kterou písma textu nesmějí obsadit.
  *
  * Inter má v soukromé oblasti vlastní glyfy (číslice v kroužku apod.) na
- * kódových bodech ikon Lucide; první zdroj písma má přednost, takže by je
- * bez vyloučení zakryl.
+ * kódových bodech, kam aplikace slučuje znaky Sharp (mzglyphs.ttf) a ikony
+ * výběru souborů; první zdroj písma má přednost, takže by je bez vyloučení
+ * zakryl.
  */
 static const ImWchar s_private_use_ranges[] = {0xE000, 0xF8FF, 0};
+
+/**
+ * @brief Kódové body pod soukromou oblastí Unicode, které se neberou do písma ikon.
+ *
+ * lucide.ttf má mimo soukromou oblast pomocné glyfy písmen a číslic.
+ * (ImFontConfig::GlyphRanges u atlasu s dynamickými texturami glyfy
+ * neomezuje, omezuje je jen GlyphExcludeRanges.)
+ */
+static const ImWchar s_icon_exclude_ranges[] = {0x0001, 0xDFFF, 0};
 
 /**
  * @brief Přidá do atlasu písmo ze souboru v adresáři, pokud soubor existuje.
@@ -258,28 +278,27 @@ bool overlay_style_load_fonts(ImFontAtlas *atlas, const char *font_dir)
     s_font_ui = NULL;
     s_font_bold = NULL;
     s_font_mono = NULL;
-    s_has_icons = false;
+    s_font_icons = NULL;
     if (!atlas || !font_dir || !g_file_test(font_dir, G_FILE_TEST_IS_DIR)) return false;
 
-    /* ikony a japonské znaky se slučují do více písem: obsah souboru jednou pro všechna (NotoSansJP má 16 MB) */
-    bool icons_regular = false, icons_bold = false;
+    /* japonské znaky se slučují do více písem: obsah souboru jednou pro všechna (NotoSansJP má 16 MB) */
     s_font_ui = overlay_add_font_file(atlas, font_dir, "Inter-Regular.ttf", false, true, false);
-    if (s_font_ui) {
-        icons_regular = overlay_add_font_file(atlas, font_dir, "lucide.ttf", true, false, true) != NULL;
-        overlay_add_font_file(atlas, font_dir, OVL_FONT_CJK_FILE, true, true, true);
-    }
+    if (s_font_ui) overlay_add_font_file(atlas, font_dir, OVL_FONT_CJK_FILE, true, true, true);
     s_font_bold = overlay_add_font_file(atlas, font_dir, "Inter-SemiBold.ttf", false, true, false);
-    if (s_font_bold) {
-        icons_bold = overlay_add_font_file(atlas, font_dir, "lucide.ttf", true, false, true) != NULL;
-        overlay_add_font_file(atlas, font_dir, OVL_FONT_CJK_FILE, true, true, true);
-    }
-    /* jména souborů mohou nést japonské znaky (klasické menu je základním písmem ukáže) */
+    if (s_font_bold) overlay_add_font_file(atlas, font_dir, OVL_FONT_CJK_FILE, true, true, true);
+    /* jména souborů mohou nést japonské znaky */
     s_font_mono = overlay_add_font_file(atlas, font_dir, "JetBrainsMono-Regular.ttf", false, true, false);
     if (s_font_mono) overlay_add_font_file(atlas, font_dir, OVL_FONT_CJK_FILE, true, true, true);
 
-    /* ikony se kreslí písmem overlay_font_ui(); bez něj by kód ikony skončil v základním písmu (jiné glyfy) */
-    s_has_icons = icons_regular && (icons_bold || !s_font_bold);
-    return s_font_ui && s_font_bold && s_font_mono && icons_regular && icons_bold;
+    /* ikony jako samostatné písmo: do písem textu se neslučují, na jejich kódových bodech má aplikace znaky Sharp */
+    {
+        gchar *path = g_build_filename(font_dir, "lucide.ttf", NULL);
+        ImFontConfig cfg;
+        cfg.GlyphExcludeRanges = s_icon_exclude_ranges;
+        s_font_icons = overlay_style_add_shared_font(atlas, path, OVL_FONT_LOAD_SIZE, &cfg, NULL);
+        g_free(path);
+    }
+    return s_font_ui && s_font_bold && s_font_mono && s_font_icons;
 }
 
 ImFont *overlay_font_ui(void)
@@ -301,14 +320,48 @@ ImFont *overlay_font_mono(void)
     return s_font_mono ? s_font_mono : overlay_font_ui();
 }
 
+ImFont *overlay_font_icons(void)
+{
+    return s_font_icons;
+}
+
 bool overlay_style_has_icons(void)
 {
-    return s_has_icons;
+    return s_font_icons != NULL;
+}
+
+bool overlay_style_fonts_loaded(ImFont **ui, ImFont **bold, ImFont **mono, ImFont **icons)
+{
+    if (ui) *ui = s_font_ui;
+    if (bold) *bold = s_font_bold;
+    if (mono) *mono = s_font_mono;
+    if (icons) *icons = s_font_icons;
+    return s_font_ui && s_font_bold && s_font_mono && s_font_icons;
 }
 
 void overlay_style_push(void)
 {
     const float grid = floorf(overlay_px(OVL_GRID)); /* celé pixely: výška obsahu karet se pak nezaokrouhluje dolů */
+
+    /* Úložný slot stylu je jediný: vnořené volání je chyba volajícího. Pojistka: slot zapisuje jen
+     * nejvnější volání, vnořené ho nepřepíše (styl oken by se jinak po overlay_style_pop() nevrátil). */
+    IM_ASSERT(s_style_depth == 0 && "overlay_style_push() must not be nested");
+    ImGuiStyle &style = ImGui::GetStyle();
+    if (s_style_depth++ == 0) {
+        s_saved_style = style;
+        /* Overlay se vzhledem oken (ui_theme_apply()) neřídí: kreslí nad výchozím stylem ImGui v neškálovaných
+         * pixelech, nad kterým vznikl, a vše ostatní si nastavuje níže a ve widgetech sám. */
+        ImGuiStyle base;
+        base.Colors[ImGuiCol_WindowBg].w = 1.0f;
+        /* Overlay počítá velikosti písma sám ve skutečných pixelech (overlay_font_size() z jednotky u). ImGui by
+         * velikost předanou PushFont() vynásobil měřítkem UI (FontScaleMain * FontScaleDpi, viz
+         * ImGui::UpdateCurrentFontSize()); po dobu kreslení overlaye jsou proto oba činitele 1. */
+        base.FontScaleMain = 1.0f;
+        base.FontScaleDpi = 1.0f;
+        base.FontSizeBase = style.FontSizeBase;
+        base._NextFrameFontSizeBase = style._NextFrameFontSizeBase;
+        style = base;
+    }
     ImGui::PushFont(overlay_font_ui(), overlay_font_px(OVL_FONT_BODY));
 
     /* OVL_STYLE_COLOR_COUNT barev */
@@ -340,5 +393,9 @@ void overlay_style_pop(void)
 {
     ImGui::PopStyleVar(OVL_STYLE_VAR_COUNT);
     ImGui::PopStyleColor(OVL_STYLE_COLOR_COUNT);
+    /* nejdřív styl oken včetně měřítka UI, pak písmo: PopFont() vrací velikost uloženou před
+     * overlay_style_push() beze změny */
+    IM_ASSERT(s_style_depth > 0 && "overlay_style_pop() without overlay_style_push()");
+    if (s_style_depth > 0 && --s_style_depth == 0) ImGui::GetStyle() = s_saved_style;
     ImGui::PopFont();
 }

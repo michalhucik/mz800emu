@@ -2,6 +2,18 @@
 
 Globální klávesové zkratky dostupné napříč celým oknem emulátoru.
 
+Zkratky platí, když má fokus obraz emulátoru, okno debuggeru nebo okno
+nástroje (Memory Browser, Watch, Stack History, CPU Profiler a další okna
+debuggeru, okna nastavení, Virtual Keyboard, Virtual CMT, Tape check, DSK
+Tools). V okně nástroje a v okně debuggeru neplatí,
+dokud se píše do textového pole nebo je otevřená nabídka, rozbalovací seznam
+či dialog. Okno, které má vlastní zkratku se stejnou kombinací, ji vyřídí
+samo a globální zkratka se neprovede: v okně Events přepne `Alt + P` pauzu
+jednou, v okně Breakpoints `Alt + B` okno zavře, v okně Virtual CMT `Alt + C`
+okno zavře (a znovu ho neotevře) a `Alt + Up` / `Alt + Down` v jeho tabulce
+bloků přesunou vybraný blok (rychlost emulace se nezmění). Zatím neplatí
+v oknech Memory Map, PCG Editor a v oknech nastavení zařízení MZ-700.
+
 ## Reset a obecné
 
 | Klávesa                    | Akce                                                                        |
@@ -149,6 +161,7 @@ poměr stran, `Alt + Shift + W` přepne okno Watch).
 | `Alt + V`                  | Zobrazit / Skrýt okno Variables                                             |
 | `Alt + I`                  | Zobrazit / Skrýt okno I/O Ports                                             |
 | `Alt + E`                  | Zobrazit / Skrýt okno Memory Browser                                        |
+| `Alt + Shift + E`          | Zobrazit / Skrýt okno Memory Search                                         |
 | `Alt + Y`                  | Zobrazit / Skrýt okno Symbols (NoICE / sdldz80 `.map` / sjasmplus `.sym`)   |
 | `Alt + Shift + R`          | Zobrazit / Skrýt okno CPU Registers                                         |
 | `Alt + S`                  | Zobrazit / Skrýt okno Stack Monitor                                         |
@@ -156,6 +169,38 @@ poměr stran, `Alt + Shift + W` přepne okno Watch).
 | `Alt + Shift + H`          | Zobrazit / Skrýt okno Stack History                                         |
 | `Alt + Shift + W`          | Zobrazit / Skrýt okno Watch (uživatelské paměťové hlídky)                   |
 | `Alt + Shift + P`          | Zobrazit / Skrýt okno CPU Profiler                                          |
+
+Klávesy samotného okna MZ-800 Debugger platí, jen když má okno fokus, není
+otevřená nabídka ani dialog a není držený `Alt` (`Alt + F7` a `Alt + F8`
+zůstávají Load Snapshot a Quick Save):
+
+| Klávesa                    | Akce                                                                        |
+|----------------------------|-----------------------------------------------------------------------------|
+| `F5` / `Ctrl + F5`         | Pokračovat / Pozastavit emulaci                                             |
+| `F8`                       | Step Over (v pauze)                                                         |
+| `F7`                       | Step Into (v pauze)                                                         |
+| `F4`                       | Běžet na vybraný řádek (v pauze)                                            |
+| `Ctrl + R`                 | Překreslit obraz emulátoru                                                  |
+| `Esc`                      | Zavřít okno Debugger (ne při psaní do pole a ne Esc, který zavírá nabídku)  |
+
+Tytéž klávesy `F5` / `Ctrl + F5`, `F8`, `F7`, `F4` a `Esc` platí za stejných
+podmínek i v oknech Disassembly #2 až #5; tam `F4` běží na vybraný řádek
+daného okna a `Esc` zavře dané okno. `Ctrl + R` platí jen v okně Debugger.
+
+Klávesy výpisu disassembly (okno Debugger a okna Disassembly #2 až #5) platí,
+když má okno fokus kdekoli (výpis, historie, hlavička, šoupátko), ne při psaní
+do pole adresy, ne pod otevřenou nabídkou nebo dialogem a ne s drženým `Alt`.
+Podrobnosti viz [`debugger/disassembly.md`](debugger/disassembly.md).
+
+| Klávesa                    | Akce                                                                        |
+|----------------------------|-----------------------------------------------------------------------------|
+| `Down` / `Up`              | Posun výběru o řádek (na okraji se posune obsah)                            |
+| `Pg_Down`                  | Poslední viditelný řádek přijde nahoru                                      |
+| `Pg_Up`                    | Zpět tam, kde byl výpis před `Pg_Down`, jinak výš o stránku                 |
+| `Home`, `Ctrl + Pg_Up`     | Přejít na adresu 0x0000                                                     |
+| `End`, `Ctrl + Pg_Down`    | Přejít na adresu 0xFFF0                                                     |
+| `Enter`                    | Otevřít Inline Assembler s vybraným řádkem                                  |
+| `A B C D E H I J L N O P R S X` | Otevřít Inline Assembler s tímto prvním znakem (bez `Ctrl` a `Win`)    |
 
 ## Okna stavu čipů (hardware)
 

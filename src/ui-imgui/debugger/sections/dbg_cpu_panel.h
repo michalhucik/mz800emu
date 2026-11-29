@@ -37,6 +37,8 @@
 #ifndef DBG_CPU_PANEL_H
 #define DBG_CPU_PANEL_H
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -54,14 +56,36 @@ extern "C" {
  * kdy g_dbg_ui.refresh.should_refresh == true. Mezi refreshi pouziva
  * cache (panel_state).
  *
- * Auto-pauza: klik na hodnotu registru / flag bit v running mode
- * vola dbg_autopause_on_interaction() (= request pauzu). V0 jen
- * request - in-place edit prijde v V1.
+ * Auto-pauza: klik na hodnotu registru / flag bit za běhu emulace
+ * volá dbg_autopause_silent() (žádost o pauzu bez hlášky) a hodnotu
+ * jde rovnou upravit.
  *
  * @pre Volat pouze z UI vlakna mezi NewFrame a EndFrame ImGui,
  *      uvnitr ImGui::Begin() okna debuggeru.
  */
 void dbg_cpu_panel_render(void);
+
+/**
+ * @brief [test] Přepíše kopii dat, ze které kreslí oddíl Cycles & raster.
+ *
+ * Pro testy rozvržení oddílu s libovolně dlouhými čísly. Platí do příští
+ * obnovy dat z emulátoru (cpu_panel_refresh() kopii přepíše).
+ *
+ * @param frame        Číslo snímku (Frame).
+ * @param line         Řádek paprsku (Line).
+ * @param col          Sloupec paprsku (Col).
+ * @param total_cycles Celkový počet T-stavů (Total cyc).
+ * @param frame_cycles T-stavy od začátku snímku (Frame cyc).
+ * @param user_origin  Počátek uživatelského čítače (User cyc = total_cycles - user_origin).
+ * @pre UI vlákno, mimo snímek ImGui nebo před kreslením panelu.
+ * @post Údaje polohy paprsku, čítačů a příznaků CPU platí (raster_valid, flags_valid).
+ *
+ * @note [test] Oddíl nese značky ui_test_mark(): "cpu.raster_frame" (hodnota Frame), "cpu.raster_line_label"
+ *       a "cpu.raster_col_label" (popisky Line a Col), "cpu.raster_col" (hodnota Col), "cpu.total" (hodnota
+ *       Total cyc) a "cpu.set0" (tlačítko Set0).
+ */
+void dbg_cpu_panel_test_set_counters(uint32_t frame, uint16_t line, uint16_t col, uint32_t total_cycles, uint32_t frame_cycles,
+                                     uint32_t user_origin);
 
 #ifdef __cplusplus
 }

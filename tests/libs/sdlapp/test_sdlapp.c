@@ -107,6 +107,50 @@ void test_smoke_quit_null(void)
     sdlapp_quit(NULL);
 }
 
+/** @brief Počet volání callbacku rozběhu v testu. */
+static int s_run_started_calls = 0;
+/** @brief Hodnota sdlapp_is_running() v okamžiku volání callbacku. */
+static gboolean s_run_started_running = FALSE;
+
+/**
+ * @brief Callback rozběhu: zaznamená stav a smyčku hned ukončí.
+ *
+ * @param user_data Instance SdlApp testu.
+ */
+static void run_started_cb(gpointer user_data)
+{
+    SdlApp *app = (SdlApp *)user_data;
+    s_run_started_calls++;
+    s_run_started_running = sdlapp_is_running(app);
+    sdlapp_quit(app);
+}
+
+/**
+ * @brief Testuje callback rozběhu: sdlapp_run() ho zavolá jednou s running=TRUE,
+ *        i když ukončení bylo vyžádáno předem; NULL ho zruší.
+ */
+void test_run_started_callback(void)
+{
+    s_run_started_calls = 0;
+    s_run_started_running = FALSE;
+    sdlapp_set_run_started_callback(g_app, run_started_cb, g_app);
+    sdlapp_run(g_app); /* callback smyčku ukončí, iterace neproběhne */
+    TEST_ASSERT_EQUAL_INT(1, s_run_started_calls);
+    TEST_ASSERT_TRUE(s_run_started_running);
+    TEST_ASSERT_TRUE(sdlapp_is_quit_requested(g_app));
+
+    /* ukončení vyžádané před sdlapp_run(): callback se zavolá stejně */
+    sdlapp_run(g_app);
+    TEST_ASSERT_EQUAL_INT(2, s_run_started_calls);
+
+    /* zrušený callback se nevolá */
+    sdlapp_set_run_started_callback(g_app, NULL, NULL);
+    sdlapp_run(g_app);
+    TEST_ASSERT_EQUAL_INT(2, s_run_started_calls);
+
+    sdlapp_set_run_started_callback(NULL, run_started_cb, NULL); /* NULL-safe */
+}
+
 /* ========================================================================
  * WINDOW MANAGER TESTY
  * ======================================================================== */
@@ -737,6 +781,9 @@ int main(void)
     RUN_TEST(test_timer_zero_interval);
     RUN_TEST(test_timer_remove_nonexistent);
     RUN_TEST(test_timer_stale_event_after_remove);
+
+    /* callback rozběhu hlavní smyčky */
+    RUN_TEST(test_run_started_callback);
 
     /* regresní */
     RUN_TEST(test_bug1_activate);

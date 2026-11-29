@@ -335,8 +335,7 @@ bool ovl_draw_icon(ImDrawList *dl, ImVec2 pos, float size, const char *icon, ImU
         return true;
     }
 
-    if (!overlay_style_has_icons()) return false;
-    ImFont *font = overlay_font_ui();
+    ImFont *font = overlay_font_icons();
     if (!font) return false;
     unsigned int c = 0;
     ImTextCharFromUtf8(&c, icon, NULL);

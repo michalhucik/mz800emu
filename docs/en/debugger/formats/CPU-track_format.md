@@ -12,7 +12,7 @@ cputrack is controlled from the menu `Debugger Settings -> Trace Suite
 -> CPU Track`. It has three modes:
 
 - `Off` (default) - no recording, no overhead.
-- `Only With Debug Window` - active only when the debug window is open.
+- `With Window` - active only when the debug window is open.
 - `Always` - always active.
 
 The same menu also has `Save on Exit` (finalize the recording when the
@@ -390,7 +390,7 @@ RAM disk content is not stored.
 
 `Debugger Settings -> Trace Suite -> CPU Track`:
 
-1. Select recording mode (Off / Only With Debug Window / Always).
+1. Select recording mode (Off / With Window / Always).
 2. Optionally enable `Save on Exit` (default on) and `Record registers`
    (format v3 with registers).
 3. Optionally set `Max size [MB]` (size limit), `Chunk [MB]`, the target

@@ -1,26 +1,27 @@
 /**
  * @file membrowser_fileio.cpp
- * @brief Load BIN / Save BIN file dialog handlery - implementace.
+ * @brief Load BIN / Save BIN Memory Browseru - implementace.
  *
- * Použity IGFD (ImGuiFileDialog) - standardní project file chooser.
- * Vzorem je src/ui-imgui/memext/memext_save_dialog.cpp.
+ * Použity IGFD (ImGuiFileDialog) - standardní project file chooser,
+ * kreslený přes ui_file_dialog_display().
  *
- * Workflow Save (2-step):
- *   1. Range modal popup: From (hex) + Size (hex) + [x] Whole region
- *      checkbox. Uživatel potvrdí range nebo zruší.
- *   2. IGFD save file chooser - po confirm se range bajtů dumpne do .bin.
+ * Workflow Save (2 kroky):
+ *   1. Modál rozsahu (ui_form): Whole region, From, Size; patička Cancel,
+ *      Save... (Enter), Esc = Cancel.
+ *   2. Souborový dialog - po potvrzení se rozsah bajtů zapíše do .bin.
  *
- * Workflow Load (3-step):
- *   1. IGFD load file chooser - uživatel vybere zdrojový soubor.
- *      (Soubor se musí znát první kvůli default Size = min(file_size,
- *       region_size - To).)
- *   2. Range modal popup: To (hex, v target regionu) + Size (hex) +
- *      Source offset (hex, v source souboru) + [x] Whole file checkbox.
- *   3. Po confirm se file [src .. src+size] zapíše do region [To .. To+size].
+ * Workflow Load (3 kroky):
+ *   1. Souborový dialog - zdrojový soubor (jeho velikost určí výchozí Size).
+ *   2. Modál rozsahu: Whole file, To, Size, Source offset; patička Cancel,
+ *      Load (Enter), Esc = Cancel.
+ *   3. Bajty souboru [src .. src+size] se zapíší do regionu [To .. To+size].
  *
- * Edit master toggle: Load BIN ho NEbere v potaz - je to deliberate
- * uživatelská akce (klik na tlačítko = explicit consent). Save je vždy
- * read-only operace, edit toggle neřeší.
+ * Load do regionu jen pro čtení se neotevře vůbec. Load nebere v potaz
+ * přepínač Edit (výběr souboru je výslovný souhlas); Save je jen čtení.
+ * Dialogy patří instanci, která je otevřela; výsledek a chyby jdou do
+ * stavového řádku té instance (membrowser_status). Soubor čtou a zapisují
+ * membrowser_fileio_save_bytes(), membrowser_fileio_load_bytes()
+ * a membrowser_fileio_file_size(), které volají dialogy i testy.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -29,12 +30,20 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
 #include "membrowser_fileio.h"
 #include "membrowser_io.h"
+#include "membrowser_status.h"
 #include "hex_view_backend.h"
 
 #include "libs/imgui/imgui.h"
@@ -42,6 +51,10 @@
 #include "ui-imgui/filechooser/imgui_filechooser.h"
 #include "i18n.h"
 
+#include <glib.h>
+#include <glib/gstdio.h> /* g_fopen(), g_stat(): cesta v UTF-8 nezávisle na locale CRT */
+
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
@@ -54,27 +67,31 @@ extern "C" {
 }
 
 
+/** @brief Instance, které patří rozpracovaná operace (Save nebo Load); -1 = žádná. */
+static int s_owner = -1;
+/** @brief Snímky s vnucenou polohou modálu rozsahu (ui_modal_center_next()). */
+static int s_center_frames = 0;
+
+
 /* --- Save state machine. --- */
 
 /**
  * @brief Fáze Save workflow.
  *
- * IDLE       = žádný save neaktivní.
- * RANGE      = otevřený range modal popup (From/Size/Whole).
- * IGFD       = IGFD file chooser běží, range už schválen.
+ * IDLE  = žádný save neaktivní.
+ * RANGE = otevřený modál rozsahu (From/Size/Whole).
+ * IGFD  = souborový dialog běží, rozsah už schválen.
  */
 enum class SavePhase { IDLE, RANGE, IGFD };
 
 static SavePhase s_save_phase = SavePhase::IDLE;
-static bool s_save_need_open = false;       /**< OpenPopup() pending request. */
+static bool s_save_need_open = false;       /**< OpenPopup() se zavolá při příštím kreslení instance. */
 static int s_save_region_id = -1;
-static uint64_t s_save_region_size = 0;     /**< Total size aktivního regionu (cache). */
-static uint64_t s_save_from = 0;            /**< Posuv v rámci regionu. */
-static uint64_t s_save_size = 0;            /**< Počet bajtů k dumpnutí. */
-static bool s_save_whole = true;            /**< Whole region checkbox stav. */
-static char s_save_from_text[32] = "0";     /**< InputText hex bufer From. */
-static char s_save_size_text[32] = "0";     /**< InputText hex bufer Size. */
-static char s_save_error[256] = "";
+static uint64_t s_save_region_size = 0;     /**< Velikost regionu (cache). */
+static unsigned s_save_from = 0;            /**< Posuv v rámci regionu. */
+static unsigned s_save_size = 0;            /**< Počet bajtů k uložení. */
+static bool s_save_whole = true;            /**< Zaškrtávátko Whole region. */
+static char s_save_region_name[64] = "";    /**< Jméno regionu pro modál. */
 
 
 /* --- Load state machine. --- */
@@ -82,32 +99,47 @@ static char s_save_error[256] = "";
 /**
  * @brief Fáze Load workflow.
  *
- * IDLE       = žádný load neaktivní.
- * IGFD       = IGFD file chooser běží, čekáme na výběr souboru.
- * RANGE      = otevřený range modal popup (To/Size/Source offset/Whole file).
+ * IDLE  = žádný load neaktivní.
+ * IGFD  = souborový dialog běží, čekáme na výběr souboru.
+ * RANGE = otevřený modál rozsahu (To/Size/Source offset/Whole file).
  */
 enum class LoadPhase { IDLE, IGFD, RANGE };
 
 static LoadPhase s_load_phase = LoadPhase::IDLE;
+static bool s_load_need_open = false;       /**< OpenPopup() modálu rozsahu se zavolá při příštím kreslení instance. */
 static int s_load_region_id = -1;
-static uint64_t s_load_region_size = 0;     /**< Total size cílového regionu. */
-static std::string s_load_file_path;        /**< Vybraný source path. */
-static uint64_t s_load_file_size = 0;       /**< Velikost source souboru v bajtech. */
-static uint64_t s_load_to = 0;              /**< Posuv v rámci regionu. */
-static uint64_t s_load_size = 0;            /**< Počet bajtů k načtení. */
-static uint64_t s_load_src_off = 0;         /**< Posuv v rámci source souboru. */
-static bool s_load_whole = true;            /**< Whole file checkbox stav. */
-static char s_load_to_text[32] = "0";
-static char s_load_size_text[32] = "0";
-static char s_load_src_text[32] = "0";
-static char s_load_error[256] = "";
+static uint64_t s_load_region_size = 0;     /**< Velikost cílového regionu. */
+static std::string s_load_file_path;        /**< Vybraný zdrojový soubor. */
+static uint64_t s_load_file_size = 0;       /**< Velikost zdrojového souboru v bajtech. */
+static unsigned s_load_to = 0;              /**< Posuv v rámci regionu. */
+static unsigned s_load_size = 0;            /**< Počet bajtů k načtení. */
+static unsigned s_load_src_off = 0;         /**< Posuv v rámci zdrojového souboru. */
+static bool s_load_whole = true;            /**< Zaškrtávátko Whole file. */
+static char s_load_region_name[64] = "";    /**< Jméno regionu pro modál. */
 
 
 /**
- * @brief Zjistí total_size regionu (helper pro defaulty).
- *
+ * @brief Nastaví výsledek souborové operace ve stavovém řádku instance, která ji spustila.
+ * @param owner Instance operace (dialogy předávají s_owner).
+ * @param tone  Barva (UI_STATUS_OK úspěch, UI_STATUS_ERROR chyba).
+ * @param fmt   Formát printf.
+ * @pre Uvnitř kontextu ImGui.
+ */
+static void set_result ( int owner, en_UI_STATUS tone, const char *fmt, ... )
+{
+    char buf[MEMBROWSER_STATUS_TEXT_MAX];
+    va_list ap;
+    va_start ( ap, fmt );
+    std::vsnprintf ( buf, sizeof ( buf ), fmt, ap );
+    va_end ( ap );
+    membrowser_status_set ( owner, MB_STATUS_SRC_FILE, tone, buf );
+}
+
+
+/**
+ * @brief Zjistí velikost regionu (výchozí hodnoty modálu).
  * @param region_id Region ID.
- * @return Total size v bajtech, 0 při chybě (region disconnected apod.).
+ * @return Velikost v bajtech, 0 při chybě (region odpojený apod.).
  */
 static uint64_t fetch_region_size ( int region_id )
 {
@@ -119,189 +151,168 @@ static uint64_t fetch_region_size ( int region_id )
 
 
 /**
- * @brief Parse hex string ("1234", "0x1234", "1234h") na uint64_t.
- *
- * Tolerantní: prázdný string → 0, neúspěch → 0. Sufix "h"/"H" ignoruje.
- * Prefix "0x"/"0X" ignoruje.
- *
- * @param s Vstupní text z InputText.
- * @return Parsovaná hodnota nebo 0.
+ * @brief Jméno regionu z výčtu jádra (hlavička modálu).
+ * @param region_id ID regionu.
+ * @param[out] buf  Buffer; prázdný, když region není ve výčtu.
+ * @param buf_size  Velikost bufferu.
  */
-static uint64_t parse_hex ( const char *s )
+static void fetch_region_name ( int region_id, char *buf, size_t buf_size )
 {
-    if ( !s ) return 0;
-    while ( *s == ' ' || *s == '\t' ) ++s;
-    if ( s[0] == '0' && ( s[1] == 'x' || s[1] == 'X' ) ) s += 2;
-
-    uint64_t v = 0;
-    while ( *s ) {
-        char c = *s++;
-        if ( c >= '0' && c <= '9' ) v = ( v << 4 ) | ( uint64_t ) ( c - '0' );
-        else if ( c >= 'a' && c <= 'f' ) v = ( v << 4 ) | ( uint64_t ) ( c - 'a' + 10 );
-        else if ( c >= 'A' && c <= 'F' ) v = ( v << 4 ) | ( uint64_t ) ( c - 'A' + 10 );
-        else if ( c == 'h' || c == 'H' ) break;
-        else break;
+    buf[0] = '\0';
+    int n = 0;
+    st_REGION_DESC *r = dbgapi_regions_enumerate_dup ( &n );
+    for ( int i = 0; i < n; i++ ) {
+        if ( r[i].id == region_id ) std::snprintf ( buf, buf_size, "%s", r[i].name );
     }
-    return v;
+    g_free ( r );
 }
 
 
 /**
- * @brief Naformátuje uint64_t jako hex (bez prefixu) do bufferu.
- *
- * @param[out] buf      Cílový buffer.
- * @param[in]  buf_size Velikost cílového bufferu.
- * @param[in]  v        Hodnota.
+ * @brief Počet hex číslic hodnoty, nejméně 4 (jako adresy hex pohledu).
+ * @param v Hodnota.
+ * @return 4 až 8.
  */
-static void format_hex ( char *buf, size_t buf_size, uint64_t v )
+static int hex_digits ( uint64_t v )
 {
-    std::snprintf ( buf, buf_size, "%llX", ( unsigned long long ) v );
+    int n = 1;
+    while ( v >= 16u && n < 8 ) {
+        v >>= 4;
+        n++;
+    }
+    return ( n < 4 ) ? 4 : n;
 }
 
 
 /**
- * @brief Zjistí velikost souboru přes stat() (cross-platform).
- *
- * @param path UTF-8 cesta.
- * @return Velikost v bajtech nebo 0 (i pro chybu).
+ * @brief Jméno souboru z cesty (část za posledním oddělovačem).
+ * @param path Cesta.
+ * @return Ukazatel do @p path.
  */
-static uint64_t file_size_bytes ( const char *path )
+static const char *path_basename ( const char *path )
 {
-    struct stat st;
-    if ( stat ( path, &st ) != 0 ) return 0;
+    const char *p = std::strrchr ( path, '/' );
+    const char *q = std::strrchr ( path, '\\' );
+    if ( q && ( !p || q > p ) ) p = q;
+    return p ? p + 1 : path;
+}
+
+
+/* Doxygen viz membrowser_fileio.h. */
+extern "C" uint64_t membrowser_fileio_file_size ( const char *path )
+{
+    GStatBuf st;
+    if ( g_stat ( path, &st ) != 0 ) return 0;
     if ( st.st_size < 0 ) return 0;
     return ( uint64_t ) st.st_size;
 }
 
 
-extern "C" void membrowser_fileio_open_save ( int region_id )
+/**
+ * @brief Konfigurace souborového dialogu Memory Browseru (modální, bez skrytých souborů, poslední složka paměti).
+ * @param save true = dialog uložení (potvrzení přepsání).
+ * @return Konfigurace.
+ */
+static IGFD::FileDialogConfig dialog_config ( bool save )
+{
+    IGFD::FileDialogConfig config;
+    config.path = ".";
+    config.countSelectionMax = 1;
+    config.flags = ImGuiFileDialogFlags_Modal | ImGuiFileDialogFlags_DontShowHiddenFiles | ImGuiFileDialogFlags_ShowDevicesButton;
+    if ( save ) config.flags |= ImGuiFileDialogFlags_ConfirmOverwrite;
+    imgui_filechooser_prepare_config ( BASEUI_FCHOOSER_CAT_DBG_MEMORY, config );
+    return config;
+}
+
+
+extern "C" void membrowser_fileio_open_save ( int instance_idx, int region_id )
 {
     if ( region_id < 0 ) return;
+    const uint64_t size = fetch_region_size ( region_id );
+    if ( size == 0 ) return;
 
+    s_owner = instance_idx;
     s_save_region_id = region_id;
-    s_save_region_size = fetch_region_size ( region_id );
-    if ( s_save_region_size == 0 ) return;
-
-    /* Default: Whole region ON, From=0, Size=region_size. */
+    s_save_region_size = size;
+    fetch_region_name ( region_id, s_save_region_name, sizeof ( s_save_region_name ) );
+    /* výchozí: celý region */
     s_save_whole = true;
     s_save_from = 0;
-    s_save_size = s_save_region_size;
-    format_hex ( s_save_from_text, sizeof ( s_save_from_text ), s_save_from );
-    format_hex ( s_save_size_text, sizeof ( s_save_size_text ), s_save_size );
-
-    s_save_error[0] = '\0';
+    s_save_size = ( unsigned ) size;
     s_save_phase = SavePhase::RANGE;
     s_save_need_open = true;
 }
 
 
-extern "C" void membrowser_fileio_open_load ( int region_id )
+extern "C" void membrowser_fileio_open_load ( int instance_idx, int region_id )
 {
     if ( region_id < 0 ) return;
+    const uint64_t size = fetch_region_size ( region_id );
+    if ( size == 0 ) return;
+    st_HEX_VIEW_BACKEND be;
+    membrowser_io_make_emu_backend ( &be, region_id, true );
+    if ( !be.write_bytes ) {
+        membrowser_status_set ( instance_idx, MB_STATUS_SRC_FILE, UI_STATUS_ERROR, _( "Region is read-only" ) );
+        return;
+    }
 
+    s_owner = instance_idx;
     s_load_region_id = region_id;
-    s_load_region_size = fetch_region_size ( region_id );
-    if ( s_load_region_size == 0 ) return;
-
+    s_load_region_size = size;
+    fetch_region_name ( region_id, s_load_region_name, sizeof ( s_load_region_name ) );
     s_load_file_path.clear ( );
     s_load_file_size = 0;
     s_load_to = 0;
     s_load_size = 0;
     s_load_src_off = 0;
     s_load_whole = true;
-    s_load_error[0] = '\0';
-
     s_load_phase = LoadPhase::IGFD;
-
-    IGFD::FileDialogConfig config;
-    config.path = ".";
-    config.countSelectionMax = 1;
-    config.flags = ImGuiFileDialogFlags_Modal
-                   | ImGuiFileDialogFlags_DontShowHiddenFiles
-                   | ImGuiFileDialogFlags_ShowDevicesButton;
-    imgui_filechooser_prepare_config ( BASEUI_FCHOOSER_CAT_DBG_MEMORY, config );
-    ImGuiFileDialog::Instance ( )->OpenDialog (
-        "MembrowserLoadFch",
-        _( "Load .bin into region" ),
-        ".bin,.dat,.*",
-        config );
+    ImGuiFileDialog::Instance ( )->OpenDialog ( "MembrowserLoadFch", _( "Load .bin into region" ), ".bin,.dat,.*", dialog_config ( false ) );
 }
 
 
-/**
- * @brief Otevře IGFD save dialog po schválení range.
- */
-static void open_save_igfd ( void )
-{
-    IGFD::FileDialogConfig config;
-    config.path = ".";
-    config.countSelectionMax = 1;
-    config.flags = ImGuiFileDialogFlags_Modal
-                   | ImGuiFileDialogFlags_DontShowHiddenFiles
-                   | ImGuiFileDialogFlags_ShowDevicesButton
-                   | ImGuiFileDialogFlags_ConfirmOverwrite;
-    imgui_filechooser_prepare_config ( BASEUI_FCHOOSER_CAT_DBG_MEMORY, config );
-    ImGuiFileDialog::Instance ( )->OpenDialog (
-        "MembrowserSaveFch",
-        _( "Save region as .bin" ),
-        ".bin,.dat,.*",
-        config );
-}
-
-
-/**
- * @brief Vlastní I/O dump bajtů z regionu do souboru.
- *
- * @param path     Cesta k cílovému souboru.
- * @param from     Posuv v rámci regionu (offset prvního bajtu).
- * @param size     Počet bajtů k zápisu.
- * @return true při úspěchu.
- */
-static bool do_save_bytes ( const std::string &path, uint64_t from, uint64_t size )
+/* Doxygen viz membrowser_fileio.h. */
+extern "C" bool membrowser_fileio_save_bytes ( int instance_idx, int region_id, const char *path, uint64_t from, uint64_t size )
 {
     st_HEX_VIEW_BACKEND be;
-    membrowser_io_make_emu_backend ( &be, s_save_region_id, false );
+    membrowser_io_make_emu_backend ( &be, region_id, false );
 
     uint64_t total = be.total_size ( be.ctx );
     if ( from >= total ) {
-        std::snprintf ( s_save_error, sizeof ( s_save_error ),
-                        "%s", _( "From offset out of range" ) );
+        set_result ( instance_idx, UI_STATUS_ERROR, "%s", _( "From offset out of range" ) );
         return false;
     }
     if ( from + size > total ) size = total - from;
     if ( size == 0 ) {
-        std::snprintf ( s_save_error, sizeof ( s_save_error ),
-                        "%s", _( "Nothing to save (size is zero)" ) );
+        set_result ( instance_idx, UI_STATUS_ERROR, "%s", _( "Nothing to save (size is zero)" ) );
         return false;
     }
 
-    FILE *fp = std::fopen ( path.c_str ( ), "wb" );
+    FILE *fp = g_fopen ( path, "wb" );
     if ( !fp ) {
-        std::snprintf ( s_save_error, sizeof ( s_save_error ),
-                        "%s", _( "Cannot open file for writing" ) );
+        set_result ( instance_idx, UI_STATUS_ERROR, "%s", _( "Cannot open file for writing" ) );
         return false;
     }
 
-    uint8_t buf[65536];
+    std::vector<uint8_t> chunk ( 65536 );
     uint64_t off = from;
-    uint64_t end = from + size;
+    const uint64_t end = from + size;
     bool ok = true;
     while ( off < end ) {
-        uint32_t want = ( uint32_t )
-            ( ( end - off > sizeof ( buf ) ) ? sizeof ( buf ) : end - off );
-        int got = be.read_bytes ( be.ctx, off, buf, want );
+        const uint32_t want = ( uint32_t ) ( ( end - off > chunk.size ( ) ) ? chunk.size ( ) : end - off );
+        const int got = be.read_bytes ( be.ctx, off, chunk.data ( ), want );
         if ( got <= 0 ) { ok = false; break; }
-        size_t w = std::fwrite ( buf, 1, ( size_t ) got, fp );
+        const size_t w = std::fwrite ( chunk.data ( ), 1, ( size_t ) got, fp );
         if ( w != ( size_t ) got ) { ok = false; break; }
         off += ( uint64_t ) got;
     }
     std::fclose ( fp );
 
     if ( !ok ) {
-        std::snprintf ( s_save_error, sizeof ( s_save_error ),
-                        "%s", _( "Save failed (I/O error)" ) );
+        set_result ( instance_idx, UI_STATUS_ERROR, "%s", _( "Save failed (I/O error)" ) );
         return false;
     }
+    set_result ( instance_idx, UI_STATUS_OK, _( "Saved %llu bytes to %s" ), ( unsigned long long ) size, path_basename ( path ) );
     return true;
 }
 
@@ -310,436 +321,379 @@ static bool do_save_bytes ( const std::string &path, uint64_t from, uint64_t siz
 #define MEMBROWSER_LOAD_CHUNK ( 1024u * 1024u )
 
 
-/**
- * @brief Vlastní I/O nahrání bajtů ze souboru do regionu.
- *
- * @param path     Cesta ke zdrojovému souboru.
- * @param to       Posuv v rámci regionu (offset prvního zapisovaného bajtu).
- * @param size     Počet bajtů.
- * @param src_off  Posuv v rámci zdrojového souboru.
- * @return true při úspěchu.
- */
-static bool do_load_bytes ( const std::string &path, uint64_t to,
-                            uint64_t size, uint64_t src_off )
+/* Doxygen viz membrowser_fileio.h. */
+extern "C" bool membrowser_fileio_load_bytes ( int instance_idx, int region_id, const char *path, uint64_t to, uint64_t size,
+                                              uint64_t src_off )
 {
     st_HEX_VIEW_BACKEND be;
-    membrowser_io_make_emu_backend ( &be, s_load_region_id, true );
+    membrowser_io_make_emu_backend ( &be, region_id, true );
 
     uint64_t total = be.total_size ( be.ctx );
     if ( !be.write_bytes ) {
-        std::snprintf ( s_load_error, sizeof ( s_load_error ),
-                        "%s", _( "Region is read-only" ) );
+        set_result ( instance_idx, UI_STATUS_ERROR, "%s", _( "Region is read-only" ) );
         return false;
     }
     if ( to >= total ) {
-        std::snprintf ( s_load_error, sizeof ( s_load_error ),
-                        "%s", _( "To offset out of range" ) );
+        set_result ( instance_idx, UI_STATUS_ERROR, "%s", _( "To offset out of range" ) );
         return false;
     }
     if ( to + size > total ) size = total - to;
     if ( size == 0 ) {
-        std::snprintf ( s_load_error, sizeof ( s_load_error ),
-                        "%s", _( "Nothing to load (size is zero)" ) );
+        set_result ( instance_idx, UI_STATUS_ERROR, "%s", _( "Nothing to load (size is zero)" ) );
         return false;
     }
 
-    FILE *fp = std::fopen ( path.c_str ( ), "rb" );
+    FILE *fp = g_fopen ( path, "rb" );
     if ( !fp ) {
-        std::snprintf ( s_load_error, sizeof ( s_load_error ),
-                        "%s", _( "Cannot open file for reading" ) );
+        set_result ( instance_idx, UI_STATUS_ERROR, "%s", _( "Cannot open file for reading" ) );
         return false;
     }
-    /* fseek na source offset; ošetřeno velkými soubory přes _fseeki64
-     * (MSVCRT/UCRT) případně fseeko (POSIX). MSYS2 UCRT poskytuje
-     * _fseeki64 stejně jako fseeko. Použijeme fseek s long protože
-     * V0 source files jsou typicky <2 GB; pro 16 MB Ramdisk je to
-     * bezpečně v rozsahu. */
+    /* posun ve zdroji: _fseeki64 (UCRT) nebo fseeko (POSIX) pro soubory nad 2 GB */
     if ( src_off > 0 ) {
 #ifdef _WIN32
-        if ( _fseeki64 ( fp, ( long long ) src_off, SEEK_SET ) != 0 ) {
-            std::fclose ( fp );
-            std::snprintf ( s_load_error, sizeof ( s_load_error ),
-                            "%s", _( "Cannot seek source file" ) );
-            return false;
-        }
+        const int sk = _fseeki64 ( fp, ( long long ) src_off, SEEK_SET );
 #else
-        if ( fseeko ( fp, ( off_t ) src_off, SEEK_SET ) != 0 ) {
+        const int sk = fseeko ( fp, ( off_t ) src_off, SEEK_SET );
+#endif
+        if ( sk != 0 ) {
             std::fclose ( fp );
-            std::snprintf ( s_load_error, sizeof ( s_load_error ),
-                            "%s", _( "Cannot seek source file" ) );
+            set_result ( instance_idx, UI_STATUS_ERROR, "%s", _( "Cannot seek source file" ) );
             return false;
         }
-#endif
     }
 
     /* Zápis jde přes CMDRQ frontu (emu_backend_write) a za běhu emulace
      * čeká každý blok na konec snímku (~20 ms). Velký blok (1 MiB) drží
      * počet submitů nízký: 16 MB ramdisk = 16 zápisů místo 256. */
     std::vector<uint8_t> chunk ( MEMBROWSER_LOAD_CHUNK );
-    uint8_t *buf = chunk.data ( );
-    const uint64_t buf_size = chunk.size ( );
     uint64_t off = to;
-    uint64_t end = to + size;
+    const uint64_t end = to + size;
     bool ok = true;
+    bool short_file = false;
     while ( off < end ) {
-        uint32_t want = ( uint32_t )
-            ( ( end - off > buf_size ) ? buf_size : end - off );
-        size_t r = std::fread ( buf, 1, want, fp );
+        const uint32_t want = ( uint32_t ) ( ( end - off > chunk.size ( ) ) ? chunk.size ( ) : end - off );
+        const size_t r = std::fread ( chunk.data ( ), 1, want, fp );
         if ( r == 0 ) {
-            std::snprintf ( s_load_error, sizeof ( s_load_error ),
-                            "%s", _( "Source file ended before requested size" ) );
+            short_file = true;
             ok = false;
             break;
         }
-        int w = be.write_bytes ( be.ctx, off, buf, ( uint32_t ) r );
+        const int w = be.write_bytes ( be.ctx, off, chunk.data ( ), ( uint32_t ) r );
         if ( w != ( int ) r ) { ok = false; break; }
         off += ( uint64_t ) r;
     }
     std::fclose ( fp );
 
-    if ( !ok && s_load_error[0] == '\0' ) {
-        std::snprintf ( s_load_error, sizeof ( s_load_error ),
-                        "%s", _( "Load failed (write error)" ) );
+    if ( !ok ) {
+        set_result ( instance_idx, UI_STATUS_ERROR, "%s",
+                     short_file ? _( "Source file ended before requested size" ) : _( "Load failed (write error)" ) );
+        return false;
     }
-    return ok;
+    set_result ( instance_idx, UI_STATUS_OK, _( "Loaded %llu bytes from %s" ), ( unsigned long long ) size, path_basename ( path ) );
+    return true;
 }
 
 
 /**
- * @brief Render Save range modal popup (krok 1 Save workflow).
+ * @brief Konec operace: dialogy instance zavřené, instance už žádnou operaci nemá.
+ */
+static void finish_owner_if_idle ( void )
+{
+    if ( s_save_phase == SavePhase::IDLE && s_load_phase == LoadPhase::IDLE ) s_owner = -1;
+}
+
+
+/**
+ * @brief Otevře modál rozsahu (OpenPopup s vnucenou polohou na střed okna) a začne modál.
+ * @param name      Jméno modálu ("titulek###id").
+ * @param need_open Žádost o otevření; po otevření se vynuluje.
+ * @return true = modál je otevřený, volající ho dokreslí a ukončí range_modal_end().
+ * @pre Uvnitř okna instance.
+ */
+static bool range_modal_begin ( const char *name, bool *need_open )
+{
+    if ( *need_open ) {
+        ImGui::OpenPopup ( name );
+        *need_open = false;
+        s_center_frames = UI_MODAL_RECENTER_FRAMES;
+    }
+    ui_modal_center_next ( &s_center_frames );
+    ImGui::PushStyleVar ( ImGuiStyleVar_WindowPadding, ImVec2 ( ui_px ( UI_WINDOW_PAD ), ui_px ( UI_WINDOW_PAD ) ) );
+    if ( !ImGui::BeginPopupModal ( name, NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings ) ) {
+        ImGui::PopStyleVar ( );
+        return false;
+    }
+    ui_layout_push ( );
+    return true;
+}
+
+
+/**
+ * @brief Zavře modál rozsahu (po Cancel, Esc nebo potvrzení) a ukončí jeho kreslení.
+ * @param close true = modál se v tomto snímku zavírá (klávesu zamkne pro okno pod ním).
+ * @pre Předcházelo range_modal_begin(), které vrátilo true.
+ */
+static void range_modal_end ( bool close )
+{
+    ui_layout_pop ( );
+    if ( close ) {
+        ui_modal_consume_keys ( );
+        ImGui::CloseCurrentPopup ( );
+    }
+    ImGui::EndPopup ( );
+    ImGui::PopStyleVar ( );
+}
+
+
+/**
+ * @brief Modál rozsahu Save BIN (krok 1): Region, Whole region, From, Size; patička Cancel, Save....
  *
- * Po Save tlačítku přepne fázi na IGFD a otevře file chooser.
+ * Save... (Enter) otevře souborový dialog; neplatný rozsah zakáže Save...
+ * a řekne to v patičce.
  */
 static void render_save_range_modal ( void )
 {
     if ( s_save_phase != SavePhase::RANGE ) return;
-
-    /* OpenPopup() musí být volán ze stejného ID stacku jako
-     * BeginPopupModal(); proto pending z open_save() vyřizujeme zde. */
-    if ( s_save_need_open ) {
-        ImGui::OpenPopup ( "###mb_save_range" );
-        s_save_need_open = false;
+    char name[96];
+    std::snprintf ( name, sizeof ( name ), "%s###mb_save_range", _( "Save BIN Range" ) );
+    if ( !range_modal_begin ( name, &s_save_need_open ) ) {
+        /* modál zavřelo ImGui (okno zmizelo): operace končí */
+        s_save_phase = SavePhase::IDLE;
+        finish_owner_if_idle ( );
+        return;
+    }
+    bool close = false;
+    const int from_digits = hex_digits ( s_save_region_size - 1 );
+    const int size_digits = hex_digits ( s_save_region_size );
+    const char *labels[3] = { _( "Region" ), _( "From" ), _( "Size" ) };
+    const float control_w = ui_px ( 260.0f );
+    ImGui::Dummy ( ImVec2 ( ui_px ( ui_form_fit_window_width ( 0.0f, labels, 3, control_w ) - 2.0f * UI_WINDOW_PAD ), 0.0f ) );
+    ui_form_set_next_control_need ( control_w );
+    if ( ui_form_begin ( "mb_save_form", labels, 3 ) ) {
+        char info[160];
+        ui_form_row ( labels[0] );
+        std::snprintf ( info, sizeof ( info ), "%s, 0x%0*X - 0x%0*llX (%llu B)", s_save_region_name[0] ? s_save_region_name : "?", from_digits,
+                        0u, from_digits, ( unsigned long long ) ( s_save_region_size - 1 ), ( unsigned long long ) s_save_region_size );
+        ImGui::TextUnformatted ( info );
+        ui_form_row_nolabel ( );
+        if ( ui_checkbox ( _L ( "Whole region##mb_save_whole" ), &s_save_whole ) && s_save_whole ) {
+            s_save_from = 0;
+            s_save_size = ( unsigned ) s_save_region_size;
+        }
+        ui_form_disabled_begin ( s_save_whole );
+        ui_form_row ( labels[1] );
+        ui_hex_field_prefixed ( "mb_save_from", &s_save_from, from_digits );
+        ui_test_mark ( "mb.save_from" );
+        ui_form_row ( labels[2] );
+        ui_hex_field_prefixed ( "mb_save_size", &s_save_size, size_digits );
+        ui_test_mark ( "mb.save_size" );
+        std::snprintf ( info, sizeof ( info ), _( "%llu bytes" ), ( unsigned long long ) s_save_size );
+        ui_form_hint ( info );
+        ui_form_disabled_end ( );
+        ui_form_end ( );
     }
 
-    ImGui::SetNextWindowSize ( ImVec2 ( 380, 0 ), ImGuiCond_Appearing );
-    if ( ImGui::BeginPopupModal ( _L ( "Save BIN range###mb_save_range" ),
-                                   nullptr,
-                                   ImGuiWindowFlags_AlwaysAutoResize ) ) {
-
-        ImGui::Text ( "%s 0..%llXh", _( "Region range:" ),
-                      ( unsigned long long ) ( s_save_region_size - 1 ) );
-        ImGui::Separator ( );
-
-        if ( ImGui::Checkbox ( _L ( "Whole region###mb_save_whole" ),
-                                &s_save_whole ) ) {
-            if ( s_save_whole ) {
-                s_save_from = 0;
-                s_save_size = s_save_region_size;
-                format_hex ( s_save_from_text, sizeof ( s_save_from_text ),
-                             s_save_from );
-                format_hex ( s_save_size_text, sizeof ( s_save_size_text ),
-                             s_save_size );
-            }
-        }
-
-        if ( s_save_whole ) ImGui::BeginDisabled ( );
-
-        ImGui::SetNextItemWidth ( 140 );
-        if ( ImGui::InputText ( _L ( "From (hex)###mb_save_from" ),
-                                 s_save_from_text, sizeof ( s_save_from_text ),
-                                 ImGuiInputTextFlags_CharsHexadecimal
-                                 | ImGuiInputTextFlags_AutoSelectAll ) ) {
-            s_save_from = parse_hex ( s_save_from_text );
-        }
-
-        ImGui::SetNextItemWidth ( 140 );
-        if ( ImGui::InputText ( _L ( "Size (hex)###mb_save_size" ),
-                                 s_save_size_text, sizeof ( s_save_size_text ),
-                                 ImGuiInputTextFlags_CharsHexadecimal
-                                 | ImGuiInputTextFlags_AutoSelectAll ) ) {
-            s_save_size = parse_hex ( s_save_size_text );
-        }
-
-        if ( s_save_whole ) ImGui::EndDisabled ( );
-
-        /* Validace + náhled. */
-        uint64_t end = s_save_from + s_save_size;
-        bool valid = ( s_save_size > 0 )
-                     && ( s_save_from < s_save_region_size )
-                     && ( end <= s_save_region_size );
-
-        ImGui::Separator ( );
-        if ( valid ) {
-            ImGui::Text ( "%s %llXh - %llXh (%llu B)", _( "Range:" ),
-                          ( unsigned long long ) s_save_from,
-                          ( unsigned long long ) ( end - 1 ),
-                          ( unsigned long long ) s_save_size );
-        } else {
-            ImGui::PushStyleColor ( ImGuiCol_Text,
-                                     ImVec4 ( 1.0f, 0.5f, 0.5f, 1.0f ) );
-            ImGui::TextWrapped ( "%s", _( "Invalid range" ) );
-            ImGui::PopStyleColor ( );
-        }
-
-        ImGui::Separator ( );
-
-        if ( !valid ) ImGui::BeginDisabled ( );
-        if ( ImGui::Button ( _L ( "Save###mb_save_range_ok" ),
-                              ImVec2 ( 120, 0 ) ) ) {
-            /* Přejdi na IGFD file chooser krok. */
-            s_save_phase = SavePhase::IGFD;
-            ImGui::CloseCurrentPopup ( );
-            open_save_igfd ( );
-        }
-        if ( !valid ) ImGui::EndDisabled ( );
-
-        ImGui::SameLine ( );
-        if ( ImGui::Button ( _L ( "Cancel###mb_save_range_cancel" ),
-                              ImVec2 ( 120, 0 ) ) ) {
-            s_save_phase = SavePhase::IDLE;
-            ImGui::CloseCurrentPopup ( );
-        }
-
-        ImGui::EndPopup ( );
+    const uint64_t end = ( uint64_t ) s_save_from + s_save_size;
+    const bool valid = s_save_size > 0 && s_save_from < s_save_region_size && end <= s_save_region_size;
+    char range[128] = "";
+    if ( valid ) {
+        std::snprintf ( range, sizeof ( range ), _( "Range 0x%0*X - 0x%0*llX" ), from_digits, s_save_from, from_digits,
+                        ( unsigned long long ) ( end - 1 ) );
     }
+    const char *cancel_lbl = _L ( "Cancel##mb_save_range_cancel" );
+    const char *ok_lbl = _L ( "Save...##mb_save_range_ok" );
+    const char *buttons[2] = { cancel_lbl, ok_lbl };
+    if ( valid ) ui_dialog_footer_begin ( range, buttons, 2 );
+    else ui_dialog_footer_begin_error ( _( "Invalid range" ), buttons, 2 );
+    if ( ui_dialog_footer_button ( cancel_lbl, UI_BUTTON_DEFAULT ) ) close = true;
+    ui_test_mark ( "mb.save_cancel" );
+    ImGui::BeginDisabled ( !valid );
+    const bool ok = ui_dialog_footer_button ( ok_lbl, UI_BUTTON_PRIMARY );
+    ImGui::EndDisabled ( );
+    ui_test_mark ( "mb.save_ok" );
+    ui_dialog_footer_end ( );
+    if ( !close && ImGui::IsKeyPressed ( ImGuiKey_Escape, false ) && !ImGui::IsAnyItemActive ( ) ) close = true;
+    if ( ok && valid && !close ) {
+        s_save_phase = SavePhase::IGFD;
+        ImGuiFileDialog::Instance ( )->OpenDialog ( "MembrowserSaveFch", _( "Save region as .bin" ), ".bin,.dat,.*", dialog_config ( true ) );
+        range_modal_end ( true );
+        return;
+    }
+    if ( close ) {
+        s_save_phase = SavePhase::IDLE;
+        finish_owner_if_idle ( );
+    }
+    range_modal_end ( close );
 }
 
 
 /**
- * @brief Render Save IGFD file chooser (krok 2 Save workflow).
- *
- * Po IsOk vyvolá do_save_bytes() s dříve schváleným range.
+ * @brief Souborový dialog Save (krok 2): po potvrzení uloží dříve schválený rozsah.
  */
 static void render_save_igfd ( void )
 {
     if ( s_save_phase != SavePhase::IGFD ) return;
-
-    ImGui::SetNextWindowSize ( ImVec2 ( 800, 500 ), ImGuiCond_FirstUseEver );
-    if ( ImGuiFileDialog::Instance ( )->Display ( "MembrowserSaveFch" ) ) {
+    if ( ui_file_dialog_display ( "MembrowserSaveFch" ) ) {
         if ( ImGuiFileDialog::Instance ( )->IsOk ( ) ) {
-            std::string path = ImGuiFileDialog::Instance ( )->GetFilePathName ( );
-            do_save_bytes ( path, s_save_from, s_save_size );
+            const std::string path = ImGuiFileDialog::Instance ( )->GetFilePathName ( );
+            membrowser_fileio_save_bytes ( s_owner, s_save_region_id, path.c_str ( ), s_save_from, s_save_size );
         }
         ImGuiFileDialog::Instance ( )->Close ( );
         s_save_phase = SavePhase::IDLE;
+        finish_owner_if_idle ( );
     }
 }
 
 
 /**
- * @brief Render Save error popup (zobrazí se po neúspěšném I/O).
- */
-static void render_save_error ( void )
-{
-    if ( s_save_error[0] == '\0' ) return;
-
-    if ( ImGui::Begin ( _L ( "Save error###mb_save_err" ) ) ) {
-        ImGui::PushStyleColor ( ImGuiCol_Text,
-                                 ImVec4 ( 1.0f, 0.3f, 0.3f, 1.0f ) );
-        ImGui::TextWrapped ( "%s", s_save_error );
-        ImGui::PopStyleColor ( );
-        if ( ImGui::Button ( _L ( "OK###mb_save_err_ok" ) ) ) {
-            s_save_error[0] = '\0';
-        }
-    }
-    ImGui::End ( );
-}
-
-
-/**
- * @brief Render Load IGFD file chooser (krok 1 Load workflow).
- *
- * Po IsOk si přečte file_size a otevře range modal.
+ * @brief Souborový dialog Load (krok 1): po výběru souboru zjistí jeho velikost a otevře modál rozsahu.
  */
 static void render_load_igfd ( void )
 {
     if ( s_load_phase != LoadPhase::IGFD ) return;
-
-    ImGui::SetNextWindowSize ( ImVec2 ( 800, 500 ), ImGuiCond_FirstUseEver );
-    if ( ImGuiFileDialog::Instance ( )->Display ( "MembrowserLoadFch" ) ) {
-        if ( ImGuiFileDialog::Instance ( )->IsOk ( ) ) {
-            s_load_file_path = ImGuiFileDialog::Instance ( )->GetFilePathName ( );
-            s_load_file_size = file_size_bytes ( s_load_file_path.c_str ( ) );
-
-            if ( s_load_file_size == 0 ) {
-                std::snprintf ( s_load_error, sizeof ( s_load_error ),
-                                "%s", _( "Source file is empty or unreadable" ) );
-                s_load_phase = LoadPhase::IDLE;
-                ImGuiFileDialog::Instance ( )->Close ( );
-                return;
-            }
-
-            /* Default: Whole file ON, To=0, src=0, size=min(file, region). */
+    if ( !ui_file_dialog_display ( "MembrowserLoadFch" ) ) return;
+    if ( ImGuiFileDialog::Instance ( )->IsOk ( ) ) {
+        s_load_file_path = ImGuiFileDialog::Instance ( )->GetFilePathName ( );
+        s_load_file_size = membrowser_fileio_file_size ( s_load_file_path.c_str ( ) );
+        if ( s_load_file_size == 0 ) {
+            set_result ( s_owner, UI_STATUS_ERROR, "%s", _( "Source file is empty or unreadable" ) );
+            s_load_phase = LoadPhase::IDLE;
+        } else {
+            /* výchozí: celý soubor od začátku regionu, nejvýš do konce regionu */
             s_load_whole = true;
             s_load_to = 0;
             s_load_src_off = 0;
-            s_load_size = ( s_load_file_size < s_load_region_size )
-                          ? s_load_file_size
-                          : s_load_region_size;
-            format_hex ( s_load_to_text, sizeof ( s_load_to_text ), s_load_to );
-            format_hex ( s_load_size_text, sizeof ( s_load_size_text ), s_load_size );
-            format_hex ( s_load_src_text, sizeof ( s_load_src_text ), s_load_src_off );
-
+            s_load_size = ( unsigned ) ( ( s_load_file_size < s_load_region_size ) ? s_load_file_size : s_load_region_size );
             s_load_phase = LoadPhase::RANGE;
-            ImGui::OpenPopup ( "###mb_load_range" );
-        } else {
-            s_load_phase = LoadPhase::IDLE;
+            s_load_need_open = true;
         }
-        ImGuiFileDialog::Instance ( )->Close ( );
+    } else {
+        s_load_phase = LoadPhase::IDLE;
     }
+    ImGuiFileDialog::Instance ( )->Close ( );
+    finish_owner_if_idle ( );
 }
 
 
 /**
- * @brief Render Load range modal popup (krok 2 Load workflow).
+ * @brief Modál rozsahu Load BIN (krok 2): soubor, region, Whole file, To, Size, Source offset; patička Cancel, Load.
  *
- * Po Load tlačítku vyvolá do_load_bytes().
+ * Load (Enter) zapíše bajty do regionu (nevratně, bez undo: tlačítko má
+ * barvu nebezpečné akce). Neplatný rozsah Load zakáže a řekne to v patičce.
  */
 static void render_load_range_modal ( void )
 {
     if ( s_load_phase != LoadPhase::RANGE ) return;
-
-    ImGui::SetNextWindowSize ( ImVec2 ( 420, 0 ), ImGuiCond_Appearing );
-    if ( ImGui::BeginPopupModal ( _L ( "Load BIN range###mb_load_range" ),
-                                   nullptr,
-                                   ImGuiWindowFlags_AlwaysAutoResize ) ) {
-
-        ImGui::Text ( "%s %s", _( "File:" ), s_load_file_path.c_str ( ) );
-        ImGui::Text ( "%s %llu B (%llXh)", _( "File size:" ),
-                      ( unsigned long long ) s_load_file_size,
-                      ( unsigned long long ) s_load_file_size );
-        ImGui::Text ( "%s 0..%llXh", _( "Region range:" ),
-                      ( unsigned long long ) ( s_load_region_size - 1 ) );
-        ImGui::Separator ( );
-
-        if ( ImGui::Checkbox ( _L ( "Whole file###mb_load_whole" ),
-                                &s_load_whole ) ) {
-            if ( s_load_whole ) {
-                s_load_src_off = 0;
-                s_load_size = ( s_load_file_size < s_load_region_size - s_load_to )
-                              ? s_load_file_size
-                              : ( s_load_region_size - s_load_to );
-                format_hex ( s_load_size_text, sizeof ( s_load_size_text ),
-                             s_load_size );
-                format_hex ( s_load_src_text, sizeof ( s_load_src_text ),
-                             s_load_src_off );
-            }
-        }
-
-        ImGui::SetNextItemWidth ( 140 );
-        if ( ImGui::InputText ( _L ( "To (hex)###mb_load_to" ),
-                                 s_load_to_text, sizeof ( s_load_to_text ),
-                                 ImGuiInputTextFlags_CharsHexadecimal
-                                 | ImGuiInputTextFlags_AutoSelectAll ) ) {
-            s_load_to = parse_hex ( s_load_to_text );
-            /* Pokud Whole file: dopočti Size aby se vešel do regionu. */
-            if ( s_load_whole ) {
-                uint64_t room = ( s_load_to < s_load_region_size )
-                                ? ( s_load_region_size - s_load_to ) : 0;
-                s_load_size = ( s_load_file_size < room ) ? s_load_file_size : room;
-                format_hex ( s_load_size_text, sizeof ( s_load_size_text ),
-                             s_load_size );
-            }
-        }
-
-        if ( s_load_whole ) ImGui::BeginDisabled ( );
-
-        ImGui::SetNextItemWidth ( 140 );
-        if ( ImGui::InputText ( _L ( "Size (hex)###mb_load_size" ),
-                                 s_load_size_text, sizeof ( s_load_size_text ),
-                                 ImGuiInputTextFlags_CharsHexadecimal
-                                 | ImGuiInputTextFlags_AutoSelectAll ) ) {
-            s_load_size = parse_hex ( s_load_size_text );
-        }
-
-        ImGui::SetNextItemWidth ( 140 );
-        if ( ImGui::InputText ( _L ( "Source offset (hex)###mb_load_src" ),
-                                 s_load_src_text, sizeof ( s_load_src_text ),
-                                 ImGuiInputTextFlags_CharsHexadecimal
-                                 | ImGuiInputTextFlags_AutoSelectAll ) ) {
-            s_load_src_off = parse_hex ( s_load_src_text );
-        }
-
-        if ( s_load_whole ) ImGui::EndDisabled ( );
-
-        /* Validace. */
-        uint64_t reg_end = s_load_to + s_load_size;
-        uint64_t src_end = s_load_src_off + s_load_size;
-        bool valid = ( s_load_size > 0 )
-                     && ( s_load_to < s_load_region_size )
-                     && ( reg_end <= s_load_region_size )
-                     && ( s_load_src_off < s_load_file_size )
-                     && ( src_end <= s_load_file_size );
-
-        ImGui::Separator ( );
-        if ( valid ) {
-            ImGui::Text ( "%s src[%llXh..%llXh] -> region[%llXh..%llXh]",
-                          _( "Plan:" ),
-                          ( unsigned long long ) s_load_src_off,
-                          ( unsigned long long ) ( src_end - 1 ),
-                          ( unsigned long long ) s_load_to,
-                          ( unsigned long long ) ( reg_end - 1 ) );
-        } else {
-            ImGui::PushStyleColor ( ImGuiCol_Text,
-                                     ImVec4 ( 1.0f, 0.5f, 0.5f, 1.0f ) );
-            ImGui::TextWrapped ( "%s",
-                _( "Invalid range (check region/file bounds)" ) );
-            ImGui::PopStyleColor ( );
-        }
-
-        ImGui::Separator ( );
-
-        if ( !valid ) ImGui::BeginDisabled ( );
-        if ( ImGui::Button ( _L ( "Load###mb_load_range_ok" ),
-                              ImVec2 ( 120, 0 ) ) ) {
-            do_load_bytes ( s_load_file_path, s_load_to,
-                            s_load_size, s_load_src_off );
-            s_load_phase = LoadPhase::IDLE;
-            ImGui::CloseCurrentPopup ( );
-        }
-        if ( !valid ) ImGui::EndDisabled ( );
-
-        ImGui::SameLine ( );
-        if ( ImGui::Button ( _L ( "Cancel###mb_load_range_cancel" ),
-                              ImVec2 ( 120, 0 ) ) ) {
-            s_load_phase = LoadPhase::IDLE;
-            ImGui::CloseCurrentPopup ( );
-        }
-
-        ImGui::EndPopup ( );
+    char name[96];
+    std::snprintf ( name, sizeof ( name ), "%s###mb_load_range", _( "Load BIN Range" ) );
+    if ( !range_modal_begin ( name, &s_load_need_open ) ) {
+        s_load_phase = LoadPhase::IDLE;
+        finish_owner_if_idle ( );
+        return;
     }
+    bool close = false;
+    const int reg_digits = hex_digits ( s_load_region_size - 1 );
+    const int size_digits = hex_digits ( s_load_region_size );
+    const int src_digits = hex_digits ( s_load_file_size );
+    const char *labels[6] = { _( "File" ), _( "File size" ), _( "Region" ), _( "To" ), _( "Size" ), _( "Source offset" ) };
+    const float control_w = ui_px ( 280.0f );
+    ImGui::Dummy ( ImVec2 ( ui_px ( ui_form_fit_window_width ( 0.0f, labels, 6, control_w ) - 2.0f * UI_WINDOW_PAD ), 0.0f ) );
+    ui_form_set_next_control_need ( control_w );
+    if ( ui_form_begin ( "mb_load_form", labels, 6 ) ) {
+        char info[160];
+        ui_form_row ( labels[0] );
+        ui_path_text ( s_load_file_path.c_str ( ), ui_form_control_width ( ) );
+        ui_form_row ( labels[1] );
+        std::snprintf ( info, sizeof ( info ), "%llu B (0x%llX)", ( unsigned long long ) s_load_file_size,
+                        ( unsigned long long ) s_load_file_size );
+        ImGui::TextUnformatted ( info );
+        ui_form_row ( labels[2] );
+        std::snprintf ( info, sizeof ( info ), "%s, 0x%0*X - 0x%0*llX (%llu B)", s_load_region_name[0] ? s_load_region_name : "?", reg_digits,
+                        0u, reg_digits, ( unsigned long long ) ( s_load_region_size - 1 ), ( unsigned long long ) s_load_region_size );
+        ImGui::TextUnformatted ( info );
+        ui_form_row_nolabel ( );
+        if ( ui_checkbox ( _L ( "Whole file##mb_load_whole" ), &s_load_whole ) && s_load_whole ) s_load_src_off = 0;
+        ui_form_row ( labels[3] );
+        ui_hex_field_prefixed ( "mb_load_to", &s_load_to, reg_digits );
+        ui_test_mark ( "mb.load_to" );
+        if ( s_load_whole ) {
+            /* celý soubor: Size dopočítat, ať se vejde do regionu od To */
+            const uint64_t room = ( s_load_to < s_load_region_size ) ? s_load_region_size - s_load_to : 0;
+            s_load_size = ( unsigned ) ( ( s_load_file_size < room ) ? s_load_file_size : room );
+        }
+        ui_form_disabled_begin ( s_load_whole );
+        ui_form_row ( labels[4] );
+        ui_hex_field_prefixed ( "mb_load_size", &s_load_size, size_digits );
+        std::snprintf ( info, sizeof ( info ), _( "%llu bytes" ), ( unsigned long long ) s_load_size );
+        ui_form_hint ( info );
+        ui_form_row ( labels[5] );
+        ui_hex_field_prefixed ( "mb_load_src", &s_load_src_off, src_digits );
+        ui_form_disabled_end ( );
+        ui_form_end ( );
+    }
+
+    const uint64_t reg_end = ( uint64_t ) s_load_to + s_load_size;
+    const uint64_t src_end = ( uint64_t ) s_load_src_off + s_load_size;
+    const bool valid = s_load_size > 0 && s_load_to < s_load_region_size && reg_end <= s_load_region_size
+                       && s_load_src_off < s_load_file_size && src_end <= s_load_file_size;
+    char plan[160] = "";
+    if ( valid ) {
+        std::snprintf ( plan, sizeof ( plan ), _( "File 0x%llX - 0x%llX to region 0x%0*X - 0x%0*llX" ), ( unsigned long long ) s_load_src_off,
+                        ( unsigned long long ) ( src_end - 1 ), reg_digits, s_load_to, reg_digits, ( unsigned long long ) ( reg_end - 1 ) );
+    }
+    const char *cancel_lbl = _L ( "Cancel##mb_load_range_cancel" );
+    const char *ok_lbl = _L ( "Load##mb_load_range_ok" );
+    const char *buttons[2] = { cancel_lbl, ok_lbl };
+    if ( valid ) ui_dialog_footer_begin ( plan, buttons, 2 );
+    else ui_dialog_footer_begin_error ( _( "Invalid range (check region/file bounds)" ), buttons, 2 );
+    if ( ui_dialog_footer_button ( cancel_lbl, UI_BUTTON_DEFAULT ) ) close = true;
+    ui_test_mark ( "mb.load_cancel" );
+    ImGui::BeginDisabled ( !valid );
+    const bool ok = ui_dialog_footer_button ( ok_lbl, UI_BUTTON_DANGER );
+    ImGui::EndDisabled ( );
+    ui_test_mark ( "mb.load_ok" );
+    ui_dialog_footer_end ( );
+    if ( !close && ImGui::IsKeyPressed ( ImGuiKey_Escape, false ) && !ImGui::IsAnyItemActive ( ) ) close = true;
+    if ( ok && valid && !close ) {
+        membrowser_fileio_load_bytes ( s_owner, s_load_region_id, s_load_file_path.c_str ( ), s_load_to, s_load_size, s_load_src_off );
+        close = true;
+    }
+    if ( close ) {
+        s_load_phase = LoadPhase::IDLE;
+        finish_owner_if_idle ( );
+    }
+    range_modal_end ( close );
 }
 
 
-/**
- * @brief Render Load error popup (po neúspěšném I/O).
- */
-static void render_load_error ( void )
+extern "C" void membrowser_fileio_test_set_error ( int instance_idx, bool save, const char *msg )
 {
-    if ( s_load_error[0] == '\0' ) return;
-
-    if ( ImGui::Begin ( _L ( "Load result###mb_load_err" ) ) ) {
-        ImGui::PushStyleColor ( ImGuiCol_Text,
-                                 ImVec4 ( 1.0f, 0.6f, 0.3f, 1.0f ) );
-        ImGui::TextWrapped ( "%s", s_load_error );
-        ImGui::PopStyleColor ( );
-        if ( ImGui::Button ( _L ( "OK###mb_load_err_ok" ) ) ) {
-            s_load_error[0] = '\0';
-        }
-    }
-    ImGui::End ( );
+    ( void ) save;
+    membrowser_status_set ( instance_idx, MB_STATUS_SRC_FILE, UI_STATUS_ERROR, msg );
 }
 
 
-extern "C" void membrowser_fileio_render_dialogs ( void )
+extern "C" void membrowser_fileio_instance_closed ( int instance_idx )
 {
+    if ( s_owner != instance_idx ) return;
+    if ( s_save_phase == SavePhase::IGFD ) ImGuiFileDialog::Instance ( )->Close ( );
+    if ( s_load_phase == LoadPhase::IGFD ) ImGuiFileDialog::Instance ( )->Close ( );
+    s_save_phase = SavePhase::IDLE;
+    s_load_phase = LoadPhase::IDLE;
+    s_save_need_open = false;
+    s_load_need_open = false;
+    s_owner = -1;
+}
+
+
+extern "C" void membrowser_fileio_render_dialogs ( int instance_idx )
+{
+    /* dialogy kreslí jen okno instance, která je otevřela (dřív první instance snímku, V176) */
+    if ( s_owner < 0 || s_owner != instance_idx ) return;
     render_save_range_modal ( );
     render_save_igfd ( );
-    render_save_error ( );
-
     render_load_igfd ( );
     render_load_range_modal ( );
-    render_load_error ( );
 }
 
 #endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */

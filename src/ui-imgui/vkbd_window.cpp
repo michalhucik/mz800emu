@@ -1,8 +1,11 @@
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_window.h"
 #include "main.h"
 #include "libs/sdlapp/sdlapp.h"
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/auto_layout.h"
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_show(): bubliny se zalamováním */
 #include <stdio.h>
 #include <glib.h>
 #include <string>
@@ -108,14 +111,49 @@ bool imgui_vkbd_init(imgui_vkbd_t *vkbd)
 };
 
 /**
+ * @brief Sloupec matice klávesnice klávesy, kterou drží myš (-1 = žádná).
+ *
+ * Myší jde držet jen jedna klávesa naráz. Zapisuje imgui_vkbd_draw_row()
+ * při stisku, nuluje imgui_vkbd_release_held().
+ */
+static int s_held_column = -1;
+/** @brief Bit sloupce s_held_column držené klávesy (platí jen při s_held_column >= 0). */
+static int s_held_bit = 0;
+
+/**
+ * @brief Uvolní klávesu, kterou drží myš (je-li nějaká).
+ *
+ * Volá se při puštění tlačítka myši kdekoli (i mimo klávesu a mimo okno),
+ * před stiskem jiné klávesy a při zavření okna: klávesa jinak zůstala
+ * stisknutá v matici okna (g_pio8255.vkbd_matrix), dokud ji uživatel znovu
+ * neklikl.
+ *
+ * @post s_held_column == -1; uvolnění je zařazené pro emu vlákno
+ *       (replay_host_vkbd_set()).
+ * @pre UI vlákno.
+ */
+static void imgui_vkbd_release_held(void)
+{
+    if (s_held_column < 0)
+        return;
+    replay_host_vkbd_set(s_held_column, s_held_bit, false);
+    s_held_column = -1;
+}
+
+/**
  * @brief Vykreslí řadu obrázků a přidá hover/klik detekci pomocí pozice myši.
  *
- * @param vkbd   Struktura s polem obrázků a jejich počtem.
- * @param x      Počáteční X souřadnice relativně k oknu.
- * @param y      Počáteční Y souřadnice relativně k oknu.
- * @param scale  Měřítko pro škálování obrázků.
+ * Klávesy samy nejsou položkami ImGui; myš nad nimi patří ploše kláves
+ * (neviditelné tlačítko z imgui_vkbd()), proto se klávesa bere za najetou
+ * jen při @p area_hovered.
+ *
+ * @param vkbd         Struktura s polem obrázků a jejich počtem.
+ * @param x            Počáteční X souřadnice relativně k oknu.
+ * @param y            Počáteční Y souřadnice relativně k oknu.
+ * @param scale        Měřítko pro škálování obrázků.
+ * @param area_hovered Plocha kláves je pod myší (ImGui::IsItemHovered() plochy: ne přes jiné okno nad klávesnicí).
  */
-void imgui_vkbd_draw_row(imgui_vkbd_t *vkbd, int x, int y, float scale)
+void imgui_vkbd_draw_row(imgui_vkbd_t *vkbd, int x, int y, float scale, bool area_hovered)
 {
     ImDrawList *draw_list = ImGui::GetWindowDrawList();
     ImVec2 base_pos = ImGui::GetCursorScreenPos(); // pozice okna na obrazovce
@@ -134,7 +172,8 @@ void imgui_vkbd_draw_row(imgui_vkbd_t *vkbd, int x, int y, float scale)
             ImVec2 p2 = ImVec2(pos.x + size.x, pos.y + size.y);
 
             // Detekce hoveru
-            bool hovered = mouse.x >= p1.x && mouse.x <= p2.x &&
+            bool hovered = area_hovered &&
+                           mouse.x >= p1.x && mouse.x <= p2.x &&
                            mouse.y >= p1.y && mouse.y <= p2.y;
 
             // Posun při aktivaci (napodobení stisknutí)
@@ -153,7 +192,7 @@ void imgui_vkbd_draw_row(imgui_vkbd_t *vkbd, int x, int y, float scale)
             // Hover efekt
             if (hovered)
             {
-                draw_list->AddRect(p1, p2, IM_COL32(255, 255, 0, 255), 0.0f, 0, 2.0f);
+                draw_list->AddRect(p1, p2, IM_COL32(255, 255, 0, 255), 0.0f, 0, ui_px(1.0f));
 
                 // Hint s PC ekvivalentem pro "neintuitivně" mapované klávesy
                 // (GRAPH, ALPHA, BLANK, @, ?, LIBRA, ...). Ostatní klávesy
@@ -161,7 +200,7 @@ void imgui_vkbd_draw_row(imgui_vkbd_t *vkbd, int x, int y, float scale)
                 const char *pc_hint = ui_vkbd_pc_hint(vkbd->vkdef[i].scancode);
                 if (pc_hint != NULL)
                 {
-                    ImGui::SetTooltip("%s", _(pc_hint));
+                    ui_tooltip_show(_(pc_hint));
                 };
             };
 
@@ -172,19 +211,14 @@ void imgui_vkbd_draw_row(imgui_vkbd_t *vkbd, int x, int y, float scale)
             //     draw_list->AddRectFilled(pos, ImVec2(pos.x + img->width * scale, pos.y + img->height * scale), IM_COL32(0, 255, 0, 255));
             // };
 
-            // Detekce kliknutí
-            if (hovered)
+            // Detekce kliknutí: stisk nad klávesou; uvolnění řeší
+            // imgui_vkbd_release_held() při puštění tlačítka kdekoli
+            if (hovered && ImGui::IsMouseClicked(0))
             {
-                if (ImGui::IsMouseClicked(0))
-                {
-                    // g_print("Pressed key: %s\n", vkbd->vkdef[i].filename);
-                    replay_host_vkbd_set(vkbd->vkdef[i].mzcolumn, vkbd->vkdef[i].mzbit, true);
-                }
-                else if (ImGui::IsMouseReleased(0))
-                {
-                    // g_print("Released key: %s\n", vkbd->vkdef[i].filename);
-                    replay_host_vkbd_set(vkbd->vkdef[i].mzcolumn, vkbd->vkdef[i].mzbit, false);
-                };
+                imgui_vkbd_release_held();
+                replay_host_vkbd_set(vkbd->vkdef[i].mzcolumn, vkbd->vkdef[i].mzbit, true);
+                s_held_column = vkbd->vkdef[i].mzcolumn;
+                s_held_bit = vkbd->vkdef[i].mzbit;
             };
 
             // Posun pro další obrázek
@@ -193,10 +227,17 @@ void imgui_vkbd_draw_row(imgui_vkbd_t *vkbd, int x, int y, float scale)
     };
 };
 
+/*
+ * imgui_vkbd() se volá každý snímek, i při zavřeném okně (main_window.cpp):
+ * zavřené okno uvolní klávesu, kterou myš držela v okamžiku zavření.
+ */
 void imgui_vkbd(bool *p_open)
 {
     if (!*p_open)
+    {
+        imgui_vkbd_release_held();
         return;
+    };
 
     if (g_vkbd_main[0].img == NULL)
     {
@@ -219,17 +260,18 @@ void imgui_vkbd(bool *p_open)
         ImGuiWindowFlags_NoDocking;    // Zakáže možnost dockování
 
     //ImGui::SetNextWindowSize(ImVec2(1200, 768), ImGuiCond_FirstUseEver);
-    /* Auto-layout při fresh open - cache _L() do lokální proměnné.
-     * Titulek je per MZARCH (klávesnice se liší mezi modely). */
 #if MZARCH == 700
-    const char *vkbd_title = _L("MZ-700 Virtual Keyboard");
+    const char *vkbd_title = _("MZ-700 Virtual Keyboard");
+    const char *vkbd_id = "MZ-700 Virtual Keyboard##MZ-700 Virtual Keyboard";
 #elif MZARCH == 1500
-    const char *vkbd_title = _L("MZ-1500 Virtual Keyboard");
+    const char *vkbd_title = _("MZ-1500 Virtual Keyboard");
+    const char *vkbd_id = "MZ-1500 Virtual Keyboard##MZ-1500 Virtual Keyboard";
 #else
-    const char *vkbd_title = _L("MZ-800 Virtual Keyboard");
+    const char *vkbd_title = _("MZ-800 Virtual Keyboard");
+    const char *vkbd_id = "MZ-800 Virtual Keyboard##MZ-800 Virtual Keyboard";
 #endif
-    auto_layout_first_use_portrait(vkbd_title, 700.0f, 300.0f);
-    ImGui::Begin(vkbd_title, p_open, flags);
+    const st_UI_WINDOW_SPEC win_spec = { vkbd_title, vkbd_id, 400.0f, 171.0f, 0.0f, 0.0f, flags, UI_WINDOW_PLACE_PORTRAIT };
+    ui_window_begin(&win_spec, p_open);
 
     int x = 0;
     int y = 0;
@@ -238,27 +280,40 @@ void imgui_vkbd(bool *p_open)
     int others1_x = others0_x + (key_width * 0.75f * scale);
     int spacebar_x = (key_width * (1.5f + 1.5f) * scale);
 
-    imgui_vkbd_draw_row(&g_vkbd_others[0], x, y, scale);
-    imgui_vkbd_draw_row(&g_vkbd_others[1], others0_x, y, scale);
+    /* Plocha kláves (šest řad, šířka jako okno) je jedno neviditelné tlačítko: stisk na klávese pak
+     * patří položce a ImGui nezačne posouvat okno (klik do "prázdné" plochy okna by ho posouval spolu
+     * s myší a klávesu by tah nikdy neopustil). Okno jde posunout jen za titulek. Klávesy se dál
+     * kreslí a trefují podle polohy myši; tlačítko nic nekreslí, vzhled okna se nemění. */
+    const ImVec2 keys_origin = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton("##vkbd_keys", ImVec2((float)(others1_x + key_width * 3 * scale), 6.0f * key_height * scale));
+    const bool keys_hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+    ImGui::SetCursorScreenPos(keys_origin);
+
+    imgui_vkbd_draw_row(&g_vkbd_others[0], x, y, scale, keys_hovered);
+    imgui_vkbd_draw_row(&g_vkbd_others[1], others0_x, y, scale, keys_hovered);
 
     x = 0;
     y += key_height * scale;
-    imgui_vkbd_draw_row(&g_vkbd_main[0], x, y, scale);
+    imgui_vkbd_draw_row(&g_vkbd_main[0], x, y, scale, keys_hovered);
 
     y += key_height * scale;
-    imgui_vkbd_draw_row(&g_vkbd_main[1], x, y, scale);
-    imgui_vkbd_draw_row(&g_vkbd_others[2], others1_x, y, scale);
+    imgui_vkbd_draw_row(&g_vkbd_main[1], x, y, scale, keys_hovered);
+    imgui_vkbd_draw_row(&g_vkbd_others[2], others1_x, y, scale, keys_hovered);
 
     y += key_height * scale;
-    imgui_vkbd_draw_row(&g_vkbd_main[2], x, y, scale);
-    imgui_vkbd_draw_row(&g_vkbd_others[3], others0_x, y, scale);
+    imgui_vkbd_draw_row(&g_vkbd_main[2], x, y, scale, keys_hovered);
+    imgui_vkbd_draw_row(&g_vkbd_others[3], others0_x, y, scale, keys_hovered);
 
     y += key_height * scale;
-    imgui_vkbd_draw_row(&g_vkbd_main[3], x, y, scale);
-    imgui_vkbd_draw_row(&g_vkbd_others[4], others1_x, y, scale);
+    imgui_vkbd_draw_row(&g_vkbd_main[3], x, y, scale, keys_hovered);
+    imgui_vkbd_draw_row(&g_vkbd_others[4], others1_x, y, scale, keys_hovered);
 
     y += key_height * scale;
-    imgui_vkbd_draw_row(&g_vkbd_main[4], spacebar_x, y, scale);
+    imgui_vkbd_draw_row(&g_vkbd_main[4], spacebar_x, y, scale, keys_hovered);
+
+    /* tlačítko myši už není dole (puštěné kdekoli): držená klávesa se uvolní */
+    if (!ImGui::IsMouseDown(0))
+        imgui_vkbd_release_held();
 
     ImGui::SetWindowSize(ImVec2(others1_x + (key_width * 3 * scale), y + key_height * 2.5f * scale), ImGuiCond_Always);
 
@@ -269,6 +324,6 @@ void imgui_vkbd(bool *p_open)
     //     *p_open = false;
     // };
 
-    ImGui::End();
+    ui_window_end();
     return;
 }

@@ -80,7 +80,7 @@ vyplní pouze ty subsystémy, kde uživatel per-subsys option nepředal.
 
 Debugger Settings -> Trace Suite -> [All channels | CPU Track | IORQ Log | Interrupt Log | HW Log | Marker Log]
 
-Per-subsystém: radio (Off / Only With Debug Window / Always), Save on Exit toggle,
+Per-subsystém: radio (Off / With Window / Always), Save on Exit toggle,
 pole "Max size [MB]" (limit velikosti záznamu na kanál; 0 = bez omezení), pole
 "Chunk [MB]" (velikost RAM bufferu před flushem na disk) a "Set directory..."
 (výběr cílového adresáře). Změny velikostí / adresáře se projeví až při
@@ -137,7 +137,10 @@ Per-subsystém sekce v `mz800emu.ini` / `mz1500emu.ini`. Čísla
 v konfiguračním souboru jsou **šestnáctková**, tak jak je emulátor zapisuje
 (`chunk_mb = 0x40` znamená 64 MB); i hodnota bez předpony `0x` se čte
 šestnáctkově (`chunk_mb = 64` by znamenalo 100 MB a `pc_range_hi = 65535`
-je mimo rozsah, takže zůstane výchozí hodnota):
+je mimo rozsah, takže zůstane výchozí hodnota). Hodnotu, kterou emulátor
+nemůže použít (není šestnáctkové číslo, nebo je mimo meze), ohlásí řádkem
+`WARNING: config file ...` na konzoli (ve Windows spusťte emulátor
+s `--console`):
 
 ```ini
 [TRACE_CPUTRACK]

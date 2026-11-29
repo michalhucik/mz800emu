@@ -66,7 +66,7 @@ class Pipe:
         self.rid = 0
         self.proc = subprocess.Popen(
             [str(exe), "--mcp-pipe", f"--cfg-dir={work}", f"--work-dir={work}",
-             "--no-save-ini", "--no-first-run-windows"],
+             "--no-save-ini", "--no-version-check"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True, encoding="utf-8", errors="replace", cwd=str(work))
 

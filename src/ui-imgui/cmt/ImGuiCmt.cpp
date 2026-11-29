@@ -2,6 +2,7 @@
  * @file ImGuiCmt.cpp
  * @brief Seznamy rychlostí kazety pro ImGui a modální editor vlastních délek pulzů (Custom Tape Pulses).
  */
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include "libs/sdlapp/sdlapp.h"
 #include <stdio.h>
@@ -21,8 +22,11 @@
 #include "ImGuiCmt.hpp"
 
 #include "libs/imgui/imgui.h"
+#include "libs/imgui/imgui_internal.h"
 #include "ui-imgui/imgui_modal.h"
 #include "ui-imgui/cmt/imgui_cmt.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
 #include "libs/mztape/mztape.h"
 
 struct
@@ -125,77 +129,107 @@ bool ImGuiCmt::drawPulsesEditor(const char *scope, int *owner, st_MZTAPE_PULSES_
 
     bool confirmed = false;
 
-    /* uprostřed okna Virtual CMT a v jeho viewportu */
-    imgui_cmt_window_modal_next_pos();
+    /* uprostřed okna Virtual CMT, celý v pracovní ploše monitoru */
+    imgui_cmt_window_modal_next_pos(title);
     if (ImGui::BeginPopupModal(title, NULL, ImGuiWindowFlags_AlwaysAutoResize))
     {
+        /* aktivní pole na začátku snímku: Esc patří jemu (vrátí hodnotu a pole opustí),
+         * modál nezavře (V280; stejně jako Tape information) */
+        const bool editing = (ImGui::GetActiveID() != 0);
         ImGui::TextUnformatted(_("Pulse lengths in microseconds (order of the UniCMT CMTSPEED header):"));
-        ImGui::Spacing();
 
-        const char *labels[4] = {
-            _L("Long pulse high (bit 1)"),
-            _L("Long pulse low (bit 1)"),
-            _L("Short pulse high (bit 0)"),
-            _L("Short pulse low (bit 0)"),
+        /* formulář (DESIGN 5.4): popisky vlevo, pole vpravo (dřív popisky vpravo od polí, V280) */
+        const char *labels[5] = {
+            _("Long pulse high (bit 1)"),
+            _("Long pulse low (bit 1)"),
+            _("Short pulse high (bit 0)"),
+            _("Short pulse low (bit 0)"),
+            _("Presets"),
         };
-        for (int i = 0; i < 4; i++)
-        {
-            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
-            ImGui::InputDouble(labels[i], &g_imgui_pulses_editor.us[i], 1.0, 10.0, "%.3f");
-        };
-
-        ImGui::Spacing();
-        ImGui::TextUnformatted(_("Presets:"));
-        int count = 0;
-        const UiCmtPulsesPreset_t *presets = UiCmt::getPulsesPresets(&count);
-        for (int p = 0; p < count; p++)
-        {
-            ImGui::SameLine();
-            if (ImGui::Button(presets[p].name))
-            {
-                for (int i = 0; i < 4; i++)
-                    g_imgui_pulses_editor.us[i] = presets[p].us[i];
-            };
-        };
-        ImGui::SameLine();
-        if (ImGui::Button(_L("Revert")))
+        static const char *const field_ids[4] = {"##pulse_long_high", "##pulse_long_low", "##pulse_short_high", "##pulse_short_low"};
+        static const char *const field_marks[4] = {"pulses.field0", "pulses.field1", "pulses.field2", "pulses.field3"};
+        st_MZTAPE_PULSES_LENGTH pulses;
+        bool valid = false;
+        if (ui_form_begin("cmt_pulses", labels, 5))
         {
             for (int i = 0; i < 4; i++)
-                g_imgui_pulses_editor.us[i] = g_imgui_pulses_editor.initial_us[i];
-        };
+            {
+                ui_form_row(labels[i]);
+                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+                ImGui::InputDouble(field_ids[i], &g_imgui_pulses_editor.us[i], 1.0, 10.0, "%.3f");
+                ui_test_mark(field_marks[i]);
+            };
 
-        st_MZTAPE_PULSES_LENGTH pulses;
-        bool valid = (EXIT_SUCCESS == mztape_pulses_set_us(&pulses,
-                                                           g_imgui_pulses_editor.us[0], g_imgui_pulses_editor.us[1],
-                                                           g_imgui_pulses_editor.us[2], g_imgui_pulses_editor.us[3]));
-        ImGui::Spacing();
-        if (valid)
-        {
-            double ratio = mztape_pulses_get_ratio(CMTTMZ_FORMATSET, &pulses);
-            ImGui::Text(_("Equivalent speed: ~%.2f:1 (%.0f Bd)"), ratio, ratio * MZTAPE_DEFAULT_BDSPEED);
+            ui_form_row(labels[4]);
+            int count = 0;
+            const UiCmtPulsesPreset_t *presets = UiCmt::getPulsesPresets(&count);
+            for (int p = 0; p < count; p++)
+            {
+                if (p > 0)
+                    ImGui::SameLine();
+                if (ui_button(presets[p].name, UI_BUTTON_DEFAULT))
+                {
+                    for (int i = 0; i < 4; i++)
+                        g_imgui_pulses_editor.us[i] = presets[p].us[i];
+                };
+            };
+            if (count > 0)
+                ImGui::SameLine();
+            if (ui_button(_L("Revert"), UI_BUTTON_DEFAULT))
+            {
+                for (int i = 0; i < 4; i++)
+                    g_imgui_pulses_editor.us[i] = g_imgui_pulses_editor.initial_us[i];
+            };
+
+            valid = (EXIT_SUCCESS == mztape_pulses_set_us(&pulses,
+                                                          g_imgui_pulses_editor.us[0], g_imgui_pulses_editor.us[1],
+                                                          g_imgui_pulses_editor.us[2], g_imgui_pulses_editor.us[3]));
+            ui_form_end();
         }
         else
         {
-            ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), _("Each length must be greater than 0 and at most %.0f µs."), MZTAPE_PULSE_US_MAX);
+            valid = (EXIT_SUCCESS == mztape_pulses_set_us(&pulses,
+                                                          g_imgui_pulses_editor.us[0], g_imgui_pulses_editor.us[1],
+                                                          g_imgui_pulses_editor.us[2], g_imgui_pulses_editor.us[3]));
         };
 
-        ImGui::Separator();
+        /* výsledek: ekvivalentní rychlost, nebo chyba barvou tokenu (dřív literál, V280) */
+        char note[160];
+        if (valid)
+        {
+            double ratio = mztape_pulses_get_ratio(CMTTMZ_FORMATSET, &pulses);
+            snprintf(note, sizeof(note), _("Equivalent speed: ~%.2f:1 (%.0f Bd)"), ratio, ratio * MZTAPE_DEFAULT_BDSPEED);
+        }
+        else
+        {
+            snprintf(note, sizeof(note), _("Each length must be greater than 0 and at most %.0f µs."), MZTAPE_PULSE_US_MAX);
+        };
 
-        if (!valid)
-            ImGui::BeginDisabled();
-        if (ImGui::Button(_L("OK"), ImVec2(120, 0)))
+        /* patička (DESIGN 5.4): Cancel vlevo, hlavní OK vpravo; Enter = OK (i z pole délky), Esc mimo pole = Cancel */
+        const char *l_cancel = _L("Cancel");
+        const char *l_ok = _L("OK");
+        const char *buttons[2] = {l_cancel, l_ok};
+        if (valid)
+            ui_dialog_footer_begin(note, buttons, 2);
+        else
+            ui_dialog_footer_begin_error(note, buttons, 2);
+        const bool cancel = ui_dialog_footer_button(l_cancel, UI_BUTTON_DEFAULT);
+        ui_test_mark("pulses.cancel");
+        ImGui::BeginDisabled(!valid);
+        const bool ok = ui_dialog_footer_button(l_ok, UI_BUTTON_PRIMARY);
+        ImGui::EndDisabled();
+        ui_test_mark("pulses.ok");
+        ui_dialog_footer_end();
+
+        if (ok && valid)
         {
             *owner = g_imgui_pulses_editor.owner;
             *result = pulses;
             confirmed = true;
             g_imgui_pulses_editor.scope = nullptr;
             ImGui::CloseCurrentPopup();
-        };
-        if (!valid)
-            ImGui::EndDisabled();
-
-        ImGui::SameLine();
-        if (ImGui::Button(_L("Cancel"), ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+        }
+        else if (cancel || (!editing && ImGui::IsKeyPressed(ImGuiKey_Escape, false)))
         {
             g_imgui_pulses_editor.scope = nullptr;
             ImGui::CloseCurrentPopup();

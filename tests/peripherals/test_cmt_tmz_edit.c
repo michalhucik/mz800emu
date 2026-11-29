@@ -37,12 +37,14 @@
  *     celé pásky do WAV (délka, smyčka, nepřehratelný blok, chyby, mez délky,
  *     atomický zápis), řídicí bloky se skoky a voláním po úpravách.
  *
- * Testovací pásky se generují do dočasného adresáře (g_get_tmp_dir).
+ * Testovací pásky se generují do dočasného adresáře testu (mztest_tmpdir_shared
+ * v g_get_tmp_dir), který se po úspěšném běhu smaže.
  *
  * Licence: GPLv3
  */
 
 #include "mztest.h"
+#include "mztest_tmpdir.h"
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <stdio.h>
@@ -81,6 +83,18 @@ static char *s_paths[2] = {NULL, NULL};
 static char *s_extra[4] = {NULL, NULL, NULL, NULL};
 
 /**
+ * @brief Dočasný adresář testu pro soubory pásek (společný pro celý proces).
+ *
+ * tmp_path() a extra_path() dávají při každém volání nové jméno a tearDown maže
+ * jen poslední soubor slotu; adresář proto po úspěšném běhu uklidí celý
+ * mztest_tmpdir_finish() v main(), po selhání zůstane k rozboru.
+ */
+static const char *test_tmp_dir(void)
+{
+    return mztest_tmpdir_shared("mztest_cmt_edit_XXXXXX");
+}
+
+/**
  * @brief Vrátí cestu dočasného souboru s danou příponou (slot 0 nebo 1).
  * @param slot Číslo slotu (0, 1). @param ext Přípona bez tečky.
  * @return Cesta (vlastní ji test, uvolní tearDown).
@@ -89,7 +103,7 @@ static const char *tmp_path(int slot, const char *ext)
 {
     gchar *name = g_strdup_printf("mztest_cmt_edit_%u_%d.%s", (unsigned)g_random_int(), slot, ext);
     g_free(s_paths[slot]);
-    s_paths[slot] = g_build_filename(g_get_tmp_dir(), name, NULL);
+    s_paths[slot] = g_build_filename(test_tmp_dir(), name, NULL);
     g_free(name);
     return s_paths[slot];
 }
@@ -1253,7 +1267,7 @@ static const char *extra_path(int slot, const char *ext)
 {
     gchar *name = g_strdup_printf("mztest_cmt_edit_x_%u_%d.%s", (unsigned)g_random_int(), slot, ext);
     g_free(s_extra[slot]);
-    s_extra[slot] = g_build_filename(g_get_tmp_dir(), name, NULL);
+    s_extra[slot] = g_build_filename(test_tmp_dir(), name, NULL);
     g_free(name);
     return s_extra[slot];
 }
@@ -2291,5 +2305,5 @@ int main(int argc, char *argv[])
 
     int result = UNITY_END();
     mztest_teardown();
-    return result;
+    return mztest_tmpdir_finish(result);
 }

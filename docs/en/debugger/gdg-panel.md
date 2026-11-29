@@ -15,8 +15,8 @@ the time.
 | GDG State | Alt+Shift+V | MZ-700, MZ-800, MZ-1500 |
 
 The window's contents differ by architecture - each platform has its
-own set of specifics. The **Raster** section at the bottom is shared
-and looks the same on all three platforms.
+own set of specifics. The **Raster** section is shared and looks the
+same on all three platforms.
 
 
 ## Activation and persistence
@@ -29,17 +29,33 @@ Open the panel via any of these:
   enable the panel to open automatically together with the main
   debugger window. Off by default.
 
-Window position, size and the expanded/collapsed state of sections
-are remembered between emulator runs. State polling only runs while
-the window is open - a closed window does not load the emulator.
+The window position is remembered between emulator runs. The window
+has a fixed width and its height follows the content, so there is
+nothing to resize and nothing to scroll. **Esc** closes the window.
+State polling only runs while the window is open - a closed window
+does not load the emulator.
 
 
 ## Common UI elements
 
-- Sections inside the panel are inside collapsing headers - the
-  collapsed state is remembered.
+- The **DMD band** at the top (MZ-800 and MZ-1500) is a card with the
+  register value, one cell per bit with the bit name above it, and
+  the decoded meaning on the right. A bit that is 1 is a filled cell,
+  a bit that is 0 is an outline only.
+- The remaining values are in sections with a caption. On the MZ-800
+  and the MZ-1500 the sections are arranged in two columns.
 - Values are shown in decimal or hex depending on what makes sense
   (registers in hex, counters in decimal).
+- A value that changed after at least 0.5 s of quiet is drawn amber
+  for 0.5 s (in the DMD band also the bit cells that changed); a value
+  that changes more often stays without highlighting after the first
+  blink. After the window is opened the quiet counts from that moment
+  (what happened before is unknown), so a value that changes all the
+  time does not blink then either. The values of the Raster section
+  change all the time and are not highlighted.
+- Hover a row name with the mouse for a tooltip; it shows the
+  internal field name of the emulator and, for some rows,
+  a description or the register abbreviation.
 - Clicking a colour swatch in the palette opens a popup with the
   index and the RGB value.
 - A click never modifies any value - the window is read-only.
@@ -47,23 +63,34 @@ the window is open - a closed window does not load the emulator.
 
 ## Sections on the MZ-800
 
-### Video mode
+The DMD band spans the whole width of the window. Below it there are
+two columns: **RF / WF** and **HW scroll** on the left, **Palette**
+and **Raster** on the right.
 
-The current graphics mode decoded from the DMD register (bits D2-D0)
-and the MZ-700 compat flag (bit D3).
+### DMD band
+
+The DMD register as four bit cells named MZ700, SCRW640, HICOLOR and
+VBANK. The **Mode** line on the right is the current graphics mode
+decoded from the DMD register (bits D2-D0) and the MZ-700 compat flag
+(bit D3).
 
 | Value | Meaning |
 |-------|---------|
 | 320x200 4-color VBANK A | 320x200 graphics, 4 colours, VRAM bank A |
 | 320x200 4-color VBANK B | 320x200 graphics, 4 colours, VRAM bank B |
 | 320x200 16-color | 16-colour graphics (4-plane VRAM) |
+| 320x200 16-color undoc | Undocumented combination HICOLOR + VBANK |
 | 640x200 2-color VBANK A | 640x200 monochrome, VRAM bank A |
 | 640x200 2-color VBANK B | 640x200 monochrome, VRAM bank B |
 | 640x200 4-color | 640x200, 4 colours |
+| 640x200 4-color undoc | Undocumented combination SCRW640 + HICOLOR + VBANK |
 | MZ-700 compat (text 40x25) | MZ-700 compatibility text mode |
 
-Below the decoded mode the panel also shows the raw DMD register
-value and a breakdown of its bits (MZ700, SCRW640, HICOLOR, VBANK).
+Below the Mode line the band carries the **CG-RAM** sentences.
+CG-RAM (user-defined characters for MZ-700 text mode) lives in the
+first 4 KB of VRAM plane I. The data itself is not shown here - that
+belongs in the **Memory Map** window. The sentences only tell you
+whether the MZ-700 compatibility mode is currently active.
 
 ### RF / WF
 
@@ -71,50 +98,48 @@ The state of the VRAM controller for Read Format (RF) and Write
 Format (WF). It controls how the CPU accesses the 4-plane VRAM
 organization in the 16-colour mode.
 
-| Field | Meaning |
-|-------|---------|
-| `WF plane` | Mask of planes to write to (I / II / III / IV) |
-| `WF mode` | Write operation (SINGLE / EXOR / OR / RESET / REPLACE / PSET) |
-| `RF plane` | Mask of planes to read from |
-| `RF search` | Mask used for the bit-pattern search |
-| `VBANK (WF/RF)` | The VRAM bank currently active for CPU access |
-| `WRITE FF` | `set` until the GDG has written the last CPU write from its buffer into the VRAM; until then the next CPU access to the VRAM waits (MZ-800 and MZ-700 mode) |
+| Row | Meaning |
+|-----|---------|
+| WF plane | Mask of planes to write to, as four cells I / II / III / IV (filled = selected) |
+| WF mode | Write operation (SINGLE / EXOR / OR / RESET / REPLACE / PSET) with its number |
+| RF plane | Mask of planes to read from, as four cells |
+| RF search | Mask used for the bit-pattern search, as four cells |
+| VBANK (WF/RF) | The VRAM bank currently active for CPU access (A / B) |
+| Write pending (WAIT) | `set` until the GDG has written the last CPU write from its buffer into the VRAM; until then the next CPU access to the VRAM waits (MZ-800 and MZ-700 mode). Otherwise `clear`. |
 
 ### HW scroll
 
-Hardware vertical scrolling of the displayed area.
+Hardware vertical scrolling of the displayed area. The four values
+are shown in hex; the tooltip of each row gives the register
+abbreviation (SSA, SEA, SW, SOF).
 
-| Field | Meaning |
-|-------|---------|
-| `Enabled` | Whether HW scroll is currently active |
-| `SSA` | Scroll Start Address |
-| `SEA` | Scroll End Address |
-| `SW` | Scroll Width |
-| `SOF` | Scroll Offset |
-
-### CG-RAM (MZ-700 mode)
-
-Informational section. CG-RAM (user-defined characters for MZ-700
-text mode) lives in the first 4 KB of VRAM plane I. The data itself
-is not shown here - that belongs in the **Memory Map** window. The
-panel only tells you whether the MZ-700 compatibility mode is
-currently active.
+| Row | Meaning |
+|-----|---------|
+| Enabled | Whether HW scroll is currently active (yes / no) |
+| Scroll start | Scroll Start Address (SSA) |
+| Scroll end | Scroll End Address (SEA) |
+| Scroll width | Scroll Width (SW) |
+| Scroll offset | Scroll Offset (SOF) |
 
 ### Palette
 
-16 IGRB colour swatches in a 4x4 grid. They represent all 16
+16 IGRB colour swatches in one row. They represent all 16
 physical colours of the MZ-800 as you see them on screen with the
 current colour scheme (Normal / Grayscale / Green).
 
-Clicking a swatch opens a popup with the index (0-15) and the RGB
-value. Below the grid the panel also shows the raw palette register
-values PALGRP and PAL0..3.
+The colours that are currently held in the registers PAL0 to PAL3
+are framed and have the register number below the swatch (several
+numbers when the same colour is in more registers). Hovering a swatch
+shows its IGRB index; clicking a swatch opens a popup with the index
+(0-15) and the RGB value.
 
-### Border
+| Row | Meaning |
+|-----|---------|
+| PAL0-3 | Values of the palette registers PAL0 to PAL3 - the IGRB colours used for palette codes 0 to 3 |
+| PALGRP | Palette group - which four codes of the 16-colour mode go through PAL0 to PAL3 |
+| Border | The colour of the border (the frame around the active area) according to the BOR register: the index 0-15 in decimal and hex and a small colour preview |
 
-The colour of the border (the frame around the active area)
-according to the BOR register. The index 0-15 and a small
-ColorButton preview are shown next to each other.
+The Border row shows the current value of the register.
 
 
 ## Sections on the MZ-700
@@ -124,21 +149,25 @@ here - no palette (only 8 fixed IGRB colours per cell through the
 attribute RAM), no HW scroll, no border port. The attribute RAM and
 the character generator are not part of the GDG.
 
-For the MZ-700, the panel only shows the shared **Raster** section
-at the bottom.
+For the MZ-700, the window is narrower and shows only a short note
+saying so and the shared **Raster** section.
 
 
 ## Sections on the MZ-1500
 
-### Mode & Priority
+The DMD band spans the whole width of the window. Below it there are
+two columns: **PCG bank mapping** and **PCG usage** on the left,
+**PCG palette** and **Raster** on the right.
 
-The current GDG mode and the layer priority for the PCG overlay.
+### DMD band
 
-| Field | Meaning |
-|-------|---------|
-| `DMD` | Raw value of the Display Mode Descriptor register |
-| `Mode` | MZ-700 compat (PCG off) or MZ-1500 PCG overlay active |
-| `Layer priority` | BPF (background -> PCG -> foreground) or BFP (background -> foreground -> PCG) |
+The DMD (Display Mode Descriptor) register as two bit cells named
+PRIORITY and MODE. The lines on the right decode them:
+
+| Line | Meaning |
+|------|---------|
+| Mode | MZ-700 compat (no PCG overlay) or MZ-1500 PCG overlay active |
+| Layer priority | BPF (background -> PCG -> foreground) or BFP (background -> foreground -> PCG) |
 
 ### PCG bank mapping
 
@@ -148,18 +177,19 @@ is visible to the CPU (through SPEC mapping). The GDG itself always
 reads all three banks for rendering - the mapping only affects CPU
 access.
 
-| Field | Meaning |
-|-------|---------|
-| `CPU view of D000-EFFF` | What is currently mapped (PCG bank 1/2/3, CGROM, or VRAM/RAM) |
-| `SPEC id` | Raw value of the SPEC field |
-| `PCG bank size` | Size of one PCG bank (bytes) |
-| `PCG bank count` | Number of PCG banks |
+| Row | Meaning |
+|-----|---------|
+| CPU view of D000-EFFF | What is currently mapped (PCG bank 1/2/3, CGROM, or VRAM/RAM) |
+| SPEC id | Raw value of the SPEC field |
+| PCG bank size | Size of one PCG bank (bytes, in hex) |
+| PCG bank count | Number of PCG banks |
 
 ### PCG usage
 
-Number of character cells that have the PCG overlay bit set in the
-attribute RAM. A useful indicator of whether the application uses
-PCG at all.
+The row **Cells with PCG overlay** is the number of character cells
+that have the PCG overlay bit set in the attribute RAM. A useful
+indicator of whether the application uses PCG at all. A note below
+the row comments on the first and the last case.
 
 - `0 / 1024` = the application uses only CGROM characters.
 - `> 0 / 1024` with the PCG mode active = the PCG overlay is
@@ -175,31 +205,45 @@ overlay palette (port 0xF1). Index 0 means "PCG pixel is
 transparent" in the renderer - the colour underneath (background or
 foreground layer) remains visible. Indices 1-7 are regular colours.
 
+Hovering a swatch shows the PCG colour index and its IGRB code.
 Clicking a swatch opens a popup with the index, the IGRB code and
-the RGB value.
+the RGB value. The row **PCG palette (IGRB)** below the swatches
+lists the eight IGRB codes as numbers.
 
 
 ## Shared section - Raster
 
-This section is the same on all three architectures. It shows the
-current raster state and the GDG tempo generator.
+This section is the same on all three architectures (except for the
+CKSW row, which only the MZ-800 has). It shows the
+current raster state and the GDG tempo generator in one table. The
+values are not highlighted when they change.
 
 ### Beam position and frame counter
 
-| Field | Meaning |
-|-------|---------|
-| `Scanline` | Current beam row (0 to the full frame line count) |
-| `Pixel clock` | Position within the current row (clock ticks since the start of the frame) |
-| `VBLN count` | Frames since the emulator started / snapshot load (frame counter; a machine reset does not restart it) |
+| Row | Meaning |
+|-----|---------|
+| Scanline | Current beam row (0 to the full frame line count) |
+| Tick in frame | Pixel clock ticks since the start of the current frame |
+| Frames | Frames since the emulator started / snapshot load (frame counter; a machine reset does not restart it) |
+| Line length | Length of the current line in pixel clock ticks (pxCLK) |
+| CKSW | MZ-800 only: state of the CKSW (Superimpose) bit |
+
+The **Line length** row is present on all three architectures. On
+the MZ-800 it shows 16 ticks less when the CKSW bit has shortened
+the line; this holds from the moment the chip samples the bit
+(column 790) until the end of the line. The **CKSW** bit is written
+by bit 7 of port 0xCF07 (MZ notation) and can be read in bit 2 of
+the status register; the chip samples it once per line. The MZ-700
+and the MZ-1500 have no CKSW row.
 
 ### Blanking and sync flags
 
-| Field | Meaning |
-|-------|---------|
-| `HBLN flag` | Horizontal blanking - 1 = outside the visible part of the line |
-| `VBLN flag` | Vertical blanking - 1 = outside the visible part of the frame |
-| `HSYNC` | Current state of the horizontal sync signal |
-| `VSYNC` | Current state of the vertical sync signal |
+| Row | Meaning |
+|-----|---------|
+| HBLN | Horizontal blanking - 1 = outside the visible part of the line |
+| VBLN | Vertical blanking - 1 = outside the visible part of the frame |
+| HSYNC | Current state of the horizontal sync signal |
+| VSYNC | Current state of the vertical sync signal |
 
 ### Tempo signal
 
@@ -207,11 +251,11 @@ The GDG generates a slow "tempo" signal derived from the master
 clock through a divider of 229. It is used as the source of the
 periodic interrupt (typically 50 / 60 Hz depending on PAL / NTSC).
 
-| Field | Meaning |
-|-------|---------|
-| `Tempo` | Current state of the tempo bit (0 / 1) |
-| `Tempo divider` | Live counter of the divider, 0..228 |
-| `CTC0 divider` | How many master GDG clock ticks equal one CTC0 tick (depends on the platform and PAL/NTSC) |
+| Row | Meaning |
+|-----|---------|
+| Tempo | Current state of the tempo bit (0 / 1) |
+| Tempo divider | Live counter of the divider, 0..228 |
+| CTC0 divider | How many master GDG clock ticks equal one CTC0 tick (depends on the platform and PAL/NTSC) |
 
 
 ## Tips
@@ -219,16 +263,16 @@ periodic interrupt (typically 50 / 60 Hz depending on PAL / NTSC).
 ### Tracking raster effects
 
 If you are debugging a program that switches the palette or border
-colour in the middle of a frame, watch the `Scanline` value in the
-Raster section. Together with the **CTC State** panel (channel CTC2)
+colour in the middle of a frame, watch the **Scanline** value in the
+Raster section. Together with the **CTC State** panel (column CTC2)
 it lets you quickly determine on which line the interrupt fires.
 
 ### Silent screen
 
-If the emulator draws nothing at all, look at `VBLN count` and
-`Scanline` in the GDG State window. If `VBLN count` does not grow,
+If the emulator draws nothing at all, look at **Frames** and
+**Scanline** in the GDG State window. If Frames does not grow,
 the GDG is not running (typically a problem in the emulator thread).
-If `Scanline` stays frozen at the same value, raster timing has
+If Scanline stays frozen at the same value, raster timing has
 failed somewhere.
 
 ### MZ-1500 and PCG
@@ -236,8 +280,8 @@ failed somewhere.
 If you see a black screen on the MZ-1500 where you expected PCG
 graphics, check in the **PCG usage** section how many cells have the
 PCG bit set. If it is `0 / 1024`, the application never produced any
-PCG cells. If it is > 0 and you still see nothing, look in **Mode &
-Priority** whether the DMD bit for PCG mode is enabled - without it
+PCG cells. If it is > 0 and you still see nothing, look in the **DMD
+band** whether the MODE bit for PCG mode is enabled - without it
 the GDG ignores the PCG overlay.
 
 

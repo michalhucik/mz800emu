@@ -574,8 +574,8 @@ extern "C" {
      * Informace o volném prostoru SD root volume.
      *
      * Reálná Unicard počítá v FAT clusterech/sektorech (1 sektor = 512 B).
-     * Emulace převede výsledek statvfs / GetDiskFreeSpaceEx na byty / 512
-     * jako přibližný ekvivalent.
+     * Emulace převede výsledek statvfs / GetDiskFreeSpaceExW (cesta kořene
+     * SD v UTF-8 převedená do UTF-16) na byty / 512 jako přibližný ekvivalent.
      *
      * @param[out] total_sect   celkový počet 512B "sektorů"
      * @param[out] free_sect    počet volných 512B "sektorů"
@@ -630,7 +630,8 @@ extern "C" {
      *   fat_dt[4]: M (0..59)
      *   fat_dt[5]: S (0..59)
      *
-     * Implementováno přes utime() (POSIX) / _utime() (Windows). FAT
+     * Implementováno přes utime() (POSIX) / _wutime() s cestou převedenou
+     * z UTF-8 do UTF-16 (Windows). FAT
      * sekundová granularita 2s je převedena na POSIX 1s (ztráta
      * precision je tolerovatelná).
      *

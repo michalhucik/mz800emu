@@ -35,6 +35,7 @@ set(MZ_TEST_FW_DIR ${MZ_TEST_DIR}/framework)
 add_library(mz_test_framework STATIC
     ${MZ_TEST_FW_DIR}/unity.c
     ${MZ_TEST_FW_DIR}/mztest.c
+    ${MZ_TEST_FW_DIR}/mztest_tmpdir.c
 )
 target_compile_definitions(mz_test_framework PUBLIC
     MZTEST_HEADLESS
@@ -62,7 +63,7 @@ foreach(_hd IN LISTS _fw_header_dirs)
     endif()
 endforeach()
 # main.h → app.h → <glib.h>; audio.h → SDL3 headers - tranzitivně potřeba
-target_link_libraries(mz_test_framework PUBLIC mz::glib mz::sdl3 mz::platform)
+target_link_libraries(mz_test_framework PUBLIC mz::glib mz::sdl3 mz::platform mzlib_mzfatal)
 set_target_properties(mz_test_framework PROPERTIES
     ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/build-tests
 )
@@ -234,12 +235,17 @@ function(mz_add_test name)
     endif()
 
     set(target test_${name})
-    add_executable(${target} ${ARG_SOURCES})
+    # mztest_fatal_ctor.c: konstruktor, který před main() zapne neinteraktivní
+    # režim chyb (assert, abort a pád bez dialogu, kód 70 až 72). Překládá se
+    # přímo do každého testu (ne z knihovny, odkud by ho linker vynechal)
+    # a jméno testu dostává v MZTEST_FATAL_TAG.
+    add_executable(${target} ${ARG_SOURCES} ${MZ_TEST_FW_DIR}/mztest_fatal_ctor.c)
 
     target_compile_definitions(${target} PRIVATE
         MZTEST_HEADLESS
         MZARCH=800
         MZARCH_NAME="mz800"
+        MZTEST_FATAL_TAG="${name}"
     )
 
     # Framework (Unity + mztest) je vždy potřeba

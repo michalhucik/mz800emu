@@ -1,29 +1,37 @@
-/*
- * dbg_profiler.cpp - implementace CPU Profiler panelu (mutant profiler V1, F3).
+/**
+ * @file   dbg_profiler.cpp
+ * @brief  Záložka "Functions" okna CPU Profiler: agregát profileru funkcí (viz dbg_profiler.h).
  *
- * Renderuje per-funkční agregát z profileru jako sortable tabulku
- * (Function / Addr / Kind / Calls / Excl% / Excl / Incl / Avg / Min /
- * Max), nad ní toolbar (Start/Stop / Reset / filter / Kind checkboxy)
- * a pod ní status bar (Running/Stopped + counters).
+ * Shora dolů: nástrojová lišta (hlavní tlačítko Start / Stop, filtr podle
+ * jména nebo adresy s počtem, štítky druhů vstupu CALL, RST, IRQ, NMI,
+ * nápověda; vpravo Export... a Reset), tabulka řádků agregátu (jeden řádek
+ * na dvojici cílová adresa a druh vstupu) s proužkem podílu u sloupce
+ * Excl % a stavový řádek (kontrolka a stav profileru, vpravo součty).
  *
- * Refresh: vlastní throttle 250 ms (= 4 Hz polling) pres dbgapi
- * CMD_GET_PROFILER. Mezi refresh ticky se renderuje cache poslední
- * úspěšné odpovědi. Snapshot ownership: handler v EMU vlákně alokuje
- * pole entries (g_malloc), UI ho kopíruje do lokálního std::vector
- * a okamžitě uvolní přes profiler_snapshot_free.
+ * Data: každých 250 ms (jen když je záložka vidět) si záložka vyžádá
+ * agregát přes DBGAPI_CMD_GET_PROFILER (dbg_ui_profiler_get(), limit 50 ms)
+ * a zkopíruje ho; při plné frontě nebo vypršení limitu zůstane poslední
+ * kopie. Odvozená data (jména symbolů cílů, seznam viditelných řádků po
+ * filtru a štítcích, seřazený podle sloupce, a součet Excl viditelných
+ * řádků) se přepočítají jen při změně dat, filtru, štítků, řazení nebo
+ * databáze symbolů, ne každý snímek. Tabulka kreslí jen viditelné řádky
+ * (ImGuiListClipper).
  *
- * Symbol resolution: per-frame na render time přes sym_db_lookup_by_addr
- * pro každý entry.target_addr. Žádné cachování (V1 = jednoduchost).
+ * Řazení: podle prvního klíče řazení ImGui (tabulka dovoluje víc klíčů
+ * Shiftem, další se nepoužívají), při shodě podle adresy a druhu.
+ * Výchozí Excl % sestupně.
  *
- * Sortování: ImGui table sort spec API (jeden sloupec aktivní). Default
- * = Excl% desc. Sort se přepočítá pri změně sort spec nebo po refresh.
+ * Výběr řádku drží identitu řádku (cílová adresa a druh), ne pozici
+ * v tabulce; kontextová nabídka patří kopii řádku z okamžiku pravého kliku.
  *
- * Filter: substring match (case-insensitive) přes name (sym_db) + hex
- * addr string. Kind checkboxy = bitmask, default vše ON.
+ * Export zapisuje viditelné řádky v aktuálním pořadí (CSV, formát beze
+ * změny); zapisuje UI vlákno z kopie.
  *
- * Threading: pouze UI vlákno.
+ * @par Vlákna
+ * Jen UI vlákno.
  *
- * ----------------------------- License -------------------------------------
+ * @par Licence:
+ * GNU General Public License v3 (GPLv3)
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -37,10 +45,9 @@
  *
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- *
- * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include "mzarch/mzarch_config.h"
 
@@ -49,28 +56,34 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
-#include <ctype.h>
-#include <time.h>
 #include <errno.h>
 #include <algorithm>
+#include <string>
 #include <vector>
 
 #include <glib.h>
 #include <glib/gstdio.h>
 
 #include "libs/imgui/imgui.h"
+#include "libs/imgui/imgui_internal.h"
 #include "libs/igfd/ImGuiFileDialog.h"
-#include "ui-imgui/filechooser/imgui_filechooser.h"
 #include "i18n.h"
 
 #include "dbg_profiler.h"
+#include "ui-imgui/debugger/profiler/profiler_common.h"
 #include "ui-imgui/debugger/profiler/profiler_window.h"
 #include "ui-imgui/debugger/sections/dbg_disassembled.h"  /* dbg_disasm_show_in_slot */
-#include "ui-imgui/debugger/dbgapi_helpers.h"             /* dbg_ui_bp_add */
+#include "ui-imgui/debugger/dbgapi_helpers.h"             /* dbg_ui_bp_add, dbg_ui_profiler_* */
 #include "ui-imgui/bootstrap/myimgui.h"                   /* g_gui->showBookmarksWindow */
+#include "ui-imgui/overlay/res/IconsLucide.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
 
 extern "C" {
-#include "emulator/debugger/dbgapi_ui.h"
 #include "emulator/debugger/dbgapi_cmdrq.h"
 #include "emulator/debugger/callstack.h"
 #include "emulator/debugger/profiler.h"
@@ -79,67 +92,86 @@ extern "C" {
 }
 
 
-/* g_dbgapi_cmdrq_queue je definovaný v emulator/debugger/dbgapi.c. */
-extern "C" st_DBGAPI_CMDRQ_QUEUE g_dbgapi_cmdrq_queue;
-
-
 /* ========================================================================= */
-/*  Panel state                                                              */
+/*  Stav záložky                                                             */
 /* ========================================================================= */
 
 namespace {
 
+/** @brief Sloupce tabulky (ColumnUserID = hodnota, pořadí při prvním zobrazení). */
+enum PfCol {
+    PF_COL_FUNCTION = 0, /**< Jméno symbolu cíle, jinak func_XXXX. */
+    PF_COL_ADDR,         /**< Cílová adresa. */
+    PF_COL_KIND,         /**< Druh vstupu. */
+    PF_COL_CALLS,        /**< Počet volání. */
+    PF_COL_EXCL_PCT,     /**< Podíl Excl na součtu Excl viditelných řádků. */
+    PF_COL_BAR,          /**< Proužek podílu (bez záhlaví, neřadí se). */
+    PF_COL_EXCL,         /**< Cykly bez vnořených volání. */
+    PF_COL_INCL,         /**< Cykly včetně vnořených volání. */
+    PF_COL_AVG,          /**< Incl / Calls. */
+    PF_COL_MIN,          /**< Nejkratší volání. */
+    PF_COL_MAX,          /**< Nejdelší volání. */
+    PF_COL_COUNT         /**< Počet sloupců. */
+};
+
+/** @brief Počet štítků druhů vstupu (CALL, RST, IRQ, NMI). */
+#define PF_KINDS 4
+
 /**
- * @brief Persistent panel state mezi framy.
+ * @brief Stav záložky mezi snímky: kopie poslední odpovědi jádra, volby lišty a odvozená data.
  *
- * Cache poslední odpovědi dbgapi + UI preference. Single-thread access
- * (jen UI vlákno).
- *
- * @invariant valid == false na startu, true až po prvním úspěšném
- *            CMD_GET_PROFILER.
- * @invariant entries.size() == stats.entry_count po každém úspěšném
- *            refresh (= synchronizováno).
+ * Invarianty: `valid` je false do první úspěšné obnovy (nebo vložení
+ * testem); `names` má po pf_names_update() stejný počet prvků jako
+ * `entries`; `view` obsahuje platné indexy do `entries` a odpovídá
+ * filtru, štítkům a řazení, pro které se naposledy sestavil (při
+ * `view_dirty` false). Přístup jen z UI vlákna.
  */
 struct ProfilerPanelState {
-    /* Lokální kopie entries (= bezpečné držet mezi framy, callee
-     * snapshot je uvolněn ihned po kopii). */
-    std::vector< st_PROF_ENTRY > entries;
+    std::vector<st_PROF_ENTRY> entries; /**< kopie agregátu */
 
-    /* Inline stats kopie z dbgapi GET payload. */
-    uint64_t total_cycles_64   = 0;
-    uint64_t total_calls       = 0;
-    uint32_t irq_entries       = 0;
-    uint32_t unmatched_returns = 0;
-    uint32_t max_depth_reached = 0;
-    uint32_t overflow_count    = 0;
-    bool     active            = false;
-    bool     valid             = false;
+    uint64_t total_cycles_64 = 0;   /**< T-stavy od posledního nulování */
+    uint64_t total_calls = 0;       /**< počet vstupů celkem */
+    uint32_t irq_entries = 0;       /**< z toho přijetí přerušení a NMI */
+    uint32_t unmatched_returns = 0; /**< návraty bez párového vstupu */
+    uint32_t max_depth_reached = 0; /**< největší hloubka paralelního zásobníku */
+    uint32_t overflow_count = 0;    /**< vstupy nad PROFILER_MAX_DEPTH */
+    bool active = false;            /**< profiler běží */
+    bool valid = false;             /**< kopie pochází z odpovědi jádra (nebo z testu) */
 
-    /* UI control state. */
-    char filter_buf[ 64 ]   = "";
-    bool kind_show_call     = true;
-    bool kind_show_rst      = true;
-    bool kind_show_irq      = true;
-    bool kind_show_nmi      = true;
-    /* IRQ-in-parent toggle: V1 ovlivňuje jen UI viditelnost IRQ řádků.
-     * Skutečné per-call přeúčtování je V1.5+ (= vyžaduje per-call
-     * data, ne agregát). */
-    bool irq_in_parent      = true;
+    char filter_buf[64] = "";                         /**< text filtru (jméno nebo adresa) */
+    bool kinds[PF_KINDS] = {true, true, true, true}; /**< štítky CALL, RST, IRQ, NMI */
 
-    /* Refresh throttle (250 ms). */
-    double last_refresh_time_s = 0.0;
+    double last_refresh_time_s = 0.0; /**< čas poslední obnovy (ImGui::GetTime()) */
 
-    /* Pre-filtrované pole indexů do entries (= aktuálně viditelné řádky
-     * po aplikaci filter_buf + kind toggles). Sort spec ho přerovnává
-     * pri změně sort sloupce. */
-    std::vector< int > filtered_idx;
+    /* odvozená data */
+    std::vector<std::string> names; /**< jméno symbolu cíle pro každý řádek; prázdné = bez symbolu */
+    unsigned sym_version = ~0u;     /**< verze sym_db, pro kterou platí `names` */
+    bool names_dirty = true;        /**< kopie se změnila, jména najít znovu */
+    std::vector<int> view;          /**< viditelné řádky (indexy do entries) v pořadí tabulky */
+    uint64_t view_total_excl = 0;   /**< součet Excl viditelných řádků (jmenovatel Excl %) */
+    bool view_dirty = true;         /**< seznam viditelných řádků sestavit znovu */
+    char view_filter[64] = "";      /**< filtr, pro který se seznam sestavil */
+    bool view_kinds[PF_KINDS] = {true, true, true, true}; /**< štítky, pro které se seznam sestavil */
+    int sort_col = PF_COL_EXCL_PCT; /**< sloupec řazení (PfCol) */
+    bool sort_asc = false;          /**< směr řazení */
+    unsigned view_rebuilds = 0;     /**< [test] počet sestavení seznamu */
 
-    /* CSV export dialog state (F4). Drží otevřený file dialog mezi framy
-     * dokud uživatel nepotvrdí / nezruší. Error popup zobrazí, pokud
-     * fopen / fwrite selže. */
-    bool export_dialog_open       = false;
-    bool export_error_popup_queue = false;
-    char export_error_msg[ 256 ]  = "";
+    /* výběr a nabídka řádku */
+    bool has_sel = false;            /**< nějaký řádek je vybraný */
+    uint16_t sel_addr = 0;           /**< vybraný řádek: cílová adresa */
+    uint8_t sel_kind = 0;            /**< vybraný řádek: druh vstupu */
+    bool ctx_request = false;        /**< pravý klik: otevřít nabídku řádku v tomto snímku */
+    st_PROF_ENTRY ctx_entry = {};    /**< kopie řádku, ke kterému nabídka patří */
+    std::string ctx_name;            /**< jméno symbolu řádku nabídky; prázdné = bez symbolu */
+
+    /* dialogy */
+    bool confirm_reset = false;      /**< dotaz před nulováním je otevřený */
+    bool export_dialog_open = false; /**< souborový dialog exportu je otevřený */
+    bool export_error_open = false;  /**< modál chyby exportu je otevřený */
+    char export_error_msg[512] = ""; /**< text chyby exportu */
+
+    /** [test] Obnova z jádra je vypnutá (data dodal dbg_profiler_test_inject()). */
+    bool test_hold = false;
 };
 
 ProfilerPanelState g_pf;
@@ -152,12 +184,9 @@ ProfilerPanelState g_pf;
 /* ========================================================================= */
 
 /**
- * @brief Převede en_CALLSTACK_ENTRY_KIND na čitelný short text.
- *
- * Vrací statický string (= bez ownership), bezpečný pro ImGui::Text*.
- *
- * @param kind  Hodnota z en_CALLSTACK_ENTRY_KIND (cast přes uint8_t).
- * @return Krátký textový popis (např. "CALL", "RST", "IRQ-IM2").
+ * @brief Převede en_CALLSTACK_ENTRY_KIND na krátký text sloupce Kind a exportu CSV.
+ * @param kind Hodnota z en_CALLSTACK_ENTRY_KIND (uint8_t).
+ * @return Statický řetězec ("CALL", "RST", "IRQ-IM0" ... "NMI", "?"); nepřekládá se.
  */
 static const char *kind_to_str ( uint8_t kind )
 {
@@ -174,37 +203,9 @@ static const char *kind_to_str ( uint8_t kind )
 
 
 /**
- * @brief Case-insensitive substring match (ASCII).
- *
- * @param hay   Prohledávaný řetězec (NULL = no match).
- * @param needle Hledaný substring. Prázdný string = match (true).
- * @return true pokud needle je substring hay (case-insensitive).
- */
-static bool str_icontains ( const char *hay, const char *needle )
-{
-    if ( !needle || !needle[ 0 ] ) return true;
-    if ( !hay ) return false;
-    size_t hlen = strlen ( hay );
-    size_t nlen = strlen ( needle );
-    if ( nlen > hlen ) return false;
-    for ( size_t i = 0; i + nlen <= hlen; i++ ) {
-        size_t k = 0;
-        for ( ; k < nlen; k++ ) {
-            unsigned char a = (unsigned char) hay[ i + k ];
-            unsigned char b = (unsigned char) needle[ k ];
-            if ( tolower ( a ) != tolower ( b ) ) break;
-        };
-        if ( k == nlen ) return true;
-    };
-    return false;
-}
-
-
-/**
- * @brief Posoudí, zda IRQ filtr propustí řádek tohoto kindu.
- *
- * @param kind  uint8_t z en_CALLSTACK_ENTRY_KIND.
- * @return true pokud je IRQ_IM0/IM1/IM2.
+ * @brief Je druh vstupu přijetím přerušení (IM 0, 1, 2)?
+ * @param kind uint8_t z en_CALLSTACK_ENTRY_KIND.
+ * @return true pro IRQ v IM 0, 1 a 2.
  */
 static bool kind_is_irq ( uint8_t kind )
 {
@@ -214,48 +215,82 @@ static bool kind_is_irq ( uint8_t kind )
 }
 
 
+/**
+ * @brief Index štítku druhu vstupu pro řádek.
+ * @param kind uint8_t z en_CALLSTACK_ENTRY_KIND.
+ * @return 0 = CALL, 1 = RST, 2 = IRQ (IM 0, 1, 2), 3 = NMI; -1 = neznámý druh (řádek se neukáže, jako dřív).
+ */
+static int pf_kind_chip ( uint8_t kind )
+{
+    if ( kind == CS_KIND_CALL ) return 0;
+    if ( kind == CS_KIND_RST ) return 1;
+    if ( kind_is_irq ( kind ) ) return 2;
+    if ( kind == CS_KIND_NMI ) return 3;
+    return -1;
+}
+
+
+/**
+ * @brief Jméno řádku pro tabulku, bublinu a export: symbol cíle, jinak "func_XXXX".
+ * @param idx  Index do g_pf.entries (names musí být aktuální).
+ * @param buf  Výstup.
+ * @param size Velikost výstupu.
+ * @return @p buf.
+ */
+static const char *pf_row_name ( int idx, char *buf, size_t size )
+{
+    const std::string &n = g_pf.names[ (size_t) idx ];
+    if ( !n.empty ( ) ) snprintf ( buf, size, "%s", n.c_str ( ) );
+    else snprintf ( buf, size, "func_%04X", g_pf.entries[ (size_t) idx ].target_addr );
+    return buf;
+}
+
+
+/**
+ * @brief Má záložka co nulovat (řádky nebo nenulové součty)?
+ * @return true = Reset by zahodil data a má se zeptat.
+ */
+static bool pf_has_data ( void )
+{
+    return !g_pf.entries.empty ( ) || g_pf.total_calls > 0 || g_pf.total_cycles_64 > 0 || g_pf.unmatched_returns > 0
+        || g_pf.overflow_count > 0;
+}
+
+
 /* ========================================================================= */
-/*  Refresh - volání dbgapi CMD_GET_PROFILER                                 */
+/*  Obnova z jádra a příkazy                                                 */
 /* ========================================================================= */
 
 /**
- * @brief Refresh snapshot agregátoru z emulátoru.
+ * @brief Obnoví kopii agregátu z jádra (DBGAPI_CMD_GET_PROFILER).
  *
- * Volá dbgapi CMD_GET_PROFILER. Handler v EMU vlákně alokuje pole
- * entries přes profiler_snapshot_get (callee-allocated, g_malloc) -
- * UI ho zkopíruje do g_pf.entries (std::vector) a okamžitě uvolní
- * přes profiler_snapshot_free.
+ * Obsluha v emu vlákně alokuje pole řádků (vlastnictví přechází na
+ * volajícího); záložka ho zkopíruje a uvolní přes profiler_snapshot_free().
+ * Odvozená data se označí k přepočtu, jen když se řádky od minulé kopie
+ * změnily. Při plné frontě nebo vypršení limitu zůstane poslední kopie.
  *
- * Self-rate-limit (skip pri plné cmdrq frontě) + 50 ms timeout konsistentní
- * se vzorem dbg_callstack.cpp.
- *
- * Side effects: aktualizuje g_pf (entries, stats, valid).
- *               Při dbgapi chybě cache zůstane (= zachová poslední
- *               platný snímek).
+ * Vedlejší efekty: mění g_pf (řádky, součty, active, valid).
  */
 static void profiler_refresh ( void )
 {
-    if ( dbgapi_ui_queue_is_full ( &g_dbgapi_cmdrq_queue ) ) {
-        return;
-    };
-
     st_DBGAPI_PROFILER_GET_PARAM p;
     memset ( &p, 0, sizeof ( p ) );
+    if ( !dbg_ui_profiler_get ( &p ) ) return;
 
-    if ( !dbgapi_ui_submit_cmd_sync ( &g_dbgapi_cmdrq_queue,
-                                       DBGAPI_CMD_GET_PROFILER,
-                                       &p, NULL, 50 ) )
-    {
-        return;
+    const st_PROF_ENTRY *src = (const st_PROF_ENTRY *) p.entries;
+    const size_t n = ( src && p.entry_count > 0 ) ? (size_t) p.entry_count : 0;
+    /* porovnání po polích (výplň struktury memcmp() nepatří) */
+    bool same = ( n == g_pf.entries.size ( ) );
+    for ( size_t i = 0; same && i < n; i++ ) {
+        const st_PROF_ENTRY &a = src[ i ];
+        const st_PROF_ENTRY &b = g_pf.entries[ i ];
+        same = a.target_addr == b.target_addr && a.kind == b.kind && a.calls == b.calls && a.cycles_incl_sum == b.cycles_incl_sum
+               && a.cycles_excl_sum == b.cycles_excl_sum && a.cycles_incl_min == b.cycles_incl_min && a.cycles_incl_max == b.cycles_incl_max;
     };
-
-    /* Kopie do lokální cache. Vlastnictví entries pres p.entries -
-     * uvolnit po kopii přes profiler_snapshot_free (= vyžaduje
-     * zrekonstruovaný st_PROF_SNAPSHOT). */
-    g_pf.entries.clear ( );
-    if ( p.entries && p.entry_count > 0 ) {
-        const st_PROF_ENTRY *src = (const st_PROF_ENTRY *) p.entries;
-        g_pf.entries.assign ( src, src + p.entry_count );
+    if ( !same ) {
+        g_pf.entries.assign ( src, src + n );
+        g_pf.names_dirty = true;
+        g_pf.view_dirty = true;
     };
     g_pf.total_cycles_64   = p.total_cycles_64;
     g_pf.total_calls       = p.total_calls;
@@ -266,7 +301,6 @@ static void profiler_refresh ( void )
     g_pf.active            = ( p.active != 0 );
     g_pf.valid             = true;
 
-    /* Uvolnit callee-allocated buffer (snapshot ownership patří caller). */
     if ( p.entries ) {
         st_PROF_SNAPSHOT snap;
         memset ( &snap, 0, sizeof ( snap ) );
@@ -278,187 +312,144 @@ static void profiler_refresh ( void )
 
 
 /**
- * @brief Pošle CMD_PROFILER_SET_ACTIVE do EMU vlákna.
+ * @brief Zapne nebo vypne profiler (DBGAPI_CMD_PROFILER_SET_ACTIVE) a hned stav znovu načte.
  *
- * Synchronní (= 100 ms timeout). Po návratu refresh přepíše g_pf.active
- * při dalším refresh ticku.
+ * Po provedení příkazu záložka hned ukazuje nový stav (tlačítko, kontrolka),
+ * i když obnova z jádra je vypnutá (vložená data testu a prohlídky);
+ * příští obnova ho srovná se stavem jádra.
  *
- * @param enable true = zapnout profiler, false = vypnout.
+ * @param enable true = zapnout, false = vypnout.
  */
 static void profiler_send_set_active ( bool enable )
 {
-    st_DBGAPI_PROFILER_SET_ACTIVE_PARAM p;
-    memset ( &p, 0, sizeof ( p ) );
-    p.active = enable ? 1 : 0;
-    (void) dbgapi_ui_submit_cmd_sync ( &g_dbgapi_cmdrq_queue,
-                                        DBGAPI_CMD_PROFILER_SET_ACTIVE,
-                                        &p, NULL, 100 );
+    if ( !dbg_ui_profiler_set_active ( enable ) ) return;
+    g_pf.active = enable;
+    if ( !g_pf.test_hold ) g_pf.last_refresh_time_s = -1.0;
 }
 
 
 /**
- * @brief Pošle CMD_PROFILER_RESET do EMU vlákna.
+ * @brief Vynuluje agregát v jádře (DBGAPI_CMD_PROFILER_RESET) a při úspěchu i kopii záložky.
  *
- * Synchronní (= 100 ms timeout). Po návratu vyčistí lokální cache,
- * aby UI nezobrazoval staré řádky do prvního refresh ticku.
+ * Při vypršení limitu zůstane kopie do příští obnovy.
  */
 static void profiler_send_reset ( void )
 {
-    (void) dbgapi_ui_submit_cmd_sync ( &g_dbgapi_cmdrq_queue,
-                                        DBGAPI_CMD_PROFILER_RESET,
-                                        NULL, NULL, 100 );
+    if ( !dbg_ui_profiler_reset ( ) ) return;
     g_pf.entries.clear ( );
-    g_pf.filtered_idx.clear ( );
     g_pf.total_calls       = 0;
     g_pf.irq_entries       = 0;
     g_pf.unmatched_returns = 0;
     g_pf.max_depth_reached = 0;
     g_pf.overflow_count    = 0;
     g_pf.total_cycles_64   = 0;
+    g_pf.has_sel = false;
+    g_pf.names_dirty = true;
+    g_pf.view_dirty = true;
 }
 
 
 /* ========================================================================= */
-/*  Filter + sort pipeline                                                   */
+/*  Odvozená data: jména, filtr, řazení                                      */
 /* ========================================================================= */
 
-/**
- * @brief Naplní g_pf.filtered_idx podle aktuálních filter_buf + Kind toggles.
- *
- * Iteruje g_pf.entries, pro každý entry rozhoduje:
- *   - Kind filter (CALL/RST/IRQ/NMI checkboxy);
- *   - IRQ-in-parent toggle - pokud OFF, skryje IRQ řádky úplně;
- *   - substring match přes sym name a hex addr (case-insensitive).
- *
- * Side effect: rewrite g_pf.filtered_idx.
- */
-static void rebuild_filtered_idx ( void )
+/** @brief Najde jména symbolů cílů, když se změnila kopie agregátu nebo databáze symbolů. */
+static void pf_names_update ( void )
 {
-    g_pf.filtered_idx.clear ( );
+    const unsigned version = sym_db_get_version ( );
+    if ( !g_pf.names_dirty && g_pf.sym_version == version && g_pf.names.size ( ) == g_pf.entries.size ( ) ) return;
+    g_pf.names.assign ( g_pf.entries.size ( ), std::string ( ) );
+    for ( size_t i = 0; i < g_pf.entries.size ( ); i++ ) {
+        /* záznam profileru banku nenese: symbol se hledá v bance 0 (jako dřív) */
+        const st_SYMBOL *sym = sym_db_lookup_by_addr ( (uint32_t) g_pf.entries[ i ].target_addr, 0 );
+        if ( sym && sym->name ) g_pf.names[ i ] = sym->name;
+    };
+    g_pf.names_dirty = false;
+    g_pf.sym_version = version;
+    g_pf.view_dirty = true;
+}
+
+
+/**
+ * @brief Porovná dva řádky podle sloupce řazení; při shodě podle adresy a druhu.
+ * @param col Sloupec (PfCol).
+ * @param ai  Index prvního řádku.
+ * @param bi  Index druhého řádku.
+ * @return Záporné, nula nebo kladné jako strcmp() (vzestupně).
+ */
+static int pf_compare ( int col, int ai, int bi )
+{
+    const st_PROF_ENTRY &a = g_pf.entries[ (size_t) ai ];
+    const st_PROF_ENTRY &b = g_pf.entries[ (size_t) bi ];
+    auto cmp64 = [] ( uint64_t x, uint64_t y ) -> int { return ( x < y ) ? -1 : ( ( x > y ) ? 1 : 0 ); };
+    int r = 0;
+    switch ( col ) {
+        case PF_COL_FUNCTION: r = strcmp ( g_pf.names[ (size_t) ai ].c_str ( ), g_pf.names[ (size_t) bi ].c_str ( ) ); break;
+        case PF_COL_KIND:     r = (int) a.kind - (int) b.kind; break;
+        case PF_COL_CALLS:    r = cmp64 ( a.calls, b.calls ); break;
+        /* Excl % je při společném jmenovateli monotónní vůči Excl */
+        case PF_COL_EXCL_PCT:
+        case PF_COL_EXCL:     r = cmp64 ( a.cycles_excl_sum, b.cycles_excl_sum ); break;
+        case PF_COL_INCL:     r = cmp64 ( a.cycles_incl_sum, b.cycles_incl_sum ); break;
+        case PF_COL_AVG:      r = cmp64 ( a.calls ? a.cycles_incl_sum / a.calls : 0, b.calls ? b.cycles_incl_sum / b.calls : 0 ); break;
+        case PF_COL_MIN:      r = cmp64 ( a.cycles_incl_min, b.cycles_incl_min ); break;
+        case PF_COL_MAX:      r = cmp64 ( a.cycles_incl_max, b.cycles_incl_max ); break;
+        default: break;
+    };
+    if ( r == 0 ) r = (int) a.target_addr - (int) b.target_addr;
+    if ( r == 0 ) r = (int) a.kind - (int) b.kind;
+    return r;
+}
+
+
+/**
+ * @brief Sestaví seznam viditelných řádků (filtr, štítky, řazení), jen když se něco z toho změnilo.
+ *
+ * Filtr hledá podřetězec bez ohledu na velikost písmen ve jménu symbolu
+ * a v adrese zapsané "XXXX" i "0xXXXX" (ui_filter_match()). Současně
+ * spočítá součet Excl viditelných řádků (jmenovatel sloupce Excl %).
+ *
+ * @pre pf_names_update() v tomto snímku.
+ */
+static void pf_view_update ( void )
+{
+    if ( strcmp ( g_pf.view_filter, g_pf.filter_buf ) != 0 ) g_pf.view_dirty = true;
+    if ( memcmp ( g_pf.view_kinds, g_pf.kinds, sizeof ( g_pf.kinds ) ) != 0 ) g_pf.view_dirty = true;
+    if ( !g_pf.view_dirty ) return;
+    g_pf.view_dirty = false;
+    g_strlcpy ( g_pf.view_filter, g_pf.filter_buf, sizeof ( g_pf.view_filter ) );
+    memcpy ( g_pf.view_kinds, g_pf.kinds, sizeof ( g_pf.kinds ) );
+    g_pf.view_rebuilds++;
+
+    g_pf.view.clear ( );
+    g_pf.view_total_excl = 0;
     const int n = (int) g_pf.entries.size ( );
     for ( int i = 0; i < n; i++ ) {
-        const st_PROF_ENTRY &e = g_pf.entries[ i ];
-
-        /* Kind filter. */
-        bool show = false;
-        switch ( e.kind ) {
-            case CS_KIND_CALL:    show = g_pf.kind_show_call; break;
-            case CS_KIND_RST:     show = g_pf.kind_show_rst;  break;
-            case CS_KIND_IRQ_IM0:
-            case CS_KIND_IRQ_IM1:
-            case CS_KIND_IRQ_IM2: show = g_pf.kind_show_irq;  break;
-            case CS_KIND_NMI:     show = g_pf.kind_show_nmi;  break;
-            default:              show = false;
-        };
-        if ( !show ) continue;
-
-        /* IRQ-in-parent toggle OFF → schovej IRQ úplně (V1 viditelnost,
-         * V1.5+ skutečný attribution rework). */
-        if ( !g_pf.irq_in_parent && kind_is_irq ( e.kind ) ) continue;
-
-        /* Substring filter (sym name + addr hex). */
+        const st_PROF_ENTRY &e = g_pf.entries[ (size_t) i ];
+        const int chip = pf_kind_chip ( e.kind );
+        if ( chip < 0 || !g_pf.kinds[ chip ] ) continue;
         if ( g_pf.filter_buf[ 0 ] ) {
-            const st_SYMBOL *sym = sym_db_lookup_by_addr (
-                (uint32_t) e.target_addr, 0 );
-            const char *name = ( sym && sym->name ) ? sym->name : NULL;
-            char addr_str[ 8 ];
-            snprintf ( addr_str, sizeof ( addr_str ), "%04X", e.target_addr );
-            if ( !str_icontains ( name, g_pf.filter_buf )
-                 && !str_icontains ( addr_str, g_pf.filter_buf ) ) {
-                continue;
-            };
+            char addr[ 8 ], addr0x[ 8 ];
+            snprintf ( addr, sizeof ( addr ), "%04X", e.target_addr );
+            snprintf ( addr0x, sizeof ( addr0x ), "0x%04X", e.target_addr );
+            const char *name = g_pf.names[ (size_t) i ].c_str ( );
+            if ( !ui_filter_match ( g_pf.filter_buf, name ) && !ui_filter_match ( g_pf.filter_buf, addr )
+                 && !ui_filter_match ( g_pf.filter_buf, addr0x ) ) continue;
         };
-
-        g_pf.filtered_idx.push_back ( i );
+        g_pf.view.push_back ( i );
+        g_pf.view_total_excl += e.cycles_excl_sum;
     };
-}
-
-
-/**
- * @brief Sort comparator podle aktivní sort spec.
- *
- * Volaný z std::sort při zpracování ImGuiTableSortSpecs. Sloupce:
- *   0 = Function, 1 = Addr, 2 = Kind, 3 = Calls, 4 = Excl%,
- *   5 = Excl, 6 = Incl, 7 = Avg, 8 = Min, 9 = Max.
- *
- * Excl% je monotónní vůči Excl při společném total_excl, takže
- * stačí sortovat podle Excl (= identické pořadí).
- */
-struct ProfSortCtx {
-    int  col;
-    bool ascending;
-};
-
-static bool prof_sort_cmp ( const ProfSortCtx &ctx, int ai, int bi )
-{
-    const st_PROF_ENTRY &a = g_pf.entries[ ai ];
-    const st_PROF_ENTRY &b = g_pf.entries[ bi ];
-
-    auto cmp64 = [ ] ( uint64_t x, uint64_t y ) -> int {
-        if ( x < y ) return -1;
-        if ( x > y ) return 1;
-        return 0;
-    };
-
-    int r = 0;
-    switch ( ctx.col ) {
-        case 0: {
-            const st_SYMBOL *sa = sym_db_lookup_by_addr ( (uint32_t) a.target_addr, 0 );
-            const st_SYMBOL *sb = sym_db_lookup_by_addr ( (uint32_t) b.target_addr, 0 );
-            const char *na = ( sa && sa->name ) ? sa->name : "";
-            const char *nb = ( sb && sb->name ) ? sb->name : "";
-            r = strcmp ( na, nb );
-            /* Sekundární tie-break - addr (= unique). */
-            if ( r == 0 ) r = (int) a.target_addr - (int) b.target_addr;
-            break;
-        };
-        case 1: r = (int) a.target_addr - (int) b.target_addr; break;
-        case 2: r = (int) a.kind        - (int) b.kind;        break;
-        case 3: r = cmp64 ( a.calls, b.calls );                break;
-        case 4:
-        case 5: r = cmp64 ( a.cycles_excl_sum, b.cycles_excl_sum ); break;
-        case 6: r = cmp64 ( a.cycles_incl_sum, b.cycles_incl_sum ); break;
-        case 7: {
-            uint64_t avg_a = a.calls ? a.cycles_incl_sum / a.calls : 0;
-            uint64_t avg_b = b.calls ? b.cycles_incl_sum / b.calls : 0;
-            r = cmp64 ( avg_a, avg_b );
-            break;
-        };
-        case 8: r = cmp64 ( a.cycles_incl_min, b.cycles_incl_min ); break;
-        case 9: r = cmp64 ( a.cycles_incl_max, b.cycles_incl_max ); break;
-        default: r = 0;
-    };
-    return ctx.ascending ? ( r < 0 ) : ( r > 0 );
-}
-
-
-/**
- * @brief Aplikuje aktuální ImGui sort spec na g_pf.filtered_idx.
- *
- * Default sort (= bez user-aktivace) = Excl% desc. Specs->SpecsCount
- * == 0 nastane při fresh open okna.
- */
-static void apply_sort ( ImGuiTableSortSpecs *specs )
-{
-    ProfSortCtx ctx;
-    ctx.col       = 4;       /* Default = Excl% column. */
-    ctx.ascending = false;
-
-    if ( specs && specs->SpecsCount > 0 ) {
-        const ImGuiTableColumnSortSpecs &s = specs->Specs[ 0 ];
-        ctx.col       = s.ColumnIndex;
-        ctx.ascending = ( s.SortDirection == ImGuiSortDirection_Ascending );
-    };
-
-    std::sort ( g_pf.filtered_idx.begin ( ), g_pf.filtered_idx.end ( ),
-                [ &ctx ] ( int ai, int bi ) {
-                    return prof_sort_cmp ( ctx, ai, bi );
-                } );
+    const int col = g_pf.sort_col;
+    const bool asc = g_pf.sort_asc;
+    std::sort ( g_pf.view.begin ( ), g_pf.view.end ( ), [ col, asc ] ( int a, int b ) {
+        const int r = pf_compare ( col, a, b );
+        return asc ? ( r < 0 ) : ( r > 0 );
+    } );
 }
 
 
 /* ========================================================================= */
-/*  CSV export (F4)                                                          */
+/*  Export CSV                                                               */
 /* ========================================================================= */
 
 /**
@@ -515,800 +506,631 @@ static void csv_quote ( char *out, size_t outsz, const char *in )
 
 
 /**
- * @brief Zapíše CSV soubor s daty filtrovaného setu profileru.
+ * @brief Zapíše CSV soubor s viditelnými řádky záložky v aktuálním pořadí.
  *
- * Formát: čistý UTF-8 (bez BOM, moderní Excel UTF-8 detekuje sám),
- * jeden hlavičkový řádek, poté jeden řádek per index v @p filtered_idx.
- * Sloupce: `Function,Address,Kind,Calls,Exclusive_cycles,Inclusive_cycles,
- * Exclusive_pct,Inclusive_pct,Avg,Min,Max`.
+ * Formát (beze změny): čistý UTF-8 bez BOM, hlavička
+ * `Function,Address,Kind,Calls,Exclusive_cycles,Inclusive_cycles,
+ * Exclusive_pct,Inclusive_pct,Avg,Min,Max`, pak řádek na každý index
+ * v g_pf.view. Function = jméno symbolu nebo `func_XXXX` (RFC 4180),
+ * Address = `XXXXh`, Kind = kind_to_str(), čísla desítkově, procenta
+ * `%.4f` přes g_ascii_formatd() (vždy desetinná tečka, i v české locale)
+ * vůči součtu Excl a Incl viditelných řádků.
  *
- * - Function = sym_db název (nebo `func_XXXX` fallback), quoted dle
- *   RFC 4180 (`csv_quote`).
- * - Address = 4 hex znaky s `h` suffixem (např. `1A00h`).
- * - Kind = krátký string z `kind_to_str` (`CALL`, `RST`, `IRQ-IM2`, ...).
- * - Calls / Excl / Incl / Avg / Min / Max = uint64 decimal.
- * - Excl% / Incl% = `%.4f` přes `g_ascii_formatd` (= locale-safe,
- *   vždy `.` jako desetinný oddělovač - jinak by česká locale `cs_CZ`
- *   vypsala `0,2521` a rozbila by CSV strukturu protože `,` je
- *   zároveň separator).
- *
- * Při fopen / fwrite chybě vrátí false a naplní @p err_msg krátkým popisem
- * (caller pak otevře error popup). Při success vrací true.
- *
- * @param path           Cesta k cílovému CSV souboru (UTF-8, g_fopen mu rozumí).
- * @param filtered_idx   Indexy do @p entries vybrané aktuálním filtrem + sort.
- * @param entries        Pole st_PROF_ENTRY (pole musí být alive po dobu volání).
- * @param entry_count    Počet validních entries (= bounds check).
- * @param total_excl     Suma cycles_excl_sum přes filtered_idx (= jmenovatel %).
- * @param total_incl     Suma cycles_incl_sum přes filtered_idx (= jmenovatel %).
- * @param err_msg        Out buffer pro chybový popis (zapíše se jen pri false).
- * @param err_msg_sz     Velikost @p err_msg v bytech.
- * @return true pokud byl soubor zapsán bez chyby, jinak false.
+ * @param path       Cesta k cílovému souboru (UTF-8).
+ * @param err_msg    Výstup: přeložený text chyby (zapíše se jen při false).
+ * @param err_msg_sz Velikost @p err_msg.
+ * @return true = soubor zapsán; false = chyba otevření, zápisu nebo zavření (errno v textu).
+ * @pre pf_names_update() a pf_view_update() v tomto snímku.
  */
-static bool dbg_profiler_export_csv ( const char *path,
-                                       const std::vector< int > &filtered_idx,
-                                       const st_PROF_ENTRY *entries,
-                                       size_t entry_count,
-                                       uint64_t total_excl,
-                                       uint64_t total_incl,
-                                       char *err_msg,
-                                       size_t err_msg_sz )
+static bool dbg_profiler_export_csv ( const char *path, char *err_msg, size_t err_msg_sz )
 {
     if ( err_msg && err_msg_sz ) err_msg[ 0 ] = 0;
+    uint64_t total_excl = 0, total_incl = 0;
+    for ( int idx : g_pf.view ) {
+        total_excl += g_pf.entries[ (size_t) idx ].cycles_excl_sum;
+        total_incl += g_pf.entries[ (size_t) idx ].cycles_incl_sum;
+    };
 
     FILE *f = g_fopen ( path, "wb" );
     if ( !f ) {
-        if ( err_msg && err_msg_sz ) {
-            snprintf ( err_msg, err_msg_sz,
-                       "Cannot open '%s' for writing (errno=%d).",
-                       path, errno );
-        };
+        if ( err_msg && err_msg_sz ) snprintf ( err_msg, err_msg_sz, _( "Cannot open '%s' for writing (errno=%d)." ), path, errno );
         return false;
     };
-
-    /* Čisté UTF-8 bez BOM. Moderní Excel UTF-8 detekuje sám; BOM
-     * by se v nástrojích bez BOM-awareness zobrazoval jako patvar
-     * "" před prvním sloupcem. */
-
-    /* Hlavička. */
     if ( fputs ( "Function,Address,Kind,Calls,Exclusive_cycles,"
                  "Inclusive_cycles,Exclusive_pct,Inclusive_pct,"
                  "Avg,Min,Max\n", f ) < 0 ) goto write_err;
 
-    for ( int idx : filtered_idx ) {
-        if ( idx < 0 || (size_t) idx >= entry_count ) continue;
-        const st_PROF_ENTRY &e = entries[ idx ];
-
-        /* Function name - sym_db lookup s fallbackem na func_XXXX. */
-        const st_SYMBOL *sym =
-            sym_db_lookup_by_addr ( (uint32_t) e.target_addr, 0 );
-        const char *name_raw = ( sym && sym->name && sym->name[ 0 ] )
-                               ? sym->name : NULL;
-        char fallback_name[ 32 ];
-        if ( !name_raw ) {
-            snprintf ( fallback_name, sizeof ( fallback_name ),
-                       "func_%04X", e.target_addr );
-            name_raw = fallback_name;
-        };
-        char quoted_name[ 512 ];
-        csv_quote ( quoted_name, sizeof ( quoted_name ), name_raw );
-
-        double excl_pct = ( total_excl > 0 )
-            ? ( 100.0 * (double) e.cycles_excl_sum / (double) total_excl )
-            : 0.0;
-        double incl_pct = ( total_incl > 0 )
-            ? ( 100.0 * (double) e.cycles_incl_sum / (double) total_incl )
-            : 0.0;
-        uint64_t avg = ( e.calls > 0 )
-            ? ( e.cycles_incl_sum / e.calls )
-            : 0;
-
-        /* Pozn.: %llu cast pattern stejný jako v render_table (F3).
-         * Procenta formátujeme přes g_ascii_formatd (= vždy '.' jako
-         * desetinný oddělovač, locale-safe). Bez toho by česká locale
-         * cs_CZ produkovala "0,2521" a rozbila by CSV. */
+    for ( int idx : g_pf.view ) {
+        const st_PROF_ENTRY &e = g_pf.entries[ (size_t) idx ];
+        char name[ 256 ], quoted_name[ 512 ];
+        pf_row_name ( idx, name, sizeof ( name ) );
+        csv_quote ( quoted_name, sizeof ( quoted_name ), name );
+        const double excl_pct = ( total_excl > 0 ) ? ( 100.0 * (double) e.cycles_excl_sum / (double) total_excl ) : 0.0;
+        const double incl_pct = ( total_incl > 0 ) ? ( 100.0 * (double) e.cycles_incl_sum / (double) total_incl ) : 0.0;
+        const uint64_t avg = ( e.calls > 0 ) ? ( e.cycles_incl_sum / e.calls ) : 0;
         char excl_pct_buf[ G_ASCII_DTOSTR_BUF_SIZE ];
         char incl_pct_buf[ G_ASCII_DTOSTR_BUF_SIZE ];
-        g_ascii_formatd ( excl_pct_buf, sizeof ( excl_pct_buf ),
-                          "%.4f", excl_pct );
-        g_ascii_formatd ( incl_pct_buf, sizeof ( incl_pct_buf ),
-                          "%.4f", incl_pct );
-        if ( fprintf ( f,
-                       "%s,%04Xh,%s,%llu,%llu,%llu,%s,%s,%llu,%llu,%llu\n",
-                       quoted_name,
-                       e.target_addr,
-                       kind_to_str ( e.kind ),
-                       (unsigned long long) e.calls,
-                       (unsigned long long) e.cycles_excl_sum,
-                       (unsigned long long) e.cycles_incl_sum,
-                       excl_pct_buf,
-                       incl_pct_buf,
-                       (unsigned long long) avg,
-                       (unsigned long long) e.cycles_incl_min,
-                       (unsigned long long) e.cycles_incl_max ) < 0 )
-        {
+        g_ascii_formatd ( excl_pct_buf, sizeof ( excl_pct_buf ), "%.4f", excl_pct );
+        g_ascii_formatd ( incl_pct_buf, sizeof ( incl_pct_buf ), "%.4f", incl_pct );
+        if ( fprintf ( f, "%s,%04Xh,%s,%llu,%llu,%llu,%s,%s,%llu,%llu,%llu\n", quoted_name, e.target_addr, kind_to_str ( e.kind ),
+                       (unsigned long long) e.calls, (unsigned long long) e.cycles_excl_sum, (unsigned long long) e.cycles_incl_sum,
+                       excl_pct_buf, incl_pct_buf, (unsigned long long) avg, (unsigned long long) e.cycles_incl_min,
+                       (unsigned long long) e.cycles_incl_max ) < 0 ) {
             goto write_err;
         };
     };
 
     if ( fclose ( f ) != 0 ) {
-        f = NULL;
-        if ( err_msg && err_msg_sz ) {
-            snprintf ( err_msg, err_msg_sz,
-                       "Failed to close '%s' (errno=%d).", path, errno );
-        };
+        if ( err_msg && err_msg_sz ) snprintf ( err_msg, err_msg_sz, _( "Failed to close '%s' (errno=%d)." ), path, errno );
         return false;
     };
     return true;
 
 write_err:
-    if ( err_msg && err_msg_sz ) {
-        snprintf ( err_msg, err_msg_sz,
-                   "Write error on '%s' (errno=%d).", path, errno );
-    };
-    if ( f ) fclose ( f );
+    if ( err_msg && err_msg_sz ) snprintf ( err_msg, err_msg_sz, _( "Write error on '%s' (errno=%d)." ), path, errno );
+    fclose ( f );
     return false;
 }
 
 
 /**
- * @brief Otevře IGFD file dialog pro výběr cílového CSV souboru.
+ * @brief Obslouží otevřený souborový dialog exportu; po potvrzení zapíše CSV, chybu ukáže modálem.
  *
- * Default jméno: `profiler_YYYYMMDD_hhmmss.csv` (= unique per export
- * spuštění). Pokud uživatel dialog potvrdí, `render_export_dialog`
- * v dalším framu cestu vyzvedne a zavolá `dbg_profiler_export_csv`.
- *
- * Side effect: nastaví `g_pf.export_dialog_open = true`.
- */
-static void open_export_dialog ( void )
-{
-    g_pf.export_dialog_open = true;
-
-    /* Default jméno s timestampem. */
-    static char default_name[ 64 ];
-    time_t now = time ( NULL );
-    struct tm *tmv = localtime ( &now );
-    if ( tmv ) {
-        snprintf ( default_name, sizeof ( default_name ),
-                   "profiler_%04d%02d%02d_%02d%02d%02d.csv",
-                   tmv->tm_year + 1900,
-                   tmv->tm_mon + 1,
-                   tmv->tm_mday,
-                   tmv->tm_hour,
-                   tmv->tm_min,
-                   tmv->tm_sec );
-    }
-    else {
-        snprintf ( default_name, sizeof ( default_name ),
-                   "profiler.csv" );
-    };
-
-    IGFD::FileDialogConfig config;
-    config.path             = ".";
-    config.fileName         = default_name;
-    config.countSelectionMax = 1;
-    config.flags = ImGuiFileDialogFlags_Modal
-                 | ImGuiFileDialogFlags_DontShowHiddenFiles
-                 | ImGuiFileDialogFlags_ShowDevicesButton
-                 | ImGuiFileDialogFlags_ConfirmOverwrite;
-
-    imgui_filechooser_prepare_config ( BASEUI_FCHOOSER_CAT_DBG_EXPORT, config );
-    ImGuiFileDialog::Instance ( )->OpenDialog (
-        "ProfilerExportDialog",
-        _( "Export profiler data as CSV" ),
-        ".csv,.*",
-        config );
-}
-
-
-/**
- * @brief Render export dialogu - musí být volán každý frame po jeho otevření.
- *
- * Pokud uživatel potvrdí, sestaví total_excl / total_incl z filtrovaného
- * setu a zavolá `dbg_profiler_export_csv`. Pri I/O chybě nastaví error
- * popup queue flag (= popup se otevře v `dbg_profiler_render`).
- *
- * Side effects: může resetovat `g_pf.export_dialog_open` na false.
+ * Vedlejší efekty: může vynulovat g_pf.export_dialog_open, otevřít modál chyby.
  */
 static void render_export_dialog ( void )
 {
     if ( !g_pf.export_dialog_open ) return;
-
-    ImGui::SetNextWindowSize ( ImVec2 ( 800.0f, 500.0f ),
-                               ImGuiCond_FirstUseEver );
-    if ( ImGuiFileDialog::Instance ( )->Display ( "ProfilerExportDialog" ) ) {
-        if ( ImGuiFileDialog::Instance ( )->IsOk ( ) ) {
-            std::string file_path =
-                ImGuiFileDialog::Instance ( )->GetFilePathName ( );
-
-            /* Spočítat totals z filtrovaného setu (= identický základ
-             * jako sloupec Excl% v render_table). */
-            uint64_t total_excl = 0;
-            uint64_t total_incl = 0;
-            for ( int idx : g_pf.filtered_idx ) {
-                if ( idx < 0 || (size_t) idx >= g_pf.entries.size ( ) ) continue;
-                total_excl += g_pf.entries[ idx ].cycles_excl_sum;
-                total_incl += g_pf.entries[ idx ].cycles_incl_sum;
-            };
-
-            char err_msg[ 256 ];
-            err_msg[ 0 ] = 0;
-            bool ok = dbg_profiler_export_csv (
-                file_path.c_str ( ),
-                g_pf.filtered_idx,
-                g_pf.entries.data ( ),
-                g_pf.entries.size ( ),
-                total_excl,
-                total_incl,
-                err_msg, sizeof ( err_msg ) );
-
-            if ( !ok ) {
-                g_strlcpy ( g_pf.export_error_msg, err_msg,
-                            sizeof ( g_pf.export_error_msg ) );
-                g_pf.export_error_popup_queue = true;
-            };
+    if ( !ui_file_dialog_display ( "ProfilerExportDialog" ) ) return;
+    if ( ImGuiFileDialog::Instance ( )->IsOk ( ) ) {
+        const std::string file_path = ImGuiFileDialog::Instance ( )->GetFilePathName ( );
+        char err_msg[ 512 ];
+        if ( !dbg_profiler_export_csv ( file_path.c_str ( ), err_msg, sizeof ( err_msg ) ) ) {
+            g_strlcpy ( g_pf.export_error_msg, err_msg, sizeof ( g_pf.export_error_msg ) );
+            g_pf.export_error_open = true;
         };
-        ImGuiFileDialog::Instance ( )->Close ( );
-        g_pf.export_dialog_open = false;
     };
+    ImGuiFileDialog::Instance ( )->Close ( );
+    g_pf.export_dialog_open = false;
 }
 
 
 /* ========================================================================= */
-/*  Render - toolbar                                                         */
+/*  Lišta                                                                    */
 /* ========================================================================= */
 
 /**
- * @brief Vykreslí horní toolbar (Start/Stop, Reset, filter, Kind toggles).
+ * @brief Text nápovědy záložky (značka za štítky druhů).
+ * @param buf  Výstup.
+ * @param size Velikost výstupu.
+ */
+static void pf_help_text ( char *buf, size_t size )
+{
+    snprintf ( buf, size, "%s\n\n- %s\n- %s\n- %s\n- %s\n- %s\n- %s", _( "Profiler panel controls" ),
+               _( "Start/Stop: toggle profiler subsystem (turns callstack ON if needed)" ),
+               _( "Reset: clear aggregator + baseline cycle counter" ),
+               _( "Filter: substring match against function name and hex address" ),
+               _( "CALL/RST/IRQ/NMI: hide rows by entry kind" ),
+               _( "Column header click: sort by column" ),
+               _( "Only the first sort key is used (Shift+click on more headers has no effect)." ) );
+}
+
+
+/**
+ * @brief Nástrojová lišta: Start / Stop, filtr s počtem, štítky druhů, nápověda; vpravo Export... a Reset.
+ *
+ * Reset nad daty se zeptá (dotaz kreslí dbg_profiler_render()). Export je
+ * zakázaný, když není žádný viditelný řádek.
  */
 static void render_toolbar ( void )
 {
-    /* Start/Stop tlačítko - label se mění podle aktuálního stavu.
-     * Stable ID přes ### aby přechod Start <-> Stop neztratil hover/
-     * focus state. */
-    const bool active = g_pf.active;
-    const char *btn_label = active ? _L ( "Stop###pf_startstop" )
-                                   : _L ( "Start###pf_startstop" );
-    if ( ImGui::Button ( btn_label ) ) {
-        profiler_send_set_active ( !active );
+    ui_toolbar_begin ( "pf_toolbar" );
+    if ( profiler_run_button ( g_pf.active, _( "Start or stop the function profiler (it switches the call stack on if needed)." ) ) ) {
+        profiler_send_set_active ( !g_pf.active );
     };
+    ui_test_mark ( "pf.run" );
 
-    ImGui::SameLine ( );
-    if ( ImGui::Button ( _L ( "Reset###pf_reset" ) ) ) {
-        profiler_send_reset ( );
+    ui_filter_field ( "pf_filter", g_pf.filter_buf, (int) sizeof ( g_pf.filter_buf ), _( "Filter by name or address" ), g_pf.view.size ( ),
+                      g_pf.entries.size ( ), PROFILER_FILTER_W );
+    ui_tooltip ( _( "Filter: substring match against function name and hex address" ) );
+    ui_test_mark ( "pf.filter" );
+
+    ui_toolbar_item ( );
+    static const char *const chips[ PF_KINDS ] = { "CALL", "RST", "IRQ", "NMI" };
+    ui_toggle_chips ( "pf_kinds", chips, g_pf.kinds, PF_KINDS );
+    ui_tooltip ( _( "Show rows by entry kind: CALL, RST, IRQ (accepted in IM 0, 1 and 2) and NMI." ) );
+    ui_test_mark ( "pf.chips" );
+    char help[ 1024 ];
+    pf_help_text ( help, sizeof ( help ) );
+    ui_help_marker ( help );
+
+    ui_toolbar_right ( );
+    if ( ui_toolbar_button ( _L ( "Export...##pf_export" ), ICON_LC_DOWNLOAD, !g_pf.view.empty ( ),
+                             _( "Export the rows shown (after the filter and the kind switches) in the current order to a CSV file." ) ) ) {
+        g_pf.export_dialog_open = true;
+        profiler_open_export_dialog ( "ProfilerExportDialog", _( "Export profiler data as CSV" ), ".csv,.*", "profiler", "csv" );
     };
-
-    ImGui::SameLine ( );
-    /* Export CSV (F4) - otevře IGFD dialog, výsledek zapíše
-     * `dbg_profiler_export_csv` v render_export_dialog. Disabled pokud
-     * není co exportovat (= prázdná tabulka po filtru). */
-    ImGui::BeginDisabled ( g_pf.filtered_idx.empty ( ) );
-    if ( ImGui::Button ( _L ( "Export CSV...###pf_export" ) ) ) {
-        open_export_dialog ( );
+    ui_test_mark ( "pf.export" );
+    if ( ui_toolbar_button ( _L ( "Reset##pf_reset" ), ICON_LC_ROTATE_CCW, true,
+                             _( "Clear all rows and counters (asks first when there is something to clear)." ) ) ) {
+        if ( pf_has_data ( ) ) g_pf.confirm_reset = true;
+        else profiler_send_reset ( );
     };
-    ImGui::EndDisabled ( );
-
-    ImGui::SameLine ( );
-    ImGui::SetNextItemWidth ( 200.0f );
-    ImGui::InputTextWithHint ( "###pf_filter",
-                                _L ( "Filter (name or addr)" ),
-                                g_pf.filter_buf, sizeof ( g_pf.filter_buf ) );
-
-    ImGui::SameLine ( );
-    ImGui::Checkbox ( _L ( "CALL###pf_kind_call" ), &g_pf.kind_show_call );
-    ImGui::SameLine ( );
-    ImGui::Checkbox ( _L ( "RST###pf_kind_rst" ),   &g_pf.kind_show_rst );
-    ImGui::SameLine ( );
-    ImGui::Checkbox ( _L ( "IRQ###pf_kind_irq" ),   &g_pf.kind_show_irq );
-    ImGui::SameLine ( );
-    ImGui::Checkbox ( _L ( "NMI###pf_kind_nmi" ),   &g_pf.kind_show_nmi );
-
-    /* Hint marker - "(?)" který na hover vysvětlí toggle významy. */
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "(?)" );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::BeginTooltip ( );
-        ImGui::TextUnformatted ( _( "Profiler panel controls" ) );
-        ImGui::Separator ( );
-        ImGui::BulletText ( "%s",
-            _( "Start/Stop: toggle profiler subsystem (turns callstack ON if needed)" ) );
-        ImGui::BulletText ( "%s",
-            _( "Reset: clear aggregator + baseline cycle counter" ) );
-        ImGui::BulletText ( "%s",
-            _( "Filter: substring match against function name and hex address" ) );
-        ImGui::BulletText ( "%s",
-            _( "CALL/RST/IRQ/NMI: hide rows by entry kind" ) );
-        ImGui::Separator ( );
-        ImGui::BulletText ( "%s",
-            _( "Column header click: sort by column" ) );
-        ImGui::EndTooltip ( );
-    };
+    ui_test_mark ( "pf.reset" );
+    ui_toolbar_end ( );
 }
 
 
 /* ========================================================================= */
-/*  Render - tabulka                                                         */
+/*  Tabulka                                                                  */
 /* ========================================================================= */
 
 /**
- * @brief Vykreslí sortable tabulku s filtrovanými řádky.
+ * @brief Bublina řádku: návod ke klikání a údaje řádku.
+ * @param idx Index do g_pf.entries.
+ */
+static void pf_row_tooltip ( int idx )
+{
+    const st_PROF_ENTRY &e = g_pf.entries[ (size_t) idx ];
+    /* písmo bubliny se vyjme před EndTooltip() (UiTooltipScope) */
+    UiTooltipScope tip;
+    if ( !tip ) return;
+    {
+        char name[ 256 ];
+        ImGui::TextUnformatted ( pf_row_name ( idx, name, sizeof ( name ) ) );
+        ImGui::Separator ( );
+        ImGui::TextUnformatted ( _( "Left click: open in Disassembly #1" ) );
+        ImGui::TextUnformatted ( _( "Right click: more actions (BP, Bookmark, Disasm #2-5)" ) );
+        ImGui::Separator ( );
+        ImGui::Text ( "%s 0x%04X", _( "Address:" ), e.target_addr );
+        ImGui::Text ( "%s %s", _( "Kind:" ), kind_to_str ( e.kind ) );
+        ImGui::Text ( "%s %llu", _( "Calls:" ), (unsigned long long) e.calls );
+        ImGui::Text ( "%s %llu T", _( "Excl:" ), (unsigned long long) e.cycles_excl_sum );
+        ImGui::Text ( "%s %llu T", _( "Incl:" ), (unsigned long long) e.cycles_incl_sum );
+        if ( e.calls > 0 ) {
+            ImGui::Text ( "%s %llu T", _( "Avg:" ), (unsigned long long) ( e.cycles_incl_sum / e.calls ) );
+            ImGui::Text ( "%s %llu / %llu T", _( "Min/Max:" ), (unsigned long long) e.cycles_incl_min,
+                          (unsigned long long) e.cycles_incl_max );
+        };
+    }
+}
+
+
+/**
+ * @brief Kontextová nabídka řádku nad kopií řádku z okamžiku pravého kliku.
  *
- * Sloupce: Function / Addr / Kind / Calls / Excl% / Excl / Incl / Avg /
- * Min / Max. Sort přes ImGui table sort spec API (jeden sloupec).
+ * Položky beze změny: Set Breakpoint, Add Bookmark (jméno symbolu, jinak
+ * "#XXXX" pro okno Bookmarks), Show in Disassembly #2 až #5.
+ *
+ * @pre Uvnitř okna, každý snímek na stejné úrovni zásobníku ID.
+ */
+static void pf_row_context ( void )
+{
+    if ( g_pf.ctx_request ) {
+        ImGui::OpenPopup ( "##pf_row_ctx" );
+        g_pf.ctx_request = false;
+    };
+    if ( !ImGui::BeginPopup ( "##pf_row_ctx" ) ) return;
+    const st_PROF_ENTRY &e = g_pf.ctx_entry;
+    if ( ImGui::MenuItem ( _L ( "Set Breakpoint###pf_bp" ) ) ) dbg_ui_bp_add ( e.target_addr, NULL );
+    if ( ImGui::MenuItem ( _L ( "Add Bookmark###pf_bm" ) ) ) {
+        char bm_input[ 64 ];
+        if ( !g_pf.ctx_name.empty ( ) ) snprintf ( bm_input, sizeof ( bm_input ), "%s", g_pf.ctx_name.c_str ( ) );
+        else snprintf ( bm_input, sizeof ( bm_input ), "#%04X", e.target_addr );
+        bookmarks_add ( bm_input, "" );
+        if ( g_gui ) g_gui->showBookmarksWindow = true;
+    };
+    ImGui::Separator ( );
+    if ( ImGui::MenuItem ( _L ( "Show in Disassembly #2###pf_d2" ) ) ) dbg_disasm_show_in_slot ( 1, e.target_addr );
+    if ( ImGui::MenuItem ( _L ( "Show in Disassembly #3###pf_d3" ) ) ) dbg_disasm_show_in_slot ( 2, e.target_addr );
+    if ( ImGui::MenuItem ( _L ( "Show in Disassembly #4###pf_d4" ) ) ) dbg_disasm_show_in_slot ( 3, e.target_addr );
+    if ( ImGui::MenuItem ( _L ( "Show in Disassembly #5###pf_d5" ) ) ) dbg_disasm_show_in_slot ( 4, e.target_addr );
+    ImGui::EndPopup ( );
+}
+
+
+/**
+ * @brief Číselná buňka zarovnaná vpravo (neproporcionálně).
+ * @param v         Hodnota.
+ * @param col_token Token barvy textu.
+ */
+static void pf_cell_u64 ( uint64_t v, unsigned col_token )
+{
+    char num[ 32 ];
+    snprintf ( num, sizeof ( num ), "%llu", (unsigned long long) v );
+    ui_tool_cell_static ( num, col_token, true, true );
+}
+
+
+/**
+ * @brief Jeden řádek tabulky.
+ *
+ * Položka přes celý řádek nese výběr a kliky jako dřív: klik vybere řádek
+ * a otevře cílovou adresu v Disassembly #1, pravý klik vybere a otevře
+ * nabídku nad kopií řádku.
+ *
+ * @param idx   Index do g_pf.entries.
+ * @param first true = první vykreslený řádek (značka pro testy).
+ */
+static void pf_render_row ( int idx, bool first )
+{
+    const st_PROF_ENTRY &e = g_pf.entries[ (size_t) idx ];
+    const bool selected = g_pf.has_sel && g_pf.sel_addr == e.target_addr && g_pf.sel_kind == e.kind;
+    ui_tool_table_row ( selected );
+    ImGui::PushID ( (int) e.target_addr | ( (int) e.kind << 16 ) );
+
+    const ImVec2 pos = ImGui::GetCursorScreenPos ( );
+    ImGui::PushStyleColor ( ImGuiCol_Header, ImVec4 ( 0.0f, 0.0f, 0.0f, 0.0f ) );
+    if ( ImGui::Selectable ( "##row", selected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap,
+                             ImVec2 ( 0.0f, ui_px ( UI_TOOL_ROW_H ) ) ) ) {
+        g_pf.has_sel = true;
+        g_pf.sel_addr = e.target_addr;
+        g_pf.sel_kind = e.kind;
+        dbg_disasm_show_in_slot ( 0, e.target_addr );
+    };
+    ImGui::PopStyleColor ( );
+    if ( first ) ui_test_mark ( "pf.row0" );
+    if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_DelayNormal ) ) pf_row_tooltip ( idx );
+    if ( ImGui::IsItemHovered ( ) && ImGui::IsMouseReleased ( ImGuiMouseButton_Right ) ) {
+        g_pf.has_sel = true;
+        g_pf.sel_addr = e.target_addr;
+        g_pf.sel_kind = e.kind;
+        g_pf.ctx_entry = e;
+        g_pf.ctx_name = g_pf.names[ (size_t) idx ];
+        g_pf.ctx_request = true;
+    };
+    ImGui::SetCursorScreenPos ( pos );
+
+    char name[ 256 ];
+    ui_tool_cell_static ( pf_row_name ( idx, name, sizeof ( name ) ), g_pf.names[ (size_t) idx ].empty ( ) ? UI_COL_TEXT_SECONDARY : UI_COL_TEXT,
+                          false, false );
+    ImGui::TableSetColumnIndex ( PF_COL_ADDR );
+    ui_tool_cell_static_hex ( e.target_addr, 4, UI_COL_TEXT );
+    ImGui::TableSetColumnIndex ( PF_COL_KIND );
+    ui_tool_cell_static ( kind_to_str ( e.kind ), kind_is_irq ( e.kind ) || e.kind == CS_KIND_NMI ? UI_COL_ACCENT_TEXT : UI_COL_TEXT_SECONDARY,
+                          true, false );
+    ImGui::TableSetColumnIndex ( PF_COL_CALLS );
+    pf_cell_u64 ( e.calls, UI_COL_TEXT );
+    const double frac = ( g_pf.view_total_excl > 0 ) ? (double) e.cycles_excl_sum / (double) g_pf.view_total_excl : 0.0;
+    if ( ImGui::TableSetColumnIndex ( PF_COL_EXCL_PCT ) ) {
+        char pct[ 24 ];
+        snprintf ( pct, sizeof ( pct ), "%.2f%%", 100.0 * frac );
+        ui_tool_cell_static ( pct, UI_COL_TEXT, true, true );
+    };
+    if ( ImGui::TableSetColumnIndex ( PF_COL_BAR ) ) ui_tool_cell_bar ( (float) frac );
+    ImGui::TableSetColumnIndex ( PF_COL_EXCL );
+    pf_cell_u64 ( e.cycles_excl_sum, UI_COL_TEXT_SECONDARY );
+    ImGui::TableSetColumnIndex ( PF_COL_INCL );
+    pf_cell_u64 ( e.cycles_incl_sum, UI_COL_TEXT_SECONDARY );
+    ImGui::TableSetColumnIndex ( PF_COL_AVG );
+    if ( e.calls > 0 ) pf_cell_u64 ( e.cycles_incl_sum / e.calls, UI_COL_TEXT );
+    else ui_tool_cell_static ( "-", UI_COL_TEXT_SECONDARY, true, true );
+    ImGui::TableSetColumnIndex ( PF_COL_MIN );
+    if ( e.calls > 0 ) pf_cell_u64 ( e.cycles_incl_min, UI_COL_TEXT_SECONDARY );
+    else ui_tool_cell_static ( "-", UI_COL_TEXT_SECONDARY, true, true );
+    ImGui::TableSetColumnIndex ( PF_COL_MAX );
+    pf_cell_u64 ( e.cycles_incl_max, UI_COL_TEXT_SECONDARY );
+    ImGui::PopID ( );
+}
+
+
+/**
+ * @brief Tabulka viditelných řádků (clipper) nebo prázdný stav.
+ *
+ * Prázdné stavy: bez první odpovědi jádra; profiler stojí a agregát je
+ * prázdný (tlačítko Start profiler zapne); profiler běží a ještě nic
+ * nezaznamenal; filtr nebo štítky skryly všechny řádky (tlačítko Clear
+ * Filter smaže text filtru a zapne všechny štítky).
  */
 static void render_table ( void )
 {
     if ( !g_pf.valid ) {
-        ImGui::TextDisabled ( "%s", _( "(no data)" ) );
+        ui_empty_state ( ICON_LC_GAUGE, _( "No data from the emulator yet." ), NULL, NULL );
         return;
     };
     if ( g_pf.entries.empty ( ) ) {
-        ImGui::TextDisabled ( "%s",
-            _( "Aggregator is empty (profiler inactive or no calls recorded)" ) );
+        if ( !g_pf.active ) {
+            if ( ui_empty_state_ex ( ICON_LC_GAUGE, _( "The function profiler is stopped" ),
+                                     _( "Press Start and let the emulation run. Every CALL, RST, interrupt and NMI target becomes a row." ),
+                                     _L ( "Start##pf_empty_start" ), ICON_LC_PLAY ) ) {
+                profiler_send_set_active ( true );
+            };
+            ui_test_mark ( "pf.empty_action" );
+        }
+        else {
+            ui_empty_state ( ICON_LC_GAUGE, _( "No calls recorded yet" ), _( "Rows appear as the running program calls subroutines." ), NULL );
+        };
+        return;
+    };
+    if ( g_pf.view.empty ( ) ) {
+        if ( ui_empty_state_ex ( ICON_LC_FILTER, _( "No rows match the filter." ), _( "The filter text and the kind switches hide all rows." ),
+                                 _L ( "Clear Filter##pf_empty_clear" ), NULL ) ) {
+            g_pf.filter_buf[ 0 ] = '\0';
+            for ( bool &k : g_pf.kinds ) k = true;
+        };
+        ui_test_mark ( "pf.empty_action" );
         return;
     };
 
-    ImGuiTableFlags flags = ImGuiTableFlags_Borders
-                          | ImGuiTableFlags_RowBg
-                          | ImGuiTableFlags_ScrollY
-                          | ImGuiTableFlags_Resizable
-                          | ImGuiTableFlags_Reorderable
-                          | ImGuiTableFlags_Hideable
-                          | ImGuiTableFlags_Sortable
-                          | ImGuiTableFlags_SortMulti       /* tie-break přes addr */
-                          | ImGuiTableFlags_SizingStretchProp;
-
-    if ( !ImGui::BeginTable ( "###pf_table", 10, flags ) ) {
+    if ( !ui_tool_table_begin ( "##pf_functions", PF_COL_COUNT,
+                                ImGuiTableFlags_Reorderable | ImGuiTableFlags_Hideable | ImGuiTableFlags_Sortable | ImGuiTableFlags_SortMulti ) ) {
         return;
     };
+    const char *h_func = _L ( "Function##pf_col_func" );
+    const char *h_addr = _L ( "Address##pf_col_addr" );
+    const char *h_kind = _L ( "Kind##pf_col_kind" );
+    const char *h_calls = _L ( "Calls##pf_col_calls" );
+    const char *h_pct = _L ( "Excl %##pf_col_pct" );
+    const char *h_excl = _L ( "Excl##pf_col_excl" );
+    const char *h_incl = _L ( "Incl##pf_col_incl" );
+    const char *h_avg = _L ( "Avg##pf_col_avg" );
+    const char *h_min = _L ( "Min##pf_col_min" );
+    const char *h_max = _L ( "Max##pf_col_max" );
+    const ImGuiTableColumnFlags fx = ImGuiTableColumnFlags_WidthFixed;
+    ImGui::TableSetupColumn ( h_func, ImGuiTableColumnFlags_WidthStretch, 1.0f, PF_COL_FUNCTION );
+    ImGui::TableSetupColumn ( h_addr, fx, profiler_col_w ( h_addr, "0x0000", true ), PF_COL_ADDR );
+    ImGui::TableSetupColumn ( h_kind, fx, profiler_col_w ( h_kind, "IRQ-IM2", true ), PF_COL_KIND );
+    ImGui::TableSetupColumn ( h_calls, fx, profiler_col_w ( h_calls, "9999999", true ), PF_COL_CALLS );
+    ImGui::TableSetupColumn ( h_pct, fx | ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_PreferSortDescending,
+                              profiler_col_w ( h_pct, "100.00%", true ) + ui_px ( 16.0f ), PF_COL_EXCL_PCT );
+    ImGui::TableSetupColumn ( "##pf_col_bar", fx | ImGuiTableColumnFlags_NoSort, ui_px ( 96.0f ), PF_COL_BAR );
+    ImGui::TableSetupColumn ( h_excl, fx | ImGuiTableColumnFlags_PreferSortDescending, profiler_col_w ( h_excl, "9999999999", true ), PF_COL_EXCL );
+    ImGui::TableSetupColumn ( h_incl, fx | ImGuiTableColumnFlags_PreferSortDescending, profiler_col_w ( h_incl, "9999999999", true ), PF_COL_INCL );
+    ImGui::TableSetupColumn ( h_avg, fx | ImGuiTableColumnFlags_PreferSortDescending, profiler_col_w ( h_avg, "9999999", true ), PF_COL_AVG );
+    ImGui::TableSetupColumn ( h_min, fx | ImGuiTableColumnFlags_PreferSortDescending, profiler_col_w ( h_min, "9999999", true ), PF_COL_MIN );
+    ImGui::TableSetupColumn ( h_max, fx | ImGuiTableColumnFlags_PreferSortDescending, profiler_col_w ( h_max, "9999999", true ), PF_COL_MAX );
 
-    /* Šířky sloupců dle očekávaného obsahu + aktuální velikost fontu.
-     * Padding +16 px = 2× CellPadding (~8 px) pro pravo-zarovnaný text.
-     *
-     * - w_func: typický sym název (`monitor_print_string` ~ 20 znaků).
-     *   Function je rezizovatelný (Resizable flag), uživatel může
-     *   rozšířit pro delší jména.
-     * - w_hex/w_kind: pevný 4-hex addr + nejdelší kind string.
-     * - w_count: 6-místné číslo pro Calls/Avg/Min/Max (typicky stovky
-     *   až desítky tisíc volání / krátkých cyklů).
-     * - w_cyc: 9-místné pro Excl/Incl kumulativní cycles (~1G cycles
-     *   = ~5 minut běhu při 3.5 MHz, dostatečné pro typické profiling
-     *   session). Pro delší běhy uživatel sloupec rozšíří.
-     * - w_pct: "100.00%" max 7 znaků. */
-    const float w_func  = ImGui::CalcTextSize ( "monitor_print_string" ).x + 16.0f;
-    const float w_hex   = ImGui::CalcTextSize ( "FFFFh" ).x + 16.0f;
-    const float w_kind  = ImGui::CalcTextSize ( "IRQ-IM2" ).x + 16.0f;
-    const float w_count = ImGui::CalcTextSize ( "999999" ).x + 16.0f;
-    const float w_cyc   = ImGui::CalcTextSize ( "999999999" ).x + 16.0f;
-    const float w_pct   = ImGui::CalcTextSize ( "100.00%" ).x + 16.0f;
-
-    ImGui::TableSetupScrollFreeze ( 0, 1 );  /* Sticky header. */
-    ImGui::TableSetupColumn ( "Function", ImGuiTableColumnFlags_WidthFixed,
-                              w_func, 0 );
-    ImGui::TableSetupColumn ( "Addr",     ImGuiTableColumnFlags_WidthFixed,
-                              w_hex, 1 );
-    ImGui::TableSetupColumn ( "Kind",     ImGuiTableColumnFlags_WidthFixed,
-                              w_kind, 2 );
-    ImGui::TableSetupColumn ( "Calls",    ImGuiTableColumnFlags_WidthFixed,
-                              w_count, 3 );
-    ImGui::TableSetupColumn ( "Excl%",    ImGuiTableColumnFlags_WidthFixed
-                              | ImGuiTableColumnFlags_DefaultSort,
-                              w_pct, 4 );
-    ImGui::TableSetupColumn ( "Excl",     ImGuiTableColumnFlags_WidthFixed,
-                              w_cyc, 5 );
-    ImGui::TableSetupColumn ( "Incl",     ImGuiTableColumnFlags_WidthFixed,
-                              w_cyc, 6 );
-    ImGui::TableSetupColumn ( "Avg",      ImGuiTableColumnFlags_WidthFixed,
-                              w_count, 7 );
-    ImGui::TableSetupColumn ( "Min",      ImGuiTableColumnFlags_WidthFixed,
-                              w_count, 8 );
-    ImGui::TableSetupColumn ( "Max",      ImGuiTableColumnFlags_WidthFixed,
-                              w_count, 9 );
-
-    /* Ruční render hlaviček aby šlo přidat hover tooltipy s vysvětlením
-     * (= klasické pojmy Excl / Incl / Unmatched / Buckets nejsou vždy
-     * známé). Per sloupec: TableSetColumnIndex + TableHeader + hover
-     * detekce. */
-    static const char *const k_col_tooltips[ 10 ] = {
-        /* 0 Function */
+    /* bubliny záhlaví (texty beze změny, jen zápis adres 0x) */
+    static const char *const k_col_tooltips[ PF_COL_COUNT ] = {
         N_( "Symbol name from sym_db (NoICE / .map / .sym / .lbl).\n"
             "Fallback 'func_XXXX' = no symbol loaded for that addr.\n"
             "Tip: load .sym BEFORE Start for named functions." ),
-        /* 1 Addr */
         N_( "Entry address of the function (CALL/RST/IRQ target)." ),
-        /* 2 Kind */
         N_( "Origin of the entry:\n"
             "  CALL    = CALL nn / CALL cc,nn\n"
             "  RST     = RST n*8 (1-byte opcode)\n"
             "  IRQ-IM0 = IRQ accept in IM 0\n"
-            "  IRQ-IM1 = IRQ accept in IM 1 (= RST 38h)\n"
+            "  IRQ-IM1 = IRQ accept in IM 1 (= RST 0x38)\n"
             "  IRQ-IM2 = IRQ accept in IM 2 (vector dispatch)\n"
-            "  NMI     = NMI accept (= CALL 0066h)" ),
-        /* 3 Calls */
+            "  NMI     = NMI accept (= CALL 0x0066)" ),
         N_( "Number of paired on_enter events for this bucket\n"
             "since last Reset." ),
-        /* 4 Excl% */
-        N_( "Exclusive cycles as percentage of total Exclusive sum.\n"
+        /* jmenovatel je součet Excl viditelných řádků (po filtru a štítcích), jako před redesignem */
+        N_( "Exclusive cycles as percentage of the Exclusive sum\n"
+            "of the rows shown (after the filter and the kind switches).\n"
             "Sort here to find HOT SPOTS - functions that actually\n"
             "burn CPU time (excluding nested calls)." ),
-        /* 5 Excl */
+        NULL,
         N_( "Exclusive cycles = T-states spent ONLY in this function,\n"
             "NOT counting nested calls.\n"
             "Excl = Incl - sum(Incl of children).\n"
             "Excl <= Incl always. Leaf function: Excl == Incl." ),
-        /* 6 Incl */
         N_( "Inclusive cycles = T-states from entry to RET,\n"
             "INCLUDING all nested calls (CALL/RST/IRQ).\n"
             "High Incl + low Excl = dispatcher function (calls a lot,\n"
             "does little itself)." ),
-        /* 7 Avg */
         N_( "Average inclusive cycles per call = Incl / Calls." ),
-        /* 8 Min */
         N_( "Shortest single inclusive call.\n"
             "For raster routines: Min ~= Max = stable timing.\n"
             "Max >> Min = occasional slow path." ),
-        /* 9 Max */
         N_( "Longest single inclusive call." ),
     };
+    const char *tips[ PF_COL_COUNT ];
+    for ( int c = 0; c < PF_COL_COUNT; c++ ) tips[ c ] = k_col_tooltips[ c ] ? _( k_col_tooltips[ c ] ) : NULL;
+    ui_tool_table_headers_tips ( tips );
 
-    ImGui::TableNextRow ( ImGuiTableRowFlags_Headers );
-    for ( int col = 0; col < 10; col++ ) {
-        ImGui::TableSetColumnIndex ( col );
-        const char *name = ImGui::TableGetColumnName ( col );
-        ImGui::TableHeader ( name ? name : "" );
-        if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_DelayNormal ) ) {
-            ImGui::SetTooltip ( "%s", _( k_col_tooltips[ col ] ) );
+    /* řazení: jen první klíč; změna řazení sestaví seznam znovu */
+    ImGuiTableSortSpecs *specs = ImGui::TableGetSortSpecs ( );
+    if ( specs && specs->SpecsDirty ) {
+        if ( specs->SpecsCount > 0 ) {
+            const ImGuiTableColumnSortSpecs &s = specs->Specs[ 0 ];
+            g_pf.sort_col = (int) s.ColumnUserID;
+            g_pf.sort_asc = ( s.SortDirection == ImGuiSortDirection_Ascending );
         };
+        specs->SpecsDirty = false;
+        g_pf.view_dirty = true;
+        pf_view_update ( );
     };
 
-    /* Sort - aplikujeme každý frame, protože rebuild_filtered_idx
-     * (volaný v dbg_profiler_render každý frame, vč. throttle else
-     * větve) zahodí předchozí sort tím že přebuduje pole v default
-     * insertion order. Bez per-frame apply by ImGui zobrazil šipku
-     * ale data by zůstala nesortovaná (= jen frame po kliknutí by
-     * bylo correct). Náklad: std::sort přes stovky entries jednotky
-     * mikrosekund - zanedbatelné při 60 FPS UI. */
-    ImGuiTableSortSpecs *sort_specs = ImGui::TableGetSortSpecs ( );
-    if ( sort_specs ) {
-        apply_sort ( sort_specs );
-        sort_specs->SpecsDirty = false;
+    ImGuiListClipper clip;
+    clip.Begin ( (int) g_pf.view.size ( ), ui_px ( UI_TOOL_ROW_H ) );
+    bool first = true;
+    while ( clip.Step ( ) ) {
+        for ( int r = clip.DisplayStart; r < clip.DisplayEnd; r++ ) {
+            pf_render_row ( g_pf.view[ (size_t) r ], first );
+            first = false;
+        };
     };
-
-    /* Total excl pro % výpočet (z filtrovaného setu). */
-    uint64_t total_excl = 0;
-    for ( int idx : g_pf.filtered_idx ) {
-        total_excl += g_pf.entries[ idx ].cycles_excl_sum;
-    };
-
-    /* Render řádků. */
-    for ( int idx : g_pf.filtered_idx ) {
-        const st_PROF_ENTRY &e = g_pf.entries[ idx ];
-
-        ImGui::TableNextRow ( );
-
-        /* Function name jako Selectable přes celý řádek (= clickable
-         * row). PushID per řádek zajistí stabilní ID pro popup. */
-        ImGui::TableSetColumnIndex ( 0 );
-        ImGui::PushID ( (int) e.target_addr ^ ( (int) e.kind << 16 ) );
-
-        const st_SYMBOL *sym = sym_db_lookup_by_addr (
-            (uint32_t) e.target_addr, 0 );
-        char label[ 96 ];
-        if ( sym && sym->name && sym->name[ 0 ] ) {
-            snprintf ( label, sizeof ( label ), "%s", sym->name );
-        }
-        else {
-            snprintf ( label, sizeof ( label ), "func_%04X", e.target_addr );
-        };
-
-        bool clicked = ImGui::Selectable (
-            label, false,
-            ImGuiSelectableFlags_SpanAllColumns );
-
-        if ( clicked ) {
-            /* Levý klik → Disassembly #1 na target adrese. */
-            dbg_disasm_show_in_slot ( 0, e.target_addr );
-        };
-
-        /* Hover tooltip - vysvětlí click akce + detaily funkce. */
-        if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_DelayNormal ) ) {
-            ImGui::BeginTooltip ( );
-            ImGui::TextUnformatted ( label );
-            ImGui::Separator ( );
-            ImGui::Text ( "%s", _( "Left click: open in Disassembly #1" ) );
-            ImGui::Text ( "%s", _( "Right click: more actions (BP, Bookmark, Disasm #2-5)" ) );
-            ImGui::Separator ( );
-            ImGui::Text ( "Addr:    %04Xh", e.target_addr );
-            ImGui::Text ( "Kind:    %s", kind_to_str ( e.kind ) );
-            ImGui::Text ( "Calls:   %llu", (unsigned long long) e.calls );
-            ImGui::Text ( "Excl:    %llu T-states",
-                          (unsigned long long) e.cycles_excl_sum );
-            ImGui::Text ( "Incl:    %llu T-states",
-                          (unsigned long long) e.cycles_incl_sum );
-            if ( e.calls > 0 ) {
-                ImGui::Text ( "Avg:     %llu T-states",
-                              (unsigned long long) ( e.cycles_incl_sum / e.calls ) );
-                ImGui::Text ( "Min/Max: %llu / %llu",
-                              (unsigned long long) e.cycles_incl_min,
-                              (unsigned long long) e.cycles_incl_max );
-            };
-            ImGui::EndTooltip ( );
-        };
-
-        /* Right-click context menu - BP, Bookmark, Disassembly #2..#5. */
-        if ( ImGui::BeginPopupContextItem ( "###pf_row_ctx" ) ) {
-            if ( ImGui::MenuItem ( _L ( "Set Breakpoint###pf_bp" ) ) ) {
-                dbg_ui_bp_add ( e.target_addr, NULL );
-            };
-            if ( ImGui::MenuItem ( _L ( "Add Bookmark###pf_bm" ) ) ) {
-                char bm_input[ 64 ];
-                if ( sym && sym->name && sym->name[ 0 ] ) {
-                    snprintf ( bm_input, sizeof ( bm_input ), "%s", sym->name );
-                }
-                else {
-                    snprintf ( bm_input, sizeof ( bm_input ), "#%04X",
-                               e.target_addr );
-                };
-                bookmarks_add ( bm_input, "" );
-                if ( g_gui ) g_gui->showBookmarksWindow = true;
-            };
-            ImGui::Separator ( );
-            /* Disassembly #2..#5 (slot 1..4). #1 = levý klik. */
-            if ( ImGui::MenuItem ( _L ( "Show in Disassembly #2###pf_d2" ) ) ) {
-                dbg_disasm_show_in_slot ( 1, e.target_addr );
-            };
-            if ( ImGui::MenuItem ( _L ( "Show in Disassembly #3###pf_d3" ) ) ) {
-                dbg_disasm_show_in_slot ( 2, e.target_addr );
-            };
-            if ( ImGui::MenuItem ( _L ( "Show in Disassembly #4###pf_d4" ) ) ) {
-                dbg_disasm_show_in_slot ( 3, e.target_addr );
-            };
-            if ( ImGui::MenuItem ( _L ( "Show in Disassembly #5###pf_d5" ) ) ) {
-                dbg_disasm_show_in_slot ( 4, e.target_addr );
-            };
-            ImGui::EndPopup ( );
-        };
-
-        ImGui::PopID ( );
-
-        /* Addr. */
-        ImGui::TableSetColumnIndex ( 1 );
-        ImGui::Text ( "%04Xh", e.target_addr );
-
-        /* Kind. */
-        ImGui::TableSetColumnIndex ( 2 );
-        ImGui::TextUnformatted ( kind_to_str ( e.kind ) );
-
-        /* Calls. */
-        ImGui::TableSetColumnIndex ( 3 );
-        ImGui::Text ( "%llu", (unsigned long long) e.calls );
-
-        /* Excl%. */
-        ImGui::TableSetColumnIndex ( 4 );
-        double excl_pct = ( total_excl > 0 )
-            ? ( 100.0 * (double) e.cycles_excl_sum / (double) total_excl )
-            : 0.0;
-        ImGui::Text ( "%.2f%%", excl_pct );
-
-        /* Excl. */
-        ImGui::TableSetColumnIndex ( 5 );
-        ImGui::Text ( "%llu", (unsigned long long) e.cycles_excl_sum );
-
-        /* Incl. */
-        ImGui::TableSetColumnIndex ( 6 );
-        ImGui::Text ( "%llu", (unsigned long long) e.cycles_incl_sum );
-
-        /* Avg = incl / calls. */
-        ImGui::TableSetColumnIndex ( 7 );
-        if ( e.calls > 0 ) {
-            ImGui::Text ( "%llu",
-                          (unsigned long long) ( e.cycles_incl_sum / e.calls ) );
-        }
-        else {
-            ImGui::TextDisabled ( "-" );
-        };
-
-        /* Min. */
-        ImGui::TableSetColumnIndex ( 8 );
-        if ( e.calls > 0 ) {
-            ImGui::Text ( "%llu", (unsigned long long) e.cycles_incl_min );
-        }
-        else {
-            ImGui::TextDisabled ( "-" );
-        };
-
-        /* Max. */
-        ImGui::TableSetColumnIndex ( 9 );
-        ImGui::Text ( "%llu", (unsigned long long) e.cycles_incl_max );
-    };
-
-    ImGui::EndTable ( );
+    ui_tool_table_end ( );
 }
 
 
 /* ========================================================================= */
-/*  Render - status bar                                                      */
+/*  Stavový řádek                                                            */
 /* ========================================================================= */
 
 /**
- * @brief Vykreslí status bar (Running/Stopped + counters).
+ * @brief Stavový řádek: vlevo kontrolka a stav profileru (s počtem přetečení), vpravo součty s bublinou vysvětlivek.
  */
 static void render_status_bar ( void )
 {
-    if ( !g_pf.valid ) {
-        ImGui::TextDisabled ( "%s", _( "(no data)" ) );
-        return;
+    char left[ 160 ];
+    en_UI_STATUS led = g_pf.active ? UI_STATUS_OK : UI_STATUS_IDLE;
+    en_UI_STATUS tone = g_pf.active ? UI_STATUS_OK : UI_STATUS_IDLE;
+    if ( !g_pf.valid ) snprintf ( left, sizeof ( left ), "%s", _( "No data" ) );
+    /* kontext překladu: prosté "Running" patří oknu Version Check (běžící = nainstalovaná verze) */
+    else snprintf ( left, sizeof ( left ), "%s", g_pf.active ? C_( "profiler state", "Running" ) : C_( "profiler state", "Stopped" ) );
+    if ( g_pf.valid && g_pf.overflow_count > 0 ) {
+        const size_t used = strlen ( left );
+        snprintf ( left + used, sizeof ( left ) - used, "   %s %u", _( "Overflow" ), g_pf.overflow_count );
+        tone = UI_STATUS_WARN;
     };
-
-    if ( g_pf.active ) {
-        /* Zelená - běží. */
-        ImGui::PushStyleColor ( ImGuiCol_Text, IM_COL32 ( 80, 220, 120, 255 ) );
-        ImGui::TextUnformatted ( _( "● RUNNING" ) );
-        ImGui::PopStyleColor ( );
-    }
-    else {
-        ImGui::TextDisabled ( "%s", _( "○ STOPPED" ) );
+    char right[ 256 ] = "";
+    if ( g_pf.valid ) {
+        snprintf ( right, sizeof ( right ), _( "Total cycles %llu   Calls %llu   IRQ %u   Unmatched %u   Buckets %d" ),
+                   (unsigned long long) g_pf.total_cycles_64, (unsigned long long) g_pf.total_calls, g_pf.irq_entries,
+                   g_pf.unmatched_returns, (int) g_pf.entries.size ( ) );
     };
-
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-    ImGui::Text ( "Total cycles: %llu",
-                  (unsigned long long) g_pf.total_cycles_64 );
-    if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_DelayNormal ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "Total profiled T-states since last Reset.\n"
-               "= sum of Excl across all buckets." ) );
+    ui_statusline_led ( led, left, tone, right );
+    if ( ui_statusline_right_hovered ( ) ) {
+        char tip[ 4096 ];
+        snprintf ( tip, sizeof ( tip ), "%s\n\n%s\n\n%s\n\n%s\n\n%s",
+                   _( "Total profiled T-states since last Reset.\n"
+                      "= sum of Excl across all buckets." ),
+                   _( "Total on_enter events (CALL + RST + IRQ + NMI accepts)\n"
+                      "since last Reset. = sum of Calls column." ),
+                   _( "How many of 'Calls' were IRQ or NMI accept events\n"
+                      "(= IM 0 / IM 1 / IM 2 / NMI, not CALL or RST)." ),
+                   _( "RET / RETI / RETN events with no paired CALL in shadow\n"
+                      "stack ('divergent returns').\n"
+                      "\n"
+                      "Causes:\n"
+                      "  - PUSH addr + RET trampoline (BDOS dispatch tables)\n"
+                      "  - longjmp pattern (restore SP and RET)\n"
+                      "  - self-modifying return address on stack\n"
+                      "  - ISR ending with RET instead of RETI\n"
+                      "\n"
+                      "Profiler skips these in aggregation (no paired enter).\n"
+                      "\n"
+                      "0 or a few = OK, data trustworthy.\n"
+                      "Growing steadily = multi-stack OS pattern (CP/M, NIPOS)\n"
+                      "= V1 measurements NOT accurate, waiting on callstack\n"
+                      "V1.5+ scope BPs." ),
+                   _( "Unique (target_addr, kind) entries in the aggregator.\n"
+                      "Each bucket = one row in the table.\n"
+                      "\n"
+                      "A bucket is created at first entry to that\n"
+                      "(address, kind) combination. Cleared only by Reset.\n"
+                      "\n"
+                      "Typical Z80 game / demo: tens to hundreds.\n"
+                      "Thousands and growing = SMC or banked code mixing\n"
+                      "into the same buckets, data may be misleading.\n"
+                      "\n"
+                      "Memory cost: ~64 B per bucket." ) );
+        /* písmo a zalamování bubliny se vyjmou před EndTooltip() (UiTooltipScope) */
+        if ( UiTooltipScope tip_window{} ) {
+            ImGui::TextUnformatted ( tip );
+        };
     };
-
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-    ImGui::Text ( "Calls: %llu", (unsigned long long) g_pf.total_calls );
-    if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_DelayNormal ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "Total on_enter events (CALL + RST + IRQ + NMI accepts)\n"
-               "since last Reset. = sum of Calls column." ) );
-    };
-
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-    ImGui::Text ( "IRQ: %u", g_pf.irq_entries );
-    if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_DelayNormal ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "How many of 'Calls' were IRQ or NMI accept events\n"
-               "(= IM 0 / IM 1 / IM 2 / NMI, not CALL or RST)." ) );
-    };
-
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-    ImGui::Text ( "Unmatched: %u", g_pf.unmatched_returns );
-    if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_DelayNormal ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "RET / RETI / RETN events with no paired CALL in shadow\n"
-               "stack ('divergent returns').\n"
-               "\n"
-               "Causes:\n"
-               "  - PUSH addr + RET trampoline (BDOS dispatch tables)\n"
-               "  - longjmp pattern (restore SP and RET)\n"
-               "  - self-modifying return address on stack\n"
-               "  - ISR ending with RET instead of RETI\n"
-               "\n"
-               "Profiler skips these in aggregation (no paired enter).\n"
-               "\n"
-               "0 or a few = OK, data trustworthy.\n"
-               "Growing steadily = multi-stack OS pattern (CP/M, NIPOS)\n"
-               "= V1 measurements NOT accurate, waiting on callstack\n"
-               "V1.5+ scope BPs." ) );
-    };
-
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-    ImGui::Text ( "Buckets: %d", (int) g_pf.entries.size ( ) );
-    if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_DelayNormal ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "Unique (target_addr, kind) entries in the aggregator.\n"
-               "Each bucket = one row in the table.\n"
-               "\n"
-               "A bucket is created at first entry to that\n"
-               "(address, kind) combination. Cleared only by Reset.\n"
-               "\n"
-               "Typical Z80 game / demo: tens to hundreds.\n"
-               "Thousands and growing = SMC or banked code mixing\n"
-               "into the same buckets, data may be misleading.\n"
-               "\n"
-               "Memory cost: ~64 B per bucket." ) );
-    };
-
-    if ( g_pf.overflow_count > 0 ) {
-        ImGui::SameLine ( );
-        ImGui::TextDisabled ( "|" );
-        ImGui::SameLine ( );
-        ImGui::PushStyleColor ( ImGuiCol_Text, IM_COL32 ( 255, 220, 80, 255 ) );
-        ImGui::Text ( "Overflow: %u", g_pf.overflow_count );
-        ImGui::PopStyleColor ( );
-        if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_DelayNormal ) ) {
-            ImGui::SetTooltip ( "%s",
-                _( "Parallel stack push beyond PROFILER_MAX_DEPTH (256).\n"
-                   "Extreme nesting depth - shouldn't happen in normal Z80\n"
-                   "code. Investigate or Reset." ) );
+    if ( g_pf.valid && g_pf.overflow_count > 0 ) {
+        /* bublina přetečení nad levým textem (stav) */
+        const ImVec2 mn = ImGui::GetItemRectMin ( ), mx = ImGui::GetItemRectMax ( );
+        if ( ImGui::IsMouseHoveringRect ( mn, mx ) && ImGui::IsWindowHovered ( ) ) {
+            ui_tooltip_show (_( "Parallel stack push beyond PROFILER_MAX_DEPTH (256).\n"
+                                         "Extreme nesting depth - shouldn't happen in normal Z80\n"
+                                         "code. Investigate or Reset." ) );
         };
     };
 }
 
 
 /* ========================================================================= */
-/*  Public API                                                               */
+/*  Veřejné rozhraní                                                         */
 /* ========================================================================= */
 
 extern "C" void dbg_profiler_render ( void )
 {
-    /* Refresh throttle 250 ms (= 4 Hz polling). */
-    double now = ImGui::GetTime ( );
-    if ( ( now - g_pf.last_refresh_time_s ) > 0.25 ) {
+    /* obnova z jádra každých 250 ms (jen když se záložka kreslí) */
+    const double now = ImGui::GetTime ( );
+    if ( !g_pf.test_hold && ( g_pf.last_refresh_time_s < 0.0 || ( now - g_pf.last_refresh_time_s ) > 0.25 ) ) {
         g_pf.last_refresh_time_s = now;
         profiler_refresh ( );
-        /* Refresh změnil entries vector → invalidate filtered_idx. */
-        rebuild_filtered_idx ( );
-        /* Re-sort přes aktuální sort spec (table sort spec API je validní
-         * jen uvnitř BeginTable/EndTable bloku → necháme apply_sort běžet
-         * v render_table přes SpecsDirty trigger). Tady ho jen vynulujem
-         * a render_table si všimne empty filtered_idx → re-applikuje. */
-    }
-    else {
-        /* Filter / Kind / IRQ toggles se mohly změnit i bez refresh -
-         * přepočítej viditelnou množinu každý frame (low cost - max
-         * stovky entries). */
-        rebuild_filtered_idx ( );
+    };
+    pf_names_update ( );
+    pf_view_update ( );
+    /* výběr řádku, který z agregátu zmizel, se zruší */
+    if ( g_pf.has_sel ) {
+        bool found = false;
+        for ( const st_PROF_ENTRY &e : g_pf.entries ) {
+            if ( e.target_addr == g_pf.sel_addr && e.kind == g_pf.sel_kind ) {
+                found = true;
+                break;
+            };
+        };
+        if ( !found ) g_pf.has_sel = false;
     };
 
+    ImGui::PushID ( "pf" );
     render_toolbar ( );
-    ImGui::Separator ( );
-
-    /* Tabulka v dostupné ploše (status bar nechá místo na 1 řádek). */
-    ImVec2 avail = ImGui::GetContentRegionAvail ( );
-    float footer_h = ImGui::GetTextLineHeightWithSpacing ( )
-                   + ImGui::GetStyle ( ).ItemSpacing.y * 2.0f;
-    float table_h  = avail.y - footer_h;
-    if ( table_h < 60.0f ) table_h = 60.0f;
-
-    ImGui::BeginChild ( "###pf_table_child",
-                        ImVec2 ( 0.0f, table_h ),
-                        false, ImGuiWindowFlags_None );
-    render_table ( );
+    if ( ImGui::BeginChild ( "##pf_body", ImVec2 ( 0.0f, -ui_statusline_height ( ) ) ) ) {
+        render_table ( );
+        pf_row_context ( );
+    };
     ImGui::EndChild ( );
-
-    ImGui::Separator ( );
     render_status_bar ( );
 
-    /* F4: CSV export dialog + error popup (na top-level okna, ne uvnitř
-     * BeginChild). Display se volá každý frame dokud uživatel dialog
-     * nezavře - state drží g_pf.export_dialog_open. */
+    if ( ui_confirm_modal ( "pf_confirm_reset", &g_pf.confirm_reset, _( "Reset Profiler?" ),
+                            _( "Clear all profiler rows and counters (calls, cycles, unmatched returns, overflows)?" ),
+                            _L ( "Reset##pf_confirm_reset_yes" ), true ) == 1 ) {
+        profiler_send_reset ( );
+    };
     render_export_dialog ( );
+    (void) ui_message_modal ( "pf_export_error", &g_pf.export_error_open, _( "Export Error" ), g_pf.export_error_msg );
+    ImGui::PopID ( );
+}
 
-    /* Error popup queue (= fopen / fwrite selhal v render_export_dialog).
-     * OpenPopup MUSÍ být volaný ve stejném ID-stacku jako BeginPopupModal,
-     * proto je tady na úrovni okna profileru. */
-    if ( g_pf.export_error_popup_queue ) {
-        g_pf.export_error_popup_queue = false;
-        ImGui::OpenPopup ( "###pf_export_error" );
+
+extern "C" void dbg_profiler_test_inject ( const st_PROF_ENTRY *entries, int count, bool active )
+{
+    g_pf.test_hold = true;
+    g_pf.entries.clear ( );
+    if ( entries && count > 0 ) g_pf.entries.assign ( entries, entries + count );
+    g_pf.total_cycles_64 = 0;
+    g_pf.total_calls = 0;
+    g_pf.irq_entries = 0;
+    for ( const st_PROF_ENTRY &e : g_pf.entries ) {
+        g_pf.total_cycles_64 += e.cycles_excl_sum;
+        g_pf.total_calls += e.calls;
+        if ( kind_is_irq ( e.kind ) || e.kind == CS_KIND_NMI ) g_pf.irq_entries += (uint32_t) e.calls;
     };
-    if ( ImGui::BeginPopupModal ( _L ( "Export error###pf_export_error" ),
-                                   NULL,
-                                   ImGuiWindowFlags_AlwaysAutoResize ) )
-    {
-        ImGui::TextUnformatted ( g_pf.export_error_msg );
-        ImGui::Separator ( );
-        if ( ImGui::Button ( _L ( "OK###pf_export_error_ok" ),
-                              ImVec2 ( 120.0f, 0.0f ) ) )
-        {
-            ImGui::CloseCurrentPopup ( );
-        };
-        ImGui::EndPopup ( );
-    };
+    g_pf.active = active;
+    g_pf.valid = true;
+    g_pf.names_dirty = true;
+    g_pf.view_dirty = true;
+}
+
+
+extern "C" void dbg_profiler_test_set_filter ( const char *text )
+{
+    g_strlcpy ( g_pf.filter_buf, text ? text : "", sizeof ( g_pf.filter_buf ) );
+}
+
+
+extern "C" void dbg_profiler_test_set_active ( bool active )
+{
+    g_pf.active = active;
+}
+
+
+extern "C" int dbg_profiler_test_view_count ( void )
+{
+    return (int) g_pf.view.size ( );
+}
+
+
+extern "C" int dbg_profiler_test_view_addr ( int index )
+{
+    if ( index < 0 || (size_t) index >= g_pf.view.size ( ) ) return -1;
+    return (int) g_pf.entries[ (size_t) g_pf.view[ (size_t) index ] ].target_addr;
+}
+
+
+extern "C" unsigned dbg_profiler_test_view_rebuilds ( void )
+{
+    return g_pf.view_rebuilds;
+}
+
+
+extern "C" bool dbg_profiler_test_kind_shown ( int chip )
+{
+    return chip >= 0 && chip < PF_KINDS && g_pf.kinds[ chip ];
+}
+
+
+extern "C" void dbg_profiler_test_release ( void )
+{
+    /* přiřazení drží objekt na místě */
+    g_pf = ProfilerPanelState ( );
 }
 
 

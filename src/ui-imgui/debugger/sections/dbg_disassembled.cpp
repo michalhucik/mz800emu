@@ -15,11 +15,22 @@
  * (dbg_disassembled_render, dbg_dasm_is_addr_visible).
  *
  * Hlavní singleton "main" sdílí UI stav (focus_addr, selected_row,
- * history_split_ratio, visible_rows, selected_addr) s globální
- * g_dbg_ui - to zachovává zpětnou kompatibilitu s konzumenty zvenku
- * (debugger_window.cpp, dbg_focus_to.cpp). Sekundární instance (plán
- * č. 7) by měly mít vlastní lokální storage - připraveno polem
- * local_state, dnes nevyužito.
+ * visible_rows, selected_addr) s globální g_dbg_ui - to zachovává
+ * zpětnou kompatibilitu s konzumenty zvenku (debugger_window.cpp,
+ * dbg_focus_to.cpp). Sekundární instance (okna Disassembly #2 až #5)
+ * mají vlastní stav v local_state.
+ *
+ * VZHLED (krok 12d redesignu)
+ * ===========================
+ * Hlavička je nástrojová lišta (pole adresy s lupou, přepínače Follow PC
+ * a T-states); výpis i historie se kreslí neproporcionálním písmem
+ * zmenšeným poměrem DBG_LIST_FONT_RATIO přes systém písem (stejně v každém
+ * měřítku); bubliny a nabídky vracejí základní písmo velikosti UI_FONT_BASE.
+ * Prvky rozhraní (PC, breakpointy, šipky, výběr, šoupátko) berou barvy
+ * z tokenů UI_COL_*, kategorie mnemonik a hodnoty operandů jsou datové
+ * barvy DASM_COL_* (jako barvy vlastníků v Bus Map). Výpis v dialektu
+ * disassembleru (adresy bez předpony, hodnoty "#e6c3") se nemění; bubliny
+ * a nabídky píší hex s předponou 0x (rozhodnutí 1 dávky 12).
  *
  * LAYOUT
  * ======
@@ -75,16 +86,16 @@
  * Sloupce BPT a PC v dolní tabulce (sloupec ICONS = levý + pravý slot):
  *
  * Levý slot — ikona breakpointu (dle en_DBG_BPT_ROW_STATE):
- * - ● červený plný kruh   = aktivní BPT na počáteční adrese řádku
- * - ○ bílý prázdný kruh   = deaktivovaný BPT na počáteční adrese řádku
- * - ● žlutý plný kruh    = aktivní BPT uvnitř instrukce (ne na počátku)
- * - ○ žlutý prázdný kruh = deaktivovaný BPT uvnitř instrukce
- * - (prázdný)              = žádný breakpoint
+ * - ● červený plný kruh (UI_COL_RED)        = aktivní BPT na počáteční adrese řádku
+ * - ○ světlý prázdný kruh (UI_COL_TEXT)     = deaktivovaný BPT na počáteční adrese řádku
+ * - ● jantarový plný kruh (UI_COL_AMBER)    = aktivní BPT uvnitř instrukce (ne na počátku)
+ * - ○ jantarový prázdný kruh (UI_COL_AMBER) = deaktivovaný BPT uvnitř instrukce
+ * - (prázdný)                               = žádný breakpoint
  * Priorita: BPT na start adrese > první BPT uvnitř instrukce (dle adresy).
  *
  * Pravý slot — PC indikátor:
- * - ► zelený trojúhelník + zelený text = addr == regPC
- * - → žlutá šipka + žlutý text        = regPC uvnitř instrukce
+ * - ► zelený trojúhelník + zelený text (UI_COL_GREEN_TEXT) = addr == regPC
+ * - → jantarová šipka + jantarový text (UI_COL_AMBER)      = regPC uvnitř instrukce
  *
  * Navigace klávesnicí a kolečkem myši (UP/DOWN a kolečko):
  *
@@ -102,13 +113,15 @@
  *   protože Z80 má instrukce variabilní délky (1–4 B) a zpětný disassembly
  *   je nejednoznačný. Pro ladění je to dostatečné.
  *
- * Kolečko reaguje na hover (nemusí být focus okna).
+ * Kolečko reaguje na hover nad výpisem i nad šoupátkem (nemusí být focus okna).
  *
- * Další klávesy:
- * - PgUp: posun o celou stránku nahoru (50 řádků × ~2 bajty)
- * - PgDown: posun o celou stránku dolů (50 instrukcí dopředu)
- * - Ctrl+PgUp: skok na začátek paměti (0x0000)
- * - Ctrl+PgDown: skok na konec paměti (blízko 0xFFFF)
+ * Klávesy platí při fokusu kdekoli v okně výpisu (i po kliknutí do hlavičky
+ * nebo na šoupátko), ne při psaní do pole, pod popupem a s Alt (V224):
+ * - PgDown: další stránka (adresa posledního řádku je nahoře)
+ * - PgUp: předchozí stránka; po PgDown vrátí výpis přesně tam, kde byl
+ *   (jinak odhad podle rozsahu stránky)
+ * - Home, Ctrl+PgUp: skok na 0x0000
+ * - End, Ctrl+PgDown: skok na DASM_END_ADDR (0xFFF0)
  *
  * Context menu (pravé tlačítko):
  * - Set/Remove Breakpoint: vytvoří/smaže BPT na adrese řádku
@@ -122,22 +135,26 @@
  *   AF', BC', DE', HL', IX, IY, SP); klik = focus na hodnotu jako adresu
  * - Edit row: otevře Inline Assembler
  *
- * Double click / Enter:
- * - Otevře Inline Assembler na adrese aktivního řádku (zatím neimplementováno)
+ * Double click / Enter / první písmeno instrukce:
+ * - Otevře Inline Assembler na adrese aktivního řádku
  *
  * ŠOUPÁTKO (SLIDER)
  * =================
- * Vertikální slider v pravé části sekce. Rozsah 0x0000–0xFFFF.
- * Přímo řídí adresu focusu — při změně slideru se mění obsah dolní tabulky.
- * Řádek s focusem je vždy na první pozici tabulky.
+ * Adresní šoupátko ##dbg_addr_slider (VSliderInt) v pravé části sekce přes
+ * výšku historie i výpisu. Rozsah 0x0000 až 0xFFFF. Není to posuvník obsahu:
+ * přímo řídí adresu focusu - při změně šoupátka se mění obsah dolní
+ * tabulky. Řádek s focusem je vždy na první pozici tabulky. Při držení
+ * šoupátka za běhu emulace se Follow PC neuplatní (adresu drží šoupátko,
+ * příznak se nemění); po puštění převezme adresu znovu Follow PC.
  *
  * Slider je "invertovaný" — nahoře je 0x0000, dole 0xFFFF (jako adresní prostor).
+ * Vzhled: drážka UI_COL_CARD, jezdec UI_COL_BORDER_STRONG, šířka v logických px.
  *
  * SPLITTER
  * ========
- * Horizontální posuvník mezi horní a dolní tabulkou. Uživatel jím nastavuje
- * poměr výšek: kolik místa zabírá historie vs. disassembly.
- * Poměr se ukládá v g_dbg_ui.history_split_ratio (výchozí 0.35).
+ * Táhlo mezi historií a dolní tabulkou. Uživatel jím nastavuje počet
+ * viditelných řádků historie (okno historie má vždy výšku celých řádků,
+ * V222). Hlavní instance ho ukládá do konfigurace (disasm_main_history_rows).
  *
  * ----------------------------- License -------------------------------------
  *
@@ -157,12 +174,21 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
+#include "ui-imgui/overlay/res/IconsLucide.h"
 #include "main.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
 #include "libs/imgui/imgui.h"
+#include "libs/imgui/imgui_internal.h"
 #include "i18n.h"
 #include "emulator/emulator.h"
 #include "debugger/debugger.h"
@@ -188,6 +214,7 @@
 #include "../breakpoints/bpt_edit_panel.h"    /* V1.7: open edit panel z popup menu */
 #include "../debugger_state.h"
 #include "../dbgapi_helpers.h"
+#include "../dbg_focus_sync.h"
 #include "dbg_coverage.h"                /* značky a tooltip pokrytí kódu */
 #include "dbg_coverage_data.h"
 
@@ -258,6 +285,17 @@ typedef enum
     DBG_BPT_INNER_DISABLED,  /* Deaktivovaný BPT uvnitř instrukce */
 } en_DBG_BPT_ROW_STATE;
 
+/** @brief Nejmenší počet viditelných řádků historie. */
+#define DASM_HIST_ROWS_MIN 1
+/** @brief Výchozí počet viditelných řádků historie (bez uložené hodnoty). */
+#define DASM_HIST_ROWS_DEFAULT 3
+/** @brief Cíl posunu historie "na konec" (px): větší než obsah, ImGui ho ořízne na konec obsahu. */
+#define DASM_HIST_SCROLL_END 1.0e7f
+/** @brief Kolik kroků PgDn si instance pamatuje pro přesný návrat PgUp. */
+#define DASM_PAGE_STACK 32
+/** @brief Adresa, na kterou skočí End a Ctrl+PgDn (posledních 16 bajtů paměti). */
+#define DASM_END_ADDR 0xFFF0u
+
 /**
  * @brief Per-instance stav sekce Disassembled.
  *
@@ -267,9 +305,8 @@ typedef enum
  * zpětnou kompatibilitu s konzumenty zvenku, kteří dnes čtou g_dbg_ui
  * přímo.
  *
- * Sekundární instance (plán č. 7) by měly přepnout pointery na
- * local_state - tím získají nezávislý UI stav. Zatím v tomto refaktoru
- * není exposed (nikdo sekundární instanci nevytvoří přes public API).
+ * Sekundární instance (okna Disassembly #2 až #5) mají pointery na
+ * local_state - tím mají nezávislý UI stav.
  *
  * Ownership: ručně alokovaná struktura, vlastníkem je volající
  * dbg_disasm_view_create(). Singleton "main" se vytvoří lazy v
@@ -277,8 +314,9 @@ typedef enum
  *
  * Invarianty:
  * - shared_focus_addr, shared_selected_row, shared_selected_addr,
- *   shared_visible_rows, shared_history_split_ratio nesmí být NULL
- *   po dokončení create().
+ *   shared_visible_rows nesmí být NULL po dokončení create().
+ * - DASM_HIST_ROWS_MIN <= history_rows <= DEBUGGER_HISTORY_LENGTH.
+ * - 0 <= page_n <= DASM_PAGE_STACK.
  * - current_dasm_buf a last_dasm_buf vždy ukazují na různé prvky
  *   dasm_buf[2] (po každém disassembly cyklu se prohazují).
  */
@@ -305,7 +343,6 @@ struct DisassembledView
     int *shared_selected_row;
     uint16_t *shared_selected_addr;
     int *shared_visible_rows;
-    float *shared_history_split_ratio;
 
     /* --- Lokální storage pro sekundární instance ---
      * Pro hlavní instanci se nepoužívá. Pro sekundární instance jím
@@ -316,8 +353,26 @@ struct DisassembledView
         int selected_row;
         uint16_t selected_addr;
         int visible_rows;
-        float history_split_ratio;
     } local_state;
+
+    /* --- Historie: výška v celých řádcích (V222) ---
+     * Okno historie má vždy výšku celých řádků a posun na konec, takže
+     * žádný viditelný řádek není uříznutý. Táhlo mění počet řádků
+     * (history_rows); hlavní instance ho ukládá do konfigurace
+     * (disasm_main_history_rows). */
+    int history_rows;            /**< počet viditelných řádků historie, DASM_HIST_ROWS_MIN až DEBUGGER_HISTORY_LENGTH */
+    int split_start_rows;        /**< history_rows na začátku tahu táhlem */
+    float hist_row_h_meas;       /**< skutečná výška řádku historie z minulého snímku (px); 0 = ještě nezměřená */
+    float split_drag_px;         /**< svislý posun myši od začátku tahu táhlem (px) */
+
+    /* --- Stránkování PgDn / PgUp (V224) ---
+     * PgDn si zapamatuje, odkud stránkoval; PgUp z adresy, na kterou PgDn
+     * skočil, vrátí výpis přesně tam (instrukce mají různou délku, odhad
+     * zpět by se trefil jen náhodou). Jiná změna adresy záznamy zneplatní
+     * (PgUp je pak odhad podle rozsahu stránky). */
+    uint16_t page_from[DASM_PAGE_STACK];  /**< adresa před PgDn */
+    uint16_t page_to[DASM_PAGE_STACK];    /**< adresa po PgDn */
+    int page_n;                           /**< počet platných záznamů, 0 až DASM_PAGE_STACK */
 
     /* --- Buffery pro disassembly + detekci self-modifying kódu ---
      * Buffer paměti kterou chceme disassemblovat a buffer pro poslední
@@ -345,9 +400,6 @@ struct DisassembledView
      * (nové řádky = nové adresy k prověření). */
     en_DBG_BPT_ROW_STATE bpt_row_state[DBG_DASM_MAX_VISIBLE_ROWS];
     unsigned cached_bpt_version;
-
-    /* --- Stav rendreru --- */
-    bool initial_ratio_set;   /**< split_ratio byl při prvním otevření vypočítán */
 
     /* --- Per-instance hlavička disasm view (text entry) ---
      * Buffer pro InputText v hlavičce. Užitečné jen do dokončení edit cyklu
@@ -390,7 +442,28 @@ struct DisassembledView
      * vynecháme follow_pc update. Po release se vrací normální chování.
      * Hodnota se nastavuje per-frame po VSliderInt přes IsItemActive(). */
     bool slider_held;
+
+    /** [test] Údaje z posledního vykresleného snímku (dbg_disasm_view_test_info()). */
+    DbgDisasmViewTestInfo test_info;
 };
+
+/** @brief [test] První řádek popisu breakpointu v naposledy kreslené bublině řádku. */
+static char s_test_bpt_tip_line[128];
+/** @brief [test] Jméno breakpointu v naposledy kreslené podnabídce Quick action on... */
+static char s_test_bpt_menu_label[128];
+
+/**
+ * @brief [test] Zapíše obdélník poslední položky ImGui do pole čtyř čísel.
+ * @param[out] r Cíl (x0, y0, x1, y1).
+ */
+static void test_store_item_rect(float r[4])
+{
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    r[0] = a.x;
+    r[1] = a.y;
+    r[2] = b.x;
+    r[3] = b.y;
+}
 
 
 /* ===========================================================================
@@ -401,15 +474,18 @@ struct DisassembledView
  * dbg_disassembled_render() a žije do ukončení procesu. Není explicitně
  * destruována - OS uvolní paměť při exit.
  *
- * Sekundární instance (plán č. 7) by si vytvořily vlastní handle přes
- * dbg_disasm_view_create() a musely by samy volat dbg_disasm_view_destroy().
+ * Sekundární instance (okna #2 až #5, dbg_extra_disasm.cpp) si vytvářejí
+ * vlastní handle přes dbg_disasm_view_create() a samy volají
+ * dbg_disasm_view_destroy().
  */
 static DisassembledView *s_main_view = NULL;
 
 /* Persistované per-instance dynamic flagy hlavní instance.
  * Klíče v cfgmain modulu DEBUGGER:
- *   - disasm_main_follow_pc (default 1, hlavní okno follow PC nesmí UI vypnout)
+ *   - disasm_main_follow_pc (default 1)
  *   - disasm_main_show_tstates (default 0)
+ *   - disasm_main_history_rows (default DASM_HIST_ROWS_DEFAULT; počet
+ *     viditelných řádků historie)
  *
  * Storage je global static - cfgmain bind targets. Při lazy-create main
  * view v dbg_disassembled_render() se aplikují přes setters; v každém framu
@@ -417,6 +493,9 @@ static DisassembledView *s_main_view = NULL;
  */
 static unsigned s_main_persisted_follow_pc = 1;
 static unsigned s_main_persisted_show_tstates = 0;
+static unsigned s_main_persisted_history_rows = DASM_HIST_ROWS_DEFAULT;
+
+static void main_view_apply_persisted(DisassembledView *main);
 static bool s_main_persisted_applied = false;
 
 
@@ -485,19 +564,20 @@ static void read_mapped_memory_segment(uint8_t *buf, uint16_t addr, int size)
  *   - Pravá (zbytek): BPT ikona (centrum kolem +6 px od leve strany pravé
  *     části) + PC indikátor (centrum kolem +14 px).
  *
- * COL_ICONS_BASE_WIDTH = 20 px = původní šířka sloupce v dobách kdy obsahoval
+ * COL_ICONS_BASE_WIDTH = 11 logických px (použití přes ui_px(); dříve pevných
+ * 20 px) = původní šířka sloupce v dobách kdy obsahoval
  * jen BPT/PC ikony. Při zapnutých arrows se šířka rozšíří o ARROWS_WIDTH px.
  */
-static const float COL_ICONS_BASE_WIDTH = 20.0f;
-static const float COL_ICONS_ARROWS_WIDTH = 20.0f;
+static const float COL_ICONS_BASE_WIDTH = 11.0f;
+static const float COL_ICONS_ARROWS_WIDTH = 11.0f;
 
 /**
- * @brief Šířka proužku značky pokrytí kódu vpravo v ICONS sloupci (px).
+ * @brief Šířka proužku značky pokrytí kódu vpravo v ICONS sloupci (logické px, použití přes ui_px()).
  *
  * Proužek leží za BPT/PC slotem; sloupec se o něj rozšíří jen tehdy, když
  * se značky zobrazují (coverage_marks_shown()).
  */
-static const float COL_ICONS_COVERAGE_WIDTH = 6.0f;
+static const float COL_ICONS_COVERAGE_WIDTH = 3.0f;
 
 /**
  * @brief Zobrazují se značky pokrytí kódu.
@@ -522,11 +602,11 @@ static inline bool coverage_marks_shown(void)
  */
 static inline float icons_col_width(void)
 {
-    float w = COL_ICONS_BASE_WIDTH;
+    float w = ui_px(COL_ICONS_BASE_WIDTH);
     if (g_debugger.disasm_show_branch_arrows != 0)
-        w += COL_ICONS_ARROWS_WIDTH;
+        w += ui_px(COL_ICONS_ARROWS_WIDTH);
     if (coverage_marks_shown())
-        w += COL_ICONS_COVERAGE_WIDTH;
+        w += ui_px(COL_ICONS_COVERAGE_WIDTH);
     return w;
 }
 
@@ -539,7 +619,7 @@ static inline float icons_col_width(void)
 static inline float icons_bpt_pc_xoffset(void)
 {
     return (g_debugger.disasm_show_branch_arrows != 0)
-               ? COL_ICONS_ARROWS_WIDTH
+               ? ui_px(COL_ICONS_ARROWS_WIDTH)
                : 0.0f;
 }
 
@@ -547,6 +627,90 @@ static inline float icons_bpt_pc_xoffset(void)
  * která ještě používaly COL_ICONS_WIDTH jako konstantu. Po refaktoru
  * arrows-aware šířky se odkazujte na icons_col_width(). */
 #define COL_ICONS_WIDTH (icons_col_width())
+
+/* =========================================================================
+ * DATOVÉ BARVY VÝPISU
+ * =========================================================================
+ *
+ * Kategorie mnemonik a hodnoty operandů nesou informaci o obsahu (jako
+ * barvy vlastníků v Bus Map), proto jsou mimo tokeny UI_COL_*. Odstíny
+ * řízení toku, zásobníku, I/O a hodnot jsou ze schváleného návrhu
+ * (concepts/d12-debugger.spec.md); ostatní kategorie drží dřívější odstín
+ * ztlumený pro tmavou plochu. Prvky rozhraní (PC, breakpointy, šipky,
+ * výběr, šoupátko) berou tokeny UI_COL_*.
+ */
+/** @brief Hodnoty a symboly v operandech a bajty operandů (azurová). */
+#define DASM_COL_VALUE IM_COL32(0x5E, 0xC8, 0xD8, 0xFF)
+/** @brief Řízení toku: jp, jr, call, ret, rst, djnz, halt (oranžová). */
+#define DASM_COL_FLOW IM_COL32(0xF0, 0xA3, 0x5E, 0xFF)
+/** @brief Zásobník: push, pop (světle modrá). */
+#define DASM_COL_STACK IM_COL32(0x7C, 0xB7, 0xFF, 0xFF)
+/** @brief Blokové instrukce: ldi, ldir, cpi, ... (růžová). */
+#define DASM_COL_BLOCK IM_COL32(0xF2, 0x8F, 0xC3, 0xFF)
+/** @brief I/O: in, out, ini, otir, ... (fialová). */
+#define DASM_COL_IO IM_COL32(0xD9, 0x8B, 0xE0, 0xFF)
+/** @brief Aritmetika a logika: add, sub, cp, and, or, ... (žlutá). */
+#define DASM_COL_ARITH IM_COL32(0xE8, 0xD4, 0x7A, 0xFF)
+/** @brief Bitové operace a rotace: bit, set, res, rlc, ... (mátová). */
+#define DASM_COL_BIT IM_COL32(0x8F, 0xD9, 0xB0, 0xFF)
+
+/**
+ * @brief Velikost písma výpisu v logických px (předává se ImGui::PushFont(); měřítko UI přidává ImGui).
+ * @return UI_FONT_BASE * DBG_LIST_FONT_RATIO.
+ */
+static inline float dasm_list_font_size(void)
+{
+    return UI_FONT_BASE * DBG_LIST_FONT_RATIO;
+}
+
+/**
+ * @brief Tloušťka rámečku okna historie: 1 px, má-li styl rámeček oken vnořených, jinak 0.
+ *
+ * Výška okna historie je celé řádky + dvakrát rámeček a obsah začíná pod
+ * rámečkem. ImGui ořezává vnořené okno o polovinu rámečku zaokrouhlenou na
+ * pixel (imgui.cpp, InnerClipRect), takže jen rámeček 1 px dá ořez přesně
+ * na celé řádky; silnější rámeček (styl škálovaný měřítkem 1,75) by ukázal
+ * proužek dalšího řádku (V222).
+ *
+ * @return Tloušťka v px (0 nebo 1).
+ */
+static inline float dasm_hist_border(void)
+{
+    return (ImGui::GetStyle().ChildBorderSize > 0.0f) ? 1.0f : 0.0f;
+}
+
+/**
+ * @brief Po dobu života objektu kreslí neproporcionálním písmem ve velikosti výpisu (V218).
+ *
+ * Nahrazuje dřívější SetWindowFontScale() o pevné 2 px: velikost je poměr
+ * DBG_LIST_FONT_RATIO k základní velikosti a jde přes systém písem, takže
+ * je výpis v každém měřítku zmenšený stejně. Chybí-li neproporcionální
+ * písmo, změní se jen velikost platného písma.
+ *
+ * Okna bublin a nabídek otevřená uvnitř přebírají velikost ze zásobníku
+ * písem ImGui; vracejí si proto základní velikost UI_FONT_BASE samy
+ * (UiTooltipScope s velikostí, PushFont(ui_font_text(), UI_FONT_BASE)).
+ *
+ * @pre UI vlákno, uvnitř okna. Objekty se ruší v opačném pořadí, než vznikly.
+ * @invariant Písmo vložené konstruktorem vyjme destruktor; objekt se nekopíruje.
+ */
+class DasmListFontScope {
+public:
+    DasmListFontScope() { ImGui::PushFont(ui_font_mono(), dasm_list_font_size()); }
+    ~DasmListFontScope() { ImGui::PopFont(); }
+    DasmListFontScope(const DasmListFontScope &) = delete;
+    DasmListFontScope &operator=(const DasmListFontScope &) = delete;
+};
+
+/**
+ * @brief Barva tokenu nebo datové barvy jako ImVec4 s průhledností platného stylu.
+ * @param col Barva (UI_COL_* nebo DASM_COL_*).
+ * @return Barva pro ImGui::TextColored().
+ */
+static inline ImVec4 dasm_col4(ImU32 col)
+{
+    return ImGui::ColorConvertU32ToFloat4(ui_col(col));
+}
 
 /*
  * Počty znaků (obsah + separátor) pro textové sloupce dolní tabulky.
@@ -559,14 +723,14 @@ static inline float icons_bpt_pc_xoffset(void)
 #define DASM_TSTATES_CHARS (5 + 0) /* "21/16" + 0 separátor (max je 23 pro EX (SP),HL apod.;
                                       formát "TT/TT" = 5 znaků; pro non-branch jen "TT" = 2 znaky) */
 
-/* Minimální výška pro jednu tabulku (historie nebo disassembly) */
-static const float MIN_TABLE_HEIGHT = 60.0f;
+/* Minimální výška pro jednu tabulku (historie nebo disassembly), logické px (použití přes ui_px()) */
+static const float MIN_TABLE_HEIGHT = 34.0f;
 
-/* Výška splitteru (posuvníku mezi tabulkami) */
+/* Výška táhla mezi historií a výpisem, logické px (použití přes ui_px()); návrh 6 px s úchopem ze tří teček */
 static const float SPLITTER_HEIGHT = 6.0f;
 
-/* Šířka vertikálního šoupátka (slideru) pro nastavení adresy focusu */
-static const float SLIDER_WIDTH = 20.0f;
+/* Šířka vertikálního šoupátka (slideru) pro nastavení adresy focusu, logické px (použití přes ui_px()) */
+static const float SLIDER_WIDTH = 11.0f;
 
 /* =========================================================================
  * MOST sym_db ↔ z80_symtab
@@ -796,21 +960,21 @@ static int operand_byte_count(z80_operand_type_t t)
 
 
 /**
- * @brief Vykresli BYTES sloupec s 2-tone barvenim (opcode vs operand).
+ * @brief Vykreslí sloupec BYTES dvěma barvami (opkód a operand).
  *
- * Opcode bajty (= prvni cast instrukce vc. pripadnych prefixu CB/DD/ED/FD)
- * jsou vykresleny default barvou textu. Operand bajty (= zaverna immediate
- * hodnota / displacement / target adresa) jsou vykresleny cyan.
+ * Bajty opkódu (první část instrukce včetně prefixů CB/DD/ED/FD) se kreslí
+ * vedlejší barvou textu (UI_COL_TEXT_SECONDARY), bajty operandu (hodnota,
+ * posunutí, cílová adresa) barvou hodnot DASM_COL_VALUE.
  *
- * Edge case DDCB/FDCB (ddcb d op): displacement v bytes[2] uprostred
- * sekvence - pro jednoduchost kreslime celou DDCB/FDCB instrukci default
- * barvou (= 4 bytes, vsechno opcode/prefix). Tato kategorizace je
- * priblizna ale staci pro vetsinu beznych instrukci.
+ * Zvláštní případ DDCB/FDCB (ddcb d op): posunutí leží v bytes[2]
+ * uprostřed sekvence, proto se celá instrukce kreslí barvou opkódu. Dělení
+ * je přibližné, pro běžné instrukce stačí.
  *
- * Vystup ma pevnou sirku 11 znaku ("XX XX XX XX") - chybejici bajty
- * jsou nahrazeny prazdnymi mezerami pres SameLine + Text dummy.
+ * Výstup má pevnou šířku 11 znaků ("XX XX XX XX"); chybějící bajty
+ * nahrazují mezery (SameLine + text).
  *
- * @param row radek disasmu (zejmena bytes, num_bytes, inst.op1/op2.type)
+ * @param row řádek výpisu (bytes, num_bytes, inst.op1/op2.type)
+ * @pre Uvnitř buňky tabulky výpisu (písmo výpisu).
  */
 static void render_bytes_column(const DasmRow *row)
 {
@@ -833,8 +997,8 @@ static void render_bytes_column(const DasmRow *row)
     };
     int opcode_bytes = n - operand_bytes;
 
-    const ImVec4 col_operand = ImVec4(0.4f, 0.9f, 1.0f, 1.0f);  /* svetly cyan */
-    const ImVec4 col_default = ImGui::GetStyleColorVec4(ImGuiCol_Text);
+    const ImVec4 col_operand = dasm_col4(DASM_COL_VALUE);
+    const ImVec4 col_default = dasm_col4(UI_COL_TEXT_SECONDARY); /* bajty opkódu vedlejší barvou (návrh) */
 
     /* ImGui defaultne dela mezery mezi SameLine() volanimi (ItemSpacing.x).
      * Pro byte string chceme jen jednu mezeru mezi bajty. Manualne prepneme. */
@@ -972,21 +1136,23 @@ static en_MNEM_CATEGORY mnemonic_category(const char *mnem)
 
 
 /**
- * @brief Vrati barvu pro danou kategorii mnemoniky.
+ * @brief Barva kategorie mnemoniky.
+ * @param cat Kategorie.
+ * @return Datová barva DASM_COL_* (řízení CPU vedlejší barvou textu, ostatní hlavní barvou textu).
  */
 static ImVec4 mnemonic_category_color(en_MNEM_CATEGORY cat)
 {
     switch (cat)
     {
-    case MNEM_CAT_FLOW:  return ImVec4(1.00f, 0.55f, 0.20f, 1.0f); /* oranzova */
-    case MNEM_CAT_STACK: return ImVec4(0.55f, 0.75f, 1.00f, 1.0f); /* svetle modra */
-    case MNEM_CAT_BLOCK: return ImVec4(1.00f, 0.55f, 0.85f, 1.0f); /* ruzova */
-    case MNEM_CAT_IO:    return ImVec4(0.95f, 0.40f, 0.95f, 1.0f); /* magenta */
-    case MNEM_CAT_ARITH: return ImVec4(1.00f, 0.95f, 0.55f, 1.0f); /* zluta */
-    case MNEM_CAT_BIT:   return ImVec4(0.55f, 0.95f, 0.95f, 1.0f); /* cyan */
-    case MNEM_CAT_CTRL:  return ImVec4(0.65f, 0.65f, 0.65f, 1.0f); /* svetla seda */
+    case MNEM_CAT_FLOW:  return dasm_col4(DASM_COL_FLOW);
+    case MNEM_CAT_STACK: return dasm_col4(DASM_COL_STACK);
+    case MNEM_CAT_BLOCK: return dasm_col4(DASM_COL_BLOCK);
+    case MNEM_CAT_IO:    return dasm_col4(DASM_COL_IO);
+    case MNEM_CAT_ARITH: return dasm_col4(DASM_COL_ARITH);
+    case MNEM_CAT_BIT:   return dasm_col4(DASM_COL_BIT);
+    case MNEM_CAT_CTRL:  return dasm_col4(UI_COL_TEXT_SECONDARY);
     case MNEM_CAT_DEFAULT:
-    default:             return ImGui::GetStyleColorVec4(ImGuiCol_Text);
+    default:             return dasm_col4(UI_COL_TEXT);
     };
 }
 
@@ -1018,8 +1184,8 @@ static void render_mnem_column(const char *mnem)
 
     en_MNEM_CATEGORY cat = mnemonic_category(mnem);
     ImVec4 col_mnem = mnemonic_category_color(cat);
-    const ImVec4 col_default = ImGui::GetStyleColorVec4(ImGuiCol_Text);
-    const ImVec4 col_value   = ImVec4(0.4f, 0.9f, 1.0f, 1.0f); /* svetly cyan, stejne jako operand bajty */
+    const ImVec4 col_default = dasm_col4(UI_COL_TEXT);
+    const ImVec4 col_value   = dasm_col4(DASM_COL_VALUE); /* stejně jako bajty operandu */
 
     /* Mnemonika - kategoricky barvena. */
     if (cat == MNEM_CAT_DEFAULT)
@@ -1329,18 +1495,32 @@ static void read_debugger_history(DisassembledView *self, st_DEBUGGER_HISTORY db
  * Sloupec ICONS je přítomen kvůli vizuálnímu zarovnání s dolní tabulkou,
  * ale v historii se ikony nevykreslují (žádné breakpointy, žádný PC indikátor).
  *
- * Po vykreslení se scrollbar automaticky nastaví na konec (nejnovější instrukce).
+ * Řádky se kreslí stejně jako ve výpisu (adresa vedlejší barvou, bajty
+ * a mnemonika obarvené), písmem výpisu. Svislý okraj obsahu okna historie
+ * je jen tloušťka rámečku a výšku okna volající počítá v celých řádcích,
+ * takže posun na konec ukáže celé řádky; ruční posun se zaokrouhlí na celé
+ * řádky (V222: první řádek nebyl po otevření celý).
+ *
+ * Po vykreslení se posun nastaví na konec (nejnovější instrukce), pokud na
+ * konci byl.
+ *
+ * @param self   instance s historií
+ * @param height výška okna historie v px (celé řádky + 2 x dasm_hist_border())
  */
 static void render_history_table(DisassembledView *self, float height)
 {
+    /* svislý okraj obsahu jen v tloušťce rámečku (celé px, dasm_hist_border()):
+     * obsah začíná pod rámečkem (tam začíná ořez okna) a viditelná výška jsou
+     * celé řádky; zlomkový rámeček (měřítko 1,75) by ořez posunul o pixel */
+    const float border = dasm_hist_border();
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, border);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ImGui::GetStyle().WindowPadding.x, border));
     ImGui::BeginChild("##dbg_history", ImVec2(0, height), ImGuiChildFlags_Borders);
+    ImGui::PopStyleVar(2);
 
-    /* Zmenšení fontu — viz DBG_CONTENT_FONT_SIZE_OFFSET v debugger_state.h */
-    {
-        float base = ImGui::GetFontSize();
-        float scale = (base + DBG_CONTENT_FONT_SIZE_OFFSET) / base;
-        ImGui::SetWindowFontScale(scale > 0.5f ? scale : 0.5f);
-    };
+    /* Písmo výpisu (neproporcionální, zmenšené poměrem); bubliny si vracejí
+     * základní písmo. Vyjme se před EndChild() (písmo patří oknu historie). */
+    ImGui::PushFont(ui_font_mono(), dasm_list_font_size());
 
     /*
      * Načtení historie s cache — aktualizuje self->hist_cached_rows pokud je potřeba.
@@ -1365,6 +1545,15 @@ static void render_history_table(DisassembledView *self, float height)
     /* Per-instance flag (nahradil globální g_debugger.disasm_show_tstates_col) */
     bool show_tstates = self->show_tstates;
     int n_columns = show_tstates ? 5 : 4;
+    float test_row_top[DEBUGGER_HISTORY_LENGTH];
+    self->test_info.hist_font_size = ImGui::GetFontSize();
+    self->test_info.hist_row_h = ImGui::GetTextLineHeight() + ImGui::GetStyle().CellPadding.y * 2.0f;
+    self->test_info.hist_tip_kind = 0;
+    memset(self->test_info.hist_mnem_last, 0, sizeof(self->test_info.hist_mnem_last));
+    /* Bublina řádku (registry, symbol) v tomto snímku a myš nad řádky
+     * tabulky: obecná bublina okna historie pak nesmí řádkovou přebít (V2) */
+    bool row_tip = false;
+    bool rows_hovered = false;
 
     /*
      * ImGui tabulka se 4 nebo 5 sloupci — shodná struktura s dolní tabulkou.
@@ -1376,8 +1565,7 @@ static void render_history_table(DisassembledView *self, float height)
      */
     ImGuiTableFlags table_flags = ImGuiTableFlags_NoBordersInBody |
                                   ImGuiTableFlags_SizingFixedFit |
-                                  ImGuiTableFlags_NoHostExtendX |
-                                  ImGuiTableFlags_RowBg;
+                                  ImGuiTableFlags_NoHostExtendX;
 
     if (ImGui::BeginTable("##hist_table", n_columns, table_flags))
     {
@@ -1390,13 +1578,12 @@ static void render_history_table(DisassembledView *self, float height)
 
         for (int i = 0; i < self->hist_cached_count; i++)
         {
-            char bytes_str[16];
-            format_row_bytes_fixed(&self->hist_cached_rows[i], bytes_str, sizeof(bytes_str));
-
             ImGui::TableNextRow();
 
             /* Sloupec 1 (ICONS): prázdný — historie nemá ikony */
             ImGui::TableNextColumn();
+            if (i < DEBUGGER_HISTORY_LENGTH)
+                test_row_top[i] = ImGui::GetCursorScreenPos().y - ImGui::GetStyle().CellPadding.y;
 
             /*
              * Sloupec 2 (ADDR): adresa instrukce.
@@ -1407,47 +1594,63 @@ static void render_history_table(DisassembledView *self, float height)
             const st_SYMBOL *sym = sym_db_lookup_by_addr(self->hist_cached_rows[i].addr, 0);
             if (sym && sym->name)
             {
-                ImGui::TextUnformatted(sym->name);
+                ImGui::TextColored(dasm_col4(UI_COL_TEXT_SECONDARY), "%s", sym->name);
                 if (ImGui::IsItemHovered())
                 {
-                    ImGui::BeginTooltip();
-                    ImGui::Text("0x%04X", (unsigned) self->hist_cached_rows[i].addr);
-                    if (sym->comment && sym->comment[0])
+                    row_tip = true;
+                    self->test_info.hist_tip_kind = 3;
+                    if (UiTooltipScope tip{false, UI_FONT_BASE})
                     {
-                        ImGui::Separator();
-                        ImGui::TextUnformatted(sym->comment);
+                        ImGui::Text("0x%04X", (unsigned) self->hist_cached_rows[i].addr);
+                        if (sym->comment && sym->comment[0])
+                        {
+                            ImGui::Separator();
+                            ImGui::TextUnformatted(sym->comment);
+                        };
                     };
-                    ImGui::EndTooltip();
                 };
             }
             else
             {
-                ImGui::Text("%04X:", self->hist_cached_rows[i].addr);
+                ImGui::TextColored(dasm_col4(UI_COL_TEXT_SECONDARY), "%04X:", self->hist_cached_rows[i].addr);
             };
 
-            /* Sloupec 3 (BYTES): bytekódy instrukce */
+            /* Sloupec 3 (BYTES): bytekódy instrukce obarvené jako ve výpisu */
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(bytes_str);
+            render_bytes_column(&self->hist_cached_rows[i]);
 
-            /* Sloupec 4 (MNEM): Z80 mnemonic; tooltip s registry před
-             * instrukcí (zachycené při M1, debugger.h). */
+            /* Sloupec 4 (MNEM): Z80 mnemonic obarvená jako ve výpisu; bublina
+             * s registry před instrukcí (zachycené při M1, debugger.h). */
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(self->hist_cached_rows[i].mnemonic);
+            ImGui::BeginGroup();
+            render_mnem_column(self->hist_cached_rows[i].mnemonic);
+            ImGui::EndGroup();
+            if (i == self->hist_cached_count - 1)
+            {
+                const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
+                self->test_info.hist_mnem_last[0] = mn.x;
+                self->test_info.hist_mnem_last[1] = mn.y;
+                self->test_info.hist_mnem_last[2] = mx.x;
+                self->test_info.hist_mnem_last[3] = mx.y;
+            };
             if (ImGui::IsItemHovered())
             {
+                row_tip = true;
+                self->test_info.hist_tip_kind = 1;
                 const st_DEBUGGER_HISTORY_REGS *hr = &self->hist_cached_regs[i];
-                ImGui::BeginTooltip();
-                ImGui::TextUnformatted(_("Registers before this instruction:"));
-                ImGui::Text("AF=%04X BC=%04X DE=%04X HL=%04X",
-                            hr->af, hr->bc, hr->de, hr->hl);
-                ImGui::Text("IX=%04X IY=%04X SP=%04X WZ=%04X",
-                            hr->ix, hr->iy, hr->sp, hr->wz);
-                ImGui::Text("I=%02X R=%02X IM %u IFF1=%u IFF2=%u",
-                            hr->i, hr->r,
-                            (unsigned) ((hr->flags & DEBUGGER_HISTORY_F_IM_MASK) >> DEBUGGER_HISTORY_F_IM_SHIFT),
-                            (hr->flags & DEBUGGER_HISTORY_F_IFF1) ? 1u : 0u,
-                            (hr->flags & DEBUGGER_HISTORY_F_IFF2) ? 1u : 0u);
-                ImGui::EndTooltip();
+                if (UiTooltipScope tip{false, UI_FONT_BASE})
+                {
+                    ImGui::TextUnformatted(_("Registers before this instruction:"));
+                    ImGui::Text("AF=0x%04X BC=0x%04X DE=0x%04X HL=0x%04X",
+                                hr->af, hr->bc, hr->de, hr->hl);
+                    ImGui::Text("IX=0x%04X IY=0x%04X SP=0x%04X WZ=0x%04X",
+                                hr->ix, hr->iy, hr->sp, hr->wz);
+                    ImGui::Text("I=0x%02X R=0x%02X IM %u IFF1=%u IFF2=%u",
+                                hr->i, hr->r,
+                                (unsigned) ((hr->flags & DEBUGGER_HISTORY_F_IM_MASK) >> DEBUGGER_HISTORY_F_IM_SHIFT),
+                                (hr->flags & DEBUGGER_HISTORY_F_IFF1) ? 1u : 0u,
+                                (hr->flags & DEBUGGER_HISTORY_F_IFF2) ? 1u : 0u);
+                };
             };
 
             /* Sloupec 5 (TSTATES, volitelný): počet T-stavů. Pro non-branch
@@ -1458,35 +1661,93 @@ static void render_history_table(DisassembledView *self, float height)
                 const z80_dasm_inst_t *hi = &self->hist_cached_rows[i].inst;
                 if (hi->t_states2 != 0)
                 {
-                    ImGui::Text("%u/%u",
-                                (unsigned) hi->t_states2,
-                                (unsigned) hi->t_states);
+                    ImGui::TextColored(dasm_col4(UI_COL_TEXT_SECONDARY), "%u/%u",
+                                       (unsigned) hi->t_states2,
+                                       (unsigned) hi->t_states);
                 }
                 else
                 {
-                    ImGui::Text("%u", (unsigned) hi->t_states);
+                    ImGui::TextColored(dasm_col4(UI_COL_TEXT_SECONDARY), "%u", (unsigned) hi->t_states);
                 };
             };
         };
 
         ImGui::EndTable();
+        /* plocha řádků (tabulka bez rozšíření doprava) pod myší */
+        rows_hovered = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    };
+
+    /* Skutečná výška řádku tabulky (vzdálenost dvou řádků); podle ní volající
+     * v příštím snímku počítá výšku okna historie v celých řádcích. */
+    if (self->hist_cached_count >= 2)
+    {
+        const float meas = test_row_top[1] - test_row_top[0];
+        if (meas > 0.0f)
+        {
+            self->hist_row_h_meas = meas;
+            self->test_info.hist_row_h = meas;
+        };
     };
 
     /*
      * Auto-scroll na konec — aby byl vidět nejnovější záznam.
-     * Scrollujeme jen pokud je uživatel na konci (neposunul ručně).
+     * Scrollujeme jen pokud je uživatel na konci (neposunul ručně); jinak
+     * se ruční posun (kolečko posouvá o zlomky řádku) zaokrouhlí na celé
+     * řádky, aby horní viditelný řádek nebyl uříznutý.
      */
-    if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 10.0f)
     {
-        ImGui::SetScrollHereY(1.0f);
+        const float rh = self->test_info.hist_row_h;
+        const float sy = ImGui::GetScrollY(), smax = ImGui::GetScrollMaxY();
+        if (sy >= smax - rh * 0.5f)
+        {
+            /* cíl za koncem: ImGui ho při příštím Begin() ořízne na konec obsahu,
+             * i když se obsah v tomto snímku teprve objevil (smax je ještě 0) */
+            ImGui::SetScrollY(DASM_HIST_SCROLL_END);
+        }
+        else if (rh > 0.0f)
+        {
+            const float snapped = floorf(sy / rh + 0.5f) * rh;
+            if (snapped != sy)
+                ImGui::SetScrollY(snapped);
+        };
     };
 
+    /* [test] uříznutí krajních viditelných řádků vůči ořezu okna historie */
+    {
+        const ImRect clip = ImGui::GetCurrentWindow()->InnerClipRect;
+        const float rh = self->test_info.hist_row_h;
+        float cut_top = 0.0f, cut_bottom = 0.0f;
+        int whole = 0;
+        bool first = true;
+        int n = self->hist_cached_count < DEBUGGER_HISTORY_LENGTH ? self->hist_cached_count : DEBUGGER_HISTORY_LENGTH;
+        for (int i = 0; i < n; i++)
+        {
+            const float top = test_row_top[i], bottom = top + rh;
+            if (bottom <= clip.Min.y + 0.5f || top >= clip.Max.y - 0.5f)
+                continue;
+            if (first && top < clip.Min.y)
+                cut_top = clip.Min.y - top;
+            first = false;
+            if (bottom > clip.Max.y)
+                cut_bottom = bottom - clip.Max.y;
+            else if (top >= clip.Min.y - 0.5f)
+                whole++;
+        };
+        self->test_info.hist_cut_top = cut_top;
+        self->test_info.hist_cut_bottom = cut_bottom;
+        self->test_info.hist_rows_visible = whole;
+    };
+
+    ImGui::PopFont();
     ImGui::EndChild();
 
-    /* Tooltip pro horní tabulku — popis obsahu */
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+    /* Bublina okna historie (popis obsahu) jen nad prázdnou částí okna:
+     * nad řádkem by se přidala k bublině řádku (registry, symbol) kreslené
+     * v tomto snímku (V2 ze zkoušek po S8). */
+    if (!row_tip && !rows_hovered && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
     {
-        ImGui::SetTooltip("%s", _("History of already executed instructions"));
+        self->test_info.hist_tip_kind = 2;
+        ui_tooltip_show(_("History of already executed instructions"));
     };
 }
 
@@ -1494,44 +1755,72 @@ static void render_history_table(DisassembledView *self, float height)
  * SPLITTER
  * =========================================================================
  *
- * Horizontální posuvník mezi horní a dolní tabulkou.
- * Uživatel ho táhne myší a mění poměr výšek tabulek.
- *
- * Implementace: neviditelné tlačítko s kurzorem pro resize.
- * Při tažení se přepočítává *split_ratio (= ukazatel na shared_history_split_ratio
- * instance).
+ * Táhlo mezi historií a dolní tabulkou. Uživatel ho táhne myší a mění
+ * počet viditelných řádků historie (po celých řádcích, V222).
  */
-static bool render_splitter(float available_width, float *split_ratio, float total_height)
+
+/**
+ * @brief Vykreslí táhlo mezi historií a výpisem a obslouží jeho tah.
+ *
+ * Neviditelné tlačítko přes šířku s úchopem ze tří teček uprostřed
+ * (UI_COL_BORDER_STRONG, pod myší UI_COL_TEXT_SECONDARY, při tahu
+ * UI_COL_ACCENT) a kurzorem pro svislou změnu velikosti. Tah počítá posun
+ * myši od začátku tahu a mění self->history_rows po celých řádcích.
+ *
+ * @param self     instance s historií
+ * @param width    šířka táhla v px
+ * @param row_h    výška řádku historie v px (> 0)
+ * @param max_rows největší počet řádků historie, při kterém výpisu zůstane MIN_TABLE_HEIGHT
+ * @return true = počet řádků historie se změnil
+ * @post DASM_HIST_ROWS_MIN <= self->history_rows <= max(max_rows, DASM_HIST_ROWS_MIN)
+ */
+static bool render_splitter(DisassembledView *self, float width, float row_h, int max_rows)
 {
     bool changed = false;
+    if (max_rows < DASM_HIST_ROWS_MIN)
+        max_rows = DASM_HIST_ROWS_MIN;
 
-    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_Separator));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::GetStyleColorVec4(ImGuiCol_SeparatorHovered));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImGui::GetStyleColorVec4(ImGuiCol_SeparatorActive));
+    ImGui::InvisibleButton("##dbg_splitter", ImVec2(width > 1.0f ? width : 1.0f, ui_px(SPLITTER_HEIGHT)));
+    const bool hovered = ImGui::IsItemHovered();
+    const bool active = ImGui::IsItemActive();
 
-    ImGui::Button("##dbg_splitter", ImVec2(available_width, SPLITTER_HEIGHT));
-
-    if (ImGui::IsItemActive())
+    if (ImGui::IsItemActivated())
     {
-        float delta = ImGui::GetIO().MouseDelta.y;
-        if (delta != 0.0f)
+        /* tah začíná od zobrazeného počtu (malé okno ukáže méně řádků, než je uloženo) */
+        self->split_start_rows = (self->history_rows < max_rows) ? self->history_rows : max_rows;
+        self->split_drag_px = 0.0f;
+    };
+    if (active && row_h > 0.0f)
+    {
+        self->split_drag_px += ImGui::GetIO().MouseDelta.y;
+        int rows = self->split_start_rows + (int) floorf(self->split_drag_px / row_h + 0.5f);
+        if (rows < DASM_HIST_ROWS_MIN)
+            rows = DASM_HIST_ROWS_MIN;
+        if (rows > max_rows)
+            rows = max_rows;
+        if (rows != self->history_rows)
         {
-            *split_ratio += delta / total_height;
-            if (*split_ratio < 0.1f)
-                *split_ratio = 0.1f;
-            if (*split_ratio > 0.9f)
-                *split_ratio = 0.9f;
+            self->history_rows = rows;
             changed = true;
         };
     };
 
     /* Kurzor pro vertikální resize */
-    if (ImGui::IsItemHovered() || ImGui::IsItemActive())
+    if (hovered || active)
     {
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
     };
 
-    ImGui::PopStyleColor(3);
+    /* úchop: tři tečky uprostřed */
+    {
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        const ImU32 col = ui_col(active ? UI_COL_ACCENT : (hovered ? UI_COL_TEXT_SECONDARY : UI_COL_BORDER_STRONG));
+        const float r = ui_px(1.5f), step = ui_px(6.0f);
+        const ImVec2 c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        for (int k = -1; k <= 1; k++)
+            dl->AddCircleFilled(ImVec2(c.x + (float) k * step, c.y), r, col);
+    };
 
     return changed;
 }
@@ -1554,7 +1843,7 @@ static bool render_splitter(float available_width, float *split_ratio, float tot
  * @brief Vykreslí instrukční sekci tooltipu (header, popis, T-states, flagy).
  *
  * Header obsahuje plnou disassemblaci řádku ve formátu
- * "AAAA: BB BB BB  mnemonika". Popis pochází z `meta->description`,
+ * "0xAAAA: BB BB BB  mnemonika". Popis pochází z `meta->description`,
  * pokud `meta` není NULL. T-states se zobrazí jako jedna hodnota nebo
  * "N/M (taken/not taken)" pro podmíněná větvení.
  *
@@ -1575,12 +1864,12 @@ static void render_instruction_tooltip(const DasmRow *row,
                                        const z80_dasm_inst_t *inst,
                                        const z80_meta_t *meta)
 {
-    /* Header: addr + bajty + mnemonika (tučně přes bold font není v tomto
-       buildu jednoduše dostupné, použijeme alespoň barevně zvýrazněný řádek). */
+    /* Záhlaví: adresa (0x, rozhodnutí 1), bajty a mnemonika v dialektu
+     * disassembleru, zvýrazněné barvou textu akcentu. */
     char bytes_str[16];
     format_row_bytes_fixed(row, bytes_str, sizeof(bytes_str));
-    ImGui::TextColored(ImVec4(1.0f, 1.0f, 0.6f, 1.0f),
-                       "%04X: %s %s",
+    ImGui::TextColored(dasm_col4(UI_COL_ACCENT_TEXT),
+                       "0x%04X: %s %s",
                        (unsigned) row->addr, bytes_str, row->mnemonic);
 
     /* Popis třídy instrukce (jen pokud máme meta záznam). */
@@ -1641,8 +1930,8 @@ static void render_instruction_tooltip(const DasmRow *row,
     };
 
     /* Barvy - default text vs zelená pro ovlivněné. */
-    const ImVec4 col_default = ImGui::GetStyleColorVec4(ImGuiCol_Text);
-    const ImVec4 col_affected = ImVec4(0.5f, 0.9f, 0.5f, 1.0f);
+    const ImVec4 col_default = dasm_col4(UI_COL_TEXT_SECONDARY);
+    const ImVec4 col_affected = dasm_col4(UI_COL_GREEN_TEXT);
 
     ImGuiTableFlags tflags = ImGuiTableFlags_BordersInnerV
                            | ImGuiTableFlags_NoHostExtendX
@@ -1835,6 +2124,33 @@ static void format_focus_reg_label(char *buf, size_t buf_size,
 }
 
 /**
+ * @brief Čitelné jméno typu breakpointu pro bubliny a nabídky (V221, N25).
+ *
+ * Interní jméno z bpt_type_to_string() (PC_EXEC, MEM_R, ...) zůstává
+ * v okně Breakpoints a v MCP; výpis ukazuje přeložený popisek.
+ *
+ * @param type Typ breakpointu.
+ * @return Přeložený text; neznámý typ "(unknown type)".
+ */
+static const char *bpt_type_label(en_BPT_TYPE type)
+{
+    switch (type)
+    {
+    case BPT_TYPE_PC_EXEC:      return _("PC execution");
+    case BPT_TYPE_MEM_R:        return _("Memory read");
+    case BPT_TYPE_MEM_W:        return _("Memory write");
+    case BPT_TYPE_IORQ_R:       return _("I/O read");
+    case BPT_TYPE_IORQ_W:       return _("I/O write");
+    case BPT_TYPE_IRQ:          return _("IRQ");
+    case BPT_TYPE_IRQ_SIG:      return _("IRQ signal");
+    case BPT_TYPE_HW_EVENT:     return _("HW event");
+    case BPT_TYPE_SP_THRESHOLD: return _("SP threshold");
+    case BPT_TYPE_GLOBAL:       return _("Global condition");
+    default:                    return _("(unknown type)");
+    };
+}
+
+/**
  * @brief Helper - jednořádkový summary BP do tooltipu.
  *
  * Volá se uvnitř ImGui::BeginTooltip() bloku, vykreslí 1-4 řádků popisu
@@ -1843,30 +2159,33 @@ static void format_focus_reg_label(char *buf, size_t buf_size,
  * condition, hit count).
  *
  * Formát:
- *   [#id] TYPE  enabled/disabled
+ *   [#id] Typ  enabled/disabled   (typ čitelným jménem, bpt_type_label())
  *     addr: 0xXXXX  /  range: 0xXXXX..0xYYYY  /  mask: 0xXXXX
  *     cond: ...     (jen pokud non-empty)
  *     hits: N       (jen pokud > 0)
  *
  * @param bp_id  identifikátor BP (musí být validní, jinak no-op)
+ * @pre Uvnitř okna bubliny.
+ * @post [test] První řádek je v s_test_bpt_tip_line.
  */
 static void render_bpt_summary_in_tooltip(int bp_id)
 {
     st_BPT *bp = breakpoints_find_by_id(bp_id);
     if (!bp) return;
 
-    /* Řádek 1: [#id] TYP enabled/disabled */
-    ImGui::Text("[#%d] %s  %s",
-                bp->id,
-                bpt_type_to_string(bp->type),
-                bp->enabled ? _("enabled") : _("disabled"));
+    /* Řádek 1: [#id] Typ enabled/disabled */
+    snprintf(s_test_bpt_tip_line, sizeof(s_test_bpt_tip_line), "[#%d] %s  %s",
+             bp->id,
+             bpt_type_label(bp->type),
+             bp->enabled ? _("enabled") : _("disabled"));
+    ImGui::TextUnformatted(s_test_bpt_tip_line);
 
     /* User label (= bpt->name) pokud non-empty - na samostatném řádku
      * (= odlišit od auto-generated). */
     if (bp->name && bp->name[0] && !bp->auto_name)
     {
         ImGui::SameLine();
-        ImGui::TextColored(ImVec4(0.7f, 0.7f, 0.7f, 1.0f), "(%s)", bp->name);
+        ImGui::TextColored(dasm_col4(UI_COL_TEXT_SECONDARY), "(%s)", bp->name);
     };
 
     /* Řádek 2: adresní info per typ + match mode. */
@@ -1930,7 +2249,9 @@ static void render_bpt_summary_in_tooltip(int bp_id)
  */
 static void render_row_tooltip(const DasmRow *row)
 {
-    if (!ImGui::BeginTooltip())
+    /* bublina základním písmem v základní velikosti; výpis kolem je neproporcionální a menší */
+    UiTooltipScope tip{false, UI_FONT_BASE};
+    if (!tip)
         return;
 
     /* 1. Instrukční info - z80_meta může být NULL pro neznámé třídy. */
@@ -1973,7 +2294,7 @@ static void render_row_tooltip(const DasmRow *row)
         if (n > 0)
         {
             ImGui::Separator();
-            ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.7f, 1.0f), "%s:", _("Breakpoints"));
+            ImGui::TextColored(dasm_col4(UI_COL_RED_TEXT), "%s:", _("Breakpoints"));
             for (int k = 0; k < n; k++)
             {
                 if (k > 0)
@@ -1996,8 +2317,6 @@ static void render_row_tooltip(const DasmRow *row)
     ImGui::Separator();
     ImGui::TextDisabled("%s", _("Double-click a row or start typing to open the inline assembler."));
     ImGui::TextDisabled("%s", _("Right-click for context menu."));
-
-    ImGui::EndTooltip();
 }
 
 /* =========================================================================
@@ -2033,10 +2352,10 @@ static void render_row_tooltip(const DasmRow *row)
  *   krátký stub se šipkou ven (^ nahoru / v dolů ASCII glyphy).
  *
  * Barvy:
- * - CALL/CALL_COND: světle modrá (volání = side path).
- * - JP/JR/DJNZ/RST: šedá (běžný kontrolní tok).
- * - Hover (myš nad zdrojovým nebo cílovým řádkem): žlutá místo
- *   default barvy, plus mírně tlustší shaft.
+ * - CALL/CALL_COND: akcent UI_COL_ACCENT (volání = side path).
+ * - JP/JR/DJNZ/RST: šedá UI_COL_MUTED (běžný kontrolní tok).
+ * - Hover (myš nad zdrojovým nebo cílovým řádkem): jantarová UI_COL_AMBER
+ *   místo default barvy, plus mírně tlustší shaft.
  *
  * Layout:
  * - Shaft sloupec se kreslí v levé části ICONS gutteru (mezi
@@ -2085,7 +2404,7 @@ typedef struct {
  *
  * Hover detekce: aktuální mouse pozice se porovná s pixel rectem
  * řádků [row_from] a [row_to]. Pokud myš v některém z nich je, šipka
- * se kreslí ve zvýrazněné barvě (žlutá).
+ * se kreslí ve zvýrazněné barvě (jantarová UI_COL_AMBER).
  *
  * @param self         instance (per-instance pixel pozice)
  * @param rows         pole disassemblovaných řádků
@@ -2277,16 +2596,17 @@ static void render_branch_arrows(const DisassembledView *self,
      * Krok mezi sloupci ~3 px (3 * 4 = 12 < ARROWS_WIDTH=16).
      */
     ImDrawList *dl = ImGui::GetWindowDrawList();
-    const ImU32 col_call    = IM_COL32(100, 150, 255, 220);
-    const ImU32 col_jump    = IM_COL32(160, 160, 160, 200);
-    const ImU32 col_hovered = IM_COL32(255, 220, 0, 255);
+    /* barvy z tokenů (krok 12d); geometrie šipek beze změny */
+    const ImU32 col_call    = ui_col(UI_COL_ACCENT);
+    const ImU32 col_jump    = ui_col(UI_COL_MUTED);
+    const ImU32 col_hovered = ui_col(UI_COL_AMBER);
 
     /* Reservujeme 2 px paddingu vlevo a před BPT/PC slotem. */
-    float shaft_right = self->arrow_icons_x + COL_ICONS_ARROWS_WIDTH - 2.0f;
-    float shaft_step = 4.0f;
+    float shaft_right = self->arrow_icons_x + ui_px(COL_ICONS_ARROWS_WIDTH) - ui_px(1.0f);
+    float shaft_step = ui_px(2.0f);
     float arrow_head_h = self->arrow_row_height * 0.25f;
-    if (arrow_head_h < 3.0f) arrow_head_h = 3.0f;
-    float arrow_head_w = 4.0f;
+    if (arrow_head_h < ui_px(2.0f)) arrow_head_h = ui_px(2.0f);
+    float arrow_head_w = ui_px(2.0f);
 
     for (int k = 0; k < n_arrows; k++)
     {
@@ -2339,12 +2659,12 @@ static void render_branch_arrows(const DisassembledView *self,
         {
             /* Tight loop (JR -2 / JR $) - mini smyčka vedle řádku. */
             float y_mid = y_from;
-            dl->AddLine(ImVec2(shaft_right + 1.0f, y_mid - 2.0f),
-                        ImVec2(x_shaft, y_mid - 2.0f), color, thickness);
-            dl->AddLine(ImVec2(x_shaft, y_mid - 2.0f),
-                        ImVec2(x_shaft, y_mid + 2.0f), color, thickness);
-            dl->AddLine(ImVec2(x_shaft, y_mid + 2.0f),
-                        ImVec2(shaft_right + 1.0f, y_mid + 2.0f), color, thickness);
+            dl->AddLine(ImVec2(shaft_right + 1.0f, y_mid - ui_px(1.0f)),
+                        ImVec2(x_shaft, y_mid - ui_px(1.0f)), color, thickness);
+            dl->AddLine(ImVec2(x_shaft, y_mid - ui_px(1.0f)),
+                        ImVec2(x_shaft, y_mid + ui_px(1.0f)), color, thickness);
+            dl->AddLine(ImVec2(x_shaft, y_mid + ui_px(1.0f)),
+                        ImVec2(shaft_right + 1.0f, y_mid + ui_px(1.0f)), color, thickness);
             /* Špička zpět doprava na zdrojovém řádku. */
             dl->AddTriangleFilled(
                 ImVec2(shaft_right + 1.0f + arrow_head_w, y_mid),
@@ -2377,13 +2697,18 @@ static void render_branch_arrows(const DisassembledView *self,
 
 
 /* =========================================================================
- * HLAVIČKA SEKCE - text entry + flag checkboxy
+ * HLAVIČKA SEKCE - pole adresy + přepínače (nástrojová lišta)
  * =========================================================================
  *
- * Hlavička je tenký řádek na vrcholu sekce, který slouží jako rychlý
- * navigační vstup a kontrolér flagů zobrazení. Layout (zleva doprava):
+ * Hlavička je nástrojová lišta (ui_toolbar_begin()) na vrcholu sekce, která
+ * slouží jako rychlý navigační vstup a kontrolér flagů zobrazení. Layout
+ * (zleva doprava):
  *
- *   [Address or symbol _______]  [x] Follow PC  [x] T-states
+ *   [lupa Address or symbol ________________]  [terč]  [stopky]
+ *
+ * Přepínače Follow PC a T-states jsou jen ikony (jméno a stav v bublině),
+ * pole adresy vyplní zbytek šířky. Šířka hlavičky tak nezávisí na jazyce
+ * (dasm_header_width(), S12 Z3) a výchozí šířku okna určuje tabulka výpisu.
  *
  * Text entry: uživatel zapíše hex adresu (libovolný běžný formát) nebo
  * jméno symbolu. Enter aplikuje (parse + jump na adresu nebo lookup
@@ -2395,8 +2720,8 @@ static void render_branch_arrows(const DisassembledView *self,
  *   - case-insensitive
  * Symbol lookup je case-sensitive (= jak je v sym_db_lookup_by_name).
  *
- * Pro hlavní instanci je checkbox "Follow PC" vykreslen jako BeginDisabled
- * (přístupný jen vizuálně, hodnota zůstává true).
+ * Přepínač Follow PC funguje ve všech instancích; jeho zapnutí přesune výpis
+ * hned na PC i v pauze (K6 ze zkoušek; dřív až po rozběhnutí emulace).
  */
 
 /**
@@ -2534,52 +2859,474 @@ static void apply_header_input(DisassembledView *self)
 }
 
 
+/** @brief Mezera mezi lupou a textem pole adresy, logické px. */
+static const float HEADER_ICON_GAP = 4.0f;
+
 /**
- * @brief Vykreslí hlavičku sekce (text entry + checkboxy).
+ * @brief Nejmenší výchozí šířka okna s výpisem v logických px (okno Debugger i Disassembly #2 až #5).
  *
- * Layout je SameLine arrangement: text entry užší (~16 znaků), pak
- * dva checkboxy. Pro hlavní instanci ("main") je "Follow PC" disabled.
+ * Šířka, kterou okna měla před hlavičkou s textovými přepínači (S12 Z3);
+ * tabulka výpisu bez sloupce T-states je užší. Nezávisí na jazyce.
+ */
+static const float DASM_WIN_DEFAULT_W = 361.0f;
+
+static float dasm_header_toggles_width(void);
+
+/**
+ * @brief Šířka textové části pole adresy (bez lupy) v px: zbytek šířky hlavičky před ikonovými přepínači.
+ *
+ * Pole se roztahuje s oknem (S12 Z3; dřív mělo šířku přeloženého zástupného
+ * textu, takže šířka okna závisela na jazyce). Nikdy není užší než 16 číslic
+ * s okrajem UI_CONTROL_PAD_X z obou stran (dřívější šířka pole).
+ *
+ * @param avail Volná šířka řádku hlavičky v px (od levého okraje pole po pravý okraj obsahu).
+ * @return Šířka v px při platném písmu.
+ * @pre Uvnitř snímku ImGui; platí základní písmo UI.
+ */
+static float dasm_addr_input_width(float avail)
+{
+    const float lead = ui_px(UI_CONTROL_PAD_X) + ui_px(UI_ICON_SIZE) + ui_px(HEADER_ICON_GAP);
+    const float digits = ceilf(ImGui::CalcTextSize("0").x * 16.0f) + 2.0f * ui_px(UI_CONTROL_PAD_X);
+    const float rest = floorf(avail - lead - dasm_header_toggles_width());
+    return rest > digits ? rest : digits;
+}
+
+/**
+ * @brief Šířka dvou ikonových přepínačů hlavičky (Follow PC, T-states) s mezerami před nimi, v px.
+ * @return Šířka v px (čtverce výšky prvku UI_CONTROL_H; nezávisí na jazyce).
+ */
+static float dasm_header_toggles_width(void)
+{
+    return 2.0f * (ui_px(UI_ROW_GAP) + ui_px(UI_CONTROL_H));
+}
+
+/**
+ * @brief Nejmenší šířka celé hlavičky výpisu v px (pole adresy na 16 číslic, ikonové přepínače s mezerami lišty).
+ *
+ * Nezávisí na jazyce (S12 Z3): přepínače jsou jen ikony a pole adresy se
+ * roztahuje do zbytku hlavičky, takže přeložený zástupný text šířku okna
+ * neurčuje. Slouží výchozí a nejmenší šířce oken.
+ *
+ * @return Šířka v px.
+ * @pre Uvnitř snímku ImGui; platí základní písmo UI.
+ */
+static float dasm_header_width(void)
+{
+    const float digits = ceilf(ImGui::CalcTextSize("0").x * 16.0f) + 2.0f * ui_px(UI_CONTROL_PAD_X);
+    const float field = ui_px(UI_CONTROL_PAD_X) + ui_px(UI_ICON_SIZE) + ui_px(HEADER_ICON_GAP) + digits;
+    return field + dasm_header_toggles_width();
+}
+
+/**
+ * @brief Pole adresy nástrojové lišty: lupa, zástupný text "Address or symbol", červený okraj při chybě.
+ *
+ * Vzor pole adresy okna Breakpoints: plocha a okraj kreslí funkce, vnitřní
+ * InputTextWithHint() je průhledné. Chyba posledního vstupu
+ * (header_input_error) se ukáže okrajem UI_COL_RED (dřív červené pozadí
+ * natvrdo).
+ *
+ * @param self instance
+ * @return true = uživatel v poli stiskl Enter.
+ * @pre Uvnitř nástrojové lišty (platí rozestupy ui_layout_push()).
+ * @post Poslední položkou ImGui je skupina celého pole.
+ */
+static bool dasm_addr_field(DisassembledView *self)
+{
+    ImGuiWindow *window = ImGui::GetCurrentWindow();
+    ImGuiContext &g = *GImGui;
+    ui_toolbar_item();
+    const float h = ui_px(UI_CONTROL_H);
+    const float pad_x = ui_px(UI_CONTROL_PAD_X);
+    const float icon = ui_px(UI_ICON_SIZE);
+    const float rounding = ui_px(UI_RADIUS_CONTROL);
+    const float lead_w = pad_x + icon + ui_px(HEADER_ICON_GAP);
+    const float input_w = dasm_addr_input_width(ImGui::GetContentRegionAvail().x);
+    const ImVec2 pos = window->DC.CursorPos;
+    const ImRect bb(pos, ImVec2(pos.x + lead_w + input_w, pos.y + h));
+    const ImGuiID input_id = window->GetID("##disasm_header_input");
+
+    ImGui::BeginGroup();
+    const bool active = g.ActiveId == input_id;
+    const bool hovered = g.HoveredIdPreviousFrame == input_id;
+    window->DrawList->AddRectFilled(bb.Min, bb.Max,
+                                    ImGui::GetColorU32(active ? ImGuiCol_FrameBgActive
+                                                              : (hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg)),
+                                    rounding);
+    (void)ui_draw_icon(window->DrawList, ImVec2(floorf(pos.x + pad_x), floorf(pos.y + (h - icon) * 0.5f)), icon,
+                       ICON_LC_SEARCH, ui_col(UI_COL_TEXT_SECONDARY));
+    ImGui::Dummy(ImVec2(lead_w, h));
+    ImGui::SameLine(0.0f, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ui_px(2.0f), ImGui::GetStyle().FramePadding.y));
+    ImGui::SetNextItemWidth(input_w);
+    const bool enter = ImGui::InputTextWithHint("##disasm_header_input", _("Address or symbol"), self->header_input_buf,
+                                                sizeof(self->header_input_buf), ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(3);
+    window->DrawList->AddRect(bb.Min, bb.Max, ui_col(self->header_input_error ? UI_COL_RED : UI_COL_BORDER_CONTROL), rounding, 0,
+                              ui_border_px());
+    ImGui::EndGroup();
+    return enter;
+}
+
+/**
+ * @brief Složí text bubliny ikonového přepínače hlavičky: "Jméno: on / off" a pod ním popis.
+ *
+ * Přepínač nemá popisek, proto jméno i stav říká bublina (S12 Z3).
+ * Klávesovou zkratku přepínače Follow PC a T-states nemají.
+ *
+ * @param buf  Výstupní buffer.
+ * @param size Velikost @p buf.
+ * @param name Přeložené jméno přepínače.
+ * @param on   Stav přepínače.
+ * @param desc Přeložený popis.
+ * @return @p buf.
+ */
+static const char *dasm_toggle_tip(char *buf, size_t size, const char *name, bool on, const char *desc)
+{
+    snprintf(buf, size, "%s: %s\n%s", name, on ? _("on") : _("off"), desc);
+    return buf;
+}
+
+/**
+ * @brief Vykreslí hlavičku sekce jako nástrojovou lištu: pole adresy, Follow PC, T-states.
+ *
+ * Přepínače jsou ui_toolbar_icon_toggle() jen s ikonou (S12 Z3): zapnutý
+ * stav má plochu výběru a akcentní linku jako přepínače oken v liště ikon
+ * okna Debugger, jméno a stav jsou v bublině (dasm_toggle_tip()). Pole
+ * adresy vyplní zbytek šířky. Zapnutí Follow PC přesune výpis hned na PC,
+ * i v pauze (K6); šoupátko a jeho obcházení Follow PC při držení zůstávají.
+ *
+ * @param self instance
+ * @post Kurzor je pod lištou; [test] obdélníky prvků v self->test_info.
  */
 static void render_disasm_header(DisassembledView *self)
 {
-    /* Width text entry: ~16 znaků hex/symbol jména */
-    float char_w_normal = ImGui::CalcTextSize("0").x;
-    float input_w = char_w_normal * 16.0f;
+    char tip[768];
+    ui_toolbar_begin("dasm_hdr");
 
-    /* Pokud poslední vstup selhal, červené pozadí input boxu */
-    bool error = self->header_input_error;
-    if (error)
-    {
-        ImGui::PushStyleColor(ImGuiCol_FrameBg,
-            ImVec4(0.5f, 0.15f, 0.15f, 1.0f));
-    };
-
-    ImGui::SetNextItemWidth(input_w);
-    bool entered = ImGui::InputTextWithHint(
-        "##disasm_header_input",
-        _("Address or symbol"),
-        self->header_input_buf,
-        sizeof(self->header_input_buf),
-        ImGuiInputTextFlags_EnterReturnsTrue);
-
-    if (error)
-        ImGui::PopStyleColor();
-
+    const bool entered = dasm_addr_field(self);
+    test_store_item_rect(self->test_info.header_field);
+    ui_tooltip(self->header_input_error
+                   ? _("Not a hex address or a known symbol name. Hex: 1234, 0x1234, 1234h or #1234.")
+                   : _("Address (hex: 1234, 0x1234, 1234h or #1234) or symbol name. Enter shows it at the top of the listing."));
     if (entered)
         apply_header_input(self);
 
-    /* Checkbox: Follow PC. Default ON pro hlavní instanci (z create()),
-     * uživatel může přepínat ve všech instancích. Persist přes config. */
-    ImGui::SameLine();
+    /* Follow PC: všechny instance; hodnota se ukládá do konfigurace. */
     bool follow_pc = self->follow_pc;
-    if (ImGui::Checkbox(_L("Follow PC"), &follow_pc))
+    if (ui_toolbar_icon_toggle("##dasm_follow_pc", ICON_LC_CROSSHAIR, "PC", &follow_pc,
+                               dasm_toggle_tip(tip, sizeof(tip), _("Follow PC"), follow_pc,
+                                               _("Keep the program counter (PC) at the top of the listing. Clicking a row or jumping to an address "
+                                                 "while the emulation runs switches it off; holding the address slider overrides it."))))
+    {
         dbg_disasm_view_set_follow_pc(self, follow_pc);
+        if (follow_pc && !self->slider_held)
+        {
+            /* K6: přesun na PC hned, i v pauze (dřív až po rozběhnutí emulace) */
+            *self->shared_focus_addr = g_mzarch_main.cpu->pc;
+            *self->shared_selected_row = 0;
+            self->page_n = 0;
+            dbg_refresh_request();
+        };
+    };
+    test_store_item_rect(self->test_info.header_follow);
 
-    /* Checkbox: T-states */
-    ImGui::SameLine();
     bool show_tstates = self->show_tstates;
-    if (ImGui::Checkbox(_L("T-states"), &show_tstates))
+    if (ui_toolbar_icon_toggle("##dasm_tstates", ICON_LC_TIMER, "T", &show_tstates,
+                               dasm_toggle_tip(tip, sizeof(tip), _("T-states"), show_tstates,
+                                               _("Show the T-states column: clock cycles of the instruction (taken/not taken for conditional ones)."))))
         dbg_disasm_view_set_show_tstates(self, show_tstates);
+    test_store_item_rect(self->test_info.header_tstates);
+
+    ui_toolbar_end();
+}
+
+
+/* =========================================================================
+ * NAVIGACE VE VÝPISU (V224)
+ * =========================================================================
+ *
+ * Jedna sada pravidel pro klávesy výpisu i šoupátka a pro kolečko nad
+ * výpisem i nad šoupátkem (dřív měl výpis a šoupátko každý svou: PgUp
+ * o odhad dvou bajtů na řádek, End jen na šoupátku a na jinou adresu
+ * než Ctrl+PgDn ve výpisu, klávesy jen po kliknutí do výpisu).
+ */
+
+/**
+ * @brief Smí výpis v tomto snímku vzít své klávesy?
+ *
+ * Ano, když má fokus okno výpisu nebo jeho vnořené okno (hlavička, výpis,
+ * historie, šoupátko; bez hierarchie popupů), není otevřený žádný popup,
+ * nepíše se do textového pole (io.WantTextInput z minulého snímku, takže
+ * ani Enter, kterým pole vstup potvrdilo) a není držený Alt (Alt+písmeno
+ * jsou globální zkratky).
+ *
+ * Ne ani ve snímku, na jehož začátku byl popup ještě otevřený
+ * (ui_popup_was_open_last_frame()): Enter, kterým navigace ImGui potvrdila
+ * položku nabídky (Show in > Disassembly #3, Windows > Bus Map), nabídku
+ * zavře dřív, než se výpis kreslí, a výpis by týž stisk vzal za otevření
+ * Inline Assembleru (V1 ze zkoušek po S8).
+ *
+ * Ne ani v nabídkové vrstvě navigace ImGui (GImGui->NavLayer
+ * ImGuiNavLayer_Menu: po stisku samotného Alt, po šipce vpravo z poslední
+ * úrovně nabídky): šipky a Enter tam patří nabídkové liště a křížku titulku
+ * okna. Dřív týž stisk šipky posunul navigaci v liště i výběr výpisu (V3 ze
+ * zkoušek po 12e). Klik do výpisu nebo výběr položky nabídky vrací navigaci
+ * do hlavní vrstvy (ImGui::FocusWindow(), SetFocusID()).
+ *
+ * @return true = klávesy výpisu platí.
+ * @pre Uvnitř okna, do kterého se výpis kreslí, před jeho vnořenými okny.
+ */
+static bool dasm_keys_allowed(void)
+{
+    const ImGuiIO &io = ImGui::GetIO();
+    if (io.KeyAlt || io.WantTextInput)
+        return false;
+    if (ImGui::IsPopupOpen((const char *) NULL, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
+        return false;
+    if (ui_popup_was_open_last_frame())
+        return false;
+    /* vrstva platí pro okno s fokusem navigace (g.NavWindow), tedy pro toto okno, má-li fokus */
+    if (GImGui->NavLayer != ImGuiNavLayer_Main)
+        return false;
+    return ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows | ImGuiFocusedFlags_NoPopupHierarchy);
+}
+
+/**
+ * @brief Převezme vlastnictví kláves výpisu, aby je navigace klávesnicí ImGui nezpracovala podruhé (S8 Z1).
+ *
+ * S ImGuiConfigFlags_NavEnableKeyboard ImGui v NewFrame() (NavUpdate())
+ * posouvá navigační kurzor šipkami, PgUp / PgDn, Home / End a Enterem
+ * aktivuje položku s kurzorem; klávesy testuje s vlastníkem
+ * ImGuiKeyOwner_NoOwner. Výpis tytéž klávesy čte sám (dasm_nav_keys()),
+ * takže se dřív kurzor ImGui hýbal mezi plochou výpisu a přepínači hlavičky
+ * a Enter otevřel Inline Assembler a zároveň přepnul přepínač s kurzorem.
+ *
+ * Vlastnictví nastavené v tomto snímku platí v NewFrame() příštího snímku
+ * (ImGui ho uvolní až snímek po puštění klávesy), proto se volá každý
+ * snímek, kdy klávesy výpisu platí. Výpis klávesy dál čte přes
+ * ImGui::IsKeyPressed() bez vlastníka (ImGuiKeyOwner_Any), jeho chování se
+ * nemění. Tab, Space, Esc a šipky vlevo / vpravo zůstávají navigaci ImGui;
+ * vlastnictví se nebere v nabídkové vrstvě navigace (Alt), kde šipky a Enter
+ * patří nabídkové liště okna (tam už klávesy výpisu neplatí ani podle
+ * dasm_keys_allowed(); kontrola zde zůstává pro případ volání bez ní).
+ *
+ * @pre V tomto snímku dasm_keys_allowed() vrátila true; uvnitř okna výpisu
+ *      (ID vlastníka se odvozuje ze zásobníku ID instance).
+ * @post Klávesy výpisu mají v příštím snímku vlastníka; ostatní okna je
+ *       dostanou, jakmile fokus z okna výpisu odejde (nejpozději o snímek později).
+ */
+static void dasm_claim_keys(void)
+{
+    if (GImGui->NavLayer != ImGuiNavLayer_Main)
+        return;
+    static const ImGuiKey keys[] = {
+        ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_PageUp, ImGuiKey_PageDown,
+        ImGuiKey_Home, ImGuiKey_End, ImGuiKey_Enter
+    };
+    const ImGuiID owner = ImGui::GetID("##dasm_keys_owner");
+    for (int k = 0; k < IM_ARRAYSIZE(keys); k++)
+        ImGui::SetKeyOwner(keys[k], owner);
+}
+
+/**
+ * @brief Skok výpisu na adresu (Home, End, Ctrl+PgUp, Ctrl+PgDn): adresa na prvním řádku a výběr na něm.
+ * @param self instance
+ * @param addr nová adresa fokusu
+ * @post Záznamy PgDn jsou zneplatněné; vyžádaná obnova dat.
+ */
+static void dasm_nav_jump(DisassembledView *self, uint16_t addr)
+{
+    *self->shared_focus_addr = addr;
+    *self->shared_selected_row = 0;
+    self->page_n = 0;
+    dbg_refresh_request();
+}
+
+/**
+ * @brief Posun o řádek (šipky, kolečko): nejdřív výběr, na okraji obsah.
+ *
+ * Dolů: na posledním řádku se adresa posune o délku první instrukce (první
+ * řádek odroluje). Nahoru: na prvním řádku se adresa posune o 1 bajt
+ * (zpětný disassembly Z80 je nejednoznačný, instrukce mají 1 až 4 B).
+ *
+ * @param self        instance
+ * @param row_lengths délky instrukcí viditelných řádků
+ * @param dir         +1 dolů, -1 nahoru
+ */
+static void dasm_nav_step(DisassembledView *self, const int *row_lengths, int dir)
+{
+    if (dir > 0)
+    {
+        if (*self->shared_selected_row < *self->shared_visible_rows - 1)
+        {
+            (*self->shared_selected_row)++;
+            return;
+        };
+        *self->shared_focus_addr = (uint16_t)(*self->shared_focus_addr + row_lengths[0]);
+    }
+    else
+    {
+        if (*self->shared_selected_row > 0)
+        {
+            (*self->shared_selected_row)--;
+            return;
+        };
+        *self->shared_focus_addr = (uint16_t)(*self->shared_focus_addr - 1);
+    };
+    self->page_n = 0;
+    dbg_refresh_request();
+}
+
+/**
+ * @brief PgDn: adresa posledního viditelného řádku přijde nahoru; odkud se stránkovalo, si instance zapamatuje.
+ * @param self        instance
+ * @param rows        viditelné řádky
+ * @param row_lengths délky jejich instrukcí
+ */
+static void dasm_nav_page_down(DisassembledView *self, const DasmRow *rows, const int *row_lengths)
+{
+    const int vis = *self->shared_visible_rows;
+    const uint16_t from = *self->shared_focus_addr;
+    uint16_t to = rows[vis - 1].addr;
+    if (to == from)
+        to = (uint16_t)(from + row_lengths[0]); /* jediný viditelný řádek */
+    if (self->page_n == DASM_PAGE_STACK)
+    {
+        memmove(&self->page_from[0], &self->page_from[1], sizeof(self->page_from[0]) * (DASM_PAGE_STACK - 1));
+        memmove(&self->page_to[0], &self->page_to[1], sizeof(self->page_to[0]) * (DASM_PAGE_STACK - 1));
+        self->page_n--;
+    };
+    self->page_from[self->page_n] = from;
+    self->page_to[self->page_n] = to;
+    self->page_n++;
+    *self->shared_focus_addr = to;
+    *self->shared_selected_row = 0;
+    dbg_refresh_request();
+}
+
+/**
+ * @brief PgUp: po PgDn přesně zpět, jinak o rozsah bajtů viditelné stránky výš.
+ * @param self instance
+ * @param rows viditelné řádky
+ */
+static void dasm_nav_page_up(DisassembledView *self, const DasmRow *rows)
+{
+    const int vis = *self->shared_visible_rows;
+    if (self->page_n > 0 && self->page_to[self->page_n - 1] == *self->shared_focus_addr)
+    {
+        self->page_n--;
+        *self->shared_focus_addr = self->page_from[self->page_n];
+    }
+    else
+    {
+        uint16_t span = (uint16_t)(rows[vis - 1].addr - rows[0].addr);
+        if (span == 0)
+            span = 1;
+        *self->shared_focus_addr = (uint16_t)(*self->shared_focus_addr - span);
+        self->page_n = 0;
+    };
+    *self->shared_selected_row = 0;
+    dbg_refresh_request();
+}
+
+/**
+ * @brief Klávesy výpisu: šipky, PgUp / PgDn, Ctrl+PgUp / PgDn, Home / End, Enter a první písmeno instrukce.
+ *
+ * | Klávesa | Akce |
+ * |---|---|
+ * | Šipka dolů / nahoru | výběr o řádek, na okraji posun obsahu (dasm_nav_step()) |
+ * | PgDn / PgUp | stránka dolů / zpět (dasm_nav_page_down(), dasm_nav_page_up()) |
+ * | Home, Ctrl+PgUp | 0x0000 |
+ * | End, Ctrl+PgDn | DASM_END_ADDR (0xFFF0) |
+ * | Enter | Inline Assembler s řádkem |
+ * | A B C D E H I J L N O P R S X (bez Ctrl a Super) | Inline Assembler s tímto prvním znakem |
+ *
+ * @param self        instance
+ * @param rows        viditelné řádky
+ * @param row_lengths délky jejich instrukcí
+ * @pre dasm_keys_allowed() vrátila v tomto snímku true.
+ */
+static void dasm_nav_keys(DisassembledView *self, const DasmRow *rows, const int *row_lengths)
+{
+    const ImGuiIO &io = ImGui::GetIO();
+
+    if (ImGui::IsKeyPressed(ImGuiKey_DownArrow, true))
+        dasm_nav_step(self, row_lengths, +1);
+    if (ImGui::IsKeyPressed(ImGuiKey_UpArrow, true))
+        dasm_nav_step(self, row_lengths, -1);
+
+    if (ImGui::IsKeyPressed(ImGuiKey_PageDown, true))
+    {
+        if (io.KeyCtrl)
+            dasm_nav_jump(self, (uint16_t) DASM_END_ADDR);
+        else
+            dasm_nav_page_down(self, rows, row_lengths);
+    };
+    if (ImGui::IsKeyPressed(ImGuiKey_PageUp, true))
+    {
+        if (io.KeyCtrl)
+            dasm_nav_jump(self, 0x0000);
+        else
+            dasm_nav_page_up(self, rows);
+    };
+    if (ImGui::IsKeyPressed(ImGuiKey_Home, false))
+        dasm_nav_jump(self, 0x0000);
+    if (ImGui::IsKeyPressed(ImGuiKey_End, false))
+        dasm_nav_jump(self, (uint16_t) DASM_END_ADDR);
+
+    const int sel = *self->shared_selected_row;
+    const bool sel_ok = (sel >= 0 && sel < *self->shared_visible_rows);
+
+    /* Enter -> Inline Assembler s instrukcí vybraného řádku */
+    if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) && sel_ok)
+        dbg_iasm_open(rows[sel].addr, rows[sel].mnemonic, 0, IASM_OPEN_DOUBLECLICK);
+
+    /*
+     * Psaní - otevření inline assembleru prvním znakem instrukce.
+     * Validní první znaky Z80 instrukcí: A, B, C, D, E, H, I, J, L, N, O, P, R, S, X
+     * (odpovídají prvním písmenům všech Z80 mnemoniků).
+     */
+    if (!io.KeyCtrl && !io.KeySuper && sel_ok)
+    {
+        static const ImGuiKey valid_keys[] = {
+            ImGuiKey_A, ImGuiKey_B, ImGuiKey_C, ImGuiKey_D, ImGuiKey_E,
+            ImGuiKey_H, ImGuiKey_I, ImGuiKey_J, ImGuiKey_L, ImGuiKey_N,
+            ImGuiKey_O, ImGuiKey_P, ImGuiKey_R, ImGuiKey_S, ImGuiKey_X
+        };
+        static const char valid_chars[] = "ABCDEHIJLNOPRSX";
+
+        for (int k = 0; k < IM_ARRAYSIZE(valid_keys); k++)
+        {
+            if (ImGui::IsKeyPressed(valid_keys[k], false))
+            {
+                dbg_iasm_open(rows[sel].addr, NULL, valid_chars[k], IASM_OPEN_TYPING);
+                break;
+            };
+        };
+    };
+}
+
+/**
+ * @brief Kolečko myši nad výpisem nebo šoupátkem: stejně jako šipky (dasm_nav_step()).
+ *
+ * Reaguje na najetí myší (fokus okna není potřeba); výpis má
+ * NoScrollWithMouse, takže kolečko ImGui nespotřebuje.
+ *
+ * @param self        instance
+ * @param row_lengths délky instrukcí viditelných řádků
+ */
+static void dasm_nav_wheel(DisassembledView *self, const int *row_lengths)
+{
+    const float wheel = ImGui::GetIO().MouseWheel;
+    if (wheel > 0.0f)
+        dasm_nav_step(self, row_lengths, -1);
+    else if (wheel < 0.0f)
+        dasm_nav_step(self, row_lengths, +1);
 }
 
 
@@ -2593,23 +3340,27 @@ static void render_disasm_header(DisassembledView *self)
  * - Zobrazuje *self->shared_visible_rows instrukcí od *self->shared_focus_addr
  * - Řádek na pozici *self->shared_selected_row je zvýrazněný (selekce)
  * - Klik na řádek mění selekci a focus
- * - Navigace klávesnicí mění focus
+ * - Navigace klávesnicí mění focus (dasm_nav_keys(), V224)
  * - Context menu na pravé tlačítko
- * - Double click / Enter → Inline Assembler (placeholder)
+ * - Double click / Enter / psaní → Inline Assembler
  *
- * V animačním režimu je celá tabulka disabled (pouze zobrazuje stav).
+ * Výpis se kreslí i za běhu emulace (Follow PC posouvá adresu na PC).
+ *
+ * @param self         instance
+ * @param height       výška okna výpisu v px
+ * @param is_paused    emulace stojí
+ * @param keys_allowed klávesy výpisu platí (dasm_keys_allowed() ze začátku snímku)
  */
-static void render_disassembly_table(DisassembledView *self, float height, bool is_paused)
+static void render_disassembly_table(DisassembledView *self, float height, bool is_paused, bool keys_allowed)
 {
     ImGui::BeginChild("##dbg_disasm", ImVec2(0, height), ImGuiChildFlags_Borders,
                       ImGuiWindowFlags_NoScrollWithMouse);
 
-    /* Zmenšení fontu — viz DBG_CONTENT_FONT_SIZE_OFFSET v debugger_state.h */
-    {
-        float base = ImGui::GetFontSize();
-        float scale = (base + DBG_CONTENT_FONT_SIZE_OFFSET) / base;
-        ImGui::SetWindowFontScale(scale > 0.5f ? scale : 0.5f);
-    };
+    /* Výpis neproporcionálním písmem zmenšeným poměrem (V218): adresy, bajty
+     * i mnemoniky se skládají pod sebe a šířky sloupců se počítají z šířky
+     * znaku. Bubliny a nabídky si vracejí základní písmo v základní velikosti.
+     * Vyjme se před EndChild(). */
+    ImGui::PushFont(ui_font_mono(), dasm_list_font_size());
 
     /*
      * Dynamický výpočet počtu viditelných řádků podle výšky tabulky a fontu.
@@ -2760,19 +3511,19 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
      * ImGui tabulka se 4 nebo 5 sloupci — všechny s pevnou šířkou.
      *
      * Sloupce:
-     *   ICONS   — ikony BPT + PC (kreslené přes ImDrawList, 20px, s překryvem)
+     *   ICONS   - ikony BPT + PC (kreslené přes ImDrawList, s překryvem)
      *   ADDR    — adresa instrukce (4 hex znaky + ':')
      *   BYTES   — bytekódy instrukce (12 znaků)
      *   MNEM    — Z80 mnemonic (15 znaků)
-     *   TSTATES — počet T-stavů (volitelný 5. sloupec, default ON,
-     *             toggle v menu Debugger Settings -> Disassembled)
+     *   TSTATES - počet T-stavů (volitelný 5. sloupec, výchozí vypnutý,
+     *             přepínač T-states v hlavičce výpisu)
      *
-     * RowBg — střídavé pozadí řádků pro lepší čitelnost.
+     * Bez střídavého pozadí řádků (návrh 12d); vybraný řádek má plochu
+     * výběru a akcentní pruh u levého okraje.
      */
     ImGuiTableFlags table_flags = ImGuiTableFlags_NoBordersInBody |
                                   ImGuiTableFlags_SizingFixedFit |
-                                  ImGuiTableFlags_NoHostExtendX |
-                                  ImGuiTableFlags_RowBg;
+                                  ImGuiTableFlags_NoHostExtendX;
 
     /*
      * Pixel-pos zachycení pro post-render branch arrows.
@@ -2805,14 +3556,11 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
 
         for (int i = 0; i < *self->shared_visible_rows; i++)
         {
-            char bytes_str[16];
-            format_row_bytes_fixed(&rows[i], bytes_str, sizeof(bytes_str));
-
             /*
              * Zvýraznění řádků:
-             * - selected_row: řádek na kterém je focus (modrá selekce)
+             * - selected_row: řádek na kterém je focus (plocha výběru + akcentní pruh)
              * - PC přesná shoda: zelený text + zelený trojúhelník ► ve sloupci ICONS
-             * - PC uvnitř instrukce: žlutý text + žlutá šipka → ve sloupci ICONS
+             * - PC uvnitř instrukce: jantarový text + jantarová šipka → ve sloupci ICONS
              * - Breakpoint ikona ve sloupci ICONS (viz en_DBG_BPT_ROW_STATE)
              */
             bool is_selected = (i == *self->shared_selected_row);
@@ -2848,6 +3596,16 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
              */
             ImGui::TableNextColumn();
             ImVec2 icons_cell_pos = ImGui::GetCursorScreenPos();
+            if (i == 0)
+            {
+                const float rh = ImGui::GetTextLineHeight() + ImGui::GetStyle().CellPadding.y * 2.0f;
+                self->test_info.list_font_size = ImGui::GetFontSize();
+                self->test_info.list_row_h = rh;
+                self->test_info.list_row0[0] = icons_cell_pos.x;
+                self->test_info.list_row0[1] = icons_cell_pos.y - ImGui::GetStyle().CellPadding.y;
+                self->test_info.list_row0[2] = ImGui::GetWindowPos().x + ImGui::GetWindowWidth();
+                self->test_info.list_row0[3] = self->test_info.list_row0[1] + rh;
+            };
 
             /* Zachycení pozic řádků pro post-render branch arrows.
              * Y = střed řádku, X (společné pro všechny) = levá hrana ICONS
@@ -2876,9 +3634,9 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
                  * Klik na řádek disassembly - selekce + případný double-click
                  * pro Inline Assembler.
                  *
-                 * Historicky tu byla automatická pauza emu přes
-                 * dbg_autopause_on_interaction() (= klik za běhu emu pozastavil
-                 * emu a otevřel info modal). Ta byla potřeba před implementací
+                 * Historicky tu byla automatická pauza emu (klik za běhu
+                 * emu pozastavil emu a otevřel info modal; funkce i modál
+                 * odstraněny v kroku 12e). Ta byla potřeba před implementací
                  * dbgapi, kdy nebylo bezpečné modifikovat debugger state za
                  * běhu. S dbgapi je interakce za běhu OK, takže klik se
                  * zpracuje v obou režimech bez auto-pauzy.
@@ -2900,6 +3658,15 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
                 {
                     dbg_iasm_open(rows[i].addr, rows[i].mnemonic, 0, IASM_OPEN_DOUBLECLICK);
                 };
+            };
+
+            /* Vybraný řádek: akcentní pruh u levého okraje (jako ui_tool_table_row());
+             * plochu výběru kreslí Selectable barvou stylu. */
+            if (is_selected)
+            {
+                const ImVec2 sel_min = ImGui::GetItemRectMin(), sel_max = ImGui::GetItemRectMax();
+                ImGui::GetWindowDrawList()->AddRectFilled(
+                    sel_min, ImVec2(sel_min.x + ui_px(UI_ACCENT_LINE_W), sel_max.y), ui_col(UI_COL_ACCENT));
             };
 
             /*
@@ -3011,6 +3778,9 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
              */
             if (ImGui::BeginPopupContextItem())
             {
+                /* nabídka základním písmem v základní velikosti (výpis kolem je
+                 * neproporcionální a menší; okno nabídky přebírá velikost ze zásobníku) */
+                ImGui::PushFont(ui_font_text(), UI_FONT_BASE);
                 /* V1.7: Najdi všechny BP relevantní pro tuto adresu
                  * (PC_EXEC, MEM_R/W vč. range/mask, GLOBAL). Větvíme dle
                  * počtu - 0 / 1 / >1 - jednotlivé scénáře viz níže.
@@ -3086,7 +3856,7 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
                      * / remove / edit). Plus "Show all in BP List" jako
                      * shortcut na addr-filter v BP window (= aktivace
                      * g_bpt_ui.pending_filter_*). */
-                    char hdr[64];
+                    char hdr[256]; /* přeložený text bývá delší než anglický (dřív 64 B, V221) */
                     snprintf(hdr, sizeof(hdr),
                              _("Show %d Breakpoints at 0x%04X in BP List"),
                              n_addr, rows[i].addr);
@@ -3097,20 +3867,23 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
                         g_gui->showBreakpointsWindow = true;
                     };
 
-                    if (ImGui::BeginMenu(_L("Quick action on...")))
+                    const bool quick_open = ImGui::BeginMenu(_L("Quick action on..."));
+                    ui_test_mark("dasm.ctx_quick");
+                    if (quick_open)
                     {
                         for (int k = 0; k < n_addr; k++)
                         {
                             int bp_id = g_array_index(bp_ids_addr, int, k);
                             st_BPT *bp = breakpoints_find_by_id(bp_id);
                             if (!bp) continue;
-                            char sub_label[96];
+                            char sub_label[192];
                             snprintf(sub_label, sizeof(sub_label),
                                      "#%d %s%s%s",
                                      bp_id,
-                                     bpt_type_to_string(bp->type),
+                                     bpt_type_label(bp->type),
                                      (bp->name && bp->name[0] && !bp->auto_name) ? " - " : "",
                                      (bp->name && bp->name[0] && !bp->auto_name) ? bp->name : "");
+                            snprintf(s_test_bpt_menu_label, sizeof(s_test_bpt_menu_label), "%s", sub_label);
                             if (ImGui::BeginMenu(sub_label))
                             {
                                 bool is_eff = breakpoints_is_effectively_enabled(bp_id);
@@ -3194,7 +3967,7 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
                     uint16_t target = z80_dasm_target_addr(&rows[i].inst);
                     if (target != (uint16_t)-1)
                     {
-                        char target_label[64];
+                        char target_label[192]; /* přeložené "Focus to" + jméno symbolu */
                         format_focus_target_label(target_label,
                                                   sizeof(target_label),
                                                   target, 0);
@@ -3339,7 +4112,9 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
                  * follow_pc je ve sjednoceném helperu
                  * dbg_disasm_show_in_slot.
                  */
-                if (ImGui::BeginMenu(_L("Show in")))
+                const bool show_in_open = ImGui::BeginMenu(_L("Show in"));
+                ui_test_mark("dasm.ctx_show_in");
+                if (show_in_open)
                 {
                     uint16_t target_addr = rows[i].addr;
                     bool is_self_main = (self->window_id != NULL
@@ -3370,6 +4145,8 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
                         {
                             dbg_disasm_show_in_slot(1 + k, target_addr);
                         };
+                        if (k == 1)
+                            ui_test_mark("dasm.ctx_show_in_3");
                         ImGui::EndDisabled();
                     };
 
@@ -3394,7 +4171,7 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
                     }
                     else
                     {
-                        snprintf(input_buf, sizeof(input_buf), "#%04X", rows[i].addr);
+                        snprintf(input_buf, sizeof(input_buf), "0x%04X", rows[i].addr); /* hex 0x (rozhodnutí 1) */
                     };
                     bookmarks_add(input_buf, "");
                     g_gui->showBookmarksWindow = true;
@@ -3407,6 +4184,7 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
                     dbg_iasm_open(rows[i].addr, rows[i].mnemonic, 0, IASM_OPEN_DOUBLECLICK);
                 };
 
+                ImGui::PopFont();
                 ImGui::EndPopup();
             };
 
@@ -3415,14 +4193,15 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
              * Kreslíme přes ImDrawList na pozici buňky sloupce ICONS.
              *
              * Levý slot (breakpoint):
-             *   ● červený plný   = aktivní BPT na počáteční adrese
-             *   ○ bílý prázdný   = deaktivovaný BPT na počáteční adrese
-             *   ● žlutý plný    = aktivní BPT uvnitř instrukce
-             *   ○ žlutý prázdný = deaktivovaný BPT uvnitř instrukce
+             *   ● červený plný       = aktivní BPT na počáteční adrese
+             *   ○ světlý prázdný     = deaktivovaný BPT na počáteční adrese
+             *   ● jantarový plný     = aktivní BPT uvnitř instrukce
+             *   ○ jantarový prázdný  = deaktivovaný BPT uvnitř instrukce
              *
              * Pravý slot (PC indikátor):
              *   ► zelený trojúhelník = regPC == addr
-             *   → žlutá šipka       = regPC uvnitř instrukce
+             *   → jantarová šipka    = regPC uvnitř instrukce
+             * Barvy z tokenů UI_COL_* (krok 12d).
              *
              * Proužek pokrytí kódu (za PC slotem, jen se zobrazenými
              * značkami): barva podle dbg_coverage_state_color().
@@ -3439,26 +4218,26 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
                 if (bpt_state != DBG_BPT_NONE)
                 {
                     float radius = row_h * 0.3f;
-                    ImVec2 center(bpt_pc_x0 + 6.0f,
+                    ImVec2 center(bpt_pc_x0 + ui_px(3.0f),
                                   icons_cell_pos.y + row_h * 0.5f);
 
                     switch (bpt_state)
                     {
                     case DBG_BPT_START_ENABLED:
                         /* Červený plný kruh — aktivní BPT na počáteční adrese */
-                        dl->AddCircleFilled(center, radius, IM_COL32(255, 48, 48, 255));
+                        dl->AddCircleFilled(center, radius, ui_col(UI_COL_RED));
                         break;
                     case DBG_BPT_START_DISABLED:
-                        /* Bílý prázdný kruh — deaktivovaný BPT na počáteční adrese */
-                        dl->AddCircle(center, radius, IM_COL32(255, 255, 255, 255), 0, 1.5f);
+                        /* Světlý prázdný kruh - deaktivovaný BPT na počáteční adrese */
+                        dl->AddCircle(center, radius, ui_col(UI_COL_TEXT), 0, ui_px(1.5f));
                         break;
                     case DBG_BPT_INNER_ENABLED:
-                        /* Žlutý plný kruh — aktivní BPT uvnitř instrukce */
-                        dl->AddCircleFilled(center, radius, IM_COL32(255, 255, 0, 255));
+                        /* Jantarový plný kruh - aktivní BPT uvnitř instrukce */
+                        dl->AddCircleFilled(center, radius, ui_col(UI_COL_AMBER));
                         break;
                     case DBG_BPT_INNER_DISABLED:
-                        /* Žlutý prázdný kruh — deaktivovaný BPT uvnitř instrukce */
-                        dl->AddCircle(center, radius, IM_COL32(255, 255, 0, 255), 0, 1.5f);
+                        /* Jantarový prázdný kruh - deaktivovaný BPT uvnitř instrukce */
+                        dl->AddCircle(center, radius, ui_col(UI_COL_AMBER), 0, ui_px(1.5f));
                         break;
                     default:
                         break;
@@ -3471,26 +4250,26 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
                     /* Zelený trojúhelník ► — regPC ukazuje přesně na začátek instrukce */
                     float arrow_h = row_h * 0.35f;
                     float arrow_w = row_h * 0.4f;
-                    float cx = bpt_pc_x0 + 14.0f;
+                    float cx = bpt_pc_x0 + ui_px(8.0f);
                     float cy = icons_cell_pos.y + row_h * 0.5f;
                     ImVec2 p1(cx - arrow_w * 0.5f, cy - arrow_h);
                     ImVec2 p2(cx + arrow_w * 0.5f, cy);
                     ImVec2 p3(cx - arrow_w * 0.5f, cy + arrow_h);
-                    dl->AddTriangleFilled(p1, p2, p3, IM_COL32(0, 255, 0, 255));
+                    dl->AddTriangleFilled(p1, p2, p3, ui_col(UI_COL_GREEN_TEXT));
                 }
                 else if (is_pc_within)
                 {
-                    /* Žlutá šipka → — regPC ukazuje dovnitř instrukce */
+                    /* Jantarová šipka -> - regPC ukazuje dovnitř instrukce */
                     float arrow_h = row_h * 0.25f;
-                    float line_start = bpt_pc_x0 + 3.0f;
-                    float line_end = bpt_pc_x0 + COL_ICONS_BASE_WIDTH - 3.0f;
+                    float line_start = bpt_pc_x0 + ui_px(2.0f);
+                    float line_end = bpt_pc_x0 + ui_px(COL_ICONS_BASE_WIDTH) - ui_px(2.0f);
                     float cy = icons_cell_pos.y + row_h * 0.5f;
-                    ImU32 yellow = IM_COL32(255, 255, 0, 255);
-                    dl->AddLine(ImVec2(line_start, cy), ImVec2(line_end - 3, cy), yellow, 2.0f);
+                    ImU32 yellow = ui_col(UI_COL_AMBER);
+                    dl->AddLine(ImVec2(line_start, cy), ImVec2(line_end - ui_px(2), cy), yellow, ui_px(1.0f));
                     dl->AddTriangleFilled(
-                        ImVec2(line_end - 5, cy - arrow_h),
+                        ImVec2(line_end - ui_px(3), cy - arrow_h),
                         ImVec2(line_end, cy),
-                        ImVec2(line_end - 5, cy + arrow_h),
+                        ImVec2(line_end - ui_px(3), cy + arrow_h),
                         yellow);
                 };
 
@@ -3501,9 +4280,9 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
                     unsigned cov_state = dbg_cov_data_pc_state(rows[i].addr);
                     if (cov_state != 0)
                     {
-                        float x0 = bpt_pc_x0 + COL_ICONS_BASE_WIDTH + 1.0f;
+                        float x0 = bpt_pc_x0 + ui_px(COL_ICONS_BASE_WIDTH) + 1.0f;
                         dl->AddRectFilled(ImVec2(x0, icons_cell_pos.y + 1.0f),
-                                          ImVec2(x0 + COL_ICONS_COVERAGE_WIDTH - 3.0f,
+                                          ImVec2(x0 + ui_px(COL_ICONS_COVERAGE_WIDTH) - ui_px(2.0f),
                                                  icons_cell_pos.y + row_h - 1.0f),
                                           dbg_coverage_state_color(cov_state));
                     };
@@ -3516,38 +4295,17 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
              * jméno symbolu místo hex. Detailní info (adresa, comment, modul)
              * se zobrazí v sjednoceném per-row tooltipu (viz render_row_tooltip()).
              *
-             * PC zvyrazneni: lokalni TextColored pro is_pc_exact (zelena) /
-             * is_pc_within (zluta). BYTES, MNEM, TSTATES sloupce zustavaji
-             * default barvou.
+             * PC zvýraznění: is_pc_exact zeleně (UI_COL_GREEN_TEXT), is_pc_within
+             * jantarově (UI_COL_AMBER); jinak vedlejší barvou (návrh 12d).
              */
             ImGui::TableNextColumn();
             const st_SYMBOL *sym = sym_db_lookup_by_addr(rows[i].addr, 0);
-            ImVec4 addr_color;
-            bool addr_colored = false;
-            if (is_pc_exact)
-            {
-                addr_color = ImVec4(0.0f, 1.0f, 0.0f, 1.0f);
-                addr_colored = true;
-            }
-            else if (is_pc_within)
-            {
-                addr_color = ImVec4(1.0f, 1.0f, 0.0f, 1.0f);
-                addr_colored = true;
-            };
+            const ImVec4 addr_color = dasm_col4(is_pc_exact ? UI_COL_GREEN_TEXT
+                                                            : (is_pc_within ? UI_COL_AMBER : UI_COL_TEXT_SECONDARY));
             if (sym && sym->name)
-            {
-                if (addr_colored)
-                    ImGui::TextColored(addr_color, "%s", sym->name);
-                else
-                    ImGui::TextUnformatted(sym->name);
-            }
+                ImGui::TextColored(addr_color, "%s", sym->name);
             else
-            {
-                if (addr_colored)
-                    ImGui::TextColored(addr_color, "%04X:", rows[i].addr);
-                else
-                    ImGui::Text("%04X:", rows[i].addr);
-            };
+                ImGui::TextColored(addr_color, "%04X:", rows[i].addr);
 
             /* Sloupec 3 (BYTES): Bytekódy instrukce - 2-tone barveni
              * (opcode default, operand cyan). bytes_str se nepouzije, render
@@ -3584,13 +4342,13 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
                 const z80_dasm_inst_t *ri = &rows[i].inst;
                 if (ri->t_states2 != 0)
                 {
-                    ImGui::Text("%u/%u",
-                                (unsigned) ri->t_states2,
-                                (unsigned) ri->t_states);
+                    ImGui::TextColored(dasm_col4(UI_COL_TEXT_SECONDARY), "%u/%u",
+                                       (unsigned) ri->t_states2,
+                                       (unsigned) ri->t_states);
                 }
                 else
                 {
-                    ImGui::Text("%u", (unsigned) ri->t_states);
+                    ImGui::TextColored(dasm_col4(UI_COL_TEXT_SECONDARY), "%u", (unsigned) ri->t_states);
                 };
             };
         };
@@ -3603,143 +4361,9 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
         render_branch_arrows(self, rows, *self->shared_visible_rows);
     };
 
-    /*
-     * Navigace klávesnicí — vyžaduje focus okna disasm. Funguje v obou
-     * režimech (animace i pauza); historicky byla gated na is_paused
-     * z důvodu před-dbgapi bezpečnosti, dnes je modifikace focus_addr
-     * za běhu OK.
-     *
-     * UP/DOWN mají dvou-fázové chování:
-     * 1. Primárně posunují selekci (selected_row) v rámci viditelných řádků.
-     * 2. Teprve až je selekce na okraji (řádek 0 nebo poslední), změní
-     *    se focus_addr — scrolluje se obsah tabulky:
-     *    - Dolů: focus_addr += row_lengths[0] (délka první instrukce,
-     *      která odscrolluje z viditelné oblasti).
-     *    - Nahoru: focus_addr -= 1 (posun o 1 bajt, protože zpětný
-     *      disassembly Z80 je nejednoznačný — variabilní délka 1–4 B).
-     */
-    if (ImGui::IsWindowFocused())
-    {
-        if (ImGui::IsKeyPressed(ImGuiKey_DownArrow, true))
-        {
-            /* DOWN fáze 1: posun selekce dolů v rámci viditelných řádků */
-            if (*self->shared_selected_row < *self->shared_visible_rows - 1)
-            {
-                (*self->shared_selected_row)++;
-            }
-            else
-            {
-                /*
-                 * DOWN fáze 2: selekce je na posledním řádku — scrollování obsahu.
-                 * focus_addr += délka první instrukce, která odscrolluje nahoru
-                 * z viditelné oblasti. Nová instrukce se objeví dole.
-                 */
-                *self->shared_focus_addr = (uint16_t)(*self->shared_focus_addr + row_lengths[0]);
-                dbg_refresh_request();
-            };
-        };
-
-        if (ImGui::IsKeyPressed(ImGuiKey_UpArrow, true))
-        {
-            /* UP fáze 1: posun selekce nahoru v rámci viditelných řádků */
-            if (*self->shared_selected_row > 0)
-            {
-                (*self->shared_selected_row)--;
-            }
-            else
-            {
-                /*
-                 * UP fáze 2: selekce je na prvním řádku — scrollování obsahu.
-                 * focus_addr -= 1 bajt. Posun je jen o 1, protože zpětný
-                 * disassembly Z80 je nejednoznačný (variabilní délka 1–4 B).
-                 * Nová instrukce se objeví nahoře.
-                 */
-                *self->shared_focus_addr = (uint16_t)(*self->shared_focus_addr - 1);
-                dbg_refresh_request();
-            };
-        };
-
-        if (ImGui::IsKeyPressed(ImGuiKey_PageDown, true))
-        {
-            if (ImGui::GetIO().KeyCtrl)
-            {
-                /* Ctrl+PgDown: skok blízko konce paměti */
-                *self->shared_focus_addr = 0xFFF0;
-                *self->shared_selected_row = 0;
-            }
-            else
-            {
-                /*
-                 * PgDown: posun o celou stránku dolů.
-                 * Nový focus = adresa posledního řádku aktuální stránky.
-                 */
-                *self->shared_focus_addr = rows[*self->shared_visible_rows - 1].addr;
-                *self->shared_selected_row = 0;
-            };
-            dbg_refresh_request();
-        };
-
-        if (ImGui::IsKeyPressed(ImGuiKey_PageUp, true))
-        {
-            if (ImGui::GetIO().KeyCtrl)
-            {
-                /* Ctrl+PgUp: skok na začátek paměti */
-                *self->shared_focus_addr = 0x0000;
-                *self->shared_selected_row = 0;
-            }
-            else
-            {
-                /*
-                 * PgUp: posun o celou stránku nahoru.
-                 * Odhad: průměrná délka Z80 instrukce je ~2 bajty,
-                 * takže se posuneme o přibližně 20*2 = 40 bajtů zpět.
-                 */
-                int offset = *self->shared_visible_rows * 2;
-                *self->shared_focus_addr = (uint16_t)(*self->shared_focus_addr - offset);
-                *self->shared_selected_row = 0;
-            };
-            dbg_refresh_request();
-        };
-
-        /*
-         * Enter → Inline Assembler (placeholder).
-         * V budoucnu se otevře modální dialog pro editaci instrukce
-         * na adrese aktivního řádku.
-         */
-        if (ImGui::IsKeyPressed(ImGuiKey_Enter, false))
-        {
-            int sel = *self->shared_selected_row;
-            if (sel >= 0 && sel < *self->shared_visible_rows)
-                dbg_iasm_open(rows[sel].addr, rows[sel].mnemonic, 0, IASM_OPEN_DOUBLECLICK);
-        };
-
-        /*
-         * Detekce psaní — otevření inline assembleru prvním znakem instrukce.
-         * Validní první znaky Z80 instrukcí: A, B, C, D, E, H, I, J, L, N, O, P, R, S, X
-         * (odpovídají prvním písmenům všech Z80 mnemoniků).
-         */
-        if (ImGui::IsWindowFocused()
-            && !ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyAlt && !ImGui::GetIO().KeySuper)
-        {
-            static const ImGuiKey valid_keys[] = {
-                ImGuiKey_A, ImGuiKey_B, ImGuiKey_C, ImGuiKey_D, ImGuiKey_E,
-                ImGuiKey_H, ImGuiKey_I, ImGuiKey_J, ImGuiKey_L, ImGuiKey_N,
-                ImGuiKey_O, ImGuiKey_P, ImGuiKey_R, ImGuiKey_S, ImGuiKey_X
-            };
-            static const char valid_chars[] = "ABCDEHIJLNOPRSX";
-
-            for (int k = 0; k < IM_ARRAYSIZE(valid_keys); k++)
-            {
-                if (ImGui::IsKeyPressed(valid_keys[k], false))
-                {
-                    int sel = *self->shared_selected_row;
-                    if (sel >= 0 && sel < *self->shared_visible_rows)
-                        dbg_iasm_open(rows[sel].addr, NULL, valid_chars[k], IASM_OPEN_TYPING);
-                    break;
-                };
-            };
-        };
-    };
+    /* Klávesy výpisu (V224): platí při fokusu kdekoli ve výpisu, ne jen ve výpisu samém. */
+    if (keys_allowed)
+        dasm_nav_keys(self, rows, row_lengths);
 
     /*
      * Kolečko myši — totožné dvou-fázové chování jako UP/DOWN šipky.
@@ -3753,38 +4377,9 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
      * NoScrollWithMouse flag na childu zabraňuje ImGui v konzumaci wheel eventů.
      */
     if (ImGui::IsWindowHovered())
-    {
-        float wheel = ImGui::GetIO().MouseWheel;
-        if (wheel > 0.0f)
-        {
-            /* Kolečko nahoru — fáze 1: posun selekce */
-            if (*self->shared_selected_row > 0)
-            {
-                (*self->shared_selected_row)--;
-            }
-            else
-            {
-                /* Fáze 2: scrollování obsahu — focus_addr -= 1 */
-                *self->shared_focus_addr = (uint16_t)(*self->shared_focus_addr - 1);
-                dbg_refresh_request();
-            };
-        }
-        else if (wheel < 0.0f)
-        {
-            /* Kolečko dolů — fáze 1: posun selekce */
-            if (*self->shared_selected_row < *self->shared_visible_rows - 1)
-            {
-                (*self->shared_selected_row)++;
-            }
-            else
-            {
-                /* Fáze 2: scrollování obsahu — focus_addr += délka první instrukce */
-                *self->shared_focus_addr = (uint16_t)(*self->shared_focus_addr + row_lengths[0]);
-                dbg_refresh_request();
-            };
-        };
-    };
+        dasm_nav_wheel(self, row_lengths);
 
+    ImGui::PopFont();
     ImGui::EndChild();
 
     /*
@@ -3799,18 +4394,15 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
  * =========================================================================
  *
  * Sestaví celou sekci Disassembled instance:
- * 1. Obalový child s rámečkem a fixní šířkou (shrink-to-content, nikdy neexpanduje)
- * 2. Nadpis sekce — SeparatorText("Disassembled") zarovnaný na střed
- * 3. Horní tabulka (historie) — výška = (section_height - nadpis) * split_ratio
- *    (vykreslí se pouze pokud self->enable_history)
- * 4. Splitter (posuvník mezi tabulkami) - pouze pokud enable_history
- * 5. Dolní tabulka (disassembly) — výška = zbytek
+ * 1. Obalový child přes celou šířku okna (V214: roztahuje se s oknem)
+ * 2. Hlavička jako nástrojová lišta (pole adresy, Follow PC, T-states)
+ * 3. Horní tabulka (historie) - výška v celých řádcích (history_rows,
+ *    V222); vykreslí se pouze pokud self->enable_history
+ * 4. Táhlo mezi tabulkami - pouze pokud enable_history
+ * 5. Dolní tabulka (disassembly) - výška = zbytek
+ * 6. Vpravo adresní šoupátko ##dbg_addr_slider přes výšku obou tabulek
  *
- * Obě tabulky používají zmenšený font (DBG_CONTENT_FONT_SIZE_OFFSET)
- * definovaný v debugger_state.h — jednotné nastavení pro celou středovou část.
- *
- * Šířka sekce se počítá z šířek sloupců dolní tabulky (se zmenšeným fontem)
- * + padding. Výška expanduje podle parametru section_height.
+ * Obě tabulky kreslí písmo výpisu (DBG_LIST_FONT_RATIO, V218).
  */
 void dbg_disasm_view_render(DisassembledView *self, float section_height)
 {
@@ -3824,109 +4416,50 @@ void dbg_disasm_view_render(DisassembledView *self, float section_height)
      */
     ImGui::PushID(self->window_id ? self->window_id : "main");
 
+    self->test_info.text_font_size = ImGui::GetFontSize();
+    self->test_info.view_right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+
     bool is_paused = EMULATOR_TEST_PAUSED;
+
+    /* Klávesy výpisu (V224): rozhoduje fokus okna, do kterého se výpis
+     * kreslí (i hlavička, historie a šoupátko), posouzený před vnořenými okny.
+     * Platí-li, výpis si je převezme před navigací ImGui (S8 Z1). */
+    const bool keys_allowed = dasm_keys_allowed();
+    if (keys_allowed)
+        dasm_claim_keys();
 
     /* Synchronizace symtab cache - volá se 1× per render frame, no-op pokud
      * sym_db verze odpovídá. Bridge sloupec je sdílený pro obě tabulky
      * i pro stateless dbg_dasm_get_line(). */
     sync_dasm_symtab();
 
-    /*
-     * Výpočet celkové šířky sekce (shrink-to-content).
-     *
-     * Šířka = součet sloupců dolní tabulky + padding.
-     * Dolní tabulka má zmenšený font (DBG_CONTENT_FONT_SIZE_OFFSET), proto
-     * počítáme char_w se zmenšením. Horní tabulka (historie) používá
-     * normální font, ale má stretch sloupec — přizpůsobí se.
-     */
-    float base_font_size = ImGui::GetFontSize();
-    float dasm_font_scale = (base_font_size + DBG_CONTENT_FONT_SIZE_OFFSET) / base_font_size;
-    if (dasm_font_scale < 0.5f)
-        dasm_font_scale = 0.5f;
-    float char_w = ImGui::CalcTextSize("0").x * dasm_font_scale;
-    int dasm_n_cols = self->show_tstates ? 5 : 4;
-    float text_chars = (float)(DASM_ADDR_CHARS + DASM_BYTES_CHARS + DASM_MNEM_CHARS);
-    if (self->show_tstates)
-        text_chars += (float) DASM_TSTATES_CHARS;
-    float table_content_w = COL_ICONS_WIDTH + char_w * text_chars;
-    /* Přičteme tabulkový padding: dasm_n_cols sloupců × 2 × CellPadding.x */
-    table_content_w += (float) dasm_n_cols * 2.0f * ImGui::GetStyle().CellPadding.x;
-    /* Přičteme padding child okna (tabulky jsou uvnitř childu s borders) */
-    table_content_w += ImGui::GetStyle().WindowPadding.x * 2;
-    /* Šířka sekce = tabulky + mezera + slider */
-    float section_width = table_content_w + ImGui::GetStyle().ItemSpacing.x + SLIDER_WIDTH;
+    const ImGuiStyle &st = ImGui::GetStyle();
 
     /*
-     * Obalový child — fixní šířka, sekce nikdy neexpanduje horizontálně.
-     * Výška se přebírá z parametru section_height.
-     * ImGuiChildFlags_Borders kreslí rámeček kolem celé sekce
-     * (odpovídá GTK Frame ze starého debuggeru).
+     * Obalový child přes celou šířku okna: rozšíření okna rozšíří hlavičku
+     * i plochu výpisu (dřív pevná šířka podle sloupců a hlavička uříznutá,
+     * V214). Bez rámečku: rámeček mají plochy historie a výpisu.
      */
-    ImGui::BeginChild("##dbg_section", ImVec2(section_width, section_height),
-                      ImGuiChildFlags_Borders,
+    ImGui::BeginChild("##dbg_section", ImVec2(0.0f, section_height),
+                      ImGuiChildFlags_None,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
-    /*
-     * Hlavička sekce - rich layout:
-     *   [text entry: Address or symbol] [Follow PC] [T-states]
-     *
-     * Text entry: Enter = parse + jump na adresu / symbol. Pro hlavní
-     * instanci je "Follow PC" disabled (= UI nedovolí vypnout, hodnota
-     * vždy true). "T-states" přepíná per-instance show_tstates.
-     *
-     * Implementace v render_disasm_header() níže (free function).
-     */
-    float header_y_before = ImGui::GetCursorPosY();
+    /* Hlavička: nástrojová lišta (pole adresy, Follow PC, T-states). */
+    const float header_y_before = ImGui::GetCursorPosY();
     render_disasm_header(self);
-    float header_y_after = ImGui::GetCursorPosY();
-    float title_height = header_y_after - header_y_before + ImGui::GetStyle().ItemSpacing.y;
+    float remaining_height = section_height - (ImGui::GetCursorPosY() - header_y_before);
+    if (remaining_height < ui_px(MIN_TABLE_HEIGHT))
+        remaining_height = ui_px(MIN_TABLE_HEIGHT);
 
     /*
-     * Výpočet výšek tabulek na základě split_ratio.
-     * Odečteme výšku nadpisu, splitteru a drobné mezery.
+     * Layout pod hlavičkou: vlevo tabulky + táhlo, vpravo adresní šoupátko
+     * přes celou výšku obou tabulek.
      */
-    float remaining_height = section_height - title_height;
-    float usable_height = remaining_height - SPLITTER_HEIGHT - ImGui::GetStyle().ItemSpacing.y * 2;
+    float tables_width = ImGui::GetContentRegionAvail().x - ui_px(SLIDER_WIDTH) - st.ItemSpacing.x;
+    if (tables_width < 1.0f)
+        tables_width = 1.0f;
 
-    /*
-     * Při prvním otevření vypočítáme split_ratio tak, aby v horní tabulce
-     * bylo vidět přesně 3 řádky. Používáme zmenšený font (stejný jako tabulka).
-     * Příznak je per-instance (initial_ratio_set), takže se přepočet provede
-     * jednou per instance.
-     */
-    if (self->enable_history && !self->initial_ratio_set && usable_height > 0.0f)
-    {
-        float row_h = ImGui::GetTextLineHeight() * dasm_font_scale
-                      + ImGui::GetStyle().CellPadding.y * 2.0f;
-        /* 3 řádky + padding child okna (borders) */
-        float desired_h = row_h * 3.0f + ImGui::GetStyle().WindowPadding.y * 2.0f;
-        float ratio = desired_h / usable_height;
-        if (ratio < 0.05f) ratio = 0.05f;
-        if (ratio > 0.8f) ratio = 0.8f;
-        *self->shared_history_split_ratio = ratio;
-        self->initial_ratio_set = true;
-    };
-
-    float history_height = usable_height * (*self->shared_history_split_ratio);
-    float disasm_height = usable_height * (1.0f - *self->shared_history_split_ratio);
-
-    /* Zajistíme minimální výšku pro obě tabulky */
-    if (history_height < MIN_TABLE_HEIGHT)
-        history_height = MIN_TABLE_HEIGHT;
-    if (disasm_height < MIN_TABLE_HEIGHT)
-        disasm_height = MIN_TABLE_HEIGHT;
-
-    /*
-     * Layout pod nadpisem: vlevo tabulky+splitter, vpravo vertikální slider.
-     *
-     * Tabulky (historie + splitter + disassembly) zabírají levou část,
-     * slider (šoupátko) je napravo a sahá přes celou výšku obou tabulek.
-     */
-
-    /* Šířka tabulek = dostupná šířka minus slider a mezera */
-    float tables_width = ImGui::GetContentRegionAvail().x - SLIDER_WIDTH - ImGui::GetStyle().ItemSpacing.x;
-
-    /* Levá část — tabulky a splitter v child okně (kvůli horizontálnímu layoutu) */
+    /* Levá část - tabulky a táhlo v child okně (kvůli horizontálnímu layoutu) */
     ImGui::BeginChild("##dbg_tables", ImVec2(tables_width, remaining_height),
                       ImGuiChildFlags_None,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
@@ -3934,39 +4467,54 @@ void dbg_disasm_view_render(DisassembledView *self, float section_height)
     if (self->enable_history)
     {
         /*
-         * Horní tabulka — historie vykonaných instrukcí.
-         * V animačním režimu se aktualizuje s každým framem.
-         * V editačním režimu je zamrzlá na posledním stavu.
+         * Horní tabulka - historie vykonaných instrukcí, výška v celých
+         * řádcích. Výpisu musí zůstat aspoň MIN_TABLE_HEIGHT; menší okno
+         * ukáže méně řádků historie, uložený počet se nemění.
          */
-        render_history_table(self, history_height);
+        float hist_row_h = self->hist_row_h_meas; /* skutečná výška z minulého snímku */
+        if (hist_row_h <= 0.0f)
+        {
+            DasmListFontScope list_font;
+            hist_row_h = ImGui::GetTextLineHeight() + st.CellPadding.y * 2.0f;
+        }
+        const float border = dasm_hist_border();
+        const float fixed = ui_px(SPLITTER_HEIGHT) + st.ItemSpacing.y * 2.0f + ui_px(MIN_TABLE_HEIGHT) + 2.0f * border;
+        int max_rows = (int) floorf((remaining_height - fixed) / hist_row_h);
+        if (max_rows > DEBUGGER_HISTORY_LENGTH)
+            max_rows = DEBUGGER_HISTORY_LENGTH;
+        if (max_rows < DASM_HIST_ROWS_MIN)
+            max_rows = DASM_HIST_ROWS_MIN;
+        const int rows = (self->history_rows < max_rows) ? self->history_rows : max_rows;
+        render_history_table(self, (float) rows * hist_row_h + 2.0f * border);
 
-        /* Splitter — horizontální posuvník mezi tabulkami */
-        float splitter_width = ImGui::GetContentRegionAvail().x;
-        render_splitter(splitter_width, self->shared_history_split_ratio, usable_height);
-    }
-    else
-    {
-        /* Bez historie - dolní tabulka zabírá celou plochu (history_height = 0) */
-        disasm_height = remaining_height;
+        /* Táhlo mezi tabulkami (po celých řádcích) */
+        render_splitter(self, ImGui::GetContentRegionAvail().x, hist_row_h, max_rows);
     };
 
     /*
-     * Dolní tabulka — disassemblovaná paměť.
-     * V animačním režimu: zobrazuje disassembly od aktuálního PC (read-only).
-     * V editačním režimu: plná interakce (selekce, klávesnice, context menu).
+     * Dolní tabulka - disassemblovaná paměť, výška = zbytek.
+     * Za běhu emulace s Follow PC sleduje PC; plná interakce v obou
+     * režimech (výběr, klávesnice, kontextová nabídka).
      */
-    render_disassembly_table(self, disasm_height, is_paused);
+    float disasm_height = ImGui::GetContentRegionAvail().y;
+    if (disasm_height < ui_px(MIN_TABLE_HEIGHT))
+        disasm_height = ui_px(MIN_TABLE_HEIGHT);
+    render_disassembly_table(self, disasm_height, is_paused, keys_allowed);
 
     ImGui::EndChild(); /* ##dbg_tables */
 
     /*
-     * Pravá část — vertikální šoupátko (slider) pro nastavení adresy focusu.
+     * Pravá část - adresní šoupátko ##dbg_addr_slider (VSliderInt) pro
+     * nastavení adresy focusu. Není to posuvník obsahu: význam zůstává
+     * (doplněk rozhodnutí dávky 12), mění se jen barvy (tokeny) a měřítko.
      *
      * Rozsah: 0x0000–0xFFFF. Nahoře je 0x0000, dole 0xFFFF.
      * ImGui VSliderInt má hodnotu nahoře = max, dole = min,
      * proto invertujeme: slider_val = 0xFFFF - focus_addr.
      *
-     * Při změně slideru se nastaví focus_addr a selected_row = 0.
+     * Při změně slideru se nastaví focus_addr a selected_row = 0. Držené
+     * šoupátko (slider_held) za běhu obchází Follow PC v příštím snímku
+     * (render_disassembly_table()).
      */
     ImGui::SameLine();
 
@@ -3974,8 +4522,19 @@ void dbg_disasm_view_render(DisassembledView *self, float section_height)
     int slider_min = 0;
     int slider_max = 0xFFFF;
 
+    /* vzhled z tokenů: drážka plochou karty, jezdec silným okrajem, při tahu akcentem */
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, ui_col(UI_COL_CARD));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ui_col(UI_COL_RAISED));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ui_col(UI_COL_RAISED));
+    ImGui::PushStyleColor(ImGuiCol_SliderGrab, ui_col(UI_COL_BORDER_STRONG));
+    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ui_col(UI_COL_ACCENT));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ui_px(SLIDER_WIDTH) * 0.5f);
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, ui_px(SLIDER_WIDTH) * 0.5f);
+    self->test_info.slider_track_col = ImGui::GetColorU32(ImGuiCol_FrameBg);
+    self->test_info.slider_grab_col = ImGui::GetColorU32(ImGuiCol_SliderGrab);
+
     /* Prázdný formátovací řetězec — nechceme zobrazovat číslo na slideru */
-    if (ImGui::VSliderInt("##dbg_addr_slider", ImVec2(SLIDER_WIDTH, remaining_height),
+    if (ImGui::VSliderInt("##dbg_addr_slider", ImVec2(ui_px(SLIDER_WIDTH), remaining_height),
                            &slider_val, slider_min, slider_max, ""))
     {
         uint16_t new_addr = (uint16_t)(0xFFFF - slider_val);
@@ -3983,96 +4542,24 @@ void dbg_disasm_view_render(DisassembledView *self, float section_height)
         {
             *self->shared_focus_addr = new_addr;
             *self->shared_selected_row = 0;
+            self->page_n = 0;
             dbg_refresh_request();
         };
     };
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(5);
 
     /* Detekce drag stavu - po VSliderInt() je IsItemActive() true pokud
      * uživatel drží LMB na slideru. Per-frame update flagu pro Follow PC
      * bypass v dalším framu. */
     self->slider_held = ImGui::IsItemActive();
+    test_store_item_rect(self->test_info.slider);
+    ui_test_mark("dasm.slider"); /* [test] souřadnice šoupátka pro skript zkoušky myší (S8 Z4) */
 
-    /*
-     * Navigace šoupátkem — kolečko myši, klávesy.
-     *
-     * Kolečko: posun o 1 bajt (hover stačí).
-     * UP/DOWN: posun o 1 bajt (vyžaduje focus — klik na slider).
-     * PgUp/PgDown: posun o ~stránku (visible_rows * 2 bajtů).
-     * Ctrl+PgUp/PgDown: skok na začátek/konec paměti.
-     * Home/End: skok na 0x0000 / 0xFFFF.
-     */
-    {
-        bool changed = false;
-        int addr = (int)(*self->shared_focus_addr);
-
-        /* Kolečko myši — reaguje na hover */
-        if (ImGui::IsItemHovered())
-        {
-            float wheel = ImGui::GetIO().MouseWheel;
-            if (wheel > 0.0f)
-            {
-                addr -= 1;
-                changed = true;
-            }
-            else if (wheel < 0.0f)
-            {
-                addr += 1;
-                changed = true;
-            };
-        };
-
-        /* Klávesy — reagují na focus (po kliknutí na slider) */
-        if (ImGui::IsItemFocused())
-        {
-            if (ImGui::IsKeyPressed(ImGuiKey_UpArrow, true))
-            {
-                addr -= 1;
-                changed = true;
-            };
-            if (ImGui::IsKeyPressed(ImGuiKey_DownArrow, true))
-            {
-                addr += 1;
-                changed = true;
-            };
-            if (ImGui::IsKeyPressed(ImGuiKey_PageUp, true))
-            {
-                if (ImGui::GetIO().KeyCtrl)
-                    addr = 0x0000;
-                else
-                    addr -= *self->shared_visible_rows * 2;
-                changed = true;
-            };
-            if (ImGui::IsKeyPressed(ImGuiKey_PageDown, true))
-            {
-                if (ImGui::GetIO().KeyCtrl)
-                    addr = 0xFFFF;
-                else
-                    addr += *self->shared_visible_rows * 2;
-                changed = true;
-            };
-            if (ImGui::IsKeyPressed(ImGuiKey_Home, false))
-            {
-                addr = 0x0000;
-                changed = true;
-            };
-            if (ImGui::IsKeyPressed(ImGuiKey_End, false))
-            {
-                addr = 0xFFFF;
-                changed = true;
-            };
-        };
-
-        if (changed)
-        {
-            /* Oříznutí do rozsahu 0x0000–0xFFFF */
-            if (addr < 0) addr = 0;
-            if (addr > 0xFFFF) addr = 0xFFFF;
-
-            *self->shared_focus_addr = (uint16_t)addr;
-            *self->shared_selected_row = 0;
-            dbg_refresh_request();
-        };
-    };
+    /* Kolečko nad šoupátkem stejně jako nad výpisem (V224); klávesy šoupátka
+     * obsluhuje výpis (dasm_nav_keys() při fokusu kdekoli v okně výpisu). */
+    if (ImGui::IsItemHovered())
+        dasm_nav_wheel(self, self->cached_row_lengths);
 
     ImGui::EndChild(); /* ##dbg_section */
 
@@ -4118,9 +4605,14 @@ DisassembledView *dbg_disasm_view_create(bool enable_history,
     self->hist_cached_count = 0;
     self->hist_cache_valid = false;
     self->cached_bpt_version = 0;
-    self->initial_ratio_set = false;
     self->header_input_buf[0] = '\0';
     self->header_input_error = false;
+
+    /* Historie: výchozí počet řádků (hlavní instance ho přepíše uloženou hodnotou) */
+    self->history_rows = DASM_HIST_ROWS_DEFAULT;
+    self->split_start_rows = DASM_HIST_ROWS_DEFAULT;
+    self->split_drag_px = 0.0f;
+    self->page_n = 0;
 
     /* Tooltip snapshot - nezachycený při startu */
     self->tooltip_snapshot_row = -1;
@@ -4134,7 +4626,7 @@ DisassembledView *dbg_disasm_view_create(bool enable_history,
      * (debugger_window.cpp, dbg_focus_to.cpp, ...).
      *
      * Detekce hlavní instance podle window_id == "main". Sekundární
-     * instance budou v plánu č. 7 přepnuty na local_state. */
+     * instance (okna #2 až #5) mají vlastní local_state. */
     bool is_main = (window_id != NULL && strcmp(window_id, "main") == 0);
     if (is_main)
     {
@@ -4142,28 +4634,19 @@ DisassembledView *dbg_disasm_view_create(bool enable_history,
         self->shared_selected_row = &g_dbg_ui.selected_row;
         self->shared_selected_addr = &g_dbg_ui.selected_addr;
         self->shared_visible_rows = &g_dbg_ui.visible_rows;
-        self->shared_history_split_ratio = &g_dbg_ui.history_split_ratio;
     }
     else
     {
-        /* Sekundární instance: vlastní storage v local_state.
-         * Inicializace výchozími hodnotami stejnými jako g_dbg_ui (viz
-         * debugger_state.cpp / debugger_ui_state_init).
-         *
-         * TODO: pro plán č. 7 doladit hodnoty výchozího stavu sekundárních
-         *       instancí (např. selected_row = 0, history_split_ratio = 0.35,
-         *       visible_rows = počítáno dynamicky při render).
-         */
+        /* Sekundární instance: vlastní storage v local_state; visible_rows
+         * se přepočítá při prvním vykreslení podle výšky okna. */
         self->local_state.focus_addr = 0x0000;
         self->local_state.selected_row = 0;
         self->local_state.selected_addr = 0x0000;
         self->local_state.visible_rows = 1;
-        self->local_state.history_split_ratio = 0.35f;
         self->shared_focus_addr = &self->local_state.focus_addr;
         self->shared_selected_row = &self->local_state.selected_row;
         self->shared_selected_addr = &self->local_state.selected_addr;
         self->shared_visible_rows = &self->local_state.visible_rows;
-        self->shared_history_split_ratio = &self->local_state.history_split_ratio;
     };
 
     return self;
@@ -4219,6 +4702,35 @@ void dbg_disasm_view_focus_to(DisassembledView *self, uint16_t addr)
 }
 
 
+void dbg_disasm_view_cpu_sync(DisassembledView *self, st_DBG_FOCUS_SYNC *sync, bool first_open, bool follow_only)
+{
+    if (!self || !sync)
+        return;
+
+    const bool is_paused = EMULATOR_TEST_PAUSED ? true : false;
+    st_DBG_FOCUS_SYNC_IN in;
+    in.first_open = first_open;
+    in.is_paused = is_paused;
+    in.reset_count = g_mzarch_main.reset_count;
+    in.pc = g_mzarch_main.cpu->pc;
+    in.pc_visible = dbg_disasm_view_is_addr_visible(self, in.pc);
+    const st_DBG_FOCUS_SYNC_OUT out = dbg_focus_sync_frame(sync, &in);
+
+    /* Okna #2 až #5 jdou na PC jen se zapnutým Follow PC a v pauze: za běhu
+     * je posouvá render_disassembly_table(), bez Follow PC výpis stojí. */
+    if (out.sync_from_cpu && (!follow_only || (self->follow_pc && is_paused)))
+    {
+        *self->shared_focus_addr = in.pc;
+        *self->shared_selected_row = 0;
+        self->page_n = 0;
+    };
+    if (out.apply_request)
+        dbg_disasm_view_focus_to(self, out.request_addr);
+    if (out.refresh)
+        dbg_refresh_request();
+}
+
+
 void dbg_disasm_show_in_slot(int slot_idx, uint16_t addr)
 {
     if (slot_idx == 0)
@@ -4241,17 +4753,16 @@ void dbg_disasm_show_in_slot(int slot_idx, uint16_t addr)
              * postup jako v dbg_disassembled_render). */
             s_main_view = dbg_disasm_view_create(true, "main");
             main = s_main_view;
-            if (main && !s_main_persisted_applied)
-            {
-                dbg_disasm_view_set_follow_pc(main,
-                                                s_main_persisted_follow_pc != 0);
-                dbg_disasm_view_set_show_tstates(main,
-                                                  s_main_persisted_show_tstates != 0);
-                s_main_persisted_applied = true;
-            };
+            main_view_apply_persisted(main);
         };
         if (main)
             dbg_disasm_view_focus_to(main, addr);
+
+        /* Focus nastavený výše platí hned, ale okno, které se v tomto
+         * snímku nekreslilo (zavřené, první otevření), ho na začátku svého
+         * prvního snímku přepíše adresou PC (srovnání se stavem CPU v
+         * imgui_debugger_window). Žádost se vyřídí až po tomto srovnání. */
+        debugger_window_request_disasm_focus(addr);
 
         /* V9.4: bring-to-front hlavního debug okna. Pokud bylo už
          * otevřené, ale překryté jiným oknem, jen focus_to by změnil
@@ -4279,6 +4790,14 @@ uint16_t dbg_disasm_view_get_focus_addr(const DisassembledView *self)
     if (!self)
         return 0;
     return *self->shared_focus_addr;
+}
+
+
+uint16_t dbg_disasm_view_get_selected_addr(const DisassembledView *self)
+{
+    if (!self)
+        return 0;
+    return *self->shared_selected_addr;
 }
 
 
@@ -4368,53 +4887,78 @@ DisassembledView *dbg_disasm_view_get_main(void)
 }
 
 
+void dbg_disasm_view_test_info(const DisassembledView *self, DbgDisasmViewTestInfo *out)
+{
+    if (!out)
+        return;
+    if (!self)
+    {
+        memset(out, 0, sizeof(*out));
+        return;
+    };
+    *out = self->test_info;
+    snprintf(out->bpt_tip_line, sizeof(out->bpt_tip_line), "%s", s_test_bpt_tip_line);
+    snprintf(out->bpt_menu_label, sizeof(out->bpt_menu_label), "%s", s_test_bpt_menu_label);
+}
+
+
 float dbg_disasm_view_compute_default_width(bool include_table_extras)
 {
     const ImGuiStyle &st = ImGui::GetStyle();
 
-    /* Hlavicka disasm sekce - 3 prvky:
-     * 1) InputTextWithHint("Address or symbol") - sirka odhadnuta z placeholder
-     *    textu + frame padding + bezpecny rezerva pro user input.
-     * 2) Checkbox "Follow PC" - frame_height + label + inner spacing.
-     * 3) Checkbox "T-states" - dtto. */
-    float input_text_w = ImGui::CalcTextSize("Address or symbol  ").x
-                         + st.FramePadding.x * 2.0f
-                         + 4.0f;  /* drobna rezerva */
-    float follow_w = ImGui::GetFrameHeight()
-                     + st.ItemInnerSpacing.x
-                     + ImGui::CalcTextSize("Follow PC").x;
-    float tstates_w = ImGui::GetFrameHeight()
-                      + st.ItemInnerSpacing.x
-                      + ImGui::CalcTextSize("T-states").x;
+    /* Hlavička: pole adresy, Follow PC, T-states z přeložených textů (V214). */
+    const float header_w = dasm_header_width();
 
-    float header_w = input_text_w
-                     + st.ItemSpacing.x + follow_w
-                     + st.ItemSpacing.x + tstates_w;
+    /* Tabulka výpisu - sloupce ICONS + ADDR + BYTES + MNEM (+ TSTATES) písmem
+     * výpisu, okraj a rámeček plochy výpisu, mezera a adresní šoupátko. */
+    float char_w;
+    {
+        DasmListFontScope list_font; /* výpis se kreslí písmem výpisu */
+        char_w = ImGui::CalcTextSize("0").x;
+    }
+    const float icons_w = ui_px(COL_ICONS_BASE_WIDTH) + ui_px(COL_ICONS_ARROWS_WIDTH);
+    const float chars = (float) (DASM_ADDR_CHARS + DASM_BYTES_CHARS + DASM_MNEM_CHARS)
+                        + (include_table_extras ? (float) DASM_TSTATES_CHARS : 0.0f);
+    const float cell_padding_total = st.CellPadding.x * 2.0f * (include_table_extras ? 5.0f : 4.0f);
+    const float table_w = icons_w + chars * char_w + cell_padding_total
+                          + st.WindowPadding.x * 2.0f + st.ChildBorderSize * 2.0f
+                          + st.ItemSpacing.x + ui_px(SLIDER_WIDTH);
 
-    /* Disasm tabulka - sloupce ICONS + ADDR + BYTES + MNEM (+ TSTATES) +
-     * vertikalni slider. ICONS gutter pri zapnutych branch arrows je 40 px,
-     * jinak 20 px (default ON). Char width pro mono pasaze fontu odhadneme
-     * z "0" (= ~7 px pro default 13px font). */
-    float char_w = ImGui::CalcTextSize("0").x;
-    float icons_w = 40.0f;            /* COL_ICONS_BASE_WIDTH + ARROWS_WIDTH */
-    float addr_w  = 5.0f * char_w;    /* "XXXX:" */
-    float bytes_w = 12.0f * char_w;   /* "XX XX XX XX" */
-    float mnem_w  = 15.0f * char_w;   /* "ld a,(ix+127)" */
-    float tcol_w  = include_table_extras ? (5.0f * char_w) : 0.0f;
-    float cell_padding_total = st.CellPadding.x * 2.0f
-                                * (4.0f + (include_table_extras ? 1.0f : 0.0f));
-    float slider_w = 22.0f;
-    float table_w = icons_w + addr_w + bytes_w + mnem_w + tcol_w
-                    + cell_padding_total + slider_w;
+    const float content_w = (header_w > table_w) ? header_w : table_w;
 
-    float content_w = (header_w > table_w) ? header_w : table_w;
+    /* Okraj okna z obou stran a drobná rezerva na zaokrouhlení; nejméně
+     * DASM_WIN_DEFAULT_W (šířka okna před přestavbou hlavičky, S12 Z3). */
+    const float w = ceilf(content_w + st.WindowPadding.x * 2.0f + ui_px(2.0f));
+    const float floor_w = ui_px(DASM_WIN_DEFAULT_W);
+    return w > floor_w ? w : floor_w;
+}
 
-    /* Window padding (oba okraje) + scrollbar size + drobna rezerva. */
-    float chrome_w = st.WindowPadding.x * 2.0f
-                   + st.ScrollbarSize
-                   + 4.0f;
 
-    return content_w + chrome_w;
+float dbg_disasm_view_compute_min_width(void)
+{
+    const ImGuiStyle &st = ImGui::GetStyle();
+    return ceilf(dasm_header_width() + st.WindowPadding.x * 2.0f + ui_px(2.0f));
+}
+
+
+/**
+ * @brief Přenese do hlavní instance hodnoty uložené v konfiguraci (Follow PC, T-states, řádky historie).
+ * @param main hlavní instance; NULL = nic
+ * @post Hodnoty se aplikují jednou za existenci instance (s_main_persisted_applied).
+ */
+static void main_view_apply_persisted(DisassembledView *main)
+{
+    if (!main || s_main_persisted_applied)
+        return;
+    dbg_disasm_view_set_follow_pc(main, s_main_persisted_follow_pc != 0);
+    dbg_disasm_view_set_show_tstates(main, s_main_persisted_show_tstates != 0);
+    int rows = (int) s_main_persisted_history_rows;
+    if (rows < DASM_HIST_ROWS_MIN)
+        rows = DASM_HIST_ROWS_MIN;
+    if (rows > DEBUGGER_HISTORY_LENGTH)
+        rows = DEBUGGER_HISTORY_LENGTH;
+    main->history_rows = rows;
+    s_main_persisted_applied = true;
 }
 
 
@@ -4427,22 +4971,31 @@ void dbg_disassembled_render(float section_height)
             return; /* alokace selhala - tichý no-op (UI vlákno nemá kam reportovat) */
     };
 
-    /* Aplikace persistovaných flagů (jen jednou per existence singletonu).
-     * Hodnoty s_main_persisted_* jsou naplněny cfgmain při startu z .ini;
-     * tady se přenesou do view přes setters. */
-    if (!s_main_persisted_applied)
-    {
-        dbg_disasm_view_set_follow_pc(s_main_view, s_main_persisted_follow_pc != 0);
-        dbg_disasm_view_set_show_tstates(s_main_view, s_main_persisted_show_tstates != 0);
-        s_main_persisted_applied = true;
-    };
+    /* Aplikace persistovaných hodnot (jen jednou per existence singletonu).
+     * Hodnoty s_main_persisted_* jsou naplněny cfgmain při startu z .ini. */
+    main_view_apply_persisted(s_main_view);
 
     dbg_disasm_view_render(s_main_view, section_height);
 
-    /* Sync zpět do persist storage - aby shutdown uložil aktuální stav.
-     * Cheap (2× bool read + assign). */
+    /* Sync zpět do persist storage - aby shutdown uložil aktuální stav. */
     s_main_persisted_follow_pc = dbg_disasm_view_get_follow_pc(s_main_view) ? 1 : 0;
     s_main_persisted_show_tstates = dbg_disasm_view_get_show_tstates(s_main_view) ? 1 : 0;
+    s_main_persisted_history_rows = (unsigned) s_main_view->history_rows;
+}
+
+
+void dbg_disassembled_cpu_sync(st_DBG_FOCUS_SYNC *sync, bool first_open)
+{
+    /* Při prvním otevření okna ještě instance nemusí existovat: založí se
+     * stejně jako v dbg_disassembled_render(), který ji v témže snímku kreslí. */
+    if (!s_main_view)
+    {
+        s_main_view = dbg_disasm_view_create(true, "main");
+        if (!s_main_view)
+            return; /* alokace selhala - tichý no-op jako dbg_disassembled_render() */
+    };
+    main_view_apply_persisted(s_main_view);
+    dbg_disasm_view_cpu_sync(s_main_view, sync, first_open, false);
 }
 
 
@@ -4452,8 +5005,7 @@ void dbg_disassembled_register_cfg(void *cmod_void)
         return;
     st_CFGMODULE *cmod = (st_CFGMODULE *) cmod_void;
 
-    /* follow_pc default 1 - hlavní okno auto-follow PC. UI checkbox bude
-     * disabled v hlavičce hlavní view, takže reálně se hodnota nemění. */
+    /* follow_pc default 1 - hlavní okno auto-follow PC (přepínač v hlavičce). */
     st_CFGELEMENT *elm = cfgmodule_register_new_element(
         cmod, (char *) "disasm_main_follow_pc", CFGENTYPE_BOOL, 1);
     cfgelement_set_handlers(elm,
@@ -4466,6 +5018,15 @@ void dbg_disassembled_register_cfg(void *cmod_void)
     cfgelement_set_handlers(elm,
                             (void *) &s_main_persisted_show_tstates,
                             (void *) &s_main_persisted_show_tstates);
+
+    /* history_rows default DASM_HIST_ROWS_DEFAULT - počet viditelných řádků
+     * historie hlavního okna (táhlo mezi historií a výpisem, V222). */
+    elm = cfgmodule_register_new_element(
+        cmod, (char *) "disasm_main_history_rows", CFGENTYPE_UNSIGNED,
+        (unsigned) DASM_HIST_ROWS_DEFAULT, (unsigned) DASM_HIST_ROWS_MIN, (unsigned) DEBUGGER_HISTORY_LENGTH);
+    cfgelement_set_handlers(elm,
+                            (void *) &s_main_persisted_history_rows,
+                            (void *) &s_main_persisted_history_rows);
 }
 
 

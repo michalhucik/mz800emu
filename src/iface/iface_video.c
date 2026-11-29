@@ -1,3 +1,11 @@
+/**
+ * @file iface_video.c
+ * @brief Obecné rozhraní videa: g_iface_video, titulek okna, synchronizace startu.
+ *
+ * Mimo jiné drží příznak is_initialized, na který při startu čeká
+ * emulátorové vlákno (emulator_thread()); nastaví ho callback rozběhu
+ * hlavní smyčky (iface_video_main_loop_started()).
+ */
 #include "main.h"
 #include <stdio.h>
 #include <stdint.h>
@@ -26,6 +34,30 @@ struct iface_video_t *g_iface_video = NULL;
 
 #define IFACE_VIDEO_TITLE_SHOW_PERCENTAGE_SPEED 1
 #define IFACE_VIDEO_TITLE_SHOW_FPS 1
+
+/**
+ * @brief Callback rozběhu hlavní smyčky: probudí emulátorové vlákno.
+ *
+ * Registruje ho iface_video_init() přes sdlapp_set_run_started_callback();
+ * volá ho sdlapp_run() v hlavním vlákně hned po nastavení running=TRUE
+ * (i když ukončení bylo vyžádáno dřív). Nastaví is_initialized a pod
+ * is_initialized_mutex signalizuje is_initialized_cond, na kterou čeká
+ * emulator_thread() před inicializací emulátoru. Bez něj by vlákno čekalo
+ * na vypršení časového limitu (1 s) čekání.
+ *
+ * @param user_data Nepoužito.
+ * @post g_iface_video->is_initialized == true (je-li rozhraní inicializované).
+ */
+static void iface_video_main_loop_started(gpointer user_data)
+{
+    (void)user_data;
+    if (!g_iface_video || !g_iface_video->is_initialized_mutex)
+        return;
+    APP_MUTEX_LOCK(g_iface_video->is_initialized_mutex);
+    g_iface_video->is_initialized = true;
+    APP_COND_SIGNAL(g_iface_video->is_initialized_cond);
+    APP_MUTEX_UNLOCK(g_iface_video->is_initialized_mutex);
+}
 
 bool iface_video_init(void)
 {
@@ -57,6 +89,10 @@ bool iface_video_init(void)
         fprintf(stderr, "%s():%d - Could not create Condition!\n", __func__, __LINE__);
         return false;
     };
+
+    /* Emulátorové vlákno čeká na rozběh hlavní smyčky (sdlapp_run());
+     * ohlásí ho callback, ne vypršení časového limitu čekání. */
+    sdlapp_set_run_started_callback(g_sdlapp, iface_video_main_loop_started, NULL);
 
     APP_RWLOCK_CREATE(g_iface_video->redraw_full_screen_request_rwlock);
     if (!g_iface_video->redraw_full_screen_request_rwlock)

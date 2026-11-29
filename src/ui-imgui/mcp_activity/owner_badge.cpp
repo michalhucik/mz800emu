@@ -38,9 +38,20 @@
  * ---------------------------------------------------------------------------
  */
 
+#include <math.h>
+
 #include "main.h"
 #include "libs/imgui/imgui.h"
+#include "libs/imgui/imgui_internal.h"
 #include "owner_badge.h"
+
+#include "i18n.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 
 /* ============================================================================
  * Statické mapy (lifetime = program)
@@ -131,7 +142,47 @@ extern "C" void owner_badge_render(en_DBGAPI_CMD_ORIGIN origin)
         }
         if (tip)
         {
-            ImGui::SetTooltip("%s", tip);
+            ui_tooltip_show(tip);
         }
     }
+}
+
+
+extern "C" void owner_badge_render_cell(en_DBGAPI_CMD_ORIGIN origin)
+{
+    unsigned int col = UI_COL_TEXT_SECONDARY;
+    const char *tip = NULL;
+    switch (origin)
+    {
+        case DBGAPI_CMD_ORIGIN_USER:
+            col = UI_COL_ACCENT_TEXT;
+            tip = _("USER (GUI)");
+            break;
+        case DBGAPI_CMD_ORIGIN_MCP:
+            col = UI_COL_AMBER;
+            tip = _("AI (MCP client)");
+            break;
+        case DBGAPI_CMD_ORIGIN_TEST:
+            col = UI_COL_TEXT_SECONDARY;
+            tip = _("TEST framework");
+            break;
+        case DBGAPI_CMD_ORIGIN_INTERNAL:
+            col = UI_COL_TEXT_DISABLED;
+            tip = _("SYSTEM (internal)");
+            break;
+    }
+    ImGuiWindow *window = ImGui::GetCurrentWindow();
+    if (window->SkipItems) return;
+    const char *text = owner_badge_short_code(origin);
+    const float h = ui_px(UI_TOOL_ROW_H);
+    {
+        UiMonoFontScope mono;
+        const ImVec2 ts = ImGui::CalcTextSize(text, NULL, false);
+        const ImVec2 pos = window->DC.CursorPos;
+        const ImRect bb(pos, ImVec2(pos.x + ceilf(ts.x), pos.y + h));
+        /* stejné účaří jako ostatní prvky řádku (text vystředěný na výšku prvku) */
+        ImGui::ItemSize(bb.GetSize(), floorf((h - ImGui::GetFontSize()) * 0.5f));
+        if (ImGui::ItemAdd(bb, 0)) window->DrawList->AddText(ImVec2(pos.x, floorf(pos.y + (h - ts.y) * 0.5f)), ui_col(col), text);
+    }
+    ui_tooltip(tip);
 }

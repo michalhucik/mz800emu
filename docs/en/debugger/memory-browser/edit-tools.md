@@ -1,33 +1,50 @@
 # Memory Browser - Edit tools
 
 Summary of Memory Browser editing tools: edit mode, undo/redo, Pattern
-fill, Annotations, Freeze bytes and visualization of recently edited
-bytes. All work through the hex view and toolbar of the Memory Browser
-window.
+fill, Annotations, Freeze bytes, Load / Save BIN and visualization of
+recently edited bytes. All work through the hex view, the menu bar and
+the toolbar of the Memory Browser window. The items of the **Edit** menu
+and of the context menu act on the byte under the cursor.
+
+All dialogs of this page open centred over the Memory Browser window
+that opened them; **Enter** confirms, **Esc** cancels.
 
 
 ## 1. Edit mode
 
 Memory Browser has two basic states - **browsing** (default) and
 **editing**. In edit mode the hex view accepts keyboard input and
-changes are written immediately through the `write_bytes` backend to
-memory.
+changes are written immediately to memory.
 
 ### Turning on / off
 
 | Path | What happens |
 |---|---|
 | **Key F2** | Toggle Edit mode for the active Memory Browser instance |
-| **Button Edit: OFF / ON** in toolbar row 1 | Toggle (= equivalent to F2) |
-| **Key Esc** | Disables Edit mode |
+| **Edit toggle** (pencil icon) in the toolbar | Toggle (= equivalent to F2) |
+| **Edit > Edit Mode** | Check item, the same toggle |
+| **Key Esc** | Turns Edit mode off, unless a search is running or the search panel is open (Esc first cancels the search, then closes the panel) |
 
-The **Edit** button has a **red background** when enabled as a visual
-warning that keyboard input now alters memory contents.
+When Edit mode is on, the Edit toggle is highlighted with a line at its
+bottom and the cursor in the hex view is red, as a visual warning that
+keyboard input now alters memory contents.
 
-For **read-only regions** (ROM, FLASH) editing is force-disabled - the
-Edit button is greyed out and F2 does not respond. The same applies
-for **disconnected regions** (= region currently unmapped in the
-banking scheme).
+For **read-only regions** (ROM, FLASH) editing is disabled - the Edit
+toggle and **Edit > Edit Mode** are greyed out and F2 does not respond.
+The same applies for **disconnected regions** (= region currently
+unmapped in the banking scheme).
+
+The **Logical Z80** region is writable as a whole, but it shows memory
+as the CPU sees it, including the ROM mapped at that moment. Typing into
+a byte that the memory does not take (ROM) shows
+`Edit error: 0x0000 is read-only memory, the byte did not change`; the
+cursor stays and no undo level is added. The same holds for a character
+inserted from the Char Inserter.
+
+In the **Edit** menu the items **Fill at Cursor...**, **Undo**, **Redo** and **Insert
+Character...** are available only with Edit mode on; while it is off,
+the Edit menu items show the tooltip `Turn on Edit Mode (F2) to write
+into the region.`
 
 ### Two editing sub-modes
 
@@ -42,14 +59,15 @@ hex view is active:
   position. For special characters (Czech diacritics, Kanji, MZ CG-ROM
   glyphs) see the Char Inserter in [search](search.md).
 
-Switching between sub-modes: the **Tab** key.
+Switching between sub-modes: the **Tab** key. The status line shows
+`Mode: HEX (Tab to switch)` or `Mode: ASCII (Tab to switch)`.
 
 
-## 2. Recently edited badge (yellow underline)
+## 2. Recently edited badge (amber underline)
 
 Each successful byte edit adds a record into the "recently edited"
 storage **per Memory Browser instance**. Edited bytes are shown in the
-hex view with a **yellow underline** under the hex digits and the
+hex view with an **amber underline** under the hex digits and the
 corresponding ASCII glyph.
 
 ### Storage parameters
@@ -71,17 +89,16 @@ disappears.
 
 ### Manual / automatic clear
 
-- **Clear edited button** in toolbar row 1 - manual clear for the
-  active instance
+- **Edit > Clear Edited Marks** - manual clear for the active instance
+  (disabled when there are no marks)
 - **Region switch** - on switching to another region the badges are
   cleared automatically (= new session)
 - **mzarch switch / shutdown** - clear across all instances
 
 ### Visual style
 
-A thin yellow underline (`RGB 255, 220, 70`) under the hex byte and
-the ASCII glyph. Deliberately thin so it does not obscure hex digit
-readability.
+A thin amber underline under the hex byte and the ASCII glyph.
+Deliberately thin so it does not obscure hex digit readability.
 
 
 ## 3. Per-byte undo / redo
@@ -90,20 +107,21 @@ Every memory change through Memory Browser pushes a pre-write snapshot
 onto the **undo stack**. Stacks are per region (key = `region_kind +
 sub_id`).
 
-### Keys
+### Keys and menus
 
 | Key | Action |
 |---|---|
 | **Ctrl+Z** | Undo - restore the previous state (per active region) |
 | **Ctrl+Y** | Redo - reapply the just-undone change |
 
-The same actions are available in the right-click context menu of the
-hex view:
-- **"Undo (X levels)"** - X = number of available levels for the region
-- **"Redo (Y levels)"** - Y = number of available redo levels
+The same actions are in the **Edit** menu (only with Edit mode on) and
+in the right-click context menu of the hex view, with the shortcut
+shown on the right:
+- **Undo (N levels)** - N = number of available levels for the region
+- **Redo (N levels)** - N = number of available redo levels
 
-In the hex view status row, after an operation "Undo: applied" or
-"Undo: nothing to undo" is shown.
+After an operation the second row of the status line shows "Undo:
+applied" or "Undo: nothing to undo".
 
 ### Stack limits
 
@@ -120,6 +138,8 @@ In the hex view status row, after an operation "Undo: applied" or
 - Pattern fill (= 1 push for the whole range as a single snapshot)
 - Char Inserter direct write
 
+Load BIN does not push to undo (see 7).
+
 Standard browser/editor behavior: **a new edit after a series of
 undos discards the redo stack**.
 
@@ -130,57 +150,73 @@ A modal dialog for bulk filling a byte range using one of 6 generators.
 
 ### Opening
 
-Right-click in hex view -> menu item **"Fill at cursor..."**.
+**Edit > Fill at Cursor...** or right-click in the hex view -> **Fill at
+Cursor...**. The Edit menu item needs Edit mode on, the context menu item only a writable region. The dialog
+always fills the region of the window it was opened from (also for
+Memory Browser #2 to #5).
 
 ### Fill Memory dialog
 
 ```
-+-- Fill Memory ----------------------------+
-| Region: User RAM                          |
-| Offset: 0x1000   Length: 256              |
-| Mode:                                     |
-|   ( ) Zero (0x00)                         |
-|   ( ) Fill (0xFF)                         |
-|   ( ) Ramp (0x00 + i)                     |
-|   ( ) Random (seed = ___)                 |
-|   ( ) Pattern (string AA BB CC)           |
-|   ( ) Increment (start = 0x__)            |
-| Pattern: [_________________________]      |
-|                                           |
-|         [Apply]   [Cancel]                |
-+-------------------------------------------+
++-- Fill Memory -------------------------------+
+| Region:  User RAM                            |
+| Start:   0x1000                              |
+| Mode:    [Pattern (hex)            v]        |
+| Length:  [256      ]                         |
+| Pattern (hex): [AA BB CC        ]            |
+|   (example of the pattern)                   |
+|                                              |
+|                       [Cancel]  [Apply]      |
++----------------------------------------------+
 ```
+
+- **Region** - name of the region that is filled
+- **Start** - address of the first byte (the cursor)
+- **Mode** - one of the 6 modes below
+- **Length** - from 1 up to the end of the region, at most 16 MB. A
+  length beyond the end of the region cannot be entered.
+- by the mode: **Start value** (Increment from value), **Random seed**
+  (Random) or **Pattern (hex)** with an example (Pattern)
 
 ### 6 fill modes
 
 | Mode | Meaning |
 |---|---|
-| **Zero** | Fills with all 0x00 |
-| **Fill 0xFF** | Fills with all 0xFF |
-| **Ramp** | i-th byte = `i mod 256` (0, 1, 2, ..., 255, 0, 1, ...) |
+| **Zeros (0x00)** | Fills with all 0x00 |
+| **Ones (0xFF)** | Fills with all 0xFF |
+| **Ramp (00 01 02 ...)** | i-th byte = `i mod 256` (0, 1, 2, ..., 255, 0, 1, ...) |
 | **Random** | Pseudo-random (seeded xorshift32; seed = 0 means "derive from time") |
-| **Pattern** | Repeated hex pattern from user string (max 64 bytes per pattern, `MB_FILL_PATTERN_MAX_BYTES`) |
-| **Increment** | i-th byte = `(start + i) mod 256` |
+| **Pattern (hex)** | Repeated hex pattern from user string (max 64 bytes per pattern, `MB_FILL_PATTERN_MAX_BYTES`) |
+| **Increment from value** | i-th byte = `(start value + i) mod 256` |
 
 ### Pattern parser
 
-The **Pattern** mode accepts a hex string in the form `"AA BB CC dd"` -
-2 hex digits per byte, separators `space` / comma / none (= pairs
+The **Pattern (hex)** mode accepts a hex string in the form `"AA BB CC
+dd"` - 2 hex digits per byte, separators `space` / comma / none (= pairs
 like `"AABBCC"`). Whitespace is ignored. On a syntax error (odd number
-of hex digits, invalid char) the dialog returns an error.
+of hex digits, invalid char) the error is shown in the dialog and the
+dialog stays open.
 
 ### Apply workflow
 
-On **Apply** click:
+On **Apply**:
 
-1. Backend reads the current range contents into a tmp buffer
+1. The current range contents are read into a temporary buffer
    (pre-fill snapshot)
-2. The snapshot is pushed onto the undo stack for the active region
-3. Backend calls `write_bytes` with the generated data
+2. The generated data are written and read back
+3. The snapshot is pushed onto the undo stack for the region (only when
+   something was written)
 4. The range is marked "recently edited", **originals = pre-fill bytes**
-   (so auto-unmark works correctly after undo)
+   (so auto-unmark works correctly after undo); bytes that kept their
+   value are not marked
 
-In the status row: `"Fill: %u bytes written, undo level available"`.
+The result (bytes written, whether an undo level is available) is shown
+in the second row of the status line. In the **Logical Z80** region the
+fill goes over the bus like a CPU write, so the ROM mapped at that moment
+(for example at 0x0000) drops it. When no byte changed, the status line
+says `Fill failed: 0x0000 is read-only memory, nothing written` and no
+undo level is added; a fill only partly in ROM ends with a warning such
+as `Fill: 8 of 16 bytes written, 8 bytes are read-only memory`.
 
 
 ## 5. Annotations with color tag
@@ -188,27 +224,33 @@ In the status row: `"Fill: %u bytes written, undo level available"`.
 Per-byte text comment + RGBA color tag. Storage in an in-memory array
 (max **1024 records**, `MB_ANNOT_MAX_ENTRIES`). Persistence into the
 file `membrowser_annotations.txt` in the working directory - loaded at
-startup, saved at shutdown.
+startup; **Save** and **Delete** in the dialog (and **Delete
+Annotation** in the menus) write the file at once.
 
-### Add / edit
+### Add / edit / delete
 
-Right-click in hex view -> menu item:
-- **"Add annotation at cursor..."** - if there is no annotation at
-  the position
-- **"Edit annotation at cursor..."** - if one already exists
+**Edit** menu or right-click in the hex view:
+- **Add Annotation...** - if there is no annotation at the position
+- **Edit Annotation...** - if one already exists
+- **Delete Annotation** - only when the byte has an annotation
 
 ### Dialog
 
 ```
-+-- Annotation @ 0xC100 ---------------------+
-| Color: [#] (color picker)                  |
-| Text:                                      |
-| [________________________________________] |
-| [________________________________________] |
-|                                            |
-|         [Save]  [Delete]  [Cancel]         |
-+--------------------------------------------+
++-- Edit Annotation ---------------------------+
+| Address:   0xC100                            |
+| Text:                                        |
+| [__________________________________________] |
+| [__________________________________________] |
+| Color tag: [#]                               |
+|                                              |
+|            [Delete]   [Cancel]   [Save]      |
++----------------------------------------------+
 ```
+
+The dialog is called **Add Annotation** or **Edit Annotation**. Fields
+**Address**, **Text** (multi-line) and **Color tag**. **Delete** is
+enabled only for an existing annotation.
 
 ### Text limits
 
@@ -217,19 +259,18 @@ Right-click in hex view -> menu item:
 
 ### Color tag
 
-RGBA picker with several preset swatches. Value `0` (= fully
-transparent) means "neutral default" - no color highlighting.
+Value `0` (= fully transparent) means "neutral default" - no color
+highlighting.
 
 ### Hover tooltip
 
 Hovering with the mouse over a byte with an annotation in HEX or ASCII
-column shows an ImGui tooltip with a color swatch (12x12), address
-and annotation text.
+column shows a tooltip with a color swatch, address and annotation text.
 
-### Indicator in status row
+### Indicator in the status line
 
-If the byte under the cursor has an annotation, the bottom bar shows
-a color swatch + annotation text.
+If the byte under the cursor has an annotation, the second row of the
+status line shows the annotation text with its colour.
 
 ### Persistence format
 
@@ -262,15 +303,17 @@ against overwrite by the running program).
 
 ### Freeze byte
 
-Right-click in hex view -> **"Freeze byte at cursor (= 0xXX)"** where
-`XX` is the current byte value that will be frozen.
+**Edit > Freeze Byte (= 0xNN)** or right-click in the hex view ->
+**Freeze Byte (= 0xNN)**, where `NN` is the current byte value that will
+be frozen.
 
-The **Frozen bytes** layer in the Layers panel (ON) draws **dark
-purple BG** on frozen bytes as a visual indicator.
+**Show frozen bytes** under **FROZEN BYTES** in the Layers panel draws
+a **purple** background on frozen bytes; the count is shown next to it
+(`Frozen: N`).
 
 ### Unfreeze
 
-Right-click on a frozen byte -> **"Unfreeze byte at cursor"**.
+On a frozen byte the same item reads **Unfreeze Byte**.
 
 ### Banking-aware apply
 
@@ -286,53 +329,86 @@ Freeze records are runtime only - they are lost after emulator restart.
 ### Example usage: cheat HP lock
 
 1. Find the HP byte in game RAM (search or manual scroll)
-2. Right-click -> **"Freeze byte at cursor (= 0x64)"** (= 100 HP)
+2. Right-click -> **Freeze Byte (= 0x64)** (= 100 HP)
 3. The game continues taking damage internally, but the visible HP
    stays at 100
-4. Enable the visual badge via Layers panel -> **Frozen** ON
+4. Enable the visual badge via Layers panel -> **Show frozen bytes**
 
 
 ## 7. Save / Load BIN
 
-The **Load BIN** and **Save BIN** buttons in toolbar row 1.
+The items **File > Save BIN...** and **File > Load BIN...**. The result (`Saved N
+bytes to file.bin`, `Loaded N bytes from file.bin`) and errors are shown
+in the second row of the status line of the window.
 
 ### Save BIN
 
-Dialog:
+**Save BIN...** first opens the **Save BIN Range** dialog:
 
 ```
-+-- Save region as BIN -----+
-| From: 0x0000              |
-| Size: 65536               |
-| [x] Whole region          |
-| [ ] Offset from cursor    |
-|                           |
-| File: [_______________]   |
-|        [Save]  [Cancel]   |
-+---------------------------+
++-- Save BIN Range ----------------------------+
+| Region: (name, range and size)               |
+| [x] Whole region                             |
+| From: [0x____  ]                             |
+| Size: [0x____  ]                             |
+|       N bytes                                |
+|                                              |
+| Range 0x.... - 0x....  [Cancel]  [Save...]   |
++----------------------------------------------+
 ```
 
-Disabled if the region is empty or disconnected.
+- **Region** - name, range and size of the region
+- **Whole region** - saves the whole region
+- **From** and **Size** - hex fields with the `0x` prefix
+- left of the buttons the range that will be saved (`Range 0x... - 0x...`),
+  or `Invalid range` in red
+
+**Save...** then opens the file dialog. An invalid range disables
+**Save...**. **Save BIN...** is disabled if the window has no region.
 
 ### Load BIN
 
-Loads a binary file and writes it to the region from offset 0 (or
-from the cursor position, depending on the choice). Disabled if:
-- Edit mode is off
-- Region is read-only (ROM, FLASH)
+**Load BIN...** is disabled in a read-only region (ROM, FLASH; tooltip
+`Region is read-only`). After choosing the file the **Load BIN Range**
+dialog opens:
+
+```
++-- Load BIN Range ------------------------------------------------+
+| File:      game.bin                                              |
+| File size: 4096 B                                                |
+| Region:    User RAM                                              |
+| [x] Whole file                                                   |
+| To:            [0x1200  ]                                        |
+| Size:          [0x1000  ]                                        |
+| Source offset: [0x0000  ]                                        |
+|                                                                  |
+| File 0x0000 - 0x0FFF to region 0x1200 - 0x21FF  [Cancel]  [Load] |
++------------------------------------------------------------------+
+```
+
+- **File**, **File size**, **Region** - what is loaded and where
+- **Whole file** - loads the whole file
+- **To** - address in the region, **Size** - number of bytes, **Source
+  offset** - offset in the file
+- left of the buttons the plan `File 0x... - 0x... to region 0x... - 0x...`
+
+The **Load** button is red: loading overwrites memory and cannot be
+undone.
 
 
 ## 8. Char Inserter for special characters
 
 For inserting characters that cannot be typed directly from the
 keyboard (Czech diacritics in Raw encoding, Kanji, MZ CG-ROM glyphs),
-use the **Char Inserter** window - available via the "Insert
-character..." item in the hex view context menu or via Menu Debugger.
+use the **Char Inserter** window - **Edit > Insert Character...** or the
+**Insert Character...** item in the hex view context menu (both only with
+Edit mode on; they open the Char Inserter for this window), or via Menu
+Debugger.
 
 Detailed description: [search](search.md).
 
 
-## 9. ASCII edit dispatch (V1.5+)
+## 9. ASCII edit
 
 In Edit mode + ASCII sub-mode the hex view accepts raw printable 7-bit
 ASCII (0x20..0x7E) directly from the keyboard. For Czech diacritics
@@ -346,14 +422,15 @@ use the Char Inserter.
 |---------|------|
 | **F2** | Toggle Edit mode |
 | **Tab** | Switch HEX <-> ASCII sub-mode |
-| **Esc** | Disable Edit mode |
+| **Esc** | One step per press: cancels a running search, else closes the search panel, else turns Edit off, else closes the window; in a dialog it cancels the dialog |
+| **Enter** | Confirms a dialog |
 | **Ctrl+Z** | Undo (per region) |
 | **Ctrl+Y** | Redo (per region) |
 
 
 ## 11. Related
 
-- [hex-view](hex-view.md) - core hex viewer, edit dispatch, cursor
+- [hex-view](hex-view.md) - core hex viewer, edit dispatch, cursor, status line
 - [search](search.md) - search engine and Char Inserter
-- [layers-regions](layers-regions.md) - Frozen layer and region switching
+- [layers-regions](layers-regions.md) - frozen bytes and region switching
 - [diff-pcg](diff-pcg.md) - Memory Diff and PCG editor

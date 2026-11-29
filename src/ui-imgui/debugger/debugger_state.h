@@ -42,10 +42,22 @@
  */
 #define DBG_DASM_MAX_VISIBLE_ROWS 128
 
+/**
+ * @brief Velikost písma výpisu Disassembly (historie i tabulky) jako poměr k základní velikosti písma UI.
+ *
+ * Rozhodnutí 6 (dávka 12): výpis kreslí menší písmo jako poměr přes systém
+ * písem, ne pevné zmenšení o pixely. Písmo se vkládá ImGui::PushFont() ve
+ * velikosti UI_FONT_BASE * DBG_LIST_FONT_RATIO logických px a měřítko UI
+ * přidává ImGui, takže je výpis v každém měřítku zmenšený stejně (výsledek
+ * ImGui zaokrouhluje na celé px). 0,875 = 14 / 16 px při měřítku 1,0, tedy
+ * dřívější velikost při 100 %.
+ */
+#define DBG_LIST_FONT_RATIO 0.875f
+
 /*
- * Zmenšení fontu v celé středové části debuggeru oproti základní velikosti.
- * Všechny sekce (Disassembled, budoucí Registry, Stack, ...) používají
- * menší font pro úsporu místa. Nastavuje se na jednom místě.
+ * Zmenšení písma panelu CPU Registers (dbg_cpu_panel.cpp) o pevné pixely
+ * oproti písmu okna. Výpis Disassembly ho od kroku 12d nepoužívá (viz
+ * DBG_LIST_FONT_RATIO); okno CPU Registers do kroku 12d nepatří.
  */
 #define DBG_CONTENT_FONT_SIZE_OFFSET (-2.0f)
 
@@ -125,33 +137,11 @@ typedef struct DebuggerUIState
     int visible_rows;
 
     /*
-     * Poměr výšky horní tabulky (historie) vůči celku.
-     * Rozsah 0.0–1.0, výchozí 0.35 (35% pro historii, 65% pro disassembly).
-     * Uživatel mění posuvníkem (splitter) mezi tabulkami.
-     */
-    float history_split_ratio;
-
-    /*
-     * Příznak, že pauza byla vyvolána kliknutím na interaktivní prvek
-     * v debuggeru (ne externě). V takovém případě se zobrazí modální
-     * informační okno "Emulation was paused...".
+     * Příznak, že pauzu vyvolala interakce v debuggeru (dbg_autopause_silent(),
+     * úprava registru v CPU Registers), ne jiná cesta (Alt+P, breakpoint).
+     * Jen se zapisuje; nic ho dnes nečte.
      */
     bool paused_by_debugger_click;
-
-    /*
-     * Příznak, že modální info okno "Emulation was paused..." je právě zobrazeno.
-     * Nastaví se na true po automatické pauze z animačního režimu,
-     * resetuje se po kliknutí na OK.
-     */
-    bool show_pause_info_modal;
-
-    /*
-     * One-shot flag: okno bylo právě otevřeno přes Alt+D z global_shortcuts.
-     * Debugger window ho spotřebuje a přeskočí svůj Alt+D handler na tomto framu,
-     * aby nedošlo k okamžitému zavření (oba handlery reagují na stejný stisk).
-     * Nastavuje global_shortcuts.cpp, spotřebovává debugger_window.cpp.
-     */
-    bool opened_via_alt_d;
 
     /*
      * Centralizované řízení refreshe dat — viz DbgRefreshController.
@@ -204,49 +194,18 @@ extern "C"
     void dbg_refresh_tick(void);
 
     /*
-     * dbg_autopause_on_interaction — obslužná rutina automatické pauzy.
+     * dbg_autopause_silent - tichá auto-pauza (bez hlášky).
      *
-     * Volají ji handlery interaktivních prvků debuggeru (Selectable řádky
-     * disassembly tabulky, budoucí editory registrů atd.), když uživatel
-     * klikne na interaktivní prvek v animačním režimu (emulace běží).
-     *
-     * Chování:
-     * - Pokud emulace běží: pozastaví ji, nastaví flag pro zobrazení
-     *   modálního info okna "Emulation was paused..." a vrátí true.
-     *   Volající by měl v takovém případě přeskočit normální zpracování
-     *   kliku (selekci řádku, editaci apod.), protože uživatel potřebuje
-     *   nejdřív potvrdit pauzu přes modal.
-     * - Pokud je emulace již v pauze: neudělá nic a vrátí false.
-     *   Volající pokračuje normálním zpracováním kliku.
-     *
-     * Tuto funkci NEVOLAJÍ:
-     * - Neinteraktivní prvky (horní tabulka historie — read-only)
-     * - Tlačítka iconbaru (mají vlastní handlery pro pauzu/krokování)
-     * - Menu položky (mají vlastní akce)
-     */
-    bool dbg_autopause_on_interaction(void);
-
-    /*
-     * dbg_autopause_silent — tichá auto-pauza bez modálního info okna.
-     *
-     * Varianta dbg_autopause_on_interaction() pro situace, kdy uživatel
-     * interakcí explicitně očekává pauzu a chce s prvkem rovnou pracovat
-     * (např. in-place edit registru v CPU panelu). Modální okno
-     * "Emulation was paused..." by zde rozbilo edit flow:
-     * klik na hodnotu registru → otevře InputText → modal vyskočí přes
-     * něj → klik OK na modal odebere focus → InputText se zavře dřív,
-     * než uživatel stihne psát.
+     * Pro interakci, při které uživatel čeká pauzu a chce s prvkem rovnou
+     * pracovat (úprava hodnoty registru v CPU Registers).
      *
      * Chování:
-     * - Pokud emulace běží: pozastaví ji, nastaví paused_by_debugger_click
-     *   (sémantika "debugger pauznul"), ale NEnastaví show_pause_info_modal.
-     *   Vrací true.
+     * - Pokud emulace běží: pozastaví ji (dbg_ui_pause()), nastaví
+     *   paused_by_debugger_click a vrátí true.
      * - Pokud je emulace již v pauze: neudělá nic, vrací false.
      *
-     * Tuto funkci by měly volat jen ty interakce, kde modal je rušivý
-     * (= edit registru). Pro ostatní (Selectable v disassembly atd.) se
-     * dál používá dbg_autopause_on_interaction() s modálem jako zpětnou
-     * vazbou.
+     * Dřívější varianta s modálem "Emulation was paused..." neměla
+     * volajícího a byla odstraněna (V212, krok 12e).
      */
     bool dbg_autopause_silent(void);
 

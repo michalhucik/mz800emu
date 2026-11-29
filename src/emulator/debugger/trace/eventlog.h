@@ -1001,10 +1001,10 @@ _Static_assert ( sizeof ( st_EVENTLOG_EXPORT_HEADER ) == 32,
  * event v exportu. Pro deterministický export se doporučuje pauznout emu
  * nebo vypnout recording před voláním.
  *
- * @param path  Cesta k cílovému souboru. Bude přepsán, pokud existuje.
- *              MUSÍ být non-NULL.
+ * @param path  Cesta k cílovému souboru (UTF-8, otevře se @c g_fopen).
+ *              Bude přepsán, pokud existuje. MUSÍ být non-NULL.
  *
- * @return @c 0 OK, @c -1 chyba (= @c fopen / @c fwrite selhání, @c path
+ * @return @c 0 OK, @c -1 chyba (= @c g_fopen / @c fwrite selhání, @c path
  *         NULL nebo ring není inicializován).
  */
 int eventlog_export_to_file ( const char *path );
@@ -1033,9 +1033,10 @@ int eventlog_export_to_file ( const char *path );
  * zapisoval do uvolněné paměti. Čtenáři ringu z UI vlákna (Log, Strip)
  * musí po návratu příkazu počítat se změnou @c count / @c capacity.
  *
- * @param path  Cesta k input souboru. MUSÍ být non-NULL.
+ * @param path  Cesta k input souboru (UTF-8, otevře se @c g_fopen).
+ *              MUSÍ být non-NULL.
  *
- * @return @c 0 OK, @c -1 chyba (= @c fopen selhání, invalid magic /
+ * @return @c 0 OK, @c -1 chyba (= @c g_fopen selhání, invalid magic /
  *         version / record_size, @c fread selhání nebo @c path NULL).
  */
 int eventlog_import_from_file ( const char *path );

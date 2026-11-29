@@ -1,31 +1,31 @@
-# Live Test Eval
+# Live test
 
-Live Test Eval je UI pomůcka v Edit BP dialogu, která dovoluje
+Live test je UI pomůcka v editoru breakpointu, která dovoluje
 vyhodnotit libovolný condition expression proti **aktuálnímu emu state**
 **bez nutnosti vytvářet a uložit BP**. Slouží k ladění výrazů před
 finálním zápisem do `condition` nebo `action`.
 
 ## UI
 
-Sekce "Live Eval Test (optional)" je posledním blokem v Edit BP
-panelu, pod sekcemi BP Options / Name / Trigger logic / Action on
-trigger.
+Oddíl `Live test` je posledním blokem záložky `Trigger` v editoru
+breakpointu (`New Breakpoint` / `Edit Breakpoint #N`), pod řádky
+zvoleného typu.
 
 Komponenty:
 
-- **Textbox** - full width input pro výraz.
-- **Button "Test Eval"** - 100 pt širokým zarovnaný vpravo, na
-  samostatném řádku pod textboxem.
-- **Výsledek** - text pod tlačítkem. Format `= <dec> (0x<hex>)` pro
-  úspěch, `ERR: <message>` pro syntax/eval error.
+- **Pole výrazu** - se zástupným textem `expression`, přes šířku
+  formuláře. Enter v poli výraz vyhodnotí.
+- **Tlačítko `Test`** - vpravo vedle pole, na stejném řádku.
+- **Výsledek** - řádek pod polem. Format `= <dec>  (0x<hex>)` zeleně
+  pro úspěch, text chyby červeně pro syntax/eval error.
 
-Textbox není svázaný s polem condition ani action - je to nezávislý
-scratch buffer per Edit panel session. Hodnota se neukládá nikam (ne
+Pole není svázané s polem condition ani action - je to nezávislý
+scratch buffer per session editoru. Hodnota se neukládá nikam (ne
 do BP, ne do persistence).
 
 ## Naplnění kontextu
 
-Po stisku Test Eval se naplní expression context z live emu state:
+Po stisku `Test` se naplní expression context z live emu state:
 
 - **CPU registry** - aktuální obsah Z80 CPU.
 - **Cycle** = kumulativní GDG pixel ticks (ne Z80 T-state counter).
@@ -35,9 +35,9 @@ Po stisku Test Eval se naplní expression context z live emu state:
 
 Pole závislá na BP hit kontextu (Address / Value / IsRead / IsWrite /
 IsExec / IsPort) zůstávají na 0 / false (= caller je obvykle plní
-per-typ enforcement vrstvou, ale Test Eval žádný hook context nemá).
+per-typ enforcement vrstvou, ale Live test žádný hook context nemá).
 
-### Co Test Eval plní = funguje
+### Co Live test plní = funguje
 
 - **CPU registry** - `A`, `B`, `C`, `D`, `E`, `H`, `L`, `BC`, `DE`,
   `HL`, `SP`, `PC`, `IX`, `IY`.
@@ -53,12 +53,12 @@ per-typ enforcement vrstvou, ale Test Eval žádný hook context nemá).
   `s32`.
 - **`Cycle`, `Frame`, `Scanline`** - z GDG state.
 
-### Co Test Eval NEplní = vždy 0 / false
+### Co Live test NEplní = vždy 0 / false
 
 - **`Address`, `Value`** - bez BP hit kontextu obě 0. Výrazy `Address`
-  / `Value` ve Test Eval vždy vrátí 0.
+  / `Value` v Live testu vždy vrátí 0.
 - **`IsRead`, `IsWrite`, `IsExec`, `IsPort`** - všechny false. Výrazy
-  jako `IsWrite && Value == 0x42` ve Test Eval vždy false.
+  jako `IsWrite && Value == 0x42` v Live testu vždy false.
 - **`self_id`** - explicitně -1, ne ID žádného BP (ani editovaného).
 Čtení portu `port[N]` funguje jako všude jinde: sonda bez vedlejšího
 efektu (viz `expression-syntax.md`: u většiny obvodů vrací místo
@@ -77,9 +77,9 @@ výrazu pocházejí ze stejného okamžiku:
   na přesné ladění ne.
 
 Když emulátor neodpoví do jedné sekundy, výsledek je
-`ERR: The emulator did not respond in time.`
+`The emulator did not respond in time.`
 
-Doporučení: Test Eval používat **při paused debugger** (= klasický
+Doporučení: Live test používat **při paused debugger** (= klasický
 workflow před stiskem Run).
 
 ## Příklady ladění
@@ -156,7 +156,7 @@ Test threshold. Neexistující jméno → 0 (= no error). Detail viz
 
 ## Co NEjde testovat
 
-Tyto výrazy jsou ve Test Eval **syntakticky validní**, ale nedávají
+Tyto výrazy jsou v Live testu **syntakticky validní**, ale nedávají
 smysluplný výsledek:
 
 - **`Address`, `Value`** - vždy 0 (= žádný BP hit ctx).
@@ -164,7 +164,7 @@ smysluplný výsledek:
 - **`Cycle`** - vrací GDG pixel ticks (= ne čistý Z80 T-state).
   Pro per-frame relativní timing je OK.
 - **Side-effect memory read** `[addr]!` - parsováno, ale flag `!` se
-  v Test Eval ignoruje (= vždy běžný memory read bez side-effectu:
+  v Live testu ignoruje (= vždy běžný memory read bez side-effectu:
   MEM_R breakpointy na adrese se nespustí, viz `expression-syntax.md`).
 - **Side-effect port read** `port[N]!` - dtto: čte se jako sonda
   `port[N]`, stav obvodu se nezmění.
@@ -178,9 +178,9 @@ fire (= action `log "%X", Value`).
 ## Související dokumenty
 
 - `expression-syntax.md` - kompletní gramatika condition výrazů
-  (= co lze v Test Eval testovat)
-- `action-dsl.md` - action DSL syntax (= Test Eval vyhodnocuje **jen**
+  (= co lze v Live testu testovat)
+- `action-dsl.md` - action DSL syntax (= Live test vyhodnocuje **jen**
   expression, ne action; pro action neexistuje analog)
 - `types.md` - per-typ kontext (= co plní BP enforce, kontrast oproti
-  Test Eval)
+  Live testu)
 - `README.md` - přehled subsystému

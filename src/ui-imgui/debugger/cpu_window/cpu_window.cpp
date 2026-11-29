@@ -1,19 +1,16 @@
 /*
- * cpu_window.cpp - CPU Registers v samostatném plovoucím okně (Variant B).
+ * cpu_window.cpp - okno CPU Registers debuggeru.
  *
- * Tenký wrapper kolem dbg_cpu_panel_render() ze sections/dbg_cpu_panel.cpp.
- * Vytváří top-level ImGui okno s vlastním title a persistentní geometrií
- * (ImGui ini), uvnitř volá sdílený render core.
+ * Tenká obálka kolem dbg_cpu_panel_render() ze sections/dbg_cpu_panel.cpp:
+ * otevře okno přes ui_window_begin() (uikit/ui_window.h) a obsah nechá na
+ * panelu. Rozvržení obsahu popisuje dbg_cpu_panel.cpp.
  *
- * Layout obsahu: viz dbg_cpu_panel.cpp - registr file, flagy, special
- * sekce, focus tlačítka. Tady je pouze obálka okna.
+ * Stabilní ID okna je "cpu_window" (jméno okna "<titulek>###cpu_window"),
+ * takže uložená poloha nezávisí na překladu titulku.
  *
- * Stabilní ID: "CPU Registers###cpu_window" (= prefix lze později
- * obohatit o arch / mode bez invalidace pozice/velikosti v ini).
- *
- * Default size: ImGui auto-fit při prvním použití (nemá smysl ručně
- * předepisovat - panel se sám smrští na potřebnou výšku registr fileu).
- * Po prvním použití si ImGui zapamatuje user-modified velikost přes ini.
+ * Velikost: okno se samo přizpůsobuje obsahu (AlwaysAutoResize); mění ji
+ * rozbalení oddílu "Cycles & raster" a řádky Z80 PIO. Uživatel velikost
+ * měnit nemůže, poloha se ukládá.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -33,6 +30,8 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_window.h"
 #include "main.h"
 #include "mzarch/mzarch_config.h"
 
@@ -44,58 +43,50 @@
 #include "cpu_window.h"
 #include "ui-imgui/debugger/sections/dbg_cpu_panel.h"
 #include "ui-imgui/debugger/sections/dbg_disassembled.h"
-#include "ui-imgui/auto_layout.h"
 
+
+/** @brief Odhad šířky okna pro první umístění (logické px); skutečnou velikost určuje obsah. */
+#define CPU_WINDOW_HINT_W 183.0f
+/** @brief Odhad výšky okna pro první umístění (logické px). */
+#define CPU_WINDOW_HINT_H 274.0f
 
 /**
- * @brief Render top-level CPU Registers okna.
+ * @brief Vykreslí okno CPU Registers.
  *
- * Otevře ImGui::Begin se stabilním ID a delegovuje obsah na
- * dbg_cpu_panel_render(). Stejný pattern jako bm_window_render.
+ * Otevře okno se stabilním ID "cpu_window" a obsah deleguje na
+ * dbg_cpu_panel_render(). Okno bez uložené polohy se umístí na volné místo
+ * podél boků hlavního okna (UI_WINDOW_PLACE_PORTRAIT). Esc okno zavře,
+ * pokud zrovna není aktivní žádný prvek (rozepsaná hodnota registru si Esc
+ * bere sama: úpravu zruší).
  *
- * Před renderem volá dbg_disassembled_frame_init() (= per-frame guarded
- * init g_dbg_ui + dbg_refresh_tick). Bez tohoto by CPU okno otevřené
- * samostatně (= bez hlavního debug okna a bez sekundárních disasm oken)
- * nikdy nedostalo should_refresh = true a panel by ukazoval zamrzlou
- * cache. Funkce je idempotentní v rámci jednoho framu, takže současné
- * otevření CPU okna i hlavního debuggeru nezpůsobí dvojitý refresh.
+ * Před obsahem volá dbg_disassembled_frame_init() (inicializace g_dbg_ui
+ * a tik obnovy, jednou za snímek). Bez toho by okno otevřené samostatně
+ * (bez hlavního okna debuggeru a bez oken Disassembly) nikdy nedostalo
+ * should_refresh a ukazovalo by zamrzlou kopii dat. Funkce je v rámci
+ * jednoho snímku idempotentní.
  *
- * @param p_open Pointer na bool s viditelností. NULL nebo false = no-op.
+ * @param p_open Příznak otevření okna; křížek a Esc ho nastaví na false. NULL nebo false = funkce nic nedělá.
+ * @pre UI vlákno, uvnitř snímku ImGui.
  */
 extern "C" void cpu_window_render ( bool *p_open ) {
     if ( !p_open || !*p_open ) return;
 
-    /* Per-frame init refresh kontroleru. Volání idempotentní v rámci
-     * jednoho framu (frame guard přes ImGui::GetFrameCount uvnitř funkce). */
+    /* tik obnovy debuggeru; v rámci jednoho snímku idempotentní */
     dbg_disassembled_frame_init ( );
 
-    /*
-     * Auto-resize okna podle obsahu (V3.3, Michal 2026-05-11). User
-     * nemůže manuálně resize, ale to je pro CPU panel acceptable -
-     * obsah je fixní (tabulka + flagy + cyc), velikost by stejně
-     * "blikala" mezi malou a velkou (Cycles & raster collapsed/expanded).
-     * Persistence pozice přes ImGui ini funguje normálně.
-     */
-    ImGuiWindowFlags wflags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse;
+    /* titulek nese i ID kvůli stávajícím překladům (část od "##" ui_window_begin() zahodí) */
+    const st_UI_WINDOW_SPEC win_spec = { _ ( "CPU Registers###cpu_window" ), "cpu_window", CPU_WINDOW_HINT_W, CPU_WINDOW_HINT_H, 0.0f, 0.0f,
+                                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse, UI_WINDOW_PLACE_PORTRAIT,
+                                         UI_WINDOW_KIND_TOOL };
+    if ( ui_window_begin ( &win_spec, p_open ) ) {
+        const bool do_close = ui_window_escape_pressed ( );
 
-    /*
-     * Stabilní ID přes ###. Title bez arch suffixu - Variant B nemá
-     * arch v titulku, jen sdílený "CPU Registers" textový label.
-     *
-     * Auto-layout při fresh open (= bez záznamu v imgui.ini): hledá volné
-     * místo v primárním viewportu mimo ostatní debug okna.
-     */
-    const char *cpu_title = _L ( "CPU Registers###cpu_window" );
-    auto_layout_first_use_portrait ( cpu_title, 320.0f, 480.0f );
-    if ( !ImGui::Begin ( cpu_title, p_open, wflags ) ) {
-        ImGui::End ( );
-        return;
+        /* veškerý obsah: příznaky F, registry, čítače */
+        dbg_cpu_panel_render ( );
+
+        if ( do_close ) *p_open = false;
     };
-
-    /* Veškerý vlastní obsah - registry, flagy, special sekce. */
-    dbg_cpu_panel_render ( );
-
-    ImGui::End ( );
+    ui_window_end ( );
 }
 
 #endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */

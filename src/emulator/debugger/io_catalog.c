@@ -893,14 +893,14 @@ static const char *decode_mz1500_spec(uint8_t value)
  * Bity 4-7 = neviděny GDG (nepoužité).
  */
 static const st_IO_BIT_DESC bits_gdg_dmd[] = {
-    { 0, 1, "DMD0", "Volba grafickeho bloku LSB" },
-    { 1, 1, "DMD1", "Volba grafickeho bloku" },
-    { 2, 1, "DMD2", "Sirka rezimu (0=320, 1=640) - MZ-800 only" },
-    { 3, 1, "DMD3", "MZ-700 rezim (1=MZ-700)" },
-    { 4, 1, "-", "neaktivni" },
-    { 5, 1, "-", "neaktivni" },
-    { 6, 1, "-", "neaktivni" },
-    { 7, 1, "-", "neaktivni" }
+    { 0, 1, "DMD0", "Graphics block select, LSB" },
+    { 1, 1, "DMD1", "Graphics block select" },
+    { 2, 1, "DMD2", "Mode width (0=320, 1=640) - MZ-800 only" },
+    { 3, 1, "DMD3", "MZ-700 mode (1=MZ-700)" },
+    { 4, 1, "-", "unused" },
+    { 5, 1, "-", "unused" },
+    { 6, 1, "-", "unused" },
+    { 7, 1, "-", "unused" }
 };
 
 /**
@@ -914,23 +914,23 @@ static const st_IO_BIT_DESC bits_gdg_dmd[] = {
  */
 #if MZARCH == 800
 static const st_IO_BIT_DESC bits_gdg_status[] = {
-    { 0, 1, "TEMPO", "Stav signalu TEMPO" },
+    { 0, 1, "TEMPO", "State of the TEMPO signal" },
     { 1, 1, "SW1",   "DIP SW1 (1=MZ-700, 0=MZ-800)" },
-    { 2, 1, "CKSW",  "Aktualni stav signalu CKSW (Superimpose)" },
-    { 3, 1, "0",     "Vzdy 0 (overeno)" },
-    { 4, 1, "VSYNC", "Stav signalu VSYNC" },
-    { 5, 1, "HSYNC", "Stav signalu HSYNC" },
-    { 6, 1, "VBLNK", "Stav signalu VBLNK" },
-    { 7, 1, "HBLNK", "Stav signalu HBLNK" }
+    { 2, 1, "CKSW",  "Current state of the CKSW signal (Superimpose)" },
+    { 3, 1, "0",     "Always 0 (verified)" },
+    { 4, 1, "VSYNC", "State of the VSYNC signal" },
+    { 5, 1, "HSYNC", "State of the HSYNC signal" },
+    { 6, 1, "VBLNK", "State of the VBLNK signal" },
+    { 7, 1, "HBLNK", "State of the HBLNK signal" }
 };
 #else  /* MZ-700 / MZ-1500 */
 static const st_IO_BIT_DESC bits_gdg_status[] = {
-    { 0, 1, "TEMPO", "Stav signalu TEMPO" },
-    { 1, 1, "JA1",   "JOY-A SW1 (display) / X osa (vblank), pres joymz; jinak 0" },
-    { 2, 1, "JA2",   "JOY-A SW2 (display) / Y osa (vblank), pres joymz; jinak 0" },
-    { 3, 1, "JB1",   "JOY-B SW1 (display) / X osa (vblank), pres joymz; jinak 0" },
-    { 4, 1, "JB2",   "JOY-B SW2 (display) / Y osa (vblank), pres joymz; jinak 0" },
-    { 7, 1, "HBLNK", "Stav signalu HBLNK" }
+    { 0, 1, "TEMPO", "State of the TEMPO signal" },
+    { 1, 1, "JA1",   "JOY-A SW1 (display) / X axis (vblank), via joymz; otherwise 0" },
+    { 2, 1, "JA2",   "JOY-A SW2 (display) / Y axis (vblank), via joymz; otherwise 0" },
+    { 3, 1, "JB1",   "JOY-B SW1 (display) / X axis (vblank), via joymz; otherwise 0" },
+    { 4, 1, "JB2",   "JOY-B SW2 (display) / Y axis (vblank), via joymz; otherwise 0" },
+    { 7, 1, "HBLNK", "State of the HBLNK signal" }
 };
 #endif
 
@@ -960,9 +960,9 @@ static const st_IO_BIT_DESC bits_gdg_rf[] = {
     { 2, 1, "PL2",    "Plane 2 select" },
     { 3, 1, "PL3",    "Plane 3 select" },
     { 4, 1, "VBANK",  "VRAM bank (0=primary, 1=secondary)" },
-    { 5, 1, "-",      "rezerva" },
-    { 6, 1, "-",      "rezerva" },
-    { 7, 1, "SEARCH", "Search mode (1=hledani 1. pixelu)" }
+    { 5, 1, "-",      "reserved" },
+    { 6, 1, "-",      "reserved" },
+    { 7, 1, "SEARCH", "Search mode (1=search for the 1st pixel)" }
 };
 
 #if MZARCH == 800
@@ -975,53 +975,53 @@ static const st_IO_BIT_DESC bits_gdg_rf[] = {
  * Plná SOF hodnota = 10-bit (SOF1 bity 0-1 = horní 2 bity, SOF0 = dolní 8 bitů).
  */
 static const st_IO_BIT_DESC bits_gdg_sof0[] = {
-    { 0, 8, "SOF[7:0]", "Dolnich 8 bitu scroll offset (SOF)" }
+    { 0, 8, "SOF[7:0]", "Lower 8 bits of the scroll offset (SOF)" }
 };
 
 /**
  * SOF1 (0xCF02 W) - horní 2 bity scroll offset (bity 0-1 zápisu).
  */
 static const st_IO_BIT_DESC bits_gdg_sof1[] = {
-    { 0, 2, "SOF[9:8]", "Hornich 2 bity scroll offset (SOF)" },
-    { 2, 6, "-",        "ignorovano" }
+    { 0, 2, "SOF[9:8]", "Upper 2 bits of the scroll offset (SOF)" },
+    { 2, 6, "-",        "ignored" }
 };
 
 /**
  * SW (0xCF03 W) - scroll width (počet znaků na řádek scroll oblasti).
  */
 static const st_IO_BIT_DESC bits_gdg_sw[] = {
-    { 0, 8, "SW", "Scroll width (chars / radek scroll oblasti)" }
+    { 0, 8, "SW", "Scroll width (chars / row of the scroll area)" }
 };
 
 /**
  * SSA (0xCF04 W) - scroll start address.
  */
 static const st_IO_BIT_DESC bits_gdg_ssa[] = {
-    { 0, 8, "SSA", "Scroll start address (adresa zacatku scroll oblasti)" }
+    { 0, 8, "SSA", "Scroll start address (address of the start of the scroll area)" }
 };
 
 /**
  * SEA (0xCF05 W) - scroll end address.
  */
 static const st_IO_BIT_DESC bits_gdg_sea[] = {
-    { 0, 8, "SEA", "Scroll end address (adresa konce scroll oblasti)" }
+    { 0, 8, "SEA", "Scroll end address (address of the end of the scroll area)" }
 };
 
 /**
  * BCOL (0xCF06 W) - border color (4-bit, bity 0-3 jsou platné).
  */
 static const st_IO_BIT_DESC bits_gdg_bcol[] = {
-    { 0, 4, "BCOL", "Border color (4-bit, paleta GDG)" },
-    { 4, 4, "-",    "ignorovano" }
+    { 0, 4, "BCOL", "Border color (4-bit, GDG palette)" },
+    { 4, 4, "-",    "ignored" }
 };
 
 /**
  * CKSW (0xCF07 W) - Superimpose enable (bit 7).
  *
- * Aktualni stav signalu CKSW lze cist v 0xCE Status, bit 2.
+ * Aktuální stav signálu CKSW lze číst v 0xCE Status, bit 2.
  */
 static const st_IO_BIT_DESC bits_gdg_cksw[] = {
-    { 0, 7, "-",    "ignorovano" },
+    { 0, 7, "-",    "ignored" },
     { 7, 1, "CKSW", "Superimpose enable (1 = ON)" }
 };
 
@@ -1078,14 +1078,14 @@ static const char *decode_cksw(uint8_t value)
  */
 #if MZARCH == 800
 static const st_IO_BIT_DESC bits_ppi_pa[] = {
-    { 0, 4, "KCOL",   "Klavesnicovy column 0..9" },
+    { 0, 4, "KCOL",   "Keyboard column 0..9" },
     { 4, 1, "JOY1EN", "JOY1 enable (0 = scan)" },
     { 5, 1, "JOY2EN", "JOY2 enable (0 = scan)" },
     { 7, 1, "CURST",  "Cursor blinking timer reset (0 = reset)" }
 };
 #else  /* MZ-700 / MZ-1500: bity 4 a 5 nepouzite */
 static const st_IO_BIT_DESC bits_ppi_pa[] = {
-    { 0, 4, "KCOL",   "Klavesnicovy column 0..9" },
+    { 0, 4, "KCOL",   "Keyboard column 0..9" },
     { 7, 1, "CURST",  "Cursor blinking timer reset (0 = reset)" }
 };
 #endif
@@ -1224,42 +1224,76 @@ static const char *decode_ppi_cw(uint8_t value)
  */
 #if MZARCH == 800
 static const st_IO_BIT_DESC bits_ppi_pc[] = {
-    { 0, 1, "PC0",  "OUT: blokovani audio z CTC0 (0=mute)" },
-    { 1, 1, "PC1",  "OUT: data do CMT" },
-    { 2, 1, "PC2",  "OUT: blokovani INT z CTC2 (0=disabled)" },
-    { 3, 1, "PC3",  "OUT: rizeni motoru CMT (rising edge)" },
-    { 4, 1, "PC4",  "IN:  stav motoru CMT" },
-    { 5, 1, "PC5",  "IN:  data z CMT" },
+    { 0, 1, "PC0",  "OUT: blocking of the audio from CTC0 (0=mute)" },
+    { 1, 1, "PC1",  "OUT: data to CMT" },
+    { 2, 1, "PC2",  "OUT: blocking of the INT from CTC2 (0=disabled)" },
+    { 3, 1, "PC3",  "OUT: CMT motor control (rising edge)" },
+    { 4, 1, "PC4",  "IN:  CMT motor state" },
+    { 5, 1, "PC5",  "IN:  data from CMT" },
     { 6, 1, "PC6",  "IN:  cursor blinking timer" },
     { 7, 1, "PC7",  "IN:  VBLN" }
 };
 #else  /* MZ-700 / MZ-1500: bit 0 nepouzity */
 static const st_IO_BIT_DESC bits_ppi_pc[] = {
-    { 1, 1, "PC1",  "OUT: data do CMT" },
-    { 2, 1, "PC2",  "OUT: blokovani INT z CTC2 (0=disabled)" },
-    { 3, 1, "PC3",  "OUT: rizeni motoru CMT (rising edge)" },
-    { 4, 1, "PC4",  "IN:  stav motoru CMT" },
-    { 5, 1, "PC5",  "IN:  data z CMT" },
+    { 1, 1, "PC1",  "OUT: data to CMT" },
+    { 2, 1, "PC2",  "OUT: blocking of the INT from CTC2 (0=disabled)" },
+    { 3, 1, "PC3",  "OUT: CMT motor control (rising edge)" },
+    { 4, 1, "PC4",  "IN:  CMT motor state" },
+    { 5, 1, "PC5",  "IN:  data from CMT" },
     { 6, 1, "PC6",  "IN:  cursor blinking timer" },
     { 7, 1, "PC7",  "IN:  VBLN" }
 };
 #endif
 
 /**
- * Z80 PIO Port A data (0FEh) - tiskárnové výstupní data + vstupy CTC0/VBLN.
+ * Z80 PIO Port A data (0FEh) - stav a řízení tiskárny + vstupy CTC0 a VBLN.
  *
- * Bit interpretace závisí na nastaveni I/O masky (= Mode 3 user
- * direction), což je runtime stav. Popisy jsou indikativní.
+ * Významy bitů jsou zapojení desky MZ-800 podle báze mz800-knowledge
+ * (`reference/agent/hw/07-pio-z80.md`, tabulka "Port A") a odpovídají
+ * emulaci (`pioz80_port_get_raw_input()` v pioz80.c, tiskárna v printer.c):
+ *  - PA0, PA1: vstupy stavu tiskárny BUSY (/RDA) a /STA; bez tiskárny
+ *    čtou 1, s virtuální tiskárnou PA0 zrcadlí PA7, s plotterem MZ-1P16
+ *    jsou to jeho P1.4 a P1.7;
+ *  - PA2, PA3: nezapojené vstupy, na desce uzemněné (čtou 0);
+ *  - PA4: invertovaný OUT0 obvodu 8253 (PC0 obvodu 8255 hradluje jen
+ *    zvuk, ne tento vstup);
+ *  - PA5: VBLN, aktivní v 0 (báze: D17, chování emulátoru ověřené proti
+ *    HW; emulace: g_gdg.vbln = 0 mimo zobrazovanou oblast);
+ *  - PA6: výstup IRT (reset tiskárny), emulace ho nečte;
+ *  - PA7: výstup RDP (STROBE), hrana zachytí bajt portu B do tiskárny.
+ *
+ * Směr bitu v PIO (Mode 3, I/O select) nastavuje program; popis uvádí
+ * zapojení signálu, ne aktuální nastavení obvodu. MZ-1500 sdílí emulaci
+ * Z80 PIO a tento popis; zapojení na desce MZ-1500 v bázi není [neověřeno].
  */
 static const st_IO_BIT_DESC bits_pioz80_a[] = {
-    { 0, 1, "PA0",  "Tiskarna data bit 0 (OUT)" },
-    { 1, 1, "PA1",  "Tiskarna data bit 1 (OUT)" },
-    { 2, 1, "PA2",  "Tiskarna data bit 2 (OUT)" },
-    { 3, 1, "PA3",  "Tiskarna data bit 3 (OUT)" },
-    { 4, 1, "CTC0", "Vstup z CTC0 (audio gate, IN)" },
-    { 5, 1, "VBLN", "Vstup VBLN (vertical blank, IN)" },
-    { 6, 1, "PA6",  "Tiskarna control (OUT)" },
-    { 7, 1, "PA7",  "Tiskarna strobe (OUT)" }
+    { 0, 1, "PA0",  "Printer BUSY (/RDA, IN)" },
+    { 1, 1, "PA1",  "Printer status (/STA, IN)" },
+    { 2, 1, "PA2",  "Not connected (IN, grounded, reads 0)" },
+    { 3, 1, "PA3",  "Not connected (IN, grounded, reads 0)" },
+    { 4, 1, "CTC0", "Inverted CTC0 OUT0 (IN)" },
+    { 5, 1, "VBLN", "VBLN (0 = vertical blanking, IN)" },
+    { 6, 1, "PA6",  "Printer reset IRT (OUT)" },
+    { 7, 1, "PA7",  "Printer strobe (OUT)" }
+};
+
+/**
+ * Z80 PIO Port B data (0FFh) - data tiskárny (Centronics).
+ *
+ * Zdroj: báze `reference/agent/hw/07-pio-z80.md`, tabulka "Port B"
+ * (PB0 až PB7 = 8 datových bitů rozhraní tiskárny, výstup) a emulace
+ * (pioz80.c: výstupní latch portu B jde do tiskárny a na datovou sběrnici
+ * P2 plotteru MZ-1P16). Vstupní piny portu B nejsou zapojené.
+ */
+static const st_IO_BIT_DESC bits_pioz80_b[] = {
+    { 0, 1, "PB0",  "Printer data bit 0 (OUT)" },
+    { 1, 1, "PB1",  "Printer data bit 1 (OUT)" },
+    { 2, 1, "PB2",  "Printer data bit 2 (OUT)" },
+    { 3, 1, "PB3",  "Printer data bit 3 (OUT)" },
+    { 4, 1, "PB4",  "Printer data bit 4 (OUT)" },
+    { 5, 1, "PB5",  "Printer data bit 5 (OUT)" },
+    { 6, 1, "PB6",  "Printer data bit 6 (OUT)" },
+    { 7, 1, "PB7",  "Printer data bit 7 (OUT)" }
 };
 
 /**
@@ -1689,7 +1723,7 @@ const st_IO_PORT_DESC g_io_ports[] = {
     /* ===== 8255 PPI IORQ (0D0h-0D3h) - jen MZ-800 =====
      * MZ-1500 a MZ-700 nemaji PPI na IORQ, pristup je pres MMIO 0xE000-0xE003. */
     {
-        0x00D0, "8255 PPI - Port A (R/W)", "Klavesnicovy column select + JOY enable",
+        0x00D0, "8255 PPI - Port A (R/W)", "Keyboard column select + JOY enable",
         IO_PORT_DIR_RW,
         bits_ppi_pa, sizeof(bits_ppi_pa) / sizeof(bits_ppi_pa[0]),
         read_ppi_pa, NULL,
@@ -1702,7 +1736,7 @@ const st_IO_PORT_DESC g_io_ports[] = {
          * & vkbd_matrix[col] bez probe - reflektuje co bylo cached při
          * posledním CPU IORQ na 0xD1. Konvence dle memory
          * feedback_io_mirror_pending_bits. */
-        0x00D1, "8255 PPI - Port B (R/W)", "Klavesnicovy row data (keyboard scan)",
+        0x00D1, "8255 PPI - Port B (R/W)", "Keyboard row data (keyboard scan)",
         IO_PORT_DIR_RW,
         bits_ppi_pb, sizeof(bits_ppi_pb) / sizeof(bits_ppi_pb[0]),
         read_ppi_pb, NULL,
@@ -1779,7 +1813,7 @@ const st_IO_PORT_DESC g_io_ports[] = {
      * R/W ridici per MR/MW event. read_value pro Overview cte stejny
      * mirror jako primarni IORQ entry (= side-effect free). */
     {
-        0x00E000, "MMIO - PPI Port A (R/W)", "Memory-mapped 8255 PPI Port A (klavesnicovy column select + JOY enable)",
+        0x00E000, "MMIO - PPI Port A (R/W)", "Memory-mapped 8255 PPI Port A (keyboard column select + JOY enable)",
         IO_PORT_DIR_RW,
         bits_ppi_pa, sizeof(bits_ppi_pa) / sizeof(bits_ppi_pa[0]),
         read_ppi_pa, NULL,
@@ -1789,7 +1823,7 @@ const st_IO_PORT_DESC g_io_ports[] = {
         /* PPI Port B - keyboard row scan; klidovy mirror snapshot
          * (= keyboard_matrix[col] & vkbd_matrix[col]) bez probe.
          * Stejny callback jako primarni IORQ entry 0xD1. */
-        0x00E001, "MMIO - PPI Port B (R/W)", "Memory-mapped 8255 PPI Port B (klavesnicovy row data)",
+        0x00E001, "MMIO - PPI Port B (R/W)", "Memory-mapped 8255 PPI Port B (keyboard row data)",
         IO_PORT_DIR_RW,
         bits_ppi_pb, sizeof(bits_ppi_pb) / sizeof(bits_ppi_pb[0]),
         read_ppi_pb, NULL,
@@ -1899,7 +1933,7 @@ const st_IO_PORT_DESC g_io_ports[] = {
         MZ_AVAIL_ALL
     },
     {
-        0x00DB, "FDC - Data (R/W)", "WD279x data register (Sharp invertuje data + side)",
+        0x00DB, "FDC - Data (R/W)", "WD279x data register (Sharp inverts data + side)",
         IO_PORT_DIR_RW,
         NULL, 0,
         NULL, NULL,
@@ -1968,7 +2002,7 @@ const st_IO_PORT_DESC g_io_ports[] = {
      * Stejný layout jako FDC0 (0xD8-0xDF), jen na portech 0x58-0x5F.
      * Mirror gettery čtou g_fdc[FDC1]. Bit deskriptory sdílené s FDC0. */
     {
-        0x0058, "FDC1 - Status / Command (R/W)", "WD279x status (R) / command (W) - sekundarni FDC",
+        0x0058, "FDC1 - Status / Command (R/W)", "WD279x status (R) / command (W) - secondary FDC",
         IO_PORT_DIR_RW,
         NULL, 0,
 #if CFG_HWEXT_HAVE_FDC
@@ -1979,7 +2013,7 @@ const st_IO_PORT_DESC g_io_ports[] = {
         MZ_AVAIL_ALL
     },
     {
-        0x0059, "FDC1 - Track (R/W)", "WD279x track register - sekundarni FDC",
+        0x0059, "FDC1 - Track (R/W)", "WD279x track register - secondary FDC",
         IO_PORT_DIR_RW,
         NULL, 0,
 #if CFG_HWEXT_HAVE_FDC
@@ -1990,7 +2024,7 @@ const st_IO_PORT_DESC g_io_ports[] = {
         MZ_AVAIL_ALL
     },
     {
-        0x005A, "FDC1 - Sector (R/W)", "WD279x sector register - sekundarni FDC",
+        0x005A, "FDC1 - Sector (R/W)", "WD279x sector register - secondary FDC",
         IO_PORT_DIR_RW,
         NULL, 0,
 #if CFG_HWEXT_HAVE_FDC
@@ -2001,7 +2035,7 @@ const st_IO_PORT_DESC g_io_ports[] = {
         MZ_AVAIL_ALL
     },
     {
-        0x005B, "FDC1 - Data (R/W)", "WD279x data register (Sharp invertuje data + side) - sekundarni FDC",
+        0x005B, "FDC1 - Data (R/W)", "WD279x data register (Sharp inverts data + side) - secondary FDC",
         IO_PORT_DIR_RW,
         NULL, 0,
         NULL, NULL,
@@ -2077,14 +2111,14 @@ const st_IO_PORT_DESC g_io_ports[] = {
         MZ_AVAIL_800
     },
     {
-        0x00F3, "PSG - Stereo left (W)", "Druhy PSG channel left (jen pri allow_psg1 stereo)",
+        0x00F3, "PSG - Stereo left (W)", "Second PSG channel left (only with allow_psg1 stereo)",
         IO_PORT_DIR_W,
         NULL, 0,
         NULL, NULL,
         MZ_AVAIL_800
     },
     {
-        0x00F9, "PSG - Stereo right (W)", "Druhy PSG channel right (jen pri allow_psg1 stereo)",
+        0x00F9, "PSG - Stereo right (W)", "Second PSG channel right (only with allow_psg1 stereo)",
         IO_PORT_DIR_W,
         NULL, 0,
         NULL, NULL,
@@ -2099,21 +2133,21 @@ const st_IO_PORT_DESC g_io_ports[] = {
      * V MZ-800/MZ-700 buildech se MZ-1500 sekce nezobrazi (sec_visible==0
      * diky filtru available_for_mzarch). */
     {
-        0x00E9, "PSG stereo - Mono fallback (W)", "SN76489 obe kanaly (write to both - mono fallback)",
+        0x00E9, "PSG stereo - Mono fallback (W)", "SN76489 both channels (write to both - mono fallback)",
         IO_PORT_DIR_W,
         NULL, 0,
         NULL, NULL,
         MZ_AVAIL_1500
     },
     {
-        0x00F2, "PSG stereo - Left (W)", "SN76489 levy kanal (PSG0)",
+        0x00F2, "PSG stereo - Left (W)", "SN76489 left channel (PSG0)",
         IO_PORT_DIR_W,
         NULL, 0,
         NULL, NULL,
         MZ_AVAIL_1500
     },
     {
-        0x00F3, "PSG stereo - Right (W)", "SN76489 pravy kanal (PSG1)",
+        0x00F3, "PSG stereo - Right (W)", "SN76489 right channel (PSG1)",
         IO_PORT_DIR_W,
         NULL, 0,
         NULL, NULL,
@@ -2141,16 +2175,16 @@ const st_IO_PORT_DESC g_io_ports[] = {
         MZ_AVAIL_800 | MZ_AVAIL_1500
     },
     {
-        0x00FE, "Z80 PIO - Port A data (R/W)", "Tiskarna data + CTC0/VBLN inputs",
+        0x00FE, "Z80 PIO - Port A data (R/W)", "Printer status and control + CTC0/VBLN inputs",
         IO_PORT_DIR_RW,
         bits_pioz80_a, sizeof(bits_pioz80_a) / sizeof(bits_pioz80_a[0]),
         read_pioz80_a_data, NULL,
         MZ_AVAIL_800 | MZ_AVAIL_1500
     },
     {
-        0x00FF, "Z80 PIO - Port B data (R/W)", "Tiskarna control bits",
+        0x00FF, "Z80 PIO - Port B data (R/W)", "Printer data (OUT)",
         IO_PORT_DIR_RW,
-        NULL, 0,
+        bits_pioz80_b, sizeof(bits_pioz80_b) / sizeof(bits_pioz80_b[0]),
         read_pioz80_b_data, NULL,
         MZ_AVAIL_800 | MZ_AVAIL_1500
     },

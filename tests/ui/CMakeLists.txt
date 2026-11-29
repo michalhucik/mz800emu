@@ -16,10 +16,22 @@ add_subdirectory(membrowser)
 # s falešným adaptérem a dummy zařízením), tři snímky bez pádu, párování
 # Begin/End, kontrola kolizí ID, klik na buňku mění vybranou adresu,
 # persistence klíčů. UI helpery (dbgapi, I/O Ports, BP panel) stubuje test.
+# Krok 12c: okno skládá sdílené prvky uikit (rám okna, lišta, stavový řádek),
+# test linkuje i nabídku Debugger (menu_debugger.cpp, položka Bus Map).
 mz_add_test(ui-bus-window
     TYPE     UI
     SOURCES  test_bus_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/busmap/bus_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/topmenu/menu_debugger.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
              ${CMAKE_SOURCE_DIR}/tests/peripherals/devbus_dummy.c
     LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
@@ -53,10 +65,19 @@ endif()
 # notifikace událostí, okno dálkového ovládání a tabulka zkratek), okno Replay
 # Control (zkratky, vykreslení bez záznamu, při záznamu, rewindu a přehrávání)
 # a okna Screenshot Control a Audio Capture Control (zkratky, vykreslení).
-# Linkuje UI zdroje přímo; notifikace stubuje test.
+# Linkuje UI zdroje přímo (okna nastavení skládají sdílené prvky uikit, proto
+# i ui_form, ui_widgets, ui_window a písma); notifikace stubuje test.
 mz_add_test(ui-functional
     TYPE     UI
     SOURCES  test_ui_functional.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/videorec/videorec_menu.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/videorec/videorec_setup_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/videorec/videorec_remote_window.cpp
@@ -80,6 +101,16 @@ mz_add_test(ui-functional
 mz_add_test(ui-cmt-dialogs
     TYPE     UI
     SOURCES  test_cmt_dialogs.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_tape_actions.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/device_request_ui.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_view.cpp
@@ -104,6 +135,15 @@ set_tests_properties(ui-cmt-dialogs PROPERTIES SKIP_RETURN_CODE 77)
 mz_add_test(ui-cmt-window
     TYPE     UI
     SOURCES  test_cmt_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_view.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_window.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_analyze_dialog.cpp
@@ -129,7 +169,7 @@ set_tests_properties(ui-cmt-window PROPERTIES SKIP_RETURN_CODE 77)
 # souběh s jinými testy by ho zkresloval.
 set_tests_properties(ui-cmt-window PROPERTIES RUN_SERIAL TRUE)
 # Okno Virtual CMT (cmt_window.cpp) - geometrie decku se
-# skutečným písmem aplikace (DroidSans + Cousine 28 px) a druhý běh v němčině.
+# skutečným písmem aplikace (Inter + JetBrains Mono 28 px) a druhý běh v němčině.
 if(TARGET test_ui-cmt-window)
     target_compile_definitions(test_ui-cmt-window PRIVATE
         MZTEST_FONT_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui/fonts"
@@ -167,6 +207,15 @@ endif()
 mz_add_test(ui-cmt-analyze
     TYPE     UI
     SOURCES  test_cmt_analyze.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_analyze_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_convert_dialog.cpp
@@ -203,6 +252,15 @@ endif()
 mz_add_test(ui-cmt-tools
     TYPE     UI
     SOURCES  test_cmt_tools.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_analyze_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_convert_dialog.cpp
@@ -244,7 +302,8 @@ endif()
 # nedávných médií, modální dialog nad overlayem; krok emulace mezi dvěma
 # snímky (číslo běhu jádra) a toast potvrzení nad overlayem; taby Machine
 # a Display: kopie stavu, geometrie, prvky volají funkce klasického menu,
-# rozbalovací výběr myší i klávesnicí, nové zkratky. S proměnnou
+# rozbalovací výběr myší i klávesnicí, nové zkratky; nezávislost písma
+# a rámce overlaye na měřítku UI oken (ui_scale.cpp). S proměnnou
 # MZ_OVERLAY_SHOT_DIR snímky tabů a galerie widgetů, s
 # MZ_OVERLAY_SHOT_SET=media stavy tabu Media a s MZ_OVERLAY_SHOT_SET=sheet
 # výsuvný list (mimo CTest).
@@ -254,6 +313,8 @@ mz_add_test(ui-overlay
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_view.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_widgets.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_actions.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_tab_media.cpp
@@ -300,4 +361,709 @@ if(TARGET test_ui-overlay)
     # MZ_OVERLAY_SHOT_DIR exportovaná ve shellu vývojáře by v CTest přepnula
     # test do režimu snímků (testy by neběžely): prázdná hodnota = vypnuto.
     set_property(TEST ui-overlay ui-overlay-de ui-overlay-cs APPEND PROPERTY ENVIRONMENT "MZ_OVERLAY_SHOT_DIR=")
+endif()
+
+# Sdílený modul UI (src/ui-imgui/uikit/): tokeny vzhledu shodné s overlay
+# menu, výpočet měřítka UI, převod logických pixelů a přenos měřítka do
+# ImGui (velikost písma 16 px krát měřítko), ruční měřítko v INI
+# ([UI] ui_scale_percent), skladba písem UI (Inter, JetBrains Mono, Lucide,
+# sdílená s overlay menu), náhrada při chybějících souborech písem a rám
+# okna (ui_window: stabilní ID, výchozí velikost, strop pracovní plochou).
+# Bez okna SDL a bez rendereru.
+mz_add_test(ui-uikit
+    TYPE     UI
+    SOURCES  test_uikit.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale_cfg.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;uikit"
+)
+if(TARGET test_ui-uikit)
+    target_compile_definitions(test_ui-uikit PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Sdílené prvky formulářů (src/ui-imgui/uikit/ui_form, ui_widgets): společné
+# hrany prvků, účaří popisku, zalomení dlouhého popisku, úzké okno, zakázaný
+# řádek, patička dialogu a Enter na hlavním tlačítku; pole cesty (tlačítko,
+# výpustka), segmentový přepínač, posuvník s hodnotou, řádek seznamu
+# a klávesový štítek. Bez okna SDL a bez rendereru, ve čtyřech měřítkách UI
+# (0,75 až 2,625).
+mz_add_test(ui-uikit-form
+    TYPE     UI
+    SOURCES  test_uikit_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;uikit"
+)
+if(TARGET test_ui-uikit-form)
+    target_compile_definitions(test_ui-uikit-form PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Sdílené prvky oken stavu čipu (src/ui-imgui/uikit/ui_chip): zvýraznění
+# změny s vnuceným časem, geometrie bitových buněk, společné hrany seznamu
+# registrů, porovnávací tabulky, tabulky "jméno hodnota" a pásu registru.
+# Bez okna SDL a bez rendereru, ve čtyřech měřítkách UI.
+mz_add_test(ui-uikit-chip
+    TYPE     UI
+    SOURCES  test_uikit_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;uikit"
+)
+if(TARGET test_ui-uikit-chip)
+    target_compile_definitions(test_ui-uikit-chip PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Kontrola zdrojů UI (S7 Z3b): objekt *FontScope nesmí žít uvnitř bloku
+# BeginTooltip() ... EndTooltip() (písmo by se vyjmulo až po konci okna
+# bubliny, ladicí build skončí assertem "Missing PopFont()"); bezpečná cesta
+# je UiTooltipScope z ui_fonts.h. Jen čte soubory src/ui-imgui, bez ImGui.
+mz_add_test(ui-tooltip-lint
+    TYPE     STANDALONE
+    SOURCES  test_tooltip_lint.cpp
+    LABELS   "ui;uikit"
+)
+if(TARGET test_ui-tooltip-lint)
+    target_compile_definitions(test_ui-tooltip-lint PRIVATE
+        MZTEST_SRC_DIR="${CMAKE_SOURCE_DIR}"
+    )
+endif()
+
+# Sdílené prvky tabulkových nástrojů (src/ui-imgui/uikit/ui_table_tool):
+# hledání podřetězce bez ohledu na velikost písmen, geometrie filtru
+# s počtem, třístavové "vybrat vše", zarovnání pravé skupiny nástrojové
+# lišty a její zúžení v úzkém okně, vystředění prázdného stavu a výsledek
+# potvrzovacího modálu. Bez okna SDL a bez rendereru, ve čtyřech měřítkách UI.
+mz_add_test(ui-uikit-table
+    TYPE     UI
+    SOURCES  test_uikit_table.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;uikit"
+)
+if(TARGET test_ui-uikit-table)
+    target_compile_definitions(test_ui-uikit-table PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okno Breakpoints a editor breakpointu (src/ui-imgui/debugger/breakpoints)
+# nad skutečným jádrem breakpointů: editor se kreslí nezávisle na okně
+# Breakpoints, požadavek pro dbgapi (konec rozsahu u PC_EXEC), rozhodnutí
+# o zavření editoru po chybě příkazu, důvod zakázaného OK, náhled
+# automatického jména. Pomocné funkce fronty dbgapi stubuje test. Bez okna
+# SDL a bez rendereru.
+mz_add_test(ui-bpt-windows
+    TYPE     UI
+    SOURCES  test_bpt_windows.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/mcp_activity/owner_badge.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/breakpoints/bpt_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/breakpoints/bpt_edit_logic.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger"
+)
+if(TARGET test_ui-bpt-windows)
+    target_compile_definitions(test_ui-bpt-windows PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okna Variables, Watch, Symbols a Bookmarks (dávka 8a) nad skutečnými
+# jádry: tlačítko Add okna Watch otevře okénko přidání, které nezavře
+# pozdní fokus okna; souborové dialogy Load..., Merge... a Save... se
+# otevřou v použitelné velikosti. Přípravu souborového dialogu a skok do disassembleru
+# stubuje test. Bez okna SDL a bez rendereru.
+mz_add_test(ui-d8a-windows
+    TYPE     UI
+    SOURCES  test_d8a_windows.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/mcp_activity/owner_badge.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/vars/vars_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/watch/watch_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/symbols/sym_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/bookmarks/bm_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger"
+)
+if(TARGET test_ui-d8a-windows)
+    target_compile_definitions(test_ui-d8a-windows PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okna MCP Activity, RAM Write Log a Memory Search (dávka 9a): Pause
+# v MCP Activity zmrazí jen zobrazení, Follow drží konec a vypne se
+# odrolováním, dotazy před smazáním a před novým hledáním, chyba pravidelné
+# obnovy záznamu zápisů zmizí po úspěšné obnově, New Search a Apply Filter.
+# Pomocné funkce fronty dbgapi a skoky do jiných oken stubuje test. Bez okna
+# SDL a bez rendereru.
+mz_add_test(ui-d9a-windows
+    TYPE     UI
+    SOURCES  test_d9a_windows.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/mcp_activity/owner_badge.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/mcp_activity/mcp_activity_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger"
+)
+if(TARGET test_ui-d9a-windows)
+    target_compile_definitions(test_ui-d9a-windows PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okno Events (dávka 9b) bez okna SDL a bez rendereru: skutečný ring
+# událostí, filtr a dekodér jádra; pomocné funkce fronty dbgapi, pauzu
+# a skoky do jiných oken stubuje test. S proměnnou prostředí
+# MZTEST_EVW_PERF měří čas snímku okna s plným ringem (jinak je měření
+# přeskočené).
+mz_add_test(ui-d9b-events
+    TYPE     UI
+    SOURCES  test_d9b_events.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/eventview/event_viewer_logic.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/eventview/event_viewer_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;event-viewer"
+)
+if(TARGET test_ui-d9b-events)
+    target_compile_definitions(test_ui-d9b-events PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okno I/O Ports (dávka 9c) bez okna SDL a bez rendereru: skutečný katalog
+# portů, čítače aktivity, ring historie a filtr historie jádra; pomocné
+# funkce fronty dbgapi a skoky do jiných oken stubuje test. S proměnnou
+# prostředí MZTEST_IOW_PERF měří čas snímku okna s plnou historií (jinak je
+# měření přeskočené).
+mz_add_test(ui-d9c-ioports
+    TYPE     UI
+    SOURCES  test_d9c_ioports.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/eventview/event_viewer_logic.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/ioview/io_window_logic.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/ioview/io_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;ui-ioview"
+)
+if(TARGET test_ui-d9c-ioports)
+    target_compile_definitions(test_ui-d9c-ioports PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okna Callstack (experimental) a Disassembler (dávka 10a) bez okna SDL
+# a bez rendereru: přepínač Record, štítky druhů rámců, Reset s dotazem,
+# výpis rozsahu, pruh upozornění po změně polí, Save a Copy vypsaného výpisu,
+# přípona cesty a klávesy modálu uložení. Zásobník volání vkládá test do
+# panelu, paměť čte Disassembler přes čtecí funkci testu; pomocné funkce
+# fronty dbgapi a skoky do jiných oken stubuje test.
+mz_add_test(ui-d10a-windows
+    TYPE     UI
+    SOURCES  test_d10a_windows.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/callstack_window/callstack_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/sections/dbg_callstack.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/dasm_window/dasm_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/dasm_window/dasm_window_logic.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/symbols/symdb_bridge.c
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger"
+)
+if(TARGET test_ui-d10a-windows)
+    target_compile_definitions(test_ui-d10a-windows PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okno CPU Profiler (dávka 10b) bez okna SDL a bez rendereru: záložky
+# Functions, Per PC a Coverage. Agregát profileru funkcí vkládá test do
+# záložky; data pokrytí, skoky do jiných oken a pomocné funkce fronty
+# dbgapi stubuje test. S proměnnou prostředí MZTEST_PF_PERF měří čas snímku
+# záložky Functions (jinak je měření přeskočené).
+mz_add_test(ui-d10b-profiler
+    TYPE     UI
+    SOURCES  test_d10b_profiler.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/profiler/profiler_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/profiler/profiler_common.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/sections/dbg_profiler.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/sections/dbg_profiler_pc.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/sections/dbg_coverage.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger"
+)
+if(TARGET test_ui-d10b-profiler)
+    target_compile_definitions(test_ui-d10b-profiler PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okna zásobníku (dávka 10c) bez okna SDL a bez rendereru: Stack Monitor,
+# Stack Regions a Stack History. Příkazy dbgapi (dbg_ui_stack_*() a další
+# helpery) stubuje test a napodobuje jimi jádro (seznam regionů, historie SP,
+# výpis paměti kolem SP); takt obnovy debuggeru zapíná každý snímek test.
+mz_add_test(ui-d10c-stack
+    TYPE     UI
+    SOURCES  test_d10c_stack.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/stack_window/stack_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/stack_regions_window/stack_regions_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/stack_history_window/stack_history_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/sections/dbg_stack_panel.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/sections/dbg_stack_logic.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger"
+)
+if(TARGET test_ui-d10c-stack)
+    target_compile_definitions(test_ui-d10c-stack PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okna nad pamětí (dávka 11) bez okna SDL a bez rendereru: Memory Browser
+# (všech pět instancí), Memory Diff, Char Inserter a Memory Heatmap. Regiony
+# paměti, čtení a heatmapa jsou skutečné (jádro); pomocné funkce fronty
+# dbgapi a skoky do jiných oken stubuje test.
+file(GLOB _d11_mb_sources
+    ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/membrowser/*.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/membrowser/*.c
+    ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/heatmap/*.cpp
+)
+mz_add_test(ui-d11-memory
+    TYPE     UI
+    SOURCES  test_d11_memory.cpp
+             ${_d11_mb_sources}
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;ui-membrowser"
+)
+if(TARGET test_ui-d11-memory)
+    target_compile_definitions(test_ui-d11-memory PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okno Memory Map (krok S20) bez okna SDL a bez rendereru: hodnoty ve sloupci
+# MX jako odkaz (výška řádku, klik, podtržení, bublina, klávesnice, odpojený
+# MemExt). g_memext a g_memory jsou globály jádra; zápisy do fronty dbgapi
+# stubuje test.
+mz_add_test(ui-s20-memmap
+    TYPE     UI
+    SOURCES  test_s20_memmap.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/memmap/memmap_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger"
+)
+if(TARGET test_ui-s20-memmap)
+    target_compile_definitions(test_ui-s20-memmap PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Souborový dialog (krok S28) bez okna SDL a bez rendereru: ImGuiFileDialog
+# vrací výběr v pořadí, v jakém soubory přibyly (klik, Ctrl+klik, odebrání,
+# Shift rozsah, Ctrl+A), nad skutečným dočasným adresářem; obal dialogu
+# (baseui_filechooser.c, imgui_filechooser.cpp) otevře jeden soubor beze
+# změny a více souborů s cestami v pořadí výběru.
+mz_add_test(ui-s28-filechooser
+    TYPE     UI
+    SOURCES  test_s28_filechooser.cpp
+             ${CMAKE_SOURCE_DIR}/src/baseui/baseui_filechooser.c
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/imgui_filechooser.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui"
+)
+
+# Souborový dialog v adresáři s diakritikou (krok S31) bez okna SDL a bez
+# rendereru, v locale emulátoru i "C": seznam souborů a adresářů, velikost,
+# vstup do podadresáře, IsFileExist() / IsDirectoryExist() a cesta v UTF-8
+# vrácená obalem baseui_filechooser.
+mz_add_test(ui-s31-filechooser-utf8
+    TYPE     UI
+    SOURCES  test_s31_filechooser_utf8.cpp
+             ${CMAKE_SOURCE_DIR}/src/baseui/baseui_filechooser.c
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/imgui_filechooser.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui"
+)
+
+# Okna ladění (dávka 12) bez okna SDL a bez rendereru: okno Debugger
+# (debugger_window.cpp s lištou ikon a nabídkami; výpis Disassembly nahrazuje
+# stub s polem adresy a kontextovou nabídkou). Příkazy dbgapi oken stubuje
+# test; fronta dbgapi má napodobené emu vlákno nad skutečným jádrem.
+mz_add_test(ui-d12-debug
+    TYPE     UI
+    SOURCES  test_d12_debug.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/debugger_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/debugger_state.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/dbg_focus_sync.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/menu/dbg_topmenu.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/menu/dbg_load_mzf.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/vkbd_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui/vkbd/ui_vkbd.c
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/psg_audio_scope_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/psg_wave_draw.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/plotter/plotter_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/topmenu/devices/menu_printer.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/snapshot/snapshot_notification.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger"
+)
+if(TARGET test_ui-d12-debug)
+    target_compile_definitions(test_ui-d12-debug PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okno CPU Registers (S17 bod 5) bez okna SDL a bez rendereru: skutečné okno
+# (cpu_window.cpp, dbg_cpu_panel.cpp), fronta dbgapi s napodobeným emu
+# vláknem nad skutečným jádrem. Hlídá, že velikost okna nezávisí na tom,
+# zda už dorazila první dávka dat z emulátoru, a že se položky oddílu
+# Cycles & raster neposouvají s počtem číslic hodnot (S39, značky
+# ui_test_mark() z ui_table_tool.cpp).
+mz_add_test(ui-s17-cpu
+    TYPE     UI
+    SOURCES  test_s17_cpu.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/debugger_state.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cpu_window/cpu_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/sections/dbg_cpu_panel.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger"
+)
+if(TARGET test_ui-s17-cpu)
+    target_compile_definitions(test_ui-s17-cpu PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okno Debugger po přestavbě (krok 12e) bez okna SDL a bez rendereru: rám,
+# nabídková lišta (File, Windows z menu_debugger.cpp, Emulation, Settings),
+# lišta ikon, stavový řádek, modály Inline Assembler (překlad skutečným
+# jádrem) a Focus To. Výpis nahrazuje stub; příkazy dbgapi stubuje test,
+# fronta dbgapi má napodobené emu vlákno nad skutečným jádrem (Load MZF).
+mz_add_test(ui-d12e-debugger
+    TYPE     UI
+    SOURCES  test_d12e_debugger.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/debugger_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/debugger_state.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/dbg_focus_sync.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/menu/dbg_topmenu.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/menu/dbg_load_mzf.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/sections/dbg_inline_asm.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/sections/dbg_focus_to.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/topmenu/menu_debugger.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger"
+)
+if(TARGET test_ui-d12e-debugger)
+    target_compile_definitions(test_ui-d12e-debugger PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Výpis Disassembly a okna Disassembly #2 až #5 (krok 12d) bez okna SDL a bez
+# rendereru: skutečný výpis (dbg_disassembled.cpp) nad skutečným jádrem, okna
+# #2 až #5 a krokování klávesami lišty ikon. Příkazy dbgapi, Inline Assembler,
+# Focus To, editor breakpointu a data pokrytí stubuje test. Druhý běh téže
+# binárky: jen šířka hlavičky v němčině.
+mz_add_test(ui-d12d-disasm
+    TYPE     UI
+    SOURCES  test_d12d_disasm.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/debugger_state.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/dbg_focus_sync.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/sections/dbg_disassembled.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/symbols/symdb_bridge.c
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger"
+)
+if(TARGET test_ui-d12d-disasm)
+    target_compile_definitions(test_ui-d12d-disasm PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+        MZTEST_LOCALE_DIR="${CMAKE_SOURCE_DIR}/src/locale"
+    )
+    add_test(NAME ui-d12d-disasm-de
+        COMMAND test_ui-d12d-disasm
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/build-tests
+    )
+    if(WIN32)
+        get_filename_component(_dd_cc_dir "${CMAKE_C_COMPILER}" DIRECTORY)
+        set_tests_properties(ui-d12d-disasm-de PROPERTIES
+            ENVIRONMENT "MZ_D12D_TEST_LANG=de;PATH=${_dd_cc_dir};$ENV{PATH}"
+        )
+    else()
+        set_tests_properties(ui-d12d-disasm-de PROPERTIES ENVIRONMENT "MZ_D12D_TEST_LANG=de")
+    endif()
+    set_tests_properties(ui-d12d-disasm-de PROPERTIES LABELS "ui;debugger;i18n")
+    # Ukrajinština: nejdelší překlad přepínače Follow PC (před krokem 12d se
+    # v ní hlavička ořízla, stejně jako v češtině a slovenštině).
+    add_test(NAME ui-d12d-disasm-uk
+        COMMAND test_ui-d12d-disasm
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/build-tests
+    )
+    if(WIN32)
+        set_tests_properties(ui-d12d-disasm-uk PROPERTIES
+            ENVIRONMENT "MZ_D12D_TEST_LANG=uk;PATH=${_dd_cc_dir};$ENV{PATH}"
+        )
+    else()
+        set_tests_properties(ui-d12d-disasm-uk PROPERTIES ENVIRONMENT "MZ_D12D_TEST_LANG=uk")
+    endif()
+    set_tests_properties(ui-d12d-disasm-uk PROPERTIES LABELS "ui;debugger;i18n")
+    # Čeština (S12 Z3): výchozí šířka okna nezávisí na jazyce (ikonové
+    # přepínače hlavičky); s texty byla čeština o 10 px širší než angličtina.
+    add_test(NAME ui-d12d-disasm-cs
+        COMMAND test_ui-d12d-disasm
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/build-tests
+    )
+    if(WIN32)
+        set_tests_properties(ui-d12d-disasm-cs PROPERTIES
+            ENVIRONMENT "MZ_D12D_TEST_LANG=cs;PATH=${_dd_cc_dir};$ENV{PATH}"
+        )
+    else()
+        set_tests_properties(ui-d12d-disasm-cs PROPERTIES ENVIRONMENT "MZ_D12D_TEST_LANG=cs")
+    endif()
+    set_tests_properties(ui-d12d-disasm-cs PROPERTIES LABELS "ui;debugger;i18n")
+endif()
+
+# Opravy oken dávky 13 (krok 13-0) bez okna SDL a bez rendereru: okno About
+# (chybějící bitmapa fotky), DSK Tools (Open URL bez prohlížeče) a modály
+# okna Virtual CMT (umístění v pracovní ploše, editor pulzů, MZF Size
+# Warning nad skutečným souborem). Okno kazety zastupuje okno se stejným ID;
+# zdroje kazety jsou jako u ui-cmt-tools. Chyby ImGui se zaznamenávají
+# místo assertu.
+mz_add_test(ui-d13-windows
+    TYPE     UI
+    SOURCES  test_d13_windows.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/about_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/dsk/dsk_create_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_fix_mzfsize.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_analyze_dialog.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_convert_dialog.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_check_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_view.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_tape_actions.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/device_request_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/ImGuiCmt.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui/cmt/UiCmt.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/message/message_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/topmenu/devices/menu_cmt.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/topmenu/menu_recent.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/mywidgets/imgui_MenuRadioItem.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;cmt"
+)
+if(TARGET test_ui-d13-windows)
+    target_compile_definitions(test_ui-d13-windows PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
 endif()

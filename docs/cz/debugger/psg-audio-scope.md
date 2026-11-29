@@ -18,80 +18,107 @@ pro MZ-700 není okno, menu položka ani klávesová zkratka dostupná.
 
 Okno otevřete jednou z těchto cest:
 
-- Menu **Debugger -> PSG Audio Scope**.
+- Menu **Debugger -> Chips -> PSG Audio Scope**.
 - Klávesovou zkratkou **Alt+Shift+A**.
-- Z DBG Workplace - v submenu **Workplace -> PSG Audio Scope** zapnete,
+- Z DBG Workplace - v submenu **Debugger -> DBG Workplace -> PSG Audio Scope** zapnete,
   aby se okno otevíralo automaticky s hlavním debugger oknem. Default
   vypnuto.
 
-Pozice, velikost, stav rozbalených sekcí a hodnota Tempo BPM se pamatují
-mezi spuštěními emulátoru.
+Pozice a velikost okna, hodnota **Tempo BPM** a **Range** piano rollu
+se pamatují mezi spuštěními emulátoru (Tempo BPM a Range v konfiguraci,
+sekce `[PSG_SCOPE_UI]`). Stav sbalených a rozbalených oddílů se
+nepamatuje, po každém startu jsou rozbalené všechny.
 
 Vzorkování PSG pro vykreslení probíhá průběžně **i když je okno
-zavřené**. Díky tomu po jeho otevření okamžitě uvidíte posledních
-zhruba 10 sekund historie a piano roll už obsahuje doposud detekované
+zavřené**. Díky tomu po jeho otevření okamžitě uvidíte nedávnou
+historii hlasitosti (posledních 600 snímků okna emulátoru, viz
+Per-channel envelope) a piano roll už obsahuje doposud detekované
 noty. Vzorkování má zanedbatelnou režii a je side-effect free vůči
 emulátoru.
 
 
 ## Společné UI prvky
 
-- Okno má **resizable** rozměry, sekce uvnitř jsou v rozbalovacích
-  **collapsing headerech** - sbalený stav se pamatuje.
+- Okno má měnitelnou velikost. Výchozí je 720 x 860 (se dvěma čipy ve
+  stereu 720 x 1000) při měřítku UI 100 %, nejmenší 560 x 600. Výška
+  pásů kanálů a piano rollu se řídí výškou okna, takže piano roll je
+  vidět hned po otevření; v menším okně oblast s oddíly roluje.
+- Oddíly čipů a piano rollu mají sbalovací hlavičku (šipka a jméno
+  verzálkami); klik na hlavičku oddíl sbalí nebo rozbalí a zbylé
+  oddíly dostanou místo.
 - Per-kanál grafy (osciloskop a envelope) automaticky **respondují na
-  šířku okna**, takže při roztažení dostanete vyšší časové i amplitudové
-  rozlišení.
+  šířku okna**, takže při roztažení dostanete vyšší časové rozlišení
+  obálky.
 - Bary v piano roll mají **hover tooltip** s detailem konkrétní noty.
+  Ukáže se jen, když je myš nad piano rollem tohoto okna, ne skrz jiné
+  okno, nabídku nebo dialog nad ním.
+- **Esc** okno zavře (Esc, který zavírá dotaz nebo nabídku, nebo který
+  stisknete při psaní tempa, nic dalšího neudělá). Logy po zavření okna
+  píší dál. Globální klávesové zkratky emulátoru (Alt + P, Alt + F8
+  a další) platí i při fokusu okna.
 
 
 ## Layout okna
 
 Okno je rozděleno shora dolů na tyto bloky:
 
-1. **Toolbar** - export do MIDI / CSV + nastavení Tempo BPM.
-2. **Info hlavička (statusline)** - dva řádky:
-   - První řádek: frame counter, celkový počet zaznamenaných not a
-     údaj o aktuálně hrajících notách.
-   - Druhý řádek: trojice diagnostických checkboxů **Log samples**,
-     **Log events**, **Log writes** a indikátor `(s:N e:N w:N)` s počty
-     dosud zapsaných řádků v jednotlivých log souborech.
-3. **Per-chip sekce PSG (chip 0)** - v mono režimu, případně **PSG Left
+1. **Toolbar** - **Export MIDI...**, **Export CSV...**, **Tempo BPM**
+   (číselné pole s - a +; s Ctrl tlačítka krokují po 10) a vpravo
+   **Clear...**. Clear... smaže zaznamenané noty a vzorky a začne
+   počítat čas znovu; se zaznamenanými notami se nejdřív zeptá
+   (**Clear Recorded Notes?** - Esc nebo Cancel vše nechají), bez not
+   maže hned.
+2. **Per-chip sekce PSG (chip 0)** - v mono režimu, případně **PSG Left
    (chip 0)** + **PSG Right (chip 1)** v stereo režimu.
-   Každá sekce obsahuje 4 řádky (kanály 0-3), v každém řádku
-   osciloskop + envelope.
-4. **Piano roll** - timeline detekovaných not.
+   Každá sekce obsahuje 4 kanály (0-3), u každého popisek, pás
+   osciloskopu a pás obálky (envelope).
+3. **Piano roll** - timeline detekovaných not.
+4. **Logs** - tři diagnostické logy se stavem, souborem a velikostí
+   a složka logů (viz Diagnostické logy). Blok je vždy dole v okně,
+   i když oddíly nad ním rolují.
+5. **Stavový řádek** - vlevo kontrolka a **Capturing** (zeleně) za
+   běhu emulace, nebo dutý kroužek a **Emulation paused, nothing is
+   captured**; 5 sekund po úspěšném exportu místo toho výsledek
+   (**Exported to <soubor>, notes: N**). Vpravo **Time** - emulovaný
+   čas, který okno zaznamenalo od začátku nebo od Clear (v pauze
+   emulace neběží) - a **Notes** - počet zaznamenaných not.
 
 
 ## Per-channel osciloskop
 
 Pod štítkem `Channel N (TONE)` resp. `Channel N (NOISE)` je miniaturní
-osciloskop, který kreslí aktuální průběh výstupu kanálu.
+osciloskop, který kreslí aktuální průběh výstupu kanálu barvou kanálu.
+Je to stejná kresba jako řádek Waveform okna **PSG State**.
 
 | Stav | Co se vykreslí |
 |------|----------------|
-| Aktivně hraje TONE | Synthetický obdélníkový průběh s aktuální frekvencí |
-| Aktivně hraje NOISE | Pseudo-náhodný šumový vzor (při každém vykreslení vypadá jinak) |
-| Attenuation = 15 | Štítek `silent` |
-| Tone divider < 2 | Štítek `DC` (žádná oscilace) |
+| Aktivně hraje TONE | Obdélník se střídou 50 %, amplituda podle útlumu |
+| Aktivně hraje NOISE | Pevný pseudonáhodný vzor (v každém snímku stejný, u každého kanálu jiný) |
+| Attenuation = 15 | Čára uprostřed a štítek `silent` |
+| Tone divider = 1 | Stálá úroveň a štítek `DC` (žádná oscilace; dělič 0 se chová jako 1024) |
 | Před prvním tickem | Štítek `no data` |
 
 Omezení, která je dobré znát:
 
-- Osciloskop kreslí přibližně **4 periody** pevně, bez ohledu na
-  frekvenci. Slouží k tomu, abyste poznali, že kanál opravdu osciluje
-  a v jakém tvaru, ne k přesnému měření doby trvání jedné periody.
-- Šířka grafu **responzivně škáluje** s šířkou okna - roztažením
-  získáte detailnější vykreslení.
+- Osciloskop kreslí **4 periody** pevně, bez ohledu na frekvenci.
+  Slouží k tomu, abyste poznali, že kanál opravdu osciluje a v jakém
+  tvaru, ne k přesnému měření doby trvání jedné periody.
+- Amplituda je lineární, `(15 - útlum) / 15`, ne v dB.
+- V nízkém pásu začíná čára až za štítkem `silent` nebo `DC`, takže
+  text nikdy nepřeškrtne.
 
 
 ## Per-channel envelope
 
 Pod osciloskopem je druhý graf, který ukazuje **historii hlasitosti
-kanálu v čase**. Vodorovná osa je čas (vpravo = teď, vlevo = až 10 s
-zpět), svislá osa je hlasitost (nahoře = `Attenuation = 0`, dole =
+kanálu v čase**. Vodorovná osa drží posledních 600 vzorků, jeden na
+snímek okna emulátoru (vpravo = teď): při 60 snímcích okna za sekundu
+je to asi 10 s, při rychlejším obnovování méně; v pauze emulace se
+nevzorkuje. Svislá osa je hlasitost (nahoře = `Attenuation = 0`, dole =
 `Attenuation = 15`, ticho).
 
-Graf je vykreslen jako sytá plocha pod křivkou, takže okamžitě poznáte
+Jantarová čára u pravého okraje značí "teď". Graf je vykreslen jako
+sytá plocha pod křivkou barvou kanálu, takže okamžitě poznáte
 **tvar ADSR obálky** - rychlý nárůst (attack), pokles na sustain
 úroveň, případně rampu vypouštění (release). Pomáhá rozpoznat:
 
@@ -122,9 +149,11 @@ V okamžiku **note on** se zaznamenají tyto údaje:
 
 Důležité chování:
 
-- Pitch se zachytává **jen v okamžiku note on**. Pokud se Tone divider
-  mění během hraní noty (= glissando), nota se nerozdělí, ponechá si
-  svůj počáteční pitch.
+- Pokud se Tone divider během hraní noty změní natolik, že nejbližší
+  MIDI nota je jiná, nota se rozdělí: stará skončí a začne nová
+  s novým pitchem (melodie hraná změnou děliče bez ticha mezi notami).
+  Změna v rámci téže MIDI noty (vibrato, jemné doladění) notu
+  nerozdělí; nota si ponechá centy změřené na svém začátku.
 - Pokud kanál během hraní změní typ TONE -> NOISE (případně naopak),
   aktuální nota se uzavře a začne nová s odpovídajícím typem.
 - NOISE noty nemají pitch (zaznamenává se `Noise`).
@@ -138,7 +167,7 @@ Kromě počátečního Attenuation se v průběhu noty zaznamenávají i
 všechny **další změny hlasitosti** (= další zápisy do attn registru
 stejného kanálu, dokud nota trvá). Každá změna se uloží jako bod v
 interním seznamu (max 32 bodů na notu). Pokud nota přesáhne tento
-limit, příznak "overflow" se nastaví a další změny se ztichu zahodí,
+limit, příznak "overflow" se nastaví a další změny přepisují nejstarší body,
 samotná nota běží dál nedotčená.
 
 Tyto údaje se promítají do tří míst:
@@ -146,7 +175,7 @@ Tyto údaje se promítají do tří míst:
 - **Piano roll** - uvnitř baru noty se kreslí krátké svislé tick
   marky v místech, kde došlo ke změně hlasitosti.
 - **Tooltip noty** - kromě běžných údajů obsahuje řádek
-  `Volume changes: N (attn min..max)`, případně doplněný značkou
+  `Volume changes: N (attenuation min to max)`, případně doplněný značkou
   `(overflowed)`, pokud nota přesáhla limit 32 bodů.
 - **Export CSV a MIDI** - viz sekce o exportu níže.
 
@@ -158,24 +187,31 @@ noty jako vodorovné barevné pruhy na časové ose.
 
 ### Ovládání
 
-- **Range** - výběr časového rozsahu:
+- **Range** - přepínač časového rozsahu (pamatuje se mezi spuštěními):
   - **Last 10s** (default) - zobrazí jen posledních 10 sekund.
   - **Last 30s** - posledních 30 sekund.
   - **All** - vše, co je v bufferu (může to být i 10+ minut).
-- **Channels** - legenda barev (CH0, CH1, CH2, CH3 NOISE). Slouží pro
-  orientaci, není to filtr.
+- Vpravo legenda barev (CH0, CH1, CH2, CH3 (Noise)). Slouží pro
+  orientaci, není to filtr. Ve stereu má každý vzorek v levé půlce
+  barvu levého čipu a v pravé půlce barvu pravého čipu.
+
+Dokud není zaznamenaná žádná nota, plocha piano rollu říká **No notes
+recorded yet. Play some audio to populate the piano roll.**
 
 ### Vykreslení
 
 - **Hlavní oblast** - tóny na svislé ose (MIDI pitch). Rozsah se
-  **auto-fit** podle obsahu, takže nevidíte mrtvé oktávy nad ani pod
-  reálným rozsahem hry.
+  **auto-fit** podle not ve zvoleném rozsahu (na každou stranu o dva
+  půltóny víc, nejméně 6 půltónů; bez tónových not C3 až C5), takže
+  nevidíte mrtvé oktávy nad ani pod reálným rozsahem hry. Výška
+  oblasti se řídí výškou okna.
 - **Levý sloupec** - octave labels (`C2`, `C3`, ...) jako orientační
   body.
 - **Noise lane** (`NS`) - úzký vodorovný pruh dole pro NOISE noty.
-  Rozdělen na 4 sub-pruhy podle indexu kanálu, takže vidíte i překryvy.
+  Rozdělen na 4 sub-pruhy podle indexu kanálu, takže vidíte i překryvy;
+  každý sub-pruh má při každém měřítku UI nejméně jeden pixel.
 - **Vertikální mřížka** - adaptivní časové dělení (po 1 s, 5 s nebo
-  10 s podle hustoty), pravá hrana je značka "teď".
+  10 s podle hustoty), jantarová čára u pravé hrany je značka "teď".
 - **Aktivní nota** (= právě hraje) je vykreslena prodloužená do
   okamžiku "teď" s tenkým obrysem.
 
@@ -184,21 +220,22 @@ noty jako vodorovné barevné pruhy na časové ose.
 Při najetí myší na bar uvidíte tooltip s detailem:
 
 ```
-Channel 1 (chip 0)
-Pitch: A4 (MIDI 69) +5 cents
+Channel 1, chip 0
+Pitch: A4 (MIDI 69), +5 cents
 Duration: 0.250 s
 Velocity: 110
-Volume changes: 4 (attn 2..9)
+Volume changes: 4 (attenuation 2 to 9)
 ```
 
 Pokud nota obsahuje tick marky uvnitř baru, jsou to právě tyto změny
 hlasitosti. Řádek `Volume changes` se ukáže jen u not, kde k nějaké
 změně skutečně došlo. Pokud nota přesáhla limit 32 bodů, řádek je
-doplněn značkou `(overflowed)`.
+doplněn značkou `(overflowed)`. Při překryvu barů patří tooltip baru
+nakreslenému nahoře.
 
-Barvy odpovídají kanálům (CH0 modrá, CH1 oranžová, CH2 zelenožlutá,
-CH3 NOISE růžová). V stereo režimu má pravý chip světlejší odstín
-stejné palety.
+Barvy odpovídají kanálům (CH0 modrá, CH1 tyrkysová, CH2 oranžová, CH3
+NOISE fialová), stejně jako v pásech osciloskopu a obálky. V stereo
+režimu má pravý chip světlejší odstín stejné palety.
 
 
 ## Export not
@@ -212,8 +249,13 @@ Toolbar nahoře obsahuje tlačítka:
   default 120). Ovlivňuje notační mřížku v DAW, ne skutečnou rychlost
   přehrávání.
 
-Tlačítka jsou neaktivní, dokud nejsou v bufferu žádné zachycené ani
-aktivně hrající noty.
+Tlačítka exportu jsou neaktivní, dokud nejsou v bufferu žádné
+zachycené ani aktivně hrající noty (bublina pak říká **No notes
+recorded yet**). Otevírají stejný souborový dialog jako ostatní okna
+nástrojů; před přepsáním souboru se zeptá. Úspěšný export se ohlásí ve
+stavovém řádku (**Exported to <soubor>, notes: N**), chyba v dialogu
+**Export error** s příčinou (soubor nejde otevřít, selhal zápis nebo
+zavření), souborem a systémovou chybou.
 
 ### MIDI export
 
@@ -294,10 +336,24 @@ roll.
 
 ## Diagnostické logy
 
-Na druhém řádku statusline jsou tři nezávislé checkboxy. Každý zapíná
-samostatný log soubor v pracovním adresáři emulátoru. Indikátor
-`(s:N e:N w:N)` ukazuje aktuální počet zapsaných řádků v jednotlivých
-souborech.
+Blok **Logs** dole v okně obsahuje tři nezávislé checkboxy. Každý
+zapíná samostatný log soubor v pracovním adresáři emulátoru. Log píše,
+dokud je jeho checkbox zaškrtnutý, **i když je okno zavřené**. Každý
+řádek ukazuje:
+
+- kontrolku: červené **REC**, když log zapisuje do svého souboru,
+  jantarové **waiting**, když je Log samples nebo Log events zaškrtnutý,
+  ale soubor ještě nevznikl (vznikne s prvním záznamem: Log samples
+  hned za běhu emulace, Log events s první zjištěnou změnou, pauzou
+  nebo rozběhem), dutý kroužek a **off**, když je log vypnutý;
+- jméno souboru (poslední soubor zůstane po vypnutí logu vidět
+  zašedle; dlouhé jméno se zkrátí uprostřed a celé je v bublině);
+- vpravo velikost souboru a počet řádků zapsaných od zapnutí logu.
+
+Pod řádky **Folder** ukazuje pracovní adresář, kam se logy píší,
+a tlačítko s ikonou složky ho otevře ve správci souborů systému. Když
+soubor logu nejde vytvořit, log se vypne a dialog **Log error** ukáže
+soubor a systémovou chybu.
 
 | Checkbox | Co loguje | Frekvence |
 |----------|-----------|-----------|
@@ -326,11 +382,11 @@ Každý další řádek je oddělen tabulátorem a má tři sloupce:
 
 - `pxclk_ticks` - absolutní čas v emulátorových ticích od startu
   emulace. Dělením `emulator_clock_hz` získáte sekundy.
-- `channel_mask` - bitová maska určující, na který čip zápis šel.
-  V mono režimu vždy `0x01`, v stereo režimu kombinace bitů pro levý
-  a pravý čip.
-- `raw_byte_hex` - 8bitová hodnota zapsaná do PSG v hexa zápisu (např.
-  `0x8F` pro latch tone CH0 nebo `0x9A` pro attn CH0).
+- `channel_mask` - bitová maska určující, na který čip zápis šel,
+  desítkově. V mono režimu vždy `1`, ve stereo režimu `1`, `2` nebo `3`
+  (bity pro levý a pravý čip).
+- `raw_byte_hex` - 8bitová hodnota zapsaná do PSG, dvě hex číslice bez
+  předpony (např. `8F` pro latch tone CH0 nebo `9A` pro attn CH0).
 
 Z této stopy lze offline zrekonstruovat kompletní state machine PSG
 (viz example tool níže).

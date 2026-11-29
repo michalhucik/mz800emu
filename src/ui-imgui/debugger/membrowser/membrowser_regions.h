@@ -58,27 +58,23 @@
 extern "C" {
 #endif
 
-/**
- * @brief Vykreslí toolbar tlačítko pro otevření/zavření Regions panelu.
- *
- * Toggle button [Regions ▶/▼] - voláno z toolbar row 1 v membrowser_window.cpp
- * vedle Layers tlačítka. Stav se ukládá ve st->regions_panel_open.
- *
- * @param st Memory Browser state instance.
- */
-void membrowser_regions_render_toolbar_toggle ( st_MEMBROWSER_STATE *st );
+/** @brief Nejmenší šířka panelu regionů v logických px. */
+#define MB_REGIONS_PANEL_MIN_W 140
+/** @brief Největší šířka panelu regionů v logických px. */
+#define MB_REGIONS_PANEL_MAX_W 300
 
 /**
- * @brief Vykreslí Regions tree do aktuálního child window.
+ * @brief Vykreslí strom regionů do levého panelu okna.
  *
- * Caller je zodpovědný za BeginChild/EndChild kolem volání - obvykle to
- * dělá render path v membrowser_window. Funkce iteruje region snapshot
- * (z snap parametru) a buduje strom přes ImGui::TreeNode. Klik na leaf
- * přepne state->current_key + cursor reset + persist save.
+ * Volající otevře panel (ui_group_panel_begin() s nadpisem); funkce
+ * iteruje snapshot regionů a buduje strom přes ImGui::TreeNode. Vybraný
+ * list má plochu UI_COL_SELECTED a akcentní pruh vlevo (jako seznam
+ * skupin oken nástrojů). Klik na list přepne region instance
+ * (membrowser_state_select_region()).
  *
- * Disconnected regiony (z REGION snapshotu r->connected == 0) se zobrazí
- * jako TextDisabled bez selectable - uživatel vidí HW kategorii, ale
- * nemůže ji aktivovat.
+ * Nepřipojené regiony (r->connected == 0) jsou vidět zašedle s bublinou
+ * "Not connected" a nejdou vybrat - uživatel vidí, že platforma periferii
+ * zná.
  *
  * Per-arch filtrace: rozdíly mezi MZ-800/700/1500 jsou ošetřené tím, že
  * dbgapi snapshot pro každý arch vrací jen relevantní regiony - tree
@@ -91,15 +87,14 @@ void membrowser_regions_render_tree ( st_MEMBROWSER_STATE *st,
                                        const st_MEMBROWSER_REGION_SNAPSHOT *snap );
 
 /**
- * @brief Vypočítá optimální startovní šířku Regions panelu (px).
+ * @brief Vypočítá výchozí šířku panelu regionů z přeložených jmen.
  *
- * Volá se při st->regions_panel_width == 0 (= auto-compute first time).
- * Iteruje typické labely tree skupin (= delší texty po lokalizaci do CZ)
- * a vrací max(CalcTextSize) + reservation na indent/checkbox/border.
+ * Volá se při st->regions_panel_width == 0 (= auto). Iteruje typická jména
+ * skupin a listů stromu (delší po lokalizaci) a přidá místo pro odsazení,
+ * šipku stromu, posuvník a okraje.
  *
- * Musí být voláno v ImGui kontextu (frame already begun).
- *
- * @return Šířka v px clampovaná na 180..420 (validní user range).
+ * @return Šířka v logických px, MB_REGIONS_PANEL_MIN_W až MB_REGIONS_PANEL_MAX_W.
+ * @pre V kontextu ImGui uvnitř snímku (měří se současným písmem).
  */
 int membrowser_regions_compute_optimal_panel_width ( void );
 

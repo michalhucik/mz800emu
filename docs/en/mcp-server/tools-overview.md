@@ -2359,7 +2359,7 @@ Unified access to media operations across 11 supported slots:
 | `cmt` | CMT cassette (.tmz, .tzx, .mzf, .m12, .mzt, .tap, .wav, .wave) |
 | `fdc0_fd0` .. `fdc0_fd3` | WD279x FDC0 (standard, ports 0xD8-0xDF) drives 0..3 (.dsk) |
 | `fdc1_fd0` .. `fdc1_fd3` | WD279x FDC1 (secondary, ports 0x58-0x5F) drives 0..3 (.dsk) |
-| `qd` | Quick Disk (.qd) |
+| `qd` | MZ-1F11 Quick Disk (.mzq) |
 | `ide8` | IDE8 master HDD (.img) |
 
 A slot is unavailable if the arch build does not include the
@@ -2500,7 +2500,7 @@ auto-eject happens (= equivalent of eject + insert in one step).
 ```
 emu_media_insert(slot="fdc0_fd0", path="/disks/cpm.dsk")
 emu_media_insert(slot="fdc1_fd0", path="/disks/data.dsk")
-emu_media_insert(slot="cmt", bytes_b64="...", ro=True)
+emu_media_insert(slot="cmt", path="/tapes/game.mzf")
 emu_media_insert(slot="qd", path="/disks/game.mzq", ro=True)
 ```
 
@@ -2509,6 +2509,42 @@ Returns `{"ok": true, "slot": "fdc0_fd0", "result_code": 0}`.
 An insertion over MCP is not written to the history of recently inserted
 media (Recent media in the overlay menu, INI section `[RECENT_MEDIA]`);
 the same holds for `emu_cmt_open`.
+
+An image inserted with `path` is remembered in the configuration the
+same way as a choice in the GUI: the floppy image
+(`[FDC] wd279x_fdd<n>_dskpath`, `[FDC1] fdc1_fdd<n>_dskpath`), the Quick
+Disk image (`[QDISK] mz1f11_std_filepath`, with `mz1f11_type = STANDARD`
+and `mz1f11_write_protected` from `ro`) and the IDE8 image
+(`[IDE8] hdd0_filepath`, `hdd0_connected = 1`). The INI file is written
+when the emulator exits (not at the moment of the insertion, and not at
+all with `--no-save-ini`); the next start inserts the image again. The
+tape is not stored in the INI file, so the next start has no tape. With a
+connected Unicard (the default) every start switches the Quick Disk to
+the Unicard boot loader (on purpose, as when Unicard is connected in the
+menu): the image from the INI file is not inserted, but its path stays
+in the INI file. Switching the Quick Disk to MZ-1F11 (menu,
+`emu_periph_attach(kind="qd", options={"type": "mz1f11"})`, or
+disconnecting Unicard in the menu) inserts the image from the INI file,
+the same as a start with Unicard disconnected (`[UNICARD] connected = 0`);
+with no image path in the INI file the drive stays empty. Switching back
+to the Unicard boot loader keeps `mz1f11_std_filepath`.
+
+An image inserted with `bytes_b64` is decoded into a temporary file
+(`mcp-media-XXXXXX` in the temporary directory) and does not change the
+configuration: the INI file keeps the image path it had before the
+insertion (for the Quick Disk also `mz1f11_write_protected`; `ro`
+applies to the inserted image only), so the next start inserts the image
+from the INI file (the Quick Disk with a connected Unicard: see above).
+The drive is switched to MZ-1F11 the same way as with
+`path` (the INI file then has `mz1f11_type = STANDARD`), but the image
+path in the INI file stays. A failed floppy insertion with
+`bytes_b64` leaves the INI path in place (with `path` it clears it).
+The temporary file of a floppy or Quick Disk image is deleted right
+after the insertion (the image is held in memory in the default storage
+mode `cached`); the IDE8 disk keeps its file open and the emulator
+deletes the temporary file when the image is ejected, when another image
+is inserted and when the emulator exits. An image inserted with `path`
+is never deleted.
 
 Slots `fdc0_fd*` and `fdc1_fd*`: when the same image file is already
 inserted in another floppy drive, the image is inserted
@@ -2524,7 +2560,12 @@ first, so a file that cannot be opened (missing, damaged, unsupported)
 returns an error and leaves the inserted tape, its unsaved changes and a
 running recording untouched. The response has `warning` with "Unsaved
 tape changes were discarded" when the previous tape had unsaved changes
-or a recording was running, and the tape open warnings.
+or a recording was running, and the tape open warnings. Slot `cmt` takes
+only `path`: the tape format is recognized by the file name extension,
+so `bytes_b64` returns the error "bytes_b64 is not supported for the cmt
+slot ..." and the inserted tape does not change. An MZF program given as
+`bytes_b64` can be loaded with `emu_media_load_mzf` or started with
+`emu_media_run_mzf`.
 
 Slot `qd` mounts an MZ-1F11 Quick Disk image (`.mzq`). The file must
 exist (the Quick Disk dialog in the GUI creates a new blank image).
@@ -2545,7 +2586,11 @@ emu_media_eject(slot="fdc0_fd0")
 
 Returns `{"ok": true, "slot": "fdc0_fd0"}`. Slot `cmt` works like
 `emu_cmt_eject`: `warning` "Unsaved tape changes were discarded" when the
-tape had unsaved changes or a recording was running.
+tape had unsaved changes or a recording was running. Slot `qd` with an
+MZ-1F11 image clears the image path in the INI file
+(`mz1f11_std_filepath`, like Unmount in the menu); with the Unicard boot loader in the drive it ejects the boot
+loader only and the MZ-1F11 image path stays (a later switch to MZ-1F11
+inserts that image).
 
 ### `emu_media_state`
 
@@ -2561,7 +2606,7 @@ Returns:
 {
   "count": 11,
   "slots": [
-    {"slot": "cmt",      "inserted": true,  "path": "/cassettes/sapo-p.mzf", "ro": false},
+    {"slot": "cmt",      "inserted": true,  "path": "sapo-p.mzf", "ro": false},
     {"slot": "fdc0_fd0", "inserted": false, "path": "", "ro": false},
     {"slot": "fdc0_fd1", "inserted": false, "path": "", "ro": false},
     {"slot": "fdc0_fd2", "inserted": false, "path": "", "ro": false},
@@ -2575,6 +2620,15 @@ Returns:
   ]
 }
 ```
+
+`path` is what the emulator holds for the inserted medium, per slot:
+
+| Slot | `path` |
+|------|--------|
+| `cmt` | Only the file name without the directory (`sapo-p.mzf`), as the cassette window shows it: the name of the file the tape was opened from or last saved to (`emu_cmt_save`). `""` without a tape and for a tape without a file (`emu_cmt_new_tape`). Keep the full path you passed to `emu_media_insert` / `emu_cmt_open` if you need it. |
+| `fdc0_fd*`, `fdc1_fd*` | The image path as it was given (`emu_media_insert`, the menu, the INI value at startup). `""` with an empty drive. |
+| `qd` | The path of the opened image; with the Unicard boot loader the path of the loader image (`unicard/mzfloader.mzq` in the Unicard SD card directory, by default `SD-mz800`). `""` without a medium. |
+| `ide8` | The path of the opened image as it was given (a relative INI value such as the default `hdd0-mz800.img` stays relative; the emulator opens it in the configuration directory). Without an image the INI value `hdd0_filepath` with `inserted: false`. |
 
 `ro` is the effective write protection of the inserted medium (user
 choice, a file without write permission, the Unicard boot loader in the
@@ -2626,6 +2680,11 @@ Whitelist:
   is saved to the INI file on exit, i.e. it stays the user's setting;
   while an input replay is played the write succeeds but holds only until
   the playback ends, then the value from before the playback is back)
+- `CMT/dir_order` (keyword `name` or `time`; the order of the files the
+  command line option `--cmt <directory>` takes from a directory: by name
+  with numbers as numbers, or by modification time; applies from the next
+  start, `--cmt-order` overrides it for one start; another value is
+  refused with `Invalid value (expected name or time)`)
 - `CMT/run_mzf_device` (text; the device code in register BC when an MZF
   is started directly by `emu_media_run_mzf` or `--run-mzf`: `cmt`,
   `fd`, `qd`, `rd`, `sram` in any case, stored in lower case, or a number
@@ -2671,8 +2730,10 @@ emu_settings_get(key="QDISK/mz1f11_type")
 
 `value` is the configured value: loaded at startup or written with
 `emu_settings_set`. Changes made in the menu or by other tools (e.g.
-`emu_periph_attach`, `emu_media_insert`) reach it only when the INI file
-is saved. `live` is the value the emulator is working with right now;
+`emu_periph_attach`, `emu_media_insert`) mostly reach it only when the
+INI file is saved; the floppy and Quick Disk image paths after
+`emu_media_insert` with `path` appear in it at once (with `bytes_b64`
+they do not change). `live` is the value the emulator is working with right now;
 it is present only for keys bound directly to a numeric variable
 (device connections and types, display settings), otherwise it is
 missing.
@@ -3255,23 +3316,31 @@ Args: `enabled` (bool). Returns: `{"enabled": bool}`.
 
 ### `emu_stack_history_reset`
 
-Flush the ring buffer without disabling the recording flag (= UI
-"Reset history" button before observing a specific code path).
-Returns: `{"reset": true}`.
+Flush the ring buffer without disabling the recording flag (e.g.
+before observing a specific code path; the stack windows do not offer
+this action). Returns: `{"reset": true}`.
 
 ### `emu_stack_regions_add`
 
 Add a monitored region. Args: `name` (max 31 chars), `base` (top =
-highest addr), `limit` (bottom; `base > limit`). Validation in
-`stack_regions_add` (= overlap, duplicate). Returns: `{"index":
-int, "added": bool}` (= `-1` on invalid input).
+highest addr), `limit` (bottom; `base > limit`). `stack_regions_add`
+rejects an invalid name (other characters than letters, digits and
+`_`), a name that another region already has, `base <= limit` and a
+ninth region (at most 8). It does **not** check whether the range
+overlaps another region: overlapping regions can be added, the SP and
+the push/pop counters are then credited to the first of them in the
+list, and `emu_stack_regions_edit` accepts for either of them only a
+range that no longer overlaps (a rename alone is refused). Returns:
+`{"index": int, "added": bool}` (= `-1` on invalid input).
 
 ### `emu_stack_regions_edit`
 
 Edit the region at a given index. Args: `index`, `name`, `base`,
-`limit`. On success the backend also resets the watermark + push/
-pop counters (= old stats do not match the new range). Returns:
-`{"updated": bool}`.
+`limit`. Unlike `emu_stack_regions_add` it also rejects a range that
+overlaps another region (the edited region itself is not counted). On
+success the backend also resets the watermark + push/pop counters
+(= old stats do not match the new range). Returns: `{"updated":
+bool}`.
 
 ### `emu_stack_regions_remove`
 

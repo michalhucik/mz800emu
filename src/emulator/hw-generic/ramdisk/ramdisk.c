@@ -77,6 +77,7 @@
 #include "libs/sdlapp/sdlapp_paths.h"
 
 #include <glib.h>
+#include <glib/gstdio.h>
 
 //#define DBGLEVEL        ( DBGNON /* | DBGERR | DBGWAR | DBGINF */ )
 //#define DBGLEVEL        ( DBGNON | DBGERR | DBGWAR | DBGINF )
@@ -106,15 +107,16 @@ st_RAMDISK g_ramdisk;
  *
  * Neexistující soubor není chyba (buffer zůstane beze změny). Kratší soubor
  * načte jen svou délku a ohlásí varování; soubor, který nejde otevřít,
- * ohlásí chybu přes baseui_error().
+ * ohlásí chybu přes baseui_error(). Cesta je v UTF-8 (g_access(), g_fopen():
+ * na Windows převod do UTF-16, na locale CRT nezáleží).
  */
 void ramdisk_load_backup_file ( uint8_t *memory, char *filepath, unsigned ramdisk_size ) {
 
     FILE *fp;
     char *resolved = sdlapp_paths_resolve_cfg ( g_sdlapp->paths, filepath );
 
-    if ( baseui_tools_file_access ( resolved, F_OK ) != -1 ) {
-        if ( ( fp = baseui_tools_file_open ( resolved, "rb" ) ) ) {
+    if ( g_access ( resolved, F_OK ) != -1 ) {
+        if ( ( fp = g_fopen ( resolved, "rb" ) ) ) {
             unsigned filesize = baseui_tools_file_read ( memory, 1, ramdisk_size, fp );
             if ( filesize != ramdisk_size ) {
                 baseui_show_message (0, "Your RD file has only %d bytes of requested %d bytes. Relax, this is not problem ... this is only warning :)", filesize, ramdisk_size );
@@ -133,6 +135,7 @@ void ramdisk_load_backup_file ( uint8_t *memory, char *filepath, unsigned ramdis
  *
  * Cestu převádí stejně jako ramdisk_load_backup_file(): relativní vůči
  * konfiguračnímu adresáři, absolutní beze změny. Soubor se přepíše celý.
+ * Cesta je v UTF-8 (g_fopen()).
  *
  * @param memory Buffer RAM disku, aspoň @p ramdisk_size bajtů.
  * @param filepath Cesta k souboru (relativní vůči cfg_dir nebo absolutní).
@@ -145,7 +148,7 @@ void ramdisk_save_backup_file ( uint8_t *memory, char *filepath, unsigned ramdis
     FILE *fp;
     char *resolved = sdlapp_paths_resolve_cfg ( g_sdlapp->paths, filepath );
 
-    if ( ( fp = baseui_tools_file_open ( resolved, "wb" ) ) ) {
+    if ( ( fp = g_fopen ( resolved, "wb" ) ) ) {
         unsigned filesize = baseui_tools_file_write ( memory, 1, ramdisk_size, fp );
         if ( filesize != ramdisk_size ) {
             baseui_error ( "Saved only %d bytes of %d - file '%s': %s", filesize, ramdisk_size, resolved, strerror ( errno ) );

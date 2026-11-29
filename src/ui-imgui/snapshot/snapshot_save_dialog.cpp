@@ -3,6 +3,7 @@
  * @brief Dialog pro uložení snapshotu — ImGuiFileDialog + description input
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include <stdio.h>
 #include <string.h>
@@ -75,7 +76,7 @@ extern "C" void imgui_snapshot_save_dialog(void)
 
     /* Fáze 2: Zpracování souborového dialogu */
     if (s_file_dialog_open) {
-        ImGui::SetNextWindowSize(ImVec2(1200, 768), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ui_px2(686, 439), ImGuiCond_FirstUseEver);
         if (ImGuiFileDialog::Instance()->Display("SnapshotSaveDialog")) {
             if (ImGuiFileDialog::Instance()->IsOk()) {
                 std::string path = ImGuiFileDialog::Instance()->GetFilePathName();
@@ -104,7 +105,7 @@ extern "C" void imgui_snapshot_save_dialog(void)
 
         ImGui::Text("%s:", _("Description"));
         ImGui::InputTextMultiline("##desc", s_description, sizeof(s_description),
-                                   ImVec2(400, 80));
+                                   ui_px2(229, 46));
         ImGui::Spacing();
 
         ImGui::Checkbox(_L("Include RAM disk content"),
@@ -116,7 +117,7 @@ extern "C" void imgui_snapshot_save_dialog(void)
         ImGui::Separator();
         ImGui::Spacing();
 
-        if (ImGui::Button(_L("Save"), ImVec2(120, 0))) {
+        if (ImGui::Button(_L("Save"), ui_px2(69, 0))) {
             /* Uložení vyřídí emu vlákno v pauze; oznámení a obnovení
              * běhu dělá imgui_snapshot_request_results(). */
             snapshot_ui_submit(SNAPSHOT_REQ_SAVE, s_selected_path,
@@ -126,7 +127,7 @@ extern "C" void imgui_snapshot_save_dialog(void)
 
         ImGui::SameLine();
 
-        if (ImGui::Button(_L("Cancel"), ImVec2(120, 0))) {
+        if (ImGui::Button(_L("Cancel"), ui_px2(69, 0))) {
             snapshot_save_restore_emulation();
             ImGui::CloseCurrentPopup();
         }

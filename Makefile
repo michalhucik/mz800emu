@@ -12,6 +12,7 @@
 #   build/build-mz700emu-pal/     - mz700emu-pal(.exe)    (MZ-700 EU)
 #   build/build-mz700emu-ntsc/    - mz700emu-ntsc(.exe)   (MZ-700 JP)
 #   build/CMakeFiles/             - interní (.o files spravované CMake)
+#   build/test-tmp/               - TEMP / TMP / TMPDIR testů při make test
 #
 # Volby:
 #   DEBUG=1                 debug build s -g -O0 (default)
@@ -31,6 +32,19 @@ ifeq ($(OS),Windows_NT)
     MZ_PLATFORM := Windows
 else
     MZ_PLATFORM := Linux
+endif
+
+# Neúplné prostředí na Windows: WINDIR je nastavená, OS ne. Tak make spustí
+# program MSYS2 volaný přes cestu Windows (např. /c/msys64/usr/bin/timeout,
+# když je /c/msys64/usr/bin v PATH před /usr/bin) - takový program dostane jen
+# MSYSTEM, PATH, SYSTEMDRIVE, SYSTEMROOT, WINDIR, TERM a HOME (ověřeno 2026-11-26).
+# Bez OS by wrapper zvolil větev Linux, neexportoval TEMP / TMP a gcc bez TMP,
+# TEMP a USERPROFILE padá s "Cannot create temporary file in C:\WINDOWS\";
+# testy by navíc běžely bez USERPROFILE, APPDATA a dalších proměnných.
+ifeq ($(MZ_PLATFORM),Linux)
+ifneq ($(WINDIR)$(windir),)
+    $(error Incomplete environment: WINDIR is set but OS is not. make was probably started by an MSYS2 program called by its Windows path (for example /c/msys64/usr/bin/timeout), which passes only a few variables (no OS, TEMP, TMP, USERPROFILE). Run mingw32-make directly, or call such programs from /usr/bin (for example /usr/bin/timeout))
+endif
 endif
 
 # ============================================================================
@@ -291,11 +305,56 @@ endif
 # v rootu. Platforma vypnutá v CMake (MZ_BUILD_*) se tiše přeskočí.
 MZ_EMU_TARGETS := mz800emu mz1500emu mz700emu-pal mz700emu-ntsc
 
+# Vlastní dočasný adresář testů: build/test-tmp v absolutní cestě. ctest a
+# všechny testy (C, C++, Python, spuštěné emulátory) dostanou TEMP, TMP
+# i TMPDIR na tento adresář - GLib g_get_tmp_dir() čte na Windows TEMP, na
+# Linuxu TMPDIR, Python tempfile TMPDIR, TEMP, TMP, GetTempPath() TMP a TEMP.
+# Na Windows dává mingw32-make CURDIR ve tvaru C:/..., kterému rozumí nativní
+# programy (gcc, emulátor, Python) i shell MSYS2; na Linuxu je to běžná cesta.
+# Testy tak nepíšou do sdíleného C:\tmp (TEMP=/tmp z exportu výše platí dál
+# jen pro překlad) a čistotu běhu jde zkontrolovat.
+#
+# Před během se obsah adresáře smaže (zbytky minulého běhu by kontrolu po
+# běhu zkreslily); po běhu cíl vypíše cestu, když v adresáři něco zůstalo:
+# po selhání jsou to podklady k rozboru (testy je ohlásí "kept for
+# analysis"), po úspěšném běhu jen varování (test neuklidil, běh neselže).
+# override: cíl maže obsah adresáře, z příkazové řádky ho proto změnit nejde.
+# Ruční ctest z adresáře buildu tohle nastavení nemá (viz
+# devdoc/testing/architektura.md, oddíl Dočasné soubory v TEMP).
+override MZ_TEST_TMP_DIR := $(CURDIR)/$(BUILD_DIR)/test-tmp
+
+# Položky, které v TEMP zakládá okolí, ne testy: cíl je nemaže a nehlásí.
+# _avast_ = podadresář, který si (podle jména antivir Avast) zakládá v TEMP
+# spuštěných programů; viděn 2026-11-26 v build/test-tmp, C:\tmp
+# i C:\msys64\tmp (kdo přesně ho zakládá, neověřeno).
+MZ_TEST_TMP_FOREIGN := _avast_
+MZ_TEST_TMP_FIND_OWN = find "$(MZ_TEST_TMP_DIR)" -mindepth 1 -maxdepth 1 $(foreach n,$(MZ_TEST_TMP_FOREIGN),! -name '$(n)')
+
+# Začátek příkazu: vyčistí a založí adresář a nastaví proměnné pro příkaz,
+# který následuje hned za ním (použití: $(MZ_TEST_TMP_BEGIN) ctest ...; $(MZ_TEST_TMP_END)).
+MZ_TEST_TMP_BEGIN = mkdir -p "$(MZ_TEST_TMP_DIR)" || exit 1; \
+    $(MZ_TEST_TMP_FIND_OWN) -exec rm -rf {} + || echo "WARNING: cannot remove previous test temporary files in $(MZ_TEST_TMP_DIR)"; \
+    TEMP="$(MZ_TEST_TMP_DIR)" TMP="$(MZ_TEST_TMP_DIR)" TMPDIR="$(MZ_TEST_TMP_DIR)"
+
+# Konec příkazu: zachová návratový kód ctestu a ohlásí zbytky v adresáři.
+MZ_TEST_TMP_END = rc=$$?; \
+    left=$$($(MZ_TEST_TMP_FIND_OWN) -print 2>/dev/null); \
+    if [ -n "$$left" ]; then \
+        echo ""; \
+        if [ $$rc -ne 0 ]; then \
+            echo "Temporary files of failed tests kept for analysis in: $(MZ_TEST_TMP_DIR)"; \
+        else \
+            echo "WARNING: tests passed but left temporary files in: $(MZ_TEST_TMP_DIR)"; \
+        fi; \
+        echo "$$left"; \
+    fi; \
+    exit $$rc
+
 .PHONY: test
 test: $(CMAKE_CACHE)
 	$(QUIET)$(MZ_CMAKE) --build $(BUILD_DIR) -j$(JOBS)
 	$(QUIET)for t in $(MZ_EMU_TARGETS); do cp -f $(BUILD_DIR)/build-$$t/$$t* . 2>/dev/null || true; done
-	$(QUIET)ctest $(CTEST_ARGS)
+	$(QUIET)$(MZ_TEST_TMP_BEGIN) ctest $(CTEST_ARGS); $(MZ_TEST_TMP_END)
 
 # Per-skupina shortcuts
 .PHONY: test-standalone test-lib test-emu test-ui test-snapshot test-peripherals
@@ -312,9 +371,11 @@ test-snapshot:
 test-peripherals:
 	$(QUIET)$(MAKE) --no-print-directory test CTEST_LABEL=peripherals
 
-# i18n meta testy (kontrolní shell skripty - bez emulátorového kódu)
-.PHONY: test-i18n test-i18n-core test-i18n-coverage test-i18n-completeness
-test-i18n: test-i18n-core test-i18n-coverage test-i18n-completeness
+# i18n meta testy (kontrolní skripty - bez emulátorového kódu)
+# test-i18n-script, test-i18n-words a test-i18n-cited jsou blokující (kód != 0 při nálezu), proto
+# běží až po statistikách kompletnosti; vyžadují python3 v PATH.
+.PHONY: test-i18n test-i18n-core test-i18n-coverage test-i18n-completeness test-i18n-script test-i18n-words test-i18n-cited
+test-i18n: test-i18n-core test-i18n-coverage test-i18n-completeness test-i18n-script test-i18n-words test-i18n-cited
 
 test-i18n-core:
 	@bash tools/check_i18n_core.sh
@@ -339,11 +400,32 @@ test-i18n-completeness:
 	done; \
 	if [ $$found -eq 0 ]; then echo "  (no .po files found)"; fi
 
+# Písmo překladů (ukrajinština: latinka mimo msgid, smíšené písmo; japonština:
+# jen latinka mimo msgid); nejdřív
+# vlastní test kontroly (vložené vady musí zachytit), pak katalogy.
+test-i18n-script:
+	@echo ""
+	@python3 tools/check_i18n_script.py --self-test
+	@python3 tools/check_i18n_script.py $(I18N_LOCALE_DIR)
+
+# Slova překladů s latinkou (polština: česká slova a slova bez diakritiky mimo msgid;
+# italština: apostrof místo přízvuku); nejdřív vlastní test kontroly, pak katalogy.
+test-i18n-words:
+	@echo ""
+	@python3 tools/check_i18n_words.py --self-test
+	@python3 tools/check_i18n_words.py $(I18N_LOCALE_DIR)
+
+# Nápovědy citují hodnoty roletek tak, jak je roleta zobrazuje (tabulka v nástroji).
+test-i18n-cited:
+	@echo ""
+	@python3 tools/check_i18n_cited.py $(I18N_LOCALE_DIR)
+
 # Per-test shortcuts (vybírá podle test name přes regex)
 # Příklad: 'make test-iasm' = ctest -R '^iasm$$'
+# Dočasné soubory jako u 'make test' (build/test-tmp, viz MZ_TEST_TMP_DIR).
 test-%: $(CMAKE_CACHE)
 	$(QUIET)$(MZ_CMAKE) --build $(BUILD_DIR) --target test_$* -j$(JOBS)
-	$(QUIET)ctest --test-dir $(BUILD_DIR) --output-on-failure -R "^$*$$"
+	$(QUIET)$(MZ_TEST_TMP_BEGIN) ctest --test-dir $(BUILD_DIR) --output-on-failure -R "^$*$$"; $(MZ_TEST_TMP_END)
 
 # ----------------------------------------------------------------------------
 # Doxygen dokumentace
@@ -600,13 +682,17 @@ help:
 	@echo "  make test-snapshot           Snapshot tests only (io, xml, mgr)"
 	@echo "  make test-peripherals        Peripherals tests only (ctc, pio, psg)"
 	@echo "  make test-ui                 UI tests (smoke)"
-	@echo "  make test-i18n               i18n meta checks (core + coverage + completeness)"
+	@echo "  make test-i18n               i18n meta checks (core + coverage + completeness + script + words + cited)"
 	@echo "  make test-i18n-core          i18n core check only"
 	@echo "  make test-i18n-coverage      i18n coverage check only"
 	@echo "  make test-i18n-completeness  i18n translation completeness statistics"
+	@echo "  make test-i18n-script        Script of translations (Ukrainian: no stray Latin, no mixed script; Japanese: no stray Latin)"
+	@echo "  make test-i18n-words         Words of translations (Polish: no Czech words, diacritics; Italian: accents, not apostrophes)"
+	@echo "  make test-i18n-cited         Help texts quote control values as the controls show them"
 	@echo "  CTEST_LABEL=<label>          Filter by label (lib, emu, ui, libs, peripherals, ...)"
 	@echo "  CTEST_REGEX=<regex>          Filter by test name regex"
 	@echo "  CTEST_JOBS=<n>               Parallel tests (default: CPU cores, max $(CTEST_JOBS_MAX); 1 = serial)"
+	@echo "  Tests get TEMP, TMP and TMPDIR = $(BUILD_DIR)/test-tmp (emptied before each run, kept files are listed after it)"
 	@echo ""
 	@echo "DISTRIBUTION"
 	@echo "  make dist                    Release build + DLL + locale + docs into dist/"

@@ -2,21 +2,33 @@
  * @file   bus_window.cpp
  * @brief  Okno debuggeru Bus Map (kontrakt v bus_window.h).
  *
- * Rozložení (reference v2 návrhu 3, emu-experiments/mz700-devices/gui/bus-map):
+ * Rozložení (reference v2 návrhu 3, emu-experiments/mz700-devices/gui/bus-map;
+ * krok 12c redesignu UI: rám a lišta ze sdílených prvků uikit, návrh
+ * concepts/d12-busmap):
  *
- *   [Ports] [MMIO]   Color by [Owners v] (?)   [x] Track activity
+ *   [Ports|MMIO]   Color by [Owners v] (?)   [~ Track activity]
  *   +-- pruh stavu nad mřížkou -------------+||+-- Owners ---------------------------+
- *   |     0  1  2 ... F                     ||||[CH] CMT hack   01h-02h  none   (*)  |
- *   | 00 [. ][CH][CH] ...                   ||||[K8] K&P 80 ... 70h-73h  tri.. (/) [Connect]
+ *   |     0  1  2 ... F                     ||||[CH] CMT hack   01-02    none   (*)  |
+ *   | 00 [. ][CH][CH] ...                   ||||[K8] K&P 80 ... 70-73    tri.. (/) [Connect]
  *   | ...                                   ||||  ... (ScrollY, clipper, zebra)      |
- *   | F0 [G ][G ] ...                       |||+-v [K8] Port 70h  K&P 80 Column Card -+
+ *   | F0 [G ][G ] ...                       |||+-v [K8] Port 0x70  K&P 80 Column Card+
  *   +---------------------------------------+||| IN/s 0  OUT/s 0  ghost 0  conflicts 0|
  *                                           ||| Last IN -   Last OUT -                |
  *                                           ||| Peek: - (automatic while paused)      |
  *                                           ||| Flags: potential conflict             |
  *                                           ||| [Show in I/O Ports] [Reset activity]  |
  *                                           ||| [Break on IN]       [Break on OUT]    |
- *   MZ-700 | 3 devices, 0 connected (?)
+ *   ----------------------------------------------------------------------------------
+ *   MZ-700 | 3 devices, 0 connected                         Activity tracking: on
+ *
+ * Rám ui_window_begin() (strop velikosti podle pracovní plochy monitoru, Esc
+ * zavře okno, ui_window_end() vykoná globální zkratky), lišta ui_toolbar
+ * (ui_segmented Ports / MMIO, ui_combo, ui_help_marker, ui_toolbar_toggle),
+ * stavový řádek ui_statusline(). Hex podle rozhodnutí R1 dávky 12: mřížka
+ * a sloupec Ports / Addresses bez předpony a bez přípony "h" (sloupec Hex
+ * ve smyslu DESIGN 5.4), ostatní texty "0x". Barvy prvků rozhraní z tokenů
+ * UI_COL_*; datové barvy (vlastník, budič, aktivita) mají vlastní konstanty,
+ * protože nesou význam legendy.
  *
  * Rozměry z GetFontSize() / GetFrameHeight(): buňka = nejširší zkratka
  * + vzduch, řádek seznamu = výška rámečku. Přirozená velikost počítá
@@ -44,6 +56,7 @@
  * @par Licence: GPLv3
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -60,7 +73,13 @@
 
 #include "bus_window.h"
 #include "ui-imgui/bootstrap/myimgui.h"
-#include "ui-imgui/auto_layout.h"
+#include "ui-imgui/overlay/res/IconsLucide.h"
+#include "ui-imgui/uikit/ui_fonts.h" /* UiTooltipScope */
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
 #include "ui-imgui/debugger/debugger_state.h"
 #include "ui-imgui/debugger/dbgapi_helpers.h"
 #include "ui-imgui/debugger/ioview/io_window.h"
@@ -92,6 +111,20 @@ constexpr unsigned MAX_ROWS = 64;
 constexpr unsigned MAX_RANGES = 8;
 /** @brief Počet rozsahů vypsaných ve sloupci Ports; další jen jako "+N" a v tooltipu (K16). */
 constexpr unsigned SHOWN_RANGES = 3;
+/**
+ * @brief Vybraný port záložky Ports zatím nezvolen (ani uživatelem, ani výchozí volbou).
+ *
+ * První kreslení ho nahradí výchozí volbou default_port() podle snímku
+ * platformy (V231: dřív pevný port 70h z MZ-700, na MZ-800 prázdný).
+ */
+constexpr unsigned BUS_SEL_NONE = 0xFFFFu;
+/**
+ * @brief Porty výchozího výběru v pořadí přednosti; platí první s přítomným vlastníkem.
+ *
+ * 0xD4 = 8253 CTC (MZ-800 v režimu MZ-800, MZ-1500), 0xE0 = mapovač paměti
+ * (všechny tři platformy; MZ-800 v režimu MZ-700 má 8255 a 8253 jen v MMIO).
+ */
+constexpr unsigned BUS_DEFAULT_PORTS[2] = { 0xD4u, 0xE0u };
 
 /**
  * @brief Jeden řádek seznamu vlastníků: jedno id v aktivní mřížce se všemi jeho rozsahy.
@@ -142,13 +175,13 @@ struct Metrics {
 struct BusUiState {
     int color_mode = BUS_COLOR_OWNERS;   /**< Persist: color_mode. */
     int active_tab = BUS_TAB_PORTS;      /**< Persist: active_tab. */
-    int list_width = 0;                  /**< Persist: list_width (0 = automaticky). */
+    int list_width = 0;                  /**< Persist: list_width v logických px (0 = automaticky); na pixely ui_px(). */
     int cfg_tracking = 1;                /**< Persist: tracking_active (preference při otevření). */
     int detail_open = 1;                 /**< Persist: detail_open (1 = detail vybrané adresy rozbalený, výchozí). */
     bool tracking = true;                /**< Aktuální přání sledovat (checkbox). */
     bool was_open = false;               /**< Okno bylo otevřené v minulém snímku. */
     bool want_tab[2] = { false, false }; /**< Jednorázové přepnutí záložky (persistence, skok). */
-    unsigned sel_addr[2] = { 0x70, BUS_MAP_MMIO_FIRST }; /**< Vybraná adresa per záložka. */
+    unsigned sel_addr[2] = { BUS_SEL_NONE, BUS_MAP_MMIO_FIRST }; /**< Vybraná adresa per záložka; port BUS_SEL_NONE = zatím nezvolen (default_port()). */
     const char *sel_owner_id = NULL;     /**< Vybraný vlastník (řádek), NULL = primární vlastník buňky. */
     uint8_t sel_owner_kind = 0;          /**< Druh vybraného vlastníka. */
     bool want_scroll_row = false;        /**< Příští kreslení seznamu odroluje k vybranému řádku. */
@@ -157,13 +190,13 @@ struct BusUiState {
     const char *hover_row_id_now = NULL; /**< Řádek pod myší v tomto snímku. */
     uint8_t hover_row_kind_now = 0;      /**< Jeho druh. */
     int hover_cell = -1;                 /**< Index buňky pod myší v tomto snímku, -1 = žádná. */
-    bool peek_valid = false;             /**< Peek platí pro peek_addr. */
-    unsigned peek_addr = 0;              /**< Adresa, pro kterou peek platí. */
+    bool peek_valid = false;             /**< Poslední peek (pro peek_addr) uspěl. */
+    unsigned peek_addr = 0;              /**< Adresa posledního pokusu o peek (i neúspěšného). */
     bool peek_mmio = false;              /**< Peek platí pro MMIO buňku. */
     uint8_t peek_value = 0;              /**< Hodnota peeku. */
     uint8_t peek_driven = 0;             /**< Maska buzených bitů peeku. */
     int peek_source = 0;                 /**< DBGAPI_BUS_PEEK_SRC_*. */
-    uint32_t peek_frame = 0;             /**< Snímek obrazu, ve kterém peek vznikl. */
+    uint32_t peek_frame = 0;             /**< Snímek obrazu posledního pokusu o peek. */
     bool peek_paused_done = false;       /**< V pauze už peek pro tuto adresu proběhl. */
     unsigned ctx_addr = 0;               /**< Adresa pro kontextové menu buňky. */
     bool ctx_mmio = false;               /**< Kontextové menu patří MMIO buňce. */
@@ -217,46 +250,48 @@ struct BusUiState {
     char peek_line[96] = "";             /**< Řádek peeku detailu (testy). */
     char flags_line[300] = "";           /**< Řádek příznaků detailu "Flags: ..." (testy). */
     char status_line[96] = "";           /**< Stavový řádek (testy). */
+    char title_line[160] = "";           /**< Titulek detailu (testy). */
+    char sel_ports_text[64] = "";        /**< Text sloupce Ports vybraného řádku, jak se kreslil (testy). */
+    char strip_text[160] = "";           /**< Text pruhu stavu nad mřížkou (testy). */
+    float toolbar_h = 0.0f;              /**< Výška lišty včetně mezery pod ní změřená v minulém snímku (0 = ještě nekreslena, odhad). */
 };
 
 BusUiState g_bus_ui;
 
-/* Tokeny barev (SPEC, oddíl Společné požadavky; K12 ztmavené partial a unknown,
- * K13 světlé šrafování a rámeček). Stav nikdy jen barvou, viz odznaky. */
-constexpr ImU32 COL_UNMAPPED   = IM_COL32(0x30, 0x30, 0x34, 255);
-constexpr ImU32 COL_OWNED_IDLE = IM_COL32(0x40, 0x40, 0x46, 255);
-constexpr ImU32 COL_STATIC     = IM_COL32(0x3A, 0x5C, 0x8C, 255);
-constexpr ImU32 COL_STATIC_OFF = IM_COL32(0x2C, 0x3C, 0x54, 255);
-constexpr ImU32 COL_DEVBUS     = IM_COL32(0x34, 0x80, 0x54, 255);
-constexpr ImU32 COL_DEVBUS_OFF = IM_COL32(0x28, 0x4C, 0x38, 255);
-constexpr ImU32 COL_DRV_NONE   = IM_COL32(0x5A, 0x5A, 0x60, 255);
-constexpr ImU32 COL_DRV_TRI    = IM_COL32(0x3A, 0x6E, 0xAA, 255);
-constexpr ImU32 COL_DRV_PART   = IM_COL32(0x1F, 0x70, 0x70, 255);
-constexpr ImU32 COL_DRV_OC     = IM_COL32(0x82, 0x50, 0xA0, 255);
-constexpr ImU32 COL_DRV_UNK    = IM_COL32(0x8C, 0x5A, 0x1E, 255);
-constexpr ImU32 COL_ACT_WARM   = IM_COL32(0x3C, 0x78, 0x3C, 255);
-constexpr ImU32 COL_ACT_HOT    = IM_COL32(0xAA, 0x3C, 0x32, 255);
-constexpr ImU32 COL_TEXT       = IM_COL32(0xFF, 0xFF, 0xFF, 255);
-constexpr ImU32 COL_TEXT_DIM   = IM_COL32(0x80, 0x80, 0x80, 255);
-constexpr ImU32 COL_BADGE      = IM_COL32(0x0F, 0x0F, 0x0F, 255);
-constexpr ImU32 COL_WARN       = IM_COL32(0xFF, 0xC8, 0x3C, 255);
-constexpr ImU32 COL_BAD        = IM_COL32(0xFF, 0x50, 0x50, 255);
-constexpr ImU32 COL_SELECT     = IM_COL32(0xFF, 0xFF, 0xFF, 255);
-constexpr ImU32 COL_HOVER      = IM_COL32(0xFF, 0xFF, 0xFF, 150);
-constexpr ImU32 COL_ROW_HILITE = IM_COL32(0xFF, 0xC8, 0x3C, 230);
-constexpr ImU32 COL_HATCH      = IM_COL32(0xFF, 0xFF, 0xFF, 176);
-constexpr ImU32 COL_BADGE_RING = IM_COL32(0xD0, 0xD0, 0xD0, 255);
-constexpr ImU32 COL_BORDER     = IM_COL32(0x60, 0x6A, 0x78, 255);
-constexpr ImU32 COL_DIM_OVER   = IM_COL32(0, 0, 0, 90);
-constexpr ImU32 COL_STRIP      = IM_COL32(0x2F, 0x5A, 0x86, 255);
-const ImVec4   COL4_ROW_SEL    = ImVec4(0x34 / 255.0f, 0x68 / 255.0f, 0xAD / 255.0f, 1.0f);
-const ImVec4   COL4_ROW_SEL_HI = ImVec4(0x40 / 255.0f, 0x78 / 255.0f, 0xC0 / 255.0f, 1.0f);
-/* Tlačítko Connect / Disconnect ve vybraném řádku: neprůhledné a tmavší než
- * řádek, bílý text >= 4,5:1 ve všech stavech (R09; výchozí Button s alfou 0,4
- * dával nad COL4_ROW_SEL 3A7ACC = 4,34:1). Hranici vůči řádku nese bílý rámeček. */
-const ImVec4   COL4_SEL_BTN        = ImVec4(0x24 / 255.0f, 0x52 / 255.0f, 0x8C / 255.0f, 1.0f); /* 7,89:1 */
-const ImVec4   COL4_SEL_BTN_HOVER  = ImVec4(0x2C / 255.0f, 0x62 / 255.0f, 0xA8 / 255.0f, 1.0f); /* 6,14:1 */
-const ImVec4   COL4_SEL_BTN_ACTIVE = ImVec4(0x1E / 255.0f, 0x46 / 255.0f, 0x78 / 255.0f, 1.0f); /* 9,53:1 */
+/* Datové barvy obarvení mřížky a mini buněk seznamu (legenda režimů Owners, Drive, Activity). Nesou význam,
+ * proto zůstávají mimo tokeny rozhraní; hodnoty ze SPEC plánu D6 (K12 ztmavené partial a unknown), kontrast
+ * bílého textu na nich změřený v R09. Stav nikdy jen barvou, viz odznaky a šrafování. */
+constexpr ImU32 COL_STATIC     = IM_COL32(0x3A, 0x5C, 0x8C, 255); /**< Čip desky přítomný. */
+constexpr ImU32 COL_STATIC_OFF = IM_COL32(0x2C, 0x3C, 0x54, 255); /**< Čip desky nepřítomný (+ šrafování). */
+constexpr ImU32 COL_DEVBUS     = IM_COL32(0x34, 0x80, 0x54, 255); /**< Zařízení devbus připojené. */
+constexpr ImU32 COL_DEVBUS_OFF = IM_COL32(0x28, 0x4C, 0x38, 255); /**< Zařízení devbus nepřipojené (+ šrafování). */
+constexpr ImU32 COL_DRV_NONE   = IM_COL32(0x5A, 0x5A, 0x60, 255); /**< Budič: žádný (jen zápis). */
+constexpr ImU32 COL_DRV_TRI    = IM_COL32(0x3A, 0x6E, 0xAA, 255); /**< Budič: třístavový. */
+constexpr ImU32 COL_DRV_PART   = IM_COL32(0x1F, 0x70, 0x70, 255); /**< Budič: jen některé bity. */
+constexpr ImU32 COL_DRV_OC     = IM_COL32(0x82, 0x50, 0xA0, 255); /**< Budič: otevřený kolektor. */
+constexpr ImU32 COL_DRV_UNK    = IM_COL32(0x8C, 0x5A, 0x1E, 255); /**< Budič: nedoložený. */
+constexpr ImU32 COL_ACT_WARM   = IM_COL32(0x3C, 0x78, 0x3C, 255); /**< Aktivita nad prahem active. */
+constexpr ImU32 COL_ACT_HOT    = IM_COL32(0xAA, 0x3C, 0x32, 255); /**< Aktivita nad prahem hot. */
+
+/* Barvy prvků rozhraní z tokenů ui_tokens.h (krok 12c, V228). */
+constexpr ImU32 COL_UNMAPPED   = UI_COL_CARD;           /**< Adresa bez vlastníka, šedá půlka buňky MMIO. */
+constexpr ImU32 COL_OWNED_IDLE = UI_COL_PRESSED;        /**< Režim Activity: adresa s vlastníkem bez přístupů. */
+constexpr ImU32 COL_TEXT       = UI_COL_TEXT;           /**< Zkratka v buňce, glyf odznaku, ikona stavu. */
+constexpr ImU32 COL_TEXT_DIM   = UI_COL_TEXT_SECONDARY; /**< Záhlaví mřížky, text pruhu stavu. */
+constexpr ImU32 COL_DOT        = UI_COL_TEXT_DISABLED;  /**< Tečka buňky bez vlastníka. */
+constexpr ImU32 COL_BADGE      = UI_COL_PANEL;          /**< Výplň odznaku a stín zkratky na šrafované buňce. */
+constexpr ImU32 COL_WARN       = UI_COL_AMBER;          /**< Prstenec odznaku možné kolize a ghost přístupu. */
+constexpr ImU32 COL_BAD        = UI_COL_RED;            /**< Prstenec odznaku kolize viděné za běhu. */
+constexpr ImU32 COL_SELECT     = UI_COL_TEXT;           /**< Rámeček vybrané buňky (2 px). */
+constexpr ImU32 COL_HOVER      = UI_COL_TEXT_SECONDARY; /**< Rámeček buňky pod myší (1 px). */
+constexpr ImU32 COL_ROW_HILITE = UI_COL_AMBER;          /**< Rámeček buněk řádku seznamu pod myší. */
+constexpr ImU32 COL_HATCH      = UI_COL_TEXT_DISABLED;  /**< Šrafování nepřítomného vlastníka. */
+constexpr ImU32 COL_BADGE_RING = UI_COL_TEXT_SECONDARY; /**< Neutrální prstenec odznaku. */
+constexpr ImU32 COL_BORDER     = UI_COL_BORDER_STRONG;  /**< Okraj buňky a mini buňky. */
+/** @brief Ztmavení buněk MMIO, které při nenamapované horní oblasti nedekódují (plocha okna s alfou 90). */
+constexpr ImU32 COL_DIM_OVER   = (UI_COL_PANEL & ~IM_COL32_A_MASK) | ((ImU32) 90 << IM_COL32_A_SHIFT);
+constexpr ImU32 COL_STRIP      = UI_COL_RAISED;         /**< Plocha zvýrazněného pruhu stavu (nestandardní stav). */
+constexpr ImU32 COL_STRIP_TEXT = UI_COL_AMBER;          /**< Text zvýrazněného pruhu stavu. */
 
 
 /** @brief Slovo pro výstupní stupeň (sloupec Drive, detail). */
@@ -490,18 +525,33 @@ void build_rows(bool mmio)
 }
 
 /**
- * @brief Text rozsahů řádku ("70h-73h, 78h-7Fh +2").
- * @param max_shown Nejvyšší počet vypsaných rozsahů (0 = všechny).
+ * @brief Text rozsahů řádku.
+ *
+ * Sloupec Ports / Addresses je sloupec Hex (rozhodnutí R1 dávky 12): čísla
+ * bez předpony a bez přípony ("70-73, 78-7F +2"). Ostatní texty (tooltip
+ * řádku) mají předponu ("0x70-0x73, 0x78-0x7F").
+ * @param r         Řádek seznamu.
+ * @param mmio      true = čtyřmístné adresy MMIO, false = dvoumístné porty.
+ * @param max_shown Nejvyšší počet vypsaných rozsahů (0 = všechny); další jen jako " +N".
+ * @param prefixed  true = s předponou "0x" (mimo sloupec Hex).
+ * @param buf       Výstup (vždy ukončený nulou).
+ * @param n         Velikost bufferu (> 0).
  */
-void ranges_text(const OwnerRow &r, bool mmio, unsigned max_shown, char *buf, size_t n)
+void ranges_text(const OwnerRow &r, bool mmio, unsigned max_shown, bool prefixed, char *buf, size_t n)
 {
     size_t used = 0;
     buf[0] = '\0';
     unsigned shown = (max_shown && r.range_count > max_shown) ? max_shown : r.range_count;
     for (unsigned i = 0; i < shown && used < n; i++) {
         int w;
-        if (r.rf[i] == r.rl[i]) w = snprintf(buf + used, n - used, mmio ? "%s%04Xh" : "%s%02Xh", i ? ", " : "", r.rf[i]);
-        else w = snprintf(buf + used, n - used, mmio ? "%s%04Xh-%04Xh" : "%s%02Xh-%02Xh", i ? ", " : "", r.rf[i], r.rl[i]);
+        const char *sep = i ? ", " : "";
+        if (r.rf[i] == r.rl[i]) {
+            if (prefixed) w = snprintf(buf + used, n - used, mmio ? "%s0x%04X" : "%s0x%02X", sep, r.rf[i]);
+            else w = snprintf(buf + used, n - used, mmio ? "%s%04X" : "%s%02X", sep, r.rf[i]);
+        } else {
+            if (prefixed) w = snprintf(buf + used, n - used, mmio ? "%s0x%04X-0x%04X" : "%s0x%02X-0x%02X", sep, r.rf[i], r.rl[i]);
+            else w = snprintf(buf + used, n - used, mmio ? "%s%04X-%04X" : "%s%02X-%02X", sep, r.rf[i], r.rl[i]);
+        }
         if (w < 0) break;
         used += (size_t) w;
     }
@@ -552,26 +602,63 @@ struct PendingBadge {
 constexpr unsigned MAX_BADGES = 4 * 256;
 
 /**
- * @brief Jeden řádek textu bez zalamování, oříznutý na šířku zbývajícího místa (pevná výška detailu).
+ * @brief Jeden řádek textu bez zalamování, oříznutý na danou šířku, svisle vystředěný v dané výšce.
  *
- * Položka má vždy šířku zbývajícího místa a výšku řádku, takže obsah
- * dítěte nepřeteče ani u dlouhého textu.
- * @param text Text.
- * @param col  Barva.
- * @return true = text se celý nevešel (volající může dát úplné znění do tooltipu).
+ * Položka má šířku @p width a výšku @p height, takže obsah dítěte
+ * nepřeteče ani u dlouhého textu (pevná výška detailu, R04). Text se
+ * kreslí aktuálním písmem.
+ * @param text   Text.
+ * @param col    Barva (token UI_COL_*).
+ * @param width  Šířka položky v px; <= 0 = zbývající šířka řádku.
+ * @param height Výška položky v px; <= 0 = výška řádku textu.
+ * @return true = text se celý nevešel (volající dá úplné znění do bubliny, clipped_tooltip()).
+ * @post Poslední položkou ImGui je řádek (lze navázat bublinu).
  */
-bool clipped_line(const char *text, ImU32 col)
+bool clipped_line_ex(const char *text, ImU32 col, float width, float height)
 {
     ImDrawList *dl = ImGui::GetWindowDrawList();
     ImVec2 p = ImGui::GetCursorScreenPos();
-    float w = ImGui::GetContentRegionAvail().x;
-    float h = ImGui::GetTextLineHeight();
+    float w = width > 0.0f ? width : ImGui::GetContentRegionAvail().x;
+    if (w < 1.0f) w = 1.0f;
+    const float line = ImGui::GetTextLineHeight();
+    const float h = height > 0.0f ? height : line;
     ImVec2 ts = ImGui::CalcTextSize(text);
     ImGui::PushClipRect(p, ImVec2(p.x + w, p.y + h), true);
-    dl->AddText(p, col, text);
+    dl->AddText(ImVec2(p.x, p.y + floorf((h - line) * 0.5f)), ui_col(col), text);
     ImGui::PopClipRect();
     ImGui::Dummy(ImVec2(w, h));
-    return ts.x > w;
+    return ts.x > w + 0.5f;
+}
+
+/** @brief Jako clipped_line_ex() se zbývající šířkou a výškou řádku textu. */
+bool clipped_line(const char *text, ImU32 col)
+{
+    return clipped_line_ex(text, col, 0.0f, 0.0f);
+}
+
+/**
+ * @brief Bublina oříznutého řádku: úplné znění a za ním volitelné vysvětlení.
+ *
+ * Bez oříznutí ukáže jen vysvětlení (je-li). Bublinu kreslí ui_tooltip()
+ * (zalomení a zpoždění jako ostatní bubliny rozhraní).
+ * @param clipped true = řádek se nevešel celý.
+ * @param text    Úplné znění řádku.
+ * @param note    Vysvětlení; NULL = žádné.
+ * @pre Hned po položce řádku (clipped_line_ex()).
+ */
+void clipped_tooltip(bool clipped, const char *text, const char *note)
+{
+    if (!clipped) {
+        if (note) ui_tooltip(note);
+        return;
+    }
+    if (!note) {
+        ui_tooltip(text);
+        return;
+    }
+    char tip[512];
+    snprintf(tip, sizeof(tip), "%s\n%s", text, note);
+    ui_tooltip(tip);
 }
 
 /** @brief Mini buňka se zkratkou (legenda v seznamu, titulek detailu). */
@@ -618,21 +705,28 @@ void selected_owners(const st_BUS_OWNER **owners, unsigned *n, uint8_t *flags)
     }
 }
 
-/** @brief Zařadí peek vybrané adresy do emu vlákna (sync přes dbgapi s krátkým timeoutem). */
+/**
+ * @brief Zařadí peek vybrané adresy do emu vlákna (sync přes dbgapi s krátkým timeoutem).
+ *
+ * Adresu, záložku a snímek pokusu zapíše i při neúspěchu (peek_valid pak
+ * false): automatický peek v pauze se podle nich rozhoduje, zda zkusit
+ * znovu, a neúspěšný dotaz (peek MMIO, vypršení limitu) by se jinak
+ * opakoval každý snímek.
+ */
 void do_peek(void)
 {
     uint8_t v = 0, d = 0;
     int src = 0;
     bool mmio = g_bus_ui.active_tab == BUS_TAB_MMIO;
     unsigned addr = g_bus_ui.sel_addr[g_bus_ui.active_tab];
-    if (dbg_ui_bus_peek((uint16_t) addr, mmio, &v, &d, &src)) {
-        g_bus_ui.peek_valid = true;
-        g_bus_ui.peek_addr = addr;
-        g_bus_ui.peek_mmio = mmio;
+    g_bus_ui.peek_valid = dbg_ui_bus_peek((uint16_t) addr, mmio, &v, &d, &src);
+    g_bus_ui.peek_addr = addr;
+    g_bus_ui.peek_mmio = mmio;
+    g_bus_ui.peek_frame = g_bus_ui.snap.frame;
+    if (g_bus_ui.peek_valid) {
         g_bus_ui.peek_value = v;
         g_bus_ui.peek_driven = d;
         g_bus_ui.peek_source = src;
-        g_bus_ui.peek_frame = g_bus_ui.snap.frame;
     }
 }
 
@@ -681,15 +775,17 @@ void flags_words(uint8_t flags, const st_BUS_OWNER *owners, unsigned n, char *bu
     if (cell_drive(owners, n) == DEVBUS_DRIVE_UNKNOWN) add(_("drive not documented"));
 }
 
-/** @brief Tooltip buňky: strukturovaně, zalomené na 35 em (K09). */
+/** @brief Tooltip buňky: strukturovaně, zalomené na UI_TOOLTIP_WRAP (K09; UiTooltipScope). */
 void cell_tooltip(unsigned addr, bool mmio, const st_BUS_OWNER *owners, unsigned n, uint8_t flags, unsigned idx)
 {
     const st_BUS_MAP_SNAPSHOT *s = &g_bus_ui.snap;
-    if (!ImGui::BeginItemTooltip()) return;
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
+    /* písmo a zalamování (UI_TOOLTIP_WRAP) se vyjmou před EndTooltip() (UiTooltipScope) */
+    UiTooltipScope tip;
+    if (!tip) return;
     const st_BUS_OWNER *p = primary_owner(owners, n);
-    if (p) ImGui::Text(mmio ? "%04Xh  %s" : "%02Xh  %s", addr, p->name);
-    else ImGui::Text(mmio ? "%04Xh  %s" : "%02Xh  %s", addr, _("no owner"));
+    if (p) ImGui::Text(mmio ? "0x%04X  %s" : "0x%02X  %s", addr, p->name);
+    else ImGui::Text(mmio ? "0x%04X  %s" : "0x%02X  %s", addr, _("no owner"));
     for (unsigned i = 0; i < n; i++) {
         const st_BUS_OWNER *o = &owners[i];
         if (i) ImGui::Separator();
@@ -698,19 +794,19 @@ void cell_tooltip(unsigned addr, bool mmio, const st_BUS_OWNER *owners, unsigned
                     o->kind == BUS_OWNER_DEVBUS ? _("device") : _("board"),
                     o->connected ? "" : (o->kind == BUS_OWNER_DEVBUS ? _(", not connected") : _(", not present")),
                     drive_word(o->drive));
-        if (o->drive == DEVBUS_DRIVE_PARTIAL) ImGui::Text(_("Driven bits: %02Xh"), o->drive_mask);
+        if (o->drive == DEVBUS_DRIVE_PARTIAL) ImGui::Text(_("Driven bits: 0x%02X"), o->drive_mask);
         if ((o->dirs & BUS_DIR_R) && o->drive == DEVBUS_DRIVE_NONE) ImGui::TextUnformatted(_("Decodes IN but does not drive the bus (reads count as ghost accesses)"));
         if (mmio) {
-            ImGui::Text(_("Range %04Xh-%04Xh, decodes when: %s%s"), o->range_first, o->range_last,
+            ImGui::Text(_("Range 0x%04X-0x%04X, decodes when: %s%s"), o->range_first, o->range_last,
                         (o->when_mask & DEVBUS_MMIO_MAPPED) ? _("upper area mapped") : "",
-                        (o->when_mask & DEVBUS_MMIO_DRAM) ? ((o->when_mask & DEVBUS_MMIO_MAPPED) ? _(", DRAM at 0E000h") : _("DRAM at 0E000h")) : "");
+                        (o->when_mask & DEVBUS_MMIO_DRAM) ? ((o->when_mask & DEVBUS_MMIO_MAPPED) ? _(", DRAM at 0xE000") : _("DRAM at 0xE000")) : "");
         } else {
-            ImGui::Text(_("Range %02Xh-%02Xh"), o->range_first, o->range_last);
+            ImGui::Text(_("Range 0x%02X-0x%02X"), o->range_first, o->range_last);
         }
         if (o->source_note) ImGui::TextDisabled("%s %s", _("Source:"), o->source_note);
         ImGui::TextDisabled("%s %s", _("Mirrors:"), o->mirror_note ? o->mirror_note : _("not verified"));
     }
-    if (!n) ImGui::Text(_("A read returns the undriven bus: %s %02Xh"),
+    if (!n) ImGui::Text(_("A read returns the undriven bus: %s 0x%02X"),
                         s->bus_idle == DEVBUS_IDLE_CONST ? _("constant") : _("bus latch"), s->idle_byte);
     char fl[256];
     flags_words(flags, owners, n, fl, sizeof(fl));
@@ -719,21 +815,24 @@ void cell_tooltip(unsigned addr, bool mmio, const st_BUS_OWNER *owners, unsigned
         ImGui::TextDisabled("%s", _("Activity tracking is off"));
     } else if (!mmio) {
         const st_BUS_PORT *bp = &s->ports[idx];
-        if (bp->last_read_valid) ImGui::Text(_("Last IN %02Xh (%u frames ago)"), bp->last_read_value, bp->last_read_age);
-        if (bp->last_write_valid) ImGui::Text(_("Last OUT %02Xh (%u frames ago)"), bp->last_write_value, bp->last_write_age);
+        if (bp->last_read_valid) ImGui::Text(_("Last IN 0x%02X (%u frames ago)"), bp->last_read_value, bp->last_read_age);
+        if (bp->last_write_valid) ImGui::Text(_("Last OUT 0x%02X (%u frames ago)"), bp->last_write_value, bp->last_write_age);
         ImGui::Text(_("IN/s %u, OUT/s %u"), bp->hits_in_per_sec, bp->hits_out_per_sec);
     } else {
         const st_BUS_MMIO_CELL *mc = &s->mmio[idx];
-        if (mc->last_write_valid) ImGui::Text(_("Last write %02Xh (%u frames ago)"), mc->last_write_value, mc->last_write_age);
+        if (mc->last_write_valid) ImGui::Text(_("Last write 0x%02X (%u frames ago)"), mc->last_write_value, mc->last_write_age);
         ImGui::Text(_("Writes/s %u"), mc->hits_out_per_sec);
     }
-    ImGui::PopTextWrapPos();
-    ImGui::EndTooltip();
 }
 
 /**
  * @brief Pruh stavu nad mřížkou (K18): krátký text, zvýrazněný při nestandardním stavu.
+ *
+ * Text, který se do šířky mřížky nevejde, se ořízne; bublina pak začíná
+ * jeho úplným zněním, za ním vysvětlení.
+ * @param mmio  true = mřížka MMIO.
  * @param width Šířka pruhu (= šířka mřížky).
+ * @post g_bus_ui.strip_text = zobrazený text (testy).
  */
 void render_strip(bool mmio, float width)
 {
@@ -744,33 +843,35 @@ void render_strip(bool mmio, float width)
     bool hi = false;
     if (mmio && !s->mmio_mapped_now) {
         hi = true;
-        text = _("DRAM at 0E000h now: dimmed cells do not decode");
-        tip = _("The upper area 0E000h+ is not mapped at the moment (OUT (0E1h)); only owners decoding in the DRAM state react. Left half of a cell = upper area mapped, right half = DRAM at 0E000h.");
+        text = _("DRAM at 0xE000 now: dimmed cells do not decode");
+        tip = _("The upper area 0xE000+ is not mapped at the moment (OUT (0xE1)); only owners decoding in the DRAM state react. Left half of a cell = upper area mapped, right half = DRAM at 0xE000.");
     } else if (!s->tracking_active) {
         hi = true;
         text = _("Activity tracking is off: enable Track activity");
         tip = _("Without tracking the grid shows owners, marks and conflict counters of the bus core; IN/OUT rates, last values and ghost accesses are not collected.");
     } else if (mmio) {
         text = _("Left half: upper area mapped, right half: DRAM");
-        tip = _("Addresses 0E000h-0E0FFh (row + column = low byte). Each cell has two halves: left = owner when the upper area is mapped, right = owner with DRAM at 0E000h; grey half = nobody decodes in that state.");
+        tip = _("Addresses 0xE000-0xE0FF (row + column = low byte). Each cell has two halves: left = owner when the upper area is mapped, right = owner with DRAM at 0xE000; grey half = nobody decodes in that state.");
     } else {
-        text = _("Ports 00h-0FFh (low address byte)");
+        text = _("Ports 0x00-0xFF (low address byte)");
         tip = _("Row + column = low byte of the port address; the emulator decodes the low byte only. Left click selects, right click opens actions, arrows move the selection.");
     }
+    snprintf(g_bus_ui.strip_text, sizeof(g_bus_ui.strip_text), "%s", text);
     ImDrawList *dl = ImGui::GetWindowDrawList();
     ImVec2 p = ImGui::GetCursorScreenPos();
     ImVec2 q(p.x + width, p.y + m.frame);
-    if (hi) dl->AddRectFilled(p, q, COL_STRIP, 3.0f);
+    if (hi) dl->AddRectFilled(p, q, ui_col(COL_STRIP), ui_px(3.0f));
     ImGui::InvisibleButton("##bus_strip", ImVec2(width, m.frame));
+    /* popisek malým písmem vedlejší barvou (návrh d12-busmap), zvýrazněný stav jantarově; výška pruhu zůstává */
+    ImGui::PushFont(NULL, UI_FONT_SMALL);
+    const float pad = ImGui::GetStyle().FramePadding.x;
+    const float line = ImGui::GetTextLineHeight();
+    const bool cut = ImGui::CalcTextSize(text).x > width - pad;
     ImGui::PushClipRect(p, q, true);
-    dl->AddText(ImVec2(p.x + ImGui::GetStyle().FramePadding.x, p.y + (m.frame - m.line) * 0.5f), hi ? COL_TEXT : COL_TEXT_DIM, text);
+    dl->AddText(ImVec2(p.x + pad, p.y + floorf((m.frame - line) * 0.5f)), ui_col(hi ? COL_STRIP_TEXT : COL_TEXT_DIM), text);
     ImGui::PopClipRect();
-    if (ImGui::BeginItemTooltip()) {
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-        ImGui::TextUnformatted(tip);
-        ImGui::PopTextWrapPos();
-        ImGui::EndTooltip();
-    }
+    ImGui::PopFont();
+    clipped_tooltip(cut, text, tip);
 }
 
 /**
@@ -778,7 +879,7 @@ void render_strip(bool mmio, float width)
  *
  * Odznaky se s buňkou menší než cell_min zmenšují úměrně (poloměr i posun
  * z rohu), aby u buňky na mezi čitelnosti nezasáhly zkratku (R02).
- * @param mmio true = mřížka MMIO 0E000h-0E0FFh, false = porty.
+ * @param mmio true = mřížka MMIO 0xE000 až 0xE0FF, false = porty.
  * @param cell Velikost buňky v px (>= Metrics::cell_floor).
  * @post g_bus_ui.grid_origin, cell, badge_r_now, badge_off_now platí pro testy.
  */
@@ -887,7 +988,7 @@ void render_grid(bool mmio, float cell)
                 dl->AddText(ImVec2(tp.x + 1.0f, tp.y + 1.0f), COL_BADGE, txt);
                 dl->AddText(ImVec2(tp.x - 1.0f, tp.y + 1.0f), COL_BADGE, txt);
             }
-            dl->AddText(tp, o ? COL_TEXT : COL_TEXT_DIM, txt);
+            dl->AddText(tp, o ? COL_TEXT : COL_DOT, txt);
 
             /* Odznaky: "!" kolize (vpravo nahoře), "?" nedoložený budič (vlevo nahoře),
              * "~" rozdělení podle směru (vlevo dole), tečka ghost (vpravo dole).
@@ -917,7 +1018,7 @@ void render_grid(bool mmio, float cell)
     for (unsigned i = 0; i < badge_count; i++) draw_badge(dl, badges[i].c, badge_r, badges[i].glyph, badges[i].outline);
     /* Kontextové menu (jeden popup pro celou mřížku, adresa v g_bus_ui.ctx_*). */
     if (ImGui::BeginPopup("##bus_cell_ctx")) {
-        ImGui::Text(g_bus_ui.ctx_mmio ? "%04Xh" : "%02Xh", g_bus_ui.ctx_addr);
+        ImGui::Text(g_bus_ui.ctx_mmio ? "0x%04X" : "0x%02X", g_bus_ui.ctx_addr);
         ImGui::Separator();
         cell_context_menu(g_bus_ui.ctx_addr, g_bus_ui.ctx_mmio);
         ImGui::EndPopup();
@@ -933,13 +1034,15 @@ void render_grid(bool mmio, float cell)
 void row_tooltip(const OwnerRow &r, bool mmio)
 {
     const st_BUS_MAP_SNAPSHOT *s = &g_bus_ui.snap;
-    if (!ImGui::BeginItemTooltip()) return;
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
+    /* písmo a zalamování (UI_TOOLTIP_WRAP) se vyjmou před EndTooltip() (UiTooltipScope) */
+    UiTooltipScope tip;
+    if (!tip) return;
     ImGui::TextUnformatted(r.full_name ? r.full_name : r.id);
     char rg[256];
-    ranges_text(r, mmio, 0, rg, sizeof(rg));
+    ranges_text(r, mmio, 0, true, rg, sizeof(rg));
     ImGui::Text("%s  %s", dir_word(r.dirs), rg);
-    if (r.drive == DEVBUS_DRIVE_PARTIAL) ImGui::Text(_("Drive: %s, driven bits %02Xh"), drive_word(r.drive), r.drive_mask);
+    if (r.drive == DEVBUS_DRIVE_PARTIAL) ImGui::Text(_("Drive: %s, driven bits 0x%02X"), drive_word(r.drive), r.drive_mask);
     else ImGui::Text(_("Drive: %s"), drive_word((r.dirs & BUS_DIR_R) ? r.drive : DEVBUS_DRIVE_NONE));
     /* Stav slovem: ve sloupci je jen ikona, klávesnice a čtečka ho mají tady a v detailu. */
     snprintf(g_bus_ui.row_tip_state, sizeof(g_bus_ui.row_tip_state), "%s %s", _("State:"), state_word(r.kind, r.connected));
@@ -960,11 +1063,14 @@ void row_tooltip(const OwnerRow &r, bool mmio)
     } else {
         ImGui::TextDisabled("%s", _("Board chips are attached in the HW & Devices menu"));
     }
-    ImGui::PopTextWrapPos();
-    ImGui::EndTooltip();
 }
 
-/** @brief Značka nápovědy v záhlaví sloupce ikony stavu (stejná jako help_marker()). */
+/**
+ * @brief Náhradní text značky nápovědy v záhlaví sloupce ikony stavu.
+ *
+ * Kreslí se jen bez písma ikon (jinak ikona otazníku v kroužku jako
+ * ui_help_marker()); šířka sloupce počítá s větší z obou (list_columns()).
+ */
 constexpr const char *STATE_HDR_MARK = "(?)";
 
 /**
@@ -1011,13 +1117,14 @@ ListCols list_columns(void)
     c.spacing = cp;
     c.ncol = g_bus_ui.rows_devbus ? 6 : 5;
     c.mini = m.mini + cp;
-    c.ports = fmaxf(ImGui::CalcTextSize("E000h-E003h, E008h +2").x, ImGui::CalcTextSize("CCh-CEh, CFh, F0h +2").x) + cp;
+    c.ports = fmaxf(ImGui::CalcTextSize("E000-E003, E008 +2").x, ImGui::CalcTextSize("CC-CE, CF, F0 +2").x) + cp;
     float dmax = ImGui::CalcTextSize(_("Drive")).x;
     const en_DEVBUS_DRIVE drives[] = { DEVBUS_DRIVE_NONE, DEVBUS_DRIVE_TRISTATE, DEVBUS_DRIVE_PARTIAL, DEVBUS_DRIVE_OPEN_COLLECTOR, DEVBUS_DRIVE_UNKNOWN };
     for (en_DEVBUS_DRIVE d : drives) dmax = fmaxf(dmax, ImGui::CalcTextSize(drive_word(d)).x);
     c.drive = dmax + cp;
-    /* Značka "(?)" (28 px: 26 px) se vejde do obsahu ikona + cp (28 px), sloupec se tím nerozšíří. */
-    c.state = fmaxf(m.icon_r * 2.0f + cp, ImGui::CalcTextSize(STATE_HDR_MARK).x);
+    /* Značka nápovědy (náhradní "(?)" při 28 px 26 px, ikona UI_ICON_SIZE) se vejde do obsahu ikona + cp
+     * (28 px), sloupec se tím nerozšíří. */
+    c.state = fmaxf(m.icon_r * 2.0f + cp, fmaxf(ImGui::CalcTextSize(STATE_HDR_MARK).x, ui_px(UI_ICON_SIZE)));
     c.action = c.ncol == 6 ? fmaxf(ImGui::CalcTextSize(_("Connect")).x, ImGui::CalcTextSize(_("Disconnect")).x) + st.FramePadding.x * 2.0f + cp : 0.0f;
     return c;
 }
@@ -1041,16 +1148,18 @@ float list_min_height(void)
 /**
  * @brief Tooltip záhlaví sloupce ikony stavu: tři řádky "tvar = slovo" s nakreslenými tvary (P03).
  *
- * Zalomení 35 em jako ostatní tooltipy okna. Před každým řádkem je tvar
+ * Zalomení UI_TOOLTIP_WRAP jako ostatní tooltipy okna (UiTooltipScope). Před každým řádkem je tvar
  * nakreslený draw_state_icon() ve velikosti ikony seznamu.
  * @post g_bus_ui.hdr_tip_w = šířka okna tooltipu (testy, měření snímku).
  */
 void state_header_tooltip(void)
 {
-    if (!ImGui::BeginItemTooltip()) return;
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
+    /* písmo a zalamování (UI_TOOLTIP_WRAP) se vyjmou před EndTooltip() (UiTooltipScope) */
+    UiTooltipScope tip;
+    if (!tip) return;
     const Metrics &m = g_bus_ui.m;
     const ImGuiStyle &st = ImGui::GetStyle();
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
     ImGui::TextUnformatted(_("State of the owner:"));
     struct { uint8_t kind; bool connected; const char *text; } lines[3] = {
         { BUS_OWNER_STATIC, true, _("filled circle = present or connected") },
@@ -1066,9 +1175,7 @@ void state_header_tooltip(void)
         ImGui::SameLine(0.0f, st.ItemSpacing.x);
         ImGui::TextUnformatted(l.text);
     }
-    ImGui::PopTextWrapPos();
     g_bus_ui.hdr_tip_w = ImGui::GetWindowWidth();
-    ImGui::EndTooltip();
 }
 
 /**
@@ -1109,6 +1216,7 @@ void render_owner_list(bool mmio, float height)
     g_bus_ui.hover_row_id_now = NULL;
     g_bus_ui.state_tip[0] = '\0';
     g_bus_ui.row_tip_state[0] = '\0';
+    g_bus_ui.sel_ports_text[0] = '\0';
     g_bus_ui.hdr_tip_w = 0.0f;
     g_bus_ui.list_h = height;
     for (unsigned i = 0; i < MAX_ROWS; i++) g_bus_ui.row_drawn[i] = false;
@@ -1133,14 +1241,18 @@ void render_owner_list(bool mmio, float height)
         ImGui::PopID();
         hdr_bottom = fmaxf(hdr_bottom, ImGui::GetItemRectMax().y);
         if (c == 4) {
-            /* Značka nápovědy jako help_marker() (barva TextDisabled), vystředěná nad ikonami sloupce;
-             * při hoveru je pod ní modré HeaderHovered, šedá by tam zanikla, proto bílá. */
+            /* Značka nápovědy jako ui_help_marker() (ikona otazníku v kroužku vedlejší barvou, bez písma ikon
+             * text "(?)"), vystředěná nad ikonami sloupce; pod myší hlavní barvou. */
             const bool hdr_hot = ImGui::IsItemHovered();
             ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-            ImVec2 ts = ImGui::CalcTextSize(STATE_HDR_MARK);
             g_bus_ui.hdr_state_center = ImVec2((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
             g_bus_ui.list_drawn = true;
-            dl->AddText(ImVec2(floorf((a.x + b.x - ts.x) * 0.5f), hy), ImGui::GetColorU32(hdr_hot ? ImGuiCol_Text : ImGuiCol_TextDisabled), STATE_HDR_MARK);
+            const ImU32 mark_col = ui_col(hdr_hot ? UI_COL_TEXT : UI_COL_TEXT_SECONDARY);
+            const float is = ui_px(UI_ICON_SIZE);
+            if (!ui_draw_icon(dl, ImVec2(floorf((a.x + b.x - is) * 0.5f), floorf((a.y + b.y - is) * 0.5f)), is, ICON_LC_CIRCLE_HELP, mark_col)) {
+                ImVec2 ts = ImGui::CalcTextSize(STATE_HDR_MARK);
+                dl->AddText(ImVec2(floorf((a.x + b.x - ts.x) * 0.5f), hy), mark_col, STATE_HDR_MARK);
+            }
             state_header_tooltip();
         }
     }
@@ -1157,14 +1269,19 @@ void render_owner_list(bool mmio, float height)
             ImGui::PushID(i);
             ImGui::TableNextColumn();
             ImVec2 p = ImGui::GetCursorScreenPos();
-            ImGui::PushStyleColor(ImGuiCol_Header, COL4_ROW_SEL);
-            ImGui::PushStyleColor(ImGuiCol_HeaderHovered, COL4_ROW_SEL_HI);
-            ImGui::PushStyleColor(ImGuiCol_HeaderActive, COL4_ROW_SEL_HI);
+            /* Vybraný řádek jako ui_tool_table_row(): plocha UI_COL_SELECTED a akcentní pruh u levého okraje. */
+            ImGui::PushStyleColor(ImGuiCol_Header, UI_COL_SELECTED);
+            ImGui::PushStyleColor(ImGuiCol_HeaderHovered, UI_COL_RAISED);
+            ImGui::PushStyleColor(ImGuiCol_HeaderActive, UI_COL_PRESSED);
             if (ImGui::Selectable("##row", selected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap, ImVec2(0.0f, row_h))) {
                 select_cell(r.first_addr, mmio);
                 set_sel_owner(r.id, r.kind);
             }
             ImGui::PopStyleColor(3);
+            if (selected) {
+                const ImVec2 ra = ImGui::GetItemRectMin(), rb = ImGui::GetItemRectMax();
+                dl->AddRectFilled(ra, ImVec2(ra.x + ui_px(UI_ACCENT_LINE_W), rb.y), ui_col(UI_COL_ACCENT));
+            }
             bool row_hovered = ImGui::IsItemHovered();
             if (row_hovered) { g_bus_ui.hover_row_id_now = r.id; g_bus_ui.hover_row_kind_now = r.kind; }
             if (r.kind == BUS_OWNER_DEVBUS && ImGui::IsItemFocused()
@@ -1183,7 +1300,9 @@ void render_owner_list(bool mmio, float height)
                 g_bus_ui.want_scroll_row = false;
             }
             /* Mini buňka = legenda: barva sleduje režim obarvení, zkratka jako v mřížce. */
-            draw_mini(dl, ImVec2(p.x, p.y), m.mini, row_color(r), r.abbrev, !r.connected);
+            /* První sloupec tabulky nemá vnější okraj: mini buňka začíná o dvojnásobek akcentního pruhu dál, aby ho
+             * u vybraného řádku nepřekryla (posun se vejde do rezervy cp sloupce, list_columns()). */
+            draw_mini(dl, ImVec2(p.x + ui_px(UI_ACCENT_LINE_W) * 2.0f, p.y), m.mini, row_color(r), r.abbrev, !r.connected);
 
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
@@ -1197,8 +1316,9 @@ void render_owner_list(bool mmio, float height)
             ImGui::AlignTextToFramePadding();
             g_bus_ui.ports_col_x = ImGui::GetCursorScreenPos().x;
             char rg[64];
-            ranges_text(r, mmio, SHOWN_RANGES, rg, sizeof(rg));
+            ranges_text(r, mmio, SHOWN_RANGES, false, rg, sizeof(rg));
             ImGui::TextUnformatted(rg);
+            if (selected) snprintf(g_bus_ui.sel_ports_text, sizeof(g_bus_ui.sel_ports_text), "%s", rg);
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(drive_word((r.dirs & BUS_DIR_R) ? r.drive : DEVBUS_DRIVE_NONE));
@@ -1215,26 +1335,19 @@ void render_owner_list(bool mmio, float height)
                 g_bus_ui.icon_x = ic.x;
                 draw_state_icon(dl, ic, m.icon_r, m.icon_t, r.kind, r.connected);
                 if (ImGui::IsItemHovered()) { g_bus_ui.hover_row_id_now = r.id; g_bus_ui.hover_row_kind_now = r.kind; }
-                if (ImGui::BeginItemTooltip()) {
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
                     snprintf(g_bus_ui.state_tip, sizeof(g_bus_ui.state_tip), "%s %s", _("State:"), state_word(r.kind, r.connected));
-                    ImGui::TextUnformatted(g_bus_ui.state_tip);
-                    ImGui::EndTooltip();
+                    ui_tooltip_show(g_bus_ui.state_tip);
                 }
             }
             if (ncol == 6) {
                 ImGui::TableNextColumn();
                 if (r.kind == BUS_OWNER_DEVBUS) {
-                    if (selected) {
-                        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-                        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 0.7f));
-                        ImGui::PushStyleColor(ImGuiCol_Button, COL4_SEL_BTN);
-                        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, COL4_SEL_BTN_HOVER);
-                        ImGui::PushStyleColor(ImGuiCol_ButtonActive, COL4_SEL_BTN_ACTIVE);
-                    }
+                    /* barvy tlačítka ze stylu (tokeny); vybraný řádek má tmavou plochu UI_COL_SELECTED,
+                     * vlastní odstíny tlačítka ve vybraném řádku už nejsou potřeba (V228) */
                     if (ImGui::Button(r.connected ? _L("Disconnect##bus_row_act") : _L("Connect##bus_row_act"), ImVec2(-FLT_MIN, 0.0f))) {
                         devbus_request_connect(r.id, !r.connected);
                     }
-                    if (selected) { ImGui::PopStyleColor(4); ImGui::PopStyleVar(); }
                 }
             }
             g_bus_ui.visible_rows++;
@@ -1255,12 +1368,15 @@ void render_owner_list(bool mmio, float height)
  * 2 x 2 tlačítka. Sbalený detail (detail_open = 0) má jen oddělovač
  * a titulek; automatický peek v pauze se pak nedělá a texty pro testy
  * (activity_line, peek_line, flags_line) zůstávají z posledního
- * rozbaleného kreslení. Dlouhé řádky se neořezávají zalomením, ale
- * oříznutím s úplným zněním v tooltipu. Skutečnou výšku si změří pro
- * kontrolu detail_height().
+ * rozbaleného kreslení. Dlouhé řádky (titulek, vlastník, aktivita,
+ * poslední hodnoty, peek, příznaky) se neořezávají zalomením, ale
+ * oříznutím na šířku pravé části s úplným zněním v bublině (V227; peek za
+ * běhu na šířku bez tlačítka Peek now). Hex "0x" (R1). Skutečnou výšku si
+ * změří pro kontrolu detail_height().
  * @param mmio true = vybraná adresa je z mřížky MMIO.
  * @post Šipka může přepnout g_bus_ui.detail_open (projeví se v příštím snímku);
- *       g_bus_ui.btn_bottom = spodní hrana Break on OUT (0 u sbaleného detailu).
+ *       g_bus_ui.btn_bottom = spodní hrana Break on OUT (0 u sbaleného detailu);
+ *       g_bus_ui.title_line = titulek (testy).
  */
 void render_detail(bool mmio)
 {
@@ -1293,7 +1409,7 @@ void render_detail(bool mmio)
         ImVec2 fa = ImGui::GetItemRectMin(), fb = ImGui::GetItemRectMax();
         g_bus_ui.fold_center = ImVec2((fa.x + fb.x) * 0.5f, (fa.y + fb.y) * 0.5f);
     }
-    ImGui::SetItemTooltip("%s", open ? _("Hide the detail of the address") : _("Show the detail of the address"));
+    ui_tooltip(open ? _("Hide the detail of the address") : _("Show the detail of the address"));
     ImGui::SameLine(0.0f, st.ItemSpacing.x);
     ImDrawList *dl = ImGui::GetWindowDrawList();
     ImVec2 p = ImGui::GetCursorScreenPos();
@@ -1303,21 +1419,24 @@ void render_detail(bool mmio)
     else draw_mini(dl, p, m.mini, COL_UNMAPPED, ".", false);
     ImGui::Dummy(ImVec2(m.mini, m.mini));
     ImGui::SameLine(0.0f, st.ItemSpacing.x);
-    ImGui::AlignTextToFramePadding();
     char title[160];
-    if (o) snprintf(title, sizeof(title), mmio ? "%s %04Xh  %s" : "%s %02Xh  %s", mmio ? _("Address") : _("Port"), addr, o->name);
-    else snprintf(title, sizeof(title), mmio ? "%s %04Xh - %s" : "%s %02Xh - %s", mmio ? _("Address") : _("Port"), addr, _("no owner"));
-    ImGui::TextUnformatted(title);
-    if (ImGui::BeginItemTooltip()) {
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-        for (unsigned i = 0; i < n; i++) {
-            ImGui::Text("%s  %s (%s%s)", dir_word(owners[i].dirs), owners[i].name,
-                        owners[i].kind == BUS_OWNER_DEVBUS ? _("device") : _("board"),
-                        owners[i].connected ? "" : (owners[i].kind == BUS_OWNER_DEVBUS ? _(", not connected") : _(", not present")));
+    if (o) snprintf(title, sizeof(title), mmio ? "%s 0x%04X  %s" : "%s 0x%02X  %s", mmio ? _("Address") : _("Port"), addr, o->name);
+    else snprintf(title, sizeof(title), mmio ? "%s 0x%04X - %s" : "%s 0x%02X - %s", mmio ? _("Address") : _("Port"), addr, _("no owner"));
+    snprintf(g_bus_ui.title_line, sizeof(g_bus_ui.title_line), "%s", title);
+    /* titulek ve výšce rámečku (řádek se šipkou), dlouhý oříznutý; úplné znění je pak první řádek bubliny */
+    const bool title_cut = clipped_line_ex(title, UI_COL_TEXT, 0.0f, m.frame);
+    ui_test_mark("bus.title");
+    /* písmo a zalamování (UI_TOOLTIP_WRAP) se vyjmou před EndTooltip() (UiTooltipScope) */
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
+        if (UiTooltipScope tip{}) {
+            if (title_cut) ImGui::TextUnformatted(title);
+            for (unsigned i = 0; i < n; i++) {
+                ImGui::Text("%s  %s (%s%s)", dir_word(owners[i].dirs), owners[i].name,
+                            owners[i].kind == BUS_OWNER_DEVBUS ? _("device") : _("board"),
+                            owners[i].connected ? "" : (owners[i].kind == BUS_OWNER_DEVBUS ? _(", not connected") : _(", not present")));
+            }
+            if (!n) ImGui::Text(_("A read returns the undriven bus: %s 0x%02X"), s->bus_idle == DEVBUS_IDLE_CONST ? _("constant") : _("bus latch"), s->idle_byte);
         }
-        if (!n) ImGui::Text(_("A read returns the undriven bus: %s %02Xh"), s->bus_idle == DEVBUS_IDLE_CONST ? _("constant") : _("bus latch"), s->idle_byte);
-        ImGui::PopTextWrapPos();
-        ImGui::EndTooltip();
     }
     if (!open) {
         g_bus_ui.detail_h = ImGui::GetCursorPosY() - y0 - st.ItemSpacing.y;
@@ -1329,13 +1448,13 @@ void render_detail(bool mmio)
      * čtení vrátí (K21), přímo v detailu, ne jen v tooltipu. */
     char info[320];
     if (!n) {
-        snprintf(info, sizeof(info), _("A read returns the undriven bus: %s %02Xh"),
+        snprintf(info, sizeof(info), _("A read returns the undriven bus: %s 0x%02X"),
                  s->bus_idle == DEVBUS_IDLE_CONST ? _("constant") : _("bus latch"), s->idle_byte);
     } else {
         size_t used = (size_t) snprintf(info, sizeof(info), "%s, %s, %s", dir_word(o->dirs), drive_word(o->drive), state_word(o->kind, o->connected != 0));
         if (o->drive == DEVBUS_DRIVE_PARTIAL && used < sizeof(info)) {
             char bits[48];
-            snprintf(bits, sizeof(bits), _("Driven bits: %02Xh"), o->drive_mask);
+            snprintf(bits, sizeof(bits), _("Driven bits: 0x%02X"), o->drive_mask);
             used += (size_t) snprintf(info + used, sizeof(info) - used, " (%s)", bits);
         }
         if (n > 1 && used < sizeof(info)) used += (size_t) snprintf(info + used, sizeof(info) - used, "; %s", _("Also:"));
@@ -1345,7 +1464,7 @@ void render_detail(bool mmio)
         }
         if (n > 1 && used && used < sizeof(info) && info[used - 1] == ';') info[used - 1] = '\0';
     }
-    if (clipped_line(info, COL_TEXT)) ImGui::SetItemTooltip("%s", info);
+    clipped_tooltip(clipped_line(info, UI_COL_TEXT), info, NULL);
 
     ImFont *mono = myimgui_get_monospace_font();
     if (mono) ImGui::PushFont(mono, 0.0f);
@@ -1358,19 +1477,24 @@ void render_detail(bool mmio)
         snprintf(act, sizeof(act), "%-5s %6u  %-5s %6u  %-5s %6llu  %-9s %6llu", _("IN/s"), bp->hits_in_per_sec, _("OUT/s"), bp->hits_out_per_sec,
                  _("ghost"), (unsigned long long) bp->ghost_hits, _("conflicts"), (unsigned long long) bp->conflict_hits);
         char li[40], lo[40];
-        if (bp->last_read_valid) snprintf(li, sizeof(li), "%02Xh (%u)", bp->last_read_value, bp->last_read_age); else snprintf(li, sizeof(li), "-");
-        if (bp->last_write_valid) snprintf(lo, sizeof(lo), "%02Xh (%u)", bp->last_write_value, bp->last_write_age); else snprintf(lo, sizeof(lo), "-");
+        if (bp->last_read_valid) snprintf(li, sizeof(li), "0x%02X (%u)", bp->last_read_value, bp->last_read_age); else snprintf(li, sizeof(li), "-");
+        if (bp->last_write_valid) snprintf(lo, sizeof(lo), "0x%02X (%u)", bp->last_write_value, bp->last_write_age); else snprintf(lo, sizeof(lo), "-");
         snprintf(last, sizeof(last), "%s %-12s %s %-12s", _("Last IN"), li, _("Last OUT"), lo);
     } else {
         snprintf(act, sizeof(act), "%-8s %6u", _("writes/s"), mc->hits_out_per_sec);
-        if (mc->last_write_valid) snprintf(last, sizeof(last), "%s %02Xh (%u)", _("Last write"), mc->last_write_value, mc->last_write_age);
+        if (mc->last_write_valid) snprintf(last, sizeof(last), "%s 0x%02X (%u)", _("Last write"), mc->last_write_value, mc->last_write_age);
         else snprintf(last, sizeof(last), "%s -", _("Last write"));
     }
-    ImGui::TextUnformatted(act);
+    /* Řádky aktivity a posledních hodnot (V227): pole "%-5s %6u" počítají s anglickými slovy, delší
+     * překlad nebo písmo řádek prodlouží; oříznou se na šířku pravé části, úplné znění je v bublině. */
+    const bool act_cut = clipped_line(act, UI_COL_TEXT);
+    ui_test_mark("bus.activity");
+    clipped_tooltip(act_cut, act, NULL);
     if (s->tracking_active) {
-        ImGui::TextUnformatted(last);
+        const bool last_cut = clipped_line(last, UI_COL_TEXT);
+        ui_test_mark("bus.last");
         if (mono) ImGui::PopFont();
-        ImGui::SetItemTooltip("%s", _("Last value and its age in frames; rates are per second of emulated time"));
+        clipped_tooltip(last_cut, last, _("Last value and its age in frames; rates are per second of emulated time"));
     } else {
         if (mono) ImGui::PopFont();
         ImGui::TextDisabled("%s", _("Activity tracking is off"));
@@ -1389,8 +1513,8 @@ void render_detail(bool mmio)
     if (pk_ok) {
         const char *src = g_bus_ui.peek_source == DBGAPI_BUS_PEEK_SRC_DEVBUS ? _("device")
                         : g_bus_ui.peek_source == DBGAPI_BUS_PEEK_SRC_BOARD ? _("board") : _("undriven bus");
-        if (g_bus_ui.peek_driven == 0xFF) snprintf(pk, sizeof(pk), _("Peek: %02Xh, %s"), g_bus_ui.peek_value, src);
-        else snprintf(pk, sizeof(pk), _("Peek: %02Xh, driven bits %02Xh, %s"), g_bus_ui.peek_value, g_bus_ui.peek_driven, src);
+        if (g_bus_ui.peek_driven == 0xFF) snprintf(pk, sizeof(pk), _("Peek: 0x%02X, %s"), g_bus_ui.peek_value, src);
+        else snprintf(pk, sizeof(pk), _("Peek: 0x%02X, driven bits 0x%02X, %s"), g_bus_ui.peek_value, g_bus_ui.peek_driven, src);
     } else {
         snprintf(pk, sizeof(pk), "%s", _("Peek: -"));
     }
@@ -1399,26 +1523,32 @@ void render_detail(bool mmio)
         snprintf(pk + used, sizeof(pk) - used, " %s", _("(automatic while paused)"));
     }
     snprintf(g_bus_ui.peek_line, sizeof(g_bus_ui.peek_line), "%s", pk);
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(pk);
-    if (ImGui::IsItemHovered()) ImGui::SetItemTooltip("%s", _("The value the CPU would read now, without side effects (device peek handlers, board register mirrors, undriven bus model)"));
+    /* Řádek peeku ve výšce rámečku; za běhu za ním tlačítko Peek now, text dostane šířku bez něj (V227). */
+    const char *peek_btn = _L("Peek now##bus_det_peek");
+    float pk_w = 0.0f;
+    if (!paused) {
+        const float btn_w = ImGui::CalcTextSize(peek_btn, NULL, true).x + st.FramePadding.x * 2.0f;
+        pk_w = fmaxf(1.0f, ImGui::GetContentRegionAvail().x - btn_w - st.ItemSpacing.x * 2.0f);
+    }
+    const bool pk_cut = clipped_line_ex(pk, UI_COL_TEXT, pk_w, m.frame);
+    ui_test_mark("bus.peek");
+    clipped_tooltip(pk_cut, pk, _("The value the CPU would read now, without side effects (device peek handlers, board register mirrors, undriven bus model)"));
     if (!paused) {
         ImGui::SameLine(0.0f, st.ItemSpacing.x * 2.0f);
-        if (ImGui::Button(_L("Peek now##bus_det_peek"))) do_peek();
+        if (ImGui::Button(peek_btn)) do_peek();
     }
 
     char fl[256], fl_line[300];
     flags_words(flags, owners, n, fl, sizeof(fl));
     snprintf(fl_line, sizeof(fl_line), "%s %s", _("Flags:"), fl[0] ? fl : "-");
     snprintf(g_bus_ui.flags_line, sizeof(g_bus_ui.flags_line), "%s", fl_line);
-    bool fl_cut = clipped_line(fl_line, COL_TEXT);
+    bool fl_cut = clipped_line(fl_line, UI_COL_TEXT);
     bool fl_conflict = (flags & (BUS_PORT_POTENTIAL_CONFLICT | BUS_PORT_CONFLICT_SEEN)) != 0;
-    if ((fl_cut || fl_conflict) && ImGui::BeginItemTooltip()) {
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-        if (fl_cut) ImGui::TextUnformatted(fl_line);
-        if (fl_conflict) ImGui::TextUnformatted(_("Two drivers on the same bits: the result on real hardware is not modelled; the conflict policy decides the emulated value."));
-        ImGui::PopTextWrapPos();
-        ImGui::EndTooltip();
+    if ((fl_cut || fl_conflict) && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
+        if (UiTooltipScope tip{}) {
+            if (fl_cut) ImGui::TextUnformatted(fl_line);
+            if (fl_conflict) ImGui::TextUnformatted(_("Two drivers on the same bits: the result on real hardware is not modelled; the conflict policy decides the emulated value."));
+        }
     }
 
     /* 2 x 2 tlačítka stejné šířky (K07). */
@@ -1432,11 +1562,11 @@ void render_detail(bool mmio)
     if (ImGui::Button(_L("Reset activity##bus_det_rst"), ImVec2(bw, 0.0f))) dbg_ui_io_activity_reset_port((uint16_t) addr, !mmio);
     ImGui::BeginDisabled(mmio);
     if (ImGui::Button(_L("Break on IN##bus_det_bpr"), ImVec2(bw, 0.0f))) bpt_edit_panel_open_new_iorq((uint16_t) addr, false);
-    if (mmio) ImGui::SetItemTooltip("%s", _("IORQ breakpoints apply to ports only"));
+    if (mmio) ui_tooltip(_("IORQ breakpoints apply to ports only"));
     ImGui::SameLine();
     if (ImGui::Button(_L("Break on OUT##bus_det_bpw"), ImVec2(bw, 0.0f))) bpt_edit_panel_open_new_iorq((uint16_t) addr, true);
     g_bus_ui.btn_bottom = ImGui::GetItemRectMax().y;
-    if (mmio) ImGui::SetItemTooltip("%s", _("IORQ breakpoints apply to ports only"));
+    if (mmio) ui_tooltip(_("IORQ breakpoints apply to ports only"));
     ImGui::EndDisabled();
     g_bus_ui.detail_h = ImGui::GetCursorPosY() - y0 - st.ItemSpacing.y;
 }
@@ -1552,31 +1682,118 @@ void compute_metrics(void)
     m.icon_t = fmaxf(1.5f, roundf(m.fs / 14.0f));
 }
 
-/** @brief Pomocník "(?)" s tooltipem (vzor HelpMarker z imgui_demo). */
-void help_marker(const char *text)
+/**
+ * @brief Výchozí vybraný port pro okno, ve kterém uživatel ještě nic nevybral (V231).
+ *
+ * První z BUS_DEFAULT_PORTS s přítomným vlastníkem; jinak první port
+ * s přítomným vlastníkem; bez něj port 0. Dřív to byl pevný port 0x70
+ * (karta K&P z MZ-700), na MZ-800 a MZ-1500 prázdný.
+ * @return Port 0x00 až 0xFF.
+ * @pre g_bus_ui.snap je snímek tohoto kreslení.
+ */
+unsigned default_port(void)
 {
-    ImGui::TextDisabled("(?)");
-    if (ImGui::BeginItemTooltip()) {
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-        ImGui::TextUnformatted(text);
-        ImGui::PopTextWrapPos();
-        ImGui::EndTooltip();
+    const st_BUS_MAP_SNAPSHOT *s = &g_bus_ui.snap;
+    for (unsigned p : BUS_DEFAULT_PORTS) {
+        if (any_present(s->ports[p].owners, s->ports[p].owner_count)) return p;
     }
+    for (unsigned p = 0; p < 256; p++) {
+        if (any_present(s->ports[p].owners, s->ports[p].owner_count)) return p;
+    }
+    return 0;
 }
 
-/** @brief Přepínač záložky jako tlačítko ve stylu záložky. */
-void tab_button(const char *label, int tab)
+/**
+ * @brief Nástrojová lišta okna: Ports / MMIO, Color by, nápověda barev, Track activity.
+ *
+ * Přepínač záložek ui_segmented() (dřív dvě tlačítka obarvená jako
+ * záložky), rozbalovací pole ui_combo() se šířkou podle položek,
+ * nápověda ui_help_marker(), sledování aktivity ui_toolbar_toggle()
+ * (dřív zaškrtávátko; volá totéž, io_activity_tracking_set_client()).
+ * Výšku lišty včetně mezery pod ní změří pro výpočet výšek v příštím
+ * snímku (g_bus_ui.toolbar_h).
+ * @pre Uvnitř okna Bus Map, na začátku obsahu.
+ */
+void render_toolbar(void)
 {
-    bool active = g_bus_ui.active_tab == tab;
-    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(active ? ImGuiCol_TabSelected : ImGuiCol_Tab));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::GetStyleColorVec4(ImGuiCol_TabHovered));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImGui::GetStyleColorVec4(ImGuiCol_TabSelected));
-    if (ImGui::Button(label) && !active) {
+    const float y0 = ImGui::GetCursorPosY();
+    ui_toolbar_begin("bus_toolbar");
+    ui_toolbar_item();
+    const char *tabs[2] = { _("Ports"), _("MMIO") };
+    int tab = g_bus_ui.active_tab;
+    if (ui_segmented("##bus_tab", tabs, 2, &tab) && tab != g_bus_ui.active_tab) {
         g_bus_ui.active_tab = tab;
         g_bus_ui.sel_owner_id = NULL;
         g_bus_ui.want_scroll_row = true;
     }
-    ImGui::PopStyleColor(3);
+    ui_test_mark("bus.tabs");
+
+    ui_toolbar_text(_("Color by"));
+    ui_toolbar_item();
+    {
+        /* pořadí položek Owners, Drive, Activity; hodnoty color_mode zůstávají kvůli INI */
+        static const int mode_of_idx[3] = { BUS_COLOR_OWNERS, BUS_COLOR_DRIVE, BUS_COLOR_ACTIVITY };
+        static const int idx_of_mode[3] = { 0, 2, 1 };
+        const char *items[3] = { _("Owners"), _("Drive"), _("Activity") };
+        int idx = idx_of_mode[g_bus_ui.color_mode];
+        ImGui::SetNextItemWidth(ui_combo_fit_width(items, 3));
+        if (ui_combo("##bus_color_by", &idx, items, 3)) g_bus_ui.color_mode = mode_of_idx[idx];
+        ui_test_mark("bus.color_by");
+    }
+    {
+        int warm = 1, hot = 10000;
+        io_window_heat_thresholds(&warm, &hot);
+        char help[640];
+        snprintf(help, sizeof(help), "%s\n%s\n%s", _("Owners: blue = board chip, green = expansion device; dark and hatched = not present or not connected; grey = no owner."),
+                 _("Drive: how the owner drives the data bus when read: tri-state, partial (some bits), open collector, none (write only), not documented (no schematic in the knowledge base)."),
+                 _("Activity: grey = no access, green = active, red = hot; the thresholds are shared with the I/O Ports window:"));
+        size_t used = strlen(help);
+        snprintf(help + used, sizeof(help) - used, " %s %d, %s %d.", _("active above"), warm, _("hot above"), hot);
+        ui_help_marker(help);
+    }
+    if (ui_toolbar_toggle(_L("Track activity##bus_track"), ICON_LC_ACTIVITY, &g_bus_ui.tracking,
+                          _("Shared with the I/O Ports window: counts IN / OUT per port, ghost and conflict accesses (logging CPU callbacks)."))) {
+        g_bus_ui.cfg_tracking = g_bus_ui.tracking ? 1 : 0;
+        if (io_activity_tracking_set_client(IO_TRACKING_CLIENT_BUS_MAP, g_bus_ui.tracking)) dbg_ui_debugger_state_recompute();
+    }
+    ui_test_mark("bus.track");
+    ui_toolbar_end();
+    g_bus_ui.toolbar_h = ImGui::GetCursorPosY() - y0;
+}
+
+/**
+ * @brief Stavový řádek (ui_statusline()): vlevo platforma a model sběrnice, vpravo stav sledování aktivity.
+ *
+ * Vlevo platforma, zařízení devbus (jen když jsou), nestandardní model
+ * nebuzené sběrnice a politiky kolizí (K14, K19); vpravo "Activity
+ * tracking: on / off" s bublinou (nebuzené bity, politika kolizí, snímek;
+ * dřív značka "(?)" za levým textem).
+ * @post g_bus_ui.status_line = levý text (testy).
+ * @pre Uvnitř okna; nad řádkem zbývá ui_statusline_height().
+ */
+void render_statusline(void)
+{
+    const st_BUS_MAP_SNAPSHOT *s = &g_bus_ui.snap;
+    char status[96];
+    int used = snprintf(status, sizeof(status), "MZ-%u", s->platform);
+    if (s->devbus_initialized && s->devbus_registered) {
+        used += snprintf(status + used, sizeof(status) - (size_t) used, " | %u %s, %u %s", s->devbus_registered, _("devices"), s->devbus_connected, _("connected"));
+    }
+    if (s->bus_idle == DEVBUS_IDLE_CONST && used < (int) sizeof(status)) used += snprintf(status + used, sizeof(status) - (size_t) used, " | %s 0x%02X", _("undriven: const"), s->bus_idle_value);
+    if (s->conflict_policy != DEVBUS_CONFLICT_REFUSE && used < (int) sizeof(status)) snprintf(status + used, sizeof(status) - (size_t) used, " | %s %s", _("policy:"), policy_word(s->conflict_policy));
+    snprintf(g_bus_ui.status_line, sizeof(g_bus_ui.status_line), "%s", status);
+    char right[96];
+    snprintf(right, sizeof(right), "%s %s", _("Activity tracking:"), s->tracking_active ? _("on") : _("off"));
+    ui_statusline(status, false, right);
+    if (ui_statusline_right_hovered()) {
+        char tip[256];
+        snprintf(tip, sizeof(tip), "%s %s (0x%02X %s)\n%s %s\n%s %u",
+                 _("Undriven bits:"), s->bus_idle == DEVBUS_IDLE_CONST ? _("constant") : _("bus latch"), s->idle_byte, _("now"),
+                 _("Conflict policy:"), policy_word(s->conflict_policy),
+                 _("Frame"), s->frame);
+        /* pravý text není položka ImGui: ui_tooltip() by čekal na hover výplně levé části */
+        ui_statusline_right_tooltip(tip);
+    }
 }
 
 } /* anonymous namespace */
@@ -1593,7 +1810,8 @@ extern "C" void bus_window_select(unsigned addr, bool mmio)
 extern "C" unsigned bus_window_selected(bool *mmio)
 {
     if (mmio) *mmio = g_bus_ui.active_tab == BUS_TAB_MMIO;
-    return g_bus_ui.sel_addr[g_bus_ui.active_tab];
+    const unsigned sel = g_bus_ui.sel_addr[g_bus_ui.active_tab];
+    return sel == BUS_SEL_NONE ? 0u : sel; /* port zatím nezvolen: výchozí volbu určí první kreslení */
 }
 
 
@@ -1704,6 +1922,10 @@ extern "C" void bus_window_debug_get(st_BUS_WINDOW_DEBUG *out)
     snprintf(out->status_line, sizeof(out->status_line), "%s", g_bus_ui.status_line);
     snprintf(out->state_tip, sizeof(out->state_tip), "%s", g_bus_ui.state_tip);
     snprintf(out->row_tip_state, sizeof(out->row_tip_state), "%s", g_bus_ui.row_tip_state);
+    snprintf(out->title_line, sizeof(out->title_line), "%s", g_bus_ui.title_line);
+    snprintf(out->sel_ports_text, sizeof(out->sel_ports_text), "%s", g_bus_ui.sel_ports_text);
+    snprintf(out->strip_text, sizeof(out->strip_text), "%s", g_bus_ui.strip_text);
+    out->list_width_lp = g_bus_ui.list_width;
 }
 
 
@@ -1734,7 +1956,8 @@ extern "C" void bus_window_render(bool *p_open)
     device_state_lock();
     bus_map_snapshot(&g_bus_ui.snap, BUS_WANT_ALL);
     device_state_unlock();
-    const st_BUS_MAP_SNAPSHOT *s = &g_bus_ui.snap;
+    /* Bez výběru uživatele port s přítomným vlastníkem (V231). */
+    if (g_bus_ui.sel_addr[BUS_TAB_PORTS] == BUS_SEL_NONE) g_bus_ui.sel_addr[BUS_TAB_PORTS] = default_port();
 
     if (!g_bus_ui.was_open) {
         g_bus_ui.tracking = g_bus_ui.cfg_tracking != 0;
@@ -1770,71 +1993,49 @@ extern "C" void bus_window_render(bool *p_open)
     }
 
     /* Přirozená šířka obsahu: mřížka s minimální buňkou + oddělovač + minimum seznamu (stejné pro obě záložky).
-     * Stavový řádek pod tělem = mezera, oddělovač 1 px, mezera, řádek ve výšce rámečku; tělo dostane zbytek,
-     * takže obsah okna nikdy nepřeteče a okno samo nepotřebuje posuvník (R01). */
+     * Stavový řádek ui_statusline() pod tělem má výšku ui_statusline_height() (včetně mezery nad ním); tělo
+     * dostane zbytek, takže obsah okna nikdy nepřeteče a okno samo nepotřebuje posuvník (R01). Lišta má výšku
+     * ovládacího prvku a mezeru pod sebou; měří se při kreslení, první snímek bere odhad (prvky lišty mají
+     * výšku ui_px(UI_CONTROL_H), rozbalovací pole nejméně výšku písma). */
     float left_min_w = m.grid_w(m.cell_min) + st.WindowPadding.x * 2.0f;
     float list_min_w = list_min_width();
     float natural_w = left_min_w + m.split + list_min_w;
-    float status_h = m.frame + st.ItemSpacing.y * 2.0f + 1.0f;
-    float natural_h = m.frame * 3.0f + status_h + m.grid_w(m.cell_min) + st.ItemSpacing.y * 5.0f + st.WindowPadding.y * 4.0f;
-    /* Nejmenší výška okna s celou mřížkou na mezi čitelnosti: titulek, toolbar a pruh (3 rámečky), 2 mezery,
-     * status, 4 okraje (okno nahoře a dole, rezerva levé části v cell_fit_h níže) a mřížka s cell_floor. */
-    g_bus_ui.min_full_h = ceilf(m.frame * 3.0f + status_h + m.grid_w(m.cell_floor) + st.ItemSpacing.y * 2.0f + st.WindowPadding.y * 4.0f);
+    const float status_h = ui_statusline_height();
+    const float toolbar_h = g_bus_ui.toolbar_h > 0.0f ? g_bus_ui.toolbar_h : fmaxf(ui_px(UI_CONTROL_H), m.fs) + ui_px(UI_ROW_GAP);
+    /* Nejmenší výška okna s celou mřížkou na mezi čitelnosti: titulek (rámeček), lišta, pruh nad mřížkou
+     * (rámeček) a mezera, stavový řádek, 4 okraje (okno nahoře a dole, rezerva levé části v cell_fit_h níže)
+     * a mřížka s cell_floor. Přirozená výška počítá s buňkou cell_min a se 3 mezerami rezervy navíc. */
+    g_bus_ui.min_full_h = ceilf(m.frame * 2.0f + toolbar_h + status_h + m.grid_w(m.cell_floor) + st.ItemSpacing.y + st.WindowPadding.y * 4.0f);
+    float natural_h = m.frame * 2.0f + toolbar_h + status_h + m.grid_w(m.cell_min) + st.ItemSpacing.y * 4.0f + st.WindowPadding.y * 4.0f;
     g_bus_ui.natural_w = natural_w;
     g_bus_ui.natural_h = natural_h;
     g_bus_ui.min_win_h = m.fs * 13.0f;
     g_bus_ui.list_min_w = list_min_w;
 
-    ImVec2 work = ImGui::GetMainViewport()->WorkSize;
-    ImVec2 first(fminf(natural_w + st.WindowPadding.x * 2.0f, work.x * 0.95f), fminf(natural_h, work.y * 0.95f));
-    ImGui::SetNextWindowSize(first, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSizeConstraints(ImVec2(m.fs * 18.0f, g_bus_ui.min_win_h), ImVec2(FLT_MAX, FLT_MAX));
+    /* Rám okna (V225, V226): výchozí velikost = přirozená velikost, strop = pracovní plocha monitoru okna
+     * (dřív 0,95 x hlavní okno emulátoru, při 1,75 tím byla mřížka i detail uříznuté). Rozměry jdou do rámu
+     * v logických px. */
     if (!g_bus_ui.was_open) ImGui::SetNextWindowFocus();
-    const char *title = _L("Bus Map###bus_map");
-    auto_layout_first_use_portrait(title, first.x, first.y);
-    if (!ImGui::Begin(title, p_open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-        ImGui::End();
+    const float scale = ui_scale_get() > 0.0f ? ui_scale_get() : 1.0f;
+    const st_UI_WINDOW_SPEC spec = { _("Bus Map###bus_map"), "bus_map",
+                                     (natural_w + st.WindowPadding.x * 2.0f) / scale, natural_h / scale,
+                                     m.fs * 18.0f / scale, g_bus_ui.min_win_h / scale,
+                                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse,
+                                     UI_WINDOW_PLACE_PORTRAIT, UI_WINDOW_KIND_TOOL };
+    if (!ui_window_begin(&spec, p_open)) {
+        ui_window_end();
         g_bus_ui.was_open = true;
         return;
     }
     g_bus_ui.was_open = true;
+    /* Esc zavře okno (ne pod kontextovou nabídkou buňky, rozbalenou roletou ani při tažení oddělovače) */
+    if (ui_window_escape_pressed()) {
+        *p_open = false;
+        ui_window_end();
+        return;
+    }
 
-    /* Toolbar: Ports | MMIO, Color by + (?), Track activity */
-    tab_button(_L("Ports##bus_tab_ports"), BUS_TAB_PORTS);
-    ImGui::SameLine(0.0f, 2.0f);
-    tab_button(_L("MMIO##bus_tab_mmio"), BUS_TAB_MMIO);
-    ImGui::SameLine(0.0f, st.ItemSpacing.x * 4.0f);
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(_("Color by"));
-    ImGui::SameLine();
-    {
-        static const int mode_of_idx[3] = { BUS_COLOR_OWNERS, BUS_COLOR_DRIVE, BUS_COLOR_ACTIVITY };
-        static const int idx_of_mode[3] = { 0, 2, 1 };
-        const char *items[3] = { _("Owners"), _("Drive"), _("Activity") };
-        int idx = idx_of_mode[g_bus_ui.color_mode];
-        float cw = 0.0f;
-        for (const char *it : items) cw = fmaxf(cw, ImGui::CalcTextSize(it).x);
-        ImGui::SetNextItemWidth(cw + st.FramePadding.x * 2.0f + m.frame + st.ItemInnerSpacing.x);
-        if (ImGui::Combo("##bus_color_by", &idx, items, 3)) g_bus_ui.color_mode = mode_of_idx[idx];
-    }
-    ImGui::SameLine();
-    {
-        int warm = 1, hot = 10000;
-        io_window_heat_thresholds(&warm, &hot);
-        char help[640];
-        snprintf(help, sizeof(help), "%s\n%s\n%s", _("Owners: blue = board chip, green = expansion device; dark and hatched = not present or not connected; grey = no owner."),
-                 _("Drive: how the owner drives the data bus when read: tri-state, partial (some bits), open collector, none (write only), not documented (no schematic in the knowledge base)."),
-                 _("Activity: grey = no access, green = active, red = hot; the thresholds are shared with the I/O Ports window:"));
-        size_t used = strlen(help);
-        snprintf(help + used, sizeof(help) - used, " %s %d, %s %d.", _("active above"), warm, _("hot above"), hot);
-        help_marker(help);
-    }
-    ImGui::SameLine(0.0f, st.ItemSpacing.x * 3.0f);
-    if (ImGui::Checkbox(_L("Track activity##bus_track"), &g_bus_ui.tracking)) {
-        g_bus_ui.cfg_tracking = g_bus_ui.tracking ? 1 : 0;
-        if (io_activity_tracking_set_client(IO_TRACKING_CLIENT_BUS_MAP, g_bus_ui.tracking)) dbg_ui_debugger_state_recompute();
-    }
-    ImGui::SetItemTooltip("%s", _("Shared with the I/O Ports window: counts IN / OUT per port, ghost and conflict accesses (logging CPU callbacks)."));
+    render_toolbar();
 
     /* Tělo: pod přirozenou šířkou vodorovný posuvník, nic se nepřeskládává (K01). */
     float avail_w = ImGui::GetContentRegionAvail().x;
@@ -1859,7 +2060,8 @@ extern "C" void bus_window_render(bool *p_open)
                 cell = fmaxf(m.cell_floor, fminf(fit_w, cell_h));
             }
         } else {
-            list_w = fminf(fmaxf((float) g_bus_ui.list_width, list_min_w), inner_w - left_min_w - m.split);
+            /* list_width je v logických px (V229): po změně měřítka UI zůstává poměr k písmu */
+            list_w = fminf(fmaxf(ui_px((float) g_bus_ui.list_width), list_min_w), inner_w - left_min_w - m.split);
             left_w = inner_w - list_w - m.split;
             float fit_w = floorf((left_w - st.WindowPadding.x * 2.0f - 15.0f * m.gap) / 17.0f);
             cell = fmaxf(m.cell_floor, fminf(fit_w, cell_h));
@@ -1879,19 +2081,18 @@ extern "C" void bus_window_render(bool *p_open)
         bool split_hot = ImGui::IsItemHovered() || split_active;
         if (split_active) {
             float dx = ImGui::GetIO().MouseDelta.x;
-            if (dx != 0.0f) g_bus_ui.list_width = (int) fmaxf(list_min_w, list_w - dx);
+            if (dx != 0.0f) g_bus_ui.list_width = (int) roundf(fmaxf(list_min_w, list_w - dx) / scale);
         }
         if (split_hot) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) g_bus_ui.list_width = 0;
         {
-            /* Viditelná čára oddělovače (R06): barva tématu s plnou alfou (Dark: 6E6E80 na 0E0E0E = 3,9:1),
-             * 1 px uprostřed úchopu, při hoveru / tažení 2 px v barvě hoveru / tažení. */
+            /* Viditelná čára oddělovače (R06): okraj ovládacího prvku (kontrast nejméně 3:1 proti ploše),
+             * 1 px uprostřed úchopu, při hoveru / tažení 2 px barvou akcentu. */
             ImVec2 sa = ImGui::GetItemRectMin(), sb = ImGui::GetItemRectMax();
             g_bus_ui.split_center = ImVec2((sa.x + sb.x) * 0.5f, (sa.y + sb.y) * 0.5f);
-            ImVec4 c4 = ImGui::GetStyleColorVec4(split_active ? ImGuiCol_SeparatorActive : split_hot ? ImGuiCol_SeparatorHovered : ImGuiCol_Separator);
-            c4.w = 1.0f;
+            const ImU32 sc = ui_col(split_hot ? UI_COL_ACCENT : UI_COL_BORDER_CONTROL);
             float x = floorf((sa.x + sb.x) * 0.5f);
-            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(split_hot ? x - 1.0f : x, sa.y), ImVec2(x + 1.0f, sb.y), ImGui::GetColorU32(c4));
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(split_hot ? x - 1.0f : x, sa.y), ImVec2(x + 1.0f, sb.y), sc);
         }
         ImGui::SameLine(0.0f, 0.0f);
         /* Pravá část: seznam dostane vše nad detailem pevné výšky (obsah = přesně výška dítěte, bez posuvníku).
@@ -1924,30 +2125,8 @@ extern "C" void bus_window_render(bool *p_open)
     g_bus_ui.hover_row_id = g_bus_ui.hover_row_id_now;
     g_bus_ui.hover_row_kind = g_bus_ui.hover_row_kind_now;
 
-    /* Stavový řádek: platforma, zařízení devbus (jen když jsou), nestandardní model (K14, K19). */
-    char status[96];
-    int used = snprintf(status, sizeof(status), "MZ-%u", s->platform);
-    if (s->devbus_initialized && s->devbus_registered) {
-        used += snprintf(status + used, sizeof(status) - (size_t) used, " | %u %s, %u %s", s->devbus_registered, _("devices"), s->devbus_connected, _("connected"));
-    }
-    if (s->bus_idle == DEVBUS_IDLE_CONST && used < (int) sizeof(status)) used += snprintf(status + used, sizeof(status) - (size_t) used, " | %s %02Xh", _("undriven: const"), s->bus_idle_value);
-    if (s->conflict_policy != DEVBUS_CONFLICT_REFUSE && used < (int) sizeof(status)) snprintf(status + used, sizeof(status) - (size_t) used, " | %s %s", _("policy:"), policy_word(s->conflict_policy));
-    snprintf(g_bus_ui.status_line, sizeof(g_bus_ui.status_line), "%s", status);
-    ImGui::Separator();
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(status);
-    ImGui::SameLine();
-    {
-        char tip[256];
-        snprintf(tip, sizeof(tip), "%s %s\n%s %s (%02Xh %s)\n%s %s\n%s %u",
-                 _("Activity tracking:"), s->tracking_active ? _("on") : _("off"),
-                 _("Undriven bits:"), s->bus_idle == DEVBUS_IDLE_CONST ? _("constant") : _("bus latch"), s->idle_byte, _("now"),
-                 _("Conflict policy:"), policy_word(s->conflict_policy),
-                 _("Frame"), s->frame);
-        help_marker(tip);
-    }
-
-    ImGui::End();
+    render_statusline();
+    ui_window_end();
 }
 
 

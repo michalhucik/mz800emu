@@ -12,6 +12,7 @@
 #include <glib.h>
 
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltipf(): bubliny se zalamováním */
 
 // Lokalizace
 #include "i18n.h"
@@ -116,13 +117,13 @@ void imgui_menu_display(void)
         {
             if (ImGui::MenuItem(_L("Forced Auto Reset HDR After Fullscreen"), NULL, DISPLAY_TEST_FORCED_RESET_HDR))
             {
-                ImGui::SetItemTooltip(_("Windows sometimes switches to HDR mode when application is in fullscreen and does not reset after leaving FS mode.\nThis option will force Windows to reset HDR mode after leaving fullscreen mode."));
+                ui_tooltipf(_("Windows sometimes switches to HDR mode when application is in fullscreen and does not reset after leaving FS mode.\nThis option will force Windows to reset HDR mode after leaving fullscreen mode."));
                 DISPLAY_SET_FORCED_RESET_HDR(!DISPLAY_TEST_FORCED_RESET_HDR);
             };
 
             if (ImGui::MenuItem(_L("Reset HDR Mode Now..."), NULL))
             {
-                ImGui::SetItemTooltip(_("Try reset HDR mode now."));
+                ui_tooltipf(_("Try reset HDR mode now."));
                 if (g_iface_video_callbacks->reset_hdr)
                 {
                     g_iface_video_callbacks->reset_hdr();
@@ -176,7 +177,7 @@ void imgui_menu_display(void)
             {
                 display_set_scanlines(!DISPLAY_TEST_SCANLINES);
             };
-            ImGui::SetItemTooltip(_("Darkens the gaps between raster lines like a CRT screen.\nDisplay only - screenshots and video recordings are not affected."));
+            ui_tooltipf(_("Darkens the gaps between raster lines like a CRT screen.\nDisplay only - screenshots and video recordings are not affected."));
 
             bool is_disabled = (!DISPLAY_TEST_SCANLINES);
             if (is_disabled)
@@ -187,7 +188,7 @@ void imgui_menu_display(void)
             {
                 display_set_scanlines_intensity(intensity);
             };
-            ImGui::SetItemTooltip(_("How much the gap between raster lines is darkened (100 %% = black)."));
+            ui_tooltipf(_("How much the gap between raster lines is darkened (100 %% = black)."));
 
             if (is_disabled)
                 ImGui::EndDisabled();
@@ -205,31 +206,31 @@ void imgui_menu_display(void)
             {
                 display_set_framerate_mode(DISPLAY_FRAMERATE_MODE_SLAVE);
             };
-            ImGui::SetItemTooltip(_("The interface will attempt to refresh the image at the frequency set by the emulator."));
+            ui_tooltipf(_("The interface will attempt to refresh the image at the frequency set by the emulator."));
 
             if (MenuRadioItem(_("Swap With V-Sync"), DISPLAY_TEST_FRAMERATE_MODE_VSYNC))
             {
                 display_set_framerate_mode(DISPLAY_FRAMERATE_MODE_VSYNC);
             };
-            ImGui::SetItemTooltip(_("Synchronized swap interval with the vertical retrace."));
+            ui_tooltipf(_("Synchronized swap interval with the vertical retrace."));
 
             if (MenuRadioItem(_("Swap With V-Sync (Adaptive)"), DISPLAY_TEST_FRAMERATE_MODE_ADAPTIVE))
             {
                 display_set_framerate_mode(DISPLAY_FRAMERATE_MODE_ADAPTIVE);
             };
-            ImGui::SetItemTooltip(_("Adaptive vsync works the same as Vsync, but if is already missed the vertical retrace for a given frame,\nit swaps buffers immediately, which might be less jarring for the user during occasional framerate drops.\nThis function must be supported by your system."));
+            ui_tooltipf(_("Adaptive vsync works the same as Vsync, but if is already missed the vertical retrace for a given frame,\nit swaps buffers immediately, which might be less jarring for the user during occasional framerate drops.\nThis function must be supported by your system."));
 
             if (MenuRadioItem(_("Immediate Swap"), DISPLAY_TEST_FRAMERATE_MODE_IMMEDIATE))
             {
                 display_set_framerate_mode(DISPLAY_FRAMERATE_MODE_IMMEDIATE);
             };
-            ImGui::SetItemTooltip(_("Immediate swap interval using a maximum available refresh rate."));
+            ui_tooltipf(_("Immediate swap interval using a maximum available refresh rate."));
 
             if (MenuRadioItem(_("Custom FPS"), DISPLAY_TEST_FRAMERATE_MODE_CUSTOM))
             {
                 display_set_framerate_mode(DISPLAY_FRAMERATE_MODE_CUSTOM);
             };
-            ImGui::SetItemTooltip(_("The interface will attempt to refresh the image at the frequency set by the user."));
+            ui_tooltipf(_("The interface will attempt to refresh the image at the frequency set by the user."));
 
             ImGui::Separator();
 
@@ -260,7 +261,7 @@ void imgui_menu_display(void)
         {
             display_set_forced_redrawing(!DISPLAY_TEST_FORCED_FULL_SCREEN_REDRAWING);
         };
-        ImGui::SetItemTooltip(_("A frame redraw will be forced regardless of whether the framebuffer has changed.\nThis mode will put a little more strain on your GPU and will be reduce of interface FPS."));
+        ui_tooltipf(_("A frame redraw will be forced regardless of whether the framebuffer has changed.\nThis mode will put a little more strain on your GPU and will be reduce of interface FPS."));
 
         ImGui::Separator();
 

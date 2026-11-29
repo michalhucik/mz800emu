@@ -20,12 +20,14 @@
  *   - device_request_current_seq() mimo zásah 0.
  *
  * Testovací pásky (MZT s bloky pojmenovanými B000, B001, ...) se generují do
- * dočasného adresáře (g_get_tmp_dir).
+ * dočasného adresáře testu (mztest_tmpdir_shared v g_get_tmp_dir), který se po
+ * úspěšném běhu smaže.
  *
  * Licence: GPLv3
  */
 
 #include "mztest.h"
+#include "mztest_tmpdir.h"
 
 #include <glib.h>
 #include <glib/gstdio.h>
@@ -59,7 +61,8 @@ static const char *tmp_file(int slot, const char *ext)
 {
     gchar *name = g_strdup_printf("mztest_cmt_request_edit_%u_%d.%s", (unsigned)g_random_int(), slot, ext);
     g_free(s_files[slot]);
-    s_files[slot] = g_build_filename(g_get_tmp_dir(), name, NULL);
+    /* společný adresář procesu: předchozí soubor slotu uklidí mztest_tmpdir_finish() */
+    s_files[slot] = g_build_filename(mztest_tmpdir_shared("mztest_cmt_request_edit_XXXXXX"), name, NULL);
     g_free(name);
     return s_files[slot];
 }
@@ -805,5 +808,5 @@ int main(int argc, char **argv)
     int result = UNITY_END();
 
     mztest_teardown();
-    return result;
+    return mztest_tmpdir_finish(result);
 }

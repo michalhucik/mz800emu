@@ -117,7 +117,8 @@ static char    *s_default_filepath_cache = NULL;
  * @brief Cfg-bound stav pro [BOOKMARKS] sekci.
  *
  * Plní cfgmodule_propagate v `bookmarks_cfg_init()`. Stringy vlastní
- * cfg knihovna (= nesmí se g_free).
+ * cfg knihovna (= nesmí se g_free). Pole `bool` jsou vázaná přes
+ * `cfgelement_bind_bool()`.
  */
 static struct {
     char    *bookmarks_file;    /**< Per-arch default `.bookmarks` filename */
@@ -914,11 +915,13 @@ void bookmarks_cfg_init ( void ) {
     elm = cfgmodule_register_new_element ( cmod, "bookmarks_file", CFGENTYPE_TEXT, DEFAULT_BOOKMARKS_FILE );
     cfgelement_bind ( elm, (void*) &s_bm_cfg.bookmarks_file );
 
+    /* Pole jsou bool: vazba cfgelement_bind_bool() (cfgelement_bind() by
+     * četla a zapisovala int a uložila i sousední pole, "bookmarks_auto_save = 257"). */
     elm = cfgmodule_register_new_element ( cmod, "bookmarks_auto_save", CFGENTYPE_BOOL, 1 );
-    cfgelement_bind ( elm, (void*) &s_bm_cfg.auto_save );
+    cfgelement_bind_bool ( elm, &s_bm_cfg.auto_save );
 
     elm = cfgmodule_register_new_element ( cmod, "bookmarks_auto_load", CFGENTYPE_BOOL, 1 );
-    cfgelement_bind ( elm, (void*) &s_bm_cfg.auto_load );
+    cfgelement_bind_bool ( elm, &s_bm_cfg.auto_load );
 
     cfgmodule_parse ( cmod );
     cfgmodule_propagate ( cmod );

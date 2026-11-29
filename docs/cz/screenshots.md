@@ -57,7 +57,7 @@ ji znovu nestisknete. Oblast a měřítko jsou ty z nastavení.
   startu (mezery = snímky, které se nezměnily), a `index.csv`.
 - Během série je v levém horním rohu obrazu počítadlo `FRAMES soubory /
   snímky`; po skončení notifikace ukáže složku.
-- Settings... -> **Frame series: only changed frames** (klíč v INI
+- Settings... -> **Frame series** -> **Only changed frames** (klíč v INI
   `series_only_changed`, výchozí zapnuto). Nezaškrtnuto = každý snímek.
 
 ## MCP

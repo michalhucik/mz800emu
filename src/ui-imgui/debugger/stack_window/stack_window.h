@@ -1,29 +1,16 @@
-/*
- * File:   stack_window.h
+/**
+ * @file   stack_window.h
+ * @brief  Okno Stack Monitor: paměť kolem SP, výběr regionu zásobníku a sekce SP history.
  *
- * Stack Monitor - samostatne dokovatelne ImGui okno (Variant B layout).
+ * Obal okna (ui_window_begin(), ID "###stack_window"); obsah kreslí
+ * dbg_stack_panel_render() ze sections/dbg_stack_panel.cpp. Viditelnost
+ * drží g_gui->showStackWindow (Debugger > Stack Monitor, Alt+S).
  *
- * Wrapper kolem dbg_stack_panel_render() ze sections/dbg_stack_panel.cpp.
- * Otevre/zavre vlastni ImGui::Begin/End kontext s persistenci pozice
- * a velikosti (pres ImGui ini). Nema zadnou vlastni logiku - veskery
- * render obstarava sdilena dbg_stack_panel_render() funkce, ktera
- * obsadi celou dostupnou plochu uvnitr Begin/End.
+ * @par Vlákna
+ * Jen UI vlákno.
  *
- * Visibilita drzi g_gui->showStackWindow.
- *
- * Refresh: kazdy frame ctve stav stacku pres dbgapi (CMD_STACK_DUMP),
- * refresh rizeny pres DbgRefreshController v dbg_stack_panel.cpp.
- * Threading: jen UI vlakno.
- *
- * V0 stav: pasivni hex dump 40 radku kolem SP + tlacitko "Set BP from
- * SP-256" pro rychly SP_THRESHOLD BPT. Multi-region / watermark / decoder
- * prijdou v V1+.
- *
- * ----------------------------- License -------------------------------------
- *
- * GPL-3.0-or-later, viz licence header v stack_window.cpp.
- *
- * ---------------------------------------------------------------------------
+ * @par Licence:
+ * GNU General Public License v3 (GPLv3), viz stack_window.cpp.
  */
 
 #ifndef STACK_WINDOW_H
@@ -35,57 +22,41 @@
 
 #include <stdbool.h>
 
+/** @brief Výchozí šířka okna Stack Monitor (logické px). */
+#define STACK_WIN_W 720.0f
+/** @brief Výchozí výška okna Stack Monitor (logické px). */
+#define STACK_WIN_H 760.0f
+/** @brief Nejmenší šířka okna Stack Monitor (logické px). */
+#define STACK_WIN_MIN_W 440.0f
+/** @brief Nejmenší výška okna Stack Monitor (logické px). */
+#define STACK_WIN_MIN_H 400.0f
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+/**
+ * @brief Vykreslí okno Stack Monitor, je-li otevřené.
+ *
+ * Před otevřením okna spustí takt obnovy debuggeru
+ * (dbg_disassembled_frame_init()), aby okno obnovovalo data i bez hlavního
+ * okna Debugger, a vyřídí žádost o přenesení do popředí
+ * (stack_window_request_focus()).
+ *
+ * @param p_open Viditelnost (&g_gui->showStackWindow); křížek v titulku ji vynuluje. NULL nebo false = nic.
+ * @pre UI vlákno, mezi ImGui::NewFrame() a ImGui::Render().
+ */
+void stack_window_render(bool *p_open);
 
 /**
- * @brief Render hlavniho Stack Monitor okna.
+ * @brief Požádá, aby se okno Stack Monitor v příštím snímku přeneslo do popředí (i okno systému).
  *
- * Vola se z main_window kazdy frame, pokud `*p_open` je true. Pokud
- * uzivatel okno zavre pres (X), ImGui vynuluje *p_open na false -
- * caller musi mit p_open ve sve persistent strukture.
+ * Volá ho jiné okno zásobníku (nabídka View okna Stack History).
+ * Opakované volání v jednom snímku = jedna žádost.
  *
- * Wrapper otevira ImGui::Begin se stabilnim ID `###stack_window` (= title
- * se muze menit pro arch-specific oznaceni bez ztraty pozice/velikosti).
- * Render delegovan na dbg_stack_panel_render(), ktera obsadi celou
- * dostupnou plochu.
- *
- * @param p_open Pointer na bool ridici viditelnost (typicky
- *               &g_gui->showStackWindow).
- *
- * Side effects: muze pridat novy SP_THRESHOLD BPT (klik na "Set BP from
- *               SP-256" tlacitko v sticky header).
- *
- * @pre Volat pouze z UI vlakna mezi NewFrame a EndFrame ImGui.
+ * @pre UI vlákno.
  */
-extern void stack_window_render ( bool *p_open );
-
-
-/**
- * @brief V9.2: Vyžádá si bring-to-front Stack Monitor okna v dalším renderu.
- *
- * Nastaví interní pending flag, který `stack_window_render` v dalším volání
- * vyhodnotí a pokud je true, zavolá `ImGui::SetNextWindowFocus()` PŘED
- * `Begin`. Tím se okno přesune do popředí ImGui z-orderu, což backend
- * imgui_impl_sdl3 přes Platform_SetWindowFocus -> SDL_RaiseWindow promítne
- * do OS-level z-orderu (= reálně viditelné nad ostatními okny).
- *
- * Existuje, protože `ImGui::SetWindowFocus(name)` volané AFTER Begin
- * cílového okna v rámci téhož framu neaplikuje platform raise - okno už
- * bylo v daném framu zaBeginováno. Request flag pattern přesune Set focus
- * BEFORE Begin v dalším framu, což ImGui správně propaguje do backendu.
- *
- * Idempotentní v rámci framu (= násobné volání = jeden focus request).
- *
- * Side effects: nastaví modul-lokální static flag konzumovaný v
- *               stack_window_render při dalším volání.
- *
- * @pre Volat pouze z UI vlakna.
- */
-extern void stack_window_request_focus ( void );
-
+void stack_window_request_focus(void);
 
 #ifdef __cplusplus
 }

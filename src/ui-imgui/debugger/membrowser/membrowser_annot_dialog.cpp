@@ -2,13 +2,13 @@
  * @file membrowser_annot_dialog.cpp
  * @brief Annotation dialog + auto-load/save - implementace.
  *
- * Modal "Edit annotation" s text editor, color picker (3 fixed swatches +
- * custom), Save / Delete / Cancel.
+ * Modál "Add Annotation" / "Edit Annotation" (ui_form: adresa, text, barva
+ * štítku; patička Delete, Cancel, Save) patří instanci, která o něj
+ * požádala. Bublinu poznámky nad bajtem kreslí hex pohled sám.
  *
  * Persist file: relative path "membrowser_annotations.txt" v current
- * working directory. Auto-load při startu, auto-save při shutdown.
- *
- * Tooltip rendering: jednoduchý ImGui::SetTooltip volaný callerem.
+ * working directory. Auto-load při startu, auto-save při shutdown, Save
+ * a Delete ukládají hned.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -17,6 +17,11 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -32,18 +37,24 @@
 #include <cstdint>
 
 
-/* Pending request - z context menu se nastavuje, modal render ho spotřebuje. */
+/* Žádost a stav modálu. Modál patří instanci, která o něj požádala (kreslí
+ * ho jen její okno, středí se nad ním). */
 static bool      s_pending_open = false;
+static int       s_pending_owner = -1;
 static int       s_pending_region_kind = 0;
 static int       s_pending_region_sub_id = 0;
 static uint32_t  s_pending_addr = 0;
 
 /* Stav modálu. */
+static int       s_dialog_owner = -1;          /**< Instance, která modál kreslí; -1 = žádná. */
 static int       s_dialog_region_kind = 0;
 static int       s_dialog_region_sub_id = 0;
 static uint32_t  s_dialog_addr = 0;
+static bool      s_dialog_exists = false;      /**< Poznámka na adrese už byla při otevření (Delete povolené). */
 static char      s_dialog_text[MB_ANNOT_TEXT_MAX] = "";
 static float     s_dialog_color[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+static int       s_dialog_center_frames = 0;   /**< Snímky s vnucenou polohou modálu (ui_modal_center_next()). */
+static bool      s_dialog_focus_text = false;  /**< Příští snímek dá fokus do pole textu. */
 
 /* Persist filename - relative k CWD. */
 static const char *s_persist_filename = "membrowser_annotations.txt";
@@ -78,121 +89,134 @@ static uint32_t rgba_f4_to_u32 ( const float in[4] )
 }
 
 
-extern "C" void membrowser_annot_dialog_request_open ( int region_kind,
-                                                        int region_sub_id,
-                                                        uint32_t addr )
+extern "C" void membrowser_annot_dialog_request_open ( int instance_idx, int region_kind, int region_sub_id, uint32_t addr )
 {
     s_pending_open = true;
+    s_pending_owner = instance_idx;
     s_pending_region_kind = region_kind;
     s_pending_region_sub_id = region_sub_id;
     s_pending_addr = addr;
 }
 
 
-extern "C" void membrowser_annot_dialog_render ( void )
+extern "C" void membrowser_annot_dialog_instance_closed ( int instance_idx )
 {
-    if ( s_pending_open ) {
+    if ( s_pending_owner == instance_idx ) s_pending_open = false;
+    if ( s_dialog_owner == instance_idx ) s_dialog_owner = -1;
+}
+
+
+extern "C" void membrowser_annot_dialog_delete_at ( int region_kind, int region_sub_id, uint32_t addr )
+{
+    membrowser_annotations_remove ( region_kind, region_sub_id, addr );
+    /* hned do souboru jako Save a Delete v modálu (dřív smazání z nabídky čekalo na konec programu) */
+    membrowser_annotations_save_to_file ( s_persist_filename );
+}
+
+
+extern "C" void membrowser_annot_dialog_render ( int instance_idx, int addr_digits )
+{
+    if ( s_pending_open && s_pending_owner == instance_idx ) {
+        s_dialog_owner = instance_idx;
         s_dialog_region_kind = s_pending_region_kind;
         s_dialog_region_sub_id = s_pending_region_sub_id;
         s_dialog_addr = s_pending_addr;
 
-        /* Pokud annotace už existuje, pre-fill text + color. */
-        const st_MB_ANNOTATION *ex = membrowser_annotations_find (
-            s_dialog_region_kind, s_dialog_region_sub_id, s_dialog_addr );
+        /* existující poznámka: předvyplnit text a barvu */
+        const st_MB_ANNOTATION *ex = membrowser_annotations_find ( s_dialog_region_kind, s_dialog_region_sub_id, s_dialog_addr );
+        s_dialog_exists = ( ex != NULL );
         if ( ex ) {
-            std::strncpy ( s_dialog_text, ex->text, sizeof ( s_dialog_text ) - 1 );
-            s_dialog_text[sizeof ( s_dialog_text ) - 1] = '\0';
+            std::snprintf ( s_dialog_text, sizeof ( s_dialog_text ), "%s", ex->text );
             rgba_u32_to_f4 ( ex->color_rgba, s_dialog_color );
         } else {
             s_dialog_text[0] = '\0';
-            /* Default lehce žlutá - viditelné ale neagresivní. */
-            s_dialog_color[0] = 1.0f;
-            s_dialog_color[1] = 0.85f;
-            s_dialog_color[2] = 0.30f;
+            /* výchozí štítek jantarový (token "pozor"), dobře vidět */
+            const ImVec4 c = ImGui::ColorConvertU32ToFloat4 ( UI_COL_AMBER );
+            s_dialog_color[0] = c.x;
+            s_dialog_color[1] = c.y;
+            s_dialog_color[2] = c.z;
             s_dialog_color[3] = 1.0f;
         }
         s_pending_open = false;
+        s_dialog_center_frames = UI_MODAL_RECENTER_FRAMES;
+        s_dialog_focus_text = true;
         ImGui::OpenPopup ( "###mb_annot_dialog" );
     }
+    if ( s_dialog_owner != instance_idx ) return;
 
     char title[96];
-    std::snprintf ( title, sizeof ( title ),
-                    "%s###mb_annot_dialog", _( "Edit annotation" ) );
-
-    ImVec2 center = ImGui::GetMainViewport ( )->GetCenter ( );
-    ImGui::SetNextWindowPos ( center, ImGuiCond_Appearing, ImVec2 ( 0.5f, 0.5f ) );
-
-    if ( !ImGui::BeginPopupModal ( title, NULL,
-                                    ImGuiWindowFlags_AlwaysAutoResize ) ) {
+    std::snprintf ( title, sizeof ( title ), "%s###mb_annot_dialog", s_dialog_exists ? _( "Edit Annotation" ) : _( "Add Annotation" ) );
+    ui_modal_center_next ( &s_dialog_center_frames );
+    ImGui::PushStyleVar ( ImGuiStyleVar_WindowPadding, ImVec2 ( ui_px ( UI_WINDOW_PAD ), ui_px ( UI_WINDOW_PAD ) ) );
+    if ( !ImGui::BeginPopupModal ( title, NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings ) ) {
+        ImGui::PopStyleVar ( );
+        s_dialog_owner = -1;
         return;
     }
+    ui_layout_push ( );
+    bool close = false;
 
-    ImGui::Text ( _( "Region kind: %d  Sub-ID: %d  Addr: 0x%08X" ),
-                  s_dialog_region_kind, s_dialog_region_sub_id,
-                  ( unsigned ) s_dialog_addr );
-    ImGui::Separator ( );
-
-    ImGui::InputTextMultiline ( _L( "Text" ), s_dialog_text,
-                                  sizeof ( s_dialog_text ),
-                                  ImVec2 ( 360.0f, 100.0f ) );
-
-    ImGui::ColorEdit4 ( _L( "Color tag" ), s_dialog_color,
-                         ImGuiColorEditFlags_NoInputs );
-
-    ImGui::Separator ( );
-
-    bool clicked_save = ImGui::Button ( _L( "Save" ), ImVec2 ( 100, 0 ) );
-    ImGui::SameLine ( );
-    bool clicked_delete = ImGui::Button ( _L( "Delete" ), ImVec2 ( 100, 0 ) );
-    ImGui::SameLine ( );
-    bool clicked_cancel = ImGui::Button ( _L( "Cancel" ), ImVec2 ( 100, 0 ) );
-
-    if ( clicked_save ) {
-        uint32_t rgba = rgba_f4_to_u32 ( s_dialog_color );
-        membrowser_annotations_set ( s_dialog_region_kind,
-                                       s_dialog_region_sub_id,
-                                       s_dialog_addr,
-                                       s_dialog_text, rgba );
-        /* Hned auto-save aby annotation přežila crash. */
-        membrowser_annotations_save_to_file ( s_persist_filename );
-        ImGui::CloseCurrentPopup ( );
-    } else if ( clicked_delete ) {
-        membrowser_annotations_remove ( s_dialog_region_kind,
-                                          s_dialog_region_sub_id,
-                                          s_dialog_addr );
-        membrowser_annotations_save_to_file ( s_persist_filename );
-        ImGui::CloseCurrentPopup ( );
-    } else if ( clicked_cancel ) {
-        ImGui::CloseCurrentPopup ( );
+    const char *labels[3] = { _( "Address" ), _( "Text" ), _( "Color tag" ) };
+    const float control_w = ui_px ( 320.0f );
+    ImGui::Dummy ( ImVec2 ( ui_px ( ui_form_fit_window_width ( 0.0f, labels, 3, control_w ) - 2.0f * UI_WINDOW_PAD ), 0.0f ) );
+    ui_form_set_next_control_need ( control_w );
+    if ( ui_form_begin ( "mb_annot_form", labels, 3 ) ) {
+        ui_form_row ( labels[0] );
+        {
+            char addr[32];
+            std::snprintf ( addr, sizeof ( addr ), "0x%0*X", ( addr_digits > 0 ) ? addr_digits : 4, ( unsigned ) s_dialog_addr );
+            UiMonoFontScope mono;
+            ImGui::TextUnformatted ( addr );
+        }
+        ui_form_row ( labels[1] );
+        if ( s_dialog_focus_text ) {
+            ImGui::SetKeyboardFocusHere ( );
+            s_dialog_focus_text = false;
+        }
+        ImGui::InputTextMultiline ( "##mb_annot_text", s_dialog_text, sizeof ( s_dialog_text ),
+                                    ImVec2 ( ui_form_control_width ( ), ui_px ( 3.0f * UI_CONTROL_H ) ) );
+        ui_test_mark ( "mb.annot_text" );
+        ui_form_hint ( _( "Shown in a tooltip over the byte and in the status line when the cursor is on it." ) );
+        ui_form_row ( labels[2] );
+        ImGui::ColorEdit4 ( "##mb_annot_color", s_dialog_color, ImGuiColorEditFlags_NoInputs );
+        ui_form_end ( );
     }
 
+    const char *del_lbl = _L ( "Delete##mb_annot_delete" );
+    const char *cancel_lbl = _L ( "Cancel##mb_annot_cancel" );
+    const char *save_lbl = _L ( "Save##mb_annot_save" );
+    const char *buttons[3] = { del_lbl, cancel_lbl, save_lbl };
+    ui_dialog_footer_begin ( NULL, buttons, 3 );
+    /* Delete jen u existující poznámky (dřív aktivní i u nové, V180) */
+    ImGui::BeginDisabled ( !s_dialog_exists );
+    const bool del = ui_dialog_footer_button ( del_lbl, UI_BUTTON_DEFAULT );
+    ImGui::EndDisabled ( );
+    ui_test_mark ( "mb.annot_delete" );
+    if ( ui_dialog_footer_button ( cancel_lbl, UI_BUTTON_DEFAULT ) ) close = true;
+    ui_test_mark ( "mb.annot_cancel" );
+    const bool save = ui_dialog_footer_button ( save_lbl, UI_BUTTON_PRIMARY );
+    ui_test_mark ( "mb.annot_save" );
+    ui_dialog_footer_end ( );
+
+    if ( save && !close ) {
+        membrowser_annotations_set ( s_dialog_region_kind, s_dialog_region_sub_id, s_dialog_addr, s_dialog_text,
+                                     rgba_f4_to_u32 ( s_dialog_color ) );
+        /* hned do souboru, ať poznámka přežije pád */
+        membrowser_annotations_save_to_file ( s_persist_filename );
+        close = true;
+    } else if ( del && !close ) {
+        membrowser_annot_dialog_delete_at ( s_dialog_region_kind, s_dialog_region_sub_id, s_dialog_addr );
+        close = true;
+    }
+    if ( !close && ImGui::IsKeyPressed ( ImGuiKey_Escape, false ) && !ImGui::IsAnyItemActive ( ) ) close = true;
+    ui_layout_pop ( );
+    if ( close ) {
+        ui_modal_consume_keys ( );
+        s_dialog_owner = -1;
+        ImGui::CloseCurrentPopup ( );
+    }
     ImGui::EndPopup ( );
-}
-
-
-extern "C" void membrowser_annot_dialog_render_tooltip ( int region_kind,
-                                                          int region_sub_id,
-                                                          uint32_t addr )
-{
-    const st_MB_ANNOTATION *a = membrowser_annotations_find ( region_kind,
-                                                                region_sub_id,
-                                                                addr );
-    if ( !a ) return;
-
-    float col[4];
-    rgba_u32_to_f4 ( a->color_rgba, col );
-
-    ImGui::BeginTooltip ( );
-    /* Color swatch + addr header. */
-    ImGui::ColorButton ( "##mb_annot_color_swatch",
-                          ImVec4 ( col[0], col[1], col[2], col[3] ),
-                          ImGuiColorEditFlags_NoTooltip,
-                          ImVec2 ( 12, 12 ) );
-    ImGui::SameLine ( );
-    ImGui::Text ( _( "Annotation @ 0x%08X" ), ( unsigned ) addr );
-    ImGui::Separator ( );
-    ImGui::TextWrapped ( "%s", a->text );
-    ImGui::EndTooltip ( );
+    ImGui::PopStyleVar ( );
 }
 
 

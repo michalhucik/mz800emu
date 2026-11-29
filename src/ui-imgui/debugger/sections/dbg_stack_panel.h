@@ -1,47 +1,36 @@
-/*
- * dbg_stack_panel.h - Stack monitor panel pro debugger.
+/**
+ * @file   dbg_stack_panel.h
+ * @brief  Společný stav a obsah oken zásobníku: Stack Monitor, Stack Regions a Stack History.
  *
- * V0: surový hex dump paměti v okolí aktuálního SP. Word-oriented
- * tabulka (32 řádků nad SP + 8 pod SP, default) s marker sloupcem
- * `>` na řádku odpovídajícím aktuální hodnotě SP. Lichý SP fallback
- * na byte-oriented zobrazení (= jeden řádek = 1 bajt).
+ * Tři samostatná okna se dívají na jeden stav (g_stack v dbg_stack_panel.cpp):
  *
- * V1: přidán koncept stack regionů + low-water mark. Hlavička obsahuje
- * dropdown pro výběr aktivního regionu (= "current region focus"),
- * Depth se počítá proti vybranému regionu, marker `=` v hex dump
- * tabulce zobrazuje pozici watermark, side panel vpravo ukazuje
- * tabulku regionů (Name / Base / Limit / SP_pct / Min_SP / Actions),
- * tlačítko "+ Add region from current SP" otevírá modal dialog.
+ * - Stack Monitor (stack_window.cpp): nabídka View, pruh souhrnu (SP, Depth,
+ *   výběr regionu, varování "stack creep"), lišta (History, Center SP,
+ *   Breakpoint at SP-256, Reset Watermark), posuvník pozice SP a tabulka 40
+ *   řádků paměti kolem SP, dole sekce SP history (graf a řádky údajů).
+ *   Obsah kreslí dbg_stack_panel_render().
+ * - Stack Regions (stack_regions_window.cpp): tabulka regionů. Data, výběr,
+ *   modály Add region a Edit region a graf Trend dává tento modul.
+ * - Stack History (stack_history_window.cpp): graf historie SP přes celé okno.
+ *   Graf a řádky údajů dává tento modul.
  *
- * Layout (V1, Variant B - samostatné plovoucí okno):
+ * Data se čtou přes dbgapi (helpery dbg_ui_stack_*() v dbgapi_helpers.h)
+ * jen při taktu obnovy debuggeru (g_dbg_ui.refresh.should_refresh, 100 ms);
+ * mezi takty okna kreslí z kopie. Region se vybírá podle jména (jméno je
+ * v jádře jedinečné), ne podle indexu: jádro po smazání regionu posune
+ * regiony za ním.
  *
- *   +--- Stack Monitor ----------------------------------------+
- *   | SP: 10D2h  Depth: 30 B  Region: [system v] [Reset W]     |
- *   | [Set BP from SP-256]  [+ Add region from current SP]     |
- *   +-------------------+-------------------------------------+
- *   | Addr  Byte  Word  | Regions                              |
- *   | 10F0h ..    ..    | Name    Base   Limit  SP%  Min_SP    |
- *   | 10EEh CD 4A CD4Ah | system  10F0h  1000h  18%  10C4h     |
- *   | ...               | game    E000h  D000h  --   E000h     |
- *   | 10D6h 80 40 4080h |                                       |
- *   | 10D4h 3E 12 123Eh |                                       |
- *   | 10D2h AB CD ABCDh > [Reset W] [Del]                       |
- *   | 10D0h .. ..       =                                       |
- *   +-------------------+-------------------------------------+
+ * Modály (Add region, Edit region) a hlášení o selhání příkazu patří oknu,
+ * ze kterého si o ně uživatel řekl; kreslí je dbg_stack_panel_render_modals()
+ * volaná z každého z oken se jménem okna (en_DBG_STACK_OWNER).
  *
- * V1 ne-implementuje: SP history sparkline, return-addr decoder
- * proti callstack, memory clobber detect, CDL "S" klasifikace,
- * persistence regionů do BP ini. To je V2+.
+ * @par Vlákna
+ * Jen UI vlákno, uvnitř snímku ImGui.
  *
- * Refresh: pres DbgRefreshController (g_dbg_ui.refresh.should_refresh)
- * - interval 100 ms + force pri pauze/step. Panel posila DBGAPI_CMD_
- * STACK_DUMP s adresou (= SP + lines_above * 2) a delkou (= 40 * 2 B).
+ * @par Licence:
+ * GNU General Public License v3 (GPLv3)
  *
- * Stable ID strategie: tabulka ma staticky ID `###stack_table`, okno
- * (= caller wrapper) ma `###stack_window` - tri hashe pro pripadny
- * dynamicky title bez ztraty pozice/velikosti v ini.
- *
- * ----------------------------- License -------------------------------------
+ * Copyright (C) 2026 Michal Hucik <hucik@ordoz.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -55,8 +44,6 @@
  *
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- *
- * ---------------------------------------------------------------------------
  */
 
 #ifndef DBG_STACK_PANEL_H
@@ -65,307 +52,291 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#include "emulator/debugger/dbgapi_cmdrq.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* Forward declaration ImVec2 ekvivalentu pro C linkage (helper pouze).
- * Public render helpery pouzivaji float w/h misto ImVec2 (= jednoduchejsi
- * C/C++ rozhrani). */
+/** @brief Okno zásobníku, které kreslí modál nebo hlášení (vlastník žádosti). */
+typedef enum {
+    DBG_STACK_OWNER_MONITOR = 1, /**< Stack Monitor. */
+    DBG_STACK_OWNER_REGIONS = 2, /**< Stack Regions. */
+    DBG_STACK_OWNER_HISTORY = 3  /**< Stack History. */
+} en_DBG_STACK_OWNER;
 
 /**
- * @brief Vykresli Stack panel do aktualniho ImGui kontejneru.
+ * @brief Obsah okna Stack Monitor (nabídka, pruh souhrnu, lišta, tabulka, sekce SP history, modály).
  *
- * Predpoklada se, ze caller (= stack_window.cpp wrapper) jiz vytvoril
- * top-level okno pres ImGui::Begin a panel obsadi celou dostupnou
- * plochu (= header + tabulka).
+ * Obnoví data při taktu obnovy (výpis paměti kolem SP, regiony, historie)
+ * a nakreslí obsah do právě otevřeného okna.
  *
- * Data ctve pres dbgapi (CMD_STACK_DUMP) v okamzicich kdy
- * g_dbg_ui.refresh.should_refresh == true. Mezi refreshi pouziva
- * cache (panel_state.buf, panel_state.sp_now, ...).
- *
- * V1 read-only pro pamet, ale registr regionu lze pridavat / mazat
- * z UI (race-safe pres dbgapi CMD_STACK_REGIONS_*). Klik handlery
- * na radky hex dumpu = V2 (Focus DA / disassembly jump).
- *
- * Tlacitko "Set BP from SP-256" pridava nove SP_THRESHOLD BPT pres
- * dbg_ui_bp_add() (race-safe vs EMU vlakno). Tlacitko "+ Add region
- * from current SP" otevre modal dialog s prednapljnnymi hodnotami
- * (base = current SP, limit = base - 256).
- *
- * @pre Volat pouze z UI vlakna mezi NewFrame a EndFrame ImGui,
- *      uvnitr ImGui::Begin() okna.
+ * @pre UI vlákno, uvnitř okna otevřeného s ImGuiWindowFlags_MenuBar (ui_window_begin()).
  */
 void dbg_stack_panel_render(void);
 
-
 /**
- * @brief V6: registruje cfgmain sekci [STACK_PANEL] pro persistenci UI
- *        preferencí.
+ * @brief Zaregistruje sekci [STACK_PANEL] v INI (pozice řádku SP, viditelnost oken Stack Regions a Stack History).
  *
- * Sekce obsahuje:
- *   lock_sp_center      = bool 0/1   (V2 deprecated, V10 migrate only)
- *   sp_lines_above      = unsigned   (V10 pozice SP řádku, 0..K_LINES_TOTAL-1)
- *   show_regions_window = bool 0/1   (V8)
- *   show_history_window = bool 0/1   (V9)
- *
- * V10: klíč lock_sp_center je deprecated. Při načtení staré INI s
- * lock_sp_center=1 se sp_lines_above migrate na K_LINES_TOTAL/2. Save
- * vždy zapisuje lock_sp_center=0 (= novou hodnotu drží sp_lines_above).
- *
- * Volá se z debugger_init() po cfgroot_register_new_module návratu pro
- * "DEBUGGER" modul. Idempotentní.
- *
- * Side effects: po načtení aplikuje hodnoty do panel state struktury
- * g_stack. history_enabled se sync z emu při prvním refresh, ne přes
- * tuto sekci (vidi separátní [STACK_HISTORY] sekci).
+ * Klíče: lock_sp_center (jen čtení starého klíče: 1 = řádek SP uprostřed),
+ * sp_lines_above (řádek SP v tabulce, 1 až 39; hodnota 0 ze starší verze
+ * se čte jako 1), show_regions_window, show_history_window. Idempotentní.
  *
  * @pre g_cfgmain inicializován.
  */
 void dbg_stack_panel_cfg_init(void);
 
-
-/* ========================================================================= */
-/*  V8 - Public API pro Stack Regions samostatne okno                        */
-/* ========================================================================= */
-
 /**
- * @brief V8: per-frame refresh dat o regionech + SP history pro Stack
- *        Regions okno (= bez hex dump).
+ * @brief Obnoví seznam regionů a historii SP (jednou za snímek, ať ji volá kterékoli okno).
  *
- * Volat na zacatku stack_regions_window_render kazdy frame. Pokud je
- * refresh tick aktivni, posle dbgapi CMD_STACK_REGIONS_LIST + (volitelne)
- * STACK_HISTORY_GET. Self-rate-limit pres frontu. Idempotentni v ramci
- * frame - pokud uz dbg_stack_panel_render() zavolal refresh v temz framu,
- * druhe volani je no-op (refresh tick uz neni 'should').
+ * Při taktu obnovy čte regiony a stav záznamu historie s historií (stav
+ * záznamu se převezme z jádra pokaždé, přepnout ho mohl i jiný klient, např.
+ * MCP); mimo takt jen regiony, dokud kopie není platná (první snímek, po
+ * přidání nebo smazání), a stav záznamu, dokud nebyl jednou přečten. Po
+ * obnově zruší výběr regionu, který už v seznamu není.
  *
- * Tato funkce muze byt volana bez dbg_stack_panel_render - umoznuje
- * Stack Regions oknu funkcnost i kdyz hlavni Stack Monitor okno je
- * zavrene.
+ * @pre UI vlákno, uvnitř snímku ImGui.
  */
 void dbg_stack_panel_frame_refresh(void);
 
-
 /**
- * @brief V8: pocet regionu v cache (= UI snapshot).
- *
- * Vraci 0 pokud cache neni jeste platna (= prvni refresh neproběhl).
- *
- * @return Pocet validnich regionu (0..DBGAPI_STACK_REGIONS_MAX).
+ * @brief Počet regionů v kopii.
+ * @return 0 až DBGAPI_STACK_REGIONS_MAX; 0, dokud kopie není platná.
  */
 int dbg_stack_panel_regions_count(void);
 
-
 /**
- * @brief V8: vystavi pointer na region info v cache pro radek tabulky.
- *
- * Pointer je platny do dalsiho refresh ticku. Pro per-frame data je
- * to dostatecne (caller cte hodnoty hned v iteraci tabulky).
- *
- * @param idx  Index 0..count-1.
- * @return Pointer na st_DBGAPI_STACK_REGION_INFO (cast pres void* protoze
- *         dbgapi typ neni v UI header), nebo NULL pri idx mimo rozsah.
+ * @brief Region z kopie.
+ * @param idx Index 0 až count - 1.
+ * @return Ukazatel do kopie (platí do příští obnovy), nebo NULL mimo rozsah.
  */
-const void *dbg_stack_panel_get_region(int idx);
-
+const st_DBGAPI_STACK_REGION_INFO *dbg_stack_panel_get_region(int idx);
 
 /**
- * @brief V8: aktualni SP precteny pri poslednim refreshi regionu.
- *
- * Pouziva se v Stack Regions okne pro vypocet SP%. Stejny zdroj
- * jako sticky header hlavniho okna (= regions.sp_now z LIST snapshotu).
- *
- * @return SP (0..0xFFFF).
+ * @brief SP z poslední obnovy seznamu regionů (pro sloupec SP %).
+ * @return SP, 0 dokud kopie není platná.
  */
 uint16_t dbg_stack_panel_sp_now(void);
 
-
 /**
- * @brief V8: index vybraneho regionu (= dropdown v hlavnim Stack Monitor okne).
- *
- * Stack Regions okno tento index pouziva pro zvyrazneni "aktivniho"
- * radku v tabulce. -1 = zadny vybran.
+ * @brief Index vybraného regionu v kopii.
+ * @return Index, nebo -1 (žádný vybraný nebo vybraný v kopii není).
  */
 int dbg_stack_panel_get_selected(void);
 
-
 /**
- * @brief V8: nastavi vybrany region (= sync s dropdownem hlavniho okna).
- *
- * @param idx  Novy selected index, nebo -1 pro "(none)".
+ * @brief Vybere region podle indexu v kopii (výběr si pamatuje jeho jméno).
+ * @param idx Index, nebo -1 = žádný.
  */
 void dbg_stack_panel_set_selected(int idx);
 
-
 /**
- * @brief V8: vyzaduje otevreni Add region modalu z externiho okna.
- *
- * Predvyplnu hodnoty stejne jako interni tlacitko v hlavnim Stack Monitor
- * okne (base = current SP, limit = base - 256). Modal se otevre v dalsim
- * frame (= OpenPopup je delegovany na render funkci).
- *
- * Modal je renderovan v dbg_stack_panel_render_modals() - caller musi tuto
- * funkci volat kazdy frame, aby modal po OpenPopup obdrzel sve BeginPopupModal
- * volani. Stack Regions okno toto plni za hlavni Stack Monitor okno, kdyz
- * je zavrene.
+ * @brief Jméno vybraného regionu.
+ * @return Jméno; prázdný řetězec = žádný výběr. Ukazatel do stavu modulu.
  */
-void dbg_stack_panel_request_add_modal(void);
-
+const char *dbg_stack_panel_selected_name(void);
 
 /**
- * @brief V8: vyzaduje otevreni Edit region modalu pro dany region.
+ * @brief Požádá o modál Add region nad oknem @p owner (předvyplní jméno, Base = SP, Limit = Base - 256).
  *
- * Predvyplni hodnoty z aktualni cache region[idx]. Stejny effekt jako
- * klik na [E] tlacitko per-region card v hlavnim okne (V7).
+ * Je-li SP 0xFFFF (hodnota Z80 po resetu) nebo SP ještě neznámý, předvyplní
+ * Base 0x10F0 a modál to řekne. Jméno je "region_N" s nejmenším volným N
+ * (dbg_stack_region_suggest_name()). Když se rozsah od SP překrývá s
+ * existujícím regionem, předvyplní volný rozsah pod nejnižším nebo nad
+ * nejvyšším regionem (dbg_stack_region_suggest()) a modál to řekne; když
+ * volný rozsah není, je chyba překryvu v patičce už od otevření.
  *
- * @param idx  Index regionu (0..count-1). Pri mimo rozsah no-op.
+ * @param owner Okno, nad kterým se modál otevře (to ho kreslí v dbg_stack_panel_render_modals()).
  */
-void dbg_stack_panel_request_edit_modal(int idx);
-
+void dbg_stack_panel_request_add_modal(en_DBG_STACK_OWNER owner);
 
 /**
- * @brief V8: vyzaduje reset watermark + counters pro dany region.
- *
- * Stejny effekt jako klik na [R] tlacitko v hlavnim okne.
- *
- * @param idx  Index regionu (0..count-1).
+ * @brief Požádá o modál Edit region nad oknem @p owner, předvyplněný z kopie regionu.
+ * @param owner Okno, nad kterým se modál otevře.
+ * @param idx   Index regionu v kopii; mimo rozsah nic.
  */
-void dbg_stack_panel_request_reset_region(int idx);
-
+void dbg_stack_panel_request_edit_modal(en_DBG_STACK_OWNER owner, int idx);
 
 /**
- * @brief V8: vyzaduje smazani regionu.
+ * @brief Vynuluje Min a čítače Push a Pop regionu (bez dotazu).
  *
- * Stejny effekt jako klik na [X] tlacitko v hlavnim okne.
+ * Při selhání příkazu ukáže hlášení nad oknem @p owner.
  *
- * @param idx  Index regionu (0..count-1).
+ * @param owner Okno pro případné hlášení.
+ * @param idx   Index regionu v kopii; mimo rozsah nic.
  */
-void dbg_stack_panel_request_remove_region(int idx);
-
+void dbg_stack_panel_reset_region(en_DBG_STACK_OWNER owner, int idx);
 
 /**
- * @brief V8: vykresli mini-sparkline trendu SP samples filtrovanych na
- *        rozsah regionu.
+ * @brief Smaže region podle jména (index se zjistí z kopie těsně před příkazem).
  *
- * Sdileny render helper s V2 logikou (= filter z history_samples na
- * range <limit..base>, ImGui::PlotLines). Pri vypnutem recordingu /
- * prazdne historii vykresli TextDisabled("--") namisto plotu.
+ * Dotaz klade volající. Byl-li region vybraný, výběr se zruší. Při selhání
+ * příkazu ukáže hlášení nad oknem @p owner.
  *
- * Volat uvnitr aktualni table cell - obsazi celou pozadovanou velikost.
- *
- * @param region_idx  Index regionu v cache (0..count-1).
- * @param width       Sirka plotu v px.
- * @param height      Vyska plotu v px.
+ * @param owner Okno pro případné hlášení.
+ * @param name  Jméno regionu.
+ * @return true = smazáno; false = region v kopii není nebo příkaz selhal.
  */
-void dbg_stack_panel_render_region_trend(int region_idx,
-                                          float width, float height);
-
-
-/* ========================================================================= */
-/*  V9 - Public API pro Stack History samostatne okno                        */
-/* ========================================================================= */
+bool dbg_stack_panel_remove_region(en_DBG_STACK_OWNER owner, const char *name);
 
 /**
- * @brief V9: vykresli jadro SP history sparkline plotu do zadane plochy.
+ * @brief Malý graf Trend regionu: posledních nejvýš DBG_STACK_TREND_MAX vzorků historie SP v rozsahu regionu.
  *
- * Sdileny render helper bez CollapsingHeader, bez info textu a bez
- * Selected info bloku - jen vlastni plot rectangle:
- *   - pozadi + ramecek
- *   - polyline pres history_samples
- *   - vertikalni event markery (push/pop/other) nad polyline
- *   - hover crosshair + tooltip s idx/SP/cycle/delta
- *   - klik LMB = toggle vyberu vzorku
- *   - persistentni zluty crosshair pro vybrany vzorek
+ * Bez záznamu historie nebo bez vzorků v regionu kreslí "-" vedlejší barvou.
+ * Bublina řekne, kolik vzorků historie do regionu padne a kolik graf ukazuje.
  *
- * Pri history_enabled == false, prazdne cache nebo width/height < min vykresli
- * placeholder text. Helper sam alokuje invisible button + drawlist primitives.
+ * @param region_idx Index regionu v kopii.
+ * @param width      Šířka grafu v pixelech.
+ * @param height     Výška grafu v pixelech.
+ * @pre Uvnitř buňky tabulky.
+ */
+void dbg_stack_panel_render_region_trend(int region_idx, float width, float height);
+
+/**
+ * @brief Graf historie SP do plochy dané velikosti (vlastní kresba).
  *
- * Volat uvnitr ImGui kontextu, pres ImGui::GetCursorScreenPos() ziska top-left.
- * Caller je odpovedny za rezervaci dostatecne plochy nad / pod helperem.
+ * Nahoře pruh značek změn (PUSH, POP, jiná změna; volba Show events), pod
+ * ním lomená čára SP v rámečku. Bublina nad grafem ukazuje vzorek pod
+ * ukazatelem, klik vzorek vybere, druhý klik na tentýž výběr zruší.
  *
- * @param width   Sirka plot area v px (orezana na minimum 80.0f).
- * @param height  Vyska plot area v px (= marker strip + gap + polyline).
- *                Orezana na minimum 30.0f (= 8 marker + 2 gap + 20 plot).
- *
- * Side effects: zapise do g_stack.selected_history_idx pri kliku.
- *               Data ctena z g_stack.history_samples + history_count.
- *
- * @pre Volat pouze z UI vlakna mezi NewFrame a EndFrame ImGui.
+ * @param width  Šířka v pixelech (nejméně 46 logických px).
+ * @param height Výška v pixelech (nejméně 17 logických px).
+ * @pre Záznam historie je zapnutý a kopie má vzorky (jinak nic nekreslí).
  */
 void dbg_stack_panel_render_history_plot(float width, float height);
 
-
 /**
- * @brief V9: vykresli info radek pod SP history sparkline plotem.
+ * @brief Řádky údajů ke grafu historie (malé písmo, vedlejší barva).
  *
- * Obsahuje (vsech radky):
- *   - "Samples: N  first SP=XXh @ N  last SP=XXh @ N"
- *   - "Slope: %.6f SP/cycle (creep!)" pripadne bez (creep!)
- *   - Selected info pokud g_stack.selected_history_idx >= 0:
- *     "Selected: idx=N SP=XXh cycle=N  [Clear]"
- *   - Show events checkbox
+ * Ve Stack Monitoru (@p in_monitor): počet vzorků s prvním a posledním SP,
+ * sklon (varování "stack creep" je v kartě souhrnu), vybraný vzorek s tlačítkem Clear
+ * a zaškrtávátko Show events. V okně Stack History jen první a poslední SP
+ * a vybraný vzorek: počet vzorků a sklon jsou tam ve stavovém řádku a Show
+ * events v liště.
  *
- * Pri history_enabled == false nebo prazdne cache vykresli prislusny
- * placeholder text (= hint). Idempotentni - jen Text/Checkbox volani.
- *
- * @param clear_id_suffix  Suffix pro stable ImGui ID Clear tlacitka
- *                         (= povinny non-NULL retezec, napr. "main",
- *                          "win"). Zajisti unique ID pri renderu z vice
- *                         oken.
- * @param show_open_history_btn  V9.1: pokud true, vpravo zarovnane
- *                         [Stack History] tlacitko otevre + focusne
- *                         samostatne Stack History okno. Hlavni Stack
- *                         Monitor okno predava true, Stack History okno
- *                         (= jsme jiz uvnitr) predava false.
- *
- * Side effects: pres Show events checkbox zapisuje do g_stack.show_events.
- *               Clear button maze g_stack.selected_history_idx na -1.
- *               [Stack History] btn (show_open_history_btn) modifikuje
- *               g_gui->showStackHistoryWindow + ImGui focus.
- *
- * @pre clear_id_suffix != NULL. Volat z UI vlakna.
+ * @param id_suffix  Přípona ID prvků (jedinečná pro okno, např. "mon", "win").
+ * @param in_monitor true = podoba pro Stack Monitor.
+ * @pre Záznam historie je zapnutý a kopie má vzorky (jinak nic nekreslí).
  */
-void dbg_stack_panel_render_history_info(const char *clear_id_suffix,
-                                          bool show_open_history_btn);
-
+void dbg_stack_panel_render_history_info(const char *id_suffix, bool in_monitor);
 
 /**
- * @brief V9: vrati true, pokud je SP history recording zapnut (= shadow z UI).
- *
- * Stack History okno pres toto zjisti, zda ma vubec vykreslit plot nebo
- * hint "Enable SP history in Stack Monitor". Pristup pres helper (a ne
- * pres globalni promennou) izoluje implementaci od interniho stavu panelu.
+ * @brief Je záznam historie SP zapnutý (kopie stavu jádra)?
+ * @return true = zapnutý.
  */
 bool dbg_stack_panel_history_enabled(void);
 
+/**
+ * @brief Zapne nebo vypne záznam historie SP (vypnutí smaže vzorky).
+ *
+ * Při selhání příkazu stav zůstane a nad oknem @p owner se ukáže hlášení.
+ *
+ * @param owner  Okno pro případné hlášení.
+ * @param enable true = zapnout.
+ */
+void dbg_stack_panel_set_history_enabled(en_DBG_STACK_OWNER owner, bool enable);
 
 /**
- * @brief V9.1: zapne/vypne SP history recording (= sdileny helper).
- *
- * Externi okna (Stack History) volaji misto duplicity dbgapi CMDRQ kodu.
- * Caller nejprve nastavi shadow g_stack.history_enabled na cilovou
- * hodnotu, pak vola tento helper - pri full fronte se shadow rollbackne.
- *
- * @param enable  true = zapnout recording, false = vypnout + reset bufferu.
- *
- * @pre Volat z UI vlakna mezi NewFrame a EndFrame.
+ * @brief Počet vzorků v kopii historie SP.
+ * @return Počet (0 bez záznamu).
  */
-void dbg_stack_panel_set_history_enabled(bool enable);
-
+uint32_t dbg_stack_panel_history_count(void);
 
 /**
- * @brief V8: vykresli modaly Add/Edit, pokud byly otevreny.
- *
- * Volat kazdy frame z kazdeho okna ktere muze pozadat o otevreni
- * modalu (= dbg_stack_panel_render i stack_regions_window_render).
- * Modal interne kontroluje stav g_stack.add_modal_open /
- * g_stack.edit_modal_open a BeginPopupModal je no-op pokud popup neni
- * aktivni. Idempotentni v ramci framu - prvni volani modaly vykresli,
- * druhe je no-op (BeginPopupModal vrati false, pokud uz ho prvni volani
- * zavrelo).
+ * @brief Sklon SP z poslední obnovy historie (lineární regrese, SP na takt) a varování "stack creep".
+ * @param[out] creep true = SP v posledních vzorcích klesá rychleji než práh (smí být NULL).
+ * @return Sklon; 0 bez dat.
  */
-void dbg_stack_panel_render_modals(void);
+float dbg_stack_panel_history_slope(bool *creep);
 
+/**
+ * @brief Volba Show events (značky změn SP nad grafem), společná pro obě okna s grafem.
+ * @return Ukazatel na volbu (platí po celou dobu běhu).
+ */
+bool *dbg_stack_panel_show_events(void);
+
+/**
+ * @brief Modály Add region a Edit region a hlášení o selhání příkazu, které patří oknu @p owner.
+ *
+ * Volá se každý snímek z každého okna zásobníku, na úrovni okna a vždy na
+ * stejné úrovni zásobníku ID. Modál leží na středu okna, ze kterého se
+ * volá. Enter potvrdí, Esc zavře; klávesa, která modál zavřela, okno pod ním
+ * nedostane.
+ *
+ * @param owner Okno, které volá.
+ */
+void dbg_stack_panel_render_modals(en_DBG_STACK_OWNER owner);
+
+/**
+ * @brief Před ImGui::Begin okna zásobníku: vyřídí žádost o přenesení okna do popředí.
+ *
+ * Je-li *pending, zavolá ImGui::SetNextWindowFocus() a žádost smaže.
+ *
+ * @param pending Příznak žádosti okna (statická proměnná okna).
+ * @return Původní hodnota žádosti (předá se dbg_stack_window_focus_raise()).
+ */
+bool dbg_stack_window_focus_begin(bool *pending);
+
+/**
+ * @brief Po otevření okna zásobníku: zvedne okno systému, leží-li okno ve vlastním viewportu.
+ *
+ * ImGui::SetNextWindowFocus() mění jen pořadí oken ImGui; okno ve vlastním
+ * okně systému (multi-viewport) by zůstalo pod ostatními. Proto se tu volá
+ * Platform_SetWindowFocus() (v backendu SDL_RaiseWindow()).
+ *
+ * @param was_pending Návratová hodnota dbg_stack_window_focus_begin() z téhož snímku.
+ * @pre Uvnitř okna, hned po jeho otevření.
+ */
+void dbg_stack_window_focus_raise(bool was_pending);
+
+/* ========================================================================= */
+/*  Testy a prohlídka oken                                                   */
+/* ========================================================================= */
+
+/**
+ * @brief [test] Vrátí stav modulu do výchozího (jako po startu aplikace, bez INI).
+ * @post Kopie dat neplatné, výběr zrušený, obnova z jádra zapnutá, záznam historie se při prvním snímku převezme z jádra.
+ */
+void dbg_stack_panel_test_reset(void);
+
+/**
+ * @brief [test, prohlídka] Vloží data místo obnovy z jádra a obnovu vypne.
+ *
+ * @param regions    Seznam regionů (SP pro sloupec SP % v regions->sp_now); NULL = prázdný.
+ * @param samples    Vzorky historie od nejstaršího; NULL = žádné.
+ * @param n_samples  Počet vzorků (nejvýš DBGAPI_STACK_HISTORY_MAX).
+ * @param history_on Stav záznamu historie.
+ * @param dump       Výpis kolem SP jako z DBGAPI_CMD_STACK_DUMP (addr, sp_now, sp_odd, buf s 80 bajty, decode_buf se 40
+ *                   záznamy nebo NULL); NULL = výpis neplatný.
+ * @post Do dbg_stack_panel_test_reset() se jádro na data nedotazuje (příkazy, např. přidání, se posílají dál).
+ */
+void dbg_stack_panel_test_inject(const st_DBGAPI_STACK_REGIONS_LIST_PARAM *regions, const st_DBGAPI_STACK_HISTORY_SAMPLE *samples,
+                                 uint32_t n_samples, bool history_on, const st_DBGAPI_STACK_DUMP_PARAM *dump);
+
+/**
+ * @brief [test] Řádek SP v tabulce (počet řádků nad SP).
+ * @return 1 až 39.
+ */
+int dbg_stack_panel_test_sp_row(void);
+
+/**
+ * @brief [test] Text naposledy ukázaného hlášení o selhání příkazu.
+ * @return Text; prázdný = žádné hlášení od dbg_stack_panel_test_reset().
+ */
+const char *dbg_stack_panel_test_message(void);
+
+/**
+ * @brief [test] Text chyby otevřeného modálu Add region / Edit region.
+ * @return Text; prázdný = bez chyby.
+ */
+const char *dbg_stack_panel_test_form_error(void);
+
+/**
+ * @brief [test] Je slovo na řádku tabulky právě zvýrazněné jako změněné?
+ * @param row Řádek 0 až 39.
+ * @return true = jantarové.
+ */
+bool dbg_stack_panel_test_word_lit(int row);
 
 #ifdef __cplusplus
 }

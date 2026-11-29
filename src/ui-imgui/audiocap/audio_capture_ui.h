@@ -56,7 +56,7 @@ void imgui_audio_capture_poll(void);
  * @brief Dialog nastavení (výstupní složka, výběr souborů); zobrazí se po Tools -> Audio Capture -> Settings...
  *
  * Edituje kopii nastavení, OK ji zapíše do g_audio_capture_settings (uloží
- * se do INI při ukončení emulátoru), Cancel ji zahodí.
+ * se do INI při ukončení emulátoru; i klávesou Enter), Cancel, Esc a křížek ji zahodí.
  */
 void imgui_audio_capture_setup_dialog(void);
 

@@ -53,7 +53,7 @@ void ramlog_window_render(bool *p_open);
  * příštím vykreslení okna).
  *
  * @param addr CPU adresa.
- * @post g_gui->showRamlogWindow == true, okno dostane fokus.
+ * @post g_gui->showRamlogWindow == true, okno dostane fokus a přepne na záložku "Who wrote".
  */
 void ramlog_window_query_cpu(uint16_t addr);
 
@@ -63,7 +63,7 @@ void ramlog_window_query_cpu(uint16_t addr);
  * @param region_kind en_REGION_KIND (dbgapi_regions.h).
  * @param sub_id      sub_id regionu.
  * @param offset      Offset v regionu.
- * @post g_gui->showRamlogWindow == true, okno dostane fokus.
+ * @post g_gui->showRamlogWindow == true, okno dostane fokus a přepne na záložku "Who wrote".
  */
 void ramlog_window_query_region(int region_kind, int sub_id, uint32_t offset);
 
@@ -76,6 +76,13 @@ void ramlog_window_query_region(int region_kind, int sub_id, uint32_t offset);
  *         a další regiony mimo záznam.
  */
 bool ramlog_window_region_supported(int region_kind);
+
+/**
+ * @brief [test] Chyba, kterou okno ukazuje ve stavovém řádku.
+ * @return Text chyby poslední operace uživatele, jinak chyby poslední pravidelné obnovy; "" = žádná.
+ *         Platí do dalšího vykreslení okna.
+ */
+const char *ramlog_window_test_error(void);
 
 #ifdef __cplusplus
 }

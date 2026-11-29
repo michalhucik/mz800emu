@@ -36,9 +36,9 @@ The profiler is **disabled** at emulator startup. It can be enabled by:
 |---|---|
 | **INI key** `[PROFILER] active=1` | Subsystem activated at startup, persists across INI save/load |
 | **CLI flag** `--profiler` | Force ON over the INI value at startup |
-| **Menu** Debug -> CPU Profiler | Opens the window and activates the subsystem |
+| **Menu** Debugger -> CPU Profiler | Opens the window and activates the subsystem |
 | **Hotkey** Alt+Shift+P | Toggle the CPU Profiler window |
-| **UI Start button** in the toolbar | Start measuring during emulator run |
+| **Start button** in the toolbar | Start measuring during emulator run |
 
 The profiler is a listener on top of the callstack subsystem. Turning the
 profiler on automatically forces the callstack on (= the callstack will
@@ -60,20 +60,20 @@ A typical run:
 1. **Load symbols** (optional but recommended) - File -> Load symbols,
    formats `.sym` / `.lbl` / `.map` / NoICE. The profiler will then show
    function names instead of `func_C123`.
-2. **Open the window** via menu Debug -> CPU Profiler, or via
+2. **Open the window** via menu Debugger -> CPU Profiler, or via
    Alt+Shift+P.
-3. **Click Start** in the toolbar. The status bar switches to `RUNNING`.
+3. **Click Start** in the toolbar. The status line shows **Running**.
 4. **Run the program in the emulator** or the game level you want to
    profile. Cycles accumulate continuously.
-5. **Click Stop**. The status bar switches to `STOPPED`. Data in the
+5. **Click Stop**. The status line shows **Stopped**. Data in the
    table remain available (= Stop does not discard the aggregator).
-6. **Inspect the table**. Sort by Excl% / Calls / Max by clicking on the
-   column header.
-7. **Export CSV** (optional) - for post-processing in Excel / Python.
+6. **Inspect the table**. Sort by Excl % / Calls / Max by clicking on
+   the column header.
+7. **Export...** (optional) - CSV for post-processing in Excel / Python.
 
-**Reset** explicitly clears the aggregator. Without Reset, the Profiler
-accumulates data from the last Start (= another Start without Reset
-continues the aggregation).
+**Reset** explicitly clears the aggregator (when there is data, it asks
+first). Without Reset, the Profiler accumulates data from the last
+Start (= another Start without Reset continues the aggregation).
 
 
 ## 4. Metrics and table columns
@@ -81,12 +81,12 @@ continues the aggregation).
 | Column | Meaning |
 |---|---|
 | **Function** | Symbol from the database (NoICE / .map / .sym / .lbl), otherwise `func_XXXX` |
-| **Address** | Function entry address (CALL target) in hex |
-| **Kind** | CALL / RST / IRQ-IM0 / IRQ-IM1 / IRQ-IM2 / NMI |
+| **Address** | Function entry address (CALL target) in hex, for example `0x1F30` |
+| **Kind** | CALL / RST / IRQ-IM0 / IRQ-IM1 / IRQ-IM2 / NMI (interrupts and NMI in blue) |
 | **Calls** | Number of paired on_enter events |
-| **Excl%** | Exclusive cycles as % of the total exclusive sum of all entries |
+| **Excl %** | Exclusive cycles as % of the Excl sum of all visible rows (after the filter and the kind switches) |
+| (no header) | A blue bar whose length follows the Excl % value (display only, it cannot be sorted by) |
 | **Excl** | Exclusive cycles (= without nested calls) |
-| **Incl%** | Inclusive cycles as % of the total inclusive |
 | **Incl** | Inclusive cycles (= including nested) |
 | **Avg** | Inclusive / Calls (= average inclusive time of one instance) |
 | **Min** | Shortest single call (inclusive) |
@@ -133,8 +133,8 @@ child:
 
 | Question | Sort by | Look for |
 |----------|---------|----------|
-| What is actually burning CPU? | `Excl%` desc | Hot spots - functions with large Excl are the bottleneck |
-| Where is time spent in the call tree? | `Incl%` desc | Functions with high Incl but low Excl are "dispatchers" - they call a lot, own work small |
+| What is actually burning CPU? | `Excl %` desc | Hot spots - functions with large Excl are the bottleneck |
+| Where is time spent in the call tree? | `Incl` desc | Functions with high Incl but low Excl are "dispatchers" - they call a lot, own work small |
 | Short call thousands of times vs one long? | `Calls` desc + `Avg` | High Calls + low Avg = micro-overhead |
 | Variability of raster routines? | filter on the routine | `Min ~ Max` = stable; `Max >> Min` = occasional slow path |
 
@@ -143,37 +143,76 @@ child:
 - `sum Excl` of all entries = **Total cycles** (= 100 % CPU time in
   recognized calls; the rest = code between calls and IRQs)
 - `sum Incl` > Total cycles - nested calls are counted in each parent +
-  separately as their own entry. That is why the `Incl%` column is a
-  different scale than `Excl%`.
+  separately as their own entry. That is why the Incl share (the
+  `Inclusive_pct` column of the CSV export) is a different scale than
+  `Excl %`.
 
 
 ## 5. UI controls
 
+### Window
+
+The **CPU Profiler** window has a default size of 1000 x 560 (smallest
+720 x 320). On top there is a tab bar **Functions**, **Per PC** and
+**Coverage** (the selected tab has a blue line under its name). Each
+tab has one toolbar, a table below it and a status line at the bottom
+with a status light (solid green circle = running, hollow ring =
+stopped) and the text **Running** or **Stopped**. Only the selected
+tab is drawn and talks to the emulator. Esc does not close the window.
+
+Addresses in the tables and status lines of all three tabs are written
+with the `0x` prefix (for example `0x1F30`). Export errors are shown in
+a small dialog with an **OK** button (Enter and Esc close it too).
+
+This section describes the Functions tab; for Per PC see section 10,
+for Coverage section 11.
+
 ### Toolbar
 
-- **Start / Stop** - measurement on/off (= equivalent to the INI active toggle)
-- **Reset** - clears the aggregator; status counters go back to 0
-- **Snapshot** - explicit table refresh (= outside the auto polling)
-- **Export CSV** - saves data to a file (section 7)
+From the left:
 
-### Filter / kind toolbar
+- **Start / Stop** - the main (blue) button, measurement on/off
+  (= equivalent to the INI active toggle). It also switches the
+  callstack on if needed.
+- **Filter** - a field with the placeholder "Filter by name or
+  address". It searches for a substring in the function name and in the
+  address, both as `1F30` and as `0x1F30`; letter case does not matter.
+  Inside the field there is the number of shown and of all rows (for
+  example `6 / 48`) and a cross that clears the filter.
+- **CALL**, **RST**, **IRQ**, **NMI** - toggle chips by entry kind; a
+  chip that is on = rows of that kind are visible. **IRQ** covers
+  interrupt accepts in IM 0, 1 and 2. Data of hidden kinds remains in
+  the aggregator, it just is not displayed.
+- **Help icon** - a short summary of the controls.
 
-- **Filter:** substring search over Function name or Address (hex).
-  Case-insensitive.
-- **Kind checkboxes:** CALL / RST / IRQ / NMI - hides categories from the
-  view (data remains in the aggregator, it just is not displayed).
+On the right:
+
+- **Export...** - saves the rows that are visible (after the filter and
+  the chips) in the current order to CSV (section 7). With no visible
+  rows the button is disabled.
+- **Reset** - clears the aggregator; the counters in the status line go
+  back to 0. When there is data, it asks first ("Reset Profiler?",
+  buttons **Cancel** and **Reset**).
 
 ### Sort
 
 Click a column header to sort. A second click reverses the direction.
-The sort spec persists in INI across sessions.
+The default is Excl % descending. Only the first sort key is used
+(Shift+click on more headers has no effect). The sort order and the
+column widths are kept in the window layout file under the table ID;
+the tables of all three tabs
+have new IDs, so widths and sort orders saved earlier do not carry over
+to them.
+
+A function without a symbol is named `func_XXXX` and shown in gray.
 
 ### Hover, left click, right click on a row
 
-- **Hover (~250 ms)** displays a tooltip with the function name, address,
-  kind, calls/cycles counts and min/max/avg
-- **Left click** opens / focuses **Disassembly #1** on the function
-  entry address
+- **Hover** displays a tooltip with the function name, address, kind,
+  calls/cycles counts and min/max/avg
+- **Left click** selects the row (highlight with a blue bar on the
+  left) and opens / focuses **Disassembly #1** on the function entry
+  address
 - **Right click** opens the context menu:
   - **Set Breakpoint** - inserts a BP at the entry address
   - **Add Bookmark** - adds a bookmark with the symbol name or `#XXXX`
@@ -181,11 +220,27 @@ The sort spec persists in INI across sessions.
   - **Show in Disassembly #2 / #3 / #4 / #5** - opens / focuses the
     secondary disasm slot at the entry address
 
+### Empty table
+
+When the table has nothing to show, a text appears instead:
+
+| Text | When | Button |
+|---|---|---|
+| "No data from the emulator yet." | Before the first answer from the emulator | - |
+| "The function profiler is stopped" | The profiler is stopped and has no data | **Start** |
+| "No calls recorded yet" | The profiler runs but has captured nothing yet | - |
+| "No rows match the filter." | The filter or the chips hid all rows | **Clear Filter** (clears the filter and turns all chips on) |
+
 ### Status bar
 
-The bottom row of the window:
+The bottom row of the window, on the left:
 
-- **Status** `RUNNING` / `STOPPED` - subsystem run state
+- **Status light** and **Running** / **Stopped** - subsystem run state
+- **Overflow N** (amber, only after an overflow)
+
+On the right the text "Total cycles N   Calls N   IRQ N   Unmatched N
+Buckets N"; all items are explained in one tooltip over this text:
+
 - **Total cycles** - total profiled time (T-states) since the last reset,
   = `sum Excl` of all buckets
 - **Calls** - total of on_enter events (= sum of the Calls column)
@@ -303,56 +358,60 @@ may be missing.
 
 ## 7. CSV export
 
-The **Export CSV** button in the toolbar opens a save dialog. The
-output is:
+The **Export...** button in the toolbar of the Functions tab opens a
+save dialog. The output is:
 
 - **Encoding:** plain UTF-8 without BOM (modern Excel detects UTF-8 on
   its own; the BOM would appear as garbage in tools without BOM awareness)
 - **Separator:** `,` (comma)
 - **Decimal:** `.` (= 12.34, not 12,34) - locale-safe formatting, so a
   Czech locale `cs_CZ` will not break the structure
-- **Line endings:** by platform (LF on Unix, CRLF on Windows; Excel /
-  LibreOffice handle both)
+- **Line endings:** LF on all platforms (Excel and LibreOffice read it)
 
 Columns in CSV:
 
 ```
-Name,Addr,Kind,Calls,Excl_cyc,Incl_cyc,Excl_pct,Incl_pct,Min,Max,Avg
+Function,Address,Kind,Calls,Exclusive_cycles,Inclusive_cycles,Exclusive_pct,Inclusive_pct,Avg,Min,Max
 ```
 
-The first row is a header. The Filter and kind checkboxes **do not
-affect** the CSV export - the complete aggregator is always exported.
+The first row is a header. The address is written as `1F30h` in the CSV
+(unlike the window, which shows `0x1F30`). The export writes only the
+rows visible in the table after the filter and the **CALL** / **RST** /
+**IRQ** / **NMI** chips, in the current table order; the percentages
+are computed from the sum of these rows. To export the complete
+aggregator, clear the filter and turn all chips on.
 
 Example usage for Python post-processing:
 
 ```python
 import pandas as pd
 df = pd.read_csv('profile.csv')
-hot = df.sort_values('Excl_cyc', ascending=False).head(10)
-print(hot[['Name', 'Calls', 'Excl_cyc', 'Avg']])
+hot = df.sort_values('Exclusive_cycles', ascending=False).head(10)
+print(hot[['Function', 'Calls', 'Exclusive_cycles', 'Avg']])
 ```
 
 
 ## 8. Persistence
 
 Profiler data is **volatile** - it is not carried over between emulator
-sessions. Explicit Export CSV is the only path for long-term storage.
+sessions. Explicit **Export...** is the only path for long-term storage.
 
 In the INI section `[PROFILER]` only the following are stored:
 
 - `active` - bool, auto-start the subsystem on the next emulator launch
 - `show_window` - bool, auto-open the window
 
-The table sort spec (= column ordering) is stored by ImGui itself in
-its own INI.
+The sort order and column widths of the tables are stored by ImGui
+itself in the window layout file (see section 5, Sort).
 
 
 ## 9. Tips
 
 - **Load symbols BEFORE Start** - otherwise you see `func_XXXX` names.
-  If you load symbols only after Start, names get filled in on the next
-  Snapshot (= the lookup happens on render, not on push).
-- **For hot-spot hunting** - sort by Excl% desc. The topmost entry is
+  If you load symbols only after Start, names get filled in, because
+  the table is rebuilt when the symbols change (= names are looked up
+  in the window, not while recording).
+- **For hot-spot hunting** - sort by Excl % descending. The topmost entry is
   the strongest optimization candidate.
 - **For raster timing** - the profiler is not the right tool
   (granularity is per-CALL, not per-scanline). Use Stack Monitor +
@@ -376,33 +435,54 @@ also sees code that is jumped to, interrupt handlers and loops in the
 main program - what the Functions tab adds to one whole function is
 split here into single instructions.
 
-Controls:
+Toolbar (from the left):
 
-- **Start** begins collecting and clears the previous data, **Stop**
-  stops collecting (the data stays), **Reset** clears the data.
-- **Range** - show only addresses within the range (hex, e.g. `8000` -
-  `8FFF`).
-- **Export CSV...** writes all executed addresses (not only the shown
-  ones), columns `pc,count,tstates,wait,tstates_pct`.
-- A left click on a row opens the address in Disassembly #1, a right
-  click offers a breakpoint and Disassembly #2-#5.
+- **Start** (the main blue button) begins collecting and clears the
+  previous data, **Stop** stops collecting (the data stays).
+- **From** and **To** - show only addresses within the range (hex,
+  fields with the `0x` prefix, e.g. `0x8000` to `0x8FFF`). When From is
+  greater than To, the range is swapped.
+- **Help icon** - a short summary.
+- On the right, **Export...** - the emulator writes all executed
+  addresses to CSV, sorted by address, regardless of the range and of
+  the rows shown; columns `pc,count,tstates,wait,tstates_pct`.
+- On the right, **Reset** clears the data; when there is data, it asks
+  first ("Reset Per-PC Profile?").
+
+A left click on a row selects it and opens the address in Disassembly
+#1, a right click offers a breakpoint and Disassembly #2-#5.
 
 Columns:
 
 | Column | Meaning |
 |---|---|
-| Addr | address of the instruction (logical PC) |
+| Address | address of the instruction (logical PC) |
 | Symbol | nearest loaded symbol at or below the address, `+N` = offset |
 | Count | how many times the instruction was executed |
-| T% | share of the T-states of all instructions |
+| T % | share of the T-states of all instructions |
 | T-states | T-states spent in the instruction, including wait states |
 | Avg T | average per execution |
-| WAIT | wait states inserted by the hardware (VRAM access, PSG write) |
+| Wait | wait states inserted by the hardware (VRAM access, PSG write); zero is gray |
 
-The table shows at most 1000 rows of the chosen sort column (default
-T-states descending, i.e. the most expensive instructions on top).
+The table shows at most 1000 rows, which the emulator picks by the
+chosen sort column (default T-states descending, i.e. the most
+expensive instructions on top). Sorting descending by T-states, Count,
+T % or Wait shows the 1000 highest values, sorting ascending by Address
+the 1000 lowest addresses of the range. Ascending order by the counts
+only reverses these 1000 rows - it does not show the lowest values of
+all addresses. The column header tooltips say so too.
 
-The status line splits the emulated time since Start into
+When the table has nothing to show, a text appears instead: without data
+"No data. Press Start and let the emulation run." with a **Start**
+button, while collecting without rows "Collecting - the table fills
+while the emulation runs.", and when no executed address lies between
+From and To, "No rows match the filter." with a **Full Range** button
+(range 0x0000 to 0xFFFF).
+
+The status line has a status light and **Running** / **Stopped** on the
+left, and Instructions, Time, WAIT and Addresses N of M (shown and all
+executed addresses) on the right. It splits the emulated time since
+Start into
 **instructions**, **HALT** (the CPU stands in a HALT instruction waiting
 for an interrupt) and **other** (mainly interrupt acknowledge). Time in
 HALT is spare time; a program that waits for the frame in a loop instead
@@ -426,8 +506,10 @@ for code coverage (`emu_profiler_pc_bitmap`).
 The **Coverage** tab collects code coverage: which instructions ran and
 which way the conditional instructions went (both branches, taken only,
 not taken only), at the `branch` level by address or at the `detail`
-level by code version with counters. It controls collecting (Start,
-Stop, Reset, Mark, Export...), filters the rows (partial branches, both
-branches, all conditional, new since mark) and opens a row in the
+level by code version with counters. A one-row toolbar controls
+collecting (Level, Capacity, Start, Stop, Mark, From and To, Export...,
+Reset with a question), the **State** list on the left selects the rows
+(partial branches, both branches, all conditional, new since mark, all)
+and shows their counts, and a click on a row opens it in the
 Disassembly windows, which show the same data as colored marks. Full
 description: [code-coverage.md](code-coverage.md).

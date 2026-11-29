@@ -49,8 +49,8 @@ extern "C"
      * drobných rozdílů v zobrazení:
      *  - TOPMENU: volání z hlavního menu emulátoru (label "Debugger";
      *    první položka je "MZ-800 Debugger" toggle se separátorem).
-     *  - DEBUGGER_WINDOW: volání z menubaru hlavního okna debuggeru
-     *    (label "DbgTool"; první položka + separator se vynechá,
+     *  - DEBUGGER_WINDOW: volání z nabídkové lišty okna Debugger
+     *    (label "Windows", dřív "DbgTool"; první položka se vynechá,
      *    protože okno už je zobrazené).
      */
     typedef enum {
@@ -128,6 +128,17 @@ void imgui_menu_mz800_dip_switch(void);
     /** @brief Aplikuje uloženou viditelnost okna do `g_gui` (po jeho vzniku). */
     void imgui_replay_window_apply_persisted(void);
 
+    /**
+     * @brief Globální klávesové zkratky emulátoru (F11, F12 a kombinace s Alt).
+     *
+     * Testuje klávesy tohoto snímku a vykoná zkratky (přepnutí oken, pauza,
+     * rychlost, snapshoty, mechaniky, záznam). Nevolá se přímo: hlavní okno,
+     * okno debuggeru a rám oken nástrojů ji volají přes
+     * ui_window_global_shortcuts_run() (nejvýš jednou za snímek), kam ji
+     * registruje hlavní okno (main_window.cpp).
+     *
+     * @pre UI vlákno, uvnitř snímku ImGui; volající ověřil fokus svého okna.
+     */
     void imgui_global_shortcuts(void);
 
 #ifdef __cplusplus

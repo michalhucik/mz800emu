@@ -46,6 +46,7 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include "libs/imgui/imgui.h"
 #include "action_toast.h"
@@ -238,9 +239,9 @@ extern "C" void action_toast_render(void)
 
     /* Top-right viewport, vertical stack. */
     ImGuiViewport *vp = ImGui::GetMainViewport();
-    const float toast_w = 320.0f;
-    const float toast_h_estimate = 70.0f;
-    const float margin = 10.0f;
+    const float toast_w = ui_px(183.0f);
+    const float toast_h_estimate = ui_px(40.0f);
+    const float margin = ui_px(6.0f);
     float y_offset = vp->WorkPos.y + margin;
 
     int idx = 0;

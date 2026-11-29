@@ -8,8 +8,8 @@ The following filters are available:
 
 - **IM mode discriminator** (per-IM enable/disable)
 - **IM 0 RST opcode filter**
-- **IM 2 vector address filter** (with Match Mode)
-- **IM 2 ISR address filter** (with Match Mode)
+- **IM 2 vector address filter** (with Match mode)
+- **IM 2 ISR address filter** (with Match mode)
 
 For **pre-dispatch** detection of a peripheral signal raise there is a
 separate type `IRQ_SIG` - see `irq-sig.md`.
@@ -42,10 +42,11 @@ the ISR handler.
 **Default for a new BP**: all 3 enabled (= fire-on-every-IRQ-dispatch).
 
 The UI **requires at least 1** IM mode enabled (= otherwise the BP
-would never fire; validation blocks the OK button).
+would never fire; validation blocks the OK button and the editor
+footer shows `Select at least one IM mode.`).
 
 ```
-IM modes: [x] IM 0   [x] IM 1   [x] IM 2     (?)
+IM modes   [x] IM 0   [x] IM 1   [x] IM 2     (?)
 ```
 
 After turning off an IM checkbox the corresponding sub-section is
@@ -77,10 +78,13 @@ opcodes never match.
 Mask `0` = match-all (= fires on every RST). Mask != 0 = fires only
 if the current RST opcode has the matching bit set.
 
+In the editor the filter is a row of eight toggle buttons labelled
+with the RST target address (`0x00` = RST 00 = opcode 0xC7, ...,
+`0x38` = RST 38 = opcode 0xFF). A button that is on = a set mask bit:
+
 ```
-IM 0 RST filter (none = match all):
-[ ] 0xC7 (RST 00)  [ ] 0xCF (RST 08)  [ ] 0xD7 (RST 10)  [ ] 0xDF (RST 18)
-[ ] 0xE7 (RST 20)  [ ] 0xEF (RST 28)  [ ] 0xF7 (RST 30)  [x] 0xFF (RST 38)
+IM 0 RST filter   0x00  0x08  0x10  0x18  0x20  0x28  0x30 [0x38]   (?)
+                  None selected = match all.
 ```
 
 In the example above the BP fires only on `RST 38h` in IM 0 dispatch
@@ -97,8 +101,8 @@ There is no per-vector or per-source sub-filter - if `im1_enabled =
 true`, **every** IM 1 dispatch fires the BP (subject to the rest of
 the BP rules - condition, hit_count, skip_count).
 
-The UI in this sub-section only shows an info text + tooltip "no
-extra filter available".
+The UI in this sub-section only shows the info text `IM 1 always
+dispatches RST 0x38 (no extra filter)` with a help marker.
 
 ## IM 2 sub-filter: vector + ISR
 
@@ -108,7 +112,7 @@ extra filter available".
 |-------|---------|
 | `im2_vector_enabled` | true = filter active |
 | `im2_vector_addr` | expected value of `(I << 8) \| vec` |
-| `im2_vector_match_mode` | SINGLE / RANGE / MASK (UI dropdown) |
+| `im2_vector_match_mode` | SINGLE / RANGE / MASK (the `Vector match mode` switch in the UI) |
 | `im2_vector_addr_end` | RANGE upper bound (inclusive) |
 | `im2_vector_mask` | MASK bitmask |
 
@@ -129,35 +133,40 @@ Match modes (per `match-modes.md`):
 | `RANGE`  | `im2_vector_addr <= vector_addr <= im2_vector_addr_end` |
 | `MASK`   | `(vector_addr & im2_vector_mask) == (im2_vector_addr & im2_vector_mask)` |
 
-UI layout in the Edit BP dialog (IRQ branch, IM 2 sub-section):
+UI layout in the breakpoint editor (the `Trigger` tab, IRQ type, the
+`IM 2 sub-filters` section):
 
 ```
-IM 2 sub-filters:
-[x] Filter by IM2 vector address      (?)
-    IM2 Vector:        0x [40CE]
-    Vector Match Mode: [SINGLE  v]
+IM 2 sub-filters
+                   [x] Filter by IM2 vector address      (?)
+IM2 vector         [0x40CE]
+Vector match mode  [Single] Range  Mask                  (?)
+Vector end         [0x40CE]   (disabled)                 (?)
 ```
 
-When the dropdown is switched to RANGE / MASK, a second input (End /
-Mask) is shown dynamically:
+The row below the `Vector match mode` switch is always visible: in
+Range mode it is `Vector end`, in Mask mode `Vector mask`; in Single
+mode `Vector end` is disabled. With `Filter by IM2 vector address` off
+all three rows are disabled.
 
 ```
-[x] Filter by IM2 vector address      (?)
-    IM2 Vector:        0x [FE00]
-    Vector Match Mode: [RANGE   v]
-    Vector End:        0x [FE3F]      (?)
+                   [x] Filter by IM2 vector address      (?)
+IM2 vector         [0xFE00]
+Vector match mode   Single [Range] Mask                  (?)
+Vector end         [0xFE3F]                              (?)
 ```
 
 ```
-[x] Filter by IM2 vector address      (?)
-    IM2 Vector:        0x [FE10]
-    Vector Match Mode: [MASK    v]
-    Vector Mask:       0x [FFE0]      (?)
+                   [x] Filter by IM2 vector address      (?)
+IM2 vector         [0xFE10]
+Vector match mode   Single  Range [Mask]                 (?)
+Vector mask        [0xFFE0]                              (?)
 ```
 
-OK button validation: RANGE = End must parse and `End >= Start`.
-MASK = Mask must parse (any value including
-0xFFFF = identical to SINGLE).
+OK button validation: RANGE = `End >= Start` (whole address including
+bit 0), otherwise the footer shows `Vector End must not be lower than
+IM2 Vector.` MASK = any value including 0xFFFF (= identical to
+SINGLE).
 
 Trigger if (SINGLE):
 1. CPU dispatches INT,
@@ -175,7 +184,7 @@ the `0xFE00 - 0xFE3F` slot range).
 |-------|---------|
 | `im2_isr_enabled` | true = filter active |
 | `im2_isr_addr` | expected ISR address = `cpu->pc` after dispatch |
-| `im2_isr_match_mode` | SINGLE / RANGE / MASK (UI dropdown) |
+| `im2_isr_match_mode` | SINGLE / RANGE / MASK (the `ISR match mode` switch in the UI) |
 | `im2_isr_addr_end` | RANGE upper bound (inclusive) |
 | `im2_isr_mask` | MASK bitmask |
 
@@ -190,19 +199,21 @@ Match modes (per `match-modes.md`):
 The ISR address is the value that the CPU loaded from the IM2 vector
 table into PC.
 
-UI layout (IM 2 sub-section, ISR line after the Vector lines):
+UI layout (the `IM 2 sub-filters` section, ISR rows after the Vector
+rows):
 
 ```
-[x] Filter by IM2 ISR address         (?)
-    IM2 ISR:        0x [0148]
-    ISR Match Mode: [SINGLE  v]
+                [x] Filter by IM2 ISR address         (?)
+IM2 ISR         [0x0148]
+ISR match mode  [Single] Range  Mask                  (?)
+ISR end         [0x0148]   (disabled)                 (?)
 ```
 
 ```
-[x] Filter by IM2 ISR address         (?)
-    IM2 ISR:        0x [0100]
-    ISR Match Mode: [RANGE   v]
-    ISR End:        0x [01FF]         (?)
+                [x] Filter by IM2 ISR address         (?)
+IM2 ISR         [0x0100]
+ISR match mode   Single [Range] Mask                  (?)
+ISR end         [0x01FF]                              (?)
 ```
 
 RANGE use case: break when the ISR jumps anywhere within a range of
@@ -287,34 +298,41 @@ Example `.bpt` JSON record:
 
 ## UI
 
-Edit panel for the `IRQ` type:
+The `Trigger` tab of the breakpoint editor for the `IRQ` type:
 
 ```
+Type               [IRQ           v]                     (?)
 IRQ - CPU acknowledged INT (post-dispatch)
-IM modes:  [x] IM 0   [x] IM 1   [x] IM 2     (?)
+IM modes           [x] IM 0   [x] IM 1   [x] IM 2        (?)
 
 [If IM 0 enabled:]
-IM 0 RST filter (none = match all):
-[ ] 0xC7 (RST 00)  [ ] 0xCF (RST 08)  [ ] 0xD7 (RST 10)  [ ] 0xDF (RST 18)
-[ ] 0xE7 (RST 20)  [ ] 0xEF (RST 28)  [ ] 0xF7 (RST 30)  [ ] 0xFF (RST 38)
+IM 0 RST filter    0x00  0x08  0x10  0x18  0x20  0x28  0x30  0x38   (?)
+                   None selected = match all.
 
 [If IM 1 enabled:]
-IM 1 always dispatches RST 38h (no extra filter)
+IM 1 always dispatches RST 0x38 (no extra filter)        (?)
 
 [If IM 2 enabled:]
-IM 2 sub-filters:
-[ ] Filter by IM2 vector address     (?)
-    IM2 Vector:  0x [____]
-[ ] Filter by IM2 ISR address        (?)
-    IM2 ISR:     0x [____]
+IM 2 sub-filters
+                   [ ] Filter by IM2 vector address      (?)
+IM2 vector         [0x0000]
+Vector match mode  [Single] Range  Mask                  (?)
+Vector end         [0x0000]                              (?)
+                   [ ] Filter by IM2 ISR address         (?)
+IM2 ISR            [0x0000]
+ISR match mode     [Single] Range  Mask                  (?)
+ISR end            [0x0000]                              (?)
 ```
 
-OK button validation:
-- at least 1 IM mode must be enabled
-- if IM 2 is enabled + any sub-filter is on, the hex addr must parse
+OK button validation (the reason is on the left in the editor footer):
+- at least 1 IM mode must be enabled (`Select at least one IM mode.`)
+- if IM 2 is enabled + a sub-filter is on in Range mode, the end must
+  not lie below the start (`Vector End must not be lower than IM2
+  Vector.`, `ISR End must not be lower than IM2 ISR.`)
 
-The hex inputs keep their value even in the disabled state (= toggle
-off / on does not lose the previously entered vector slot).
+The hex fields have the `0x` prefix inside the field and keep their
+value even in the disabled state (= toggle off / on does not lose the
+previously entered vector slot).
 
 ## Related documents
 

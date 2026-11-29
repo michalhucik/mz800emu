@@ -254,8 +254,16 @@ konfiguračního souboru emulátoru; změny platí od další nahrávky, kromě 
 základny, která se po změně a OK přepne hned).
 Čísla v konfiguračním souboru jsou **šestnáctková**, tak jak je emulátor zapisuje
 (`transition_ms = 0x1f4` znamená 500 ms); i hodnota bez předpony `0x` se čte
-šestnáctkově (`transition_ms = 500` by znamenalo 1280 ms). Hodnoty raději
-měňte v dialogu Settings.
+šestnáctkově (`transition_ms = 500` by znamenalo 1280 ms). Hodnotu, kterou
+emulátor nemůže použít (není šestnáctkové číslo, nebo je mimo meze), nahradí
+výchozí a ohlásí ji řádkem `WARNING: config file ...` na konzoli (ve Windows
+spusťte emulátor s `--console`). Hodnoty raději měňte v dialogu Settings.
+
+Dialog Settings má tři záložky: **General** (výstupní adresář, zvuk, retake
+a značky), **Transitions** (přechody) a **Time base** (předvolby, časová
+základna a režim podle reality). Všechny upravují totéž rozepsané nastavení;
+uloží ho až **OK** (nebo Enter), **Cancel**, Esc a křížek ho zahodí. Řádky
+záložky Time base mají zkrácené popisky, plné znění ukáže tooltip.
 
 | Nastavení | INI klíč | Význam |
 |-----------|----------|--------|
@@ -263,20 +271,20 @@ měňte v dialogu Settings.
 | Audio sample rate | `audio_rate` | 48 000 Hz (výchozí, v INI `0xbb80`) nebo 44 100 Hz (`0xac44`). |
 | Retake mode | `retake_mode` | `0x00` = Off, `0x01` = Discard frames (výchozí), `0x02` = Keep as cut. |
 | Default transition | `default_transition` | Výchozí přechod na hranicích segmentů: `cut`, `fade` (výchozí), `crossfade`, `card`. |
-| Transition length [ms] | `transition_ms` | Délka přechodu v ms (0 až 5000, výchozí 500 = `0x1f4`). |
+| Transition length (ms) | `transition_ms` | Délka přechodu v ms (0 až 5000, výchozí 500 = `0x1f4`). |
 | - | `keyframe_interval` | Interval klíčových snímků ve snímcích videa (1 až 3000, výchozí 250 = `0xfa`). Jen v INI souboru. |
 | Time base | `timebase` | `emulated` (výchozí, emulační čas) nebo `realtime` (podle reality). Přepíná i `Alt + U`. |
-| Emulation paused (real time) | `realtime_pause` | `skip` (výchozí), `freeze` (zamrzlý obraz a ticho), `freeze_capped` (zamrzlý obraz nejvýš po limit). |
-| Frozen pause limit [s] | `realtime_pause_cap_s` | 1 až 60 s, výchozí 3 (`0x03`); platí pro `freeze_capped`. |
-| Speed other than normal (real time) | `realtime_speed` | `as_seen` (výchozí, jak je vidět) nebo `emulated_when_fast` (přepnout na emulační čas). |
-| Sound when faster than normal (real time) | `realtime_turbo_audio` | `as_heard` (výchozí), `silence`, `attenuate` (-12 dB). Platí pro `as_seen`. |
-| Record debugger steps (real time) | `record_debugger_steps` | `0` = krokování v debuggeru vynechat (výchozí), `1` = nahrát jako zamrzlý obraz. |
+| Emulation paused | `realtime_pause` | `skip` (výchozí), `freeze` (zamrzlý obraz a ticho), `freeze_capped` (zamrzlý obraz nejvýš po limit). |
+| Frozen pause limit (s) | `realtime_pause_cap_s` | 1 až 60 s, výchozí 3 (`0x03`); platí pro `freeze_capped`. |
+| Other speed | `realtime_speed` | `as_seen` (výchozí, jak je vidět) nebo `emulated_when_fast` (přepnout na emulační čas). |
+| Sound when faster | `realtime_turbo_audio` | `as_heard` (výchozí), `silence`, `attenuate` (-12 dB). Platí pro `as_seen`. |
+| Record debugger steps | `record_debugger_steps` | `0` = krokování v debuggeru vynechat (výchozí), `1` = nahrát jako zamrzlý obraz. |
 | Save state marks for export | `state_marks` | `sidecar` (výchozí; značky stavu do `cuts.json`) nebo `none`. |
 | Automatic markers | `auto_markers` | `1` = zapnuto (výchozí), `0` = vypnuto. |
 
 ### Předvolby
 
-Tlačítka **Preset** v dialogu Settings nastaví několik hodnot najednou; každou
+Přepínač **Preset** v dialogu Settings (záložka Time base) nastaví několik hodnot najednou; každou
 z nich pak můžete změnit samostatně. Dialog ukazuje, které předvolbě aktuální
 nastavení odpovídá (nebo "custom" = vlastní).
 

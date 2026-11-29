@@ -1,55 +1,70 @@
 # Memory Browser - Hex view
 
 Core hex viewer + editor s 10 encodings, navigací, edit modes a per-byte
-metadaty (recently edited badge, PC/SP marker, symbol overlay, annotation
+metadaty (recently edited badge, řádek PC/SP, symbol overlay, annotation
 indikátor, bookmark marker).
+
+## Lišta menu
+
+Okno má menu **File** (Load BIN..., Save BIN...), **Edit** (Edit Mode,
+Clear Edited Marks, Fill at Cursor..., Undo, Redo, Freeze Byte, anotace,
+Insert Character...) a **View** (Encoding, Bytes per Row, ASCII Column,
+PC Row, SP Row, Origin Labels, Regions Panel, Layers Panel, Search).
+Úplný seznam je v [přehledu](README.md#lišta-menu).
+
+Na pravém konci lišty menu jsou plochá tlačítka:
+
+```
+File  Edit  View                 [^][v] Page N of M  [R Regions][L Layers]
+```
+
+- **předchozí / další stránka** (šipky nahoru / dolů; stránka je 16
+  řádků, stejně jako PgUp / PgDn) a text **Page N of M**
+- přepínače panelů **Regions** a **Layers** - zapnutý přepínač má
+  podbarvení a modrou linku u spodního okraje
+
+V úzkém okně se nejdřív schová text **Page N of M** (je pak druhým
+řádkem bubliny šipek stránek), potom popisky **Regions** a **Layers**
+(zůstanou ikony a jméno je prvním řádkem jejich bubliny).
+
+Volby zobrazení:
+
+- **View > Encoding >** - 10 encodings pro ASCII sloupec (viz níže)
+- **View > Bytes per Row >** - 8 / 16 / 32 (default 16)
+- **View > ASCII Column** - zapne / vypne ASCII sloupec vpravo od hex
+- **View > PC Row** / **SP Row** - zvýrazní řádky obsahující Z80 PC / SP
+- **View > Origin Labels** - zapne / vypne per-row physical origin label
+  (viz [layers-regions](layers-regions.md))
+
+PC Row, SP Row a Origin Labels mají smysl jen v regionu Logical Z80;
+v ostatních regionech jsou položky zakázané.
 
 ## Toolbar
 
-3-řádkový header okna:
-
-### Row 1 - File ops + Edit master + Region
+Jeden řádek pod lištou menu:
 
 ```
-[Load BIN] [Save BIN] | [Edit: OFF/ON] | Region: ▼
+[Region v] Go to [0x____][_____][->] [tužka] [lupa]
 ```
 
-- **Load BIN** - načte binární soubor a zapíše do regionu od cursor pos
-  (disabled při Edit OFF / RO regionu)
-- **Save BIN** - dialog From/Size/Whole region pro export bytů do .bin
-  (disabled pokud region je prázdný / disconnected)
-- **Edit: OFF/ON** - master toggle, červená BG když ON. Pro RO regiony
-  (ROM, FLASH) je force-disabled. F2 dělá to samé.
-- **Region ▼** - dropdown všech dostupných regionů (banking-aware,
-  per-arch). Viz [layers-regions](layers-regions.md) pro detail.
+- **Výběr regionu** - regiony ve skupinách se jmény (např. `Logical Z80`,
+  `User RAM`, `Prohibited shadow`, `Ramdisk PEZIK 0x68`). Vedle něj podle
+  regionu: u Memext rozbalovací seznam **RAM / FLASH** a seznam **Bank**,
+  u Ramdisk STD a PEZIK seznam **Bank**, u rozšiřujícího zařízení seznam
+  regionů zařízení. Detail viz [layers-regions](layers-regions.md).
+- **Go to** - dvě propojená pole pro jednu adresu: vlevo hex (předpona
+  `0x` je uvnitř pole), vpravo desítkově. Psaní kurzor neposouvá;
+  **Enter** v kterémkoli poli nebo tlačítko **Go** (ikona šipky) posune
+  kurzor na adresu. Hodnota zůstává vždy uvnitř regionu - adresu za jeho
+  koncem nejde zadat.
+- Přepínač **Edit** (ikona tužky) - zapnutý je zvýrazněný s čarou u
+  spodního okraje. V regionu jen pro čtení je zakázaný. F2 dělá totéž.
+- Přepínač **Search** (ikona lupy) - otevře panel hledání a dá fokus
+  klávesnice do pole vzoru (viz [search](search.md)). Ctrl+F dělá totéž.
+  Je to poslední prvek toolbaru; stránkování a přepínače panelů jsou
+  v liště menu (viz výše).
 
-### Row 2 - View options
-
-```
-Encoding ▼ | Bytes/row ▼ | ☑ ASCII | ☑ PC ☑ SP | Origin
-```
-
-- **Encoding ▼** - 10 encodings pro ASCII sloupec (viz níže)
-- **Bytes/row ▼** - 8 / 16 / 32 (default 16)
-- **ASCII** - toggle ASCII sloupce vpravo od hex
-- **PC** / **SP** - highlight řádků obsahujících Z80 PC / SP (jen
-  Logical Z80 region)
-- **Origin** - toggle per-row physical origin labelu (viz
-  [layers-regions](layers-regions.md))
-
-### Row 3 - Navigation + Search
-
-```
-HEX:____ DEC:____ [Goto] [Search] < > Page: N of: M  0xXXXX
-```
-
-- **HEX:** input - hex adresa pro goto (např. `C000` nebo `c000`,
-  prefix `0x` není nutný)
-- **DEC:** input - decimal adresa
-- **Goto** - skok na zadanou adresu (Ctrl+G fokusuje HEX input)
-- **Search** - toggle search panelu (viz [search](search.md))
-- **< >** - paging (page = 16 řádek × bytes_per_row), klávesy PgUp/PgDn
-- **Page: N of: M  0xXXXX** - status aktuální stránky + aktuální cursor addr
+Adresa kurzoru je ve stavovém řádku.
 
 ## Hex tabulka
 
@@ -66,10 +81,13 @@ Layout per řádek (default 16 B/row):
 - **HEX column** - byty rozdělené po 4 přes `|` separátor pro čitelnost.
   Per-byte custom BG color z Layers panelu (CDL X/R/W, Heatmap, atd.).
 - **ASCII column** - per byte UTF-8 glyph dle aktivního encoding.
-  Netisknutelné = `.`. Per-byte BG + "recently edited" žluté podtržení.
+  Netisknutelné = `.`.
 
-Render: ImGuiListClipper virtualizace - i pro 16 MB Ramdisk plynulý
-scroll. Per-row 32 B read přes backend (= chunk per draw call).
+Barvy: adresa a kurzor jsou jantarové, kurzor při editaci červený, ASCII
+sloupec šedý, řádek PC má modrý nádech, řádek SP zelený, nedávno
+editované bajty jantarové podtržení a štítky symbolů jsou jantarové.
+
+Render: virtualizace - i pro 16 MB Ramdisk plynulý scroll.
 
 ## Encodings (10)
 
@@ -85,6 +103,8 @@ scroll. Per-row 32 B read přes backend (= chunk per draw call).
 | 7 | Sharp MZ JP CG1 | dtto JP bank 1 |
 | 8 | Sharp MZ JP CG2 | dtto JP bank 2 (= katakana / hiragana glyphs) |
 | 9 | **KOI8-CS (Czech/Slovak)** | 8-bit kódování v Sharp MZ CP/M ekosystému, plné Czech diakritika |
+
+Encoding se volí v **View > Encoding >**.
 
 CG variants (5-8) renderují **skutečné MZ CG-ROM bitmapy** přes
 `mzglyphs.ttf` font v PUA range U+E100-E4FF - tj. vidíš co by se
@@ -103,31 +123,41 @@ V Edit mode + HEX sub-mode (default po F2):
 - Cursor pozice v hex sloupci, půl-byte nibble pozice
 - Klávesy **0-9** / **A-F** zapíší nibble (high → low → další byte)
 - Klávesy keypad **0-9** taky
-- Žluté podtržení (= "recently edited" badge) se objeví per editovaný byte
+- Jantarové podtržení (= "recently edited" badge) se objeví per editovaný byte
 - Žádné modifikátory (Ctrl/Alt/Super = skip, kolize s shortcuts)
 
-Write-through přes backend `write_bytes` - pro VRAM regiony se okamžitě
-projeví v video output. Per-byte undo push (max 10 levels per region).
+Zápis jde rovnou do paměti - pro VRAM regiony se okamžitě projeví ve
+video output. Per-byte undo push (max 10 levels per region).
 
 ## Editace ASCII
 
-Tab přepne na ASCII sub-mode (= label "Mode: ASCII (Tab to switch)" v
-bottom bar, červený caret pod glyfem).
+Tab přepne na ASCII sub-mode (= label "Mode: ASCII (Tab to switch)" ve
+stavovém řádku, červený caret pod glyfem).
 
 - Akceptuje **raw printable 7-bit ASCII 0x20..0x7E** přímo z klávesnice
   (= písmena, číslice, interpunkce, mezera)
 - Non-ASCII chars (Czech diakritika, Kanji, MZ CG glyfy) **silent skip**
-- Pro speciální znaky použij **Char Inserter** okno (viz
-  [search](search.md))
+- Pro speciální znaky použij okno **Char Inserter** (**Edit > Insert
+  Character...**, viz [search](search.md))
 
 ## Klik v hex / ASCII column
 
-- **LMB v HEX column** → cursor jump na klikled byte + edit_mode = HEX
+- **LMB v HEX column** → cursor jump na kliknutý byte + edit_mode = HEX
 - **LMB v ASCII column** → cursor jump + edit_mode = ASCII
-- **RMB v obou** → context menu (bookmark, freeze, annotation, fill,
-  undo/redo, insert character, show in Memory Map, PCG editor pro
-  PCG region, Who wrote this byte? - viz
-  [RAM Write Log](../ram-write-log.md))
+- **RMB v obou** → kontextové menu bajtu:
+
+| Položka | Poznámka |
+|---------|----------|
+| **Add Bookmark** | Jen v regionu Logical Z80, viz [layers-regions](layers-regions.md) |
+| **Show in Memory Map** | Jen v regionu Logical Z80, viz [layers-regions](layers-regions.md) |
+| **Freeze Byte (= 0xNN)** / **Unfreeze Byte** | Viz [edit-tools](edit-tools.md) |
+| **Insert Character...** | Zobrazí se jen se zapnutým Edit |
+| **Open in PCG Editor...** | Jen v regionu PCG na MZ-1500, viz [diff-pcg](diff-pcg.md) |
+| **Who wrote this byte?** | Jen v regionech, které RAM Write Log sleduje, viz [RAM Write Log](../ram-write-log.md) |
+| **Add Annotation...** / **Edit Annotation...** | Viz [edit-tools](edit-tools.md) |
+| **Delete Annotation** | Jen když bajt anotaci má |
+| **Fill at Cursor...** | Zakázaná, když do regionu nejde zapisovat; na rozdíl od menu Edit nepotřebuje zapnutý Edit |
+| **Undo (N levels)** / **Redo (N levels)** | Vpravo ukazují Ctrl+Z / Ctrl+Y; zakázané, když do regionu nejde zapisovat nebo není co vrátit / zopakovat |
 
 ## Klávesová navigace
 
@@ -138,44 +168,52 @@ bottom bar, červený caret pod glyfem).
 | **PgUp / PgDn** | scroll o 16 řádek + cursor přesun |
 | **Home / End** | start / konec regionu |
 | **Ctrl+Home/End** | dtto |
-| **Ctrl+G** | focus na HEX goto input |
 | **F2** | Edit toggle |
 | **Tab** | HEX ↔ ASCII sub-mode (v Edit) |
-| **Esc** | Edit OFF |
+| **Esc** | Jeden krok na stisk: zruší běžící hledání, jinak zavře panel hledání, jinak vypne Edit, jinak zavře okno |
 
-## PC / SP markers
+## Řádky PC / SP
 
 Jen pro **Logical Z80 region** (= 16-bit Z80 addr má smysl jen tam).
-Pokud zapnuto:
-- **'P' marker** v mark column na řádku Z80 PC
-- **'S' marker** na řádku Z80 SP
-- Highlight celého řádku tlumeně (= nepřepiš BG layers)
+Pokud zapnuto (**View > PC Row**, **View > SP Row**):
+- **'P' marker** v mark column na řádku Z80 PC, řádek má modrý nádech
+- **'S' marker** na řádku Z80 SP, řádek má zelený nádech
+- Nádech nepřepisuje BG layers
 
-Pro non-Logical regiony (RAM, ROM, VRAM, ...) jsou markers vždy OFF
-(= cursor.addr je offset v regionu, ne Z80 addr).
+Pro non-Logical regiony (RAM, ROM, VRAM, ...) se řádky nezvýrazňují
+a položky menu jsou zakázané (= cursor.addr je offset v regionu, ne Z80
+addr).
 
-## Cursor info v bottom bar
+## Stavový řádek
 
-```
-Cursor: 0x0000C005 = 0x6F 'o' (KOI8-CS)
-```
+Spodek okna. První řádek:
 
-- Adresa offset 8-digit (s zero-padding)
-- Byte hodnota hex
-- ASCII glyph dle aktivního encoding
-- Encoding label
+- vlevo velikost regionu (`65536 B`), `R/W` nebo `R/O`, `mapped` /
+  `not mapped`, `Z80 base 0x....`; u PEZIK navíc
+  `PEZIK port 0x68, bank N, byte order native`
+- kurzor: `Cursor 0x1234 = 0xC3 'C'` - adresa má tolik číslic jako
+  sloupec adres v hex view (4, 6 nebo 8), pak hodnota bajtu a jeho glyf
+  v aktivním encodingu; jméno encodingu je v bublině
+- se zapnutým Edit: `Mode: HEX (Tab to switch)` (nebo `Mode: ASCII ...`)
+- vpravo stav bankování: MZ-800 `[PROHIBITED]`, `[SCRW640]`, `[HICOLOR]`,
+  `[VBANK]`, když jsou aktivní, `MZ-700` / `MZ-800` (režim) a `DMD 0x..`;
+  MZ-700 `[PROHIBITED]` (viz [layers-regions](layers-regions.md))
 
-Pokud Edit ON, navíc:
-```
-... || Mode: HEX (Tab to switch)
-```
+Druhý řádek se objeví jen v případě potřeby:
+
+- poslední zpráva - fill, Undo/Redo, chyba zápisu, výsledek načtení nebo
+  uložení souboru (např. `Saved N bytes to file.bin`, `Loaded N bytes from
+  file.bin`). Zelená = úspěch, jantarová = varování, červená = chyba;
+  zpráva po 5 sekundách zmizí. Zprávy patří oknu, ve kterém akce proběhla.
+- anotace bajtu pod kurzorem s její barvou (viz [edit-tools](edit-tools.md))
+- varování KOI8-CS
 
 ## Recently edited badge
 
-Žluté podtržení pod HEX byte i ASCII glyph pro byty editované v aktuální
-session. Storage per instance, max 1024 entries FIFO. Auto-clear při
-region switch (= nová session). Manual clear přes tlačítko **Clear
-edited** v row 1.
+Jantarové podtržení pod HEX byte i ASCII glyph pro byty editované
+v aktuální session. Storage per instance, max 1024 entries FIFO.
+Auto-clear při region switch (= nová session). Ruční smazání přes
+**Edit > Clear Edited Marks** (zakázané, když žádné značky nejsou).
 
 **Auto-unmark po undo na original**: každý záznam drží `original_byte`
 (= hodnota PŘED prvním edit v session). Po undo (nebo manuálním editu
@@ -184,32 +222,27 @@ na původní hodnotu) se entry odebere a podtržení zmizí.
 ## Symbol overlay
 
 V ASCII column, jen Logical Z80 region + Layer Symbols ON. Pokud řádek
-obsahuje sym_db symbol, jeho name se prepende jako žlutý label s
+obsahuje sym_db symbol, jeho name se prepende jako jantarový label s
 truncation. Hover tooltip s full name + kind + komentář.
 
 ## Annotation indikátor
 
-V bottom bar pod cursor info, pokud byte pod kurzorem má annotation:
+Pokud byte pod kurzorem má anotaci, druhý řádek stavového řádku ukáže
+její text s její barvou (viz [edit-tools](edit-tools.md) pro detail
+anotací).
 
-```
-[■] Annotation: <text>
-```
-
-(viz [edit-tools](edit-tools.md) pro annotation detail)
-
-V V6.1 navíc **hover tooltip** nad annotated byte (HEX i ASCII sloupec)
-- ImGui tooltip s color swatch + addr + text. Implementace přes manuální
-`IsMouseHoveringRect` (hex cells jsou DrawList rendery, ne ImGui items
-pro IsItemHovered).
+Navíc **hover tooltip** nad anotovaným bajtem (HEX i ASCII sloupec)
+ukáže color swatch + addr + text.
 
 ## Bookmark marker
 
 `'*'` v mark column pokud byte má sym_db entry s `kind=BOOKMARK`. Klik
-LMB stejně jako jiný hex cell. RMB context menu Add/Remove bookmark.
+LMB stejně jako jiný hex cell. Položka kontextového menu **Add Bookmark**
+přidá záložku na kurzor.
 
 ## Související
 
-- [layers-regions](layers-regions.md) - Layers panel (CDL/Heatmap/Δ/Frozen/Symbols), Regions tree, Multi-instance
+- [layers-regions](layers-regions.md) - Layers panel (CDL/Heatmap/Snapshot/Symbols/zmrazené bajty), Regions panel, Multi-instance
 - [search](search.md) - Search engine + Pattern Builder + Char Inserter
-- [edit-tools](edit-tools.md) - Edit features (undo/redo, fill, annotations, freeze)
+- [edit-tools](edit-tools.md) - Edit features (undo/redo, fill, anotace, freeze, Load / Save BIN)
 - [diff-pcg](diff-pcg.md) - Memory Diff window + PCG glyph editor

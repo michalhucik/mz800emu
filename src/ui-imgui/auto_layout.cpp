@@ -9,6 +9,7 @@
  * Licence: GPLv3
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "libs/imgui/imgui.h"
 #include "libs/imgui/imgui_internal.h"
 
@@ -149,7 +150,7 @@ static bool al_overlaps_any ( const ImRect &cand,
  *     nenajde - okno přes emu screen, akceptovatelné když monitor
  *     je plný (vícero oken, fullscreen SDL na single monitor).
  *
- * Krok 30 px = ~128×69 bodů na 4K monitoru, ~70k overlap testů per
+ * Krok 17 logických px (30 px při měřítku 1,75) = ~128×69 bodů na 4K monitoru, ~70k overlap testů per
  * placement při ~8 existujících oknech. Auto-layout je volán jednou per
  * okno per session (memo skip), tj. amortized cost zanedbatelný.
  */
@@ -185,7 +186,7 @@ static ImVec2 al_find_free_slot ( float w, float h,
     AL_LOG ( "[auto_layout]   viewport rect: (%.0f,%.0f) - (%.0f,%.0f)\n",
              vp_rect.Min.x, vp_rect.Min.y, vp_rect.Max.x, vp_rect.Max.y );
 
-    const float step = 30.0f;
+    const float step = ui_px ( 17.0f );
 
     /* Score function: vážený součet horizontální a vertikální vzdálenosti
      * kandidátu od nejbližší hrany viewportu. Vertikální offset (= okno je
@@ -247,8 +248,8 @@ static ImVec2 al_find_free_slot ( float w, float h,
     /* Cascade fallback - middle uvnitř main viewportu (= okno přes emu
      * screen, akceptovatelné když monitor nemá volné místo kolem). */
     int n = (int) occupied.size ();
-    ImVec2 cascade ( vp->WorkPos.x + 80.0f + (float) n * 30.0f,
-                     vp->WorkPos.y + 80.0f + (float) n * 30.0f );
+    ImVec2 cascade ( vp->WorkPos.x + ui_px ( 46.0f ) + (float) n * ui_px ( 17.0f ),
+                     vp->WorkPos.y + ui_px ( 46.0f ) + (float) n * ui_px ( 17.0f ) );
     AL_LOG ( "[auto_layout]   => CASCADE FALLBACK at (%.0f,%.0f)\n",
              cascade.x, cascade.y );
     return cascade;

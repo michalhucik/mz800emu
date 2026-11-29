@@ -456,6 +456,16 @@ mz_add_test(profiler_pc
     LABELS   "emu;debugger"
 )
 
+# Focus hlavního disassembleru na začátku snímku (dbg_focus_sync.h): skok
+# z jiného okna do okna, které se v okamžiku skoku nekreslilo, nesmí
+# přepsat srovnání focusu se stavem CPU. Bez ImGui a bez emulátoru.
+mz_add_test(dbg_focus_sync
+    TYPE     STANDALONE
+    SOURCES  test_dbg_focus_sync.c
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/dbg_focus_sync.cpp
+    LABELS   "standalone;debugger"
+)
+
 # Pokrytí kódu, dekodér kroku Z80 (coverage_decode.h): délky a výsledky
 # podmínek proti skutečnému kroku jádra z80_step a proti z80_dasm.
 mz_add_test(coverage_decode

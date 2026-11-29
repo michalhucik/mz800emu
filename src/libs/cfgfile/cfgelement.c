@@ -798,6 +798,35 @@ void cfgelement_set_handlers ( st_CFGELEMENT *e, void *propagate_handler, void *
     };
     e->propagate_value_handler = propagate_handler;
     e->save_value_handler = save_handler;
+    e->handler_is_bool = 0;
+}
+
+
+/**
+ * @brief Obousměrná vazba prvku BOOL na proměnnou typu bool (viz deklarace v cfgelement.h)
+ * @param e Ukazatel na element typu CFGENTYPE_BOOL
+ * @param variable Ukazatel na proměnnou bool, nebo NULL
+ */
+void cfgelement_bind_bool ( st_CFGELEMENT *e, bool *variable ) {
+    assert ( e != NULL );
+    assert ( e->type == CFGENTYPE_BOOL );
+    cfgelement_set_handlers ( e, variable, variable );
+    e->handler_is_bool = ( variable != NULL ) ? 1 : 0;
+}
+
+
+/**
+ * @brief Přečte hodnotu proměnné svázané se save handlerem v šířce, v jaké je vázaná.
+ *
+ * @param e Element s nastaveným save_value_handler (KEYWORD, BOOL nebo UNSIGNED).
+ * @return `bool` jako 0 nebo 1 (cfgelement_bind_bool()), jinak bitová hodnota
+ *         `int` / `unsigned` (stejná šířka).
+ */
+static unsigned cfgelement_save_handler_value ( const st_CFGELEMENT *e ) {
+    if ( e->handler_is_bool ) {
+        return *(const bool *) e->save_value_handler ? 1u : 0u;
+    };
+    return *(const unsigned *) e->save_value_handler;
 }
 
 
@@ -869,8 +898,9 @@ void cfgelement_pin_save_value ( st_CFGELEMENT *e, unsigned ini_value ) {
     };
 
     /* KEYWORD a BOOL čte cfgelement_save() jako int, UNSIGNED jako unsigned -
-     * obojí má stejnou šířku, porovnává se bitová hodnota. */
-    unsigned runtime_value = *(unsigned *) e->save_value_handler;
+     * obojí má stejnou šířku, porovnává se bitová hodnota; proměnná bool
+     * (cfgelement_bind_bool()) jako 0 nebo 1. */
+    unsigned runtime_value = cfgelement_save_handler_value ( e );
 
     /* Proměnná dosud držela hodnotu z předchozího připnutí (uživatel ji
      * nezměnil) -> v INI má zůstat původní hodnota, ne ta z minulého běhu. */
@@ -897,7 +927,10 @@ void cfgelement_propagate ( st_CFGELEMENT *e ) {
 
     if ( NULL != e->propagate_value_handler ) {
         void **value_pointer = cfgelement_get_variable_pointer ( e, CFGELVAR_VALUE );
-        if ( ( e->type == CFGENTYPE_KEYWORD ) || ( e->type == CFGENTYPE_BOOL ) ) {
+        if ( e->handler_is_bool ) {
+            /* proměnná bool (cfgelement_bind_bool()): zapsat jen 1 bajt */
+            *(bool *) e->propagate_value_handler = ( *(int *) *value_pointer != 0 );
+        } else if ( ( e->type == CFGENTYPE_KEYWORD ) || ( e->type == CFGENTYPE_BOOL ) ) {
             memcpy ( e->propagate_value_handler, *value_pointer, sizeof ( int ) );
         } else if ( e->type == CFGENTYPE_UNSIGNED ) {
             memcpy ( e->propagate_value_handler, *value_pointer, sizeof ( unsigned ) );
@@ -955,7 +988,7 @@ void cfgelement_save ( st_CFGELEMENT *e ) {
          * běh; jakmile ji aplikace změnila, připnutí se ruší. */
         int use_pin = 0;
         if ( e->save_pin_active ) {
-            if ( *(unsigned *) e->save_value_handler == e->save_pin_runtime ) {
+            if ( cfgelement_save_handler_value ( e ) == e->save_pin_runtime ) {
                 use_pin = 1;
             } else {
                 e->save_pin_active = 0;
@@ -964,7 +997,7 @@ void cfgelement_save ( st_CFGELEMENT *e ) {
 
         if ( ( e->type == CFGENTYPE_KEYWORD ) || ( e->type == CFGENTYPE_BOOL ) ) {
             int *dst = *value_pointer;
-            int src = use_pin ? (int) e->save_pin_ini : *(int *) e->save_value_handler;
+            int src = use_pin ? (int) e->save_pin_ini : (int) cfgelement_save_handler_value ( e );
             *dst = src;
 
         } else if ( e->type == CFGENTYPE_UNSIGNED ) {

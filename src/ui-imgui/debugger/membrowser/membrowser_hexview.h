@@ -68,6 +68,7 @@ typedef struct st_MEMBROWSER_HEXVIEW_EXTRAS {
     int       region_kind;     /**< en_REGION_KIND. */
     int       sub_id;          /**< Disambiguator. */
     uint32_t  logical_base;    /**< Pro symbol lookup; 0xFFFFFFFF = mimo Z80. */
+    const char *region_name;   /**< Jméno regionu pro hlavičky modálů (Fill); NULL = žádné. Platí do konce snímku. */
 } st_MEMBROWSER_HEXVIEW_EXTRAS;
 
 /**
@@ -89,25 +90,68 @@ void membrowser_hexview_render ( st_MEMBROWSER_STATE *st,
                                  const st_MEMBROWSER_PCSP_INFO *pcsp );
 
 /**
- * @brief Vrátí aktuální edit error zprávu (toast).
+ * @brief Chyba editace hex pohledu v instanci ("Edit error: Write failed at 0x...").
  *
- * Při neúspěšném ASCII edit commit (znak nelze reprezentovat v aktivním
- * encoding) nebo write_bytes selhání nastaví hexview interní flag a
- * zprávu. Volající (membrowser_window.cpp bottom bar) ji zobrazí jako
- * varovný banner.
+ * Při selhání write_bytes nastaví hex pohled hlášku instance
+ * (membrowser_status, zdroj MB_STATUS_SRC_EDIT); stavový řádek okna ji
+ * ukáže. Platí MEMBROWSER_STATUS_MESSAGE_SECONDS; novější hláška instance
+ * (výplň, undo, soubor) ji nahradí.
  *
- * @return Pointer na statický řetězec (lifetime po dobu UI vlákna)
- *         nebo NULL pokud žádná aktivní chyba.
+ * @param instance_idx Index instance.
+ * @return Text chyby, nebo NULL (žádná, vypršela nebo ji nahradila jiná hláška).
+ * @pre Uvnitř kontextu ImGui (čas).
  */
-const char *membrowser_hexview_get_edit_error ( void );
+const char *membrowser_hexview_get_edit_error ( int instance_idx );
 
 /**
- * @brief Vynuluje edit error toast.
+ * @brief Smaže chybu editace instance (hlášky jiných zdrojů nechá).
  *
- * Volá se po zobrazení banneru, případně z UI tlačítka "dismiss" - pro
- * V0-leftovers stačí auto-dismiss při dalším úspěšném edit.
+ * Volá ho F2 a Esc (přepnutí Edit) a úspěšný zápis.
+ *
+ * @param instance_idx Index instance.
  */
-void membrowser_hexview_clear_edit_error ( void );
+void membrowser_hexview_clear_edit_error ( int instance_idx );
+
+/**
+ * @brief Zapíše bajty přes backend a zpětným čtením zjistí, které z nich paměť nepřijala.
+ *
+ * Zápis regionu Logical Z80 jde přes sběrnici (memory_write_byte_no_bp())
+ * a jádro vrací počet odeslaných bajtů, i když je na adrese ROM nebo nic
+ * a bajt se zahodí. Funkce proto po zápisu bajty přečte znovu. Bajt
+ * paměť nepřijala, když má po zápisu původní hodnotu a zapisovaná se od ní
+ * liší. Bajt, který po zápisu nemá ani původní, ani zapsanou hodnotu
+ * (např. VRAM přes zápisový a čtecí formát GDG), se počítá jako zapsaný:
+ * zápis paměť změnil.
+ *
+ * @param be                 Backend (write_bytes != NULL).
+ * @param offset             Offset v regionu.
+ * @param data               Zapisované bajty (len).
+ * @param before             Obsah před zápisem (len; volající ho přečetl).
+ * @param len                Počet bajtů, > 0.
+ * @param[out] readback      Obsah po zápisu (len): přečtený; při chybě zápisu a za koncem kratšího zápisu
+ *                           @p before; když zpětné čtení selže, @p data.
+ * @param[out] out_rejected  Počet bajtů, které paměť nepřijala; smí být NULL.
+ * @param[out] out_first_rejected Offset prvního takového bajtu (jinak @p offset); smí být NULL.
+ * @return Návratová hodnota write_bytes(): počet zapsaných bajtů, nebo záporná chyba (pak *out_rejected = 0).
+ * @pre UI vlákno (write_bytes čeká na emu vlákno). Buffery vlastní volající.
+ */
+int membrowser_hexview_write_verified ( const st_HEX_VIEW_BACKEND *be, uint64_t offset, const uint8_t *data,
+                                        const uint8_t *before, uint32_t len, uint8_t *readback,
+                                        uint32_t *out_rejected, uint64_t *out_first_rejected );
+
+/**
+ * @brief Nastaví chybu editace "bajt je v paměti jen pro čtení" pro adresu ve stavovém řádku instance.
+ *
+ * Jako chyba "Write failed at": hláška instance (zdroj editace), platí
+ * MEMBROWSER_STATUS_MESSAGE_SECONDS; adresa má tolik číslic jako adresy
+ * hex pohledu.
+ *
+ * @param instance_idx Index instance.
+ * @param addr         Offset bajtu v regionu.
+ * @param total        Velikost regionu (počet číslic adresy).
+ * @pre Uvnitř kontextu ImGui (čas hlášky).
+ */
+void membrowser_hexview_set_readonly_error ( int instance_idx, uint64_t addr, uint64_t total );
 
 /**
  * @brief V1 varianta renderu s PC/SP info A extras kontextem.
@@ -140,23 +184,29 @@ void membrowser_hexview_render_ex ( st_MEMBROWSER_STATE *st,
  * otevřeném Combo / aktivním InputText (Goto, Search).
  *
  * Nyní voláno z membrowser_view_render hned po Begin() (top-level mb okno).
- * Test IsWindowFocused(ChildWindows) zachytí i child windows hex view jako
- * focused. F2/Esc/Tab nejsou v InputText queue (function/control keys),
- * takže nemůžou kolizovat s aktivním InputText boxem.
+ * Test IsWindowFocused(ChildWindows | NoPopupHierarchy) zachytí i child
+ * windows hex view jako focused, ale ne nabídku, roletu komba ani modál
+ * otevřené z okna: ty mají klávesy samy (V174). F2/Esc/Tab nejsou
+ * v InputText queue (function/control keys), takže nemůžou kolizovat
+ * s aktivním InputText boxem.
  *
  * - F2:  toggle st->edit_enabled (ekvivalent kliku na Edit tlačítko).
- * - Esc: vypne st->edit_enabled pokud byl ON.
+ * - Esc: vypne st->edit_enabled pokud byl ON (jen když @p esc_pressed).
  * - Tab: v edit režimu přepne HEX <-> ASCII (jen pokud writable region).
  *
- * @param st        Per-window state.
- * @param writable  HW writable flag aktuálního regionu (pro odmítnutí F2
- *                  toggle u RO regionu - vizuálně by se ihned zase vypnul).
+ * @param st          Per-window state.
+ * @param writable    HW writable flag aktuálního regionu (pro odmítnutí F2
+ *                    toggle u RO regionu - vizuálně by se ihned zase vypnul).
+ * @param esc_pressed Esc patří oknu: výsledek ui_window_escape_pressed()
+ *                    zjištěný před kreslením prvků okna (false, když Esc
+ *                    zavřel nabídku nebo roletu, nebo ho vzalo textové pole).
  *
  * @pre Voláno z aktivního ImGui Begin/End scope hlavního mb okna.
  * @post Změny st->edit_enabled / st->edit_mode / st->edit_nibble dle stisků.
  */
 void membrowser_hexview_handle_global_shortcuts ( st_MEMBROWSER_STATE *st,
-                                                   bool writable );
+                                                   bool writable,
+                                                   bool esc_pressed );
 
 /**
  * @brief Zaregistruje ImGui ID toolbar InputText prvku, který má prioritu

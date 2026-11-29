@@ -41,6 +41,8 @@
 #include <string.h>
 #include <ctype.h>
 
+#include <glib/gstdio.h> /* g_fopen(): cesta v UTF-8 nezávisle na locale CRT */
+
 #include "sym_db.h"
 
 
@@ -68,7 +70,7 @@ static void rtrim ( char *s ) {
  */
 int sym_db_load_lbl ( const char *path ) {
     if ( !path ) return -1;
-    FILE *fp = fopen ( path, "r" );
+    FILE *fp = g_fopen ( path, "r" );
     if ( !fp ) return -1;
 
     char buf [ 1024 ];
@@ -154,7 +156,7 @@ int sym_db_load_lbl ( const char *path ) {
  */
 int sym_db_save_lbl ( const char *path ) {
     if ( !path ) return -1;
-    FILE *fp = fopen ( path, "w" );
+    FILE *fp = g_fopen ( path, "w" );
     if ( !fp ) return -1;
 
     fprintf ( fp, "# mz800new debugger label file\n" );

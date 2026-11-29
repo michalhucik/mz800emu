@@ -101,6 +101,15 @@ mz_add_test(cmt_state
     LABELS   "emu;peripherals;cmt"
 )
 
+# Výpis adresáře pro --cmt <adresář> (krok S28): přípony, pořadí podle jména
+# (čísla jako čísla) a podle času, podadresáře do hloubky, diakritika,
+# podadresář-odkaz se neprochází.
+mz_add_test(cmt_cli_dir
+    TYPE     EMU
+    SOURCES  test_cmt_cli_dir.c
+    LABELS   "emu;peripherals;cmt"
+)
+
 # Časová základna kazety podle krystalu: takty pulzů z WAV, z profilu
 # v T-stavech a z MZF, převod pozice ze snapshotu starší verze.
 mz_add_test(cmt_clock
@@ -230,6 +239,15 @@ mz_add_test(fdc-shared-image
     LABELS   "emu;peripherals"
 )
 
+# Vložení diskety bez zápisu cesty do INI (fdc_mount_dskfile_keep_cfg(),
+# MCP media_insert s bytes_b64): klíč cesty se nemění ani při novém otevření
+# téhož obrazu (read-only, režim úložiště) ani při neúspěchu.
+mz_add_test(fdc-keep-cfg
+    TYPE     EMU
+    SOURCES  test_fdc_keep_cfg.c
+    LABELS   "emu;peripherals"
+)
+
 # Zásahy GUI do Quick Disku (qdisk_request.h): stav QD se změní až
 # v device_request_poll(), při replay se zásah neprovede.
 mz_add_test(qdisk-request
@@ -254,6 +272,16 @@ mz_add_test(ramdisk-backup-path
     LABELS   "emu;peripherals"
 )
 
+# Soubory s diakritikou v cestě (S30): kořen baseui_tools (ROM, MemExt,
+# IDE8, disketa a QD v režimu Direct, Unicard) a přímá otevření souborů
+# (symboly, eventlog, Memory Heatmap, MemExt load, tiskárna) v locale
+# emulátoru i "C".
+mz_add_test(utf8-root-paths
+    TYPE     EMU
+    SOURCES  test_utf8_root_paths.c
+    LABELS   "emu;peripherals"
+)
+
 # Kořen SD karty Unicard a FLASH MemExt Luftner s relativní cestou vůči
 # cfg_dir, ne vůči aktuálnímu adresáři procesu.
 mz_add_test(cfg-dir-media-paths
@@ -275,6 +303,23 @@ mz_add_test(memext-request
 mz_add_test(ide8-unicard-request
     TYPE     EMU
     SOURCES  test_ide8_unicard_request.c
+    LABELS   "emu;peripherals"
+)
+
+# Dočasný obraz IDE8 (ide8_drive_open_temp_image(), S36): smaže se při
+# vysunutí, vložení jiného obrazu a odpojení disku; obraz uživatele nikdy.
+mz_add_test(ide8-temp-image
+    TYPE     EMU
+    SOURCES  test_ide8_temp_image.c
+    LABELS   "emu;peripherals"
+)
+
+# Vložení média z GUI (fdc_request_mount, qdisk_request_mount,
+# ide8_request_set_image, cmt_request_open) a uložené INI: cesta obrazu
+# v sekci zařízení a v [RECENT_MEDIA] (páska jen v historii).
+mz_add_test(media-request-ini
+    TYPE     EMU
+    SOURCES  test_media_request_ini.c
     LABELS   "emu;peripherals"
 )
 
@@ -365,4 +410,13 @@ mz_add_test(devbus_snapshot
     TYPE     EMU
     SOURCES  test_devbus_snapshot.c devbus_dummy.c
     LABELS   "emu;peripherals;snapshot"
+)
+
+# Z80 PIO: výklad posledního řídicího bajtu podle stavu automatu PŘED jeho
+# zpracováním (zrcadlo g_pioz80_port_a/b_last_ctrl_expect) a čistý dekodér
+# pioz80_ctrl_decode().
+mz_add_test(pioz80_ctrl_decode
+    TYPE     EMU
+    SOURCES  test_pioz80_ctrl_decode.c
+    LABELS   "emu;peripherals"
 )

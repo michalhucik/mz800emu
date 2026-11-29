@@ -124,58 +124,92 @@ Unknown suffixes are not loaded.
 
 ## `Symbols` UI panel
 
-Opened from menu Debugger -> Symbols. Default 820x420, min 760x300. A
-window-level horizontal scrollbar appears if the user shrinks below the
-minimum content.
+Opened from the menu Debugger -> Symbols or with Alt+Y. Default size
+860x500, minimum 520x260.
 
 ### Layout
 
-**Sticky header (2 rows, always at the top of the window):**
+From top to bottom the window has:
 
-1. `[+ Add]` toggle + Search:`[___]` + `[Clear]` + count `(visible/total symbols)`
-2. `Selected: N` + bulk: `[Delete]` | file ops: `[Load From...]` `[Save .lbl As...]` `[Clear All]`
+1. A **menu bar** with the `File` menu (see "File ops" and
+   "Persistence").
+2. A **toolbar.** On the left the `Add` button and the filter field,
+   on the right the text `N selected` and the `Delete` button.
+3. The **add form** - only after pressing `Add`.
+4. The **body:** the `Source` list on the left, the symbol table on
+   the right.
+5. A **status line** with the result of the last file action or with
+   a cell edit error (in red).
 
-**Add Label collapsible block** (below the sticky header, only when
-`[+ Add]` is active):
+The **add form** is a single row below the toolbar:
 
 ```
-Addr (hex):[____]  Name:[____________]
-Comment:[_______________________________]  [OK] [Cancel]
+Address [______]  Name [____________]  Comment [__________________]  [Cancel] [Add]
 ```
 
-On a validation error an inline error is shown below the block (red
-text).
+- `Address` is a hex address written as `4042`, `0x4042` or `#4042`.
+- Enter in any field, or the `Add` button, creates the symbol (with
+  the LBL source) and closes the form.
+- Esc, `Cancel` or pressing `Add` in the toolbar again closes the form
+  and discards what was typed.
+- An invalid address, an invalid name or a name that already exists is
+  reported in red below the row and the form stays open.
 
-### Table (7 columns)
+The **`Source` list** on the left has the rows `All`, `LBL`, `MAP`,
+`NOI` and `SYM`, each with the number of symbols from that source.
+Clicking a row limits the table to symbols from that source; `All`
+shows everything. The counts do not change with the text filter.
 
-| Column  | Edit | Meaning |
-|---------|------|---------|
-| Sel     | click checkbox | Bulk selection (per-row) |
-| Name    | double-click = inline rename | Identifier |
-| Addr    | double-click = inline relocate | `0x%04X` |
-| Bank    | (read-only) | `bank_id` decimal |
-| Source  | (read-only) | `LBL` / `MAP` / `NOI` / `SYM` |
-| Comment | double-click = inline edit | User comment, auto-promote LBL |
-| x       | click = delete (no confirm) | Per-row delete |
+The **filter** has a magnifier on the left and the placeholder
+`Filter by name, comment or address`, and the count `shown / total` on
+the right. It is a case-insensitive substring match against the
+**name**, the **comment** and the **address written in hex** (e.g.
+`40` finds `0x40FF`). While the filter is not empty the field shows a
+cross that clears it. The filter and the `Source` list apply together.
 
-**Tooltips** are shown directly on element hover.
+**Empty state.** With no symbols the body is replaced by the text
+`No symbols yet` and an `Add Symbol` button that opens the add form.
+A source in the `Source` list that has no symbols (for example `MAP`
+before a `.map` file is loaded) shows `No symbols from this source.`
+and a `Show All` button, which switches the list back to `All`.
+When no row passes the filter and the chosen source, the table is
+replaced by the text `No rows match the filter.` and a `Clear Filter`
+button, which clears the filter and switches the `Source` list back to
+`All`.
 
-**Filter** (case-insensitive substring) matches on **name** or
-**comment** or **addr-hex string** (e.g. `"40"` finds `0x40FF`).
+### Table (8 columns)
+
+| Column      | Edit | Meaning |
+|-------------|------|---------|
+| (selection) | click checkbox | Selects the row for bulk delete |
+| Own         | (read-only) | Badge showing who created the record |
+| Name        | double-click = rename in the cell | Identifier |
+| Address     | double-click = change the address in the cell | `0x4042` |
+| Bank        | (read-only) | `bank_id` decimal |
+| Source      | (read-only) | `LBL` / `MAP` / `NOI` / `SYM` |
+| Comment     | double-click = edit in the cell | User comment, auto-promote LBL |
+| (cross)     | click = delete (no confirm) | Deletes the row |
+
+A selected row is highlighted by its background and a bar at the left
+edge. Buttons and editable cells have tooltips.
 
 ### Tristate select-all checkbox
 
-The header of the Sel column is a **tristate** select-all checkbox:
+The header of the selection column holds a **tristate** select-all
+checkbox:
 
 | State | Visual | Click action |
 |-------|--------|--------------|
 | **none** (0 selected) | empty square | Select all visible |
-| **all** (all visible) | V-checkmark | Deselect all visible |
-| **some** (subset) | smaller filled square | Select all visible |
+| **all** (all visible) | checked square | Deselect all visible |
+| **some** (subset) | square with a dash | Select all visible |
+
+It works only on the visible rows; the selection of rows hidden by the
+filter or by the `Source` list does not change.
 
 ### Inline edit Name (rename)
 
-Double-click on a Name cell -> InputText edit. Rules:
+Double-clicking a Name cell opens the name for editing. Rules:
 
 - Validation: letters/digits/`_`/`.`/`'`, no leading digit, max 63.
 - Duplicate check: the new name must not collide with an existing one.
@@ -187,38 +221,49 @@ Double-click on a Name cell -> InputText edit. Rules:
 
 ### Inline edit Addr (relocate)
 
-Double-click on an Addr cell -> InputText edit (hex characters only).
-Rules:
+Double-clicking an Address cell opens the address for editing; the
+field is prefilled with the current address (`0x4042`) and accepts
+only hex digits and the prefix characters. Rules:
 
-- Parse hex ("4042" / "0x4042" / "#4042").
+- Parse hex (`4042` / `0x4042` / `#4042`).
 - Overwrite the symbol with the new addr (same name -> LBL promote).
 - Apply: Enter / click outside. Esc = cancel.
 
 ### Inline edit Comment
 
-Double-click on a Comment cell -> InputText. On Enter / click outside the
-comment is set and the symbol is **auto-promoted** to LBL source (= the
-next save_lbl will serialize it).
+Double-clicking a Comment cell opens the comment for editing. On
+Enter / click outside the comment is set and the symbol is
+**auto-promoted** to LBL source (= the next `.lbl` save will serialize
+it).
 
 ### Bulk Delete
 
-`[Delete]` in the sticky header bulk section -> confirm dialog `"Delete N
-selected symbols?"`.
-
-Bulk Delete succeeds only for **LBL** source symbols. Non-LBL symbols
-from imports remain.
+The `Delete` button in the toolbar and the Delete key delete the
+selected symbols, whatever their source. A single selected row is
+deleted immediately; with more rows selected the window asks first
+("Delete Selected?", text "Delete N selected symbols?", button
+`Delete`). The Delete key works only while no text field is being
+typed into.
 
 ### File ops
 
-| Button | Action |
-|--------|--------|
-| `Load From...` | File dialog for `.noi/.map/.sym/.lbl` (auto-detect by suffix) |
-| `Save .lbl As...` | File dialog with `.lbl` filter + confirm overwrite |
-| `Clear All` | Confirm dialog `"Wipe all N symbols (LBL + imported)?"` |
+File actions are in the `File` menu:
 
-A status line below the sticky header shows the result of the last
-operation (`Loaded N symbols from path` / `Saved N LBL symbols to path`
-/ error).
+| Item | Action |
+|------|--------|
+| `Load...` | File dialog for `.noi/.map/.sym/.lbl` (auto-detect by suffix); the symbols are added to the existing ones, without a confirmation |
+| `Save .lbl As...` | File dialog with `.lbl` filter + confirm overwrite |
+| `Clear All...` | Confirm dialog "Clear All Symbols?" with the text "Wipe all N symbols (LBL + imported)?" and the button `Clear All` |
+
+The other items of the `File` menu (`Auto Load on Start`, `Auto Save
+on Exit`, `Default File...`, `Load Default Now`, `Save Default Now`)
+are described in "Persistence".
+
+In the confirmation dialogs Enter confirms, Esc and `Cancel` cancel.
+
+The status line at the bottom shows the result of the last operation
+(`Loaded N symbols from path` / `Saved N LBL symbols to path` /
+error).
 
 ### Inline edit keyboard shortcuts
 
@@ -227,8 +272,10 @@ operation (`Loaded N symbols from path` / `Saved N LBL symbols to path`
 | Enter | Apply (= parse + save) |
 | Esc | Cancel (= no changes) |
 | Click outside | Apply |
+| Delete | Delete the selected rows (same as the `Delete` button) |
 
-If Name / Addr parsing fails, the edit stays active with red error text.
+If Name / Addr parsing fails, the edit stays active and the error is
+written in red to the status line.
 
 ## Persistence
 
@@ -243,20 +290,23 @@ file, symmetric to the breakpoints lifecycle.
 | `auto_load` | BOOL | 1 | At startup, try to load the default `.lbl` (silently tolerant to a missing file = first start) |
 | `auto_save` | BOOL | 1 | On exit, save LBL records into the default `.lbl` |
 
-### UI Persist... popup
+### Persistence in the File menu
 
-In the toolbar (next to Load/Save/Clear All) there is a **Persist...**
-button that opens a popup with:
+The `File` menu contains:
 
-- **Auto Load on start** toggle (modifies the `auto_load` cfg)
-- **Auto Save on exit** toggle (modifies the `auto_save` cfg)
-- Display of the current default file path
-- **Browse...** to override the default path
-- **Load now** / **Save now** for a manual trigger independent of the
-  auto-* flags
+- **Auto Load on Start** - a checkable item (modifies the `auto_load`
+  cfg)
+- **Auto Save on Exit** - a checkable item (modifies the `auto_save`
+  cfg)
+- **Default File...** - picks a different default file; the current
+  path, or `(unset)`, is shown below the item. Picking a file only
+  sets the path; the file is written on emulator exit or with `Save
+  Default Now`.
+- **Load Default Now** / **Save Default Now** for a manual trigger
+  independent of the auto-* flags
 
 The default behavior is fully automatic two-way persist. The user can
-disable it via the Persist... popup or directly by editing the INI.
+disable it in the `File` menu or directly by editing the INI.
 
 ### What is persisted
 
@@ -270,20 +320,20 @@ their original source files.
 
 ```
 1. Get sdcc compilation output: my_program.noi + my_program.map
-2. In the Symbols panel [Load From...] -> my_program.noi (= NOI source)
-3. [Load From...] -> my_program.map (= MAP overwrites NOI per priority)
+2. In the Symbols panel File -> Load... -> my_program.noi (= NOI source)
+3. File -> Load... -> my_program.map (= MAP overwrites NOI per priority)
 4. The disassembler now shows MAP-priority symbols.
 5. The user double-clicks Comment on "main_loop" -> enters "tick handler,
    called every 50Hz" -> auto-promote to LBL.
-6. [Save .lbl As...] -> my_program.lbl (= user comments only, no MAP/NOI).
+6. File -> Save .lbl As... -> my_program.lbl (= user comments only, no MAP/NOI).
 ```
 
 ### Custom labels for ROM routines
 
 ```
-1. [+ Add] toggle.
-2. Addr: 0xD8A2, Name: wboot, Comment: BIOS warm boot
-3. [OK] -> LBL record.
+1. The Add button in the toolbar.
+2. Address: 0xD8A2, Name: wboot, Comment: BIOS warm boot
+3. Add (or Enter) -> LBL record.
 4. The disassembler shows "CALL wboot" instead of "CALL 0xD8A2".
 5. On emu restart - the default `.lbl` is auto-loaded and labels are
    restored.
@@ -305,6 +355,6 @@ their original source files.
 - **No sub-symbol structures** - only a flat name -> addr mapping.
 - **Renaming a non-LBL source cannot delete the original** (= the
   import-driven symbol remains).
-- **No diff/merge between loaded files** - a second `[Load From...]`
-  simply overwrites by priority. For a merge workflow an explicit
-  `[Clear All]` is required first.
+- **No diff/merge between loaded files** - a second `File` ->
+  `Load...` simply overwrites by priority. For a merge workflow an
+  explicit `Clear All...` is required first.

@@ -140,7 +140,7 @@ const st_MB_ANNOTATION *membrowser_annotations_at ( int idx );
  * Pokud soubor neexistuje / je prázdný, je no-op. Při syntax chybě
  * záznam ignoruje, validní zbytek dorobí.
  *
- * @param filename  Absolutní cesta k souboru.
+ * @param filename  Absolutní cesta k souboru (UTF-8, otevře se g_fopen()).
  * @return Počet načtených annotací (>=0).
  */
 int membrowser_annotations_load_from_file ( const char *filename );
@@ -151,7 +151,7 @@ int membrowser_annotations_load_from_file ( const char *filename );
  *
  * Volat při shutdown nebo na vyžádání (uživatelské Save tlačítko).
  *
- * @param filename  Absolutní cesta.
+ * @param filename  Absolutní cesta (UTF-8, otevře se g_fopen()).
  * @return 0 OK, -1 chyba zápisu.
  */
 int membrowser_annotations_save_to_file ( const char *filename );

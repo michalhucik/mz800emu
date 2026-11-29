@@ -45,6 +45,7 @@
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
 #include "membrowser_state.h"
+#include "i18n.h"
 
 #include <cstring>
 #include <cstdlib>
@@ -109,7 +110,12 @@ static unsigned s_persist_show_origin_labels[MB_PERSIST_SLOTS]  = { 0, 0, 0, 0, 
  * Držíme char* per slot - inicializace na default v register_persistence
  * (strdup ""), update přes save_to_persisted (free + strdup z aktuálního
  * stringu). */
-static unsigned s_persist_search_type[MB_PERSIST_SLOTS]         = { 0, 0, 0, 0, 0, 0 };
+/* Výchozí typ hledání je Bytes (HEX + text a tlačítko vložení znaku), stejně
+ * jako ve stavu instance (membrowser_state_default()); dřív INI bez klíče
+ * dalo typ 0 (Byte sequence) a tlačítko vložení znaku nebylo vidět. */
+static unsigned s_persist_search_type[MB_PERSIST_SLOTS]         = { MEMBROWSER_SEARCH_BYTES, MEMBROWSER_SEARCH_BYTES,
+                                                                    MEMBROWSER_SEARCH_BYTES, MEMBROWSER_SEARCH_BYTES,
+                                                                    MEMBROWSER_SEARCH_BYTES, MEMBROWSER_SEARCH_BYTES };
 static unsigned s_persist_search_scope[MB_PERSIST_SLOTS]        = { 0, 0, 0, 0, 0, 0 };
 static unsigned s_persist_search_case_sensitive[MB_PERSIST_SLOTS] = { 1, 1, 1, 1, 1, 1 };
 static char    *s_persist_search_last_pattern[MB_PERSIST_SLOTS] = { NULL, NULL, NULL, NULL, NULL, NULL };
@@ -154,6 +160,7 @@ extern "C" st_MEMBROWSER_STATE membrowser_state_default ( int instance_idx )
     st.edit_input[0] = '\0';
 
     st.search_panel_open = false;
+    st.search_focus_pending = false;
     /* V4.1+: nový default je MEMBROWSER_SEARCH_BYTES - Pattern Builder
      * s dual HEX+ASCII fields. Legacy BYTE_SEQ + ASCII zachované v enum
      * pro persisted state z dřívějška, ale nový default je BYTES. */
@@ -185,7 +192,8 @@ extern "C" st_MEMBROWSER_STATE membrowser_state_default ( int instance_idx )
         st.search_history_types[i] = MEMBROWSER_SEARCH_BYTE_SEQ;
     }
 
-    st.goto_input[0] = '\0';
+    st.goto_addr = 0;
+    st.search_result_sel = -1;
 
     /* V1 Layers - default OFF. */
     st.layers_panel_open = false;
@@ -212,6 +220,12 @@ extern "C" st_MEMBROWSER_STATE membrowser_state_default ( int instance_idx )
      * create state si zapamatuje aktuální region key bez clear. */
     st.last_region_kind = -1;
     st.last_region_sub_id = -1;
+
+    /* Automatický posun hex pohledu na kurzor: první snímek reaguje vždy. */
+    st.last_cursor_row = -1;
+
+    /* Šířka řádku hex pohledu: změří ji první kreslení. */
+    st.hex_content_w = 0.0f;
 
     return st;
 }
@@ -339,7 +353,7 @@ extern "C" void membrowser_state_register_persistence ( void *cmod_void,
     /* V4 Search engine persist: type/scope/case + last pattern. */
     elm = cfgmodule_register_new_element ( cmod, ( char * ) "search_type",
                                            CFGENTYPE_UNSIGNED,
-                                           ( int ) MEMBROWSER_SEARCH_BYTE_SEQ,
+                                           ( int ) MEMBROWSER_SEARCH_BYTES,
                                            0, ( int ) ( MEMBROWSER_SEARCH__COUNT - 1 ) );
     cfgelement_set_handlers ( elm, ( void * ) &s_persist_search_type[s],
                                     ( void * ) &s_persist_search_type[s] );
@@ -398,20 +412,23 @@ extern "C" void membrowser_state_apply_persisted ( st_MEMBROWSER_STATE *st )
     st->layer_frozen = ( s_persist_layer_frozen[s] != 0 );
     st->layer_symbols = ( s_persist_layer_symbols[s] != 0 );
 
-    /* Layers panel width - akceptuj 0 (= auto) nebo 200..600. */
+    /* Layers panel width - akceptuj 0 (= auto) nebo 1..2000 skutečných px. Pracovní rozsah
+     * (114..343 logických px) závisí na měřítku UI, které tu ještě není známé; ořez na něj
+     * dělá vykreslení (render_main_layout v membrowser_window.cpp). */
     if ( s_persist_layers_panel_width[s] == 0
-            || ( s_persist_layers_panel_width[s] >= 200u
-                  && s_persist_layers_panel_width[s] <= 600u ) ) {
+            || ( s_persist_layers_panel_width[s] >= 1u
+                  && s_persist_layers_panel_width[s] <= 2000u ) ) {
         st->layers_panel_width = ( int ) s_persist_layers_panel_width[s];
     } else {
         st->layers_panel_width = 0;
     }
 
-    /* V2 Regions sidebar - bool open + width clamp (0 nebo 180..420). */
+    /* V2 Regions sidebar - bool open + width (0 nebo 1..2000 skutečných px; pracovní rozsah
+     * 103..240 logických px ořezává vykreslení podle měřítka UI). */
     st->regions_panel_open = ( s_persist_regions_panel_open[s] != 0 );
     if ( s_persist_regions_panel_width[s] == 0
-            || ( s_persist_regions_panel_width[s] >= 180u
-                  && s_persist_regions_panel_width[s] <= 420u ) ) {
+            || ( s_persist_regions_panel_width[s] >= 1u
+                  && s_persist_regions_panel_width[s] <= 2000u ) ) {
         st->regions_panel_width = ( int ) s_persist_regions_panel_width[s];
     } else {
         st->regions_panel_width = 0;
@@ -510,6 +527,19 @@ extern "C" void membrowser_state_save_to_persisted ( const st_MEMBROWSER_STATE *
             s_persist_search_last_pattern[s] = new_dup;
         }
     }
+}
+
+
+extern "C" void membrowser_state_select_region ( st_MEMBROWSER_STATE *st, int region_id, int kind, int sub_id )
+{
+    if ( !st ) return;
+    st->current_region_id = region_id;
+    st->current_key.kind = kind;
+    st->current_key.sub_id = sub_id;
+    st->cursor_addr = 0;
+    st->scroll_top_addr = 0;
+    st->edit_nibble = 0;
+    membrowser_state_save_to_persisted ( st );
 }
 
 
@@ -707,31 +737,31 @@ extern "C" void membrowser_group_to_region (
 extern "C" const char *membrowser_group_label_en (
     en_MEMBROWSER_REGION_GROUP group )
 {
-    /* Anglické zdrojové stringy - caller obalí _L() pro stabilní ImGui ID.
-     * Bez ###StableID suffixu: ID v dropdown řeší ImGui::Selectable pres
-     * iteraci PushID/PopID v render loop. */
+    /* Anglické zdrojové stringy v katalogu překladů (N_), volající je
+     * překládá _(). Bez ###StableID suffixu: ID v kombu řeší volající
+     * přes PushID/PopID v render loop. Pravopis jako strom regionů (V178). */
     switch ( group ) {
-        case MB_RG_LOGICAL:             return "Logical Z80";
-        case MB_RG_RAM:                 return "User RAM";
-        case MB_RG_ROM_LOWER:           return "ROM lower";
-        case MB_RG_ROM_UPPER:           return "ROM upper";
-        case MB_RG_CGROM:               return "CG-ROM";
-        case MB_RG_CGRAM_700:           return "CG-RAM 700";
-        case MB_RG_VRAM_PLANE_I:        return "VRAM Plane I";
-        case MB_RG_VRAM_PLANE_II:       return "VRAM Plane II";
-        case MB_RG_VRAM_PLANE_III:      return "VRAM Plane III";
-        case MB_RG_VRAM_PLANE_IV:       return "VRAM Plane IV";
-        case MB_RG_VRAM_700_CHAR:       return "VRAM 700 char";
-        case MB_RG_VRAM_700_ATTR:       return "VRAM 700 attr";
-        case MB_RG_PCG_1:               return "PCG bank 1";
-        case MB_RG_PCG_2:               return "PCG bank 2";
-        case MB_RG_PCG_3:               return "PCG bank 3";
-        case MB_RG_MEMEXT:              return "Memext";
-        case MB_RG_RAMDISK_STD:         return "Ramdisk STD";
-        case MB_RG_RAMDISK_PEZIK_68:    return "Ramdisk PEZIK 68";
-        case MB_RG_RAMDISK_PEZIK_E8:    return "Ramdisk PEZIK E8";
-        case MB_RG_PROHIBITED_SHADOW:   return "PROHIBITED shadow";
-        case MB_RG_DEVICE:              return "Expansion device";
+        case MB_RG_LOGICAL:             return N_( "Logical Z80" );
+        case MB_RG_RAM:                 return N_( "User RAM" );
+        case MB_RG_ROM_LOWER:           return N_( "ROM lower" );
+        case MB_RG_ROM_UPPER:           return N_( "ROM upper" );
+        case MB_RG_CGROM:               return N_( "CG-ROM" );
+        case MB_RG_CGRAM_700:           return N_( "CG-RAM 700" );
+        case MB_RG_VRAM_PLANE_I:        return N_( "VRAM Plane I" );
+        case MB_RG_VRAM_PLANE_II:       return N_( "VRAM Plane II" );
+        case MB_RG_VRAM_PLANE_III:      return N_( "VRAM Plane III" );
+        case MB_RG_VRAM_PLANE_IV:       return N_( "VRAM Plane IV" );
+        case MB_RG_VRAM_700_CHAR:       return N_( "VRAM 700 char" );
+        case MB_RG_VRAM_700_ATTR:       return N_( "VRAM 700 attr" );
+        case MB_RG_PCG_1:               return N_( "PCG bank 1" );
+        case MB_RG_PCG_2:               return N_( "PCG bank 2" );
+        case MB_RG_PCG_3:               return N_( "PCG bank 3" );
+        case MB_RG_MEMEXT:              return N_( "Memext" );
+        case MB_RG_RAMDISK_STD:         return N_( "Ramdisk STD" );
+        case MB_RG_RAMDISK_PEZIK_68:    return N_( "Ramdisk PEZIK 0x68" );
+        case MB_RG_RAMDISK_PEZIK_E8:    return N_( "Ramdisk PEZIK 0xE8" );
+        case MB_RG_PROHIBITED_SHADOW:   return N_( "Prohibited shadow" );
+        case MB_RG_DEVICE:              return N_( "Expansion device" );
         default:                        return "?";
     }
 }

@@ -590,7 +590,7 @@ class _PipeTransport(_Transport):
                 f"mz800emu binary not found at {self.exe_path} "
                 f"(set MZ800EMU_EXE env var to override)"
             )
-        args = [str(exe), "--mcp-pipe", "--headless", "--no-first-run-windows"]
+        args = [str(exe), "--mcp-pipe", "--headless", "--no-version-check"]
         if EMU_WORK_DIR:
             args.append(f"--work-dir={EMU_WORK_DIR}")
         if EMU_CFG_DIR:
@@ -5839,16 +5839,32 @@ async def emu_media_insert(
 
     Provide exactly one of ``path`` or ``bytes_b64``. The slot must be
     available in the current architecture build (e.g. FDC is only
-    compiled on MZ-800).
+    compiled on MZ-800). Slot 'cmt' takes only ``path``: the tape format
+    is recognized by the file name extension, so ``bytes_b64`` is
+    refused with an error (use ``emu_media_load_mzf`` or
+    ``emu_media_run_mzf`` with ``bytes_b64`` for an MZF program).
+
+    With ``path``, like a choice in the GUI, the image path of 'fdc*',
+    'qd' and 'ide8' goes to the configuration and is written to the INI
+    file when the emulator exits (not with ``--no-save-ini``); the next
+    start inserts the image again (a connected Unicard switches the
+    Quick Disk to its boot loader at every start instead, on purpose;
+    switching the drive back to MZ-1F11 then inserts the saved image).
+    The tape is not stored. With
+    ``bytes_b64`` the image is decoded to a temporary file and the
+    configuration does not change: the INI file keeps the image it had
+    before, and the next start inserts that one.
 
     Args:
         slot: One of 'cmt' | 'fdc0_fd0'..'fdc0_fd3' |
             'fdc1_fd0'..'fdc1_fd3' | 'qd' | 'ide8'.
         path: Filesystem path.
-        bytes_b64: Inline base64-encoded image (decoded to tmp file).
+        bytes_b64: Inline base64-encoded image (decoded to tmp file;
+            not stored in the configuration; not for 'cmt').
         ro: Read-only mount (informational, honored where supported;
             for 'qd' it sets write protection like the menu toggle,
-            saved to the configuration).
+            saved to the configuration with ``path``, only for the
+            inserted image with ``bytes_b64``).
         expected_state_rev: perform the command only if the state
             revision still equals this value (``state_rev`` from
             ``emu_get_state`` / ``emu_state_observe``, only while paused);
@@ -5937,6 +5953,13 @@ async def emu_media_state() -> str:
     fdc0_fd0..3, FDC1 drives fdc1_fd0..3, QD, IDE8). Slots that are not
     compiled into the current architecture build still appear in the
     response but with ``inserted=false`` and ``path=""``.
+
+    ``path`` per slot: 'cmt' only the file name without the directory (the
+    file the tape was opened from or last saved to; "" for a tape without
+    a file), FDC drives and 'qd' the image path as it was given ("" when
+    empty; 'qd' with the Unicard boot loader reports the loader image),
+    'ide8' the opened image as it was given, without an image the INI
+    value ``hdd0_filepath`` with ``inserted=false``.
 
     Returns:
         JSON ``{"count": int, "slots": [{"slot": str, "inserted": bool,
@@ -7661,10 +7684,19 @@ async def emu_stack_regions_add(name: str, base: int, limit: int) -> str:
         base: Top of the region (highest address).
         limit: Bottom of the region (must satisfy ``base > limit``).
 
+    The backend rejects an invalid name (other characters than
+    letters, digits and ``_``), a name another region already has,
+    ``base <= limit`` and a ninth region (at most 8). It does NOT
+    check whether the range overlaps another region: overlapping
+    regions can be added, the SP and the push/pop counters are then
+    credited to the first of them, and ``emu_stack_regions_edit``
+    accepts for either of them only a range that no longer overlaps
+    (a rename alone is refused).
+
     Returns:
         JSON ``{"index": int, "added": bool}``. ``index`` is the new
-        slot 0..MAX-1 on success or ``-1`` on overlap / duplicate /
-        invalid range.
+        slot 0..MAX-1 on success or ``-1`` on an invalid or duplicate
+        name, an invalid range or a full list.
     """
     if not name:
         return json.dumps({"error": "name must be non-empty"})

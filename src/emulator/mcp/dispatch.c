@@ -10031,7 +10031,8 @@ static const char *_media_slot_str(en_DBGAPI_MEDIA_SLOT s) {
  *
  * Pro buffer variantu MCP load - media subsystém nemá in-memory load API,
  * proto base64 dekódujeme do tmp souboru a předáme cestu dbgapi
- * handleru. Caller volat `g_unlink + g_free` po use.
+ * handleru. Caller volat `g_unlink + g_free` po use (u `media_insert`
+ * jen tehdy, když soubor nepřevzal slot - out_temp_taken).
  *
  * @param b64 Base64-encoded data.
  * @param[out] out_path Heap-alokovaná cesta (g_strdup); NULL při chybě.
@@ -10341,13 +10342,26 @@ static en_MCP_DISPATCH_RESULT _handle_media_load_binary(const st_JSONL_MESSAGE *
  * Volá `DBGAPI_CMD_MEDIA_INSERT`. Slot whitelist validace probíhá zde
  * v dispatch vrstvě před vložením do dbgapi fronty.
  *
+ * Nastavení (INI): vložení s `path` zapíše cestu obrazu (disketa, Quick
+ * Disk i s ochranou podle `ro`, IDE8) jako výběr v GUI, soubor nastavení
+ * se uloží při ukončení. S `bytes_b64` se obsah dekóduje do dočasného
+ * souboru `mcp-media-XXXXXX` (_b64_to_tempfile()), param.keep_cfg = 1
+ * a nastavení mechaniky zůstane, jaké bylo (příští start vloží obraz
+ * z INI); `ro` u Quick Disku platí jen pro vložený obraz. Dočasný soubor
+ * dispatch po příkazu smaže, kromě IDE8: ten ho drží otevřený, převezme
+ * (param.filepath_is_temp -> out_temp_taken) a smaže sám při vysunutí,
+ * vložení jiného obrazu a ukončení.
+ *
  * WARNING (klient): pokud je ve slotu jíž jiné médium, dojde k jeho
  * automatickému umount (= ekvivalent eject + insert).
  *
  * Slot `cmt` jde stejnou cestou jako `cmt_open`: soubor pásky se nejdřív
  * ověří (neúspěch vloženou pásku nevysune), odpověď nese `warning`
  * ("Unsaved tape changes were discarded", když se zahodila páska Modified
- * nebo nahrávání, a varování otevření pásky).
+ * nebo nahrávání, a varování otevření pásky). `bytes_b64` u slotu `cmt`
+ * = MCP_DISPATCH_INVALID_PARAMS ("bytes_b64 is not supported for the cmt
+ * slot ..."): formát pásky se pozná jen podle přípony jména souboru
+ * a dočasný soubor ji nemá; dočasný soubor nevznikne, páska se nemění.
  *
  * Sloty `fdc0` / `fdc1`: je-li tentýž soubor už vložený v jiné mechanice,
  * vloží se obraz s ochranou proti zápisu a odpověď nese `warning`
@@ -10386,6 +10400,18 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
     if (json_object_has_member(data_obj, "ro")) {
         ro = json_object_get_boolean_member(data_obj, "ro");
     }
+    if (has_b64 && slot == DBGAPI_MEDIA_SLOT_CMT) {
+        /* Formát pásky pozná cmt_open_file() jen podle přípony jména
+         * souboru a dočasný soubor z _b64_to_tempfile() žádnou nemá:
+         * vložení by vždy selhalo obecnou chybou. Odmítnout dřív, než
+         * dočasný soubor vznikne; stroj ani vložená páska se nemění. */
+        g_free(path); g_free(b64);
+        return _err_response(req_id,
+                             "bytes_b64 is not supported for the cmt slot (the tape format "
+                             "is recognized by the file name extension); use path, or "
+                             "media_load_mzf / media_run_mzf with bytes_b64 for an MZF program",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
     char *tmp_path = NULL;
     if (has_b64) {
         if (!_b64_to_tempfile(b64, &tmp_path)) {
@@ -10401,6 +10427,11 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
         .filepath   = target,
         .load_addr  = 0,
         .read_only  = (uint8_t)(ro ? 1 : 0),
+        /* dočasný soubor nesmí do nastavení mechaniky (INI) */
+        .keep_cfg   = (uint8_t)(has_b64 ? 1 : 0),
+        /* dočasný soubor vytvořil dispatch, slot ho smí převzít */
+        .filepath_is_temp = (uint8_t)(has_b64 ? 1 : 0),
+        .out_temp_taken = 0,
         .out_size   = 0,
         .out_qd_switched = 0,
         .out_result = 0,
@@ -10408,11 +10439,12 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
     bool ok = _submit_dbgapi(DBGAPI_CMD_MEDIA_INSERT, &param, NULL);
     int rc = param.out_result;
     if (tmp_path) {
-        /* Pozor: pro slot kde subsystem drží file open (fdc, ide8) tmp
-         * soubor po unlink může zůstat využitelný (POSIX), ale na
-         * Windows MZ-800 emu drží handle, takže delete může selhat.
-         * Pro V1.B.1 přijatelné - mount drží data, smazání je best-effort. */
-        g_unlink(tmp_path);
+        /* Disketa a Quick Disk (režim cached) mají obraz v paměti, soubor
+         * se smaže hned. IDE8 soubor drží otevřený a po úspěšném vložení
+         * ho převzal (out_temp_taken): smaže ho sám při vysunutí, vložení
+         * jiného obrazu a ukončení (ide8_drive_close_image()), tady se na
+         * něj nesahá. Neúspěšné vložení soubor nepřevezme - smazat. */
+        if (!param.out_temp_taken) g_unlink(tmp_path);
         g_free(tmp_path);
     }
     if (!ok) {
@@ -10591,6 +10623,10 @@ static const char *const g_settings_live_keys[] = {
      * číslo, bootstrap_device.h). Platí od příštího media_run_mzf /
      * --run-mzf; zápis ověří _handle_settings_set() i dbgapi (SETTINGS_SET). */
     "CMT/run_mzf_device",
+    /* CMT - pořadí souborů z adresáře pro --cmt <adresář> (KEYWORD name |
+     * time). Platí od příštího startu (čte ho jen příkazová řádka); zápis
+     * ověří _handle_settings_set() i dbgapi (SETTINGS_SET). */
+    "CMT/dir_order",
     /* CMTHACK - Direct Save: jako položka menu jen ve STOP a ne při
      * záznamu nebo přehrávání vstupů (dbgapi SETTINGS_SET, chyby
      * DBGAPI_SETTINGS_ERR_NOT_STOPPED / _REPLAY);
@@ -10860,6 +10896,13 @@ static en_MCP_DISPATCH_RESULT _handle_settings_set(const st_JSONL_MESSAGE *req,
             g_free(key); g_free(value);
             return res;
         }
+    }
+    /* Pořadí souborů z adresáře: jen klíčová slova name a time (dbgapi zápis
+     * ověří znovu). */
+    if (strcmp(key, "CMT/dir_order") == 0 && strcmp(value, "name") != 0 && strcmp(value, "time") != 0) {
+        g_free(key); g_free(value);
+        return _err_response(req_id, "Invalid value (expected name or time)",
+                              MCP_DISPATCH_INVALID_PARAMS, out_response);
     }
     char *mod = NULL, *elm = NULL;
     if (!_settings_split_key(key, &mod, &elm)) {

@@ -25,8 +25,10 @@
  *  10. Ramdisk PEZIK 68 / E8
  *  11. PROHIBITED shadow (jen pokud aktivní)
  *
- * Klik na leaf = stejná akce jako V0 dropdown Selectable: přepiš state
- * (kind, sub_id), reset cursor + edit_nibble, persist save.
+ * Klik na leaf = stejná akce jako kombo regionu v liště okna
+ * (membrowser_state_select_region()): klíč regionu, kurzor na začátek,
+ * persist save. Strom se kreslí do levého panelu okna s nadpisem REGIONS
+ * (ui_group_panel_*); vybraný list má akcentní pruh.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -35,6 +37,11 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -46,6 +53,9 @@
 #include "libs/imgui/imgui.h"
 #include "i18n.h"
 
+#include "libs/imgui/imgui_internal.h"
+
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -105,38 +115,12 @@ static const st_REGION_DESC *find_desc ( const st_MEMBROWSER_REGION_SNAPSHOT *sn
 
 
 /**
- * @brief Aktivuje daný region jako current_key + provede side-effects.
+ * @brief Vykreslí list stromu pro jeden region.
  *
- * Volá se po kliknutí na leaf v tree. Side-effects:
- *   - state.current_key (kind, sub_id) = parametry
- *   - cursor_addr a scroll_top_addr reset na 0
- *   - edit_nibble reset na 0 (aby další stisk šel do high nibble)
- *   - persist save (cfgmain INI při příštím close)
- *
- * Pattern shodný s V0 Region dropdown Selectable callback.
- *
- * @param st     Memory Browser state.
- * @param kind   Cílový en_REGION_KIND.
- * @param sub_id Cílový sub_id.
- */
-static void activate_region ( st_MEMBROWSER_STATE *st, int kind, int sub_id )
-{
-    st->current_key.kind = kind;
-    st->current_key.sub_id = sub_id;
-    st->cursor_addr = 0;
-    st->scroll_top_addr = 0;
-    st->edit_nibble = 0;
-    membrowser_state_save_to_persisted ( st );
-}
-
-
-/**
- * @brief Vykreslí leaf node pro jeden region.
- *
- * Selectable s indikací "selected" pokud (kind, sub_id) odpovídá current_key.
- * Pokud r->connected == 0, vykreslí jako TextDisabled (= gray-out, žádný
- * click handler). Label = label parametr (volaný předem ze short jména +
- * sub_id badge).
+ * Vybraný list (klíč instance odpovídá regionu) má plochu UI_COL_SELECTED
+ * a akcentní pruh u levé hrany panelu, pod ukazatelem plochu UI_COL_RAISED.
+ * Nepřipojený region je zašedlý text s bublinou a nejde vybrat. Klik
+ * přepne region instance (membrowser_state_select_region()).
  *
  * @param st     Memory Browser state (pro current_key compare a aktivaci).
  * @param r      Descriptor regionu.
@@ -152,15 +136,32 @@ static void render_leaf ( st_MEMBROWSER_STATE *st,
                        && st->current_key.sub_id == r->sub_id );
 
     if ( !r->connected ) {
-        ImGui::TextDisabled ( "%s", label );
+        ImGui::PushStyleColor ( ImGuiCol_Text, ui_col ( UI_COL_TEXT_DISABLED ) );
+        ImGui::TextUnformatted ( label );
+        ImGui::PopStyleColor ( );
+        ui_tooltip ( _( "Not connected" ) );
         return;
     }
 
     ImGui::PushID ( id_str );
-    if ( ImGui::Selectable ( label, selected ) ) {
-        activate_region ( st, ( int ) r->kind, r->sub_id );
+    ImGui::PushStyleColor ( ImGuiCol_Header, ui_col ( UI_COL_SELECTED ) );
+    ImGui::PushStyleColor ( ImGuiCol_HeaderHovered, ui_col ( UI_COL_RAISED ) );
+    ImGui::PushStyleColor ( ImGuiCol_HeaderActive, ui_col ( UI_COL_PRESSED ) );
+    if ( ImGui::Selectable ( label, selected, ImGuiSelectableFlags_SpanAvailWidth ) ) {
+        membrowser_state_select_region ( st, r->id, ( int ) r->kind, r->sub_id );
     }
-    if ( selected ) ImGui::SetItemDefaultFocus ( );
+    ImGui::PopStyleColor ( 3 );
+    if ( selected ) {
+        /* akcentní pruh u levé hrany panelu (jako vybraná skupina ui_group_list()) */
+        ImGuiWindow *w = ImGui::GetCurrentWindow ( );
+        const ImVec2 mn = ImGui::GetItemRectMin ( );
+        const ImVec2 mx = ImGui::GetItemRectMax ( );
+        w->DrawList->AddRectFilled ( ImVec2 ( w->Pos.x, mn.y ), ImVec2 ( w->Pos.x + ui_px ( UI_ACCENT_LINE_W ), mx.y ),
+                                     ui_col ( UI_COL_ACCENT ) );
+        ImGui::SetItemDefaultFocus ( );
+    }
+    if ( selected ) ui_test_mark ( "mb.region_sel" );
+    if ( r->kind == REGION_KIND_RAM ) ui_test_mark ( "mb.region_ram" );
     ImGui::PopID ( );
 }
 
@@ -246,11 +247,12 @@ static void render_vram_group ( st_MEMBROWSER_STATE *st,
             if ( ImGui::TreeNodeEx ( _L ( "Physical Planes###mb_rt_vram_planes" ),
                                       ImGuiTreeNodeFlags_SpanAvailWidth
                                       | ImGuiTreeNodeFlags_DefaultOpen ) ) {
+                /* jména v katalogu překladů (dřív Plane I a II chyběly, V178) */
                 static const char *plane_labels[4] = {
-                    "Plane I (8 KB)",
-                    "Plane II (8 KB)",
-                    "Plane III (8 KB) [exVRAM]",
-                    "Plane IV (8 KB) [exVRAM]"
+                    N_( "Plane I (8 KB)" ),
+                    N_( "Plane II (8 KB)" ),
+                    N_( "Plane III (8 KB) [exVRAM]" ),
+                    N_( "Plane IV (8 KB) [exVRAM]" )
                 };
                 for ( int p = 0; p < 4; p++ ) {
                     const st_REGION_DESC *r =
@@ -452,38 +454,6 @@ static void render_ramdisk_pezik_instance ( st_MEMBROWSER_STATE *st,
 /* ---------- Public API ------------------------------------------------- */
 
 
-extern "C" void membrowser_regions_render_toolbar_toggle ( st_MEMBROWSER_STATE *st )
-{
-    const char *label = st->regions_panel_open
-        ? _L ( "Regions: ON###mb_regions_toggle" )
-        : _L ( "Regions: OFF###mb_regions_toggle" );
-
-    bool pushed = false;
-    if ( st->regions_panel_open ) {
-        /* Klidná tlumeně zelená pro "panel aktivní" - méně agresivní než
-         * červená Edit highlight (= edit je destruktivní akce, tady jen
-         * navigation panel viditelnost). */
-        ImGui::PushStyleColor ( ImGuiCol_Button,
-                                 ImVec4 ( 0.20f, 0.45f, 0.25f, 1.00f ) );
-        ImGui::PushStyleColor ( ImGuiCol_ButtonHovered,
-                                 ImVec4 ( 0.28f, 0.58f, 0.34f, 1.00f ) );
-        ImGui::PushStyleColor ( ImGuiCol_ButtonActive,
-                                 ImVec4 ( 0.14f, 0.36f, 0.20f, 1.00f ) );
-        pushed = true;
-    }
-    if ( ImGui::Button ( label ) ) {
-        st->regions_panel_open = !st->regions_panel_open;
-        membrowser_state_save_to_persisted ( st );
-    }
-    if ( pushed ) ImGui::PopStyleColor ( 3 );
-
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "Toggle Regions sidebar (hierarchical region tree)" ) );
-    }
-}
-
-
 /**
  * @brief Vykreslí skupinu paměti zařízení devbus (REGION_KIND_DEVICE).
  *
@@ -596,23 +566,29 @@ extern "C" int membrowser_regions_compute_optimal_panel_width ( void )
         _( "Ramdisk PEZIK 0xE8" ),
         _( "Prohibited shadow" ),
     };
+    /* měří se písmem stromu (membrowser_regions_render_tree()) */
+    ImGui::PushFont ( NULL, UI_GROUP_NAME_FONT );
+    const float indent = ImGui::GetStyle ( ).IndentSpacing;
     float max_w = 0.0f;
     for ( size_t i = 0; i < sizeof ( candidates ) / sizeof ( candidates[0] ); i++ ) {
         ImVec2 sz = ImGui::CalcTextSize ( candidates[i] );
-        /* Plane III/Plane IV jsou pod sub-tree (= 2 úrovně indent) - přidej
-         * 28 px na simulovaný indent pro nested leaf. */
-        float adjusted = sz.x;
+        /* Plane III/IV a banky leží o dvě úrovně stromu hlouběji */
+        float adjusted = sz.x + indent;
         if ( std::strstr ( candidates[i], "Plane III" )
                 || std::strstr ( candidates[i], "Plane IV" )
                 || std::strstr ( candidates[i], "Bank 0x" ) ) {
-            adjusted += 28.0f;  /* nested 2nd-level leaf indent */
+            adjusted += 2.0f * indent;
         }
         if ( adjusted > max_w ) max_w = adjusted;
     }
+    ImGui::PopFont ( );
 
-    int w = ( int ) ( max_w + 62.0f );  /* overhead */
-    if ( w < 180 ) w = 180;
-    if ( w > 420 ) w = 420;
+    /* okraje panelu (UI_GROUP_PAD_X z obou stran) a svislý posuvník; výsledek v logických px */
+    const float need = max_w + 2.0f * ui_px ( UI_GROUP_PAD_X ) + ImGui::GetStyle ( ).ScrollbarSize;
+    const float scale = ( ui_scale_get ( ) > 0.0f ) ? ui_scale_get ( ) : 1.0f;
+    int w = ( int ) ceilf ( need / scale );
+    if ( w < MB_REGIONS_PANEL_MIN_W ) w = MB_REGIONS_PANEL_MIN_W;
+    if ( w > MB_REGIONS_PANEL_MAX_W ) w = MB_REGIONS_PANEL_MAX_W;
     return w;
 }
 

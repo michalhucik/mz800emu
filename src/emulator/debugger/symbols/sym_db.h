@@ -122,7 +122,7 @@ void sym_db_clear ( void );
  *
  * Format: per řádek "DEF <name> 0x<hex>"
  *
- * @param path  cesta k souboru
+ * @param path  cesta k souboru (UTF-8, otevře se g_fopen())
  * @return počet načtených symbolů, nebo -1 při chybě
  */
 int sym_db_load_noi ( const char *path );
@@ -134,6 +134,7 @@ int sym_db_load_noi ( const char *path );
  * Parser čte sekce "Global Defined In Module"; navíc extrahuje
  * module name jako optional comment hint.
  *
+ * @param path  cesta k souboru (UTF-8, otevře se g_fopen())
  * @return počet načtených symbolů, nebo -1 při chybě
  */
 int sym_db_load_map ( const char *path );
@@ -146,6 +147,7 @@ int sym_db_load_map ( const char *path );
  * ($NNNN / 0xNNNN - sjasmplus styl) nebo suffix (NNNNH - pasmo styl).
  * Decimal hodnoty bez prefixu/suffixu.
  *
+ * @param path  cesta k souboru (UTF-8, otevře se g_fopen())
  * @return počet načtených symbolů, nebo -1 při chybě
  */
 int sym_db_load_sym ( const char *path );
@@ -158,6 +160,7 @@ int sym_db_load_sym ( const char *path );
  *   # comment-only line (skip)
  *   <addr_hex>  <name>  <bank>  ; per-symbol comment after ;
  *
+ * @param path  cesta k souboru (UTF-8, otevře se g_fopen())
  * @return počet načtených symbolů, nebo -1 při chybě
  */
 int sym_db_load_lbl ( const char *path );
@@ -170,6 +173,7 @@ int sym_db_load_lbl ( const char *path );
  * je zamýšlen jen jako user-driven persistence komentářů a
  * vlastních labelů.
  *
+ * @param path  cílový soubor (UTF-8, otevře se g_fopen())
  * @return 0 při úspěchu, -1 při chybě
  */
 int sym_db_save_lbl ( const char *path );

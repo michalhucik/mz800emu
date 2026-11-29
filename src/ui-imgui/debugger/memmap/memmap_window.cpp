@@ -31,12 +31,17 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_show(): bubliny se zalamováním; ui_link() */
+#include "ui-imgui/uikit/ui_table_tool.h" /* ui_test_mark() */
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
 #include "main.h"
 #include "libs/imgui/imgui.h"
+#include "libs/imgui/imgui_internal.h" /* ImGuiTable::ColumnsAutoFitWidth (memmap_fit_title()) */
 #include "i18n.h"
 
 #include "memory/memory.h"
@@ -59,6 +64,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <float.h>
+#include <math.h>
 
 
 /* Globální perzistentní stav Memory Map okna. */
@@ -600,14 +606,14 @@ static void memmap_banking_left_click ( int row )
  * nahrazují celou hodnotu (clear maska 0xFF).
  *
  * MZ-800 záležitosti:
- *  - "CG-ROM $1000" a "CG-RAM/VRAM" jsou v HW propojeny stejným flagem
+ *  - "CG-ROM 1000" a "CG-RAM/VRAM" jsou v HW propojeny stejným flagem
  *    CGRAM_VRAM (= IN E0/E1). Položky v menu mají oddělená pojmenování,
  *    ale obě toggle stejný flag (= UX volba per Michalovo zadání).
  */
 static void memmap_banking_render_popup_content ( void )
 {
 #if MZARCH == 800
-    if ( ImGui::BeginMenu ( _L( "ROM $0000" ) ) ) {
+    if ( ImGui::BeginMenu ( _L( "ROM 0000" ) ) ) {
         if ( ImGui::MenuItem ( _L( "Mount" ) ) ) {
             memmap_request_map_change ( 0, MEMORY_MZ800_MAP_FLAG_ROM_0000 );
         };
@@ -620,7 +626,7 @@ static void memmap_banking_render_popup_content ( void )
      * (E0 = mount obě, E1 = umount obě). UI nabídne dvě položky pro
      * orientaci uživatele, ale obě toggle stejnou kombinaci bitů
      * ROM_1000 + CGRAM_VRAM. */
-    if ( ImGui::BeginMenu ( _L( "CG-ROM $1000" ) ) ) {
+    if ( ImGui::BeginMenu ( _L( "CG-ROM 1000" ) ) ) {
         if ( ImGui::MenuItem ( _L( "Mount" ) ) ) {
             memmap_request_map_change ( 0,
                                         MEMORY_MZ800_MAP_FLAG_ROM_1000
@@ -646,7 +652,7 @@ static void memmap_banking_render_popup_content ( void )
         };
         ImGui::EndMenu ( );
     };
-    if ( ImGui::BeginMenu ( _L( "ROM $E000" ) ) ) {
+    if ( ImGui::BeginMenu ( _L( "ROM E000" ) ) ) {
         if ( ImGui::MenuItem ( _L( "Mount" ) ) ) {
             memmap_request_map_change ( MEMORY_MZ800_MAP_FLAG_PROHIBITED,
                                         MEMORY_MZ800_MAP_FLAG_ROM_E000 );
@@ -678,7 +684,7 @@ static void memmap_banking_render_popup_content ( void )
         memmap_request_map_change ( 0xFF, 0 );
     };
 #elif MZARCH == 700
-    if ( ImGui::BeginMenu ( _L( "ROM $0000" ) ) ) {
+    if ( ImGui::BeginMenu ( _L( "ROM 0000" ) ) ) {
         if ( ImGui::MenuItem ( _L( "Mount" ) ) ) {
             memmap_request_map_change ( 0, MEMORY_MZ700_MAP_FLAG_ROM_0000 );
         };
@@ -687,7 +693,7 @@ static void memmap_banking_render_popup_content ( void )
         };
         ImGui::EndMenu ( );
     };
-    if ( ImGui::BeginMenu ( _L( "ROM $E000" ) ) ) {
+    if ( ImGui::BeginMenu ( _L( "ROM E000" ) ) ) {
         if ( ImGui::MenuItem ( _L( "Mount" ) ) ) {
             memmap_request_map_change ( MEMORY_MZ700_MAP_FLAG_PROHIBITED,
                                         MEMORY_MZ700_MAP_FLAG_ROM_E000 );
@@ -714,7 +720,7 @@ static void memmap_banking_render_popup_content ( void )
         memmap_request_map_change ( 0xFF, 0 );
     };
 #elif MZARCH == 1500
-    if ( ImGui::BeginMenu ( _L( "ROM $0000" ) ) ) {
+    if ( ImGui::BeginMenu ( _L( "ROM 0000" ) ) ) {
         if ( ImGui::MenuItem ( _L( "Mount" ) ) ) {
             memmap_request_map_change ( 0, MEMORY_MZ1500_MAP_FLAG_ROM_0000 );
         };
@@ -910,9 +916,9 @@ static void memmap_render_banking_combined_cell ( en_MEMMAP_REGION_KIND kind,
      * TableHeader header tooltip zmizel - vrátíme ho do banking buněk. */
     if ( ImGui::IsItemHovered ( ) ) {
         if ( clickable )
-            ImGui::SetTooltip ( "%s", _ ( "Left: rotate, Right: menu" ) );
+            ui_tooltip_show (_ ( "Left: rotate, Right: menu" ) );
         else
-            ImGui::SetTooltip ( "%s", _ ( "Right: menu" ) );
+            ui_tooltip_show (_ ( "Right: menu" ) );
     };
 
     /* Pravý klik = popup. Funguje vždy (i nad neklikatelnými řádky)
@@ -960,37 +966,90 @@ static void memmap_render_banking_combined_cell ( en_MEMMAP_REGION_KIND kind,
 
 
 /**
- * @brief Vykreslí horizontálně vystředěné tlačítko v aktuální table buňce.
+ * @brief Šířka v px, o kterou se sloupec MX rozšíří, aby se do okna vešel celý titulek.
  *
- * Helper pro MExt sloupec. Tlačítko nese label (typicky "$xx") a v
- * současné V0 fázi nemá žádnou akci (= no-op). Stable ImGui ID je
- * tvořeno pomocí přivěšeného "##memext_<row>" suffixu, takže klik na
- * řádce N nezpůsobí ID kolizi s tlačítkem na jiném řádku.
- *
- * @param label    Text zobrazený na tlačítku (typicky "$xx" hex bank).
- * @param row      Řádek tabulky 0..15 (zdroj stable ImGui ID).
- * @return         true pokud bylo tlačítko stisknuto (V0: ignorováno).
+ * Okno má šířku podle tabulky (auto-fit). Sloupec MX bez rámečku tlačítka
+ * je úzký a v kompaktním režimu by okno bylo užší než titulek ("Memory Map
+ * - MZ-800" by se zkrátil výpustkou). Chybějící šířku dostane sloupec MX
+ * (memmap_fit_title()); hodnoty v něm jsou vystředěné. 0 = titulek se vejde
+ * bez rozšíření.
  */
-static bool memmap_render_memext_button ( const char *label, int row )
+static float s_mx_extra = 0.0f;
+
+
+/**
+ * @brief Po vykreslení tabulky dorovná s_mx_extra tak, aby okno podle tabulky bylo aspoň tak široké jako titulek.
+ *
+ * Místo pro text titulku podle ImGui (RenderWindowTitleBarContents()):
+ * okraje FramePadding.x vlevo a vpravo, zavírací tlačítko (výška písma)
+ * a dvakrát ItemInnerSpacing.x. Šířka okna podle tabulky = ideální šířka
+ * sloupců tabulky (ImGuiTable::ColumnsAutoFitWidth) a okraje okna. Změní-li
+ * se potřebné rozšíření (jiné měřítko, jazyk, režim compact) aspoň o 1 px,
+ * okno se v příštím snímku znovu přizpůsobí obsahu (layout_dirty); rozšíření
+ * se zmenšuje i zvětšuje, nikdy není záporné.
+ *
+ * @param title Jméno okna (část před "##" je text titulku).
+ * @param table Tabulka okna po ImGui::EndTable() (data tabulky platí dál).
+ * @pre Uvnitř okna Memory Map, po EndTable().
+ */
+static void memmap_fit_title ( const char *title, const ImGuiTable *table )
+{
+    if ( !table ) return;
+    const ImGuiStyle &st = ImGui::GetStyle ( );
+    const float title_need = ImGui::CalcTextSize ( title, NULL, true ).x + 2.0f * st.FramePadding.x
+                             + ImGui::GetFontSize ( ) + 2.0f * st.ItemInnerSpacing.x;
+    const float have = table->ColumnsAutoFitWidth + 2.0f * st.WindowPadding.x;
+    float extra = ceilf ( s_mx_extra + title_need - have );
+    if ( extra < 0.0f ) extra = 0.0f;
+    if ( fabsf ( extra - s_mx_extra ) >= 1.0f ) {
+        s_mx_extra = extra;
+        g_memmap_window.layout_dirty = true;
+    };
+}
+
+
+/** @brief Jména značek ui_test_mark() hodnot ve sloupci MX po řádcích (literály: značka porovnává ukazatel). */
+static const char *const MEMMAP_MX_MARKS[ 16 ] = {
+    "memmap.mx_0", "memmap.mx_1", "memmap.mx_2", "memmap.mx_3",
+    "memmap.mx_4", "memmap.mx_5", "memmap.mx_6", "memmap.mx_7",
+    "memmap.mx_8", "memmap.mx_9", "memmap.mx_10", "memmap.mx_11",
+    "memmap.mx_12", "memmap.mx_13", "memmap.mx_14", "memmap.mx_15"
+};
+
+
+/**
+ * @brief Vykreslí hodnotu ve sloupci MX jako odkaz vystředěný v buňce tabulky.
+ *
+ * Odkaz (ui_link()) nemá rámeček ani odsazení, takže řádek tabulky je
+ * vysoký jako řádek textu (stejně jako ve sloupci Addr). Klik nebo
+ * aktivace klávesnicí (Enter, mezerník na fokusu navigace) vrátí true;
+ * volající pak otevře okno MemExt Map Settings. Bublina:
+ * "MemExt page 0x02 - open MemExt map settings" (číslo mimo překládaný
+ * text). ID odkazu "<hodnota>##memext_<řádek>" je jiné na každém řádku.
+ *
+ * @param label Hodnota v buňce: dvě šestnáctkové číslice bez předpony (sloupec MX), nebo "??".
+ * @param row   Řádek tabulky 0..15 (ID odkazu a značka pro testy).
+ * @return true, když byl odkaz v tomto snímku aktivován.
+ * @pre Uvnitř buňky sloupce MX.
+ */
+static bool memmap_render_memext_link ( const char *label, int row )
 {
     char id_buf[ 32 ];
     snprintf ( id_buf, sizeof id_buf, "%s##memext_%d", label, row );
 
-    /* Horizontální vycentrování v table buňce: spočítáme šířku tlačítka
-     * (= šířka labelu + frame padding) a před něj vložíme spacer tak,
-     * aby tlačítko bylo uprostřed dostupné šířky sloupce. */
-    ImVec2 cell_size = ImGui::GetContentRegionAvail ( );
-    ImVec2 text_size = ImGui::CalcTextSize ( label );
-    float btn_w = text_size.x + ImGui::GetStyle ( ).FramePadding.x * 2.0f;
-    float pad_x = ( cell_size.x - btn_w ) * 0.5f;
-    if ( pad_x > 0.0f ) {
-        ImGui::Dummy ( ImVec2 ( pad_x, 0.0f ) );
-        ImGui::SameLine ( 0.0f, 0.0f );
-    };
-
-    bool pressed = ImGui::Button ( id_buf );
+    bool pressed;
+    {
+        UiMonoFontScope mono_scope; /* hodnoty pod sebou neproporcionálním písmem jako adresy ve sloupci Addr */
+        /* vystředit v buňce: šířka odkazu je šířka textu */
+        const float pad_x = ( ImGui::GetContentRegionAvail ( ).x - ImGui::CalcTextSize ( label ).x ) * 0.5f;
+        if ( pad_x > 0.0f ) ImGui::SetCursorPosX ( ImGui::GetCursorPosX ( ) + pad_x );
+        pressed = ui_link ( id_buf );
+    }
+    if ( row >= 0 && row < 16 ) ui_test_mark ( MEMMAP_MX_MARKS[ row ] );
     if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _ ( "MemExt remap..." ) );
+        char page[ 16 ];
+        snprintf ( page, sizeof page, "0x%s", label );
+        ui_tooltip_showf ( _( "MemExt page %s - open MemExt map settings" ), page );
     };
     return pressed;
 }
@@ -999,11 +1058,10 @@ static bool memmap_render_memext_button ( const char *label, int row )
 /**
  * @brief Otevře/togglne existující MemExt Map Settings okno.
  *
- * Klik na buňku MExt sloupce nyní otevírá samostatné okno
+ * Aktivace odkazu s hodnotou ve sloupci MX otevírá samostatné okno
  * `imgui_memext_map_window` (= stejné, jaké otevírá Devices -> MemExt ->
- * Memory Map Settings...). Tlačítko **nemění** MemExt mapu - jen
- * zobrazí setup dialog. Pokud je memext odpojen, tlačítko stále otevře
- * dialog (= dialog si poradí s NOT_CONNECTED stavem sám).
+ * Memory Map Settings...). Odkaz **nemění** MemExt mapu - jen zobrazí
+ * setup dialog. Při odpojeném MemExt odkaz není (buňka "--" je inertní).
  *
  * Side effects: nastaví g_gui->showMemextMapWindow = true.
  */
@@ -1016,17 +1074,22 @@ static void memmap_open_memext_setup ( void )
 /**
  * @brief Renderuje buňku MExt sloupce pro daný 4 kB řádek.
  *
- * Tři stavy (per review V0 - tlačítka, label "$xx" raw 4K bank):
- *   - Memext nepřipojen: jen plain text "--" (žádné tlačítko, žádný
- *     klik handler, žádný tooltip - buňka je inertní).
- *   - Luftner (4K granularita): tlačítko "$XX" (raw bank včetně bit 7
+ * Tři stavy (label "XX" = raw 4K bank):
+ *   - Memext nepřipojen: jen text "--" ztlumenou barvou
+ *     (ImGuiCol_TextDisabled; žádný odkaz, žádný klik handler, žádný
+ *     tooltip - buňka je inertní). Značka ui_test_mark() memmap.mx_<řádek>
+ *     je na textu "--" (test barvy).
+ *   - Luftner (4K granularita): odkaz "XX" (raw bank včetně bit 7
  *     = FLASH/SRAM rozlišení v hodnotě, nezobrazuje se prefixem)
- *   - PEHU (8K granularita): tlačítko "$XX" na sudém řádku, lichý řádek
- *     prázdný (= patří k dvojbuňce nahoře). V0 separátor mezi sudým a
+ *   - PEHU (8K granularita): odkaz "XX" na sudém řádku, lichý řádek
+ *     prázdný (= patří k dvojbuňce nahoře). Separátor mezi sudým a
  *     lichým řádkem zůstává (ImGui table API neumí rowspan bez většího
- *     zásahu - V1 polish).
+ *     zásahu).
  *
- * Klik na tlačítko otevře MemExt Map Settings okno (g_gui->showMemextMapWindow).
+ * Odkaz (memmap_render_memext_link()) je vysoký jako řádek textu, takže
+ * žádný řádek tabulky není vyšší kvůli sloupci MX a lichý řádek PEHU
+ * nepotřebuje výplň. Aktivace odkazu otevře MemExt Map Settings okno
+ * (g_gui->showMemextMapWindow).
  *
  * Sloupec MExt je nezávislý na sloupci Banking (= žádné "covered"
  * stavy, žádné šedé/proškrtnuté buňky).
@@ -1039,8 +1102,9 @@ static void memmap_render_memext_cell ( int row )
     bool clicked = false;
 
     if ( !MEMEXT_TEST_CONNECTED ) {
-        /* MemExt odpojen - buňka inertní. Plain text vystředěný,
-         * bez tlačítka, bez klik handleru, bez tooltipu. */
+        /* MemExt odpojen - buňka inertní. Text vystředěný ztlumenou barvou
+         * (ImGuiCol_TextDisabled), aby se nepletl s odkazem; bez klik
+         * handleru, bez tooltipu. */
         const char *plain = "--";
         ImVec2 cell_size = ImGui::GetContentRegionAvail ( );
         ImVec2 text_size = ImGui::CalcTextSize ( plain );
@@ -1049,32 +1113,27 @@ static void memmap_render_memext_cell ( int row )
             ImGui::Dummy ( ImVec2 ( pad_x, 0.0f ) );
             ImGui::SameLine ( 0.0f, 0.0f );
         };
+        ImGui::PushStyleColor ( ImGuiCol_Text, ImGui::GetStyleColorVec4 ( ImGuiCol_TextDisabled ) );
         ImGui::TextUnformatted ( plain );
+        ImGui::PopStyleColor ( );
+        if ( row >= 0 && row < 16 ) ui_test_mark ( MEMMAP_MX_MARKS[ row ] );
         return;
     } else if ( MEMEXT_TEST_TYPE_LUFTNER ) {
         uint32_t raw = g_memext.map[ row ];
-        snprintf ( buf, sizeof buf, "$%02X", raw & 0xff );
-        clicked = memmap_render_memext_button ( buf, row );
+        snprintf ( buf, sizeof buf, "%02X", raw & 0xff );
+        clicked = memmap_render_memext_link ( buf, row );
     } else if ( MEMEXT_TEST_TYPE_PEHU ) {
-        /* PEHU: 8 dvojbuněk po 8 kB. Tlačítko na sudém řádku, lichý
-         * řádek prázdný (= patří k dvojbuňce) - ale musí mít stejnou
-         * výšku jako sudý řádek s buttonem, jinak ImGui table řádky
-         * mají různou výšku a sloupce Addr/Banking se na lichých řádcích
-         * vizuálně zúží. */
+        /* PEHU: 8 dvojbuněk po 8 kB. Odkaz na sudém řádku, lichý řádek
+         * prázdný (= patří k dvojbuňce); výšku řádku drží ostatní sloupce
+         * (odkaz je vysoký jako řádek textu). */
         if ( ( row & 1 ) == 0 ) {
             uint32_t raw = g_memext.map[ row ];
-            snprintf ( buf, sizeof buf, "$%02X", raw & 0xff );
-            clicked = memmap_render_memext_button ( buf, row );
-        } else {
-            /* Dummy se stejnou výškou jako Button ("$XX" + frame padding). */
-            float btn_h = ImGui::GetTextLineHeight ( )
-                          + ImGui::GetStyle ( ).FramePadding.y * 2.0f;
-            ImGui::Dummy ( ImVec2 ( 0.0f, btn_h ) );
+            snprintf ( buf, sizeof buf, "%02X", raw & 0xff );
+            clicked = memmap_render_memext_link ( buf, row );
         };
-        /* Lichý řádek: nic nekreslíme. */
     } else {
         /* Fallback - neznámý typ. */
-        clicked = memmap_render_memext_button ( "$??", row );
+        clicked = memmap_render_memext_link ( "??", row );
     };
 
     /* Klik = otevře MemExt Map Settings okno (nemění mapu). */
@@ -1117,7 +1176,7 @@ extern "C" void memmap_window_render ( bool *p_open )
      * SetNextWindowSize - jeho ImGuiCond_Appearing přebije naši FirstUseEver
      * velikost, ale POZICE z auto-layout zůstane (= jen size se přepíše
      * na 0,0 auto-fit). */
-    auto_layout_first_use_portrait ( title, 280.0f, 420.0f );
+    auto_layout_first_use_portrait ( title, ui_px(160.0f), ui_px(240.0f) );
 
     ImGuiCond resize_cond = ImGuiCond_Appearing;
     if ( g_memmap_window.layout_dirty ) {
@@ -1191,9 +1250,9 @@ extern "C" void memmap_window_render ( bool *p_open )
                                       ? _ ( "BNK" )
                                       : _ ( "Banking" );
 
-        /* Šířka Addr sloupce dle nejširší hodnoty "$F000" (= 5 znaků
-         * monospace). Bez explicit padding navíc - header text "Addr"
-         * je užší než data, takže prostor stačí pro hodnoty. */
+        /* Šířka Addr sloupce: hodnota má 4 znaky ("F000"), šířka se ale
+         * dál měří na 5 znaků ("$F000") jako před odstraněním znaku "$":
+         * užší sloupec by zúžil celé okno a ořízl jeho titulek. */
         float addr_w = ImGui::CalcTextSize ( "$F000" ).x
                        + ImGui::GetStyle ( ).CellPadding.x * 2.0f;
         /* NoSort flag na Addr a MX sloupcích = TableHeader nereaguje na
@@ -1206,18 +1265,24 @@ extern "C" void memmap_window_render ( bool *p_open )
         ImGui::TableSetupColumn ( banking_header,
                                   ImGuiTableColumnFlags_WidthFixed,
                                   banking_total_w );
-        /* Header zkrácen z "MemExt" na "MX" (per review V0). Pevná
-         * šířka = CalcTextSize("$F0") button width + padding (= drive
-         * mela WidthStretch ale to konfliktovalo s autoresize - MX si
-         * při zmenšení Banking sloupce vzala ušetřený prostor a okno
-         * se nezmenšilo). */
-        float mx_btn_w = ImGui::CalcTextSize ( "$F0" ).x
-                         + ImGui::GetStyle ( ).FramePadding.x * 2.0f
-                         + ImGui::GetStyle ( ).CellPadding.x * 2.0f;
+        /* Header zkrácen z "MemExt" na "MX" (per review V0). Pevná šířka
+         * (WidthStretch konfliktovala s autoresize - MX si při zmenšení
+         * Banking sloupce vzala ušetřený prostor a okno se nezmenšilo):
+         * širší z hodnoty (odkaz bez rámečku, dvě číslice neproporcionálním
+         * písmem) a záhlaví, s okraji buňky. */
+        float mx_val_w;
+        {
+            UiMonoFontScope mono_scope;
+            mx_val_w = ImGui::CalcTextSize ( "FF" ).x;
+        }
+        const float mx_head_w = ImGui::CalcTextSize ( _( "MX" ) ).x;
+        const float mx_w = ( mx_val_w > mx_head_w ? mx_val_w : mx_head_w )
+                           + ImGui::GetStyle ( ).CellPadding.x * 2.0f
+                           + s_mx_extra; /* místo pro celý titulek okna, memmap_fit_title() */
         ImGui::TableSetupColumn ( _( "MX" ),
                                   ImGuiTableColumnFlags_WidthFixed
                                   | ImGuiTableColumnFlags_NoSort,
-                                  mx_btn_w );
+                                  mx_w );
 
         /* Custom header row.
          *
@@ -1275,7 +1340,7 @@ extern "C" void memmap_window_render ( bool *p_open )
                 g_memmap_window.layout_dirty = true;
             };
             if ( ImGui::IsItemHovered ( ImGuiHoveredFlags_AllowWhenOverlapped ) ) {
-                ImGui::SetTooltip ( "%s",
+                ui_tooltip_show (
                     g_memmap_window.compact_mode
                     ? _ ( "Click: expand to normal mode" )
                     : _ ( "Click: collapse to compact mode" ) );
@@ -1327,13 +1392,13 @@ extern "C" void memmap_window_render ( bool *p_open )
                 ImGui::TableSetBgColor ( ImGuiTableBgTarget_RowBg0, hi );
             }
 
-            /* Sloupec Addr - text label $XYZ0 přes InvisibleButton aby
+            /* Sloupec Addr - text label XYZ0 přes InvisibleButton aby
              * fungoval pravý klik (popup Banking menu) a hover hint
              * konzistentně s buňkou Banking sloupce. */
             ImGui::TableSetColumnIndex ( 0 );
             {
                 char addr_buf[ 8 ];
-                snprintf ( addr_buf, sizeof addr_buf, "$%X000", row );
+                snprintf ( addr_buf, sizeof addr_buf, "%X000", row );
 
                 ImVec2 cur_screen = ImGui::GetCursorScreenPos ( );
                 ImVec2 cell_avail = ImGui::GetContentRegionAvail ( );
@@ -1346,7 +1411,7 @@ extern "C" void memmap_window_render ( bool *p_open )
                                           ImVec2 ( cell_avail.x, row_h ) );
 
                 if ( ImGui::IsItemHovered ( ) ) {
-                    ImGui::SetTooltip ( "%s", _ ( "Right: menu" ) );
+                    ui_tooltip_show (_ ( "Right: menu" ) );
                 };
                 if ( ImGui::BeginPopupContextItem ( ) ) {
                     memmap_banking_render_popup_content ( );
@@ -1356,7 +1421,10 @@ extern "C" void memmap_window_render ( bool *p_open )
                 /* Text label nad InvisibleButton - cursor vrátit a
                  * vykreslit. Adresa zarovnaná vlevo (default text flow). */
                 ImGui::SetCursorScreenPos ( cur_screen );
-                ImGui::TextUnformatted ( addr_buf );
+                {
+                    UiMonoFontScope mono_scope; /* adresy pod sebou neproporcionálním písmem */
+                    ImGui::TextUnformatted ( addr_buf );
+                }
             };
 
             /* Sloupec Banking - sjednocená buňka (marker + content)
@@ -1374,7 +1442,9 @@ extern "C" void memmap_window_render ( bool *p_open )
             memmap_render_memext_cell ( row );
         };
 
+        const ImGuiTable *table = ImGui::GetCurrentTable ( );
         ImGui::EndTable ( );
+        memmap_fit_title ( title, table );
     };
 
     ImGui::End ( );

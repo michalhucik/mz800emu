@@ -42,14 +42,28 @@
  *   - dvojklik / Play from here na aktuální blok v pauze uživatele: blok
  *     znovu od začátku, pauza zůstane (jako na jiném bloku).
  *
- * Testovací pásky se generují do dočasného adresáře (g_get_tmp_dir).
+ * Testovací pásky se generují do dočasného adresáře testu (mztest_tmpdir_shared
+ * v g_get_tmp_dir), který se po úspěšném běhu smaže.
  *
  * Licence: GPLv3
  */
 
 #include "mztest.h"
+#include "mztest_tmpdir.h"
 #include <glib.h>
 #include <glib/gstdio.h>
+
+/**
+ * @brief Dočasný adresář testu pro soubory pásek (společný pro celý proces).
+ *
+ * tmp_path() dává při každém volání nové jméno a tearDown maže jen poslední
+ * soubor slotu; adresář proto po úspěšném běhu uklidí celý
+ * mztest_tmpdir_finish() v main(), po selhání zůstane k rozboru.
+ */
+static const char *test_tmp_dir(void)
+{
+    return mztest_tmpdir_shared("mztest_cmt_tmz_XXXXXX");
+}
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -101,7 +115,7 @@ static const char *tmp_path(int slot, const char *ext)
 {
     gchar *name = g_strdup_printf("mztest_cmt_tmz_%u_%d.%s", (unsigned)g_random_int(), slot, ext);
     g_free(s_paths[slot]);
-    s_paths[slot] = g_build_filename(g_get_tmp_dir(), name, NULL);
+    s_paths[slot] = g_build_filename(test_tmp_dir(), name, NULL);
     g_free(name);
     return s_paths[slot];
 }
@@ -3209,7 +3223,7 @@ void test_record_limit_stops(void)
 static char *b4_path(const char *name)
 {
     gchar *n = g_strdup_printf("mztest_cmt_b4_%u_%s", (unsigned)g_random_int(), name);
-    char *p = g_build_filename(g_get_tmp_dir(), n, NULL);
+    char *p = g_build_filename(test_tmp_dir(), n, NULL);
     g_free(n);
     return p;
 }
@@ -5188,5 +5202,5 @@ int main(int argc, char *argv[])
 
     int result = UNITY_END();
     mztest_teardown();
-    return result;
+    return mztest_tmpdir_finish(result);
 }

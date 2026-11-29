@@ -183,7 +183,7 @@ class PipeEmu:
         self.stderr_path = tmp / "stderr.txt"
         self._stderr = open(self.stderr_path, "w", encoding="utf-8")
         args = [str(exe), "--mcp-pipe", "--headless", "--no-save-ini",
-                "--no-first-run-windows", f"--cfg-dir={tmp}",
+                "--no-version-check", f"--cfg-dir={tmp}",
                 f"--work-dir={tmp}", f"--config={ini}"]
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=self._stderr, text=True, bufsize=1,

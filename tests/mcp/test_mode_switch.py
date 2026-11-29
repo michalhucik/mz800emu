@@ -53,7 +53,7 @@ def _run(exe, tmp, name, ini_extra="", extra_args=()):
                          "expr": None, "action": None, "edge_triggered": False}],
         "groups": []}), encoding="utf-8")
     port = emu_test_proc.free_tcp_port()
-    args = [str(exe), "--headless", "--no-save-ini", "--no-first-run-windows",
+    args = [str(exe), "--headless", "--no-save-ini", "--no-version-check",
             f"--cfg-dir={work}", f"--work-dir={work}", f"--config={ini}",
             f"--mcp-tcp-port={port}", *extra_args, "--run-mzf", str(mzf)]
     emu = TcpEmu(args, work, port)
@@ -95,7 +95,7 @@ def main():
         _expect(_run(exe, tmp, "ini800_cli700", "[MZ800]\nmode_switch = MZ800\n",
                      ("--mode-switch=700",)), "ini800_cli700", False)
 
-        proc = subprocess.run([str(exe), "--headless", "--no-save-ini", "--no-first-run-windows",
+        proc = subprocess.run([str(exe), "--headless", "--no-save-ini", "--no-version-check",
                                f"--cfg-dir={tmp}", f"--work-dir={tmp}", "--mode-switch=900"],
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                               errors="replace", timeout=30)

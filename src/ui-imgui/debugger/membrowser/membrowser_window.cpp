@@ -1,39 +1,25 @@
 /**
  * @file membrowser_window.cpp
- * @brief Memory Browser hlavní okno (V0 + V1) - implementace.
+ * @brief Memory Browser - okno (pět instancí: hlavní a #2 až #5).
  *
- * Layout (V1 - 3 toolbar řádky + 1 status řádek + opt. side panel):
- *   +- Memory Browser ###mb_main -----------------------------------------+
- *   | Row 1: [Load][Save] | [Edit] | [Layers ▶] | Region:                 |
- *   | Row 2: Encoding: | Bytes/row: | [x] ASCII                           |
- *   | Row 3: HEX:__ DEC:__ [Goto] | [Search] | [<][>] Page N of M|0xHHHH  |
- *   +---------------------------------------------------------------------+
- *   | (hex view scroll - core renderer)        | [Layers panel - opt.]    |
- *   |   addr: XX XX ... | ASCII                | [x] CDL X/R/W            |
- *   |                                          | [x] Heatmap              |
- *   |                                          | [x] Snapshot Δ           |
- *   |                                          | [Snapshot Now][Reset]    |
- *   |                                          | [x] Frozen Bytes         |
- *   |                                          | [x] Symbols              |
- *   +---------------------------------------------------------------------+
- *   | Status: Size N B | R/W | mapped | Z80 base 0xHHHH || Cursor: ...    |
- *   +---------------------------------------------------------------------+
+ * Rozvržení shora dolů (krok 11c přestavby UI, řádek nabídky krok S19):
+ *   - řádek nabídky: File (Load BIN..., Save BIN...), Edit (Edit Mode, Clear
+ *     Edited Marks, Fill at Cursor..., Undo, Redo, zmrazení bajtu, poznámka,
+ *     Insert Character...) a View (Encoding >, Bytes per Row >, ASCII Column,
+ *     PC Row, SP Row, Origin Labels, panely, Search); vpravo ploché prvky:
+ *     předchozí a další stránka, "Page N of M" a přepínače panelů Regions
+ *     a Layers (v úzkém okně zmizí text stránky, pak popisky přepínačů);
+ *   - jedna lišta: výběr regionu (kombo skupin a podle skupiny kombo banky
+ *     nebo zařízení), Go to (hex a desítkově), Edit, Search;
+ *   - volitelný panel hledání;
+ *   - tělo: vlevo strom regionů, uprostřed hex pohled (membrowser_hexview),
+ *     vpravo panel vrstev; mezi nimi táhla šířky;
+ *   - stavový řádek.
  *
- * V1 features:
- *   - Layers panel (pravý sidebar, default collapsed) s 7 layer toggles
- *   - per-byte color overlay nad hex view (CDL/heatmap/snapshot Δ/frozen)
- *   - symbol overlay v ASCII column (Logical region only)
- *   - right-click context menu: Add bookmark, Freeze/Unfreeze byte
- *   - Snapshot Now/Reset tlačítka v Layers panelu (per region)
- *
- * Region/RW/mapped/Z80 base + Cursor jsou na 1 řádku status baru (per
- * stará GTK reference). V0-polish-6: Row 2 split na Row 2 (jen view
- * options: Encoding/Bytes-row/ASCII) + Row 3 (navigace: HEX/DEC/Goto/
- * Search/Page) - lepší vizuální oddělení "co zobrazujeme" vs "kam jdeme".
- * Warningy (KOI8-CS missing) případně zaberou extra řádek - výjimečné.
- *
- * Multi-instance: V0 lazy singleton "main". V3+ multiple instances
- * (#2..#5) přes membrowser_view_create("2") atd.
+ * Každá instance má vlastní st_MEMBROWSER_STATE a vlastní snapshot regionů;
+ * sdílené mezi instancemi jsou zmrazené bajty, undo (podle regionu),
+ * poznámky a snímky vrstvy Snapshot. Hlavní instance žije i po zavření okna,
+ * #2 až #5 se zavřením okna smažou.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -42,6 +28,14 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
+#include "ui-imgui/overlay/res/IconsLucide.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -56,12 +50,14 @@
 #include "membrowser_regions.h"
 #include "membrowser_search.h"
 #include "membrowser_char_inserter.h"
+#include "membrowser_diff_window.h"
 #include "membrowser_fill_dialog.h"
 #include "membrowser_annot_dialog.h"
 /* Edit semantics: recently-edited storage - clear na region switch. */
 #include "membrowser_edited.h"
 #include "membrowser_undo.h"
 #include "membrowser_annotations.h"
+#include "membrowser_status.h"
 #include "hex_view_backend.h"
 
 #include "libs/imgui/imgui.h"
@@ -73,11 +69,17 @@
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/auto_layout.h"
 
+#include <cmath>
+#include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <cstdint>
 #include <cfloat>
 #include <new>     /* std::nothrow */
+
+/* Zmrazení bajtu z nabídky Edit (přidání a odebrání vykoná emu vlákno). */
+#include "ui-imgui/debugger/dbgapi_helpers.h"
 
 extern "C" {
 /* Direct include kvůli st_REGION_DESC + REGION_KIND_* konstantám pro
@@ -85,6 +87,7 @@ extern "C" {
  * dbgapi_regions_read/write/enumerate přímo - vše chodí přes
  * membrowser_io_*. */
 #include "emulator/debugger/dbgapi_regions.h"
+#include "emulator/debugger/freeze/freeze.h"
 
 /* V3 multi-view: cfgroot_register_new_module pro 5 instancí + legacy
  * fallback sekce. Registrace probíhá uvnitř
@@ -128,12 +131,57 @@ struct MembrowserView
 {
     int instance_idx;                 /**< 0=main, 1..4=#2..#5. */
     const char *window_id;            /**< Statický string ("main", "2", ...). */
-    char title_id[96];                /**< Cached "Memory Browser%s###mb_<id>". */
+    char win_id[16];                  /**< Stabilní ID okna "mb_<id>" (bez "###"); klíč záznamu v souboru rozvržení. */
     st_MEMBROWSER_STATE state;
 
-    /* Per-frame snapshot regionů. */
+    /* Snapshot regionů obnovovaný každý snímek; vlastní kopie instance
+     * (uvolní ji membrowser_view_destroy). */
     st_MEMBROWSER_REGION_SNAPSHOT regions;
+
+    /** Text pole vzoru hledání typu Bytes (z hex vzoru přes kódování
+     *  sloupce ASCII); vlastní na instanci (dřív jeden pro všechny, V181). */
+    char search_ascii[1024];
+    /** ID textového pole search_ascii z minulého snímku (0 = ještě nekresleno). */
+    ImGuiID search_ascii_id;
+
+    /** Šířka okna v px, kterou potřebuje lišta nástrojů po tlačítko Search včetně okrajů okna (render_toolbar()); 0 = neměřeno. */
+    float toolbar_need_px;
+    /** Šířka okna v px, kterou potřebuje řádek nabídky s pravou skupinou v nejužší podobě (render_menubar()); 0 = neměřeno. */
+    float menubar_need_px;
+    /** Šířka okna v px, kterou potřebuje první řada otevřeného panelu hledání po Find All se zavíracím tlačítkem
+     *  (render_search_panel()); 0 = panel zavřený nebo neměřeno. */
+    float search_need_px;
+    /** Šířka v px otevřených panelů Regions a Layers s táhly v šířkách, které si žádají (render_main_layout()); 0 = žádný. */
+    float panels_need_px;
+    /** Nejmenší šířka okna v logických px spočtená na konci minulého snímku (view_update_min_width()); 0 = ještě nespočtena,
+     *  platí MB_WIN_MIN_W. */
+    float min_w_logical;
+    /** Potřebná šířka okna v px z minulého snímku; minimum se mění, až když se dva snímky po sobě shodnou. */
+    float min_need_prev_px;
+    /** Měřítko UI, při kterém se šířky naposledy měřily; 0 = ještě neměřeno. Po změně měřítka se šířky v px zahodí. */
+    float min_scale;
+    /** Číslo snímku ImGui, ve kterém se okno instance naposledy kreslilo (-1 = ještě nikdy); po přestávce se minimum měří znovu. */
+    int last_frame;
+    /** Šířka, o kterou okno samo vyrostlo kvůli vyššímu minimu (view_fit_width_to_min()), pro návrat po zavření panelu. */
+    st_UI_WINDOW_GROWTH grow;
+    /** Změřené minimum (min_w_logical) při minulém volání view_fit_width_to_min(); 0 = žádné (okno se právě otevřelo). */
+    float grow_prev_min;
+    /** Měřítko UI při minulém volání view_fit_width_to_min(); po změně se záznam růstu zahodí. */
+    float grow_scale;
+    /** Otevřené panely a hledání při minulém volání (bit 0 Regions, 1 Layers, 2 hledání). */
+    unsigned grow_panels;
+    /** Číslo snímku, ve kterém se naposledy zavřel panel nebo hledání (-1000 = dávno); pokles minima do MB_GROW_RELEASE_FRAMES vrátí šířku. */
+    int grow_release_frame;
 };
+
+/**
+ * @brief Počet snímků po zavření panelu nebo hledání, během kterých pokles změřeného minima vrátí šířku okna.
+ *
+ * Minimum se mění až po dvou shodných měřeních (view_update_min_width()),
+ * tedy pár snímků po zavření; jiné poklesy minima (přepnutí na 32 bajtů na
+ * řádek, jiný region) šířku nevracejí.
+ */
+#define MB_GROW_RELEASE_FRAMES 30
 
 /* Stabilní window_id stringy per slot - drží lifetime po dobu programu,
  * pointer se předává do membrowser_view_create. */
@@ -154,24 +202,16 @@ static MembrowserView *s_views[MB_INSTANCE_COUNT] = {
  * v membrowser_window_render před Begin). */
 static bool s_main_focus_pending = false;
 
+/** @brief [test] Počet řádků tabulky výsledků hledání nakreslených v posledním snímku (ořez clipperem). */
+static int s_test_result_rows = 0;
+
+/** @brief [test] Žádosti membrowser_window_test_request() podle instance (vykoná je kreslení instance). */
+static en_MB_TEST_REQUEST s_test_req[MB_INSTANCE_COUNT] = {
+    MB_TEST_REQ_NONE, MB_TEST_REQ_NONE, MB_TEST_REQ_NONE, MB_TEST_REQ_NONE, MB_TEST_REQ_NONE
+};
+
 
 /* ---- Pomocné rendery -------------------------------------------------- */
-
-
-/* Region label - lokalizovaný short název z REGION_KIND.
- * dbgapi_regions vrací anglické ASCII name v st_REGION_DESC.name; pro
- * dropdown přidáváme i sub_id badge.
- * Buffer per-call (NESmí být thread-safe - jen UI vlákno). */
-static const char *region_descriptor_label ( const st_REGION_DESC *r )
-{
-    static char buf[96];
-    if ( r->sub_id != 0 ) {
-        std::snprintf ( buf, sizeof ( buf ), "%s [#%d]", r->name, r->sub_id );
-    } else {
-        std::snprintf ( buf, sizeof ( buf ), "%s", r->name );
-    }
-    return buf;
-}
 
 
 /* Najde aktuální region size (helper pro toolbar a status). */
@@ -198,894 +238,681 @@ static bool find_current_region_writable ( const MembrowserView *v )
 }
 
 
-/* Toolbar row 1 - file ops + Edit toggle + Region.
- * Per Michalova úprava (V0-polish-5) Encoding/Bytes-per-row/ASCII přesunuty
- * na Row 2, aby Row 1 zůstal jen pro "destinaci dat" (region + file ops +
- * edit master switch):
- *   [Load BIN] [Save BIN] | [Edit: OFF/ON] | Region: ▼
+/* ---- Snímkový kontext, nabídky a lišta (krok 11c) -------------------------- */
+
+
+/**
+ * @brief Kontext jednoho kreslení instance: vybraný region, zápis, backend a údaje pro hex pohled.
+ *
+ * Sestaví ho mb_frame_build() po dohledání regionu, před nabídkami a lištou,
+ * takže nabídky, lišta, hex pohled, modály a klávesy pracují ve snímku se
+ * stejným regionem a backendem. Platí jen ve snímku, ve kterém vznikl (ID
+ * regionu platí jen pro jeden výčet regionů).
+ *
+ * Invarianty: can_edit implikuje hw_writable; total == 0, právě když region
+ * je NULL nebo prázdný.
  */
-static void render_toolbar_row1 ( MembrowserView *v )
+struct MbFrame
+{
+    const st_REGION_DESC *region;        /**< Vybraný region ve snapshotu instance; NULL = žádný. */
+    uint64_t total;                      /**< Velikost regionu v bajtech; 0 = bez regionu. */
+    bool hw_writable;                    /**< Do regionu jde zapisovat (st_REGION_DESC.writable). */
+    bool can_edit;                       /**< hw_writable a zapnutý Edit: okno smí zapisovat. */
+    int addr_digits;                     /**< Počet hex číslic adresy v regionu (4, 6 nebo 8). */
+    st_HEX_VIEW_BACKEND be;              /**< Backend regionu; zápis (write_bytes) jen při can_edit. */
+    st_MEMBROWSER_HEXVIEW_EXTRAS extras; /**< Region pro vrstvy, nabídku řádku, undo a modály. */
+};
+
+
+/**
+ * @brief Počet hex číslic adresy regionu dané velikosti (jako hex pohled).
+ * @param total Velikost regionu v bajtech.
+ * @return 4 do 64 KB, 6 do 16 MB, jinak 8.
+ */
+static int mb_addr_digits ( uint64_t total )
+{
+    if ( total <= 0x10000ULL ) return 4;
+    if ( total <= 0x1000000ULL ) return 6;
+    return 8;
+}
+
+
+/**
+ * @brief Sestaví snímkový kontext instance (viz MbFrame).
+ *
+ * V regionu jen pro čtení (nebo bez regionu) vypne Edit, jako to dřív dělalo
+ * tlačítko Edit v liště.
+ *
+ * @param v Instance; nesmí být NULL.
+ * @param[out] f Kontext; nesmí být NULL.
+ * @pre v->state.current_region_id je dohledané pro snapshot tohoto snímku.
+ * @post f->be je backend regionu (bez regionu nulový); v->state.edit_enabled je false, když region nejde zapisovat.
+ */
+static void mb_frame_build ( MembrowserView *v, MbFrame *f )
+{
+    st_MEMBROWSER_STATE *st = &v->state;
+    std::memset ( f, 0, sizeof ( *f ) );
+    for ( int i = 0; i < v->regions.count; i++ ) {
+        if ( v->regions.items[i].id == st->current_region_id ) {
+            f->region = &v->regions.items[i];
+            break;
+        }
+    }
+    f->total = f->region ? ( uint64_t ) f->region->size : 0;
+    f->hw_writable = f->region && f->region->writable != 0;
+    if ( !f->hw_writable ) st->edit_enabled = false;
+    f->can_edit = f->hw_writable && st->edit_enabled;
+    f->addr_digits = mb_addr_digits ( f->total );
+    if ( st->current_region_id >= 0 ) {
+        membrowser_io_make_emu_backend ( &f->be, st->current_region_id, f->can_edit );
+    }
+    f->extras.region_id = st->current_region_id;
+    f->extras.region_kind = st->current_key.kind;
+    f->extras.sub_id = st->current_key.sub_id;
+    f->extras.logical_base = f->region ? f->region->logical_base : 0xFFFFFFFFu;
+    f->extras.region_name = f->region ? f->region->name : NULL;
+}
+
+
+/**
+ * @brief Bublina posledního prvku i u zakázaného prvku (položka nabídky), zalomená jako ui_tooltip().
+ *
+ * ui_tooltip() bublinu zakázaného prvku neukáže; zakázaná položka nabídky ale
+ * má říct, proč je zakázaná.
+ *
+ * @param text Přeložený text; NULL nebo prázdný = nic.
+ * @pre Uvnitř okna, hned po prvku.
+ */
+static void mb_tooltip ( const char *text )
+{
+    if ( !text || !*text ) return;
+    if ( !ImGui::IsItemHovered ( ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled ) ) return;
+    /* písmo a zalamování se vyjmou před EndTooltip() (UiTooltipScope) */
+    if ( UiTooltipScope tip{} ) {
+        ImGui::TextUnformatted ( text );
+    }
+}
+
+
+/**
+ * @brief Mezera mezi skupinami lišty (UI_TOOLBAR_GROUP_GAP): prázdný prvek lišty nulové šířky.
+ * @pre Mezi ui_toolbar_begin() a ui_toolbar_end().
+ */
+static void mb_toolbar_gap ( void )
+{
+    ui_toolbar_item ( );
+    ImGui::Dummy ( ImVec2 ( 0.0f, 0.0f ) );
+}
+
+
+/**
+ * @brief Kombo banky regionů jednoho druhu v liště: text "Bank" a seznam připojených bank.
+ *
+ * Pro Memext (RAM, FLASH), Ramdisk STD a Ramdisk PEZIK. Banka se ukazuje
+ * jako sub_id - @p sub_min (PEZIK 0xE8 má sub_id 8 až 15 a banky 0 až 7).
+ *
+ * @param v       Instance; nesmí být NULL.
+ * @param id      ID komba ("##mb_memext_bank").
+ * @param kind    Druh regionu, jehož banky kombo nabízí.
+ * @param sub_min Nejmenší sub_id banky.
+ * @param sub_max Největší sub_id banky.
+ * @param tooltip Přeložená bublina komba.
+ * @pre Mezi ui_toolbar_begin() a ui_toolbar_end().
+ * @post Výběr banky přepne region instance (membrowser_state_select_region()).
+ */
+static void render_bank_combo ( MembrowserView *v, const char *id, int kind, int sub_min, int sub_max, const char *tooltip )
+{
+    st_MEMBROWSER_STATE *st = &v->state;
+    const st_MEMBROWSER_REGION_SNAPSHOT *snap = &v->regions;
+    ui_toolbar_text ( _( "Bank" ) );
+    ui_toolbar_item ( );
+    char cur[16];
+    std::snprintf ( cur, sizeof ( cur ), "0x%02X", ( unsigned ) ( st->current_key.sub_id - sub_min ) & 0xFFu );
+    const char *widest[1] = { "0xFF" };
+    ImGui::SetNextItemWidth ( ui_combo_fit_width ( widest, 1 ) );
+    if ( ui_combo_begin ( id, cur ) ) {
+        for ( int i = 0; i < snap->count; i++ ) {
+            const st_REGION_DESC *r = &snap->items[i];
+            if ( !r->connected || ( int ) r->kind != kind ) continue;
+            if ( r->sub_id < sub_min || r->sub_id > sub_max ) continue;
+            char opt[16];
+            std::snprintf ( opt, sizeof ( opt ), "0x%02X", ( unsigned ) ( r->sub_id - sub_min ) & 0xFFu );
+            const bool sel = ( r->sub_id == st->current_key.sub_id );
+            ImGui::PushID ( r->sub_id );
+            if ( ImGui::Selectable ( opt, sel ) ) membrowser_state_select_region ( st, r->id, kind, r->sub_id );
+            if ( sel ) ImGui::SetItemDefaultFocus ( );
+            ImGui::PopID ( );
+        }
+        ui_combo_end ( );
+    }
+    ui_tooltip ( tooltip );
+}
+
+
+/**
+ * @brief Výběr regionu v liště: kombo skupin a podle skupiny kombo typu a banky (Memext), banky (Ramdisk) nebo zařízení.
+ *
+ * Kombo skupin nabízí jen skupiny, které mají v posledním výčtu připojený
+ * region; jeho šířka je podle nejdelšího jména všech skupin, takže se lišta
+ * při přepnutí regionu neposouvá. Skupina s bankami při výběru přepne na
+ * první připojenou banku.
+ *
+ * @param v Instance; nesmí být NULL.
+ * @pre Mezi ui_toolbar_begin() a ui_toolbar_end().
+ */
+static void render_region_controls ( MembrowserView *v )
 {
     st_MEMBROWSER_STATE *st = &v->state;
     const st_MEMBROWSER_REGION_SNAPSHOT *snap = &v->regions;
 
-    bool writable = find_current_region_writable ( v );
-    uint64_t total = find_current_region_size ( v );
-
-    /* --- Load BIN. --- */
-    if ( ImGui::Button ( _L ( "Load BIN###mb_load_bin" ) ) ) {
-        membrowser_fileio_open_load ( st->current_region_id );
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Load .bin file into current region" ) );
-    }
-
-    ImGui::SameLine ( );
-
-    /* --- Save BIN. --- */
-    bool save_dis = ( total == 0 );
-    if ( save_dis ) ImGui::BeginDisabled ( );
-    if ( ImGui::Button ( _L ( "Save BIN###mb_save_bin" ) ) ) {
-        membrowser_fileio_open_save ( st->current_region_id );
-    }
-    if ( save_dis ) ImGui::EndDisabled ( );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Save current region content into .bin file" ) );
-    }
-
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-
-    /* --- Edit toggle (single gate, default OFF). Pro RO region zakázán.
-     * V1-polish-1: zjednodušený model - jediné tlačítko ovládá editaci.
-     * Dříve dvojitý gate (edit_enabled master + edit_active F2 toggle)
-     * způsoboval, že stisk tlačítka Edit: ON sice přepnul label, ale
-     * dispatch kláves vyžadoval ještě edit_active=true (= F2 stisk), což
-     * navíc kvůli early-return v dispatch nefungovalo. Tlačítko + F2 nyní
-     * obě dělají to samé: toggle edit_enabled. */
-    bool edit_dis = !writable;
-    if ( edit_dis ) {
-        ImGui::BeginDisabled ( );
-        st->edit_enabled = false;  /* RO -> force OFF */
-    }
-    const char *edit_label = st->edit_enabled
-        ? _L ( "Edit: ON###mb_edit_toggle" )
-        : _L ( "Edit: OFF###mb_edit_toggle" );
-
-    /* V1-polish-2 Bug 2: výrazný červený highlight když edit mode ON.
-     * Pattern z bookmarks/freeze "destructive" tlačítek - upozornění že
-     * další klávesy budou modifikovat data emulátoru.
-     *
-     * Barvy: button = sytá rezedo-červená, hovered o cca 15 % světlejší,
-     * active (mouse down) tmavší. OFF zůstává defaultní ImGui barva. */
-    bool pushed_edit_colors = false;
-    if ( st->edit_enabled && !edit_dis ) {
-        ImGui::PushStyleColor ( ImGuiCol_Button,
-                                 ImVec4 ( 0.78f, 0.20f, 0.20f, 1.00f ) );
-        ImGui::PushStyleColor ( ImGuiCol_ButtonHovered,
-                                 ImVec4 ( 0.92f, 0.32f, 0.32f, 1.00f ) );
-        ImGui::PushStyleColor ( ImGuiCol_ButtonActive,
-                                 ImVec4 ( 0.60f, 0.12f, 0.12f, 1.00f ) );
-        pushed_edit_colors = true;
-    }
-    if ( ImGui::Button ( edit_label ) ) {
-        st->edit_enabled = !st->edit_enabled;
-        st->edit_nibble = 0;
-    }
-    if ( pushed_edit_colors ) ImGui::PopStyleColor ( 3 );
-    if ( edit_dis ) ImGui::EndDisabled ( );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            edit_dis
-              ? _( "Region is read-only" )
-              : _( "Toggle edit mode (off by default for safety, F2 shortcut)" ) );
-    }
-
-    /* Edit semantics: "Clear edited" tlačítko pro manuální vymazání
-     * recently-edited highlight bytů. Disabled pokud žádné záznamy.
-     * Po region/bank switche se clear stejně spustí automaticky. */
-    int edited_n = membrowser_edited_count_for_instance ( st->instance_idx );
-    {
-        bool clr_dis = ( edited_n == 0 );
-        if ( clr_dis ) ImGui::BeginDisabled ( );
-        ImGui::SameLine ( );
-        if ( ImGui::Button ( _L ( "Clear edited###mb_edit_clear" ) ) ) {
-            membrowser_edited_clear_for_instance ( st->instance_idx );
-        }
-        if ( clr_dis ) ImGui::EndDisabled ( );
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( _( "Clear recently-edited byte highlights (%d)" ),
-                                 edited_n );
-        }
-    }
-
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-
-    /* --- V2: Regions sidebar toggle. --- */
-    membrowser_regions_render_toolbar_toggle ( st );
-
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-
-    /* --- V1: Layers panel toggle. --- */
-    membrowser_layers_render_toolbar_toggle ( st );
-
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-
-    /* --- Region combo (grupy + dynamické sub-controls). ---
-     *
-     * Dropdown listuje LOGICKÉ GRUPY (kategorie), ne per-bank items. To
-     * dramaticky zkrátí seznam i s plně připojeným Luftner Memextem (256
-     * banks) a 16 MB Ramdiskem (256 banks). Per-bank výběr pro Memext /
-     * Ramdisk se řeší dynamicky vedle dropdown (Type combo + Bank combo).
-     *
-     * Per-bank Sidebar Regions tree (membrowser_regions.cpp) zůstává beze
-     * změny - tam má per-bank zobrazení smysl jako navigační strom.
-     *
-     * Per-grupa "dostupnost":
-     *   - Grupa se zobrazí v dropdown jen pokud existuje aspoň 1 region
-     *     daného druhu v aktuálním snapshot (= per-arch + connected HW).
-     *   - Selected grupa se odvozuje z aktuálního (kind, sub_id) páru
-     *     pomocí membrowser_region_kind_to_group.
-     */
-    ImGui::TextUnformatted ( _( "Region:" ) );
-    ImGui::SameLine ( );
-
-    /* Zjisti aktuální grupu z (kind, sub_id). */
-    en_MEMBROWSER_REGION_GROUP cur_group = membrowser_region_kind_to_group (
-        st->current_key.kind, st->current_key.sub_id );
-
-    /* Připrav set "available" grup z aktuálního snapshotu. Iterace přes
-     * snap je O(n), ale n je malé (jedno volání per frame). */
+    const en_MEMBROWSER_REGION_GROUP cur_group = membrowser_region_kind_to_group ( st->current_key.kind, st->current_key.sub_id );
     bool group_available[MB_RG__COUNT] = { false };
     for ( int i = 0; i < snap->count; i++ ) {
         const st_REGION_DESC *r = &snap->items[i];
         if ( !r->connected ) continue;
-        en_MEMBROWSER_REGION_GROUP g = membrowser_region_kind_to_group (
-            ( int ) r->kind, r->sub_id );
-        if ( g >= 0 && g < MB_RG__COUNT ) {
-            group_available[g] = true;
-        }
+        const en_MEMBROWSER_REGION_GROUP g = membrowser_region_kind_to_group ( ( int ) r->kind, r->sub_id );
+        if ( g >= 0 && g < MB_RG__COUNT ) group_available[g] = true;
     }
 
-    /* Label aktuální grupy. */
-    const char *cur_group_label = membrowser_group_label_en ( cur_group );
-
-    ImGui::SetNextItemWidth ( 200 );
-    if ( ImGui::BeginCombo ( "##mb_region_group_combo", cur_group_label ) ) {
+    const char *names[MB_RG__COUNT];
+    for ( int g = 0; g < MB_RG__COUNT; g++ ) names[g] = _( membrowser_group_label_en ( ( en_MEMBROWSER_REGION_GROUP ) g ) );
+    ui_toolbar_item ( );
+    ImGui::SetNextItemWidth ( ui_combo_fit_width ( names, MB_RG__COUNT ) );
+    if ( ui_combo_begin ( "##mb_region_group_combo", _( membrowser_group_label_en ( cur_group ) ) ) ) {
         for ( int g = 0; g < MB_RG__COUNT; g++ ) {
             if ( !group_available[g] ) continue;
-            const char *glabel = membrowser_group_label_en (
-                ( en_MEMBROWSER_REGION_GROUP ) g );
-            bool selected = ( ( int ) cur_group == g );
+            const en_MEMBROWSER_REGION_GROUP new_g = ( en_MEMBROWSER_REGION_GROUP ) g;
+            const bool selected = ( ( int ) cur_group == g );
             ImGui::PushID ( g );
-            if ( ImGui::Selectable ( glabel, selected ) ) {
-                /* Změna grupy: pro grupy bez sub-controls okamžitě resolvuj
-                 * konkrétní (kind, sub_id). Pro grupy se sub-controls vyber
-                 * první dostupný region daného druhu jako default - dynamic
-                 * sub-control se pak může přepnout. */
-                en_MEMBROWSER_REGION_GROUP new_g =
-                    ( en_MEMBROWSER_REGION_GROUP ) g;
+            if ( ImGui::Selectable ( names[g], selected ) ) {
+                /* skupina bez banky: kanonický region; skupina s bankami: první připojený region skupiny */
                 int new_kind = REGION_KIND_LOGICAL;
-                int new_sub  = 0;
-
+                int new_sub = 0;
+                bool found = false;
                 if ( membrowser_group_has_subcontrols ( new_g ) ) {
-                    /* Najdi první connected region patřící do této grupy. */
-                    bool found = false;
-                    for ( int i = 0; i < snap->count; i++ ) {
+                    for ( int i = 0; i < snap->count && !found; i++ ) {
                         const st_REGION_DESC *r = &snap->items[i];
-                        if ( !r->connected ) continue;
-                        if ( membrowser_region_kind_to_group (
-                                 ( int ) r->kind, r->sub_id ) == new_g ) {
+                        if ( r->connected && membrowser_region_kind_to_group ( ( int ) r->kind, r->sub_id ) == new_g ) {
                             new_kind = ( int ) r->kind;
-                            new_sub  = r->sub_id;
+                            new_sub = r->sub_id;
                             found = true;
-                            break;
                         }
                     }
-                    if ( !found ) {
-                        /* Fallback - kanonický (kind, sub_id) z helperu.
-                         * Resolvuje se per find_region za chvíli. */
-                        membrowser_group_to_region ( new_g, 0, 0,
-                                                      &new_kind, &new_sub );
-                    }
-                } else {
-                    membrowser_group_to_region ( new_g, 0, 0,
-                                                  &new_kind, &new_sub );
                 }
-
-                int new_id = membrowser_io_find_region ( snap, new_kind,
-                                                          new_sub );
-                if ( new_id >= 0 ) {
-                    st->current_region_id = new_id;
-                    st->current_key.kind = new_kind;
-                    st->current_key.sub_id = new_sub;
-                    st->cursor_addr = 0;
-                    st->scroll_top_addr = 0;
-                    st->edit_nibble = 0;
-                    membrowser_state_save_to_persisted ( st );
-                }
+                if ( !found ) membrowser_group_to_region ( new_g, 0, 0, &new_kind, &new_sub );
+                const int new_id = membrowser_io_find_region ( snap, new_kind, new_sub );
+                if ( new_id >= 0 ) membrowser_state_select_region ( st, new_id, new_kind, new_sub );
             }
             if ( selected ) ImGui::SetItemDefaultFocus ( );
             ImGui::PopID ( );
         }
-        ImGui::EndCombo ( );
+        ui_combo_end ( );
     }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Select memory region category" ) );
-    }
+    ui_test_mark ( "mb.region_combo" );
+    ui_tooltip ( _( "Select memory region category" ) );
 
-    /* --- Sub-controls pro Memext (Type RAM/FLASH + Bank). --- */
     if ( cur_group == MB_RG_MEMEXT ) {
-        /* Type combo: vyber dostupné typy iterací snap-em. */
-        bool type_avail[2] = { false, false };  /* 0=RAM, 1=FLASH */
+        /* typ RAM / FLASH: jen typy s připojenou bankou */
+        bool type_avail[2] = { false, false };
         for ( int i = 0; i < snap->count; i++ ) {
             const st_REGION_DESC *r = &snap->items[i];
             if ( !r->connected ) continue;
-            if ( r->kind == REGION_KIND_MEMEXT_RAM )   type_avail[0] = true;
+            if ( r->kind == REGION_KIND_MEMEXT_RAM ) type_avail[0] = true;
             if ( r->kind == REGION_KIND_MEMEXT_FLASH ) type_avail[1] = true;
         }
-        int cur_type = ( st->current_key.kind == REGION_KIND_MEMEXT_FLASH )
-                       ? 1 : 0;
+        const int cur_type = ( st->current_key.kind == REGION_KIND_MEMEXT_FLASH ) ? 1 : 0;
         const char *type_labels[2] = { "RAM", "FLASH" };
-
-        ImGui::SameLine ( );
-        ImGui::SetNextItemWidth ( 70 );
-        if ( ImGui::BeginCombo ( "##mb_memext_type", type_labels[cur_type] ) ) {
+        ui_toolbar_item ( );
+        ImGui::SetNextItemWidth ( ui_combo_fit_width ( type_labels, 2 ) );
+        if ( ui_combo_begin ( "##mb_memext_type", type_labels[cur_type] ) ) {
             for ( int t = 0; t < 2; t++ ) {
                 if ( !type_avail[t] ) continue;
-                bool sel = ( t == cur_type );
+                const bool sel = ( t == cur_type );
                 if ( ImGui::Selectable ( type_labels[t], sel ) ) {
-                    /* Změna typu: vyber první bank dostupného nového typu. */
-                    int wanted_kind = ( t == 1 ) ? REGION_KIND_MEMEXT_FLASH
-                                                 : REGION_KIND_MEMEXT_RAM;
+                    const int wanted_kind = ( t == 1 ) ? REGION_KIND_MEMEXT_FLASH : REGION_KIND_MEMEXT_RAM;
                     for ( int i = 0; i < snap->count; i++ ) {
                         const st_REGION_DESC *r = &snap->items[i];
-                        if ( !r->connected ) continue;
-                        if ( ( int ) r->kind == wanted_kind ) {
-                            st->current_region_id = r->id;
-                            st->current_key.kind  = wanted_kind;
-                            st->current_key.sub_id = r->sub_id;
-                            st->cursor_addr = 0;
-                            st->scroll_top_addr = 0;
-                            st->edit_nibble = 0;
-                            membrowser_state_save_to_persisted ( st );
+                        if ( r->connected && ( int ) r->kind == wanted_kind ) {
+                            membrowser_state_select_region ( st, r->id, wanted_kind, r->sub_id );
                             break;
                         }
                     }
                 }
                 if ( sel ) ImGui::SetItemDefaultFocus ( );
             }
-            ImGui::EndCombo ( );
+            ui_combo_end ( );
         }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s", _( "Memext memory type" ) );
-        }
-
-        /* Bank combo: dostupné banky pro aktuální typ. */
-        ImGui::SameLine ( );
-        ImGui::TextUnformatted ( _( "Bank:" ) );
-        ImGui::SameLine ( );
-        char bank_label[16];
-        std::snprintf ( bank_label, sizeof ( bank_label ), "0x%02X",
-                        st->current_key.sub_id );
-        ImGui::SetNextItemWidth ( 80 );
-        if ( ImGui::BeginCombo ( "##mb_memext_bank", bank_label ) ) {
-            for ( int i = 0; i < snap->count; i++ ) {
-                const st_REGION_DESC *r = &snap->items[i];
-                if ( !r->connected ) continue;
-                if ( ( int ) r->kind != st->current_key.kind ) continue;
-                char opt[16];
-                std::snprintf ( opt, sizeof ( opt ), "0x%02X", r->sub_id );
-                bool sel = ( r->sub_id == st->current_key.sub_id );
-                ImGui::PushID ( r->sub_id );
-                if ( ImGui::Selectable ( opt, sel ) ) {
-                    st->current_region_id = r->id;
-                    st->current_key.sub_id = r->sub_id;
-                    st->cursor_addr = 0;
-                    st->scroll_top_addr = 0;
-                    st->edit_nibble = 0;
-                    membrowser_state_save_to_persisted ( st );
-                }
-                if ( sel ) ImGui::SetItemDefaultFocus ( );
-                ImGui::PopID ( );
-            }
-            ImGui::EndCombo ( );
-        }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s", _( "Memext bank index" ) );
-        }
-    }
-
-    /* --- Sub-control pro Ramdisk STD (Bank). --- */
-    if ( cur_group == MB_RG_RAMDISK_STD ) {
-        ImGui::SameLine ( );
-        ImGui::TextUnformatted ( _( "Bank:" ) );
-        ImGui::SameLine ( );
-        char bank_label[16];
-        std::snprintf ( bank_label, sizeof ( bank_label ), "0x%02X",
-                        st->current_key.sub_id );
-        ImGui::SetNextItemWidth ( 80 );
-        if ( ImGui::BeginCombo ( "##mb_ramdisk_bank", bank_label ) ) {
-            for ( int i = 0; i < snap->count; i++ ) {
-                const st_REGION_DESC *r = &snap->items[i];
-                if ( !r->connected ) continue;
-                if ( r->kind != REGION_KIND_RAMDISK_STD ) continue;
-                char opt[16];
-                std::snprintf ( opt, sizeof ( opt ), "0x%02X", r->sub_id );
-                bool sel = ( r->sub_id == st->current_key.sub_id );
-                ImGui::PushID ( r->sub_id );
-                if ( ImGui::Selectable ( opt, sel ) ) {
-                    st->current_region_id = r->id;
-                    st->current_key.sub_id = r->sub_id;
-                    st->cursor_addr = 0;
-                    st->scroll_top_addr = 0;
-                    st->edit_nibble = 0;
-                    membrowser_state_save_to_persisted ( st );
-                }
-                if ( sel ) ImGui::SetItemDefaultFocus ( );
-                ImGui::PopID ( );
-            }
-            ImGui::EndCombo ( );
-        }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s", _( "Ramdisk STD bank index" ) );
-        }
-    }
-
-    /* --- Sub-control pro Ramdisk PEZIK (port 0x68 / 0xE8) - Bank. ---
-     *
-     * sub_id 0..7 = port 0x68, 8..15 = port 0xE8 (per dbgapi konvence).
-     * Filtrujeme jen banky patřící do aktuální PEZIK instance. */
-    if ( cur_group == MB_RG_RAMDISK_PEZIK_68
-         || cur_group == MB_RG_RAMDISK_PEZIK_E8 ) {
-        bool is_e8 = ( cur_group == MB_RG_RAMDISK_PEZIK_E8 );
-        int  sub_min = is_e8 ? 8 : 0;
-        int  sub_max = is_e8 ? 15 : 7;
-        int  display_bank = st->current_key.sub_id - sub_min;
-
-        ImGui::SameLine ( );
-        ImGui::TextUnformatted ( _( "Bank:" ) );
-        ImGui::SameLine ( );
-        char bank_label[16];
-        std::snprintf ( bank_label, sizeof ( bank_label ), "0x%02X",
-                        display_bank );
-        ImGui::SetNextItemWidth ( 80 );
-        if ( ImGui::BeginCombo ( "##mb_pezik_bank", bank_label ) ) {
-            for ( int i = 0; i < snap->count; i++ ) {
-                const st_REGION_DESC *r = &snap->items[i];
-                if ( !r->connected ) continue;
-                if ( r->kind != REGION_KIND_RAMDISK_PEZIK ) continue;
-                if ( r->sub_id < sub_min || r->sub_id > sub_max ) continue;
-                int local_bank = r->sub_id - sub_min;
-                char opt[16];
-                std::snprintf ( opt, sizeof ( opt ), "0x%02X", local_bank );
-                bool sel = ( r->sub_id == st->current_key.sub_id );
-                ImGui::PushID ( r->sub_id );
-                if ( ImGui::Selectable ( opt, sel ) ) {
-                    st->current_region_id = r->id;
-                    st->current_key.sub_id = r->sub_id;
-                    st->cursor_addr = 0;
-                    st->scroll_top_addr = 0;
-                    st->edit_nibble = 0;
-                    membrowser_state_save_to_persisted ( st );
-                }
-                if ( sel ) ImGui::SetItemDefaultFocus ( );
-                ImGui::PopID ( );
-            }
-            ImGui::EndCombo ( );
-        }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                is_e8 ? _( "Ramdisk PEZIK port 0xE8 bank index" )
-                      : _( "Ramdisk PEZIK port 0x68 bank index" ) );
-        }
-    }
-
-    /* --- Sub-control pro paměť zařízení devbus: výběr regionu podle
-     * jména z deskriptoru zařízení (jen připojená zařízení). --- */
-    if ( cur_group == MB_RG_DEVICE ) {
+        ui_tooltip ( _( "Memext memory type" ) );
+        render_bank_combo ( v, "##mb_memext_bank", st->current_key.kind, 0, 0xFF, _( "Memext bank index" ) );
+    } else if ( cur_group == MB_RG_RAMDISK_STD ) {
+        render_bank_combo ( v, "##mb_ramdisk_bank", REGION_KIND_RAMDISK_STD, 0, 0xFF, _( "Ramdisk STD bank index" ) );
+    } else if ( cur_group == MB_RG_RAMDISK_PEZIK_68 ) {
+        render_bank_combo ( v, "##mb_pezik_bank", REGION_KIND_RAMDISK_PEZIK, 0, 7, _( "Ramdisk PEZIK port 0x68 bank index" ) );
+    } else if ( cur_group == MB_RG_RAMDISK_PEZIK_E8 ) {
+        render_bank_combo ( v, "##mb_pezik_bank", REGION_KIND_RAMDISK_PEZIK, 8, 15, _( "Ramdisk PEZIK port 0xE8 bank index" ) );
+    } else if ( cur_group == MB_RG_DEVICE ) {
+        /* paměť zařízení devbus: výběr regionu podle jména z deskriptoru zařízení */
         const st_REGION_DESC *cur = NULL;
+        const char *dev_names[32];
+        int dev_n = 0;
         for ( int i = 0; i < snap->count; i++ ) {
             const st_REGION_DESC *r = &snap->items[i];
-            if ( r->kind == REGION_KIND_DEVICE && r->sub_id == st->current_key.sub_id ) cur = r;
+            if ( r->kind != REGION_KIND_DEVICE ) continue;
+            if ( r->sub_id == st->current_key.sub_id ) cur = r;
+            if ( r->connected && dev_n < 32 ) dev_names[dev_n++] = _( r->name );
         }
-        ImGui::SameLine ( );
-        ImGui::SetNextItemWidth ( 220 );
-        if ( ImGui::BeginCombo ( "##mb_device_region", cur ? _( cur->name ) : "?" ) ) {
+        ui_toolbar_item ( );
+        ImGui::SetNextItemWidth ( ui_combo_fit_width ( dev_names, dev_n ) );
+        if ( ui_combo_begin ( "##mb_device_region", cur ? _( cur->name ) : "?" ) ) {
             for ( int i = 0; i < snap->count; i++ ) {
                 const st_REGION_DESC *r = &snap->items[i];
                 if ( !r->connected || r->kind != REGION_KIND_DEVICE ) continue;
-                bool sel = ( r->sub_id == st->current_key.sub_id );
+                const bool sel = ( r->sub_id == st->current_key.sub_id );
                 ImGui::PushID ( r->sub_id );
-                if ( ImGui::Selectable ( _( r->name ), sel ) ) {
-                    st->current_region_id = r->id;
-                    st->current_key.sub_id = r->sub_id;
-                    st->cursor_addr = 0;
-                    st->scroll_top_addr = 0;
-                    st->edit_nibble = 0;
-                    membrowser_state_save_to_persisted ( st );
-                }
+                if ( ImGui::Selectable ( _( r->name ), sel ) ) membrowser_state_select_region ( st, r->id, REGION_KIND_DEVICE, r->sub_id );
                 if ( sel ) ImGui::SetItemDefaultFocus ( );
                 ImGui::PopID ( );
             }
-            ImGui::EndCombo ( );
+            ui_combo_end ( );
         }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s", _( "Memory of a connected expansion device" ) );
-        }
+        ui_tooltip ( _( "Memory of a connected expansion device" ) );
     }
 }
 
 
-/* Forward declarace - paging inline volaný na konci toolbar_row3. */
-static void render_paging_inline ( MembrowserView *v );
-
-
-/* Toolbar row 2 - view options (Encoding/Bytes-per-row/ASCII toggle).
- * Per Michalova úprava (V0-polish-6) navigace (HEX/DEC/Goto/Search/Page)
- * přesunuta na samostatný Row 3 - Row 2 zůstal jen pro "jak zobrazujeme"
- * (encoding, šířka, ASCII column).
+/**
+ * @brief Lišta okna: region, Go to, Edit, Search (poslední prvek).
  *
- *   Encoding: ▼ | Bytes/row: ▼ | [x] ASCII
+ * Go to je dvojice polí jedné hodnoty (hex s předponou 0x a desítkově,
+ * ui_hexdec_field(); parser polí adres desítkový zápis s předponou nezná,
+ * proto desítkové pole zůstává). Hodnota je vždy v regionu (pole ji ořízne);
+ * kurzor se přesune až Enter v kterémkoli z polí nebo tlačítko Go. Edit je
+ * přepínač se stavem tvarem (zakázaný v regionu jen pro čtení), Search
+ * otevře panel hledání a dá fokus do pole vzoru. Stránky a přepínače panelů
+ * jsou od kroku S19 v řádku nabídky (render_menubar_right()).
+ *
+ * @param v Instance; nesmí být NULL.
+ * @param f Snímkový kontext; nesmí být NULL.
+ * @pre Uvnitř okna instance, pod nabídkovou lištou.
+ * @post v->toolbar_need_px je šířka okna, při které se lišta vejde celá.
  */
-static void render_toolbar_row2 ( MembrowserView *v )
+static void render_toolbar ( MembrowserView *v, const MbFrame *f )
 {
     st_MEMBROWSER_STATE *st = &v->state;
+    ui_toolbar_begin ( "mb_toolbar" );
 
-    /* --- Encoding combo. --- */
-    ImGui::TextUnformatted ( _( "Encoding:" ) );
-    ImGui::SameLine ( );
+    render_region_controls ( v );
+    mb_toolbar_gap ( );
 
-    ImGui::SetNextItemWidth ( 220 );
-    if ( ImGui::BeginCombo ( "##mb_enc_combo",
-                              membrowser_encoding_label ( st->current_encoding ) ) ) {
+    /* Go to: Enter se pozná před kreslením polí (pole ho samo zpracuje a přestane být aktivní) */
+    ui_toolbar_text ( _( "Go to" ) );
+    ui_toolbar_item ( );
+    const unsigned goto_max = ( f->total > 0 ) ? ( unsigned ) ( f->total - 1 ) : 0u;
+    if ( st->goto_addr > goto_max ) st->goto_addr = goto_max;
+    ImGui::PushID ( "mb_goto" );
+    const ImGuiID hex_id = ImGui::GetID ( "##hex" );
+    const ImGuiID dec_id = ImGui::GetID ( "##dec" );
+    ImGui::PopID ( );
+    const ImGuiID active = ImGui::GetActiveID ( );
+    bool go = ( active == hex_id || active == dec_id )
+              && ( ImGui::IsKeyPressed ( ImGuiKey_Enter, false ) || ImGui::IsKeyPressed ( ImGuiKey_KeypadEnter, false ) );
+    ImGui::BeginDisabled ( f->total == 0 );
+    unsigned goto_val = st->goto_addr;
+    ui_hexdec_field ( "mb_goto", &goto_val, goto_max );
+    st->goto_addr = goto_val;
+    ImGui::EndDisabled ( );
+    ui_test_mark ( "mb.goto" );
+    ui_tooltip ( _( "Address in the region, hex on the left, decimal on the right. Enter or Go moves the cursor there." ) );
+    /* textová pole lišty: hex pohled jim nebere znaky (ASCII editace) */
+    membrowser_hexview_register_toolbar_input ( hex_id );
+    membrowser_hexview_register_toolbar_input ( dec_id );
+    ui_toolbar_item ( );
+    ImGui::BeginDisabled ( f->total == 0 );
+    if ( ui_tool_icon_button ( "##mb_goto_go", ICON_LC_CORNER_DOWN_LEFT, ">", _( "Go to the address (Enter)" ) ) ) go = true;
+    ImGui::EndDisabled ( );
+    ui_test_mark ( "mb.goto_go" );
+    if ( go && f->total > 0 ) {
+        st->cursor_addr = st->goto_addr;
+        st->edit_nibble = 0;
+        membrowser_state_save_to_persisted ( st );
+    }
+
+    mb_toolbar_gap ( );
+    ImGui::BeginDisabled ( !f->hw_writable );
+    bool edit = st->edit_enabled;
+    if ( ui_toolbar_toggle ( _L ( "Edit##mb_edit_toggle" ), ICON_LC_PENCIL, &edit,
+                             f->hw_writable ? _( "Toggle edit mode (off by default for safety, F2 shortcut)" )
+                                            : _( "Region is read-only" ) ) ) {
+        st->edit_enabled = edit;
+        st->edit_nibble = 0;
+    }
+    ImGui::EndDisabled ( );
+    ui_test_mark ( "mb.edit_toggle" );
+
+    bool search = st->search_panel_open;
+    if ( ui_toolbar_toggle ( _L ( "Search##mb_search_btn" ), ICON_LC_SEARCH, &search,
+                             _( "Show or hide the search panel (Ctrl+F)" ) ) ) {
+        st->search_panel_open = search;
+        if ( search ) st->search_focus_pending = true;
+    }
+    ui_test_mark ( "mb.search_btn" );
+
+    /* Search je poslední prvek lišty: šířka, kterou lišta potřebuje, pro minimální šířku okna */
+    {
+        const ImGuiWindow *window = ImGui::GetCurrentWindow ( );
+        if ( !window->SkipItems ) v->toolbar_need_px = ceilf ( ImGui::GetItemRectMax ( ).x - window->Pos.x + window->WindowPadding.x );
+    }
+
+    ui_toolbar_end ( );
+}
+
+
+/**
+ * @brief Pravá skupina řádku nabídky: předchozí a další stránka, text "Page N of M" a přepínače panelů Regions a Layers.
+ *
+ * Ploché prvky ui_menubar_*() zarovnané k pravému okraji (krok S19; dřív
+ * pravá skupina lišty nástrojů). Stránka má 16 řádků jako PgUp a PgDn.
+ * V úzkém okně nejdřív zmizí text stránky (údaj je pak druhým řádkem
+ * bubliny šipek), potom popisky přepínačů (zůstanou ikony, popisek je
+ * v bublině).
+ *
+ * @param v Instance; nesmí být NULL.
+ * @param f Snímkový kontext; nesmí být NULL.
+ * @pre Uvnitř nabídkové lišty okna, po nabídkách.
+ * @post v->menubar_need_px je šířka okna, při které se skupina v nejužší podobě vejde vedle nabídek.
+ */
+static void render_menubar_right ( MembrowserView *v, const MbFrame *f )
+{
+    st_MEMBROWSER_STATE *st = &v->state;
+    ui_menubar_right_begin ( "mb_menubar_right" );
+
+    int bpr = st->bytes_per_row;
+    if ( bpr != 8 && bpr != 16 && bpr != 32 ) bpr = 16;
+    const uint64_t page_bytes = ( uint64_t ) bpr * 16ULL;
+    const uint64_t total_pages = ( f->total + page_bytes - 1ULL ) / page_bytes;
+    const uint64_t cur_page = ( uint64_t ) st->cursor_addr / page_bytes;
+
+    /* text stránky a jeho nejširší podoba ("8" na každou číslici), ať prvky za ním stojí */
+    char page[64] = "", widest[64] = "";
+    if ( f->total > 0 ) {
+        char nines[24];
+        const int nd = std::snprintf ( nines, sizeof ( nines ), "%llu", ( unsigned long long ) total_pages );
+        for ( int i = 0; i < nd && i < ( int ) sizeof ( nines ) - 1; i++ ) nines[i] = '8';
+        const unsigned long long widest_n = std::strtoull ( nines, NULL, 10 );
+        std::snprintf ( page, sizeof ( page ), _( "Page %llu of %llu" ), ( unsigned long long ) ( cur_page + 1ULL ),
+                        ( unsigned long long ) total_pages );
+        std::snprintf ( widest, sizeof ( widest ), _( "Page %llu of %llu" ), widest_n, widest_n );
+    }
+    /* bez textu v řádku nabídky nese údaj o stránce bublina šipek */
+    const bool page_in_tip = page[0] && ui_menubar_right_level ( ) >= UI_MENUBAR_LEVEL_NO_TEXT;
+    char tip_prev[160], tip_next[160];
+    if ( page_in_tip ) {
+        std::snprintf ( tip_prev, sizeof ( tip_prev ), "%s\n%s", _( "Previous page (PgUp)" ), page );
+        std::snprintf ( tip_next, sizeof ( tip_next ), "%s\n%s", _( "Next page (PgDn)" ), page );
+    } else {
+        std::snprintf ( tip_prev, sizeof ( tip_prev ), "%s", _( "Previous page (PgUp)" ) );
+        std::snprintf ( tip_next, sizeof ( tip_next ), "%s", _( "Next page (PgDn)" ) );
+    }
+
+    if ( ui_menubar_icon_button ( "##mb_page_prev", ICON_LC_CHEVRON_UP, "<", f->total > 0 && cur_page > 0, tip_prev ) && cur_page > 0 ) {
+        st->cursor_addr = ( uint32_t ) ( ( cur_page - 1ULL ) * page_bytes );
+        st->edit_nibble = 0;
+        membrowser_state_save_to_persisted ( st );
+    }
+    ui_test_mark ( "mb.page_prev" );
+    if ( ui_menubar_icon_button ( "##mb_page_next", ICON_LC_CHEVRON_DOWN, ">", f->total > 0 && cur_page + 1ULL < total_pages, tip_next )
+         && cur_page + 1ULL < total_pages ) {
+        st->cursor_addr = ( uint32_t ) ( ( cur_page + 1ULL ) * page_bytes );
+        st->edit_nibble = 0;
+        membrowser_state_save_to_persisted ( st );
+    }
+    ui_test_mark ( "mb.page_next" );
+    if ( page[0] ) {
+        ui_menubar_text ( page, widest );
+        /* značka jen s kresleným textem (jinak by nesla obdélník šipky) */
+        if ( ui_menubar_right_level ( ) == UI_MENUBAR_LEVEL_FULL ) ui_test_mark ( "mb.page_text" );
+    }
+
+    bool regions = st->regions_panel_open;
+    if ( ui_menubar_toggle ( _L ( "Regions##mb_regions_toggle" ), ICON_LC_PANEL_LEFT, &regions,
+                             _( "Toggle Regions sidebar (hierarchical region tree)" ) ) ) {
+        st->regions_panel_open = regions;
+        membrowser_state_save_to_persisted ( st );
+    }
+    ui_test_mark ( "mb.regions_toggle" );
+    bool layers = st->layers_panel_open;
+    if ( ui_menubar_toggle ( _L ( "Layers##mb_layers_toggle" ), ICON_LC_LAYERS, &layers,
+                             _( "Toggle Layers side panel (color overlays, snapshot, freeze)" ) ) ) {
+        st->layers_panel_open = layers;
+        membrowser_state_save_to_persisted ( st );
+    }
+    ui_test_mark ( "mb.layers_toggle" );
+
+    v->menubar_need_px = ui_menubar_right_end ( );
+}
+
+
+/**
+ * @brief Nabídka File: Load BIN..., Save BIN....
+ *
+ * Load BIN... je zakázané v regionu jen pro čtení (dřív povolené, chyba až po
+ * výběru souboru a rozsahu).
+ *
+ * @param v Instance.
+ * @param f Snímkový kontext.
+ * @pre Uvnitř nabídkové lišty okna.
+ */
+static void render_menu_file ( MembrowserView *v, const MbFrame *f )
+{
+    st_MEMBROWSER_STATE *st = &v->state;
+    const bool open = ImGui::BeginMenu ( _L ( "File##mb_menu_file" ) );
+    ui_test_mark ( "mb.menu_file" );
+    if ( !open ) return;
+    if ( ImGui::MenuItem ( _L ( "Load BIN...##mb_load_bin" ), NULL, false, f->total > 0 && f->hw_writable ) ) {
+        membrowser_fileio_open_load ( st->instance_idx, st->current_region_id );
+    }
+    ui_test_mark ( "mb.file_load" );
+    mb_tooltip ( f->hw_writable ? _( "Load .bin file into current region" ) : _( "Region is read-only" ) );
+    if ( ImGui::MenuItem ( _L ( "Save BIN...##mb_save_bin" ), NULL, false, f->total > 0 ) ) {
+        membrowser_fileio_open_save ( st->instance_idx, st->current_region_id );
+    }
+    ui_test_mark ( "mb.file_save" );
+    mb_tooltip ( _( "Save current region content into .bin file" ) );
+    ImGui::EndMenu ( );
+}
+
+
+/**
+ * @brief Nabídka Edit: Edit Mode, Clear Edited Marks, Fill at Cursor..., Undo, Redo, Freeze, poznámka, Insert Character....
+ *
+ * Akce pracují s bajtem pod kurzorem (stejné jako nabídka řádku hex pohledu,
+ * která kurzor přesune na bajt pod pravým klikem). Zápis do paměti (Fill,
+ * Undo, Redo, Insert Character) je povolený jen se zapnutým Edit; zakázaná
+ * položka v bublině řekne proč.
+ *
+ * @param v Instance.
+ * @param f Snímkový kontext.
+ * @pre Uvnitř nabídkové lišty okna.
+ */
+static void render_menu_edit ( MembrowserView *v, MbFrame *f )
+{
+    st_MEMBROWSER_STATE *st = &v->state;
+    const bool open = ImGui::BeginMenu ( _L ( "Edit##mb_menu_edit" ) );
+    ui_test_mark ( "mb.menu_edit" );
+    if ( !open ) return;
+    const int kind = st->current_key.kind;
+    const int sub = st->current_key.sub_id;
+    const uint32_t cur = st->cursor_addr;
+    const char *why_not = !f->hw_writable ? _( "Region is read-only" ) : _( "Turn on Edit Mode (F2) to write into the region." );
+
+    bool edit = st->edit_enabled;
+    if ( ImGui::MenuItem ( _L ( "Edit Mode##mb_edit_mode" ), "F2", &edit, f->hw_writable ) ) {
+        st->edit_enabled = edit;
+        st->edit_nibble = 0;
+    }
+    ui_test_mark ( "mb.edit_mode" );
+    mb_tooltip ( f->hw_writable ? _( "Toggle edit mode (off by default for safety, F2 shortcut)" ) : _( "Region is read-only" ) );
+    const int edited_n = membrowser_edited_count_for_instance ( st->instance_idx );
+    if ( ImGui::MenuItem ( _L ( "Clear Edited Marks##mb_edit_clear" ), NULL, false, edited_n > 0 ) ) {
+        membrowser_edited_clear_for_instance ( st->instance_idx );
+    }
+    char tip[160];
+    std::snprintf ( tip, sizeof ( tip ), _( "Clear recently-edited byte highlights (%d)" ), edited_n );
+    mb_tooltip ( tip );
+    ImGui::Separator ( );
+
+    if ( ImGui::MenuItem ( _L ( "Fill at Cursor...##mb_edit_fill" ), NULL, false, f->can_edit && f->total > 0 ) ) {
+        membrowser_fill_dialog_request_open ( st->instance_idx, kind, sub, ( uint64_t ) cur, f->total, f->region ? f->region->name : "" );
+    }
+    ui_test_mark ( "mb.edit_fill" );
+    mb_tooltip ( f->can_edit ? _( "Fill a range from the cursor with zeros, a value, a pattern or random bytes." ) : why_not );
+    int undo_n = 0, redo_n = 0;
+    membrowser_undo_stats ( kind, sub, &undo_n, &redo_n );
+    char text[80];
+    char label[96];
+    std::snprintf ( text, sizeof ( text ), _( "Undo (%d levels)" ), undo_n );
+    std::snprintf ( label, sizeof ( label ), "%s###mb_edit_undo", text );
+    if ( ImGui::MenuItem ( label, "Ctrl+Z", false, f->can_edit && undo_n > 0 ) ) {
+        membrowser_fill_dialog_do_undo ( &f->be, kind, sub, st->instance_idx );
+    }
+    ui_test_mark ( "mb.edit_undo" );
+    if ( !f->can_edit ) mb_tooltip ( why_not );
+    std::snprintf ( text, sizeof ( text ), _( "Redo (%d levels)" ), redo_n );
+    std::snprintf ( label, sizeof ( label ), "%s###mb_edit_redo", text );
+    if ( ImGui::MenuItem ( label, "Ctrl+Y", false, f->can_edit && redo_n > 0 ) ) {
+        membrowser_fill_dialog_do_redo ( &f->be, kind, sub, st->instance_idx );
+    }
+    ui_test_mark ( "mb.edit_redo" );
+    if ( !f->can_edit ) mb_tooltip ( why_not );
+    ImGui::Separator ( );
+
+    uint8_t val = 0;
+    const bool have_val = f->be.read_bytes && f->total > 0 && f->be.read_bytes ( f->be.ctx, ( uint64_t ) cur, &val, 1 ) == 1;
+    if ( freeze_is_frozen ( kind, sub, cur, NULL ) ) {
+        if ( ImGui::MenuItem ( _L ( "Unfreeze Byte##mb_edit_unfreeze" ) ) ) ( void ) dbg_ui_freeze_remove ( kind, sub, cur );
+    } else {
+        std::snprintf ( label, sizeof ( label ), _( "Freeze Byte (= 0x%02X)###mb_edit_freeze" ), ( unsigned ) val );
+        if ( ImGui::MenuItem ( label, NULL, false, have_val ) ) ( void ) dbg_ui_freeze_add ( kind, sub, cur, val );
+    }
+    mb_tooltip ( _( "Keep the byte at the cursor at this value (the emulator writes it back every frame)." ) );
+    const st_MB_ANNOTATION *annot = membrowser_annotations_find ( kind, sub, cur );
+    if ( ImGui::MenuItem ( annot ? _L ( "Edit Annotation...##mb_edit_annot" ) : _L ( "Add Annotation...##mb_edit_annot" ), NULL, false,
+                           f->total > 0 ) ) {
+        membrowser_annot_dialog_request_open ( st->instance_idx, kind, sub, cur );
+    }
+    ui_test_mark ( "mb.edit_annot" );
+    if ( annot ) {
+        if ( ImGui::MenuItem ( _L ( "Delete Annotation##mb_edit_annot_del" ) ) ) membrowser_annot_dialog_delete_at ( kind, sub, cur );
+        ui_test_mark ( "mb.edit_annot_del" );
+    }
+    ImGui::Separator ( );
+    if ( ImGui::MenuItem ( _L ( "Insert Character...##mb_edit_charins" ), NULL, false, f->can_edit ) ) {
+        membrowser_char_inserter_open ( st->instance_idx );
+    }
+    mb_tooltip ( f->can_edit ? _( "Open the Char Inserter: a click on a character writes it at the cursor." ) : why_not );
+    ImGui::EndMenu ( );
+}
+
+
+/**
+ * @brief Nabídka View: Encoding >, Bytes per Row >, ASCII Column, PC Row, SP Row, Origin Labels, panely, Search.
+ *
+ * PC Row, SP Row a Origin Labels mají smysl jen v regionu Logical Z80; jinde
+ * jsou zakázané (dřív skryté).
+ *
+ * @param v Instance.
+ * @pre Uvnitř nabídkové lišty okna.
+ */
+static void render_menu_view ( MembrowserView *v )
+{
+    st_MEMBROWSER_STATE *st = &v->state;
+    const bool open = ImGui::BeginMenu ( _L ( "View##mb_menu_view" ) );
+    ui_test_mark ( "mb.menu_view" );
+    if ( !open ) return;
+    bool changed = false;
+
+    const bool enc_open = ImGui::BeginMenu ( _L ( "Encoding##mb_view_enc" ) );
+    ui_test_mark ( "mb.view_enc" );
+    if ( enc_open ) {
         for ( int i = 0; i < ( int ) MEMBROWSER_ENC__COUNT; i++ ) {
-            bool sel = ( st->current_encoding == i );
-            if ( ImGui::Selectable ( membrowser_encoding_label ( i ), sel ) ) {
+            ImGui::PushID ( i );
+            if ( ImGui::MenuItem ( membrowser_encoding_label ( i ), NULL, st->current_encoding == i ) && st->current_encoding != i ) {
                 st->current_encoding = i;
                 st->edit_nibble = 0;
-                membrowser_state_save_to_persisted ( st );
-                /* V0-leftovers F5: encoding change → cache flush
-                 * (per brief explicit invalidation point - jistota že
-                 * uživatel uvidí fresh decode i v případě podivných
-                 * race conditions). */
+                changed = true;
+                /* nové dekódování ve sloupci ASCII: stránková cache čtení se zahodí */
                 membrowser_io_cache_invalidate_all ( );
             }
-            if ( sel ) ImGui::SetItemDefaultFocus ( );
+            ImGui::PopID ( );
         }
-        ImGui::EndCombo ( );
+        ImGui::EndMenu ( );
     }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "ASCII column encoding" ) );
-    }
+    mb_tooltip ( _( "ASCII column encoding" ) );
 
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-
-    /* --- Bytes/row dropdown. --- */
-    ImGui::TextUnformatted ( _( "Bytes/row:" ) );
-    ImGui::SameLine ( );
-    char bpr_label[8];
-    std::snprintf ( bpr_label, sizeof ( bpr_label ), "%d", st->bytes_per_row );
-    /* Bugfix-final Bug 3b: combo width 60 -> 80 aby se hodnota "32"
-     * vešla vedle arrow dropdownu. Při 60 ImGui ořezával zobrazenou
-     * hodnotu na "1" (zbytek byte glyphu skryt za arrow). */
-    ImGui::SetNextItemWidth ( 80 );
-    if ( ImGui::BeginCombo ( "##mb_bpr_combo", bpr_label ) ) {
-        const int options[3] = { 8, 16, 32 };
+    const bool bpr_open = ImGui::BeginMenu ( _L ( "Bytes per Row##mb_view_bpr" ) );
+    ui_test_mark ( "mb.view_bpr" );
+    if ( bpr_open ) {
+        static const int options[3] = { 8, 16, 32 };
+        static const char *const marks[3] = { "mb.view_bpr_8", "mb.view_bpr_16", "mb.view_bpr_32" };
         for ( int i = 0; i < 3; i++ ) {
             char opt[8];
             std::snprintf ( opt, sizeof ( opt ), "%d", options[i] );
-            bool sel = ( st->bytes_per_row == options[i] );
-            if ( ImGui::Selectable ( opt, sel ) ) {
+            if ( ImGui::MenuItem ( opt, NULL, st->bytes_per_row == options[i] ) && st->bytes_per_row != options[i] ) {
                 st->bytes_per_row = options[i];
                 st->edit_nibble = 0;
-                membrowser_state_save_to_persisted ( st );
+                changed = true;
             }
-            if ( sel ) ImGui::SetItemDefaultFocus ( );
+            ui_test_mark ( marks[i] );
         }
-        ImGui::EndCombo ( );
+        ImGui::EndMenu ( );
     }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Bytes per row (8/16/32)" ) );
-    }
+    mb_tooltip ( _( "Bytes per row (8/16/32)" ) );
 
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
+    if ( ImGui::MenuItem ( _L ( "ASCII Column##mb_view_ascii" ), NULL, &st->ascii_column_visible ) ) changed = true;
+    ui_test_mark ( "mb.view_ascii" );
+    mb_tooltip ( _( "Show or hide ASCII decoded column" ) );
+    const bool logical = ( st->current_key.kind == REGION_KIND_LOGICAL );
+    const char *only_logical = _( "Only in the Logical Z80 region." );
+    if ( ImGui::MenuItem ( _L ( "PC Row##mb_view_pc" ), NULL, &st->show_pc_marker, logical ) ) changed = true;
+    mb_tooltip ( logical ? _( "Highlight row containing Z80 PC" ) : only_logical );
+    if ( ImGui::MenuItem ( _L ( "SP Row##mb_view_sp" ), NULL, &st->show_sp_marker, logical ) ) changed = true;
+    mb_tooltip ( logical ? _( "Highlight row containing Z80 SP" ) : only_logical );
+    if ( ImGui::MenuItem ( _L ( "Origin Labels##mb_view_origin" ), NULL, &st->show_origin_labels, logical ) ) changed = true;
+    mb_tooltip ( logical ? _( "Show per-row physical origin label (banking-aware)" ) : only_logical );
+    ImGui::Separator ( );
 
-    /* --- ASCII column toggle. --- */
-    if ( ImGui::Checkbox ( _L ( "ASCII###mb_ascii_toggle" ),
-                            &st->ascii_column_visible ) ) {
-        membrowser_state_save_to_persisted ( st );
+    if ( ImGui::MenuItem ( _L ( "Regions Panel##mb_view_regions" ), NULL, &st->regions_panel_open ) ) changed = true;
+    ui_test_mark ( "mb.view_regions" );
+    mb_tooltip ( _( "Toggle Regions sidebar (hierarchical region tree)" ) );
+    if ( ImGui::MenuItem ( _L ( "Layers Panel##mb_view_layers" ), NULL, &st->layers_panel_open ) ) changed = true;
+    ui_test_mark ( "mb.view_layers" );
+    mb_tooltip ( _( "Toggle Layers side panel (color overlays, snapshot, freeze)" ) );
+    ImGui::Separator ( );
+    bool search = st->search_panel_open;
+    if ( ImGui::MenuItem ( _L ( "Search##mb_view_search" ), "Ctrl+F", &search ) ) {
+        st->search_panel_open = search;
+        if ( search ) st->search_focus_pending = true;
     }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Show or hide ASCII decoded column" ) );
-    }
-
-    /* V0-leftovers F3: PC/SP marker checkboxy - jen pro Logical region.
-     * Pro fyzické/banked regiony PC/SP nemají smysl, takže checkboxy
-     * skryjeme (UI clutter). */
-    if ( st->current_key.kind == REGION_KIND_LOGICAL ) {
-        ImGui::SameLine ( );
-        ImGui::TextDisabled ( "|" );
-        ImGui::SameLine ( );
-        if ( ImGui::Checkbox ( _L ( "PC###mb_pc_marker" ), &st->show_pc_marker ) ) {
-            membrowser_state_save_to_persisted ( st );
-        }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s", _( "Highlight row containing Z80 PC" ) );
-        }
-        ImGui::SameLine ( );
-        if ( ImGui::Checkbox ( _L ( "SP###mb_sp_marker" ), &st->show_sp_marker ) ) {
-            membrowser_state_save_to_persisted ( st );
-        }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s", _( "Highlight row containing Z80 SP" ) );
-        }
-
-        /* V2: Origin labels - per-row label fyzického původu (4 KB stránka). */
-        ImGui::SameLine ( );
-        if ( ImGui::Checkbox ( _L ( "Origin###mb_origin_labels" ),
-                                &st->show_origin_labels ) ) {
-            membrowser_state_save_to_persisted ( st );
-        }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                _( "Show per-row physical origin label (banking-aware)" ) );
-        }
-    }
+    ui_test_mark ( "mb.view_search" );
+    ImGui::EndMenu ( );
+    if ( changed ) membrowser_state_save_to_persisted ( st );
 }
 
 
-/* Toolbar row 3 - navigace (Goto HEX/DEC + Search + paging inline).
- * Per Michalova úprava (V0-polish-6) přesunuto z Row 2 na samostatný
- * třetí řádek pro vizuální oddělení view options (Row 2) od navigace
- * a vyhledávání (Row 3).
- *
- *   HEX: ____  DEC: ____  [Goto] | [Search] | [<] [>] Page: N of: M | 0xHHHH
+/**
+ * @brief Nabídková lišta okna: File, Edit, View a vpravo stránky a přepínače panelů (render_menubar_right()).
+ * @param v Instance.
+ * @param f Snímkový kontext.
+ * @pre Uvnitř okna otevřeného s ImGuiWindowFlags_MenuBar.
  */
-static void render_toolbar_row3 ( MembrowserView *v )
+static void render_menubar ( MembrowserView *v, MbFrame *f )
 {
-    st_MEMBROWSER_STATE *st = &v->state;
-    uint64_t total = find_current_region_size ( v );
-
-    /* --- Goto HEX input. --- */
-    ImGui::TextUnformatted ( _( "HEX:" ) );
-    ImGui::SameLine ( );
-    ImGui::SetNextItemWidth ( 80 );
-    bool do_goto = false;
-    if ( ImGui::InputText ( "##mb_goto_hex", st->goto_input,
-                            sizeof ( st->goto_input ),
-                            ImGuiInputTextFlags_EnterReturnsTrue
-                                | ImGuiInputTextFlags_CharsHexadecimal ) ) {
-        do_goto = true;
-    }
-    /* V1-polish-4: zaregistruj ID toolbar InputText pro hex view ASCII
-     * dispatch (musí preferovat náš input pokud má focus, jinak by user
-     * současně psal do Goto a do hex bytea). */
-    membrowser_hexview_register_toolbar_input ( ImGui::GetItemID ( ) );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Hex address (Enter or Goto)" ) );
-    }
-
-    ImGui::SameLine ( );
-
-    /* --- Goto DEC input (zrcadlí stejný buffer, ale jako desítkový). */
-    ImGui::TextUnformatted ( _( "DEC:" ) );
-    ImGui::SameLine ( );
-    ImGui::SetNextItemWidth ( 80 );
-    char dec_buf[16];
-    unsigned cur_hex = 0;
-    std::sscanf ( st->goto_input, "%x", &cur_hex );
-    std::snprintf ( dec_buf, sizeof ( dec_buf ), "%u", cur_hex );
-    if ( ImGui::InputText ( "##mb_goto_dec", dec_buf, sizeof ( dec_buf ),
-                            ImGuiInputTextFlags_EnterReturnsTrue
-                                | ImGuiInputTextFlags_CharsDecimal ) ) {
-        unsigned d = 0;
-        if ( std::sscanf ( dec_buf, "%u", &d ) == 1 ) {
-            std::snprintf ( st->goto_input, sizeof ( st->goto_input ),
-                            "%X", d );
-            do_goto = true;
-        }
-    }
-    membrowser_hexview_register_toolbar_input ( ImGui::GetItemID ( ) );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Decimal address (Enter or Goto)" ) );
-    }
-
-    ImGui::SameLine ( );
-
-    /* --- Goto tlačítko (alternativa k Enter). --- */
-    if ( ImGui::Button ( _L ( "Goto###mb_goto_btn" ) ) ) {
-        do_goto = true;
-    }
-
-    if ( do_goto && total > 0 ) {
-        unsigned addr = 0;
-        if ( std::sscanf ( st->goto_input, "%x", &addr ) == 1
-                && ( uint64_t ) addr < total ) {
-            st->cursor_addr = addr;
-            st->edit_nibble = 0;
-            membrowser_state_save_to_persisted ( st );
-        }
-    }
-
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-
-    /* --- Search panel toggle. --- */
-    if ( ImGui::Button ( _L ( "Search###mb_search_btn" ) ) ) {
-        st->search_panel_open = !st->search_panel_open;
-    }
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s (Ctrl+F)", _( "Toggle search panel" ) );
-    }
-
-    /* Paging na stejném řádku - per stará GTK reference paging za Search
-     * v navigačním Row 3. */
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-    render_paging_inline ( v );
-}
-
-
-/* Region status inline - vykreslí "Size: N B | R/W | mapped | Z80 base 0xHHHH"
- * na jeden řádek pomocí SameLine bez trailing newline (aby na něj šlo
- * navázat cursor info). Warningy (disconnect / KOI8-CS missing) se
- * vykreslí pod hlavním řádkem barevně.
- *
- * Bottom bar je per stará GTK reference jen 1 řádek (Size...|Cursor...),
- * warningy přicházejí jen výjimečně. */
-static void render_region_status_inline ( MembrowserView *v )
-{
-    st_MEMBROWSER_STATE *st = &v->state;
-
-    const st_REGION_DESC *r = nullptr;
-    for ( int i = 0; i < v->regions.count; i++ ) {
-        if ( v->regions.items[i].id == st->current_region_id ) {
-            r = &v->regions.items[i];
-            break;
-        }
-    }
-
-    if ( r ) {
-        const char *rw = r->writable ? _( "R/W" ) : _( "R/O" );
-        const char *mapped = r->mapped_now ? _( "mapped" ) : _( "not mapped" );
-        if ( r->logical_base != 0xFFFFFFFF ) {
-            ImGui::Text ( _( "Size: %u B | %s | %s | Z80 base 0x%04X" ),
-                          ( unsigned ) r->size, rw, mapped,
-                          ( unsigned ) r->logical_base );
-        } else {
-            ImGui::Text ( _( "Size: %u B | %s | %s" ),
-                          ( unsigned ) r->size, rw, mapped );
-        }
-    } else {
-        ImGui::TextColored ( ImVec4 ( 1.0f, 0.4f, 0.4f, 1.0f ), "%s",
-                              _( "Region disconnected - falling back to Logical" ) );
-    }
-}
-
-
-/* V2: banking indikátory řádek (PROHIBITED / SCRW640 / DMD / exVRAM).
- *
- * Vykreslí se jako extra řádek pod hlavním "Size: ... | R/W | mapped | Z80
- * base" řádkem, pouze pokud je co zobrazit (= aspoň jeden flag aktivní).
- * Default-default banking (např. čistý emu start) = nic se nezobrazí (=
- * jeden řádek status baru, jak bylo dosud).
- *
- * Per-arch:
- *   - MZ-800: PROHIBITED, SCRW640, DMD mode (700/800), exVRAM (info)
- *   - MZ-700: PROHIBITED
- *   - MZ-1500: žádné MZ-800 banking koncepty (PROHIBITED není MZ-1500
- *     věc, SCRW640/DMD jen MZ-800)
- *
- * Barvy:
- *   - PROHIBITED: oranžová/červená (= "neobvyklé, pozor")
- *   - SCRW640:    žlutá (= "nestandardní mód, info")
- *   - DMD 700:    tlumeně zelená (= "klasický info indikátor")
- *   - exVRAM:     muted (= jen info kde to v default emu vždy je)
- */
-static bool render_banking_indicators_if_any ( void )
-{
-    bool printed_any = false;
-
-#if MZARCH == 800
-    /* MZ-800 PROHIBITED detection. */
-    bool prh = MEMORY_MZ800_MAP_TEST_PROHIBITED ? true : false;
-    bool mz700_mode = GDG_MZ800_DMD_TEST_MZ700 ? true : false;
-    bool scrw640 = GDG_MZ800_DMD_TEST_SCRW640 ? true : false;
-    bool hicolor = GDG_MZ800_DMD_TEST_HICOLOR ? true : false;
-    bool vbank = GDG_MZ800_DMD_TEST_VBANK ? true : false;
-
-    if ( prh ) {
-        ImGui::TextColored ( ImVec4 ( 1.0f, 0.45f, 0.30f, 1.0f ),
-                              "%s", _( "[PROHIBITED]" ) );
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                _( "Prohibited mode active (OUT E5) - 0xE000-0xFFFF reads return shadow 0x1A" ) );
-        }
-        printed_any = true;
-    }
-    if ( scrw640 ) {
-        if ( printed_any ) { ImGui::SameLine ( ); ImGui::TextDisabled ( "|" ); ImGui::SameLine ( ); }
-        ImGui::TextColored ( ImVec4 ( 0.95f, 0.85f, 0.35f, 1.0f ),
-                              "%s", _( "[SCRW640]" ) );
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                _( "640px wide screen mode active (DMD bit 2) - VRAM II mapped to 0xA000-0xBFFF" ) );
-        }
-        printed_any = true;
-    }
-    if ( hicolor ) {
-        if ( printed_any ) { ImGui::SameLine ( ); ImGui::TextDisabled ( "|" ); ImGui::SameLine ( ); }
-        ImGui::TextColored ( ImVec4 ( 0.95f, 0.85f, 0.35f, 1.0f ),
-                              "%s", _( "[HICOLOR]" ) );
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                _( "16-color mode active (DMD bit 1) - 4-plane VRAM addressing" ) );
-        }
-        printed_any = true;
-    }
-    if ( vbank ) {
-        if ( printed_any ) { ImGui::SameLine ( ); ImGui::TextDisabled ( "|" ); ImGui::SameLine ( ); }
-        ImGui::TextColored ( ImVec4 ( 0.55f, 0.85f, 0.55f, 1.0f ),
-                              "%s", _( "[VBANK]" ) );
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                _( "Display bank toggled (DMD bit 5)" ) );
-        }
-        printed_any = true;
-    }
-
-    /* DMD mode indikátor - vždy ukázat (= klíčový stav). */
-    if ( printed_any ) { ImGui::SameLine ( ); ImGui::TextDisabled ( "|" ); ImGui::SameLine ( ); }
-    const char *mode_str = mz700_mode ? _( "MZ-700 mode" ) : _( "MZ-800 mode" );
-    ImGui::TextColored ( ImVec4 ( 0.65f, 0.80f, 1.0f, 1.0f ),
-                          _( "DMD: %s (0x%02X)" ), mode_str,
-                          ( unsigned ) ( g_gdg.regDMD & 0x0F ) );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s",
-            _( "Display Mode Descriptor - GDG register, bit 3 = MZ-700 compat mode" ) );
-    }
-    printed_any = true;
-
-#elif MZARCH == 700
-    bool prh = MEMORY_MZ700_MAP_TEST_PROHIBITED ? true : false;
-    if ( prh ) {
-        ImGui::TextColored ( ImVec4 ( 1.0f, 0.45f, 0.30f, 1.0f ),
-                              "%s", _( "[PROHIBITED]" ) );
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                _( "Prohibited mode active (OUT E5) - 0xE000-0xFFFF reads return shadow 0xFF" ) );
-        }
-        printed_any = true;
-    }
-#elif MZARCH == 1500
-    /* MZ-1500 nemá PROHIBITED/SCRW640/DMD koncepty - jen banking přes
-     * SPEC port (0xD000-0xEFFF dispatch). Žádný status indikátor v V2. */
-    ( void ) 0;
-#endif
-
-    /* Pokud nic, žádný extra řádek se nevykresluje (= žádný NewLine). */
-    return printed_any;
-}
-
-
-/* KOI8-CS warning - jen pokud aktivní KOI8-CS encoding A tabulka chybí.
- * Vykresluje se jako extra řádek pod hlavním status řádkem, aby
- * uživatele upozornil na fallback. Bez warningu zůstává header 3-řádkový.
- *
- * V1.5+: edit error toast (round-trip selhání ASCII edit / write_bytes
- * selhání) je nyní renderovaný right-aligned na řádku 2 (v render_bottom_bar
- * vedle fill_status), aby se nelaufoval na 3. řádek mimo bottom_h reservaci. */
-static void render_warnings_if_any ( MembrowserView *v )
-{
-    st_MEMBROWSER_STATE *st = &v->state;
-    /* V0-leftovers F6: KOI8-CS warning - vždy pokud tabulka chybí
-     * (= broken lib link nebo runtime sanity test selhal). Předtím se
-     * warning ukazoval jen pokud aktivní encoding bylo KOI8-CS; nově
-     * varujeme pořád, aby uživatel věděl že KOI8-CS dropdown položka
-     * je nepoužitelná i kdyby si ji vybral. */
-    if ( membrowser_encoding_koi8cs_table_missing ( ) ) {
-        const char *suffix = ( st->current_encoding == MB_CHARSET_KOI8CS )
-                              ? _( " (current encoding affected)" )
-                              : "";
-        ImGui::TextColored ( ImVec4 ( 1.0f, 0.7f, 0.3f, 1.0f ),
-                              _( "KOI8-CS table not loaded - showing identity mapping%s" ),
-                              suffix );
-    }
-}
-
-
-/* Paging inline (volaný z toolbar row2 jako pokračování za Search).
- * Per stará GTK reference - 3-řádkový header celkem: Row1 toolbar,
- * Row2 goto+search+paging, status 1 řádek dole.
- *
- * Stránka má pevnou velikost 16 řádků = 16 * bytes_per_row bajtů.
- * Pro 64 KB region při 32 B/row to dává 128 stránek. Prev/Next krok =
- * 1 stránka = stejný posun jako PgUp/PgDn klávesy. */
-static void render_paging_inline ( MembrowserView *v )
-{
-    st_MEMBROWSER_STATE *st = &v->state;
-
-    /* Najdi total velikost regionu pro výpočet počtu stránek. */
-    uint64_t total = 0;
-    for ( int i = 0; i < v->regions.count; i++ ) {
-        if ( v->regions.items[i].id == st->current_region_id ) {
-            total = v->regions.items[i].size;
-            break;
-        }
-    }
-    if ( total == 0 ) return;
-
-    int bpr = st->bytes_per_row;
-    if ( bpr != 8 && bpr != 16 && bpr != 32 ) bpr = 32;
-
-    /* Stránka = 16 řádků (jako PgUp/PgDn step). */
-    uint64_t page_bytes = ( uint64_t ) bpr * 16ULL;
-    if ( page_bytes == 0 ) page_bytes = 512ULL;
-    uint64_t total_pages = ( total + page_bytes - 1ULL ) / page_bytes;
-    uint64_t cur_page = ( uint64_t ) st->cursor_addr / page_bytes;
-
-    /* Adaptivní šířka adresy pro displej cursor offset. */
-    int addr_digits = 4;
-    if ( total > 0x10000ULL ) addr_digits = 6;
-    if ( total > 0x1000000ULL ) addr_digits = 8;
-
-    /* Prev tlačítko - vrátí na začátek předchozí stránky. */
-    bool dis_prev = ( cur_page == 0 );
-    if ( dis_prev ) ImGui::BeginDisabled ( );
-    if ( ImGui::Button ( _L ( "<##mb_page_prev" ) ) ) {
-        if ( cur_page > 0 ) {
-            uint64_t new_addr = ( cur_page - 1ULL ) * page_bytes;
-            if ( new_addr >= total ) new_addr = total - 1ULL;
-            st->cursor_addr = ( uint32_t ) new_addr;
-            membrowser_state_save_to_persisted ( st );
-        }
-    }
-    if ( dis_prev ) ImGui::EndDisabled ( );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Previous page (PgUp)" ) );
-    }
-    ImGui::SameLine ( );
-
-    /* Next tlačítko. */
-    bool dis_next = ( cur_page + 1ULL >= total_pages );
-    if ( dis_next ) ImGui::BeginDisabled ( );
-    if ( ImGui::Button ( _L ( ">##mb_page_next" ) ) ) {
-        if ( cur_page + 1ULL < total_pages ) {
-            uint64_t new_addr = ( cur_page + 1ULL ) * page_bytes;
-            if ( new_addr >= total ) new_addr = total - 1ULL;
-            st->cursor_addr = ( uint32_t ) new_addr;
-            membrowser_state_save_to_persisted ( st );
-        }
-    }
-    if ( dis_next ) ImGui::EndDisabled ( );
-    if ( ImGui::IsItemHovered ( ) ) {
-        ImGui::SetTooltip ( "%s", _( "Next page (PgDn)" ) );
-    }
-    ImGui::SameLine ( );
-
-    /* "Page: N of: M | 0xHHHH" - displej čísel stran (1-based) + addr. */
-    ImGui::Text ( _( "Page: %llu of: %llu" ),
-                  ( unsigned long long ) ( cur_page + 1ULL ),
-                  ( unsigned long long ) total_pages );
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "|" );
-    ImGui::SameLine ( );
-    ImGui::Text ( "0x%0*X",
-                  addr_digits, ( unsigned ) st->cursor_addr );
+    if ( !ui_tool_menubar_begin ( ) ) return;
+    render_menu_file ( v, f );
+    render_menu_edit ( v, f );
+    render_menu_view ( v );
+    render_menubar_right ( v, f );
+    ui_tool_menubar_end ( );
 }
 
 
@@ -1093,17 +920,20 @@ static void render_paging_inline ( MembrowserView *v )
 
 
 /**
- * @brief Krátké statické labely pro search type combo.
+ * @brief Přeložené jméno typu vzoru hledání pro kombo typu a historii vzorů.
  *
- * Pole indexované přes en_MEMBROWSER_SEARCH_TYPE; obsah musí korespondovat
- * s aktuálním enum (V4 = 7 typů). _() pro lokalizaci v UI vrstvě.
+ * Indexované en_MEMBROWSER_SEARCH_TYPE. Starší typy Byte sequence a ASCII
+ * zůstávají (uložená volba), slovo "legacy" z jmen zmizelo (V181).
+ *
+ * @param t Typ vzoru.
+ * @return Přeložené jméno; "?" pro neznámý typ.
  */
 static const char *search_type_label ( int t )
 {
     switch ( t ) {
     case MEMBROWSER_SEARCH_BYTES:      return _( "Bytes (HEX + ASCII)" );
-    case MEMBROWSER_SEARCH_BYTE_SEQ:   return _( "Byte sequence (hex, legacy)" );
-    case MEMBROWSER_SEARCH_ASCII:      return _( "ASCII (current encoding, legacy)" );
+    case MEMBROWSER_SEARCH_BYTE_SEQ:   return _( "Byte sequence (hex)" );
+    case MEMBROWSER_SEARCH_ASCII:      return _( "ASCII (current encoding)" );
     case MEMBROWSER_SEARCH_WORD_LE:    return _( "Word LE (16-bit)" );
     case MEMBROWSER_SEARCH_WORD_BE:    return _( "Word BE (16-bit)" );
     case MEMBROWSER_SEARCH_MASKED:     return _( "Masked (AA ?? BB)" );
@@ -1147,111 +977,12 @@ static void start_new_search ( MembrowserView *v, int mode )
     /* Push do history (i pri prazdnem patternu engine sám vrátí error). */
     membrowser_search_history_push ( st, st->search_pattern, st->search_type );
     /* Engine setup + první step nedělá tady - step se volá per frame v
-     * membrowser_view_render. */
+     * membrowser_view_render. Nové hledání ruší výběr v tabulce výsledků. */
+    st->search_result_sel = -1;
     membrowser_search_start ( st, &v->regions, mode );
     membrowser_state_save_to_persisted ( st );
 }
 
-
-/**
- * @brief Render výsledkového panelu (mode ALL nebo zbytek po DONE).
- */
-static void render_results_panel ( MembrowserView *v )
-{
-    st_MEMBROWSER_STATE *st = &v->state;
-    if ( !st->search_results_visible || st->search_results_count == 0 ) return;
-
-    ImGui::Spacing ( );
-    if ( !ImGui::CollapsingHeader ( _L ( "Results###mb_search_results_hdr" ),
-                                     ImGuiTreeNodeFlags_DefaultOpen ) ) {
-        return;
-    }
-
-    ImGui::Text ( _( "Hits: %d" ), st->search_results_count );
-    ImGui::SameLine ( );
-    if ( ImGui::SmallButton ( _L ( "Clear###mb_search_results_clear" ) ) ) {
-        st->search_results_count = 0;
-        st->search_results_visible = 0;
-        return;
-    }
-
-    /* Compact tabulka 3 sloupců: Addr | Region | Preview hex. */
-    ImGuiTableFlags flags = ImGuiTableFlags_Borders
-                             | ImGuiTableFlags_RowBg
-                             | ImGuiTableFlags_ScrollY
-                             | ImGuiTableFlags_SizingFixedFit;
-    /* Limit výšky tabulky. */
-    float row_h = ImGui::GetTextLineHeightWithSpacing ( );
-    float table_h = row_h * 8.0f + 4.0f;
-    if ( ImGui::BeginTable ( "##mb_search_results_tbl", 3, flags,
-                              ImVec2 ( 0.0f, table_h ) ) ) {
-        ImGui::TableSetupColumn ( _( "Address" ), ImGuiTableColumnFlags_WidthFixed, 100.0f );
-        ImGui::TableSetupColumn ( _( "Region" ), ImGuiTableColumnFlags_WidthFixed, 140.0f );
-        ImGui::TableSetupColumn ( _( "Preview (hex)" ), ImGuiTableColumnFlags_WidthStretch );
-        ImGui::TableHeadersRow ( );
-
-        for ( int i = 0; i < st->search_results_count; i++ ) {
-            const st_MB_SEARCH_HIT *hit = &st->search_results[i];
-            ImGui::TableNextRow ( );
-            ImGui::TableSetColumnIndex ( 0 );
-            /* 40 = "0x" + %08X (8) + "##mb_hit_" (9) + %d max 11 + \0 + rezerva. */
-            char addr_buf[40];
-            std::snprintf ( addr_buf, sizeof ( addr_buf ), "0x%08X##mb_hit_%d",
-                            ( unsigned ) hit->addr, i );
-            if ( ImGui::Selectable ( addr_buf, false,
-                                      ImGuiSelectableFlags_SpanAllColumns ) ) {
-                /* Click na řádek -> jump cursor + přepnout region pokud
-                 * neodpovídá. */
-                if ( hit->region_kind != st->current_key.kind
-                     || hit->region_sub_id != st->current_key.sub_id ) {
-                    st->current_key.kind = hit->region_kind;
-                    st->current_key.sub_id = hit->region_sub_id;
-                }
-                st->cursor_addr = ( uint32_t ) hit->addr;
-                st->last_match_addr = ( uint32_t ) hit->addr;
-                st->last_match_valid = true;
-                membrowser_state_save_to_persisted ( st );
-            }
-
-            ImGui::TableSetColumnIndex ( 1 );
-            /* Lookup region name v aktuálním snapshotu. */
-            const char *rn = "?";
-            for ( int j = 0; j < v->regions.count; j++ ) {
-                if ( v->regions.items[j].id == hit->region_id ) {
-                    rn = v->regions.items[j].name;
-                    break;
-                }
-            }
-            ImGui::TextUnformatted ( rn );
-
-            ImGui::TableSetColumnIndex ( 2 );
-            /* Preview: 16 hex bajtů, oddělené mezerou. */
-            char prev_buf[64];
-            int n = hit->preview_len;
-            if ( n > 16 ) n = 16;
-            int off = 0;
-            for ( int b = 0; b < n && off + 4 < ( int ) sizeof ( prev_buf ); b++ ) {
-                byte_to_hex2 ( hit->preview[b], prev_buf + off );
-                off += 2;
-                if ( b + 1 < n ) prev_buf[off++] = ' ';
-            }
-            prev_buf[off] = '\0';
-            ImGui::TextUnformatted ( prev_buf );
-        }
-        ImGui::EndTable ( );
-    }
-}
-
-
-/**
- * @brief V4 search panel - rozšířený o type/scope/case + Find Next/Prev/All
- *        + progress bar + Cancel + history dropdown + results panel.
- *
- * Layout (2 řádky max):
- *   Row A: Search type ▼ | Pattern [_______________] [Find Next][Prev][All][Cancel][Close]
- *   Row B: Scope ▼ | [x] Case sens. | Status (progress bar / hit info / error)
- *   Row C (CollapsingHeader): Results table (jen mode ALL)
- */
 
 
 /* V4.1+: Pattern Builder helpery pro dual HEX+ASCII synced fields.
@@ -1331,11 +1062,24 @@ static void render_search_pattern_rebuild_hex (
 }
 
 
-/* Char Inserter callback pro Pattern Builder - appende byte do hex string. */
+/**
+ * @brief Zpětné volání Char Inserteru pro Pattern Builder: připojí bajt do hex vzoru hledání instance.
+ *
+ * Char Inserter drží identitu instance (index v @p userdata), ne ukazatel na
+ * její stav: instance #2 až #5 se zavřením okna smažou a ukazatel by mířil
+ * do uvolněné paměti (V186). Instance se dohledá v s_views; neexistuje-li,
+ * volání nic neudělá.
+ *
+ * @param b        Bajt z mřížky Char Inserteru.
+ * @param userdata Index instance (0..MB_INSTANCE_COUNT-1) přetypovaný přes intptr_t.
+ * @pre Jen UI vlákno.
+ * @post Vzor hledání instance je o " XX" delší, pokud se do bufferu vejde.
+ */
 static void render_search_pattern_byte_emit_cb ( uint8_t b, void *userdata )
 {
-    st_MEMBROWSER_STATE *st = ( st_MEMBROWSER_STATE * ) userdata;
-    if ( !st ) return;
+    const int idx = ( int ) ( intptr_t ) userdata;
+    if ( idx < 0 || idx >= MB_INSTANCE_COUNT || !s_views[idx] ) return;
+    st_MEMBROWSER_STATE *st = &s_views[idx]->state;
     size_t cur = std::strlen ( st->search_pattern );
     /* Need: " XX" (3 char) + NUL pokud cur > 0; "XX" + NUL pokud cur == 0.
      * Pokud nestačí, ignoruj (= max pattern reached). */
@@ -1348,458 +1092,750 @@ static void render_search_pattern_byte_emit_cb ( uint8_t b, void *userdata )
 }
 
 
-static void render_search_panel ( MembrowserView *v )
+/**
+ * @brief Zpětné volání textových polí hledání (ImGuiInputTextFlags_CallbackHistory): nic nemění.
+ *
+ * Pole s tímto příznakem vlastní klávesy šipka nahoru a dolů, takže je
+ * navigace klávesnicí ImGui nepřesune na jiný prvek (dřív šipka v poli HEX
+ * pole opustila). Historii vzorů pole šipkami nemění.
+ *
+ * @param data Data zpětného volání ImGui.
+ * @return 0.
+ */
+static int search_field_keep_arrows ( ImGuiInputTextCallbackData *data )
+{
+    ( void ) data;
+    return 0;
+}
+
+
+/**
+ * @brief Text lišty barvou tokenu (UI_FONT_SMALL), svisle na středu výšky prvků; stav hledání.
+ * @param text  Text; NULL nebo prázdný = nic.
+ * @param token Token barvy (UI_COL_*).
+ * @pre Mezi ui_toolbar_begin() a ui_toolbar_end().
+ */
+static void mb_toolbar_text_col ( const char *text, ImU32 token )
+{
+    if ( !text || !*text ) return;
+    ui_toolbar_item ( );
+    const float h = ui_px ( UI_CONTROL_H );
+    const ImVec2 pos = ImGui::GetCursorScreenPos ( );
+    ImGui::PushFont ( NULL, UI_FONT_SMALL );
+    const ImVec2 ts = ImGui::CalcTextSize ( text, NULL, false );
+    ImGui::GetWindowDrawList ( )->AddText ( ImVec2 ( pos.x, floorf ( pos.y + ( h - ts.y ) * 0.5f ) ), ui_col ( token ), text );
+    ImGui::PopFont ( );
+    ImGui::Dummy ( ImVec2 ( ceilf ( ts.x ), h ) );
+}
+
+
+/**
+ * @brief Textové pole vzoru hledání v liště: neproporcionální písmo, šipky nahoru a dolů zůstanou v poli, Enter hledá.
+ *
+ * Pole se zaregistruje hex pohledu (znaky psané do pole se nezapíšou do paměti).
+ *
+ * @param id       ID pole.
+ * @param buf      Buffer textu.
+ * @param buf_size Velikost bufferu.
+ * @param width    Šířka v logických px.
+ * @param flags    Další příznaky ImGuiInputTextFlags (filtr znaků).
+ * @param focus    Je-li true a ukazuje na true, pole dostane fokus klávesnice a hodnota se vynuluje (Ctrl+F); smí být NULL.
+ * @param[out] edited true, když se text v tomto snímku změnil; smí být NULL.
+ * @return true = Enter v poli.
+ * @pre Mezi ui_toolbar_begin() a ui_toolbar_end().
+ */
+static bool search_field ( const char *id, char *buf, size_t buf_size, float width, ImGuiInputTextFlags flags, bool *focus,
+                           bool *edited )
+{
+    ui_toolbar_item ( );
+    ImGui::SetNextItemWidth ( ui_px ( width ) );
+    if ( focus && *focus ) {
+        ImGui::SetKeyboardFocusHere ( );
+        *focus = false;
+    }
+    bool enter;
+    {
+        UiMonoFontScope mono;
+        enter = ImGui::InputText ( id, buf, buf_size,
+                                   flags | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory,
+                                   search_field_keep_arrows );
+    }
+    if ( edited ) *edited = ImGui::IsItemEdited ( );
+    membrowser_hexview_register_toolbar_input ( ImGui::GetItemID ( ) );
+    return enter;
+}
+
+
+/**
+ * @brief Tabulka výsledků hledání (Find All) pod panelem hledání: Address, Region, Preview (hex).
+ *
+ * Nejvýš čtyři řádky na výšku, zbytek roluje; kreslí jen viditelné řádky
+ * (ImGuiListClipper, dřív všech až 256 každý snímek). Klik na řádek přepne
+ * region a přesune kurzor na výsledek; řádek zůstane vybraný.
+ *
+ * @param v Instance.
+ * @pre Uvnitř okna instance, pod lištou panelu hledání.
+ */
+static void render_results_table ( MembrowserView *v )
 {
     st_MEMBROWSER_STATE *st = &v->state;
-    if ( !st->search_panel_open ) return;
+    const int count = st->search_results_count;
+    if ( !st->search_results_visible || count <= 0 ) return;
+    uint64_t max_addr = 0;
+    for ( int i = 0; i < count; i++ ) {
+        if ( st->search_results[i].addr > max_addr ) max_addr = st->search_results[i].addr;
+    }
+    const int digits = mb_addr_digits ( max_addr + 1 );
+    const float row_h = ui_px ( UI_TOOL_ROW_H );
+    /* nejvýš čtyři řádky na výšku: hex pohled pod tabulkou zůstane použitelný i při výchozí výšce okna */
+    const int shown = ( count < 4 ) ? count : 4;
+    if ( ImGui::BeginChild ( "##mb_search_results", ImVec2 ( 0.0f, row_h * ( float ) ( shown + 1 ) + ui_px ( UI_ROW_GAP ) ) ) ) {
+        if ( ui_tool_table_begin ( "##mb_search_results_tbl", 3, ImGuiTableFlags_None ) ) {
+            float addr_w;
+            {
+                UiMonoFontScope mono;
+                char sample[16];
+                std::snprintf ( sample, sizeof ( sample ), "0x%0*X", digits, 0u );
+                addr_w = ceilf ( ImGui::CalcTextSize ( sample ).x ) + 2.0f * ui_px ( UI_TOOL_CELL_PAD_X );
+            }
+            ImGui::TableSetupColumn ( _L ( "Address##mb_res_addr" ), ImGuiTableColumnFlags_WidthFixed, addr_w );
+            ImGui::TableSetupColumn ( _L ( "Region##mb_res_region" ), ImGuiTableColumnFlags_WidthFixed, ui_px ( 160.0f ) );
+            ImGui::TableSetupColumn ( _L ( "Preview (hex)##mb_res_prev" ), ImGuiTableColumnFlags_WidthStretch );
+            ui_tool_table_headers ( );
+            s_test_result_rows = 0;
+            ImGuiListClipper clip;
+            clip.Begin ( count, row_h );
+            while ( clip.Step ( ) ) {
+                for ( int i = clip.DisplayStart; i < clip.DisplayEnd; i++ ) {
+                    const st_MB_SEARCH_HIT *hit = &st->search_results[i];
+                    s_test_result_rows++;
+                    const bool sel = ( i == st->search_result_sel );
+                    ui_tool_table_row ( sel );
+                    ImGui::PushID ( i );
+                    const ImVec2 pos = ImGui::GetCursorScreenPos ( );
+                    ImGui::PushStyleColor ( ImGuiCol_Header, ImVec4 ( 0.0f, 0.0f, 0.0f, 0.0f ) );
+                    if ( ImGui::Selectable ( "##hit", sel, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap,
+                                             ImVec2 ( 0.0f, row_h ) ) ) {
+                        /* jiný region výsledku (hledání ve všech regionech): přepnout, pak kurzor na výsledek */
+                        if ( hit->region_kind != st->current_key.kind || hit->region_sub_id != st->current_key.sub_id ) {
+                            membrowser_state_select_region ( st, membrowser_io_find_region ( &v->regions, hit->region_kind,
+                                                                                             hit->region_sub_id ),
+                                                             hit->region_kind, hit->region_sub_id );
+                        }
+                        st->cursor_addr = ( uint32_t ) hit->addr;
+                        st->edit_nibble = 0;
+                        st->last_match_addr = ( uint32_t ) hit->addr;
+                        st->last_match_valid = true;
+                        st->search_result_sel = i;
+                        membrowser_state_save_to_persisted ( st );
+                    }
+                    ImGui::PopStyleColor ( );
+                    if ( i == 0 ) ui_test_mark ( "mb.search_result0" );
+                    else if ( i == 1 ) ui_test_mark ( "mb.search_result1" );
+                    ImGui::SetCursorScreenPos ( pos );
+                    ui_tool_cell_static_hex ( ( unsigned ) hit->addr, digits, UI_COL_TEXT );
+                    ImGui::TableSetColumnIndex ( 1 );
+                    const char *rn = "?";
+                    for ( int j = 0; j < v->regions.count; j++ ) {
+                        if ( v->regions.items[j].id == hit->region_id ) {
+                            rn = v->regions.items[j].name;
+                            break;
+                        }
+                    }
+                    ui_tool_cell_static ( rn, UI_COL_TEXT_SECONDARY, false, false );
+                    ImGui::TableSetColumnIndex ( 2 );
+                    char prev[64];
+                    int n = hit->preview_len;
+                    if ( n > 16 ) n = 16;
+                    int off = 0;
+                    for ( int b = 0; b < n && off + 4 < ( int ) sizeof ( prev ); b++ ) {
+                        byte_to_hex2 ( hit->preview[b], prev + off );
+                        off += 2;
+                        if ( b + 1 < n ) prev[off++] = ' ';
+                    }
+                    prev[off] = '\0';
+                    ui_tool_cell_static ( prev, UI_COL_TEXT_SECONDARY, true, false );
+                    ImGui::PopID ( );
+                }
+            }
+            ui_tool_table_end ( );
+        }
+    }
+    ImGui::EndChild ( );
+}
 
-    ImGui::Separator ( );
 
-    /* ---- Row A: search type + pattern + buttons ---- */
-    ImGui::TextUnformatted ( _( "Search:" ) );
-    ImGui::SameLine ( );
-    ImGui::SetNextItemWidth ( 200 );
-    if ( ImGui::BeginCombo ( "##mb_search_type",
-                              search_type_label ( st->search_type ) ) ) {
+/**
+ * @brief Panel hledání pod lištou okna: řada vzoru a tlačítek, řada voleb a stavu, tabulka výsledků.
+ *
+ * Řada 1: typ vzoru, pole vzoru (u typu Bytes pole HEX a textu svázaná přes
+ * kódování sloupce ASCII a tlačítko vložení znaku Char Inserterem),
+ * historie vzorů, Find Next (Enter, F3), Previous (Shift+F3), Find All,
+ * za běhu Cancel; vpravo zavření panelu (Esc). Řada 2: rozsah hledání,
+ * Match Case, stav (průběh, chyba, zrušeno, poslední shoda); vpravo počet
+ * výsledků a Clear Results. Pole textu má každá instance vlastní (dřív
+ * jedno pro všechny instance, V181).
+ *
+ * @param v Instance.
+ * @param f Snímkový kontext (počet číslic adresy shody).
+ * @pre Uvnitř okna instance, pod lištou.
+ */
+static void render_search_panel ( MembrowserView *v, const MbFrame *f )
+{
+    st_MEMBROWSER_STATE *st = &v->state;
+    if ( !st->search_panel_open ) {
+        v->search_need_px = 0.0f;
+        return;
+    }
+    bool do_next = false;
+
+    ui_toolbar_begin ( "mb_search_bar" );
+    const char *types[MEMBROWSER_SEARCH__COUNT];
+    for ( int i = 0; i < ( int ) MEMBROWSER_SEARCH__COUNT; i++ ) types[i] = search_type_label ( i );
+    ui_toolbar_item ( );
+    ImGui::SetNextItemWidth ( ui_combo_fit_width ( types, MEMBROWSER_SEARCH__COUNT ) );
+    if ( ui_combo_begin ( "##mb_search_type", search_type_label ( st->search_type ) ) ) {
         for ( int i = 0; i < ( int ) MEMBROWSER_SEARCH__COUNT; i++ ) {
-            if ( ImGui::Selectable ( search_type_label ( i ),
-                                      st->search_type == i ) ) {
+            if ( ImGui::Selectable ( types[i], st->search_type == i ) ) {
                 st->search_type = i;
                 membrowser_state_save_to_persisted ( st );
             }
         }
-        ImGui::EndCombo ( );
+        ui_combo_end ( );
     }
-
-    bool do_next = false;
+    ui_test_mark ( "mb.search_type" );
+    ui_tooltip ( _( "What the pattern means: bytes in hex and text, a 16-bit word, bytes with wildcards (AA ?? BB), a regular expression or an "
+                    "expression evaluated for every byte." ) );
 
     if ( st->search_type == MEMBROWSER_SEARCH_BYTES ) {
-        /* V4.1+ Pattern Builder: dual HEX + ASCII synced fields + "[+]"
-         * Insert button. Canonical storage = search_pattern[] hex string
-         * "AA BB CC". ASCII field je per-frame scratch regenerovaný z
-         * search_pattern přes current_encoding.
-         *
-         * Sync direction: jen jeden field může být focused najednou
-         * (ImGui ActiveID). Když HEX focused, ASCII scratch se NEpřepisuje
-         * (= user vidí to co píše). Když HEX není focused, scratch
-         * regenerovaný z aktuálního search_pattern (= autoritativní zdroj).
-         * Pokud user typuje v ASCII fieldu, edits se per-frame parsují
-         * a aktualizují search_pattern - HEX field se pak per next frame
-         * sám aktualizuje (= search_pattern změnil).
-         *
-         * IsItemEdited() detekuje keystroke-by-keystroke modification
-         * (přesnější než IsItemDeactivatedAfterEdit který čeká na focus
-         * loss). Enter v kterémkoliv fieldu triggrne do_next. */
-
-        /* HEX field (= editujeme search_pattern přímo). */
-        ImGui::SetNextItemWidth ( 200 );
-        bool hex_enter = ImGui::InputText ( "##mb_search_hex",
-                                              st->search_pattern,
-                                              sizeof ( st->search_pattern ),
-                                              ImGuiInputTextFlags_EnterReturnsTrue
-                                                | ImGuiInputTextFlags_CharsHexadecimal
-                                                | ImGuiInputTextFlags_CharsUppercase );
-        membrowser_hexview_register_toolbar_input ( ImGui::GetItemID ( ) );
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s", _( "HEX bytes: AA BB CC (spaces optional)" ) );
-        }
-        do_next = do_next || hex_enter;
-
-        /* ASCII field - per-frame scratch. Regen z search_pattern jen pokud
-         * sám není focused (= user nepíše do něj zrovna teď). */
-        static char s_ascii_scratch[1024] = { 0 };
-        static ImGuiID s_ascii_id = 0;
-        bool ascii_active = ( s_ascii_id != 0
-                              && ImGui::GetActiveID ( ) == s_ascii_id );
+        /* pole HEX drží vzor (search_pattern); pole textu se z něj kreslí znovu, jen když do něj uživatel nepíše */
+        do_next |= search_field ( "##mb_search_hex", st->search_pattern, sizeof ( st->search_pattern ), 160.0f,
+                                  ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase, &st->search_focus_pending,
+                                  NULL );
+        ui_test_mark ( "mb.search_hex" );
+        ui_tooltip ( _( "HEX bytes: AA BB CC (spaces optional)" ) );
+        const bool ascii_active = ( v->search_ascii_id != 0 && ImGui::GetActiveID ( ) == v->search_ascii_id );
         if ( !ascii_active ) {
-            render_search_pattern_regen_ascii ( st->search_pattern,
-                                                  st->current_encoding,
-                                                  s_ascii_scratch,
-                                                  sizeof ( s_ascii_scratch ) );
+            render_search_pattern_regen_ascii ( st->search_pattern, st->current_encoding, v->search_ascii, sizeof ( v->search_ascii ) );
         }
-
-        ImGui::SameLine ( );
-        ImGui::SetNextItemWidth ( 200 );
-        bool ascii_enter = ImGui::InputText ( "##mb_search_ascii",
-                                                s_ascii_scratch,
-                                                sizeof ( s_ascii_scratch ),
-                                                ImGuiInputTextFlags_EnterReturnsTrue );
-        s_ascii_id = ImGui::GetItemID ( );
-        membrowser_hexview_register_toolbar_input ( s_ascii_id );
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s", _( "ASCII view (current encoding). Type to update HEX. Use [+] for special chars." ) );
+        bool ascii_edited = false;
+        do_next |= search_field ( "##mb_search_ascii", v->search_ascii, sizeof ( v->search_ascii ), 160.0f, 0, NULL, &ascii_edited );
+        v->search_ascii_id = ImGui::GetItemID ( );
+        ui_test_mark ( "mb.search_ascii" );
+        ui_tooltip ( _( "Text in the encoding of the ASCII column. Typing updates the HEX field; special characters come from the "
+                        "Char Inserter (+)." ) );
+        if ( ascii_edited ) {
+            render_search_pattern_rebuild_hex ( v->search_ascii, st->current_encoding, st->search_pattern, sizeof ( st->search_pattern ) );
         }
-        if ( ImGui::IsItemEdited ( ) ) {
-            render_search_pattern_rebuild_hex ( s_ascii_scratch,
-                                                  st->current_encoding,
-                                                  st->search_pattern,
-                                                  sizeof ( st->search_pattern ) );
+        ui_toolbar_item ( );
+        if ( ui_tool_icon_button ( "##mb_search_insert_char", ICON_LC_PLUS, "+",
+                                   _( "Insert special character via Char Inserter (palette of MZ/KOI8 glyphs)" ) ) ) {
+            membrowser_char_inserter_open_for_callback ( render_search_pattern_byte_emit_cb, ( void * ) ( intptr_t ) v->instance_idx,
+                                                         _( "Search pattern" ), v->instance_idx );
         }
-        do_next = do_next || ascii_enter;
-
-        /* "[+]" Insert character button - otevře Char Inserter v callback
-         * mode; click cell appende byte do search_pattern přes callback. */
-        ImGui::SameLine ( );
-        if ( ImGui::SmallButton ( _L ( "[+]###mb_search_insert_char" ) ) ) {
-            membrowser_char_inserter_open_for_callback (
-                render_search_pattern_byte_emit_cb, st,
-                _( "Search pattern" ) );
-        }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s",
-                _( "Insert special character via Char Inserter (palette of MZ/KOI8 glyphs)" ) );
-        }
+        ui_test_mark ( "mb.search_insert_char" );
     } else {
-        /* Legacy single-field input pro ostatní typy (byte_seq, ASCII,
-         * word LE/BE, masked, regex, expression). Beze změny. */
-        ImGui::SameLine ( );
-        ImGui::SetNextItemWidth ( 240 );
-        do_next = ImGui::InputText ( "##mb_search_pattern",
-                                       st->search_pattern,
-                                       sizeof ( st->search_pattern ),
-                                       ImGuiInputTextFlags_EnterReturnsTrue );
-        /* V1-polish-4: zaregistruj ID pro hex view ASCII dispatch skip check. */
-        membrowser_hexview_register_toolbar_input ( ImGui::GetItemID ( ) );
+        do_next |= search_field ( "##mb_search_pattern", st->search_pattern, sizeof ( st->search_pattern ), 240.0f, 0,
+                                  &st->search_focus_pending, NULL );
+        ui_test_mark ( "mb.search_pattern" );
     }
 
-    /* History dropdown jako malé tlačítko vedle (in-memory recall). */
-    ImGui::SameLine ( );
-    if ( st->search_history_count > 0 ) {
-        if ( ImGui::SmallButton ( _L ( "H###mb_search_hist_btn" ) ) ) {
-            ImGui::OpenPopup ( "##mb_search_hist_popup" );
-        }
-        if ( ImGui::IsItemHovered ( ) ) {
-            ImGui::SetTooltip ( "%s", _( "Recent patterns" ) );
-        }
-        if ( ImGui::BeginPopup ( "##mb_search_hist_popup" ) ) {
-            for ( int i = 0; i < st->search_history_count; i++ ) {
-                char item_buf[MB_SEARCH_PATTERN_SIZE + 32];
-                std::snprintf ( item_buf, sizeof ( item_buf ),
-                                "[%s] %s##mb_hist_%d",
-                                search_type_label ( st->search_history_types[i] ),
-                                st->search_history[i], i );
-                if ( ImGui::Selectable ( item_buf ) ) {
-                    std::strncpy ( st->search_pattern, st->search_history[i],
-                                   sizeof ( st->search_pattern ) - 1 );
-                    st->search_pattern[sizeof ( st->search_pattern ) - 1] = '\0';
-                    st->search_type = st->search_history_types[i];
-                    membrowser_state_save_to_persisted ( st );
-                }
-            }
-            ImGui::EndPopup ( );
-        }
+    /* historie vzorů (nejvýš MB_SEARCH_HISTORY_SIZE, jen v paměti) */
+    ui_toolbar_item ( );
+    ImGui::BeginDisabled ( st->search_history_count == 0 );
+    if ( ui_tool_icon_button ( "##mb_search_hist_btn", ICON_LC_HISTORY, "H", _( "Recent patterns" ) ) ) {
+        ImGui::OpenPopup ( "##mb_search_hist_popup" );
     }
-
-    ImGui::SameLine ( );
-    if ( ImGui::Button ( _L ( "Find Next###mb_search_next" ) ) ) do_next = true;
-    ImGui::SameLine ( );
-    bool do_prev = ImGui::Button ( _L ( "Prev###mb_search_prev" ) );
-    ImGui::SameLine ( );
-    bool do_all = ImGui::Button ( _L ( "All###mb_search_all" ) );
-    ImGui::SameLine ( );
-
-    bool engine_running =
-        ( st->search_state == MEMBROWSER_SEARCH_STATE_RUNNING );
-    if ( engine_running ) {
-        if ( ImGui::Button ( _L ( "Cancel###mb_search_cancel" ) ) ) {
-            membrowser_search_cancel ( st );
-        }
-        ImGui::SameLine ( );
-    }
-    if ( ImGui::Button ( _L ( "Close###mb_search_close" ) ) ) {
-        st->search_panel_open = false;
-    }
-
-    /* ---- Row B: scope + case sens + status ---- */
-    ImGui::TextUnformatted ( _( "Scope:" ) );
-    ImGui::SameLine ( );
-    ImGui::SetNextItemWidth ( 220 );
-    if ( ImGui::BeginCombo ( "##mb_search_scope",
-                              search_scope_label ( st->search_scope ) ) ) {
-        for ( int i = 0; i < ( int ) MEMBROWSER_SCOPE__COUNT; i++ ) {
-            if ( ImGui::Selectable ( search_scope_label ( i ),
-                                      st->search_scope == i ) ) {
-                st->search_scope = i;
+    ImGui::EndDisabled ( );
+    ui_test_mark ( "mb.search_history" );
+    if ( ImGui::BeginPopup ( "##mb_search_hist_popup" ) ) {
+        for ( int i = 0; i < st->search_history_count; i++ ) {
+            char item_buf[MB_SEARCH_PATTERN_SIZE + 96];
+            std::snprintf ( item_buf, sizeof ( item_buf ), "[%s] %s##mb_hist_%d", search_type_label ( st->search_history_types[i] ),
+                            st->search_history[i], i );
+            if ( ImGui::Selectable ( item_buf ) ) {
+                std::snprintf ( st->search_pattern, sizeof ( st->search_pattern ), "%s", st->search_history[i] );
+                st->search_type = st->search_history_types[i];
                 membrowser_state_save_to_persisted ( st );
             }
         }
-        ImGui::EndCombo ( );
+        ImGui::EndPopup ( );
     }
-    ImGui::SameLine ( );
-    if ( ImGui::Checkbox ( _L ( "Case sens.###mb_search_case" ),
-                            &st->search_case_sensitive ) ) {
+
+    mb_toolbar_gap ( );
+    if ( ui_toolbar_button ( _L ( "Find Next##mb_search_next" ), ICON_LC_ARROW_DOWN, true,
+                             _( "Find the next match after the cursor (Enter in the pattern, F3)." ) ) ) {
+        do_next = true;
+    }
+    ui_test_mark ( "mb.search_next" );
+    const bool do_prev = ui_toolbar_button ( _L ( "Previous##mb_search_prev" ), ICON_LC_ARROW_UP, true,
+                                             _( "Find the previous match before the cursor (Shift+F3)." ) );
+    ui_test_mark ( "mb.search_prev" );
+    const bool do_all = ui_toolbar_button ( _L ( "Find All##mb_search_all" ), ICON_LC_LIST, true,
+                                            _( "List all matches in the table below (at most 256)." ) );
+    ui_test_mark ( "mb.search_all" );
+    /* šířka řady po Find All a zavírací tlačítko vpravo pro minimální šířku okna (S19); Cancel běžícího hledání se
+     * nepočítá, okno by se při každém hledání roztáhlo a zůstalo širší */
+    {
+        const ImGuiWindow *window = ImGui::GetCurrentWindow ( );
+        if ( !window->SkipItems ) {
+            v->search_need_px = ceilf ( ImGui::GetItemRectMax ( ).x - window->Pos.x + ui_px ( UI_TOOLBAR_GROUP_GAP ) + ui_px ( UI_CONTROL_H )
+                                        + window->WindowPadding.x );
+        }
+    }
+    if ( st->search_state == MEMBROWSER_SEARCH_STATE_RUNNING ) {
+        if ( ui_toolbar_button ( _L ( "Cancel##mb_search_cancel" ), ICON_LC_CIRCLE_X, true, _( "Stop the running search (Esc)." ) ) ) {
+            membrowser_search_cancel ( st );
+        }
+        ui_test_mark ( "mb.search_cancel" );
+    }
+    ui_toolbar_right ( );
+    ui_toolbar_item ( );
+    if ( ui_tool_icon_button ( "##mb_search_close", ICON_LC_X, "x", _( "Close the search panel (Esc)." ) ) ) {
+        st->search_panel_open = false;
+    }
+    ui_test_mark ( "mb.search_close" );
+    ui_toolbar_end ( );
+
+    /* řada 2: rozsah, velikost písmen, stav; vpravo počet výsledků */
+    ui_toolbar_begin ( "mb_search_opts" );
+    ui_toolbar_text ( _( "Scope" ) );
+    const char *scopes[MEMBROWSER_SCOPE__COUNT];
+    for ( int i = 0; i < ( int ) MEMBROWSER_SCOPE__COUNT; i++ ) scopes[i] = search_scope_label ( i );
+    ui_toolbar_item ( );
+    ImGui::SetNextItemWidth ( ui_combo_fit_width ( scopes, MEMBROWSER_SCOPE__COUNT ) );
+    int scope = st->search_scope;
+    if ( ui_combo ( "##mb_search_scope", &scope, scopes, MEMBROWSER_SCOPE__COUNT ) ) {
+        st->search_scope = scope;
         membrowser_state_save_to_persisted ( st );
     }
+    ui_test_mark ( "mb.search_scope" );
+    ui_toolbar_item ( );
+    if ( ui_checkbox ( _L ( "Match Case##mb_search_case" ), &st->search_case_sensitive ) ) membrowser_state_save_to_persisted ( st );
+    ui_test_mark ( "mb.search_case" );
+    ui_tooltip ( _( "Upper and lower case letters differ (text and regular expression patterns)." ) );
 
-    /* Status / progress bar / error label. */
-    ImGui::SameLine ( );
+    mb_toolbar_gap ( );
+    char status[160];
     if ( st->search_state == MEMBROWSER_SEARCH_STATE_RUNNING ) {
-        float frac = 0.0f;
-        if ( st->search_total_bytes > 0 ) {
-            frac = ( float ) st->search_total_scanned
-                   / ( float ) st->search_total_bytes;
-            if ( frac > 1.0f ) frac = 1.0f;
-        }
-        char overlay[48];
-        std::snprintf ( overlay, sizeof ( overlay ), "%.0f%%",
-                        ( double ) ( frac * 100.0f ) );
-        ImGui::ProgressBar ( frac, ImVec2 ( 160.0f, 0.0f ), overlay );
+        double frac = 0.0;
+        if ( st->search_total_bytes > 0 ) frac = ( double ) st->search_total_scanned / ( double ) st->search_total_bytes;
+        if ( frac > 1.0 ) frac = 1.0;
+        std::snprintf ( status, sizeof ( status ), _( "Searching: %.0f %%" ), frac * 100.0 );
+        mb_toolbar_text_col ( status, UI_COL_AMBER );
     } else if ( st->search_state == MEMBROWSER_SEARCH_STATE_ERROR ) {
-        ImGui::TextColored ( ImVec4 ( 1.0f, 0.4f, 0.4f, 1.0f ),
-                              _( "Error: %s" ), st->search_error );
+        std::snprintf ( status, sizeof ( status ), _( "Error: %s" ), st->search_error );
+        mb_toolbar_text_col ( status, UI_COL_RED_TEXT );
     } else if ( st->search_state == MEMBROWSER_SEARCH_STATE_CANCELED ) {
-        ImGui::TextDisabled ( "%s", _( "Canceled" ) );
+        mb_toolbar_text_col ( _( "Canceled" ), UI_COL_TEXT_SECONDARY );
     } else if ( st->last_match_valid ) {
-        ImGui::Text ( _( "Match @ 0x%08X" ), ( unsigned ) st->last_match_addr );
+        std::snprintf ( status, sizeof ( status ), _( "Match at 0x%0*X" ), f->addr_digits, ( unsigned ) st->last_match_addr );
+        mb_toolbar_text_col ( status, UI_COL_TEXT_SECONDARY );
     }
+    ui_test_mark ( "mb.search_status" );
 
-    /* ---- Trigger actions ---- */
+    if ( st->search_results_visible && st->search_results_count > 0 ) {
+        ui_toolbar_right ( );
+        std::snprintf ( status, sizeof ( status ), _( "Hits: %d" ), st->search_results_count );
+        ui_toolbar_text ( status );
+        if ( ui_toolbar_button ( _L ( "Clear Results##mb_search_results_clear" ), ICON_LC_TRASH_2, true,
+                                 _( "Remove the list of matches." ) ) ) {
+            st->search_results_count = 0;
+            st->search_results_visible = 0;
+            st->search_result_sel = -1;
+        }
+        ui_test_mark ( "mb.search_clear" );
+    }
+    ui_toolbar_end ( );
+
     if ( do_next ) start_new_search ( v, MEMBROWSER_SEARCH_MODE_NEXT );
     else if ( do_prev ) start_new_search ( v, MEMBROWSER_SEARCH_MODE_PREV );
     else if ( do_all ) start_new_search ( v, MEMBROWSER_SEARCH_MODE_ALL );
 
-    /* ---- Results panel ---- */
-    render_results_panel ( v );
+    render_results_table ( v );
 }
 
 
-/* Spodní status bar - 1 řádek (region info + cursor info inline).
+/* ---- Stavový řádek -------------------------------------------------------- */
+
+
+/** @brief Největší počet úseků jednoho řádku stavového řádku. */
+#define MB_SL_SEGS 12
+/** @brief Mezera mezi úseky stavového řádku v logických px. */
+#define MB_SL_SEG_GAP 12.0f
+/** @brief Strana vzorku barvy poznámky ve stavovém řádku v logických px. */
+#define MB_SL_SWATCH 8.0f
+
+/**
+ * @brief Úsek stavového řádku: text, barva, písmo a bublina.
  *
- * Per stará GTK reference 3-řádkový header total (2 toolbar + 1 status).
- * Předchozí varianta měla 2 status řádky (region zvlášť, cursor zvlášť);
- * teď sloučeno přes separator "  |  " do jediného Text bloku.
+ * Invariant: text je ukončený nulou; prázdný úsek se nekreslí.
+ */
+struct MbSlSeg
+{
+    char text[MEMBROWSER_STATUS_TEXT_MAX]; /**< Text úseku. */
+    ImU32 col_token;                       /**< Token barvy textu (UI_COL_*). */
+    bool mono;                             /**< true = neproporcionální písmo (čísla, adresy). */
+    const char *tip;                       /**< Přeložená bublina (platí po dobu kreslení); NULL = jen u zkráceného úseku celý text. */
+    const char *mark;                      /**< Značka ui_test_mark() (řetězcový literál); NULL = bez značky. */
+    uint32_t swatch;                       /**< Barva vzorku před textem (0xRRGGBBAA jako poznámka); 0 = bez vzorku. */
+};
+
+/**
+ * @brief Jeden řádek stavového řádku: úseky vlevo (zkracují se) a vpravo (zarovnané k pravému okraji).
  *
- * Layout:
- *   Size: N B | R/W | mapped | Z80 base 0xHHHH  ||  Cursor: 0xAAAA = 0xBB 'c' (encoding)
+ * Invariant: 0 <= n_left <= n <= MB_SL_SEGS; úseky 0 až n_left - 1 jsou vlevo.
+ */
+struct MbSlRow
+{
+    MbSlSeg seg[MB_SL_SEGS]; /**< Úseky v pořadí kreslení. */
+    int n;                   /**< Počet úseků. */
+    int n_left;              /**< Počet úseků vlevo. */
+};
+
+
+/** @brief [test] Naposledy kreslený stavový řádek (kterékoli instance) měl úsek zkrácený výpustkou nebo vynechaný. */
+static bool s_test_sl_truncated = false;
+/** @brief [test] Text úseku režimu naposledy sestaveného stavového řádku; prázdný = úsek nebyl. */
+static char s_test_sl_mode[32] = "";
+
+/** @brief Značky hlášky ve stavovém řádku podle instance (řetězcové literály pro ui_test_mark()). */
+static const char *const SL_MSG_MARK[MB_INSTANCE_COUNT] = {
+    "mb.status_msg0", "mb.status_msg1", "mb.status_msg2", "mb.status_msg3", "mb.status_msg4"
+};
+
+
+/**
+ * @brief Přidá úsek do řádku stavového řádku.
+ * @param row  Řádek.
+ * @param col  Token barvy textu.
+ * @param mono true = neproporcionální písmo.
+ * @param tip  Bublina; NULL = žádná.
+ * @param mark Značka ui_test_mark(); NULL = žádná.
+ * @param fmt  Formát printf textu.
+ * @return Přidaný úsek (pro doplnění vzorku), nebo NULL, když je řádek plný.
+ */
+static MbSlSeg *sl_add ( MbSlRow *row, ImU32 col, bool mono, const char *tip, const char *mark, const char *fmt, ... )
+{
+    if ( row->n >= MB_SL_SEGS ) return NULL;
+    MbSlSeg *s = &row->seg[row->n++];
+    va_list ap;
+    va_start ( ap, fmt );
+    std::vsnprintf ( s->text, sizeof ( s->text ), fmt, ap );
+    va_end ( ap );
+    s->col_token = col;
+    s->mono = mono;
+    s->tip = tip;
+    s->mark = mark;
+    s->swatch = 0;
+    return s;
+}
+
+
+/**
+ * @brief Sestaví obsah stavového řádku instance (jeden nebo dva řádky).
  *
- * Warningy (region disconnected / KOI8-CS missing) se vykreslí jako extra
- * 2. řádek POUZE pokud nastanou - běžný stav má status 1 řádek. */
-static void render_bottom_bar ( MembrowserView *v )
+ * Řádek 1 vlevo: velikost regionu, R/W nebo R/O, mapped, Z80 base, u Ramdisku
+ * PEZIK port a banka, kurzor s hodnotou a znakem, při Edit režim HEX / ASCII;
+ * vpravo bankování (MZ-800: PROHIBITED, SCRW640, HICOLOR, VBANK, režim
+ * a DMD; MZ-700: PROHIBITED). Řádek 2 jen podle stavu: hláška instance
+ * (výplň, undo, chyba zápisu, soubor), poznámka bajtu pod kurzorem, varování
+ * KOI8-CS. Adresy mají tolik číslic jako hex pohled. Barvy z tokenů.
+ *
+ * @param v  Instance.
+ * @param f  Snímkový kontext.
+ * @param[out] r1 Řádek 1.
+ * @param[out] r2 Řádek 2.
+ * @return Počet řádků (1 nebo 2).
+ * @pre Uvnitř kontextu ImGui (čas hlášky).
+ */
+static int sl_build ( MembrowserView *v, const MbFrame *f, MbSlRow *r1, MbSlRow *r2 )
 {
     st_MEMBROWSER_STATE *st = &v->state;
+    r1->n = r1->n_left = 0;
+    r2->n = r2->n_left = 0;
 
-    /* Region část - vykreslí Size/RW/mapped/Z80 base na jeden řádek. */
-    render_region_status_inline ( v );
-
-    /* Separator + Cursor info na stejném řádku. */
-    ImGui::SameLine ( );
-    ImGui::TextDisabled ( "  ||  " );
-    ImGui::SameLine ( );
-
-    /* Cursor info - byte pod cursorem + decode v aktivní encoding. */
-    uint8_t byte_under = 0;
-    bool ok = false;
-    if ( st->current_region_id >= 0 ) {
-        st_HEX_VIEW_BACKEND bb;
-        membrowser_io_make_emu_backend ( &bb, st->current_region_id, false );
-        int got = bb.read_bytes ( bb.ctx, ( uint64_t ) st->cursor_addr,
-                                   &byte_under, 1 );
-        ok = ( got == 1 );
-    }
-
-    if ( ok ) {
-        const char *ascii = membrowser_encoding_byte_to_utf8 ( byte_under,
-                                                                st->current_encoding );
-        ImGui::Text ( _( "Cursor: 0x%08X = 0x%02X '%s' (%s)" ),
-                      ( unsigned ) st->cursor_addr,
-                      ( unsigned ) byte_under,
-                      ascii,
-                      membrowser_encoding_label ( st->current_encoding ) );
-    } else {
-        ImGui::Text ( _( "Cursor: 0x%08X (no data)" ), ( unsigned ) st->cursor_addr );
-    }
-
-    /* V1-polish-2 Bug 5: indikátor edit režimu a aktivního edit_mode
-     * (HEX nibble vs ASCII char). Vykreslujeme jen pokud edit ON - v
-     * browse režimu by jen plnil status bar. */
-    if ( st->edit_enabled ) {
-        ImGui::SameLine ( );
-        ImGui::TextDisabled ( "  ||  " );
-        ImGui::SameLine ( );
-        const char *mode_str = ( st->edit_mode == MEMBROWSER_EDIT_ASCII )
-                                ? _( "ASCII" ) : _( "HEX" );
-        ImGui::TextColored ( ImVec4 ( 1.00f, 0.55f, 0.50f, 1.00f ),
-                              _( "Mode: %s (Tab to switch)" ), mode_str );
-    }
-
-    /* V2: banking indikátory (PROHIBITED/SCRW640/HICOLOR/VBANK/DMD pro
-     * MZ-800, PROHIBITED pro MZ-700). Vykresluje se jako řádek 2 pod
-     * hlavním status řádkem JEN pokud arch má co zobrazit (na MZ-800
-     * vždy aspoň DMD label, na MZ-700 jen pokud PROHIBITED, na MZ-1500
-     * nikdy). Pomáhá při debug banking ladění. */
-    bool banking_printed = render_banking_indicators_if_any ( );
-
-    /* V1.5+: status / error toast right-aligned na řádek 2 (vedle banking).
-     *
-     * Dříve fill_status a edit_err padaly na řádek 3, který se nevešel do
-     * bottom_h = 2*line_height (= visuální clip dolní hrany). Místo toho:
-     *   - vlevo = banking indikátory (line 2 start)
-     *   - separátor "  ||  " mezi nimi a pravou částí
-     *   - vpravo = fill_status (priorita) NEBO edit_err, right-aligned
-     *     k pravému okraji okna
-     *
-     * Pokud right_text overflows přes available width (banking je dlouhé +
-     * error message je dlouhá), fallback: render za separator inline (bez
-     * right-align), může se vizuálně rozšířit pod hex view ale aspoň se
-     * neztratí. */
-    const char *fill_status = membrowser_fill_dialog_last_status ( );
-    const char *edit_err = membrowser_hexview_get_edit_error ( );
-
-    char right_buf[512];
-    const char *right_text = NULL;
-    ImVec4 right_color;
-    if ( fill_status && fill_status[0] ) {
-        right_text = fill_status;
-        right_color = ImVec4 ( 1.00f, 0.85f, 0.20f, 1.00f );
-    } else if ( edit_err && edit_err[0] ) {
-        std::snprintf ( right_buf, sizeof ( right_buf ),
-                        "%s: %s", _( "Edit error" ), edit_err );
-        right_text = right_buf;
-        right_color = ImVec4 ( 1.0f, 0.5f, 0.3f, 1.0f );
-    }
-
-    if ( right_text ) {
-        const char *separator = "  ||  ";
-        float sep_w = ImGui::CalcTextSize ( separator ).x;
-        float text_w = ImGui::CalcTextSize ( right_text ).x;
-        float right_pad = 4.0f;
-        float win_w = ImGui::GetWindowContentRegionMax ( ).x;
-
-        if ( banking_printed ) {
-            ImGui::SameLine ( );
-            float cur_x = ImGui::GetCursorPosX ( );
-            float target_x = win_w - text_w - right_pad;
-            float min_x = cur_x + sep_w;
-            if ( target_x >= min_x ) {
-                /* Right-align: padding pos right + separator těsně před. */
-                ImGui::SetCursorPosX ( target_x - sep_w );
-                ImGui::TextDisabled ( "%s", separator );
-                ImGui::SameLine ( );
-                ImGui::TextColored ( right_color, "%s", right_text );
-            } else {
-                /* Nedostatek místa - render inline za banking + separator. */
-                ImGui::TextDisabled ( "%s", separator );
-                ImGui::SameLine ( );
-                ImGui::TextColored ( right_color, "%s", right_text );
-            }
-        } else {
-            /* Banking nic neprintlo - line 2 prázdné. Right-align přímo. */
-            float target_x = win_w - text_w - right_pad;
-            if ( target_x > 0 ) {
-                ImGui::SetCursorPosX ( target_x );
-            }
-            ImGui::TextColored ( right_color, "%s", right_text );
+    if ( f->region ) {
+        const st_REGION_DESC *r = f->region;
+        sl_add ( r1, UI_COL_TEXT_SECONDARY, true, NULL, NULL, _( "%u B" ), ( unsigned ) r->size );
+        sl_add ( r1, UI_COL_TEXT_SECONDARY, true, NULL, NULL, "%s", r->writable ? _( "R/W" ) : _( "R/O" ) );
+        sl_add ( r1, UI_COL_TEXT_SECONDARY, true, NULL, NULL, "%s", r->mapped_now ? _( "mapped" ) : _( "not mapped" ) );
+        if ( r->logical_base != 0xFFFFFFFF ) {
+            sl_add ( r1, UI_COL_TEXT_SECONDARY, true, NULL, NULL, _( "Z80 base 0x%04X" ), ( unsigned ) r->logical_base );
         }
+        if ( st->current_key.kind == REGION_KIND_RAMDISK_PEZIK ) {
+            sl_add ( r1, UI_COL_TEXT_SECONDARY, false, NULL, NULL, _( "PEZIK port %s, bank %d, byte order native" ),
+                     ( st->current_key.sub_id / 8 == 0 ) ? "0x68" : "0xE8", st->current_key.sub_id % 8 );
+        }
+        uint8_t b = 0;
+        static char enc_tip[160];
+        std::snprintf ( enc_tip, sizeof ( enc_tip ), "%s: %s", _( "ASCII column encoding" ),
+                        membrowser_encoding_label ( st->current_encoding ) );
+        if ( f->be.read_bytes && f->be.read_bytes ( f->be.ctx, ( uint64_t ) st->cursor_addr, &b, 1 ) == 1 ) {
+            sl_add ( r1, UI_COL_TEXT, true, enc_tip, "mb.status_cursor", _( "Cursor 0x%0*X = 0x%02X '%s'" ), f->addr_digits,
+                     ( unsigned ) st->cursor_addr, ( unsigned ) b, membrowser_encoding_byte_to_utf8 ( b, st->current_encoding ) );
+        } else {
+            sl_add ( r1, UI_COL_TEXT, true, NULL, "mb.status_cursor", _( "Cursor 0x%0*X (no data)" ), f->addr_digits,
+                     ( unsigned ) st->cursor_addr );
+        }
+        if ( st->edit_enabled ) {
+            sl_add ( r1, UI_COL_RED_TEXT, false, _( "Edit Mode is on: hex digits or characters write into the region." ),
+                     "mb.status_edit", _( "Mode: %s (Tab to switch)" ),
+                     ( st->edit_mode == MEMBROWSER_EDIT_ASCII ) ? _( "ASCII" ) : _( "HEX" ) );
+        }
+    } else {
+        sl_add ( r1, UI_COL_RED_TEXT, false, NULL, NULL, "%s", _( "Region disconnected - falling back to Logical" ) );
     }
+    r1->n_left = r1->n;
 
-    /* V2: PEZIK byte-order info indikátor (extra řádek, jen pokud PEZIK
-     * region). Informativní display ze stávajícího g_ramdisk.pezik state. */
-    if ( st->current_key.kind == REGION_KIND_RAMDISK_PEZIK ) {
-        int instance = st->current_key.sub_id / 8;
-        int bank = st->current_key.sub_id % 8;
-        const char *port_str = ( instance == 0 ) ? "0x68" : "0xE8";
-        ImGui::TextDisabled (
-            _( "PEZIK port %s bank %d | byte order: native (TODO BE/LE toggle V3+)" ),
-            port_str, bank );
+#if MZARCH == 800
+    if ( MEMORY_MZ800_MAP_TEST_PROHIBITED ) {
+        sl_add ( r1, UI_COL_RED_TEXT, false, _( "Prohibited mode active (OUT E5) - 0xE000-0xFFFF reads return shadow 0x1A" ), NULL, "%s",
+                 _( "[PROHIBITED]" ) );
     }
-
-    /* V6: annotation indikátor pro byte pod kurzorem - extra řádek
-     * s color swatch a textem. Pokud annotation neexistuje, no display. */
-    const st_MB_ANNOTATION *cur_annot = membrowser_annotations_find (
-        st->current_key.kind, st->current_key.sub_id, st->cursor_addr );
-    if ( cur_annot ) {
-        ImVec4 col;
-        col.x = ( ( cur_annot->color_rgba >> 24 ) & 0xFF ) / 255.0f;
-        col.y = ( ( cur_annot->color_rgba >> 16 ) & 0xFF ) / 255.0f;
-        col.z = ( ( cur_annot->color_rgba >>  8 ) & 0xFF ) / 255.0f;
-        col.w = ( ( cur_annot->color_rgba >>  0 ) & 0xFF ) / 255.0f;
-        ImGui::ColorButton ( "##mb_annot_cur_swatch", col,
-                              ImGuiColorEditFlags_NoTooltip,
-                              ImVec2 ( 12, 12 ) );
-        ImGui::SameLine ( );
-        ImGui::TextWrapped ( _( "Annotation: %s" ), cur_annot->text );
+    if ( GDG_MZ800_DMD_TEST_SCRW640 ) {
+        sl_add ( r1, UI_COL_AMBER, false, _( "640px wide screen mode active (DMD bit 2) - VRAM II mapped to 0xA000-0xBFFF" ), NULL, "%s",
+                 _( "[SCRW640]" ) );
     }
+    if ( GDG_MZ800_DMD_TEST_HICOLOR ) {
+        sl_add ( r1, UI_COL_AMBER, false, _( "16-color mode active (DMD bit 1) - 4-plane VRAM addressing" ), NULL, "%s", _( "[HICOLOR]" ) );
+    }
+    if ( GDG_MZ800_DMD_TEST_VBANK ) {
+        sl_add ( r1, UI_COL_GREEN_TEXT, false, _( "Display bank toggled (DMD bit 5)" ), NULL, "%s", _( "[VBANK]" ) );
+    }
+    const char *dmd_tip = _( "Display Mode Descriptor - GDG register, bit 3 = MZ-700 compat mode" );
+    /* jméno režimu bez slova "mode" (S19): je to jméno stroje, nepřekládá se; význam říká bublina */
+    const MbSlSeg *mode = sl_add ( r1, UI_COL_TEXT_SECONDARY, false, dmd_tip, "mb.status_mode", "%s",
+                                   GDG_MZ800_DMD_TEST_MZ700 ? "MZ-700" : "MZ-800" );
+    if ( mode ) std::snprintf ( s_test_sl_mode, sizeof ( s_test_sl_mode ), "%s", mode->text );
+    sl_add ( r1, UI_COL_TEXT_SECONDARY, true, dmd_tip, "mb.status_dmd", _( "DMD 0x%02X" ), ( unsigned ) ( g_gdg.regDMD & 0x0F ) );
+#elif MZARCH == 700
+    if ( MEMORY_MZ700_MAP_TEST_PROHIBITED ) {
+        sl_add ( r1, UI_COL_RED_TEXT, false, _( "Prohibited mode active (OUT E5) - 0xE000-0xFFFF reads return shadow 0xFF" ), NULL, "%s",
+                 _( "[PROHIBITED]" ) );
+    }
+#endif
 
-    /* Warningy (KOI8-CS missing) - extra řádek jen pokud aktivní. */
-    render_warnings_if_any ( v );
+    /* řádek 2: hláška instance, poznámka bajtu pod kurzorem, varování KOI8-CS */
+    en_UI_STATUS tone = UI_STATUS_IDLE;
+    const char *msg = membrowser_status_get ( st->instance_idx, NULL, &tone );
+    if ( msg ) {
+        ImU32 col = UI_COL_TEXT_SECONDARY;
+        if ( tone == UI_STATUS_OK ) col = UI_COL_GREEN_TEXT;
+        else if ( tone == UI_STATUS_WARN ) col = UI_COL_AMBER;
+        else if ( tone == UI_STATUS_ERROR || tone == UI_STATUS_REC ) col = UI_COL_RED_TEXT;
+        sl_add ( r2, col, false, NULL, SL_MSG_MARK[st->instance_idx], "%s", msg );
+    }
+    const st_MB_ANNOTATION *annot = membrowser_annotations_find ( st->current_key.kind, st->current_key.sub_id, st->cursor_addr );
+    if ( annot ) {
+        MbSlSeg *s = sl_add ( r2, UI_COL_TEXT, false, NULL, "mb.status_annot", _( "Annotation: %s" ), annot->text );
+        if ( s ) s->swatch = annot->color_rgba ? annot->color_rgba : 0x000000FFu;
+    }
+    if ( membrowser_encoding_koi8cs_table_missing ( ) ) {
+        sl_add ( r2, UI_COL_AMBER, false, NULL, NULL, _( "KOI8-CS table not loaded - showing identity mapping%s" ),
+                 ( st->current_encoding == MB_CHARSET_KOI8CS ) ? _( " (current encoding affected)" ) : "" );
+    }
+    r2->n_left = r2->n;
+    return ( r2->n > 0 ) ? 2 : 1;
 }
 
 
-/* ============================================================================
- * V2: 3-panel layout helpery (Regions sidebar | Hex | Layers panel).
- * ============================================================================ */
-
-
-/* Render vertical splitter handle + drag tracking.
- *
- * Pattern shodný s existující Layers splitter implementací (V1-polish-1).
- * Vrátí delta_x (signed px) drag z aktuálního framu - 0 pokud bez drag.
- * Caller aplikuje delta na svou panel_width state proměnnou (+/- podle
- * orientace splitteru: pro levý sidebar drag doprava = roste, pro pravý
- * panel drag doprava = klesá pravý panel).
- *
- * Strana se zvýrazní hover/active barvou. SetMouseCursor ResizeEW při
- * hover/active.
- *
- * @param id_str   Unique ImGui ID (např. "##mb_split_regions").
- * @param width    Šířka handle v px (4..8 typicky).
- * @param height   Výška handle v px (typicky avail content height).
- * @return Delta_x v px (signed), 0 pokud bez interakce.
+/**
+ * @brief Výška stavového řádku s daným počtem řádků včetně mezery nad ním (jako ui_statusline_height()).
+ * @param rows Počet řádků (1 nebo 2).
+ * @return Výška v pixelech.
  */
-static float render_vsplitter ( const char *id_str, float width, float height )
+static float sl_height ( int rows )
 {
-    ImVec2 p0 = ImGui::GetCursorScreenPos ( );
-    ImGui::InvisibleButton ( id_str, ImVec2 ( width, height ) );
-    bool hov = ImGui::IsItemHovered ( );
-    bool act = ImGui::IsItemActive ( );
+    return ( float ) rows * ui_px ( UI_STATUSLINE_H ) + ui_px ( UI_ROW_GAP * 0.5f );
+}
+
+
+/**
+ * @brief Šířka úseku stavového řádku (vzorek a text) v jeho písmu.
+ * @param s Úsek.
+ * @return Šířka v pixelech.
+ * @pre Uvnitř snímku ImGui.
+ */
+static float sl_seg_width ( const MbSlSeg *s )
+{
+    ImGui::PushFont ( s->mono ? ui_font_mono ( ) : NULL, UI_FONT_SMALL );
+    float w = ceilf ( ImGui::CalcTextSize ( s->text, NULL, false ).x );
+    ImGui::PopFont ( );
+    if ( s->swatch ) w += ui_px ( MB_SL_SWATCH ) + ui_px ( UI_STATUSLINE_LED_GAP );
+    return w;
+}
+
+
+/**
+ * @brief Nakreslí úsek stavového řádku na pozici; zkrátí ho výpustkou na šířku @p max_w.
+ *
+ * Úsek je položka ImGui (ImGui::Dummy()), takže nese značku a bublinu;
+ * u zkráceného úseku bez vlastní bubliny je v bublině celý text.
+ *
+ * @param s     Úsek.
+ * @param x     Levý okraj v px obrazovky.
+ * @param y     Horní okraj řádku pod linkou.
+ * @param h     Výška řádku pod linkou.
+ * @param max_w Největší šířka.
+ * @pre Uvnitř okna.
+ */
+static void sl_seg_draw ( const MbSlSeg *s, float x, float y, float h, float max_w )
+{
+    const float full_w = sl_seg_width ( s );
+    const float w = ( full_w < max_w ) ? full_w : max_w;
+    if ( w <= 0.0f ) return;
+    ImDrawList *dl = ImGui::GetWindowDrawList ( );
+    float tx = x;
+    if ( s->swatch ) {
+        const float d = ui_px ( MB_SL_SWATCH );
+        const ImVec2 p ( x, floorf ( y + ( h - d ) * 0.5f ) );
+        const uint32_t c = s->swatch;
+        dl->AddRectFilled ( p, ImVec2 ( p.x + d, p.y + d ),
+                            IM_COL32 ( ( c >> 24 ) & 0xFF, ( c >> 16 ) & 0xFF, ( c >> 8 ) & 0xFF, c & 0xFF ) );
+        tx += d + ui_px ( UI_STATUSLINE_LED_GAP );
+    }
+    ImGui::PushFont ( s->mono ? ui_font_mono ( ) : NULL, UI_FONT_SMALL );
+    const ImVec2 ts = ImGui::CalcTextSize ( s->text, NULL, false );
+    const float ty = floorf ( y + ( h - ImGui::GetFontSize ( ) ) * 0.5f );
+    ImGui::PushStyleColor ( ImGuiCol_Text, ui_col ( s->col_token ) );
+    ImGui::RenderTextEllipsis ( dl, ImVec2 ( tx, ty ), ImVec2 ( x + w, ty + ImGui::GetFontSize ( ) ), x + w, s->text, NULL, &ts );
+    ImGui::PopStyleColor ( );
+    ImGui::PopFont ( );
+    ImGui::SetCursorScreenPos ( ImVec2 ( x, y ) );
+    ImGui::Dummy ( ImVec2 ( w, h ) );
+    if ( s->mark ) ui_test_mark ( s->mark );
+    if ( s->tip ) mb_tooltip ( s->tip );
+    else if ( full_w > max_w ) mb_tooltip ( s->text );
+}
+
+
+/**
+ * @brief Nakreslí jeden řádek stavového řádku: úseky vlevo, které se nevejdou před pravé, se zkrátí.
+ * @param row Řádek.
+ * @param x0  Levý okraj obsahu.
+ * @param y   Horní okraj řádku pod linkou.
+ * @param w   Šířka obsahu.
+ * @param h   Výška řádku pod linkou.
+ * @pre Uvnitř okna.
+ */
+static void sl_row_draw ( const MbSlRow *row, float x0, float y, float w, float h )
+{
+    const float gap = ui_px ( MB_SL_SEG_GAP );
+    float right_w = 0.0f;
+    for ( int i = row->n_left; i < row->n; i++ ) right_w += sl_seg_width ( &row->seg[i] ) + ( i > row->n_left ? gap : 0.0f );
+    float rx = x0 + w - right_w;
+    const float left_end = ( row->n > row->n_left ) ? rx - ui_px ( UI_STATUSLINE_GAP ) : x0 + w;
+    float x = x0;
+    for ( int i = 0; i < row->n_left; i++ ) {
+        if ( x >= left_end ) {
+            /* úsek se nevešel vůbec */
+            s_test_sl_truncated = true;
+            break;
+        }
+        const float sw = sl_seg_width ( &row->seg[i] );
+        if ( sw > left_end - x ) s_test_sl_truncated = true;
+        sl_seg_draw ( &row->seg[i], x, y, h, left_end - x );
+        x += sw + gap;
+    }
+    if ( rx < x0 ) rx = x0;
+    for ( int i = row->n_left; i < row->n; i++ ) {
+        const float sw = sl_seg_width ( &row->seg[i] );
+        if ( sw > x0 + w - rx ) s_test_sl_truncated = true;
+        sl_seg_draw ( &row->seg[i], rx, y, h, x0 + w - rx );
+        rx += sw + gap;
+    }
+}
+
+
+/**
+ * @brief Stavový řádek instance u spodního okraje okna: linka a jeden nebo dva řádky úseků (sl_build()).
+ *
+ * @param v    Instance.
+ * @param f    Snímkový kontext.
+ * @param rows Počet řádků, pro které tělo okna nechalo místo (sl_height()); víc se nekreslí.
+ * @pre Uvnitř okna, pod tělem.
+ */
+static void render_statusline ( MembrowserView *v, const MbFrame *f, int rows )
+{
+    MbSlRow r1, r2;
+    const int need = sl_build ( v, f, &r1, &r2 );
+    if ( need < rows ) rows = need;
+    ImGuiWindow *window = ImGui::GetCurrentWindow ( );
+    if ( window->SkipItems ) return;
+    const float h = ui_px ( UI_STATUSLINE_H );
+    const float w = floorf ( ImGui::GetContentRegionAvail ( ).x );
+    const float bottom = window->DC.CursorPos.y + ImGui::GetContentRegionAvail ( ).y;
+    ImVec2 pos ( window->DC.CursorPos.x, floorf ( bottom - h * ( float ) rows ) );
+    if ( pos.y < window->DC.CursorPos.y ) pos.y = window->DC.CursorPos.y;
+    window->DrawList->AddRectFilled ( pos, ImVec2 ( pos.x + w, pos.y + ui_border_px ( ) ), ui_col ( UI_COL_BORDER ) );
+    const float row_h = h - ui_border_px ( );
+    s_test_sl_truncated = false;
+    sl_row_draw ( &r1, pos.x, pos.y + ui_border_px ( ), w, row_h );
+    if ( rows > 1 ) sl_row_draw ( &r2, pos.x, pos.y + h + ui_border_px ( ), w, row_h );
+    ImGui::SetCursorScreenPos ( ImVec2 ( pos.x, pos.y + h * ( float ) rows ) );
+    ImGui::Dummy ( ImVec2 ( 0.0f, 0.0f ) );
+}
+
+
+/* ---- Tělo okna: strom regionů | hex pohled | vrstvy ---------------------- */
+
+
+/** @brief Šířka táhla mezi panely těla v logických px. */
+#define MB_SPLITTER_W 4.0f
+/** @brief Nejmenší šířka hex pohledu v logických px (panely se zúží, hex pohled ne). */
+#define MB_HEX_MIN_W 240.0f
+
+
+/**
+ * @brief Táhlo šířky mezi panely těla: svislý pruh, tažení myší vrací posun.
+ *
+ * Pod ukazatelem a při tažení má barvu akcentu a kurzor myši ResizeEW.
+ * Bez ukazatele kreslí uprostřed linku UI_COL_BORDER (@p line), nebo nic
+ * (panel regionů má dělicí linku sám).
+ *
+ * @param id     ID táhla.
+ * @param height Výška v pixelech.
+ * @param line   true = linka uprostřed táhla i v klidu.
+ * @return Vodorovný posun myši v px v tomto snímku (jen při tažení), jinak 0.
+ * @pre Uvnitř okna; táhlo leží na řádku mezi panely (ImGui::SameLine()).
+ */
+static float render_vsplitter ( const char *id, float height, bool line )
+{
+    const float w = ui_px ( MB_SPLITTER_W );
+    const ImVec2 p0 = ImGui::GetCursorScreenPos ( );
+    ImGui::InvisibleButton ( id, ImVec2 ( w, height ) );
+    const bool hov = ImGui::IsItemHovered ( );
+    const bool act = ImGui::IsItemActive ( );
+    if ( hov || act ) ImGui::SetMouseCursor ( ImGuiMouseCursor_ResizeEW );
+    ImDrawList *dl = ImGui::GetWindowDrawList ( );
     if ( hov || act ) {
-        ImGui::SetMouseCursor ( ImGuiMouseCursor_ResizeEW );
+        dl->AddRectFilled ( p0, ImVec2 ( p0.x + w, p0.y + height ), ui_col ( UI_COL_ACCENT ) );
+    } else if ( line ) {
+        const float x = floorf ( p0.x + w * 0.5f );
+        dl->AddRectFilled ( ImVec2 ( x, p0.y ), ImVec2 ( x + ui_border_px ( ), p0.y + height ), ui_col ( UI_COL_BORDER ) );
     }
-    float delta = 0.0f;
-    if ( act ) {
-        delta = ImGui::GetIO ( ).MouseDelta.x;
-    }
-    ImU32 col = act
-        ? ImGui::GetColorU32 ( ImGuiCol_SeparatorActive )
-        : ( hov
-              ? ImGui::GetColorU32 ( ImGuiCol_SeparatorHovered )
-              : ImGui::GetColorU32 ( ImGuiCol_Separator ) );
-    ImGui::GetWindowDrawList ( )->AddRectFilled (
-        p0, ImVec2 ( p0.x + width, p0.y + height ), col );
-    return delta;
+    return act ? ImGui::GetIO ( ).MouseDelta.x : 0.0f;
 }
 
 
-/* Render Regions sidebar (levý kolaps panel) v aktuálním child slotu.
- * Width + splitter resize logic je shodný s Layers panel patternem.
+/**
+ * @brief Tělo okna: vlevo strom regionů, uprostřed hex pohled, vpravo panel vrstev; mezi nimi táhla šířky.
  *
- * Vrací aktualizovanou šířku panelu (px) po případném drag - caller
- * uloží do state.regions_panel_width pokud změna.
- */
-static int render_regions_sidebar_child ( MembrowserView *self,
-                                           float regions_w, float avail )
-{
-    ImGui::BeginChild ( "##mb_regions_panel",
-                        ImVec2 ( regions_w, avail ),
-                        ImGuiChildFlags_Borders );
-    membrowser_regions_render_tree ( &self->state, &self->regions );
-    ImGui::EndChild ( );
-    return ( int ) regions_w;
-}
-
-
-/* Render hlavní 3-panel layout: [Regions | Hex | Layers].
+ * Panely jsou volitelné (st->regions_panel_open, st->layers_panel_open).
+ * Šířky panelů jsou v logických px (platí i po změně měřítka UI, dřív
+ * skutečné px, V183); 0 = výchozí šířka podle textů. Hex pohled dostane
+ * zbytek, nejméně MB_HEX_MIN_W; nevejdou-li se panely, zúží se poměrně
+ * (nejvýš na své minimum). Šířku, kterou panely žádají, ukládá do
+ * self->panels_need_px; okno podle ní zvětší své minimum, takže zúžení
+ * nastane jen přechodně nebo když okno narazí na pracovní plochu.
  *
- * Každý panel je volitelný (per state.regions_panel_open /
- * state.layers_panel_open). Mezi sousedními panely je 6 px vertical
- * splitter handle s drag-resize.
- *
- * Šířky panelů jsou perzistované (state.regions_panel_width /
- * layers_panel_width). 0 = auto-compute z labelů při prvním renderu.
- *
- * Hex view dostane zbylou šířku (avail - regions - layers - splittery).
- * Minimální hex width = 240 px (= 8 bajtů/řádek se vejde). Pokud okno
- * je úzké, panely se zmenší pod jejich min, ale hex dostane svůj min.
+ * @param self   Instance.
+ * @param be     Backend regionu.
+ * @param pcsp   Značky PC a SP.
+ * @param extras Kontext regionu pro hex pohled.
+ * @param avail  Výška těla v px.
+ * @pre Uvnitř okna instance, nad stavovým řádkem.
  */
 static void render_main_layout ( MembrowserView *self,
                                   st_HEX_VIEW_BACKEND *be,
@@ -1808,131 +1844,127 @@ static void render_main_layout ( MembrowserView *self,
                                   float avail )
 {
     st_MEMBROWSER_STATE *st = &self->state;
+    const float scale = ( ui_scale_get ( ) > 0.0f ) ? ui_scale_get ( ) : 1.0f;
+    const bool show_regions = st->regions_panel_open;
+    const bool show_layers = st->layers_panel_open;
 
-    const float splitter_w = 6.0f;
-    const float min_regions = 180.0f;
-    const float max_regions = 420.0f;
-    const float min_layers = 200.0f;
-    const float max_layers = 600.0f;
-    const float min_hex = 240.0f;
-
-    bool show_regions = st->regions_panel_open;
-    bool show_layers = st->layers_panel_open;
-
-    /* Auto-compute panel widths při sentinel 0 (= první otevření). */
     if ( show_regions && st->regions_panel_width <= 0 ) {
-        st->regions_panel_width =
-            membrowser_regions_compute_optimal_panel_width ( );
+        st->regions_panel_width = membrowser_regions_compute_optimal_panel_width ( );
         membrowser_state_save_to_persisted ( st );
     }
     if ( show_layers && st->layers_panel_width <= 0 ) {
-        st->layers_panel_width =
-            membrowser_layers_compute_optimal_panel_width ( );
+        st->layers_panel_width = membrowser_layers_compute_optimal_panel_width ( );
         membrowser_state_save_to_persisted ( st );
     }
 
-    float avail_w = ImGui::GetContentRegionAvail ( ).x;
-
-    /* Vypočti efektivní šířky panelů s clampingem (= aby hex měl aspoň
-     * min_hex). Pokud okno úzké, oba panely se mohou squeezovat až na
-     * jejich min. */
-    float regions_w = show_regions ? ( float ) st->regions_panel_width : 0.0f;
-    float layers_w = show_layers ? ( float ) st->layers_panel_width : 0.0f;
-
-    /* Splitter overhead: 1 splitter na každý zobrazený panel. */
-    int n_splitters = ( show_regions ? 1 : 0 ) + ( show_layers ? 1 : 0 );
-    float split_total = n_splitters * splitter_w;
-
-    /* Reserved budget pro hex view a splittery. Co zbude rozdělíme mezi
-     * panely poměrně k jejich nastavené šířce. */
-    float reserved_for_others = min_hex + split_total;
-    float panels_budget = avail_w - reserved_for_others;
-    if ( panels_budget < 0.0f ) panels_budget = 0.0f;
-
-    /* Clamp regions_w a layers_w aby suma <= panels_budget. */
-    float sum_panels = regions_w + layers_w;
-    if ( sum_panels > panels_budget && sum_panels > 0.0f ) {
-        float scale = panels_budget / sum_panels;
-        regions_w *= scale;
-        layers_w *= scale;
+    ImGui::PushStyleVar ( ImGuiStyleVar_WindowPadding, ImVec2 ( 0.0f, 0.0f ) );
+    const bool body = ImGui::BeginChild ( "##mb_body", ImVec2 ( 0.0f, avail ), ImGuiChildFlags_None,
+                                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse );
+    ImGui::PopStyleVar ( );
+    if ( !body ) {
+        ImGui::EndChild ( );
+        return;
     }
-    /* Per-panel min/max clamp. */
-    if ( show_regions ) {
-        if ( regions_w < min_regions ) regions_w = min_regions;
-        if ( regions_w > max_regions ) regions_w = max_regions;
-    }
-    if ( show_layers ) {
-        if ( layers_w < min_layers ) layers_w = min_layers;
-        if ( layers_w > max_layers ) layers_w = max_layers;
-    }
+    const float avail_w = ImGui::GetContentRegionAvail ( ).x;
+    const float height = ImGui::GetContentRegionAvail ( ).y;
+    const float split_w = ui_px ( MB_SPLITTER_W );
 
+    auto clampf = [] ( float v, float lo, float hi ) { return v < lo ? lo : ( v > hi ? hi : v ); };
+    float regions_w = show_regions ? clampf ( ui_px ( ( float ) st->regions_panel_width ), ui_px ( MB_REGIONS_PANEL_MIN_W ),
+                                              ui_px ( MB_REGIONS_PANEL_MAX_W ) ) : 0.0f;
+    float layers_w = show_layers ? clampf ( ui_px ( ( float ) st->layers_panel_width ), ui_px ( MB_LAYERS_PANEL_MIN_W ),
+                                            ui_px ( MB_LAYERS_PANEL_MAX_W ) ) : 0.0f;
+    const float split_total = ( show_regions ? split_w : 0.0f ) + ( show_layers ? split_w : 0.0f );
+    /* co panely chtějí, než se případně zúží: okno podle toho zvětší své minimum (view_update_min_width()) */
+    self->panels_need_px = regions_w + layers_w + split_total;
+    float budget = avail_w - ui_px ( MB_HEX_MIN_W ) - split_total;
+    if ( budget < 0.0f ) budget = 0.0f;
+    if ( regions_w + layers_w > budget && regions_w + layers_w > 0.0f ) {
+        const float k = budget / ( regions_w + layers_w );
+        if ( show_regions ) regions_w = ImMax ( floorf ( regions_w * k ), ui_px ( MB_REGIONS_PANEL_MIN_W ) );
+        if ( show_layers ) layers_w = ImMax ( floorf ( layers_w * k ), ui_px ( MB_LAYERS_PANEL_MIN_W ) );
+    }
     float hex_w = avail_w - regions_w - layers_w - split_total;
-    if ( hex_w < min_hex ) hex_w = min_hex;
+    if ( hex_w < ui_px ( MB_HEX_MIN_W ) ) hex_w = ui_px ( MB_HEX_MIN_W );
 
-    /* === Render Regions sidebar (left) + splitter === */
     if ( show_regions ) {
-        render_regions_sidebar_child ( self, regions_w, avail );
-
+        if ( ui_group_panel_begin ( "##mb_regions_panel", regions_w / scale ) ) {
+            ui_group_panel_caption ( _( "Regions" ) );
+            ImGui::PushFont ( NULL, UI_GROUP_NAME_FONT );
+            ImGui::PushStyleVar ( ImGuiStyleVar_ItemSpacing, ImVec2 ( ui_px ( UI_ROW_GAP * 0.5f ), ui_px ( UI_ROW_GAP * 0.5f ) ) );
+            ImGui::Indent ( ui_px ( UI_GROUP_PAD_X ) );
+            membrowser_regions_render_tree ( st, &self->regions );
+            ImGui::Unindent ( ui_px ( UI_GROUP_PAD_X ) );
+            ImGui::PopStyleVar ( );
+            ImGui::PopFont ( );
+        }
+        ui_group_panel_end ( );
         ImGui::SameLine ( 0.0f, 0.0f );
-        float dx = render_vsplitter ( "##mb_split_regions", splitter_w, avail );
+        const float dx = render_vsplitter ( "##mb_split_regions", height, false );
         if ( dx != 0.0f ) {
-            /* Drag doprava (+dx) = sidebar roste (sedí vlevo). */
-            int new_w = ( int ) ( ( float ) st->regions_panel_width + dx );
-            if ( new_w < ( int ) min_regions ) new_w = ( int ) min_regions;
-            if ( new_w > ( int ) max_regions ) new_w = ( int ) max_regions;
-            if ( new_w != st->regions_panel_width ) {
-                st->regions_panel_width = new_w;
+            int nw = ( int ) ( ( regions_w + dx ) / scale );
+            nw = ( int ) clampf ( ( float ) nw, MB_REGIONS_PANEL_MIN_W, MB_REGIONS_PANEL_MAX_W );
+            if ( nw != st->regions_panel_width ) {
+                st->regions_panel_width = nw;
                 membrowser_state_save_to_persisted ( st );
             }
         }
         ImGui::SameLine ( 0.0f, 0.0f );
     }
 
-    /* === Render Hex view (middle) === */
-    ImGui::BeginChild ( "##mb_hex_main", ImVec2 ( hex_w, avail ),
-                        ImGuiChildFlags_None );
-    {
-        membrowser_hexview_render_ex ( st, be,
-                                        ImGui::GetContentRegionAvail ( ).y,
-                                        pcsp, extras );
+    if ( ImGui::BeginChild ( "##mb_hex_main", ImVec2 ( hex_w, 0.0f ), ImGuiChildFlags_None ) ) {
+        membrowser_hexview_render_ex ( st, be, ImGui::GetContentRegionAvail ( ).y, pcsp, extras );
     }
     ImGui::EndChild ( );
 
-    /* === Render Layers panel (right) + splitter === */
     if ( show_layers ) {
         ImGui::SameLine ( 0.0f, 0.0f );
-        float dx = render_vsplitter ( "##mb_split_layers", splitter_w, avail );
+        const float dx = render_vsplitter ( "##mb_split_layers", height, true );
         if ( dx != 0.0f ) {
-            /* Drag doprava (+dx) = layers panel klesá (sedí vpravo,
-             * splitter je mezi hex a layers). */
-            int new_w = ( int ) ( ( float ) st->layers_panel_width - dx );
-            if ( new_w < ( int ) min_layers ) new_w = ( int ) min_layers;
-            if ( new_w > ( int ) max_layers ) new_w = ( int ) max_layers;
-            if ( new_w != st->layers_panel_width ) {
-                st->layers_panel_width = new_w;
+            /* táhlo vlevo od panelu: tažení doprava panel zužuje */
+            int nw = ( int ) ( ( layers_w - dx ) / scale );
+            nw = ( int ) clampf ( ( float ) nw, MB_LAYERS_PANEL_MIN_W, MB_LAYERS_PANEL_MAX_W );
+            if ( nw != st->layers_panel_width ) {
+                st->layers_panel_width = nw;
                 membrowser_state_save_to_persisted ( st );
             }
         }
         ImGui::SameLine ( 0.0f, 0.0f );
-
-        ImGui::BeginChild ( "##mb_layers_panel", ImVec2 ( layers_w, avail ),
-                            ImGuiChildFlags_Borders );
-        membrowser_layers_render_panel ( st, st->current_region_id );
+        ImGui::PushStyleVar ( ImGuiStyleVar_WindowPadding, ImVec2 ( ui_px ( UI_GROUP_PAD_X ), ui_px ( UI_ROW_GAP ) ) );
+        const bool open = ImGui::BeginChild ( "##mb_layers_panel", ImVec2 ( layers_w, 0.0f ), ImGuiChildFlags_AlwaysUseWindowPadding );
+        ImGui::PopStyleVar ( );
+        if ( open ) membrowser_layers_render_panel ( st, st->current_region_id );
         ImGui::EndChild ( );
     }
+    ImGui::EndChild ( );
 }
 
 
-/* Klávesová navigace (volat z okna, jen pokud má focus).
+/**
+ * @brief Klávesová navigace kurzoru a zkratky hledání okna (volat z okna, jen pokud má focus).
  *
- * Navigace funguje vždy nezávisle na edit režimu - šipky posouvají cursor.
- * Edit klávesy (0-9, A-F, ASCII chars) jsou dispatchované v
- * hexview_handle_edit_input. Tab přepíná HEX/ASCII mode (v edit dispatch),
- * Esc vypne Edit (= shortcut na Edit: OFF). Tady NEresíme edit data klávesy. */
+ * Navigace funguje nezávisle na edit režimu - šipky, PgUp, PgDn, Home a End
+ * posouvají cursor, ale jen když nemá fokus textové pole (HEX:, DEC:, vzor
+ * hledání): tam patří klávesy poli (V173). Ctrl+F otevře panel hledání
+ * a dá fokus do pole vzoru. Edit klávesy (0-9, A-F, ASCII chars) jsou
+ * dispatchované v hexview_handle_edit_input. Tab přepíná HEX/ASCII mode
+ * (v edit dispatch); Esc obsluhuje jen handle_escape(). F3 a Shift+F3
+ * hledají dál a zpět (jen s otevřeným panelem hledání). Tady NEřešíme
+ * edit data klávesy. Nabídka, roleta komba nebo modál otevřené z okna mají
+ * klávesy samy (V174): test fokusu je bez hierarchie popupů.
+ *
+ * @param v           Instance; nesmí být NULL.
+ * @pre Uvnitř okna instance (mezi ui_window_begin a ui_window_end).
+ * @post Kurzor, panel hledání a stav hledání odpovídají stisknutým klávesám.
+ */
 static void handle_navigation_keys ( MembrowserView *v )
 {
     st_MEMBROWSER_STATE *st = &v->state;
-    if ( !ImGui::IsWindowFocused ( ImGuiFocusedFlags_RootAndChildWindows ) ) return;
+    if ( !ImGui::IsWindowFocused ( ImGuiFocusedFlags_RootAndChildWindows | ImGuiFocusedFlags_NoPopupHierarchy ) ) return;
+
+    /* Textové pole s fokusem (aktivní InputText) bere šipky a Home/End
+     * samo; kurzor hex pohledu se jimi nesmí posunout. */
+    const bool text_field_active = ImGui::GetInputTextState ( ImGui::GetActiveID ( ) ) != nullptr;
 
     /* Najdi total size aktuálního regionu. */
     uint64_t total = 0;
@@ -1947,25 +1979,29 @@ static void handle_navigation_keys ( MembrowserView *v )
     int bpr = st->bytes_per_row;
     uint32_t cur = st->cursor_addr;
 
-    if ( ImGui::IsKeyPressed ( ImGuiKey_LeftArrow ) && cur > 0 ) cur--;
-    if ( ImGui::IsKeyPressed ( ImGuiKey_RightArrow ) && cur + 1 < total ) cur++;
-    if ( ImGui::IsKeyPressed ( ImGuiKey_UpArrow ) ) {
-        if ( cur >= ( uint32_t ) bpr ) cur -= bpr;
+    /* Navigace kurzoru jen bez aktivního textového pole; zkratky hledání
+     * níže platí i z pole. */
+    if ( !text_field_active ) {
+        if ( ImGui::IsKeyPressed ( ImGuiKey_LeftArrow ) && cur > 0 ) cur--;
+        if ( ImGui::IsKeyPressed ( ImGuiKey_RightArrow ) && cur + 1 < total ) cur++;
+        if ( ImGui::IsKeyPressed ( ImGuiKey_UpArrow ) ) {
+            if ( cur >= ( uint32_t ) bpr ) cur -= bpr;
+        }
+        if ( ImGui::IsKeyPressed ( ImGuiKey_DownArrow ) ) {
+            if ( cur + ( uint32_t ) bpr < total ) cur += bpr;
+        }
+        if ( ImGui::IsKeyPressed ( ImGuiKey_PageUp ) ) {
+            uint32_t step = ( uint32_t ) bpr * 16;
+            cur = ( cur > step ) ? cur - step : 0;
+        }
+        if ( ImGui::IsKeyPressed ( ImGuiKey_PageDown ) ) {
+            uint32_t step = ( uint32_t ) bpr * 16;
+            if ( ( uint64_t ) cur + step < total ) cur += step;
+            else cur = ( uint32_t ) ( total - 1 );
+        }
+        if ( ImGui::IsKeyPressed ( ImGuiKey_Home ) ) cur = 0;
+        if ( ImGui::IsKeyPressed ( ImGuiKey_End ) ) cur = ( uint32_t ) ( total - 1 );
     }
-    if ( ImGui::IsKeyPressed ( ImGuiKey_DownArrow ) ) {
-        if ( cur + ( uint32_t ) bpr < total ) cur += bpr;
-    }
-    if ( ImGui::IsKeyPressed ( ImGuiKey_PageUp ) ) {
-        uint32_t step = ( uint32_t ) bpr * 16;
-        cur = ( cur > step ) ? cur - step : 0;
-    }
-    if ( ImGui::IsKeyPressed ( ImGuiKey_PageDown ) ) {
-        uint32_t step = ( uint32_t ) bpr * 16;
-        if ( ( uint64_t ) cur + step < total ) cur += step;
-        else cur = ( uint32_t ) ( total - 1 );
-    }
-    if ( ImGui::IsKeyPressed ( ImGuiKey_Home ) ) cur = 0;
-    if ( ImGui::IsKeyPressed ( ImGuiKey_End ) ) cur = ( uint32_t ) ( total - 1 );
 
     if ( cur != st->cursor_addr ) {
         st->cursor_addr = cur;
@@ -1975,9 +2011,10 @@ static void handle_navigation_keys ( MembrowserView *v )
         membrowser_state_save_to_persisted ( st );
     }
 
-    /* Ctrl+F = open search panel. */
+    /* Ctrl+F = open search panel a fokus do pole vzoru (příští snímek). */
     if ( ImGui::IsKeyPressed ( ImGuiKey_F ) && ImGui::GetIO ( ).KeyCtrl ) {
         st->search_panel_open = true;
+        st->search_focus_pending = true;
     }
 
     /* V4: F3 = Find Next, Shift+F3 = Find Prev. Dispatch jen pokud panel
@@ -1993,17 +2030,38 @@ static void handle_navigation_keys ( MembrowserView *v )
         membrowser_search_start ( st, &v->regions, mode );
         membrowser_state_save_to_persisted ( st );
     }
+}
 
-    /* V4: Esc = close panel (jen pokud běží idle / done, ne během RUNNING -
-     * RUNNING má vlastní Cancel button + Esc by zruseni pojmenoval Cancel
-     * jen pokud byl explicit click; držme jednoduché chování). */
-    if ( st->search_panel_open && ImGui::IsKeyPressed ( ImGuiKey_Escape ) ) {
-        if ( st->search_state == MEMBROWSER_SEARCH_STATE_RUNNING ) {
-            membrowser_search_cancel ( st );
-        } else {
-            st->search_panel_open = false;
-        }
+
+/**
+ * @brief Jediná obsluha Esc okna: jeden stisk udělá jeden krok.
+ *
+ * Pořadí: běžící hledání se zruší; jinak se zavře panel hledání; jinak se
+ * vypne Edit; jinak se zavře okno. Dřív Esc obsluhovala dvě místa ve
+ * stejném snímku (jedno Esc zavřelo hledání a zároveň vypnulo Edit) a okno
+ * Esc nezavřelo nikdy (V174, V202). Stisk posuzuje ui_window_escape_pressed():
+ * Esc, který zavřel nabídku, roletu nebo modál, nebo Esc v textovém poli
+ * (vrací text pole) oknu nepatří.
+ *
+ * @param v      Instance.
+ * @param p_open Příznak otevření okna (zavření okna); smí být NULL.
+ * @return true = Esc vypnul Edit (volající ho předá hex pohledu); false = jinak.
+ * @pre Uvnitř okna instance; Esc v tomto snímku patří oknu.
+ */
+static bool handle_escape ( MembrowserView *v, bool *p_open )
+{
+    st_MEMBROWSER_STATE *st = &v->state;
+    if ( st->search_panel_open && st->search_state == MEMBROWSER_SEARCH_STATE_RUNNING ) {
+        membrowser_search_cancel ( st );
+        return false;
     }
+    if ( st->search_panel_open ) {
+        st->search_panel_open = false;
+        return false;
+    }
+    if ( st->edit_enabled ) return true;
+    if ( p_open ) *p_open = false;
+    return false;
 }
 
 
@@ -2034,17 +2092,9 @@ extern "C" MembrowserView *membrowser_view_create ( const char *window_id )
     v->instance_idx = idx;
     v->window_id = SLOT_WINDOW_ID[idx];  /* Lifetime-stable string. */
 
-    /* ###StableID s window_id - 3 hashe per memory feedback_imgui_window_id_three_hashes.
-     * Title prefix složený v render-time (kvůli _() lokalizaci), zde držíme
-     * jen ###StableID suffix templátový string. Pro main: bez " #N" suffixu
-     * (= backward-compat label "Memory Browser"); pro #2..#5: s " #N" suffixem. */
-    if ( idx == MB_INSTANCE_MAIN ) {
-        std::snprintf ( v->title_id, sizeof ( v->title_id ),
-                        "Memory Browser###mb_%s", v->window_id );
-    } else {
-        std::snprintf ( v->title_id, sizeof ( v->title_id ),
-                        "Memory Browser #%s###mb_%s", v->window_id, v->window_id );
-    }
+    /* Stabilní ID okna; titulek se skládá až při kreslení (překlad),
+     * viz membrowser_view_render(). */
+    std::snprintf ( v->win_id, sizeof ( v->win_id ), "mb_%s", v->window_id );
 
     /* Default state s konkrétním instance_idx. */
     v->state = membrowser_state_default ( idx );
@@ -2054,6 +2104,21 @@ extern "C" MembrowserView *membrowser_view_create ( const char *window_id )
 
     v->regions.count = 0;
     v->regions.items = nullptr;
+    v->regions.generation = 0;
+
+    v->toolbar_need_px = 0.0f;
+    v->menubar_need_px = 0.0f;
+    v->search_need_px = 0.0f;
+    v->panels_need_px = 0.0f;
+    v->min_w_logical = 0.0f;
+    v->min_need_prev_px = 0.0f;
+    v->min_scale = 0.0f;
+    v->last_frame = -1;
+    ui_window_growth_forget ( &v->grow );
+    v->grow_prev_min = 0.0f;
+    v->grow_scale = 0.0f;
+    v->grow_panels = 0u;
+    v->grow_release_frame = -1000;
 
     return v;
 }
@@ -2066,7 +2131,188 @@ extern "C" void membrowser_view_destroy ( MembrowserView *self )
     /* Save aktuální state do persist slotu této instance. */
     membrowser_state_save_to_persisted ( &self->state );
 
+    /* Char Inserter navázaný na tuto instanci se odpojí (V186); dialogy
+     * a modály instance (soubory, Fill, poznámka) se zahodí. */
+    membrowser_char_inserter_instance_closed ( self->instance_idx );
+    membrowser_fileio_instance_closed ( self->instance_idx );
+    membrowser_fill_dialog_instance_closed ( self->instance_idx );
+    membrowser_annot_dialog_instance_closed ( self->instance_idx );
+    membrowser_status_clear ( self->instance_idx, MB_STATUS_SRC_NONE );
+
+    /* Snapshot regionů patří instanci (V170). */
+    membrowser_io_snapshot_release ( &self->regions );
+
     delete self;
+}
+
+
+static void view_apply_test_request ( MembrowserView *v, MbFrame *f );
+
+
+/**
+ * @brief Dohledá region instance pro tento snímek a hlídá přepnutí regionu.
+ *
+ * ID regionu se dohledá z uloženého klíče (kind, sub_id); odpojený region
+ * spadne na Logical Z80. Přepnutí regionu nebo banky smaže značky upravených
+ * bajtů instance ("nový region = nová relace"); Edit zůstává.
+ *
+ * @param v Instance; nesmí být NULL.
+ * @pre v->regions je obnovený pro tento snímek.
+ * @post v->state.current_region_id je ID ve snapshotu, nebo -1 (žádný region).
+ */
+static void view_resolve_region ( MembrowserView *v )
+{
+    st_MEMBROWSER_STATE *st = &v->state;
+    int new_id = membrowser_io_find_region ( &v->regions, st->current_key.kind, st->current_key.sub_id );
+    if ( new_id < 0 ) {
+        new_id = membrowser_io_find_region ( &v->regions, REGION_KIND_LOGICAL, 0 );
+        if ( new_id >= 0 ) {
+            st->current_key.kind = REGION_KIND_LOGICAL;
+            st->current_key.sub_id = 0;
+        }
+    }
+    st->current_region_id = new_id;
+
+    if ( st->last_region_kind < 0 ) {
+        /* první kreslení instance: jen zapamatovat */
+        st->last_region_kind = st->current_key.kind;
+        st->last_region_sub_id = st->current_key.sub_id;
+    } else if ( st->last_region_kind != st->current_key.kind || st->last_region_sub_id != st->current_key.sub_id ) {
+        membrowser_edited_clear_for_instance ( st->instance_idx );
+        st->last_region_kind = st->current_key.kind;
+        st->last_region_sub_id = st->current_key.sub_id;
+    }
+}
+
+
+/**
+ * @brief Spočte nejmenší šířku okna instance pro příští snímek z toho, co okno v tomto snímku potřebovalo.
+ *
+ * Největší z: celý řádek výpisu při nejvýš 16 bajtech na řádek (adresa,
+ * bajty, sloupec ASCII, posuvník; st->hex_content_w) vedle otevřených
+ * panelů Regions a Layers v jejich šířkách, s okraji okna; lišta nástrojů
+ * po tlačítko Search; řádek nabídky s pravou skupinou v nejužší podobě;
+ * první řada otevřeného panelu hledání. Okno na minimu se tedy po otevření
+ * panelu nebo hledání samo rozšíří, aby výpis ani tlačítka hledání nebyly
+ * oříznuté; roste doleva a po zavření se vrací (view_fit_width_to_min()).
+ * Při 32 bajtech na řádek výpis ani
+ * panely minimum neurčují (okno by se při přepnutí roztáhlo skoro na
+ * dvojnásobek); výpis se pak vedle panelů zúží nejvýš na MB_HEX_MIN_W.
+ * Šířky závisejí na jazyku, měřítku a regionu (komba bank), proto se měří
+ * a nejsou konstantou; hodnota se ukládá v logických px, aby platila i po
+ * změně měřítka. Minimum se změní, až když se potřebná šířka shodne ve dvou
+ * snímcích po sobě; po změně měřítka UI se šířky v px zahodí a měří znovu.
+ *
+ * @param v Instance; nesmí být NULL.
+ * @pre Uvnitř okna instance, po nakreslení řádku nabídky, lišty a těla.
+ * @post v->min_w_logical > 0, jakmile je aspoň jedna šířka změřená; okno, které je užší, ImGui příští snímek rozšíří.
+ */
+static void view_update_min_width ( MembrowserView *v )
+{
+    const ImGuiWindow *window = ImGui::GetCurrentWindow ( );
+    const float scale = ( ui_scale_get ( ) > 0.0f ) ? ui_scale_get ( ) : 1.0f;
+    if ( scale != v->min_scale ) {
+        /* jiné měřítko než při posledním měření: šířky v px neplatí (výpis si navíc drží poslední ustálenou hodnotu),
+         * měří se znovu; minimum v logických px zatím zůstává */
+        v->min_scale = scale;
+        v->state.hex_content_w = 0.0f;
+        v->toolbar_need_px = 0.0f;
+        v->menubar_need_px = 0.0f;
+        v->search_need_px = 0.0f;
+        v->panels_need_px = 0.0f;
+        v->min_need_prev_px = 0.0f;
+        return;
+    }
+    float need = 0.0f;
+    if ( v->state.bytes_per_row <= 16 && v->state.hex_content_w > 0.0f ) {
+        need = v->state.hex_content_w + v->panels_need_px + 2.0f * window->WindowPadding.x;
+    }
+    if ( v->toolbar_need_px > need ) need = v->toolbar_need_px;
+    if ( v->menubar_need_px > need ) need = v->menubar_need_px;
+    if ( v->search_need_px > need ) need = v->search_need_px;
+    /* jen ustálená hodnota (stejná ve dvou snímcích po sobě): sloupce výpisu se po změně počtu bajtů na řádek, sloupce
+     * ASCII nebo měřítka přizpůsobí o snímek později a přechodná šířka by okno roztáhla natrvalo */
+    if ( need > 0.0f && need == v->min_need_prev_px ) v->min_w_logical = ceilf ( need / scale );
+    v->min_need_prev_px = need;
+}
+
+
+/**
+ * @brief Před ImGui::Begin() přizpůsobí šířku a polohu okna změně změřeného minima: roste doleva, po zavření panelu se vrátí.
+ *
+ * Vyšší minimum (otevřený panel Regions nebo Layers, hledání, delší lišta)
+ * by ImGui splnilo rozšířením okna doprava a přepínače v řádku nabídky
+ * (zarovnané vpravo) by odjely zpod ukazatele myši. Tady se okno rozšíří
+ * na nové minimum samo a posune doleva o přírůstek, takže pravý okraj
+ * zůstane na místě; levý okraj nevyjede z pracovní plochy monitoru (okno
+ * se posune jen tolik, aby v ní bylo). Přírůstek si okno zapamatuje
+ * (ui_window_growth_note()). Klesne-li minimum do MB_GROW_RELEASE_FRAMES
+ * snímků po zavření panelu nebo hledání, okno se vrátí na šířku před
+ * růstem (nejvýš na nové minimum), pravý okraj opět zůstane; jen když
+ * uživatel šířku od růstu nezměnil (ui_window_growth_take_back()). Na
+ * jedno zavření připadá jeden takový pokles; jiné poklesy minima (32 bajtů
+ * na řádek, skrytý sloupec ASCII, jiný region) šířku nevracejí.
+ * Nic se neděje před prvním měřením minima po otevření okna (okno se
+ * v prvních snímcích rozšíří doprava jako dřív), u sbaleného okna a po
+ * změně měřítka UI (záznam se zahodí).
+ *
+ * @param v Instance; nesmí být NULL.
+ * @param name Jméno okna pro ImGui (ui_window_compose_name()).
+ * @pre UI vlákno, uvnitř snímku, před ui_window_begin() okna instance;
+ *      v->min_w_logical je minimum z minulého snímku.
+ * @post Okno, které se rozšířilo nebo vrátilo, má nový rozměr a polohu
+ *       už v tomto snímku (ImGui::SetWindowSize() a SetWindowPos() před Begin()).
+ */
+static void view_fit_width_to_min ( MembrowserView *v, const char *name )
+{
+    const int frame = ImGui::GetFrameCount ( );
+    const unsigned panels = ( v->state.regions_panel_open ? 1u : 0u ) | ( v->state.layers_panel_open ? 2u : 0u )
+                            | ( v->state.search_panel_open ? 4u : 0u );
+    if ( v->grow_panels & ~panels ) v->grow_release_frame = frame; /* panel nebo hledání se zavřel */
+    v->grow_panels = panels;
+
+    const float measured = v->min_w_logical;
+    const float prev = v->grow_prev_min;
+    v->grow_prev_min = measured;
+    const float scale = ( ui_scale_get ( ) > 0.0f ) ? ui_scale_get ( ) : 1.0f;
+    if ( scale != v->grow_scale ) {
+        v->grow_scale = scale;
+        ui_window_growth_forget ( &v->grow );
+        return;
+    }
+    ImGuiWindow *w = ImGui::FindWindowByName ( name );
+    if ( !w || w->Collapsed || measured <= 0.0f || prev <= 0.0f ) return;
+
+    /* pracovní plocha monitoru okna (jako strop v ui_window_begin()) */
+    ImGuiViewport *vp = w->Viewport ? w->Viewport : ImGui::GetMainViewport ( );
+    const ImGuiPlatformMonitor *mon = ImGui::GetViewportPlatformMonitor ( vp );
+    ImVec2 work_pos = mon ? mon->WorkPos : ImVec2 ( 0.0f, 0.0f );
+    ImVec2 work_size = mon ? mon->WorkSize : ImVec2 ( 0.0f, 0.0f );
+    if ( work_size.x <= 0.0f || work_size.y <= 0.0f ) {
+        work_pos = ImGui::GetMainViewport ( )->WorkPos;
+        work_size = ImGui::GetMainViewport ( )->WorkSize;
+    }
+    float min_px = ui_px ( measured );
+    if ( work_size.x > 0.0f && min_px > work_size.x ) min_px = work_size.x;
+    const float cur = w->SizeFull.x;
+
+    if ( measured > prev + 0.5f ) {
+        if ( cur < min_px - 0.5f ) {
+            float x = w->Pos.x + cur - min_px;
+            if ( x < work_pos.x ) x = work_pos.x;
+            ui_window_growth_note ( &v->grow, cur, min_px );
+            ImGui::SetWindowSize ( w, ImVec2 ( min_px, w->SizeFull.y ) );
+            ImGui::SetWindowPos ( w, ImVec2 ( x, w->Pos.y ) );
+        }
+    } else if ( measured < prev - 0.5f && frame - v->grow_release_frame <= MB_GROW_RELEASE_FRAMES ) {
+        /* jeden pokles minima na jedno zavření: další pokles (skrytý sloupec ASCII) už šířku nevrací */
+        v->grow_release_frame = -1000;
+        const float target = ui_window_growth_take_back ( &v->grow, cur, min_px );
+        if ( target < cur - 0.5f ) {
+            ImGui::SetWindowSize ( w, ImVec2 ( target, w->SizeFull.y ) );
+            ImGui::SetWindowPos ( w, ImVec2 ( w->Pos.x + cur - target, w->Pos.y ) );
+        }
+    }
 }
 
 
@@ -2074,153 +2320,84 @@ extern "C" void membrowser_view_render ( MembrowserView *self, bool *p_open )
 {
     if ( !self ) return;
 
-    /* Initial size 600x480 - preferovaná velikost podle uživatelského
-     * testu (Snímek obrazovky 2026-05-25 120217.png). Stačí na 16
-     * bajtů/řádek hex view + toolbar a bere v potaz typický 1080p
-     * dual-window debugger layout. Aplikuje se jen ImGuiCond_FirstUseEver
-     * = stávající uložené velikosti v ImGui.ini zůstávají respektovány. */
-    /* Auto-layout pos + explicit SetNextWindowSize ImGuiCond_Once per instance:
-     * FirstUseEver z neznámého důvodu (BeginChild parent? render path bug?)
-     * neaplikuje 600x480 ani na fresh start bez ini. Once = aplikuje jen
-     * první frame v session, pak ImGui drží user resize. Per-instance flag
-     * v state struct (size_applied) zajistí ne-skip po close+reopen okna. */
-    auto_layout_first_use_portrait ( self->title_id, 1260.0f, 900.0f );
-    if ( !self->state.size_applied ) {
-        ImGui::SetNextWindowSize ( ImVec2 ( 1260, 900 ), ImGuiCond_Always );
-        self->state.size_applied = true;
+    /* Titulek: hlavní instance bez čísla, další "#2" až "#5". ID okna
+     * (mb_<id>) na titulku ani na jazyku nezávisí. */
+    char title[96];
+    if ( self->instance_idx == MB_INSTANCE_MAIN ) {
+        std::snprintf ( title, sizeof ( title ), "%s", _( "Memory Browser" ) );
+    } else {
+        std::snprintf ( title, sizeof ( title ), "%s #%s", _( "Memory Browser" ), self->window_id );
     }
-    ImGui::SetNextWindowSizeConstraints ( ImVec2 ( 480, 280 ),
-                                           ImVec2 ( FLT_MAX, FLT_MAX ) );
 
-    /* Window title - title_id už má ###mb_<id> StableID suffix složený
-     * v membrowser_view_create. _L() zde NESMÍ být - přidává "##Original"
-     * suffix určený pro krátké gettext klíče, čímž by se ID stack zacyklil
-     * (Begin pak hlásí Mismatching PushID/PopID + duplikovaný window ID).
-     * Lokalizace label části "Memory Browser" je TODO V1+ - vyžaduje
-     * skládat title až v render-time z přeloženého _() prefixu + ###. */
-    if ( !ImGui::Begin ( self->title_id, p_open,
-                          ImGuiWindowFlags_NoCollapse ) ) {
-        ImGui::End ( );
+    /* Výchozí velikost jen pro okno bez záznamu v souboru rozvržení
+     * (ImGuiCond_FirstUseEver); uložená velikost se respektuje u všech instancí.
+     * Nejmenší šířka je změřená v minulém snímku (view_update_min_width()),
+     * před prvním měřením MB_WIN_MIN_W; uložená větší šířka se tím nemění. */
+    const int frame = ImGui::GetFrameCount ( );
+    if ( frame != self->last_frame + 1 ) {
+        /* okno se v minulém snímku nekreslilo (bylo zavřené): minimum z doby před zavřením neplatí (stav instance se
+         * mohl změnit), měří se znovu */
+        self->min_w_logical = 0.0f;
+        self->min_need_prev_px = 0.0f;
+    }
+    self->last_frame = frame;
+    {
+        /* vyšší minimum: okno roste doleva; po zavření panelu nebo hledání se šířka vrátí */
+        char name[ UI_WINDOW_NAME_MAX ];
+        ui_window_compose_name ( name, ( int ) sizeof ( name ), title, self->win_id );
+        view_fit_width_to_min ( self, name );
+    }
+    const float min_w = ( self->min_w_logical > 0.0f ) ? self->min_w_logical : MB_WIN_MIN_W;
+    const st_UI_WINDOW_SPEC win_spec = { title, self->win_id, MB_WIN_W, MB_WIN_H, min_w, MB_WIN_MIN_H,
+                                         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_MenuBar, UI_WINDOW_PLACE_PORTRAIT,
+                                         UI_WINDOW_KIND_TOOL };
+    if ( !ui_window_begin ( &win_spec, p_open ) ) {
+        ui_window_end ( );
         return;
     }
 
-    /* DEBUG: force size PO Begin (per-frame, ImGuiCond_Always). User
-     * resize ztratí ale ověříme zda 1800x1100 vůbec dorazí. */
-    if ( !self->state.size_applied ) {
-        ImGui::SetWindowSize ( ImVec2 ( 1260, 900 ) );
-        self->state.size_applied = true;
-    }
+    /* Esc patří oknu? Zjistit před kreslením prvků (aktivní textové pole
+     * a nabídka nebo roleta zavřená tímto Esc se posuzují ze stavu minulého
+     * snímku, V174). */
+    const bool esc_pressed = ui_window_escape_pressed ( );
 
-    /* Refresh region snapshot per frame (banking změny mohou měnit ID). */
+    /* Snapshot regionů každý snímek (bankování mění ID), region instance, kontext snímku. */
     membrowser_io_refresh_regions ( &self->regions );
+    view_resolve_region ( self );
+    MbFrame f;
+    mb_frame_build ( self, &f );
+    view_apply_test_request ( self, &f );
 
-    /* V1-polish-2: globální hex view shortcuts (F2/Esc/Tab) musí být
-     * dispatchované na top-level mb okno scope, NE z hex view child
-     * (child window může mít odlišný focus state, viz Doxygen v
-     * membrowser_hexview_handle_global_shortcuts).
-     *
-     * find_current_region_writable potřebuje aktualizovaný current_region_id
-     * (= po resolve níže). Pro F2 dispatch nás stačí vědět writable
-     * AKTUÁLNÍHO regionu (= persisted current_key resolved v posledním
-     * frame); volání před resolve znamená 1-frame delay po region switch,
-     * což je akceptovatelné (region switch je explicit user akce, ne
-     * tichý event). */
-    {
-        bool can_write = find_current_region_writable ( self );
-        membrowser_hexview_handle_global_shortcuts ( &self->state, can_write );
-    }
+    /* Esc: hledání, Edit, okno (jeden krok na stisk); F2, Esc a Tab hex
+     * pohledu na úrovni okna (ne z vnořeného okna hex pohledu) */
+    const bool esc_edit = esc_pressed && handle_escape ( self, p_open );
+    membrowser_hexview_handle_global_shortcuts ( &self->state, f.hw_writable, esc_edit );
+    f.can_edit = f.hw_writable && self->state.edit_enabled;
+    if ( self->state.current_region_id >= 0 ) membrowser_io_make_emu_backend ( &f.be, self->state.current_region_id, f.can_edit );
 
-    /* Resolve current_region_id z persisted (kind, sub_id). */
-    int new_id = membrowser_io_find_region ( &self->regions,
-                                              self->state.current_key.kind,
-                                              self->state.current_key.sub_id );
-    if ( new_id < 0 ) {
-        /* Region disconnected - fallback na LOGICAL. */
-        new_id = membrowser_io_find_region ( &self->regions,
-                                              REGION_KIND_LOGICAL, 0 );
-        if ( new_id >= 0 ) {
-            self->state.current_key.kind = REGION_KIND_LOGICAL;
-            self->state.current_key.sub_id = 0;
-        }
-    }
-    self->state.current_region_id = new_id;
+    render_menubar ( self, &f );
+    render_toolbar ( self, &f );
 
-    /* Edit semantics: detekce region/bank switche pro recently-edited clear.
-     * Sentinel last_region_kind = -1 = ještě nebylo nic = první render
-     * po create instance; jen zapamatovat bez clear.
-     *
-     * Bank switch (= sub_id změna při stejném kind, např. Memext bank
-     * 0x05 → 0x06) také trigger clear - per schválená sémantika "nový
-     * region/bank = nová session". Edit_enabled toggle zůstane zachován
-     * (= user explicit volba). */
-    if ( self->state.last_region_kind < 0 ) {
-        /* První render - jen inicializovat last_region_key, žádný clear. */
-        self->state.last_region_kind = self->state.current_key.kind;
-        self->state.last_region_sub_id = self->state.current_key.sub_id;
-    } else if ( self->state.last_region_kind != self->state.current_key.kind
-                 || self->state.last_region_sub_id
-                      != self->state.current_key.sub_id ) {
-        /* Region nebo bank se změnil - clear recently-edited pro instanci.
-         * Edit_enabled se nemění (uživatel ho explicit zapnul, nechceme
-         * překvapit). */
-        membrowser_edited_clear_for_instance ( self->state.instance_idx );
-        self->state.last_region_kind = self->state.current_key.kind;
-        self->state.last_region_sub_id = self->state.current_key.sub_id;
-    }
-
-    /* 3-řádkový toolbar (Row1 = file ops/edit/region, Row2 = view options
-     * encoding/bytes-per-row/ASCII, Row3 = navigace goto/search/paging
-     * inline) + volitelný search panel + hex view + 1-řádkový bottom status
-     * bar. V0-polish-6: split z původního 2-řádkového toolbaru pro lepší
-     * vizuální oddělení view options vs navigace. */
-    render_toolbar_row1 ( self );
-    render_toolbar_row2 ( self );
-    render_toolbar_row3 ( self );
-
-    /* V4 search engine: per-frame chunk step pokud běží hledání.
-     * Budget 256 KB/frame = ~15 MB/s při 60 FPS, dostatečné pro 16 MB
-     * Ramdisk během cca 1 sekundy. */
+    /* Hledání běží po dávkách 256 KB na snímek (asi 15 MB/s při 60 snímcích). */
     if ( self->state.search_state == MEMBROWSER_SEARCH_STATE_RUNNING ) {
-        membrowser_search_step ( &self->state, &self->regions,
-                                   256u * 1024u );
+        membrowser_search_step ( &self->state, &self->regions, 256u * 1024u );
     }
+    render_search_panel ( self, &f );
 
-    render_search_panel ( self );
+    /* Souborové dialogy Load BIN / Save BIN (stav si řídí samy). */
+    membrowser_fileio_render_dialogs ( self->state.instance_idx );
 
-    /* Render file dialogy (Load BIN / Save BIN) - vždy aktivní, sami
-     * si řídí viditelnost. */
-    membrowser_fileio_render_dialogs ( );
+    /* Místo pro stavový řádek: jeden řádek, druhý jen s hláškou, poznámkou nebo varováním. */
+    int sl_rows = 1;
+    {
+        MbSlRow r1, r2;
+        sl_rows = sl_build ( self, &f, &r1, &r2 );
+    }
+    float avail = ImGui::GetContentRegionAvail ( ).y - sl_height ( sl_rows );
+    if ( avail < ui_px ( 46.0f ) ) avail = ui_px ( 46.0f );
 
-    ImGui::Separator ( );
-
-    /* Reserve space pro bottom bar (1 řádek: region status + cursor inline).
-     * Per stará GTK reference 3-řádkový header total. Warningy (KOI8-CS
-     * missing) případně zaberou extra řádek - akceptovatelné, jsou
-     * výjimečné. */
-    /* V2: bottom bar má 1 řádek (main status) + případně 1 řádek banking
-     * indikátory + případně 1 řádek warningy. Pro MZ-800 ukazujeme DMD
-     * vždy = 2 řádky baseline. Reserve 2.0× line + padding kompromis aby
-     * hex view nezmizel přílis při výskytu warningu (warning je extra
-     * 3. řádek - krátký okamžik). */
-    float bottom_h = ImGui::GetTextLineHeightWithSpacing ( ) * 2.0f + 8.0f;
-    float avail = ImGui::GetContentRegionAvail ( ).y - bottom_h;
-    if ( avail < 80.0f ) avail = 80.0f;
-
-    /* Hex view přes backend adapter. */
     if ( self->state.current_region_id >= 0 ) {
-        /* Writable jen pokud region je R/W A user explicit zapnul Edit toggle
-         * (default OFF, per stará GTK reference - safety před nechtěnou
-         * modifikací paměti emulátoru). */
-        bool hw_writable = find_current_region_writable ( self );
-        bool effective_writable = hw_writable && self->state.edit_enabled;
-
-        st_HEX_VIEW_BACKEND be;
-        membrowser_io_make_emu_backend ( &be, self->state.current_region_id,
-                                          effective_writable );
-
-        /* PC/SP markers (V0-leftovers F3) - jen pro Logical Z80 region.
-         * Ostatní regiony (RAM, ROM, VRAM, Memext, Ramdisk) PC/SP nemají
-         * smysl - jsou to fyzické/banked adresy, ne Z80 logické. */
+        /* Značky PC a SP jen v regionu Logical Z80 (jinde jsou adresy fyzické). */
         st_MEMBROWSER_PCSP_INFO pcsp;
         pcsp.pc_sp_valid = ( self->state.current_key.kind == REGION_KIND_LOGICAL );
         pcsp.show_pc = self->state.show_pc_marker;
@@ -2228,55 +2405,22 @@ extern "C" void membrowser_view_render ( MembrowserView *self, bool *p_open )
         pcsp.pc = g_mzarch_main.cpu ? g_mzarch_main.cpu->pc : 0;
         pcsp.sp = g_mzarch_main.cpu ? g_mzarch_main.cpu->sp : 0;
 
-        /* V1 extras - region kontext pro layers/symbols/context menu.
-         * Plněno vždy (i bez Layers panelu open), aby context menu (freeze,
-         * bookmark) fungovalo z hex grid right-click i v default layoutu. */
-        st_MEMBROWSER_HEXVIEW_EXTRAS extras;
-        extras.region_id = self->state.current_region_id;
-        extras.region_kind = self->state.current_key.kind;
-        extras.sub_id = self->state.current_key.sub_id;
-        extras.logical_base = 0xFFFFFFFF;
-        for ( int i = 0; i < self->regions.count; i++ ) {
-            if ( self->regions.items[i].id == self->state.current_region_id ) {
-                extras.logical_base = self->regions.items[i].logical_base;
-                break;
-            }
-        }
+        render_main_layout ( self, &f.be, &pcsp, &f.extras, avail );
 
-        /* V2: 3-panel layout helper - Regions sidebar (left, optional) |
-         * Hex view (middle, vždy) | Layers panel (right, optional). Splittery
-         * resize logic + auto-compute panel widths uvnitř helperu. */
-        render_main_layout ( self, &be, &pcsp, &extras, avail );
-
-        /* V6: Fill dialog modal + Ctrl+Z/Y shortcuts.
-         *
-         * Modal je renderovaný mimo hex view child scope (= popup ID na
-         * hlavním mb okně). RMB context menu volá fill_dialog_request_open
-         * který nastaví pending request; render uvnitř BeginPopup volá
-         * OpenPopup při čerstvém requestu.
-         *
-         * Ctrl+Z / Ctrl+Y handler chytá globální shortcuts pouze pokud
-         * mb okno je focused (= IsWindowFocused včetně child windows).
-         * Test IsAnyItemActive() blokuje shortcut, pokud uživatel píše
-         * v InputText (Goto / Search) - jinak by se Ctrl+Z bral jako
-         * undo InputText buffer.
-         */
-        membrowser_fill_dialog_render ( &be, self->state.instance_idx );
-        /* V6: Annotation modal - sdílí stejný request/render pattern. */
-        membrowser_annot_dialog_render ( );
-        if ( ImGui::IsWindowFocused ( ImGuiFocusedFlags_ChildWindows )
-             && !ImGui::IsAnyItemActive ( )
-             && ( ImGui::GetIO ( ).KeyCtrl ) ) {
+        /* Modály Fill a poznámky mimo vnořené okno hex pohledu. Ctrl+Z a
+         * Ctrl+Y jen s fokusem okna bez hierarchie popupů (při otevřeném
+         * modálu nepatří paměti, V174) a bez aktivního prvku (Ctrl+Z
+         * v textovém poli patří poli). */
+        membrowser_fill_dialog_render ( &f.be, self->state.instance_idx );
+        membrowser_annot_dialog_render ( self->state.instance_idx, f.addr_digits );
+        if ( ImGui::IsWindowFocused ( ImGuiFocusedFlags_ChildWindows | ImGuiFocusedFlags_NoPopupHierarchy )
+             && !ImGui::IsAnyItemActive ( ) && ImGui::GetIO ( ).KeyCtrl ) {
             if ( ImGui::IsKeyPressed ( ImGuiKey_Z, false ) ) {
-                membrowser_fill_dialog_do_undo ( &be,
-                                                  self->state.current_key.kind,
-                                                  self->state.current_key.sub_id,
-                                                  self->state.instance_idx );
+                membrowser_fill_dialog_do_undo ( &f.be, self->state.current_key.kind, self->state.current_key.sub_id,
+                                                 self->state.instance_idx );
             } else if ( ImGui::IsKeyPressed ( ImGuiKey_Y, false ) ) {
-                membrowser_fill_dialog_do_redo ( &be,
-                                                  self->state.current_key.kind,
-                                                  self->state.current_key.sub_id,
-                                                  self->state.instance_idx );
+                membrowser_fill_dialog_do_redo ( &f.be, self->state.current_key.kind, self->state.current_key.sub_id,
+                                                 self->state.instance_idx );
             }
         }
     } else {
@@ -2285,11 +2429,14 @@ extern "C" void membrowser_view_render ( MembrowserView *self, bool *p_open )
 
     handle_navigation_keys ( self );
 
-    ImGui::Separator ( );
-    render_bottom_bar ( self );
+    render_statusline ( self, &f, sl_rows );
 
-    ImGui::End ( );
+    view_update_min_width ( self );
+
+    ui_window_end ( );
 }
+
+
 
 
 extern "C" void membrowser_window_render ( bool *p_open )
@@ -2433,6 +2580,14 @@ extern "C" void membrowser_window_register_persistence_all ( void *cfgroot_void 
     /* 3) Legacy fallback - jen pokud MAIN vypadá panenský. */
     membrowser_state_apply_legacy_fallback_if_needed ( main_had_nontrivial );
 
+    /* 4) Okno Memory Diff: sekce [MEMORY_DIFF_WINDOW] (přepínač Only changed rows). */
+    CFGMOD *diff_mod = cfgroot_register_new_module ( cfgroot, ( char * ) "MEMORY_DIFF_WINDOW" );
+    if ( diff_mod ) {
+        membrowser_diff_window_register_persistence ( diff_mod );
+        cfgmodule_parse ( diff_mod );
+        cfgmodule_propagate ( diff_mod );
+    }
+
     /* V6: load annotations z perzistentního souboru (relative cesta v CWD).
      * Save se volá explicitně z view_destroy + při každém Save v dialogu. */
     membrowser_annot_dialog_load_on_startup ( );
@@ -2472,6 +2627,31 @@ extern "C" void membrowser_window_apply_persisted ( void )
  * Implementace tady, protože MembrowserView struct a static s_views jsou
  * private TU-local (= v tomto souboru). Vystavujeme jen 2 stabilní C-API
  * funkce, char inserter NESmí znát internal strukturu instance. */
+
+/**
+ * @brief Zajistí, že ID regionů ve snapshotu instance platí pro poslední výčet, než ho přečte kód mimo její kreslení.
+ *
+ * Snapshot instance plní jen membrowser_view_render(). Snapshot je vlastní
+ * kopie instance (V170), čtení je tedy bezpečné vždy; ID regionů ale platí
+ * jen v rámci jednoho výčtu a backend je čte proti poslednímu výčtu modulu,
+ * který mezitím mohl udělat refresh jiné instance nebo editor PCG (hlavní
+ * okno Memory Browseru je zavřené, ale jeho instance žije dál a ptá se jí
+ * Char Inserter). Zastaralý snapshot se tu obnoví a ID současného regionu
+ * se znovu dohledá podle klíče (kind, sub_id).
+ *
+ * @param v Instance; nesmí být NULL.
+ * @pre Jen UI vlákno, mimo kreslení jiné instance Memory Browseru.
+ * @post v->regions je současný snapshot; v->state.current_region_id je buď
+ *       ID v něm, nebo -1 (region není připojený).
+ */
+static void view_regions_revalidate ( MembrowserView *v )
+{
+    if ( !membrowser_io_snapshot_revalidate ( &v->regions ) ) return;
+    v->state.current_region_id = membrowser_io_find_region ( &v->regions, v->state.current_key.kind,
+                                                              v->state.current_key.sub_id );
+}
+
+
 extern "C" bool membrowser_window_get_cursor_info ( int instance_idx,
                                                      uint32_t *cursor_addr_out,
                                                      bool *writable_out,
@@ -2482,6 +2662,7 @@ extern "C" bool membrowser_window_get_cursor_info ( int instance_idx,
     if ( instance_idx < 0 || instance_idx >= MB_INSTANCE_COUNT ) return false;
     MembrowserView *v = s_views[instance_idx];
     if ( !v ) return false;
+    view_regions_revalidate ( v );
     if ( v->state.current_region_id < 0 ) return false;
 
     if ( cursor_addr_out ) *cursor_addr_out = v->state.cursor_addr;
@@ -2511,6 +2692,7 @@ extern "C" bool membrowser_window_write_byte_at_cursor ( int instance_idx,
     if ( instance_idx < 0 || instance_idx >= MB_INSTANCE_COUNT ) return false;
     MembrowserView *v = s_views[instance_idx];
     if ( !v ) return false;
+    view_regions_revalidate ( v );
     if ( v->state.current_region_id < 0 ) return false;
     if ( !v->state.edit_enabled ) return false;
     if ( !find_current_region_writable ( v ) ) return false;
@@ -2528,11 +2710,19 @@ extern "C" bool membrowser_window_write_byte_at_cursor ( int instance_idx,
     if ( be.read_bytes ( be.ctx, pos, &old_byte, 1 ) != 1 ) return false;
 
     if ( byte != old_byte ) {
-        if ( be.write_bytes ( be.ctx, pos, &byte, 1 ) != 1 ) return false;
+        /* zápis se zpětným čtením jako psaní v hex pohledu: ROM v regionu
+         * Logical Z80 bajt zahodí, pak bez undo, značky i posunu kurzoru */
+        uint8_t now_byte = byte;
+        uint32_t rejected = 0;
+        if ( membrowser_hexview_write_verified ( &be, pos, &byte, &old_byte, 1, &now_byte, &rejected, NULL ) != 1 ) return false;
+        if ( rejected ) {
+            membrowser_hexview_set_readonly_error ( v->state.instance_idx, pos, total );
+            return false;
+        }
         /* Per-byte undo push + recently edited mark (identicky s hexview
          * ASCII / HEX typing dispatch). region_kind/sub_id z current_key.
-         * V1.5+: mark s original=old_byte + check_unmark s byte (= session
-         * original detection po vložení znaku z palety). */
+         * V1.5+: mark s original=old_byte + check_unmark s hodnotou po zápisu
+         * (= session original detection po vložení znaku z palety). */
         membrowser_undo_push ( v->state.current_key.kind,
                                 v->state.current_key.sub_id,
                                 pos, &old_byte, 1 );
@@ -2543,7 +2733,7 @@ extern "C" bool membrowser_window_write_byte_at_cursor ( int instance_idx,
         membrowser_edited_check_unmark ( v->state.instance_idx,
                                           v->state.current_key.kind,
                                           v->state.current_key.sub_id,
-                                          ( uint32_t ) pos, byte );
+                                          ( uint32_t ) pos, now_byte );
     }
 
     /* Posun cursor na další byte (stejně jako ASCII typing). */
@@ -2570,6 +2760,103 @@ extern "C" void membrowser_window_show_at ( int region_kind, int sub_id, uint32_
     membrowser_state_save_to_persisted ( st );
     s_main_focus_pending = true;
     if ( g_gui ) g_gui->showMemoryBrowserWindow = true;
+}
+
+
+extern "C" void membrowser_window_test_request ( int instance_idx, en_MB_TEST_REQUEST req )
+{
+    if ( instance_idx < 0 || instance_idx >= MB_INSTANCE_COUNT ) return;
+    s_test_req[instance_idx] = req;
+}
+
+
+/**
+ * @brief [test] Vykoná žádost membrowser_window_test_request() instance (z jejího kreslení).
+ * @param v Instance.
+ * @param f Snímkový kontext (region, backend).
+ * @pre Uvnitř okna instance, po mb_frame_build().
+ */
+static void view_apply_test_request ( MembrowserView *v, MbFrame *f )
+{
+    const en_MB_TEST_REQUEST req = s_test_req[v->instance_idx];
+    if ( req == MB_TEST_REQ_NONE ) return;
+    s_test_req[v->instance_idx] = MB_TEST_REQ_NONE;
+    st_MEMBROWSER_STATE *st = &v->state;
+    switch ( req ) {
+        case MB_TEST_REQ_PANELS:
+            st->regions_panel_open = true;
+            st->layers_panel_open = true;
+            st->search_panel_open = true;
+            st->search_type = MEMBROWSER_SEARCH_BYTES;
+            std::snprintf ( st->search_pattern, sizeof ( st->search_pattern ), "C3" );
+            st->search_results_count = 0;
+            for ( int i = 0; i < 12 && f->total > 0; i++ ) {
+                st_MB_SEARCH_HIT *h = &st->search_results[st->search_results_count++];
+                std::memset ( h, 0, sizeof ( *h ) );
+                h->region_id = st->current_region_id;
+                h->region_kind = st->current_key.kind;
+                h->region_sub_id = st->current_key.sub_id;
+                h->addr = ( ( uint64_t ) 0x1203 + ( uint64_t ) i * 0x37u ) % f->total;
+                h->preview_len = 8;
+                if ( f->be.read_bytes ) ( void ) f->be.read_bytes ( f->be.ctx, h->addr, h->preview, 8 );
+            }
+            st->search_results_visible = 1;
+            st->search_result_sel = 1;
+            st->last_match_valid = true;
+            st->last_match_addr = ( uint32_t ) st->search_results[0].addr;
+            break;
+        case MB_TEST_REQ_FILL:
+            if ( !f->hw_writable ) break;
+            st->edit_enabled = true;
+            f->can_edit = true;
+            membrowser_fill_dialog_request_open ( st->instance_idx, st->current_key.kind, st->current_key.sub_id, st->cursor_addr, f->total,
+                                                  f->region ? f->region->name : "" );
+            break;
+        case MB_TEST_REQ_SAVE:
+            membrowser_fileio_open_save ( st->instance_idx, st->current_region_id );
+            break;
+        case MB_TEST_REQ_ANNOT:
+            membrowser_annot_dialog_request_open ( st->instance_idx, st->current_key.kind, st->current_key.sub_id, st->cursor_addr );
+            break;
+        case MB_TEST_REQ_RESET:
+            st->regions_panel_open = false;
+            st->layers_panel_open = false;
+            st->search_panel_open = false;
+            st->search_results_count = 0;
+            st->search_results_visible = 0;
+            st->search_result_sel = -1;
+            st->last_match_valid = false;
+            st->edit_enabled = false;
+            f->can_edit = false;
+            break;
+        default:
+            break;
+    }
+}
+
+
+extern "C" int membrowser_window_test_result_rows ( void )
+{
+    return s_test_result_rows;
+}
+
+
+extern "C" bool membrowser_window_test_status_truncated ( void )
+{
+    return s_test_sl_truncated;
+}
+
+
+extern "C" const char *membrowser_window_test_status_mode ( void )
+{
+    return s_test_sl_mode[0] ? s_test_sl_mode : NULL;
+}
+
+
+extern "C" st_MEMBROWSER_STATE *membrowser_window_test_state ( int instance_idx )
+{
+    if ( instance_idx < 0 || instance_idx >= MB_INSTANCE_COUNT || !s_views[instance_idx] ) return NULL;
+    return &s_views[instance_idx]->state;
 }
 
 #endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */

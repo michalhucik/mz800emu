@@ -29,8 +29,8 @@ Pro SP_THRESHOLD je oddělený režim:
 Default. Match jen na přesnou shodu hodnoty.
 
 ```
-Match Mode: Single
-Address:    0x1234
+Address      0x1234
+Match mode   Single
 ```
 
 Trigger pokud `value == 0x1234`.
@@ -40,9 +40,9 @@ Trigger pokud `value == 0x1234`.
 Match pokud hodnota leží v inkluzivním rozsahu `[start..end]`.
 
 ```
-Match Mode: Range
-Address:    0x1000
-End Addr:   0x10FF
+Address      0x1000
+Match mode   Range
+End address  0x10FF
 ```
 
 Trigger pro adresy `0x1000`, `0x1001`, ..., `0x10FF` (256 adres).
@@ -51,33 +51,36 @@ Trigger pro adresy `0x1000`, `0x1001`, ..., `0x10FF` (256 adres).
 
 1. **Memory buffer watch** - sledovat zápisy do bufferu:
    ```
-   Type:       MEM_W
-   Address:    0xE000
-   End Addr:   0xE0FF
-   Match Mode: Range
+   Type         MEM_W
+   Address      0xE000
+   Match mode   Range
+   End address  0xE0FF
    ```
 
 2. **I/O port group** - sledovat zápisy do skupiny PSG portů:
    ```
-   Type:       IORQ_W
-   Port:       0xF0
-   End Port:   0xFF
-   Match Mode: Range
+   Type         IORQ_W
+   Port         0xF0
+   Match mode   Range
+   End port     0xFF
    ```
 
 3. **PEHU overlay range** - debugovat skupinu overlay banks:
    ```
-   Type:       PC_EXEC
-   Zone:       MMEXT_BANK
-   Bank ID:    08
-   End Bank:   0F
-   Match Mode: Range  (bank Match Mode)
+   Type             PC_EXEC
+   Zone             MMEXT_BANK
+   Bank ID          0x08
+   Bank match mode  Range
+   End bank         0x0F
    ```
 
 ### Validace
 
-End musí být `>= start`, jinak UI deaktivuje OK button + zobrazí
-warning. V runtime je defenzivní swap pro SP WINDOW (= bezpečnost při
+End musí být `>= start`, jinak je tlačítko OK v editoru zakázané a
+vlevo v patičce je důvod (např. `End address must not be lower than
+Address.`). Při přepnutí na Range editor konec, který leží pod
+začátkem, sám nastaví na začátek. V režimu Single je řádek konce vidět,
+ale zakázaný. V runtime je defenzivní swap pro SP WINDOW (= bezpečnost při
 ručně editovaném `.bpt` JSON), ale pro adresové RANGE je `addr_end <
 addr` interpretováno jako `addr_end == addr` (= efektivně SINGLE).
 
@@ -87,9 +90,9 @@ Match pokud `(value & mask) == (ref & mask)`. Užitečné pro skupiny
 adres / portů sdílejících bitový vzor.
 
 ```
-Match Mode: Mask
-Address:    0x0042
-Mask:       0x00FF
+Address      0x0042
+Match mode   Mask
+Mask         0x00FF
 ```
 
 Trigger pro adresy s low byte `0x42`: `0x0042`, `0x0142`, `0x0242`,
@@ -99,34 +102,34 @@ Trigger pro adresy s low byte `0x42`: `0x0042`, `0x0142`, `0x0242`,
 
 1. **Low byte watch** - kdykoliv PC trefí adresu končící `0x42`:
    ```
-   Type:       PC_EXEC
-   Address:    0x0042
-   Mask:       0x00FF
-   Match Mode: Mask
+   Type         PC_EXEC
+   Address      0x0042
+   Match mode   Mask
+   Mask         0x00FF
    ```
 
 2. **I/O port group** - sledovat porty `0xCC..0xCF` (např. WD279x FDC
    registr group):
    ```
-   Type:       IORQ_W
-   Port:       0xCC
-   Mask:       0xFC
-   Match Mode: Mask
+   Type         IORQ_W
+   Port         0xCC
+   Match mode   Mask
+   Mask         0xFC
    ```
 
 3. **PEHU bank group** - sledovat banky 8..11 (sdílí horní 5 bitů):
    ```
-   Type:       PC_EXEC (nebo MEM_R/W)
-   Zone:       MMEXT_BANK
-   Bank ID:    08
-   Mask:       18
-   Match Mode: Mask  (bank Match Mode)
+   Type             PC_EXEC (nebo MEM_R/W)
+   Zone             MMEXT_BANK
+   Bank ID          0x08
+   Bank match mode  Mask
+   Bank mask        0x18
    ```
 
 ### Edge cases
 
-- `Mask = 0` matchuje cokoliv (= ekvivalent missing condition). UI
-  zobrazí warning, ale akceptuje. Pokud chcete "vždy fire", použijte
+- `Mask = 0` matchuje cokoliv (= ekvivalent missing condition). Editor
+  takovou masku přijme. Pokud chcete "vždy fire", použijte
   raději GLOBAL typ s `expr = 1`.
 - `Mask = 0xFFFF` (resp. `0xFF` pro bank) je ekvivalent SINGLE.
 
@@ -138,10 +141,10 @@ pre-existující outside SP na startu emu (= musí nejdřív být inside,
 pak přejít out).
 
 ```
-Type:        SP_THRESHOLD
-Lower bound: 0xFE00
-Upper bound: 0xFFFE
-Mode:        Window
+Type         SP_THRESHOLD
+Lower bound  0xFE00
+Mode         Window
+Upper bound  0xFFFE
 ```
 
 Trigger fires pokud SP přejde z hodnoty uvnitř `[0xFE00..0xFFFE]` ven
@@ -162,12 +165,12 @@ Tj. trigger vyžaduje **přechod**.
 Match mode na **adrese** se aplikuje **navíc** k Zone filtru. Příklad:
 
 ```
-Type:       PC_EXEC
-Zone:       MMEXT_BANK
-Bank ID:    9
-Address:    0x2000
-End Addr:   0x3FFF
-Match Mode: Range  (addr Match Mode)
+Type         PC_EXEC
+Zone         MMEXT_BANK
+Bank ID      0x09
+Address      0x2000
+Match mode   Range
+End address  0x3FFF
 ```
 
 BP fire jen pokud:
@@ -175,8 +178,8 @@ BP fire jen pokud:
 2. Aktuálně mapovaný overlay bank == 9
 3. PC je v `[0x2000..0x3FFF]`
 
-Bank Match Mode (oddělený od addr Match Mode) může pokrýt skupinu
-banks (RANGE/MASK na bank).
+Řádek `Bank match mode` (oddělený od řádku `Match mode` adresy) může
+pokrýt skupinu banks (RANGE/MASK na bank).
 
 ## Address as (MMEXT_BANK MEM_R / MEM_W)
 
@@ -190,11 +193,11 @@ Pro MEM_R / MEM_W breakpoint v zóně `MMEXT_BANK` je navíc per-BP volba
 
 - Volba je dostupná **jen pro zónu `MMEXT_BANK` a jen pro PEHU memext**
   (8 KB banka, offset `0x0000-0x1FFF`).
-- V dialogu Edit BP se při `Zone = MMEXT_BANK` zobrazí dropdown
-  `Address as: CPU view | Bank offset`. Při volbě `Bank offset` se řádek
-  `Address:` přejmenuje na `Offset:`.
-- **Match Mode (SINGLE / RANGE / MASK) funguje v obou režimech.** V
-  režimu `Bank offset` se Match Mode aplikuje na offset
+- V editoru breakpointu se při `Zone = MMEXT_BANK` na záložce `Trigger`
+  zobrazí řádek `Address as` s výběrem `CPU view` / `Bank offset`. Při
+  volbě `Bank offset` se řádek `Address` přejmenuje na `Offset`.
+- **Match mode (SINGLE / RANGE / MASK) funguje v obou režimech.** V
+  režimu `Bank offset` se Match mode aplikuje na offset
   (`0x0000-0x1FFF`) místo na CPU adresu.
 
 Rozdíl: `Bank offset` sleduje fyzickou banku napříč remapováním -
@@ -267,7 +270,7 @@ volbu `port_mode`:
 s extended port addressing přes B registr (např. unicard / interní
 periferie s 16-bit decoderem).
 
-Match Mode (`SINGLE` / `RANGE` / `MASK`) se aplikuje **uvnitř zvoleného
+Match mode (`SINGLE` / `RANGE` / `MASK`) se aplikuje **uvnitř zvoleného
 port_mode módu**:
 
 - `8BIT` + RANGE / MASK = porovnává jen low byte.

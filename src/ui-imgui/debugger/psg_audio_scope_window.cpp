@@ -1,80 +1,63 @@
 /**
  * @file psg_audio_scope_window.cpp
- * @brief Debugger: PSG Audio Scope F5 (ring buffer, scope, envelope, note events, piano roll, MIDI+CSV export).
+ * @brief Debugger: okno PSG Audio Scope - slyšitelný výstup PSG SN76489 (pásy kanálů, piano roll, export, logy).
  *
- * Sourozenec `psg_window.cpp` (= statický chip state). Audio Scope se
- * zaměřuje na **slyšitelný výstup** PSG SN76489: per-(chip, channel) ring
- * buffer minulých vzorků a responsive oscilloscope renderer.
+ * Sourozenec okna PSG State (psg_window.cpp, okamžitý stav čipu). Audio
+ * Scope sleduje výstup v čase:
  *
- * F1+F2 scope:
- *   - Datová struktura `st_PSG_SCOPE_RING` per (chip, channel) - 4 nebo 8
- *     ringů dle mono/stereo runtime detekce (`g_psg_module.stereo`).
- *   - `psg_audio_scope_tick()` - polling snapshot z mirror getterů
- *     (side-effect free), 1x per ImGui frame z UI threadu.
- *   - `imgui_psg_audio_scope_window()` - per-kanál responsive
- *     oscilloscope (šířka = `ImGui::GetContentRegionAvail().x - padding`,
- *     výška = `PSG_SCOPE_ROW_HEIGHT`), waveform render reuse logiky z
- *     `psg_window.cpp::render_channel_waveform` (TONE square 4 periody,
- *     NOISE pseudo-random).
- *   - F2 envelope timeline: druhý filled-rect graf pod scope (attn
- *     historie přes 10 s ring, inverted attn → bar height, aggregate
- *     min-attn pixel down-sampling).
- *   - F3 note event detector: state machine per (chip, channel) detekuje
- *     přechody silent ↔ playing v `psg_audio_scope_tick()`, zaznamenává
- *     note on/off do per-kanál events ring bufferu (1024 not kapacita).
- *     Pitch (TONE) přes `GDGCLK_REAL_TICKS_PER_SEC/(32*divider*GDGCLK2CPU_DIVIDER)` → MIDI 0..127 + cents
- *     -50..+50; NOISE má pitch=-1. Velocity z attn jako MIDI standard
- *     `round(127*(1-attn/15))`. Channel type swap během aktivní noty
- *     ukončí + případně začne novou.
+ *  - Sběr: psg_audio_scope_tick() volá hlavní okno každý snímek UI (i se
+ *    zavřeným oknem, v pauze emulace nic): přečte zrcadla `psg_mirror_*`
+ *    (bez vedlejších účinků), uloží vzorek do ringu kanálu (600 vzorků,
+ *    jeden na snímek UI) a detektor not zapíše přechody ticho / hraje,
+ *    změnu výšky tónu a typu kanálu do záznamu not (1024 not na kanál).
+ *    Výška tónu: f = GDGCLK_REAL_TICKS_PER_SEC / (32 * dělič * GDGCLK2CPU_DIVIDER) ->
+ *    MIDI 0..127 a centy (audio_analysis.h); šum má pitch -1. Velocity
+ *    round(127 * (1 - útlum / 15)). Časová osa je pxCLK
+ *    (gdg_get_total_ticks()), nezávislá na snímkové frekvenci okna.
+ *  - Okno (krok 12b redesignu): rám ui_window_begin() s Esc a globálními
+ *    zkratkami; lišta Export MIDI..., Export CSV..., Tempo BPM, vpravo
+ *    Clear... (se záznamem not s dotazem); vnitřní oblast se sbalovacími
+ *    oddíly čipů (popisek kanálu, pás průběhu ze sdílené kresby
+ *    psg_wave_draw() jako v PSG State, pás obálky) a piano rollu (rozsah,
+ *    legenda, pruhy not, pruh šumu, bublina noty jen nad oknem); pevně dole
+ *    oddíl LOGS (zaškrtávátko, kontrolka, soubor, velikost a řádky každého
+ *    logu, složka s tlačítkem "otevřít") a stavový řádek (sběr nebo
+ *    výsledek exportu, doba záznamu, počet not). Výšky pásů a piano rollu
+ *    se počítají z výšky vnitřní oblasti (psg_scope_layout()).
+ *  - Export: CSV (`time_s,channel,chip,pitch_midi,note_name,duration_s,
+ *    velocity,cents,attn_changes`, `%.3f` přes g_ascii_formatd()) a MIDI
+ *    (Standard MIDI File typ 1, 480 PPQN, stopa tempa a stopa na kanál,
+ *    tóny Program Change 80 Square Lead, šum na bicím kanálu 9 notou 38).
+ *    Souborové dialogy přes ui_file_dialog_display(); výsledek zeleně ve
+ *    stavovém řádku, chyba (otevření, zápis, zavření) v modálu.
+ *  - Logy (offline analýza, TSV v pracovním adresáři): Log samples (vzorek
+ *    na snímek UI a kanál, asi 100 MB/h), Log events (přechody detektoru)
+ *    a Log writes (každý zápis do PSG z jádra, psg_write_log_*()). Píší
+ *    podle zaškrtávátka i se zavřeným oknem (rozhodnutí D12 bod 9);
+ *    selhání otevření souboru log vypne a ukáže modál.
+ *  - Volby v INI [PSG_SCOPE_UI]: tempo MIDI a rozsah piano rollu.
  *
- * F4 piano roll: timeline view per (chip, channel) - vodorovné pruhy
- *   `(t_on..t_off, pitch)` v dolní collapsible sekci. Time range selector
- *   (10s / 30s / All), auto-fit pitch range podle obsahu events bufferu +
- *   active note, octave labels (C0..C8), per-channel + per-chip color tint,
- *   NOISE samostatný lane pod hlavním pitch rozsahem, hover tooltip s
- *   detailem (CH, chip, pitch name + cents, duration, velocity), aktivní
- *   nota se prodlužuje do aktuálního `g_psg_scope_frame_counter`.
- *
- * F5 export: toolbar tlačítka "Export MIDI..." + "Export CSV..." + Tempo
- *   BPM input, IGFD save dialog per typ. CSV header
- *   `time_s,channel,chip,pitch_midi,note_name,duration_s,velocity,cents`,
- *   `%.3f` via `g_ascii_formatd` (locale-safe `.` separator). MIDI =
- *   Standard MIDI File type 1, 480 PPQN, conductor track + per (chip,
- *   channel) tracky, tempo z UI, VLQ delta-time, NOISE → MIDI drum
- *   channel (= 0-based 9, pitch 38 Acoustic Snare). Při I/O chybě modal
- *   error popup. Per-channel TONE tracky dostávají hned za track name
- *   Program Change na GM patch 80 (Lead 1 - Square wave) - bez toho
- *   Windows MediaPlayer použije Acoustic Grand Piano (range A0..C8) a
- *   PSG vysoké pitche (E7..C#9) jsou neslyšitelné. Drum tracky (NOISE)
- *   PC nedostávají - drum channel má implicit drum kit.
- *
- * Pozdější F-fáze (mimo F5 scope):
- *   F6 = docs + i18n + tests.
- *
- * Post-polish (offline analýza): opt-in debug log do TSV souborů. Dva
- * nezávislé toggle v toolbaru:
- *   - "Log samples" = per-frame, per (chip, channel) raw mirror snapshot
- *     (~240-480 řádků/s při typickém UI render rate, ~100 MB/h),
- *   - "Log events" = state machine přechody (START / NOTE_ON / NOTE_OFF /
- *     TYPE_CHANGE / PITCH_CHANGE / PAUSE / RESUME), sparse.
- * Soubory s timestamp v názvu (`psg_scope_samples_YYYYMMDD_HHMMSS.tsv` a
- * obdobné pro events), TSV s headerem, `.` decimal separator. Cílí na
- * offline cross-correlation s IORQ logem + PSG MIDI exportem.
- *
- * Reference plánu: `emu-experiments/psg-audio-scope/README.md`.
- *
- * Arch guard: celé tělo `#if HAVE_PSG >= 1`. MZ-700 PSG nemá, soubor
- * překladu projde, ale produkuje 0 symbolů.
+ * Arch guard: tělo `#if HAVE_PSG >= 1` (MZ-700 PSG nemá; tam jen prázdné
+ * imgui_psg_audio_scope_window_cfg_init()).
  *
  * License: GPLv3.
  */
 
+#include "ui-imgui/uikit/ui_chip.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_window.h"
 #include "main.h"
 #include "libs/sdlapp/sdlapp.h"
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "libs/imgui/imgui.h"
 #include "libs/igfd/ImGuiFileDialog.h"
 #include "ui-imgui/filechooser/imgui_filechooser.h"
+#include "ui-imgui/overlay/res/IconsLucide.h"
 
 #include "i18n.h"
 
@@ -83,6 +66,12 @@
 #include "ui-imgui/debugger/psg_audio_scope_window.h"
 
 #if HAVE_PSG >= 1
+
+#include <SDL3/SDL.h>
+#include "ui-imgui/debugger/psg_wave_draw.h"
+#include "emulator/cfgmain.h"
+#include "libs/cfgfile/cfgmodule.h"
+#include "libs/cfgfile/cfgroot.h"
 
 extern "C"
 {
@@ -116,9 +105,15 @@ extern "C"
 /**
  * @brief Počet vzorků v ring bufferu per (chip, channel).
  *
- * 600 vzorků = ~10 s historie při typické UI polling frekvenci (~60 Hz). Volba je
- * kompromis mezi pamětí (8 ringů × 600 × 8 B = ~38 kB total stereo) a
- * délkou viditelné historie pro pozdější envelope / piano roll.
+ * Vzorek se bere jednou za snímek UI (psg_audio_scope_tick() z hlavní
+ * smyčky okna), v pauze emulace žádný. 600 vzorků je tedy 600 snímků
+ * okna: při 60 snímcích za sekundu asi 10 s, při 144 Hz asi 4,2 s; při
+ * emulaci rychlejší nebo pomalejší než 100 % neodpovídá stejné době
+ * emulovaného času. Obálka (psg_audio_scope_render_envelope()) kreslí
+ * vzorky po indexu, ne po čase. Převod na časovou osu by nepomohl: kapacita
+ * ringu i vzorkování po snímcích UI zůstávají (vzorkování v emu vlákně by
+ * byl zásah do jádra). Volba je kompromis mezi pamětí (8 ringů × 600 × 8 B
+ * = ~38 kB total stereo) a délkou viditelné historie.
  */
 #define PSG_SCOPE_RING_CAPACITY 600
 
@@ -188,6 +183,18 @@ static st_PSG_SCOPE_RING g_psg_scope[PSG_MAX_COUNT][PSG_CHANNELS_COUNT];
  * sémantika se ale změnila z "UI render frame counter" na "pxCLK timestamp".
  */
 static uint64_t g_psg_scope_frame_counter = 0;
+
+/**
+ * @brief Časová známka (osa `g_psg_scope_frame_counter`) začátku záznamu: první tick nebo Clear.
+ *
+ * Stavový řádek ukazuje dobu záznamu jako rozdíl `g_psg_scope_frame_counter`
+ * a této hodnoty. UINT64_MAX = ještě neproběhl žádný tick. Klesne-li osa
+ * (gdg_get_total_ticks() začne znovu), tick začátek posune na novou
+ * hodnotu.
+ *
+ * @invariant Po prvním ticku `g_psg_scope_time_base <= g_psg_scope_frame_counter`.
+ */
+static uint64_t g_psg_scope_time_base = UINT64_MAX;
 
 /**
  * @brief Push jednoho vzorku do ring bufferu (ring overwrite semantics).
@@ -490,13 +497,16 @@ unsigned psg_audio_scope_total_notes(void)
  *   - sample ring per (chip, channel) -> count=0, head=0
  *   - events ring per (chip, channel) -> count=0, head=0
  *   - aktivní nota se zruší (note_active=false)
- *   - frame counter resetnut na 0 (timeline začíná znovu)
+ *   - začátek záznamu (`g_psg_scope_time_base`) se posune na aktuální
+ *     čas osy, doba záznamu ve stavovém řádku začíná od nuly
  *
- * Po resetu se UI tick znovu spustí, nová data se začnou plnit od ticku 0.
+ * Časová osa `g_psg_scope_frame_counter` zůstává absolutní (další tick ji
+ * stejně přepíše hodnotou gdg_get_total_ticks()); nastaví se na aktuální
+ * hodnotu, aby doba záznamu hned po Clear ukazovala nulu.
  * Data jsou pouze v RAM, žádný persistent state se nevyhazuje.
  *
  * Side effects: zápis do globálních `g_psg_scope[][]`, `g_psg_events[][]`,
- * `g_psg_scope_frame_counter`. Voláno z UI vlákna.
+ * `g_psg_scope_frame_counter`, `g_psg_scope_time_base`. Voláno z UI vlákna.
  */
 static void psg_audio_scope_clear_all(void)
 {
@@ -511,7 +521,71 @@ static void psg_audio_scope_clear_all(void)
             g_psg_events[chip][ch].note_active = false;
         }
     }
-    g_psg_scope_frame_counter = 0u;
+    g_psg_scope_frame_counter = gdg_get_total_ticks ( );
+    g_psg_scope_time_base = g_psg_scope_frame_counter;
+}
+
+extern "C" void psg_audio_scope_demo_fill ( unsigned per_channel, double span_s )
+{
+    if ( per_channel > PSG_SCOPE_EVENTS_CAPACITY ) per_channel = PSG_SCOPE_EVENTS_CAPACITY;
+    if ( !( span_s > 0.0 ) ) span_s = 10.0;
+    /* sekundy na takty stejně jako časová osa okna (PSG_SCOPE_FRAMES_PER_SECOND, krystal) */
+    const uint64_t span = (uint64_t) ( span_s * (double) GDGCLK_REAL_TICKS_PER_SEC );
+    uint64_t now = gdg_get_total_ticks ( );
+    if ( now < span ) now = span;
+    g_psg_scope_frame_counter = now;
+    if ( g_psg_scope_time_base == UINT64_MAX || g_psg_scope_time_base > now - span )
+        g_psg_scope_time_base = now - span;
+
+    const unsigned chip_count = g_psg_module.stereo ? 2u : 1u;
+    for ( unsigned chip = 0; chip < PSG_MAX_COUNT; ++chip )
+    {
+        for ( unsigned ch = 0; ch < PSG_CHANNELS_COUNT; ++ch )
+        {
+            st_PSG_SCOPE_EVENTS *ev = &g_psg_events[ chip ][ ch ];
+            ev->head = 0u;
+            ev->count = 0u;
+            ev->note_active = false;
+            if ( chip >= chip_count || per_channel == 0u ) continue;
+            const uint64_t slot = span / per_channel;
+            for ( unsigned i = 0; i < per_channel; ++i )
+            {
+                st_PSG_SCOPE_NOTE_EVENT n;
+                memset ( &n, 0, sizeof ( n ) );
+                /* kanály mírně posunuté, aby se pruhy nekryly */
+                n.t_on = now - span + (uint64_t) i * slot + ( slot / 8u ) * ch;
+                n.t_off = n.t_on + ( slot * 6u ) / 10u;
+                if ( n.t_off > now ) n.t_off = now;
+                if ( ch == 3u )
+                {
+                    n.midi_pitch = -1;
+                }
+                else
+                {
+                    static const int base[ 3 ] = { 72, 60, 48 };
+                    static const int step[ 3 ] = { 5, 7, 3 };
+                    n.midi_pitch = base[ ch ] + (int) ( ( i * (unsigned) step[ ch ] ) % 12u ) + (int) chip * 2;
+                }
+                n.cents_detune = ( ch == 3u ) ? 0 : (int) ( i % 7u ) - 3;
+                n.velocity = (uint8_t) ( 127u - ( i % 4u ) * 16u );
+                n.channel = (uint8_t) ch;
+                n.chip = (uint8_t) chip;
+                n.attn_last_seen = 2u;
+                if ( ( i % 4u ) == 0u )
+                {
+                    /* každá čtvrtá nota má dvě změny hlasitosti (čárky v pruhu) */
+                    for ( unsigned k = 0; k < 2u; ++k )
+                    {
+                        n.attn_history[ k ].t_ticks = n.t_on + ( n.t_off - n.t_on ) * ( k + 1u ) / 3u;
+                        n.attn_history[ k ].attn = (uint8_t) ( 4u + k * 4u );
+                    }
+                    n.attn_history_count = 2u;
+                    n.attn_history_head = 2u;
+                }
+                psg_events_push ( ev, &n );
+            }
+        }
+    }
 }
 
 /* ===================================================================== */
@@ -580,6 +654,9 @@ typedef struct st_PSG_SCOPE_LOG
     unsigned  samples_row_count;     /**< Počet řádků zapsaných od posledního open. */
     unsigned  events_row_count;      /**< Počet řádků zapsaných od posledního open. */
     bool      was_paused_last_tick;  /**< Detekce pause/resume přechodu pro event log. */
+    char      writes_path[512];      /**< Cesta k logu zápisů (Log writes; soubor otevírá jádro, cestu volí okno). */
+    bool      error_open;            /**< Modál chyby logu je otevřený (ui_message_modal()). */
+    char      error_text[768];       /**< Přeložený text modálu chyby logu: příčina, soubor a systémová chyba. */
 } st_PSG_SCOPE_LOG;
 
 /**
@@ -587,7 +664,29 @@ typedef struct st_PSG_SCOPE_LOG
  *
  * Inicializovaný na nuly (= oboje vypnuto, fp=NULL, prázdné path).
  */
-static st_PSG_SCOPE_LOG g_psg_log = { false, false, NULL, NULL, "", "", 0u, 0u, false };
+static st_PSG_SCOPE_LOG g_psg_log = { false, false, NULL, NULL, "", "", 0u, 0u, false, "", false, "" };
+
+/**
+ * @brief Připraví modál chyby logu: soubor nejde vytvořit (otevřít pro zápis).
+ *
+ * Volá se z ticku (log se otevírá líně při prvním zápisu, i se zavřeným
+ * oknem) i z okna (Log writes); modál ukáže okno, až bude otevřené.
+ *
+ * @param path   Cesta souboru, který se nepodařilo otevřít.
+ * @param err_no errno v okamžiku chyby (0 = neznámé).
+ * @post g_psg_log.error_open == true, error_text popisuje chybu.
+ * @pre UI vlákno.
+ */
+static void psg_log_report_open_error(const char *path, int err_no)
+{
+    char file_line[ 600 ];
+    snprintf(file_line, sizeof(file_line), _("File: %s"), path);
+    char sys_line[ 160 ];
+    snprintf(sys_line, sizeof(sys_line), _("System error: %s"), err_no ? g_strerror(err_no) : "-");
+    snprintf(g_psg_log.error_text, sizeof(g_psg_log.error_text), "%s\n\n%s\n%s",
+             _("Cannot create the log file; the log was turned off."), file_line, sys_line);
+    g_psg_log.error_open = true;
+}
 
 /**
  * @brief Naformátuje double s `.` decimal separatorem nezávisle na locale.
@@ -712,6 +811,7 @@ static void psg_log_write_sample(unsigned chip, unsigned ch,
     {
         /* Open selhal - vypni aby se neopakoval try-open per frame. */
         g_psg_log.samples_enabled = false;
+        psg_log_report_open_error(g_psg_log.samples_path, errno);
         return;
     }
 
@@ -777,6 +877,7 @@ static void psg_log_write_event(uint64_t frame, unsigned chip, unsigned ch,
                              PSG_LOG_EVENTS_HEADER))
     {
         g_psg_log.events_enabled = false;
+        psg_log_report_open_error(g_psg_log.events_path, errno);
         return;
     }
 
@@ -952,6 +1053,8 @@ void psg_audio_scope_tick(void)
      * monotonní a roste ~17.7M tiků/s reálného času emulátoru bez ohledu na
      * UI render frekvenci. Pauza emu je gate-ovaná výše (early return). */
     g_psg_scope_frame_counter = gdg_get_total_ticks ( );
+    if ( g_psg_scope_time_base == UINT64_MAX || g_psg_scope_frame_counter < g_psg_scope_time_base )
+        g_psg_scope_time_base = g_psg_scope_frame_counter;
 
     for (unsigned chip = 0; chip < chip_count; ++chip)
     {
@@ -1061,1060 +1164,712 @@ void psg_audio_scope_tick(void)
 }
 
 /* ===================================================================== */
-/* Responsive oscilloscope renderer                                       */
+/* Rozměry okna, barvy kanálů, časová osa                                 */
 /* ===================================================================== */
 
-/**
- * @brief Výška jednoho oscilloscope řádku v px.
- *
- * Šířka řádku je responsive (= závisí na `ImGui::GetContentRegionAvail().x`),
- * výška zůstává konstantní pro vizuální konzistenci mezi kanály.
- */
-static const float PSG_SCOPE_ROW_HEIGHT = 40.0f;
-
-/**
- * @brief Počet TONE square wave period vykreslených napříč regionem.
- *
- * Fixní hodnota - region vždy ukazuje 4 cykly bez ohledu na skutečnou
- * frekvenci. Konzistentní vzhled napříč low/high f, nezávislé na časovém
- * měřítku ringu (= oscilloscope ukazuje "co PSG právě hraje", ne sample
- * historii ze zvukové pipeline).
- */
-static const int PSG_SCOPE_TONE_PERIODS = 4;
-
-/**
- * @brief Vykreslí responsive oscilloscope řádek jednoho PSG kanálu.
- *
- * Region: full content-region šířka × `PSG_SCOPE_ROW_HEIGHT` výška.
- * Zdrojem stavu je nejnovější vzorek z ring bufferu (= `psg_scope_ring_latest`)
- * - pokud ring prázdný (úvodní 1 frame před prvním tickem), nakreslí
- * pouze pozadí + středovou čáru.
- *
- * Render dle typu kanálu:
- *  - TONE + divider != 1: square wave 50% duty, `PSG_SCOPE_TONE_PERIODS`
- *    cyklů, amplituda lineárně `(15 - attn) / 15`.
- *  - TONE + divider == 1: DC (vodorovná čára na úrovni 0,49 výchylky
- *    kanálu, AUDIO_LEVEL_HALF_FACTOR, + "DC" label).
- *  - NOISE: deterministický pseudo-random pattern (`seed ^ x` xor-shift),
- *    konzistentní mezi frame-y aby pattern neblikal.
- *  - Silent (attn == 15): vodorovná čára uprostřed + "silent" label.
- *
- * Amplitude scaling i základní waveform logika je kopií z `psg_window.cpp`
- * (responsive width adaptace). Refactor do sdíleného helperu je plánovaný
- * pro pozdější F-fáze, v F1 schválně inline (= minimalizace rušení
- * referenčního psg_window.cpp).
- *
- * @param chip       Index PSG chipu (0 = mono/levý, 1 = pravý).
- * @param ch         Index kanálu (0..3).
- * @param row_label  ImGui label nad řádkem (typicky "Channel N (TYPE)").
- * @param id_suffix  Unikátní suffix pro InvisibleButton ID (musí být anglický).
- */
-static void psg_audio_scope_render_channel(unsigned chip, unsigned ch,
-                                           const char *row_label,
-                                           const char *id_suffix,
-                                           float row_height_override)
-{
-    const st_PSG_SCOPE_RING *r = &g_psg_scope[chip][ch];
-    const st_PSG_SCOPE_SAMPLE *latest = psg_scope_ring_latest(r);
-
-    /* Hlavička řádku - label + textový stav. */
-    ImGui::TextUnformatted(row_label);
-
-    /* Responsive width = full content region; padding 2 px na obou stranách. */
-    float avail_w = ImGui::GetContentRegionAvail().x;
-    if (avail_w < 80.0f)
-        avail_w = 80.0f; /* sanity floor - extrémně úzké okno */
-    /* Vertikální škálování - pokud caller předal nenulovou hodnotu, použij
-     * ji (= proporční výška dle window content). Jinak default 40 px. */
-    float row_h = ( row_height_override > 0.0f )
-                  ? row_height_override
-                  : PSG_SCOPE_ROW_HEIGHT;
-    ImVec2 region_size(avail_w, row_h);
-
-    /* 96 = id_suffix max 63 + "##scope_" 8 + \0 + rezerva. */
-    char btnid[96];
-    snprintf(btnid, sizeof(btnid), "##scope_%s", id_suffix);
-    ImGui::InvisibleButton(btnid, region_size);
-    ImVec2 p0 = ImGui::GetItemRectMin();
-    ImVec2 p1 = ImGui::GetItemRectMax();
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-
-    const ImU32 bg_col     = IM_COL32(18, 22, 32, 255);
-    const ImU32 border_col = IM_COL32(70, 80, 100, 255);
-    const ImU32 mid_col    = IM_COL32(60, 70, 90, 255);
-    const ImU32 wave_col   = IM_COL32(180, 220, 255, 255);
-    const ImU32 silent_col = IM_COL32(120, 120, 130, 255);
-
-    dl->AddRectFilled(p0, p1, bg_col);
-    dl->AddRect(p0, p1, border_col);
-
-    float w = p1.x - p0.x;
-    float h = p1.y - p0.y;
-    float mid_y = p0.y + h * 0.5f;
-    dl->AddLine(ImVec2(p0.x, mid_y), ImVec2(p1.x, mid_y), mid_col, 1.0f);
-
-    /* Pokud ring zatím prázdný (1. frame), žádný vzorek = jen pozadí. */
-    if (!latest)
-    {
-        dl->AddText(ImVec2(p0.x + 4.0f, p0.y + 2.0f), silent_col, _("no data"));
-        return;
-    }
-
-    unsigned attn = latest->attn;
-    if (attn >= 15u)
-    {
-        dl->AddLine(ImVec2(p0.x + 2.0f, mid_y), ImVec2(p1.x - 2.0f, mid_y),
-                    silent_col, 1.5f);
-        dl->AddText(ImVec2(p0.x + 4.0f, p0.y + 2.0f), silent_col, _("silent"));
-        return;
-    }
-
-    float amp_norm = (15.0f - (float)attn) / 15.0f;
-    float amp_px = (h * 0.45f) * amp_norm;
-
-    en_PSG_CHTYPE type = (en_PSG_CHTYPE)latest->channel_type;
-
-    if (type == PSG_CHTYPE_TONE)
-    {
-        uint16_t divider = latest->divider;
-
-        if (divider == 1u)
-        {
-            /* výchylka jde od mid_y + amp_px (0) po mid_y - amp_px (1) */
-            float dc_y = mid_y + amp_px - 2.0f * amp_px * AUDIO_LEVEL_HALF_FACTOR;
-            dl->AddLine(ImVec2(p0.x + 2.0f, dc_y), ImVec2(p1.x - 2.0f, dc_y),
-                        wave_col, 1.5f);
-            dl->AddText(ImVec2(p0.x + 4.0f, p0.y + 2.0f), wave_col, _("DC"));
-            return;
-        }
-
-        /* Square wave - 4 periody na regionové šířce, responsive. Allocujeme
-         * dynamicky max 4*period+1 bodů (= 17 pro periods=4, fits do
-         * statického bufferu). */
-        const int periods = PSG_SCOPE_TONE_PERIODS;
-        const int n_pts = periods * 4 + 1;
-        ImVec2 pts[64];
-        if (n_pts > (int)(sizeof(pts) / sizeof(pts[0])))
-            return; /* defensivní - n_pts=17 pro periods=4, fits. */
-
-        float period_w = (w - 4.0f) / (float)periods;
-        float x = p0.x + 2.0f;
-        float y_hi = mid_y - amp_px;
-        float y_lo = mid_y + amp_px;
-        int idx = 0;
-        pts[idx++] = ImVec2(x, y_hi);
-        for (int p = 0; p < periods; ++p)
-        {
-            float x_half = x + period_w * 0.5f;
-            float x_end  = x + period_w;
-            pts[idx++] = ImVec2(x_half, y_hi);
-            pts[idx++] = ImVec2(x_half, y_lo);
-            pts[idx++] = ImVec2(x_end,  y_lo);
-            pts[idx++] = ImVec2(x_end,  y_hi);
-            x = x_end;
-        }
-        dl->AddPolyline(pts, idx, wave_col, 0, 1.5f);
-    }
-    else /* PSG_CHTYPE_NOISE */
-    {
-        /* Deterministický xor-shift pattern - seed z (chip, ch) aby
-         * pattern neblikal mezi frame-y. */
-        unsigned seed = 0x9E3779B1u ^ (chip * 0x85EBCA6Bu) ^ (ch * 0xC2B2AE35u);
-        const float step = 2.0f;
-        for (float dx = 0.0f; dx < w - 4.0f; dx += step)
-        {
-            unsigned s = seed ^ (unsigned)(dx * 7.0f);
-            s ^= s >> 13;
-            s ^= s << 17;
-            s ^= s >> 5;
-            float sign = (s & 1u) ? 1.0f : -1.0f;
-            float xs = p0.x + 2.0f + dx;
-            float ys = mid_y + sign * amp_px;
-            dl->AddLine(ImVec2(xs, mid_y), ImVec2(xs, ys), wave_col, 1.0f);
-        }
-    }
-}
-
-/* ===================================================================== */
-/* Envelope renderer - attn historie z ring bufferu                       */
-/* ===================================================================== */
-
-/**
- * @brief Výška envelope řádku v px.
- *
- * Záměrně menší než `PSG_SCOPE_ROW_HEIGHT` - envelope je sekundární
- * vizualizace pod scope. Šířka je responsive, stejná jako u scope.
- */
-static const float PSG_SCOPE_ENVELOPE_HEIGHT = 26.0f;
-
-/**
- * @brief Vykreslí envelope timeline jednoho kanálu (attn historie přes ring).
- *
- * Region: full content-region šířka × `PSG_SCOPE_ENVELOPE_HEIGHT` výška.
- * Iteruje vzorky v ringu chronologicky (oldest = vlevo, newest = vpravo),
- * pro každý vzorek nakreslí svislý sloupec vysoký podle invertovaného
- * attenuation:
- *  - `attn == 0`  (max volume = 0 dB) → plná výška (top regionu),
- *  - `attn == 15` (silent)            → nulová výška (baseline),
- *  - linear interpolace `(15 - attn) / 15`.
- *
- * Aggregate strategie: pokud `region_w / count < 1.0`, vykreslí jeden
- * sloupec šířky 1 px za každou X-pozici a vybere **maximum** amplitudy
- * vzorků mapujících se do tohoto sloupce (= envelope špičky nezmizí
- * při downsamplingu). Pokud `region_w / count >= 1.0`, použije sloupec
- * šířky `region_w / count` per vzorek (= žádná ztráta detailu).
- *
- * Pokud ring není plný (`count < capacity`), levá nepoužitá část se
- * nechá černá (= "no data yet").
- *
- * Color scheme:
- *  - background: stejné `IM_COL32(18, 22, 32, 255)` jako scope,
- *  - fill:       solid `IM_COL32(150, 200, 100, 200)` (jemně zelená,
- *                semi-transparent), shoda s ADSR-style envelope intuicí,
- *  - "now" indicator: tenká vertikální čára na pravé hraně (= newest
- *                sample), pomáhá rozumět směru času.
- *
- * @param chip       Index chipu (0 = mono/levý, 1 = pravý).
- * @param ch         Index kanálu (0..3).
- * @param id_suffix  Unikátní suffix pro InvisibleButton ID (musí být anglický).
- */
-static void psg_audio_scope_render_envelope(unsigned chip, unsigned ch,
-                                            const char *id_suffix,
-                                            float env_height_override)
-{
-    const st_PSG_SCOPE_RING *r = &g_psg_scope[chip][ch];
-
-    float avail_w = ImGui::GetContentRegionAvail().x;
-    if (avail_w < 80.0f)
-        avail_w = 80.0f;
-    /* Vertikální škálování - viz psg_audio_scope_render_channel. */
-    float env_h = ( env_height_override > 0.0f )
-                  ? env_height_override
-                  : PSG_SCOPE_ENVELOPE_HEIGHT;
-    ImVec2 region_size(avail_w, env_h);
-
-    /* 96 = id_suffix max 63 + "##envelope_" 11 + \0 + rezerva. */
-    char btnid[96];
-    snprintf(btnid, sizeof(btnid), "##envelope_%s", id_suffix);
-    ImGui::InvisibleButton(btnid, region_size);
-    ImVec2 p0 = ImGui::GetItemRectMin();
-    ImVec2 p1 = ImGui::GetItemRectMax();
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-
-    const ImU32 bg_col     = IM_COL32(18, 22, 32, 255);
-    const ImU32 border_col = IM_COL32(70, 80, 100, 255);
-    const ImU32 fill_col   = IM_COL32(150, 200, 100, 200);
-    const ImU32 now_col    = IM_COL32(220, 220, 100, 200);
-    const ImU32 silent_col = IM_COL32(120, 120, 130, 255);
-
-    dl->AddRectFilled(p0, p1, bg_col);
-    dl->AddRect(p0, p1, border_col);
-
-    if (r->count == 0u)
-    {
-        dl->AddText(ImVec2(p0.x + 4.0f, p0.y + 2.0f), silent_col, _("no data"));
-        return;
-    }
-
-    float w = p1.x - p0.x;
-    float h = p1.y - p0.y;
-    float inner_w = w - 2.0f; /* 1 px padding na každé straně */
-    if (inner_w < 1.0f)
-        return;
-
-    /* Pro neúplný ring kreslíme od x odpovídajícího `(capacity - count)`,
-     * tj. nejstarší platný vzorek vlevo, levá nepoužitá část zůstává
-     * tmavá (= "no data yet"). */
-    const unsigned cap = PSG_SCOPE_RING_CAPACITY;
-    unsigned start_idx_in_ring = (r->head + cap - r->count) % cap;
-
-    /* X-pozice plné kapacity - `cap` slotů přes `inner_w`. */
-    float slot_w = inner_w / (float)cap;
-
-    if (slot_w >= 1.0f)
-    {
-        /* Dostatek místa - sloupec per vzorek, žádná aggregation. */
-        float col_w = slot_w;
-        if (col_w < 1.0f) col_w = 1.0f;
-        for (unsigned i = 0; i < r->count; ++i)
-        {
-            unsigned ring_idx = (start_idx_in_ring + i) % cap;
-            unsigned attn = r->samples[ring_idx].attn;
-            if (attn >= 15u)
-                continue; /* silent = nekreslíme nic */
-            float amp_norm = (15.0f - (float)attn) / 15.0f;
-            float bar_h = h * amp_norm;
-
-            /* Vzorek leží na slotu `(cap - count + i)` - tak aby
-             * nejnovější (i = count-1) padl na poslední slot vpravo. */
-            unsigned slot = cap - r->count + i;
-            float x = p0.x + 1.0f + (float)slot * slot_w;
-            float y_top = p1.y - bar_h;
-            float y_bot = p1.y;
-            float x_end = x + col_w;
-            if (x_end > p1.x - 1.0f) x_end = p1.x - 1.0f;
-            dl->AddRectFilled(ImVec2(x, y_top), ImVec2(x_end, y_bot), fill_col);
-        }
-    }
-    else
-    {
-        /* Aggregate: víc vzorků padá do jednoho pixelu. Pro každý pixel
-         * (1 px wide) vybereme MAXIMUM amplitudy ze vzorků mapovaných
-         * do tohoto pixelu (= envelope špičky se neztratí). Iterujeme
-         * po pixelech inner_w a pro každý dohledáme rozsah ringových
-         * indexů. */
-        int pixels = (int)inner_w;
-        if (pixels < 1) pixels = 1;
-        for (int px = 0; px < pixels; ++px)
-        {
-            /* Pixel x rozsahuje slot indexy `[px*cap/pixels, (px+1)*cap/pixels)`.
-             * Validní vzorky leží jen v posledních `count` slotech, tj. od
-             * `cap - count`. */
-            unsigned slot_a = (unsigned)((uint64_t)px * cap / (unsigned)pixels);
-            unsigned slot_b = (unsigned)((uint64_t)(px + 1) * cap / (unsigned)pixels);
-            if (slot_b <= slot_a) slot_b = slot_a + 1u;
-
-            unsigned valid_from = cap - r->count;
-            if (slot_b <= valid_from)
-                continue; /* mimo platnou historii */
-
-            unsigned a = slot_a < valid_from ? valid_from : slot_a;
-            unsigned b = slot_b > cap ? cap : slot_b;
-
-            /* Hledáme min(attn) = max amplitude. */
-            unsigned best_attn = 15u;
-            for (unsigned slot = a; slot < b; ++slot)
-            {
-                unsigned i = slot - valid_from;
-                unsigned ring_idx = (start_idx_in_ring + i) % cap;
-                unsigned attn = r->samples[ring_idx].attn;
-                if (attn < best_attn) best_attn = attn;
-            }
-            if (best_attn >= 15u)
-                continue;
-
-            float amp_norm = (15.0f - (float)best_attn) / 15.0f;
-            float bar_h = h * amp_norm;
-            float x = p0.x + 1.0f + (float)px;
-            float y_top = p1.y - bar_h;
-            dl->AddRectFilled(ImVec2(x, y_top), ImVec2(x + 1.0f, p1.y), fill_col);
-        }
-    }
-
-    /* "Now" indicator - tenká svislá čára na pravé hraně. Pouze pokud
-     * ring obsahuje aspoň jeden vzorek. */
-    float now_x = p1.x - 1.0f;
-    dl->AddLine(ImVec2(now_x, p0.y + 1.0f), ImVec2(now_x, p1.y - 1.0f),
-                now_col, 1.0f);
-}
-
-/* ===================================================================== */
-/* Render jednoho chipu (4 kanály)                                        */
-/* ===================================================================== */
-
-/**
- * @brief Vykreslí 4 oscilloscope řádky jednoho PSG chipu.
- *
- * Label kanálu zahrnuje typ (TONE / NOISE) čtený z nejnovějšího vzorku
- * v ringu (= odraz mirror getteru při posledním tick callbacku).
- *
- * @param chip       Index chipu (0 = mono/levý, 1 = pravý).
- * @param id_prefix  Unikátní ImGui ID prefix (např. "psg0" / "psg1").
- *                   Musí být anglický (= součást ImGui internal ID).
- */
-static void psg_audio_scope_render_chip(unsigned chip, const char *id_prefix,
-                                        float row_height, float env_height)
-{
-    for (unsigned ch = 0; ch < PSG_CHANNELS_COUNT; ++ch)
-    {
-        const st_PSG_SCOPE_RING *r = &g_psg_scope[chip][ch];
-        const st_PSG_SCOPE_SAMPLE *latest = psg_scope_ring_latest(r);
-
-        /* Typ label - lokalizovaný TONE / NOISE; pokud bez dat, default TONE
-         * pro vizuálně klidný display (nezáleží, oscilloscope vykreslí
-         * "no data"). */
-        const char *type_label = _("TONE");
-        if (latest && (en_PSG_CHTYPE)latest->channel_type == PSG_CHTYPE_NOISE)
-            type_label = _("NOISE");
-
-        char row_label[96];
-        snprintf(row_label, sizeof(row_label), "%s %u (%s)",
-                 _("Channel"), ch, type_label);
-
-        char id_suffix[64];
-        snprintf(id_suffix, sizeof(id_suffix), "%s_ch%u", id_prefix, ch);
-
-        psg_audio_scope_render_channel(chip, ch, row_label, id_suffix, row_height);
-        psg_audio_scope_render_envelope(chip, ch, id_suffix, env_height);
-        ImGui::Spacing();
-    }
-}
-
-/* ===================================================================== */
-/* Piano roll renderer (F4) - timeline pruhů per (chip, channel)         */
-/* ===================================================================== */
+/** @brief Výchozí šířka okna v logických px. */
+#define PSG_SCOPE_WIN_W 720.0f
+/** @brief Výchozí výška okna (jeden čip) v logických px: pásy čtyř kanálů, piano roll, logy a stavový řádek bez posuvníku. */
+#define PSG_SCOPE_WIN_H 860.0f
+/** @brief Výchozí výška okna se dvěma čipy (stereo) v logických px. */
+#define PSG_SCOPE_WIN_H_STEREO 1000.0f
+/** @brief Nejmenší šířka okna v logických px (celá lišta s anglickými popisky). */
+#define PSG_SCOPE_WIN_MIN_W 560.0f
+/** @brief Nejmenší výška okna v logických px. */
+#define PSG_SCOPE_WIN_MIN_H 600.0f
+/** @brief Výška sbalovací hlavičky oddílu (čip, piano roll) v logických px. */
+#define PSG_SCOPE_SECTION_H 24.0f
+/** @brief Mezera mezi popiskem kanálu, pásem průběhu a pásem obálky v logických px. */
+#define PSG_SCOPE_STRIP_GAP 2.0f
+/** @brief Mezera za kanálem (pod pásem obálky) v logických px. */
+#define PSG_SCOPE_CHANNEL_GAP 8.0f
+/** @brief Nejmenší výška pásu průběhu v logických px (menší okno roluje). */
+#define PSG_SCOPE_WAVE_MIN_H 20.0f
+/** @brief Největší výška pásu průběhu v logických px. */
+#define PSG_SCOPE_WAVE_MAX_H 96.0f
+/** @brief Nejmenší výška pásu obálky v logických px. */
+#define PSG_SCOPE_ENV_MIN_H 10.0f
+/** @brief Největší výška pásu obálky v logických px. */
+#define PSG_SCOPE_ENV_MAX_H 40.0f
+/** @brief Podíl výšky pásu průběhu na výšce kanálu (zbytek pás obálky). */
+#define PSG_SCOPE_WAVE_SHARE 0.7f
+/** @brief Nejmenší výška plochy piano rollu v logických px. */
+#define PSG_SCOPE_ROLL_MIN_H 120.0f
+/** @brief Největší výška plochy piano rollu v logických px, dokud jsou otevřené pásy kanálů. */
+#define PSG_SCOPE_ROLL_MAX_H 360.0f
+/** @brief Podíl piano rollu na volné výšce oddílů (zbytek pásy kanálů). */
+#define PSG_SCOPE_ROLL_SHARE 0.35f
+/** @brief Nejmenší výška pruhu šumu pod piano rollem v logických px (vejde se do něj popisek). */
+#define PSG_SCOPE_NOISE_LANE_H 12.0f
+/** @brief Strana vzorku barvy v legendě kanálů v logických px. */
+#define PSG_SCOPE_SWATCH 10.0f
+/** @brief Mezera mezi sloupci řádku logu v logických px. */
+#define PSG_SCOPE_LOG_COL_GAP 16.0f
+/** @brief Jak dlouho stavový řádek ukazuje výsledek exportu (s). */
+#define PSG_SCOPE_STATUS_SHOW_S 5.0
+/** @brief Jak často okno znovu zjistí velikost souborů logů a pracovní adresář (s). */
+#define PSG_SCOPE_LOG_STAT_S 0.5
 
 /**
  * @brief Časový dělitel pro převod `t_frame` (pxCLK ticks) na sekundy.
  *
- * Od fáze fixu monitor-rate-dependent timing (2026-05-23) je `t_frame`
- * hodnotou `gdg_get_total_ticks()` (= pxCLK monotonní counter, 17.7345 MHz
- * pro MZ-800). Dělitel je tedy `GDGCLK_REAL_TICKS_PER_SEC` ticks/s (skutečné takty
- * za sekundu podle krystalu, stejně jako zvukový výstup), ne 60 Hz.
- *
- * Reálný frame rate UI render loopu (vsync, 60/75/144 Hz monitor) NEMĚNÍ
- * tempo metadata - ovlivňuje jen rozlišení vzorkování (1/UI_hz s mezera
- * mezi po sobě jdoucími snapshoty). Časová známka samotná je v pxCLK
- * time base, takže derivace sekund je nezávislá na UI rendu.
- *
- * Název `FRAMES_PER_SECOND` historicky zachován, ale sémantika = pxCLK ticks/s.
+ * `t_frame` je hodnota `gdg_get_total_ticks()` (pxCLK, 17,7345 MHz pro
+ * MZ-800), dělitel je tedy `GDGCLK_REAL_TICKS_PER_SEC` taktů za sekundu
+ * (skutečné takty za sekundu podle krystalu, stejně jako zvukový výstup).
+ * Snímková frekvence okna mění jen rozlišení vzorkování, ne časovou
+ * známku. Název je historický.
  */
 static const double PSG_SCOPE_FRAMES_PER_SECOND = (double) GDGCLK_REAL_TICKS_PER_SEC;
 
 /**
- * @brief Time range selector hodnoty pro piano roll (frames).
- *
- * - `PSG_SCOPE_RANGE_10S` = posledních 10 s historie (= matche scope/envelope
- *   ring buffer, defaultní volba).
- * - `PSG_SCOPE_RANGE_30S` = zoom out, 30 s historie.
- * - `PSG_SCOPE_RANGE_ALL` = vše co je v events bufferu (může pokrýt 10+ min).
+ * @brief Časový rozsah piano rollu (index segmentu a hodnota v INI).
  */
 enum
 {
-    PSG_SCOPE_RANGE_10S = 0,
-    PSG_SCOPE_RANGE_30S = 1,
-    PSG_SCOPE_RANGE_ALL = 2,
+    PSG_SCOPE_RANGE_10S = 0, /**< posledních 10 s emulovaného času (výchozí) */
+    PSG_SCOPE_RANGE_30S = 1, /**< posledních 30 s */
+    PSG_SCOPE_RANGE_ALL = 2, /**< vše, co je v záznamu not */
+    PSG_SCOPE_RANGE_COUNT    /**< počet voleb */
+};
+
+/** @brief Zvolený časový rozsah piano rollu (PSG_SCOPE_RANGE_*); ukládá se v INI (range). */
+static int s_range_idx = PSG_SCOPE_RANGE_10S;
+
+/**
+ * @brief Základní barvy kanálů (čip 0; čip 1 je světlejší, psg_scope_channel_color()).
+ *
+ * Datové barvy (průběh, obálka, pruhy not, legenda), ne tokeny UI: tokeny
+ * nesou roli (akcent, stav, nebezpečí) a čtyři rozlišitelné odstíny nemají.
+ * CH0 je akcent UI, ostatní podle návrhu okna (concepts/d12-psgscope).
+ */
+static const ImU32 PSG_SCOPE_CHANNEL_BASE[ PSG_CHANNELS_COUNT ] = {
+    UI_COL_ACCENT,                    /* CH0 modrá (akcent UI) */
+    IM_COL32 ( 0x3D, 0xB9, 0xCF, 0xFF ), /* CH1 tyrkysová */
+    IM_COL32 ( 0xF7, 0x6B, 0x15, 0xFF ), /* CH2 oranžová */
+    IM_COL32 ( 0x8E, 0x7C, 0xC3, 0xFF ), /* CH3 (šum) fialová */
 };
 
 /**
- * @brief Per-channel + per-chip barevná paleta pro piano roll bars.
- *
- * Layout `[chip][channel]`:
- *  - chip 0 (mono / Left) - sytější varianta.
- *  - chip 1 (Right)       - světlejší tint stejné palety.
- *
- * Kanál 3 = NOISE má svou unikátní (růžová / lososová) - vykresluje se na
- * samostatný "noise lane" pod hlavním pitch range.
+ * @brief Barva kanálu s průhledností stylu.
+ * @param chip  Index čipu (1 = pravý: barva o 40 % zesvětlená k bílé).
+ * @param ch    Index kanálu 0..3.
+ * @param alpha Krytí 0..1.
+ * @return Barva pro ImDrawList (přes ui_col(): zakázaný stav ji zeslabí).
  */
-static const ImU32 PSG_SCOPE_CHANNEL_COLORS[2][4] = {
-    /* chip 0 = mono / Left */
-    { IM_COL32(100, 180, 220, 220),  /* CH0 - modrá */
-      IM_COL32(220, 180, 100, 220),  /* CH1 - oranžová */
-      IM_COL32(180, 220, 100, 220),  /* CH2 - zelenožlutá */
-      IM_COL32(220, 100, 180, 220),  /* CH3 NOISE - růžová */
-    },
-    /* chip 1 = Right - světlejší tint */
-    { IM_COL32(150, 210, 240, 220),
-      IM_COL32(240, 210, 150, 220),
-      IM_COL32(210, 240, 150, 220),
-      IM_COL32(240, 150, 210, 220),
-    },
-};
-
-/**
- * @brief Výška jednoho řádku v piano roll mřížce.
- *
- * Per-pitch (MIDI semitone) řádek. Hustota volena s ohledem na čitelnost
- * (4 px = ~85 řádků na ~340 px výšky pro celý A0..C8 range, ale typicky
- * auto-fit zúží na 20-30 řádků).
- */
-static const float PSG_SCOPE_ROLL_ROW_HEIGHT = 4.0f;
-
-/**
- * @brief Minimální celková výška piano roll oblasti.
- *
- * Fallback pokud auto-fit pitch range je prázdný (= žádné události).
- */
-static const float PSG_SCOPE_ROLL_MIN_HEIGHT = 120.0f;
-
-/**
- * @brief Šířka levého sloupce s pitch labels (octave bands "C2", "C3"...).
- */
-static const float PSG_SCOPE_ROLL_LABEL_W = 40.0f;
-
-/**
- * @brief Výška noise lane (= samostatný horizontální pruh pro NOISE noty).
- */
-static const float PSG_SCOPE_ROLL_NOISE_LANE_H = 14.0f;
-
-/**
- * @brief Naformátuje MIDI pitch na lidsky čitelné jméno noty.
- *
- * Příklady: pitch 60 → "C4", pitch 69 → "A4", pitch 70 → "A#4".
- * Pro pitch > 127 vrací "?". Jména dává sdílená audio_midi_note_name()
- * (standardní MIDI jména not, záměrně bez `_()`).
- *
- * @param pitch  MIDI pitch (0..127). -1 = NOISE - vrací "noise".
- * @param buf    Output buffer, ASCII zero-terminated.
- * @param buflen Velikost bufferu (doporučeno >= 8).
- */
-static void psg_scope_midi_pitch_to_name(int pitch, char *buf, size_t buflen)
+static ImU32 psg_scope_channel_color ( unsigned chip, unsigned ch, float alpha )
 {
-    audio_midi_note_name(pitch, buf, buflen);
+    ImVec4 c = ImGui::ColorConvertU32ToFloat4 ( PSG_SCOPE_CHANNEL_BASE[ ch & 3u ] );
+    if ( chip > 0u )
+    {
+        c.x += ( 1.0f - c.x ) * 0.4f;
+        c.y += ( 1.0f - c.y ) * 0.4f;
+        c.z += ( 1.0f - c.z ) * 0.4f;
+    }
+    c.w = alpha;
+    return ui_col ( ImGui::ColorConvertFloat4ToU32 ( c ) );
 }
 
 /**
- * @brief Vrátí počet frame jednotek, které pokrývá vybraný time range.
- *
- * Pro `PSG_SCOPE_RANGE_ALL` vrací 0 (= unlimited, kompletní obsah events
- * bufferu se zobrazí). Pro 10s / 30s spočte podle `PSG_SCOPE_FRAMES_PER_SECOND`.
- *
- * @param range_idx  Index z `PSG_SCOPE_RANGE_*` enum.
- * @return Počet frames pokrývajících rozsah, nebo 0 pro neomezený.
+ * @brief Token barvy s jiným krytím.
+ * @param token Token UI_COL_*.
+ * @param alpha Krytí 0..1.
+ * @return Barva pro ImDrawList (přes ui_col()).
  */
-static uint64_t psg_scope_range_frames(int range_idx)
+static ImU32 psg_scope_token_alpha ( ImU32 token, float alpha )
 {
-    switch (range_idx)
+    ImVec4 c = ImGui::ColorConvertU32ToFloat4 ( token );
+    c.w = alpha;
+    return ui_col ( ImGui::ColorConvertFloat4ToU32 ( c ) );
+}
+
+/**
+ * @brief Naformátuje MIDI pitch na jméno noty ("C4", "A#4"; -1 = "noise", nad 127 "?").
+ *
+ * Jména dává sdílená audio_midi_note_name() (standardní MIDI jména, záměrně
+ * bez `_()`).
+ *
+ * @param pitch  MIDI pitch (0..127), -1 = šum.
+ * @param buf    Výstup, ASCII ukončený nulou.
+ * @param buflen Velikost bufferu (doporučeno >= 8).
+ */
+static void psg_scope_midi_pitch_to_name ( int pitch, char *buf, size_t buflen )
+{
+    audio_midi_note_name ( pitch, buf, buflen );
+}
+
+/**
+ * @brief Počet taktů pxCLK, které pokrývá zvolený rozsah piano rollu.
+ * @param range_idx PSG_SCOPE_RANGE_*.
+ * @return Délka rozsahu; 0 = neomezený (PSG_SCOPE_RANGE_ALL).
+ */
+static uint64_t psg_scope_range_frames ( int range_idx )
+{
+    switch ( range_idx )
     {
-    case PSG_SCOPE_RANGE_10S: return (uint64_t)(PSG_SCOPE_FRAMES_PER_SECOND * 10.0);
-    case PSG_SCOPE_RANGE_30S: return (uint64_t)(PSG_SCOPE_FRAMES_PER_SECOND * 30.0);
-    case PSG_SCOPE_RANGE_ALL: /* fall-through */
+    case PSG_SCOPE_RANGE_10S: return (uint64_t) ( PSG_SCOPE_FRAMES_PER_SECOND * 10.0 );
+    case PSG_SCOPE_RANGE_30S: return (uint64_t) ( PSG_SCOPE_FRAMES_PER_SECOND * 30.0 );
     default:                  return 0u;
     }
 }
 
 /**
- * @brief Iterátor přes všechny uzavřené eventy z events ring bufferu.
- *
- * Použití (typický pattern):
- * @code
- *   for (unsigned i = 0; i < ev->count; ++i) {
- *       unsigned idx = (ev->head + PSG_SCOPE_EVENTS_CAPACITY - ev->count + i)
- *                      % PSG_SCOPE_EVENTS_CAPACITY;
- *       const st_PSG_SCOPE_NOTE_EVENT *n = &ev->events[idx];
- *       ...
- *   }
- * @endcode
- *
- * Funkce inline helper zjednodušuje výpočet ringového indexu pro i-tý
- * vzorek (i=0 = nejstarší, i=count-1 = nejnovější).
- *
- * @param ev  Events buffer (NESMÍ být NULL).
- * @param i   Logický index 0..ev->count-1 (i=0 = nejstarší).
- * @return Ukazatel na i-tý event v chronologickém pořadí.
+ * @brief i-tá uzavřená nota záznamu kanálu v chronologickém pořadí.
+ * @param ev Záznam kanálu (nesmí být NULL).
+ * @param i  Logický index 0..ev->count-1 (0 = nejstarší).
+ * @return Ukazatel do záznamu (platí do dalšího ticku).
  */
-static inline const st_PSG_SCOPE_NOTE_EVENT *
-psg_events_at(const st_PSG_SCOPE_EVENTS *ev, unsigned i)
+static inline const st_PSG_SCOPE_NOTE_EVENT *psg_events_at ( const st_PSG_SCOPE_EVENTS *ev, unsigned i )
 {
-    unsigned idx = (ev->head + PSG_SCOPE_EVENTS_CAPACITY - ev->count + i)
-                   % PSG_SCOPE_EVENTS_CAPACITY;
-    return &ev->events[idx];
+    unsigned idx = ( ev->head + PSG_SCOPE_EVENTS_CAPACITY - ev->count + i ) % PSG_SCOPE_EVENTS_CAPACITY;
+    return &ev->events[ idx ];
 }
 
 /**
- * @brief Spočte auto-fit pitch range pro piano roll.
- *
- * Iteruje uzavřené eventy + případnou aktivní notu přes všechny (chip, ch)
- * v rámci `range_frames` (nebo všechny pokud range_frames == 0) a vrací
- * min/max MIDI pitch. NOISE eventy (pitch=-1) ignoruje pro určení pitch
- * range (NOISE má vlastní lane).
- *
- * Padding +/- 2 semitones aplikuje a clampuje na 0..127.
- *
- * Pokud nejsou žádné TONE eventy v rozsahu, vrací default range C3..C5
- * (= 48..72) - prázdné piano roll s rozumnou výchozí škálou.
- *
- * @param range_frames  Počet frames historie (0 = vše).
- * @param now           Aktuální `g_psg_scope_frame_counter`.
- * @param out_min       Out: nejnižší pitch v rozsahu (NESMÍ být NULL).
- * @param out_max       Out: nejvyšší pitch v rozsahu (NESMÍ být NULL).
- * @return true = nalezeny TONE eventy (validní min/max), false = fallback.
+ * @brief Je v záznamu nějaká nota (uzavřená nebo právě hrající)?
+ * @return true = export a dotaz před smazáním mají co dělat.
  */
-static bool psg_scope_auto_fit_pitch(uint64_t range_frames,
-                                     uint64_t now,
-                                     int *out_min, int *out_max)
+static bool psg_scope_has_notes ( void )
 {
-    int found_min = 127;
-    int found_max = 0;
-    bool found = false;
+    if ( psg_audio_scope_total_notes ( ) > 0u ) return true;
+    for ( unsigned chip = 0; chip < PSG_MAX_COUNT; ++chip )
+        for ( unsigned ch = 0; ch < PSG_CHANNELS_COUNT; ++ch )
+            if ( g_psg_events[ chip ][ ch ].note_active ) return true;
+    return false;
+}
 
-    uint64_t cutoff = (range_frames > 0u && now > range_frames)
-                      ? (now - range_frames) : 0u;
+/* ===================================================================== */
+/* Stav okna jen pro kreslení a testy                                     */
+/* ===================================================================== */
 
-    unsigned chip_count = g_psg_module.stereo ? 2u : 1u;
+/** @brief Oddíl čipu je rozbalený (index čipu). Neukládá se (jako dřív stav sbalovacích hlaviček). */
+static bool s_open_chip[ PSG_MAX_COUNT ] = { true, true };
+/** @brief Oddíl piano rollu je rozbalený. */
+static bool s_open_roll = true;
 
-    for (unsigned chip = 0; chip < chip_count; ++chip)
+#ifdef MZTEST_HEADLESS
+/** @brief Jen testy: bublina noty se v posledním snímku okna ukázala. */
+static bool s_test_tooltip_shown = false;
+/** @brief Jen testy: obdélník prvního pruhu noty posledního snímku (x0, y0, x1, y1). */
+static float s_test_bar[ 4 ] = { 0.0f, 0.0f, 0.0f, 0.0f };
+/** @brief Jen testy: s_test_bar platí. */
+static bool s_test_bar_valid = false;
+/** @brief Jen testy: co oddíl LOGS ukázal v posledním snímku (složka, soubory, velikosti). */
+static st_PSG_SCOPE_TEST_LOGS s_test_logs;
+/** @brief Jen testy: modál Export error se v některém snímku od posledního exportu nakreslil. */
+static bool s_test_error_shown = false;
+/** @brief Jen testy: popisek kanálu ("Channel 3 (NOISE)") naposledy nakreslený oknem, [čip][kanál]. */
+static char s_test_channel_label[ PSG_MAX_COUNT ][ PSG_CHANNELS_COUNT ][ 96 ];
+#endif
+
+/* ===================================================================== */
+/* Sbalovací hlavička oddílu                                              */
+/* ===================================================================== */
+
+/**
+ * @brief Sbalovací hlavička oddílu: šipka, nadpis verzálkami malým písmem a linka do pravého okraje.
+ *
+ * Klik kamkoli na hlavičku oddíl sbalí nebo rozbalí. Výška
+ * PSG_SCOPE_SECTION_H; pod ukazatelem se šipka a nadpis kreslí hlavní
+ * barvou, jinak vedlejší.
+ *
+ * @param id      ID prvku (s "##").
+ * @param caption Přeložený nadpis.
+ * @param open    Stav oddílu; klik ho obrátí. Nesmí být NULL.
+ * @pre Uvnitř okna.
+ */
+static void psg_scope_section ( const char *id, const char *caption, bool *open )
+{
+    const float h = floorf ( ui_px ( PSG_SCOPE_SECTION_H ) );
+    const float w = ImGui::GetContentRegionAvail ( ).x;
+    const ImVec2 pos = ImGui::GetCursorScreenPos ( );
+    if ( ImGui::InvisibleButton ( id, ImVec2 ( w > 1.0f ? w : 1.0f, h ) ) ) *open = !*open;
+    const bool hovered = ImGui::IsItemHovered ( );
+    ImDrawList *dl = ImGui::GetWindowDrawList ( );
+    const ImU32 col = ui_col ( hovered ? UI_COL_TEXT : UI_COL_TEXT_SECONDARY );
+    const float icon = floorf ( ui_px ( 14.0f ) );
+    const ImVec2 ip ( pos.x, floorf ( pos.y + ( h - icon ) * 0.5f ) );
+    if ( !ui_draw_icon ( dl, ip, icon, *open ? ICON_LC_CHEVRON_DOWN : ICON_LC_CHEVRON_RIGHT, col ) )
+        dl->AddText ( ip, col, *open ? "v" : ">" );
+    char upper[ 128 ];
+    ui_text_upper ( upper, sizeof ( upper ), caption );
+    ImGui::PushFont ( NULL, UI_FONT_SMALL );
+    const float fs = ImGui::GetFontSize ( );
+    const float tx = pos.x + icon + floorf ( ui_px ( 6.0f ) );
+    dl->AddText ( ImVec2 ( tx, floorf ( pos.y + ( h - fs ) * 0.5f ) ), col, upper );
+    const float tw = ImGui::CalcTextSize ( upper ).x;
+    ImGui::PopFont ( );
+    const float lx = tx + tw + floorf ( ui_px ( 8.0f ) );
+    const float ly = floorf ( pos.y + h * 0.5f );
+    if ( lx < pos.x + w )
+        dl->AddRectFilled ( ImVec2 ( lx, ly ), ImVec2 ( pos.x + w, ly + ui_border_px ( ) ), ui_col ( UI_COL_BORDER ) );
+}
+
+/* ===================================================================== */
+/* Pásy kanálu: průběh (sdílená kresba s PSG State) a obálka              */
+/* ===================================================================== */
+
+/**
+ * @brief Vykreslí pás obálky kanálu: útlum posledních vzorků (jeden na snímek okna) jako sloupce.
+ *
+ * Vzorky jdou chronologicky zleva doprava (nejnovější u pravého okraje);
+ * výška sloupce lineárně (15 - útlum) / 15. Je-li vzorků víc než pixelů,
+ * sloupec pixelu ukazuje nejhlasitější vzorek (špičky nezmizí). Neúplný
+ * ring nechá levou část prázdnou. Svislá čára vpravo (UI_COL_AMBER) značí
+ * okamžik "teď". Barva sloupců je barva kanálu s krytím 55 %.
+ *
+ * @param chip Index čipu.
+ * @param ch   Index kanálu.
+ * @param id   ID prvku (s "##").
+ * @param w    Šířka pásu v px.
+ * @param h    Výška pásu v px.
+ * @pre Uvnitř okna.
+ */
+static void psg_scope_render_envelope ( unsigned chip, unsigned ch, const char *id, float w, float h )
+{
+    const st_PSG_SCOPE_RING *r = &g_psg_scope[ chip ][ ch ];
+    ImGui::InvisibleButton ( id, ImVec2 ( w, h ) );
+    const ImVec2 p0 = ImGui::GetItemRectMin ( );
+    const ImVec2 p1 = ImGui::GetItemRectMax ( );
+    ImDrawList *dl = ImGui::GetWindowDrawList ( );
+    const float rounding = ui_px ( 2.0f );
+    dl->AddRectFilled ( p0, p1, ui_col ( UI_COL_PANEL ), rounding );
+    dl->AddRect ( p0, p1, ui_col ( UI_COL_BORDER ), rounding, 0, ui_border_px ( ) );
+
+    if ( r->count == 0u )
     {
-        for (unsigned ch = 0; ch < PSG_CHANNELS_COUNT; ++ch)
-        {
-            const st_PSG_SCOPE_EVENTS *ev = &g_psg_events[chip][ch];
+        ImGui::PushFont ( NULL, UI_BIT_CAPTION_FONT );
+        dl->AddText ( ImVec2 ( p0.x + floorf ( ui_px ( 6.0f ) ), p0.y + ui_px ( 1.0f ) ), ui_col ( UI_COL_MUTED ), _( "no data" ) );
+        ImGui::PopFont ( );
+        return;
+    }
 
-            for (unsigned i = 0; i < ev->count; ++i)
+    const ImU32 fill_col = psg_scope_channel_color ( chip, ch, 0.55f );
+    const float inner_w = ( p1.x - p0.x ) - 2.0f; /* 1 px okraj na každé straně */
+    const float bar_max = ( p1.y - p0.y ) - 2.0f;
+    if ( inner_w < 1.0f || bar_max < 1.0f ) return;
+    const float base_y = p1.y - 1.0f;
+    const unsigned cap = PSG_SCOPE_RING_CAPACITY;
+    const unsigned start = ( r->head + cap - r->count ) % cap;
+    const unsigned valid_from = cap - r->count;
+    const float slot_w = inner_w / (float) cap;
+
+    if ( slot_w >= 1.0f )
+    {
+        /* dost místa: sloupec na vzorek */
+        for ( unsigned i = 0; i < r->count; ++i )
+        {
+            const unsigned attn = r->samples[ ( start + i ) % cap ].attn;
+            if ( attn >= 15u ) continue;
+            const float bar_h = bar_max * ( 15.0f - (float) attn ) / 15.0f;
+            const float x = p0.x + 1.0f + (float) ( valid_from + i ) * slot_w;
+            float x_end = x + slot_w;
+            if ( x_end > p1.x - 1.0f ) x_end = p1.x - 1.0f;
+            dl->AddRectFilled ( ImVec2 ( x, base_y - bar_h ), ImVec2 ( x_end, base_y ), fill_col );
+        }
+    }
+    else
+    {
+        /* víc vzorků než pixelů: sloupec pixelu = nejhlasitější vzorek (nejmenší útlum) */
+        const int pixels = (int) inner_w;
+        for ( int px = 0; px < pixels; ++px )
+        {
+            unsigned slot_a = (unsigned) ( (uint64_t) px * cap / (unsigned) pixels );
+            unsigned slot_b = (unsigned) ( (uint64_t) ( px + 1 ) * cap / (unsigned) pixels );
+            if ( slot_b <= slot_a ) slot_b = slot_a + 1u;
+            if ( slot_b <= valid_from ) continue; /* mimo platnou historii */
+            const unsigned a = slot_a < valid_from ? valid_from : slot_a;
+            const unsigned b = slot_b > cap ? cap : slot_b;
+            unsigned best = 15u;
+            for ( unsigned slot = a; slot < b; ++slot )
             {
-                const st_PSG_SCOPE_NOTE_EVENT *n = psg_events_at(ev, i);
-                if (n->midi_pitch < 0) continue; /* NOISE - vlastní lane */
-                if (n->t_off < cutoff) continue; /* mimo rozsah */
-                if (n->midi_pitch < found_min) found_min = n->midi_pitch;
-                if (n->midi_pitch > found_max) found_max = n->midi_pitch;
-                found = true;
+                const unsigned attn = r->samples[ ( start + ( slot - valid_from ) ) % cap ].attn;
+                if ( attn < best ) best = attn;
             }
-            /* Aktivní nota - také zahrnout pokud TONE. */
-            if (ev->note_active && ev->active_note.midi_pitch >= 0)
-            {
-                int p = ev->active_note.midi_pitch;
-                if (p < found_min) found_min = p;
-                if (p > found_max) found_max = p;
-                found = true;
-            }
+            if ( best >= 15u ) continue;
+            const float bar_h = bar_max * ( 15.0f - (float) best ) / 15.0f;
+            const float x = p0.x + 1.0f + (float) px;
+            dl->AddRectFilled ( ImVec2 ( x, base_y - bar_h ), ImVec2 ( x + 1.0f, base_y ), fill_col );
         }
     }
 
-    if (!found)
-    {
-        *out_min = 48; /* C3 */
-        *out_max = 72; /* C5 */
-        return false;
-    }
-
-    /* Padding +/- 2 semitones, clamp 0..127. */
-    found_min -= 2;
-    found_max += 2;
-    if (found_min < 0)   found_min = 0;
-    if (found_max > 127) found_max = 127;
-    if (found_max - found_min < 6) /* minimální okno 6 semitónů */
-        found_max = found_min + 6;
-    *out_min = found_min;
-    *out_max = found_max;
-    return true;
+    const float now_x = p1.x - 1.0f - ui_border_px ( );
+    dl->AddLine ( ImVec2 ( now_x, p0.y + 1.0f ), ImVec2 ( now_x, p1.y - 1.0f ), ui_col ( UI_COL_AMBER ), ui_border_px ( ) );
 }
 
 /**
- * @brief Vykreslí jeden note bar a obsluhuje hover tooltip.
+ * @brief Vykreslí jeden kanál: popisek, pás průběhu (psg_wave_draw(), jako PSG State) a pás obálky.
  *
- * Předpoklady: timeline x-mapping (t0_frame .. t1_frame → x_left..x_right)
- * je předaný přes parametry. Y-pozice pro TONE = pitch row, pro NOISE =
- * noise_lane_y0..noise_lane_y0+noise_lane_h.
+ * Průběh je schéma SOUČASNÉHO nastavení kanálu podle nejnovějšího vzorku
+ * okna (barva kanálu); bez vzorku "no data". Typ v popisku (TONE / NOISE)
+ * bere z nejnovějšího vzorku, bez vzorku z čísla kanálu (kanál 3 = šum).
  *
- * Tooltip se aktivuje při hoveru přes ImGui::IsMouseHoveringRect a vypisuje:
- *   - kanál + chip
- *   - pitch name + MIDI + cents (TONE), nebo "Noise" (NOISE)
- *   - duration v sekundách
- *   - velocity
- *
- * @param dl              ImGui draw list okna.
- * @param bar_x0,bar_y0,bar_x1,bar_y1  Souřadnice bar rectangle (px).
- * @param color           Barva výplně (per-channel z palette).
- * @param n               Notu k zobrazení (NESMÍ být NULL).
- * @param is_active       true = aktivní (= live), nakreslí výraznější border.
+ * @param chip   Index čipu.
+ * @param ch     Index kanálu.
+ * @param wave_h Výška pásu průběhu v px.
+ * @param env_h  Výška pásu obálky v px.
+ * @pre Uvnitř okna, svislá mezera prvků (ItemSpacing.y) 0.
  */
-static void psg_scope_draw_note_bar(ImDrawList *dl,
-                                    float bar_x0, float bar_y0,
-                                    float bar_x1, float bar_y1,
-                                    ImU32 color,
-                                    const st_PSG_SCOPE_NOTE_EVENT *n,
-                                    bool is_active)
+static void psg_scope_render_channel ( unsigned chip, unsigned ch, float wave_h, float env_h )
 {
-    if (bar_x1 - bar_x0 < 1.0f) bar_x1 = bar_x0 + 1.0f;
-    if (bar_y1 - bar_y0 < 1.0f) bar_y1 = bar_y0 + 1.0f;
+    const st_PSG_SCOPE_SAMPLE *latest = psg_scope_ring_latest ( &g_psg_scope[ chip ][ ch ] );
+    /* bez vzorku (po otevření okna, po Clear) rozhoduje číslo kanálu: u SN76489 je kanál 3 šumový
+     * a kanály 0 až 2 tónové (psg.c, inicializace typů kanálů) */
+    const bool noise = latest ? ( (en_PSG_CHTYPE) latest->channel_type == PSG_CHTYPE_NOISE ) : ( ch == PSG_CHANNEL_3 );
+    char label[ 96 ];
+    snprintf ( label, sizeof ( label ), _( "Channel %u (%s)" ), ch, noise ? _( "NOISE" ) : _( "TONE" ) );
+    ImGui::TextUnformatted ( label );
+#ifdef MZTEST_HEADLESS
+    g_strlcpy ( s_test_channel_label[ chip ][ ch ], label, sizeof ( s_test_channel_label[ chip ][ ch ] ) );
+#endif
 
-    dl->AddRectFilled(ImVec2(bar_x0, bar_y0), ImVec2(bar_x1, bar_y1), color);
+    const float gap = floorf ( ui_px ( PSG_SCOPE_STRIP_GAP ) );
+    float w = ImGui::GetContentRegionAvail ( ).x;
+    if ( w < ui_px ( 46.0f ) ) w = ui_px ( 46.0f );
+    ImGui::Dummy ( ImVec2 ( 0.0f, gap ) );
 
-    if (is_active)
-    {
-        /* Aktivní (= live) nota - tenký bílý outline aby bylo vidět, že stále hraje. */
-        dl->AddRect(ImVec2(bar_x0, bar_y0), ImVec2(bar_x1, bar_y1),
-                    IM_COL32(255, 255, 255, 200), 0.0f, 0, 1.0f);
-    }
+    char id[ 40 ];
+    snprintf ( id, sizeof ( id ), "##scope_c%u_ch%u", chip, ch );
+    ImGui::InvisibleButton ( id, ImVec2 ( w, wave_h ) );
+    st_PSG_WAVE_STATE st;
+    st.has_data = ( latest != NULL );
+    st.type = noise ? PSG_CHTYPE_NOISE : PSG_CHTYPE_TONE;
+    st.attn = latest ? latest->attn : 15u;
+    st.divider = latest ? latest->divider : 0u;
+    psg_wave_draw ( ImGui::GetWindowDrawList ( ), ImGui::GetItemRectMin ( ), ImGui::GetItemRectMax ( ), &st,
+                    0x9E3779B1u * ( chip * 4u + ch + 1u ), psg_scope_channel_color ( chip, ch, 1.0f ) );
+    ImGui::Dummy ( ImVec2 ( 0.0f, gap ) );
 
-    /* Volume envelope tick marks - vertikální čárky pro každý attn change
-     * point. Pozice X: lineární mapování `t_ticks` z `[t_on, t_off]` na
-     * `[bar_x0, bar_x1]`. Délka čárky = výška pruhu. Barva: bíla pokud
-     * `attn_history_count > 0`, jinak žádné kreslení.
-     *
-     * Pro aktivní notu mapujeme proti `t_off = t_on + (bar_x1-bar_x0)
-     * scaled` ekvivalent přes výpočet timeline (= caller už ten poměr
-     * dodržuje, takže t_off se bere z `n->t_off` které je 0 pro aktivní
-     * notu - musíme spočítat fallback). */
-    if (n->attn_history_count > 0u && (bar_x1 - bar_x0) >= 2.0f)
-    {
-        uint64_t t_on  = n->t_on;
-        uint64_t t_off = n->t_off;
-        /* Pro aktivní notu (t_off==0) použijeme nejnovější attn_point jako
-         * dolní hranici - takhle se tick marks aspoň zobrazí na správných
-         * relativních pozicích uvnitř bar. Caller pruhu ji ovšem prodlouží
-         * až do "now", takže tick marks neuvidíme ve správné absolutní
-         * pozici, jen v rámci [t_on..nejnovější_attn_point]. Acceptable
-         * trade-off pro V1. */
-        if (t_off <= t_on)
-        {
-            /* Fallback: t_off = poslední attn_point t_ticks. */
-            uint8_t last_idx = (uint8_t)((n->attn_history_head
-                                          + PSG_SCOPE_MAX_ATTN_POINTS - 1u)
-                                         % PSG_SCOPE_MAX_ATTN_POINTS);
-            t_off = n->attn_history[last_idx].t_ticks;
-            if (t_off <= t_on) t_off = t_on + 1u;
-        }
-        double span = (double)(t_off - t_on);
-        if (span < 1.0) span = 1.0;
-        ImU32 tick_col = IM_COL32(255, 255, 255, 180);
-        for (unsigned i = 0; i < n->attn_history_count; ++i)
-        {
-            const st_PSG_SCOPE_ATTN_POINT *p = &n->attn_history[i];
-            if (p->t_ticks < t_on || p->t_ticks > t_off) continue;
-            double rel = (double)(p->t_ticks - t_on) / span;
-            float tx = bar_x0 + (float)rel * (bar_x1 - bar_x0);
-            if (tx < bar_x0) tx = bar_x0;
-            if (tx > bar_x1) tx = bar_x1;
-            dl->AddLine(ImVec2(tx, bar_y0), ImVec2(tx, bar_y1), tick_col, 1.0f);
-        }
-    }
-
-    /* Hover tooltip - jenom pokud kurzor přesně nad bar rectem. */
-    ImVec2 mp = ImGui::GetMousePos();
-    if (mp.x >= bar_x0 && mp.x <= bar_x1 && mp.y >= bar_y0 && mp.y <= bar_y1)
-    {
-        char name_buf[8];
-        psg_scope_midi_pitch_to_name(n->midi_pitch, name_buf, sizeof(name_buf));
-
-        double dur_s = (double)(n->t_off > n->t_on ? n->t_off - n->t_on : 0u)
-                       / PSG_SCOPE_FRAMES_PER_SECOND;
-
-        ImGui::BeginTooltip();
-        ImGui::Text("%s %u (%s %u)",
-                    _("Channel"), (unsigned)n->channel,
-                    _("chip"),   (unsigned)n->chip);
-        if (n->midi_pitch < 0)
-        {
-            ImGui::Text("%s", _("Pitch: Noise"));
-        }
-        else
-        {
-            ImGui::Text("%s: %s (MIDI %d) %+d %s",
-                        _("Pitch"), name_buf,
-                        n->midi_pitch, n->cents_detune, _("cents"));
-        }
-        ImGui::Text("%s: %.3f s", _("Duration"), dur_s);
-        ImGui::Text("%s: %u", _("Velocity"), (unsigned)n->velocity);
-
-        /* Volume envelope info - počet attn change pointů + min/max attn. */
-        if (n->attn_history_count > 0u)
-        {
-            uint8_t a_min = 15u, a_max = 0u;
-            for (unsigned i = 0; i < n->attn_history_count; ++i)
-            {
-                uint8_t a = n->attn_history[i].attn;
-                if (a < a_min) a_min = a;
-                if (a > a_max) a_max = a;
-            }
-            ImGui::Text("%s: %u (attn %u..%u)",
-                        _("Volume changes"),
-                        (unsigned)n->attn_history_count,
-                        (unsigned)a_min, (unsigned)a_max);
-            if (n->attn_history_overflowed)
-                ImGui::TextDisabled("(%s)", _("overflowed"));
-        }
-
-        if (is_active)
-            ImGui::TextDisabled("(%s)", _("active"));
-        ImGui::EndTooltip();
-    }
+    snprintf ( id, sizeof ( id ), "##envelope_c%u_ch%u", chip, ch );
+    psg_scope_render_envelope ( chip, ch, id, w, env_h );
+    ImGui::Dummy ( ImVec2 ( 0.0f, floorf ( ui_px ( PSG_SCOPE_CHANNEL_GAP ) ) ) );
 }
 
+/* ===================================================================== */
+/* Piano roll                                                             */
+/* ===================================================================== */
+
 /**
- * @brief Vykreslí piano roll sekci - timeline pruhů per (chip, channel).
+ * @brief Lišta piano rollu: rozsah (Last 10s / Last 30s / All) a vpravo legenda barev kanálů.
  *
- * UI layout:
- *  1) Toolbar - time range selector (RadioButton 10s / 30s / All) +
- *               legend (color swatches per channel).
- *  2) Plot region - levý label sloupec (octave bands) + main timeline:
- *     - mřížka: horizontální čáry per oktávu, vertikální per ~5s
- *     - bary not: ImDrawList::AddRectFilled, color z PSG_SCOPE_CHANNEL_COLORS
- *     - noise lane: samostatný pruh dole pro pitch=-1 NOISE noty
- *     - aktivní nota: prodloužená do `now` s outline
- *  3) Empty state: pokud žádné eventy (uzavřené + active), centered text.
+ * Ve stereu má každý vzorek legendy levou půlku v barvě levého čipu
+ * a pravou v barvě pravého čipu (bublina to vysvětluje).
  *
- * Časové měřítko: `now` = `g_psg_scope_frame_counter`. Pro range != ALL
- * je rozsah `[now-range_frames .. now]`. Pro RANGE_ALL spočítáme `t_min`
- * jako nejstarší `t_on` napříč všemi (chip, ch) ringy.
+ * @post Změna rozsahu se zapíše do s_range_idx a do hodnoty pro INI.
+ * @pre Uvnitř okna.
  */
-static void psg_audio_scope_render_piano_roll(void)
+static void psg_scope_render_roll_bar ( void );
+
+/**
+ * @brief Vykreslí plochu piano rollu: pruhy not v čase podle výšky tónu, pruh šumu, mřížka, bublina noty.
+ *
+ * Časová osa: pravý okraj = teď (`g_psg_scope_frame_counter`), levý podle
+ * rozsahu (u "All" nejstarší nota). Výška tónu se přizpůsobí notám v rozsahu
+ * (±2 půltóny, nejméně 6 půltónů; bez not C3 až C5). Kanál 3 (šum) má
+ * vlastní pruh dole rozdělený na 4 řádky podle kanálu. Právě hrající nota
+ * sahá do "teď" a má obrys. Noty mimo rozsah se nečtou: z každého záznamu
+ * kanálu se projde jen konec od první noty, která do rozsahu zasahuje (noty
+ * přibývají v pořadí konce). Bublina noty se ukáže jen, když je myš nad
+ * plochou piano rollu v tomto okně (ne skrz jiné okno, nabídku nebo dialog);
+ * při překryvu pruhů patří pruhu nakreslenému nahoře (poslednímu).
+ *
+ * @param roll_h Výška plochy v px.
+ * @pre Uvnitř okna.
+ */
+static void psg_scope_render_piano_roll ( float roll_h )
 {
-    /* Toolbar - time range selector + legend. */
-    static int s_range_idx = PSG_SCOPE_RANGE_10S;
+    const unsigned chip_count = g_psg_module.stereo ? 2u : 1u;
+    const uint64_t now = g_psg_scope_frame_counter;
+    const uint64_t range_frames = psg_scope_range_frames ( s_range_idx );
 
-    ImGui::TextUnformatted(_("Range:"));
-    ImGui::SameLine();
-    ImGui::RadioButton(_L("Last 10s###PSGScopeRoll10s"),
-                       &s_range_idx, PSG_SCOPE_RANGE_10S);
-    ImGui::SameLine();
-    ImGui::RadioButton(_L("Last 30s###PSGScopeRoll30s"),
-                       &s_range_idx, PSG_SCOPE_RANGE_30S);
-    ImGui::SameLine();
-    ImGui::RadioButton(_L("All###PSGScopeRollAll"),
-                       &s_range_idx, PSG_SCOPE_RANGE_ALL);
-
-    /* Legend - color swatches per channel index. */
-    ImGui::TextUnformatted(_("Channels:"));
-    ImDrawList *legend_dl = ImGui::GetWindowDrawList();
-    for (unsigned ch = 0; ch < PSG_CHANNELS_COUNT; ++ch)
-    {
-        ImGui::SameLine();
-        ImVec2 cur = ImGui::GetCursorScreenPos();
-        float sw = ImGui::GetTextLineHeight();
-        legend_dl->AddRectFilled(cur, ImVec2(cur.x + sw, cur.y + sw),
-                                 PSG_SCOPE_CHANNEL_COLORS[0][ch]);
-        ImGui::Dummy(ImVec2(sw + 4.0f, sw));
-        ImGui::SameLine();
-        if (ch == 3u)
-            ImGui::TextUnformatted(_("CH3 (Noise)"));
-        else
-            ImGui::Text("CH%u", ch);
-    }
-
-    /* Časový rozsah. */
-    uint64_t now = g_psg_scope_frame_counter;
-    uint64_t range_frames = psg_scope_range_frames(s_range_idx);
-
-    /* Pro RANGE_ALL hledáme nejstarší t_on přes všechny eventy. */
-    uint64_t t_min, t_max;
-    t_max = now;
-    if (range_frames == 0u)
+    /* časový rozsah */
+    uint64_t t_min;
+    uint64_t t_max = now;
+    if ( range_frames == 0u )
     {
         uint64_t oldest = now;
         bool has_any = false;
-        unsigned chip_count = g_psg_module.stereo ? 2u : 1u;
-        for (unsigned chip = 0; chip < chip_count; ++chip)
-        {
-            for (unsigned ch = 0; ch < PSG_CHANNELS_COUNT; ++ch)
+        for ( unsigned chip = 0; chip < chip_count; ++chip )
+            for ( unsigned ch = 0; ch < PSG_CHANNELS_COUNT; ++ch )
             {
-                const st_PSG_SCOPE_EVENTS *ev = &g_psg_events[chip][ch];
-                if (ev->count > 0u)
+                const st_PSG_SCOPE_EVENTS *ev = &g_psg_events[ chip ][ ch ];
+                if ( ev->count > 0u && psg_events_at ( ev, 0 )->t_on < oldest )
                 {
-                    const st_PSG_SCOPE_NOTE_EVENT *n0 = psg_events_at(ev, 0);
-                    if (n0->t_on < oldest) oldest = n0->t_on;
+                    oldest = psg_events_at ( ev, 0 )->t_on;
                     has_any = true;
                 }
-                if (ev->note_active && ev->active_note.t_on < oldest)
+                if ( ev->note_active && ev->active_note.t_on < oldest )
                 {
                     oldest = ev->active_note.t_on;
                     has_any = true;
                 }
             }
-        }
-        if (!has_any)
-            oldest = (now > (uint64_t)(PSG_SCOPE_FRAMES_PER_SECOND * 10.0))
-                     ? (now - (uint64_t)(PSG_SCOPE_FRAMES_PER_SECOND * 10.0))
-                     : 0u;
+        const uint64_t ten_s = (uint64_t) ( PSG_SCOPE_FRAMES_PER_SECOND * 10.0 );
+        if ( !has_any ) oldest = ( now > ten_s ) ? ( now - ten_s ) : 0u;
         t_min = oldest;
     }
     else
     {
-        t_min = (now > range_frames) ? (now - range_frames) : 0u;
+        t_min = ( now > range_frames ) ? ( now - range_frames ) : 0u;
     }
+    if ( t_max <= t_min ) t_max = t_min + 1u;
+    const double total_frames = (double) ( t_max - t_min );
 
-    if (t_max <= t_min) t_max = t_min + 1u;
-    double total_frames = (double)(t_max - t_min);
-
-    /* Auto-fit pitch range (jen TONE eventy v aktuálním time range). */
-    int pitch_min, pitch_max;
-    bool has_tone = psg_scope_auto_fit_pitch(range_frames, now,
-                                             &pitch_min, &pitch_max);
-
-    /* Empty state - žádné události + žádné aktivní noty. */
-    if (psg_audio_scope_total_notes() == 0u)
-    {
-        bool any_active = false;
-        for (unsigned chip = 0; chip < PSG_MAX_COUNT && !any_active; ++chip)
-            for (unsigned ch = 0; ch < PSG_CHANNELS_COUNT && !any_active; ++ch)
-                if (g_psg_events[chip][ch].note_active)
-                    any_active = true;
-        if (!any_active)
+    /* V247: z každého záznamu jen konec od první noty, která do rozsahu zasahuje (t_off >= t_min) */
+    unsigned first[ PSG_MAX_COUNT ][ PSG_CHANNELS_COUNT ];
+    int pitch_min = 127, pitch_max = 0;
+    bool found_tone = false;
+    for ( unsigned chip = 0; chip < chip_count; ++chip )
+        for ( unsigned ch = 0; ch < PSG_CHANNELS_COUNT; ++ch )
         {
-            ImGui::Dummy(ImVec2(0, 20.0f));
-            float avail_w = ImGui::GetContentRegionAvail().x;
-            const char *msg = _("No notes recorded yet. Play some audio to populate the piano roll.");
-            float tw = ImGui::CalcTextSize(msg).x;
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (avail_w - tw) * 0.5f);
-            ImGui::TextDisabled("%s", msg);
-            ImGui::Dummy(ImVec2(0, 20.0f));
-            return;
-        }
-    }
-
-    /* Plot region geometry. */
-    int pitch_rows = pitch_max - pitch_min + 1;
-    if (pitch_rows < 1) pitch_rows = 1;
-    float pitch_area_h = (float)pitch_rows * PSG_SCOPE_ROLL_ROW_HEIGHT;
-    float total_h = pitch_area_h + PSG_SCOPE_ROLL_NOISE_LANE_H + 6.0f;
-    if (total_h < PSG_SCOPE_ROLL_MIN_HEIGHT) total_h = PSG_SCOPE_ROLL_MIN_HEIGHT;
-
-    float avail_w = ImGui::GetContentRegionAvail().x;
-    if (avail_w < 120.0f) avail_w = 120.0f;
-
-    ImVec2 region_size(avail_w, total_h);
-    ImGui::InvisibleButton("##psg_scope_roll", region_size);
-    ImVec2 p0 = ImGui::GetItemRectMin();
-    ImVec2 p1 = ImGui::GetItemRectMax();
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-
-    const ImU32 bg_col       = IM_COL32(18, 22, 32, 255);
-    const ImU32 border_col   = IM_COL32(70, 80, 100, 255);
-    const ImU32 grid_col     = IM_COL32(40, 50, 65, 255);
-    const ImU32 grid_oct_col = IM_COL32(60, 75, 95, 255);
-    const ImU32 label_col    = IM_COL32(180, 190, 210, 255);
-    const ImU32 noise_div_col = IM_COL32(90, 100, 120, 255);
-
-    dl->AddRectFilled(p0, p1, bg_col);
-    dl->AddRect(p0, p1, border_col);
-
-    /* Levý label sloupec + plot oblast. */
-    float plot_x0 = p0.x + PSG_SCOPE_ROLL_LABEL_W;
-    float plot_x1 = p1.x - 2.0f;
-    float plot_y0 = p0.y + 2.0f;
-    float plot_y1 = p1.y - 2.0f;
-    /* Pitch area = horní část, noise lane = dolní pruh. */
-    float pitch_plot_y1 = plot_y1 - PSG_SCOPE_ROLL_NOISE_LANE_H - 2.0f;
-    if (pitch_plot_y1 < plot_y0 + 4.0f) pitch_plot_y1 = plot_y0 + 4.0f;
-    float pitch_plot_h = pitch_plot_y1 - plot_y0;
-    float row_h = pitch_plot_h / (float)pitch_rows;
-    if (row_h < 1.0f) row_h = 1.0f;
-
-    /* Octave labels v levém sloupci (C0, C1, C2, ...) */
-    for (int p = pitch_min; p <= pitch_max; ++p)
-    {
-        if (p % 12 == 0) /* C-tóny */
-        {
-            float y = plot_y0 + (float)(pitch_max - p) * row_h;
-            /* Octave grid line */
-            dl->AddLine(ImVec2(plot_x0, y), ImVec2(plot_x1, y),
-                        grid_oct_col, 1.0f);
-            /* 16 = "C" + %d max 11 (signed int) + \0 + rezerva. */
-            char label[16];
-            int octave = p / 12 - 1;
-            snprintf(label, sizeof(label), "C%d", octave);
-            dl->AddText(ImVec2(p0.x + 4.0f, y - 6.0f), label_col, label);
-        }
-        else if (p % 12 == 5) /* F-tóny - sekundární mřížka */
-        {
-            float y = plot_y0 + (float)(pitch_max - p) * row_h;
-            dl->AddLine(ImVec2(plot_x0, y), ImVec2(plot_x1, y),
-                        grid_col, 1.0f);
-        }
-    }
-
-    /* Dělící čára noise lane. */
-    dl->AddLine(ImVec2(plot_x0, pitch_plot_y1),
-                ImVec2(plot_x1, pitch_plot_y1),
-                noise_div_col, 1.5f);
-
-    /* Noise lane label vlevo. */
-    dl->AddText(ImVec2(p0.x + 4.0f, pitch_plot_y1 + 1.0f),
-                label_col, _("NS"));
-
-    /* Vertikální časové dělení každých ~5s (5 * GDGCLK_REAL_TICKS_PER_SEC pxCLK ticks). */
-    {
-        double sec_per_px = (total_frames / PSG_SCOPE_FRAMES_PER_SECOND) /
-                            (double)(plot_x1 - plot_x0 > 1.0f ? plot_x1 - plot_x0 : 1.0f);
-        if (sec_per_px > 0.0)
-        {
-            /* Adaptive grid step: 1s, 5s, 10s podle hustoty. */
-            double grid_step_s = 5.0;
-            double total_s = total_frames / PSG_SCOPE_FRAMES_PER_SECOND;
-            if (total_s > 60.0)       grid_step_s = 10.0;
-            else if (total_s < 12.0)  grid_step_s = 1.0;
-            /* Postavíme grid relativně od now zpět. */
-            double range_s = total_s;
-            int n_lines = (int)(range_s / grid_step_s);
-            if (n_lines > 30) n_lines = 30; /* sanity */
-            for (int i = 1; i <= n_lines; ++i)
+            const st_PSG_SCOPE_EVENTS *ev = &g_psg_events[ chip ][ ch ];
+            unsigned i = ev->count;
+            while ( i > 0u && psg_events_at ( ev, i - 1u )->t_off >= t_min ) --i;
+            first[ chip ][ ch ] = i;
+            for ( unsigned k = i; k < ev->count; ++k )
             {
-                double frac = 1.0 - (double)i * grid_step_s / range_s;
-                if (frac <= 0.0 || frac >= 1.0) continue;
-                float x = plot_x0 + (float)(frac * (plot_x1 - plot_x0));
-                dl->AddLine(ImVec2(x, plot_y0), ImVec2(x, plot_y1),
-                            grid_col, 1.0f);
+                const int p = psg_events_at ( ev, k )->midi_pitch;
+                if ( p < 0 ) continue;
+                if ( p < pitch_min ) pitch_min = p;
+                if ( p > pitch_max ) pitch_max = p;
+                found_tone = true;
+            }
+            if ( ev->note_active && ev->active_note.midi_pitch >= 0 )
+            {
+                const int p = ev->active_note.midi_pitch;
+                if ( p < pitch_min ) pitch_min = p;
+                if ( p > pitch_max ) pitch_max = p;
+                found_tone = true;
             }
         }
+    if ( !found_tone )
+    {
+        pitch_min = 48; /* C3 */
+        pitch_max = 72; /* C5 */
+    }
+    else
+    {
+        pitch_min -= 2;
+        pitch_max += 2;
+        if ( pitch_min < 0 ) pitch_min = 0;
+        if ( pitch_max > 127 ) pitch_max = 127;
+        if ( pitch_max - pitch_min < 6 ) pitch_max = pitch_min + 6;
     }
 
-    /* Vykreslení note bars per (chip, ch). */
-    unsigned chip_count_render = g_psg_module.stereo ? 2u : 1u;
-    for (unsigned chip = 0; chip < chip_count_render; ++chip)
+    /* plocha */
+    float avail_w = ImGui::GetContentRegionAvail ( ).x;
+    if ( avail_w < ui_px ( 69.0f ) ) avail_w = ui_px ( 69.0f );
+    ImGui::InvisibleButton ( "##psg_scope_roll", ImVec2 ( avail_w, roll_h ) );
+    const bool roll_hovered = ImGui::IsItemHovered ( );
+    ui_test_mark ( "psg.roll" );
+    const ImVec2 p0 = ImGui::GetItemRectMin ( );
+    const ImVec2 p1 = ImGui::GetItemRectMax ( );
+    ImDrawList *dl = ImGui::GetWindowDrawList ( );
+    const float rounding = ui_px ( 4.0f );
+    dl->AddRectFilled ( p0, p1, ui_col ( UI_COL_PANEL ), rounding );
+    dl->AddRect ( p0, p1, ui_col ( UI_COL_BORDER ), rounding, 0, ui_border_px ( ) );
+
+    if ( !psg_scope_has_notes ( ) )
     {
-        for (unsigned ch = 0; ch < PSG_CHANNELS_COUNT; ++ch)
+        const char *msg = _( "No notes recorded yet. Play some audio to populate the piano roll." );
+        const float wrap = ( p1.x - p0.x ) - 2.0f * ui_px ( UI_GROUP_GAP );
+        const ImVec2 ts = ImGui::CalcTextSize ( msg, NULL, false, wrap );
+        dl->AddText ( NULL, 0.0f, ImVec2 ( floorf ( p0.x + ( p1.x - p0.x - ts.x ) * 0.5f ), floorf ( p0.y + ( p1.y - p0.y - ts.y ) * 0.5f ) ),
+                      ui_col ( UI_COL_TEXT_SECONDARY ), msg, NULL, wrap );
+        return;
+    }
+
+    /* popisky oktáv a pruhu šumu: neproporcionální malé písmo */
+    ImGui::PushFont ( ui_font_mono ( ), UI_FONT_SMALL );
+    const float fs = ImGui::GetFontSize ( );
+    float label_w = ImGui::CalcTextSize ( "C-1" ).x;
+    const char *noise_label = C_( "piano roll", "NS" ); /* krátké označení pruhu šumu vlevo dole */
+    const float nw = ImGui::CalcTextSize ( noise_label ).x;
+    if ( nw > label_w ) label_w = nw;
+    const float pad = floorf ( ui_px ( 4.0f ) );
+    const float plot_x0 = p0.x + pad + label_w + pad;
+    const float plot_x1 = p1.x - 1.0f;
+    const float plot_y0 = p0.y + 1.0f;
+    const float plot_y1 = p1.y - 1.0f;
+    float lane_h = floorf ( ui_px ( PSG_SCOPE_NOISE_LANE_H ) );
+    if ( lane_h < ceilf ( fs ) + 2.0f ) lane_h = ceilf ( fs ) + 2.0f;
+    float pitch_y1 = plot_y1 - lane_h;
+    if ( pitch_y1 < plot_y0 + 2.0f ) pitch_y1 = plot_y0 + 2.0f;
+    const int pitch_rows = pitch_max - pitch_min + 1;
+    float row_h = ( pitch_y1 - plot_y0 ) / (float) pitch_rows;
+    if ( row_h < 1.0f ) row_h = 1.0f;
+    /* V244: řádek kanálu v pruhu šumu nejméně 1 px i při malém měřítku */
+    float sub_h = floorf ( ( plot_y1 - pitch_y1 - 1.0f ) / 4.0f );
+    if ( sub_h < 1.0f ) sub_h = 1.0f;
+
+    const ImU32 col_label = ui_col ( UI_COL_TEXT_SECONDARY );
+    const ImU32 col_grid = ui_col ( UI_COL_RAISED );
+    const ImU32 col_oct = ui_col ( UI_COL_BORDER );
+    const float line_w = ui_border_px ( );
+
+    for ( int p = pitch_min; p <= pitch_max; ++p )
+    {
+        const float y = floorf ( plot_y0 + (float) ( pitch_max - p ) * row_h );
+        if ( p % 12 == 0 ) /* C */
         {
-            const st_PSG_SCOPE_EVENTS *ev = &g_psg_events[chip][ch];
-            ImU32 col = PSG_SCOPE_CHANNEL_COLORS[chip][ch];
+            dl->AddLine ( ImVec2 ( plot_x0, y ), ImVec2 ( plot_x1, y ), col_oct, line_w );
+            char label[ 16 ];
+            snprintf ( label, sizeof ( label ), "C%d", p / 12 - 1 );
+            float ly = floorf ( y - fs * 0.5f );
+            if ( ly < p0.y + 1.0f ) ly = p0.y + 1.0f;
+            dl->AddText ( ImVec2 ( p0.x + pad, ly ), col_label, label );
+        }
+        else if ( p % 12 == 5 ) /* F: vedlejší mřížka */
+        {
+            dl->AddLine ( ImVec2 ( plot_x0, y ), ImVec2 ( plot_x1, y ), col_grid, line_w );
+        }
+    }
+    dl->AddLine ( ImVec2 ( plot_x0, pitch_y1 ), ImVec2 ( plot_x1, pitch_y1 ), ui_col ( UI_COL_BORDER_STRONG ), line_w );
+    dl->AddText ( ImVec2 ( p0.x + pad, floorf ( pitch_y1 + ( plot_y1 - pitch_y1 - fs ) * 0.5f ) ), col_label, noise_label );
+    ImGui::PopFont ( );
 
-            /* Uzavřené eventy. */
-            for (unsigned i = 0; i < ev->count; ++i)
+    /* svislá mřížka po 1, 5 nebo 10 s od "teď" zpět */
+    {
+        const double total_s = total_frames / PSG_SCOPE_FRAMES_PER_SECOND;
+        double step_s = 5.0;
+        if ( total_s > 60.0 ) step_s = 10.0;
+        else if ( total_s < 12.0 ) step_s = 1.0;
+        int n_lines = (int) ( total_s / step_s );
+        if ( n_lines > 60 ) n_lines = 60;
+        for ( int i = 1; i <= n_lines; ++i )
+        {
+            const double frac = 1.0 - (double) i * step_s / total_s;
+            if ( frac <= 0.0 || frac >= 1.0 ) continue;
+            const float x = floorf ( plot_x0 + (float) ( frac * ( plot_x1 - plot_x0 ) ) );
+            dl->AddLine ( ImVec2 ( x, plot_y0 ), ImVec2 ( x, plot_y1 ), col_grid, line_w );
+        }
+    }
+
+    /* pruhy not */
+    const ImVec2 mp = ImGui::GetMousePos ( );
+    const st_PSG_SCOPE_NOTE_EVENT *hover_note = NULL;
+    bool hover_active = false;
+    const ImU32 col_outline = ui_col ( UI_COL_TEXT );
+    const ImU32 col_tick = psg_scope_token_alpha ( UI_COL_TEXT, 0.7f );
+    const float plot_w = plot_x1 - plot_x0;
+    dl->PushClipRect ( ImVec2 ( plot_x0, plot_y0 ), ImVec2 ( plot_x1, plot_y1 ), true );
+    for ( unsigned chip = 0; chip < chip_count; ++chip )
+    {
+        for ( unsigned ch = 0; ch < PSG_CHANNELS_COUNT; ++ch )
+        {
+            const st_PSG_SCOPE_EVENTS *ev = &g_psg_events[ chip ][ ch ];
+            const ImU32 col = psg_scope_channel_color ( chip, ch, 0.9f );
+            const unsigned n_total = ev->count + ( ev->note_active ? 1u : 0u );
+            for ( unsigned k = first[ chip ][ ch ]; k < n_total; ++k )
             {
-                const st_PSG_SCOPE_NOTE_EVENT *n = psg_events_at(ev, i);
-                /* Filter mimo time range. */
-                if (n->t_off < t_min) continue;
-                if (n->t_on > t_max)  continue;
-
-                uint64_t t_on_clip  = n->t_on  < t_min ? t_min : n->t_on;
-                uint64_t t_off_clip = n->t_off > t_max ? t_max : n->t_off;
-                float fx0 = plot_x0 + (float)(((double)(t_on_clip  - t_min) / total_frames) *
-                                              (plot_x1 - plot_x0));
-                float fx1 = plot_x0 + (float)(((double)(t_off_clip - t_min) / total_frames) *
-                                              (plot_x1 - plot_x0));
-                if (fx1 < fx0 + 1.0f) fx1 = fx0 + 1.0f;
-
-                float fy0, fy1;
-                if (n->midi_pitch < 0)
+                const bool active = ( k == ev->count );
+                const st_PSG_SCOPE_NOTE_EVENT *n = active ? &ev->active_note : psg_events_at ( ev, k );
+                const uint64_t t_off = active ? t_max : n->t_off;
+                if ( t_off < t_min || n->t_on > t_max ) continue;
+                const uint64_t a = n->t_on < t_min ? t_min : n->t_on;
+                const uint64_t b = t_off > t_max ? t_max : t_off;
+                const float x0 = plot_x0 + (float) ( (double) ( a - t_min ) / total_frames * plot_w );
+                float x1 = plot_x0 + (float) ( (double) ( b - t_min ) / total_frames * plot_w );
+                if ( x1 < x0 + 1.0f ) x1 = x0 + 1.0f;
+                float y0, y1;
+                if ( n->midi_pitch < 0 )
                 {
-                    /* NOISE - noise lane (rozdělíme lane na 4 sub-pruhy
-                     * podle channel index aby bylo vidět overlapy). */
-                    float sub_h = PSG_SCOPE_ROLL_NOISE_LANE_H / 4.0f;
-                    fy0 = pitch_plot_y1 + 2.0f + sub_h * (float)ch;
-                    fy1 = fy0 + sub_h - 1.0f;
+                    y0 = pitch_y1 + 1.0f + sub_h * (float) ch;
+                    y1 = y0 + ( sub_h > 1.0f ? sub_h - 1.0f : 1.0f );
                 }
                 else
                 {
-                    if (n->midi_pitch < pitch_min || n->midi_pitch > pitch_max)
-                        continue; /* mimo auto-fit range */
-                    fy0 = plot_y0 + (float)(pitch_max - n->midi_pitch) * row_h;
-                    fy1 = fy0 + row_h - 0.5f;
+                    if ( n->midi_pitch < pitch_min || n->midi_pitch > pitch_max ) continue;
+                    y0 = plot_y0 + (float) ( pitch_max - n->midi_pitch ) * row_h;
+                    y1 = y0 + ( row_h >= 3.0f ? row_h - 1.0f : row_h );
                 }
-                psg_scope_draw_note_bar(dl, fx0, fy0, fx1, fy1, col, n, false);
-            }
-
-            /* Aktivní (live) nota - prodloužená do `now`. */
-            if (ev->note_active)
-            {
-                const st_PSG_SCOPE_NOTE_EVENT *n = &ev->active_note;
-                if (n->t_on <= t_max)
+                dl->AddRectFilled ( ImVec2 ( x0, y0 ), ImVec2 ( x1, y1 ), col );
+                if ( active ) dl->AddRect ( ImVec2 ( x0, y0 ), ImVec2 ( x1, y1 ), col_outline, 0.0f, 0, 1.0f );
+                /* čárky změn hlasitosti; u hrající noty proti poslední změně (konec ještě není) */
+                if ( n->attn_history_count > 0u && x1 - x0 >= 2.0f )
                 {
-                    uint64_t t_on_clip  = n->t_on < t_min ? t_min : n->t_on;
-                    uint64_t t_off_clip = t_max; /* live = do teď */
-                    float fx0 = plot_x0 + (float)(((double)(t_on_clip - t_min) / total_frames) *
-                                                  (plot_x1 - plot_x0));
-                    float fx1 = plot_x0 + (float)(((double)(t_off_clip - t_min) / total_frames) *
-                                                  (plot_x1 - plot_x0));
-                    if (fx1 < fx0 + 1.0f) fx1 = fx0 + 1.0f;
-
-                    float fy0, fy1;
-                    if (n->midi_pitch < 0)
+                    uint64_t span_off = n->t_off;
+                    if ( span_off <= n->t_on )
                     {
-                        float sub_h = PSG_SCOPE_ROLL_NOISE_LANE_H / 4.0f;
-                        fy0 = pitch_plot_y1 + 2.0f + sub_h * (float)ch;
-                        fy1 = fy0 + sub_h - 1.0f;
+                        const uint8_t last = (uint8_t) ( ( n->attn_history_head + PSG_SCOPE_MAX_ATTN_POINTS - 1u ) % PSG_SCOPE_MAX_ATTN_POINTS );
+                        span_off = n->attn_history[ last ].t_ticks;
+                        if ( span_off <= n->t_on ) span_off = n->t_on + 1u;
                     }
-                    else if (n->midi_pitch >= pitch_min && n->midi_pitch <= pitch_max)
+                    const double span = (double) ( span_off - n->t_on );
+                    for ( unsigned i = 0; i < n->attn_history_count; ++i )
                     {
-                        fy0 = plot_y0 + (float)(pitch_max - n->midi_pitch) * row_h;
-                        fy1 = fy0 + row_h - 0.5f;
+                        const st_PSG_SCOPE_ATTN_POINT *pt = &n->attn_history[ i ];
+                        if ( pt->t_ticks < n->t_on || pt->t_ticks > span_off ) continue;
+                        const float tx = x0 + (float) ( (double) ( pt->t_ticks - n->t_on ) / span ) * ( x1 - x0 );
+                        dl->AddLine ( ImVec2 ( tx, y0 ), ImVec2 ( tx, y1 ), col_tick, 1.0f );
                     }
-                    else
-                    {
-                        continue; /* mimo range */
-                    }
-                    psg_scope_draw_note_bar(dl, fx0, fy0, fx1, fy1, col, n, true);
+                }
+#ifdef MZTEST_HEADLESS
+                if ( !s_test_bar_valid )
+                {
+                    s_test_bar[ 0 ] = x0; s_test_bar[ 1 ] = y0; s_test_bar[ 2 ] = x1; s_test_bar[ 3 ] = y1;
+                    s_test_bar_valid = true;
+                }
+#endif
+                if ( roll_hovered && mp.x >= x0 && mp.x <= x1 && mp.y >= y0 && mp.y <= y1 )
+                {
+                    hover_note = n;
+                    hover_active = active;
                 }
             }
         }
     }
+    dl->PopClipRect ( );
 
-    /* "now" indicator - pravá hrana. */
-    dl->AddLine(ImVec2(plot_x1 - 1.0f, plot_y0),
-                ImVec2(plot_x1 - 1.0f, plot_y1),
-                IM_COL32(220, 220, 100, 200), 1.0f);
+    /* "teď": pravý okraj */
+    dl->AddLine ( ImVec2 ( plot_x1 - 1.0f, plot_y0 ), ImVec2 ( plot_x1 - 1.0f, plot_y1 ), ui_col ( UI_COL_AMBER ), line_w );
 
-    /* Voláme `has_tone` jen pro vizuálně nezavádějící hint pokud nic
-     * netuneme (= NOISE-only sessions). Žádná akce, jen UI consistency. */
-    (void)has_tone;
+    if ( hover_note )
+    {
+        const st_PSG_SCOPE_NOTE_EVENT *n = hover_note;
+        char lines[ 6 ][ 128 ];
+        int nl = 0;
+        snprintf ( lines[ nl++ ], sizeof ( lines[ 0 ] ), _( "Channel %u, chip %u" ), (unsigned) n->channel, (unsigned) n->chip );
+        if ( n->midi_pitch < 0 )
+        {
+            snprintf ( lines[ nl++ ], sizeof ( lines[ 0 ] ), "%s", _( "Pitch: Noise" ) );
+        }
+        else
+        {
+            char name[ 8 ];
+            psg_scope_midi_pitch_to_name ( n->midi_pitch, name, sizeof ( name ) );
+            snprintf ( lines[ nl++ ], sizeof ( lines[ 0 ] ), _( "Pitch: %s (MIDI %d), %+d cents" ), name, n->midi_pitch, n->cents_detune );
+        }
+        const uint64_t t_off = hover_active ? now : n->t_off;
+        const double dur_s = (double) ( t_off > n->t_on ? t_off - n->t_on : 0u ) / PSG_SCOPE_FRAMES_PER_SECOND;
+        snprintf ( lines[ nl++ ], sizeof ( lines[ 0 ] ), _( "Duration: %.3f s" ), dur_s );
+        snprintf ( lines[ nl++ ], sizeof ( lines[ 0 ] ), _( "Velocity: %u" ), (unsigned) n->velocity );
+        if ( n->attn_history_count > 0u )
+        {
+            unsigned a_min = 15u, a_max = 0u;
+            for ( unsigned i = 0; i < n->attn_history_count; ++i )
+            {
+                if ( n->attn_history[ i ].attn < a_min ) a_min = n->attn_history[ i ].attn;
+                if ( n->attn_history[ i ].attn > a_max ) a_max = n->attn_history[ i ].attn;
+            }
+            snprintf ( lines[ nl++ ], sizeof ( lines[ 0 ] ), _( "Volume changes: %u (attenuation %u to %u)" ),
+                       (unsigned) n->attn_history_count, a_min, a_max );
+            if ( n->attn_history_overflowed )
+                snprintf ( lines[ nl - 1 ] + strlen ( lines[ nl - 1 ] ), sizeof ( lines[ 0 ] ) - strlen ( lines[ nl - 1 ] ), " (%s)",
+                           _( "overflowed" ) );
+        }
+        if ( hover_active ) snprintf ( lines[ nl++ ], sizeof ( lines[ 0 ] ), "(%s)", _( "active" ) );
+        char text[ 6 * 130 ];
+        text[ 0 ] = 0;
+        for ( int i = 0; i < nl; ++i )
+        {
+            if ( i ) g_strlcat ( text, "\n", sizeof ( text ) );
+            g_strlcat ( text, lines[ i ], sizeof ( text ) );
+        }
+        ui_tooltip_show (text );
+#ifdef MZTEST_HEADLESS
+        s_test_tooltip_shown = true;
+#endif
+    }
 }
 
 /* ===================================================================== */
@@ -2122,32 +1877,78 @@ static void psg_audio_scope_render_piano_roll(void)
 /* ===================================================================== */
 
 /**
+ * @brief Krok zápisu souboru exportu, ve kterém export selhal.
+ */
+typedef enum en_PSG_EXPORT_STAGE
+{
+    PSG_EXPORT_STAGE_NONE  = 0, /**< Bez chyby. */
+    PSG_EXPORT_STAGE_OPEN  = 1, /**< Soubor nejde otevřít (vytvořit) pro zápis. */
+    PSG_EXPORT_STAGE_WRITE = 2, /**< Zápis dat selhal (soubor může zůstat neúplný). */
+    PSG_EXPORT_STAGE_CLOSE = 3, /**< Zavření souboru selhalo (data nemusí být celá na disku). */
+} en_PSG_EXPORT_STAGE;
+
+#ifdef MZTEST_HEADLESS
+/** @brief Jen testy: krok, ve kterém export napodobí chybu (en_PSG_EXPORT_STAGE; NONE = žádná). */
+static int s_psg_export_test_fail = PSG_EXPORT_STAGE_NONE;
+/** @brief Jen testy: má export v kroku @p stage napodobit chybu? */
+#define PSG_EXPORT_TEST_FAIL( stage ) ( s_psg_export_test_fail == ( stage ) )
+#else
+/** @brief Mimo testy export chybu nikdy nenapodobuje. */
+#define PSG_EXPORT_TEST_FAIL( stage ) ( false )
+#endif
+
+/**
+ * @brief Výsledek chyby zápisu souboru exportu: krok a systémová chyba.
+ */
+typedef struct st_PSG_EXPORT_ERROR
+{
+    en_PSG_EXPORT_STAGE stage; /**< Krok, ve kterém export selhal (NONE = bez chyby). */
+    int err_no;                /**< errno v okamžiku chyby (0 = neznámé). */
+} st_PSG_EXPORT_ERROR;
+
+/**
+ * @brief Zaznamená chybu exportu v daném kroku i s aktuálním errno.
+ * @param err   Výstup (nesmí být NULL).
+ * @param stage Krok, ve kterém zápis selhal.
+ * @post err->stage == stage; err->err_no = errno (napodobená chyba testu errno nemá: EIO).
+ */
+static void psg_export_error_set ( st_PSG_EXPORT_ERROR *err, en_PSG_EXPORT_STAGE stage )
+{
+    err->stage = stage;
+    err->err_no = errno;
+    if ( PSG_EXPORT_TEST_FAIL ( stage ) ) err->err_no = EIO;
+}
+
+/**
  * @brief Persistentní stav exportního subsystému (F5).
  *
- * UI thread only - dialog open flagy, chybové popupy, konfigurace tempa
- * pro MIDI export. Tempo persistuje mezi otevřeními dialogu (= uživatel
- * nemusí přenastavovat při každém exportu).
+ * UI thread only - dialog open flagy, výsledek posledního exportu,
+ * konfigurace tempa pro MIDI export. Tempo persistuje mezi otevřeními
+ * dialogu (= uživatel nemusí přenastavovat při každém exportu).
  *
  * @invariant `tempo_bpm` v rozsahu 40..300 (UI input clamp).
- * @invariant `err_msg` zero-terminated.
+ * @invariant `err_text` a `status` jsou ukončené nulou.
  */
 struct st_PSG_SCOPE_EXPORT_STATE
 {
     bool  csv_dialog_open;       /**< IGFD CSV save dialog je otevřený. */
     bool  midi_dialog_open;      /**< IGFD MIDI save dialog je otevřený. */
     int   tempo_bpm;             /**< MIDI tempo (BPM), 40..300, default 120. */
-    bool  error_popup_queue;     /**< true = otevřít error popup v aktuálním framu. */
-    char  err_msg[ 512 ];        /**< Lidsky čitelný popis poslední chyby exportu. */
+    bool  error_open;            /**< Modál Export error je otevřený (ui_message_modal()). */
+    char  err_text[ 768 ];       /**< Přeložený text modálu: příčina, prázdný řádek, soubor a systémová chyba. */
+    char  status[ 300 ];         /**< Přeložená hláška úspěchu posledního exportu do stavového řádku ("" = žádná). */
+    double status_until;         /**< Čas ImGui (s), do kdy stavový řádek hlášku úspěchu ukazuje (5 s od exportu). */
+    bool  confirm_clear;         /**< Dotaz před smazáním záznamu (Clear...) je otevřený (ui_confirm_modal()). */
 };
 
 /**
  * @brief Globální instance export state.
  *
- * Default: dialogy zavřené, tempo 120 BPM, žádná chyba.
+ * Default: dialogy zavřené, tempo 120 BPM, žádná chyba ani hláška.
  * UI thread only.
  */
 static st_PSG_SCOPE_EXPORT_STATE g_psg_export = {
-    false, false, 120, false, { 0 }
+    false, false, 120, false, { 0 }, { 0 }, 0.0, false
 };
 
 /**
@@ -2300,30 +2101,25 @@ static void psg_scope_collect_notes ( std::vector< st_PSG_SCOPE_EXPORT_NOTE > &o
  *
  * @param path        Cesta k cílovému souboru.
  * @param notes       Sebrané noty (sorted by t_on).
- * @param err_msg     Out buffer pro chybový popis (pri false).
- * @param err_msg_sz  Velikost @p err_msg.
+ * @param err         Výstup: krok, ve kterém export selhal, a errno (při false; nesmí být NULL).
  * @return true při úspěchu, false při I/O chybě.
  */
 static bool psg_scope_export_csv ( const char *path,
                                    const std::vector< st_PSG_SCOPE_EXPORT_NOTE > &notes,
-                                   char *err_msg, size_t err_msg_sz )
+                                   st_PSG_EXPORT_ERROR *err )
 {
-    if ( err_msg && err_msg_sz ) err_msg[ 0 ] = 0;
+    err->stage = PSG_EXPORT_STAGE_NONE;
+    err->err_no = 0;
 
-    FILE *f = g_fopen ( path, "wb" );
+    FILE *f = PSG_EXPORT_TEST_FAIL ( PSG_EXPORT_STAGE_OPEN ) ? NULL : g_fopen ( path, "wb" );
     if ( !f )
     {
-        if ( err_msg && err_msg_sz )
-        {
-            snprintf ( err_msg, err_msg_sz,
-                       "Cannot open '%s' for writing (errno=%d).",
-                       path, errno );
-        }
+        psg_export_error_set ( err, PSG_EXPORT_STAGE_OPEN );
         return false;
     }
 
     if ( fputs ( "time_s,channel,chip,pitch_midi,note_name,duration_s,velocity,cents,attn_changes\n",
-                 f ) < 0 ) goto write_err;
+                 f ) < 0 || PSG_EXPORT_TEST_FAIL ( PSG_EXPORT_STAGE_WRITE ) ) goto write_err;
 
     for ( const st_PSG_SCOPE_EXPORT_NOTE &n : notes )
     {
@@ -2362,24 +2158,16 @@ static bool psg_scope_export_csv ( const char *path,
         }
     }
 
-    if ( fclose ( f ) != 0 )
+    if ( fclose ( f ) != 0 || PSG_EXPORT_TEST_FAIL ( PSG_EXPORT_STAGE_CLOSE ) )
     {
         f = NULL;
-        if ( err_msg && err_msg_sz )
-        {
-            snprintf ( err_msg, err_msg_sz,
-                       "Failed to close '%s' (errno=%d).", path, errno );
-        }
+        psg_export_error_set ( err, PSG_EXPORT_STAGE_CLOSE );
         return false;
     }
     return true;
 
 write_err:
-    if ( err_msg && err_msg_sz )
-    {
-        snprintf ( err_msg, err_msg_sz,
-                   "Write error on '%s' (errno=%d).", path, errno );
-    }
+    psg_export_error_set ( err, PSG_EXPORT_STAGE_WRITE );
     if ( f ) fclose ( f );
     return false;
 }
@@ -2561,28 +2349,23 @@ struct st_PSG_MIDI_EVT
  * @param path        Cesta k cílovému souboru.
  * @param notes       Sebrané noty.
  * @param tempo_bpm   Tempo v BPM (UI input, 40..300).
- * @param err_msg     Out buffer pro chybu.
- * @param err_msg_sz  Velikost @p err_msg.
+ * @param err         Výstup: krok, ve kterém export selhal, a errno (při false; nesmí být NULL).
  * @return true při úspěchu, false při I/O / encoding chybě.
  */
 static bool psg_scope_export_midi ( const char *path,
                                     const std::vector< st_PSG_SCOPE_EXPORT_NOTE > &notes,
                                     int tempo_bpm,
-                                    char *err_msg, size_t err_msg_sz )
+                                    st_PSG_EXPORT_ERROR *err )
 {
-    if ( err_msg && err_msg_sz ) err_msg[ 0 ] = 0;
+    err->stage = PSG_EXPORT_STAGE_NONE;
+    err->err_no = 0;
     if ( tempo_bpm < 40 )  tempo_bpm = 40;
     if ( tempo_bpm > 300 ) tempo_bpm = 300;
 
-    FILE *f = g_fopen ( path, "wb" );
+    FILE *f = PSG_EXPORT_TEST_FAIL ( PSG_EXPORT_STAGE_OPEN ) ? NULL : g_fopen ( path, "wb" );
     if ( !f )
     {
-        if ( err_msg && err_msg_sz )
-        {
-            snprintf ( err_msg, err_msg_sz,
-                       "Cannot open '%s' for writing (errno=%d).",
-                       path, errno );
-        }
+        psg_export_error_set ( err, PSG_EXPORT_STAGE_OPEN );
         return false;
     }
 
@@ -2622,7 +2405,7 @@ static bool psg_scope_export_midi ( const char *path,
         (uint8_t) ( ( PSG_MIDI_PPQN >> 8 ) & 0xFFu ),
         (uint8_t) (   PSG_MIDI_PPQN        & 0xFFu )
     };
-    if ( fwrite ( mthd, 1, sizeof ( mthd ), f ) != sizeof ( mthd ) ) goto write_err;
+    if ( fwrite ( mthd, 1, sizeof ( mthd ), f ) != sizeof ( mthd ) || PSG_EXPORT_TEST_FAIL ( PSG_EXPORT_STAGE_WRITE ) ) goto write_err;
 
     /* --- Track 0: conductor --- */
     {
@@ -2859,24 +2642,16 @@ static bool psg_scope_export_midi ( const char *path,
         }
     }
 
-    if ( fclose ( f ) != 0 )
+    if ( fclose ( f ) != 0 || PSG_EXPORT_TEST_FAIL ( PSG_EXPORT_STAGE_CLOSE ) )
     {
         f = NULL;
-        if ( err_msg && err_msg_sz )
-        {
-            snprintf ( err_msg, err_msg_sz,
-                       "Failed to close '%s' (errno=%d).", path, errno );
-        }
+        psg_export_error_set ( err, PSG_EXPORT_STAGE_CLOSE );
         return false;
     }
     return true;
 
 write_err:
-    if ( err_msg && err_msg_sz )
-    {
-        snprintf ( err_msg, err_msg_sz,
-                   "Write error on '%s' (errno=%d).", path, errno );
-    }
+    psg_export_error_set ( err, PSG_EXPORT_STAGE_WRITE );
     if ( f ) fclose ( f );
     return false;
 }
@@ -2974,424 +2749,798 @@ static void psg_scope_open_midi_dialog ( void )
 }
 
 /**
- * @brief Render handlery IGFD dialogů (CSV + MIDI).
+ * @brief Vykoná export do souboru a připraví výsledek pro uživatele.
  *
- * Voláno z `imgui_psg_audio_scope_window` každý frame. Při potvrzení
- * dialogu sestaví seznam not přes `psg_scope_collect_notes` a zavolá
- * příslušnou export funkci. Chyba zařadí error popup do queue.
+ * Sebere noty (psg_scope_collect_notes()), zapíše soubor CSV nebo MIDI
+ * a podle výsledku nastaví hlášku úspěchu ve stavovém řádku
+ * (`g_psg_export.status`: jméno souboru a počet not), nebo otevře modál
+ * Export error s příčinou podle kroku, který selhal (otevření, zápis,
+ * zavření), se souborem a systémovou chybou (g_strerror()).
  *
- * Side effects: může resetovat `csv_dialog_open` / `midi_dialog_open`.
+ * @param midi true = MIDI, false = CSV.
+ * @param path Cílový soubor (UTF-8, z dialogu).
+ * @post Buď `status` neprázdný a `error_open` false, nebo `status` prázdný,
+ *       `error_open` true a `err_text` popisuje chybu.
+ * @pre UI vlákno.
  */
-static void psg_scope_render_export_dialogs ( void )
+static void psg_scope_export_run ( bool midi, const char *path )
 {
-    if ( g_psg_export.csv_dialog_open )
+    std::vector< st_PSG_SCOPE_EXPORT_NOTE > notes;
+    psg_scope_collect_notes ( notes );
+    st_PSG_EXPORT_ERROR err = { PSG_EXPORT_STAGE_NONE, 0 };
+    bool ok = midi ? psg_scope_export_midi ( path, notes, g_psg_export.tempo_bpm, &err )
+                   : psg_scope_export_csv ( path, notes, &err );
+    g_psg_export.status[ 0 ] = 0;
+    if ( ok )
     {
-        ImGui::SetNextWindowSize ( ImVec2 ( 800.0f, 500.0f ),
-                                   ImGuiCond_FirstUseEver );
-        if ( ImGuiFileDialog::Instance ( )->Display ( "PSGScopeExportCSV" ) )
-        {
-            if ( ImGuiFileDialog::Instance ( )->IsOk ( ) )
-            {
-                std::string file_path =
-                    ImGuiFileDialog::Instance ( )->GetFilePathName ( );
-                std::vector< st_PSG_SCOPE_EXPORT_NOTE > notes;
-                psg_scope_collect_notes ( notes );
-
-                char err_buf[ 256 ];
-                err_buf[ 0 ] = 0;
-                bool ok = psg_scope_export_csv ( file_path.c_str ( ), notes,
-                                                 err_buf, sizeof ( err_buf ) );
-                if ( !ok )
-                {
-                    g_strlcpy ( g_psg_export.err_msg, err_buf,
-                                sizeof ( g_psg_export.err_msg ) );
-                    g_psg_export.error_popup_queue = true;
-                }
-            }
-            ImGuiFileDialog::Instance ( )->Close ( );
-            g_psg_export.csv_dialog_open = false;
-        }
+        gchar *base = g_path_get_basename ( path );
+        snprintf ( g_psg_export.status, sizeof ( g_psg_export.status ),
+                   _( "Exported to %s, notes: %u" ), base, (unsigned) notes.size ( ) );
+        g_psg_export.status_until = ImGui::GetTime ( ) + 5.0;
+        g_free ( base );
+        return;
     }
+    const char *cause = ( err.stage == PSG_EXPORT_STAGE_WRITE )
+                        ? _( "Writing to the file failed; the file may be incomplete." )
+                        : ( err.stage == PSG_EXPORT_STAGE_CLOSE )
+                          ? _( "Closing the file failed; the data may not be complete on the disk." )
+                          : _( "Cannot open the file for writing." );
+    char file_line[ 400 ];
+    snprintf ( file_line, sizeof ( file_line ), _( "File: %s" ), path );
+    char sys_line[ 200 ];
+    snprintf ( sys_line, sizeof ( sys_line ), _( "System error: %s" ),
+               err.err_no ? g_strerror ( err.err_no ) : "-" );
+    snprintf ( g_psg_export.err_text, sizeof ( g_psg_export.err_text ),
+               "%s\n\n%s\n%s", cause, file_line, sys_line );
+    g_psg_export.error_open = true;
+}
 
-    if ( g_psg_export.midi_dialog_open )
+/* ===================================================================== */
+/* Volby v INI ([PSG_SCOPE_UI])                                           */
+/* ===================================================================== */
+
+/** @brief Tempo MIDI exportu pro INI (tempo_bpm, 40..300); drží ho okno při změně. */
+static unsigned s_cfg_tempo = 120u;
+/** @brief Rozsah piano rollu pro INI (range, PSG_SCOPE_RANGE_*); drží ho okno při změně. */
+static unsigned s_cfg_range = PSG_SCOPE_RANGE_10S;
+/** @brief INI sekce už je zaregistrovaná (imgui_psg_audio_scope_window_cfg_init()). */
+static bool s_cfg_registered = false;
+
+/**
+ * @brief Převezme hodnoty voleb z INI do stavu okna (tempo a rozsah s oříznutím do rozsahu).
+ * @post g_psg_export.tempo_bpm 40..300, s_range_idx 0..PSG_SCOPE_RANGE_COUNT-1.
+ */
+static void psg_scope_cfg_apply ( void )
+{
+    int t = (int) s_cfg_tempo;
+    if ( t < 40 ) t = 40;
+    if ( t > 300 ) t = 300;
+    g_psg_export.tempo_bpm = t;
+    s_range_idx = ( s_cfg_range < (unsigned) PSG_SCOPE_RANGE_COUNT ) ? (int) s_cfg_range : PSG_SCOPE_RANGE_10S;
+}
+
+extern "C" void psg_audio_scope_register_persistence ( void *cmod_void )
+{
+    if ( !cmod_void ) return;
+    st_CFGMODULE *cmod = (st_CFGMODULE *) cmod_void;
+    CFGELM *elm = cfgmodule_register_new_element ( cmod, (char *) "tempo_bpm", CFGENTYPE_UNSIGNED, 120, 40, 300 );
+    cfgelement_set_handlers ( elm, (void *) &s_cfg_tempo, (void *) &s_cfg_tempo );
+    elm = cfgmodule_register_new_element ( cmod, (char *) "range", CFGENTYPE_UNSIGNED, (unsigned) PSG_SCOPE_RANGE_10S, 0,
+                                           (unsigned) PSG_SCOPE_RANGE_COUNT - 1u );
+    cfgelement_set_handlers ( elm, (void *) &s_cfg_range, (void *) &s_cfg_range );
+    psg_scope_cfg_apply ( );
+}
+
+extern "C" void psg_audio_scope_request_confirm_clear ( bool open )
+{
+    g_psg_export.confirm_clear = open;
+}
+
+extern "C" void psg_audio_scope_cfg_reload ( void )
+{
+    psg_scope_cfg_apply ( );
+}
+
+extern "C" void imgui_psg_audio_scope_window_cfg_init ( void )
+{
+    if ( s_cfg_registered ) return;
+    s_cfg_registered = true;
+    CFGMOD *cmod = cfgroot_register_new_module ( g_cfgmain, (char *) "PSG_SCOPE_UI" );
+    if ( !cmod ) return; /* duplicitní modul: okno pojede bez persistence */
+    psg_audio_scope_register_persistence ( cmod );
+    cfgmodule_parse ( cmod );
+    cfgmodule_propagate ( cmod );
+    psg_scope_cfg_apply ( );
+}
+
+/* ===================================================================== */
+/* Logy: soubor, velikost, složka                                         */
+/* ===================================================================== */
+
+/** @brief Index logu v oddílu LOGS. */
+enum
+{
+    PSG_SCOPE_LOG_SAMPLES = 0, /**< Log samples (vzorky po snímcích okna) */
+    PSG_SCOPE_LOG_EVENTS,      /**< Log events (přechody detekce not) */
+    PSG_SCOPE_LOG_WRITES,      /**< Log writes (každý zápis do PSG, píše jádro) */
+    PSG_SCOPE_LOG_COUNT        /**< počet logů */
+};
+
+/**
+ * @brief Mezipaměť toho, co oddíl LOGS ukazuje o souborech (zjišťuje se nejvýš jednou za PSG_SCOPE_LOG_STAT_S).
+ *
+ * @invariant Řetězce ukončené nulou.
+ */
+typedef struct st_PSG_SCOPE_LOG_VIEW
+{
+    double next_check;                                  /**< Čas ImGui (s) příštího zjištění. */
+    char   folder[ 512 ];                               /**< Pracovní adresář (složka logů), "" = nezjištěn. */
+    char   size[ PSG_SCOPE_LOG_COUNT ][ 48 ];           /**< Velikost souboru logu ("" = soubor neexistuje). */
+} st_PSG_SCOPE_LOG_VIEW;
+
+/** @brief Mezipaměť oddílu LOGS. */
+static st_PSG_SCOPE_LOG_VIEW s_log_view;
+
+#ifdef MZTEST_HEADLESS
+/** @brief Jen testy: URI poslední žádosti "otevřít složku" (okno systému se v testu neotevírá). */
+static char s_test_open_uri[ 600 ] = "";
+#endif
+
+/**
+ * @brief Cesta souboru logu (jak ji okno ukazuje; relativní k pracovnímu adresáři).
+ * @param i PSG_SCOPE_LOG_*.
+ * @return Cesta ukončená nulou ("" = log ještě nebyl zapnutý).
+ */
+static const char *psg_scope_log_path ( int i )
+{
+    if ( i == PSG_SCOPE_LOG_SAMPLES ) return g_psg_log.samples_path;
+    if ( i == PSG_SCOPE_LOG_EVENTS ) return g_psg_log.events_path;
+    return g_psg_log.writes_path;
+}
+
+/**
+ * @brief Počet řádků zapsaných do logu od jeho zapnutí.
+ * @param i PSG_SCOPE_LOG_*.
+ * @return Počet řádků (0 u vypnutého logu).
+ */
+static unsigned psg_scope_log_rows ( int i )
+{
+    if ( i == PSG_SCOPE_LOG_SAMPLES ) return g_psg_log.samples_row_count;
+    if ( i == PSG_SCOPE_LOG_EVENTS ) return g_psg_log.events_row_count;
+    return psg_write_log_is_enabled ( ) ? psg_write_log_row_count ( ) : 0u;
+}
+
+/**
+ * @brief Stav logu pro kontrolku: zapisuje, čeká na první zápis, vypnutý.
+ * @param i PSG_SCOPE_LOG_*.
+ * @return UI_STATUS_REC = soubor je otevřený a log zapisuje; UI_STATUS_WARN = zaškrtnutý, soubor se
+ *         vytvoří při prvním vzorku (emulace stojí); UI_STATUS_IDLE = vypnutý.
+ */
+static en_UI_STATUS psg_scope_log_state ( int i )
+{
+    if ( i == PSG_SCOPE_LOG_SAMPLES )
+        return g_psg_log.samples_fp ? UI_STATUS_REC : ( g_psg_log.samples_enabled ? UI_STATUS_WARN : UI_STATUS_IDLE );
+    if ( i == PSG_SCOPE_LOG_EVENTS )
+        return g_psg_log.events_fp ? UI_STATUS_REC : ( g_psg_log.events_enabled ? UI_STATUS_WARN : UI_STATUS_IDLE );
+    return psg_write_log_is_enabled ( ) ? UI_STATUS_REC : UI_STATUS_IDLE;
+}
+
+/**
+ * @brief Obnoví mezipaměť oddílu LOGS (velikosti souborů a pracovní adresář), nejvýš jednou za PSG_SCOPE_LOG_STAT_S.
+ * @pre UI vlákno, uvnitř snímku ImGui.
+ */
+static void psg_scope_log_view_update ( void )
+{
+    const double now = ImGui::GetTime ( );
+    if ( now < s_log_view.next_check ) return;
+    s_log_view.next_check = now + PSG_SCOPE_LOG_STAT_S;
+    gchar *cwd = g_get_current_dir ( );
+    g_strlcpy ( s_log_view.folder, cwd ? cwd : "", sizeof ( s_log_view.folder ) );
+    g_free ( cwd );
+    for ( int i = 0; i < PSG_SCOPE_LOG_COUNT; ++i )
     {
-        ImGui::SetNextWindowSize ( ImVec2 ( 800.0f, 500.0f ),
-                                   ImGuiCond_FirstUseEver );
-        if ( ImGuiFileDialog::Instance ( )->Display ( "PSGScopeExportMIDI" ) )
+        s_log_view.size[ i ][ 0 ] = 0;
+        const char *path = psg_scope_log_path ( i );
+        GStatBuf sb;
+        if ( path[ 0 ] && g_stat ( path, &sb ) == 0 )
         {
-            if ( ImGuiFileDialog::Instance ( )->IsOk ( ) )
-            {
-                std::string file_path =
-                    ImGuiFileDialog::Instance ( )->GetFilePathName ( );
-                std::vector< st_PSG_SCOPE_EXPORT_NOTE > notes;
-                psg_scope_collect_notes ( notes );
-
-                char err_buf[ 256 ];
-                err_buf[ 0 ] = 0;
-                bool ok = psg_scope_export_midi ( file_path.c_str ( ), notes,
-                                                  g_psg_export.tempo_bpm,
-                                                  err_buf, sizeof ( err_buf ) );
-                if ( !ok )
-                {
-                    g_strlcpy ( g_psg_export.err_msg, err_buf,
-                                sizeof ( g_psg_export.err_msg ) );
-                    g_psg_export.error_popup_queue = true;
-                }
-            }
-            ImGuiFileDialog::Instance ( )->Close ( );
-            g_psg_export.midi_dialog_open = false;
+            gchar *sz = g_format_size ( (guint64) sb.st_size );
+            g_strlcpy ( s_log_view.size[ i ], sz, sizeof ( s_log_view.size[ i ] ) );
+            g_free ( sz );
         }
-    }
-
-    /* Error popup (otevírá se v aktuálním framu pokud queued). */
-    if ( g_psg_export.error_popup_queue )
-    {
-        ImGui::OpenPopup ( "###PSGScopeExportError" );
-        g_psg_export.error_popup_queue = false;
-    }
-    if ( ImGui::BeginPopupModal ( _L ( "Export error###PSGScopeExportError" ),
-                                  NULL, ImGuiWindowFlags_AlwaysAutoResize ) )
-    {
-        ImGui::TextUnformatted ( _( "Failed to open file for writing" ) );
-        ImGui::Separator ( );
-        ImGui::TextUnformatted ( g_psg_export.err_msg );
-        ImGui::Separator ( );
-        if ( ImGui::Button ( _L ( "OK###PSGScopeExportErrorOK" ),
-                              ImVec2 ( 120.0f, 0.0f ) ) )
-        {
-            ImGui::CloseCurrentPopup ( );
-        }
-        ImGui::EndPopup ( );
     }
 }
 
 /**
- * @brief Vykreslí horní akční toolbar (Export MIDI / CSV / Tempo BPM / Clear).
+ * @brief Otevře složku logů (pracovní adresář) ve správci souborů systému (SDL_OpenURL() s URI file://).
  *
- * Informační widgety (počty, log toggle, status text) jsou v dolní status
- * line - viz psg_scope_render_statusline().
+ * Stejný postup jako otevření výstupní složky snímků obrazovky a záznamu
+ * videa. Nepovede-li se, ukáže modál chyby logů s cestou.
  *
- * Disabled stavy: pokud nejsou žádné události (active ani closed) v ringách,
- * Export tlačítka jsou neaktivní + tooltip vysvětlí důvod.
+ * @pre UI vlákno.
  */
-static void psg_scope_render_export_toolbar ( void )
+static void psg_scope_open_log_folder ( void )
 {
-    /* Total notes including active (= aspoň 1 zvuk aktivní hraje). */
-    unsigned total = psg_audio_scope_total_notes ( );
-    bool any_active = false;
-    for ( unsigned chip = 0; chip < PSG_MAX_COUNT && !any_active; ++chip )
-        for ( unsigned ch = 0; ch < PSG_CHANNELS_COUNT && !any_active; ++ch )
-            if ( g_psg_events[ chip ][ ch ].note_active )
-                any_active = true;
-    bool has_any = ( total > 0u ) || any_active;
-
-    ImGui::BeginDisabled ( !has_any );
-    if ( ImGui::Button ( _L ( "Export MIDI...###PSGScopeExportMidiBtn" ) ) )
+    gchar *cwd = g_get_current_dir ( );
+    char *abs = g_canonicalize_filename ( cwd ? cwd : ".", NULL );
+    char *uri = g_filename_to_uri ( abs, NULL, NULL );
+#ifdef MZTEST_HEADLESS
+    g_strlcpy ( s_test_open_uri, uri ? uri : "", sizeof ( s_test_open_uri ) );
+    const bool ok = ( uri != NULL );
+#else
+    const bool ok = ( uri != NULL ) && SDL_OpenURL ( uri );
+#endif
+    if ( !ok )
     {
+        snprintf ( g_psg_log.error_text, sizeof ( g_psg_log.error_text ), _( "Cannot open folder: %s" ), abs );
+        g_psg_log.error_open = true;
+    }
+    g_free ( uri );
+    g_free ( abs );
+    g_free ( cwd );
+}
+
+/**
+ * @brief Zapne nebo vypne log podle zaškrtávátka (ze stavového řádku přesunuto do oddílu LOGS).
+ *
+ * Log samples a Log events otevírají soubor líně při prvním zápisu (tick,
+ * i se zavřeným oknem); vypnutí soubor zavře, cesta zůstává vidět. Log
+ * writes otevírá jádro hned (psg_write_log_enable()) se jménem
+ * psg_writes_YYYYMMDD_HHMMSS.tsv; selhání ukáže modál chyby logů.
+ *
+ * @param i  PSG_SCOPE_LOG_*.
+ * @param on Nový stav zaškrtávátka.
+ * @pre UI vlákno.
+ */
+static void psg_scope_log_set ( int i, bool on )
+{
+    if ( i == PSG_SCOPE_LOG_SAMPLES )
+    {
+        g_psg_log.samples_enabled = on;
+        if ( !on ) psg_log_close ( &g_psg_log.samples_fp, &g_psg_log.samples_row_count );
+    }
+    else if ( i == PSG_SCOPE_LOG_EVENTS )
+    {
+        g_psg_log.events_enabled = on;
+        if ( !on ) psg_log_close ( &g_psg_log.events_fp, &g_psg_log.events_row_count );
+    }
+    else if ( on && !psg_write_log_is_enabled ( ) )
+    {
+        char path[ 512 ];
+        time_t now = time ( NULL );
+        struct tm tm_buf;
+#ifdef _WIN32
+        localtime_s ( &tm_buf, &now );
+#else
+        localtime_r ( &now, &tm_buf );
+#endif
+        char ts[ 32 ];
+        if ( strftime ( ts, sizeof ( ts ), "%Y%m%d_%H%M%S", &tm_buf ) == 0 )
+            snprintf ( path, sizeof ( path ), "psg_writes.tsv" );
+        else
+            snprintf ( path, sizeof ( path ), "psg_writes_%s.tsv", ts );
+        g_strlcpy ( g_psg_log.writes_path, path, sizeof ( g_psg_log.writes_path ) );
+        if ( !psg_write_log_enable ( path ) ) psg_log_report_open_error ( path, errno );
+    }
+    else if ( !on && psg_write_log_is_enabled ( ) )
+    {
+        psg_write_log_disable ( );
+    }
+    s_log_view.next_check = 0.0; /* velikost a soubor hned znovu */
+}
+
+/**
+ * @brief Výška oddílu LOGS v px (mezera nad ním, nadpis, tři řádky logů a řádek složky).
+ * @return Výška v px.
+ * @pre Uvnitř snímku ImGui; musí odpovídat psg_scope_render_logs().
+ */
+static float psg_scope_logs_height ( void )
+{
+    ImGui::PushFont ( NULL, UI_FONT_SMALL );
+    const float cap_h = ceilf ( ImGui::GetFontSize ( ) ) + floorf ( ui_px ( 6.0f ) ); /* ui_chip_section() */
+    ImGui::PopFont ( );
+    return floorf ( ui_px ( UI_ROW_GAP ) ) + cap_h + 4.0f * ui_px ( UI_CONTROL_H );
+}
+
+/**
+ * @brief Oddíl LOGS: zaškrtávátko, kontrolka, soubor, velikost a řádky každého logu; složka s tlačítkem "otevřít".
+ *
+ * Logy píší podle zaškrtávátka i se zavřeným oknem (rozhodnutí D12 bod 9);
+ * oddíl jen ukazuje stav. Kontrolka: červená REC = zapisuje, jantarová =
+ * čeká na běh emulace (soubor ještě nevznikl), dutý kroužek "off" =
+ * vypnutý. Jméno souboru vypnutého logu (poslední soubor) je zašedlé.
+ *
+ * @pre Uvnitř okna, svislá mezera prvků (ItemSpacing.y) 0; výška psg_scope_logs_height().
+ */
+static void psg_scope_render_logs ( void )
+{
+    psg_scope_log_view_update ( );
+    ImGui::Dummy ( ImVec2 ( 0.0f, floorf ( ui_px ( UI_ROW_GAP ) ) ) );
+    ui_chip_section ( _( "Logs" ) );
+
+    static const char *const labels[ PSG_SCOPE_LOG_COUNT ] = { N_( "Log samples" ), N_( "Log events" ), N_( "Log writes" ) };
+    static const char *const ids[ PSG_SCOPE_LOG_COUNT ] = { "###PSGScopeLogSamples", "###PSGScopeLogEvents", "###PSGScopeLogWrites" };
+    static const char *const marks[ PSG_SCOPE_LOG_COUNT ] = { "psg.log_samples", "psg.log_events", "psg.log_writes" };
+    static const char *const tips[ PSG_SCOPE_LOG_COUNT ] = {
+        N_( "Write per-frame sample log to TSV file" ),
+        N_( "Write state machine event log to TSV file" ),
+        N_( "Log every PSG register write to file (1:1 reconstruction)" ),
+    };
+
+    const float row_h = ui_px ( UI_CONTROL_H );
+    const float gap = floorf ( ui_px ( PSG_SCOPE_LOG_COL_GAP ) );
+    const float x0 = ImGui::GetCursorScreenPos ( ).x;
+    const float right = x0 + ImGui::GetContentRegionAvail ( ).x;
+
+    /* sloupce: zaškrtávátka podle nejdelšího přeloženého popisku, pak stav, soubor a vpravo velikost */
+    float col_state = 0.0f;
+    for ( int i = 0; i < PSG_SCOPE_LOG_COUNT; ++i )
+    {
+        const float w = ImGui::CalcTextSize ( _( labels[ i ] ) ).x;
+        if ( w > col_state ) col_state = w;
+    }
+    col_state = x0 + ui_px ( UI_CONTROL_H ) + col_state + gap; /* čtverec zaškrtávátka + mezera + popisek */
+    ImGui::PushFont ( NULL, UI_FONT_SMALL );
+    float state_w = ImGui::CalcTextSize ( _( "REC" ) ).x;
+    if ( ImGui::CalcTextSize ( _( "off" ) ).x > state_w ) state_w = ImGui::CalcTextSize ( _( "off" ) ).x;
+    if ( ImGui::CalcTextSize ( _( "waiting" ) ).x > state_w ) state_w = ImGui::CalcTextSize ( _( "waiting" ) ).x;
+    const float fs_small = ImGui::GetFontSize ( );
+    ImGui::PopFont ( );
+    const float led = ui_px ( UI_LED_SIZE );
+    const float col_file = col_state + led + floorf ( ui_px ( 6.0f ) ) + state_w + gap;
+
+    ImDrawList *dl = ImGui::GetWindowDrawList ( );
+    for ( int i = 0; i < PSG_SCOPE_LOG_COUNT; ++i )
+    {
+        const float row_y = ImGui::GetCursorScreenPos ( ).y;
+        const en_UI_STATUS st = psg_scope_log_state ( i );
+        bool on = ( st != UI_STATUS_IDLE );
+        char label[ 160 ];
+        snprintf ( label, sizeof ( label ), "%s%s", _( labels[ i ] ), ids[ i ] );
+        if ( ui_checkbox ( label, &on ) ) psg_scope_log_set ( i, on );
+        ui_test_mark ( marks[ i ] );
+        ui_tooltip ( _( tips[ i ] ) );
+
+        /* kontrolka a stav */
+        const float cy = row_y + row_h * 0.5f;
+        ui_led_draw ( dl, ImVec2 ( col_state, floorf ( cy - led * 0.5f ) ), led, st );
+        ImGui::PushFont ( NULL, UI_FONT_SMALL );
+        const char *state_txt = ( st == UI_STATUS_REC ) ? _( "REC" ) : ( st == UI_STATUS_WARN ) ? _( "waiting" ) : _( "off" );
+        const ImU32 state_col = ui_col ( st == UI_STATUS_REC ? UI_COL_RED_TEXT : st == UI_STATUS_WARN ? UI_COL_AMBER : UI_COL_TEXT_SECONDARY );
+        dl->AddText ( ImVec2 ( col_state + led + floorf ( ui_px ( 6.0f ) ), floorf ( cy - fs_small * 0.5f ) ), state_col, state_txt );
+        ImGui::PopFont ( );
+
+        /* velikost a řádky vpravo */
+        char size_txt[ 96 ] = "";
+        const unsigned rows = psg_scope_log_rows ( i );
+        if ( s_log_view.size[ i ][ 0 ] && rows > 0u )
+        {
+            char rows_txt[ 48 ];
+            snprintf ( rows_txt, sizeof ( rows_txt ), _( "%u rows" ), rows );
+            snprintf ( size_txt, sizeof ( size_txt ), "%s   %s", s_log_view.size[ i ], rows_txt );
+        }
+        else
+        {
+            g_strlcpy ( size_txt, s_log_view.size[ i ], sizeof ( size_txt ) );
+        }
+        ImGui::PushFont ( ui_font_mono ( ), UI_FONT_SMALL );
+        const float size_w = size_txt[ 0 ] ? ImGui::CalcTextSize ( size_txt ).x : 0.0f;
+        if ( size_txt[ 0 ] )
+            dl->AddText ( ImVec2 ( floorf ( right - size_w ), floorf ( cy - ImGui::GetFontSize ( ) * 0.5f ) ),
+                          ui_col ( st == UI_STATUS_IDLE ? UI_COL_TEXT_SECONDARY : UI_COL_TEXT ), size_txt );
+
+        /* soubor (zkrácený uprostřed, celý v bublině) */
+        const char *path = psg_scope_log_path ( i );
+        const float file_max = right - size_w - gap - col_file;
+        if ( path[ 0 ] && file_max > ui_px ( 24.0f ) )
+        {
+            ImGui::SetCursorScreenPos ( ImVec2 ( col_file, floorf ( cy - ImGui::GetTextLineHeight ( ) * 0.5f ) ) );
+            ui_path_text_colored ( path, file_max, st == UI_STATUS_IDLE ? UI_COL_TEXT_DISABLED : UI_COL_TEXT_SECONDARY );
+        }
+        ImGui::PopFont ( );
+#ifdef MZTEST_HEADLESS
+        g_strlcpy ( s_test_logs.file[ i ], path, sizeof ( s_test_logs.file[ i ] ) );
+        g_strlcpy ( s_test_logs.size[ i ], s_log_view.size[ i ], sizeof ( s_test_logs.size[ i ] ) );
+#endif
+        ImGui::SetCursorScreenPos ( ImVec2 ( x0, row_y + row_h ) );
+    }
+
+    /* složka logů a tlačítko "otevřít" */
+    {
+        const float row_y = ImGui::GetCursorScreenPos ( ).y;
+        const float cy = row_y + row_h * 0.5f;
+        ImGui::PushFont ( NULL, UI_FONT_SMALL );
+        const char *cap = _( "Folder" );
+        dl->AddText ( ImVec2 ( x0, floorf ( cy - ImGui::GetFontSize ( ) * 0.5f ) ), ui_col ( UI_COL_TEXT_SECONDARY ), cap );
+        const float cap_w = ImGui::CalcTextSize ( cap ).x;
+        ImGui::PopFont ( );
+        const float btn = ui_px ( UI_CONTROL_H );
+        const float px = x0 + cap_w + gap;
+        ImGui::PushFont ( ui_font_mono ( ), UI_FONT_SMALL );
+        ImGui::SetCursorScreenPos ( ImVec2 ( px, floorf ( cy - ImGui::GetTextLineHeight ( ) * 0.5f ) ) );
+        ui_path_text ( s_log_view.folder, right - btn - gap - px );
+        ImGui::PopFont ( );
+        ImGui::SetCursorScreenPos ( ImVec2 ( right - btn, row_y ) );
+        if ( ui_tool_icon_button ( "##psg_open_folder", ICON_LC_FOLDER_OPEN, "...", _( "Open the folder with the logs in the file manager" ) ) )
+            psg_scope_open_log_folder ( );
+        ui_test_mark ( "psg.open_folder" );
+#ifdef MZTEST_HEADLESS
+        g_strlcpy ( s_test_logs.folder, s_log_view.folder, sizeof ( s_test_logs.folder ) );
+#endif
+    }
+}
+
+/* ===================================================================== */
+/* Lišta, piano roll, stavový řádek, dialogy, okno                        */
+/* ===================================================================== */
+
+/**
+ * @brief Lišta okna: Export MIDI..., Export CSV..., Tempo BPM; vpravo Clear....
+ *
+ * Export je zakázaný bez not (bublina řekne proč). Clear... se záznamem not
+ * otevře dotaz, bez not maže hned (vzorky obálky a doba záznamu).
+ *
+ * @pre Uvnitř okna.
+ */
+static void psg_scope_render_toolbar ( void )
+{
+    const bool has_notes = psg_scope_has_notes ( );
+    ui_toolbar_begin ( "psg_scope_toolbar" );
+    if ( ui_toolbar_button ( _L ( "Export MIDI...###PSGScopeExportMidiBtn" ), ICON_LC_MUSIC, has_notes,
+                             has_notes ? _( "Save the recorded notes as a MIDI file" ) : _( "No notes recorded yet" ) ) )
         psg_scope_open_midi_dialog ( );
-    }
-    ImGui::EndDisabled ( );
-    if ( !has_any && ImGui::IsItemHovered ( ImGuiHoveredFlags_AllowWhenDisabled ) )
-    {
-        ImGui::SetTooltip ( "%s", _( "No notes recorded yet" ) );
-    }
-
-    ImGui::SameLine ( );
-    ImGui::BeginDisabled ( !has_any );
-    if ( ImGui::Button ( _L ( "Export CSV...###PSGScopeExportCsvBtn" ) ) )
-    {
+    ui_test_mark ( "psg.export_midi" );
+    if ( ui_toolbar_button ( _L ( "Export CSV...###PSGScopeExportCsvBtn" ), ICON_LC_SHEET, has_notes,
+                             has_notes ? _( "Save the recorded notes as a CSV table" ) : _( "No notes recorded yet" ) ) )
         psg_scope_open_csv_dialog ( );
-    }
-    ImGui::EndDisabled ( );
-    if ( !has_any && ImGui::IsItemHovered ( ImGuiHoveredFlags_AllowWhenDisabled ) )
-    {
-        ImGui::SetTooltip ( "%s", _( "No notes recorded yet" ) );
-    }
+    ui_test_mark ( "psg.export_csv" );
 
-    ImGui::SameLine ( );
-    /* Šířka InputInt pole = ~140px, aby se vešlo "300" + step buttony.
-     * Default ImGui width oříznul 3-ciferné hodnoty na "12".
-     *
-     * Tempo BPM je čistě MIDI metadata pro export - pro vlastní playback
-     * irelevantní (časování se počítá ze sekund). Default 120 BPM odpovídá
-     * MIDI standardu. */
-    ImGui::SetNextItemWidth ( 140.0f );
-    if ( ImGui::InputInt ( _L ( "Tempo BPM###PSGScopeTempoBpm" ),
-                            &g_psg_export.tempo_bpm, 1, 10 ) )
-    {
-        if ( g_psg_export.tempo_bpm < 40 )  g_psg_export.tempo_bpm = 40;
-        if ( g_psg_export.tempo_bpm > 300 ) g_psg_export.tempo_bpm = 300;
-    }
+    /* tempo jen pro MIDI (metadata); časování not se počítá ze sekund */
+    ui_toolbar_text ( _( "Tempo BPM" ) );
+    ui_toolbar_item ( );
+    if ( ui_stepper_int_ex ( "##psg_tempo", &g_psg_export.tempo_bpm, 40, 300, 1, 10, 0.0f, NULL ) )
+        s_cfg_tempo = (unsigned) g_psg_export.tempo_bpm;
+    ui_tooltip ( _( "Tempo written into the MIDI file (40 to 300 BPM); the timing of the notes does not change" ) );
+    ui_test_mark ( "psg.tempo" );
 
-    /* Clear - reset sample + events ringů a frame counteru. Bez
-     * confirmation popupu (= data jen v RAM, reverzibilní z pohledu
-     * uživatele = po stisku znovu nahrávat). */
-    ImGui::SameLine ( );
-    if ( ImGui::Button ( _L ( "Clear###PSGScopeClearBtn" ) ) )
+    ui_toolbar_right ( );
+    if ( ui_toolbar_button ( _L ( "Clear...###PSGScopeClearBtn" ), ICON_LC_TRASH_2, true, _( "Reset scope sample buffer and recorded notes" ) ) )
     {
-        psg_audio_scope_clear_all ( );
+        if ( has_notes ) g_psg_export.confirm_clear = true;
+        else psg_audio_scope_clear_all ( );
     }
-    if ( ImGui::IsItemHovered ( ) )
-    {
-        ImGui::SetTooltip ( "%s",
-            _( "Reset scope sample buffer and recorded notes" ) );
-    }
+    ui_test_mark ( "psg.clear" );
+    ui_toolbar_end ( );
 }
 
+static void psg_scope_render_roll_bar ( void )
+{
+    ui_toolbar_begin ( "psg_roll_bar" );
+    ui_toolbar_text ( _( "Range" ) );
+    ui_toolbar_item ( );
+    const char *labels[ PSG_SCOPE_RANGE_COUNT ] = { _( "Last 10s" ), _( "Last 30s" ), _( "All" ) };
+    if ( ui_segmented ( "##psg_range", labels, PSG_SCOPE_RANGE_COUNT, &s_range_idx ) ) s_cfg_range = (unsigned) s_range_idx;
+    ui_test_mark ( "psg.range" );
+
+    /* legenda: vzorek a jméno kanálu malým písmem */
+    ui_toolbar_right ( );
+    ui_toolbar_item ( );
+    const bool stereo = g_psg_module.stereo;
+    char names[ PSG_CHANNELS_COUNT ][ 48 ];
+    for ( unsigned ch = 0; ch < 3u; ++ch ) snprintf ( names[ ch ], sizeof ( names[ ch ] ), _( "CH%u" ), ch );
+    g_strlcpy ( names[ 3 ], _( "CH3 (Noise)" ), sizeof ( names[ 3 ] ) );
+    ImGui::PushFont ( NULL, UI_FONT_SMALL );
+    const float sw = floorf ( ui_px ( PSG_SCOPE_SWATCH ) );
+    const float in_gap = floorf ( ui_px ( 6.0f ) );
+    const float item_gap = floorf ( ui_px ( 12.0f ) );
+    float total = 0.0f;
+    for ( unsigned ch = 0; ch < PSG_CHANNELS_COUNT; ++ch )
+        total += sw + in_gap + ImGui::CalcTextSize ( names[ ch ] ).x + ( ch + 1u < PSG_CHANNELS_COUNT ? item_gap : 0.0f );
+    const float h = ui_px ( UI_CONTROL_H );
+    const ImVec2 pos = ImGui::GetCursorScreenPos ( );
+    ImGui::Dummy ( ImVec2 ( ceilf ( total ), h ) );
+    if ( stereo )
+        ui_tooltip ( _( "Stereo: the left half of a swatch is the left chip, the right half the right chip" ) );
+    ImDrawList *dl = ImGui::GetWindowDrawList ( );
+    float x = pos.x;
+    const float fs = ImGui::GetFontSize ( );
+    for ( unsigned ch = 0; ch < PSG_CHANNELS_COUNT; ++ch )
+    {
+        const float sy = floorf ( pos.y + ( h - sw ) * 0.5f );
+        if ( stereo )
+        {
+            const float half = floorf ( sw * 0.5f );
+            dl->AddRectFilled ( ImVec2 ( x, sy ), ImVec2 ( x + half, sy + sw ), psg_scope_channel_color ( 0u, ch, 1.0f ) );
+            dl->AddRectFilled ( ImVec2 ( x + half, sy ), ImVec2 ( x + sw, sy + sw ), psg_scope_channel_color ( 1u, ch, 1.0f ) );
+        }
+        else
+        {
+            dl->AddRectFilled ( ImVec2 ( x, sy ), ImVec2 ( x + sw, sy + sw ), psg_scope_channel_color ( 0u, ch, 1.0f ) );
+        }
+        x += sw + in_gap;
+        dl->AddText ( ImVec2 ( x, floorf ( pos.y + ( h - fs ) * 0.5f ) ), ui_col ( UI_COL_TEXT_SECONDARY ), names[ ch ] );
+        x += ImGui::CalcTextSize ( names[ ch ] ).x + item_gap;
+    }
+    ImGui::PopFont ( );
+    ui_toolbar_end ( );
+}
+
+/** @brief Text prvního údaje stavového řádku (doba záznamu) z posledního snímku okna. */
+static char s_status_time[ 64 ] = "";
+
 /**
- * @brief Vykreslí dolní status line okna PSG Audio Scope.
+ * @brief Stavový řádek: kontrolka sběru (nebo výsledek exportu) vlevo, vpravo doba záznamu a počet not.
  *
- * Statusline je rozdělená do dvou řádek pod Separatorem:
- *   Řádek 1 (informační): Frame counter | Notes count | Status text
- *   Řádek 2 (kontrolní):  Log samples | Log events | Log writes | (s:N e:N w:N)
+ * Kontrolka zelená a "Capturing" za běhu emulace; dutý kroužek a věta, že
+ * se nic nesbírá, v pauze (tick v pauze nevzorkuje). Výsledek úspěšného
+ * exportu se ukáže zeleně na PSG_SCOPE_STATUS_SHOW_S. Doba záznamu je
+ * emulovaný čas od začátku vzorkování nebo od Clear (krok 12-0, V241).
  *
- * Důvod splitu: jediná řádka s 6+ widgety se v užším okně zalamovala
- * nečitelně. Dva řádky drží informační a kontrolní obsah vizuálně
- * oddělené a stabilizují výšku footer rezervy (= 2x
- * GetFrameHeightWithSpacing).
- *
- * Šířky jednotlivých sekcí nejsou pevné; widgety se přidávají přes
- * SameLine. Pokud okno extrémně úzké, ImGui default zalamuje.
+ * @pre Uvnitř okna; nad řádkem zbývá ui_statusline_height().
  */
 static void psg_scope_render_statusline ( void )
 {
-    /* --- Řádek 1: informační ---------------------------------------- */
+    const uint64_t rec_ticks = ( g_psg_scope_frame_counter > g_psg_scope_time_base )
+                               ? ( g_psg_scope_frame_counter - g_psg_scope_time_base ) : 0u;
+    snprintf ( s_status_time, sizeof ( s_status_time ), "%s: %.2f s", _( "Time" ), (double) rec_ticks / PSG_SCOPE_FRAMES_PER_SECOND );
+    char notes[ 64 ];
+    snprintf ( notes, sizeof ( notes ), _( "Notes: %u" ), psg_audio_scope_total_notes ( ) );
+    char right[ 160 ];
+    snprintf ( right, sizeof ( right ), "%s   %s", s_status_time, notes );
 
-    /* Frame counter (= signál že emulátor běží + jak daleko jsme v záznamu). */
-    ImGui::Text ( "%s: %llu",
-                  _( "Frame" ),
-                  (unsigned long long) g_psg_scope_frame_counter );
-
-    /* Note count (= aktuální obsah events ringů, suma napříč chip/channel). */
-    ImGui::SameLine ( );
-    ImGui::Text ( "| %s: %u",
-                  _( "Notes" ),
-                  psg_audio_scope_total_notes ( ) );
-
-    /* Status text - krátký indikátor že nějaký debug log je aktivní.
-     * Detailní per-kanál countery (s:N e:N w:N) jsou v řádku 2 vedle
-     * příslušných checkboxů. */
-    bool any_log_active_r1 = ( g_psg_log.samples_fp != NULL )
-                              || ( g_psg_log.events_fp != NULL )
-                              || psg_write_log_is_enabled ( );
-    if ( any_log_active_r1 )
+    const bool paused = EMULATOR_TEST_PAUSED;
+    const char *left = paused ? _( "Emulation paused, nothing is captured" ) : _( "Capturing" );
+    en_UI_STATUS tone = UI_STATUS_IDLE;
+    if ( g_psg_export.status[ 0 ] && ImGui::GetTime ( ) < g_psg_export.status_until )
     {
-        ImGui::SameLine ( );
-        ImGui::Text ( "| %s", _( "active" ) );
+        left = g_psg_export.status;
+        tone = UI_STATUS_OK;
     }
-
-    /* --- Řádek 2: kontrolní (Log toggles + counter) ------------------ */
-
-    /* Debug log toggles - sample-level + event-level TSV výstup pro
-     * offline cross-correlation analýzu. Default oboje vypnuto - opt-in.
-     * Při disable se soubor uzavře a další enable otevře nový s novým
-     * timestamp v názvu. */
-    bool samples_prev = g_psg_log.samples_enabled;
-    if ( ImGui::Checkbox ( _L ( "Log samples###PSGScopeLogSamples" ),
-                            &g_psg_log.samples_enabled ) )
-    {
-        if ( !g_psg_log.samples_enabled && samples_prev )
-            psg_log_close ( &g_psg_log.samples_fp, &g_psg_log.samples_row_count );
-    }
-    if ( ImGui::IsItemHovered ( ) )
-    {
-        ImGui::SetTooltip ( "%s",
-            _( "Write per-frame sample log to TSV file" ) );
-    }
-
-    ImGui::SameLine ( );
-    bool events_prev = g_psg_log.events_enabled;
-    if ( ImGui::Checkbox ( _L ( "Log events###PSGScopeLogEvents" ),
-                            &g_psg_log.events_enabled ) )
-    {
-        if ( !g_psg_log.events_enabled && events_prev )
-            psg_log_close ( &g_psg_log.events_fp, &g_psg_log.events_row_count );
-    }
-    if ( ImGui::IsItemHovered ( ) )
-    {
-        ImGui::SetTooltip ( "%s",
-            _( "Write state machine event log to TSV file" ) );
-    }
-
-    /* "Log writes" - autoritativní 1:1 záznam každého register zápisu
-     * přímo z `psg_write_byte()` hooku. Na rozdíl od Log samples/events
-     * (= polling z UI threadu, sub-tick eventy propadnou) tento log
-     * zachytí každý byte přesně jak ho CPU zapsal na PSG data port.
-     * Slouží pro offline rekonstrukci PSG audio bit-by-bit. */
-    ImGui::SameLine ( );
-    bool writes_prev = psg_write_log_is_enabled ( );
-    bool writes_now  = writes_prev;
-    if ( ImGui::Checkbox ( _L ( "Log writes###PSGScopeLogWrites" ),
-                            &writes_now ) )
-    {
-        if ( writes_now && !writes_prev )
-        {
-            /* Enable: vygeneruj timestamp filename podle stávajícího
-             * pattern (psg_writes_YYYYMMDD_HHMMSS.tsv). */
-            char path[ 512 ];
-            time_t now = time ( NULL );
-            struct tm tm_buf;
-#ifdef _WIN32
-            localtime_s ( &tm_buf, &now );
-#else
-            localtime_r ( &now, &tm_buf );
-#endif
-            char ts[ 32 ];
-            if ( strftime ( ts, sizeof ( ts ), "%Y%m%d_%H%M%S", &tm_buf ) == 0 )
-                snprintf ( path, sizeof ( path ), "psg_writes.tsv" );
-            else
-                snprintf ( path, sizeof ( path ), "psg_writes_%s.tsv", ts );
-
-            if ( !psg_write_log_enable ( path ) )
-            {
-                /* Open selhal - reset UI flag tak, aby checkbox zůstal off. */
-                writes_now = false;
-            }
-        }
-        else if ( !writes_now && writes_prev )
-        {
-            psg_write_log_disable ( );
-        }
-    }
-    if ( ImGui::IsItemHovered ( ) )
-    {
-        ImGui::SetTooltip ( "%s",
-            _( "Log every PSG register write to file (1:1 reconstruction)" ) );
-    }
-
-    /* Detailní counter (s:N e:N w:N) - per-log řádky zapsané od enable.
-     * Zobrazí se pokud alespoň jeden z (samples/events/writes) aktivní. */
-    bool any_log_active = ( g_psg_log.samples_fp != NULL )
-                          || ( g_psg_log.events_fp != NULL )
-                          || psg_write_log_is_enabled ( );
-    if ( any_log_active )
-    {
-        ImGui::SameLine ( );
-        ImGui::Text ( "(s:%u e:%u w:%u)",
-                      g_psg_log.samples_row_count,
-                      g_psg_log.events_row_count,
-                      psg_write_log_row_count ( ) );
-    }
+    ui_statusline_led ( paused ? UI_STATUS_IDLE : UI_STATUS_OK, left, tone, right );
+    ui_test_mark ( "psg.status" );
+    ui_statusline_right_tooltip ( _( "Emulated time recorded by the scope since it started or since Clear" ) );
 }
 
-/* ===================================================================== */
-/* Hlavní entry point okna                                                */
-/* ===================================================================== */
-
-void imgui_psg_audio_scope_window(bool *p_open)
+/**
+ * @brief Souborové dialogy exportu, modál Export error, modál chyby logů a dotaz před smazáním záznamu.
+ *
+ * Potvrzený dialog vykoná export (psg_scope_export_run()); dotaz Clear
+ * potvrzený tlačítkem nebo Enterem smaže záznam, Esc a Cancel nic.
+ *
+ * @pre Uvnitř okna, každý snímek na stejné úrovni zásobníku ID.
+ */
+static void psg_scope_render_dialogs ( void )
 {
-    /* Default initial size 720x720 (kompletní PSG chip + Piano roll
-     * viditelné). FirstUseEver = jen při prvním zobrazení; pak ImGui
-     * persistuje user resize do imgui.ini. */
-    ImGui::SetNextWindowSize(ImVec2(720, 720), ImGuiCond_FirstUseEver);
-
-    if (!ImGui::Begin(_L("PSG Audio Scope###PSGAudioScope"), p_open,
-                      ImGuiWindowFlags_NoCollapse))
+    if ( ui_file_dialog_display ( "PSGScopeExportCSV" ) )
     {
-        ImGui::End();
+        if ( ImGuiFileDialog::Instance ( )->IsOk ( ) )
+        {
+            const std::string file_path = ImGuiFileDialog::Instance ( )->GetFilePathName ( );
+            psg_scope_export_run ( false, file_path.c_str ( ) );
+        }
+        ImGuiFileDialog::Instance ( )->Close ( );
+        g_psg_export.csv_dialog_open = false;
+    }
+    if ( ui_file_dialog_display ( "PSGScopeExportMIDI" ) )
+    {
+        if ( ImGuiFileDialog::Instance ( )->IsOk ( ) )
+        {
+            const std::string file_path = ImGuiFileDialog::Instance ( )->GetFilePathName ( );
+            psg_scope_export_run ( true, file_path.c_str ( ) );
+        }
+        ImGuiFileDialog::Instance ( )->Close ( );
+        g_psg_export.midi_dialog_open = false;
+    }
+
+#ifdef MZTEST_HEADLESS
+    if ( g_psg_export.error_open ) s_test_error_shown = true;
+#endif
+    (void) ui_message_modal ( "PSGScopeExportError", &g_psg_export.error_open, _( "Export error" ), g_psg_export.err_text );
+    (void) ui_message_modal ( "PSGScopeLogError", &g_psg_log.error_open, _( "Log error" ), g_psg_log.error_text );
+
+    char text[ 320 ];
+    snprintf ( text, sizeof ( text ),
+               _( "The %u recorded notes and the history of the strips are deleted. Logs and exported files stay." ),
+               psg_audio_scope_total_notes ( ) );
+    if ( ui_confirm_modal ( "psg_scope_confirm_clear", &g_psg_export.confirm_clear, _( "Clear Recorded Notes?" ), text,
+                            _L ( "Clear###PSGScopeClearConfirm" ), true ) == 1 )
+        psg_audio_scope_clear_all ( );
+}
+
+/**
+ * @brief Výška plochy piano rollu a pásů kanálů pro výšku obsahu oddílů.
+ *
+ * Pevné části (hlavičky oddílů, popisky kanálů, mezery, lišta rozsahu) se
+ * odečtou; piano roll dostane PSG_SCOPE_ROLL_SHARE zbytku (v mezích
+ * PSG_SCOPE_ROLL_MIN_H až PSG_SCOPE_ROLL_MAX_H, bez otevřených kanálů vše),
+ * kanály se rozdělí o zbytek (průběh PSG_SCOPE_WAVE_SHARE, obálka zbytek)
+ * v mezích min a max. Nevejdou-li se ani minima, oblast oddílů roluje.
+ *
+ * @param avail_h     Výška oblasti oddílů v px.
+ * @param chips       Počet čipů (1 nebo 2).
+ * @param open_ch     Počet kanálů v rozbalených oddílech čipů.
+ * @param roll_open   Oddíl piano rollu je rozbalený.
+ * @param[out] wave_h Výška pásu průběhu v px.
+ * @param[out] env_h  Výška pásu obálky v px.
+ * @param[out] roll_h Výška plochy piano rollu v px (0 = sbalený).
+ * @pre Uvnitř snímku ImGui (výška řádku textu).
+ */
+static void psg_scope_layout ( float avail_h, unsigned chips, unsigned open_ch, bool roll_open, float *wave_h, float *env_h, float *roll_h )
+{
+    const float sec_h = floorf ( ui_px ( PSG_SCOPE_SECTION_H ) );
+    const float ch_fixed = ImGui::GetTextLineHeight ( ) + 2.0f * floorf ( ui_px ( PSG_SCOPE_STRIP_GAP ) ) + floorf ( ui_px ( PSG_SCOPE_CHANNEL_GAP ) );
+    float fixed = (float) ( chips + 1u ) * sec_h + (float) open_ch * ch_fixed;
+    if ( roll_open ) fixed += ui_px ( UI_CONTROL_H ) + floorf ( ui_px ( UI_ROW_GAP ) );
+    float rest = avail_h - fixed;
+    if ( rest < 0.0f ) rest = 0.0f;
+    float roll = 0.0f;
+    if ( roll_open )
+    {
+        roll = ( open_ch == 0u ) ? rest : rest * PSG_SCOPE_ROLL_SHARE;
+        if ( roll < ui_px ( PSG_SCOPE_ROLL_MIN_H ) ) roll = ui_px ( PSG_SCOPE_ROLL_MIN_H );
+        if ( open_ch > 0u && roll > ui_px ( PSG_SCOPE_ROLL_MAX_H ) ) roll = ui_px ( PSG_SCOPE_ROLL_MAX_H );
+    }
+    const float per = ( open_ch > 0u ) ? ( rest - roll ) / (float) open_ch : 0.0f;
+    float w = floorf ( per * PSG_SCOPE_WAVE_SHARE );
+    float e = floorf ( per - w );
+    if ( w < ui_px ( PSG_SCOPE_WAVE_MIN_H ) ) w = floorf ( ui_px ( PSG_SCOPE_WAVE_MIN_H ) );
+    if ( w > ui_px ( PSG_SCOPE_WAVE_MAX_H ) ) w = floorf ( ui_px ( PSG_SCOPE_WAVE_MAX_H ) );
+    if ( e < ui_px ( PSG_SCOPE_ENV_MIN_H ) ) e = floorf ( ui_px ( PSG_SCOPE_ENV_MIN_H ) );
+    if ( e > ui_px ( PSG_SCOPE_ENV_MAX_H ) ) e = floorf ( ui_px ( PSG_SCOPE_ENV_MAX_H ) );
+    *wave_h = w;
+    *env_h = e;
+    *roll_h = roll;
+}
+
+void imgui_psg_audio_scope_window ( bool *p_open )
+{
+#ifdef MZTEST_HEADLESS
+    s_test_tooltip_shown = false;
+    s_test_bar_valid = false;
+#endif
+    const bool stereo = g_psg_module.stereo;
+    const unsigned chips = stereo ? 2u : 1u;
+    const st_UI_WINDOW_SPEC spec = { _( "PSG Audio Scope###PSGAudioScope" ), "PSGAudioScope", PSG_SCOPE_WIN_W,
+                                     stereo ? PSG_SCOPE_WIN_H_STEREO : PSG_SCOPE_WIN_H, PSG_SCOPE_WIN_MIN_W, PSG_SCOPE_WIN_MIN_H,
+                                     ImGuiWindowFlags_NoCollapse, UI_WINDOW_PLACE_PORTRAIT, UI_WINDOW_KIND_TOOL };
+    if ( !ui_window_begin ( &spec, p_open ) )
+    {
+        ui_window_end ( );
+        return;
+    }
+    /* Esc zavře okno (ne pod dotazem, dialogem ani při psaní tempa); logy píší dál podle zaškrtávátek */
+    if ( ui_window_escape_pressed ( ) )
+    {
+        if ( p_open ) *p_open = false;
+        ui_window_end ( );
         return;
     }
 
-    /* Horní akční toolbar - Export MIDI / CSV / Tempo BPM / Clear.
-     * Informační prvky (Frame, Notes, Log toggle, status text) jsou
-     * v dolní statusline. */
-    psg_scope_render_export_toolbar ( );
+    psg_scope_render_toolbar ( );
 
-    /* IGFD dialog handlers (CSV + MIDI + error popup) - voláme každý
-     * frame, samy se aktivují podle dialog_open flagů. */
-    psg_scope_render_export_dialogs ( );
-
-    ImGui::Separator ( );
-
-    /* Reserva pro spodní statusline - DVĚ řádky widgetů + Separator.
-     * Řádek 1 = info (Frame / Notes / status text), řádek 2 = log
-     * toggle checkboxy + (s:N e:N w:N) counter. GetFrameHeightWithSpacing()
-     * = výška jedné řádky widgetů s default spacingem; pro Separator
-     * přičteme jeho odhadovanou výšku. */
-    const float footer_h = 2.0f * ImGui::GetFrameHeightWithSpacing ( )
-                           + ImGui::GetStyle ( ).ItemSpacing.y;
-
-    /* Centrální obsah v child okně - hlavní views se renderují tady,
-     * statusline níž. Child = ImGuiWindowFlags_None, height = -footer_h
-     * (= zbývající prostor minus rezerva). */
-    ImGui::BeginChild ( "##PSGScopeContent",
-                        ImVec2 ( 0.0f, -footer_h ),
-                        false,
-                        ImGuiWindowFlags_None );
-
-    bool is_stereo = g_psg_module.stereo;
-
-    /* Vertikální škálování per-channel scope + envelope.
-     *
-     * Strategie: spočítej dostupný vertical space pro chip(s), rozděl mezi
-     * channels (4 per chip), per kanál rozděl 60/30/10 (scope/envelope/gap).
-     * Aplikuj min/max clamp aby UI zůstalo čitelné i v extrémních velikostech.
-     *
-     * Piano roll je collapsible - pokud je rozbalený, vyhradíme mu fixní
-     * 200 px; pokud sbalený, scopes získají víc prostoru.
-     *
-     * Defaults (= clamp floor) odpovídají původním 40 + 26 px - okno
-     * v default velikosti vypadá stejně jako před fixem; jen větší okno
-     * scope/envelope proporčně roste. */
-    unsigned chip_count_ui = is_stereo ? 2u : 1u;
-    /* Heuristic: piano roll otevřený zhruba ~220 px (header + content).
-     * Sbalený ~24 px (jen header). Nelze přímo zjistit collapsed stav před
-     * voláním CollapsingHeader - použijeme persisted ImGui storage. */
-    ImGuiID piano_id = ImGui::GetID("PSGScopePianoRollHdr");
-    bool piano_open  = ImGui::GetStateStorage()->GetInt(piano_id, 1) != 0;
-    float piano_reserve = piano_open ? 220.0f : 28.0f;
-    /* Conservative subtract: chip headers (24 each), spacing, footer. */
-    float chip_hdr_h    = 24.0f * (float)chip_count_ui;
-    float reserved      = piano_reserve + chip_hdr_h + 40.0f /* margin */;
-    float total_avail   = ImGui::GetContentRegionAvail().y - reserved;
-    float per_channel   = total_avail / (float)( chip_count_ui * PSG_CHANNELS_COUNT );
-    /* 60/30/10 split - scope:envelope:gap. */
-    float dyn_row_h = per_channel * 0.60f;
-    float dyn_env_h = per_channel * 0.30f;
-    /* Clamp aby UI zůstalo čitelné. */
-    if ( dyn_row_h < PSG_SCOPE_ROW_HEIGHT )      dyn_row_h = PSG_SCOPE_ROW_HEIGHT;
-    if ( dyn_row_h > 200.0f )                    dyn_row_h = 200.0f;
-    if ( dyn_env_h < PSG_SCOPE_ENVELOPE_HEIGHT ) dyn_env_h = PSG_SCOPE_ENVELOPE_HEIGHT;
-    if ( dyn_env_h > 120.0f )                    dyn_env_h = 120.0f;
-
-    if (is_stereo)
+    ImGui::PushStyleVar ( ImGuiStyleVar_ItemSpacing, ImVec2 ( ImGui::GetStyle ( ).ItemSpacing.x, 0.0f ) );
+    const float bottom_h = psg_scope_logs_height ( ) + ui_statusline_height ( );
+    if ( ImGui::BeginChild ( "##PSGScopeContent", ImVec2 ( 0.0f, -bottom_h ), ImGuiChildFlags_None, ImGuiWindowFlags_None ) )
     {
-        if (ImGui::CollapsingHeader(_L("PSG Left (chip 0)###PSGScopeLeftHdr"),
-                                    ImGuiTreeNodeFlags_DefaultOpen))
+        unsigned open_ch = 0u;
+        for ( unsigned chip = 0; chip < chips; ++chip )
+            if ( s_open_chip[ chip ] ) open_ch += PSG_CHANNELS_COUNT;
+        float wave_h, env_h, roll_h;
+        psg_scope_layout ( ImGui::GetContentRegionAvail ( ).y, chips, open_ch, s_open_roll, &wave_h, &env_h, &roll_h );
+
+        static const char *const chip_ids[ PSG_MAX_COUNT ] = { "##psg_sec_chip0", "##psg_sec_chip1" };
+        for ( unsigned chip = 0; chip < chips; ++chip )
         {
-            psg_audio_scope_render_chip(0u, "psg0", dyn_row_h, dyn_env_h);
-            ImGui::Spacing();
+            const char *caption = !stereo ? _( "PSG (chip 0)" ) : ( chip == 0u ? _( "PSG Left (chip 0)" ) : _( "PSG Right (chip 1)" ) );
+            psg_scope_section ( chip_ids[ chip ], caption, &s_open_chip[ chip ] );
+            if ( !s_open_chip[ chip ] ) continue;
+            for ( unsigned ch = 0; ch < PSG_CHANNELS_COUNT; ++ch ) psg_scope_render_channel ( chip, ch, wave_h, env_h );
         }
-        if (ImGui::CollapsingHeader(_L("PSG Right (chip 1)###PSGScopeRightHdr"),
-                                    ImGuiTreeNodeFlags_DefaultOpen))
+
+        psg_scope_section ( "##psg_sec_roll", _( "Piano roll" ), &s_open_roll );
+        if ( s_open_roll )
         {
-            psg_audio_scope_render_chip(1u, "psg1", dyn_row_h, dyn_env_h);
-            ImGui::Spacing();
+            psg_scope_render_roll_bar ( );
+            /* plocha dostane, co ve vnitřní oblasti zbylo (dorovná zaokrouhlení rozvržení i pásy kanálů
+             * na své největší výšce), nejméně výšku z rozvržení */
+            float h = ImGui::GetContentRegionAvail ( ).y;
+            if ( h < roll_h ) h = roll_h;
+            psg_scope_render_piano_roll ( floorf ( h ) );
         }
     }
-    else
-    {
-        if (ImGui::CollapsingHeader(_L("PSG (chip 0)###PSGScopeMonoHdr"),
-                                    ImGuiTreeNodeFlags_DefaultOpen))
-        {
-            psg_audio_scope_render_chip(0u, "psg0", dyn_row_h, dyn_env_h);
-        }
-    }
-
-    /* F4 piano roll - dolní timeline sekce. */
-    if (ImGui::CollapsingHeader(_L("Piano roll###PSGScopePianoRollHdr"),
-                                ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        psg_audio_scope_render_piano_roll();
-    }
-
     ImGui::EndChild ( );
+    ui_test_mark ( "psg.content" );
+    psg_scope_render_logs ( );
+    ImGui::PopStyleVar ( );
 
-    /* Spodní statusline - oddělená Separatorem. */
-    ImGui::Separator ( );
     psg_scope_render_statusline ( );
+    psg_scope_render_dialogs ( );
+    ui_window_end ( );
+}
 
-    ImGui::End();
+/* ===================================================================== */
+/* Přístup pro testy                                                      */
+/* ===================================================================== */
+
+#ifdef MZTEST_HEADLESS
+extern "C" const char *psg_audio_scope_test_status_time ( void )
+{
+    return s_status_time;
+}
+
+extern "C" void psg_audio_scope_test_export ( bool midi, const char *path )
+{
+    s_test_error_shown = false;
+    psg_scope_export_run ( midi, path );
+}
+
+extern "C" void psg_audio_scope_test_fail_stage ( int stage )
+{
+    s_psg_export_test_fail = stage;
+}
+
+extern "C" void psg_audio_scope_test_export_report ( st_PSG_SCOPE_TEST_EXPORT *out )
+{
+    memset ( out, 0, sizeof ( *out ) );
+    out->error_shown = s_test_error_shown;
+    /* první řádek textu modálu = příčina, zbytek = soubor a systémová chyba */
+    const char *nl = strchr ( g_psg_export.err_text, '\n' );
+    const size_t first = nl ? (size_t) ( nl - g_psg_export.err_text ) : strlen ( g_psg_export.err_text );
+    g_strlcpy ( out->error_line, g_psg_export.err_text,
+                first + 1 < sizeof ( out->error_line ) ? first + 1 : sizeof ( out->error_line ) );
+    g_strlcpy ( out->error_detail, nl ? nl : "", sizeof ( out->error_detail ) );
+    g_strlcpy ( out->status, g_psg_export.status, sizeof ( out->status ) );
+}
+
+extern "C" void psg_audio_scope_test_set_range ( int range )
+{
+    s_range_idx = range;
+}
+
+extern "C" void psg_audio_scope_test_logs ( st_PSG_SCOPE_TEST_LOGS *out )
+{
+    *out = s_test_logs;
+    for ( int i = 0; i < PSG_SCOPE_LOG_COUNT; ++i )
+    {
+        out->rec[ i ] = ( psg_scope_log_state ( i ) == UI_STATUS_REC );
+        out->rows[ i ] = psg_scope_log_rows ( i );
+    }
+    g_strlcpy ( out->open_uri, s_test_open_uri, sizeof ( out->open_uri ) );
+}
+
+extern "C" bool psg_audio_scope_test_confirm_open ( void )
+{
+    return g_psg_export.confirm_clear;
+}
+
+extern "C" bool psg_audio_scope_test_tooltip_shown ( void )
+{
+    return s_test_tooltip_shown;
+}
+
+extern "C" const char *psg_audio_scope_test_channel_label ( unsigned chip, unsigned ch )
+{
+    if ( chip >= PSG_MAX_COUNT || ch >= PSG_CHANNELS_COUNT ) return "";
+    return s_test_channel_label[ chip ][ ch ];
+}
+
+extern "C" bool psg_audio_scope_test_bar_rect ( float out[ 4 ] )
+{
+    for ( int i = 0; i < 4; i++ ) out[ i ] = s_test_bar[ i ];
+    return s_test_bar_valid;
+}
+
+extern "C" void psg_audio_scope_test_get_ui ( int *tempo, int *range )
+{
+    *tempo = g_psg_export.tempo_bpm;
+    *range = s_range_idx;
+}
+#endif
+
+#else /* HAVE_PSG == 0: MZ-700 PSG nemá, volby okna nejsou */
+
+extern "C" void imgui_psg_audio_scope_window_cfg_init ( void )
+{
 }
 
 #endif /* HAVE_PSG >= 1 */

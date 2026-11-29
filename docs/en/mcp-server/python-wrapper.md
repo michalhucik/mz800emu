@@ -19,7 +19,7 @@ JSON-RPC API over stdio.
                                                             v
                   +---------------- pipe transport ----------------+
                   |   subprocess: mz800emu.exe --mcp-pipe          |
-                  |   --headless --no-first-run-windows            |
+                  |   --headless --no-version-check                |
                   |   (each session has its own instance)          |
                   +------------------------------------------------+
 
@@ -270,8 +270,8 @@ After such an unexpected end:
 
 Wrapper logging is driven by the `[MCP]` section of `mz800emu.ini`
 via the `wrapper_log_*` keys (see
-[MCP server configuration](configuration.md), sub-section
-**MCP Wrapper Log**). **The log is disabled by default** - no file
+[MCP server configuration](configuration.md), tab
+**Wrapper log**). **The log is disabled by default** - no file
 is created until the user explicitly enables a level.
 
 Important constraint: the log **must not go to stdout** - stdout is
@@ -291,8 +291,8 @@ tail -f mcp-server/mcp_server.log
 ```
 
 The wrapper reads the INI at its startup - changes made through the
-GUI Settings (Tools -> MCP TCP Server -> Settings... -> MCP Wrapper
-Log) **take effect only on the next startup** of `mcp_server.py`
+GUI Settings (Tools -> MCP TCP Server -> Settings... -> Wrapper
+log) **take effect only on the next startup** of `mcp_server.py`
 (= Claude Code typically restarting the MCP host or switching
 workspaces).
 

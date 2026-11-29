@@ -28,6 +28,10 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_table_tool.h"
+#include "ui-imgui/uikit/ui_tokens.h"
 #include "mzarch/mzarch_config.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -35,8 +39,11 @@
 #include "membrowser_hexview.h"
 #include "membrowser_encoding.h"
 #include "membrowser_layers.h"
+#include "membrowser_status.h"
 
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_fonts.h"   /* UiTooltipScope */
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_showf(): bubliny se zalamováním */
 /* V1-polish-4: ImGui::GetActiveID() v ASCII edit skip checku pro toolbar
  * InputText konkurenci je v internal API. */
 #include "libs/imgui/imgui_internal.h"
@@ -60,6 +67,7 @@
 /* V1.5+: Char Inserter - "Insert character..." item v context menu. */
 #include "membrowser_char_inserter.h"
 
+#include <cfloat>
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
@@ -163,24 +171,38 @@ static bool hexview_is_printable_in_encoding ( uint8_t b, int enc )
 }
 
 
-/* Žlutá barva pro adresový sloupec - per stará GTK reference. */
-static const ImVec4 c_addr_color = ImVec4 ( 1.00f, 0.85f, 0.20f, 1.00f );
+/* Barvy hex pohledu z tokenů (krok 11c; dřív literály). Kresba se nemění,
+ * každá barva má nejbližší token: adresa a kurzor jantarově (dřív žlutě
+ * a žlutooranžově), kurzor v editaci a stříška červeně, sloupec ASCII
+ * vedlejší barvou, podklad řádku PC akcentem a SP zelenou s průhledností. */
 
-/* Žlutooranžová barva pro byte pod cursorem v BROWSE režimu (Edit OFF) -
- * výrazný kontrast proti tmavému pozadí (per stará GTK reference: žlutý
- * znak na modrém poli). */
-static const ImVec4 c_cursor_color = ImVec4 ( 1.00f, 0.80f, 0.20f, 1.00f );
+/** @brief Průhlednost podkladu řádku s PC a SP (0 až 255). */
+#define HEXVIEW_ROW_TINT_ALPHA 0x48
 
-/* Sytě červená barva pro byte pod cursorem v EDIT režimu (V1-polish-2
- * Bug 3) - vizuálně odlišuje "writing mode" od pouhého browse. Použito
- * v hex sloupci na cur cell a v ASCII column pro cur cell pokud
- * edit_mode = ASCII. */
-static const ImVec4 c_cursor_edit_color = ImVec4 ( 1.00f, 0.45f, 0.40f, 1.00f );
+/** @brief Barva adresového sloupce. */
+static inline ImU32 hexview_addr_color ( void ) { return ui_col ( UI_COL_AMBER ); }
 
-/* Pro caret v edit režimu - stejný odstín, plně sytý (ImU32 pro DrawList). */
-static inline ImU32 hexview_caret_color_u32 ( void )
+/** @brief Barva bajtu pod kurzorem mimo editaci (Edit vypnutý nebo editace ve sloupci ASCII). */
+static inline ImU32 hexview_cursor_color ( void ) { return ui_col ( UI_COL_AMBER ); }
+
+/** @brief Barva bajtu pod kurzorem při editaci (odliší zápis od prohlížení). */
+static inline ImU32 hexview_cursor_edit_color ( void ) { return ui_col ( UI_COL_RED_TEXT ); }
+
+/** @brief Barva stříšky pod editovaným půlbajtem nebo znakem. */
+static inline ImU32 hexview_caret_color_u32 ( void ) { return ui_col ( UI_COL_RED ); }
+
+/** @brief Barva podtržení nedávno upravených bajtů (stav "neuložená změna"). */
+static inline ImU32 hexview_edited_color ( void ) { return ui_col ( UI_COL_AMBER ); }
+
+/**
+ * @brief Barva tokenu s danou průhledností (podklad řádku PC a SP).
+ * @param token Token UI_COL_*.
+ * @param alpha Průhlednost 0 až 255.
+ * @return Barva.
+ */
+static inline ImU32 hexview_tint ( ImU32 token, unsigned alpha )
 {
-    return IM_COL32 ( 255, 90, 80, 255 );
+    return ( token & ~IM_COL32_A_MASK ) | ( ( ImU32 ) alpha << IM_COL32_A_SHIFT );
 }
 
 /* V1-polish-2 Bug 6+7: deferred open requested z hit-testu (right-click)
@@ -198,9 +220,28 @@ static inline ImU32 hexview_caret_color_u32 ( void )
 static bool s_ctx_open_requested = false;
 static uint32_t s_ctx_target_addr = 0;
 
+/**
+ * @brief Přesná (nezaokrouhlená) šířka textu aktuálním písmem.
+ *
+ * ImGui::CalcTextSize() šířku zaokrouhluje nahoru na celé px. Posun znaku
+ * neproporcionálního písma bývá necelý (16 px písmo: asi 7,33 px), takže
+ * šířka jednoho znaku z CalcTextSize("0") (8 px) se přes řádek sčítala
+ * a hit-test kliku i podklady bajtů se proti vykresleným znakům posouvaly
+ * (klik na poslední bajt 16bajtového řádku vybral bajt o dva vlevo).
+ *
+ * @param s Text (UTF-8, ukončený nulou).
+ * @return Šířka v px obrazovky.
+ * @pre Uvnitř snímku ImGui, s písmem, kterým se text kreslí.
+ */
+static float hexview_text_advance ( const char *s )
+{
+    return ImGui::GetFont ( )->CalcTextSizeA ( ImGui::GetFontSize ( ), FLT_MAX, 0.0f, s ).x;
+}
+
+
 /* Layout konstanty pro click hit-test - per řádek dopočítané z monospace
  * font metrics, předané hexview_render_row z hlavní funkce, aby se
- * neopakovaný CalcTextSize() volání. */
+ * neopakovaný CalcTextSize() volání. Šířky jsou přesné (hexview_text_advance). */
 typedef struct {
     float char_w;       /**< Šířka monospace znaku '0'. */
     float space_w;      /**< Šířka mezery (= char_w pro monospace). */
@@ -220,6 +261,25 @@ static float hexview_byte_x_offset ( const st_HEX_LAYOUT_METRICS *m, int col )
     int col_in_group = col % 4;
     return groups * ( 4.0f * m->pair_w + m->group_sep_w )
            + col_in_group * m->pair_w;
+}
+
+
+/**
+ * @brief Patří klik myši řádkům hex pohledu (okno tabulky je pod myší)?
+ *
+ * Hit-test kliku do bajtu porovnává jen polohu myši s řádkem. Bez tohoto
+ * testu posunul kurzor i klik do položky kontextové nabídky, rozbaleného
+ * komba nebo jiného okna, které nad řádky leží (V172). Otevřená nabídka
+ * jinde klik nad řádky nezablokuje (AllowWhenBlockedByPopup): pravý klik na
+ * jiný bajt při otevřené nabídce dál přesune kurzor a nabídku otevře znovu.
+ * Modál klik blokuje.
+ *
+ * @return true = okno, ve kterém se kreslí řádky, je pod myší.
+ * @pre Uvnitř okna tabulky hex pohledu (mezi BeginTable a EndTable).
+ */
+static bool hexview_click_reaches_rows ( void )
+{
+    return ImGui::IsWindowHovered ( ImGuiHoveredFlags_AllowWhenBlockedByPopup );
 }
 
 
@@ -324,7 +384,7 @@ static void hexview_paint_edited_marks ( const ImVec2 &origin, float char_w,
         float x1 = x0 + 2.0f * char_w;
         float y  = origin.y + line_h - 1.0f;
         dl->AddRectFilled ( ImVec2 ( x0, y ),
-                            ImVec2 ( x1, y + 2.0f ),
+                            ImVec2 ( x1, y + ui_px(1.0f) ),
                             color );
     }
 }
@@ -346,7 +406,7 @@ static void hexview_paint_edited_marks_ascii ( const ImVec2 &origin, float char_
         float x1 = x0 + char_w;
         float y  = origin.y + line_h - 1.0f;
         dl->AddRectFilled ( ImVec2 ( x0, y ),
-                            ImVec2 ( x1, y + 2.0f ),
+                            ImVec2 ( x1, y + ui_px(1.0f) ),
                             color );
     }
 }
@@ -399,7 +459,7 @@ static void hexview_paint_ascii_bg_rects ( const ImVec2 &origin, float char_w,
 
 /* V6.1: helper pro per-byte annotation hover tooltip. Lookup annotation
  * pro (region_kind, sub_id, target_addr); pokud existuje, vyrenderuje
- * ImGui::BeginTooltip + color swatch + addr + text. Volá se z HEX i ASCII
+ * UiTooltipScope + color swatch + addr + text. Volá se z HEX i ASCII
  * hover hit-test bloků v hexview_render_row.
  *
  * Pre: voláno v aktivním ImGui scope (typicky uvnitř BeginChild hex view),
@@ -416,19 +476,20 @@ static void hexview_render_annotation_tooltip ( uint32_t target_addr,
         extras->region_kind, extras->sub_id, target_addr );
     if ( !a ) return;
 
-    ImGui::BeginTooltip ( );
+    /* písmo a zalamování se vyjmou před EndTooltip() (UiTooltipScope) */
+    UiTooltipScope tip;
+    if ( !tip ) return;
     ImVec4 col;
     col.x = ( ( a->color_rgba >> 24 ) & 0xFF ) / 255.0f;
     col.y = ( ( a->color_rgba >> 16 ) & 0xFF ) / 255.0f;
     col.z = ( ( a->color_rgba >>  8 ) & 0xFF ) / 255.0f;
     col.w = ( ( a->color_rgba >>  0 ) & 0xFF ) / 255.0f;
     ImGui::ColorButton ( "##mb_annot_hover_swatch", col,
-                          ImGuiColorEditFlags_NoTooltip, ImVec2 ( 12, 12 ) );
+                          ImGuiColorEditFlags_NoTooltip, ui_px2 ( 7, 7 ) );
     ImGui::SameLine ( );
     ImGui::TextDisabled ( "0x%X", ( unsigned ) target_addr );
     ImGui::Separator ( );
     ImGui::TextUnformatted ( a->text );
-    ImGui::EndTooltip ( );
 }
 
 
@@ -466,17 +527,17 @@ static void hexview_render_row ( st_MEMBROWSER_STATE *st,
      * = control flow je důležitější). */
     if ( pc_in_row >= 0 ) {
         ImGui::TableSetBgColor ( ImGuiTableBgTarget_RowBg0,
-                                  IM_COL32 ( 30, 60, 110, 255 ) );
+                                  hexview_tint ( UI_COL_ACCENT, HEXVIEW_ROW_TINT_ALPHA ) );
     } else if ( sp_in_row >= 0 ) {
         ImGui::TableSetBgColor ( ImGuiTableBgTarget_RowBg0,
-                                  IM_COL32 ( 30, 90, 60, 255 ) );
+                                  hexview_tint ( UI_COL_GREEN, HEXVIEW_ROW_TINT_ALPHA ) );
     }
 
     /* Sloupec 0: adresa - žlutě (per stará GTK reference). Prefix s
      * PC/SP marker pro Logical region: " P AAAA: " / " S AAAA: " /
      * "PS AAAA:". Pro ne-Logical bez markeru jen "AAAA:". */
     ImGui::TableSetColumnIndex ( 0 );
-    ImGui::PushStyleColor ( ImGuiCol_Text, c_addr_color );
+    ImGui::PushStyleColor ( ImGuiCol_Text, hexview_addr_color ( ) );
     if ( pcsp && pcsp->pc_sp_valid && ( pcsp->show_pc || pcsp->show_sp ) ) {
         char marker[3];
         marker[0] = ( pc_in_row >= 0 ) ? 'P' : ' ';
@@ -518,10 +579,10 @@ static void hexview_render_row ( st_MEMBROWSER_STATE *st,
     }
 
     /* Pre-emit bg rectangles do drawList - musí být PŘED Text aby šly
-     * pod text. Monospace char width = CalcTextSize("X").x. */
+     * pod text. Monospace char width = přesná šířka "X" (hexview_text_advance). */
     if ( have_bg ) {
         ImVec2 origin = ImGui::GetCursorScreenPos ( );
-        float char_w = ImGui::CalcTextSize ( "X" ).x;
+        float char_w = hexview_text_advance ( "X" );
         float line_h = ImGui::GetTextLineHeight ( );
         hexview_paint_bg_rects ( origin, char_w, line_h, row_len, bg_colors );
     }
@@ -545,11 +606,11 @@ static void hexview_render_row ( st_MEMBROWSER_STATE *st,
     }
     if ( have_edited_marks ) {
         ImVec2 origin = ImGui::GetCursorScreenPos ( );
-        float char_w = ImGui::CalcTextSize ( "X" ).x;
+        float char_w = hexview_text_advance ( "X" );
         float line_h = ImGui::GetTextLineHeight ( );
         /* Žlutá s plnou alfou - viditelná i bez bg, ale tenký underline
          * neruší čitelnost hex digit. */
-        ImU32 col = IM_COL32 ( 255, 220, 70, 255 );
+        ImU32 col = hexview_edited_color ( );
         hexview_paint_edited_marks ( origin, char_w, line_h, row_len,
                                       edited_marks, col );
     }
@@ -648,9 +709,9 @@ static void hexview_render_row ( st_MEMBROWSER_STATE *st,
     /* Render pre / cursor / post.
      *
      * V1-polish-2 Bug 3+4: cur cell v HEX dostává jinou barvu podle režimu:
-     *   - BROWSE (edit_enabled OFF) nebo edit_mode=ASCII → c_cursor_color
-     *     (žlutá, klasická "browse highlight").
-     *   - EDIT HEX (edit_enabled ON A edit_mode=HEX) → c_cursor_edit_color
+     *   - BROWSE (edit_enabled OFF) nebo edit_mode=ASCII → hexview_cursor_color()
+     *     (jantarová, klasická "browse highlight").
+     *   - EDIT HEX (edit_enabled ON A edit_mode=HEX) → hexview_cursor_edit_color()
      *     (červená, "writing mode").
      * Po renderu cur cell vykreslíme úzký caret (vertikální čára) pod
      * aktivní nibble (st->edit_nibble: 0=high, 1=low) - vizuálně ukazuje
@@ -666,10 +727,11 @@ static void hexview_render_row ( st_MEMBROWSER_STATE *st,
     }
     if ( cursor_in_row >= 0 ) {
         cur_cell_pos = ImGui::GetCursorScreenPos ( );
-        ImVec4 cur_col = hex_edit_cur ? c_cursor_edit_color : c_cursor_color;
+        const ImU32 cur_col = hex_edit_cur ? hexview_cursor_edit_color ( ) : hexview_cursor_color ( );
         ImGui::PushStyleColor ( ImGuiCol_Text, cur_col );
         ImGui::TextUnformatted ( hex_cur );
         ImGui::PopStyleColor ( );
+        ui_test_mark ( "mb.hex_cursor" );
         if ( p_post > 0 ) ImGui::SameLine ( 0, 0 );
     }
     if ( p_post > 0 ) {
@@ -690,7 +752,7 @@ static void hexview_render_row ( st_MEMBROWSER_STATE *st,
         float line_h = ImGui::GetTextLineHeight ( );
         float y = cur_cell_pos.y + line_h - 1.0f;
         dl->AddRectFilled ( ImVec2 ( nib_x, y ),
-                            ImVec2 ( nib_x + ch, y + 2.0f ),
+                            ImVec2 ( nib_x + ch, y + ui_px(1.0f) ),
                             hexview_caret_color_u32 ( ) );
     }
 
@@ -704,8 +766,10 @@ static void hexview_render_row ( st_MEMBROWSER_STATE *st,
      * Vyhodnocuje se per-row v render-time - pokud byl klik LMB/RMB v tomto
      * frame A jeho Y padá do tohoto řádku A X do hex oblasti, posuneme
      * cursor. RMB navíc označí "open context menu" pro top-level dispatch.
-     * Test Y rozsahu = mezi hex_screen_pos.y a (+ row height). */
-    if ( metrics && metrics->pair_w > 0.0f ) {
+     * Test Y rozsahu = mezi hex_screen_pos.y a (+ row height). Klik se
+     * počítá jen nad oknem tabulky, ne nad nabídkou, rozbaleným kombem
+     * nebo jiným oknem, které nad řádky leží (V172). */
+    if ( metrics && metrics->pair_w > 0.0f && hexview_click_reaches_rows ( ) ) {
         bool lmb = ImGui::IsMouseClicked ( ImGuiMouseButton_Left );
         bool rmb = ImGui::IsMouseClicked ( ImGuiMouseButton_Right );
         if ( lmb || rmb ) {
@@ -760,22 +824,23 @@ static void hexview_render_row ( st_MEMBROWSER_STATE *st,
             const st_SYMBOL *sym = sym_db_lookup_by_addr (
                 ( uint32_t ) row_addr, 0 );
             if ( sym && sym->name ) {
-                ImGui::TextColored (
-                    ImVec4 ( 0.95f, 0.85f, 0.35f, 1.00f ),
-                    "%s ", sym->name );
+                ImGui::PushStyleColor ( ImGuiCol_Text, ui_col ( UI_COL_AMBER ) );
+                ImGui::Text ( "%s ", sym->name );
+                ImGui::PopStyleColor ( );
                 if ( ImGui::IsItemHovered ( ) ) {
-                    const char *kind_str = "symbol";
+                    /* druh zdroje symbolu: jména formátů NoICE a sjasmplus se nepřekládají */
+                    const char *kind_str = _( "symbol" );
                     switch ( sym->source ) {
-                        case SYM_SOURCE_LBL: kind_str = "user label"; break;
-                        case SYM_SOURCE_MAP: kind_str = "linker map"; break;
+                        case SYM_SOURCE_LBL: kind_str = _( "user label" ); break;
+                        case SYM_SOURCE_MAP: kind_str = _( "linker map" ); break;
                         case SYM_SOURCE_NOI: kind_str = "NoICE"; break;
                         case SYM_SOURCE_SJASMPLUS: kind_str = "sjasmplus"; break;
                     }
                     if ( sym->comment ) {
-                        ImGui::SetTooltip ( "%s (%s)\n%s",
+                        ui_tooltip_showf ( "%s (%s)\n%s",
                                             sym->name, kind_str, sym->comment );
                     } else {
-                        ImGui::SetTooltip ( "%s (%s)",
+                        ui_tooltip_showf ( "%s (%s)",
                                             sym->name, kind_str );
                     }
                 }
@@ -789,16 +854,16 @@ static void hexview_render_row ( st_MEMBROWSER_STATE *st,
 
         /* V1: ASCII column bg colors (stejné per-byte mapping jako hex). */
         if ( have_bg ) {
-            float char_w = ImGui::CalcTextSize ( "X" ).x;
+            float char_w = hexview_text_advance ( "X" );
             float line_h = ImGui::GetTextLineHeight ( );
             hexview_paint_ascii_bg_rects ( ascii_screen_pos, char_w, line_h, row_len, bg_colors );
         }
 
         /* Edit semantics: stejný recently-edited underline v ASCII column. */
         if ( have_edited_marks ) {
-            float char_w = ImGui::CalcTextSize ( "X" ).x;
+            float char_w = hexview_text_advance ( "X" );
             float line_h = ImGui::GetTextLineHeight ( );
-            ImU32 col = IM_COL32 ( 255, 220, 70, 255 );
+            ImU32 col = hexview_edited_color ( );
             hexview_paint_edited_marks_ascii ( ascii_screen_pos, char_w, line_h,
                                                  row_len, edited_marks, col );
         }
@@ -816,8 +881,9 @@ static void hexview_render_row ( st_MEMBROWSER_STATE *st,
         /* Click hit-test pro ASCII zónu (V1-polish-2 Bug 5+6+7) - obdoba
          * HEX zóny ale s ascii_w cell width. LMB posune cursor + přepne
          * edit_mode na ASCII (auto-mode-switch dle clicked column). RMB
-         * navíc spustí open context menu (top-level dispatch). */
-        if ( metrics && metrics->ascii_w > 0.0f ) {
+         * navíc spustí open context menu (top-level dispatch). Jen nad oknem
+         * tabulky (V172, viz HEX zóna). */
+        if ( metrics && metrics->ascii_w > 0.0f && hexview_click_reaches_rows ( ) ) {
             bool lmb = ImGui::IsMouseClicked ( ImGuiMouseButton_Left );
             bool rmb = ImGui::IsMouseClicked ( ImGuiMouseButton_Right );
             if ( lmb || rmb ) {
@@ -897,7 +963,7 @@ static void hexview_render_row ( st_MEMBROWSER_STATE *st,
          * než TextDisabled, ale tlumenější než hex sloupec). Cursor cell
          * ve žluté. V0-polish-2: dříve TextDisabled = příliš šedé, teď
          * světle modro-šedá (RGB 0.70/0.78/0.85). */
-        ImVec4 muted = ImVec4 ( 0.70f, 0.78f, 0.85f, 1.00f );
+        const ImU32 muted = ui_col ( UI_COL_TEXT_SECONDARY );
         ImGui::PushStyleColor ( ImGuiCol_Text, muted );
 
         /* V1-polish-2 Bug 3+4: cur cell v ASCII dostává červenou pokud
@@ -916,7 +982,7 @@ static void hexview_render_row ( st_MEMBROWSER_STATE *st,
         if ( cursor_in_row >= 0 ) {
             ascii_cur_pos = ImGui::GetCursorScreenPos ( );
             ImGui::PopStyleColor ( );
-            ImVec4 cur_col = ascii_edit_cur ? c_cursor_edit_color : c_cursor_color;
+            const ImU32 cur_col = ascii_edit_cur ? hexview_cursor_edit_color ( ) : hexview_cursor_color ( );
             ImGui::PushStyleColor ( ImGuiCol_Text, cur_col );
             ImGui::TextUnformatted ( buf_cur );
             ImGui::PopStyleColor ( );
@@ -942,7 +1008,7 @@ static void hexview_render_row ( st_MEMBROWSER_STATE *st,
             float line_h = ImGui::GetTextLineHeight ( );
             float y = ascii_cur_pos.y + line_h - 1.0f;
             dl->AddRectFilled ( ImVec2 ( ascii_cur_pos.x, y ),
-                                ImVec2 ( ascii_cur_pos.x + aw, y + 2.0f ),
+                                ImVec2 ( ascii_cur_pos.x + aw, y + ui_px(1.0f) ),
                                 hexview_caret_color_u32 ( ) );
         }
 
@@ -997,11 +1063,67 @@ static void hexview_render_row ( st_MEMBROWSER_STATE *st,
 }
 
 
-/* Globální flag pro toast zprávu při round-trip selhání ASCII edit.
- * Číst přes membrowser_hexview_get_edit_error/clear API. Drží jen jeden
- * zprávový řádek, nahradí se další chybou. Vlákno: UI only. */
-static char s_edit_error_msg[160] = { 0 };
-static bool s_edit_error_active = false;
+/**
+ * @brief Nastaví chybu editace "Write failed at" pro adresu ve stavovém řádku instance.
+ *
+ * Chyba je hláška instance (membrowser_status): platí
+ * MEMBROWSER_STATUS_MESSAGE_SECONDS a nahradí starší hlášku instance
+ * (výplň, undo); ve stavovém řádku je vždy novější (V175). Adresa má tolik
+ * číslic jako adresy hex pohledu (4, 6 nebo 8 podle velikosti regionu).
+ *
+ * @param st    Stav instance (index instance).
+ * @param addr  Offset v regionu, jehož zápis selhal.
+ * @param total Velikost regionu (počet číslic adresy).
+ * @pre Uvnitř kontextu ImGui (čas chyby).
+ */
+static void hexview_set_write_error ( const st_MEMBROWSER_STATE *st, uint64_t addr, uint64_t total )
+{
+    char what[64];
+    char msg[MEMBROWSER_STATUS_TEXT_MAX];
+    std::snprintf ( what, sizeof ( what ), _( "Write failed at 0x%0*X" ), hexview_addr_digits ( total ), ( unsigned ) addr );
+    std::snprintf ( msg, sizeof ( msg ), "%s: %s", _( "Edit error" ), what );
+    membrowser_status_set ( st->instance_idx, MB_STATUS_SRC_EDIT, UI_STATUS_ERROR, msg );
+}
+
+
+extern "C" void membrowser_hexview_set_readonly_error ( int instance_idx, uint64_t addr, uint64_t total )
+{
+    char what[96];
+    char msg[MEMBROWSER_STATUS_TEXT_MAX];
+    std::snprintf ( what, sizeof ( what ), _( "0x%0*X is read-only memory, the byte did not change" ), hexview_addr_digits ( total ),
+                    ( unsigned ) addr );
+    std::snprintf ( msg, sizeof ( msg ), "%s: %s", _( "Edit error" ), what );
+    membrowser_status_set ( instance_idx, MB_STATUS_SRC_EDIT, UI_STATUS_ERROR, msg );
+}
+
+
+extern "C" int membrowser_hexview_write_verified ( const st_HEX_VIEW_BACKEND *be, uint64_t offset, const uint8_t *data,
+                                                    const uint8_t *before, uint32_t len, uint8_t *readback,
+                                                    uint32_t *out_rejected, uint64_t *out_first_rejected )
+{
+    if ( out_rejected ) *out_rejected = 0;
+    if ( out_first_rejected ) *out_first_rejected = offset;
+    if ( !be || !be->write_bytes || !data || !before || !readback || len == 0 ) return -1;
+    /* bez zápisu (chyba) i za koncem kratšího zápisu zůstává původní obsah */
+    std::memcpy ( readback, before, len );
+    const int wr = be->write_bytes ( be->ctx, offset, data, len );
+    if ( wr <= 0 ) return wr;
+    const uint32_t n = ( ( uint32_t ) wr < len ) ? ( uint32_t ) wr : len;
+    if ( !be->read_bytes || be->read_bytes ( be->ctx, offset, readback, n ) != ( int ) n ) {
+        /* zpětné čtení selhalo: výsledek nejde ověřit, platí zapsané hodnoty (chování před ověřováním) */
+        std::memcpy ( readback, data, n );
+        return wr;
+    }
+    uint32_t rejected = 0;
+    for ( uint32_t i = 0; i < n; i++ ) {
+        if ( readback[i] == before[i] && before[i] != data[i] ) {
+            if ( rejected == 0 && out_first_rejected ) *out_first_rejected = offset + i;
+            rejected++;
+        }
+    }
+    if ( out_rejected ) *out_rejected = rejected;
+    return wr;
+}
 
 /* V1-polish-4: registrované ImGui IDs toolbar InputText prvků (Goto HEX,
  * Goto DEC, Search pattern). Pokud má jeden z nich ActiveID v daném frame,
@@ -1111,14 +1233,16 @@ static bool hexview_toolbar_input_has_focus ( void )
  * aktivním item.
  */
 extern "C" void membrowser_hexview_handle_global_shortcuts ( st_MEMBROWSER_STATE *st,
-                                                               bool writable )
+                                                               bool writable,
+                                                               bool esc_pressed )
 {
     if ( !st ) return;
     /* IsWindowFocused na CURRENT window (= mb hlavní okno) včetně child
      * windows (hex view a layers panel jsou child). RootWindow flag NE -
      * jiná top-level okna (např. Disassembler) by jinak nezapnula F2 pro
-     * Memory Browser. */
-    if ( !ImGui::IsWindowFocused ( ImGuiFocusedFlags_ChildWindows ) ) return;
+     * Memory Browser. NoPopupHierarchy: nabídka, roleta komba nebo modál
+     * otevřené z okna mají fokus samy a klávesy patří jim (V174). */
+    if ( !ImGui::IsWindowFocused ( ImGuiFocusedFlags_ChildWindows | ImGuiFocusedFlags_NoPopupHierarchy ) ) return;
 
     ImGuiIO &io = ImGui::GetIO ( );
     /* Ignoruj modifikované varianty (Ctrl+F2 atd. nejsou tato akce). */
@@ -1129,18 +1253,21 @@ extern "C" void membrowser_hexview_handle_global_shortcuts ( st_MEMBROWSER_STATE
         if ( writable || st->edit_enabled ) {
             st->edit_enabled = !st->edit_enabled;
             st->edit_nibble = 0;
-            s_edit_error_active = false;
+            membrowser_status_clear ( st->instance_idx, MB_STATUS_SRC_EDIT );
         }
         return;
     }
 
-    /* Esc: pokud edit ON, vypne. Jinak no-op (nepolykáme Esc pro jiné
-     * shortcuty). */
-    if ( ImGui::IsKeyPressed ( ImGuiKey_Escape, false ) ) {
+    /* Esc: pokud edit ON, vypne. Jinak no-op. Stisk posoudil volající
+     * (ui_window_escape_pressed()): Esc, který zavřel nabídku nebo roletu,
+     * nebo Esc v textovém poli se nepočítá. Okno Memory Browseru předává
+     * Esc jen tehdy, když na něj v řadě Esc (hledání, Edit, okno) přišla řada
+     * vypnout Edit; jinak false. */
+    if ( esc_pressed ) {
         if ( st->edit_enabled ) {
             st->edit_enabled = false;
             st->edit_nibble = 0;
-            s_edit_error_active = false;
+            membrowser_status_clear ( st->instance_idx, MB_STATUS_SRC_EDIT );
         }
         return;
     }
@@ -1182,7 +1309,9 @@ static void hexview_handle_edit_input ( st_MEMBROWSER_STATE *st,
     if ( !be || !be->write_bytes ) return;
     if ( total == 0 ) return;
     if ( !st->edit_enabled ) return;
-    if ( !ImGui::IsWindowFocused ( ImGuiFocusedFlags_RootAndChildWindows ) ) return;
+    /* Bez hierarchie popupů: s otevřeným modálem (Fill, poznámka),
+     * nabídkou nebo roletou by hex klávesy zapsaly do paměti (V174). */
+    if ( !ImGui::IsWindowFocused ( ImGuiFocusedFlags_RootAndChildWindows | ImGuiFocusedFlags_NoPopupHierarchy ) ) return;
     if ( ImGui::IsAnyItemActive ( ) ) return;
 
     ImGuiIO &io = ImGui::GetIO ( );
@@ -1233,12 +1362,17 @@ static void hexview_handle_edit_input ( st_MEMBROWSER_STATE *st,
              * region info), undo push se vynechá - žádné dispatch potom
              * Ctrl+Z nedohledá záznam pro správný region. */
             if ( new_byte != cur_byte ) {
-                /* Write-through. */
-                int wr = be->write_bytes ( be->ctx, pos, &new_byte, 1 );
+                /* Write-through se zpětným čtením: ROM v regionu Logical Z80 zápis zahodí. */
+                uint8_t now_byte = new_byte;
+                uint32_t rejected = 0;
+                int wr = membrowser_hexview_write_verified ( be, pos, &new_byte, &cur_byte, 1, &now_byte, &rejected, NULL );
                 if ( wr != 1 ) {
-                    std::snprintf ( s_edit_error_msg, sizeof ( s_edit_error_msg ),
-                                    "Write failed at 0x%08X", ( unsigned ) pos );
-                    s_edit_error_active = true;
+                    hexview_set_write_error ( st, pos, total );
+                    return;
+                }
+                if ( rejected ) {
+                    /* bez undo, značky i posunu kurzoru: v paměti se nic nezměnilo */
+                    membrowser_hexview_set_readonly_error ( st->instance_idx, pos, total );
                     return;
                 }
                 /* Po úspěšném write: undo push starého bytu + mark recently
@@ -1262,10 +1396,10 @@ static void hexview_handle_edit_input ( st_MEMBROWSER_STATE *st,
                     membrowser_edited_check_unmark ( st->instance_idx,
                                                       s_current_extras_kind,
                                                       s_current_extras_sub_id,
-                                                      ( uint32_t ) pos, new_byte );
+                                                      ( uint32_t ) pos, now_byte );
                 }
             }
-            s_edit_error_active = false;
+            membrowser_status_clear ( st->instance_idx, MB_STATUS_SRC_EDIT );
             /* Posun nibble / cursor. */
             if ( st->edit_nibble == 0 ) {
                 st->edit_nibble = 1;
@@ -1343,18 +1477,23 @@ static void hexview_handle_edit_input ( st_MEMBROWSER_STATE *st,
             if ( be->read_bytes ( be->ctx, cpos, &old_byte, 1 ) != 1 ) break;
 
             if ( new_byte != old_byte ) {
-                int wr = be->write_bytes ( be->ctx, cpos, &new_byte, 1 );
+                uint8_t now_byte = new_byte;
+                uint32_t rejected = 0;
+                int wr = membrowser_hexview_write_verified ( be, cpos, &new_byte, &old_byte, 1, &now_byte, &rejected, NULL );
                 if ( wr != 1 ) {
-                    std::snprintf ( s_edit_error_msg, sizeof ( s_edit_error_msg ),
-                                    "Write failed at 0x%08X", ( unsigned ) cpos );
-                    s_edit_error_active = true;
+                    hexview_set_write_error ( st, cpos, total );
+                    return;
+                }
+                if ( rejected ) {
+                    /* paměť jen pro čtení: bez undo, značky i posunu kurzoru */
+                    membrowser_hexview_set_readonly_error ( st->instance_idx, cpos, total );
                     return;
                 }
                 if ( s_current_extras_valid ) {
                     membrowser_undo_push ( s_current_extras_kind,
                                             s_current_extras_sub_id,
                                             cpos, &old_byte, 1 );
-                    /* V1.5+: mark s original=old_byte + check_unmark s new_byte
+                    /* V1.5+: mark s original=old_byte + check_unmark s hodnotou po zápisu
                      * (= případ kdy ASCII edit vrátí byte na session-original). */
                     membrowser_edited_mark ( st->instance_idx,
                                               s_current_extras_kind,
@@ -1363,10 +1502,10 @@ static void hexview_handle_edit_input ( st_MEMBROWSER_STATE *st,
                     membrowser_edited_check_unmark ( st->instance_idx,
                                                       s_current_extras_kind,
                                                       s_current_extras_sub_id,
-                                                      ( uint32_t ) cpos, new_byte );
+                                                      ( uint32_t ) cpos, now_byte );
                 }
             }
-            s_edit_error_active = false;
+            membrowser_status_clear ( st->instance_idx, MB_STATUS_SRC_EDIT );
 
             /* Posun cursor na další byte. */
             if ( cpos + 1 < total ) {
@@ -1378,17 +1517,15 @@ static void hexview_handle_edit_input ( st_MEMBROWSER_STATE *st,
 }
 
 
-/* Public accessor pro edit error toast v okně (vykresluje se nad bottom bar). */
-extern "C" const char *membrowser_hexview_get_edit_error ( void )
+extern "C" const char *membrowser_hexview_get_edit_error ( int instance_idx )
 {
-    return s_edit_error_active ? s_edit_error_msg : NULL;
+    return membrowser_status_get_from ( instance_idx, MB_STATUS_SRC_EDIT );
 }
 
 
-extern "C" void membrowser_hexview_clear_edit_error ( void )
+extern "C" void membrowser_hexview_clear_edit_error ( int instance_idx )
 {
-    s_edit_error_active = false;
-    s_edit_error_msg[0] = '\0';
+    membrowser_status_clear ( instance_idx, MB_STATUS_SRC_EDIT );
 }
 
 
@@ -1478,11 +1615,12 @@ extern "C" void membrowser_hexview_render_ex ( st_MEMBROWSER_STATE *st,
     if ( mono ) ImGui::PushFont ( mono );
 
     /* Spočítej layout metrics pro hit-test (F1). Musí být po PushFont,
-     * aby CalcTextSize vrátil monospace metriky. Šířka mezery = char_w
-     * pro monospace font (všechny znaky stejně široké). */
+     * aby šířky byly monospace metriky. Šířka mezery = char_w
+     * pro monospace font (všechny znaky stejně široké). Přesné šířky,
+     * ne zaokrouhlené CalcTextSize() (viz hexview_text_advance). */
     st_HEX_LAYOUT_METRICS metrics;
-    metrics.char_w = ImGui::CalcTextSize ( "0" ).x;
-    metrics.space_w = ImGui::CalcTextSize ( " " ).x;
+    metrics.char_w = hexview_text_advance ( "0" );
+    metrics.space_w = hexview_text_advance ( " " );
     /* "XX " = 2 hex digity + 1 mezera. */
     metrics.pair_w = metrics.char_w * 2.0f + metrics.space_w;
     /* "| " = pipe + mezera (= 2 znaky, monospace všechny stejné). */
@@ -1514,19 +1652,28 @@ extern "C" void membrowser_hexview_render_ex ( st_MEMBROWSER_STATE *st,
     ImGuiListClipper clipper;
     clipper.Begin ( n_rows, row_h );
 
-    /* Pokud se cursor přesunul mimo viewport, force-scroll. */
-    static int s_last_cursor_row = -1;
-    if ( s_last_cursor_row != cursor_row ) {
+    /* Pokud se cursor přesunul mimo viewport, force-scroll. Poslední řádek
+     * kurzoru je ve stavu instance (V171), jinak by dvě okna s kurzorem na
+     * různých řádcích viděla pohyb kurzoru každý snímek. */
+    if ( st->last_cursor_row != cursor_row ) {
         float target_y = ( float ) cursor_row * row_h;
         /* Pokud výrazně off-screen, scroll. */
         float scroll_max = ImGui::GetScrollMaxY ( );
+        bool done = true;
         if ( target_y < ImGui::GetScrollY ( ) || target_y > ImGui::GetScrollY ( ) + avail_h - row_h ) {
             float new_scroll = target_y - avail_h * 0.5f;
             if ( new_scroll < 0 ) new_scroll = 0;
-            if ( new_scroll > scroll_max ) new_scroll = scroll_max;
+            /* V prvním snímku nové tabulky ještě není známá výška obsahu
+             * (posun nejvýš 0): posun se zopakuje příští snímek, jinak by
+             * nově otevřené okno s kurzorem daleko od začátku zůstalo na
+             * začátku regionu. */
+            if ( new_scroll > scroll_max ) {
+                if ( scroll_max <= 0.0f ) done = false;
+                new_scroll = scroll_max;
+            }
             ImGui::SetScrollY ( new_scroll );
         }
-        s_last_cursor_row = cursor_row;
+        if ( done ) st->last_cursor_row = cursor_row;
     }
 
     while ( clipper.Step ( ) ) {
@@ -1549,6 +1696,24 @@ extern "C" void membrowser_hexview_render_ex ( st_MEMBROWSER_STATE *st,
     }
     clipper.End ( );
 
+    /* Šířka celého řádku pro minimální šířku okna (st->hex_content_w): sloupce
+     * adresy a bajtů mají pevnou šířku podle obsahu, takže začátek posledního
+     * sloupce na šířce tabulky nezávisí; sloupec ASCII je bpr znaků. Dokud
+     * tabulka šířky sloupců teprve zjišťuje (první snímky nové tabulky),
+     * zůstává dřívější hodnota. */
+    {
+        const ImGuiTable *table = ImGui::GetCurrentTable ( );
+        bool settled = !table->IsInitializing;
+        for ( int c = 0; c < n_cols && settled; c++ ) {
+            if ( table->Columns[c].AutoFitQueue != 0 ) settled = false;
+        }
+        if ( settled ) {
+            const ImGuiTableColumn *last = &table->Columns[n_cols - 1];
+            const float end_x = st->ascii_column_visible ? last->WorkMinX + ( float ) bpr * metrics.ascii_w : last->WorkMaxX;
+            st->hex_content_w = ceilf ( end_x - table->OuterRect.Min.x + table->CellPaddingX + ImGui::GetStyle ( ).ScrollbarSize );
+        }
+    }
+
     ImGui::EndTable ( );
 
     if ( mono ) ImGui::PopFont ( );
@@ -1567,7 +1732,7 @@ extern "C" void membrowser_hexview_render_ex ( st_MEMBROWSER_STATE *st,
         if ( extras->region_kind == REGION_KIND_LOGICAL ) {
             char hex_buf[16];
             std::snprintf ( hex_buf, sizeof ( hex_buf ), "%04X", target );
-            if ( ImGui::MenuItem ( _( "Add bookmark for current cursor" ) ) ) {
+            if ( ImGui::MenuItem ( _L ( "Add Bookmark##mb_row_bm" ) ) ) {
                 bookmarks_add ( hex_buf, NULL );
             }
             /* V2: cross-window Show in Memory Map.
@@ -1600,14 +1765,14 @@ extern "C" void membrowser_hexview_render_ex ( st_MEMBROWSER_STATE *st,
         bool is_frz = freeze_is_frozen ( extras->region_kind, extras->sub_id,
                                           target, NULL );
         if ( is_frz ) {
-            if ( ImGui::MenuItem ( _( "Unfreeze byte at cursor" ) ) ) {
+            if ( ImGui::MenuItem ( _L ( "Unfreeze Byte##mb_edit_unfreeze" ) ) ) {
                 (void) dbg_ui_freeze_remove ( extras->region_kind,
                                              extras->sub_id, target );
             }
         } else {
-            char fz_label[64];
+            char fz_label[96];
             std::snprintf ( fz_label, sizeof ( fz_label ),
-                            _( "Freeze byte at cursor (= 0x%02X)" ),
+                            _( "Freeze Byte (= 0x%02X)###mb_edit_freeze" ),
                             ( unsigned ) cur_val );
             bool fz_dis = !have_val;
             if ( fz_dis ) ImGui::BeginDisabled ( );
@@ -1625,7 +1790,7 @@ extern "C" void membrowser_hexview_render_ex ( st_MEMBROWSER_STATE *st,
          * v paletě jen reportovaly chybu). */
         if ( st->edit_enabled ) {
             ImGui::Separator ( );
-            if ( ImGui::MenuItem ( _( "Insert character..." ) ) ) {
+            if ( ImGui::MenuItem ( _L ( "Insert Character...##mb_edit_charins" ) ) ) {
                 membrowser_char_inserter_open ( st->instance_idx );
             }
         }
@@ -1635,7 +1800,7 @@ extern "C" void membrowser_hexview_render_ex ( st_MEMBROWSER_STATE *st,
          * pod kurzorem (přepočet byte offset -> char_idx). */
         if ( extras->region_kind == REGION_KIND_PCG_1500 ) {
             ImGui::Separator ( );
-            if ( ImGui::MenuItem ( _( "Open in PCG editor..." ) ) ) {
+            if ( ImGui::MenuItem ( _L ( "Open in PCG Editor...##mb_row_pcg" ) ) ) {
                 int char_idx = ( int ) ( target / 8 );
                 if ( char_idx < 0 ) char_idx = 0;
                 if ( char_idx > MEMBROWSER_PCG_CHAR_COUNT - 1 ) char_idx = MEMBROWSER_PCG_CHAR_COUNT - 1;
@@ -1660,60 +1825,53 @@ extern "C" void membrowser_hexview_render_ex ( st_MEMBROWSER_STATE *st,
         const st_MB_ANNOTATION *ex_annot = membrowser_annotations_find (
             extras->region_kind, extras->sub_id, ( uint32_t ) target );
         const char *annot_label = ex_annot
-            ? _( "Edit annotation at cursor..." )
-            : _( "Add annotation at cursor..." );
+            ? _L ( "Edit Annotation...##mb_edit_annot" )
+            : _L ( "Add Annotation...##mb_edit_annot" );
         if ( ImGui::MenuItem ( annot_label ) ) {
-            membrowser_annot_dialog_request_open ( extras->region_kind,
+            membrowser_annot_dialog_request_open ( st->instance_idx, extras->region_kind,
                                                      extras->sub_id,
                                                      ( uint32_t ) target );
         }
         if ( ex_annot ) {
-            if ( ImGui::MenuItem ( _( "Delete annotation at cursor" ) ) ) {
-                membrowser_annotations_remove ( extras->region_kind,
+            if ( ImGui::MenuItem ( _L ( "Delete Annotation##mb_edit_annot_del" ) ) ) {
+                membrowser_annot_dialog_delete_at ( extras->region_kind,
                                                   extras->sub_id,
                                                   ( uint32_t ) target );
             }
         }
 
-        /* V6: Fill memory + Undo/Redo sekce.
-         *
-         * Fill: vyžádá modal dialog skrz request_open; vlastní render
-         * dialogu běží v hlavní mb okenní render funkci (po EndChild
-         * hex view scope, aby modal nepřebral input focus pod hex view).
-         *
-         * Undo/Redo: zobrazí počet úrovní v label. Disabled pokud 0
-         * v daném směru. */
+        /* Fill a Undo/Redo: stejné položky jako v nabídce Edit okna. Zápis
+         * jen se zapnutým Edit (backend má write_bytes); dřív Fill skončil
+         * chybou až po Apply. Fill vyžádá modál, který kreslí okno instance
+         * mimo vnořené okno hex pohledu. Počet úrovní undo je v popisku. */
+        const bool can_write = ( be && be->write_bytes );
         ImGui::Separator ( );
-        if ( ImGui::MenuItem ( _( "Fill at cursor..." ) ) ) {
-            membrowser_fill_dialog_request_open ( extras->region_kind,
+        if ( ImGui::MenuItem ( _L ( "Fill at Cursor...##mb_edit_fill" ), NULL, false, can_write ) ) {
+            membrowser_fill_dialog_request_open ( st->instance_idx, extras->region_kind,
                                                     extras->sub_id,
-                                                    ( uint64_t ) target );
+                                                    ( uint64_t ) target, total, extras->region_name );
         }
         int undo_n = 0, redo_n = 0;
         membrowser_undo_stats ( extras->region_kind, extras->sub_id,
                                   &undo_n, &redo_n );
-        char undo_label[64];
-        char redo_label[64];
-        std::snprintf ( undo_label, sizeof ( undo_label ),
-                        _( "Undo  (%d levels)\tCtrl+Z" ), undo_n );
-        std::snprintf ( redo_label, sizeof ( redo_label ),
-                        _( "Redo  (%d levels)\tCtrl+Y" ), redo_n );
-        bool undo_dis = ( undo_n == 0 );
-        if ( undo_dis ) ImGui::BeginDisabled ( );
-        if ( ImGui::MenuItem ( undo_label ) ) {
+        char undo_text[80];
+        char redo_text[80];
+        char undo_label[96];
+        char redo_label[96];
+        std::snprintf ( undo_text, sizeof ( undo_text ), _( "Undo (%d levels)" ), undo_n );
+        std::snprintf ( redo_text, sizeof ( redo_text ), _( "Redo (%d levels)" ), redo_n );
+        std::snprintf ( undo_label, sizeof ( undo_label ), "%s###mb_row_undo", undo_text );
+        std::snprintf ( redo_label, sizeof ( redo_label ), "%s###mb_row_redo", redo_text );
+        if ( ImGui::MenuItem ( undo_label, "Ctrl+Z", false, can_write && undo_n > 0 ) ) {
             membrowser_fill_dialog_do_undo ( be, extras->region_kind,
                                                extras->sub_id,
                                                st->instance_idx );
         }
-        if ( undo_dis ) ImGui::EndDisabled ( );
-        bool redo_dis = ( redo_n == 0 );
-        if ( redo_dis ) ImGui::BeginDisabled ( );
-        if ( ImGui::MenuItem ( redo_label ) ) {
+        if ( ImGui::MenuItem ( redo_label, "Ctrl+Y", false, can_write && redo_n > 0 ) ) {
             membrowser_fill_dialog_do_redo ( be, extras->region_kind,
                                                extras->sub_id,
                                                st->instance_idx );
         }
-        if ( redo_dis ) ImGui::EndDisabled ( );
 
         ImGui::EndPopup ( );
     }

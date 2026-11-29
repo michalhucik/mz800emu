@@ -16,6 +16,7 @@
  * pracovní vlákno.
  */
 
+#include "ui-imgui/uikit/ui_scale.h"
 #include "main.h"
 #include <stdbool.h>
 #include <stdint.h>
@@ -23,6 +24,7 @@
 #include <glib.h>
 
 #include "libs/imgui/imgui.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_showf(): bubliny se zalamováním */
 #include "ui-imgui/imgui_modal.h"
 
 // Lokalizace
@@ -122,7 +124,7 @@ void imgui_qdisk_storage_switch_popup(bool *p_open)
         const char *btn_cancel  = _L("Cancel");
 
         const ImGuiStyle &style = ImGui::GetStyle();
-        float btn_pad = style.FramePadding.x * 2.0f + 8.0f;
+        float btn_pad = style.FramePadding.x * 2.0f + ui_px(5.0f);
         auto label_width = [&](const char *s) -> float {
             const char *id = strstr(s, "##");
             const char *end = id ? id : s + strlen(s);
@@ -455,7 +457,7 @@ void imgui_menu_qdisk(void)
         };
         if (is_unicard && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         {
-            ImGui::SetTooltip(_("Forced R/O by UNICARD - cannot be changed."));
+            ui_tooltip_showf(_("Forced R/O by Unicard - cannot be changed."));
         };
 
         /* Faze 2: vizualni indikator fs_readonly. Pokud je soubor na disku
@@ -469,7 +471,7 @@ void imgui_menu_qdisk(void)
             ImGui::PopStyleColor();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             {
-                ImGui::SetTooltip(_("File on disk is not writable - effective R/O regardless of user setting."));
+                ui_tooltip_showf(_("File on disk is not writable - effective R/O regardless of user setting."));
             };
         };
 
@@ -539,7 +541,7 @@ void imgui_menu_qdisk(void)
         };
         if (is_unicard && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         {
-            ImGui::SetTooltip(_("UNICARD mode is locked to Cached storage."));
+            ui_tooltip_showf(_("Unicard mode is locked to Cached storage."));
         };
 
         ImGui::Separator();

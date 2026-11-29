@@ -1,53 +1,41 @@
 /*
- * dbg_cpu_panel.cpp - implementace CPU registr panelu v debuggeru.
+ * dbg_cpu_panel.cpp - obsah okna CPU Registers debuggeru.
  *
- * Variant A compact layout - pravý sloupec hlavního debug okna.
+ * Kreslí ho dbg_cpu_panel_render() volaná z cpu_window.cpp. Shora dolů:
  *
- * Layout (cca 280-320 px sirka):
+ *   F: [S][Z][5][H][3][P][N][C]         řada příznaků F, klik bit překlopí
+ *   > AF : 0042     > AF' : 0000        tabulka registrů ve dvou sloupcích:
+ *   > HL : 9ABC     > HL' : 0000        tlačítko ">", jméno, hodnota
+ *   > DE : 5678     > DE' : 0000
+ *   > BC : 1234     > BC' : 0000
+ *   > PC : 4242     > IX  : 0000
+ *   > SP : FFEC     > IY  : 0000
+ *   > R  : 7F       > I   : 00
+ *     IFF1 : ON       IM  : [0/1/2]
+ *     IFF2 : ON
+ *   > VECA : 0000   > ISRA : 00C3       jen stroje se Z80 PIO
+ *   > VECB : 0000   > ISRB : 00C3
+ *   [Cycles & raster]                   sbalitelný oddíl čítačů T-stavů
  *
- *   +--------------- CPU ---------------+
- *   | > PC: 4242    > SP: FFEC          |
- *   | > AF: 0042   > AF': 0000          |
- *   | > BC: 1234   > BC': 0000          |
- *   | > DE: 5678   > DE': 0000          |
- *   | > HL: 9ABC   > HL': 0000          |
- *   | > IX: 0000   > IY: 0000           |
- *   |                                   |
- *   | F: [S][Z][5][H][3][P][N][C]       |
- *   |     0  1  0  0  0  0  1  0        |
- *   |                                   |
- *   | Special                           |
- *   |   I: 00   R: 7F  IM: 1            |
- *   |   IFF1: ON  IFF2: ON              |
- *   |   HALT: -                         |
- *   +-----------------------------------+
+ * Obnova dat: jednou za tik obnovy (g_dbg_ui.refresh.should_refresh) se
+ * synchronně vyžádá DBGAPI_CMD_GET_CPU_PANEL_BATCH; mezi tiky se kreslí
+ * z kopie v g_cpu.
  *
- * Refresh: pres g_dbg_ui.refresh.should_refresh - panel ctve dbgapi
- * (GET_ALL_REGS + GET_CPU_FLAGS) jen kdyz je tick. Mezi tiky pouziva
- * cache (panel_state.regs[], panel_state.flags).
+ * Ovládání:
+ *   - klik na hodnotu registru pozastaví emulaci (tiše) a otevře editor na
+ *     místě; Enter hodnotu zapíše, Esc a ztráta fokusu (i klávesou Tab)
+ *     úpravu zruší;
+ *   - tlačítko ">": levý klik ukáže hodnotu v hlavním okně Disassembly,
+ *     pravý klik otevře nabídku (další okna Disassembly, Add to Watch,
+ *     Add breakpoint, Copy hex / dec / bin);
+ *   - klik na bit F, tlačítko IFF a výběr IM pozastaví emulaci a zapíší.
  *
- * Stable ID strategie: kazda interaktivni komponenta ma "###suffix"
- * (tj. PushID per komponenta neni potreba, vyhneme se label-as-ID
- * problemu pri dynamic label).
+ * Hodnoty registrů jsou hex bez předpony (hustá tabulka, jen hex číslice);
+ * v bublinách a nabídkách mají předponu 0x. Hodnota, která se změnila po
+ * klidu, je UI_CHANGE_HOLD_S jantarová (st_UI_CHANGE, ui_chip.h).
  *
- * V0 rozsah:
- *   - Registr file read-only (zlate fade pri zmene)
- *   - Flag rozpis F klikatelny (paused: toggle bit; running: autopauza)
- *   - Special sekce read-only
- *   - > focus button - levy klik focus primary disasm, pravy klik popup
- *     (V0: jen "Focus to Disassembly #1" + Copy hex/dec/bin)
- *   - Klik na hodnotu registru -> request autopauza
- *
- * V1 rozsireni:
- *   - In-place edit hodnoty registru: single-click v running zaroven
- *     pauzne A otevre InputText (Alt A flow z planu, otazka 11).
- *     Enter = parse + SET_REG, Esc = cancel, Tab = apply + skok na dalsi
- *     editovatelny registr.
- *   - Per-register format toggle (hex/dec/bin), session-only (nepersistuje).
- *     Prepinani pres polozku "Toggle format" v popup menu.
- *   - Rozsireny RMB popup: "Add to Watch" (= bp_var_set, vytvori static
- *     snapshot $REG = value), "Add BPT at <reg>" (= dbg_ui_bp_add na
- *     hodnotu 16-bit registru).
+ * Stabilní ID: každý interaktivní prvek má "###suffix", takže se ID nemění
+ * s hodnotou v popisku.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -67,6 +55,13 @@
  * ---------------------------------------------------------------------------
  */
 
+#include "ui-imgui/uikit/ui_chip.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_table_tool.h" /* ui_test_mark(): značky prvků pro testy */
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltip_show(): bubliny se zalamováním */
 #include "main.h"
 #include "mzarch/mzarch_config.h"
 
@@ -102,19 +97,6 @@ extern "C" st_DBGAPI_CMDRQ_QUEUE g_dbgapi_cmdrq_queue;
 /* ========================================================================= */
 
 namespace {
-
-/**
- * @brief Format zobrazeni hodnoty registru pro per-register cyklus.
- *
- * Cyklus: HEX -> DEC -> BIN -> HEX (V1). Session-only (nepersistuje
- * do .ini). Konfigurace per-registr v g_cpu.format[reg_id].
- */
-enum CPURegFormat {
-    CPU_FMT_HEX = 0,
-    CPU_FMT_DEC = 1,
-    CPU_FMT_BIN = 2,
-    CPU_FMT_COUNT_
-};
 
 /**
  * @brief Virtualni reg IDs pro I a R 8-bit registry (V3).
@@ -173,11 +155,14 @@ static inline int cpu_reg_to_pio_port(int reg_id)
     return -1;
 }
 
+/** @brief Počet pamětí zvýraznění změny: registry z dávky dbgapi, I, R a čtyři pseudoregistry Z80 PIO. */
+#define CPU_PANEL_CHG_COUNT (DBGAPI_REG_COUNT + 6)
+
 /**
- * @brief Persistentni stav CPU panelu (drzeny mezi framy).
+ * @brief Stav okna CPU Registers držený mezi snímky.
  *
- * Cache poslednich precteni z dbgapi + per-register casy zmen pro
- * change highlighting + V1 edit/format state.
+ * Kopie posledních dat z dbgapi, paměti zvýraznění změn hodnot a stav
+ * editace na místě.
  *
  * @invariant regs[] je naplnen vzdy kdyz panel_state.regs_valid == true.
  * @invariant flags je naplnen vzdy kdyz panel_state.flags_valid == true.
@@ -190,13 +175,9 @@ struct CPUPanelState {
     /* Doplnkovy CPU stav (IFF, IM, HALT, ...). */
     st_DBGAPI_CPU_FLAGS flags;
 
-    /* Predchozi stav pro diff vs zmena (golden fade) - V0 placeholder. */
-    uint16_t prev_regs[DBGAPI_REG_COUNT];
-
-    /* Cas posledni zmeny per registru (ImGui::GetTime() v sekundach).
-     * 0.0 = nikdy nezmeneno. V0 placeholder - pouziva se v commitu
-     * "change highlighting". */
-    double last_change_time[DBGAPI_REG_COUNT];
+    /* Paměti zvýraznění změny hodnot (index dává cpu_panel_reg_chg()).
+     * Nulují se, když se okno minulý snímek nekreslilo. */
+    st_UI_CHANGE chg[CPU_PANEL_CHG_COUNT];
 
     /* Valid flags - prvni refresh tick je naplni. Dokud nejsou true,
      * panel zobrazuje "----" placeholder. */
@@ -209,20 +190,16 @@ struct CPUPanelState {
     bool rmb_popup_open;
 
     /* === V1: in-place edit === */
-    /* Aktualne editovany registr (-1 = zadny). Pri startu edit se naplni
-     * edit_buf hodnotou registru v aktualnim formatu. */
+    /* Právě editovaný registr (-1 = žádný). Při otevření editoru se
+     * edit_buf naplní hex hodnotou registru. */
     int  editing_reg;
-    /* Buffer pro InputText. Velikost staci na 16-bit binarni reprezentaci
-     * vc. mezery a terminatoru ("0000 0000 0000 0000\0"). */
+    /* Buffer pro InputText (čtyři hex číslice a ukončovací nula s rezervou). */
     char edit_buf[20];
     /* Flag pro one-shot SetKeyboardFocusHere() pri otevreni editoru. */
     bool edit_focus_pending;
     /* Pokud true, po commit (Enter/Tab) skoc na dalsi registr v poradi
      * (pouziva Tab klavesa). */
     bool edit_advance_next;
-
-    /* === V1: per-register format (session-only) === */
-    uint8_t format[DBGAPI_REG_COUNT];
 
     /* === V2: IM2 ISR sekce (jen MZ-800/MZ-1500, auto-hide na MZ-700) === */
     st_DBGAPI_IM2_VECTOR im2;
@@ -248,7 +225,7 @@ struct CPUPanelState {
      * CollapsingHeader a zapise sem (= true pokud expanded v aktualnim
      * framu). Pristi refresh tick podle techto flagu sestavi which-mask
      * pro DBGAPI_CMD_GET_CPU_PANEL_BATCH. Sekce zustane prazdna 1 frame
-     * po expand (= prijatelne, fade hned naskoci pri prvnim batch). */
+     * po expand (= prijatelne, data naskoci pri prvnim batch). */
     bool section_im2_open;
     bool section_raster_open;
 
@@ -277,7 +254,8 @@ struct CPUPanelState {
     /* === V3.3: PIO-Z80 interrupt vector + ISR target cache ===
      *
      * Naplněno batch fetchem (has_pioz80=1 pro MZ-800/MZ-1500). UI sekce
-     * (2 řádky VECA/ISRA + VECB/ISRB) se zobrazuje jen pokud has_pioz80.
+     * (2 řádky VECA/ISRA + VECB/ISRB) se kreslí v sestavách s HAVE_PIOZ80
+     * vždy; bez platných dat (pio_valid false) s náhradou "----".
      *
      * pio_int_vec_a/b je raw hodnota registru interrupt_vector portu
      * (bez & 0xFE) - používá se při edit commit ISR pro spočtení VEC
@@ -306,8 +284,8 @@ struct CPUPanelState {
 };
 
 static CPUPanelState g_cpu = {
-    {0}, {0}, {0}, {0.0}, false, false, -1, false,
-    -1, "", false, false, {0},
+    {0}, {0}, {}, false, false, -1, false,
+    -1, "", false, false,
     /* V2: im2, im2_valid, raster, raster_valid */
     {0}, false, {0}, false,
     /* im2_rmb_addr, im2_rmb_open */
@@ -337,17 +315,6 @@ static CPUPanelState g_cpu = {
 
 
 /**
- * @brief Doba zvyrazneni zmenene hodnoty (golden fade) v sekundach.
- *
- * Po zmene hodnoty se prislusny registr renderuje zlate (DBG_CPU_FADE_COLOR)
- * a behem teto doby linearne prechazi zpet na default barvu (= mix(zlata,
- * default, t)). Reference: design plan, sekce 5 "Change highlighting"
- * - DBG_HIGHLIGHT_FADE_MS = 1500.
- */
-#define DBG_CPU_FADE_SEC 1.5
-
-
-/**
  * @brief Provede agregovany fetch CPU panel dat pres single dbgapi call.
  *
  * Pred V2.1 perf: 5 separatnich GET_* sync prikazu, kazdy cekal na
@@ -361,15 +328,11 @@ static CPUPanelState g_cpu = {
  * vlakno neni responsive za tu dobu, refresh skipuje a sekce zustanou
  * na cache hodnotach z minuleho ticku.
  *
- * Diff vs prev_regs: po uspesnem batch update aktualizujeme
- * last_change_time[reg] pro vsechny registry, jejichz hodnota se zmenila.
- * Aktualni hodnoty se pak prepisi do prev_regs (= baseline pro pristi diff).
- * Pri prvnim refreshi (regs_valid == false vstup) nedochazi k vytvareni
- * "umelych" zmen - prev_regs se naplni stejnymi hodnotami jako regs a
- * last_change_time zustane 0.
+ * Zvýraznění změn tady nevzniká: hodnoty se porovnávají až při kreslení
+ * (cpu_panel_draw_reg_value_cell(), st_UI_CHANGE).
  *
- * Side effect: aktualizuje g_cpu.regs/flags/im2/raster/last_*, prev_regs,
- * last_change_time a *_valid flagy.
+ * Vedlejší účinek: přepíše g_cpu.regs, flags, im2, raster, údaje Z80 PIO
+ * a příznaky *_valid.
  */
 static void cpu_panel_refresh(void)
 {
@@ -411,17 +374,7 @@ static void cpu_panel_refresh(void)
     /* === Regs (vzdy validni v batch) === */
     if (batch.regs_valid)
     {
-        double now = ImGui::GetTime();
-        bool first_load = !g_cpu.regs_valid;
-
-        for (int i = 0; i < DBGAPI_REG_COUNT; i++)
-        {
-            if (!first_load && batch.regs[i] != g_cpu.regs[i]) {
-                g_cpu.last_change_time[i] = now;
-            };
-            g_cpu.prev_regs[i] = g_cpu.regs[i];
-            g_cpu.regs[i]      = batch.regs[i];
-        };
+        for (int i = 0; i < DBGAPI_REG_COUNT; i++) g_cpu.regs[i] = batch.regs[i];
         g_cpu.regs_valid = true;
     };
 
@@ -503,45 +456,28 @@ static void cpu_panel_refresh(void)
 
 
 /**
- * @brief Vrati barvu pro hodnotu registru s fade efektem dle zmeny.
+ * @brief Paměť zvýraznění změny pro registr okna.
  *
- * Pokud byla hodnota registru zmenena pred dobou kratsi nez DBG_CPU_FADE_SEC,
- * vrati barvu mezi DBG_CPU_FADE_COLOR (zlata) a default text colorem,
- * linearne interpolovanou podle uplynule doby. Po DBG_CPU_FADE_SEC vrati
- * default ImGui text color.
- *
- * @param reg_id  Index registru (Z80_REG_*).
- * @return        ImU32 barva pro ImGui::PushStyleColor(ImGuiCol_Text, ..).
+ * @param reg_id Z80_REG_* (0 až DBGAPI_REG_COUNT - 1), CPU_VREG_I, CPU_VREG_R nebo CPU_VREG_VECA až CPU_VREG_ISRB.
+ * @return Paměť změny; NULL pro jiné ID (hodnota se nezvýrazňuje).
  */
-static ImU32 cpu_panel_get_value_color(int reg_id)
+static st_UI_CHANGE *cpu_panel_reg_chg(int reg_id)
 {
-    ImU32 default_col = ImGui::GetColorU32(ImGuiCol_Text);
-    if (reg_id < 0 || reg_id >= DBGAPI_REG_COUNT) return default_col;
-
-    double last = g_cpu.last_change_time[reg_id];
-    if (last <= 0.0) return default_col;
-
-    double age = ImGui::GetTime() - last;
-    if (age < 0.0 || age >= DBG_CPU_FADE_SEC) return default_col;
-
-    /* Linearni interpolace zlata -> default. t=0 zlata, t=1 default. */
-    float t = (float)(age / DBG_CPU_FADE_SEC);
-    if (t < 0.0f) t = 0.0f;
-    if (t > 1.0f) t = 1.0f;
-
-    ImVec4 gold(1.0f, 0.78f, 0.20f, 1.0f);
-    ImVec4 dflt = ImGui::ColorConvertU32ToFloat4(default_col);
-    ImVec4 mix(
-        gold.x + (dflt.x - gold.x) * t,
-        gold.y + (dflt.y - gold.y) * t,
-        gold.z + (dflt.z - gold.z) * t,
-        gold.w + (dflt.w - gold.w) * t);
-    return ImGui::ColorConvertFloat4ToU32(mix);
+    if (reg_id >= 0 && reg_id < DBGAPI_REG_COUNT) return &g_cpu.chg[reg_id];
+    switch (reg_id) {
+        case CPU_VREG_I:    return &g_cpu.chg[DBGAPI_REG_COUNT + 0];
+        case CPU_VREG_R:    return &g_cpu.chg[DBGAPI_REG_COUNT + 1];
+        case CPU_VREG_VECA: return &g_cpu.chg[DBGAPI_REG_COUNT + 2];
+        case CPU_VREG_VECB: return &g_cpu.chg[DBGAPI_REG_COUNT + 3];
+        case CPU_VREG_ISRA: return &g_cpu.chg[DBGAPI_REG_COUNT + 4];
+        case CPU_VREG_ISRB: return &g_cpu.chg[DBGAPI_REG_COUNT + 5];
+        default:            return NULL;
+    };
 }
 
 
 /* ========================================================================= */
-/*  V1: Format / parse helpers                                               */
+/*  Formátování a čtení hex hodnoty                                          */
 /* ========================================================================= */
 
 
@@ -564,226 +500,81 @@ static int cpu_panel_reg_bits(int reg_id)
 
 
 /**
- * @brief Zformatuje hodnotu registru do retezce dle aktualniho formatu.
+ * @brief Složí hex hodnotu registru bez předpony ("FFFF", u osmibitového "FF").
  *
- * @param value   Hodnota registru (16-bit).
- * @param format  CPU_FMT_HEX / DEC / BIN.
- * @param bits    Pocet bitu (8 nebo 16) - pro bin a hex sirku padu.
- * @param out     Vystupni buffer.
- * @param out_sz  Velikost vystupniho bufferu.
- *
- * Hex: 4 znaky velkym pismem ("FFFF"), 8-bit varianta 2 znaky.
- * Dec: unsigned (0..65535 / 0..255).
- * Bin: 16-bit oddeleny na dve 8-tici mezerou ("01010101 11001100"),
- *      8-bit jen "01010101".
+ * @param value   Hodnota registru.
+ * @param bits    Počet bitů (8 nebo 16).
+ * @param out     Výstupní buffer, vždy ukončený nulou.
+ * @param out_sz  Velikost výstupního bufferu (> 0).
  */
-static void cpu_panel_format_value(uint16_t value, int format, int bits,
+static void cpu_panel_format_value(uint16_t value, int bits,
                                     char *out, size_t out_sz)
 {
-    if (bits == 8) {
-        uint8_t v8 = (uint8_t)(value & 0xFF);
-        switch (format) {
-            case CPU_FMT_DEC:
-                snprintf(out, out_sz, "%u", (unsigned)v8);
-                break;
-            case CPU_FMT_BIN: {
-                char buf[16];
-                for (int i = 0; i < 8; i++)
-                    buf[i] = ((v8 >> (7 - i)) & 1) ? '1' : '0';
-                buf[8] = '\0';
-                snprintf(out, out_sz, "%s", buf);
-                break;
-            };
-            case CPU_FMT_HEX:
-            default:
-                snprintf(out, out_sz, "%02X", v8);
-                break;
-        };
-    } else {
-        switch (format) {
-            case CPU_FMT_DEC:
-                snprintf(out, out_sz, "%u", (unsigned)value);
-                break;
-            case CPU_FMT_BIN: {
-                char buf[20];
-                for (int i = 0; i < 8; i++)
-                    buf[i] = ((value >> (15 - i)) & 1) ? '1' : '0';
-                buf[8] = ' ';
-                for (int i = 0; i < 8; i++)
-                    buf[9 + i] = ((value >> (7 - i)) & 1) ? '1' : '0';
-                buf[17] = '\0';
-                snprintf(out, out_sz, "%s", buf);
-                break;
-            };
-            case CPU_FMT_HEX:
-            default:
-                snprintf(out, out_sz, "%04X", value);
-                break;
-        };
-    };
+    if (bits == 8) snprintf(out, out_sz, "%02X", (unsigned)(value & 0xFF));
+    else snprintf(out, out_sz, "%04X", (unsigned)value);
 }
 
 
 /**
- * @brief Parsuje retezec v danem formatu na 16-bit hodnotu.
+ * @brief Přečte hex hodnotu z textu editoru.
  *
- * Tolerance:
- *   - HEX: akceptuje volitelny "0x" / "$" prefix, hex cifry (case-insens).
- *   - DEC: akceptuje volitelne znamenko (`-` -> two's complement pro 8/16 bit).
- *   - BIN: akceptuje volitelny "0b" prefix, ignoruje mezery (oddelovac 8-tic).
+ * Bere volitelnou předponu "0x" nebo "$" a hex číslice bez ohledu na
+ * velikost písmen; mezery přeskakuje. Hodnota se musí vejít do @p bits bitů.
  *
- * Range check: 16-bit max 0xFFFF (unsigned) nebo -32768..32767 (signed).
- *               8-bit  max 0xFF   (unsigned) nebo -128..127 (signed).
- *
- * @param str         Vstupni retezec (NULL = parse fail).
- * @param format      CPU_FMT_*.
+ * @param str         Vstupní text (NULL = neúspěch).
  * @param bits        8 nebo 16.
- * @param out_value   Vystupni hodnota (pouze pri uspechu).
- * @return            true pri uspesnem parse v range, false jinak.
+ * @param out_value   Výsledná hodnota (jen při úspěchu).
+ * @return            true = text je platná hodnota v rozsahu.
  */
-static bool cpu_panel_parse_value(const char *str, int format, int bits,
+static bool cpu_panel_parse_value(const char *str, int bits,
                                    uint16_t *out_value)
 {
     if (!str || !out_value) return false;
 
-    /* Skip leading whitespace */
     while (*str == ' ' || *str == '\t') str++;
     if (*str == '\0') return false;
 
-    uint32_t max_uns = (bits == 8) ? 0xFFu : 0xFFFFu;
-    int32_t  min_sig = (bits == 8) ? -128 : -32768;
-    int32_t  max_sig = (bits == 8) ?  127 :  32767;
+    const uint32_t max_uns = (bits == 8) ? 0xFFu : 0xFFFFu;
 
-    switch (format) {
-        case CPU_FMT_HEX: {
-            /* Volitelny prefix */
-            if (str[0] == '0' && (str[1] == 'x' || str[1] == 'X')) str += 2;
-            else if (str[0] == '$') str += 1;
-            if (*str == '\0') return false;
-            uint32_t acc = 0;
-            int digits = 0;
-            for (; *str; str++) {
-                if (*str == ' ' || *str == '\t') continue;
-                int d;
-                if (*str >= '0' && *str <= '9') d = *str - '0';
-                else if (*str >= 'a' && *str <= 'f') d = 10 + (*str - 'a');
-                else if (*str >= 'A' && *str <= 'F') d = 10 + (*str - 'A');
-                else return false;
-                acc = (acc << 4) | (uint32_t)d;
-                digits++;
-                if (acc > max_uns) return false;
-            };
-            if (digits == 0) return false;
-            *out_value = (uint16_t)acc;
-            return true;
-        };
-
-        case CPU_FMT_DEC: {
-            bool negative = false;
-            if (*str == '+') str++;
-            else if (*str == '-') { negative = true; str++; }
-            if (*str < '0' || *str > '9') return false;
-            uint32_t acc = 0;
-            for (; *str; str++) {
-                if (*str == ' ' || *str == '\t') continue;
-                if (*str < '0' || *str > '9') return false;
-                acc = acc * 10u + (uint32_t)(*str - '0');
-                if (acc > 0xFFFFFFFFu / 10u) return false; /* overflow guard */
-            };
-            if (negative) {
-                int64_t signed_val = -(int64_t)acc;
-                if (signed_val < min_sig || signed_val > max_sig) return false;
-                /* Two's complement do unsigned reprezentace pro vraceni */
-                if (bits == 8)
-                    *out_value = (uint16_t)((uint8_t)(int8_t)signed_val);
-                else
-                    *out_value = (uint16_t)((int16_t)signed_val);
-            } else {
-                if (acc > max_uns) return false;
-                *out_value = (uint16_t)acc;
-            };
-            return true;
-        };
-
-        case CPU_FMT_BIN: {
-            if (str[0] == '0' && (str[1] == 'b' || str[1] == 'B')) str += 2;
-            uint32_t acc = 0;
-            int digits = 0;
-            for (; *str; str++) {
-                if (*str == ' ' || *str == '\t' || *str == '_') continue;
-                if (*str == '0') acc = (acc << 1);
-                else if (*str == '1') acc = (acc << 1) | 1u;
-                else return false;
-                digits++;
-                if (acc > max_uns) return false;
-            };
-            if (digits == 0) return false;
-            *out_value = (uint16_t)acc;
-            return true;
-        };
+    if (str[0] == '0' && (str[1] == 'x' || str[1] == 'X')) str += 2;
+    else if (str[0] == '$') str += 1;
+    if (*str == '\0') return false;
+    uint32_t acc = 0;
+    int digits = 0;
+    for (; *str; str++) {
+        if (*str == ' ' || *str == '\t') continue;
+        int d;
+        if (*str >= '0' && *str <= '9') d = *str - '0';
+        else if (*str >= 'a' && *str <= 'f') d = 10 + (*str - 'a');
+        else if (*str >= 'A' && *str <= 'F') d = 10 + (*str - 'A');
+        else return false;
+        acc = (acc << 4) | (uint32_t)d;
+        digits++;
+        if (acc > max_uns) return false;
     };
-    return false;
+    if (digits == 0) return false;
+    *out_value = (uint16_t)acc;
+    return true;
 }
 
 
 /**
- * @brief Cyklus formatu hex -> dec -> bin -> hex.
+ * @brief Počet hex číslic hodnoty registru.
  *
- * @param current  Aktualni format.
- * @return         Nasledujici format v cyklu.
- */
-static int cpu_panel_next_format(int current)
-{
-    return (current + 1) % (int)CPU_FMT_COUNT_;
-}
-
-
-/**
- * @brief Pocet znaku potrebnych pro vykresleni hodnoty v danem formatu.
+ * Je to zároveň největší počet znaků, které editor přijme: předponu,
+ * kterou cpu_panel_parse_value() umí přečíst, tak do pole napsat nejde.
  *
- * Pouziva se pro CalcTextSize pri vypoctu sirky Selectable/InputText
- * (= musime mit stabilni column layout napric registry s ruznymi formaty).
- *
- * @param format  CPU_FMT_*.
  * @param bits    8 nebo 16.
- * @return        Pocet znaku (worst-case sirka).
+ * @return        2 nebo 4.
  */
-static int cpu_panel_format_width(int format, int bits)
+static int cpu_panel_hex_digits(int bits)
 {
-    switch (format) {
-        case CPU_FMT_DEC: return (bits == 8) ? 3 : 5;
-        case CPU_FMT_BIN: return (bits == 8) ? 8 : 17; /* "FFFFFFFF FFFFFFFF" */
-        case CPU_FMT_HEX:
-        default:          return (bits == 8) ? 2 : 4;
-    };
-}
-
-
-/**
- * @brief Maximalni pocet znaku ktery edit InputText akceptuje.
- *
- * Limit pro `buf_size` parametr `ImGui::InputText` - omezuje kolik znaku
- * uzivatel muze do pole napsat. Bez tohoto limitu by `sizeof(edit_buf)`
- * dovolil napsat libovolny garbage string.
- *
- * Hodnoty odpovidaji presne worst-case sirce zobrazene hodnoty bez
- * prefixu (HEX 16-bit "FFFF" = 4, DEC 16-bit "65535" = 5, BIN 16-bit
- * "FFFFFFFF FFFFFFFF" = 17). Tolerantni parser zvlada prefixy `0x` /
- * `0b` / `$` a znaminka, ale uzivatel je nemuze napsat - pokud chce,
- * pouzije Copy/Paste z popup menu (= nepsat rucne).
- *
- * @param format  CPU_FMT_*.
- * @param bits    8 nebo 16.
- * @return        Maximalni pocet uzivatelskych znaku (bez null terminatoru).
- */
-static int cpu_panel_max_input_chars(int format, int bits)
-{
-    return cpu_panel_format_width(format, bits);
+    return (bits == 8) ? 2 : 4;
 }
 
 
 /* ========================================================================= */
-/*  V1: SET_REG helper                                                       */
+/*  Zápis registru                                                           */
 /* ========================================================================= */
 
 
@@ -795,7 +586,7 @@ static int cpu_panel_max_input_chars(int format, int bits)
  * @return           true pri uspechu (cmd akceptovan + odpoved OK).
  *
  * Po uspesnem zapisu vyzada okamzity refresh (= UI hned ukaze novou
- * hodnotu + spusti golden fade).
+ * hodnotu).
  *
  * V3: pro CPU_VREG_I a CPU_VREG_R posila SET_CPU_FLAGS s update_mask
  * UM_I resp. UM_R. Pro klasicky z80_reg_t (0..DBGAPI_REG_COUNT-1)
@@ -1007,44 +798,17 @@ static uint16_t cpu_panel_reg_value(int reg_id)
 
 
 /**
- * @brief Vrati aktualni format zobrazeni pro registr.
+ * @brief Naplní g_cpu.edit_buf hex hodnotou registru.
  *
- * Pro virtualni 8-bit I/R vraci vzdy HEX (= nepouzivaji format[] pole,
- * to ma jen DBGAPI_REG_COUNT prvku).
- */
-static int cpu_panel_reg_format(int reg_id)
-{
-    if (cpu_reg_is_virtual_8bit(reg_id)) return CPU_FMT_HEX;
-    if (cpu_reg_is_virtual_pio16(reg_id)) return CPU_FMT_HEX;
-    if (reg_id < 0 || reg_id >= DBGAPI_REG_COUNT) return CPU_FMT_HEX;
-    return (int)g_cpu.format[reg_id];
-}
-
-
-/**
- * @brief Vrati cas posledni zmeny pro registr (pro golden fade).
+ * Volá se při otevření editoru (editing_reg <- reg_id).
  *
- * Pro virtualni 8-bit I/R fade nedrzime (= zatim).
- */
-static double cpu_panel_reg_last_change(int reg_id)
-{
-    if (cpu_reg_is_virtual_8bit(reg_id)) return 0.0;
-    if (reg_id < 0 || reg_id >= DBGAPI_REG_COUNT) return 0.0;
-    return g_cpu.last_change_time[reg_id];
-}
-
-
-/**
- * @brief Naplni g_cpu.edit_buf hodnotou registru v aktualnim formatu.
- *
- * Volat pri otevreni edit modu (editing_reg <- reg_id).
+ * @param reg_id Registr (jako cpu_panel_reg_value()).
  */
 static void cpu_panel_fill_edit_buf(int reg_id)
 {
-    int fmt  = cpu_panel_reg_format(reg_id);
     int bits = cpu_panel_reg_bits(reg_id);
     uint16_t val = cpu_panel_reg_value(reg_id);
-    cpu_panel_format_value(val, fmt, bits,
+    cpu_panel_format_value(val, bits,
                             g_cpu.edit_buf, sizeof(g_cpu.edit_buf));
 }
 
@@ -1119,8 +883,8 @@ static void cpu_panel_cancel_edit(void)
 /**
  * @brief Provede submit aktualne editovane hodnoty.
  *
- * Parsuje edit_buf dle aktualniho formatu editovaneho registru. Pri
- * uspesnem parse posle SET_REG. Pokud parse selze, zustane v edit modu
+ * Přečte edit_buf jako hex hodnotu editovaného registru. Při
+ * úspěchu pošle SET_REG. Pokud parse selze, zustane v edit modu
  * (uzivatel muze opravit). Pri uspechu (+ advance_next true) prepne na
  * dalsi registr v k_edit_tab_order.
  *
@@ -1137,10 +901,9 @@ static bool cpu_panel_commit_edit(void)
         return false;
     };
 
-    int fmt  = cpu_panel_reg_format(reg_id);
     int bits = cpu_panel_reg_bits(reg_id);
     uint16_t parsed = 0;
-    if (!cpu_panel_parse_value(g_cpu.edit_buf, fmt, bits, &parsed)) {
+    if (!cpu_panel_parse_value(g_cpu.edit_buf, bits, &parsed)) {
         /* Parse fail: zustan v edit modu, znovu fokus na InputText. */
         g_cpu.edit_focus_pending = true;
         return false;
@@ -1335,8 +1098,8 @@ static void cpu_panel_draw_focus_button(const char *id_suffix,
     ImGui::EndDisabled();
 
     if (ImGui::IsItemHovered() && valid) {
-        ImGui::SetTooltip(
-            _("Left-click: focus primary Disassembly at $%04X.\n"
+        ui_tooltip_showf(
+            _("Left-click: focus primary Disassembly at 0x%04X.\n"
               "Right-click: more focus targets and copy."),
             cpu_panel_reg_value(reg_id));
     };
@@ -1414,14 +1177,15 @@ static void cpu_panel_render_rmb_popup(void)
         {
             const char *vname = cpu_panel_reg_var_name(reg_id);
             char label[80];
-            snprintf(label, sizeof(label), "%s $%s = $%04X",
+            /* "$" před jménem je zápis proměnné $vars, ne předpona hex čísla */
+            snprintf(label, sizeof(label), "%s $%s = 0x%04X",
                       _("Add to Watch"), vname, value);
             if (ImGui::MenuItem(label)) {
                 bp_var_set(vname, (int32_t)value);
                 dbg_refresh_request();
             };
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s",
+                ui_tooltip_show(
                     _("Creates/updates a $vars entry as a static snapshot.\n"
                       "Open Vars window to view and edit."));
             };
@@ -1437,7 +1201,7 @@ static void cpu_panel_render_rmb_popup(void)
         {
             const char *rlabel = cpu_panel_reg_label(reg_id);
             char label[80];
-            snprintf(label, sizeof(label), "%s %s ($%04X)",
+            snprintf(label, sizeof(label), "%s %s (0x%04X)",
                       _("Add breakpoint at"), rlabel, value);
             if (ImGui::MenuItem(label)) {
                 int new_id = -1;
@@ -1446,7 +1210,7 @@ static void cpu_panel_render_rmb_popup(void)
                 };
             };
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s",
+                ui_tooltip_show(
                     _("Creates an execution breakpoint at the address held\n"
                       "in the register. No-op if an existing BP occupies it."));
             };
@@ -1519,22 +1283,19 @@ static void cpu_panel_render_rmb_popup(void)
 static void cpu_panel_draw_reg_value_cell(const char *id_suffix,
                                            int reg_id, bool valid)
 {
+    /* hodnota neproporcionálním písmem: číslice registrů se skládají pod sebe */
+    UiMonoFontScope mono_scope;
+
     if (!valid) {
         ImGui::TextDisabled("%s", "----");
         return;
     };
 
-    int fmt  = cpu_panel_reg_format(reg_id);
     int bits = cpu_panel_reg_bits(reg_id);
     uint16_t value = cpu_panel_reg_value(reg_id);
 
-    /* Sirka view-mode bunky: v3 vzdy HEX, tj. 4 znaky pro 16-bit, 2 znaky
-     * pro 8-bit. Pro padding pri editaci pouzivame max sirku 4 znaky. */
-    int width_chars = cpu_panel_format_width(fmt, bits);
-    char wbuf[8];
-    for (int i = 0; i < width_chars && i < 7; i++) wbuf[i] = 'F';
-    wbuf[width_chars < 7 ? width_chars : 7] = '\0';
-    ImVec2 sz = ImGui::CalcTextSize(wbuf);
+    /* paměť změny se obnovuje i během editace, aby po zavření editoru nezvýraznila starou změnu */
+    const bool changed = ui_change_update(cpu_panel_reg_chg(reg_id), value);
 
     /* === Edit mode === */
     if (g_cpu.editing_reg == reg_id)
@@ -1557,7 +1318,7 @@ static void cpu_panel_draw_reg_value_cell(const char *id_suffix,
             | ImGuiInputTextFlags_AutoSelectAll
             | ImGuiInputTextFlags_CallbackCharFilter;
 
-        /* V3: format je vzdy HEX (jednoduchy char filter). */
+        /* jen znaky hex zápisu */
         auto char_filter = [](ImGuiInputTextCallbackData *data) -> int {
             ImWchar ch = data->EventChar;
             if (ch == ' ' || ch == '_') return 0;
@@ -1568,7 +1329,7 @@ static void cpu_panel_draw_reg_value_cell(const char *id_suffix,
             return 1;
         };
 
-        int max_chars = cpu_panel_max_input_chars(fmt, bits);
+        int max_chars = cpu_panel_hex_digits(bits);
         size_t buf_size = (size_t)(max_chars + 1);
         if (buf_size > sizeof(g_cpu.edit_buf)) buf_size = sizeof(g_cpu.edit_buf);
 
@@ -1592,17 +1353,13 @@ static void cpu_panel_draw_reg_value_cell(const char *id_suffix,
 
     /* === View mode === */
     char view_buf[20];
-    cpu_panel_format_value(value, fmt, bits, view_buf, sizeof(view_buf));
+    cpu_panel_format_value(value, bits, view_buf, sizeof(view_buf));
     char sel_label[40];
     snprintf(sel_label, sizeof(sel_label), "%s###cpu_reg_%s",
               view_buf, id_suffix);
 
-    /* Golden fade jen pro normalni 16-bit registry (virtual I/R zatim
-     * fade netracuji). */
-    ImU32 col = cpu_reg_is_virtual_8bit(reg_id)
-                 ? ImGui::GetColorU32(ImGuiCol_Text)
-                 : cpu_panel_get_value_color(reg_id);
-    ImGui::PushStyleColor(ImGuiCol_Text, col);
+    /* hodnota změněná po klidu je jantarová (stejné pravidlo jako v oknech stavu čipů) */
+    ImGui::PushStyleColor(ImGuiCol_Text, ui_col(changed ? UI_COL_AMBER : UI_COL_TEXT));
     /* size.x = 0 => Selectable vyplni celou sirku tabulkove bunky
      * (= sloupec font_size * 5 z V3.3). Bez toho byla klikatelna oblast
      * jen sirka textu "FFFF" a uzivatel videl prazdnou mezeru za hodnotou
@@ -1618,13 +1375,15 @@ static void cpu_panel_draw_reg_value_cell(const char *id_suffix,
 
     if (ImGui::IsItemHovered())
     {
+        UiTextFontScope text_font;
         if (EMULATOR_TEST_PAUSED)
         {
-            ImGui::SetTooltip("%s", _("Click to edit. Right-click for options."));
+            /* nabídku na pravé tlačítko má tlačítko ">" vlevo od jména, ne hodnota */
+            ui_tooltip_show(_("Click to edit"));
         }
         else
         {
-            ImGui::SetTooltip("%s", _("Click to pause and edit"));
+            ui_tooltip_show(_("Click to pause and edit"));
         };
     };
 }
@@ -1702,16 +1461,6 @@ static void cpu_panel_draw_iff_cell(int iff_idx)
     snprintf(label, sizeof(label), "%s###cpu_iff%d_btn",
               on ? "ON" : "OFF", iff_idx);
 
-    /* Tlacitko ma fixnich znaku sirku ("ON" vs "OFF" by jinak mirne
-     * resizovalo. Pevna sirka = "OFF" + frame padding. */
-    char wbuf[] = "OFF";
-    ImVec2 sz = ImGui::CalcTextSize(wbuf);
-    float btn_w = sz.x + ImGui::GetStyle().FramePadding.x * 2.0f;
-    /* SmallButton ma vlastni padding - rozpracovat na regularni Button
-     * by bylo lepsi pro pevnou sirku, ale SmallButton drzi sjednoceny
-     * vizual s ostatnimi panel buttony. */
-    (void)btn_w;
-
     if (ImGui::SmallButton(label))
     {
         (void)dbg_autopause_silent();
@@ -1728,9 +1477,9 @@ static void cpu_panel_draw_iff_cell(int iff_idx)
     if (ImGui::IsItemHovered())
     {
         if (EMULATOR_TEST_PAUSED)
-            ImGui::SetTooltip("%s", _("Click to toggle"));
+            ui_tooltip_show(_("Click to toggle"));
         else
-            ImGui::SetTooltip("%s", _("Click to pause and toggle"));
+            ui_tooltip_show(_("Click to pause and toggle"));
     };
 }
 
@@ -1750,6 +1499,9 @@ static void cpu_panel_draw_im_cell(void)
 {
     if (!g_cpu.flags_valid)
     {
+        /* náhrada vysoká jako výběr IM (výška rámečku): řádek, a s ním okno
+         * s automatickou velikostí, po první dávce dat neposkočí */
+        ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled("%s", "-");
         return;
     };
@@ -1780,9 +1532,9 @@ static void cpu_panel_draw_im_cell(void)
     if (ImGui::IsItemHovered())
     {
         if (EMULATOR_TEST_PAUSED)
-            ImGui::SetTooltip("%s", _("Select interrupt mode"));
+            ui_tooltip_show(_("Select interrupt mode"));
         else
-            ImGui::SetTooltip("%s", _("Click to pause and change IM"));
+            ui_tooltip_show(_("Click to pause and change IM"));
     };
 }
 
@@ -1835,13 +1587,22 @@ static void cpu_panel_draw_reg_table(void)
      * glyfu - drive jsem omylem pouzil GetFontSize() ktere vraci height
      * fontu (= ~2x sirsi nez char width v monospace), takze sloupec byl
      * cca 2.5x sirsi nez hodnota. */
-    float val_w = ImGui::CalcTextSize("FFFFF").x;
+    float val_w;
+    {
+        UiMonoFontScope mono_scope; /* hodnoty se kreslí neproporcionálním písmem */
+        val_w = ImGui::CalcTextSize("FFFFF").x;
+    }
+    /* do sloupce hodnot patří i výběr IM (cpu_panel_draw_im_cell()): sloupec nesmí být užší než on */
+    {
+        const float im_w = ImGui::CalcTextSize("0 ").x + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetFrameHeight();
+        if (im_w > val_w) val_w = im_w;
+    }
 
     ImGui::TableSetupColumn("##L_focus", ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn("##L_name",  ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn("##L_colon", ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn("##L_val",   ImGuiTableColumnFlags_WidthFixed, val_w);
-    ImGui::TableSetupColumn("##sep",     ImGuiTableColumnFlags_WidthFixed, 20.0f);
+    ImGui::TableSetupColumn("##sep",     ImGuiTableColumnFlags_WidthFixed, ui_px(11.0f));
     ImGui::TableSetupColumn("##R_focus", ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn("##R_name",  ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn("##R_colon", ImGuiTableColumnFlags_WidthFixed);
@@ -1940,10 +1701,17 @@ static void cpu_panel_draw_reg_table(void)
     cpu_panel_draw_empty_row_cells();
 
     /* V3.3: Row 10 VECA / ISRA a Row 11 VECB / ISRB - jen pro arch s
-     * PIO-Z80 (MZ-800, MZ-1500). MZ-700 has_pioz80 = 0, řádky se neukáží. */
-    if (g_cpu.has_pioz80 && g_cpu.pio_valid)
+     * PIO-Z80 (MZ-800, MZ-1500; HAVE_PIOZ80). MZ-700 řádky nemá.
+     *
+     * Řádky se kreslí vždy, i před první dávkou dat z emulátoru (pak
+     * s náhradou "----" jako ostatní registry). Dřív se ukázaly až
+     * s platnými daty (pio_valid): okno má automatickou velikost, takže
+     * se otevřelo o dva řádky nižší a užší (popisky VECA, ISRA jsou
+     * nejširší) a po první obnově dat poskočilo; prohlídka oken proto
+     * mezi běhy vracela dvě velikosti (S17 bod 5). */
+#if HAVE_PIOZ80
     {
-        bool pio_valid = g_cpu.pio_valid;
+        bool pio_valid = g_cpu.has_pioz80 && g_cpu.pio_valid;
 
         /* Row 10: VECA | ISRA */
         ImGui::TableNextRow();
@@ -1957,6 +1725,7 @@ static void cpu_panel_draw_reg_table(void)
         ImGui::TableNextColumn();
         cpu_panel_draw_reg_row_cells("isrb", CPU_VREG_ISRB, pio_valid);
     };
+#endif /* HAVE_PIOZ80 */
 
     ImGui::EndTable();
 }
@@ -2037,7 +1806,7 @@ static void cpu_panel_draw_flag_row(void)
      * FramePadding (= konstantni napric stavem bitu). */
     for (int i = 0; i < 8; i++)
     {
-        if (i > 0) ImGui::SameLine(0.0f, 2.0f);
+        if (i > 0) ImGui::SameLine(0.0f, ui_px(1.0f));
 
         int bit = k_flag_bits[i].bit_index;
         bool is_set = (f & (1u << bit)) != 0;
@@ -2049,15 +1818,12 @@ static void cpu_panel_draw_flag_row(void)
                          : (char)(k_flag_bits[i].symbol | 0x20),
                   bit);
 
-        if (is_set) {
-            ImGui::PushStyleColor(ImGuiCol_Text,
-                                   IM_COL32(220, 220, 80, 255));
-        } else {
-            ImGui::PushStyleColor(ImGuiCol_Text,
-                                   IM_COL32(120, 120, 120, 255));
-        };
+        /* nastavený bit: hlavní barva textu a vyplněné tlačítko; nulový: zašedlý text na ploše okna
+         * (stav se liší výplní, ne jen barvou - číslice 5 a 3 velikost písmene nemají) */
+        ImGui::PushStyleColor(ImGuiCol_Text, ui_col(is_set ? UI_COL_TEXT : UI_COL_TEXT_DISABLED));
+        ImGui::PushStyleColor(ImGuiCol_Button, ui_col(is_set ? UI_COL_PRESSED : UI_COL_PANEL));
         bool clicked = ImGui::SmallButton(label);
-        ImGui::PopStyleColor();
+        ImGui::PopStyleColor(2);
 
         if (clicked)
         {
@@ -2072,7 +1838,7 @@ static void cpu_panel_draw_flag_row(void)
         };
 
         if (ImGui::IsItemHovered() && k_flag_bits[i].tooltip_key) {
-            ImGui::SetTooltip("%s", _(k_flag_bits[i].tooltip_key));
+            ui_tooltip_show(_(k_flag_bits[i].tooltip_key));
         };
     };
 }
@@ -2115,35 +1881,105 @@ static bool cpu_panel_set_user_cycle_origin(uint32_t new_origin)
 }
 
 
+/** @brief Počet číslic největší hodnoty typu uint32_t (4294967295): Frame, Frame cyc, Total cyc, User cyc. */
+#define CPU_PANEL_U32_DIGITS 10
+/** @brief Počet číslic největší hodnoty typu uint16_t (65535): Line a Col (st_DBGAPI_RASTER_POS::scanline, column_pixel). */
+#define CPU_PANEL_U16_DIGITS 5
+/** @brief Mezera mezi popiskem a hodnotou v řádku Frame / Line / Col, v logických px. */
+#define CPU_PANEL_RASTER_VALUE_GAP 4.0f
+/** @brief Mezera mezi dvojicemi "popisek hodnota" v řádku Frame / Line / Col, v logických px. */
+#define CPU_PANEL_RASTER_PAIR_GAP 12.0f
+
+/**
+ * @brief Šířka čísla o daném počtu číslic neproporcionálním písmem současné velikosti.
+ * @param digits Počet číslic, 1 až 15.
+ * @return Šířka v pixelech (s měřítkem UI, protože písmo je už v měřítku).
+ * @pre Uvnitř snímku ImGui.
+ */
+static float cpu_panel_digits_w(int digits)
+{
+    char buf[16];
+    if (digits < 1) digits = 1;
+    if (digits > 15) digits = 15;
+    memset(buf, '0', (size_t)digits);
+    buf[digits] = '\0';
+    UiMonoFontScope mono_scope;
+    return ImGui::CalcTextSize(buf).x;
+}
+
+/**
+ * @brief Šířka editoru hodnoty User cyc (InputText pro 10 číslic současným písmem s vnitřním okrajem rámečku).
+ * @return Šířka v pixelech.
+ * @pre Uvnitř snímku ImGui, písmo panelu.
+ */
+static float cpu_panel_user_cyc_edit_w(void)
+{
+    /* max uint32_t desítkově = 4294967295 */
+    return ImGui::CalcTextSize("0000000000").x + ImGui::GetStyle().FramePadding.x * 2.0f;
+}
+
+/**
+ * @brief Číslo neproporcionálním písmem zarovnané doprava v poli pevné šířky začínajícím na kurzoru.
+ *
+ * Text, který by byl širší než pole, začne na kurzoru (pole přeteče doprava).
+ *
+ * @param text   Text čísla (nebo náhrada "-").
+ * @param width  Šířka pole v pixelech.
+ * @param dimmed true = barvou zakázaného prvku (údaj zatím neplatí).
+ * @pre Uvnitř okna ImGui.
+ * @post Poslední položkou ImGui je text; jeho pravá hrana leží na kurzoru + @p width.
+ */
+static void cpu_panel_num_right(const char *text, float width, bool dimmed)
+{
+    UiMonoFontScope mono_scope;
+    const float tw = ImGui::CalcTextSize(text).x;
+    if (width > tw) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - tw));
+    if (dimmed) ImGui::TextDisabled("%s", text);
+    else ImGui::TextUnformatted(text);
+}
+
 /**
  * @brief Vykresli Cycles & raster sekci v collapsible headeru.
  *
  * Default collapsed. Read-only s vyjimkou User cyc value (editovatelna)
- * a Reset tlacitka.
+ * a tlačítka Set0.
  *
- * Layout (V3.1):
- *   Total cyc: 12345678
- *   Frame cyc: 56789                (V3.1 - vraceno)
- *   Frame: 1234  Line: 156  Col: 234
- *   User cyc:  4321  [Reset]        (V3.1 - novy)
+ * Rozvržení (S39):
+ *   Frame:          1234   Line:   156   Col:   234
+ *   Frame cyc :      56789
+ *   Total cyc :   12345678
+ *   User cyc  :       4321  [Set0]
+ *
+ * Žádná položka se neposouvá se změnou hodnot: každé číslo má pole pevné
+ * šířky podle největší hodnoty svého typu (Frame a čítače uint32_t =
+ * 10 číslic, Line a Col uint16_t = 5 číslic), je neproporcionálním písmem
+ * a zarovnané doprava. Popisky Line a Col tak stojí na pevných místech a
+ * sloupec hodnot tabulky čítačů má pevnou šířku (nejširší z 10 číslic a
+ * editoru User cyc), takže se nehýbe ani tlačítko Set0. Šířky čísel plynou
+ * z písma (to je už v měřítku UI), mezery jsou v logických px přes
+ * ui_px(); přeložené popisky jsou libovolně dlouhé (sloupec popisků se
+ * přizpůsobí, ale nemění se s hodnotami).
  *
  * Frame cyc = total_cycles - total_cycles_at_frame_start (snapshot UI-side
  * v okamziku prechodu na novy frame, viz cpu_panel_refresh).
  *
  * User cyc = total_cycles - user_cycle_origin (origin v g_debugger storage,
- * synchronizovano z batche). Reset tlacitko nastavi origin na aktualni
+ * synchronizovano z batche). Set0 nastaví origin na aktuální
  * total_cycles -> display 0. Edit hodnoty: parse decimal, vypocti
  * new_origin = total_cycles - parsed, posli SET_USER_CYCLE_ORIGIN.
  *
  * Stable IDs:
  *   "###cpu_raster_header"      - collapsible header
+ *   "###cpu_user_cyc_label"     - klikatelná hodnota User cyc (otevře editor)
  *   "###cpu_user_cyc_edit"      - InputText edit User cyc value
- *   "###cpu_user_cyc_reset"     - tlacitko Reset
+ *   "###cpu_user_cyc_set0"      - tlačítko Set0
+ *
+ * @note [test] Značky ui_test_mark() viz dbg_cpu_panel_test_set_counters().
  */
 static void cpu_panel_draw_raster_section(void)
 {
     /* Default collapsed - sekce 6.5 planu. */
-    bool open = ImGui::CollapsingHeader("Cycles & raster###cpu_raster_header");
+    bool open = ImGui::CollapsingHeader(_L("Cycles & raster###cpu_raster_header"));
     /* V2.1 perf: zapsat open stav pro pristi refresh tick (Fix B).
      * Sekce je default collapsed - pri prvnim renderu open=false, pristi
      * refresh nepujde do raster batch sloty -> usetri praci na emu strane. */
@@ -2164,18 +2000,44 @@ static void cpu_panel_draw_raster_section(void)
 
     uint32_t total = g_cpu.flags.total_cycles;
 
+    /* šířky polí čísel: podle největší hodnoty typu, ne podle současné hodnoty */
+    const float num_w = cpu_panel_digits_w(CPU_PANEL_U32_DIGITS);
+    const float pos_w = cpu_panel_digits_w(CPU_PANEL_U16_DIGITS);
+
     /* === Radek 1: Frame / Line / Col === (V3.2: presunuto nahoru nad
      * tabulku citacu pro lepsi prehlednost - raster pozice je casto
-     * sledovana zvlast od cycle counteru.) */
-    if (g_cpu.raster_valid) {
-        const st_DBGAPI_RASTER_POS *r = &g_cpu.raster;
-        ImGui::Text("Frame: %u  Line: %u  Col: %u",
-                     (unsigned)r->frame_number,
-                     (unsigned)r->scanline,
-                     (unsigned)r->column_pixel);
-    } else {
-        ImGui::TextDisabled("Frame: -  Line: -  Col: -");
-    };
+     * sledovana zvlast od cycle counteru.) Tři samostatné dvojice
+     * "popisek hodnota"; bez dat zašedle s "-". */
+    {
+        const bool dim = !g_cpu.raster_valid;
+        char frame_buf[16] = "-", line_buf[8] = "-", col_buf[8] = "-";
+        if (!dim) {
+            const st_DBGAPI_RASTER_POS *r = &g_cpu.raster;
+            snprintf(frame_buf, sizeof(frame_buf), "%u", (unsigned)r->frame_number);
+            snprintf(line_buf, sizeof(line_buf), "%u", (unsigned)r->scanline);
+            snprintf(col_buf, sizeof(col_buf), "%u", (unsigned)r->column_pixel);
+        };
+        const float value_gap = ui_px(CPU_PANEL_RASTER_VALUE_GAP);
+        const float pair_gap = ui_px(CPU_PANEL_RASTER_PAIR_GAP);
+        if (dim) ImGui::TextDisabled("%s", _("Frame:"));
+        else ImGui::TextUnformatted(_("Frame:"));
+        ImGui::SameLine(0.0f, value_gap);
+        cpu_panel_num_right(frame_buf, num_w, dim);
+        ui_test_mark("cpu.raster_frame");
+        ImGui::SameLine(0.0f, pair_gap);
+        if (dim) ImGui::TextDisabled("%s", _("Line:"));
+        else ImGui::TextUnformatted(_("Line:"));
+        ui_test_mark("cpu.raster_line_label");
+        ImGui::SameLine(0.0f, value_gap);
+        cpu_panel_num_right(line_buf, pos_w, dim);
+        ImGui::SameLine(0.0f, pair_gap);
+        if (dim) ImGui::TextDisabled("%s", _("Col:"));
+        else ImGui::TextUnformatted(_("Col:"));
+        ui_test_mark("cpu.raster_col_label");
+        ImGui::SameLine(0.0f, value_gap);
+        cpu_panel_num_right(col_buf, pos_w, dim);
+        ui_test_mark("cpu.raster_col");
+    }
 
     ImGui::Spacing();
 
@@ -2187,30 +2049,46 @@ static void cpu_panel_draw_raster_section(void)
                             ImGuiTableFlags_SizingFixedFit
                           | ImGuiTableFlags_NoBordersInBody))
     {
+        /* Sloupec hodnot má pevnou šířku (SizingFixedFit by ji jinak bral
+         * z čísla a tlačítko Set0 by se posouvalo): 10 číslic, nebo editor
+         * User cyc, je-li širší. Čísla jsou zarovnaná doprava v poli
+         * num_w od levé hrany sloupce. */
+        const float edit_w = cpu_panel_user_cyc_edit_w();
+        ImGui::TableSetupColumn("##cyc_name",  ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("##cyc_colon", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("##cyc_value", ImGuiTableColumnFlags_WidthFixed, (edit_w > num_w) ? edit_w : num_w);
+        ImGui::TableSetupColumn("##cyc_action", ImGuiTableColumnFlags_WidthFixed);
+
+        char num_buf[16];
+
         /* --- Row: Frame cyc --- */
         ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::TextUnformatted("Frame cyc");
+        ImGui::TableNextColumn(); ImGui::TextUnformatted(_("Frame cyc"));
         ImGui::TableNextColumn(); ImGui::TextUnformatted(":");
         ImGui::TableNextColumn();
         if (g_cpu.total_cycles_snapshot_valid) {
             uint32_t frame_cyc = total - g_cpu.total_cycles_at_frame_start;
-            ImGui::Text("%u", (unsigned)frame_cyc);
+            snprintf(num_buf, sizeof(num_buf), "%u", (unsigned)frame_cyc);
+            cpu_panel_num_right(num_buf, num_w, false);
         } else {
-            ImGui::TextDisabled("-");
+            cpu_panel_num_right("-", num_w, true);
         };
         ImGui::TableNextColumn(); /* 4. sloupec u Frame cyc prazdny */
 
         /* --- Row: Total cyc --- */
         ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::TextUnformatted("Total cyc");
+        ImGui::TableNextColumn(); ImGui::TextUnformatted(_("Total cyc"));
         ImGui::TableNextColumn(); ImGui::TextUnformatted(":");
-        ImGui::TableNextColumn(); ImGui::Text("%u", (unsigned)total);
+        ImGui::TableNextColumn();
+        snprintf(num_buf, sizeof(num_buf), "%u", (unsigned)total);
+        cpu_panel_num_right(num_buf, num_w, false);
+        ui_test_mark("cpu.total");
         ImGui::TableNextColumn(); /* 4. sloupec u Total cyc prazdny */
 
         /* --- Row: User cyc + Set0 --- */
         uint32_t user_cyc = total - g_cpu.user_cycle_origin;
         ImGui::TableNextRow();
-        ImGui::TableNextColumn(); ImGui::TextUnformatted("User cyc");
+        ImGui::TableNextColumn(); ImGui::TextUnformatted(_("User cyc"));
         ImGui::TableNextColumn(); ImGui::TextUnformatted(":");
         ImGui::TableNextColumn();
 
@@ -2223,10 +2101,7 @@ static void cpu_panel_draw_raster_section(void)
             };
 
             /* Fixni sirka pro 10 znaku (max uint32_t decimal = 4294967295). */
-            char wbuf[] = "0000000000";
-            ImVec2 sz = ImGui::CalcTextSize(wbuf);
-            float w = sz.x + ImGui::GetStyle().FramePadding.x * 2.0f;
-            ImGui::SetNextItemWidth(w);
+            ImGui::SetNextItemWidth(edit_w);
 
             ImGuiInputTextFlags itflags = ImGuiInputTextFlags_EnterReturnsTrue
                                         | ImGuiInputTextFlags_AutoSelectAll
@@ -2259,12 +2134,22 @@ static void cpu_panel_draw_raster_section(void)
         }
         else
         {
-            /* Display mode - klikatelne Selectable. */
-            char buf[24];
-            snprintf(buf, sizeof(buf), "%u###cpu_user_cyc_label",
-                      (unsigned)user_cyc);
-            if (ImGui::Selectable(buf, false, ImGuiSelectableFlags_AllowOverlap,
-                                   ImVec2(0, 0)))
+            /* Display mode - klikatelne Selectable přes pole čísla; číslo
+             * se kreslí až po něm (zvýraznění při najetí je pod číslem),
+             * zarovnané doprava jako ostatní hodnoty. */
+            snprintf(num_buf, sizeof(num_buf), "%u", (unsigned)user_cyc);
+            const ImVec2 cell_pos = ImGui::GetCursorPos();
+            float line_h;
+            {
+                UiMonoFontScope mono_scope; /* výška řádku podle písma čísla */
+                line_h = ImGui::GetTextLineHeight();
+            }
+            const bool clicked = ImGui::Selectable("###cpu_user_cyc_label", false, ImGuiSelectableFlags_AllowOverlap,
+                                                   ImVec2(num_w, line_h));
+            const bool hovered = ImGui::IsItemHovered();
+            ImGui::SetCursorPos(cell_pos);
+            cpu_panel_num_right(num_buf, num_w, false);
+            if (clicked)
             {
                 snprintf(g_cpu.user_cyc_edit_buf,
                           sizeof(g_cpu.user_cyc_edit_buf),
@@ -2272,8 +2157,8 @@ static void cpu_panel_draw_raster_section(void)
                 g_cpu.editing_user_cyc = true;
                 g_cpu.user_cyc_edit_focus_pending = true;
             };
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s", _("Click to edit value"));
+            if (hovered) {
+                ui_tooltip_show(_("Click to edit value"));
             };
         };
 
@@ -2281,13 +2166,15 @@ static void cpu_panel_draw_raster_section(void)
          * pro vizualni zarovnani Reset = "nastav na 0", presnejsi semantika
          * nez "Reset" - viz Michal 2026-05-11). */
         ImGui::TableNextColumn();
-        if (ImGui::SmallButton(_L("Set0###cpu_user_cyc_set0")))
+        const bool set0 = ImGui::SmallButton(_L("Set0###cpu_user_cyc_set0"));
+        ui_test_mark("cpu.set0");
+        if (set0)
         {
             (void)cpu_panel_set_user_cycle_origin(total);
             g_cpu.editing_user_cyc = false;
         };
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s",
+            ui_tooltip_show(
                 _("Set User cyc to zero (= origin to current total)"));
         };
 
@@ -2315,14 +2202,28 @@ void dbg_cpu_panel_render(void)
         cpu_panel_cancel_edit();
     };
 
+    /* okno se minulý snímek nekreslilo: zvýraznění změn začíná bez historie */
+    {
+        static int s_last_frame = -100;
+        if (ui_change_frame_gap(&s_last_frame)) memset(g_cpu.chg, 0, sizeof(g_cpu.chg));
+    }
+
     /* Refresh dat pokud kontroler rekl ze je cas. */
     if (g_dbg_ui.refresh.should_refresh)
     {
         cpu_panel_refresh();
     };
 
-    /* Cely panel ve zmensenem fontu (sjednoceno s ostatnimi debug sekcemi). */
-    ImGui::PushFont(NULL, ImGui::GetFontSize() + DBG_CONTENT_FONT_SIZE_OFFSET);
+    /* Celý panel ve zmenšeném fontu (sjednoceno s ostatními debug sekcemi):
+     * o DBG_CONTENT_FONT_SIZE_OFFSET skutečných pixelů menší než písmo okna.
+     * PushFont() bere velikost před měřítkem UI (násobí ji FontScaleMain
+     * a FontScaleDpi), proto se cílová velikost převádí zpět poměrem
+     * základní a skutečné velikosti. */
+    {
+        const float cur_px = ImGui::GetFontSize();
+        const float target_px = cur_px + DBG_CONTENT_FONT_SIZE_OFFSET;
+        ImGui::PushFont(NULL, ImGui::GetStyle().FontSizeBase * (target_px > 1.0f ? target_px : 1.0f) / cur_px);
+    }
 
     /* V3: SeparatorText "CPU" odstranen (Michal 2026-05-10 - okno se
      * jmenuje "CPU Registers", separator byl redundantni). */
@@ -2393,23 +2294,23 @@ void dbg_cpu_panel_render(void)
         if (ImGui::BeginPopupModal("cpu_isr_write_fail", NULL,
                                     ImGuiWindowFlags_NoResize))
         {
-            /* Mapování en_MEMMAP_REGION_KIND na anglický label. */
+            /* druh oblasti paměti (en_MEMMAP_REGION_KIND) jako přeložený text */
             const char *kind_label;
             switch ((en_MEMMAP_REGION_KIND)g_cpu.pio_isr_modal_kind)
             {
-                case MEMMAP_KIND_ROM_LOW:      kind_label = "ROM (low)"; break;
-                case MEMMAP_KIND_ROM_HIGH:     kind_label = "ROM (high)"; break;
-                case MEMMAP_KIND_CGROM:        kind_label = "CG-ROM"; break;
-                case MEMMAP_KIND_VRAM_I:       kind_label = "VRAM I (MZ-800 native)"; break;
-                case MEMMAP_KIND_VRAM_II:      kind_label = "VRAM II (MZ-800 native)"; break;
-                case MEMMAP_KIND_MAPPED_PORTS: kind_label = "mapped I/O ports"; break;
-                case MEMMAP_KIND_PROHIBITED:   kind_label = "prohibited mode"; break;
-                case MEMMAP_KIND_UNMAPPED:     kind_label = "unmapped"; break;
-                default:                       kind_label = "read-only region"; break;
+                case MEMMAP_KIND_ROM_LOW:      kind_label = _("ROM (low)"); break;
+                case MEMMAP_KIND_ROM_HIGH:     kind_label = _("ROM (high)"); break;
+                case MEMMAP_KIND_CGROM:        kind_label = _("CG-ROM"); break;
+                case MEMMAP_KIND_VRAM_I:       kind_label = _("VRAM I (MZ-800 native)"); break;
+                case MEMMAP_KIND_VRAM_II:      kind_label = _("VRAM II (MZ-800 native)"); break;
+                case MEMMAP_KIND_MAPPED_PORTS: kind_label = _("mapped I/O ports"); break;
+                case MEMMAP_KIND_PROHIBITED:   kind_label = _("prohibited mode"); break;
+                case MEMMAP_KIND_UNMAPPED:     kind_label = _("unmapped"); break;
+                default:                       kind_label = _("read-only region"); break;
             };
 
             ImGui::TextWrapped(
-                _("Cannot write ISR target: address $%04X points to "
+                _("Cannot write ISR target: address 0x%04X points to "
                   "read-only memory (%s)."),
                 (unsigned)g_cpu.pio_isr_modal_addr,
                 kind_label);
@@ -2418,7 +2319,7 @@ void dbg_cpu_panel_render(void)
                 _("Change the bank mapping or edit VEC so it points to RAM."));
             ImGui::Spacing();
 
-            if (ImGui::Button(_L("OK"), ImVec2(120, 0)))
+            if (ImGui::Button(_L("OK"), ui_px2(69, 0)))
             {
                 g_cpu.pio_isr_modal_open = false;
                 ImGui::CloseCurrentPopup();
@@ -2435,6 +2336,23 @@ void dbg_cpu_panel_render(void)
     };
 
     ImGui::PopFont();
+}
+
+
+void dbg_cpu_panel_test_set_counters(uint32_t frame, uint16_t line, uint16_t col, uint32_t total_cycles, uint32_t frame_cycles,
+                                     uint32_t user_origin)
+{
+    g_cpu.raster.frame_number = frame;
+    g_cpu.raster.scanline = line;
+    g_cpu.raster.column_pixel = col;
+    g_cpu.raster.total_cycles = total_cycles;
+    g_cpu.raster.frame_cycles = frame_cycles;
+    g_cpu.raster_valid = true;
+    g_cpu.flags.total_cycles = total_cycles;
+    g_cpu.flags_valid = true;
+    g_cpu.total_cycles_at_frame_start = total_cycles - frame_cycles;
+    g_cpu.total_cycles_snapshot_valid = true;
+    g_cpu.user_cycle_origin = user_origin;
 }
 
 #endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */

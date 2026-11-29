@@ -68,6 +68,9 @@ mz_add_lib(mzlib_cmt_stream       SOURCES cmt_stream/cmt_bitstream.c
 
 mz_add_lib(mzlib_cmtspeed         SOURCES cmtspeed/cmtspeed.c)
 
+# Neinteraktivní režim chyb (assert, abort, pád bez dialogu); čisté C.
+mz_add_lib(mzlib_mzfatal          SOURCES mzfatal/mzfatal.c)
+
 # ----------------------------------------------------------------------------
 # Z80 CPU + disassembler
 # ----------------------------------------------------------------------------
@@ -213,7 +216,14 @@ mz_add_lib(mzlib_imgui
             imgui/backends/imgui_impl_sdlrenderer3.cpp
     INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/imgui
              ${CMAKE_CURRENT_SOURCE_DIR}/imgui/backends
-    DEPS    mz::sdl3 mz::opengl
+    DEPS    mz::sdl3 mz::opengl mzlib_mzfatal
+)
+# IM_ASSERT jde přes mzfatal (mzfatal/mzfatal_imconfig.h). Definice je PUBLIC,
+# aby ji dostala knihovna ImGui i každý cíl, který ji linkuje (igfd,
+# imwidgets, emulátor, testy UI): makro musí být ve všech překladových
+# jednotkách shodné. Šablona imgui/imconfig.h se nemění.
+target_compile_definitions(mzlib_imgui PUBLIC
+    IMGUI_USER_CONFIG="libs/mzfatal/mzfatal_imconfig.h"
 )
 
 # ----------------------------------------------------------------------------
@@ -265,6 +275,7 @@ target_link_libraries(mz_libs INTERFACE
     mzlib_cfgfile
     mzlib_cmt_stream
     mzlib_cmtspeed
+    mzlib_mzfatal
     mzlib_cpu_z80
     mzlib_dasm_z80
     mzlib_z80meta

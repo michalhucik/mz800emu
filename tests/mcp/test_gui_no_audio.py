@@ -90,7 +90,7 @@ class TcpGuiEmu:
     def __init__(self, exe, cfg_dir, ini, port, log_path):
         # port None = volný port přidělený systémem (souběžné běhy testů).
         port = port or emu_test_proc.free_tcp_port()
-        args = [str(exe), "--no-save-ini", "--no-first-run-windows",
+        args = [str(exe), "--no-save-ini", "--no-version-check",
                 f"--cfg-dir={cfg_dir}", f"--work-dir={cfg_dir}", f"--config={ini}",
                 f"--mcp-tcp-port={port}"]
         env = dict(os.environ)

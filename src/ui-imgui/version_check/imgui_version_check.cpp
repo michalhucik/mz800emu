@@ -1,3 +1,17 @@
+/**
+ * @file   imgui_version_check.cpp
+ * @brief  Okna kontroly verze: Version Check Setup (nastavení) a Version Check Report (výsledek).
+ *
+ * Okno Setup je formulář ze sdílených prvků (ui_form.h, ui_widgets.h):
+ * volby drží ve statických proměnných a do jádra (version_check.h) je zapíše
+ * až tlačítko Apply (nebo Enter). Křížek a Esc okno zavřou bez zápisu.
+ */
+
+#include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_window.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/uikit/ui_widgets.h"
 #include "main.h"
 #include "libs/sdlapp/sdlapp.h"
 #include "ui-imgui/bootstrap/myimgui.h"
@@ -46,10 +60,23 @@ void imgui_version_check_report_done(st_VERSION_BRANCH *branch)
     g_mutex_unlock(&g_ui_version_check_branch_mutex);
 }
 
+/** @brief Výchozí šířka okna Version Check Setup v logických px (delší překlad ji zvětší). */
+#define VERSION_CHECK_SETUP_WIN_W 440.0f
+/** @brief Odhad výšky okna Version Check Setup v logických px pro první umístění. */
+#define VERSION_CHECK_SETUP_WIN_H 220.0f
+
 /**
- * @brief Draws the ImGui window for version check settings.
+ * @brief Vykreslí okno Version Check Setup.
  *
- * @param p_open Pointer to a boolean that determines if the window should be open.
+ * Při prvním volání načte periodu a nastavení proxy z jádra do statických
+ * proměnných okna. Apply (i Enter) okno zavře, zapíše nastavení proxy
+ * (version_check_set_proxy_settings(), u ruční proxy i
+ * version_check_set_proxy_server()) a při změně periody ji zapíše
+ * (version_check_set_period()) a případně hned spustí kontrolu
+ * (version_check_run_test()). Křížek a Esc okno zavřou bez zápisu.
+ *
+ * @param p_open Příznak otevření okna; nesmí být NULL. Apply, Esc a křížek ho shodí.
+ * @pre UI vlákno, uvnitř snímku ImGui.
  */
 void imgui_version_check_setup_window(bool *p_open)
 {
@@ -84,19 +111,43 @@ void imgui_version_check_setup_window(bool *p_open)
         initialized = true;
     };
 
+    /* přeložené texty; popisky řádků určují šířku sloupce popisků */
+    const char *labels[] = { _("Check period"), _("Proxy server (optional)") };
+    const char *period_items[] = {
+        _("never"),
+        _("daily"),
+        _("weekly"),
+        _("monthly"),
+        _("sometimes")};
+    const char *proxy_items[] = {
+        _("none"),
+        _("from system environment"),
+        _("manual")};
+
+    float control_px = ui_combo_fit_width(period_items, IM_ARRAYSIZE(period_items));
+    const float proxy_px = ui_combo_fit_width(proxy_items, IM_ARRAYSIZE(proxy_items));
+    if (proxy_px > control_px) control_px = proxy_px;
+    const float win_w = ui_form_fit_window_width(VERSION_CHECK_SETUP_WIN_W, labels, IM_ARRAYSIZE(labels), control_px);
+
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize;
 
-    /* Auto-layout při fresh open - cache _L() do lokální proměnné. */
-    const char *vc_setup_title = _L("mz800emu - Version Check Setup");
-    auto_layout_first_use_portrait(vc_setup_title, 500.0f, 400.0f);
-    if (!ImGui::Begin(vc_setup_title, p_open, flags))
+    const st_UI_WINDOW_SPEC version_check_setup_spec = { _("Version Check Setup"), "mz800emu - Version Check Setup##mz800emu - Version Check Setup", win_w, VERSION_CHECK_SETUP_WIN_H,
+                                                         win_w, 0.0f, flags, UI_WINDOW_PLACE_PORTRAIT, UI_WINDOW_KIND_FORM };
+    if (!ui_window_begin(&version_check_setup_spec, p_open))
     {
-        ImGui::End();
+        ui_window_end();
         return;
     };
 
+    /* Esc zavře okno stejně jako křížek (bez zápisu nastavení) */
+    if (ui_window_escape_pressed())
+    {
+        *p_open = false;
+    };
+
     /* Při prvním zobrazení okna (Appearing) ho dostaneme do popředí
-     * (= first-run scénář), aby se neotevřelo za main oknem/terminálem.
+     * (otevření z menu Tools > Version Check nebo tlačítkem Setup okna
+     * s výsledkem kontroly), aby se neotevřelo za main oknem/terminálem.
      *
      * Dříve se to řešilo permanentním ImGuiViewportFlags_TopMost na window
      * class (= SDL_WINDOW_ALWAYS_ON_TOP). To ale rozbíjelo combo roletky:
@@ -130,19 +181,13 @@ void imgui_version_check_setup_window(bool *p_open)
         };
     };
 
-    ImGui::Text("%s", _("Enable online checking the latest version of the mz800emu."));
-    ImGui::Text("%s", _("If a new version is found, an information window will be displayed."));
-    ImGui::Text("%s", _("This option can be changed at any time in the version check setup from the Tools submenu."));
-
-    ImGui::Text(" ");
-    ImGui::Separator();
-
-    const char *period_items[] = {
-        _("never"),
-        _("daily"),
-        _("weekly"),
-        _("monthly"),
-        _("sometimes")};
+    /* úvodní odstavec vedlejší barvou, zalomený na šířku obsahu okna */
+    ImGui::PushStyleColor(ImGuiCol_Text, UI_COL_TEXT_SECONDARY);
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextUnformatted(_("Check online for the latest version of the emulator. If a new version is found, an information window is shown."));
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+    ui_gap(UI_GROUP_GAP);
 
     int period_index = 0;
     switch (selected_period)
@@ -165,31 +210,12 @@ void imgui_version_check_setup_window(bool *p_open)
         break;
     };
 
-    const char *proxy_items[] = {
-        _("none"),
-        _("from system environment"),
-        _("manual")};
-
     int proxy_index = (int)selected_proxy;
 
-    if (ImGui::BeginTable("VersionCheckTable", 3, ImGuiTableFlags_NoBordersInBody | ImGuiTableFlags_NoPadOuterX))
+    if (ui_form_begin("version_check_setup", labels, IM_ARRAYSIZE(labels)))
     {
-        // Před ImGui::BeginTable
-        const char *label1 = _("Check period");
-        const char *label2 = _("Proxy server (optional)");
-        float label_width = std::max(ImGui::CalcTextSize(label1).x, ImGui::CalcTextSize(label2).x) + 20.0f;
-
-        ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, label_width);
-        ImGui::TableSetupColumn("Colon", ImGuiTableColumnFlags_WidthFixed, 10.0f);
-        ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthStretch);
-
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0);
-        ImGui::TextUnformatted(label1);
-        ImGui::TableSetColumnIndex(1);
-        ImGui::TextUnformatted(":");
-        ImGui::TableSetColumnIndex(2);
-        if (ImGui::Combo("##period_option", &period_index, period_items, IM_ARRAYSIZE(period_items)))
+        ui_form_row(labels[0]);
+        if (ui_combo("##period_option", &period_index, period_items, IM_ARRAYSIZE(period_items)))
         {
             switch (period_index)
             {
@@ -212,42 +238,34 @@ void imgui_version_check_setup_window(bool *p_open)
             };
         };
 
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0);
-        ImGui::TextUnformatted(label2);
-        ImGui::TableSetColumnIndex(1);
-        ImGui::TextUnformatted(":");
-        ImGui::TableSetColumnIndex(2);
-        if (ImGui::Combo("##proxy_option", &proxy_index, proxy_items, IM_ARRAYSIZE(proxy_items)))
+        ui_form_row(labels[1]);
+        if (ui_combo("##proxy_option", &proxy_index, proxy_items, IM_ARRAYSIZE(proxy_items)))
         {
             selected_proxy = (en_VERSION_CHECK_PROXY)proxy_index;
         };
 
-        ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0);
-        ImGui::TableSetColumnIndex(1);
-        ImGui::TableSetColumnIndex(2);
+        /* adresa proxy jen při ruční volbě; jinak řádek zůstává prázdný, aby okno neměnilo výšku */
+        ui_form_row_nolabel();
         if (selected_proxy == VERSION_CHECK_PROXY_MANUAL)
         {
             ImGui::InputText("##proxy_input", proxy_buffer, sizeof(proxy_buffer));
         }
         else
         {
-            ImGui::Text(" ");
+            ImGui::Dummy(ImVec2(ui_form_control_width(), ui_px(UI_CONTROL_H)));
         };
 
-        ImGui::EndTable();
+        ui_form_end();
     };
 
-    ImGui::Separator();
-    ImGui::Text(" ");
+    const char *buttons[] = { _L("Apply") };
+    /* Patička bez nápovědy: okno se otevírá jen z menu Tools > Version Check
+     * nebo tlačítkem Setup okna s výsledkem, odkaz na menu by byl navíc. */
+    ui_dialog_footer_begin(NULL, buttons, 1);
+    const bool do_apply = ui_dialog_footer_button(buttons[0], UI_BUTTON_PRIMARY);
+    ui_dialog_footer_end();
 
-    float button_width = ImGui::CalcTextSize(_("Apply")).x + ImGui::GetStyle().FramePadding.x * 8;
-    float window_width = ImGui::GetContentRegionAvail().x;
-    float offset_x = (window_width - button_width) * 0.5f;
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset_x);
-
-    if (ImGui::Button(_L("Apply"), ImVec2(button_width, 0)))
+    if (do_apply)
     {
         *p_open = false;
         version_check_set_proxy_settings(selected_proxy);
@@ -275,7 +293,7 @@ void imgui_version_check_setup_window(bool *p_open)
         };
     };
 
-    ImGui::End();
+    ui_window_end();
 };
 
 static void CenteredTextLinkOpenURL(const char *label, const char *url)
@@ -303,12 +321,10 @@ void imgui_version_check_result_window(bool *p_open)
                                  ImGuiWindowFlags_NoCollapse |
                                  ImGuiWindowFlags_AlwaysAutoResize;
 
-    /* Auto-layout při fresh open - cache _L() do lokální proměnné. */
-    const char *vc_report_title = _L("MZ800 Emulator Version Check Report");
-    auto_layout_first_use_portrait(vc_report_title, 500.0f, 400.0f);
-    if (!ImGui::Begin(vc_report_title, p_open, win_flags))
+    const st_UI_WINDOW_SPEC version_check_report_spec = { _("MZ800 Emulator Version Check Report"), "MZ800 Emulator Version Check Report##MZ800 Emulator Version Check Report", 286.0f, 229.0f, 0.0f, 0.0f, win_flags, UI_WINDOW_PLACE_PORTRAIT };
+    if (!ui_window_begin(&version_check_report_spec, p_open))
     {
-        ImGui::End();
+        ui_window_end();
         return;
     }
 
@@ -379,7 +395,7 @@ void imgui_version_check_result_window(bool *p_open)
     ImGui::Text(" ");
 
     // ── Buttons ────────────────────────────────────────────────────────────
-    const float button_w = 100.0f;
+    const float button_w = ui_px(57.0f);
 
     if (ImGui::Button(_L("Setup"), ImVec2(button_w, 0)))
     {
@@ -396,5 +412,5 @@ void imgui_version_check_result_window(bool *p_open)
 
     g_mutex_unlock(&g_ui_version_check_branch_mutex);
 
-    ImGui::End();
+    ui_window_end();
 }

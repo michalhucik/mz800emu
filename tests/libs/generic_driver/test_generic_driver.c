@@ -6,7 +6,8 @@
  *
  * Testuje: jádrové API (setup, register, open/close, read/write, truncate,
  *          prepare, direct_read), chybové stavy, readonly ochrana,
- *          memory leak prevence, error messages.
+ *          memory leak prevence, error messages, cesty v UTF-8 s diakritikou
+ *          (save_memory, open_memory_from_file) v locale emulátoru i "C".
  *
  * Test vyžaduje emulátorový kontext (memory_driver_init, file_driver_init).
  * Linkuje se s TEST_ALL_OBJS + Unity.
@@ -33,6 +34,10 @@
 
 #include <string.h>
 #include <unistd.h>
+#include <glib.h>
+#include <glib/gstdio.h>
+#include <libintl.h>    /* setlocale = libintl_setlocale, stejně jako i18n_init() */
+#include <locale.h>
 
 #include "libs/generic_driver/generic_driver.h"
 #include "libs/generic_driver/memory_driver.h"
@@ -716,6 +721,75 @@ void test_save_memory ( void ) {
 }
 
 
+/**
+ * @brief Jedno kolo testu cesty v UTF-8: uložení a načtení souboru v adresáři s diakritikou.
+ *
+ * @param dir Adresář (UTF-8, existuje).
+ * @param locale_name Popis locale do zpráv.
+ * @post Soubor smazaný.
+ */
+static void utf8_path_round ( const char *dir, const char *locale_name ) {
+    char *path = g_build_filename ( dir, "díl-č.bin", NULL );
+    char msg[512];
+
+    st_HANDLER h;
+    generic_driver_register_handler ( &h, HANDLER_TYPE_MEMORY );
+    generic_driver_open_memory ( &h, &g_memory_driver_static, 4 );
+    uint8_t data[] = { 0x11, 0x22, 0x33, 0x44 };
+    generic_driver_write ( &h, 0, data, sizeof ( data ) );
+    snprintf ( msg, sizeof ( msg ), "save_memory '%s' (locale %s)", path, locale_name );
+    TEST_ASSERT_EQUAL_INT_MESSAGE ( EXIT_SUCCESS, generic_driver_save_memory ( &h, path ), msg );
+    generic_driver_close ( &h );
+
+    gchar *content = NULL;
+    gsize len = 0;
+    TEST_ASSERT_TRUE_MESSAGE ( g_file_get_contents ( path, &content, &len, NULL ), msg );
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE ( sizeof ( data ), (uint32_t) len, msg );
+    TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE ( data, content, sizeof ( data ), msg );
+    g_free ( content );
+
+    st_HANDLER h2;
+    generic_driver_register_handler ( &h2, HANDLER_TYPE_MEMORY );
+    snprintf ( msg, sizeof ( msg ), "open_memory_from_file '%s' (locale %s)", path, locale_name );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( generic_driver_open_memory_from_file ( &h2, &g_memory_driver_static, path ), msg );
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE ( sizeof ( data ), h2.spec.memspec.size, msg );
+    TEST_ASSERT_EQUAL_UINT8_ARRAY_MESSAGE ( data, h2.spec.memspec.ptr, sizeof ( data ), msg );
+    generic_driver_close ( &h2 );
+
+    g_remove ( path );
+    g_free ( path );
+}
+
+
+/**
+ * @brief Cesta v UTF-8 s diakritikou (adresář pásky-ř, soubor díl-č.bin) se uloží i načte.
+ *
+ * Cesty z UI, příkazové řádky a INI jsou v UTF-8. Emulátor volá
+ * setlocale(LC_ALL, "") z libintl (i18n_init()), která na Windows nastaví
+ * CRT locale s UTF-8; test proto zkouší obojí: locale jako emulátor
+ * i výchozí "C". Dřív knihovna převáděla cestu do kódové stránky ANSI
+ * a volala fopen(), takže se po i18n_init() cesta s diakritikou neotevřela.
+ */
+void test_utf8_path_save_and_open ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+
+    gchar *name = g_strdup_printf ( "mz_gd_pásky-ř_%d", (int) getpid () );
+    char *dir = g_build_filename ( g_get_tmp_dir (), name, NULL );
+    g_free ( name );
+    TEST_ASSERT_EQUAL_INT ( 0, g_mkdir_with_parents ( dir, 0755 ) );
+
+    /* locale jako emulátor (i18n_init()): setlocale z libintl.h */
+    const char *loc = setlocale ( LC_ALL, "" );
+    printf ( "locale after setlocale(LC_ALL, \"\"): %s\n", loc ? loc : "(null)" );
+    utf8_path_round ( dir, "emulator (setlocale LC_ALL \"\")" );
+    setlocale ( LC_ALL, "C" );
+    utf8_path_round ( dir, "C" );
+
+    g_rmdir ( dir );
+    g_free ( dir );
+}
+
+
 /* ========================================================================
  * Testy — ppread / ppwrite (dvoustupňové I/O)
  * ======================================================================== */
@@ -858,6 +932,9 @@ int main ( int argc, char *argv[] ) {
 
     /* save_memory */
     RUN_TEST ( test_save_memory );
+
+    /* Cesta v UTF-8 s diakritikou */
+    RUN_TEST ( test_utf8_path_save_and_open );
 
     /* Dvoustupňové I/O */
     RUN_TEST ( test_ppread_ppwrite );

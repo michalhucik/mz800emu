@@ -37,6 +37,15 @@ int sdlapp_is_quit_requested(void *app)
     return 0; /* v testu "ukončení nevyžádáno" — neutrální default */
 }
 
+/* iface_video_init() registruje callback rozběhu hlavní smyčky; test
+ * smyčku nespouští, is_initialized nastaví stub init callbacku videa. */
+void sdlapp_set_run_started_callback(void *app, void (*cb)(void *), void *user_data)
+{
+    (void)app;
+    (void)cb;
+    (void)user_data;
+}
+
 void *sdlapp_get_winmanager(void *app)
 {
     (void)app;
@@ -130,9 +139,12 @@ const char *build_revision_get_commit_short(void)
  * baseui_tools_* NEJSOU stubovány — ty se linkují z baseui_tools.o
  * ================================================================ */
 
-/* filechooser — v testech neotvíráme souborové dialogy */
+/* filechooser — v testech neotvíráme souborové dialogy. Všechny stuby jsou
+ * weak: test obalu dialogu (test_s28_filechooser.cpp) linkuje skutečný
+ * baseui_filechooser.c a imgui_filechooser.cpp, testy okna kazety nahrazují
+ * baseui_filechooser_open_files() vlastní definicí (zachytí callback). */
 
-void *baseui_filechooser_open_file(const char *title, const char *filter)
+__attribute__((weak)) void *baseui_filechooser_open_file(const char *title, const char *filter)
 {
     (void)title;
     (void)filter;
@@ -143,45 +155,57 @@ void *baseui_filechooser_open_file(const char *title, const char *filter)
  * @brief Stub: v testu není interaktivní GUI, blokující dialog by nikdo nezavřel.
  * @return false (stejně jako produkční kód v --headless).
  */
-bool baseui_filechooser_can_wait(void)
+__attribute__((weak)) bool baseui_filechooser_can_wait(void)
 {
     return false;
 }
 
-void *baseui_filechooser_open_file_wait(const char *title, const char *filter)
+/** @brief Stub dialogu více souborů: dialog se neotevře (NULL), callback se nevolá. */
+__attribute__((weak)) void *baseui_filechooser_open_files(const char *title, const char *filter)
 {
     (void)title;
     (void)filter;
     return NULL;
 }
 
-void *baseui_filechooser_save_file(const char *title, const char *filter)
+__attribute__((weak)) void *baseui_filechooser_open_file_wait(const char *title, const char *filter)
 {
     (void)title;
     (void)filter;
     return NULL;
 }
 
-void *baseui_filechooser_open_dir(const char *title)
-{
-    (void)title;
-    return NULL;
-}
-
-void *baseui_filechooser_open_rw_file(const char *title, const char *filter)
+/* weak (save_file, open_rw_file, get_extension_ptr, destroy): UI test, který
+ * zkoumá, jaký souborový dialog okno otevřelo, a volá jeho zpětné volání
+ * (test_d13_windows.cpp, MZF Size Warning), je nahradí vlastní silnou
+ * definicí se skutečnou signaturou z baseui_filechooser.h */
+__attribute__((weak)) void *baseui_filechooser_save_file(const char *title, const char *filter)
 {
     (void)title;
     (void)filter;
     return NULL;
 }
 
-const char *baseui_filechooser_get_extension_ptr(void *fc)
+__attribute__((weak)) void *baseui_filechooser_open_dir(const char *title)
+{
+    (void)title;
+    return NULL;
+}
+
+__attribute__((weak)) void *baseui_filechooser_open_rw_file(const char *title, const char *filter)
+{
+    (void)title;
+    (void)filter;
+    return NULL;
+}
+
+__attribute__((weak)) const char *baseui_filechooser_get_extension_ptr(void *fc)
 {
     (void)fc;
     return NULL;
 }
 
-void baseui_filechooser_destroy(void *fc)
+__attribute__((weak)) void baseui_filechooser_destroy(void *fc)
 {
     (void)fc;
 }
@@ -216,7 +240,9 @@ const char *baseui_translate(const char *msgid)
     return msgid;
 }
 
-void baseui_show_error_message(char *format, ...)
+/* weak: UI test, který počítá chybové hlášky jádra (test_d12_debug.cpp), ho
+ * nahradí vlastní silnou definicí */
+__attribute__((weak)) void baseui_show_error_message(char *format, ...)
 {
     va_list args;
     va_start(args, format);
@@ -244,7 +270,9 @@ void baseui_cmt_check_mzf_filesize(const char *filename, int valid_size)
  * imgui stubs — funkce z ImGui UI které jádro referencuje
  * ================================================================ */
 
-void imgui_cmt_fix_mzfsize_popup_activate(void)
+/* weak: UI test, který linkuje skutečný popup MZF Size Warning
+ * (cmt_fix_mzfsize.cpp, test_d13_windows.cpp), ho tím nahradí bez kolize symbolů */
+__attribute__((weak)) void imgui_cmt_fix_mzfsize_popup_activate(void)
 {
     /* nic */
 }
@@ -265,7 +293,7 @@ void imgui_version_check_report_done(void *report)
     (void)report;
 }
 
-void imgui_filechooser_new(void)
+__attribute__((weak)) void imgui_filechooser_new(void)
 {
     /* nic */
 }
@@ -275,17 +303,27 @@ void imgui_filechooser_new(void)
  * zobrazení/skrytí okna, v headless testu jsou nepotřebné.
  * ================================================================ */
 
-void ui_debugger_show_main_window(void)
+/* weak: UI test, který linkuje skutečné okno Debugger (debugger_window.cpp),
+ * nese vlastní silnou definici. */
+__attribute__((weak)) void ui_debugger_show_main_window(void)
 {
     /* nic — v testu nemáme UI */
 }
 
-void ui_debugger_hide_main_window(void)
+__attribute__((weak)) void ui_debugger_hide_main_window(void)
 {
     /* nic */
 }
 
-void bpt_state_init(void)
+/* Požadavek jádra na otevření okna debuggeru (zásah breakpointu); bez UI nic. */
+__attribute__((weak)) void ui_debugger_request_show_main_window(void)
+{
+    /* nic */
+}
+
+/* weak: UI test, který linkuje skutečné okno Breakpoints (bpt_window.cpp),
+ * nese vlastní silnou definici. */
+__attribute__((weak)) void bpt_state_init(void)
 {
     /* nic — v testu nemáme UI breakpointů */
 }
@@ -339,8 +377,10 @@ uint8_t iface_joy_scan(int joy_devid)
  * src/emulator/debugger/debugger.c volá tuto funkci pro registraci
  * GUI persistence klíčů do cfgmodule. V testu UI nemáme, takže nic
  * neregistrujeme - testy debugger logiky tím nejsou ovlivněny.
+ * weak: UI test, který linkuje skutečné okno Memory Heatmap
+ * (mhmap_window.cpp), použije jeho funkci.
  */
-void mhmap_window_register_persistence(void *cmod_void)
+__attribute__((weak)) void mhmap_window_register_persistence(void *cmod_void)
 {
     (void)cmod_void;
 }
@@ -352,12 +392,14 @@ void mhmap_window_register_persistence(void *cmod_void)
  * Stejně jako mhmap_window_register_persistence - debugger.c volá tyto
  * funkce pro UI persistenci Disassembler V1 okna (mutant
  * disassembler-window-v1). V testech UI nemáme - stuby jsou no-op.
+ * weak: UI test, který linkuje skutečné okno Disassembler (dasm_window.cpp),
+ * použije jeho funkce.
  */
-void dasm_window_register_persistence(void *cmod_void)
+__attribute__((weak)) void dasm_window_register_persistence(void *cmod_void)
 {
     (void)cmod_void;
 }
 
-void dasm_window_apply_persisted(void)
+__attribute__((weak)) void dasm_window_apply_persisted(void)
 {
 }

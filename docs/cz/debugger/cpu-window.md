@@ -21,29 +21,29 @@ manuální resize je vypnut - okno se přizpůsobuje obsahu (tabulkový
 layout má pevné sloupce).
 
 ```
-+----------- CPU Registers ----------+
-| F: [s][z][5][h][3][P][n][c]        |
-|                                    |
-| > AF  : 0604    > AF' : 0000       |
-| > HL  : E001    > HL' : 0000       |
-| > DE  : 0005    > DE' : 0000       |
-| > BC  : 0DFF    > BC' : 0000       |
-| > PC  : E6C4    > IX  : CEE9       |
-| > SP  : 10E4    > IY  : 0000       |
-| > R   : 6F      > I   : 00         |
-|   IFF1: ON        IM  : [1 v]      |
-|   IFF2: ON                         |
-|                                    |
-| VECA: FE34    ISRA: 1234           |   (jen MZ-800 / MZ-1500)
-| VECB: FE36    ISRB: 5678           |
-+------------------------------------+
-| v Cycles & raster                  |
-| Frame: 534  Line: 0  Col: 12       |
-|                                    |
-| Frame cyc : 0                      |
-| Total cyc : 37853340               |
-| User cyc  : 37853340  [Set0]       |
-+------------------------------------+
++--------------- CPU Registers ----------------+
+| F: [s][z][5][h][3][P][n][c]                  |
+|                                              |
+| > AF  : 0604    > AF' : 0000                 |
+| > HL  : E001    > HL' : 0000                 |
+| > DE  : 0005    > DE' : 0000                 |
+| > BC  : 0DFF    > BC' : 0000                 |
+| > PC  : E6C4    > IX  : CEE9                 |
+| > SP  : 10E4    > IY  : 0000                 |
+| > R   : 6F      > I   : 00                   |
+|   IFF1: ON        IM  : [1 v]                |
+|   IFF2: ON                                   |
+|                                              |
+| VECA: FE34    ISRA: 1234                     |   (jen MZ-800 / MZ-1500)
+| VECB: FE36    ISRB: 5678                     |
++----------------------------------------------+
+| v Cycles & raster                            |
+| Frame:       534   Line:     0   Col:    12  |
+|                                              |
+| Frame cyc :          0                       |
+| Total cyc :   37853340                       |
+| User cyc  :   37853340  [Set0]               |
++----------------------------------------------+
 ```
 
 ### Flag rozpis F
@@ -51,8 +51,8 @@ layout má pevné sloupce).
 Řádek nad tabulkou registrů zobrazuje 8 bitů registru F:
 **S Z 5 H 3 P N C** (bit 7..0).
 
-- Velký zlatý symbol = bit nastaven (1)
-- Malý šedý symbol = bit vynulován (0)
+- Světlý velký symbol na vyplněném tlačítku = bit nastaven (1)
+- Zašedlý malý symbol bez výplně = bit vynulován (0)
 - Hover ukazuje tooltip s vysvětlením flagu
 
 V paused módu klik na bit toggluje příslušný bit ve F registru. V running
@@ -105,14 +105,16 @@ Před každým 16-bit párem registrů je tlačítko `>`.
   emulaci - navigace funguje i během běhu.
 - **Pravý klik** = popup s volbami:
   - Focus in Disassembly (main) / Focus in Disassembly #2..#5
-  - Toggle format (cyklus hex -> dec -> bin)
-  - Add to Watch $<name> = $<hex>
-  - Add breakpoint at <reg> ($<hex>)
+  - Add to Watch $<name> = 0x<hex> (`$` je zápis proměnné Watch)
+  - Add breakpoint at <reg> (0x<hex>)
   - Copy hex / Copy dec / Copy bin
 
 Pro 8-bit virtuální registry I a R (= ne 16-bit adresa) popup nabízí
-jen Copy hex / dec / bin a Toggle format. Focus, Watch a Add breakpoint
-se neukazují (nedávají na 8-bit hodnotu smysl).
+jen Copy hex / dec / bin. Focus, Watch a Add breakpoint se neukazují
+(nedávají na 8-bit hodnotu smysl).
+
+Hodnota registru sama nabídku na pravé tlačítko nemá; otevírá ji jen
+tlačítko `>`.
 
 ### Omezení Add to Watch
 
@@ -130,47 +132,24 @@ Klik na hodnotu registru:
 
 Klávesy v edit modu:
 
-- **Enter** - parse hodnoty dle aktuálního formátu, validace range,
-  zápis hodnoty. Při neplatném vstupu zůstává v edit modu (bez
-  modálního dialogu) - lze opravit.
+- **Enter** - přečte hex hodnotu, ověří rozsah a zapíše ji. Při
+  neplatném vstupu zůstává v edit modu (bez modálního dialogu) - lze
+  opravit.
 - **Esc** - cancel beze změny.
-- **Tab** - apply + skok na další registr v pořadí:
-  AF, BC, DE, HL, IX, IY, SP, PC, AF', BC', DE', HL', R, I.
-- **Klik mimo InputText** - cancel.
+- **Tab** a **klik mimo InputText** - pole ztratí fokus a úprava se
+  zruší beze změny.
 
 Pokud emulátor přejde do running stavu zatímco je edit otevřený
 (Play / step / breakpoint resume), edit se automaticky cancelne.
 
-### Per-register format
+### Zápis hodnot
 
-Cyklus přes položku **Toggle format (cur -> next)** v RMB popupu nad
-`>` tlačítkem. Formáty:
+Hodnoty registrů jsou hex velkými písmeny bez předpony (`042A`, u R a I
+`2A`). V bublinách a v nabídce tlačítka `>` mají hodnoty předponu `0x`.
 
-- **HEX** (default): 4 znaky velkým písmem, bez prefixu (`042A`).
-- **DEC**: unsigned 0..65535.
-- **BIN**: 16-bit oddělený mezerou na dvě 8-tice (`00000100 00101010`).
-
-Format je session-only - neperzistuje, při restartu emulátoru se
-vrací na HEX. Šířka sloupce hodnoty je pevně fixovaná (5 monospace
-glyfů), takže přepínání formátu nezpůsobí jitter layoutu.
-
-### Parser - tolerance a range
-
-Vstup tolerován:
-
-- HEX prefix `0x` / `$` (volitelný), znaky `0-9` `a-f` `A-F`
-- DEC znaménko `+` / `-`, znaky `0-9`
-- BIN prefix `0b` (volitelný), znaky `0` `1`
-- Whitespace, podtržítko a oddělovače `_` uvnitř čísla
-
-Range:
-
-- 16-bit unsigned: 0..65535
-- 16-bit signed: -32768..32767 (DEC se znaménkem, převedeno na
-  two's complement)
-- 8-bit unsigned: 0..255 (R, I)
-
-Při overflow nebo neplatném znaku vrací false a edit zůstává otevřený.
+Do editoru jdou napsat jen hex číslice (`0-9`, `a-f`, `A-F`), nejvýš
+čtyři, u registrů R a I dvě. Při neplatném vstupu zůstává editor
+otevřený.
 
 ### Editace IFF1 / IFF2 / IM
 
@@ -179,20 +158,27 @@ Při overflow nebo neplatném znaku vrací false a edit zůstává otevřený.
 - **IM** je combo s položkami `0`, `1`, `2`. Změna value silent
   pauzou + zápisem nového módu.
 
-## Change highlighting (golden fade)
+## Zvýraznění změny
 
-Po každém refresh ticku se hodnoty porovnají s předchozími. Změněný
-registr se na 1.5 s rozsvítí zlatou barvou a postupně linearně faduje
-zpět na default. 8-bit virtuální registry (I, R) tento fade nemají.
+Hodnota registru, která se změnila po aspoň půl sekundě klidu, je půl
+sekundy jantarová (stejné pravidlo jako v oknech stavu čipů). Hodnota,
+která se mění častěji (běžící program), po prvním bliknutí zůstává bez
+zvýraznění. Platí pro všechny hodnoty tabulky včetně R, I a řádků
+VEC / ISR. Po otevření okna se půl sekundy klidu počítá od té chvíle
+(co bylo předtím, není známo), takže běžící program hodnoty nerozbliká
+a hodnota, která se změní během první půlsekundy, se nezvýrazní.
 
 ## Cycles & raster sekce
 
 Default collapsible sekce pod tabulkou registrů. Power-user informace,
 ve výchozím stavu sbalená (= šetří refresh roundtripy do emu vlákna).
 
-První řádek: raster pozice (`Frame: NNN  Line: NNN  Col: NNN`).
+První řádek: raster pozice, tři samostatné položky Frame, Line a Col.
 
-Pod ní tabulka counterů:
+Pod ní tabulka counterů. Každé číslo má pole široké jako jeho největší
+hodnota (10 číslic u Frame a counterů, 5 číslic u Line a Col) a je
+zarovnané doprava neproporcionálním písmem, takže se položky ani
+tlačítko Set0 při změně hodnot neposouvají.
 
 | Sloupec | Význam |
 |---------|--------|
@@ -224,7 +210,7 @@ Konfigurační soubor `imgui.ini` drží pozici okna. Visibility flag
 (otevřené / zavřené) je session-only - výchozí stav po startu je
 zavřené.
 
-Per-register format, edit historie a fade timer jsou session-only.
+Edit historie a paměť zvýraznění změn jsou session-only.
 
 ## Klávesové zkratky (shrnutí)
 
@@ -233,7 +219,8 @@ Per-register format, edit historie a fade timer jsou session-only.
 | Alt+R | Toggle viditelnosti CPU okna |
 | Enter | Apply edit hodnoty |
 | Esc | Cancel edit |
-| Tab | Apply + skok na další registr |
+| Tab | Opustí editor, úprava se zruší |
+| Esc (mimo editor) | Zavře okno |
 
 ## Související dokumentace
 

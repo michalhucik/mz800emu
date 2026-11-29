@@ -35,6 +35,7 @@
  */
 
 #include "mztest.h"
+#include "mztest_tmpdir.h"
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <math.h>
@@ -345,7 +346,8 @@ static void open_tape_ex(en_AN_TAPE variant, const st_TZX_BLOCK *raw_override)
     TEST_ASSERT_EQUAL_INT(TZX_OK, tzx_save(&h, f));
     g_free(s_path);
     gchar *name = g_strdup_printf("mztest_cmt_analyze_%u.tmz", (unsigned)g_random_int());
-    s_path = g_build_filename(g_get_tmp_dir(), name, NULL);
+    /* společný adresář procesu: předchozí soubor se nemaže, uklidí ho mztest_tmpdir_finish() */
+    s_path = g_build_filename(mztest_tmpdir_shared("mztest_cmt_analyze_XXXXXX"), name, NULL);
     g_free(name);
     TEST_ASSERT_TRUE(g_file_set_contents(s_path, (const gchar *)h.spec.memspec.ptr, (gssize)h.spec.memspec.size, NULL));
     generic_driver_close(&h);
@@ -2100,5 +2102,5 @@ int main(int argc, char *argv[])
 
     int result = UNITY_END();
     mztest_teardown();
-    return result;
+    return mztest_tmpdir_finish(result);
 }
