@@ -81,11 +81,217 @@ import logging
 import logging.handlers
 import os
 import subprocess
+import re
 from pathlib import Path
-from typing import Any, Optional
+from typing import Annotated, Any, Optional
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.resources import TextResource
+from pydantic import BeforeValidator, WithJsonSchema
+
+
+# === Čísla v soustavách (vstup i výstup nástrojů) ====================
+#
+# Argumenty MCP jsou čísla v JSON, která hex literál nemají; agent proto
+# převáděl adresy do desítkové soustavy z hlavy a chybný převod (0F633h
+# -> 62515 = 0F433h) se tvářil jako chyba emulátoru. Celočíselné parametry
+# nástrojů proto přijmou i řetězec v soustavách zvyklých v informatice
+# (NumInt) a výsledky nástrojů nesou u přirozeně šestnáctkových čísel
+# i `<klíč>_hex` (_add_hex_fields). Pipe protokol emulátoru zůstává na
+# číslech; převod dělá jen tento wrapper.
+
+#: Povolené zápisy čísla (text chybové hlášky a popisu ve schématu).
+_NUM_FORMS = ("decimal 63027, hex 0xF633 / F633h / 0F633h / $F633 / #F633 / &HF633, "
+              "binary 0b1010 / 1010b / %1010, octal 0o17 / 17q / 17o")
+
+#: Tvary těla čísla (bez znaménka) a jejich základ, v pořadí zkoušení.
+#: Přípona h má přednost před příponou b ("0Bh" = 11); přípona b jen
+#: s číslicemi 0 a 1; bez předpony a přípony desítkově (i "017" = 17).
+_NUM_PATTERNS = (
+    (re.compile(r"(?:0x|\$|#|&h)([0-9a-f]+)", re.IGNORECASE), 16),
+    (re.compile(r"([0-9a-f]+)h", re.IGNORECASE), 16),
+    (re.compile(r"(?:0b|%)([01]+)", re.IGNORECASE), 2),
+    (re.compile(r"([01]+)b", re.IGNORECASE), 2),
+    (re.compile(r"0o([0-7]+)", re.IGNORECASE), 8),
+    (re.compile(r"([0-7]+)[qo]", re.IGNORECASE), 8),
+    (re.compile(r"([0-9]+)"), 10),
+)
+
+
+def _parse_num(value: Any) -> Any:
+    """Převede číslo zapsané řetězcem v některé ze soustav na int.
+
+    Přijme zápisy podle ``_NUM_FORMS`` s volitelným znaménkem ``+``/``-``
+    a mezerami okolo; velikost písmen nerozhoduje. Hodnota, která není
+    řetězec (číslo v JSON, None, seznam), se vrátí beze změny a o typu
+    rozhodne validace pydantic jako dosud.
+
+    Args:
+        value: Hodnota argumentu nástroje.
+
+    Returns:
+        int pro řetězec v povoleném tvaru, jinak ``value`` beze změny.
+
+    Raises:
+        ValueError: řetězec není číslo v žádném povoleném tvaru (prázdný,
+            hex bez předpony nebo přípony jako ``"F633"``, ``"12b"``,
+            ``"0o8"``, desetinné číslo). Hláška zápis jmenuje a vyjmenuje
+            povolené tvary; FastMCP ji vrátí klientovi jako chybu validace
+            a nástroj se nespustí.
+    """
+    if not isinstance(value, str):
+        return value
+    body = value.strip()
+    sign = 1
+    if body[:1] in ("+", "-"):
+        sign = -1 if body[0] == "-" else 1
+        body = body[1:]
+    for pattern, base in _NUM_PATTERNS:
+        found = pattern.fullmatch(body)
+        if found:
+            return sign * int(found.group(1), base)
+    raise ValueError(f"invalid number {value!r}: use {_NUM_FORMS}")
+
+
+#: Celé číslo argumentu nástroje: číslo v JSON, nebo řetězec v soustavě
+#: podle _parse_num(). Schéma pro klienta připouští integer i string, bez
+#: popisu u každého parametru (198 parametrů x popis = +37 KB schémat);
+#: povolené zápisy jsou jednou v instrukcích serveru (_SERVER_INSTRUCTIONS)
+#: a v chybové hlášce _parse_num().
+NumInt = Annotated[
+    int,
+    BeforeValidator(_parse_num),
+    WithJsonSchema({"anyOf": [{"type": "integer"}, {"type": "string"}]}),
+]
+
+#: Instrukce serveru MCP pro klienta (posílají se jednou při inicializaci).
+_SERVER_INSTRUCTIONS = (
+    "Integer arguments accept a JSON number or a string: " + _NUM_FORMS + ". "
+    "Results add <key>_hex (for example addr_hex: \"0xF633\") next to "
+    "addresses, registers, ports, values and masks."
+)
+
+#: Celočíselná pole ve ``values`` u ``emu_bp_create_with_init`` /
+#: ``emu_bp_update`` (čte je _bp_fill_param_from_json() v dispatch.c přes
+#: _obj_int_or()). Výčtová pole (type, zone, *_match_mode, ...) přijímají
+#: i jméno, proto se nepřevádějí.
+_BP_VALUE_INT_FIELDS = frozenset({
+    "bg_rgb", "fg_rgb", "parent", "addr", "addr_end", "bank_id", "port",
+    "sp_threshold", "hit_count", "skip_count", "addr_mask", "port_end",
+    "port_mask", "bank_id_end", "bank_id_mask", "sp_upper",
+    "im2_vector_addr", "im2_vector_addr_end", "im2_vector_mask",
+    "im2_isr_addr", "im2_isr_addr_end", "im2_isr_mask", "im0_rst_mask",
+    "irq_sig_source_mask", "fwd_min_interval_ms", "fwd_max_fires",
+})
+
+
+def _parse_bp_values(values: Optional[dict]) -> Optional[dict]:
+    """Převede čísla zapsaná řetězcem v celočíselných polích ``values`` breakpointu.
+
+    Args:
+        values: ``values`` z ``emu_bp_create_with_init`` / ``emu_bp_update``
+            (smí být None).
+
+    Returns:
+        Nový slovník s převedenými poli z ``_BP_VALUE_INT_FIELDS``; ostatní
+        pole (``name``, ``expr``, ``action``, výčty) beze změny. None nebo
+        prázdný slovník se vrátí, jak je.
+
+    Raises:
+        ValueError: celočíselné pole obsahuje řetězec, který není číslo
+            (viz _parse_num()); hláška jmenuje pole i zápis.
+    """
+    if not values:
+        return values
+    out = dict(values)
+    for key in _BP_VALUE_INT_FIELDS & out.keys():
+        try:
+            out[key] = _parse_num(out[key])
+        except ValueError as e:
+            raise ValueError(f"values.{key}: {e}") from None
+    return out
+
+
+#: Klíče výsledků s přirozeně šestnáctkovou hodnotou o 16 bitech: adresy,
+#: ukazatele a 16bitové registry. `<klíč>_hex` má nejméně 4 číslice.
+_HEX_KEYS_16 = frozenset({
+    "addr", "addr_end", "addr_start", "addr_mask", "pc", "PC", "pc0", "sp", "SP",
+    "sp_now", "sp_at_entry", "sp_threshold", "sp_upper", "return_addr",
+    "call_site_addr", "target_addr", "load_addr", "exec_addr", "isr_addr",
+    "isr_target", "z80_addr", "from_addr", "to_addr", "logical_base",
+    "vector", "vec", "vector_used", "im2_vector_addr", "im2_isr_addr",
+    "AF", "BC", "DE", "HL", "IX", "IY", "WZ", "IR",
+    "AF_", "BC_", "DE_", "HL_", "AF_alt", "BC_alt", "DE_alt", "HL_alt",
+})
+
+#: Ostatní klíče s přirozeně šestnáctkovou hodnotou: 8bitové registry,
+#: porty, hodnoty, masky a registry čipů. `<klíč>_hex` má nejméně 2 číslice.
+_HEX_KEYS_OTHER = frozenset({
+    "I", "R", "port", "port_end", "port_mask", "port_a", "port_b", "port_c",
+    "value", "mask", "io_mask", "drive_mask", "driven_mask", "bank_id_mask",
+    "int_vec", "pio_int_vec_a", "pio_int_vec_b", "regDMD", "regBOR",
+    "regPALGRP", "reg_status", "reg_command", "reg_track", "reg_sector",
+    "reg_data", "control_word", "last_cw_byte", "last_ctrl_byte",
+    "read_latch", "idle_byte", "bus_idle_value", "rl_byte", "data_output",
+})
+
+
+def _hex_text(value: int, min_digits: int) -> str:
+    """Vrátí ``value`` jako ``0x`` a velká hex písmena, nejméně min_digits a sudý počet číslic."""
+    digits = max(min_digits, len(f"{value:X}"))
+    digits += digits % 2
+    return f"0x{value:0{digits}X}"
+
+
+def _add_hex_fields(obj: Any) -> Any:
+    """Doplní k přirozeně šestnáctkovým číslům výsledku pole ``<klíč>_hex``.
+
+    Projde objekty a pole rekurzivně. U klíče z ``_HEX_KEYS_16`` nebo
+    ``_HEX_KEYS_OTHER`` s nezáporným celým číslem (bool ne) vloží hned za
+    něj ``<klíč>_hex`` (``0xF633``), pokud ho objekt už nemá (např.
+    ``addr_hex`` z emulátoru). Ostatní hodnoty zůstanou beze změny.
+
+    Args:
+        obj: Dekódovaný JSON výsledku nástroje.
+
+    Returns:
+        Nový objekt s doplněnými poli (vstup se nemění).
+    """
+    if isinstance(obj, list):
+        return [_add_hex_fields(item) for item in obj]
+    if not isinstance(obj, dict):
+        return obj
+    out: dict = {}
+    for key, value in obj.items():
+        out[key] = _add_hex_fields(value)
+        if type(value) is not int or value < 0:
+            continue
+        hex_key = f"{key}_hex"
+        if hex_key in obj:
+            continue
+        if key in _HEX_KEYS_16:
+            out[hex_key] = _hex_text(value, 4)
+        elif key in _HEX_KEYS_OTHER:
+            out[hex_key] = _hex_text(value, 2)
+    return out
+
+
+def _hex_result(result: Any) -> Any:
+    """Výsledek nástroje (řetězec s JSON objektem nebo polem) doplní o ``_hex`` pole.
+
+    Jiný výsledek (text, obrázek, obsah MCP) i JSON, kterému nic nepřibylo,
+    vrátí beze změny, včetně původního formátování.
+    """
+    if not isinstance(result, str) or result[:1] not in ("{", "["):
+        return result
+    try:
+        decoded = json.loads(result)
+    except ValueError:
+        return result
+    enriched = _add_hex_fields(decoded)
+    if enriched == decoded:
+        return result
+    return json.dumps(enriched)
 
 
 # === Konfigurace ======================================================
@@ -392,7 +598,7 @@ async def _lifespan(_server):
             log.warning("lifespan _shutdown_emu failed: %s", e)
 
 
-mcp = FastMCP("mz800emu", lifespan=_lifespan)
+mcp = FastMCP("mz800emu", lifespan=_lifespan, instructions=_SERVER_INSTRUCTIONS)
 
 
 #: Úložiště oznámení o restartu pro právě běžící tool call. Obal toolu
@@ -1332,7 +1538,7 @@ def _deadline_arg(deadline_frames: int | None, deadline_ms: int | None,
 
 
 @mcp.tool()
-async def emu_pause(if_run_seq: int | None = None) -> str:
+async def emu_pause(if_run_seq: NumInt | None = None) -> str:
     """Pause emulation (stop the CPU instruction stream).
 
     Returns ``{"paused": true, "was_running": <bool>, "paused_now": <bool>,
@@ -1360,9 +1566,9 @@ async def emu_pause(if_run_seq: int | None = None) -> str:
 
 
 @mcp.tool()
-async def emu_resume(deadline_frames: int | None = None,
-                     deadline_ms: int | None = None,
-                     deadline_ticks: int | None = None) -> str:
+async def emu_resume(deadline_frames: NumInt | None = None,
+                     deadline_ms: NumInt | None = None,
+                     deadline_ticks: NumInt | None = None) -> str:
     """Resume emulation without blocking (free run), optionally with a deadline.
 
     Returns at once with ``{"running": true, "run_seq": <int>,
@@ -1401,8 +1607,8 @@ async def emu_resume(deadline_frames: int | None = None,
 
 
 @mcp.tool()
-async def emu_wait_stop(run_seq: int | None = None,
-                        timeout_ms: int = 5000) -> str:
+async def emu_wait_stop(run_seq: NumInt | None = None,
+                        timeout_ms: NumInt = 5000) -> str:
     """Wait until a run of the emulator stops, and tell why and where.
 
     A run is the time between leaving a pause (resume, a step, a run to an
@@ -1445,7 +1651,7 @@ async def emu_wait_stop(run_seq: int | None = None,
 
 
 @mcp.tool()
-async def emu_get_stop_history(limit: int = 32) -> str:
+async def emu_get_stop_history(limit: NumInt = 32) -> str:
     """Return the newest stop records of the emulator (oldest first).
 
     Each record describes one run: why and where it stopped, who started
@@ -1479,9 +1685,9 @@ async def emu_get_registers() -> str:
 
 
 @mcp.tool()
-async def emu_set_register(reg: str, value: int,
-                           expected: Optional[int] = None,
-                           expected_state_rev: int | None = None) -> str:
+async def emu_set_register(reg: str, value: NumInt,
+                           expected: Optional[NumInt] = None,
+                           expected_state_rev: NumInt | None = None) -> str:
     """Write a 16-bit value to a Z80 register.
 
     Accepts the same case-insensitive register names returned by
@@ -1530,7 +1736,7 @@ async def emu_set_register(reg: str, value: int,
 
 
 @mcp.tool()
-async def emu_dasm(addr: int, count: int = 16) -> str:
+async def emu_dasm(addr: NumInt, count: NumInt = 16) -> str:
     """Disassemble N Z80 instructions starting at a given address.
 
     Banking-aware (= reads bytes via the current Z80 memory map).
@@ -1576,7 +1782,7 @@ async def emu_history_get() -> str:
 
 
 @mcp.tool()
-async def emu_mem_read(addr: int, length: int = 16, want_data: bool = True) -> str:
+async def emu_mem_read(addr: NumInt, length: NumInt = 16, want_data: bool = True) -> str:
     """Read N bytes from Z80 memory at a given address.
 
     The address is interpreted via the current Z80 memory map (banking
@@ -1608,10 +1814,10 @@ async def emu_mem_read(addr: int, length: int = 16, want_data: bool = True) -> s
 
 
 @mcp.tool()
-async def emu_mem_write(addr: int, data_hex: str,
+async def emu_mem_write(addr: NumInt, data_hex: str,
                         expected_sha256: Optional[str] = None,
                         want_hashes: bool = False,
-                        expected_state_rev: int | None = None) -> str:
+                        expected_state_rev: NumInt | None = None) -> str:
     """Write bytes to Z80 memory at a given address.
 
     WARNING: This is a destructive operation. Writes to ROM, CG-ROM,
@@ -1685,7 +1891,7 @@ async def emu_mem_write(addr: int, data_hex: str,
 
 
 @mcp.tool()
-async def emu_run(frames: int) -> str:
+async def emu_run(frames: NumInt) -> str:
     """Run N emulator frames and return current state.
 
     Resumes emulation if paused, **blocks** for the requested number
@@ -1746,7 +1952,7 @@ _BP_ADD_TYPE_TO_ENUM: dict[str, int] = {
 
 
 @mcp.tool()
-async def emu_bp_add(addr: int, type: str = "exec",
+async def emu_bp_add(addr: NumInt, type: str = "exec",
                      condition: str = "") -> str:
     """Add a breakpoint at the given Z80 address.
 
@@ -1847,7 +2053,7 @@ async def emu_bp_list() -> str:
 
 
 @mcp.tool()
-async def emu_bp_remove(id: int) -> str:
+async def emu_bp_remove(id: NumInt) -> str:
     """Remove a breakpoint by its numeric ID.
 
     The ID is the integer handle returned by ``emu_bp_add`` (field
@@ -1883,7 +2089,7 @@ async def emu_bp_clear() -> str:
 
 
 @mcp.tool()
-async def emu_bp_enable(id: int, enabled: bool) -> str:
+async def emu_bp_enable(id: NumInt, enabled: bool) -> str:
     """Enable or disable a breakpoint without removing it.
 
     A disabled breakpoint stays in the list (visible via
@@ -1958,7 +2164,7 @@ async def emu_step_over() -> str:
 
 
 @mcp.tool()
-async def emu_step_n(count: int) -> str:
+async def emu_step_n(count: NumInt) -> str:
     """Execute N Z80 instructions as a sequence of step_into calls.
 
     The backend loops ``DBGAPI_CMD_STEP_INTO`` N times. If any step
@@ -1987,10 +2193,10 @@ async def emu_step_n(count: int) -> str:
 
 
 @mcp.tool()
-async def emu_run_until_addr(addr: int, max_cycles: int = 10_000_000,
-                             deadline_frames: int | None = None,
-                             deadline_ms: int | None = None,
-                             deadline_ticks: int | None = None) -> str:
+async def emu_run_until_addr(addr: NumInt, max_cycles: NumInt = 10_000_000,
+                             deadline_frames: NumInt | None = None,
+                             deadline_ms: NumInt | None = None,
+                             deadline_ticks: NumInt | None = None) -> str:
     """Run emulation until PC reaches the given address.
 
     Places a temporary breakpoint at ``addr`` and resumes emulation.
@@ -2106,7 +2312,7 @@ async def emu_snapshot_save_buffer(description: str = "") -> str:
 
 @mcp.tool()
 async def emu_snapshot_load(path: str,
-                            expected_state_rev: int | None = None) -> str:
+                            expected_state_rev: NumInt | None = None) -> str:
     """Restore emulator state from a .mzs snapshot file on disk.
 
     The emulator must be paused (call ``emu_pause`` first; a freshly
@@ -2142,7 +2348,7 @@ async def emu_snapshot_load(path: str,
 
 @mcp.tool()
 async def emu_snapshot_load_buffer(bytes_b64: str,
-                                   expected_state_rev: int | None = None) -> str:
+                                   expected_state_rev: NumInt | None = None) -> str:
     """Restore emulator state from an inline base64-encoded buffer.
 
     The buffer is typically produced by ``emu_snapshot_save_buffer`` in
@@ -2233,7 +2439,7 @@ async def emu_cooperation_hint_set(mode: str, until: str = "") -> str:
 
 
 @mcp.tool()
-async def emu_symbol_add(addr: int, name: str,
+async def emu_symbol_add(addr: NumInt, name: str,
                           comment: str = "", kind: str = "LABEL") -> str:
     """Add a user-defined symbol (named address) to the symbol database.
 
@@ -2280,7 +2486,7 @@ async def emu_symbol_add(addr: int, name: str,
 
 
 @mcp.tool()
-async def emu_symbol_remove(name: str = "", addr: int = -1) -> str:
+async def emu_symbol_remove(name: str = "", addr: NumInt = -1) -> str:
     """Remove a symbol from the symbol database, by name or by address.
 
     Exactly one of ``name`` / ``addr`` must be supplied. Removing by
@@ -2352,7 +2558,7 @@ async def emu_bookmark_add(input: str, comment: str = "") -> str:
 
 
 @mcp.tool()
-async def emu_bookmark_remove(id: int) -> str:
+async def emu_bookmark_remove(id: NumInt) -> str:
     """Remove a bookmark from the debugger bookmark store by its ID.
 
     Bookmark IDs are monotonic and never reused within a session; obtain
@@ -2637,7 +2843,7 @@ async def emu_cmt_hack_set(enabled: bool) -> str:
 
 
 @mcp.tool()
-async def emu_cmt_load_directly(block_id: int) -> str:
+async def emu_cmt_load_directly(block_id: NumInt) -> str:
     """Pick a tape block and switch to the Direct loading mode in one step.
 
     The same action as "Load directly" in the block list of the Virtual
@@ -3033,8 +3239,8 @@ async def emu_cmt_save(path: str | None = None) -> str:
 
 
 @mcp.tool()
-async def emu_cmt_export_block(block: int | None = None, path: str = "",
-                               block_id: int | None = None) -> str:
+async def emu_cmt_export_block(block: NumInt | None = None, path: str = "",
+                               block_id: NumInt | None = None) -> str:
     """Export one block of the inserted tape to a file.
 
     ``.mzf`` / ``.m12`` = the MZF file the block carries (error for a block
@@ -3095,7 +3301,7 @@ async def emu_cmt_new_tape() -> str:
 
 
 @mcp.tool()
-async def emu_cmt_tape_delete_blocks(block_ids: list[int]) -> str:
+async def emu_cmt_tape_delete_blocks(block_ids: list[NumInt]) -> str:
     """Delete blocks from the inserted tape (in memory; the file changes only on save).
 
     Only with the deck stopped (error "tape is not stopped" otherwise), not
@@ -3133,7 +3339,7 @@ async def emu_cmt_tape_delete_blocks(block_ids: list[int]) -> str:
 
 
 @mcp.tool()
-async def emu_cmt_tape_move_block(block_id: int, to: int) -> str:
+async def emu_cmt_tape_move_block(block_id: NumInt, to: NumInt) -> str:
     """Move one block of the inserted tape to another position.
 
     ``to`` is the position of the block after the move (0 = first,
@@ -3166,7 +3372,7 @@ async def emu_cmt_tape_move_block(block_id: int, to: int) -> str:
 
 
 @mcp.tool()
-async def emu_cmt_tape_import(path: str, at: int | None = None) -> str:
+async def emu_cmt_tape_import(path: str, at: NumInt | None = None) -> str:
     """Insert all blocks of a tape file into the inserted tape.
 
     The file (.mzf, .m12, .mzt, .tap, .wav, .tmz, .tzx) is converted like
@@ -3244,7 +3450,7 @@ _CMT_ANALYZE_TIMEOUT_S: float = SEND_TIMEOUT_S + 610.0
 
 
 @mcp.tool()
-async def emu_cmt_tape_analyze(block_id: int, tolerance: float = 0.20,
+async def emu_cmt_tape_analyze(block_id: NumInt, tolerance: float = 0.20,
                                repair_header: bool = False,
                                repair_body: bool = False,
                                repair_bsd: bool = False,
@@ -3418,7 +3624,7 @@ async def emu_cmt_tape_check() -> str:
 
 
 @mcp.tool()
-async def emu_cmt_tape_convert_block(block_id: int, profile: str,
+async def emu_cmt_tape_convert_block(block_id: NumInt, profile: str,
                                      speed: str | int | None = None) -> str:
     """Rebuild a TMZ file block with another writer profile.
 
@@ -3467,7 +3673,7 @@ async def emu_cmt_tape_convert_block(block_id: int, profile: str,
 
 
 @mcp.tool()
-async def emu_cmt_tape_seek(block_id: int) -> str:
+async def emu_cmt_tape_seek(block_id: NumInt) -> str:
     """Seek the REAL tape to a specific block.
 
     Positions the tape at block ``block_id`` (0-based). Works for every
@@ -3495,7 +3701,7 @@ async def emu_cmt_tape_seek(block_id: int) -> str:
 
 
 @mcp.tool()
-async def emu_cmt_tape_set_block_speed(block_id: int, speed=None,
+async def emu_cmt_tape_set_block_speed(block_id: NumInt, speed=None,
                                        pulses_us=None) -> str:
     """Set the playback speed of a single tape block (cmt speed only).
 
@@ -3586,7 +3792,7 @@ async def emu_symbol_lookup(query: str) -> str:
 
 
 @mcp.tool()
-async def emu_symbol_list(prefix: str = "", limit: int = 100) -> str:
+async def emu_symbol_list(prefix: str = "", limit: NumInt = 100) -> str:
     """List symbols matching an optional name prefix.
 
     Useful for AI introspection of the symbol database, e.g. to browse
@@ -3622,10 +3828,10 @@ async def emu_symbol_list(prefix: str = "", limit: int = 100) -> str:
 
 
 @mcp.tool()
-async def emu_step_out(max_cycles: int = 10_000_000,
-                       deadline_frames: int | None = None,
-                       deadline_ms: int | None = None,
-                       deadline_ticks: int | None = None) -> str:
+async def emu_step_out(max_cycles: NumInt = 10_000_000,
+                       deadline_frames: NumInt | None = None,
+                       deadline_ms: NumInt | None = None,
+                       deadline_ticks: NumInt | None = None) -> str:
     """Run until RET from current Z80 subroutine (callstack frame pop).
 
     Uses shadow callstack tracking to look up the return address of the
@@ -3670,8 +3876,8 @@ async def emu_step_out(max_cycles: int = 10_000_000,
 
 
 @mcp.tool()
-async def emu_run_until_raster(line: int, col: int = -1,
-                                max_cycles: int = 10_000_000) -> str:
+async def emu_run_until_raster(line: NumInt, col: NumInt = -1,
+                                max_cycles: NumInt = 10_000_000) -> str:
     """Run until GDG raster reaches the given scanline (and optional column).
 
     Useful for debugging mid-frame raster effects (palette swaps, scroll
@@ -3716,9 +3922,9 @@ async def emu_run_until_raster(line: int, col: int = -1,
 
 
 @mcp.tool()
-async def emu_run_until_tstate(target_total_cycles: int | None = None,
-                                max_cycles: int = 10_000_000,
-                                target_ticks: int | None = None) -> str:
+async def emu_run_until_tstate(target_total_cycles: NumInt | None = None,
+                                max_cycles: NumInt = 10_000_000,
+                                target_ticks: NumInt | None = None) -> str:
     """Run until the emulated time reaches a target.
 
     Two ways to give the target (exactly one of them):
@@ -3789,7 +3995,7 @@ async def emu_run_until_tstate(target_total_cycles: int | None = None,
 @mcp.tool()
 async def emu_run_until_event(kind: str,
                                params: dict = None,
-                               max_cycles: int = 10_000_000) -> str:
+                               max_cycles: NumInt = 10_000_000) -> str:
     """Run until a specific event occurs.
 
     Supported event kinds in V1.A.3:
@@ -3930,8 +4136,8 @@ async def emu_event_unsubscribe(topics: list[str] = None) -> str:
 
 
 @mcp.tool()
-async def emu_event_poll(timeout_ms: int = 0,
-                          max_events: int = 10) -> str:
+async def emu_event_poll(timeout_ms: NumInt = 0,
+                          max_events: NumInt = 10) -> str:
     """Retrieve queued events (non-blocking or with short wait).
 
     The MCP protocol does not natively support server-pushed
@@ -3966,7 +4172,7 @@ async def emu_event_poll(timeout_ms: int = 0,
 
 
 @mcp.tool()
-async def emu_trap_respond(trap_id: int, action: str) -> str:
+async def emu_trap_respond(trap_id: NumInt, action: str) -> str:
     """Respond to an active TRAP (breakpoint blocking pause).
 
     When a BP with empty action triggers, the emulator pauses and the
@@ -4014,8 +4220,8 @@ async def emu_trap_respond(trap_id: int, action: str) -> str:
 
 
 @mcp.tool()
-async def emu_io_read(port: int,
-                      expected_state_rev: int | None = None) -> str:
+async def emu_io_read(port: NumInt,
+                      expected_state_rev: NumInt | None = None) -> str:
     """Read from a Z80 I/O port (full Z80 IN semantics including side effects).
 
     Some peripherals have read-side effects (e.g. PSG status flag reset,
@@ -4048,8 +4254,8 @@ async def emu_io_read(port: int,
 
 
 @mcp.tool()
-async def emu_io_write(port: int, value: int,
-                       expected_state_rev: int | None = None) -> str:
+async def emu_io_write(port: NumInt, value: NumInt,
+                       expected_state_rev: NumInt | None = None) -> str:
     """Write to a Z80 I/O port (full Z80 OUT semantics with side effects).
 
     The chip on the addressed port reacts exactly as if a Z80 OUT
@@ -4084,8 +4290,8 @@ async def emu_io_write(port: int, value: int,
 
 
 @mcp.tool()
-async def emu_irq_inject(source: str = "manual", vector: int = -1,
-                         expected_state_rev: int | None = None) -> str:
+async def emu_irq_inject(source: str = "manual", vector: NumInt = -1,
+                         expected_state_rev: NumInt | None = None) -> str:
     """Force a Z80 maskable IRQ from a synthetic source.
 
     The Z80 INT line is asserted as if a hardware device requested an
@@ -4124,7 +4330,7 @@ async def emu_irq_inject(source: str = "manual", vector: int = -1,
 
 
 @mcp.tool()
-async def emu_nmi_inject(expected_state_rev: int | None = None) -> str:
+async def emu_nmi_inject(expected_state_rev: NumInt | None = None) -> str:
     """Force a Z80 NMI (non-maskable interrupt).
 
     NMI is non-maskable: after the current instruction completes the
@@ -4152,10 +4358,10 @@ async def emu_nmi_inject(expected_state_rev: int | None = None) -> str:
 
 
 @mcp.tool()
-async def emu_mem_write_force(addr: int, data_hex: str,
+async def emu_mem_write_force(addr: NumInt, data_hex: str,
                               expected_sha256: Optional[str] = None,
                               want_hashes: bool = False,
-                              expected_state_rev: int | None = None) -> str:
+                              expected_state_rev: NumInt | None = None) -> str:
     """Write bytes to Z80 memory without region-write checks.
 
     Unlike ``emu_mem_write`` (which refuses to write into ROM, CG-ROM,
@@ -4215,7 +4421,7 @@ async def emu_mem_write_force(addr: int, data_hex: str,
 
 
 @mcp.tool()
-async def emu_watch_add(name: str = "", addr: int = 0,
+async def emu_watch_add(name: str = "", addr: NumInt = 0,
                           mode: str = "address",
                           expr: str = "",
                           type: str = "u8") -> str:
@@ -4268,7 +4474,7 @@ async def emu_watch_add(name: str = "", addr: int = 0,
 
 
 @mcp.tool()
-async def emu_watch_remove(name: str = "", index: int = -1) -> str:
+async def emu_watch_remove(name: str = "", index: NumInt = -1) -> str:
     """Remove a watch row from the debugger watch panel.
 
     Specify either ``name`` (first row with matching name) or ``index``
@@ -4311,7 +4517,7 @@ async def emu_watch_list() -> str:
 
 
 @mcp.tool()
-async def emu_watch_eval(name: str = "", index: int = -1,
+async def emu_watch_eval(name: str = "", index: NumInt = -1,
                            expr: str = "") -> str:
     """Evaluate a watch (current value) or an ad-hoc expression.
 
@@ -4357,7 +4563,7 @@ async def emu_watch_eval(name: str = "", index: int = -1,
 
 
 @mcp.tool()
-async def emu_callstack_get(max_depth: int = 64) -> str:
+async def emu_callstack_get(max_depth: NumInt = 64) -> str:
     """Read the current Z80 callstack (shadow stack snapshot).
 
     The Callstack V1 subsystem keeps a shadow stack independent of the
@@ -4664,7 +4870,7 @@ async def emu_trace_save(channel: str, path: str = "") -> str:
 @mcp.tool()
 async def emu_ramlog_start(ranges: list[dict[str, Any]] | None = None,
                            mode: str = "ring",
-                           capacity: int = 1048576) -> str:
+                           capacity: NumInt = 1048576) -> str:
     """Start the RAM write log: record every write into the given memory ranges.
 
     Each record: time (GDG ticks), the address of the writing instruction
@@ -4759,8 +4965,8 @@ async def emu_ramlog_status() -> str:
 
 
 @mcp.tool()
-async def emu_ramlog_who_wrote(addr: int = -1, space: str = "", offset: int = -1,
-                               limit: int = 20,
+async def emu_ramlog_who_wrote(addr: NumInt = -1, space: str = "", offset: NumInt = -1,
+                               limit: NumInt = 20,
                                include_unchanged: bool = False) -> str:
     """Who wrote a memory cell: last writer and the write history.
 
@@ -4795,8 +5001,8 @@ async def emu_ramlog_who_wrote(addr: int = -1, space: str = "", offset: int = -1
 
 
 @mcp.tool()
-async def emu_ramlog_writers(from_addr: int, to_addr: int = -1, space: str = "",
-                             limit: int = 50,
+async def emu_ramlog_writers(from_addr: NumInt, to_addr: NumInt = -1, space: str = "",
+                             limit: NumInt = 50,
                              include_unchanged: bool = False) -> str:
     """Which instructions wrote into a range (grouped by writing instruction).
 
@@ -4859,7 +5065,7 @@ async def emu_trace_status(channel: str = "") -> str:
 
 @mcp.tool()
 async def emu_coverage_start(level: str = "branch", key: str = "opcode",
-                             capacity: int = 65536, reset: bool = False,
+                             capacity: NumInt = 65536, reset: bool = False,
                              reset_on_discontinuity: bool = False) -> str:
     """Start code coverage: which instructions ran and which branches went which way.
 
@@ -4964,7 +5170,7 @@ async def emu_coverage_mark() -> str:
 @mcp.tool()
 async def emu_coverage_read(cursor: str = "", columns: list[str] | None = None,
                             filter: dict[str, Any] | None = None,
-                            limit: int = 500, max_chars: int = 20000) -> str:
+                            limit: NumInt = 500, max_chars: NumInt = 20000) -> str:
     """Read code coverage rows page by page, sorted by PC.
 
     branch rows (executed addresses): ``pc``, ``state``, ``int_entry``,
@@ -5026,11 +5232,11 @@ async def emu_coverage_export(path: str, format: str = "json") -> str:
 
 @mcp.tool()
 async def emu_trace_read(channel: str, cursor: str = "", start: str = "oldest",
-                         limit: int = 200, format: str = "rows",
+                         limit: NumInt = 200, format: str = "rows",
                          columns: list[str] | None = None,
                          filter: dict[str, Any] | None = None,
-                         max_chars: int = 20000,
-                         max_scan: int = 2000000,
+                         max_chars: NumInt = 20000,
+                         max_scan: NumInt = 2000000,
                          regs: str = "after") -> str:
     """Read one page of trace-suite, Event Viewer or audio capture records,
     also while running.
@@ -5201,7 +5407,7 @@ _VIDEOREC_POLL_S = 0.1
 
 
 @mcp.tool()
-async def emu_videorec_start(path: str = "", frames: int = 0) -> str:
+async def emu_videorec_start(path: str = "", frames: NumInt = 0) -> str:
     """Start lossless video recording of the emulated screen + sound (any build).
 
     The target file is created immediately (errors such as a missing
@@ -5528,7 +5734,7 @@ async def emu_profiler_export(path: str, format: str = "csv") -> str:
 
 
 @mcp.tool()
-async def emu_profiler_get(limit: int = 50) -> str:
+async def emu_profiler_get(limit: NumInt = 50) -> str:
     """Get the current profiler aggregate inline (no file export).
 
     The returned ``entries`` array is taken from the hash-map in
@@ -5795,7 +6001,7 @@ async def emu_media_run_mzf(path: str = "", bytes_b64: str = "",
 
 
 @mcp.tool()
-async def emu_media_load_binary(path: str, addr: int) -> str:
+async def emu_media_load_binary(path: str, addr: NumInt) -> str:
     """Load raw binary data from a file to Z80 memory at the given
     address. WARNING: destructive operation - bytes are written through
     the banking-aware path but no region checks apply, so ROM-shadow RAM,
@@ -5834,7 +6040,7 @@ async def emu_media_insert(
     path: str = "",
     bytes_b64: str = "",
     ro: bool = False,
-    expected_state_rev: int | None = None,
+    expected_state_rev: NumInt | None = None,
 ) -> str:
     """Insert a media image into a peripheral slot. WARNING: if the slot
     already has a mounted image, it is automatically unmounted before
@@ -5924,7 +6130,7 @@ async def emu_media_insert(
 
 @mcp.tool()
 async def emu_media_eject(slot: str,
-                          expected_state_rev: int | None = None) -> str:
+                          expected_state_rev: NumInt | None = None) -> str:
     """Eject a media image from the given slot. No-op if the slot is
     empty.
 
@@ -6159,7 +6365,7 @@ async def emu_settings_get(key: str) -> str:
 
 @mcp.tool()
 async def emu_set_speed(
-    mode: str, percent: int = 100, step: int = 0
+    mode: str, percent: NumInt = 100, step: NumInt = 0
 ) -> str:
     """Control the emulation speed (throttle / warp).
 
@@ -6204,7 +6410,7 @@ async def emu_set_speed(
 
 
 @mcp.tool()
-async def emu_speed_step(delta: int) -> str:
+async def emu_speed_step(delta: NumInt) -> str:
     """Adjust the custom emulation speed by a relative percentage.
 
     Convenience wrapper around ``emu_set_speed(mode="step", step=delta)``.
@@ -6493,7 +6699,7 @@ async def emu_get_bus_map(include: list[str] | None = None,
 
 
 @mcp.tool()
-async def emu_bus_peek(port: int = -1, addr: int = -1) -> str:
+async def emu_bus_peek(port: NumInt = -1, addr: NumInt = -1) -> str:
     """Read one bus address without side effects, with the bus resolution.
 
     Read-only, allowed during replay. Unlike ``emu_io_read`` (the real
@@ -6545,7 +6751,7 @@ async def emu_bus_peek(port: int = -1, addr: int = -1) -> str:
 
 
 @mcp.tool()
-async def emu_input_send_key(key: str, frames: int = 6) -> str:
+async def emu_input_send_key(key: str, frames: NumInt = 6) -> str:
     """Send a single keypress (press + hold N frames + release).
     WARNING: User input simulation can cause unexpected emulator
     behavior (= triggers BASIC commands, modifies running program
@@ -6613,7 +6819,7 @@ async def emu_input_send_key(key: str, frames: int = 6) -> str:
 
 @mcp.tool()
 async def emu_input_send_keys(
-    text: str, encoding: str = "ascii", frame_per_key: int = 6
+    text: str, encoding: str = "ascii", frame_per_key: NumInt = 6
 ) -> str:
     """Send a sequence of keys (= simulated typing).
     WARNING: User input simulation can cause unexpected emulator
@@ -6744,7 +6950,7 @@ async def emu_input_release_key(key: str = "") -> str:
 
 @mcp.tool()
 async def emu_input_send_joystick(
-    port: int, state: int, frames: int = 3
+    port: NumInt, state: NumInt, frames: NumInt = 3
 ) -> str:
     """Send a joystick state (8-bit bitmask) + hold + release.
     WARNING: User input simulation. Bit assignments are Sharp MZ
@@ -7030,7 +7236,7 @@ async def emu_force_pause() -> str:
 
 
 @mcp.tool()
-async def emu_set_user_cycle_origin(value: int = -1) -> str:
+async def emu_set_user_cycle_origin(value: NumInt = -1) -> str:
     """Reset the User cycle counter origin to a specific T-state snapshot.
 
     The User cycle counter is displayed in the CPU panel as
@@ -7116,11 +7322,11 @@ async def emu_get_cpu_flags() -> str:
 
 
 @mcp.tool()
-async def emu_set_cpu_flags(iff1: int = -1, iff2: int = -1,
-                            im: int = -1, i: int = -1,
-                            r: int = -1,
+async def emu_set_cpu_flags(iff1: NumInt = -1, iff2: NumInt = -1,
+                            im: NumInt = -1, i: NumInt = -1,
+                            r: NumInt = -1,
                             expected: Optional[dict[str, int]] = None,
-                            expected_state_rev: int | None = None) -> str:
+                            expected_state_rev: NumInt | None = None) -> str:
     """Selectively update Z80 interrupt-related state (IFF1/IFF2/IM/I/R).
 
     WARNING: This is a destructive operation. Each argument is optional
@@ -7264,7 +7470,7 @@ async def emu_state_observe(windows: list[dict[str, Any]],
                             include: list[str] | None = None,
                             hashes: list[str] | None = None,
                             want_data: bool = True,
-                            if_state_rev_differs: int | None = None) -> str:
+                            if_state_rev_differs: NumInt | None = None) -> str:
     """Read registers, flags and several memory windows from ONE moment.
 
     Use this instead of ``emu_get_cpu_panel_batch`` + ``emu_mem_read``
@@ -7399,7 +7605,7 @@ async def emu_is_debugger_active() -> str:
 
 
 @mcp.tool()
-async def emu_set_pioz80_interrupt_vector(port: int, vector: int) -> str:
+async def emu_set_pioz80_interrupt_vector(port: NumInt, vector: NumInt) -> str:
     """Override the Z80 PIO IM 2 interrupt vector for port A or B.
 
     WARNING: This is a destructive operation. Writes
@@ -7444,7 +7650,7 @@ async def emu_set_pioz80_interrupt_vector(port: int, vector: int) -> str:
 
 
 @mcp.tool()
-async def emu_bp_create_with_init(addr: int,
+async def emu_bp_create_with_init(addr: NumInt,
                                   fields: list[str] | None = None,
                                   values: dict | None = None) -> str:
     """Atomically create a breakpoint and initialise its fields.
@@ -7467,7 +7673,10 @@ async def emu_bp_create_with_init(addr: int,
             ``"fwd_max_fires"``, ...
         values: Map of field name to value. Only fields listed in
             ``fields`` are read from this map; surplus keys are
-            ignored. ``name`` / ``expr`` / ``action`` / ``event_name``
+            ignored. Integer fields (``addr_end``, ``port``,
+            ``addr_mask``, ...) accept a number or text such as
+            ``"0xC0FF"`` (see ``emulator://docs/numbers``); a bad
+            number returns ``{"error": "values.<field>: ..."}``. ``name`` / ``expr`` / ``action`` / ``event_name``
             accept ``None`` to clear the value. ``name`` without
             ``auto_name`` in ``fields`` turns the automatic name
             (``Addr: 0x....``, renamed on every address change) off;
@@ -7511,6 +7720,10 @@ async def emu_bp_create_with_init(addr: int,
     if "addr" not in fields:
         fields.append("addr")
     payload: dict = {"fields": fields, "addr": addr}
+    try:
+        values = _parse_bp_values(values)
+    except ValueError as e:
+        return json.dumps({"error": str(e)})
     if values:
         for k, v in values.items():
             if k not in payload:
@@ -7520,7 +7733,7 @@ async def emu_bp_create_with_init(addr: int,
 
 
 @mcp.tool()
-async def emu_bp_set_parent(id: int, parent_id: int) -> str:
+async def emu_bp_set_parent(id: NumInt, parent_id: NumInt) -> str:
     """Reparent a breakpoint into another group (drag-drop semantics).
 
     Args:
@@ -7537,7 +7750,7 @@ async def emu_bp_set_parent(id: int, parent_id: int) -> str:
 
 
 @mcp.tool()
-async def emu_bp_update(id: int,
+async def emu_bp_update(id: NumInt,
                         fields: list[str],
                         values: dict | None = None) -> str:
     """Selectively update fields of an existing breakpoint.
@@ -7568,6 +7781,10 @@ async def emu_bp_update(id: int,
         ``id`` does not exist or an unknown enum value was supplied.
     """
     payload: dict = {"id": id, "fields": list(fields)}
+    try:
+        values = _parse_bp_values(values)
+    except ValueError as e:
+        return json.dumps({"error": str(e)})
     if values:
         for k, v in values.items():
             if k not in payload:
@@ -7577,7 +7794,7 @@ async def emu_bp_update(id: int,
 
 
 @mcp.tool()
-async def emu_bpgrp_add(name: str, parent: int = -1) -> str:
+async def emu_bpgrp_add(name: str, parent: NumInt = -1) -> str:
     """Create a new breakpoint group.
 
     Args:
@@ -7596,7 +7813,7 @@ async def emu_bpgrp_add(name: str, parent: int = -1) -> str:
 
 
 @mcp.tool()
-async def emu_bpgrp_remove(id: int) -> str:
+async def emu_bpgrp_remove(id: NumInt) -> str:
     """Remove a breakpoint group by ID.
 
     WARNING: This is a destructive operation. Cascading delete /
@@ -7615,13 +7832,13 @@ async def emu_bpgrp_remove(id: int) -> str:
 
 
 @mcp.tool()
-async def emu_bpgrp_update(id: int,
+async def emu_bpgrp_update(id: NumInt,
                            fields: list[str],
                            enabled: bool | None = None,
                            name: str | None = None,
-                           bg_rgb: int | None = None,
-                           fg_rgb: int | None = None,
-                           parent: int | None = None) -> str:
+                           bg_rgb: NumInt | None = None,
+                           fg_rgb: NumInt | None = None,
+                           parent: NumInt | None = None) -> str:
     """Selectively update fields of a breakpoint group.
 
     WARNING: This is a destructive operation. Fields not listed in
@@ -7697,7 +7914,7 @@ async def emu_stack_history_reset() -> str:
 
 
 @mcp.tool()
-async def emu_stack_regions_add(name: str, base: int, limit: int) -> str:
+async def emu_stack_regions_add(name: str, base: NumInt, limit: NumInt) -> str:
     """Add a new monitored stack region.
 
     Args:
@@ -7729,8 +7946,8 @@ async def emu_stack_regions_add(name: str, base: int, limit: int) -> str:
 
 
 @mcp.tool()
-async def emu_stack_regions_edit(index: int, name: str,
-                                 base: int, limit: int) -> str:
+async def emu_stack_regions_edit(index: NumInt, name: str,
+                                 base: NumInt, limit: NumInt) -> str:
     """Edit an existing monitored stack region.
 
     WARNING: This is a destructive operation. On success the backend
@@ -7760,7 +7977,7 @@ async def emu_stack_regions_edit(index: int, name: str,
 
 
 @mcp.tool()
-async def emu_stack_regions_remove(index: int) -> str:
+async def emu_stack_regions_remove(index: NumInt) -> str:
     """Remove a monitored stack region.
 
     WARNING: This is a destructive operation.
@@ -7780,7 +7997,7 @@ async def emu_stack_regions_remove(index: int) -> str:
 
 
 @mcp.tool()
-async def emu_stack_regions_reset_watermark(index: int) -> str:
+async def emu_stack_regions_reset_watermark(index: NumInt) -> str:
     """Reset watermark and push/pop counters of a single stack region.
 
     WARNING: This is a destructive operation. Region configuration
@@ -7843,9 +8060,9 @@ async def emu_regions_list() -> str:
 
 
 @mcp.tool()
-async def emu_region_read(region_id: int, offset: int = 0,
-                          length: int = 256, want_data: bool = True,
-                          layout_gen: int = 0) -> str:
+async def emu_region_read(region_id: NumInt, offset: NumInt = 0,
+                          length: NumInt = 256, want_data: bool = True,
+                          layout_gen: NumInt = 0) -> str:
     """Read raw bytes from a physical memory region (bypass Z80
     banking).
 
@@ -7887,11 +8104,11 @@ async def emu_region_read(region_id: int, offset: int = 0,
 
 
 @mcp.tool()
-async def emu_region_write(region_id: int, offset: int,
-                           data_b64: str, layout_gen: int = 0,
+async def emu_region_write(region_id: NumInt, offset: NumInt,
+                           data_b64: str, layout_gen: NumInt = 0,
                            expected_sha256: Optional[str] = None,
                            want_hashes: bool = False,
-                           expected_state_rev: int | None = None) -> str:
+                           expected_state_rev: NumInt | None = None) -> str:
     """Write raw bytes into a physical memory region (bypass Z80
     banking).
 
@@ -7954,10 +8171,10 @@ async def emu_region_write(region_id: int, offset: int,
 
 
 @mcp.tool()
-async def emu_file_load_to_region(path: str, region_id: int,
-                                  dest_offset: int = 0,
-                                  src_offset: int = 0,
-                                  length: int = -1) -> str:
+async def emu_file_load_to_region(path: str, region_id: NumInt,
+                                  dest_offset: NumInt = 0,
+                                  src_offset: NumInt = 0,
+                                  length: NumInt = -1) -> str:
     """Composite: load file content into a memory region. WARNING:
     destructive.
 
@@ -8003,9 +8220,9 @@ async def emu_file_load_to_region(path: str, region_id: int,
 
 
 @mcp.tool()
-async def emu_file_save_from_region(path: str, region_id: int,
-                                    src_offset: int = 0,
-                                    length: int = 4096) -> str:
+async def emu_file_save_from_region(path: str, region_id: NumInt,
+                                    src_offset: NumInt = 0,
+                                    length: NumInt = 4096) -> str:
     """Composite: read a memory region and save to file.
 
     Useful for ROM dumps, ramdisk backups, raw VRAM captures.
@@ -8086,7 +8303,7 @@ async def emu_eventlog_clear() -> str:
 
 
 @mcp.tool()
-async def emu_eventlog_set_capacity(capacity: int) -> str:
+async def emu_eventlog_set_capacity(capacity: NumInt) -> str:
     """Resize the Event Viewer ring buffer.
 
     WARNING: This is a destructive operation. The existing ring
@@ -8152,7 +8369,7 @@ async def emu_eventlog_set_mask(mask) -> str:
 
 
 @mcp.tool()
-async def emu_eventlog_get_event(idx: int) -> str:
+async def emu_eventlog_get_event(idx: NumInt) -> str:
     """Read a single event from the Event Viewer ring buffer.
 
     Args:
@@ -9527,10 +9744,10 @@ _REPLAY_TIMEOUT_S = 20.0
 
 
 @mcp.tool()
-async def emu_replay_record_start(path: str, hash_interval: int = 50,
+async def emu_replay_record_start(path: str, hash_interval: NumInt = 50,
                                   description: Optional[str] = None,
-                                  checkpoint_interval: Optional[int] = None,
-                                  checkpoint_count: Optional[int] = None) -> str:
+                                  checkpoint_interval: Optional[NumInt] = None,
+                                  checkpoint_count: Optional[NumInt] = None) -> str:
     """Start recording the emulator inputs into a replay file (``.mzr``).
 
     The recording starts from a complete snapshot of the machine (always
@@ -9612,8 +9829,8 @@ async def emu_replay_record_stop() -> str:
 
 @mcp.tool()
 async def emu_replay_play(path: str, pause_after_load: bool = False,
-                          checkpoint_interval: Optional[int] = None,
-                          checkpoint_count: Optional[int] = None) -> str:
+                          checkpoint_interval: Optional[NumInt] = None,
+                          checkpoint_count: Optional[NumInt] = None) -> str:
     """Play a replay file back from its start snapshot.
 
     Live input (GUI keyboard, virtual keyboard, MCP keys) is ignored
@@ -9673,7 +9890,7 @@ async def emu_replay_play_stop() -> str:
 
 
 @mcp.tool()
-async def emu_replay_rewind(frames: int = 0) -> str:
+async def emu_replay_rewind(frames: NumInt = 0) -> str:
     """Go back to a checkpoint of the running recording or playback.
 
     While recording: the machine returns to the checkpoint, the inputs and
@@ -9704,7 +9921,7 @@ async def emu_replay_rewind(frames: int = 0) -> str:
 
 
 @mcp.tool()
-async def emu_replay_seek(frame: int) -> str:
+async def emu_replay_seek(frame: NumInt) -> str:
     """Jump the running playback to a frame.
 
     Forward: the playback runs on at MAX SPEED and stops at the frame
@@ -9732,14 +9949,14 @@ async def emu_replay_seek(frame: int) -> str:
 
 
 @mcp.tool()
-async def emu_replay_goto(t: int | None = None,
-                          frame: int | None = None,
-                          frame_ticks: int | None = None,
+async def emu_replay_goto(t: NumInt | None = None,
+                          frame: NumInt | None = None,
+                          frame_ticks: NumInt | None = None,
                           trace: dict | None = None,
                           observe: dict | None = None,
                           breakpoints: str = "suppress",
                           checkpoint: bool = False,
-                          timeout_ms: int = 20000) -> str:
+                          timeout_ms: NumInt = 20000) -> str:
     """Machine state at any moment of the playing replay (time travel).
 
     The playback jumps to the nearest usable checkpoint (or starts again
@@ -9956,8 +10173,8 @@ async def emu_screenshot_series_start(dir: str = "", area: str = "full",
                                       scale: str = "native",
                                       crop: Optional[dict] = None,
                                       only_changed: bool = True,
-                                      frames: int = 0,
-                                      max_files: int = 0) -> str:
+                                      frames: NumInt = 0,
+                                      max_files: NumInt = 0) -> str:
     """Start saving a PNG of every changed emulated frame - for finding animation bugs.
 
     At the end of every emulated frame the emulator compares the picture
@@ -10102,8 +10319,8 @@ async def emu_profiler_pc_reset() -> str:
 
 
 @mcp.tool()
-async def emu_profiler_pc_get(sort: str = "tstates", limit: int = 50,
-                              from_addr: int = 0, to_addr: int = 0xFFFF) -> str:
+async def emu_profiler_pc_get(sort: str = "tstates", limit: NumInt = 50,
+                              from_addr: NumInt = 0, to_addr: NumInt = 0xFFFF) -> str:
     """Get the busiest instruction addresses of the per-PC profiler.
 
     Works while it runs and after ``emu_profiler_pc_stop``.
@@ -10179,13 +10396,13 @@ async def emu_profiler_pc_bitmap() -> str:
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
-async def emu_audio_capture_start(dir: str = "", frames: int = 0,
+async def emu_audio_capture_start(dir: str = "", frames: NumInt = 0,
                                   events: bool = True, psg_writes: bool = True,
                                   reference_wav: bool = True,
                                   sdl_wav: bool = True, memory: bool = True,
                                   pcm: list[str] | None = None,
-                                  memory_minutes: int = 10,
-                                  pcm_seconds: int = 60) -> str:
+                                  memory_minutes: NumInt = 10,
+                                  pcm_seconds: NumInt = 60) -> str:
     """Start capturing what the sound hardware does - for finding sound bugs.
 
     Files written into ``dir`` in emulated time:
@@ -10307,11 +10524,11 @@ async def emu_audio_capture_status() -> str:
 
 
 @mcp.tool()
-async def emu_audio_capture_summary(frame_from: int = 0, frame_to: int = -1,
-                                    silence_rms: int = 64,
-                                    max_notes: int = 200,
-                                    lag_frames: int = -1,
-                                    max_lag_frames: int = 8) -> str:
+async def emu_audio_capture_summary(frame_from: NumInt = 0, frame_to: NumInt = -1,
+                                    silence_rms: NumInt = 64,
+                                    max_notes: NumInt = 200,
+                                    lag_frames: NumInt = -1,
+                                    max_lag_frames: NumInt = 8) -> str:
     """Summary of the audio capture memory - what the sound did, as text.
 
     Needs a capture started with ``memory=True`` (the default of
@@ -10387,12 +10604,12 @@ async def emu_audio_capture_summary(frame_from: int = 0, frame_to: int = -1,
 
 
 @mcp.tool()
-async def emu_audio_capture_pcm(source: str = "reference", frame_from: int = 0,
-                                frames: int = 25, sample_from: int = -1,
-                                samples: int = 0, rate: int = 11025,
+async def emu_audio_capture_pcm(source: str = "reference", frame_from: NumInt = 0,
+                                frames: NumInt = 25, sample_from: NumInt = -1,
+                                samples: NumInt = 0, rate: NumInt = 11025,
                                 stereo: bool = False,
                                 encoding: str = "wav_b64",
-                                max_bytes: int = 32768) -> str:
+                                max_bytes: NumInt = 32768) -> str:
     """A short PCM window from the audio capture memory (WAV or raw, base64).
 
     Needs ``pcm`` with the source at ``emu_audio_capture_start``
@@ -10542,8 +10759,8 @@ async def resource_periph_beeper() -> str:
 
 
 @mcp.tool()
-async def emu_freeze_add(kind: str, offset: int, value: int = -1,
-                         bytes: list[int] | None = None, sub_id: int = 0) -> str:
+async def emu_freeze_add(kind: str, offset: NumInt, value: NumInt = -1,
+                         bytes: list[NumInt] | None = None, sub_id: NumInt = 0) -> str:
     """Freeze a byte (or consecutive bytes) of a memory region.
 
     WARNING: This is a destructive operation (it writes into emulated
@@ -10577,8 +10794,8 @@ async def emu_freeze_add(kind: str, offset: int, value: int = -1,
 
 
 @mcp.tool()
-async def emu_freeze_remove(kind: str = "", offset: int = -1, length: int = 1,
-                            sub_id: int = 0, all: bool = False) -> str:
+async def emu_freeze_remove(kind: str = "", offset: NumInt = -1, length: NumInt = 1,
+                            sub_id: NumInt = 0, all: bool = False) -> str:
     """Unfreeze bytes frozen by ``emu_freeze_add`` or the GUI.
 
     Args:
@@ -10613,12 +10830,12 @@ async def emu_freeze_list() -> str:
 
 @mcp.tool()
 async def emu_memsearch_start(space: str | list[dict[str, Any]] = "ram",
-                              type: str = "u8", width: int = 0,
+                              type: str = "u8", width: NumInt = 0,
                               endian: str = "", aligned: bool = False,
                               digit_encoding: str = "display",
                               leading_space: bool = True,
-                              op: str = "", value: int | None = None,
-                              value2: int | None = None, mask: int | None = None,
+                              op: str = "", value: NumInt | None = None,
+                              value2: NumInt | None = None, mask: NumInt | None = None,
                               negate: bool = False,
                               allow_large: bool = False) -> str:
     """Start a variable search (cheat search): take a memory sample, every
@@ -10683,9 +10900,9 @@ async def emu_memsearch_start(space: str | list[dict[str, Any]] = "ram",
 
 
 @mcp.tool()
-async def emu_memsearch_filter(session_id: int, op: str, value: int | None = None,
-                               compare_to: str = "", value2: int | None = None,
-                               mask: int | None = None, negate: bool = False,
+async def emu_memsearch_filter(session_id: NumInt, op: str, value: NumInt | None = None,
+                               compare_to: str = "", value2: NumInt | None = None,
+                               mask: NumInt | None = None, negate: bool = False,
                                sample: bool = True) -> str:
     """Narrow the candidates of a search session.
 
@@ -10730,7 +10947,7 @@ async def emu_memsearch_filter(session_id: int, op: str, value: int | None = Non
 
 
 @mcp.tool()
-async def emu_memsearch_sample(session_id: int) -> str:
+async def emu_memsearch_sample(session_id: NumInt) -> str:
     """Take a new sample without filtering (it becomes the "previous" value
     for the next filter with ``sample=False``).
 
@@ -10745,7 +10962,7 @@ async def emu_memsearch_sample(session_id: int) -> str:
 
 
 @mcp.tool()
-async def emu_memsearch_undo(session_id: int) -> str:
+async def emu_memsearch_undo(session_id: NumInt) -> str:
     """Undo the last step of a search session (candidates and the reference
     samples; undoing the start leaves the session without a sample).
 
@@ -10760,7 +10977,7 @@ async def emu_memsearch_undo(session_id: int) -> str:
 
 
 @mcp.tool()
-async def emu_memsearch_redo(session_id: int) -> str:
+async def emu_memsearch_redo(session_id: NumInt) -> str:
     """Redo a step undone by ``emu_memsearch_undo``.
 
     Args:
@@ -10774,7 +10991,7 @@ async def emu_memsearch_redo(session_id: int) -> str:
 
 
 @mcp.tool()
-async def emu_memsearch_list(session_id: int, offset: int = 0, limit: int = 100) -> str:
+async def emu_memsearch_list(session_id: NumInt, offset: NumInt = 0, limit: NumInt = 100) -> str:
     """List candidates of a search session (one page).
 
     Each item tells where the value lives and how to act on it:
@@ -10806,7 +11023,7 @@ async def emu_memsearch_list(session_id: int, offset: int = 0, limit: int = 100)
 
 
 @mcp.tool()
-async def emu_memsearch_eliminate(session_id: int, space_offsets: list[int]) -> str:
+async def emu_memsearch_eliminate(session_id: NumInt, space_offsets: list[NumInt]) -> str:
     """Remove chosen candidates by hand (undoable).
 
     Args:
@@ -10823,7 +11040,7 @@ async def emu_memsearch_eliminate(session_id: int, space_offsets: list[int]) -> 
 
 
 @mcp.tool()
-async def emu_memsearch_close(session_id: int) -> str:
+async def emu_memsearch_close(session_id: NumInt) -> str:
     """Close a search session and free its memory.
 
     Args:
@@ -11051,6 +11268,47 @@ def _forbid_unknown_tool_args() -> None:
 
 
 _forbid_unknown_tool_args()
+
+
+def _add_hex_to_tool_results() -> None:
+    """Obalí funkci každého nástroje, aby výsledek nesl ``<klíč>_hex`` (viz _hex_result()).
+
+    Obal mění jen výsledek (JSON objekt nebo pole v řetězci); argumenty,
+    validace i chyby jdou dál beze změny. Synchronní nástroj dostane
+    synchronní obal, asynchronní asynchronní, takže ``tool.is_async``
+    zůstává pravdivé.
+
+    Používá vnitřní ``mcp._tool_manager`` FastMCP 1.x jako
+    _forbid_unknown_tool_args(); když ho jiná verze nemá, jen zaloguje
+    varování a výsledky zůstanou bez ``_hex`` polí (zachytí to
+    ``tests/mcp/test_wrapper_numbase.py``).
+
+    Vedlejší efekt: přepíše ``tool.fn`` všech nástrojů. Volá se jednou při
+    importu modulu, po definici všech nástrojů; opakované volání obal
+    nezdvojí (příznak ``_mz_hex_wrapped``).
+    """
+    manager = getattr(mcp, "_tool_manager", None)
+    if manager is None or not hasattr(manager, "list_tools"):
+        log.warning("FastMCP without _tool_manager: tool results get no "
+                    "_hex fields")
+        return
+    for tool in manager.list_tools():
+        fn = tool.fn
+        if getattr(fn, "_mz_hex_wrapped", False):
+            continue
+        if tool.is_async:
+            @functools.wraps(fn)
+            async def wrapped(*args, _fn=fn, **kwargs):
+                return _hex_result(await _fn(*args, **kwargs))
+        else:
+            @functools.wraps(fn)
+            def wrapped(*args, _fn=fn, **kwargs):
+                return _hex_result(_fn(*args, **kwargs))
+        wrapped._mz_hex_wrapped = True
+        tool.fn = wrapped
+
+
+_add_hex_to_tool_results()
 
 
 # === Entry point =====================================================

@@ -263,6 +263,23 @@ v RAM regionu (ne ROM, CG-ROM, prohibited, unmapped). Pokud ne, tool
 vrátí chybu `MEM_WRITE region check failed`. Pro explicit fault
 injection (= zápis do regionů mimo RAM) je `emu_mem_write_force`.
 
+## Čísla v argumentech a výsledcích
+
+Celočíselné argumenty všech nástrojů (i celočíselná pole ve `values`
+u `emu_bp_create_with_init` a `emu_bp_update`) přijmou číslo v JSON jako
+dosud, nebo řetězec: desítkově `"63027"`, šestnáctkově `"0xF633"`,
+`"F633h"`, `"0F633h"`, `"$F633"`, `"#F633"`, `"&HF633"`, dvojkově
+`"0b1010"`, `"1010b"`, `"%1010"`, osmičkově `"0o17"`, `"17q"`, `"17o"`.
+Bez předpony a přípony je zápis desítkový (`"F633"` je chyba). Neplatný
+zápis nástroj odmítne chybou validace, která ho jmenuje, a k emulátoru
+nic nepošle. Převod dělá `mcp_server.py`; JSONL protokol emulátoru dál
+bere jen čísla.
+
+Výsledky nesou vedle přirozeně šestnáctkových čísel (adresy, PC, SP
+a registry, porty, hodnoty, masky, registry čipů) pole `<klíč>_hex`
+ve tvaru `0xF633`, i ve vnořených objektech; desítkové pole zůstává.
+Podrobně: `emulator://docs/numbers`.
+
 ## Návratová konvence při chybě
 
 Při selhání backendu vrací každý tool objekt s polem `error`

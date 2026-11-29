@@ -7,6 +7,7 @@ Read individual topics on demand via `resources/read`.
 
 | URI | What to look up here |
 |-----|----------------------|
+| `emulator://docs/numbers` | Writing numbers in tool arguments: a JSON number or text in hex (`"0xF633"`, `"F633h"`, `"$F633"`), binary (`"0b1010"`, `"%1010"`) or octal (`"0o17"`), also in `values` of `emu_bp_create_with_init` / `emu_bp_update`; results add `<key>_hex` (`"0xF633"`) next to addresses, registers, ports, values and masks. |
 | `emulator://docs/error_handling` | How to read a failed tool response: which errors mean "not executed, safe to retry" (`Emulator busy: ...`), "partially executed" or a real failure; request timing, the 10 s queue timeout and the ~20 s limit for a started command. |
 | `emulator://docs/run_control` | Run control: start a run and wait until it stops (`emu_wait_stop`, `run_seq`, events `paused` / `resumed` with reason, PC, who started the run), deadlines in emulated time (`deadline_frames` / `deadline_ms`), `emu_pause(if_run_seq)` so as not to stop the user's run, `completed` of steps, 20 s limit of stepping loops, SHA-256 of memory and of the screen (`want_data=false`, `emu_frame_hash`). |
 | `emulator://docs/state_observe` | Registers, flags, run number, emulated time and up to 16 memory windows (CPU addresses or physical regions by kind and `sub_id`) from **one moment**, with SHA-256 per window (`emu_state_observe`); optional raster, memory map and state part hashes. Use instead of separate register and memory reads while the emulator runs. |
@@ -37,6 +38,8 @@ Read individual topics on demand via `resources/read`.
 
 - A tool returned an `error` and you are deciding whether to retry ->
   `error_handling`.
+- You have an address or value in hex, or a breakpoint does not stop
+  although the code runs -> `numbers`.
 - Running the emulator and waiting for it to stop, limiting a run in
   emulated time, comparing memory or the screen by hash -> `run_control`.
 - Reading registers and memory that must belong together (a pointer and

@@ -294,6 +294,23 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_wrapper_unknown_args "
                    "(Python ${Python3_VERSION})")
 
+    # Čísla v soustavách: celočíselné argumenty přijmou i řetězec (hex,
+    # dvojkově, osmičkově, i ve values u bp), výsledky nesou <klíč>_hex.
+    # Falešný emulátor přes pipe, bez skutečného emulátoru.
+    add_test(
+        NAME    mcp_wrapper_numbase
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_wrapper_numbase.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_wrapper_numbase PROPERTIES
+        LABELS  "mcp;wrapper"
+        TIMEOUT 60
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_wrapper_numbase "
+                   "(Python ${Python3_VERSION})")
+
     # -----------------------------------------------------------
     # Test 5c: oznámení restartu přes skutečný MCP protokol (stdio)
     # -----------------------------------------------------------

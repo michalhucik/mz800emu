@@ -265,6 +265,23 @@ not, the tool fails with `MEM_WRITE region check failed`. For explicit
 fault injection (= writes into regions outside RAM) use
 `emu_mem_write_force`.
 
+## Numbers in arguments and results
+
+Integer arguments of all tools (and the integer fields in `values` of
+`emu_bp_create_with_init` and `emu_bp_update`) accept a JSON number as
+before, or a string: decimal `"63027"`, hex `"0xF633"`, `"F633h"`,
+`"0F633h"`, `"$F633"`, `"#F633"`, `"&HF633"`, binary `"0b1010"`,
+`"1010b"`, `"%1010"`, octal `"0o17"`, `"17q"`, `"17o"`. Text without a
+prefix or suffix is decimal (`"F633"` is an error). An invalid number is
+refused with a validation error that names it, and nothing is sent to
+the emulator. The conversion is done by `mcp_server.py`; the JSONL
+protocol of the emulator still takes numbers only.
+
+Results add `<key>_hex` in the form `0xF633` next to naturally hex
+numbers (addresses, PC, SP and registers, ports, values, masks, chip
+registers), in nested objects too; the decimal field stays. Details:
+`emulator://docs/numbers`.
+
 ## Error return convention
 
 On a backend failure every tool returns an object with an `error`

@@ -30,6 +30,10 @@ by the emulator, so another version may differ):
   refused the same way, before the tool runs, with `... validation error
   ... <name> Extra inputs are not permitted`. Older wrappers ignored
   unknown arguments silently and ran the tool with the defaults.
+- **An integer argument given as text that is not a number** (for
+  example `"F633"` without `0x` or `h`, `"12b"`, `"1.5"`): refused the
+  same way, with `... invalid number 'F633': use decimal 63027, hex
+  0xF633 / F633h ...`. The accepted forms are in `emulator://docs/numbers`.
 
 ## How a request is processed
 
