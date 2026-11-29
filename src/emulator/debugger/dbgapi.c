@@ -769,6 +769,10 @@ static uint8_t dbgapi_last_instr_read_cb(uint16_t addr, void *user_data)
  *  - Pokud add selže, vrátí false a p->id zůstane -1 (rollback není
  *    potřeba - nic se nevytvořilo).
  *  - Po úspěšném add aplikuje zbytek update_mask přes setter cestu níže.
+ *  - `enabled` (UM_ENABLED, jinak true) se uplatní až po všech ostatních
+ *    polích, tedy s výsledným typem a adresou. PC_EXEC na adrese, kterou
+ *    v mapě PC drží jiný BP, zůstane vypnutý bez selhání příkazu; stav
+ *    vrací p->out_enabled a p->out_conflict_id (breakpoints_pc_conflict_id()).
  *
  * Pokud allow_create == false (= CMD_BP_UPDATE):
  *  - p->id musí ukazovat na existující BP. Pokud
@@ -822,8 +826,12 @@ static bool dbgapi_emu_bp_apply_update ( st_DBGAPI_BP_UPDATE_PARAM *p, bool allo
     uint64_t mask = p->update_mask;
     bool ok = true;
 
-    /* === Identifikace === */
-    if ( mask & DBGAPI_BP_UM_ENABLED )
+    /* === Identifikace ===
+     * Při vytvoření se enabled uplatní až na konci (viz níže): add_auto
+     * založí BP jako PC_EXEC na init_addr a teprve settery níže mu dají
+     * typ a adresu, takže dřívější set_enabled by narazil na konflikt
+     * v mapě PC i u BP, který mapu PC nepoužívá (MEM_W, IORQ, ...). */
+    if ( !allow_create && ( mask & DBGAPI_BP_UM_ENABLED ) )
         ok &= breakpoints_set_enabled ( target_id, p->enabled );
     if ( mask & DBGAPI_BP_UM_AUTO_NAME )
         ok &= breakpoints_set_auto_name ( target_id, p->auto_name );
@@ -931,6 +939,19 @@ static bool dbgapi_emu_bp_apply_update ( st_DBGAPI_BP_UPDATE_PARAM *p, bool allo
         ok &= breakpoints_set_fwd_min_interval_ms ( target_id, p->fwd_min_interval_ms );
     if ( mask & DBGAPI_BP_UM_FWD_MAX_FIRES )
         ok &= breakpoints_set_fwd_max_fires ( target_id, p->fwd_max_fires );
+
+    if ( allow_create )
+    {
+        /* Výsledný stav: požadovaný (UM_ENABLED), jinak zapnutý jako po
+         * add_auto bez konfliktu. Jen PC_EXEC na adrese, kterou drží jiný
+         * BP, zapnout nejde; to není chyba vytvoření, volající to pozná
+         * z out_enabled a out_conflict_id. */
+        bool want = ( mask & DBGAPI_BP_UM_ENABLED ) ? p->enabled : true;
+        (void) breakpoints_set_enabled ( target_id, want );
+        st_BPT *nb = breakpoints_find_by_id ( target_id );
+        p->out_enabled = nb ? nb->enabled : false;   /* jako bp_list */
+        p->out_conflict_id = breakpoints_pc_conflict_id ( target_id );
+    };
 
     return ok;
 }
@@ -3618,7 +3639,8 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
              * Po návratu je p->id naplněno přiděleným ID (= caller ho
              * potřebuje pro REMOVE). breakpoints_add_auto vrátí -1 při
              * fatální chybě (přetečení ID), jinak vždy přidělí ID a v
-             * případě konfliktu na adrese nastaví enabled=false.
+             * případě konfliktu na adrese nastaví enabled=false; to
+             * hlásí p->enabled a p->conflict_id (ID BP, který adresu drží).
              *
              * V1.C.3: po úspěšném add propagujeme rq->cmd_origin do
              * vytvořeného BP (= owner attribution pro GUI badge). */
@@ -3629,20 +3651,13 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 if (new_id > 0)
                 {
                     p->id = new_id;
-                    /* Propaguj origin do nově vytvořeného BP. find_by_id()
-                     * je v breakpoints.c static - použijeme lineární scan
-                     * přes breakpoints_get_count() + breakpoints_get_by_index(). */
-                    int total = (int)g_breakpoints.breakpoints->len;
-                    for (int i = 0; i < total; i++)
-                    {
-                        st_BPT *bp = &g_array_index(g_breakpoints.breakpoints,
-                                                     st_BPT, i);
-                        if (bp->id == new_id)
-                        {
-                            bp->cmd_origin = rq->cmd_origin;
-                            break;
-                        }
-                    }
+                    /* Obsazená adresa: add_auto nový BP vypne; volající
+                     * (MCP) to musí vidět, ne jen printf na stdout. */
+                    st_BPT *nb = breakpoints_find_by_id ( new_id );
+                    p->enabled = nb ? nb->enabled : false;   /* jako bp_list */
+                    p->conflict_id = breakpoints_pc_conflict_id ( new_id );
+                    /* Propaguj origin do nově vytvořeného BP. */
+                    if ( nb ) nb->cmd_origin = rq->cmd_origin;
                     rq->success = true;
                 }
                 else

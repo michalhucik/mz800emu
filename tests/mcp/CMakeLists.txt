@@ -278,6 +278,22 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_wrapper_event_poll_timeout "
                    "(Python ${Python3_VERSION})")
 
+    # Neznámý argument nástroje je chyba (FastMCP 1.x ho jinak tiše
+    # zahodí, např. max_frames místo deadline_frames). Bez emulátoru.
+    add_test(
+        NAME    mcp_wrapper_unknown_args
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_wrapper_unknown_args.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_wrapper_unknown_args PROPERTIES
+        LABELS  "mcp;wrapper"
+        TIMEOUT 60
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_wrapper_unknown_args "
+                   "(Python ${Python3_VERSION})")
+
     # -----------------------------------------------------------
     # Test 5c: oznámení restartu přes skutečný MCP protokol (stdio)
     # -----------------------------------------------------------
@@ -2453,6 +2469,24 @@ if(Python3_FOUND)
         TIMEOUT 180
     )
     message(STATUS "  tests/mcp: registered mcp_state_rev "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # Breakpoint na obsazené adrese: bp_add a bp_create_with_init hlásí
+    # enabled / conflict_id / warning, MEM_W se kvůli PC_EXEC nevypne,
+    # addr_hex v bp_add, bp_create_with_init, bp_list, run_until_addr (pipe)
+    # -----------------------------------------------------------
+    add_test(
+        NAME    mcp_bp_dup
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_bp_dup.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_bp_dup PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+    )
+    message(STATUS "  tests/mcp: registered mcp_bp_dup "
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------

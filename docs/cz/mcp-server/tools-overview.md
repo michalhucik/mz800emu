@@ -594,8 +594,10 @@ Přidá breakpoint. Ve výchozím stavu execution BP (= pause při dosažení
 PC = address), ale umí i typed (memory / I/O) BP a podmínku.
 Argumenty:
 
-- `address` (int, 0..0xFFFF) - adresa BP (PC pro exec; sledovaná
-  adresa / port pro typed)
+- `addr` (int, 0..0xFFFF) - adresa BP (PC pro exec; sledovaná
+  adresa / port pro typed). Argumenty MCP jsou čísla v JSON, hex adresu
+  je tedy nutné převést do desítkové soustavy (0xF633 = 63027); chybný
+  převod ukáže hned `addr_hex` v odpovědi (62515 je 0xF433, ne 0xF633).
 - `type` (string, volitelný, default `"exec"`) - typ BP: `"exec"`
   (execution), `"memr"` (čtení paměti), `"memw"` (zápis do paměti),
   `"ior"` (I/O IN), `"iow"` (I/O OUT)
@@ -605,7 +607,14 @@ Argumenty:
 Prostý exec BP bez podmínky jde lehkou cestou. Typed BP nebo BP
 s podmínkou se transparentně vytvoří přes `emu_bp_create_with_init`
 (= jednotná cesta pro typed breakpointy) - není potřeba volat
-create ručně. Vrací handle (ID) breakpointu.
+create ručně.
+
+Odpověď: `{"id", "addr", "addr_hex", "enabled", "conflict_id"}`.
+Adresu smí držet jen jeden zapnutý exec breakpoint. Druhý na téže adrese
+se přesto vytvoří, ale vypnutý: odpověď pak má `enabled: false`,
+`conflict_id` (breakpoint, který adresu drží) a `warning`. Typed
+breakpointy (memr/memw/ior/iow) toto omezení nemají. Typed BP a BP
+s podmínkou vrací odpověď `emu_bp_create_with_init`.
 
 ### `emu_bp_list`
 
@@ -614,6 +623,7 @@ Vrátí seznam aktuálních breakpointů. Návrat:
 
 - `id` (int) - handle breakpointu
 - `addr` (int) - adresa
+- `addr_hex` (string) - `addr` ve tvaru `0xF633`
 - `addr_end` (int) - horní mez rozsahu adres (včetně); platí jen pro
   `addr_match_mode` `RANGE`
 - `addr_match_mode` (string) - `SINGLE` (jen `addr`), `RANGE`
@@ -705,8 +715,8 @@ permanentní BP). Argumenty:
   nejvýš jeden) - zastaví běh v emulovaném čase, když `addr` nedosáhne
   (důvod `"deadline"`), viz `emu_resume`
 
-Odpověď `{"addr", "max_cycles", "running": true, "run_seq"}` (plus
-`deadline_ticks`); na zastavení se čeká přes `emu_wait_stop(run_seq)`.
+Odpověď `{"addr", "addr_hex", "max_cycles", "running": true, "run_seq"}`
+(plus `deadline_ticks`); na zastavení se čeká přes `emu_wait_stop(run_seq)`.
 
 Vyžaduje pause stav. Na běžícím emulátoru vrátí chybu
 `Emulator is running: run_until_addr needs a paused emulator ...`
@@ -3076,7 +3086,7 @@ pozici). Stejný `(col, bit)` se objevuje vícekrát pod různými jmény.
 
 **Co Claude udělá:**
 
-1. `emu_bp_add(address=0x0000)` -> přidá BP
+1. `emu_bp_add(addr=0)` -> přidá BP
 2. `emu_reset` -> reset
 3. `emu_run(frames=10)` -> emu pojede až narazí na BP nebo doběhne
    10 framů
@@ -3122,8 +3132,12 @@ Args:
   (`Addr: 0x....`, které se přejmenovává při každé změně adresy);
   `auto_name: true` ho vrátí. Platí i pro `emu_bp_update`.
 
-Returns: JSON `{"id": int, "created": bool}`. `id` = -1 při
-selhání. Pokud je `addr_end` nastaveno na jinou hodnotu než `addr`, ale
+Returns: JSON `{"id": int, "created": bool, "addr_hex": str,
+"enabled": bool, "conflict_id": int}`. `id` = -1 při selhání.
+`enabled` je stav po aplikaci všech polí; `enabled` z `fields` se
+uplatní až nakonec, s výsledným typem a adresou. Breakpoint `PC_EXEC` na
+adrese, kterou drží jiný zapnutý `PC_EXEC`, zůstane vypnutý: `conflict_id`
+je ten breakpoint, odpověď nese `warning` a volání přesto uspěje. Pokud je `addr_end` nastaveno na jinou hodnotu než `addr`, ale
 `addr_match_mode` není nastaven na `RANGE` (nový breakpoint začíná
 v `SINGLE`), breakpoint se přesto vytvoří, hlídá jen `addr` a výsledek
 nese navíc `warning`. Pro hlídání rozsahu uveď ve `fields` obě pole,

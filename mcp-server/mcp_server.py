@@ -1763,8 +1763,17 @@ async def emu_bp_add(addr: int, type: str = "exec",
     full field set directly. Verify the resulting type with
     ``emu_bp_list``.
 
+    Only one enabled ``exec`` breakpoint can hold an address. A second
+    one on the same address is still created, but disabled: the result
+    then has ``enabled: false``, ``conflict_id`` (the breakpoint that holds
+    the address) and ``warning``. ``memr`` / ``memw`` / ``ior`` / ``iow``
+    breakpoints do not share this limit.
+
     Args:
-        addr: Z80 address (0-65535).
+        addr: Z80 address (0-65535). MCP arguments are JSON numbers, so
+            a hex address must be converted to decimal (0xF633 = 63027);
+            check ``addr_hex`` in the result, it shows a wrong conversion
+            at once (62515 is 0xF433, not 0xF633).
         type: breakpoint type, one of: ``exec`` (instruction fetch),
             ``memr`` (memory read), ``memw`` (memory write),
             ``ior`` (I/O read), ``iow`` (I/O write). Defaults to
@@ -1779,8 +1788,12 @@ async def emu_bp_add(addr: int, type: str = "exec",
             ``emu_bp_create_with_init`` / ``emu_bp_update``.
 
     Returns:
-        JSON ``{"id": <int>, ...}`` on success, ``{"error": "..."}`` on
-        an unknown ``type`` short form.
+        JSON ``{"id": <int>, "addr": <int>, "addr_hex": "0xF633",
+        "enabled": <bool>, "conflict_id": <int>}`` on success (plus
+        ``warning`` when the new breakpoint was created disabled because
+        ``conflict_id`` holds the address; typed or conditional
+        breakpoints return the ``emu_bp_create_with_init`` result),
+        ``{"error": "..."}`` on an unknown ``type`` short form.
     """
     if type not in _BP_ADD_TYPE_TO_ENUM:
         return json.dumps({
@@ -1808,7 +1821,8 @@ async def emu_bp_list() -> str:
 
     Returns a JSON object ``{"count": int, "breakpoints": [...]}`` where
     each breakpoint record carries the fields:
-    ``id`` (int), ``addr`` (int),
+    ``id`` (int), ``addr`` (int), ``addr_hex`` (string, ``addr`` as
+    ``0xF633``),
     ``addr_end`` (int, inclusive upper bound, used only in ``RANGE`` mode),
     ``addr_match_mode`` (string: ``SINGLE`` = only ``addr``, ``RANGE`` =
     ``addr``..``addr_end``, ``MASK`` = ``(x & addr_mask) == (addr &
@@ -2006,8 +2020,9 @@ async def emu_run_until_addr(addr: int, max_cycles: int = 10_000_000,
         deadline_ticks: stop after N GDG clock ticks.
 
     Returns:
-        JSON ``{"addr": <int>, "max_cycles": <int>, "running": true,
-        "run_seq": <int>}`` (plus ``deadline_ticks``) on success.
+        JSON ``{"addr": <int>, "addr_hex": "0xF633", "max_cycles": <int>,
+        "running": true, "run_seq": <int>}`` (plus ``deadline_ticks``) on
+        success.
     """
     if not isinstance(addr, int) or addr < 0 or addr > 0xFFFF:
         return json.dumps({"error": "addr must be in range 0..65535"})
@@ -7478,11 +7493,17 @@ async def emu_bp_create_with_init(addr: int,
     breakpoint starts in ``SINGLE`` mode, where ``addr_end`` is ignored.
 
     Returns:
-        JSON ``{"id": int, "created": bool}``. ``id`` is the newly
-        allocated breakpoint ID or ``-1`` on failure. When ``addr_end``
-        differs from ``addr`` but the match mode stays ``SINGLE``, the
-        breakpoint is created anyway (it matches only ``addr``) and the
-        result also carries ``warning``.
+        JSON ``{"id": int, "created": bool, "addr_hex": "0xF633",
+        "enabled": bool, "conflict_id": int}``. ``id`` is the newly
+        allocated breakpoint ID or ``-1`` on failure. ``enabled`` is the
+        state after all fields were applied (``enabled`` in ``fields`` is
+        applied last, with the final type and address). A ``PC_EXEC``
+        breakpoint on an address that another enabled ``PC_EXEC``
+        breakpoint holds stays disabled: ``conflict_id`` is that
+        breakpoint and the result carries ``warning``; the call still
+        succeeds. When ``addr_end`` differs from ``addr`` but the match
+        mode stays ``SINGLE``, the breakpoint is created anyway (it
+        matches only ``addr``) and ``warning`` says so too.
     """
     if not (0 <= addr <= 0xFFFF):
         return json.dumps({"error": "addr must be in range 0..65535"})
@@ -10990,6 +11011,46 @@ def _register_docs_resources() -> None:
 
 
 _register_docs_resources()
+
+
+def _forbid_unknown_tool_args() -> None:
+    """Nastaví všem nástrojům odmítání neznámých argumentů.
+
+    FastMCP 1.x skládá model argumentů nástroje přes pydantic s výchozím
+    ``extra="ignore"``, takže překlep ve jméně argumentu (``max_frames``
+    místo ``deadline_frames``) se tiše zahodil a nástroj běžel s výchozí
+    hodnotou. Po registraci všech nástrojů přepne model argumentů každého
+    nástroje na ``extra="forbid"`` (neznámý argument = chyba validace,
+    kterou FastMCP vrátí klientovi jako chybu nástroje, nástroj se
+    nespustí) a do schématu pro klienta doplní
+    ``additionalProperties: false``.
+
+    Používá vnitřní ``mcp._tool_manager`` FastMCP 1.x (requirements.txt
+    drží ``mcp<2``). Když ho jiná verze nemá, jen zaloguje varování;
+    test ``tests/mcp/test_wrapper_unknown_args.py`` to pak zachytí.
+
+    Vedlejší efekt: mění třídy modelů argumentů (``model_config`` a
+    ``model_rebuild``) a slovník ``parameters`` nástrojů. Volá se jednou
+    při importu modulu, po definici všech nástrojů.
+    """
+    manager = getattr(mcp, "_tool_manager", None)
+    if manager is None or not hasattr(manager, "list_tools"):
+        log.warning("FastMCP without _tool_manager: unknown tool arguments "
+                    "stay silently ignored")
+        return
+    for tool in manager.list_tools():
+        model = getattr(getattr(tool, "fn_metadata", None), "arg_model", None)
+        if model is None:
+            log.warning("tool %s has no argument model, unknown arguments "
+                        "stay silently ignored", tool.name)
+            continue
+        model.model_config = {**model.model_config, "extra": "forbid"}
+        model.model_rebuild(force=True)
+        if isinstance(tool.parameters, dict):
+            tool.parameters["additionalProperties"] = False
+
+
+_forbid_unknown_tool_args()
 
 
 # === Entry point =====================================================

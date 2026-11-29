@@ -569,6 +569,26 @@ struct st_BP_ACTION;
      * Vrátí ID nového BPT, nebo -1 při fatální chybě (přetečení ID). */
     extern int breakpoints_add_auto ( uint16_t addr, const char *name, int parent );
 
+    /**
+     * @brief Zjistí, který jiný breakpoint drží v mapě PC adresu vypnutého PC_EXEC breakpointu.
+     *
+     * Mapa PC (g_bptmap.bpmap[]) má na každou adresu jediné místo. Druhý
+     * PC_EXEC breakpoint na obsazené adrese proto zůstane vypnutý
+     * (breakpoints_add_auto(), breakpoints_set_enabled() vrátí false).
+     * Funkce slouží rozhraním (MCP), aby to volajícímu oznámila.
+     *
+     * @param bpt_id ID dotazovaného breakpointu.
+     * @return ID breakpointu, jehož značka je v bpmap[] na adrese dotazovaného,
+     *         pokud je dotazovaný typu PC_EXEC s addr_match_mode SINGLE,
+     *         je vypnutý a značka patří jinému breakpointu; jinak 0
+     *         (neexistuje, je zapnutý, jiný typ nebo režim, adresa volná).
+     *
+     * @pre Volá se z emulátorového vlákna nebo při pozastavené emulaci
+     *      (čte g_breakpoints a g_bptmap bez zámku).
+     * @post Bez vedlejších efektů.
+     */
+    extern int breakpoints_pc_conflict_id ( int bpt_id );
+
     /* Odstraní breakpoint a odregistruje ho z bptmap. Vrátí true při úspěchu. */
     extern bool breakpoints_remove ( int bpt_id );
 

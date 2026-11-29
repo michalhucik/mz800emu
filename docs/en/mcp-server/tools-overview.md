@@ -608,8 +608,10 @@ Adds a breakpoint. By default an execution BP (= pause when PC =
 address), but it also supports typed (memory / I/O) BPs and a
 condition. Arguments:
 
-- `address` (int, 0..0xFFFF) - BP address (PC for exec; watched
-  address / port for typed)
+- `addr` (int, 0..0xFFFF) - BP address (PC for exec; watched
+  address / port for typed). MCP arguments are JSON numbers, so a hex
+  address must be converted to decimal (0xF633 = 63027); `addr_hex` in
+  the reply shows a wrong conversion at once (62515 is 0xF433, not 0xF633).
 - `type` (string, optional, default `"exec"`) - BP type: `"exec"`
   (execution), `"memr"` (memory read), `"memw"` (memory write),
   `"ior"` (I/O IN), `"iow"` (I/O OUT)
@@ -619,8 +621,15 @@ condition. Arguments:
 A plain exec BP without a condition takes the lightweight path. A typed
 BP or a BP with a condition is transparently created via
 `emu_bp_create_with_init` (= the single typed-breakpoint code path) -
-there is no need to call create manually. Returns the breakpoint handle
-(ID).
+there is no need to call create manually.
+
+Reply: `{"id", "addr", "addr_hex", "enabled", "conflict_id"}`. Only one
+enabled exec breakpoint can hold an address. A second one on the same
+address is still created, but disabled: the reply then has `enabled:
+false`, `conflict_id` (the breakpoint that holds the address) and
+`warning`. Typed breakpoints (memr/memw/ior/iow) do not share this limit.
+A typed BP or a BP with a condition returns the `emu_bp_create_with_init`
+reply.
 
 ### `emu_bp_list`
 
@@ -629,6 +638,7 @@ Returns the list of current breakpoints. Return:
 
 - `id` (int) - breakpoint handle
 - `addr` (int) - address
+- `addr_hex` (string) - `addr` as `0xF633`
 - `addr_end` (int) - upper bound of the address range (inclusive);
   used only when `addr_match_mode` is `RANGE`
 - `addr_match_mode` (string) - `SINGLE` (only `addr`), `RANGE`
@@ -723,8 +733,9 @@ permanent BP first). Arguments:
   at most one) - stop the run in emulated time when `addr` is not
   reached (reason `"deadline"`), see `emu_resume`
 
-The reply is `{"addr", "max_cycles", "running": true, "run_seq"}`
-(plus `deadline_ticks`); wait for the stop with `emu_wait_stop(run_seq)`.
+The reply is `{"addr", "addr_hex", "max_cycles", "running": true,
+"run_seq"}` (plus `deadline_ticks`); wait for the stop with
+`emu_wait_stop(run_seq)`.
 
 Requires paused state. On a running emulator the call returns the
 error `Emulator is running: run_until_addr needs a paused emulator ...`
@@ -3180,7 +3191,7 @@ position). The same `(col, bit)` appears under multiple names.
 
 **What Claude does:**
 
-1. `emu_bp_add(address=0x0000)` -> add BP
+1. `emu_bp_add(addr=0)` -> add BP
 2. `emu_reset` -> reset
 3. `emu_run(frames=10)` -> emu runs until BP hit or 10 frames done
 4. `emu_status` -> report whether we hit the BP or completed the
@@ -3226,8 +3237,13 @@ Args:
   every address change); `auto_name: true` brings it back. The same
   applies to `emu_bp_update`.
 
-Returns: JSON `{"id": int, "created": bool}`. `id` is `-1` on
-failure. If `addr_end` is set to a value different from `addr` but
+Returns: JSON `{"id": int, "created": bool, "addr_hex": str,
+"enabled": bool, "conflict_id": int}`. `id` is `-1` on failure.
+`enabled` is the state after all fields were applied; `enabled` from
+`fields` is applied last, with the final type and address. A `PC_EXEC`
+breakpoint on an address that another enabled `PC_EXEC` holds stays
+disabled: `conflict_id` is that breakpoint, the reply carries `warning`
+and the call still succeeds. If `addr_end` is set to a value different from `addr` but
 `addr_match_mode` is not set to `RANGE` (a new breakpoint starts in
 `SINGLE`), the breakpoint is still created, matches only `addr`, and the
 result also carries `warning`. To watch a range, pass both

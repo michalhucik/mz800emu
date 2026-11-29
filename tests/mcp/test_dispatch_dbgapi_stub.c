@@ -926,6 +926,9 @@ bool dbgapi_ui_submit_cmd_sync_with_origin(st_DBGAPI_CMDRQ_QUEUE *queue,
             if (data_ptr) {
                 st_DBGAPI_BP_PARAM *p = (st_DBGAPI_BP_PARAM *)data_ptr;
                 p->id = g_stub_state.fill_bp_id;
+                /* Jako backend bez konfliktu na adrese (bp-dup B1). */
+                p->enabled = true;
+                p->conflict_id = 0;
             }
             break;
 
@@ -986,6 +989,9 @@ bool dbgapi_ui_submit_cmd_sync_with_origin(st_DBGAPI_CMDRQ_QUEUE *queue,
                 g_stub_state.bp_create_last_expr =
                     p->expr ? g_strdup(p->expr) : NULL;
                 p->id = g_stub_state.bp_create_fake_id;
+                /* Jako backend bez konfliktu na adrese (bp-dup B1). */
+                p->out_enabled = true;
+                p->out_conflict_id = 0;
             }
             break;
 

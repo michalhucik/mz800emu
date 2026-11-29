@@ -4167,6 +4167,59 @@ static gboolean _bp_fill_param_from_json(JsonObject *obj,
 
 
 /**
+ * @brief Zapíše do objektu odpovědi adresu i v hex tvaru `0xF633`.
+ *
+ * Ozvěna v hex vedle desítkového `addr`, aby chybný převod adresy
+ * volajícím (např. 62515 = 0xF433 místo 0xF633 = 63027) byl vidět hned
+ * v odpovědi.
+ *
+ * @param obj    Objekt odpovědi (nesmí být NULL).
+ * @param member Jméno pole (obvykle "addr_hex").
+ * @param addr   16bitová adresa.
+ */
+static void _json_set_addr_hex(JsonObject *obj, const char *member, unsigned addr) {
+    char buf[8];
+    g_snprintf(buf, sizeof(buf), "0x%04X", addr & 0xFFFFu);
+    json_object_set_string_member(obj, member, buf);
+}
+
+
+/**
+ * @brief Zapíše do odpovědi vytvoření BP pole `enabled`, `conflict_id` a varování.
+ *
+ * Breakpoint PC_EXEC na adrese, kterou v mapě PC drží jiný breakpoint,
+ * vznikne vypnutý (breakpoints_add_auto()). Dřív to hlásil jen printf
+ * na stdout emulátoru, který MCP klient nevidí.
+ *
+ * @param resp        Objekt odpovědi (nesmí být NULL).
+ * @param addr        Adresa nového BP.
+ * @param enabled     Skutečný stav nového BP.
+ * @param conflict_id ID breakpointu, který adresu drží; 0 = žádný.
+ * @param prev_warning Dřívější varování téže odpovědi, nebo NULL; při
+ *                    konfliktu se k němu nové připojí.
+ *
+ * @post `warning` je v odpovědi jen při `conflict_id > 0` nebo s @p prev_warning.
+ */
+static void _json_set_bp_conflict(JsonObject *resp, unsigned addr, bool enabled,
+                                  int conflict_id, const char *prev_warning) {
+    json_object_set_boolean_member(resp, "enabled", enabled ? TRUE : FALSE);
+    json_object_set_int_member(resp, "conflict_id", conflict_id);
+    if (conflict_id > 0) {
+        gchar *msg = g_strdup_printf(
+            "%s%sAddress 0x%04X already has enabled breakpoint id=%d: "
+            "the new breakpoint was created disabled and will not stop. "
+            "Remove or disable id=%d first, or check the address.",
+            prev_warning ? prev_warning : "", prev_warning ? " " : "",
+            addr & 0xFFFFu, conflict_id, conflict_id);
+        json_object_set_string_member(resp, "warning", msg);
+        g_free(msg);
+    } else if (prev_warning) {
+        json_object_set_string_member(resp, "warning", prev_warning);
+    }
+}
+
+
+/**
  * @brief `bp_create_with_init` handler - atomický create + init BP.
  *
  * Parametry v `data` poli requestu:
@@ -4181,10 +4234,15 @@ static gboolean _bp_fill_param_from_json(JsonObject *obj,
  * Response payload:
  *  - `id` (int) - ID nově vytvořeného BP nebo -1 při selhání.
  *  - `created` (bool) - true při úspěchu.
- *  - `warning` (string, jen někdy) - BP vznikl s `addr_end` různým od
+ *  - `addr_hex` (string) - adresa nového BP ve tvaru `0xF633`.
+ *  - `enabled` (bool) - skutečný stav nového BP po aplikaci všech polí.
+ *  - `conflict_id` (int) - ID breakpointu, který adresu v mapě PC drží,
+ *    pokud nový PC_EXEC kvůli němu zůstal vypnutý; 0 = žádný.
+ *  - `warning` (string, jen někdy) - (1) BP vznikl s `addr_end` různým od
  *    `addr`, ale `addr_match_mode` zůstal SINGLE (nebyl v `fields`
- *    nebo je SINGLE): BP hlídá jen `addr`, rozsah se neuplatní. Chování
- *    se nemění, jde jen o upozornění klienta (dříve tichá past).
+ *    nebo je SINGLE): BP hlídá jen `addr`, rozsah se neuplatní; (2) nový
+ *    BP vznikl vypnutý kvůli `conflict_id`. Obě upozornění se spojí za
+ *    sebe. Chování se nemění, jde jen o upozornění klienta (dříve tichá past).
  *
  * Lifecycle: handler nastaví `p.id = -1`, zavolá CMD_BP_CREATE_WITH_INIT,
  * backend zavolá breakpoints_add_auto + aplikuje update_mask. Po návratu
@@ -4232,20 +4290,24 @@ static en_MCP_DISPATCH_RESULT _handle_bp_create_with_init(
         return _err_response(req_id, "BP_CREATE_WITH_INIT failed",
                              MCP_DISPATCH_EMU_ERROR, out_response);
     }
+    _json_set_addr_hex(resp, "addr_hex", (unsigned)p.addr);
     /* Nový BP má výchozí addr_match_mode SINGLE (breakpoints_add_auto);
      * addr_end se pak neuplatní. Upozorni, ale nic neměň. */
+    char range_msg[200];
+    const char *prev_warning = NULL;
     bool mode_single = !(mask & DBGAPI_BP_UM_ADDR_MATCH_MODE)
                        || (p.addr_match_mode == (uint8_t)BP_MATCH_SINGLE);
     if ((mask & DBGAPI_BP_UM_ADDR_END) && (p.addr_end != p.addr) && mode_single) {
-        char msg[200];
-        g_snprintf(msg, sizeof(msg),
+        g_snprintf(range_msg, sizeof(range_msg),
                    "addr_end (0x%04X) differs from addr (0x%04X), but "
                    "addr_match_mode is SINGLE: the breakpoint matches only "
                    "addr. Set addr_match_mode to RANGE to match the whole "
                    "range.",
                    (unsigned)p.addr_end, (unsigned)p.addr);
-        json_object_set_string_member(resp, "warning", msg);
+        prev_warning = range_msg;
     }
+    _json_set_bp_conflict(resp, (unsigned)p.addr, p.out_enabled,
+                          p.out_conflict_id, prev_warning);
     return _ok_response(req_id, resp, out_response);
 }
 
@@ -5147,6 +5209,11 @@ static en_MCP_DISPATCH_RESULT _handle_mem_write(const st_JSONL_MESSAGE *req,
  * Response:
  *  - `id` (int) - ID přiděleného breakpointu
  *  - `addr` (int) - echo
+ *  - `addr_hex` (string) - echo ve tvaru `0xF633`
+ *  - `enabled` (bool) - skutečný stav nového BP; false = adresu drží jiný
+ *    zapnutý PC_EXEC breakpoint a nový vznikl vypnutý
+ *  - `conflict_id` (int) - ID breakpointu, který adresu drží; 0 = žádný
+ *  - `warning` (string, jen při konfliktu) - totéž slovy
  *
  * Poznámka: V0.A.3 podporuje jen execution BP (= addr-only). Typed
  * BPs (MEM_READ/WRITE, IO, condition) jsou v scope V0.B+/V1.
@@ -5167,7 +5234,7 @@ static en_MCP_DISPATCH_RESULT _handle_bp_add(const st_JSONL_MESSAGE *req,
     }
     st_DBGAPI_BP_PARAM param = {
         .addr = (uint16_t)addr,
-        .id   = 0,   /* handler v dbgapi naplní přidělené ID */
+        .id   = 0,   /* handler v dbgapi naplní přidělené ID, enabled a conflict_id */
     };
     if (!_submit_dbgapi(DBGAPI_CMD_BP_ADD, &param, NULL)) {
         return _err_response(req_id, "BP_ADD failed",
@@ -5176,6 +5243,8 @@ static en_MCP_DISPATCH_RESULT _handle_bp_add(const st_JSONL_MESSAGE *req,
     JsonObject *resp = json_object_new();
     json_object_set_int_member(resp, "id",   param.id);
     json_object_set_int_member(resp, "addr", addr);
+    _json_set_addr_hex(resp, "addr_hex", (unsigned)addr);
+    _json_set_bp_conflict(resp, (unsigned)addr, param.enabled, param.conflict_id, NULL);
     return _ok_response(req_id, resp, out_response);
 }
 
@@ -5218,9 +5287,10 @@ static void _free_bp_list_result(st_DBGAPI_BP_LIST_RESULT *result) {
  * `MCP_DISPATCH_BP_LIST_MAX` (256). Response payload:
  *  - `count` (int) - počet vrácených BP
  *  - `breakpoints` (array) - každý prvek
- *    `{id, addr, addr_end, addr_match_mode, addr_mask, enabled, type,
+ *    `{id, addr, addr_hex, addr_end, addr_match_mode, addr_mask, enabled, type,
  *    zone, bank_id, bank_id_end, bank_match_mode, bank_id_mask, hits,
- *    condition}`. Bankové `bank_id_end` / `bank_id_mask` platí jen pro
+ *    condition}`; `addr_hex` je `addr` ve tvaru `0xF633`. Bankové
+ *    `bank_id_end` / `bank_id_mask` platí jen pro
  *    `bank_match_mode` RANGE / MASK (jména polí jako v .bpt exportu).
  *    `type` / `zone` jsou kanonické UPPER_SNAKE řetězce
  *    (bpt_type_to_string / bp_zone_to_string), `addr_match_mode` je
@@ -5250,6 +5320,7 @@ static en_MCP_DISPATCH_RESULT _handle_bp_list(const st_JSONL_MESSAGE *req,
         JsonObject *item = json_object_new();
         json_object_set_int_member(item, "id",      result->bp[i].id);
         json_object_set_int_member(item, "addr",    result->bp[i].addr);
+        _json_set_addr_hex(item, "addr_hex", (unsigned)result->bp[i].addr);
         json_object_set_int_member(item, "addr_end", result->bp[i].addr_end);
         json_object_set_string_member(item, "addr_match_mode",
             bp_match_mode_to_string(
@@ -5621,6 +5692,7 @@ static en_MCP_DISPATCH_RESULT _handle_step_n(const st_JSONL_MESSAGE *req,
  *
  * Response:
  *  - `addr` (int) - echo
+ *  - `addr_hex` (string) - echo ve tvaru `0xF633`
  *  - `running` (bool) - true (emu nastartoval temp-BP + run; dosažení
  *    cíle vyšle událost `paused` s `reason: "run_to"`, na konec běhu jde
  *    čekat přes `wait_stop`)
@@ -5701,6 +5773,7 @@ static en_MCP_DISPATCH_RESULT _handle_run_until_addr(const st_JSONL_MESSAGE *req
     }
     JsonObject *resp = json_object_new();
     json_object_set_int_member(resp, "addr", addr);
+    _json_set_addr_hex(resp, "addr_hex", (unsigned)addr);
     json_object_set_int_member(resp, "max_cycles", max_cycles);
     json_object_set_boolean_member(resp, "running", TRUE);
     json_object_set_int_member(resp, "run_seq", (gint64)run_to_result.run_seq);

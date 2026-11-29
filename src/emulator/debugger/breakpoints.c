@@ -1828,6 +1828,18 @@ int breakpoints_add_auto ( uint16_t addr, const char *name, int parent ) {
 }
 
 
+int breakpoints_pc_conflict_id ( int bpt_id ) {
+    st_BPT *bpt = breakpoints_find_by_id ( bpt_id );
+    if ( !bpt || bpt->enabled ) return 0;
+    if ( bpt->type != BPT_TYPE_PC_EXEC || bpt->addr_match_mode != BP_MATCH_SINGLE ) return 0;
+    int marker = g_bptmap.bpmap[ bpt->addr ];
+    /* Kladná značka = ID uživatelského BP (jako konflikt v bptmap_event_add());
+     * BREAKPOINT_TYPE_NONE a _TEMPORARY jsou záporné a konflikt nejsou. */
+    if ( marker > 0 && marker != bpt_id ) return marker;
+    return 0;
+}
+
+
 bool breakpoints_remove ( int bpt_id ) {
     int idx = breakpoints_find_bpt_index ( bpt_id );
     if ( idx < 0 ) return false;

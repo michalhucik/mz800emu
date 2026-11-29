@@ -25,6 +25,11 @@ by the emulator, so another version may differ):
   it converts what it can (`true` to 1, `"2"` to 2, `2.0` to 2) and the
   tool then runs with the converted value, so pass the exact JSON
   types.
+- **An unknown argument name** (a typo, or a name from another tool, for
+  example `max_frames` where `emu_run_until_addr` has `deadline_frames`):
+  refused the same way, before the tool runs, with `... validation error
+  ... <name> Extra inputs are not permitted`. Older wrappers ignored
+  unknown arguments silently and ran the tool with the defaults.
 
 ## How a request is processed
 

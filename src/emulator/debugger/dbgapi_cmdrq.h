@@ -1157,11 +1157,19 @@ typedef struct st_DBGAPI_MEM_PARAM
     st_DBGAPI_WRITE_COND *cond; /**< (IN/OUT) Podmínka zápisu (jen MEM_WRITE_FORCE), NULL = bez podmínky. */
 } st_DBGAPI_MEM_PARAM;
 
-/* Parametr pro CMD_BP_ADD / CMD_BP_REMOVE */
+/**
+ * @brief Parametr pro CMD_BP_ADD / CMD_BP_REMOVE.
+ *
+ * Vstup: @c addr (ADD), @c id (REMOVE). Výstup CMD_BP_ADD: @c id přiděleného
+ * breakpointu, @c enabled a @c conflict_id. Výstupní pole CMD_BP_REMOVE
+ * nečte ani nepíše.
+ */
 typedef struct st_DBGAPI_BP_PARAM
 {
-    uint16_t addr; /* Adresa breakpointu */
-    int id;        /* ID breakpointu (kladné číslo) */
+    uint16_t addr;   /**< Adresa breakpointu */
+    int id;          /**< ID breakpointu (kladné číslo) */
+    bool enabled;    /**< Výstup ADD: skutečný stav po přidání (false = adresu drží jiný PC_EXEC BP) */
+    int conflict_id; /**< Výstup ADD: ID breakpointu, který adresu drží (breakpoints_pc_conflict_id()), 0 = žádný */
 } st_DBGAPI_BP_PARAM;
 
 /* Parametr pro CMD_DASM */
@@ -1915,6 +1923,10 @@ typedef struct st_DBGAPI_BP_UPDATE_PARAM
      * FWD_TRACE_SAVE; ostatní pole BP se nedotýkají. */
     uint32_t fwd_min_interval_ms; /**< UM_FWD_MIN_INTERVAL_MS (0 = global/built-in default) */
     uint32_t fwd_max_fires;       /**< UM_FWD_MAX_FIRES (0 = neomezeno) */
+
+    /* === Výstup CMD_BP_CREATE_WITH_INIT (UPDATE je nepíše) === */
+    bool out_enabled;        /**< Skutečný stav nového BP po aplikaci všech polí */
+    int out_conflict_id;     /**< ID breakpointu, který adresu v mapě PC drží (breakpoints_pc_conflict_id()), 0 = žádný */
 } st_DBGAPI_BP_UPDATE_PARAM;
 
 /* ============================================================================
