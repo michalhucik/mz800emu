@@ -48,7 +48,8 @@ extern "C" {
  * @pre g_cfgmain existuje (volá cfgmain_init() vedle snapshot_config_init()).
  * @post Modul je zaregistrovaný a g_videorec_settings obsahuje hodnoty z INI
  *       (chybějící sekce nebo klíč = výchozí hodnota); uložení
- *       (cfgroot_save při ukončení) čte z g_videorec_settings.
+ *       (sběr hodnot při ukončení, cfgmain_exit_core() na vlákně
+ *       emulátoru) čte z g_videorec_settings.
  * @par Side effects Čte INI soubor g_cfgmain (chybějící soubor není chyba).
  * @par Vlákna Hlavní vlákno při inicializaci konfigurace.
  */

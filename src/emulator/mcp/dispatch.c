@@ -197,6 +197,7 @@ en_DBGAPI_SUBMIT_STATUS dbgapi_ui_submit_cmd_sync_watched(st_DBGAPI_CMDRQ_QUEUE 
 #include "../debugger/dbgapi_ui.h"
 #include "../debugger/dbgapi_cmd_props.h"
 #include "../emulator.h"      /* EMULATOR_TEST_PAUSED, emulator_pause */
+#include "../cfgmain.h"       /* cfgmain_ui_call: čtení prvků konfigurace UI na vlákně UI */
 #endif
 
 /* Záznam a přehrání vstupů (replay_*): v test buildu náhrada ve stubu. */
@@ -219,6 +220,18 @@ en_DBGAPI_SUBMIT_STATUS dbgapi_ui_submit_cmd_sync_watched(st_DBGAPI_CMDRQ_QUEUE 
  * 10 s dává rezervu a zároveň nezablokuje klienta natrvalo.
  */
 #define MCP_DISPATCH_DBGAPI_TIMEOUT_MS 10000
+
+/**
+ * @brief Limit (ms) čekání, než hlavní vlákno vyzvedne požadavek cfgmain_ui_call().
+ *
+ * Hlavní vlákno požadavky vyřizuje při zpracování událostí SDL (s oknem
+ * každý snímek, bez okna nejpozději po 20 ms; změřeno do 2 ms). Limit je
+ * kratší než MCP_DISPATCH_DBGAPI_TIMEOUT_MS: hlavní vlákno smí na vlákno
+ * požadavku MCP čekat (zastavení TCP serveru z menu), limit takové
+ * vzájemné čekání ukončí. Po limitu se požadavek nevykoná a příkaz skončí
+ * chybou.
+ */
+#define MCP_DISPATCH_UI_CALL_TIMEOUT_MS 2000
 
 /**
  * @brief Dodatečný limit (ms) pro dokončení příkazu, který emu vlákno už
@@ -10708,6 +10721,46 @@ static const char *_settings_type_str(en_DBGAPI_SETTINGS_TYPE t) {
 }
 
 
+#ifndef MZ800EMU_MCP_TEST_BUILD
+/**
+ * @brief Úloha pro vlákno UI: dočte SETTINGS_GET prvku konfigurace UI.
+ * @param data st_DBGAPI_SETTINGS_PARAM * s out_ui_elm z handleru SETTINGS_GET.
+ * @note Vlákno UI (cfgmain_ui_call()).
+ */
+static void _settings_get_ui_job(void *data) {
+    (void)dbgapi_settings_get_ui_owned((st_DBGAPI_SETTINGS_PARAM *)data);
+}
+#endif
+
+
+/**
+ * @brief Provede SETTINGS_GET; prvek konfigurace UI přečte na vlákně UI.
+ *
+ * Příkaz DBGAPI_CMD_SETTINGS_GET vyřídí vlákno emulátoru. U prvku
+ * vlastníka UI (out_result DBGAPI_SETTINGS_UI_OWNED) hodnotu nečte;
+ * tato funkce ji pak přečte na vlákně UI (cfgmain_ui_call() +
+ * dbgapi_settings_get_ui_owned()) a čeká na výsledek, odpověď je tedy
+ * stejná jako u prvku jádra. Když vlákno UI požadavek do
+ * MCP_DISPATCH_UI_CALL_TIMEOUT_MS nevyzvedne nebo se aplikace ukončuje,
+ * vrací false s out_result DBGAPI_SETTINGS_UI_OWNED.
+ *
+ * @param p Parametr příkazu (IN module, element; OUT out_*).
+ * @return true = přečteno (out_result 0).
+ * @note Volá vlákno, které vyřizuje požadavek MCP (ne vlákno emulátoru
+ *       ani hlavní vlákno).
+ */
+static bool _settings_get_submit(st_DBGAPI_SETTINGS_PARAM *p) {
+    bool ok = _submit_dbgapi(DBGAPI_CMD_SETTINGS_GET, p, NULL);
+#ifndef MZ800EMU_MCP_TEST_BUILD
+    if (!ok && p->out_result == DBGAPI_SETTINGS_UI_OWNED && p->out_ui_elm) {
+        ok = cfgmain_ui_call(_settings_get_ui_job, p, MCP_DISPATCH_UI_CALL_TIMEOUT_MS)
+             && p->out_result == 0;
+    }
+#endif
+    return ok;
+}
+
+
 /**
  * @brief `settings_get` handler - přečte INI klíč.
  *
@@ -10722,6 +10775,8 @@ static const char *_settings_type_str(en_DBGAPI_SETTINGS_TYPE t) {
  * zapsaná přes settings_set; změny z menu se do ní promítnou až při
  * ukládání INI). `live` je hodnota proměnné, se kterou pracuje
  * zařízení; jen u prvků s přímou číselnou vazbou, jinak chybí.
+ * Prvek konfigurace UI (sekce oken) se čte na vlákně UI
+ * (_settings_get_submit()), odpověď má stejný tvar.
  *
  * Chyby:
  *   - Missing key, invalid format - INVALID_PARAMS
@@ -10773,7 +10828,7 @@ static en_MCP_DISPATCH_RESULT _handle_settings_get(const st_JSONL_MESSAGE *req,
         .out_type   = DBGAPI_SETTINGS_TYPE_UNKNOWN,
         .out_result = 0,
     };
-    bool ok = _submit_dbgapi(DBGAPI_CMD_SETTINGS_GET, &param, NULL);
+    bool ok = _settings_get_submit(&param);
     int rc = param.out_result;
     if (!ok) {
         const char *msg = (rc == -2) ? "Module not found"
@@ -16943,6 +16998,48 @@ static void _test_hook_maybe_arm_stall(const st_MCP_CMD_MAP_ENTRY *entry) {
     if (!g_atomic_int_compare_and_exchange(&s_used, 0, 1)) return;
     dbgapi_test_arm_dispatch_stall(entry->dbgapi_cmd, s_ms);
 }
+
+
+/**
+ * @brief Úloha pro vlákno UI: uložení INI za běhu jako tlačítko Save dialogu nastavení MCP.
+ * @param data bool * - výsledek dbgapi_ui_cfg_save_runtime().
+ * @note Vlákno UI (cfgmain_ui_call()).
+ */
+static void _test_hook_cfg_save_job(void *data) {
+    *(bool *)data = dbgapi_ui_cfg_save_runtime();
+}
+
+
+/**
+ * @brief Testovací háček: po vybraném příkazu uloží INI za běhu z vlákna UI.
+ *
+ * Proměnná prostředí MZ800EMU_TEST_CFG_SAVE_MCP_CMD (čte se jednou, při
+ * prvním požadavku) nese wire jméno příkazu (např. "ping"). Po každém
+ * vyřízení příkazu toho jména se na vlákně UI zavolá
+ * dbgapi_ui_cfg_save_runtime() - stejná funkce, kterou volá tlačítko Save
+ * dialogu nastavení MCP (okno v testu bez obrazovky není) - a počká se
+ * na ni. Výsledek jde na stderr ("[MCP] test cfg save: ..."). Slouží jen
+ * testu tests/mcp/test_cfg_thread_owner.py; v běžném provozu proměnná
+ * není nastavená a háček nic nedělá.
+ *
+ * @param entry Záznam dispatch tabulky právě vyřízeného příkazu.
+ * @note Vlákno, které vyřizuje požadavek MCP.
+ */
+static void _test_hook_maybe_cfg_save(const st_MCP_CMD_MAP_ENTRY *entry) {
+    static gsize s_init = 0;
+    static char *s_cmd = NULL;
+
+    if (g_once_init_enter(&s_init)) {
+        const char *c = g_getenv("MZ800EMU_TEST_CFG_SAVE_MCP_CMD");
+        if (c && c[0]) s_cmd = g_strdup(c);
+        g_once_init_leave(&s_init, 1);
+    }
+    if (!s_cmd || strcmp(entry->name, s_cmd) != 0) return;
+    bool saved = false;
+    bool ran = cfgmain_ui_call(_test_hook_cfg_save_job, &saved, MCP_DISPATCH_UI_CALL_TIMEOUT_MS);
+    fprintf(stderr, "[MCP] test cfg save: %s\n",
+            !ran ? "not run on the UI thread" : (saved ? "saved" : "not saved"));
+}
 #endif
 
 
@@ -17003,6 +17100,9 @@ en_MCP_DISPATCH_RESULT mcp_dispatch_request(const st_JSONL_MESSAGE *req,
                 s_submit_track.req_pending = true;
             }
             en_MCP_DISPATCH_RESULT rc = g_cmd_map[i].handler(req, out_response);
+#ifndef MZ800EMU_MCP_TEST_BUILD
+            _test_hook_maybe_cfg_save(&g_cmd_map[i]);
+#endif
             if (s_submit_track.rev_failed) {
                 /* Podmínka revize nesplněna: nic se neprovedlo; jednotná
                  * chyba místo chyby handleru. */

@@ -11,7 +11,7 @@
  *   - auto_start_tcp (Checkbox)
  *
  * Save tlačítko commituje hodnoty do g_mcp_config + zavolá
- * cfgroot_save(g_cfgmain) pro okamžitý INI persist; pokud TCP
+ * dbgapi_ui_cfg_save_runtime() pro okamžitý INI persist; pokud TCP
  * server běží, restartuje ho s novými hodnotami. Cancel zahazuje
  * dočasné změny.
  *

@@ -100,6 +100,7 @@ void imgui_replay_window_cfg_init(void)
 
     CFGMOD *cmod = cfgroot_register_new_module(g_cfgmain, (char *)"REPLAY_UI");
     if (!cmod) return; /* duplicitní modul - okno pojede bez persistence */
+    cfgmodule_set_registration_owner(cmod, CFGOWNER_UI); /* sekce UI: háčky volá jen vlákno UI */
 
     CFGELM *elm = cfgmodule_register_new_element(cmod, (char *)"window", CFGENTYPE_BOOL, 0);
     cfgelement_set_propagate_cb(elm, rp_cfg_propagate_window, NULL);

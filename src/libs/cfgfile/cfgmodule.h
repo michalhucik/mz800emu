@@ -72,6 +72,16 @@ extern "C" {
         st_CFGMODPROPCB propagate_cb;   /**< Callback volany po propagate celeho modulu */
         st_CFGMODSAVECB save_cb;        /**< Callback volany pred save celeho modulu */
 
+        /**
+         * Vlastník, kterého dostanou elementy a callbacky modulu registrované
+         * od této chvíle (cfgmodule_set_registration_owner()). Nový modul
+         * má CFGOWNER_CORE. Sekce se smíšenými klíči (jádro i UI) ho mezi
+         * registracemi mění; již registrované elementy si vlastníka nechávají.
+         */
+        en_CFGOWNER reg_owner;
+        en_CFGOWNER propagate_cb_owner; /**< Vlastník propagate_cb (reg_owner při cfgmodule_set_propagate_cb()) */
+        en_CFGOWNER save_cb_owner;      /**< Vlastník save_cb (reg_owner při cfgmodule_set_save_cb()) */
+
     } st_CFGMODULE;
 
     /** @brief Zkraceny typovy alias pro st_CFGMODULE */
@@ -226,16 +236,88 @@ extern "C" {
     extern char* cfgmodule_get_element_keyword_by_default_value_by_name ( st_CFGMODULE *m, char *element_name );
 
     /**
+     * @brief Nastaví vlastníka pro další registrace v modulu.
+     *
+     * Elementy registrované po volání (cfgmodule_register_new_element())
+     * a callbacky modulu nastavené po volání dostanou vlastníka @p owner.
+     * Dřív registrované elementy a callbacky se nemění.
+     *
+     * @param m Ukazatel na modul
+     * @param owner Nový vlastník registrací
+     * @return Předchozí vlastník registrací
+     * @pre Volá vlákno, které právě v modulu registruje (registrace není zamykaná).
+     */
+    extern en_CFGOWNER cfgmodule_set_registration_owner ( st_CFGMODULE *m, en_CFGOWNER owner );
+
+    /**
+     * @brief Přidělí celý modul jednomu vlastníkovi.
+     *
+     * Přeznačí všechny dosud registrované elementy a oba callbacky modulu
+     * a nastaví téhož vlastníka i pro další registrace. Pro modul, jehož
+     * registrační kód o vlastnících neví.
+     *
+     * @param m Ukazatel na modul
+     * @param owner Vlastník celého modulu
+     * @pre Jako registrace: nevolat souběžně s háčky ani s jinou registrací modulu.
+     */
+    extern void cfgmodule_assign_owner ( st_CFGMODULE *m, en_CFGOWNER owner );
+
+    /**
      * @brief Prenese hodnoty vsech elementu modulu do aplikace
+     *
+     * Totéž co cfgmodule_propagate_owner() s maskou CFGOWNER_ALL.
+     *
      * @param m Ukazatel na modul
      */
     extern void cfgmodule_propagate ( st_CFGMODULE *m );
 
     /**
-     * @brief Ulozi vsechny elementy modulu do INI souboru
+     * @brief Přenese do aplikace hodnoty elementů vybraných vlastníků.
+     *
+     * Volá háčky propagate jen elementů, jejichž vlastník je v masce,
+     * a callback modulu jen tehdy, je-li v masce jeho vlastník.
+     *
      * @param m Ukazatel na modul
+     * @param owners Maska vlastníků (en_CFGOWNER, CFGOWNER_ALL)
+     * @pre Volá vlákno, kterému vlastníci v masce patří.
+     */
+    extern void cfgmodule_propagate_owner ( st_CFGMODULE *m, unsigned owners );
+
+    /**
+     * @brief Ulozi vsechny elementy modulu do INI souboru
+     *
+     * Sběr všech vlastníků (cfgmodule_collect() s CFGOWNER_ALL) a zápis
+     * (cfgmodule_write()).
+     *
+     * @param m Ukazatel na modul
+     * @pre Kořen má otevřený soubor pro zápis (r->ini_fp != NULL).
      */
     extern void cfgmodule_save ( st_CFGMODULE *m );
+
+    /**
+     * @brief Sběr: načte z aplikace hodnoty elementů vybraných vlastníků.
+     *
+     * Zavolá callback save modulu (je-li jeho vlastník v masce) a pak
+     * cfgelement_collect() elementů, jejichž vlastník je v masce, v pořadí
+     * registrace. Do souboru nezapisuje.
+     *
+     * @param m Ukazatel na modul
+     * @param owners Maska vlastníků (en_CFGOWNER, CFGOWNER_ALL)
+     * @pre Volá vlákno, kterému vlastníci v masce patří.
+     */
+    extern void cfgmodule_collect ( st_CFGMODULE *m, unsigned owners );
+
+    /**
+     * @brief Zápis: vypíše sekci modulu z hodnot, které elementy drží.
+     *
+     * Žádný háček nevolá. Elementy vlastníka CFGOWNER_CORE vypíše před
+     * elementy CFGOWNER_UI (v každé skupině pořadí registrace), takže
+     * pořadí klíčů smíšené sekce nezávisí na tom, kdo ji založil.
+     *
+     * @param m Ukazatel na modul
+     * @pre Kořen má otevřený soubor pro zápis (r->ini_fp != NULL).
+     */
+    extern void cfgmodule_write ( st_CFGMODULE *m );
 
     /**
      * @brief Parsuje INI soubor a nastavi hodnoty elementu modulu
@@ -246,10 +328,27 @@ extern "C" {
      * ji ohlásí varováním (cfgmodule_set_warning_handler()). Čísla typu
      * UNSIGNED se čtou vždy šestnáctkově, i bez prefixu 0x.
      *
+     * Totéž co cfgmodule_parse_owner() s maskou CFGOWNER_ALL.
+     *
      * @param m Ukazatel na modul
      * @return EXIT_SUCCESS pri uspechu, EXIT_FAILURE pri chybe
      */
     extern int cfgmodule_parse ( st_CFGMODULE *m );
+
+    /**
+     * @brief Načte z INI souboru hodnoty elementů vybraných vlastníků.
+     *
+     * Jako cfgmodule_parse(), ale klíče, jejichž element patří vlastníkovi
+     * mimo masku, přeskočí (jejich hodnotu nemění ani nehlásí). Soubor
+     * čte přes vlastní popisovač, sdílený stav kořene nepoužívá.
+     *
+     * @param m Ukazatel na modul
+     * @param owners Maska vlastníků (en_CFGOWNER, CFGOWNER_ALL)
+     * @return EXIT_SUCCESS pri uspechu, EXIT_FAILURE pri chybe
+     * @pre Volá vlákno, kterému vlastníci v masce patří; registrace
+     *      elementů modulu při tom neběží na jiném vlákně.
+     */
+    extern int cfgmodule_parse_owner ( st_CFGMODULE *m, unsigned owners );
 
     /**
      * @brief Příjemce varování o hodnotě z INI souboru, kterou čtení odmítlo.

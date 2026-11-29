@@ -5510,6 +5510,7 @@ void imgui_cmt_window_cfg_init ( void )
     s_cw.cfg_registered = true;
     CFGMOD *cmod = cfgroot_register_new_module ( g_cfgmain, ( char * ) "VIRTUAL_CMT_UI" );
     if ( !cmod ) return; /* duplicitní modul: okno pojede bez persistence */
+    cfgmodule_set_registration_owner ( cmod, CFGOWNER_UI ); /* sekce UI: háčky volá jen vlákno UI */
     CFGELM *elm = cfgmodule_register_new_element ( cmod, ( char * ) "layout", CFGENTYPE_UNSIGNED, 0, 0, 1 );
     cfgelement_set_handlers ( elm, ( void * ) &s_cw.cfg_layout, ( void * ) &s_cw.cfg_layout );
     /* velikosti v logických px (od kroku 13c, V284) */

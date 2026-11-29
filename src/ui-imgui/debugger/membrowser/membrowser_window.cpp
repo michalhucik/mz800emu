@@ -2540,6 +2540,7 @@ extern "C" void membrowser_window_register_persistence_all ( void *cfgroot_void 
     CFGMOD *legacy_mod = cfgroot_register_new_module ( cfgroot,
                                                          ( char * ) "MEMBROWSER_WINDOW" );
     if ( legacy_mod ) {
+        cfgmodule_set_registration_owner ( legacy_mod, CFGOWNER_UI ); /* sekce UI: háčky volá jen vlákno UI */
         membrowser_state_register_persistence ( legacy_mod, MB_INSTANCE_COUNT );
         /* Note: MB_INSTANCE_COUNT = MB_INSTANCE_LEGACY uvnitř state.cpp. */
         cfgmodule_parse ( legacy_mod );
@@ -2552,6 +2553,7 @@ extern "C" void membrowser_window_register_persistence_all ( void *cfgroot_void 
         CFGMOD *mod = cfgroot_register_new_module ( cfgroot,
                                                      ( char * ) SLOT_CFG_SECTION[i] );
         if ( !mod ) continue;
+        cfgmodule_set_registration_owner ( mod, CFGOWNER_UI );
         membrowser_state_register_persistence ( mod, i );
         cfgmodule_parse ( mod );
         cfgmodule_propagate ( mod );
@@ -2583,6 +2585,7 @@ extern "C" void membrowser_window_register_persistence_all ( void *cfgroot_void 
     /* 4) Okno Memory Diff: sekce [MEMORY_DIFF_WINDOW] (přepínač Only changed rows). */
     CFGMOD *diff_mod = cfgroot_register_new_module ( cfgroot, ( char * ) "MEMORY_DIFF_WINDOW" );
     if ( diff_mod ) {
+        cfgmodule_set_registration_owner ( diff_mod, CFGOWNER_UI );
         membrowser_diff_window_register_persistence ( diff_mod );
         cfgmodule_parse ( diff_mod );
         cfgmodule_propagate ( diff_mod );

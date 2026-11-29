@@ -88,6 +88,38 @@ extern "C" {
     extern st_CFGMODULE* cfgroot_get_module_by_name ( st_CFGROOT *r, char *module_name );
 
     /**
+     * @brief Otevře modul pro registraci daného vlastníka (najde, nebo založí).
+     *
+     * Pro sekce se smíšenými klíči: první strana (UI nebo jádro) modul
+     * založí, druhá ho najde. V obou případech nastaví vlastníka dalších
+     * registrací na @p owner (cfgmodule_set_registration_owner()).
+     *
+     * @param r Ukazatel na root
+     * @param module_name Nazev modulu
+     * @param owner Vlastník elementů a callbacků, které volající zaregistruje
+     * @return Ukazatel na modul (nikdy NULL)
+     * @pre Volá jen jedno vlákno naráz (registrace není zamykaná); pořadí
+     *      stran zajišťuje volající (UI registruje před startem vlákna
+     *      emulátoru).
+     */
+    extern st_CFGMODULE* cfgroot_open_module ( st_CFGROOT *r, char *module_name, en_CFGOWNER owner );
+
+    /**
+     * @brief Přesune modul na konec pořadí zápisu (pořadí sekcí v INI).
+     *
+     * Sekce se zapisují v pořadí pole modulů, tedy v pořadí registrace.
+     * Funkce drží dřívější pořadí sekcí u modulů, které se nově registrují
+     * dřív (moduly UI před startem vlákna emulátoru): jádro je v místě
+     * původní registrace přesune za dosud registrované moduly.
+     *
+     * @param r Ukazatel na root
+     * @param m Modul kořene @p r, nebo NULL (pak funkce nic nedělá)
+     * @pre Jako registrace modulu: nevolat souběžně s jinou registrací
+     *      ani s ukládáním.
+     */
+    extern void cfgroot_move_module_to_end ( st_CFGROOT *r, st_CFGMODULE *m );
+
+    /**
      * @brief Prenese hodnoty vsech elementu do aplikace (pres handlery/pointery/callbacky)
      * @param r Ukazatel na root
      */
@@ -103,11 +135,74 @@ extern "C" {
      * který je symbolický odkaz), zapíše INI přímo do cíle jako dřív.
      * Podrobnosti v cfgroot.c.
      *
+     * Je to sběr všech vlastníků (cfgroot_collect() s CFGOWNER_ALL) a zápis
+     * (cfgroot_write()) na jednom vlákně: pro běh s jedním vláknem (testy)
+     * a pro uložení za běhu. Kde háčky patří různým vláknům, volají se
+     * obě fáze zvlášť, sběr na vlákně vlastníka.
+     *
      * @param r Ukazatel na root (r->filename v UTF-8)
      * @pre Volá jen jedno vlákno naráz.
      * @post r->ini_fp == NULL.
      */
     extern void cfgroot_save ( st_CFGROOT *r );
+
+    /**
+     * @brief Sběr: načte z aplikace hodnoty elementů vybraných vlastníků.
+     *
+     * První fáze uložení. Pro každý modul v pořadí registrace zavolá
+     * cfgmodule_collect(): háčky save jen vlastníků v masce. Soubor
+     * neotvírá a nic nezapisuje.
+     *
+     * @param r Ukazatel na root
+     * @param owners Maska vlastníků (en_CFGOWNER, CFGOWNER_ALL)
+     * @pre Volá vlákno, kterému vlastníci v masce patří; souběžně neběží
+     *      registrace modulů ani jiný sběr nebo zápis téhož kořene.
+     */
+    extern void cfgroot_collect ( st_CFGROOT *r, unsigned owners );
+
+    /**
+     * @brief Zápis: uloží do INI souboru hodnoty, které elementy drží.
+     *
+     * Druhá fáze uložení: stejný postup jako cfgroot_save() (dočasný
+     * soubor a přejmenování, náhradní přímý zápis, testovací háček), ale
+     * bez háčků save. Zapíše hodnoty zachycené posledním sběrem (změna
+     * hodnoty elementu po sběru se nezapíše), u elementů bez sběru jejich
+     * současnou hodnotu. Zachycené hodnoty potom zahodí.
+     *
+     * @param r Ukazatel na root (r->filename v UTF-8)
+     * @pre Volá jen jedno vlákno naráz; sběr ani registrace souběžně neběží.
+     * @post r->ini_fp == NULL.
+     */
+    extern void cfgroot_write ( st_CFGROOT *r );
+
+    /**
+     * @brief Pozorovatel háčků konfigurace (kontrola vláken v testech).
+     *
+     * Volá se těsně před každým háčkem (callback nebo vazba na proměnnou
+     * při propagate a při sběru), na vlákně, které háček volá.
+     *
+     * @param kind Druh háčku.
+     * @param owner Vlastník háčku.
+     * @param module_name Jméno sekce; platí jen po dobu volání.
+     * @param element_name Jméno klíče, u háčku modulu NULL; platí jen po dobu volání.
+     * @param data Data z cfgroot_set_hook_observer().
+     */
+    typedef void ( *cfgroot_hook_observer_t ) ( en_CFGHOOK kind, en_CFGOWNER owner, const char *module_name,
+                                                const char *element_name, void *data );
+
+    /**
+     * @brief Nastaví nebo zruší pozorovatele háčků (testy a kontrolní běh).
+     *
+     * Pozorovatel je jeden pro celou knihovnu (všechny rooty); běžný
+     * program ho nenastavuje (výchozí NULL, pak se nic nevolá).
+     *
+     * @param observer Pozorovatel, nebo NULL (zrušit).
+     * @param data Data předaná pozorovateli; knihovna je nečte ani neuvolňuje.
+     * @pre Nastavit před startem vláken, která konfiguraci používají, a
+     *      za jejich běhu neměnit (ukazatel se čte bez zámku). Pozorovatel
+     *      se volá z více vláken, synchronizaci si řeší sám.
+     */
+    extern void cfgroot_set_hook_observer ( cfgroot_hook_observer_t observer, void *data );
 
     /**
      * @brief Testovací háček cfgroot_save(), volaný po zápisu každého modulu.

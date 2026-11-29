@@ -507,9 +507,11 @@ void devbus_start(void);
  * @brief Ukončí devbus: odpojí a zničí zařízení, vyprázdní registr.
  * @post devbus_is_initialized() == false; g_devbus_ports a g_devbus_hooks
  *       jsou prázdné. Sekce INI zůstávají v g_cfgmain, ale jejich elementy
- *       ukazují na vynulované úložiště: INI je nutné uložit před
- *       devbus_exit() (emulátor ukládá v cfgmain_exit(), které běží před
- *       mzarch_platform_fn_exit()). Bez inicializace nic nedělá.
+ *       ukazují na vynulované úložiště: hodnoty pro INI je nutné sebrat
+ *       před devbus_exit() (emulátor je sbírá v cfgmain_exit_core(), které
+ *       běží před mzarch_platform_fn_exit(); soubor zapíše až hlavní vlákno
+ *       v cfgmain_exit_finish() z textů zachycených sběrem, pozdější
+ *       vynulování úložiště je nezmění). Bez inicializace nic nedělá.
  * @note Volá mzarch_platform_fn_exit() a testy (opakovaná inicializace).
  */
 void devbus_exit(void);

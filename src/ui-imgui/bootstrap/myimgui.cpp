@@ -693,13 +693,14 @@ void myimgui_destroy_cb(SdlAppWindow *win, gpointer user_data)
 
     if (gui == g_gui)
     {
-        /* Hlavní okno: g_gui čte a zapisuje i vlákno emulátoru (háčky
-         * propagate a save konfigurace UI, inicializace) až do svého konce,
-         * na který hlavní vlákno čeká teprve po sdlapp_run(). Uvolnění tady
-         * nechávalo g_gui ukazovat do uvolněné paměti: zavření okna během
-         * inicializace emulátoru poškozovalo haldu (pád, prázdné INI)
-         * a uložení INI četlo z uvolněné paměti viditelnost oken. Strukturu
-         * jen odpojíme, uvolní ji sdlapp_myimgui_video_exit(). */
+        /* Hlavní okno: příznaky oken v g_gui čte i vlákno emulátoru až do
+         * svého konce, na který hlavní vlákno čeká teprve po sdlapp_run(),
+         * a po něm je čtou háčky save konfigurace UI na hlavním vlákně
+         * (cfgmain_exit_finish()). Uvolnění tady nechávalo g_gui ukazovat do
+         * uvolněné paměti: zavření okna během inicializace emulátoru
+         * poškozovalo haldu (pád, prázdné INI) a uložení INI četlo
+         * z uvolněné paměti viditelnost oken. Strukturu jen odpojíme,
+         * uvolní ji sdlapp_myimgui_video_exit() (po uložení INI). */
         gui->win = NULL;
         gui->ctxptr = NULL;
         gui->event_cb = NULL;

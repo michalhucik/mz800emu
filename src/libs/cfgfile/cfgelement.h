@@ -66,6 +66,33 @@ extern "C" {
     } en_CFGELEMENTTYPE;
 
 
+    /**
+     * @brief Vlastník háčků konfigurace: které vlákno je smí volat.
+     *
+     * Vlastníka má každý element (vazby na proměnné a callbacky propagate
+     * a save) a zvlášť callbacky modulu. Hodnoty jsou bity, aby šly spojit
+     * do masky (CFGOWNER_ALL) pro cfgmodule_parse_owner(),
+     * cfgmodule_propagate_owner(), cfgmodule_collect() a cfgroot_collect().
+     * Knihovna sama vlákna nehlídá; vlastník říká, kterou část stromu smí
+     * volající obsloužit (a pozorovateli háčků, komu háček patří).
+     */
+    typedef enum en_CFGOWNER {
+        CFGOWNER_CORE = 1,      /**< Jádro emulátoru (výchozí): háčky čtou a zapisují stav jádra */
+        CFGOWNER_UI = 2         /**< Uživatelské rozhraní: háčky čtou a zapisují stav UI, smí je volat jen vlákno UI */
+    } en_CFGOWNER;
+
+    /** @brief Maska všech vlastníků (parametr owners funkcí *_owner() a *_collect()). */
+#define CFGOWNER_ALL ( (unsigned) CFGOWNER_CORE | (unsigned) CFGOWNER_UI )
+
+    /** @brief Druh háčku konfigurace hlášený pozorovateli (cfgroot_set_hook_observer()). */
+    typedef enum en_CFGHOOK {
+        CFGHOOK_ELEMENT_PROPAGATE = 0,  /**< Přenos hodnoty elementu do aplikace (callback nebo vazba na proměnnou) */
+        CFGHOOK_ELEMENT_SAVE,           /**< Sběr hodnoty elementu z aplikace (callback nebo vazba na proměnnou) */
+        CFGHOOK_MODULE_PROPAGATE,       /**< Callback modulu po přenosu jeho elementů */
+        CFGHOOK_MODULE_SAVE             /**< Callback modulu před sběrem jeho elementů */
+    } en_CFGHOOK;
+
+
     /** @brief Unie pro ulozeni hodnoty elementu (typ zavisi na en_CFGELEMENTTYPE) */
     typedef union un_CFGELVALUE {
         int int_val;            /**< Hodnota pro KEYWORD, BOOL */
@@ -117,7 +144,23 @@ extern "C" {
 
         struct st_CFGMODULE *parent;    /**< Ukazatel na nadrazeny modul */
 
-        void *default_value;            /**< Vychozi hodnota (malloc'd, typ zavisi na type) */
+        /**
+         * Vlastník vazeb a callbacků elementu. Nastaví se při registraci
+         * podle modulu (cfgmodule_set_registration_owner()); později ho
+         * mění jen cfgmodule_assign_owner().
+         */
+        en_CFGOWNER owner;
+
+        /**
+         * Text hodnoty zachycený posledním sběrem (cfgelement_collect()),
+         * vlastní ho element (malloc); NULL = žádný sběr od posledního
+         * zápisu. cfgelement_write() zapíše tento text, takže změna hodnoty
+         * elementu mezi sběrem a zápisem (úklid jádra při ukončení) se do
+         * souboru nedostane. Uvolňuje cfgelement_discard_collected().
+         */
+        char *collected_text;
+
+        void *default_value;          /**< Vychozi hodnota (malloc'd, typ zavisi na type) */
         void *value;                    /**< Aktualni hodnota (malloc'd, typ zavisi na type) */
 
         /* Vlastnosti specificke pro dany typ elementu */
@@ -480,9 +523,51 @@ extern "C" {
 
     /**
      * @brief Nacte hodnotu z aplikace a zapise element do INI souboru
+     *
+     * Totéž co cfgelement_collect() a hned potom cfgelement_write().
+     *
      * @param e Ukazatel na element
+     * @pre Kořen má otevřený soubor pro zápis (cfgroot_save(), nebo test
+     *      nastavil r->ini_fp); volá vlákno vlastníka elementu.
      */
     extern void cfgelement_save ( st_CFGELEMENT *e );
+
+    /**
+     * @brief Sběr: načte hodnotu z aplikace do elementu, do souboru nezapisuje.
+     *
+     * Zavolá callback save elementu a přečte navázanou proměnnou (včetně
+     * pravidla připnuté hodnoty, cfgelement_pin_save_value()). Po návratu
+     * drží element hodnotu, kterou cfgelement_write() zapíše.
+     *
+     * Text hodnoty si element zapamatuje (collected_text); pozdější změna
+     * hodnoty elementu ho nemění, nahradí ho až další sběr.
+     *
+     * @param e Ukazatel na element
+     * @pre Volá vlákno vlastníka elementu (e->owner): háčky čtou jeho stav.
+     * @post e->collected_text != NULL; navázanou proměnnou ani callbacky
+     *       už cfgelement_write() nečte.
+     */
+    extern void cfgelement_collect ( st_CFGELEMENT *e );
+
+    /**
+     * @brief Zápis: vypíše řádek "klíč = hodnota".
+     *
+     * Zapíše text zachycený sběrem (collected_text); bez sběru text
+     * současné hodnoty elementu. Žádný háček nevolá a navázanou proměnnou
+     * nečte; smí ho proto volat libovolné vlákno, které má kořen výhradně
+     * pro sebe.
+     *
+     * @param e Ukazatel na element
+     * @pre Kořen má otevřený soubor pro zápis (r->ini_fp != NULL).
+     */
+    extern void cfgelement_write ( st_CFGELEMENT *e );
+
+    /**
+     * @brief Zahodí text zachycený sběrem (po zápisu souboru).
+     * @param e Ukazatel na element
+     * @post e->collected_text == NULL.
+     */
+    extern void cfgelement_discard_collected ( st_CFGELEMENT *e );
 
 
 #ifdef __cplusplus

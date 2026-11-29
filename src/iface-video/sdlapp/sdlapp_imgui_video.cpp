@@ -29,6 +29,7 @@
 #include "ui-imgui/mz700/devices/kp80/kp80_window.h"
 #endif
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+#include "ui-imgui/debugger/debugger_cfg.h"
 #include "ui-imgui/debugger/eventview/event_viewer_window.h"
 #include "ui-imgui/debugger/profiler/profiler_window.h"
 #include "ui-imgui/debugger/membrowser/membrowser_window.h"
@@ -311,6 +312,13 @@ static gboolean sdlapp_myimgui_video_init(void)
             return false;
         };
 
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+        /* Konfigurace oken debuggeru (vlastník UI): i bez okna, aby uložení
+         * INI jejich sekce a klíče nepřepsalo výchozími hodnotami. Hodnoty
+         * viditelnosti oken zůstanou ve stub g_gui a uloží se zpět. */
+        ui_debugger_cfg_init();
+#endif
+
         sdlapp_myimgui_video_set_colormap(g_display_predef_colors);
 
         /* @ref sdlapp_myimgui_video_reset_fps_timer čte @c g_display.custom_fps,
@@ -363,10 +371,15 @@ static gboolean sdlapp_myimgui_video_init(void)
     myimgui_set_event_cb(gui, iface_sdl3_events_cb);
     myimgui_set_render_cb(gui, video_sdlapp_imgui_render_cb);
 
-    /* Aplikuj persistované UI flagy z cfg sekcí, které vyžadují
-     * existující g_gui (= byly zaregistrované v debugger_init() PŘED
-     * vznikem g_gui, jejich hodnoty čekají v file-static cache). */
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    /* Konfigurace oken debuggeru (vlastník UI): registrace, čtení INI
+     * a přenos do stavu oken na hlavním vlákně, před startem vlákna
+     * emulátoru (dřív v debugger_init() na vlákně emulátoru). Potřebuje
+     * existující g_gui. */
+    ui_debugger_cfg_init();
+    /* Viditelnost oken Events a CPU Profiler z právě načtených hodnot (jen
+     * otevírá). Okna debuggeru se kreslí až po debugger_is_initialized();
+     * první kreslení uplatní hodnotu znovu (jednorázově, beze změny). */
     event_viewer_window_apply_persisted();
     profiler_window_apply_persisted();
     /* V0-leftovers F4: propagate CLI flag --memory-browser do

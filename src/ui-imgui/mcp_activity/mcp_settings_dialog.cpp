@@ -9,8 +9,10 @@
  *
  * Pravidla z INSTRUKCE V0.B.4:
  *  - Při otevření se z g_mcp_config nakopíruje lokální editační kopie.
- *  - Save (i Enter): zapíše s_local zpět do g_mcp_config, zavolá cfgroot_save,
- *    pokud TCP server běží, restartuje ho s novými hodnotami.
+ *  - Save (i Enter): zapíše s_local zpět do g_mcp_config, uloží INI
+ *    (dbgapi_ui_cfg_save_runtime(): moduly jádra sebere vlákno emulátoru,
+ *    moduly UI a zápis toto vlákno); pokud TCP server běží, restartuje ho
+ *    s novými hodnotami.
  *  - Cancel, Esc a zavření křížkem: zahodí dočasný stav.
  *  - Bind != LOCALHOST a Profile != WILD ukazují varování.
  *
@@ -56,7 +58,7 @@ extern "C" {
 #include "emulator/mcp/mcp_config.h"
 #include "emulator/mcp/tcp_server.h"
 #include "emulator/cfgmain.h"
-#include "libs/cfgfile/cfgroot.h"
+#include "emulator/debugger/dbgapi_ui.h"
 }
 #endif
 
@@ -143,6 +145,10 @@ static char s_wrapper_log_when_buf[64];
  *
  * Volá se z Save tlačítka. Pokud TCP server právě běží, restartuje
  * ho s novými hodnotami (= uživatel okamžitě uvidí změnu v Tools menu).
+ *
+ * @pre Vlákno UI. Čeká na vlákno emulátoru (sběr konfigurace jádra,
+ *      dbgapi_ui_cfg_save_runtime()), nejdéle DBGAPI_UI_CFG_SAVE_TIMEOUT_MS
+ *      na vyzvednutí příkazu.
  */
 static void apply_and_save(void)
 {
@@ -161,10 +167,12 @@ static void apply_and_save(void)
     s_local.wrapper_log_path = NULL;
     s_local.wrapper_log_rotate_when = NULL;
 
-    /* Persist do INI souboru. cfgroot_save iteruje moduly a volá
-     * cfgmodule_save -> per-element save_cb -> cfgelement_set_*_value
-     * z aktuální g_mcp_config -> zápis na disk. */
-    cfgroot_save(g_cfgmain);
+    /* Uložení do INI ve dvou fázích (dbgapi_ui_cfg_save_runtime()): háčky
+     * save modulů jádra (i sekce [MCP], čte g_mcp_config) zavolá vlákno
+     * emulátoru na požádání, toto vlákno zatím čeká; pak zde proběhnou
+     * háčky modulů UI a zápis na disk. Když sběr nejde (emulátor se
+     * ukončuje), hodnoty z g_mcp_config uloží ukončení. */
+    (void) dbgapi_ui_cfg_save_runtime();
 
     /* Pokud TCP server běží, graceful restart s novými hodnotami.
      * Pokud server neběží, nic - příští Start už vezme novou config. */

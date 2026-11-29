@@ -47,14 +47,18 @@ jmp_buf jumpBuffer;
 int g_emulator_exit_value = 0;
 
 /**
- * @brief Úklid běžného konce: dopsání artefaktů a uložení konfigurace.
+ * @brief Úklid běžného konce: dopsání artefaktů a sběr konfigurace jádra.
  *
  * Společný pro emulator_quit(0) i emulator_quit_with_code(). Pořadí je
- * pevné (viz komentáře), volá se jednou za život procesu.
+ * pevné (viz komentáře), volá se jednou za život procesu. INI zde nevzniká:
+ * cfgmain_exit_core() jen zachytí hodnoty modulů jádra, soubor zapíše
+ * hlavní vlákno po skončení vlákna emulátoru (cfgmain_exit_finish()).
+ *
+ * @pre Vlákno emulátoru.
  */
 static void emulator_exit_cleanup(void)
 {
-    /* cfgmain musi byt prvni exit funkce !!! */
+    /* cfgmain_exit_core() musí být první exit funkce modulů s konfigurací !!! */
     fprintf(stderr, "Application is normaly exiting...\n");
 
     version_check_exit();
@@ -68,7 +72,10 @@ static void emulator_exit_cleanup(void)
     /* Zachycení zvuku: dopsání souborů a capture.json. */
     audio_capture_exit();
     snapshot_exit();
-    cfgmain_exit();
+    /* Sběr konfigurace jádra (háčky save modulů jádra) dřív, než další
+     * úklid zruší stav zařízení. Háčky modulů UI zavolá a INI zapíše hlavní
+     * vlákno po skončení tohoto vlákna (cfgmain_exit_finish()). */
+    cfgmain_exit_core();
 
     emulator_measuring_exit();
     mzarch_platform_fn_exit();
@@ -234,7 +241,8 @@ static void emulator_init(void)
  *    ukončení vyžádáno už v kroku 1.
  * 3. Bylo-li ukončení vyžádáno (quit_requested nebo hlavní smyčka
  *    neběží), skončí přes emulator_quit(EXIT_SUCCESS): běžný úklid
- *    a uložení INI celého (cfgmain_exit()). Jinak mzarch_main().
+ *    a sběr konfigurace jádra (cfgmain_exit_core()); INI pak celé zapíše
+ *    hlavní vlákno (cfgmain_exit_finish()). Jinak mzarch_main().
  *
  * Konec emulace (emulator_quit(), emulator_quit_with_code()) se vrací
  * longjmp() do setjmp() na začátku této funkce.
@@ -282,7 +290,8 @@ gpointer emulator_thread(gpointer ptr)
                  * se přesto dokončí a vlákno skončí normálně přes
                  * emulator_quit() (viz konec inicializace): jen tak se
                  * zaregistrují všechny moduly konfigurace a INI se uloží
-                 * celé (cfgmain_exit()), stejně jako při ukončení po
+                 * celé (cfgmain_exit_core() zde, zápis cfgmain_exit_finish()
+                 * na hlavním vlákně), stejně jako při ukončení po
                  * startu. Dřív vlákno skončilo bez inicializace a INI
                  * se neuložilo. */
                 g_print("%s() - Exit request detected before init, finishing init first\n", __func__);            }

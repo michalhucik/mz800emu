@@ -1933,6 +1933,7 @@ extern "C" void dbg_stack_panel_cfg_init(void)
 
     CFGMOD *cmod = cfgroot_register_new_module(g_cfgmain, (char *)"STACK_PANEL");
     if (!cmod) return; /* sekce už existuje: panel pojede bez ukládání */
+    cfgmodule_set_registration_owner(cmod, CFGOWNER_UI); /* sekce UI: háčky volá jen vlákno UI */
 
     CFGELM *elm;
     elm = cfgmodule_register_new_element(cmod, (char *)"lock_sp_center", CFGENTYPE_BOOL, 0);

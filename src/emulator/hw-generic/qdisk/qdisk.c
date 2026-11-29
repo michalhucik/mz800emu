@@ -972,7 +972,8 @@ void qdisk_set_write_protected ( int value ) {
     int new_user_ro = value ? 1 : 0;
 
     /* Persist user pref do CFGELM - jinak by se po restartu emu ztratila
-     * (cfgroot_save() v cfgmain_exit() uklada jen CFGELM hodnoty, ne pole
+     * (uložení INI při ukončení - sběr cfgmain_exit_core(), zápis
+     * cfgmain_exit_finish() - ukládá jen CFGELM hodnoty, ne pole
      * g_qdisk). */
     cfgelement_set_bool_value ( g_elm_wrprt, new_user_ro );
 

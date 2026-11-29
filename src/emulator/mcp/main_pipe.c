@@ -765,6 +765,11 @@ int mcp_pipe_main(int argc, char *argv[])
     trap_manager_shutdown();
     event_bus_shutdown();
 
+    /* Druhá fáze uložení konfigurace (první je cfgmain_exit_core() na vlákně
+     * emulátoru): hlavní vlákno sebere hodnoty modulů UI, zapíše INI a zruší
+     * kořen. Po g_thread_join() a před iface_exit() (háčky UI čtou g_gui). */
+    cfgmain_exit_finish();
+
     iface_exit();
     sdlapp_destroy(g_sdlapp);
     SDL_Quit();

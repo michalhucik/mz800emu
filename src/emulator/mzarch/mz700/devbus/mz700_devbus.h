@@ -147,7 +147,9 @@ void mz700_devbus_start(void);
  * Odpojení zařízení s video háčkem by v pauze překreslilo plátno; při
  * ukončení emulátoru už video rozhraní nemusí existovat.
  *
- * @pre Emu vlákno v mzarch_platform_fn_exit() (po cfgmain_exit(), INI je uložené).
+ * @pre Emu vlákno v mzarch_platform_fn_exit() (po cfgmain_exit_core():
+ *      hodnoty jádra pro INI jsou sebrané, soubor zapíše až hlavní vlákno
+ *      v cfgmain_exit_finish()).
  * @post Kreslení řádku je výchozí, registr devbus prázdný.
  */
 void mz700_devbus_exit(void);

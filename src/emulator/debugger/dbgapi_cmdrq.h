@@ -842,6 +842,11 @@ typedef enum en_DBGAPI_CMD
     DBGAPI_CMD_CMT_LOAD_DIRECTLY,      /* Výběr bloku a režim Direct najednou (cmt_load_directly_apply) - data_ptr: st_DBGAPI_CMT_LOAD_DIRECTLY_PARAM* */
     DBGAPI_CMD_CMT_TAPE_STEP,          /* Krok na další / předchozí / první přehratelný blok (cmt_tape_step_block, cmt_tape_seek_block) - data_ptr: st_DBGAPI_CMT_TAPE_STEP_PARAM* */
 
+    /* Uložení INI za běhu, první fáze (dbgapi_ui_cfg_save_runtime()): sběr
+     * hodnot modulů konfigurace jádra na vlákně emulátoru
+     * (cfgmain_runtime_collect_core()). Stav stroje nemění. Bez dat. */
+    DBGAPI_CMD_CFG_COLLECT_CORE,       /* Sběr konfigurace jádra pro uložení INI za běhu - data_ptr: NULL */
+
     /* Zarážka: počet příkazů, sama není příkaz. Nové příkazy patří PŘED
      * ni. Každý příkaz musí mít řádek v tabulce vlastností
      * (dbgapi_cmd_props.c: druh pro revizi stavu, třída záznamu vstupů);
@@ -3745,6 +3750,13 @@ typedef enum en_DBGAPI_SETTINGS_TYPE
 #define DBGAPI_SETTINGS_ERR_REPLAY (-6)
 /** @brief out_result SETTINGS_SET: `CMTHACK/direct_save` s deckem kazety mimo STOP. */
 #define DBGAPI_SETTINGS_ERR_NOT_STOPPED (-7)
+/**
+ * @brief out_result SETTINGS_GET: prvek patří UI (CFGOWNER_UI), vlákno emulátoru ho nečte.
+ *
+ * Handler vyplní out_ui_elm; hodnotu přečte volající na vlákně UI funkcí
+ * dbgapi_settings_get_ui_owned() (MCP dispatch přes cfgmain_ui_call()).
+ */
+#define DBGAPI_SETTINGS_UI_OWNED (-8)
 
 /**
  * @brief Společný parametr pro DBGAPI_CMD_SETTINGS_GET / SETTINGS_SET.
@@ -3769,8 +3781,13 @@ typedef enum en_DBGAPI_SETTINGS_TYPE
  *   -2  = modul neexistuje
  *   -3  = element neexistuje v modulu
  *   -4  = type-coerce hodnoty selhal (= např. "abc" do UNSIGNED)
- *   -5  = klíč není live-settable (vyhrazeno; whitelist hlídá MCP vrstva,
- *         handler tento kód dnes nevrací)
+ *   -5  = klíč není live-settable: SETTINGS_SET prvku vlastníka UI
+ *         (CFGOWNER_UI; jeho hodnotu a navázanou proměnnou smí měnit jen
+ *         vlákno UI). Ostatní klíče hlídá whitelist MCP vrstvy, který
+ *         žádný prvek UI neobsahuje.
+ *   -8  = DBGAPI_SETTINGS_UI_OWNED: jen SETTINGS_GET, prvek vlastníka UI;
+ *         out_ui_elm je vyplněný, out_value a out_live ne (čte se na
+ *         vlákně UI, dbgapi_settings_get_ui_owned())
  *   -6  = DBGAPI_SETTINGS_ERR_REPLAY: jen `CMTHACK/direct_save`, běží
  *         záznam nebo přehrávání vstupů (pravidlo zásahu menu)
  *   -7  = DBGAPI_SETTINGS_ERR_NOT_STOPPED: jen `CMTHACK/direct_save`,
@@ -3796,7 +3813,25 @@ typedef struct st_DBGAPI_SETTINGS_PARAM
     en_DBGAPI_SETTINGS_TYPE  out_type;     /**< OUT: typový kód elementu. */
     int                      out_result;   /**< OUT: 0 = OK, jinak chybový kód (viz výše). */
     const char              *out_applies;  /**< OUT (jen SET volby zařízení devbus): "now" (DEVBUS_APPLY_LIVE) / "on_connect" (DEVBUS_APPLY_CONNECT), jinak NULL; statický řetězec. */
+    void                    *out_ui_elm;   /**< OUT (jen GET s out_result DBGAPI_SETTINGS_UI_OWNED): nalezený prvek (st_CFGELEMENT *) pro dbgapi_settings_get_ui_owned(); platí do zrušení konfigurace. */
 } st_DBGAPI_SETTINGS_PARAM;
+
+/**
+ * @brief Dokončí SETTINGS_GET prvku vlastníka UI na vlákně UI.
+ *
+ * Přečte hodnotu prvku p->out_ui_elm a navázanou číselnou proměnnou
+ * stejně jako handler SETTINGS_GET u prvku jádra: vyplní out_value,
+ * out_live, out_type a out_result (0, nebo -3 u nepodporovaného typu).
+ *
+ * @param p Parametr, který handler SETTINGS_GET vrátil s out_result
+ *          DBGAPI_SETTINGS_UI_OWNED (module, element a out_ui_elm platné).
+ * @return true = přečteno (out_result 0).
+ * @pre Vlákno UI (hlavní vlákno): hodnoty prvků UI a jejich proměnné mění
+ *      jen ono. Konfigurace existuje (před cfgmain_exit_finish();
+ *      cfgmain_ui_call() to zaručuje).
+ * @post out_value a out_live alokované přes g_strdup, uvolňuje volající.
+ */
+bool dbgapi_settings_get_ui_owned ( st_DBGAPI_SETTINGS_PARAM *p );
 
 
 /**

@@ -4,7 +4,8 @@
  *
  * Vzor ide8_init(): modul v g_cfgmain, elementy navázané na úložiště
  * devbus, cfgmodule_parse() + cfgmodule_propagate(). Uloží se standardně
- * přes cfgroot_save() při ukončení. Sekce zakládá jen devbus_register(),
+ * při ukončení (sběr hodnot cfgmain_exit_core() na vlákně emulátoru, zápis
+ * souboru cfgmain_exit_finish() na hlavním vlákně). Sekce zakládá jen devbus_register(),
  * tedy jen inicializovaný devbus (v D1 jen MZ-700).
  *
  * Opakovaná registrace téhož zařízení (testy po devbus_exit()) sekci znovu

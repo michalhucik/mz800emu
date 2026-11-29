@@ -52,18 +52,6 @@
 #include "emulator/debugger/callstack.h"
 
 
-/**
- * @brief Forward extern do UI vrstvy (profiler_window.cpp).
- *
- * Registruje klíč `show_window` v cfgmodule sekce [PROFILER] nad statickou
- * cache UI vrstvy. Volá se z profiler_init() po vytvoření cmodu. C jádro
- * vlastní cmod handle, UI vlastní cache - žádná závislost na g_gui v C.
- *
- * Definice: src/ui-imgui/debugger/profiler/profiler_window.cpp.
- */
-extern void profiler_window_register_cfg ( void *cmod_void );
-
-
 /* ============================================================================
  * Globální stav (private)
  * ============================================================================ */
@@ -744,29 +732,24 @@ void profiler_init ( void )
     /* cfgmain [PROFILER] sekce - klíče:
      *   - active      (bool, default 0) profiler subsystem ON/OFF při startu
      *   - show_window (bool, default 0) viditelnost CPU Profiler okna při startu
-     * Registrace show_window je delegovaná do UI vrstvy (profiler_window.cpp)
-     * přes profiler_window_register_cfg(), aby C jádro nemělo závislost na
-     * g_gui. Identický pattern jako event_viewer_window_register_persistence. */
-    CFGMOD *cmod = cfgroot_register_new_module ( g_cfgmain, "PROFILER" );
-    if ( cmod ) {
-        CFGELM *elm = cfgmodule_register_new_element ( cmod, "active",
-                                                       CFGENTYPE_BOOL, 0 );
+     *
+     * Sekce je smíšená: klíč show_window do ní před startem vlákna emulátoru
+     * zaregistrovalo UI (ui_debugger_cfg_init() -> profiler_window_register_cfg()),
+     * které ho také čte a přenáší. Jádro sekci otevře pro svůj klíč, čte
+     * a přenáší jen ten (CFGOWNER_CORE) a vrátí sekci na původní místo
+     * v pořadí sekcí INI. V sestavení bez UI (testy) sekci založí. */
+    CFGMOD *cmod = cfgroot_open_module ( g_cfgmain, "PROFILER", CFGOWNER_CORE );
+    cfgroot_move_module_to_end ( g_cfgmain, cmod );
+
+    CFGELM *elm = cfgmodule_register_new_element ( cmod, "active",
+                                                   CFGENTYPE_BOOL, 0 );
+    if ( elm ) {
         cfgelement_set_propagate_cb ( elm, cfg_propagate_active, NULL );
         cfgelement_set_save_cb      ( elm, cfg_save_active,      NULL );
+    };
 
-#ifndef MZTEST_HEADLESS
-        /* Registrace UI-vlastněného klíče show_window. Volá se před parse,
-         * aby propagate aplikoval hodnotu z INI do statické cache UI vrstvy.
-         * Headless test build nelinkuje UI vrstvu, klíč se neregistruje
-         * (= INI hodnota ignorovaná, žádný save). */
-        profiler_window_register_cfg ( cmod );
-#endif
-
-        cfgmodule_parse ( cmod );
-        cfgmodule_propagate ( cmod );
-    }
-    /* Pokud cmod == NULL (= duplicate registrace), běžíme bez persistence -
-     * profiler zůstává OFF dokud někdo nezavolá profiler_set_active(true). */
+    cfgmodule_parse_owner ( cmod, CFGOWNER_CORE );
+    cfgmodule_propagate_owner ( cmod, CFGOWNER_CORE );
 }
 
 

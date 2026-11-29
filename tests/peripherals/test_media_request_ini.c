@@ -6,8 +6,9 @@
  * vkládá média jen přes zásahy fdc_request_mount(), qdisk_request_mount(),
  * ide8_request_set_image() a cmt_request_open(); provede je emu vlákno
  * v device_request_poll(). Test po každém zásahu uloží konfiguraci
- * (cfgroot_save() do dočasného souboru, tedy totéž, co cfgmain_exit() při
- * ukončení) a ověří řádky INI:
+ * (cfgroot_save() do dočasného souboru: stejné háčky save a stejný zápis
+ * jako při ukončení, kde je emulátor dělí na cfgmain_exit_core() na vlákně
+ * emulátoru a cfgmain_exit_finish() na hlavním vlákně) a ověří řádky INI:
  *  - disketa: `[FDC] wd279x_fdd0_dskpath` = vložený obraz, `[RECENT_MEDIA] dsk_1`,
  *  - Quick Disk (MZ-1F11, typ STANDARD): `[QDISK] mz1f11_std_filepath`, `qd_1`,
  *  - IDE8: `[IDE8] hdd0_filepath` = vložený obraz, `hdd0_connected = 1`,
@@ -85,7 +86,8 @@ static void write_test_mzf(const char *path)
  * @brief Uloží konfiguraci do s_ini a vrátí řádek `klíč = hodnota` sekce.
  *
  * Dočasně přesměruje g_cfgmain->filename na s_ini, zavolá cfgroot_save()
- * (stejné uložení jako cfgmain_exit() bez `--no-save-ini`) a cestu vrátí.
+ * (stejné hodnoty jako uložení při ukončení bez `--no-save-ini`:
+ * cfgmain_exit_core() + cfgmain_exit_finish()) a cestu vrátí.
  *
  * @param section Jméno sekce bez závorek. @param key Jméno klíče.
  * @return Nový řetězec s řádkem bez okrajových mezer (g_free()), nebo

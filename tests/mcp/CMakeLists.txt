@@ -695,6 +695,25 @@ if(Python3_FOUND)
         SKIP_RETURN_CODE 77
     )
 
+    # Vlákna háčků konfigurace (S47): s MZ800EMU_CFG_THREAD_AUDIT emulátor
+    # zapíše vlákno a vlastníka každého háčku; háčky modulů UI smí volat jen
+    # hlavní vlákno, háčky jádra po startu vlákna emulátoru jen to. MCP pipe
+    # a --headless --exit-after-frames 1, mz800emu. S48: settings_get klíčů
+    # UI (čte hlavní vlákno) i jádra, settings_set, uložení INI za běhu
+    # (testovací hák MZ800EMU_TEST_CFG_SAVE_MCP_CMD), MCP pipe a headless
+    # s MCP TCP. Bez binárky 77.
+    add_test(
+        NAME    mcp_cfg_thread_owner
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_cfg_thread_owner.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_cfg_thread_owner PROPERTIES
+        LABELS  "e2e;mcp;pipe;cfg"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+
     # Quick Disk po přepnutí ze zavaděče Unicard na MZ-1F11 (periph_attach
     # jako volba v menu, S36): vloží obraz z INI a cestu nechá (dřív prázdná
     # mechanika a smazaná cesta), zpět na zavaděč cestu nemění, bez cesty

@@ -829,6 +829,13 @@ int main(int argc, char *argv[])
         dbgapi_destroy(&g_dbgapi_cmdrq_queue);
 #endif
 
+    /* Druhá fáze uložení konfigurace: vlákno emulátoru při úklidu sebralo
+     * hodnoty modulů jádra (cfgmain_exit_core()), zde hlavní vlákno sebere
+     * hodnoty modulů UI, zapíše INI a zruší kořen. Po g_thread_join() (stav
+     * jádra už nikdo nemění, MCP servery jsou zastavené) a před iface_exit()
+     * (háčky UI čtou g_gui a stav oken). */
+    cfgmain_exit_finish();
+
     iface_exit();
     sdlapp_destroy(g_sdlapp);
     SDL_Quit();

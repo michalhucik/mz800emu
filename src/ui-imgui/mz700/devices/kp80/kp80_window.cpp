@@ -225,6 +225,7 @@ void kp80_ui_init(void)
 
     CFGMOD *cmod = cfgroot_register_new_module(g_cfgmain, (char *) "KP80_UI");
     if (cmod) {
+        cfgmodule_set_registration_owner(cmod, CFGOWNER_UI); /* sekce UI: háčky volá jen vlákno UI */
         CFGELM *elm = cfgmodule_register_new_element(cmod, (char *) "window", CFGENTYPE_BOOL, 0);
         cfgelement_set_propagate_cb(elm, kp80_ui_cfg_propagate, NULL);
         cfgelement_set_save_cb(elm, kp80_ui_cfg_save, NULL);

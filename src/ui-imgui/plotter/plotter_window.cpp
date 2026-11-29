@@ -973,6 +973,7 @@ extern "C" void imgui_plotter_window_cfg_init(void)
     s_pw.cfg_registered = true;
     CFGMOD *cmod = cfgroot_register_new_module(g_cfgmain, (char *)"PLOTTER_UI");
     if (!cmod) return; /* duplicitní modul: okno pojede bez persistence */
+    cfgmodule_set_registration_owner(cmod, CFGOWNER_UI); /* sekce UI: háčky volá jen vlákno UI */
     plotter_window_register_persistence(cmod);
     cfgmodule_parse(cmod);
     cfgmodule_propagate(cmod);

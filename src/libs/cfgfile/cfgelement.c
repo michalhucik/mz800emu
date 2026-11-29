@@ -658,6 +658,8 @@ st_CFGELEMENT* cfgcommon_new_element ( struct st_CFGMODULE *parent, char *elemen
     cfgcommon_set_text ( &e->name, element_name );
     e->type = type;
     e->parent = parent;
+    /* vlastník podle modulu v okamžiku registrace (smíšené sekce mají prvky obou vlastníků) */
+    e->owner = ( parent != NULL ) ? parent->reg_owner : CFGOWNER_CORE;
 
     if ( pkw != NULL ) {
         e->pkw = pkw;
@@ -724,6 +726,10 @@ void cfgcommon_destroy_element ( st_CFGELEMENT *e ) {
 
     if ( e->default_value != NULL ) {
         free ( e->default_value );
+    };
+
+    if ( e->collected_text != NULL ) {
+        free ( e->collected_text );
     };
 
     if ( e->type == CFGENTYPE_KEYWORD ) {
@@ -921,6 +927,10 @@ void cfgelement_pin_save_value ( st_CFGELEMENT *e, unsigned ini_value ) {
 void cfgelement_propagate ( st_CFGELEMENT *e ) {
     assert ( e != NULL );
 
+    if ( ( NULL != e->propagate_cb.exec ) || ( NULL != e->propagate_value_handler ) || ( NULL != e->propagate_value_pointer ) ) {
+        cfgcommon_notify_hook ( CFGHOOK_ELEMENT_PROPAGATE, e->owner, e->parent ? e->parent->name : "", e->name );
+    };
+
     if ( NULL != e->propagate_cb.exec ) {
         e->propagate_cb.exec ( e, e->propagate_cb.data );
     };
@@ -963,16 +973,77 @@ void cfgelement_propagate ( st_CFGELEMENT *e ) {
 
 
 /**
+ * @brief Převede současnou hodnotu elementu na text pro INI soubor.
+ *
+ * Tvar podle typu: KEYWORD klíčové slovo, BOOL "0" / "1", TEXT text,
+ * UNSIGNED "0x%02x", FLOAT "%g".
+ *
+ * @param e Ukazatel na element
+ * @return Nový řetězec (malloc, uvolní volající); nikdy NULL (při selhání
+ *         alokace abort).
+ */
+static char* cfgelement_format_value ( st_CFGELEMENT *e ) {
+
+    char number [ 64 ];
+    const char *text = number;
+
+    if ( e->type == CFGENTYPE_KEYWORD ) {
+        text = cfgelement_get_keyword_by_value ( e );
+        if ( text == NULL ) text = "(null)"; /* jako dřívější fprintf ( "%s", NULL ) v CRT */
+    } else if ( e->type == CFGENTYPE_BOOL ) {
+        snprintf ( number, sizeof ( number ), "%d", cfgelement_get_bool_value ( e ) );
+    } else if ( e->type == CFGENTYPE_TEXT ) {
+        text = cfgelement_get_text_value ( e );
+        if ( text == NULL ) text = "(null)";
+    } else if ( e->type == CFGENTYPE_UNSIGNED ) {
+        snprintf ( number, sizeof ( number ), "0x%02x", cfgelement_get_unsigned_value ( e ) );
+    } else if ( e->type == CFGENTYPE_FLOAT ) {
+        snprintf ( number, sizeof ( number ), "%g", cfgelement_get_float_value ( e ) );
+    } else {
+        fprintf ( stderr, "%s():%d - Unknown element type: %d\n", __func__, __LINE__, e->type );
+        int save_unknown_element_type = 1;
+        assert ( save_unknown_element_type == 0 );
+        (void) save_unknown_element_type;
+        number[0] = 0x00;
+    };
+
+    size_t length = strlen ( text ) + 1;
+    char *copy = malloc ( length );
+    CFGCOMMON_MALLOC_ERROR ( copy == NULL );
+    memcpy ( copy, text, length );
+    return copy;
+}
+
+
+/**
  * @brief Nacte hodnotu z aplikace a zapise element do INI souboru
  *
- * Je-li element připnutý (cfgelement_pin_save_value()) a proměnná stále
- * drží hodnotu jen pro běh, zapíše se připnutá INI hodnota. Změnila-li
- * se proměnná mezitím, připnutí se zruší a zapíše se její hodnota.
+ * Sběr (cfgelement_collect()) a hned zápis (cfgelement_write()).
  *
  * @param e Ukazatel na element
  */
 void cfgelement_save ( st_CFGELEMENT *e ) {
+    cfgelement_collect ( e );
+    cfgelement_write ( e );
+    cfgelement_discard_collected ( e );
+}
+
+
+/**
+ * @brief Sběr: načte hodnotu z aplikace do elementu (bez zápisu do souboru)
+ *
+ * Je-li element připnutý (cfgelement_pin_save_value()) a proměnná stále
+ * drží hodnotu jen pro běh, převezme se připnutá INI hodnota. Změnila-li
+ * se proměnná mezitím, připnutí se zruší a převezme se její hodnota.
+ *
+ * @param e Ukazatel na element
+ */
+void cfgelement_collect ( st_CFGELEMENT *e ) {
     assert ( e != NULL );
+
+    if ( ( NULL != e->save_cb.exec ) || ( NULL != e->save_value_handler ) || ( NULL != e->save_value_pointer ) ) {
+        cfgcommon_notify_hook ( CFGHOOK_ELEMENT_SAVE, e->owner, e->parent ? e->parent->name : "", e->name );
+    };
 
     /*
      * Priprava na save — nacteni hodnoty z aplikacni promenne
@@ -1035,37 +1106,48 @@ void cfgelement_save ( st_CFGELEMENT *e ) {
         };
     };
 
+    /* Zachytit text hodnoty: zápis může přijít později a z jiného vlákna,
+     * hodnotu elementu mezitím smí změnit úklid aplikace. */
+    cfgelement_discard_collected ( e );
+    e->collected_text = cfgelement_format_value ( e );
+}
+
+
+/**
+ * @brief Zápis: vypíše řádek elementu
+ *
+ * Zapíše text zachycený sběrem, bez sběru text současné hodnoty. Háčky
+ * nevolá a navázanou proměnnou nečte (to dělá cfgelement_collect()).
+ *
+ * @param e Ukazatel na element
+ */
+void cfgelement_write ( st_CFGELEMENT *e ) {
+    assert ( e != NULL );
+
     /*
      * Samotny zapis do INI souboru
      */
     st_CFGMODULE *m = e->parent;
     st_CFGROOT *r = m->parent;
 
-    if ( e->type == CFGENTYPE_KEYWORD ) {
-
-        fprintf ( r->ini_fp, "%s = %s\n", e->name, cfgelement_get_keyword_by_value ( e ) );
-
-    } else if ( e->type == CFGENTYPE_BOOL ) {
-
-        fprintf ( r->ini_fp, "%s = %d\n", e->name, cfgelement_get_bool_value ( e ) );
-
-    } else if ( e->type == CFGENTYPE_TEXT ) {
-
-        fprintf ( r->ini_fp, "%s = %s\n", e->name, cfgelement_get_text_value ( e ) );
-
-    } else if ( e->type == CFGENTYPE_UNSIGNED ) {
-
-        fprintf ( r->ini_fp, "%s = 0x%02x\n", e->name, cfgelement_get_unsigned_value ( e ) );
-
-    } else if ( e->type == CFGENTYPE_FLOAT ) {
-
-        fprintf ( r->ini_fp, "%s = %g\n", e->name, cfgelement_get_float_value ( e ) );
-
+    if ( e->collected_text != NULL ) {
+        fprintf ( r->ini_fp, "%s = %s\n", e->name, e->collected_text );
     } else {
+        char *text = cfgelement_format_value ( e );
+        fprintf ( r->ini_fp, "%s = %s\n", e->name, text );
+        free ( text );
+    };
+}
 
-        fprintf ( stderr, "%s():%d - Unknown element type: %d\n", __func__, __LINE__, e->type );
-        int save_unknown_element_type = 1;
-        assert ( save_unknown_element_type == 0 );
-        (void) save_unknown_element_type;
+
+/**
+ * @brief Zahodí text zachycený sběrem
+ * @param e Ukazatel na element
+ */
+void cfgelement_discard_collected ( st_CFGELEMENT *e ) {
+    assert ( e != NULL );
+    if ( e->collected_text != NULL ) {
+        free ( e->collected_text );
+        e->collected_text = NULL;
     };
 }

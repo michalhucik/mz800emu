@@ -130,6 +130,83 @@ st_CFGMODULE* cfgroot_get_module_by_name ( st_CFGROOT *r, char *module_name ) {
 
 
 /**
+ * @brief Otevře modul pro registraci daného vlastníka (najde, nebo založí)
+ * @param r Ukazatel na root
+ * @param module_name Nazev modulu
+ * @param owner Vlastník dalších registrací v modulu
+ * @return Ukazatel na modul (nikdy NULL)
+ */
+st_CFGMODULE* cfgroot_open_module ( st_CFGROOT *r, char *module_name, en_CFGOWNER owner ) {
+
+    assert ( r != NULL );
+
+    st_CFGMODULE *m = cfgroot_get_module_by_name ( r, module_name );
+    if ( NULL == m ) {
+        m = cfgroot_register_new_module ( r, module_name );
+    };
+    assert ( m != NULL );
+    (void) cfgmodule_set_registration_owner ( m, owner );
+    return m;
+}
+
+
+/**
+ * @brief Přesune modul na konec pořadí zápisu (viz cfgroot.h)
+ * @param r Ukazatel na root
+ * @param m Modul kořene, nebo NULL
+ */
+void cfgroot_move_module_to_end ( st_CFGROOT *r, st_CFGMODULE *m ) {
+
+    assert ( r != NULL );
+    if ( NULL == m ) return;
+
+    int i;
+    for ( i = 0; i < r->modules_count; i++ ) {
+        if ( r->modules[i] == m ) break;
+    };
+    if ( i >= r->modules_count ) return; /* modul nepatří tomuto kořeni */
+
+    for ( ; i < r->modules_count - 1; i++ ) {
+        r->modules[i] = r->modules[i + 1];
+    };
+    r->modules[ r->modules_count - 1 ] = m;
+}
+
+
+/** @brief Pozorovatel háčků (NULL = žádný), viz cfgroot_set_hook_observer(). */
+static cfgroot_hook_observer_t g_cfgroot_hook_observer = NULL;
+
+/** @brief Uživatelská data pozorovatele háčků. */
+static void *g_cfgroot_hook_observer_data = NULL;
+
+
+/**
+ * @brief Nastaví nebo zruší pozorovatele háčků konfigurace.
+ * @param observer Pozorovatel, nebo NULL (zrušit).
+ * @param data Data předaná pozorovateli.
+ */
+void cfgroot_set_hook_observer ( cfgroot_hook_observer_t observer, void *data ) {
+    g_cfgroot_hook_observer_data = data;
+    g_cfgroot_hook_observer = observer;
+}
+
+
+/**
+ * @brief Ohlásí pozorovateli volaný háček (viz cfgfile_internal.h).
+ * @param kind Druh háčku.
+ * @param owner Vlastník háčku.
+ * @param module_name Jméno sekce.
+ * @param element_name Jméno klíče, nebo NULL u háčku modulu.
+ */
+void cfgcommon_notify_hook ( en_CFGHOOK kind, en_CFGOWNER owner, const char *module_name, const char *element_name ) {
+    cfgroot_hook_observer_t observer = g_cfgroot_hook_observer;
+    if ( NULL != observer ) {
+        observer ( kind, owner, module_name, element_name, g_cfgroot_hook_observer_data );
+    };
+}
+
+
+/**
  * @brief Resetuje vsechny moduly a elementy na vychozi hodnoty
  * @param r Ukazatel na root
  */
@@ -200,7 +277,7 @@ static int cfgroot_save_write ( st_CFGROOT *r, FILE *fp ) {
     int i;
     for ( i = 0; ok && ( i < r->modules_count ); i++ ) {
         st_CFGMODULE *m = r->modules[i];
-        cfgmodule_save ( m );
+        cfgmodule_write ( m );
         if ( ( g_cfgroot_save_hook != NULL ) && ( 0 != g_cfgroot_save_hook ( r, i, g_cfgroot_save_hook_data ) ) ) {
             ok = 0;
         };
@@ -266,16 +343,76 @@ static int cfgroot_save_direct ( st_CFGROOT *r ) {
  * Na POSIX se dočasnému souboru před přejmenováním nastaví práva
  * existujícího INI (g_chmod()).
  *
+ * Před zápisem proběhne sběr všech vlastníků (cfgroot_collect()); zápis
+ * sám (cfgroot_write()) háčky nevolá.
+ *
  * @param r Ukazatel na root (r->filename v UTF-8)
  * @pre Volá jen jedno vlákno naráz (r->ini_fp se během zápisu používá jako
- *      sdílený stav modulů); při ukončení emulátoru vlákno emulátoru
- *      (cfgmain_exit()).
+ *      sdílený stav modulů).
  * @post r->ini_fp == NULL; při úspěchu má cílový soubor nový obsah celý,
  *       jinak (kromě náhradní přímé cesty) původní obsah.
  */
 void cfgroot_save ( st_CFGROOT *r ) {
 
     assert ( r != NULL );
+
+    cfgroot_collect ( r, CFGOWNER_ALL );
+    cfgroot_write ( r );
+}
+
+
+/**
+ * @brief Sběr hodnot elementů vybraných vlastníků ze všech modulů (viz cfgroot.h)
+ * @param r Ukazatel na root
+ * @param owners Maska vlastníků
+ */
+void cfgroot_collect ( st_CFGROOT *r, unsigned owners ) {
+
+    assert ( r != NULL );
+
+    int i;
+    for ( i = 0; i < r->modules_count; i++ ) {
+        cfgmodule_collect ( r->modules[i], owners );
+    };
+}
+
+
+static void cfgroot_write_file ( st_CFGROOT *r );
+
+
+/**
+ * @brief Zápis hodnot uložených v elementech do INI souboru (viz cfgroot.h)
+ *
+ * Postup zápisu a chování při chybě popisuje cfgroot_save(). Po zápisu
+ * (i neúspěšném) zahodí texty zachycené sběrem
+ * (cfgelement_discard_collected()), další zápis bez sběru by jinak zapsal
+ * staré hodnoty.
+ *
+ * @param r Ukazatel na root (r->filename v UTF-8)
+ */
+void cfgroot_write ( st_CFGROOT *r ) {
+
+    assert ( r != NULL );
+
+    cfgroot_write_file ( r );
+
+    int i;
+    for ( i = 0; i < r->modules_count; i++ ) {
+        st_CFGMODULE *m = r->modules[i];
+        int j;
+        for ( j = 0; j < m->elements_count; j++ ) {
+            cfgelement_discard_collected ( m->elements[j] );
+        };
+    };
+}
+
+
+/**
+ * @brief Zapíše INI soubor přes dočasný soubor a přejmenování (tělo cfgroot_write()).
+ * @param r Ukazatel na root (r->filename v UTF-8)
+ * @post r->ini_fp == NULL.
+ */
+static void cfgroot_write_file ( st_CFGROOT *r ) {
 
     printf ( "Save config into: %s\n", r->filename );
 

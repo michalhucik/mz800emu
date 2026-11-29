@@ -30,6 +30,7 @@
 #include <errno.h>
 #include <time.h>
 #include <glib.h>
+#include <SDL3/SDL.h>
 
 #include "cfgmain.h"
 #include "build_revision/build_revision.h"
@@ -155,8 +156,134 @@ void cfgmain_savecfg(void *m, void *data)
     cfgelement_set_text_value(cfgmodule_get_element_by_name((CFGMOD *)m, "config_creation_platform"), CFGMAIN_PLATFORM);
 }
 
+/**
+ * @brief true = kořen g_cfgmain existuje a čeká na cfgmain_exit_finish().
+ *
+ * Nastavuje cfgmain_init(), shazuje cfgmain_exit_finish(); obojí hlavní
+ * vlákno (v testech jediné vlákno).
+ */
+static bool s_cfgmain_alive = false;
+
+/**
+ * @brief 1 = vlákno emulátoru dokončilo sběr konfigurace jádra (cfgmain_exit_core()).
+ *
+ * Zapisuje vlákno emulátoru, čte hlavní vlákno po g_thread_join() (join je
+ * bariéra, atomický přístup je pojistka). 0 po abnormálním konci: INI se
+ * pak neukládá, jako dřív.
+ */
+static gint s_cfgmain_core_collected = 0;
+
+/**
+ * @brief Zámek uložení konfigurace.
+ *
+ * Drží ho sběr jádra (cfgmain_exit_core(), cfgmain_runtime_collect_core();
+ * vlákno emulátoru) a sběr UI se zápisem za běhu (cfgmain_runtime_write();
+ * vlákno UI). Chrání texty zachycené sběrem jádra před souběhem zápisu za
+ * běhu se sběrem při ukončení. Uvnitř zámku se nečeká na jiné vlákno.
+ */
+static GMutex s_cfgmain_save_mutex;
+
+/** @brief 1 = konfigurace se ruší (cfgmain_exit_finish()), požadavky na vlákno UI (cfgmain_ui_call()) se už nevykonávají. Atomicky. */
+static gint s_cfgmain_ui_calls_closed = 0;
+
+/* ---- Kontrolní záznam vláken háčků konfigurace (jen na vyžádání) ---- */
+
+/** @brief Soubor kontrolního záznamu (NULL = záznam vypnutý, běžný stav). */
+static FILE *s_cfgmain_audit_fp = NULL;
+/** @brief Zámek zápisu do s_cfgmain_audit_fp (háčky volají dvě vlákna). */
+static GMutex s_cfgmain_audit_mutex;
+/** @brief Vlákno, které volalo cfgmain_init() (hlavní vlákno = vlákno UI). */
+static GThread *s_cfgmain_audit_main_thread = NULL;
+
+/**
+ * @brief Pozorovatel háčků konfigurace: zapíše řádek kontrolního záznamu.
+ *
+ * Řádek: "<vlákno> <druh> <vlastník> <SEKCE>[/<klíč>]", kde vlákno je
+ * "main" (vlákno, které volalo cfgmain_init(), tedy hlavní vlákno a vlákno
+ * UI) nebo "other" (vlákno emulátoru a jiná), druh "prop", "save",
+ * "modprop", "modsave", vlastník "ui" nebo "core".
+ *
+ * @param kind Druh háčku. @param owner Vlastník háčku.
+ * @param module_name Sekce. @param element_name Klíč, nebo NULL.
+ * @param data Nepoužito.
+ * @note Volá se z vlákna, které háček volá; zápis chrání s_cfgmain_audit_mutex.
+ */
+static void cfgmain_audit_observer(en_CFGHOOK kind, en_CFGOWNER owner, const char *module_name, const char *element_name, void *data)
+{
+    (void)data;
+    static const char *const kinds[] = {"prop", "save", "modprop", "modsave"};
+    const char *thread = (g_thread_self() == s_cfgmain_audit_main_thread) ? "main" : "other";
+    g_mutex_lock(&s_cfgmain_audit_mutex);
+    if (s_cfgmain_audit_fp)
+    {
+        fprintf(s_cfgmain_audit_fp, "%s %s %s %s%s%s\n", thread, kinds[kind], (owner == CFGOWNER_UI) ? "ui" : "core", module_name,
+                element_name ? "/" : "", element_name ? element_name : "");
+        fflush(s_cfgmain_audit_fp);
+    };
+    g_mutex_unlock(&s_cfgmain_audit_mutex);
+}
+
+void cfgmain_audit_access(const char *kind, bool ui_owned, const char *module_name, const char *element_name)
+{
+    if (!s_cfgmain_audit_fp) /* běžný stav: záznam vypnutý (ukazatel se mění jen při startu a ukončení) */
+        return;
+    const char *thread = (g_thread_self() == s_cfgmain_audit_main_thread) ? "main" : "other";
+    g_mutex_lock(&s_cfgmain_audit_mutex);
+    if (s_cfgmain_audit_fp)
+    {
+        fprintf(s_cfgmain_audit_fp, "%s %s %s %s/%s\n", thread, kind, ui_owned ? "ui" : "core", module_name, element_name);
+        fflush(s_cfgmain_audit_fp);
+    };
+    g_mutex_unlock(&s_cfgmain_audit_mutex);
+}
+
+/**
+ * @brief Zapne kontrolní záznam, je-li nastavená proměnná prostředí.
+ *
+ * Proměnná CFGMAIN_THREAD_AUDIT_ENV nese cestu souboru (UTF-8); soubor se
+ * založí znovu a každý háček konfigurace do něj zapíše řádek
+ * (cfgmain_audit_observer()). Slouží testu "háčky modulů UI volá jen
+ * vlákno UI" (tests/mcp/test_cfg_thread_owner.py); bez proměnné se nic
+ * nenastavuje a háčky nic nehlásí.
+ *
+ * @pre Volá cfgmain_init() na hlavním vlákně, před prvním háčkem a před
+ *      startem vlákna emulátoru.
+ */
+static void cfgmain_audit_init(void)
+{
+    const char *path = g_getenv(CFGMAIN_THREAD_AUDIT_ENV);
+    if (!path || !path[0])
+        return;
+    s_cfgmain_audit_fp = baseui_tools_file_open(path, "w");
+    if (!s_cfgmain_audit_fp)
+    {
+        fprintf(stderr, "%s(): can't open '%s': %s\n", __func__, path, strerror(errno));
+        return;
+    };
+    s_cfgmain_audit_main_thread = g_thread_self();
+    cfgroot_set_hook_observer(cfgmain_audit_observer, NULL);
+}
+
+/**
+ * @brief Ukončí kontrolní záznam (zavře soubor); bez záznamu nic nedělá.
+ * @pre Háčky konfigurace už žádné vlákno nevolá (po uložení INI).
+ */
+static void cfgmain_audit_exit(void)
+{
+    if (!s_cfgmain_audit_fp)
+        return;
+    cfgroot_set_hook_observer(NULL, NULL);
+    g_mutex_lock(&s_cfgmain_audit_mutex);
+    fclose(s_cfgmain_audit_fp);
+    s_cfgmain_audit_fp = NULL;
+    g_mutex_unlock(&s_cfgmain_audit_mutex);
+}
+
 void cfgmain_init(void)
 {
+    /* Kontrolní záznam vláken háčků (jen s proměnnou prostředí), před prvním háčkem. */
+    cfgmain_audit_init();
+
     /* CLI option --config přebíjí default (cfg-dir/mz<arch>emu.ini). */
     const char *opt_config = sdlapp_option_value("--config");
     if (opt_config) {
@@ -170,6 +297,9 @@ void cfgmain_init(void)
     }
 
     g_cfgmain = cfgroot_new(g_cfgmail_filename);
+    s_cfgmain_alive = true;
+    g_atomic_int_set(&s_cfgmain_core_collected, 0);
+    g_atomic_int_set(&s_cfgmain_ui_calls_closed, 0);
 
     CFGMOD *cmod = cfgroot_register_new_module(g_cfgmain, "CFGMAIN");
 
@@ -214,6 +344,14 @@ void cfgmain_init(void)
 
     /* Registrace paměti adresářů dialogu pro výběr souboru (sekce [FILECHOOSER]) */
     baseui_fchooser_lastdir_config_init();
+    /* Cesty dialogu mění a čte UI (výběr souboru na vlákně UI): háčky sekce
+     * patří vlastníkovi UI. Registrace proběhla s výchozím vlastníkem, proto
+     * se přeznačí zde (baseui o vlastnících neví). */
+    {
+        CFGMOD *fmod = cfgroot_get_module_by_name(g_cfgmain, "FILECHOOSER");
+        if (fmod)
+            cfgmodule_assign_owner(fmod, CFGOWNER_UI);
+    }
 
     /* Registrace historie naposledy vložených médií (sekce [RECENT_MEDIA]);
      * musí být načtená dřív, než zařízení při startu vloží média z příkazové řádky */
@@ -240,20 +378,199 @@ void cfgmain_init(void)
 #endif
 }
 
-void cfgmain_exit(void)
+void cfgmain_exit_core(void)
 {
+    /* Zámek uložení: zápis INI za běhu (cfgmain_runtime_write() na vlákně
+     * UI) čte texty zachycené sběrem jádra a po zápisu je zahazuje; sběr při
+     * ukončení proto počká, až případný zápis doběhne. */
+    g_mutex_lock(&s_cfgmain_save_mutex);
     /* CLI option --no-save-ini potlačí finální save .ini souboru. Použití pro
      * dočasné session - např. otestovat nastavení bez persistence. */
     if (!sdlapp_option_present("--no-save-ini"))
     {
-        cfgroot_save(g_cfgmain);
+        cfgroot_collect(g_cfgmain, CFGOWNER_CORE);
     }
+    g_atomic_int_set(&s_cfgmain_core_collected, 1);
+    g_mutex_unlock(&s_cfgmain_save_mutex);
+}
+
+void cfgmain_runtime_collect_core(void)
+{
+    g_mutex_lock(&s_cfgmain_save_mutex);
+    if (!g_atomic_int_get(&s_cfgmain_core_collected))
+        cfgroot_collect(g_cfgmain, CFGOWNER_CORE);
+    g_mutex_unlock(&s_cfgmain_save_mutex);
+}
+
+bool cfgmain_runtime_write(void)
+{
+    bool written = false;
+    g_mutex_lock(&s_cfgmain_save_mutex);
+    /* Po sběru při ukončení se nezapisuje: zápis by zahodil texty, které
+     * čekají na cfgmain_exit_finish(). */
+    if (s_cfgmain_alive && !g_atomic_int_get(&s_cfgmain_core_collected))
+    {
+        cfgroot_collect(g_cfgmain, CFGOWNER_UI);
+        cfgroot_write(g_cfgmain);
+        written = true;
+    };
+    g_mutex_unlock(&s_cfgmain_save_mutex);
+    return written;
+}
+
+/* ---- Požadavek na vlákno UI (cfgmain_ui_call()) ---- */
+
+/** @brief Stav požadavku na vlákno UI. */
+typedef enum en_CFGMAIN_UI_JOB_STATE
+{
+    CFGMAIN_UI_JOB_PENDING = 0, /**< Zařazený, hlavní vlákno ho ještě nevyzvedlo */
+    CFGMAIN_UI_JOB_RUNNING,     /**< Hlavní vlákno právě vykonává funkci */
+    CFGMAIN_UI_JOB_DONE,        /**< Funkce se vykonala */
+    CFGMAIN_UI_JOB_CANCELED     /**< Zrušený volajícím (limit, ukončení) nebo odmítnutý po cfgmain_exit_finish(); funkce se nevykoná */
+} en_CFGMAIN_UI_JOB_STATE;
+
+/**
+ * @brief Požadavek na vlákno UI.
+ *
+ * Vlastní ho společně volající a callback SDL (počet odkazů refs, uvolní
+ * ten, kdo odkaz pustí poslední): volající smí po zrušení odejít dřív,
+ * než hlavní vlákno callback zavolá.
+ *
+ * @invariant state mění jen držitel mutex; fn a data se čtou jen ve stavu
+ *            RUNNING (volající do té doby čeká, data jsou platná).
+ */
+typedef struct st_CFGMAIN_UI_JOB
+{
+    GMutex mutex;                  /**< Zámek stavu */
+    GCond cond;                    /**< Signál změny stavu pro volajícího */
+    en_CFGMAIN_UI_JOB_STATE state; /**< Stav požadavku */
+    gint refs;                     /**< Počet odkazů (atomicky) */
+    cfgmain_ui_call_fn_t fn;       /**< Funkce k vykonání na vlákně UI */
+    void *data;                    /**< Data volajícího pro fn */
+} st_CFGMAIN_UI_JOB;
+
+/**
+ * @brief Pustí odkaz na požadavek, poslední odkaz ho uvolní.
+ * @param job Požadavek.
+ */
+static void cfgmain_ui_job_unref(st_CFGMAIN_UI_JOB *job)
+{
+    if (!g_atomic_int_dec_and_test(&job->refs))
+        return;
+    g_mutex_clear(&job->mutex);
+    g_cond_clear(&job->cond);
+    g_free(job);
+}
+
+/**
+ * @brief Callback SDL_RunOnMainThread(): vykoná požadavek na hlavním vlákně.
+ *
+ * Zrušený požadavek a požadavek po cfgmain_exit_finish() nevykoná.
+ *
+ * @param userdata Požadavek (st_CFGMAIN_UI_JOB *), callback drží jeden odkaz.
+ * @note Hlavní vlákno, uvnitř zpracování událostí SDL.
+ */
+static void SDLCALL cfgmain_ui_job_run(void *userdata)
+{
+    st_CFGMAIN_UI_JOB *job = (st_CFGMAIN_UI_JOB *)userdata;
+    g_mutex_lock(&job->mutex);
+    if (job->state == CFGMAIN_UI_JOB_PENDING)
+    {
+        if (g_atomic_int_get(&s_cfgmain_ui_calls_closed))
+        {
+            job->state = CFGMAIN_UI_JOB_CANCELED;
+        }
+        else
+        {
+            job->state = CFGMAIN_UI_JOB_RUNNING;
+            g_mutex_unlock(&job->mutex);
+            job->fn(job->data);
+            g_mutex_lock(&job->mutex);
+            job->state = CFGMAIN_UI_JOB_DONE;
+        };
+        g_cond_broadcast(&job->cond);
+    };
+    g_mutex_unlock(&job->mutex);
+    cfgmain_ui_job_unref(job);
+}
+
+bool cfgmain_ui_call(cfgmain_ui_call_fn_t fn, void *data, int timeout_ms)
+{
+    if (!fn || g_atomic_int_get(&s_cfgmain_ui_calls_closed))
+        return false;
+    if (SDL_IsMainThread())
+    {
+        fn(data);
+        return true;
+    };
+
+    st_CFGMAIN_UI_JOB *job = g_new0(st_CFGMAIN_UI_JOB, 1);
+    g_mutex_init(&job->mutex);
+    g_cond_init(&job->cond);
+    job->state = CFGMAIN_UI_JOB_PENDING;
+    job->fn = fn;
+    job->data = data;
+    g_atomic_int_set(&job->refs, 2); /* volající a callback */
+
+    if (!SDL_RunOnMainThread(cfgmain_ui_job_run, job, false))
+    {
+        fprintf(stderr, "%s(): SDL_RunOnMainThread failed: %s\n", __func__, SDL_GetError());
+        cfgmain_ui_job_unref(job); /* odkaz callbacku, který se nezavolá */
+        cfgmain_ui_job_unref(job);
+        return false;
+    };
+
+    const gint64 deadline = (timeout_ms > 0) ? g_get_monotonic_time() + (gint64)timeout_ms * 1000 : 0;
+    g_mutex_lock(&job->mutex);
+    while (job->state == CFGMAIN_UI_JOB_PENDING)
+    {
+        const gint64 now = g_get_monotonic_time();
+        if ((deadline && now >= deadline) || sdlapp_is_quit_requested(g_sdlapp))
+        {
+            /* hlavní vlákno požadavek nevyzvedlo: zrušit, callback ho pak přeskočí */
+            job->state = CFGMAIN_UI_JOB_CANCELED;
+            break;
+        };
+        /* krátké úseky: ukončení aplikace čekajícího nebudí */
+        gint64 until = now + 20 * 1000;
+        if (deadline && until > deadline)
+            until = deadline;
+        g_cond_wait_until(&job->cond, &job->mutex, until);
+    };
+    while (job->state == CFGMAIN_UI_JOB_RUNNING)
+        g_cond_wait(&job->cond, &job->mutex);
+    const bool done = (job->state == CFGMAIN_UI_JOB_DONE);
+    g_mutex_unlock(&job->mutex);
+    cfgmain_ui_job_unref(job);
+    return done;
+}
+
+void cfgmain_exit_finish(void)
+{
+    if (!s_cfgmain_alive)
+        return; /* cfgmain_init() neproběhla, nebo už uklizeno */
+    /* Od teď se žádný požadavek na vlákno UI nevykoná (i kdyby ho SDL
+     * zavolala až při SDL_Quit()): kořen i stav UI zanikají. */
+    g_atomic_int_set(&s_cfgmain_ui_calls_closed, 1);
+    s_cfgmain_alive = false;
+    if (g_atomic_int_get(&s_cfgmain_core_collected) && !sdlapp_option_present("--no-save-ini"))
+    {
+        cfgroot_collect(g_cfgmain, CFGOWNER_UI);
+        cfgroot_write(g_cfgmain);
+    }
+    cfgmain_audit_exit();
     cfgroot_destroy(g_cfgmain);
     if (g_cfgmail_filename)
     {
         g_free((char *)g_cfgmail_filename);
         g_cfgmail_filename = NULL;
     };
+}
+
+void cfgmain_exit(void)
+{
+    cfgmain_exit_core();
+    cfgmain_exit_finish();
 }
 
 uint32_t cfgmain_get_version_uint32(void)

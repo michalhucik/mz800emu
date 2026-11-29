@@ -241,7 +241,8 @@ extern "C"
      * Totéž, co výběr obrazu v GUI (ide8_request_set_image()): obraz otevře
      * ide8_drive_open_image() (předtím zavře otevřený) a po úspěchu nahradí
      * st_IDE8_DRIVE::filepath kopií @p filepath. Ta se při ukončení uloží do
-     * INI (`hdd0_filepath` / `hdd1_filepath`, cfgmain_exit()) a příští start
+     * INI (`hdd0_filepath` / `hdd1_filepath`; sběr hodnoty
+     * cfgmain_exit_core(), zápis cfgmain_exit_finish()) a příští start
      * obraz otevře znovu. Volá ji MCP `media_insert` (slot `ide8`).
      *
      * @param drive    Disk.

@@ -159,7 +159,7 @@ typedef struct MyImGui
      * INI sekci [MCP] - TCP port, bind adresa, security profile,
      * auto-start flag. Default false, otevírá se z menu
      * Tools -> MCP TCP Server -> Settings... Persistuje pouze
-     * po explicitním Save (volá cfgroot_save). Při buildu s
+     * po explicitním Save (volá dbgapi_ui_cfg_save_runtime()). Při buildu s
      * NO_MCP_TCP=1 zůstává flag false a okno se nikdy nerenderuje.
      */
     bool showMcpSettingsWindow;
@@ -215,9 +215,10 @@ extern "C"
      * ukončí okno MCP Activity a toasty akcí MCP a nastaví win->gui_data na
      * NULL. MyImGui jiného okna než g_gui uvolní hned. MyImGui hlavního okna
      * (== g_gui) neuvolní, jen ji odpojí (win, ctxptr, event_cb a render_cb
-     * NULL): vlákno emulátoru může do ní ještě zapisovat a číst z ní
-     * (inicializace, uložení INI v cfgmain_exit()); uvolní ji
-     * sdlapp_myimgui_video_exit() po skončení vlákna emulátoru. Okno, které
+     * NULL): vlákno emulátoru z ní může ještě číst příznaky oken a hlavní
+     * vlákno ji čte při uložení INI (háčky save modulů UI,
+     * cfgmain_exit_finish() po skončení vlákna emulátoru); uvolní ji
+     * sdlapp_myimgui_video_exit() po uložení INI. Okno, které
      * se zničí až po sdlapp_myimgui_video_exit() (g_gui už NULL, např.
      * sdlapp_destroy() po ukončení přes SDL_EVENT_QUIT), uvolní svou MyImGui
      * zde.

@@ -1586,6 +1586,198 @@ void test_save_replaces_utf8_path_no_temp ( void ) {
 
 
 /* ========================================================================
+ * Vlastníci háčků (jádro / UI), sběr a zápis zvlášť, pozorovatel háčků
+ * ======================================================================== */
+
+/** @brief Záznam pozorovatele háčků: text "<druh><vlastník>:<SEKCE>[/<klíč>];" za každý háček. */
+static GString *s_owner_log = NULL;
+
+/**
+ * @brief Pozorovatel háčků testů vlastníků: připíše háček do s_owner_log.
+ * @param kind Druh háčku (P = propagate, S = save, velké písmeno M před ním = háček modulu).
+ * @param owner Vlastník (c = jádro, u = UI). @param module_name Sekce.
+ * @param element_name Klíč, nebo NULL. @param data Nepoužito.
+ */
+static void owner_observer ( en_CFGHOOK kind, en_CFGOWNER owner, const char *module_name, const char *element_name, void *data ) {
+    (void) data;
+    static const char *const kinds[] = { "P", "S", "MP", "MS" };
+    g_string_append_printf ( s_owner_log, "%s%c:%s%s%s;", kinds[kind], ( owner == CFGOWNER_UI ) ? 'u' : 'c', module_name,
+                             element_name ? "/" : "", element_name ? element_name : "" );
+}
+
+/** @brief Počitadlo volání callbacku save modulu v testech vlastníků. */
+static int s_owner_modsave_calls = 0;
+
+/** @brief Callback save modulu testů vlastníků: jen počítá volání. */
+static void owner_modsave_cb ( void *m, void *data ) {
+    (void) m;
+    (void) data;
+    s_owner_modsave_calls++;
+}
+
+/**
+ * @brief Smíšená sekce: element i callback modulu dostane vlastníka podle registrace, sběr a přenos se řídí maskou.
+ *
+ * Vzor [DEBUGGER]: UI sekci založí a zaregistruje svůj klíč, jádro ji
+ * najde (cfgroot_open_module()) a přidá své. Sběr vlastníka CFGOWNER_CORE
+ * nesmí zavolat háček klíče UI a naopak; zápis (cfgroot_write()) nevolá
+ * žádný háček a klíče jádra zapíše před klíče UI.
+ */
+void test_owner_mixed_module_collect_and_write ( void ) {
+    unsigned ui_var = 0;
+    unsigned core_var = 0;
+
+    s_owner_log = g_string_new ( NULL );
+    s_owner_modsave_calls = 0;
+    cfgroot_set_hook_observer ( owner_observer, NULL );
+
+    st_CFGROOT *r = cfgroot_new ( test_ini_file );
+    /* UI zakládá sekci první */
+    st_CFGMODULE *m = cfgroot_open_module ( r, "MIXED", CFGOWNER_UI );
+    st_CFGELEMENT *eu = cfgmodule_register_new_element ( m, "ui_key", CFGENTYPE_UNSIGNED, 1, 0, 100 );
+    cfgelement_set_handlers ( eu, &ui_var, &ui_var );
+    cfgmodule_set_save_cb ( m, owner_modsave_cb, NULL );
+    /* jádro ji najde a přidá svůj klíč */
+    st_CFGMODULE *m2 = cfgroot_open_module ( r, "MIXED", CFGOWNER_CORE );
+    TEST_ASSERT_EQUAL_PTR ( m, m2 );
+    TEST_ASSERT_EQUAL_INT ( 1, r->modules_count );
+    st_CFGELEMENT *ec = cfgmodule_register_new_element ( m, "core_key", CFGENTYPE_UNSIGNED, 2, 0, 100 );
+    cfgelement_set_handlers ( ec, &core_var, &core_var );
+
+    TEST_ASSERT_EQUAL_INT ( CFGOWNER_UI, eu->owner );
+    TEST_ASSERT_EQUAL_INT ( CFGOWNER_CORE, ec->owner );
+    TEST_ASSERT_EQUAL_INT ( CFGOWNER_UI, m->save_cb_owner );
+
+    /* přenos jen jádra: proměnná UI zůstane */
+    cfgmodule_propagate_owner ( m, CFGOWNER_CORE );
+    TEST_ASSERT_EQUAL_UINT ( 0, ui_var );
+    TEST_ASSERT_EQUAL_UINT ( 2, core_var );
+    TEST_ASSERT_EQUAL_STRING ( "Pc:MIXED/core_key;", s_owner_log->str );
+    g_string_truncate ( s_owner_log, 0 );
+    cfgmodule_propagate_owner ( m, CFGOWNER_UI );
+    TEST_ASSERT_EQUAL_UINT ( 1, ui_var );
+    TEST_ASSERT_EQUAL_STRING ( "Pu:MIXED/ui_key;", s_owner_log->str );
+    g_string_truncate ( s_owner_log, 0 );
+
+    /* sběr jádra: háček UI ani callback modulu (patří UI) se nevolá */
+    ui_var = 11;
+    core_var = 22;
+    cfgroot_collect ( r, CFGOWNER_CORE );
+    TEST_ASSERT_EQUAL_STRING ( "Sc:MIXED/core_key;", s_owner_log->str );
+    TEST_ASSERT_EQUAL_INT ( 0, s_owner_modsave_calls );
+    TEST_ASSERT_EQUAL_UINT ( 22, cfgelement_get_unsigned_value ( ec ) );
+    TEST_ASSERT_EQUAL_UINT ( 1, cfgelement_get_unsigned_value ( eu ) );
+    g_string_truncate ( s_owner_log, 0 );
+
+    /* sběr UI */
+    cfgroot_collect ( r, CFGOWNER_UI );
+    TEST_ASSERT_EQUAL_STRING ( "MSu:MIXED;Su:MIXED/ui_key;", s_owner_log->str );
+    TEST_ASSERT_EQUAL_INT ( 1, s_owner_modsave_calls );
+    g_string_truncate ( s_owner_log, 0 );
+
+    /* po sběru se proměnné změní: zápis je už nečte a žádný háček nevolá */
+    ui_var = 99;
+    core_var = 98;
+    /* po sběru se změní i hodnota elementu jádra (úklid jádra mezi sběrem
+     * a zápisem): do souboru jde hodnota zachycená sběrem */
+    cfgelement_set_unsigned_value ( ec, 77 );
+    TEST_ASSERT_NOT_NULL ( ec->collected_text );
+    cfgroot_write ( r );
+    TEST_ASSERT_EQUAL_STRING ( "", s_owner_log->str );
+    TEST_ASSERT_EQUAL_INT ( 1, s_owner_modsave_calls );
+    TEST_ASSERT_NULL_MESSAGE ( ec->collected_text, "cfgroot_write() discards the collected values" );
+
+    gchar *saved = NULL;
+    TEST_ASSERT_TRUE ( g_file_get_contents ( test_ini_file, &saved, NULL, NULL ) );
+    const char *pc = strstr ( saved, "core_key = 0x16" );
+    const char *pu = strstr ( saved, "ui_key = 0x0b" );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( pc, saved );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( pu, saved );
+    TEST_ASSERT_TRUE_MESSAGE ( pc < pu, "core keys are written before UI keys of a mixed section" );
+    g_free ( saved );
+
+    /* zápis bez sběru: současná hodnota elementu */
+    cfgroot_write ( r );
+    saved = NULL;
+    TEST_ASSERT_TRUE ( g_file_get_contents ( test_ini_file, &saved, NULL, NULL ) );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( strstr ( saved, "core_key = 0x4d" ), saved );
+    g_free ( saved );
+
+    cfgroot_set_hook_observer ( NULL, NULL );
+    cfgroot_destroy ( r );
+    g_string_free ( s_owner_log, TRUE );
+    s_owner_log = NULL;
+}
+
+/**
+ * @brief cfgmodule_parse_owner() načte jen klíče vlastníků v masce; cfgmodule_assign_owner() přeznačí celý modul.
+ */
+void test_owner_parse_and_assign ( void ) {
+    create_test_ini (
+        "[MIXED]\n"
+        "core_key = 0x05\n"
+        "ui_key = 0x06\n"
+    );
+
+    st_CFGROOT *r = cfgroot_new ( test_ini_file );
+    st_CFGMODULE *m = cfgroot_open_module ( r, "MIXED", CFGOWNER_UI );
+    st_CFGELEMENT *eu = cfgmodule_register_new_element ( m, "ui_key", CFGENTYPE_UNSIGNED, 1, 0, 100 );
+    TEST_ASSERT_EQUAL_INT ( CFGOWNER_UI, cfgmodule_set_registration_owner ( m, CFGOWNER_CORE ) );
+    st_CFGELEMENT *ec = cfgmodule_register_new_element ( m, "core_key", CFGENTYPE_UNSIGNED, 2, 0, 100 );
+
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, cfgmodule_parse_owner ( m, CFGOWNER_UI ) );
+    TEST_ASSERT_EQUAL_UINT ( 6, cfgelement_get_unsigned_value ( eu ) );
+    TEST_ASSERT_EQUAL_UINT ( 2, cfgelement_get_unsigned_value ( ec ) );
+    TEST_ASSERT_NULL_MESSAGE ( r->ini_fp, "parsing must not use the shared file handle of the root" );
+
+    /* hodnotu UI mezitím změní UI; čtení jádra ji nesmí vrátit na hodnotu ze souboru */
+    cfgelement_set_unsigned_value ( eu, 7 );
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, cfgmodule_parse_owner ( m, CFGOWNER_CORE ) );
+    TEST_ASSERT_EQUAL_UINT ( 7, cfgelement_get_unsigned_value ( eu ) );
+    TEST_ASSERT_EQUAL_UINT ( 5, cfgelement_get_unsigned_value ( ec ) );
+
+    cfgmodule_assign_owner ( m, CFGOWNER_UI );
+    TEST_ASSERT_EQUAL_INT ( CFGOWNER_UI, ec->owner );
+    TEST_ASSERT_EQUAL_INT ( CFGOWNER_UI, m->reg_owner );
+    TEST_ASSERT_EQUAL_INT ( CFGOWNER_UI, m->save_cb_owner );
+    TEST_ASSERT_EQUAL_INT ( CFGOWNER_UI, m->propagate_cb_owner );
+
+    cfgroot_destroy ( r );
+}
+
+/**
+ * @brief cfgroot_move_module_to_end() přesune sekci na konec pořadí zápisu, ostatní pořadí zachová.
+ */
+void test_owner_move_module_to_end ( void ) {
+    st_CFGROOT *r = cfgroot_new ( test_ini_file );
+    st_CFGMODULE *a = cfgroot_register_new_module ( r, "A" );
+    st_CFGMODULE *b = cfgroot_register_new_module ( r, "B" );
+    st_CFGMODULE *c = cfgroot_register_new_module ( r, "C" );
+    TEST_ASSERT_EQUAL_INT ( CFGOWNER_CORE, a->reg_owner );
+
+    cfgroot_move_module_to_end ( r, a );
+    TEST_ASSERT_EQUAL_PTR ( b, r->modules[0] );
+    TEST_ASSERT_EQUAL_PTR ( c, r->modules[1] );
+    TEST_ASSERT_EQUAL_PTR ( a, r->modules[2] );
+    cfgroot_move_module_to_end ( r, a ); /* už poslední: beze změny */
+    TEST_ASSERT_EQUAL_PTR ( a, r->modules[2] );
+    cfgroot_move_module_to_end ( r, NULL );
+    TEST_ASSERT_EQUAL_INT ( 3, r->modules_count );
+
+    cfgroot_save ( r );
+    cfgroot_destroy ( r );
+
+    gchar *saved = NULL;
+    TEST_ASSERT_TRUE ( g_file_get_contents ( test_ini_file, &saved, NULL, NULL ) );
+    const char *pa = strstr ( saved, "[A]" );
+    const char *pb = strstr ( saved, "[B]" );
+    const char *pc = strstr ( saved, "[C]" );
+    TEST_ASSERT_TRUE_MESSAGE ( pa && pb && pc && ( pb < pc ) && ( pc < pa ), saved );
+    g_free ( saved );
+}
+
+
+/* ========================================================================
  * MAIN
  * ======================================================================== */
 
@@ -1670,6 +1862,11 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_save_interrupted_keeps_original );
     RUN_TEST ( test_save_write_error_keeps_original );
     RUN_TEST ( test_save_replaces_utf8_path_no_temp );
+
+    /* Vlastníci háčků, sběr a zápis zvlášť */
+    RUN_TEST ( test_owner_mixed_module_collect_and_write );
+    RUN_TEST ( test_owner_parse_and_assign );
+    RUN_TEST ( test_owner_move_module_to_end );
 
     int result = UNITY_END();
 

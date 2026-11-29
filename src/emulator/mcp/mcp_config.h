@@ -125,9 +125,12 @@ extern "C" {
      * @brief Runtime konfigurace MCP serveru.
      *
      * Hodnoty se načítají z INI při startu (cfgmain_init) a ukládají
-     * při shutdown (cfgmain_exit). GUI dialog (Tools -> MCP TCP Server
-     * -> Settings...) edituje tuto strukturu a volá cfgroot_save pro
-     * okamžitý persist.
+     * při ukončení: háčky save sekce [MCP] volá vlákno emulátoru
+     * (cfgmain_exit_core()), soubor zapíše hlavní vlákno
+     * (cfgmain_exit_finish()). GUI dialog (Tools -> MCP TCP Server
+     * -> Settings...) edituje tuto strukturu na vlákně UI a pro okamžité
+     * uložení volá dbgapi_ui_cfg_save_runtime() (háčky save opět na
+     * vlákně emulátoru, vlákno UI zatím čeká).
      *
      * Invariant: tcp_port v rozsahu 1024-65535. bind_addr i profile
      * patří do svých enum rozsahů (validuje cfgmain propagate

@@ -76,6 +76,7 @@ bool ui_scale_cfg_register(st_CFGROOT *root)
     if (!root) return false;
     CFGMOD *cmod = cfgroot_register_new_module(root, (char *)UI_SCALE_CFG_MODULE);
     if (!cmod) return false;
+    cfgmodule_set_registration_owner(cmod, CFGOWNER_UI); /* sekce UI: háčky volá jen vlákno UI */
     CFGELM *elm = cfgmodule_register_new_element(cmod, (char *)UI_SCALE_CFG_KEY, CFGENTYPE_UNSIGNED,
                                                  UI_SCALE_USER_DEFAULT, UI_SCALE_CFG_VALUE_MIN, UI_SCALE_CFG_VALUE_MAX);
     cfgelement_set_propagate_cb(elm, ui_scale_cfg_propagate, NULL);

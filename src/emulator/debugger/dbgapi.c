@@ -1181,6 +1181,7 @@ const char *dbgapi_cmd_to_str(en_DBGAPI_CMD cmd)
         case DBGAPI_CMD_CMT_TAPE_CONVERT_BLOCK:         return "cmt_tape_convert_block";
         case DBGAPI_CMD_CMT_LOAD_DIRECTLY:              return "cmt_load_directly";
         case DBGAPI_CMD_CMT_TAPE_STEP:                  return "cmt_tape_step";
+        case DBGAPI_CMD_CFG_COLLECT_CORE:               return "cfg_collect_core";
         /* mcp-debug-control request 0021 - deterministický frame-bounded run */
         case DBGAPI_CMD_RUN_FRAMES:                     return "run_frames";
     };
@@ -2429,10 +2430,12 @@ static bool dbgapi_cpu_flags_cond_check ( st_DBGAPI_CPU_FLAGS *p, const z80_t *c
  * @param elm Element.
  * @return Text hodnoty (g_strdup, uvolňuje volající přes g_free), NULL
  *         = element přímou číselnou vazbu nemá.
- * @pre Emu vlákno. Čte jedno zarovnané číslo: proměnné zařízení mění
- *      emu vlákno (zásahy UI jdou přes frontu), proměnné zobrazení
- *      (DISPLAY) mění UI vlákno přímo, pak je výsledek stará nebo nová
- *      hodnota.
+ * @pre Vlákno vlastníka prvku (prvek jádra emu vlákno, prvek UI vlákno
+ *      UI, viz dbgapi_settings_get_fill()). Čte jedno zarovnané číslo:
+ *      proměnné zařízení mění emu vlákno (zásahy UI jdou přes frontu).
+ *      Proměnné prvků jádra sekce DISPLAY a zesílení AUDIO mění i UI
+ *      vlákno přímo z menu (jeden int / float bez vazby na další stav),
+ *      pak je výsledek stará nebo nová hodnota.
  */
 static char *dbgapi_settings_live_value ( st_CFGELEMENT *elm )
 {
@@ -2454,6 +2457,118 @@ static char *dbgapi_settings_live_value ( st_CFGELEMENT *elm )
         default:
             return NULL;
     };
+}
+
+
+/**
+ * @brief Přečte hodnotu prvku INI a navázané proměnné do parametru SETTINGS_GET.
+ *
+ * Vyplní out_value (hodnota prvku podle typu), out_type, out_live
+ * (dbgapi_settings_live_value(), u `[CMT] run_mzf_device` nastavení
+ * modulu bootstrap_device) a out_result (0, u nepodporovaného typu -3).
+ * Přístup zapíše do kontrolního záznamu vláken (cfgmain_audit_access()).
+ *
+ * @param p Parametr příkazu (IN module, element; OUT out_*).
+ * @param elm Prvek nalezený podle p->module a p->element.
+ * @return true = přečteno (out_result 0).
+ * @pre Vlákno vlastníka prvku: prvek jádra vlákno emulátoru (handler
+ *      SETTINGS_GET), prvek UI vlákno UI (dbgapi_settings_get_ui_owned()).
+ * @post out_value a out_live alokované přes g_strdup (při neúspěchu NULL).
+ */
+static bool dbgapi_settings_get_fill ( st_DBGAPI_SETTINGS_PARAM *p, st_CFGELEMENT *elm )
+{
+    cfgmain_audit_access ( "get", elm->owner == CFGOWNER_UI, p->module, p->element );
+    p->out_value = NULL;
+    p->out_type = DBGAPI_SETTINGS_TYPE_UNKNOWN;
+    p->out_live = dbgapi_settings_live_value ( elm );
+    if ( !p->out_live && bootdev_cfg_is_key ( p->module, p->element ) )
+    {
+        /* [CMT] run_mzf_device: element drží INI hodnotu, menu mění
+         * nastavení modulu bootstrap_device (pod jeho zámkem) */
+        char dev[ BOOTDEV_TEXT_MAX ];
+        bootdev_setting_get_text ( dev, sizeof ( dev ) );
+        p->out_live = g_strdup ( dev );
+    };
+    switch ( elm->type )
+    {
+        case CFGENTYPE_UNSIGNED:
+        {
+            unsigned v = cfgelement_get_unsigned_value ( elm );
+            p->out_value = g_strdup_printf ( "%u", v );
+            p->out_type  = DBGAPI_SETTINGS_TYPE_UNSIGNED;
+            break;
+        };
+        case CFGENTYPE_BOOL:
+        {
+            int v = cfgelement_get_bool_value ( elm );
+            p->out_value = g_strdup ( v ? "true" : "false" );
+            p->out_type  = DBGAPI_SETTINGS_TYPE_BOOL;
+            break;
+        };
+        case CFGENTYPE_TEXT:
+        {
+            char *v = cfgelement_get_text_value ( elm );
+            p->out_value = g_strdup ( v ? v : "" );
+            p->out_type  = DBGAPI_SETTINGS_TYPE_TEXT;
+            break;
+        };
+        case CFGENTYPE_KEYWORD:
+        {
+            char *kw = cfgelement_get_keyword_by_value ( elm );
+            p->out_value = g_strdup ( kw ? kw : "" );
+            p->out_type  = DBGAPI_SETTINGS_TYPE_KEYWORD;
+            break;
+        };
+        case CFGENTYPE_FLOAT:
+        {
+            float v = cfgelement_get_float_value ( elm );
+            p->out_value = g_strdup_printf ( "%g", (double) v );
+            p->out_type  = DBGAPI_SETTINGS_TYPE_FLOAT;
+            break;
+        };
+        default:
+            break;
+    };
+    if ( !p->out_value )
+    {
+        p->out_result = -3;
+        g_free ( p->out_live );
+        p->out_live = NULL;
+        return false;
+    };
+    p->out_result = 0;
+    return true;
+}
+
+
+bool dbgapi_settings_get_ui_owned ( st_DBGAPI_SETTINGS_PARAM *p )
+{
+    if ( !p || !p->module || !p->element || !p->out_ui_elm )
+    {
+        if ( p ) p->out_result = -1;
+        return false;
+    };
+    return dbgapi_settings_get_fill ( p, (st_CFGELEMENT *) p->out_ui_elm );
+}
+
+
+bool dbgapi_ui_cfg_save_runtime ( void )
+{
+    /* 1. sběr modulů jádra na vlákně emulátoru (háčky save čtou stav
+     *    zařízení); toto vlákno čeká a prvků se nedotýká */
+    en_DBGAPI_SUBMIT_STATUS st = dbgapi_ui_submit_cmd_sync_ex ( &g_dbgapi_cmdrq_queue,
+                                                                DBGAPI_CMD_CFG_COLLECT_CORE,
+                                                                DBGAPI_CMD_ORIGIN_INTERNAL,
+                                                                NULL, NULL,
+                                                                DBGAPI_UI_CFG_SAVE_TIMEOUT_MS );
+    if ( st != DBGAPI_SUBMIT_OK )
+    {
+        fprintf ( stderr, "%s(): core configuration not collected (status %d), INI not saved now\n",
+                  __func__, (int) st );
+        return false;
+    };
+    /* 2. sběr modulů UI a zápis souboru na tomto vlákně */
+    return cfgmain_runtime_write ( );
 }
 
 
@@ -7099,8 +7214,10 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
              * cfgmodule_get_element_by_name najde element a podle
              * jeho typu naplní out_value (heap-alokovaný g_strdup) a
              * out_type, u číselné vazby na proměnnou i out_live
-             * (dbgapi_settings_live_value()). Caller (MCP dispatch)
-             * uvolňuje out_value a out_live přes g_free. */
+             * (dbgapi_settings_get_fill()). Caller (MCP dispatch)
+             * uvolňuje out_value a out_live přes g_free. Prvek vlastníka
+             * UI se zde nečte: out_result DBGAPI_SETTINGS_UI_OWNED
+             * a out_ui_elm, hodnotu přečte volající na vlákně UI. */
             st_DBGAPI_SETTINGS_PARAM *p =
                 (st_DBGAPI_SETTINGS_PARAM *) rq->data_ptr;
             if ( !p || !p->module || !p->element )
@@ -7111,6 +7228,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             };
             p->out_value = NULL;
             p->out_live = NULL;
+            p->out_ui_elm = NULL;
             p->out_type = DBGAPI_SETTINGS_TYPE_UNKNOWN;
             CFGMOD *mod =
                 cfgroot_get_module_by_name ( g_cfgmain, (char *) p->module );
@@ -7128,67 +7246,19 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 rq->success = false;
                 break;
             };
-            p->out_live = dbgapi_settings_live_value ( elm );
-            if ( !p->out_live && bootdev_cfg_is_key ( p->module, p->element ) )
+            if ( elm->owner == CFGOWNER_UI )
             {
-                /* [CMT] run_mzf_device: element drží INI hodnotu, menu mění
-                 * nastavení modulu bootstrap_device (pod jeho zámkem) */
-                char dev[ BOOTDEV_TEXT_MAX ];
-                bootdev_setting_get_text ( dev, sizeof ( dev ) );
-                p->out_live = g_strdup ( dev );
+                /* Prvek UI: hodnotu i navázanou proměnnou mění vlákno UI
+                 * (texty filtrů Events za běhu přes realloc), odtud se
+                 * nečtou. Volající je přečte na vlákně UI
+                 * (dbgapi_settings_get_ui_owned()). Vlastník prvku se po
+                 * registraci nemění, čtení elm->owner je bezpečné. */
+                p->out_ui_elm = elm;
+                p->out_result = DBGAPI_SETTINGS_UI_OWNED;
+                rq->success = false;
+                break;
             };
-            switch ( elm->type )
-            {
-                case CFGENTYPE_UNSIGNED:
-                {
-                    unsigned v = cfgelement_get_unsigned_value ( elm );
-                    p->out_value = g_strdup_printf ( "%u", v );
-                    p->out_type  = DBGAPI_SETTINGS_TYPE_UNSIGNED;
-                    break;
-                };
-                case CFGENTYPE_BOOL:
-                {
-                    int v = cfgelement_get_bool_value ( elm );
-                    p->out_value = g_strdup ( v ? "true" : "false" );
-                    p->out_type  = DBGAPI_SETTINGS_TYPE_BOOL;
-                    break;
-                };
-                case CFGENTYPE_TEXT:
-                {
-                    char *v = cfgelement_get_text_value ( elm );
-                    p->out_value = g_strdup ( v ? v : "" );
-                    p->out_type  = DBGAPI_SETTINGS_TYPE_TEXT;
-                    break;
-                };
-                case CFGENTYPE_KEYWORD:
-                {
-                    char *kw = cfgelement_get_keyword_by_value ( elm );
-                    p->out_value = g_strdup ( kw ? kw : "" );
-                    p->out_type  = DBGAPI_SETTINGS_TYPE_KEYWORD;
-                    break;
-                };
-                case CFGENTYPE_FLOAT:
-                {
-                    float v = cfgelement_get_float_value ( elm );
-                    p->out_value = g_strdup_printf ( "%g", (double) v );
-                    p->out_type  = DBGAPI_SETTINGS_TYPE_FLOAT;
-                    break;
-                };
-                default:
-                    p->out_result = -3;
-                    rq->success = false;
-                    break;
-            };
-            if ( p->out_value )
-            {
-                p->out_result = 0;
-                rq->success = true;
-            }
-            else
-            {
-                g_free ( p->out_live );
-                p->out_live = NULL;
-            };
+            rq->success = dbgapi_settings_get_fill ( p, elm );
             break;
         }
 
@@ -7243,6 +7313,16 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 rq->success = false;
                 break;
             };
+            if ( elm->owner == CFGOWNER_UI )
+            {
+                /* Prvek UI smí měnit jen vlákno UI (hodnota, navázaná
+                 * proměnná, háček propagate). Whitelist MCP vrstvy žádný
+                 * prvek UI neobsahuje; tady pojistka pro jiné volající. */
+                p->out_result = -5;
+                rq->success = false;
+                break;
+            };
+            cfgmain_audit_access ( "set", false, p->module, p->element );
             /* Sekce jádra devbus [DEVBUS]: politika kolize a model nebuzené
              * sběrnice (klíčová slova), hodnota i do elementu INI. */
             if ( devbus_cfg_is_core_section ( p->module ) )
@@ -10190,6 +10270,16 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             dbgapi_cmt_tape_counts ( &count, &p->out_current_block );
             p->out_installed = ( uint8_t ) ( CMTHACK_TEST_IS_INSTALLED ? 1 : 0 );
             rq->success = ( p->out_result >= 0 );
+            break;
+        }
+
+        case DBGAPI_CMD_CFG_COLLECT_CORE:
+        {
+            /* Uložení INI za běhu (dbgapi_ui_cfg_save_runtime()): háčky save
+             * modulů jádra čtou stav zařízení, proto běží zde na vlákně
+             * emulátoru; vlákno UI čeká a soubor pak zapíše samo. */
+            cfgmain_runtime_collect_core ( );
+            rq->success = true;
             break;
         }
 

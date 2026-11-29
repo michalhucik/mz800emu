@@ -357,6 +357,30 @@ void dbgapi_ui_unregister_msg_callback(void);
 void dbgapi_ui_invoke_msg_callback(en_DBGAPI_MSG msg, st_DBGAPI_MSG_DATA *data);
 
 
+/** @brief Limit čekání dbgapi_ui_cfg_save_runtime() na vyzvednutí sběru jádra emu vláknem [ms]. */
+#define DBGAPI_UI_CFG_SAVE_TIMEOUT_MS 2000
+
+/**
+ * @brief Uloží INI za běhu emulátoru (výslovné uložení z UI).
+ *
+ * Dvě fáze jako při ukončení: emu vlákno na příkaz
+ * DBGAPI_CMD_CFG_COLLECT_CORE sebere hodnoty modulů jádra (háčky save
+ * čtou stav zařízení; toto vlákno mezitím čeká), pak toto vlákno sebere
+ * hodnoty modulů UI a zapíše soubor (cfgmain_runtime_write()). Žádný
+ * háček jádra tak neběží na vlákně UI a žádný háček UI na emu vlákně.
+ *
+ * @return true = INI zapsáno; false = nezapsáno: emu vlákno sběr do
+ *         DBGAPI_UI_CFG_SAVE_TIMEOUT_MS nevyzvedlo nebo se ukončuje
+ *         (hlášení na stderr), nebo zápis přenechán uložení při ukončení
+ *         (cfgmain_runtime_write()). Hodnoty se pak uloží při ukončení.
+ * @pre UI vlákno (hlavní vlákno); nevolat z emu vlákna (deadlock).
+ *      Po cfgmain_init(), před cfgmain_exit_finish().
+ * @note Volba --no-save-ini zápis nepotlačuje (jako dřív cfgroot_save()
+ *       v dialogu nastavení MCP).
+ */
+bool dbgapi_ui_cfg_save_runtime(void);
+
+
 #ifdef __cplusplus
 }
 #endif

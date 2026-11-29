@@ -59,6 +59,9 @@ st_CFGMODULE* cfgcommon_new_module ( struct st_CFGROOT *parent, char *module_nam
     CFGCOMMON_MALLOC_ERROR ( m == NULL );
     memset ( m, 0x00, sizeof ( st_CFGMODULE ) );
     m->parent = parent;
+    m->reg_owner = CFGOWNER_CORE;
+    m->propagate_cb_owner = CFGOWNER_CORE;
+    m->save_cb_owner = CFGOWNER_CORE;
 
     cfgcommon_set_text ( &m->name, module_name );
 
@@ -179,6 +182,7 @@ void cfgmodule_set_propagate_cb ( st_CFGMODULE *m, cfgmodule_propagate_cb_t cbex
 
     m->propagate_cb.exec = cbexec;
     m->propagate_cb.data = cbdata;
+    m->propagate_cb_owner = m->reg_owner;
 }
 
 
@@ -194,6 +198,45 @@ void cfgmodule_set_save_cb ( st_CFGMODULE *m, cfgmodule_save_cb_t cbexec, void *
 
     m->save_cb.exec = cbexec;
     m->save_cb.data = cbdata;
+    m->save_cb_owner = m->reg_owner;
+}
+
+
+/**
+ * @brief Nastaví vlastníka pro další registrace v modulu (viz cfgmodule.h)
+ * @param m Ukazatel na modul
+ * @param owner Nový vlastník registrací
+ * @return Předchozí vlastník registrací
+ */
+en_CFGOWNER cfgmodule_set_registration_owner ( st_CFGMODULE *m, en_CFGOWNER owner ) {
+
+    assert ( m != NULL );
+    assert ( ( owner == CFGOWNER_CORE ) || ( owner == CFGOWNER_UI ) );
+
+    en_CFGOWNER previous = m->reg_owner;
+    m->reg_owner = owner;
+    return previous;
+}
+
+
+/**
+ * @brief Přidělí celý modul jednomu vlastníkovi (viz cfgmodule.h)
+ * @param m Ukazatel na modul
+ * @param owner Vlastník celého modulu
+ */
+void cfgmodule_assign_owner ( st_CFGMODULE *m, en_CFGOWNER owner ) {
+
+    assert ( m != NULL );
+    assert ( ( owner == CFGOWNER_CORE ) || ( owner == CFGOWNER_UI ) );
+
+    m->reg_owner = owner;
+    m->propagate_cb_owner = owner;
+    m->save_cb_owner = owner;
+
+    int i;
+    for ( i = 0; i < m->elements_count; i++ ) {
+        m->elements[i]->owner = owner;
+    };
 }
 
 
@@ -346,16 +389,28 @@ char* cfgmodule_get_element_keyword_by_default_value_by_name ( st_CFGMODULE *m, 
  * @param m Ukazatel na modul
  */
 void cfgmodule_propagate ( st_CFGMODULE *m ) {
+    cfgmodule_propagate_owner ( m, CFGOWNER_ALL );
+}
+
+
+/**
+ * @brief Přenese do aplikace hodnoty elementů vybraných vlastníků (viz cfgmodule.h)
+ * @param m Ukazatel na modul
+ * @param owners Maska vlastníků
+ */
+void cfgmodule_propagate_owner ( st_CFGMODULE *m, unsigned owners ) {
 
     assert ( m != NULL );
 
     int i;
     for ( i = 0; i < m->elements_count; i++ ) {
         st_CFGELEMENT *e = m->elements[i];
+        if ( 0 == ( (unsigned) e->owner & owners ) ) continue;
         cfgelement_propagate ( e );
     };
 
-    if ( NULL != m->propagate_cb.exec ) {
+    if ( ( NULL != m->propagate_cb.exec ) && ( 0 != ( (unsigned) m->propagate_cb_owner & owners ) ) ) {
+        cfgcommon_notify_hook ( CFGHOOK_MODULE_PROPAGATE, m->propagate_cb_owner, m->name, NULL );
         m->propagate_cb.exec ( m, m->propagate_cb.data );
     };
 }
@@ -363,9 +418,54 @@ void cfgmodule_propagate ( st_CFGMODULE *m ) {
 
 /**
  * @brief Ulozi vsechny elementy modulu do INI souboru
+ *
+ * Sběr všech vlastníků a zápis sekce.
+ *
  * @param m Ukazatel na modul
  */
 void cfgmodule_save ( st_CFGMODULE *m ) {
+    cfgmodule_collect ( m, CFGOWNER_ALL );
+    cfgmodule_write ( m );
+
+    /* zachycené texty už nejsou potřeba (další zápis bez sběru by zapsal staré hodnoty) */
+    int i;
+    for ( i = 0; i < m->elements_count; i++ ) {
+        cfgelement_discard_collected ( m->elements[i] );
+    };
+}
+
+
+/**
+ * @brief Sběr hodnot elementů vybraných vlastníků z aplikace (viz cfgmodule.h)
+ * @param m Ukazatel na modul
+ * @param owners Maska vlastníků
+ */
+void cfgmodule_collect ( st_CFGMODULE *m, unsigned owners ) {
+
+    assert ( m != NULL );
+
+    if ( ( NULL != m->save_cb.exec ) && ( 0 != ( (unsigned) m->save_cb_owner & owners ) ) ) {
+        cfgcommon_notify_hook ( CFGHOOK_MODULE_SAVE, m->save_cb_owner, m->name, NULL );
+        m->save_cb.exec ( m, m->save_cb.data );
+    }
+
+    int i;
+    for ( i = 0; i < m->elements_count; i++ ) {
+        st_CFGELEMENT *e = m->elements[i];
+        if ( 0 == ( (unsigned) e->owner & owners ) ) continue;
+        cfgelement_collect ( e );
+    };
+}
+
+
+/**
+ * @brief Zápis sekce modulu z hodnot uložených v elementech (viz cfgmodule.h)
+ *
+ * Dva průchody: nejdřív elementy jádra, potom elementy UI.
+ *
+ * @param m Ukazatel na modul
+ */
+void cfgmodule_write ( st_CFGMODULE *m ) {
 
     assert ( m != NULL );
 
@@ -373,14 +473,15 @@ void cfgmodule_save ( st_CFGMODULE *m ) {
 
     fprintf ( r->ini_fp, "[%s]\n", m->name );
 
-    if ( NULL != m->save_cb.exec ) {
-        m->save_cb.exec ( m, m->save_cb.data );
-    }
-
-    int i;
-    for ( i = 0; i < m->elements_count; i++ ) {
-        st_CFGELEMENT *e = m->elements[i];
-        cfgelement_save ( e );
+    static const en_CFGOWNER order[] = { CFGOWNER_CORE, CFGOWNER_UI };
+    unsigned pass;
+    for ( pass = 0; pass < sizeof ( order ) / sizeof ( order[0] ); pass++ ) {
+        int i;
+        for ( i = 0; i < m->elements_count; i++ ) {
+            st_CFGELEMENT *e = m->elements[i];
+            if ( e->owner != order[pass] ) continue;
+            cfgelement_write ( e );
+        };
     };
 
     fprintf ( r->ini_fp, "\n" );
@@ -501,6 +602,25 @@ static void cfgmodule_warn_rejected ( const st_CFGMODULE *m, const st_CFGELEMENT
  *         neexistuje - bez hlášení; nejde otevřít - baseui_error())
  */
 int cfgmodule_parse ( st_CFGMODULE *m ) {
+    return cfgmodule_parse_owner ( m, CFGOWNER_ALL );
+}
+
+
+/**
+ * @brief Načte z INI souboru hodnoty elementů vybraných vlastníků
+ *
+ * Chování jako cfgmodule_parse() (tam je popsané čtení a odmítnuté
+ * hodnoty); klíč, jehož element patří vlastníkovi mimo masku, se přeskočí
+ * beze změny hodnoty a bez varování. Soubor se čte přes místní popisovač
+ * (r->ini_fp se nepoužívá), aby čtení jednoho vlákna nesdílelo stav kořene
+ * s jiným vláknem.
+ *
+ * @param m Ukazatel na modul
+ * @param owners Maska vlastníků (en_CFGOWNER, CFGOWNER_ALL)
+ * @return EXIT_SUCCESS pri uspechu, EXIT_FAILURE pri chybe (soubor
+ *         neexistuje - bez hlášení; nejde otevřít - baseui_error())
+ */
+int cfgmodule_parse_owner ( st_CFGMODULE *m, unsigned owners ) {
 
     assert ( m != NULL );
 
@@ -510,7 +630,8 @@ int cfgmodule_parse ( st_CFGMODULE *m ) {
      * v locale "C" soubor s diakritikou v cestě "nenajde"). */
     if ( g_access ( r->filename, F_OK ) == -1 ) return EXIT_FAILURE; /* Konfiguracni soubor neexistuje */
 
-    if ( !( r->ini_fp = baseui_tools_file_open ( r->filename, "r" ) ) ) {
+    FILE *fp = baseui_tools_file_open ( r->filename, "r" );
+    if ( !fp ) {
         baseui_error ( "Can't open file '%s' to read: %s", r->filename, strerror ( errno ) );
         return EXIT_FAILURE;
     };
@@ -522,7 +643,7 @@ int cfgmodule_parse ( st_CFGMODULE *m ) {
     int flag_ignore_long_line = 0;
     unsigned found_elements = 0;
 
-    while ( fgets ( str_line, sizeof ( str_line ), r->ini_fp ) ) {
+    while ( fgets ( str_line, sizeof ( str_line ), fp ) ) {
 
         unsigned str_length = strlen ( str_line );
 
@@ -602,7 +723,8 @@ int cfgmodule_parse ( st_CFGMODULE *m ) {
                     if ( equating_found == 1 ) {
                         element_valtxt = cfgcommon_search_first_char ( element_valtxt, str_length );
                         st_CFGELEMENT *e = cfgmodule_get_element_by_name ( m, element_name );
-                        if ( e != NULL ) {
+                        /* klíč cizího vlastníka: jeho hodnotu načte (nebo už načetl) vlastník sám */
+                        if ( ( e != NULL ) && ( 0 != ( (unsigned) e->owner & owners ) ) ) {
 
                             found_elements++;
 
@@ -716,7 +838,7 @@ int cfgmodule_parse ( st_CFGMODULE *m ) {
         };
     };
 
-    fclose ( r->ini_fp );
+    fclose ( fp );
 
     return EXIT_SUCCESS;
 }

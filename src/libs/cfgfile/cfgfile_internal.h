@@ -72,6 +72,19 @@ extern "C" {
      */
     extern void cfgcommon_destroy_element ( st_CFGELEMENT *e );
 
+    /**
+     * @brief Ohlásí pozorovateli (cfgroot_set_hook_observer()), že se právě volá háček.
+     *
+     * Volá se těsně před háčkem, na vlákně, které ho volá. Bez pozorovatele
+     * (běžný stav) nic nedělá.
+     *
+     * @param kind Druh háčku.
+     * @param owner Vlastník háčku (elementu, nebo callbacku modulu).
+     * @param module_name Jméno sekce; ne NULL.
+     * @param element_name Jméno klíče, u háčku modulu NULL.
+     */
+    extern void cfgcommon_notify_hook ( en_CFGHOOK kind, en_CFGOWNER owner, const char *module_name, const char *element_name );
+
 
 #ifdef __cplusplus
 }

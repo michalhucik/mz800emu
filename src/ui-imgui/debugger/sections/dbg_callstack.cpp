@@ -1054,6 +1054,7 @@ extern "C" void dbg_callstack_cfg_init(void)
 
     CFGMOD *cmod = cfgroot_register_new_module(g_cfgmain, (char *)"CALLSTACK_PANEL");
     if (!cmod) return;
+    cfgmodule_set_registration_owner(cmod, CFGOWNER_UI); /* sekce UI: háčky volá jen vlákno UI */
 
     CFGELM *elm;
     /* pole jsou bool: vazba cfgelement_bind_bool() (vazba handlery by četla a zapisovala int přes sousední pole) */

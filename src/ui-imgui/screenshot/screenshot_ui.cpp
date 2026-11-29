@@ -544,6 +544,7 @@ void imgui_screenshot_window_cfg_init(void)
     s_cfg_window_registered = true;
     CFGMOD *cmod = cfgroot_register_new_module(g_cfgmain, (char *)"SCREENSHOT_UI");
     if (!cmod) return; /* duplicitní modul - okno pojede bez persistence */
+    cfgmodule_set_registration_owner(cmod, CFGOWNER_UI); /* sekce UI: háčky volá jen vlákno UI */
     CFGELM *elm = cfgmodule_register_new_element(cmod, (char *)"window", CFGENTYPE_BOOL, 0);
     cfgelement_set_propagate_cb(elm, ss_cfg_propagate_window, NULL);
     cfgelement_set_save_cb(elm, ss_cfg_save_window, NULL);

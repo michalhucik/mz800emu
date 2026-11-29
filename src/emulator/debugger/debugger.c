@@ -32,27 +32,16 @@
 
 #include "debugger.h"
 
-/* NOT_HAVE_DEBUGGER_UI je historický guard ze starého GTK3 portu -
- * dnes vždy defined v debugger buildu (= odpovídající #ifndef bloky
- * jsou mrtvý kód, kandidát na další cleanup). POZOR: tento guard
- * NErozliší ImGui production vs headless test build - pro registrace,
- * které mají běžet v ImGui production ale ne v test core, použij
- * #ifndef MZTEST_HEADLESS. */
-#define NOT_HAVE_DEBUGGER_UI
-
 /*
  * ui_debugger_* — implementovány v ImGui UI vrstvě
  * (src/ui-imgui/debugger/debugger_window.cpp). Z vlákna emulátoru jen
  * ui_debugger_request_show_main_window() (čekající požadavek, bez zápisu
  * do g_gui); ui_debugger_show/hide_main_window() jen z vlákna UI
- * (*_request varianty).
+ * (*_request varianty). Konfiguraci oken debuggeru registruje UI samo
+ * (ui_debugger_cfg_init(), src/ui-imgui/debugger/debugger_cfg.cpp), jádro
+ * z ní nic nevolá.
  */
 #include "ui-imgui/debugger/debugger_window.h"
-#include "ui-imgui/debugger/breakpoints/bpt_window.h"
-#include "ui-imgui/debugger/sections/dbg_extra_disasm.h"
-#include "ui-imgui/debugger/sections/dbg_disassembled.h"
-#include "ui-imgui/debugger/sections/dbg_stack_panel.h"
-#include "ui-imgui/debugger/sections/dbg_callstack.h"
 
 #include "mzarch/mzarch.h"
 #include "mzarch/mzarch_platform_functions.h"
@@ -87,17 +76,6 @@
 #include "watch.h"
 #include "watch_cache.h"  /* Phase E: per-row cache + snapshot baseline */
 #include "watch_emu_cache.h"  /* V1.D.2.C: dispatch-side thread-safe mirror */
-#if ( MZARCH == 800 ) || ( MZARCH == 1500 ) || ( MZARCH == 700 )
-#include "ui-imgui/debugger/heatmap/mhmap_window.h"
-#include "ui-imgui/debugger/ioview/io_window.h"
-#include "ui-imgui/debugger/busmap/bus_window.h"
-#include "ui-imgui/debugger/memmap/memmap_window.h"
-#include "ui-imgui/debugger/memsearch_window/memsearch_window.h"
-#include "ui-imgui/debugger/dasm_window/dasm_window.h"
-/* membrowser mutant V0 - Memory Browser hex MVP. */
-#include "ui-imgui/debugger/membrowser/membrowser_window.h"
-#include "ui-imgui/debugger/eventview/event_viewer_window.h"
-#endif
 #include "libs/sdlapp/sdlapp_options.h"
 #include "main.h"   /* g_sdlapp pro sdlapp_paths_resolve_* */
 #include "libs/cfgfile/cfgtools.h"
@@ -290,34 +268,32 @@ void debugger_reset_history ( void ) {
 }
 
 
-void debugger_membrowser_selected_addr_propagatecfg_cb ( void *e, void *data ) {
-    (void)data;
-#ifdef NOT_HAVE_DEBUGGER_UI
-    (void)e;
-#else
-    char *encoded_txt = cfgelement_get_text_value ( (CFGELM *) e );
-
-    int ret = EXIT_FAILURE;
-    int value = cfgtools_strtol ( encoded_txt, &ret );
-
-    if ( ret == EXIT_FAILURE ) {
-        value = 0;
+/**
+ * @brief Vrátí sekce oken debuggeru na jejich dřívější místo v pořadí sekcí INI.
+ *
+ * Sekce registruje vlákno UI před startem vlákna emulátoru
+ * (ui_debugger_cfg_init()), v poli modulů kořene tedy stojí před sekcemi
+ * jádra. Dřív je registrovala debugger_init() v tomto místě; přesun na
+ * konec pole (cfgroot_move_module_to_end()) v původním pořadí zachová
+ * pořadí sekcí v uloženém INI. Háčky sekcí se nevolají, jejich elementů se
+ * funkce nedotýká. Sekce, která neexistuje (sestavení bez UI, testy), se
+ * přeskočí.
+ *
+ * @pre Vlákno emulátoru v debugger_init(); g_cfgmain existuje. Vlákno UI
+ *      v té době moduly neregistruje ani neukládá (pole modulů se mění
+ *      bez zámku, stejně jako při registraci modulů jádra).
+ */
+static void debugger_cfg_place_ui_sections ( void ) {
+    static const char *const sections[] = {
+        "BUS_MAP_PANEL", "MEMMAP_WINDOW", "MEMSEARCH_WINDOW",
+        "MEMBROWSER_WINDOW", "MEMBROWSER_WINDOW_MAIN", "MEMBROWSER_WINDOW_2", "MEMBROWSER_WINDOW_3",
+        "MEMBROWSER_WINDOW_4", "MEMBROWSER_WINDOW_5", "MEMORY_DIFF_WINDOW",
+        "EVENT_VIEWER_WINDOW", "EVENT_LOG_FILTERS", "BREAKPOINTS_PANEL", "DASM_WINDOW",
+        "STACK_PANEL", "CALLSTACK_PANEL",
     };
-
-    g_membrowser.selected_addr = value;
-#endif
-}
-
-
-void debugger_membrowser_selected_addr_save_cb ( void *e, void *data ) {
-    (void)data;
-#ifdef NOT_HAVE_DEBUGGER_UI
-    (void)e;
-#else
-    char value_txt[20];
-    sprintf ( value_txt, "0x%04x", g_membrowser.selected_addr );
-    cfgelement_set_text_value ( (CFGELM *) e, value_txt );
-#endif
+    for ( unsigned i = 0; i < sizeof ( sections ) / sizeof ( sections[0] ); i++ ) {
+        cfgroot_move_module_to_end ( g_cfgmain, cfgroot_get_module_by_name ( g_cfgmain, (char *) sections[i] ) );
+    };
 }
 
 
@@ -331,7 +307,7 @@ void debugger_init ( void ) {
     debugger_step_call ( 0 );
     bptmap_init ( );
     breakpoints_init ( );    /* breakpoints modul — vyšší vrstva nad bptmap */
-    bpt_state_init ( );      /* UI stav breakpointů — musí být před prvním Alt+B */
+    /* stav okna breakpointů (bpt_state_init()) nastavuje vlákno UI v ui_debugger_cfg_init() */
     sym_db_init ( );         /* symbol DB (D.8) - prázdná, populated user load akcí */
     sym_db_cfg_init ( );     /* V1.7+ 3.2: cfg [SYMBOLS] + auto-load .lbl */
     bookmarks_init ( );      /* Bookmarks - storage + cfg + auto-load */
@@ -357,7 +333,13 @@ void debugger_init ( void ) {
      * v sekci [STACK_HISTORY]). Ring buffer obsahu se NEpersistuje. */
     stack_history_cfg_init ( );
 
-    CFGMOD *cmod = cfgroot_register_new_module ( g_cfgmain, "DEBUGGER" );
+    /* Sekce [DEBUGGER] je smíšená: klíče okna Memory Heatmap (mhwindow_*)
+     * do ní před startem tohoto vlákna zaregistrovalo UI
+     * (ui_debugger_cfg_init()). Jádro ji jen otevře pro své klíče, čte
+     * a přenáší jen je (CFGOWNER_CORE) a vrátí ji na původní místo v pořadí
+     * sekcí INI. V sestavení bez UI (testy) sekci založí. */
+    CFGMOD *cmod = cfgroot_open_module ( g_cfgmain, "DEBUGGER", CFGOWNER_CORE );
+    cfgroot_move_module_to_end ( g_cfgmain, cmod );
 
     CFGELM *elm;
     elm = cfgmodule_register_new_element ( cmod, "auto_save_breakpoints", CFGENTYPE_BOOL, 1 );
@@ -397,12 +379,6 @@ void debugger_init ( void ) {
      * Plná cesta meta.json = <cdl_export_dir>/<cdl_export_name>.json. */
     elm = cfgmodule_register_new_element ( cmod, "cdl_export_name", CFGENTYPE_TEXT, "cdl-export" );
     cfgelement_bind ( elm, (void*) &g_debugger.cdl_export_name );
-
-#ifndef NOT_HAVE_DEBUGGER_UI
-    elm = cfgmodule_register_new_element ( cmod, "focus_to_addr_history", CFGENTYPE_TEXT, "0x0000" );
-    cfgelement_set_propagate_cb ( elm, ui_debugger_focus_to_addr_history_propagatecfg_cb, NULL );
-    cfgelement_set_save_cb ( elm, ui_debugger_focus_to_addr_history_save_cb, NULL );
-#endif
 
     elm = cfgmodule_register_new_element ( cmod, "screen_refresh_on_edit", CFGENTYPE_BOOL, 0 );
     cfgelement_set_handlers ( elm, (void*) &g_debugger.screen_refresh_on_edit, (void*) &g_debugger.screen_refresh_on_edit );
@@ -512,235 +488,27 @@ void debugger_init ( void ) {
     elm = cfgmodule_register_new_element ( cmod, "wp_show_gdg", CFGENTYPE_BOOL, 0 );
     cfgelement_set_handlers ( elm, (void*) &g_debugger.wp_show_gdg, (void*) &g_debugger.wp_show_gdg );
 
-#ifndef NOT_HAVE_DEBUGGER_UI
-    /* Disassembled hlavní instance: persistence per-instance dynamic flagů
-     * (disasm_main_follow_pc, disasm_main_show_tstates). */
-    dbg_disassembled_register_cfg ( cmod );
+    /* jen klíče jádra: klíče okna (mhwindow_*) už načetlo a přeneslo UI */
+    cfgmodule_parse_owner ( cmod, CFGOWNER_CORE );
+    cfgmodule_propagate_owner ( cmod, CFGOWNER_CORE );
 
-    /* Sekundární Disassembly okna #2-#5: persistence focus_addr a per-instance
-     * flagů (follow_pc, show_tstates) per okno.
-     * Klíče disasm_extra<N>_focus / _follow_pc / _show_tstates.
-     * Visibility se nepersistuje (default closed). */
-    dbg_extra_disasm_register_cfg ( cmod );
-#endif
-
-#ifndef NOT_HAVE_DEBUGGER_UI
-    // ui_membrowser
-    elm = cfgmodule_register_new_element ( cmod, "membrowser_sharp_ascii", CFGENTYPE_BOOL, 0 );
-    cfgelement_set_handlers ( elm, (void*) &g_membrowser.sh_ascii_conversion, (void*) &g_membrowser.sh_ascii_conversion );
-
-    elm = cfgmodule_register_new_element ( cmod, "membrowser_show_comparative", CFGENTYPE_BOOL, 0 );
-    cfgelement_set_handlers ( elm, (void*) &g_membrowser.show_comparative, (void*) &g_membrowser.show_comparative );
-
-    elm = cfgmodule_register_new_element ( cmod, "membrowser_forced_screen_refresh", CFGENTYPE_BOOL, 0 );
-    cfgelement_set_handlers ( elm, (void*) &g_membrowser.forced_screen_refresh, (void*) &g_membrowser.forced_screen_refresh );
-
-    elm = cfgmodule_register_new_element ( cmod, "membrowser_memsrc", CFGENTYPE_KEYWORD, MEMBROWSER_SOURCE_MAPED,
-                                           MEMBROWSER_SOURCE_MAPED, "MAPED",
-                                           MEMBROWSER_SOURCE_RAM, "RAM",
-                                           MEMBROWSER_SOURCE_VRAM, "VRAM",
-                                           MEMBROWSER_SOURCE_MZ700ROM, "MZ700ROM",
-                                           MEMBROWSER_SOURCE_CGROM, "CGROM",
-                                           MEMBROWSER_SOURCE_MZ800ROM, "MZ800ROM",
-                                           MEMBROWSER_SOURCE_PEZIK_E8, "PEZIK_E8",
-                                           MEMBROWSER_SOURCE_PEZIK_68, "PEZIK_68",
-                                           MEMBROWSER_SOURCE_MZ1R18, "MZ1R18",
-                                           MEMBROWSER_SOURCE_MEMEXT_PEHU, "MEMEXT_PEHU",
-                                           MEMBROWSER_SOURCE_MEMEXT_LUFTNER, "MEMEXT_LUFTNER",
-                                           -1 );
-    cfgelement_set_handlers ( elm, (void*) &g_membrowser.memsrc, (void*) &g_membrowser.memsrc );
-#endif
-    /*
-        elm = cfgmodule_register_new_element ( cmod, "membrowser_page", CFGENTYPE_UNSIGNED, 0, 0, 0xffffffff );
-        cfgelement_set_handlers ( elm, (void*) &g_membrowser.page, (void*) &g_membrowser.page );
-
-        elm = cfgmodule_register_new_element ( cmod, "membrowser_selected_addr", CFGENTYPE_TEXT, "0x0000" );
-        cfgelement_set_propagate_cb ( elm, debugger_membrowser_selected_addr_propagatecfg_cb, NULL );
-        cfgelement_set_save_cb ( elm, debugger_membrowser_selected_addr_save_cb, NULL );
-     */
-#ifndef NOT_HAVE_DEBUGGER_UI
-    elm = cfgmodule_register_new_element ( cmod, "membrowser_pzik_addressing", CFGENTYPE_KEYWORD, MEMBROWSER_PEZIK_ADDRESSING_BE,
-                                           MEMBROWSER_PEZIK_ADDRESSING_BE, "B_ENDIAN",
-                                           MEMBROWSER_PEZIK_ADDRESSING_LE, "L_ENDIAN",
-                                           -1 );
-    cfgelement_set_handlers ( elm, (void*) &g_membrowser.pezik_addressing, (void*) &g_membrowser.pezik_addressing );
-
-    elm = cfgmodule_register_new_element ( cmod, "membrowser_vram_plane", CFGENTYPE_UNSIGNED, 0, 0, 3 );
-    cfgelement_set_handlers ( elm, (void*) &g_membrowser.vram_plane, (void*) &g_membrowser.vram_plane );
-
-    elm = cfgmodule_register_new_element ( cmod, "membrowser_pezik_e8_bank", CFGENTYPE_UNSIGNED, 0, 0, 0x07 );
-    cfgelement_set_handlers ( elm, (void*) &g_membrowser.pezik_bank[1], (void*) &g_membrowser.pezik_bank[1] );
-
-    elm = cfgmodule_register_new_element ( cmod, "membrowser_pezik_68_bank", CFGENTYPE_UNSIGNED, 0, 0, 0x07 );
-    cfgelement_set_handlers ( elm, (void*) &g_membrowser.pezik_bank[0], (void*) &g_membrowser.pezik_bank[0] );
-
-    elm = cfgmodule_register_new_element ( cmod, "membrowser_mr1z18_bank", CFGENTYPE_UNSIGNED, 0, 0, 0xff );
-    cfgelement_set_handlers ( elm, (void*) &g_membrowser.mr1z18_bank, (void*) &g_membrowser.mr1z18_bank );
-
-    elm = cfgmodule_register_new_element ( cmod, "membrowser_pehu_bank", CFGENTYPE_UNSIGNED, 0, 0, 0x3f );
-    cfgelement_set_handlers ( elm, (void*) &g_membrowser.memext_pehu_bank, (void*) &g_membrowser.memext_pehu_bank );
-
-    elm = cfgmodule_register_new_element ( cmod, "membrowser_memext_luftner_bank", CFGENTYPE_UNSIGNED, 0, 0, 0xff );
-    cfgelement_set_handlers ( elm, (void*) &g_membrowser.memext_luftner_bank, (void*) &g_membrowser.memext_luftner_bank );
-#endif
-
-#if ( MZARCH == 800 ) || ( MZARCH == 1500 ) || ( MZARCH == 700 )
-    /* Memory Heatmap GUI okno persistence (color mode, threshold, zoom, atd.).
-     * Registrujeme do stejného DEBUGGER cfg modulu jako ostatní debug klíče. */
-    mhmap_window_register_persistence ( cmod );
-#endif
-
-    cfgmodule_parse ( cmod );
-    cfgmodule_propagate ( cmod );
-
-    /* I/O Ports panel persistence - samostatná sekce [IO_PORTS_PANEL]
-     * (per UX spec a Michalovo rozhodnutí). Klíč history_capacity patří
-     * jádru (g_io_history_cfg_capacity, io_history_init_from_cfg() níže
-     * z něj alokuje ring); ostatní klíče (collapse_<chip>,
-     * history_auto_follow, tracking_active, ...) registruje okno, jen
-     * mimo headless test build (viz guard níže). */
+    /* I/O Ports panel - sekce [IO_PORTS_PANEL], také smíšená. Klíče
+     * history_capacity a record_mask patří jádru
+     * (g_io_history_cfg_capacity, io_history_init_from_cfg() níže z něj
+     * alokuje ring); ostatní klíče (history_auto_follow, tracking_active,
+     * ...) do ní dřív zaregistrovalo okno (ui_debugger_cfg_init()). */
     {
-        CFGMOD *iomod = cfgroot_register_new_module ( g_cfgmain,
-                                                       "IO_PORTS_PANEL" );
-        if ( iomod ) {
-            io_history_register_persistence ( iomod );
-#ifndef MZTEST_HEADLESS
-            io_window_register_persistence ( iomod );
-#endif
-            cfgmodule_parse ( iomod );
-            cfgmodule_propagate ( iomod );
-        }
+        CFGMOD *iomod = cfgroot_open_module ( g_cfgmain, "IO_PORTS_PANEL", CFGOWNER_CORE );
+        cfgroot_move_module_to_end ( g_cfgmain, iomod );
+        io_history_register_persistence ( iomod );
+        cfgmodule_parse_owner ( iomod, CFGOWNER_CORE );
+        cfgmodule_propagate_owner ( iomod, CFGOWNER_CORE );
     }
 
-    /* Bus Map (D6): samostatná sekce [BUS_MAP_PANEL] (režim obarvení,
-     * záložka, šířka inspektoru, legenda, sledování). Klíče registruje okno,
-     * mimo headless test build. */
-    {
-        CFGMOD *bmod = cfgroot_register_new_module ( g_cfgmain, "BUS_MAP_PANEL" );
-        if ( bmod ) {
-#ifndef MZTEST_HEADLESS
-            bus_window_register_persistence ( bmod );
-#endif
-            cfgmodule_parse ( bmod );
-            cfgmodule_propagate ( bmod );
-        }
-    }
-
-    /* UI persistence registrace volající funkce z ui-imgui/ - skip jen v
-     * headless test buildu, kde ui-imgui/ není linkován (jinak undefined
-     * reference). Historický #ifndef NOT_HAVE_DEBUGGER_UI guard sem
-     * nesedí (je vždy defined, vynechal by i production ImGui build). */
-#ifndef MZTEST_HEADLESS
-    /* Memory Map okno persistence - samostatná sekce [MEMMAP_WINDOW].
-     * Klíče: compact_mode (kompaktní vs normální zobrazení banking sloupce). */
-    {
-        CFGMOD *mmod = cfgroot_register_new_module ( g_cfgmain,
-                                                      "MEMMAP_WINDOW" );
-        if ( mmod ) {
-            memmap_window_register_persistence ( mmod );
-            cfgmodule_parse ( mmod );
-            cfgmodule_propagate ( mmod );
-        }
-    }
-
-    /* Memory Search okno persistence - samostatná sekce [MEMSEARCH_WINDOW].
-     * Klíče: space, type, width, big_endian, aligned, digit_encoding,
-     * leading_space, allow_large (nastavení hledání; kandidáti se
-     * neukládají). */
-    {
-        CFGMOD *smod = cfgroot_register_new_module ( g_cfgmain,
-                                                      "MEMSEARCH_WINDOW" );
-        if ( smod ) {
-            memsearch_window_register_persistence ( smod );
-            cfgmodule_parse ( smod );
-            cfgmodule_propagate ( smod );
-        }
-    }
-
-    /* V3 multi-view: 5 instancí Memory Browser oken (main + #2..#5).
-     * Per-instance sekce [MEMBROWSER_WINDOW_MAIN..5] + legacy fallback
-     * sekce [MEMBROWSER_WINDOW] pro upgrade z V0/V1/V2 INI (jednorázová
-     * migrace na MAIN slot, pokud MAIN sekce v INI chybí).
-     *
-     * Registrace + parse + propagate VŠECH sekcí proběhne uvnitř
-     * membrowser_window_register_persistence_all - neopakovat zde.
-     *
-     * V0-leftovers F4: CLI option --memory-browser propagate v
-     * membrowser_window_apply_persisted volaném později z
-     * sdlapp_imgui_video.cpp (až po vytvoření g_gui). */
-    membrowser_window_register_persistence_all ( g_cfgmain );
-
-    /* Events okno persistence - samostatná sekce [EVENT_VIEWER_WINDOW].
-     * Klíče: window_open (bool, start with okno otevřené?),
-     * filter_expression (text, poslední aktivní filter). Emu sekce
-     * [EVENT_LOG] zůstává netknutá (mode/capacity/categories_mask). */
-    {
-        CFGMOD *emod = cfgroot_register_new_module ( g_cfgmain,
-                                                      "EVENT_VIEWER_WINDOW" );
-        if ( emod ) {
-            event_viewer_window_register_persistence ( emod );
-            cfgmodule_parse ( emod );
-            cfgmodule_propagate ( emod );
-        }
-    }
-
-    /* Vlna 2 Commit 15: Saved filter presets - sekce [EVENT_LOG_FILTERS].
-     * User-defined library filter expression bindings (name + expr).
-     * Klíče: preset_00_name .. preset_31_name + preset_00_expr ..
-     * preset_31_expr (fixní 32 slotů, prázdné name = slot nepoužitý). */
-    {
-        CFGMOD *fmod = cfgroot_register_new_module ( g_cfgmain,
-                                                      "EVENT_LOG_FILTERS" );
-        if ( fmod ) {
-            event_viewer_window_register_filters_persistence ( fmod );
-            cfgmodule_parse ( fmod );
-            cfgmodule_propagate ( fmod );
-            event_viewer_window_apply_filters_persisted ( );
-        }
-    }
-
-    /* V1.7 C.3.5: BP list okno per-tab persistence - sekce [BREAKPOINTS_PANEL].
-     * Klíče: active_tab (-1..5), tab_<typ>_filter (text), tab_<typ>_enabled_only
-     * (bool) pro každý z 6 per-typ tabů (exec/mem/io/irq/events/misc).
-     * Po startu propagace nastaví g_bpt_ui.restore_active_tab_once = true,
-     * první render BP okna force-selectne uložený tab. */
-    {
-        CFGMOD *bmod = cfgroot_register_new_module ( g_cfgmain,
-                                                      "BREAKPOINTS_PANEL" );
-        if ( bmod ) {
-            bpt_window_register_persistence ( bmod );
-            cfgmodule_parse ( bmod );
-            cfgmodule_propagate ( bmod );
-        }
-    }
-
-    /* F7 disassembler-window-v1: Disassembler V1 okno persistence - sekce
-     * [DASM_WINDOW] s rozsahem From/To, options (sym_db/CDL/dialect/ORG/
-     * bytes/uppercase) a poslední save path. */
-    {
-        CFGMOD *dmod = cfgroot_register_new_module ( g_cfgmain,
-                                                      "DASM_WINDOW" );
-        if ( dmod ) {
-            dasm_window_register_persistence ( dmod );
-            cfgmodule_parse ( dmod );
-            cfgmodule_propagate ( dmod );
-            dasm_window_apply_persisted ( );
-        }
-    }
-
-    /* V6: Stack Monitor UI panel persistence - sekce [STACK_PANEL] s
-     * UI preferencemi (V10: sp_lines_above slider, show_regions_window,
-     * show_history_window, deprecated lock_sp_center). Definice regionů
-     * jsou v emu vrstve (stack_regions_cfg_init -> sekce [STACK_REGIONS]),
-     * recording flag v sekci [STACK_HISTORY]. UI panel pouze UI preference. */
-    dbg_stack_panel_cfg_init ( );
-
-    /* Callstack (mutant callstack Fáze 2C) UI panel persistence - sekce
-     * [CALLSTACK_PANEL] s filter preferencemi (hide_irq, hide_synth).
-     * Aktivace subsystému je v samostatné sekci [CALLSTACK] (= jádro
-     * callstack.c, viz callstack_init na začátku debugger_init). */
-    dbg_callstack_cfg_init ( );
-#endif
+    /* Sekce oken debuggeru (jen klíče UI) registruje, čte a přenáší vlákno
+     * UI před startem tohoto vlákna (ui_debugger_cfg_init()); jádro jejich
+     * háčky nevolá. Zde se jen vrátí na dřívější místo v pořadí sekcí INI. */
+    debugger_cfg_place_ui_sections ( );
 
     /* CLI options override pro CDL nastavení (po propagaci .ini hodnot).
      * Při invalidní hodnotě vypsat error a pokračovat (ignorovat), aby
