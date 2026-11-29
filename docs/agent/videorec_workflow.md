@@ -142,8 +142,17 @@ Input is the **sidecar** (`sidecar` from the stop reply). Output:
 The script reads the platform, frame size, picture area (canvas) and fps
 from the sidecar (version 4); the MP4 keeps the fps of the recording
 (60 from MZ-700 NTSC and MZ-1500).
+The AVI always has the nominal 50 or 60 fps. `--clock crystal` makes the
+MP4 play at the frame rate, tempo and pitch of the real computer: frame
+rate crystal / ticks per frame (PAL 17734475/354432 = 50.036326 fps, NTSC
+3579545/59736 = 59.922743 fps), every AVI frame exactly once, sound played
+faster or slower by crystal / nominal clock (PAL +0.073 %, NTSC -0.129 %)
+and resampled back, picture and sound in sync. The clock comes from the
+sidecar fields `gdg_clk_hz`, `ticks_per_frame`, `real_clk_hz`,
+`frames_per_sec_real_num` / `_den` (older sidecars: from the platform).
+Default `--clock nominal` = output as before.
 Useful options: `--target 1080p|1440p|2160p`, `--crop full|reduced|canvas`,
-`--transition cut|fade|crossfade|card`, `--dry-run`. Run it with `--help`
+`--transition cut|fade|crossfade|card`, `--clock nominal|crystal`, `--dry-run`. Run it with `--help`
 for the full list.
 
 ## Errors (all English, `{"error": "..."}`)

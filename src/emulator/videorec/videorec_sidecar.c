@@ -39,6 +39,7 @@ typedef struct st_VIDEOREC_PART {
  * @brief Vnitřní stav modelu.
  * @invariant segments jsou seřazené a navazující; open => poslední segment je otevřený;
  *            platform != NULL <=> tv_system != NULL <=> popis platformy nastaven (JSON verze 4);
+ *            pole taktu jdou do JSON, právě když gdg_clk_hz, ticks_per_frame i real_clk_hz != 0;
  *            markers a events seřazené podle frame (stejný frame v pořadí přidání),
  *            parts podle first_frame;
  *            první segment má tin == NONE.
@@ -51,6 +52,9 @@ struct st_VIDEOREC_SIDECAR {
     char *tv_system;    /**< TV norma (verze 4), vlastněná kopie; NULL = nenastaveno. */
     unsigned fb_width, fb_height;                         /**< Nativní framebuffer (verze 4). */
     unsigned canvas_x, canvas_y, canvas_w, canvas_h;      /**< Canvas v souřadnicích framebufferu (verze 4). */
+    uint64_t gdg_clk_hz;      /**< Jmenovitý takt GDG časové osy souboru [Hz]; 0 = pole taktu nenastavena. */
+    uint64_t ticks_per_frame; /**< Takty GDG jednoho snímku AVI; 0 = nenastaveno. */
+    uint64_t real_clk_hz;     /**< Krystal skutečného počítače [Hz]; 0 = nenastaveno. */
     GArray *segments;   /**< st_VIDEOREC_SEGMENT. */
     GArray *markers;    /**< st_VIDEOREC_MARKER. */
     GArray *parts;      /**< st_VIDEOREC_PART. */
@@ -99,6 +103,14 @@ st_VIDEOREC_SIDECAR *videorec_sidecar_new(unsigned width, unsigned height, unsig
 void videorec_sidecar_set_line_doubled(st_VIDEOREC_SIDECAR *s, bool line_doubled)
 {
     s->line_doubled = line_doubled;
+}
+
+void videorec_sidecar_set_clock(st_VIDEOREC_SIDECAR *s, uint64_t gdg_clk_hz, uint64_t ticks_per_frame,
+                                uint64_t real_clk_hz)
+{
+    s->gdg_clk_hz = gdg_clk_hz;
+    s->ticks_per_frame = ticks_per_frame;
+    s->real_clk_hz = real_clk_hz;
 }
 
 void videorec_sidecar_set_platform(st_VIDEOREC_SIDECAR *s, const char *platform, const char *tv_system,
@@ -277,10 +289,18 @@ char *videorec_sidecar_to_json(const st_VIDEOREC_SIDECAR *s)
             "  \"canvas\": { \"x\": %u, \"y\": %u, \"width\": %u, \"height\": %u },\n",
             s->fb_width, s->fb_height, s->canvas_x, s->canvas_y, s->canvas_w, s->canvas_h);
     }
+    g_string_append_printf(g, "  \"fps_num\": %u, \"fps_den\": %u,\n", s->fps_num, s->fps_den);
+    if (s->gdg_clk_hz && s->ticks_per_frame && s->real_clk_hz) {
+        /* Pole taktu pro export s --clock crystal (stejné názvy jako capture.json). */
+        g_string_append_printf(g,
+            "  \"gdg_clk_hz\": %" G_GUINT64_FORMAT ", \"ticks_per_frame\": %" G_GUINT64_FORMAT ",\n"
+            "  \"real_clk_hz\": %" G_GUINT64_FORMAT ", \"frames_per_sec_real_num\": %" G_GUINT64_FORMAT
+            ", \"frames_per_sec_real_den\": %" G_GUINT64_FORMAT ",\n",
+            s->gdg_clk_hz, s->ticks_per_frame, s->real_clk_hz, s->real_clk_hz, s->ticks_per_frame);
+    }
     g_string_append_printf(g,
-        "  \"fps_num\": %u, \"fps_den\": %u,\n"
         "  \"audio_rate\": %u,\n  \"default_transition\": \"%s\",\n  \"transition_ms\": %u,\n",
-        s->fps_num, s->fps_den, s->audio_rate, videorec_transition_name(s->default_transition), s->transition_ms);
+        s->audio_rate, videorec_transition_name(s->default_transition), s->transition_ms);
 
     g_string_append(g, "  \"parts\": [");
     for (guint i = 0; i < s->parts->len; i++) {

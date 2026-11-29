@@ -40,6 +40,25 @@ Sidecar versions:
   60 fps). The output keeps the fps of the recording (`fps_num/fps_den`).
   Versions 1-3 have no platform description and are always MZ-800 recordings
   (928x288 frame, canvas 154,46 640x200, 50 fps).
+- clock fields (optional, any version): `gdg_clk_hz` (nominal GDG ticks per
+  second of the file time axis, = ticks_per_frame * fps_num / fps_den),
+  `ticks_per_frame` (GDG ticks of one AVI frame), `real_clk_hz` (crystal of
+  the real computer) and `frames_per_sec_real_num`/`_den` (the same as the
+  fraction real_clk_hz / ticks_per_frame). Used only by `--clock crystal`;
+  without them the clock is taken from the platform (PLATFORM_CLOCKS).
+
+Time base of the output (`--clock`):
+- nominal (default): the output keeps the frame rate of the AVI (50 or 60
+  fps) and its sound; one emulated frame lasts 1/50 or 1/60 s, so the video
+  is 0.073 % slower (NTSC 0.129 % faster) and the tones are 1.3 cents lower
+  (2.2 cents higher) than on the real computer.
+- crystal: every AVI frame stays one output frame, but the output frame rate
+  is the one of the real computer (crystal / ticks per frame, e.g. PAL
+  17734475/354432 = 50.036326 fps, NTSC 3579545/59736 = 59.922743 fps) and
+  the sound is played faster or slower by crystal / nominal clock (pitch and
+  tempo of the real computer) and resampled back to the audio rate of the
+  recording. No frame is dropped or repeated; picture and sound keep their
+  relative timing.
 
 Usage:
     python videorec_export.py rec.cuts.json -o out.mp4 [--target 2160p] ...
@@ -49,12 +68,14 @@ Python 3 standard library only. User-facing output is in English.
 
 import argparse
 import json
+import math
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Dict, List, Optional, Tuple
 
 #: Target resolutions (width, height) selected by --target.
@@ -85,6 +106,21 @@ FAST_SYMBOL = "▶▶"
 SLOW_SYMBOL = "▶"
 #: Multiplication sign (U+00D7) used in the speed indicator.
 TIMES_SIGN = "×"
+#: Time bases of the output selected by --clock (see the module docstring).
+CLOCKS = ("nominal", "crystal")
+#: Clock of the real computer per TV system for sidecars without the clock
+#: fields: (crystal [Hz], GDG ticks per frame, nominal fps of the AVI).
+#: Values of GDGCLK_REAL_BASE, VIDEO_SCREEN_TICKS and VIDEO_SCREENS_PER_SEC
+#: in the emulator (src/emulator/mzarch/*/gdg/*_gdgclk.h, *_video*.h):
+#: pal = MZ-800 and MZ-700 PAL, ntsc = MZ-1500 and MZ-700 NTSC.
+PLATFORM_CLOCKS = {"pal": (17734475, 354432, 50), "ntsc": (14318180, 238944, 60)}
+#: Largest intermediate sample rate of the audio retiming (denominator of
+#: crystal / nominal clock in lowest terms; PAL 708864, NTSC 716832). A
+#: larger one comes only from unusual clock fields and would make the
+#: resampling needlessly slow.
+MAX_RETIME_RATE = 1 << 22
+#: Largest sample rate accepted by asetrate and aresample (int option, 2^31 - 1).
+INT_MAX_RATE = (1 << 31) - 1
 
 
 class ExportError(Exception):
@@ -100,6 +136,8 @@ class Options:
     transition_ms: None = value from the sidecar.
     state_overlay: none = ignore the sidecar events; icons = burn the state
         indicators (pause / real-time / speed) into the picture.
+    clock: nominal = output frame rate and sound of the AVI; crystal = frame
+        rate, tempo and pitch of the real computer (see clock_info()).
     """
     target: str = "2160p"
     crop: str = "full"
@@ -110,6 +148,120 @@ class Options:
     font: Optional[str] = None
     crf: int = 12
     state_overlay: str = "none"
+    clock: str = "nominal"
+
+
+def _positive_int(value) -> bool:
+    """True for an int > 0 (bool is not accepted)."""
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def clock_info(sidecar: dict) -> dict:
+    """Clock of the recording for --clock crystal.
+
+    Returns {"gdg_clk_hz": NOM, "ticks_per_frame": T, "real_clk_hz": XTAL,
+    "source": "sidecar" | "platform"}. One AVI frame is T GDG ticks and lasts
+    fps_den / fps_num s in the file, i.e. the file counts NOM = T * fps_num /
+    fps_den ticks per second; the real computer runs XTAL ticks per second.
+    The values come from the sidecar fields `gdg_clk_hz`, `ticks_per_frame`
+    and `real_clk_hz` when `real_clk_hz` is present; otherwise from
+    PLATFORM_CLOCKS by `tv_system` (version 4) or "pal" (versions 1-3 are
+    always MZ-800 recordings), source "platform".
+    Raises ExportError when the fields are incomplete or not positive
+    integers, when T * fps_num != NOM * fps_den, when the TV system is
+    unknown, or when the fps of the sidecar does not match the platform."""
+    fps_n, fps_d = sidecar["fps_num"], sidecar["fps_den"]
+    if not (_positive_int(fps_n) and _positive_int(fps_d)):
+        raise ExportError("sidecar has no valid fps_num/fps_den")
+    if "real_clk_hz" in sidecar:
+        vals = [sidecar.get(k) for k in ("gdg_clk_hz", "ticks_per_frame", "real_clk_hz")]
+        if not all(_positive_int(v) for v in vals):
+            raise ExportError("sidecar clock fields gdg_clk_hz, ticks_per_frame and real_clk_hz "
+                              "must be positive integers")
+        nom, tpf, xtal = vals
+        if tpf * fps_n != nom * fps_d:
+            raise ExportError("sidecar clock fields do not match: ticks_per_frame %d x fps %d/%d "
+                              "!= gdg_clk_hz %d" % (tpf, fps_n, fps_d, nom))
+        return {"gdg_clk_hz": nom, "ticks_per_frame": tpf, "real_clk_hz": xtal,
+                "source": "sidecar"}
+    tv = sidecar.get("tv_system") if sidecar.get("version", 0) >= 4 else "pal"
+    if tv not in PLATFORM_CLOCKS:
+        raise ExportError("cannot determine the crystal clock: unknown tv_system %r; "
+                          "export with --clock nominal" % (tv,))
+    xtal, tpf, fps = PLATFORM_CLOCKS[tv]
+    if fps_n != fps * fps_d:
+        raise ExportError("cannot determine the crystal clock: the recording has %d/%d fps, "
+                          "a %s recording has %d; export with --clock nominal"
+                          % (fps_n, fps_d, tv.upper(), fps))
+    return {"gdg_clk_hz": tpf * fps, "ticks_per_frame": tpf, "real_clk_hz": xtal,
+            "source": "platform"}
+
+
+def output_rate(sidecar: dict, opts: Options) -> Tuple[int, int]:
+    """Output frame rate as (num, den).
+
+    nominal: fps_num / fps_den of the sidecar in lowest terms (50/1 stays
+    50/1, 100/2 becomes 50/1: the time base 1/num of the retimed xfade
+    inputs must equal the one of the segments from the AVI); crystal:
+    real_clk_hz / ticks_per_frame in lowest terms (PAL 17734475/354432,
+    NTSC 3579545/59736). Raises ExportError as clock_info()."""
+    if opts.clock == "crystal":
+        c = clock_info(sidecar)
+        f = Fraction(c["real_clk_hz"], c["ticks_per_frame"])
+        return f.numerator, f.denominator
+    f = Fraction(sidecar["fps_num"], sidecar["fps_den"])
+    return f.numerator, f.denominator
+
+
+def output_fps(sidecar: dict, opts: Options) -> float:
+    """Output frame rate in frames per second (output_rate() as a float)."""
+    n, d = output_rate(sidecar, opts)
+    return n / d
+
+
+def retime_filters(sidecar: dict, opts: Options) -> Tuple[List[str], List[str]]:
+    """Video and audio filters that move one segment to the output time base.
+
+    They follow trim/atrim + setpts/asetpts of each segment. nominal: two
+    empty lists (the filtergraph does not change). crystal: the video gets
+    exact timestamps n * den / num s (settb=1/num, setpts=N*den with
+    output_rate() = num/den), so the encoder at -r num/den keeps every frame
+    exactly once. The audio is played faster or slower by speed = crystal /
+    nominal clock = P/Q in lowest terms (PAL 709379/708864, NTSC
+    715909/716832): resampled to Q Hz (same duration), relabelled as P Hz
+    (asetrate: tempo and pitch x P/Q), resampled to the audio rate of the
+    recording and given timestamps from the sample count (asetpts=N/SR/TB).
+    asetrate takes only integer rates, hence the detour over Q Hz; the speed
+    is exact, the resampling rounds by at most one sample per segment.
+    When P or Q is lower than the audio rate of the recording (only unusual
+    clock fields, e.g. 1201/1200), both are multiplied by the same integer m
+    = ceil(audio_rate / min(P, Q)), so that the intermediate rates cover the
+    whole audio band (the speed m*P / m*Q stays the same).
+    Raises ExportError as clock_info(), when Q > MAX_RETIME_RATE and when
+    m*P exceeds the largest rate of asetrate (2^31 - 1)."""
+    if opts.clock != "crystal":
+        return [], []
+    c = clock_info(sidecar)
+    num, den = output_rate(sidecar, opts)
+    vf = ["settb=1/%d" % num, "setpts=N*%d" % den]
+    speed = Fraction(c["real_clk_hz"], c["gdg_clk_hz"])
+    if speed == 1:
+        return vf, []
+    if speed.denominator > MAX_RETIME_RATE:
+        raise ExportError("crystal %d Hz / nominal clock %d Hz needs an intermediate sample rate "
+                          "of %d Hz (more than %d); export with --clock nominal"
+                          % (c["real_clk_hz"], c["gdg_clk_hz"], speed.denominator,
+                             MAX_RETIME_RATE))
+    rate = sidecar["audio_rate"]
+    m = max(1, -(-rate // min(speed.numerator, speed.denominator)))
+    p, q = speed.numerator * m, speed.denominator * m
+    if p > INT_MAX_RATE:
+        raise ExportError("crystal %d Hz / nominal clock %d Hz needs the sample rate %d Hz "
+                          "(more than %d); export with --clock nominal"
+                          % (c["real_clk_hz"], c["gdg_clk_hz"], p, INT_MAX_RATE))
+    af = ["aresample=%d" % q, "asetrate=%d" % p,
+          "aresample=%d" % rate, "asetpts=N/SR/TB"]
+    return vf, af
 
 
 def _check_platform(sc: dict) -> None:
@@ -298,27 +450,58 @@ def build_parts_list(sidecar: dict, base_dir: str) -> str:
 def plan_timeline(sidecar: dict, opts: Options) -> dict:
     """Compute the output timeline.
 
-    Returns {"segments": [{start,end,dur,trans,out_start}], "d": D, "total": s}.
-    Effective transition of segment i>0: opts.transition, otherwise the
-    segment's `transition_in` (`none`/missing = cut). A segment that has a
-    transition at both ends must be at least 2*D long (otherwise
-    ExportError). fade does not change the length, crossfade shortens it by
-    D per transition, card adds CARD_SECONDS. out_start = start of the
-    segment in the output (used for chapters)."""
-    fps = sidecar["fps_num"] / sidecar["fps_den"]
+    Returns {"segments": [{start,end,dur,trans,out_start}], "d": D,
+    "total": s} and, with opts.clock == "crystal", also "xfade_frames" and
+    "xfade_d" (see below) and per card segment "card_frames" and
+    "card_samples". Effective transition of segment i>0: opts.transition,
+    otherwise the segment's `transition_in` (`none`/missing = cut). A
+    segment that has a transition at both ends must be at least 2*D long
+    (otherwise ExportError). fade does not change the length, crossfade
+    shortens it by D per transition, card adds CARD_SECONDS. out_start =
+    start of the segment in the output (used for chapters and for the
+    crossfade offsets).
+
+    nominal: times in seconds as before (D and CARD_SECONDS are whole
+    frames at 50 and 60 fps). crystal: the whole plan lies on the output
+    frame raster (output_rate() = num/den), so that the filtergraph, the MP4
+    and the chapters agree: a crossfade overlaps xfade_frames =
+    round(D * fps) frames (xfade_d = xfade_frames / fps s), the k-th card
+    has round(k * CARD_SECONDS * fps) - round((k - 1) * CARD_SECONDS * fps)
+    frames (cumulative rounding: a series of n cards lasts
+    round(n * CARD_SECONDS * fps) frames) and card_samples samples of
+    silence from the same boundaries, and out_start / total are frame
+    counts / fps. A crossfade with xfade_frames == 0 (D shorter than half a
+    frame) becomes a cut ("trans" is "cut"), and the length checks compare
+    whole frames (segment frames against xfade_frames). In nominal a
+    crossfade of at most half a frame (D * fps <= 1/2) becomes a cut too."""
+    fps = output_fps(sidecar, opts)
     ms = opts.transition_ms if opts.transition_ms is not None \
         else sidecar.get("transition_ms", 500)
     d = ms / 1000.0
+    raster = opts.clock == "crystal"
+    fps_nom = Fraction(sidecar["fps_num"], sidecar["fps_den"])
+    if raster:
+        fps_q = Fraction(*output_rate(sidecar, opts))
+        xf_frames = int(round(Fraction(ms, 1000) * fps_q))
+        card_q = Fraction(CARD_SECONDS).limit_denominator(1000)
+        rate = sidecar["audio_rate"]
+        frames_out = 0      # output frames so far
+        cards = 0           # cards so far
+        card_frames_cum = 0
     segs = []
     cur = 0.0
     for i, s in enumerate(sidecar["segments"]):
         dur = (s["end"] - s["start"]) / fps
         if dur <= 0:
             raise ExportError("segment %d is empty" % i)
+        nfr = s["end"] - s["start"]
+        extra = {}
         if i == 0:
             tr = "none"
             out_start = 0.0
             cur = dur
+            if raster:
+                frames_out = nfr
         else:
             tr = opts.transition or s.get("transition_in") \
                 or sidecar.get("default_transition", "cut")
@@ -326,28 +509,72 @@ def plan_timeline(sidecar: dict, opts: Options) -> dict:
                 tr = "cut"
             if tr not in ("cut", "fade", "crossfade", "card"):
                 raise ExportError("unknown transition '%s'" % tr)
+            if tr == "crossfade" and (xf_frames == 0 if raster else
+                                      Fraction(ms, 1000) * fps_nom <= Fraction(1, 2)):
+                # a crossfade of at most half a frame overlaps no frame: a cut of
+                # picture and sound. crystal: acrossfade needs at least one sample;
+                # nominal: xfade rounds such a duration to 0 and then dropped the
+                # rest of the next segment (PAL 1 to 10 ms: 34 of 64 frames)
+                tr = "cut"
             if tr == "crossfade":
-                if d > dur or d > cur:
+                if raster:
+                    # against the overlap in whole frames (500 ms = 25 frames at
+                    # 50.036 fps fits two segments of exactly 25 frames)
+                    if xf_frames > nfr or xf_frames > frames_out:
+                        raise ExportError("segment %d is shorter than the crossfade" % i)
+                elif d > dur or d > cur:
                     raise ExportError("segment %d is shorter than the crossfade" % i)
-                out_start = cur - d
-                cur = cur - d + dur
+                if raster:
+                    frames_out -= xf_frames
+                    out_start = float(frames_out / fps_q)
+                    frames_out += nfr
+                    cur = float(frames_out / fps_q)
+                else:
+                    out_start = cur - d
+                    cur = cur - d + dur
             elif tr == "card":
-                out_start = cur + CARD_SECONDS
-                cur = out_start + dur
+                if raster:
+                    cards += 1
+                    cum = int(round(cards * card_q * fps_q))
+                    nc = cum - card_frames_cum
+                    card_frames_cum = cum
+                    # silence from the same boundaries (absolute output time)
+                    s0 = int(round(frames_out * rate / fps_q))
+                    frames_out += nc
+                    s1 = int(round(frames_out * rate / fps_q))
+                    extra = {"card_frames": nc, "card_samples": s1 - s0}
+                    out_start = float(frames_out / fps_q)
+                    frames_out += nfr
+                    cur = float(frames_out / fps_q)
+                else:
+                    out_start = cur + CARD_SECONDS
+                    cur = out_start + dur
             else:
-                out_start = cur
-                cur += dur
-        segs.append({"start": s["start"], "end": s["end"], "dur": dur,
-                     "trans": tr, "out_start": out_start})
+                if raster:
+                    out_start = float(frames_out / fps_q)
+                    frames_out += nfr
+                    cur = float(frames_out / fps_q)
+                else:
+                    out_start = cur
+                    cur += dur
+        seg = {"start": s["start"], "end": s["end"], "dur": dur,
+               "trans": tr, "out_start": out_start}
+        seg.update(extra)
+        segs.append(seg)
     soft = ("fade", "card", "crossfade")
     for i, sg in enumerate(segs):
         has_in = sg["trans"] in soft
         has_out = i + 1 < len(segs) and segs[i + 1]["trans"] in soft
-        if has_in and has_out and sg["dur"] < 2 * d:
+        short = ((sg["end"] - sg["start"]) < 2 * xf_frames) if raster else (sg["dur"] < 2 * d)
+        if has_in and has_out and short:
             raise ExportError(
                 "segment %d is %.3f s long, shorter than twice the transition "
                 "(%.3f s); use a shorter --transition-ms" % (i, sg["dur"], d))
-    return {"segments": segs, "d": d, "total": cur}
+    plan = {"segments": segs, "d": d, "total": cur}
+    if raster:
+        plan["xfade_frames"] = xf_frames
+        plan["xfade_d"] = float(xf_frames / fps_q)
+    return plan
 
 
 def _fmt_time(sec: float) -> str:
@@ -366,7 +593,7 @@ def chapter_lines(sidecar: dict, opts: Options) -> List[str]:
     marker exactly at time 0 replaces the Start line. The YouTube rule (min.
     3 chapters of >= 10 s each) is not enforced here."""
     plan = plan_timeline(sidecar, opts)
-    fps = sidecar["fps_num"] / sidecar["fps_den"]
+    fps = output_fps(sidecar, opts)
     items = []
     for m in sidecar.get("markers", []):
         for seg in plan["segments"]:
@@ -593,14 +820,24 @@ def build_filtergraph(sidecar: dict, opts: Options,
     to its transition. The crop and scale follow the sidecar version and
     platform (frame_geometry(), is_line_doubled()), so version 1 and 2 of the
     same recording give the same picture and every platform gets its own
-    canvas. Frame times use the fps of the sidecar (50 or 60).
+    canvas. Frame times use the output frame rate (output_rate(): the fps of
+    the sidecar, 50 or 60, or with opts.clock == "crystal" the frame rate of
+    the real computer); the trim/atrim indexes always use the AVI grid (an
+    integer number of samples per AVI frame) and retime_filters() then move
+    each segment to the output time base.
     With opts.state_overlay == "icons" the state indicators from the sidecar
     events (overlay_intervals()) are drawn into each segment after scaling
     (in output pixels, before the segment fades); `overlay_textfiles` maps
     each text of overlay_texts() to a UTF-8 text file for drawtext.
     The title card (card) needs `card_textfile` only when card_text is
     given; a font is required with card_text. The fade (fade/card) of a
-    segment shorter than D is shortened to the segment length.
+    segment shorter than D is shortened to the segment length; with D = 0 no
+    fade filters are added (a fade transition is then a plain cut, a card
+    stays a card without fades). A crossfade whose first input comes out of a
+    concat (cut, fade, card before it) gets settb=1/num,setpts=N*den on both
+    inputs (output_rate() = num/den): xfade needs equal time bases, and the
+    timestamps by frame order put the overlap on the frames where the plan
+    has it.
     Raises ExportError for a missing font or invalid options."""
     plan = plan_timeline(sidecar, opts)
     segs = plan["segments"]
@@ -630,7 +867,10 @@ def build_filtergraph(sidecar: dict, opts: Options,
     achain = "aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo" % rate
 
     overlay = overlay_intervals(sidecar) if opts.state_overlay == "icons" else []
-    fps = fps_n / fps_d
+    out_n, out_d = output_rate(sidecar, opts)
+    fps = out_n / out_d
+    v_retime, a_retime = retime_filters(sidecar, opts)
+    raster = opts.clock == "crystal"
 
     f = []
     if n > 1:
@@ -649,19 +889,21 @@ def build_filtergraph(sidecar: dict, opts: Options,
 
     for i, s in enumerate(segs):
         vf = ["trim=start_frame=%d:end_frame=%d" % (s["start"], s["end"]),
-              "setpts=PTS-STARTPTS", vchain]
+              "setpts=PTS-STARTPTS"] + v_retime + [vchain]
         vf += overlay_filters(overlay, s, fps, tw, th, opts.font, overlay_textfiles or {})
         af = ["atrim=start_sample=%d:end_sample=%d" % (s["start"] * spf, s["end"] * spf),
-              "asetpts=PTS-STARTPTS", achain]
+              "asetpts=PTS-STARTPTS"] + a_retime + [achain]
         # A segment with a transition at one end only may be shorter than the
         # transition (seam shortly after the start / before the end): the fade
         # is shortened to the segment length. A transition at both ends is
         # guarded by plan_timeline (>= 2*D).
+        # 0 ms: no fade filters at all (fade/afade with zero length started the
+        # segment black and silent).
         fd = min(d, s["dur"])
-        if fade_own(i):
+        if fd > 0 and fade_own(i):
             vf.append("fade=t=in:st=0:d=%.3f" % fd)
             af.append("afade=t=in:st=0:d=%.3f" % fd)
-        if fade_next(i):
+        if fd > 0 and fade_next(i):
             vf.append("fade=t=out:st=%.3f:d=%.3f" % (s["dur"] - fd, fd))
             af.append("afade=t=out:st=%.3f:d=%.3f" % (s["dur"] - fd, fd))
         f.append("%s%s[v%d]" % (vin[i], ",".join(vf), i))
@@ -669,17 +911,109 @@ def build_filtergraph(sidecar: dict, opts: Options,
 
     cv, ca = "[v0]", "[a0]"
     cur = segs[0]["dur"]
+    # nominal: length of the joined picture in whole frames and the crossfade
+    # overlap D x fps (Fraction). xfade cuts its overlap to whole frames, so
+    # with a non-integer D x fps the offset of the next crossfade must come
+    # from the frames, not from the exact milliseconds (see below).
+    nom_d = Fraction(int(round(d * 1000)), 1000)
+    nom_step = nom_d * Fraction(out_n, out_d)
+    nom_frames = segs[0]["end"] - segs[0]["start"]
+    nom_joins = 0
+
+    def rhd(x):
+        """Round half down (as xfade rounds the overlap of its offset)."""
+        return math.ceil(x - Fraction(1, 2))
+
+    def split_av():
+        """True when a later join must concat picture and sound separately.
+
+        After a nominal crossfade with a fractional step the picture overlaps in
+        whole frames and the sound by exactly D, so the joined picture and sound
+        differ by a fraction of a frame; a concat of both streams together would
+        pad the shorter one (e.g. 10 ms of silence in the tone after a cut)."""
+        return not raster and nom_joins > 0 and nom_step.denominator != 1
+    # True when the video joined so far has the time base 1/1000000
+    # (AV_TIME_BASE): the output of concat has it, a segment keeps the time
+    # base of its input, xfade keeps the one of its inputs, and xfade refuses
+    # inputs with different time bases.
+    cv_avtb = False
     for i in range(1, n):
         tr = segs[i]["trans"]
         nv, na = "[cv%d]" % i, "[ca%d]" % i
         if tr == "crossfade":
-            f.append("%s[v%d]xfade=transition=fade:duration=%.3f:offset=%.3f%s"
-                     % (cv, i, d, cur - d, nv))
-            f.append("%s[a%d]acrossfade=d=%.3f%s" % (ca, i, d, na))
+            xa, xb = cv, "[v%d]" % i
+            if cv_avtb:
+                # both inputs back to the output frame raster with timestamps by
+                # frame order (n * den / num s; nominal 1/50 or 1/60 like a
+                # segment). Only after a concat, so that the sequences that worked
+                # before keep their exact output. With the concat time base
+                # 1/1000000 xfade met the overlap off the frames: crystal - the
+                # timestamps carried the frame durations of the AVI rate (one frame
+                # too many); nominal - an offset between two frames (e.g. 625 ms
+                # with the last frame at 620 ms) dropped almost all of the next
+                # segment (34 of 63 frames at 15 ms).
+                f.append("%ssettb=1/%d,setpts=N*%d[xa%d]" % (cv, out_n, out_d, i))
+                f.append("[v%d]settb=1/%d,setpts=N*%d[xb%d]" % (i, out_n, out_d, i))
+                # the xfade output has the raster time base of the segments
+                cv_avtb = False
+                xa, xb = "[xa%d]" % i, "[xb%d]" % i
+            if raster:
+                # on the output frame raster: the overlap is xfade_frames whole
+                # frames, the offset is the time of the first overlapping frame
+                # (rounded down to the microsecond of the option, so that this
+                # frame already belongs to the transition), the audio overlap
+                # has the same length in samples
+                xd = plan["xfade_d"]
+                off = math.floor(segs[i]["out_start"] * 1000000.0 + 1e-6) / 1000000.0
+                f.append("%s%sxfade=transition=fade:duration=%.6f:offset=%.6f%s"
+                         % (xa, xb, xd, off, nv))
+                f.append("%s[a%d]acrossfade=ns=%d%s" % (ca, i, int(round(xd * rate)), na))
+            else:
+                # nominal: the picture overlaps in whole frames, the k-th crossfade
+                # rhd(k x step) - rhd((k - 1) x step) frames (cumulative rounding:
+                # n crossfades take rhd(n x step) frames, the picture stays within
+                # half a frame of the sound, which overlaps exactly D). The first
+                # one and every one with a whole-frame step keep the former filter
+                # (xfade itself takes rhd(step) frames there); from the second
+                # crossfade on with a fractional step the offset comes from the
+                # frames joined so far - from the milliseconds it fell behind the
+                # last frame of the first input and xfade dropped the rest
+                # (32 + 32 + 64 frames, 2 x 15 ms PAL: 66 instead of 126 frames).
+                nom_joins += 1
+                overlap = rhd(nom_joins * nom_step) - rhd((nom_joins - 1) * nom_step)
+                if (nom_joins == 1 and nom_step.denominator == 2
+                        and ((nom_frames / Fraction(out_n, out_d) - nom_d) * 1000).denominator != 1):
+                    # D x fps exactly half a frame more than whole frames and the
+                    # offset not a whole number of milliseconds: in whole ms (NTSC
+                    # 32 frames - 25 ms = 0.508333 s -> 0.508) xfade took the
+                    # neighbouring frame; from the frames it takes rhd(step) like
+                    # the later ones
+                    f.append("%s%sxfade=transition=fade:duration=%.3f:offset=%.6f%s"
+                             % (xa, xb, d, (nom_frames - overlap) / fps, nv))
+                elif nom_step.denominator == 1 or nom_joins == 1:
+                    f.append("%s%sxfade=transition=fade:duration=%.3f:offset=%.3f%s"
+                             % (xa, xb, d, cur - d, nv))
+                elif overlap:
+                    f.append("%s%sxfade=transition=fade:duration=%.6f:offset=%.6f%s"
+                             % (xa, xb, overlap / fps, (nom_frames - overlap) / fps, nv))
+                else:
+                    # no frame of overlap this time: a cut of the picture (the
+                    # concat output has the time base 1/1000000 again)
+                    f.append("%s%sconcat=n=2:v=1:a=0%s" % (xa, xb, nv))
+                    cv_avtb = True
+                nom_frames -= overlap
+                f.append("%s[a%d]acrossfade=d=%.3f%s" % (ca, i, d, na))
             cur += segs[i]["dur"] - d
         elif tr == "card":
-            card = "color=c=black:s=%dx%d:r=%d/%d:d=%.3f,setsar=1,format=yuv420p" % (
-                tw, th, fps_n, fps_d, CARD_SECONDS)
+            if raster:
+                # exactly card_frames frames on the raster: generated at the AVI
+                # rate (like the segments, so that concat sees one frame rate)
+                # and retimed like a segment
+                card = "color=c=black:s=%dx%d:r=%d/%d,trim=end_frame=%d,%s,setsar=1,format=yuv420p" % (
+                    tw, th, fps_n, fps_d, segs[i]["card_frames"], ",".join(v_retime))
+            else:
+                card = "color=c=black:s=%dx%d:r=%d/%d:d=%.3f,setsar=1,format=yuv420p" % (
+                    tw, th, out_n, out_d, CARD_SECONDS)
             if opts.card_text:
                 if not card_textfile:
                     raise ExportError("internal: card text file missing")
@@ -687,15 +1021,32 @@ def build_filtergraph(sidecar: dict, opts: Options,
                          "fontcolor=white:fontsize=h/12:x=(w-text_w)/2:y=(h-text_h)/2"
                          % (_esc_opt(opts.font), _esc_opt(card_textfile)))
             f.append("%s[cardv%d]" % (card, i))
-            f.append("anullsrc=r=%d:cl=stereo:d=%.3f,%s[carda%d]" % (
-                rate, CARD_SECONDS, achain, i))
-            f.append("%s%s[cardv%d][carda%d][v%d][a%d]concat=n=3:v=1:a=1%s%s"
-                     % (cv, ca, i, i, i, i, nv, na))
+            if raster:
+                f.append("anullsrc=r=%d:cl=stereo,atrim=end_sample=%d,%s[carda%d]" % (
+                    rate, segs[i]["card_samples"], achain, i))
+            else:
+                f.append("anullsrc=r=%d:cl=stereo:d=%.3f,%s[carda%d]" % (
+                    rate, CARD_SECONDS, achain, i))
+            if split_av():
+                f.append("%s[cardv%d][v%d]concat=n=3:v=1:a=0%s" % (cv, i, i, nv))
+                f.append("%s[carda%d][a%d]concat=n=3:v=0:a=1%s" % (ca, i, i, na))
+            else:
+                f.append("%s%s[cardv%d][carda%d][v%d][a%d]concat=n=3:v=1:a=1%s%s"
+                         % (cv, ca, i, i, i, i, nv, na))
             cur += CARD_SECONDS + segs[i]["dur"]
         else:  # cut, fade
-            f.append("%s%s[v%d][a%d]concat=n=2:v=1:a=1%s%s"
-                     % (cv, ca, i, i, nv, na))
+            if split_av():
+                f.append("%s[v%d]concat=n=2:v=1:a=0%s" % (cv, i, nv))
+                f.append("%s[a%d]concat=n=2:v=0:a=1%s" % (ca, i, na))
+            else:
+                f.append("%s%s[v%d][a%d]concat=n=2:v=1:a=1%s%s"
+                         % (cv, ca, i, i, nv, na))
             cur += segs[i]["dur"]
+        if tr != "crossfade":
+            cv_avtb = True
+        nom_frames += segs[i]["end"] - segs[i]["start"]
+        if tr == "card":
+            nom_frames += int(round(CARD_SECONDS * fps))
         cv, ca = nv, na
 
     f.append("%snull[vout]" % cv)
@@ -734,7 +1085,12 @@ def run(argv: List[str]) -> int:
     the drawtext filter when the filtergraph uses it (title card text, state
     overlay text) and reports a readable error otherwise, and that the file
     of every part with frames exists (empty parts are skipped, see
-    used_parts)."""
+    used_parts). With --clock crystal it prints the crystal clock, its
+    source (sidecar fields or platform) and the output frame rate on stderr
+    (also with --dry-run) and passes -video_track_timescale and
+    -movie_timescale (both the numerator of the output frame rate) for an
+    exact MP4 frame rate and an audio track that is not cut to whole
+    milliseconds; a clock that cannot be determined is an error (exit 2)."""
     ap = argparse.ArgumentParser(description="Export emulator recording to YouTube-ready MP4.")
     ap.add_argument("sidecar", help="recording sidecar (*.cuts.json)")
     ap.add_argument("-o", "--output", required=True,
@@ -750,13 +1106,25 @@ def run(argv: List[str]) -> int:
     ap.add_argument("--state-overlay", choices=("none", "icons"), default="none",
                     help="burn emulator state indicators (pause, real-time, speed) "
                          "from the sidecar events into the picture")
+    ap.add_argument("--clock", choices=CLOCKS, default="nominal",
+                    help="time base of the output: nominal = frame rate and sound of the "
+                         "recording (50 or 60 fps); crystal = frame rate, tempo and pitch of "
+                         "the real computer (e.g. 50.036 fps), from the clock fields of the "
+                         "sidecar or the platform")
     ap.add_argument("--ffmpeg")
     ap.add_argument("--dry-run", action="store_true", help="print the command only")
     a = ap.parse_args(argv)
     opts = Options(a.target, a.crop, a.aspect, a.transition, a.transition_ms,
-                   a.card_text, a.font, a.crf, a.state_overlay)
+                   a.card_text, a.font, a.crf, a.state_overlay, a.clock)
     try:
         sc = load_sidecar(a.sidecar)
+        if opts.clock == "crystal":
+            ck = clock_info(sc)
+            rn, rd = output_rate(sc, opts)
+            print("Crystal clock %d Hz (%s), %d/%d = %.6f fps"
+                  % (ck["real_clk_hz"], "from the sidecar" if ck["source"] == "sidecar"
+                     else "from the platform, the sidecar has no clock fields",
+                     rn, rd, rn / rd), file=sys.stderr)
         if opts.font and not os.path.isfile(opts.font):
             raise ExportError("font file not found: %s" % opts.font)
         ffmpeg = find_ffmpeg(a.ffmpeg)
@@ -790,7 +1158,18 @@ def run(argv: List[str]) -> int:
                 "-preset", "slow", "-pix_fmt", "yuv420p",
                 "-colorspace", "bt709", "-color_primaries", "bt709",
                 "-color_trc", "bt709", "-color_range", "tv",
-                "-r", "%d/%d" % (sc["fps_num"], sc["fps_den"]),
+                "-r", "%d/%d" % output_rate(sc, opts)]
+            if opts.clock == "crystal":
+                # MP4 time scale = numerator of the frame rate: every frame then
+                # lasts exactly den units (otherwise the muxer approximates the
+                # rate). The movie time scale (default 1000) holds the edit list
+                # durations: at 1/1000 s the audio track would be cut down to
+                # whole milliseconds (up to 1 ms of sound lost at the end, the
+                # crystal length is not a whole number of ms). Muxers without
+                # the options ignore them.
+                num = str(output_rate(sc, opts)[0])
+                cmd += ["-video_track_timescale", num, "-movie_timescale", num]
+            cmd += [
                 "-c:a", "aac", "-b:a", "320k", "-ar", str(sc["audio_rate"]),
                 "-movflags", "+faststart", a.output]
             lines = chapter_lines(sc, opts)

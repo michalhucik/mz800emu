@@ -118,6 +118,28 @@ static void test_without_platform_stays_v3(void)
     assert_not_contains("\"canvas\"");
 }
 
+/* Pole taktu (export s --clock crystal): jen po videorec_sidecar_set_clock(), za fps, verze se nemění;
+ * 0 v kterékoli hodnotě pole vypne. */
+static void test_clock_fields_json(void)
+{
+    videorec_sidecar_segment_begin(S, 0, VIDEOREC_TRANS_NONE);
+    videorec_sidecar_segment_end(S, 10);
+    assert_not_contains("\"real_clk_hz\"");
+    assert_not_contains("\"gdg_clk_hz\"");
+    videorec_sidecar_set_platform(S, "mz800", "pal", 928, 288, 154, 46, 640, 200);
+    videorec_sidecar_set_clock(S, 17721600u, 354432u, 17734475u);
+    assert_contains("\"version\":4");
+    assert_contains("\"fps_num\":50,\"fps_den\":1,\"gdg_clk_hz\":17721600,\"ticks_per_frame\":354432,"
+                    "\"real_clk_hz\":17734475,\"frames_per_sec_real_num\":17734475,"
+                    "\"frames_per_sec_real_den\":354432,\"audio_rate\":48000");
+    videorec_sidecar_set_clock(S, 14336640u, 238944u, 14318180u);
+    assert_contains("\"gdg_clk_hz\":14336640,\"ticks_per_frame\":238944,\"real_clk_hz\":14318180,"
+                    "\"frames_per_sec_real_num\":14318180,\"frames_per_sec_real_den\":238944");
+    videorec_sidecar_set_clock(S, 14336640u, 238944u, 0u);
+    assert_not_contains("\"real_clk_hz\"");
+    assert_contains("\"fps_num\":50,\"fps_den\":1,\"audio_rate\":48000");
+}
+
 /* Řetězce platformy se escapují a kopírují (volající je smí hned uvolnit). */
 static void test_platform_strings_copied(void)
 {
@@ -305,5 +327,6 @@ int main(void)
     RUN_TEST(test_platform_v4_json);
     RUN_TEST(test_without_platform_stays_v3);
     RUN_TEST(test_platform_strings_copied);
+    RUN_TEST(test_clock_fields_json);
     return UNITY_END();
 }

@@ -16,6 +16,8 @@
  *   "framebuffer_width": 928, "framebuffer_height": 288,
  *   "canvas": { "x": 154, "y": 46, "width": 640, "height": 200 },
  *   "fps_num": 50, "fps_den": 1,
+ *   "gdg_clk_hz": 17721600, "ticks_per_frame": 354432,
+ *   "real_clk_hz": 17734475, "frames_per_sec_real_num": 17734475, "frames_per_sec_real_den": 354432,
  *   "audio_rate": 48000, "default_transition": "fade", "transition_ms": 500,
  *   "parts": [ { "file": "x.avi", "first_frame": 0 } ],
  *   "segments": [ { "start": 0, "end": 1500, "transition_in": "none" } ],
@@ -44,10 +46,22 @@
  * "ntsc"), nativní rozměry framebufferu emulátoru `framebuffer_width`
  * a `framebuffer_height` (bez zdvojení řádků) a `canvas` - obdélník
  * kreslicí plochy mezi bordery v nativních souřadnicích framebufferu.
- * `fps_num` / `fps_den` jsou skutečná snímková frekvence platformy (50 nebo
- * 60). Ostatní pole jsou shodná s verzí 3, takže čtenář verze 4 přečte
- * i verze 1-3 (u nich platí MZ-800: framebuffer 928x288, canvas
- * 154,46 640x200, 50 snímků/s).
+ * `fps_num` / `fps_den` jsou snímková frekvence souboru AVI (jmenovitá
+ * frekvence platformy, 50 nebo 60). Ostatní pole jsou shodná s verzí 3, takže
+ * čtenář verze 4 přečte i verze 1-3 (u nich platí MZ-800: framebuffer
+ * 928x288, canvas 154,46 640x200, 50 snímků/s).
+ *
+ * Pole taktu (jen po videorec_sidecar_set_clock(), číslo verze nemění;
+ * starší sidecary a modely bez volání je nemají): `gdg_clk_hz` = jmenovitý
+ * takt GDG časové osy souboru (`ticks_per_frame * fps_num / fps_den`,
+ * GDGCLK_BASE), `ticks_per_frame` = takty GDG jednoho snímku AVI
+ * (VIDEO_SCREEN_TICKS), `real_clk_hz` = krystal skutečného počítače
+ * (GDGCLK_REAL_BASE) a `frames_per_sec_real_num` / `frames_per_sec_real_den`
+ * = snímková frekvence skutečného počítače jako zlomek `real_clk_hz /
+ * ticks_per_frame` (nezkrácený; stejné názvy a hodnoty jako v capture.json
+ * zachycení zvuku). Exportní skript z nich při `--clock crystal` přečasuje
+ * obraz i zvuk na tempo a výšku skutečného počítače; soubor AVI zůstává
+ * jmenovitý.
  *
  * @par Vlákna
  * Instance není thread-safe; volající serializuje přístup vnějším zámkem.
@@ -135,6 +149,24 @@ st_VIDEOREC_SIDECAR *videorec_sidecar_new(unsigned width, unsigned height, unsig
  * @note Mění jen zápis do JSON; rozměry modelu nepřepočítává.
  */
 void videorec_sidecar_set_line_doubled(st_VIDEOREC_SIDECAR *s, bool line_doubled);
+
+/**
+ * @brief Nastaví pole taktu (`gdg_clk_hz`, `ticks_per_frame`, `real_clk_hz`,
+ *        `frames_per_sec_real_num`, `frames_per_sec_real_den`), viz popis formátu.
+ *
+ * @param s               Model.
+ * @param gdg_clk_hz      Jmenovitý takt GDG časové osy souboru [Hz] (GDGCLK_BASE);
+ *                        platí `ticks_per_frame * fps_num == gdg_clk_hz * fps_den`.
+ * @param ticks_per_frame Takty GDG jednoho snímku AVI (VIDEO_SCREEN_TICKS).
+ * @param real_clk_hz     Krystal skutečného počítače [Hz] (GDGCLK_REAL_BASE).
+ * @post JSON má pole taktu (za `fps_num`, `fps_den`), pokud jsou všechny tři
+ *       hodnoty nenulové; 0 v kterékoli z nich pole vypne. Opakované volání
+ *       přepíše předchozí hodnoty. Číslo verze JSON se nemění.
+ * @note Kontrolu vztahu k `fps_num` / `fps_den` model nedělá (dělá ji
+ *       videorec_platform_check() a exportní skript).
+ */
+void videorec_sidecar_set_clock(st_VIDEOREC_SIDECAR *s, uint64_t gdg_clk_hz, uint64_t ticks_per_frame,
+                                uint64_t real_clk_hz);
 
 /**
  * @brief Nastaví popis platformy; JSON pak má verzi 4 (pole `platform`, `tv_system`,

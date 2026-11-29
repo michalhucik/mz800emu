@@ -332,6 +332,8 @@ quickly changing picture may produce a larger file [unverified].
   "framebuffer_width": 928, "framebuffer_height": 288,
   "canvas": { "x": 154, "y": 46, "width": 640, "height": 200 },
   "fps_num": 50, "fps_den": 1,
+  "gdg_clk_hz": 17721600, "ticks_per_frame": 354432,
+  "real_clk_hz": 17734475, "frames_per_sec_real_num": 17734475, "frames_per_sec_real_den": 354432,
   "audio_rate": 48000, "default_transition": "fade", "transition_ms": 500,
   "parts":    [ { "file": "x.avi", "first_frame": 0 } ],
   "segments": [ { "start": 0, "end": 1500, "transition_in": "none" },
@@ -358,6 +360,14 @@ quickly changing picture may produce a larger file [unverified].
   `fps_num`, `fps_den`: platform (`mz700`, `mz800`, `mz1500`), TV standard
   (`pal`, `ntsc`), size of the emulator picture, the picture area inside it (for
   the `canvas` crop) and the frame rate. Do not change them.
+- `gdg_clk_hz`, `ticks_per_frame`, `real_clk_hz`, `frames_per_sec_real_num`,
+  `frames_per_sec_real_den`: clock of the recording for an export with
+  `--clock crystal` (see [Export to MP4](#export-to-mp4)): the nominal clock of
+  the AVI time axis (`ticks_per_frame` x `fps_num` / `fps_den`), the clock
+  ticks of one frame, the crystal of the real computer and its frame rate as a
+  fraction (crystal / ticks per frame). Recordings from older versions do not
+  have them; the export then takes the clock from the platform. Do not change
+  them.
 - Recordings from an older emulator version have `"version": 1` (928x288
   without doubled lines), `"version": 2` (no `events`) or `"version": 3` (no
   platform description); they are always MZ-800 recordings. The export script
@@ -377,7 +387,8 @@ python3 videorec_export.py recording.cuts.json -o video.mp4
 ```
 
 The output is H.264 (High, yuv420p, BT.709), AAC 48 kHz, at the frame rate of
-the recording (50 frames/s, 60 frames/s from the MZ-700 NTSC and MZ-1500), and a
+the recording (50 frames/s, 60 frames/s from the MZ-700 NTSC and MZ-1500; with
+`--clock crystal` the frame rate of the real computer, see below), and a
 chapters file `video.chapters.txt` in the YouTube description format. The picture
 is scaled by an integer factor using nearest neighbour (sharp pixels) and padded
 with black borders to the target resolution.
@@ -395,6 +406,7 @@ Options:
 | `--font` | TTF font file; required with `--card-text` | - |
 | `--crf` | H.264 quality (lower = better) | `12` |
 | `--state-overlay` | `none`, `icons` - burn emulator state indicators from the state marks into the picture (see below) | `none` |
+| `--clock` | `nominal` (frame rate and sound of the recording, 50 or 60 frames/s), `crystal` (frame rate, tempo and pitch of the real computer, see below) | `nominal` |
 | `--dry-run` | only print the ffmpeg command | - |
 
 Examples:
@@ -416,7 +428,38 @@ python3 videorec_export.py recording.cuts.json -o video.mp4 --transition card \
 # Live / tutorial recording: state icons in the top right corner
 python3 videorec_export.py recording.cuts.json -o video.mp4 --target 1080p \
     --state-overlay icons --font C:/Windows/Fonts/seguisym.ttf
+
+# tempo and pitch of the real computer (50.036 frames/s on the MZ-800)
+python3 videorec_export.py recording.cuts.json -o video.mp4 --clock crystal
 ```
+
+**Tempo and pitch of the real computer** (`--clock crystal`): the AVI file has
+50 or 60 frames per second, but a real computer runs from its crystal at
+50.036 (MZ-800, MZ-700 PAL) or 59.923 (MZ-1500, MZ-700 NTSC) frames per second.
+With `--clock crystal` the MP4 has exactly that frame rate (written as the
+fraction 17734475/354432 or 3579545/59736), every frame of the recording is in
+it exactly once, and the sound is played 0.073 % faster (PAL) or 0.129 % slower
+(NTSC) and resampled back to 48 kHz. Tones then have the pitch of the real
+computer (1.3 cents higher on PAL, 2.2 cents lower on NTSC than with `nominal`),
+the video is correspondingly shorter (longer), and picture and sound stay in
+sync. Chapter times and transition positions follow the new time base, and
+the transitions lie on whole frames of the new frame rate: a crossfade overlaps a
+whole number of frames (500 ms = 25 frames, 140 ms = 7) and the 2 s title cards
+have 100 or 101 frames each, so that a series of cards keeps the total length
+(n cards = n x 2 s rounded to a whole frame); a crossfade shorter than half a
+frame (below about 10 ms) becomes a plain cut. The
+clock comes from the sidecar (`real_clk_hz` and other fields, see
+[Editing `cuts.json` by hand](#editing-cutsjson-by-hand)); for recordings from
+older versions without these fields the script takes it from the platform
+(`tv_system`; versions 1 to 3 are MZ-800 recordings) and says so. The AVI file
+itself does not change. On the MZ-800 with the CKSW bit set the frames of the
+computer are shorter (about 50.75 per second, calculated); the recording keeps
+the time axis of the clock ticks, so the export plays at the right tempo and
+pitch, but the frames left out of the recording (about every 70th) stay left
+out. Measured on recordings in emulated time (MZ-800 with and without CKSW,
+MZ-700 PAL and NTSC, MZ-1500): frame rate as the fraction above, the same
+frames as in the AVI, pitch within 0.001 cent of the crystal, sound against
+picture the same as in the AVI to within 0.01 ms.
 
 **State indicators** (`--state-overlay icons`) appear in the top right corner
 of the video, according to the state marks the emulator saved during recording:
@@ -438,7 +481,8 @@ them the script stops with an explanation. Recordings without state marks
 exported without indicators and without an error.
 
 Transition types: `cut` = hard cut; `fade` = through black; `crossfade` = dissolve
-(the video gets shorter by the transition length); `card` = a 2 s black card with
+(the video gets shorter by the transition length; a crossfade of at most half a
+frame, i.e. up to 10 ms, is a plain cut, and so is `fade` with 0 ms); `card` = a 2 s black card with
 text (the video gets longer by 2 s). A segment between two soft transitions that is
 shorter than twice the transition length is rejected by the script, which suggests
 a shorter `--transition-ms`.
@@ -470,7 +514,9 @@ than 10 s (YouTube may not accept such chapters [unverified]).
   video one after another (always in emulated time, at normal speed in real
   time), so the video runs 0.07 % slower (0.13 % faster on the MZ-700 NTSC and
   MZ-1500) than reality and tones in it sound 1.3 cents lower (2.2 cents
-  higher).
+  higher). An export with `--clock crystal` gives the tempo and pitch of the
+  real computer (see [Export to MP4](#export-to-mp4)); the AVI file stays at
+  50 or 60 frames/s.
 - Real time: sound and picture aligned to roughly one video frame, about 40 to
   60 ms of silence at the start and after a switch from emulated time (measured,
   see [Real time](#real-time)).

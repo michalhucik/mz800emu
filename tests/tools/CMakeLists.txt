@@ -6,7 +6,10 @@
 #
 # videorec_export_py - unit testy čistých funkcí exportu videa
 #   (docs/tools/videorec_export.py) + end-to-end testy, které se bez ffmpeg
-#   přeskočí (unittest skip, test i tak projde). Bez interpretu Python3 se
+#   přeskočí (unittest skip, test i tak projde); včetně --clock crystal
+#   (zdroj taktu, zlomek snímkové frekvence, přečasování zvuku, výška tónu
+#   syntetického AVI). Export skutečného záznamu z emulátoru s krystalem
+#   ověřuje mcp_videorec_export_crystal (tests/mcp). Bez interpretu Python3 se
 #   test nezaregistruje (jen hláška při configure), nikdy neselže.
 #   PYTHONDONTWRITEBYTECODE=1 (a sys.dont_write_bytecode v testu) brání
 #   vzniku docs/tools/__pycache__.

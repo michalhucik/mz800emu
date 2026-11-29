@@ -17,7 +17,8 @@
 ## Emulace
 
 - MZ-700 NTSC (japonská verze): poloha obrazu v řádku, čekání při přístupu do VRAM a vstup čítače CTC0 jsou převzaté z MZ-1500, který má stejný krystal, čekací takt při čtení z monitorové ROM z evropského MZ-700; na japonském MZ-700 změřené nejsou.
-- Přesný takt, zbývající části: tempo emulace, živý zvuk, zachycení zvuku, výpisy a kazeta už odpovídají krystalu skutečného počítače (PAL 50,036 snímku za sekundu, NTSC 59,923). Podle jmenovitých 50 a 60 snímků za sekundu zatím dál pracuje soubor AVI (hlavička 50 nebo 60 snímků za sekundu, výška tónů v souboru o 1,3 centu níž u PAL a o 2,2 centu výš u NTSC).
+- Přesný takt: tempo emulace, živý zvuk, zachycení zvuku, výpisy a kazeta odpovídají krystalu skutečného počítače (PAL 50,036 snímku za sekundu, NTSC 59,923). Soubor AVI má záměrně dál hlavičku 50 nebo 60 snímků za sekundu (výška tónů v souboru o 1,3 centu níž u PAL a o 2,2 centu výš u NTSC); tempo a výšku skutečného počítače dává export volbou --clock crystal.
+- Export videa bez --clock crystal: prolínačka, jejíž délka není celý počet snímků (například 15 ms nebo 175 ms při 50 snímcích za sekundu), překryje zvuk přesně o zadanou délku, ale obraz o celé snímky; konec obrazu a zvuku se tak může lišit nejvýš asi o půl snímku. Délka v celých snímcích (například výchozích 500 ms) je přesná a s --clock crystal se obraz i zvuk překrývají o stejný celý počet snímků.
 
 ### Čítač 8253: známé rozdíly proti skutečnému počítači
 

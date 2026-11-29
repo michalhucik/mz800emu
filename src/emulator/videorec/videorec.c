@@ -2387,6 +2387,9 @@ static void vr_do_start(uint64_t frame_end)
     videorec_sidecar_set_line_doubled(g_vr.sidecar, true);
     videorec_sidecar_set_platform(g_vr.sidecar, pf->name, pf->tv_system, pf->fb_width, pf->fb_height, pf->canvas_x,
                                   pf->canvas_y, pf->canvas_w, pf->canvas_h);
+    /* Takt souboru (jmenovitý) a krystal skutečného počítače pro export s --clock crystal;
+     * soubor AVI sám zůstává jmenovitý (g_vr_platform). */
+    videorec_sidecar_set_clock(g_vr.sidecar, pf->clk_hz, pf->ticks_per_frame, GDGCLK_REAL_TICKS_PER_SEC);
     videorec_sidecar_segment_begin(g_vr.sidecar, 0, VIDEOREC_TRANS_NONE);
 
     const char *path = g_vr.start.path;

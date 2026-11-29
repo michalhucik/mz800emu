@@ -321,6 +321,30 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_videorec_e2e "
                    "(Python ${Python3_VERSION})")
 
+    # Export video záznamu s --clock crystal (docs/tools/videorec_export.py):
+    # záznam v emulačním čase s čítačem snímků, obrazovou značkou a tónem
+    # CTC0 (MZ-800 povinně, MZ-1500, MZ-700 PAL a NTSC, pokud binárky
+    # existují, a MZ-800 s bitem CKSW); sidecar má pole taktu, MP4 má
+    # snímkovou frekvenci zlomkem krystalu, stejné snímky jako AVI, výšku
+    # tónu podle krystalu do +-0,1 centu a náběh tónu proti značce do
+    # 1 snímku; export bez volby zůstává 50/60 snímků a jmenovitá výška.
+    # Pipe, bez portu a reálného času, proto bez RUN_SERIAL. Bez ffmpeg
+    # nebo mz800emu 77 (SKIP).
+    add_test(
+        NAME    mcp_videorec_export_crystal
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_videorec_export_crystal.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_videorec_export_crystal PROPERTIES
+        LABELS      "e2e;mcp;pipe;videorec"
+        TIMEOUT     300
+        SKIP_RETURN_CODE 77
+        ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+    )
+    message(STATUS "  tests/mcp: registered mcp_videorec_export_crystal "
+                   "(Python ${Python3_VERSION})")
+
     # -----------------------------------------------------------
     # Test 7: tempo emulace v headless režimu (video-capture Task 16)
     # -----------------------------------------------------------

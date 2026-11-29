@@ -17,7 +17,8 @@
 ## Emulation
 
 - MZ-700 NTSC (Japanese version): the position of the picture in the line, the wait on VRAM access and the CTC0 counter input are taken from the MZ-1500, which has the same crystal, and the wait state on reads from the monitor ROM from the European MZ-700; they are not measured on a Japanese MZ-700.
-- Exact clock, remaining parts: the emulation pace, live audio, audio capture, the readouts and the tape already follow the crystal of the real computer (PAL 50.036 frames per second, NTSC 59.923). The AVI file (header with 50 or 60 frames per second, pitch in the file 1.3 cents lower on PAL and 2.2 cents higher on NTSC) still uses the nominal 50 and 60 frames per second.
+- Exact clock: the emulation pace, live audio, audio capture, the readouts and the tape follow the crystal of the real computer (PAL 50.036 frames per second, NTSC 59.923). The AVI file deliberately keeps the header with 50 or 60 frames per second (pitch in the file 1.3 cents lower on PAL and 2.2 cents higher on NTSC); the export option --clock crystal gives the tempo and pitch of the real computer.
+- Video export without --clock crystal: a crossfade whose length is not a whole number of frames (for example 15 ms or 175 ms at 50 frames per second) overlaps the sound by exactly the given length but the picture by whole frames, so the ends of picture and sound may differ by up to about half a frame. A length of whole frames (for example the default 500 ms) is exact, and with --clock crystal picture and sound overlap by the same whole number of frames.
 
 ### 8253 counter: known differences from the real computer
 

@@ -316,6 +316,8 @@ měnícím obrazem může být soubor větší [neověřeno].
   "framebuffer_width": 928, "framebuffer_height": 288,
   "canvas": { "x": 154, "y": 46, "width": 640, "height": 200 },
   "fps_num": 50, "fps_den": 1,
+  "gdg_clk_hz": 17721600, "ticks_per_frame": 354432,
+  "real_clk_hz": 17734475, "frames_per_sec_real_num": 17734475, "frames_per_sec_real_den": 354432,
   "audio_rate": 48000, "default_transition": "fade", "transition_ms": 500,
   "parts":    [ { "file": "x.avi", "first_frame": 0 } ],
   "segments": [ { "start": 0, "end": 1500, "transition_in": "none" },
@@ -342,6 +344,13 @@ měnícím obrazem může být soubor větší [neověřeno].
   `fps_num`, `fps_den`: platforma (`mz700`, `mz800`, `mz1500`), TV norma (`pal`,
   `ntsc`), rozměr obrazu emulátoru, plocha obrazu v něm (pro výřez `canvas`)
   a snímková frekvence. Neměňte je.
+- `gdg_clk_hz`, `ticks_per_frame`, `real_clk_hz`, `frames_per_sec_real_num`,
+  `frames_per_sec_real_den`: takt nahrávky pro export s `--clock crystal`
+  (viz [Export do MP4](#export-do-mp4)): jmenovitý takt časové osy AVI
+  (`ticks_per_frame` x `fps_num` / `fps_den`), počet taktů jednoho snímku,
+  krystal skutečného počítače a jeho snímková frekvence jako zlomek (krystal /
+  takty snímku). Nahrávky ze starších verzí je nemají; export pak vezme takt
+  podle platformy. Neměňte je.
 - Nahrávky ze starší verze emulátoru mají `"version": 1` (rozměr 928x288 bez
   zdvojených řádků), `"version": 2` (bez `events`) nebo `"version": 3` (bez
   popisu platformy); jsou to vždy nahrávky z MZ-800. Exportní skript zvládá
@@ -360,7 +369,8 @@ python3 videorec_export.py nahravka.cuts.json -o video.mp4
 ```
 
 Výstup je H.264 (High, yuv420p, BT.709), AAC 48 kHz, se snímkovou frekvencí
-nahrávky (50 snímků/s, z MZ-700 NTSC a MZ-1500 60 snímků/s) a soubor kapitol
+nahrávky (50 snímků/s, z MZ-700 NTSC a MZ-1500 60 snímků/s; s `--clock crystal`
+se snímkovou frekvencí skutečného počítače, viz níže) a soubor kapitol
 `video.chapters.txt` ve formátu pro popis YouTube. Obraz se zvětšuje celočíselně
 metodou nearest neighbor (ostré pixely) a doplní se černými okraji na cílové
 rozlišení.
@@ -378,6 +388,7 @@ Přepínače:
 | `--font` | soubor fontu TTF; povinný s `--card-text` | - |
 | `--crf` | kvalita H.264 (menší = lepší) | `12` |
 | `--state-overlay` | `none`, `icons` - vypálí do obrazu indikátory stavu emulátoru ze značek stavu (viz níže) | `none` |
+| `--clock` | `nominal` (snímková frekvence a zvuk nahrávky, 50 nebo 60 snímků/s), `crystal` (snímková frekvence, tempo a výška tónů skutečného počítače, viz níže) | `nominal` |
 | `--dry-run` | jen vypíše příkaz ffmpeg | - |
 
 Příklady:
@@ -399,7 +410,36 @@ python3 videorec_export.py nahravka.cuts.json -o video.mp4 --transition card \
 # nahrávka "Live / tutorial": ikony stavu v pravém horním rohu
 python3 videorec_export.py nahravka.cuts.json -o video.mp4 --target 1080p \
     --state-overlay icons --font C:/Windows/Fonts/seguisym.ttf
+
+# tempo a výška tónů skutečného počítače (na MZ-800 50,036 snímku/s)
+python3 videorec_export.py nahravka.cuts.json -o video.mp4 --clock crystal
 ```
+
+**Tempo a výška tónů skutečného počítače** (`--clock crystal`): soubor AVI má
+50 nebo 60 snímků za sekundu, skutečný počítač ale běží podle krystalu
+50,036 (MZ-800, MZ-700 PAL) nebo 59,923 (MZ-1500, MZ-700 NTSC) snímku za
+sekundu. S `--clock crystal` má MP4 přesně tuto snímkovou frekvenci (zapsanou
+zlomkem 17734475/354432 nebo 3579545/59736), každý snímek nahrávky je v něm
+právě jednou a zvuk se přehraje o 0,073 % rychleji (PAL) nebo o 0,129 %
+pomaleji (NTSC) a převzorkuje zpět na 48 kHz. Tóny pak mají výšku skutečného
+počítače (proti `nominal` o 1,3 centu výš u PAL, o 2,2 centu níž u NTSC), video
+je o tolik kratší (delší) a obraz se zvukem zůstanou sladěné. Časy kapitol
+a místa přechodů se řídí novou časovou osou a přechody leží na celých snímcích nové
+snímkové frekvence: prolínačka překrývá celý počet snímků (500 ms = 25 snímků,
+140 ms = 7) a dvousekundová mezistřihová okna mají po 100 nebo 101 snímcích, aby
+série oken dodržela celkovou délku (n oken = n x 2 s zaokrouhleno na celý snímek);
+prolínačka kratší než půl snímku (pod asi 10 ms) je obyčejný střih.
+Takt skript vezme ze sidecaru (pole
+`real_clk_hz` a další, viz [Úprava `cuts.json` ručně](#úprava-cutsjson-ručně));
+u nahrávek ze starších verzí bez těchto polí ho určí podle platformy
+(`tv_system`; verze 1 až 3 jsou nahrávky z MZ-800) a vypíše to. Soubor AVI se
+nemění. MZ-800 se zapnutým bitem CKSW má kratší snímky (asi 50,75 za sekundu,
+výpočet); nahrávka drží časovou osu podle taktů, takže export hraje správným
+tempem a výškou, ale snímky, které se do nahrávky nedostaly (asi každý 70.),
+zůstanou vynechané. Naměřeno na nahrávkách v emulačním čase (MZ-800 s CKSW
+i bez něj, MZ-700 PAL a NTSC, MZ-1500): snímková frekvence zlomkem výše, stejné
+snímky jako v AVI, výška tónu do 0,001 centu od krystalu, zvuk proti obrazu
+stejně jako v AVI s rozdílem do 0,01 ms.
 
 **Indikátory stavu** (`--state-overlay icons`) se objeví v pravém horním rohu
 videa podle značek stavu, které emulátor při nahrávání uložil:
@@ -420,7 +460,8 @@ s `state_marks = none`) se exportují bez indikátorů a bez chyby. Texty
 indikátorů jsou anglicky.
 
 Typy přechodů: `cut` = tvrdý střih; `fade` = přes černou; `crossfade` = prolínačka
-(video se zkrátí o délku přechodu); `card` = 2 s černá karta s textem (video se
+(video se zkrátí o délku přechodu; prolínačka nejvýš půl snímku dlouhá, tj. do
+10 ms, je obyčejný střih; `fade` s délkou 0 ms také); `card` = 2 s černá karta s textem (video se
 prodlouží o 2 s). Segment, který je mezi dvěma měkkými přechody kratší než
 dvojnásobek délky přechodu, skript odmítne a navrhne kratší `--transition-ms`.
 
@@ -449,7 +490,9 @@ Skript upozorní, pokud je kapitol méně než 3 nebo je některá kratší než
   (59,92) snímku za sekundu a emulované snímky jdou do videa za sebou (v emulačním
   čase vždy, podle reality při normální rychlosti), takže video běží o 0,07 %
   pomaleji (MZ-700 NTSC a MZ-1500 o 0,13 % rychleji) než skutečnost a tóny v něm
-  zní o 1,3 centu níž (o 2,2 centu výš).
+  zní o 1,3 centu níž (o 2,2 centu výš). Export s `--clock crystal` dává tempo
+  a výšku skutečného počítače (viz [Export do MP4](#export-do-mp4)); soubor AVI
+  zůstává 50 nebo 60 snímků/s.
 - Podle reality: zvuk a obraz sladěné zhruba v rámci jednoho snímku videa, na
   začátku a po přepnutí z emulačního času asi 40 až 60 ms ticha (naměřeno, viz
   [Podle reality](#podle-reality)).

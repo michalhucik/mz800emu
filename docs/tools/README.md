@@ -119,7 +119,9 @@ the `<name>.cuts.json` sidecar with segments and markers) into an MP4
 `<output without extension>.chapters.txt`. Crop, integer upscaling, aspect
 ratio and transitions (cut, fade, crossfade, title card) are selectable;
 `--state-overlay icons` burns emulator state indicators (pause, speed,
-real time) from the sidecar events into the picture.
+real time) from the sidecar events into the picture. `--clock crystal`
+gives the output the frame rate, tempo and pitch of the real computer
+(e.g. 50.036 fps instead of the 50 fps of the AVI).
 Code comments in this script are in English (an explicit exception from
 the project rule of Czech comments).
 
@@ -148,7 +150,7 @@ On Windows without a `python3` command use `python` or the launcher
 
 Run `python3 docs/tools/videorec_export.py --help` for all options
 (`--target`, `--crop`, `--aspect`, `--transition`, `--transition-ms`,
-`--card-text`, `--font`, `--crf`, `--state-overlay`, `--dry-run`). Full description:
+`--card-text`, `--font`, `--crf`, `--state-overlay`, `--clock`, `--dry-run`). Full description:
 `docs/en/video-recording.md`.
 
 ## coverage_to_lcov.py
