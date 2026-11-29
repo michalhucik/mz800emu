@@ -34,6 +34,8 @@
 #include "breakpoints/bpt_window.h"
 #include "sections/dbg_stack_panel.h"
 #include "sections/dbg_callstack.h"
+#include "sections/dbg_disassembled.h"
+#include "sections/dbg_extra_disasm.h"
 #include "heatmap/mhmap_window.h"
 #include "ioview/io_window.h"
 #include "busmap/bus_window.h"
@@ -64,6 +66,26 @@ static void dbg_cfg_section_init(const char *section, void (*register_fn)(void *
 }
 
 
+/**
+ * @brief Zaregistruje klíče oken do smíšené sekce [DEBUGGER].
+ *
+ * Okno Memory Heatmap (mhwindow_*), hlavní okno Disassembly
+ * (disasm_main_follow_pc, disasm_main_show_tstates,
+ * disasm_main_history_rows) a okna Disassembly #2 až #5
+ * (disasm_extra<N>_focus, _follow_pc, _show_tstates). Pořadí registrace je
+ * pořadí klíčů v INI (za klíči jádra).
+ *
+ * @param cmod Modul [DEBUGGER] (ukazatel na st_CFGMODULE) otevřený pro vlastníka UI.
+ * @pre Jako ui_debugger_cfg_init().
+ */
+static void dbg_cfg_register_debugger_section(void *cmod)
+{
+    mhmap_window_register_persistence(cmod);
+    dbg_disassembled_register_cfg(cmod);
+    dbg_extra_disasm_register_cfg(cmod);
+}
+
+
 void ui_debugger_cfg_init(void)
 {
     static bool s_done = false;
@@ -76,7 +98,7 @@ void ui_debugger_cfg_init(void)
     /* Pořadí odpovídá dřívější registraci v debugger_init(); pořadí sekcí
      * v INI drží jádro (debugger_cfg_place_ui_sections() v debugger.c,
      * cfgroot_move_module_to_end()). */
-    dbg_cfg_section_init("DEBUGGER", mhmap_window_register_persistence);    /* smíšená: klíče mhwindow_* */
+    dbg_cfg_section_init("DEBUGGER", dbg_cfg_register_debugger_section);    /* smíšená: klíče mhwindow_* a disasm_main_*, disasm_extra<N>_* */
     dbg_cfg_section_init("IO_PORTS_PANEL", io_window_register_persistence); /* smíšená: klíče okna */
     dbg_cfg_section_init("BUS_MAP_PANEL", bus_window_register_persistence);
     dbg_cfg_section_init("MEMMAP_WINDOW", memmap_window_register_persistence);

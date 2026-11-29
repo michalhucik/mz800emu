@@ -100,14 +100,20 @@ void dbg_extra_disasm_show_window(int n, uint16_t addr);
 void dbg_extra_disasm_request_focus(int slot_idx);
 
 /**
- * @brief Inicializace persistovaných hodnot focus_addr v cfgmain.
+ * @brief Registrace klíčů konfigurace oken Disassembly #2 až #5.
  *
- * Registruje DEBUGGER cfgmain klíče "disasm_extra<N>_focus" pro každé
- * sekundární okno. Volá se z debugger_init() po vytvoření CFGMOD modulu
- * DEBUGGER. Hodnoty se naplní z config souboru a později aplikují při
- * lazy-create instance v dbg_extra_disasm_render_all().
+ * Pro každé okno N (2 až 5) zaregistruje v modulu klíče
+ * "disasm_extra<N>_focus" (adresa výpisu, 0 až 0xFFFF, výchozí 0),
+ * "disasm_extra<N>_follow_pc" (výchozí 0) a "disasm_extra<N>_show_tstates"
+ * (výchozí 0). Hodnoty načtené z INI se do instance okna přenesou při jejím
+ * založení (otevření okna) v dbg_extra_disasm_render_all(); při kreslení
+ * se současné hodnoty čtou zpět, aby je uložení INI zapsalo.
  *
- * @param cmod CFGMODULE pointer (= "DEBUGGER" modul z debugger_init)
+ * Volá ui_debugger_cfg_init() (debugger_cfg.cpp) na vlákně UI při startu,
+ * nad modulem DEBUGGER otevřeným pro vlastníka CFGOWNER_UI.
+ *
+ * @param cmod Modul konfigurace (ukazatel na st_CFGMODULE, sekce DEBUGGER); NULL = nic.
+ * @pre Vlákno UI.
  */
 void dbg_extra_disasm_register_cfg(void *cmod);
 

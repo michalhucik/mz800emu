@@ -41,6 +41,10 @@
 #include <string.h>
 #include <math.h>
 #include <setjmp.h>
+#include <stdbool.h>
+#include <time.h>
+#include <sys/types.h>
+#include <utime.h>
 
 #include <glib.h>
 #include <glib/gstdio.h>
@@ -1585,6 +1589,252 @@ void test_save_replaces_utf8_path_no_temp ( void ) {
 }
 
 
+/**
+ * @brief Ověří, že INI má po uložení nový obsah kořene safe_save_root() a v adresáři je jen INI.
+ * @param dir Adresář INI. @param ini Cesta INI. @param what Popis případu pro hlášku.
+ */
+static void safe_save_assert_new_content ( const char *dir, const char *ini, const char *what ) {
+    gchar *text = safe_save_read_file ( ini );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( text, what );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( strstr ( text, "value = 0xa1" ), what );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( strstr ( text, "value = 0xb2" ), what );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( strstr ( text, "value = 0xc3" ), what );
+    TEST_ASSERT_NULL_MESSAGE ( strstr ( text, "0x11" ), what );
+    g_free ( text );
+
+    int count = 0;
+    gchar *list = safe_save_list_dir ( dir, &count );
+    TEST_ASSERT_EQUAL_STRING_MESSAGE ( "emu.ini", list, what );
+    TEST_ASSERT_EQUAL_INT_MESSAGE ( 1, count, what );
+    g_free ( list );
+}
+
+
+/**
+ * @brief Náhradní přímý zápis: dočasný soubor nejde vytvořit, INI se přesto uloží.
+ *
+ * Testovací selhání CFGROOT_SAVE_FAULT_TEMP_CREATE napodobí adresář bez
+ * práva založit soubor. INI existující i neexistující; v adresáři nezůstane
+ * nic navíc.
+ */
+void test_save_fallback_when_temp_cannot_be_created ( void ) {
+    gchar *dir = safe_save_make_dir ( "cfgroot_fb_create_XXXXXX" );
+    gchar *ini = g_build_filename ( dir, "emu.ini", NULL );
+
+    /* 1. INI existuje */
+    safe_save_write_file ( ini, SAFE_SAVE_ORIGINAL );
+    st_CFGROOT *r = safe_save_root ( ini );
+    cfgroot_set_save_fault ( CFGROOT_SAVE_FAULT_TEMP_CREATE );
+    cfgroot_save ( r );
+    cfgroot_set_save_fault ( CFGROOT_SAVE_FAULT_NONE );
+    TEST_ASSERT_NULL ( r->ini_fp );
+    safe_save_assert_new_content ( dir, ini, "existing INI, temporary file cannot be created" );
+
+    /* 2. INI neexistuje */
+    TEST_ASSERT_EQUAL_INT ( 0, g_remove ( ini ) );
+    cfgroot_set_save_fault ( CFGROOT_SAVE_FAULT_TEMP_CREATE );
+    cfgroot_save ( r );
+    cfgroot_set_save_fault ( CFGROOT_SAVE_FAULT_NONE );
+    TEST_ASSERT_NULL ( r->ini_fp );
+    safe_save_assert_new_content ( dir, ini, "no INI, temporary file cannot be created" );
+
+    cfgroot_destroy ( r );
+    g_free ( ini );
+    g_free ( dir );
+}
+
+
+/**
+ * @brief Náhradní přímý zápis: dočasný soubor nejde přejmenovat na cíl, INI se přesto uloží.
+ *
+ * Testovací selhání CFGROOT_SAVE_FAULT_RENAME napodobí cíl, který nejde
+ * nahradit. Zapsaný dočasný soubor se musí smazat.
+ */
+void test_save_fallback_when_rename_fails ( void ) {
+    gchar *dir = safe_save_make_dir ( "cfgroot_fb_rename_XXXXXX" );
+    gchar *ini = g_build_filename ( dir, "emu.ini", NULL );
+    safe_save_write_file ( ini, SAFE_SAVE_ORIGINAL );
+
+    st_CFGROOT *r = safe_save_root ( ini );
+    cfgroot_set_save_fault ( CFGROOT_SAVE_FAULT_RENAME );
+    cfgroot_save ( r );
+    cfgroot_set_save_fault ( CFGROOT_SAVE_FAULT_NONE );
+    TEST_ASSERT_NULL ( r->ini_fp );
+    safe_save_assert_new_content ( dir, ini, "temporary file cannot be renamed" );
+
+    /* bez selhání uložení funguje dál běžnou cestou */
+    st_CFGELEMENT *e = cfgmodule_get_element_by_name ( cfgroot_get_module_by_name ( r, "BETA" ), "value" );
+    cfgelement_set_unsigned_value ( e, 0x1234 );
+    cfgroot_save ( r );
+    gchar *text = safe_save_read_file ( ini );
+    TEST_ASSERT_NOT_NULL ( text );
+    TEST_ASSERT_NOT_NULL_MESSAGE ( strstr ( text, "value = 0x1234" ), text );
+    g_free ( text );
+
+    cfgroot_destroy ( r );
+    g_free ( ini );
+    g_free ( dir );
+}
+
+
+#ifdef _WIN32
+/**
+ * @brief Windows: INI otevřené jiným uživatelem souboru nejde nahradit přejmenováním, uloží se přímým zápisem.
+ *
+ * Soubor otevřený knihovní funkcí fopen() nedovoluje smazání ani
+ * nahrazení (sdílení bez FILE_SHARE_DELETE), zápis ale ano: g_rename()
+ * selže doopravdy (bez testovacího selhání) a cfgroot_write() zapíše INI
+ * přímo do cíle a dočasný soubor smaže.
+ */
+void test_save_fallback_when_target_is_held_open ( void ) {
+    gchar *dir = safe_save_make_dir ( "cfgroot_fb_held_XXXXXX" );
+    gchar *ini = g_build_filename ( dir, "emu.ini", NULL );
+    safe_save_write_file ( ini, SAFE_SAVE_ORIGINAL );
+
+    FILE *held = g_fopen ( ini, "rb" );
+    TEST_ASSERT_NOT_NULL ( held );
+
+    st_CFGROOT *r = safe_save_root ( ini );
+    cfgroot_save ( r );
+    TEST_ASSERT_NULL ( r->ini_fp );
+    fclose ( held );
+    safe_save_assert_new_content ( dir, ini, "INI held open by another reader" );
+
+    cfgroot_destroy ( r );
+    g_free ( ini );
+    g_free ( dir );
+}
+#endif
+
+
+/* ========================================================================
+ * ÚKLID OPUŠTĚNÝCH DOČASNÝCH SOUBORŮ ULOŽENÍ
+ * ======================================================================== */
+
+/**
+ * @brief Založí soubor (nebo adresář) v adresáři a posune mu čas změny do minulosti.
+ * @param dir Adresář (UTF-8). @param name Jméno položky.
+ * @param age_s Stáří v sekundách (záporné = čas změny v budoucnosti).
+ * @param is_dir true = založit adresář.
+ */
+static void stale_make ( const char *dir, const char *name, long age_s, bool is_dir ) {
+    gchar *path = g_build_filename ( dir, name, NULL );
+    if ( is_dir ) {
+        TEST_ASSERT_EQUAL_INT ( 0, g_mkdir ( path, 0755 ) );
+    } else {
+        safe_save_write_file ( path, "incomplete temporary file\n" );
+    };
+    struct utimbuf t;
+    t.actime = time ( NULL ) - age_s;
+    t.modtime = t.actime;
+    int rc = g_utime ( path, &t );
+    /* adresáři čas změny na Windows nastavit nemusí jít; úklid ho nesmí smazat ani starý, ani čerstvý */
+    if ( !is_dir ) TEST_ASSERT_EQUAL_INT_MESSAGE ( 0, rc, name );
+    g_free ( path );
+}
+
+
+/**
+ * @brief Zjistí, zda položka adresáře existuje.
+ * @param dir Adresář (UTF-8). @param name Jméno položky.
+ * @return true = existuje.
+ */
+static bool stale_exists ( const char *dir, const char *name ) {
+    gchar *path = g_build_filename ( dir, name, NULL );
+    bool e = g_file_test ( path, G_FILE_TEST_EXISTS ) ? true : false;
+    g_free ( path );
+    return e;
+}
+
+
+/**
+ * @brief Úklid smaže jen starý běžný soubor přesného jména "<INI>.tmp-XXXXXX".
+ *
+ * Zůstat musí: INI, čerstvý dočasný soubor (může patřit jiné běžící
+ * instanci), soubor těsně pod mezí, soubor s časem v budoucnosti, jména
+ * s jiným počtem znaků, s příponou navíc, s jiným znakem, dočasný soubor
+ * jiného INI, adresář přesného jména a cizí soubor. Cesta s diakritikou
+ * a znaky mimo CP1250.
+ */
+void test_stale_temp_files_removed_only_own_old ( void ) {
+    gchar *dir = safe_save_make_dir ( "cfgroot_stale_XXXXXX" );
+    gchar *ini = g_build_filename ( dir, "nastaven\xc3\xad.ini", NULL );
+    safe_save_write_file ( ini, SAFE_SAVE_ORIGINAL );
+
+    const long day = CFGROOT_STALE_TEMP_AGE_S;
+    stale_make ( dir, "nastaven\xc3\xad.ini.tmp-OLD001", 3 * day, false );      /* smazat */
+    stale_make ( dir, "nastaven\xc3\xad.ini.tmp-old9zZ", day + 60, false );     /* smazat (těsně nad mezí) */
+    stale_make ( dir, "nastaven\xc3\xad.ini.tmp-NEW001", 0, false );
+    stale_make ( dir, "nastaven\xc3\xad.ini.tmp-EDGE01", day - 600, false );
+    stale_make ( dir, "nastaven\xc3\xad.ini.tmp-FUTUR1", -3 * day, false );
+    stale_make ( dir, "nastaven\xc3\xad.ini.tmp-OLD01", 3 * day, false );
+    stale_make ( dir, "nastaven\xc3\xad.ini.tmp-OLD0001", 3 * day, false );
+    stale_make ( dir, "nastaven\xc3\xad.ini.tmp-OLD001.bak", 3 * day, false );
+    stale_make ( dir, "nastaven\xc3\xad.ini.tmp-OL_001", 3 * day, false );
+    stale_make ( dir, "jiny.ini.tmp-OLD001", 3 * day, false );
+    stale_make ( dir, "nastaven\xc3\xad.ini.bak", 3 * day, false );
+    stale_make ( dir, "nastaven\xc3\xad.ini.tmp-DIR001", 3 * day, true );
+
+    st_CFGROOT *r = safe_save_root ( ini );
+    TEST_ASSERT_EQUAL_INT_MESSAGE ( 2, cfgroot_remove_stale_temp_files ( r, CFGROOT_STALE_TEMP_AGE_S ),
+                                    "number of removed stale temporary files" );
+
+    int count = 0;
+    gchar *list = safe_save_list_dir ( dir, &count );
+    TEST_ASSERT_EQUAL_INT_MESSAGE ( 11, count, list );
+    TEST_ASSERT_FALSE_MESSAGE ( stale_exists ( dir, "nastaven\xc3\xad.ini.tmp-OLD001" ), list );
+    TEST_ASSERT_FALSE_MESSAGE ( stale_exists ( dir, "nastaven\xc3\xad.ini.tmp-old9zZ" ), list );
+    TEST_ASSERT_TRUE_MESSAGE ( stale_exists ( dir, "nastaven\xc3\xad.ini.tmp-NEW001" ), list );
+    TEST_ASSERT_TRUE_MESSAGE ( stale_exists ( dir, "nastaven\xc3\xad.ini.tmp-EDGE01" ), list );
+    TEST_ASSERT_TRUE_MESSAGE ( stale_exists ( dir, "nastaven\xc3\xad.ini.tmp-FUTUR1" ), list );
+    TEST_ASSERT_TRUE_MESSAGE ( stale_exists ( dir, "nastaven\xc3\xad.ini.tmp-OLD001.bak" ), list );
+    TEST_ASSERT_TRUE_MESSAGE ( stale_exists ( dir, "nastaven\xc3\xad.ini.tmp-DIR001" ), list );
+    TEST_ASSERT_TRUE_MESSAGE ( stale_exists ( dir, "jiny.ini.tmp-OLD001" ), list );
+    g_free ( list );
+
+    /* INI beze změny */
+    gchar *text = safe_save_read_file ( ini );
+    TEST_ASSERT_EQUAL_STRING ( SAFE_SAVE_ORIGINAL, text );
+    g_free ( text );
+
+    /* druhý průchod už nic nemaže; uložení funguje dál a nenechá dočasný soubor */
+    TEST_ASSERT_EQUAL_INT ( 0, cfgroot_remove_stale_temp_files ( r, CFGROOT_STALE_TEMP_AGE_S ) );
+    cfgroot_save ( r );
+    list = safe_save_list_dir ( dir, &count );
+    TEST_ASSERT_EQUAL_INT_MESSAGE ( 11, count, list );
+    g_free ( list );
+
+    /* mez 0: smaže i čerstvý a těsně podmezní soubor přesného jména, čas v budoucnosti a jiná jména ne */
+    TEST_ASSERT_EQUAL_INT ( 2, cfgroot_remove_stale_temp_files ( r, 0 ) );
+    list = safe_save_list_dir ( dir, &count );
+    TEST_ASSERT_EQUAL_INT_MESSAGE ( 9, count, list );
+    TEST_ASSERT_TRUE_MESSAGE ( stale_exists ( dir, "nastaven\xc3\xad.ini.tmp-FUTUR1" ), list );
+    g_free ( list );
+
+    cfgroot_destroy ( r );
+    g_free ( ini );
+    g_free ( dir );
+}
+
+
+/**
+ * @brief Úklid nad INI v neexistujícím adresáři a nad kořenem bez jména nic neudělá.
+ */
+void test_stale_temp_files_missing_dir ( void ) {
+    const char *base = mztest_tmpdir_make ( "cfgroot_stale_nodir_XXXXXX" );
+    TEST_ASSERT_NOT_NULL ( base );
+    gchar *ini = g_build_filename ( base, "missing", "emu.ini", NULL );
+    st_CFGROOT *r = safe_save_root ( ini );
+    TEST_ASSERT_EQUAL_INT ( 0, cfgroot_remove_stale_temp_files ( r, 0 ) );
+    cfgroot_destroy ( r );
+    g_free ( ini );
+
+    st_CFGROOT *r2 = cfgroot_new ( NULL );
+    TEST_ASSERT_EQUAL_INT ( 0, cfgroot_remove_stale_temp_files ( r2, 0 ) );
+    cfgroot_destroy ( r2 );
+}
+
+
 /* ========================================================================
  * Vlastníci háčků (jádro / UI), sběr a zápis zvlášť, pozorovatel háčků
  * ======================================================================== */
@@ -1862,6 +2112,17 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_save_interrupted_keeps_original );
     RUN_TEST ( test_save_write_error_keeps_original );
     RUN_TEST ( test_save_replaces_utf8_path_no_temp );
+
+    /* Náhradní přímý zápis (dočasný soubor nejde vytvořit nebo přejmenovat) */
+    RUN_TEST ( test_save_fallback_when_temp_cannot_be_created );
+    RUN_TEST ( test_save_fallback_when_rename_fails );
+#ifdef _WIN32
+    RUN_TEST ( test_save_fallback_when_target_is_held_open );
+#endif
+
+    /* Úklid opuštěných dočasných souborů uložení */
+    RUN_TEST ( test_stale_temp_files_removed_only_own_old );
+    RUN_TEST ( test_stale_temp_files_missing_dir );
 
     /* Vlastníci háčků, sběr a zápis zvlášť */
     RUN_TEST ( test_owner_mixed_module_collect_and_write );

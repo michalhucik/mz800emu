@@ -2543,8 +2543,10 @@ The temporary file of a floppy or Quick Disk image is deleted right
 after the insertion (the image is held in memory in the default storage
 mode `cached`); the IDE8 disk keeps its file open and the emulator
 deletes the temporary file when the image is ejected, when another image
-is inserted and when the emulator exits. An image inserted with `path`
-is never deleted.
+is inserted and when the emulator exits. A temporary file left behind
+when the emulator crashed or was killed is deleted at a later start of
+the MCP pipe mode or of the MCP TCP server, once it is older than one
+day. An image inserted with `path` is never deleted.
 
 Slots `fdc0_fd*` and `fdc1_fd*`: when the same image file is already
 inserted in another floppy drive, the image is inserted

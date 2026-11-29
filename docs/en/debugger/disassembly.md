@@ -695,6 +695,15 @@ Layout (position / size) is handled by ImGui itself via `imgui.ini`.
 The number of visible history rows is saved in the cfg key
 `disasm_main_history_rows`.
 
+The keys are written to the settings file (section `[DEBUGGER]`) when the
+emulator ends and read at the next start. The main window takes its
+values when it is drawn for the first time; Disassembly #2 to #5 take
+theirs when the window is opened (a window opened by **Show in** shows
+the requested address instead of the saved one). A settings file without
+these keys gives the defaults from the table. Versions up to 2.0.7 did
+not write or read the `disasm_main_*` and `disasm_extra<N>_*` keys, so
+every start began with the defaults.
+
 ## Known limitations
 
 1. **DDCB/FDCB byte coloring** - 4-byte instructions with displacement

@@ -50,6 +50,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <time.h>
+#include <sys/stat.h>
 #ifdef _WIN32
 #include <io.h>      /* _close na Windows */
 #define close _close
@@ -10062,7 +10064,7 @@ static bool _b64_to_tempfile(const char *b64, char **out_path) {
     }
     GError *err = NULL;
     gchar *tmp_path = NULL;
-    gint   fd = g_file_open_tmp("mcp-media-XXXXXX", &tmp_path, &err);
+    gint   fd = g_file_open_tmp(MCP_DISPATCH_TEMP_PREFIX "XXXXXX", &tmp_path, &err);
     if (fd < 0 || !tmp_path) {
         if (err) g_error_free(err);
         g_free(decoded);
@@ -17262,7 +17264,51 @@ const char *const *mcp_dispatch_get_supported_commands(void) {
 }
 
 
+int mcp_dispatch_remove_stale_temp_files(const char *dir, long min_age_s) {
+    if (!dir || dir[0] == '\0') return 0;
+    GDir *d = g_dir_open(dir, 0, NULL);
+    if (!d) return 0;
+
+    const size_t prefix_len = strlen(MCP_DISPATCH_TEMP_PREFIX);
+    const time_t now = time(NULL);
+    int removed = 0;
+    const gchar *name;
+    while ((name = g_dir_read_name(d)) != NULL) {
+        if (0 != strncmp(name, MCP_DISPATCH_TEMP_PREFIX, prefix_len)) continue;
+        const char *suffix = name + prefix_len;
+        if (strlen(suffix) != MCP_DISPATCH_TEMP_SUFFIX_LEN) continue;
+        int i;
+        for (i = 0; i < MCP_DISPATCH_TEMP_SUFFIX_LEN; i++) {
+            if (!g_ascii_isalnum(suffix[i])) break;
+        }
+        if (i != MCP_DISPATCH_TEMP_SUFFIX_LEN) continue;
+
+        gchar *path = g_build_filename(dir, name, NULL);
+        GStatBuf st;
+        if (!g_file_test(path, G_FILE_TEST_IS_SYMLINK) && 0 == g_stat(path, &st) && S_ISREG(st.st_mode)
+            && st.st_mtime <= now && (now - st.st_mtime) >= (time_t)min_age_s) {
+            if (0 == g_remove(path)) removed++;
+        }
+        g_free(path);
+    }
+    g_dir_close(d);
+    return removed;
+}
+
+
 void mcp_dispatch_init(void) {
+#ifndef MZ800EMU_MCP_TEST_BUILD
+    /* Úklid po dřívějším pádu: opuštěné dočasné soubory "mcp-media-XXXXXX"
+     * (_b64_to_tempfile()) v dočasném adresáři systému. Jednou za proces,
+     * ne při každém restartu TCP serveru; v testovacím buildu vůbec
+     * (jednotkové testy nesahají do dočasného adresáře uživatele). */
+    static gsize s_stale_temp_removed = 0;
+    if (g_once_init_enter(&s_stale_temp_removed)) {
+        (void)mcp_dispatch_remove_stale_temp_files(g_get_tmp_dir(), MCP_DISPATCH_STALE_TEMP_AGE_S);
+        g_once_init_leave(&s_stale_temp_removed, 1);
+    }
+#endif
+
     if (g_supported_cmd_names != NULL) {
         /* Idempotence - druhé volání je no-op. */
         return;

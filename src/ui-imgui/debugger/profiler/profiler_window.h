@@ -110,11 +110,12 @@ extern void profiler_window_register_cfg ( void *cmod_void );
 /**
  * @brief Otevře okno CPU Profiler, je-li v záloze pro INI show_window = 1.
  *
- * Volá ji iface_init() na hlavním vlákně hned po vzniku g_gui. Tehdy
- * debugger_init() (vlákno emulátoru) INI ještě nenačetl a záloha drží
- * výchozí 0, volání tedy nic nemění; skutečné uplatnění dělá první snímek
- * profiler_window_render(). Jen otevírá: g_gui->showProfilerWindow nikdy
- * nenuluje.
+ * Aplikace ji nevolá: hodnotu z INI (načte ji ui_debugger_cfg_init() při
+ * startu) uplatní první snímek profiler_window_render(). Dřív ji volalo
+ * iface_init() hned po vzniku g_gui; zůstává pro testy, které tím
+ * napodobují start, a pro volajícího, který chce okno otevřít podle
+ * načtené hodnoty dřív než první kreslení. Jen otevírá:
+ * g_gui->showProfilerWindow nikdy nenuluje.
  *
  * Bezpečné pro g_gui == NULL (= no-op, hodnota čeká v cache).
  * @pre Vlákno UI.

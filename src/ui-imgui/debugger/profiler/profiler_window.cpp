@@ -69,10 +69,10 @@ static unsigned s_persisted_show_window = 0u;
 /**
  * @brief Už se hodnota show_window z INI uplatnila na okno (jednou za běh programu)?
  *
- * Nastaví ji první volání profiler_window_render(). To přichází až
+ * Nastaví ji první volání profiler_window_render(). To přichází
  * z bloku debugger_is_initialized() v main_window.cpp, tedy po načtení
- * INI v debugger_init(); dřívější profiler_window_apply_persisted()
- * v iface_init() čte ještě výchozí 0. Jen vlákno UI.
+ * INI (ui_debugger_cfg_init() při startu na vlákně UI). Je to jediné
+ * místo, kde aplikace hodnotu z INI na okno uplatní. Jen vlákno UI.
  */
 static bool s_persisted_applied = false;
 

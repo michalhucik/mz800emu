@@ -667,6 +667,14 @@ Layout (pozice / velikost) řeší ImGui samostatně přes `imgui.ini`.
 Počet viditelných řádků historie se ukládá do cfg klíče
 `disasm_main_history_rows`.
 
+Klíče se zapisují do souboru nastavení (sekce `[DEBUGGER]`) při ukončení
+emulátoru a čtou se při dalším startu. Hlavní okno si hodnoty převezme
+při prvním vykreslení; okna Disassembly #2 až #5 při otevření okna (okno
+otevřené přes **Show in** ukáže požadovanou adresu místo uložené). Soubor
+nastavení bez těchto klíčů dá výchozí hodnoty z tabulky. Verze do 2.0.7
+včetně klíče `disasm_main_*` a `disasm_extra<N>_*` nezapisovaly ani
+nečetly, každý start tedy začínal s výchozími hodnotami.
+
 ## Známá omezení
 
 1. **DDCB/FDCB byte coloring** - 4-bajtové instrukce s displacement

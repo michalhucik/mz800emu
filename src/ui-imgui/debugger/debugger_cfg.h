@@ -39,7 +39,8 @@ extern "C"
      * [MEMSEARCH_WINDOW], [MEMBROWSER_WINDOW*], [MEMORY_DIFF_WINDOW],
      * [EVENT_VIEWER_WINDOW], [EVENT_LOG_FILTERS], [BREAKPOINTS_PANEL],
      * [DASM_WINDOW], [STACK_PANEL], [CALLSTACK_PANEL]. Smíšené sekce
-     * [DEBUGGER] (klíče mhwindow_*), [IO_PORTS_PANEL] a [PROFILER]
+     * [DEBUGGER] (klíče mhwindow_* a volby oken Disassembly disasm_main_*,
+     * disasm_extra<N>_*), [IO_PORTS_PANEL] a [PROFILER]
      * (show_window) založí a zaregistruje v nich jen klíče oken; klíče
      * jádra do nich později přidá debugger_init() / profiler_init() na
      * vlákně emulátoru (cfgroot_open_module()). Všechny prvky dostanou

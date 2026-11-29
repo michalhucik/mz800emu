@@ -28,6 +28,10 @@
 #include <string.h>
 
 #include <glib.h>
+#include <glib/gstdio.h>
+
+#include "libs/cfgfile/cfgroot.h"
+#include "libs/cfgfile/cfgmodule.h"
 
 #include "libs/imgui/imgui.h"
 #include "libs/imgui/imgui_internal.h"
@@ -1426,6 +1430,162 @@ static void test_tab_reaches_toolbar(void)
     dd_context_destroy(ctx);
 }
 
+/* ================================================================
+ * Volby oken se ukládají do INI (L1 Y1)
+ * ================================================================ */
+
+/**
+ * @brief Založí kořen konfigurace se sekcí [DEBUGGER] a klíči oken Disassembly jako ui_debugger_cfg_init().
+ * @param ini  Cesta INI (UTF-8); ukazatel si kořen drží.
+ * @param load true = načíst hodnoty z INI; false = jen výchozí hodnoty.
+ * @return Kořen (uvolnit cfgroot_destroy()); hodnoty jsou přenesené do stavu oken.
+ */
+static st_CFGROOT *dd_cfg_root(const char *ini, bool load)
+{
+    st_CFGROOT *root = cfgroot_new(ini);
+    st_CFGMODULE *m = cfgroot_open_module(root, (char *)"DEBUGGER", CFGOWNER_UI);
+    dbg_disassembled_register_cfg(m);
+    dbg_extra_disasm_register_cfg(m);
+    if (load) TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cfgmodule_parse(m));
+    cfgmodule_propagate(m);
+    return root;
+}
+
+/**
+ * @brief Hodnota klíče sekce [DEBUGGER] v uloženém INI.
+ * @param ini Cesta INI.
+ * @param key Klíč.
+ * @return Hodnota (číslo v zápisu jazyka C), nebo -1, když klíč chybí.
+ */
+static long dd_cfg_ini_value(const char *ini, const char *key)
+{
+    GKeyFile *kf = g_key_file_new();
+    long v = -1;
+    if (g_key_file_load_from_file(kf, ini, G_KEY_FILE_NONE, NULL)) {
+        gchar *s = g_key_file_get_string(kf, "DEBUGGER", key, NULL);
+        if (s) v = strtol(s, NULL, 0);
+        g_free(s);
+    }
+    g_key_file_free(kf);
+    return v;
+}
+
+/**
+ * @brief Volby změněné v oknech Disassembly se uloží do INI a po novém načtení se vrátí.
+ *
+ * Klíče registruje ui_debugger_cfg_init() do sekce [DEBUGGER] (dřív se
+ * neregistrovaly vůbec a volby se mezi běhy ztrácely). Test: výchozí stav,
+ * klik na přepínač T-states v hlavním okně a v okně #2, Follow PC v hlavním
+ * okně a v okně #3, adresa okna #2; uložení; návrat stavu oken k výchozím
+ * hodnotám (INI bez klíčů); načtení uloženého INI vrátí změněné hodnoty.
+ */
+static void test_options_saved_to_ini_and_restored(void)
+{
+    gchar *dir = g_dir_make_tmp("mz_d12d_disasm_cfg_XXXXXX", NULL);
+    TEST_ASSERT_NOT_NULL(dir);
+    gchar *ini = g_build_filename(dir, "emu.ini", NULL);
+    gchar *ini_none = g_build_filename(dir, "none.ini", NULL);
+
+    /* 1. start bez INI: výchozí hodnoty */
+    st_CFGROOT *root = dd_cfg_root(ini, false);
+    dbg_disassembled_test_reapply_persisted();
+    ImGuiContext *ctx = dd_context_create(1.0f);
+    s_draw_main = true;
+    s_gui.showDisasmExtraWindow[0] = true;
+    s_gui.showDisasmExtraWindow[1] = true;
+    dd_frames(3);
+    DisassembledView *main = dbg_disasm_view_get_main();
+    TEST_ASSERT_NOT_NULL(main);
+    TEST_ASSERT_NOT_NULL(dbg_extra_disasm_get_view(2));
+    TEST_ASSERT_NOT_NULL(dbg_extra_disasm_get_view(3));
+    TEST_ASSERT_TRUE_MESSAGE(dbg_disasm_view_get_follow_pc(main), "main window: Follow PC is on by default");
+    TEST_ASSERT_FALSE_MESSAGE(dbg_disasm_view_get_show_tstates(main), "main window: T-states is off by default");
+    TEST_ASSERT_FALSE_MESSAGE(dbg_disasm_view_get_show_tstates(dbg_extra_disasm_get_view(2)), "#2: T-states is off by default");
+    TEST_ASSERT_FALSE_MESSAGE(dbg_disasm_view_get_follow_pc(dbg_extra_disasm_get_view(3)), "#3: Follow PC is off by default");
+
+    /* 2. změny v oknech: kliky na přepínače hlavičky, adresa okna #2 */
+    DbgDisasmViewTestInfo in;
+    dbg_disasm_view_test_info(main, &in);
+    dd_click_rect(in.header_tstates, "main window: the T-states toggle");
+    dbg_disasm_view_test_info(main, &in);
+    dd_click_rect(in.header_follow, "main window: the Follow PC toggle");
+    in = dd_info(2);
+    dd_click_rect(in.header_tstates, "#2: the T-states toggle");
+    dbg_disasm_view_set_focus_addr(dbg_extra_disasm_get_view(2), 0x1234);
+    in = dd_info(3);
+    dd_click_rect(in.header_follow, "#3: the Follow PC toggle");
+    dd_frames(2);
+    TEST_ASSERT_TRUE_MESSAGE(dbg_disasm_view_get_show_tstates(main), "main window: the click turns T-states on");
+    TEST_ASSERT_FALSE_MESSAGE(dbg_disasm_view_get_follow_pc(main), "main window: the click turns Follow PC off");
+    TEST_ASSERT_TRUE_MESSAGE(dbg_disasm_view_get_show_tstates(dbg_extra_disasm_get_view(2)), "#2: the click turns T-states on");
+    TEST_ASSERT_TRUE_MESSAGE(dbg_disasm_view_get_follow_pc(dbg_extra_disasm_get_view(3)), "#3: the click turns Follow PC on");
+    TEST_ASSERT_EQUAL_HEX16(0x1234, dbg_disasm_view_get_focus_addr(dbg_extra_disasm_get_view(2)));
+
+    /* 3. uložení: INI nese změněné hodnoty */
+    cfgroot_save(root);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, dd_cfg_ini_value(ini, "disasm_main_show_tstates"), "saved disasm_main_show_tstates");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, dd_cfg_ini_value(ini, "disasm_main_follow_pc"), "saved disasm_main_follow_pc");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(3, dd_cfg_ini_value(ini, "disasm_main_history_rows"), "saved disasm_main_history_rows");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, dd_cfg_ini_value(ini, "disasm_extra2_show_tstates"), "saved disasm_extra2_show_tstates");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, dd_cfg_ini_value(ini, "disasm_extra2_follow_pc"), "saved disasm_extra2_follow_pc");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0x1234, dd_cfg_ini_value(ini, "disasm_extra2_focus"), "saved disasm_extra2_focus");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, dd_cfg_ini_value(ini, "disasm_extra3_follow_pc"), "saved disasm_extra3_follow_pc");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, dd_cfg_ini_value(ini, "disasm_extra3_show_tstates"), "saved disasm_extra3_show_tstates");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, dd_cfg_ini_value(ini, "disasm_extra5_show_tstates"), "saved disasm_extra5_show_tstates");
+    cfgroot_destroy(root);
+
+    /* 4. nový start bez INI: okna jsou zpět ve výchozím stavu (hodnoty z kroku 2 nezůstaly jen v paměti) */
+    s_gui.showDisasmExtraWindow[0] = false;
+    s_gui.showDisasmExtraWindow[1] = false;
+    dd_frames(2);
+    TEST_ASSERT_NULL(dbg_extra_disasm_get_view(2));
+    root = dd_cfg_root(ini_none, false);
+    dbg_disassembled_test_reapply_persisted();
+    s_gui.showDisasmExtraWindow[0] = true;
+    s_gui.showDisasmExtraWindow[1] = true;
+    dd_frames(3);
+    TEST_ASSERT_TRUE_MESSAGE(dbg_disasm_view_get_follow_pc(main), "start without the INI: main window Follow PC on");
+    TEST_ASSERT_FALSE_MESSAGE(dbg_disasm_view_get_show_tstates(main), "start without the INI: main window T-states off");
+    TEST_ASSERT_FALSE_MESSAGE(dbg_disasm_view_get_show_tstates(dbg_extra_disasm_get_view(2)), "start without the INI: #2 T-states off");
+    TEST_ASSERT_FALSE_MESSAGE(dbg_disasm_view_get_follow_pc(dbg_extra_disasm_get_view(3)), "start without the INI: #3 Follow PC off");
+    cfgroot_destroy(root);
+
+    /* 5. nový start s uloženým INI: změněné hodnoty jsou zpět v oknech */
+    s_gui.showDisasmExtraWindow[0] = false;
+    s_gui.showDisasmExtraWindow[1] = false;
+    dd_frames(2);
+    root = dd_cfg_root(ini, true);
+    dbg_disassembled_test_reapply_persisted();
+    s_gui.showDisasmExtraWindow[0] = true;
+    s_gui.showDisasmExtraWindow[1] = true;
+    dd_frames(3);
+    TEST_ASSERT_FALSE_MESSAGE(dbg_disasm_view_get_follow_pc(main), "start with the saved INI: main window Follow PC off");
+    TEST_ASSERT_TRUE_MESSAGE(dbg_disasm_view_get_show_tstates(main), "start with the saved INI: main window T-states on");
+    TEST_ASSERT_TRUE_MESSAGE(dbg_disasm_view_get_show_tstates(dbg_extra_disasm_get_view(2)), "start with the saved INI: #2 T-states on");
+    TEST_ASSERT_FALSE_MESSAGE(dbg_disasm_view_get_follow_pc(dbg_extra_disasm_get_view(2)), "start with the saved INI: #2 Follow PC off");
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(0x1234, dbg_disasm_view_get_focus_addr(dbg_extra_disasm_get_view(2)),
+                                    "start with the saved INI: #2 address");
+    TEST_ASSERT_TRUE_MESSAGE(dbg_disasm_view_get_follow_pc(dbg_extra_disasm_get_view(3)), "start with the saved INI: #3 Follow PC on");
+    cfgroot_destroy(root);
+
+    /* úklid: okna zavřít a stav vrátit k výchozím hodnotám pro další testy */
+    s_gui.showDisasmExtraWindow[0] = false;
+    s_gui.showDisasmExtraWindow[1] = false;
+    dd_frames(2);
+    root = dd_cfg_root(ini_none, false);
+    dbg_disassembled_test_reapply_persisted();
+    dd_frames(2);
+    cfgroot_destroy(root);
+    s_draw_main = false;
+    dd_frames(1);
+    dd_context_destroy(ctx);
+    g_remove(ini);
+    g_rmdir(dir);
+    g_free(ini_none);
+    g_free(ini);
+    g_free(dir);
+}
+
 static void test_d12d_marks_report(void)
 {
     const char *env = getenv("MZTEST_D12D_MARKS");
@@ -1532,6 +1692,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_space_after_row_menu_does_not_continue);
     RUN_TEST(test_space_after_iasm_esc_does_not_continue);
     RUN_TEST(test_tab_reaches_toolbar);
+    RUN_TEST(test_options_saved_to_ini_and_restored);
     RUN_TEST(test_d12d_marks_report);
     return UNITY_END();
 }

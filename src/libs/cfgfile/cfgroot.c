@@ -13,6 +13,9 @@
  * - 2026-11-28: cfgroot_save() zapisuje přes dočasný soubor a přejmenování
  *   (přerušený zápis nechá původní INI celé), testovací háček
  *   cfgroot_set_save_hook().
+ * - 2026-11-29: cfgroot_remove_stale_temp_files() (úklid dočasných souborů
+ *   po přerušeném uložení), testovací selhání kroků zápisu
+ *   cfgroot_set_save_fault() (náhradní přímý zápis).
  *
  * @par Licence:
  * This program is free software: you can redistribute it and/or modify
@@ -37,6 +40,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <time.h>
+#include <sys/stat.h>
 #include <glib.h>
 #include <glib/gstdio.h>
 
@@ -256,6 +261,19 @@ void cfgroot_set_save_hook ( cfgroot_save_hook_t hook, void *data ) {
 }
 
 
+/** @brief Testovací selhání kroků zápisu (maska en_CFGROOT_SAVE_FAULT, 0 = žádné), viz cfgroot_set_save_fault(). */
+static unsigned g_cfgroot_save_faults = CFGROOT_SAVE_FAULT_NONE;
+
+
+/**
+ * @brief Nastaví (nebo zruší) testovací selhání kroků zápisu INI.
+ * @param faults Maska en_CFGROOT_SAVE_FAULT; CFGROOT_SAVE_FAULT_NONE selhání zruší.
+ */
+void cfgroot_set_save_fault ( unsigned faults ) {
+    g_cfgroot_save_faults = faults;
+}
+
+
 /**
  * @brief Zapíše všechny moduly do otevřeného souboru a soubor zavře.
  *
@@ -337,8 +355,8 @@ static int cfgroot_save_direct ( st_CFGROOT *r ) {
  *   (cfgroot_save_direct()), aby se uložilo všude, kde se ukládalo dřív;
  *   cíl jen pro čtení se tak neuloží ani tak (jako dřív);
  * - proces skončí uprostřed zápisu (pád): původní INI zůstane celé,
- *   v adresáři zůstane neúplný dočasný soubor "<INI>.tmp-XXXXXX" (nikdo ho
- *   neuklidí).
+ *   v adresáři zůstane neúplný dočasný soubor "<INI>.tmp-XXXXXX"; uklidí ho
+ *   cfgroot_remove_stale_temp_files() při některém z dalších startů.
  *
  * Na POSIX se dočasnému souboru před přejmenováním nastaví práva
  * existujícího INI (g_chmod()).
@@ -422,11 +440,14 @@ static void cfgroot_write_file ( st_CFGROOT *r ) {
     };
 
     gchar *tmpname = g_strdup_printf ( "%s.tmp-XXXXXX", r->filename );
+    int fd = -1;
+    if ( 0 == ( g_cfgroot_save_faults & CFGROOT_SAVE_FAULT_TEMP_CREATE ) ) {
 #ifdef O_TEXT
-    int fd = g_mkstemp_full ( tmpname, O_RDWR | O_TEXT, 0666 );
+        fd = g_mkstemp_full ( tmpname, O_RDWR | O_TEXT, 0666 );
 #else
-    int fd = g_mkstemp_full ( tmpname, O_RDWR, 0666 );
+        fd = g_mkstemp_full ( tmpname, O_RDWR, 0666 );
 #endif
+    };
     FILE *fp = ( fd >= 0 ) ? fdopen ( fd, "w" ) : NULL;
     if ( fp == NULL ) {
         if ( fd >= 0 ) {
@@ -453,13 +474,68 @@ static void cfgroot_write_file ( st_CFGROOT *r ) {
     };
 #endif
 
-    if ( 0 != g_rename ( tmpname, r->filename ) ) {
+    if ( ( 0 != ( g_cfgroot_save_faults & CFGROOT_SAVE_FAULT_RENAME ) ) || ( 0 != g_rename ( tmpname, r->filename ) ) ) {
         (void) g_remove ( tmpname );
         g_free ( tmpname );
         (void) cfgroot_save_direct ( r );
         return;
     };
     g_free ( tmpname );
+}
+
+
+/**
+ * @brief Smaže staré dočasné soubory "<INI>.tmp-XXXXXX" vedle INI (viz cfgroot.h)
+ *
+ * Jméno se porovnává přesně (včetně velikosti písmen): jméno INI, ".tmp-"
+ * a právě CFGROOT_TEMP_SUFFIX_LEN znaků, které g_mkstemp_full() dosazuje za
+ * "XXXXXX" (písmena a číslice ASCII). Symbolický odkaz, adresář ani jiný
+ * druh položky se nemaže. Čas změny v budoucnosti se bere jako stáří 0.
+ *
+ * @param r Ukazatel na root (r->filename v UTF-8)
+ * @param min_age_s Nejmenší stáří souboru v sekundách (podle času poslední změny)
+ * @return Počet smazaných souborů.
+ */
+int cfgroot_remove_stale_temp_files ( const st_CFGROOT *r, long min_age_s ) {
+
+    assert ( r != NULL );
+    if ( ( r->filename == NULL ) || ( r->filename[0] == '\0' ) ) return 0;
+
+    gchar *dirname = g_path_get_dirname ( r->filename );
+    gchar *basename = g_path_get_basename ( r->filename );
+    gchar *prefix = g_strdup_printf ( "%s.tmp-", basename );
+    size_t prefix_len = strlen ( prefix );
+    int removed = 0;
+
+    GDir *dir = g_dir_open ( dirname, 0, NULL );
+    if ( dir != NULL ) {
+        time_t now = time ( NULL );
+        const gchar *name;
+        while ( ( name = g_dir_read_name ( dir ) ) != NULL ) {
+            if ( 0 != strncmp ( name, prefix, prefix_len ) ) continue;
+            const char *suffix = name + prefix_len;
+            if ( strlen ( suffix ) != CFGROOT_TEMP_SUFFIX_LEN ) continue;
+            int i;
+            for ( i = 0; i < CFGROOT_TEMP_SUFFIX_LEN; i++ ) {
+                if ( !g_ascii_isalnum ( suffix[i] ) ) break;
+            };
+            if ( i != CFGROOT_TEMP_SUFFIX_LEN ) continue;
+
+            gchar *path = g_build_filename ( dirname, name, NULL );
+            GStatBuf st;
+            if ( !g_file_test ( path, G_FILE_TEST_IS_SYMLINK ) && ( 0 == g_stat ( path, &st ) ) && S_ISREG ( st.st_mode )
+                 && ( st.st_mtime <= now ) && ( ( now - st.st_mtime ) >= (time_t) min_age_s ) ) {
+                if ( 0 == g_remove ( path ) ) removed++;
+            };
+            g_free ( path );
+        };
+        g_dir_close ( dir );
+    };
+
+    g_free ( prefix );
+    g_free ( basename );
+    g_free ( dirname );
+    return removed;
 }
 
 

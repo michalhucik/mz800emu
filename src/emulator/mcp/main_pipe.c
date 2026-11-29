@@ -615,6 +615,15 @@ int mcp_pipe_main(int argc, char *argv[])
 
     i18n_init();
     cfgmain_init();
+
+    /* Úklid po dřívějším pádu jako v main(): neúplný dočasný soubor
+     * "<INI>.tmp-XXXXXX" starší než CFGROOT_STALE_TEMP_AGE_S. S --no-save-ini
+     * ne (takový běh do adresáře nastavení nezapisuje). */
+    if (!sdlapp_option_present("--no-save-ini"))
+    {
+        (void)cfgroot_remove_stale_temp_files(g_cfgmain, CFGROOT_STALE_TEMP_AGE_S);
+    };
+
     i18n_lang_apply();
 
     if (!iface_init())

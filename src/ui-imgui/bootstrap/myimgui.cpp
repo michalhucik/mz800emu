@@ -654,32 +654,39 @@ void myimgui_destroy_cb(SdlAppWindow *win, gpointer user_data)
         return;
     };
 
+    /* Úklid ImGui. Chyba (chybějící kontext, neznámý renderer) úklid ImGui
+     * vynechá, ale MyImGui se níže odpojí nebo uvolní vždy: dřív tu funkce
+     * skončila a win->gui_data i g_gui->win zůstaly nastavené, takže
+     * sdlapp_myimgui_video_exit() strukturu hlavního okna neuvolnil. */
     ImGuiContext *ctx = (ImGuiContext *)gui->ctxptr;
     if (!ctx)
     {
         SDLAPP_ERROR("Failed to get ImGui context");
-        return;
-    };
-
-    ImGui::SetCurrentContext(ctx);
-
-    if (win->renderer_type == SDLAPP_RENDERER_SDL)
-    {
-        ImGui_ImplSDLRenderer3_Shutdown();
     }
-    else if (win->renderer_type == SDLAPP_RENDERER_OPENGL)
+    else if ((win->renderer_type != SDLAPP_RENDERER_SDL) && (win->renderer_type != SDLAPP_RENDERER_OPENGL))
     {
-        ImGui_ImplOpenGL3_Shutdown();
+        /* Backend rendereru podle typu okna neznáme, nejde ho tedy ukončit,
+         * a kontext s neukončeným backendem zrušit nelze (ImGui to hlídá).
+         * Kontext zůstane alokovaný do konce procesu. */
+        SDLAPP_ERROR("Unsupported renderer type: %d", win->renderer_type);
     }
     else
     {
-        SDLAPP_ERROR("Unsupported renderer type: %d", win->renderer_type);
-        return;
+        ImGui::SetCurrentContext(ctx);
+
+        if (win->renderer_type == SDLAPP_RENDERER_SDL)
+        {
+            ImGui_ImplSDLRenderer3_Shutdown();
+        }
+        else
+        {
+            ImGui_ImplOpenGL3_Shutdown();
+        };
+
+        ImGui_ImplSDL3_Shutdown();
+
+        ImGui::DestroyContext(ctx);
     };
-
-    ImGui_ImplSDL3_Shutdown();
-
-    ImGui::DestroyContext(ctx);
 
 #ifdef MZ800EMU_CFG_MCP_SERVER_ENABLED
     /* MCP Activity okno (V1.C.2) - uvolnit ring buffer a interní GMutex.

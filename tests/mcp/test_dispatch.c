@@ -30,7 +30,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <time.h>
+#include <sys/types.h>
+#include <utime.h>
+
 #include <glib.h>
+#include <glib/gstdio.h>
 #include <json-glib/json-glib.h>
 
 #include "emulator/mcp/dispatch.h"
@@ -10607,8 +10612,127 @@ void test_coverage_read_errors(void) {
 }
 
 
+/* ====================================================================== */
+/* Úklid opuštěných dočasných souborů mcp-media-XXXXXX                     */
+/* ====================================================================== */
+
+/**
+ * @brief Založí soubor (nebo adresář) v adresáři a posune mu čas změny do minulosti.
+ * @param dir Adresář. @param name Jméno položky.
+ * @param age_s Stáří v sekundách (záporné = čas změny v budoucnosti).
+ * @param is_dir Nenulové = založit adresář.
+ */
+static void stale_temp_make(const char *dir, const char *name, long age_s, int is_dir) {
+    gchar *path = g_build_filename(dir, name, NULL);
+    if (is_dir) {
+        TEST_ASSERT_EQUAL_INT(0, g_mkdir(path, 0755));
+    } else {
+        TEST_ASSERT_TRUE(g_file_set_contents(path, "image", -1, NULL));
+    }
+    struct utimbuf t;
+    t.actime = time(NULL) - age_s;
+    t.modtime = t.actime;
+    int rc = g_utime(path, &t);
+    /* adresáři čas změny na Windows nastavit nemusí jít; úklid ho nesmí smazat nikdy */
+    if (!is_dir) TEST_ASSERT_EQUAL_INT_MESSAGE(0, rc, name);
+    g_free(path);
+}
+
+/** @brief Vrátí nenulovou hodnotu, když položka adresáře existuje. */
+static int stale_temp_exists(const char *dir, const char *name) {
+    gchar *path = g_build_filename(dir, name, NULL);
+    int e = g_file_test(path, G_FILE_TEST_EXISTS) ? 1 : 0;
+    g_free(path);
+    return e;
+}
+
+/**
+ * @brief Úklid smaže jen starý běžný soubor přesného jména mcp-media-XXXXXX.
+ *
+ * Vlastní dočasný adresář testu (ne dočasný adresář systému). Zůstat musí:
+ * čerstvý soubor (může patřit jiné běžící instanci), soubor pod mezí, soubor
+ * s časem v budoucnosti, jména jiné délky, s příponou, s jinou předponou,
+ * se znakem mimo vzor, adresář přesného jména a cizí soubor. Na Windows navíc
+ * starý soubor, který má otevřený jiný uživatel souboru (obraz vložený
+ * v IDE8 jiné instance), smazat nejde a zůstane.
+ */
+void test_stale_temp_files_removed_only_own_old(void) {
+    gchar *dir = g_dir_make_tmp("mz_dispatch_stale_XXXXXX", NULL);
+    TEST_ASSERT_NOT_NULL(dir);
+    const long day = MCP_DISPATCH_STALE_TEMP_AGE_S;
+    static const char *const keep[] = {
+        "mcp-media-NEW001", "mcp-media-EDGE01", "mcp-media-FUTUR1", "mcp-media-OLD01", "mcp-media-OLD0001",
+        "mcp-media-OLD001.img", "xmcp-media-OLD001", "MCP-MEDIA-OLD001", "mcp-media-OL_001", "mcp-media-DIR001",
+        "other.bin",
+    };
+    stale_temp_make(dir, "mcp-media-OLD001", 3 * day, 0);   /* smazat */
+    stale_temp_make(dir, "mcp-media-old9zZ", day + 60, 0);  /* smazat (těsně nad mezí) */
+    stale_temp_make(dir, keep[0], 0, 0);
+    stale_temp_make(dir, keep[1], day - 600, 0);
+    stale_temp_make(dir, keep[2], -3 * day, 0);
+    stale_temp_make(dir, keep[3], 3 * day, 0);
+    stale_temp_make(dir, keep[4], 3 * day, 0);
+    stale_temp_make(dir, keep[5], 3 * day, 0);
+    stale_temp_make(dir, keep[6], 3 * day, 0);
+#ifndef _WIN32
+    /* souborový systém Windows velikost písmen nerozlišuje: jméno by bylo totéž co mcp-media-OLD001 */
+    stale_temp_make(dir, keep[7], 3 * day, 0);
+#endif
+    stale_temp_make(dir, keep[8], 3 * day, 0);
+    stale_temp_make(dir, keep[9], 3 * day, 1);
+    stale_temp_make(dir, keep[10], 3 * day, 0);
+
+#ifdef _WIN32
+    /* starý soubor otevřený jako obraz v IDE8 (fopen "r+b"): Windows ho smazat nedovolí */
+    stale_temp_make(dir, "mcp-media-HELD01", 3 * day, 0);
+    gchar *held = g_build_filename(dir, "mcp-media-HELD01", NULL);
+    FILE *held_fp = g_fopen(held, "r+b");
+    TEST_ASSERT_NOT_NULL(held_fp);
+#endif
+
+    TEST_ASSERT_EQUAL_INT_MESSAGE(2, mcp_dispatch_remove_stale_temp_files(dir, MCP_DISPATCH_STALE_TEMP_AGE_S),
+                                  "number of removed stale temporary files");
+    TEST_ASSERT_FALSE_MESSAGE(stale_temp_exists(dir, "mcp-media-OLD001"), "the old file must be removed");
+    TEST_ASSERT_FALSE_MESSAGE(stale_temp_exists(dir, "mcp-media-old9zZ"), "the file just over the limit must be removed");
+    for (gsize i = 0; i < G_N_ELEMENTS(keep); i++) {
+#ifdef _WIN32
+        if (i == 7) continue;
+#endif
+        TEST_ASSERT_TRUE_MESSAGE(stale_temp_exists(dir, keep[i]), keep[i]);
+    }
+#ifdef _WIN32
+    TEST_ASSERT_TRUE_MESSAGE(stale_temp_exists(dir, "mcp-media-HELD01"), "an open file must stay (Windows)");
+    fclose(held_fp);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, mcp_dispatch_remove_stale_temp_files(dir, MCP_DISPATCH_STALE_TEMP_AGE_S),
+                                  "the old file is removed once nobody holds it open");
+    g_free(held);
+#endif
+
+    /* druhý průchod nic nemaže; neexistující adresář, NULL a prázdné jméno nic */
+    TEST_ASSERT_EQUAL_INT(0, mcp_dispatch_remove_stale_temp_files(dir, MCP_DISPATCH_STALE_TEMP_AGE_S));
+    gchar *missing = g_build_filename(dir, "missing", NULL);
+    TEST_ASSERT_EQUAL_INT(0, mcp_dispatch_remove_stale_temp_files(missing, 0));
+    g_free(missing);
+    TEST_ASSERT_EQUAL_INT(0, mcp_dispatch_remove_stale_temp_files(NULL, 0));
+    TEST_ASSERT_EQUAL_INT(0, mcp_dispatch_remove_stale_temp_files("", 0));
+
+    /* úklid adresáře testu */
+    for (gsize i = 0; i < G_N_ELEMENTS(keep); i++) {
+        gchar *path = g_build_filename(dir, keep[i], NULL);
+        if (i == 9) (void)g_rmdir(path);
+        else (void)g_remove(path);
+        g_free(path);
+    }
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, g_rmdir(dir), "the test directory must be empty at the end");
+    g_free(dir);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
+
+    /* Úklid opuštěných dočasných souborů (L1 Y2) */
+    RUN_TEST(test_stale_temp_files_removed_only_own_old);
 
     /* Success path - 10 dbgapi handlerů (ping a shutdown jsou lokální) */
     RUN_TEST(test_ping_handler_returns_pong);

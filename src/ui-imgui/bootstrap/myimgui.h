@@ -223,10 +223,18 @@ extern "C"
      * sdlapp_destroy() po ukončení přes SDL_EVENT_QUIT), uvolní svou MyImGui
      * zde.
      *
+     * Chování při chybě (hlášení SDLAPP_ERROR()): okno bez MyImGui
+     * (win->gui_data == NULL) - nic se nestane. MyImGui bez ImGui kontextu
+     * nebo okno s neznámým typem rendereru - úklid ImGui se vynechá (při
+     * neznámém rendereru zůstane ImGui kontext alokovaný do konce
+     * procesu), ostatní kroky proběhnou: MyImGui se odpojí nebo uvolní
+     * stejně jako bez chyby.
+     *
      * @param win Ničené okno (NULL = chyba, nic se nestane).
      * @param user_data Nepoužito.
      * @pre Hlavní vlákno; win->gui_data je MyImGui z myimgui_init_cb().
-     * @post win->gui_data == NULL; g_gui se nemění.
+     * @post win->gui_data == NULL; g_gui se nemění; MyImGui hlavního okna
+     *       má win == NULL (sdlapp_myimgui_video_exit() ji pak uvolní).
      * @note Synchronizace: g_gui se tu jen čte (mění ho jen hlavní vlákno při
      *       inicializaci a úklidu videa). Pole, která odpojení mění (win,
      *       ctxptr, event_cb, render_cb), mimo myimgui.cpp nikdo nečte ani

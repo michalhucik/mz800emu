@@ -101,11 +101,11 @@ extern void event_viewer_window_register_persistence ( void *cmod_void );
 /**
  * @brief Otevře okno Events, je-li načtená hodnota @c window_open 1.
  *
- * Volá ji @c iface_init() na hlavním vlákně hned po vzniku @c g_gui.
- * Tehdy @c debugger_init() (vlákno emulátoru) sekci
- * @c [EVENT_VIEWER_WINDOW] ještě nenačetl a hodnota je výchozí 0, volání
- * tedy nic nemění; skutečné uplatnění dělá první volání
- * @ref event_viewer_window_render. Jen otevírá:
+ * Aplikace ji nevolá: hodnotu z INI (načte ji @c ui_debugger_cfg_init()
+ * při startu) uplatní první volání @ref event_viewer_window_render.
+ * Dřív ji volalo @c iface_init() hned po vzniku @c g_gui; zůstává pro
+ * testy, které tím napodobují start, a pro volajícího, který chce okno
+ * otevřít podle načtené hodnoty dřív než první kreslení. Jen otevírá:
  * @c g_gui->showEventViewerWindow nikdy nenuluje. Bezpečné pro
  * @c g_gui == NULL (no-op).
  *

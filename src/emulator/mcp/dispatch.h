@@ -191,8 +191,59 @@ extern "C" {
      *
      * @par Side effects:
      *   Alokuje paměť pro pole jmen (count + 1 stringů, každý g_strdup).
+     *   Při prvním volání v procesu (ne v testovacím buildu
+     *   `MZ800EMU_MCP_TEST_BUILD`) smaže opuštěné dočasné soubory
+     *   `mcp-media-XXXXXX` v dočasném adresáři systému
+     *   (mcp_dispatch_remove_stale_temp_files() nad g_get_tmp_dir()
+     *   s mezí MCP_DISPATCH_STALE_TEMP_AGE_S).
      */
     void mcp_dispatch_init(void);
+
+
+    /** @brief Předpona jména dočasného souboru s obrazem z `bytes_b64` (za ní 6 znaků z g_file_open_tmp()). */
+#define MCP_DISPATCH_TEMP_PREFIX "mcp-media-"
+
+    /** @brief Počet znaků, které g_file_open_tmp() dosazuje za "XXXXXX". */
+#define MCP_DISPATCH_TEMP_SUFFIX_LEN 6
+
+    /**
+     * @brief Nejmenší stáří (s), od kterého se dočasný soubor `mcp-media-XXXXXX` bere jako opuštěný: 1 den.
+     *
+     * Soubor běžně žije zlomek sekundy (disketa, Quick Disk: dispatch ho
+     * smaže hned po vložení), u IDE8 po dobu vložení obrazu (smaže ho
+     * vysunutí, vložení jiného obrazu nebo ukončení). Opuštěný zůstane jen
+     * po pádu nebo násilném ukončení. Mez 1 den chrání soubor jiné běžící
+     * instance: čas změny obrazu IDE8 se posouvá jen zápisem na disk, takže
+     * kratší mez by mohla smazat obraz, který jiná instance drží vložený
+     * několik hodin. Obraz vložený déle než den bez zápisu smazat lze jen
+     * tam, kde systém dovolí smazat otevřený soubor (POSIX: instance, která
+     * ho má otevřený, s ním pracuje dál, jako před převzetím souboru slotem
+     * IDE8; Windows: smazání otevřeného souboru selže a soubor zůstane)
+     * [na Linuxu a macOS neověřeno během].
+     */
+#define MCP_DISPATCH_STALE_TEMP_AGE_S ( 24L * 60L * 60L )
+
+    /**
+     * @brief Smaže opuštěné dočasné soubory `mcp-media-XXXXXX` v adresáři.
+     *
+     * Dočasný soubor zakládá `media_insert` / `load` s `bytes_b64`
+     * (g_file_open_tmp() se šablonou MCP_DISPATCH_TEMP_PREFIX "XXXXXX").
+     * Když emulátor neskončí běžně, soubor v dočasném adresáři zůstane.
+     * Funkce smaže položky adresáře, pro které platí vše: jméno je přesně
+     * MCP_DISPATCH_TEMP_PREFIX + MCP_DISPATCH_TEMP_SUFFIX_LEN písmen nebo
+     * číslic ASCII (včetně velikosti písmen předpony); je to běžný soubor
+     * (ne adresář, ne symbolický odkaz); poslední změna je nejméně
+     * @p min_age_s sekund stará a není v budoucnosti. Nic jiného nemaže.
+     *
+     * Chování při chybě: adresář, který nejde otevřít, a soubor, který
+     * nejde smazat, se přeskočí bez hlášení.
+     *
+     * @param dir Adresář (UTF-8); NULL nebo prázdný = nic.
+     * @param min_age_s Nejmenší stáří v sekundách (běžně MCP_DISPATCH_STALE_TEMP_AGE_S).
+     * @return Počet smazaných souborů.
+     * @note Bez zámku a bez stavu; smí ji volat kterékoli vlákno.
+     */
+    int mcp_dispatch_remove_stale_temp_files(const char *dir, long min_age_s);
 
 
     /**

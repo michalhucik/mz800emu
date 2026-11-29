@@ -280,15 +280,14 @@ void imgui_version_check_setup_window(bool *p_open)
         {
             version_check_set_period(selected_period);
 
-            if (selected_period > VERSION_CHECK_PERIOD_NEVER)
+            /* stejné pravidlo jako při startu (version_check_is_due()): perioda
+             * never kontrolu nespouští, jinak rozhoduje den poslední kontroly */
+            uint32_t last_check = version_check_get_last_check();
+            uint32_t unix_days = version_check_get_unix_days();
+            if (version_check_is_due(selected_period, last_check, unix_days))
             {
-                uint32_t last_check = version_check_get_last_check();
-                uint32_t unix_days = version_check_get_unix_days();
-                if ((last_check == 0) || ((unix_days - last_check) >= selected_period))
-                {
-                    g_print("Version check: %d days since last check\n", unix_days - last_check);
-                    version_check_run_test(false);
-                };
+                g_print("Version check: %d days since last check\n", unix_days - last_check);
+                version_check_run_test(false);
             };
         };
     };

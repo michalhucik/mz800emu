@@ -714,6 +714,57 @@ if(Python3_FOUND)
         SKIP_RETURN_CODE 77
     )
 
+    # Volby oken Disassembly (disasm_main_*, disasm_extra<N>_* v sekci
+    # [DEBUGGER]) registruje ui_debugger_cfg_init(): starý INI bez nich je
+    # po běhu obsahuje s výchozími hodnotami, nevýchozí hodnoty se načtou
+    # a uloží zpět, háčky volá hlavní vlákno (kontrolní záznam vláken).
+    # Běhy --headless --exit-after-frames 1, mz800emu. Bez binárky 77.
+    add_test(
+        NAME    mcp_disasm_cfg_persist
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_disasm_cfg_persist.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_disasm_cfg_persist PROPERTIES
+        LABELS  "e2e;cfg;debugger"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+
+    # Úklid opuštěných dočasných souborů při startu: mcp-media-XXXXXX
+    # v dočasném adresáři systému (start MCP pipe) a <INI>.tmp-XXXXXX vedle
+    # INI (start bez --no-save-ini). Zmizí jen starý soubor přesného jména;
+    # čerstvý, podobně pojmenované a adresář zůstanou. Dočasný adresář
+    # systému test emulátoru podstrčí proměnnými TMP / TEMP / TMPDIR, mimo
+    # vlastní dočasný adresář nic nevytváří. mz800emu. Bez binárky 77.
+    add_test(
+        NAME    mcp_stale_temp_cleanup
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_stale_temp_cleanup.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_stale_temp_cleanup PROPERTIES
+        LABELS  "e2e;mcp;pipe;cfg"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+
+    # --mcp-pipe --help vypíše volby režimu pipe (g_pipe_known_options),
+    # ne tabulku hlavního programu s volbami, které pipe odmítne. Porovnává
+    # jména voleb ve výpisech --help, --mcp-pipe --help a --help --mcp-pipe;
+    # proces skončí před inicializací (žádné okno). Bez binárky 77.
+    add_test(
+        NAME    mcp_pipe_help
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_pipe_help.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_pipe_help PROPERTIES
+        LABELS  "e2e;mcp;pipe;cli"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+
     # Quick Disk po přepnutí ze zavaděče Unicard na MZ-1F11 (periph_attach
     # jako volba v menu, S36): vloží obraz z INI a cestu nechá (dřív prázdná
     # mechanika a smazaná cesta), zpět na zavaděč cestu nemění, bez cesty

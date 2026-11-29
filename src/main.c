@@ -495,10 +495,19 @@ int main(int argc, char *argv[])
     fatal_mode_enable(sdlapp_option_present("--headless") || sdlapp_option_present("--mcp-pipe"));
 
     /* --help: vypsat usage a skončit. Na Windows se GUI binárka nejdřív
-     * připojí ke konzoli rodiče, jinak by se výpis z cmd.exe ztratil. */
+     * připojí ke konzoli rodiče, jinak by se výpis z cmd.exe ztratil.
+     * S --mcp-pipe vypíše volby režimu pipe (mcp_pipe_main() má vlastní
+     * tabulku voleb a --help vyřídí sám, před jakoukoli inicializací):
+     * tabulka hlavního programu by uváděla volby, které pipe odmítne. */
     if (sdlapp_option_present("--help"))
     {
         version_info_prepare_console();
+#ifdef MZ800EMU_CFG_MCP_SERVER_ENABLED
+        if (sdlapp_option_present("--mcp-pipe"))
+        {
+            return mcp_pipe_main(argc, argv);
+        };
+#endif
         sdlapp_options_print_help(argv[0], g_known_options);
         return EXIT_SUCCESS;
     };
@@ -675,6 +684,17 @@ int main(int argc, char *argv[])
 
     // cfgmain musi byt prvni inicializovany modul !!!
     cfgmain_init();
+
+    /* Úklid po dřívějším pádu: uložení INI přerušené uprostřed zápisu nechá
+     * vedle INI neúplný dočasný soubor "<INI>.tmp-XXXXXX". Maže se jen
+     * soubor přesně toho jména starší než CFGROOT_STALE_TEMP_AGE_S (mladší
+     * může patřit jiné běžící instanci). S --no-save-ini ne: takový běh do
+     * adresáře nastavení nezapisuje. Režim --mcp-pipe sem nedojde, totéž
+     * volá vlastní inicializace v mcp_pipe_main(). */
+    if (!sdlapp_option_present("--no-save-ini"))
+    {
+        (void)cfgroot_remove_stale_temp_files(g_cfgmain, CFGROOT_STALE_TEMP_AGE_S);
+    };
 
     /* Aplikace jazyka z konfigurace (po cfgmain_init, kde se načte INI) */
     i18n_lang_apply();

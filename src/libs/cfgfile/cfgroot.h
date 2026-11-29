@@ -229,6 +229,69 @@ extern "C" {
      */
     extern void cfgroot_set_save_hook ( cfgroot_save_hook_t hook, void *data );
 
+    /**
+     * @brief Testovací selhání kroků zápisu INI (bity masky pro cfgroot_set_save_fault()).
+     */
+    typedef enum en_CFGROOT_SAVE_FAULT {
+        CFGROOT_SAVE_FAULT_NONE = 0,        /**< Žádné selhání (běžný stav). */
+        CFGROOT_SAVE_FAULT_TEMP_CREATE = 1, /**< Dočasný soubor "nejde vytvořit": g_mkstemp_full() se nevolá,
+                                                 jako adresář bez práva založit soubor. */
+        CFGROOT_SAVE_FAULT_RENAME = 2       /**< Dočasný soubor "nejde přejmenovat" na cíl: g_rename() se nevolá,
+                                                 jako cíl, který nejde nahradit. */
+    } en_CFGROOT_SAVE_FAULT;
+
+    /**
+     * @brief Nastaví nebo zruší testovací selhání kroků zápisu INI (jen pro testy).
+     *
+     * Vynutí náhradní cestu cfgroot_write(): při nastaveném bitu se daný
+     * krok neprovede a bere se jako neúspěšný, zápis pak pokračuje stejně
+     * jako při skutečné chybě (dočasný soubor se smaže, INI se zapíše
+     * přímo do cíle). Nastavení je globální pro všechny rooty; běžný
+     * program ho nenastavuje (výchozí CFGROOT_SAVE_FAULT_NONE).
+     *
+     * @param faults Maska en_CFGROOT_SAVE_FAULT.
+     * @pre Nevolat souběžně s cfgroot_save() ani cfgroot_write().
+     */
+    extern void cfgroot_set_save_fault ( unsigned faults );
+
+    /** @brief Počet znaků, které se v dočasném souboru "<INI>.tmp-XXXXXX" dosazují za "XXXXXX". */
+#define CFGROOT_TEMP_SUFFIX_LEN 6
+
+    /**
+     * @brief Nejmenší stáří (s), od kterého se dočasný soubor uložení INI bere jako opuštěný: 1 den.
+     *
+     * Dočasný soubor žije jen po dobu jednoho uložení (zápis několika
+     * desítek KB a přejmenování). Mez je o řády delší, aby úklid nikdy
+     * nesmazal soubor, do kterého právě zapisuje jiná běžící instance
+     * emulátoru se stejným INI, ani při posunu hodin o hodiny (změna
+     * času, síťový disk s jinými hodinami). Dřívější úklid nic nepřináší:
+     * opuštěný soubor nevadí, jen zabírá místo.
+     */
+#define CFGROOT_STALE_TEMP_AGE_S ( 24L * 60L * 60L )
+
+    /**
+     * @brief Smaže opuštěné dočasné soubory uložení INI vedle souboru INI.
+     *
+     * Když proces skončí uprostřed cfgroot_write() (pád, násilné ukončení),
+     * zůstane v adresáři INI neúplný soubor "<INI>.tmp-XXXXXX". Funkce
+     * projde adresář souboru r->filename a smaže položky, pro které platí
+     * vše: jméno je přesně jméno INI + ".tmp-" + CFGROOT_TEMP_SUFFIX_LEN
+     * písmen nebo číslic ASCII; je to běžný soubor (ne adresář, ne
+     * symbolický odkaz); poslední změna je nejméně @p min_age_s sekund
+     * stará a není v budoucnosti. Nic jiného nemaže ani nemění; INI nečte.
+     *
+     * Chování při chybě: adresář, který nejde otevřít, a soubor, který
+     * nejde smazat (drží ho jiný proces, chybí právo), se přeskočí bez
+     * hlášení.
+     *
+     * @param r Ukazatel na root (r->filename v UTF-8; NULL nebo prázdné jméno = nic)
+     * @param min_age_s Nejmenší stáří v sekundách (běžně CFGROOT_STALE_TEMP_AGE_S)
+     * @return Počet smazaných souborů.
+     * @pre Volat při startu, před prvním uložením tohoto kořene; souběžně
+     *      neběží cfgroot_write() téhož kořene v tomto procesu.
+     */
+    extern int cfgroot_remove_stale_temp_files ( const st_CFGROOT *r, long min_age_s );
+
 
 #ifdef __cplusplus
 }

@@ -359,11 +359,25 @@ void dbg_disassembled_cpu_sync(struct st_DBG_FOCUS_SYNC *sync, bool first_open);
  * V každém framu se naopak aktuální hodnoty čtou z instance zpět do
  * static úložiště - shutdown save zapíše aktuální stav.
  *
- * Volat z @c debugger_init() po vytvoření CFGMOD modulu DEBUGGER.
+ * Volá ui_debugger_cfg_init() (debugger_cfg.cpp) na vlákně UI při startu,
+ * nad modulem DEBUGGER otevřeným pro vlastníka CFGOWNER_UI; prvky tak
+ * dostanou vlastníka UI a jejich háčky volá jen hlavní vlákno.
  *
- * @param cmod CFGMODULE pointer (= "DEBUGGER" modul z debugger_init)
+ * @param cmod Modul konfigurace (ukazatel na st_CFGMODULE, sekce DEBUGGER); NULL = nic.
+ * @pre Vlákno UI, před prvním kreslením hlavního okna Disassembly (hodnoty
+ *      se do instance přenesou jednou, při jejím prvním použití).
  */
 void dbg_disassembled_register_cfg(void *cmod);
+
+/**
+ * @brief [test] Příští kreslení hlavní instance znovu přenese hodnoty z konfigurace.
+ *
+ * Hodnoty Follow PC, T-states a počet řádků historie se do hlavní instance
+ * přenášejí jednou za běh programu; test tím napodobí nový start.
+ *
+ * @pre Vlákno UI (v testu jediné vlákno).
+ */
+void dbg_disassembled_test_reapply_persisted(void);
 
 /**
  * @brief Per-frame inicializace sdíleného UI stavu debuggeru pro disasm sekce.

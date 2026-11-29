@@ -5030,6 +5030,12 @@ void dbg_disassembled_register_cfg(void *cmod_void)
 }
 
 
+void dbg_disassembled_test_reapply_persisted(void)
+{
+    s_main_persisted_applied = false;
+}
+
+
 /*
  * Per-frame init disasm UI - viz Doxygen v dbg_disassembled.h.
  *

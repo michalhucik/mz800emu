@@ -19,7 +19,10 @@
  *   - Layout (pozice, velikost): ImGui imgui.ini (automaticky)
  *   - focus_addr: cfgmain modul DEBUGGER, klíč disasm_extra<N>_focus
  *     (UNSIGNED 0..0xFFFF). Stored value se naplní z config v
- *     debugger_init() do s_persisted_focus[]; pri lazy-create instance
+ *     ui_debugger_cfg_init() (vlákno UI při startu,
+ *     dbg_extra_disasm_register_cfg()) do s_persisted_focus[]; stejně
+ *     klíče disasm_extra<N>_follow_pc a disasm_extra<N>_show_tstates
+ *     (s_persisted_follow_pc[], s_persisted_show_tstates[]); pri lazy-create instance
  *     se aplikuje přes dbg_disasm_view_set_focus_addr(). Pri každém
  *     framu (= když je instance otevřená) se naopak hodnota čte z
  *     instance zpět do s_persisted_focus[] aby cfgmain při shutdownu

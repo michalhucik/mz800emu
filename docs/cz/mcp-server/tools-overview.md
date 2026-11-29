@@ -2455,7 +2455,10 @@ s `bytes_b64` cestu v INI nechá (s `path` ji vyčistí). Dočasný soubor
 obrazu diskety a Quick Disku se smaže hned po vložení (obraz drží paměť
 ve výchozím režimu úložiště `cached`); disk IDE8 má soubor otevřený
 a emulátor dočasný soubor smaže při vysunutí obrazu, při vložení jiného
-obrazu a při ukončení. Obraz vložený s `path` se nemaže nikdy.
+obrazu a při ukončení. Dočasný soubor, který zůstal po pádu nebo
+násilném ukončení emulátoru, se smaže při některém z dalších startů
+režimu MCP pipe nebo MCP TCP serveru, jakmile je starší než jeden den.
+Obraz vložený s `path` se nemaže nikdy.
 
 Sloty `fdc0_fd*` a `fdc1_fd*`: když je tentýž soubor obrazu už vložený
 v jiné disketové mechanice, vloží se obraz **chráněný proti zápisu** (do

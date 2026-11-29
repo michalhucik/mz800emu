@@ -30,8 +30,6 @@
 #endif
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 #include "ui-imgui/debugger/debugger_cfg.h"
-#include "ui-imgui/debugger/eventview/event_viewer_window.h"
-#include "ui-imgui/debugger/profiler/profiler_window.h"
 #include "ui-imgui/debugger/membrowser/membrowser_window.h"
 #include "ui-imgui/uikit/ui_scale_cfg.h"
 #endif
@@ -377,11 +375,9 @@ static gboolean sdlapp_myimgui_video_init(void)
      * emulátoru (dřív v debugger_init() na vlákně emulátoru). Potřebuje
      * existující g_gui. */
     ui_debugger_cfg_init();
-    /* Viditelnost oken Events a CPU Profiler z právě načtených hodnot (jen
-     * otevírá). Okna debuggeru se kreslí až po debugger_is_initialized();
-     * první kreslení uplatní hodnotu znovu (jednorázově, beze změny). */
-    event_viewer_window_apply_persisted();
-    profiler_window_apply_persisted();
+    /* Viditelnost oken Events a CPU Profiler z načtených hodnot uplatní
+     * první kreslení těchto oken (event_viewer_window_render(),
+     * profiler_window_render(); jednorázově, po debugger_is_initialized()). */
     /* V0-leftovers F4: propagate CLI flag --memory-browser do
      * g_gui->showMemoryBrowserWindow (po vytvoření g_gui). */
     membrowser_window_apply_persisted();
