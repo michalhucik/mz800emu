@@ -542,6 +542,9 @@ en_SNAPSHOT_RESULT snapshot_save_to_buffer(const char *description,
  * @pre Emulátor musí být v pauze (kontroluje volající).
  * @pre @p io musí být platný reader handle.
  */
+/** @brief Volby právě probíhajícího načtení (en_SNAPSHOT_LOAD_FLAGS), mimo něj 0. */
+static unsigned s_load_flags = SNAPSHOT_LOAD_F_NONE;
+
 static en_SNAPSHOT_RESULT snapshot_load_through_io(snapshot_io_t *io)
 {
     /* Revize stavu (state_rev.h, Z5): i načtení, které selže uprostřed,
@@ -629,7 +632,11 @@ static en_SNAPSHOT_RESULT snapshot_load_through_io(snapshot_io_t *io)
      * před plným překreslením; bez inicializovaného devbus okamžitý návrat. */
     devbus_after_load();
 
-    mzarch_forced_full_screen_refresh();
+    /* Návrat v čase (SNAPSHOT_LOAD_F_NO_SCREEN_REFRESH): framebuffer ze
+     * snapshotu zůstane, překreslení z VRAM by přepsalo už vykreslené řádky
+     * rozpracovaného snímku (změny palety a borderu během snímku). */
+    if (!(s_load_flags & SNAPSHOT_LOAD_F_NO_SCREEN_REFRESH))
+        mzarch_forced_full_screen_refresh();
 
     /* Video záznam: retake nebo šev (časová osa emulace se právě změnila). */
     snap_videorec_after_load();
@@ -673,6 +680,15 @@ en_SNAPSHOT_RESULT snapshot_load(const char *filepath)
 #endif
     }
     return result;
+}
+
+
+en_SNAPSHOT_RESULT snapshot_load_from_buffer_ex(const uint8_t *data, size_t size, unsigned flags)
+{
+    s_load_flags = flags;
+    en_SNAPSHOT_RESULT r = snapshot_load_from_buffer(data, size);
+    s_load_flags = SNAPSHOT_LOAD_F_NONE;
+    return r;
 }
 
 

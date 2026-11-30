@@ -158,8 +158,10 @@
  * Kazeta jako okno Virtual CMT doplnila cmt_load_directly a cmt_tape_step
  * (Load directly, krok po přehratelných blocích, na KONEC cmd_map[])
  * = 238 + 2 = 240.
+ * Krokování zpět doplnilo step_back a history_info (krok zpět o N kroků,
+ * stav osy, na KONEC cmd_map[]) = 240 + 2 = 242.
  */
-#define MCP_EXPECTED_CMD_COUNT 240
+#define MCP_EXPECTED_CMD_COUNT 242
 
 
 /* ====================================================================== */

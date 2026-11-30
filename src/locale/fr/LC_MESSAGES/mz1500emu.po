@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 09:42+0100\n"
+"POT-Creation-Date: 2026-11-30 12:24+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -348,7 +348,7 @@ msgstr ""
 #: src/ui-imgui/about_window.cpp:703 src/ui-imgui/dsk/dsk_create_window.cpp:100
 #: src/ui-imgui/overlay/overlay.cpp:913 src/ui-imgui/overlay/overlay.cpp:915
 #: src/ui-imgui/overlay/overlay.cpp:978 src/ui-imgui/overlay/overlay.cpp:1113
-#: src/ui-imgui/version_check/imgui_version_check.cpp:406
+#: src/ui-imgui/version_check/imgui_version_check.cpp:405
 msgid "Close"
 msgstr "Fermer"
 
@@ -2298,7 +2298,7 @@ msgid "Previous block"
 msgstr "Bloc précédent"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:2384
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:174
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:189
 #: src/ui-imgui/overlay/overlay_actions.cpp:1250
 msgid "Pause"
 msgstr "Pause"
@@ -5803,6 +5803,18 @@ msgstr "Remplacer##dasm_overwrite_yes"
 msgid "Disassembler###dasm_window"
 msgstr "Désassembleur###dasm_window"
 
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:140
+msgid "disabled: a step back is running"
+msgstr "désactivé : un pas en arrière est en cours"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:147
+msgid "disabled: works while a replay plays"
+msgstr "désactivé : fonctionne pendant la lecture d'un replay"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:152
+msgid "disabled: the replay deviated"
+msgstr "désactivé : le replay a dévié"
+
 #: src/ui-imgui/debugger/debugger_window.cpp:290
 msgid "MZ-800 Debugger - Disassembly #1"
 msgstr "Débogueur MZ-800 - Disassembly #1"
@@ -5824,7 +5836,7 @@ msgid "Running at max speed"
 msgstr "En marche à vitesse maximale"
 
 #: src/ui-imgui/debugger/debugger_window.cpp:315
-#: src/ui-imgui/version_check/imgui_version_check.cpp:349
+#: src/ui-imgui/version_check/imgui_version_check.cpp:348
 msgid "Running"
 msgstr "En cours"
 
@@ -8252,57 +8264,66 @@ msgstr "Région : %s"
 msgid "Offset: 0x%0*X (%u)"
 msgstr "Décalage : 0x%0*X (%u)"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:167
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:182
 msgid "Continue"
 msgstr "Continuer"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:168
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:183
 msgid "Continue emulation"
 msgstr "Reprendre l'émulation"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:175
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:190
 #: src/ui-imgui/overlay/overlay_actions.cpp:1268
 msgid "Pause emulation"
 msgstr "Mettre en pause l'émulation"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:185
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:200
 msgid "Step Over"
 msgstr "Pas par-dessus"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:186
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:201
 msgid "Step over CALL/RST/block instructions"
 msgstr "Pas par-dessus instructions CALL/RST/bloc"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:192
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:207
 msgid "Step Into"
 msgstr "Pas à pas détaillé"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:193
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:208
 msgid "Execute single instruction"
 msgstr "Exécuter une seule instruction"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:201
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:203
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:220
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:222
+msgid "Undo the last instruction step"
+msgstr "Annuler le dernier pas d'instruction"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:223
+msgid "Step Back"
+msgstr "Pas en arrière"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:232
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:234
 msgid "Run to cursor address"
 msgstr "Exécuter jusqu'à l'adresse du curseur"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:201
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:232
 msgid "disabled: cursor is at current PC"
 msgstr "désactivé : le curseur est sur le PC actuel"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:204
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:235
 msgid "Run to Cursor"
 msgstr "Exécuter jusqu'au curseur"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:216
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:247
 msgid "Breakpoints window"
 msgstr "Fenêtre Breakpoints"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:220
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:251
 msgid "Memory Browser window"
 msgstr "Fenêtre Memory Browser"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:224
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:255
 msgid "Disassembler window"
 msgstr "Fenêtre Disassembler"
 
@@ -11739,7 +11760,10 @@ msgstr "Droite : menu"
 msgid ""
 "Nothing is mapped here while the PCG plane or CG-ROM is in the D000 window: "
 "a read returns the last byte on the data bus, a write is lost."
-msgstr "Tant que le plan PCG ou la CG-ROM est dans la fenêtre D000, rien n'est mappé ici : une lecture renvoie le dernier octet du bus de données, une écriture est perdue."
+msgstr ""
+"Tant que le plan PCG ou la CG-ROM est dans la fenêtre D000, rien n'est mappé "
+"ici : une lecture renvoie le dernier octet du bus de données, une écriture "
+"est perdue."
 
 #: src/ui-imgui/debugger/memmap/memmap_window.cpp:1083
 #, c-format
@@ -15593,28 +15617,28 @@ msgid "Disassembly #1"
 msgstr "Disassembly #1"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4133
-#: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:110
+#: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:113
 #: src/ui-imgui/topmenu/menu_debugger.cpp:176
 #: src/ui-imgui/topmenu/menu_debugger.cpp:475
 msgid "Disassembly #2"
 msgstr "Disassembly #2"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4134
-#: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:111
+#: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:114
 #: src/ui-imgui/topmenu/menu_debugger.cpp:181
 #: src/ui-imgui/topmenu/menu_debugger.cpp:480
 msgid "Disassembly #3"
 msgstr "Disassembly #3"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4135
-#: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:112
+#: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:115
 #: src/ui-imgui/topmenu/menu_debugger.cpp:186
 #: src/ui-imgui/topmenu/menu_debugger.cpp:485
 msgid "Disassembly #4"
 msgstr "Disassembly #4"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4136
-#: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:113
+#: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:116
 #: src/ui-imgui/topmenu/menu_debugger.cpp:191
 #: src/ui-imgui/topmenu/menu_debugger.cpp:490
 msgid "Disassembly #5"
@@ -22313,39 +22337,39 @@ msgstr ""
 "Vérifier en ligne la dernière version de l'émulateur. Si une nouvelle "
 "version est trouvée, une fenêtre d'information s'affiche."
 
-#: src/ui-imgui/version_check/imgui_version_check.cpp:324
+#: src/ui-imgui/version_check/imgui_version_check.cpp:323
 msgid "MZ800 Emulator Version Check Report"
 msgstr "Rapport de vérification de version de l'émulateur MZ800"
 
-#: src/ui-imgui/version_check/imgui_version_check.cpp:334
+#: src/ui-imgui/version_check/imgui_version_check.cpp:333
 msgid "A new version of the mz800emu software is available"
 msgstr "Une nouvelle version du logiciel mz800emu est disponible"
 
-#: src/ui-imgui/version_check/imgui_version_check.cpp:334
+#: src/ui-imgui/version_check/imgui_version_check.cpp:333
 msgid "Your mz800emu software version is up to date"
 msgstr "Votre version du logiciel mz800emu est à jour"
 
-#: src/ui-imgui/version_check/imgui_version_check.cpp:350
+#: src/ui-imgui/version_check/imgui_version_check.cpp:349
 msgid "Available"
 msgstr "Disponible"
 
-#: src/ui-imgui/version_check/imgui_version_check.cpp:366
+#: src/ui-imgui/version_check/imgui_version_check.cpp:365
 msgid "Tag"
 msgstr "Tag"
 
-#: src/ui-imgui/version_check/imgui_version_check.cpp:367
+#: src/ui-imgui/version_check/imgui_version_check.cpp:366
 msgid "Version"
 msgstr "Version"
 
-#: src/ui-imgui/version_check/imgui_version_check.cpp:368
+#: src/ui-imgui/version_check/imgui_version_check.cpp:367
 msgid "Revision"
 msgstr "Révision"
 
-#: src/ui-imgui/version_check/imgui_version_check.cpp:369
+#: src/ui-imgui/version_check/imgui_version_check.cpp:368
 msgid "Build date"
 msgstr "Date de compilation"
 
-#: src/ui-imgui/version_check/imgui_version_check.cpp:400
+#: src/ui-imgui/version_check/imgui_version_check.cpp:399
 msgid "Setup"
 msgstr "Configuration"
 

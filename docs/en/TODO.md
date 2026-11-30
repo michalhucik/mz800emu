@@ -9,7 +9,7 @@
 - expansion unit bus (so far MZ-700 only) for MZ-800 and MZ-1500 as well
 - ability to attach external modules/libraries to IORQ
 - Reference search: everywhere an address is read (writes are already shown by the RAM Write Log)
-- Back step: step back by instructions in the debugger (going back by frames is possible with Replay)
+- Back step: step back by instructions also in ordinary debugging without a recording (while a replay plays it already works, Shift+F7)
 - overlay menu: the remaining hardware settings as well
 - gdb support
 

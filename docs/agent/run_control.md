@@ -31,13 +31,14 @@ with the same fields:
 | Field | Meaning |
 |-------|---------|
 | `run_seq` | number of the run that stopped |
-| `reason` | `run_to` (target or step over reached), `breakpoint`, `deadline`, `frames` (`emu_run`), `step`, `manual` (pause), `exit` (breakpoint action `exit`), `bp_action_saturation`, `event_trigger`, `replay` (short pause while a replay starts), `replay_end` / `replay_desync` (end of a replay playback, see `emulator://docs/replay`), `replay_seek`, `replay_goto` (`emu_replay_seek` / `emu_replay_goto` reached the target), `run_until_ticks` (`emu_run_until_tstate` with `target_ticks`) |
+| `reason` | `run_to` (target or step over reached), `breakpoint`, `deadline`, `frames` (`emu_run`), `step`, `manual` (pause), `exit` (breakpoint action `exit`), `bp_action_saturation`, `event_trigger`, `replay` (short pause while a replay starts), `replay_end` / `replay_desync` (end of a replay playback, see `emulator://docs/replay`), `replay_seek`, `replay_goto` (`emu_replay_seek` / `emu_replay_goto` reached the target), `run_until_ticks` (`emu_run_until_tstate` with `target_ticks`), `step_back` (`emu_step_back` landed, see `emulator://docs/time_travel`) |
 | `pc` | PC at the stop (next instruction) |
 | `bp_id` | breakpoint that stopped the run (`breakpoint`) |
 | `started_by`, `start_cmd` | who started the run (`mcp` = an agent, `user` = the GUI) and how (`run_to`, `step_into`, `run`, `external` = Pause key) |
 | `stopped_by` | who paused it (only for `manual`: `mcp` or `user`), otherwise `emulator` |
 | `start_ticks`, `stop_ticks` | GDG clock ticks since the emulator started (same as `Cycle` in breakpoint expressions; a machine reset does not restart them, loading a snapshot sets the saved value) |
 | `elapsed_ticks` | length of the run in GDG ticks |
+| `start_step`, `stop_step` | step numbers at the start and at the stop (the same as `time.step` in `emu_state_observe`: every step forward adds 1; a snapshot keeps it, a machine reset does not restart it) |
 | `frame` | completed frames since the emulator started, at the stop |
 | `step` | the run was a single step |
 | `state_rev` | revision of the machine state after the stop (only in the event, not in the stop history; see `emulator://docs/state_revision`) |
@@ -140,6 +141,8 @@ move. There is no MCP tool that opens, closes or reports the overlay menu.
   20 minutes of emulation; use `step_done.ticks` (64-bit GDG ticks).
   `step_done.state_rev` is the revision of the machine state after the
   step.
+- `emu_step_back` undoes steps while a replay plays (the exact inverse of
+  `emu_step_into`); see `emulator://docs/time_travel`.
 
 ## Stepping loops
 

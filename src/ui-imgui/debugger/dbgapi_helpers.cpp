@@ -33,6 +33,9 @@
 #include "debugger/debugger.h"
 #include "debugger/mhmap.h"
 #include "debugger/eventlog_filter.h"
+#include "debugger/timetravel/timetravel.h"
+#include "replay.h"
+#include "i18n.h"
 
 #include <string.h>
 #include "dbgapi_helpers.h"
@@ -115,6 +118,42 @@ bool dbg_ui_step_over(void)
                                      DBGAPI_CMD_STEP_OVER,
                                      NULL, NULL,
                                      DBG_UI_DEFAULT_TIMEOUT_MS);
+}
+
+
+bool dbg_ui_step_back(void)
+{
+    st_DBGAPI_STEP_BACK_PARAM p;
+    memset(&p, 0, sizeof(p));
+    p.count = 1;
+    return dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue,
+                                     DBGAPI_CMD_STEP_BACK,
+                                     &p, NULL,
+                                     DBG_UI_DEFAULT_TIMEOUT_MS);
+}
+
+
+bool dbg_ui_step_back_available(const char **why)
+{
+    if (timetravel_busy())
+    {
+        if (why) *why = N_("disabled: a step back is running");
+        return false;
+    };
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    if (st.mode != REPLAY_MODE_PLAYING)
+    {
+        if (why) *why = N_("disabled: works while a replay plays");
+        return false;
+    };
+    if (st.deviated)
+    {
+        if (why) *why = N_("disabled: the replay deviated");
+        return false;
+    };
+    if (why) *why = "";
+    return true;
 }
 
 

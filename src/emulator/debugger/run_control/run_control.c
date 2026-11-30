@@ -42,6 +42,7 @@ static struct
 {
     uint64_t start_mono;           /**< Monotónní čas při spuštění aktuálního běhu. */
     uint64_t start_ticks;          /**< gdg_get_total_ticks() při spuštění aktuálního běhu. */
+    uint64_t start_step;           /**< g_mzarch_main.step_count při spuštění aktuálního běhu. */
     const char *started_by;        /**< Původ, který spustil aktuální běh. */
     const char *start_cmd;         /**< Příkaz, který spustil aktuální běh. */
     bool step;                     /**< Aktuální běh je krok jedné instrukce. */
@@ -107,6 +108,7 @@ static const char *run_control_reason_name(en_EMU_PAUSE_REASON reason)
         case EMU_PAUSE_REASON_REPLAY_SEEK: return "replay_seek";
         case EMU_PAUSE_REASON_RUN_UNTIL_TICKS: return "run_until_ticks";
         case EMU_PAUSE_REASON_REPLAY_GOTO: return "replay_goto";
+        case EMU_PAUSE_REASON_STEP_BACK: return "step_back";
         case EMU_PAUSE_REASON_NONE:
         default: break;
     };
@@ -156,6 +158,8 @@ static void run_control_emit_paused(const st_RUN_LOG_RECORD *rec)
     json_object_set_int_member(p, "stop_ticks", (gint64)rec->stop_ticks);
     json_object_set_int_member(p, "start_ticks", (gint64)rec->start_ticks);
     json_object_set_int_member(p, "elapsed_ticks", (gint64)rec->elapsed_ticks);
+    json_object_set_int_member(p, "start_step", (gint64)rec->start_step);
+    json_object_set_int_member(p, "stop_step", (gint64)rec->stop_step);
     json_object_set_int_member(p, "frame", (gint64)rec->stop_frame);
     json_object_set_string_member(p, "started_by", rec->started_by);
     json_object_set_string_member(p, "start_cmd", rec->start_cmd);
@@ -248,6 +252,8 @@ void run_control_on_stop(void)
     rec.bp_id = s_rc.note_bp_id;
     rec.start_ticks = s_rc.start_ticks;
     rec.stop_ticks = gdg_get_total_ticks();
+    rec.start_step = s_rc.start_step;
+    rec.stop_step = g_mzarch_main.step_count;
     uint64_t mono = run_control_mono_ticks();
     rec.elapsed_ticks = (mono >= s_rc.start_mono) ? (mono - s_rc.start_mono) : 0;
     rec.stop_frame = (uint32_t)g_gdg.total_elapsed.screens;
@@ -283,6 +289,7 @@ void run_control_on_resume(void)
     s_rc.step = TEST_DEBUGGER_STEP_CALL ? true : false;
     s_rc.start_mono = run_control_mono_ticks();
     s_rc.start_ticks = gdg_get_total_ticks();
+    s_rc.start_step = g_mzarch_main.step_count;
     /* Zbytky detailů zastavení z doby pauzy (např. příkaz, který nic
      * nezastavil) do nového běhu nepatří. */
     run_control_clear_stop_notes();
@@ -382,6 +389,7 @@ void run_control_deadline_clear(void)
 
 void run_control_stop_at_arm(uint64_t ticks, int reason)
 {
+    g_debugger.stop_at_by_step = 0;
     g_debugger.stop_at_ticks = ticks;
     g_debugger.stop_at_reason = reason;
     g_debugger.stop_at_active = 1;
@@ -389,8 +397,26 @@ void run_control_stop_at_arm(uint64_t ticks, int reason)
 }
 
 
+void run_control_stop_at_step_arm(uint64_t step, int reason)
+{
+    run_control_stop_at_clear();
+    g_debugger.stop_at_by_step = 1;
+    g_debugger.stop_at_reason = reason;
+    if (g_mzarch_main.step_count + 1 >= step)
+    {
+        /* Cíl je hranice hned za příští instrukcí: jen krok. */
+        g_debugger.stop_after_insn = 1;
+        return;
+    };
+    g_debugger.stop_at_step = step - 1;
+    g_debugger.stop_at_active = 1;
+    bptmap_set_global_hook(true);
+}
+
+
 void run_control_stop_at_clear(void)
 {
+    g_debugger.stop_after_insn = 0;
     if (!g_debugger.stop_at_active) return;
     g_debugger.stop_at_active = 0;
     bptmap_set_global_hook(false);
@@ -399,7 +425,20 @@ void run_control_stop_at_clear(void)
 
 bool run_control_stop_at_check(void)
 {
-    if (!g_debugger.stop_at_active || gdg_get_total_ticks() < g_debugger.stop_at_ticks) return false;
+    if (!g_debugger.stop_at_active) return false;
+    if (g_debugger.stop_at_by_step)
+    {
+        if (g_mzarch_main.step_count < g_debugger.stop_at_step) return false;
+        /* Hranice před poslední instrukcí cíle: tu provést jako krok
+         * (pauza za ní v bloku událostí, stav jako po Step Into). */
+        int reason = g_debugger.stop_at_reason;
+        run_control_stop_at_clear();
+        g_debugger.stop_at_reason = reason;
+        g_debugger.stop_after_insn = 1;
+        MZ800_MAIN_SET_EVENT(MZEVENT_BREAK_EMULATION_PAUSED, 0);
+        return false;
+    };
+    if (gdg_get_total_ticks() < g_debugger.stop_at_ticks) return false;
     en_EMU_PAUSE_REASON why = (en_EMU_PAUSE_REASON)g_debugger.stop_at_reason;
     run_control_stop_at_clear();
     g_emulator.pause_reason = why;
@@ -410,6 +449,15 @@ bool run_control_stop_at_check(void)
 
 void run_control_check_run_bounds(void)
 {
+    if (g_debugger.stop_after_insn)
+    {
+        /* Zastavení na kroku (run_control_stop_at_step_arm()): instrukce
+         * před cílem právě skončila včetně bloku událostí. */
+        g_debugger.stop_after_insn = 0;
+        g_emulator.pause_reason = (en_EMU_PAUSE_REASON)g_debugger.stop_at_reason;
+        emulator_pause(true);
+        return;
+    };
     if (g_debugger.run_frames_active
         && g_gdg.total_elapsed.screens >= g_debugger.run_frames_target)
     {

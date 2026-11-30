@@ -179,11 +179,15 @@ zůstávají Load Snapshot a Quick Save):
 | `F5` / `Ctrl + F5`         | Pokračovat / Pozastavit emulaci                                             |
 | `F8`                       | Step Over (v pauze)                                                         |
 | `F7`                       | Step Into (v pauze)                                                         |
+| `Shift + F7`               | Step Back: vrátit poslední krok (v pauze, při přehrávání záznamu vstupů)    |
 | `F4`                       | Běžet na vybraný řádek (v pauze)                                            |
 | `Ctrl + R`                 | Překreslit obraz emulátoru                                                  |
 | `Esc`                      | Zavřít okno Debugger (ne při psaní do pole a ne Esc, který zavírá nabídku)  |
 
-Tytéž klávesy `F5` / `Ctrl + F5`, `F8`, `F7`, `F4` a `Esc` platí za stejných
+Se `Shift` krokovací klávesy nikdy neprovedou dopřednou akci; zatím má
+význam jen `Shift + F7`.
+
+Tytéž klávesy `F5` / `Ctrl + F5`, `F8`, `F7`, `Shift + F7`, `F4` a `Esc` platí za stejných
 podmínek i v oknech Disassembly #2 až #5; tam `F4` běží na vybraný řádek
 daného okna a `Esc` zavře dané okno. `Ctrl + R` platí jen v okně Debugger.
 

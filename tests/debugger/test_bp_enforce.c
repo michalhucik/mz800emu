@@ -34,6 +34,7 @@
 #include "emulator/emulator.h"
 #include "hw-generic/memory/memext.h"
 #include "debugger/run_control/run_control.h"
+#include "mzarch/mzarch.h"
 #include "mzarch/mzarch_config.h"
 #if MZARCH == 800
 #include "mzarch/mz800/gdg/mz800_gdg.h"
@@ -617,6 +618,48 @@ void test_stop_at_ticks ( void ) {
     TEST_ASSERT_EQUAL_UINT ( 0, g_debugger.stop_at_active );
     TEST_ASSERT_FALSE ( g_bptmap.per_type_active[ BPTMAP_IDX_GLOBAL ] );
     emulator_pause ( false );
+}
+
+
+/**
+ * Zastavení na kroku: brána před instrukcí nezastaví; na hranici před
+ * poslední instrukcí cíle se změní na "pauza za instrukcí" (stop_after_insn,
+ * stav jako po Step Into), kterou vyřídí blok událostí
+ * (run_control_check_run_bounds()). Cíl hned za příští instrukcí nastaví
+ * stop_after_insn rovnou; pauza z jiného důvodu ho zruší.
+ */
+void test_stop_at_step ( void ) {
+    uint64_t step0 = g_mzarch_main.step_count;
+    run_control_stop_at_arm ( gdg_get_total_ticks ( ), EMU_PAUSE_REASON_RUN_UNTIL_TICKS );
+    run_control_stop_at_step_arm ( step0 + 3, EMU_PAUSE_REASON_RUN_UNTIL_TICKS );
+    TEST_ASSERT_EQUAL_UINT ( 1, g_debugger.stop_at_by_step );
+    TEST_ASSERT_EQUAL_UINT ( 0, g_debugger.stop_after_insn );
+    breakpoints_enforce_global ( );
+    TEST_ASSERT_FALSE_MESSAGE ( g_emulator.paused, "cíl na kroku nahradil cíl na čase" );
+    g_mzarch_main.step_count++;
+    breakpoints_enforce_global ( );
+    TEST_ASSERT_FALSE_MESSAGE ( g_emulator.paused, "brána nezastaví ani před poslední instrukcí" );
+    TEST_ASSERT_EQUAL_UINT_MESSAGE ( 0, g_debugger.stop_after_insn, "před cílem - 1 ještě ne" );
+    g_mzarch_main.step_count++;
+    breakpoints_enforce_global ( );
+    TEST_ASSERT_FALSE ( g_emulator.paused );
+    TEST_ASSERT_EQUAL_UINT_MESSAGE ( 1, g_debugger.stop_after_insn, "na cíli - 1 pauza za instrukcí" );
+    TEST_ASSERT_EQUAL_UINT ( 0, g_debugger.stop_at_active );
+    TEST_ASSERT_FALSE ( g_bptmap.per_type_active[ BPTMAP_IDX_GLOBAL ] );
+    g_mzarch_main.step_count++;
+    run_control_check_run_bounds ( );
+    TEST_ASSERT_TRUE_MESSAGE ( g_emulator.paused, "blok událostí po instrukci zastaví" );
+    TEST_ASSERT_EQUAL_INT ( EMU_PAUSE_REASON_RUN_UNTIL_TICKS, g_emulator.pause_reason );
+    TEST_ASSERT_EQUAL_UINT ( 0, g_debugger.stop_after_insn );
+    emulator_pause ( false );
+
+    run_control_stop_at_step_arm ( g_mzarch_main.step_count + 1, EMU_PAUSE_REASON_RUN_UNTIL_TICKS );
+    TEST_ASSERT_EQUAL_UINT_MESSAGE ( 1, g_debugger.stop_after_insn, "cíl za příští instrukcí = krok" );
+    TEST_ASSERT_EQUAL_UINT ( 0, g_debugger.stop_at_active );
+    emulator_pause ( true );
+    TEST_ASSERT_EQUAL_UINT_MESSAGE ( 0, g_debugger.stop_after_insn, "pauza zastavení na kroku zruší" );
+    emulator_pause ( false );
+    g_mzarch_main.step_count = step0;
 }
 
 
@@ -1638,6 +1681,7 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_drain_empty_queue_is_noop );
     RUN_TEST ( test_global_hook_keeps_gate );
     RUN_TEST ( test_stop_at_ticks );
+    RUN_TEST ( test_stop_at_step );
     RUN_TEST ( test_stop_at_cleared_by_pause );
 
     int result = UNITY_END ( );

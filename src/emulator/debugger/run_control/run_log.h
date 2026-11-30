@@ -73,6 +73,8 @@ extern "C" {
         uint64_t start_ticks;      /**< Takty GDG od startu emulátoru při spuštění běhu. */
         uint64_t stop_ticks;       /**< Takty GDG od startu emulátoru při zastavení. */
         uint64_t elapsed_ticks;    /**< Délka běhu v taktech GDG (stop_ticks - start_ticks). */
+        uint64_t start_step;       /**< Číslo kroku (g_mzarch_main.step_count) při spuštění běhu. */
+        uint64_t stop_step;        /**< Číslo kroku při zastavení (hranice, na které emulace stojí). */
         uint32_t stop_frame;       /**< Počet dokončených snímků od startu emulátoru při zastavení. */
         int32_t exit_code;         /**< Návratový kód u důvodu "exit", jinak -1. */
         const char *exit_reason;   /**< Důvod žádosti o konec u "exit" ("frames", "timeout",

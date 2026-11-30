@@ -166,6 +166,8 @@ static bool s_resume_after_request = false; /**< Pauzu vyvolal požadavek - po v
 static bool s_exit_at_end = false;       /**< --exit-at-replay-end. */
 static char *s_autotype_buf = NULL;      /**< Text autotype spuštěného záznamem / přehrávačem (žije, dokud ho nenahradí další). */
 static uint64_t s_start_ticks = 0;       /**< gdg_get_total_ticks() při startu záznamu / přehrávání. */
+static uint64_t s_start_step = 0;        /**< Číslo kroku (g_mzarch_main.step_count) při startu záznamu / přehrávání: začátek osy pro krok zpět. */
+static bool s_ckpt_load_quiet_screen = false; /**< Načtení checkpointu bez překreslení obrazovky (krok zpět, replay_tt_load_at_or_before()). */
 static GDateTime *s_rtc_base = NULL;     /**< Základ RTC (složky místního času jako UTC, bez pásma), NULL = hostitelský čas. */
 static guint s_cmthack_cursor = 0;       /**< Přehrávání: další událost `cmthack` (podle pořadí, ne snímku). */
 static int s_cmthack_count = 0;          /**< Záznam: počet výběrů CMT hacku (index slotu `cmthack.K`). */
@@ -958,6 +960,7 @@ static void replay_ckpt_take_ex(bool keep_newer)
     memset(&c, 0, sizeof(c));
     c.frame = replay_current_frame();
     c.ticks = gdg_get_total_ticks();
+    c.step = g_mzarch_main.step_count;
     c.snap = snap;
     c.snap_size = size;
     c.media_writes = g_media_writes;
@@ -1022,7 +1025,8 @@ static en_SNAPSHOT_RESULT replay_snapshot_load(const uint8_t *data, size_t size)
 {
     snap_cmt_set_keep_inserted_tape(true);
     snapshot_media_set_replay_load(true);
-    en_SNAPSHOT_RESULT sr = snapshot_load_from_buffer(data, size);
+    en_SNAPSHOT_RESULT sr = snapshot_load_from_buffer_ex(
+        data, size, s_ckpt_load_quiet_screen ? SNAPSHOT_LOAD_F_NO_SCREEN_REFRESH : SNAPSHOT_LOAD_F_NONE);
     snapshot_media_set_replay_load(false);
     snap_cmt_set_keep_inserted_tape(false);
     return sr;
@@ -1526,6 +1530,7 @@ static const char *replay_rec_start(const st_REPLAY_REQ *r, char *errbuf, size_t
     s_frame = 0;
     s_boundary_ticks = gdg_get_total_ticks();
     s_start_ticks = s_boundary_ticks;
+    s_start_step = g_mzarch_main.step_count;
     s_start_frame_ticks = g_gdg.total_elapsed.ticks;
 
     g_mutex_lock(&s_lock);
@@ -2000,6 +2005,7 @@ static const char *replay_play_load_start(const st_REPLAY_DATA *d, char *errbuf,
     s_frame = 0;
     s_boundary_ticks = gdg_get_total_ticks();
     s_start_ticks = s_boundary_ticks;
+    s_start_step = g_mzarch_main.step_count;
     s_start_frame_ticks = g_gdg.total_elapsed.ticks;
     return NULL;
 }
@@ -2277,6 +2283,74 @@ static const char *replay_play_rewind(uint32_t frames, bool *out_run, char *errb
     en_REPLAY_CKPT_FIND fr = replay_ckpt_ring_find(&s_ckpt, cur - 1, g_media_writes, &idx);
     uint32_t target = (fr == REPLAY_CKPT_NONE) ? 0 : replay_ckpt_ring_get(&s_ckpt, idx)->frame;
     return replay_play_seek(target, out_run, errbuf, errsize);
+}
+
+
+/* ================================================================
+ * Krok zpět (timetravel.h): osa přehrávání adresovaná číslem kroku
+ * ================================================================ */
+
+bool replay_tt_info(st_REPLAY_TT_INFO *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->reason = "no_history";
+    if (!s_play) return false;
+    out->begin_step = s_start_step;
+    out->begin_ticks = s_start_ticks;
+    out->end_frame = s_play->frames;
+    out->frame = replay_current_frame();
+    out->checkpoints = s_ckpt.count;
+    if (s_deviated)
+    {
+        out->reason = "deviated";
+        return false;
+    };
+    out->available = true;
+    out->reason = "";
+    return true;
+}
+
+
+const char *replay_tt_load_at_or_before(uint64_t step, uint64_t *out_loaded_step, char *errbuf, size_t errsize)
+{
+    if (out_loaded_step) *out_loaded_step = g_mzarch_main.step_count;
+    if (!s_play) return "no replay is playing";
+    if (s_deviated) return "the playback deviated";
+    if (step < s_start_step) step = s_start_step;
+
+    /* Nejnovější checkpoint s číslem kroku <= cíl. Po zápisu na médium je
+     * checkpoint nepoužitelný (kopie médií by neodpovídala); pak, stejně
+     * jako seek, restart od začátku nad čistými kopiemi. */
+    const st_REPLAY_CKPT *use = NULL;
+    for (guint i = s_ckpt.count; i > 0; i--)
+    {
+        const st_REPLAY_CKPT *c = replay_ckpt_ring_get(&s_ckpt, i - 1);
+        if (c->step > step) continue;
+        if (c->media_writes == g_media_writes && !c->deviated) use = c;
+        break;
+    };
+
+    s_ckpt_load_quiet_screen = true;
+    const char *e = NULL;
+    if (use)
+    {
+        e = replay_ckpt_load(use, errbuf, errsize);
+        if (!e) replay_play_restore_cursors(use);
+    }
+    else
+    {
+        e = replay_play_restart(errbuf, errsize);
+    };
+    s_ckpt_load_quiet_screen = false;
+    if (e)
+    {
+        replay_play_finish(REPLAY_OUTCOME_ERROR, e, NULL);
+        return e;
+    };
+    if (!s_play) return "the playback ended";
+    if (out_loaded_step) *out_loaded_step = g_mzarch_main.step_count;
+    replay_publish();
+    return NULL;
 }
 
 

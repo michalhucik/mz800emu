@@ -56,6 +56,7 @@
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/overlay/res/IconsLucide.h"
 #include "ui-imgui/uikit/ui_table_tool.h"
+#include "debugger/timetravel/timetravel.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -105,11 +106,19 @@ void dbg_iconbar_step_keys(uint16_t cursor_addr)
 {
     if (!dbg_iconbar_keys_allowed())
         return;
+    /* Během kroku zpět (dojíždění) žádné krokovací klávesy: stav PC
+     * a pauzy se mění, další příkaz by šel do rozpracované operace. */
+    if (timetravel_busy())
+        return;
     const bool is_paused = EMULATOR_TEST_PAUSED;
     const bool ctrl = ImGui::GetIO().KeyCtrl;
+    /* Shift + krokovací klávesa = zpětná varianta (krokování zpět). Dopředná
+     * akce se se Shiftem nikdy neprovede; zatím je jen Shift+F7 (Step Back),
+     * ostatní kombinace se Shiftem nedělají nic. */
+    const bool shift = ImGui::GetIO().KeyShift;
 
     /* F5 = Continue, Ctrl+F5 = Pause (jako dřív bez testu stavu emulace) */
-    if (ImGui::IsKeyPressed(ImGuiKey_F5, false))
+    if (ImGui::IsKeyPressed(ImGuiKey_F5, false) && !shift)
     {
         if (ctrl)
             dbg_ui_pause();
@@ -118,6 +127,12 @@ void dbg_iconbar_step_keys(uint16_t cursor_addr)
     };
     if (!is_paused)
         return;
+    if (shift)
+    {
+        if (ImGui::IsKeyPressed(ImGuiKey_F7, false) && dbg_ui_step_back_available(NULL))
+            dbg_ui_step_back();
+        return;
+    };
     if (ImGui::IsKeyPressed(ImGuiKey_F8, false))
         dbg_ui_step_over();
     if (ImGui::IsKeyPressed(ImGuiKey_F7, false))
@@ -195,6 +210,22 @@ void dbg_iconbar_render(void)
         dbg_ui_step_into();
     };
     ui_test_mark("dbg.tb_step_into");
+
+    /* Step Back: inverze Step Into (krokování zpět, timetravel.h). Jen
+     * v pauze a při přehrávání záznamu; důvod zákazu do bubliny jako
+     * u Run to Cursor. */
+    const char *back_why = "";
+    const bool back_ok = dbg_ui_step_back_available(&back_why);
+    if (back_ok || !is_paused)
+        dbg_iconbar_tip(tip, sizeof(tip), _("Undo the last instruction step"), "Shift+F7");
+    else
+        snprintf(tip, sizeof(tip), "%s (Shift+F7) - %s", _("Undo the last instruction step"), _(back_why));
+    if (ui_toolbar_icon_button("##dbg_step_back", ICON_LC_ARROW_UP_FROM_DOT, _("Step Back"), is_paused && back_ok,
+                               tip))
+    {
+        dbg_ui_step_back();
+    };
+    ui_test_mark("dbg.tb_step_back");
 
     const bool cursor_at_pc = (g_dbg_ui.selected_addr == g_mzarch_main.cpu->pc);
     if (cursor_at_pc)

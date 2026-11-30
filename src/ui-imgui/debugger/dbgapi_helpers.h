@@ -135,6 +135,33 @@ bool dbg_ui_step_into(void);
 bool dbg_ui_step_over(void);
 
 /**
+ * @brief Step Back přes CMD_STEP_BACK - krok zpět o jeden krok (timetravel.h).
+ *
+ * Inverze Step Into: emu vlákno načte stav přehrávání před cílem a dojede
+ * na něj během (důvod pauzy step_back). Helper čeká jen na přijetí
+ * příkazu, ne na přistání; okna se obnoví po zastavení jako po kroku.
+ *
+ * @return true = příkaz přijat (i když se stroj nepohnul, např. na
+ *         začátku historie), false = chyba nebo timeout fronty.
+ * @pre UI vlákno, emulace v pauze.
+ */
+bool dbg_ui_step_back(void);
+
+/**
+ * @brief Je krok zpět teď možný? Pro povolení tlačítka a bublinu.
+ *
+ * Krok zpět potřebuje přehrávání záznamu vstupů, které se neodchýlilo,
+ * a žádnou běžící operaci kroku zpět. Čte jen kopii stavu replay
+ * (replay_get_status()) a atomický příznak, na emu vlákno nečeká.
+ *
+ * @param[out] why Při false anglický text pro bublinu ("disabled: ..."),
+ *                 nepřeložený (volající ho předá _()); smí být NULL.
+ * @return true = krok zpět jde spustit.
+ * @pre UI vlákno.
+ */
+bool dbg_ui_step_back_available(const char **why);
+
+/**
  * @brief Run To Address přes CMD_RUN_TO - běh do dané adresy.
  *
  * @param addr Cílová adresa (16-bit).

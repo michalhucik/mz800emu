@@ -110,6 +110,9 @@ extern "C"
         unsigned stop_at_active;                  /**< 1 = běh se zastaví na začátku první instrukce s časem GDG >= stop_at_ticks. 0 = neaktivní. */
         uint64_t stop_at_ticks;                   /**< Cílový čas v taktech GDG (gdg_get_total_ticks()). Platné jen pokud stop_at_active != 0. */
         int stop_at_reason;                       /**< Důvod pauzy po dosažení cíle (en_EMU_PAUSE_REASON). Platné jen pokud stop_at_active != 0. */
+        unsigned stop_at_by_step;                 /**< 1 = cílem je číslo kroku stop_at_step (run_control_stop_at_step_arm()), 0 = čas stop_at_ticks. Platné jen pokud stop_at_active != 0. */
+        uint64_t stop_at_step;                    /**< Při stop_at_by_step: číslo kroku hranice PŘED poslední instrukcí cíle (cíl - 1); na ní se zastavení na čase změní na stop_after_insn. Platné jen pokud stop_at_active != 0. */
+        unsigned stop_after_insn;                 /**< 1 = pozastavit za právě prováděnou (příští) instrukcí v bloku událostí, s důvodem stop_at_reason: stav jako po Step Into (run_control_stop_at_step_arm()). Vyřizuje run_control_check_run_bounds(). */
         unsigned bp_suppress;                     /**< 1 = uživatelské breakpointy se nevyhodnocují (breakpoints_enforce() vrací hned): goto přehrávání bez volby keep (replay.c). Zastavení na čase a dočasný BP platí dál. */
         unsigned memop_call;                      /**< 1 = právě probíhá debugger-iniciovaný memory write (debugger_memory_write_byte). Sledováno vramctrl handlery pro detekci VRAM touch. */
         unsigned memop_vram_touched;              /**< Per-call signal z vramctrl handlerů: 1 = během aktuálního debugger_memory_write_byte() byl proveden zápis do VRAM/CGRAM (banking-aware). Čte se na konci debugger_memory_write_byte pro screen refresh on edit. Nastavuje se jen pokud memop_call != 0. */

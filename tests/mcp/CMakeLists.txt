@@ -2628,6 +2628,71 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # Uložení a načtení snapshotu nezmění stav stroje (pipe): otisk před
+    # uložením = otisk po prvním i druhém načtení, i uprostřed snímku.
+    # -----------------------------------------------------------
+    add_test(
+        NAME    mcp_snapshot_roundtrip
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_snapshot_roundtrip.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_snapshot_roundtrip PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 180
+    )
+    message(STATUS "  tests/mcp: registered mcp_snapshot_roundtrip "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # Číslo kroku (time.step): krok vpřed +1, snapshot ho obnoví, reset ho
+    # nenuluje, záznam zastavení nese start_step a stop_step.
+    # -----------------------------------------------------------
+    add_test(
+        NAME    mcp_step_count
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_step_count.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_step_count PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 180
+    )
+    message(STATUS "  tests/mcp: registered mcp_step_count "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # Krok zpět při přehrávání (step_back): invariant N kroků vpřed a zpět
+    # (číslo kroku, čas, PC, otisk stroje) na sdílených programech
+    # tt_programs.py, count, začátek osy, přerušení, breakpoint v cestě.
+    # -----------------------------------------------------------
+    add_test(
+        NAME    mcp_step_back
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_step_back.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_step_back PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 900
+    )
+    # Totéž na ostatních platformách (bez bodu s paletou MZ-800).
+    foreach(_sb_bin mz700emu-pal mz1500emu)
+        add_test(
+            NAME    mcp_step_back_${_sb_bin}
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/test_step_back.py ${_sb_bin}
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        )
+        set_tests_properties(mcp_step_back_${_sb_bin} PROPERTIES
+            LABELS  "e2e;mcp;pipe"
+            TIMEOUT 900
+        )
+    endforeach()
+    message(STATUS "  tests/mcp: registered mcp_step_back "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # Quick Disk přes media_insert (pipe): neexistující obraz beze změny,
     # přepnutí na MZ-1F11 se ohlásí, ro, eject.
     # -----------------------------------------------------------

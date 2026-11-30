@@ -45,6 +45,7 @@ extern "C"
     {
         uint32_t frame;          /**< Snímek od startu (bod B_f, po jeho krocích). */
         uint64_t ticks;          /**< gdg_get_total_ticks() v bodě checkpointu. */
+        uint64_t step;           /**< Číslo kroku (g_mzarch_main.step_count) v bodě checkpointu; krok zpět hledá checkpoint podle něj. */
         uint8_t *snap;           /**< Snapshot (.mzs v paměti, g_malloc). */
         size_t snap_size;        /**< Velikost snapshotu v bajtech. */
         uint32_t media_writes;   /**< g_media_writes v bodě checkpointu. */

@@ -182,11 +182,15 @@ focus, no menu or dialog is open and `Alt` is not held (`Alt + F7` and
 | `F5` / `Ctrl + F5`         | Continue / Pause the emulation                                              |
 | `F8`                       | Step Over (in pause)                                                        |
 | `F7`                       | Step Into (in pause)                                                        |
+| `Shift + F7`               | Step Back: undo the last step (in pause, while a replay plays)              |
 | `F4`                       | Run to the selected row (in pause)                                          |
 | `Ctrl + R`                 | Refresh the emulator screen                                                 |
 | `Esc`                      | Close the Debugger window (not while typing into a field or closing a menu) |
 
-The same keys `F5` / `Ctrl + F5`, `F8`, `F7`, `F4` and `Esc` work under the
+With `Shift`, the step keys never run the forward action; only `Shift + F7`
+has a meaning so far.
+
+The same keys `F5` / `Ctrl + F5`, `F8`, `F7`, `Shift + F7`, `F4` and `Esc` work under the
 same conditions in the Disassembly #2 to #5 windows; there `F4` runs to the
 selected row of that window and `Esc` closes that window. `Ctrl + R` works
 only in the Debugger window.

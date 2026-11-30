@@ -55,8 +55,10 @@ typedef enum en_EMU_PAUSE_REASON
     EMU_PAUSE_REASON_RUN_UNTIL_TICKS, /**< Běh došel na začátek první instrukce s časem
                                           GDG >= cíl (run_control_stop_at_arm(), MCP
                                           run_until_tstate s target_ticks). */
-    EMU_PAUSE_REASON_REPLAY_GOTO     /**< Přehrávání došlo na cílový čas goto
+    EMU_PAUSE_REASON_REPLAY_GOTO,    /**< Přehrávání došlo na cílový čas goto
                                           (replay_request_goto(), replay.h). */
+    EMU_PAUSE_REASON_STEP_BACK       /**< Krok zpět došel na cílové číslo kroku
+                                          (timetravel.h, run_control_stop_at_step_arm()). */
 } en_EMU_PAUSE_REASON;
 
 /**

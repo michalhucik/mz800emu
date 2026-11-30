@@ -138,6 +138,7 @@ the last 60 of them (5 minutes). A checkpoint takes tens of kB; the
 | Rewind while playing back | **Replay -> Rewind**, `Alt + Shift + J` | `emu_replay_rewind` |
 | Jump to a frame while playing back | **Replay -> Seek...** | `emu_replay_seek` |
 | Jump to a time or instruction while playing back | - | `emu_replay_goto` |
+| Step back by single instructions while playing back | **Step Back** in the Debugger window, `Shift + F7` | `emu_step_back` |
 
 **Rewind while recording** returns the machine to the previous
 checkpoint and drops everything recorded after it; choosing Rewind again
@@ -195,6 +196,29 @@ checkpoint_count = 0x3C
 `checkpoint_interval = 0` switches the checkpoints off. Over MCP both can
 be set for one recording or playback (`checkpoint_interval`,
 `checkpoint_count` of `emu_replay_record_start` and `emu_replay_play`).
+
+## Step back
+
+While a replay plays, the Debugger can undo steps: **Step Back** in the
+toolbar of the Debugger window (next to Step Into) or `Shift + F7`, in
+pause. One step back undoes exactly what one Step Into did (one
+instruction, one repetition of LDIR and similar instructions, 4 T of
+HALT, together with an interrupt accepted right after it); after N steps
+back and N steps forward the machine is in the same state as before. The
+emulator returns to the nearest checkpoint before the target and replays
+to it at maximum speed; breakpoints do not stop it and their actions do
+not run.
+
+- The button is disabled when no replay plays or when the playback
+  deviated (a change of the machine during playback); its tooltip says
+  why. At the start of the recording there is nothing to go back to.
+- A step back from the first instruction of an interrupt routine returns
+  before the instruction that the interrupt followed.
+- After a step back the instruction history and the stack history start
+  empty and fill again as you step; the call stack shows only calls made
+  after the jump.
+- The time of one step back depends on the checkpoint interval: with the
+  default 250 frames it can replay up to 5 seconds of emulation.
 
 ## Replay Control window
 

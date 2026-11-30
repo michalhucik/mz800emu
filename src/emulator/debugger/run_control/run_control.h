@@ -169,6 +169,28 @@ extern "C" {
     void run_control_stop_at_arm(uint64_t ticks, int reason);
 
     /**
+     * @brief Nastaví zastavení na kroku: běh se zastaví na hranici s číslem
+     *        kroku (g_mzarch_main.step_count) @p step.
+     *
+     * Poslední instrukce před cílem se provede jako krok (Step Into): běh
+     * dojede na hranici @p step - 1 (kontrola před instrukcí v bráně GLOBAL,
+     * jako zastavení na čase), tam nastaví g_debugger.stop_after_insn
+     * a událost hned za instrukcí; pauza vznikne v bloku událostí po
+     * instrukci (run_control_check_run_bounds()). Stav v cíli je tak stejný
+     * jako po kroku vpřed na tutéž hranici (i pomocné g_mzarch_main.instruction_addr,
+     * které je v hashi periph). Je-li cíl hned za příští instrukcí, nastaví
+     * se rovnou stop_after_insn (výstup z pauzy pak naplánuje událost hned
+     * za instrukcí). Platí do nejbližší pauzy, nahradí cíl na čase.
+     *
+     * @param step   Cílové číslo kroku, > aktuální číslo kroku.
+     * @param reason Důvod pauzy po dosažení (en_EMU_PAUSE_REASON).
+     * @pre Emu vlákno, emulace v pauze (výstup z pauzy naplánuje událost).
+     * @post g_debugger.stop_at_by_step == 1 a buď stop_at_active == 1
+     *       (cíl - 1 dál než příští hranice), nebo stop_after_insn == 1.
+     */
+    void run_control_stop_at_step_arm(uint64_t step, int reason);
+
+    /**
      * @brief Zruší zastavení na čase (no-op, když není nastavené).
      *
      * @pre Emu vlákno.
@@ -178,7 +200,7 @@ extern "C" {
     void run_control_stop_at_clear(void);
 
     /**
-     * @brief Kontrola zastavení na čase před instrukcí.
+     * @brief Kontrola zastavení na čase nebo na kroku před instrukcí.
      *
      * Při dosaženém cíli zruší zastavení, nastaví důvod pauzy a pozastaví
      * emulaci (instrukce na aktuálním PC se nevykoná).

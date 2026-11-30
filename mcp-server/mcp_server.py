@@ -10085,6 +10085,65 @@ async def emu_machine_hash(parts: list[str] | None = None,
 
 
 @mcp.tool()
+async def emu_step_back(count: int = 1, mode: str = "into", timeout_ms: int = 5000) -> str:
+    """Step back: undo the last ``count`` steps (the exact inverse of ``emu_step_into``).
+
+    One step is what ``emu_step_into`` does: one instruction (one iteration
+    of LDIR and friends, 4 T in HALT) together with an interrupt accepted
+    right after it. N steps forward and N steps back end in the same state
+    (time, registers, memory, chips). Works while a replay is playing
+    (``emu_replay_play``); the emulator loads the nearest checkpoint before
+    the target and replays to it at MAX SPEED with user breakpoints
+    suppressed. Needs a paused emulator. Details:
+    ``emulator://docs/time_travel``.
+
+    Args:
+        count: Number of steps back, 1 .. 1000000. A count past the start
+            of the history stops at the start (``stop_reason``
+            ``history_begin``).
+        mode: Only ``into`` for now.
+        timeout_ms: How long to wait for the landing, 1 .. 20000 ms. When
+            it is not enough, ``done`` is false; wait with
+            ``emu_wait_stop(run_seq)`` and read the position with
+            ``emu_history_info``.
+
+    Returns:
+        JSON ``{"done": bool, "run_seq": int, "requested": int,
+        "stop_reason": "step_back" | "history_begin" | "interrupted" |
+        "diverged", "history_reason": "" | "no_history" | "deviated" |
+        "start", "moved": bool, "steps_done": int, "flags": ["int_ack"],
+        "cost": {"replayed_steps": int, "elapsed_ms": float},
+        "position": {"step", "t", "frame", "frame_ticks"}, "pc": int,
+        "history": {...}}``. ``int_ack``: the undone steps contained an
+        accepted interrupt (with ``count`` 1: you are back before the
+        instruction that was followed by the interrupt).
+    """
+    data: dict[str, Any] = {"count": int(count), "mode": mode, "timeout_ms": int(timeout_ms)}
+    resp = await _send_request("step_back", data,
+                               timeout_s=_REPLAY_TIMEOUT_S + max(0, int(timeout_ms)) / 1000.0)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_history_info() -> str:
+    """Where the machine is in the history that step back can use.
+
+    The history is the playing replay (``source`` ``mzr_play``); without
+    one, ``available`` is false and ``reason`` is ``no_history``. Positions
+    are step numbers (``position.step``, the same as ``time.step`` in
+    ``emu_state_observe``): every step forward adds 1.
+
+    Returns:
+        JSON ``{"position": {"step", "t", "frame", "frame_ticks"}, "pc": int,
+        "history": {"source": "mzr_play" | "none", "available": bool,
+        "reason": str, "begin_step": int, "begin_t": int, "frame": int,
+        "end_frame": int, "checkpoints": int, "busy": bool}}``.
+    """
+    resp = await _send_request("history_info", {})
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
 async def emu_replay_status() -> str:
     """Status of recording and playback.
 

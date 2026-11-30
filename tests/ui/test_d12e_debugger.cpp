@@ -100,6 +100,15 @@ static uint16_t s_mem_write_len = 0;
 
 extern "C" bool dbg_ui_step_into(void) { s_step_into_calls++; return true; }
 extern "C" bool dbg_ui_step_over(void) { s_step_over_calls++; return true; }
+/** @brief Počet volání Step Back a jeho dostupnost (krokování zpět, stub). */
+static int s_step_back_calls = 0;
+static bool s_step_back_ok = false;
+extern "C" bool dbg_ui_step_back(void) { s_step_back_calls++; return true; }
+extern "C" bool dbg_ui_step_back_available(const char **why)
+{
+    if (why) *why = s_step_back_ok ? "" : "disabled: works while a replay plays";
+    return s_step_back_ok;
+}
 extern "C" bool dbg_ui_run(void) { s_run_calls++; return true; }
 extern "C" bool dbg_ui_pause(void) { s_pause_calls++; return true; }
 extern "C" bool dbg_ui_run_to(uint16_t addr) { s_run_to_addr = addr; s_run_to_calls++; return true; }
@@ -601,6 +610,20 @@ static void test_toolbar_buttons(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_step_over_calls, "Step Over runs dbg_ui_step_over()");
     de_click_mark("dbg.tb_step_into");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_step_into_calls, "Step Into runs dbg_ui_step_into()");
+    /* Step Back: bez přehrávání zakázané, s ním volá dbg_ui_step_back() */
+    s_step_back_ok = false;
+    de_frames(1);
+    de_click_mark("dbg.tb_step_back");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, s_step_back_calls, "Step Back is disabled without a replay");
+    de_mouse_away();
+    const char *btip = de_tooltip_of("dbg.tb_step_back");
+    TEST_ASSERT_TRUE_MESSAGE(btip && strstr(btip, "(Shift+F7)") && strstr(btip, "replay"),
+                             "the disabled Step Back tooltip names the shortcut and the reason");
+    s_step_back_ok = true;
+    de_frames(1);
+    de_click_mark("dbg.tb_step_back");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_step_back_calls, "Step Back runs dbg_ui_step_back()");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_step_into_calls, "Step Back does not step into");
     g_dbg_ui.selected_addr = 0x1205;
     de_click_mark("dbg.tb_run_to");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_run_to_calls, "Run to Cursor runs dbg_ui_run_to()");
@@ -638,12 +661,13 @@ static void test_toolbar_buttons(void)
 
     /* bubliny se zkratkou (i u zakázaného tlačítka) */
     g_dbg_ui.selected_addr = 0x1205;
-    const struct { const char *mark; const char *part; } tips[8] = {
+    const struct { const char *mark; const char *part; } tips[9] = {
         { "dbg.tb_continue", "(F5)" },      { "dbg.tb_pause", "(Ctrl+F5)" },        { "dbg.tb_step_over", "(F8)" },
         { "dbg.tb_step_into", "(F7)" },     { "dbg.tb_run_to", "(F4)" },            { "dbg.tb_breakpoints", "(Alt+B)" },
         { "dbg.tb_membrowser", "(Alt+E)" }, { "dbg.tb_disassembler", "(Alt+Shift+D)" },
+        { "dbg.tb_step_back", "(Shift+F7)" },
     };
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 9; i++) {
         const char *tip = de_tooltip_of(tips[i].mark);
         char msg[160];
         snprintf(msg, sizeof(msg), "%s: tooltip '%s' has %s", tips[i].mark, tip ? tip : "(none)", tips[i].part);
@@ -675,6 +699,22 @@ static void test_step_keys(void)
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_run_calls, "F5 continues");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_pause_calls, "Ctrl+F5 pauses");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_refresh_calls, "Ctrl+R refreshes the screen");
+
+    /* Shift + krokovací klávesa nikdy nedělá dopřednou akci; Shift+F7 = Step Back */
+    s_step_back_ok = true;
+    s_step_back_calls = 0;
+    de_key_mod(ImGuiMod_Shift, ImGuiKey_F7);
+    de_key_mod(ImGuiMod_Shift, ImGuiKey_F8);
+    de_key_mod(ImGuiMod_Shift, ImGuiKey_F4);
+    de_key_mod(ImGuiMod_Shift, ImGuiKey_F5);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_step_back_calls, "Shift+F7 steps back");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_step_into_calls, "Shift+F7 does not step into");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_step_over_calls, "Shift+F8 does not step over");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_run_to_calls, "Shift+F4 does not run to the cursor");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_run_calls, "Shift+F5 does not continue");
+    s_step_back_ok = false;
+    de_key_mod(ImGuiMod_Shift, ImGuiKey_F7);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_step_back_calls, "Shift+F7 without a replay does nothing");
 
     de_key_mod(ImGuiMod_Alt, ImGuiKey_F8);
     de_key_mod(ImGuiMod_Alt, ImGuiKey_F7);
@@ -1745,6 +1785,8 @@ void setUp(void)
     memset(&s_gui, 0, sizeof(s_gui));
     s_step_into_calls = s_step_over_calls = s_run_calls = s_pause_calls = s_run_to_calls = 0;
     s_refresh_calls = s_recompute_calls = s_mem_write_calls = 0;
+    s_step_back_calls = 0;
+    s_step_back_ok = false;
     s_mem_real = false;
     s_free_pos = false;
     s_load_snapshot_calls = s_quick_save_calls = 0;

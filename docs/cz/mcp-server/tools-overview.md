@@ -94,6 +94,8 @@ dokumentu [Resources overview](resources-overview.md).
 | `emu_replay_seek` | ano (nahradí stav emulátoru) | Skok přehrávání na snímek (zpět přes checkpoint nebo od začátku, dopředu v MAX SPEED) |
 | `emu_replay_goto` | ano (nahradí stav emulátoru) | Stav stroje v libovolném čase přehrávaného záznamu (čas, snímek a takt, nebo záznam trace cputrack), výstup jako `emu_state_observe` |
 | `emu_replay_status` | ne | Stav záznamu / přehrávání a výsledek posledního |
+| `emu_step_back` | ano (nahradí stav emulátoru) | Krok zpět o N kroků při přehrávání záznamu: přesná inverze `emu_step_into` |
+| `emu_history_info` | ne | Kde je stroj v historii pro krok zpět (číslo kroku, začátek historie, dostupnost) |
 | `emu_screenshot_save_to_file` | ano (vytvoří / přepíše soubor) | PNG obrazovky do souboru: oblast (full / canvas), měřítko (framebuffer / nativní body / okno 1-4), ořez |
 | `emu_screenshot_series_start` | ano (vytváří soubory) | Série snímků: PNG každého změněného emulovaného snímku (oblast, měřítko, ořez, only_changed, frames, max_files) |
 | `emu_screenshot_series_stop` | ne | Ukončí sérii snímků, standardně počká na zápis všech snímků |
@@ -1681,6 +1683,30 @@ Odpověď: `{"done", "reached", "stopped_by", "target_t", "t", "exact",
 přehrávání (`goto works only during playback`), čas před startem nebo za
 koncem záznamu, záznam mimo aktuální segment trace, segment bez času
 (filtr PC).
+
+### `emu_step_back` (sensitive - nahradí stav emulátoru)
+
+Krok zpět při přehrávání záznamu: vrátí posledních `count` kroků
+(1..1000000, výchozí 1). Krok je to, co udělá `emu_step_into` (jedna
+instrukce, jedna iterace blokové instrukce, 4 T v HALT, s přerušením
+přijatým hned za ní); N kroků vpřed a N zpět skončí ve stejném stavu.
+Emulátor načte nejbližší checkpoint před cílem a dojede na cíl v MAX SPEED
+s potlačenými uživatelskými breakpointy (důvod pauzy `step_back`). Jen
+v pauze. `mode`: zatím jen `into`. `timeout_ms` (1..20000, výchozí 5000):
+když přistání nepřijde včas, `done: false`, pak `emu_wait_stop`.
+
+Odpověď: `stop_reason` (`step_back`, `history_begin` = začátek historie
+nebo žádná historie, `interrupted`, `diverged`), `history_reason`
+(`no_history`, `deviated`, `start`), `moved`, `steps_done`, `flags`
+(`int_ack`), `cost`, `position` (`step`, `t`, `frame`, `frame_ticks`),
+`pc`, `history`. Postupy: `emulator://docs/time_travel`.
+
+### `emu_history_info`
+
+Kde je stroj v historii, kterou používá `emu_step_back`: `position`
+(číslo kroku `step`, čas `t`, `frame`, `frame_ticks`), `pc`, `history`
+(`source` `mzr_play` nebo `none`, `available`, `reason`, `begin_step`,
+`begin_t`, `frame`, `end_frame`, `checkpoints`, `busy`).
 
 ### `emu_replay_status`
 

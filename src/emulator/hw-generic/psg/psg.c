@@ -226,11 +226,15 @@ void psg_instance_init(st_PSG *psg)
     psg->channel[PSG_CHANNEL_2].type = PSG_CHTYPE_TONE;
 
     psg->channel[PSG_CHANNEL_3].type = PSG_CHTYPE_NOISE;
-    psg->channel[PSG_CHANNEL_3].noise.shiftregister = PSG_NOISE_SR_RESET;
 
     for (unsigned i = 0; i < PSG_CHANNELS_COUNT; i++)
     {
         psg->channel[i].attn = PSG_OUT_OFF;
+        /* Výchozí stav registru šumu u všech kanálů, i tónových (registr
+         * nečtou). Snapshot ho ukládá u každého kanálu a načtení nulu
+         * přepíše na výchozí stav (snap_psg.c); s nulou u tónových kanálů
+         * by první načtení snapshotu změnilo stav stroje (otisk periph). */
+        psg->channel[i].noise.shiftregister = PSG_NOISE_SR_RESET;
     };
 }
 

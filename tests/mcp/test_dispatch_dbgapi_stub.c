@@ -115,6 +115,19 @@ void callstack_snapshot_free(void *entries) {
     g_free(entries);
 }
 
+
+/* step-back E1 - stuby pro test build: příznak neúplného callstacku po kroku
+ * zpět a výsledek poslední operace kroku zpět (timetravel.h). V testu
+ * dispatch callstack nikdy neúplný není a žádná operace neproběhla. */
+bool callstack_is_partial(void) {
+    return false;
+}
+
+bool timetravel_last_result(st_TIMETRAVEL_RESULT *out) {
+    (void)out;
+    return false;
+}
+
 /** @brief Sdílený stav mock submitu (deklarovaný v headeru). */
 st_DISPATCH_STUB_STATE g_stub_state;
 

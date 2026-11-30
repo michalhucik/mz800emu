@@ -86,6 +86,13 @@ static int s_load_snapshot_calls = 0, s_quick_save_calls = 0;
 
 extern "C" bool dbg_ui_step_into(void) { s_step_into_calls++; return true; }
 extern "C" bool dbg_ui_step_over(void) { s_step_over_calls++; return true; }
+/* Krok zpět (lišta Debuggeru): v tomto testu bez přehrávání, tlačítko zakázané. */
+extern "C" bool dbg_ui_step_back(void) { return true; }
+extern "C" bool dbg_ui_step_back_available(const char **why)
+{
+    if (why) *why = "disabled: works while a replay plays";
+    return false;
+}
 extern "C" bool dbg_ui_run(void) { s_run_calls++; return true; }
 extern "C" bool dbg_ui_pause(void) { s_pause_calls++; return true; }
 extern "C" bool dbg_ui_run_to(uint16_t addr) { (void)addr; s_run_to_calls++; return true; }

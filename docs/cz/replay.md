@@ -128,6 +128,7 @@ jich je a pro které snímky.
 | Návrat při záznamu | **Replay -> Rewind**, `Alt + Shift + J` | `emu_replay_rewind` |
 | Návrat při přehrávání | **Replay -> Rewind**, `Alt + Shift + J` | `emu_replay_rewind` |
 | Skok na snímek při přehrávání | **Replay -> Seek...** | `emu_replay_seek` |
+| Krok zpět po jednotlivých instrukcích při přehrávání | **Step Back** v okně Debugger, `Shift + F7` | `emu_step_back` |
 | Skok na čas nebo instrukci při přehrávání | - | `emu_replay_goto` |
 
 **Návrat při záznamu** vrátí stroj na předchozí checkpoint a zahodí vše,
@@ -182,6 +183,27 @@ checkpoint_count = 0x3C
 `checkpoint_interval = 0` checkpointy vypne. Přes MCP jdou obě hodnoty
 nastavit pro jeden záznam nebo přehrávání (`checkpoint_interval`,
 `checkpoint_count` u `emu_replay_record_start` a `emu_replay_play`).
+
+## Krok zpět
+
+Při přehrávání záznamu umí Debugger kroky vracet: **Step Back** v liště
+okna Debugger (vedle Step Into) nebo `Shift + F7`, v pauze. Jeden krok zpět
+vrátí přesně to, co udělal jeden Step Into (jednu instrukci, jedno
+opakování LDIR a podobných instrukcí, 4 T v HALT, i s přerušením přijatým
+hned za ní); po N krocích zpět a N krocích vpřed je stroj ve stejném stavu
+jako předtím. Emulátor se vrátí na nejbližší checkpoint před cílem
+a dohraje na něj nejvyšší rychlostí; breakpointy ho nezastaví a jejich akce
+se neprovedou.
+
+- Tlačítko je zakázané, když se žádný záznam nepřehrává nebo když se
+  přehrávání odchýlilo (změnou stroje během přehrávání); bublina řekne
+  proč. Na začátku záznamu se není kam vrátit.
+- Krok zpět z první instrukce obsluhy přerušení se vrátí před instrukci,
+  za kterou přerušení přišlo.
+- Po kroku zpět začne historie instrukcí i historie zásobníku prázdná
+  a plní se dalším krokováním; zásobník volání ukáže jen volání od skoku.
+- Doba jednoho kroku zpět závisí na intervalu checkpointů: s výchozími
+  250 snímky může dohrávat až 5 sekund emulace.
 
 ## Okno Replay Control
 

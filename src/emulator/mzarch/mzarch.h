@@ -72,6 +72,25 @@ typedef struct st_mzarch_main
      */
     uint64_t interrupt_rise_total_ticks;
 
+    /**
+     * Číslo kroku: počet průchodů hlavní smyčkou s provedeným z80_step()
+     * (instrukce, iterace blokové instrukce, 4 T v HALT; případné přijetí
+     * přerušení v témže průchodu je součástí kroku). Hranice před krokem k
+     * má číslo k. Přičítá se bezpodmínečně ve všech buildech hned za
+     * z80_step(), jinde se nemění; reset stroje ho nenuluje. Je ve snapshotu
+     * (komponenta mzarch, mimo hashovací režim), starší snapshot = 0.
+     * Adresa hranice pro krokování zpět (timetravel.h).
+     */
+    uint64_t step_count;
+
+    /**
+     * Počet přijatých přerušení (INT i NMI) od startu emulátoru; přičítá ho
+     * mzarch_main_process_interrupt() při přijetí. Rozdíl mezi dvěma
+     * hranicemi říká, zda krok obsahoval přijetí. Ve snapshotu jako
+     * step_count (mimo hashovací režim), starší snapshot = 0.
+     */
+    uint32_t int_ack_count;
+
 #if MZARCH == 800 /* HW experimenty pro MY-800 */
     en_MZ800_HWCOMPAT_ALLOW_PSG1 mz800_hwcompat_allow_psg1;
 

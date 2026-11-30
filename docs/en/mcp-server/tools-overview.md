@@ -94,6 +94,8 @@ documented separately in [Resources overview](resources-overview.md).
 | `emu_replay_seek` | yes (replaces the emulator state) | Jump the playback to a frame (back via a checkpoint or from the start, forward at MAX SPEED) |
 | `emu_replay_goto` | yes (replaces the emulator state) | Machine state at any moment of the playing replay (time, frame and tick, or a cputrack trace record), output like `emu_state_observe` |
 | `emu_replay_status` | no | Recording / playback status and the result of the last one |
+| `emu_step_back` | yes (replaces the emulator state) | Step back N steps while a replay plays: the exact inverse of `emu_step_into` |
+| `emu_history_info` | no | Where the machine is in the history for step back (step number, start of the history, availability) |
 | `emu_screenshot_save_to_file` | yes (creates / overwrites a file) | PNG of the screen to a file: area (full / canvas), scale (framebuffer / native dots / window 1-4), crop |
 | `emu_screenshot_series_start` | yes (creates files) | Frame series: a PNG of every changed emulated frame (area, scale, crop, only_changed, frames, max_files) |
 | `emu_screenshot_series_stop` | no | Stop the frame series, by default wait until all frames are written |
@@ -1736,6 +1738,31 @@ Response: `{"done", "reached", "stopped_by", "target_t", "t", "exact",
 playback (`goto works only during playback`), a time before the start or
 after the end of the replay, a record outside the current trace segment,
 a segment without time (PC filter).
+
+### `emu_step_back` (sensitive - replaces the emulator state)
+
+Step back while a replay plays: undo the last `count` steps (1..1000000,
+default 1). A step is what `emu_step_into` does (one instruction, one
+iteration of a block instruction, 4 T in HALT, with an interrupt accepted
+right after it); N steps forward and N back end in the same state. The
+emulator loads the nearest checkpoint before the target and replays to it
+at MAX SPEED with user breakpoints suppressed (pause reason `step_back`).
+Needs a paused emulator. `mode`: only `into`. `timeout_ms` (1..20000,
+default 5000): when the landing does not come in time, `done: false`,
+then `emu_wait_stop`.
+
+Answer: `stop_reason` (`step_back`, `history_begin` = the start of the
+history or no history, `interrupted`, `diverged`), `history_reason`
+(`no_history`, `deviated`, `start`), `moved`, `steps_done`, `flags`
+(`int_ack`), `cost`, `position` (`step`, `t`, `frame`, `frame_ticks`),
+`pc`, `history`. Recipes: `emulator://docs/time_travel`.
+
+### `emu_history_info`
+
+Where the machine is in the history that `emu_step_back` uses:
+`position` (step number `step`, time `t`, `frame`, `frame_ticks`), `pc`,
+`history` (`source` `mzr_play` or `none`, `available`, `reason`,
+`begin_step`, `begin_t`, `frame`, `end_frame`, `checkpoints`, `busy`).
 
 ### `emu_replay_status`
 

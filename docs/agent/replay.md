@@ -239,6 +239,9 @@ emu_replay_goto(trace={"seq": 123456, "at": "before"},
 - Errors: no playback, a target before the start or after the end of
   the replay, a trace record outside the current segment.
 
+Stepping back by single steps (the exact inverse of `emu_step_into`)
+while a replay plays: `emulator://docs/time_travel` (`emu_step_back`).
+
 ## Recipe: when did a condition first hold
 
 Go to the start of the interval, then run with a condition-only

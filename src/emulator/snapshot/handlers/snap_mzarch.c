@@ -7,6 +7,10 @@
  * (snapshot_config_pin_ini_value). Druhý PSG se zakládá jen při startu
  * emulátoru (mz800_main.c), obnovená volba ho tedy nezaloží [neověřeno,
  * zda to vadí].
+ *
+ * Číslo kroku a počet přijetí přerušení (step_count, int_ack_count) se
+ * ukládají jen mimo hashovací režim: hash periph záznamů vstupů a otisk
+ * stroje je nenesou.
  */
 
 #include <stdio.h>
@@ -43,6 +47,11 @@ static en_SNAPSHOT_RESULT snap_mzarch_save(st_SNAPSHOT_CONTEXT *ctx)
         snapshot_xml_write_int(w, "event_name", (int)g_mzarch_main.event.event_name);
         snapshot_xml_write_uint(w, "ticks", g_mzarch_main.event.ticks);
         snapshot_xml_close_element(w); /* event */
+        /* Číslo kroku a počet přijetí přerušení: adresa hranice pro
+         * krokování zpět. Mimo hash, aby se hashe záznamů vstupů a otisk
+         * stroje nezměnily (nejsou chováním stroje). */
+        snapshot_xml_write_uint64(w, "step_count", g_mzarch_main.step_count);
+        snapshot_xml_write_uint(w, "int_ack_count", g_mzarch_main.int_ack_count);
     }
 
     /* Přerušení */
@@ -126,6 +135,16 @@ static en_SNAPSHOT_RESULT snap_mzarch_load(st_SNAPSHOT_CONTEXT *ctx)
             g_mzarch_main.event.event_name = (en_MZEVENT)ev_name;
         snapshot_xml_read_uint(r, "ticks", &g_mzarch_main.event.ticks);
         snapshot_xml_leave_element(r);
+    }
+
+    /* Číslo kroku a počet přijetí přerušení (od krokování zpět); starší
+     * snapshot = 0. */
+    g_mzarch_main.step_count = 0;
+    snapshot_xml_read_uint64(r, "step_count", &g_mzarch_main.step_count);
+    {
+        unsigned acks = 0;
+        snapshot_xml_read_uint(r, "int_ack_count", &acks);
+        g_mzarch_main.int_ack_count = (uint32_t)acks;
     }
 
     /* Přerušení */

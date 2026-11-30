@@ -744,6 +744,51 @@ extern "C"
     bool replay_test_take_ui_cmt_guard(en_REPLAY_CMT_OP *op, int32_t *arg, st_REPLAY_CMT_GUARD *guard);
 #endif
 
+    /**
+     * @brief Stav osy přehrávání pro krok zpět (timetravel.h).
+     *
+     * Invariant: `available` = přehrávání běží a není odchýlené; jinak
+     * `reason` jmenuje důvod (`no_history`, `deviated`) a ostatní členy
+     * mohou být nulové.
+     */
+    typedef struct st_REPLAY_TT_INFO
+    {
+        bool available;          /**< Krok zpět nad přehráváním je možný. */
+        const char *reason;      /**< Proč není (statický řetězec), jinak "". */
+        uint64_t begin_step;     /**< Číslo kroku na začátku osy (start přehrávání). */
+        uint64_t begin_ticks;    /**< Čas GDG na začátku osy. */
+        uint32_t end_frame;      /**< Délka záznamu ve snímcích (konec osy). */
+        uint32_t frame;          /**< Aktuální snímek přehrávání. */
+        unsigned checkpoints;    /**< Počet checkpointů v paměti. */
+    } st_REPLAY_TT_INFO;
+
+    /**
+     * @brief Stav osy přehrávání pro krok zpět.
+     * @param[out] out Výsledek (vždy vyplněn).
+     * @return out->available.
+     * @pre Emu vlákno.
+     */
+    bool replay_tt_info(st_REPLAY_TT_INFO *out);
+
+    /**
+     * @brief Krok zpět: načte stav přehrávání nejbližší před číslem kroku @p step.
+     *
+     * Vezme nejnovější checkpoint s číslem kroku <= @p step (bez zápisu na
+     * médium od jeho pořízení); když žádný není, přehrávání začne znovu od
+     * startu. Načtení nepřekresluje obrazovku (SNAPSHOT_LOAD_F_NO_SCREEN_REFRESH),
+     * framebuffer zůstane ze snapshotu. Cíl před začátkem osy se ořízne na
+     * začátek. Dojetí na @p step je na volajícím (zastavení na kroku).
+     *
+     * @param step              Cílové číslo kroku.
+     * @param[out] out_loaded_step Číslo kroku po načtení (<= max(step, začátek)).
+     * @param errbuf, errsize   Buffer pro text chyby.
+     * @return NULL = načteno; jinak chyba anglicky. Chyba při načtení
+     *         přehrávání ukončí (stav stroje pak neodpovídá záznamu).
+     * @pre Emu vlákno, emulace v pauze, přehrávání běží.
+     * @post Kurzory přehrávání odpovídají načtenému stavu.
+     */
+    const char *replay_tt_load_at_or_before(uint64_t step, uint64_t *out_loaded_step, char *errbuf, size_t errsize);
+
 #ifdef __cplusplus
 }
 #endif

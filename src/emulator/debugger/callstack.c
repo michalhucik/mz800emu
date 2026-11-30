@@ -633,8 +633,26 @@ void callstack_on_nmi_accept ( uint16_t pc_before_nmi )
  * Lifecycle (activation, reset)
  * ============================================================================ */
 
+/** @brief 1 = stínový zásobník je po skoku v čase neúplný (callstack_mark_partial()). */
+static gint s_callstack_partial = 0;
+
+
+void callstack_mark_partial ( void )
+{
+    callstack_reset ( );
+    g_atomic_int_set ( &s_callstack_partial, 1 );
+}
+
+
+bool callstack_is_partial ( void )
+{
+    return g_atomic_int_get ( &s_callstack_partial ) != 0;
+}
+
+
 void callstack_reset ( void )
 {
+    g_atomic_int_set ( &s_callstack_partial, 0 );
     g_depth = 0;
     g_stats.max_depth_reached = 0;
     g_stats.divergence_count  = 0;

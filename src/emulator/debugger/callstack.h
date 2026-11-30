@@ -307,6 +307,27 @@ void callstack_set_active ( bool enable );
  */
 void callstack_reset ( void );
 
+/**
+ * @brief Vyprázdní stínový zásobník po skoku v čase a označí ho jako neúplný.
+ *
+ * Po návratu stavu stroje do minulosti (krokování zpět, timetravel.h)
+ * stínový zásobník neodpovídá zásobníku CPU. Vyprázdní se jako při
+ * callstack_reset() a dostane příznak "neúplný": rámce volání z doby před
+ * skokem chybí, dokud je běh znovu nevytvoří. Příznak zruší až
+ * callstack_reset() (reset stroje, zapnutí, příkaz z UI).
+ *
+ * @pre Emu vlákno.
+ * @post callstack_is_partial() == true, hloubka 0.
+ */
+void callstack_mark_partial ( void );
+
+/**
+ * @brief Je stínový zásobník neúplný (po skoku v čase)?
+ * @return true = rámce z doby před posledním skokem v čase chybí.
+ * @note Čtení atomické, smí z libovolného vlákna.
+ */
+bool callstack_is_partial ( void );
+
 
 /* ============================================================================
  * Snapshot API (pro UI / dbgapi handler)

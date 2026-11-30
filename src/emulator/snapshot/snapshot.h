@@ -188,6 +188,30 @@ en_SNAPSHOT_RESULT snapshot_hash_components(const char *const *names, size_t cou
 en_SNAPSHOT_RESULT snapshot_load_from_buffer(const uint8_t *data,
                                              size_t size);
 
+/** @brief Volby snapshot_load_from_buffer_ex() (bitová maska). */
+typedef enum en_SNAPSHOT_LOAD_FLAGS
+{
+    SNAPSHOT_LOAD_F_NONE = 0,                /**< Stejné jako snapshot_load_from_buffer(). */
+    SNAPSHOT_LOAD_F_NO_SCREEN_REFRESH = 1u   /**< Po načtení nepřekreslovat celou obrazovku z VRAM
+                                                  (mzarch_forced_full_screen_refresh()): framebuffer
+                                                  zůstane ze snapshotu, i rozpracovaný snímek se
+                                                  změnami palety a borderu. Pro návrat v čase. */
+} en_SNAPSHOT_LOAD_FLAGS;
+
+/**
+ * Načtení snapshotu z paměťového bufferu s volbami.
+ *
+ * Jako @ref snapshot_load_from_buffer; @p flags mění kroky po načtení
+ * komponent (en_SNAPSHOT_LOAD_FLAGS). Volba platí jen pro toto volání.
+ *
+ * @param data  Data .mzs v paměti (platná po dobu volání).
+ * @param size  Velikost dat v bajtech.
+ * @param flags Maska en_SNAPSHOT_LOAD_FLAGS.
+ * @return Jako @ref snapshot_load_from_buffer.
+ * @pre Emulátor v pauze, vlákno emulátoru.
+ */
+en_SNAPSHOT_RESULT snapshot_load_from_buffer_ex(const uint8_t *data, size_t size, unsigned flags);
+
 /**
  * Načtení metadat snapshotu (pro náhled v selektoru, bez načtení stavu)
  *

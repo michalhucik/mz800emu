@@ -60,6 +60,7 @@
 #include "debugger/breakpoints.h"
 #include "debugger/stack_regions.h"
 #include "debugger/stack_history.h"
+#include "debugger/timetravel/timetravel.h"
 #include "debugger/dbgapi_emu.h"
 #include "debugger/trace/cputrack.h"
 #include "debugger/trace/ramlog.h"
@@ -338,7 +339,9 @@ static inline void mz800_main_event_callback_screen_done(void)
  * poslední instrukce, MZ-700 typicky 20 taktů GDG, MZ-800 35, každým
  * příkazem; test mcp_dbgapi_io_paused_time). Čekací stavy zápisu do PSG
  * (INSIDEOP_IORQ_PSG_WRITE) zůstávají. Ostatní příkazy op_tstate
- * nemění: snapshot ukládá op_tstate do skrytého stavu CPU.
+ * nemění. Snapshot op_tstate neukládá (načtení ponechá hodnotu z doby
+ * před načtením); zápis debuggeru do paměti jde přes memop cestu bez
+ * dorovnání času, takže na op_tstate po načtení nezávisí.
  *
  * @pre Volá se jen z EMU vlákna v konzistentním bodě mezi instrukcemi
  *      (hlavní smyčka za mzarch_main_process_events() nebo paused smyčka):
@@ -670,8 +673,10 @@ static inline void mzarch_sync_ctc0_and_cmt(unsigned instruction_ticks)
  * druhu přístupu) a zpracuje události, které do té chvíle nastaly (i konec
  * snímku). Per-event blok hlavní smyčky pak vynutí hned za instrukcí
  * (událost s takty 0), když čeká přerušení, pauza nebo krok debuggeru,
- * bod B_f záznamu vstupů (s_mzarch_replay_due) nebo per-frame body
- * debuggeru po konci snímku (s_mzarch_frame_done_hooks_due). Bez vynucení by B_f
+ * bod B_f záznamu vstupů (s_mzarch_replay_due), per-frame body
+ * debuggeru po konci snímku (s_mzarch_frame_done_hooks_due) nebo zastavení
+ * na kroku za touto instrukcí (g_debugger.stop_after_insn, krok zpět;
+ * bez vynucení by krok zpět přistál o krok nebo víc za cílem). Bez vynucení by B_f
  * proběhl až s další naplánovanou událostí a pauza vzniklá v callbacku
  * konce snímku (např. --exit-after-frames) by ho posunula jen při záznamu,
  * ne při přehrávání: rozdílný stav v posledním hashi (změřeno).
@@ -863,7 +868,7 @@ static inline void mzarch_main_insideop(const en_INSIDEOP insideop)
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     }
     else if ((EMULATOR_TEST_PAUSED) || (TEST_DEBUGGER_STEP_CALL) || (s_mzarch_replay_due)
-             || (s_mzarch_frame_done_hooks_due))
+             || (s_mzarch_frame_done_hooks_due) || (g_debugger.stop_after_insn))
     {
 #else
     }
@@ -872,7 +877,10 @@ static inline void mzarch_main_insideop(const en_INSIDEOP insideop)
 #endif
         /* Bod B_f záznamu vstupů hned za touto instrukcí, nezávisle na
          * pauze (viz Doxygen výše). Bez záznamu je s_mzarch_replay_due
-         * vždy false. */
+         * vždy false. Totéž pro zastavení na kroku za touto instrukcí
+         * (g_debugger.stop_after_insn, krok zpět): dorovnání času výše
+         * událost přeplánovalo a pauza by jinak přišla až s další
+         * událostí, o krok nebo víc za cílem. */
         MZ800_MAIN_SET_EVENT(MZEVENT_BREAK_EMULATION_PAUSED, 0);
     };
 }
@@ -1059,6 +1067,7 @@ static inline void mzarch_main_process_interrupt(void)
 
         if (interrupt_tstates > 0)
         { /* interrupt byl prijat */
+            g_mzarch_main.int_ack_count++;
 
             /* Potvrzení INTACK patří jen přijetí INT, NMI ho nemá. */
             if (!is_nmi)
@@ -1288,6 +1297,10 @@ static inline void mzzarch_main_do_emulator_paused(void)
     videorec_on_emulation_stopped();
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    /* Krok zpět (timetravel.h): konec dojíždění - rychlost, potlačení
+     * breakpointů a výsledek ještě před záznamem zastavení. */
+    timetravel_on_pause();
+
     /* Záznam zastavení a jediná událost "paused" na každé zastavení (BP,
      * dočasný BP, krok, run(frames), deadline, pauza). Před automatizací,
      * aby záznam existoval i u žádosti o konec, a před
@@ -1321,6 +1334,7 @@ static inline void mzzarch_main_do_emulator_paused(void)
         json_object_set_int_member ( payload, "cycles",
             (gint64) ( g_mzarch_main.cpu ? g_mzarch_main.cpu->total_cycles : 0 ) );
         json_object_set_int_member ( payload, "ticks", (gint64) gdg_get_total_ticks ( ) );
+        json_object_set_int_member ( payload, "step", (gint64) g_mzarch_main.step_count );
         json_object_set_int_member ( payload, "run_seq", (gint64) run_log_current ( NULL ) );
         json_object_set_int_member ( payload, "state_rev", (gint64) g_state_rev );
         event_bus_emit ( "step_done", payload );
@@ -1453,6 +1467,12 @@ static inline void mzzarch_main_do_emulator_paused(void)
     {
         mzarch_main_queue_next_event();
         mzarch_main_resume_interrupt_check();
+        /* Zastavení na kroku hned za příští instrukcí (krok zpět,
+         * run_control_stop_at_step_arm()): blok událostí hned za ní. */
+        if (g_debugger.stop_after_insn)
+        {
+            MZ800_MAIN_SET_EVENT(MZEVENT_BREAK_EMULATION_PAUSED, 0);
+        };
     };
 
     cmt_update_output();
@@ -1935,6 +1955,10 @@ void mzarch_main(void)
 #endif
 #endif
         g_mzarch_main.instruction_tstates = z80_step(g_mzarch_main.cpu);
+        /* Číslo kroku (krokování zpět, timetravel.h): bezpodmínečné přičtení,
+         * žádná podmínka v horké cestě; cena pod rozlišením měření (step-back
+         * E0, M6). */
+        g_mzarch_main.step_count++;
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
         /* Háčky po instrukci (trace-suite cputrack, profiler podle PC) -
@@ -2071,7 +2095,7 @@ void mzarch_main(void)
              * path -> zanedbatelný dopad. V default stavu (oba příznaky 0)
              * jedno bitové OR a jedna větev, branch predictor naučí "vždy
              * false". */
-            if ( g_debugger.run_frames_active | g_debugger.run_deadline_active )
+            if ( g_debugger.run_frames_active | g_debugger.run_deadline_active | g_debugger.stop_after_insn )
             {
                 /* Frame-bounded run i deadline v emulovaném čase (run_control.h):
                  * jedna podmínka v default stavu, vyhodnocení mimo smyčku. */

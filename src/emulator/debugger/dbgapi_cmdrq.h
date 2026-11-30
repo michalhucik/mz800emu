@@ -43,6 +43,7 @@
 #include "machine_hash.h"
 #include "debugger/trace/cputrack.h"
 #include "debugger/coverage/coverage.h"
+#include "debugger/timetravel/timetravel.h"
 #include "hw-generic/cmt/cmt_tmz_analyze.h"
 #include "hw-generic/cmt/cmt_tmz_meta.h"
 #include "mzarch/bootstrap_device.h"
@@ -846,6 +847,10 @@ typedef enum en_DBGAPI_CMD
      * hodnot modulů konfigurace jádra na vlákně emulátoru
      * (cfgmain_runtime_collect_core()). Stav stroje nemění. Bez dat. */
     DBGAPI_CMD_CFG_COLLECT_CORE,       /* Sběr konfigurace jádra pro uložení INI za běhu - data_ptr: NULL */
+
+    /* Krokování zpět (timetravel.h) */
+    DBGAPI_CMD_STEP_BACK,              /* Krok zpět o N kroků - data_ptr: st_DBGAPI_STEP_BACK_PARAM*, result_ptr: st_DBGAPI_RUN_START_RESULT* nebo NULL */
+    DBGAPI_CMD_HISTORY_INFO,           /* Stav osy pro krok zpět - data_ptr: st_DBGAPI_HISTORY_INFO_PARAM* */
 
     /* Zarážka: počet příkazů, sama není příkaz. Nové příkazy patří PŘED
      * ni. Každý příkaz musí mít řádek v tabulce vlastností
@@ -4123,6 +4128,46 @@ typedef struct st_DBGAPI_RUN_UNTIL_TICKS_PARAM
 
 
 /**
+ * @brief Parametr pro DBGAPI_CMD_STEP_BACK (timetravel.h).
+ *
+ * V pauze spustí krok zpět o `count` kroků. `start` říká, zda se běh
+ * k cíli rozběhl (výsledek pak přijde po zastavení s důvodem step_back,
+ * timetravel_last_result()), nebo je výsledek hned v `result`. Za běhu
+ * emulace příkaz jen pozastaví (result_ptr status DBGAPI_RUN_TO_PAUSED_ONLY).
+ */
+typedef struct st_DBGAPI_STEP_BACK_PARAM
+{
+    uint32_t count;                 /* IN: počet kroků (1 .. TIMETRAVEL_MAX_COUNT). */
+    int start;                      /* OUT: en_TIMETRAVEL_START. */
+    st_TIMETRAVEL_RESULT result;    /* OUT: výsledek (hotový u START_DONE a START_ERROR, jinak rozpracovaný). */
+} st_DBGAPI_STEP_BACK_PARAM;
+
+
+/**
+ * @brief Parametr pro DBGAPI_CMD_HISTORY_INFO: stav osy pro krok zpět.
+ *
+ * Invariant: `available` = krok zpět je možný; jinak `reason` jmenuje důvod.
+ */
+typedef struct st_DBGAPI_HISTORY_INFO_PARAM
+{
+    bool available;           /* OUT: krok zpět je možný. */
+    const char *source;       /* OUT: zdroj osy: "mzr_play" nebo "none" (statický řetězec). */
+    const char *reason;       /* OUT: proč krok zpět nejde ("no_history", "deviated"), jinak "". */
+    uint64_t begin_step;      /* OUT: číslo kroku na začátku osy. */
+    uint64_t begin_ticks;     /* OUT: čas GDG na začátku osy. */
+    uint64_t step;            /* OUT: aktuální číslo kroku. */
+    uint64_t ticks;           /* OUT: aktuální čas GDG. */
+    uint32_t frame;           /* OUT: aktuální snímek osy. */
+    uint32_t end_frame;       /* OUT: délka osy ve snímcích. */
+    uint32_t checkpoints;     /* OUT: počet checkpointů v paměti. */
+    bool busy;                /* OUT: právě běží operace kroku zpět. */
+    uint16_t pc;              /* OUT: PC (další instrukce). */
+    uint64_t screens;         /* OUT: g_gdg.total_elapsed.screens (snímek od startu emulátoru). */
+    uint32_t frame_ticks;     /* OUT: takty GDG od začátku snímku. */
+} st_DBGAPI_HISTORY_INFO_PARAM;
+
+
+/**
  * @brief Parametr pro DBGAPI_CMD_FRAME_HASH.
  *
  * `image_sha256` je SHA-256 obrazu ze stejného zdroje jako screenshot
@@ -6175,6 +6220,7 @@ typedef struct st_DBGAPI_STATE_OBSERVE_PARAM
     uint32_t frame_ticks;                 /**< (OUT) Takty GDG od začátku snímku. */
     uint64_t ticks;                       /**< (OUT) Čas v taktech GDG od startu emulátoru (gdg_get_total_ticks(), nepřetéká, reset ho nenuluje). */
     uint32_t total_cycles;                /**< (OUT) T-stavy CPU (cpu->total_cycles, přetéká jako v jádře). */
+    uint64_t step;                        /**< (OUT) Číslo kroku (g_mzarch_main.step_count), adresa hranice pro krokování zpět. */
     uint8_t  hash_ok[DBGAPI_OBSERVE_HASH_PARTS];        /**< (OUT) 1 = hash části spočítán. */
     char     hash_hex[DBGAPI_OBSERVE_HASH_PARTS][65];   /**< (OUT) SHA-256 části, 64 hex znaků a nula. */
     st_DBGAPI_MEMORY_MAP_PARAM memory_map;              /**< (OUT) Jako DBGAPI_CMD_GET_MEMORY_MAP (want_memory_map). */

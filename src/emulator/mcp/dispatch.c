@@ -474,6 +474,11 @@ static en_MCP_DISPATCH_RESULT _handle_machine_hash(const st_JSONL_MESSAGE *req,
 /* dev-api (D1) - volitelná zařízení devbus */
 static en_MCP_DISPATCH_RESULT _handle_get_devices(const st_JSONL_MESSAGE *req,
                                                   char **out_response);
+/* step-back E1 - krok zpět a stav osy (timetravel.h) */
+static en_MCP_DISPATCH_RESULT _handle_step_back(const st_JSONL_MESSAGE *req,
+                                                char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_history_info(const st_JSONL_MESSAGE *req,
+                                                   char **out_response);
 /* kp80 (D4) - snímek sekundárního výstupu zařízení devbus (druhý monitor) */
 static en_MCP_DISPATCH_RESULT _handle_device_screenshot(const st_JSONL_MESSAGE *req,
                                                         char **out_response);
@@ -1405,6 +1410,9 @@ static const st_MCP_CMD_MAP_ENTRY g_cmd_map[] = {
      * blocích (Rewind / Previous / Next decku). */
     { "cmt_load_directly",        DBGAPI_CMD_CMT_LOAD_DIRECTLY,       _handle_cmt_load_directly        },
     { "cmt_tape_step",            DBGAPI_CMD_CMT_TAPE_STEP,           _handle_cmt_tape_step            },
+    /* Krokování zpět (timetravel.h): krok zpět a stav osy. Na KONEC tabulky. */
+    { "step_back",                DBGAPI_CMD_STEP_BACK,               _handle_step_back                },
+    { "history_info",             DBGAPI_CMD_HISTORY_INFO,            _handle_history_info             },
     /* sentinel */
     { NULL,              DBGAPI_CMD_NONE,              NULL                  },
 };
@@ -1870,6 +1878,8 @@ static JsonObject *_stop_record_to_json(const st_RUN_LOG_RECORD *rec) {
     json_object_set_int_member(o, "start_ticks", (gint64)rec->start_ticks);
     json_object_set_int_member(o, "stop_ticks", (gint64)rec->stop_ticks);
     json_object_set_int_member(o, "elapsed_ticks", (gint64)rec->elapsed_ticks);
+    json_object_set_int_member(o, "start_step", (gint64)rec->start_step);
+    json_object_set_int_member(o, "stop_step", (gint64)rec->stop_step);
     json_object_set_int_member(o, "frame", (gint64)rec->stop_frame);
     if (rec->bp_id >= 0) json_object_set_int_member(o, "bp_id", rec->bp_id);
     if (strcmp(rec->reason, "exit") == 0) {
@@ -8243,6 +8253,8 @@ static en_MCP_DISPATCH_RESULT _handle_callstack_get(const st_JSONL_MESSAGE *req,
                                 (gint64)param.overflow_count);
     json_object_set_int_member(resp, "cycles_now",
                                 (gint64)param.cycles_now);
+    /* Po kroku zpět (timetravel.h) chybí rámce z doby před skokem. */
+    json_object_set_boolean_member(resp, "partial", callstack_is_partial() ? TRUE : FALSE);
     /* Limit frames podle max_depth - vezmeme top max_depth frames
      * (= entries[count-1] = top stacku, entries[0] = nejstarší). */
     int total = param.count;
@@ -20793,6 +20805,7 @@ static en_MCP_DISPATCH_RESULT _state_observe_exec(int64_t req_id, JsonObject *ob
     json_object_set_int_member(tm, "frame_ticks", (gint64)p->frame_ticks);
     json_object_set_int_member(tm, "ticks", (gint64)p->ticks);
     json_object_set_int_member(tm, "total_cycles", (gint64)p->total_cycles);
+    json_object_set_int_member(tm, "step", (gint64)p->step);
     json_object_set_object_member(data, "time", tm);
     _cpu_panel_core_to_json(data, &p->panel);
     _cpu_panel_sections_to_json(data, &p->panel);
@@ -23745,6 +23758,189 @@ static en_MCP_DISPATCH_RESULT _handle_device_screenshot(const st_JSONL_MESSAGE *
         g_free(b64);
     }
     g_free(png);
+    return _ok_response(req_id, resp, out_response);
+}
+
+
+/* ========================================================================== */
+/*  Krokování zpět (step-back E1, timetravel.h)                               */
+/* ========================================================================== */
+
+/**
+ * @brief Výchozí doba čekání `step_back` na přistání (ms).
+ *
+ * Krok zpět dojíždí od checkpointu v MAX SPEED; delší čekání vrátí
+ * `done: false` a klient počká přes `wait_stop` na `run_seq`.
+ */
+#define MCP_STEP_BACK_DEFAULT_TIMEOUT_MS 5000
+
+/**
+ * @brief Přidá do odpovědi polohu a stav osy (DBGAPI_CMD_HISTORY_INFO).
+ *
+ * @param resp Objekt odpovědi; přidá `position` {`step`, `t`, `frame`,
+ *             `frame_ticks`}, `pc` a `history` {`source`, `available`,
+ *             `reason`, `begin_step`, `begin_t`, `frame`, `end_frame`,
+ *             `checkpoints`, `busy`}.
+ * @return false = dotaz na emu vlákno selhal (odpověď beze změny).
+ */
+static bool _history_info_to_json(JsonObject *resp) {
+    st_DBGAPI_HISTORY_INFO_PARAM hi;
+    memset(&hi, 0, sizeof(hi));
+    if (!_submit_dbgapi(DBGAPI_CMD_HISTORY_INFO, &hi, NULL)) return false;
+    JsonObject *pos = json_object_new();
+    json_object_set_int_member(pos, "step", (gint64)hi.step);
+    json_object_set_int_member(pos, "t", (gint64)hi.ticks);
+    json_object_set_int_member(pos, "frame", (gint64)hi.screens);
+    json_object_set_int_member(pos, "frame_ticks", (gint64)hi.frame_ticks);
+    json_object_set_object_member(resp, "position", pos);
+    json_object_set_int_member(resp, "pc", (gint64)hi.pc);
+    JsonObject *h = json_object_new();
+    json_object_set_string_member(h, "source", hi.source ? hi.source : "none");
+    json_object_set_boolean_member(h, "available", hi.available ? TRUE : FALSE);
+    json_object_set_string_member(h, "reason", hi.reason ? hi.reason : "");
+    json_object_set_int_member(h, "begin_step", (gint64)hi.begin_step);
+    json_object_set_int_member(h, "begin_t", (gint64)hi.begin_ticks);
+    json_object_set_int_member(h, "frame", (gint64)hi.frame);
+    json_object_set_int_member(h, "end_frame", (gint64)hi.end_frame);
+    json_object_set_int_member(h, "checkpoints", (gint64)hi.checkpoints);
+    json_object_set_boolean_member(h, "busy", hi.busy ? TRUE : FALSE);
+    json_object_set_object_member(resp, "history", h);
+    return true;
+}
+
+
+/**
+ * @brief `history_info` handler - stav osy pro krok zpět.
+ *
+ * Bez parametrů. Odpověď: `position`, `pc`, `history` (viz
+ * _history_info_to_json()). Osou je zatím přehrávání záznamu `.mzr`
+ * (`source` "mzr_play"); bez něj `available` false a `reason` "no_history".
+ *
+ * @param req          Požadavek.
+ * @param out_response Výstupní JSONL řádek (volající `free()`).
+ * @return MCP_DISPATCH_OK nebo chybový kód.
+ */
+static en_MCP_DISPATCH_RESULT _handle_history_info(const st_JSONL_MESSAGE *req,
+                                                   char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonObject *resp = json_object_new();
+    if (!_history_info_to_json(resp)) {
+        json_object_unref(resp);
+        return _err_response(req_id, "history_info failed", MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+    return _ok_response(req_id, resp, out_response);
+}
+
+
+/**
+ * @brief `step_back` handler - krok zpět o `count` kroků (timetravel.h).
+ *
+ * Parametry: `mode` (string, zatím jen "into", výchozí), `count` (int,
+ * 1 .. TIMETRAVEL_MAX_COUNT, výchozí 1), `timeout_ms` (int, 1 ..
+ * MCP_STEP_LOOP_TIME_LIMIT_MS, výchozí MCP_STEP_BACK_DEFAULT_TIMEOUT_MS).
+ * Emulace musí stát v pauze. Krok je přesná inverze `step_into`: N kroků
+ * vpřed a N kroků zpět skončí ve stejném stavu. Krok, ve kterém se přijalo
+ * přerušení, se vrací celý (příznak `int_ack`).
+ *
+ * Odpověď: `stop_reason` ("step_back"; "history_begin" = dál to nejde,
+ * stav je na začátku osy nebo beze změny; "interrupted"; "diverged"),
+ * `history_reason` ("no_history", "deviated", "start"), `moved`,
+ * `steps_done`, `requested`, `flags` (["int_ack"]), `cost`
+ * {`replayed_steps`, `elapsed_ms`}, `done`, `run_seq`, `position`, `pc`,
+ * `history`. Při `done: false` (přistání do `timeout_ms` nenastalo)
+ * klient počká `wait_stop(run_seq)` a polohu přečte `history_info`.
+ *
+ * @param req          Požadavek.
+ * @param out_response Výstupní JSONL řádek (volající `free()`).
+ * @return MCP_DISPATCH_OK nebo chybový kód (neplatný parametr, běžící
+ *         emulace, souběžná operace, chyba načtení stavu).
+ */
+static en_MCP_DISPATCH_RESULT _handle_step_back(const st_JSONL_MESSAGE *req,
+                                                char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonNode *data_node = (JsonNode *)jsonl_msg_get_data_node(req);
+    JsonObject *obj = (data_node && json_node_get_node_type(data_node) == JSON_NODE_OBJECT)
+                      ? json_node_get_object(data_node) : NULL;
+    if (obj && json_object_has_member(obj, "mode")) {
+        const char *m = json_object_get_string_member(obj, "mode");
+        if (!m || strcmp(m, "into") != 0) {
+            return _err_response(req_id, "step_back: only mode \"into\" is available (over and out are "
+                                 "not implemented yet)", MCP_DISPATCH_INVALID_PARAMS, out_response);
+        }
+    }
+    gint64 count = obj ? _obj_int_or(obj, "count", 1) : 1;
+    if (count < 1 || count > (gint64)TIMETRAVEL_MAX_COUNT) {
+        return _err_response(req_id, "step_back: count must be in range 1..1000000",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    gint64 timeout = obj ? _obj_int_or(obj, "timeout_ms", MCP_STEP_BACK_DEFAULT_TIMEOUT_MS)
+                         : MCP_STEP_BACK_DEFAULT_TIMEOUT_MS;
+    if (timeout < 1 || timeout > MCP_STEP_LOOP_TIME_LIMIT_MS) {
+        return _err_response(req_id, "step_back: timeout_ms must be in range 1..20000",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+#ifndef MZ800EMU_MCP_TEST_BUILD
+    if (!EMULATOR_TEST_PAUSED) {
+        return _err_response(req_id, "Emulator is running: step_back needs a paused emulator "
+                             "(pause it first, e.g. emu_pause)", MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+#endif
+    st_DBGAPI_STEP_BACK_PARAM p;
+    memset(&p, 0, sizeof(p));
+    p.count = (uint32_t)count;
+    st_DBGAPI_RUN_START_RESULT r;
+    memset(&r, 0, sizeof(r));
+    if (!_submit_dbgapi(DBGAPI_CMD_STEP_BACK, &p, &r)) {
+        return _err_response(req_id, "step_back failed", MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+    if (r.status == DBGAPI_RUN_TO_PAUSED_ONLY || p.start == TIMETRAVEL_START_NOT_PAUSED) {
+        return _err_response(req_id, "Emulator was running: step_back needs a paused emulator; it has "
+                             "been paused now, call step_back again", MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+    if (p.start == TIMETRAVEL_START_BUSY) {
+        return _err_response(req_id, "step_back: another step back is still running (busy)",
+                             MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+    st_TIMETRAVEL_RESULT res = p.result;
+    bool done = true;
+    if (p.start == TIMETRAVEL_START_RUNNING) {
+        st_RUN_LOG_RECORD rec;
+        bool found = false;
+        en_RUN_LOG_WAIT w = run_log_wait(r.run_seq, (int)timeout, &rec, &found);
+        if (w == RUN_LOG_WAIT_TIMEOUT) {
+            done = false;
+        } else if (w != RUN_LOG_WAIT_DONE) {
+            return _err_response(req_id, "step_back: the run did not stop", MCP_DISPATCH_EMU_ERROR, out_response);
+        } else {
+            st_TIMETRAVEL_RESULT last;
+            if (timetravel_last_result(&last) && last.op_seq == p.result.op_seq) res = last;
+        }
+    }
+    if (done && res.stop_reason && strcmp(res.stop_reason, "error") == 0) {
+        char msg[200];
+        g_snprintf(msg, sizeof(msg), "step_back: %s", res.error[0] ? res.error : "cannot load the state");
+        return _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+
+    JsonObject *resp = json_object_new();
+    json_object_set_boolean_member(resp, "done", done ? TRUE : FALSE);
+    json_object_set_int_member(resp, "run_seq", (gint64)r.run_seq);
+    json_object_set_int_member(resp, "requested", count);
+    if (done) {
+        json_object_set_string_member(resp, "stop_reason", res.stop_reason ? res.stop_reason : "step_back");
+        json_object_set_string_member(resp, "history_reason", res.history_reason ? res.history_reason : "");
+        json_object_set_boolean_member(resp, "moved", res.moved ? TRUE : FALSE);
+        json_object_set_int_member(resp, "steps_done",
+                                   (gint64)(res.from_step >= res.landed_step ? res.from_step - res.landed_step : 0));
+        JsonArray *flags = json_array_new();
+        if (res.int_ack) json_array_add_string_element(flags, "int_ack");
+        json_object_set_array_member(resp, "flags", flags);
+        JsonObject *cost = json_object_new();
+        json_object_set_int_member(cost, "replayed_steps", (gint64)res.replayed_steps);
+        json_object_set_double_member(cost, "elapsed_ms", (double)res.elapsed_us / 1000.0);
+        json_object_set_object_member(resp, "cost", cost);
+    }
+    (void)_history_info_to_json(resp);
     return _ok_response(req_id, resp, out_response);
 }
 #endif /* MZ800EMU_CFG_MCP_SERVER_ENABLED */

@@ -156,6 +156,18 @@ extern "C"
 
 #define PSG_COUNT_VOLUME_LEVELS 16
 
+    /**
+     * @brief Uvede instanci PSG do výchozího stavu po zapnutí.
+     *
+     * Kanály 0 až 2 jsou tónové, kanál 3 šumový; všechny ztlumené
+     * (PSG_OUT_OFF) a s posuvným registrem šumu ve výchozím stavu
+     * (PSG_NOISE_SR_RESET), i tónové kanály, které registr nečtou: stejnou
+     * hodnotu dá načtení snapshotu, takže uložení a načtení stav nemění.
+     * Ostatní členy se nemění (statická instance je na začátku nulová).
+     *
+     * @param psg Instance PSG (nesmí být NULL).
+     * @post Invarianty st_PSG_NOISE platí pro všechny kanály.
+     */
     extern void psg_instance_init(st_PSG *psg);
     extern void psg_instance_step(st_PSG *psg);
     extern void psg_init(bool stereo);

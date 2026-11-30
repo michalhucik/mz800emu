@@ -1203,6 +1203,8 @@ const char *dbgapi_cmd_to_str(en_DBGAPI_CMD cmd)
         case DBGAPI_CMD_CMT_LOAD_DIRECTLY:              return "cmt_load_directly";
         case DBGAPI_CMD_CMT_TAPE_STEP:                  return "cmt_tape_step";
         case DBGAPI_CMD_CFG_COLLECT_CORE:               return "cfg_collect_core";
+        case DBGAPI_CMD_STEP_BACK:                      return "step_back";
+        case DBGAPI_CMD_HISTORY_INFO:                   return "history_info";
         /* mcp-debug-control request 0021 - deterministický frame-bounded run */
         case DBGAPI_CMD_RUN_FRAMES:                     return "run_frames";
     };
@@ -2152,6 +2154,7 @@ static bool dbgapi_state_observe_fill ( st_DBGAPI_STATE_OBSERVE_PARAM *p )
     p->frame_ticks = (uint32_t) g_gdg.total_elapsed.ticks;
     p->ticks = gdg_get_total_ticks ( );
     p->total_cycles = g_mzarch_main.cpu->total_cycles;
+    p->step = g_mzarch_main.step_count;
 
     bool regions_fresh = false;
     for ( uint32_t i = 0; i < p->window_count; i++ )
@@ -6215,6 +6218,72 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             };
             run_control_stop_at_arm ( p->target_ticks, EMU_PAUSE_REASON_RUN_UNTIL_TICKS );
             emulator_pause ( false );
+            rq->success = true;
+            break;
+        }
+
+        /* --- Krok zpět (timetravel.h) ---
+         * Načte stav osy přehrávání před cílem a dojede na cílové číslo
+         * kroku jedním během (důvod pauzy step_back). */
+        case DBGAPI_CMD_STEP_BACK:
+        {
+            st_DBGAPI_STEP_BACK_PARAM *p = (st_DBGAPI_STEP_BACK_PARAM *) rq->data_ptr;
+            st_DBGAPI_RUN_START_RESULT *r = (st_DBGAPI_RUN_START_RESULT *) rq->result_ptr;
+            if ( !p )
+            {
+                rq->success = false;
+                break;
+            };
+            if ( !EMULATOR_TEST_PAUSED )
+            {
+                p->start = TIMETRAVEL_START_NOT_PAUSED;
+                if ( r )
+                {
+                    r->status = DBGAPI_RUN_TO_PAUSED_ONLY;
+                    r->step = false;
+                    r->run_seq = run_log_current ( NULL );
+                };
+                emulator_pause ( true );
+                rq->success = true;
+                break;
+            };
+            uint64_t seq = run_control_seq_for_start ( );
+            p->start = (int) timetravel_step_back_start ( p->count, &p->result );
+            if ( r )
+            {
+                r->status = DBGAPI_RUN_TO_STARTED;
+                r->step = false;
+                r->run_seq = ( p->start == TIMETRAVEL_START_RUNNING ) ? seq : run_log_current ( NULL );
+            };
+            if ( p->start == TIMETRAVEL_START_RUNNING ) emulator_pause ( false );
+            rq->success = true;
+            break;
+        }
+
+        case DBGAPI_CMD_HISTORY_INFO:
+        {
+            st_DBGAPI_HISTORY_INFO_PARAM *p = (st_DBGAPI_HISTORY_INFO_PARAM *) rq->data_ptr;
+            if ( !p )
+            {
+                rq->success = false;
+                break;
+            };
+            st_REPLAY_TT_INFO info;
+            (void) replay_tt_info ( &info );
+            p->available = info.available;
+            p->source = ( g_replay_mode == REPLAY_MODE_PLAYING ) ? "mzr_play" : "none";
+            p->reason = info.reason;
+            p->begin_step = info.begin_step;
+            p->begin_ticks = info.begin_ticks;
+            p->step = g_mzarch_main.step_count;
+            p->ticks = gdg_get_total_ticks ( );
+            p->frame = info.frame;
+            p->end_frame = info.end_frame;
+            p->checkpoints = info.checkpoints;
+            p->busy = timetravel_busy ( );
+            p->pc = (uint16_t) g_mzarch_main.cpu->pc;
+            p->screens = (uint64_t) g_gdg.total_elapsed.screens;
+            p->frame_ticks = (uint32_t) g_gdg.total_elapsed.ticks;
             rq->success = true;
             break;
         }
