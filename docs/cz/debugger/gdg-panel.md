@@ -147,7 +147,7 @@ Pro MZ-700 je okno užší a obsahuje pouze krátkou poznámku, která to
 ## Sekce na MZ-1500
 
 Pás DMD je přes celou šířku okna. Pod ním jsou dva sloupce: vlevo
-**PCG bank mapping** a **PCG usage**, vpravo **PCG palette**
+**PCG bank mapping** a **PCG usage**, vpravo **Palette**
 a **Raster**.
 
 ### Pás DMD
@@ -159,6 +159,9 @@ PRIORITY a MODE. Řádky vpravo je dekódují:
 |-------|--------|
 | Mode | MZ-700 compat (bez PCG overlay) nebo MZ-1500 PCG overlay aktivní |
 | Layer priority | BPF (background -> PCG -> foreground) nebo BFP (background -> foreground -> PCG) |
+
+V obou případech je index barvy PCG 0 průhledný: pod ním je vidět
+text (popředí nebo pozadí atributu).
 
 ### PCG bank mapping
 
@@ -186,17 +189,22 @@ první a poslední případ.
 - `> 0 / 1024` a MZ-700 compat mód = PCG bity v atributech jsou
   nastavené, ale GDG je ignoruje (overlay vypnutý DMD bitem).
 
-### PCG palette
+### Palette
 
-8 IGRB barevných čtverečků v jedné řadě. Reprezentuje paletu PCG
-overlay (port 0xF1). Index 0 znamená v rendereru "PCG pixel je
-průhledný" - barva pod ním (background nebo foreground vrstva)
-zůstane viditelná. Indexy 1-7 jsou normální barvy.
+Osm barevných čtverečků v jedné řadě: paleta na portu 0xF1, položky
+0 až 7. Paleta určuje barvu každého bodu obrazu - popředí i pozadí
+textu a body PCG, a to i v režimu MZ-700 compat. Na okraj nepůsobí,
+okraj zůstává černý. Položka 0 palety dál barví text s barvou 0;
+průhledný je jen index barvy PCG 0. Po resetu je paleta v emulátoru
+identita (položka i = barva i); jakou paletu má po resetu skutečný
+MZ-1500, změřené není.
 
-Najetí myší na čtvereček ukáže index PCG barvy a její IGRB kód.
-Klik na čtvereček otevře popup s indexem, IGRB kódem a RGB hodnotou.
-Řádek **PCG palette (IGRB)** pod čtverečky vypisuje osm IGRB kódů
-jako čísla.
+Čtvereček má barvu, jakou má na obrazovce bod s touto položkou palety.
+Najetí myší ukáže položku, barvu (0 až 7) a její kód IGRB (barva 0 je
+černá, barvy 1 až 7 jsou jasné barvy IGRB 9 až 15). Klik na čtvereček
+otevře popup s položkou, barvou, kódem IGRB a RGB hodnotou. Řádek
+**Palette entries** pod čtverečky vypisuje osm položek jako čísla
+(barvy 0 až 7).
 
 
 ## Společná sekce - Raster

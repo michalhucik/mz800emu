@@ -33,6 +33,37 @@ echo $?            # 0 pass, 1 fail, 2 timeout, 3 error
    `exit_code`, `message`, `trigger`, `time`, `cpu`, `hashes`,
    `artifacts`. `out/screen.png` is the final screen.
 
+## Media from the command line
+
+Floppy disks (`--fdd N=file`), a tape (`--cmt file`) and a Quick Disk
+(`--qd file|dir`) can be inserted at start, also with `--mcp-pipe`.
+A Quick Disk recipe:
+
+```
+mz1500emu --headless --speed max --qd game.qdf --qd-readonly \
+          --run-mzf program.mzf --run-mzf-device qd \
+          --exit-after-frames 500 --automation-dir out
+```
+
+- `--qd` takes an `.mzq` or `.qdf` image (format by the header) or a
+  directory with MZF files (virtual Quick Disk). It replaces the medium
+  from the INI and takes the drive from the Unicard boot loader for this
+  run; check the result with `emulator://periph/qd` (`type` `image` or
+  `virtual`, `image_basename`, `readonly`, `fs_readonly`) or
+  `emu_media_state` (slot `qd`).
+- A `.qdf` image is always write-protected (`fs_readonly: true`);
+  `--qd-readonly` protects any medium for this run only (`user_readonly:
+  true`), the INI keeps its value.
+- The path is saved to the INI at exit like a medium inserted from the
+  menu; add `--no-save-ini` when the run must not change the INI.
+- Errors: a missing file or directory or `--qd` given twice = exit code 1
+  before start (3 with an unattended-run option); an image that cannot be
+  opened (a QDF without a block, a QDF over 331 848 bytes) = exit code 3
+  in `--headless`, in an MCP session the emulation stays paused.
+- To boot from the disk instead of `--run-mzf`, reset and press the key
+  the IPL menu offers (on the MZ-1500 `Q`), e.g. `emu_input_send_keys`
+  in an MCP session.
+
 ## Things to know
 
 - First condition met wins; on the same frame `--exit-after-frames`

@@ -23,6 +23,7 @@
 #include "emulator/mzarch/mzarch.h"
 #include "emulator/hw-generic/cmt/cmt_cli.h"
 #include "emulator/hw-generic/fdc/fdc_cli.h"
+#include "emulator/hw-generic/qdisk/qdisk_cli.h"
 #include "emulator/automation.h"
 #include "emulator/replay_cli.h"
 #include "version_info.h"
@@ -478,6 +479,16 @@ static const st_SDLAPP_OPTION_DEF g_known_options[] = {
     { "--fdd-readonly",     SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<N>",
       "Write-protect floppy drive N (0-7) for this session only (repeatable); "
       "the INI setting is kept." },
+    { "--qd",               SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<filepath|dir>",
+      "Insert a Quick Disk at startup: an .mzq or .qdf image (the drive "
+      "switches to MZ-1F11) or a directory with MZF files (virtual Quick "
+      "Disk). Replaces the medium from the INI and takes the drive from the "
+      "Unicard boot loader for this run; the path is saved to the INI like a "
+      "medium inserted from the menu (unless --no-save-ini). A missing file "
+      "or directory = error and exit; an image that cannot be opened = error." },
+    { "--qd-readonly",      SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,
+      "Write-protect the Quick Disk for this session only; the INI setting "
+      "is kept (a .qdf image is always write-protected)." },
     { NULL, SDLAPP_OPTION_FLAG, SDLAPP_OPTVAL_NONE, NULL, NULL, NULL }   /* sentinel */
 };
 
@@ -592,6 +603,15 @@ int main(int argc, char *argv[])
     if (!fdc_cli_validate())
     {
         return automation_cli_error(EXIT_FAILURE, "invalid floppy disk options");
+    };
+
+    /* --qd, --qd-readonly: soubor nebo adresář se ověří hned (chyba =
+     * konec, jako u --fdd), médium vloží emu vlákno po resetu
+     * (mzarch_main -> qdisk_cli_apply); obraz, který nejde otevřít,
+     * ohlásí tam. */
+    if (!qdisk_cli_validate())
+    {
+        return automation_cli_error(EXIT_FAILURE, "invalid Quick Disk options");
     };
 
     /* Automatizace (--exit-*, --timeout-*, --result-json, --bpt, ...):

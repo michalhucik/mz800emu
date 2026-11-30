@@ -157,7 +157,7 @@ saying so and the shared **Raster** section.
 
 The DMD band spans the whole width of the window. Below it there are
 two columns: **PCG bank mapping** and **PCG usage** on the left,
-**PCG palette** and **Raster** on the right.
+**Palette** and **Raster** on the right.
 
 ### DMD band
 
@@ -168,6 +168,9 @@ PRIORITY and MODE. The lines on the right decode them:
 |------|---------|
 | Mode | MZ-700 compat (no PCG overlay) or MZ-1500 PCG overlay active |
 | Layer priority | BPF (background -> PCG -> foreground) or BFP (background -> foreground -> PCG) |
+
+In both cases PCG colour index 0 is transparent: the text underneath
+(foreground or background of the attribute) stays visible.
 
 ### PCG bank mapping
 
@@ -198,17 +201,24 @@ the row comments on the first and the last case.
   are set, but the GDG ignores them (overlay turned off by the DMD
   bit).
 
-### PCG palette
+### Palette
 
-8 IGRB colour swatches in a single row. They represent the PCG
-overlay palette (port 0xF1). Index 0 means "PCG pixel is
-transparent" in the renderer - the colour underneath (background or
-foreground layer) remains visible. Indices 1-7 are regular colours.
+Eight colour swatches in a single row: the palette on port 0xF1,
+entries 0 to 7. The palette maps the colour of every dot in the
+picture - the foreground and the background of the text as well as
+the PCG dots, also in the MZ-700 compat mode. The border is not
+affected and stays black. Palette entry 0 still colours text with
+colour 0; only PCG colour index 0 is transparent. After a reset the
+emulator sets the palette to the identity (entry i = colour i); which
+palette a real MZ-1500 has after a reset is not measured.
 
-Hovering a swatch shows the PCG colour index and its IGRB code.
-Clicking a swatch opens a popup with the index, the IGRB code and
-the RGB value. The row **PCG palette (IGRB)** below the swatches
-lists the eight IGRB codes as numbers.
+A swatch has the colour a dot with that palette entry has on the
+screen. Hovering a swatch shows the entry, its colour (0 to 7) and the
+IGRB code of the colour (colour 0 is black, colours 1 to 7 are the
+bright IGRB colours 9 to 15). Clicking a swatch opens a popup with the
+entry, the colour, the IGRB code and the RGB value. The
+row **Palette entries** below the swatches lists the eight entries
+as numbers (colours 0 to 7).
 
 
 ## Shared section - Raster

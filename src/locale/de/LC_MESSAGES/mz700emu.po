@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 13:38+0100\n"
+"POT-Creation-Date: 2026-11-30 09:42+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -67,24 +67,24 @@ msgstr ""
 "Adresse = 0x%04x\n"
 "Befehl = '%s'\n"
 
-#: src/emulator/emulator.c:516 src/ui-imgui/videorec/videorec_menu.cpp:142
+#: src/emulator/emulator.c:525 src/ui-imgui/videorec/videorec_menu.cpp:142
 msgid "PAUSED"
 msgstr "PAUSIERT"
 
-#: src/emulator/emulator.c:519 src/ui-imgui/overlay/overlay.cpp:780
+#: src/emulator/emulator.c:528 src/ui-imgui/overlay/overlay.cpp:780
 msgid "Max speed"
 msgstr "Maximalgeschwindigkeit"
 
-#: src/emulator/emulator.c:522 src/ui-imgui/overlay/overlay_actions.cpp:1272
+#: src/emulator/emulator.c:531 src/ui-imgui/overlay/overlay_actions.cpp:1272
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:285
 msgid "Custom speed"
 msgstr "Benutzerdefinierte Geschwindigkeit"
 
-#: src/emulator/emulator.c:524
+#: src/emulator/emulator.c:533
 msgid "Normal speed"
 msgstr "Normale Geschwindigkeit"
 
-#: src/emulator/emulator.c:530
+#: src/emulator/emulator.c:539
 msgid "MUTED"
 msgstr "STUMM"
 
@@ -132,15 +132,16 @@ msgstr ""
 msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr "Das Image ist auch in FDD %d eingelegt, das darauf schreiben darf."
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:928
-msgid "Select existing .MZQ file or create new QD image"
-msgstr "Existierende .MZQ-Datei auswählen oder neues QD-Image erstellen"
+#: src/emulator/hw-generic/qdisk/qdisk.c:1119
+msgid "Select an existing .MZQ or .QDF file or create a new QD image"
+msgstr ""
+"Vorhandene .MZQ- oder .QDF-Datei auswählen oder neues QD-Image erstellen"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:930
+#: src/emulator/hw-generic/qdisk/qdisk.c:1122
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Verzeichnis als virtuelles Quick Disk einbinden"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:2000
+#: src/emulator/hw-generic/qdisk/qdisk.c:2193
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -497,7 +498,7 @@ msgstr ""
 "bisherige, hellere Klang."
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:83
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2975
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2976
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:178
 #: src/ui-imgui/videorec/videorec_menu.cpp:424
 #, c-format
@@ -540,7 +541,7 @@ msgid "Audio Capture Control..."
 msgstr "Audioaufnahme-Steuerung..."
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:127
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:510
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:511
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:342
 #: src/ui-imgui/overlay/overlay_actions.cpp:1306
 #: src/ui-imgui/overlay/overlay_actions.cpp:1311
@@ -548,23 +549,23 @@ msgstr "Audioaufnahme-Steuerung..."
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:126
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:132
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:215
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:670
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:671
 #: src/ui-imgui/videorec/videorec_menu.cpp:464
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:321
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:322
 msgid "Settings..."
 msgstr "Einstellungen..."
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:130
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:510
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:511
 #: src/ui-imgui/overlay/overlay_actions.cpp:1305
 #: src/ui-imgui/overlay/overlay_actions.cpp:1310
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:102
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:124
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:130
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:218
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:670
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:671
 #: src/ui-imgui/videorec/videorec_menu.cpp:468
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:321
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:322
 msgid "Open Output Folder"
 msgstr "Ausgabeordner öffnen"
 
@@ -609,9 +610,9 @@ msgid "Sound of the audio output (what you hear)"
 msgstr "Klang der Audioausgabe (was Sie hören)"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:238
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:493
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:494
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:611
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:612
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:457
 msgid "Output folder"
 msgstr "Ausgabeordner"
@@ -636,7 +637,7 @@ msgid "Select Directory"
 msgstr "Verzeichnis auswählen"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:325
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:505
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:506
 msgid "Each capture creates a new folder in the output folder."
 msgstr "Jede Aufnahme legt im Ausgabeordner einen neuen Ordner an."
 
@@ -655,7 +656,7 @@ msgstr "Audio aufnehmen startet und stoppt die Aufnahme."
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:104
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:111
 #: src/ui-imgui/joy/joy_setup_window.cpp:788
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:475
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:483
 #: src/ui-imgui/memext/memext_load_dialog.cpp:207
 #: src/ui-imgui/memext/memext_map_window.cpp:245
 #: src/ui-imgui/memext/memext_save_dialog.cpp:225
@@ -695,84 +696,84 @@ msgstr "Abbrechen"
 msgid "OK"
 msgstr "OK"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:431
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:432
 msgid "Audio Capture Control"
 msgstr "Audioaufnahme-Steuerung"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:448
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1706
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1724
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:449
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1716
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1734
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1388
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:317
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:364
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:409
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:508
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:233
-#: src/ui-imgui/topmenu/replay_window.cpp:183
+#: src/ui-imgui/topmenu/replay_window.cpp:184
 #: src/ui-imgui/videorec/videorec_menu.cpp:98
 msgid "Off"
 msgstr "Aus"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:451
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3292
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:452
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3293
 msgid "Capturing"
 msgstr "Nimmt auf"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:454
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:455
 msgid "Starting"
 msgstr "Startet"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:466
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:467
 msgid "Last length"
 msgstr "Letzte Länge"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:469
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:471
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3153
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:470
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:472
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3154
 msgid "Folder"
 msgstr "Ordner"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:473
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:474
 #, c-format
 msgid "%llu level changes, %llu PSG writes"
 msgstr "%llu Pegeländerungen, %llu PSG-Schreibzugriffe"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:475
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:476
 msgid "Recorded"
 msgstr "Aufgezeichnet"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:478
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:480
-#: src/ui-imgui/topmenu/replay_window.cpp:280
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:479
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:481
+#: src/ui-imgui/topmenu/replay_window.cpp:281
 msgid "Last result"
 msgstr "Letztes Ergebnis"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:488
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:489
 #: src/ui-imgui/debugger/qdisk_window.cpp:432
 msgid "Files"
 msgstr "Dateien"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:497
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:650
-#: src/ui-imgui/topmenu/replay_window.cpp:290
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:241
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:498
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:651
+#: src/ui-imgui/topmenu/replay_window.cpp:291
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:242
 msgid "Controls"
 msgstr "Steuerung"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:498
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:503
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:499
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:504
 msgid "Start Audio Capture"
 msgstr "Audioaufnahme starten"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:498
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:503
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:499
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:504
 msgid "Stop Audio Capture"
 msgstr "Audioaufnahme beenden"
 
-#: src/ui-imgui/audiocap/audio_capture_ui.cpp:511
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:671
-#: src/ui-imgui/topmenu/replay_window.cpp:361
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:322
+#: src/ui-imgui/audiocap/audio_capture_ui.cpp:512
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:672
+#: src/ui-imgui/topmenu/replay_window.cpp:362
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:323
 msgid "show or hide"
 msgstr "ein- oder ausblenden"
 
@@ -910,8 +911,8 @@ msgstr "Datenteil-Fehler"
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1555
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1698
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1378
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1335
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1397
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1345
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1334
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:645
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:792
@@ -1990,7 +1991,7 @@ msgid "Stopped"
 msgstr "Gestoppt"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:755
-#: src/ui-imgui/topmenu/replay_window.cpp:197
+#: src/ui-imgui/topmenu/replay_window.cpp:198
 msgid "Playing"
 msgstr "Wiedergabe"
 
@@ -1999,7 +2000,7 @@ msgid "Waiting for motor"
 msgstr "Wartet auf Motor"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:757
-#: src/ui-imgui/debugger/debugger_window.cpp:276
+#: src/ui-imgui/debugger/debugger_window.cpp:315
 #: src/ui-imgui/overlay/overlay.cpp:970
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:176
 msgid "Paused"
@@ -2009,7 +2010,7 @@ msgstr "Pausiert"
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:422
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:582
 #: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:599
-#: src/ui-imgui/topmenu/replay_window.cpp:187
+#: src/ui-imgui/topmenu/replay_window.cpp:188
 msgid "Recording"
 msgstr "Aufnahme"
 
@@ -2374,9 +2375,9 @@ msgid "Length"
 msgstr "Länge"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:2705 src/ui-imgui/cmt/cmt_window.cpp:4325
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1279
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1365
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1397
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1289
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1375
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
 msgid "Status"
 msgstr "Status"
 
@@ -2535,8 +2536,8 @@ msgstr "Bandeigenschaften"
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:402
-#: src/ui-imgui/topmenu/replay_window.cpp:223
-#: src/ui-imgui/topmenu/replay_window.cpp:229
+#: src/ui-imgui/topmenu/replay_window.cpp:224
+#: src/ui-imgui/topmenu/replay_window.cpp:230
 msgid "File"
 msgstr "Datei"
 
@@ -2623,7 +2624,7 @@ msgid "Import file..."
 msgstr "Datei importieren..."
 
 #: src/ui-imgui/cmt/cmt_window.cpp:4748
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:475
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:483
 #: src/ui-imgui/memext/memext_save_dialog.cpp:225
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:120
 msgid "Save"
@@ -2939,7 +2940,7 @@ msgid "Add Bookmark##bm_empty_add"
 msgstr "Lesezeichen hinzufügen##bm_empty_add"
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:746
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3512
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3522
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2687
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:749
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:501
@@ -3268,10 +3269,10 @@ msgstr "Untere Schranke"
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:684
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1476
 #: src/ui-imgui/debugger/ctc_window.cpp:245
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3555
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4528
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4532
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:168
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3565
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4538
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4542
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:169
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:220
 #: src/ui-imgui/debugger/membrowser/membrowser_fill_dialog.cpp:380
 #: src/ui-imgui/debugger/pioz80_window.cpp:324
@@ -3337,7 +3338,7 @@ msgid "Single"
 msgstr "Einzeln"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:706
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3219
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3220
 msgid "Range"
 msgstr "Bereich"
 
@@ -3529,8 +3530,8 @@ msgstr "(Event wählen)"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1014
 #: src/ui-imgui/debugger/ctc_window.cpp:340
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1288
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1381
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1298
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1391
 #: src/ui-imgui/debugger/pioz80_window.cpp:225
 #: src/ui-imgui/debugger/ppi_window.cpp:403
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:814
@@ -4376,7 +4377,7 @@ msgstr "Nur aktivierte Breakpoints anzeigen."
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1411
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3221
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3222
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:616
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1063
 msgid "All"
@@ -4389,7 +4390,7 @@ msgstr "Speicher"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
 #: src/ui-imgui/topmenu/menu_debugger.cpp:547
-#: src/ui-imgui/topmenu/replay_window.cpp:245
+#: src/ui-imgui/topmenu/replay_window.cpp:246
 msgid "Events"
 msgstr "Events"
 
@@ -5076,10 +5077,10 @@ msgid "on"
 msgstr "ein"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1786
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3085
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3108
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3086
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2990
-#: src/ui-imgui/topmenu/replay_window.cpp:249
+#: src/ui-imgui/topmenu/replay_window.cpp:250
 msgid "off"
 msgstr "aus"
 
@@ -5096,16 +5097,16 @@ msgid "Conflict policy:"
 msgstr "Konfliktregel:"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1793
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2274
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2756
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2757
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3216
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3734
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2284
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2766
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2767
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3226
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3744
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2375
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2480
 #: src/ui-imgui/topmenu/menu_replay.cpp:249
-#: src/ui-imgui/topmenu/replay_window.cpp:242
-#: src/ui-imgui/topmenu/replay_window.cpp:283
+#: src/ui-imgui/topmenu/replay_window.cpp:243
+#: src/ui-imgui/topmenu/replay_window.cpp:284
 msgid "Frame"
 msgstr "Frame"
 
@@ -5717,7 +5718,7 @@ msgid "Assembler"
 msgstr "Assembler"
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:281
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:282
 msgid "Options"
 msgstr "Optionen"
 
@@ -5767,226 +5768,226 @@ msgstr "Ersetzen##dasm_overwrite_yes"
 msgid "Disassembler###dasm_window"
 msgstr "Disassembler###dasm_window"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:251
+#: src/ui-imgui/debugger/debugger_window.cpp:290
 msgid "MZ-800 Debugger - Disassembly #1"
 msgstr "MZ-800 Debugger - Disassembly #1"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:253
+#: src/ui-imgui/debugger/debugger_window.cpp:292
 msgid "MZ-1500 Debugger - Disassembly #1"
 msgstr "MZ-1500 Debugger - Disassembly #1"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:255
+#: src/ui-imgui/debugger/debugger_window.cpp:294
 msgid "MZ-700 Debugger - Disassembly #1"
 msgstr "MZ-700 Debugger - Disassembly #1"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:257
+#: src/ui-imgui/debugger/debugger_window.cpp:296
 msgid "MZ Debugger - Disassembly #1"
 msgstr "MZ Debugger - Disassembly #1"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:276
+#: src/ui-imgui/debugger/debugger_window.cpp:315
 msgid "Running at max speed"
 msgstr "Läuft mit Maximalgeschwindigkeit"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:276
+#: src/ui-imgui/debugger/debugger_window.cpp:315
 #: src/ui-imgui/version_check/imgui_version_check.cpp:349
 msgid "Running"
 msgstr "Installiert"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1191
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1201
 msgid "[OK]"
 msgstr "[OK]"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1193
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2083
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1203
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2093
 #: src/ui-imgui/topmenu/menu_recent.cpp:196
 msgid "(empty)"
 msgstr "(leer)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1198
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2508
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1208
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2518
 msgid "[Syntax error]"
 msgstr "[Syntaxfehler]"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1202
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1212
 msgid "[Armed]"
 msgstr "[Scharf]"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1247
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1257
 msgid "Pause on match"
 msgstr "Bei Treffer pausieren"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1249
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1328
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1397
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1259
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1338
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:281
 #: src/ui-imgui/debugger/pioz80_window.cpp:88
 msgid "Enabled"
 msgstr "Aktiviert"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1251
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1261
 msgid "Pause the emulation when a recorded event matches##evw_pause_match_en"
 msgstr ""
 "Emulation pausieren, wenn ein aufgezeichnetes Event passt##evw_pause_match_en"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1257
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1343
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1397
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1267
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1353
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:566
 msgid "Expression"
 msgstr "Ausdruck"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1261
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1271
 msgid "cat:gdg_colors sym:isr_*"
 msgstr "cat:gdg_colors sym:isr_*"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1282
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1397
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1292
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
 msgid "Last match"
 msgstr "Letzter Treffer"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1292
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1302
 msgid "Show in Log##evw_pause_lastmatch"
 msgstr "Im Log anzeigen##evw_pause_lastmatch"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1298
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1308
 msgid "The matched event is no longer in the ring."
 msgstr "Das passende Event ist nicht mehr im Puffer."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1301
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1311
 msgid "Click to scroll Log tab to last matched event."
 msgstr "Klick scrollt Log-Tab zum letzten passenden Event."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1303
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1313
 msgid "Clear##evw_pause_clear"
 msgstr "Leeren##evw_pause_clear"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1326
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1336
 msgid "Auto-mark on match"
 msgstr "Bei Treffer automatisch markieren"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1330
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1340
 msgid "Write a marker when a recorded event matches##evw_automark_en"
 msgstr ""
 "Marker schreiben, wenn ein aufgezeichnetes Event passt##evw_automark_en"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1337
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1347
 msgid "psg_writes"
 msgstr "psg_writes"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1347
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1357
 msgid "cat:psg"
 msgstr "cat:psg"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1370
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1397
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1380
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
 msgid "Marker"
 msgstr "Marker"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1373
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1383
 #, c-format
 msgid "Marker ID: %u  (%llu fires)"
 msgstr "Marker-ID: %u  (%llu Auslösungen)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1379
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1389
 msgid "(not yet fired)"
 msgstr "(noch nicht ausgelöst)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1385
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1395
 msgid "Clear##evw_automark_clear"
 msgstr "Leeren##evw_automark_clear"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1429
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1439
 msgid "Only IRQ"
 msgstr "Nur IRQ"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1430
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1440
 msgid "Only banking"
 msgstr "Nur Banking"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1431
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1441
 msgid "Only video"
 msgstr "Nur Video"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1432
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1442
 msgid "Only PSG"
 msgstr "Nur PSG"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1433
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1443
 msgid "Only FDC"
 msgstr "Nur FDC"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1434
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1444
 msgid "Only memory"
 msgstr "Nur Speicher"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1435
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1445
 msgid "Only SYS"
 msgstr "Nur SYS"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1437
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1447
 msgid "Only marks/BPs"
 msgstr "Nur Markierungen/BPs"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1438
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1448
 msgid "ISR scope (PC 0038-00FF)"
 msgstr "ISR-Scope (PC 0038-00FF)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1440
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1450
 msgid "Hide noise"
 msgstr "Rauschen ausblenden"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1441
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1451
 msgid "Clear filter"
 msgstr "Filter leeren"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1639
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1649
 msgid "Quick filters"
 msgstr "Schnellfilter"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1650
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1660
 msgid "(empty - clears filter)"
 msgstr "(leer - leert den Filter)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1654
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1664
 msgid "Saved filters"
 msgstr "Gespeicherte Filter"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1657
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1667
 msgid "(none - use Save Current As...)"
 msgstr "(keine - Aktuellen speichern als... verwenden)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1669
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1679
 msgid "(empty - matches all events)"
 msgstr "(leer - passt auf alle Events)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1674
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1684
 msgid "Save Current As...##evw_saved_save_btn"
 msgstr "Aktuellen speichern als...##evw_saved_save_btn"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1679
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1689
 msgid "Maximum 32 presets - delete one to make space."
 msgstr "Maximum 32 Voreinstellungen - eine löschen, um Platz zu schaffen."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1680
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1690
 msgid "Save current filter expression as a named preset."
 msgstr "Aktuellen Filterausdruck als benannte Voreinstellung speichern."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1682
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1692
 msgid "Delete Selected...##evw_saved_del_btn"
 msgstr "Auswahl löschen...##evw_saved_del_btn"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1685
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1695
 msgid "Delete the currently selected preset."
 msgstr "Aktuell ausgewählte Voreinstellung löschen."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1706
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1724
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1716
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1734
 msgid "While window is open"
 msgstr "Bei offenem Fenster"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1706
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1724
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1716
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1734
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1388
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:321
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:382
@@ -5995,220 +5996,220 @@ msgstr "Bei offenem Fenster"
 msgid "Always"
 msgstr "Immer"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1711
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3495
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1721
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3505
 msgid "The emulator did not respond in time; the recording mode is unchanged."
 msgstr ""
 "Der Emulator hat nicht rechtzeitig geantwortet; der Aufnahmemodus ist "
 "unverändert."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1744
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1754
 msgid "The event ring was cleared."
 msgstr "Der Event-Puffer wurde geleert."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1746
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1756
 msgid "The emulator did not respond in time; the event ring was not cleared."
 msgstr ""
 "Der Emulator hat nicht rechtzeitig geantwortet; der Event-Puffer wurde nicht "
 "geleert."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1773
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1783
 #, c-format
 msgid "The ring capacity is %u events."
 msgstr "Die Kapazität des Event-Puffers beträgt %u Events."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1776
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1786
 msgid "The emulator did not respond in time; the capacity is unchanged."
 msgstr ""
 "Der Emulator hat nicht rechtzeitig geantwortet; die Kapazität ist "
 "unverändert."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1794
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1804
 msgid ""
 "The emulator did not respond in time; the recorded categories are unchanged."
 msgstr ""
 "Der Emulator hat nicht rechtzeitig geantwortet; die aufgezeichneten "
 "Kategorien sind unverändert."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1899
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1909
 msgid "Export Events To..."
 msgstr "Events exportieren nach..."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1899
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1909
 msgid "Import Events From..."
 msgstr "Events importieren aus..."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1961
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1971
 msgid "Export events"
 msgstr "Events exportieren"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1964
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1974
 msgid "Export the in-memory event ring to a binary file."
 msgstr "In-Memory-Event-Ring in Binärdatei exportieren."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1965
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2017
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1975
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2027
 msgid "File path"
 msgstr "Dateipfad"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1972
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1982
 msgid "Events to write:"
 msgstr "Zu schreibende Events:"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1974
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1984
 msgid "Cancel##evw_export_cancel"
 msgstr "Abbrechen##evw_export_cancel"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1975
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1985
 msgid "Save##evw_export_save"
 msgstr "Speichern##evw_export_save"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1989
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1999
 #, c-format
 msgid "Exported %zu events to %s"
 msgstr "%zu Events nach %s exportiert"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1992
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2002
 #, c-format
 msgid "Export FAILED: %s"
 msgstr "Export FEHLGESCHLAGEN: %s"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2012
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2022
 msgid "Import events"
 msgstr "Events importieren"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2016
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2026
 msgid "Replace the in-memory event ring with a previously exported file."
 msgstr "In-Memory-Event-Ring mit zuvor exportierter Datei ersetzen."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2029
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2039
 msgid "Cancel##evw_import_cancel"
 msgstr "Abbrechen##evw_import_cancel"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2030
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2040
 msgid "Load##evw_import_load"
 msgstr "Laden##evw_import_load"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2042
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2052
 msgid "Import FAILED: invalid file or header"
 msgstr "Import FEHLGESCHLAGEN: ungültige Datei oder Header"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2062
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2072
 msgid "Save preset"
 msgstr "Voreinstellung speichern"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2066
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2076
 msgid "Preset name:"
 msgstr "Voreinstellungs-Name:"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2079
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2089
 msgid "Warning: saving an empty filter (matches all events)."
 msgstr "Warnung: leerer Filter wird gespeichert (passt auf alle Events)."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2083
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2093
 msgid "Expression:"
 msgstr "Ausdruck:"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2086
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2096
 msgid "Cancel##evw_saved_save_cancel"
 msgstr "Abbrechen##evw_saved_save_cancel"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2087
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2097
 msgid "Save##evw_saved_save_ok"
 msgstr "Speichern##evw_saved_save_ok"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2089
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2099
 msgid "Name cannot be empty."
 msgstr "Name darf nicht leer sein."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2133
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2143
 msgid "Replace the current ring with the file contents?"
 msgstr "Aktuellen Ring mit Dateiinhalt ersetzen?"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2134
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2144
 msgid "Current ring:"
 msgstr "Aktueller Ring:"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2135
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2145
 msgid "File records:"
 msgstr "Datei-Datensätze:"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2136
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2146
 msgid "Confirm import"
 msgstr "Import bestätigen"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2137
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2147
 msgid "Replace##evw_import_replace"
 msgstr "Ersetzen##evw_import_replace"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2143
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2153
 #, c-format
 msgid "Imported %u events from %s"
 msgstr "%u Ereignisse aus %s importiert"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2146
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2156
 #, c-format
 msgid "Import FAILED: %s"
 msgstr "Import FEHLGESCHLAGEN: %s"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2156
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2166
 #, c-format
 msgid "Preset '%s' already exists. Replace?"
 msgstr "Voreinstellung '%s' existiert bereits. Ersetzen?"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2157
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2167
 msgid "Replace preset"
 msgstr "Voreinstellung ersetzen"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2158
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2168
 msgid "Replace##evw_saved_repl_ok"
 msgstr "Ersetzen##evw_saved_repl_ok"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2171
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2181
 #, c-format
 msgid "Delete preset '%s'?"
 msgstr "Voreinstellung '%s' löschen?"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2172
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2182
 msgid "Delete preset"
 msgstr "Voreinstellung löschen"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2173
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2183
 msgid "Delete##evw_saved_del_ok"
 msgstr "Löschen##evw_saved_del_ok"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2179
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2189
 #, c-format
 msgid "Remove %zu bookmarks?"
 msgstr "%zu Lesezeichen entfernen?"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2180
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2190
 msgid "Clear All Bookmarks?"
 msgstr "Alle Lesezeichen leeren?"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2181
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2191
 msgid "Clear All##evw_bm_clear_yes"
 msgstr "Alle leeren##evw_bm_clear_yes"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2186
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2196
 #, c-format
 msgid "Remove all %zu recorded events?"
 msgstr "Alle %zu aufgezeichneten Events entfernen?"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2189
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2201
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2199
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2211
 msgid "Their bookmarks are removed too."
 msgstr "Ihre Lesezeichen werden ebenfalls entfernt."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2191
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2201
 msgid "Clear the Event Ring?"
 msgstr "Event-Puffer leeren?"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2192
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2202
 msgid "Clear##evw_clear_yes"
 msgstr "Leeren##evw_clear_yes"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2197
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2207
 #, c-format
 msgid ""
 "Change the ring capacity to %d events?\n"
@@ -6217,130 +6218,130 @@ msgstr ""
 "Kapazität des Event-Puffers auf %d Events ändern?\n"
 "Das verwirft die %zu aufgezeichneten Events."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2203
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2213
 msgid "Change the Ring Capacity?"
 msgstr "Kapazität des Event-Puffers ändern?"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2204
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2214
 msgid "Apply##evw_cap_apply_yes"
 msgstr "Anwenden##evw_cap_apply_yes"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2249
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2259
 msgid "File##evw_menu_file"
 msgstr "Datei##evw_menu_file"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2252
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2262
 msgid "Export...##evw_export_btn"
 msgstr "Export...##evw_export_btn"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2254
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2264
 msgid "Import...##evw_import_btn"
 msgstr "Import...##evw_import_btn"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2257
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2267
 msgid "Clear...##evw_clear"
 msgstr "Leeren...##evw_clear"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2262
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2272
 msgid "View##evw_menu_view"
 msgstr "Ansicht##evw_menu_view"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2265
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2275
 msgid "Color Rows###evw_row_color"
 msgstr "Zeilen färben###evw_row_color"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2269
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2279
 msgid "Tint Log table rows by event category color (shared with Strip tab)."
 msgstr ""
 "Log-Tabellenzeilen nach Event-Kategorie-Farbe einfärben (geteilt mit Strip-"
 "Tab)."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2271
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2281
 msgid "Group By###evw_group_by"
 msgstr "Gruppieren nach###evw_group_by"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2274
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2284
 #: src/ui-imgui/joy/joy_setup_window.cpp:512
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:134
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:362
 msgid "None"
 msgstr "Keine"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2274
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2747
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2772
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3738
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2284
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2757
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2782
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3748
 msgid "Category"
 msgstr "Kategorie"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2274
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2765
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2766
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3736
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2284
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2775
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2776
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3746
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2379
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2496
 msgid "PC"
 msgstr "PC"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2285
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2295
 msgid "Heatmap###evw_heatmap"
 msgstr "Heatmap###evw_heatmap"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2289
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2299
 msgid "Show per-frame event distribution histogram above Log table."
 msgstr ""
 "Histogramm der Event-Verteilung pro Frame über der Log-Tabelle anzeigen."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2292
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2302
 msgid "Show Only Bookmarked###evw_bm_show_only"
 msgstr "Nur mit Lesezeichen anzeigen###evw_bm_show_only"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2295
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2305
 msgid "Show only bookmarked events (overrides filter expression)."
 msgstr "Nur Events mit Lesezeichen anzeigen (überschreibt Filterausdruck)."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2296
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2306
 msgid "Clear All Bookmarks...##evw_bm_clear"
 msgstr "Alle Lesezeichen leeren...##evw_bm_clear"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2300
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2310
 msgid "Remove all bookmarks (confirmation required)."
 msgstr "Alle Lesezeichen entfernen (Bestätigung erforderlich)."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2318
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2328
 msgid "Filter syntax (Tier 1):"
 msgstr "Filter-Syntax (Tier 1):"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2320
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2330
 msgid "  cat:NAME[,NAME]   - per-category (cpu_int, gdg_mode, ...)"
 msgstr "  cat:NAZEV[,NAZEV] - podle kategorie (cpu_int, gdg_mode, ...)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2321
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2331
 msgid "  sub:N[,N]         - per-subtype (uint8)"
 msgstr "  sub:N[,N]         - podle subtypu (uint8)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2322
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2332
 msgid "  pc:HEX            - PC exact match (e.g. pc:4042)"
 msgstr "  pc:HEX            - PC exact match (e.g. pc:4042)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2323
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2333
 msgid "  pc:HEX-HEX        - PC range (e.g. pc:4000-40FF)"
 msgstr "  pc:HEX-HEX        - PC range (e.g. pc:4000-40FF)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2324
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2334
 msgid "  frame:N / >N / <N - frame number"
 msgstr "  frame:N / >N / <N - frame number"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2325
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2335
 msgid "  cycle:N[M|k] / >N - pxclk range, M/k suffix"
 msgstr "  cycle:N[M|k] / >N - pxclk range, M/k suffix"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2329
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2339
 #, c-format
 msgid "  sline:N-N         - scanline range, decimal (0..%u)"
 msgstr "  sline:N-N         - Scanline-Bereich, dezimal (0..%u)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2332
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2342
 #, c-format
 msgid ""
 "  px:N-N            - position in the whole line incl. blanking, decimal "
@@ -6349,263 +6350,263 @@ msgstr ""
 "  px:N-N            - Position in der ganzen Zeile inkl. Austastung, dezimal "
 "(0..%u)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2336
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2346
 msgid "  payload:HEX       - payload uint32 match"
 msgstr "  payload:HEX       - shoda payload uint32"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2337
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2347
 msgid "  !TOKEN            - negation (e.g. !cat:gdg_video)"
 msgstr "  !TOKEN            - negation (e.g. !cat:gdg_video)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2338
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2348
 msgid "  ( T1 or T2 )      - OR group (parens required)"
 msgstr "  ( T1 or T2 )      - OR group (parens required)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2339
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2349
 msgid "  TOKEN TOKEN       - AND (whitespace separator)"
 msgstr "  TOKEN TOKEN       - AND (whitespace separator)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2341
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2351
 msgid "Tier 2 (symbol-aware):"
 msgstr "Tier 2 (symbol-bewusst):"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2342
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2352
 msgid "  sym:NAME / sym:PREFIX_*       - PC == addr of symbol(s)"
 msgstr "  sym:NAME / sym:PREFIX_*       - PC == addr of symbol(s)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2343
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2353
 msgid "  from_sym:A to_sym:B           - PC in [A.addr, B.addr]"
 msgstr "  from_sym:A to_sym:B           - PC v [A.adresa, B.adresa]"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2345
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2355
 msgid "Tier 3 - state-aware:"
 msgstr "Tier 3 - statusbewusst:"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2346
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2356
 msgid "  if iff1:0|1                   - CPU interrupt enable"
 msgstr "  if iff1:0|1                   - CPU interrupt enable"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2347
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2357
 msgid "  if im:0|1|2                   - Z80 IM mode"
 msgstr "  if im:0|1|2                   - Z80 IM mode"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2348
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2358
 msgid "  if reason:NAME                - BP fire reason"
 msgstr "  if reason:NAME                - BP fire reason"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2349
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2359
 msgid "    (reset/ei/di/int_ack/nmi_ack/reti/retn/none)"
 msgstr "    (reset/ei/di/int_ack/nmi_ack/reti/retn/none)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2350
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2360
 msgid "  if banking:NAME               - memory banking summary"
 msgstr "  if banking:NAME               - memory banking summary"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2351
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2361
 msgid "    (default/all_ram/rom_low_off/rom_high_off/"
 msgstr "    (default/all_ram/rom_low_off/rom_high_off/"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2352
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2362
 msgid "     cgrom/vram_640/pcg_high/other)"
 msgstr "     cgrom/vram_640/pcg_high/other)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2354
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2364
 msgid "Tier 3 - temporal:"
 msgstr "Tier 3 - zeitlich:"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2355
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2365
 msgid "  before(N) <ref>               - events in last N pxclk before match"
 msgstr "  before(N) <ref>               - events in last N pxclk before match"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2356
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2366
 msgid "  after(M) <ref>                - events in M pxclk after match"
 msgstr "  after(M) <ref>                - events in M pxclk after match"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2357
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2367
 msgid "  near(K) <ref>                 - events in window +-K around match"
 msgstr "  near(K) <ref>                 - events in window +-K around match"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2358
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2368
 msgid "    N/M/K: dec, 'k' (=1000) / 'M' (=10^6) suffix"
 msgstr "    N/M/K: dec, 'k' (=1000) / 'M' (=10^6) suffix"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2359
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2369
 msgid "    <ref>: any sub-expression (cat:/sym:/if/...)"
 msgstr "    <ref>: any sub-expression (cat:/sym:/if/...)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2360
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2370
 msgid "    Max nesting depth = 2 levels"
 msgstr "    Max nesting depth = 2 levels"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2362
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2372
 msgid "Example: cat:bp_fire,user_mark ( pc:4000-40FF or pc:5000 )"
 msgstr "Example: cat:bp_fire,user_mark ( pc:4000-40FF or pc:5000 )"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2363
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2373
 msgid "Example: cat:cpu_int if iff1:0  (= INT taken while IFF1=0)"
 msgstr "Example: cat:cpu_int if iff1:0  (= INT taken while IFF1=0)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2364
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2374
 msgid "Example: before(1k) cat:irq_ack_im2  (= what preceded IRQ)"
 msgstr "Example: before(1k) cat:irq_ack_im2  (= what preceded IRQ)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2366
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2376
 msgid "Group By (menu View):"
 msgstr "Gruppieren nach (Menü Ansicht):"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2367
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2377
 msgid "  None / Frame / Category / PC - aggregates filtered"
 msgstr "  None / Frame / Category / PC - aggregates filtered"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2368
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2378
 msgid "  events into collapsible groups. Filter syntax above"
 msgstr "  events into collapsible groups. Filter syntax above"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2369
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2379
 msgid "  applies first; grouping operates on filter result."
 msgstr "  applies first; grouping operates on filter result."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2409
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2419
 msgid "Bookmarks count."
 msgstr "Anzahl Lesezeichen."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2432
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2442
 msgid "Events are being recorded."
 msgstr "Events werden aufgezeichnet."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2432
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2442
 msgid "Recording is stopped."
 msgstr "Aufnahme ist gestoppt."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2436
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2446
 msgid ""
 "When events are recorded: never, only while this window is open, or always."
 msgstr ""
 "Wann Events aufgezeichnet werden: nie, nur bei offenem Fenster oder immer."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2442
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2452
 msgid "cat:cpu_int pc:4000-40FF (! for negate)"
 msgstr "cat:cpu_int pc:4000-40FF (! zum Negieren)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2449
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2459
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2633
 msgid "Filter syntax help"
 msgstr "Filter-Syntax-Hilfe"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2457
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2467
 msgid "Presets##evw_presets"
 msgstr "Voreinstellungen##evw_presets"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2458
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2468
 msgid "Apply a quick or saved filter expression, save the current one."
 msgstr ""
 "Schnellfilter oder gespeicherten Filterausdruck anwenden, aktuellen "
 "speichern."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2477
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2487
 msgid "Jump to previous bookmark.  Hotkey: Ctrl+Shift+B"
 msgstr "Zum vorherigen Lesezeichen springen. Hotkey: Strg+Shift+B"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2483
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2493
 msgid "Jump to next bookmark.  Hotkey: Ctrl+B"
 msgstr "Zum nächsten Lesezeichen springen. Hotkey: Strg+B"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2503
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2513
 #, c-format
 msgid "Total: %zu  Filtered: %zu  Mask: 0x%016llX"
 msgstr "Total: %zu  Filtered: %zu  Mask: 0x%016llX"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2753
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2754
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3732
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2763
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2764
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3742
 msgid "Pxclk"
 msgstr "Pxclk"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2760
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2761
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3735
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2770
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2771
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3745
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2376
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2483
 msgid "Line"
 msgstr "Zeile"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2762
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2763
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3735
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2772
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2773
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3745
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2377
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2486
 msgid "Px"
 msgstr "Px"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2775
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2776
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3742
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3744
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2785
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2786
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3752
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3754
 msgid "Sub"
 msgstr "Sub"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2777
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2787
 msgid "Detail"
 msgstr "Detail"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2805
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2815
 msgid "Pause emu + show in disasm###evw_pause_disasm"
 msgstr "Emu pausieren + in Disasm anzeigen###evw_pause_disasm"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2808
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2818
 msgid "Pause emu here###evw_pause_here"
 msgstr "Emu hier pausieren###evw_pause_here"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2814
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2824
 msgid "Show in disasm##evw_row_disasm"
 msgstr "In Disasm anzeigen##evw_row_disasm"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2821
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2831
 msgid "Show port in Overview##evw_row_io"
 msgstr "Port in Übersicht anzeigen##evw_row_io"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2830
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3801
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2840
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3811
 msgid "Copy event##evw_ctx_copy"
 msgstr "Event kopieren##evw_ctx_copy"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2863
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2873
 msgid "The event is no longer in the ring."
 msgstr "Das Event ist nicht mehr im Puffer."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2964
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2974
 msgid "Remove bookmark"
 msgstr "Lesezeichen entfernen"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2964
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2974
 msgid "Add bookmark"
 msgstr "Lesezeichen hinzufügen"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3006
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3016
 msgid "Double-click to pause emu + show in disasm"
 msgstr "Doppelklick zum Pausieren des Emu + in Disasm anzeigen"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3216
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3221
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3226
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3231
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3236
 msgid "events"
 msgstr "Events"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3402
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3412
 msgid "(no events in heatmap range)"
 msgstr "(keine Events im Heatmap-Bereich)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3444
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3454
 #, c-format
 msgid "Bin %d: pxclk %llu..%llu (sline %u..%u)"
 msgstr "Bin %d: pxclk %llu..%llu (sline %u..%u)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3449
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3459
 #, c-format
 msgid "Total: %u events"
 msgstr "Total: %u events"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3491
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3501
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1566
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:723
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:812
@@ -6613,21 +6614,21 @@ msgstr "Total: %u events"
 msgid "Recording is off"
 msgstr "Aufnahme ist aus"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3492
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3502
 msgid ""
 "Events are recorded while the mode is \"While window is open\" or \"Always\"."
 msgstr ""
 "Events werden im Modus \"Bei offenem Fenster\" oder \"Immer\" aufgezeichnet."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3493
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3503
 msgid "Record While Window Is Open##evw_empty_rec"
 msgstr "Bei offenem Fenster aufnehmen##evw_empty_rec"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3500
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3510
 msgid "No events yet"
 msgstr "Noch keine Events"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3501
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3511
 msgid ""
 "Events appear here as the emulated machine runs. A paused emulation records "
 "nothing."
@@ -6635,17 +6636,17 @@ msgstr ""
 "Events erscheinen hier, während die emulierte Maschine läuft. Eine pausierte "
 "Emulation zeichnet nichts auf."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3510
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3520
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2685
 msgid "The filter expression is not valid."
 msgstr "Der Filterausdruck ist ungültig."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3511
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3514
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3521
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3524
 msgid "Clear Filter##evw_empty_clear"
 msgstr "Filter leeren##evw_empty_clear"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3513
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3523
 msgid ""
 "Events are hidden by the filter expression, by Show Only Bookmarked or by "
 "the recorded categories."
@@ -6653,22 +6654,22 @@ msgstr ""
 "Events werden durch den Filterausdruck, Nur mit Lesezeichen anzeigen oder "
 "die aufgezeichneten Kategorien ausgeblendet."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3557
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3567
 msgid "Fit to window"
 msgstr "An Fenster anpassen"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3557
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3567
 msgid "1:1"
 msgstr "1:1"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3564
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3574
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1448
 #: src/ui-imgui/plotter/plotter_window.cpp:619
 #: src/ui-imgui/plotter/plotter_window.cpp:700
 msgid "Zoom"
 msgstr "Zoom"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3573
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3583
 msgid ""
 "Switch Mode to '1:1' to enable zoom.  In '1:1' you can also Ctrl+wheel over "
 "canvas."
@@ -6676,168 +6677,168 @@ msgstr ""
 "Switch Mode to '1:1' to enable zoom.  In '1:1' you can also Ctrl+wheel over "
 "canvas."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3574
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3584
 msgid "Zoom 0.5x..4x.  Ctrl+mouse wheel over canvas = zoom in/out."
 msgstr "Zoom 0.5x..4x.  Ctrl+mouse wheel over canvas = zoom in/out."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3578
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3588
 msgid "Show previous frame##evw_strip_prev"
 msgstr "Show previous frame##evw_strip_prev"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3582
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3592
 msgid "Grid##evw_strip_grid"
 msgstr "Grid##evw_strip_grid"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3586
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3596
 msgid "Legend##evw_strip_legend"
 msgstr "Legenda##evw_strip_legend"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3592
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3602
 #, c-format
 msgid "Frame: %u  Events drawn: %zu"
 msgstr "Frame: %u  Events drawn: %zu"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3597
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3607
 msgid "Strip colors##evw_strip_colors_hdr"
 msgstr "Barvy Strip##evw_strip_colors_hdr"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3599
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3609
 msgid "Reset to defaults##evw_strip_colors_reset"
 msgstr "Reset to defaults##evw_strip_colors_reset"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3604
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3614
 msgid "Restore all Strip colors to default Mesen-inspired scheme."
 msgstr "Restore all Strip colors to default Mesen-inspired scheme."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3728
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3738
 msgid "(previous frame)"
 msgstr "(vorheriges Frame)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3767
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3777
 msgid "Pause emu + show in disasm###evw_strip_ctx_pause_disasm"
 msgstr "Pozastavit emu + zobrazit v disasm###evw_strip_ctx_pause_disasm"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3770
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3780
 msgid "Pause emu here###evw_strip_ctx_pause_here"
 msgstr "Pozastavit emu zde###evw_strip_ctx_pause_here"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3781
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3791
 msgid "Bookmark this event##evw_strip_ctx_bookmark"
 msgstr "Bookmark this event##evw_strip_ctx_bookmark"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3786
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3796
 msgid "Remove bookmark##evw_strip_ctx_unbookmark"
 msgstr "Lesezeichen entfernen##evw_strip_ctx_unbookmark"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3795
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3805
 msgid "Show in Log tab##evw_strip_ctx_log"
 msgstr "Show in Log tab##evw_strip_ctx_log"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4032
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4042
 msgid "Legend##evw_strip_legend_hdr"
 msgstr "Legenda##evw_strip_legend_hdr"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4039
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4049
 msgid "Dot size = subtype priority:"
 msgstr "Punktgröße = Subtyp-Priorität:"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4047
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4057
 msgid "large"
 msgstr "groß"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4047
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4057
 msgid "BP_FIRE, USER_MARK (debug markers)"
 msgstr "BP_FIRE, USER_MARK (Debug-Markierungen)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4048
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4058
 msgid "medium"
 msgstr "mittel"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4048
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4058
 msgid "IRQ_ACK_IM2 (IM 2 dispatch)"
 msgstr "IRQ_ACK_IM2 (IM 2 Dispatch)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4049
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4059
 msgid "normal"
 msgstr "normal"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4049
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4059
 msgid "CPU_INT, CPU_CTRL (IM/IFF + HALT/RST)"
 msgstr "CPU_INT, CPU_CTRL (IM/IFF + HALT/RST)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4050
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4060
 msgid "small"
 msgstr "klein"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4050
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4060
 msgid "default (most HW events)"
 msgstr "Standard (die meisten HW-Events)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4051
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4061
 msgid "tiny"
 msgstr "winzig"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4051
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4061
 msgid "GDG_VIDEO (HBLN/HS edges, dense)"
 msgstr "GDG_VIDEO (HBLN/HS-Flanken, dicht)"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4068
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4078
 msgid "Color = category (visible only):"
 msgstr "Farbe = Kategorie (nur sichtbar):"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4528
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4536
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4538
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4546
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:317
 msgid "Capacity"
 msgstr "Kapazität"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4531
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4541
 msgid "Mode and capacity"
 msgstr "Modus und Kapazität"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4547
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4557
 msgid "Apply##evw_cap_apply"
 msgstr "Anwenden##evw_cap_apply"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4554
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4564
 #, c-format
 msgid "%u to %u events. Applying a new capacity discards the recorded events."
 msgstr ""
 "%u bis %u Events. Eine neue Kapazität verwirft die aufgezeichneten Events."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4559
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4569
 msgid "Recorded categories"
 msgstr "Aufgezeichnete Kategorien"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4562
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4572
 msgid "Unchecked categories are not recorded at all."
 msgstr "Nicht markierte Kategorien werden gar nicht aufgezeichnet."
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4565
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4575
 msgid "All##evw_cat_all"
 msgstr "Alle##evw_cat_all"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4567
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4577
 msgid "None##evw_cat_none"
 msgstr "Keine##evw_cat_none"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4692
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4712
 msgid "Events###event_viewer_window"
 msgstr "Events###event_viewer_window"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4725
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4745
 msgid "Log###evw_tab_log"
 msgstr "Log###evw_tab_log"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4725
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4745
 msgid "Strip###evw_tab_strip"
 msgstr "Strip###evw_tab_strip"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4725
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4745
 msgid "Triggers##evw_tab_triggers"
 msgstr "Trigger##evw_tab_triggers"
 
-#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4725
+#: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4745
 msgid "Recording##evw_tab_recording"
 msgstr "Aufnahme##evw_tab_recording"
 
@@ -7189,125 +7190,135 @@ msgstr "CTC0-Teiler"
 msgid "GDG State###GDGState"
 msgstr "GDG-Zustand###GDGState"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:69
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:70
 msgid "none (VRAM / RAM)"
 msgstr "keine (VRAM / RAM)"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:70
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:753
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:71
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:771
 msgid "CGROM"
 msgstr "CGROM"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:71
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:72
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:121
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:756
 msgid "PCG bank 1"
 msgstr "PCG-Bank 1"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:72
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:73
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:122
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:757
 msgid "PCG bank 2"
 msgstr "PCG-Bank 2"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:73
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:74
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:123
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:758
 msgid "PCG bank 3"
 msgstr "PCG-Bank 3"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:166
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:167
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:218
 msgid "display mode"
 msgstr "Anzeigemodus"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:168
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:169
 msgid "MZ-1500 PCG overlay active"
 msgstr "MZ-1500 PCG-Overlay aktiv"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:168
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:169
 msgid "MZ-700 compat (no PCG overlay)"
 msgstr "MZ-700-Kompatibilität (kein PCG-Overlay)"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:169
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:170
 msgid "Layer priority"
 msgstr "Ebenenpriorität"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:170
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:171
 msgid "BFP (background -> foreground -> PCG)"
 msgstr "BFP (Hintergrund -> Vordergrund -> PCG)"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:170
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:171
 msgid "BPF (background -> PCG -> foreground)"
 msgstr "BPF (Hintergrund -> PCG -> Vordergrund)"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:189
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:190
 msgid "PCG bank mapping"
 msgstr "PCG-Bank-Mapping"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:192
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:193
 msgid "CPU view of D000-EFFF"
 msgstr "CPU-Sicht von D000-EFFF"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:194
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:195
 msgid "VRAM / RAM (SPEC inactive)"
 msgstr "VRAM / RAM (SPEC inaktiv)"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:197
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:198
 msgid "SPEC id"
 msgstr "SPEC-ID"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:202
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:203
 msgid "PCG bank size"
 msgstr "PCG-Bankgröße"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:208
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:209
 msgid "PCG bank count"
 msgstr "PCG-Bankanzahl"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:214
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:215
 msgid "Note: SPEC mapping affects only CPU access."
 msgstr "Hinweis: SPEC-Mapping betrifft nur den CPU-Zugriff."
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:215
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:216
 msgid "GDG always reads all 3 PCG banks for rendering."
 msgstr "GDG liest beim Rendern immer alle 3 PCG-Bänke."
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:229
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:230
 msgid "PCG usage"
 msgstr "PCG-Nutzung"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:232
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:233
 msgid "Cells with PCG overlay"
 msgstr "Zellen mit PCG-Overlay"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:240
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:241
 msgid "No PCG overlay in VRAM - app uses CGROM characters only."
 msgstr "Kein PCG-Overlay im VRAM - Anwendung verwendet nur CGROM-Zeichen."
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:244
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:245
 msgid "PCG enable bits set in VRAM but DMD mode = MZ-700"
 msgstr "PCG-Aktivierungsbits im VRAM gesetzt, aber DMD-Modus = MZ-700"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:245
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:246
 msgid "(PCG overlay is inactive in this frame)."
 msgstr "(PCG-Overlay ist in diesem Frame inaktiv)."
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:263
-msgid "PCG palette"
-msgstr "PCG-Palette"
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:278
+#: src/ui-imgui/debugger/gdg_window_mz800.cpp:312
+msgid "Palette"
+msgstr "Palette"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:296
-msgid "PCG color index"
-msgstr "PCG-Farbindex"
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:299
+#, c-format
+msgid "Palette entry %d -> color %u (IGRB %u)"
+msgstr "Paletteneintrag %d -> Farbe %u (IGRB %u)"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:303
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:313
+msgid "Palette entry"
+msgstr "Paletteneintrag"
+
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:314
+msgid "Color"
+msgstr "Farbe"
+
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:321
 msgid "Color 0 = transparent in PCG overlay logic"
 msgstr "Farbe 0 = transparent in der PCG-Overlay-Logik"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:314
-msgid "PCG palette (IGRB)"
-msgstr "PCG-Palette (IGRB)"
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:332
+msgid "Palette entries"
+msgstr "Paletteneinträge"
 
 #: src/ui-imgui/debugger/gdg_window_mz700.cpp:41
 msgid "MZ-700 GDG has no platform-specific state."
@@ -7472,10 +7483,6 @@ msgstr "Scroll-Breite"
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:288
 msgid "Scroll offset"
 msgstr "Scroll-Offset"
-
-#: src/ui-imgui/debugger/gdg_window_mz800.cpp:312
-msgid "Palette"
-msgstr "Palette"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:369
 msgid "Index"
@@ -8648,93 +8655,101 @@ msgid "Inverted CTC0 OUT0 (IN)"
 msgstr "Invertiertes CTC0 OUT0 (IN)"
 
 #: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:112
+msgid "CTC0 OUT0, not inverted (IN)"
+msgstr "CTC0 OUT0, nicht invertiert (IN)"
+
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:113
 msgid "VBLN (0 = vertical blanking, IN)"
 msgstr "VBLN (0 = vertikale Austastung, IN)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:113
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:114
+msgid "CTC2 OUT2, not inverted (IN)"
+msgstr "CTC2 OUT2, nicht invertiert (IN)"
+
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:115
 msgid "Printer reset IRT (OUT)"
 msgstr "Drucker-Reset IRT (OUT)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:114
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:116
 msgid "Printer strobe (OUT)"
 msgstr "Drucker-Strobe (OUT)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:116
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:118
 msgid "Printer data bit 0 (OUT)"
 msgstr "Druckerdaten Bit 0 (OUT)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:117
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:119
 msgid "Printer data bit 1 (OUT)"
 msgstr "Druckerdaten Bit 1 (OUT)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:118
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:120
 msgid "Printer data bit 2 (OUT)"
 msgstr "Druckerdaten Bit 2 (OUT)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:119
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:121
 msgid "Printer data bit 3 (OUT)"
 msgstr "Druckerdaten Bit 3 (OUT)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:120
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:122
 msgid "Printer data bit 4 (OUT)"
 msgstr "Druckerdaten Bit 4 (OUT)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:121
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:123
 msgid "Printer data bit 5 (OUT)"
 msgstr "Druckerdaten Bit 5 (OUT)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:122
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:124
 msgid "Printer data bit 6 (OUT)"
 msgstr "Druckerdaten Bit 6 (OUT)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:123
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:125
 msgid "Printer data bit 7 (OUT)"
 msgstr "Druckerdaten Bit 7 (OUT)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:124
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:126
 msgid "LSB nibble selects type: 0=Vec, 0011=IDW, 0111=ICW, 1111=MCW"
 msgstr "LSB-Nibble wählt den Typ: 0=Vec, 0011=IDW, 0111=ICW, 1111=MCW"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:125
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:127
 msgid "MSB nibble: mode for MCW (b7:6), MF/AND/HIGH for ICW, etc."
 msgstr "MSB-Nibble: Modus für MCW (b7:6), MF/AND/HIGH für ICW, usw."
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:127
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:129
 msgid "Drive ID 0..3 (only when EDR=1)"
 msgstr "Laufwerks-ID 0..3 (nur bei EDR=1)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:128
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:130
 msgid "Enable Drive change (1 = bits 0-1 are written)"
 msgstr "Laufwerkswechsel freigeben (1 = Bits 0-1 werden geschrieben)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:129
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:131
 msgid "Motor on/off (1 = on)"
 msgstr "Motor an/aus (1 = an)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:130
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:132
 msgid "Side select (0 = side A, 1 = side B)"
 msgstr "Seitenwahl (0 = Seite A, 1 = Seite B)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:131
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:133
 msgid "Density (0 = single, 1 = double)"
 msgstr "Dichte (0 = einfach, 1 = doppelt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:132
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:134
 msgid "Interrupt enable (only when g_fdc[FDC0].hd_patch == 1)"
 msgstr "Interrupt-Freigabe (nur bei g_fdc[FDC0].hd_patch == 1)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:134
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:136
 msgid "ROM mapped at 0x0000-0x0FFF (Monitor)"
 msgstr "ROM abgebildet auf 0x0000-0x0FFF (Monitor)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:135
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:137
 msgid ""
 "ROM mapped at 0x1000-0x1FFF (CG-ROM in 800 native, depends on GDG.DMD bit 3)"
 msgstr ""
 "ROM abgebildet auf 0x1000-0x1FFF (CG-ROM in 800 nativ, abhängig von GDG.DMD "
 "Bit 3)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:136
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:138
 msgid ""
 "MZ-700 mode: CGRAM at C000-CFFF; MZ-800 native: VRAM at 8000-9FFF/BFFF "
 "(depends on GDG.DMD bit 3)"
@@ -8742,11 +8757,11 @@ msgstr ""
 "MZ-700-Modus: CGRAM bei C000-CFFF; MZ-800 nativ: VRAM bei 8000-9FFF/BFFF "
 "(abhängig von GDG.DMD Bit 3)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:137
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:139
 msgid "ROM at E000-FFFF (+ in MZ-700 mode also VRAM at D000-DFFF)"
 msgstr "ROM bei E000-FFFF (+ im MZ-700-Modus auch VRAM bei D000-DFFF)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:138
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:140
 msgid ""
 "Prohibited mode (OUT 0xE5 set, OUT 0xE6 clear). Reads E009-FFFF return 0x1A "
 "shadow."
@@ -8754,12 +8769,12 @@ msgstr ""
 "Prohibited-Modus (OUT 0xE5 setzt, OUT 0xE6 löscht). Lesen von E009-FFFF "
 "liefert Schatten 0x1A."
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:139
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:141
 msgid "ROM at E000-FFFF + VRAM text at D000-DFFF, mapped IO ports E000-E00F"
 msgstr ""
 "ROM bei E000-FFFF + Text-VRAM bei D000-DFFF, abgebildete IO-Ports E000-E00F"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:140
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:142
 msgid ""
 "Prohibited mode (OUT 0xE5 set, OUT 0xE6 clear). E800-FFFF detached, reads "
 "return 0xFF."
@@ -8767,97 +8782,97 @@ msgstr ""
 "Prohibited-Modus (OUT 0xE5 setzt, OUT 0xE6 löscht). E800-FFFF abgetrennt, "
 "Lesen liefert 0xFF."
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:141
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:143
 msgid ""
 "Upper area: ROM at E800-FFFF + VRAM text D000 + mapped IO ports E000-E00F"
 msgstr ""
 "Oberer Bereich: ROM bei E800-FFFF + Text-VRAM D000 + abgebildete IO-Ports "
 "E000-E00F"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:142
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:144
 msgid ""
 "D000-EFFF special mapping selector (0=None, 1=CGROM, 2=PCG1, 3=PCG2, 4=PCG3)"
 msgstr ""
 "Auswahl der Sonderzuordnung D000-EFFF (0=Keine, 1=CGROM, 2=PCG1, 3=PCG2, "
 "4=PCG3)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:144
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:146
 msgid "GDG Write Format register (write-only)"
 msgstr "GDG-Register Write Format (nur Schreiben)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:145
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:147
 msgid "GDG Read Format register (write-only)"
 msgstr "GDG-Register Read Format (nur Schreiben)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:146
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:148
 msgid "Display Mode register (write)"
 msgstr "Register Display Mode (Schreiben)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:147
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:149
 msgid "Status register (read): VBLN/HBLN/VSY/HSY/TEMPO/CKSW/SW1"
 msgstr "Statusregister (Lesen): VBLN/HBLN/VSY/HSY/TEMPO/CKSW/SW1"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:148
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:150
 msgid "Scroll offset low 8 bits (16-bit IORQ, bus 0x01CF)"
 msgstr "Scroll-Offset untere 8 Bits (16-Bit-IORQ, Bus 0x01CF)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:149
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:151
 msgid "Scroll offset upper 2 bits (16-bit IORQ, bus 0x02CF)"
 msgstr "Scroll-Offset obere 2 Bits (16-Bit-IORQ, Bus 0x02CF)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:150
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:152
 msgid "Scroll width (16-bit IORQ, bus 0x03CF)"
 msgstr "Scroll-Breite (16-Bit-IORQ, Bus 0x03CF)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:151
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:153
 msgid "Scroll start address (16-bit IORQ, bus 0x04CF)"
 msgstr "Scroll-Startadresse (16-Bit-IORQ, Bus 0x04CF)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:152
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:154
 msgid "Scroll end address (16-bit IORQ, bus 0x05CF)"
 msgstr "Scroll-Endadresse (16-Bit-IORQ, Bus 0x05CF)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:153
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:155
 msgid "Border color (16-bit IORQ, bus 0x06CF)"
 msgstr "Rahmenfarbe (16-Bit-IORQ, Bus 0x06CF)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:154
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:156
 msgid "Superimpose enable (16-bit IORQ, bus 0x07CF)"
 msgstr "Superimpose-Freigabe (16-Bit-IORQ, Bus 0x07CF)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:155
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:157
 msgid "Palette / palette group register (write-only)"
 msgstr "Register Palette / Palettengruppe (nur Schreiben)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:156
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:158
 msgid "Joystick 0 input (read; mirror via joy_read_byte)"
 msgstr "Eingang Joystick 0 (Lesen; Spiegel über joy_read_byte)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:157
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:159
 msgid "Joystick 1 input (read; mirror via joy_read_byte)"
 msgstr "Eingang Joystick 1 (Lesen; Spiegel über joy_read_byte)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:158
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:160
 msgid "Sharp banking via GDG (state mirror = g_memory.map byte)"
 msgstr "Sharp-Banking über GDG (Zustandsspiegel = Byte g_memory.map)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:159
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:161
 msgid ""
 "Sharp banking reset to default mapping (state mirror = g_memory.map byte)"
 msgstr ""
 "Sharp-Banking Reset auf Standardzuordnung (Zustandsspiegel = Byte "
 "g_memory.map)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:160
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:162
 msgid "Sharp banking - Prohibited mode (state mirror = g_memory.map byte)"
 msgstr "Sharp-Banking - Prohibited-Modus (Zustandsspiegel = Byte g_memory.map)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:161
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:163
 msgid "Sharp banking - clear Prohibited (state mirror = g_memory.map byte)"
 msgstr ""
 "Sharp-Banking - Prohibited löschen (Zustandsspiegel = Byte g_memory.map)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:162
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:164
 msgid ""
 "Memory expansion (memext) bank select - per-page state in g_memext.map[16], "
 "see Memory Map window"
@@ -8865,96 +8880,96 @@ msgstr ""
 "Bankauswahl der Speichererweiterung (memext) - Zustand pro Seite in "
 "g_memext.map[16], siehe Fenster Speicher-Map"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:163
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:165
 msgid "Keyboard column select + JOY enable"
 msgstr "Auswahl der Tastaturspalte + JOY-Freigabe"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:164
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:166
 msgid "Keyboard row data (keyboard scan)"
 msgstr "Daten der Tastaturzeile (Tastaturabfrage)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:165
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:167
 msgid "CMT data + audio gate + INT mask"
 msgstr "CMT-Daten + Audio-Gate + INT-Maske"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:166
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:168
 msgid "8255 Control word (mode select / Bit Set-Reset)"
 msgstr "8255 Steuerwort (Modusauswahl / Bit Set-Reset)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:167
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:169
 msgid "Audio output counter (gate via PPI PC0)"
 msgstr "Zähler der Audioausgabe (Gate über PPI PC0)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:168
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:170
 msgid "HSYNC divider counter"
 msgstr "Zähler des HSYNC-Teilers"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:169
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:171
 msgid "INT divider counter (50Hz frame INT)"
 msgstr "Zähler des INT-Teilers (50Hz Frame-INT)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:170
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:172
 msgid "8253 Control word (counter select + Read/Load Format + Mode + BCD)"
 msgstr "8253 Steuerwort (Zählerauswahl + Read/Load Format + Modus + BCD)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:171
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:173
 msgid "Memory-mapped 8255 PPI Port A (keyboard column select + JOY enable)"
 msgstr ""
 "Speicherabgebildeter 8255 PPI Port A (Auswahl der Tastaturspalte + JOY-"
 "Freigabe)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:172
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:174
 msgid "Memory-mapped 8255 PPI Port B (keyboard row data)"
 msgstr "Speicherabgebildeter 8255 PPI Port B (Daten der Tastaturzeile)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:173
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:175
 msgid "Memory-mapped 8255 PPI Port C (CMT data + audio gate + INT mask)"
 msgstr ""
 "Speicherabgebildeter 8255 PPI Port C (CMT-Daten + Audio-Gate + INT-Maske)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:174
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:176
 msgid "Memory-mapped 8255 PPI Control word (mode select / Bit Set-Reset)"
 msgstr ""
 "Speicherabgebildetes 8255 PPI Steuerwort (Modusauswahl / Bit Set-Reset)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:175
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:177
 msgid "Memory-mapped 8253 CTC Counter 0 (audio output)"
 msgstr "Speicherabgebildeter 8253 CTC Zähler 0 (Audioausgabe)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:176
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:178
 msgid "Memory-mapped 8253 CTC Counter 1 (HSYNC divider)"
 msgstr "Speicherabgebildeter 8253 CTC Zähler 1 (HSYNC-Teiler)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:177
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:179
 msgid "Memory-mapped 8253 CTC Counter 2 (INT divider)"
 msgstr "Speicherabgebildeter 8253 CTC Zähler 2 (INT-Teiler)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:178
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:180
 msgid "Memory-mapped 8253 CTC Control word (counter select + RLF + Mode + BCD)"
 msgstr ""
 "Speicherabgebildetes 8253 CTC Steuerwort (Zählerauswahl + RLF + Modus + BCD)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:179
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:181
 msgid "Memory-mapped CTC0 GATE0 bit 0 (W) / GDG Status (R)"
 msgstr "Speicherabgebildetes CTC0 GATE0 Bit 0 (W) / GDG Status (R)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:180
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:182
 msgid "WD279x status (R) / command (W)"
 msgstr "WD279x Status (R) / Befehl (W)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:181
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:183
 msgid "WD279x track register"
 msgstr "WD279x Spurregister"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:182
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:184
 msgid "WD279x sector register"
 msgstr "WD279x Sektorregister"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:183
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:185
 msgid "WD279x data register (Sharp inverts data + side)"
 msgstr "WD279x Datenregister (Sharp invertiert Daten + Seite)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:184
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:186
 msgid ""
 "Motor on/off + drive select (Sharp external logic, not WD279x); mirror from "
 "g_fdc[FDC0].wd279x.MOTOR latch"
@@ -8962,7 +8977,7 @@ msgstr ""
 "Motor an/aus + Laufwerkswahl (externe Sharp-Logik, nicht WD279x); Spiegel "
 "aus Latch g_fdc[FDC0].wd279x.MOTOR"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:185
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:187
 msgid ""
 "Side select (Sharp inverts value vs standard logic); mirror from "
 "g_fdc[FDC0].wd279x.SIDE latch"
@@ -8970,13 +8985,13 @@ msgstr ""
 "Seitenwahl (Sharp invertiert den Wert gegenüber der Standardlogik); Spiegel "
 "aus Latch g_fdc[FDC0].wd279x.SIDE"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:186
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:188
 msgid ""
 "Density select (single/double); mirror from g_fdc[FDC0].wd279x.DENSITY latch"
 msgstr ""
 "Dichteauswahl (einfach/doppelt); Spiegel aus Latch g_fdc[FDC0].wd279x.DENSITY"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:187
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:189
 msgid ""
 "HD Patch external interrupt enable (Sharp HD/PATCH mod); mirror from "
 "g_fdc[FDC0].wd279x.EINT latch"
@@ -8984,23 +8999,23 @@ msgstr ""
 "HD Patch Freigabe des externen Interrupts (Sharp HD/PATCH mod); Spiegel aus "
 "Latch g_fdc[FDC0].wd279x.EINT"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:188
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:190
 msgid "WD279x status (R) / command (W) - secondary FDC"
 msgstr "WD279x Status (R) / Befehl (W) - sekundärer FDC"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:189
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:191
 msgid "WD279x track register - secondary FDC"
 msgstr "WD279x Spurregister - sekundärer FDC"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:190
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:192
 msgid "WD279x sector register - secondary FDC"
 msgstr "WD279x Sektorregister - sekundärer FDC"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:191
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:193
 msgid "WD279x data register (Sharp inverts data + side) - secondary FDC"
 msgstr "WD279x Datenregister (Sharp invertiert Daten + Seite) - sekundärer FDC"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:192
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:194
 msgid ""
 "Motor on/off + drive select (Sharp external logic, not WD279x); mirror from "
 "g_fdc[FDC1].wd279x.MOTOR latch"
@@ -9008,7 +9023,7 @@ msgstr ""
 "Motor an/aus + Laufwerkswahl (externe Sharp-Logik, nicht WD279x); Spiegel "
 "aus Latch g_fdc[FDC1].wd279x.MOTOR"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:193
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:195
 msgid ""
 "Side select (Sharp inverts value vs standard logic); mirror from "
 "g_fdc[FDC1].wd279x.SIDE latch"
@@ -9016,13 +9031,13 @@ msgstr ""
 "Seitenwahl (Sharp invertiert den Wert gegenüber der Standardlogik); Spiegel "
 "aus Latch g_fdc[FDC1].wd279x.SIDE"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:194
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:196
 msgid ""
 "Density select (single/double); mirror from g_fdc[FDC1].wd279x.DENSITY latch"
 msgstr ""
 "Dichteauswahl (einfach/doppelt); Spiegel aus Latch g_fdc[FDC1].wd279x.DENSITY"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:195
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:197
 msgid ""
 "HD Patch external interrupt enable (Sharp HD/PATCH mod); mirror from "
 "g_fdc[FDC1].wd279x.EINT latch"
@@ -9030,47 +9045,51 @@ msgstr ""
 "HD Patch Freigabe des externen Interrupts (Sharp HD/PATCH mod); Spiegel aus "
 "Latch g_fdc[FDC1].wd279x.EINT"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:196
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:198
 msgid "SN76489AN sound generator (mono / stereo right)"
 msgstr "SN76489AN Tongenerator (Mono / Stereo rechts)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:197
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:199
 msgid "Second PSG channel left (only with allow_psg1 stereo)"
 msgstr "Zweiter PSG-Kanal links (nur mit allow_psg1 Stereo)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:198
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:200
 msgid "Second PSG channel right (only with allow_psg1 stereo)"
 msgstr "Zweiter PSG-Kanal rechts (nur mit allow_psg1 Stereo)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:199
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:201
 msgid "SN76489 both channels (write to both - mono fallback)"
 msgstr "SN76489 beide Kanäle (Schreiben auf beide - Mono-Fallback)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:200
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:202
 msgid "SN76489 left channel (PSG0)"
 msgstr "SN76489 linker Kanal (PSG0)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:201
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:203
 msgid "SN76489 right channel (PSG1)"
 msgstr "SN76489 rechter Kanal (PSG1)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:202
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:204
 msgid "Z80 PIO control register A (MCW / ICW / Vector / follow-up byte)"
 msgstr "Z80 PIO Steuerregister A (MCW / ICW / Vektor / Folgebyte)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:203
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:205
 msgid "Z80 PIO control register B (MCW / ICW / Vector / follow-up byte)"
 msgstr "Z80 PIO Steuerregister B (MCW / ICW / Vektor / Folgebyte)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:204
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:206
 msgid "Printer status and control + CTC0/VBLN inputs"
 msgstr "Druckerstatus und -steuerung + Eingänge CTC0/VBLN"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:205
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:207
+msgid "Printer status and control + CTC0/CTC2 inputs"
+msgstr "Druckerstatus und -steuerung + Eingänge CTC0/CTC2"
+
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:208
 msgid "Printer data (OUT)"
 msgstr "Druckerdaten (OUT)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:206
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:209
 msgid ""
 "Touch-triggered (write value ignored): activates emu-side MZF load "
 "(cmthack_load_file)"
@@ -9078,7 +9097,7 @@ msgstr ""
 "Durch Zugriff ausgelöst (Schreibwert ignoriert): aktiviert das "
 "emulatorseitige Laden der MZF (cmthack_load_file)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:207
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:210
 msgid ""
 "Touch-triggered (write value ignored): activates emu-side MZF body read "
 "(cmthack_read_mzf_body)"
@@ -9086,7 +9105,7 @@ msgstr ""
 "Durch Zugriff ausgelöst (Schreibwert ignoriert): aktiviert das "
 "emulatorseitige Lesen des MZF-Rumpfs (cmthack_read_mzf_body)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:208
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:211
 msgid ""
 "Touch-triggered (write value ignored): ROM WHEAD (E = CCh) or WDATA (E = "
 "53h) stores the file on the Virtual CMT tape (cmthack_save_block)"
@@ -9095,7 +9114,7 @@ msgstr ""
 "WDATA (E = 53h) speichert die Datei auf dem Band des Virtual CMT "
 "(cmthack_save_block)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:209
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:212
 msgid ""
 "Touch-triggered (write value ignored): ROM VERFY compares memory with the "
 "open tape block (cmthack_verify_block)"
@@ -9103,86 +9122,86 @@ msgstr ""
 "Durch Zugriff ausgelöst (Schreibwert ignoriert): ROM VERFY vergleicht den "
 "Speicher mit dem offenen Bandblock (cmthack_verify_block)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:210
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:213
 msgid "Unicard manager command register (unimgr CMD)"
 msgstr "Befehlsregister des Unicard-Managers (unimgr CMD)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:211
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:214
 msgid "Unicard manager data register (unimgr DATA)"
 msgstr "Datenregister des Unicard-Managers (unimgr DATA)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:212
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:215
 msgid "Pezik ramdisk type 0 (shifted), bank 0 (banking, not bit-mapped)"
 msgstr ""
 "Pezik-Ramdisk Typ 0 (verschoben), Bank 0 (Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:213
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:216
 msgid "Pezik ramdisk type 0, bank 1 (banking, not bit-mapped)"
 msgstr "Pezik-Ramdisk Typ 0, Bank 1 (Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:214
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:217
 msgid "Pezik ramdisk type 0, bank 2 (banking, not bit-mapped)"
 msgstr "Pezik-Ramdisk Typ 0, Bank 2 (Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:215
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:218
 msgid "Pezik ramdisk type 0, bank 3 (banking, not bit-mapped)"
 msgstr "Pezik-Ramdisk Typ 0, Bank 3 (Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:216
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:219
 msgid "Pezik ramdisk type 0, bank 4 (banking, not bit-mapped)"
 msgstr "Pezik-Ramdisk Typ 0, Bank 4 (Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:217
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:220
 msgid "Pezik ramdisk type 0, bank 5 (banking, not bit-mapped)"
 msgstr "Pezik-Ramdisk Typ 0, Bank 5 (Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:218
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:221
 msgid "Pezik ramdisk type 0, bank 6 (banking, not bit-mapped)"
 msgstr "Pezik-Ramdisk Typ 0, Bank 6 (Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:219
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:222
 msgid "Pezik ramdisk type 0, bank 7 (banking, not bit-mapped)"
 msgstr "Pezik-Ramdisk Typ 0, Bank 7 (Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:220
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:223
 msgid "ATA data register (8-bit data port) (ATA command/data, not bit-mapped)"
 msgstr ""
 "ATA-Datenregister (8-Bit-Datenport) (ATA Befehl/Daten, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:221
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:224
 msgid "ATA error (R) / features (W) (ATA command/data, not bit-mapped)"
 msgstr ""
 "ATA Fehler (R) / Features (W) (ATA Befehl/Daten, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:222
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:225
 msgid "ATA sector count register (ATA command/data, not bit-mapped)"
 msgstr "ATA-Register Sektoranzahl (ATA Befehl/Daten, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:223
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:226
 msgid "ATA sector number register (LBA0-7) (ATA command/data, not bit-mapped)"
 msgstr ""
 "ATA-Register Sektornummer (LBA0-7) (ATA Befehl/Daten, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:224
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:227
 msgid "ATA cylinder low register (LBA8-15) (ATA command/data, not bit-mapped)"
 msgstr ""
 "ATA-Register Zylinder Low (LBA8-15) (ATA Befehl/Daten, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:225
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:228
 msgid ""
 "ATA cylinder high register (LBA16-23) (ATA command/data, not bit-mapped)"
 msgstr ""
 "ATA-Register Zylinder High (LBA16-23) (ATA Befehl/Daten, nicht bitweise "
 "belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:226
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:229
 msgid ""
 "ATA drive/head register (LBA24-27 + drv) (ATA command/data, not bit-mapped)"
 msgstr ""
 "ATA-Register Laufwerk/Kopf (LBA24-27 + drv) (ATA Befehl/Daten, nicht "
 "bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:227
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:230
 msgid ""
 "ATA status (R, R/O info bits BUSY/READY/DRQ/...) / command (W) (ATA command/"
 "data, not bit-mapped)"
@@ -9190,80 +9209,80 @@ msgstr ""
 "ATA Status (R, R/O-Infobits BUSY/READY/DRQ/...) / Befehl (W) (ATA Befehl/"
 "Daten, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:228
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:231
 msgid "Pezik ramdisk type 1, bank 0 (banking, not bit-mapped)"
 msgstr "Pezik-Ramdisk Typ 1, Bank 0 (Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:229
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:232
 msgid "Pezik bank 1 OR Std ramdisk bank-select (W) (banking, not bit-mapped)"
 msgstr ""
 "Pezik Bank 1 ODER Std-Ramdisk Bankauswahl (W) (Banking, nicht bitweise "
 "belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:230
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:233
 msgid ""
 "Pezik bank 2 OR Std ramdisk data byte (auto-incr) (banking, not bit-mapped)"
 msgstr ""
 "Pezik Bank 2 ODER Std-Ramdisk Datenbyte (Auto-Inkr) (Banking, nicht bitweise "
 "belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:231
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:234
 msgid "Pezik bank 3 OR Std ramdisk offset latch (W) (banking, not bit-mapped)"
 msgstr ""
 "Pezik Bank 3 ODER Std-Ramdisk Offset-Latch (W) (Banking, nicht bitweise "
 "belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:232
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:235
 msgid "Pezik ramdisk type 1, bank 4 (banking, not bit-mapped)"
 msgstr "Pezik-Ramdisk Typ 1, Bank 4 (Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:233
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:236
 msgid "Pezik ramdisk type 1, bank 5 (banking, not bit-mapped)"
 msgstr "Pezik-Ramdisk Typ 1, Bank 5 (Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:234
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:237
 msgid "Pezik ramdisk type 1, bank 6 (banking, not bit-mapped)"
 msgstr "Pezik-Ramdisk Typ 1, Bank 6 (Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:235
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:238
 msgid "Pezik ramdisk type 1, bank 7 (banking, not bit-mapped)"
 msgstr "Pezik-Ramdisk Typ 1, Bank 7 (Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:236
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:239
 msgid "Z80 SIO Channel A data register (Z80 SIO command/data, not bit-mapped)"
 msgstr ""
 "Z80 SIO Kanal A Datenregister (Z80 SIO Befehl/Daten, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:237
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:240
 msgid "Z80 SIO Channel B data register (Z80 SIO command/data, not bit-mapped)"
 msgstr ""
 "Z80 SIO Kanal B Datenregister (Z80 SIO Befehl/Daten, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:238
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:241
 msgid ""
 "Z80 SIO Channel A control register (Z80 SIO command/data, not bit-mapped)"
 msgstr ""
 "Z80 SIO Kanal A Steuerregister (Z80 SIO Befehl/Daten, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:239
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:242
 msgid ""
 "Z80 SIO Channel B control register (Z80 SIO command/data, not bit-mapped)"
 msgstr ""
 "Z80 SIO Kanal B Steuerregister (Z80 SIO Befehl/Daten, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:240
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:243
 msgid ""
 "Std ramdisk reset bank/offset to 0 (read trigger) (banking, not bit-mapped)"
 msgstr ""
 "Std-Ramdisk Bank/Offset auf 0 zurücksetzen (Auslösung durch Lesen) (Banking, "
 "nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:241
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:244
 msgid "Std ramdisk read byte at offset (auto-incr) (banking, not bit-mapped)"
 msgstr ""
 "Std-Ramdisk Byte am Offset lesen (Auto-Inkr) (Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:242
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:245
 msgid ""
 "Std ramdisk read byte at offset (auto-incr) - MZ-1500/MZ-700 layout "
 "(banking, not bit-mapped)"
@@ -9271,7 +9290,7 @@ msgstr ""
 "Std-Ramdisk Byte am Offset lesen (Auto-Inkr) - Layout MZ-1500/MZ-700 "
 "(Banking, nicht bitweise belegt)"
 
-#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:243
+#: src/ui-imgui/debugger/ioview/io_catalog_msgids.cpp:246
 msgid "Std ramdisk write byte at offset (auto-incr) (banking, not bit-mapped)"
 msgstr ""
 "Std-Ramdisk Byte am Offset schreiben (Auto-Inkr) (Banking, nicht bitweise "
@@ -10212,7 +10231,7 @@ msgstr "BIN-Bereich laden"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:200
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:201
 msgid "File size"
 msgstr "Dateigröße"
 
@@ -11541,139 +11560,145 @@ msgstr "Regionen"
 msgid "No region available"
 msgstr "Keine Region verfügbar"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:616
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:687
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:723
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:632
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:703
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:739
 msgid "ROM 0000"
 msgstr "ROM 0000"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:617
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:630
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:643
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:656
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:688
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:697
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:724
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:737
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:633
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:646
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:659
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:672
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:704
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:713
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:740
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:755
 msgid "Mount"
 msgstr "Einbinden"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:620
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:635
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:648
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:660
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:691
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:701
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:727
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:740
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:636
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:651
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:664
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:676
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:707
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:717
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:743
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:758
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:255
 msgid "Umount"
 msgstr "Trennen"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:629
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:645
 msgid "CG-ROM 1000"
 msgstr "CG-ROM 1000"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:642
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:658
 msgid "CG-RAM/VRAM"
 msgstr "CG-RAM/VRAM"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:655
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:696
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:671
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:712
 msgid "ROM E000"
 msgstr "ROM E000"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:665
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:706
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:681
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:722
 msgid "Inhibit"
 msgstr "Sperren"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:675
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:714
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:771
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:691
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:730
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:789
 msgid "Mount All"
 msgstr "Alle einbinden"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:683
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:719
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:777
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:699
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:735
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:795
 msgid "Umount All"
 msgstr "Alle aushängen"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:732
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:748
 msgid "Upper area"
 msgstr "Oberer Bereich"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:745
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:763
 msgid "D000 SPEC"
 msgstr "D000 SPEC"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:752
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:770
 msgid "NONE (VRAM)"
 msgstr "NONE (VRAM)"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:754
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:772
 msgid "PCG1"
 msgstr "PCG1"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:755
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:773
 msgid "PCG2"
 msgstr "PCG2"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:756
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:774
 msgid "PCG3"
 msgstr "PCG3"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:919
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:939
 msgid "Left: rotate, Right: menu"
 msgstr "Links: rotieren, Rechts: Menü"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:921
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1414
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:940
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1445
 msgid "Right: menu"
 msgstr "Rechts: Menü"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1052
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:945
+msgid ""
+"Nothing is mapped here while the PCG plane or CG-ROM is in the D000 window: "
+"a read returns the last byte on the data bus, a write is lost."
+msgstr "Solange die PCG-Ebene oder das CG-ROM im Fenster D000 liegt, ist hier nichts eingeblendet: ein Lesezugriff liefert das letzte Byte auf dem Datenbus, ein Schreibzugriff geht verloren."
+
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1083
 #, c-format
 msgid "MemExt page %s - open MemExt map settings"
 msgstr "MemExt-Seite %s - MemExt-Map-Einstellungen öffnen"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1158
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1189
 msgid "Memory Map - MZ-800###memmap_window"
 msgstr "Speicher-Map - MZ-800###memmap_window"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1160
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1191
 msgid "Memory Map - MZ-1500###memmap_window"
 msgstr "Speicher-Map - MZ-1500###memmap_window"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1162
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1193
 msgid "Memory Map - MZ-700###memmap_window"
 msgstr "Speicher-Map - MZ-700###memmap_window"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1250
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1281
 msgid "BNK"
 msgstr "BNK"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1251
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1282
 msgid "Banking"
 msgstr "Banking"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1261
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1306
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1292
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1337
 msgid "Addr"
 msgstr "Adresse"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1278
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1282
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1353
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1309
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1313
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1384
 msgid "MX"
 msgstr "MX"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1345
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1376
 msgid "Click: expand to normal mode"
 msgstr "Klick: in Normalmodus erweitern"
 
-#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1346
+#: src/ui-imgui/debugger/memmap/memmap_window.cpp:1377
 msgid "Click: collapse to compact mode"
 msgstr "Klick: in Kompaktmodus reduzieren"
 
@@ -11854,7 +11879,7 @@ msgid "Bytes (hex)"
 msgstr "Bytes (hex)"
 
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
-#: src/ui-imgui/topmenu/replay_window.cpp:341
+#: src/ui-imgui/topmenu/replay_window.cpp:342
 msgid "Current"
 msgstr "Aktuell"
 
@@ -13072,19 +13097,19 @@ msgstr "Start##profiler_run"
 msgid "Stop##profiler_run"
 msgstr "Stopp##profiler_run"
 
-#: src/ui-imgui/debugger/profiler/profiler_window.cpp:95
+#: src/ui-imgui/debugger/profiler/profiler_window.cpp:124
 msgid "CPU Profiler###profiler_window"
 msgstr "CPU-Profiler###profiler_window"
 
-#: src/ui-imgui/debugger/profiler/profiler_window.cpp:104
+#: src/ui-imgui/debugger/profiler/profiler_window.cpp:133
 msgid "Functions###profiler_tab_func"
 msgstr "Funktionen###profiler_tab_func"
 
-#: src/ui-imgui/debugger/profiler/profiler_window.cpp:104
+#: src/ui-imgui/debugger/profiler/profiler_window.cpp:133
 msgid "Per PC###profiler_tab_pc"
 msgstr "Pro PC###profiler_tab_pc"
 
-#: src/ui-imgui/debugger/profiler/profiler_window.cpp:105
+#: src/ui-imgui/debugger/profiler/profiler_window.cpp:134
 msgid "Coverage###profiler_tab_cov"
 msgstr "Abdeckung###profiler_tab_cov"
 
@@ -13208,81 +13233,81 @@ msgstr ""
 msgid "Cannot open the file for writing."
 msgstr "Die Datei lässt sich nicht zum Schreiben öffnen."
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3059
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3060
 msgid "Logs"
 msgstr "Protokolle"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3061
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3062
 msgid "Log samples"
 msgstr "Samples protokollieren"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3061
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3062
 msgid "Log events"
 msgstr "Ereignisse protokollieren"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3061
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3062
 msgid "Log writes"
 msgstr "Schreibzugriffe protokollieren"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3065
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3066
 msgid "Write per-frame sample log to TSV file"
 msgstr "Pro-Frame-Sample-Log in TSV-Datei schreiben"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3066
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3067
 msgid "Write state machine event log to TSV file"
 msgstr "State-Machine-Ereignisprotokoll in TSV-Datei schreiben"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3067
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3068
 msgid "Log every PSG register write to file (1:1 reconstruction)"
 msgstr "Jeden PSG-Registerzugriff in Datei protokollieren (1:1-Rekonstruktion)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3084
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3108
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3085
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
 #: src/ui-imgui/videorec/videorec_menu.cpp:138
 #: src/ui-imgui/videorec/videorec_menu.cpp:205
 msgid "REC"
 msgstr "REC"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3086
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3108
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3087
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
 msgid "waiting"
 msgstr "wartet"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3119
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3120
 #, c-format
 msgid "%u rows"
 msgstr "%u Zeilen"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3164
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3165
 msgid "Open the folder with the logs in the file manager"
 msgstr "Ordner mit den Protokollen im Dateimanager öffnen"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3189
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3190
 msgid "Export MIDI...###PSGScopeExportMidiBtn"
 msgstr "MIDI exportieren...###PSGScopeExportMidiBtn"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3190
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3191
 msgid "Save the recorded notes as a MIDI file"
 msgstr "Aufgezeichnete Noten als MIDI-Datei speichern"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3190
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3194
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3191
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3195
 msgid "No notes recorded yet"
 msgstr "Noch keine Noten aufgezeichnet"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3193
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3194
 msgid "Export CSV...###PSGScopeExportCsvBtn"
 msgstr "CSV exportieren...###PSGScopeExportCsvBtn"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3194
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3195
 msgid "Save the recorded notes as a CSV table"
 msgstr "Aufgezeichnete Noten als CSV-Tabelle speichern"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3199
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3200
 msgid "Tempo BPM"
 msgstr "Tempo BPM"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3203
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3204
 msgid ""
 "Tempo written into the MIDI file (40 to 300 BPM); the timing of the notes "
 "does not change"
@@ -13290,32 +13315,32 @@ msgstr ""
 "In die MIDI-Datei geschriebenes Tempo (40 bis 300 BPM); das Timing der Noten "
 "ändert sich nicht"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3207
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3208
 msgid "Clear...###PSGScopeClearBtn"
 msgstr "Leeren...###PSGScopeClearBtn"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3207
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3208
 msgid "Reset scope sample buffer and recorded notes"
 msgstr "Scope-Sample-Puffer und aufgezeichnete Noten zurücksetzen"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3221
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3222
 msgid "Last 10s"
 msgstr "Letzte 10s"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3221
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3222
 msgid "Last 30s"
 msgstr "Letzte 30s"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3230
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3231
 #, c-format
 msgid "CH%u"
 msgstr "CH%u"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3231
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3232
 msgid "CH3 (Noise)"
 msgstr "CH3 (Rauschen)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3243
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3244
 msgid ""
 "Stereo: the left half of a swatch is the left chip, the right half the right "
 "chip"
@@ -13323,34 +13348,34 @@ msgstr ""
 "Stereo: Die linke Hälfte eines Farbfelds ist der linke Chip, die rechte "
 "Hälfte der rechte Chip"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3285
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3286
 msgid "Time"
 msgstr "Zeit"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3287
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3288
 #, c-format
 msgid "Notes: %u"
 msgstr "Noten: %u"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3292
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3293
 msgid "Emulation paused, nothing is captured"
 msgstr "Emulation pausiert, es wird nichts aufgezeichnet"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3301
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3302
 msgid "Emulated time recorded by the scope since it started or since Clear"
 msgstr ""
 "Emulierte Zeit, die das Fenster seit dem Start oder seit Clear aufgezeichnet "
 "hat"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3338
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3339
 msgid "Export error"
 msgstr "Exportfehler"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3339
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3340
 msgid "Log error"
 msgstr "Protokollfehler"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3343
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3344
 #, c-format
 msgid ""
 "The %u recorded notes and the history of the strips are deleted. Logs and "
@@ -13359,31 +13384,31 @@ msgstr ""
 "Die %u aufgezeichneten Noten und der Verlauf der Streifen werden gelöscht. "
 "Protokolle und exportierte Dateien bleiben erhalten."
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3345
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3346
 msgid "Clear Recorded Notes?"
 msgstr "Aufgezeichnete Noten leeren?"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3346
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3347
 msgid "Clear###PSGScopeClearConfirm"
 msgstr "Leeren###PSGScopeClearConfirm"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3403
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3404
 msgid "PSG Audio Scope###PSGAudioScope"
 msgstr "PSG Audio Scope###PSGAudioScope"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3434
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3435
 msgid "PSG (chip 0)"
 msgstr "PSG (Chip 0)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3434
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3435
 msgid "PSG Left (chip 0)"
 msgstr "PSG Links (Chip 0)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3434
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3435
 msgid "PSG Right (chip 1)"
 msgstr "PSG Rechts (Chip 1)"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3440
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3441
 msgid "Piano roll"
 msgstr "Piano-Roll"
 
@@ -18191,7 +18216,7 @@ msgstr "Joystick-Einrichtung"
 msgid "Apply"
 msgstr "Anwenden"
 
-#: src/ui-imgui/main_window.cpp:124
+#: src/ui-imgui/main_window.cpp:125
 msgid "No audio device - running without sound"
 msgstr "Kein Audiogerät - Betrieb ohne Ton"
 
@@ -18405,67 +18430,67 @@ msgstr "MCP-Aktivität löschen?"
 msgid "Clear##mcp_act_confirm_clear_yes"
 msgstr "Löschen##mcp_act_confirm_clear_yes"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:94
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:96
 msgid "127.0.0.1 (localhost only)"
 msgstr "127.0.0.1 (nur localhost)"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:95
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:97
 msgid "0.0.0.0 (all interfaces - RISKY)"
 msgstr "0.0.0.0 (alle Schnittstellen - RISKANT)"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:100
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:102
 msgid "wild (no restrictions, dev default)"
 msgstr "wild (keine Einschränkungen, Dev-Standard)"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:101
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:103
 msgid "confined (workspace write-only) [V1.A]"
 msgstr "confined (nur Schreiben im Workspace) [V1.A]"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:102
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:104
 msgid "sandboxed (whitelist + auth) [V1.A]"
 msgstr "sandboxed (Whitelist + Authentifizierung) [V1.A]"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:103
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:105
 msgid "observer (read-only) [V1.A]"
 msgstr "observer (nur Lesen) [V1.A]"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:111
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:113
 msgid "OFF (no log file)"
 msgstr "OFF (keine Protokolldatei)"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:112
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:114
 msgid "ERROR"
 msgstr "ERROR"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:113
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:115
 msgid "WARNING"
 msgstr "WARNING"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:114
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:116
 msgid "INFO"
 msgstr "INFO"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:115
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:117
 msgid "DEBUG"
 msgstr "DEBUG"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:123
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:125
 msgid "none (single append-only file)"
 msgstr "none (einzelne Append-only-Datei)"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:124
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:126
 msgid "size (rotate at max bytes)"
 msgstr "size (Rotation bei max. Bytes)"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:125
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:127
 msgid "time (rotate on time interval)"
 msgstr "time (Rotation nach Zeitintervall)"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:269
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:277
 msgid "Auto-start TCP server on emulator startup##mcp_auto_start"
 msgstr "TCP-Server beim Emulatorstart automatisch starten##mcp_auto_start"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:277
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:285
 msgid ""
 "WARNING: 0.0.0.0 exposes the server to any network client. V0 has no "
 "authentication."
@@ -18473,7 +18498,7 @@ msgstr ""
 "WARNUNG: 0.0.0.0 macht den Server für jeden Netzwerk-Client zugänglich. V0 "
 "hat keine Authentifizierung."
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:286
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:294
 msgid ""
 "Note: profile enforcement (file whitelist, capability gating, tool "
 "restrictions) lands in V1.A. V0 only persists the selected value."
@@ -18481,18 +18506,18 @@ msgstr ""
 "Hinweis: Die Profildurchsetzung (Datei-Whitelist, Capability-Gating, Tool-"
 "Beschränkungen) kommt in V1.A. V0 speichert nur den gewählten Wert."
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:312
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:320
 msgid ""
 "Log of the Python wrapper mcp_server.py. Changes apply on its next startup."
 msgstr ""
 "Protokoll des Python-Wrappers mcp_server.py. Änderungen werden bei seinem "
 "nächsten Start wirksam."
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:337
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:345
 msgid "Empty = default mcp-server/mcp_server.log. Absolute path recommended."
 msgstr "Leer = Standard mcp-server/mcp_server.log. Absoluter Pfad empfohlen."
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:362
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:370
 msgid ""
 "Python TimedRotatingFileHandler 'when' token: S (seconds), M (minutes), H "
 "(hours), D (days), midnight, W0-W6 (weekday)."
@@ -18500,51 +18525,51 @@ msgstr ""
 "'when'-Token für Python TimedRotatingFileHandler: S (Sekunden), M (Minuten), "
 "H (Stunden), D (Tage), midnight, W0-W6 (Wochentag)."
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:431
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:439
 msgid "TCP port"
 msgstr "TCP-Port"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:432
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:440
 msgid "Bind address"
 msgstr "Bind-Adresse"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:433
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:441
 msgid "Security profile"
 msgstr "Sicherheitsprofil"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:434
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:442
 msgid "Log level"
 msgstr "Protokollstufe"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:435
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:443
 msgid "Log path"
 msgstr "Protokollpfad"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:436
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:444
 msgid "Rotation"
 msgstr "Rotation"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:437
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:445
 msgid "Max size (MB)"
 msgstr "Max. Größe (MB)"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:438
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:446
 msgid "Time when"
 msgstr "Zeitpunkt (when)"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:439
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:447
 msgid "Keep files"
 msgstr "Dateien behalten"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:454
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:462
 msgid "MCP Server Settings"
 msgstr "MCP-Server-Einstellungen"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:462
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:470
 msgid "Server"
 msgstr "Server"
 
-#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:467
+#: src/ui-imgui/mcp_activity/mcp_settings_dialog.cpp:475
 msgid "Wrapper log"
 msgstr "Wrapper-Protokoll"
 
@@ -19246,9 +19271,9 @@ msgstr "Schreibschutz"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1248
 #: src/ui-imgui/topmenu/menu_replay.cpp:157
-#: src/ui-imgui/topmenu/replay_window.cpp:291
-#: src/ui-imgui/topmenu/replay_window.cpp:312
-#: src/ui-imgui/topmenu/replay_window.cpp:323
+#: src/ui-imgui/topmenu/replay_window.cpp:292
+#: src/ui-imgui/topmenu/replay_window.cpp:313
+#: src/ui-imgui/topmenu/replay_window.cpp:324
 msgid "Rewind"
 msgstr "Zurück zum Checkpoint"
 
@@ -19405,8 +19430,8 @@ msgstr "Joystick-Einrichtung..."
 #: src/ui-imgui/overlay/overlay_actions.cpp:1303
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:163
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:199
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:651
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:658
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:652
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:659
 msgid "Save Screenshot As..."
 msgstr "Screenshot speichern unter..."
 
@@ -19419,7 +19444,7 @@ msgstr "Geänderte Bilder aufzeichnen"
 #: src/ui-imgui/overlay/overlay_actions.cpp:1307
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:190
 #: src/ui-imgui/videorec/videorec_menu.cpp:115
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:242
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:243
 msgid "Start Recording"
 msgstr "Aufnahme starten"
 
@@ -19427,7 +19452,7 @@ msgstr "Aufnahme starten"
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:195
 #: src/ui-imgui/videorec/videorec_menu.cpp:135
 #: src/ui-imgui/videorec/videorec_menu.cpp:442
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:243
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:244
 msgid "Pause Recording"
 msgstr "Aufnahme pausieren"
 
@@ -19440,27 +19465,27 @@ msgstr "In Echtzeit aufnehmen"
 #: src/ui-imgui/overlay/overlay_actions.cpp:1312
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:266
 #: src/ui-imgui/topmenu/menu_replay.cpp:141
-#: src/ui-imgui/topmenu/replay_window.cpp:291
-#: src/ui-imgui/topmenu/replay_window.cpp:306
-#: src/ui-imgui/topmenu/replay_window.cpp:317
+#: src/ui-imgui/topmenu/replay_window.cpp:292
+#: src/ui-imgui/topmenu/replay_window.cpp:307
+#: src/ui-imgui/topmenu/replay_window.cpp:318
 msgid "Record Inputs..."
 msgstr "Eingaben aufnehmen..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1313
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:267
 #: src/ui-imgui/topmenu/menu_replay.cpp:147
-#: src/ui-imgui/topmenu/replay_window.cpp:291
-#: src/ui-imgui/topmenu/replay_window.cpp:308
-#: src/ui-imgui/topmenu/replay_window.cpp:319
+#: src/ui-imgui/topmenu/replay_window.cpp:292
+#: src/ui-imgui/topmenu/replay_window.cpp:309
+#: src/ui-imgui/topmenu/replay_window.cpp:320
 msgid "Play Replay..."
 msgstr "Replay abspielen..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1314
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:268
 #: src/ui-imgui/topmenu/menu_replay.cpp:151
-#: src/ui-imgui/topmenu/replay_window.cpp:291
-#: src/ui-imgui/topmenu/replay_window.cpp:310
-#: src/ui-imgui/topmenu/replay_window.cpp:321
+#: src/ui-imgui/topmenu/replay_window.cpp:292
+#: src/ui-imgui/topmenu/replay_window.cpp:311
+#: src/ui-imgui/topmenu/replay_window.cpp:322
 msgid "Stop Replay"
 msgstr "Replay stoppen"
 
@@ -19664,8 +19689,8 @@ msgstr "Ausgewähltes einlegen"
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:159
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:164
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:196
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:651
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:656
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:652
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:657
 msgid "Save Screenshot"
 msgstr "Screenshot speichern"
 
@@ -19676,7 +19701,7 @@ msgstr "Videoaufnahme"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:190
 #: src/ui-imgui/videorec/videorec_menu.cpp:115
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:242
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:243
 msgid "Stop Recording"
 msgstr "Aufnahme beenden"
 
@@ -20312,30 +20337,30 @@ msgid "Image size: %u x %u"
 msgstr "Bildgröße: %u x %u"
 
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:603
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:604
 msgid "Area"
 msgstr "Bereich"
 
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:608
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:609
 msgid "Scale"
 msgstr "Maßstab"
 
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:629
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:632
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:636
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:640
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:630
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:633
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:637
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:641
 msgid "Frame series"
 msgstr "Frame-Serie"
 
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:377
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:604
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:605
 msgid "Whole frame with border"
 msgstr "Ganzes Bild mit Rahmen"
 
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:377
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:603
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:604
 msgid "Picture without border"
 msgstr "Bild ohne Rahmen"
 
@@ -20373,67 +20398,67 @@ msgstr ""
 "Geänderte Bilder aufzeichnen speichert emulierte Bilder in einen neuen "
 "Ordner."
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:567
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:568
 msgid "Screenshot Control"
 msgstr "Screenshot-Steuerung"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:584
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:585
 msgid "Frame series off"
 msgstr "Frame-Serie aus"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:587
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:588
 msgid "Frame series recording"
 msgstr "Frame-Serie läuft"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:590
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:591
 msgid "Frame series writing"
 msgstr "Frame-Serie wird geschrieben"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:593
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:594
 msgid "Frame series failed"
 msgstr "Frame-Serie fehlgeschlagen"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:614
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:616
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:621
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:615
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:617
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:622
 msgid "Last screenshot"
 msgstr "Letzter Screenshot"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:627
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:628
 #, c-format
 msgid "Recording: %u files of %u frames"
 msgstr "Aufnahme: %u Dateien aus %u Frames"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:631
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:632
 #, c-format
 msgid "Writing: %u files"
 msgstr "Schreibt: %u Dateien"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:635
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:636
 #, c-format
 msgid "Stopped after %u files: %s"
 msgstr "Angehalten nach %u Dateien: %s"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:638
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:639
 #, c-format
 msgid "Last: %u files of %u frames"
 msgstr "Zuletzt: %u Dateien aus %u Frames"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:644
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:645
 msgid "Series folder"
 msgstr "Ordner der Serie"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:651
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:661
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:652
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:662
 msgid "Start Frame Series"
 msgstr "Frame-Serie starten"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:652
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:661
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:653
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:662
 msgid "Stop Frame Series"
 msgstr "Frame-Serie beenden"
 
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:665
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:666
 msgid ""
 "The frame series saves a PNG of every changed emulated frame into a new "
 "folder."
@@ -21885,8 +21910,8 @@ msgid "Current frame %u of %u"
 msgstr "Aktueller Frame %u von %u"
 
 #: src/ui-imgui/topmenu/menu_replay.cpp:252
-#: src/ui-imgui/topmenu/replay_window.cpp:328
-#: src/ui-imgui/topmenu/replay_window.cpp:336
+#: src/ui-imgui/topmenu/replay_window.cpp:329
+#: src/ui-imgui/topmenu/replay_window.cpp:337
 msgid "Seek"
 msgstr "Springen"
 
@@ -22013,36 +22038,36 @@ msgstr "Versionsprüfung einrichten"
 msgid "MCP Activity##menu_mcp_activity"
 msgstr "MCP Activity##menu_mcp_activity"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:151
+#: src/ui-imgui/topmenu/replay_window.cpp:152
 msgid "Replay Control"
 msgstr "Replay-Steuerung"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:192
+#: src/ui-imgui/topmenu/replay_window.cpp:193
 msgid "Seeking"
 msgstr "Springt"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:253
+#: src/ui-imgui/topmenu/replay_window.cpp:254
 #, c-format
 msgid "%u (frames %u - %u, %u kB)"
 msgstr "%u (Frames %u - %u, %u kB)"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:260
+#: src/ui-imgui/topmenu/replay_window.cpp:261
 msgid "Checkpoints"
 msgstr "Checkpoints"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:265
+#: src/ui-imgui/topmenu/replay_window.cpp:266
 msgid "Rewinds"
 msgstr "Rücksprünge"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:270
+#: src/ui-imgui/topmenu/replay_window.cpp:271
 msgid "Seek target"
 msgstr "Zielframe"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:274
+#: src/ui-imgui/topmenu/replay_window.cpp:275
 msgid "Deviated"
 msgstr "Abgewichen"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:325
+#: src/ui-imgui/topmenu/replay_window.cpp:326
 msgid ""
 "Rewind goes back to the previous checkpoint; while recording the inputs "
 "after it are dropped."
@@ -22050,14 +22075,14 @@ msgstr ""
 "Rewind springt zum vorherigen Checkpoint zurück; bei der Aufnahme werden die "
 "Eingaben danach verworfen."
 
-#: src/ui-imgui/topmenu/replay_window.cpp:350
+#: src/ui-imgui/topmenu/replay_window.cpp:351
 #, c-format
 msgid "Frame %d = %s; back via a checkpoint, forward at maximum speed."
 msgstr ""
 "Frame %d = %s; zurück über einen Checkpoint, vorwärts mit maximaler "
 "Geschwindigkeit."
 
-#: src/ui-imgui/topmenu/replay_window.cpp:355
+#: src/ui-imgui/topmenu/replay_window.cpp:356
 msgid "Available while playing a replay."
 msgstr "Während der Wiedergabe eines Replays verfügbar."
 
@@ -22226,7 +22251,7 @@ msgid "Keep as cut with transition"
 msgstr "Als Schnitt mit Übergang behalten"
 
 #: src/ui-imgui/videorec/videorec_menu.cpp:135
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:243
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:244
 msgid "Resume Recording"
 msgstr "Aufnahme fortsetzen"
 
@@ -22308,8 +22333,8 @@ msgid "Recording time base: %s"
 msgstr "Zeitbasis der Aufnahme: %s"
 
 #: src/ui-imgui/videorec/videorec_menu.cpp:446
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:243
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:264
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:244
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:265
 msgid "Add Marker"
 msgstr "Markierung hinzufügen"
 
@@ -22344,58 +22369,58 @@ msgstr "Neuer Versuch: zurückgespult auf %s"
 msgid "Recording seam (snapshot loaded)"
 msgstr "Schnittstelle in der Aufnahme (Schnappschuss geladen)"
 
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:161
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:162
 msgid "Recording Remote Control"
 msgstr "Aufnahme-Fernbedienung"
 
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:187
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:188
 msgid "Video frames"
 msgstr "Videobilder"
 
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:192
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:193
 #, c-format
 msgid "%s (%u files)"
 msgstr "%s (%u Dateien)"
 
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:206
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:207
 #, c-format
 msgid "%u (paused)"
 msgstr "%u (pausiert)"
 
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:211
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:212
 msgid "Segment"
 msgstr "Segment"
 
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:213
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:220
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:214
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:221
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:463
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:488
 msgid "Time base"
 msgstr "Zeitbasis"
 
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:217
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:218
 msgid "Last event"
 msgstr "Letztes Ereignis"
 
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:221
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:222
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:459
 msgid "Retake mode"
 msgstr "Modus für neue Versuche"
 
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:271
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:272
 msgid "Marker label (empty = Marker N)"
 msgstr "Markierungstext (leer = Marker N)"
 
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:301
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:302
 msgid "Switches immediately, also while recording (starts a new segment)."
 msgstr ""
 "Wechselt sofort, auch während der Aufnahme (beginnt ein neues Segment)."
 
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:311
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:312
 msgid "Applies from the next recording."
 msgstr "Gilt ab der nächsten Aufnahme."
 
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:314
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:315
 #, c-format
 msgid "Current recording: %s"
 msgstr "Aktuelle Aufnahme: %s"
@@ -22601,6 +22626,18 @@ msgstr "MZ-1500 Virtuelle Tastatur"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800 Virtuelle Tastatur"
+
+#~ msgid "PCG palette"
+#~ msgstr "PCG-Palette"
+
+#~ msgid "PCG color index"
+#~ msgstr "PCG-Farbindex"
+
+#~ msgid "PCG palette (IGRB)"
+#~ msgstr "PCG-Palette (IGRB)"
+
+#~ msgid "Select existing .MZQ file or create new QD image"
+#~ msgstr "Existierende .MZQ-Datei auswählen oder neues QD-Image erstellen"
 
 #~ msgid "Also available in Tools > Version Check."
 #~ msgstr "Auch unter Werkzeuge > Versionsprüfung."

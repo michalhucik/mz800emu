@@ -143,8 +143,13 @@ trace logu a nespustí breakpoint na změnu módu. "MZ-700" zapisuje 0x08
 |--------|--------|------|
 | $0000-$0FFF | ROM / RAM | `ROM_0000` |
 | $1000-$CFFF | vždy RAM | - |
-| $D000-$EFFF | SPEC oblast - rotace mezi NONE / CGROM / PCG1 / PCG2 / PCG3 | SPEC maska v map |
-| $F000-$FFFF | ROM_UPPER (= ROM E800) / RAM | `ROM_UPPER` |
+| $D000-$EFFF | SPEC oblast - rotace mezi NONE / CGROM / PCG1 / PCG2 / PCG3; s NONE VRAM, porty a ROM / RAM podle `ROM_UPPER` | SPEC maska v map + `ROM_UPPER` |
+| $F000-$FFFF | ROM_UPPER (= ROM E800) / RAM; při překryvu (SPEC jiný než NONE) "(bus)" | `ROM_UPPER` |
+
+Při překryvu okna $D000 rovinou PCG nebo CG-ROM není na $F000-$FFFF nic:
+čtení vrací poslední bajt, který byl na datové sběrnici, zápis se ztratí
+(změřeno na skutečném MZ-1500). Buňka má štítek "(bus)". `ROM_UPPER` se
+při překryvu dál mění, ale projeví se až po zrušení překryvu (OUT 0E6h).
 
 ### Prohibited mode (MZ-800 + MZ-700)
 

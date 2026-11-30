@@ -2387,7 +2387,7 @@ Unified access to media operations across 11 supported slots:
 | `cmt` | CMT cassette (.tmz, .tzx, .mzf, .m12, .mzt, .tap, .wav, .wave) |
 | `fdc0_fd0` .. `fdc0_fd3` | WD279x FDC0 (standard, ports 0xD8-0xDF) drives 0..3 (.dsk) |
 | `fdc1_fd0` .. `fdc1_fd3` | WD279x FDC1 (secondary, ports 0x58-0x5F) drives 0..3 (.dsk) |
-| `qd` | MZ-1F11 Quick Disk (.mzq) |
+| `qd` | MZ-1F11 Quick Disk (.mzq; .qdf read only) |
 | `ide8` | IDE8 master HDD (.img) |
 
 A slot is unavailable if the arch build does not include the
@@ -2604,7 +2604,10 @@ boot loader), it is switched the same way as the MZ-1F11 menu choice,
 which disconnects the Unicard boot loader from the QD; the response
 reports this with `"switched_to_mz1f11": true`. `ro` sets write
 protection the same way as the menu toggle (the choice is saved to
-the configuration).
+the configuration). The slot also accepts a QDF image (`.qdf`,
+recognized by the header `-QD format-`): it is always inserted write
+protected whatever `ro` says and the file is never written (see the
+Quick Disk documentation, section QDF images).
 
 ### `emu_media_eject`
 

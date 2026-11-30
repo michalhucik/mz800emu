@@ -10,7 +10,8 @@
  *     v D000-EFFF podle pole SPEC z `g_memory.map`; vykreslovač čte vždy
  *     všechny tři banky) a PCG usage (počet znakových pozic se zapnutou
  *     vrstvou PCG);
- *   - pravý sloupec: PCG palette (osm barev IGRB z portu 0xF1, živý obsah)
+ *   - pravý sloupec: Palette (osm položek palety z portu 0xF1, živý obsah;
+ *     paleta působí na výslednou barvu celé plochy obrazu, text i PCG)
  *     a společný oddíl Raster.
  *
  * Data jdou výhradně přes `gdg_mirror_snapshot()` (bez vedlejších účinků,
@@ -247,10 +248,24 @@ static void render_pcg_usage_section(const st_GDG_MIRROR_MZ1500 *snap)
 }
 
 /**
- * @brief Oddíl PCG palette: osm barev IGRB z portu 0xF1 (živý obsah palety).
+ * @brief Barva 0 až 7 (hodnota položky palety) -> hodnota IGRB obrazu.
  *
- * Index 0 znamená ve vykreslovači průhledný bod PCG. Klik na políčko otevře
- * bublinu s indexem a RGB.
+ * Stejný převod jako c_MZ700_COLORMAP v mz1500_framebuffer.c (barva 0 =
+ * černá, 1 až 7 = jasné barvy IGRB 9 až 15); políčko palety tak má barvu,
+ * jakou má bod na obrazovce. Při změně převodu ve vykreslovači změnit i zde.
+ */
+static const uint8_t k_mz1500_color_to_igrb[8] = {0, 9, 10, 11, 12, 13, 14, 15};
+
+/**
+ * @brief Oddíl Palette: osm položek palety z portu 0xF1 (živý obsah).
+ *
+ * Paleta působí na výslednou barvu každého bodu plochy obrazu (popředí
+ * a pozadí textu i body PCG, i při vypnuté vrstvě PCG); změřeno na stroji
+ * 2026-11-30. Index 0 vrstvy PCG je průhledný (pod ním je vidět text);
+ * položka 0 palety přitom dál barví text s barvou 0. Políčko má barvu
+ * výsledného bodu: hodnota položky (barva 0 až 7) se převede na IGRB jako
+ * ve vykreslovači (k_mz1500_color_to_igrb). Klik na políčko otevře bublinu
+ * s indexem, barvou, IGRB a RGB.
  *
  * @param snap  Kopie stavu GDG.
  */
@@ -260,7 +275,7 @@ static void render_pcg_palette_section(const st_GDG_MIRROR_MZ1500 *snap)
     /* index naposledy kliknutého políčka pro vyskakovací okno */
     static int s_popup_index = -1;
 
-    ui_chip_section(_("PCG palette"));
+    ui_chip_section(_("Palette"));
 
     const float side = floorf(ui_px(GDG_SWATCH));
     const float gap = floorf(ui_px(GDG_SWATCH_GAP));
@@ -268,7 +283,8 @@ static void render_pcg_palette_section(const st_GDG_MIRROR_MZ1500 *snap)
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ui_px(2.0f));
     for (int idx = 0; idx < 8; ++idx)
     {
-        const int igrb = snap->mode1500_color[idx] & 0x0F;
+        const unsigned color = (unsigned)(snap->mode1500_color[idx] & 0x07);
+        const unsigned igrb = k_mz1500_color_to_igrb[color];
         char btn_id[32];
         snprintf(btn_id, sizeof(btn_id), "##pcg_pal_%d", idx);
         if (idx > 0) ImGui::SameLine();
@@ -279,8 +295,8 @@ static void render_pcg_palette_section(const st_GDG_MIRROR_MZ1500 *snap)
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
         {
-            char tip[64];
-            snprintf(tip, sizeof(tip), "PCG color %d -> IGRB %u (0x%X)", idx, (unsigned)igrb, (unsigned)igrb);
+            char tip[128];
+            snprintf(tip, sizeof(tip), _("Palette entry %d -> color %u (IGRB %u)"), idx, color, igrb);
             ui_tooltip(tip);
         }
     }
@@ -291,10 +307,12 @@ static void render_pcg_palette_section(const st_GDG_MIRROR_MZ1500 *snap)
     {
         if (s_popup_index >= 0 && s_popup_index < 8)
         {
-            const int igrb = snap->mode1500_color[s_popup_index] & 0x0F;
+            const unsigned color = (unsigned)(snap->mode1500_color[s_popup_index] & 0x07);
+            const unsigned igrb = k_mz1500_color_to_igrb[color];
             uint32_t rgb = table[igrb];
-            ImGui::Text("%s: %d", _("PCG color index"), s_popup_index);
-            ImGui::Text("IGRB = %u (0x%X)", (unsigned)igrb, (unsigned)igrb);
+            ImGui::Text("%s: %d", _("Palette entry"), s_popup_index);
+            ImGui::Text("%s: %u", _("Color"), color);
+            ImGui::Text("IGRB = %u (0x%X)", igrb, igrb);
             ImGui::Text("RGB: 0x%06X", rgb & 0x00FFFFFFu);
             ImGui::Text("R=%u  G=%u  B=%u", (unsigned)((rgb >> 16) & 0xFFu), (unsigned)((rgb >> 8) & 0xFFu), (unsigned)((rgb) & 0xFFu));
             if (s_popup_index == 0)
@@ -311,7 +329,7 @@ static void render_pcg_palette_section(const st_GDG_MIRROR_MZ1500 *snap)
         char buf[96];
         uint64_t packed = 0;
         for (int i = 0; i < 8; ++i) packed |= (uint64_t)(snap->mode1500_color[i] & 0xFF) << (8 * i);
-        ui_kv_row(_("PCG palette (IGRB)"));
+        ui_kv_row(_("Palette entries"));
         chip_tooltip(NULL, "mode1500_color[0..7]");
         snprintf(buf, sizeof(buf), "%d, %d, %d, %d, %d, %d, %d, %d", snap->mode1500_color[0], snap->mode1500_color[1], snap->mode1500_color[2],
                  snap->mode1500_color[3], snap->mode1500_color[4], snap->mode1500_color[5], snap->mode1500_color[6], snap->mode1500_color[7]);
@@ -331,7 +349,7 @@ static void render_pcg_palette_section(const st_GDG_MIRROR_MZ1500 *snap)
  * čte jen kopii z `gdg_mirror_snapshot()`.
  *
  * Pás DMD přes celou šířku, pod ním dva sloupce: vlevo PCG bank mapping
- * a PCG usage, vpravo PCG palette a společný oddíl Raster.
+ * a PCG usage, vpravo Palette a společný oddíl Raster.
  */
 void gdg_window_render_mz1500(void)
 {

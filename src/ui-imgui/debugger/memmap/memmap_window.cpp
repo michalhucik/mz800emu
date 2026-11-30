@@ -187,7 +187,10 @@ extern "C" void memmap_window_register_persistence ( void *cmod_void )
  * @brief Vrátí dvojici (text label, ImU32 RGBA color) pro daný region kind.
  *
  * Centrální paleta sdílená napříč všemi architekturami. Konkrétní RGBA
- * hodnoty jsou V0 placeholder (V4 polish doladí).
+ * hodnoty jsou V0 placeholder (V4 polish doladí). Štítek MEMMAP_KIND_UNMAPPED
+ * se liší podle MZARCH: MZ-1500 "(bus)" (čte se poslední bajt sběrnice),
+ * jinde "(0xFF)" (MZ-800 a MZ-700 tento druh nevracejí). Štítky se
+ * nepřekládají (zkratky jako "RAM", "ROM").
  *
  * @param kind         Region kind z memmap_query().
  * @param[out] label   Statický string ukazatel s textem buňky.
@@ -263,7 +266,17 @@ static void memmap_kind_get_visual ( en_MEMMAP_REGION_KIND kind,
             *color = IM_COL32 ( 150, 30, 30, 255 );      /* červená */
             break;
         case MEMMAP_KIND_UNMAPPED:
+#if MZARCH == 1500
+            /* MZ-1500, 0F000h až 0FFFFh při překryvu okna 0D000h (SPEC != 0):
+             * nic nebudí sběrnici, čtení vrací poslední bajt datové sběrnice
+             * (ne 0FFh), zápis se ztratí. Změřeno na stroji 2026-11-30.
+             * Vysvětlení nese bublina buňky (memmap_render_banking_combined_cell). */
+            *label = "(bus)";
+#else
+            /* MZ-800 a MZ-700 tento druh z memmap_query() nevracejí;
+             * štítek je jen pojistka. */
             *label = "(0xFF)";
+#endif
             *color = IM_COL32 ( 70, 70, 70, 255 );
             break;
         default:
@@ -585,8 +598,11 @@ static void memmap_banking_left_click ( int row )
             break;
         }
         case 0x0f:
-            /* $F000 - toggle ROM_UPPER (= mapování horní ROM E800-FFFF).
-             * Pozn: ROM_UPPER ovládá také $D000-$EFFF (vrátí RAM pokud OFF). */
+            /* $F000 - toggle ROM_UPPER (horní oblast: VRAM D000, porty
+             * E000-E008, ROM E800-FFFF; bez něj RAM). Platí jen bez překryvu
+             * (SPEC = 0). Při překryvu se ROM_UPPER mění také, ale na sběrnici
+             * se neprojeví: D000-EFFF ukazuje překryv a F000-FFFF nic (poslední
+             * bajt sběrnice); projeví se až po OUT 0E6h. */
             memmap_request_map_toggle ( MEMORY_MZ1500_MAP_FLAG_ROM_UPPER );
             break;
         default: return;
@@ -731,9 +747,11 @@ static void memmap_banking_render_popup_content ( void )
     };
     if ( ImGui::BeginMenu ( _L( "Upper area" ) ) ) {
         /* "Upper area" = ROM_UPPER flag - ovládá VRAM $D000-$D7FF + ports
-         * $E000-$E008 + ROM E800-FFFF najednou (per mz1500_memory.h
-         * MEMORY_MZ1500_MAP_TEST_E800_ROM = MEMORY_MZ1500_MAP_TEST_D000_VRAM
-         * = ROM_UPPER && SPEC=0). */
+         * $E000-$E008 + ROM E800-FFFF najednou, ale jen bez překryvu
+         * (MEMORY_MZ1500_MAP_TEST_E800_ROM = MEMORY_MZ1500_MAP_TEST_D000_VRAM
+         * = ROM_UPPER && SPEC=0 v mz1500_memory.h). Při překryvu (SPEC != 0)
+         * je na D000-EFFF překryv a na F000-FFFF nic, ROM_UPPER se jen
+         * zapamatuje pro stav po OUT 0E6h. */
         if ( ImGui::MenuItem ( _L( "Mount" ) ) ) {
             memmap_request_map_change ( 0, MEMORY_MZ1500_MAP_FLAG_ROM_UPPER );
         };
@@ -867,6 +885,9 @@ static inline float memmap_banking_total_width ( void )
  * Total šířka Banking buňky vnější tabulky musí být součet obou + tiny
  * padding (= setup viz hlavní render).
  *
+ * Bublina při najetí: nápověda ke klikům; na MZ-1500 nad buňkou
+ * MEMMAP_KIND_UNMAPPED navíc věta, co oblast při překryvu vrací.
+ *
  * @param kind      Druh regionu (z memmap_query).
  * @param row       4 kB stránka 0..15.
  * @param bg_color  Barva pozadí (sdílená přes obě sub-části).
@@ -915,10 +936,20 @@ static void memmap_render_banking_combined_cell ( en_MEMMAP_REGION_KIND kind,
      * menu vždy). Drive byl tooltip na header, ale po revertu na čistý
      * TableHeader header tooltip zmizel - vrátíme ho do banking buněk. */
     if ( ImGui::IsItemHovered ( ) ) {
-        if ( clickable )
-            ui_tooltip_show (_ ( "Left: rotate, Right: menu" ) );
-        else
-            ui_tooltip_show (_ ( "Right: menu" ) );
+        const char *hint = clickable ? _ ( "Left: rotate, Right: menu" )
+                                     : _ ( "Right: menu" );
+#if MZARCH == 1500
+        /* MZ-1500: štítek "(bus)" sám nevysvětluje, co oblast vrací. */
+        if ( kind == MEMMAP_KIND_UNMAPPED ) {
+            ui_tooltip_showf ( "%s\n%s",
+                               _ ( "Nothing is mapped here while the PCG plane or CG-ROM is in the D000 window: a read returns the last byte on the data bus, a write is lost." ),
+                               hint );
+        } else {
+            ui_tooltip_show ( hint );
+        };
+#else
+        ui_tooltip_show ( hint );
+#endif
     };
 
     /* Pravý klik = popup. Funguje vždy (i nad neklikatelnými řádky)

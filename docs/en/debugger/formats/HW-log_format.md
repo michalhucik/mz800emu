@@ -280,7 +280,8 @@ Payload (6 B):
         - DATA_WRITE/READ: addr 0..3 (0xFE/0xFF in hardware notation -
           actually only the low 2 bits of addr after dispatch)
         - control writes: control addr 0xFC/0xFD (= addr 0/1)
-        - BUS_INPUT_CHANGE: bit pos of the pin (4 = PA4/CTC0, 5 = PA5/VBLN)
+        - BUS_INPUT_CHANGE: bit pos of the pin (4 = PA4/CTC0, 5 = PA5/VBLN;
+          on the MZ-1500 PA5 is the output OUT2 of counter 2, not VBLN)
         - IRQ_ACK_M2: returned interrupt_vector (LSB)
         - RETI_APPLIED: 0
 [2]   value

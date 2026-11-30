@@ -338,7 +338,11 @@ static inline const char* pioz80_dbg_get_port_event_name ( en_PIOZ80_PORT_EVENT 
             break;
 
         case PIOZ80_PORT_EVENT_PA5_VBLN:
+#if PIOZ80_PA5_IS_CTC2_OUT
+            retval = "PA5_CTC2";
+#else
             retval = "PA5_VBLN";
+#endif
             break;
 
         case PIOZ80_PORT_EVENT_PA01_PRINTER:
@@ -625,7 +629,13 @@ static inline void pioz80_port_interrupt_deactivate ( st_PIOZ80_PORT *port ) {
  * PA = 0x03
  *  PA0 - vstupni hodnota z nezapojeneho LPT
  *  PA1 - vstupni hodnota z nezapojeneho LPT
- * 
+ *  PA4 - OUT0 čítače 0 obvodu 8253 podle PIOZ80_PA4_FROM_CTC0_OUT (MZ-800
+ *        invertovaný, MZ-1500 bez inverze). Po resetu je OUT0 = 0
+ *        (ctc8253_init), PA4 je tedy na MZ-800 1 a na MZ-1500 0.
+ *  PA5 - PIOZ80_PA5_LEVEL(): MZ-800 VBLN (SIGNAL_GDG_VBLNK), MZ-1500 OUT2
+ *        čítače 2 (změřeno na stroji 2026-11-30). Po resetu je OUT2 = 0
+ *        (ctc8253_init), PA5 je tedy na MZ-1500 0.
+ *
  * PB = 0xff - zpusobeno pripojenim na vstupy do invertoru
  * 
  * TODO: proverit - PA6 a PA7 mi podle mereni obcas vykazovaly hazadrni stav "1"
@@ -638,8 +648,10 @@ static inline uint8_t pioz80_port_get_raw_input ( st_PIOZ80_PORT *port ) {
     const uint8_t g_pioz80_port_input[] = { 0x03, 0xff };
     uint8_t retval = g_pioz80_port_input[port->port_id];
     if ( port->port_id == PIOZ80_PORT_A ) {
-        retval |= ( CTC8253_OUT ( 0 ) == 1 ) ? 0 : 1 << 4; /* invertovany CTC0 */
-        retval |= SIGNAL_GDG_VBLNK ? 1 << 5 : 0x00;
+        /* PA4 z OUT0 čítače 0: MZ-800 invertovaný, MZ-1500 bez inverze */
+        retval |= ( uint8_t ) ( PIOZ80_PA4_FROM_CTC0_OUT ( CTC8253_OUT ( 0 ) ) << 4 );
+        /* PA5: MZ-800 VBLN, MZ-1500 OUT2 čítače 2 */
+        retval |= ( uint8_t ) ( PIOZ80_PA5_LEVEL ( ) << 5 );
         /* Centronics: připojená virtuální tiskárna řídí signál BUSY (PA0)
          * podle úrovně STROBE (PA7, výstupní bit v data_output). Reálné
          * chování pozorované v ovladači MRS: po assertu STROBE (PA7=1) host

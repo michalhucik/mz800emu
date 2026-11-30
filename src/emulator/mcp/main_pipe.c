@@ -413,6 +413,7 @@ static const char *const g_pipe_cmt_order_values[] = { "name", "time", NULL };
  *    AI klienty i testy; viz cmt_cli.h)
  *  - --fdd, --fdd0 .. --fdd7, --fdd-readonly (= DSK obrazy v disketových
  *    mechanikách od startu; viz fdc_cli.h)
+ *  - --qd, --qd-readonly (= Quick Disk od startu; viz qdisk_cli.h)
  *
  * Ostatní vyhradíme pro standardní `mz800emu.exe`.
  */
@@ -481,6 +482,11 @@ static const st_SDLAPP_OPTION_DEF g_pipe_known_options[] = {
       "Same as --fdd 7=<filepath>." },
     { "--fdd-readonly",         SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING, NULL, "<N>",
       "Write-protect floppy drive N (0-7) for this session only (repeatable)." },
+    { "--qd",                   SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING, NULL, "<filepath|dir>",
+      "Insert a Quick Disk at startup: an .mzq or .qdf image, or a directory "
+      "(virtual Quick Disk); the path is saved to the INI unless --no-save-ini." },
+    { "--qd-readonly",          SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,   NULL, NULL,
+      "Write-protect the Quick Disk for this session only." },
     { NULL, SDLAPP_OPTION_FLAG, SDLAPP_OPTVAL_NONE, NULL, NULL, NULL }
 };
 

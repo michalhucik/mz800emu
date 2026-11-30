@@ -50,6 +50,7 @@ jinou odmítne hláškou `Unknown option: <volba>` na stderr a nespustí se:
 | `--no-first-run-windows` | zastaralá, totéž co `--no-version-check` |
 | `--cmt <soubor\|adresář>` (opakovatelná), `--cmt-recursive`, `--cmt-order <name\|time>`, `--cmt-play`, `--cmt-play-pause`, `--cmt-boot` | páska ve virtuálním kazetofonu od startu (více souborů nebo adresář = nová páska ze všech souborů) |
 | `--fdd <N>=<soubor>`, `--fdd0` až `--fdd7`, `--fdd-readonly <N>` | obrazy DSK v disketových mechanikách od startu |
+| `--qd <soubor\|adresář>`, `--qd-readonly` | Quick Disk (obraz `.mzq` nebo `.qdf`, nebo adresář jako virtuální Quick Disk) od startu |
 
 Ostatní volby `mz800emu.exe` (např. `--run-mzf`, `--speed`, `--mode-switch`,
 `--mcp-tcp-port`) v pipe režimu nejsou. Program se spustí nástrojem MCP

@@ -52,6 +52,7 @@ emulator does not start:
 | `--no-first-run-windows` | deprecated, same as `--no-version-check` |
 | `--cmt <file\|dir>` (repeatable), `--cmt-recursive`, `--cmt-order <name\|time>`, `--cmt-play`, `--cmt-play-pause`, `--cmt-boot` | tape in the virtual cassette recorder from the start (more files or a directory = a new tape from all files) |
 | `--fdd <N>=<file>`, `--fdd0` to `--fdd7`, `--fdd-readonly <N>` | DSK images in the floppy drives from the start |
+| `--qd <file\|dir>`, `--qd-readonly` | Quick Disk (`.mzq` or `.qdf` image, or a directory as a virtual Quick Disk) from the start |
 
 Other `mz800emu.exe` options (e.g. `--run-mzf`, `--speed`, `--mode-switch`,
 `--mcp-tcp-port`) are not available in pipe mode. Start a program with the

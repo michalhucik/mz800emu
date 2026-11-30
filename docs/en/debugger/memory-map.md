@@ -146,8 +146,14 @@ preserved).
 |---------|--------|------|
 | $0000-$0FFF | ROM / RAM | `ROM_0000` |
 | $1000-$CFFF | always RAM | - |
-| $D000-$EFFF | SPEC area - rotation between NONE / CGROM / PCG1 / PCG2 / PCG3 | SPEC mask in map |
-| $F000-$FFFF | ROM_UPPER (= ROM E800) / RAM | `ROM_UPPER` |
+| $D000-$EFFF | SPEC area - rotation between NONE / CGROM / PCG1 / PCG2 / PCG3; with NONE VRAM, ports and ROM / RAM by `ROM_UPPER` | SPEC mask in map + `ROM_UPPER` |
+| $F000-$FFFF | ROM_UPPER (= ROM E800) / RAM; "(bus)" while the window is overlaid (SPEC other than NONE) | `ROM_UPPER` |
+
+While the PCG plane or the CG-ROM overlays the $D000 window, nothing is
+mapped at $F000-$FFFF: a read returns the last byte that was on the data
+bus and a write is lost (measured on a real MZ-1500). The cell is labelled
+"(bus)". `ROM_UPPER` still changes during the overlay, but it takes effect
+only after the overlay ends (OUT 0E6h).
 
 ### Prohibited mode (MZ-800 + MZ-700)
 

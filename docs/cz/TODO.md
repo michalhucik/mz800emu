@@ -33,7 +33,7 @@
 Tyto rozdíly proti skutečným počítačům jsou známé. Buď je zatím nikdo nezměřil, nebo v emulátoru zůstávají záměrně.
 
 - **Prodloužené zápisy na porty 0E0h a 0E4h (MZ-700 PAL a MZ-1500).** Na skutečném MZ-700 PAL trvá zápis na port 0E0h o 1 takt procesoru déle a zápis na 0E4h o 2 takty déle. Na MZ-1500 trvá o 1 takt déle zápis na 0E4h, zápis na 0E0h normálně. Měřeno bylo jen s připojenou kartou Unicard; emulátor tyto zápisy neprodlužuje. Pravděpodobně je prodlužuje karta, ne počítač (MZ-800 bez karty je neprodlužuje). Rozhodne měření bez karty.
-- **Paleta MZ-1500 po resetu.** Jakou paletu (port 0F1h) má skutečný MZ-1500 po resetu, změřené není.
+- **Paleta MZ-1500 po resetu.** Jakou paletu (port 0F1h) má skutečný MZ-1500 po zapnutí a po resetu, změřené není. Emulátor ji po resetu nastaví na identitu (položka i = barva i); standardní IPL zapisuje identitu i sám. Rozdíl by byl vidět jen u programu, který se spustí bez IPL a paletu nezapíše.
 - **Útlum kanálů PSG.** Hlasitost kanálu PSG se nastavuje čtyřmi bity útlumu. V emulátoru mají přesně 2, 4, 8 a 16 dB podle katalogového listu, na skutečném MZ-800 naměřeno 1,89, 3,96, 7,75 a 16,11 dB. Rozdíl je nejvýš 0,25 dB.
 - **Kanál PSG s děličem tónu 001h.** Skutečný čip vydává obdélník 110,8 kHz, který za výstupní propustí působí jako stálá úroveň asi poloviční výchylky (0,49); takto se přehrávají vzorky. Emulátor obdélník negeneruje a vydává rovnou tuto stálou úroveň.
 - **Výstupní propust.** Na skutečném MZ-800 závisí propust na poloze knoflíku hlasitosti a zvuk dál mění zesilovač a reproduktor. Emulátor má (volba Hardware output filter) pevnou propust prvního řádu se zlomem 346 Hz, změřenou při hlasitosti na maximu; zesilovač a reproduktor nemodeluje.

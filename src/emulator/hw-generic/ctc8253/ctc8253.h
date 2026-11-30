@@ -222,6 +222,16 @@ extern "C"
 #define CTC8253_OUT(cs) g_ctc8253[cs].out
 
 
+/**
+ * @brief GATE0 čítače 0 po změně režimu GDG (MZ-800 a MZ-700).
+ *
+ * V režimu MZ-700 platí GATE0 z bitu 0 zápisu na 0E008h (gdg_get_regct53g7()),
+ * v režimu MZ-800 je GATE0 trvale 1. MZ-1500 makro nevolá: bit 0 portu 0F0h
+ * GATE0 neovládá (změřeno na stroji 2026-11-30, mz1500_gdg.c).
+ *
+ * @param mode700 Nenulové = režim MZ-700.
+ * @param event_ticks Okamžik změny v tikách snímku.
+ */
 #define ctc82530_on_regDMD_changed(mode700, event_ticks)        \
     {                                                           \
         if (mode700)                                            \

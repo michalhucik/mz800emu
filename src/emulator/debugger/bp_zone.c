@@ -295,11 +295,12 @@ static bool zone_addr_in_vram_window ( uint16_t addr ) {
  *        Character Generator) okně (jen MZ-1500).
  *
  * MZ-1500 specifická feature - 3 PCG banky (PCG1/2/3) přepínané přes
- * SPEC bity (porty $CF/$CE). Aktivní PCG bank zabírá celých
- * 0xD000-0xEFFF (= 2 stránky 0x0D a 0x0E současně) když ROM_UPPER set.
+ * SPEC bity (porty 0E5h / 0E6h). Aktivní PCG bank zabírá celých
+ * 0xD000-0xEFFF (= 2 stránky 0x0D a 0x0E současně) bez ohledu na
+ * ROM_UPPER (překryv, změřeno na stroji 2026-11-30, viz mz1500_memory.h).
  *
  * Detekce přes `memmap_query()` per stránku - vrátí
- * MEMMAP_KIND_PCG_1/2/3 pokud je SPEC=2/3/4 a ROM_UPPER set.
+ * MEMMAP_KIND_PCG_1/2/3 pokud je SPEC=2/3/4.
  */
 static bool zone_addr_in_pcg_window ( uint16_t addr ) {
     if ( addr < 0xD000 || addr >= 0xF000 ) return false;

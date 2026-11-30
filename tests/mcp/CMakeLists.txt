@@ -832,6 +832,25 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_cli_fdd "
                    "(Python ${Python3_VERSION})")
 
+    # CLI volby Quick Disku --qd a --qd-readonly: obraz .mzq a .qdf (vyrobí
+    # test), adresář (virtuální QD), nahrazení obrazu z INI a přepnutí ze
+    # zavaděče Unicard, cesta do INI, read-only jen pro běh, --no-save-ini,
+    # --run-mzf-device qd; chyby se stejnými kódy jako --fdd (1 a 3).
+    # mz1500emu celý scénář, mz800emu a mz700emu-pal část. Pipe a headless.
+    add_test(
+        NAME    mcp_cli_qd
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_cli_qd.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_cli_qd PROPERTIES
+        LABELS  "e2e;mcp;pipe;qd"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_cli_qd "
+                   "(Python ${Python3_VERSION})")
+
     # Snapshot obnoví i čekající GDG událost (GitHub issue #6): stav po
     # snapshot_load přes "špinavý" stroj + run se shoduje s během bez
     # loadu (všechny 4 binárky, fáze s každou čekající GDG událostí);
@@ -1532,6 +1551,90 @@ if(Python3_FOUND)
         SKIP_RETURN_CODE 77
     )
     message(STATUS "  tests/mcp: registered mcp_mz1500_vram_wait "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # MZ-1500: překryv roviny PCG a CG-ROM v okně 0D000h (pipe)
+    # -----------------------------------------------------------
+    # Změřeno na stroji 2026-11-30: OUT 0E5h zapne překryv a příznak horní
+    # oblasti nemění, OUT 0E6h ho zruší a vrátí stav před 0E5h; překryv ruší
+    # jen 0E4h a 0E6h (0E0h až 0E3h mění jen stav pod ním). Navíc zápis do
+    # okna s CG-ROM (zahodí se) a snapshot s aktivním překryvem. Vlastní
+    # strojový kód v RAM.
+    add_test(
+        NAME    mcp_mz1500_pcg_banking
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_mz1500_pcg_banking.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_mz1500_pcg_banking PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_mz1500_pcg_banking "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # MZ-1500: PA4 obvodu Z80 PIO = OUT0 čítače 0 bez inverze (pipe)
+    # -----------------------------------------------------------
+    # Podle schématu MZ-1500, chování BASICu (MUSIC) a měření na stroji
+    # 2026-11-30: PA4 = OUT0 bez inverze, PA5 = OUT2; přerušení brány A
+    # s úrovní HIGH přijde až po doběhnutí čítače 0 (PA4) i čítače 2 (PA5).
+    # Snapshot starší verze s GATE0 = 1 při 0E008h = 0 se načte s GATE0 = 0.
+    add_test(
+        NAME    mcp_mz1500_pio_pa4
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_mz1500_pio_pa4.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_mz1500_pio_pa4 PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_mz1500_pio_pa4 "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # MZ-1500: skládání barvy bodu - text, vrstva PCG, paleta 0F1h (pipe)
+    # -----------------------------------------------------------
+    # Změřeno na stroji 2026-11-30 (konektor T-6): paleta působí na výslednou
+    # barvu (text i PCG, i při 0F0h bit 0 = 0), index 0 PCG je vždy průhledný,
+    # bit 1 portu 0F0h staví PCG nad popředí textu, okraj černý. Paleta po
+    # resetu identita (na stroji neměřeno). Vlastní obsah VRAM a rovin PCG.
+    add_test(
+        NAME    mcp_mz1500_pcg_colors
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_mz1500_pcg_colors.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_mz1500_pcg_colors PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_mz1500_pcg_colors "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # MZ-1500: obraz Quick Disku QDF, zavedení a ochrana proti zápisu (pipe)
+    # -----------------------------------------------------------
+    # Test si obraz QDF vyrobí z vlastního programu (pravé CRC-16/ARC),
+    # zavede ho z nabídky IPL klávesou Q, ověří ochranu proti zápisu (SIO
+    # RR0 CTS = 0) a že se soubor .qdf nezměnil.
+    add_test(
+        NAME    mcp_mz1500_qdf
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_mz1500_qdf.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_mz1500_qdf PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 150
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_mz1500_qdf "
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------

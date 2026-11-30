@@ -23,25 +23,33 @@
  * ---------------------------------------------------------------------------
  */
 
-/*
+/**
+ * @file mz1500_framebuffer.c
+ * @brief MZ-1500 framebuffer - znakové vykreslování s vrstvou PCG a paletou 0F1h.
  *
- * MZ-1500 framebuffer — znakovy rendering s PCG overlay
+ * Rozložení VRAM (4 KB na 0D000h až 0DFFFh):
+ *   - 000h až 3FFh: kódy znaků CG-ROM (40 x 25 = 1000 bajtů),
+ *   - 400h až 7FFh: dolních 8 bitů kódu znaku PCG,
+ *   - 800h až 0BFFh: atributy (bit 7 sada CG-ROM, bity 6 až 4 popředí, bity 2 až 0 pozadí),
+ *   - 0C00h až 0FFFh: bity 7 a 6 = bity 9 a 8 kódu PCG, bit 3 = PCG v buňce povoleno.
  *
- * VRAM layout (4 KB na 0xD000-0xDFFF):
- *   0x000-0x3FF: CHAR VRAM — kody znaku z CGROM (40x25 = 1000 bajtu)
- *   0x400-0x7FF: PCGLO VRAM — dolnich 8 bitu PCG adresy
- *   0x800-0xBFF: ATTR VRAM — atributy (fg/bg barva, CGRAM/CGROM)
- *   0xC00-0xFFF: PCGHI VRAM — hornich 2 bity PCG adresy + PCG enable
+ * Skládání barvy bodu (změřeno na stroji 2026-11-30 analyzátorem na konektoru T-6,
+ * program mz1500_meas4, všech 23 stránek):
  *
- * Rezimy zobrazeni (DMD registr, port 0xF0):
- *   bit 0 = 0: MZ-700 kompatibilni rezim (jen CHAR + ATTR)
- *   bit 0 = 1: MZ-1500 rezim (CHAR + ATTR + PCG overlay)
- *   bit 1: priorita vrstev — 0 = BPF, 1 = BFP
+ *     t = bod znaku svítí ? popředí : pozadí
+ *     p = (bit 0 portu 0F0h a bit 3 bajtu na 0DC00h) ? index PCG : 0
+ *     bit 1 portu 0F0h = 0:  i = bod znaku svítí ? popředí : (p != 0 ? p : pozadí)
+ *     bit 1 portu 0F0h = 1:  i = p != 0 ? p : t
+ *     barva = paleta[i]   (paleta = port 0F1h, uvnitř plochy obrazu)
  *
- * Priorita vrstev:
- *   BPF: pozadi → PCG → popredi (foreground prepise PCG)
- *   BFP: pozadi → popredi → PCG (PCG prepise foreground)
+ * Tedy: index 0 vrstvy PCG je vždy průhledný (vidět je pod ním text, popředí i pozadí
+ * atributu), bit 1 portu 0F0h rozhoduje jen o tom, zda bod PCG s indexem různým od 0
+ * zakryje popředí textu, a paleta 0F1h působí na výslednou barvu každého bodu plochy
+ * obrazu - i při bitu 0 portu 0F0h = 0 (vrstva PCG vypnutá). Okraj je černý a paleta na
+ * něj nepůsobí (regBOR = 0, mimo tento soubor beze změny). Index PCG: bit 0 rovina 1,
+ * bit 1 rovina 2, bit 2 rovina 3; levý bod znaku PCG je bit 7 bajtu vzoru.
  *
+ * Bity 7 až 2 portu 0F0h nemají vliv (gdg_write_byte() je maskuje).
  */
 
 #include <stdint.h>
@@ -57,8 +65,28 @@
 
 gdg_framebuffer_t g_framebuffer;
 
-/* MZ-700/1500 barvy: index 0-7 → IGRB hodnota v pixbuf */
+/** @brief Barva MZ-700 / MZ-1500 0 až 7 (bit 0 modrá, bit 1 červená, bit 2 zelená) -> hodnota IGRB v pixbuf. */
 static const uint8_t c_MZ700_COLORMAP[8] = {0, 9, 10, 11, 12, 13, 14, 15};
+
+
+/**
+ * @brief Spočítá tabulku index 0 až 7 -> hodnota IGRB v pixbuf přes paletu 0F1h.
+ *
+ * Volá se jednou na řádek obrazu, takže změna palety uprostřed snímku platí od
+ * příštího vykresleného řádku (stejná zrnitost jako dosud u PCG).
+ *
+ * @param[out] colormap Osm položek; položka i = c_MZ700_COLORMAP[paleta[i]].
+ *
+ * @pre g_gdg.mode1500_color[] obsahuje barvy; nižší tři bity se berou vždy
+ *      (ochrana proti hodnotám mimo 0 až 7 třeba ze snapshotu).
+ */
+static inline void framebuffer_MZ1500_palette_colormap(uint8_t colormap[8])
+{
+    for (int i = 0; i < 8; i++)
+    {
+        colormap[i] = c_MZ700_COLORMAP[g_gdg.mode1500_color[i] & 0x07];
+    }
+}
 
 /* VRAM offsety pro MZ-1500 */
 #define MZ1500_VRAM_CHAR  0x000
@@ -86,14 +114,26 @@ void framebuffer_init(void)
 }
 
 
-/*
- * MZ-700 kompatibilni rezim: znakovy rendering s CGROM
+/**
+ * @brief Vykreslí jeden řádek plochy obrazu při bitu 0 portu 0F0h = 0 (jen text CG-ROM).
+ *
+ * Vrstva PCG je vypnutá, ale paleta 0F1h působí stejně jako s vrstvou PCG
+ * (změřeno na stroji 2026-11-30, program mz1500_meas4, stránka 6): barva bodu je
+ * paleta[popředí] nebo paleta[pozadí].
+ *
+ * @param beam_row Řádek paprsku v rozsahu VIDEO_BEAM_CANVAS_FIRST_ROW až
+ *                 VIDEO_BEAM_CANVAS_LAST_ROW.
+ *
+ * @post Řádek plochy obrazu v g_framebuffer.pixels je přepsán (640 bodů pixbuf).
  */
 static inline void framebuffer_update_MZ700_screen_row(unsigned beam_row)
 {
     uint8_t *CGROM = g_rom.cgrom;
     uint8_t *VRAM_CHAR = &g_memory.VRAM[MZ1500_VRAM_CHAR];
     uint8_t *VRAM_ATTR = &g_memory.VRAM[MZ1500_VRAM_ATTR];
+
+    uint8_t colormap[8];
+    framebuffer_MZ1500_palette_colormap(colormap);
 
     uint8_t *p = g_framebuffer.pixels + (beam_row * VIDEO_DISPLAY_WIDTH + VIDEO_BORDER_LEFT_WIDTH);
 
@@ -116,8 +156,8 @@ static inline void framebuffer_update_MZ700_screen_row(unsigned beam_row)
         vram_data++;
         vram_attr++;
 
-        uint8_t fgc = c_MZ700_COLORMAP[attr_fgc];
-        uint8_t bgc = c_MZ700_COLORMAP[attr_bgc];
+        uint8_t fgc = colormap[attr_fgc];
+        uint8_t bgc = colormap[attr_bgc];
 
         /* 8 znakovych pixelu → 16 display pixelu (pixel doubling) */
         p[0] = (mask & 1) ? fgc : bgc;
@@ -171,12 +211,19 @@ void framebuffer_update_MZ700_all_rows(void)
 }
 
 
-/*
- * MZ-1500 rezim: znakovy rendering s PCG overlay
+/**
+ * @brief Vykreslí jeden řádek plochy obrazu při bitu 0 portu 0F0h = 1 (text a vrstva PCG).
  *
- * Kazdy znak ma 8x8 pixelu z CGROM + volitelny PCG overlay.
- * PCG overlay: 3 PCG banky daji 3-bitovy barevny index.
- * Priorita vrstev: BPF (pozadi→PCG→popredi) nebo BFP (pozadi→popredi→PCG).
+ * Pravidlo skládání bodu je v hlavičce souboru (změřeno na stroji 2026-11-30).
+ * Paleta se přepočítá jednou na řádek (framebuffer_MZ1500_palette_colormap());
+ * v buňce s povoleným PCG se při bitu 1 portu 0F0h = 0 do kopie tabulky na
+ * index 0 dosadí pozadí atributu, takže průhledný index 0 nepřidává na bod
+ * žádný test navíc.
+ *
+ * @param beam_row Řádek paprsku v rozsahu VIDEO_BEAM_CANVAS_FIRST_ROW až
+ *                 VIDEO_BEAM_CANVAS_LAST_ROW.
+ *
+ * @post Řádek plochy obrazu v g_framebuffer.pixels je přepsán (640 bodů pixbuf).
  */
 static inline void framebuffer_MZ1500_screen_row_fill(unsigned beam_row)
 {
@@ -186,12 +233,17 @@ static inline void framebuffer_MZ1500_screen_row_fill(unsigned beam_row)
     uint8_t *PCG1 = g_memoryPCG2;
     uint8_t *PCG2 = g_memoryPCG3;
 
-    /* PCG barevna paleta: mode1500_color[i] → IGRB hodnota */
-    uint8_t pcg_colormap[8];
-    for (int i = 0; i < 8; i++)
-    {
-        pcg_colormap[i] = c_MZ700_COLORMAP[g_gdg.mode1500_color[i]];
-    }
+    /* index 0 až 7 -> IGRB přes paletu 0F1h (text i PCG) */
+    uint8_t colormap[8];
+    framebuffer_MZ1500_palette_colormap(colormap);
+
+    /* bit 1 portu 0F0h = 1: bod PCG s indexem různým od 0 zakryje popředí textu */
+    const bool pcg_over_fg = (GDG_MZ1500_DMD_TEST_PMODE_BFP) ? true : false;
+
+    /* Pro bit 1 = 0: kopie tabulky, položka 0 se v každé buňce s PCG nahradí
+     * pozadím atributu (index 0 PCG je průhledný). */
+    uint8_t under_fg[8];
+    memcpy(under_fg, colormap, sizeof(under_fg));
 
     uint8_t *p = g_framebuffer.pixels + (beam_row * VIDEO_DISPLAY_WIDTH + VIDEO_BORDER_LEFT_WIDTH);
 
@@ -213,8 +265,8 @@ static inline void framebuffer_MZ1500_screen_row_fill(unsigned beam_row)
         unsigned cg_addr = attr_grp | (*char_p * 8);
         unsigned mask = CGROM[cg_addr + char_line];
 
-        uint8_t fgc = c_MZ700_COLORMAP[attr_fgc];
-        uint8_t bgc = c_MZ700_COLORMAP[attr_bgc];
+        uint8_t fgc = colormap[attr_fgc];
+        uint8_t bgc = colormap[attr_bgc];
 
         if (*pcghi_p & MZ1500_ATTRPCG_ENABLED)
         {
@@ -225,49 +277,51 @@ static inline void framebuffer_MZ1500_screen_row_fill(unsigned beam_row)
             unsigned pcg1_mask = PCG1[pcg_addr + char_line];
             unsigned pcg2_mask = PCG2[pcg_addr + char_line];
 
-            for (int bit = 0; bit < 8; bit++)
+            if (pcg_over_fg)
             {
-                /* PCG barva: 3 bity z hornich bitu PCG bank */
-                unsigned pcg_color_id = ((pcg0_mask & 0x80) >> 7) |
-                                        ((pcg1_mask & 0x80) >> 6) |
-                                        ((pcg2_mask & 0x80) >> 5);
-
-                if (GDG_MZ1500_DMD_TEST_PMODE_BFP)
+                /* bit 1 = 1: i = p != 0 ? p : t */
+                for (int bit = 0; bit < 8; bit++)
                 {
-                    /* BFP: pozadi → popredi → PCG */
+                    /* index PCG: bit 0 rovina 1, bit 1 rovina 2, bit 2 rovina 3; levý bod = bit 7 */
+                    unsigned pcg_color_id = ((pcg0_mask & 0x80) >> 7) |
+                                            ((pcg1_mask & 0x80) >> 6) |
+                                            ((pcg2_mask & 0x80) >> 5);
                     uint8_t char_color = (mask & 1) ? fgc : bgc;
-                    p[0] = char_color;
-                    p[1] = char_color;
-                    if (pcg_color_id != 0)
-                    {
-                        uint8_t pcg_color = pcg_colormap[pcg_color_id];
-                        p[0] = pcg_color;
-                        p[1] = pcg_color;
-                    }
-                }
-                else
-                {
-                    /* BPF: pozadi → PCG → popredi */
-                    uint8_t pcg_color = pcg_colormap[pcg_color_id];
-                    p[0] = pcg_color;
-                    p[1] = pcg_color;
-                    if (mask & 1)
-                    {
-                        p[0] = fgc;
-                        p[1] = fgc;
-                    }
-                }
+                    uint8_t color = (pcg_color_id != 0) ? colormap[pcg_color_id] : char_color;
+                    p[0] = color;
+                    p[1] = color;
 
-                p += 2;
-                mask >>= 1;
-                pcg0_mask <<= 1;
-                pcg1_mask <<= 1;
-                pcg2_mask <<= 1;
+                    p += 2;
+                    mask >>= 1;
+                    pcg0_mask <<= 1;
+                    pcg1_mask <<= 1;
+                    pcg2_mask <<= 1;
+                }
+            }
+            else
+            {
+                /* bit 1 = 0: i = bod svítí ? popředí : (p != 0 ? p : pozadí) */
+                under_fg[0] = bgc;
+                for (int bit = 0; bit < 8; bit++)
+                {
+                    unsigned pcg_color_id = ((pcg0_mask & 0x80) >> 7) |
+                                            ((pcg1_mask & 0x80) >> 6) |
+                                            ((pcg2_mask & 0x80) >> 5);
+                    uint8_t color = (mask & 1) ? fgc : under_fg[pcg_color_id];
+                    p[0] = color;
+                    p[1] = color;
+
+                    p += 2;
+                    mask >>= 1;
+                    pcg0_mask <<= 1;
+                    pcg1_mask <<= 1;
+                    pcg2_mask <<= 1;
+                }
             }
         }
         else
         {
-            /* PCG neni povoleno — zobrazujeme jako v mode700 */
+            /* PCG v buňce nepovoleno: jen text */
             for (int bit = 0; bit < 8; bit++)
             {
                 uint8_t color = (mask & 1) ? fgc : bgc;

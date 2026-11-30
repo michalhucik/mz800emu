@@ -34,6 +34,9 @@
  *	Barevna paleta (port 0xF1):
  *		bity 4-6: index barvy (0-7)
  *		bity 0-2: barva (0-7)
+ *		Působí na výslednou barvu každého bodu plochy obrazu (text i PCG,
+ *		i při bitu 0 portu 0F0h = 0), ne na okraj; změřeno na stroji
+ *		2026-11-30 (program mz1500_meas4). Po resetu identita [neověřeno na stroji].
  *
  *	CTC0 GATE (MEMOP 0xE008):
  *		bit 0: GATE signal pro CTC kanal 0
@@ -140,12 +143,24 @@ void gdg_init(void)
 #endif
 }
 
+/**
+ * @brief Zápis registru 0F0h (režim a priorita PCG).
+ *
+ * Na MZ-1500 bit 0 (režim s PCG) GATE0 čítače 0 neovládá - na rozdíl od
+ * MZ-800, kde režim 800 drží GATE0 v jedničce (ctc82530_on_regDMD_changed).
+ * GATE0 řídí jen zápis bitu 0 na 0E008h (gdg_write_byte(), regct53g7).
+ * Změřeno na stroji 2026-11-30 (program mz1500_meas3, test 3, část C:
+ * čítač 0 v režimu 0 při GATE0 = 0 nečítá ani s 0F0h = 01h).
+ *
+ * @param value Zapsaná hodnota (platí bity 1 a 0).
+ * @param event_ticks Okamžik zápisu v tikách snímku (nepoužito).
+ */
 static inline void gdg_set_regDMD(uint8_t value, unsigned event_ticks)
 {
+    (void)event_ticks;
     g_gdg.regDMD = value & 0x03;
     /* MZ-1500: mode700 = !(bit 0) */
     int mode700 = !(value & REGISTER_DMD_FLAG_MZ1500_MODE);
-    ctc82530_on_regDMD_changed(mode700, event_ticks);
     if (!mode700)
     {
         g_vramctrl.mz700_wr_latch_is_used = 0;
@@ -156,9 +171,19 @@ void gdg_reset(void)
 {
     g_gdg.regct53g7 = 0;
     gdg_set_regDMD(0, 0); /* MZ-1500: reset = MZ-700 rezim (bit 0 = 0) */
+    /* GATE0 po resetu = regct53g7 = 0, jako dřív (dřív ho nastavovalo
+     * ctc82530_on_regDMD_changed() z gdg_set_regDMD() v režimu MZ-700). */
+    ctc8253_gate(0, g_gdg.regct53g7, 0);
 
-    /* MZ-1500 barevna paleta — vychozi hodnoty */
-    memset(g_gdg.mode1500_color, 0, sizeof(g_gdg.mode1500_color));
+    /* Paleta 0F1h po resetu: identita (položka i = barva i). [neověřeno na stroji]:
+     * stav palety po zapnutí a po resetu změřený není (záznam z 2026-11-30 to
+     * nerozhodl). Paleta působí na celý obraz (text i PCG), takže nulová paleta by
+     * s ROM, která paletu nezapíše, dala černou obrazovku; identita dává text jako
+     * bez palety. Standardní IPL zapisuje identitu sám (rutina na 0E881h). */
+    for (int i = 0; i < 8; i++)
+    {
+        g_gdg.mode1500_color[i] = i;
+    }
 
     g_gdg.regBOR = 0; /* MZ-1500 nema border port, vzdy cerny */
 

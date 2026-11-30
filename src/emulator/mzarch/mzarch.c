@@ -26,6 +26,7 @@
 #include "hw-generic/cmt/cmthack.h"
 #include "hw-generic/cmt/cmt_cli.h"
 #include "hw-generic/fdc/fdc_cli.h"
+#include "hw-generic/qdisk/qdisk_cli.h"
 #include "hw-generic/pioz80/pioz80.h"
 #include "hw-generic/printer/printer.h"
 #include "hw-generic/mz1p16/mz1p16_emu.h"
@@ -1786,6 +1787,15 @@ void mzarch_main(void)
      * šlo poznat až tam (odpojený FDC1, obraz nejde otevřít), = konec
      * s chybou (v GUI pauza se zprávou). */
     (void) fdc_cli_report();
+#endif
+
+#if CFG_HWEXT_HAVE_QDISK
+    /* CLI volby --qd, --qd-readonly: Quick Disk z příkazové řádky. Až po
+     * inicializaci Unicardu (ten při startu přepne QD na svůj zavaděč)
+     * a před hlavní smyčkou, takže program z --run-mzf (i s
+     * --run-mzf-device qd) najde disk v mechanice. Obraz, který nejde
+     * otevřít, = konec s chybou (v GUI pauza se zprávou). */
+    (void) qdisk_cli_apply();
 #endif
 
     /* CLI volby --cmt, --cmt-play, --cmt-play-pause, --cmt-boot: vložení

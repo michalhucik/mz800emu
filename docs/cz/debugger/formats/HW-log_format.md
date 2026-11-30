@@ -273,7 +273,8 @@ Payload (6 B):
         - DATA_WRITE/READ: addr 0..3 (0xFE/0xFF v hardwarové notaci - reálně
           jen low 2 bity addr po dispatch)
         - control writes: control addr 0xFC/0xFD (= addr 0/1)
-        - BUS_INPUT_CHANGE: bit pos pinu (4 = PA4/CTC0, 5 = PA5/VBLN)
+        - BUS_INPUT_CHANGE: bit pos pinu (4 = PA4/CTC0, 5 = PA5/VBLN;
+          na MZ-1500 je PA5 výstup OUT2 čítače 2, ne VBLN)
         - IRQ_ACK_M2: vrácený interrupt_vector (LSB)
         - RETI_APPLIED: 0
 [2]   value

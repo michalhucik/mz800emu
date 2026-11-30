@@ -55,8 +55,8 @@ typedef enum en_INTLOG_SOURCE_CHIP
     INTLOG_CHIP_PIOZ80_PA1 = 4,
     INTLOG_CHIP_PIOZ80_PA2 = 5,
     INTLOG_CHIP_PIOZ80_PA3 = 6,
-    INTLOG_CHIP_PIOZ80_PA4 = 7,       /**< CTC0 vstup (invertovaný) */
-    INTLOG_CHIP_PIOZ80_PA5 = 8,       /**< VBLN signál */
+    INTLOG_CHIP_PIOZ80_PA4 = 7,       /**< vstup z OUT0 čítače 0 (MZ-800 invertovaný, MZ-1500 bez inverze; PIOZ80_PA4_FROM_CTC0_OUT) */
+    INTLOG_CHIP_PIOZ80_PA5 = 8,       /**< vstup PA5: MZ-800 VBLN, MZ-1500 OUT2 čítače 2 (PIOZ80_PA5_IS_CTC2_OUT) */
     INTLOG_CHIP_PIOZ80_PA6 = 9,
     INTLOG_CHIP_PIOZ80_PA7 = 10,
     INTLOG_CHIP_PIOZ80_PB0 = 11,

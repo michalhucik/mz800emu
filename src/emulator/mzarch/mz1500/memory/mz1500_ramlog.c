@@ -10,10 +10,15 @@
  * |------------|-----|
  * | 0000-0FFF | RAM, s ROM_0000 zápis pod ROM (zahodí se) |
  * | 1000-CFFF | RAM |
- * | D000-DFFF s ROM_UPPER | SPEC 0: VRAM 000-FFF, SPEC 1: CG-ROM (zahodí se), SPEC 2-4: PCG banka 1-3 |
- * | E000-EFFF s ROM_UPPER | SPEC 0: E000-E008 port, jinak zahodí se; SPEC 1: zahodí se; SPEC 2-4: PCG |
- * | F000-FFFF s ROM_UPPER | zápis pod ROM |
- * | D000-FFFF bez ROM_UPPER | RAM |
+ * | D000-EFFF se SPEC 1 | CG-ROM (zahodí se), bez ohledu na ROM_UPPER |
+ * | D000-EFFF se SPEC 2-4 | PCG banka 1-3, bez ohledu na ROM_UPPER |
+ * | D000-DFFF, SPEC 0, s ROM_UPPER | VRAM 000-FFF |
+ * | E000-EFFF, SPEC 0, s ROM_UPPER | E000-E008 port, jinak zahodí se |
+ * | F000-FFFF s ROM_UPPER nebo se SPEC 1-4 | zápis se zahodí (prostor ROM) |
+ * | D000-FFFF bez ROM_UPPER a bez SPEC | RAM |
+ *
+ * Překryv SPEC nezávislý na ROM_UPPER a 0F000h až 0FFFFh při překryvu jsou
+ * změřené na stroji 2026-11-30 (mz1500_memory.h).
  *
  * PCG: zápis jde makrem MEMORY_PCG_WRITE_BYTE přes konec pole VRAM do
  * následujícího pole PCG (index VRAM = banka * 2000h + (addr & 3FFFh)),
@@ -113,15 +118,21 @@ unsigned ramlog_platform_targets(uint16_t addr, st_RAMLOG_TARGET out[RAMLOG_TARG
         else rl_ram(addr, &out[0]);
         return 1;
     }
-    if (page < 0xD || !MEMORY_MZ1500_MAP_TEST_ROM_UPPER) {
+    if (page < 0xD) {
         rl_ram(addr, &out[0]);
         return 1;
     }
     if (page == 0xF) {
-        rl_rom(addr, &out[0]);
+        /* s horní oblastí nebo při překryvu se zápis zahodí */
+        if (MEMORY_MZ1500_MAP_TEST_ROM_UPPER || MEMORY_MZ1500_MAP_TEST_D000_SPEC) rl_rom(addr, &out[0]);
+        else rl_ram(addr, &out[0]);
         return 1;
     }
     int spec_id = MEMORY_MZ1500_SPEC_ID;
+    if (spec_id == 0 && !MEMORY_MZ1500_MAP_TEST_ROM_UPPER) {
+        rl_ram(addr, &out[0]);
+        return 1;
+    }
     if (spec_id == 0) {
         if (page == 0xD) {
             rl_vram(addr, &out[0]);
@@ -149,6 +160,8 @@ bool ramlog_platform_load_target(uint16_t addr, bool ramonly, st_RAMLOG_TARGET *
     unsigned page = addr >> 12;
     if (page == 0x0 && MEMORY_MZ1500_MAP_TEST_ROM_0000) return false;
     if (page >= 0xD && MEMORY_MZ1500_MAP_TEST_ROM_UPPER) return false;
+    /* Shodně s memory_load_block(): při překryvu se D000-FFFF neplní. */
+    if (page >= 0xD && MEMORY_MZ1500_MAP_TEST_D000_SPEC) return false;
     return rl_ram(addr, out);
 }
 

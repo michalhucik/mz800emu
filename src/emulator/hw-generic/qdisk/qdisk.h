@@ -245,14 +245,16 @@ typedef struct st_QDISK
     /* Fáze 2 (qdisk-rewrite): 3-state Read-Only model (paralela k FDC).
      *
      *   user_readonly = persistentní user volba (CFGELM "mz1f11_write_protected")
-     *   fs_readonly   = runtime auto-detekce z filesystému (W_OK access)
+     *   fs_readonly   = runtime auto-detekce z filesystému (W_OK access);
+     *                   1 také pro obraz QDF (emulátor ho umí jen číst,
+     *                   qdisk_qdf.h)
      *   readonly      = efektivní (= user_readonly || fs_readonly)
      *
      * Status flag QDSTS_IMG_READONLY i handler.status READ_ONLY bit reflektují
      * efektivní hodnotu. Pole se přepočítává v qdisk_open_image() a v
      * qdisk_set_write_protected(); v qdisk_close() se vynulují. */
     int user_readonly;         /**< persistentní user pref (mirror CFGELM mz1f11_write_protected) */
-    int fs_readonly;           /**< runtime: soubor nemá W_OK přístup */
+    int fs_readonly;           /**< runtime: soubor nemá W_OK přístup, nebo jde o obraz QDF (jen pro čtení) */
     int readonly;              /**< efektivní = user_readonly || fs_readonly */
 
     /* Fáze 3 (qdisk-rewrite): volba storage mode (CACHED / DIRECT / DISCARD).
@@ -311,16 +313,20 @@ extern "C"
     /**
      * @brief Mount image nebo adresáře virtuálního QD (výběr z dialogu).
      *
-     * Image (`is_dir` == 0, typ IMAGE): neexistující soubor se vytvoří,
-     * pak qdisk_open_image() (cesta do INI). Adresář (`is_dir` != 0, typ
-     * VIRTUAL): qdisk_virt_open_directory(). Obnoví cestu pro menu.
+     * Image (`is_dir` == 0, typ IMAGE): neexistující soubor se vytvoří
+     * (nový obraz MZQ), pak qdisk_open_image() (cesta do INI). Neexistující
+     * soubor s příponou .qdf se nevytvoří (vznikl by zapisovatelný MZQ
+     * se jménem QDF): chyba přes baseui_error() a návrat -2, mechanika
+     * se nemění. Adresář (`is_dir` != 0, typ VIRTUAL):
+     * qdisk_virt_open_directory(). Obnoví cestu pro menu.
      * Je-li médium po otevření připravené, zapíše cestu do historie
      * naposledy vložených médií (recent_media_add(RECENT_MEDIA_QD)).
      *
      * @param path   Cesta (zkopíruje se).
      * @param is_dir 0 = soubor image, jinak adresář.
      * @return 0 = mount proveden (chyby otevření hlásí qdisk sám);
-     *         -1 = prázdná cesta nebo typ mechaniky neodpovídá `is_dir`.
+     *         -1 = prázdná cesta nebo typ mechaniky neodpovídá `is_dir`;
+     *         -2 = nový obraz s příponou .qdf (nevytváří se).
      * @pre Emu vlákno (zásah device_request) nebo emulace nestojí
      *      uprostřed přístupu na QD.
      */

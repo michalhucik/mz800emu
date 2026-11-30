@@ -99,7 +99,8 @@ static inline void ctc8253_ctc0_output_event(unsigned value, unsigned event_tick
     //    DBGPRINTF ( DBGINF, "CTC0 output event! (%d) - total: %d\n", value, gdg_compute_total_ticks ( event_ticks ) );
     // DBGPRINTF ( DBGINF, "CTC0 output event! (%d)\n", value );
 
-    pioz80_port_id_event(PIOZ80_PORT_A, PIOZ80_PORT_EVENT_PA4_CTC0, ~value & 0x01);
+    /* úroveň pinu PA4 (MZ-800 invertovaný OUT0, MZ-1500 bez inverze) */
+    pioz80_port_id_event(PIOZ80_PORT_A, PIOZ80_PORT_EVENT_PA4_CTC0, PIOZ80_PA4_FROM_CTC0_OUT(value));
 
     const st_CTC8253 *ctc0 = &g_ctc8253[CTC_CS0];
 
@@ -144,11 +145,26 @@ static inline void ctc8253_ctc1_output_event(unsigned value, unsigned event_tick
     ctc8253_clkfall(CTC_CS2, event_ticks);
 }
 
+/**
+ * @brief Změna OUT2: přerušení přes masku PC2 obvodu 8255 a na MZ-1500 vstup PA5 Z80 PIO.
+ *
+ * Na MZ-1500 vede OUT2 bez invertoru i na PA5 brány A obvodu Z80 PIO
+ * (PIOZ80_PA5_IS_CTC2_OUT; změřeno na stroji 2026-11-30, program
+ * mz1500_meas3, test 3); na MZ-800 je na PA5 VBLN a OUT2 jde jen do
+ * přerušení. Cesta přerušení přes PC2 se nemění.
+ *
+ * @param value Nová úroveň OUT2 (0/1); čte se jen na MZ-1500 (PA5).
+ * @param event_ticks Okamžik hrany v tikách snímku (nepoužito).
+ */
 static inline void ctc8253_ctc2_output_event(unsigned value, unsigned event_ticks)
 {
-    (void)value;
     (void)event_ticks;
     //DBGPRINTF(DBGINF, "CTC2 output event! (%d)\n", value);
+#if PIOZ80_PA5_IS_CTC2_OUT
+    pioz80_port_id_event(PIOZ80_PORT_A, PIOZ80_PORT_EVENT_PA5_VBLN, value & 0x01);
+#else
+    (void)value; /* MZ-800 a MZ-700: OUT2 na PA5 nevede */
+#endif
     mzarch_interrupt_manager();
 }
 

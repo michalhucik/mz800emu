@@ -109,7 +109,9 @@ const char *const g_io_catalog_msgids[] = {
     N_("Printer status (/STA, IN)"),
     N_("Not connected (IN, grounded, reads 0)"),
     N_("Inverted CTC0 OUT0 (IN)"),
+    N_("CTC0 OUT0, not inverted (IN)"),     /* MZ-1500 */
     N_("VBLN (0 = vertical blanking, IN)"),
+    N_("CTC2 OUT2, not inverted (IN)"),     /* MZ-1500 */
     N_("Printer reset IRT (OUT)"),
     N_("Printer strobe (OUT)"),
     /* Z80 PIO: port B */
@@ -202,6 +204,7 @@ const char *const g_io_catalog_msgids[] = {
     N_("Z80 PIO control register A (MCW / ICW / Vector / follow-up byte)"),
     N_("Z80 PIO control register B (MCW / ICW / Vector / follow-up byte)"),
     N_("Printer status and control + CTC0/VBLN inputs"),
+    N_("Printer status and control + CTC0/CTC2 inputs"),     /* MZ-1500 */
     N_("Printer data (OUT)"),
     N_("Touch-triggered (write value ignored): activates emu-side MZF load (cmthack_load_file)"),
     N_("Touch-triggered (write value ignored): activates emu-side MZF body read (cmthack_read_mzf_body)"),

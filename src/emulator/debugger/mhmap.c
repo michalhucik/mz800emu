@@ -472,13 +472,15 @@ en_MHMAP_RESOLVE_RESULT mhmap_resolve_mem ( uint16_t bus_addr, en_MHMAP_REGION *
         case 0xD: /* D000-DFFF: VRAM / CGROM / PCG_x / RAM (podle ROM_UPPER + SPEC) */
         case 0xE: /* E000-EFFF: ROM (upper) / CGROM / PCG_x / RAM (podle ROM_UPPER + SPEC) */
         {
-            if ( !MEMORY_MZ1500_MAP_TEST_ROM_UPPER )
+            /* Překryv SPEC (CGROM / PCG) má přednost před ROM_UPPER
+             * (mz1500_memory.h); RAM je jen bez obojího. */
+            unsigned spec_id = MEMORY_MZ1500_SPEC_ID;
+
+            if ( spec_id == 0 && !MEMORY_MZ1500_MAP_TEST_ROM_UPPER )
             {
                 /* Banking RAM - běžná hlavní paměť */
                 MH_RESOLVE_RETURN_RAM ( bus_addr );
             }
-
-            unsigned spec_id = MEMORY_MZ1500_SPEC_ID;
 
             if ( spec_id == 0 )
             {
@@ -519,15 +521,17 @@ en_MHMAP_RESOLVE_RESULT mhmap_resolve_mem ( uint16_t bus_addr, en_MHMAP_REGION *
             return MHMAP_RESOLVE_DIRECT;
         }
 
-        case 0xF: /* F000-FFFF: ROM (upper) / 0xFF (spec) / RAM */
+        case 0xF: /* F000-FFFF: ROM (upper) / nic (spec) / RAM */
+            if ( MEMORY_MZ1500_MAP_TEST_D000_SPEC )
+            {
+                /* Překryv v D000: na F000-FFFF nic neodpovídá (čte se poslední
+                 * bajt sběrnice, zápis se zahodí; změřeno na stroji 2026-11-30),
+                 * s horní oblastí i bez ní - žádný fyzický cíl. */
+                return MHMAP_RESOLVE_SKIP;
+            }
             if ( !MEMORY_MZ1500_MAP_TEST_ROM_UPPER )
             {
                 MH_RESOLVE_RETURN_RAM ( bus_addr );
-            }
-            if ( MEMORY_MZ1500_MAP_TEST_D000_SPEC )
-            {
-                /* SPEC mode v D000 → F000-FFFF vrací 0xFF, žádný fyzický cíl */
-                return MHMAP_RESOLVE_SKIP;
             }
             *out_region = MHMAP_REGION_ROM;
             *out_offset = bus_addr & 0x3FFF;     /* ROM[0x3000-0x3FFF] */

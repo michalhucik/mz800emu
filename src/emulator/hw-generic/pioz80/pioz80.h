@@ -36,6 +36,61 @@ extern "C" {
 #include "mzarch/mzarch.h"
 
 
+    /**
+     * @brief Úroveň vstupu PA4 brány A obvodu Z80 PIO z výstupu OUT0 čítače 0 obvodu 8253.
+     *
+     * @param out Úroveň OUT0 (bit 0; vyšší bity se ignorují).
+     * @return 0 nebo 1. Výraz bez vedlejších efektů, parametr se vyhodnotí jednou.
+     *
+     * - MZ-800 (a ostatní sestavení): PA4 = invertovaný OUT0 (signál /CTC0).
+     * - MZ-1500: PA4 = OUT0 bez inverze. Zdroj: schéma MZ-1500 (servisní
+     *   manuál, str. 216 a 218: OUT0 vede na signál INTT0 bez invertoru a ten
+     *   na PA4; čtení z obrázku) a chování BASICu MZ-5Z001 (příkaz MUSIC čeká
+     *   na přerušení s aktivní úrovní HIGH po doběhnutí čítače 0 v režimu 0).
+     *   Změřeno na stroji 2026-11-30 (test 3, část A: PA4 sleduje OUT0
+     *   čítače 0 bez inverze po nastavení i po doběhnutí režimu 0 a v režimu 3).
+     *
+     * Rozlišení platforem je překladové (MZARCH), ne za běhu.
+     */
+#if MZARCH == 1500
+#define PIOZ80_PA4_FROM_CTC0_OUT(out) ( ( out ) & 0x01 )
+#else
+#define PIOZ80_PA4_FROM_CTC0_OUT(out) ( ~( out ) & 0x01 )
+#endif
+
+    /**
+     * @brief 1 = vstup PA5 brány A obvodu Z80 PIO je výstup OUT2 čítače 2 obvodu 8253, 0 = VBLN.
+     *
+     * - MZ-800 (a ostatní sestavení): PA5 = VBLN (signál GDG, událost posílá
+     *   obsluha snímku GDG).
+     * - MZ-1500: PA5 = OUT2 čítače 2 bez inverze (signál INTT1; schéma MZ-1500,
+     *   tištěné str. 216 a 218). Změřeno na stroji 2026-11-30 (program
+     *   mz1500_meas3, test 3, části B, D a E: PA5 sleduje OUT2, ne VBLN ani HBLN).
+     *   Událost posílá ctc8253 při změně OUT2; VBLN zůstává jen na 8255 PC7.
+     *
+     * Rozlišení platforem je překladové (MZARCH), ne za běhu.
+     */
+#if MZARCH == 1500
+#define PIOZ80_PA5_IS_CTC2_OUT 1
+#else
+#define PIOZ80_PA5_IS_CTC2_OUT 0
+#endif
+
+    /**
+     * @brief Úroveň vstupu PA5 brány A obvodu Z80 PIO (0 nebo 1).
+     *
+     * @return Při PIOZ80_PA5_IS_CTC2_OUT výstup OUT2 čítače 2 (CTC8253_OUT(2)),
+     *         jinak signál VBLN (SIGNAL_GDG_VBLNK). Bez vedlejších efektů.
+     * @pre Volající má v dosahu ctc8253.h (MZ-1500) nebo hlavičku GDG se
+     *      SIGNAL_GDG_VBLNK (ostatní platformy).
+     */
+#if PIOZ80_PA5_IS_CTC2_OUT
+#define PIOZ80_PA5_LEVEL() ( CTC8253_OUT ( 2 ) & 0x01 )
+#else
+#define PIOZ80_PA5_LEVEL() ( SIGNAL_GDG_VBLNK ? 1 : 0 )
+#endif
+
+
     typedef enum en_PIOZ80_PORT_ID {
         PIOZ80_PORT_NONE = -1,
         PIOZ80_PORT_A = 0,
@@ -156,8 +211,8 @@ extern "C" {
         PIOZ80_PORT_EVENT_RESET = 0,
         // udalosti vytvorene zmenou napeti na skutecnych pinech
         // aktivace pripadneho interruptu je vystavena prakticky ihned
-        PIOZ80_PORT_EVENT_PA4_CTC0, // udalost vznikla zmenou /CTC0
-        PIOZ80_PORT_EVENT_PA5_VBLN, // udalost vznikla zmenou /VBLN
+        PIOZ80_PORT_EVENT_PA4_CTC0, // udalost vznikla zmenou OUT0 obvodu 8253 (MZ-800 /CTC0, MZ-1500 INTT0, viz PIOZ80_PA4_FROM_CTC0_OUT)
+        PIOZ80_PORT_EVENT_PA5_VBLN, // udalost vznikla zmenou vstupu PA5: MZ-800 /VBLN, MZ-1500 OUT2 citace 2 (PIOZ80_PA5_IS_CTC2_OUT)
         PIOZ80_PORT_EVENT_PA01_PRINTER, // periodicka resync stavu tiskarny/plotteru (PA0 BUSY, PA1 status)
 
         // interni udalosti vznikle na zaklade IORQ - pripadny int je vystaven ihned

@@ -598,10 +598,11 @@ static void hwlog_serialize_initial_pioz80 ( st_HWLOG_BUF *b )
         uint8_t raw;
         if ( p == PIOZ80_PORT_A ) {
             raw = 0x03;
-            /* PA4 = invertovaný CTC0 OUT0 */
-            raw |= ( CTC8253_OUT ( 0 ) == 1 ) ? 0u : ( 1u << 4 );
-            /* PA5 = VBLN */
-            raw |= SIGNAL_GDG_VBLNK ? ( 1u << 5 ) : 0u;
+            /* PA4 = OUT0 čítače 0: MZ-800 invertovaný, MZ-1500 bez inverze
+             * (PIOZ80_PA4_FROM_CTC0_OUT, stejně jako pioz80.c) */
+            raw |= (uint8_t) ( PIOZ80_PA4_FROM_CTC0_OUT ( CTC8253_OUT ( 0 ) ) << 4 );
+            /* PA5: MZ-800 VBLN, MZ-1500 OUT2 čítače 2 (PIOZ80_PA5_LEVEL) */
+            raw |= (uint8_t) ( PIOZ80_PA5_LEVEL ( ) << 5 );
         } else {
             raw = 0xff;
         }

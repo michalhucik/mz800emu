@@ -177,10 +177,62 @@ VRAM + attribute regions, identical banking ports, and the same
 
 Key MZ-1500 deltas (from `devdoc/mz1500.md`):
 - Z80A at 3.58 MHz (vs 3.5 MHz on MZ-800).
-- PCG addressed via I/O ports (not the MZ-700 `0xC000..0xCFFF` window).
+- PCG planes and the CG-ROM are seen through the window
+  `0xD000..0xEFFF` after `OUT (0xE5)` (not the MZ-700 `0xC000..0xCFFF`
+  window), see the table below.
 - DMD register on port `0xF0` (not `0xCE` like MZ-800) with different
   bit semantics: bit 0 = mode (0 = MZ-700, 1 = MZ-1500), bit 1 = draw
   priority.
+- Screen colour of a dot (measured on a real MZ-1500, 2026-11-30): with
+  t = attribute foreground if the CG-ROM dot is lit, else background, and
+  p = PCG colour index (0 when bit 0 of `0xF0` or bit 3 of the byte at
+  `0xDC00 + cell` is 0): bit 1 of `0xF0` = 0 gives foreground if the dot
+  is lit, else (p if p != 0, else background); bit 1 = 1 gives p if
+  p != 0, else t. The palette on port `0xF1` (bits 6-4 entry, bits 2-0
+  colour) maps that index for every dot of the picture (text and PCG,
+  also with bit 0 of `0xF0` = 0); the border stays black. PCG index 0 is
+  always transparent. After reset the emulator sets the palette to the
+  identity (entry i = colour i; not measured on the machine), and the
+  IPL writes the identity too, so screenshots of software that never
+  writes `0xF1` show the attribute colours as they are.
+
+MZ-1500 banking ports. "Upper area" = text VRAM at `0xD000`, MMIO
+`0xE000..0xE008`, upper ROM `0xE800..0xFFFF`; without it the range
+`0xD000..0xFFFF` is RAM. The overlay of `OUT (0xE5)` is independent of
+the upper area:
+
+| Port | Effect |
+|------|--------|
+| `0xE0` / `0xE2` | lower ROM `0x0000..0x0FFF` off / on; the overlay is kept |
+| `0xE1` | upper area off (RAM); the overlay is kept, the RAM shows after `OUT (0xE6)` |
+| `0xE3` | upper area on; the overlay is kept, the upper area shows after `OUT (0xE6)` |
+| `0xE4` | lower ROM and upper area on, no overlay |
+| `0xE5`, value v | overlay of `0xD000..0xEFFF`: v & 3 = 0 CG-ROM, 1..3 PCG plane 1..3; the upper area flag does not change |
+| `0xE6` | overlay off; the upper area flag does not change, so the map before `OUT (0xE5)` is back |
+
+What the CPU sees:
+
+| Range | Overlay active | No overlay |
+|-------|----------------|------------|
+| `0xD000..0xDFFF` | plane bytes `0x0000..0x0FFF` or CG-ROM | upper area: text VRAM; else RAM |
+| `0xE000..0xEFFF` | plane bytes `0x1000..0x1FFF` or CG-ROM again | upper area: MMIO and upper ROM; else RAM |
+| `0xF000..0xFFFF` | nothing, with or without the upper area: a read returns the last byte on the data bus (after the operand of `LD A,(nn)` the high byte of the address, inside `LDIR` `0xB0`), a write is lost | upper area: upper ROM; else RAM |
+
+The CPU reads a CG-ROM byte in the window with bit 7 = left dot, like the
+PCG planes. The region `cgrom` (`emu_region_read`) holds the array the
+display uses, with bit 0 = left dot, so a byte read through the window is
+the bit-reversed region byte.
+
+All of the above is **measured on the machine 2026-11-30** (a real
+MZ-1500): the overlay is independent of the upper
+area, only `0xE4` and `0xE6` cancel it, `0xE5` uses bits 1 and 0 only,
+`0xF000..0xFFFF` is empty during an overlay, the CG-ROM repeats at
+`0xE000` and has bit 7 = left dot. The extra wait of a PCG plane access
+(5 T longer than text VRAM) is measured too. The emulator takes the "last
+byte on the data bus" from the last memory read of the CPU; memory writes
+and I/O cycles do not change it (on the machine they might - not measured).
+`emulator://memory/map` and the regions list (`mapped`) follow the same
+model.
 
 For details see `devdoc/mz1500.md` in the repo.
 
@@ -229,7 +281,14 @@ The MZ-800 IRQ system has two **independent** paths wired-OR to the Z80
    a slow real-time-clock IRQ.
 2. **Z80 PIO** in Mode 3 monitoring PA / PB input bits. The popular
    bits on PA:
-   - PA4 = inverted CTC0 OUT0 (PCM timing).
+   - PA4 = inverted CTC0 OUT0 (PCM timing). On the MZ-1500 PA4 is
+     CTC0 OUT0 **without** the inversion (schematic of the MZ-1500,
+     measured 2026-11-30): after counter 0 in mode 0 runs out, PA4 goes
+     to 1 (BASIC MZ-5Z001 waits for this in `MUSIC`).
+   - On the MZ-1500 PA5 is **CTC2 OUT2** without the inversion, not VBLN
+     (measured 2026-11-30); VBLN is read at 8255 PC7 there. The
+     MZ-1500 bit 0 of port `0xF0` does not open GATE0 of counter 0 (only
+     bit 0 of a write to `0xE008` does; measured).
    - **PA5 = VBLN** (50 Hz vertical blanking) - the most-used IRQ
      source for games / demos.
    - PA0 = printer BUSY, PA1 = printer STA.

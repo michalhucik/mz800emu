@@ -83,6 +83,8 @@
 #include "baseui/baseui_filechooser.h"
 #include "media_writes.h"
 #include "qdisk_request.h"
+#include "qdisk_qdf.h"
+#include "qdisk_cli.h"
 #include "recent_media/recent_media.h"
 #include <glib/gstdio.h>
 
@@ -475,7 +477,12 @@ void qdisk_virt_open_directory ( char *dirpath ) {
         if ( strlen ( dirpath ) != 0 ) {
 
             unsigned read_only_flag;
-            if ( 0 != cfgelement_get_bool_value ( g_elm_wrprt ) ) {
+            int cli_readonly = 0;
+#ifdef COMPILE_FOR_EMULATOR
+            /* --qd-readonly (qdisk_cli.h) chrání jen pro tento běh, INI se nemění */
+            cli_readonly = qdisk_cli_readonly ( ) ? 1 : 0;
+#endif
+            if ( ( 0 != cfgelement_get_bool_value ( g_elm_wrprt ) ) || cli_readonly ) {
                 read_only_flag = QDSTS_IMG_READONLY;
             } else {
                 read_only_flag = 0;
@@ -508,6 +515,123 @@ void qdisk_virt_open_directory ( char *dirpath ) {
 
 #ifdef COMPILE_FOR_EMULATOR
 /**
+ * @brief Pozná obraz QDF a převede ho na proud bajtů ve tvaru MZQ (qdisk_qdf.h).
+ *
+ * Přečte prvních QDISK_QDF_HEADER_SIZE bajtů souboru; nezačínají-li textem
+ * `-QD format-`, vrátí 0 a nic nealokuje. Jinak zkontroluje velikost
+ * souboru (nejvýš qdisk_qdf_max_file_size(QDISK_FORMAT_SIZE), zdůvodnění
+ * u QDISK_QDF_MAX_STREAM_FACTOR v qdisk_qdf.h; větší soubor se vůbec
+ * nenačte), načte celý soubor, převede ho (doplnění nulami na
+ * QDISK_FORMAT_SIZE) a výsledek vrátí v nově alokovaném bufferu. Bloky
+ * s vadným CRC se převedou také; jejich počet a první z nich, stejně jako
+ * vynechaný useknutý blok, se vypíšou jako varování na stderr (anglicky,
+ * stejně jako ostatní hlášení mechaniky).
+ *
+ * @param filepath Cesta k souboru v UTF-8.
+ * @param out_stream Výstup: buffer s proudem (alokuje g_malloc(), uvolní
+ *                   volající g_free()); při návratu 0 nebo -1 je NULL.
+ * @param out_size Výstup: velikost proudu v bajtech (0 při návratu 0 a -1).
+ * @param out_reason Výstup: při návratu -1 statický anglický text důvodu
+ *                   (pro hlášení uživateli), jinak NULL.
+ * @return 1 = obraz QDF převeden, 0 = soubor není QDF (nebo nejde otevřít -
+ *         chybu pak ohlásí běžné otevření obrazu), -1 = hlavička QDF, ale
+ *         soubor je příliš velký, nejde načíst nebo v něm není ani jeden blok.
+ * @note Volat z vlákna, které vkládá médium (UI/lifecycle, ne horká cesta).
+ */
+static int qdisk_qdf_load_stream ( const char *filepath, uint8_t **out_stream, size_t *out_size,
+                                   const char **out_reason ) {
+    *out_stream = NULL;
+    *out_size = 0;
+    *out_reason = NULL;
+
+    FILE *fp = NULL;
+    if ( FS_LAYER_FR_OK != QDISK_FOPEN ( fp, filepath, FS_LAYER_FMODE_RO ) ) return 0;
+    uint8_t head[QDISK_QDF_HEADER_SIZE];
+    size_t got = fread ( head, 1, sizeof ( head ), fp );
+    if ( !qdisk_qdf_is_qdf ( head, got ) ) {
+        fclose ( fp );
+        return 0;
+    };
+    /* Velikost před načtením celého souboru: ftell() vrací long, soubor nad
+     * 2 GB (nebo chyba) dá -1 a odmítne se také. */
+    long fsize = -1;
+    if ( 0 == fseek ( fp, 0, SEEK_END ) ) fsize = ftell ( fp );
+    fclose ( fp );
+    size_t max_size = qdisk_qdf_max_file_size ( QDISK_FORMAT_SIZE );
+    if ( ( fsize < 0 ) || ( (unsigned long) fsize > max_size ) ) {
+        fprintf ( stderr, "qdisk: QDF image '%s' is too large (%ld B, at most %lu B)\n",
+                  filepath, fsize, (unsigned long) max_size );
+        *out_reason = "the file is too large for a Quick Disk image";
+        return -1;
+    };
+
+    gchar *data = NULL;
+    gsize len = 0;
+    if ( !g_file_get_contents ( filepath, &data, &len, NULL ) ) {
+        *out_reason = "the file can't be read";
+        return -1;
+    };
+    if ( len > max_size ) {
+        /* soubor mezitím narostl */
+        g_free ( data );
+        *out_reason = "the file is too large for a Quick Disk image";
+        return -1;
+    };
+
+    st_QDISK_QDF_INFO info;
+    size_t need = qdisk_qdf_to_stream ( (const uint8_t *) data, len, NULL, 0, QDISK_FORMAT_SIZE, &info );
+    if ( ( need == 0 ) || ( info.blocks == 0 ) ) {
+        fprintf ( stderr, "qdisk: QDF image '%s' contains no block\n", filepath );
+        g_free ( data );
+        *out_reason = "the image contains no block";
+        return -1;
+    };
+    uint8_t *stream = (uint8_t *) g_malloc ( need );
+    size_t n = qdisk_qdf_to_stream ( (const uint8_t *) data, len, stream, need, QDISK_FORMAT_SIZE, &info );
+    g_free ( data );
+    if ( n == 0 ) {
+        g_free ( stream );
+        *out_reason = "the image can't be converted";
+        return -1;
+    };
+
+    if ( info.bad_crc ) {
+        fprintf ( stderr, "qdisk: WARNING: QDF image '%s': %u of %u blocks have a bad CRC (first: block %u); converted anyway\n",
+                  filepath, info.bad_crc, info.blocks, info.first_bad_block );
+    };
+    if ( info.truncated ) {
+        fprintf ( stderr, "qdisk: WARNING: QDF image '%s': the last block runs past the end of the image and was skipped\n",
+                  filepath );
+    };
+    fprintf ( stderr, "qdisk: QDF image '%s': %u blocks, mounted write protected\n", filepath, info.blocks );
+
+    *out_stream = stream;
+    *out_size = n;
+    return 1;
+}
+
+
+/**
+ * @brief Vrátí stav ochrany a režim uložení do stavu bez vloženého obrazu.
+ *
+ * Stejné hodnoty jako qdisk_close() po zavření obrazu: user_readonly,
+ * fs_readonly a readonly 0, storage_mode CACHED (výchozí; při dalším vložení
+ * se ochrana i režim spočtou znovu z nastavení). Volá se v chybových
+ * větvích vložení, aby okno a MCP neukazovaly ochranu nebo režim obrazu,
+ * který se nevložil.
+ *
+ * @post g_qdisk.user_readonly == g_qdisk.fs_readonly == g_qdisk.readonly == 0,
+ *       g_qdisk.storage_mode == QDISK_STORAGE_CACHED.
+ */
+static void qdisk_mount_state_clear ( void ) {
+    g_qdisk.user_readonly = 0;
+    g_qdisk.fs_readonly = 0;
+    g_qdisk.readonly = 0;
+    g_qdisk.storage_mode = QDISK_STORAGE_CACHED;
+}
+
+
+/**
  * @brief Interní mount IMAGE / UNICARD souboru s volitelným override storage
  *        mode a user_readonly.
  *
@@ -518,12 +642,19 @@ void qdisk_virt_open_directory ( char *dirpath ) {
  * toho aby se sahalo do CFGELM - user pref tak zůstane neporušený. Po unmount
  * UNICARD modu nás čeká reopen jako IMAGE, kde se hodnoty zase načtou z INI.
  *
- * @param filepath Cesta k .mzq souboru. Prázdný string = vyčistit CFGELM
- *                 `mz1f11_std_filepath` a skončit.
+ * @param filepath Cesta k souboru .mzq nebo .qdf. Prázdný string = vyčistit CFGELM
+ *                 `mz1f11_std_filepath` a skončit. Obraz QDF (pozná se podle
+ *                 hlavičky, ne podle přípony) se převede v paměti
+ *                 (qdisk_qdf_load_stream()) a vloží vždy jako CACHED
+ *                 a chráněný proti zápisu (fs_readonly = 1); do souboru
+ *                 .qdf se nikdy nezapisuje. Když se obraz nevloží (chyba
+ *                 QDF nebo otevření), vrátí se ochrana a režim uložení do
+ *                 stavu bez obrazu (qdisk_mount_state_clear()).
  * @param mode_override `(en_QDISK_STORAGE_MODE)` hodnota = force, `-1` =
  *                 default (parse `g_elm_storage_mode` z INI).
  * @param force_user_readonly `0` nebo `1` = force, `-1` = default (čti z
- *                 `g_elm_wrprt`).
+ *                 `g_elm_wrprt`). CLI `--qd-readonly` (qdisk_cli_readonly())
+ *                 ochranu zapne vždy, i přes force 0.
  * @param suppress_cfg_write `1` = neměnit `g_elm_std_fp` (CFGELM user pref).
  *                 Pro UNICARD branch, kde se mountuje Unicard loader image z
  *                 jiné cesty než kterou má user nastavenou v INI; user pref
@@ -563,7 +694,20 @@ static void qdisk_open_image_internal ( const char *filepath,
             } else {
                 g_qdisk.user_readonly = cfgelement_get_bool_value ( g_elm_wrprt ) ? 1 : 0;
             };
-            g_qdisk.fs_readonly = ( QDISK_ACCESS ( filepath, W_OK ) == -1 ) ? 1 : 0;
+            /* --qd-readonly (qdisk_cli.h) chrání mechaniku jen pro tento běh,
+             * do INI se nezapisuje (jako --fdd-readonly) */
+            if ( qdisk_cli_readonly ( ) ) g_qdisk.user_readonly = 1;
+
+            /* Obraz QDF: převést v paměti na proud MZQ (qdisk_qdf.h). Zápis
+             * zpět do QDF emulátor neumí, obraz je proto vždy chráněný proti
+             * zápisu: fs_readonly = 1 (soubor nejde zapisovat ve svém
+             * formátu; okno a menu Quick Disku to ukážou jako [FS R/O]). */
+            uint8_t *qdf_stream = NULL;
+            size_t qdf_stream_size = 0;
+            const char *qdf_reason = NULL;
+            int qdf = qdisk_qdf_load_stream ( filepath, &qdf_stream, &qdf_stream_size, &qdf_reason );
+
+            g_qdisk.fs_readonly = ( ( qdf != 0 ) || ( QDISK_ACCESS ( filepath, W_OK ) == -1 ) ) ? 1 : 0;
             g_qdisk.readonly = ( g_qdisk.user_readonly || g_qdisk.fs_readonly ) ? 1 : 0;
             readonly_effective = g_qdisk.readonly;
             read_only_flag = readonly_effective ? QDSTS_IMG_READONLY : 0;
@@ -587,7 +731,19 @@ static void qdisk_open_image_internal ( const char *filepath,
 
             st_DRIVER *driver;
             st_HANDLER *h;
-            if ( g_qdisk.storage_mode == QDISK_STORAGE_DIRECT ) {
+            if ( qdf < 0 ) {
+                /* soubor QDF nejde přečíst nebo převést - chyba níže */
+                driver = &g_memory_driver_static;
+                h = NULL;
+            } else if ( qdf > 0 ) {
+                /* QDF: vždy kopie v paměti (CACHED), do souboru se nezapisuje */
+                g_qdisk.storage_mode = QDISK_STORAGE_CACHED;
+                driver = &g_memory_driver_static;
+                h = generic_driver_open_memory ( &g_qdisk.handler, driver, (uint32_t) qdf_stream_size );
+                if ( ( h != NULL ) && ( driver->err == GENERIC_DRIVER_ERROR_NONE ) && ( g_qdisk.handler.err == HANDLER_ERROR_NONE ) ) {
+                    memcpy ( g_qdisk.handler.spec.memspec.ptr, qdf_stream, qdf_stream_size );
+                };
+            } else if ( g_qdisk.storage_mode == QDISK_STORAGE_DIRECT ) {
                 driver = &g_file_driver;
                 en_FILE_DRIVER_OPEN_MODE om = readonly_effective ? FILE_DRIVER_OPMODE_RO : FILE_DRIVER_OPMODE_RW;
                 h = generic_driver_open_file ( &g_qdisk.handler, driver, (char*) filepath, om );
@@ -595,14 +751,24 @@ static void qdisk_open_image_internal ( const char *filepath,
                 driver = &g_memory_driver_static;
                 h = generic_driver_open_memory_from_file ( &g_qdisk.handler, driver, (char*) filepath );
             };
+            g_free ( qdf_stream );
 
-            if ( ( h == NULL ) || ( driver->err != GENERIC_DRIVER_ERROR_NONE ) || ( g_qdisk.handler.err != HANDLER_ERROR_NONE ) ) {
+            if ( qdf < 0 ) {
+                fprintf ( stderr, "%s(%d): failed to read QDF image '%s': %s\n", __FILE__, __LINE__, filepath, qdf_reason );
+                baseui_error ( "Can't read QDF image '%s': %s", filepath, qdf_reason );
+                g_qdisk.filename[0] = 0x00;
+                qdisk_mount_state_clear ( );
+                if ( ! suppress_cfg_write ) {
+                    cfgelement_set_text_value ( g_elm_std_fp, "" );
+                };
+            } else if ( ( h == NULL ) || ( driver->err != GENERIC_DRIVER_ERROR_NONE ) || ( g_qdisk.handler.err != HANDLER_ERROR_NONE ) ) {
                 fprintf ( stderr, "%s(%d): failed to open QD image '%s': %s\n",
                           __FILE__, __LINE__, filepath,
                           generic_driver_error_message ( &g_qdisk.handler, driver ) );
                 baseui_error ( "Can't open file '%s': %s", filepath,
                                generic_driver_error_message ( &g_qdisk.handler, driver ) );
                 g_qdisk.filename[0] = 0x00;
+                qdisk_mount_state_clear ( );
                 if ( ! suppress_cfg_write ) {
                     cfgelement_set_text_value ( g_elm_std_fp, "" );
                 };
@@ -827,18 +993,41 @@ void qdisk_open ( void ) {
 }
 
 
+/**
+ * @brief Zjistí, zda jméno souboru končí příponou .qdf (bez ohledu na velikost písmen).
+ *
+ * @param path Cesta v UTF-8 (nesmí být NULL).
+ * @return 1 = přípona .qdf, jinak 0.
+ */
+static int qdisk_path_is_qdf_name ( const char *path ) {
+    size_t len = strlen ( path );
+    return ( ( len >= 4 ) && ( 0 == g_ascii_strcasecmp ( path + len - 4, ".qdf" ) ) ) ? 1 : 0;
+}
+
+
 int qdisk_mount_path ( const char *path, int is_dir ) {
     if ( path == NULL || path[0] == 0 ) return -1;
     char *pathdup = g_strdup ( path );
     int rc = 0;
 
     if ( !is_dir && ( g_qdisk.type == QDISK_TYPE_IMAGE ) ) {
-        if ( QDISK_ACCESS ( pathdup, F_OK ) == -1 ) {
-            /* soubor neexistuje - vyrobime novy */
-            qdisk_create_image ( pathdup );
+        if ( ( QDISK_ACCESS ( pathdup, F_OK ) == -1 ) && qdisk_path_is_qdf_name ( pathdup ) ) {
+            /* Nový obraz vzniká ve formátu MZQ (qdisk_create_image()); se
+             * jménem .qdf by vznikl zapisovatelný MZQ, který se tváří jako
+             * QDF. Emulátor QDF zapisovat neumí, proto ho nevytváří. */
+            fprintf ( stderr, "%s(%d): refusing to create a new Quick Disk image '%s' with the .qdf extension\n",
+                      __FILE__, __LINE__, pathdup );
+            baseui_error ( "Can't create '%s': a new Quick Disk image is created in the MZQ format, use the .mzq extension (QDF images can only be read)",
+                           pathdup );
+            rc = -2;
+        } else {
+            if ( QDISK_ACCESS ( pathdup, F_OK ) == -1 ) {
+                /* soubor neexistuje - vyrobime novy */
+                qdisk_create_image ( pathdup );
+            };
+            qdisk_open_image ( pathdup );
+            ui_qdisk_set_std_path ( cfgelement_get_text_value ( g_elm_std_fp ) );
         };
-        qdisk_open_image ( pathdup );
-        ui_qdisk_set_std_path ( cfgelement_get_text_value ( g_elm_std_fp ) );
     } else if ( is_dir && ( g_qdisk.type == QDISK_TYPE_VIRTUAL ) ) {
         qdisk_virt_open_directory ( pathdup );
         ui_qdisk_set_virt_path ( cfgelement_get_text_value ( g_elm_virt_fp ) );
@@ -925,7 +1114,10 @@ void qdisk_ui_mount ( void ) {
     baseui_fchooser_t *fch = NULL;
 
     if ( g_qdisk.type == QDISK_TYPE_IMAGE ) {
-        fch = baseui_filechooser_open_rw_file(BASEUI_FCHOOSER_CAT_QDISK, _("Select existing .MZQ file or create new QD image"), ".mzq", NULL, NULL, cfgelement_get_text_value ( g_elm_std_fp ), qdisk_ui_mount_cb, NULL);
+        /* Filtr (syntaxe ImGuiFileDialog "popis{.přípona,...}"): obrazy MZQ
+         * i QDF (QDF jen pro čtení), pak jednotlivé přípony. */
+        fch = baseui_filechooser_open_rw_file(BASEUI_FCHOOSER_CAT_QDISK, _("Select an existing .MZQ or .QDF file or create a new QD image"),
+                                              "Quick Disk (*.mzq *.qdf){.mzq,.qdf}, .mzq, .qdf", NULL, NULL, cfgelement_get_text_value ( g_elm_std_fp ), qdisk_ui_mount_cb, NULL);
     } else {
         fch = baseui_filechooser_open_dir(BASEUI_FCHOOSER_CAT_QDISK, _("Select directory to mount as virtual Quick Disk"), NULL, NULL, cfgelement_get_text_value ( g_elm_virt_fp ), qdisk_ui_mount_cb, NULL);
     };

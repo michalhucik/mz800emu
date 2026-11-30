@@ -5,6 +5,9 @@
  * U CTC0 v rychlé cestě (MZ800EMU_CFG_CLK1M1_FAST) ukládá i naplánovanou
  * událost a bázi líného dopočtu hodnoty; bez nich by po loadu CTC0 čítal
  * podle času stroje před loadem.
+ *
+ * MZ-1500: po načtení srovná GATE0 s bitem 0 posledního zápisu na 0E008h
+ * (g_gdg.regct53g7), viz snap_ctc8253_mz1500_sync_gate0().
  */
 
 #include <stdio.h>
@@ -13,6 +16,7 @@
 #include "snapshot/snapshot_mgr.h"
 #include "snapshot/snapshot_xml.h"
 #include "hw-generic/ctc8253/ctc8253.h"
+#include "hw-generic/gdg/gdg.h"
 
 /* Názvy elementů pro jednotlivé čítače */
 static const char *counter_names[3] = { "counter_0", "counter_1", "counter_2" };
@@ -76,6 +80,50 @@ static en_SNAPSHOT_RESULT snap_ctc8253_save(st_SNAPSHOT_CONTEXT *ctx)
 }
 
 
+#if MZARCH == 1500
+/**
+ * @brief MZ-1500: srovná GATE0 čítače 0 s registrem 0E008h po načtení snapshotu.
+ *
+ * Na MZ-1500 řídí GATE0 jen bit 0 zápisu na 0E008h (g_gdg.regct53g7; změřeno
+ * na stroji 2026-11-30, mz1500_gdg.c). Verze emulátoru před touto opravou
+ * otevírala GATE0 i bitem 0 portu 0F0h, takže snapshot uložený v režimu s PCG
+ * (0F0h = 01h) má GATE0 = 1 a regct53g7 = 0. Bez srovnání by čítač 0 dál čítal
+ * a pozdější zápis 0 na 0E008h by se do čítače nedostal (gdg_write_byte()
+ * volá ctc8253_gate() jen při změně regct53g7). Snapshot nové verze má obě
+ * hodnoty shodné, pak funkce nic nedělá.
+ *
+ * Srovnání proběhne jako zápis na 0E008h v okamžiku načtení
+ * (ctc8253_gate() s časem g_gdg.total_elapsed.ticks): u starého snapshotu
+ * tak čítač 0 přejde do stavu, jaký má GATE0 = 0 (režimy 0 a 4 pozastaví
+ * čítání, 2 a 3 zvednou OUT0).
+ *
+ * @pre Volat z emu vlákna po načtení GDG (priorita HW_CORE, dřív než CTC)
+ *      a po načtení všech čítačů.
+ * @post g_ctc8253[CTC_CS0].gate == (g_gdg.regct53g7 & 1).
+ */
+static void snap_ctc8253_mz1500_sync_gate0(void)
+{
+    unsigned want = g_gdg.regct53g7 & 0x01;
+    if (g_ctc8253[CTC_CS0].gate == want)
+        return;
+    SNAP_WARN("ctc8253", "GATE0 %u differs from 0E008h bit 0 (%u) - snapshot from an older version, GATE0 set to %u",
+              g_ctc8253[CTC_CS0].gate, want, want);
+    ctc8253_gate(CTC_CS0, want, g_gdg.total_elapsed.ticks);
+}
+#endif
+
+
+/**
+ * @brief Načte stav všech tří čítačů z hw/ctc8253.xml.
+ *
+ * Chybějící klíče (starší snapshoty) nechají výchozí hodnoty popsané
+ * u jednotlivých polí. Na MZ-1500 po načtení srovná GATE0 s registrem
+ * 0E008h (snap_ctc8253_mz1500_sync_gate0()).
+ *
+ * @param ctx Kontext načítání snapshotu.
+ * @return SNAPSHOT_OK, nebo chyba čtení / parsování XML.
+ * @pre Volá správce snapshotů z emu vlákna; GDG je už načtené.
+ */
 static en_SNAPSHOT_RESULT snap_ctc8253_load(st_SNAPSHOT_CONTEXT *ctx)
 {
     char *xml = NULL;
@@ -167,6 +215,10 @@ static en_SNAPSHOT_RESULT snap_ctc8253_load(st_SNAPSHOT_CONTEXT *ctx)
 
     snapshot_xml_leave_element(r); /* ctc8253_state */
     snapshot_xml_reader_free(r);
+
+#if MZARCH == 1500
+    snap_ctc8253_mz1500_sync_gate0();
+#endif
 
     return SNAPSHOT_OK;
 }

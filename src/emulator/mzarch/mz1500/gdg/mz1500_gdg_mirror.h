@@ -86,15 +86,16 @@ typedef struct st_GDG_MIRROR_MZ1500
      *        do CPU adresního prostoru D000-EFFF.
      *
      * Hodnoty: 0 = žádné mapování (VRAM/RAM), 1 = CGROM, 2 = PCG1,
-     * 3 = PCG2, 4 = PCG3. Mapování je aktivní pouze pokud
-     * `MEMORY_MZ1500_MAP_TEST_D000_SPEC` (= ROM_UPPER aktivní).
+     * 3 = PCG2, 4 = PCG3. Nenulová hodnota je překryv okna nezávislý
+     * na příznaku horní oblasti ROM_UPPER (`MEMORY_MZ1500_MAP_TEST_D000_SPEC`,
+     * změřeno na stroji 2026-11-30, viz mz1500_memory.h).
      */
     uint8_t  pcg_spec_id;
     /**
      * @brief Indikátor zda je D000-EFFF aktuálně v SPEC mappingu
      *        (= PCG nebo CGROM viditelné pro CPU).
      *
-     * 1 = SPEC mapping aktivní (závisí na `pcg_spec_id`), 0 = VRAM/RAM.
+     * 1 = SPEC mapping aktivní (pcg_spec_id != 0), 0 = VRAM/RAM.
      */
     uint8_t  pcg_spec_active;
     /**

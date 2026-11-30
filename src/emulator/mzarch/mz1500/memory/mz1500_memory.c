@@ -76,7 +76,32 @@ uint8_t *g_memoryPCG3 = &g_memory.PCG[MEMORY_SIZE_PCG_BANK * 2];
  * Makra pro pristup do pameti
  */
 #define MEMORY_ROM_READ_BYTE                g_memory.ROM[addr & 0x3fff]
-#define MEMORY_CGROM_READ_BYTE              g_memory.ROM[addr & 0x0fff]
+/** @cond INTERNAL */
+#define MZ1500_BITREV2(n) (n), (n) + 2 * 64, (n) + 1 * 64, (n) + 3 * 64
+#define MZ1500_BITREV4(n) MZ1500_BITREV2(n), MZ1500_BITREV2((n) + 2 * 16), MZ1500_BITREV2((n) + 1 * 16), MZ1500_BITREV2((n) + 3 * 16)
+#define MZ1500_BITREV6(n) MZ1500_BITREV4(n), MZ1500_BITREV4((n) + 2 * 4), MZ1500_BITREV4((n) + 1 * 4), MZ1500_BITREV4((n) + 3 * 4)
+/** @endcond */
+
+/**
+ * @brief Tabulka obráceného pořadí bitů v bajtu (index b -> bit 0 <-> bit 7, bit 1 <-> bit 6, ...).
+ *
+ * Pole g_memory.ROM drží CG-ROM ve tvaru, který čte zobrazení (bit 0 = levý
+ * bod, mz1500_framebuffer.c), roviny PCG mají bit 7 = levý bod. Procesor v okně
+ * CG-ROM vidí bajt s bitem 7 = levý bod, tedy obráceně proti poli: textový
+ * procesor Yukara-JJ kopíruje písmo z okna do rovin PCG beze změny a bez
+ * obrácení by kreslil zrcadlově převrácená písmena. Změřeno na stroji
+ * 2026-11-30 (program mz1500_meas3, test 1: bit 7 = levý bod).
+ */
+static const uint8_t s_mz1500_bitrev[256] = {
+    MZ1500_BITREV6(0), MZ1500_BITREV6(2), MZ1500_BITREV6(1), MZ1500_BITREV6(3)
+};
+
+/* CG-ROM v okně 0D000h až 0EFFFh (OUT 0E5h, 0). Pole g_memory.ROM má dolní
+ * (monitorovou) ROM na 0000h, CG-ROM od ROM_SIZE_0000 (1000h) a horní ROM
+ * od 2000h (rom.h, dbgapi_regions.c). Bajt se vrací s obráceným pořadím bitů
+ * (s_mz1500_bitrev). Okno 0E000h až 0EFFFh ukazuje tutéž CG-ROM znovu. Zápis
+ * do okna se zahazuje. Vše změřeno na stroji 2026-11-30 (mz1500_meas3, test 1). */
+#define MEMORY_CGROM_READ_BYTE              s_mz1500_bitrev[g_memory.ROM[ROM_SIZE_0000 + (addr & 0x0fff)]]
 
 #define MEMORY_RAM_READ_BYTE                (g_memory.memram_read[(addr >> 12)])[(addr & 0x0fff)]
 #define MEMORY_RAM_WRITE_BYTE               (g_memory.memram_write[(addr >> 12)])[(addr & 0x0fff)] = value;
@@ -113,7 +138,11 @@ static inline void memory_mmap_rom_bottom_off(void) {
 
 
 /**
- * OUT 0xE1 - memory unmap ROM UPPER (VRAM D000, porty E000, ROM E800)
+ * @brief OUT 0E1h - odpojí horní oblast (VRAM 0D000h, porty 0E000h, ROM 0E800h).
+ *
+ * @post ROM_UPPER = 0; překryv SPEC se nemění (změřeno na stroji 2026-11-30,
+ *       program mz1500_meas3, test 2): bez překryvu je na 0D000h až 0FFFFh RAM,
+ *       s překryvem se RAM ukáže až po OUT 0E6h.
  */
 static inline void memory_mmap_rom_upper_off(void) {
     DBGPRINTF(DBGINF, "pwrite = 0xe1 (D000 - FFFF: RAM), PC = 0x%04x\n", g_mzarch_main.instruction_addr);
@@ -131,17 +160,22 @@ static inline void memory_mmap_rom_0000_on(void) {
 
 
 /**
- * OUT 0xE3 - memory map ROM UPPER + zrus SPEC
+ * @brief OUT 0E3h - připojí horní oblast (VRAM, porty, horní ROM).
+ *
+ * @post ROM_UPPER = 1; překryv SPEC se nemění (změřeno na stroji 2026-11-30,
+ *       program mz1500_meas3, test 2): s překryvem se horní oblast ukáže až
+ *       po OUT 0E6h.
  */
 static inline void memory_mmap_rom_upper_on(void) {
     DBGPRINTF(DBGINF, "pwrite = 0xe3 (D000 - FFFF: ROM), PC = 0x%04x\n", g_mzarch_main.instruction_addr);
     g_memory.map |= MEMORY_MZ1500_MAP_FLAG_ROM_UPPER;
-    g_memory.map &= ~(MEMORY_MZ1500_MAP_D000_MASK);
 }
 
 
 /**
- * OUT 0xE4 - memory map ROM 0000 + ROM UPPER
+ * @brief OUT 0E4h - připojí dolní ROM a horní oblast, zruší překryv.
+ *
+ * @post g_memory.map = ROM_0000 | ROM_UPPER (SPEC = 0).
  */
 static inline void memory_mmap_all_on(void) {
     DBGPRINTF(DBGINF, "pwrite = 0xe4, PC = 0x%04x\n", g_mzarch_main.instruction_addr);
@@ -150,19 +184,28 @@ static inline void memory_mmap_all_on(void) {
 
 
 /**
- * OUT 0xE5 - memory map SPEC D000 (value & 0x03 urcuje SPEC ID)
+ * @brief OUT 0E5h - zapne překryv okna 0D000h až 0EFFFh (CG-ROM nebo rovina PCG).
+ *
+ * @param value Zapsaná hodnota; platí jen bity 1 a 0 (0 = CG-ROM, 1 až 3 = rovina 1 až 3).
+ *              Horní bity se ignorují (změřeno na stroji 2026-11-30: 5 = rovina 1,
+ *              4 = CG-ROM; program mz1500_meas3, test 2).
+ * @post SPEC = (value & 3) + 1. Příznak horní oblasti ROM_UPPER se nemění, takže
+ *       OUT 0E6h vrátí přesně stav před OUT 0E5h (změřeno na stroji 2026-11-30,
+ *       viz mz1500_memory.h).
  */
 static inline void memory_mmap_spec_on(uint8_t value) {
     value &= 0x03;
     DBGPRINTF(DBGINF, "pwrite = 0xe5, mount SPEC - value: 0x%02x, PC = 0x%04x\n", value, g_mzarch_main.instruction_addr);
     g_memory.map &= ~(MEMORY_MZ1500_MAP_D000_MASK);
     g_memory.map |= (value + 1) << MEMORY_MZ1500_FLAG_SPEC_BITPOS;
-    g_memory.map |= MEMORY_MZ1500_MAP_FLAG_ROM_UPPER;
 }
 
 
 /**
- * OUT 0xE6 - memory umap SPEC D000
+ * @brief OUT 0E6h - zruší překryv okna 0D000h až 0EFFFh.
+ *
+ * @post SPEC = 0; ROM_UPPER se nemění (na 0D000h až 0FFFFh je zpět VRAM, porty
+ *       a ROM, nebo RAM - podle stavu před OUT 0E5h).
  */
 static inline void memory_mmap_spec_off(void) {
     DBGPRINTF(DBGINF, "pwrite = 0xe6, umount SPEC, PC = 0x%04x\n", g_mzarch_main.instruction_addr);
@@ -348,11 +391,22 @@ static inline void memory_rom_0000_read_wait(void) {
     g_mzarch_main.instruction_wait_tstates = (sum > 0xFFFFFFFFu) ? 0xFFFFFFFFu : (uint32_t) sum;
 }
 
+/**
+ * @brief Maska g_memory.map, jejíž nulová hodnota znamená RAM na 0D000h až 0FFFFh.
+ *
+ * Bez horní oblasti a bez překryvu je oblast RAM. Jeden společný test obou polí
+ * drží v cestě čtení a zápisu stejný počet porovnání jako dřív (RAM: stránka
+ * a tento test; VRAM, porty a ROM: navíc test překryvu; překryv: navíc volba
+ * CG-ROM nebo roviny, na 0F000h bajt sběrnice).
+ */
+#define MEMORY_MZ1500_MAP_UPPER_OR_SPEC     (MEMORY_MZ1500_MAP_FLAG_ROM_UPPER | MEMORY_MZ1500_MAP_D000_MASK)
+
 /*
- * 0xD000 - 0xDFFF: RAM / VRAM / CGROM / PCG
+ * 0xD000 - 0xDFFF: překryv (CGROM / PCG) má přednost před horní oblastí
+ * (VRAM); bez obojího RAM. Změřeno na stroji 2026-11-30, viz mz1500_memory.h.
  */
 #define memory_internal_read_d000_dfff(a) { if (0x0d == a) { \
-    if (MEMORY_MZ1500_MAP_TEST_ROM_UPPER) { \
+    if (g_memory.map & MEMORY_MZ1500_MAP_UPPER_OR_SPEC) { \
         int spec_id = MEMORY_MZ1500_SPEC_ID; \
         if (spec_id == 0) { return MEMORY_VRAM_READ_BYTE; } \
         else if (spec_id == 1) { return MEMORY_CGROM_READ_BYTE; } \
@@ -360,7 +414,7 @@ static inline void memory_rom_0000_read_wait(void) {
     } else { return MEMORY_RAM_READ_BYTE; }; }; }
 
 #define memory_internal_read_d000_dfff_sync(a) { if (0x0d == a) { \
-    if (MEMORY_MZ1500_MAP_TEST_ROM_UPPER) { \
+    if (g_memory.map & MEMORY_MZ1500_MAP_UPPER_OR_SPEC) { \
         int spec_id = MEMORY_MZ1500_SPEC_ID; \
         if (spec_id == 0) { return MEMORY_VRAM_READ_BYTE_SYNC; } \
         else if (spec_id == 1) { return MEMORY_CGROM_READ_BYTE; } \
@@ -368,10 +422,11 @@ static inline void memory_rom_0000_read_wait(void) {
     } else { return MEMORY_RAM_READ_BYTE; }; }; }
 
 /*
- * 0xE000 - 0xEFFF: RAM / porty+ROM / CGROM / PCG
+ * 0xE000 - 0xEFFF: překryv (CGROM / PCG) má přednost před horní oblastí
+ * (porty + ROM); bez obojího RAM.
  */
 #define memory_internal_read_e000_efff(a) { if (0x0e == a) { \
-    if (MEMORY_MZ1500_MAP_TEST_ROM_UPPER) { \
+    if (g_memory.map & MEMORY_MZ1500_MAP_UPPER_OR_SPEC) { \
         int spec_id = MEMORY_MZ1500_SPEC_ID; \
         if (spec_id == 0) { return memory_internal_read_rom_e000_efff(addr); } \
         else if (spec_id == 1) { return MEMORY_CGROM_READ_BYTE; } \
@@ -379,7 +434,7 @@ static inline void memory_rom_0000_read_wait(void) {
     } else { return MEMORY_RAM_READ_BYTE; }; }; }
 
 #define memory_internal_read_e000_efff_sync(a) { if (0x0e == a) { \
-    if (MEMORY_MZ1500_MAP_TEST_ROM_UPPER) { \
+    if (g_memory.map & MEMORY_MZ1500_MAP_UPPER_OR_SPEC) { \
         int spec_id = MEMORY_MZ1500_SPEC_ID; \
         if (spec_id == 0) { return memory_internal_read_rom_e000_efff_sync(addr); } \
         else if (spec_id == 1) { return MEMORY_CGROM_READ_BYTE; } \
@@ -387,11 +442,16 @@ static inline void memory_rom_0000_read_wait(void) {
     } else { return MEMORY_RAM_READ_BYTE; }; }; }
 
 /*
- * 0xF000 - 0xFFFF: RAM / ROM / 0xFF (pokud SPEC)
+ * 0xF000 - 0xFFFF: bez horní oblasti a bez překryvu RAM, s horní oblastí ROM.
+ * Při překryvu (rovina PCG nebo CG-ROM) nic neodpovídá, s horní oblastí
+ * i bez ní: čte se poslední bajt datové sběrnice (g_mzarch_main.regDBUS_latch,
+ * poslední bajt přečtený procesorem - po operandu LD A,(nn) vyšší bajt adresy,
+ * v LDIR 0B0h). Změřeno na stroji 2026-11-30 (program mz1500_meas3, test 1
+ * a test 2, řádky 2 a 5). Porovnání: RAM 1 test, ROM a překryv 2 testy.
  */
 #define memory_internal_read_f000_ffff(a) { if (0x0f == a) { \
-    if (MEMORY_MZ1500_MAP_TEST_RAM_UPPER) { return MEMORY_RAM_READ_BYTE; } \
-    else { if (!MEMORY_MZ1500_MAP_TEST_D000_SPEC) return MEMORY_ROM_READ_BYTE; return 0xff; } } }
+    if (!(g_memory.map & MEMORY_MZ1500_MAP_UPPER_OR_SPEC)) { return MEMORY_RAM_READ_BYTE; } \
+    else { if (!MEMORY_MZ1500_MAP_TEST_D000_SPEC) return MEMORY_ROM_READ_BYTE; return g_mzarch_main.regDBUS_latch; } } }
 
 
 /**
@@ -688,10 +748,11 @@ uint8_t memory_read_byte_no_se(uint16_t addr) {
 #define memory_internal_write_1000_cfff(a) { if ((0x01 <= a) && (0x0c >= a)) { MEMORY_RAM_WRITE_BYTE; return; } }
 
 /*
- * 0xD000 - 0xDFFF: RAM / VRAM / CGROM(readonly) / PCG
+ * 0xD000 - 0xDFFF: překryv (CGROM jen pro čtení / PCG) má přednost před
+ * horní oblastí (VRAM); bez obojího RAM.
  */
 #define memory_internal_write_d000_dfff(a) { if (0x0d == a) { \
-    if (MEMORY_MZ1500_MAP_TEST_ROM_UPPER) { \
+    if (g_memory.map & MEMORY_MZ1500_MAP_UPPER_OR_SPEC) { \
         int spec_id = MEMORY_MZ1500_SPEC_ID; \
         if (spec_id == 0) { MEMORY_VRAM_WRITE_BYTE; return; } \
         else if (spec_id == 1) { return; } \
@@ -699,7 +760,7 @@ uint8_t memory_read_byte_no_se(uint16_t addr) {
     } else { MEMORY_RAM_WRITE_BYTE; return; }; }; }
 
 #define memory_internal_write_d000_dfff_sync(a) { if (0x0d == a) { \
-    if (MEMORY_MZ1500_MAP_TEST_ROM_UPPER) { \
+    if (g_memory.map & MEMORY_MZ1500_MAP_UPPER_OR_SPEC) { \
         int spec_id = MEMORY_MZ1500_SPEC_ID; \
         if (spec_id == 0) { MEMORY_VRAM_WRITE_BYTE_SYNC; return; } \
         else if (spec_id == 1) { return; } \
@@ -707,10 +768,11 @@ uint8_t memory_read_byte_no_se(uint16_t addr) {
     } else { MEMORY_RAM_WRITE_BYTE; return; }; }; }
 
 /*
- * 0xE000 - 0xEFFF: RAM / porty / CGROM(readonly) / PCG
+ * 0xE000 - 0xEFFF: překryv (CGROM jen pro čtení / PCG) má přednost před
+ * horní oblastí (porty); bez obojího RAM.
  */
 #define memory_internal_write_e000_efff(a) { if (0x0e == a) { \
-    if (MEMORY_MZ1500_MAP_TEST_ROM_UPPER) { \
+    if (g_memory.map & MEMORY_MZ1500_MAP_UPPER_OR_SPEC) { \
         int spec_id = MEMORY_MZ1500_SPEC_ID; \
         if (spec_id == 0) { memory_internal_write_rom_e000(addr, value); return; } \
         else if (spec_id == 1) { return; } \
@@ -718,7 +780,7 @@ uint8_t memory_read_byte_no_se(uint16_t addr) {
     } else { MEMORY_RAM_WRITE_BYTE; return; }; }; }
 
 #define memory_internal_write_e000_efff_sync(a) { if (0x0e == a) { \
-    if (MEMORY_MZ1500_MAP_TEST_ROM_UPPER) { \
+    if (g_memory.map & MEMORY_MZ1500_MAP_UPPER_OR_SPEC) { \
         int spec_id = MEMORY_MZ1500_SPEC_ID; \
         if (spec_id == 0) { memory_internal_write_rom_e000_sync(addr, value); return; } \
         else if (spec_id == 1) { return; } \
@@ -726,9 +788,11 @@ uint8_t memory_read_byte_no_se(uint16_t addr) {
     } else { MEMORY_RAM_WRITE_BYTE; return; }; }; }
 
 /*
- * 0xF000 - 0xFFFF: RAM / ROM(readonly) / 0xFF(SPEC)
+ * 0xF000 - 0xFFFF: RAM jen bez horní oblasti a bez překryvu; s horní oblastí
+ * (ROM) i při překryvu se zápis zahodí (změřeno na stroji 2026-11-30, program
+ * mz1500_meas3, test 2, řádek 17).
  */
-#define memory_internal_write_f000_ffff(a) { if (0x0f == a) { if (MEMORY_MZ1500_MAP_TEST_RAM_UPPER) { MEMORY_RAM_WRITE_BYTE; return; } else { return; } } }
+#define memory_internal_write_f000_ffff(a) { if (0x0f == a) { if (!(g_memory.map & MEMORY_MZ1500_MAP_UPPER_OR_SPEC)) { MEMORY_RAM_WRITE_BYTE; return; } else { return; } } }
 
 
 /**
@@ -956,6 +1020,10 @@ void memory_write_byte_no_bp(uint16_t addr, uint8_t value) {
 /**
  * Nacteni datoveho bloku do pameti.
  *
+ * Do RAM se zapíše jen tam, kde je RAM v aktuální mapě vidět (MEMORY_LOAD_RAMONLY
+ * zapisuje do RAM vždy); stránky s ROM, VRAM, porty nebo překryvem roviny PCG
+ * a CG-ROM se přeskočí.
+ *
  * TODO: implementovat pro MZ-1500 (zatim jen zapis do RAM)
  */
 void memory_load_block(uint8_t *data, uint16_t addr, uint16_t size, en_MEMORY_LOAD type) {
@@ -990,7 +1058,11 @@ void memory_load_block(uint8_t *data, uint16_t addr, uint16_t size, en_MEMORY_LO
             } else {
                 uint32_t limit = ((addr >> 12) + 1) << 12;
                 load_size = (total_size < limit) ? size : (limit - addr);
-                if (!MEMORY_MZ1500_MAP_TEST_ROM_UPPER) {
+                /* RAM je na 0D000h až 0FFFFh vidět jen bez horní oblasti
+                 * a bez překryvu (při překryvu je 0D000h až 0EFFFh rovina
+                 * nebo CG-ROM a 0F000h až 0FFFFh nic; data se zahodí). */
+                bool ram_visible = !(g_memory.map & MEMORY_MZ1500_MAP_UPPER_OR_SPEC);
+                if (ram_visible) {
                     memcpy(dst, src, load_size);
                 };
             };
@@ -1012,8 +1084,11 @@ void memory_load_block(uint8_t *data, uint16_t addr, uint16_t size, en_MEMORY_LO
  * side-effect free.
  *
  * MZ-1500 má E000-E008 namapované **nativně bez podmínek** (= ne jen
- * v MZ-700 modu jako MZ-800), když SPEC=0 a ROM_UPPER set. Při SPEC=2..4
- * (PCG1/2/3) zabírá PCG celých D000-EFFF (= obě stránky 0x0d a 0x0e).
+ * v MZ-700 modu jako MZ-800), když SPEC=0 a ROM_UPPER set. Při SPEC=1..4
+ * (CGROM, PCG1/2/3) zabírá překryv celých D000-EFFF (= obě stránky 0x0d
+ * a 0x0e) bez ohledu na ROM_UPPER a na F000-FFFF nic neodpovídá
+ * (UNMAPPED, čte se poslední bajt sběrnice). Změřeno na stroji 2026-11-30,
+ * viz mz1500_memory.h.
  *
  ******************************************************************************/
 
@@ -1031,8 +1106,8 @@ en_MEMMAP_REGION_KIND memmap_query ( uint8_t addr_point )
             return MEMMAP_KIND_RAM;
 
         case 0x0d:
-            /* $D000-$DFFF: ROM_UPPER NE -> RAM. ROM_UPPER + SPEC dle: */
-            if ( !rom_upper ) return MEMMAP_KIND_RAM;
+            /* $D000-$DFFF: překryv SPEC má přednost; bez něj ROM_UPPER NE -> RAM. */
+            if ( !rom_upper && spec_id == 0 ) return MEMMAP_KIND_RAM;
             switch ( spec_id ) {
                 case 0:  return MEMMAP_KIND_VRAM_TEXT;  /* znaková + atributová VRAM */
                 case 1:  return MEMMAP_KIND_CGROM;
@@ -1043,10 +1118,11 @@ en_MEMMAP_REGION_KIND memmap_query ( uint8_t addr_point )
             };
 
         case 0x0e:
-            /* $E000-$EFFF: ROM_UPPER NE -> RAM. ROM_UPPER + SPEC=0 ->
-             * mapped ports ($E000-$E008) + ROM E800. SPEC=1 -> CGROM.
-             * SPEC=2..4 -> PCG1/2/3 (PCG zabírá D000-EFFF dohromady). */
-            if ( !rom_upper ) return MEMMAP_KIND_RAM;
+            /* $E000-$EFFF: SPEC=1 -> CGROM, SPEC=2..4 -> PCG1/2/3 (překryv
+             * zabírá D000-EFFF dohromady, bez ohledu na ROM_UPPER). Bez
+             * překryvu: ROM_UPPER NE -> RAM, ROM_UPPER -> mapped ports
+             * ($E000-$E008) + ROM E800. */
+            if ( !rom_upper && spec_id == 0 ) return MEMMAP_KIND_RAM;
             switch ( spec_id ) {
                 case 0:  return MEMMAP_KIND_MAPPED_PORTS; /* dominantní pro stránku */
                 case 1:  return MEMMAP_KIND_CGROM;
@@ -1057,11 +1133,11 @@ en_MEMMAP_REGION_KIND memmap_query ( uint8_t addr_point )
             };
 
         case 0x0f:
-            /* $F000-$FFFF: ROM_UPPER NE -> RAM. ROM_UPPER + SPEC=0 -> ROM.
-             * ROM_UPPER + SPEC!=0 -> 0xFF (= UNMAPPED). */
+            /* $F000-$FFFF: SPEC!=0 -> nic (UNMAPPED, poslední bajt sběrnice)
+             * s ROM_UPPER i bez něj. Jinak ROM_UPPER -> ROM, bez něj RAM. */
+            if ( spec_id != 0 ) return MEMMAP_KIND_UNMAPPED;
             if ( !rom_upper ) return MEMMAP_KIND_RAM;
-            if ( spec_id == 0 ) return MEMMAP_KIND_ROM_HIGH;
-            return MEMMAP_KIND_UNMAPPED;
+            return MEMMAP_KIND_ROM_HIGH;
 
         default:
             /* Stránky 0x01-0x0c = vždy DRAM. */

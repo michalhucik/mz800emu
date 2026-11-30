@@ -1256,23 +1256,52 @@ static const st_IO_BIT_DESC bits_ppi_pc[] = {
  *    jsou to jeho P1.4 a P1.7;
  *  - PA2, PA3: nezapojené vstupy, na desce uzemněné (čtou 0);
  *  - PA4: invertovaný OUT0 obvodu 8253 (PC0 obvodu 8255 hradluje jen
- *    zvuk, ne tento vstup);
+ *    zvuk, ne tento vstup); na MZ-1500 OUT0 bez inverze (schéma MZ-1500,
+ *    změřeno na stroji 2026-11-30; emulace PIOZ80_PA4_FROM_CTC0_OUT), popis bitu
+ *    se proto liší podle MZARCH;
  *  - PA5: VBLN, aktivní v 0 (báze: D17, chování emulátoru ověřené proti
- *    HW; emulace: g_gdg.vbln = 0 mimo zobrazovanou oblast);
+ *    HW; emulace: g_gdg.vbln = 0 mimo zobrazovanou oblast); na MZ-1500
+ *    OUT2 čítače 2 bez inverze (změřeno na stroji 2026-11-30; emulace
+ *    PIOZ80_PA5_LEVEL), popis bitu i dlouhý název portu se liší podle MZARCH;
  *  - PA6: výstup IRT (reset tiskárny), emulace ho nečte;
  *  - PA7: výstup RDP (STROBE), hrana zachytí bajt portu B do tiskárny.
  *
  * Směr bitu v PIO (Mode 3, I/O select) nastavuje program; popis uvádí
  * zapojení signálu, ne aktuální nastavení obvodu. MZ-1500 sdílí emulaci
- * Z80 PIO a tento popis; zapojení na desce MZ-1500 v bázi není [neověřeno].
+ * Z80 PIO a tento popis kromě PA4 a PA5; zapojení ostatních bitů na desce
+ * MZ-1500 v bázi není [neověřeno].
  */
+
+/**
+ * @brief Dlouhý název portu 0FEh (brána A Z80 PIO) podle platformy.
+ *
+ * Na MZ-1500 jsou vstupy PA4 a PA5 výstupy čítačů 0 a 2 (CTC0, CTC2), jinde
+ * CTC0 a VBLN. Text pro uživatele - překládá se přes io_catalog_msgids.cpp.
+ */
+#if MZARCH == 1500
+#define IO_CATALOG_PIOZ80_A_LONG_NAME "Printer status and control + CTC0/CTC2 inputs"
+#else
+#define IO_CATALOG_PIOZ80_A_LONG_NAME "Printer status and control + CTC0/VBLN inputs"
+#endif
+
 static const st_IO_BIT_DESC bits_pioz80_a[] = {
     { 0, 1, "PA0",  "Printer BUSY (/RDA, IN)" },
     { 1, 1, "PA1",  "Printer status (/STA, IN)" },
     { 2, 1, "PA2",  "Not connected (IN, grounded, reads 0)" },
     { 3, 1, "PA3",  "Not connected (IN, grounded, reads 0)" },
+#if MZARCH == 1500
+    /* MZ-1500: OUT0 bez invertoru (signál INTT0, schéma MZ-1500; změřeno na stroji 2026-11-30),
+     * viz PIOZ80_PA4_FROM_CTC0_OUT v pioz80.h */
+    { 4, 1, "CTC0", "CTC0 OUT0, not inverted (IN)" },
+#else
     { 4, 1, "CTC0", "Inverted CTC0 OUT0 (IN)" },
+#endif
+#if MZARCH == 1500
+    /* MZ-1500: OUT2 čítače 2 (PIOZ80_PA5_LEVEL), změřeno na stroji 2026-11-30 */
+    { 5, 1, "CTC2", "CTC2 OUT2, not inverted (IN)" },
+#else
     { 5, 1, "VBLN", "VBLN (0 = vertical blanking, IN)" },
+#endif
     { 6, 1, "PA6",  "Printer reset IRT (OUT)" },
     { 7, 1, "PA7",  "Printer strobe (OUT)" }
 };
@@ -2175,7 +2204,7 @@ const st_IO_PORT_DESC g_io_ports[] = {
         MZ_AVAIL_800 | MZ_AVAIL_1500
     },
     {
-        0x00FE, "Z80 PIO - Port A data (R/W)", "Printer status and control + CTC0/VBLN inputs",
+        0x00FE, "Z80 PIO - Port A data (R/W)", IO_CATALOG_PIOZ80_A_LONG_NAME,
         IO_PORT_DIR_RW,
         bits_pioz80_a, sizeof(bits_pioz80_a) / sizeof(bits_pioz80_a[0]),
         read_pioz80_a_data, NULL,

@@ -73,20 +73,23 @@ int mz1500_regions_collect(st_REGION_DESC *out, int max_count)
      * pole je 0x2000 (8 KB) jako u MZ-800/700 (rom.h). Logical_base 0xE000
      * pro konzistenci s MZ-800 (přesný viditelný rozsah řídí banking,
      * ale data jsou v ROM[0x2000..0x3FFF] vždy stejná). */
+    /* Horní ROM je vidět jen s horní oblastí a bez překryvu (při překryvu
+     * je na 0E800h až 0EFFFh rovina / CG-ROM a na 0F000h nic - poslední
+     * bajt sběrnice). */
     dbgapi_regions_add(out, &count, max_count,
         REGION_KIND_ROM_UPPER, 0, "Monitor ROM upper (8 KB)",
         0xE000, ROM_SIZE_E000, 0, 1,
-        MEMORY_MZ1500_MAP_TEST_ROM_UPPER ? 1 : 0);
+        MEMORY_MZ1500_MAP_TEST_E800_ROM ? 1 : 0);
 
-    /* CG-ROM 4 KB. MZ-1500 ji mapuje přes SPEC=1 do D000-EFFF (Doxygen
-     * memory.h:140). Logical_base 0xD000 (= aktuální mapování při SPEC=1). */
-    int spec_id = MEMORY_MZ1500_SPEC_ID; /* 0=VRAM_TEXT, 1=CGROM, 2..4=PCG */
+    /* CG-ROM 4 KB. MZ-1500 ji mapuje přes SPEC=1 do D000-EFFF bez ohledu
+     * na ROM_UPPER (překryv, mz1500_memory.h). Logical_base 0xD000. */
+    int spec_id = MEMORY_MZ1500_SPEC_ID; /* 0=žádný překryv, 1=CGROM, 2..4=PCG */
     int rom_upper = MEMORY_MZ1500_MAP_TEST_ROM_UPPER ? 1 : 0;
 
     dbgapi_regions_add(out, &count, max_count,
         REGION_KIND_CGROM, 0, "CG-ROM (4 KB)",
         0xD000, ROM_SIZE_CGROM, 0, 1,
-        (rom_upper && spec_id == 1) ? 1 : 0);
+        (spec_id == 1) ? 1 : 0);
 
     /* VRAM 700 char + attr (společné s MZ-700, MEMORY_SIZE_VRAM = 0x1000):
      * znaková 2 KB (D000-D7FF) + atributová 2 KB (D800-DFFF). */
@@ -101,11 +104,12 @@ int mz1500_regions_collect(st_REGION_DESC *out, int max_count)
         0xD800, 0x0800, 1, 1, vram_mapped);
 
     /* PCG banky 1, 2, 3 (každá 8 KB). Logical base D000 (kde se mapuje
-     * přes SPEC=2/3/4). g_memory.PCG[MEMORY_SIZE_PCG] = 3 * 8 KB. */
+     * přes SPEC=2/3/4, bez ohledu na ROM_UPPER). g_memory.PCG[MEMORY_SIZE_PCG]
+     * = 3 * 8 KB. */
     for (int pcg_bank = 0; pcg_bank < 3; pcg_bank++) {
         snprintf(s_name_buf, sizeof(s_name_buf),
             "PCG bank %d (8 KB)", pcg_bank + 1);
-        int pcg_mapped = (rom_upper && spec_id == (pcg_bank + 2)) ? 1 : 0;
+        int pcg_mapped = (spec_id == (pcg_bank + 2)) ? 1 : 0;
         dbgapi_regions_add(out, &count, max_count,
             REGION_KIND_PCG_1500, pcg_bank, s_name_buf,
             0xD000, MEMORY_SIZE_PCG_BANK, 1, 1, pcg_mapped);

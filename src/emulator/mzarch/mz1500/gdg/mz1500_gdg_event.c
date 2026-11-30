@@ -127,8 +127,9 @@ static inline void gdg_process_events(void)
 
         if (last_vbln_state != g_gdg.vbln)
         {
-            /* udalost pro PIO-Z80 - VBLN */
-            pioz80_port_id_event(PIOZ80_PORT_A, PIOZ80_PORT_EVENT_PA5_VBLN, g_gdg.vbln);
+            /* Na MZ-1500 VBLN do PA5 obvodu Z80 PIO nevede: PA5 je OUT2 čítače 2
+             * (změřeno na stroji 2026-11-30; událost posílá ctc8253,
+             * PIOZ80_PA5_IS_CTC2_OUT). VBLN zůstává na 8255 PC7. */
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
             /* trace-suite hwlog: VBLN edge event (start nebo end). */
             if ( TEST_TRACE_HWLOG_DISPATCH ) {

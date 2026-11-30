@@ -1300,9 +1300,19 @@ void eventlog_decode_subtype_full ( uint8_t category, uint8_t subtype,
                 case INTLOG_CHIP_PIOZ80_PA3:
                     sub_copy ( buf, buf_len, "PIOZ80 Port A bit 3 pin edge" ); return;
                 case INTLOG_CHIP_PIOZ80_PA4:
+#if MZARCH == 1500
+                    /* MZ-1500: OUT0 bez inverze (PIOZ80_PA4_FROM_CTC0_OUT) */
+                    sub_copy ( buf, buf_len, "PIOZ80 PA4 pin edge (CTC0 OUT0, not inverted)" ); return;
+#else
                     sub_copy ( buf, buf_len, "PIOZ80 PA4 pin edge (CTC0 input, inverted)" ); return;
+#endif
                 case INTLOG_CHIP_PIOZ80_PA5:
+#if MZARCH == 1500
+                    /* MZ-1500: PA5 = OUT2 čítače 2 (PIOZ80_PA5_IS_CTC2_OUT) */
+                    sub_copy ( buf, buf_len, "PIOZ80 PA5 pin edge (CTC2 OUT2)" ); return;
+#else
                     sub_copy ( buf, buf_len, "PIOZ80 PA5 pin edge (VBLN)" ); return;
+#endif
                 case INTLOG_CHIP_PIOZ80_PA6:
                     sub_copy ( buf, buf_len, "PIOZ80 Port A bit 6 pin edge" ); return;
                 case INTLOG_CHIP_PIOZ80_PA7:

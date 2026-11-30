@@ -2307,7 +2307,7 @@ Sjednocený přístup k media operacím napříč 11 podporovanými sloty:
 | `cmt` | CMT pásek (.tmz, .tzx, .mzf, .m12, .mzt, .tap, .wav, .wave) |
 | `fdc0_fd0` .. `fdc0_fd3` | WD279x FDC0 (standard, porty 0xD8-0xDF) mechaniky 0..3 (.dsk) |
 | `fdc1_fd0` .. `fdc1_fd3` | WD279x FDC1 (secondary, porty 0x58-0x5F) mechaniky 0..3 (.dsk) |
-| `qd` | Quick Disk MZ-1F11 (.mzq) |
+| `qd` | Quick Disk MZ-1F11 (.mzq; .qdf jen pro čtení) |
 | `ide8` | IDE8 master HDD (.img) |
 
 Slot není dostupný pokud arch sestava nemá příslušný HW modul. V
@@ -2514,7 +2514,10 @@ Pokud mechanika není připojená jako MZ-1F11 (výchozí je zavaděč
 Unicard), přepne ji stejně jako volba MZ-1F11 v menu, tedy odpojí
 zavaděč Unicard v QD; odpověď to oznámí položkou
 `"switched_to_mz1f11": true`. `ro` nastaví ochranu proti zápisu stejně
-jako přepínač v menu (volba se uloží do konfigurace).
+jako přepínač v menu (volba se uloží do konfigurace). Slot přijme také
+obraz QDF (`.qdf`, pozná se podle hlavičky `-QD format-`): ten se vloží
+vždy chráněný proti zápisu bez ohledu na `ro` a do souboru se nezapisuje
+(viz dokumentace Quick Disku, oddíl Obrazy QDF).
 
 ### `emu_media_eject`
 

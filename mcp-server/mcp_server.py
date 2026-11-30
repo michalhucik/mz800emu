@@ -6050,7 +6050,10 @@ async def emu_media_insert(
         cmt          - CMT cassette tape (.tmz, .tzx, .mzf, .m12, .mzt, .tap, .wav, .wave)
         fdc0_fd0..3  - WD279x FDC0 (standard, ports 0xD8-0xDF) drive 0..3 (.dsk)
         fdc1_fd0..3  - WD279x FDC1 (secondary, ports 0x58-0x5F) drive 0..3 (.dsk)
-        qd           - MZ-1F11 Quick Disk image (.mzq); the file must
+        qd           - MZ-1F11 Quick Disk image (.mzq, or .qdf read only:
+                       a QDF image - header "-QD format-" - is always
+                       inserted write protected whatever ``ro`` says and
+                       the file is never written); the file must
                        exist. If the drive is not connected as MZ-1F11
                        (default: Unicard boot loader), it is switched like
                        the MZ-1F11 menu choice (Unicard boot loader is
@@ -6494,7 +6497,7 @@ async def emu_periph_attach(
                  current type). Attaching resets the bank map.
         fdc    - WD279x floppy controller: 'fdc0' (ports 0D8h-0DFh) |
                  'fdc1' (secondary, ports 58h-5Fh).
-        qd     - Quick Disk drive: 'mz1f11' (.MZQ image) | 'virtual' |
+        qd     - Quick Disk drive: 'mz1f11' (.MZQ image, .QDF read only) | 'virtual' |
                  'unicard' (Unicard boot loader, needs Unicard).
         ide8   - 8-bit IDE disk: 'master' | 'slave'. Opens the configured
                  disk image (IDE8/hdd0_filepath, hdd1_filepath) and
