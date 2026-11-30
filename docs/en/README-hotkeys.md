@@ -182,7 +182,7 @@ focus, no menu or dialog is open and `Alt` is not held (`Alt + F7` and
 | `F5` / `Ctrl + F5`         | Continue / Pause the emulation                                              |
 | `F8`                       | Step Over (in pause)                                                        |
 | `F7`                       | Step Into (in pause)                                                        |
-| `Shift + F7`               | Step Back: undo the last step (in pause, while a replay plays)              |
+| `Shift + F7`               | Step Back: undo the last step (in pause, with the debug history or a replay)|
 | `F4`                       | Run to the selected row (in pause)                                          |
 | `Ctrl + R`                 | Refresh the emulator screen                                                 |
 | `Esc`                      | Close the Debugger window (not while typing into a field or closing a menu) |

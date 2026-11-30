@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 12:24+0100\n"
+"POT-Creation-Date: 2026-11-30 15:37+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: 日本語\n"
@@ -130,15 +130,15 @@ msgstr ""
 msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr "イメージはFDD %dにも挿入されており、そちらが書き込める状態です。"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1119
+#: src/emulator/hw-generic/qdisk/qdisk.c:1120
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "既存の.MZQまたは.QDFファイルを選択、または新しいQDイメージを作成"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1122
+#: src/emulator/hw-generic/qdisk/qdisk.c:1123
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "仮想Quick Diskとしてマウントするディレクトリを選択"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:2193
+#: src/emulator/hw-generic/qdisk/qdisk.c:2198
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -146,7 +146,7 @@ msgstr ""
 "Quick Diskは保存されませんでした: ドライブが読み込み元とは別のイメージファイ"
 "ルを参照しています。続けるにはイメージを挿入し直してください。"
 
-#: src/emulator/hw-generic/unicard/unicard.c:2429
+#: src/emulator/hw-generic/unicard/unicard.c:2454
 msgid "Select SD root directory for Unicard"
 msgstr "UnicardのSDルートディレクトリを選択"
 
@@ -5730,11 +5730,27 @@ msgstr "逆アセンブラ###dasm_window"
 msgid "disabled: a step back is running"
 msgstr "無効: ステップバックを実行中です"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:147
-msgid "disabled: works while a replay plays"
-msgstr "無効: リプレイの再生中のみ使えます"
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:157
+msgid "disabled: Freeze Bytes are set"
+msgstr "無効: Freeze Bytes が設定されています"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:152
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:158
+msgid "disabled: the plotter is active"
+msgstr "無効: プロッタが動作中です"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:159
+msgid "disabled: waiting until autotype or the tape recording ends"
+msgstr "無効: autotype またはテープ録音の終了を待っています"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:160
+msgid "disabled: an input replay is being recorded"
+msgstr "無効: リプレイを記録中です"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:161
+msgid "disabled: works while a replay plays or with the step-back history on"
+msgstr "無効: リプレイ再生中、またはステップバック履歴が有効なときに使えます"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:167
 msgid "disabled: the replay deviated"
 msgstr "無効: リプレイがずれました"
 
@@ -22435,6 +22451,9 @@ msgstr "MZ-1500仮想キーボード"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800仮想キーボード"
+
+#~ msgid "disabled: works while a replay plays"
+#~ msgstr "無効: リプレイの再生中のみ使えます"
 
 #~ msgid "PCG palette"
 #~ msgstr "PCG パレット"

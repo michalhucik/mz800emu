@@ -195,8 +195,10 @@ a `emu_replay_play`).
 
 ## Krok zpět
 
-Při přehrávání záznamu umí Debugger kroky vracet: **Step Back** v liště
-okna Debugger (vedle Step Into) nebo `Shift + F7`, v pauze. Jeden krok zpět
+Debugger umí kroky vracet: **Step Back** v liště okna Debugger (vedle Step
+Into) nebo `Shift + F7`, v pauze. Funguje při běžném ladění s otevřeným
+debuggerem (viz Historie kroku zpět níže) i při přehrávání záznamu
+vstupů. Jeden krok zpět
 vrátí přesně to, co udělal jeden Step Into (jednu instrukci, jedno
 opakování LDIR a podobných instrukcí, 4 T v HALT, i s přerušením přijatým
 hned za ní); po N krocích zpět a N krocích vpřed je stroj ve stejném stavu
@@ -204,9 +206,10 @@ jako předtím. Emulátor se vrátí na nejbližší checkpoint před cílem
 a dohraje na něj nejvyšší rychlostí; breakpointy ho nezastaví a jejich akce
 se neprovedou.
 
-- Tlačítko je zakázané, když se žádný záznam nepřehrává nebo když se
-  přehrávání odchýlilo (změnou stroje během přehrávání); bublina řekne
-  proč. Na začátku záznamu se není kam vrátit.
+- Tlačítko je zakázané, když historie neběží (je vypnutá, jsou nastavené
+  Freeze Bytes, pracuje plotter, nahrává se záznam vstupů) a nepřehrává se
+  žádný záznam, nebo když se přehrávání odchýlilo (změnou stroje během
+  přehrávání); bublina řekne proč. Na začátku historie se není kam vrátit.
 - Krok zpět z první instrukce obsluhy přerušení se vrátí před instrukci,
   za kterou přerušení přišlo.
 - Po kroku zpět začne historie instrukcí i historie zásobníku prázdná
@@ -214,9 +217,52 @@ se neprovedou.
   zpět totéž co při kroku vpřed na stejné místo, pokud byl zapnutý už
   při přehrávání toho místa; jinak ukáže jen volání od skoku.
 - První krok zpět po běhu dohrává od nejbližšího checkpointu (s výchozím
-  intervalem nejvýš 1 sekundu emulace, v našich zkouškách do 20 ms)
+  intervalem nejvýš 1 sekundu emulace, v našich zkouškách do 30 ms)
   a cestou si těsně před cílem uloží krátký checkpoint. Další kroky zpět
   dohrávají jen od něj a trvají kolem 1 ms.
+
+### Historie kroku zpět při běžném ladění
+
+Když je otevřený debugger, emulátor si na pozadí pamatuje vstupy
+(klávesnici, joystick, reset, autotype, ovládání kazety a zápisy debuggeru
+na hranici snímku) a ukládá checkpointy, stejně jako při záznamu vstupů,
+ale jen v paměti a bez souboru. Díky tomu jde vracet kroky i bez
+záznamu. Nastavení je v sekci `[REPLAY]` konfigurace:
+
+```
+[REPLAY]
+history = DEBUGGER
+history_budget_mb = 0x40
+history_interval = 0x32
+```
+
+`history = DEBUGGER` (výchozí) znamená, že historie běží, když je debugger
+aktivní; `ALWAYS` vždy, `OFF` nikdy. `history_budget_mb` je paměť
+checkpointů v MB (výchozí 64), `history_interval` snímky mezi checkpointy
+(výchozí 50).
+
+Historie nic nezakazuje. Co se zopakovat nedá, ji ukončí a od toho místa
+začne nová; krok zpět přes takové místo nejde. Historii ukončí: zápis do
+paměti nebo registrů z debuggeru v pauze mezi hranicemi snímků (například
+po kroku nebo na breakpointu), zásah do zařízení a médií, změna nastavení,
+načtení snapshotu, akce breakpointu `poke` a `set`, zápis programu na
+disketu, Quick Disk nebo disk IDE8, začátek nahrávání na kazetu do
+souboru, reset v pauze, zápis na SD kartu Unicardu, do adresáře
+virtuálního Quick Disku a výstup tiskárny do souboru. Zápis za běhu
+emulace a v pauze na hranici snímku (po běhu na počet snímků) se
+zapamatuje a krok zpět ho zopakuje, stejně jako reset za běhu. Dokud jsou
+nastavené Freeze Bytes nebo pracuje plotter, historie neběží. Při záznamu
+nebo přehrávání záznamu vstupů má přednost záznam; historie začne znovu
+po jeho konci.
+
+Po kroku zpět je stroj v minulosti: přehrává se z historie a živá
+klávesnice a joystick se ignorují. Rozběh emulace (Continue) dohraje do
+místa, odkud jste se vraceli, a pokračuje živě. Zásah v minulosti (zápis
+do paměti, reset a podobně) zahodí historii za tímto místem a od něj se
+pokračuje živě; historie před ním zůstává.
+
+Hodiny Unicardu běží při historii od času hostitele při jejím začátku
+plus emulovaný čas (jako při záznamu) a joystick se čte jednou za snímek.
 
 ## Okno Replay Control
 

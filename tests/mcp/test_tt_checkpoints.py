@@ -52,7 +52,9 @@ def ini_file(tmp, name, extra=""):
     cfg = tmp / name
     cfg.mkdir()
     ini = cfg / "test.ini"
-    ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n" + extra, encoding="utf-8")
+    # checkpointy .mzr: osa historie (výchozí s debuggerem) vypnutá
+    ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n[REPLAY]\nhistory = OFF\n" + extra,
+                   encoding="utf-8")
     return cfg, ini
 
 

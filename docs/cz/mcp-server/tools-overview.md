@@ -1690,7 +1690,8 @@ koncem záznamu, záznam mimo aktuální segment trace, segment bez času
 
 ### `emu_step_back` (sensitive - nahradí stav emulátoru)
 
-Krok zpět při přehrávání záznamu: vrátí posledních `count` kroků
+Krok zpět při ladění (historie na pozadí) nebo při přehrávání záznamu:
+vrátí posledních `count` kroků
 (1..1000000, výchozí 1). Krok je to, co udělá `emu_step_into` (jedna
 instrukce, jedna iterace blokové instrukce, 4 T v HALT, s přerušením
 přijatým hned za ní); N kroků vpřed a N zpět skončí ve stejném stavu.
@@ -1701,7 +1702,8 @@ když přistání nepřijde včas, `done: false`, pak `emu_wait_stop`.
 
 Odpověď: `stop_reason` (`step_back`, `history_begin` = začátek historie
 nebo žádná historie, `interrupted`, `diverged`), `history_reason`
-(`no_history`, `deviated`, `start`), `moved`, `steps_done`, `flags`
+(`disabled`, `freeze`, `plotter`, `waiting`, `mzr`, `no_history`,
+`deviated`, `start`), `moved`, `steps_done`, `flags`
 (`int_ack`), `cost` (`replayed_steps`, `elapsed_ms`, `short_checkpoint` =
 cestou vznikl krátký checkpoint u cíle, další kroky zpět jsou rychlé),
 `position` (`step`, `t`, `frame`, `frame_ticks`),
@@ -1711,8 +1713,27 @@ cestou vznikl krátký checkpoint u cíle, další kroky zpět jsou rychlé),
 
 Kde je stroj v historii, kterou používá `emu_step_back`: `position`
 (číslo kroku `step`, čas `t`, `frame`, `frame_ticks`), `pc`, `history`
-(`source` `mzr_play` nebo `none`, `available`, `reason`, `begin_step`,
-`begin_t`, `frame`, `end_frame`, `checkpoints`, `busy`).
+(`source` `mzr_play`, `history` nebo `none`, `available`, `reason`,
+`begin_step`, `begin_t`, `frame`, `end_frame`, `checkpoints`, `busy`; pro
+historii na pozadí `setting`, `mcp_enabled`, `active`, `past`, `at_end`,
+`begin_reason` = proč začala (`start` nebo důvod řezu), `end_step`,
+`end_t`, `end_frame_history`, `off_reason`, `interval`, `bytes`,
+`budget_bytes`, `short`, `events`, `cuts`). Řezy a poloha v minulosti:
+`emulator://docs/time_travel`.
+
+### `emu_history_config`
+
+Historie kroku zpět na pozadí: `enabled` (true = běží i bez aktivního
+debuggeru pro tohoto klienta MCP, false = jen podle INI `[REPLAY]
+history`), `budget_mb` (1..4096), `interval` (1..100000 snímků),
+`truncate_here` (true = v minulosti převzít řízení: historie za tímto
+bodem se zahodí a pokračuje se živě; jen v pauze). Odpověď jako
+`emu_history_info`, chyba nic nezmění.
+
+Příkazy, které mění stav stroje, se v minulosti historie (po kroku zpět)
+odmítnou, pokud nenesou `on_history_change: "truncate"` (nástroje
+s `expected_state_rev` mají tento parametr také); s ním se provedou
+a historie za tímto bodem se zahodí.
 
 ### `emu_replay_status`
 

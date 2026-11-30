@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz1500emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 12:24+0100\n"
+"POT-Creation-Date: 2026-11-30 15:37+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -122,21 +122,21 @@ msgstr ""
 msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr ""
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1119
+#: src/emulator/hw-generic/qdisk/qdisk.c:1120
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr ""
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1122
+#: src/emulator/hw-generic/qdisk/qdisk.c:1123
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr ""
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:2193
+#: src/emulator/hw-generic/qdisk/qdisk.c:2198
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
 msgstr ""
 
-#: src/emulator/hw-generic/unicard/unicard.c:2429
+#: src/emulator/hw-generic/unicard/unicard.c:2454
 msgid "Select SD root directory for Unicard"
 msgstr ""
 
@@ -5427,11 +5427,27 @@ msgstr ""
 msgid "disabled: a step back is running"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:147
-msgid "disabled: works while a replay plays"
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:157
+msgid "disabled: Freeze Bytes are set"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:152
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:158
+msgid "disabled: the plotter is active"
+msgstr ""
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:159
+msgid "disabled: waiting until autotype or the tape recording ends"
+msgstr ""
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:160
+msgid "disabled: an input replay is being recorded"
+msgstr ""
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:161
+msgid "disabled: works while a replay plays or with the step-back history on"
+msgstr ""
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:167
 msgid "disabled: the replay deviated"
 msgstr ""
 

@@ -1652,6 +1652,10 @@ FRESULT unicard_file_open ( st_UNICARD_FILE *file, char *filepath, uint8_t fa_mo
     if ( !( fa_mode & ( FA_READ | FA_WRITE ) ) ) {
         fa_mode |= FA_READ;
     };
+    if ( fa_mode & ( FA_WRITE | FA_CREATE_NEW | FA_CREATE_ALWAYS | FA_OPEN_ALWAYS ) ) {
+        /* otevření pro zápis nebo vytvoření mění SD kartu (řez unicard_sd) */
+        replay_hist_note_cut ( "unicard_sd" );
+    };
 
     /* R/O gate: blokovat všechny módy, které by mohly modifikovat FS
      * (write nebo create včetně FA_OPEN_ALWAYS - ten vytvoří soubor
@@ -1807,6 +1811,9 @@ FRESULT unicard_file_read ( st_UNICARD_FILE *file, uint8_t *buff, uint32_t buff_
 
 
 FRESULT unicard_file_write ( st_UNICARD_FILE *file, const uint8_t *buff, uint32_t buff_size, uint32_t *write_len ) {
+    /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
+     * historie končí (replay.h, řez unicard_sd). */
+    replay_hist_note_cut ( "unicard_sd" );
     if ( !file || !buff || !write_len ) return FR_INVALID_PARAMETER;
     *write_len = 0;
     if ( file->fh == NULL ) return FR_INVALID_PARAMETER;
@@ -1843,6 +1850,9 @@ FRESULT unicard_file_sync ( st_UNICARD_FILE *file ) {
 #endif
 
 FRESULT unicard_file_truncate ( st_UNICARD_FILE *file ) {
+    /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
+     * historie končí (replay.h, řez unicard_sd). */
+    replay_hist_note_cut ( "unicard_sd" );
     if ( !file || file->fh == NULL ) return FR_INVALID_PARAMETER;
     if ( unicard_test_readonly ( ) ) {
         unicard_warn_readonly_blocked ( );
@@ -2135,6 +2145,9 @@ FRESULT unicard_get_volume_info ( uint32_t *total_sect, uint32_t *free_sect ) {
 
 
 FRESULT unicard_mkdir ( const char *path ) {
+    /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
+     * historie končí (replay.h, řez unicard_sd). */
+    replay_hist_note_cut ( "unicard_sd" );
     if ( !path ) return FR_INVALID_PARAMETER;
     if ( unicard_test_readonly ( ) ) {
         unicard_warn_readonly_blocked ( );
@@ -2158,6 +2171,9 @@ FRESULT unicard_mkdir ( const char *path ) {
 
 
 FRESULT unicard_unlink ( const char *path ) {
+    /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
+     * historie končí (replay.h, řez unicard_sd). */
+    replay_hist_note_cut ( "unicard_sd" );
     if ( !path ) return FR_INVALID_PARAMETER;
     if ( unicard_test_readonly ( ) ) {
         unicard_warn_readonly_blocked ( );
@@ -2182,6 +2198,9 @@ FRESULT unicard_unlink ( const char *path ) {
 
 
 FRESULT unicard_rename ( const char *old_path, const char *new_path ) {
+    /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
+     * historie končí (replay.h, řez unicard_sd). */
+    replay_hist_note_cut ( "unicard_sd" );
     if ( !old_path || !new_path ) return FR_INVALID_PARAMETER;
     if ( unicard_test_readonly ( ) ) {
         unicard_warn_readonly_blocked ( );
@@ -2219,6 +2238,9 @@ FRESULT unicard_rename ( const char *old_path, const char *new_path ) {
 #endif
 
 FRESULT unicard_utime ( const char *path, const uint8_t fat_dt[6] ) {
+    /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
+     * historie končí (replay.h, řez unicard_sd). */
+    replay_hist_note_cut ( "unicard_sd" );
     if ( !path || !fat_dt ) return FR_INVALID_PARAMETER;
     if ( unicard_test_readonly ( ) ) {
         unicard_warn_readonly_blocked ( );
@@ -2282,6 +2304,9 @@ FRESULT unicard_utime ( const char *path, const uint8_t fat_dt[6] ) {
 
 
 FRESULT unicard_chmod ( const char *path, uint8_t attr, uint8_t mask ) {
+    /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
+     * historie končí (replay.h, řez unicard_sd). */
+    replay_hist_note_cut ( "unicard_sd" );
     /* No-op (viz dokumentace v hlavičce). Validuje že cesta existuje
      * a vrací FR_OK. attr/mask se nepoužívají - hostitelský FS neumí
      * uchovat FAT atributy. */

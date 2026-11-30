@@ -44,6 +44,7 @@
 #include "debugger/trace/cputrack.h"
 #include "debugger/coverage/coverage.h"
 #include "debugger/timetravel/timetravel.h"
+#include "replay.h"
 #include "hw-generic/cmt/cmt_tmz_analyze.h"
 #include "hw-generic/cmt/cmt_tmz_meta.h"
 #include "mzarch/bootstrap_device.h"
@@ -851,6 +852,7 @@ typedef enum en_DBGAPI_CMD
     /* Krokování zpět (timetravel.h) */
     DBGAPI_CMD_STEP_BACK,              /* Krok zpět o N kroků - data_ptr: st_DBGAPI_STEP_BACK_PARAM*, result_ptr: st_DBGAPI_RUN_START_RESULT* nebo NULL */
     DBGAPI_CMD_HISTORY_INFO,           /* Stav osy pro krok zpět - data_ptr: st_DBGAPI_HISTORY_INFO_PARAM* */
+    DBGAPI_CMD_HISTORY_CONFIG,         /* Režim historie: zapnutí z MCP, rozpočet, interval, převzetí řízení v minulosti - data_ptr: st_DBGAPI_HISTORY_CONFIG_PARAM* */
 
     /* Zarážka: počet příkazů, sama není příkaz. Nové příkazy patří PŘED
      * ni. Každý příkaz musí mít řádek v tabulce vlastností
@@ -4151,8 +4153,9 @@ typedef struct st_DBGAPI_STEP_BACK_PARAM
 typedef struct st_DBGAPI_HISTORY_INFO_PARAM
 {
     bool available;           /* OUT: krok zpět je možný. */
-    const char *source;       /* OUT: zdroj osy: "mzr_play" nebo "none" (statický řetězec). */
-    const char *reason;       /* OUT: proč krok zpět nejde ("no_history", "deviated"), jinak "". */
+    const char *source;       /* OUT: zdroj osy: "mzr_play", "history" nebo "none" (statický řetězec). */
+    const char *reason;       /* OUT: proč krok zpět nejde ("no_history", "deviated", "disabled", "freeze",
+                               *      "mzr", "waiting", "start"), jinak "". */
     uint64_t begin_step;      /* OUT: číslo kroku na začátku osy. */
     uint64_t begin_ticks;     /* OUT: čas GDG na začátku osy. */
     uint64_t step;            /* OUT: aktuální číslo kroku. */
@@ -4164,7 +4167,23 @@ typedef struct st_DBGAPI_HISTORY_INFO_PARAM
     uint16_t pc;              /* OUT: PC (další instrukce). */
     uint64_t screens;         /* OUT: g_gdg.total_elapsed.screens (snímek od startu emulátoru). */
     uint32_t frame_ticks;     /* OUT: takty GDG od začátku snímku. */
+    st_REPLAY_HIST_STATUS hist; /* OUT: stav osy historie (replay_hist_get_status()). */
 } st_DBGAPI_HISTORY_INFO_PARAM;
+
+
+/**
+ * @brief Parametr pro DBGAPI_CMD_HISTORY_CONFIG (replay_hist_config()).
+ *
+ * Záporná nebo nulová hodnota = beze změny. Chyba nechá vše beze změny.
+ */
+typedef struct st_DBGAPI_HISTORY_CONFIG_PARAM
+{
+    int enabled;              /* IN: 1 = osu zapnout i bez debuggeru, 0 = zrušit zapnutí z MCP, < 0 = beze změny. */
+    int budget_mb;            /* IN: strop paměti osy v MB, <= 0 = beze změny. */
+    int interval;             /* IN: interval checkpointů osy ve snímcích, <= 0 = beze změny. */
+    bool truncate_here;       /* IN: převzít řízení v minulosti (zkrácení osy v bodě now, dál živě). */
+    char error[128];          /* OUT: text chyby (anglicky), jinak "". */
+} st_DBGAPI_HISTORY_CONFIG_PARAM;
 
 
 /**

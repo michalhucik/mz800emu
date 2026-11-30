@@ -19,7 +19,9 @@ a stejný počet kroků zpět. Ověřuje:
   6  uživatelský breakpoint v cestě dojíždění nezastaví a nezvýší počet zásahů,
   7  jedna operace = jeden záznam zastavení s důvodem `step_back`,
   8  po krocích zpět přehrávání pokračuje do konce bez rozjetí,
-  9  mimo přehrávání `history_begin` s důvodem `no_history`,
+  9  mimo přehrávání s vypnutým režimem historie `history_begin` s důvodem
+     `disabled` (osu historie testuje `test_history.py`; tady je `[REPLAY]
+     history = OFF`, aby se testovalo jen přehrávání `.mzr`),
   10 neplatné parametry (mode "over", count 0) se odmítnou,
   11 obraz: po krocích zpět doprostřed snímku a dokončení snímku je obraz
      stejný jako bez nich (program midframe mění paletu během snímku;
@@ -138,8 +140,8 @@ def scenarios(emu, tmp):
     # 9: mimo přehrávání
     emu.call("pause")
     r = step_back(emu)
-    check(r.get("stop_reason") == "history_begin" and r.get("history_reason") == "no_history"
-          and r.get("moved") is False, "9 without playback: history_begin / no_history")
+    check(r.get("stop_reason") == "history_begin" and r.get("history_reason") == "disabled"
+          and r.get("moved") is False, "9 without playback, history off: history_begin / disabled")
     # 10: neplatné parametry
     call_err(emu, "step_back", {"mode": "over"})
     call_err(emu, "step_back", {"count": 0})
@@ -305,6 +307,9 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
         cfg, ini = _ini(tmp, "proc")
+        # jen přehrávání .mzr: osa historie (výchozí s debuggerem) vypnutá
+        with open(ini, "a", encoding="utf-8") as f:
+            f.write("[REPLAY]\nhistory = OFF\n")
         exe = _find_exe()
         name = sys.argv[1] if len(sys.argv) > 1 else "mz800emu"
         if len(sys.argv) > 1:

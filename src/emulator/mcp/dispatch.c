@@ -479,6 +479,10 @@ static en_MCP_DISPATCH_RESULT _handle_step_back(const st_JSONL_MESSAGE *req,
                                                 char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_history_info(const st_JSONL_MESSAGE *req,
                                                    char **out_response);
+/* step-back E3 - režim historie */
+static en_MCP_DISPATCH_RESULT _handle_history_config(const st_JSONL_MESSAGE *req,
+                                                     char **out_response);
+static void _history_status_members(JsonObject *o, const st_REPLAY_HIST_STATUS *hs);
 /* kp80 (D4) - snímek sekundárního výstupu zařízení devbus (druhý monitor) */
 static en_MCP_DISPATCH_RESULT _handle_device_screenshot(const st_JSONL_MESSAGE *req,
                                                         char **out_response);
@@ -1413,6 +1417,8 @@ static const st_MCP_CMD_MAP_ENTRY g_cmd_map[] = {
     /* Krokování zpět (timetravel.h): krok zpět a stav osy. Na KONEC tabulky. */
     { "step_back",                DBGAPI_CMD_STEP_BACK,               _handle_step_back                },
     { "history_info",             DBGAPI_CMD_HISTORY_INFO,            _handle_history_info             },
+    /* Režim historie: zapnutí, rozpočet, interval, převzetí řízení. */
+    { "history_config",           DBGAPI_CMD_HISTORY_CONFIG,          _handle_history_config           },
     /* sentinel */
     { NULL,              DBGAPI_CMD_NONE,              NULL                  },
 };
@@ -17186,6 +17192,22 @@ en_MCP_DISPATCH_RESULT mcp_dispatch_request(const st_JSONL_MESSAGE *req,
                 s_submit_track.req_cmd = g_cmd_map[i].dbgapi_cmd;
                 s_submit_track.req_pending = true;
             }
+            /* Režim historie (replay.h): v minulosti osy zásah zahodí
+             * budoucnost osy; bez výslovného `on_history_change: "truncate"`
+             * se odmítne a nic se neprovede. */
+            if (dobj && json_object_has_member(dobj, "on_history_change")) {
+                const char *v = json_object_get_string_member(dobj, "on_history_change");
+                if (!mutating || !v || strcmp(v, "truncate") != 0) {
+                    return _err_response(req_id, "Invalid parameters: on_history_change must be \"truncate\" "
+                                         "and is accepted only by commands that change the machine state",
+                                         MCP_DISPATCH_INVALID_PARAMS, out_response);
+                }
+            } else if (mutating && replay_hist_in_past()) {
+                return _err_response(req_id, "the machine is in the past of the step-back history: a change "
+                                     "here drops the history after this point; pass on_history_change: "
+                                     "\"truncate\", or call history_config with truncate_here: true first",
+                                     MCP_DISPATCH_EMU_ERROR, out_response);
+            }
             en_MCP_DISPATCH_RESULT rc = g_cmd_map[i].handler(req, out_response);
 #ifndef MZ800EMU_MCP_TEST_BUILD
             _test_hook_maybe_cfg_save(&g_cmd_map[i]);
@@ -21852,6 +21874,9 @@ static JsonObject *_replay_status_to_json(const st_REPLAY_STATUS *st) {
     json_object_set_int_member(ck, "bytes", (gint64)st->checkpoint_bytes);
     json_object_set_int_member(ck, "budget_bytes", (gint64)st->checkpoint_budget);
     json_object_set_object_member(o, "checkpoints", ck);
+    JsonObject *hist = json_object_new();
+    _history_status_members(hist, &st->hist);
+    json_object_set_object_member(o, "history", hist);
     return o;
 }
 
@@ -23796,6 +23821,41 @@ static en_MCP_DISPATCH_RESULT _handle_device_screenshot(const st_JSONL_MESSAGE *
  *             `checkpoints`, `busy`}.
  * @return false = dotaz na emu vlákno selhal (odpověď beze změny).
  */
+static const char *const s_hist_setting_names[] = { "off", "debugger", "always" };
+
+/**
+ * @brief Členy stavu osy historie do objektu JSON (history_info, replay_status).
+ *
+ * `setting`, `mcp_enabled`, `active`, `past`, `at_end`, `begin_reason`,
+ * `end_step`, `end_t`, `end_frame`, `interval`, `bytes`, `budget_bytes`,
+ * `short`, `events`, `cuts`; při neaktivní ose `off_reason`.
+ *
+ * @param o  Cílový objekt. @param hs Stav osy.
+ */
+static void _history_status_members(JsonObject *o, const st_REPLAY_HIST_STATUS *hs) {
+    int set = (hs->setting >= 0 && hs->setting <= 2) ? hs->setting : 0;
+    json_object_set_string_member(o, "setting", s_hist_setting_names[set]);
+    json_object_set_boolean_member(o, "mcp_enabled", hs->mcp_enabled ? TRUE : FALSE);
+    json_object_set_boolean_member(o, "active", hs->active ? TRUE : FALSE);
+    json_object_set_boolean_member(o, "past", hs->past ? TRUE : FALSE);
+    json_object_set_boolean_member(o, "at_end", (hs->active && !hs->past) ? TRUE : FALSE);
+    if (hs->active) {
+        json_object_set_string_member(o, "begin_reason", hs->begin_reason);
+        json_object_set_int_member(o, "end_step", (gint64)hs->end_step);
+        json_object_set_int_member(o, "end_t", (gint64)hs->end_ticks);
+        json_object_set_int_member(o, "end_frame_history", (gint64)hs->end_frame);
+    } else {
+        json_object_set_string_member(o, "off_reason", hs->reason);
+    }
+    json_object_set_int_member(o, "interval", (gint64)hs->interval);
+    json_object_set_int_member(o, "bytes", (gint64)hs->bytes);
+    json_object_set_int_member(o, "budget_bytes", (gint64)hs->budget);
+    json_object_set_int_member(o, "short", (gint64)hs->checkpoint_short);
+    json_object_set_int_member(o, "events", (gint64)hs->events);
+    json_object_set_int_member(o, "cuts", (gint64)hs->cuts);
+}
+
+
 static bool _history_info_to_json(JsonObject *resp) {
     st_DBGAPI_HISTORY_INFO_PARAM hi;
     memset(&hi, 0, sizeof(hi));
@@ -23817,6 +23877,7 @@ static bool _history_info_to_json(JsonObject *resp) {
     json_object_set_int_member(h, "end_frame", (gint64)hi.end_frame);
     json_object_set_int_member(h, "checkpoints", (gint64)hi.checkpoints);
     json_object_set_boolean_member(h, "busy", hi.busy ? TRUE : FALSE);
+    _history_status_members(h, &hi.hist);
     json_object_set_object_member(resp, "history", h);
     return true;
 }
@@ -23836,6 +23897,55 @@ static bool _history_info_to_json(JsonObject *resp) {
 static en_MCP_DISPATCH_RESULT _handle_history_info(const st_JSONL_MESSAGE *req,
                                                    char **out_response) {
     int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonObject *resp = json_object_new();
+    if (!_history_info_to_json(resp)) {
+        json_object_unref(resp);
+        return _err_response(req_id, "history_info failed", MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+    return _ok_response(req_id, resp, out_response);
+}
+
+
+/**
+ * @brief `history_config` handler - režim historie z klienta MCP.
+ *
+ * Parametry (všechny volitelné): `enabled` (bool: osu zapnout i bez
+ * debuggeru / zrušit zapnutí z MCP), `budget_mb` (1..4096), `interval`
+ * (1..100000 snímků), `truncate_here` (bool: v minulosti převzít řízení,
+ * budoucnost osy se zahodí, dál živě; jen v pauze). Odpověď jako
+ * `history_info`. Chyba nic nezmění.
+ */
+static en_MCP_DISPATCH_RESULT _handle_history_config(const st_JSONL_MESSAGE *req,
+                                                     char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonObject *obj = _replay_data_obj(req);
+    st_DBGAPI_HISTORY_CONFIG_PARAM p;
+    memset(&p, 0, sizeof(p));
+    p.enabled = -1;
+    bool en = false, trunc = false;
+    if (!_replay_obj_bool(obj, "enabled", false, &en) || !_replay_obj_bool(obj, "truncate_here", false, &trunc))
+        return _err_response(req_id, "enabled and truncate_here must be booleans", MCP_DISPATCH_INVALID_PARAMS,
+                             out_response);
+    if (obj && json_object_has_member(obj, "enabled")) p.enabled = en ? 1 : 0;
+    if (obj && json_object_has_member(obj, "budget_mb")) {
+        gint64 v = _obj_int_or(obj, "budget_mb", -1);
+        if (v < 1 || v > REPLAY_CKPT_MAX_BUDGET_MB)
+            return _err_response(req_id, "budget_mb must be in range 1..4096", MCP_DISPATCH_INVALID_PARAMS,
+                                 out_response);
+        p.budget_mb = (int)v;
+    }
+    if (obj && json_object_has_member(obj, "interval")) {
+        gint64 v = _obj_int_or(obj, "interval", -1);
+        if (v < 1 || v > 100000)
+            return _err_response(req_id, "interval must be in range 1..100000", MCP_DISPATCH_INVALID_PARAMS,
+                                 out_response);
+        p.interval = (int)v;
+    }
+    p.truncate_here = trunc;
+    if (!_submit_dbgapi(DBGAPI_CMD_HISTORY_CONFIG, &p, NULL)) {
+        return _err_response(req_id, p.error[0] ? p.error : "history_config failed", MCP_DISPATCH_EMU_ERROR,
+                             out_response);
+    }
     JsonObject *resp = json_object_new();
     if (!_history_info_to_json(resp)) {
         json_object_unref(resp);

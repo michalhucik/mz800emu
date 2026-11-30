@@ -1744,7 +1744,8 @@ a segment without time (PC filter).
 
 ### `emu_step_back` (sensitive - replaces the emulator state)
 
-Step back while a replay plays: undo the last `count` steps (1..1000000,
+Step back while debugging (the background history) or while a replay
+plays: undo the last `count` steps (1..1000000,
 default 1). A step is what `emu_step_into` does (one instruction, one
 iteration of a block instruction, 4 T in HALT, with an interrupt accepted
 right after it); N steps forward and N back end in the same state. The
@@ -1756,7 +1757,8 @@ then `emu_wait_stop`.
 
 Answer: `stop_reason` (`step_back`, `history_begin` = the start of the
 history or no history, `interrupted`, `diverged`), `history_reason`
-(`no_history`, `deviated`, `start`), `moved`, `steps_done`, `flags`
+(`disabled`, `freeze`, `plotter`, `waiting`, `mzr`, `no_history`,
+`deviated`, `start`), `moved`, `steps_done`, `flags`
 (`int_ack`), `cost` (`replayed_steps`, `elapsed_ms`, `short_checkpoint` =
 a short checkpoint near the target was kept on the way, further steps back
 are fast), `position` (`step`, `t`, `frame`, `frame_ticks`),
@@ -1766,8 +1768,27 @@ are fast), `position` (`step`, `t`, `frame`, `frame_ticks`),
 
 Where the machine is in the history that `emu_step_back` uses:
 `position` (step number `step`, time `t`, `frame`, `frame_ticks`), `pc`,
-`history` (`source` `mzr_play` or `none`, `available`, `reason`,
-`begin_step`, `begin_t`, `frame`, `end_frame`, `checkpoints`, `busy`).
+`history` (`source` `mzr_play`, `history` or `none`, `available`,
+`reason`, `begin_step`, `begin_t`, `frame`, `end_frame`, `checkpoints`,
+`busy`; for the background history `setting`, `mcp_enabled`, `active`,
+`past`, `at_end`, `begin_reason` = why it started (`start` or the reason
+of a cut), `end_step`, `end_t`, `end_frame_history`, `off_reason`,
+`interval`, `bytes`, `budget_bytes`, `short`, `events`, `cuts`). Cuts and
+the past: `emulator://docs/time_travel`.
+
+### `emu_history_config`
+
+The background step-back history: `enabled` (true = runs also without an
+active debugger for this MCP client, false = only as INI `[REPLAY]
+history` says), `budget_mb` (1..4096), `interval` (1..100000 frames),
+`truncate_here` (true = take control in the past: the history after this
+point is dropped and it goes on live; only in pause). Answer as
+`emu_history_info`; an error changes nothing.
+
+Commands that change the machine state are refused in the past of the
+history (after a step back) unless they carry `on_history_change:
+"truncate"` (tools with `expected_state_rev` take this parameter too);
+with it they run and the history after this point is dropped.
 
 ### `emu_replay_status`
 

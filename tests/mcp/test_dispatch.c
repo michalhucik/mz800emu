@@ -160,8 +160,9 @@
  * = 238 + 2 = 240.
  * Krokování zpět doplnilo step_back a history_info (krok zpět o N kroků,
  * stav osy, na KONEC cmd_map[]) = 240 + 2 = 242.
+ * Režim historie doplnil history_config (na KONEC cmd_map[]) = 242 + 1 = 243.
  */
-#define MCP_EXPECTED_CMD_COUNT 242
+#define MCP_EXPECTED_CMD_COUNT 243
 
 
 /* ====================================================================== */
@@ -9719,6 +9720,41 @@ void test_replay_status_fields(void) {
 
 
 /**
+ * @brief on_history_change: jen "truncate" a jen u příkazu se změnou;
+ *        v minulosti osy historie bez něj odmítnutí, nic se neodešle.
+ */
+void test_history_change_guard(void) {
+    dispatch_stub_reset();
+    en_MCP_DISPATCH_RESULT rc;
+    JsonParser *parser = NULL;
+    char *resp = NULL;
+
+    /* čtení s parametrem = chyba parametrů */
+    (void)_rc_call("{\"type\":\"request\",\"req_id\":9170,\"cmd\":\"history_info\","
+                   "\"data\":{\"on_history_change\":\"truncate\"}}", &rc, &parser, &resp);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_INVALID_PARAMS, rc);
+    free(resp);
+    /* jiná hodnota = chyba parametrů */
+    (void)_rc_call("{\"type\":\"request\",\"req_id\":9171,\"cmd\":\"reset\","
+                   "\"data\":{\"on_history_change\":\"keep\"}}", &rc, &parser, &resp);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_INVALID_PARAMS, rc);
+    free(resp);
+    /* v minulosti bez parametru: odmítnutí s nápovědou */
+    g_stub_replay.hist_past = true;
+    (void)_rc_call("{\"type\":\"request\",\"req_id\":9172,\"cmd\":\"reset\"}", &rc, &parser, &resp);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_EMU_ERROR, rc);
+    TEST_ASSERT_NOT_NULL(strstr(resp, "on_history_change"));
+    free(resp);
+    /* čtení v minulosti projde */
+    (void)_rc_call("{\"type\":\"request\",\"req_id\":9173,\"cmd\":\"history_info\"}", &rc, &parser, &resp);
+    TEST_ASSERT_NULL(strstr(resp ? resp : "", "past of the step-back history"));
+    if (parser) g_object_unref(parser);
+    free(resp);
+    g_stub_replay.hist_past = false;
+}
+
+
+/**
  * @brief replay_rewind / replay_seek a parametry checkpointů u startu.
  */
 void test_replay_rewind_seek_params(void) {
@@ -10842,6 +10878,7 @@ int main(void) {
     RUN_TEST(test_replay_record_start_params);
     RUN_TEST(test_replay_play_and_stop_modes);
     RUN_TEST(test_replay_status_fields);
+    RUN_TEST(test_history_change_guard);
     RUN_TEST(test_replay_rewind_seek_params);
     RUN_TEST(test_replay_goto_params);
     RUN_TEST(test_state_rev_fields_and_conditions);

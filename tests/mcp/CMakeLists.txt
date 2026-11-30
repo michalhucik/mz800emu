@@ -2710,6 +2710,23 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # Režim historie: krok zpět při běžném ladění bez záznamu (osa na
+    # pozadí), řezy, poloha v minulosti, on_history_change, history_config.
+    # -----------------------------------------------------------
+    add_test(
+        NAME    mcp_history
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_history.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_history PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 900
+    )
+    message(STATUS "  tests/mcp: registered mcp_history "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # Quick Disk přes media_insert (pipe): neexistující obraz beze změny,
     # přepnutí na MZ-1F11 se ohlásí, ro, eject.
     # -----------------------------------------------------------

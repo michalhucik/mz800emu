@@ -59,6 +59,7 @@
 #define QDISK_ACCESS( path, mode ) baseui_tools_file_access ( path, mode )
 #else
 #include "mzarch/mzarch_config.h"
+#include "replay.h"                 /* režim historie: řez při zápisu virtuálního QD */
 #include <stdint.h>
 #include <errno.h>
 #include <string.h>
@@ -1507,6 +1508,10 @@ void qdisk_write_byte_into_drive ( uint8_t value ) {
         g_qdisk.image_position++;
 
     } else {
+
+        /* Virtuální Quick Disk zapisuje soubory MZF hostitele a jeho stav
+         * snapshot nenese: osa historie končí (replay.h, řez qdisk_virtual). */
+        replay_hist_note_cut ( "qdisk_virtual" );
 
         //printf ( "\twrite: ( %d, %d) = 0x%02x\n", g_qdisk.virt_status, g_qdisk.image_position, value );
 

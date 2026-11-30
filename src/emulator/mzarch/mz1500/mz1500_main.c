@@ -241,6 +241,8 @@ void mzarch_platform_fn_reset_request(void)
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 void mzarch_platform_fn_debugger_state_changed(bool active)
 {
+    /* režim historie: osa podle stavu debuggeru (replay.h) */
+    replay_hist_wake();
     /*
      * Pomalou cestu (with_history_cb) použijeme pokud je aktivní CPU
      * Instruction History (cpuhist) NEBO Memory Heatmap (CDL).

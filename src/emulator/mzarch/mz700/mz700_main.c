@@ -269,6 +269,8 @@ void mzarch_platform_fn_reset_request(void)
  */
 void mzarch_platform_fn_debugger_state_changed(bool active)
 {
+    /* režim historie: osa podle stavu debuggeru (replay.h) */
+    replay_hist_wake();
     cputrack_recompute_active(active);
     iorqlog_recompute_active(active);
     intlog_recompute_active(active);

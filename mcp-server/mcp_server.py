@@ -1232,18 +1232,24 @@ async def _read_hello_with_filter(timeout_sec: float) -> dict[str, Any]:
     return msg
 
 
-def _with_rev(data: dict, expected_state_rev: int | None) -> dict:
-    """Doplní do parametrů podmínku revize stavu ``expected_state_rev``.
+def _with_rev(data: dict, expected_state_rev: int | None,
+              on_history_change: str | None = None) -> dict:
+    """Doplní do parametrů podmínku revize stavu a souhlas se zkrácením historie.
 
     Args:
         data: parametry požadavku (změní se a vrátí).
         expected_state_rev: revize stavu, ``None`` = bez podmínky.
+        on_history_change: ``"truncate"`` = v minulosti historie kroku zpět
+            zásah provést a historii za tímto bodem zahodit; ``None`` = bez
+            souhlasu (v minulosti se zásah odmítne).
 
     Returns:
-        ``data`` s klíčem ``expected_state_rev``, je-li zadaný.
+        ``data`` s klíči ``expected_state_rev`` a ``on_history_change``, jsou-li zadané.
     """
     if expected_state_rev is not None:
         data["expected_state_rev"] = expected_state_rev
+    if on_history_change is not None:
+        data["on_history_change"] = on_history_change
     return data
 
 
@@ -1687,7 +1693,8 @@ async def emu_get_registers() -> str:
 @mcp.tool()
 async def emu_set_register(reg: str, value: NumInt,
                            expected: Optional[NumInt] = None,
-                           expected_state_rev: NumInt | None = None) -> str:
+                           expected_state_rev: NumInt | None = None,
+                           on_history_change: Optional[str] = None) -> str:
     """Write a 16-bit value to a Z80 register.
 
     Accepts the same case-insensitive register names returned by
@@ -1719,6 +1726,10 @@ async def emu_set_register(reg: str, value: NumInt,
             otherwise nothing changes and the error starts with
             ``Precondition failed: state changed``. See
             ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = perform the command also when the
+            machine is in the past of the step-back history (after
+            ``emu_step_back``): the history after this point is dropped. Without
+            it such a command is refused there. See ``emulator://docs/time_travel``.
 
     Returns:
         JSON ``{"reg", "value", "previous"}`` - ``previous`` is the value
@@ -1731,7 +1742,7 @@ async def emu_set_register(reg: str, value: NumInt,
         if not (0 <= expected <= 0xFFFF):
             return json.dumps({"error": "expected must be in range 0..65535"})
         payload["expected"] = expected
-    resp = await _send_request("set_register", _with_rev(payload, expected_state_rev))
+    resp = await _send_request("set_register", _with_rev(payload, expected_state_rev, on_history_change))
     return json.dumps(_data_or_error(resp))
 
 
@@ -1817,7 +1828,8 @@ async def emu_mem_read(addr: NumInt, length: NumInt = 16, want_data: bool = True
 async def emu_mem_write(addr: NumInt, data_hex: str,
                         expected_sha256: Optional[str] = None,
                         want_hashes: bool = False,
-                        expected_state_rev: NumInt | None = None) -> str:
+                        expected_state_rev: NumInt | None = None,
+                        on_history_change: Optional[str] = None) -> str:
     """Write bytes to Z80 memory at a given address.
 
     WARNING: This is a destructive operation. Writes to ROM, CG-ROM,
@@ -1860,6 +1872,10 @@ async def emu_mem_write(addr: NumInt, data_hex: str,
             otherwise nothing changes and the error starts with
             ``Precondition failed: state changed``. See
             ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = perform the command also when the
+            machine is in the past of the step-back history (after
+            ``emu_step_back``): the history after this point is dropped. Without
+            it such a command is refused there. See ``emulator://docs/time_travel``.
 
     Returns:
         On success: JSON ``{"addr": <int>, "length": <int>}``, with a
@@ -1884,7 +1900,7 @@ async def emu_mem_write(addr: NumInt, data_hex: str,
     err = _write_cond_payload(payload, expected_sha256, want_hashes)
     if err:
         return json.dumps({"error": err})
-    resp = await _send_request("mem_write", _with_rev(payload, expected_state_rev))
+    resp = await _send_request("mem_write", _with_rev(payload, expected_state_rev, on_history_change))
     if not resp.get("success", False):
         return json.dumps({"error": resp.get("error", "mem_write failed")})
     return json.dumps(_data_or_error(resp))
@@ -2312,7 +2328,8 @@ async def emu_snapshot_save_buffer(description: str = "") -> str:
 
 @mcp.tool()
 async def emu_snapshot_load(path: str,
-                            expected_state_rev: NumInt | None = None) -> str:
+                            expected_state_rev: NumInt | None = None,
+                            on_history_change: Optional[str] = None) -> str:
     """Restore emulator state from a .mzs snapshot file on disk.
 
     The emulator must be paused (call ``emu_pause`` first; a freshly
@@ -2333,13 +2350,17 @@ async def emu_snapshot_load(path: str,
             otherwise nothing changes and the error starts with
             ``Precondition failed: state changed``. See
             ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = perform the command also when the
+            machine is in the past of the step-back history (after
+            ``emu_step_back``): the history after this point is dropped. Without
+            it such a command is refused there. See ``emulator://docs/time_travel``.
 
     Returns:
         JSON ``{"path": <str>, "ok": true, "result_code": 0}`` on success.
     """
     if not isinstance(path, str) or path == "":
         return json.dumps({"error": "path must be a non-empty string"})
-    resp = await _send_request("snapshot_load", _with_rev({"path": path}, expected_state_rev))
+    resp = await _send_request("snapshot_load", _with_rev({"path": path}, expected_state_rev, on_history_change))
     if not resp.get("success", False):
         return json.dumps(
             {"error": resp.get("error", "snapshot_load failed")})
@@ -2348,7 +2369,8 @@ async def emu_snapshot_load(path: str,
 
 @mcp.tool()
 async def emu_snapshot_load_buffer(bytes_b64: str,
-                                   expected_state_rev: NumInt | None = None) -> str:
+                                   expected_state_rev: NumInt | None = None,
+                                   on_history_change: Optional[str] = None) -> str:
     """Restore emulator state from an inline base64-encoded buffer.
 
     The buffer is typically produced by ``emu_snapshot_save_buffer`` in
@@ -2366,6 +2388,10 @@ async def emu_snapshot_load_buffer(bytes_b64: str,
             otherwise nothing changes and the error starts with
             ``Precondition failed: state changed``. See
             ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = perform the command also when the
+            machine is in the past of the step-back history (after
+            ``emu_step_back``): the history after this point is dropped. Without
+            it such a command is refused there. See ``emulator://docs/time_travel``.
 
     Returns:
         JSON ``{"size": <int>, "ok": true, "result_code": 0}`` on success
@@ -2374,7 +2400,7 @@ async def emu_snapshot_load_buffer(bytes_b64: str,
     """
     if not isinstance(bytes_b64, str) or bytes_b64 == "":
         return json.dumps({"error": "bytes_b64 must be a non-empty string"})
-    resp = await _send_request("snapshot_load_buffer", _with_rev({"bytes_b64": bytes_b64}, expected_state_rev))
+    resp = await _send_request("snapshot_load_buffer", _with_rev({"bytes_b64": bytes_b64}, expected_state_rev, on_history_change))
     if not resp.get("success", False):
         return json.dumps(
             {"error": resp.get("error", "snapshot_load_buffer failed")})
@@ -4221,7 +4247,8 @@ async def emu_trap_respond(trap_id: NumInt, action: str) -> str:
 
 @mcp.tool()
 async def emu_io_read(port: NumInt,
-                      expected_state_rev: NumInt | None = None) -> str:
+                      expected_state_rev: NumInt | None = None,
+                      on_history_change: Optional[str] = None) -> str:
     """Read from a Z80 I/O port (full Z80 IN semantics including side effects).
 
     Some peripherals have read-side effects (e.g. PSG status flag reset,
@@ -4240,6 +4267,10 @@ async def emu_io_read(port: NumInt,
             otherwise nothing changes and the error starts with
             ``Precondition failed: state changed``. See
             ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = perform the command also when the
+            machine is in the past of the step-back history (after
+            ``emu_step_back``): the history after this point is dropped. Without
+            it such a command is refused there. See ``emulator://docs/time_travel``.
 
     Returns:
         JSON ``{"port": <int>, "value": <0..255>}`` on success or
@@ -4247,7 +4278,7 @@ async def emu_io_read(port: NumInt,
     """
     if not isinstance(port, int) or port < 0 or port > 65535:
         return json.dumps({"error": "port must be 0..65535"})
-    resp = await _send_request("io_read", _with_rev({"port": port}, expected_state_rev))
+    resp = await _send_request("io_read", _with_rev({"port": port}, expected_state_rev, on_history_change))
     if not resp.get("success", False):
         return json.dumps({"error": resp.get("error", "io_read failed")})
     return json.dumps(_data_or_error(resp))
@@ -4255,7 +4286,8 @@ async def emu_io_read(port: NumInt,
 
 @mcp.tool()
 async def emu_io_write(port: NumInt, value: NumInt,
-                       expected_state_rev: NumInt | None = None) -> str:
+                       expected_state_rev: NumInt | None = None,
+                       on_history_change: Optional[str] = None) -> str:
     """Write to a Z80 I/O port (full Z80 OUT semantics with side effects).
 
     The chip on the addressed port reacts exactly as if a Z80 OUT
@@ -4274,6 +4306,10 @@ async def emu_io_write(port: NumInt, value: NumInt,
             otherwise nothing changes and the error starts with
             ``Precondition failed: state changed``. See
             ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = perform the command also when the
+            machine is in the past of the step-back history (after
+            ``emu_step_back``): the history after this point is dropped. Without
+            it such a command is refused there. See ``emulator://docs/time_travel``.
 
     Returns:
         JSON ``{"port": <int>, "value": <int>}`` echo on success or
@@ -4283,7 +4319,7 @@ async def emu_io_write(port: NumInt, value: NumInt,
         return json.dumps({"error": "port must be 0..65535"})
     if not isinstance(value, int) or value < 0 or value > 255:
         return json.dumps({"error": "value must be 0..255"})
-    resp = await _send_request("io_write", _with_rev({"port": port, "value": value}, expected_state_rev))
+    resp = await _send_request("io_write", _with_rev({"port": port, "value": value}, expected_state_rev, on_history_change))
     if not resp.get("success", False):
         return json.dumps({"error": resp.get("error", "io_write failed")})
     return json.dumps(_data_or_error(resp))
@@ -4291,7 +4327,8 @@ async def emu_io_write(port: NumInt, value: NumInt,
 
 @mcp.tool()
 async def emu_irq_inject(source: str = "manual", vector: NumInt = -1,
-                         expected_state_rev: NumInt | None = None) -> str:
+                         expected_state_rev: NumInt | None = None,
+                         on_history_change: Optional[str] = None) -> str:
     """Force a Z80 maskable IRQ from a synthetic source.
 
     The Z80 INT line is asserted as if a hardware device requested an
@@ -4312,6 +4349,10 @@ async def emu_irq_inject(source: str = "manual", vector: NumInt = -1,
             otherwise nothing changes and the error starts with
             ``Precondition failed: state changed``. See
             ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = perform the command also when the
+            machine is in the past of the step-back history (after
+            ``emu_step_back``): the history after this point is dropped. Without
+            it such a command is refused there. See ``emulator://docs/time_travel``.
 
     Returns:
         JSON ``{"injected": true, "source": "...", "vector_used": <int|null>}``
@@ -4323,14 +4364,15 @@ async def emu_irq_inject(source: str = "manual", vector: NumInt = -1,
         return json.dumps({"error": "vector must be -1 or 0..255"})
     resp = await _send_request(
         "irq_inject", _with_rev({"source": source, "vector": vector},
-                                expected_state_rev))
+                                expected_state_rev, on_history_change))
     if not resp.get("success", False):
         return json.dumps({"error": resp.get("error", "irq_inject failed")})
     return json.dumps(_data_or_error(resp))
 
 
 @mcp.tool()
-async def emu_nmi_inject(expected_state_rev: NumInt | None = None) -> str:
+async def emu_nmi_inject(expected_state_rev: NumInt | None = None,
+        on_history_change: Optional[str] = None) -> str:
     """Force a Z80 NMI (non-maskable interrupt).
 
     NMI is non-maskable: after the current instruction completes the
@@ -4347,11 +4389,15 @@ async def emu_nmi_inject(expected_state_rev: NumInt | None = None) -> str:
             otherwise nothing changes and the error starts with
             ``Precondition failed: state changed``. See
             ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = perform the command also when the
+            machine is in the past of the step-back history (after
+            ``emu_step_back``): the history after this point is dropped. Without
+            it such a command is refused there. See ``emulator://docs/time_travel``.
 
     Returns:
         JSON ``{"injected": true}`` on success or ``{"error": "..."}``.
     """
-    resp = await _send_request("nmi_inject", _with_rev({}, expected_state_rev))
+    resp = await _send_request("nmi_inject", _with_rev({}, expected_state_rev, on_history_change))
     if not resp.get("success", False):
         return json.dumps({"error": resp.get("error", "nmi_inject failed")})
     return json.dumps(_data_or_error(resp))
@@ -4361,7 +4407,8 @@ async def emu_nmi_inject(expected_state_rev: NumInt | None = None) -> str:
 async def emu_mem_write_force(addr: NumInt, data_hex: str,
                               expected_sha256: Optional[str] = None,
                               want_hashes: bool = False,
-                              expected_state_rev: NumInt | None = None) -> str:
+                              expected_state_rev: NumInt | None = None,
+                              on_history_change: Optional[str] = None) -> str:
     """Write bytes to Z80 memory without region-write checks.
 
     Unlike ``emu_mem_write`` (which refuses to write into ROM, CG-ROM,
@@ -4386,6 +4433,10 @@ async def emu_mem_write_force(addr: NumInt, data_hex: str,
             otherwise nothing changes and the error starts with
             ``Precondition failed: state changed``. See
             ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = perform the command also when the
+            machine is in the past of the step-back history (after
+            ``emu_step_back``): the history after this point is dropped. Without
+            it such a command is refused there. See ``emulator://docs/time_travel``.
 
     Returns:
         JSON ``{"addr": <int>, "length": <int>}`` (plus the hashes with a
@@ -4402,7 +4453,7 @@ async def emu_mem_write_force(addr: NumInt, data_hex: str,
     err = _write_cond_payload(payload, expected_sha256, want_hashes)
     if err:
         return json.dumps({"error": err})
-    resp = await _send_request("mem_write_force", _with_rev(payload, expected_state_rev))
+    resp = await _send_request("mem_write_force", _with_rev(payload, expected_state_rev, on_history_change))
     if not resp.get("success", False):
         return json.dumps(
             {"error": resp.get("error", "mem_write_force failed")})
@@ -6041,6 +6092,7 @@ async def emu_media_insert(
     bytes_b64: str = "",
     ro: bool = False,
     expected_state_rev: NumInt | None = None,
+on_history_change: Optional[str] = None,
 ) -> str:
     """Insert a media image into a peripheral slot. WARNING: if the slot
     already has a mounted image, it is automatically unmounted before
@@ -6095,6 +6147,10 @@ async def emu_media_insert(
             otherwise nothing changes and the error starts with
             ``Precondition failed: state changed``. See
             ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = perform the command also when the
+            machine is in the past of the step-back history (after
+            ``emu_step_back``): the history after this point is dropped. Without
+            it such a command is refused there. See ``emulator://docs/time_travel``.
 
     Returns:
         JSON ``{"ok": true, "slot": str, "result_code": int}`` on
@@ -6124,7 +6180,7 @@ async def emu_media_insert(
         args["path"] = path
     else:
         args["bytes_b64"] = bytes_b64
-    resp = await _send_request("media_insert", _with_rev(args, expected_state_rev))
+    resp = await _send_request("media_insert", _with_rev(args, expected_state_rev, on_history_change))
     if not resp.get("success", False):
         return json.dumps(
             {"error": resp.get("error", "media_insert failed")})
@@ -6133,7 +6189,8 @@ async def emu_media_insert(
 
 @mcp.tool()
 async def emu_media_eject(slot: str,
-                          expected_state_rev: NumInt | None = None) -> str:
+                          expected_state_rev: NumInt | None = None,
+                          on_history_change: Optional[str] = None) -> str:
     """Eject a media image from the given slot. No-op if the slot is
     empty.
 
@@ -6146,6 +6203,10 @@ async def emu_media_eject(slot: str,
             otherwise nothing changes and the error starts with
             ``Precondition failed: state changed``. See
             ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = perform the command also when the
+            machine is in the past of the step-back history (after
+            ``emu_step_back``): the history after this point is dropped. Without
+            it such a command is refused there. See ``emulator://docs/time_travel``.
 
     Returns:
         JSON ``{"ok": true, "slot": str}`` on success or
@@ -6164,7 +6225,7 @@ async def emu_media_eject(slot: str,
         return json.dumps(
             {"error": f"Invalid slot (allowed: {', '.join(valid_slots)})"})
     resp = await _send_request("media_eject",
-                               _with_rev({"slot": slot}, expected_state_rev))
+                               _with_rev({"slot": slot}, expected_state_rev, on_history_change))
     if not resp.get("success", False):
         return json.dumps(
             {"error": resp.get("error", "media_eject failed")})
@@ -7329,7 +7390,8 @@ async def emu_set_cpu_flags(iff1: NumInt = -1, iff2: NumInt = -1,
                             im: NumInt = -1, i: NumInt = -1,
                             r: NumInt = -1,
                             expected: Optional[dict[str, int]] = None,
-                            expected_state_rev: NumInt | None = None) -> str:
+                            expected_state_rev: NumInt | None = None,
+                            on_history_change: Optional[str] = None) -> str:
     """Selectively update Z80 interrupt-related state (IFF1/IFF2/IM/I/R).
 
     WARNING: This is a destructive operation. Each argument is optional
@@ -7361,6 +7423,10 @@ async def emu_set_cpu_flags(iff1: NumInt = -1, iff2: NumInt = -1,
             otherwise nothing changes and the error starts with
             ``Precondition failed: state changed``. See
             ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = perform the command also when the
+            machine is in the past of the step-back history (after
+            ``emu_step_back``): the history after this point is dropped. Without
+            it such a command is refused there. See ``emulator://docs/time_travel``.
 
     Returns:
         JSON ``{"updated": ["iff1", "im", ...], "values": {...},
@@ -7397,7 +7463,7 @@ async def emu_set_cpu_flags(iff1: NumInt = -1, iff2: NumInt = -1,
                        "iff1/iff2/im/i/r"})
     if expected:
         payload["expected"] = dict(expected)
-    resp = await _send_request("set_cpu_flags", _with_rev(payload, expected_state_rev))
+    resp = await _send_request("set_cpu_flags", _with_rev(payload, expected_state_rev, on_history_change))
     return json.dumps(_data_or_error(resp))
 
 
@@ -8111,7 +8177,8 @@ async def emu_region_write(region_id: NumInt, offset: NumInt,
                            data_b64: str, layout_gen: NumInt = 0,
                            expected_sha256: Optional[str] = None,
                            want_hashes: bool = False,
-                           expected_state_rev: NumInt | None = None) -> str:
+                           expected_state_rev: NumInt | None = None,
+                           on_history_change: Optional[str] = None) -> str:
     """Write raw bytes into a physical memory region (bypass Z80
     banking).
 
@@ -8148,6 +8215,10 @@ async def emu_region_write(region_id: NumInt, offset: NumInt,
             otherwise nothing changes and the error starts with
             ``Precondition failed: state changed``. See
             ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = perform the command also when the
+            machine is in the past of the step-back history (after
+            ``emu_step_back``): the history after this point is dropped. Without
+            it such a command is refused there. See ``emulator://docs/time_travel``.
 
     Returns:
         JSON ``{"region_id", "offset", "length", "written"}`` (plus
@@ -8169,7 +8240,7 @@ async def emu_region_write(region_id: NumInt, offset: NumInt,
     err = _write_cond_payload(params, expected_sha256, want_hashes)
     if err:
         return json.dumps({"error": err})
-    resp = await _send_request("region_write", _with_rev(params, expected_state_rev))
+    resp = await _send_request("region_write", _with_rev(params, expected_state_rev, on_history_change))
     return json.dumps(_data_or_error(resp))
 
 
@@ -10098,7 +10169,7 @@ async def emu_machine_hash(parts: list[str] | None = None,
 
 
 @mcp.tool()
-async def emu_step_back(count: int = 1, mode: str = "into", timeout_ms: int = 5000) -> str:
+async def emu_step_back(count: NumInt = 1, mode: str = "into", timeout_ms: NumInt = 5000) -> str:
     """Step back: undo the last ``count`` steps (the exact inverse of ``emu_step_into``).
 
     One step is what ``emu_step_into`` does: one instruction (one iteration
@@ -10141,18 +10212,75 @@ async def emu_step_back(count: int = 1, mode: str = "into", timeout_ms: int = 50
 async def emu_history_info() -> str:
     """Where the machine is in the history that step back can use.
 
-    The history is the playing replay (``source`` ``mzr_play``); without
-    one, ``available`` is false and ``reason`` is ``no_history``. Positions
-    are step numbers (``position.step``, the same as ``time.step`` in
-    ``emu_state_observe``): every step forward adds 1.
+    The history is the playing replay (``source`` ``mzr_play``) or the
+    background history of debugging (``source`` ``history``: inputs kept
+    in memory while the debugger is active, INI ``[REPLAY] history``, or
+    switched on by ``emu_history_config``). Without either, ``available``
+    is false and ``reason`` says why (``disabled``, ``freeze`` = Freeze
+    Bytes are set, ``mzr`` = a replay is recorded, ``waiting`` = autotype or
+    a tape recording runs, ``no_history``). Positions are step numbers
+    (``position.step``, the same as ``time.step`` in ``emu_state_observe``):
+    every step forward adds 1.
+
+    The background history ends and a new one starts at a change it cannot
+    replay (``begin_reason``: ``state_changed`` = a write in a pause between
+    frame boundaries, ``device_changed``, ``settings_changed``,
+    ``snapshot_loaded``, ``bp_action``, ``media_written``, ``reset``,
+    ``freeze``); a step back cannot cross it. ``past`` = the machine is in the
+    past (after ``emu_step_back``): live input is ignored and a change drops
+    the history after this point (MCP commands need
+    ``on_history_change="truncate"``, or ``emu_history_config(truncate_here=True)``).
+    Continue in the past replays to ``end_t`` and goes on live.
 
     Returns:
         JSON ``{"position": {"step", "t", "frame", "frame_ticks"}, "pc": int,
-        "history": {"source": "mzr_play" | "none", "available": bool,
-        "reason": str, "begin_step": int, "begin_t": int, "frame": int,
-        "end_frame": int, "checkpoints": int, "busy": bool}}``.
+        "history": {"source": "mzr_play" | "history" | "none", "available":
+        bool, "reason": str, "begin_step": int, "begin_t": int, "frame": int,
+        "end_frame": int, "checkpoints": int, "busy": bool, "setting": "off" |
+        "debugger" | "always", "mcp_enabled": bool, "active": bool, "past":
+        bool, "at_end": bool, "begin_reason": str, "end_step": int, "end_t":
+        int, "end_frame_history": int, "off_reason": str, "interval": int,
+        "bytes": int, "budget_bytes": int, "short": int, "events": int,
+        "cuts": int}}``. The fields after ``busy`` describe the background
+        history (``begin_reason`` and ``end_*`` only while it is active).
     """
     resp = await _send_request("history_info", {})
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_history_config(enabled: Optional[bool] = None,
+                             budget_mb: Optional[NumInt] = None,
+                             interval: Optional[NumInt] = None,
+                             truncate_here: bool = False) -> str:
+    """Configure the background step-back history.
+
+    By default (INI ``[REPLAY] history = DEBUGGER``) the history runs while
+    the debugger is active; ``enabled=True`` keeps it running for this MCP
+    client also without the debugger (``False`` takes that back).
+
+    Args:
+        enabled: True = run the history also without the debugger,
+            False = only as the INI setting says, None = unchanged.
+        budget_mb: memory limit of its checkpoints in MB (1..4096), None =
+            unchanged (INI ``history_budget_mb``, 64).
+        interval: frames between its checkpoints (1..100000), None =
+            unchanged (INI ``history_interval``, 50).
+        truncate_here: in the past of the history (after ``emu_step_back``,
+            paused): take control here, drop the history after this point
+            and go on live.
+
+    Returns:
+        JSON like ``emu_history_info``, or an error (nothing changed).
+    """
+    data: dict[str, Any] = {"truncate_here": bool(truncate_here)}
+    if enabled is not None:
+        data["enabled"] = bool(enabled)
+    if budget_mb is not None:
+        data["budget_mb"] = budget_mb
+    if interval is not None:
+        data["interval"] = interval
+    resp = await _send_request("history_config", data)
     return json.dumps(_data_or_error(resp))
 
 
@@ -10178,6 +10306,9 @@ async def emu_replay_status() -> str:
         checkpoints counted once), ``budget_bytes`` its limit (0 = none);
         ``short`` counts the short checkpoints a step back keeps near the
         position (inside a frame, not used by seek and rewind).
+        ``history`` describes the background step-back history (as in
+        ``emu_history_info``); the fields above never include it and
+        ``mode`` stays ``off`` while only the history runs.
     """
     resp = await _send_request("replay_status")
     return json.dumps(_data_or_error(resp))

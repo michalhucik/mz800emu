@@ -243,7 +243,9 @@ emu_replay_goto(trace={"seq": 123456, "at": "before"},
   the replay, a trace record outside the current segment.
 
 Stepping back by single steps (the exact inverse of `emu_step_into`)
-while a replay plays: `emulator://docs/time_travel` (`emu_step_back`).
+while a replay plays or while debugging without a replay (the background
+history, which recording or playing a replay stops):
+`emulator://docs/time_travel` (`emu_step_back`).
 
 ## Recipe: when did a condition first hold
 

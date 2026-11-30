@@ -150,8 +150,11 @@ bool dbg_ui_step_back(void);
 /**
  * @brief Je krok zpět teď možný? Pro povolení tlačítka a bublinu.
  *
- * Krok zpět potřebuje přehrávání záznamu vstupů, které se neodchýlilo,
- * a žádnou běžící operaci kroku zpět. Čte jen kopii stavu replay
+ * Krok zpět potřebuje běžící osu historie (režim historie, replay.h) nebo
+ * přehrávání záznamu vstupů, které se neodchýlilo, a žádnou běžící
+ * operaci kroku zpět. Bublina řekne, proč osa historie neběží (vypnutá,
+ * Freeze Bytes, plotter, čekání na konec autotype nebo nahrávání na
+ * kazetu, záznam `.mzr`). Čte jen kopii stavu replay
  * (replay_get_status()) a atomický příznak, na emu vlákno nečeká.
  *
  * @param[out] why Při false anglický text pro bublinu ("disabled: ..."),

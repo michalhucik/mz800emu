@@ -2442,7 +2442,8 @@ static void execute_stmt ( const bp_action_stmt_t *s,
             memory_write_byte ( (uint16_t) addr, (uint8_t) val );
             ramlog_source_pop ( rl_saved );
             /* Záznam vstupů: zápis akcí BP se do záznamu neukládá. */
-            if ( g_replay_mode != REPLAY_MODE_OFF ) replay_note_external_write ( "breakpoint action poke" );
+            /* záznam: varování / odchýlení; osa historie: řez bp_action */
+            replay_note_external_write ( "breakpoint action poke" );
             break;
         };
         case STMT_SET_REG: {
@@ -2451,7 +2452,7 @@ static void execute_stmt ( const bp_action_stmt_t *s,
                 fprintf ( stderr, "[BP-ACTION] set: no CPU context\n" );
                 break;
             };
-            if ( g_replay_mode != REPLAY_MODE_OFF ) replay_note_external_write ( "breakpoint action set" );
+            replay_note_external_write ( "breakpoint action set" );
             if ( !write_cpu_reg ( s->setreg.reg, ctx->cpu, v ) ) {
                 fprintf ( stderr, "[BP-ACTION] set: unknown register '%s'\n",
                           s->setreg.reg );

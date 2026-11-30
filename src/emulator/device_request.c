@@ -151,8 +151,13 @@ void device_request_poll(void)
             res->rc = r->fn(&r->args);
             s_current_seq = 0;
             /* Revize stavu (state_rev.h, Z6): provedený zásah zařízení;
-             * zásah jen pro data UI stav stroje nemění. */
-            if (!r->ui_data) STATE_REV_BUMP(STATE_REV_SRC_DEVICE);
+             * zásah jen pro data UI stav stroje nemění. Osu historie zásah
+             * zařízení přeruší (replay.h, řez device_changed). */
+            if (!r->ui_data)
+            {
+                STATE_REV_BUMP(STATE_REV_SRC_DEVICE);
+                replay_hist_note_cut("device_changed");
+            };
         }
         g_free(r);
 

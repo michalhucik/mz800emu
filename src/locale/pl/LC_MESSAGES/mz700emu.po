@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 12:24+0100\n"
+"POT-Creation-Date: 2026-11-30 15:37+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -132,15 +132,15 @@ msgstr ""
 msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr "Obraz jest włożony także do FDD %d, która może do niego zapisywać."
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1119
+#: src/emulator/hw-generic/qdisk/qdisk.c:1120
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "Wybierz istniejący plik .MZQ lub .QDF albo utwórz nowy obraz QD"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1122
+#: src/emulator/hw-generic/qdisk/qdisk.c:1123
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Wybierz katalog do zamontowania jako wirtualny Quick Disk"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:2193
+#: src/emulator/hw-generic/qdisk/qdisk.c:2198
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -148,7 +148,7 @@ msgstr ""
 "Quick Disk nie został zapisany: stacja wskazuje teraz inny plik obrazu niż "
 "ten, z którego został wczytany. Włóż obraz ponownie, aby kontynuować."
 
-#: src/emulator/hw-generic/unicard/unicard.c:2429
+#: src/emulator/hw-generic/unicard/unicard.c:2454
 msgid "Select SD root directory for Unicard"
 msgstr "Wybierz katalog główny SD dla Unicard"
 
@@ -5731,11 +5731,27 @@ msgstr "Deasembler###dasm_window"
 msgid "disabled: a step back is running"
 msgstr "wyłączone: trwa krok wstecz"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:147
-msgid "disabled: works while a replay plays"
-msgstr "wyłączone: działa podczas odtwarzania replay"
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:157
+msgid "disabled: Freeze Bytes are set"
+msgstr "wyłączone: ustawione są Freeze Bytes"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:152
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:158
+msgid "disabled: the plotter is active"
+msgstr "wyłączone: ploter jest aktywny"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:159
+msgid "disabled: waiting until autotype or the tape recording ends"
+msgstr "wyłączone: oczekiwanie na zakończenie autotype lub nagrywania na kasetę"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:160
+msgid "disabled: an input replay is being recorded"
+msgstr "wyłączone: trwa nagrywanie replay"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:161
+msgid "disabled: works while a replay plays or with the step-back history on"
+msgstr "wyłączone: działa podczas odtwarzania replay lub z włączoną historią kroku wstecz"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:167
 msgid "disabled: the replay deviated"
 msgstr "wyłączone: odtwarzanie replay odbiegło od zapisu"
 
@@ -22528,6 +22544,9 @@ msgstr "MZ-1500 Wirtualna klawiatura"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800 Wirtualna klawiatura"
+
+#~ msgid "disabled: works while a replay plays"
+#~ msgstr "wyłączone: działa podczas odtwarzania replay"
 
 #~ msgid "PCG palette"
 #~ msgstr "Paleta PCG"

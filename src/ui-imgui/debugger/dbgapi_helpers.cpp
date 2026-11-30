@@ -142,9 +142,24 @@ bool dbg_ui_step_back_available(const char **why)
     };
     st_REPLAY_STATUS st;
     replay_get_status(&st);
+    /* Osa historie (krok zpět při běžném ladění, replay.h): stačí, že běží;
+     * na jejím začátku vrátí krok zpět history_begin bez pohybu. */
+    if (st.hist.active)
+    {
+        if (why) *why = "";
+        return true;
+    };
     if (st.mode != REPLAY_MODE_PLAYING)
     {
-        if (why) *why = N_("disabled: works while a replay plays");
+        const char *r = st.hist.reason;
+        if (why)
+        {
+            if (strcmp(r, "freeze") == 0) *why = N_("disabled: Freeze Bytes are set");
+            else if (strcmp(r, "plotter") == 0) *why = N_("disabled: the plotter is active");
+            else if (strcmp(r, "waiting") == 0) *why = N_("disabled: waiting until autotype or the tape recording ends");
+            else if (strcmp(r, "mzr") == 0) *why = N_("disabled: an input replay is being recorded");
+            else *why = N_("disabled: works while a replay plays or with the step-back history on");
+        };
         return false;
     };
     if (st.deviated)

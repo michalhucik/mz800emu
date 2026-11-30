@@ -1678,6 +1678,8 @@ static void mzarch_main_reset(void)
      * generický reset pro tlačítko Reset / restart emu). Emit COLD_RESET. */
     eventlog_sys_event ( EVENTLOG_SYS_COLD_RESET, 0 );
 #endif
+    /* Režim historie: reset mimo záznam a přehrávání osu přeruší (replay.h). */
+    replay_hist_on_reset();
 }
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED

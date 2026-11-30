@@ -64,6 +64,52 @@ extern "C"
     } en_REPLAY_MODE;
 
     /**
+     * @brief Nastavení režimu historie (INI `[REPLAY] history`).
+     *
+     * Režim historie je osa záznamu vstupů v paměti, která běží na pozadí
+     * (bez souboru, bez hashů, bez kopií médií) a dovoluje krok zpět při
+     * běžném ladění. Nic neodmítá: zásah, který přehrát nejde, osu ukončí
+     * a v témže bodě začne novou (řez s důvodem).
+     */
+    typedef enum en_REPLAY_HIST_SETTING
+    {
+        REPLAY_HIST_OFF = 0,      /**< Osa neběží nikdy (kromě zapnutí klientem MCP). */
+        REPLAY_HIST_DEBUGGER,     /**< Osa běží, když je debugger aktivní (výchozí) nebo ji zapnul klient MCP. */
+        REPLAY_HIST_ALWAYS        /**< Osa běží vždy. */
+    } en_REPLAY_HIST_SETTING;
+
+    /** @brief Nejdelší text důvodu v st_REPLAY_HIST_STATUS (včetně nuly). */
+#define REPLAY_HIST_REASON_MAX 32
+
+    /**
+     * @brief Stav osy historie (kopie pro libovolné vlákno, replay_get_status()).
+     *
+     * @invariant `past` => `active`; při `active` platí `begin_step` <= `end_step`
+     *            a `begin_ticks` <= `end_ticks`.
+     */
+    typedef struct st_REPLAY_HIST_STATUS
+    {
+        int setting;              /**< en_REPLAY_HIST_SETTING z INI. */
+        bool mcp_enabled;         /**< Osu zapnul klient MCP (history_config enabled). */
+        bool active;              /**< Osa běží. */
+        bool past;                /**< Poloha v minulosti (stroj se přehrává z osy, živý vstup se ignoruje). */
+        char reason[REPLAY_HIST_REASON_MAX];       /**< Proč osa neběží ("disabled", "freeze", "mzr", "waiting"), při `active` "". */
+        char begin_reason[REPLAY_HIST_REASON_MAX]; /**< Proč začala aktuální osa ("start", "state_changed", ...). */
+        uint64_t begin_step;      /**< Číslo kroku začátku osy. */
+        uint64_t begin_ticks;     /**< Čas GDG začátku osy. */
+        uint64_t end_step;        /**< Číslo kroku konce osy (v `live` = aktuální poloha při posledním zveřejnění). */
+        uint64_t end_ticks;       /**< Čas GDG konce osy. */
+        uint32_t end_frame;       /**< Snímek osy na konci. */
+        uint32_t interval;        /**< Interval checkpointů osy ve snímcích. */
+        uint32_t checkpoints;     /**< Počet checkpointů osy. */
+        uint32_t checkpoint_short;/**< Z toho krátkých. */
+        uint64_t bytes;           /**< Paměť checkpointů osy v bajtech. */
+        uint64_t budget;          /**< Strop paměti osy v bajtech. */
+        uint32_t events;          /**< Počet zaznamenaných událostí osy. */
+        uint32_t cuts;            /**< Počet řezů od startu procesu. */
+    } st_REPLAY_HIST_STATUS;
+
+    /**
      * @brief Výsledek posledního skončeného záznamu nebo přehrávání.
      */
     typedef enum en_REPLAY_OUTCOME
@@ -123,6 +169,7 @@ extern "C"
                                           REPLAY_GOTO_FROM_RESTART, REPLAY_GOTO_FROM_NONE. */
         bool goto_checkpoint;        /**< Poslední goto uložilo checkpoint v cílovém snímku. */
         bool goto_out_of_range;      /**< Poslední goto zadané snímkem a takty: cílový takt ležel na konci snímku nebo za ním (snímek byl kratší), goto skončilo v dalším snímku a cíle nedosáhlo. Platí po skončení goto. */
+        st_REPLAY_HIST_STATUS hist;  /**< Režim historie (pole záznamu a přehrávání výše ho nepopisují). */
     } st_REPLAY_STATUS;
 
     /** @brief st_REPLAY_STATUS::goto_seek_from: goto dojelo bez seeku (cíl dopředu ve stejném snímku). */
@@ -750,16 +797,18 @@ extern "C"
 #endif
 
     /**
-     * @brief Stav osy přehrávání pro krok zpět (timetravel.h).
+     * @brief Stav osy pro krok zpět (timetravel.h): přehrávání `.mzr`, nebo osa historie.
      *
-     * Invariant: `available` = přehrávání běží a není odchýlené; jinak
-     * `reason` jmenuje důvod (`no_history`, `deviated`) a ostatní členy
-     * mohou být nulové.
+     * Invariant: `available` = přehrávání běží a není odchýlené, nebo běží
+     * osa historie s aspoň jedním checkpointem; jinak `reason` jmenuje
+     * důvod a ostatní členy mohou být nulové.
      */
     typedef struct st_REPLAY_TT_INFO
     {
-        bool available;          /**< Krok zpět nad přehráváním je možný. */
-        const char *reason;      /**< Proč není (statický řetězec), jinak "". */
+        bool available;          /**< Krok zpět nad osou je možný. */
+        const char *reason;      /**< Proč není (statický řetězec: `no_history`, `deviated`, `disabled`,
+                                      `freeze`, `mzr`, `waiting`, `start`), jinak "". */
+        const char *source;      /**< Zdroj osy: "mzr_play", "history", "none" (statický řetězec). */
         uint64_t begin_step;     /**< Číslo kroku na začátku osy (start přehrávání). */
         uint64_t begin_ticks;    /**< Čas GDG na začátku osy. */
         uint32_t end_frame;      /**< Délka záznamu ve snímcích (konec osy). */
@@ -779,8 +828,9 @@ extern "C"
      * @brief Krok zpět: načte stav přehrávání nejbližší před číslem kroku @p step.
      *
      * Vezme nejnovější checkpoint s číslem kroku <= @p step (bez zápisu na
-     * médium od jeho pořízení); když žádný není, přehrávání začne znovu od
-     * startu. Načtení nepřekresluje obrazovku (SNAPSHOT_LOAD_F_NO_SCREEN_REFRESH),
+     * médium od jeho pořízení); když žádný není, přehrávání `.mzr` začne znovu od
+     * startu (osa historie vrátí chybu). Osa historie v poloze live napřed
+     * přejde do polohy past (konec osy = aktuální bod). Načtení nepřekresluje obrazovku (SNAPSHOT_LOAD_F_NO_SCREEN_REFRESH),
      * framebuffer zůstane ze snapshotu. Cíl před začátkem osy se ořízne na
      * začátek. Dojetí na @p step je na volajícím (zastavení na kroku).
      *
@@ -816,6 +866,72 @@ extern "C"
      *      za běhu, nebo v pauze.
      */
     bool replay_tt_take_short(void);
+
+    /**
+     * @brief Režim historie: přečte, zda je stroj v minulosti osy (libovolné vlákno).
+     * @return true = poloha `past`: živý vstup se ignoruje, zásah zahodí budoucnost.
+     */
+    bool replay_hist_in_past(void);
+
+    /**
+     * @brief Režim historie: ohlásí zásah, který osu ukončí (řez).
+     *
+     * Osa skončí a v témže bodě začne nová s @p reason jako důvodem začátku:
+     * v pauze při nejbližším průchodu smyčkou pauzy, za běhu v nejbližším
+     * bodě B_f (po zásahu, takže nová osa začíná změněným stavem). Bez
+     * běžící osy nic.
+     *
+     * @param reason Důvod ("state_changed", "device_changed", "settings_changed",
+     *               "snapshot_loaded", "bp_action", "media_written", "reset", ...),
+     *               statický řetězec.
+     * @note Smí z libovolného vlákna (důvod se předá atomicky, platí první).
+     */
+    void replay_hist_note_cut(const char *reason);
+
+    /**
+     * @brief Režim historie: přepočítá, zda má osa běžet (změna debuggeru, nastavení).
+     *
+     * Jen nastaví příznak; start nebo konec osy proběhne v emu vlákně na
+     * nejbližší hranici snímku nebo v pauze. Smí z libovolného vlákna.
+     */
+    void replay_hist_wake(void);
+
+    /**
+     * @brief Režim historie: běží osa? (emu vlákno, brána debuggeru)
+     * @return true = osa existuje (poloha live i past).
+     */
+    bool replay_hist_active(void);
+
+    /**
+     * @brief Režim historie: reset stroje proběhl (volá mzarch_main_reset()).
+     *
+     * Reset, který neprovedl záznam ani přehrávání (v pauze, z debuggeru,
+     * spuštění MZF), osu přeruší řezem `reset`.
+     * @pre Emu vlákno.
+     */
+    void replay_hist_on_reset(void);
+
+    /**
+     * @brief Režim historie: nastavení z klienta MCP (history_config).
+     *
+     * @param enabled    1 = osu zapnout i bez debuggeru, 0 = zrušit zapnutí
+     *                   z MCP, < 0 = beze změny.
+     * @param budget_mb  Strop paměti osy v MB (1 .. REPLAY_CKPT_MAX_BUDGET_MB), <= 0 = beze změny.
+     * @param interval   Interval checkpointů osy ve snímcích (1 .. 100000), <= 0 = beze změny.
+     * @param truncate_here true = převzít řízení v minulosti (řez v bodě now, dál živě).
+     * @param errbuf, errsize Text chyby.
+     * @return NULL = v pořádku, jinak chyba anglicky (nic se nezměnilo).
+     * @pre Emu vlákno (dbgapi), emulace v pauze kvůli @p truncate_here.
+     */
+    /**
+     * @brief Režim historie: aktuální stav osy (zveřejní ho a vrátí kopii).
+     * @param[out] out Stav.
+     * @pre Emu vlákno (konec osy v poloze live = aktuální bod).
+     */
+    void replay_hist_get_status(st_REPLAY_HIST_STATUS *out);
+
+    const char *replay_hist_config(int enabled, int budget_mb, int interval, bool truncate_here, char *errbuf,
+                                   size_t errsize);
 
 #ifdef __cplusplus
 }

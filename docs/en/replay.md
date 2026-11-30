@@ -209,9 +209,10 @@ applies). Over MCP all three can be set for one recording or playback
 
 ## Step back
 
-While a replay plays, the Debugger can undo steps: **Step Back** in the
-toolbar of the Debugger window (next to Step Into) or `Shift + F7`, in
-pause. One step back undoes exactly what one Step Into did (one
+The Debugger can undo steps: **Step Back** in the toolbar of the Debugger
+window (next to Step Into) or `Shift + F7`, in pause. It works in ordinary
+debugging with the debugger open (see Step-back history below) and while
+an input replay plays. One step back undoes exactly what one Step Into did (one
 instruction, one repetition of LDIR and similar instructions, 4 T of
 HALT, together with an interrupt accepted right after it); after N steps
 back and N steps forward the machine is in the same state as before. The
@@ -219,9 +220,11 @@ emulator returns to the nearest checkpoint before the target and replays
 to it at maximum speed; breakpoints do not stop it and their actions do
 not run.
 
-- The button is disabled when no replay plays or when the playback
-  deviated (a change of the machine during playback); its tooltip says
-  why. At the start of the recording there is nothing to go back to.
+- The button is disabled when the history does not run (it is off,
+  Freeze Bytes are set, the plotter works, an input replay is recorded)
+  and no replay plays, or when the playback deviated (a change of the
+  machine during playback); its tooltip says why. At the start of the
+  history there is nothing to go back to.
 - A step back from the first instruction of an interrupt routine returns
   before the instruction that the interrupt followed.
 - After a step back the instruction history and the stack history start
@@ -230,9 +233,56 @@ not run.
   when that place was played; otherwise it shows only calls made after
   the jump.
 - The first step back after a run replays from the nearest checkpoint (at
-  most 1 second of emulation with the default interval, within 20 ms in
+  most 1 second of emulation with the default interval, within 30 ms in
   our tests) and keeps a short checkpoint just before the target on its
   way. Further steps back replay only from there and take about 1 ms.
+
+### Step-back history in ordinary debugging
+
+While the debugger is open, the emulator keeps the inputs (keyboard,
+joystick, reset, autotype, tape control and debugger writes at a frame
+boundary) and checkpoints in the background, as an input recording does,
+but only in memory and without a file. So steps can be undone also
+without a recording. The settings are in the `[REPLAY]` section of the
+configuration:
+
+```
+[REPLAY]
+history = DEBUGGER
+history_budget_mb = 0x40
+history_interval = 0x32
+```
+
+`history = DEBUGGER` (default) means the history runs while the debugger
+is active; `ALWAYS` always, `OFF` never. `history_budget_mb` is the memory
+of the checkpoints in MB (default 64), `history_interval` the frames
+between checkpoints (default 50).
+
+The history forbids nothing. What cannot be repeated ends it and a new
+one starts at that place; a step back cannot cross it. The history ends
+at: a write to memory or registers from the debugger in a pause between
+frame boundaries (for example after a step or at a breakpoint), a change
+of devices and media, a change of settings, loading a snapshot, a
+breakpoint action `poke` or `set`, the program writing to a floppy, Quick
+Disk or IDE8 disk, the start of a tape recording into a file, a reset in a
+pause, a write to the Unicard SD card, to a virtual Quick Disk directory
+and printer output into a file. A write while the emulation runs and in a
+pause at a frame boundary (after running a number of frames) is kept and
+a step back repeats it, as well as a reset while running. While Freeze
+Bytes are set or the plotter works, the history does not run. While an
+input replay is recorded or played, the replay has priority; the history
+starts again after it ends.
+
+After a step back the machine is in the past: it plays back from the
+history, live keyboard and joystick are ignored. Running the emulation
+(Continue) plays up to the place you stepped back from and goes on live.
+A change in the past (a write to memory, a reset and so on) drops the
+history after this place and goes on live from it; the history before it
+stays.
+
+While the history runs, the Unicard clock counts from the host time at
+its start plus the emulated time (as in a recording) and the joystick is
+read once per frame.
 
 ## Replay Control window
 

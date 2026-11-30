@@ -53,6 +53,7 @@
 #include "libs/sdlapp/sdlapp_options.h"
 #include "libs/cfgfile/cfgmodule.h"
 #include "cfgmain.h"
+#include "replay.h"                 /* režim historie: řez při výstupu do souboru */
 
 //#define DBGLEVEL (DBGNON | DBGERR | DBGWAR | DBGINF )
 #include "debug.h"
@@ -135,6 +136,9 @@ static bool printer_open_new_file ( void ) {
  * @param data bajt z datové brány PB
  */
 static void printer_capture_byte ( uint8_t data ) {
+    /* Výstup do souboru hostitele se krokem zpět nevrátí: osa historie
+     * končí (replay.h, řez printer). */
+    replay_hist_note_cut ( "printer" );
     if ( !g_printer.fp ) {
         if ( !printer_open_new_file ( ) ) return;
     };

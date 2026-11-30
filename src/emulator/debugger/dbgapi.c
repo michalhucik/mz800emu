@@ -1205,6 +1205,7 @@ const char *dbgapi_cmd_to_str(en_DBGAPI_CMD cmd)
         case DBGAPI_CMD_CFG_COLLECT_CORE:               return "cfg_collect_core";
         case DBGAPI_CMD_STEP_BACK:                      return "step_back";
         case DBGAPI_CMD_HISTORY_INFO:                   return "history_info";
+        case DBGAPI_CMD_HISTORY_CONFIG:                 return "history_config";
         /* mcp-debug-control request 0021 - deterministický frame-bounded run */
         case DBGAPI_CMD_RUN_FRAMES:                     return "run_frames";
     };
@@ -3090,7 +3091,8 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
     /* Záznam vstupů (replay.h): při záznamu odmítne zásah, který záznam
      * neumí zopakovat, a zásah v pauze mimo hranici snímku. Bez záznamu
      * jedno čtení. */
-    const bool rp_refused = !rev_stop && (g_replay_mode != REPLAY_MODE_OFF) && !replay_dbg_before(rq);
+    const bool rp_gate = (g_replay_mode != REPLAY_MODE_OFF) || replay_hist_active();
+    const bool rp_refused = !rev_stop && rp_gate && !replay_dbg_before(rq);
 
     /*
      * Dispatch příkazů — zatím základní implementace.
@@ -6271,7 +6273,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             st_REPLAY_TT_INFO info;
             (void) replay_tt_info ( &info );
             p->available = info.available;
-            p->source = ( g_replay_mode == REPLAY_MODE_PLAYING ) ? "mzr_play" : "none";
+            p->source = info.source;
             p->reason = info.reason;
             p->begin_step = info.begin_step;
             p->begin_ticks = info.begin_ticks;
@@ -6284,7 +6286,27 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->pc = (uint16_t) g_mzarch_main.cpu->pc;
             p->screens = (uint64_t) g_gdg.total_elapsed.screens;
             p->frame_ticks = (uint32_t) g_gdg.total_elapsed.ticks;
+            replay_hist_get_status ( &p->hist );
             rq->success = true;
+            break;
+        }
+
+        /* Režim historie (replay.h): zapnutí z MCP, rozpočet, interval,
+         * převzetí řízení v minulosti. Chyba nic nezmění. */
+        case DBGAPI_CMD_HISTORY_CONFIG:
+        {
+            st_DBGAPI_HISTORY_CONFIG_PARAM *p = (st_DBGAPI_HISTORY_CONFIG_PARAM *) rq->data_ptr;
+            if ( !p )
+            {
+                rq->success = false;
+                break;
+            };
+            char err[sizeof ( p->error )];
+            err[0] = '\0';
+            const char *e = replay_hist_config ( p->enabled, p->budget_mb, p->interval, p->truncate_here,
+                                                 err, sizeof ( err ) );
+            g_strlcpy ( p->error, e ? e : "", sizeof ( p->error ) );
+            rq->success = ( e == NULL );
             break;
         }
 
@@ -11114,7 +11136,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
 
     /* Záznam vstupů: uložit zásah (`d` za běhu, `p` v pauze) nebo nový
      * vzorek vstupů; při přehrávání označit odchýlení. */
-    if ((g_replay_mode != REPLAY_MODE_OFF) && !rp_refused && !rev_stop)
+    if (rp_gate && !rp_refused && !rev_stop)
     {
         replay_dbg_after(rq, rc_was_paused);
     };

@@ -900,6 +900,7 @@ typedef struct st_DISPATCH_STUB_REPLAY {
     bool last_goto_keep;        /**< Goto: breakpoints keep. */
     bool last_goto_ckpt;        /**< Goto: checkpoint v cíli. */
     st_REPLAY_CKPT_CFG last_ckpt; /**< Nastavení checkpointů posledního záznamu / přehrání (-1 = z INI). */
+    bool hist_past;             /**< replay_hist_in_past(): stroj v minulosti osy historie. */
     bool fail;                  /**< true = požadavek skončí chybou "stub failure". */
     st_REPLAY_STATUS status;    /**< Stav vracený replay_get_status(). */
 } st_DISPATCH_STUB_REPLAY;

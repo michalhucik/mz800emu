@@ -179,7 +179,7 @@ zůstávají Load Snapshot a Quick Save):
 | `F5` / `Ctrl + F5`         | Pokračovat / Pozastavit emulaci                                             |
 | `F8`                       | Step Over (v pauze)                                                         |
 | `F7`                       | Step Into (v pauze)                                                         |
-| `Shift + F7`               | Step Back: vrátit poslední krok (v pauze, při přehrávání záznamu vstupů)    |
+| `Shift + F7`               | Step Back: vrátit poslední krok (v pauze, s historií ladění nebo záznamem)  |
 | `F4`                       | Běžet na vybraný řádek (v pauze)                                            |
 | `Ctrl + R`                 | Překreslit obraz emulátoru                                                  |
 | `Esc`                      | Zavřít okno Debugger (ne při psaní do pole a ne Esc, který zavírá nabídku)  |
