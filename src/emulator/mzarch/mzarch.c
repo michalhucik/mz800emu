@@ -1526,6 +1526,15 @@ static inline void mzzarch_main_do_emulator_paused(void)
 }
 
 
+bool mzarch_main_boundary_flags_idle(void)
+{
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    if (s_mzarch_frame_done_hooks_due) return false;
+#endif
+    return !s_mzarch_replay_due;
+}
+
+
 void mzarch_forced_full_screen_refresh(void)
 {
     iface_video_create_redraw_full_screen_request();

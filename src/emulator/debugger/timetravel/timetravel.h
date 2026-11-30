@@ -47,6 +47,16 @@ extern "C"
 #define TIMETRAVEL_MAX_COUNT 1000000u
 
     /**
+     * @brief Okno krátkého checkpointu v krocích (ARCHITEKTURA 6.2, brána G3).
+     *
+     * Leží-li načtený checkpoint dál od cíle, sonda dojíždění pořídí krátký
+     * checkpoint na první hranici s číslem kroku >= cíl - okno; další kroky
+     * zpět pak dojíždějí nejvýš asi tolik kroků. Okno 4 řádků rastru
+     * z plánu se nepoužívá: čas cíle krok zpět předem nezná.
+     */
+#define TIMETRAVEL_SHORT_WINDOW_STEPS 2000u
+
+    /**
      * @brief Výsledek poslední operace.
      *
      * Invarianty: `landed_step` <= `from_step`; `moved` = (`landed_step` !=
@@ -69,6 +79,7 @@ extern "C"
         bool int_ack;             /**< Vrácený úsek obsahoval přijetí přerušení (u count = 1: krok byl
                                        instrukce + přijetí přerušení). */
         int64_t elapsed_us;       /**< Doba operace v hostiteli (od spuštění po přistání). */
+        bool short_checkpoint;    /**< Dojetí pořídilo krátký checkpoint (TIMETRAVEL_SHORT_WINDOW_STEPS). */
         char error[128];          /**< Text chyby u "error" (anglicky), jinak "". */
     } st_TIMETRAVEL_RESULT;
 

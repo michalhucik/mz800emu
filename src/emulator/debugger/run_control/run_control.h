@@ -186,7 +186,9 @@ extern "C" {
      * @param reason Důvod pauzy po dosažení (en_EMU_PAUSE_REASON).
      * @pre Emu vlákno, emulace v pauze (výstup z pauzy naplánuje událost).
      * @post g_debugger.stop_at_by_step == 1 a buď stop_at_active == 1
-     *       (cíl - 1 dál než příští hranice), nebo stop_after_insn == 1.
+     *       (cíl - 1 dál než příští hranice), nebo stop_after_insn == 1;
+     *       g_debugger.stop_at_probe == NULL (sondu nastaví volající až po
+     *       tomto volání).
      */
     void run_control_stop_at_step_arm(uint64_t step, int reason);
 
@@ -194,8 +196,8 @@ extern "C" {
      * @brief Zruší zastavení na čase (no-op, když není nastavené).
      *
      * @pre Emu vlákno.
-     * @post g_debugger.stop_at_active == 0, brána GLOBAL odpovídá jen
-     *       uživatelským GLOBAL breakpointům.
+     * @post g_debugger.stop_at_active == 0, g_debugger.stop_at_probe ==
+     *       NULL, brána GLOBAL odpovídá jen uživatelským GLOBAL breakpointům.
      */
     void run_control_stop_at_clear(void);
 
@@ -203,7 +205,8 @@ extern "C" {
      * @brief Kontrola zastavení na čase nebo na kroku před instrukcí.
      *
      * Při dosaženém cíli zruší zastavení, nastaví důvod pauzy a pozastaví
-     * emulaci (instrukce na aktuálním PC se nevykoná).
+     * emulaci (instrukce na aktuálním PC se nevykoná). Při zastavení na
+     * kroku nejdřív zavolá sondu g_debugger.stop_at_probe (je-li).
      *
      * @return true = emulace se právě pozastavila.
      * @pre Emu vlákno, před vykonáním instrukce (breakpoints_enforce_global()).

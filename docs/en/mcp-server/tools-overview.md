@@ -1584,14 +1584,17 @@ compares the hashes and stops at the first frame that differs.
 Arguments: `path` (string, required), `hash_interval` (int 1..100000,
 default 50 frames), `description` (string, optional),
 `checkpoint_interval` (int 0..100000 frames, 0 = no checkpoints, default
-from the `[REPLAY]` INI section: 250), `checkpoint_count` (int 1..1000,
-default from the INI: 60). If the emulation runs, it pauses at the next
+from the `[REPLAY]` INI section: 50), `checkpoint_count` (int 1..1000,
+default from the INI: 60), `checkpoint_budget_mb` (int 1..4096, default
+from the INI: 64). If the emulation runs, it pauses at the next
 frame boundary, the recording starts and the emulation runs on; if it is
 paused, it stays paused.
 
-Every `checkpoint_interval` frames a checkpoint (a snapshot in memory,
-tens of kB) is kept, the last `checkpoint_count` of them; see
-`emu_replay_rewind`.
+Every `checkpoint_interval` frames a checkpoint (the machine state in
+memory; unchanged parts of memory are shared with the previous one) is
+kept. Above `checkpoint_count` of them or `checkpoint_budget_mb`, older
+ones are thinned out (the 16 newest stay one interval apart, the first
+stays); see `emu_replay_rewind`.
 
 While recording, keyboard input from the GUI is taken at the next frame
 boundary. Debugger writes (`emu_mem_write`, `emu_mem_write_force`,
@@ -1635,9 +1638,9 @@ or an error (`no recording is running`, write error).
 ### `emu_replay_play` (sensitive - replaces the emulator state)
 
 Arguments: `path` (string, required), `pause_after_load` (bool, default
-false), `checkpoint_interval` and `checkpoint_count` (as for
-`emu_replay_record_start`; checkpoints of the playback make a seek back
-fast). Loads the start snapshot and plays the recorded inputs back;
+false), `checkpoint_interval`, `checkpoint_count` and
+`checkpoint_budget_mb` (as for `emu_replay_record_start`; checkpoints of
+the playback make a seek back and a step back fast). Loads the start snapshot and plays the recorded inputs back;
 `pause_after_load: true` stays paused after the load (set breakpoints,
 then `emu_resume`). Live input (GUI keyboard, virtual keyboard, MCP
 keys) is ignored. The end pauses the emulation with reason `replay_end`
@@ -1754,7 +1757,9 @@ then `emu_wait_stop`.
 Answer: `stop_reason` (`step_back`, `history_begin` = the start of the
 history or no history, `interrupted`, `diverged`), `history_reason`
 (`no_history`, `deviated`, `start`), `moved`, `steps_done`, `flags`
-(`int_ack`), `cost`, `position` (`step`, `t`, `frame`, `frame_ticks`),
+(`int_ack`), `cost` (`replayed_steps`, `elapsed_ms`, `short_checkpoint` =
+a short checkpoint near the target was kept on the way, further steps back
+are fast), `position` (`step`, `t`, `frame`, `frame_ticks`),
 `pc`, `history`. Recipes: `emulator://docs/time_travel`.
 
 ### `emu_history_info`
@@ -1773,7 +1778,11 @@ No arguments. Returns `{"mode": "off" | "recording" | "playing",
 "outcome_frame", "outcome_message", "desync_parts": [...],
 "rerecord_count", "seeking", "seek_target", "goto_active",
 "goto_target_t", "checkpoints": {"interval", "capacity", "count",
-"first_frame", "last_frame", "bytes"}}`. The
+"short", "first_frame", "last_frame", "bytes", "budget_bytes"}}`.
+`bytes` is the memory of all checkpoints (shared parts counted once),
+`budget_bytes` its limit (0 = none), `short` the number of short
+checkpoints of a step back (inside a frame, not used by seek and
+rewind). The
 `outcome*` members describe the last finished recording or playback;
 `first_frame` and `last_frame` are present only with `count` > 0.
 

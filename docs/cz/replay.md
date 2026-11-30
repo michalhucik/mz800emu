@@ -118,10 +118,16 @@ vypnutý: nastavení změnit a přehrát znovu.
 
 ## Checkpointy, návrat a skok
 
-Při záznamu i přehrávání si emulátor drží checkpointy: každých 250
-snímků (na PAL 5 sekund) snapshot stroje v paměti, posledních 60 (5
-minut). Checkpoint zabere desítky kB; nabídka **Replay** ukazuje, kolik
-jich je a pro které snímky.
+Při záznamu i přehrávání si emulátor drží checkpointy: každých 50
+snímků (na PAL 1 sekunda) stav stroje v paměti. Části paměti, které se od
+předchozího checkpointu nezměnily, checkpoint nekopíruje, jen sdílí:
+první checkpoint s MemExt zabere kolem 2 MB, další podle toho, kolik se
+v paměti a v obraze změnilo (v našich zkouškách 70 až 550 kB). Drží se
+nejvýš 60 checkpointů a 64 MB. Když by jich bylo víc, starší se ředí:
+16 nejnovějších zůstává po jednom intervalu, dál do minulosti jsou stále
+řidší a první checkpoint záznamu zůstává, takže návrat i skok sahají
+daleko do minulosti. Nabídka **Replay** ukazuje, kolik checkpointů je,
+pro které snímky a kolik zabírají.
 
 | Akce | Menu / klávesa | MCP |
 |------|----------------|-----|
@@ -171,18 +177,21 @@ Checkpointy jsou jen v paměti, ne v souboru záznamu. Záznam přehrávaný
 v novém procesu si během přehrávání sbírá vlastní; skok před první z nich
 začne od začátku.
 
-Interval a počet jsou v sekci `[REPLAY]` konfigurace (čísla jsou tam
-šestnáctková jako všude v konfiguračním souboru):
+Interval, počet a paměť jsou v sekci `[REPLAY]` konfigurace (čísla
+jsou tam šestnáctková jako všude v konfiguračním souboru; paměť v MB):
 
 ```
 [REPLAY]
-checkpoint_interval = 0xFA
+checkpoint_interval = 0x32
 checkpoint_count = 0x3C
+checkpoint_budget_mb = 0x40
 ```
 
-`checkpoint_interval = 0` checkpointy vypne. Přes MCP jdou obě hodnoty
+`checkpoint_interval = 0` checkpointy vypne, `checkpoint_budget_mb = 0`
+paměť nehlídá (platí jen strop počtu). Přes MCP jdou všechny tři hodnoty
 nastavit pro jeden záznam nebo přehrávání (`checkpoint_interval`,
-`checkpoint_count` u `emu_replay_record_start` a `emu_replay_play`).
+`checkpoint_count`, `checkpoint_budget_mb` u `emu_replay_record_start`
+a `emu_replay_play`).
 
 ## Krok zpět
 
@@ -201,9 +210,13 @@ se neprovedou.
 - Krok zpět z první instrukce obsluhy přerušení se vrátí před instrukci,
   za kterou přerušení přišlo.
 - Po kroku zpět začne historie instrukcí i historie zásobníku prázdná
-  a plní se dalším krokováním; zásobník volání ukáže jen volání od skoku.
-- Doba jednoho kroku zpět závisí na intervalu checkpointů: s výchozími
-  250 snímky může dohrávat až 5 sekund emulace.
+  a plní se dalším krokováním. Zásobník volání (Callstack) ukáže po kroku
+  zpět totéž co při kroku vpřed na stejné místo, pokud byl zapnutý už
+  při přehrávání toho místa; jinak ukáže jen volání od skoku.
+- První krok zpět po běhu dohrává od nejbližšího checkpointu (s výchozím
+  intervalem nejvýš 1 sekundu emulace, v našich zkouškách do 20 ms)
+  a cestou si těsně před cílem uloží krátký checkpoint. Další kroky zpět
+  dohrávají jen od něj a trvají kolem 1 ms.
 
 ## Okno Replay Control
 

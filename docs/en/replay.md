@@ -128,9 +128,16 @@ play it again.
 ## Checkpoints, rewind and seek
 
 While recording and while playing back the emulator keeps checkpoints:
-every 250 frames (5 seconds on PAL) a snapshot of the machine in memory,
-the last 60 of them (5 minutes). A checkpoint takes tens of kB; the
-**Replay** menu shows how many are kept and for which frames.
+every 50 frames (1 second on PAL) the machine state in memory. Parts of
+memory unchanged since the previous checkpoint are not copied, only
+shared: the first checkpoint with MemExt takes about 2 MB, the next ones
+depend on how much of the memory and the screen changed (70 to 550 kB
+in our tests). At most 60 checkpoints and 64 MB are kept. When there
+would be more, older ones are thinned out: the 16 newest stay one
+interval apart, further into the past they get sparser and the first
+checkpoint of the recording stays, so rewind and seek reach far into the
+past. The **Replay** menu shows how many checkpoints are kept, for which
+frames and how much memory they take.
 
 | Action | Menu / key | MCP |
 |--------|------------|-----|
@@ -183,19 +190,22 @@ Checkpoints exist only in memory, not in the replay file. A replay
 played in a new process collects its own checkpoints as it runs; a seek
 back before the first one starts from the beginning.
 
-The interval and the number are in the `[REPLAY]` section of the
-configuration (numbers are hexadecimal there, like everywhere in the
-configuration file):
+The interval, the number and the memory are in the `[REPLAY]` section
+of the configuration (numbers are hexadecimal there, like everywhere in
+the configuration file; memory in MB):
 
 ```
 [REPLAY]
-checkpoint_interval = 0xFA
+checkpoint_interval = 0x32
 checkpoint_count = 0x3C
+checkpoint_budget_mb = 0x40
 ```
 
-`checkpoint_interval = 0` switches the checkpoints off. Over MCP both can
-be set for one recording or playback (`checkpoint_interval`,
-`checkpoint_count` of `emu_replay_record_start` and `emu_replay_play`).
+`checkpoint_interval = 0` switches the checkpoints off,
+`checkpoint_budget_mb = 0` does not limit the memory (only the number
+applies). Over MCP all three can be set for one recording or playback
+(`checkpoint_interval`, `checkpoint_count`, `checkpoint_budget_mb` of
+`emu_replay_record_start` and `emu_replay_play`).
 
 ## Step back
 
@@ -215,10 +225,14 @@ not run.
 - A step back from the first instruction of an interrupt routine returns
   before the instruction that the interrupt followed.
 - After a step back the instruction history and the stack history start
-  empty and fill again as you step; the call stack shows only calls made
-  after the jump.
-- The time of one step back depends on the checkpoint interval: with the
-  default 250 frames it can replay up to 5 seconds of emulation.
+  empty and fill again as you step. The call stack (Callstack) shows the
+  same as after a step forward to the same place if it was on already
+  when that place was played; otherwise it shows only calls made after
+  the jump.
+- The first step back after a run replays from the nearest checkpoint (at
+  most 1 second of emulation with the default interval, within 20 ms in
+  our tests) and keeps a short checkpoint just before the target on its
+  way. Further steps back replay only from there and take about 1 ms.
 
 ## Replay Control window
 

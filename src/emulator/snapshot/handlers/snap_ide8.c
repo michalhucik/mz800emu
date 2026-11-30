@@ -168,7 +168,8 @@ static en_SNAPSHOT_RESULT snap_ide8_load(st_SNAPSHOT_CONTEXT *ctx)
             /* Cesta k image souboru (informativní) */
             char *fpath = NULL;
             if (snapshot_xml_read_string(r, "filepath", &fpath)) {
-                if (fpath && fpath[0] != '\0') {
+                /* checkpoint (krok zpět, přehrávání): bez výpisu, cesta se nemění */
+                if (fpath && fpath[0] != '\0' && !ctx->for_checkpoint) {
                     SNAP_WARN("ide8", "Disk reference file %d: '%s'", i, fpath);
                 }
                 g_free(fpath);

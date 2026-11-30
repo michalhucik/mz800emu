@@ -38,6 +38,7 @@
 #ifndef CALLSTACK_H
 #define CALLSTACK_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -327,6 +328,40 @@ void callstack_mark_partial ( void );
  * @note Čtení atomické, smí z libovolného vlákna.
  */
 bool callstack_is_partial ( void );
+
+/**
+ * @brief Uložený stav stínového zásobníku (kopie u checkpointu, opaque).
+ *
+ * Nese rámce a příznak neúplnosti; statistiky a kruh divergencí ne (jsou
+ * stavem debuggeru, ne běhu). Vlastník uvolní callstack_state_free().
+ */
+typedef struct st_CALLSTACK_STATE st_CALLSTACK_STATE;
+
+/**
+ * @brief Kopie stínového zásobníku pro checkpoint (krok zpět, R7).
+ *
+ * @param[out] out_bytes Velikost kopie v bajtech (smí být NULL).
+ * @return Nová kopie, NULL = callstack není zapnutý (kopie nevzniká).
+ * @pre Emu vlákno.
+ */
+st_CALLSTACK_STATE *callstack_state_save ( size_t *out_bytes );
+
+/**
+ * @brief Obnoví stínový zásobník z kopie (po načtení checkpointu).
+ *
+ * Rámce a příznak neúplnosti budou jako v okamžiku kopie; statistiky
+ * a kruh divergencí se nemění.
+ *
+ * @param s Kopie z callstack_state_save() (zůstává volajícímu).
+ * @pre Emu vlákno; @p s != NULL.
+ */
+void callstack_state_restore ( const st_CALLSTACK_STATE *s );
+
+/**
+ * @brief Uvolní kopii stínového zásobníku.
+ * @param s Kopie, NULL = nic.
+ */
+void callstack_state_free ( st_CALLSTACK_STATE *s );
 
 
 /* ============================================================================

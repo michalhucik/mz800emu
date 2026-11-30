@@ -404,7 +404,8 @@ void run_control_stop_at_step_arm(uint64_t step, int reason)
     g_debugger.stop_at_reason = reason;
     if (g_mzarch_main.step_count + 1 >= step)
     {
-        /* Cíl je hranice hned za příští instrukcí: jen krok. */
+        /* Cíl je hranice hned za příští instrukcí: jen krok (sonda nemá
+         * hranici, kterou by viděla). */
         g_debugger.stop_after_insn = 1;
         return;
     };
@@ -417,6 +418,7 @@ void run_control_stop_at_step_arm(uint64_t step, int reason)
 void run_control_stop_at_clear(void)
 {
     g_debugger.stop_after_insn = 0;
+    g_debugger.stop_at_probe = NULL;
     if (!g_debugger.stop_at_active) return;
     g_debugger.stop_at_active = 0;
     bptmap_set_global_hook(false);
@@ -428,12 +430,14 @@ bool run_control_stop_at_check(void)
     if (!g_debugger.stop_at_active) return false;
     if (g_debugger.stop_at_by_step)
     {
+        if (g_debugger.stop_at_probe) g_debugger.stop_at_probe();
         if (g_mzarch_main.step_count < g_debugger.stop_at_step) return false;
         /* Hranice před poslední instrukcí cíle: tu provést jako krok
          * (pauza za ní v bloku událostí, stav jako po Step Into). */
         int reason = g_debugger.stop_at_reason;
         run_control_stop_at_clear();
         g_debugger.stop_at_reason = reason;
+        /* sonda už nic neuvidí: zbývá jen poslední instrukce */
         g_debugger.stop_after_insn = 1;
         MZ800_MAIN_SET_EVENT(MZEVENT_BREAK_EMULATION_PAUSED, 0);
         return false;

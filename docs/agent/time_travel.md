@@ -51,7 +51,7 @@ emu_step_into()                          # and forward again
 ```
 {"done": true, "stop_reason": "step_back", "history_reason": "",
  "moved": true, "steps_done": 5, "requested": 5, "flags": [],
- "cost": {"replayed_steps": 812, "elapsed_ms": 3.1},
+ "cost": {"replayed_steps": 812, "elapsed_ms": 0.9, "short_checkpoint": false},
  "position": {"step": 1234567, "t": 98765432, "frame": 210, "frame_ticks": 12345},
  "pc": 17185, "run_seq": 42,
  "history": {"source": "mzr_play", "available": true, "reason": "",
@@ -86,18 +86,23 @@ past the start stops at the start.
   (hit counters stay). Stepping forward afterwards uses them normally.
 - **Tools after a step back:** the instruction history and the stack
   history are emptied (they belonged to the undone future) and fill again
-  as you step; the shadow call stack is emptied and `emu_callstack_get`
+  as you step. The shadow call stack returns with the state: with the
+  call stack on (GUI, `--callstack` or INI `[CALLSTACK] active`) every checkpoint keeps a copy,
+  so after a step back `emu_callstack_get` shows the same frames as a
+  forward stop at that point. A checkpoint taken with the call stack off
+  (or a replay from the start) cannot do that: the stack is emptied and
   answers `partial: true` (frames from before the jump are missing) until
   a machine reset. The RAM write log is emptied, as after any snapshot
   load.
 - **Screen:** after a step back the screen shows the state at the landing
   point, including a frame drawn half way (palette and border changes in
   the middle of a frame are kept).
-- **Cost:** one load of a checkpoint (tens of ms with the default
-  checkpoints) plus replaying from it; with `checkpoint_interval` 250
-  (the default) a step back can replay up to 250 frames. A shorter
-  interval in `emu_replay_play(checkpoint_interval=...)` makes steps back
-  faster and uses more memory.
+- **Cost:** one load of a checkpoint (a few ms) plus replaying from it.
+  The first step back after a run replays up to `checkpoint_interval`
+  frames (50 by default); on the way it keeps a short checkpoint about
+  2000 steps before the target, so the following steps back replay only
+  a few thousand steps. `cost` in the answer of `emu_step_back` shows the
+  replayed steps.
 - **Media:** a checkpoint taken before a write to a disk, Quick Disk, IDE8
   or tape file cannot be used; the step back then replays from the start
   of the recording (as `emu_replay_seek` does).

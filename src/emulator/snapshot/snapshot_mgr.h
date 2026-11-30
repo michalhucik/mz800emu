@@ -33,6 +33,9 @@ typedef struct st_SNAPSHOT_CONTEXT {
                                    * handler vynechá pole, která nejsou stavem stroje, ale
                                    * řízení emulátoru nebo průběhu vykreslení pro hostitele
                                    * (mění se např. při pauze, při stejném emulovaném stavu) */
+    bool for_checkpoint;          /* true = surový checkpoint v paměti (snapshot_checkpoint_save()
+                                   * a _load()): handler nepíše informační výpisy na stderr; stav
+                                   * ukládá a obnovuje stejně jako pro soubor */
 } st_SNAPSHOT_CONTEXT;
 
 

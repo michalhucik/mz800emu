@@ -9750,7 +9750,8 @@ _REPLAY_TIMEOUT_S = 20.0
 async def emu_replay_record_start(path: str, hash_interval: NumInt = 50,
                                   description: Optional[str] = None,
                                   checkpoint_interval: Optional[NumInt] = None,
-                                  checkpoint_count: Optional[NumInt] = None) -> str:
+                                  checkpoint_count: Optional[NumInt] = None,
+                                  checkpoint_budget_mb: Optional[NumInt] = None) -> str:
     """Start recording the emulator inputs into a replay file (``.mzr``).
 
     The recording starts from a complete snapshot of the machine (always
@@ -9783,18 +9784,23 @@ async def emu_replay_record_start(path: str, hash_interval: NumInt = 50,
     recording starts and the emulation runs on; when paused it stays
     paused.
 
-    Every ``checkpoint_interval`` frames a checkpoint (a snapshot in
-    memory) is kept, the last ``checkpoint_count`` of them; go back to one
-    with ``emu_replay_rewind`` and record a different path from there.
+    Every ``checkpoint_interval`` frames a checkpoint (the machine state
+    in memory) is kept; when there are more than ``checkpoint_count`` of
+    them or they take more than ``checkpoint_budget_mb``, older ones are
+    thinned out (the newest stay dense, the gaps grow into the past, the
+    first one stays). Go back to one with ``emu_replay_rewind`` and record
+    a different path from there.
 
     Args:
         path: Replay file on the emulator host (overwritten on stop).
         hash_interval: Frames between state hashes (1..100000).
         description: Optional text stored in the manifest.
         checkpoint_interval: Frames between checkpoints (0..100000, 0 = no
-            checkpoints); default from the ``[REPLAY]`` INI section (250).
-        checkpoint_count: Checkpoints kept (1..1000); default from the INI
-            (60).
+            checkpoints); default from the ``[REPLAY]`` INI section (50).
+        checkpoint_count: Most checkpoints kept (1..1000); default from the
+            INI (60).
+        checkpoint_budget_mb: Most memory for checkpoints in MB
+            (1..4096); default from the INI (64).
 
     Returns:
         JSON with the replay status (see ``emu_replay_status``), or an
@@ -9809,6 +9815,8 @@ async def emu_replay_record_start(path: str, hash_interval: NumInt = 50,
         data["checkpoint_interval"] = checkpoint_interval
     if checkpoint_count is not None:
         data["checkpoint_count"] = checkpoint_count
+    if checkpoint_budget_mb is not None:
+        data["checkpoint_budget_mb"] = checkpoint_budget_mb
     resp = await _send_request("replay_record_start", data, timeout_s=_REPLAY_TIMEOUT_S)
     return json.dumps(_data_or_error(resp))
 
@@ -9833,7 +9841,8 @@ async def emu_replay_record_stop() -> str:
 @mcp.tool()
 async def emu_replay_play(path: str, pause_after_load: bool = False,
                           checkpoint_interval: Optional[NumInt] = None,
-                          checkpoint_count: Optional[NumInt] = None) -> str:
+                          checkpoint_count: Optional[NumInt] = None,
+                          checkpoint_budget_mb: Optional[NumInt] = None) -> str:
     """Play a replay file back from its start snapshot.
 
     Live input (GUI keyboard, virtual keyboard, MCP keys) is ignored
@@ -9861,9 +9870,11 @@ async def emu_replay_play(path: str, pause_after_load: bool = False,
             snapshot (set breakpoints, then ``emu_resume``); False = run.
         checkpoint_interval: Frames between checkpoints of this playback
             (0..100000, 0 = none: every seek back starts from the
-            beginning); default from the INI (250).
-        checkpoint_count: Checkpoints kept (1..1000); default from the INI
-            (60).
+            beginning); default from the INI (50).
+        checkpoint_count: Most checkpoints kept (1..1000, older ones are
+            thinned out); default from the INI (60).
+        checkpoint_budget_mb: Most memory for checkpoints in MB
+            (1..4096); default from the INI (64).
 
     Returns:
         JSON status (``mode: "playing"``, ``frames``), or an error (file
@@ -9877,6 +9888,8 @@ async def emu_replay_play(path: str, pause_after_load: bool = False,
         data["checkpoint_interval"] = checkpoint_interval
     if checkpoint_count is not None:
         data["checkpoint_count"] = checkpoint_count
+    if checkpoint_budget_mb is not None:
+        data["checkpoint_budget_mb"] = checkpoint_budget_mb
     resp = await _send_request("replay_play", data, timeout_s=_REPLAY_TIMEOUT_S)
     return json.dumps(_data_or_error(resp))
 
@@ -10157,9 +10170,14 @@ async def emu_replay_status() -> str:
         [str], "rerecord_count": int, "seeking": bool, "seek_target": int,
         "goto_active": bool, "goto_target_t": int (last emu_replay_goto),
         "checkpoints": {"interval": int, "capacity": int, "count": int,
-        "first_frame": int, "last_frame": int, "bytes": int}}``.
+        "short": int, "first_frame": int, "last_frame": int, "bytes": int,
+        "budget_bytes": int}}``.
         ``outcome*`` describe the last finished recording or playback;
         ``first_frame`` / ``last_frame`` are present only with ``count`` > 0.
+        ``bytes`` is the memory of all checkpoints (pages shared between
+        checkpoints counted once), ``budget_bytes`` its limit (0 = none);
+        ``short`` counts the short checkpoints a step back keeps near the
+        position (inside a frame, not used by seek and rewind).
     """
     resp = await _send_request("replay_status")
     return json.dumps(_data_or_error(resp))

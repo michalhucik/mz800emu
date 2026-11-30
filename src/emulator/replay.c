@@ -65,6 +65,7 @@ static void replay_devbus_idle_text(char *buf, size_t size);
 #include "debugger/freeze/freeze.h"
 #include "debugger/debugger.h"
 #include "debugger/run_control/run_control.h"
+#include "debugger/callstack.h"
 #endif
 
 
@@ -197,6 +198,7 @@ static void replay_goto_finish(void);
 /* ---- konfigurace (INI [REPLAY]) ---- */
 static unsigned s_cfg_ckpt_interval = REPLAY_CKPT_DEFAULT_INTERVAL; /**< `checkpoint_interval`. */
 static unsigned s_cfg_ckpt_count = REPLAY_CKPT_DEFAULT_COUNT;       /**< `checkpoint_count`. */
+static unsigned s_cfg_ckpt_budget_mb = REPLAY_CKPT_DEFAULT_BUDGET_MB; /**< `checkpoint_budget_mb` (0 = bez stropu). */
 static bool s_cfg_registered = false;    /**< Sekce [REPLAY] je zaregistrovaná. */
 
 
@@ -272,8 +274,10 @@ bool replay_is_active(void)
 /**
  * @brief Zaregistruje sekci INI `[REPLAY]` (checkpointy), jen jednou.
  *
- * `checkpoint_interval` (snímky, 0 = vypnuto) a `checkpoint_count`
- * (1 .. REPLAY_CKPT_MAX_COUNT); čísla v INI jsou hex jako všude v cfgfile.
+ * `checkpoint_interval` (snímky, 0 = vypnuto), `checkpoint_count`
+ * (1 .. REPLAY_CKPT_MAX_COUNT) a `checkpoint_budget_mb` (MB, 0 = bez
+ * stropu, nejvýš REPLAY_CKPT_MAX_BUDGET_MB); čísla v INI jsou hex jako
+ * všude v cfgfile.
  */
 static void replay_cfg_init(void)
 {
@@ -286,6 +290,9 @@ static void replay_cfg_init(void)
     elm = cfgmodule_register_new_element(cmod, "checkpoint_count", CFGENTYPE_UNSIGNED,
                                          REPLAY_CKPT_DEFAULT_COUNT, 1, REPLAY_CKPT_MAX_COUNT);
     cfgelement_set_handlers(elm, (void *)&s_cfg_ckpt_count, (void *)&s_cfg_ckpt_count);
+    elm = cfgmodule_register_new_element(cmod, "checkpoint_budget_mb", CFGENTYPE_UNSIGNED,
+                                         REPLAY_CKPT_DEFAULT_BUDGET_MB, 0, REPLAY_CKPT_MAX_BUDGET_MB);
+    cfgelement_set_handlers(elm, (void *)&s_cfg_ckpt_budget_mb, (void *)&s_cfg_ckpt_budget_mb);
     cfgmodule_parse(cmod);
     cfgmodule_propagate(cmod);
 }
@@ -399,7 +406,13 @@ static void replay_publish(void)
     const st_REPLAY_CKPT *last = s_ckpt.count ? replay_ckpt_ring_get(&s_ckpt, s_ckpt.count - 1) : NULL;
     s_status.checkpoint_first = first ? first->frame : 0;
     s_status.checkpoint_last = last ? last->frame : 0;
-    s_status.checkpoint_bytes = s_ckpt.bytes;
+    s_status.checkpoint_bytes = replay_ckpt_ring_total_bytes(&s_ckpt);
+    s_status.checkpoint_budget = s_ckpt.budget;
+    s_status.checkpoint_short = 0;
+    for (guint i = 0; i < s_ckpt.count; i++)
+    {
+        if (replay_ckpt_ring_get(&s_ckpt, i)->flags & REPLAY_CKPT_F_SHORT) s_status.checkpoint_short++;
+    };
     if (s_rec) s_status.rerecord_count = s_rec->rerecord_count;
     else if (s_play) s_status.rerecord_count = s_play->rerecord_count;
     s_status.seeking = s_seeking;
@@ -470,6 +483,7 @@ static void replay_req_set_ckpt(st_REPLAY_REQ *r, const st_REPLAY_CKPT_CFG *ckpt
 {
     r->ckpt.interval = ckpt ? ckpt->interval : -1;
     r->ckpt.count = ckpt ? ckpt->count : -1;
+    r->ckpt.budget_mb = ckpt ? ckpt->budget_mb : -1;
 }
 
 
@@ -794,8 +808,11 @@ static void replay_ckpt_begin(const st_REPLAY_CKPT_CFG *cfg)
     replay_ckpt_ring_free(&s_ckpt);
     int interval = (cfg && cfg->interval >= 0) ? cfg->interval : (int)s_cfg_ckpt_interval;
     int count = (cfg && cfg->count >= 0) ? cfg->count : (int)s_cfg_ckpt_count;
+    unsigned budget_mb = (cfg && cfg->budget_mb > 0) ? (unsigned)cfg->budget_mb : s_cfg_ckpt_budget_mb;
+    if (budget_mb > REPLAY_CKPT_MAX_BUDGET_MB) budget_mb = REPLAY_CKPT_MAX_BUDGET_MB;
     s_ckpt_interval = (uint32_t)(interval > 0 ? interval : 0);
     replay_ckpt_ring_init(&s_ckpt, (guint)(count > 0 ? count : 1));
+    replay_ckpt_ring_set_limits(&s_ckpt, (size_t)budget_mb * 1024u * 1024u, REPLAY_CKPT_DENSE);
 }
 
 
@@ -910,6 +927,8 @@ static int replay_tape_block(void)
  * v snapshot safe-pointu (emu vlákno mezi instrukcemi).
  */
 static void replay_ckpt_take_ex(bool keep_newer);
+static bool replay_ckpt_capture(st_REPLAY_CKPT *c, unsigned flags);
+static void replay_ckpt_fill_state(st_REPLAY_CKPT *c, st_CMT_RECORD_CKPT *rec);
 
 static void replay_ckpt_take(void)
 {
@@ -926,25 +945,79 @@ static void replay_ckpt_take(void)
 static void replay_ckpt_take_ex(bool keep_newer)
 {
     if (!s_ckpt.capacity || !s_ckpt_interval) return;
-    if (g_pio8255.vkbd_autotype) return;
     if (s_play && !s_deviated && replay_ckpt_ring_has_frame(&s_ckpt, replay_current_frame())) return;
+    st_REPLAY_CKPT c;
+    if (!replay_ckpt_capture(&c, REPLAY_CKPT_F_AT_FRAME)) return;
+    if (keep_newer) replay_ckpt_ring_insert(&s_ckpt, &c);
+    else replay_ckpt_ring_push(&s_ckpt, &c);
+}
+
+
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+/** @brief Uvolní kopii stínového zásobníku checkpointu (st_REPLAY_CKPT::dbg_free). @param p st_CALLSTACK_STATE. */
+static void replay_ckpt_callstack_free(void *p)
+{
+    callstack_state_free((st_CALLSTACK_STATE *)p);
+}
+#endif
+
+
+/** @brief Uvolní surový obraz checkpointu (st_REPLAY_CKPT::snap_free). @param p st_SNAPSHOT_RAW. */
+static void replay_ckpt_raw_free(void *p)
+{
+    snapshot_raw_free((st_SNAPSHOT_RAW *)p);
+}
+
+
+/**
+ * @brief Pořídí checkpoint aktuálního stavu do @p c (zatím mimo buffer).
+ *
+ * Stav stroje jako surový obraz (snapshot_checkpoint_save(), i s RAM
+ * diskem a framebufferem, bez obsahu pásky); stránky velkých položek
+ * sdílí s nejbližším starším checkpointem bufferu. Doplní značku pásky
+ * (aux), kopii stínového zásobníku volání (dbg, jen se zapnutým
+ * callstackem), kurzory záznamu nebo přehrávání a čas poslední hranice
+ * snímku.
+ *
+ * @param[out] c     Checkpoint (vlastnictví dat přechází na volajícího,
+ *                   typicky replay_ckpt_ring_push() / _insert()).
+ * @param flags      REPLAY_CKPT_F_AT_FRAME (bod B_f nebo start) nebo
+ *                   REPLAY_CKPT_F_SHORT (kdekoli ve snímku);
+ *                   REPLAY_CKPT_F_FRAMEBUFFER se doplní vždy.
+ * @return false = vynechán (běží autotype, nahrávání na kazetu s velkým
+ *         bufferem hran, chyba uložení; chyba se vypíše na stderr).
+ * @pre Vlákno emulátoru v pauze nebo v snapshot safe-pointu (nastaví se
+ *      na dobu uložení).
+ */
+static bool replay_ckpt_capture(st_REPLAY_CKPT *c, unsigned flags)
+{
+    memset(c, 0, sizeof(*c));
+    if (g_pio8255.vkbd_autotype) return false;
 
     /* nahrávání: kopie bufferu hran jen do meze, jinak checkpoint vynechat */
     st_CMT_RECORD_CKPT *rec = NULL;
     if (CMT_TEST_RECORD)
     {
         rec = cmt_record_ckpt_take(s_ckpt_record_max, NULL);
-        if (!rec) return;
+        if (!rec) return false;
+    };
+
+    /* základ pro sdílení stránek: nejbližší starší (nebo stejný) checkpoint */
+    const st_SNAPSHOT_RAW *base = NULL;
+    guint bi = 0;
+    if (replay_ckpt_ring_find_step(&s_ckpt, g_mzarch_main.step_count, g_media_writes, NULL, NULL, &bi)
+        != REPLAY_CKPT_NONE)
+    {
+        base = (const st_SNAPSHOT_RAW *)replay_ckpt_ring_get(&s_ckpt, bi)->snap;
     };
 
     bool saved_ramdisk = g_snapshot_settings.include_ramdisk;
     bool saved_sp = g_emulator.snapshot_safepoint;
     g_snapshot_settings.include_ramdisk = true;
     g_emulator.snapshot_safepoint = true;
-    uint8_t *snap = NULL;
-    size_t size = 0;
+    st_SNAPSHOT_RAW *raw = NULL;
     snap_cmt_set_embed_tape(false);
-    en_SNAPSHOT_RESULT sr = snapshot_save_to_buffer("replay checkpoint", &snap, &size);
+    en_SNAPSHOT_RESULT sr = snapshot_checkpoint_save(SNAPSHOT_CKPT_F_NONE, base, &s_ckpt.page_bytes, &raw);
     snap_cmt_set_embed_tape(true);
     g_emulator.snapshot_safepoint = saved_sp;
     g_snapshot_settings.include_ramdisk = saved_ramdisk;
@@ -953,49 +1026,65 @@ static void replay_ckpt_take_ex(bool keep_newer)
         fprintf(stderr, "[REPLAY] checkpoint at frame %u failed: %s\n", replay_current_frame(),
                 snapshot_result_to_string(sr));
         cmt_record_ckpt_free(rec);
-        return;
+        return false;
     };
 
-    st_REPLAY_CKPT c;
-    memset(&c, 0, sizeof(c));
-    c.frame = replay_current_frame();
-    c.ticks = gdg_get_total_ticks();
-    c.step = g_mzarch_main.step_count;
-    c.snap = snap;
-    c.snap_size = size;
-    c.media_writes = g_media_writes;
-    c.tape_block = replay_tape_block();
+    c->frame = replay_current_frame();
+    c->ticks = gdg_get_total_ticks();
+    c->step = g_mzarch_main.step_count;
+    c->flags = flags | REPLAY_CKPT_F_FRAMEBUFFER;
+    c->boundary_ticks = (flags & REPLAY_CKPT_F_AT_FRAME) ? c->ticks : s_boundary_ticks;
+    c->snap = raw;
+    c->snap_free = replay_ckpt_raw_free;
+    c->snap_size = snapshot_raw_own_bytes(raw);
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    /* R7: stínový zásobník volání se vrací se stavem (jen zapnutý callstack) */
+    c->dbg = callstack_state_save(&c->dbg_size);
+    c->dbg_free = replay_ckpt_callstack_free;
+#endif
+    replay_ckpt_fill_state(c, rec);
+    return true;
+}
+
+
+/**
+ * @brief Doplní do checkpointu značku pásky a stav záznamu nebo přehrávání.
+ * @param c   Checkpoint se stavem stroje.
+ * @param rec Kopie nahrávání na kazetu (převezme ji aux), NULL = žádná.
+ */
+static void replay_ckpt_fill_state(st_REPLAY_CKPT *c, st_CMT_RECORD_CKPT *rec)
+{
+    c->media_writes = g_media_writes;
+    c->tape_block = replay_tape_block();
     st_REPLAY_CKPT_TAPE *tape = g_new0(st_REPLAY_CKPT_TAPE, 1);
     tape->present = CMT_TEST_FILLED;
     tape->has_mark = tape->present && (EXIT_SUCCESS == cmttmz_tape_mark_get(&tape->mark));
     tape->rec = rec;
-    c.aux = tape;
-    c.aux_free = replay_ckpt_tape_free;
+    c->aux = tape;
+    c->aux_free = replay_ckpt_tape_free;
     /* data posledního bloku nese značka jen u bloku, který připojení přestaví;
      * příznaky neuloženo jeden bajt na blok */
-    c.aux_size = sizeof(*tape) + cmt_record_ckpt_bytes(rec) + (tape->mark.last_data ? tape->mark.last_len : 0)
+    c->aux_size = sizeof(*tape) + cmt_record_ckpt_bytes(rec) + (tape->mark.last_data ? tape->mark.last_len : 0)
                  + (tape->mark.unsaved ? tape->mark.block_count : 0);
     if (s_rec)
     {
-        c.events_len = s_rec->events->len;
-        c.hashes_len = s_rec->hashes->len;
-        c.media_len = s_rec->media->len;
-        c.cmthack_count = s_cmthack_count;
-        memcpy(c.last_kbd, s_last_kbd, sizeof(c.last_kbd));
-        memcpy(c.last_joy, s_last_joy, sizeof(c.last_joy));
+        c->events_len = s_rec->events->len;
+        c->hashes_len = s_rec->hashes->len;
+        c->media_len = s_rec->media->len;
+        c->cmthack_count = s_cmthack_count;
+        memcpy(c->last_kbd, s_last_kbd, sizeof(c->last_kbd));
+        memcpy(c->last_joy, s_last_joy, sizeof(c->last_joy));
     }
     else if (s_play)
     {
-        c.ev_cursor = s_ev_cursor;
-        c.hash_cursor = s_hash_cursor;
-        c.cmthack_cursor = s_cmthack_cursor;
-        c.record_count = s_record_count;
-        memcpy(c.play_kbd, s_play_kbd, sizeof(c.play_kbd));
-        memcpy(c.play_joy, s_play_joy, sizeof(c.play_joy));
-        c.deviated = s_deviated;
+        c->ev_cursor = s_ev_cursor;
+        c->hash_cursor = s_hash_cursor;
+        c->cmthack_cursor = s_cmthack_cursor;
+        c->record_count = s_record_count;
+        memcpy(c->play_kbd, s_play_kbd, sizeof(c->play_kbd));
+        memcpy(c->play_joy, s_play_joy, sizeof(c->play_joy));
+        c->deviated = s_deviated;
     };
-    if (keep_newer) replay_ckpt_ring_insert(&s_ckpt, &c);
-    else replay_ckpt_ring_push(&s_ckpt, &c);
 }
 
 
@@ -1046,9 +1135,14 @@ static en_SNAPSHOT_RESULT replay_snapshot_load(const uint8_t *data, size_t size)
  * Snapshot nenese průběh autotype ani matici VKBD, ty se vynulují
  * (checkpoint vzniká jen bez běžícího autotype).
  *
+ * Stav stroje se načte ze surového obrazu (snapshot_checkpoint_load())
+ * se stejným zacházením s páskou a médii jako replay_snapshot_load().
+ *
  * @return NULL = načteno, jinak chyba anglicky (stav stroje pak nemusí
  *         odpovídat žádnému snímku).
- * @post `s_frame` = snímek checkpointu, emulace stojí na hranici snímku.
+ * @post `s_frame` = snímek checkpointu, `s_boundary_ticks` = čas jeho
+ *       posledního bodu B_f; u checkpointu REPLAY_CKPT_F_AT_FRAME emulace
+ *       stojí na hranici snímku, u krátkého uprostřed snímku.
  */
 static const char *replay_ckpt_load(const st_REPLAY_CKPT *c, char *errbuf, size_t errsize)
 {
@@ -1077,7 +1171,13 @@ static const char *replay_ckpt_load(const st_REPLAY_CKPT *c, char *errbuf, size_
         };
     };
     snap_cmt_set_record_restore(tape ? tape->rec : NULL);
-    en_SNAPSHOT_RESULT sr = replay_snapshot_load(c->snap, c->snap_size);
+    snap_cmt_set_keep_inserted_tape(true);
+    snapshot_media_set_replay_load(true);
+    en_SNAPSHOT_RESULT sr = snapshot_checkpoint_load(
+        (const st_SNAPSHOT_RAW *)c->snap,
+        s_ckpt_load_quiet_screen ? SNAPSHOT_LOAD_F_NO_SCREEN_REFRESH : SNAPSHOT_LOAD_F_NONE);
+    snapshot_media_set_replay_load(false);
+    snap_cmt_set_keep_inserted_tape(false);
     snap_cmt_set_record_restore(NULL);
     if (sr != SNAPSHOT_OK)
     {
@@ -1087,7 +1187,8 @@ static const char *replay_ckpt_load(const st_REPLAY_CKPT *c, char *errbuf, size_
     pio8255_set_autotype(NULL);
     memset(g_pio8255.vkbd_matrix, 0xFF, sizeof(g_pio8255.vkbd_matrix));
     s_frame = c->frame;
-    s_boundary_ticks = gdg_get_total_ticks();
+    /* krátký checkpoint leží uprostřed snímku: hranice zůstává bodem B_f */
+    s_boundary_ticks = c->boundary_ticks;
     return NULL;
 }
 
@@ -2311,9 +2412,11 @@ bool replay_tt_info(st_REPLAY_TT_INFO *out)
 }
 
 
-const char *replay_tt_load_at_or_before(uint64_t step, uint64_t *out_loaded_step, char *errbuf, size_t errsize)
+const char *replay_tt_load_at_or_before(uint64_t step, uint64_t *out_loaded_step, bool *out_callstack,
+                                        char *errbuf, size_t errsize)
 {
     if (out_loaded_step) *out_loaded_step = g_mzarch_main.step_count;
+    if (out_callstack) *out_callstack = false;
     if (!s_play) return "no replay is playing";
     if (s_deviated) return "the playback deviated";
     if (step < s_start_step) step = s_start_step;
@@ -2322,12 +2425,12 @@ const char *replay_tt_load_at_or_before(uint64_t step, uint64_t *out_loaded_step
      * checkpoint nepoužitelný (kopie médií by neodpovídala); pak, stejně
      * jako seek, restart od začátku nad čistými kopiemi. */
     const st_REPLAY_CKPT *use = NULL;
-    for (guint i = s_ckpt.count; i > 0; i--)
+    guint idx = 0;
+    if (replay_ckpt_ring_find_step(&s_ckpt, step, g_media_writes, NULL, NULL, &idx) == REPLAY_CKPT_FOUND)
     {
-        const st_REPLAY_CKPT *c = replay_ckpt_ring_get(&s_ckpt, i - 1);
-        if (c->step > step) continue;
-        if (c->media_writes == g_media_writes && !c->deviated) use = c;
-        break;
+        use = replay_ckpt_ring_get(&s_ckpt, idx);
+        if (use->deviated) use = NULL;
+        else replay_ckpt_ring_touch(&s_ckpt, idx);
     };
 
     s_ckpt_load_quiet_screen = true;
@@ -2336,6 +2439,13 @@ const char *replay_tt_load_at_or_before(uint64_t step, uint64_t *out_loaded_step
     {
         e = replay_ckpt_load(use, errbuf, errsize);
         if (!e) replay_play_restore_cursors(use);
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+        if (!e && use->dbg)
+        {
+            callstack_state_restore((const st_CALLSTACK_STATE *)use->dbg);
+            if (out_callstack) *out_callstack = true;
+        };
+#endif
     }
     else
     {
@@ -2351,6 +2461,28 @@ const char *replay_tt_load_at_or_before(uint64_t step, uint64_t *out_loaded_step
     if (out_loaded_step) *out_loaded_step = g_mzarch_main.step_count;
     replay_publish();
     return NULL;
+}
+
+
+bool replay_tt_take_short(void)
+{
+    if (!s_play || s_deviated || !s_ckpt.capacity) return false;
+#ifndef NDEBUG
+    /* ARCHITEKTURA oddíl 7: na hranici per-event blok nic nedluží */
+    g_assert(mzarch_main_boundary_flags_idle());
+#endif
+    guint idx = 0;
+    if (replay_ckpt_ring_find_step(&s_ckpt, g_mzarch_main.step_count, g_media_writes, NULL, NULL, &idx)
+            != REPLAY_CKPT_NONE
+        && replay_ckpt_ring_get(&s_ckpt, idx)->step == g_mzarch_main.step_count)
+    {
+        return false;
+    };
+    st_REPLAY_CKPT c;
+    if (!replay_ckpt_capture(&c, REPLAY_CKPT_F_SHORT)) return false;
+    bool kept = replay_ckpt_ring_insert(&s_ckpt, &c);
+    replay_publish();
+    return kept;
 }
 
 

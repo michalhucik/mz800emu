@@ -1,6 +1,6 @@
 /**
  * @file snapshot_io.c
- * @brief I/O vrstva snapshot systému — implementace nad minizip-ng
+ * @brief I/O vrstva snapshot systému - implementace nad minizip-ng, hash a surový obraz (checkpoint)
  */
 
 #include "snapshot_io.h"
@@ -30,7 +30,226 @@ struct snapshot_io_t {
     /* Hashovací režim (snapshot_io_open_hash): entries se nezapisují do ZIP,
      * jen se počítá SHA-256 přes jméno, délku a data; handle je NULL. */
     GChecksum *hash;
+    /* Surový zápis (snapshot_io_open_write_raw): rozpracovaný obraz; handle je NULL. */
+    st_SNAPSHOT_RAW *raw_w;
+    /* Surové čtení (snapshot_io_open_read_raw): čtený obraz (nevlastní); handle je NULL. */
+    const st_SNAPSHOT_RAW *raw_r;
 };
+
+
+/* ========================================================================= */
+/*                     Surový obraz (checkpoint v paměti)                    */
+/* ========================================================================= */
+
+/**
+ * @brief Stránka velké položky surového obrazu.
+ *
+ * @invariant `ref` >= 1, dokud stránku drží aspoň jeden obraz; `acct` (smí
+ *            být NULL) obsahuje `len` bajtů této stránky po celou dobu
+ *            její existence.
+ */
+typedef struct st_RAW_PAGE {
+    gint ref;           /**< Počet obrazů, které stránku drží. */
+    size_t *acct;       /**< Čítač bajtů stránek (vlastník bufferu), NULL = nepočítá se. */
+    uint32_t len;       /**< Délka dat (<= SNAPSHOT_RAW_PAGE_SIZE; kratší jen poslední stránka položky). */
+    uint8_t data[];     /**< Data. */
+} st_RAW_PAGE;
+
+/**
+ * @brief Položka surového obrazu.
+ *
+ * @invariant Stránkovaná položka (`npages` > 0 nebo `size` >= SNAPSHOT_RAW_PAGED_MIN)
+ *            má data ve stránkách `first_page .. first_page + npages - 1`,
+ *            ostatní v bloku malých položek od `off`.
+ */
+typedef struct st_RAW_ENTRY {
+    char *name;         /**< Jméno položky (g_strdup). */
+    size_t size;        /**< Délka dat. */
+    size_t off;         /**< Posun v bloku malých položek (nestránkovaná položka). */
+    guint first_page;   /**< Index první stránky (stránkovaná položka). */
+    guint npages;       /**< Počet stránek (0 = položka v bloku malých položek). */
+} st_RAW_ENTRY;
+
+struct st_SNAPSHOT_RAW {
+    GArray *entries;        /**< st_RAW_ENTRY v pořadí zápisu. */
+    GByteArray *small;      /**< Data malých položek za sebou. */
+    GPtrArray *pages;       /**< st_RAW_PAGE* všech stránkovaných položek. */
+    size_t *page_bytes;     /**< Čítač bajtů stránek (z snapshot_io_open_write_raw). */
+    unsigned new_pages;     /**< Stránky, které při zápisu vznikly (nesdílené). */
+};
+
+
+/** @brief Uvolní jeden odkaz na stránku; poslední odkaz stránku uvolní a sníží čítač. */
+static void raw_page_unref(st_RAW_PAGE *p)
+{
+    if (!p) return;
+    if (!g_atomic_int_dec_and_test(&p->ref)) return;
+    if (p->acct) *p->acct -= p->len;
+    g_free(p);
+}
+
+
+void snapshot_raw_free(st_SNAPSHOT_RAW *raw)
+{
+    if (!raw) return;
+    if (raw->entries) {
+        for (guint i = 0; i < raw->entries->len; i++) {
+            g_free(g_array_index(raw->entries, st_RAW_ENTRY, i).name);
+        }
+        g_array_free(raw->entries, TRUE);
+    }
+    if (raw->small) g_byte_array_free(raw->small, TRUE);
+    if (raw->pages) {
+        for (guint i = 0; i < raw->pages->len; i++) raw_page_unref(g_ptr_array_index(raw->pages, i));
+        g_ptr_array_free(raw->pages, TRUE);
+    }
+    g_free(raw);
+}
+
+
+size_t snapshot_raw_own_bytes(const st_SNAPSHOT_RAW *raw)
+{
+    if (!raw) return 0;
+    size_t b = sizeof(*raw) + raw->small->len + raw->pages->len * sizeof(gpointer)
+               + raw->entries->len * sizeof(st_RAW_ENTRY);
+    for (guint i = 0; i < raw->entries->len; i++) {
+        b += strlen(g_array_index(raw->entries, st_RAW_ENTRY, i).name) + 1;
+    }
+    return b;
+}
+
+
+size_t snapshot_raw_logical_bytes(const st_SNAPSHOT_RAW *raw)
+{
+    if (!raw) return 0;
+    size_t b = 0;
+    for (guint i = 0; i < raw->entries->len; i++) b += g_array_index(raw->entries, st_RAW_ENTRY, i).size;
+    return b;
+}
+
+
+unsigned snapshot_raw_new_pages(const st_SNAPSHOT_RAW *raw)
+{
+    return raw ? raw->new_pages : 0;
+}
+
+
+/** @brief Najde položku podle jména, NULL = není. */
+static const st_RAW_ENTRY *raw_find(const st_SNAPSHOT_RAW *raw, const char *name)
+{
+    if (!raw) return NULL;
+    for (guint i = 0; i < raw->entries->len; i++) {
+        const st_RAW_ENTRY *e = &g_array_index(raw->entries, st_RAW_ENTRY, i);
+        if (strcmp(e->name, name) == 0) return e;
+    }
+    return NULL;
+}
+
+
+/**
+ * @brief Připojí položku do rozpracovaného obrazu.
+ *
+ * Velkou položku rozdělí na stránky; stránku shodnou se stránkou téže
+ * položky v základu (stejné jméno a délka, stejný čítač) sdílí.
+ * Stejné jméno zapsané podruhé přidá další položku; čtení vrátí první
+ * (handlery jména neopakují).
+ */
+static void raw_append(snapshot_io_t *io, const st_SNAPSHOT_RAW *base, const char *name,
+                       const uint8_t *data, size_t size)
+{
+    st_SNAPSHOT_RAW *raw = io->raw_w;
+    st_RAW_ENTRY e = { .name = g_strdup(name), .size = size };
+    if (size < SNAPSHOT_RAW_PAGED_MIN) {
+        e.off = raw->small->len;
+        if (size) g_byte_array_append(raw->small, data, (guint)size);
+        g_array_append_val(raw->entries, e);
+        return;
+    }
+    const st_RAW_ENTRY *be = NULL;
+    if (base && raw->page_bytes && base->page_bytes == raw->page_bytes) {
+        be = raw_find(base, name);
+        if (be && (be->size != size || !be->npages)) be = NULL;
+    }
+    e.first_page = raw->pages->len;
+    e.npages = (guint)((size + SNAPSHOT_RAW_PAGE_SIZE - 1) / SNAPSHOT_RAW_PAGE_SIZE);
+    for (guint p = 0; p < e.npages; p++) {
+        size_t off = (size_t)p * SNAPSHOT_RAW_PAGE_SIZE;
+        uint32_t len = (uint32_t)MIN((size_t)SNAPSHOT_RAW_PAGE_SIZE, size - off);
+        if (be) {
+            st_RAW_PAGE *bp = g_ptr_array_index(base->pages, be->first_page + p);
+            if (bp->len == len && memcmp(bp->data, data + off, len) == 0) {
+                g_atomic_int_inc(&bp->ref);
+                g_ptr_array_add(raw->pages, bp);
+                continue;
+            }
+        }
+        st_RAW_PAGE *np = g_malloc(sizeof(st_RAW_PAGE) + len);
+        np->ref = 1;
+        np->acct = raw->page_bytes;
+        np->len = len;
+        memcpy(np->data, data + off, len);
+        if (np->acct) *np->acct += len;
+        raw->new_pages++;
+        g_ptr_array_add(raw->pages, np);
+    }
+    g_array_append_val(raw->entries, e);
+}
+
+
+/** @brief Zkopíruje data položky surového obrazu do @p dst (`e->size` bajtů). */
+static void raw_copy_out(const st_SNAPSHOT_RAW *raw, const st_RAW_ENTRY *e, uint8_t *dst)
+{
+    if (!e->npages) {
+        if (e->size) memcpy(dst, raw->small->data + e->off, e->size);
+        return;
+    }
+    size_t off = 0;
+    for (guint p = 0; p < e->npages; p++) {
+        const st_RAW_PAGE *pg = g_ptr_array_index(raw->pages, e->first_page + p);
+        memcpy(dst + off, pg->data, pg->len);
+        off += pg->len;
+    }
+}
+
+
+snapshot_io_t *snapshot_io_open_write_raw(const st_SNAPSHOT_RAW *base, size_t *page_bytes)
+{
+    snapshot_io_t *io = g_new0(snapshot_io_t, 1);
+    io->writing = true;
+    st_SNAPSHOT_RAW *raw = g_new0(st_SNAPSHOT_RAW, 1);
+    raw->entries = g_array_new(FALSE, FALSE, sizeof(st_RAW_ENTRY));
+    raw->small = g_byte_array_sized_new(32 * 1024);
+    raw->pages = g_ptr_array_new();
+    raw->page_bytes = page_bytes;
+    io->raw_w = raw;
+    /* základ pro sdílení stránek: ukazatel drží handle jen po dobu zápisu */
+    io->raw_r = base;
+    return io;
+}
+
+
+en_SNAPSHOT_RESULT snapshot_io_close_to_raw(snapshot_io_t *io, st_SNAPSHOT_RAW **out_raw)
+{
+    if (out_raw) *out_raw = NULL;
+    if (!io || !io->raw_w || !out_raw) {
+        snapshot_io_close(io);
+        return SNAPSHOT_ERR_IO;
+    }
+    *out_raw = io->raw_w;
+    io->raw_w = NULL;
+    g_free(io);
+    return SNAPSHOT_OK;
+}
+
+
+snapshot_io_t *snapshot_io_open_read_raw(const st_SNAPSHOT_RAW *raw)
+{
+    if (!raw) return NULL;
+    snapshot_io_t *io = g_new0(snapshot_io_t, 1);
+    io->writing = false;
+    io->raw_r = raw;
+    return io;
+}
 
 
 /* ========================================================================= */
@@ -119,6 +338,13 @@ void snapshot_io_close(snapshot_io_t *io)
 
     if (io->hash) {
         g_checksum_free(io->hash);
+        g_free(io);
+        return;
+    }
+
+    /* Surový zápis nebo čtení: ZIP handle není; rozpracovaný obraz se zahodí. */
+    if (io->raw_w || (!io->writing && io->raw_r)) {
+        snapshot_raw_free(io->raw_w);
         g_free(io);
         return;
     }
@@ -383,6 +609,11 @@ en_SNAPSHOT_RESULT snapshot_io_write_bin(snapshot_io_t *io,
         return SNAPSHOT_OK;
     }
 
+    if (io->raw_w) {
+        raw_append(io, io->raw_r, entry_name, data, size);
+        return SNAPSHOT_OK;
+    }
+
     /* Připravit file_info pro nový entry */
     mz_zip_file file_info;
     memset(&file_info, 0, sizeof(file_info));
@@ -428,6 +659,17 @@ en_SNAPSHOT_RESULT snapshot_io_read_bin(snapshot_io_t *io,
 {
     if (!io || io->writing || !entry_name || !out_data || !out_size)
         return SNAPSHOT_ERR_IO;
+
+    if (io->raw_r) {
+        const st_RAW_ENTRY *e = raw_find(io->raw_r, entry_name);
+        if (!e) return SNAPSHOT_ERR_MISSING_FILE;
+        /* aspoň 1 B: g_malloc(0) vrací NULL a volající NULL bere jako chybu */
+        uint8_t *buf = g_malloc(e->size ? e->size : 1);
+        raw_copy_out(io->raw_r, e, buf);
+        *out_data = buf;
+        *out_size = e->size;
+        return SNAPSHOT_OK;
+    }
 
     /* Najít entry v archivu */
     int32_t err = mz_zip_reader_locate_entry(io->handle, entry_name, 0);
@@ -487,6 +729,19 @@ en_SNAPSHOT_RESULT snapshot_io_read_bin_into(snapshot_io_t *io,
     uint8_t *data = NULL;
     size_t data_size = 0;
 
+    /* Surový obraz: rovnou do cílového bufferu, bez mezikopie. */
+    if (io && !io->writing && io->raw_r && entry_name && buffer) {
+        const st_RAW_ENTRY *e = raw_find(io->raw_r, entry_name);
+        if (!e) return SNAPSHOT_ERR_MISSING_FILE;
+        if (e->size != buffer_size) {
+            SNAP_ERR("io", "size of '%s' mismatch: expected %zu, got %zu",
+                     entry_name, buffer_size, e->size);
+            return SNAPSHOT_ERR_CORRUPTED;
+        }
+        raw_copy_out(io->raw_r, e, buffer);
+        return SNAPSHOT_OK;
+    }
+
     en_SNAPSHOT_RESULT result = snapshot_io_read_bin(io, entry_name, &data, &data_size);
     if (result != SNAPSHOT_OK) return result;
 
@@ -533,6 +788,7 @@ en_SNAPSHOT_RESULT snapshot_io_read_xml(snapshot_io_t *io,
 bool snapshot_io_entry_exists(snapshot_io_t *io, const char *entry_name)
 {
     if (!io || io->writing || !entry_name) return false;
+    if (io->raw_r) return raw_find(io->raw_r, entry_name) != NULL;
 
     int32_t err = mz_zip_reader_locate_entry(io->handle, entry_name, 0);
     return (err == MZ_OK);
@@ -656,6 +912,8 @@ static char *compute_checksum_from_archive(snapshot_io_t *io)
 char *snapshot_io_compute_checksum(snapshot_io_t *io)
 {
     if (!io) return NULL;
+    /* Surový obraz kontrolní součet nemá (jen paměť procesu). */
+    if (io->raw_w || io->raw_r) return NULL;
 
     if (io->writing) {
         return compute_checksum_from_written_data(io);

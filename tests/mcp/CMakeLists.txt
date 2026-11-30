@@ -2693,6 +2693,23 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # Checkpointy kroku zpět: rozpočet paměti a ředění na dlouhém záznamu,
+    # krátký checkpoint u cíle, začátek osy, zásobník volání po kroku zpět.
+    # -----------------------------------------------------------
+    add_test(
+        NAME    mcp_tt_checkpoints
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_tt_checkpoints.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_tt_checkpoints PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 900
+    )
+    message(STATUS "  tests/mcp: registered mcp_tt_checkpoints "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # Quick Disk přes media_insert (pipe): neexistující obraz beze změny,
     # přepnutí na MZ-1F11 se ohlásí, ro, eject.
     # -----------------------------------------------------------

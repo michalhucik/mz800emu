@@ -79,3 +79,11 @@ mz_add_test(snapshot-qdisk-media
     SOURCES  test_snapshot_qdisk_media.c
     LABELS   "emu;snapshot"
 )
+
+# Surový checkpoint v paměti (krok zpět, záznam vstupů): backend bez ZIP,
+# sdílení stránek velkých položek, uložení a načtení stavu stroje.
+mz_add_test(snapshot-checkpoint
+    TYPE     EMU
+    SOURCES  test_snapshot_checkpoint.c
+    LABELS   "emu;snapshot"
+)

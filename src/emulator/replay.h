@@ -111,7 +111,9 @@ extern "C"
         uint32_t checkpoints;        /**< Počet uchovaných checkpointů. */
         uint32_t checkpoint_first;   /**< Snímek nejstaršího checkpointu (platí při `checkpoints` > 0). */
         uint32_t checkpoint_last;    /**< Snímek nejnovějšího checkpointu (platí při `checkpoints` > 0). */
-        uint64_t checkpoint_bytes;   /**< Paměť checkpointů v bajtech. */
+        uint64_t checkpoint_bytes;   /**< Paměť checkpointů v bajtech (sdílené stránky jednou). */
+        uint64_t checkpoint_budget;  /**< Strop paměti checkpointů v bajtech (0 = bez stropu). */
+        uint32_t checkpoint_short;   /**< Z toho krátkých checkpointů (krok zpět, uprostřed snímku). */
         uint32_t rerecord_count;     /**< Počet rewindů v probíhajícím nebo posledním záznamu. */
         bool seeking;                /**< Přehrávání právě dohrává na cíl seeku (MAX SPEED). */
         uint32_t seek_target;        /**< Cílový snímek seeku (platí při `seeking`). */
@@ -138,12 +140,15 @@ extern "C"
      * @brief Nastavení checkpointů jednoho záznamu nebo přehrávání.
      *
      * Záporná hodnota = převzít z konfigurace (sekce `[REPLAY]` INI,
-     * výchozí REPLAY_CKPT_DEFAULT_INTERVAL a REPLAY_CKPT_DEFAULT_COUNT).
+     * výchozí REPLAY_CKPT_DEFAULT_INTERVAL, REPLAY_CKPT_DEFAULT_COUNT
+     * a REPLAY_CKPT_DEFAULT_BUDGET_MB); u `budget_mb` i 0 (inicializace
+     * `{ interval, count }` tak rozpočet převezme z INI).
      */
     typedef struct st_REPLAY_CKPT_CFG
     {
-        int interval; /**< Interval ve snímcích, 0 = checkpointy vypnout, < 0 = z INI. */
-        int count;    /**< Počet uchovaných (1 .. REPLAY_CKPT_MAX_COUNT), < 0 = z INI. */
+        int interval;  /**< Interval ve snímcích, 0 = checkpointy vypnout, < 0 = z INI. */
+        int count;     /**< Strop počtu (1 .. REPLAY_CKPT_MAX_COUNT), < 0 = z INI. */
+        int budget_mb; /**< Strop paměti v MB (1 .. REPLAY_CKPT_MAX_BUDGET_MB), <= 0 = z INI. */
     } st_REPLAY_CKPT_CFG;
 
     /**
@@ -779,15 +784,38 @@ extern "C"
      * framebuffer zůstane ze snapshotu. Cíl před začátkem osy se ořízne na
      * začátek. Dojetí na @p step je na volajícím (zastavení na kroku).
      *
+     * Nese-li checkpoint kopii stínového zásobníku volání (zapnutý
+     * callstack při jeho pořízení), obnoví ji (R7).
+     *
      * @param step              Cílové číslo kroku.
      * @param[out] out_loaded_step Číslo kroku po načtení (<= max(step, začátek)).
+     * @param[out] out_callstack true = zásobník volání obnoven z checkpointu
+     *                           (smí být NULL); false = nástroj si ho musí
+     *                           vyprázdnit a označit jako neúplný.
      * @param errbuf, errsize   Buffer pro text chyby.
      * @return NULL = načteno; jinak chyba anglicky. Chyba při načtení
      *         přehrávání ukončí (stav stroje pak neodpovídá záznamu).
      * @pre Emu vlákno, emulace v pauze, přehrávání běží.
      * @post Kurzory přehrávání odpovídají načtenému stavu.
      */
-    const char *replay_tt_load_at_or_before(uint64_t step, uint64_t *out_loaded_step, char *errbuf, size_t errsize);
+    const char *replay_tt_load_at_or_before(uint64_t step, uint64_t *out_loaded_step, bool *out_callstack,
+                                            char *errbuf, size_t errsize);
+
+    /**
+     * @brief Krok zpět: pořídí krátký checkpoint v aktuálním bodě (sonda dojíždění).
+     *
+     * Checkpoint REPLAY_CKPT_F_SHORT kdekoli ve snímku (s framebufferem),
+     * vložený podle kroku bez mazání novějších; další kroky zpět ho najdou
+     * přes replay_tt_load_at_or_before(). Krátkých checkpointů zůstává
+     * nejvýš REPLAY_CKPT_MAX_SHORT (nejdéle nepoužitý odchází).
+     *
+     * @return true = uložen; false = přehrávání neběží nebo je odchýlené,
+     *         checkpoint už v tomto kroku je, nebo se uložení vynechalo
+     *         (autotype, nahrávání na kazetu, chyba).
+     * @pre Emu vlákno na hranici mezi instrukcemi (brána před instrukcí)
+     *      za běhu, nebo v pauze.
+     */
+    bool replay_tt_take_short(void);
 
 #ifdef __cplusplus
 }

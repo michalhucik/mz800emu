@@ -1537,12 +1537,15 @@ snímku, který se liší.
 Argumenty: `path` (string, povinný), `hash_interval` (int 1..100000,
 výchozí 50 snímků), `description` (string, volitelný),
 `checkpoint_interval` (int 0..100000 snímků, 0 = bez checkpointů,
-výchozí ze sekce `[REPLAY]` INI: 250), `checkpoint_count` (int 1..1000,
-výchozí z INI: 60). Když emulace běží, pozastaví se na nejbližší hranici
+výchozí ze sekce `[REPLAY]` INI: 50), `checkpoint_count` (int 1..1000,
+výchozí z INI: 60), `checkpoint_budget_mb` (int 1..4096, výchozí z INI:
+64). Když emulace běží, pozastaví se na nejbližší hranici
 snímku, záznam začne a emulace běží dál; v pauze zůstane v pauze.
 
-Každých `checkpoint_interval` snímků vznikne checkpoint (snapshot
-v paměti, desítky kB), drží se posledních `checkpoint_count`; viz
+Každých `checkpoint_interval` snímků vznikne checkpoint (stav stroje
+v paměti; nezměněné části paměti sdílí s předchozím). Nad
+`checkpoint_count` kusů nebo `checkpoint_budget_mb` se starší ředí
+(16 nejnovějších zůstává po jednom intervalu, první zůstává); viz
 `emu_replay_rewind`.
 
 Během záznamu se klávesnice z GUI převezme na nejbližší hranici snímku.
@@ -1586,8 +1589,9 @@ soubor), nebo chybu (`no recording is running`, chyba zápisu).
 ### `emu_replay_play` (sensitive - nahradí stav emulátoru)
 
 Argumenty: `path` (string, povinný), `pause_after_load` (bool, výchozí
-false), `checkpoint_interval` a `checkpoint_count` (jako u
-`emu_replay_record_start`; checkpointy přehrávání zrychlí seek zpět).
+false), `checkpoint_interval`, `checkpoint_count` a `checkpoint_budget_mb`
+(jako u `emu_replay_record_start`; checkpointy přehrávání zrychlí seek
+zpět a krok zpět).
 Načte startovní snapshot a přehraje zaznamenané vstupy;
 `pause_after_load: true` po načtení zůstane v pauze (nastavit
 breakpointy, pak `emu_resume`). Živý vstup (klávesnice GUI, virtuální
@@ -1698,7 +1702,9 @@ když přistání nepřijde včas, `done: false`, pak `emu_wait_stop`.
 Odpověď: `stop_reason` (`step_back`, `history_begin` = začátek historie
 nebo žádná historie, `interrupted`, `diverged`), `history_reason`
 (`no_history`, `deviated`, `start`), `moved`, `steps_done`, `flags`
-(`int_ack`), `cost`, `position` (`step`, `t`, `frame`, `frame_ticks`),
+(`int_ack`), `cost` (`replayed_steps`, `elapsed_ms`, `short_checkpoint` =
+cestou vznikl krátký checkpoint u cíle, další kroky zpět jsou rychlé),
+`position` (`step`, `t`, `frame`, `frame_ticks`),
 `pc`, `history`. Postupy: `emulator://docs/time_travel`.
 
 ### `emu_history_info`
@@ -1717,7 +1723,10 @@ Bez argumentů. Vrací `{"mode": "off" | "recording" | "playing",
 "outcome_frame", "outcome_message", "desync_parts": [...],
 "rerecord_count", "seeking", "seek_target", "goto_active",
 "goto_target_t", "checkpoints": {"interval", "capacity", "count",
-"first_frame", "last_frame", "bytes"}}`. Členy
+"short", "first_frame", "last_frame", "bytes", "budget_bytes"}}`.
+`bytes` je paměť všech checkpointů (sdílené části jednou),
+`budget_bytes` její strop (0 = bez stropu), `short` počet krátkých
+checkpointů kroku zpět (uprostřed snímku, seek a rewind je nepoužívají). Členy
 `outcome*` popisují poslední skončený záznam nebo přehrávání;
 `first_frame` a `last_frame` jsou jen při `count` > 0.
 

@@ -21844,11 +21844,13 @@ static JsonObject *_replay_status_to_json(const st_REPLAY_STATUS *st) {
     json_object_set_int_member(ck, "interval", (gint64)st->checkpoint_interval);
     json_object_set_int_member(ck, "capacity", (gint64)st->checkpoint_capacity);
     json_object_set_int_member(ck, "count", (gint64)st->checkpoints);
+    json_object_set_int_member(ck, "short", (gint64)st->checkpoint_short);
     if (st->checkpoints) {
         json_object_set_int_member(ck, "first_frame", (gint64)st->checkpoint_first);
         json_object_set_int_member(ck, "last_frame", (gint64)st->checkpoint_last);
     }
     json_object_set_int_member(ck, "bytes", (gint64)st->checkpoint_bytes);
+    json_object_set_int_member(ck, "budget_bytes", (gint64)st->checkpoint_budget);
     json_object_set_object_member(o, "checkpoints", ck);
     return o;
 }
@@ -21939,16 +21941,18 @@ static bool _replay_obj_bool(JsonObject *obj, const char *key, bool def, bool *o
 
 
 /**
- * @brief Volitelné parametry checkpointů `checkpoint_interval` a `checkpoint_count`.
+ * @brief Volitelné parametry checkpointů `checkpoint_interval`,
+ *        `checkpoint_count` a `checkpoint_budget_mb`.
  *
  * @param[out] cfg Chybějící parametr = -1 (z INI).
  * @param[out] err Text chyby při neplatné hodnotě.
  * @return true = v pořádku; false = hodnota mimo rozsah (interval 0..100000,
- *         počet 1..REPLAY_CKPT_MAX_COUNT).
+ *         počet 1..REPLAY_CKPT_MAX_COUNT, rozpočet 1..REPLAY_CKPT_MAX_BUDGET_MB).
  */
 static bool _replay_ckpt_params(JsonObject *obj, st_REPLAY_CKPT_CFG *cfg, const char **err) {
     cfg->interval = -1;
     cfg->count = -1;
+    cfg->budget_mb = -1;
     if (obj && json_object_has_member(obj, "checkpoint_interval")) {
         gint64 v = _obj_int_or(obj, "checkpoint_interval", -1);
         if (v < 0 || v > 100000) {
@@ -21965,6 +21969,14 @@ static bool _replay_ckpt_params(JsonObject *obj, st_REPLAY_CKPT_CFG *cfg, const 
         }
         cfg->count = (int)v;
     }
+    if (obj && json_object_has_member(obj, "checkpoint_budget_mb")) {
+        gint64 v = _obj_int_or(obj, "checkpoint_budget_mb", -1);
+        if (v < 1 || v > REPLAY_CKPT_MAX_BUDGET_MB) {
+            *err = "checkpoint_budget_mb must be in range 1..4096";
+            return false;
+        }
+        cfg->budget_mb = (int)v;
+    }
     return true;
 }
 
@@ -21975,7 +21987,8 @@ static bool _replay_ckpt_params(JsonObject *obj, st_REPLAY_CKPT_CFG *cfg, const 
  * Parametry: `path` (string, povinný, `.mzr`), `hash_interval` (int
  * 1..100000, default 50 snímků), `description` (string),
  * `checkpoint_interval` (0..100000 snímků, 0 = bez checkpointů, default
- * z INI = 250), `checkpoint_count` (1..1000, default z INI = 60). Za běhu
+ * z INI = 50), `checkpoint_count` (1..1000, default z INI = 60),
+ * `checkpoint_budget_mb` (1..4096, default z INI = 64). Za běhu
  * se emulace na nejbližší hranici snímku pozastaví, záznam začne a
  * emulace běží dál; v pauze zůstane v pauze. Response: stav (viz
  * replay_status).
@@ -22043,7 +22056,7 @@ static en_MCP_DISPATCH_RESULT _handle_replay_record_stop(const st_JSONL_MESSAGE 
  *
  * Parametry: `path` (string, povinný), `pause_after_load` (bool, default
  * false: po načtení startovního snapshotu se emulace rozběhne),
- * `checkpoint_interval` a `checkpoint_count` (jako u replay_record_start;
+ * `checkpoint_interval`, `checkpoint_count` a `checkpoint_budget_mb` (jako u replay_record_start;
  * checkpointy přehrávání urychlí seek zpět). Konec přehrávání = pauza
  * s důvodem `replay_end` nebo `replay_desync` (událost `paused`,
  * wait_stop). Response: stav (viz replay_status).
@@ -23846,7 +23859,7 @@ static en_MCP_DISPATCH_RESULT _handle_history_info(const st_JSONL_MESSAGE *req,
  * stav je na začátku osy nebo beze změny; "interrupted"; "diverged"),
  * `history_reason` ("no_history", "deviated", "start"), `moved`,
  * `steps_done`, `requested`, `flags` (["int_ack"]), `cost`
- * {`replayed_steps`, `elapsed_ms`}, `done`, `run_seq`, `position`, `pc`,
+ * {`replayed_steps`, `elapsed_ms`, `short_checkpoint`}, `done`, `run_seq`, `position`, `pc`,
  * `history`. Při `done: false` (přistání do `timeout_ms` nenastalo)
  * klient počká `wait_stop(run_seq)` a polohu přečte `history_info`.
  *
@@ -23938,6 +23951,7 @@ static en_MCP_DISPATCH_RESULT _handle_step_back(const st_JSONL_MESSAGE *req,
         JsonObject *cost = json_object_new();
         json_object_set_int_member(cost, "replayed_steps", (gint64)res.replayed_steps);
         json_object_set_double_member(cost, "elapsed_ms", (double)res.elapsed_us / 1000.0);
+        json_object_set_boolean_member(cost, "short_checkpoint", res.short_checkpoint ? TRUE : FALSE);
         json_object_set_object_member(resp, "cost", cost);
     }
     (void)_history_info_to_json(resp);

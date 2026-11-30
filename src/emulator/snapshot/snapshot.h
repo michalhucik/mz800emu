@@ -212,6 +212,66 @@ typedef enum en_SNAPSHOT_LOAD_FLAGS
  */
 en_SNAPSHOT_RESULT snapshot_load_from_buffer_ex(const uint8_t *data, size_t size, unsigned flags);
 
+/** @brief Surový obraz stavu (snapshot_io.h); checkpoint v paměti. */
+typedef struct st_SNAPSHOT_RAW st_SNAPSHOT_RAW;
+
+/** @brief Volby snapshot_checkpoint_save() (bitová maska). */
+typedef enum en_SNAPSHOT_CKPT_FLAGS
+{
+    SNAPSHOT_CKPT_F_NONE = 0,               /**< Všechny komponenty včetně framebufferu. */
+    SNAPSHOT_CKPT_F_NO_FRAMEBUFFER = 1u     /**< Bez komponenty "framebuffer" (783 KB): načtení
+                                                 nechá framebuffer, jak je; obraz pak musí
+                                                 dopočítat běh přes celý snímek. */
+} en_SNAPSHOT_CKPT_FLAGS;
+
+/**
+ * @brief Uloží stav stroje jako surový checkpoint v paměti.
+ *
+ * Volá save handlery všech komponent (s `for_checkpoint` v kontextu) nad
+ * surovým backendem (@ref snapshot_io_open_write_raw): bez ZIP, PNG,
+ * SHA-256 a manifestu, bez řádku na stderr a bez události eventlogu.
+ * Hlavička (verze formátu checkpointu, architektura, volby) je položka
+ * obrazu. Formát se nikam neukládá; soubory .mzs zůstávají beze změny.
+ *
+ * @param flags      Maska en_SNAPSHOT_CKPT_FLAGS.
+ * @param base       Předchozí checkpoint téhož bufferu pro sdílení stránek
+ *                   velkých položek, nebo NULL.
+ * @param page_bytes Čítač bajtů stránek bufferu checkpointů (viz
+ *                   @ref snapshot_io_open_write_raw), smí být NULL.
+ * @param[out] out_raw Nový checkpoint (uvolnit snapshot_raw_free()), při chybě NULL.
+ * @return SNAPSHOT_OK; SNAPSHOT_ERR_NOT_PAUSED mimo pauzu a mimo snapshot
+ *         safe-point; chyba handleru.
+ * @pre Vlákno emulátoru; pauza nebo `g_emulator.snapshot_safepoint`.
+ * @post Stav stroje se nemění.
+ */
+en_SNAPSHOT_RESULT snapshot_checkpoint_save(unsigned flags, const st_SNAPSHOT_RAW *base, size_t *page_bytes,
+                                            st_SNAPSHOT_RAW **out_raw);
+
+/**
+ * @brief Načte stav stroje ze surového checkpointu.
+ *
+ * Jako snapshot_load_from_buffer_ex() (kroky po načtení komponent včetně
+ * cputrack sync, ramlog a pokrytí stejně), ale bez manifestu, SHA-256,
+ * řádku na stderr a události eventlogu. Komponentu, kterou checkpoint
+ * nenese (framebuffer při SNAPSHOT_CKPT_F_NO_FRAMEBUFFER), přeskočí.
+ *
+ * @param raw   Checkpoint ze snapshot_checkpoint_save() (zůstává volajícímu).
+ * @param flags Maska en_SNAPSHOT_LOAD_FLAGS.
+ * @return SNAPSHOT_OK; SNAPSHOT_ERR_NOT_PAUSED; SNAPSHOT_ERR_IO pro NULL;
+ *         SNAPSHOT_ERR_CORRUPTED (chybí hlavička); SNAPSHOT_ERR_VERSION;
+ *         SNAPSHOT_ERR_ARCHITECTURE; chyba handleru (stav pak nemusí
+ *         odpovídat checkpointu).
+ * @pre Vlákno emulátoru, emulace v pauze.
+ */
+en_SNAPSHOT_RESULT snapshot_checkpoint_load(const st_SNAPSHOT_RAW *raw, unsigned flags);
+
+/**
+ * @brief Nese checkpoint framebuffer?
+ * @param raw Checkpoint.
+ * @return true = framebuffer je v checkpointu (bez SNAPSHOT_CKPT_F_NO_FRAMEBUFFER).
+ */
+bool snapshot_checkpoint_has_framebuffer(const st_SNAPSHOT_RAW *raw);
+
 /**
  * Načtení metadat snapshotu (pro náhled v selektoru, bez načtení stavu)
  *

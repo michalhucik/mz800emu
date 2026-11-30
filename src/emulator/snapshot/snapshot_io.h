@@ -1,6 +1,6 @@
 /**
  * @file snapshot_io.h
- * @brief I/O vrstva snapshot systému — ZIP čtení/zápis přes minizip-ng
+ * @brief I/O vrstva snapshot systému - ZIP (minizip-ng), hashovací režim a surový obraz
  *
  * Zapouzdřuje veškerou práci se ZIP archivem. Snapshot handlery
  * pracují výhradně přes toto API a nevidí minizip-ng přímo.
@@ -19,6 +19,31 @@ extern "C" {
 
 /* Opaque handle pro ZIP archiv */
 typedef struct snapshot_io_t snapshot_io_t;
+
+/**
+ * @brief Surový obraz stavu (checkpoint v paměti, opaque).
+ *
+ * Položky (jméno, délka, data) tak, jak je zapsaly handlery komponent, bez
+ * ZIP, komprese, PNG, SHA-256 a manifestu. Malé položky leží za sebou
+ * v jednom bloku, velké (od @ref SNAPSHOT_RAW_PAGED_MIN bajtů) ve stránkách
+ * po @ref SNAPSHOT_RAW_PAGE_SIZE bajtech. Stránka, která se při zápisu
+ * shoduje se stránkou téže položky v základním obrazu (`base` při
+ * @ref snapshot_io_open_write_raw), se nekopíruje, jen sdílí (počítání
+ * odkazů). Každý obraz jde načíst samostatně, nezávisle na ostatních.
+ *
+ * Vlastnictví: vytvoří ho @ref snapshot_io_close_to_raw, uvolní
+ * @ref snapshot_raw_free. Obraz je neměnný; sdílené stránky se uvolní
+ * s posledním obrazem, který je drží.
+ *
+ * Vlákna: obraz používá jen emu vlákno (vytvoření, čtení, uvolnění).
+ */
+typedef struct st_SNAPSHOT_RAW st_SNAPSHOT_RAW;
+
+/** @brief Velikost stránky velkých položek surového obrazu (bajty). */
+#define SNAPSHOT_RAW_PAGE_SIZE 4096u
+
+/** @brief Nejmenší položka, která se ve surovém obrazu ukládá po stránkách (bajty). */
+#define SNAPSHOT_RAW_PAGED_MIN (16u * 1024u)
 
 
 /**
@@ -124,6 +149,73 @@ snapshot_io_t *snapshot_io_open_hash(void);
  *         Handle se uvolní vždy.
  */
 en_SNAPSHOT_RESULT snapshot_io_close_hash(snapshot_io_t *io, char *out_hex, size_t out_size);
+
+/**
+ * @brief Otevře handle pro zápis surového obrazu (checkpoint, bez ZIP).
+ *
+ * Zápisy (@ref snapshot_io_write_bin, @ref snapshot_io_write_xml) se ukládají
+ * do paměti bez komprese a bez kontrolního součtu. Velké položky se dělí na
+ * stránky; stránka shodná se stránkou téže položky (stejné jméno a délka)
+ * v @p base se sdílí místo kopie.
+ *
+ * @param base       Základní obraz pro sdílení stránek, nebo NULL. Sdílí
+ *                   se jen se základem se stejným @p page_bytes.
+ * @param page_bytes Čítač bajtů stránek (vlastní ho volající, např. buffer
+ *                   checkpointů): nová stránka ho zvýší, uvolněná sníží.
+ *                   NULL = stránky se nepočítají (a nesdílí).
+ * @return Handle (nikdy NULL); uzavřít @ref snapshot_io_close_to_raw,
+ *         nebo @ref snapshot_io_close (data se zahodí).
+ * @pre @p page_bytes přežije všechny obrazy, které do něj počítají stránky.
+ */
+snapshot_io_t *snapshot_io_open_write_raw(const st_SNAPSHOT_RAW *base, size_t *page_bytes);
+
+/**
+ * @brief Zavře handle z @ref snapshot_io_open_write_raw a vrátí obraz.
+ *
+ * @param io      Handle (po návratu neplatný, uvolní se vždy).
+ * @param out_raw Výstup: nový obraz (vlastní ho volající), při chybě NULL.
+ * @return SNAPSHOT_OK; SNAPSHOT_ERR_IO, když handle není surový zápis.
+ */
+en_SNAPSHOT_RESULT snapshot_io_close_to_raw(snapshot_io_t *io, st_SNAPSHOT_RAW **out_raw);
+
+/**
+ * @brief Otevře surový obraz pro čtení (@ref snapshot_io_read_bin a spol.).
+ *
+ * @param raw Obraz; musí zůstat platný až do @ref snapshot_io_close.
+ * @return Handle, NULL pro @p raw NULL.
+ */
+snapshot_io_t *snapshot_io_open_read_raw(const st_SNAPSHOT_RAW *raw);
+
+/**
+ * @brief Uvolní surový obraz (stránky sdílené jiným obrazem zůstanou).
+ * @param raw Obraz, NULL = nic.
+ */
+void snapshot_raw_free(st_SNAPSHOT_RAW *raw);
+
+/**
+ * @brief Bajty, které obraz drží mimo stránky (malé položky, adresář).
+ *
+ * Bajty stránek počítá čítač `page_bytes` z @ref snapshot_io_open_write_raw
+ * (sdílená stránka se tak počítá jednou).
+ *
+ * @param raw Obraz.
+ * @return Bajty, 0 pro NULL.
+ */
+size_t snapshot_raw_own_bytes(const st_SNAPSHOT_RAW *raw);
+
+/**
+ * @brief Součet délek všech položek obrazu (velikost bez sdílení).
+ * @param raw Obraz.
+ * @return Bajty, 0 pro NULL.
+ */
+size_t snapshot_raw_logical_bytes(const st_SNAPSHOT_RAW *raw);
+
+/**
+ * @brief Počet stránek obrazu, které při zápisu vznikly nové (nesdílené se základem).
+ * @param raw Obraz.
+ * @return Počet stránek, 0 pro NULL.
+ */
+unsigned snapshot_raw_new_pages(const st_SNAPSHOT_RAW *raw);
 
 /**
  * Zápis binárních dat do archivu

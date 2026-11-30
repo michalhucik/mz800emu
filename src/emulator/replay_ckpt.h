@@ -1,8 +1,9 @@
 /**
  * @file   replay_ckpt.h
- * @brief  Kruhový buffer checkpointů záznamu a přehrání vstupů (rewind, seek).
+ * @brief  Buffer checkpointů záznamu a přehrání vstupů (rewind, seek, krok zpět).
  *
- * Checkpoint = snapshot stroje v bodě hranice snímku (snapshot_save_to_buffer())
+ * Checkpoint = surový stav stroje (snapshot_checkpoint_save()) na hranici
+ * snímku, nebo krátký checkpoint kdekoli ve snímku (krok zpět)
  * + stav záznamu nebo přehrávání v tom bodě (délky seznamů, kurzory, poslední
  * vstupy) + počítadlo zápisů na média (media_writes.h). Obsah médií checkpoint
  * nenese: použít ho jde jen tehdy, když se od něj na médium nic nezapsalo
@@ -27,32 +28,61 @@ extern "C"
 {
 #endif
 
-    /** @brief Výchozí interval checkpointů ve snímcích (5 s při 50 Hz). */
-#define REPLAY_CKPT_DEFAULT_INTERVAL 250
+    /** @brief Výchozí interval checkpointů ve snímcích (1 s při 50 Hz). */
+#define REPLAY_CKPT_DEFAULT_INTERVAL 50
 
-    /** @brief Výchozí počet uchovaných checkpointů (5 min při výchozím intervalu). */
+    /** @brief Výchozí strop počtu uchovaných checkpointů (při překročení se ředí). */
 #define REPLAY_CKPT_DEFAULT_COUNT 60
 
     /** @brief Největší počet uchovaných checkpointů. */
 #define REPLAY_CKPT_MAX_COUNT 1000
 
+    /** @brief Výchozí rozpočet paměti checkpointů v MB. */
+#define REPLAY_CKPT_DEFAULT_BUDGET_MB 64
+
+    /** @brief Největší rozpočet paměti checkpointů v MB. */
+#define REPLAY_CKPT_MAX_BUDGET_MB 4096
+
+    /** @brief Počet nejnovějších běžných checkpointů, které ředění neuvolní (husté u polohy). */
+#define REPLAY_CKPT_DENSE 16
+
+    /** @brief Největší počet krátkých checkpointů v bufferu (nejdéle nepoužitý odchází první). */
+#define REPLAY_CKPT_MAX_SHORT 4
+
+    /** @brief Volby checkpointu (st_REPLAY_CKPT::flags, bitová maska). */
+    typedef enum en_REPLAY_CKPT_FLAGS
+    {
+        REPLAY_CKPT_F_AT_FRAME = 1u,     /**< Leží na hranici snímku (bod B_f, start); jen takový hledá seek a rewind. */
+        REPLAY_CKPT_F_SHORT = 2u,        /**< Krátký checkpoint u polohy (krok zpět), kdekoli ve snímku. */
+        REPLAY_CKPT_F_FRAMEBUFFER = 4u   /**< Nese framebuffer (obraz rozpracovaného snímku). */
+    } en_REPLAY_CKPT_FLAGS;
+
     /**
      * @brief Jeden checkpoint.
      *
-     * @invariant `snap` != NULL a má `snap_size` bajtů (vlastní ho buffer).
+     * @invariant `snap` != NULL; `snap_size` jsou bajty, které drží jen tento
+     *            checkpoint (sdílené stránky surového obrazu počítá
+     *            st_REPLAY_CKPT_RING::page_bytes).
      */
     typedef struct st_REPLAY_CKPT
     {
-        uint32_t frame;          /**< Snímek od startu (bod B_f, po jeho krocích). */
+        uint32_t frame;          /**< Snímek od startu (u F_AT_FRAME bod B_f po jeho krocích, jinak rozpracovaný snímek). */
         uint64_t ticks;          /**< gdg_get_total_ticks() v bodě checkpointu. */
-        uint64_t step;           /**< Číslo kroku (g_mzarch_main.step_count) v bodě checkpointu; krok zpět hledá checkpoint podle něj. */
-        uint8_t *snap;           /**< Snapshot (.mzs v paměti, g_malloc). */
-        size_t snap_size;        /**< Velikost snapshotu v bajtech. */
+        uint64_t step;           /**< Číslo kroku (g_mzarch_main.step_count); klíč řazení a hledání kroku zpět. */
+        uint64_t boundary_ticks; /**< Čas GDG posledního bodu B_f (u F_AT_FRAME = `ticks`). */
+        unsigned flags;          /**< Maska en_REPLAY_CKPT_FLAGS. */
+        uint64_t last_used;      /**< Pořadí posledního použití (ředění krátkých: nejmenší odchází). */
+        void *snap;              /**< Stav stroje (surový obraz st_SNAPSHOT_RAW, v testech libovolná data). */
+        void (*snap_free)(void *snap); /**< Uvolní `snap` (NULL = g_free()). */
+        size_t snap_size;        /**< Bajty, které drží jen tento checkpoint (bez sdílených stránek). */
         uint32_t media_writes;   /**< g_media_writes v bodě checkpointu. */
         int tape_block;          /**< Aktuální blok vložené pásky, -1 = bez pásky (snapshot blok nenese). */
         void *aux;               /**< Doplňková data checkpointu mimo snapshot (páska, kopie nahrávání), NULL = žádná; vlastní je buffer. */
         void (*aux_free)(void *aux); /**< Uvolní `aux` (NULL = g_free()). */
         size_t aux_size;         /**< Velikost `aux` v bajtech (počítá se do `bytes`). */
+        void *dbg;               /**< Stav debuggeru u checkpointu (kopie stínového callstacku), NULL = žádný; vlastní je buffer. */
+        void (*dbg_free)(void *dbg); /**< Uvolní `dbg` (NULL = g_free()). */
+        size_t dbg_size;         /**< Velikost `dbg` v bajtech (počítá se do `bytes`). */
 
         /* Stav záznamu */
         guint events_len;        /**< Počet událostí záznamu. */
@@ -73,18 +103,30 @@ extern "C"
     } st_REPLAY_CKPT;
 
     /**
-     * @brief Kruhový buffer checkpointů seřazených podle snímku (nejstarší první).
+     * @brief Buffer checkpointů seřazených podle čísla kroku (nejstarší první).
      *
-     * @invariant `count` <= `capacity`; položky `0 .. count-1` (od nejstaršího)
-     *            mají rostoucí `frame`; `bytes` = součet `snap_size` a `aux_size`.
+     * Hlídá dva stropy: počet (`capacity`) a paměť (`budget`, 0 = bez stropu).
+     * Při překročení uvolní checkpoint, který vybere ředění
+     * (replay_ckpt_pick_victim()); paměť tak strop překročí nejvýš
+     * o jeden checkpoint (zůstane-li jediný).
+     *
+     * @invariant `count` <= `capacity`; položky `0 .. count-1` mají rostoucí
+     *            polohu (krok, pak čas GDG, pak snímek) a neklesající `frame`; `bytes` = součet `snap_size`,
+     *            `aux_size` a `dbg_size`; `page_bytes` = bajty stránek
+     *            surových obrazů, které drží aspoň jeden checkpoint.
+     * @note Adresa bufferu se nesmí měnit, dokud drží checkpointy (stránky
+     *       ukazují na `page_bytes`).
      */
     typedef struct st_REPLAY_CKPT_RING
     {
-        st_REPLAY_CKPT *items;   /**< Pole `capacity` položek (g_new0). */
-        guint capacity;          /**< Největší počet položek (0 = neinicializováno). */
-        guint head;              /**< Index nejstarší položky v `items`. */
+        st_REPLAY_CKPT *items;   /**< Pole `capacity` + 1 položek (g_new0), platné `0 .. count-1`. */
+        guint capacity;          /**< Strop počtu položek (0 = neinicializováno). */
         guint count;             /**< Počet platných položek. */
-        size_t bytes;            /**< Součet velikostí snapshotů. */
+        size_t bytes;            /**< Součet velikostí vlastních dat checkpointů. */
+        size_t page_bytes;       /**< Bajty sdílených stránek surových obrazů (čítač pro snapshot_checkpoint_save()). */
+        size_t budget;           /**< Strop paměti (`bytes` + `page_bytes`) v bajtech, 0 = bez stropu. */
+        guint dense;             /**< Počet nejnovějších běžných checkpointů, které ředění neuvolní. */
+        uint64_t use_seq;        /**< Čítač pro st_REPLAY_CKPT::last_used. */
     } st_REPLAY_CKPT_RING;
 
     /**
@@ -93,16 +135,31 @@ extern "C"
     typedef enum en_REPLAY_CKPT_FIND
     {
         REPLAY_CKPT_FOUND = 0,     /**< Nalezen použitelný checkpoint. */
-        REPLAY_CKPT_NONE,          /**< Žádný checkpoint nemá snímek <= požadovaný. */
+        REPLAY_CKPT_NONE,          /**< Žádný checkpoint nevyhovuje. */
         REPLAY_CKPT_MEDIA_WRITTEN  /**< Nejbližší checkpoint (a tím i všechny starší) je za zápisem na médium. */
     } en_REPLAY_CKPT_FIND;
 
     /**
-     * @brief Inicializace prázdného bufferu.
+     * @brief Inicializace prázdného bufferu (bez stropu paměti, REPLAY_CKPT_DENSE).
      * @param ring     Buffer (obsah se přepíše, předchozí data se neuvolní).
-     * @param capacity Počet položek, ořízne se na 1 .. REPLAY_CKPT_MAX_COUNT.
+     * @param capacity Strop počtu položek, ořízne se na 1 .. REPLAY_CKPT_MAX_COUNT.
      */
     void replay_ckpt_ring_init(st_REPLAY_CKPT_RING *ring, guint capacity);
+
+    /**
+     * @brief Nastaví strop paměti a počet hustých checkpointů a hned je vynutí.
+     * @param ring   Inicializovaný buffer.
+     * @param budget Strop v bajtech (0 = bez stropu).
+     * @param dense  Počet nejnovějších běžných checkpointů chráněných před ředěním.
+     */
+    void replay_ckpt_ring_set_limits(st_REPLAY_CKPT_RING *ring, size_t budget, guint dense);
+
+    /**
+     * @brief Paměť všech checkpointů (vlastní data + sdílené stránky) v bajtech.
+     * @param ring Buffer.
+     * @return `bytes` + `page_bytes`.
+     */
+    size_t replay_ckpt_ring_total_bytes(const st_REPLAY_CKPT_RING *ring);
 
     /**
      * @brief Uvolní všechny checkpointy a pole; buffer je pak neinicializovaný.
@@ -111,30 +168,43 @@ extern "C"
     void replay_ckpt_ring_free(st_REPLAY_CKPT_RING *ring);
 
     /**
-     * @brief Odebere všechny checkpointy (kapacita zůstává).
+     * @brief Odebere všechny checkpointy (stropy zůstávají).
+     * @param ring Buffer.
      */
     void replay_ckpt_ring_clear(st_REPLAY_CKPT_RING *ring);
 
     /**
-     * @brief Přidá checkpoint na konec; při plném bufferu uvolní nejstarší.
+     * @brief Přidá checkpoint na konec; novější nebo stejný krok nejdřív odebere.
+     *
+     * Checkpointy se stejnou nebo pozdější polohou (krok, čas, snímek; po
+     * rewindu záznamu) se uvolní,
+     * nový se připojí a pak se vynutí stropy (ředění).
      *
      * @param ring Inicializovaný buffer.
-     * @param c    Checkpoint; buffer převezme `c->snap` a `c->aux` (volající je neuvolňuje).
-     * @pre `c->frame` je větší než snímek posledního checkpointu (jinak se
-     *      checkpoint téhož nebo staršího snímku nejdřív odebere, aby pořadí
-     *      zůstalo rostoucí).
+     * @param c    Checkpoint; buffer převezme `c->snap`, `c->aux` a `c->dbg`.
      */
     void replay_ckpt_ring_push(st_REPLAY_CKPT_RING *ring, const st_REPLAY_CKPT *c);
 
     /**
      * @brief Checkpoint podle pořadí.
-     * @param i 0 = nejstarší, `count - 1` = nejnovější.
+     * @param ring Buffer.
+     * @param i    0 = nejstarší, `count - 1` = nejnovější.
      * @return Položka (vlastní ji buffer), NULL mimo rozsah.
      */
     const st_REPLAY_CKPT *replay_ckpt_ring_get(const st_REPLAY_CKPT_RING *ring, guint i);
 
     /**
-     * @brief Najde nejnovější checkpoint se snímkem <= @p max_frame.
+     * @brief Označí checkpoint jako právě použitý (ředění krátkých).
+     * @param ring Buffer.
+     * @param i    Pořadí (mimo rozsah = nic).
+     */
+    void replay_ckpt_ring_touch(st_REPLAY_CKPT_RING *ring, guint i);
+
+    /**
+     * @brief Najde nejnovější checkpoint na hranici snímku se snímkem <= @p max_frame.
+     *
+     * Krátké checkpointy (bez REPLAY_CKPT_F_AT_FRAME) přeskočí: seek a rewind
+     * pracují se snímky.
      *
      * @param ring         Buffer.
      * @param max_frame    Nejvyšší přípustný snímek.
@@ -148,33 +218,74 @@ extern "C"
                                               uint32_t media_writes, guint *out_index);
 
     /**
-     * @brief Vloží checkpoint podle snímku a novější checkpointy ponechá.
+     * @brief Najde nejnovější checkpoint (i krátký) s krokem <= @p max_step, který vyhoví @p accept.
+     *
+     * @param ring         Buffer.
+     * @param max_step     Nejvyšší přípustné číslo kroku.
+     * @param media_writes Aktuální g_media_writes.
+     * @param accept       Dodatečná podmínka (NULL = každý); nevyhovující se přeskočí.
+     * @param user         Data pro @p accept.
+     * @param[out] out_index Pořadí nalezeného checkpointu; smí být NULL.
+     * @return REPLAY_CKPT_FOUND; REPLAY_CKPT_NONE; REPLAY_CKPT_MEDIA_WRITTEN,
+     *         když nejbližší vyhovující checkpoint leží před zápisem na médium.
+     */
+    en_REPLAY_CKPT_FIND replay_ckpt_ring_find_step(const st_REPLAY_CKPT_RING *ring, uint64_t max_step,
+                                                   uint32_t media_writes,
+                                                   bool (*accept)(const st_REPLAY_CKPT *c, void *user), void *user,
+                                                   guint *out_index);
+
+    /**
+     * @brief Vloží checkpoint podle polohy (krok, čas, snímek) a novější ponechá.
      *
      * Na rozdíl od replay_ckpt_ring_push() (záznam, rewind) nic novějšího
      * nemaže: použití při přehrávání bez odchýlení (deterministické), kdy
-     * vzniká checkpoint snímku mezi uloženými (goto s checkpointem v cíli).
-     * Checkpoint téhož snímku nahradí. Při plném bufferu uvolní nejstarší;
-     * je-li nový starší než všechny uložené v plném bufferu, zahodí nový.
+     * vzniká checkpoint mezi uloženými (goto s checkpointem v cíli, krátký
+     * checkpoint kroku zpět). Checkpoint téže polohy nahradí. Pak vynutí
+     * stropy; ředění smí uvolnit i nový checkpoint.
      *
      * @param ring Inicializovaný buffer.
-     * @param c    Checkpoint; buffer převezme `c->snap` a `c->aux` (i při zahození je uvolní).
-     * @return true = vložen, false = zahozen (plný buffer, nejstarší snímek).
+     * @param c    Checkpoint; buffer převezme `c->snap`, `c->aux` a `c->dbg` (i při zahození je uvolní).
+     * @return true = vložen a zůstal, false = ředění ho hned uvolnilo.
      */
     bool replay_ckpt_ring_insert(st_REPLAY_CKPT_RING *ring, const st_REPLAY_CKPT *c);
 
     /**
-     * @brief Je v bufferu checkpoint snímku @p frame?
+     * @brief Je v bufferu checkpoint na hranici snímku @p frame?
      *
      * @param ring  Buffer.
      * @param frame Snímek.
-     * @return true, když některý checkpoint má přesně snímek @p frame.
+     * @return true, když některý checkpoint s REPLAY_CKPT_F_AT_FRAME má přesně snímek @p frame.
      */
     bool replay_ckpt_ring_has_frame(const st_REPLAY_CKPT_RING *ring, uint32_t frame);
 
     /**
      * @brief Uvolní checkpointy novější než pořadí @p i (po rewindu nebo seeku zpět).
+     * @param ring Buffer.
+     * @param i    Pořadí posledního ponechaného.
      */
     void replay_ckpt_ring_truncate_after(st_REPLAY_CKPT_RING *ring, guint i);
+
+    /**
+     * @brief Ředění: vybere checkpoint k uvolnění (čistá funkce).
+     *
+     * Pravidla (v tomto pořadí):
+     * 1. Krátkých checkpointů (REPLAY_CKPT_F_SHORT) je víc než
+     *    REPLAY_CKPT_MAX_SHORT: nejdéle nepoužitý krátký.
+     * 2. Mezi běžnými (ne krátkými) chrání první (začátek osy) a @p dense
+     *    nejnovějších. Z ostatních vybere ten, jehož odebráním vznikne
+     *    nejmenší mezera vzhledem ke stáří (mezera sousedů ve snímcích děleno
+     *    vzdáleností od nejnovějšího běžného); přednost mají kandidáti, u
+     *    nichž nová mezera nepřekročí dvojnásobek mezery směrem k přítomnosti.
+     *    Rozestup tak do minulosti roste zhruba geometricky.
+     * 3. Bez kandidáta: nejdéle nepoužitý krátký, pak nejstarší z hustých,
+     *    a až nakonec začátek osy (posune se dopředu).
+     *
+     * @param items Checkpointy seřazené podle kroku.
+     * @param count Počet.
+     * @param dense Počet chráněných nejnovějších běžných.
+     * @return Index checkpointu k uvolnění; `count` = nic (méně než 2 položky).
+     */
+    guint replay_ckpt_pick_victim(const st_REPLAY_CKPT *items, guint count, guint dense);
 
 #ifdef __cplusplus
 }

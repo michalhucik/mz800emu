@@ -90,8 +90,10 @@ static en_SNAPSHOT_RESULT snap_audio_load(st_SNAPSHOT_CONTEXT *ctx)
     ctc8253_ctc0_audio_restore();
     audio_reset_log(current_ticks - phase);
 
-    fprintf(stderr, "Snapshot: audio log reset (ticks=%llu, psg phase=%llu)\n",
-            (unsigned long long)current_ticks, (unsigned long long)phase);
+    /* Checkpoint (krok zpět, přehrávání) se načítá často: bez výpisu. */
+    if (!ctx->for_checkpoint)
+        fprintf(stderr, "Snapshot: audio log reset (ticks=%llu, psg phase=%llu)\n",
+                (unsigned long long)current_ticks, (unsigned long long)phase);
 
     return SNAPSHOT_OK;
 }

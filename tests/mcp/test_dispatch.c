@@ -9729,14 +9729,21 @@ void test_replay_rewind_seek_params(void) {
 
     /* Checkpointy u záznamu: předají se, mimo rozsah = chyba bez požadavku. */
     (void)_rc_call("{\"type\":\"request\",\"req_id\":9130,\"cmd\":\"replay_record_start\","
-                   "\"data\":{\"path\":\"a.mzr\",\"checkpoint_interval\":0,\"checkpoint_count\":5}}",
+                   "\"data\":{\"path\":\"a.mzr\",\"checkpoint_interval\":0,\"checkpoint_count\":5,"
+                   "\"checkpoint_budget_mb\":8}}",
                    &rc, &parser, &resp);
     TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
     TEST_ASSERT_EQUAL_INT(0, g_stub_replay.last_ckpt.interval);
     TEST_ASSERT_EQUAL_INT(5, g_stub_replay.last_ckpt.count);
+    TEST_ASSERT_EQUAL_INT(8, g_stub_replay.last_ckpt.budget_mb);
     g_object_unref(parser);
     free(resp);
     int calls = g_stub_replay.calls;
+    (void)_rc_call("{\"type\":\"request\",\"req_id\":9139,\"cmd\":\"replay_play\","
+                   "\"data\":{\"path\":\"a.mzr\",\"checkpoint_budget_mb\":0}}", &rc, &parser, &resp);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_INVALID_PARAMS, rc);
+    TEST_ASSERT_EQUAL_INT(calls, g_stub_replay.calls);
+    free(resp);
     (void)_rc_call("{\"type\":\"request\",\"req_id\":9131,\"cmd\":\"replay_play\","
                    "\"data\":{\"path\":\"a.mzr\",\"checkpoint_count\":0}}", &rc, &parser, &resp);
     TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_INVALID_PARAMS, rc);

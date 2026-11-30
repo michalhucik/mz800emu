@@ -35,6 +35,7 @@ static struct
     bool saved_max_speed;     /**< MAX SPEED před operací. */
     unsigned saved_bp_suppress; /**< g_debugger.bp_suppress před operací. */
     uint64_t loaded_step;     /**< Číslo kroku načteného stavu. */
+    uint64_t short_at;        /**< Sonda: krátký checkpoint na první hranici s krokem >= tato hodnota. */
     uint32_t int_acks_from;   /**< g_mzarch_main.int_ack_count na začátku operace. */
     gint64 t0_us;             /**< Monotónní čas začátku operace. */
     st_TIMETRAVEL_RESULT res; /**< Rozpracovaný výsledek. */
@@ -72,14 +73,31 @@ static void timetravel_finish_result(st_TIMETRAVEL_RESULT *r)
  * @brief Stav nástrojů debuggeru po skoku v čase.
  *
  * Historie instrukcí a stack history patří k opuštěné budoucnosti:
- * vyprázdnit, dojetí je znovu naplní. Stínový zásobník volání se vyprázdní
- * a označí jako neúplný (rámce z doby před načteným stavem chybí).
+ * vyprázdnit, dojetí je znovu naplní. Stínový zásobník volání obnovil
+ * checkpoint (R7, @p callstack_restored), nebo se vyprázdní a označí jako
+ * neúplný (rámce z doby před načteným stavem chybí).
+ *
+ * @param callstack_restored true = zásobník volání už odpovídá načtenému stavu.
  */
-static void timetravel_reset_tools(void)
+static void timetravel_reset_tools(bool callstack_restored)
 {
     debugger_reset_history();
     stack_history_reset();
-    callstack_mark_partial();
+    if (!callstack_restored) callstack_mark_partial();
+}
+
+
+/**
+ * @brief Sonda dojíždění (g_debugger.stop_at_probe): krátký checkpoint u cíle.
+ *
+ * Na první hranici s číslem kroku >= s_tt.short_at pořídí krátký checkpoint
+ * (replay_tt_take_short()) a sondu vypne; před tím nedělá nic.
+ */
+static void timetravel_probe(void)
+{
+    if (g_mzarch_main.step_count < s_tt.short_at) return;
+    g_debugger.stop_at_probe = NULL;
+    s_tt.res.short_checkpoint = replay_tt_take_short();
 }
 
 
@@ -131,9 +149,10 @@ en_TIMETRAVEL_START timetravel_step_back_start(uint32_t count, st_TIMETRAVEL_RES
 
     char errbuf[sizeof(r->error)];
     uint64_t loaded = 0;
-    const char *e = replay_tt_load_at_or_before(target, &loaded, errbuf, sizeof(errbuf));
+    bool cs_restored = false;
+    const char *e = replay_tt_load_at_or_before(target, &loaded, &cs_restored, errbuf, sizeof(errbuf));
     s_tt.loaded_step = loaded;
-    timetravel_reset_tools();
+    timetravel_reset_tools(cs_restored);
     if (e)
     {
         r->stop_reason = "error";
@@ -159,6 +178,12 @@ en_TIMETRAVEL_START timetravel_step_back_start(uint32_t count, st_TIMETRAVEL_RES
     g_debugger.bp_suppress = 1;
     if (!g_emulator.max_speed) emulator_max_speed(true);
     run_control_stop_at_step_arm(target, EMU_PAUSE_REASON_STEP_BACK);
+    if (target - loaded > TIMETRAVEL_SHORT_WINDOW_STEPS)
+    {
+        /* další kroky zpět pak začnou od krátkého checkpointu u cíle */
+        s_tt.short_at = target - TIMETRAVEL_SHORT_WINDOW_STEPS;
+        g_debugger.stop_at_probe = timetravel_probe;
+    };
     g_atomic_int_set(&s_tt.active, 1);
     if (result) *result = *r;
     return TIMETRAVEL_START_RUNNING;

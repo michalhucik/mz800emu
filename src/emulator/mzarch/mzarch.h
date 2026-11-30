@@ -327,6 +327,20 @@ extern "C"
      */
     extern void mzarch_forced_full_screen_refresh(void);
 
+    /**
+     * @brief Jsou příznaky per-event bloku na hranici vyřízené?
+     *
+     * Invariant (ARCHITEKTURA oddíl 7, měření S3): na hranici (v bráně před
+     * instrukcí i na vstupu do pauzy) jsou příznaky ohlášení konce snímku
+     * (bod B_f záznamu vstupů, per-frame háčky debuggeru) nulové, protože je
+     * per-event blok vyřídí hned za instrukcí, která konec snímku zpracovala.
+     * Checkpoint uprostřed snímku spoléhá na to, že tyto příznaky nenese.
+     *
+     * @return true = nulové (checkpoint smí vzniknout).
+     * @pre Emu vlákno.
+     */
+    extern bool mzarch_main_boundary_flags_idle(void);
+
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     /**
      * @name Maska háčků po instrukci

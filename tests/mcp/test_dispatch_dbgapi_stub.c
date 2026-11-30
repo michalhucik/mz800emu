@@ -3486,6 +3486,7 @@ static void stub_replay_ckpt(const st_REPLAY_CKPT_CFG *ckpt)
 {
     g_stub_replay.last_ckpt.interval = ckpt ? ckpt->interval : -1;
     g_stub_replay.last_ckpt.count = ckpt ? ckpt->count : -1;
+    g_stub_replay.last_ckpt.budget_mb = ckpt ? ckpt->budget_mb : -1;
 }
 
 uint32_t replay_request_record_ex(const char *path, uint32_t hash_interval, const char *description,
