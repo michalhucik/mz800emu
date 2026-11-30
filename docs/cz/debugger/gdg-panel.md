@@ -285,5 +285,6 @@ PCG mód zapnutý - bez něj GDG PCG overlay ignoruje.
 | Vnitřní state GDG, paleta, border, PCG | **GDG State** (toto okno) |
 | Mapování VRAM / ROM / RAM do CPU adresního prostoru | **Memory Map** |
 | Surová data VRAM, CGROM, PCG bank | **Memory Map** (regiony) |
+| Všechny znaky PCG v barvách obrazovky (MZ-1500) | **PCG Editor**, viz [pcg-editor.md](pcg-editor.md) |
 | Per-řádek timing měření (frame analysis) | **Measuring GDG** (jiné okno, jiný účel) |
 | Periodické přerušení odvozené z GDG tempo signálu | **CTC State** (kanál CTC2) |

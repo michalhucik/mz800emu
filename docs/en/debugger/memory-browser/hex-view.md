@@ -158,7 +158,8 @@ in the status line, red caret under the glyph).
 | **Show in Memory Map** | Only in the Logical Z80 region, see [layers-regions](layers-regions.md) |
 | **Freeze Byte (= 0xNN)** / **Unfreeze Byte** | See [edit-tools](edit-tools.md) |
 | **Insert Character...** | Shown only with Edit on |
-| **Open in PCG Editor...** | Only in the MZ-1500 PCG region, see [diff-pcg](diff-pcg.md) |
+| **Show in PCG Editor** | Only in the MZ-1500 PCG region: opens the PCG Editor window on the character under the cursor, see [PCG Editor](../pcg-editor.md) |
+| **Edit glyph (single plane)...** | Only in the MZ-1500 PCG region, see [diff-pcg](diff-pcg.md) |
 | **Who wrote this byte?** | Only in the regions the RAM Write Log covers, see [RAM Write Log](../ram-write-log.md) |
 | **Add Annotation...** / **Edit Annotation...** | See [edit-tools](edit-tools.md) |
 | **Delete Annotation** | Only when the byte has an annotation |

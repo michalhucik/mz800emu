@@ -324,36 +324,41 @@ navíc 8 MB `memext.cdl`):
 | `rom.cdl` | rom | 16384 | 262144 | Monitor ROM, 16 KB (lower 0000h + upper E010h-FFFFh v jednom blob) |
 | `cgrom.cdl` | cgrom | 4096 | 65536 | CG-ROM 4 KB (mapovaná na D000h-DFFFh nebo E000h-EFFFh přes SPEC=1) |
 | `vram.cdl` | vram | 4096 | 65536 | Znaková + atributová VRAM, 4 KB |
-| `pcg-1.cdl` | pcg-1 | 8192 | 131072 | PCG bank 1, 8 KB - v hardware nese R složku barvy spritu |
-| `pcg-2.cdl` | pcg-2 | 8192 | 131072 | PCG bank 2, 8 KB - G složka |
-| `pcg-3.cdl` | pcg-3 | 8192 | 131072 | PCG bank 3, 8 KB - B složka |
+| `pcg-1.cdl` | pcg-1 | 8192 | 131072 | PCG bank 1, 8 KB - rovina 1, modrá složka barvy znaku PCG (váha 1 v indexu barvy) |
+| `pcg-2.cdl` | pcg-2 | 8192 | 131072 | PCG bank 2, 8 KB - rovina 2, červená složka (váha 2) |
+| `pcg-3.cdl` | pcg-3 | 8192 | 131072 | PCG bank 3, 8 KB - rovina 3, zelená složka (váha 4) |
 | `iorq-8bit.cdl` | iorq-8bit | 256 | 4096 | 8-bit I/O porty 00h-FFh |
 | `memext.cdl` | memext | 524288 | 8388608 | Memext RAM, flat 512 KB (jen pokud je Memext připojen) |
 
 ### Mapování CPU sběrnice na regiony
+
+CG-ROM a roviny PCG (SPEC=1 až 4) jsou v okně D000h-EFFFh **překryv nezávislý
+na ROM_UPPER**: platí, ať je horní oblast namapovaná, nebo ne. Při překryvu
+na F000h-FFFFh nic neodpovídá (procesor čte poslední bajt sběrnice, zápis se
+zahodí), záznam tam proto nemá fyzický cíl.
 
 | Sběrnice | Banking | SPEC | Region | Offset |
 |----------|---------|------|--------|--------|
 | 0000h-0FFFh | ROM_0000 mapped | - | rom | bus_addr (= 0000h-0FFFh v ROM blob) |
 | 0000h-0FFFh | ROM_0000 unmapped | - | ram | bus_addr |
 | 1000h-CFFFh | (vždy) | - | ram | bus_addr |
-| D000h-DFFFh | ROM_UPPER unmapped | - | ram | bus_addr |
+| D000h-DFFFh | ROM_UPPER unmapped | SPEC=0 | ram | bus_addr |
 | D000h-DFFFh | ROM_UPPER mapped | SPEC=0 (default) | vram | bus_addr & 0FFFh |
-| D000h-DFFFh | ROM_UPPER mapped | SPEC=1 | cgrom | bus_addr & 0FFFh |
-| D000h-DFFFh | ROM_UPPER mapped | SPEC=2..4 | pcg-1 / pcg-2 / pcg-3 | (bus_addr & 3FFFh) - 1000h = 0000h-0FFFh |
-| E000h-EFFFh | ROM_UPPER unmapped | - | ram | bus_addr |
+| D000h-DFFFh | (libovolný) | SPEC=1 | cgrom | bus_addr & 0FFFh |
+| D000h-DFFFh | (libovolný) | SPEC=2..4 | pcg-1 / pcg-2 / pcg-3 | (bus_addr & 3FFFh) - 1000h = 0000h-0FFFh |
+| E000h-EFFFh | ROM_UPPER unmapped | SPEC=0 | ram | bus_addr |
 | E000h-EFFFh | ROM_UPPER mapped | SPEC=0, addr <= E00Fh | (bez fyzického cíle - jen bus mapa) | memory-mapped porty |
 | E000h-EFFFh | ROM_UPPER mapped | SPEC=0, addr > E00Fh | rom | bus_addr & 3FFFh (= 2010h-2FFFh v ROM) |
-| E000h-EFFFh | ROM_UPPER mapped | SPEC=1 | cgrom | bus_addr & 0FFFh |
-| E000h-EFFFh | ROM_UPPER mapped | SPEC=2..4 | pcg-1..3 | (bus_addr & 3FFFh) - 1000h = 1000h-1FFFh |
-| F000h-FFFFh | ROM_UPPER unmapped | - | ram | bus_addr |
+| E000h-EFFFh | (libovolný) | SPEC=1 | cgrom | bus_addr & 0FFFh |
+| E000h-EFFFh | (libovolný) | SPEC=2..4 | pcg-1..3 | (bus_addr & 3FFFh) - 1000h = 1000h-1FFFh |
+| F000h-FFFFh | (libovolný) | SPEC<>0 | (bez fyzického cíle; čte se poslední bajt sběrnice) | - |
+| F000h-FFFFh | ROM_UPPER unmapped | SPEC=0 | ram | bus_addr |
 | F000h-FFFFh | ROM_UPPER mapped | SPEC=0 | rom | bus_addr & 3FFFh (= 3000h-3FFFh v ROM) |
-| F000h-FFFFh | ROM_UPPER mapped | SPEC<>0 | (vrací 0xFF, bez fyzického cíle) | - |
 
 ### PCG banky
 
-PCG bank má fyzicky 8 KB. Z CPU sběrnice se vidí 4 KB okno aktivní bank
-podle SPEC stavu:
+PCG bank má fyzicky 8 KB a při mapování je z CPU sběrnice vidět **celý**,
+obě okna zároveň:
 
 - bus 0xD000-0xDFFF (4 KB) -> PCG offset 0x0000-0x0FFF
 - bus 0xE000-0xEFFF (4 KB) -> PCG offset 0x1000-0x1FFF
@@ -361,8 +366,10 @@ podle SPEC stavu:
 Aktivní PCG bank (1, 2 nebo 3) se vybírá hodnotou SPEC v banking mapě
 (SPEC=2 pro PCG_1, SPEC=3 pro PCG_2, SPEC=4 pro PCG_3).
 
-Pro grafiku spritu MZ-1500 obsazují PCG[1..3] tři barevné složky R, G, B
-- proti pixelu se spojí na 8 barev (paleta jako MZ-700 textový mód).
+Znaky PCG MZ-1500 skládají barvu bodu ze tří rovin: rovina 1 (PCG_1) je
+modrá složka, rovina 2 (PCG_2) červená a rovina 3 (PCG_3) zelená. Index barvy
+bodu (0 až 7) se převede paletou (port 0F1h) na jednu z 8 barev; index 0 je
+průhledný.
 
 ## Použití
 

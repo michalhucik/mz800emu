@@ -335,36 +335,42 @@ Total **9 regions**, approximately **2.9 MB** of data (plus 8 MB of
 | `rom.cdl` | rom | 16384 | 262144 | Monitor ROM, 16 KB (lower 0000h + upper E010h-FFFFh in one blob) |
 | `cgrom.cdl` | cgrom | 4096 | 65536 | CG-ROM 4 KB (mapped to D000h-DFFFh or E000h-EFFFh via SPEC=1) |
 | `vram.cdl` | vram | 4096 | 65536 | Character + attribute VRAM, 4 KB |
-| `pcg-1.cdl` | pcg-1 | 8192 | 131072 | PCG bank 1, 8 KB - in hardware carries the R component of sprite color |
-| `pcg-2.cdl` | pcg-2 | 8192 | 131072 | PCG bank 2, 8 KB - G component |
-| `pcg-3.cdl` | pcg-3 | 8192 | 131072 | PCG bank 3, 8 KB - B component |
+| `pcg-1.cdl` | pcg-1 | 8192 | 131072 | PCG bank 1, 8 KB - plane 1, the blue component of the PCG character color (weight 1 in the color index) |
+| `pcg-2.cdl` | pcg-2 | 8192 | 131072 | PCG bank 2, 8 KB - plane 2, red component (weight 2) |
+| `pcg-3.cdl` | pcg-3 | 8192 | 131072 | PCG bank 3, 8 KB - plane 3, green component (weight 4) |
 | `iorq-8bit.cdl` | iorq-8bit | 256 | 4096 | 8-bit I/O ports 00h-FFh |
 | `memext.cdl` | memext | 524288 | 8388608 | Memext RAM, flat 512 KB (only if Memext is connected) |
 
 ### Mapping of CPU bus to regions
+
+The CG-ROM and the PCG planes (SPEC=1 to 4) are an **overlay in the window
+D000h-EFFFh that does not depend on ROM_UPPER**: it applies whether the upper
+area is mapped or not. While the overlay is active, nothing answers at
+F000h-FFFFh (the CPU reads the last byte on the bus, writes are lost), so the
+log has no physical target there.
 
 | Bus | Banking | SPEC | Region | Offset |
 |-----|---------|------|--------|--------|
 | 0000h-0FFFh | ROM_0000 mapped | - | rom | bus_addr (= 0000h-0FFFh in ROM blob) |
 | 0000h-0FFFh | ROM_0000 unmapped | - | ram | bus_addr |
 | 1000h-CFFFh | (always) | - | ram | bus_addr |
-| D000h-DFFFh | ROM_UPPER unmapped | - | ram | bus_addr |
+| D000h-DFFFh | ROM_UPPER unmapped | SPEC=0 | ram | bus_addr |
 | D000h-DFFFh | ROM_UPPER mapped | SPEC=0 (default) | vram | bus_addr & 0FFFh |
-| D000h-DFFFh | ROM_UPPER mapped | SPEC=1 | cgrom | bus_addr & 0FFFh |
-| D000h-DFFFh | ROM_UPPER mapped | SPEC=2..4 | pcg-1 / pcg-2 / pcg-3 | (bus_addr & 3FFFh) - 1000h = 0000h-0FFFh |
-| E000h-EFFFh | ROM_UPPER unmapped | - | ram | bus_addr |
+| D000h-DFFFh | (any) | SPEC=1 | cgrom | bus_addr & 0FFFh |
+| D000h-DFFFh | (any) | SPEC=2..4 | pcg-1 / pcg-2 / pcg-3 | (bus_addr & 3FFFh) - 1000h = 0000h-0FFFh |
+| E000h-EFFFh | ROM_UPPER unmapped | SPEC=0 | ram | bus_addr |
 | E000h-EFFFh | ROM_UPPER mapped | SPEC=0, addr <= E00Fh | (no physical target - bus map only) | memory-mapped ports |
 | E000h-EFFFh | ROM_UPPER mapped | SPEC=0, addr > E00Fh | rom | bus_addr & 3FFFh (= 2010h-2FFFh in ROM) |
-| E000h-EFFFh | ROM_UPPER mapped | SPEC=1 | cgrom | bus_addr & 0FFFh |
-| E000h-EFFFh | ROM_UPPER mapped | SPEC=2..4 | pcg-1..3 | (bus_addr & 3FFFh) - 1000h = 1000h-1FFFh |
-| F000h-FFFFh | ROM_UPPER unmapped | - | ram | bus_addr |
+| E000h-EFFFh | (any) | SPEC=1 | cgrom | bus_addr & 0FFFh |
+| E000h-EFFFh | (any) | SPEC=2..4 | pcg-1..3 | (bus_addr & 3FFFh) - 1000h = 1000h-1FFFh |
+| F000h-FFFFh | (any) | SPEC<>0 | (no physical target; the last byte on the bus is read) | - |
+| F000h-FFFFh | ROM_UPPER unmapped | SPEC=0 | ram | bus_addr |
 | F000h-FFFFh | ROM_UPPER mapped | SPEC=0 | rom | bus_addr & 3FFFh (= 3000h-3FFFh in ROM) |
-| F000h-FFFFh | ROM_UPPER mapped | SPEC<>0 | (returns 0xFF, no physical target) | - |
 
 ### PCG banks
 
-A PCG bank is physically 8 KB. From the CPU bus, a 4 KB window of the
-active bank is visible according to SPEC state:
+A PCG bank is physically 8 KB and, while it is mapped, the CPU bus sees
+**all of it**, through both windows at once:
 
 - bus 0xD000-0xDFFF (4 KB) -> PCG offset 0x0000-0x0FFF
 - bus 0xE000-0xEFFF (4 KB) -> PCG offset 0x1000-0x1FFF
@@ -372,9 +378,10 @@ active bank is visible according to SPEC state:
 The active PCG bank (1, 2 or 3) is selected by the SPEC value in the
 banking map (SPEC=2 for PCG_1, SPEC=3 for PCG_2, SPEC=4 for PCG_3).
 
-For MZ-1500 sprite graphics, PCG[1..3] hold three R, G, B color
-components - combined per pixel into 8 colors (palette like MZ-700 text
-mode).
+MZ-1500 PCG characters build the color of a dot from three planes: plane 1
+(PCG_1) is the blue component, plane 2 (PCG_2) red and plane 3 (PCG_3)
+green. The color index of the dot (0 to 7) is turned into one of 8 colors by
+the palette (port 0F1h); index 0 is transparent.
 
 ## Usage
 

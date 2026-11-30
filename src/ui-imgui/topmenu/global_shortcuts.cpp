@@ -647,6 +647,18 @@ void imgui_global_shortcuts(void)
             g_gui->showPsgAudioScopeWindow = !g_gui->showPsgAudioScopeWindow;
         };
 #endif
+#if (MZARCH == 1500) && defined(MZ800EMU_CFG_DEBUGGER_ENABLED)
+        /*
+         * PCG Editor: Alt + Shift + X = toggle okna PCG Editor (prohlížeč
+         * znaků PCG MZ-1500, pcg_window.h). Alt+Shift+G je obsazené (PSG
+         * State); Alt+X bez Shift zůstává volné.
+         */
+        if (ImGui::IsKeyPressed(ImGuiKey_X, false) && io.KeyShift)
+        {
+            g_gui->showPcgEditorWindow = !g_gui->showPcgEditorWindow;
+        };
+#endif
+
         /*
          * gdg-panel F1: Alt + Shift + V = toggle GDG State okno - obslouženo
          * uvnitř `if (Alt+V)` handleru výše (analogie Alt+I / Alt+Shift+I).

@@ -24,7 +24,10 @@ stejným pravidlem v Pythonu. Pokrývá:
 
 Barvy RGB snímku se neberou z tabulky: první stránka (paleta identita, bez PCG s indexem 0
 na pozadí, takže ji staré i nové vykreslování dává stejně) určí RGB barev 0 až 7 z pruhu
-buněk s pozadím 0 až 7. Procesor stojí v RAM na JR $ s DI; IPL obraz nepřepisuje.
+buněk s pozadím 0 až 7. Ty se navíc porovnají s pevnými literály standardního schématu
+(STD_RGB, tytéž má jednotkový test tests/devices/pcg1500/test_pcg1500_view.c). Řádek 8
+obsahuje znaky se stejnými dolními bity kódu a různými bity 9 a 8 (19h, 119h, 219h, 3FFh).
+Procesor stojí v RAM na JR $ s DI; IPL obraz nepřepisuje.
 
 Proces běží izolovaně (dočasný --cfg-dir a --work-dir, --no-save-ini); zabíjí se jen
 vlastní PID. Výstup anglicky.
@@ -52,6 +55,16 @@ CH_SPACE, CH_FULL, CH_LEFT = 0x00, 0x43, 0x7B
 PCG_DEFS = {0x10 + k: (k, (0xFF,) * 8) for k in range(8)}
 PCG_DEFS[0x18] = (2, (0xFF,) * 4 + (0,) * 4)   # horní polovina index 2, dolní index 0
 PCG_DEFS[0x19] = (7, (0xF0,) * 8)              # levá polovina index 7, pravá index 0
+# bity 9 a 8 kódu znaku (bajt na 0DC00h, bity 7 a 6): plné znaky v horních třetinách rovin
+PCG_DEFS[0x119] = (1, (0xFF,) * 8)
+PCG_DEFS[0x219] = (4, (0xFF,) * 8)
+PCG_DEFS[0x3FF] = (6, (0xFF,) * 8)
+
+#: Barvy 0 až 7 ve snímku při standardním barevném schématu (Normal; tabulka displeje přes
+#: mapu {0, 9..15}). Tytéž literály má jednotkový test modulu prohlížeče PCG
+#: (tests/devices/pcg1500/test_pcg1500_view.c, k_std_rgb); kdo změní barvy nebo mapu,
+#: musí změnit oba testy.
+STD_RGB = ("000000", "008ce8", "ff0000", "f054cc", "54ff54", "80ffff", "ffff28", "ffffff")
 
 PAL_ID = tuple(range(8))
 PAL_ROT = tuple((i + 1) & 7 for i in range(8))
@@ -79,6 +92,9 @@ def _cells():
              (CH_FULL, 3, 0, None), (CH_LEFT, 1, 6, None))
     for i, (ch, fg, bg, pcg) in enumerate(extra):
         out.append((2 * i, 6, ch, fg, bg, pcg))
+    # řádek 8: stejné dolní bity kódu (19h), různé bity 9 a 8
+    for i, pcg in enumerate((0x19, 0x119, 0x219, 0x3FF)):
+        out.append((2 * i, 8, CH_SPACE, 6, 0, pcg))
     return out
 
 
@@ -220,6 +236,8 @@ def run(exe):
         rgb = [_canvas_rgb(px, 8 * k + 4, 4) for k in range(8)]
         check(None not in rgb and len(set(rgb)) == 8,
               f"calibration strip gives 8 distinct colors ({[r.hex() if r else None for r in rgb]})")
+        check([r.hex() for r in rgb] == list(STD_RGB),
+              f"calibration colors equal the standard scheme literals {list(STD_RGB)}")
         lut = {c: i for i, c in enumerate(rgb)}
 
         pages = (

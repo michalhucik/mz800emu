@@ -34,6 +34,7 @@ add_subdirectory(devices/pcg700)
 add_subdirectory(devices/suc80)
 add_subdirectory(devices/kp80)
 add_subdirectory(devices/qdisk_qdf)
+add_subdirectory(devices/pcg1500)
 
 # Lib (lib + emu core + stuby)
 add_subdirectory(libs/cfgfile)

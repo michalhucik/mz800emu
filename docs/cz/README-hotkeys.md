@@ -12,7 +12,8 @@ samo a globální zkratka se neprovede: v okně Events přepne `Alt + P` pauzu
 jednou, v okně Breakpoints `Alt + B` okno zavře, v okně Virtual CMT `Alt + C`
 okno zavře (a znovu ho neotevře) a `Alt + Up` / `Alt + Down` v jeho tabulce
 bloků přesunou vybraný blok (rychlost emulace se nezmění). Zatím neplatí
-v oknech Memory Map, PCG Editor a v oknech nastavení zařízení MZ-700.
+v oknech Memory Map, PCG editor (MZ-1500) (editor jednoho znaku z Memory
+Browseru) a v oknech nastavení zařízení MZ-700.
 
 ## Reset a obecné
 
@@ -216,6 +217,7 @@ s `MZ800EMU_CFG_DEBUGGER_ENABLED`.
 | `Alt + Shift + I`          | Zobrazit / Skrýt okno PPI 8255 State                                        |
 | `Alt + Shift + C`          | Zobrazit / Skrýt okno CTC 8253 State                                        |
 | `Alt + Shift + V`          | Zobrazit / Skrýt okno GDG State                                             |
+| `Alt + Shift + X`          | Zobrazit / Skrýt okno PCG Editor (jen MZ-1500)                              |
 | `Alt + Shift + Z`          | Zobrazit / Skrýt okno Z80 PIO State (jen MZ-800 / MZ-1500)                  |
 | `Alt + Shift + G`          | Zobrazit / Skrýt okno PSG State (jen MZ-800 / MZ-1500)                      |
 | `Alt + Shift + A`          | Zobrazit / Skrýt okno PSG Audio Scope (jen MZ-800 / MZ-1500)               |

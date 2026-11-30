@@ -175,10 +175,14 @@ feature - 3 banks x 1024 characters x 8 B per character.
 
 | Path | Action |
 |---|---|
-| **Memory Browser** -> region PCG bank 1/2/3 -> cursor on a byte -> right mouse button -> **Open in PCG Editor...** | Opens the editor and focuses on the character containing the cursor (= addr / 8) |
+| **Memory Browser** -> region PCG bank 1/2/3 -> cursor on a byte -> right mouse button -> **Edit glyph (single plane)...** | Opens the editor and focuses on the character containing the cursor (= addr / 8) |
 
 There is no other way to open it - the editor has no menu item and no
 keyboard shortcut. The window is closed with the cross in its title bar.
+
+The item **Show in PCG Editor** in the same menu opens the **PCG Editor**
+window instead: an overview of all 1024 characters in screen colors, with
+the character under the cursor selected. See [PCG Editor](../pcg-editor.md).
 
 ### 2.2 Layout
 
@@ -246,7 +250,7 @@ changes made meanwhile by the running program or by another window.
 | MZARCH | Behavior |
 |---|---|
 | **MZ-1500** | Fully functional (PCG is the central feature of the MZ-1500 video subsystem) |
-| **MZ-800** | The window cannot be opened - there is no PCG bank region, so the **Open in PCG Editor...** item is missing too |
+| **MZ-800** | The window cannot be opened - there is no PCG bank region, so the **Edit glyph (single plane)...** item is missing too |
 | **MZ-700** | Same as MZ-800 - no PCG hardware support |
 
 ### 2.9 Use case: custom font glyph
@@ -254,7 +258,7 @@ changes made meanwhile by the running program or by another window.
 1. Open Memory Browser, switch to region **PCG bank 1**.
 2. Find a free slot (e.g. char 0x90 where the ROM has a gap or an
    unused character).
-3. Right mouse button -> **Open in PCG Editor...**.
+3. Right mouse button -> **Edit glyph (single plane)...**.
 4. In the editor click on cells - draw the desired glyph. Each click is
    written straight into PCG RAM. The **Char #** field shows the index in
    decimal (0x90 = 144).

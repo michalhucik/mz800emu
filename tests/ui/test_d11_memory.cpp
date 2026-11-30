@@ -162,6 +162,18 @@ bool ramlog_window_region_supported(int region_kind)
     return false;
 }
 
+/**
+ * @brief Stub skoku do okna PCG Editor (položka Show in PCG Editor; okno je jen v mz1500emu).
+ *
+ * Skutečné okno (pcg_window.cpp, tělo pcg_view_ui.cpp) do tohoto testu nepatří; skok
+ * do těla ověřuje test ui-pcg-window.
+ */
+extern "C" void pcg_window_focus_char(unsigned code)
+{
+    (void)code;
+    s_stub_calls++;
+}
+
 /** @brief Stub přípravy souborového dialogu (skutečná je v ui-imgui/filechooser). */
 void imgui_filechooser_prepare_config(baseui_fchooser_category_t cat, IGFD::FileDialogConfig &config)
 {

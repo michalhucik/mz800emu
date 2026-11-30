@@ -24,6 +24,7 @@
 #include "ui-imgui/cmt/cmt_window.h"
 #include "ui-imgui/plotter/plotter_window.h"
 #include "ui-imgui/debugger/psg_audio_scope_window.h"
+#include "ui-imgui/debugger/pcg/pcg_window.h"
 #include "ui-imgui/cmt/cmt_analyze_dialog.h"
 #if MZARCH == 700
 #include "ui-imgui/mz700/devices/kp80/kp80_window.h"
@@ -249,6 +250,8 @@ static gboolean sdlapp_myimgui_video_init(void)
     /* Tempo MIDI exportu a rozsah piano rollu okna PSG Audio Scope
      * ([PSG_SCOPE_UI]); v sestavě bez PSG (MZ-700) funkce nic nedělá. */
     imgui_psg_audio_scope_window_cfg_init();
+    /* Volby okna PCG Editor ([PCG_EDITOR_UI]); mimo MZ-1500 funkce nic nedělá. */
+    imgui_pcg_window_cfg_init();
     /* Ruční měřítko UI ([UI] ui_scale_percent); do ImGui se přenese při
      * inicializaci UI, případně na začátku nejbližšího snímku. */
     ui_scale_cfg_register(g_cfgmain);

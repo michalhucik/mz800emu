@@ -166,10 +166,14 @@ v **PCG** (Programmable Character Generator) RAM. MZ-1500 specifický rys -
 
 | Cesta | Akce |
 |---|---|
-| **Memory Browser** -> region PCG bank 1/2/3 -> kurzor na byte -> pravé tlačítko myši -> **Open in PCG Editor...** | Otevře editor a zaměří na znak obsahující kurzor (= addr / 8) |
+| **Memory Browser** -> region PCG bank 1/2/3 -> kurzor na byte -> pravé tlačítko myši -> **Edit glyph (single plane)...** | Otevře editor a zaměří na znak obsahující kurzor (= addr / 8) |
 
 Jiná cesta k otevření není - editor nemá položku v menu ani klávesovou
 zkratku. Okno se zavírá křížkem v titulku.
+
+Položka **Show in PCG Editor** v téže nabídce místo toho otevře okno
+**PCG Editor**: přehled všech 1024 znaků v barvách obrazovky s vybraným
+znakem pod kurzorem. Viz [PCG Editor](../pcg-editor.md).
 
 ### 2.2 Layout
 
@@ -234,7 +238,7 @@ mezitím provedl běžící program nebo jiné okno.
 | MZARCH | Chování |
 |---|---|
 | **MZ-1500** | Plně funkční (PCG je hlavní rys video subsystému MZ-1500) |
-| **MZ-800** | Okno nejde otevřít - region PCG bank neexistuje, takže chybí i položka **Open in PCG Editor...** |
+| **MZ-800** | Okno nejde otevřít - region PCG bank neexistuje, takže chybí i položka **Edit glyph (single plane)...** |
 | **MZ-700** | Stejně jako MZ-800 - žádná PCG hardwarová podpora |
 
 ### 2.9 Use case: custom font glyph
@@ -242,7 +246,7 @@ mezitím provedl běžící program nebo jiné okno.
 1. Otevři Memory Browser, přepni na region **PCG bank 1**.
 2. Najdi volný slot (např. char 0x90, kde je v ROM mezera nebo nepoužitý
    znak).
-3. Pravé tlačítko myši -> **Open in PCG Editor...**.
+3. Pravé tlačítko myši -> **Edit glyph (single plane)...**.
 4. V editoru klikej na cells - vykresli požadovaný glyph. Každý klik se
    rovnou zapisuje do PCG RAM. V poli **Char #** je index dekadicky
    (0x90 = 144).

@@ -407,6 +407,10 @@ gboolean myimgui_init_cb(SdlAppWindow *win, gpointer user_data)
      * Debugger -> GDG State nebo zkratku Alt+Shift+V (V = Video). */
     gui->showGdgStateWindow = false;
 
+    /* PCG Editor (prohlížeč znaků PCG MZ-1500): výchozí zavřené, otevírá se
+     * z menu Debugger -> PCG Editor, zkratkou Alt+Shift+X nebo z Memory Browseru. */
+    gui->showPcgEditorWindow = false;
+
     /* memory-disk-state: storage state inspector okna. Memory Disk State
      * ukazuje stav vsech ramdisku (MZ-1R18 STD + Pezik E8/68), IDE8 State
      * stav IDE8 radice (Master + Slave). Side-effect free read, default

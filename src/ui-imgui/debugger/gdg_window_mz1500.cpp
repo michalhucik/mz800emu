@@ -55,6 +55,8 @@ extern "C"
 #include "emulator/mzarch/mz1500/gdg/mz1500_gdg_mirror.h"
 #include "emulator/display.h"
 }
+/* mapa barva 0 až 7 -> IGRB (jediná kopie ve vrstvě UI) */
+#include "emulator/mzarch/mz1500/gdg/mz1500_pcg_view.h"
 
 /* ========================================================================
  * Konstanty a tabulky textů
@@ -248,15 +250,6 @@ static void render_pcg_usage_section(const st_GDG_MIRROR_MZ1500 *snap)
 }
 
 /**
- * @brief Barva 0 až 7 (hodnota položky palety) -> hodnota IGRB obrazu.
- *
- * Stejný převod jako c_MZ700_COLORMAP v mz1500_framebuffer.c (barva 0 =
- * černá, 1 až 7 = jasné barvy IGRB 9 až 15); políčko palety tak má barvu,
- * jakou má bod na obrazovce. Při změně převodu ve vykreslovači změnit i zde.
- */
-static const uint8_t k_mz1500_color_to_igrb[8] = {0, 9, 10, 11, 12, 13, 14, 15};
-
-/**
  * @brief Oddíl Palette: osm položek palety z portu 0xF1 (živý obsah).
  *
  * Paleta působí na výslednou barvu každého bodu plochy obrazu (popředí
@@ -264,7 +257,9 @@ static const uint8_t k_mz1500_color_to_igrb[8] = {0, 9, 10, 11, 12, 13, 14, 15};
  * 2026-11-30. Index 0 vrstvy PCG je průhledný (pod ním je vidět text);
  * položka 0 palety přitom dál barví text s barvou 0. Políčko má barvu
  * výsledného bodu: hodnota položky (barva 0 až 7) se převede na IGRB jako
- * ve vykreslovači (k_mz1500_color_to_igrb). Klik na políčko otevře bublinu
+ * ve vykreslovači (mz1500_pcg_view_color_to_igrb(), jediná kopie mapy
+ * c_MZ700_COLORMAP z mz1500_framebuffer.c ve vrstvě UI; shodu hlídají testy
+ * pcg1500_view a mcp_mz1500_pcg_colors). Klik na políčko otevře bublinu
  * s indexem, barvou, IGRB a RGB.
  *
  * @param snap  Kopie stavu GDG.
@@ -284,7 +279,7 @@ static void render_pcg_palette_section(const st_GDG_MIRROR_MZ1500 *snap)
     for (int idx = 0; idx < 8; ++idx)
     {
         const unsigned color = (unsigned)(snap->mode1500_color[idx] & 0x07);
-        const unsigned igrb = k_mz1500_color_to_igrb[color];
+        const unsigned igrb = mz1500_pcg_view_color_to_igrb(color);
         char btn_id[32];
         snprintf(btn_id, sizeof(btn_id), "##pcg_pal_%d", idx);
         if (idx > 0) ImGui::SameLine();
@@ -308,7 +303,7 @@ static void render_pcg_palette_section(const st_GDG_MIRROR_MZ1500 *snap)
         if (s_popup_index >= 0 && s_popup_index < 8)
         {
             const unsigned color = (unsigned)(snap->mode1500_color[s_popup_index] & 0x07);
-            const unsigned igrb = k_mz1500_color_to_igrb[color];
+            const unsigned igrb = mz1500_pcg_view_color_to_igrb(color);
             uint32_t rgb = table[igrb];
             ImGui::Text("%s: %d", _("Palette entry"), s_popup_index);
             ImGui::Text("%s: %u", _("Color"), color);

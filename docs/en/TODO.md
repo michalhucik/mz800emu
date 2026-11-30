@@ -4,7 +4,7 @@
 - debugger: more stepping variants in the debugger window - to the next display line, until leaving the ROM, until return from a subroutine (MCP already has emu_step_out and emu_run_until_raster)
 - VRAM viewer, especially for MZ-800 with the ability to switch display modes and modify palettes
 - MZ-800: CG-RAM editor
-- MZ-1500: PCG viewer - overview of all characters of a PCG bank at once (the single-character editor is already part of the Memory Browser)
+- MZ-1500: PCG editor - the viewer of all characters in color is done (PCG Editor window); editing characters in this window, the screen map and sprites remain
 - LUA scripting
 - expansion unit bus (so far MZ-700 only) for MZ-800 and MZ-1500 as well
 - ability to attach external modules/libraries to IORQ

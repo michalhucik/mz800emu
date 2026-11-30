@@ -48,6 +48,8 @@
 #include "ui-imgui/debugger/membrowser/membrowser_window.h"
 #include "ui-imgui/debugger/membrowser/membrowser_diff_window.h"
 #include "ui-imgui/debugger/membrowser/membrowser_pcg.h"
+/* PCG Editor - prohlížeč znaků PCG MZ-1500 (mimo MZ-1500 prázdné funkce). */
+#include "ui-imgui/debugger/pcg/pcg_window.h"
 #include "ui-imgui/debugger/membrowser/membrowser_char_inserter.h"
 /* Disassembler V1 - samostatné range-based disasm okno (mutant). */
 #include "ui-imgui/debugger/dasm_window/dasm_window.h"
@@ -761,6 +763,12 @@ void imgui_main_window(GLuint texture)
      * dispatch je uvnitř gdg_window.cpp přes #if MZARCH ==. */
     if (g_gui->showGdgStateWindow)
         imgui_gdg_state_window(&g_gui->showGdgStateWindow);
+
+#if MZARCH == 1500
+    /* PCG Editor: prohlížeč znaků PCG MZ-1500 (pcg_window.h). */
+    if (g_gui->showPcgEditorWindow)
+        pcg_window_render(&g_gui->showPcgEditorWindow);
+#endif
 #endif
 
     /* Events - eventlog ring viewer (Vlna 1 = Log tab + Strip placeholder).

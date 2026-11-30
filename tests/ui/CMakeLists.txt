@@ -792,6 +792,36 @@ if(TARGET test_ui-s20-memmap)
     )
 endif()
 
+# Okno PCG Editor (prohlížeč znaků PCG MZ-1500) bez okna SDL a bez rendereru.
+# Testy jsou přeložené s MZARCH=800, proto se lepidlo MZ-1500 (pcg_window.cpp)
+# nepřikládá: test plní snímek stavu sám a volá tělo okna (pcg_view_ui.cpp)
+# s čistým modulem dekódování (mz1500_pcg_view.c). Skoky do jiných oken
+# stubuje test.
+mz_add_test(ui-pcg-window
+    TYPE     UI
+    SOURCES  test_pcg_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_view.c
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;pcg"
+)
+if(TARGET test_ui-pcg-window)
+    target_compile_definitions(test_ui-pcg-window PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
 # Souborový dialog (krok S28) bez okna SDL a bez rendereru: ImGuiFileDialog
 # vrací výběr v pořadí, v jakém soubory přibyly (klik, Ctrl+klik, odebrání,
 # Shift rozsah, Ctrl+A), nad skutečným dočasným adresářem; obal dialogu

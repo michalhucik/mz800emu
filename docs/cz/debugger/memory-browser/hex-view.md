@@ -152,7 +152,8 @@ stavovém řádku, červený caret pod glyfem).
 | **Show in Memory Map** | Jen v regionu Logical Z80, viz [layers-regions](layers-regions.md) |
 | **Freeze Byte (= 0xNN)** / **Unfreeze Byte** | Viz [edit-tools](edit-tools.md) |
 | **Insert Character...** | Zobrazí se jen se zapnutým Edit |
-| **Open in PCG Editor...** | Jen v regionu PCG na MZ-1500, viz [diff-pcg](diff-pcg.md) |
+| **Show in PCG Editor** | Jen v regionu PCG na MZ-1500: otevře okno PCG Editor na znaku pod kurzorem, viz [PCG Editor](../pcg-editor.md) |
+| **Edit glyph (single plane)...** | Jen v regionu PCG na MZ-1500, viz [diff-pcg](diff-pcg.md) |
 | **Who wrote this byte?** | Jen v regionech, které RAM Write Log sleduje, viz [RAM Write Log](../ram-write-log.md) |
 | **Add Annotation...** / **Edit Annotation...** | Viz [edit-tools](edit-tools.md) |
 | **Delete Annotation** | Jen když bajt anotaci má |

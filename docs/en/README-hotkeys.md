@@ -13,7 +13,8 @@ pause once, in the Breakpoints window `Alt + B` closes the window, in the
 Virtual CMT window `Alt + C` closes the window (and does not open it again)
 and `Alt + Up` / `Alt + Down` in its block table move the selected block
 (the emulation speed does not change). They do not work yet in the Memory
-Map, PCG Editor and the MZ-700 device settings windows.
+Map, PCG editor (MZ-1500) (the single-character editor from the Memory
+Browser) and the MZ-700 device settings windows.
 
 ## Reset and general
 
@@ -221,6 +222,7 @@ Per-chip "F1" state windows. Available only in builds with
 | `Alt + Shift + I`          | Show / Hide PPI 8255 State window                                           |
 | `Alt + Shift + C`          | Show / Hide CTC 8253 State window                                           |
 | `Alt + Shift + V`          | Show / Hide GDG State window                                                |
+| `Alt + Shift + X`          | Show / Hide PCG Editor window (MZ-1500 only)                                |
 | `Alt + Shift + Z`          | Show / Hide Z80 PIO State window (MZ-800 / MZ-1500 only)                    |
 | `Alt + Shift + G`          | Show / Hide PSG State window (MZ-800 / MZ-1500 only)                        |
 | `Alt + Shift + A`          | Show / Hide PSG Audio Scope window (MZ-800 / MZ-1500 only)                  |

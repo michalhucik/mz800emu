@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 18:30+0100\n"
+"POT-Creation-Date: 2026-11-30 19:30+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Italiano\n"
@@ -750,7 +750,7 @@ msgstr "Controllo cattura audio"
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:233
 #: src/ui-imgui/topmenu/menu_replay.cpp:183
 #: src/ui-imgui/topmenu/replay_window.cpp:177
-#: src/ui-imgui/topmenu/replay_window.cpp:280
+#: src/ui-imgui/topmenu/replay_window.cpp:281
 #: src/ui-imgui/videorec/videorec_menu.cpp:98
 msgid "Off"
 msgstr "Off"
@@ -785,7 +785,7 @@ msgstr "Registrato"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:479
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:481
-#: src/ui-imgui/topmenu/replay_window.cpp:377
+#: src/ui-imgui/topmenu/replay_window.cpp:378
 msgid "Last result"
 msgstr "Ultimo risultato"
 
@@ -796,7 +796,7 @@ msgstr "File"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:498
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:651
-#: src/ui-imgui/topmenu/replay_window.cpp:391
+#: src/ui-imgui/topmenu/replay_window.cpp:392
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:242
 msgid "Controls"
 msgstr "Comandi"
@@ -813,7 +813,7 @@ msgstr "Ferma cattura audio"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:512
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:672
-#: src/ui-imgui/topmenu/replay_window.cpp:465
+#: src/ui-imgui/topmenu/replay_window.cpp:466
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:323
 msgid "show or hide"
 msgstr "mostra o nascondi"
@@ -2024,7 +2024,7 @@ msgid "Stopped"
 msgstr "Fermato"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:755
-#: src/ui-imgui/topmenu/replay_window.cpp:294
+#: src/ui-imgui/topmenu/replay_window.cpp:295
 msgid "Playing"
 msgstr "Riproduzione"
 
@@ -2043,7 +2043,7 @@ msgstr "In pausa"
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:422
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:582
 #: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:599
-#: src/ui-imgui/topmenu/replay_window.cpp:284
+#: src/ui-imgui/topmenu/replay_window.cpp:285
 msgid "Recording"
 msgstr "Registrazione"
 
@@ -2405,7 +2405,7 @@ msgstr "Esecuzione"
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:600
 #: src/ui-imgui/topmenu/replay_window.cpp:194
-#: src/ui-imgui/topmenu/replay_window.cpp:381
+#: src/ui-imgui/topmenu/replay_window.cpp:382
 msgid "Length"
 msgstr "Lunghezza"
 
@@ -2570,8 +2570,8 @@ msgstr "Proprietà del nastro"
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:402
-#: src/ui-imgui/topmenu/replay_window.cpp:320
-#: src/ui-imgui/topmenu/replay_window.cpp:326
+#: src/ui-imgui/topmenu/replay_window.cpp:321
+#: src/ui-imgui/topmenu/replay_window.cpp:327
 msgid "File"
 msgstr "File"
 
@@ -2781,6 +2781,7 @@ msgstr "Impossibile modificare il segnalibro."
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:374
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:587
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2172
 #: src/ui-imgui/debugger/vars/vars_window.cpp:473
 #: src/ui-imgui/debugger/watch/watch_window.cpp:860
 #: src/ui-imgui/plotter/plotter_window.cpp:562
@@ -3014,6 +3015,7 @@ msgstr "Etichetta"
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2382
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2513
 #: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1965
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:777
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1014
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
@@ -3313,7 +3315,7 @@ msgstr "Limite inferiore"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3565
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4538
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:4542
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:169
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:171
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:220
 #: src/ui-imgui/debugger/membrowser/membrowser_fill_dialog.cpp:380
 #: src/ui-imgui/debugger/pioz80_window.cpp:324
@@ -3390,6 +3392,8 @@ msgstr "Solo log"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:720
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1482
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:949
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:974
 #: src/ui-imgui/overlay/overlay_actions.cpp:1271
 #: src/ui-imgui/ramdisk/pezik_settings_window.cpp:91
 msgid "Custom"
@@ -4437,13 +4441,13 @@ msgstr "Tutto"
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
 #: src/ui-imgui/memext/memext_map_window.cpp:207
 #: src/ui-imgui/topmenu/replay_window.cpp:201
-#: src/ui-imgui/topmenu/replay_window.cpp:381
+#: src/ui-imgui/topmenu/replay_window.cpp:382
 msgid "Memory"
 msgstr "Memoria"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
 #: src/ui-imgui/topmenu/menu_debugger.cpp:547
-#: src/ui-imgui/topmenu/replay_window.cpp:342
+#: src/ui-imgui/topmenu/replay_window.cpp:343
 msgid "Events"
 msgstr "Eventi"
 
@@ -5133,7 +5137,7 @@ msgstr "attivo"
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3086
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2990
-#: src/ui-imgui/topmenu/replay_window.cpp:346
+#: src/ui-imgui/topmenu/replay_window.cpp:347
 msgid "off"
 msgstr "off"
 
@@ -5158,9 +5162,9 @@ msgstr "Politica di conflitto:"
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2375
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2480
 #: src/ui-imgui/topmenu/menu_replay.cpp:269
-#: src/ui-imgui/topmenu/replay_window.cpp:339
-#: src/ui-imgui/topmenu/replay_window.cpp:381
-#: src/ui-imgui/topmenu/replay_window.cpp:383
+#: src/ui-imgui/topmenu/replay_window.cpp:340
+#: src/ui-imgui/topmenu/replay_window.cpp:382
+#: src/ui-imgui/topmenu/replay_window.cpp:384
 msgid "Frame"
 msgstr "Frame"
 
@@ -5358,7 +5362,7 @@ msgstr ""
 #: src/ui-imgui/debugger/ctc_window.cpp:258
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:618
 #: src/ui-imgui/topmenu/replay_window.cpp:184
-#: src/ui-imgui/topmenu/replay_window.cpp:381
+#: src/ui-imgui/topmenu/replay_window.cpp:382
 msgid "State"
 msgstr "Stato"
 
@@ -5576,6 +5580,8 @@ msgstr "Sfoglia simboli...##dasm_menu_symbols"
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:627
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:468
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:706
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:987
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:618
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:353
 #: src/ui-imgui/debugger/sections/dbg_profiler_pc.cpp:259
@@ -5773,6 +5779,7 @@ msgid "Assembler"
 msgstr "Assembler"
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2220
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:282
 msgid "Options"
 msgstr "Opzioni"
@@ -5994,11 +6001,11 @@ msgstr "Vai alla fine"
 msgid "Resume live here"
 msgstr "Riprendi dal vivo da qui"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:464
+#: src/ui-imgui/debugger/debugger_window.cpp:465
 msgid "Go back to the end of the history and stay paused there."
 msgstr "Torna alla fine della cronologia e resta lì in pausa."
 
-#: src/ui-imgui/debugger/debugger_window.cpp:474
+#: src/ui-imgui/debugger/debugger_window.cpp:475
 msgid ""
 "Drop the history after this point and go on live from here (any change of "
 "the machine does the same)."
@@ -7262,7 +7269,7 @@ msgid "mounted"
 msgstr "montato"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:457
-#: src/ui-imgui/topmenu/menu_debugger.cpp:614
+#: src/ui-imgui/topmenu/menu_debugger.cpp:621
 msgid "Storage"
 msgstr "Storage"
 
@@ -7330,7 +7337,7 @@ msgid "Not connected"
 msgstr "Non connesso"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:609
-#: src/ui-imgui/topmenu/menu_debugger.cpp:617
+#: src/ui-imgui/topmenu/menu_debugger.cpp:624
 msgid "FDC State"
 msgstr "Stato FDC"
 
@@ -7416,133 +7423,135 @@ msgstr "Divisore CTC0"
 msgid "GDG State###GDGState"
 msgstr "Stato GDG###GDGState"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:70
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:72
 msgid "none (VRAM / RAM)"
 msgstr "nessuno (VRAM / RAM)"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:71
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:73
 #: src/ui-imgui/debugger/memmap/memmap_window.cpp:771
 msgid "CGROM"
 msgstr "CGROM"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:72
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:74
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:121
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:756
 msgid "PCG bank 1"
 msgstr "Banco PCG 1"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:73
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:75
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:122
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:757
 msgid "PCG bank 2"
 msgstr "Banco PCG 2"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:74
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:76
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:123
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:758
 msgid "PCG bank 3"
 msgstr "Banco PCG 3"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:167
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:169
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:218
 msgid "display mode"
 msgstr "modalità video"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:169
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:171
 msgid "MZ-1500 PCG overlay active"
 msgstr "Overlay PCG MZ-1500 attivo"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:169
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:171
 msgid "MZ-700 compat (no PCG overlay)"
 msgstr "compat MZ-700 (nessun overlay PCG)"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:170
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:172
 msgid "Layer priority"
 msgstr "Priorità livello"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:171
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:173
 msgid "BFP (background -> foreground -> PCG)"
 msgstr "BFP (sfondo -> primo piano -> PCG)"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:171
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:173
 msgid "BPF (background -> PCG -> foreground)"
 msgstr "BPF (sfondo -> PCG -> primo piano)"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:190
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:192
 msgid "PCG bank mapping"
 msgstr "Mappatura banchi PCG"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:193
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:195
 msgid "CPU view of D000-EFFF"
 msgstr "Vista CPU di D000-EFFF"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:195
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:197
 msgid "VRAM / RAM (SPEC inactive)"
 msgstr "VRAM / RAM (SPEC inattivo)"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:198
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:200
 msgid "SPEC id"
 msgstr "ID SPEC"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:203
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:205
 msgid "PCG bank size"
 msgstr "Dimensione banco PCG"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:209
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:211
 msgid "PCG bank count"
 msgstr "Numero banchi PCG"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:215
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:217
 msgid "Note: SPEC mapping affects only CPU access."
 msgstr "Nota: la mappatura SPEC riguarda solo l'accesso CPU."
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:216
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:218
 msgid "GDG always reads all 3 PCG banks for rendering."
 msgstr "Il GDG legge sempre tutti e 3 i banchi PCG per il rendering."
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:230
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:232
 msgid "PCG usage"
 msgstr "Uso PCG"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:233
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:235
 msgid "Cells with PCG overlay"
 msgstr "Celle con overlay PCG"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:241
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:243
 msgid "No PCG overlay in VRAM - app uses CGROM characters only."
 msgstr "Nessun overlay PCG in VRAM - l'app usa solo caratteri CGROM."
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:245
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:247
 msgid "PCG enable bits set in VRAM but DMD mode = MZ-700"
 msgstr "Bit di abilitazione PCG impostati in VRAM ma modalità DMD = MZ-700"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:246
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:248
 msgid "(PCG overlay is inactive in this frame)."
 msgstr "(l'overlay PCG è inattivo in questo frame)."
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:278
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:273
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:312
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1907
 msgid "Palette"
 msgstr "Palette"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:299
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:294
 #, c-format
 msgid "Palette entry %d -> color %u (IGRB %u)"
 msgstr "Voce della palette %d -> colore %u (IGRB %u)"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:313
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:308
 msgid "Palette entry"
 msgstr "Voce della palette"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:314
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:309
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1203
 msgid "Color"
 msgstr "Colore"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:321
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:316
 msgid "Color 0 = transparent in PCG overlay logic"
 msgstr "Colore 0 = trasparente nella logica overlay PCG"
 
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:332
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:327
 msgid "Palette entries"
 msgstr "Voci della palette"
 
@@ -7808,6 +7817,7 @@ msgid "Could not write the CDL export to %s."
 msgstr "Impossibile scrivere l'esportazione CDL in %s."
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:922
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2281
 msgid "Export Failed"
 msgstr "Esportazione non riuscita"
 
@@ -8174,6 +8184,7 @@ msgstr ""
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:706
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2296
 msgid "Live"
 msgstr "Dal vivo"
 
@@ -8301,7 +8312,7 @@ msgid "Bus"
 msgstr "Bus"
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:100
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1055
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1057
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:151
 msgid "RAM"
 msgstr "RAM"
@@ -8324,7 +8335,7 @@ msgstr "ROM inferiore"
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:104
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:748
 #: src/ui-imgui/debugger/sections/dbg_cpu_panel.cpp:2303
-#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:134
+#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:135
 #: src/ui-imgui/rom/rom_settings_window.cpp:249
 msgid "CG-ROM"
 msgstr "CG-ROM"
@@ -8593,7 +8604,7 @@ msgstr ""
 "settore trasferito"
 
 #: src/ui-imgui/debugger/ide8_window.cpp:282
-#: src/ui-imgui/topmenu/menu_debugger.cpp:635
+#: src/ui-imgui/topmenu/menu_debugger.cpp:642
 msgid "IDE8 State"
 msgstr "Stato IDE8"
 
@@ -10671,105 +10682,109 @@ msgstr "Ripeti fallito: scrittura backend ha restituito errore"
 msgid "Redo: applied"
 msgstr "Ripeti: applicato"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:832
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:834
 msgid "symbol"
 msgstr "simbolo"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:834
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:836
 msgid "user label"
 msgstr "etichetta utente"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:835
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:837
 msgid "linker map"
 msgstr "mappa del linker"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1053
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1055
 msgid "Memext bank"
 msgstr "Banco Memext"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1083
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1085
 #, c-format
 msgid "Write failed at 0x%0*X"
 msgstr "Scrittura non riuscita a 0x%0*X"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1084
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1095
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1086
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1097
 msgid "Edit error"
 msgstr "Errore modifica"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1093
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1095
 #, c-format
 msgid "0x%0*X is read-only memory, the byte did not change"
 msgstr "0x%0*X è memoria di sola lettura, il byte non è cambiato"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1548
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1550
 msgid "Backend not ready"
 msgstr "Backend non pronto"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1554
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1556
 msgid "Region empty or disconnected"
 msgstr "Regione vuota o disconnessa"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1735
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1737
 msgid "Add Bookmark##mb_row_bm"
 msgstr "Aggiungi segnalibro##mb_row_bm"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1746
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1748
 msgid "Show in Memory Map"
 msgstr "Mostra in Mappa memoria"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1768
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1770
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:792
 msgid "Unfreeze Byte##mb_edit_unfreeze"
 msgstr "Scongela byte##mb_edit_unfreeze"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1775
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1777
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:794
 #, c-format
 msgid "Freeze Byte (= 0x%02X)###mb_edit_freeze"
 msgstr "Congela byte (= 0x%02X)###mb_edit_freeze"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1793
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1795
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:809
 msgid "Insert Character...##mb_edit_charins"
 msgstr "Inserisci carattere...##mb_edit_charins"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1803
-msgid "Open in PCG Editor...##mb_row_pcg"
-msgstr "Apri in PCG Editor...##mb_row_pcg"
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1808
+msgid "Show in PCG Editor##mb_row_pcg_show"
+msgstr "Mostra in PCG Editor##mb_row_pcg_show"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1817
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1811
+msgid "Edit glyph (single plane)...##mb_row_pcg"
+msgstr "Modifica glifo (un solo piano)...##mb_row_pcg"
+
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1825
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:559
 msgid "Who wrote this byte?"
 msgstr "Chi ha scritto questo byte?"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1828
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1836
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:799
 msgid "Edit Annotation...##mb_edit_annot"
 msgstr "Modifica annotazione...##mb_edit_annot"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1829
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1837
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:799
 msgid "Add Annotation...##mb_edit_annot"
 msgstr "Aggiungi annotazione...##mb_edit_annot"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1836
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1844
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:805
 msgid "Delete Annotation##mb_edit_annot_del"
 msgstr "Elimina annotazione##mb_edit_annot_del"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1849
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1857
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:764
 msgid "Fill at Cursor...##mb_edit_fill"
 msgstr "Riempi dal cursore...##mb_edit_fill"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1861
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1869
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:773
 #, c-format
 msgid "Undo (%d levels)"
 msgstr "Annulla (%d livelli)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1862
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1870
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:780
 #, c-format
 msgid "Redo (%d levels)"
@@ -12134,7 +12149,7 @@ msgid "Bytes (hex)"
 msgstr "Byte (hex)"
 
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
-#: src/ui-imgui/topmenu/replay_window.cpp:442
+#: src/ui-imgui/topmenu/replay_window.cpp:443
 msgid "Current"
 msgstr "Attuale"
 
@@ -12760,6 +12775,462 @@ msgstr "Auto refresh ad ogni step CPU"
 msgid "Windows"
 msgstr "Finestre"
 
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:547
+msgid "Characters##pcg_tab_chars"
+msgstr "Caratteri##pcg_tab_chars"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:549
+msgid "Screen##pcg_tab_screen"
+msgstr "Schermo##pcg_tab_screen"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:550
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:552
+msgid "Not available yet"
+msgstr "Non ancora disponibile"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:551
+msgid "Sprites##pcg_tab_sprites"
+msgstr "Sprite##pcg_tab_sprites"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:564
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2296
+msgid "Frozen"
+msgstr "Congelato"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:564
+#: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:169
+msgid "Freeze"
+msgstr "Congelamento"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:565
+msgid "Freeze the view (F)"
+msgstr "Congela la vista (F)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:572
+msgid "Export PNG...##pcg_export"
+msgstr "Esporta PNG...##pcg_export"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:572
+msgid "Save the characters as a PNG image"
+msgstr "Salva i caratteri come immagine PNG"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:654
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:974
+msgid "2 x 2 rows"
+msgstr "2 x 2 per righe"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:657
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:932
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:974
+msgid "2 x 2 columns"
+msgstr "2 x 2 per colonne"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:660
+#, c-format
+msgid "%u x %u step %u, %u"
+msgstr "%u x %u passo %u, %u"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:664
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:974
+msgid "1 x 1"
+msgstr "1 x 1"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:679
+#, c-format
+msgid "Layout: %d wide, %u section"
+msgid_plural "Layout: %d wide, %u sections"
+msgstr[0] "Disposizione: larghezza %d, %u sezione"
+msgstr[1] "Disposizione: larghezza %d, %u sezioni"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:682
+#, c-format
+msgid "Layout: %d wide"
+msgstr "Disposizione: larghezza %d"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:686
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:932
+#, c-format
+msgid "Layout: %d wide, %s"
+msgstr "Disposizione: larghezza %d, %s"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:706
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:987
+msgid "Block"
+msgstr "Blocco"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:706
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:987
+msgid "W"
+msgstr "L"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:706
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:987
+msgid "H"
+msgstr "A"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:706
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:987
+msgid "Step right"
+msgstr "Passo a destra"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:706
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:987
+msgid "Step down"
+msgstr "Passo in basso"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:830
+msgid "Nothing on the screen to learn from in this section."
+msgstr "Sullo schermo non c'è nulla di questa sezione da cui partire."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:879
+#, c-format
+msgid "Suggested %s from %u cell pair."
+msgid_plural "Suggested %s from %u cell pairs."
+msgstr[0] "Proposto: %s (da %u coppia di celle)."
+msgstr[1] "Proposto: %s (da %u coppie di celle)."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:881
+msgid "No room for more sections, rule applied to the whole section."
+msgstr "Non c'è spazio per altre sezioni, la regola vale per l'intera sezione."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:884
+#, c-format
+msgid "Suggested %s for 0x%03X - 0x%03X from %u cell pair."
+msgid_plural "Suggested %s for 0x%03X - 0x%03X from %u cell pairs."
+msgstr[0] "Proposto: %s per 0x%03X - 0x%03X (da %u coppia di celle)."
+msgstr[1] "Proposto: %s per 0x%03X - 0x%03X (da %u coppie di celle)."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:901
+#, c-format
+msgid "Sheet width changed to %u."
+msgstr "Larghezza del foglio cambiata in %u."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:947
+msgid "Width"
+msgstr "Larghezza"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:971
+msgid "Sections"
+msgstr "Sezioni"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1022
+msgid ""
+"A section must start after the previous section and before the next one."
+msgstr ""
+"Una sezione deve iniziare dopo la sezione precedente e prima della "
+"successiva."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1079
+msgid "Remove section"
+msgstr "Rimuovi sezione"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1085
+msgid "Suggest the block rule from the screen"
+msgstr "Proponi la regola del blocco in base allo schermo"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1108
+msgid "Add section##pcg_sec_add"
+msgstr "Aggiungi sezione##pcg_sec_add"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1118
+msgid "Start a new section at the first selected character"
+msgstr "Inizia una nuova sezione dal primo carattere selezionato"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1120
+msgid "Reset##pcg_sec_reset"
+msgstr "Ripristina##pcg_sec_reset"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1126
+msgid "One section with 1 x 1 blocks"
+msgstr "Una sezione con blocchi 1 x 1"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1143
+msgid "Block is wider than the sheet."
+msgstr "Il blocco è più largo del foglio."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1143
+msgid "Layout is too tall (more than 512 rows)."
+msgstr "La disposizione è troppo alta (più di 512 righe)."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1191
+msgid "Fit"
+msgstr "Adatta"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1191
+msgid "Fit width"
+msgstr "Adatta alla larghezza"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1193
+#, c-format
+msgid "Zoom: %s"
+msgstr "Zoom: %s"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1203
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2045
+#: src/ui-imgui/plotter/plotter_window.cpp:191
+msgid "Blue"
+msgstr "Blu"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1203
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2045
+#: src/ui-imgui/plotter/plotter_window.cpp:189
+msgid "Red"
+msgstr "Rosso"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1203
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2045
+#: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:57
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:268
+#: src/ui-imgui/plotter/plotter_window.cpp:190
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:67
+msgid "Green"
+msgstr "Verde"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1204
+#, c-format
+msgid "View: %s"
+msgstr "Vista: %s"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1206
+#: src/ui-imgui/overlay/overlay.cpp:120
+#: src/ui-imgui/overlay/overlay_tab_machine.cpp:171
+msgid "Machine"
+msgstr "Macchina"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1206
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1907
+msgid "Identity"
+msgstr "Identità"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1207
+#, c-format
+msgid "Palette: %s"
+msgstr "Tavolozza: %s"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1215
+msgid "Highlight:"
+msgstr "Evidenzia:"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1218
+msgid "Used##pcg_hl_used"
+msgstr "Usati##pcg_hl_used"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1219
+msgid "Dim characters that no screen cell uses"
+msgstr "Attenua i caratteri che nessuna cella dello schermo usa"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1222
+msgid "Changed##pcg_hl_changed"
+msgstr "Modificati##pcg_hl_changed"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1223
+msgid "Mark characters changed in the last frames"
+msgstr "Segna i caratteri modificati negli ultimi fotogrammi"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1321
+msgid "PCG data is not available."
+msgstr "I dati PCG non sono disponibili."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1325
+msgid "PCG layer is off (MZ-700 mode)."
+msgstr "Il livello PCG è disattivato (modalità MZ-700)."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1335
+msgid "Machine palette has a single color."
+msgstr "La tavolozza della macchina ha un solo colore."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1335
+msgid "Use Identity##pcg_use_identity"
+msgstr "Usa identità##pcg_use_identity"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1353
+#, c-format
+msgid "Address 0x%04X"
+msgstr "Indirizzo 0x%04X"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1354
+#, c-format
+msgid "On screen: %u cell"
+msgid_plural "On screen: %u cells"
+msgstr[0] "Sullo schermo: %u cella"
+msgstr[1] "Sullo schermo: %u celle"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1653
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2043
+#: src/ui-imgui/debugger/vars/vars_window.cpp:869
+msgid "Hex"
+msgstr "Hex"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1681
+#, c-format
+msgid "Section %u of %u: from 0x%03X, %s"
+msgstr "Sezione %u di %u: da 0x%03X, %s"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1823
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2223
+msgid "Selection"
+msgstr "Selezione"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1830
+msgid "Selection is too large to preview."
+msgstr "La selezione è troppo grande per l'anteprima."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1881
+msgid "Copy bytes##pcg_copy_bytes"
+msgstr "Copia byte##pcg_copy_bytes"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1882
+msgid "Copy the bytes of the selected characters (Ctrl+C)"
+msgstr "Copia i byte dei caratteri selezionati (Ctrl+C)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1888
+msgid "Show in Memory Browser##pcg_show_mb"
+msgstr "Mostra in Memory Browser##pcg_show_mb"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1907
+msgid "Port 0xF1"
+msgstr "Porta 0xF1"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1935
+#, c-format
+msgid ""
+"Entry %d -> color %u\n"
+"RGB 0x%06X"
+msgstr ""
+"Voce %d -> colore %u\n"
+"RGB 0x%06X"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1936
+msgid "PCG dots with index 0 are transparent."
+msgstr "I punti PCG con indice 0 sono trasparenti."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1964
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1965
+msgid "Character"
+msgstr "Carattere"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1965
+msgid "On screen"
+msgstr "Sullo schermo"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1965
+msgid "Section"
+msgstr "Sezione"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2019
+#, c-format
+msgid "%u cell"
+msgid_plural "%u cells"
+msgstr[0] "%u cella"
+msgstr[1] "%u celle"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2031
+#, c-format
+msgid "%u of %u, %s"
+msgstr "%u di %u, %s"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2042
+msgid "Plane"
+msgstr "Piano"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2122
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:683
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2789
+#: src/ui-imgui/plotter/plotter_window.cpp:494
+#, c-format
+msgid "File: %s"
+msgstr "File: %s"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2124
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:685
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2791
+#: src/ui-imgui/plotter/plotter_window.cpp:496
+#, c-format
+msgid "System error: %s"
+msgstr "Errore di sistema: %s"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2146
+#: src/ui-imgui/plotter/plotter_window.cpp:533
+msgid "The PNG image could not be created."
+msgstr "Impossibile creare l'immagine PNG."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2154
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
+#: src/ui-imgui/plotter/plotter_window.cpp:542
+msgid "Cannot open the file for writing."
+msgstr "Impossibile aprire il file in scrittura."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2163
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2784
+#: src/ui-imgui/plotter/plotter_window.cpp:552
+msgid "Writing to the file failed; the file may be incomplete."
+msgstr ""
+"La scrittura nel file non è riuscita; il file potrebbe essere incompleto."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2168
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2786
+#: src/ui-imgui/plotter/plotter_window.cpp:558
+msgid "Closing the file failed; the data may not be complete on the disk."
+msgstr ""
+"La chiusura del file non è riuscita; i dati potrebbero non essere completi "
+"sul disco."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2189
+msgid "Export PCG characters"
+msgstr "Esporta i caratteri PCG"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2204
+msgid "Export PNG"
+msgstr "Esporta PNG"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2220
+msgid "What"
+msgstr "Cosa"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2220
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:375
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:609
+msgid "Scale"
+msgstr "Scala"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2223
+msgid "Whole sheet"
+msgstr "Foglio intero"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2231
+msgid "Grid##pcg_exp_grid"
+msgstr "Griglia##pcg_exp_grid"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2233
+msgid "Transparent background##pcg_exp_transp"
+msgstr "Sfondo trasparente##pcg_exp_transp"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2234
+msgid "Without it, transparent dots and empty places are black."
+msgstr "Senza questa opzione i punti trasparenti e i posti vuoti sono neri."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2238
+msgid "Cancel##pcg_exp_cancel"
+msgstr "Annulla##pcg_exp_cancel"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2239
+msgid "Save...##pcg_exp_save"
+msgstr "Salva...##pcg_exp_save"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2295
+#, c-format
+msgid "Defined: %u    Used: %u    Changed: %u"
+msgstr "Definiti: %u    Usati: %u    Modificati: %u"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2323
+#, c-format
+msgid "0x%03X  x %u  y %u"
+msgstr "0x%03X  x %u  y %u"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2377
+msgid "PCG Editor"
+msgstr "PCG Editor"
+
 #: src/ui-imgui/debugger/pioz80_window.cpp:72
 msgid "Mode 0 - Output"
 msgstr "Mode 0 - Uscita"
@@ -13368,20 +13839,6 @@ msgstr "Per PC###profiler_tab_pc"
 msgid "Coverage###profiler_tab_cov"
 msgstr "Copertura###profiler_tab_cov"
 
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:683
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2789
-#: src/ui-imgui/plotter/plotter_window.cpp:494
-#, c-format
-msgid "File: %s"
-msgstr "File: %s"
-
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:685
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2791
-#: src/ui-imgui/plotter/plotter_window.cpp:496
-#, c-format
-msgid "System error: %s"
-msgstr "Errore di sistema: %s"
-
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:687
 msgid "Cannot create the log file; the log was turned off."
 msgstr "Impossibile creare il file di log; il log è stato disattivato."
@@ -13465,24 +13922,6 @@ msgstr "Esporta note PSG come MIDI"
 #, c-format
 msgid "Exported to %s, notes: %u"
 msgstr "Esportato in %s, note: %u"
-
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2784
-#: src/ui-imgui/plotter/plotter_window.cpp:552
-msgid "Writing to the file failed; the file may be incomplete."
-msgstr ""
-"La scrittura nel file non è riuscita; il file potrebbe essere incompleto."
-
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2786
-#: src/ui-imgui/plotter/plotter_window.cpp:558
-msgid "Closing the file failed; the data may not be complete on the disk."
-msgstr ""
-"La chiusura del file non è riuscita; i dati potrebbero non essere completi "
-"sul disco."
-
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
-#: src/ui-imgui/plotter/plotter_window.cpp:542
-msgid "Cannot open the file for writing."
-msgstr "Impossibile aprire il file in scrittura."
 
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3060
 msgid "Logs"
@@ -13973,7 +14412,7 @@ msgid "MZF body size"
 msgstr "Dimensione corpo MZF"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:461
-#: src/ui-imgui/topmenu/menu_debugger.cpp:623
+#: src/ui-imgui/topmenu/menu_debugger.cpp:630
 msgid "QDisk State"
 msgstr "Stato QDisk"
 
@@ -14048,7 +14487,7 @@ msgid "allocated"
 msgstr "allocato"
 
 #: src/ui-imgui/debugger/ramdisk_window.cpp:258
-#: src/ui-imgui/topmenu/menu_debugger.cpp:629
+#: src/ui-imgui/topmenu/menu_debugger.cpp:636
 msgid "Memory Disk State"
 msgstr "Stato Disco di memoria"
 
@@ -14078,10 +14517,6 @@ msgstr "Debugger"
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:168
 msgid "Breakpoint poke"
 msgstr "Poke da breakpoint"
-
-#: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:169
-msgid "Freeze"
-msgstr "Congelamento"
 
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:170
 msgid "Tape (CMT hack)"
@@ -17798,10 +18233,6 @@ msgstr "Aggiungi variabile##vars_empty_add"
 msgid "Clear Filter##vars_empty_clear"
 msgstr "Pulisci filtro##vars_empty_clear"
 
-#: src/ui-imgui/debugger/vars/vars_window.cpp:869
-msgid "Hex"
-msgstr "Hex"
-
 #: src/ui-imgui/debugger/vars/vars_window.cpp:872
 #: src/ui-imgui/debugger/vars/vars_window.cpp:875
 msgid "Persist"
@@ -18487,7 +18918,7 @@ msgstr "Configurazione joystick"
 msgid "Apply"
 msgstr "Applica"
 
-#: src/ui-imgui/main_window.cpp:125
+#: src/ui-imgui/main_window.cpp:127
 msgid "No audio device - running without sound"
 msgstr "Nessun dispositivo audio - esecuzione senza audio"
 
@@ -19144,13 +19575,6 @@ msgstr "Colore dei fosfori del monitor"
 msgid "White"
 msgstr "Bianco"
 
-#: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:57
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:268
-#: src/ui-imgui/plotter/plotter_window.cpp:190
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:67
-msgid "Green"
-msgstr "Verde"
-
 #: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:58
 msgid "Amber"
 msgstr "Ambra"
@@ -19260,29 +19684,29 @@ msgstr "Codice %02Xh, set %u, PCG RAM %03Xh"
 msgid "PCG-700 Characters###pcg700_chars"
 msgstr "Caratteri PCG-700###pcg700_chars"
 
-#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:131
+#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:132
 msgid "The PCG-700 is not connected."
 msgstr "Il PCG-700 non è collegato."
 
-#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:134
+#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:135
 #, c-format
 msgid "Display: %s"
 msgstr "Visualizzazione: %s"
 
-#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:134
+#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:135
 msgid "PCG RAM"
 msgstr "PCG RAM"
 
-#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:136
+#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:137
 #, c-format
 msgid "Control 0E012h: %02Xh"
 msgstr "Controllo 0E012h: %02Xh"
 
-#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:137
+#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:138
 msgid "Character set 1, codes 80h-FFh"
 msgstr "Set di caratteri 1, codici 80h-FFh"
 
-#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:139
+#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:140
 msgid "Character set 2, codes 80h-FFh"
 msgstr "Set di caratteri 2, codici 80h-FFh"
 
@@ -19341,11 +19765,6 @@ msgstr ""
 #: src/ui-imgui/overlay/overlay.cpp:119
 msgid "Media"
 msgstr "Supporti"
-
-#: src/ui-imgui/overlay/overlay.cpp:120
-#: src/ui-imgui/overlay/overlay_tab_machine.cpp:171
-msgid "Machine"
-msgstr "Macchina"
 
 #: src/ui-imgui/overlay/overlay.cpp:121
 #: src/ui-imgui/topmenu/interface/menu_display.cpp:45
@@ -19545,9 +19964,9 @@ msgstr "Protezione da scrittura"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1248
 #: src/ui-imgui/topmenu/menu_replay.cpp:161
-#: src/ui-imgui/topmenu/replay_window.cpp:392
-#: src/ui-imgui/topmenu/replay_window.cpp:413
-#: src/ui-imgui/topmenu/replay_window.cpp:424
+#: src/ui-imgui/topmenu/replay_window.cpp:393
+#: src/ui-imgui/topmenu/replay_window.cpp:414
+#: src/ui-imgui/topmenu/replay_window.cpp:425
 msgid "Rewind"
 msgstr "Torna al checkpoint"
 
@@ -19739,27 +20158,27 @@ msgstr "Registra in tempo reale"
 #: src/ui-imgui/overlay/overlay_actions.cpp:1312
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:266
 #: src/ui-imgui/topmenu/menu_replay.cpp:145
-#: src/ui-imgui/topmenu/replay_window.cpp:392
-#: src/ui-imgui/topmenu/replay_window.cpp:407
-#: src/ui-imgui/topmenu/replay_window.cpp:418
+#: src/ui-imgui/topmenu/replay_window.cpp:393
+#: src/ui-imgui/topmenu/replay_window.cpp:408
+#: src/ui-imgui/topmenu/replay_window.cpp:419
 msgid "Record Inputs..."
 msgstr "Registra input..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1313
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:267
 #: src/ui-imgui/topmenu/menu_replay.cpp:151
-#: src/ui-imgui/topmenu/replay_window.cpp:392
-#: src/ui-imgui/topmenu/replay_window.cpp:409
-#: src/ui-imgui/topmenu/replay_window.cpp:420
+#: src/ui-imgui/topmenu/replay_window.cpp:393
+#: src/ui-imgui/topmenu/replay_window.cpp:410
+#: src/ui-imgui/topmenu/replay_window.cpp:421
 msgid "Play Replay..."
 msgstr "Riproduci replay..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1314
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:268
 #: src/ui-imgui/topmenu/menu_replay.cpp:155
-#: src/ui-imgui/topmenu/replay_window.cpp:392
-#: src/ui-imgui/topmenu/replay_window.cpp:411
-#: src/ui-imgui/topmenu/replay_window.cpp:422
+#: src/ui-imgui/topmenu/replay_window.cpp:393
+#: src/ui-imgui/topmenu/replay_window.cpp:412
+#: src/ui-imgui/topmenu/replay_window.cpp:423
 msgid "Stop Replay"
 msgstr "Ferma replay"
 
@@ -20228,14 +20647,6 @@ msgstr ""
 msgid "Black"
 msgstr "Nero"
 
-#: src/ui-imgui/plotter/plotter_window.cpp:189
-msgid "Red"
-msgstr "Rosso"
-
-#: src/ui-imgui/plotter/plotter_window.cpp:191
-msgid "Blue"
-msgstr "Blu"
-
 #: src/ui-imgui/plotter/plotter_window.cpp:383
 msgid "The paper is empty"
 msgstr "La carta è vuota"
@@ -20252,10 +20663,6 @@ msgstr ""
 #: src/ui-imgui/plotter/plotter_window.cpp:653
 msgid "Nothing is drawn yet; there is nothing to save."
 msgstr "Non è ancora disegnato nulla; non c'è niente da salvare."
-
-#: src/ui-imgui/plotter/plotter_window.cpp:533
-msgid "The PNG image could not be created."
-msgstr "Impossibile creare l'immagine PNG."
 
 #: src/ui-imgui/plotter/plotter_window.cpp:579
 msgid "plotter.png"
@@ -20572,11 +20979,6 @@ msgstr "Dimensioni immagine: %u x %u"
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:604
 msgid "Area"
 msgstr "Area"
-
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:609
-msgid "Scale"
-msgstr "Scala"
 
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:375
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:630
@@ -22059,6 +22461,10 @@ msgstr "Porte I/O"
 msgid "Chips"
 msgstr "Chip"
 
+#: src/ui-imgui/topmenu/menu_debugger.cpp:603
+msgid "PCG Editor##menu_pcg_editor"
+msgstr "PCG Editor##menu_pcg_editor"
+
 #: src/ui-imgui/topmenu/menu_emulator.cpp:26
 msgid "Measuring of GDG Speed..."
 msgstr "Misurazione velocità GDG..."
@@ -22165,8 +22571,8 @@ msgid "Current frame %u of %u"
 msgstr "Fotogramma attuale %u di %u"
 
 #: src/ui-imgui/topmenu/menu_replay.cpp:272
-#: src/ui-imgui/topmenu/replay_window.cpp:429
-#: src/ui-imgui/topmenu/replay_window.cpp:437
+#: src/ui-imgui/topmenu/replay_window.cpp:430
+#: src/ui-imgui/topmenu/replay_window.cpp:438
 msgid "Seek"
 msgstr "Vai"
 
@@ -22295,12 +22701,12 @@ msgid "MCP Activity##menu_mcp_activity"
 msgstr "MCP Activity##menu_mcp_activity"
 
 #: src/ui-imgui/topmenu/replay_window.cpp:176
-#: src/ui-imgui/topmenu/replay_window.cpp:381
+#: src/ui-imgui/topmenu/replay_window.cpp:382
 msgid "History"
 msgstr "Cronologia"
 
 #: src/ui-imgui/topmenu/replay_window.cpp:191
-#: src/ui-imgui/topmenu/replay_window.cpp:381
+#: src/ui-imgui/topmenu/replay_window.cpp:382
 msgid "Started"
 msgstr "Inizio"
 
@@ -22315,7 +22721,7 @@ msgid "%.1f / %.1f MiB, checkpoints: %u"
 msgstr "%.1f / %.1f MiB, checkpoint: %u"
 
 #: src/ui-imgui/topmenu/replay_window.cpp:209
-#: src/ui-imgui/topmenu/replay_window.cpp:381
+#: src/ui-imgui/topmenu/replay_window.cpp:382
 msgid "Cuts"
 msgstr "Tagli"
 
@@ -22345,32 +22751,32 @@ msgstr ""
 msgid "Replay Control"
 msgstr "Controllo replay"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:289
+#: src/ui-imgui/topmenu/replay_window.cpp:290
 msgid "Seeking"
 msgstr "Spostamento"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:350
+#: src/ui-imgui/topmenu/replay_window.cpp:351
 #, c-format
 msgid "%u (frames %u - %u, %u kB)"
 msgstr "%u (fotogrammi %u - %u, %u kB)"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:357
+#: src/ui-imgui/topmenu/replay_window.cpp:358
 msgid "Checkpoints"
 msgstr "Checkpoint"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:362
+#: src/ui-imgui/topmenu/replay_window.cpp:363
 msgid "Rewinds"
 msgstr "Ritorni"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:367
+#: src/ui-imgui/topmenu/replay_window.cpp:368
 msgid "Seek target"
 msgstr "Fotogramma di destinazione"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:371
+#: src/ui-imgui/topmenu/replay_window.cpp:372
 msgid "Deviated"
 msgstr "Deviato"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:426
+#: src/ui-imgui/topmenu/replay_window.cpp:427
 msgid ""
 "Rewind goes back to the previous checkpoint; while recording the inputs "
 "after it are dropped."
@@ -22378,14 +22784,14 @@ msgstr ""
 "Rewind torna al checkpoint precedente; durante la registrazione gli ingressi "
 "successivi vengono scartati."
 
-#: src/ui-imgui/topmenu/replay_window.cpp:451
+#: src/ui-imgui/topmenu/replay_window.cpp:452
 #, c-format
 msgid "Frame %d = %s; back via a checkpoint, forward at maximum speed."
 msgstr ""
 "Fotogramma %d = %s; indietro tramite un checkpoint, avanti alla velocità "
 "massima."
 
-#: src/ui-imgui/topmenu/replay_window.cpp:456
+#: src/ui-imgui/topmenu/replay_window.cpp:457
 msgid "Available while playing a replay."
 msgstr "Disponibile durante la riproduzione di un replay."
 
@@ -22932,23 +23338,17 @@ msgid "MZ-800 Virtual Keyboard"
 msgstr "Tastiera virtuale MZ-800"
 
 #, c-format
-#~ msgid "Replaying the history - %u frames before the end"
-#~ msgstr "Riproduzione della cronologia - %u frame prima della fine"
+#~ msgid "Suggested %s from %u cell pairs."
+#~ msgstr "Proposto: %s (coppie di celle: %u)."
 
-#, c-format
-#~ msgid "In the past - %u frames (%llu T) before the end"
-#~ msgstr "Nel passato - %u frame (%llu T) prima della fine"
+#~ msgid "Grouping needs an even width."
+#~ msgstr "Il raggruppamento richiede una larghezza pari."
 
-#, c-format
-#~ msgid "%u frames (%s)"
-#~ msgstr "%u frame (%s)"
+#~ msgid "pcg.png"
+#~ msgstr "pcg.png"
 
-#, c-format
-#~ msgid "%.1f / %.1f MiB, %u checkpoints"
-#~ msgstr "%.1f / %.1f MiB, %u checkpoint"
-
-#~ msgid "disabled: works while a replay plays"
-#~ msgstr "disabilitato: funziona durante la riproduzione di un replay"
+#~ msgid "Open in PCG Editor...##mb_row_pcg"
+#~ msgstr "Apri in PCG Editor...##mb_row_pcg"
 
 #~ msgid "PCG palette"
 #~ msgstr "Palette PCG"
@@ -26045,9 +26445,6 @@ msgstr "Tastiera virtuale MZ-800"
 #~ msgid "Click here to change the time info mode."
 #~ msgstr "Clicca qui per cambiare la modalità di informazione tempo."
 
-#~ msgid "Block"
-#~ msgstr "Blocco"
-
 #~ msgid "of"
 #~ msgstr "di"
 
@@ -26504,3 +26901,22 @@ msgstr "Tastiera virtuale MZ-800"
 #~ msgstr ""
 #~ "Attiva un secondo PSG (SN76489) sulla porta 0xF3, fornendo suono stereo "
 #~ "simile al MZ-1500."
+
+#, c-format
+#~ msgid "Replaying the history - %u frames before the end"
+#~ msgstr "Riproduzione della cronologia - %u frame prima della fine"
+
+#, c-format
+#~ msgid "In the past - %u frames (%llu T) before the end"
+#~ msgstr "Nel passato - %u frame (%llu T) prima della fine"
+
+#, c-format
+#~ msgid "%u frames (%s)"
+#~ msgstr "%u frame (%s)"
+
+#, c-format
+#~ msgid "%.1f / %.1f MiB, %u checkpoints"
+#~ msgstr "%.1f / %.1f MiB, %u checkpoint"
+
+#~ msgid "disabled: works while a replay plays"
+#~ msgstr "disabilitato: funziona durante la riproduzione di un replay"

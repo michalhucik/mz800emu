@@ -598,6 +598,13 @@ void imgui_menu_debugger(en_DBG_MENU_CALLER caller)
             {
                 g_gui->showGdgStateWindow = !g_gui->showGdgStateWindow;
             };
+#if (MZARCH == 1500) && defined(MZ800EMU_CFG_DEBUGGER_ENABLED)
+            /* PCG Editor: prohlížeč znaků PCG MZ-1500 (pcg_window.h). */
+            if (ImGui::MenuItem(_L("PCG Editor##menu_pcg_editor"), "Alt+Shift+X", g_gui->showPcgEditorWindow))
+            {
+                g_gui->showPcgEditorWindow = !g_gui->showPcgEditorWindow;
+            };
+#endif
 
             ImGui::EndMenu();
         };
