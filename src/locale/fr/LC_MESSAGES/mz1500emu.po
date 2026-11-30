@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 15:37+0100\n"
+"POT-Creation-Date: 2026-11-30 18:30+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -670,7 +670,7 @@ msgstr "Capturer l'audio démarre et arrête la capture."
 #: src/ui-imgui/topmenu/devices/menu_cmt.cpp:389
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:98
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:124
-#: src/ui-imgui/topmenu/menu_replay.cpp:258
+#: src/ui-imgui/topmenu/menu_replay.cpp:278
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:496
 msgid "Cancel"
 msgstr "Annuler"
@@ -700,6 +700,7 @@ msgid "Audio Capture Control"
 msgstr "Contrôle de la capture audio"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:449
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:253
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1716
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1734
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1388
@@ -708,7 +709,9 @@ msgstr "Contrôle de la capture audio"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:409
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:508
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:233
-#: src/ui-imgui/topmenu/replay_window.cpp:184
+#: src/ui-imgui/topmenu/menu_replay.cpp:183
+#: src/ui-imgui/topmenu/replay_window.cpp:177
+#: src/ui-imgui/topmenu/replay_window.cpp:280
 #: src/ui-imgui/videorec/videorec_menu.cpp:98
 msgid "Off"
 msgstr "Off"
@@ -743,7 +746,7 @@ msgstr "Enregistré"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:479
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:481
-#: src/ui-imgui/topmenu/replay_window.cpp:281
+#: src/ui-imgui/topmenu/replay_window.cpp:377
 msgid "Last result"
 msgstr "Dernier résultat"
 
@@ -754,7 +757,7 @@ msgstr "Fichiers"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:498
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:651
-#: src/ui-imgui/topmenu/replay_window.cpp:291
+#: src/ui-imgui/topmenu/replay_window.cpp:391
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:242
 msgid "Controls"
 msgstr "Commandes"
@@ -771,7 +774,7 @@ msgstr "Arrêter la capture audio"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:512
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:672
-#: src/ui-imgui/topmenu/replay_window.cpp:362
+#: src/ui-imgui/topmenu/replay_window.cpp:465
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:323
 msgid "show or hide"
 msgstr "afficher ou masquer"
@@ -1995,7 +1998,7 @@ msgid "Stopped"
 msgstr "Arrêté"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:755
-#: src/ui-imgui/topmenu/replay_window.cpp:198
+#: src/ui-imgui/topmenu/replay_window.cpp:294
 msgid "Playing"
 msgstr "Lecture"
 
@@ -2004,7 +2007,7 @@ msgid "Waiting for motor"
 msgstr "Attente du moteur"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:757
-#: src/ui-imgui/debugger/debugger_window.cpp:315
+#: src/ui-imgui/debugger/debugger_window.cpp:325
 #: src/ui-imgui/overlay/overlay.cpp:970
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:176
 msgid "Paused"
@@ -2014,7 +2017,7 @@ msgstr "En pause"
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:422
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:582
 #: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:599
-#: src/ui-imgui/topmenu/replay_window.cpp:188
+#: src/ui-imgui/topmenu/replay_window.cpp:284
 msgid "Recording"
 msgstr "Enregistrement"
 
@@ -2375,6 +2378,8 @@ msgstr "Exécution"
 #: src/ui-imgui/debugger/membrowser/membrowser_fill_dialog.cpp:380
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:600
+#: src/ui-imgui/topmenu/replay_window.cpp:194
+#: src/ui-imgui/topmenu/replay_window.cpp:381
 msgid "Length"
 msgstr "Longueur"
 
@@ -2539,8 +2544,8 @@ msgstr "Propriétés de la cassette"
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:402
-#: src/ui-imgui/topmenu/replay_window.cpp:224
-#: src/ui-imgui/topmenu/replay_window.cpp:230
+#: src/ui-imgui/topmenu/replay_window.cpp:320
+#: src/ui-imgui/topmenu/replay_window.cpp:326
 msgid "File"
 msgstr "Fichier"
 
@@ -4413,12 +4418,14 @@ msgstr "Tout"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
 #: src/ui-imgui/memext/memext_map_window.cpp:207
+#: src/ui-imgui/topmenu/replay_window.cpp:201
+#: src/ui-imgui/topmenu/replay_window.cpp:381
 msgid "Memory"
 msgstr "Mémoire"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
 #: src/ui-imgui/topmenu/menu_debugger.cpp:547
-#: src/ui-imgui/topmenu/replay_window.cpp:246
+#: src/ui-imgui/topmenu/replay_window.cpp:342
 msgid "Events"
 msgstr "Évènements"
 
@@ -5110,7 +5117,7 @@ msgstr "activé"
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3086
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2990
-#: src/ui-imgui/topmenu/replay_window.cpp:250
+#: src/ui-imgui/topmenu/replay_window.cpp:346
 msgid "off"
 msgstr "désactivé"
 
@@ -5134,9 +5141,10 @@ msgstr "Politique de conflit :"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3744
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2375
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2480
-#: src/ui-imgui/topmenu/menu_replay.cpp:249
-#: src/ui-imgui/topmenu/replay_window.cpp:243
-#: src/ui-imgui/topmenu/replay_window.cpp:284
+#: src/ui-imgui/topmenu/menu_replay.cpp:269
+#: src/ui-imgui/topmenu/replay_window.cpp:339
+#: src/ui-imgui/topmenu/replay_window.cpp:381
+#: src/ui-imgui/topmenu/replay_window.cpp:383
 msgid "Frame"
 msgstr "Frame"
 
@@ -5334,6 +5342,8 @@ msgstr ""
 
 #: src/ui-imgui/debugger/ctc_window.cpp:258
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:618
+#: src/ui-imgui/topmenu/replay_window.cpp:184
+#: src/ui-imgui/topmenu/replay_window.cpp:381
 msgid "State"
 msgstr "État"
 
@@ -5803,58 +5813,188 @@ msgstr "Remplacer##dasm_overwrite_yes"
 msgid "Disassembler###dasm_window"
 msgstr "Désassembleur###dasm_window"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:140
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:141
 msgid "disabled: a step back is running"
 msgstr "désactivé : un pas en arrière est en cours"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:157
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:158
 msgid "disabled: Freeze Bytes are set"
 msgstr "désactivé : des Freeze Bytes sont définis"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:158
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:159
 msgid "disabled: the plotter is active"
 msgstr "désactivé : le plotter est actif"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:159
-msgid "disabled: waiting until autotype or the tape recording ends"
-msgstr "désactivé : attente de la fin de l'autotype ou de l'enregistrement sur cassette"
-
 #: src/ui-imgui/debugger/dbgapi_helpers.cpp:160
+msgid "disabled: waiting until autotype or the tape recording ends"
+msgstr ""
+"désactivé : attente de la fin de l'autotype ou de l'enregistrement sur "
+"cassette"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:161
 msgid "disabled: an input replay is being recorded"
 msgstr "désactivé : un replay est en cours d'enregistrement"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:161
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:162
 msgid "disabled: works while a replay plays or with the step-back history on"
-msgstr "désactivé : fonctionne pendant la lecture d'un replay ou avec l'historique de pas en arrière activé"
+msgstr ""
+"désactivé : fonctionne pendant la lecture d'un replay ou avec l'historique "
+"de pas en arrière activé"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:167
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:168
 msgid "disabled: the replay deviated"
 msgstr "désactivé : le replay a dévié"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:290
-msgid "MZ-800 Debugger - Disassembly #1"
-msgstr "Débogueur MZ-800 - Disassembly #1"
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:224
+msgid "when it was switched on"
+msgstr "depuis son activation"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:292
-msgid "MZ-1500 Debugger - Disassembly #1"
-msgstr "Débogueur MZ-1500 - Disassembly #1"
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:225
+msgid "after a write in a pause"
+msgstr "après une écriture en pause"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:294
-msgid "MZ-700 Debugger - Disassembly #1"
-msgstr "Débogueur MZ-700 - Disassembly #1"
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:226
+msgid "after a change of devices or media"
+msgstr "après un changement de périphériques ou de supports"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:296
-msgid "MZ Debugger - Disassembly #1"
-msgstr "Débogueur MZ - Disassembly #1"
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:227
+msgid "after a change of settings"
+msgstr "après un changement des paramètres"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:315
-msgid "Running at max speed"
-msgstr "En marche à vitesse maximale"
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:228
+msgid "after loading a snapshot"
+msgstr "après le chargement d'un snapshot"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:315
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:229
+msgid "after a breakpoint action"
+msgstr "après une action de breakpoint"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:230
+msgid "after a write to a disk or a tape file"
+msgstr "après une écriture sur une disquette ou dans un fichier de bande"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:231
+msgid "after a reset in a pause"
+msgstr "après un reset en pause"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:232
+msgid "after a write to the Unicard SD card"
+msgstr "après une écriture sur la carte SD de l'Unicard"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:233
+msgid "after a write to a virtual Quick Disk"
+msgstr "après une écriture sur un Quick Disk virtuel"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:234
+msgid "after printer output into a file"
+msgstr "après une sortie d'imprimante dans un fichier"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:246
+msgid "Running, in the past"
+msgstr "En cours, dans le passé"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:246
+#: src/ui-imgui/debugger/debugger_window.cpp:325
 #: src/ui-imgui/version_check/imgui_version_check.cpp:348
 msgid "Running"
 msgstr "En cours"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:248
+msgid "Off: Freeze Bytes are set"
+msgstr "Désactivé : des Freeze Bytes sont définis"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:249
+msgid "Off: the plotter is active"
+msgstr "Désactivé : le plotter est actif"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:250
+msgid "Waiting until autotype or the tape recording ends"
+msgstr "Attente de la fin de l'autotype ou de l'enregistrement sur cassette"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:251
+msgid "Off: an input replay is recorded or played"
+msgstr "Désactivé : un replay est enregistré ou lu"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:252
+msgid "Off: starts when the debugger is open"
+msgstr "Désactivé : démarre quand le débogueur est ouvert"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:270
+msgid ""
+"The step-back history after this point was dropped; the emulation goes on "
+"live from here."
+msgstr ""
+"L'historique du pas en arrière après ce point a été abandonné ; l'émulation "
+"continue en direct à partir d'ici."
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:275
+#, c-format
+msgid "The step-back history was cut %s; a new history starts here."
+msgstr ""
+"L'historique du pas en arrière a été coupé %s ; un nouvel historique "
+"commence ici."
+
+#: src/ui-imgui/debugger/debugger_window.cpp:300
+msgid "MZ-800 Debugger - Disassembly #1"
+msgstr "Débogueur MZ-800 - Disassembly #1"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:302
+msgid "MZ-1500 Debugger - Disassembly #1"
+msgstr "Débogueur MZ-1500 - Disassembly #1"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:304
+msgid "MZ-700 Debugger - Disassembly #1"
+msgstr "Débogueur MZ-700 - Disassembly #1"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:306
+msgid "MZ Debugger - Disassembly #1"
+msgstr "Débogueur MZ - Disassembly #1"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:325
+msgid "Running at max speed"
+msgstr "En marche à vitesse maximale"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:378
+#, c-format
+msgid "Replaying the history - frames to the end: %u"
+msgstr "Relecture de l'historique - images jusqu'à la fin : %u"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:380
+msgid "In the past - at the end of the history"
+msgstr "Dans le passé - à la fin de l'historique"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:382
+#, c-format
+msgid "In the past - frames to the end: %u (%llu T)"
+msgstr "Dans le passé - images jusqu'à la fin : %u (%llu T)"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:384
+msgid "Live keyboard and joystick input is ignored."
+msgstr "Les entrées en direct du clavier et du joystick sont ignorées."
+
+#: src/ui-imgui/debugger/debugger_window.cpp:385
+#: src/ui-imgui/topmenu/replay_window.cpp:217
+#: src/ui-imgui/topmenu/replay_window.cpp:221
+msgid "Go to end"
+msgstr "Aller à la fin"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:386
+#: src/ui-imgui/topmenu/replay_window.cpp:217
+#: src/ui-imgui/topmenu/replay_window.cpp:229
+msgid "Resume live here"
+msgstr "Reprendre en direct ici"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:464
+msgid "Go back to the end of the history and stay paused there."
+msgstr "Revient à la fin de l'historique et y reste en pause."
+
+#: src/ui-imgui/debugger/debugger_window.cpp:474
+msgid ""
+"Drop the history after this point and go on live from here (any change of "
+"the machine does the same)."
+msgstr ""
+"Abandonne l'historique après ce point et continue en direct à partir d'ici "
+"(toute modification de la machine fait de même)."
 
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1201
 msgid "[OK]"
@@ -6059,6 +6199,8 @@ msgstr "Quand la fenêtre est ouverte"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:382
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:419
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:516
+#: src/ui-imgui/topmenu/menu_replay.cpp:187
+#: src/ui-imgui/topmenu/replay_window.cpp:177
 msgid "Always"
 msgstr "Toujours"
 
@@ -8309,37 +8451,37 @@ msgstr "Pas à pas détaillé"
 msgid "Execute single instruction"
 msgstr "Exécuter une seule instruction"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:220
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:222
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:221
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:223
 msgid "Undo the last instruction step"
 msgstr "Annuler le dernier pas d'instruction"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:223
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:224
 msgid "Step Back"
 msgstr "Pas en arrière"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:232
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:234
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:233
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:235
 msgid "Run to cursor address"
 msgstr "Exécuter jusqu'à l'adresse du curseur"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:232
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:233
 msgid "disabled: cursor is at current PC"
 msgstr "désactivé : le curseur est sur le PC actuel"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:235
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:236
 msgid "Run to Cursor"
 msgstr "Exécuter jusqu'au curseur"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:247
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:248
 msgid "Breakpoints window"
 msgstr "Fenêtre Breakpoints"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:251
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:252
 msgid "Memory Browser window"
 msgstr "Fenêtre Memory Browser"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:255
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:256
 msgid "Disassembler window"
 msgstr "Fenêtre Disassembler"
 
@@ -12000,7 +12142,7 @@ msgid "Bytes (hex)"
 msgstr "Octets (hex)"
 
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
-#: src/ui-imgui/topmenu/replay_window.cpp:342
+#: src/ui-imgui/topmenu/replay_window.cpp:442
 msgid "Current"
 msgstr "Actuelle"
 
@@ -19447,10 +19589,10 @@ msgid "Write protect"
 msgstr "Protection en écriture"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1248
-#: src/ui-imgui/topmenu/menu_replay.cpp:157
-#: src/ui-imgui/topmenu/replay_window.cpp:292
-#: src/ui-imgui/topmenu/replay_window.cpp:313
-#: src/ui-imgui/topmenu/replay_window.cpp:324
+#: src/ui-imgui/topmenu/menu_replay.cpp:161
+#: src/ui-imgui/topmenu/replay_window.cpp:392
+#: src/ui-imgui/topmenu/replay_window.cpp:413
+#: src/ui-imgui/topmenu/replay_window.cpp:424
 msgid "Rewind"
 msgstr "Revenir au checkpoint"
 
@@ -19641,34 +19783,34 @@ msgstr "Enregistrer en temps réel"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1312
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:266
-#: src/ui-imgui/topmenu/menu_replay.cpp:141
-#: src/ui-imgui/topmenu/replay_window.cpp:292
-#: src/ui-imgui/topmenu/replay_window.cpp:307
-#: src/ui-imgui/topmenu/replay_window.cpp:318
+#: src/ui-imgui/topmenu/menu_replay.cpp:145
+#: src/ui-imgui/topmenu/replay_window.cpp:392
+#: src/ui-imgui/topmenu/replay_window.cpp:407
+#: src/ui-imgui/topmenu/replay_window.cpp:418
 msgid "Record Inputs..."
 msgstr "Enregistrer les entrées..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1313
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:267
-#: src/ui-imgui/topmenu/menu_replay.cpp:147
-#: src/ui-imgui/topmenu/replay_window.cpp:292
-#: src/ui-imgui/topmenu/replay_window.cpp:309
-#: src/ui-imgui/topmenu/replay_window.cpp:320
+#: src/ui-imgui/topmenu/menu_replay.cpp:151
+#: src/ui-imgui/topmenu/replay_window.cpp:392
+#: src/ui-imgui/topmenu/replay_window.cpp:409
+#: src/ui-imgui/topmenu/replay_window.cpp:420
 msgid "Play Replay..."
 msgstr "Lire un replay..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1314
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:268
-#: src/ui-imgui/topmenu/menu_replay.cpp:151
-#: src/ui-imgui/topmenu/replay_window.cpp:292
-#: src/ui-imgui/topmenu/replay_window.cpp:311
-#: src/ui-imgui/topmenu/replay_window.cpp:322
+#: src/ui-imgui/topmenu/menu_replay.cpp:155
+#: src/ui-imgui/topmenu/replay_window.cpp:392
+#: src/ui-imgui/topmenu/replay_window.cpp:411
+#: src/ui-imgui/topmenu/replay_window.cpp:422
 msgid "Stop Replay"
 msgstr "Arrêter le replay"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1315
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:269
-#: src/ui-imgui/topmenu/menu_replay.cpp:170
+#: src/ui-imgui/topmenu/menu_replay.cpp:174
 msgid "Replay Control..."
 msgstr "Contrôle du replay..."
 
@@ -19880,25 +20022,25 @@ msgid "Stop Recording"
 msgstr "Arrêter l'enregistrement"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:223
-#: src/ui-imgui/topmenu/menu_replay.cpp:178
+#: src/ui-imgui/topmenu/menu_replay.cpp:198
 #, c-format
 msgid "Recording: frame %u, %u events"
 msgstr "Enregistrement : image %u, %u événements"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:225
-#: src/ui-imgui/topmenu/menu_replay.cpp:186
+#: src/ui-imgui/topmenu/menu_replay.cpp:206
 #, c-format
 msgid "Playing: frame %u / %u"
 msgstr "Lecture : image %u / %u"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:228
-#: src/ui-imgui/topmenu/menu_replay.cpp:193
+#: src/ui-imgui/topmenu/menu_replay.cpp:213
 #, c-format
 msgid "Deviated: %s"
 msgstr "Dévié : %s"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:231
-#: src/ui-imgui/topmenu/menu_replay.cpp:198
+#: src/ui-imgui/topmenu/menu_replay.cpp:218
 #, c-format
 msgid "Last: %s"
 msgstr "Dernier : %s"
@@ -19908,7 +20050,7 @@ msgid "Status:"
 msgstr "État :"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:260
-#: src/ui-imgui/topmenu/menu_replay.cpp:133
+#: src/ui-imgui/topmenu/menu_replay.cpp:137
 msgid "Replay"
 msgstr "Replay"
 
@@ -22027,7 +22169,7 @@ msgstr "Mode développement"
 msgid "ImGui Demo"
 msgstr "ImGui Demo"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:145
+#: src/ui-imgui/topmenu/menu_replay.cpp:149
 msgid ""
 "Record keyboard, joystick, resets and debugger writes from a start snapshot, "
 "to repeat the run exactly later."
@@ -22036,7 +22178,7 @@ msgstr ""
 "du débogueur depuis un instantané de départ, pour répéter exactement "
 "l'exécution plus tard."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:161
+#: src/ui-imgui/topmenu/menu_replay.cpp:165
 msgid ""
 "Go back to the previous checkpoint (again = further back). While recording, "
 "the inputs after the checkpoint are dropped and the recording goes on from "
@@ -22047,11 +22189,11 @@ msgstr ""
 "l'enregistrement reprend à partir de là. Impossible au-delà d'une écriture "
 "sur un disque ou sur la cassette."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:164
+#: src/ui-imgui/topmenu/menu_replay.cpp:168
 msgid "Seek..."
 msgstr "Aller à l'image..."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:169
+#: src/ui-imgui/topmenu/menu_replay.cpp:173
 msgid ""
 "Jump the playback to a frame: back via a checkpoint, forward at maximum "
 "speed."
@@ -22059,95 +22201,117 @@ msgstr ""
 "Place la lecture sur une image : en arrière via un checkpoint, en avant à la "
 "vitesse maximale."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:181
+#: src/ui-imgui/topmenu/menu_replay.cpp:180
+#: src/ui-imgui/topmenu/replay_window.cpp:174
+msgid "Step-Back History"
+msgstr "Historique du pas en arrière"
+
+#: src/ui-imgui/topmenu/menu_replay.cpp:184
+#: src/ui-imgui/topmenu/replay_window.cpp:177
+msgid "While debugging"
+msgstr "Pendant le débogage"
+
+#: src/ui-imgui/topmenu/menu_replay.cpp:186
+msgid "The history runs while the debugger is open (default)."
+msgstr "L'historique fonctionne tant que le débogueur est ouvert (par défaut)."
+
+#: src/ui-imgui/topmenu/menu_replay.cpp:191
+msgid ""
+"Keep the inputs and checkpoints in memory, so that Step Back works also "
+"without an input replay."
+msgstr ""
+"Garde les entrées et les checkpoints en mémoire pour que le pas en arrière "
+"fonctionne aussi sans replay."
+
+#: src/ui-imgui/topmenu/menu_replay.cpp:201
 #, c-format
 msgid "Rewinds: %u"
 msgstr "Retours : %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:189
+#: src/ui-imgui/topmenu/menu_replay.cpp:209
 #, c-format
 msgid "Seeking to frame %u"
 msgstr "Vers l'image %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:202
+#: src/ui-imgui/topmenu/menu_replay.cpp:222
 msgid "No replay"
 msgstr "Aucun replay"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:208
+#: src/ui-imgui/topmenu/menu_replay.cpp:228
 msgid "Checkpoints: off"
 msgstr "Checkpoints : désactivés"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:212
+#: src/ui-imgui/topmenu/menu_replay.cpp:232
 #, c-format
 msgid "Checkpoints: %u (frames %u - %u, %u kB)"
 msgstr "Checkpoints : %u (images %u - %u, %u Ko)"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:228
+#: src/ui-imgui/topmenu/menu_replay.cpp:248
 msgid "Seek Replay"
 msgstr "Aller dans le replay"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:247
+#: src/ui-imgui/topmenu/menu_replay.cpp:267
 #, c-format
 msgid "Current frame %u of %u"
 msgstr "Image actuelle %u sur %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:252
-#: src/ui-imgui/topmenu/replay_window.cpp:329
-#: src/ui-imgui/topmenu/replay_window.cpp:337
+#: src/ui-imgui/topmenu/menu_replay.cpp:272
+#: src/ui-imgui/topmenu/replay_window.cpp:429
+#: src/ui-imgui/topmenu/replay_window.cpp:437
 msgid "Seek"
 msgstr "Aller"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:286
+#: src/ui-imgui/topmenu/menu_replay.cpp:306
 msgid "Record Inputs"
 msgstr "Enregistrer les entrées"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:286
+#: src/ui-imgui/topmenu/menu_replay.cpp:306
 msgid "Play Replay"
 msgstr "Lire un replay"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:302
-#: src/ui-imgui/topmenu/menu_replay.cpp:331
+#: src/ui-imgui/topmenu/menu_replay.cpp:322
+#: src/ui-imgui/topmenu/menu_replay.cpp:351
 msgid "Replay failed"
 msgstr "Échec du replay"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:303
-#: src/ui-imgui/topmenu/menu_replay.cpp:332
+#: src/ui-imgui/topmenu/menu_replay.cpp:323
+#: src/ui-imgui/topmenu/menu_replay.cpp:352
 msgid "Replay Error"
 msgstr "Erreur de replay"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:318
+#: src/ui-imgui/topmenu/menu_replay.cpp:338
 msgid "Replay recorded"
 msgstr "Replay enregistré"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:322
+#: src/ui-imgui/topmenu/menu_replay.cpp:342
 msgid "Replay ended"
 msgstr "Replay terminé"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:326
+#: src/ui-imgui/topmenu/menu_replay.cpp:346
 #, c-format
 msgid "Replay differs from the recording at frame %u (%s)"
 msgstr "Le replay diffère de l'enregistrement à l'image %u (%s)"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:328
+#: src/ui-imgui/topmenu/menu_replay.cpp:348
 msgid "Replay Desync"
 msgstr "Désynchronisation du replay"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:388
+#: src/ui-imgui/topmenu/menu_replay.cpp:408
 #, c-format
 msgid "REPLAY REC %u"
 msgstr "REPLAY ENR %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:392
+#: src/ui-imgui/topmenu/menu_replay.cpp:412
 #, c-format
 msgid "REPLAY SEEK %u -> %u"
 msgstr "REPLAY SAUT %u -> %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:396
+#: src/ui-imgui/topmenu/menu_replay.cpp:416
 #, c-format
 msgid "REPLAY PLAY %u / %u%s"
 msgstr "REPLAY LECT %u / %u%s"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:397
+#: src/ui-imgui/topmenu/menu_replay.cpp:417
 msgid " (deviated)"
 msgstr " (dévié)"
 
@@ -22220,36 +22384,83 @@ msgstr "Configuration de la vérification de version"
 msgid "MCP Activity##menu_mcp_activity"
 msgstr "MCP Activity##menu_mcp_activity"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:152
+#: src/ui-imgui/topmenu/replay_window.cpp:176
+#: src/ui-imgui/topmenu/replay_window.cpp:381
+msgid "History"
+msgstr "Historique"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:191
+#: src/ui-imgui/topmenu/replay_window.cpp:381
+msgid "Started"
+msgstr "Début"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:198
+#, c-format
+msgid "%s (frames: %u)"
+msgstr "%s (images : %u)"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:204
+#, c-format
+msgid "%.1f / %.1f MiB, checkpoints: %u"
+msgstr "%.1f / %.1f Mio, checkpoints : %u"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:209
+#: src/ui-imgui/topmenu/replay_window.cpp:381
+msgid "Cuts"
+msgstr "Coupures"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:233
+msgid ""
+"The history runs all the time; a change it cannot repeat starts a new one."
+msgstr ""
+"L'historique fonctionne en permanence ; une modification impossible à "
+"répéter en démarre un nouveau."
+
+#: src/ui-imgui/topmenu/replay_window.cpp:235
+msgid ""
+"The history runs while the debugger is open; a change it cannot repeat "
+"starts a new one."
+msgstr ""
+"L'historique fonctionne tant que le débogueur est ouvert ; une modification "
+"impossible à répéter en démarre un nouveau."
+
+#: src/ui-imgui/topmenu/replay_window.cpp:237
+msgid ""
+"The history is off; Step Back then works only while an input replay plays."
+msgstr ""
+"L'historique est désactivé ; le pas en arrière ne fonctionne alors que "
+"pendant la lecture d'un replay."
+
+#: src/ui-imgui/topmenu/replay_window.cpp:248
 msgid "Replay Control"
 msgstr "Contrôle du replay"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:193
+#: src/ui-imgui/topmenu/replay_window.cpp:289
 msgid "Seeking"
 msgstr "Saut en cours"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:254
+#: src/ui-imgui/topmenu/replay_window.cpp:350
 #, c-format
 msgid "%u (frames %u - %u, %u kB)"
 msgstr "%u (images %u - %u, %u Ko)"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:261
+#: src/ui-imgui/topmenu/replay_window.cpp:357
 msgid "Checkpoints"
 msgstr "Checkpoints"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:266
+#: src/ui-imgui/topmenu/replay_window.cpp:362
 msgid "Rewinds"
 msgstr "Retours"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:271
+#: src/ui-imgui/topmenu/replay_window.cpp:367
 msgid "Seek target"
 msgstr "Image cible"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:275
+#: src/ui-imgui/topmenu/replay_window.cpp:371
 msgid "Deviated"
 msgstr "Dévié"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:326
+#: src/ui-imgui/topmenu/replay_window.cpp:426
 msgid ""
 "Rewind goes back to the previous checkpoint; while recording the inputs "
 "after it are dropped."
@@ -22257,13 +22468,13 @@ msgstr ""
 "Rewind revient au checkpoint précédent ; pendant l'enregistrement, les "
 "entrées suivantes sont abandonnées."
 
-#: src/ui-imgui/topmenu/replay_window.cpp:351
+#: src/ui-imgui/topmenu/replay_window.cpp:451
 #, c-format
 msgid "Frame %d = %s; back via a checkpoint, forward at maximum speed."
 msgstr ""
 "Image %d = %s ; en arrière via un checkpoint, en avant à la vitesse maximale."
 
-#: src/ui-imgui/topmenu/replay_window.cpp:356
+#: src/ui-imgui/topmenu/replay_window.cpp:456
 msgid "Available while playing a replay."
 msgstr "Disponible pendant la lecture d'un replay."
 
@@ -22810,6 +23021,22 @@ msgstr "Clavier virtuel MZ-1500"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "Clavier virtuel MZ-800"
+
+#, c-format
+#~ msgid "Replaying the history - %u frames before the end"
+#~ msgstr "Relecture de l'historique - %u images avant la fin"
+
+#, c-format
+#~ msgid "In the past - %u frames (%llu T) before the end"
+#~ msgstr "Dans le passé - %u images (%llu T) avant la fin"
+
+#, c-format
+#~ msgid "%u frames (%s)"
+#~ msgstr "%u images (%s)"
+
+#, c-format
+#~ msgid "%.1f / %.1f MiB, %u checkpoints"
+#~ msgstr "%.1f / %.1f Mio, %u checkpoints"
 
 #~ msgid "disabled: works while a replay plays"
 #~ msgstr "désactivé : fonctionne pendant la lecture d'un replay"

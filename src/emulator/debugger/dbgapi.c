@@ -6304,7 +6304,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             char err[sizeof ( p->error )];
             err[0] = '\0';
             const char *e = replay_hist_config ( p->enabled, p->budget_mb, p->interval, p->truncate_here,
-                                                 err, sizeof ( err ) );
+                                                 p->set_setting ? p->setting : -1, err, sizeof ( err ) );
             g_strlcpy ( p->error, e ? e : "", sizeof ( p->error ) );
             rq->success = ( e == NULL );
             break;

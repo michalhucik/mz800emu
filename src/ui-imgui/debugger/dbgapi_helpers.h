@@ -47,6 +47,7 @@
 #include <stddef.h>
 
 #include "emulator/debugger/dbgapi_cmdrq.h"
+#include "emulator/replay.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -163,6 +164,81 @@ bool dbg_ui_step_back(void);
  * @pre UI vlákno.
  */
 bool dbg_ui_step_back_available(const char **why);
+
+/* ============================================================================
+ * Historie kroku zpět (režim historie, replay.h)
+ * ============================================================================ */
+
+/**
+ * @brief Změní nastavení historie kroku zpět (INI `[REPLAY] history`).
+ *
+ * Přes CMD_HISTORY_CONFIG na emu vlákně (replay_hist_config()); osa se
+ * podle nového nastavení hned spustí nebo zastaví a hodnota se uloží
+ * s konfigurací.
+ *
+ * @param setting en_REPLAY_HIST_SETTING (OFF, DEBUGGER, ALWAYS).
+ * @return true = přijato, false = chyba nebo timeout fronty.
+ * @pre UI vlákno.
+ */
+bool dbg_ui_history_set_setting(int setting);
+
+/**
+ * @brief Resume live here: v minulosti zahodí historii za tímto bodem, dál živě.
+ *
+ * Přes CMD_HISTORY_CONFIG s `truncate_here` (replay_hist_config()). Zahození
+ * nehlásí oznámením (uživatel ho vyvolal sám): čítač zahození, který
+ * zvedne, si oznámení přeskočí (dbg_ui_history_drop_message()).
+ *
+ * @return true = přijato, false = chyba (stroj není v minulosti, neběží
+ *         pauza) nebo timeout fronty.
+ * @pre UI vlákno, emulace v pauze, osa v minulosti.
+ */
+bool dbg_ui_history_resume_live(void);
+
+/**
+ * @brief Go to end: přejde na konec osy historie (goto na `end_ticks`), v pauze.
+ *
+ * Požadavek replay_request_goto() s potlačenými breakpointy. Výsledek
+ * ohlásí volající předáním čísla požadavku imgui_replay_request() (nabídka
+ * Replay, chyba jako u ostatních požadavků); helper sám na UI nabídky
+ * nezávisí (linkují ho i testy bez nich).
+ *
+ * @return Číslo požadavku, 0 = osa neběží nebo stroj není v minulosti (nic se neposlalo).
+ * @pre UI vlákno, emulace v pauze.
+ */
+uint32_t dbg_ui_history_go_to_end(void);
+
+/**
+ * @brief Text důvodu začátku nebo řezu osy pro uživatele (přeložený).
+ *
+ * @param reason Důvod z jádra (st_REPLAY_HIST_STATUS.begin_reason,
+ *               drop_reason): "start", "state_changed", "device_changed", ...
+ * @return Přeložený text ve tvaru "after a write in a pause"; neznámý
+ *         důvod vrátí beze změny.
+ */
+const char *dbg_ui_history_reason_text(const char *reason);
+
+/**
+ * @brief Text stavu osy pro uživatele (přeložený): "Running", "Off", "Off: Freeze Bytes are set", ...
+ * @param hs Stav osy.
+ * @return Přeložený text.
+ */
+const char *dbg_ui_history_state_text(const st_REPLAY_HIST_STATUS *hs);
+
+/**
+ * @brief Nové zahození historie zásahem v minulosti od posledního dotazu: text oznámení.
+ *
+ * Porovná čítač st_REPLAY_HIST_STATUS.drops s posledním viděným. Zahození
+ * vyvolané tlačítkem Resume live here (dbg_ui_history_resume_live()) se
+ * přeskočí.
+ *
+ * @param hs        Stav osy.
+ * @param[out] buf  Text oznámení (přeložený).
+ * @param size      Velikost @p buf.
+ * @return true = je co oznámit (@p buf vyplněn).
+ * @pre UI vlákno; volat jednou za snímek z jednoho místa.
+ */
+bool dbg_ui_history_drop_message(const st_REPLAY_HIST_STATUS *hs, char *buf, size_t size);
 
 /**
  * @brief Run To Address přes CMD_RUN_TO - běh do dané adresy.

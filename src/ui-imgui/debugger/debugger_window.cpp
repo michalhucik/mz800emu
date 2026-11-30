@@ -9,6 +9,7 @@
  *  ┌──────────────────────────────────────────────────┐
  *  │ File  Windows  Emulation  Settings               │ ← nabídková lišta (dbg_topmenu.cpp)
  *  │ [>][||] | [F8][F7][F4] | [BP][MEM][DASM]         │ ← lišta ikon (dbg_iconbar.cpp)
+ *  │ (v minulosti historie) In the past ... [Go to end]│ ← pruh historie (dbg_history_banner_render())
  *  │ hlavička výpisu, historie, výpis, šoupátko       │ ← dbg_disassembled.cpp
  *  │ ● Paused | Loaded GAME.MZF: ...                  │ ← stavový řádek
  *  └──────────────────────────────────────────────────┘
@@ -86,6 +87,15 @@
 #include "libs/cpu-z80/z80.h"
 #include "ui-imgui/uikit/ui_table_tool.h"
 #include "ui-imgui/uikit/ui_widgets.h"
+#include "ui-imgui/uikit/ui_form.h"
+#include "ui-imgui/uikit/ui_fonts.h"
+#include "ui-imgui/uikit/ui_tokens.h"
+#include "ui-imgui/overlay/res/IconsLucide.h"
+#include "hw-generic/gdg/gdg.h"
+#include "emulator/replay.h"
+#include <glib.h>
+
+extern "C" void snapshot_notification_show(const char *message, bool is_error);
 
 #include "debugger_window.h"
 #include "debugger_state.h"
@@ -324,6 +334,155 @@ static void dbg_statusline_render(void)
 }
 
 
+/**
+ * @brief Pruh "In the past" pod lištou ikon a oznámení o zahozené historii (historie kroku zpět).
+ *
+ * Jen když osa historie běží a stroj je v minulosti (po kroku zpět nebo
+ * goto, st_REPLAY_HIST_STATUS.past): karta přes šířku okna s modrým
+ * proužkem vlevo, ikonou historie, vzdáleností od konce osy (snímky
+ * a takty GDG; za běhu jen snímky) a upozorněním, že živý vstup se
+ * ignoruje; vpravo tlačítka Go to end (goto na konec osy) a Resume live
+ * here (zahodí historii za tímto bodem), obě jen v pauze, Go to end jen
+ * mimo konec osy. Když se tlačítka vedle textu nevejdou (úzké okno, dlouhý
+ * překlad), jdou na druhý řádek karty a text se zalomí. Vzhled podle
+ * konceptu E3-gui A (step-back/concepts/e3g-dbg-a.png v emu-experiments).
+ *
+ * Před tím ohlásí oznámením v hlavním okně, když zásah v minulosti zahodil
+ * historii (dbg_ui_history_drop_message(); zahození tlačítkem Resume live
+ * here se neohlašuje). Kontrola běží jen s otevřeným oknem Debugger.
+ *
+ * Čas a snímek čte přímo z GDG (gdg_get_total_ticks(), replay_current_frame()):
+ * v pauze se nemění, za běhu je vzdálenost jen orientační.
+ *
+ * @pre Uvnitř okna Debugger, hned za lištou ikon; UI vlákno.
+ * @post Kurzor ImGui pod kartou (nebo beze změny, když stroj není v minulosti).
+ */
+static void dbg_history_banner_render(void)
+{
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+
+    char msg[256];
+    if (dbg_ui_history_drop_message(&st.hist, msg, sizeof(msg))) snapshot_notification_show(msg, false);
+
+    if (!st.hist.active || !st.hist.past) return;
+
+    const bool paused = EMULATOR_TEST_PAUSED;
+    const uint64_t now_t = gdg_get_total_ticks();
+    const uint32_t now_f = replay_current_frame();
+    const uint64_t left_t = (st.hist.end_ticks > now_t) ? st.hist.end_ticks - now_t : 0;
+    const uint32_t left_f = (st.hist.end_frame > now_f) ? st.hist.end_frame - now_f : 0;
+
+    char line1[256];
+    if (!paused)
+        g_snprintf(line1, sizeof(line1), _("Replaying the history - frames to the end: %u"), (unsigned)left_f);
+    else if (left_t == 0)
+        g_strlcpy(line1, _("In the past - at the end of the history"), sizeof(line1));
+    else
+        g_snprintf(line1, sizeof(line1), _("In the past - frames to the end: %u (%llu T)"), (unsigned)left_f,
+                   (unsigned long long)left_t);
+    const char *line2 = _("Live keyboard and joystick input is ignored.");
+    const char *go_label = _L("Go to end");
+    const char *live_label = _L("Resume live here");
+
+    /* Rozměry (logické px podle DESIGN 5.2: odsazení karty 12, mezera 8, ovládací prvek 28) */
+    const float pad = ui_px(12.0f);
+    const float gap = ui_px(UI_ROW_GAP);
+    const float stripe = ui_px(3.0f);
+    const float icon = ui_px(16.0f);
+    const float btn_h = ui_px(UI_CONTROL_H);
+    const float btn_pad = 2.0f * ui_px(UI_BUTTON_PAD_X);
+    const float go_w = ceilf(ImGui::CalcTextSize(go_label, NULL, true).x) + btn_pad;
+    const float live_w = ceilf(ImGui::CalcTextSize(live_label, NULL, true).x) + btn_pad;
+    const float btns_w = go_w + gap + live_w;
+
+    /* Mezera nad kartou je ta, kterou lišta ikon nechává před hlavičkou
+     * výpisu; stejná mezera přijde i pod kartu. */
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    const float gap_above = p0.y - ImGui::GetItemRectMax().y;
+    const float w = ImGui::GetContentRegionAvail().x;
+    const float text_x = p0.x + stripe + pad + icon + gap;
+
+    ImFont *bold = ui_font_bold();
+    if (bold) ImGui::PushFont(bold, 0.0f);
+    const ImVec2 s1 = ImGui::CalcTextSize(line1);
+    if (bold) ImGui::PopFont();
+    ImGui::PushFont(NULL, UI_FONT_SMALL);
+    const ImVec2 s2 = ImGui::CalcTextSize(line2);
+    ImGui::PopFont();
+
+    /* Tlačítka vedle textu, nebo pod ním (text pak smí zabrat celou šířku a zalomit se) */
+    const float text_w = (s1.x > s2.x) ? s1.x : s2.x;
+    const bool one_row = (text_x - p0.x) + text_w + gap + btns_w + pad <= w;
+    const float wrap_w = one_row ? text_w : (p0.x + w - pad) - text_x;
+    if (bold) ImGui::PushFont(bold, 0.0f);
+    const float h1 = ImGui::CalcTextSize(line1, NULL, false, wrap_w).y;
+    if (bold) ImGui::PopFont();
+    ImGui::PushFont(NULL, UI_FONT_SMALL);
+    const float h2 = ImGui::CalcTextSize(line2, NULL, false, wrap_w).y;
+    ImGui::PopFont();
+    const float text_h = h1 + ui_px(2.0f) + h2;
+    const float h = one_row ? 2.0f * pad + ((text_h > btn_h) ? text_h : btn_h) : 2.0f * pad + text_h + gap + btn_h;
+
+    /* Karta: plocha, okraj, modrý proužek vlevo, ikona */
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    const ImVec2 p1(p0.x + w, p0.y + h);
+    const float radius = ui_px(UI_RADIUS_CONTROL);
+    dl->AddRectFilled(p0, p1, ui_col(UI_COL_CARD), radius);
+    dl->AddRect(p0, p1, ui_col(UI_COL_BORDER), radius, 0, ui_border_px());
+    dl->AddRectFilled(p0, ImVec2(p0.x + stripe, p1.y), ui_col(UI_COL_ACCENT), radius, ImDrawFlags_RoundCornersLeft);
+    const float text_y = one_row ? p0.y + (h - text_h) * 0.5f : p0.y + pad;
+    (void)ui_draw_icon(dl, ImVec2(p0.x + stripe + pad, text_y + (h1 - icon) * 0.5f), icon, ICON_LC_HISTORY,
+                       ui_col(UI_COL_ACCENT));
+
+    /* Text */
+    ImGui::SetCursorScreenPos(ImVec2(text_x, text_y));
+    /* mez zalomení je v souřadnicích okna, ne obrazovky */
+    ImGui::PushTextWrapPos(text_x + wrap_w - ImGui::GetWindowPos().x);
+    if (bold) ImGui::PushFont(bold, 0.0f);
+    ImGui::TextUnformatted(line1);
+    if (bold) ImGui::PopFont();
+    ImGui::SetCursorScreenPos(ImVec2(text_x, text_y + h1 + ui_px(2.0f)));
+    ImGui::PushFont(NULL, UI_FONT_SMALL);
+    ImGui::PushStyleColor(ImGuiCol_Text, ui_col(UI_COL_TEXT_SECONDARY));
+    ImGui::TextUnformatted(line2);
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+    ImGui::PopTextWrapPos();
+    ui_test_mark("dbg.history_banner");
+
+    /* Tlačítka */
+    const float bx = one_row ? p1.x - pad - btns_w : text_x;
+    const float by = one_row ? p0.y + (h - btn_h) * 0.5f : p0.y + pad + text_h + gap;
+    ImGui::SetCursorScreenPos(ImVec2(bx, by));
+    ImGui::BeginDisabled(!paused || left_t == 0);
+    if (ui_button_ex(go_label, UI_BUTTON_DEFAULT, ImVec2(go_w, btn_h), ImDrawFlags_RoundCornersAll))
+    {
+        const uint32_t seq = dbg_ui_history_go_to_end();
+        if (seq) imgui_replay_request(seq);
+    };
+    ImGui::EndDisabled();
+    ui_tooltip(_("Go back to the end of the history and stay paused there."));
+    ui_test_mark("dbg.history_go_to_end");
+    ImGui::SameLine(0.0f, gap);
+    ImGui::BeginDisabled(!paused);
+    if (ui_button_ex(live_label, UI_BUTTON_DEFAULT, ImVec2(live_w, btn_h), ImDrawFlags_RoundCornersAll))
+        (void)dbg_ui_history_resume_live();
+    if (paused)
+        dl->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ui_col(UI_COL_ACCENT), radius, 0,
+                    ui_border_px());
+    ImGui::EndDisabled();
+    ui_tooltip(_("Drop the history after this point and go on live from here (any change of the machine does the "
+                 "same)."));
+    ui_test_mark("dbg.history_resume_live");
+
+    /* Místo karty v rozvržení okna, pod ní stejná mezera k hlavičce výpisu jako nad ní */
+    ImGui::SetCursorScreenPos(p0);
+    const float extra = gap_above - ImGui::GetStyle().ItemSpacing.y;
+    ImGui::Dummy(ImVec2(w, h + ((extra > 0.0f) ? extra : 0.0f)));
+}
+
+
 void imgui_debugger_window(bool *p_open)
 {
     /* Focus-on-open: detekce false -> true transition. Při otevření okna
@@ -489,6 +648,9 @@ void imgui_debugger_window(bool *p_open)
 
         /* Lišta ikon nahoře: řízení emulace, krokování, okna */
         dbg_iconbar_render();
+
+        /* V minulosti historie kroku zpět: pruh s polohou a akcemi */
+        dbg_history_banner_render();
 
         /* Výpis (hlavička, historie, výpis, šoupátko) dostane výšku až ke
          * stavovému řádku. Okna CPU Registers, Memory Map a další jsou

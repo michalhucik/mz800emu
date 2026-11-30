@@ -28,6 +28,10 @@
 #include "i18n.h"
 
 #include "emulator/replay.h"
+#include "mzarch/mzarch_config.h"
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+#include "ui-imgui/debugger/dbgapi_helpers.h"
+#endif
 #include "snapshot/snapshot.h"
 #include "topmenu.h"
 #include "ui-imgui/cmt/imgui_cmt.h"
@@ -171,6 +175,22 @@ void imgui_menu_replay(void)
     {
         g_gui->showReplayWindow = !g_gui->showReplayWindow;
     };
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    /* Historie kroku zpět (INI [REPLAY] history): krok zpět i bez záznamu vstupů */
+    if (ImGui::BeginMenu(_L("Step-Back History")))
+    {
+        const int cur = st.hist.setting;
+        if (ImGui::MenuItem(_L("Off"), NULL, cur == REPLAY_HIST_OFF)) (void)dbg_ui_history_set_setting(REPLAY_HIST_OFF);
+        if (ImGui::MenuItem(_L("While debugging"), NULL, cur == REPLAY_HIST_DEBUGGER))
+            (void)dbg_ui_history_set_setting(REPLAY_HIST_DEBUGGER);
+        ui_tooltip(_("The history runs while the debugger is open (default)."));
+        if (ImGui::MenuItem(_L("Always"), NULL, cur == REPLAY_HIST_ALWAYS))
+            (void)dbg_ui_history_set_setting(REPLAY_HIST_ALWAYS);
+        ImGui::EndMenu();
+    };
+    ui_tooltip(_("Keep the inputs and checkpoints in memory, so that Step Back works also without an input "
+                 "replay."));
+#endif
 
     ImGui::Separator();
     if (st.mode == REPLAY_MODE_RECORDING)

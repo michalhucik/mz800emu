@@ -4182,6 +4182,8 @@ typedef struct st_DBGAPI_HISTORY_CONFIG_PARAM
     int budget_mb;            /* IN: strop paměti osy v MB, <= 0 = beze změny. */
     int interval;             /* IN: interval checkpointů osy ve snímcích, <= 0 = beze změny. */
     bool truncate_here;       /* IN: převzít řízení v minulosti (zkrácení osy v bodě now, dál živě). */
+    bool set_setting;         /* IN: změnit nastavení `setting` (false = beze změny; nulová inicializace nic nemění). */
+    int setting;              /* IN: při set_setting nové nastavení INI `[REPLAY] history` (en_REPLAY_HIST_SETTING). */
     char error[128];          /* OUT: text chyby (anglicky), jinak "". */
 } st_DBGAPI_HISTORY_CONFIG_PARAM;
 

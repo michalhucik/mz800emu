@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 15:37+0100\n"
+"POT-Creation-Date: 2026-11-30 18:30+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Slovenčina\n"
@@ -703,7 +703,7 @@ msgstr "Zachytiť zvuk spustí a zastaví zachytenie."
 #: src/ui-imgui/topmenu/devices/menu_cmt.cpp:389
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:98
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:124
-#: src/ui-imgui/topmenu/menu_replay.cpp:258
+#: src/ui-imgui/topmenu/menu_replay.cpp:278
 #: src/ui-imgui/videorec/videorec_setup_dialog.cpp:496
 msgid "Cancel"
 msgstr "Zrušiť"
@@ -733,6 +733,7 @@ msgid "Audio Capture Control"
 msgstr "Ovládanie zachytenia zvuku"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:449
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:253
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1716
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1734
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1388
@@ -741,7 +742,9 @@ msgstr "Ovládanie zachytenia zvuku"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:409
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:508
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:233
-#: src/ui-imgui/topmenu/replay_window.cpp:184
+#: src/ui-imgui/topmenu/menu_replay.cpp:183
+#: src/ui-imgui/topmenu/replay_window.cpp:177
+#: src/ui-imgui/topmenu/replay_window.cpp:280
 #: src/ui-imgui/videorec/videorec_menu.cpp:98
 msgid "Off"
 msgstr "Vypnuté"
@@ -776,7 +779,7 @@ msgstr "Zapísané"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:479
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:481
-#: src/ui-imgui/topmenu/replay_window.cpp:281
+#: src/ui-imgui/topmenu/replay_window.cpp:377
 msgid "Last result"
 msgstr "Posledný výsledok"
 
@@ -787,7 +790,7 @@ msgstr "Súbory"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:498
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:651
-#: src/ui-imgui/topmenu/replay_window.cpp:291
+#: src/ui-imgui/topmenu/replay_window.cpp:391
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:242
 msgid "Controls"
 msgstr "Ovládanie"
@@ -804,7 +807,7 @@ msgstr "Ukončiť zachytenie zvuku"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:512
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:672
-#: src/ui-imgui/topmenu/replay_window.cpp:362
+#: src/ui-imgui/topmenu/replay_window.cpp:465
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:323
 msgid "show or hide"
 msgstr "zobraziť alebo skryť"
@@ -1993,7 +1996,7 @@ msgid "Stopped"
 msgstr "Zastavené"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:755
-#: src/ui-imgui/topmenu/replay_window.cpp:198
+#: src/ui-imgui/topmenu/replay_window.cpp:294
 msgid "Playing"
 msgstr "Prehrávanie"
 
@@ -2002,7 +2005,7 @@ msgid "Waiting for motor"
 msgstr "Čaká na motor"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:757
-#: src/ui-imgui/debugger/debugger_window.cpp:315
+#: src/ui-imgui/debugger/debugger_window.cpp:325
 #: src/ui-imgui/overlay/overlay.cpp:970
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:176
 msgid "Paused"
@@ -2012,7 +2015,7 @@ msgstr "Pozastavené"
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:422
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:582
 #: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:599
-#: src/ui-imgui/topmenu/replay_window.cpp:188
+#: src/ui-imgui/topmenu/replay_window.cpp:284
 msgid "Recording"
 msgstr "Nahrávanie"
 
@@ -2373,6 +2376,8 @@ msgstr "Spustenie"
 #: src/ui-imgui/debugger/membrowser/membrowser_fill_dialog.cpp:380
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:600
+#: src/ui-imgui/topmenu/replay_window.cpp:194
+#: src/ui-imgui/topmenu/replay_window.cpp:381
 msgid "Length"
 msgstr "Dĺžka"
 
@@ -2531,8 +2536,8 @@ msgstr "Vlastnosti pásky"
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:402
-#: src/ui-imgui/topmenu/replay_window.cpp:224
-#: src/ui-imgui/topmenu/replay_window.cpp:230
+#: src/ui-imgui/topmenu/replay_window.cpp:320
+#: src/ui-imgui/topmenu/replay_window.cpp:326
 msgid "File"
 msgstr "Súbor"
 
@@ -4376,12 +4381,14 @@ msgstr "Všetko"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
 #: src/ui-imgui/memext/memext_map_window.cpp:207
+#: src/ui-imgui/topmenu/replay_window.cpp:201
+#: src/ui-imgui/topmenu/replay_window.cpp:381
 msgid "Memory"
 msgstr "Pamäť"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
 #: src/ui-imgui/topmenu/menu_debugger.cpp:547
-#: src/ui-imgui/topmenu/replay_window.cpp:246
+#: src/ui-imgui/topmenu/replay_window.cpp:342
 msgid "Events"
 msgstr "Udalosti"
 
@@ -5067,7 +5074,7 @@ msgstr "zapnuté"
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3086
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2990
-#: src/ui-imgui/topmenu/replay_window.cpp:250
+#: src/ui-imgui/topmenu/replay_window.cpp:346
 msgid "off"
 msgstr "vypnuté"
 
@@ -5091,9 +5098,10 @@ msgstr "Politika kolízie:"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:3744
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2375
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2480
-#: src/ui-imgui/topmenu/menu_replay.cpp:249
-#: src/ui-imgui/topmenu/replay_window.cpp:243
-#: src/ui-imgui/topmenu/replay_window.cpp:284
+#: src/ui-imgui/topmenu/menu_replay.cpp:269
+#: src/ui-imgui/topmenu/replay_window.cpp:339
+#: src/ui-imgui/topmenu/replay_window.cpp:381
+#: src/ui-imgui/topmenu/replay_window.cpp:383
 msgid "Frame"
 msgstr "Frame"
 
@@ -5287,6 +5295,8 @@ msgstr ""
 
 #: src/ui-imgui/debugger/ctc_window.cpp:258
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:618
+#: src/ui-imgui/topmenu/replay_window.cpp:184
+#: src/ui-imgui/topmenu/replay_window.cpp:381
 msgid "State"
 msgstr "Stav"
 
@@ -5750,58 +5760,184 @@ msgstr "Nahradiť##dasm_overwrite_yes"
 msgid "Disassembler###dasm_window"
 msgstr "Disassembler###dasm_window"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:140
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:141
 msgid "disabled: a step back is running"
 msgstr "zakázané: prebieha krok späť"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:157
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:158
 msgid "disabled: Freeze Bytes are set"
 msgstr "zakázané: sú nastavené Freeze Bytes"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:158
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:159
 msgid "disabled: the plotter is active"
 msgstr "zakázané: plotter je aktívny"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:159
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:160
 msgid "disabled: waiting until autotype or the tape recording ends"
 msgstr "zakázané: čaká sa na koniec autotype alebo nahrávania na kazetu"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:160
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:161
 msgid "disabled: an input replay is being recorded"
 msgstr "zakázané: nahráva sa záznam vstupov"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:161
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:162
 msgid "disabled: works while a replay plays or with the step-back history on"
-msgstr "zakázané: funguje pri prehrávaní záznamu vstupov alebo so zapnutou históriou kroku späť"
+msgstr ""
+"zakázané: funguje pri prehrávaní záznamu vstupov alebo so zapnutou históriou "
+"kroku späť"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:167
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:168
 msgid "disabled: the replay deviated"
 msgstr "zakázané: prehrávanie záznamu vstupov sa odchýlilo"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:290
-msgid "MZ-800 Debugger - Disassembly #1"
-msgstr "MZ-800 Debugger - Disassembly #1"
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:224
+msgid "when it was switched on"
+msgstr "od zapnutia"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:292
-msgid "MZ-1500 Debugger - Disassembly #1"
-msgstr "MZ-1500 Debugger - Disassembly #1"
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:225
+msgid "after a write in a pause"
+msgstr "po zápise v pauze"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:294
-msgid "MZ-700 Debugger - Disassembly #1"
-msgstr "MZ-700 Debugger - Disassembly #1"
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:226
+msgid "after a change of devices or media"
+msgstr "po zmene zariadení alebo médií"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:296
-msgid "MZ Debugger - Disassembly #1"
-msgstr "MZ Debugger - Disassembly #1"
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:227
+msgid "after a change of settings"
+msgstr "po zmene nastavení"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:315
-msgid "Running at max speed"
-msgstr "Beží maximálnou rýchlosťou"
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:228
+msgid "after loading a snapshot"
+msgstr "po načítaní snapshotu"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:315
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:229
+msgid "after a breakpoint action"
+msgstr "po akcii breakpointu"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:230
+msgid "after a write to a disk or a tape file"
+msgstr "po zápise na disk alebo do súboru pásky"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:231
+msgid "after a reset in a pause"
+msgstr "po resete v pauze"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:232
+msgid "after a write to the Unicard SD card"
+msgstr "po zápise na SD kartu Unicardu"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:233
+msgid "after a write to a virtual Quick Disk"
+msgstr "po zápise na virtuálny Quick Disk"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:234
+msgid "after printer output into a file"
+msgstr "po výstupe tlačiarne do súboru"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:246
+msgid "Running, in the past"
+msgstr "Beží, v minulosti"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:246
+#: src/ui-imgui/debugger/debugger_window.cpp:325
 #: src/ui-imgui/version_check/imgui_version_check.cpp:348
 msgid "Running"
 msgstr "Beží"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:248
+msgid "Off: Freeze Bytes are set"
+msgstr "Vypnuté: sú nastavené Freeze Bytes"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:249
+msgid "Off: the plotter is active"
+msgstr "Vypnuté: plotter je aktívny"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:250
+msgid "Waiting until autotype or the tape recording ends"
+msgstr "Čaká sa na koniec autotype alebo nahrávania na kazetu"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:251
+msgid "Off: an input replay is recorded or played"
+msgstr "Vypnuté: nahráva sa alebo prehráva záznam vstupov"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:252
+msgid "Off: starts when the debugger is open"
+msgstr "Vypnuté: začne s otvoreným debuggerom"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:270
+msgid ""
+"The step-back history after this point was dropped; the emulation goes on "
+"live from here."
+msgstr ""
+"História kroku späť za týmto bodom bola zahodená; emulácia pokračuje "
+"odtiaľto naživo."
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:275
+#, c-format
+msgid "The step-back history was cut %s; a new history starts here."
+msgstr "História kroku späť bola prerušená %s; odtiaľto začína nová história."
+
+#: src/ui-imgui/debugger/debugger_window.cpp:300
+msgid "MZ-800 Debugger - Disassembly #1"
+msgstr "MZ-800 Debugger - Disassembly #1"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:302
+msgid "MZ-1500 Debugger - Disassembly #1"
+msgstr "MZ-1500 Debugger - Disassembly #1"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:304
+msgid "MZ-700 Debugger - Disassembly #1"
+msgstr "MZ-700 Debugger - Disassembly #1"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:306
+msgid "MZ Debugger - Disassembly #1"
+msgstr "MZ Debugger - Disassembly #1"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:325
+msgid "Running at max speed"
+msgstr "Beží maximálnou rýchlosťou"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:378
+#, c-format
+msgid "Replaying the history - frames to the end: %u"
+msgstr "Prehráva sa história - do konca zostáva snímok: %u"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:380
+msgid "In the past - at the end of the history"
+msgstr "V minulosti - na konci histórie"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:382
+#, c-format
+msgid "In the past - frames to the end: %u (%llu T)"
+msgstr "V minulosti - do konca zostáva snímok: %u (%llu T)"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:384
+msgid "Live keyboard and joystick input is ignored."
+msgstr "Živý vstup z klávesnice a joysticku sa ignoruje."
+
+#: src/ui-imgui/debugger/debugger_window.cpp:385
+#: src/ui-imgui/topmenu/replay_window.cpp:217
+#: src/ui-imgui/topmenu/replay_window.cpp:221
+msgid "Go to end"
+msgstr "Na koniec"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:386
+#: src/ui-imgui/topmenu/replay_window.cpp:217
+#: src/ui-imgui/topmenu/replay_window.cpp:229
+msgid "Resume live here"
+msgstr "Pokračovať naživo odtiaľto"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:464
+msgid "Go back to the end of the history and stay paused there."
+msgstr "Vráti sa na koniec histórie a zostane tam pozastavený."
+
+#: src/ui-imgui/debugger/debugger_window.cpp:474
+msgid ""
+"Drop the history after this point and go on live from here (any change of "
+"the machine does the same)."
+msgstr ""
+"Zahodí históriu za týmto bodom a pokračuje odtiaľto naživo (to isté urobí "
+"každá zmena stroja)."
 
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1201
 msgid "[OK]"
@@ -6002,6 +6138,8 @@ msgstr "Keď je okno otvorené"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:382
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:419
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:516
+#: src/ui-imgui/topmenu/menu_replay.cpp:187
+#: src/ui-imgui/topmenu/replay_window.cpp:177
 msgid "Always"
 msgstr "Vždy"
 
@@ -8215,37 +8353,37 @@ msgstr "Krok dovnútra"
 msgid "Execute single instruction"
 msgstr "Vykonať jednu inštrukciu"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:220
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:222
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:221
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:223
 msgid "Undo the last instruction step"
 msgstr "Vrátiť posledný krok inštrukcie"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:223
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:224
 msgid "Step Back"
 msgstr "Krok späť"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:232
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:234
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:233
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:235
 msgid "Run to cursor address"
 msgstr "Spustiť po adresu kurzora"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:232
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:233
 msgid "disabled: cursor is at current PC"
 msgstr "zakázané: kurzor je na aktuálnom PC"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:235
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:236
 msgid "Run to Cursor"
 msgstr "Spustiť po kurzor"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:247
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:248
 msgid "Breakpoints window"
 msgstr "Okno Breakpoints"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:251
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:252
 msgid "Memory Browser window"
 msgstr "Okno prehliadača pamäte"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:255
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:256
 msgid "Disassembler window"
 msgstr "Okno Disassemblera"
 
@@ -11845,7 +11983,7 @@ msgid "Bytes (hex)"
 msgstr "Bajty (hex)"
 
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
-#: src/ui-imgui/topmenu/replay_window.cpp:342
+#: src/ui-imgui/topmenu/replay_window.cpp:442
 msgid "Current"
 msgstr "Aktuálna"
 
@@ -19153,10 +19291,10 @@ msgid "Write protect"
 msgstr "Ochrana proti zápisu"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1248
-#: src/ui-imgui/topmenu/menu_replay.cpp:157
-#: src/ui-imgui/topmenu/replay_window.cpp:292
-#: src/ui-imgui/topmenu/replay_window.cpp:313
-#: src/ui-imgui/topmenu/replay_window.cpp:324
+#: src/ui-imgui/topmenu/menu_replay.cpp:161
+#: src/ui-imgui/topmenu/replay_window.cpp:392
+#: src/ui-imgui/topmenu/replay_window.cpp:413
+#: src/ui-imgui/topmenu/replay_window.cpp:424
 msgid "Rewind"
 msgstr "Späť na checkpoint"
 
@@ -19347,34 +19485,34 @@ msgstr "Nahrávať podľa reality"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1312
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:266
-#: src/ui-imgui/topmenu/menu_replay.cpp:141
-#: src/ui-imgui/topmenu/replay_window.cpp:292
-#: src/ui-imgui/topmenu/replay_window.cpp:307
-#: src/ui-imgui/topmenu/replay_window.cpp:318
+#: src/ui-imgui/topmenu/menu_replay.cpp:145
+#: src/ui-imgui/topmenu/replay_window.cpp:392
+#: src/ui-imgui/topmenu/replay_window.cpp:407
+#: src/ui-imgui/topmenu/replay_window.cpp:418
 msgid "Record Inputs..."
 msgstr "Nahrať vstupy..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1313
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:267
-#: src/ui-imgui/topmenu/menu_replay.cpp:147
-#: src/ui-imgui/topmenu/replay_window.cpp:292
-#: src/ui-imgui/topmenu/replay_window.cpp:309
-#: src/ui-imgui/topmenu/replay_window.cpp:320
+#: src/ui-imgui/topmenu/menu_replay.cpp:151
+#: src/ui-imgui/topmenu/replay_window.cpp:392
+#: src/ui-imgui/topmenu/replay_window.cpp:409
+#: src/ui-imgui/topmenu/replay_window.cpp:420
 msgid "Play Replay..."
 msgstr "Prehrať záznam..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1314
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:268
-#: src/ui-imgui/topmenu/menu_replay.cpp:151
-#: src/ui-imgui/topmenu/replay_window.cpp:292
-#: src/ui-imgui/topmenu/replay_window.cpp:311
-#: src/ui-imgui/topmenu/replay_window.cpp:322
+#: src/ui-imgui/topmenu/menu_replay.cpp:155
+#: src/ui-imgui/topmenu/replay_window.cpp:392
+#: src/ui-imgui/topmenu/replay_window.cpp:411
+#: src/ui-imgui/topmenu/replay_window.cpp:422
 msgid "Stop Replay"
 msgstr "Zastaviť záznam / prehrávanie"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1315
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:269
-#: src/ui-imgui/topmenu/menu_replay.cpp:170
+#: src/ui-imgui/topmenu/menu_replay.cpp:174
 msgid "Replay Control..."
 msgstr "Ovládanie záznamu..."
 
@@ -19584,25 +19722,25 @@ msgid "Stop Recording"
 msgstr "Zastaviť nahrávanie"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:223
-#: src/ui-imgui/topmenu/menu_replay.cpp:178
+#: src/ui-imgui/topmenu/menu_replay.cpp:198
 #, c-format
 msgid "Recording: frame %u, %u events"
 msgstr "Záznam: snímka %u, %u udalostí"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:225
-#: src/ui-imgui/topmenu/menu_replay.cpp:186
+#: src/ui-imgui/topmenu/menu_replay.cpp:206
 #, c-format
 msgid "Playing: frame %u / %u"
 msgstr "Prehrávanie: snímka %u / %u"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:228
-#: src/ui-imgui/topmenu/menu_replay.cpp:193
+#: src/ui-imgui/topmenu/menu_replay.cpp:213
 #, c-format
 msgid "Deviated: %s"
 msgstr "Odchýlené: %s"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:231
-#: src/ui-imgui/topmenu/menu_replay.cpp:198
+#: src/ui-imgui/topmenu/menu_replay.cpp:218
 #, c-format
 msgid "Last: %s"
 msgstr "Posledný: %s"
@@ -19612,7 +19750,7 @@ msgid "Status:"
 msgstr "Stav:"
 
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:260
-#: src/ui-imgui/topmenu/menu_replay.cpp:133
+#: src/ui-imgui/topmenu/menu_replay.cpp:137
 msgid "Replay"
 msgstr "Záznam vstupov"
 
@@ -21667,7 +21805,7 @@ msgstr "Vývojársky režim"
 msgid "ImGui Demo"
 msgstr "ImGui Demo"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:145
+#: src/ui-imgui/topmenu/menu_replay.cpp:149
 msgid ""
 "Record keyboard, joystick, resets and debugger writes from a start snapshot, "
 "to repeat the run exactly later."
@@ -21675,7 +21813,7 @@ msgstr ""
 "Nahrať klávesnicu, joystick, resety a zápisy debuggera od štartovacieho "
 "snapshotu, aby sa beh dal neskôr presne zopakovať."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:161
+#: src/ui-imgui/topmenu/menu_replay.cpp:165
 msgid ""
 "Go back to the previous checkpoint (again = further back). While recording, "
 "the inputs after the checkpoint are dropped and the recording goes on from "
@@ -21685,11 +21823,11 @@ msgstr ""
 "vstupy po checkpointe zahodia a záznam pokračuje odtiaľ. Nejde cez zápis na "
 "disk alebo na kazetu."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:164
+#: src/ui-imgui/topmenu/menu_replay.cpp:168
 msgid "Seek..."
 msgstr "Prejsť na snímku..."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:169
+#: src/ui-imgui/topmenu/menu_replay.cpp:173
 msgid ""
 "Jump the playback to a frame: back via a checkpoint, forward at maximum "
 "speed."
@@ -21697,95 +21835,117 @@ msgstr ""
 "Skok prehrávania na snímku: späť cez checkpoint, dopredu maximálnou "
 "rýchlosťou."
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:181
+#: src/ui-imgui/topmenu/menu_replay.cpp:180
+#: src/ui-imgui/topmenu/replay_window.cpp:174
+msgid "Step-Back History"
+msgstr "História kroku späť"
+
+#: src/ui-imgui/topmenu/menu_replay.cpp:184
+#: src/ui-imgui/topmenu/replay_window.cpp:177
+msgid "While debugging"
+msgstr "Pri ladení"
+
+#: src/ui-imgui/topmenu/menu_replay.cpp:186
+msgid "The history runs while the debugger is open (default)."
+msgstr "História beží, keď je otvorený debugger (predvolené)."
+
+#: src/ui-imgui/topmenu/menu_replay.cpp:191
+msgid ""
+"Keep the inputs and checkpoints in memory, so that Step Back works also "
+"without an input replay."
+msgstr ""
+"Pamätá si vstupy a checkpointy v pamäti, aby krok späť fungoval aj bez "
+"záznamu vstupov."
+
+#: src/ui-imgui/topmenu/menu_replay.cpp:201
 #, c-format
 msgid "Rewinds: %u"
 msgstr "Návratov späť: %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:189
+#: src/ui-imgui/topmenu/menu_replay.cpp:209
 #, c-format
 msgid "Seeking to frame %u"
 msgstr "Prechod na snímku %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:202
+#: src/ui-imgui/topmenu/menu_replay.cpp:222
 msgid "No replay"
 msgstr "Žiadny záznam"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:208
+#: src/ui-imgui/topmenu/menu_replay.cpp:228
 msgid "Checkpoints: off"
 msgstr "Checkpointy: vypnuté"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:212
+#: src/ui-imgui/topmenu/menu_replay.cpp:232
 #, c-format
 msgid "Checkpoints: %u (frames %u - %u, %u kB)"
 msgstr "Checkpointy: %u (snímky %u - %u, %u kB)"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:228
+#: src/ui-imgui/topmenu/menu_replay.cpp:248
 msgid "Seek Replay"
 msgstr "Prejsť na snímku záznamu"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:247
+#: src/ui-imgui/topmenu/menu_replay.cpp:267
 #, c-format
 msgid "Current frame %u of %u"
 msgstr "Aktuálna snímka %u z %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:252
-#: src/ui-imgui/topmenu/replay_window.cpp:329
-#: src/ui-imgui/topmenu/replay_window.cpp:337
+#: src/ui-imgui/topmenu/menu_replay.cpp:272
+#: src/ui-imgui/topmenu/replay_window.cpp:429
+#: src/ui-imgui/topmenu/replay_window.cpp:437
 msgid "Seek"
 msgstr "Prejsť"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:286
+#: src/ui-imgui/topmenu/menu_replay.cpp:306
 msgid "Record Inputs"
 msgstr "Nahrať vstupy"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:286
+#: src/ui-imgui/topmenu/menu_replay.cpp:306
 msgid "Play Replay"
 msgstr "Prehrať záznam"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:302
-#: src/ui-imgui/topmenu/menu_replay.cpp:331
+#: src/ui-imgui/topmenu/menu_replay.cpp:322
+#: src/ui-imgui/topmenu/menu_replay.cpp:351
 msgid "Replay failed"
 msgstr "Záznam vstupov zlyhal"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:303
-#: src/ui-imgui/topmenu/menu_replay.cpp:332
+#: src/ui-imgui/topmenu/menu_replay.cpp:323
+#: src/ui-imgui/topmenu/menu_replay.cpp:352
 msgid "Replay Error"
 msgstr "Chyba záznamu vstupov"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:318
+#: src/ui-imgui/topmenu/menu_replay.cpp:338
 msgid "Replay recorded"
 msgstr "Záznam vstupov uložený"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:322
+#: src/ui-imgui/topmenu/menu_replay.cpp:342
 msgid "Replay ended"
 msgstr "Prehrávanie skončilo"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:326
+#: src/ui-imgui/topmenu/menu_replay.cpp:346
 #, c-format
 msgid "Replay differs from the recording at frame %u (%s)"
 msgstr "Prehrávanie sa líši od záznamu na snímke %u (%s)"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:328
+#: src/ui-imgui/topmenu/menu_replay.cpp:348
 msgid "Replay Desync"
 msgstr "Rozbehnutie prehrávania"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:388
+#: src/ui-imgui/topmenu/menu_replay.cpp:408
 #, c-format
 msgid "REPLAY REC %u"
 msgstr "ZÁZNAM %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:392
+#: src/ui-imgui/topmenu/menu_replay.cpp:412
 #, c-format
 msgid "REPLAY SEEK %u -> %u"
 msgstr "PRECHOD %u -> %u"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:396
+#: src/ui-imgui/topmenu/menu_replay.cpp:416
 #, c-format
 msgid "REPLAY PLAY %u / %u%s"
 msgstr "PREHRÁVANIE %u / %u%s"
 
-#: src/ui-imgui/topmenu/menu_replay.cpp:397
+#: src/ui-imgui/topmenu/menu_replay.cpp:417
 msgid " (deviated)"
 msgstr " (odchýlené)"
 
@@ -21858,36 +22018,81 @@ msgstr "Nastavenia kontroly verzie"
 msgid "MCP Activity##menu_mcp_activity"
 msgstr "MCP Activity##menu_mcp_activity"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:152
+#: src/ui-imgui/topmenu/replay_window.cpp:176
+#: src/ui-imgui/topmenu/replay_window.cpp:381
+msgid "History"
+msgstr "História"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:191
+#: src/ui-imgui/topmenu/replay_window.cpp:381
+msgid "Started"
+msgstr "Začiatok"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:198
+#, c-format
+msgid "%s (frames: %u)"
+msgstr "%s (snímky: %u)"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:204
+#, c-format
+msgid "%.1f / %.1f MiB, checkpoints: %u"
+msgstr "%.1f / %.1f MiB, checkpointy: %u"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:209
+#: src/ui-imgui/topmenu/replay_window.cpp:381
+msgid "Cuts"
+msgstr "Rezy"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:233
+msgid ""
+"The history runs all the time; a change it cannot repeat starts a new one."
+msgstr "História beží stále; zmena, ktorú nemožno zopakovať, začne novú."
+
+#: src/ui-imgui/topmenu/replay_window.cpp:235
+msgid ""
+"The history runs while the debugger is open; a change it cannot repeat "
+"starts a new one."
+msgstr ""
+"História beží, keď je otvorený debugger; zmena, ktorú nemožno zopakovať, "
+"začne novú."
+
+#: src/ui-imgui/topmenu/replay_window.cpp:237
+msgid ""
+"The history is off; Step Back then works only while an input replay plays."
+msgstr ""
+"História je vypnutá; krok späť potom funguje len pri prehrávaní záznamu "
+"vstupov."
+
+#: src/ui-imgui/topmenu/replay_window.cpp:248
 msgid "Replay Control"
 msgstr "Ovládanie záznamu"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:193
+#: src/ui-imgui/topmenu/replay_window.cpp:289
 msgid "Seeking"
 msgstr "Prechod"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:254
+#: src/ui-imgui/topmenu/replay_window.cpp:350
 #, c-format
 msgid "%u (frames %u - %u, %u kB)"
 msgstr "%u (snímky %u - %u, %u kB)"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:261
+#: src/ui-imgui/topmenu/replay_window.cpp:357
 msgid "Checkpoints"
 msgstr "Checkpointy"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:266
+#: src/ui-imgui/topmenu/replay_window.cpp:362
 msgid "Rewinds"
 msgstr "Návraty späť"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:271
+#: src/ui-imgui/topmenu/replay_window.cpp:367
 msgid "Seek target"
 msgstr "Cieľová snímka"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:275
+#: src/ui-imgui/topmenu/replay_window.cpp:371
 msgid "Deviated"
 msgstr "Odchýlené"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:326
+#: src/ui-imgui/topmenu/replay_window.cpp:426
 msgid ""
 "Rewind goes back to the previous checkpoint; while recording the inputs "
 "after it are dropped."
@@ -21895,12 +22100,12 @@ msgstr ""
 "Rewind sa vráti na predchádzajúci checkpoint; pri zázname sa vstupy po ňom "
 "zahodia."
 
-#: src/ui-imgui/topmenu/replay_window.cpp:351
+#: src/ui-imgui/topmenu/replay_window.cpp:451
 #, c-format
 msgid "Frame %d = %s; back via a checkpoint, forward at maximum speed."
 msgstr "Snímka %d = %s; späť cez checkpoint, dopredu maximálnou rýchlosťou."
 
-#: src/ui-imgui/topmenu/replay_window.cpp:356
+#: src/ui-imgui/topmenu/replay_window.cpp:456
 msgid "Available while playing a replay."
 msgstr "Dostupné pri prehrávaní záznamu."
 
@@ -22442,6 +22647,22 @@ msgstr "MZ-1500 Virtuálna klávesnica"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800 Virtuálna klávesnica"
+
+#, c-format
+#~ msgid "Replaying the history - %u frames before the end"
+#~ msgstr "Prehráva sa história - do konca zostáva snímok: %u"
+
+#, c-format
+#~ msgid "In the past - %u frames (%llu T) before the end"
+#~ msgstr "V minulosti - do konca zostáva snímok: %u (%llu T)"
+
+#, c-format
+#~ msgid "%u frames (%s)"
+#~ msgstr "snímky: %u (%s)"
+
+#, c-format
+#~ msgid "%.1f / %.1f MiB, %u checkpoints"
+#~ msgstr "%.1f / %.1f MiB, checkpointy: %u"
 
 #~ msgid "disabled: works while a replay plays"
 #~ msgstr "zakázané: funguje pri prehrávaní záznamu vstupov"

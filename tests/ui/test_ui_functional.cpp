@@ -100,6 +100,14 @@ extern "C" void snapshot_notification_show(const char *message, bool is_error)
     snapshot_notification_show_ex(message, is_error, NULL);
 }
 
+/* Historie kroku zpět (nabídka Replay, okno Replay Control): pomocné funkce
+ * debuggeru (dbgapi_helpers.cpp) test nelinkuje. */
+extern "C" bool dbg_ui_history_set_setting(int setting) { (void)setting; return true; }
+extern "C" bool dbg_ui_history_resume_live(void) { return false; }
+extern "C" uint32_t dbg_ui_history_go_to_end(void) { return 0; }
+extern "C" const char *dbg_ui_history_reason_text(const char *reason) { return reason; }
+extern "C" const char *dbg_ui_history_state_text(const st_REPLAY_HIST_STATUS *hs) { return hs->active ? "Running" : "Off"; }
+
 /* Stub dotazu Virtual CMT (cmt_tape_actions.cpp test nelinkuje; páska tu
  * nemá změny): akce menu snapshotů a záznamu vstupů proběhnou hned. */
 extern "C" void snapshot_ui_request_load_now(void);

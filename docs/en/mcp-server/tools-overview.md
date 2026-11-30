@@ -1737,10 +1737,12 @@ record with the reached state.
 Response: `{"done", "reached", "stopped_by", "target_t", "t", "exact",
 "after_int_ack", "seek_from": "checkpoint" | "restart" | "none",
 "seek_from_frame", "checkpoint_saved", "replay_frame", "run_seq",
-"observe": {...}, "trace_check": {"match", "mismatch"}}`. Errors: no
-playback (`goto works only during playback`), a time before the start or
+"observe": {...}, "trace_check": {"match", "mismatch"}}`. Errors: neither
+playback nor step-back history (`goto works only during playback or on the step-back history`), a time before the start or
 after the end of the replay, a record outside the current trace segment,
-a segment without time (PC filter).
+a segment without time (PC filter). On the step-back history (no
+playback) only `t` between `begin_t` and `end_t` of `emu_history_info`;
+see `emulator://docs/time_travel`.
 
 ### `emu_step_back` (sensitive - replaces the emulator state)
 

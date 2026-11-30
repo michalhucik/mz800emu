@@ -93,6 +93,17 @@ extern "C" bool dbg_ui_step_back_available(const char **why)
     if (why) *why = "disabled: works while a replay plays";
     return false;
 }
+/* Historie kroku zpět (pruh v okně Debugger): osa v testu neběží, pruh se nekreslí. */
+extern "C" uint32_t dbg_ui_history_go_to_end(void) { return 0; }
+extern "C" bool dbg_ui_history_resume_live(void) { return false; }
+extern "C" void imgui_replay_request(uint32_t seq) { (void)seq; }
+extern "C" bool dbg_ui_history_drop_message(const st_REPLAY_HIST_STATUS *hs, char *buf, size_t size)
+{
+    (void)hs;
+    (void)buf;
+    (void)size;
+    return false;
+}
 extern "C" bool dbg_ui_run(void) { s_run_calls++; return true; }
 extern "C" bool dbg_ui_pause(void) { s_pause_calls++; return true; }
 extern "C" bool dbg_ui_run_to(uint16_t addr) { (void)addr; s_run_to_calls++; return true; }

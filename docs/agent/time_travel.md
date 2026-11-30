@@ -96,6 +96,8 @@ history starts (`begin_step`, `begin_t`). For the background history it
 also tells `setting`, `active`, `past`, `at_end`, `begin_reason` (why the
 current history started: `start` or the reason of the last cut),
 `end_step` / `end_t` (the end: the newest point the history knows),
+`at_end` (the position is at the end: live, or in the past exactly at
+`end_step`),
 `bytes` / `budget_bytes` (memory of its checkpoints, INI
 `history_budget_mb`, 64 MB; older checkpoints are thinned out), `interval`
 (frames between checkpoints, INI `history_interval`, 50) and `cuts`.
@@ -148,6 +150,19 @@ emu_history_config(truncate_here=True)
 The error without it names `on_history_change`. In the GUI such a change
 is done without asking.
 
+## Moving on the history
+
+`emu_replay_goto(t=...)` works on the background history too (not with
+`frame`): a time between `begin_t` and `end_t`. Forward (in the past) it
+replays to the time; backward it loads the nearest checkpoint of the
+history and replays from it (the machine goes into the past, the
+instruction and stack history are emptied as after a step back).
+`emu_replay_goto(t=history.end_t)` goes back to the end and stays paused
+there with `at_end` true; Continue then goes on live. A time outside the
+history is refused ("before the start" / "after the end of the
+history"). Moving in the past (goto, step back, Continue) changes nothing
+and needs no `on_history_change`.
+
 ## Recipes
 
 **Back from a breakpoint:** let it run with the debugger active (or
@@ -189,5 +204,5 @@ instruction that broke it.
 - **Media (replay):** a checkpoint taken before a write to a disk, Quick
   Disk, IDE8 or tape file cannot be used; the step back then replays from
   the start of the recording (as `emu_replay_seek` does).
-- `mode` other than `into` (step back over a call, out of a routine) and
-  `emu_replay_goto` on the background history are not available yet.
+- `mode` other than `into` (step back over a call, out of a routine) is
+  not available yet.

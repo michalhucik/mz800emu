@@ -243,8 +243,10 @@ While the debugger is open, the emulator keeps the inputs (keyboard,
 joystick, reset, autotype, tape control and debugger writes at a frame
 boundary) and checkpoints in the background, as an input recording does,
 but only in memory and without a file. So steps can be undone also
-without a recording. The settings are in the `[REPLAY]` section of the
-configuration:
+without a recording. Switch the history on and off in the menu
+**Replay -> Step-Back History** (Off, While debugging, Always) or in the
+Replay Control window. The choice is saved in the `[REPLAY]` section of
+the configuration, together with the other settings:
 
 ```
 [REPLAY]
@@ -274,11 +276,17 @@ input replay is recorded or played, the replay has priority; the history
 starts again after it ends.
 
 After a step back the machine is in the past: it plays back from the
-history, live keyboard and joystick are ignored. Running the emulation
-(Continue) plays up to the place you stepped back from and goes on live.
-A change in the past (a write to memory, a reset and so on) drops the
-history after this place and goes on live from it; the history before it
-stays.
+history, live keyboard and joystick are ignored. The Debugger window shows
+it in a strip under the icon toolbar: "In the past", how many frames and
+ticks are left to the end of the history, and two buttons. **Go to end**
+takes the machine back to the end of the history (it stays paused),
+**Resume live here** drops the history after this place and goes on live
+from it. Running the emulation (Continue) plays up to the place you
+stepped back from and goes on live. A change in the past (a write to
+memory, a reset and so on) drops the history after this place and goes on
+live from it; the history before it stays. A notification in the main
+window says that the history was dropped (for a change that cuts the
+whole history, also why).
 
 While the history runs, the Unicard clock counts from the host time at
 its start plus the emulated time (as in a recording) and the joystick is
@@ -294,6 +302,14 @@ a deviation and the last result. Its buttons start a recording or a
 playback, stop it and rewind; the Seek field jumps the playback to a
 frame. The keys are shown next to the buttons. The window stays open
 after a restart of the emulator if it was open.
+
+The **Step-Back History** section shows the step-back history: the
+History choice (Off, While debugging, Always), the state (running, in the
+past, off and why, waiting until autotype or a tape recording ends), what
+the history started from (switching it on or the reason of the last cut),
+its length, the memory of the checkpoints against the budget and the
+number of cuts. The Go to end and Resume live here buttons do the same as
+in the Debugger window.
 
 ## Media
 

@@ -1684,9 +1684,11 @@ Odpověď: `{"done", "reached", "stopped_by", "target_t", "t", "exact",
 "after_int_ack", "seek_from": "checkpoint" | "restart" | "none",
 "seek_from_frame", "checkpoint_saved", "replay_frame", "run_seq",
 "observe": {...}, "trace_check": {"match", "mismatch"}}`. Chyby: mimo
-přehrávání (`goto works only during playback`), čas před startem nebo za
+přehrávání a historii kroku zpět (`goto works only during playback or on the step-back history`), čas před startem nebo za
 koncem záznamu, záznam mimo aktuální segment trace, segment bez času
-(filtr PC).
+(filtr PC). Na historii kroku zpět (bez přehrávání) jen `t` v rozsahu
+`begin_t` až `end_t` z `emu_history_info`; postup v
+`emulator://docs/time_travel`.
 
 ### `emu_step_back` (sensitive - nahradí stav emulátoru)
 

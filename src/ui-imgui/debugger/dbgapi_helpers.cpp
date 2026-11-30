@@ -36,6 +36,7 @@
 #include "debugger/timetravel/timetravel.h"
 #include "replay.h"
 #include "i18n.h"
+#include <glib.h>
 
 #include <string.h>
 #include "dbgapi_helpers.h"
@@ -168,6 +169,112 @@ bool dbg_ui_step_back_available(const char **why)
         return false;
     };
     if (why) *why = "";
+    return true;
+}
+
+
+/** @brief Čítač zahození historie, které oznámení už zpracovalo (dbg_ui_history_drop_message()). */
+static uint32_t s_hist_drops_seen = 0;
+/** @brief Zahození vyvolaná tlačítkem Resume live here, která se neoznamují. */
+static uint32_t s_hist_drops_own = 0;
+
+
+bool dbg_ui_history_set_setting(int setting)
+{
+    st_DBGAPI_HISTORY_CONFIG_PARAM p;
+    memset(&p, 0, sizeof(p));
+    p.enabled = -1;
+    p.set_setting = true;
+    p.setting = setting;
+    return dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_HISTORY_CONFIG, &p, NULL,
+                                     DBG_UI_DEFAULT_TIMEOUT_MS);
+}
+
+
+bool dbg_ui_history_resume_live(void)
+{
+    st_DBGAPI_HISTORY_CONFIG_PARAM p;
+    memset(&p, 0, sizeof(p));
+    p.enabled = -1;
+    p.truncate_here = true;
+    s_hist_drops_own++;
+    bool ok = dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_HISTORY_CONFIG, &p, NULL,
+                                        DBG_UI_DEFAULT_TIMEOUT_MS);
+    if (!ok || p.error[0]) s_hist_drops_own--;
+    return ok && !p.error[0];
+}
+
+
+uint32_t dbg_ui_history_go_to_end(void)
+{
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    if (!st.hist.active || !st.hist.past) return 0;
+    return replay_request_goto(st.hist.end_ticks, false, false);
+}
+
+
+const char *dbg_ui_history_reason_text(const char *reason)
+{
+    static const struct
+    {
+        const char *reason;
+        const char *text;
+    } map[] = {
+        { "start", N_("when it was switched on") },
+        { "state_changed", N_("after a write in a pause") },
+        { "device_changed", N_("after a change of devices or media") },
+        { "settings_changed", N_("after a change of settings") },
+        { "snapshot_loaded", N_("after loading a snapshot") },
+        { "bp_action", N_("after a breakpoint action") },
+        { "media_written", N_("after a write to a disk or a tape file") },
+        { "reset", N_("after a reset in a pause") },
+        { "unicard_sd", N_("after a write to the Unicard SD card") },
+        { "qdisk_virtual", N_("after a write to a virtual Quick Disk") },
+        { "printer", N_("after printer output into a file") },
+    };
+    for (size_t i = 0; i < G_N_ELEMENTS(map); i++)
+    {
+        if (strcmp(reason, map[i].reason) == 0) return _(map[i].text);
+    };
+    return reason;
+}
+
+
+const char *dbg_ui_history_state_text(const st_REPLAY_HIST_STATUS *hs)
+{
+    if (hs->active) return hs->past ? _("Running, in the past") : _("Running");
+    const char *r = hs->reason;
+    if (strcmp(r, "freeze") == 0) return _("Off: Freeze Bytes are set");
+    if (strcmp(r, "plotter") == 0) return _("Off: the plotter is active");
+    if (strcmp(r, "waiting") == 0) return _("Waiting until autotype or the tape recording ends");
+    if (strcmp(r, "mzr") == 0) return _("Off: an input replay is recorded or played");
+    if (hs->setting == REPLAY_HIST_DEBUGGER) return _("Off: starts when the debugger is open");
+    return _("Off");
+}
+
+
+bool dbg_ui_history_drop_message(const st_REPLAY_HIST_STATUS *hs, char *buf, size_t size)
+{
+    if (hs->drops == s_hist_drops_seen) return false;
+    uint32_t fresh = hs->drops - s_hist_drops_seen;
+    s_hist_drops_seen = hs->drops;
+    if (fresh <= s_hist_drops_own)
+    {
+        s_hist_drops_own -= fresh;
+        return false;
+    };
+    s_hist_drops_own = 0;
+    if (strcmp(hs->drop_reason, "truncated") == 0)
+    {
+        g_strlcpy(buf, _("The step-back history after this point was dropped; the emulation goes on live from here."),
+                  size);
+    }
+    else
+    {
+        g_snprintf(buf, size, _("The step-back history was cut %s; a new history starts here."),
+                   dbg_ui_history_reason_text(hs->drop_reason));
+    };
     return true;
 }
 

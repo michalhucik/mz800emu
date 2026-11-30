@@ -9,7 +9,6 @@
 - sběrnice rozšiřujících jednotek (zatím jen MZ-700) i pro MZ-800 a MZ-1500
 - možnost připojovat externí moduly/knihovny na IORQ
 - Hledání referencí: kde všude se adresa čte (zápisy už ukazuje RAM Write Log)
-- Back step: v okně Debugger ukazatel, že je stroj po kroku zpět v minulosti, a tlačítka pro návrat na konec historie a pro převzetí řízení (krok zpět sám už funguje při ladění i při přehrávání záznamu, Shift+F7)
 - overlay menu: i zbývající nastavení hardwaru
 - podpora gdb
 

@@ -93,10 +93,12 @@ extern "C"
         bool mcp_enabled;         /**< Osu zapnul klient MCP (history_config enabled). */
         bool active;              /**< Osa běží. */
         bool past;                /**< Poloha v minulosti (stroj se přehrává z osy, živý vstup se ignoruje). */
+        bool at_end;              /**< Poloha je na konci osy: živě, nebo v minulosti s číslem kroku `end_step` (při publikaci stavu). */
         char reason[REPLAY_HIST_REASON_MAX];       /**< Proč osa neběží ("disabled", "freeze", "mzr", "waiting"), při `active` "". */
         char begin_reason[REPLAY_HIST_REASON_MAX]; /**< Proč začala aktuální osa ("start", "state_changed", ...). */
         uint64_t begin_step;      /**< Číslo kroku začátku osy. */
         uint64_t begin_ticks;     /**< Čas GDG začátku osy. */
+        uint32_t begin_frame;     /**< Snímek začátku osy (soustava replay_current_frame()). */
         uint64_t end_step;        /**< Číslo kroku konce osy (v `live` = aktuální poloha při posledním zveřejnění). */
         uint64_t end_ticks;       /**< Čas GDG konce osy. */
         uint32_t end_frame;       /**< Snímek osy na konci. */
@@ -107,6 +109,8 @@ extern "C"
         uint64_t budget;          /**< Strop paměti osy v bajtech. */
         uint32_t events;          /**< Počet zaznamenaných událostí osy. */
         uint32_t cuts;            /**< Počet řezů od startu procesu. */
+        uint32_t drops;           /**< Počet zásahů v minulosti, které zahodily historii (zkrácení i řez), od startu procesu. */
+        char drop_reason[REPLAY_HIST_REASON_MAX]; /**< Poslední zahození: "truncated" (historie za bodem) nebo důvod řezu (celá osa). */
     } st_REPLAY_HIST_STATUS;
 
     /**
@@ -919,6 +923,8 @@ extern "C"
      * @param budget_mb  Strop paměti osy v MB (1 .. REPLAY_CKPT_MAX_BUDGET_MB), <= 0 = beze změny.
      * @param interval   Interval checkpointů osy ve snímcích (1 .. 100000), <= 0 = beze změny.
      * @param truncate_here true = převzít řízení v minulosti (řez v bodě now, dál živě).
+     * @param setting    Nové nastavení INI `[REPLAY] history` (en_REPLAY_HIST_SETTING,
+     *                   uloží se s konfigurací), < 0 = beze změny.
      * @param errbuf, errsize Text chyby.
      * @return NULL = v pořádku, jinak chyba anglicky (nic se nezměnilo).
      * @pre Emu vlákno (dbgapi), emulace v pauze kvůli @p truncate_here.
@@ -930,8 +936,8 @@ extern "C"
      */
     void replay_hist_get_status(st_REPLAY_HIST_STATUS *out);
 
-    const char *replay_hist_config(int enabled, int budget_mb, int interval, bool truncate_here, char *errbuf,
-                                   size_t errsize);
+    const char *replay_hist_config(int enabled, int budget_mb, int interval, bool truncate_here, int setting,
+                                   char *errbuf, size_t errsize);
 
 #ifdef __cplusplus
 }

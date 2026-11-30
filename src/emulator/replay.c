@@ -66,6 +66,7 @@ static void replay_devbus_idle_text(char *buf, size_t size);
 #include "debugger/debugger.h"
 #include "debugger/run_control/run_control.h"
 #include "debugger/callstack.h"
+#include "debugger/stack_history.h"
 #include "debugger/timetravel/timetravel.h"
 #endif
 #if HAVE_PIOZ80
@@ -224,6 +225,8 @@ static uint64_t s_hist_end_ticks = 0;    /**< Konec osy v poloze past: čas GDG.
 static uint32_t s_hist_end_frame = 0;    /**< Konec osy v poloze past: snímek. */
 static bool s_hist_mcp = false;          /**< Osu zapnul klient MCP (history_config). */
 static uint32_t s_hist_cuts = 0;         /**< Počet řezů od startu procesu. */
+static uint32_t s_hist_drops = 0;        /**< Počet zahození historie zásahem v minulosti (st_REPLAY_HIST_STATUS.drops). */
+static const char *s_hist_drop_reason = ""; /**< Důvod posledního zahození (statický řetězec). */
 static const char *s_hist_dbg_cut = NULL; /**< Brána debuggeru: řez po provedení příkazu (důvod), NULL = žádný. */
 static bool s_internal_reset = false;    /**< Reset provádí záznam nebo přehrávání (událost osy, ne řez). */
 
@@ -466,10 +469,12 @@ static void replay_publish(void)
     hs->mcp_enabled = s_hist_mcp;
     hs->active = (h != NULL);
     hs->past = h && s_hist_past;
+    hs->at_end = h && (!s_hist_past || g_mzarch_main.step_count >= s_hist_end_step);
     g_strlcpy(hs->reason, h ? "" : s_hist_off_reason, sizeof(hs->reason));
     g_strlcpy(hs->begin_reason, h ? s_hist_begin_reason : "", sizeof(hs->begin_reason));
     hs->begin_step = (h && s_ckpt.count) ? replay_ckpt_ring_get(&s_ckpt, 0)->step : (h ? s_start_step : 0);
     hs->begin_ticks = (h && s_ckpt.count) ? replay_ckpt_ring_get(&s_ckpt, 0)->ticks : (h ? s_start_ticks : 0);
+    hs->begin_frame = (h && s_ckpt.count) ? replay_ckpt_ring_get(&s_ckpt, 0)->frame : 0;
     hs->end_step = h ? (s_hist_past ? s_hist_end_step : g_mzarch_main.step_count) : 0;
     hs->end_ticks = h ? (s_hist_past ? s_hist_end_ticks : gdg_get_total_ticks()) : 0;
     hs->end_frame = h ? (s_hist_past ? s_hist_end_frame : replay_current_frame()) : 0;
@@ -480,6 +485,8 @@ static void replay_publish(void)
     hs->budget = h ? s_ckpt.budget : (uint64_t)s_cfg_hist_budget_mb * 1024u * 1024u;
     hs->events = h ? h->events->len : 0;
     hs->cuts = s_hist_cuts;
+    hs->drops = s_hist_drops;
+    g_strlcpy(hs->drop_reason, s_hist_drop_reason, sizeof(hs->drop_reason));
     s_status.seeking = s_seeking;
     s_status.seek_target = s_seeking ? s_seek_target : 0;
     s_status.goto_active = s_goto_active;
@@ -2709,6 +2716,18 @@ static void replay_hist_enter_past(void)
 
 
 /**
+ * @brief Zásah v minulosti zahodil historii (pro oznámení v GUI, st_REPLAY_HIST_STATUS.drops).
+ * @param reason "truncated" (zahozena historie za aktuálním bodem) nebo důvod řezu (celá osa); statický řetězec.
+ * @pre Emu vlákno, osa v poloze `past`.
+ */
+static void replay_hist_note_drop(const char *reason)
+{
+    s_hist_drops++;
+    s_hist_drop_reason = reason;
+}
+
+
+/**
  * @brief Poloha `past` -> `live` v aktuálním bodě.
  *
  * Konec osy (Continue dojel do prvního bodu B_f za koncem) nebo zásah
@@ -2779,6 +2798,7 @@ static void replay_hist_service(bool at_boundary)
         if (cut)
         {
             g_atomic_pointer_set(&s_hist_cut, NULL);
+            if (s_hist_past) replay_hist_note_drop(cut);
             replay_hist_stop(cut);
             s_hist_cuts++;
             const char *why;
@@ -2786,6 +2806,7 @@ static void replay_hist_service(bool at_boundary)
         }
         else if (s_hist_past && replay_hist_input_pending())
         {
+            replay_hist_note_drop("truncated");
             replay_hist_go_live();
         };
     };
@@ -2858,11 +2879,12 @@ void replay_hist_get_status(st_REPLAY_HIST_STATUS *out)
 }
 
 
-const char *replay_hist_config(int enabled, int budget_mb, int interval, bool truncate_here, char *errbuf,
-                               size_t errsize)
+const char *replay_hist_config(int enabled, int budget_mb, int interval, bool truncate_here, int setting,
+                               char *errbuf, size_t errsize)
 {
     (void)errbuf;
     (void)errsize;
+    if (setting > REPLAY_HIST_ALWAYS) return "setting must be OFF, DEBUGGER or ALWAYS";
     if (budget_mb > REPLAY_CKPT_MAX_BUDGET_MB) return "budget_mb must be in range 1..4096";
     if (interval > 100000) return "interval must be in range 1..100000";
     if (truncate_here)
@@ -2871,6 +2893,7 @@ const char *replay_hist_config(int enabled, int budget_mb, int interval, bool tr
         if (!EMULATOR_TEST_PAUSED) return "truncate_here needs a pause";
     };
     if (enabled >= 0) s_hist_mcp = (enabled != 0);
+    if (setting >= 0) s_cfg_hist = setting;
     if (budget_mb > 0)
     {
         s_cfg_hist_budget_mb = (unsigned)budget_mb;
@@ -2881,7 +2904,11 @@ const char *replay_hist_config(int enabled, int budget_mb, int interval, bool tr
         s_cfg_hist_interval = (unsigned)interval;
         if (s_hist_on) s_ckpt_interval = (uint32_t)interval;
     };
-    if (truncate_here) replay_hist_go_live();
+    if (truncate_here)
+    {
+        replay_hist_note_drop("truncated");
+        replay_hist_go_live();
+    };
     replay_hist_wake();
     replay_hist_service(false);
     replay_publish();
@@ -3281,6 +3308,101 @@ static const char *replay_play_goto(const st_REPLAY_REQ *r, bool *out_run, char 
 }
 
 
+/**
+ * @brief Goto na ose historie (paused smyčka): dojetí na čas, dozadu přes checkpoint.
+ *
+ * Cíl je čas GDG v rozsahu od prvního checkpointu osy po její konec
+ * (v poloze past `s_hist_end_ticks`, jinak aktuální čas). Cíl za aktuálním
+ * časem (jen v poloze past) se dojede přehráním osy; cíl před ním načte
+ * nejnovější checkpoint osy s časem <= cíl (osa přejde do polohy past),
+ * vyprázdní historii instrukcí a zásobníku jako krok zpět a dojede. Na
+ * konci osy goto zastaví s `at_end`, dál živě jde až Continue (stejně jako
+ * po kroku zpět). Uživatelské breakpointy podle `keep_bps`.
+ *
+ * @param r            Požadavek (ticks, keep_bps); cíl snímkem se odmítne.
+ * @param[out] out_run true = emulaci rozběhnout (dojetí běží).
+ * @param errbuf       Buffer pro text chyby načtení checkpointu.
+ * @param errsize      Velikost @p errbuf.
+ * @return NULL = v pořádku, jinak chyba anglicky; odmítnutí před načtením
+ *         checkpointu stav nemění.
+ *
+ * @pre Emulační vlákno, pauza, osa historie běží (`s_hist_on`).
+ */
+static const char *replay_hist_goto(const st_REPLAY_REQ *r, bool *out_run, char *errbuf, size_t errsize)
+{
+    *out_run = false;
+#ifndef MZ800EMU_CFG_DEBUGGER_ENABLED
+    (void)r;
+    (void)errbuf;
+    (void)errsize;
+    return "goto needs a build with the debugger";
+#else
+    if (r->by_frame) return "on the step-back history goto takes a time in ticks, not a frame";
+    if (!s_ckpt.count) return "the history has no checkpoint yet";
+    const uint64_t now = gdg_get_total_ticks();
+    const uint64_t end = s_hist_past ? s_hist_end_ticks : now;
+    if (r->ticks < replay_ckpt_ring_get(&s_ckpt, 0)->ticks) return "target time is before the start of the history";
+    if (r->ticks > end) return "target time is after the end of the history";
+
+    /* Checkpoint pro cíl dozadu vybrat před změnou stavu: odmítnutí nic nemění.
+     * Buffer je řazený podle kroku i času, poslední vyhovující je nejnovější. */
+    guint idx = 0;
+    bool found = false;
+    if (r->ticks < now)
+    {
+        for (guint i = 0; i < s_ckpt.count; i++)
+        {
+            const st_REPLAY_CKPT *c = replay_ckpt_ring_get(&s_ckpt, i);
+            if (c->ticks > r->ticks) break;
+            if (!c->deviated)
+            {
+                idx = i;
+                found = true;
+            };
+        };
+        if (!found) return "no checkpoint of the history at or before the target";
+    };
+
+    s_goto_saved_max = g_emulator.max_speed;
+    s_goto_active = true;
+    s_goto_by_frame = false;
+    s_goto_frame_check = false;
+    s_goto_out_of_range = false;
+    s_goto_run_seq = run_log_current(NULL) + 1u;
+    s_goto_ticks = r->ticks;
+    s_goto_ckpt = false;
+    s_goto_ckpt_taken = false;
+    s_goto_seek_from = REPLAY_GOTO_FROM_NONE;
+    g_debugger.bp_suppress = r->keep_bps ? 0 : 1;
+
+    if (found)
+    {
+        if (!s_hist_past) replay_hist_enter_past();
+        const st_REPLAY_CKPT *use = replay_ckpt_ring_get(&s_ckpt, idx);
+        replay_ckpt_ring_touch(&s_ckpt, idx);
+        s_ckpt_load_quiet_screen = true;
+        const char *e = replay_ckpt_load(use, errbuf, errsize);
+        s_ckpt_load_quiet_screen = false;
+        if (e)
+        {
+            replay_goto_finish();
+            return e;
+        };
+        replay_play_restore_cursors(use);
+        /* Jako krok zpět (timetravel_reset_tools()): historie instrukcí
+         * a zásobníku patří k opuštěné budoucnosti. */
+        debugger_reset_history();
+        stack_history_reset();
+        if (use->dbg) callstack_state_restore((const st_CALLSTACK_STATE *)use->dbg);
+        else callstack_mark_partial();
+    };
+    *out_run = replay_goto_arm(true);
+    replay_publish();
+    return NULL;
+#endif
+}
+
+
 /* ================================================================
  * Háčky emu vlákna
  * ================================================================ */
@@ -3474,7 +3596,8 @@ void replay_on_paused(void)
             case REPLAY_REQ_GOTO:
             {
                 bool run = false;
-                if (!s_play || s_hist_on) e = "goto works only during playback";
+                if (s_hist_on) e = replay_hist_goto(r, &run, errbuf, sizeof(errbuf));
+                else if (!s_play) e = "goto works only during playback or on the step-back history";
                 else e = replay_play_goto(r, &run, errbuf, sizeof(errbuf));
                 if (!e && run) start_running = true;
                 else if (!e) stay_paused = true;
@@ -3789,7 +3912,11 @@ bool replay_dbg_before(struct st_DBGAPI_CMDRQ *rq)
         bool here = !EMULATOR_TEST_PAUSED || replay_paused_at_boundary();
         if (cls == REPLAY_DBG_FORBIDDEN) s_hist_dbg_cut = replay_hist_forbidden_reason(cmd);
         else if (!here) s_hist_dbg_cut = "state_changed";
-        else if (s_hist_past) replay_hist_go_live();
+        else if (s_hist_past)
+        {
+            replay_hist_note_drop("truncated");
+            replay_hist_go_live();
+        };
         return true;
     };
     if (!s_rec) return true;

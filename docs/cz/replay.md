@@ -227,7 +227,10 @@ Když je otevřený debugger, emulátor si na pozadí pamatuje vstupy
 (klávesnici, joystick, reset, autotype, ovládání kazety a zápisy debuggeru
 na hranici snímku) a ukládá checkpointy, stejně jako při záznamu vstupů,
 ale jen v paměti a bez souboru. Díky tomu jde vracet kroky i bez
-záznamu. Nastavení je v sekci `[REPLAY]` konfigurace:
+záznamu. Historii zapnete a vypnete v nabídce **Replay -> Step-Back
+History** (Off, While debugging, Always) nebo v okně Replay Control.
+Volba se uloží do sekce `[REPLAY]` konfigurace, kde jsou i další
+nastavení:
 
 ```
 [REPLAY]
@@ -256,10 +259,15 @@ nebo přehrávání záznamu vstupů má přednost záznam; historie začne znov
 po jeho konci.
 
 Po kroku zpět je stroj v minulosti: přehrává se z historie a živá
-klávesnice a joystick se ignorují. Rozběh emulace (Continue) dohraje do
-místa, odkud jste se vraceli, a pokračuje živě. Zásah v minulosti (zápis
-do paměti, reset a podobně) zahodí historii za tímto místem a od něj se
-pokračuje živě; historie před ním zůstává.
+klávesnice a joystick se ignorují. Okno Debugger to ukazuje pruhem pod
+lištou ikon: "In the past", kolik snímků a taktů zbývá do konce historie,
+a dvě tlačítka. **Go to end** vrátí stroj na konec historie (zůstane
+v pauze), **Resume live here** zahodí historii za tímto místem a odtud se
+pokračuje živě. Rozběh emulace (Continue) dohraje do místa, odkud jste se
+vraceli, a pokračuje živě. Zásah v minulosti (zápis do paměti, reset
+a podobně) zahodí historii za tímto místem a od něj se pokračuje živě;
+historie před ním zůstává. Oznámení v hlavním okně řekne, že se historie
+zahodila (u zásahu, který historii přeruší celou, i proč).
 
 Hodiny Unicardu běží při historii od času hostitele při jejím začátku
 plus emulovaný čas (jako při záznamu) a joystick se čte jednou za snímek.
@@ -274,6 +282,13 @@ tlačítka spustí záznam nebo přehrávání, ukončí ho a vrátí na checkpo
 pole Seek přesune přehrávání na snímek. Klávesy jsou vypsané vedle
 tlačítek. Okno, které bylo otevřené, se po novém spuštění emulátoru
 otevře znovu.
+
+Oddíl **Step-Back History** ukazuje historii kroku zpět: volbu History
+(Off, While debugging, Always), stav (běží, v minulosti, vypnuto a proč,
+čeká na konec autotype nebo nahrávání), od čeho historie začala (zapnutí
+nebo důvod posledního přerušení), její délku, paměť checkpointů proti
+rozpočtu a počet přerušení. Tlačítka Go to end a Resume live here dělají
+totéž co v okně Debugger.
 
 ## Média
 

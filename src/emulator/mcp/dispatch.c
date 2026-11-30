@@ -23838,7 +23838,7 @@ static void _history_status_members(JsonObject *o, const st_REPLAY_HIST_STATUS *
     json_object_set_boolean_member(o, "mcp_enabled", hs->mcp_enabled ? TRUE : FALSE);
     json_object_set_boolean_member(o, "active", hs->active ? TRUE : FALSE);
     json_object_set_boolean_member(o, "past", hs->past ? TRUE : FALSE);
-    json_object_set_boolean_member(o, "at_end", (hs->active && !hs->past) ? TRUE : FALSE);
+    json_object_set_boolean_member(o, "at_end", hs->at_end ? TRUE : FALSE);
     if (hs->active) {
         json_object_set_string_member(o, "begin_reason", hs->begin_reason);
         json_object_set_int_member(o, "end_step", (gint64)hs->end_step);

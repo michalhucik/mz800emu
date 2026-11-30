@@ -212,7 +212,8 @@ void dbg_iconbar_render(void)
     ui_test_mark("dbg.tb_step_into");
 
     /* Step Back: inverze Step Into (krokování zpět, timetravel.h). Jen
-     * v pauze a při přehrávání záznamu; důvod zákazu do bubliny jako
+     * v pauze, s běžící osou historie nebo při přehrávání záznamu vstupů
+     * (dbg_ui_step_back_available()); důvod zákazu do bubliny jako
      * u Run to Cursor. */
     const char *back_why = "";
     const bool back_ok = dbg_ui_step_back_available(&back_why);

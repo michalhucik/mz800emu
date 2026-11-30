@@ -125,7 +125,8 @@ static void pcg700_ui_windows(void)
 {
     if (!s_show_window) return;
     ImGui::SetNextWindowSize(ImVec2(0, 0), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin(_L("PCG-700 Characters###pcg700_chars"), &s_show_window, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::Begin(_L("PCG-700 Characters###pcg700_chars"), &s_show_window,
+                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse)) {
         int slot = pcg700_devbus_slot();
         if (slot < 0 || !devbus_is_connected(slot)) {
             ImGui::TextUnformatted(_("The PCG-700 is not connected."));

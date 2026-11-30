@@ -8,7 +8,10 @@
  * (ui_widgets.h): stavový pruh (režim a čas), informační řádky (soubor,
  * snímek, události, checkpointy, návraty, odchýlení, poslední výsledek),
  * tlačítka Record Inputs..., Play Replay..., Stop Replay a Rewind ve dvou
- * řadách po dvou a oddíl Seek (cílový snímek přímo v okně). U tlačítka se
+ * řadách po dvou, oddíl Seek (cílový snímek přímo v okně) a v buildu
+ * s debuggerem oddíl Step-Back History (historie kroku zpět: nastavení,
+ * stav, začátek, délka, paměť, řezy, Go to end a Resume live here;
+ * koncept E3-gui R1). U tlačítka se
  * zkratkou je zkratka v klávesovém štítku za ním (IMGUI_REPLAY_SHORTCUT_*
  * z topmenu.h, stejný text jako v nabídce).
  *
@@ -46,7 +49,12 @@
 #include "i18n.h"
 
 #include "emulator/replay.h"
+#include "emulator/emulator.h"
+#include "mzarch/mzarch_config.h"
 #include "emulator/videorec/videorec.h"
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+#include "ui-imgui/debugger/dbgapi_helpers.h"
+#endif
 #include "emulator/cfgmain.h"
 #include "libs/cfgfile/cfgroot.h"
 #include "libs/cfgfile/cfgmodule.h"
@@ -143,6 +151,94 @@ static bool rp_action(const char *label, bool enabled, float width, const char *
     return pressed && enabled;
 }
 
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+/**
+ * @brief Oddíl Step-Back History okna Replay Control (historie kroku zpět, replay.h).
+ *
+ * Řádky formuláře: History (volba Off / While debugging / Always =
+ * INI `[REPLAY] history`, změna přes dbg_ui_history_set_setting()), State
+ * (kontrolka a text dbg_ui_history_state_text()), a když osa běží, Started
+ * (důvod začátku), Length (snímky a čas od začátku po konec osy), Memory
+ * (tenký ukazatel paměti checkpointů proti rozpočtu, MiB a počet
+ * checkpointů) a Cuts; pod nimi tlačítka Go to end a Resume live here
+ * (jen v minulosti a v pauze) a nápověda podle nastavení.
+ *
+ * @param st  Stav replay (replay_get_status()).
+ * @param fps Snímky za sekundu pro převod délky na čas.
+ * @pre Uvnitř formuláře okna (ui_form_begin()).
+ */
+static void rp_history_section(const st_REPLAY_STATUS *st, unsigned fps)
+{
+    const st_REPLAY_HIST_STATUS *hs = &st->hist;
+    char buf[160];
+    ui_form_section(_("Step-Back History"));
+
+    ui_form_row(_("History"));
+    const char *const items[] = { _("Off"), _("While debugging"), _("Always") };
+    int sel = hs->setting;
+    if (ui_combo("##rp_hist_setting", &sel, items, (int)G_N_ELEMENTS(items)) && sel != hs->setting)
+    {
+        (void)dbg_ui_history_set_setting(sel);
+    };
+
+    ui_form_row(_("State"));
+    ui_led(hs->active ? UI_STATUS_OK : (strcmp(hs->reason, "waiting") == 0 ? UI_STATUS_WARN : UI_STATUS_IDLE));
+    ImGui::SameLine();
+    ImGui::TextUnformatted(dbg_ui_history_state_text(hs));
+
+    if (hs->active)
+    {
+        ui_form_row(_("Started"));
+        ImGui::TextUnformatted(dbg_ui_history_reason_text(hs->begin_reason));
+
+        ui_form_row(_("Length"));
+        const uint32_t frames = (hs->end_frame > hs->begin_frame) ? hs->end_frame - hs->begin_frame : 0;
+        char t[64];
+        videorec_ui_format_time(frames, fps, t, sizeof(t));
+        g_snprintf(buf, sizeof(buf), _("%s (frames: %u)"), t, (unsigned)frames);
+        ImGui::TextUnformatted(buf);
+
+        ui_form_row(_("Memory"));
+        ImGui::BeginGroup();
+        ui_progress_thin(hs->budget ? (float)((double)hs->bytes / (double)hs->budget) : 0.0f);
+        g_snprintf(buf, sizeof(buf), _("%.1f / %.1f MiB, checkpoints: %u"), (double)hs->bytes / (1024.0 * 1024.0),
+                   (double)hs->budget / (1024.0 * 1024.0), (unsigned)hs->checkpoints);
+        ImGui::TextUnformatted(buf);
+        ImGui::EndGroup();
+
+        ui_form_row(_("Cuts"));
+        g_snprintf(buf, sizeof(buf), "%u", (unsigned)hs->cuts);
+        ImGui::TextUnformatted(buf);
+    };
+
+    /* Akce v minulosti: tytéž jako v pruhu okna Debugger */
+    const bool paused = EMULATOR_TEST_PAUSED;
+    const bool past = hs->active && hs->past;
+    const char *const labels[] = { _("Go to end"), _("Resume live here") };
+    const float btn_w = ui_action_fit_width(labels, (int)G_N_ELEMENTS(labels));
+    ui_form_row_wide();
+    ImGui::BeginDisabled(!(past && paused && !hs->at_end));
+    if (ui_action_button(_L("Go to end"), UI_BUTTON_DEFAULT, btn_w, NULL))
+    {
+        const uint32_t seq = dbg_ui_history_go_to_end();
+        if (seq) imgui_replay_request(seq);
+    };
+    ImGui::EndDisabled();
+    ImGui::SameLine(0.0f, ui_px(UI_ROW_GAP));
+    ImGui::BeginDisabled(!(past && paused));
+    if (ui_action_button(_L("Resume live here"), UI_BUTTON_DEFAULT, btn_w, NULL)) (void)dbg_ui_history_resume_live();
+    ImGui::EndDisabled();
+
+    if (hs->setting == REPLAY_HIST_ALWAYS)
+        ui_form_hint_wide(_("The history runs all the time; a change it cannot repeat starts a new one."));
+    else if (hs->setting == REPLAY_HIST_DEBUGGER)
+        ui_form_hint_wide(_("The history runs while the debugger is open; a change it cannot repeat starts a new one."));
+    else
+        ui_form_hint_wide(_("The history is off; Step Back then works only while an input replay plays."));
+}
+#endif
+
+
 void imgui_replay_window(void)
 {
     if (!g_gui->showReplayWindow) return;
@@ -150,7 +246,8 @@ void imgui_replay_window(void)
     const ImGuiViewport *vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + ui_px(34.0f), vp->WorkPos.y + ui_px(34.0f)), ImGuiCond_FirstUseEver);
     const st_UI_WINDOW_SPEC win_spec = { _("Replay Control"), "ReplayRemote", UI_CONTROLLER_W, 0.0f,
-                                         UI_CONTROLLER_W, 0.0f, ImGuiWindowFlags_AlwaysAutoResize,
+                                         UI_CONTROLLER_W, 0.0f,
+                                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse,
                                          UI_WINDOW_PLACE_NONE, UI_WINDOW_KIND_FORM };
     if (!ui_window_begin(&win_spec, &g_gui->showReplayWindow))
     {
@@ -281,10 +378,14 @@ void imgui_replay_window(void)
         ui_info_row_wrapped(_("Last result"), st.outcome_message, false, failed ? UI_STATUS_ERROR : UI_STATUS_IDLE);
     };
 
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    const char *labels[] = { _("Frame"), _("History"), _("State"), _("Started"), _("Length"), _("Memory"), _("Cuts") };
+#else
     const char *labels[] = { _("Frame") };
+#endif
 
     ui_gap(UI_GROUP_GAP);
-    if (ui_form_begin("rp", labels, 1))
+    if (ui_form_begin("rp", labels, (int)G_N_ELEMENTS(labels)))
     {
         /* Akce: čtyři tlačítka ve dvou řadách po dvou, zkratka Rewind za druhým sloupcem.
          * Když se popisky do sloupců nevejdou (dlouhý překlad), jsou tlačítka pod sebou. */
@@ -355,6 +456,9 @@ void imgui_replay_window(void)
         {
             ui_form_hint(_("Available while playing a replay."));
         };
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+        rp_history_section(&st, fps);
+#endif
         ui_form_end();
     };
 

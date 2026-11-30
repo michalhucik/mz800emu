@@ -28,7 +28,10 @@ Osa historie běží na pozadí (INI `[REPLAY] history = ALWAYS`) bez souboru
   11 start záznamu `.mzr` osu ukončí (důvod `mzr`), po jeho konci osa běží,
   12 `history_config`: zapnutí bez debuggeru, `truncate_here`,
   13 běh se zapnutou osou je stejný jako bez ní (otisk stroje po 300
-     snímcích programu halt_im2 ve dvou procesech, `ALWAYS` a `OFF`).
+     snímcích programu halt_im2 ve dvou procesech, `ALWAYS` a `OFF`),
+  14 `emu_replay_goto` na ose historie: z polohy live na dřívější čas
+     (stejný stav jako tehdy, poloha past), na konec osy (stav konce,
+     `at_end`), mimo osu odmítnutí; Continue pak pokračuje živě.
 
 Bod 4 (živý vstup v minulosti se ignoruje) přes MCP otestovat nejde: vstup
 z MCP je zásah, ne živý vstup klávesnice; patří do ruční zkoušky.
@@ -225,6 +228,8 @@ def scenarios(emu, tmp):
     emu.call("run", {"frames": 1}, timeout=60)
     check(hist(emu)["active"], "11 after the recording the history runs again")
 
+    scenario_goto(emu)
+
 
 #: Zápis jednoho sektoru IDE8 (porty 78h až 7Fh): hlava 0E0h (LBA), počet 1,
 #: sektor 1, válec 0, příkaz 30h (WRITE SECTOR), 512 zápisů 5Ah do dat, JR $.
@@ -289,6 +294,41 @@ def scenario_media(emu, tmp):
     emu.call("media_eject", {"slot": "ide8", "on_history_change": "truncate"})
     n = img.read_bytes().count(0x5A)
     check(n == 256, f"5 the sector was written to the copy of the image ({n} bytes 5Ah)")
+
+
+def goto(emu, t):
+    """replay_goto na čas t; vrací odpověď (chyba = TestFailure)."""
+    return emu.call("replay_goto", {"t": t, "timeout_ms": 20000}, timeout=40)
+
+
+def scenario_goto(emu):
+    """Bod 14: emu_replay_goto na ose historie."""
+    emu.call("pause")
+    tt_programs.load(emu, tt_programs.HALT_IM2)
+    emu.call("run", {"frames": 60}, timeout=60)
+    a, a_parts = point(emu)[:3], parts(emu)
+    emu.call("run", {"frames": 70}, timeout=60)
+    e, e_parts = point(emu)[:3], parts(emu)
+    try:
+        goto(emu, e[1] + 100000)
+        check(False, "14 goto after the end of the history is refused")
+    except TestFailure as ex:
+        check("after the end" in str(ex), f"14 goto after the end of the history is refused ({ex})")
+    goto(emu, a[1])
+    h = hist(emu)
+    check(point(emu)[:3] == a and parts(emu) == a_parts and h["past"],
+          "14 goto to an earlier time lands on the same state, in the past")
+    goto(emu, h["end_t"])
+    h = hist(emu)
+    check(point(emu)[:3] == e and parts(emu) == e_parts and h["past"] and h["at_end"],
+          "14 goto to the end of the history: the state at the end")
+    try:
+        goto(emu, h["begin_t"] - 1)
+        check(False, "14 goto before the start of the history is refused")
+    except TestFailure as ex:
+        check("before the start" in str(ex), f"14 goto before the start of the history is refused ({ex})")
+    emu.call("run", {"frames": 2}, timeout=60)
+    check(not hist(emu)["past"], "14 continue after goto to the end goes on live")
 
 
 def scenario_config(emu):

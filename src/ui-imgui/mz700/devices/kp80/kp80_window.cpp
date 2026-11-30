@@ -185,7 +185,7 @@ static void kp80_ui_windows(void)
 
     ImGui::SetNextWindowSize(ui_px2(389.0f, 320.0f), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin(_L("K&P 80 Column Monitor###KP80Monitor"), &s_show,
-                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse)) {
         ImGui::End();
         return;
     }

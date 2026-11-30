@@ -160,7 +160,7 @@ void imgui_videorec_remote_window(void)
     const ImGuiViewport *vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + ui_px(23.0f), vp->WorkPos.y + ui_px(23.0f)), ImGuiCond_FirstUseEver);
     const st_UI_WINDOW_SPEC win_spec = { _("Recording Remote Control"), "VideorecRemote", UI_CONTROLLER_W, 0.0f,
-                                         UI_CONTROLLER_W, 0.0f, ImGuiWindowFlags_AlwaysAutoResize,
+                                         UI_CONTROLLER_W, 0.0f, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse,
                                          UI_WINDOW_PLACE_NONE, UI_WINDOW_KIND_FORM };
     if (!ui_window_begin(&win_spec, &g_gui->showVideorecRemoteWindow)) {
         ui_window_end();
