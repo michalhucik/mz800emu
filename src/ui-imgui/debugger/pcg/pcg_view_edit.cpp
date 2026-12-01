@@ -233,16 +233,19 @@ bool pv_edit_commit(const uint8_t before[3][MZ1500_PCG_PLANE_SIZE], const uint8_
     return true;
 }
 
-void pv_edit_undo(const st_PCG_SNAPSHOT *snap, bool redo)
+en_PV_EDIT_RES pv_edit_undo(const st_PCG_SNAPSHOT *snap, bool redo, unsigned *conflicts_out)
 {
-    if (pv_edit_blocked(snap) || s_ed.stroke) return;
+    if (conflicts_out) *conflicts_out = 0;
+    if (pv_edit_blocked(snap)) return PV_EDIT_BLOCKED;
+    if (s_ed.stroke) return PV_EDIT_BUSY;
     st_PCG_UNDO *u = pv_edit_stack();
-    if (!mz1500_pcg_undo_can(u, redo)) return;
+    if (!mz1500_pcg_undo_can(u, redo)) return PV_EDIT_NO_STEP;
     const bool project = pv_project_mode();
 
     memcpy(s_work, snap->plane, sizeof(s_work));
     /* Live: kolik znaků kroku mezitím přepsal program (krok se provede i tak) */
     const unsigned conflicts = project ? 0u : mz1500_pcg_undo_conflicts(u, redo, s_work);
+    if (conflicts_out) *conflicts_out = conflicts;
     st_PCG_EDIT_SET ch;
     mz1500_pcg_edit_set_clear(&ch);
     uint8_t pal[8];
@@ -252,14 +255,14 @@ void pv_edit_undo(const st_PCG_SNAPSHOT *snap, bool redo)
     if (!pv_edit_write_target(s_work, &ch)) {
         /* příkaz fronty při chybě nezapíše nic: stroj i zásobník zůstávají, jak byly */
         pv_edit_write_failed();
-        return;
+        return PV_EDIT_WRITE_FAILED;
     }
     /* znaky jsou ve stroji: krok se posune, aby zásobník odpovídal znakům stroje, i když zápis
      * palety (nese ji jen krok Write to machine v zásobníku Live) selže; to ohlásí stavový řádek */
     mz1500_pcg_undo_step(u, redo);
     if (pal_changed && !project && !pcg_window_write_palette(pal)) {
         pv_edit_write_failed();
-        return;
+        return PV_EDIT_PAL_FAILED;
     }
     if (conflicts > 0) {
         char m[192];
@@ -269,35 +272,45 @@ void pv_edit_undo(const st_PCG_SNAPSHOT *snap, bool redo)
                  conflicts);
         pv_status_message(m, UI_STATUS_WARN);
     }
+    return PV_EDIT_OK;
 }
 
 /**
- * @brief Delete: vymaže všechny znaky výběru archu (jeden krok undo).
- * @param snap Snímek, který okno ukazuje (platný, editace povolená).
- * @param l    Sestavené rozvržení archu.
+ * @brief Dokončí operaci nad pracovní kopií: zápis do cíle a krok undo (pv_edit_commit()) s výsledkem.
+ * @param ch      Změněné znaky; nesmí být NULL.
+ * @param label   Popis kroku undo (N_()).
+ * @param changed Výstup: počet změněných znaků (smí být NULL); při neúspěchu zápisu 0.
+ * @return PV_EDIT_OK, nebo PV_EDIT_WRITE_FAILED (zápis do stroje selhal, nic se nezměnilo).
  */
-static void pv_edit_clear_selection(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l)
+static en_PV_EDIT_RES pv_edit_finish(const st_PCG_EDIT_SET *ch, const char *label, unsigned *changed)
 {
+    const unsigned n = mz1500_pcg_edit_set_count(ch);
+    if (!pv_edit_commit(s_before, s_work, ch, label)) return PV_EDIT_WRITE_FAILED;
+    if (changed) *changed = n;
+    return PV_EDIT_OK;
+}
+
+en_PV_EDIT_RES pv_edit_clear_selection(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, unsigned *changed)
+{
+    if (changed) *changed = 0;
     static uint16_t codes[MZ1500_PCG_CHARS];
     const unsigned n = pv_sel_codes(l, codes);
-    if (n == 0) return;
+    if (n == 0) return PV_EDIT_SEL_NO_CHARS;
     memcpy(s_before, snap->plane, sizeof(s_before));
     memcpy(s_work, snap->plane, sizeof(s_work));
     st_PCG_EDIT_SET ch;
     mz1500_pcg_edit_set_clear(&ch);
     mz1500_pcg_edit_clear(s_work, codes, n, &ch);
-    (void)pv_edit_commit(s_before, s_work, &ch, N_("Clear"));
+    return pv_edit_finish(&ch, N_("Clear"), changed);
 }
 
-/**
- * @brief Smí se teď spustit jednorázová úprava?
- * @param snap Snímek, který okno ukazuje.
- * @return true = editace povolená a na plátně neprobíhá tah ani tažení tvaru.
- */
-static bool pv_edit_ready(const st_PCG_SNAPSHOT *snap)
+bool pv_edit_ready_for(const st_PCG_SNAPSHOT *snap)
 {
     return !pv_edit_blocked(snap) && !s_ed.stroke && !pv_canvas_busy();
 }
+
+/** @brief Krátké jméno pv_edit_ready_for() pro vnitřní použití v tomto souboru. */
+#define pv_edit_ready(snap) pv_edit_ready_for(snap)
 
 pv_plane_ptr pv_edit_op_begin(const st_PCG_SNAPSHOT *snap)
 {
@@ -336,23 +349,28 @@ static bool pv_sel_canvas(const st_PCG_VIEW_ARRANGE *l, st_PCG_EDIT_CANVAS *cv, 
 }
 
 /**
- * @brief Geometrická úprava výběru jako jedné plochy (zrcadlo, otočení, posun o bod s rotací); jeden krok undo.
- *
- * Výběr větší než 8 x 8 znaků, výběr bez znaků a otočení nečtvercového výběru jen ohlásí
- * stavový řádek.
- *
+ * @brief Důvod, proč editace teď nejde (pv_edit_ready_for() je false).
  * @param snap Snímek, který okno ukazuje.
- * @param l    Sestavené rozvržení archu.
- * @param op   Úprava.
+ * @return PV_EDIT_BLOCKED (zakázaná editace), nebo PV_EDIT_BUSY (tah nebo tažení na plátně).
  */
-static void pv_edit_transform(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, en_PCG_EDIT_XFORM op)
+static en_PV_EDIT_RES pv_edit_not_ready(const st_PCG_SNAPSHOT *snap)
 {
-    if (!pv_edit_ready(snap)) return;
+    return pv_edit_blocked(snap) ? PV_EDIT_BLOCKED : PV_EDIT_BUSY;
+}
+
+en_PV_EDIT_RES pv_edit_transform(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, en_PCG_EDIT_XFORM op, unsigned *changed)
+{
+    if (changed) *changed = 0;
+    if (!pv_edit_ready(snap)) return pv_edit_not_ready(snap);
     st_PCG_EDIT_CANVAS cv;
-    if (!pv_sel_canvas(l, &cv, true)) return;
+    if (!pv_sel_canvas(l, &cv, true)) {
+        unsigned c0, r0, c1, r1;
+        pv_sel_rect(&c0, &r0, &c1, &r1);
+        return (c1 - c0 + 1 > PCG_EDIT_CANVAS_MAX || r1 - r0 + 1 > PCG_EDIT_CANVAS_MAX) ? PV_EDIT_SEL_TOO_LARGE : PV_EDIT_SEL_NO_CHARS;
+    }
     if (op == PCG_EDIT_ROTATE_CW && cv.w != cv.h) {
         pv_status_message(_("Rotation needs a square selection."), UI_STATUS_WARN);
-        return;
+        return PV_EDIT_NOT_SQUARE;
     }
     const char *label;
     switch (op) {
@@ -365,49 +383,41 @@ static void pv_edit_transform(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARR
     memcpy(s_work, snap->plane, sizeof(s_work));
     st_PCG_EDIT_SET ch;
     mz1500_pcg_edit_set_clear(&ch);
-    if (!mz1500_pcg_edit_transform(s_work, &cv, op, &ch)) return;
-    (void)pv_edit_commit(s_before, s_work, &ch, label);
+    if (!mz1500_pcg_edit_transform(s_work, &cv, op, &ch)) return PV_EDIT_OK;
+    return pv_edit_finish(&ch, label, changed);
 }
 
-/**
- * @brief Inverze vybraných rovin všech znaků výběru (bajty `^= 0xFF`); jeden krok undo.
- * @param snap Snímek, který okno ukazuje.
- * @param l    Sestavené rozvržení archu.
- * @param mask Roviny: bit 0 modrá, bit 1 červená, bit 2 zelená (0 = nic).
- */
-static void pv_edit_invert(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, unsigned mask)
+en_PV_EDIT_RES pv_edit_invert(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, unsigned mask, unsigned *changed)
 {
-    if (!pv_edit_ready(snap) || (mask & 7u) == 0) return;
+    if (changed) *changed = 0;
+    if (!pv_edit_ready(snap)) return pv_edit_not_ready(snap);
+    if ((mask & 7u) == 0) return PV_EDIT_OK;
     static uint16_t codes[MZ1500_PCG_CHARS];
     const unsigned n = pv_sel_codes(l, codes);
-    if (n == 0) return;
+    if (n == 0) return PV_EDIT_SEL_NO_CHARS;
     memcpy(s_before, snap->plane, sizeof(s_before));
     memcpy(s_work, snap->plane, sizeof(s_work));
     st_PCG_EDIT_SET ch;
     mz1500_pcg_edit_set_clear(&ch);
     mz1500_pcg_edit_invert(s_work, codes, n, mask & 7u, &ch);
-    (void)pv_edit_commit(s_before, s_work, &ch, N_("Invert"));
+    return pv_edit_finish(&ch, N_("Invert"), changed);
 }
 
-/**
- * @brief Prohodí bajty dvou znaků výběru; jeden krok undo. Výběr s jiným počtem znaků jen ohlásí stavový řádek.
- * @param snap Snímek, který okno ukazuje.
- * @param l    Sestavené rozvržení archu.
- */
-static void pv_edit_swap(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l)
+en_PV_EDIT_RES pv_edit_swap(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, unsigned *changed)
 {
-    if (!pv_edit_ready(snap)) return;
+    if (changed) *changed = 0;
+    if (!pv_edit_ready(snap)) return pv_edit_not_ready(snap);
     static uint16_t codes[MZ1500_PCG_CHARS];
     if (pv_sel_codes(l, codes) != 2) {
         pv_status_message(_("Select exactly two characters to swap them."), UI_STATUS_WARN);
-        return;
+        return PV_EDIT_NEED_TWO;
     }
     memcpy(s_before, snap->plane, sizeof(s_before));
     memcpy(s_work, snap->plane, sizeof(s_work));
     st_PCG_EDIT_SET ch;
     mz1500_pcg_edit_set_clear(&ch);
-    if (!mz1500_pcg_edit_swap(s_work, codes[0], codes[1], &ch)) return;
-    (void)pv_edit_commit(s_before, s_work, &ch, N_("Swap"));
+    if (!mz1500_pcg_edit_swap(s_work, codes[0], codes[1], &ch)) return PV_EDIT_OK;
+    return pv_edit_finish(&ch, N_("Swap"), changed);
 }
 
 void pv_edit_copy(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l)
@@ -477,12 +487,12 @@ void pv_edit_keys(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l)
 
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
         ui_window_key_consume(ImGuiKey_Z);
-        pv_edit_undo(snap, io.KeyShift); /* Ctrl+Shift+Z = redo */
+        (void)pv_edit_undo(snap, io.KeyShift, NULL); /* Ctrl+Shift+Z = redo */
         return;
     }
     if (io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Y, false)) {
         ui_window_key_consume(ImGuiKey_Y);
-        pv_edit_undo(snap, true);
+        (void)pv_edit_undo(snap, true, NULL);
         return;
     }
     if (io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_V, false)) {
@@ -492,7 +502,7 @@ void pv_edit_keys(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l)
     }
     if (io.KeyCtrl && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_I, false)) {
         ui_window_key_consume(ImGuiKey_I);
-        pv_edit_invert(snap, l, (unsigned)pv_ui()->opts.inv_mask);
+        (void)pv_edit_invert(snap, l, (unsigned)pv_ui()->opts.inv_mask, NULL);
         return;
     }
     if (canvas && io.KeyCtrl && !io.KeyShift) {
@@ -502,7 +512,7 @@ void pv_edit_keys(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l)
         for (int i = 0; i < 4; i++) {
             if (ImGui::IsKeyPressed(k_arrows[i], true)) {
                 ui_window_key_consume(k_arrows[i]);
-                pv_edit_transform(snap, l, k_shift[i]);
+                (void)pv_edit_transform(snap, l, k_shift[i], NULL);
                 return;
             }
         }
@@ -510,7 +520,7 @@ void pv_edit_keys(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l)
     if (io.KeyCtrl || io.KeyShift) return;
     if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
         ui_window_key_consume(ImGuiKey_Delete);
-        pv_edit_clear_selection(snap, l);
+        (void)pv_edit_clear_selection(snap, l, NULL);
         return;
     }
     static const ImGuiKey k_xkeys[3] = {ImGuiKey_H, ImGuiKey_V, ImGuiKey_R};
@@ -518,7 +528,7 @@ void pv_edit_keys(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l)
     for (int i = 0; i < 3; i++) {
         if (ImGui::IsKeyPressed(k_xkeys[i], false)) {
             ui_window_key_consume(k_xkeys[i]);
-            pv_edit_transform(snap, l, k_xops[i]);
+            (void)pv_edit_transform(snap, l, k_xops[i], NULL);
             return;
         }
     }
@@ -695,7 +705,7 @@ static void pv_invert_menu(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANG
     if (ui_button(_L("Invert##pcg_inv_apply"), UI_BUTTON_PRIMARY)) {
         pv_ui()->opts.inv_mask = (int)s_ed.inv_menu_mask;
         ImGui::CloseCurrentPopup();
-        pv_edit_invert(snap, l, s_ed.inv_menu_mask);
+        (void)pv_edit_invert(snap, l, s_ed.inv_menu_mask, NULL);
     }
     ui_test_mark("pcg.inv_apply");
     ImGui::EndDisabled();
@@ -745,7 +755,7 @@ void pv_canvas_toolbar_row2(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRAN
         bool en = ready && s_cnv.has_cv;
         if (i == PCG_EDIT_ROTATE_CW) en = en && s_cnv.cv.w == s_cnv.cv.h;
         if (ui_toolbar_icon_button(k_xforms[i].id, k_xforms[i].icon, _(k_xforms[i].fb), en, blocked ? unfreeze : _(k_xforms[i].tip)))
-            pv_edit_transform(snap, l, (en_PCG_EDIT_XFORM)i);
+            (void)pv_edit_transform(snap, l, (en_PCG_EDIT_XFORM)i, NULL);
         ui_test_mark(k_xforms[i].mark);
     }
     ImGui::SameLine(0.0f, gap);
@@ -758,12 +768,12 @@ void pv_canvas_toolbar_row2(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRAN
     pv_invert_menu(snap, l);
     ImGui::SameLine(0.0f, gap);
     if (ui_toolbar_icon_button("##pcg_clear", ICON_LC_TRASH_2, _("Clear"),ready && nsel > 0, blocked ? unfreeze : _("Clear the selected characters (Delete)")))
-        pv_edit_clear_selection(snap, l);
+        (void)pv_edit_clear_selection(snap, l, NULL);
     ui_test_mark("pcg.clear");
     ImGui::SameLine(0.0f, gap);
     if (ui_toolbar_icon_button("##pcg_swap", ICON_LC_ARROW_LEFT_RIGHT, _("Swap"),ready && nsel == 2,
                                blocked ? unfreeze : _("Swap the two selected characters")))
-        pv_edit_swap(snap, l);
+        (void)pv_edit_swap(snap, l, NULL);
     ui_test_mark("pcg.swap");
     ImGui::EndGroup();
     s_cnv.group_w[2] = ImGui::GetItemRectSize().x;
@@ -793,13 +803,13 @@ void pv_canvas_toolbar_row2(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRAN
     const char *ul = mz1500_pcg_undo_label(pv_edit_stack(), false);
     if (ul) snprintf(tip, sizeof(tip), _("Undo: %s (Ctrl+Z)"), _(ul));
     else snprintf(tip, sizeof(tip), "%s", _("Undo (Ctrl+Z)"));
-    if (ui_toolbar_icon_button("##pcg_undo", ICON_LC_UNDO_2, _("Undo"),!blocked && ul != NULL, tip)) pv_edit_undo(snap, false);
+    if (ui_toolbar_icon_button("##pcg_undo", ICON_LC_UNDO_2, _("Undo"),!blocked && ul != NULL, tip)) (void)pv_edit_undo(snap, false, NULL);
     ui_test_mark("pcg.undo");
     ImGui::SameLine(0.0f, gap);
     const char *rl = mz1500_pcg_undo_label(pv_edit_stack(), true);
     if (rl) snprintf(tip, sizeof(tip), _("Redo: %s (Ctrl+Y)"), _(rl));
     else snprintf(tip, sizeof(tip), "%s", _("Redo (Ctrl+Y)"));
-    if (ui_toolbar_icon_button("##pcg_redo", ICON_LC_REDO_2, _("Redo"),!blocked && rl != NULL, tip)) pv_edit_undo(snap, true);
+    if (ui_toolbar_icon_button("##pcg_redo", ICON_LC_REDO_2, _("Redo"),!blocked && rl != NULL, tip)) (void)pv_edit_undo(snap, true, NULL);
     ui_test_mark("pcg.redo");
     ImGui::EndGroup();
     s_cnv.group_w[4] = ImGui::GetItemRectSize().x;
@@ -1295,6 +1305,11 @@ void pv_edit_write_request(void)
     if (pv_project_mode()) s_ed.write_req = true;
 }
 
+bool pv_edit_write_dialog_open(void)
+{
+    return s_ed.write_open || s_ed.write_req;
+}
+
 /**
  * @brief Znaky, jejichž 24 bajtů se v rovinách @p a a @p b liší.
  * @param a Roviny.
@@ -1314,18 +1329,11 @@ static unsigned pv_edit_diff(const uint8_t a[3][MZ1500_PCG_PLANE_SIZE], const ui
     return mz1500_pcg_edit_set_count(out);
 }
 
-/**
- * @brief Zapíše odlišné znaky projektu (a volitelně jeho paletu) do stroje a vloží krok do zásobníku Live.
- *
- * Krok undo nese znaky, když se zapsaly, a paletu, když se zapsala i ona; při neúspěchu
- * zápisu znaků se krok nevloží.
- *
- * @param live     Platný snímek stroje.
- * @param project  Snímek projektu.
- * @param with_pal Zapsat i paletu.
- */
-static void pv_edit_write_machine(const st_PCG_SNAPSHOT *live, const st_PCG_SNAPSHOT *project, bool with_pal)
+en_PV_EDIT_RES pv_edit_write_machine(const st_PCG_SNAPSHOT *live, const st_PCG_SNAPSHOT *project, bool with_pal, unsigned *written,
+                                     bool *pal_written)
 {
+    if (written) *written = 0;
+    if (pal_written) *pal_written = false;
     /* stav stroje před zápisem (snímek lepidla se zápisem může změnit) */
     memcpy(s_before, live->plane, sizeof(s_before));
     uint8_t pal_before[8];
@@ -1334,19 +1342,22 @@ static void pv_edit_write_machine(const st_PCG_SNAPSHOT *live, const st_PCG_SNAP
     const unsigned n = pv_edit_diff(s_before, project->plane, &ch);
     if (!pcg_window_write_chars(project->plane, &ch)) {
         pv_edit_write_failed();
-        return;
+        return PV_EDIT_WRITE_FAILED;
     }
+    if (written) *written = n;
     const bool pal_ok = with_pal ? pcg_window_write_palette(project->palette) : false;
+    if (pal_written) *pal_written = pal_ok;
     pv_edit_init_once();
     (void)mz1500_pcg_undo_push(&s_ed.undo_live, N_("Write to machine"), s_before, project->plane, &ch, pal_ok ? pal_before : NULL,
                                pal_ok ? project->palette : NULL);
     if (with_pal && !pal_ok) {
         pv_edit_write_failed();
-        return;
+        return PV_EDIT_PAL_FAILED;
     }
     char m[128];
     snprintf(m, sizeof(m), ngettext("Wrote %u character to the machine.", "Wrote %u characters to the machine.", n), n);
     pv_status_message(m, UI_STATUS_OK);
+    return PV_EDIT_OK;
 }
 
 void pv_edit_dialogs(const st_PCG_SNAPSHOT *live, const st_PCG_SNAPSHOT *snap)
@@ -1394,7 +1405,7 @@ void pv_edit_dialogs(const st_PCG_SNAPSHOT *live, const st_PCG_SNAPSHOT *snap)
 
     if (write && !close) {
         close = true;
-        if (live->valid && pv_project_mode()) pv_edit_write_machine(live, snap, s_ed.write_pal);
+        if (live->valid && pv_project_mode()) (void)pv_edit_write_machine(live, snap, s_ed.write_pal, NULL, NULL);
     }
     ui_layout_pop();
     if (close) {

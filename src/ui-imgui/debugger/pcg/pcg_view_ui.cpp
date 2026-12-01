@@ -333,6 +333,21 @@ static const st_PCG_VIEW_ARRANGE *pv_arrange_update(const st_PCG_VIEW_LAYOUT *l)
     return a;
 }
 
+const st_PCG_VIEW_ARRANGE *pv_arr_sync(void)
+{
+    pv_init_once();
+    pv_opts_sanitize(&s_pv.opts);
+    const st_PCG_VIEW_ARRANGE *l = pv_arrange_update(pv_layout());
+    if (!l) {
+        /* první rozvržení nešlo sestavit (např. ručně upravený INI): jeden úsek 1 x 1 se šířkou
+         * z voleb, aby arch souhlasil s lištou; jde sestavit vždy (šířka 2 až 128 po sanitaci) */
+        st_PCG_VIEW_LAYOUT def;
+        mz1500_pcg_view_layout_simple(&def, (unsigned)s_pv.opts.layout_width, PCG_VIEW_GROUP_NONE);
+        l = pv_arrange_update(&def);
+    }
+    return l;
+}
+
 /* ================================================================
  * Příznaky znaků
  * ================================================================ */
@@ -755,6 +770,11 @@ static int pv_layout_error(void)
     return s_pv.lay_error ? PV_LAYOUT_TOO_TALL : PV_LAYOUT_OK;
 }
 
+int pv_layout_error_code(void)
+{
+    return pv_layout_error();
+}
+
 /** @brief Zahodí zprávu o návrhu pravidla (po změně úseků, která ji zneplatní: Add section, Reset, koš, Block). */
 static void pv_sug_clear(void)
 {
@@ -788,12 +808,18 @@ static void pv_sug_append(const char *text)
  * 40, která blok pojme, jinak na šířku bloku (pojistka: dnes nedosažitelné, obrazovka má 40
  * sloupců). Při neúspěchu (i neplatný snímek) se nic nemění. Výsledek popisuje `s_pv.sug_msg`.
  *
+ * Funkce nevolá ImGui (volá ji tlačítko panelu i vrstva MCP; vlákno UI).
+ *
  * @param snap Snímek stavu; nesmí být NULL.
  * @param i    Index úseku (< `s_pv.lay.nsections`).
+ * @param[out] out Podrobnosti návrhu pro volajícího; smí být NULL. Při neúspěchu `ok` false
+ *                 a ostatní pole nulová.
+ * @return 1 = pravidlo nastaveno, 0 = návrh se nepovedl (nic se nezměnilo).
  * @post `s_pv.sug_result` je 1 (nastaveno) nebo 2 (nic se nezměnilo); `s_pv.lay_msg` je prázdné.
  */
-static void pv_section_suggest(const st_PCG_SNAPSHOT *snap, unsigned i)
+int pv_section_suggest(const st_PCG_SNAPSHOT *snap, unsigned i, st_PV_SUGGEST_OUT *out)
 {
+    if (out) memset(out, 0, sizeof(*out));
     st_PCG_VIEW_LAYOUT *lay = &s_pv.lay;
     const unsigned from = lay->sec[i].from;
     const unsigned to = (i + 1u < lay->nsections) ? lay->sec[i + 1u].from : (unsigned)MZ1500_PCG_CHARS;
@@ -802,12 +828,18 @@ static void pv_section_suggest(const st_PCG_SNAPSHOT *snap, unsigned i)
     if (!snap->valid || !mz1500_pcg_view_suggest_rule(snap->vram_code, snap->vram_hi, from, to, &sg)) {
         s_pv.sug_result = 2;
         snprintf(s_pv.sug_msg, sizeof(s_pv.sug_msg), "%s", _("Nothing on the screen to learn from in this section."));
-        return;
+        return 0;
     }
 
     /* vyčlenění struktury do vlastního úseku a předvolba / Custom: pravidlo modulu rozvržení */
     bool no_room = false;
     i = mz1500_pcg_view_layout_apply_suggest(lay, i, &sg, &no_room);
+    if (out) {
+        out->ok = true;
+        out->no_room = no_room;
+        out->sg = sg;
+        out->section = i;
+    }
     const st_PCG_VIEW_SECTION *s = &lay->sec[i];
 
     char rule[64];
@@ -832,8 +864,10 @@ static void pv_section_suggest(const st_PCG_SNAPSHOT *snap, unsigned i)
         char t[96];
         snprintf(t, sizeof(t), _("Sheet width changed to %u."), w);
         pv_sug_append(t);
+        if (out) out->new_width = w;
     }
     s_pv.sug_result = 1;
+    return 1;
 }
 
 /** @brief Kolik řádků tabulky Sections je vidět bez rolování. */
@@ -1023,7 +1057,7 @@ static void pv_layout_combo(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRAN
     }
     ImGui::EndChild();
 
-    if (suggest_idx >= 0 && (unsigned)suggest_idx < lay->nsections) pv_section_suggest(snap, (unsigned)suggest_idx);
+    if (suggest_idx >= 0 && (unsigned)suggest_idx < lay->nsections) (void)pv_section_suggest(snap, (unsigned)suggest_idx, NULL);
     if (remove_idx > 0) {
         /* kódy odebraného úseku připadnou předchozímu úseku */
         for (unsigned i = (unsigned)remove_idx; i + 1 < lay->nsections; i++) lay->sec[i] = lay->sec[i + 1];
@@ -1271,11 +1305,13 @@ int pv_notice(const st_PCG_SNAPSHOT *snap, bool palette_bar)
     return 0;
 }
 
-void pv_bp_create(const st_PCG_BP_SPEC *spec)
+en_PCG_BP_RESULT pv_bp_create(const st_PCG_BP_SPEC *spec, int *out_id)
 {
     int id = -1;
     char m[96];
-    switch (pcg_window_break_on_write(spec, &id)) {
+    const en_PCG_BP_RESULT res = pcg_window_break_on_write(spec, &id);
+    if (out_id) *out_id = id;
+    switch (res) {
         case PCG_BP_RESULT_CREATED:
             snprintf(m, sizeof(m), _("Write breakpoint %d created."), id);
             pv_status_message(m, UI_STATUS_OK);
@@ -1289,13 +1325,14 @@ void pv_bp_create(const st_PCG_BP_SPEC *spec)
             pv_status_message(_("The breakpoint could not be created."), UI_STATUS_ERROR);
             break;
     }
+    return res;
 }
 
 void pv_bp_char_menu_item(int code)
 {
     st_PCG_BP_SPEC spec;
     const bool ok = code >= 0 && mz1500_pcg_screen_bp_char((unsigned)code, &spec);
-    if (ImGui::MenuItem(_L("Break on write to this character##pcg_bp_char"), NULL, false, ok) && ok) pv_bp_create(&spec);
+    if (ImGui::MenuItem(_L("Break on write to this character##pcg_bp_char"), NULL, false, ok) && ok) (void)pv_bp_create(&spec, NULL);
     ui_test_mark("pcg.bp_char");
     if (ok) ui_tooltip(_("Breaks when the CPU of the machine writes to any of the 24 bytes of the character while a PCG plane is mapped."));
 }
@@ -1760,6 +1797,20 @@ int pv_sel_first_code(const st_PCG_VIEW_ARRANGE *l)
     return -1;
 }
 
+int pv_sel_new_sprite(const st_PCG_VIEW_ARRANGE *l)
+{
+    unsigned c0, r0, c1, r1;
+    pv_sel_rect(&c0, &r0, &c1, &r1);
+    const unsigned sw = c1 - c0 + 1u, sh = r1 - r0 + 1u;
+    if (sw > PCG_SPRITE_W_MAX || sh > PCG_SPRITE_H_MAX) return PV_SPRITE_ERR_TOO_LARGE;
+    char name[PCG_SPRITE_NAME_MAX];
+    pv_doc_unique_name("sprite", name, sizeof(name));
+    st_PCG_SPRITE s;
+    if (!mz1500_pcg_sprite_init(&s, name, 1, 1) || !mz1500_pcg_sprite_from_sheet(&s, l, c0, r0, sw, sh)) return PV_SPRITE_ERR_COMPOSE;
+    const int idx = pv_sprites_add_and_show(&s);
+    return idx >= 0 ? idx : PV_SPRITE_ERR_FULL;
+}
+
 unsigned pv_sel_codes(const st_PCG_VIEW_ARRANGE *l, uint16_t out[MZ1500_PCG_CHARS])
 {
     if (!l) return 0;
@@ -1868,12 +1919,7 @@ static void pv_card_selection(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARR
         /* sprite z obdélníku pozic výběru (prázdná místa = prázdné buňky); nejvýš 40 x 25 */
         const bool too_big = sw > PCG_SPRITE_W_MAX || sh > PCG_SPRITE_H_MAX;
         ImGui::BeginDisabled(too_big);
-        if (ui_button(_L("New sprite from selection##pcg_sel_new_sprite"), UI_BUTTON_DEFAULT) && !too_big) {
-            char name[PCG_SPRITE_NAME_MAX];
-            pv_doc_unique_name("sprite", name, sizeof(name));
-            st_PCG_SPRITE s;
-            if (mz1500_pcg_sprite_init(&s, name, 1, 1) && mz1500_pcg_sprite_from_sheet(&s, l, c0, r0, sw, sh)) (void)pv_sprites_add_and_show(&s);
-        }
+        if (ui_button(_L("New sprite from selection##pcg_sel_new_sprite"), UI_BUTTON_DEFAULT) && !too_big) (void)pv_sel_new_sprite(l);
         ui_test_mark("pcg.sel_new_sprite");
         ImGui::EndDisabled();
         if (too_big && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ui_tooltip_show(_("Selection is larger than 40 x 25."));
@@ -2082,8 +2128,8 @@ void pv_card_character(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l
  * @param[out] out_h   Výška obrázku; smí být NULL.
  * @return PNG v paměti (uvolnit g_free()), NULL při chybě.
  */
-static uint8_t *pv_export_encode(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, bool selection, unsigned scale, bool grid,
-                                 bool transparent, size_t *out_len, unsigned *out_w, unsigned *out_h)
+uint8_t *pv_export_encode(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, bool selection, unsigned scale, bool grid,
+                          bool transparent, size_t *out_len, unsigned *out_w, unsigned *out_h)
 {
     *out_len = 0;
     unsigned c0 = 0, r0 = 0, c1 = l->width - 1, r1 = mz1500_pcg_view_layout_rows(l) - 1;
@@ -2117,32 +2163,70 @@ void pv_export_error(const char *cause, const char *path, int err_no)
     s_pv.error_open = true;
 }
 
-bool pv_export_write_file(const char *path, const void *data, size_t len)
+int pv_write_file_raw(const char *path, const void *data, size_t len, st_PV_IO_ERR *err)
 {
+    if (err) memset(err, 0, sizeof(*err));
     errno = 0;
     FILE *f = g_fopen(path, "wb");
     if (!f) {
-        pv_export_error(_("Cannot open the file for writing."), path, errno);
-        return false;
+        if (err) {
+            err->kind = PV_IO_WRITE;
+            err->step = PV_IO_STEP_OPEN;
+            err->err_no = errno;
+        }
+        return -1;
     }
     errno = 0;
     const size_t wr = fwrite(data, 1, len, f);
     const int e_write = errno;
     if (wr != len) {
         fclose(f);
-        pv_export_error(_("Writing to the file failed; the file may be incomplete."), path, e_write);
-        return false;
+        if (err) {
+            err->kind = PV_IO_WRITE;
+            err->step = PV_IO_STEP_WRITE;
+            err->err_no = e_write;
+        }
+        return -1;
     }
     errno = 0;
     if (fclose(f) != 0) {
-        pv_export_error(_("Closing the file failed; the data may not be complete on the disk."), path, errno);
-        return false;
+        if (err) {
+            err->kind = PV_IO_WRITE;
+            err->step = PV_IO_STEP_CLOSE;
+            err->err_no = errno;
+        }
+        return -1;
     }
+    return 0;
+}
+
+void pv_status_saved(const char *path)
+{
     gchar *base = g_path_get_basename(path);
     char msg[160];
     snprintf(msg, sizeof(msg), _("Saved to %s"), base);
     g_free(base);
     pv_status_message(msg, UI_STATUS_OK);
+}
+
+bool pv_export_write_file(const char *path, const void *data, size_t len)
+{
+    st_PV_IO_ERR err;
+    if (pv_write_file_raw(path, data, len, &err) != 0) {
+        switch (err.step) {
+            case PV_IO_STEP_OPEN:
+                pv_export_error(_("Cannot open the file for writing."), path, err.err_no);
+                break;
+            case PV_IO_STEP_WRITE:
+                pv_export_error(_("Writing to the file failed; the file may be incomplete."), path, err.err_no);
+                break;
+            default:
+                pv_export_error(_("Closing the file failed; the data may not be complete on the disk."), path, err.err_no);
+                break;
+        }
+        return false;
+    }
+    pv_status_saved(path);
     return true;
 }
 
@@ -2370,15 +2454,7 @@ extern "C" void pcg_view_ui_render(const st_PCG_SNAPSHOT *live, bool *p_open)
     s_pv.drawn_before = true;
     s_pv.last_frame = frame;
 
-    pv_opts_sanitize(&s_pv.opts);
-    const st_PCG_VIEW_ARRANGE *l = pv_arrange_update(pv_layout());
-    if (!l) {
-        /* první rozvržení nešlo sestavit (např. ručně upravený INI): jeden úsek 1 x 1 se šířkou
-         * z voleb, aby arch souhlasil s lištou; jde sestavit vždy (šířka 2 až 128 po sanitaci) */
-        st_PCG_VIEW_LAYOUT def;
-        mz1500_pcg_view_layout_simple(&def, (unsigned)s_pv.opts.layout_width, PCG_VIEW_GROUP_NONE);
-        l = pv_arrange_update(&def);
-    }
+    const st_PCG_VIEW_ARRANGE *l = pv_arr_sync();
     if (s_pv.focus_req) {
         pv_select_code(l, s_pv.focus_req_code);
         s_pv.focus_req = false;

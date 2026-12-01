@@ -908,6 +908,31 @@ typedef struct st_DISPATCH_STUB_REPLAY {
 extern st_DISPATCH_STUB_REPLAY g_stub_replay;
 
 
+/**
+ * @brief Stav náhrady volání úlohy na vlákně UI (test_dispatch_ui_call(), místo cfgmain_ui_call()).
+ *
+ * Při @c fail vrátí náhrada false a úlohu nezavolá (požadavek nevyzvednut); jinak ji zavolá
+ * hned na vlákně testu. Při @c flip_hist_past náhrada těsně před úlohou obrátí
+ * `g_stub_replay.hist_past` (napodobí změnu polohy v historii mezi přijetím požadavku na
+ * vlákně MCP a jeho vykonáním na vlákně UI). Reset v dispatch_stub_reset().
+ */
+typedef struct st_DISPATCH_STUB_UI_CALL {
+    int calls;           /**< Počet volání náhrady od resetu. */
+    bool fail;           /**< true = vrátit false bez volání úlohy. */
+    bool flip_hist_past; /**< true = před úlohou obrátit `g_stub_replay.hist_past`. */
+} st_DISPATCH_STUB_UI_CALL;
+
+extern st_DISPATCH_STUB_UI_CALL g_stub_ui_call;
+
+
+/**
+ * @brief Náhrada cfgmain_ui_call() pro dispatch v testovacím sestavení.
+ * @param fn Úloha. @param data Data úlohy. @param timeout_ms Limit (nepoužit).
+ * @return false při g_stub_ui_call.fail (úloha se nezavolá), jinak true po zavolání úlohy.
+ */
+bool test_dispatch_ui_call(void (*fn)(void *data), void *data, int timeout_ms);
+
+
 /** @brief Reset stub state před testem. */
 void dispatch_stub_reset(void);
 

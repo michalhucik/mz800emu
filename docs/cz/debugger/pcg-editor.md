@@ -751,8 +751,11 @@ týká stroje i tehdy, když okno ukazuje projekt.
 Arch znaků jako PNG, bajty a body znaků, mapu obrazovky a návrh pravidla
 bloku dávají i nástroje MCP `emu_pcg_*` pro AI klienty; skládají obraz
 stejným pravidlem jako toto okno a okno k tomu otevřené být nemusí. Znaky
-umí do stroje zapsat `emu_pcg_chars_write`. Popis je v
-[přehledu nástrojů MCP](../mcp-server/tools-overview.md), oddíl
+umí do stroje zapsat `emu_pcg_chars_write`. Samotné okno jde ovládat
+nástroji `emu_pcg_window_get`, `emu_pcg_window_set` a `emu_pcg_window_action`
+(záložky, výběr, rozvržení, sprity, projekt, export do souboru, undo); akce
+jdou stejnou cestou jako tlačítka okna a fungují jen v emulátoru s oknem.
+Popis je v [přehledu nástrojů MCP](../mcp-server/tools-overview.md), oddíl
 **Nástroje PCG MZ-1500**.
 
 ## Vztah k ostatním oknům

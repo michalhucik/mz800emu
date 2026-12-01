@@ -22,6 +22,13 @@
  * změněných znaků v jednom bodě mezi instrukcemi, s vynuceným překreslením obrazu), paleta
  * osmi příkazy DBGAPI_CMD_IO_WRITE na port 0F1h (pcg_window_write_chars(),
  * pcg_window_write_palette()). Vlákno UI stav stroje samo nemění.
+ *
+ * Ovládání okna přes MCP (příkazy `pcg_window_get`, `pcg_window_set`, `pcg_window_action`):
+ * imgui_pcg_window_cfg_init() zaregistruje v dispatch MCP háček pw_mcp_hook(), který dispatch
+ * volá na vlákně UI mezi snímky ImGui. Háček zkontroluje okno emulátoru, naplní snímek jako
+ * při kreslení a volání předá vrstvě těla pcg_view_mcp_run(). Zápisy do stroje a breakpointy
+ * z volání MCP jdou s původem DBGAPI_CMD_ORIGIN_MCP (člen `origin`), z okna s původem
+ * DBGAPI_CMD_ORIGIN_USER.
  * Převod popisu na parametry a hledání stejného breakpointu jsou čisté funkce
  * v pcg_bp_param.cpp (testovatelné bez emulátoru).
  *
@@ -57,10 +64,16 @@
 
 #include <string.h>
 
+#include <glib.h>
+
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/debugger/dbgapi_helpers.h"
 #include "ui-imgui/debugger/pcg/pcg_bp_param.h"
+#include "ui-imgui/debugger/pcg/pcg_view_mcp.h"
 #include "ui-imgui/debugger/pcg/pcg_view_ui.h"
+#ifdef MZ800EMU_CFG_MCP_SERVER_ENABLED
+#include "emulator/mcp/dispatch.h"
+#endif
 #include "emulator/cfgmain.h"
 #include "libs/cfgfile/cfgroot.h"
 #include "libs/cfgfile/cfgmodule.h"
@@ -87,21 +100,26 @@ extern "C" {
  * jsou ID regionů z výčtu s generací `gen`; `looked_up == false` znamená, že výčet ještě neproběhl.
  * Nový výčet (dbgapi_regions_refresh()) proběhne nejvýš jednou za změnu generace a nejvýš
  * jednou navíc po neúspěšném čtení (`retried`), ne každý snímek.
+ * `origin` je DBGAPI_CMD_ORIGIN_MCP jen po dobu volání háčku MCP (pw_mcp_hook()), jinak
+ * DBGAPI_CMD_ORIGIN_USER.
  */
 typedef struct st_PCG_WINDOW {
-    st_PCG_SNAPSHOT snap; /**< snímek předávaný tělu */
-    uint32_t gen;         /**< generace rozložení, pro kterou platí ID */
-    bool looked_up;       /**< výčet regionů už proběhl */
-    bool retried;         /**< pro generaci `gen` už proběhl opakovaný výčet po neúspěšném čtení */
-    bool ids_valid;       /**< ID regionů jsou nalezená */
-    int id_plane[3];      /**< ID regionů rovin PCG 1 až 3 */
-    int id_vchar;         /**< ID regionu VRAM 700 char */
-    int id_vattr;         /**< ID regionu VRAM 700 attr */
-    int id_cgrom;         /**< ID regionu CG-ROM */
+    st_PCG_SNAPSHOT snap;        /**< snímek předávaný tělu */
+    uint32_t gen;                /**< generace rozložení, pro kterou platí ID */
+    bool looked_up;              /**< výčet regionů už proběhl */
+    bool retried;                /**< pro generaci `gen` už proběhl opakovaný výčet po neúspěšném čtení */
+    bool ids_valid;              /**< ID regionů jsou nalezená */
+    int id_plane[3];             /**< ID regionů rovin PCG 1 až 3 */
+    int id_vchar;                /**< ID regionu VRAM 700 char */
+    int id_vattr;                /**< ID regionu VRAM 700 attr */
+    int id_cgrom;                /**< ID regionu CG-ROM */
+    en_DBGAPI_CMD_ORIGIN origin; /**< původ zápisů do stroje a breakpointů (USER z okna, MCP z háčku MCP) */
 } st_PCG_WINDOW;
 
-/** @brief Stav lepidla. */
+/** @brief Stav lepidla (nulová inicializace = původ DBGAPI_CMD_ORIGIN_USER). */
 static st_PCG_WINDOW s_pw;
+
+static_assert(DBGAPI_CMD_ORIGIN_USER == 0, "zero-initialised origin must be USER");
 
 /**
  * @brief Najde ID regionů rovin, VRAM a CG-ROM v novém výčtu.
@@ -210,7 +228,17 @@ extern "C" en_PCG_BP_RESULT pcg_window_break_on_write(const st_PCG_BP_SPEC *spec
     st_DBGAPI_BP_UPDATE_PARAM p;
     pcg_bp_param_from_spec(spec, &p);
     int id = -1;
-    const bool ok = dbg_ui_bp_create_with_init(&p, &id);
+    bool ok;
+    if (s_pw.origin == DBGAPI_CMD_ORIGIN_MCP) {
+        /* volání MCP: stejný příkaz jako dbg_ui_bp_create_with_init(), ale s původem MCP
+         * (revize stavu se zdrojem MCP, poslední akce uživatele beze změny) */
+        p.id = -1; /* invariant vytvoření, jako dbg_ui_bp_create_with_init() */
+        ok = dbgapi_ui_submit_cmd_sync_ex(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_BP_CREATE_WITH_INIT, DBGAPI_CMD_ORIGIN_MCP, &p, NULL,
+                                          DBG_UI_DEFAULT_TIMEOUT_MS) == DBGAPI_SUBMIT_OK;
+        if (ok) id = p.id;
+    } else {
+        ok = dbg_ui_bp_create_with_init(&p, &id);
+    }
     if (out_id) *out_id = ok ? id : -1;
     return ok ? PCG_BP_RESULT_CREATED : PCG_BP_RESULT_FAILED;
 }
@@ -248,7 +276,7 @@ extern "C" bool pcg_window_write_chars(const uint8_t plane[3][MZ1500_PCG_PLANE_S
         prm.out_count = -1;
         prm.out_failed_item = -1;
         const en_DBGAPI_SUBMIT_STATUS st = dbgapi_ui_submit_cmd_sync_ex(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_REGIONS_WRITE_MULTI,
-                                                                        DBGAPI_CMD_ORIGIN_USER, &prm, NULL, PCG_WINDOW_WRITE_TIMEOUT_MS);
+                                                                        s_pw.origin, &prm, NULL, PCG_WINDOW_WRITE_TIMEOUT_MS);
         if (st == DBGAPI_SUBMIT_OK && prm.out_count == (int)total) return true;
         if (prm.out_count != DBGAPI_REGIONS_ERR_STALE) return false;
         /* sestava regionů se mezitím změnila: jeden nový výčet a opakování */
@@ -264,12 +292,69 @@ extern "C" bool pcg_window_write_palette(const uint8_t palette[8])
         memset(&p, 0, sizeof(p));
         p.port = 0xF1;
         p.value = (uint8_t)((i << 4) | (palette[i] & 0x07u)); /* bity 6-4 položka, bity 2-0 barva */
-        const en_DBGAPI_SUBMIT_STATUS st = dbgapi_ui_submit_cmd_sync_ex(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_IO_WRITE, DBGAPI_CMD_ORIGIN_USER, &p,
+        const en_DBGAPI_SUBMIT_STATUS st = dbgapi_ui_submit_cmd_sync_ex(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_IO_WRITE, s_pw.origin, &p,
                                                                         NULL, PCG_WINDOW_WRITE_TIMEOUT_MS);
         if (st != DBGAPI_SUBMIT_OK) return false;
     }
     return true;
 }
+
+#ifdef MZ800EMU_CFG_MCP_SERVER_ENABLED
+/**
+ * @brief Testovací výjimka: tělo okna obslouží volání MCP i bez okna emulátoru.
+ *
+ * Slouží jen testům v MCP pipe (`--headless`), kde okno emulátoru není: proměnná prostředí
+ * `MZ800EMU_TEST_PCG_WINDOW_NO_GUI` = `1` dovolí háčku vykonat volání nad stavem těla okna.
+ * Okno se bez okna emulátoru nekreslí; otevření a zavření mění jen příznak
+ * `g_gui->showPcgEditorWindow` (nulový zástupce MyImGui v bezhlavém režimu). Proměnná se čte
+ * jednou, při prvním volání (g_once_init_enter()).
+ *
+ * @return true = výjimka je zapnutá.
+ * @pre Vlákno UI.
+ */
+static bool pw_mcp_no_gui_allowed(void)
+{
+    static gsize s_init = 0;
+    static bool s_allowed = false;
+    if (g_once_init_enter(&s_init)) {
+        const char *v = g_getenv("MZ800EMU_TEST_PCG_WINDOW_NO_GUI");
+        s_allowed = (v != NULL && strcmp(v, "1") == 0);
+        g_once_init_leave(&s_init, 1);
+    }
+    return s_allowed;
+}
+
+/**
+ * @brief Háček dispatch MCP: vykoná volání `pcg_window_get`, `pcg_window_set` nebo `pcg_window_action`.
+ *
+ * Postup: bez okna emulátoru (`g_gui == NULL` nebo `g_gui->win == NULL`, tedy `--headless`,
+ * `--mcp-pipe` nebo zavřené hlavní okno) vrátí MCP_PCG_WIN_NO_GUI a nic nezmění, pokud není
+ * zapnutá testovací výjimka (pw_mcp_no_gui_allowed()). Jinak naplní snímek stavu stroje jako
+ * při kreslení okna (při Freeze beze změny), po dobu volání přepne původ zápisů do stroje
+ * a breakpointů na DBGAPI_CMD_ORIGIN_MCP a volání předá vrstvě těla pcg_view_mcp_run(). Požadavek
+ * vrstvy na otevření nebo zavření okna nastaví `g_gui->showPcgEditorWindow` (okno se ukáže
+ * nebo skryje při příštím snímku).
+ *
+ * @param call Volání; vlastní ho dispatch, platí do návratu. Háček vyplní výstupní pole.
+ * @pre Vlákno UI, mimo snímek ImGui (úloha cfgmain_ui_call()). Funkce nevolá ImGui.
+ * @post `s_pw.origin == DBGAPI_CMD_ORIGIN_USER`. Zápisy do stroje a breakpointy z volání skončily.
+ */
+static void pw_mcp_hook(st_MCP_PCG_WIN_CALL *call)
+{
+    if (!g_gui || (!g_gui->win && !pw_mcp_no_gui_allowed())) {
+        call->result = MCP_PCG_WIN_NO_GUI;
+        call->state_valid = false;
+        return;
+    }
+    pw_fill_snapshot();
+    int req = -1;
+    s_pw.origin = DBGAPI_CMD_ORIGIN_MCP;
+    pcg_view_mcp_run(call, &s_pw.snap, g_gui->showPcgEditorWindow, &req);
+    s_pw.origin = DBGAPI_CMD_ORIGIN_USER;
+    if (req == 1) g_gui->showPcgEditorWindow = true;
+    else if (req == 0) g_gui->showPcgEditorWindow = false;
+}
+#endif /* MZ800EMU_CFG_MCP_SERVER_ENABLED */
 
 /**
  * @brief Háček načtení prvku `layout_sections`: text úseků -> rozvržení okna.
@@ -430,6 +515,11 @@ extern "C" void imgui_pcg_window_cfg_init(void)
     static bool registered = false;
     if (registered) return;
     registered = true;
+#ifdef MZ800EMU_CFG_MCP_SERVER_ENABLED
+    /* háček MCP v GUI i bez okna (okno emulátoru háček zjistí sám); odregistrace se nedělá:
+     * cfgmain_exit_finish() po zastavení MCP zastaví požadavky na vlákno UI dřív, než se ruší UI */
+    mcp_dispatch_set_pcg_window_hook(pw_mcp_hook);
+#endif
     CFGMOD *cmod = cfgroot_register_new_module(g_cfgmain, (char *)"PCG_EDITOR_UI");
     if (!cmod) return; /* duplicitní modul: okno pojede bez persistence */
     cfgmodule_set_registration_owner(cmod, CFGOWNER_UI); /* sekce UI: háčky volá jen vlákno UI */

@@ -77,6 +77,10 @@ mz_add_test(mcp_dispatch
         # media_run_mzf device a settings_set CMT/run_mzf_device: zápis kódu
         # zařízení (čistá část modulu, jen GLib)
         ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/bootstrap_device.c
+        # pcg_window_*: převody voleb okna PCG Editor a pravidlo úseku (čisté moduly C99)
+        ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_query.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_view.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_screen.c
     LABELS   "standalone;mcp"
 )
 
@@ -1696,6 +1700,28 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # MZ-1500: ovládání okna PCG Editor přes MCP (pipe)
+    # -----------------------------------------------------------
+    # Bez okna emulátoru vrátí příkazy pcg_window_* chybu; s testovací
+    # výjimkou MZ800EMU_TEST_PCG_WINDOW_NO_GUI=1 (tělo okna bez kreslení)
+    # test projde celý řetězec dispatch -> vlákno UI -> lepidlo -> tělo
+    # okna: rozvržení, výběr, úpravy s undo, sprity, export, sada znaků,
+    # projekt, breakpoint, historie a běh emulace.
+    add_test(
+        NAME    mcp_mz1500_pcg_window
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_mz1500_pcg_window.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_mz1500_pcg_window PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_mz1500_pcg_window "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # MZ-1500: obraz Quick Disku QDF, zavedení a ochrana proti zápisu (pipe)
     # -----------------------------------------------------------
     # Test si obraz QDF vyrobí z vlastního programu (pravé CRC-16/ARC),
@@ -3091,6 +3117,27 @@ if(Python3_FOUND)
         SKIP_RETURN_CODE 77
     )
     message(STATUS "  tests/mcp: registered mcp_gui_close_during_init "
+                   "(Python ${Python3_VERSION}, needs MZ_GUI_TESTS=1)")
+
+    # -----------------------------------------------------------
+    # GUI: ovládání okna PCG Editor přes MCP (mz1500emu s oknem, MCP TCP)
+    # -----------------------------------------------------------
+    # Otevře okno emulátoru, proto běží jen s MZ_GUI_TESTS=1 (jinak 77 =
+    # SKIP). Okno PCG Editor otevře a zavře příkazem pcg_window_set,
+    # vytvoří sprite z obrazovky, hlavní okno zavře zprávou WM_CLOSE.
+    add_test(
+        NAME    mcp_gui_pcg_window
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_gui_pcg_window.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_gui_pcg_window PROPERTIES
+        LABELS  "e2e;mcp;tcp;gui"
+        TIMEOUT 180
+        RUN_SERIAL TRUE
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_gui_pcg_window "
                    "(Python ${Python3_VERSION}, needs MZ_GUI_TESTS=1)")
 else()
     message(STATUS "  tests/mcp: mcp_pipe_e2e SKIPPED "

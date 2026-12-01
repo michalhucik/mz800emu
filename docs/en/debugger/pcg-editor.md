@@ -828,7 +828,11 @@ The character sheet as PNG, bytes and dots of characters, the screen map
 and the block rule suggestion are also available to AI clients through the
 MCP tools `emu_pcg_*`; they compose pictures by the same rule as this window
 and the window does not have to be open. `emu_pcg_chars_write` writes
-characters into the machine. See the
+characters into the machine. The window itself can be controlled with the
+tools `emu_pcg_window_get`, `emu_pcg_window_set` and `emu_pcg_window_action`
+(tabs, selection, layout, sprites, project, export to a file, undo); the
+actions go the same way as the buttons of the window and work only in the
+emulator with its window. See the
 [MCP tools overview](../mcp-server/tools-overview.md), section
 **MZ-1500 PCG tools**.
 

@@ -149,6 +149,44 @@ static void pv_scr_sel_rect(unsigned *c0, unsigned *r0, unsigned *c1, unsigned *
     *r1 = s_scr.anc_row < s_scr.cur_row ? s_scr.cur_row : s_scr.anc_row;
 }
 
+void pv_screen_sel_get(unsigned *c0, unsigned *r0, unsigned *c1, unsigned *r1)
+{
+    pv_scr_sel_rect(c0, r0, c1, r1);
+}
+
+void pv_screen_sel_cursor(unsigned *col, unsigned *row)
+{
+    *col = s_scr.cur_col;
+    *row = s_scr.cur_row;
+}
+
+void pv_screen_sel_set(unsigned col, unsigned row, unsigned cols, unsigned rows)
+{
+    if (cols < 1u || rows < 1u || col + cols > MZ1500_SCREEN_COLS || row + rows > MZ1500_SCREEN_ROWS) return;
+    /* jako tažení myší z levého horního do pravého dolního rohu: kurzor je buňka pod myší při puštění */
+    s_scr.anc_col = col;
+    s_scr.anc_row = row;
+    s_scr.cur_col = col + cols - 1u;
+    s_scr.cur_row = row + rows - 1u;
+}
+
+void pv_screen_sel_save(st_PV_SCREEN_SEL *out)
+{
+    out->anc_col = s_scr.anc_col;
+    out->anc_row = s_scr.anc_row;
+    out->cur_col = s_scr.cur_col;
+    out->cur_row = s_scr.cur_row;
+}
+
+void pv_screen_sel_restore(const st_PV_SCREEN_SEL *in)
+{
+    if (in->anc_col >= MZ1500_SCREEN_COLS || in->cur_col >= MZ1500_SCREEN_COLS || in->anc_row >= MZ1500_SCREEN_ROWS || in->cur_row >= MZ1500_SCREEN_ROWS) return;
+    s_scr.anc_col = in->anc_col;
+    s_scr.anc_row = in->anc_row;
+    s_scr.cur_col = in->cur_col;
+    s_scr.cur_row = in->cur_row;
+}
+
 /**
  * @brief Složí mapu do textury, když se od minula změnil obsah.
  * @param snap Platný snímek.
@@ -221,25 +259,17 @@ static void pv_scr_occurrences(const st_PCG_SNAPSHOT *snap)
  * Řada 2 lišty
  * ================================================================ */
 
-/**
- * @brief Grab from screen: sprite z obdélníku výběru buněk mapy nad snímkem, který okno ukazuje.
- *
- * Buňka s povoleným PCG dá svůj kód, buňka bez PCG prázdnou buňku spritu. Sprite dostane
- * první volné jméno `sprite_N`, přidá se na konec seznamu, stane se aktivním a okno přepne
- * na záložku Sprites.
- *
- * @param snap Platný snímek.
- */
-static void pv_scr_grab(const st_PCG_SNAPSHOT *snap)
+int pv_screen_grab(const st_PCG_SNAPSHOT *snap)
 {
     unsigned c0, r0, c1, r1;
     pv_scr_sel_rect(&c0, &r0, &c1, &r1);
     char name[PCG_SPRITE_NAME_MAX];
     pv_doc_unique_name("sprite", name, sizeof(name));
     st_PCG_SPRITE s;
-    if (!mz1500_pcg_sprite_init(&s, name, 1, 1)) return;
-    if (!mz1500_pcg_sprite_grab_screen(&s, snap->vram_code, snap->vram_hi, c0, r0, c1 - c0 + 1u, r1 - r0 + 1u)) return;
-    (void)pv_sprites_add_and_show(&s);
+    if (!mz1500_pcg_sprite_init(&s, name, 1, 1)) return PV_SPRITE_ERR_COMPOSE;
+    if (!mz1500_pcg_sprite_grab_screen(&s, snap->vram_code, snap->vram_hi, c0, r0, c1 - c0 + 1u, r1 - r0 + 1u)) return PV_SPRITE_ERR_COMPOSE;
+    const int idx = pv_sprites_add_and_show(&s);
+    return idx >= 0 ? idx : PV_SPRITE_ERR_FULL;
 }
 
 void pv_screen_toolbar_row2(const st_PCG_SNAPSHOT *snap)
@@ -301,7 +331,7 @@ void pv_screen_toolbar_row2(const st_PCG_SNAPSHOT *snap)
     s_scr.grab_w = ImGui::GetItemRectSize().x;
     ui_test_mark("pcg.grab");
     ui_toolbar_end();
-    if (grab && snap->valid) pv_scr_grab(snap);
+    if (grab && snap->valid) (void)pv_screen_grab(snap);
     if (ImGui::GetCursorScreenPos().y < after_y) ImGui::SetCursorScreenPos(ImVec2(row_pos.x, after_y));
 }
 
@@ -378,7 +408,7 @@ static void pv_scr_bp_menu(const st_PCG_SNAPSHOT *snap, int cell)
 {
     st_PCG_BP_SPEC spec;
     const bool ok = cell >= 0 && mz1500_pcg_screen_bp_cell((unsigned)cell, &spec);
-    if (ImGui::MenuItem(_L("Break on write to this cell##pcg_bp_cell"), NULL, false, ok) && ok) pv_bp_create(&spec);
+    if (ImGui::MenuItem(_L("Break on write to this cell##pcg_bp_cell"), NULL, false, ok) && ok) (void)pv_bp_create(&spec, NULL);
     ui_test_mark("pcg.bp_cell");
     if (ok) {
         const unsigned hi_addr = (unsigned)spec.addr | 0x0800u; /* 0DC00h + buňka: bity 9 a 8 kódu a povolení PCG */
@@ -389,7 +419,7 @@ static void pv_scr_bp_menu(const st_PCG_SNAPSHOT *snap, int cell)
     st_PCG_SCREEN_CELL ci;
     if (ok && mz1500_pcg_screen_cell(&src, (unsigned)cell, &ci) && ci.pcg_enabled) {
         st_PCG_BP_SPEC cs;
-        if (ImGui::MenuItem(_L("Break on write to its character##pcg_bp_cell_char")) && mz1500_pcg_screen_bp_char(ci.pcg_code, &cs)) pv_bp_create(&cs);
+        if (ImGui::MenuItem(_L("Break on write to its character##pcg_bp_cell_char")) && mz1500_pcg_screen_bp_char(ci.pcg_code, &cs)) (void)pv_bp_create(&cs, NULL);
         ui_test_mark("pcg.bp_cell_char");
         ui_tooltip(_("Breaks when the CPU of the machine writes to any of the 24 bytes of the character while a PCG plane is mapped."));
     }

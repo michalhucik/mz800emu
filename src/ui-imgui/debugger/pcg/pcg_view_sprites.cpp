@@ -156,6 +156,14 @@ static st_PV_TXT_EXPORT s_txe;
 /** @brief Klíč souborového dialogu exportu spritu a znaků (v aplikaci jedinečný). */
 #define PCG_TXT_EXPORT_FD_KEY "PcgTextExportFch"
 
+int pv_sprites_dialog(void)
+{
+    if (s_txe.open || s_txe.req) return MCP_PCG_WIN_DIALOG_EXPORT;
+    if (s_spr.new_open || s_spr.new_req) return MCP_PCG_WIN_DIALOG_NEW_SPRITE;
+    if (s_spr.del_open) return MCP_PCG_WIN_DIALOG_DELETE_SPRITE;
+    return MCP_PCG_WIN_DIALOG_NONE;
+}
+
 void pv_sprites_reset(void)
 {
     const st_PV_TEX tex = s_spr.tex; /* textura se ruší jen v pv_sprites_release() (kontext GL) */
@@ -303,15 +311,23 @@ static void pv_spr_begin_rename(int i)
     s_spr.rename_focus = true;
 }
 
-/**
- * @brief Přejmenuje sprite; neplatné nebo použité jméno se nepřijme a stavový řádek to řekne.
- * @param i    Index spritu.
- * @param name Nové jméno.
- */
-static void pv_spr_rename(int i, const char *name)
+bool pv_sprites_rename(int i, const char *name)
 {
-    if (!pv_doc_rename(i, name)) pv_status_message(_("The name is empty, too long, or used by another sprite."), UI_STATUS_ERROR);
+    const bool ok = pv_doc_rename(i, name);
+    if (!ok) pv_status_message(_("The name is empty, too long, or used by another sprite."), UI_STATUS_ERROR);
     s_spr.name_for = -1;
+    return ok;
+}
+
+/** @brief Krátké jméno pv_sprites_rename() pro vnitřní použití v tomto souboru. */
+#define pv_spr_rename(i, name) ((void)pv_sprites_rename((i), (name)))
+
+int pv_sprites_duplicate(int i)
+{
+    if (!pv_doc_get(i)) return -1;
+    const int k = pv_doc_duplicate(i);
+    if (k >= 0) pv_doc_set_active(k);
+    return k;
 }
 
 /** @brief Akce nad spritem ze seznamu (tlačítka a nabídka). */
@@ -333,11 +349,9 @@ static void pv_spr_action(int act, int i)
 {
     if (!pv_doc_get(i)) return;
     switch (act) {
-        case PV_SPR_DUP: {
-            const int k = pv_doc_duplicate(i);
-            if (k >= 0) pv_doc_set_active(k);
+        case PV_SPR_DUP:
+            (void)pv_sprites_duplicate(i);
             break;
-        }
         case PV_SPR_DEL:
             s_spr.del_idx = i;
             s_spr.del_open = true;
@@ -810,11 +824,14 @@ static void pv_spr_delete_confirm(void)
     char text[160];
     snprintf(text, sizeof(text), _("Delete the sprite %s?"), s ? s->name : "");
     const int r = ui_confirm_modal("pcg_spr_del", &s_spr.del_open, _("Delete Sprite"), text, _L("Delete##pcg_spr_del_ok"), true);
-    if (r == 1 && s) {
-        (void)pv_doc_remove(s_spr.del_idx);
-        s_spr.name_for = -1;
-        s_spr.rename_idx = -1;
-    }
+    if (r == 1 && s) pv_sprites_delete(s_spr.del_idx);
+}
+
+void pv_sprites_delete(int i)
+{
+    (void)pv_doc_remove(i);
+    s_spr.name_for = -1;
+    s_spr.rename_idx = -1;
 }
 
 /* ================================================================
@@ -828,7 +845,7 @@ static void pv_spr_delete_confirm(void)
  * @param[out] out  Výstup; nesmí být NULL.
  * @param size      Velikost výstupu.
  */
-static void pv_txe_default_label(bool selection, int sprite, char *out, size_t size)
+void pv_txe_default_label(bool selection, int sprite, char *out, size_t size)
 {
     const st_PCG_SPRITE *s = selection ? NULL : pv_doc_get(sprite);
     if (s) mz1500_pcg_asm_label(s->name, out, size);
@@ -852,8 +869,8 @@ static void pv_txe_default_label(bool selection, int sprite, char *out, size_t s
  * @param[out] out_len Délka textu bez nuly; smí být NULL.
  * @return Text ukončený nulou (uvolnit g_free()); NULL bez zdroje (sprite neexistuje, výběr jen z prázdných míst).
  */
-static char *pv_txe_compose(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, bool selection, int sprite, int fmt, const char *label,
-                            bool include_map, size_t *out_len)
+char *pv_txe_compose(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, bool selection, int sprite, int fmt, const char *label,
+                     bool include_map, size_t *out_len)
 {
     static uint16_t codes[MZ1500_PCG_CHARS]; /* sprite má nejvýš 1000 různých kódů */
     const st_PCG_SPRITE *map = NULL;
@@ -886,8 +903,8 @@ static char *pv_txe_compose(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRAN
  * @param[out] out_h   Výška obrázku; smí být NULL.
  * @return PNG (uvolnit g_free()), NULL při chybě.
  */
-static uint8_t *pv_txe_png(const st_PCG_SNAPSHOT *snap, const st_PCG_SPRITE *s, unsigned scale, bool grid, bool transparent, size_t *out_len,
-                           unsigned *out_w, unsigned *out_h)
+uint8_t *pv_txe_png(const st_PCG_SNAPSHOT *snap, const st_PCG_SPRITE *s, unsigned scale, bool grid, bool transparent, size_t *out_len,
+                    unsigned *out_w, unsigned *out_h)
 {
     *out_len = 0;
     unsigned w = 0, h = 0;

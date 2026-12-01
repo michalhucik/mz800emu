@@ -954,6 +954,47 @@ if(TARGET test_ui-pcg-edit)
     )
 endif()
 
+# Okno PCG Editor ovládané přes MCP: vrstva těla pcg_view_mcp.cpp (volání z dispatch převedené
+# na funkce, které volají tlačítka a klávesy okna) bez okna SDL a bez rendereru; zápis do stroje
+# a breakpointy jsou stuby v pcg_test_util.cpp; zdroje jako ui-pcg-edit a navíc vrstva MCP.
+mz_add_test(ui-pcg-mcp
+    TYPE     UI
+    SOURCES  test_pcg_mcp.cpp
+             pcg_test_util.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_mcp.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_project.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_edit.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_files.cpp
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_view.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_screen.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_sprite.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_project.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_edit.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_undo.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_file.c
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;pcg"
+)
+if(TARGET test_ui-pcg-mcp)
+    target_compile_definitions(test_ui-pcg-mcp PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
 # Souborový dialog (krok S28) bez okna SDL a bez rendereru: ImGuiFileDialog
 # vrací výběr v pořadí, v jakém soubory přibyly (klik, Ctrl+klik, odebrání,
 # Shift rozsah, Ctrl+A), nad skutečným dočasným adresářem; obal dialogu

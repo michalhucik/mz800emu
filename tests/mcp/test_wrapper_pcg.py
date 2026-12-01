@@ -13,7 +13,11 @@ požadavku vrací zpět):
      argument je chyba bez odeslání,
   E  zápis ``emu_pcg_chars_write``: ``code`` položek v soustavách dojde jako číslo, ostatní
      členy beze změny, ``refresh`` výchozí true, podmínka revize; neplatný kód je chyba
-     a k emulátoru se nepošle nic; docstring začíná varováním o zápisu.
+     a k emulátoru se nepošle nic; docstring začíná varováním o zápisu,
+  F  ovládání okna ``emu_pcg_window_get``, ``emu_pcg_window_set`` a ``emu_pcg_window_action``:
+     posílají jen zadané argumenty (výchozí hodnoty určuje emulátor), čísla v soustavách dojdou
+     jako čísla, nástroje jsou ve výpisu se schématem ``additionalProperties: false``, neznámý
+     argument je chyba bez odeslání, docstring akcí nese varování o zápisu.
 
 mcp_server importuje FastMCP; pod systémovým Pythonem bez něj se test re-execne pod venv
 interpretem MCP serveru (proměnná MZ_MCP_VENV_PY nebo mcp-server/.venv), bez venv vrací
@@ -188,6 +192,43 @@ async def part_e():
           "emu_pcg_chars_write is listed, closed schema, docstring starts with the warning")
 
 
+async def part_f():
+    print("F: emu_pcg_window_get, emu_pcg_window_set, emu_pcg_window_action")
+    r, err = await _call("emu_pcg_window_get", {})
+    check(r is not None and r.get("echo_cmd") == "pcg_window_get" and _sent(r) == {},
+          f"emu_pcg_window_get() sends pcg_window_get {{}} ({r or err!r})"[:200])
+    r, err = await _call("emu_pcg_window_set", {"tab": "screen"})
+    check(r is not None and r.get("echo_cmd") == "pcg_window_set" and _sent(r) == {"tab": "screen"},
+          f"set with one argument sends only it ({r or err!r})"[:200])
+    r, err = await _call("emu_pcg_window_set", {"select_code": "0x41", "open": False, "freeze": False})
+    check(r is not None and _sent(r) == {"select_code": 65, "open": False, "freeze": False},
+          f"set select_code '0x41' -> 65, false booleans are sent ({r or err!r})"[:200])
+    r, err = await _call("emu_pcg_window_action", {"action": "export", "path": "C:/tmp/a.asm"})
+    check(r is not None and r.get("echo_cmd") == "pcg_window_action"
+          and _sent(r) == {"action": "export", "path": "C:/tmp/a.asm"},
+          f"action with action and path sends only these two ({r or err!r})"[:200])
+    r, err = await _call("emu_pcg_window_action", {"action": "charset_save", "path": "c.bin", "format": "bin_chars",
+                                                   "first": "0x100", "count": "16", "force": True})
+    check(r is not None and _sent(r) == {"action": "charset_save", "path": "c.bin", "format": "bin_chars",
+                                         "first": 256, "count": 16, "force": True},
+          f"action first '0x100' -> 256, count '16' -> 16 ({r or err!r})"[:200])
+    r, err = await _call("emu_pcg_window_action", {"action": "break_on_write", "code": "012h"})
+    check(r is not None and r.get("code") == 0x12, f"action code '012h' -> 18 ({r or err!r})"[:200])
+    r, err = await _call("emu_pcg_window_action", {"path": "x"})
+    check(r is None and "action" in err and "required" in err.lower() and "Unknown tool" not in err,
+          f"action without 'action' is an error ({err[:120]!r})")
+    tools = {t.name: t for t in await m.mcp.list_tools()}
+    for name in ("emu_pcg_window_get", "emu_pcg_window_set", "emu_pcg_window_action"):
+        t = tools.get(name)
+        check(t is not None and t.inputSchema.get("additionalProperties") is False,
+              f"{name} is listed with additionalProperties false")
+    r, err = await _call("emu_pcg_window_set", {"colour": "red"})
+    check(r is None and "colour" in err, f"set: unknown argument is an error naming it ({err[:120]!r})")
+    t = tools.get("emu_pcg_window_action")
+    check(t is not None and "WARNING: some actions change the machine" in (t.description or ""),
+          "emu_pcg_window_action docstring carries the warning")
+
+
 async def _amain(tmp):
     script = tmp / "fake_emu.py"
     script.write_text(FAKE_EMU, encoding="utf-8")
@@ -200,6 +241,7 @@ async def _amain(tmp):
         await part_c()
         await part_d()
         await part_e()
+        await part_f()
     finally:
         await _cleanup()
 

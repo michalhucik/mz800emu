@@ -119,6 +119,15 @@ void pv_files_save_request(void)
     s_fl.save_req = true;
 }
 
+int pv_files_dialog(void)
+{
+    if (s_fl.save_open || s_fl.save_req) return MCP_PCG_WIN_DIALOG_SAVE_CHARACTERS;
+    if (s_fl.load_open || s_fl.load_req) return MCP_PCG_WIN_DIALOG_LOAD_CHARACTERS;
+    if (s_fl.error_open) return MCP_PCG_WIN_DIALOG_LOAD_FAILED;
+    if (s_fl.load_dialog_req) return MCP_PCG_WIN_DIALOG_FILE_DIALOG;
+    return MCP_PCG_WIN_DIALOG_NONE;
+}
+
 /** @brief Uvolní obsah vybraného souboru. */
 static void pv_files_load_drop(void)
 {
@@ -176,17 +185,7 @@ static bool pv_files_colors_unique(const uint8_t colors[8][4])
     return true;
 }
 
-/**
- * @brief Data souboru sady znaků.
- * @param snap     Snímek, který okno ukazuje (platný).
- * @param fmt      Formát.
- * @param from     První znak (BIN).
- * @param count    Počet znaků (BIN).
- * @param pal_mode Paleta obrázku (PNG): 0 stroj, 1 identita.
- * @param[out] len Délka dat.
- * @return Data (uvolnit g_free()); NULL při mezích mimo rozsah nebo chybě složení či kódování PNG.
- */
-static uint8_t *pv_files_encode(const st_PCG_SNAPSHOT *snap, int fmt, unsigned from, unsigned count, int pal_mode, size_t *len)
+uint8_t *pv_files_encode(const st_PCG_SNAPSHOT *snap, int fmt, unsigned from, unsigned count, int pal_mode, size_t *len)
 {
     *len = 0;
     if (fmt != PCG_FILE_PNG) {
@@ -355,23 +354,42 @@ static uint8_t *pv_files_png_decode(const uint8_t *data, size_t len, unsigned *w
 }
 
 /**
- * @brief Načte sadu znaků do aktivního režimu jako jeden krok undo (cesta tlačítka Load).
- *
- * Chyba otevře modál Load Failed; neúspěšný zápis do stroje ohlásí stavový řádek
- * (pv_edit_op_commit()). Úspěch ohlásí počet znaků ve stavovém řádku.
- *
- * @param snap     Snímek, který okno ukazuje.
- * @param data     Obsah souboru.
- * @param len      Délka.
- * @param fmt      Formát (en_PCG_FILE_FORMAT).
- * @param from     První cílový znak (BIN).
- * @param pal_mode Paleta pro barvy PNG: 0 stroj, 1 identita.
- * @return en_PCG_FILE_ERR; -1 = editace je zakázaná, nebo PNG nejde dekódovat.
+ * @brief Doplní podrobnosti chyby načtení sady znaků do popisu chyby (pro volajícího bez modálu).
+ * @param err  Popis; NULL = nic.
+ * @param e    Chyba.
+ * @param info Podrobnosti PNG; smí být NULL.
+ * @param len  Délka souboru. @param from První cílový znak. @param w Šířka obrázku. @param h Výška obrázku.
  */
-static int pv_files_load(const st_PCG_SNAPSHOT *snap, const uint8_t *data, size_t len, int fmt, unsigned from, int pal_mode)
+static void pv_files_err_fill(st_PV_IO_ERR *err, en_PCG_FILE_ERR e, const st_PCG_FILE_PNG_INFO *info, size_t len, unsigned from, unsigned w,
+                              unsigned h)
 {
+    if (!err) return;
+    err->kind = PV_IO_CONTENT;
+    err->code = (int)e;
+    err->len = len;
+    err->from = from;
+    err->w = w;
+    err->h = h;
+    if (info) {
+        err->x = info->x;
+        err->y = info->y;
+        err->idx_a = info->idx_a;
+        err->idx_b = info->idx_b;
+        err->rgba = ((uint32_t)info->rgba[0] << 24) | ((uint32_t)info->rgba[1] << 16) | ((uint32_t)info->rgba[2] << 8) | info->rgba[3];
+    }
+}
+
+int pv_files_load(const st_PCG_SNAPSHOT *snap, const uint8_t *data, size_t len, int fmt, unsigned from, int pal_mode, bool report, st_PV_IO_ERR *err,
+                  unsigned *chars, unsigned *changed)
+{
+    if (err) memset(err, 0, sizeof(*err));
+    if (chars) *chars = 0;
+    if (changed) *changed = 0;
     pv_plane_ptr work = pv_edit_op_begin(snap);
-    if (!work) return -1;
+    if (!work) {
+        if (err) err->kind = PV_IO_BLOCKED;
+        return -1;
+    }
     st_PCG_EDIT_SET ch;
     mz1500_pcg_edit_set_clear(&ch);
     en_PCG_FILE_ERR e;
@@ -382,13 +400,22 @@ static int pv_files_load(const st_PCG_SNAPSHOT *snap, const uint8_t *data, size_
         bool bad_size = false;
         uint8_t *rgba = (data && len > 0) ? pv_files_png_decode(data, len, &w, &h, &bad_size) : NULL;
         if (!rgba && bad_size) {
-            pv_files_err_text(PCG_FILE_ERR_PNG_SIZE, NULL, len, from, w, h, reason, sizeof(reason));
-            pv_files_fail(reason);
+            pv_files_err_fill(err, PCG_FILE_ERR_PNG_SIZE, NULL, len, from, w, h);
+            if (report) {
+                pv_files_err_text(PCG_FILE_ERR_PNG_SIZE, NULL, len, from, w, h, reason, sizeof(reason));
+                pv_files_fail(reason);
+            }
             return (int)PCG_FILE_ERR_PNG_SIZE;
         }
         if (!rgba) {
-            snprintf(reason, sizeof(reason), _("The file is not a PNG image that can be read (%s)."), SDL_GetError());
-            pv_files_fail(reason);
+            if (err) {
+                err->kind = PV_IO_PNG_UNREADABLE;
+                snprintf(err->msg, sizeof(err->msg), "%s", SDL_GetError());
+            }
+            if (report) {
+                snprintf(reason, sizeof(reason), _("The file is not a PNG image that can be read (%s)."), SDL_GetError());
+                pv_files_fail(reason);
+            }
             return -1;
         }
         uint8_t colors[8][4];
@@ -397,25 +424,67 @@ static int pv_files_load(const st_PCG_SNAPSHOT *snap, const uint8_t *data, size_
         e = mz1500_pcg_file_png_load(rgba, w, h, (size_t)w * 4u, colors, work, &ch, &info);
         g_free(rgba);
         if (e != PCG_FILE_OK) {
-            pv_files_err_text(e, &info, len, from, w, h, reason, sizeof(reason));
-            pv_files_fail(reason);
+            pv_files_err_fill(err, e, &info, len, from, w, h);
+            if (report) {
+                pv_files_err_text(e, &info, len, from, w, h, reason, sizeof(reason));
+                pv_files_fail(reason);
+            }
             return (int)e;
         }
         n = info.chars;
     } else {
         e = mz1500_pcg_file_bin_load(data, len, (en_PCG_FILE_FORMAT)fmt, from, work, &n, &ch);
         if (e != PCG_FILE_OK) {
-            pv_files_err_text(e, NULL, len, from, 0, 0, reason, sizeof(reason));
-            pv_files_fail(reason);
+            pv_files_err_fill(err, e, NULL, len, from, 0, 0);
+            if (report) {
+                pv_files_err_text(e, NULL, len, from, 0, 0, reason, sizeof(reason));
+                pv_files_fail(reason);
+            }
             return (int)e;
         }
     }
+    const unsigned nch = mz1500_pcg_edit_set_count(&ch);
     if (pv_edit_op_commit(&ch, N_("Load characters"))) {
         char m[128];
         snprintf(m, sizeof(m), _("Characters loaded: %u."), n);
         pv_status_message(m, UI_STATUS_OK);
+        if (chars) *chars = n;
+        if (changed) *changed = nch;
+    } else if (err) {
+        err->kind = PV_IO_MACHINE;
     }
     return (int)PCG_FILE_OK;
+}
+
+int pv_files_read_path(const char *path, uint8_t **data, size_t *len, st_PV_IO_ERR *err)
+{
+    if (err) memset(err, 0, sizeof(*err));
+    *data = NULL;
+    *len = 0;
+    GStatBuf st;
+    if (g_stat(path, &st) == 0 && (guint64)st.st_size > PCG_CHARS_FILE_MAX) {
+        if (err) err->kind = PV_IO_TOO_LARGE;
+        return -1;
+    }
+    gchar *contents = NULL;
+    gsize n = 0;
+    GError *gerr = NULL;
+    if (!g_file_get_contents(path, &contents, &n, &gerr)) {
+        if (err) {
+            err->kind = PV_IO_READ;
+            snprintf(err->msg, sizeof(err->msg), "%s", gerr ? gerr->message : "");
+        }
+        if (gerr) g_error_free(gerr);
+        return -1;
+    }
+    if (n > PCG_CHARS_FILE_MAX) {
+        g_free(contents);
+        if (err) err->kind = PV_IO_TOO_LARGE;
+        return -1;
+    }
+    *data = (uint8_t *)contents;
+    *len = n;
+    return 0;
 }
 
 /**
@@ -428,24 +497,17 @@ static void pv_files_open_path(const char *path)
     gchar *base = g_path_get_basename(path);
     snprintf(s_fl.load_name, sizeof(s_fl.load_name), "%s", base);
     g_free(base);
-    GStatBuf st;
-    if (g_stat(path, &st) == 0 && (guint64)st.st_size > PCG_CHARS_FILE_MAX) {
-        pv_files_fail(_("The file is too large for a character set (at most 4 MB)."));
-        return;
-    }
-    gchar *contents = NULL;
-    gsize len = 0;
-    GError *err = NULL;
-    if (!g_file_get_contents(path, &contents, &len, &err)) {
-        char reason[400];
-        snprintf(reason, sizeof(reason), "%s %s", _("Cannot read the file."), err ? err->message : "");
-        if (err) g_error_free(err);
-        pv_files_fail(reason);
-        return;
-    }
-    if (len > PCG_CHARS_FILE_MAX) {
-        g_free(contents);
-        pv_files_fail(_("The file is too large for a character set (at most 4 MB)."));
+    uint8_t *contents = NULL;
+    size_t len = 0;
+    st_PV_IO_ERR err;
+    if (pv_files_read_path(path, &contents, &len, &err) != 0) {
+        if (err.kind == PV_IO_TOO_LARGE) {
+            pv_files_fail(_("The file is too large for a character set (at most 4 MB)."));
+        } else {
+            char reason[400];
+            snprintf(reason, sizeof(reason), "%s %s", _("Cannot read the file."), err.msg);
+            pv_files_fail(reason);
+        }
         return;
     }
     s_fl.load_data = (uint8_t *)contents;
@@ -646,7 +708,8 @@ static void pv_files_load_modal(const st_PCG_SNAPSHOT *snap)
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) close = true;
     if (load && !close && !blocked) {
         close = true;
-        (void)pv_files_load(snap, s_fl.load_data, s_fl.load_len, s_fl.load_png ? PCG_FILE_PNG : s_fl.load_fmt, s_fl.load_from, s_fl.load_pal);
+        (void)pv_files_load(snap, s_fl.load_data, s_fl.load_len, s_fl.load_png ? PCG_FILE_PNG : s_fl.load_fmt, s_fl.load_from, s_fl.load_pal, true,
+                            NULL, NULL, NULL);
     }
     ui_layout_pop();
     if (close) {
@@ -705,7 +768,7 @@ extern "C" int pcg_view_ui_test_chars_load(const uint8_t *data, size_t len, int 
     const st_PCG_SNAPSHOT *snap = pv_edit_test_snap();
     if (!snap) return -1;
     snprintf(s_fl.load_name, sizeof(s_fl.load_name), "%s", "test.bin");
-    return pv_files_load(snap, data, len, format, from, pal_mode);
+    return pv_files_load(snap, data, len, format, from, pal_mode, true, NULL, NULL, NULL);
 }
 
 extern "C" uint8_t *pcg_view_ui_test_chars_save(int format, unsigned from, unsigned count, int pal_mode, size_t *len)

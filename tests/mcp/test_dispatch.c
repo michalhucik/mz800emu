@@ -48,6 +48,10 @@
 #include "emulator/snapshot/snapshot.h"
 #include "emulator/hw-generic/gdg/gdgclk.h"
 #include "emulator/audio.h"
+/* pcg_window_*: rozhraní háčku okna a výčty chyb projektu a sady znaků */
+#include "emulator/mcp/mcp_pcg_window.h"
+#include "emulator/mzarch/mz1500/gdg/mz1500_pcg_file.h"
+#include "emulator/mzarch/mz1500/gdg/mz1500_pcg_project.h"
 /* Pozn.: NEvkládáme dbgapi_ui.h zde - ten taháno main.h ->
  * mzarch_config.h a v testovacím režimu by způsobil redefinition
  * warning na MZ800EMU_CFG_MCP_SERVER_ENABLED. Stub poskytuje signaturu
@@ -171,8 +175,10 @@
  * Zpětné příkazy krokování zpět (běh zpět k breakpointu, poslední zápis, záložky
  * a návrat v historii; 5 příkazů z větve kroku zpět, sloučeno s nástroji PCG)
  * = 248 + 5 = 253.
+ * Ovládání okna PCG Editor doplnilo pcg_window_get, pcg_window_set a pcg_window_action
+ * (na KONEC cmd_map[]) = 253 + 3 = 256.
  */
-#define MCP_EXPECTED_CMD_COUNT 253
+#define MCP_EXPECTED_CMD_COUNT 256
 
 
 /* ====================================================================== */
@@ -10869,6 +10875,456 @@ void test_stale_temp_files_removed_only_own_old(void) {
 }
 
 
+/* ================================================================
+ * Ovládání okna PCG Editor (pcg_window_get, pcg_window_set, pcg_window_action)
+ * ================================================================ */
+
+/** @brief Kopie posledního volání falešného háčku okna. */
+static st_MCP_PCG_WIN_CALL s_pw_last;
+/** @brief Počet volání falešného háčku. */
+static int s_pw_calls;
+/** @brief Výsledek, který falešný háček vrátí. */
+static int s_pw_result;
+/** @brief Falešný háček nechá kurzor archu na prázdném místě (code -1). */
+static bool s_pw_empty_cursor;
+
+/**
+ * @brief Falešný háček okna: uloží si vstup, vyplní pevný stav a výsledek `s_pw_result`.
+ * @param call Volání (vlastní dispatch).
+ */
+static void _pw_fake_hook(st_MCP_PCG_WIN_CALL *call) {
+    s_pw_calls++;
+    memcpy(&s_pw_last, call, sizeof(s_pw_last));
+    call->result = s_pw_result;
+    /* podrobnosti chyby pro tabulkový test textů */
+    g_strlcpy(call->detail, "D", sizeof(call->detail));
+    call->detail_w = 32;
+    call->detail_h = 33;
+    call->detail_a = 2;
+    call->detail_len = 17;
+    switch (s_pw_result) {
+        case MCP_PCG_WIN_DIALOG_OPEN: call->detail_code = MCP_PCG_WIN_DIALOG_EXPORT_PNG; break;
+        case MCP_PCG_WIN_FILE_WRITE: call->detail_code = 2; break; /* krok zápisu */
+        case MCP_PCG_WIN_PROJECT_INVALID: call->detail_code = PCG_PROJECT_ERR_JSON; break;
+        case MCP_PCG_WIN_CHARSET_INVALID: call->detail_code = PCG_FILE_ERR_SIZE; break;
+        case MCP_PCG_WIN_LAYOUT_BROKEN: call->detail_code = 2; break; /* rozvržení přes 512 řádků */
+        default: break;
+    }
+    st_MCP_PCG_WIN_STATE *st = &call->state;
+    memset(st, 0, sizeof(*st));
+    st->open = true;
+    st->sheet_width = 32;
+    g_strlcpy(st->sections, "000:1x1;040:2x2r", sizeof(st->sections));
+    st->sheet_rows = 32;
+    st->sel_col = 0;
+    st->sel_row = 2;
+    st->sel_cols = 2;
+    st->sel_rows = 1;
+    st->sel_count = 2;
+    st->sel_codes[0] = 64;
+    st->sel_codes[1] = 65;
+    st->first_code = 64;
+    st->cursor_col = 1;
+    st->cursor_row = 2;
+    st->cursor_code = s_pw_empty_cursor ? -1 : 65;
+    st->scr_col = 8;
+    st->scr_row = 2;
+    st->scr_cols = 2;
+    st->scr_rows = 1;
+    st->cursor_cell = 89;
+    st->zoom = 9;
+    st->canvas_zoom = 0;
+    st->hl_changed = true;
+    st->screen_grid = true;
+    st->canvas_grid = true;
+    st->color_a = 7;
+    st->invert_planes = 7;
+    st->nsprites = 1;
+    g_strlcpy(st->sprites[0].name, "sprite_1", sizeof(st->sprites[0].name));
+    st->sprites[0].w = 2;
+    st->sprites[0].h = 2;
+    st->active_sprite = 0;
+    st->undo = 3;
+    call->state_valid = true;
+    call->out.bp_id = -1;
+}
+
+/**
+ * @brief Pošle požadavek a vrátí výsledek dispatch; objekt odpovědi předá ven.
+ * @param line Řádek požadavku. @param[out] parser Parser (uvolnit g_object_unref()).
+ * @param[out] obj Objekt odpovědi. @param[out] rc Výsledek dispatch.
+ */
+static void _pw_request(const char *line, JsonParser **parser, JsonObject **obj, en_MCP_DISPATCH_RESULT *rc) {
+    st_JSONL_MESSAGE *req = _make_request(line);
+    char *resp = NULL;
+    *rc = mcp_dispatch_request(req, &resp);
+    TEST_ASSERT_NOT_NULL_MESSAGE(resp, line);
+    *obj = _parse_response_object(resp, parser);
+    free(resp);
+    jsonl_msg_free(req);
+}
+
+/** @brief Ověří chybu požadavku: třídu, přesný text a že háček nebyl volán. */
+static void _pw_expect_error(const char *line, en_MCP_DISPATCH_RESULT want_rc, const char *want_msg) {
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    const int before = s_pw_calls;
+    _pw_request(line, &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(want_rc, rc, line);
+    TEST_ASSERT_FALSE_MESSAGE(json_object_get_boolean_member(o, "success"), line);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(want_msg, json_object_get_string_member(o, "error"), line);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(before, s_pw_calls, line);
+    g_object_unref(p);
+}
+
+/** @brief Příprava testů okna: falešný háček, výsledek OK. */
+static void _pw_setup(void) {
+    memset(&s_pw_last, 0, sizeof(s_pw_last));
+    s_pw_calls = 0;
+    s_pw_result = MCP_PCG_WIN_OK;
+    s_pw_empty_cursor = false;
+    mcp_dispatch_set_pcg_window_hook(_pw_fake_hook);
+}
+
+
+/** @brief Bez háčku okna vrátí všechny tři příkazy MCP_PCG_UNAVAILABLE_MSG a úloha na vlákně UI se nespustí. */
+void test_pcg_window_without_hook(void) {
+    mcp_dispatch_set_pcg_window_hook(NULL);
+    static const char *const lines[] = {
+        "{\"type\":\"request\",\"req_id\":1,\"cmd\":\"pcg_window_get\"}",
+        "{\"type\":\"request\",\"req_id\":2,\"cmd\":\"pcg_window_set\",\"data\":{\"tab\":\"screen\"}}",
+        "{\"type\":\"request\",\"req_id\":3,\"cmd\":\"pcg_window_action\",\"data\":{\"action\":\"undo\"}}",
+    };
+    for (size_t i = 0; i < sizeof(lines) / sizeof(lines[0]); i++) {
+        s_pw_calls = 0;
+        _pw_expect_error(lines[i], MCP_DISPATCH_INVALID_PARAMS, "PCG tools are not available on this platform (MZ-1500 only)");
+    }
+    TEST_ASSERT_EQUAL_INT(0, g_stub_ui_call.calls);
+}
+
+
+/** @brief GET: všechna pole stavu s typy, kód v hex `0x%03X`, prázdný kurzor bez `_hex`. */
+void test_pcg_window_get_fields(void) {
+    _pw_setup();
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    _pw_request("{\"type\":\"request\",\"req_id\":10,\"cmd\":\"pcg_window_get\"}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_EQUAL_INT(1, g_stub_ui_call.calls);
+    TEST_ASSERT_EQUAL_INT(MCP_PCG_WIN_OP_GET, s_pw_last.op);
+    JsonObject *d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_NOT_NULL(d);
+    static const char *const bools[] = {"open", "project_has_screen", "frozen", "doc_dirty", "planes_dirty", "edit_blocked", "canvas_busy",
+                                        "hl_used", "hl_changed", "screen_grid", "screen_hl_pcg", "canvas_grid"};
+    for (size_t i = 0; i < sizeof(bools) / sizeof(bools[0]); i++) {
+        JsonNode *n = json_object_get_member(d, bools[i]);
+        TEST_ASSERT_NOT_NULL_MESSAGE(n, bools[i]);
+        TEST_ASSERT_EQUAL_MESSAGE(G_TYPE_BOOLEAN, json_node_get_value_type(n), bools[i]);
+    }
+    static const char *const ints[] = {"sheet_width", "sheet_rows", "layout_error", "color_a", "color_b", "invert_planes", "undo", "redo"};
+    for (size_t i = 0; i < sizeof(ints) / sizeof(ints[0]); i++) {
+        JsonNode *n = json_object_get_member(d, ints[i]);
+        TEST_ASSERT_NOT_NULL_MESSAGE(n, ints[i]);
+        TEST_ASSERT_EQUAL_MESSAGE(G_TYPE_INT64, json_node_get_value_type(n), ints[i]);
+    }
+    TEST_ASSERT_EQUAL_STRING("characters", json_object_get_string_member(d, "tab"));
+    TEST_ASSERT_EQUAL_STRING("sheet", json_object_get_string_member(d, "chars_view"));
+    TEST_ASSERT_EQUAL_STRING("live", json_object_get_string_member(d, "mode"));
+    TEST_ASSERT_EQUAL_STRING("", json_object_get_string_member(d, "dialog"));
+    TEST_ASSERT_EQUAL_STRING("", json_object_get_string_member(d, "project_name"));
+    TEST_ASSERT_EQUAL_STRING("", json_object_get_string_member(d, "project_path"));
+    TEST_ASSERT_EQUAL_STRING("000:1x1;040:2x2r", json_object_get_string_member(d, "sections"));
+    TEST_ASSERT_EQUAL_STRING("fit_width", json_object_get_string_member(d, "zoom"));
+    TEST_ASSERT_EQUAL_STRING("fit", json_object_get_string_member(d, "screen_zoom"));
+    TEST_ASSERT_EQUAL_STRING("fit", json_object_get_string_member(d, "canvas_zoom"));
+    TEST_ASSERT_EQUAL_STRING("color", json_object_get_string_member(d, "view"));
+    TEST_ASSERT_EQUAL_STRING("machine", json_object_get_string_member(d, "palette_mode"));
+    TEST_ASSERT_EQUAL_STRING("all", json_object_get_string_member(d, "screen_layers"));
+    TEST_ASSERT_EQUAL_STRING("pencil", json_object_get_string_member(d, "tool"));
+    TEST_ASSERT_EQUAL_STRING("sprite_1", json_object_get_string_member(d, "active_sprite"));
+    JsonObject *sel = json_object_get_object_member(d, "selection");
+    TEST_ASSERT_EQUAL_INT(2, json_object_get_int_member(sel, "count"));
+    TEST_ASSERT_EQUAL_INT(64, json_object_get_int_member(sel, "first_code"));
+    TEST_ASSERT_EQUAL_STRING("0x040", json_object_get_string_member(sel, "first_code_hex"));
+    JsonArray *codes = json_object_get_array_member(sel, "codes");
+    TEST_ASSERT_EQUAL_UINT(2, json_array_get_length(codes));
+    TEST_ASSERT_EQUAL_INT(65, json_array_get_int_element(codes, 1));
+    JsonObject *cur = json_object_get_object_member(d, "cursor");
+    TEST_ASSERT_EQUAL_INT(65, json_object_get_int_member(cur, "code"));
+    TEST_ASSERT_EQUAL_STRING("0x041", json_object_get_string_member(cur, "code_hex"));
+    JsonObject *scr = json_object_get_object_member(d, "screen_selection");
+    TEST_ASSERT_EQUAL_INT(89, json_object_get_int_member(scr, "cursor_cell"));
+    JsonArray *spr = json_object_get_array_member(d, "sprites");
+    TEST_ASSERT_EQUAL_UINT(1, json_array_get_length(spr));
+    JsonObject *s0 = json_array_get_object_element(spr, 0);
+    TEST_ASSERT_EQUAL_STRING("sprite_1", json_object_get_string_member(s0, "name"));
+    TEST_ASSERT_EQUAL_INT(2, json_object_get_int_member(s0, "w"));
+    g_object_unref(p);
+
+    s_pw_empty_cursor = true;
+    _pw_request("{\"type\":\"request\",\"req_id\":11,\"cmd\":\"pcg_window_get\"}", &p, &o, &rc);
+    cur = json_object_get_object_member(json_object_get_object_member(o, "data"), "cursor");
+    TEST_ASSERT_EQUAL_INT(-1, json_object_get_int_member(cur, "code"));
+    TEST_ASSERT_FALSE(json_object_has_member(cur, "code_hex"));
+    g_object_unref(p);
+    mcp_dispatch_set_pcg_window_hook(NULL);
+}
+
+
+/** @brief SET: neplatné hodnoty a typy háček nezavolají; platný vstup dojde jako čísla těla s bity `has`. */
+void test_pcg_window_set_params(void) {
+    _pw_setup();
+    static const struct {
+        const char *data;
+        const char *msg;
+    } bad[] = {
+        {"{\"tab\":\"Screen\"}", "Invalid parameters: 'tab' must be 'characters', 'screen' or 'sprites'"},
+        {"{\"chars_view\":1}", "Invalid parameters: 'chars_view' must be 'sheet' or 'canvas'"},
+        {"{\"zoom\":\"9\"}", "Invalid parameters: 'zoom' must be 'fit', 'fit_width', '1', '2', '3', '4', '5', '6', '7' or '8'"},
+        {"{\"canvas_zoom\":\"2\"}", "Invalid parameters: 'canvas_zoom' must be 'fit', '4', '8', '12', '16', '24', '32' or '48'"},
+        {"{\"view\":\"Color\"}", "Invalid parameters: 'view' must be 'color', 'blue', 'red' or 'green'"},
+        {"{\"palette_mode\":\"x\"}", "Invalid parameters: 'palette_mode' must be 'machine' or 'identity'"},
+        {"{\"screen_layers\":\"x\"}", "Invalid parameters: 'screen_layers' must be 'all', 'pcg' or 'text'"},
+        {"{\"tool\":\"brush\"}", "Invalid parameters: 'tool' must be 'pencil', 'eraser', 'fill', 'rect', 'line' or 'pick'"},
+        {"{\"freeze\":1}", "Invalid parameters: 'freeze' must be a boolean"},
+        {"{\"open\":\"true\"}", "Invalid parameters: 'open' must be a boolean"},
+        {"{\"sheet_width\":1}", "Invalid parameters: 'sheet_width' must be 2 to 128"},
+        {"{\"sheet_width\":\"32\"}", "Invalid parameters: 'sheet_width' must be 2 to 128"},
+        {"{\"sections\":\"000:zz\"}", "'sections' is not a valid layout for this sheet width (see emulator://docs/pcg)"},
+        {"{\"select_code\":1024}", "Invalid parameters: 'select_code' must be 0 to 1023"},
+        {"{\"sel_col\":0,\"sel_row\":0,\"sel_cols\":2}", "Invalid parameters: give 'sel_col', 'sel_row', 'sel_cols' and 'sel_rows' together"},
+        {"{\"sel_col\":0,\"sel_row\":0,\"sel_cols\":0,\"sel_rows\":1}", "Invalid parameters: 'sel_cols' must be 1 to 128"},
+        {"{\"select_code\":5,\"sel_col\":0,\"sel_row\":0,\"sel_cols\":1,\"sel_rows\":1}",
+         "Invalid parameters: give either 'select_code' or 'sel_col', 'sel_row', 'sel_cols' and 'sel_rows'"},
+        {"{\"scr_cell\":1000}", "Invalid parameters: 'scr_cell' must be 0 to 999"},
+        {"{\"scr_col\":39,\"scr_row\":0,\"scr_cols\":2,\"scr_rows\":1}", "the cell rectangle must lie within 40 x 25"},
+        {"{\"scr_cell\":3,\"scr_col\":0,\"scr_row\":0,\"scr_cols\":1,\"scr_rows\":1}",
+         "Invalid parameters: give either 'scr_cell' or 'scr_col', 'scr_row', 'scr_cols' and 'scr_rows'"},
+        {"{\"color_a\":8}", "Invalid parameters: 'color_a' must be 0 to 7"},
+        {"{\"invert_planes\":0}", "Invalid parameters: 'invert_planes' must be 1 to 7"},
+        {"{\"active_sprite\":5}", "Invalid parameters: 'active_sprite' must be a string of at most 31 bytes"},
+        {"{\"focus\":true,\"open\":false}", "Invalid parameters: 'focus' true opens the window; it cannot be combined with 'open' false"},
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        char line[512];
+        snprintf(line, sizeof(line), "{\"type\":\"request\",\"req_id\":20,\"cmd\":\"pcg_window_set\",\"data\":%s}", bad[i].data);
+        _pw_expect_error(line, MCP_DISPATCH_INVALID_PARAMS, bad[i].msg);
+    }
+    TEST_ASSERT_EQUAL_INT(0, g_stub_ui_call.calls);
+
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    _pw_request("{\"type\":\"request\",\"req_id\":21,\"cmd\":\"pcg_window_set\",\"data\":{\"tab\":\"sprites\",\"zoom\":\"fit_width\","
+                "\"canvas_zoom\":\"48\",\"view\":\"green\",\"palette_mode\":\"identity\",\"screen_layers\":\"text\",\"tool\":\"pick\","
+                "\"freeze\":true,\"sheet_width\":16,\"sections\":\"000:1x1;040:2x2r\",\"sel_col\":1,\"sel_row\":2,\"sel_cols\":3,"
+                "\"sel_rows\":4,\"scr_cell\":41,\"color_b\":5,\"active_sprite\":\"hero\",\"focus\":true}}",
+                &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_EQUAL_INT(1, s_pw_calls);
+    const st_MCP_PCG_WIN_SET *s = &s_pw_last.set;
+    TEST_ASSERT_EQUAL_INT(MCP_PCG_WIN_OP_SET, s_pw_last.op);
+    TEST_ASSERT_TRUE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_TAB) && s->tab == 2);
+    TEST_ASSERT_TRUE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_ZOOM) && s->zoom == 9);
+    TEST_ASSERT_TRUE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_CANVAS_ZOOM) && s->canvas_zoom == 7);
+    TEST_ASSERT_TRUE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_VIEW) && s->view == 3);
+    TEST_ASSERT_TRUE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_PALETTE_MODE) && s->palette_mode == 1);
+    TEST_ASSERT_TRUE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_SCREEN_LAYERS) && s->screen_layers == 2);
+    TEST_ASSERT_TRUE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_TOOL) && s->tool == 5);
+    TEST_ASSERT_TRUE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_FREEZE) && s->freeze);
+    TEST_ASSERT_TRUE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_SHEET_WIDTH) && s->sheet_width == 16);
+    TEST_ASSERT_EQUAL_STRING("000:1x1;040:2x2r", s->sections);
+    TEST_ASSERT_TRUE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_SEL_RECT) && s->sel_col == 1 && s->sel_rows == 4);
+    TEST_ASSERT_TRUE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_SCR_CELL) && s->scr_cell == 41);
+    TEST_ASSERT_TRUE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_COLOR_B) && s->color_b == 5);
+    TEST_ASSERT_TRUE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_FOCUS) && s->focus);
+    TEST_ASSERT_EQUAL_STRING("hero", s->active_sprite);
+    TEST_ASSERT_FALSE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_OPEN));
+    TEST_ASSERT_FALSE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_SELECT_CODE));
+    TEST_ASSERT_FALSE(MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_COLOR_A));
+    TEST_ASSERT_TRUE(json_object_has_member(json_object_get_object_member(o, "data"), "sheet_width"));
+    g_object_unref(p);
+    mcp_dispatch_set_pcg_window_hook(NULL);
+}
+
+
+/** @brief ACTION: chybějící a neznámá akce, povinné parametry, kombinace what / format; háček se nezavolá. */
+void test_pcg_window_action_params(void) {
+    _pw_setup();
+    static const struct {
+        const char *data;
+        const char *msg;
+    } bad[] = {
+        {"{}", "Invalid parameters: 'action' must be one of 'grab_from_screen', 'sprite_from_selection', 'sprite_rename', 'sprite_delete', "
+               "'sprite_duplicate', 'export', 'project_save', 'project_open', 'back_to_live', 'write_to_machine', 'charset_load', "
+               "'charset_save', 'undo', 'redo', 'flip_h', 'flip_v', 'rotate', 'shift', 'invert', 'clear', 'swap', 'suggest_section' "
+               "or 'break_on_write'"},
+        {"{\"action\":\"fly\"}", NULL},
+        {"{\"action\":\"sprite_rename\"}", "Invalid parameters: 'name' is required for action 'sprite_rename'"},
+        {"{\"action\":\"export\",\"path\":\"x.png\"}", "Invalid parameters: 'what' is required for action 'export'"},
+        {"{\"action\":\"export\",\"what\":\"sheet\"}", "Invalid parameters: 'path' is required for action 'export'"},
+        {"{\"action\":\"export\",\"what\":\"sheet\",\"format\":\"asm_char\",\"path\":\"x\"}", "Invalid parameters: 'format' must be 'png' for what 'sheet'"},
+        {"{\"action\":\"export\",\"what\":\"sprite\",\"format\":\"bin_planes\",\"path\":\"x\"}",
+         "Invalid parameters: 'format' must be 'png', 'asm_char', 'asm_plane' or 'hex24'"},
+        {"{\"action\":\"shift\"}", "Invalid parameters: 'direction' is required for action 'shift'"},
+        {"{\"action\":\"shift\",\"direction\":\"west\"}", "Invalid parameters: 'direction' must be 'left', 'right', 'up' or 'down'"},
+        {"{\"action\":\"break_on_write\",\"code\":1,\"cell\":2}", "Invalid parameters: give either 'code' or 'cell'"},
+        {"{\"action\":\"break_on_write\"}", "Invalid parameters: give either 'code' or 'cell'"},
+        {"{\"action\":\"charset_save\",\"path\":\"x\",\"first\":1000,\"count\":30}", "Invalid parameters: 'count' must be 1 to 24"},
+        {"{\"action\":\"export\",\"what\":\"sheet\",\"path\":\"x\",\"scale\":9}", "Invalid parameters: 'scale' must be 1 to 8"},
+        {"{\"action\":\"invert\",\"planes\":8}", "Invalid parameters: 'planes' must be 1 to 7"},
+        {"{\"action\":\"project_open\",\"path\":\"\"}", "Invalid parameters: 'path' must be a non-empty string of at most 1023 bytes"},
+        {"{\"action\":\"flip_h\",\"select_code\":1,\"sel_col\":0,\"sel_row\":0,\"sel_cols\":1,\"sel_rows\":1}",
+         "Invalid parameters: give either 'select_code' or 'sel_col', 'sel_row', 'sel_cols' and 'sel_rows'"},
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        char line[768];
+        snprintf(line, sizeof(line), "{\"type\":\"request\",\"req_id\":30,\"cmd\":\"pcg_window_action\",\"data\":%s}", bad[i].data);
+        _pw_expect_error(line, MCP_DISPATCH_INVALID_PARAMS, bad[i].msg ? bad[i].msg : bad[0].msg);
+    }
+    TEST_ASSERT_EQUAL_INT(0, g_stub_ui_call.calls);
+
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    _pw_request("{\"type\":\"request\",\"req_id\":31,\"cmd\":\"pcg_window_action\",\"data\":{\"action\":\"charset_save\",\"path\":\"c.bin\","
+                "\"first\":1000}}",
+                &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_EQUAL_INT(MCP_PCG_WIN_ACT_CHARSET_SAVE, s_pw_last.act.act);
+    TEST_ASSERT_EQUAL_UINT(24, s_pw_last.act.count);
+    TEST_ASSERT_EQUAL_STRING("c.bin", s_pw_last.act.path);
+    JsonObject *d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_STRING("charset_save", json_object_get_string_member(d, "action"));
+    TEST_ASSERT_TRUE(json_object_has_member(d, "opened"));
+    TEST_ASSERT_TRUE(json_object_has_member(d, "state"));
+    g_object_unref(p);
+    mcp_dispatch_set_pcg_window_hook(NULL);
+}
+
+
+/** @brief Každý výsledek háčku má přesný text a třídu chyby (s dosazenými podrobnostmi). */
+void test_pcg_window_result_texts(void) {
+    _pw_setup();
+    static const struct {
+        int result;
+        en_MCP_DISPATCH_RESULT rc;
+        const char *msg;
+    } cases[] = {
+        {MCP_PCG_WIN_NO_GUI, MCP_DISPATCH_EMU_ERROR, "the PCG Editor window needs the emulator window; it is not available with --headless or --mcp-pipe"},
+        {MCP_PCG_WIN_NO_DATA, MCP_DISPATCH_EMU_ERROR, "the PCG Editor window has no data from the machine"},
+        {MCP_PCG_WIN_DIALOG_OPEN, MCP_DISPATCH_EMU_ERROR, "a dialog is open in the PCG Editor window (export_png); close it first"},
+        {MCP_PCG_WIN_CANVAS_BUSY, MCP_DISPATCH_EMU_ERROR, "a drawing operation is in progress on the canvas; try again"},
+        {MCP_PCG_WIN_EDIT_BLOCKED, MCP_DISPATCH_EMU_ERROR, "editing is blocked: the view is frozen in Live mode (set freeze false)"},
+        {MCP_PCG_WIN_SEL_OUT, MCP_DISPATCH_INVALID_PARAMS, "the selection must lie within the sheet (32 x 33 positions)"},
+        {MCP_PCG_WIN_SCR_SEL_OUT, MCP_DISPATCH_INVALID_PARAMS, "the cell rectangle must lie within 40 x 25"},
+        {MCP_PCG_WIN_LAYOUT_INVALID, MCP_DISPATCH_INVALID_PARAMS, "'sections' is not a valid layout for this sheet width (see emulator://docs/pcg)"},
+        {MCP_PCG_WIN_LAYOUT_TOO_TALL, MCP_DISPATCH_INVALID_PARAMS, "the layout needs more than 512 sheet rows"},
+        {MCP_PCG_WIN_SEL_TOO_LARGE, MCP_DISPATCH_INVALID_PARAMS, "select at most 8 x 8 characters to edit them"},
+        {MCP_PCG_WIN_SEL_NO_CHARS, MCP_DISPATCH_INVALID_PARAMS, "the selection has no characters"},
+        {MCP_PCG_WIN_NOT_SQUARE, MCP_DISPATCH_INVALID_PARAMS, "rotation needs a square selection"},
+        {MCP_PCG_WIN_NEED_TWO, MCP_DISPATCH_INVALID_PARAMS, "select exactly two characters to swap them"},
+        {MCP_PCG_WIN_NOTHING_TO_UNDO, MCP_DISPATCH_EMU_ERROR, "nothing to undo"},
+        {MCP_PCG_WIN_NOTHING_TO_REDO, MCP_DISPATCH_EMU_ERROR, "nothing to redo"},
+        {MCP_PCG_WIN_WRITE_FAILED, MCP_DISPATCH_EMU_ERROR, "writing to the machine failed; nothing was written"},
+        {MCP_PCG_WIN_PALETTE_FAILED, MCP_DISPATCH_EMU_ERROR,
+         "the characters were written, but writing the palette failed; the machine palette may be written only partly"},
+        {MCP_PCG_WIN_HISTORY_PAST, MCP_DISPATCH_EMU_ERROR,
+         "the machine is in the past of the step-back history: this action writes to the machine and would drop the history after this "
+         "point; call history_config with truncate_here: true first"},
+        {MCP_PCG_WIN_NOT_PROJECT, MCP_DISPATCH_EMU_ERROR, "write_to_machine needs Project mode (open a project first)"},
+        {MCP_PCG_WIN_FREEZE_IN_PROJECT, MCP_DISPATCH_INVALID_PARAMS, "'freeze' is not available in Project mode"},
+        {MCP_PCG_WIN_UNSAVED, MCP_DISPATCH_EMU_ERROR, "the window has unsaved sprites or project characters; pass force: true to discard them"},
+        {MCP_PCG_WIN_UNSAVED_PLANES, MCP_DISPATCH_EMU_ERROR, "the project characters have unsaved changes; pass force: true to discard them"},
+        {MCP_PCG_WIN_FILE_EXISTS, MCP_DISPATCH_EMU_ERROR, "the file 'a.bin' exists; pass force: true to overwrite it"},
+        {MCP_PCG_WIN_FILE_READ, MCP_DISPATCH_EMU_ERROR, "cannot read the file 'a.bin': D"},
+        {MCP_PCG_WIN_FILE_WRITE, MCP_DISPATCH_EMU_ERROR, "cannot write the file 'a.bin' (write): D"},
+        {MCP_PCG_WIN_FILE_TOO_LARGE, MCP_DISPATCH_EMU_ERROR, "the file 'a.bin' is too large (at most 4 MB)"},
+        {MCP_PCG_WIN_PROJECT_INVALID, MCP_DISPATCH_EMU_ERROR, "the project 'a.bin' could not be opened: the file is not a valid JSON document"},
+        {MCP_PCG_WIN_CHARSET_INVALID, MCP_DISPATCH_EMU_ERROR,
+         "the characters could not be loaded: the file has 17 bytes; a character set must have a multiple of 24 bytes, at most 24576"},
+        {MCP_PCG_WIN_PNG_UNREADABLE, MCP_DISPATCH_EMU_ERROR, "the file is not a PNG image that can be read (D)"},
+        {MCP_PCG_WIN_SPRITE_NOT_FOUND, MCP_DISPATCH_INVALID_PARAMS, "no sprite named 'D'"},
+        {MCP_PCG_WIN_NO_ACTIVE_SPRITE, MCP_DISPATCH_INVALID_PARAMS, "there is no active sprite; give 'sprite'"},
+        {MCP_PCG_WIN_SPRITE_NAME, MCP_DISPATCH_INVALID_PARAMS, "the name is empty, too long, or used by another sprite"},
+        {MCP_PCG_WIN_SPRITE_LIST_FULL, MCP_DISPATCH_EMU_ERROR, "the sprite list is full (256 sprites)"},
+        {MCP_PCG_WIN_SPRITE_TOO_LARGE, MCP_DISPATCH_INVALID_PARAMS, "the selection is larger than 40 x 25"},
+        {MCP_PCG_WIN_NOTHING_TO_EXPORT, MCP_DISPATCH_INVALID_PARAMS, "there is nothing to export"},
+        {MCP_PCG_WIN_PNG_FAILED, MCP_DISPATCH_EMU_ERROR, "the PNG image could not be created"},
+        {MCP_PCG_WIN_SECTION_OUT, MCP_DISPATCH_INVALID_PARAMS, "'section' must be 0 to 2"},
+        {MCP_PCG_WIN_NO_SECTION_CHAR, MCP_DISPATCH_INVALID_PARAMS, "the cursor is on an empty place of the sheet; give 'section'"},
+        {MCP_PCG_WIN_BP_FAILED, MCP_DISPATCH_EMU_ERROR, "the breakpoint could not be created"},
+        {MCP_PCG_WIN_PROJECT_ENCODE, MCP_DISPATCH_EMU_ERROR, "the project could not be created"},
+        {MCP_PCG_WIN_LAYOUT_BROKEN, MCP_DISPATCH_INVALID_PARAMS,
+         "the window layout is invalid (layout is too tall, more than 512 rows); give 'section' or change 'sheet_width' or 'sections'"},
+    };
+    /* háček nastaví podrobnosti podle výsledku přes globální proměnné testu */
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        s_pw_result = cases[i].result;
+        JsonParser *p = NULL;
+        JsonObject *o = NULL;
+        en_MCP_DISPATCH_RESULT rc;
+        const char *line = "{\"type\":\"request\",\"req_id\":40,\"cmd\":\"pcg_window_action\",\"data\":{\"action\":\"project_open\","
+                           "\"path\":\"a.bin\"}}";
+        _pw_request(line, &p, &o, &rc);
+        char what[64];
+        snprintf(what, sizeof(what), "result %d", cases[i].result);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(cases[i].rc, rc, what);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(cases[i].msg, json_object_get_string_member(o, "error"), what);
+        g_object_unref(p);
+    }
+    mcp_dispatch_set_pcg_window_hook(NULL);
+}
+
+
+/** @brief Nevyzvednutý požadavek na vlákně UI: chyba a háček se nezavolá. */
+void test_pcg_window_ui_call_not_taken(void) {
+    _pw_setup();
+    g_stub_ui_call.fail = true;
+    _pw_expect_error("{\"type\":\"request\",\"req_id\":50,\"cmd\":\"pcg_window_get\"}", MCP_DISPATCH_EMU_ERROR,
+                     "the user interface did not take the request within 2000 ms; nothing was done");
+    TEST_ASSERT_EQUAL_INT(1, g_stub_ui_call.calls);
+    mcp_dispatch_set_pcg_window_hook(NULL);
+}
+
+
+/**
+ * @brief Stroj v minulosti historie: háček vidí `hist_in_past` přečtené až na vlákně UI;
+ *        `expected_state_rev` dispatch odmítne obecnou chybou.
+ */
+void test_pcg_window_history_and_rev(void) {
+    _pw_setup();
+    g_stub_replay.hist_past = true;
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    _pw_request("{\"type\":\"request\",\"req_id\":60,\"cmd\":\"pcg_window_action\",\"data\":{\"action\":\"flip_h\"}}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_TRUE(s_pw_last.hist_in_past);
+    g_object_unref(p);
+    /* poloha v historii se čte až na vlákně UI, těsně před rozhodnutím brány */
+    g_stub_replay.hist_past = false;
+    g_stub_ui_call.flip_hist_past = true;
+    _pw_request("{\"type\":\"request\",\"req_id\":62,\"cmd\":\"pcg_window_action\",\"data\":{\"action\":\"flip_h\"}}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_TRUE_MESSAGE(s_pw_last.hist_in_past, "-- history position read on the UI thread");
+    g_object_unref(p);
+    g_stub_ui_call.flip_hist_past = true; /* hist_past je teď true, úloha ho vrátí na false */
+    _pw_request("{\"type\":\"request\",\"req_id\":63,\"cmd\":\"pcg_window_action\",\"data\":{\"action\":\"flip_h\"}}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_FALSE_MESSAGE(s_pw_last.hist_in_past, "-- history position read on the UI thread");
+    g_object_unref(p);
+    g_stub_ui_call.flip_hist_past = false;
+    _pw_expect_error("{\"type\":\"request\",\"req_id\":61,\"cmd\":\"pcg_window_action\",\"data\":{\"action\":\"flip_h\","
+                     "\"expected_state_rev\":3}}",
+                     MCP_DISPATCH_INVALID_PARAMS,
+                     "Invalid parameters: expected_state_rev is accepted only by commands that change the machine state");
+    mcp_dispatch_set_pcg_window_hook(NULL);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
 
@@ -11244,6 +11700,13 @@ int main(void) {
     RUN_TEST(test_device_screenshot_params);
     RUN_TEST(test_pcg_tools_unavailable_outside_mz1500);
     RUN_TEST(test_pcg_tools_general_checks_first);
+    RUN_TEST(test_pcg_window_without_hook);
+    RUN_TEST(test_pcg_window_get_fields);
+    RUN_TEST(test_pcg_window_set_params);
+    RUN_TEST(test_pcg_window_action_params);
+    RUN_TEST(test_pcg_window_result_texts);
+    RUN_TEST(test_pcg_window_ui_call_not_taken);
+    RUN_TEST(test_pcg_window_history_and_rev);
     RUN_TEST(test_machine_hash_invalid_params);
 
     /* observe-cas (M10) - podmíněné zápisy (3 testy) */

@@ -229,6 +229,9 @@ documented separately in [Resources overview](resources-overview.md).
 | `emu_pcg_screen_map` | no | MZ-1500: screen map 40 x 25 (PCG code, enable, text character, attribute), optional picture |
 | `emu_pcg_suggest_layout` | no | MZ-1500: suggestion of a block rule for a code range from the screen and ready sheet sections |
 | `emu_pcg_chars_write` | **YES** | MZ-1500: write PCG characters into all three planes in one step |
+| `emu_pcg_window_get` | no | MZ-1500, emulator window only: state of the PCG Editor window (tab, selection, layout, options, mode, sprites, undo) |
+| `emu_pcg_window_set` | no | MZ-1500, emulator window only: open, close or set up the PCG Editor window (all or nothing) |
+| `emu_pcg_window_action` | **YES** | MZ-1500, emulator window only: actions of the PCG Editor window (sprites, export to a file, project, undo, edits of the selection, character set) |
 
 ## Sensitive operations
 
@@ -242,7 +245,8 @@ Sensitive tools include:
 - **Memory / I/O / interrupts** - `emu_mem_write`, `emu_mem_write_force`,
   `emu_freeze_add`,
   `emu_io_read`, `emu_io_write`, `emu_irq_inject`, `emu_nmi_inject`
-- **MZ-1500 PCG** - `emu_pcg_chars_write` (writes characters into the PCG planes)
+- **MZ-1500 PCG** - `emu_pcg_chars_write` (writes characters into the PCG planes),
+  `emu_pcg_window_action` (edits of characters in the machine, writing files)
 - **Snapshot operations** - `emu_snapshot_save` (overwrites a file),
   `emu_snapshot_load` and `emu_snapshot_load_buffer` (replace emu
   state)
@@ -4569,8 +4573,11 @@ first, though (for example `expected_state_rev` given to a read tool, or the
 refusal of a change in the past of the history for `emu_pcg_chars_write`),
 see `emulator://docs/pcg`. The tools give
 what the PCG Editor window shows (the same code) and do not need the window
-(they work with `--headless` too). The data model, the `sections` form,
-recipes and all fields are in the resource `emulator://docs/pcg`.
+(they work with `--headless` too). The window itself is controlled by the
+tools `emu_pcg_window_get`, `emu_pcg_window_set` and `emu_pcg_window_action`
+(only in the emulator with its window, see the end of this section). The
+data model, the `sections` form, recipes and all fields are in the resource
+`emulator://docs/pcg`.
 
 The read tools copy the state in the emulator thread (while running at a
 frame boundary, while paused at once): planes, VRAM and CG-ROM from one
@@ -4642,6 +4649,92 @@ redrawn at once, also while paused), `expected_state_rev`,
 `on_history_change`. Output: `written`, `bytes`, `items`, `refresh`,
 `codes`, `state_rev`. With an error in any item nothing is written. The input
 recording keeps the write as one event.
+
+### PCG Editor window: `emu_pcg_window_get`, `emu_pcg_window_set`, `emu_pcg_window_action`
+
+The three tools control the running PCG Editor window the same way the user
+does: an action calls the same code as the button or key of the window (same
+undo, unsaved flags, Live and Project modes, status bar message). They suit
+sprites, the `.mzpcg` project and Project mode, undo, export to a file and
+the layout and selection the user sees. MZ-1500 only and only in the
+emulator with its window: with `--headless` and `--mcp-pipe` all three
+return the error `the PCG Editor window needs the emulator window; it is not
+available with --headless or --mcp-pipe` and change nothing.
+
+Common properties:
+
+- **All or nothing**: `set` and `action` check all inputs first (layout,
+  selection against the sheet of the new layout, sprite, file); on an error
+  the window does not change.
+- **Closed window**: `get` works (`open` false); `set` opens the window only
+  with `open` or `focus`; a successful action opens a closed window and
+  returns `opened` true.
+- **Open dialog of the window** (a modal or a file dialog): `set` and
+  `action` return an error naming the dialog, `get` shows it in the field
+  `dialog`. The tools do not open modals or file dialogs of the window; the
+  error goes to the response.
+- **Files**: a path on the emulator host; an existing target is overwritten
+  only with `force: true`. Confirmations of the window (opening a project
+  with unsaved sprites or project characters, Back to Live with unsaved
+  project characters) are replaced by `force` too.
+- **History**: in the past of the history (`emu_step_back`) an action that
+  would write to the machine (an edit, undo, redo and loading a character
+  set in Live mode, `write_to_machine`) ends with an error advising
+  `history_config` with `truncate_here: true`. The tools take no
+  `expected_state_rev` and no `on_history_change`.
+- Writes to the machine and breakpoints of these tools have the MCP origin
+  (they do not change `last_user_action`). Character codes come also as
+  `<key>_hex`.
+
+`emu_pcg_window_get` - no arguments. Output: `open`, `tab`, `chars_view`,
+`mode` (`live` / `project`), `project_name`, `project_path`,
+`project_has_screen`, `frozen`, `doc_dirty`, `planes_dirty`,
+`edit_blocked`, `dialog`, `canvas_busy`, `sheet_width`, `sections`,
+`sheet_rows`, `layout_error`, `selection` (`col`, `row`, `cols`, `rows`,
+`count`, `codes`, `first_code`), `cursor` (`col`, `row`, `code`),
+`screen_selection` (`col`, `row`, `cols`, `rows`, `cursor_cell`), options
+(`zoom`, `screen_zoom`, `sprites_zoom`, `canvas_zoom`, `view`,
+`palette_mode`, `hl_used`, `hl_changed`, `screen_layers`, `screen_grid`,
+`screen_hl_pcg`, `canvas_grid`, `tool`, `color_a`, `color_b`,
+`invert_planes`), `sprites` (`index`, `name`, `w`, `h`), `active_sprite`,
+`undo`, `redo`.
+
+`emu_pcg_window_set` - all arguments optional, those left out do not
+change: `open`, `focus`, `tab` (`characters`, `screen`, `sprites`),
+`chars_view` (`sheet`, `canvas`), `sheet_width`, `sections`, sheet selection
+`select_code` or `sel_col`, `sel_row`, `sel_cols`, `sel_rows`, map selection
+`scr_cell` or `scr_col`, `scr_row`, `scr_cols`, `scr_rows`, zoom `zoom`,
+`screen_zoom`, `sprites_zoom` (`fit`, `fit_width`, `1` to `8`),
+`canvas_zoom` (`fit`, `4` to `48`), `view`, `palette_mode`, `hl_used`,
+`hl_changed`, `screen_layers`, `screen_grid`, `screen_hl_pcg`,
+`canvas_grid`, `freeze` (Live mode only), `tool` (`pencil`, `eraser`,
+`fill`, `rect`, `line`, `pick`), `color_a`, `color_b`, `invert_planes`,
+`active_sprite`. Output: state as `get`.
+
+### `emu_pcg_window_action` (sensitive)
+
+The argument `action` is required; the sheet selection (`select_code`,
+`sel_*`) or the map selection (`scr_cell`, `scr_*`) can be set before the
+action. Actions and their arguments:
+
+| `action` | Arguments | Output besides |
+|----------|-----------|----------------|
+| `grab_from_screen`, `sprite_from_selection` | map / sheet selection, `name` | `sprite` |
+| `sprite_rename`, `sprite_delete`, `sprite_duplicate` | `sprite` (active), `name` (rename, required) | `sprite` / `deleted` |
+| `export` | `what` (`sheet`, `selection`, `sprite`), `format` (`png`, `asm_char`, `asm_plane`, `hex24`), `path`, `force`, `scale`, `grid`, `transparent`, `label`, `sprite`, `include_map` | `path`, `bytes`, `format`, for PNG `width`, `height` |
+| `project_save`, `project_open` | `path`, `force` | `path`, `bytes` / `sprites`, `sheet_ignored` |
+| `back_to_live` | `force` | - |
+| `write_to_machine` | `palette` (Project mode only) | `written`, `palette_written`, `machine_written` |
+| `charset_load`, `charset_save` | `path`, `format` (`bin_planes`, `bin_chars`, `png`), `first`, `count` (save), `palette_mode`, `force` (save) | `chars`, `machine_written` / `bytes` |
+| `undo`, `redo` | - | `conflicts`, `machine_written` |
+| `flip_h`, `flip_v`, `rotate`, `shift`, `invert`, `clear`, `swap` | sheet selection, `direction` (shift), `planes` (invert) | `changed`, `machine_written` |
+| `suggest_section` | `section` | `suggested`, with a suggestion the rule and sections as `emu_pcg_suggest_layout` |
+| `break_on_write` | `code` or `cell` | `bp_id`, `bp_created` |
+
+Every successful response has `action`, `opened`, the output of the action
+and `state` (state as `get`). `machine_written` is true only when the action
+really wrote to the machine. Error texts, defaults and recipes are in
+`emulator://docs/pcg`.
 
 ## Related
 

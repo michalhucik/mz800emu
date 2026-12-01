@@ -55,7 +55,9 @@ void pcg_window_focus_char(unsigned code);
  * @brief Zaregistruje modul konfigurace [PCG_EDITOR_UI] s volbami okna; mimo MZ-1500 nic nedělá.
  *
  * Volá se jednou při startu UI (i v bezhlavém režimu, aby uložení INI sekci nepřepsalo).
- * Opakované volání nic nedělá.
+ * Opakované volání nic nedělá. V sestavě se serverem MCP navíc zaregistruje háček okna
+ * v dispatch MCP (mcp_dispatch_set_pcg_window_hook()), přes který příkazy `pcg_window_*`
+ * ovládají okno; bez okna emulátoru háček vrací chybu.
  *
  * @pre g_cfgmain existuje; UI vlákno.
  */
@@ -76,7 +78,8 @@ typedef enum en_PCG_BP_RESULT {
  * (mz1500_pcg_screen_bp_char(), mz1500_pcg_screen_bp_cell()) převede na parametry debuggeru
  * (pcg_bp_param_from_spec()): rozsah (BP_MATCH_RANGE) nebo maska (BP_MATCH_MASK), zóna PCG
  * nebo VRAM_FB; jméno breakpointu se nenastavuje (debugger dá automatické). Vytvoření jde
- * frontou příkazů debuggeru (dbg_ui_bp_create_with_init()) a čeká na její zpracování
+ * frontou příkazů debuggeru (dbg_ui_bp_create_with_init(); při volání z MCP týž příkaz
+ * DBGAPI_CMD_BP_CREATE_WITH_INIT s původem DBGAPI_CMD_ORIGIN_MCP) a čeká na její zpracování
  * vláknem emulace (s časovým limitem); stav stroje se nemění. Seznam breakpointů se čte
  * bez zámku jako v okně Breakpoints (mění ho jen zpracování fronty příkazů, na které UI
  * vlákno čeká). Mimo MZ-1500 a bez debuggeru vrací @ref PCG_BP_RESULT_FAILED.
@@ -106,7 +109,8 @@ en_PCG_BP_RESULT pcg_window_break_on_write(const st_PCG_BP_SPEC *spec, int *out_
  * mezi instrukcemi, nebo nic. Při jiné generaci rozložení regionů (DBGAPI_REGIONS_ERR_STALE)
  * se ID jednou znovu vyhledají a příkaz se zopakuje. Zápis jde do RAM Write Logu jako zápis
  * debuggeru a breakpointy zápisu nespouští; při nahrávání replay se uloží jako událost
- * `regions_write_multi`. Mimo MZ-1500 a bez debuggeru vrací false.
+ * `regions_write_multi`. Původ příkazu je DBGAPI_CMD_ORIGIN_USER, při volání z MCP
+ * DBGAPI_CMD_ORIGIN_MCP. Mimo MZ-1500 a bez debuggeru vrací false.
  *
  * @param plane Roviny se zdrojovými bajty (modrá, červená, zelená); nesmí být NULL. Musí platit
  *              do návratu (příkaz z nich čte ve vlákně emulace).
@@ -121,7 +125,8 @@ bool pcg_window_write_chars(const uint8_t plane[3][MZ1500_PCG_PLANE_SIZE], const
  * @brief Zapíše paletu do stroje osmi zápisy na port 0F1h (DBGAPI_CMD_IO_WRITE).
  *
  * Hodnota zápisu i je `(i << 4) | (palette[i] & 7)` (bity 6-4 položka, bity 2-0 barva).
- * Skončí u prvního neúspěchu (předchozí položky už zapsané zůstanou). Za běhu stojí každý
+ * Skončí u prvního neúspěchu (předchozí položky už zapsané zůstanou). Původ příkazů jako
+ * u pcg_window_write_chars() (USER, při volání z MCP MCP). Za běhu stojí každý
  * zápis jedno čekání na konec snímku. Mimo MZ-1500 a bez debuggeru vrací false.
  *
  * @param palette Barvy položek 0 až 7; nesmí být NULL.

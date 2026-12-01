@@ -1,13 +1,16 @@
 ---
-title: MZ-1500 PCG (character sheet, characters, screen map, layout suggestion, character write)
-description: MZ-1500 only - emu_pcg_sheet_png (the 1024 PCG characters as a PNG sheet arranged like the PCG Editor window, with the code of every position), emu_pcg_chars_read (plane bytes and dot indexes of characters, where they are on the screen), emu_pcg_screen_map (40 x 25 map of PCG code, enable, text character and attribute, optional picture), emu_pcg_suggest_layout (block rule of a code range read from the screen, ready sheet sections), emu_pcg_chars_write (write characters into all three planes at once); data model, read moment, sections format, recipes.
+title: MZ-1500 PCG (character sheet, characters, screen map, layout suggestion, character write, PCG Editor window)
+description: MZ-1500 only - emu_pcg_sheet_png (the 1024 PCG characters as a PNG sheet arranged like the PCG Editor window, with the code of every position), emu_pcg_chars_read (plane bytes and dot indexes of characters, where they are on the screen), emu_pcg_screen_map (40 x 25 map of PCG code, enable, text character and attribute, optional picture), emu_pcg_suggest_layout (block rule of a code range read from the screen, ready sheet sections), emu_pcg_chars_write (write characters into all three planes at once); the PCG Editor window over MCP with emu_pcg_window_get, emu_pcg_window_set and emu_pcg_window_action (tabs, selection, layout, sprites, project, undo, export to a file; needs the emulator window); data model, read moment, sections format, recipes.
 ---
 # MZ-1500 PCG tools
 
 The MZ-1500 has a programmable character generator (PCG): 1024 characters
 of 8 x 8 dots in three planes, shown over or under the text screen. These
 tools give an MCP client what the PCG Editor window shows to a person, from
-the same code, without opening the window (they work in `--headless` too):
+the same code, without opening the window (they work in `--headless` too).
+The tools `emu_pcg_window_get`, `emu_pcg_window_set` and
+`emu_pcg_window_action` control the PCG Editor window itself and need the
+emulator window (section "The PCG Editor window" below):
 
 | Tool | What |
 |------|------|
@@ -16,6 +19,9 @@ the same code, without opening the window (they work in `--headless` too):
 | `emu_pcg_screen_map` | 40 x 25 map: PCG code, PCG enable, text character, attribute, colours; optionally a picture of the map |
 | `emu_pcg_suggest_layout` | block rule of a code range read from the objects on the screen, and ready `sections` for the sheet |
 | `emu_pcg_chars_write` | write characters into all three planes in one step (changes the machine) |
+| `emu_pcg_window_get` | state of the PCG Editor window: tab, selection, layout, options, Live / Project mode, sprites, undo depth |
+| `emu_pcg_window_set` | open, close or set up the window (all or nothing) |
+| `emu_pcg_window_action` | actions of the window: sprites, export to a file, project, undo / redo, edits of the selection, charset files, layout suggestion, breakpoint |
 
 On the MZ-800 and MZ-700 the tools do nothing and return the error `PCG
 tools are not available on this platform (MZ-1500 only)`, before any check
@@ -263,6 +269,241 @@ busy: ...` prefix then says `not executed` or `queue full`: nothing was
 written, a retry is safe); `PCG write failed: the region layout changed
 during the write, nothing was written; safe to retry`.
 
+## The PCG Editor window (emu_pcg_window_*)
+
+The tools above read and write the machine and do not need the window. The
+PCG Editor window has more: sprites, a `.mzpcg` project and Project mode
+(editing a copy of the characters, not the machine), undo and redo,
+transformations of a selection, export to a file, loading and saving
+character sets, and the layout and selection the person at the emulator
+sees. `emu_pcg_window_get`, `emu_pcg_window_set` and `emu_pcg_window_action`
+control the running window the same way the person does: an action calls
+the same code as the button or key of the window, so undo, the unsaved
+flags, Live / Project mode and the status bar message are the same.
+
+Use them for sprites, projects, Project mode, undo and export to a file, and
+when the person should see the result in the window. To look at or change
+characters of the machine without the window, the tools above are simpler
+and work in `--headless`.
+
+Properties of the three tools:
+
+- MZ-1500 only, and only in the emulator with its window. With `--headless`
+  or `--mcp-pipe` all three return `the PCG Editor window needs the emulator
+  window; it is not available with --headless or --mcp-pipe` and change
+  nothing; on the MZ-800 and MZ-700 `PCG tools are not available on this
+  platform (MZ-1500 only)`.
+- All or nothing: `emu_pcg_window_set` and `emu_pcg_window_action` check all
+  inputs first (the layout can be built, the selection lies within the sheet
+  of the new layout, the sprite exists, the file ...); an invalid input is an
+  error and the window does not change. An action that fails also leaves the
+  selection given in the call and the status bar message as they were.
+- Closed window: `emu_pcg_window_get` works (`open` false; options, sprites
+  and the project stay while the window is closed); `emu_pcg_window_set`
+  opens the window only with `open=True` or `focus=True`; a successful
+  `emu_pcg_window_action` opens a closed window (like "Show in PCG Editor" in
+  the Memory Browser) and returns `opened` true.
+- An open dialog of the window (a modal or a file dialog the person opened):
+  `emu_pcg_window_set` and `emu_pcg_window_action` return `a dialog is open in
+  the PCG Editor window (<name>); close it first`; `emu_pcg_window_get` shows
+  it in `dialog`. A drawing operation on the canvas in progress: `a drawing
+  operation is in progress on the canvas; try again`.
+- The tools never open modals or file dialogs of the window: an error goes to
+  the response, not into a modal. Status bar messages show in the window like
+  after a click.
+- Files: a path on the emulator host (UTF-8). An existing target file is an
+  error unless `force=True`. Files are read up to 4 MB.
+- Confirmations of the window are replaced by `force`: `project_open` with
+  unsaved sprites or project characters and `back_to_live` with unsaved
+  project characters are errors without `force=True`. Deleting a sprite is
+  not confirmed (the call names it).
+- History: in the past of the step-back history (`emulator://docs/time_travel`)
+  an action that would write to the machine (an edit, `undo`, `redo` or
+  `charset_load` in Live mode, `write_to_machine`) is refused; call
+  `emu_history_config(truncate_here=True)` first. In Project mode edits
+  change the project, not the machine, and are allowed. The tools take no
+  `expected_state_rev` or `on_history_change`.
+- `machine_written` in an action result is true only when the action really
+  wrote to the machine (Live mode and a change that was not empty, or
+  `write_to_machine`). Writes and breakpoints of these tools carry the MCP
+  origin: they do not change `last_user_action` of `emu_get_state`.
+- A character code in a result comes also as `<key>_hex` (`0x041`).
+
+Values (exactly these strings, lower case):
+
+| Option | Values |
+|--------|--------|
+| `tab` | `characters`, `screen`, `sprites` |
+| `chars_view` | `sheet`, `canvas` |
+| `zoom`, `screen_zoom`, `sprites_zoom` | `fit`, `fit_width`, `1` to `8` |
+| `canvas_zoom` | `fit`, `4`, `8`, `12`, `16`, `24`, `32`, `48` (screen pixels per dot) |
+| `view` | `color`, `blue`, `red`, `green` |
+| `palette_mode` | `machine`, `identity` |
+| `screen_layers` | `all`, `pcg`, `text` |
+| `tool` | `pencil`, `eraser`, `fill`, `rect`, `line`, `pick` |
+| `mode` (result) | `live`, `project` |
+| `dialog` (result) | `""`, `export_png`, `export_failed`, `export`, `save_characters`, `load_characters`, `load_failed`, `write_to_machine`, `new_sprite`, `delete_sprite`, `project_replace`, `project_discard`, `project_error`, `file_dialog` |
+
+### emu_pcg_window_get
+
+```
+emu_pcg_window_get()
+```
+
+Result (the state of the window):
+
+| Field | Meaning |
+|-------|---------|
+| `open` | the window is open |
+| `tab`, `chars_view`, `mode` | active tab, view of the Characters tab, Live or Project mode |
+| `project_name`, `project_path`, `project_has_screen` | file name and full path of the project file (`""` when there is none), the project carries a screen |
+| `frozen`, `edit_blocked` | Freeze is on; editing is blocked (frozen in Live mode or no data) |
+| `doc_dirty`, `planes_dirty` | unsaved sprites; unsaved project characters |
+| `dialog`, `canvas_busy` | open dialog (values above), drawing on the canvas in progress |
+| `sheet_width`, `sections`, `sheet_rows`, `layout_error` | layout (form as in `emu_pcg_sheet_png`), sheet height; `layout_error` 0 valid, 1 a block wider than the sheet, 2 more than 512 sheet rows |
+| `selection` | `{col, row, cols, rows, count, codes, first_code, first_code_hex}` - sheet selection; `first_code` -1 without `_hex` on an empty place |
+| `cursor` | `{col, row, code, code_hex}` - sheet cursor; `code` -1 without `_hex` on an empty place |
+| `screen_selection` | `{col, row, cols, rows, cursor_cell}` - selection on the screen map (cell = row * 40 + column) |
+| `zoom`, `screen_zoom`, `sprites_zoom`, `canvas_zoom`, `view`, `palette_mode`, `screen_layers` | options (values above) |
+| `hl_used`, `hl_changed`, `screen_grid`, `screen_hl_pcg`, `canvas_grid` | switches |
+| `tool`, `color_a`, `color_b`, `invert_planes` | canvas tool and colours 0 to 7; planes of invert 1 to 7 (bit 0 blue, 1 red, 2 green) |
+| `sprites`, `active_sprite` | `[{index, name, w, h}]` (size in cells); name of the active sprite or `""` |
+| `undo`, `redo` | depth of the undo and redo stacks |
+
+### emu_pcg_window_set
+
+```
+emu_pcg_window_set(open=True, tab="characters", sheet_width=16, sections="000:1x1;040:2x2r",
+                   sel_col=0, sel_row=2, sel_cols=2, sel_rows=2)
+```
+
+All arguments are optional; left out = unchanged. The result is the window
+state as `emu_pcg_window_get` after the change.
+
+| Argument | Values |
+|----------|--------|
+| `open`, `focus` | true / false; `focus=True` opens the window and brings it to the front (with `open=False` it is an error) |
+| `tab`, `chars_view`, `zoom`, `screen_zoom`, `sprites_zoom`, `canvas_zoom`, `view`, `palette_mode`, `screen_layers`, `tool` | strings from the table above |
+| `hl_used`, `hl_changed`, `screen_grid`, `screen_hl_pcg`, `canvas_grid`, `freeze` | true / false; `freeze` only in Live mode |
+| `sheet_width`, `sections` | 2 to 128; sections as in `emu_pcg_sheet_png` (without `sheet_width` the current width) |
+| `select_code` | one character 0 to 1023 on the sheet |
+| `sel_col`, `sel_row`, `sel_cols`, `sel_rows` | sheet rectangle, all four together, not with `select_code` |
+| `scr_cell` | one screen cell 0 to 999 |
+| `scr_col`, `scr_row`, `scr_cols`, `scr_rows` | screen rectangle within 40 x 25, all four together, not with `scr_cell` |
+| `color_a`, `color_b` | 0 to 7 |
+| `invert_planes` | 1 to 7 |
+| `active_sprite` | name of an existing sprite |
+
+### emu_pcg_window_action
+
+```
+emu_pcg_window_action(action="flip_h", select_code=0x41)
+```
+
+`action` is required. Every action may first set the sheet selection
+(`select_code` or `sel_*`) or the screen selection (`scr_cell` or `scr_*`),
+checked as in `emu_pcg_window_set`. Arguments an action does not take are
+ignored. A missing required argument is `Invalid parameters: '<argument>' is
+required for action '<action>'`.
+
+| `action` | Arguments (default) | Result besides `action`, `opened`, `state` |
+|----------|---------------------|--------------------------------------------|
+| `grab_from_screen` | screen selection; `name` (`sprite_N`) | `sprite` `{index, name, w, h}`; the window shows the Sprites tab |
+| `sprite_from_selection` | sheet selection; `name` | `sprite` |
+| `sprite_rename` | `sprite` (active), `name` required | `sprite` |
+| `sprite_delete` | `sprite` (active) | `deleted` (name) |
+| `sprite_duplicate` | `sprite` (active) | `sprite` (the copy) |
+| `export` | `what` required: `sheet`, `selection` or `sprite`; `format` `png` (default, the only one for `sheet`), `asm_char`, `asm_plane`, `hex24`; `path` required; `force` (false); PNG `scale` 1 to 8 (2), `grid` (false), `transparent` (false); ASM and hex `label` (as the window); sprite `sprite` (active), `include_map` (true) | `path`, `bytes`, `format`; PNG `width`, `height` |
+| `project_save` | `path` required, `force` | `path`, `bytes` |
+| `project_open` | `path` required, `force` | `sprites` (count), `sheet_ignored` |
+| `back_to_live` | `force` | - |
+| `write_to_machine` | `palette` (false); Project mode only | `written` (characters), `palette_written`, `machine_written` |
+| `charset_load` | `path` required; `format` `bin_planes`, `bin_chars`, `png` (PNG by the file signature, else `bin_planes`); `first` 0 to 1023 (0, BIN); `palette_mode` (window option, PNG) | `chars`, `machine_written` |
+| `charset_save` | `path` required, `force`; `format` (`bin_planes`); `first` (0) and `count` (1024 - `first`), BIN; `palette_mode` (PNG) | `bytes` |
+| `undo`, `redo` | - | `conflicts`, `machine_written` |
+| `flip_h`, `flip_v`, `rotate` | sheet selection (at most 8 x 8 characters; `rotate` square) | `changed`, `machine_written` |
+| `shift` | `direction` required: `left`, `right`, `up`, `down` | `changed`, `machine_written` |
+| `invert` | `planes` 1 to 7 (window option) | `changed`, `machine_written` |
+| `clear`, `swap` | sheet selection (`swap` exactly two characters) | `changed`, `machine_written` |
+| `suggest_section` | `section` (the section of the character under the cursor; needs a valid window layout) | `suggested`; with a suggestion `rule`, `gw`, `gh`, `step_x`, `step_y`, `samples_x`, `samples_y`, `pairs`, `code_min(_hex)`, `code_max(_hex)`, `section`, `no_room`, `sheet_width`, `sections` (as `emu_pcg_suggest_layout`); else `reason` |
+| `break_on_write` | `code` 0 to 1023 or `cell` 0 to 999 (exactly one) | `bp_id`, `bp_created` (false = the same breakpoint exists) |
+
+Formats of character set files: `bin_planes` = three blocks of 8 bytes per
+character, blue, red, green (24576 bytes for all 1024 characters);
+`bin_chars` = 24 bytes per character (8 blue, 8 red, 8 green); `png` = a
+sheet 32 characters wide, one picture dot per character dot, no grid. The
+ASM and hex export has the same form as the Export dialog of the window.
+
+### Errors of the window tools
+
+Errors of arguments start with `Invalid parameters:` and name the
+argument. Errors of the window (text as returned):
+
+| Error |
+|-------|
+| `the PCG Editor window needs the emulator window; it is not available with --headless or --mcp-pipe` |
+| `the user interface did not take the request within 2000 ms; nothing was done` |
+| `the PCG Editor window has no data from the machine` |
+| `a dialog is open in the PCG Editor window (<dialog>); close it first` |
+| `a drawing operation is in progress on the canvas; try again` |
+| `editing is blocked: the view is frozen in Live mode (set freeze false)` |
+| `the selection must lie within the sheet (<W> x <H> positions)` |
+| `the cell rectangle must lie within 40 x 25` |
+| `'sections' is not a valid layout for this sheet width (see emulator://docs/pcg)` |
+| `the layout needs more than 512 sheet rows` |
+| `select at most 8 x 8 characters to edit them` |
+| `the selection has no characters` |
+| `rotation needs a square selection` |
+| `select exactly two characters to swap them` |
+| `nothing to undo`, `nothing to redo` |
+| `writing to the machine failed; nothing was written` |
+| `the characters were written, but writing the palette failed; the machine palette may be written only partly` |
+| `the machine is in the past of the step-back history: this action writes to the machine and would drop the history after this point; call history_config with truncate_here: true first` |
+| `write_to_machine needs Project mode (open a project first)` |
+| `'freeze' is not available in Project mode` |
+| `the window has unsaved sprites or project characters; pass force: true to discard them` |
+| `the project characters have unsaved changes; pass force: true to discard them` |
+| `the file '<path>' exists; pass force: true to overwrite it` |
+| `cannot read the file '<path>': <reason>` |
+| `cannot write the file '<path>' (open / write / close): <reason>` |
+| `the file '<path>' is too large (at most 4 MB)` |
+| `the project '<path>' could not be opened: <reason>` |
+| `the characters could not be loaded: <reason>` |
+| `the file is not a PNG image that can be read (<reason>)` |
+| `no sprite named '<name>'` |
+| `there is no active sprite; give 'sprite'` |
+| `the name is empty, too long, or used by another sprite` |
+| `the sprite list is full (256 sprites)` |
+| `the selection is larger than 40 x 25` |
+| `there is nothing to export` |
+| `the PNG image could not be created` |
+| `the project could not be created` |
+| `'section' must be 0 to <n>` |
+| `the cursor is on an empty place of the sheet; give 'section'` |
+| `the window layout is invalid (block is wider than the sheet / layout is too tall, more than 512 rows); give 'section' or change 'sheet_width' or 'sections'` |
+| `the breakpoint could not be created` |
+
+`<reason>` of a file error comes from the operating system or the image
+library and may be in the language of the system.
+
+### Window recipes
+
+1. A sprite of a figure from the screen and its ASM source: pause, find the
+   cells with `emu_pcg_screen_map`, then
+   `emu_pcg_window_action(action="grab_from_screen", scr_col=8, scr_row=2, scr_cols=2, scr_rows=2, name="hero")`
+   and
+   `emu_pcg_window_action(action="export", what="sprite", sprite="hero", format="asm_char", path="C:/tmp/hero.asm")`.
+2. Edit characters with undo: `emu_pcg_window_set(select_code=0x41)`, then
+   `emu_pcg_window_action(action="flip_h")`; the machine changes at once
+   (Live mode). `emu_pcg_window_action(action="undo")` puts the characters
+   back.
+3. A project: `emu_pcg_window_action(action="project_save", path="C:/tmp/game.mzpcg")`;
+   later `emu_pcg_window_action(action="project_open", path="C:/tmp/game.mzpcg", force=True)`
+   switches to Project mode; edits change the project only;
+   `emu_pcg_window_action(action="write_to_machine", palette=True)` writes it
+   to the machine; `emu_pcg_window_action(action="back_to_live", force=True)`
+   returns to the machine.
+
 ## Recipes
 
 1. Which characters make a figure on the screen: pause, call
@@ -284,9 +525,16 @@ during the write, nothing was written; safe to retry`.
 
 ## What these tools do not do
 
-No raster effects in the middle of a frame in the map; no sprites and no
-project of the PCG Editor window (a `.mzpcg` project is JSON, read it
-directly); no writes of the palette, VRAM or port `0xF0` (use `emu_io_write`
-and `emu_region_write`); no CG-ROM or CG-RAM of the MZ-700 / MZ-800 and no
+No raster effects in the middle of a frame in the map; sprites and the
+project of the PCG Editor window only through `emu_pcg_window_*` with the
+emulator window (a `.mzpcg` project is JSON, it can also be read directly);
+no writes of the palette, VRAM or port `0xF0` (use `emu_io_write` and
+`emu_region_write`); no CG-ROM or CG-RAM of the MZ-700 / MZ-800 and no
 PCG-700. The emulator sets the palette to the identity after reset; that is a
 choice of the emulator, not measured on the machine.
+
+The window tools do not draw dot by dot on the canvas (use
+`emu_pcg_chars_write`), do not use the clipboard of the window (export goes
+to a file only), do not open modals or file dialogs of the window, do not
+move sprites in the list or put characters into single sprite cells, and do
+not control the other debugger windows.

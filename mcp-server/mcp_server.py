@@ -7007,6 +7007,259 @@ async def emu_pcg_chars_write(chars: list[dict], refresh: bool = True,
     return json.dumps(_data_or_error(resp))
 
 
+def _given(**kwargs: Any) -> dict[str, Any]:
+    """Jen zadané argumenty nástrojů okna PCG Editor (None = nezadáno, výchozí hodnoty určuje emulátor).
+
+    Bool se pošle jako bool (``bool()``), ostatní hodnoty beze změny (``NumInt`` už je číslo).
+
+    Args:
+        kwargs: argumenty nástroje.
+
+    Returns:
+        Slovník argumentů s hodnotou jinou než None, v pořadí zadání.
+    """
+    return {k: v for k, v in kwargs.items() if v is not None}
+
+
+def _opt_bool(v: Any) -> Optional[bool]:
+    """Nepovinný bool nástrojů okna PCG Editor: None zůstane None (nezadáno), jinak ``bool(v)``."""
+    return None if v is None else bool(v)
+
+
+@mcp.tool()
+async def emu_pcg_window_get() -> str:
+    """State of the MZ-1500 PCG Editor window: tab, selection, layout, options, mode, sprites, undo depth.
+
+    Read-only. MZ-1500 only, needs the emulator window (not --headless or
+    --mcp-pipe). Works with the window closed too (``open`` false; the
+    options and the sprites stay while the window is closed). See
+    ``emulator://docs/pcg``.
+
+    Returns:
+        JSON ``{"open", "tab" ("characters" | "screen" | "sprites"),
+        "chars_view" ("sheet" | "canvas"), "mode" ("live" | "project"),
+        "project_name", "project_path", "project_has_screen", "frozen",
+        "doc_dirty" (unsaved sprites), "planes_dirty" (unsaved project
+        characters), "edit_blocked", "dialog" ("" or the name of an open
+        dialog of the window), "canvas_busy", "sheet_width", "sections",
+        "sheet_rows", "layout_error" (0 valid, 1 a block wider than the
+        sheet, 2 more than 512 sheet rows), "selection": {"col", "row",
+        "cols", "rows", "count", "codes", "first_code", "first_code_hex"},
+        "cursor": {"col", "row", "code", "code_hex"}, "screen_selection":
+        {"col", "row", "cols", "rows", "cursor_cell"}, "zoom", "screen_zoom",
+        "sprites_zoom", "canvas_zoom", "view", "palette_mode", "hl_used",
+        "hl_changed", "screen_layers", "screen_grid", "screen_hl_pcg",
+        "canvas_grid", "tool", "color_a", "color_b", "invert_planes",
+        "sprites": [{"index", "name", "w", "h"}], "active_sprite", "undo",
+        "redo"}``. ``code`` / ``first_code`` is -1 (without ``_hex``) on an
+        empty sheet place. On error ``{"error": "..."}``.
+    """
+    resp = await _send_request("pcg_window_get", {})
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_pcg_window_set(open: bool | None = None, focus: bool | None = None, tab: str | None = None,
+                             chars_view: str | None = None, sheet_width: NumInt | None = None,
+                             sections: str | None = None, select_code: NumInt | None = None,
+                             sel_col: NumInt | None = None, sel_row: NumInt | None = None,
+                             sel_cols: NumInt | None = None, sel_rows: NumInt | None = None,
+                             scr_cell: NumInt | None = None, scr_col: NumInt | None = None,
+                             scr_row: NumInt | None = None, scr_cols: NumInt | None = None,
+                             scr_rows: NumInt | None = None, zoom: str | None = None,
+                             screen_zoom: str | None = None, sprites_zoom: str | None = None,
+                             canvas_zoom: str | None = None, view: str | None = None,
+                             palette_mode: str | None = None, hl_used: bool | None = None,
+                             hl_changed: bool | None = None, screen_layers: str | None = None,
+                             screen_grid: bool | None = None, screen_hl_pcg: bool | None = None,
+                             canvas_grid: bool | None = None, freeze: bool | None = None,
+                             tool: str | None = None, color_a: NumInt | None = None,
+                             color_b: NumInt | None = None, invert_planes: NumInt | None = None,
+                             active_sprite: str | None = None) -> str:
+    """Open, close or set up the MZ-1500 PCG Editor window (all or nothing).
+
+    MZ-1500 only, needs the emulator window (not --headless or --mcp-pipe).
+    Changes only the window, never the machine. All or nothing: every
+    argument is checked first (the selection against the sheet of the new
+    layout, the sprite name, ...); an invalid one is an error and nothing
+    changes. Arguments left out stay as they are. The window opens only
+    with ``open`` or ``focus``. An open dialog of the window refuses the
+    call. See ``emulator://docs/pcg``.
+
+    Args:
+        open: true opens, false closes the window.
+        focus: true opens the window and brings it to the front (an error
+            together with ``open=False``).
+        tab: ``characters``, ``screen`` or ``sprites``.
+        chars_view: ``sheet`` or ``canvas`` (tab Characters).
+        sheet_width: sheet width in characters 2 to 128.
+        sections: sheet sections, form as in ``emu_pcg_sheet_png``
+            (``000:1x1;040:2x2r``); without ``sheet_width`` the current width.
+        select_code: select one character 0 to 1023 on the sheet.
+        sel_col: sheet selection rectangle: left column (give all four
+            ``sel_*``; not together with ``select_code``).
+        sel_row: top sheet row.
+        sel_cols: width in characters (at least 1).
+        sel_rows: height in characters (at least 1).
+        scr_cell: select one screen cell 0 to 999 (row * 40 + column).
+        scr_col: screen selection rectangle: left column (give all four
+            ``scr_*``, within 40 x 25; not together with ``scr_cell``).
+        scr_row: top row.
+        scr_cols: width in cells.
+        scr_rows: height in cells.
+        zoom: sheet zoom ``fit``, ``fit_width`` or ``1`` to ``8``.
+        screen_zoom: screen map zoom, values as ``zoom``.
+        sprites_zoom: sprite preview zoom, values as ``zoom``.
+        canvas_zoom: canvas zoom ``fit``, ``4``, ``8``, ``12``, ``16``,
+            ``24``, ``32`` or ``48`` (screen pixels per dot).
+        view: ``color``, ``blue``, ``red`` or ``green``.
+        palette_mode: ``machine`` or ``identity``.
+        hl_used: highlight characters used on the screen.
+        hl_changed: highlight characters changed since the last frame.
+        screen_layers: screen map layers ``all``, ``pcg`` or ``text``.
+        screen_grid: grid on the screen map.
+        screen_hl_pcg: dim screen cells without PCG.
+        canvas_grid: dot grid on the canvas.
+        freeze: freeze the view (Live mode only; in Project mode an error).
+        tool: canvas tool ``pencil``, ``eraser``, ``fill``, ``rect``,
+            ``line`` or ``pick``.
+        color_a: canvas colour A 0 to 7.
+        color_b: canvas colour B 0 to 7.
+        invert_planes: planes for invert 1 to 7 (bit 0 blue, 1 red, 2 green).
+        active_sprite: name of the sprite to make active.
+
+    Returns:
+        JSON window state as ``emu_pcg_window_get`` (after the change). On
+        error ``{"error": "..."}``.
+    """
+    data = _given(open=_opt_bool(open), focus=_opt_bool(focus), tab=tab, chars_view=chars_view,
+                  sheet_width=sheet_width, sections=sections, select_code=select_code, sel_col=sel_col,
+                  sel_row=sel_row, sel_cols=sel_cols, sel_rows=sel_rows, scr_cell=scr_cell, scr_col=scr_col,
+                  scr_row=scr_row, scr_cols=scr_cols, scr_rows=scr_rows, zoom=zoom, screen_zoom=screen_zoom,
+                  sprites_zoom=sprites_zoom, canvas_zoom=canvas_zoom, view=view, palette_mode=palette_mode,
+                  hl_used=_opt_bool(hl_used), hl_changed=_opt_bool(hl_changed), screen_layers=screen_layers,
+                  screen_grid=_opt_bool(screen_grid), screen_hl_pcg=_opt_bool(screen_hl_pcg),
+                  canvas_grid=_opt_bool(canvas_grid), freeze=_opt_bool(freeze), tool=tool, color_a=color_a,
+                  color_b=color_b, invert_planes=invert_planes, active_sprite=active_sprite)
+    resp = await _send_request("pcg_window_set", data)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_pcg_window_action(action: str, select_code: NumInt | None = None, sel_col: NumInt | None = None,
+                                sel_row: NumInt | None = None, sel_cols: NumInt | None = None,
+                                sel_rows: NumInt | None = None, scr_cell: NumInt | None = None,
+                                scr_col: NumInt | None = None, scr_row: NumInt | None = None,
+                                scr_cols: NumInt | None = None, scr_rows: NumInt | None = None,
+                                sprite: str | None = None, name: str | None = None, path: str | None = None,
+                                force: bool | None = None, what: str | None = None, format: str | None = None,
+                                scale: NumInt | None = None, grid: bool | None = None,
+                                transparent: bool | None = None, label: str | None = None,
+                                include_map: bool | None = None, first: NumInt | None = None,
+                                count: NumInt | None = None, palette_mode: str | None = None,
+                                palette: bool | None = None, direction: str | None = None,
+                                planes: NumInt | None = None, section: NumInt | None = None,
+                                code: NumInt | None = None, cell: NumInt | None = None) -> str:
+    """Run an action of the MZ-1500 PCG Editor window (sprites, export, project, undo, edits of the selection, ...).
+
+    WARNING: some actions change the machine (edits in Live mode, undo,
+    charset_load, write_to_machine) or files (export, project_save,
+    charset_save).
+
+    MZ-1500 only, needs the emulator window (not --headless or --mcp-pipe).
+    The action goes the same way as a button or key of the window (same
+    undo, same status bar message); a closed window opens (``opened``
+    true). All or nothing: the inputs are checked first; an invalid one is
+    an error and nothing changes. Confirmations of the window are replaced
+    by ``force``; an existing file is overwritten only with ``force``. An
+    open dialog of the window refuses the call. In the past of the
+    step-back history an action that would write to the machine is refused
+    (call ``emu_history_config(truncate_here=True)`` first). See
+    ``emulator://docs/pcg``.
+
+    Args:
+        action: ``grab_from_screen``, ``sprite_from_selection``,
+            ``sprite_rename``, ``sprite_delete``, ``sprite_duplicate``,
+            ``export``, ``project_save``, ``project_open``, ``back_to_live``,
+            ``write_to_machine``, ``charset_load``, ``charset_save``,
+            ``undo``, ``redo``, ``flip_h``, ``flip_v``, ``rotate``, ``shift``,
+            ``invert``, ``clear``, ``swap``, ``suggest_section`` or
+            ``break_on_write``.
+        select_code: select one sheet character 0 to 1023 before the action.
+        sel_col: sheet selection rectangle before the action: left column
+            (give all four ``sel_*``; not with ``select_code``).
+        sel_row: top sheet row.
+        sel_cols: width in characters.
+        sel_rows: height in characters.
+        scr_cell: select one screen cell 0 to 999 before the action.
+        scr_col: screen selection rectangle before the action: left column
+            (all four ``scr_*``, within 40 x 25; not with ``scr_cell``).
+        scr_row: top row.
+        scr_cols: width in cells.
+        scr_rows: height in cells.
+        sprite: sprite name (sprite_rename, sprite_delete, sprite_duplicate,
+            export of a sprite); default the active sprite.
+        name: new sprite name (required for sprite_rename; for
+            grab_from_screen and sprite_from_selection default ``sprite_N``).
+        path: file on the emulator host (required for export, project_save,
+            project_open, charset_load, charset_save).
+        force: overwrite an existing file; discard unsaved sprites or project
+            characters (project_open, back_to_live). Default false.
+        what: export source ``sheet``, ``selection`` or ``sprite`` (required
+            for export).
+        format: export ``png`` (default, the only one for ``sheet``),
+            ``asm_char``, ``asm_plane`` or ``hex24``; charset_load and
+            charset_save ``bin_planes``, ``bin_chars`` or ``png`` (load:
+            default PNG by the file signature, else bin_planes; save: default
+            bin_planes).
+        scale: PNG zoom 1 to 8 (default 2).
+        grid: PNG grid between characters (default false).
+        transparent: PNG transparency of index 0 (default false).
+        label: ASM label (default as the window).
+        include_map: ASM export of a sprite with its cell map (default true).
+        first: first code 0 to 1023 of a BIN charset (default 0).
+        count: number of characters of charset_save BIN (default 1024 - first).
+        palette_mode: ``machine`` or ``identity`` for a PNG charset (default
+            the window option).
+        palette: write_to_machine also writes the palette (default false).
+        direction: shift ``left``, ``right``, ``up`` or ``down`` (required).
+        planes: invert planes 1 to 7 (default the window option).
+        section: suggest_section: section index (default the section of the
+            character under the cursor; that needs a valid window layout).
+        code: break_on_write: character code 0 to 1023 (give ``code`` or
+            ``cell``).
+        cell: break_on_write: screen cell 0 to 999.
+
+    Returns:
+        JSON ``{"action", "opened", ...output of the action..., "state":
+        {window state as emu_pcg_window_get}}``. Output by action: sprite
+        actions ``"sprite": {"index", "name", "w", "h"}`` (sprite_delete
+        ``"deleted"``); export ``"path", "bytes", "format"`` and for PNG
+        ``"width", "height"``; project_save ``"path", "bytes"``; project_open
+        ``"sprites", "sheet_ignored"``; write_to_machine ``"written",
+        "palette_written", "machine_written"``; charset_load ``"chars",
+        "machine_written"``; charset_save ``"bytes"``; undo and redo
+        ``"conflicts", "machine_written"``; flip_h, flip_v, rotate, shift,
+        invert, clear and swap ``"changed", "machine_written"``;
+        suggest_section ``"suggested"`` and with a suggestion ``"rule",
+        "gw", "gh", "step_x", "step_y", "samples_x", "samples_y", "pairs",
+        "code_min", "code_min_hex", "code_max", "code_max_hex", "section",
+        "no_room", "sheet_width", "sections"`` (else ``"reason"``);
+        break_on_write ``"bp_id", "bp_created"``. ``machine_written`` is true
+        only when the action really wrote to the machine. On error
+        ``{"error": "..."}``.
+    """
+    data = _given(action=action, select_code=select_code, sel_col=sel_col, sel_row=sel_row, sel_cols=sel_cols,
+                  sel_rows=sel_rows, scr_cell=scr_cell, scr_col=scr_col, scr_row=scr_row, scr_cols=scr_cols,
+                  scr_rows=scr_rows, sprite=sprite, name=name, path=path, force=_opt_bool(force), what=what,
+                  format=format, scale=scale, grid=_opt_bool(grid), transparent=_opt_bool(transparent), label=label,
+                  include_map=_opt_bool(include_map), first=first, count=count, palette_mode=palette_mode,
+                  palette=_opt_bool(palette), direction=direction, planes=planes, section=section, code=code,
+                  cell=cell)
+    resp = await _send_request("pcg_window_action", data)
+    return json.dumps(_data_or_error(resp))
+
+
 @mcp.tool()
 async def emu_get_bus_map(include: list[str] | None = None,
                           only_mapped: bool = False) -> str:

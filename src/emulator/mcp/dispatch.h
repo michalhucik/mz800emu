@@ -62,6 +62,7 @@ extern "C" {
 #include <stdint.h>
 
 #include "jsonl_io.h"
+#include "mcp_pcg_window.h"   /* typ háčku okna PCG Editor (mcp_pcg_window_hook_fn) */
 
 
     /**
@@ -302,6 +303,20 @@ extern "C" {
      * @param[in] cb  callback funkce nebo NULL
      */
     void mcp_dispatch_set_shutdown_callback(mcp_dispatch_shutdown_cb_fn cb);
+
+
+    /**
+     * @brief Zaregistruje háček okna PCG Editor, který vykoná příkazy `pcg_window_get`,
+     *        `pcg_window_set` a `pcg_window_action`.
+     *
+     * Volá ho lepidlo okna z vlákna UI při inicializaci (MZ-1500 s debuggerem). Dispatch
+     * háček volá přes úlohu na vlákně UI (cfgmain_ui_call()), mezi snímky ImGui. Bez háčku
+     * (NULL, mimo MZ-1500, bez debuggeru) vrátí příkazy chybu "not available". Uložení je
+     * atomické (g_atomic_pointer_set()), čtení na vláknu požadavku také.
+     *
+     * @param[in] fn  háček (typ v `mcp_pcg_window.h`), nebo NULL = odregistrovat
+     */
+    void mcp_dispatch_set_pcg_window_hook(mcp_pcg_window_hook_fn fn);
 
 
     /**

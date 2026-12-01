@@ -104,6 +104,16 @@
 #include "../mzarch/mz700/gdg/mz700_gdg.h"
 #endif
 
+/* ovládání okna PCG Editor (pcg_window_*): rozhraní háčku okna; čistá hlavička C99 */
+#include "mcp_pcg_window.h"
+#if (MZARCH == 1500) || defined(MZ800EMU_MCP_TEST_BUILD)
+/* převody voleb okna a pravidla úseku (čisté moduly; testovací sestavení je přikládá samo) */
+#include "../mzarch/mz1500/gdg/mz1500_pcg_query.h"
+/* jen výčty chyb projektu a sady znaků pro texty chyb */
+#include "../mzarch/mz1500/gdg/mz1500_pcg_file.h"
+#include "../mzarch/mz1500/gdg/mz1500_pcg_project.h"
+#endif
+
 /* mzarch_platform exportuje globální fields pro plný platform string,
  * MZARCH_NAME (= "mz700" / "mz800" / "mz1500"; PAL/NTSC nerozlišuje -
  * oba MZ-700 targety mají "mz700") a pixel clock. */
@@ -199,6 +209,9 @@ en_DBGAPI_SUBMIT_STATUS dbgapi_ui_submit_cmd_sync_watched(st_DBGAPI_CMDRQ_QUEUE 
                                                           int stall_ms,
                                                           dbgapi_submit_stall_cb_t stall_cb,
                                                           void *stall_user_data);
+/* Náhrada cfgmain_ui_call() pro příkazy okna PCG Editor (pcg_window_*): stub ji
+ * zavolá hned, nebo (řízeno testem) vrátí false bez volání. */
+bool test_dispatch_ui_call(void (*fn)(void *data), void *data, int timeout_ms);
 #else
 #include "../debugger/dbgapi_ui.h"
 #include "../debugger/dbgapi_cmd_props.h"
@@ -514,6 +527,9 @@ static en_MCP_DISPATCH_RESULT _handle_pcg_sheet_png(const st_JSONL_MESSAGE *req,
                                                     char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_pcg_suggest_layout(const st_JSONL_MESSAGE *req,
                                                          char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_pcg_window_get(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_pcg_window_set(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_pcg_window_action(const st_JSONL_MESSAGE *req, char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_pcg_chars_write(const st_JSONL_MESSAGE *req,
                                                       char **out_response);
 /* V0.B.7 - resource backing pro emulator://config/mcp */
@@ -1461,6 +1477,11 @@ static const st_MCP_CMD_MAP_ENTRY g_cmd_map[] = {
     /* Zápis znaků PCG MZ-1500 do tří rovin jedním zásahem (mění stav: state_rev,
      * expected_state_rev, záznam vstupů). Na KONEC tabulky. */
     { "pcg_chars_write",          DBGAPI_CMD_REGIONS_WRITE_MULTI,     _handle_pcg_chars_write          },
+    /* Ovládání okna PCG Editor MZ-1500 (stav, volby, akce okna); dispatch sám nic
+     * nemutuje, zápisy dělá okno na vlákně UI svou cestou. Na KONEC tabulky. */
+    { "pcg_window_get",           DBGAPI_CMD_NONE,                    _handle_pcg_window_get           },
+    { "pcg_window_set",           DBGAPI_CMD_NONE,                    _handle_pcg_window_set           },
+    { "pcg_window_action",        DBGAPI_CMD_NONE,                    _handle_pcg_window_action        },
     /* sentinel */
     { NULL,              DBGAPI_CMD_NONE,              NULL                  },
 };
@@ -17516,6 +17537,20 @@ void mcp_dispatch_set_shutdown_callback(mcp_dispatch_shutdown_cb_fn cb) {
 }
 
 
+/**
+ * @brief Háček okna PCG Editor (mcp_dispatch_set_pcg_window_hook()); NULL = okno není k dispozici.
+ *
+ * Zapisuje vlákno UI (registrace), čte vlákno požadavku MCP i vlákno UI: jen atomicky
+ * (g_atomic_pointer_get() / g_atomic_pointer_set()).
+ */
+static gpointer g_pcg_window_hook = NULL;
+
+
+void mcp_dispatch_set_pcg_window_hook(mcp_pcg_window_hook_fn fn) {
+    g_atomic_pointer_set(&g_pcg_window_hook, (gpointer)fn);
+}
+
+
 /* ====================================================================== */
 /* mzdos-support 0007 - Direct memory region read (2 Tools)              */
 /* ====================================================================== */
@@ -24312,6 +24347,11 @@ static void _pcg1500_meta_to_json(JsonObject *o, const st_MZ1500_PCG_STATE *st, 
     if (!m->palette_stable) json_object_set_string_member(o, "warning", MCP_PCG_PALETTE_WARNING);
 }
 
+#endif /* MZARCH == 1500 */
+
+/* Obecní pomocníci nástrojů PCG (čtení parametrů, kód v hex): i pro příkazy okna PCG Editor,
+ * jejichž handlery se překládají také v testovacím sestavení. */
+#if (MZARCH == 1500) || defined(MZ800EMU_MCP_TEST_BUILD)
 
 /**
  * @brief Nastaví `<member>_hex` = kód znaku PCG ve tvaru `0x%03X` (jako okno PCG Editor).
@@ -24410,6 +24450,9 @@ static bool _pcg_int_member(JsonObject *obj, const char *key, gint64 def, gint64
     return true;
 }
 
+#endif /* (MZARCH == 1500) || defined(MZ800EMU_MCP_TEST_BUILD) */
+
+#if MZARCH == 1500
 
 /** @brief Chyba obrázku nad mezí MZ1500_PCG_QUERY_IMAGE_MAX_PX (INVALID_PARAMS). */
 #define MCP_PCG_IMAGE_TOO_LARGE_MSG "image too large (more than 8388608 dots); lower 'scale' or narrow the range"
@@ -25730,5 +25773,893 @@ static en_MCP_DISPATCH_RESULT _handle_history_back(const st_JSONL_MESSAGE *req,
     JsonObject *obj = (data_node && json_node_get_node_type(data_node) == JSON_NODE_OBJECT)
                       ? json_node_get_object(data_node) : NULL;
     return _step_back_run(req_id, obj, "history_back", TIMETRAVEL_MODE_BACK, 1, 0, out_response);
+}
+
+
+/* ========================================================================== */
+/*  Ovládání okna PCG Editor MZ-1500 (pcg_window_get, pcg_window_set,         */
+/*  pcg_window_action)                                                        */
+/* ========================================================================== */
+
+#if (MZARCH == 1500) || defined(MZ800EMU_MCP_TEST_BUILD)
+
+/* Texty hodnot voleb okna v pořadí hodnot těla (převod tam i zpět na jednom místě). */
+/** @brief Záložky (PCG_VIEW_TAB_*). */
+static const char *const k_pw_tabs[] = {"characters", "screen", "sprites", NULL};
+/** @brief Pohled záložky Characters (0 Sheet, 1 Canvas). */
+static const char *const k_pw_chars_view[] = {"sheet", "canvas", NULL};
+/** @brief Zvětšení archu, mapy a spritu: index = hodnota těla (0 Fit, 1 až 8, 9 Fit width). */
+static const char *const k_pw_zoom[] = {"fit", "1", "2", "3", "4", "5", "6", "7", "8", "fit_width", NULL};
+/** @brief Pořadí zvětšení v textu chyby. */
+static const char *const k_pw_zoom_msg = "'fit', 'fit_width', '1', '2', '3', '4', '5', '6', '7' or '8'";
+/** @brief Zvětšení plátna (0 Fit, 1 až 7 = 4 až 48 px na bod). */
+static const char *const k_pw_canvas_zoom[] = {"fit", "4", "8", "12", "16", "24", "32", "48", NULL};
+/** @brief Pohled (en_PCG_VIEW_PLANES); stejné texty bere mz1500_pcg_query_view_from_str(). */
+static const char *const k_pw_view[] = {"color", "blue", "red", "green", NULL};
+/** @brief Paleta (en_PCG_VIEW_PALETTE); stejné texty bere mz1500_pcg_query_palette_from_str(). */
+static const char *const k_pw_palette[] = {"machine", "identity", NULL};
+/** @brief Vrstvy mapy (en_PCG_SCREEN_LAYERS); stejné texty bere mz1500_pcg_query_layers_from_str(). */
+static const char *const k_pw_layers[] = {"all", "pcg", "text", NULL};
+/** @brief Nástroje plátna (en_PCG_CNV_TOOL). */
+static const char *const k_pw_tools[] = {"pencil", "eraser", "fill", "rect", "line", "pick", NULL};
+/** @brief Režim okna (PCG_VIEW_MODE_LIVE, _PROJECT). */
+static const char *const k_pw_modes[] = {"live", "project"};
+/** @brief Dialogy (en_MCP_PCG_WIN_DIALOG). */
+static const char *const k_pw_dialogs[MCP_PCG_WIN_DIALOG_COUNT] = {
+    "", "export_png", "export_failed", "export", "save_characters", "load_characters", "load_failed",
+    "write_to_machine", "new_sprite", "delete_sprite", "project_replace", "project_discard", "project_error", "file_dialog"};
+/** @brief Akce (en_MCP_PCG_WIN_ACT). */
+static const char *const k_pw_actions[] = {
+    "grab_from_screen", "sprite_from_selection", "sprite_rename", "sprite_delete", "sprite_duplicate", "export",
+    "project_save", "project_open", "back_to_live", "write_to_machine", "charset_load", "charset_save", "undo", "redo",
+    "flip_h", "flip_v", "rotate", "shift", "invert", "clear", "swap", "suggest_section", "break_on_write", NULL};
+/** @brief Co exportovat (en_MCP_PCG_WIN_WHAT). */
+static const char *const k_pw_what[] = {"sheet", "selection", "sprite", NULL};
+/** @brief Formáty souborů (en_MCP_PCG_WIN_FMT). */
+static const char *const k_pw_formats[] = {"png", "asm_char", "asm_plane", "hex24", "bin_planes", "bin_chars", NULL};
+/** @brief Směr posunu (0 vlevo, 1 vpravo, 2 nahoru, 3 dolů). */
+static const char *const k_pw_dirs[] = {"left", "right", "up", "down", NULL};
+
+_Static_assert(sizeof(k_pw_actions) / sizeof(k_pw_actions[0]) == MCP_PCG_WIN_ACT_COUNT + 1, "action names must follow en_MCP_PCG_WIN_ACT");
+
+/**
+ * @brief Text hodnoty z tabulky (pro výstup).
+ * @param tab Tabulka ukončená NULL. @param n Počet položek. @param v Hodnota.
+ * @return Text, nebo "" mimo tabulku.
+ */
+static const char *_pw_name(const char *const *tab, size_t n, int v) {
+    return (v >= 0 && (size_t)v < n && tab[v]) ? tab[v] : "";
+}
+
+/**
+ * @brief Sestaví text výčtu hodnot pro chybu: `'a', 'b' or 'c'`.
+ * @param tab Tabulka ukončená NULL. @param[out] buf Výstup. @param size Velikost.
+ */
+static void _pw_list(const char *const *tab, char *buf, size_t size) {
+    buf[0] = 0;
+    size_t n = 0;
+    while (tab[n]) n++;
+    for (size_t i = 0; i < n; i++) {
+        const size_t l = strlen(buf);
+        g_snprintf(buf + l, size - l, "%s'%s'", i == 0 ? "" : (i + 1 == n ? " or " : ", "), tab[i]);
+    }
+}
+
+/** @brief Výsledek čtení parametru: chybí, platí, chyba (text v `err`). */
+typedef enum en_PW_PARAM { PW_ABSENT = 0, PW_OK, PW_BAD } en_PW_PARAM;
+
+/**
+ * @brief Přečte volitelný řetězec z výčtu.
+ * @param obj Objekt. @param key Člen. @param tab Tabulka ukončená NULL. @param list Text výčtu pro chybu (NULL = z tabulky).
+ * @param[out] out Index. @param[out] err Text chyby. @param esize Velikost.
+ * @return en_PW_PARAM.
+ */
+static int _pw_enum(JsonObject *obj, const char *key, const char *const *tab, const char *list, int *out, char *err, size_t esize) {
+    const char *s = NULL;
+    if (!_pcg_has(obj, key)) return PW_ABSENT;
+    if (_pcg_str_member(obj, key, NULL, &s) && s) {
+        for (int i = 0; tab[i]; i++) {
+            if (strcmp(tab[i], s) == 0) {
+                *out = i;
+                return PW_OK;
+            }
+        }
+    }
+    char l[512];
+    if (!list) {
+        _pw_list(tab, l, sizeof(l));
+        list = l;
+    }
+    g_snprintf(err, esize, "Invalid parameters: '%s' must be %s", key, list);
+    return PW_BAD;
+}
+
+/** @brief Přečte volitelný bool; chyba `'<člen>' must be a boolean`. @return en_PW_PARAM. */
+static int _pw_bool(JsonObject *obj, const char *key, bool *out, char *err, size_t esize) {
+    if (!_pcg_has(obj, key)) return PW_ABSENT;
+    if (!_pcg_bool_member(obj, key, false, out)) {
+        g_snprintf(err, esize, "Invalid parameters: '%s' must be a boolean", key);
+        return PW_BAD;
+    }
+    return PW_OK;
+}
+
+/** @brief Přečte volitelné celé číslo v mezích; chyba `'<člen>' must be <min> to <max>`. @return en_PW_PARAM. */
+static int _pw_int(JsonObject *obj, const char *key, gint64 min, gint64 max, gint64 *out, char *err, size_t esize) {
+    if (!_pcg_has(obj, key)) return PW_ABSENT;
+    if (!_pcg_int_member(obj, key, 0, min, max, out)) {
+        g_snprintf(err, esize, "Invalid parameters: '%s' must be %" G_GINT64_FORMAT " to %" G_GINT64_FORMAT, key, min, max);
+        return PW_BAD;
+    }
+    return PW_OK;
+}
+
+/** @brief Přečte volitelný řetězec do bufferu (délka < size). @return en_PW_PARAM. */
+static int _pw_str(JsonObject *obj, const char *key, bool non_empty, char *buf, size_t size, char *err, size_t esize) {
+    const char *s = NULL;
+    if (!_pcg_has(obj, key)) return PW_ABSENT;
+    if (!_pcg_str_member(obj, key, NULL, &s) || !s || strlen(s) >= size || (non_empty && !s[0])) {
+        g_snprintf(err, esize, "Invalid parameters: '%s' must be a %sstring of at most %u bytes", key, non_empty ? "non-empty " : "",
+                   (unsigned)(size - 1u));
+        return PW_BAD;
+    }
+    g_strlcpy(buf, s, size);
+    return PW_OK;
+}
+
+/**
+ * @brief Přečte výběr archu a mapy (`select_code` / `sel_*`, `scr_cell` / `scr_*`) do voleb.
+ * @param obj Objekt. @param[out] s Volby (bity výběru). @param[out] err Text chyby. @param esize Velikost.
+ * @return true = výběr platí (nebo není zadaný).
+ */
+static bool _pw_parse_sel(JsonObject *obj, st_MCP_PCG_WIN_SET *s, char *err, size_t esize) {
+    static const char *const sk[4] = {"sel_col", "sel_row", "sel_cols", "sel_rows"};
+    static const char *const ck[4] = {"scr_col", "scr_row", "scr_cols", "scr_rows"};
+    static const gint64 smin[4] = {0, 0, 1, 1}, smax[4] = {127, 511, 128, 512};
+    static const gint64 cmin[4] = {0, 0, 1, 1}, cmax[4] = {39, 24, 40, 25};
+    gint64 v[4], code = 0;
+    int nsel = 0, nscr = 0;
+    for (int i = 0; i < 4; i++) nsel += _pcg_has(obj, sk[i]) ? 1 : 0;
+    for (int i = 0; i < 4; i++) nscr += _pcg_has(obj, ck[i]) ? 1 : 0;
+    const bool has_code = _pcg_has(obj, "select_code"), has_cell = _pcg_has(obj, "scr_cell");
+    if (has_code && nsel > 0) {
+        g_snprintf(err, esize, "Invalid parameters: give either 'select_code' or 'sel_col', 'sel_row', 'sel_cols' and 'sel_rows'");
+        return false;
+    }
+    if (has_cell && nscr > 0) {
+        g_snprintf(err, esize, "Invalid parameters: give either 'scr_cell' or 'scr_col', 'scr_row', 'scr_cols' and 'scr_rows'");
+        return false;
+    }
+    if (nsel != 0 && nsel != 4) {
+        g_snprintf(err, esize, "Invalid parameters: give 'sel_col', 'sel_row', 'sel_cols' and 'sel_rows' together");
+        return false;
+    }
+    if (nscr != 0 && nscr != 4) {
+        g_snprintf(err, esize, "Invalid parameters: give 'scr_col', 'scr_row', 'scr_cols' and 'scr_rows' together");
+        return false;
+    }
+    if (_pw_int(obj, "select_code", 0, MCP_PCG_WIN_CHARS - 1, &code, err, esize) == PW_BAD) return false;
+    if (has_code) {
+        s->has |= 1ull << MCP_PCG_WIN_SET_SELECT_CODE;
+        s->select_code = (unsigned)code;
+    }
+    if (nsel == 4) {
+        for (int i = 0; i < 4; i++) {
+            if (_pw_int(obj, sk[i], smin[i], smax[i], &v[i], err, esize) == PW_BAD) return false;
+        }
+        s->has |= 1ull << MCP_PCG_WIN_SET_SEL_RECT;
+        s->sel_col = (unsigned)v[0];
+        s->sel_row = (unsigned)v[1];
+        s->sel_cols = (unsigned)v[2];
+        s->sel_rows = (unsigned)v[3];
+    }
+    if (_pw_int(obj, "scr_cell", 0, 999, &code, err, esize) == PW_BAD) return false;
+    if (has_cell) {
+        s->has |= 1ull << MCP_PCG_WIN_SET_SCR_CELL;
+        s->scr_cell = (unsigned)code;
+    }
+    if (nscr == 4) {
+        for (int i = 0; i < 4; i++) {
+            if (_pw_int(obj, ck[i], cmin[i], cmax[i], &v[i], err, esize) == PW_BAD) return false;
+        }
+        if (v[0] + v[2] > 40 || v[1] + v[3] > 25) {
+            g_snprintf(err, esize, "the cell rectangle must lie within 40 x 25");
+            return false;
+        }
+        s->has |= 1ull << MCP_PCG_WIN_SET_SCR_RECT;
+        s->scr_col = (unsigned)v[0];
+        s->scr_row = (unsigned)v[1];
+        s->scr_cols = (unsigned)v[2];
+        s->scr_rows = (unsigned)v[3];
+    }
+    return true;
+}
+
+/**
+ * @brief Přečte a zkontroluje volby `pcg_window_set` (bez stavu okna).
+ * @param obj Objekt `data` (smí být NULL). @param[out] s Volby. @param[out] err Text chyby. @param esize Velikost.
+ * @return true = vše platí.
+ */
+static bool _pw_parse_set(JsonObject *obj, st_MCP_PCG_WIN_SET *s, char *err, size_t esize) {
+    int r, iv = 0;
+    bool b = false;
+    gint64 n = 0;
+    /* řetězcové volby */
+    static const struct {
+        const char *key;
+        const char *const *tab;
+        int bit;
+        size_t off;
+    } en[] = {
+        {"tab", k_pw_tabs, MCP_PCG_WIN_SET_TAB, offsetof(st_MCP_PCG_WIN_SET, tab)},
+        {"chars_view", k_pw_chars_view, MCP_PCG_WIN_SET_CHARS_VIEW, offsetof(st_MCP_PCG_WIN_SET, chars_view)},
+        {"zoom", k_pw_zoom, MCP_PCG_WIN_SET_ZOOM, offsetof(st_MCP_PCG_WIN_SET, zoom)},
+        {"screen_zoom", k_pw_zoom, MCP_PCG_WIN_SET_SCREEN_ZOOM, offsetof(st_MCP_PCG_WIN_SET, screen_zoom)},
+        {"sprites_zoom", k_pw_zoom, MCP_PCG_WIN_SET_SPRITES_ZOOM, offsetof(st_MCP_PCG_WIN_SET, sprites_zoom)},
+        {"canvas_zoom", k_pw_canvas_zoom, MCP_PCG_WIN_SET_CANVAS_ZOOM, offsetof(st_MCP_PCG_WIN_SET, canvas_zoom)},
+        {"view", k_pw_view, MCP_PCG_WIN_SET_VIEW, offsetof(st_MCP_PCG_WIN_SET, view)},
+        {"palette_mode", k_pw_palette, MCP_PCG_WIN_SET_PALETTE_MODE, offsetof(st_MCP_PCG_WIN_SET, palette_mode)},
+        {"screen_layers", k_pw_layers, MCP_PCG_WIN_SET_SCREEN_LAYERS, offsetof(st_MCP_PCG_WIN_SET, screen_layers)},
+        {"tool", k_pw_tools, MCP_PCG_WIN_SET_TOOL, offsetof(st_MCP_PCG_WIN_SET, tool)},
+    };
+    for (size_t i = 0; i < sizeof(en) / sizeof(en[0]); i++) {
+        r = _pw_enum(obj, en[i].key, en[i].tab, en[i].tab == k_pw_zoom ? k_pw_zoom_msg : NULL, &iv, err, esize);
+        if (r == PW_BAD) return false;
+        if (r == PW_OK) {
+            s->has |= 1ull << en[i].bit;
+            *(int *)((char *)s + en[i].off) = iv;
+        }
+    }
+    /* přepínače */
+    static const struct {
+        const char *key;
+        int bit;
+        size_t off;
+    } bo[] = {
+        {"open", MCP_PCG_WIN_SET_OPEN, offsetof(st_MCP_PCG_WIN_SET, open)},
+        {"focus", MCP_PCG_WIN_SET_FOCUS, offsetof(st_MCP_PCG_WIN_SET, focus)},
+        {"hl_used", MCP_PCG_WIN_SET_HL_USED, offsetof(st_MCP_PCG_WIN_SET, hl_used)},
+        {"hl_changed", MCP_PCG_WIN_SET_HL_CHANGED, offsetof(st_MCP_PCG_WIN_SET, hl_changed)},
+        {"screen_grid", MCP_PCG_WIN_SET_SCREEN_GRID, offsetof(st_MCP_PCG_WIN_SET, screen_grid)},
+        {"screen_hl_pcg", MCP_PCG_WIN_SET_SCREEN_HL_PCG, offsetof(st_MCP_PCG_WIN_SET, screen_hl_pcg)},
+        {"canvas_grid", MCP_PCG_WIN_SET_CANVAS_GRID, offsetof(st_MCP_PCG_WIN_SET, canvas_grid)},
+        {"freeze", MCP_PCG_WIN_SET_FREEZE, offsetof(st_MCP_PCG_WIN_SET, freeze)},
+    };
+    for (size_t i = 0; i < sizeof(bo) / sizeof(bo[0]); i++) {
+        r = _pw_bool(obj, bo[i].key, &b, err, esize);
+        if (r == PW_BAD) return false;
+        if (r == PW_OK) {
+            s->has |= 1ull << bo[i].bit;
+            *(bool *)((char *)s + bo[i].off) = b;
+        }
+    }
+    /* `focus` true okno otevře: se `open` false by si volby odporovaly */
+    if (MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_FOCUS) && s->focus && MCP_PCG_WIN_HAS(s->has, MCP_PCG_WIN_SET_OPEN) && !s->open) {
+        g_snprintf(err, esize, "Invalid parameters: 'focus' true opens the window; it cannot be combined with 'open' false");
+        return false;
+    }
+    /* čísla */
+    static const struct {
+        const char *key;
+        gint64 min, max;
+        int bit;
+        size_t off;
+    } in[] = {
+        {"color_a", 0, 7, MCP_PCG_WIN_SET_COLOR_A, offsetof(st_MCP_PCG_WIN_SET, color_a)},
+        {"color_b", 0, 7, MCP_PCG_WIN_SET_COLOR_B, offsetof(st_MCP_PCG_WIN_SET, color_b)},
+        {"invert_planes", 1, 7, MCP_PCG_WIN_SET_INVERT_PLANES, offsetof(st_MCP_PCG_WIN_SET, invert_planes)},
+    };
+    for (size_t i = 0; i < sizeof(in) / sizeof(in[0]); i++) {
+        r = _pw_int(obj, in[i].key, in[i].min, in[i].max, &n, err, esize);
+        if (r == PW_BAD) return false;
+        if (r == PW_OK) {
+            s->has |= 1ull << in[i].bit;
+            *(int *)((char *)s + in[i].off) = (int)n;
+        }
+    }
+    r = _pw_int(obj, "sheet_width", PCG_VIEW_WIDTH_MIN, PCG_VIEW_WIDTH_MAX, &n, err, esize);
+    if (r == PW_BAD) return false;
+    if (r == PW_OK) {
+        s->has |= 1ull << MCP_PCG_WIN_SET_SHEET_WIDTH;
+        s->sheet_width = (unsigned)n;
+    }
+    r = _pw_str(obj, "sections", true, s->sections, sizeof(s->sections), err, esize);
+    if (r == PW_OK) {
+        /* jen zápis úseků; sestavitelnost pro šířku archu ověří okno */
+        st_PCG_VIEW_LAYOUT tmp;
+        memset(&tmp, 0, sizeof(tmp));
+        if (!mz1500_pcg_view_layout_from_text(&tmp, s->sections)) r = PW_BAD;
+    }
+    if (r == PW_BAD) {
+        g_snprintf(err, esize, "'sections' is not a valid layout for this sheet width (see emulator://docs/pcg)");
+        return false;
+    }
+    if (r == PW_OK) s->has |= 1ull << MCP_PCG_WIN_SET_SECTIONS;
+    r = _pw_str(obj, "active_sprite", false, s->active_sprite, sizeof(s->active_sprite), err, esize);
+    if (r == PW_BAD) return false;
+    if (r == PW_OK) s->has |= 1ull << MCP_PCG_WIN_SET_ACTIVE_SPRITE;
+    return _pw_parse_sel(obj, s, err, esize);
+}
+
+/** @brief Chybí povinný parametr akce: text chyby. */
+static bool _pw_required(JsonObject *obj, const char *key, const char *action, char *err, size_t esize) {
+    if (_pcg_has(obj, key)) return true;
+    g_snprintf(err, esize, "Invalid parameters: '%s' is required for action '%s'", key, action);
+    return false;
+}
+
+/**
+ * @brief Přečte a zkontroluje parametry `pcg_window_action` (bez stavu okna) a doplní výchozí hodnoty.
+ * @param obj Objekt `data`. @param[out] x Akce. @param[out] err Text chyby. @param esize Velikost.
+ * @return true = vše platí.
+ */
+static bool _pw_parse_action(JsonObject *obj, st_MCP_PCG_WIN_ACTION *x, char *err, size_t esize) {
+    int a = -1;
+    char list[640];
+    _pw_list(k_pw_actions, list, sizeof(list));
+    char one_of[680];
+    g_snprintf(one_of, sizeof(one_of), "one of %s", list);
+    if (_pw_enum(obj, "action", k_pw_actions, one_of, &a, err, esize) != PW_OK) {
+        g_snprintf(err, esize, "Invalid parameters: 'action' must be %s", one_of);
+        return false;
+    }
+    const char *name = k_pw_actions[a];
+    x->act = a;
+    x->code = -1;
+    x->cell = -1;
+    x->scale = 2;
+    x->include_map = true;
+    if (!_pw_parse_sel(obj, &x->sel, err, esize)) return false;
+
+    int r;
+    bool b = false;
+    gint64 n = 0;
+    r = _pw_str(obj, "sprite", false, x->sprite, sizeof(x->sprite), err, esize);
+    if (r == PW_BAD) return false;
+    x->has_sprite = r == PW_OK;
+    r = _pw_str(obj, "name", false, x->name, sizeof(x->name), err, esize);
+    if (r == PW_BAD) return false;
+    x->has_name = r == PW_OK;
+    if (_pw_str(obj, "path", true, x->path, sizeof(x->path), err, esize) == PW_BAD) return false;
+    if (_pw_bool(obj, "force", &x->force, err, esize) == PW_BAD) return false;
+    r = _pw_str(obj, "label", false, x->label, sizeof(x->label), err, esize);
+    if (r == PW_BAD) return false;
+    x->has_label = r == PW_OK;
+    if (_pw_bool(obj, "grid", &x->grid, err, esize) == PW_BAD) return false;
+    if (_pw_bool(obj, "transparent", &x->transparent, err, esize) == PW_BAD) return false;
+    if (_pw_bool(obj, "include_map", &x->include_map, err, esize) == PW_BAD) return false;
+    if (_pw_bool(obj, "palette", &x->palette, err, esize) == PW_BAD) return false;
+    if ((r = _pw_int(obj, "scale", 1, 8, &n, err, esize)) == PW_BAD) return false;
+    if (r == PW_OK) x->scale = (unsigned)n;
+    if ((r = _pw_int(obj, "first", 0, MCP_PCG_WIN_CHARS - 1, &n, err, esize)) == PW_BAD) return false;
+    if (r == PW_OK) x->first = (unsigned)n;
+    if ((r = _pw_int(obj, "count", 1, (gint64)(MCP_PCG_WIN_CHARS - x->first), &n, err, esize)) == PW_BAD) return false;
+    x->count = (r == PW_OK) ? (unsigned)n : MCP_PCG_WIN_CHARS - x->first;
+    if ((r = _pw_int(obj, "planes", 1, 7, &n, err, esize)) == PW_BAD) return false;
+    x->has_planes = r == PW_OK;
+    if (r == PW_OK) x->planes = (unsigned)n;
+    if ((r = _pw_int(obj, "section", 0, PCG_VIEW_MAX_SECTIONS - 1, &n, err, esize)) == PW_BAD) return false;
+    x->has_section = r == PW_OK;
+    if (r == PW_OK) x->section = (unsigned)n;
+    int iv = 0;
+    if ((r = _pw_enum(obj, "palette_mode", k_pw_palette, NULL, &iv, err, esize)) == PW_BAD) return false;
+    x->has_palette_mode = r == PW_OK;
+    if (r == PW_OK) x->palette_mode = iv;
+    (void)b;
+
+    switch (a) {
+        case MCP_PCG_WIN_ACT_SPRITE_RENAME:
+            if (!_pw_required(obj, "name", name, err, esize)) return false;
+            break;
+        case MCP_PCG_WIN_ACT_EXPORT: {
+            if (!_pw_required(obj, "what", name, err, esize)) return false;
+            if (_pw_enum(obj, "what", k_pw_what, NULL, &x->what, err, esize) == PW_BAD) return false;
+            if (!_pw_required(obj, "path", name, err, esize)) return false;
+            static const char *const k_exp_fmt[] = {"png", "asm_char", "asm_plane", "hex24", NULL};
+            x->format = MCP_PCG_WIN_FMT_PNG;
+            if ((r = _pw_enum(obj, "format", k_exp_fmt, NULL, &x->format, err, esize)) == PW_BAD) return false;
+            x->has_format = r == PW_OK;
+            if (x->what == MCP_PCG_WIN_WHAT_SHEET && x->format != MCP_PCG_WIN_FMT_PNG) {
+                g_snprintf(err, esize, "Invalid parameters: 'format' must be 'png' for what 'sheet'");
+                return false;
+            }
+            break;
+        }
+        case MCP_PCG_WIN_ACT_PROJECT_SAVE:
+        case MCP_PCG_WIN_ACT_PROJECT_OPEN:
+            if (!_pw_required(obj, "path", name, err, esize)) return false;
+            break;
+        case MCP_PCG_WIN_ACT_CHARSET_LOAD:
+        case MCP_PCG_WIN_ACT_CHARSET_SAVE: {
+            if (!_pw_required(obj, "path", name, err, esize)) return false;
+            static const char *const k_cs_fmt[] = {"bin_planes", "bin_chars", "png", NULL};
+            static const int k_cs_val[] = {MCP_PCG_WIN_FMT_BIN_PLANES, MCP_PCG_WIN_FMT_BIN_CHARS, MCP_PCG_WIN_FMT_PNG};
+            int f = 0;
+            if ((r = _pw_enum(obj, "format", k_cs_fmt, NULL, &f, err, esize)) == PW_BAD) return false;
+            x->has_format = r == PW_OK;
+            x->format = (r == PW_OK) ? k_cs_val[f] : MCP_PCG_WIN_FMT_BIN_PLANES;
+            break;
+        }
+        case MCP_PCG_WIN_ACT_SHIFT:
+            if (!_pw_required(obj, "direction", name, err, esize)) return false;
+            if (_pw_enum(obj, "direction", k_pw_dirs, NULL, &x->direction, err, esize) == PW_BAD) return false;
+            break;
+        case MCP_PCG_WIN_ACT_BREAK_ON_WRITE: {
+            const bool hc = _pcg_has(obj, "code"), hl = _pcg_has(obj, "cell");
+            if (hc == hl) {
+                g_snprintf(err, esize, "Invalid parameters: give either 'code' or 'cell'");
+                return false;
+            }
+            if ((r = _pw_int(obj, "code", 0, MCP_PCG_WIN_CHARS - 1, &n, err, esize)) == PW_BAD) return false;
+            if (r == PW_OK) x->code = (int)n;
+            if ((r = _pw_int(obj, "cell", 0, 999, &n, err, esize)) == PW_BAD) return false;
+            if (r == PW_OK) x->cell = (int)n;
+            break;
+        }
+        default:
+            break;
+    }
+    return true;
+}
+
+/**
+ * @brief Text a třída chyby výsledku háčku okna (tabulka v dokumentaci docs/agent/pcg.md).
+ * @param c Volání po háčku (výsledek a podrobnosti). @param[out] buf Text. @param size Velikost.
+ * @return MCP_DISPATCH_INVALID_PARAMS nebo MCP_DISPATCH_EMU_ERROR.
+ */
+static en_MCP_DISPATCH_RESULT _pw_error_text(const st_MCP_PCG_WIN_CALL *c, char *buf, size_t size) {
+    const char *path = c->act.path;
+    const en_MCP_DISPATCH_RESULT IP = MCP_DISPATCH_INVALID_PARAMS, EE = MCP_DISPATCH_EMU_ERROR;
+    switch (c->result) {
+        case MCP_PCG_WIN_NO_GUI:
+            g_strlcpy(buf, "the PCG Editor window needs the emulator window; it is not available with --headless or --mcp-pipe", size);
+            return EE;
+        case MCP_PCG_WIN_NO_DATA: g_strlcpy(buf, "the PCG Editor window has no data from the machine", size); return EE;
+        case MCP_PCG_WIN_DIALOG_OPEN:
+            g_snprintf(buf, size, "a dialog is open in the PCG Editor window (%s); close it first",
+                       _pw_name(k_pw_dialogs, MCP_PCG_WIN_DIALOG_COUNT, c->detail_code));
+            return EE;
+        case MCP_PCG_WIN_CANVAS_BUSY: g_strlcpy(buf, "a drawing operation is in progress on the canvas; try again", size); return EE;
+        case MCP_PCG_WIN_EDIT_BLOCKED: g_strlcpy(buf, "editing is blocked: the view is frozen in Live mode (set freeze false)", size); return EE;
+        case MCP_PCG_WIN_SEL_OUT:
+            g_snprintf(buf, size, "the selection must lie within the sheet (%u x %u positions)", c->detail_w, c->detail_h);
+            return IP;
+        case MCP_PCG_WIN_SCR_SEL_OUT: g_strlcpy(buf, "the cell rectangle must lie within 40 x 25", size); return IP;
+        case MCP_PCG_WIN_LAYOUT_INVALID:
+            g_strlcpy(buf, "'sections' is not a valid layout for this sheet width (see emulator://docs/pcg)", size);
+            return IP;
+        case MCP_PCG_WIN_LAYOUT_TOO_TALL: g_strlcpy(buf, "the layout needs more than 512 sheet rows", size); return IP;
+        case MCP_PCG_WIN_SEL_TOO_LARGE: g_strlcpy(buf, "select at most 8 x 8 characters to edit them", size); return IP;
+        case MCP_PCG_WIN_SEL_NO_CHARS: g_strlcpy(buf, "the selection has no characters", size); return IP;
+        case MCP_PCG_WIN_NOT_SQUARE: g_strlcpy(buf, "rotation needs a square selection", size); return IP;
+        case MCP_PCG_WIN_NEED_TWO: g_strlcpy(buf, "select exactly two characters to swap them", size); return IP;
+        case MCP_PCG_WIN_NOTHING_TO_UNDO: g_strlcpy(buf, "nothing to undo", size); return EE;
+        case MCP_PCG_WIN_NOTHING_TO_REDO: g_strlcpy(buf, "nothing to redo", size); return EE;
+        case MCP_PCG_WIN_WRITE_FAILED: g_strlcpy(buf, "writing to the machine failed; nothing was written", size); return EE;
+        case MCP_PCG_WIN_PALETTE_FAILED:
+            g_strlcpy(buf, "the characters were written, but writing the palette failed; the machine palette may be written only partly", size);
+            return EE;
+        case MCP_PCG_WIN_HISTORY_PAST:
+            g_strlcpy(buf,
+                      "the machine is in the past of the step-back history: this action writes to the machine and would drop the "
+                      "history after this point; call history_config with truncate_here: true first",
+                      size);
+            return EE;
+        case MCP_PCG_WIN_NOT_PROJECT: g_strlcpy(buf, "write_to_machine needs Project mode (open a project first)", size); return EE;
+        case MCP_PCG_WIN_FREEZE_IN_PROJECT: g_strlcpy(buf, "'freeze' is not available in Project mode", size); return IP;
+        case MCP_PCG_WIN_UNSAVED:
+            g_strlcpy(buf, "the window has unsaved sprites or project characters; pass force: true to discard them", size);
+            return EE;
+        case MCP_PCG_WIN_UNSAVED_PLANES:
+            g_strlcpy(buf, "the project characters have unsaved changes; pass force: true to discard them", size);
+            return EE;
+        case MCP_PCG_WIN_FILE_EXISTS: g_snprintf(buf, size, "the file '%s' exists; pass force: true to overwrite it", path); return EE;
+        case MCP_PCG_WIN_FILE_READ: g_snprintf(buf, size, "cannot read the file '%s': %s", path, c->detail); return EE;
+        case MCP_PCG_WIN_FILE_WRITE: {
+            static const char *const steps[4] = {"write", "open", "write", "close"};
+            g_snprintf(buf, size, "cannot write the file '%s' (%s): %s", path, steps[(c->detail_code >= 1 && c->detail_code <= 3) ? c->detail_code : 0],
+                       c->detail);
+            return EE;
+        }
+        case MCP_PCG_WIN_FILE_TOO_LARGE: g_snprintf(buf, size, "the file '%s' is too large (at most 4 MB)", path); return EE;
+        case MCP_PCG_WIN_PROJECT_INVALID: {
+            const char *why;
+            switch (c->detail_code) {
+                case PCG_PROJECT_ERR_JSON: why = "the file is not a valid JSON document"; break;
+                case PCG_PROJECT_ERR_FORMAT: why = "the file is not a PCG project"; break;
+                case PCG_PROJECT_ERR_VERSION: why = "the project was saved by a newer version of the emulator"; break;
+                case PCG_PROJECT_ERR_PCG: why = "the PCG data in the project is damaged"; break;
+                case PCG_PROJECT_ERR_PALETTE: why = "the palette or the port 0xF0 value in the project is invalid"; break;
+                case PCG_PROJECT_ERR_SCREEN: why = "the screen data in the project is damaged"; break;
+                case PCG_PROJECT_ERR_SPRITES: why = "the sprites in the project are invalid"; break;
+                default: why = "the project could not be opened"; break;
+            }
+            g_snprintf(buf, size, "the project '%s' could not be opened: %s", path, why);
+            return EE;
+        }
+        case MCP_PCG_WIN_CHARSET_INVALID: {
+            char why[256];
+            const unsigned rgb = c->detail_rgba >> 8;
+            switch (c->detail_code) {
+                case PCG_FILE_ERR_EMPTY: g_strlcpy(why, "the file is empty", sizeof(why)); break;
+                case PCG_FILE_ERR_SIZE:
+                    g_snprintf(why, sizeof(why), "the file has %u bytes; a character set must have a multiple of 24 bytes, at most %u",
+                               (unsigned)c->detail_len, (unsigned)PCG_FILE_BIN_MAX);
+                    break;
+                case PCG_FILE_ERR_RANGE:
+                    g_snprintf(why, sizeof(why), "%u characters from 0x%03X do not fit into the 1024 characters", (unsigned)(c->detail_len / 24u),
+                               c->detail_from);
+                    break;
+                case PCG_FILE_ERR_PNG_SIZE:
+                    g_snprintf(why, sizeof(why), "the image is %u x %u dots; it must be 256 dots wide and 8 to 256 dots high in multiples of 8",
+                               c->detail_w, c->detail_h);
+                    break;
+                case PCG_FILE_ERR_PNG_ALPHA:
+                    g_snprintf(why, sizeof(why),
+                               "the dot at %u, %u is partly transparent (alpha %u); only fully transparent or opaque dots can be loaded",
+                               c->detail_x, c->detail_y, (unsigned)(c->detail_rgba & 0xFFu));
+                    break;
+                case PCG_FILE_ERR_PNG_COLOR:
+                    g_snprintf(why, sizeof(why),
+                               "the dot at %u, %u has the color #%06X, which is not the color of any index. Choose the other palette or "
+                               "change the image",
+                               c->detail_x, c->detail_y, rgb);
+                    break;
+                case PCG_FILE_ERR_PNG_AMBIGUOUS:
+                    g_snprintf(why, sizeof(why),
+                               "the dot at %u, %u has the color #%06X, which matches indexes %u and %u. Choose the Identity palette or "
+                               "change the image",
+                               c->detail_x, c->detail_y, rgb, c->detail_a, c->detail_b);
+                    break;
+                default: g_strlcpy(why, "the characters could not be loaded", sizeof(why)); break;
+            }
+            g_snprintf(buf, size, "the characters could not be loaded: %s", why);
+            return EE;
+        }
+        case MCP_PCG_WIN_PNG_UNREADABLE: g_snprintf(buf, size, "the file is not a PNG image that can be read (%s)", c->detail); return EE;
+        case MCP_PCG_WIN_SPRITE_NOT_FOUND: g_snprintf(buf, size, "no sprite named '%s'", c->detail); return IP;
+        case MCP_PCG_WIN_NO_ACTIVE_SPRITE: g_strlcpy(buf, "there is no active sprite; give 'sprite'", size); return IP;
+        case MCP_PCG_WIN_SPRITE_NAME: g_strlcpy(buf, "the name is empty, too long, or used by another sprite", size); return IP;
+        case MCP_PCG_WIN_SPRITE_LIST_FULL: g_strlcpy(buf, "the sprite list is full (256 sprites)", size); return EE;
+        case MCP_PCG_WIN_SPRITE_TOO_LARGE: g_strlcpy(buf, "the selection is larger than 40 x 25", size); return IP;
+        case MCP_PCG_WIN_NOTHING_TO_EXPORT: g_strlcpy(buf, "there is nothing to export", size); return IP;
+        case MCP_PCG_WIN_PNG_FAILED: g_strlcpy(buf, "the PNG image could not be created", size); return EE;
+        case MCP_PCG_WIN_SECTION_OUT: g_snprintf(buf, size, "'section' must be 0 to %u", c->detail_a); return IP;
+        case MCP_PCG_WIN_NO_SECTION_CHAR: g_strlcpy(buf, "the cursor is on an empty place of the sheet; give 'section'", size); return IP;
+        case MCP_PCG_WIN_PROJECT_ENCODE: g_strlcpy(buf, "the project could not be created", size); return EE;
+        case MCP_PCG_WIN_LAYOUT_BROKEN:
+            g_snprintf(buf, size, "the window layout is invalid (%s); give 'section' or change 'sheet_width' or 'sections'",
+                       c->detail_code == 2 ? "layout is too tall, more than 512 rows" : "block is wider than the sheet");
+            return IP;
+        default: g_strlcpy(buf, "the breakpoint could not be created", size); return EE;
+    }
+}
+
+/**
+ * @brief Doplní do objektu stav okna (pole `pcg_window_get`).
+ * @param o Objekt; nesmí být NULL. @param st Stav.
+ */
+static void _pw_state_json(JsonObject *o, const st_MCP_PCG_WIN_STATE *st) {
+    json_object_set_boolean_member(o, "open", st->open);
+    json_object_set_string_member(o, "tab", _pw_name(k_pw_tabs, 3, st->tab));
+    json_object_set_string_member(o, "chars_view", _pw_name(k_pw_chars_view, 2, st->chars_view));
+    json_object_set_string_member(o, "mode", _pw_name(k_pw_modes, 2, st->mode));
+    json_object_set_string_member(o, "project_name", st->project_name);
+    json_object_set_string_member(o, "project_path", st->project_path);
+    json_object_set_boolean_member(o, "project_has_screen", st->project_has_screen);
+    json_object_set_boolean_member(o, "frozen", st->frozen);
+    json_object_set_boolean_member(o, "doc_dirty", st->doc_dirty);
+    json_object_set_boolean_member(o, "planes_dirty", st->planes_dirty);
+    json_object_set_boolean_member(o, "edit_blocked", st->edit_blocked);
+    json_object_set_string_member(o, "dialog", _pw_name(k_pw_dialogs, MCP_PCG_WIN_DIALOG_COUNT, st->dialog));
+    json_object_set_boolean_member(o, "canvas_busy", st->canvas_busy);
+    json_object_set_int_member(o, "sheet_width", st->sheet_width);
+    json_object_set_string_member(o, "sections", st->sections);
+    json_object_set_int_member(o, "sheet_rows", st->sheet_rows);
+    json_object_set_int_member(o, "layout_error", st->layout_error);
+
+    JsonObject *sel = json_object_new();
+    json_object_set_int_member(sel, "col", st->sel_col);
+    json_object_set_int_member(sel, "row", st->sel_row);
+    json_object_set_int_member(sel, "cols", st->sel_cols);
+    json_object_set_int_member(sel, "rows", st->sel_rows);
+    json_object_set_int_member(sel, "count", st->sel_count);
+    JsonArray *codes = json_array_new();
+    for (unsigned i = 0; i < st->sel_count && i < MCP_PCG_WIN_CHARS; i++) json_array_add_int_element(codes, st->sel_codes[i]);
+    json_object_set_array_member(sel, "codes", codes);
+    json_object_set_int_member(sel, "first_code", st->first_code);
+    if (st->first_code >= 0) _pcg_code_hex(sel, "first_code", (unsigned)st->first_code);
+    json_object_set_object_member(o, "selection", sel);
+
+    JsonObject *cur = json_object_new();
+    json_object_set_int_member(cur, "col", st->cursor_col);
+    json_object_set_int_member(cur, "row", st->cursor_row);
+    json_object_set_int_member(cur, "code", st->cursor_code);
+    if (st->cursor_code >= 0) _pcg_code_hex(cur, "code", (unsigned)st->cursor_code);
+    json_object_set_object_member(o, "cursor", cur);
+
+    JsonObject *scr = json_object_new();
+    json_object_set_int_member(scr, "col", st->scr_col);
+    json_object_set_int_member(scr, "row", st->scr_row);
+    json_object_set_int_member(scr, "cols", st->scr_cols);
+    json_object_set_int_member(scr, "rows", st->scr_rows);
+    json_object_set_int_member(scr, "cursor_cell", st->cursor_cell);
+    json_object_set_object_member(o, "screen_selection", scr);
+
+    json_object_set_string_member(o, "zoom", _pw_name(k_pw_zoom, 10, st->zoom));
+    json_object_set_string_member(o, "screen_zoom", _pw_name(k_pw_zoom, 10, st->screen_zoom));
+    json_object_set_string_member(o, "sprites_zoom", _pw_name(k_pw_zoom, 10, st->sprites_zoom));
+    json_object_set_string_member(o, "canvas_zoom", _pw_name(k_pw_canvas_zoom, 8, st->canvas_zoom));
+    json_object_set_string_member(o, "view", _pw_name(k_pw_view, 4, st->view));
+    json_object_set_string_member(o, "palette_mode", _pw_name(k_pw_palette, 2, st->palette_mode));
+    json_object_set_boolean_member(o, "hl_used", st->hl_used);
+    json_object_set_boolean_member(o, "hl_changed", st->hl_changed);
+    json_object_set_string_member(o, "screen_layers", _pw_name(k_pw_layers, 3, st->screen_layers));
+    json_object_set_boolean_member(o, "screen_grid", st->screen_grid);
+    json_object_set_boolean_member(o, "screen_hl_pcg", st->screen_hl_pcg);
+    json_object_set_boolean_member(o, "canvas_grid", st->canvas_grid);
+    json_object_set_string_member(o, "tool", _pw_name(k_pw_tools, 6, st->tool));
+    json_object_set_int_member(o, "color_a", st->color_a);
+    json_object_set_int_member(o, "color_b", st->color_b);
+    json_object_set_int_member(o, "invert_planes", st->invert_planes);
+
+    JsonArray *spr = json_array_new();
+    for (unsigned i = 0; i < st->nsprites && i < MCP_PCG_WIN_SPRITES_MAX; i++) {
+        JsonObject *s = json_object_new();
+        json_object_set_int_member(s, "index", i);
+        json_object_set_string_member(s, "name", st->sprites[i].name);
+        json_object_set_int_member(s, "w", st->sprites[i].w);
+        json_object_set_int_member(s, "h", st->sprites[i].h);
+        json_array_add_object_element(spr, s);
+    }
+    json_object_set_array_member(o, "sprites", spr);
+    const bool has_active = st->active_sprite >= 0 && (unsigned)st->active_sprite < st->nsprites;
+    json_object_set_string_member(o, "active_sprite", has_active ? st->sprites[st->active_sprite].name : "");
+    json_object_set_int_member(o, "undo", st->undo);
+    json_object_set_int_member(o, "redo", st->redo);
+}
+
+/** @brief Sprite výstupu akce jako objekt `{index, name, w, h}`. */
+static JsonObject *_pw_sprite_json(const st_MCP_PCG_WIN_ACT_OUT *out) {
+    JsonObject *s = json_object_new();
+    json_object_set_int_member(s, "index", out->sprite_index);
+    json_object_set_string_member(s, "name", out->sprite.name);
+    json_object_set_int_member(s, "w", out->sprite.w);
+    json_object_set_int_member(s, "h", out->sprite.h);
+    return s;
+}
+
+/**
+ * @brief Doplní do objektu výstup akce (pole podle akce).
+ * @param o Objekt. @param c Volání po háčku.
+ */
+static void _pw_action_json(JsonObject *o, const st_MCP_PCG_WIN_CALL *c) {
+    const st_MCP_PCG_WIN_ACT_OUT *out = &c->out;
+    json_object_set_string_member(o, "action", k_pw_actions[c->act.act]);
+    json_object_set_boolean_member(o, "opened", out->opened);
+    switch (c->act.act) {
+        case MCP_PCG_WIN_ACT_GRAB_FROM_SCREEN:
+        case MCP_PCG_WIN_ACT_SPRITE_FROM_SELECTION:
+        case MCP_PCG_WIN_ACT_SPRITE_RENAME:
+        case MCP_PCG_WIN_ACT_SPRITE_DUPLICATE:
+            if (out->has_sprite) json_object_set_object_member(o, "sprite", _pw_sprite_json(out));
+            break;
+        case MCP_PCG_WIN_ACT_SPRITE_DELETE: json_object_set_string_member(o, "deleted", out->deleted); break;
+        case MCP_PCG_WIN_ACT_EXPORT:
+            json_object_set_string_member(o, "path", out->path);
+            json_object_set_int_member(o, "bytes", (gint64)out->bytes);
+            json_object_set_string_member(o, "format", _pw_name(k_pw_formats, 6, out->format));
+            if (out->format == MCP_PCG_WIN_FMT_PNG) {
+                json_object_set_int_member(o, "width", out->width);
+                json_object_set_int_member(o, "height", out->height);
+            }
+            break;
+        case MCP_PCG_WIN_ACT_PROJECT_SAVE:
+            json_object_set_string_member(o, "path", out->path);
+            json_object_set_int_member(o, "bytes", (gint64)out->bytes);
+            break;
+        case MCP_PCG_WIN_ACT_PROJECT_OPEN:
+            json_object_set_int_member(o, "sprites", out->sprites);
+            json_object_set_boolean_member(o, "sheet_ignored", out->sheet_ignored);
+            break;
+        case MCP_PCG_WIN_ACT_WRITE_TO_MACHINE:
+            json_object_set_int_member(o, "written", out->written);
+            json_object_set_boolean_member(o, "palette_written", out->palette_written);
+            json_object_set_boolean_member(o, "machine_written", out->machine_written);
+            break;
+        case MCP_PCG_WIN_ACT_CHARSET_LOAD:
+            json_object_set_int_member(o, "chars", out->chars);
+            json_object_set_boolean_member(o, "machine_written", out->machine_written);
+            break;
+        case MCP_PCG_WIN_ACT_CHARSET_SAVE: json_object_set_int_member(o, "bytes", (gint64)out->bytes); break;
+        case MCP_PCG_WIN_ACT_UNDO:
+        case MCP_PCG_WIN_ACT_REDO:
+            json_object_set_int_member(o, "conflicts", out->conflicts);
+            json_object_set_boolean_member(o, "machine_written", out->machine_written);
+            break;
+        case MCP_PCG_WIN_ACT_SUGGEST_SECTION:
+            json_object_set_boolean_member(o, "suggested", out->suggested);
+            if (out->suggested) {
+                char rule[64];
+                if (!mz1500_pcg_query_rule_text(&out->rule, rule, sizeof(rule))) rule[0] = 0;
+                json_object_set_string_member(o, "rule", rule);
+                json_object_set_int_member(o, "gw", out->gw);
+                json_object_set_int_member(o, "gh", out->gh);
+                json_object_set_int_member(o, "step_x", out->step_x);
+                json_object_set_int_member(o, "step_y", out->step_y);
+                json_object_set_int_member(o, "samples_x", out->samples_x);
+                json_object_set_int_member(o, "samples_y", out->samples_y);
+                json_object_set_int_member(o, "pairs", (gint64)out->samples_x + out->samples_y);
+                json_object_set_int_member(o, "code_min", out->code_min);
+                _pcg_code_hex(o, "code_min", out->code_min);
+                json_object_set_int_member(o, "code_max", out->code_max);
+                _pcg_code_hex(o, "code_max", out->code_max);
+                json_object_set_int_member(o, "section", out->section);
+                json_object_set_boolean_member(o, "no_room", out->no_room);
+                json_object_set_int_member(o, "sheet_width", c->state.sheet_width);
+                json_object_set_string_member(o, "sections", c->state.sections);
+            } else {
+                json_object_set_string_member(o, "reason", "nothing on the screen to learn from in this section");
+            }
+            break;
+        case MCP_PCG_WIN_ACT_BREAK_ON_WRITE:
+            json_object_set_int_member(o, "bp_id", out->bp_id);
+            json_object_set_boolean_member(o, "bp_created", out->bp_created);
+            break;
+        default: /* úpravy: flip, rotate, shift, invert, clear, swap */
+            json_object_set_int_member(o, "changed", out->changed);
+            json_object_set_boolean_member(o, "machine_written", out->machine_written);
+            break;
+    }
+}
+
+/**
+ * @brief Úloha pro vlákno UI: nastaví `hist_in_past` a zavolá registrovaný háček okna.
+ *
+ * Poloha v historii (replay_hist_in_past()) se čte až tady, těsně před tím, než háček rozhodne
+ * o bráně zápisu do stroje: mezi přijetím požadavku na vlákně MCP a vykonáním úlohy se mohla
+ * změnit (krok zpět, přehrávání).
+ *
+ * @param data st_MCP_PCG_WIN_CALL * (vlastní dispatch).
+ * @note Vlákno UI (cfgmain_ui_call()); háček načte atomicky (mohl se mezitím odregistrovat).
+ */
+static void _pcg_window_ui_job(void *data) {
+    st_MCP_PCG_WIN_CALL *call = (st_MCP_PCG_WIN_CALL *)data;
+    call->hist_in_past = replay_hist_in_past();
+    mcp_pcg_window_hook_fn hook = (mcp_pcg_window_hook_fn)g_atomic_pointer_get(&g_pcg_window_hook);
+    if (hook) hook(call);
+}
+
+/**
+ * @brief Pošle volání na vlákno UI a počká na něj (MCP_DISPATCH_UI_CALL_TIMEOUT_MS na vyzvednutí).
+ * @param call Volání. @return false = požadavek se nevyzvedl a nevykonal.
+ */
+static bool _pcg_window_ui_call(st_MCP_PCG_WIN_CALL *call) {
+#ifdef MZ800EMU_MCP_TEST_BUILD
+    return test_dispatch_ui_call(_pcg_window_ui_job, call, MCP_DISPATCH_UI_CALL_TIMEOUT_MS);
+#else
+    return cfgmain_ui_call(_pcg_window_ui_job, call, MCP_DISPATCH_UI_CALL_TIMEOUT_MS);
+#endif
+}
+
+/**
+ * @brief Společný konec tří příkazů okna: háček, vlákno UI, chyba, nebo JSON odpovědi.
+ *
+ * Bez háčku vrátí MCP_PCG_UNAVAILABLE_MSG (INVALID_PARAMS), jinak volání vykoná na vlákně UI
+ * (`hist_in_past` nastaví úloha _pcg_window_ui_job() až tam). Úspěch: `get` a `set` vrací stav
+ * okna, `action` výstup akce a `state`.
+ *
+ * @param req_id ID požadavku. @param call Volání na haldě (funkce ho uvolní na všech cestách).
+ * @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _pcg_window_run(int64_t req_id, st_MCP_PCG_WIN_CALL *call, char **out_response) {
+    if (!g_atomic_pointer_get(&g_pcg_window_hook)) {
+        g_free(call);
+        return _err_response(req_id, MCP_PCG_UNAVAILABLE_MSG, MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    call->result = MCP_PCG_WIN_NO_GUI; /* háček, který se mezitím odregistroval, nic nevyplní */
+    if (!_pcg_window_ui_call(call)) {
+        g_free(call);
+        return _err_response(req_id, "the user interface did not take the request within 2000 ms; nothing was done",
+                             MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+    if (call->result != MCP_PCG_WIN_OK) {
+        char msg[768];
+        const en_MCP_DISPATCH_RESULT rc = _pw_error_text(call, msg, sizeof(msg));
+        g_free(call);
+        return _err_response(req_id, msg, rc, out_response);
+    }
+    JsonObject *resp = json_object_new();
+    if (call->op == MCP_PCG_WIN_OP_ACTION) {
+        _pw_action_json(resp, call);
+        JsonObject *st = json_object_new();
+        _pw_state_json(st, &call->state);
+        json_object_set_object_member(resp, "state", st);
+    } else {
+        _pw_state_json(resp, &call->state);
+    }
+    g_free(call);
+    return _ok_response(req_id, resp, out_response);
+}
+
+#endif /* (MZARCH == 1500) || defined(MZ800EMU_MCP_TEST_BUILD) */
+
+
+/**
+ * @brief `pcg_window_get` handler - stav okna PCG Editor (MZ-1500, emulátor s oknem).
+ *
+ * Parametry žádné. Odpověď: stav okna (`open`, `tab`, `selection`, `sprites`, ... viz
+ * docs/agent/pcg.md). Chyby: bez háčku okna (mimo MZ-1500, bez debuggeru)
+ * MCP_PCG_UNAVAILABLE_MSG (INVALID_PARAMS); bez GUI a nevyzvednutý požadavek EMU_ERROR.
+ *
+ * @param req Požadavek. @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _handle_pcg_window_get(const st_JSONL_MESSAGE *req, char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+#if (MZARCH == 1500) || defined(MZ800EMU_MCP_TEST_BUILD)
+    st_MCP_PCG_WIN_CALL *call = g_new0(st_MCP_PCG_WIN_CALL, 1);
+    call->op = MCP_PCG_WIN_OP_GET;
+    return _pcg_window_run(req_id, call, out_response);
+#else
+    return _err_response(req_id, MCP_PCG_UNAVAILABLE_MSG, MCP_DISPATCH_INVALID_PARAMS, out_response);
+#endif
+}
+
+
+/**
+ * @brief `pcg_window_set` handler - otevře, zavře nebo nastaví okno PCG Editor (všechno, nebo nic).
+ *
+ * Parametry (vše nepovinné): `open`, `focus`, volby okna jako řetězce (`tab`, `zoom`, ...),
+ * přepínače, `sheet_width`, `sections`, výběr archu (`select_code` / `sel_*`) a mapy
+ * (`scr_cell` / `scr_*`), barvy plátna, `invert_planes`, `active_sprite`. Chyby parametrů
+ * INVALID_PARAMS ještě před voláním okna; kontroly proti stavu okna dělá okno. Odpověď: stav okna.
+ *
+ * @param req Požadavek. @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _handle_pcg_window_set(const st_JSONL_MESSAGE *req, char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+#if (MZARCH == 1500) || defined(MZ800EMU_MCP_TEST_BUILD)
+    st_MCP_PCG_WIN_CALL *call = g_new0(st_MCP_PCG_WIN_CALL, 1);
+    call->op = MCP_PCG_WIN_OP_SET;
+    char err[640];
+    if (!_pw_parse_set(_pcg_data_obj(req), &call->set, err, sizeof(err))) {
+        g_free(call);
+        return _err_response(req_id, err, MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    return _pcg_window_run(req_id, call, out_response);
+#else
+    return _err_response(req_id, MCP_PCG_UNAVAILABLE_MSG, MCP_DISPATCH_INVALID_PARAMS, out_response);
+#endif
+}
+
+
+/**
+ * @brief `pcg_window_action` handler - akce okna PCG Editor (sprity, export, projekt, sada znaků, undo, úpravy, ...).
+ *
+ * Parametry: `action` (povinné) a parametry akce; výchozí hodnoty známé bez stavu okna doplní
+ * dispatch (`scale` 2, `include_map` true, `count` 1024 - `first`, formát sady znaků BIN po
+ * rovinách u uložení). Chyby parametrů INVALID_PARAMS před voláním okna. Odpověď:
+ * {"action", "opened", ...výstup akce..., "state"}.
+ *
+ * @param req Požadavek. @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _handle_pcg_window_action(const st_JSONL_MESSAGE *req, char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+#if (MZARCH == 1500) || defined(MZ800EMU_MCP_TEST_BUILD)
+    st_MCP_PCG_WIN_CALL *call = g_new0(st_MCP_PCG_WIN_CALL, 1);
+    call->op = MCP_PCG_WIN_OP_ACTION;
+    char err[768];
+    if (!_pw_parse_action(_pcg_data_obj(req), &call->act, err, sizeof(err))) {
+        g_free(call);
+        return _err_response(req_id, err, MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    return _pcg_window_run(req_id, call, out_response);
+#else
+    return _err_response(req_id, MCP_PCG_UNAVAILABLE_MSG, MCP_DISPATCH_INVALID_PARAMS, out_response);
+#endif
 }
 #endif /* MZ800EMU_CFG_MCP_SERVER_ENABLED */

@@ -142,6 +142,7 @@ st_DISPATCH_STUB_STATE g_stub_state;
  */
 void dispatch_stub_reset(void) {
     memset(&g_stub_replay, 0, sizeof(g_stub_replay));
+    memset(&g_stub_ui_call, 0, sizeof(g_stub_ui_call));
     /* V1.A.1: uvolnit případné heap stringy z předchozího testu před
      * memsetem (jinak by se ztratily). */
     if (g_stub_state.snapshot_last_filepath) {
@@ -3461,6 +3462,17 @@ void audio_capture_get_psg_initial(st_AUDIO_CAPTURE_PSG_INITIAL *out)
  * ============================================================================ */
 
 st_DISPATCH_STUB_REPLAY g_stub_replay;
+
+st_DISPATCH_STUB_UI_CALL g_stub_ui_call;
+
+bool test_dispatch_ui_call(void (*fn)(void *data), void *data, int timeout_ms) {
+    (void)timeout_ms;
+    g_stub_ui_call.calls++;
+    if (g_stub_ui_call.fail) return false;
+    if (g_stub_ui_call.flip_hist_past) g_stub_replay.hist_past = !g_stub_replay.hist_past;
+    fn(data);
+    return true;
+}
 
 int g_replay_mode = REPLAY_MODE_OFF;
 int g_replay_frame_hook = 0;

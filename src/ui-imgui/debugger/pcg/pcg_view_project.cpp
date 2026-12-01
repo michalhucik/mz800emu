@@ -104,6 +104,7 @@ typedef struct st_PV_PROJECT_FILE {
     st_PCG_SNAPSHOT snap;      /**< snímek projektu (roviny, paleta, 0F0h, VRAM; barvy a CG-ROM ze stroje) */
     bool has_screen;           /**< projekt nese VRAM */
     char name[256];            /**< jméno souboru projektu bez cesty */
+    char path[PV_PATH_MAX];    /**< plná cesta (UTF-8) posledního projektu, který se úspěšně otevřel ze souboru nebo uložil; prázdná jinak (i v režimu Live, okno ji neukazuje) */
     bool confirm_open;         /**< potvrzení nahrazení spritů je otevřené */
     int confirm_then;          /**< en_PV_PRJ_CONFIRM: co po potvrzení */
     bool open_dialog_req;      /**< otevřít souborový dialog Open project při příštím kreslení */
@@ -422,23 +423,18 @@ static const char *pv_prj_err_text(en_PCG_PROJECT_ERR e)
     }
 }
 
-/**
- * @brief Načte projekt z textu a přepne okno do režimu Project (bez potvrzení).
- * @param text Text JSON.
- * @param len  Délka textu.
- * @param name Jméno souboru bez cesty.
- * @return Výsledek čtení; při chybě se nic nezmění a otevře se modál chyby.
- */
-static en_PCG_PROJECT_ERR pv_prj_apply(const char *text, size_t len, const char *name)
+en_PCG_PROJECT_ERR pv_prj_apply(const char *text, size_t len, const char *name, bool report, bool *sheet_ignored_out)
 {
+    if (sheet_ignored_out) *sheet_ignored_out = false;
     st_PCG_PROJECT *p = g_new0(st_PCG_PROJECT, 1); /* asi 520 KB: jen na haldě */
     bool sheet_ignored = false;
     const en_PCG_PROJECT_ERR e = mz1500_pcg_project_from_json(text, len, p, &sheet_ignored);
     if (e != PCG_PROJECT_OK) {
-        pv_prj_error(pv_prj_err_text(e), name, NULL);
+        if (report) pv_prj_error(pv_prj_err_text(e), name, NULL);
         g_free(p);
         return e;
     }
+    if (sheet_ignored_out) *sheet_ignored_out = sheet_ignored;
 
     /* snímek projektu: roviny, paleta, 0F0h, VRAM (bez obrazovky nulová) */
     st_PCG_SNAPSHOT *ps = &s_prj.snap;
@@ -480,6 +476,7 @@ static en_PCG_PROJECT_ERR pv_prj_apply(const char *text, size_t len, const char 
     g_free(p);
 
     snprintf(s_prj.name, sizeof(s_prj.name), "%s", name);
+    s_prj.path[0] = 0; /* cestu doplní volající, který projekt četl ze souboru */
     s_prj.mode = PCG_VIEW_MODE_PROJECT;
     s_prj.planes_dirty = false;
     pv_edit_project_undo_clear(); /* kroky undo patřily předchozímu projektu */
@@ -490,10 +487,26 @@ static en_PCG_PROJECT_ERR pv_prj_apply(const char *text, size_t len, const char 
     return PCG_PROJECT_OK;
 }
 
-/** @brief Má se před otevřením projektu potvrdit nahrazení (neuložené sprity nebo změny znaků projektu)? */
-static bool pv_prj_needs_confirm(void)
+bool pv_project_needs_confirm(void)
 {
     return (s_doc.dirty && !s_doc.sprites.empty()) || pv_project_planes_dirty();
+}
+
+/** @brief Krátké jméno pv_project_needs_confirm() pro vnitřní použití v tomto souboru. */
+#define pv_prj_needs_confirm() pv_project_needs_confirm()
+
+const char *pv_project_path(void)
+{
+    return s_prj.path;
+}
+
+int pv_project_dialog(void)
+{
+    if (s_prj.confirm_open) return MCP_PCG_WIN_DIALOG_PROJECT_REPLACE;
+    if (s_prj.discard_open) return MCP_PCG_WIN_DIALOG_PROJECT_DISCARD;
+    if (s_prj.error_open) return MCP_PCG_WIN_DIALOG_PROJECT_ERROR;
+    if (s_prj.open_dialog_req || s_prj.save_dialog_req) return MCP_PCG_WIN_DIALOG_FILE_DIALOG;
+    return MCP_PCG_WIN_DIALOG_NONE;
 }
 
 /**
@@ -516,7 +529,7 @@ int pv_project_open_text(const char *text, size_t len, const char *name)
         s_prj.confirm_open = true;
         return -1;
     }
-    return (int)pv_prj_apply(text, len, name ? name : "");
+    return (int)pv_prj_apply(text, len, name ? name : "", true, NULL);
 }
 
 char *pv_project_save_text(const st_PCG_SNAPSHOT *snap)
@@ -557,63 +570,91 @@ void pv_project_save_request(void)
     s_prj.save_dialog_req = true;
 }
 
-/**
- * @brief Přečte soubor projektu (nejvýš @ref PCG_PROJECT_FILE_MAX) a otevře ho.
- * @param path Cesta (UTF-8).
- */
-static void pv_prj_open_file(const char *path)
+/** @brief Vynuluje popis chyby souboru (smí být NULL). */
+static void pv_io_err_clear(st_PV_IO_ERR *err)
 {
+    if (err) memset(err, 0, sizeof(*err));
+}
+
+int pv_project_open_path(const char *path, bool report, st_PV_IO_ERR *err, bool *sheet_ignored)
+{
+    pv_io_err_clear(err);
+    if (sheet_ignored) *sheet_ignored = false;
     gchar *base = g_path_get_basename(path);
     GStatBuf st;
     if (g_stat(path, &st) == 0 && (guint64)st.st_size > PCG_PROJECT_FILE_MAX) {
-        pv_prj_error(_("The file is too large for a PCG project."), path, NULL);
+        if (report) pv_prj_error(_("The file is too large for a PCG project."), path, NULL);
+        if (err) err->kind = PV_IO_TOO_LARGE;
         g_free(base);
-        return;
+        return -1;
     }
     gchar *contents = NULL;
     gsize len = 0;
-    GError *err = NULL;
-    if (!g_file_get_contents(path, &contents, &len, &err)) {
-        pv_prj_error(_("Cannot read the file."), path, err ? err->message : NULL);
-        if (err) g_error_free(err);
+    GError *gerr = NULL;
+    if (!g_file_get_contents(path, &contents, &len, &gerr)) {
+        if (report) pv_prj_error(_("Cannot read the file."), path, gerr ? gerr->message : NULL);
+        if (err) {
+            err->kind = PV_IO_READ;
+            snprintf(err->msg, sizeof(err->msg), "%s", gerr ? gerr->message : "");
+        }
+        if (gerr) g_error_free(gerr);
         g_free(base);
-        return;
+        return -1;
     }
+    int rc = 0;
     if (len > PCG_PROJECT_FILE_MAX) {
-        pv_prj_error(_("The file is too large for a PCG project."), path, NULL);
+        if (report) pv_prj_error(_("The file is too large for a PCG project."), path, NULL);
+        if (err) err->kind = PV_IO_TOO_LARGE;
+        rc = -1;
     } else {
-        (void)pv_prj_apply(contents, len, base);
+        const en_PCG_PROJECT_ERR e = pv_prj_apply(contents, len, base, report, sheet_ignored);
+        if (e != PCG_PROJECT_OK) {
+            if (err) {
+                err->kind = PV_IO_CONTENT;
+                err->code = (int)e;
+            }
+            rc = -1;
+        } else {
+            snprintf(s_prj.path, sizeof(s_prj.path), "%s", path);
+        }
     }
     g_free(contents);
     g_free(base);
+    return rc;
 }
 
-/**
- * @brief Uloží projekt do souboru (g_file_set_contents(), cesta UTF-8).
- * @param snap Snímek, který okno ukazuje.
- * @param path Cesta.
- */
-static void pv_prj_save_file(const st_PCG_SNAPSHOT *snap, const char *path)
+int pv_project_save_path(const st_PCG_SNAPSHOT *snap, const char *path, bool report, st_PV_IO_ERR *err, size_t *bytes)
 {
+    pv_io_err_clear(err);
+    if (bytes) *bytes = 0;
     char *json = pv_project_save_text(snap);
     if (!json) {
-        pv_prj_error(_("The project could not be created."), path, NULL);
-        return;
+        if (report) pv_prj_error(_("The project could not be created."), path, NULL);
+        if (err) err->kind = PV_IO_ENCODE;
+        return -1;
     }
-    GError *err = NULL;
-    if (!g_file_set_contents(path, json, -1, &err)) {
-        pv_prj_error(_("Cannot write the file."), path, err ? err->message : NULL);
-        if (err) g_error_free(err);
+    GError *gerr = NULL;
+    if (!g_file_set_contents(path, json, -1, &gerr)) {
+        if (report) pv_prj_error(_("Cannot write the file."), path, gerr ? gerr->message : NULL);
+        if (err) {
+            err->kind = PV_IO_WRITE;
+            err->step = PV_IO_STEP_WRITE;
+            snprintf(err->msg, sizeof(err->msg), "%s", gerr ? gerr->message : "");
+        }
+        if (gerr) g_error_free(gerr);
         g_free(json);
-        return;
+        return -1;
     }
+    if (bytes) *bytes = strlen(json);
     g_free(json);
+    snprintf(s_prj.path, sizeof(s_prj.path), "%s", path);
     gchar *base = g_path_get_basename(path);
     pv_prj_mark_saved(base);
     char msg[160];
     snprintf(msg, sizeof(msg), _("Saved to %s"), base);
     g_free(base);
     pv_status_message(msg, UI_STATUS_OK);
+    return 0;
 }
 
 /**
@@ -652,7 +693,7 @@ void pv_project_dialogs(const st_PCG_SNAPSHOT *snap)
         } else if (s_prj.confirm_then == PV_PRJ_THEN_APPLY) {
             const std::string text = s_prj_pending;
             const std::string name = s_prj_pending_name;
-            (void)pv_prj_apply(text.data(), text.size(), name.c_str());
+            (void)pv_prj_apply(text.data(), text.size(), name.c_str(), true, NULL);
         }
     }
     if (r >= 0) {
@@ -677,20 +718,17 @@ void pv_project_dialogs(const st_PCG_SNAPSHOT *snap)
     if (ui_file_dialog_display(PCG_PROJECT_OPEN_FD_KEY)) {
         if (ImGuiFileDialog::Instance()->IsOk()) {
             const std::string path = ImGuiFileDialog::Instance()->GetFilePathName();
-            pv_prj_open_file(path.c_str());
+            (void)pv_project_open_path(path.c_str(), true, NULL, NULL);
         }
         ImGuiFileDialog::Instance()->Close();
     }
     if (ui_file_dialog_display(PCG_PROJECT_SAVE_FD_KEY)) {
         if (ImGuiFileDialog::Instance()->IsOk() && snap->valid) {
             const std::string path = ImGuiFileDialog::Instance()->GetFilePathName();
-            pv_prj_save_file(snap, path.c_str());
+            (void)pv_project_save_path(snap, path.c_str(), true, NULL, NULL);
         }
         ImGuiFileDialog::Instance()->Close();
     }
-#else
-    (void)pv_prj_open_file; /* čtení a zápis souboru testy nespouštějí (nemají souborový dialog) */
-    (void)pv_prj_save_file;
 #endif
     (void)ui_message_modal("pcg_proj_error", &s_prj.error_open, _("Project Error"), s_prj.error_text);
 #ifdef MZTEST_HEADLESS

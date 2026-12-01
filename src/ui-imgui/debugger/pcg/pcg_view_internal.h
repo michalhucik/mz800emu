@@ -26,11 +26,13 @@
 
 #include "libs/imgui/imgui.h"
 
+#include "emulator/mcp/mcp_pcg_window.h"
 #include "emulator/mzarch/mz1500/gdg/mz1500_pcg_edit.h"
 #include "emulator/mzarch/mz1500/gdg/mz1500_pcg_project.h"
 #include "emulator/mzarch/mz1500/gdg/mz1500_pcg_sprite.h"
 #include "emulator/mzarch/mz1500/gdg/mz1500_pcg_undo.h"
 #include "ui-imgui/debugger/pcg/pcg_view_ui.h"
+#include "ui-imgui/debugger/pcg/pcg_window.h"
 #include "ui-imgui/uikit/ui_widgets.h"
 
 /* ================================================================
@@ -232,6 +234,147 @@ unsigned pv_sel_codes(const st_PCG_VIEW_ARRANGE *l, uint16_t out[MZ1500_PCG_CHAR
  */
 void pv_select_code(const st_PCG_VIEW_ARRANGE *a, unsigned code);
 
+/**
+ * @brief Srovná volby a rozvržení archu a vrátí aktuální sestavení (jako začátek kreslení těla).
+ *
+ * Inicializuje stav při prvním použití, sanituje volby, sestaví upravované rozvržení, když se
+ * změnilo (pv_layout() a pv_arrange_update()), a když se ještě nikdy nic nesestavilo a rozvržení
+ * nejde sestavit, sestaví jeden úsek 1 x 1 se šířkou z voleb. Výběr archu ořízne do archu.
+ * Nevolá ImGui; volá ji kreslení těla i vrstva MCP (vlákno UI).
+ *
+ * @return Sestavení; nikdy NULL (náhradní jeden úsek jde sestavit vždy).
+ */
+const st_PCG_VIEW_ARRANGE *pv_arr_sync(void);
+
+/**
+ * @brief Proč upravované rozvržení neplatí (jako červený text panelu Layout).
+ * @return 0 platí, 1 blok některého úseku je širší než arch, 2 arch by měl víc než 512 řádků.
+ * @note Platí po pv_arr_sync(). Nevolá ImGui.
+ */
+int pv_layout_error_code(void);
+
+/**
+ * @brief Výsledek pv_section_suggest() pro volajícího (vrstva MCP).
+ *
+ * Invariant: při `ok == false` jsou ostatní pole nulová.
+ */
+typedef struct st_PV_SUGGEST_OUT {
+    bool ok;                 /**< pravidlo se nastavilo */
+    bool no_room;            /**< úsek se nerozdělil (plno úseků), pravidlo platí pro celý úsek */
+    st_PCG_VIEW_SUGGEST sg;  /**< návrh (rozměr bloku, kroky, počty dvojic, rozsah kódů struktury) */
+    unsigned section;        /**< index úseku, který dostal pravidlo */
+    unsigned new_width;      /**< nová šířka archu, když ji návrh změnil; 0 = beze změny */
+} st_PV_SUGGEST_OUT;
+
+/**
+ * @brief Navrhne pravidlo úseku z obrazovky snímku a nastaví ho (tlačítko návrhu v tabulce Sections).
+ *
+ * Podrobnosti viz definice v `pcg_view_ui.cpp`. Zpráva panelu (`sug_msg`, `sug_result`) se
+ * nastaví stejně jako po kliknutí. Nevolá ImGui; vlákno UI.
+ *
+ * @param snap Snímek stavu; nesmí být NULL.
+ * @param i    Index úseku (< počet úseků upravovaného rozvržení).
+ * @param[out] out Podrobnosti; smí být NULL.
+ * @return 1 = pravidlo nastaveno, 0 = na obrazovce není z čeho se učit (nic se nezměnilo).
+ */
+int pv_section_suggest(const st_PCG_SNAPSHOT *snap, unsigned i, st_PV_SUGGEST_OUT *out);
+
+/** @brief Záporné výsledky funkcí, které zakládají sprite (pv_sel_new_sprite(), pv_screen_grab()). */
+typedef enum en_PV_SPRITE_ERR {
+    PV_SPRITE_ERR_TOO_LARGE = -1, /**< výběr je větší než 40 x 25 */
+    PV_SPRITE_ERR_FULL = -2,      /**< seznam spritů je plný (zpráva ve stavovém řádku) */
+    PV_SPRITE_ERR_COMPOSE = -3    /**< sprite nešel složit (neplatný rozměr nebo výběr) */
+} en_PV_SPRITE_ERR;
+
+/**
+ * @brief New sprite from selection: sprite z obdélníku pozic výběru archu (prázdná místa = prázdné buňky).
+ *
+ * Sprite dostane první volné jméno `sprite_N`, přidá se na konec seznamu, stane se aktivním
+ * a okno přepne na záložku Sprites (pv_sprites_add_and_show()). Nevolá ImGui; vlákno UI.
+ *
+ * @param l Sestavené rozvržení archu; nesmí být NULL.
+ * @return Index nového spritu, nebo záporný kód en_PV_SPRITE_ERR (nic se nezměnilo, kromě
+ *         zprávy stavového řádku u plného seznamu).
+ */
+int pv_sel_new_sprite(const st_PCG_VIEW_ARRANGE *l);
+
+/**
+ * @brief Normalizovaný obdélník výběru buněk mapy obrazovky (včetně krajních).
+ * @param[out] c0 Levý sloupec. @param[out] r0 Horní řádek.
+ * @param[out] c1 Pravý sloupec. @param[out] r1 Dolní řádek. Nic z toho nesmí být NULL.
+ */
+void pv_screen_sel_get(unsigned *c0, unsigned *r0, unsigned *c1, unsigned *r1);
+
+/**
+ * @brief Kurzor výběru buněk mapy (aktivní buňka).
+ * @param[out] col Sloupec; nesmí být NULL. @param[out] row Řádek; nesmí být NULL.
+ */
+void pv_screen_sel_cursor(unsigned *col, unsigned *row);
+
+/**
+ * @brief Nastaví výběr buněk mapy jako tažení myší z levého horního do pravého dolního rohu.
+ *
+ * Kotva = levý horní roh, kurzor = pravý dolní roh. Obdélník mimo 40 x 25 nebo prázdný se
+ * nepřijme (nic se nezmění). Nevolá ImGui.
+ *
+ * @param col Levý sloupec. @param row Horní řádek.
+ * @param cols Počet sloupců (aspoň 1). @param rows Počet řádků (aspoň 1).
+ */
+void pv_screen_sel_set(unsigned col, unsigned row, unsigned cols, unsigned rows);
+
+/**
+ * @brief Kotva a kurzor výběru buněk mapy tak, jak jsou uložené (bez normalizace).
+ *
+ * Slouží k uložení výběru před dočasnou změnou a k jeho přesnému vrácení
+ * (pv_screen_sel_save(), pv_screen_sel_restore()). Invariant: sloupce 0 až 39, řádky 0 až 24.
+ */
+typedef struct st_PV_SCREEN_SEL {
+    unsigned anc_col, anc_row; /**< kotva výběru buněk */
+    unsigned cur_col, cur_row; /**< kurzor výběru buněk (aktivní buňka) */
+} st_PV_SCREEN_SEL;
+
+/**
+ * @brief Uloží kotvu a kurzor výběru buněk mapy.
+ * @param[out] out Výběr; nesmí být NULL. Nevolá ImGui.
+ */
+void pv_screen_sel_save(st_PV_SCREEN_SEL *out);
+
+/**
+ * @brief Vrátí kotvu a kurzor výběru buněk mapy uložené pv_screen_sel_save().
+ * @param in Výběr; nesmí být NULL. Hodnoty mimo 40 x 25 se nepřijmou (nic se nezmění). Nevolá ImGui.
+ */
+void pv_screen_sel_restore(const st_PV_SCREEN_SEL *in);
+
+/**
+ * @brief Grab from screen: sprite z obdélníku výběru buněk mapy nad snímkem, který okno ukazuje.
+ *
+ * Buňka s povoleným PCG dá svůj kód, buňka bez PCG prázdnou buňku spritu. Sprite dostane
+ * první volné jméno `sprite_N`, přidá se na konec seznamu, stane se aktivním a okno přepne
+ * na záložku Sprites. Nevolá ImGui; vlákno UI.
+ *
+ * @param snap Platný snímek; nesmí být NULL.
+ * @return Index nového spritu, nebo záporný kód en_PV_SPRITE_ERR.
+ */
+int pv_screen_grab(const st_PCG_SNAPSHOT *snap);
+
+/**
+ * @brief Výsledek operace editace znaků (funkce `pv_edit_*`, které volá tlačítko, klávesa i vrstva MCP).
+ *
+ * Kromě PV_EDIT_OK a PV_EDIT_PAL_FAILED se nic nezměnilo (ani zásobník undo).
+ */
+typedef enum en_PV_EDIT_RES {
+    PV_EDIT_OK = 0,        /**< provedeno (u prázdné změny: nebylo co měnit) */
+    PV_EDIT_BLOCKED,       /**< pv_edit_blocked(): neplatný snímek nebo Freeze v režimu Live */
+    PV_EDIT_BUSY,          /**< tah nebo tažení na plátně */
+    PV_EDIT_SEL_TOO_LARGE, /**< výběr větší než 8 x 8 znaků */
+    PV_EDIT_SEL_NO_CHARS,  /**< výběr bez znaků */
+    PV_EDIT_NOT_SQUARE,    /**< otočení nečtvercového výběru */
+    PV_EDIT_NEED_TWO,      /**< prohození bez právě dvou znaků */
+    PV_EDIT_NO_STEP,       /**< undo / redo: zásobník prázdný */
+    PV_EDIT_WRITE_FAILED,  /**< zápis znaků do stroje selhal, nic se nezměnilo */
+    PV_EDIT_PAL_FAILED     /**< znaky zapsané, paleta ne (undo kroku s paletou, Write to machine) */
+} en_PV_EDIT_RES;
+
 /* ================================================================
  * Textury, zvětšení, otisk
  * ================================================================ */
@@ -350,9 +493,12 @@ void pv_card_character(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l
  * `Write breakpoint %d already exists.` s ID existujícího.
  *
  * @param spec Popis; nesmí být NULL.
+ * @param[out] out_id ID nového nebo existujícího breakpointu (-1 při neúspěchu); smí být NULL.
+ * @return Výsledek pcg_window_break_on_write().
  * @pre UI vlákno; blokuje do zpracování příkazu vláknem emulace (s časovým limitem).
+ * @note Nevolá ImGui.
  */
-void pv_bp_create(const st_PCG_BP_SPEC *spec);
+en_PCG_BP_RESULT pv_bp_create(const st_PCG_BP_SPEC *spec, int *out_id);
 
 /**
  * @brief Položka kontextové nabídky "Break on write to this character" s bublinou, co breakpoint chytí.
@@ -434,6 +580,248 @@ bool pv_combo_named(const char *id, const char *fmt, const char *const *items, i
 /* ================================================================
  * Záložka Screen (pcg_view_screen.cpp)
  * ================================================================ */
+
+/* ================================================================
+ * Soubory bez modálů (volá je dialog okna i vrstva MCP)
+ * ================================================================ */
+
+/** @brief Největší délka cesty souboru včetně nuly (UTF-8), kterou tělo drží (cesta projektu). */
+#define PV_PATH_MAX 1024u
+
+/** @brief Druh chyby souboru v @ref st_PV_IO_ERR. */
+typedef enum en_PV_IO_KIND {
+    PV_IO_NONE = 0,       /**< žádná chyba */
+    PV_IO_READ,           /**< soubor nejde přečíst (`msg` = zpráva GLib) */
+    PV_IO_TOO_LARGE,      /**< soubor je větší než 4 MB */
+    PV_IO_WRITE,          /**< zápis selhal (`step`, `err_no`, u projektu `msg` = zpráva GLib) */
+    PV_IO_CONTENT,        /**< obsah neplatí (`code` = en_PCG_PROJECT_ERR nebo en_PCG_FILE_ERR, podrobnosti v polích) */
+    PV_IO_PNG_UNREADABLE, /**< obrázek nejde dekódovat (`msg` = zpráva SDL) */
+    PV_IO_ENCODE,         /**< data nešla složit nebo zakódovat (PNG, JSON) */
+    PV_IO_NOTHING,        /**< není co exportovat */
+    PV_IO_MACHINE,        /**< obsah se přečetl, ale zápis do stroje selhal (nic se nezměnilo) */
+    PV_IO_BLOCKED         /**< editace je zakázaná nebo na plátně probíhá tah (pv_edit_op_begin()) */
+} en_PV_IO_KIND;
+
+/** @brief Krok zápisu souboru v @ref st_PV_IO_ERR (`step`). */
+typedef enum en_PV_IO_STEP {
+    PV_IO_STEP_NONE = 0,  /**< bez kroku */
+    PV_IO_STEP_OPEN,      /**< otevření souboru */
+    PV_IO_STEP_WRITE,     /**< zápis dat */
+    PV_IO_STEP_CLOSE      /**< zavření souboru */
+} en_PV_IO_STEP;
+
+/**
+ * @brief Popis chyby souboru pro volajícího, který chybu neukazuje v modálu (vrstva MCP).
+ *
+ * Invariant: při `kind == PV_IO_NONE` jsou ostatní pole nulová. Pole `x` až `from` platí jen
+ * u `kind == PV_IO_CONTENT` sady znaků (podrobnosti textu chyby jako modál Load Failed).
+ */
+typedef struct st_PV_IO_ERR {
+    int kind;         /**< en_PV_IO_KIND */
+    int step;         /**< en_PV_IO_STEP (u zápisu) */
+    int code;         /**< en_PCG_PROJECT_ERR nebo en_PCG_FILE_ERR (u PV_IO_CONTENT) */
+    int err_no;       /**< errno zápisu (0 = bez systémové chyby) */
+    unsigned x, y;    /**< bod obrázku s chybou (PNG) */
+    unsigned w, h;    /**< rozměr obrázku (PNG) */
+    unsigned idx_a, idx_b; /**< dva indexy stejné barvy (PNG_AMBIGUOUS) */
+    uint32_t rgba;    /**< barva bodu 0xRRGGBBAA (PNG) */
+    size_t len;       /**< délka souboru (BIN) */
+    unsigned from;    /**< první cílový znak (BIN) */
+    char msg[400];    /**< zpráva GLib nebo SDL (může být v jazyce systému) */
+} st_PV_IO_ERR;
+
+/**
+ * @brief Zapíše data do souboru (g_fopen(): cesta v UTF-8 i na Windows) bez modálu a bez zprávy.
+ * @param path Cílový soubor; nesmí být NULL.
+ * @param data Data; nesmí být NULL při `len > 0`.
+ * @param len  Délka v bajtech.
+ * @param[out] err Popis chyby (PV_IO_WRITE s krokem a errno); smí být NULL.
+ * @return 0 = zapsáno celé; -1 = chyba (při selhání zápisu nebo zavření může zůstat neúplný soubor).
+ * @note Nevolá ImGui. Volá ji pv_export_write_file() a vrstva MCP.
+ */
+int pv_write_file_raw(const char *path, const void *data, size_t len, st_PV_IO_ERR *err);
+
+/**
+ * @brief Zpráva stavového řádku `Saved to <jméno souboru>` (jako po uložení exportu).
+ * @param path Cesta souboru; nesmí být NULL.
+ * @note Nevolá ImGui.
+ */
+void pv_status_saved(const char *path);
+
+/**
+ * @brief Obrázek PNG archu (celý arch, nebo obdélník výběru) s pohledem a paletou z voleb okna.
+ * @param snap Platný snímek; nesmí být NULL. @param l Sestavené rozvržení; nesmí být NULL.
+ * @param selection true = jen obdélník výběru. @param scale Zvětšení 1 až 8.
+ * @param grid Mřížka mezi znaky. @param transparent Zachovat průhlednost.
+ * @param[out] out_len Délka PNG; nesmí být NULL. @param[out] out_w Šířka; smí být NULL.
+ * @param[out] out_h Výška; smí být NULL.
+ * @return PNG (uvolnit g_free()), NULL při chybě. @note Nevolá ImGui.
+ */
+uint8_t *pv_export_encode(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, bool selection, unsigned scale, bool grid, bool transparent,
+                          size_t *out_len, unsigned *out_w, unsigned *out_h);
+
+/** @brief Má se před otevřením projektu potvrdit nahrazení (neuložené sprity nebo změny znaků projektu)? */
+bool pv_project_needs_confirm(void);
+
+/**
+ * @brief Plná cesta posledního projektu, který se úspěšně otevřel ze souboru nebo uložil.
+ * @return Cesta (UTF-8, statický buffer); prázdná, dokud žádný nebyl (i v režimu Live). Okno ji neukazuje.
+ */
+const char *pv_project_path(void);
+
+/**
+ * @brief Načte projekt z textu a přepne okno do režimu Project (bez potvrzení).
+ *
+ * Úspěch viz pv_project_open_text(). Cesta projektu (pv_project_path()) se vynuluje; doplní ji
+ * volající, který četl soubor.
+ *
+ * @param text Text JSON; nesmí být NULL. @param len Délka textu.
+ * @param name Jméno souboru bez cesty; nesmí být NULL.
+ * @param report true = chybu ukázat v modálu chyby projektu; false = bez modálu.
+ * @param[out] sheet_ignored Rozvržení `sheet` v projektu neplatí a zůstalo stávající; smí být NULL.
+ * @return Výsledek čtení; při chybě se nic nezmění. @note Nevolá ImGui.
+ */
+en_PCG_PROJECT_ERR pv_prj_apply(const char *text, size_t len, const char *name, bool report, bool *sheet_ignored);
+
+/**
+ * @brief Přečte soubor projektu (nejvýš @ref PCG_PROJECT_FILE_MAX) a otevře ho (bez potvrzení).
+ * @param path Cesta (UTF-8); nesmí být NULL.
+ * @param report true = chybu ukázat v modálu chyby projektu (cesta souborového dialogu).
+ * @param[out] err Popis chyby (PV_IO_TOO_LARGE, PV_IO_READ, PV_IO_CONTENT s en_PCG_PROJECT_ERR); smí být NULL.
+ * @param[out] sheet_ignored Viz pv_prj_apply(); smí být NULL.
+ * @return 0 = otevřeno (cesta projektu = @p path); -1 = chyba, nic se nezměnilo.
+ * @note Nevolá ImGui; vlákno UI.
+ */
+int pv_project_open_path(const char *path, bool report, st_PV_IO_ERR *err, bool *sheet_ignored);
+
+/**
+ * @brief Uloží projekt do souboru (g_file_set_contents(), cesta UTF-8).
+ *
+ * Úspěch: dokument i znaky bez neuložené změny, v režimu Project jméno projektu podle souboru,
+ * cesta projektu = @p path, stavový řádek `Saved to <jméno souboru>`. Existující soubor přepíše.
+ *
+ * @param snap Snímek, který okno ukazuje; nesmí být NULL. @param path Cesta; nesmí být NULL.
+ * @param report true = chybu ukázat v modálu chyby projektu.
+ * @param[out] err Popis chyby (PV_IO_ENCODE, PV_IO_WRITE se zprávou GLib); smí být NULL.
+ * @param[out] bytes Délka zapsaného textu; smí být NULL.
+ * @return 0 = uloženo; -1 = chyba. @note Nevolá ImGui; vlákno UI.
+ */
+int pv_project_save_path(const st_PCG_SNAPSHOT *snap, const char *path, bool report, st_PV_IO_ERR *err, size_t *bytes);
+
+/**
+ * @brief Načte sadu znaků do aktivního režimu jako jeden krok undo (cesta tlačítka Load).
+ *
+ * Neúspěšný zápis do stroje ohlásí stavový řádek (pv_edit_op_commit()). Úspěch ohlásí počet
+ * znaků ve stavovém řádku.
+ *
+ * @param snap Snímek, který okno ukazuje; nesmí být NULL. @param data Obsah souboru.
+ * @param len Délka. @param fmt Formát (en_PCG_FILE_FORMAT). @param from První cílový znak (BIN).
+ * @param pal_mode Paleta pro barvy PNG: 0 stroj, 1 identita.
+ * @param report true = chybu obsahu ukázat v modálu Load Failed; false = jen do @p err.
+ * @param[out] err Popis chyby (PV_IO_BLOCKED, PV_IO_CONTENT, PV_IO_PNG_UNREADABLE, PV_IO_MACHINE); smí být NULL.
+ * @param[out] chars Počet načtených znaků (0 při chybě); smí být NULL.
+ * @param[out] changed Počet znaků, které se opravdu změnily a zapsaly; smí být NULL.
+ * @return en_PCG_FILE_ERR (PCG_FILE_OK i při PV_IO_MACHINE); -1 = editace je zakázaná, nebo PNG
+ *         nejde dekódovat. @note Nevolá ImGui; vlákno UI.
+ */
+int pv_files_load(const st_PCG_SNAPSHOT *snap, const uint8_t *data, size_t len, int fmt, unsigned from, int pal_mode, bool report, st_PV_IO_ERR *err,
+                  unsigned *chars, unsigned *changed);
+
+/**
+ * @brief Přečte soubor sady znaků (nejvýš 4 MB).
+ * @param path Cesta (UTF-8); nesmí být NULL.
+ * @param[out] data Obsah (uvolnit g_free()); NULL při chybě. @param[out] len Délka.
+ * @param[out] err Popis chyby (PV_IO_TOO_LARGE, PV_IO_READ); smí být NULL.
+ * @return 0 = přečteno; -1 = chyba. @note Nevolá ImGui.
+ */
+int pv_files_read_path(const char *path, uint8_t **data, size_t *len, st_PV_IO_ERR *err);
+
+/**
+ * @brief Data souboru sady znaků.
+ * @param snap Snímek, který okno ukazuje (platný); nesmí být NULL. @param fmt Formát.
+ * @param from První znak (BIN). @param count Počet znaků (BIN).
+ * @param pal_mode Paleta obrázku (PNG): 0 stroj, 1 identita. @param[out] len Délka dat.
+ * @return Data (uvolnit g_free()); NULL při mezích mimo rozsah nebo chybě složení či kódování PNG.
+ * @note Nevolá ImGui.
+ */
+uint8_t *pv_files_encode(const st_PCG_SNAPSHOT *snap, int fmt, unsigned from, unsigned count, int pal_mode, size_t *len);
+
+/**
+ * @brief Výchozí návěští zdroje exportu: jméno spritu upravené na návěští, u výběru `pcg_selection`.
+ * @param selection Zdroj je výběr archu. @param sprite Index spritu (u zdroje spritu).
+ * @param[out] out Výstup; nesmí být NULL. @param size Velikost výstupu.
+ */
+void pv_txe_default_label(bool selection, int sprite, char *out, size_t size);
+
+/**
+ * @brief Složí textový export (mz1500_pcg_export_text()) nad rovinami snímku.
+ * @param snap Platný snímek. @param l Sestavené rozvržení archu.
+ * @param selection Zdroj je výběr archu (kódy po řádcích pozic bez prázdných míst).
+ * @param sprite Index spritu (u zdroje spritu: jedinečné kódy v pořadí prvního výskytu).
+ * @param fmt Tvar textu (en_PCG_TEXT_FORMAT). @param label Návěští.
+ * @param include_map Mapa buněk spritu (jen ASM). @param[out] out_len Délka bez nuly; smí být NULL.
+ * @return Text (uvolnit g_free()); NULL bez zdroje. @note Nevolá ImGui.
+ */
+char *pv_txe_compose(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, bool selection, int sprite, int fmt, const char *label,
+                     bool include_map, size_t *out_len);
+
+/**
+ * @brief Obrázek PNG spritu (pohled a paleta z voleb okna).
+ * @param snap Platný snímek. @param s Sprite. @param scale Zvětšení 1 až 8.
+ * @param grid Mřížka mezi buňkami. @param transparent Zachovat průhlednost.
+ * @param[out] out_len Délka PNG; nesmí být NULL. @param[out] out_w Šířka; smí být NULL.
+ * @param[out] out_h Výška; smí být NULL.
+ * @return PNG (uvolnit g_free()), NULL při chybě. @note Nevolá ImGui.
+ */
+uint8_t *pv_txe_png(const st_PCG_SNAPSHOT *snap, const st_PCG_SPRITE *s, unsigned scale, bool grid, bool transparent, size_t *out_len,
+                    unsigned *out_w, unsigned *out_h);
+
+/**
+ * @brief Přejmenuje sprite; neplatné nebo použité jméno se nepřijme a stavový řádek to řekne.
+ * @param i Index spritu. @param name Nové jméno; nesmí být NULL.
+ * @return Výsledek pv_doc_rename(). @note Nevolá ImGui.
+ */
+bool pv_sprites_rename(int i, const char *name);
+
+/**
+ * @brief Smaže sprite (tělo potvrzení Delete Sprite, bez dotazu) a ukončí rozpracované úpravy jména.
+ * @param i Index spritu (mimo rozsah = nic). @note Nevolá ImGui.
+ */
+void pv_sprites_delete(int i);
+
+/**
+ * @brief Zkopíruje sprite (Duplicate): kopie hned za něj, stane se aktivní.
+ * @param i Index spritu.
+ * @return Index kopie, -1 = mimo rozsah nebo plný seznam (nic se nezměnilo). @note Nevolá ImGui.
+ */
+int pv_sprites_duplicate(int i);
+
+/* ================================================================
+ * Otevřené dialogy (pro vrstvu MCP; hodnoty en_MCP_PCG_WIN_DIALOG)
+ * ================================================================ */
+
+/**
+ * @brief Otevřený (nebo k otevření připravený) dialog projektu.
+ * @return MCP_PCG_WIN_DIALOG_PROJECT_REPLACE, _PROJECT_DISCARD, _PROJECT_ERROR, _FILE_DIALOG
+ *         (požadavek na souborový dialog Open / Save project), nebo _NONE. @note Nevolá ImGui.
+ */
+int pv_project_dialog(void);
+
+/** @brief Je otevřený (nebo k otevření připravený) modál Write to Machine? @note Nevolá ImGui. */
+bool pv_edit_write_dialog_open(void);
+
+/**
+ * @brief Otevřený (nebo k otevření připravený) dialog sady znaků.
+ * @return MCP_PCG_WIN_DIALOG_SAVE_CHARACTERS, _LOAD_CHARACTERS, _LOAD_FAILED, _FILE_DIALOG
+ *         (požadavek na souborový dialog Load characters), nebo _NONE. @note Nevolá ImGui.
+ */
+int pv_files_dialog(void);
+
+/**
+ * @brief Otevřený (nebo k otevření připravený) dialog záložky Sprites.
+ * @return MCP_PCG_WIN_DIALOG_EXPORT, _NEW_SPRITE, _DELETE_SPRITE, nebo _NONE. @note Nevolá ImGui.
+ */
+int pv_sprites_dialog(void);
 
 /** @brief Vrátí stav záložky Screen do výchozího stavu (výběr buněk, kotva, mezipaměti); texturu neruší. */
 void pv_screen_reset(void);
@@ -832,8 +1220,94 @@ bool pv_edit_op_commit(const st_PCG_EDIT_SET *changed, const char *label);
  *
  * @param snap Snímek, který okno ukazuje; nesmí být NULL. Při zakázané editaci nic.
  * @param redo false = undo, true = redo.
+ * @param[out] conflicts Počet znaků kroku, které mezitím změnil program (jen Live; 0 v režimu
+ *                       Project); smí být NULL.
+ * @return PV_EDIT_OK; PV_EDIT_BLOCKED, PV_EDIT_BUSY (tah na plátně), PV_EDIT_NO_STEP (zásobník
+ *         prázdný) a PV_EDIT_WRITE_FAILED nic nezmění; PV_EDIT_PAL_FAILED = znaky zapsané
+ *         a zásobník posunutý, paleta ne.
+ * @note Nevolá ImGui (zprávy jen do stavového řádku); vlákno UI.
  */
-void pv_edit_undo(const st_PCG_SNAPSHOT *snap, bool redo);
+en_PV_EDIT_RES pv_edit_undo(const st_PCG_SNAPSHOT *snap, bool redo, unsigned *conflicts);
+
+/**
+ * @brief Smí se teď spustit jednorázová úprava?
+ * @param snap Snímek, který okno ukazuje; nesmí být NULL.
+ * @return true = editace povolená (pv_edit_blocked() je false) a na plátně neprobíhá tah ani
+ *         tažení tvaru.
+ * @note Nevolá ImGui.
+ */
+bool pv_edit_ready_for(const st_PCG_SNAPSHOT *snap);
+
+/**
+ * @brief Geometrická úprava výběru jako jedné plochy (zrcadlo, otočení, posun o bod s rotací); jeden krok undo.
+ *
+ * Výběr větší než 8 x 8 znaků, výběr bez znaků a otočení nečtvercového výběru ohlásí stavový
+ * řádek a nic nezmění. Cíl zápisu podle režimu (pv_edit_commit()).
+ *
+ * @param snap Snímek, který okno ukazuje; nesmí být NULL.
+ * @param l    Sestavené rozvržení archu; nesmí být NULL.
+ * @param op   Úprava.
+ * @param[out] changed Počet změněných znaků (0 = nebylo co měnit nebo chyba); smí být NULL.
+ * @return PV_EDIT_OK, PV_EDIT_BLOCKED, PV_EDIT_BUSY, PV_EDIT_SEL_TOO_LARGE, PV_EDIT_SEL_NO_CHARS,
+ *         PV_EDIT_NOT_SQUARE, nebo PV_EDIT_WRITE_FAILED (nic se nezapsalo, krok undo nevznikl).
+ * @note Nevolá ImGui; vlákno UI; v režimu Live blokuje do zpracování zápisu vláknem emulace.
+ */
+en_PV_EDIT_RES pv_edit_transform(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, en_PCG_EDIT_XFORM op, unsigned *changed);
+
+/**
+ * @brief Inverze vybraných rovin všech znaků výběru (bajty `^= 0xFF`); jeden krok undo.
+ * @param snap Snímek, který okno ukazuje; nesmí být NULL.
+ * @param l    Sestavené rozvržení archu; nesmí být NULL.
+ * @param mask Roviny: bit 0 modrá, bit 1 červená, bit 2 zelená (0 = nic, PV_EDIT_OK bez změny).
+ * @param[out] changed Počet změněných znaků; smí být NULL.
+ * @return PV_EDIT_OK, PV_EDIT_BLOCKED, PV_EDIT_BUSY, PV_EDIT_SEL_NO_CHARS (bez zprávy), nebo
+ *         PV_EDIT_WRITE_FAILED.
+ * @note Nevolá ImGui; vlákno UI.
+ */
+en_PV_EDIT_RES pv_edit_invert(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, unsigned mask, unsigned *changed);
+
+/**
+ * @brief Prohodí bajty dvou znaků výběru; jeden krok undo.
+ * @param snap Snímek, který okno ukazuje; nesmí být NULL.
+ * @param l    Sestavené rozvržení archu; nesmí být NULL.
+ * @param[out] changed Počet změněných znaků; smí být NULL.
+ * @return PV_EDIT_OK, PV_EDIT_BLOCKED, PV_EDIT_BUSY, PV_EDIT_NEED_TWO (výběr nemá právě dva
+ *         znaky; zpráva ve stavovém řádku), nebo PV_EDIT_WRITE_FAILED.
+ * @note Nevolá ImGui; vlákno UI.
+ */
+en_PV_EDIT_RES pv_edit_swap(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, unsigned *changed);
+
+/**
+ * @brief Delete: vymaže všechny znaky výběru archu (jeden krok undo).
+ *
+ * Nekontroluje pv_edit_ready_for() (dělá to volající: klávesa, tlačítko, vrstva MCP).
+ *
+ * @param snap Snímek, který okno ukazuje (platný, editace povolená); nesmí být NULL.
+ * @param l    Sestavené rozvržení archu; nesmí být NULL.
+ * @param[out] changed Počet změněných znaků; smí být NULL.
+ * @return PV_EDIT_OK, PV_EDIT_SEL_NO_CHARS (výběr jen z prázdných míst, bez zprávy), nebo
+ *         PV_EDIT_WRITE_FAILED.
+ * @note Nevolá ImGui; vlákno UI.
+ */
+en_PV_EDIT_RES pv_edit_clear_selection(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l, unsigned *changed);
+
+/**
+ * @brief Write to machine: zapíše odlišné znaky projektu (a volitelně jeho paletu) do stroje a vloží krok do zásobníku Live.
+ *
+ * Krok undo nese znaky, když se zapsaly, a paletu, když se zapsala i ona; při neúspěchu
+ * zápisu znaků se krok nevloží. Úspěch ohlásí stavový řádek (`Wrote %u characters to the machine.`).
+ *
+ * @param live     Platný snímek stroje; nesmí být NULL.
+ * @param project  Snímek projektu; nesmí být NULL.
+ * @param with_pal Zapsat i paletu.
+ * @param[out] written     Počet zapsaných znaků (0 při chybě); smí být NULL.
+ * @param[out] pal_written Paleta se zapsala; smí být NULL.
+ * @return PV_EDIT_OK, PV_EDIT_WRITE_FAILED (nic se nezapsalo), nebo PV_EDIT_PAL_FAILED (znaky
+ *         zapsané, krok undo bez palety, paleta stroje může být zapsaná jen zčásti).
+ * @pre Okno je v režimu Project (kontroluje volající). @note Nevolá ImGui; vlákno UI.
+ */
+en_PV_EDIT_RES pv_edit_write_machine(const st_PCG_SNAPSHOT *live, const st_PCG_SNAPSHOT *project, bool with_pal, unsigned *written,
+                                     bool *pal_written);
 
 /**
  * @brief Copy bytes: text s bajty tří rovin všech znaků výběru (řádek `04C: B .. | R .. | G ..`) do schránky systému.
