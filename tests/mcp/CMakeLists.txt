@@ -1783,6 +1783,26 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # MZ-800: poloha čtení v instrukci Z80 podle délek M-cyklů (pipe)
+    # -----------------------------------------------------------
+    # Měřicí program tests/data/z80_mcycle/zt_mcycle.mzf dal na skutečném
+    # MZ-800 (2026-12-01) vzdálenosti čtení HBLN podle Zilog UM0080: INI,
+    # IND, INIR čtou port v T13, LD A,(IX+d) a BIT b,(IX+d) data v T19.
+    add_test(
+        NAME    mcp_z80_mcycle
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_z80_mcycle.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_z80_mcycle PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_z80_mcycle "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # MZ-800: input_send_joystick i na portu bez zařízení (pipe)
     # -----------------------------------------------------------
     # Výchozí INI má joy1_type = joy2_type = NONE; stisk z MCP musí program

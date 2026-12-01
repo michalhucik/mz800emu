@@ -195,6 +195,15 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
 #define FETCH() (cpu->op_tstate += 3, _mrd(cpu, rPC++, 0, _mrd_d))
 #endif
 
+    /* Vnitřní takty instrukce (bez přístupu na sběrnici) před dalším přístupem.
+     * Přístupová makra (M1_FETCH, FETCH, RD, WR, IO_RD, IO_WR) přičítají jen
+     * délku svého M-cyklu; delší M-cyklus (Zilog UM0080, např. PUSH rr 11 =
+     * 5, 3, 3) nebo M-cyklus bez přístupu před dalším přístupem posune čas
+     * dalšího přístupu o n T. Celková délka instrukce v NEXT(c) se nemění.
+     * Na MZ-800 ověřeno měřením polohy čtení (emu-experiments z80-mcycle:
+     * INI čte port v T13, LD r,(IX+d) a BIT b,(IX+d) čtou data v T19). */
+#define TINT(n)         (cpu->op_tstate += (n))
+
 #define IO_RD(port)     (cpu->op_tstate += 4, _prd(cpu, (port), _prd_d))
 #define IO_WR(port, val) do { cpu->op_tstate += 4; _pwr(cpu, (port), (val), _pwr_d); } while(0)
 /* Čtení 16bitové hodnoty z paměti: nejdřív nižší bajt z addr, pak vyšší
@@ -220,8 +229,10 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
      * dřív) zůstává pro LD (nn),rr. */
 #define WR16_STACK(addr, val) do { WR((uint16_t)((addr) + 1), (uint8_t)((val) >> 8)); WR((addr), (uint8_t)((val) & 0xFF)); } while(0)
 
-    /* PUSH/POP přes lokální SP a RD16/WR16_STACK makra */
-#define PUSH(val) do { rSP -= 2; WR16_STACK(rSP, val); } while(0)
+    /* PUSH/POP přes lokální SP a RD16/WR16_STACK makra. Před zápisy na zásobník
+     * je vždy jeden vnitřní takt (UM0080): PUSH rr a RST 11 = 5, 3, 3,
+     * PUSH IX/IY 15 = 4, 5, 3, 3, CALL nn a CALL cc,nn 17 = 4, 3, 4, 3, 3. */
+#define PUSH(val) do { rSP -= 2; TINT(1); WR16_STACK(rSP, val); } while(0)
 #define POP() (tmp16 = RD16(rSP), rSP += 2, tmp16)
 
 #if Z80_DIRECT_REGS
@@ -321,46 +332,57 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
 
     /* Aritmetické operace používající lokální cache */
 
-    /* 8bit ADD - vrací výsledek, nastavuje rF */
+    /* 8bit ADD - vrací výsledek, nastavuje rF. ADD8, ADC8, SUB8 a SBC8
+     * vyhodnotí každý argument jen jednou: argument bývá RD() nebo FETCH()
+     * a každé vyhodnocení je přístup na sběrnici (dřív ADD A,(HL) četlo
+     * paměť třikrát). */
 #define ADD8(a, b) ({ \
-    uint16_t _r16 = (a) + (b); \
+    uint8_t _a = (a); \
+    uint8_t _b = (b); \
+    uint16_t _r16 = _a + _b; \
     uint8_t _r8 = (uint8_t)_r16; \
     F_WRITE = sz53_table[_r8] \
        | ((_r16 >> 8) & CF) \
-       | (((a) ^ (b) ^ _r8) & HF) \
-       | ((((a) ^ (b) ^ 0x80) & ((a) ^ _r8) & 0x80) >> 5); \
+       | ((_a ^ _b ^ _r8) & HF) \
+       | (((_a ^ _b ^ 0x80) & (_a ^ _r8) & 0x80) >> 5); \
     _r8; })
 
     /* 8bit ADC */
 #define ADC8(a, b) ({ \
-    uint16_t _r16 = (a) + (b) + (rF & CF); \
+    uint8_t _a = (a); \
+    uint8_t _b = (b); \
+    uint16_t _r16 = _a + _b + (rF & CF); \
     uint8_t _r8 = (uint8_t)_r16; \
     F_WRITE = sz53_table[_r8] \
        | ((_r16 >> 8) & CF) \
-       | (((a) ^ (b) ^ _r8) & HF) \
-       | ((((a) ^ (b) ^ 0x80) & ((a) ^ _r8) & 0x80) >> 5); \
+       | ((_a ^ _b ^ _r8) & HF) \
+       | (((_a ^ _b ^ 0x80) & (_a ^ _r8) & 0x80) >> 5); \
     _r8; })
 
     /* 8bit SUB */
 #define SUB8(a, b) ({ \
-    uint16_t _r16 = (a) - (b); \
+    uint8_t _a = (a); \
+    uint8_t _b = (b); \
+    uint16_t _r16 = _a - _b; \
     uint8_t _r8 = (uint8_t)_r16; \
     F_WRITE = sz53_table[_r8] \
        | ((_r16 >> 8) & CF) \
        | NF \
-       | (((a) ^ (b) ^ _r8) & HF) \
-       | ((((a) ^ (b)) & ((a) ^ _r8) & 0x80) >> 5); \
+       | ((_a ^ _b ^ _r8) & HF) \
+       | (((_a ^ _b) & (_a ^ _r8) & 0x80) >> 5); \
     _r8; })
 
     /* 8bit SBC */
 #define SBC8(a, b) ({ \
-    uint16_t _r16 = (a) - (b) - (rF & CF); \
+    uint8_t _a = (a); \
+    uint8_t _b = (b); \
+    uint16_t _r16 = _a - _b - (rF & CF); \
     uint8_t _r8 = (uint8_t)_r16; \
     F_WRITE = sz53_table[_r8] \
        | ((_r16 >> 8) & CF) \
        | NF \
-       | (((a) ^ (b) ^ _r8) & HF) \
-       | ((((a) ^ (b)) & ((a) ^ _r8) & 0x80) >> 5); \
+       | ((_a ^ _b ^ _r8) & HF) \
+       | (((_a ^ _b) & (_a ^ _r8) & 0x80) >> 5); \
     _r8; })
 
     /* AND */
@@ -770,7 +792,7 @@ check_interrupts:
     op_0F: { uint8_t c = rA & 1; rA = (rA >> 1) | (c << 7); F_WRITE = (rF & (SF|ZF|PF)) | (rA & (F3|F5)) | c; NEXT(4); }
 
     /* DJNZ */
-    op_10: { int8_t d = (int8_t)FETCH(); rB--; if (rB != 0) { rPC += d; rWZ = rPC; NEXT(13); } else { NEXT(8); } }
+    op_10: { TINT(1); int8_t d = (int8_t)FETCH(); rB--; if (rB != 0) { rPC += d; rWZ = rPC; NEXT(13); } else { NEXT(8); } }
 
     /* LD DE, nn */
     op_11: rE = FETCH(); rD = FETCH(); NEXT(10);
@@ -884,13 +906,13 @@ check_interrupts:
     op_33: rSP++; NEXT(6);
 
     /* INC (HL) */
-    op_34: { uint8_t v = RD(HL_VAL); WR(HL_VAL, INC8(v)); NEXT(11); }
+    op_34: { uint8_t v = RD(HL_VAL); TINT(1); WR(HL_VAL, INC8(v)); NEXT(11); }
 
     /* DEC (HL) */
-    op_35: { uint8_t v = RD(HL_VAL); WR(HL_VAL, DEC8(v)); NEXT(11); }
+    op_35: { uint8_t v = RD(HL_VAL); TINT(1); WR(HL_VAL, DEC8(v)); NEXT(11); }
 
     /* LD (HL), n */
-    op_36: WR(HL_VAL, FETCH()); NEXT(10);
+    op_36: { uint8_t n = FETCH(); WR(HL_VAL, n); NEXT(10); }
 
     /* SCF */
     op_37: F_WRITE = (rF & (SF|ZF|PF)) | (((rQ ^ rF) | rA) & (F3|F5)) | CF; NEXT(4);
@@ -1090,14 +1112,14 @@ check_interrupts:
     op_BF: CP8(rA); NEXT(4);
 
     /* RET NZ/Z/NC/C/PO/PE/P/M (fire ret_cb jen v taken-větvi) */
-    op_C0: if (!(rF & ZF)) { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
-    op_C8: if (rF & ZF)    { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
-    op_D0: if (!(rF & CF)) { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
-    op_D8: if (rF & CF)    { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
-    op_E0: if (!(rF & PF)) { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
-    op_E8: if (rF & PF)    { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
-    op_F0: if (!(rF & SF)) { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
-    op_F8: if (rF & SF)    { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
+    op_C0: TINT(1); if (!(rF & ZF)) { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
+    op_C8: TINT(1); if (rF & ZF)    { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
+    op_D0: TINT(1); if (!(rF & CF)) { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
+    op_D8: TINT(1); if (rF & CF)    { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
+    op_E0: TINT(1); if (!(rF & PF)) { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
+    op_E8: TINT(1); if (rF & PF)    { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
+    op_F0: TINT(1); if (!(rF & SF)) { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
+    op_F8: TINT(1); if (rF & SF)    { FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(11); } else { NEXT(5); }
 
     /* RET */
     op_C9: FIRE_RET(); rPC = POP(); rWZ = rPC; NEXT(10);
@@ -1187,7 +1209,7 @@ check_interrupts:
     op_EB: { uint8_t t; t = rD; rD = rH; rH = t; t = rE; rE = rL; rL = t; NEXT(4); }
 
     /* EX (SP), HL */
-    op_E3: { uint16_t v = RD16(rSP); WR16(rSP, HL_VAL); SET_HL(v); rWZ = v; NEXT(19); }
+    op_E3: { uint16_t v = RD16(rSP); TINT(1); WR16(rSP, HL_VAL); SET_HL(v); rWZ = v; NEXT(19); }
 
     /* JP (HL) */
     op_E9: rPC = HL_VAL; NEXT(4);
@@ -1290,7 +1312,7 @@ check_interrupts:
             case 3: rE = result; break;
             case 4: rH = result; break;
             case 5: rL = result; break;
-            case 6: WR(HL_VAL, result); break;
+            case 6: TINT(1); WR(HL_VAL, result); break;
             case 7: rA = result; break;
         }
         NEXT(cb_cycles);
@@ -1472,6 +1494,7 @@ check_interrupts:
                 uint8_t val = RD(HL_VAL);
                 uint8_t nv = (rA << 4) | (val >> 4);
                 rA = (rA & 0xF0) | (val & 0x0F);
+                TINT(4);
                 WR(HL_VAL, nv);
                 F_WRITE = (rF & CF) | sz53p_table[rA];
                 rWZ = HL_VAL + 1;
@@ -1483,6 +1506,7 @@ check_interrupts:
                 uint8_t val = RD(HL_VAL);
                 uint8_t nv = (val << 4) | (rA & 0x0F);
                 rA = (rA & 0xF0) | (val >> 4);
+                TINT(4);
                 WR(HL_VAL, nv);
                 F_WRITE = (rF & CF) | sz53p_table[rA];
                 rWZ = HL_VAL + 1;
@@ -1518,6 +1542,7 @@ check_interrupts:
             /* INI */
             case 0xA2: {
                 rWZ = BC_VAL + 1;
+                TINT(1);
                 uint8_t val = IO_RD(BC_VAL);
                 WR(HL_VAL, val);
                 uint16_t hl = HL_VAL + 1; SET_HL(hl);
@@ -1532,6 +1557,7 @@ check_interrupts:
 
             /* OUTI */
             case 0xA3: {
+                TINT(1);
                 uint8_t val = RD(HL_VAL);
                 rB--;
                 IO_WR(BC_VAL, val);
@@ -1574,6 +1600,7 @@ check_interrupts:
             /* IND */
             case 0xAA: {
                 rWZ = BC_VAL - 1;
+                TINT(1);
                 uint8_t val = IO_RD(BC_VAL);
                 WR(HL_VAL, val);
                 uint16_t hl = HL_VAL - 1; SET_HL(hl);
@@ -1588,6 +1615,7 @@ check_interrupts:
 
             /* OUTD */
             case 0xAB: {
+                TINT(1);
                 uint8_t val = RD(HL_VAL);
                 rB--;
                 IO_WR(BC_VAL, val);
@@ -1632,6 +1660,7 @@ check_interrupts:
             /* INIR */
             case 0xB2: {
                 rWZ = BC_VAL + 1;
+                TINT(1);
                 uint8_t val = IO_RD(BC_VAL);
                 WR(HL_VAL, val);
                 uint16_t hl = HL_VAL + 1; SET_HL(hl);
@@ -1647,6 +1676,7 @@ check_interrupts:
 
             /* OTIR */
             case 0xB3: {
+                TINT(1);
                 uint8_t val = RD(HL_VAL);
                 rB--;
                 IO_WR(BC_VAL, val);
@@ -1692,6 +1722,7 @@ check_interrupts:
             /* INDR */
             case 0xBA: {
                 rWZ = BC_VAL - 1;
+                TINT(1);
                 uint8_t val = IO_RD(BC_VAL);
                 WR(HL_VAL, val);
                 uint16_t hl = HL_VAL - 1; SET_HL(hl);
@@ -1707,6 +1738,7 @@ check_interrupts:
 
             /* OTDR */
             case 0xBB: {
+                TINT(1);
                 uint8_t val = RD(HL_VAL);
                 rB--;
                 IO_WR(BC_VAL, val);
@@ -1781,11 +1813,11 @@ check_interrupts:
         /* LD IXL/IYL, n */ \
         case 0x2E: (IDX_L) = FETCH(); NEXT(11); \
         /* INC (IX/IY+d) */ \
-        case 0x34: { int8_t _d = (int8_t)FETCH(); uint16_t _a = (IDX_W) + _d; rWZ = _a; uint8_t _v = RD(_a); WR(_a, INC8(_v)); NEXT(23); } \
+        case 0x34: { int8_t _d = (int8_t)FETCH(); uint16_t _a = (IDX_W) + _d; rWZ = _a; TINT(5); uint8_t _v = RD(_a); TINT(1); WR(_a, INC8(_v)); NEXT(23); } \
         /* DEC (IX/IY+d) */ \
-        case 0x35: { int8_t _d = (int8_t)FETCH(); uint16_t _a = (IDX_W) + _d; rWZ = _a; uint8_t _v = RD(_a); WR(_a, DEC8(_v)); NEXT(23); } \
+        case 0x35: { int8_t _d = (int8_t)FETCH(); uint16_t _a = (IDX_W) + _d; rWZ = _a; TINT(5); uint8_t _v = RD(_a); TINT(1); WR(_a, DEC8(_v)); NEXT(23); } \
         /* LD (IX/IY+d), n */ \
-        case 0x36: { int8_t _d = (int8_t)FETCH(); uint8_t _n = FETCH(); rWZ = (IDX_W) + _d; WR(rWZ, _n); NEXT(19); } \
+        case 0x36: { int8_t _d = (int8_t)FETCH(); uint8_t _n = FETCH(); TINT(2); rWZ = (IDX_W) + _d; WR(rWZ, _n); NEXT(19); } \
         /* LD r, IXH/IYH */ \
         case 0x44: rB = (IDX_H); NEXT(8); \
         case 0x4C: rC = (IDX_H); NEXT(8); \
@@ -1815,21 +1847,21 @@ check_interrupts:
         case 0x6D: NEXT(8); /* LD IXL, IXL */ \
         case 0x6F: (IDX_L) = rA; NEXT(8); \
         /* LD r, (IX/IY+d) */ \
-        case 0x46: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; rB=RD(rWZ); NEXT(19); } \
-        case 0x4E: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; rC=RD(rWZ); NEXT(19); } \
-        case 0x56: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; rD=RD(rWZ); NEXT(19); } \
-        case 0x5E: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; rE=RD(rWZ); NEXT(19); } \
-        case 0x66: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; rH=RD(rWZ); NEXT(19); } \
-        case 0x6E: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; rL=RD(rWZ); NEXT(19); } \
-        case 0x7E: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; rA=RD(rWZ); NEXT(19); } \
+        case 0x46: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; rB=RD(rWZ); NEXT(19); } \
+        case 0x4E: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; rC=RD(rWZ); NEXT(19); } \
+        case 0x56: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; rD=RD(rWZ); NEXT(19); } \
+        case 0x5E: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; rE=RD(rWZ); NEXT(19); } \
+        case 0x66: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; rH=RD(rWZ); NEXT(19); } \
+        case 0x6E: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; rL=RD(rWZ); NEXT(19); } \
+        case 0x7E: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; rA=RD(rWZ); NEXT(19); } \
         /* LD (IX/IY+d), r */ \
-        case 0x70: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; WR(rWZ, rB); NEXT(19); } \
-        case 0x71: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; WR(rWZ, rC); NEXT(19); } \
-        case 0x72: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; WR(rWZ, rD); NEXT(19); } \
-        case 0x73: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; WR(rWZ, rE); NEXT(19); } \
-        case 0x74: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; WR(rWZ, rH); NEXT(19); } \
-        case 0x75: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; WR(rWZ, rL); NEXT(19); } \
-        case 0x77: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; WR(rWZ, rA); NEXT(19); } \
+        case 0x70: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; WR(rWZ, rB); NEXT(19); } \
+        case 0x71: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; WR(rWZ, rC); NEXT(19); } \
+        case 0x72: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; WR(rWZ, rD); NEXT(19); } \
+        case 0x73: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; WR(rWZ, rE); NEXT(19); } \
+        case 0x74: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; WR(rWZ, rH); NEXT(19); } \
+        case 0x75: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; WR(rWZ, rL); NEXT(19); } \
+        case 0x77: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; WR(rWZ, rA); NEXT(19); } \
         /* Aritmetika s IXH/IYH, IXL/IYL */ \
         case 0x84: rA = ADD8(rA, (IDX_H)); NEXT(8); \
         case 0x85: rA = ADD8(rA, (IDX_L)); NEXT(8); \
@@ -1848,20 +1880,21 @@ check_interrupts:
         case 0xBC: CP8((IDX_H)); NEXT(8); \
         case 0xBD: CP8((IDX_L)); NEXT(8); \
         /* Aritmetika s (IX/IY+d) */ \
-        case 0x86: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; rA=ADD8(rA,RD(rWZ)); NEXT(19); } \
-        case 0x8E: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; rA=ADC8(rA,RD(rWZ)); NEXT(19); } \
-        case 0x96: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; rA=SUB8(rA,RD(rWZ)); NEXT(19); } \
-        case 0x9E: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; rA=SBC8(rA,RD(rWZ)); NEXT(19); } \
-        case 0xA6: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; AND8(RD(rWZ)); NEXT(19); } \
-        case 0xAE: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; XOR8(RD(rWZ)); NEXT(19); } \
-        case 0xB6: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; OR8(RD(rWZ)); NEXT(19); } \
-        case 0xBE: { int8_t _d=(int8_t)FETCH(); rWZ=(IDX_W)+_d; CP8(RD(rWZ)); NEXT(19); } \
+        case 0x86: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; rA=ADD8(rA,RD(rWZ)); NEXT(19); } \
+        case 0x8E: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; rA=ADC8(rA,RD(rWZ)); NEXT(19); } \
+        case 0x96: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; rA=SUB8(rA,RD(rWZ)); NEXT(19); } \
+        case 0x9E: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; rA=SBC8(rA,RD(rWZ)); NEXT(19); } \
+        case 0xA6: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; AND8(RD(rWZ)); NEXT(19); } \
+        case 0xAE: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; XOR8(RD(rWZ)); NEXT(19); } \
+        case 0xB6: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; OR8(RD(rWZ)); NEXT(19); } \
+        case 0xBE: { int8_t _d=(int8_t)FETCH(); TINT(5); rWZ=(IDX_W)+_d; CP8(RD(rWZ)); NEXT(19); } \
         /* DD CB / FD CB prefix */ \
         case 0xCB: { \
             int8_t _d = (int8_t)FETCH(); \
             uint8_t _cbop = FETCH(); \
             uint16_t _addr = (IDX_W) + _d; \
             rWZ = _addr; \
+            TINT(2); \
             uint8_t _val = RD(_addr); \
             int _reg = _cbop & 0x07; \
             int _bit_n = (_cbop >> 3) & 0x07; \
@@ -1886,6 +1919,7 @@ check_interrupts:
                 case 2: _result = _val & ~(1 << _bit_n); break; \
                 case 3: _result = _val | (1 << _bit_n); break; \
             } \
+            TINT(1); \
             WR(_addr, _result); \
             if (_reg != 6) { \
                 switch (_reg) { \
@@ -1903,7 +1937,7 @@ check_interrupts:
         /* POP IX/IY */ \
         case 0xE1: (IDX_W) = POP(); NEXT(14); \
         /* EX (SP), IX/IY */ \
-        case 0xE3: { uint16_t _t = RD16(rSP); WR16(rSP, (IDX_W)); (IDX_W) = _t; rWZ = _t; NEXT(23); } \
+        case 0xE3: { uint16_t _t = RD16(rSP); TINT(1); WR16(rSP, (IDX_W)); (IDX_W) = _t; rWZ = _t; NEXT(23); } \
         /* PUSH IX/IY */ \
         case 0xE5: PUSH((IDX_W)); NEXT(15); \
         /* JP (IX/IY) */ \
