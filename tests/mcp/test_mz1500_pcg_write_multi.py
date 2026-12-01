@@ -200,14 +200,20 @@ def play_running(exe, tmp, rec):
     """Přehrání při 100 % s video záznamem; vrátí stav po konci přehrání.
 
     Slovník: planes (bajty znaku ve třech rovinách), frame (get_raster_pos frame_number),
-    stop_frame (snímek konce přehrání z wait_stop), screen_id (last_screen_id = počet
-    zveřejněných obrazů), pixel (RGB bodu (0, 0) plochy obrazu), video_frames (snímky videa).
+    stop_frame (snímek konce přehrání z wait_stop), screen_id (přírůstek last_screen_id =
+    počet obrazů zveřejněných od zahájení přehrání), pixel (RGB bodu (0, 0) plochy obrazu),
+    video_frames (snímky videa).
+
+    last_screen_id počítá obrazy za celý běh procesu, i ty před pause; kolik snímků
+    proběhne mezi startem emulátoru a pause, závisí na reálném čase (pod zátěží
+    souběžných testů víc). Proto se počítá přírůstek od pause.
     """
     d = tmp / ("run_" + rec.stem)
     d.mkdir()
     emu = PipeEmu(exe, d)
     try:
         emu.call("pause")
+        screen_id0 = emu.call("get_frame_framebuffer_info")["last_screen_id"]
         emu.call("set_speed", {"mode": "normal"})
         play_run = emu.call("get_state")["run_seq"] + 1
         v = emu.call("videorec_start", {"path": str(d / "video.avi")})
@@ -221,7 +227,7 @@ def play_running(exe, tmp, rec):
             "planes": _read_char(emu, _planes(emu)),
             "frame": emu.call("get_raster_pos")["frame_number"],
             "stop_frame": rec_stop.get("frame"),
-            "screen_id": emu.call("get_frame_framebuffer_info")["last_screen_id"],
+            "screen_id": emu.call("get_frame_framebuffer_info")["last_screen_id"] - screen_id0,
             "pixel": _pixel00(emu),
             "video_frames": emu.call("videorec_status").get("frames"),
         }
@@ -273,7 +279,7 @@ def run(exe):
               f"the forced redraw adds no video frame ({r0['video_frames']} / {r1['video_frames']})")
         check(r1["screen_id"] == r0["screen_id"] + 1,
               f"the forced redraw publishes exactly one image while running "
-              f"(last_screen_id {r0['screen_id']} / {r1['screen_id']})")
+              f"(last_screen_id increase since pause {r0['screen_id']} / {r1['screen_id']})")
 
         bad = tmp / "multibad.mzr"
         rewrite(rec, bad, 0, flip_byte=True)

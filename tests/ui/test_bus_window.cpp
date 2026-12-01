@@ -232,6 +232,10 @@ static void frame_begin(void)
         pio.Monitors.resize(0);
         pio.Monitors.push_back(mon);
     }
+    /* Pevný krok času: backend dává skutečný čas mezi snímky. Pod zátěží souběžných testů trval snímek
+     * déle a mezi dvěma kliky uplynulo víc než MouseDoubleClickTime (0,30 s), dvojklik na oddělovač
+     * v test_list_width_logical() se pak nerozpoznal (ověřeno s pevným krokem 0,2 s: Expected 0 Was 696). */
+    ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
     ImGui::NewFrame();
     if (GImGui->DebugDrawIdConflictsId != 0) s_id_conflicts++;
     if (s_frame_font) ImGui::PushFont(s_frame_font, 28.0f);
