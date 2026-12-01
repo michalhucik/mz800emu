@@ -129,7 +129,7 @@ but it only keeps the last action.
 ## Which tools accept `expected_state_rev`
 
 Every tool that changes the machine state: `emu_mem_write`,
-`emu_mem_write_force`, `emu_region_write`, `emu_set_register`,
+`emu_mem_write_force`, `emu_region_write`, `emu_pcg_chars_write`, `emu_set_register`,
 `emu_set_cpu_flags`, `emu_io_write`, `emu_io_read` (a port read can change
 a chip), `emu_irq_inject`, `emu_nmi_inject`, `emu_snapshot_load`,
 `emu_snapshot_load_buffer`, `emu_media_insert`, `emu_media_eject`; on the

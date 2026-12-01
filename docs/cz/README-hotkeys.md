@@ -12,8 +12,7 @@ samo a globální zkratka se neprovede: v okně Events přepne `Alt + P` pauzu
 jednou, v okně Breakpoints `Alt + B` okno zavře, v okně Virtual CMT `Alt + C`
 okno zavře (a znovu ho neotevře) a `Alt + Up` / `Alt + Down` v jeho tabulce
 bloků přesunou vybraný blok (rychlost emulace se nezmění). Zatím neplatí
-v oknech Memory Map, PCG editor (MZ-1500) (editor jednoho znaku z Memory
-Browseru) a v oknech nastavení zařízení MZ-700.
+v okně Memory Map a v oknech nastavení zařízení MZ-700.
 
 ## Reset a obecné
 

@@ -1207,6 +1207,7 @@ const char *dbgapi_cmd_to_str(en_DBGAPI_CMD cmd)
         case DBGAPI_CMD_HISTORY_INFO:                   return "history_info";
         case DBGAPI_CMD_HISTORY_BOOKMARK:               return "history_bookmark";
         case DBGAPI_CMD_HISTORY_CONFIG:                 return "history_config";
+        case DBGAPI_CMD_REGIONS_WRITE_MULTI:            return "regions_write_multi";
         /* mcp-debug-control request 0021 - deterministický frame-bounded run */
         case DBGAPI_CMD_RUN_FRAMES:                     return "run_frames";
     };
@@ -10001,6 +10002,57 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 p->region_id, p->layout_gen, p->offset, p->data, p->len );
             dbgapi_write_cond_after_region ( p );
             rq->success = ( p->out_count >= 0 );
+            break;
+        }
+
+        case DBGAPI_CMD_REGIONS_WRITE_MULTI:
+        {
+            /* Dávka zápisů do regionů jedním vyřízením (okno PCG Editor:
+             * tři roviny znaku najednou). Nejdřív se ověří celá dávka a při
+             * chybě se nezapíše nic; pak se položky zapíší v pořadí stejnou
+             * cestou jako REGIONS_WRITE. Běží mezi instrukcemi, program tedy
+             * rozpracovanou dávku nevidí. Zápis regionu obraz nepřekreslí;
+             * při refresh_screen se proto vynutí plné překreslení. */
+            st_DBGAPI_REGIONS_WRITE_MULTI_PARAM *p =
+                (st_DBGAPI_REGIONS_WRITE_MULTI_PARAM *) rq->data_ptr;
+            rq->success = false;
+            if ( !p ) break;
+            p->out_count = -1;
+            p->out_failed_item = -1;
+            if ( !p->items || p->count == 0 || p->count > DBGAPI_REGIONS_WRITE_MULTI_MAX_ITEMS ) break;
+            if ( p->layout_gen != 0 && p->layout_gen != dbgapi_regions_layout_gen ( ) )
+            {
+                p->out_count = DBGAPI_REGIONS_ERR_STALE;
+                break;
+            };
+            uint64_t total = 0;
+            bool valid = true;
+            for ( unsigned i = 0; i < p->count && valid; i++ )
+            {
+                const st_DBGAPI_REGIONS_WRITE_ITEM *it = &p->items[ i ];
+                st_REGION_DESC desc;
+                total += it->len;
+                valid = ( it->data != NULL && it->len > 0
+                          && total <= DBGAPI_REGIONS_WRITE_MULTI_MAX_BYTES
+                          && dbgapi_regions_get ( it->region_id, &desc )
+                          && desc.writable && desc.connected
+                          && it->offset <= desc.size
+                          && it->len <= desc.size - it->offset );
+                if ( !valid ) p->out_failed_item = (int) i;
+            };
+            if ( !valid ) break;
+            int sum = 0;
+            bool all = true;
+            for ( unsigned i = 0; i < p->count; i++ )
+            {
+                const st_DBGAPI_REGIONS_WRITE_ITEM *it = &p->items[ i ];
+                int n = dbgapi_regions_write_gen ( it->region_id, p->layout_gen, it->offset, it->data, it->len );
+                if ( n > 0 ) sum += n;
+                if ( n != (int) it->len ) all = false;
+            };
+            p->out_count = sum;
+            if ( p->refresh_screen ) mzarch_forced_full_screen_refresh ( );
+            rq->success = all;
             break;
         }
 

@@ -161,8 +161,18 @@
  * Krokování zpět doplnilo step_back a history_info (krok zpět o N kroků,
  * stav osy, na KONEC cmd_map[]) = 240 + 2 = 242.
  * Režim historie doplnil history_config (na KONEC cmd_map[]) = 242 + 1 = 243.
+ * Nástroje PCG MZ-1500 doplnily pcg_chars_read a pcg_screen_map (znaky ve třech
+ * rovinách, mapa obrazovky; na KONEC cmd_map[]) = 243 + 2 = 245.
+ * Arch znaků PCG jako PNG doplnil pcg_sheet_png (na KONEC cmd_map[]) = 245 + 1 = 246.
+ * Návrh rozvržení archu PCG podle obrazovky doplnil pcg_suggest_layout (na KONEC
+ * cmd_map[]) = 246 + 1 = 247.
+ * Zápis znaků PCG do tří rovin jedním zásahem doplnil pcg_chars_write (na KONEC
+ * cmd_map[]) = 247 + 1 = 248.
+ * Zpětné příkazy krokování zpět (běh zpět k breakpointu, poslední zápis, záložky
+ * a návrat v historii; 5 příkazů z větve kroku zpět, sloučeno s nástroji PCG)
+ * = 248 + 5 = 253.
  */
-#define MCP_EXPECTED_CMD_COUNT 248
+#define MCP_EXPECTED_CMD_COUNT 253
 
 
 /* ====================================================================== */
@@ -5009,6 +5019,92 @@ void test_device_screenshot_params(void) {
         free(resp);
         jsonl_msg_free(req);
     }
+}
+
+
+/**
+ * @brief Nástroje PCG MZ-1500 mimo MZ-1500 (test se překládá pro MZ-800) vrátí chybu parametrů.
+ *
+ * Chyba přijde před kontrolou parametrů, takže stejný text dají platné i neplatné parametry,
+ * a žádný příkaz fronty se neodešle. Text je MCP_PCG_UNAVAILABLE_MSG z dispatch.c.
+ */
+void test_pcg_tools_unavailable_outside_mz1500(void) {
+    static const char *const cases[] = {
+        "{\"type\":\"request\",\"req_id\":1360,\"cmd\":\"pcg_chars_read\",\"data\":{\"codes\":[76]}}",
+        "{\"type\":\"request\",\"req_id\":1361,\"cmd\":\"pcg_chars_read\",\"data\":{\"codes\":[5,5],\"first\":\"x\"}}",
+        "{\"type\":\"request\",\"req_id\":1362,\"cmd\":\"pcg_chars_read\"}",
+        "{\"type\":\"request\",\"req_id\":1363,\"cmd\":\"pcg_screen_map\"}",
+        "{\"type\":\"request\",\"req_id\":1364,\"cmd\":\"pcg_screen_map\",\"data\":{\"col\":39,\"cols\":2,\"format\":\"x\"}}",
+        "{\"type\":\"request\",\"req_id\":1365,\"cmd\":\"pcg_screen_map\",\"data\":{\"image\":true,\"path\":\"x.png\"}}",
+        "{\"type\":\"request\",\"req_id\":1366,\"cmd\":\"pcg_sheet_png\"}",
+        "{\"type\":\"request\",\"req_id\":1367,\"cmd\":\"pcg_sheet_png\",\"data\":{\"sheet_width\":1,\"scale\":9}}",
+        "{\"type\":\"request\",\"req_id\":1368,\"cmd\":\"pcg_suggest_layout\"}",
+        "{\"type\":\"request\",\"req_id\":1369,\"cmd\":\"pcg_suggest_layout\",\"data\":{\"first\":5,\"last\":4,\"sections\":\"x\"}}",
+        "{\"type\":\"request\",\"req_id\":1370,\"cmd\":\"pcg_chars_write\",\"data\":{\"chars\":[{\"code\":76,"
+        "\"pixels\":[\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\"]}]}}",
+        "{\"type\":\"request\",\"req_id\":1371,\"cmd\":\"pcg_chars_write\",\"data\":{\"chars\":[],\"refresh\":\"x\","
+        "\"expected_state_rev\":5}}",
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        dispatch_stub_reset();
+        st_JSONL_MESSAGE *req = _make_request(cases[i]);
+        char *resp = NULL;
+        en_MCP_DISPATCH_RESULT rc = mcp_dispatch_request(req, &resp);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(MCP_DISPATCH_INVALID_PARAMS, rc, cases[i]);
+        TEST_ASSERT_NOT_NULL(resp);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, g_stub_state.call_count, "-- no command is submitted");
+        JsonParser *parser = NULL;
+        JsonObject *obj = _parse_response_object(resp, &parser);
+        TEST_ASSERT_FALSE(json_object_get_boolean_member(obj, "success"));
+        TEST_ASSERT_EQUAL_STRING("PCG tools are not available on this platform (MZ-1500 only)",
+                                 json_object_get_string_member(obj, "error"));
+        g_object_unref(parser);
+        free(resp);
+        jsonl_msg_free(req);
+    }
+}
+
+
+/**
+ * @brief Mimo MZ-1500 mají obecné kontroly příkazu přednost před chybou platformy nástrojů PCG.
+ *
+ * `expected_state_rev` u čtecího nástroje, neplatné `expected_state_rev` u zápisu a zásah
+ * v minulosti historie u zápisu dají svou obecnou chybu (dokumentace nástrojů PCG to popisuje);
+ * žádný příkaz fronty se neodešle.
+ */
+void test_pcg_tools_general_checks_first(void) {
+    static const struct {
+        const char *req;
+        bool hist_past;
+        const char *error_prefix;
+    } cases[] = {
+        { "{\"type\":\"request\",\"req_id\":1380,\"cmd\":\"pcg_chars_read\",\"data\":{\"codes\":[76],"
+          "\"expected_state_rev\":5}}", false,
+          "Invalid parameters: expected_state_rev is accepted only by commands that change the machine state" },
+        { "{\"type\":\"request\",\"req_id\":1381,\"cmd\":\"pcg_chars_write\",\"data\":{\"chars\":[],"
+          "\"expected_state_rev\":0}}", false,
+          "Invalid parameters: expected_state_rev must be a state_rev value" },
+        { "{\"type\":\"request\",\"req_id\":1382,\"cmd\":\"pcg_chars_write\",\"data\":{\"chars\":[]}}", true,
+          "the machine is in the past of the step-back history" },
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        dispatch_stub_reset();
+        g_stub_replay.hist_past = cases[i].hist_past;
+        st_JSONL_MESSAGE *req = _make_request(cases[i].req);
+        char *resp = NULL;
+        mcp_dispatch_request(req, &resp);
+        TEST_ASSERT_NOT_NULL(resp);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, g_stub_state.call_count, "-- no command is submitted");
+        JsonParser *parser = NULL;
+        JsonObject *obj = _parse_response_object(resp, &parser);
+        TEST_ASSERT_FALSE(json_object_get_boolean_member(obj, "success"));
+        const char *err = json_object_get_string_member(obj, "error");
+        TEST_ASSERT_TRUE_MESSAGE(strncmp(err, cases[i].error_prefix, strlen(cases[i].error_prefix)) == 0, err);
+        g_object_unref(parser);
+        free(resp);
+        jsonl_msg_free(req);
+    }
+    g_stub_replay.hist_past = false;
 }
 
 
@@ -11146,6 +11242,8 @@ int main(void) {
     RUN_TEST(test_periph_attach_device_id_conflict);
     RUN_TEST(test_get_devices_empty_registry);
     RUN_TEST(test_device_screenshot_params);
+    RUN_TEST(test_pcg_tools_unavailable_outside_mz1500);
+    RUN_TEST(test_pcg_tools_general_checks_first);
     RUN_TEST(test_machine_hash_invalid_params);
 
     /* observe-cas (M10) - podmíněné zápisy (3 testy) */

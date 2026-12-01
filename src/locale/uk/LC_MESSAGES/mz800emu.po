@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 22:23+0100\n"
+"POT-Creation-Date: 2026-12-01 13:44+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Українська\n"
@@ -744,6 +744,7 @@ msgstr "Керування записом звуку"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:364
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:409
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:508
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:618
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:233
 #: src/ui-imgui/topmenu/menu_replay.cpp:183
 #: src/ui-imgui/topmenu/replay_window.cpp:342
@@ -849,6 +850,9 @@ msgid "Type or paste the text to be typed into the emulated computer"
 msgstr "Введіть або вставте текст, який буде набрано в емульованому комп'ютері"
 
 #: src/ui-imgui/autotype/autotype_window.cpp:375
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:610
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1163
 msgid "Characters"
 msgstr "Символи"
 
@@ -946,6 +950,9 @@ msgstr "Помилка даних"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1345
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1334
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:691
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:766
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1163
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:645
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:792
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1013
@@ -995,6 +1002,8 @@ msgstr "Початок"
 #: src/ui-imgui/cmt/cmt_window.cpp:2699 src/ui-imgui/cmt/cmt_window.cpp:4286
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:468
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:710
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1163
 #: src/ui-imgui/debugger/ramdisk_window.cpp:186
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:133
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:211
@@ -2441,10 +2450,12 @@ msgid "Convert to profile..."
 msgstr "Перетворити на профіль..."
 
 #: src/ui-imgui/cmt/cmt_window.cpp:3106
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:477
 msgid "Move up"
 msgstr "Перемістити вгору"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:3107
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:482
 msgid "Move down"
 msgstr "Перемістити вниз"
 
@@ -2546,6 +2557,9 @@ msgid "Total length"
 msgstr "Загальна тривалість"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:4274
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:534
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:610
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1021
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:205
 msgid "Format"
 msgstr "Формат"
@@ -2573,6 +2587,7 @@ msgstr "Короткий імпульс (µs)"
 #: src/ui-imgui/cmt/cmt_window.cpp:4300 src/ui-imgui/cmt/cmt_window.cpp:4306
 #: src/ui-imgui/cmt/cmt_window.cpp:4313 src/ui-imgui/cmt/cmt_window.cpp:4322
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1737
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1021
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1016
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1065
 #: src/ui-imgui/rom/rom_settings_window.cpp:249
@@ -2747,7 +2762,8 @@ msgstr "Не вдалося змінити закладку."
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:374
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:587
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2172
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:614
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2143
 #: src/ui-imgui/debugger/vars/vars_window.cpp:473
 #: src/ui-imgui/debugger/watch/watch_window.cpp:860
 #: src/ui-imgui/plotter/plotter_window.cpp:562
@@ -2965,6 +2981,7 @@ msgstr "Вл.##bm_col_owner"
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:763
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1286
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1021
 msgid "Label"
 msgstr "Назва"
 
@@ -2978,7 +2995,8 @@ msgstr "Назва"
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2382
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2513
 #: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1965
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:611
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1964
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:777
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1014
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
@@ -3353,8 +3371,8 @@ msgstr "Лише журнал"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:720
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1482
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:949
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:974
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:881
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:906
 #: src/ui-imgui/overlay/overlay_actions.cpp:1271
 #: src/ui-imgui/ramdisk/pezik_settings_window.cpp:91
 msgid "Custom"
@@ -4380,6 +4398,7 @@ msgstr "Показати лише увімкнені точки зупинки."
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1411
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:268
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3222
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:616
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1063
@@ -5524,8 +5543,10 @@ msgstr "Огляд символів...##dasm_menu_symbols"
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:627
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:468
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:706
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:987
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:534
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:610
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:695
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:919
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:618
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:353
 #: src/ui-imgui/debugger/sections/dbg_profiler_pc.cpp:259
@@ -5725,7 +5746,8 @@ msgid "Assembler"
 msgstr "Асемблер"
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2220
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1021
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2214
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:282
 msgid "Options"
 msgstr "Параметри"
@@ -7503,7 +7525,9 @@ msgstr "(накладання PCG неактивне у цьому кадрі)."
 
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:273
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:312
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1907
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:534
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:610
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1906
 msgid "Palette"
 msgstr "Палітра"
 
@@ -7517,7 +7541,8 @@ msgid "Palette entry"
 msgstr "Елемент палітри"
 
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:309
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1203
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:243
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1139
 msgid "Color"
 msgstr "Колір"
 
@@ -7693,6 +7718,7 @@ msgid "Scroll offset"
 msgstr "Зсув скролу"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:369
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:611
 msgid "Index"
 msgstr "Індекс"
 
@@ -7788,7 +7814,7 @@ msgid "Could not write the CDL export to %s."
 msgstr "Не вдалося записати експорт CDL до %s."
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:922
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2281
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2275
 msgid "Export Failed"
 msgstr "Помилка експорту"
 
@@ -8153,7 +8179,7 @@ msgstr ""
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:706
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2296
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2300
 msgid "Live"
 msgstr "Наживо"
 
@@ -8276,7 +8302,7 @@ msgid "Bus"
 msgstr "Шина"
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:100
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1058
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1056
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:151
 msgid "RAM"
 msgstr "RAM"
@@ -10089,6 +10115,8 @@ msgid "Add Annotation"
 msgstr "Додати анотацію"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:268
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:611
 msgid "Text"
 msgstr "Текст"
 
@@ -10680,117 +10708,113 @@ msgstr "Помилка повтору: бекенд повернув помил�
 msgid "Redo: applied"
 msgstr "Повтор: застосовано"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:835
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:833
 msgid "symbol"
 msgstr "символ"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:837
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:835
 msgid "user label"
 msgstr "мітка користувача"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:838
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:836
 msgid "linker map"
 msgstr "карта компонувальника"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1056
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1054
 msgid "Memext bank"
 msgstr "Банк Memext"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1086
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1084
 #, c-format
 msgid "Write failed at 0x%0*X"
 msgstr "Помилка запису за 0x%0*X"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1087
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1098
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1085
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1096
 msgid "Edit error"
 msgstr "Помилка редагування"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1096
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1094
 #, c-format
 msgid "0x%0*X is read-only memory, the byte did not change"
 msgstr "0x%0*X - пам'ять лише для читання, байт не змінився"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1551
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1549
 msgid "Backend not ready"
 msgstr "Бекенд не готовий"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1557
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1555
 msgid "Region empty or disconnected"
 msgstr "Регіон порожній або відключений"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1738
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1736
 msgid "Add Bookmark##mb_row_bm"
 msgstr "Додати закладку##mb_row_bm"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1749
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1747
 msgid "Show in Memory Map"
 msgstr "Показати у карті пам'яті"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1771
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1769
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:792
 msgid "Unfreeze Byte##mb_edit_unfreeze"
 msgstr "Розморозити байт##mb_edit_unfreeze"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1778
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1776
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:794
 #, c-format
 msgid "Freeze Byte (= 0x%02X)###mb_edit_freeze"
 msgstr "Заморозити байт (= 0x%02X)###mb_edit_freeze"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1796
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1794
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:809
 msgid "Insert Character...##mb_edit_charins"
 msgstr "Вставити символ...##mb_edit_charins"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1809
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1805
 msgid "Show in PCG Editor##mb_row_pcg_show"
 msgstr "Показати в PCG Editor##mb_row_pcg_show"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1812
-msgid "Edit glyph (single plane)...##mb_row_pcg"
-msgstr "Редагувати гліф (одна площина)...##mb_row_pcg"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1826
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1815
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:559
 msgid "Who wrote this byte?"
 msgstr "Хто записав цей байт?"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1840
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1829
 msgid "Find Last Write in History##mb_lw_find"
 msgstr "Знайти останній запис в історії##mb_lw_find"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1843
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1832
 msgid "Go to Last Write##mb_lw_go"
 msgstr "Перейти до останнього запису##mb_lw_go"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1854
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1843
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:799
 msgid "Edit Annotation...##mb_edit_annot"
 msgstr "Редагувати анотацію...##mb_edit_annot"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1855
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1844
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:799
 msgid "Add Annotation...##mb_edit_annot"
 msgstr "Додати анотацію...##mb_edit_annot"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1862
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1851
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:805
 msgid "Delete Annotation##mb_edit_annot_del"
 msgstr "Видалити анотацію##mb_edit_annot_del"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1875
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1864
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:764
 msgid "Fill at Cursor...##mb_edit_fill"
 msgstr "Заповнити від курсора...##mb_edit_fill"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1887
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1876
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:773
 #, c-format
 msgid "Undo (%d levels)"
 msgstr "Скасувати (рівнів: %d)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1888
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1877
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:780
 #, c-format
 msgid "Redo (%d levels)"
@@ -11015,67 +11039,11 @@ msgid "Take Snapshot"
 msgstr "Зробити знімок"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:495
-#: src/ui-imgui/debugger/membrowser/membrowser_pcg.cpp:256
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:289
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:760
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:1616
 msgid "Clear"
 msgstr "Очистити"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_pcg.cpp:200
-msgid "PCG editor (MZ-1500)"
-msgstr "Редактор PCG (MZ-1500)"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_pcg.cpp:209
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:367
-#: src/ui-imgui/debugger/ramdisk_window.cpp:194
-#: src/ui-imgui/debugger/symbols/sym_window.cpp:1015
-msgid "Bank"
-msgstr "Банк"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_pcg.cpp:223
-msgid "Char #"
-msgstr "Символ #"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_pcg.cpp:228
-msgid "<"
-msgstr "<"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_pcg.cpp:230
-msgid ">"
-msgstr ">"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_pcg.cpp:236
-msgid "PCG region not available - emulator is not MZ-1500"
-msgstr "Регіон PCG недоступний - емулятор не MZ-1500"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_pcg.cpp:248
-msgid "Inverse"
-msgstr "Інверсія"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_pcg.cpp:250
-msgid "Mirror H"
-msgstr "Дзеркало Г"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_pcg.cpp:252
-msgid "Mirror V"
-msgstr "Дзеркало В"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_pcg.cpp:254
-msgid "Rotate 90 CW"
-msgstr "Поворот 90 за год.стрілкою"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_pcg.cpp:258
-msgid "Fill"
-msgstr "Заповнити"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_pcg.cpp:299
-#, c-format
-msgid "Raw: %02X %02X %02X %02X %02X %02X %02X %02X"
-msgstr "Сирі: %02X %02X %02X %02X %02X %02X %02X %02X"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_pcg.cpp:303
-#, c-format
-msgid "Bank addr range: 0x%04X..0x%04X"
-msgstr "Діапазон адрес банку: 0x%04X..0x%04X"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_regions.cpp:207
 msgid "Monitor ROM###mb_rt_rom_group"
@@ -11223,6 +11191,8 @@ msgid "Physical Planes"
 msgstr "Фізичні площини"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_regions.cpp:558
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:268
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:611
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:153
 #: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:45
 msgid "PCG"
@@ -11296,6 +11266,12 @@ msgstr "VRAM 700 атрибути"
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:764
 msgid "Expansion device"
 msgstr "Пристрій розширення"
+
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:367
+#: src/ui-imgui/debugger/ramdisk_window.cpp:194
+#: src/ui-imgui/debugger/symbols/sym_window.cpp:1015
+msgid "Bank"
+msgstr "Банк"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:452
 msgid "Select memory region category"
@@ -12026,11 +12002,13 @@ msgid "PEZIK %d/%d"
 msgstr "PEZIK %d/%d"
 
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:498
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1280
 #, c-format
 msgid "Write breakpoint %d created."
 msgstr "Точку зупинки на запис %d створено."
 
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:501
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1289
 msgid "The breakpoint could not be created."
 msgstr "Не вдалося створити точку зупинки."
 
@@ -12763,211 +12741,802 @@ msgstr "Auto refresh при кожному кроку CPU"
 msgid "Windows"
 msgstr "Вікна"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:547
-msgid "Characters##pcg_tab_chars"
-msgstr "Символи##pcg_tab_chars"
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:221
+msgid "Writing to the machine failed."
+msgstr "Не вдалося записати в машину."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:549
-msgid "Screen##pcg_tab_screen"
-msgstr "Екран##pcg_tab_screen"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:550
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:552
-msgid "Not available yet"
-msgstr "Поки що недоступно"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:551
-msgid "Sprites##pcg_tab_sprites"
-msgstr "Спрайти##pcg_tab_sprites"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:564
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2296
-msgid "Frozen"
-msgstr "Заморожено"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:564
-#: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:169
-msgid "Freeze"
-msgstr "Заморожування"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:565
-msgid "Freeze the view (F)"
-msgstr "Заморозити перегляд (F)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:572
-msgid "Export PNG...##pcg_export"
-msgstr "Експорт PNG...##pcg_export"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:572
-msgid "Save the characters as a PNG image"
-msgstr "Зберегти символи як зображення PNG"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:654
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:974
-msgid "2 x 2 rows"
-msgstr "2 x 2 за рядками"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:657
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:932
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:974
-msgid "2 x 2 columns"
-msgstr "2 x 2 за стовпцями"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:660
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:267
 #, c-format
-msgid "%u x %u step %u, %u"
-msgstr "%u x %u крок %u, %u"
+msgid "%u character had been changed by the machine since; restored anyway."
+msgid_plural ""
+"%u characters had been changed by the machine since; restored anyway."
+msgstr[0] "%u символ тим часом змінила машина; все одно відновлено."
+msgstr[1] "%u символи тим часом змінила машина; все одно відновлено."
+msgstr[2] "%u символів тим часом змінила машина; все одно відновлено."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:664
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:974
-msgid "1 x 1"
-msgstr "1 x 1"
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:328
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1063
+msgid "Select at most 8 x 8 characters to edit them."
+msgstr "Щоб редагувати, виберіть щонайбільше 8 x 8 символів."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:679
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:332
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1065
+msgid "The selection has no characters."
+msgstr "Виділення не містить символів."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:354
+msgid "Rotation needs a square selection."
+msgstr "Для повороту потрібне квадратне виділення."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:359
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:664
+msgid "Flip horizontally"
+msgstr "Віддзеркалення по горизонталі"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:360
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
+msgid "Flip vertically"
+msgstr "Віддзеркалення по вертикалі"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:361
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:666
+msgid "Rotate"
+msgstr "Поворот"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:362
+msgid "Shift dots"
+msgstr "Зсув точок"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:389
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:753
+#: src/ui-imgui/joy/joy_setup_window.cpp:398
+#: src/ui-imgui/joy/joy_setup_window.cpp:408
+msgid "Invert"
+msgstr "Інвертувати"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:402
+msgid "Select exactly two characters to swap them."
+msgstr "Щоб поміняти місцями, виберіть рівно два символи."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:410
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:764
+msgid "Swap"
+msgstr "Обмін"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:420
 #, c-format
-msgid "Layout: %d wide, %u section"
-msgid_plural "Layout: %d wide, %u sections"
-msgstr[0] "Розкладка: ширина %d, %u секція"
-msgstr[1] "Розкладка: ширина %d, %u секції"
-msgstr[2] "Розкладка: ширина %d, %u секцій"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:682
-#, c-format
-msgid "Layout: %d wide"
-msgstr "Розкладка: ширина %d"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:686
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:932
-#, c-format
-msgid "Layout: %d wide, %s"
-msgstr "Розкладка: ширина %d, %s"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:706
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:987
-msgid "Block"
-msgstr "Блок"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:706
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:987
-msgid "W"
-msgstr "Ш"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:706
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:987
-msgid "H"
-msgstr "В"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:706
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:987
-msgid "Step right"
-msgstr "Крок праворуч"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:706
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:987
-msgid "Step down"
-msgstr "Крок униз"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:830
-msgid "Nothing on the screen to learn from in this section."
-msgstr "На екрані немає нічого з цієї секції, з чого можна виходити."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:879
-#, c-format
-msgid "Suggested %s from %u cell pair."
-msgid_plural "Suggested %s from %u cell pairs."
-msgstr[0] "Запропоновано %s на основі %u пари клітинок."
-msgstr[1] "Запропоновано %s на основі %u пар клітинок."
-msgstr[2] "Запропоновано %s на основі %u пар клітинок."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:881
-msgid "No room for more sections, rule applied to the whole section."
-msgstr "Немає місця для нових секцій, правило застосовано до всієї секції."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:884
-#, c-format
-msgid "Suggested %s for 0x%03X - 0x%03X from %u cell pair."
-msgid_plural "Suggested %s for 0x%03X - 0x%03X from %u cell pairs."
-msgstr[0] "Запропоновано %s для 0x%03X - 0x%03X на основі %u пари клітинок."
-msgstr[1] "Запропоновано %s для 0x%03X - 0x%03X на основі %u пар клітинок."
-msgstr[2] "Запропоновано %s для 0x%03X - 0x%03X на основі %u пар клітинок."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:901
-#, c-format
-msgid "Sheet width changed to %u."
-msgstr "Ширину аркуша змінено на %u."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:947
-msgid "Width"
-msgstr "Ширина"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:971
-msgid "Sections"
-msgstr "Секції"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1022
 msgid ""
-"A section must start after the previous section and before the next one."
-msgstr "Секція має починатися після попередньої секції і перед наступною."
+"The selection is too large to copy the characters (at most %u positions)."
+msgstr "Виділення завелике для копіювання символів (щонайбільше %u позицій)."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1079
-msgid "Remove section"
-msgstr "Вилучити секцію"
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:438
+msgid "Nothing to paste: copy characters first (Ctrl+C)."
+msgstr "Немає що вставити: спочатку скопіюйте символи (Ctrl+C)."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1085
-msgid "Suggest the block rule from the screen"
-msgstr "Запропонувати правило блоку за екраном"
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:448
+msgid "The copied characters do not fit into the sheet from here."
+msgstr "Скопійовані символи звідси не вміщаються в аркуш."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1108
-msgid "Add section##pcg_sec_add"
-msgstr "Додати секцію##pcg_sec_add"
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:451
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:782
+msgid "Paste"
+msgstr "Вставлення"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1118
-msgid "Start a new section at the first selected character"
-msgstr "Почати нову секцію з першого вибраного символу"
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:636
+msgid "Sheet"
+msgstr "Аркуш"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1120
-msgid "Reset##pcg_sec_reset"
-msgstr "Скинути##pcg_sec_reset"
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:636
+msgid "Canvas"
+msgstr "Полотно"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1126
-msgid "One section with 1 x 1 blocks"
-msgstr "Одна секція з блоками 1 x 1"
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:639
+msgid "Show all characters, or edit the selected characters on a canvas"
+msgstr "Показати всі символи або редагувати вибрані символи на полотні"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1143
-msgid "Block is wider than the sheet."
-msgstr "Блок ширший за аркуш."
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:654
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:907
+msgid "Draw"
+msgstr "Малювання"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1143
-msgid "Layout is too tall (more than 512 rows)."
-msgstr "Розкладка зависока (понад 512 рядків)."
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:654
+msgid "Pencil (B)"
+msgstr "Олівець (B)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1191
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:655
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:907
+msgid "Erase"
+msgstr "Стирання"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:655
+msgid "Eraser (E)"
+msgstr "Гумка (E)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:656
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:902
+msgid "Fill"
+msgstr "Заповнити"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:656
+msgid "Fill (G)"
+msgstr "Заливка (G)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:657
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:873
+msgid "Draw rectangle"
+msgstr "Малювання прямокутника"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:657
+msgid "Rectangle (U); hold Shift when releasing for a filled one"
+msgstr "Прямокутник (U); із Shift під час відпускання заповнений"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:658
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:876
+msgid "Draw line"
+msgstr "Малювання лінії"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:658
+msgid "Line (L)"
+msgstr "Лінія (L)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:659
+msgid "Pick color"
+msgstr "Вибір кольору"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:659
+msgid "Color picker (I); Ctrl + click with another tool also picks"
+msgstr "Піпетка (I); також Ctrl + клік іншим інструментом"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:664
+msgid "Flip horizontally (H)"
+msgstr "Віддзеркалити по горизонталі (H)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
+msgid "Flip vertically (V)"
+msgstr "Віддзеркалити по вертикалі (V)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:666
+msgid "Rotate clockwise (R); the selection must be square"
+msgstr "Повернути за годинниковою стрілкою (R); виділення має бути квадратним"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:667
+msgid "Shift left"
+msgstr "Зсув ліворуч"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:667
+msgid ""
+"Shift the dots left; the dot that falls out comes back on the other side "
+"(Ctrl+Left)"
+msgstr ""
+"Зсунути точки ліворуч; точка, що випадає, входить з іншого боку (Ctrl+Left)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:669
+msgid "Shift right"
+msgstr "Зсув праворуч"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:670
+msgid ""
+"Shift the dots right; the dot that falls out comes back on the other side "
+"(Ctrl+Right)"
+msgstr ""
+"Зсунути точки праворуч; точка, що випадає, входить з іншого боку (Ctrl+Right)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:671
+msgid "Shift up"
+msgstr "Зсув угору"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:671
+msgid ""
+"Shift the dots up; the dot that falls out comes back on the other side "
+"(Ctrl+Up)"
+msgstr ""
+"Зсунути точки вгору; точка, що випадає, входить з іншого боку (Ctrl+Up)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:673
+msgid "Shift down"
+msgstr "Зсув униз"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:673
+msgid ""
+"Shift the dots down; the dot that falls out comes back on the other side "
+"(Ctrl+Down)"
+msgstr ""
+"Зсунути точки вниз; точка, що випадає, входить з іншого боку (Ctrl+Down)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:687
+msgid "Blue##pcg_inv_b"
+msgstr "Синій##pcg_inv_b"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:687
+msgid "Red##pcg_inv_r"
+msgstr "Червоний##pcg_inv_r"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:687
+msgid "Green##pcg_inv_g"
+msgstr "Зелений##pcg_inv_g"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:695
+msgid "Invert##pcg_inv_apply"
+msgstr "Інвертувати##pcg_inv_apply"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:712
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:731
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:634
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:565
+msgid "Unfreeze the view to edit."
+msgstr "Щоб редагувати, розморозьте перегляд."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:752
+msgid ""
+"Invert the chosen planes of the selected characters (Ctrl+I repeats the last "
+"choice)"
+msgstr ""
+"Інвертувати вибрані площини виділених символів (Ctrl+I повторює останній "
+"вибір)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:760
+msgid "Clear the selected characters (Delete)"
+msgstr "Очистити виділені символи (Delete)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:765
+msgid "Swap the two selected characters"
+msgstr "Поміняти місцями два виділені символи"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:775
+msgid "Copy"
+msgstr "Копіювання"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:776
+msgid ""
+"Copy the selected characters; their bytes also go to the clipboard as text "
+"(Ctrl+C)"
+msgstr ""
+"Копіювати виділені символи; їхні байти також потрапляють до буфера обміну як "
+"текст (Ctrl+C)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:783
+msgid ""
+"Paste the copied characters at the top left corner of the selection (Ctrl+V)"
+msgstr ""
+"Вставити скопійовані символи від лівого верхнього кута виділення (Ctrl+V)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:794
+#, c-format
+msgid "Undo: %s (Ctrl+Z)"
+msgstr "Скасувати: %s (Ctrl+Z)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:795
+msgid "Undo (Ctrl+Z)"
+msgstr "Скасувати (Ctrl+Z)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:796
+msgid "Undo"
+msgstr "Скасувати"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:800
+#, c-format
+msgid "Redo: %s (Ctrl+Y)"
+msgstr "Повторити: %s (Ctrl+Y)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:801
+msgid "Redo (Ctrl+Y)"
+msgstr "Повторити (Ctrl+Y)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:802
+msgid "Redo"
+msgstr "Повторити"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:811
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:255
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:232
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1127
 msgid "Fit"
 msgstr "Вмістити"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1191
-msgid "Fit width"
-msgstr "Вмістити за шириною"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1193
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:812
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:257
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:234
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1129
 #, c-format
 msgid "Zoom: %s"
 msgstr "Масштаб: %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1203
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2045
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:816
+msgid "Grid##pcg_cnv_grid"
+msgstr "Сітка##pcg_cnv_grid"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:817
+msgid "Lines between dots (from 6 px per dot)"
+msgstr "Лінії між точками (від 6 px на точку)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:819
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:494
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:272
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:246
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1142
+#: src/ui-imgui/overlay/overlay.cpp:120
+#: src/ui-imgui/overlay/overlay_tab_machine.cpp:171
+msgid "Machine"
+msgstr "Машина"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:819
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:494
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:272
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:246
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1142
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1906
+msgid "Identity"
+msgstr "Тотожна"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:820
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:273
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:247
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1143
+#, c-format
+msgid "Palette: %s"
+msgstr "Палітра: %s"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1142
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:611
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:262
+msgid "Colors"
+msgstr "Кольори"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1186
+#, c-format
+msgid "Index %d -> color %u"
+msgstr "Індекс %d -> колір %u"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1215
+#, c-format
+msgid "x %d  y %d  0x%03X  index %u"
+msgstr "x %d  y %d  0x%03X  індекс %u"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1341
+msgid "Write to machine"
+msgstr "Запис у машину"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1348
+#, c-format
+msgid "Wrote %u character to the machine."
+msgid_plural "Wrote %u characters to the machine."
+msgstr[0] "У машину записано %u символ."
+msgstr[1] "У машину записано %u символи."
+msgstr[2] "У машину записано %u символів."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1355
+msgid "Write to Machine"
+msgstr "Запис у машину"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1379
+#, c-format
+msgid "%u character of the project differs from the machine."
+msgid_plural "%u characters of the project differ from the machine."
+msgstr[0] "%u символ проєкту відрізняється від машини."
+msgstr[1] "%u символи проєкту відрізняються від машини."
+msgstr[2] "%u символів проєкту відрізняються від машини."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1382
+msgid "Also write the palette (port 0xF1)##pcg_write_pal"
+msgstr "Записати також палітру (порт 0xF1)##pcg_write_pal"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1385
+msgid "Cancel##pcg_write_cancel"
+msgstr "Скасувати##pcg_write_cancel"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1386
+msgid "Write##pcg_write_ok"
+msgstr "Записати##pcg_write_ok"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:224
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:392
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2113
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:683
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2789
+#: src/ui-imgui/plotter/plotter_window.cpp:494
+#, c-format
+msgid "File: %s"
+msgstr "Файл: %s"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:246
+msgid "The file is empty."
+msgstr "Файл порожній."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:249
+#, c-format
+msgid ""
+"The file has %u bytes; a character set must have a multiple of 24 bytes, at "
+"most %u."
+msgstr ""
+"Файл має %u байтів; набір символів повинен мати кратне 24 байтам число "
+"байтів, щонайбільше %u."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:253
+#, c-format
+msgid "%u characters from 0x%03X do not fit into the 1024 characters."
+msgstr "Символи в кількості %u від 0x%03X не вміщаються в 1024 символи."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:256
+#, c-format
+msgid ""
+"The image is %u x %u dots; it must be 256 dots wide and 8 to 256 dots high "
+"in multiples of 8."
+msgstr ""
+"Зображення має %u x %u точок; воно повинно мати ширину 256 точок і висоту "
+"від 8 до 256 точок, кратну 8."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:259
+#, c-format
+msgid ""
+"The dot at %u, %u is partly transparent (alpha %u); only fully transparent "
+"or opaque dots can be loaded."
+msgstr ""
+"Точка на %u, %u частково прозора (альфа %u); завантажити можна лише повністю "
+"прозорі або непрозорі точки."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:263
+#, c-format
+msgid ""
+"The dot at %u, %u has the color #%06X, which is not the color of any index. "
+"Choose the other palette or change the image."
+msgstr ""
+"Точка на %u, %u має колір #%06X, який не є кольором жодного індексу. "
+"Виберіть іншу палітру або змініть зображення."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:267
+#, c-format
+msgid ""
+"The dot at %u, %u has the color #%06X, which matches indexes %u and %u. "
+"Choose the Identity palette or change the image."
+msgstr ""
+"Точка на %u, %u має колір #%06X, який відповідає індексам %u і %u. Виберіть "
+"палітру Тотожна або змініть зображення."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:271
+msgid "The characters could not be loaded."
+msgstr "Не вдалося завантажити символи."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:390
+#, c-format
+msgid "The file is not a PNG image that can be read (%s)."
+msgstr "Файл не є придатним для читання зображенням PNG (%s)."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:413
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:564
+msgid "Load characters"
+msgstr "Завантаження символів"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:415
+#, c-format
+msgid "Characters loaded: %u."
+msgstr "Завантажено символів: %u."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:433
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:448
+msgid "The file is too large for a character set (at most 4 MB)."
+msgstr "Файл завеликий для набору символів (щонайбільше 4 MB)."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:441
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:577
+msgid "Cannot read the file."
+msgstr "Не вдається прочитати файл."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:476
+msgid "Save PCG characters"
+msgstr "Зберегти символи PCG"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:479
+msgid "Load PCG characters"
+msgstr "Завантажити символи PCG"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:503
+msgid ""
+"Two indexes have the same color, or an index is black; the image cannot be "
+"loaded back. Use the Identity palette."
+msgstr ""
+"Два індекси мають однаковий колір або якийсь індекс чорний; зображення не "
+"вдасться завантажити назад. Використайте палітру Тотожна."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:515
+msgid "Save Characters"
+msgstr "Зберегти символи"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:534
+msgid "Count"
+msgstr "Кількість"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:537
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:614
+msgid "Binary by planes"
+msgstr "Двійковий за площинами"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:537
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:614
+msgid "Binary by characters (24 bytes each)"
+msgstr "Двійковий за символами (по 24 байти)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:537
+msgid "PNG sheet (32 x 32 characters)"
+msgstr "Аркуш PNG (32 x 32 символи)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:559
+msgid "Cancel##pcg_chars_save_cancel"
+msgstr "Скасувати##pcg_chars_save_cancel"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:560
+msgid "Save...##pcg_chars_save_ok"
+msgstr "Зберегти...##pcg_chars_save_ok"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:589
+msgid "Load Characters"
+msgstr "Завантажити символи"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:607
+#, c-format
+msgid "%s, %u B"
+msgstr "%s, %u B"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:637
+msgid "Cancel##pcg_chars_load_cancel"
+msgstr "Скасувати##pcg_chars_load_cancel"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:638
+msgid "Load##pcg_chars_load_ok"
+msgstr "Завантажити##pcg_chars_load_ok"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:677
+msgid "The character set could not be created."
+msgstr "Не вдалося створити набір символів."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:692
+msgid "Load Failed"
+msgstr "Не вдалося завантажити"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:407
+msgid "The file is not a valid JSON document."
+msgstr "Файл не є дійсним документом JSON."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:409
+msgid "The file is not a PCG project."
+msgstr "Файл не є проєктом PCG."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:411
+msgid "The project was saved by a newer version of the emulator."
+msgstr "Проєкт збережено новішою версією емулятора."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:413
+msgid "The PCG data in the project is damaged."
+msgstr "Дані PCG у проєкті пошкоджено."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:415
+msgid "The palette or the port 0xF0 value in the project is invalid."
+msgstr "Палітра або значення порту 0xF0 у проєкті недійсні."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:417
+msgid "The screen data in the project is damaged."
+msgstr "Дані екрана у проєкті пошкоджено."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:419
+msgid "The sprites in the project are invalid."
+msgstr "Спрайти у проєкті недійсні."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:421
+msgid "The project could not be opened."
+msgstr "Не вдалося відкрити проєкт."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:489
+msgid "The sheet layout in the project is invalid and was ignored."
+msgstr "Розкладка аркуша у проєкті недійсна, її пропущено."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:569
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:583
+msgid "The file is too large for a PCG project."
+msgstr "Файл завеликий для проєкту PCG."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:600
+msgid "The project could not be created."
+msgstr "Не вдалося створити проєкт."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:605
+msgid "Cannot write the file."
+msgstr "Не вдається записати файл."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:636
+msgid "Save PCG project"
+msgstr "Зберегти проєкт PCG"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:636
+msgid "Open PCG project"
+msgstr "Відкрити проєкт PCG"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:645
+msgid "Replace the current project? Unsaved changes will be lost."
+msgstr "Замінити поточний проєкт? Незбережені зміни буде втрачено."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:646
+msgid "Replace the current sprites? Unsaved changes will be lost."
+msgstr "Замінити поточні спрайти? Незбережені зміни буде втрачено."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:647
+msgid "Open Project"
+msgstr "Відкрити проєкт"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:648
+msgid "Replace##pcg_proj_replace_ok"
+msgstr "Замінити##pcg_proj_replace_ok"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:664
+msgid "Back to Live"
+msgstr "Назад до машини"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:664
+msgid "Discard the changes to the project characters?"
+msgstr "Відкинути зміни символів проєкту?"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:665
+msgid "Discard##pcg_proj_discard_ok"
+msgstr "Відкинути##pcg_proj_discard_ok"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:695
+msgid "Project Error"
+msgstr "Помилка проєкту"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:255
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:232
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1127
+msgid "Fit width"
+msgstr "Вмістити за шириною"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:269
+#, c-format
+msgid "Layers: %s"
+msgstr "Шари: %s"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:281
+msgid "Show:"
+msgstr "Показати:"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:284
+msgid "Grid##pcg_scr_grid"
+msgstr "Сітка##pcg_scr_grid"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
+msgid "Lines between the cells (from zoom 2x)"
+msgstr "Лінії між комірками (від масштабу 2x)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:288
+msgid "PCG cells##pcg_scr_hl_pcg"
+msgstr "Комірки PCG##pcg_scr_hl_pcg"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:290
+msgid "Dim the cells without PCG"
+msgstr "Притемнити комірки без PCG"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:300
+msgid "Grab from screen##pcg_grab"
+msgstr "Захопити з екрана##pcg_grab"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:300
+msgid "Create a sprite from the selected cells"
+msgstr "Створити спрайт із вибраних комірок"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:364
+#, c-format
+msgid "Cell %u, %u (%u)"
+msgstr "Комірка %u, %u (%u)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:365
+#, c-format
+msgid "Text 0x%02X, attribute 0x%02X"
+msgstr "Текст 0x%02X, атрибут 0x%02X"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:366
+#, c-format
+msgid "PCG 0x%03X"
+msgstr "PCG 0x%03X"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:367
+msgid "PCG off"
+msgstr "PCG вимкнено"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:381
+msgid "Break on write to this cell##pcg_bp_cell"
+msgstr "Зупинити при записі в цю комірку##pcg_bp_cell"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:385
+#, c-format
+msgid ""
+"Breaks when the CPU of the machine writes to 0x%04X or 0x%04X while VRAM is "
+"mapped."
+msgstr ""
+"Зупиняє, коли процесор машини записує за адресою 0x%04X або 0x%04X при "
+"відображеній VRAM."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:392
+msgid "Break on write to its character##pcg_bp_cell_char"
+msgstr "Зупинити при записі в її символ##pcg_bp_cell_char"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:394
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1300
+msgid ""
+"Breaks when the CPU of the machine writes to any of the 24 bytes of the "
+"character while a PCG plane is mapped."
+msgstr ""
+"Зупиняє, коли процесор машини записує в будь-який з 24 байтів символу при "
+"відображеній площині PCG."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:582
+msgid "The project has no screen."
+msgstr "Проєкт не має екрана."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:606
+#, c-format
+msgid "x %u  y %u"
+msgstr "x %u  y %u"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:610
+msgid "Cell"
+msgstr "Комірка"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:611
+msgid "Priority"
+msgstr "Пріоритет"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:615
+#, c-format
+msgid "0x%02X, set %u"
+msgstr "0x%02X, набір %u"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:616
+#, c-format
+msgid "fg %u, bg %u"
+msgstr "передній план %u, тло %u"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:619
+msgid "PCG layer off"
+msgstr "Шар PCG вимкнено"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:619
+msgid "PCG over text"
+msgstr "PCG над текстом"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:619
+msgid "Text over PCG"
+msgstr "Текст над PCG"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:738
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1205
+#, c-format
+msgid "x %u  y %u  PCG 0x%03X"
+msgstr "x %u  y %u  PCG 0x%03X"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:739
+#, c-format
+msgid "x %u  y %u  PCG off"
+msgstr "x %u  y %u  PCG вимкнено"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:186
+#, c-format
+msgid "The sprite list is full (%d sprites)."
+msgstr "Список спрайтів заповнено (%d спрайтів)."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:243
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1139
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2044
 #: src/ui-imgui/plotter/plotter_window.cpp:191
 msgid "Blue"
 msgstr "Синій"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1203
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2045
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:243
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1139
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2044
 #: src/ui-imgui/plotter/plotter_window.cpp:189
 msgid "Red"
 msgstr "Червоний"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1203
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2045
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:243
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1139
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2044
 #: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:57
 #: src/ui-imgui/overlay/overlay_tab_display.cpp:268
 #: src/ui-imgui/plotter/plotter_window.cpp:190
@@ -12975,69 +13544,532 @@ msgstr "Червоний"
 msgid "Green"
 msgstr "Зелений"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1204
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:244
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1140
 #, c-format
 msgid "View: %s"
 msgstr "Вигляд: %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1206
-#: src/ui-imgui/overlay/overlay.cpp:120
-#: src/ui-imgui/overlay/overlay_tab_machine.cpp:171
-msgid "Machine"
-msgstr "Машина"
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:313
+msgid "The name is empty, too long, or used by another sprite."
+msgstr "Ім'я порожнє, задовге або вже належить іншому спрайту."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1206
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1907
-msgid "Identity"
-msgstr "Тотожна"
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:376
+msgid "Sprites"
+msgstr "Спрайти"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1207
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:400
+msgid ""
+"No sprites yet. Grab one from the screen, make one from a character "
+"selection, or create a new one with +."
+msgstr ""
+"Спрайтів ще немає. Захопіть спрайт з екрана, створіть його з виділення "
+"символів або додайте новий кнопкою +."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:419
+msgid "Rename##pcg_spr_ctx_rename"
+msgstr "Перейменувати##pcg_spr_ctx_rename"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:420
+msgid "Duplicate##pcg_spr_ctx_dup"
+msgstr "Дублювати##pcg_spr_ctx_dup"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:421
+msgid "Delete##pcg_spr_ctx_del"
+msgstr "Видалити##pcg_spr_ctx_del"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:423
+msgid "Move up##pcg_spr_ctx_up"
+msgstr "Перемістити вгору##pcg_spr_ctx_up"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:424
+msgid "Move down##pcg_spr_ctx_down"
+msgstr "Перемістити вниз##pcg_spr_ctx_down"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:451
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1154
 #, c-format
-msgid "Palette: %s"
-msgstr "Палітра: %s"
+msgid "%u x %u"
+msgstr "%u x %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1215
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:465
+msgid "New sprite..."
+msgstr "Новий спрайт..."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:469
+msgid "Duplicate"
+msgstr "Дублювати"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:472
+msgid "Delete..."
+msgstr "Видалити..."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:654
+#, c-format
+msgid "Cell %d, %d: 0x%03X"
+msgstr "Комірка %d, %d: 0x%03X"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:655
+#, c-format
+msgid "Cell %d, %d: empty"
+msgstr "Комірка %d, %d: порожня"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:681
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1158
+msgid "No sprite selected."
+msgstr "Спрайт не вибрано."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:725
+msgid "Put character##pcg_spr_put"
+msgstr "Вставити символ##pcg_spr_put"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:728
+msgid "Put the active character of the sheet into the cell (Enter)"
+msgstr "Вставити активний символ аркуша в комірку (Enter)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:730
+msgid "Clear cell##pcg_spr_clear"
+msgstr "Очистити комірку##pcg_spr_clear"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:732
+msgid "Empty the cell (Delete)"
+msgstr "Очистити комірку (Delete)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:748
+msgid "New Sprite"
+msgstr "Новий спрайт"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:766
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:879
+msgid "Width"
+msgstr "Ширина"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:766
+msgid "Height"
+msgstr "Висота"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:771
+msgid "1 to 31 bytes, no control characters."
+msgstr "Від 1 до 31 байта, без керівних символів."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:780
+msgid "Cancel##pcg_spr_new_cancel"
+msgstr "Скасувати##pcg_spr_new_cancel"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:781
+msgid "Create##pcg_spr_new_create"
+msgstr "Створити##pcg_spr_new_create"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:811
+#, c-format
+msgid "Delete the sprite %s?"
+msgstr "Видалити спрайт %s?"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:812
+msgid "Delete Sprite"
+msgstr "Видалити спрайт"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:812
+msgid "Delete##pcg_spr_del_ok"
+msgstr "Видалити##pcg_spr_del_ok"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:936
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2183
+msgid "Export PCG characters"
+msgstr "Експорт символів PCG"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:956
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2164
+#: src/ui-imgui/plotter/plotter_window.cpp:533
+msgid "The PNG image could not be created."
+msgstr "Не вдалося створити зображення PNG."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:966
+msgid "There is nothing to export."
+msgstr "Немає що експортувати."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:987
+msgid "Export"
+msgstr "Експорт"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1011
+#, c-format
+msgid "%u character of the selection"
+msgid_plural "%u characters of the selection"
+msgstr[0] "%u символ виділення"
+msgstr[1] "%u символи виділення"
+msgstr[2] "%u символів виділення"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1013
+#, c-format
+msgid "Sprite %s, %u x %u cells"
+msgstr "Спрайт %s, комірки %u x %u"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1021
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2214
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:375
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:609
+msgid "Scale"
+msgstr "Масштаб"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1027
+msgid "ASM by character"
+msgstr "ASM за символами"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1027
+msgid "ASM by plane"
+msgstr "ASM за площинами"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1027
+msgid "Hex (24 bytes per character)"
+msgstr "Hex (24 байти на символ)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1027
+msgid "PNG image"
+msgstr "Зображення PNG"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1039
+#, c-format
+msgid "Label in the source: %s"
+msgstr "Мітка в коді: %s"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1043
+msgid "Include cell map##pcg_txe_map"
+msgstr "Додати карту комірок##pcg_txe_map"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1052
+msgid "Grid##pcg_txe_grid"
+msgstr "Сітка##pcg_txe_grid"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1054
+msgid "Transparent background##pcg_txe_transp"
+msgstr "Прозоре тло##pcg_txe_transp"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1055
+msgid "Without it, transparent dots and empty cells are black."
+msgstr "Без цього параметра прозорі точки та порожні комірки чорні."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1061
+msgid "Cancel##pcg_txe_cancel"
+msgstr "Скасувати##pcg_txe_cancel"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1062
+msgid "Copy##pcg_txe_copy"
+msgstr "Копіювати##pcg_txe_copy"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1063
+msgid "Save...##pcg_txe_save"
+msgstr "Зберегти...##pcg_txe_save"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1083
+msgid "Copied to the clipboard."
+msgstr "Скопійовано в буфер обміну."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1155
+msgid "Sprite"
+msgstr "Спрайт"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1166
+#, c-format
+msgid "%u x %u cells"
+msgstr "%u x %u комірок"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1178
+msgid "Export...##pcg_spr_export"
+msgstr "Експорт...##pcg_spr_export"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1180
+msgid "Export the sprite as assembler source, hex or a PNG image"
+msgstr "Експортувати спрайт як код асемблера, hex або зображення PNG"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1206
+#, c-format
+msgid "x %u  y %u  empty"
+msgstr "x %u  y %u  порожня"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:528
+msgid "Characters##pcg_tab_chars"
+msgstr "Символи##pcg_tab_chars"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:529
+msgid "Screen##pcg_tab_screen"
+msgstr "Екран##pcg_tab_screen"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:530
+msgid "Sprites##pcg_tab_sprites"
+msgstr "Спрайти##pcg_tab_sprites"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:544
+msgid "Write to machine...##pcg_write"
+msgstr "Записати в машину...##pcg_write"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:545
+msgid ""
+"Write the characters of the project that differ from the machine into the "
+"machine"
+msgstr "Записує в машину символи проєкту, які відрізняються від машини"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:548
+msgid "Back to Live##pcg_live"
+msgstr "Назад до машини##pcg_live"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:548
+msgid "Show the machine again instead of the project"
+msgstr "Знову показати машину замість проєкту"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:553
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2300
+msgid "Frozen"
+msgstr "Заморожено"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:553
+#: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:169
+msgid "Freeze"
+msgstr "Заморожування"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:554
+msgid "Freeze the view (F)"
+msgstr "Заморозити перегляд (F)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:566
+msgid ""
+"Load characters... (binary file by planes or by characters, or a PNG sheet)"
+msgstr ""
+"Завантажити символи... (двійковий файл за площинами чи за символами, або "
+"аркуш PNG)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:569
+msgid "Save characters"
+msgstr "Збереження символів"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:570
+msgid ""
+"Save characters... (binary file by planes or by characters, or a PNG sheet)"
+msgstr ""
+"Зберегти символи... (двійковий файл за площинами чи за символами, або аркуш "
+"PNG)"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:573
+msgid "Open project...##pcg_proj_open"
+msgstr "Відкрити проєкт...##pcg_proj_open"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:573
+msgid "Open a PCG project file"
+msgstr "Відкрити файл проєкту PCG"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:576
+msgid "Save project...##pcg_proj_save"
+msgstr "Зберегти проєкт...##pcg_proj_save"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:577
+msgid ""
+"Save the characters, palette, screen, sheet layout and sprites as a project"
+msgstr ""
+"Зберегти символи, палітру, екран, розкладку аркуша та спрайти як проєкт"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:580
+msgid "Export PNG...##pcg_export"
+msgstr "Експорт PNG...##pcg_export"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:580
+msgid "Save the characters as a PNG image"
+msgstr "Зберегти символи як зображення PNG"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:643
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:906
+msgid "2 x 2 rows"
+msgstr "2 x 2 за рядками"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:646
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:864
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:906
+msgid "2 x 2 columns"
+msgstr "2 x 2 за стовпцями"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:649
+#, c-format
+msgid "%u x %u step %u, %u"
+msgstr "%u x %u крок %u, %u"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:653
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:906
+msgid "1 x 1"
+msgstr "1 x 1"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:668
+#, c-format
+msgid "Layout: %d wide, %u section"
+msgid_plural "Layout: %d wide, %u sections"
+msgstr[0] "Розкладка: ширина %d, %u секція"
+msgstr[1] "Розкладка: ширина %d, %u секції"
+msgstr[2] "Розкладка: ширина %d, %u секцій"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:671
+#, c-format
+msgid "Layout: %d wide"
+msgstr "Розкладка: ширина %d"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:675
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:864
+#, c-format
+msgid "Layout: %d wide, %s"
+msgstr "Розкладка: ширина %d, %s"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:695
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:919
+msgid "Block"
+msgstr "Блок"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:695
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:919
+msgid "W"
+msgstr "Ш"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:695
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:919
+msgid "H"
+msgstr "В"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:695
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:919
+msgid "Step right"
+msgstr "Крок праворуч"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:695
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:919
+msgid "Step down"
+msgstr "Крок униз"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:804
+msgid "Nothing on the screen to learn from in this section."
+msgstr "На екрані немає нічого з цієї секції, з чого можна виходити."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:818
+#, c-format
+msgid "Suggested %s from %u cell pair."
+msgid_plural "Suggested %s from %u cell pairs."
+msgstr[0] "Запропоновано %s на основі %u пари клітинок."
+msgstr[1] "Запропоновано %s на основі %u пар клітинок."
+msgstr[2] "Запропоновано %s на основі %u пар клітинок."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:820
+msgid "No room for more sections, rule applied to the whole section."
+msgstr "Немає місця для нових секцій, правило застосовано до всієї секції."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:823
+#, c-format
+msgid "Suggested %s for 0x%03X - 0x%03X from %u cell pair."
+msgid_plural "Suggested %s for 0x%03X - 0x%03X from %u cell pairs."
+msgstr[0] "Запропоновано %s для 0x%03X - 0x%03X на основі %u пари клітинок."
+msgstr[1] "Запропоновано %s для 0x%03X - 0x%03X на основі %u пар клітинок."
+msgstr[2] "Запропоновано %s для 0x%03X - 0x%03X на основі %u пар клітинок."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:833
+#, c-format
+msgid "Sheet width changed to %u."
+msgstr "Ширину аркуша змінено на %u."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:903
+msgid "Sections"
+msgstr "Секції"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:954
+msgid ""
+"A section must start after the previous section and before the next one."
+msgstr "Секція має починатися після попередньої секції і перед наступною."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1011
+msgid "Remove section"
+msgstr "Вилучити секцію"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1017
+msgid "Suggest the block rule from the screen"
+msgstr "Запропонувати правило блоку за екраном"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1040
+msgid "Add section##pcg_sec_add"
+msgstr "Додати секцію##pcg_sec_add"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1050
+msgid "Start a new section at the first selected character"
+msgstr "Почати нову секцію з першого вибраного символу"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1052
+msgid "Reset##pcg_sec_reset"
+msgstr "Скинути##pcg_sec_reset"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1058
+msgid "One section with 1 x 1 blocks"
+msgstr "Одна секція з блоками 1 x 1"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1075
+msgid "Block is wider than the sheet."
+msgstr "Блок ширший за аркуш."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1075
+msgid "Layout is too tall (more than 512 rows)."
+msgstr "Розкладка зависока (понад 512 рядків)."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1151
 msgid "Highlight:"
 msgstr "Виділити:"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1218
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1154
 msgid "Used##pcg_hl_used"
 msgstr "Використані##pcg_hl_used"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1219
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1155
 msgid "Dim characters that no screen cell uses"
 msgstr "Притлумити символи, які не використовує жодна клітинка екрана"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1222
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1158
 msgid "Changed##pcg_hl_changed"
 msgstr "Змінені##pcg_hl_changed"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1223
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1159
 msgid "Mark characters changed in the last frames"
 msgstr "Позначити символи, змінені в останніх кадрах"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1321
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1247
+#, c-format
+msgid "Showing the project %s, not the machine."
+msgstr "Показано проєкт %s, а не машину."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1248
+msgid "Back to Live##pcg_live_bar"
+msgstr "Назад до машини##pcg_live_bar"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1252
 msgid "PCG data is not available."
 msgstr "Дані PCG недоступні."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1325
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1256
 msgid "PCG layer is off (MZ-700 mode)."
 msgstr "Шар PCG вимкнено (режим MZ-700)."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1335
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1265
 msgid "Machine palette has a single color."
 msgstr "Палітра машини має лише один колір."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1335
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1265
 msgid "Use Identity##pcg_use_identity"
 msgstr "Використати тотожну##pcg_use_identity"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1353
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1285
+#, c-format
+msgid "Write breakpoint %d already exists."
+msgstr "Точка зупинки на запис %d уже існує."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1298
+msgid "Break on write to this character##pcg_bp_char"
+msgstr "Зупинити при записі в цей символ##pcg_bp_char"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1312
 #, c-format
 msgid "Address 0x%04X"
 msgstr "Адреса 0x%04X"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1354
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1313
 #, c-format
 msgid "On screen: %u cell"
 msgid_plural "On screen: %u cells"
@@ -13045,43 +14077,63 @@ msgstr[0] "На екрані: %u клітинка"
 msgstr[1] "На екрані: %u клітинки"
 msgstr[2] "На екрані: %u клітинок"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1653
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2043
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1637
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2042
 #: src/ui-imgui/debugger/vars/vars_window.cpp:869
 msgid "Hex"
 msgstr "Hex"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1681
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1665
 #, c-format
 msgid "Section %u of %u: from 0x%03X, %s"
 msgstr "Секція %u з %u: від 0x%03X, %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1823
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2223
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1798
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2217
 msgid "Selection"
 msgstr "Виділення"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1830
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1806
 msgid "Selection is too large to preview."
 msgstr "Виділення завелике для попереднього перегляду."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1881
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1857
 msgid "Copy bytes##pcg_copy_bytes"
 msgstr "Копіювати байти##pcg_copy_bytes"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1882
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1858
 msgid "Copy the bytes of the selected characters (Ctrl+C)"
 msgstr "Копіювати байти виділених символів (Ctrl+C)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1888
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1864
 msgid "Show in Memory Browser##pcg_show_mb"
 msgstr "Показати в Memory Browser##pcg_show_mb"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1907
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1871
+msgid "New sprite from selection##pcg_sel_new_sprite"
+msgstr "Новий спрайт з виділення##pcg_sel_new_sprite"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1879
+msgid "Selection is larger than 40 x 25."
+msgstr "Виділення більше за 40 x 25."
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1880
+msgid "Make a sprite from the selected positions"
+msgstr "Створити спрайт із вибраних позицій"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1883
+msgid "Export...##pcg_sel_export"
+msgstr "Експорт...##pcg_sel_export"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1890
+msgid "Export the selected characters as assembler source or hex"
+msgstr "Експортувати виділені символи як код асемблера або hex"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1906
 msgid "Port 0xF1"
 msgstr "Порт 0xF1"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1935
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1934
 #, c-format
 msgid ""
 "Entry %d -> color %u\n"
@@ -13090,24 +14142,24 @@ msgstr ""
 "Елемент %d -> колір %u\n"
 "RGB 0x%06X"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1936
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1935
 msgid "PCG dots with index 0 are transparent."
 msgstr "Точки PCG з індексом 0 прозорі."
 
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1963
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1964
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1965
 msgid "Character"
 msgstr "Символ"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1965
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1964
 msgid "On screen"
 msgstr "На екрані"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1965
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1964
 msgid "Section"
 msgstr "Секція"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2019
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2018
 #, c-format
 msgid "%u cell"
 msgid_plural "%u cells"
@@ -13115,24 +14167,16 @@ msgstr[0] "%u клітинка"
 msgstr[1] "%u клітинки"
 msgstr[2] "%u клітинок"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2031
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2030
 #, c-format
 msgid "%u of %u, %s"
 msgstr "%u з %u, %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2042
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2041
 msgid "Plane"
 msgstr "Площина"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2122
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:683
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2789
-#: src/ui-imgui/plotter/plotter_window.cpp:494
-#, c-format
-msgid "File: %s"
-msgstr "Файл: %s"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2124
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2115
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:685
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2791
 #: src/ui-imgui/plotter/plotter_window.cpp:496
@@ -13140,82 +14184,71 @@ msgstr "Файл: %s"
 msgid "System error: %s"
 msgstr "Системна помилка: %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2146
-#: src/ui-imgui/plotter/plotter_window.cpp:533
-msgid "The PNG image could not be created."
-msgstr "Не вдалося створити зображення PNG."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2154
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2125
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
 #: src/ui-imgui/plotter/plotter_window.cpp:542
 msgid "Cannot open the file for writing."
 msgstr "Не вдається відкрити файл для запису."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2163
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2133
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2784
 #: src/ui-imgui/plotter/plotter_window.cpp:552
 msgid "Writing to the file failed; the file may be incomplete."
 msgstr "Не вдалося записати у файл; файл може бути неповним."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2168
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2138
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2786
 #: src/ui-imgui/plotter/plotter_window.cpp:558
 msgid "Closing the file failed; the data may not be complete on the disk."
 msgstr "Не вдалося закрити файл; дані на диску можуть бути неповними."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2189
-msgid "Export PCG characters"
-msgstr "Експорт символів PCG"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2204
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2198
 msgid "Export PNG"
 msgstr "Експорт PNG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2220
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2214
 msgid "What"
 msgstr "Що"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2220
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:609
-msgid "Scale"
-msgstr "Масштаб"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2223
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2217
 msgid "Whole sheet"
 msgstr "Увесь аркуш"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2231
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2225
 msgid "Grid##pcg_exp_grid"
 msgstr "Сітка##pcg_exp_grid"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2233
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2227
 msgid "Transparent background##pcg_exp_transp"
 msgstr "Прозоре тло##pcg_exp_transp"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2234
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2228
 msgid "Without it, transparent dots and empty places are black."
 msgstr "Без цього параметра прозорі точки та порожні місця чорні."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2238
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2232
 msgid "Cancel##pcg_exp_cancel"
 msgstr "Скасувати##pcg_exp_cancel"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2239
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2233
 msgid "Save...##pcg_exp_save"
 msgstr "Зберегти...##pcg_exp_save"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2295
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
 #, c-format
 msgid "Defined: %u    Used: %u    Changed: %u"
 msgstr "Визначені: %u    Використані: %u    Змінені: %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2323
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2300
+msgid "Project"
+msgstr "Проєкт"
+
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2335
 #, c-format
 msgid "0x%03X  x %u  y %u"
 msgstr "0x%03X  x %u  y %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2377
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2396
 msgid "PCG Editor"
 msgstr "PCG Editor"
 
@@ -18793,11 +19826,6 @@ msgstr "Осі"
 msgid "Buttons"
 msgstr "Кнопки"
 
-#: src/ui-imgui/joy/joy_setup_window.cpp:398
-#: src/ui-imgui/joy/joy_setup_window.cpp:408
-msgid "Invert"
-msgstr "Інвертувати"
-
 #: src/ui-imgui/joy/joy_setup_window.cpp:460
 msgid "Live Status"
 msgstr "Живий стан"
@@ -18857,7 +19885,7 @@ msgstr "Налаштування джойстика"
 msgid "Apply"
 msgstr "Застосувати"
 
-#: src/ui-imgui/main_window.cpp:128
+#: src/ui-imgui/main_window.cpp:127
 msgid "No audio device - running without sound"
 msgstr "Немає аудіопристрою - робота без звуку"
 
@@ -20382,10 +21410,6 @@ msgstr "Великий"
 #: src/ui-imgui/overlay/overlay_tab_display.cpp:236
 msgid "Fix aspect ratio"
 msgstr "Виправити співвідношення сторін"
-
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:262
-msgid "Colors"
-msgstr "Кольори"
 
 #: src/ui-imgui/overlay/overlay_tab_display.cpp:267
 #: src/ui-imgui/topmenu/interface/menu_display.cpp:63
@@ -23288,36 +24312,59 @@ msgstr "Віртуальна клавіатура MZ-1500"
 msgid "MZ-800 Virtual Keyboard"
 msgstr "Віртуальна клавіатура MZ-800"
 
+#~ msgid "Edit glyph (single plane)...##mb_row_pcg"
+#~ msgstr "Редагувати гліф (одна площина)...##mb_row_pcg"
+
+#~ msgid "PCG editor (MZ-1500)"
+#~ msgstr "Редактор PCG (MZ-1500)"
+
+#~ msgid "Char #"
+#~ msgstr "Символ #"
+
+#~ msgid "<"
+#~ msgstr "<"
+
+#~ msgid ">"
+#~ msgstr ">"
+
+#~ msgid "PCG region not available - emulator is not MZ-1500"
+#~ msgstr "Регіон PCG недоступний - емулятор не MZ-1500"
+
+#~ msgid "Inverse"
+#~ msgstr "Інверсія"
+
+#~ msgid "Mirror H"
+#~ msgstr "Дзеркало Г"
+
+#~ msgid "Mirror V"
+#~ msgstr "Дзеркало В"
+
+#~ msgid "Rotate 90 CW"
+#~ msgstr "Поворот 90 за год.стрілкою"
+
+#, c-format
+#~ msgid "Raw: %02X %02X %02X %02X %02X %02X %02X %02X"
+#~ msgstr "Сирі: %02X %02X %02X %02X %02X %02X %02X %02X"
+
+#, c-format
+#~ msgid "Bank addr range: 0x%04X..0x%04X"
+#~ msgstr "Діапазон адрес банку: 0x%04X..0x%04X"
+
+#~ msgid "Not available yet"
+#~ msgstr "Поки що недоступно"
+
+#, c-format
+#~ msgid "Suggested %s from %u cell pairs."
+#~ msgstr "Запропоновано %s (пари клітинок: %u)."
+
+#~ msgid "Grouping needs an even width."
+#~ msgstr "Групування потребує парної ширини."
+
+#~ msgid "pcg.png"
+#~ msgstr "pcg.png"
+
 #~ msgid "Open in PCG Editor...##mb_row_pcg"
 #~ msgstr "Відкрити у вікні PCG Editor...##mb_row_pcg"
-
-#~ msgid "Step Out"
-#~ msgstr "Крок назовні"
-
-#~ msgid "name"
-#~ msgstr "назва"
-
-#~ msgid "Timeline"
-#~ msgstr "Часова шкала"
-
-#, c-format
-#~ msgid "Replaying the history - %u frames before the end"
-#~ msgstr "Відтворюється історія - до кінця кадрів: %u"
-
-#, c-format
-#~ msgid "In the past - %u frames (%llu T) before the end"
-#~ msgstr "У минулому - до кінця кадрів: %u (%llu T)"
-
-#, c-format
-#~ msgid "%u frames (%s)"
-#~ msgstr "кадрів: %u (%s)"
-
-#, c-format
-#~ msgid "%.1f / %.1f MiB, %u checkpoints"
-#~ msgstr "%.1f / %.1f МіБ, контрольних точок: %u"
-
-#~ msgid "disabled: works while a replay plays"
-#~ msgstr "вимкнено: працює під час відтворення повтору"
 
 #~ msgid "PCG palette"
 #~ msgstr "Палітра PCG"
@@ -24570,9 +25617,6 @@ msgstr "Віртуальна клавіатура MZ-800"
 #~ msgid "Export...###cov_export"
 #~ msgstr "Експорт...###cov_export"
 
-#~ msgid "Show:"
-#~ msgstr "Показати:"
-
 #~ msgid "● RUNNING"
 #~ msgstr "● Працює"
 
@@ -25072,12 +26116,6 @@ msgstr "Віртуальна клавіатура MZ-800"
 #~ msgid "Sample"
 #~ msgstr "Зразок"
 
-#~ msgid "Undo"
-#~ msgstr "Скасувати"
-
-#~ msgid "Redo"
-#~ msgstr "Повторити"
-
 #, c-format
 #~ msgid "Candidates: %llu  (step %u, sample at frame %llu)"
 #~ msgstr "Кандидати: %llu  (крок %u, зразок з кадру %llu)"
@@ -25099,9 +26137,6 @@ msgstr "Віртуальна клавіатура MZ-800"
 
 #~ msgid "Seq"
 #~ msgstr "№"
-
-#~ msgid "Cell"
-#~ msgstr "Комірка"
 
 #~ msgid "Old"
 #~ msgstr "Стара"
@@ -26850,11 +27885,29 @@ msgstr "Віртуальна клавіатура MZ-800"
 #~ "подібний до MZ-1500."
 
 #, c-format
-#~ msgid "Suggested %s from %u cell pairs."
-#~ msgstr "Запропоновано %s (пари клітинок: %u)."
+#~ msgid "Replaying the history - %u frames before the end"
+#~ msgstr "Відтворюється історія - до кінця кадрів: %u"
 
-#~ msgid "Grouping needs an even width."
-#~ msgstr "Групування потребує парної ширини."
+#, c-format
+#~ msgid "In the past - %u frames (%llu T) before the end"
+#~ msgstr "У минулому - до кінця кадрів: %u (%llu T)"
 
-#~ msgid "pcg.png"
-#~ msgstr "pcg.png"
+#, c-format
+#~ msgid "%u frames (%s)"
+#~ msgstr "кадрів: %u (%s)"
+
+#, c-format
+#~ msgid "%.1f / %.1f MiB, %u checkpoints"
+#~ msgstr "%.1f / %.1f МіБ, контрольних точок: %u"
+
+#~ msgid "disabled: works while a replay plays"
+#~ msgstr "вимкнено: працює під час відтворення повтору"
+
+#~ msgid "Step Out"
+#~ msgstr "Крок назовні"
+
+#~ msgid "name"
+#~ msgstr "назва"
+
+#~ msgid "Timeline"
+#~ msgstr "Часова шкала"

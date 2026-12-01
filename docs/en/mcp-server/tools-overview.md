@@ -224,6 +224,11 @@ documented separately in [Resources overview](resources-overview.md).
 | `emu_memsearch_list` | no | Page of candidates with values, CPU address and write-breakpoint hint |
 | `emu_memsearch_eliminate` | no | Remove chosen candidates by hand |
 | `emu_memsearch_close` | no | Close a search session |
+| `emu_pcg_sheet_png` | no | MZ-1500: sheet of PCG characters as PNG (sections with block rules like the PCG Editor window) and codes of the positions |
+| `emu_pcg_chars_read` | no | MZ-1500: bytes of PCG characters in three planes, dot indexes, where a character is on the screen |
+| `emu_pcg_screen_map` | no | MZ-1500: screen map 40 x 25 (PCG code, enable, text character, attribute), optional picture |
+| `emu_pcg_suggest_layout` | no | MZ-1500: suggestion of a block rule for a code range from the screen and ready sheet sections |
+| `emu_pcg_chars_write` | **YES** | MZ-1500: write PCG characters into all three planes in one step |
 
 ## Sensitive operations
 
@@ -237,6 +242,7 @@ Sensitive tools include:
 - **Memory / I/O / interrupts** - `emu_mem_write`, `emu_mem_write_force`,
   `emu_freeze_add`,
   `emu_io_read`, `emu_io_write`, `emu_irq_inject`, `emu_nmi_inject`
+- **MZ-1500 PCG** - `emu_pcg_chars_write` (writes characters into the PCG planes)
 - **Snapshot operations** - `emu_snapshot_save` (overwrites a file),
   `emu_snapshot_load` and `emu_snapshot_load_buffer` (replace emu
   state)
@@ -4553,6 +4559,89 @@ emu_cmt_save(path="recording.tmz")
 
 The full workflow (real tape vs cmthack, transport, blocks, editing) is
 in the resource `emulator://docs/cmt_workflow`.
+
+## MZ-1500 PCG tools
+
+MZ-1500 only; on the MZ-800 and MZ-700 the tools do nothing and return the
+error `PCG tools are not available on this platform (MZ-1500 only)` before
+any check of their own arguments. The general checks of every command come
+first, though (for example `expected_state_rev` given to a read tool, or the
+refusal of a change in the past of the history for `emu_pcg_chars_write`),
+see `emulator://docs/pcg`. The tools give
+what the PCG Editor window shows (the same code) and do not need the window
+(they work with `--headless` too). The data model, the `sections` form,
+recipes and all fields are in the resource `emulator://docs/pcg`.
+
+The read tools copy the state in the emulator thread (while running at a
+frame boundary, while paused at once): planes, VRAM and CG-ROM from one
+moment, the palette and port 0F0h before and after the copy. Every response
+carries `running`, `frame`, `port_f0`, `palette` (8 entries of palette
+0F1h) and `palette_stable`; when the palette or port 0F0h changed during the
+read, `palette_stable` is false and the response has `warning`. Character
+codes come with `<key>_hex` of three digits next to the number
+(`"code_hex": "0x04C"`).
+
+### `emu_pcg_sheet_png`
+
+Sheet of the 1024 characters as PNG. Args: `sheet_width` (2 to 128, 32),
+`sections` (`"000:1x1"`; sections with block rules `1x1`, `2x2r`, `2x2c`,
+`c<W>,<H>,<sx>,<sy>` in the same form as the window's INI and the `.mzpcg`
+project), `view` (`color`, `blue`, `red`, `green`), `palette_mode`
+(`machine`, `identity`), `scale` (1 to 8, 2), `grid`, `transparent`,
+`first`, `last` (code range, 0 and 1023), `want_codes`, `path` (PNG to a
+file instead of `data_b64`), `want_data`.
+
+Output: `format`, `width`, `height`, `byte_size`, `image_sha256` (SHA-256 of
+the RGBA picture), `data_b64` or `path`, `sheet_width`, `sheet_rows`,
+`sections`, `rect` (rectangle of positions with the codes of the range),
+`first`, `last`, `chars`, the options and `code_rows` (codes of the positions
+by rows of the rectangle, `---` = empty position). Errors: invalid
+`sheet_width`, `sections`, range, a sheet over 512 rows, a picture over
+8,388,608 dots.
+
+### `emu_pcg_chars_read`
+
+Bytes and dots of chosen characters. Args: either `codes` (1 to 1024 codes
+without repeats), or `first` and `last`; `filter` (`all`, `defined`,
+`used`); `want_bytes`, `want_pixels`, `want_cells`. Output: `count`,
+`defined_count`, `used_count`, `chars` (`code`, `defined`, `used`,
+`use_count`, `cells`, `blue`, `red`, `green` of 16 hex digits each,
+`pixels` 8 rows of 8 digits of the dot index 0 to 7).
+
+### `emu_pcg_screen_map`
+
+Screen map. Args: rectangle `col`, `row`, `cols`, `rows` (default the whole
+screen 40 x 25), `format` (`text` = rows `pcg_rows`, `text_rows`,
+`attr_rows`; `cells` = one object per cell); picture: `image`, `layers`
+(`all`, `pcg`, `text`), `palette_mode`, `scale`, `transparent`, `path`,
+`want_data`. The output also has `pcg_layer`, `priority`, `pcg_cells`,
+`distinct_codes` and with a picture the object `image`. The picture is
+composed by the same rule as in the window (no raster effects in the middle
+of a frame).
+
+### `emu_pcg_suggest_layout`
+
+The same as the rule suggestion button of the PCG Editor window, for the
+range `first` to `last`. The window always suggests over one section, so the
+range is cut to the section `first` falls in: `last` in the output is the
+last code really used and `range_clamped` is true when the range was cut (a
+call with `first` = `last` + 1 does the next section). Args: `first`,
+`last`, `sheet_width`, `sections`. Output: `suggested`, `first`, `last`,
+`range_clamped`, `sheet_width` and `sections` (ready for
+`emu_pcg_sheet_png`), with a suggestion `gw`, `gh`, `step_x`, `step_y`,
+`samples_x`, `samples_y`, `pairs`, `code_min`, `code_max`, `rule`,
+`section`, `no_room`; without one `reason`. An error when the range
+boundaries would need more than 16 sections.
+
+### `emu_pcg_chars_write` (sensitive)
+
+Writes characters into all three planes in one step (all or nothing). Args:
+`chars` (1 to 1024 items with different codes, each `code` and either
+`pixels` or `blue`, `red`, `green`), `refresh` (default true: the picture is
+redrawn at once, also while paused), `expected_state_rev`,
+`on_history_change`. Output: `written`, `bytes`, `items`, `refresh`,
+`codes`, `state_rev`. With an error in any item nothing is written. The input
+recording keeps the write as one event.
 
 ## Related
 

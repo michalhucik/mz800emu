@@ -105,7 +105,12 @@ def _pcg_index(code, px, py):
 
 
 def _model(cgrom, cells, f0, pal):
-    """Očekávaná plocha obrazu: 200 řádků po 320 indexech barvy 0 až 7 (po paletě)."""
+    """Očekávaná plocha obrazu: 200 řádků po 320 indexech barvy 0 až 7 (po paletě).
+
+    Opis tohoto pravidla je v jednotkovém testu mapy obrazovky okna PCG Editor
+    (tests/devices/pcg1500/test_pcg1500_screen.c, ref_model()); kdo pravidlo změní,
+    musí změnit obě místa.
+    """
     grid = {(c, r): (ch, fg, bg, pcg) for c, r, ch, fg, bg, pcg in cells}
     rows = []
     for y in range(200):

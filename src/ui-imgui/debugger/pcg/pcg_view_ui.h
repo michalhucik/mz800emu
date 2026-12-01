@@ -9,8 +9,9 @@
  * Okno má dvě vrstvy:
  *  - lepidlo MZ-1500 (`pcg_window.cpp`): naplní @ref st_PCG_SNAPSHOT ze stavu stroje
  *    (regiony dbgapi, kopie stavu GDG, tabulka barev displeje), registruje okno a volby v INI;
- *  - tělo (tento modul): ze snímku kreslí okno, arch, lištu, pravý sloupec a stavový řádek.
- *    Stav stroje nečte a nic do něj nezapisuje.
+ *  - tělo (tento modul): ze snímku kreslí okno, arch, lištu, pravý sloupec a stavový řádek
+ *    a edituje znaky. Stav stroje samo nečte; do stroje zapisuje jen přes lepidlo
+ *    (pcg_window_write_chars(), pcg_window_write_palette(): fronta příkazů debuggeru).
  *
  * Tělo se překládá jen do `mz1500emu` a do testů (`MZTEST_HEADLESS`); testy jsou
  * přeložené s `MZARCH=800`, proto tělo nesmí záviset na hlavičkách jádra MZ-1500.
@@ -27,6 +28,8 @@
 #include <stdint.h>
 
 #include "emulator/mzarch/mz1500/gdg/mz1500_pcg_view.h"
+#include "emulator/mzarch/mz1500/gdg/mz1500_pcg_screen.h"
+#include "emulator/mzarch/mz1500/gdg/mz1500_pcg_sprite.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -39,12 +42,16 @@ extern "C" {
  * pcg_view_ui_render().
  *
  * Invarianty: při `valid == false` ostatní pole nemají význam (tělo ukáže prázdný stav);
- * položky `palette` jsou 0 až 7 (vyšší bity tělo stejně odřízne).
+ * `valid == true` znamená, že se přečetla všechna pole (roviny, všechny čtyři části VRAM
+ * i CG-ROM); položky `palette` jsou 0 až 7 (vyšší bity tělo stejně odřízne).
  */
 typedef struct st_PCG_SNAPSHOT {
     uint8_t  plane[3][MZ1500_PCG_PLANE_SIZE]; /**< roviny 1 až 3 (modrá, červená, zelená), kód * 8 + řádek, bit 7 = levý bod */
+    uint8_t  vram_text[1024];                 /**< kód znaku CG-ROM buňky (0D000h; region "VRAM char", offset 0) */
+    uint8_t  vram_attr[1024];                 /**< atribut buňky: bit 7 sada CG-ROM, bity 6-4 popředí, 2-0 pozadí (0D800h; region "VRAM attr", offset 0) */
     uint8_t  vram_code[1024];                 /**< kód PCG, bity 7 až 0 (region "VRAM char", offset 400h) */
     uint8_t  vram_hi[1024];                   /**< bity 7, 6 = bity 9, 8 kódu; bit 3 = PCG povoleno (region "VRAM attr", offset 400h) */
+    uint8_t  cgrom[MZ1500_CGROM_SIZE];        /**< CG-ROM: sada 1 od 000h, sada 2 od 800h, znak * 8 + řádek, levý bod = bit 0 (region "CG-ROM", offset 0) */
     uint8_t  palette[8];                      /**< položka 0 až 7 -> barva 0 až 7 (port 0F1h) */
     uint8_t  dmd;                             /**< port 0F0h: bit 0 režim PCG, bit 1 priorita */
     uint32_t color_rgb[16];                   /**< tabulka barev displeje 0x00RRGGBB podle zvoleného schématu */
@@ -74,7 +81,11 @@ typedef struct st_PCG_SNAPSHOT {
  * @ref PCG_VIEW_GROUP_2X2_ROWS nebo @ref PCG_VIEW_GROUP_2X2_COLS;
  * `zoom` 0 (@ref PCG_VIEW_ZOOM_FIT) až @ref PCG_VIEW_ZOOM_MAX nebo @ref PCG_VIEW_ZOOM_FIT_WIDTH
  * (výchozí); `view` en_PCG_VIEW_PLANES;
- * `palette_mode` en_PCG_VIEW_PALETTE; `hl_used`, `hl_changed` 0 nebo 1.
+ * `palette_mode` en_PCG_VIEW_PALETTE; `hl_used`, `hl_changed` 0 nebo 1; `tab` 0 až 2;
+ * `scr_zoom` a `spr_zoom` jako `zoom` (výchozí Fit); `scr_layers` en_PCG_SCREEN_LAYERS; `scr_grid`,
+ * `scr_hl_pcg` 0 nebo 1; `chars_view` @ref PCG_VIEW_CHARS_SHEET nebo @ref PCG_VIEW_CHARS_CANVAS;
+ * `cnv_zoom` 0 až @ref PCG_CNV_ZOOM_MAX; `cnv_grid` 0 nebo 1; `cnv_tool` en_PCG_CNV_TOOL;
+ * `cnv_color_a`, `cnv_color_b` 0 až 7; `inv_mask` 1 až 7. Sprity se do INI neukládají (žijí jen v projektu).
  *
  * Úseky rozvržení drží tělo zvlášť (do INI jako text: pcg_view_ui_layout_save_text(),
  * pcg_view_ui_layout_load_text()).
@@ -91,7 +102,50 @@ typedef struct st_PCG_VIEW_OPTS {
     int palette_mode; /**< en_PCG_VIEW_PALETTE */
     int hl_used;      /**< zvýraznění Used (tlumí nepoužité znaky) */
     int hl_changed;   /**< zvýraznění Changed (značka změněných znaků) */
+    int tab;          /**< aktivní záložka: 0 Characters, 1 Screen, 2 Sprites */
+    int scr_zoom;     /**< záložka Screen: zvětšení mapy (hodnoty jako `zoom`: 0 Fit, 1 až 8, 9 Fit width) */
+    int scr_layers;   /**< záložka Screen: vrstvy mapy (en_PCG_SCREEN_LAYERS) */
+    int scr_grid;     /**< záložka Screen: mřížka mezi buňkami (od zvětšení 2x) */
+    int scr_hl_pcg;   /**< záložka Screen: tlumit buňky bez povoleného PCG (PCG cells) */
+    int spr_zoom;     /**< záložka Sprites: zvětšení náhledu spritu (hodnoty jako `zoom`: 0 Fit, 1 až 8, 9 Fit width) */
+    int chars_view;   /**< záložka Characters: pohled 0 Sheet (arch), 1 Canvas (plátno výběru) */
+    int cnv_zoom;     /**< plátno: 0 Fit, 1 až 7 = 4, 8, 12, 16, 24, 32, 48 logických px na bod */
+    int cnv_grid;     /**< plátno: mřížka bodů (od 6 px na bod) */
+    int cnv_tool;     /**< plátno: nástroj (en_PCG_CNV_TOOL) */
+    int cnv_color_a;  /**< plátno: barva A (index 0 až 7, levé tlačítko) */
+    int cnv_color_b;  /**< plátno: barva B (index 0 až 7, pravé tlačítko) */
+    int inv_mask;     /**< inverze: roviny (bit 0 modrá, 1 červená, 2 zelená), 1 až 7 */
 } st_PCG_VIEW_OPTS;
+
+/** @brief Pohled záložky Characters: arch všech znaků (hodnota `st_PCG_VIEW_OPTS::chars_view`). */
+#define PCG_VIEW_CHARS_SHEET 0
+/** @brief Pohled záložky Characters: plátno výběru (editace bodů). */
+#define PCG_VIEW_CHARS_CANVAS 1
+
+/** @brief Největší hodnota volby zvětšení plátna `cnv_zoom` (48 px na bod). */
+#define PCG_CNV_ZOOM_MAX 7
+
+/** @brief Nástroj plátna (hodnota `st_PCG_VIEW_OPTS::cnv_tool`, ukládá se do INI). */
+typedef enum en_PCG_CNV_TOOL {
+    PCG_CNV_TOOL_PENCIL = 0, /**< tužka: body barvou tlačítka, tažením souvislá čára */
+    PCG_CNV_TOOL_ERASER,     /**< guma: body indexem 0 */
+    PCG_CNV_TOOL_FILL,       /**< výplň souvislé oblasti stejného indexu */
+    PCG_CNV_TOOL_RECT,       /**< obdélník tažením (Shift při puštění = plný) */
+    PCG_CNV_TOOL_LINE,       /**< čára tažením */
+    PCG_CNV_TOOL_PICK        /**< kapátko: index bodu do barvy A (levé) nebo B (pravé) */
+} en_PCG_CNV_TOOL;
+
+/** @brief Záložka Characters (hodnota `st_PCG_VIEW_OPTS::tab`). */
+#define PCG_VIEW_TAB_CHARACTERS 0
+/** @brief Záložka Screen (mapa obrazovky). */
+#define PCG_VIEW_TAB_SCREEN 1
+/** @brief Záložka Sprites. */
+#define PCG_VIEW_TAB_SPRITES 2
+
+/** @brief Režim okna Live: tělo kreslí ze snímku stroje od lepidla (výchozí). */
+#define PCG_VIEW_MODE_LIVE 0
+/** @brief Režim okna Project: tělo kreslí z dat načteného projektu (roviny, paleta, port 0F0h, VRAM). */
+#define PCG_VIEW_MODE_PROJECT 1
 
 /** @brief Výchozí šířka archu ve znacích. */
 #define PCG_VIEW_DEFAULT_WIDTH 32
@@ -104,14 +158,15 @@ typedef struct st_PCG_VIEW_OPTS {
  *
  * Mimo zmrazení spočítá ze snímku příznaky znaků (definovaný, použitý, změněný proti
  * snímku z minulého volání) a obnoví dohasínání značky změny. Při zmrazení drží
- * poslední spočítaný stav.
+ * poslední spočítaný stav. V režimu Project (po Open project...) kreslí z dat projektu
+ * a ze snímku stroje bere jen tabulku barev a CG-ROM.
  *
- * @param snap   Snímek; nesmí být NULL (při `valid == false` okno ukáže prázdný stav).
+ * @param live   Snímek stroje; nesmí být NULL (při `valid == false` okno v režimu Live ukáže prázdný stav).
  * @param p_open Příznak otevření; nesmí být NULL. Křížek nebo Esc ho nastaví na false.
  * @pre UI vlákno, uvnitř snímku ImGui.
  * @post Okno je uzavřené (ui_window_end() proběhlo vždy).
  */
-void pcg_view_ui_render(const st_PCG_SNAPSHOT *snap, bool *p_open);
+void pcg_view_ui_render(const st_PCG_SNAPSHOT *live, bool *p_open);
 
 /**
  * @brief Je pohled zmrazený (lepidlo pak snímek neobnovuje)?
@@ -146,7 +201,8 @@ bool pcg_view_ui_layout_load_text(const char *text);
 /**
  * @brief Rozvržení k uložení do INI: šířka i úseky vždy ze stejného rozvržení.
  *
- * Upravované rozvržení (úseky okna se šířkou z `layout_width`), když je platné a jde sestavit,
+ * V režimu Project vrací rozvržení Live zapamatované při otevření projektu (rozvržení
+ * projektu se do INI neukládá; Back to Live ho vrátí na arch). Jinak upravované rozvržení (úseky okna se šířkou z `layout_width`), když je platné a jde sestavit,
  * nebo když okno ještě nic nesestavilo (např. se v běhu neotevřelo). Jinak (blok širší než
  * arch, arch přes 512 řádků) poslední platné sestavené rozvržení včetně jeho šířky, tedy to,
  * které arch ukazuje; uloží se pak i jeho šířka místo `layout_width` z lišty. Prvky INI
@@ -177,7 +233,9 @@ void pcg_view_ui_layout_save_text(char *buf, size_t size);
  * @brief Vybere znak a zajistí jeho viditelnost v archu při příštím kreslení.
  * @param code Kód znaku; hodnota nad 1023 se ořízne na 1023.
  * @post Výběr je jediný znak @p code; arch se při příštím kreslení k němu odroluje a okno
- *       se přenese do popředí s fokusem (ImGui::SetNextWindowFocus() před Begin).
+ *       se přenese do popředí s fokusem (ImGui::SetNextWindowFocus() před Begin). Aktivní
+ *       záložka se nemění, jen ze záložky Sprites se přepne na Characters (vybraný znak je
+ *       společný záložkám Characters a Screen).
  */
 void pcg_view_ui_focus_char(unsigned code);
 
@@ -201,12 +259,13 @@ void pcg_view_ui_release(void);
  */
 typedef struct st_PCG_VIEW_UI_TEST {
     char status_left[128];  /**< levý text stavového řádku */
-    char status_right[32];  /**< pravý text stavového řádku ("Live" / "Frozen") */
+    char status_right[32];  /**< pravý text stavového řádku ("Live" / "Frozen" / "Project") */
+    char status_msg[160];   /**< zpráva, kterou stavový řádek právě ukazuje místo počtů (prázdná = žádná) */
     unsigned sel_col0, sel_row0, sel_col1, sel_row1; /**< výběr: obdélník pozic (včetně), normalizovaný */
     int sel_first_code;     /**< kód znaku na levém horním rohu výběru, -1 = prázdné místo */
     int sel_count;          /**< počet znaků ve výběru (bez prázdných míst) */
     bool dim_active;        /**< tlumení nepoužitých znaků se v posledním snímku uplatnilo */
-    int notice;             /**< zobrazený pruh upozornění: 0 žádný, 1 data nejsou, 2 vrstva vypnutá, 3 paleta jedné barvy */
+    int notice;             /**< zobrazený pruh upozornění: 0 žádný, 1 data nejsou, 2 vrstva vypnutá, 3 paleta jedné barvy, 4 režim Project */
     float scroll_y;         /**< svislé rolování archu */
     float scroll_max_y;     /**< největší svislé rolování archu */
     float scroll_x;         /**< vodorovné rolování archu */
@@ -219,6 +278,40 @@ typedef struct st_PCG_VIEW_UI_TEST {
     int layout_error;           /**< upravované rozvržení: 0 platí, 1 blok širší než arch, 2 arch přes 512 řádků (arch drží poslední platné) */
     int hover_code;             /**< znak pod myší v archu, -1 = žádný */
     int suggest_result;         /**< poslední návrh pravidla z obrazovky v panelu Layout: 0 žádný (nebo panel zavřen), 1 povedl se, 2 nepovedl */
+    int tab;                    /**< záložka kreslená v posledním snímku (0 Characters, 1 Screen, 2 Sprites) */
+    unsigned scr_sel_col0, scr_sel_row0, scr_sel_col1, scr_sel_row1; /**< záložka Screen: výběr buněk (včetně), normalizovaný */
+    int scr_cur_cell;           /**< záložka Screen: aktivní buňka (kurzor výběru mapy), index 0 až 999 */
+    int scr_hover_cell;         /**< záložka Screen: buňka pod myší, -1 = žádná */
+    int scr_zoom;               /**< záložka Screen: použité zvětšení mapy (po vyhodnocení Fit a Fit width) */
+    int scr_occurrences;        /**< záložka Screen: počet buněk s obrysem výskytu vybraných znaků */
+    int scr_dimmed;             /**< záložka Screen: počet buněk tlumených volbou PCG cells */
+    char scr_cell_info[48];     /**< záložka Screen: údaj v nadpisu karty CELL ("x 8  y 2") */
+    int spr_count;              /**< počet spritů v dokumentu */
+    int spr_active;             /**< aktivní sprite, -1 = žádný */
+    int spr_cur_x, spr_cur_y;   /**< záložka Sprites: kurzor buňky náhledu */
+    bool spr_dirty;             /**< dokument má neuloženou změnu */
+    int spr_zoom;               /**< záložka Sprites: použité zvětšení náhledu (po vyhodnocení Fit a Fit width) */
+    bool spr_new_open;          /**< dialog New Sprite je otevřený */
+    bool txt_export_open;       /**< dialog Export spritu nebo znaků je otevřený */
+    int mode;                   /**< režim okna: @ref PCG_VIEW_MODE_LIVE nebo @ref PCG_VIEW_MODE_PROJECT */
+    bool proj_confirm_open;     /**< potvrzení nahrazení spritů před otevřením projektu je otevřené */
+    bool proj_error_open;       /**< modál chyby projektu je otevřený */
+    bool proj_discard_open;     /**< potvrzení Back to Live se zahozením změn znaků projektu je otevřené */
+    unsigned undo_count;        /**< kroky undo v zásobníku aktivního režimu */
+    unsigned redo_count;        /**< kroky redo v zásobníku aktivního režimu */
+    bool planes_dirty;          /**< projekt má neuložené změny znaků (jen v režimu Project) */
+    bool edit_blocked;          /**< editace je zakázaná (neplatný snímek, nebo zmrazení v režimu Live) */
+    bool write_open;            /**< modál Write to Machine je otevřený */
+    int chars_view;             /**< pohled záložky Characters v posledním snímku (0 Sheet, 1 Canvas) */
+    int cnv_w, cnv_h;           /**< plátno ve znacích; 0 = žádné (výběr větší než 8 x 8 nebo bez znaků, pohled Sheet) */
+    int cnv_px;                 /**< px na bod plátna */
+    int cnv_tool;               /**< nástroj plátna (en_PCG_CNV_TOOL) */
+    int color_a, color_b;       /**< barvy A a B (indexy) */
+    int cnv_hover_x, cnv_hover_y; /**< bod plátna pod myší, -1 = mimo plátno */
+    bool chars_save_open;       /**< modál Save Characters je otevřený */
+    bool chars_load_open;       /**< modál Load Characters je otevřený */
+    bool chars_error_open;      /**< modál Load Failed je otevřený */
+    char chars_error[640];      /**< text modálu Load Failed z poslední chyby načtení */
 } st_PCG_VIEW_UI_TEST;
 
 /** @brief [test] Stav těla z posledního kreslení. */
@@ -269,7 +362,98 @@ int pcg_view_ui_test_code_at(unsigned col, unsigned row);
 uint8_t *pcg_view_ui_test_export_png(const st_PCG_SNAPSHOT *snap, bool selection, unsigned scale, bool grid, bool transparent, size_t *len,
                                      unsigned *w, unsigned *h);
 
-/** @brief [test] Vrátí tělo do výchozího stavu (volby, výběr, zmrazení, historie snímků). */
+/**
+ * @brief [test] Textový export spritu nebo znaků výběru bez dialogu (stejná cesta jako Copy v dialogu Export).
+ *
+ * @param snap        Platný snímek stroje (v režimu Project se použijí data projektu); nesmí být NULL.
+ * @param selection   true = znaky výběru archu z posledního kreslení, false = aktivní sprite.
+ * @param fmt         Tvar textu.
+ * @param label       Návěští (upraví se jako v dialogu); NULL = výchozí (jméno spritu, `pcg_selection`).
+ * @param include_map Mapa buněk (jen u spritu a ASM).
+ * @return Text (uvolnit g_free()); NULL bez aktivního spritu nebo při výběru jen z prázdných míst.
+ */
+char *pcg_view_ui_test_export_text(const st_PCG_SNAPSHOT *snap, bool selection, en_PCG_TEXT_FORMAT fmt, const char *label, bool include_map);
+
+/**
+ * @brief [test] Export aktivního spritu do PNG v paměti bez dialogu (pohled a paleta z voleb okna).
+ * @param snap        Platný snímek stroje (v režimu Project se použijí data projektu); nesmí být NULL.
+ * @param scale       Zvětšení 1 až 8.
+ * @param grid        Mřížka mezi buňkami.
+ * @param transparent Zachovat průhlednost.
+ * @param[out] len    Délka PNG; nesmí být NULL.
+ * @param[out] w      Šířka obrázku; smí být NULL.
+ * @param[out] h      Výška obrázku; smí být NULL.
+ * @return PNG (uvolnit g_free()), NULL bez aktivního spritu nebo při chybě.
+ */
+uint8_t *pcg_view_ui_test_export_sprite_png(const st_PCG_SNAPSHOT *snap, unsigned scale, bool grid, bool transparent, size_t *len, unsigned *w,
+                                            unsigned *h);
+
+/**
+ * @brief [test] Otevření projektu z textu JSON bez souborového dialogu (stejná cesta jako Open project...).
+ *
+ * Když má dokument neuloženou změnu a aspoň jeden sprite, otevře se nejdřív potvrzení
+ * nahrazení spritů a projekt se načte až po potvrzení při některém z dalších kreslení
+ * (výsledek pak ukáže stav těla); funkce vrátí -1.
+ *
+ * @param json Text projektu; nesmí být NULL. Jméno projektu v pruhu je `test.mzpcg`.
+ * @return en_PCG_PROJECT_ERR (0 = načteno, režim Project), nebo -1 = čeká se na potvrzení.
+ */
+int pcg_view_ui_test_project_load(const char *json);
+
+/**
+ * @brief [test] Text projektu jako Save project... bez souborového dialogu.
+ * @param live Snímek stroje (v režimu Project se uloží data projektu); nesmí být NULL.
+ * @return JSON (uvolnit g_free()), NULL při chybě nebo neplatném snímku.
+ */
+char *pcg_view_ui_test_project_save(const st_PCG_SNAPSHOT *live);
+
+/**
+ * @brief [test] Sprite dokumentu okna.
+ * @param i Index.
+ * @return Ukazatel do dokumentu (platí do další změny seznamu); NULL mimo rozsah.
+ */
+const st_PCG_SPRITE *pcg_view_ui_test_sprite(unsigned i);
+
+/**
+ * @brief [test] Bajty znaku ze snímku, který okno ukazovalo v posledním kreslení.
+ *
+ * V režimu Live roviny snímku stroje předaného tělu, v režimu Project roviny projektu
+ * (i s editacemi).
+ *
+ * @param code Kód 0 až 3FFh.
+ * @param[out] out 24 bajtů (8 B modrá, 8 B červená, 8 B zelená); nesmí být NULL.
+ * @return false = okno ještě nekreslilo nebo kód je nad 3FFh (out se nemění).
+ */
+bool pcg_view_ui_test_char(unsigned code, uint8_t out[24]);
+
+/**
+ * @brief [test] Načtení sady znaků z dat bez souborového dialogu (stejná cesta jako tlačítko Load v modálu Load Characters).
+ *
+ * Výsledek jde do aktivního režimu (Live = stroj přes lepidlo, Project = projekt) jako jeden krok
+ * undo; chyba otevře modál Load Failed. Snímek je ten z posledního kreslení okna.
+ *
+ * @param data     Obsah souboru; smí být NULL jen při `len == 0`.
+ * @param len      Délka.
+ * @param format   en_PCG_FILE_FORMAT (BIN po rovinách, BIN po znacích, PNG; PNG dekóduje SDL3_image).
+ * @param from     První cílový znak (jen BIN).
+ * @param pal_mode Paleta pro barvy PNG: 0 stroj, 1 identita.
+ * @return en_PCG_FILE_ERR (0 = načteno); -1 = okno ještě nekreslilo, editace je zakázaná, nebo
+ *         PNG nejde dekódovat (pak se otevře i modál Load Failed).
+ */
+int pcg_view_ui_test_chars_load(const uint8_t *data, size_t len, int format, unsigned from, int pal_mode);
+
+/**
+ * @brief [test] Data souboru sady znaků bez souborového dialogu (stejná cesta jako Save... v modálu Save Characters).
+ * @param format   en_PCG_FILE_FORMAT.
+ * @param from     První znak (jen BIN).
+ * @param count    Počet znaků (jen BIN).
+ * @param pal_mode Paleta obrázku PNG: 0 stroj, 1 identita.
+ * @param[out] len Délka dat; nesmí být NULL.
+ * @return Data (uvolnit g_free()); NULL, když okno ještě nekreslilo nebo meze nesedí.
+ */
+uint8_t *pcg_view_ui_test_chars_save(int format, unsigned from, unsigned count, int pal_mode, size_t *len);
+
+/** @brief [test] Vrátí tělo do výchozího stavu (volby, výběr, zmrazení, historie snímků, sprity, zásobníky undo, schránka okna, modály sady znaků). */
 void pcg_view_ui_test_reset(void);
 #endif
 

@@ -60,8 +60,6 @@
 /* V6: annotations - dialog request + per-row tooltip + check existence. */
 #include "membrowser_annot_dialog.h"
 #include "membrowser_annotations.h"
-/* V6: PCG editor (MZ-1500) - aktivace z context menu nad PCG regionem. */
-#include "membrowser_pcg.h"
 /* PCG Editor (prohlížeč znaků PCG MZ-1500) - skok z context menu nad PCG regionem. */
 #include "ui-imgui/debugger/pcg/pcg_window.h"
 /* Edit semantics: per-byte recently-edited storage pro vizuální badge. */
@@ -1798,23 +1796,14 @@ extern "C" void membrowser_hexview_render_ex ( st_MEMBROWSER_STATE *st,
             }
         }
 
-        /* V6: PCG glyph editor entry - jen pokud current region je
-         * PCG_1500 (MZ-1500). "Show in PCG Editor" otevře prohlížeč všech
-         * znaků (pcg_window.h) na znaku pod kurzorem; "Edit glyph (single
-         * plane)..." otevře starý editor jednoho znaku jedné roviny
-         * (přepočet byte offset -> char_idx). ID položky starého editoru
-         * (##mb_row_pcg) zůstává. */
+        /* Jen pokud current region je PCG_1500 (MZ-1500): "Show in PCG
+         * Editor" otevře okno PCG Editor (pcg_window.h) na znaku pod
+         * kurzorem (přepočet byte offset -> kód znaku); znaky se editují
+         * v něm. */
         if ( extras->region_kind == REGION_KIND_PCG_1500 ) {
             ImGui::Separator ( );
             if ( ImGui::MenuItem ( _L ( "Show in PCG Editor##mb_row_pcg_show" ) ) ) {
                 pcg_window_focus_char ( ( unsigned ) ( target / 8 ) );
-            }
-            if ( ImGui::MenuItem ( _L ( "Edit glyph (single plane)...##mb_row_pcg" ) ) ) {
-                int char_idx = ( int ) ( target / 8 );
-                if ( char_idx < 0 ) char_idx = 0;
-                if ( char_idx > MEMBROWSER_PCG_CHAR_COUNT - 1 ) char_idx = MEMBROWSER_PCG_CHAR_COUNT - 1;
-                membrowser_pcg_window_focus_at ( extras->sub_id, char_idx );
-                if ( g_gui ) g_gui->showMembrowserPcgEditor = true;
             }
         }
 

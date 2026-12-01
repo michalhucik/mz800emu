@@ -195,6 +195,8 @@ Key MZ-1500 deltas (from `devdoc/mz1500.md`):
   identity (entry i = colour i; not measured on the machine), and the
   IPL writes the identity too, so screenshots of software that never
   writes `0xF1` show the attribute colours as they are.
+- PCG characters, the screen map and a picture of the character sheet are
+  available through the `emu_pcg_*` tools, see `emulator://docs/pcg`.
 
 MZ-1500 banking ports. "Upper area" = text VRAM at `0xD000`, MMIO
 `0xE000..0xE008`, upper ROM `0xE800..0xFFFF`; without it the range

@@ -5,8 +5,9 @@ MZ-800 / MZ-700 / MZ-1500 emulátor. Zobrazuje **plnou paletu paměťových
 regionů** (Logical Z80, RAM, ROM, CG-ROM, VRAM plane, MZ-700 char/attr,
 CG-RAM, PCG, Memext, Ramdisk, rozšiřující zařízení), umí editovat HEX
 i ASCII, sledovat CDL / heatmapu / anotace, vyhledávat bajtové i textové
-vzory, vyplňovat, zmrazovat bajty, porovnávat snapshoty, editovat PCG
-glyfy a vkládat speciální znaky přes paletu (Char Inserter).
+vzory, vyplňovat, zmrazovat bajty, porovnávat snapshoty, skočit na znak
+PCG do okna PCG Editor a vkládat speciální znaky přes paletu (Char
+Inserter).
 
 5 nezávislých instancí (Memory Browser main + #2..#5) - každá s vlastním
 stavem (region, encoding, kurzor, vrstvy, ...) přetrvávajícím přes restart.
@@ -109,7 +110,7 @@ bublinu `Turn on Edit Mode (F2) to write into the region.`
 | Memory Diff | Samostatné okno side-by-side hex porovnání | [diff-pcg](diff-pcg.md) |
 | Pattern fill | 6 módů + undo/redo stack 10 úrovní | [edit-tools](edit-tools.md) |
 | Annotations | Text + color tag, hover tooltip, persist | [edit-tools](edit-tools.md) |
-| PCG glyph editor | 8x8 bitmap editor pro MZ-1500 PCG banky | [diff-pcg](diff-pcg.md) |
+| Show in PCG Editor | Skok ze znaku v PCG bance MZ-1500 do okna PCG Editor (editace znaků) | [diff-pcg](diff-pcg.md) |
 | ASCII edit | Raw 7-bit + Char Inserter pro speciální znaky | [hex-view](hex-view.md) |
 | Char Inserter | 3-tab paleta (SharpMZ EU/JP, KOI8-CS), mřížka 16x16 | [search](search.md) |
 | Load / Save BIN | Dialogy rozsahu, výsledek ve stavovém řádku | [edit-tools](edit-tools.md) |
@@ -150,7 +151,7 @@ Detailní popis funkčností v dedikovaných sub-stránkách:
   stack, Pattern fill (6 módů), Annotations s color tag + hover tooltip,
   Freeze bytes, Load / Save BIN
 - **[diff-pcg.md](diff-pcg.md)** - Memory Diff window
-  (side-by-side snapshot porovnání), PCG glyph editor (MZ-1500)
+  (side-by-side snapshot porovnání), znaky PCG (MZ-1500) v okně PCG Editor
 
 ## Persistence
 

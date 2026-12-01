@@ -11,7 +11,7 @@
  *
  * | Skupina | Příkazy |
  * |---------|---------|
- * | RECORD    | `mem_write`, `mem_write_checked`, `mem_write_force`, `regions_write`, `set_reg`, `set_cpu_flags`, `io_write`, `irq_inject`, `nmi_inject` |
+ * | RECORD    | `mem_write`, `mem_write_checked`, `mem_write_force`, `regions_write`, `regions_write_multi`, `set_reg`, `set_cpu_flags`, `io_write`, `irq_inject`, `nmi_inject` |
  * | INPUT     | `input_press_key`, `input_release_key`, `input_release_all`, `input_joy_set`, `input_joy_clear`, `hid_script_start`, `hid_script_cancel` |
  * | FORBIDDEN | `snapshot_load_*`, `media_*` (kromě `media_state`), `media_run_mzf`, `settings_set`, `platform_set`, `periph_attach`, `periph_detach`, `set_pioz80_interrupt_vector`, `io_read`, `cmt_*` měnící pásku, `memmap_set`, `freeze_add` |
  * | ALLOW     | ostatní (čtení, řízení běhu, breakpointy, trace, ...) |
@@ -64,7 +64,9 @@ extern "C"
      * @brief Argumenty příkazu skupiny RECORD jako JSON objekt.
      *
      * Data paměti jako hex řetězec `data`, region jako `kind` + `sub_id`
-     * (ID regionu se mezi procesy může lišit), registry číslem.
+     * (ID regionu se mezi procesy může lišit), registry číslem. Dávka
+     * `regions_write_multi` jako `{"items":[{"kind","sub_id","offset","data"},...],
+     * "refresh":0|1}`; NULL, když některá položka nemá data nebo region.
      *
      * @param cmd      Příkaz skupiny RECORD.
      * @param data_ptr Parametry příkazu (data_ptr ze st_DBGAPI_CMDRQ).
@@ -75,6 +77,10 @@ extern "C"
 
     /**
      * @brief Provede uloženou událost `dbg` stejnou cestou jako fronta dbgapi.
+     *
+     * Událost `regions_write_multi` s vadnou položkou (bez dat, neznámý region,
+     * součet délek nad mez, `offset` mimo 0 až UINT32_MAX) se odmítne celá,
+     * nezapíše se nic.
      *
      * @param cmd_name  Jméno příkazu z události.
      * @param args_json Argumenty z události.

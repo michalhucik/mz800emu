@@ -1,13 +1,11 @@
-# Memory Browser - Memory Diff + PCG glyph editor
+# Memory Browser - Memory Diff and PCG characters
 
-Two standalone windows built on top of the Memory Browser core.
-**Memory Diff** compares two sources (live memory or a snapshot)
-side-by-side and highlights the differences. **PCG glyph editor** draws 8x8 bitmap
-characters into the PCG RAM on the MZ-1500.
-
-Both windows are independent of the main Memory Browser window
-(singleton) but share its region and layer definitions (see
-[layers-regions](layers-regions.md)).
+**Memory Diff** is a standalone window built on top of the Memory Browser
+core: it compares two sources (live memory or a snapshot) side-by-side and
+highlights the differences. It is independent of the main Memory Browser
+window (singleton) but shares its region and layer definitions (see
+[layers-regions](layers-regions.md)). The PCG characters of the MZ-1500 are
+edited in the **PCG Editor** window (section 2).
 
 
 ## 1. Memory Diff (V5)
@@ -165,105 +163,21 @@ data changes, not in every frame.
 | Compare two save states | Load `.mzs` A, A = Snapshot + Take Snapshot, load `.mzs` B, B = Live -> differences between save points |
 
 
-## 2. PCG glyph editor (V6, MZ-1500 only)
+## 2. PCG characters (MZ-1500 only)
 
-The **PCG editor (MZ-1500)** window for editing 8x8 bitmap characters
-stored in **PCG** (Programmable Character Generator) RAM. MZ-1500 specific
-feature - 3 banks x 1024 characters x 8 B per character.
+The PCG (Programmable Character Generator) characters of the MZ-1500 are
+viewed and edited in the **PCG Editor** window: all 1024 characters in
+screen colors, a canvas with drawing tools, transformations, undo, writing
+to the machine and a character set in a file. From the Memory Browser the
+item **Show in PCG Editor** in the context menu of the region **PCG bank
+1**, **2** or **3** (right click on a byte) leads there: the window opens
+and selects the character the byte belongs to (address / 8). See
+[PCG Editor](../pcg-editor.md).
 
-### 2.1 Opening
-
-| Path | Action |
-|---|---|
-| **Memory Browser** -> region PCG bank 1/2/3 -> cursor on a byte -> right mouse button -> **Edit glyph (single plane)...** | Opens the editor and focuses on the character containing the cursor (= addr / 8) |
-
-There is no other way to open it - the editor has no menu item and no
-keyboard shortcut. The window is closed with the cross in its title bar.
-
-The item **Show in PCG Editor** in the same menu opens the **PCG Editor**
-window instead: an overview of all 1024 characters in screen colors, with
-the character under the cursor selected. See [PCG Editor](../pcg-editor.md).
-
-### 2.2 Layout
-
-From top to bottom:
-
-1. **Bank** dropdown (Bank 1/2/3), number input **Char #** for the
-   character index and navigation buttons **[<] [>]**.
-2. A row of operation buttons **Inverse / Mirror H / Mirror V /
-   Rotate 90 CW / Clear / Fill**.
-3. An 8x8 grid of clickable cells (= one glyph, a set pixel is yellow).
-4. The **Raw:** line with the 8 bytes of the glyph in hex and the
-   **Bank addr range:** line.
-
-### 2.3 Bank selector
-
-The **Bank** dropdown switches between the three MZ-1500 PCG banks
-(sub_id 0/1/2). Each bank is 8 KB = 1024 characters x 8 B (one
-character = one row of 8 bits per byte, 8 bytes total per glyph).
-
-### 2.4 Character navigation
-
-- **Char #** - number input for direct index entry, **decimal**
-  (0-1023), including the **-** / **+** buttons. A value out of range
-  is clamped to 0 or 1023.
-- **[<] [>]** - prev/next character (jump by 8 B within the PCG
-  bank). Stops at characters 0 and 1023 (no wraparound).
-- Below the grid the editor shows the line **Raw:** with the 8 bytes
-  of the current character in hex and the line **Bank addr range:**
-  with the byte range of the character inside the bank
-  (`char_idx * 8` .. `char_idx * 8 + 7`).
-
-### 2.5 Drawing
-
-- **Left click** on a cell in the 8x8 grid - toggle a bit (0/1, i.e.
-  bg/fg pixel).
-- The **Raw:** line under the grid shows the current 8 bytes of the
-  glyph (= bytewise representation, one byte = one row of the bitmap,
-  bit 7 = leftmost pixel). The line is read-only.
-
-### 2.6 Whole-glyph operations
-
-| Button | Effect |
-|---|---|
-| **Inverse** | Flip all 64 bits (= negative of the glyph) |
-| **Mirror H** | Horizontal mirror (= reverse the bits within each of the 8 bytes) |
-| **Mirror V** | Vertical mirror (= reverse the order of the 8 bytes) |
-| **Rotate 90 CW** | 90 degree clockwise rotation |
-| **Clear** | Sets all 8 bytes to zero (empty glyph) |
-| **Fill** | Sets all 8 bytes to 0FFh (solid glyph) |
-
-### 2.7 Writing into PCG RAM
-
-The editor keeps no in-progress copy and has no Save / Reload buttons.
-**Every change** (a click into the grid as well as an operation from 2.6)
-is **written immediately** - all 8 B of the glyph go into the PCG bank at
-address `char_idx * 8`. The change is reflected in the emulator video
-output right away (if the glyph is displayed). An edit can only be undone
-by the opposite operation or by redrawing it manually.
-
-The editor reads the glyph from PCG RAM every frame, so it also shows
-changes made meanwhile by the running program or by another window.
-
-### 2.8 Per-architecture availability
-
-| MZARCH | Behavior |
-|---|---|
-| **MZ-1500** | Fully functional (PCG is the central feature of the MZ-1500 video subsystem) |
-| **MZ-800** | The window cannot be opened - there is no PCG bank region, so the **Edit glyph (single plane)...** item is missing too |
-| **MZ-700** | Same as MZ-800 - no PCG hardware support |
-
-### 2.9 Use case: custom font glyph
-
-1. Open Memory Browser, switch to region **PCG bank 1**.
-2. Find a free slot (e.g. char 0x90 where the ROM has a gap or an
-   unused character).
-3. Right mouse button -> **Edit glyph (single plane)...**.
-4. In the editor click on cells - draw the desired glyph. Each click is
-   written straight into PCG RAM. The **Char #** field shows the index in
-   decimal (0x90 = 144).
-5. A game or application that prints the character with code 0x90 via
-   VRAM now sees the new glyph.
+The former small editor of one character in one plane (the item **Edit
+glyph (single plane)...**) has been removed; the PCG Editor window does the
+same and more. The raw bytes of the planes can still be edited directly in
+the Memory Browser.
 
 
 ## 3. Related

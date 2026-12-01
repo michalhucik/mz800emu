@@ -24,7 +24,8 @@
  * Rozvržení archu: šířka a nejvýš 16 úseků kódů, každý s vlastním pravidlem bloku
  * (st_PCG_VIEW_LAYOUT); pro dotazy se sestaví do tabulek pozice <-> kód
  * (mz1500_pcg_view_arrange_build(), st_PCG_VIEW_ARRANGE). Pravidlo bloku úseku lze navrhnout
- * z obsahu obrazovky (mz1500_pcg_view_suggest_rule()).
+ * z obsahu obrazovky (mz1500_pcg_view_suggest_rule()) a návrh použít na úsek
+ * (mz1500_pcg_view_layout_apply_suggest(); totéž dělá tlačítko návrhu okna i nástroj MCP).
  *
  * Formát barev: pole bajtů R, G, B, A v paměti (vhodné pro `glTexImage2D(GL_RGBA,
  * GL_UNSIGNED_BYTE)` i pro `png_encode_rgba()` beze změny).
@@ -437,6 +438,62 @@ typedef struct st_PCG_VIEW_SUGGEST {
  */
 bool mz1500_pcg_view_suggest_rule(const uint8_t vram_code[1024], const uint8_t vram_hi[1024], unsigned from, unsigned to,
                                   st_PCG_VIEW_SUGGEST *out);
+
+/**
+ * @brief Zajistí hranici úseku na kódu @p code.
+ *
+ * Úsek, do kterého @p code padne, se rozdělí: nový úsek od @p code (vložený za něj) dostane
+ * jeho pravidlo (předvolbu i pole gw, gh, step_x, step_y). Šířka archu se nemění.
+ *
+ * @param[in,out] l Rozvržení s aspoň jedním úsekem a úseky podle vzestupného `from`; nesmí
+ *                  být NULL. Při neúspěchu se nemění.
+ * @param code Kód hranice 0 až 400h.
+ * @return true = hranice existuje (i když už existovala, nebo je @p code 0 či 400h - začátek
+ *         a konec rozsahu kódů, beze změny); false = @p code nad 400h, nebo by vznikl 17. úsek
+ *         (už @ref PCG_VIEW_MAX_SECTIONS úseků).
+ */
+bool mz1500_pcg_view_layout_split_at(st_PCG_VIEW_LAYOUT *l, unsigned code);
+
+/**
+ * @brief Použije návrh pravidla (mz1500_pcg_view_suggest_rule()) na úsek @p i.
+ *
+ * Pravidlo tlačítka návrhu v tabulce Sections okna PCG Editor:
+ *  1. Struktura (kódy `code_min` až `code_max` návrhu) dostane vlastní úsek: když `code_min` je
+ *     za začátkem úseku, vloží se úsek od `code_min` (část před strukturou si nechá původní
+ *     pravidlo); když `code_max + 1` je před koncem úseku, vloží se úsek od `code_max + 1`
+ *     s původním pravidlem.
+ *  2. Kdyby počet úseků přesáhl @ref PCG_VIEW_MAX_SECTIONS (počítá se potřeba obou vložení
+ *     najednou), úsek se nerozdělí vůbec, návrh platí pro celý úsek a `*no_room` je true.
+ *  3. Úsek se strukturou dostane předvolbu, když se s ní návrh shoduje ve všech čtyřech
+ *     hodnotách (1 x 1, 2 x 2 rows, 2 x 2 columns), jinak @ref PCG_VIEW_GROUP_CUSTOM s hodnotami
+ *     návrhu; pole gw, gh, step_x, step_y úseku se vyplní vždy.
+ * Rozsah struktury se pro body 1 a 2 omezí na úsek @p i (průnik `code_min` až `code_max`
+ * s úsekem), takže vložené úseky vždy leží uvnitř úseku @p i a pořadí úseků zůstane vzestupné
+ * i pro návrh spočítaný nad jiným rozsahem kódů; struktura úplně mimo úsek nerozdělí nic
+ * a pravidlo platí pro celý úsek (`*no_room` false). Návrh spočítaný nad úsekem @p i (tlačítko
+ * okna) leží v úseku vždy, omezení ho nemění.
+ * Šířku archu funkce nemění (blok širší než arch řeší volající, viz
+ * mz1500_pcg_view_width_for_block()).
+ *
+ * @param[in,out] l Rozvržení; nesmí být NULL.
+ * @param i  Index úseku, pro který se návrh počítal (`from` až `from` dalšího úseku - 1).
+ * @param sg Návrh pro tento úsek; nesmí být NULL.
+ * @param[out] no_room true = úsek se nerozdělil pro nedostatek míst; smí být NULL.
+ * @return Index úseku s pravidlem návrhu (@p i, nebo @p i + 1 po vložení úseku před strukturu).
+ * @pre `i < l->nsections`. Při `i >= l->nsections` funkce nic nezmění, `*no_room` nastaví na
+ *      false a vrátí @p i.
+ */
+unsigned mz1500_pcg_view_layout_apply_suggest(st_PCG_VIEW_LAYOUT *l, unsigned i, const st_PCG_VIEW_SUGGEST *sg,
+                                              bool *no_room);
+
+/**
+ * @brief Šířka archu, která pojme blok šířky @p gw.
+ *
+ * @param width Současná šířka archu.
+ * @param gw    Šířka bloku ve znacích.
+ * @return @p width, když `gw <= width`; jinak nejmenší z 16, 32, 40, která blok pojme; jinak @p gw.
+ */
+unsigned mz1500_pcg_view_width_for_block(unsigned width, unsigned gw);
 
 /**
  * @brief Výška sestaveného archu ve znacích.

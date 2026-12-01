@@ -433,4 +433,4 @@ use the Char Inserter.
 - [hex-view](hex-view.md) - core hex viewer, edit dispatch, cursor, status line
 - [search](search.md) - search engine and Char Inserter
 - [layers-regions](layers-regions.md) - frozen bytes and region switching
-- [diff-pcg](diff-pcg.md) - Memory Diff and PCG editor
+- [diff-pcg](diff-pcg.md) - Memory Diff and PCG characters (PCG Editor window)

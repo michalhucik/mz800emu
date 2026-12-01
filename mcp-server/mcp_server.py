@@ -6714,6 +6714,300 @@ async def emu_device_screenshot(output: str = "", path: str = "",
 
 
 @mcp.tool()
+async def emu_pcg_chars_read(codes: list[NumInt] | None = None, first: NumInt | None = None,
+                             last: NumInt | None = None, filter: str = "all", want_bytes: bool = True,
+                             want_pixels: bool = True, want_cells: bool = True) -> str:
+    """Bytes and dot colour indexes of MZ-1500 PCG characters, and where they are on the screen.
+
+    Read-only. MZ-1500 only (other machines return an error). The emulator
+    copies the three PCG planes, VRAM and the palette at a frame boundary
+    while running (at once when paused); ``palette_stable`` false (with
+    ``warning``) means the palette or port 0F0h changed during the read -
+    pause the emulator for an exact result. See ``emulator://docs/pcg``.
+
+    Args:
+        codes: character codes 0 to 1023 (1 to 1024 codes, no repeats); give
+            either ``codes`` or both ``first`` and ``last``.
+        first: first code of a range 0 to 1023 (with ``last``).
+        last: last code of the range (``first <= last``).
+        filter: ``all`` (default), ``defined`` (some plane byte is not 0) or
+            ``used`` (shown in a cell of the first 1000 with PCG enabled).
+        want_bytes: return ``blue``, ``red``, ``green`` (default true).
+        want_pixels: return ``pixels`` (default true).
+        want_cells: return ``cells`` (default true).
+
+    Returns:
+        JSON ``{"count", "defined_count", "used_count", "chars": [{"code",
+        "code_hex" ("0x04C"), "defined", "used", "use_count", "cells",
+        "blue", "red", "green", "pixels"}], "running", "frame", "port_f0",
+        "palette", "palette_stable", "warning"?}``. ``blue``, ``red``,
+        ``green`` are 16 hex digits each (8 bytes from the top row of the
+        character, planes 1, 2, 3); ``pixels`` are 8 rows of 8 digits 0 to 7
+        (dot index = blue + 2 * red + 4 * green, first digit = left dot);
+        ``cells`` are the screen cells 0 to 999 showing the character
+        (cell = row * 40 + column). ``chars`` keep the order of ``codes``
+        (ascending for a range); the counts count the returned characters.
+        ``running`` = the emulator was running, ``frame`` = frame number of
+        the copy, ``port_f0`` = port 0F0h (bit 0 PCG layer, bit 1 PCG over
+        text), ``palette`` = the 8 entries of palette 0F1h.
+    """
+    data: dict[str, Any] = {"filter": filter, "want_bytes": bool(want_bytes),
+                            "want_pixels": bool(want_pixels), "want_cells": bool(want_cells)}
+    if codes is not None:
+        data["codes"] = list(codes)
+    if first is not None:
+        data["first"] = first
+    if last is not None:
+        data["last"] = last
+    resp = await _send_request("pcg_chars_read", data)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_pcg_screen_map(col: NumInt = 0, row: NumInt = 0, cols: NumInt = 40, rows: NumInt = 25,
+                             format: str = "text", image: bool = False, layers: str = "all",
+                             palette_mode: str = "machine", scale: NumInt = 2, transparent: bool = False,
+                             path: str = "", want_data: bool = True) -> str:
+    """Map of the MZ-1500 screen 40 x 25: PCG code, PCG enable, text character and attribute per cell.
+
+    Read-only. MZ-1500 only (other machines return an error). Read at a
+    frame boundary while running (at once when paused); ``palette_stable``
+    false (with ``warning``) means the palette or port 0F0h changed during
+    the read - pause for an exact result. Optionally returns a picture of
+    the map composed by the same rule as the PCG Editor window (text,
+    background and PCG with palette 0F1h and priority of port 0F0h; no
+    raster effects in the middle of a frame). See ``emulator://docs/pcg``.
+
+    Args:
+        col: left cell column 0 to 39 (default 0).
+        row: top cell row 0 to 24 (default 0).
+        cols: rectangle width in cells (default 40); the rectangle must lie
+            within 40 x 25.
+        rows: rectangle height in cells (default 25).
+        format: ``text`` (default; one string per row) or ``cells`` (one
+            object per cell).
+        image: also return a PNG picture of the rectangle (default false).
+        layers: picture layers ``all`` (default), ``pcg`` or ``text``.
+        palette_mode: ``machine`` (palette 0F1h, default) or ``identity``.
+        scale: picture zoom 1 to 8 (default 2); a map dot is scale x scale.
+        transparent: dots without a colour in the ``pcg`` layer get alpha 0
+            (default false = opaque black).
+        path: write the PNG to this file on the server host instead of
+            returning ``data_b64``; a non-empty path makes the picture even
+            without ``image``.
+        want_data: false = no ``data_b64`` (size and hash only).
+
+    Returns:
+        JSON ``{"col", "row", "cols", "rows", "format", "pcg_layer",
+        "priority" ("pcg_over_text" | "text_over_pcg"), "pcg_cells",
+        "distinct_codes", "pcg_rows", "text_rows", "attr_rows" (text) |
+        "cells" (cells), "image"?, "running", "frame", "port_f0", "palette",
+        "palette_stable", "warning"?}``. Text rows: PCG code as 3 hex digits
+        or ``---`` (PCG not enabled), text character and attribute as 2 hex
+        digits, separated by one space. A cell object: ``{"cell", "col",
+        "row", "text_code", "attr", "fg", "bg", "text_set2", "pcg_enabled",
+        "pcg_code", "pcg_code_hex"}`` (``pcg_code`` is filled even when PCG
+        is not enabled). ``pcg_cells`` and ``distinct_codes`` count cells with
+        PCG enabled and their different codes in the rectangle. ``image``:
+        ``{"format": "png", "width", "height", "byte_size", "image_sha256"
+        (SHA-256 of the RGBA picture), "layers", "palette_mode", "scale",
+        "transparent", "data_b64" | "path"}``, size (cols * 8 * scale) x
+        (rows * 8 * scale).
+    """
+    data: dict[str, Any] = {"col": col, "row": row, "cols": cols, "rows": rows, "format": format,
+                            "image": bool(image), "layers": layers, "palette_mode": palette_mode,
+                            "scale": scale, "transparent": bool(transparent),
+                            "want_data": bool(want_data)}
+    if path:
+        data["path"] = path
+    resp = await _send_request("pcg_screen_map", data)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_pcg_sheet_png(sheet_width: NumInt = 32, sections: str = "000:1x1", view: str = "color",
+                            palette_mode: str = "machine", scale: NumInt = 2, grid: bool = False,
+                            transparent: bool = False, first: NumInt = 0, last: NumInt = 1023,
+                            want_codes: bool = True, path: str = "", want_data: bool = True) -> str:
+    """Sheet of MZ-1500 PCG characters as a PNG picture, with the code of every position.
+
+    Read-only. MZ-1500 only (other machines return an error). The sheet is
+    arranged like in the PCG Editor window: ``sections`` has the same form
+    as the window's INI and the ``.mzpcg`` project (``sheet.sections``), for
+    example ``000:1x1;040:2x2r;050:1x1``. The picture shows the smallest
+    rectangle of sheet positions holding the codes ``first`` to ``last``;
+    other positions in it are empty. Read at a frame boundary while running
+    (at once when paused); ``palette_stable`` false (with ``warning``) means
+    the palette or port 0F0h changed during the read. Prefer ``path`` - a
+    full sheet as ``data_b64`` is large. See ``emulator://docs/pcg``.
+
+    Args:
+        sheet_width: sheet width in characters 2 to 128 (default 32).
+        sections: sections of the sheet (default ``000:1x1``); each section
+            starts at a 3 digit hex code and has a block rule ``1x1``,
+            ``2x2r``, ``2x2c`` or ``c<W>,<H>,<sx>,<sy>``.
+        view: ``color`` (default), ``blue``, ``red`` or ``green`` (one plane).
+        palette_mode: ``machine`` (palette 0F1h, default) or ``identity``.
+        scale: zoom 1 to 8 (default 2); a character dot is scale x scale.
+        grid: 1 dot grid line between characters (default false).
+        transparent: dots with index 0 and empty positions get alpha 0
+            (default false = opaque black).
+        first: first code of the range 0 to 1023 (default 0).
+        last: last code of the range (default 1023, ``first <= last``).
+        want_codes: return ``code_rows`` (default true).
+        path: write the PNG to this file on the server host instead of
+            returning ``data_b64``.
+        want_data: false = no ``data_b64`` (size and hash only).
+
+    Returns:
+        JSON ``{"format": "png", "width", "height", "byte_size",
+        "image_sha256" (SHA-256 of the RGBA picture), "data_b64" | "path",
+        "sheet_width", "sheet_rows", "sections" (normalised), "rect": {"col",
+        "row", "cols", "rows"}, "first", "first_hex", "last", "last_hex",
+        "chars" (last - first + 1), "view", "palette_mode", "scale", "grid",
+        "transparent", "code_rows", "running", "frame", "port_f0", "palette",
+        "palette_stable", "warning"?}``. ``code_rows[k]`` lists the codes of
+        sheet row ``rect.row + k`` (3 hex digits, ``---`` for an empty
+        position or a code outside the range); position (c, k) of the
+        rectangle starts at dot (c * (8 * scale + g), k * (8 * scale + g)),
+        g = 1 with ``grid``, else 0. A picture over 8388608 dots is an error.
+    """
+    data: dict[str, Any] = {"sheet_width": sheet_width, "sections": sections, "view": view,
+                            "palette_mode": palette_mode, "scale": scale, "grid": bool(grid),
+                            "transparent": bool(transparent), "first": first, "last": last,
+                            "want_codes": bool(want_codes), "want_data": bool(want_data)}
+    if path:
+        data["path"] = path
+    resp = await _send_request("pcg_sheet_png", data)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_pcg_suggest_layout(first: NumInt = 0, last: NumInt = 1023, sheet_width: NumInt = 32,
+                                 sections: str = "000:1x1") -> str:
+    """Suggest the block rule of MZ-1500 PCG codes ``first`` to ``last`` from the screen and return ready sheet sections.
+
+    Read-only. MZ-1500 only (other machines return an error). Does what the
+    suggest button of the PCG Editor window does: objects drawn from PCG
+    characters usually have the code of the cell to the right larger by one
+    step and the code of the cell below larger by another step; the
+    emulator reads these steps and the block size from the screen (codes
+    shown once only). Like the window, the tool suggests over one section:
+    the range is cut to the section ``first`` falls in (``last`` in the
+    result is the last code used, ``range_clamped`` is true when it was cut;
+    call again with ``first`` = ``last + 1`` for the next section). The
+    range gets section boundaries at ``first`` and the used ``last + 1``;
+    the structure found gets its own section when it fits (at most 16
+    sections). Pass the returned ``sheet_width`` and ``sections`` to
+    ``emu_pcg_sheet_png``. Read at a frame boundary while running (at once
+    when paused). See ``emulator://docs/pcg``.
+
+    Args:
+        first: first code of the range 0 to 1023 (default 0).
+        last: last code of the range (default 1023, ``first <= last``); cut
+            to the end of the section of ``first``.
+        sheet_width: current sheet width 2 to 128 (default 32).
+        sections: current sections (default ``000:1x1``), form as in
+            ``emu_pcg_sheet_png``.
+
+    Returns:
+        JSON ``{"suggested", "first", "first_hex", "last", "last_hex",
+        "range_clamped", "sheet_width", "sections", "gw", "gh", "step_x", "step_y",
+        "samples_x", "samples_y", "pairs", "code_min", "code_min_hex",
+        "code_max", "code_max_hex", "rule", "section", "no_room", "running",
+        "frame", "port_f0", "palette", "palette_stable", "warning"?}``.
+        ``gw`` x ``gh`` is the block size, ``step_x`` / ``step_y`` the code
+        step to the right / down, ``samples_x`` / ``samples_y`` the cell pairs
+        that decided the steps (``pairs`` = their sum), ``code_min`` to
+        ``code_max`` the codes of the structure, ``rule`` the rule token of
+        section index ``section``, ``no_room`` = the section was not split
+        (16 sections) and the rule covers it all. Without a suggestion
+        ``{"suggested": false, "reason", ...}`` with the sections split at the
+        range only. A layout over 512 sheet rows is an error.
+    """
+    data: dict[str, Any] = {"first": first, "last": last, "sheet_width": sheet_width, "sections": sections}
+    resp = await _send_request("pcg_suggest_layout", data)
+    return json.dumps(_data_or_error(resp))
+
+
+def _parse_pcg_chars(chars: Any) -> tuple[Any, Optional[str]]:
+    """Převede ``code`` položek argumentu ``chars`` nástroje emu_pcg_chars_write na čísla.
+
+    Kód položky smí být zapsaný řetězcem v soustavách jako ostatní celočíselné argumenty
+    (``"0x4C"``, ``"04Ch"``); převod dělá _parse_num(). Ostatní členy položek ani položky
+    bez ``code`` nebo jiného typu se nemění: tvar položek kontroluje emulátor (jediný zdroj
+    textů chyb).
+
+    Args:
+        chars: hodnota argumentu ``chars`` (seznam objektů).
+
+    Returns:
+        ``(chars, None)`` s převedenými kódy (nový seznam, vstup se nemění), nebo
+        ``(None, text chyby)``, když kód některé položky není číslo v povoleném tvaru
+        (``chars[i].code: invalid number ...``); pak se emulátoru nepošle nic.
+    """
+    if not isinstance(chars, list):
+        return chars, None
+    out = []
+    for i, item in enumerate(chars):
+        if isinstance(item, dict) and "code" in item:
+            try:
+                item = dict(item, code=_parse_num(item["code"]))
+            except ValueError as e:
+                return None, f"chars[{i}].code: {e}"
+        out.append(item)
+    return out, None
+
+
+@mcp.tool()
+async def emu_pcg_chars_write(chars: list[dict], refresh: bool = True,
+                              expected_state_rev: NumInt | None = None,
+                              on_history_change: Optional[str] = None) -> str:
+    """WARNING: This is a destructive operation. Write MZ-1500 PCG characters into all three planes at once.
+
+    MZ-1500 only (other machines return an error). All characters are
+    written in one step of the emulator (all or nothing; a running program
+    never sees a half written set), and the input recording keeps the
+    write as one event. Characters that are not listed stay as they are.
+    See ``emulator://docs/pcg``.
+
+    Args:
+        chars: 1 to 1024 characters with different codes. Each item is
+            ``{"code": 0..1023, "pixels": [8 strings of 8 digits 0-7]}``
+            (dot index = blue + 2 * red + 4 * green, first digit = left
+            dot, first string = top row) or ``{"code": ..., "blue": "16 hex
+            digits", "red": ..., "green": ...}`` (8 bytes of each plane from
+            the top row, bit 7 = left dot); nothing else in an item. ``code``
+            may be a string in a number base like other integers
+            (``"0x4C"``). An invalid item is an error and nothing is written.
+        refresh: redraw the emulator picture right after the write (default
+            true), so the change shows even while paused; false = the next
+            emulated frame shows it.
+        expected_state_rev: perform the write only if the state revision
+            still equals this value (``state_rev`` from ``emu_get_state``,
+            only while paused); otherwise nothing changes and the error
+            starts with ``Precondition failed: state changed``. See
+            ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = write also when the machine is in
+            the past of the step-back history (after ``emu_step_back``): the
+            history after this point is dropped. Without it such a write is
+            refused there. See ``emulator://docs/time_travel``.
+
+    Returns:
+        JSON ``{"written" (characters), "bytes" (24 per character), "items"
+        (write items: 3 per run of consecutive codes), "refresh", "codes"
+        (written codes ascending), "state_rev"}``. On error
+        ``{"error": "..."}``.
+    """
+    parsed, err = _parse_pcg_chars(chars)
+    if err:
+        return json.dumps({"error": err})
+    data: dict[str, Any] = {"chars": parsed, "refresh": bool(refresh)}
+    resp = await _send_request("pcg_chars_write", _with_rev(data, expected_state_rev, on_history_change))
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
 async def emu_get_bus_map(include: list[str] | None = None,
                           only_mapped: bool = False) -> str:
     """Map of the Z80 bus: who owns each I/O port and MMIO address.

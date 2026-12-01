@@ -855,6 +855,10 @@ typedef enum en_DBGAPI_CMD
     DBGAPI_CMD_HISTORY_CONFIG,         /* Režim historie: zapnutí z MCP, rozpočet, interval, převzetí řízení v minulosti - data_ptr: st_DBGAPI_HISTORY_CONFIG_PARAM* */
     DBGAPI_CMD_HISTORY_BOOKMARK,       /* Záložky poloh na ose (timetravel_bookmark_*): nastavení, smazání, výpis, čtení - data_ptr: st_DBGAPI_HISTORY_BOOKMARK_PARAM* */
 
+    /* Dávkový zápis do regionů jedním vyřízením (okno PCG Editor: tři roviny
+     * znaku atomicky vůči programu), volitelně s vynuceným překreslením obrazu. */
+    DBGAPI_CMD_REGIONS_WRITE_MULTI,    /* Dávka položek region + offset + data, vše nebo nic - data_ptr: st_DBGAPI_REGIONS_WRITE_MULTI_PARAM* */
+
     /* Zarážka: počet příkazů, sama není příkaz. Nové příkazy patří PŘED
      * ni. Každý příkaz musí mít řádek v tabulce vlastností
      * (dbgapi_cmd_props.c: druh pro revizi stavu, třída záznamu vstupů);
@@ -5518,6 +5522,56 @@ typedef struct st_DBGAPI_REGIONS_WRITE_PARAM
     uint32_t layout_gen;
     st_DBGAPI_WRITE_COND *cond;
 } st_DBGAPI_REGIONS_WRITE_PARAM;
+
+
+/** @brief Největší počet položek jedné dávky DBGAPI_CMD_REGIONS_WRITE_MULTI. */
+#define DBGAPI_REGIONS_WRITE_MULTI_MAX_ITEMS 4096u
+/** @brief Největší součet délek položek jedné dávky DBGAPI_CMD_REGIONS_WRITE_MULTI (64 KiB). */
+#define DBGAPI_REGIONS_WRITE_MULTI_MAX_BYTES 0x10000u
+
+/**
+ * @brief Jedna položka dávky DBGAPI_CMD_REGIONS_WRITE_MULTI.
+ *
+ * Vlastnictví: `data` patří odesílateli a musí platit do návratu ze synchronního
+ * odeslání (dbgapi_ui_submit_cmd_sync_ex()).
+ */
+typedef struct st_DBGAPI_REGIONS_WRITE_ITEM
+{
+    int region_id;          /**< ID regionu z výčtu s generací `layout_gen` dávky */
+    uint32_t offset;        /**< offset v regionu */
+    const uint8_t *data;    /**< bajty k zápisu; nesmí být NULL */
+    uint32_t len;           /**< délka, > 0; `offset + len` nesmí přesáhnout velikost regionu */
+} st_DBGAPI_REGIONS_WRITE_ITEM;
+
+/**
+ * @brief Parametr pro DBGAPI_CMD_REGIONS_WRITE_MULTI: dávka zápisů do regionů.
+ *
+ * Obsluha (vlákno emulace, mezi instrukcemi) nejdřív ověří celou dávku: `count` 1 až
+ * @ref DBGAPI_REGIONS_WRITE_MULTI_MAX_ITEMS, součet délek nejvýš
+ * @ref DBGAPI_REGIONS_WRITE_MULTI_MAX_BYTES, u každé položky `data != NULL`, `len > 0`,
+ * region existuje, je zapisovatelný a připojený a `offset + len` nepřesáhne jeho velikost;
+ * při `layout_gen != 0` musí generace rozložení odpovídat dbgapi_regions_layout_gen().
+ * Při jakékoli chybě se **nezapíše nic** (vše nebo nic). Pak zapíše všechny položky
+ * v pořadí dávky stejnou cestou jako DBGAPI_CMD_REGIONS_WRITE (dbgapi_regions_write_gen(),
+ * včetně RAM Write Logu, bez breakpointů zápisu), takže program nevidí rozpracovanou dávku.
+ *
+ * Při `refresh_screen` obsluha po zápisu zavolá mzarch_forced_full_screen_refresh()
+ * (totéž co DBGAPI_CMD_SCREEN_REFRESH): zápis regionu sám obraz nepřekreslí.
+ *
+ * Výsledek: `rq->success` = všechny položky zapsané celé; `out_count` = součet zapsaných
+ * bajtů, -1 při neplatné dávce, DBGAPI_REGIONS_ERR_STALE při jiné generaci;
+ * `out_failed_item` = index první neplatné položky, -1 = žádná (i při chybě celé dávky,
+ * např. počtu položek nebo generace).
+ */
+typedef struct st_DBGAPI_REGIONS_WRITE_MULTI_PARAM
+{
+    const st_DBGAPI_REGIONS_WRITE_ITEM *items; /**< položky; nesmí být NULL */
+    unsigned count;          /**< 1 až DBGAPI_REGIONS_WRITE_MULTI_MAX_ITEMS */
+    uint32_t layout_gen;     /**< 0 = bez kontroly, jinak jako u DBGAPI_CMD_REGIONS_WRITE */
+    uint8_t refresh_screen;  /**< 1 = po zápisu mzarch_forced_full_screen_refresh() */
+    int out_count;           /**< OUT: součet zapsaných bajtů; -1 neplatná dávka, DBGAPI_REGIONS_ERR_STALE */
+    int out_failed_item;     /**< OUT: index první neplatné položky, -1 = žádná */
+} st_DBGAPI_REGIONS_WRITE_MULTI_PARAM;
 
 
 /**

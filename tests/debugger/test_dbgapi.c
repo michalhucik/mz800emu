@@ -1781,6 +1781,163 @@ void test_cond_regions_write ( void ) {
 }
 
 
+/** @brief Přečte bajty regionu příkazem REGIONS_READ. */
+static void region_read_bytes ( int region_id, uint32_t offset, uint8_t *buf, uint32_t len ) {
+    st_DBGAPI_REGIONS_READ_PARAM rp;
+    memset ( &rp, 0, sizeof ( rp ) );
+    rp.region_id = region_id;
+    rp.offset = offset;
+    rp.buf = buf;
+    rp.len = len;
+    TEST_ASSERT_TRUE ( call_dispatch ( DBGAPI_CMD_REGIONS_READ, &rp, NULL ) );
+    TEST_ASSERT_EQUAL_INT ( (int) len, rp.out_count );
+}
+
+
+/**
+ * @brief REGIONS_WRITE_MULTI: dávka zapíše všechny položky, nebo nic; meze dávky,
+ *        generace rozložení, záznam do JSON a přehrání.
+ */
+void test_cmd_regions_write_multi ( void ) {
+    st_REGION_DESC d;
+    dbgapi_regions_refresh ( );
+    TEST_ASSERT_TRUE ( dbgapi_regions_find_kind ( REGION_KIND_RAM, 0, &d ) );
+    TEST_ASSERT_TRUE ( d.size >= 0xA000 );
+
+    /* dvě položky na různé offsety */
+    const uint8_t a[ 3 ] = { 0x11, 0x22, 0x33 };
+    const uint8_t b[ 2 ] = { 0x44, 0x55 };
+    st_DBGAPI_REGIONS_WRITE_ITEM items[ 2 ] = {
+        { d.id, 0x8100, a, 3 },
+        { d.id, 0x9100, b, 2 },
+    };
+    st_DBGAPI_REGIONS_WRITE_MULTI_PARAM p;
+    memset ( &p, 0, sizeof ( p ) );
+    p.items = items;
+    p.count = 2;
+    TEST_ASSERT_TRUE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    TEST_ASSERT_EQUAL_INT ( 5, p.out_count );
+    TEST_ASSERT_EQUAL_INT ( -1, p.out_failed_item );
+    uint8_t got[ 3 ];
+    region_read_bytes ( d.id, 0x8100, got, 3 );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( a, got, 3 );
+    region_read_bytes ( d.id, 0x9100, got, 2 );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( b, got, 2 );
+
+    /* druhá položka přes konec regionu: nezapíše se ani první */
+    const uint8_t c[ 3 ] = { 0x66, 0x77, 0x88 };
+    uint8_t keep[ 3 ];
+    region_read_bytes ( d.id, 0x8200, keep, 3 );
+    st_DBGAPI_REGIONS_WRITE_ITEM bad[ 2 ] = {
+        { d.id, 0x8200, c, 3 },
+        { d.id, d.size - 1, b, 2 },
+    };
+    memset ( &p, 0, sizeof ( p ) );
+    p.items = bad;
+    p.count = 2;
+    TEST_ASSERT_FALSE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    TEST_ASSERT_EQUAL_INT ( -1, p.out_count );
+    TEST_ASSERT_EQUAL_INT ( 1, p.out_failed_item );
+    region_read_bytes ( d.id, 0x8200, got, 3 );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( keep, got, 3 );
+
+    /* položka bez dat, s nulovou délkou a s neznámým regionem */
+    st_DBGAPI_REGIONS_WRITE_ITEM odd[ 1 ] = { { d.id, 0x8200, NULL, 3 } };
+    p.items = odd;
+    p.count = 1;
+    TEST_ASSERT_FALSE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    TEST_ASSERT_EQUAL_INT ( 0, p.out_failed_item );
+    odd[ 0 ].data = c;
+    odd[ 0 ].len = 0;
+    TEST_ASSERT_FALSE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    odd[ 0 ].len = 3;
+    odd[ 0 ].region_id = 100000;
+    TEST_ASSERT_FALSE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    TEST_ASSERT_EQUAL_INT ( 0, p.out_failed_item );
+
+    /* počet 0, nad mez, součet délek nad mez, chybějící parametr */
+    p.items = items;
+    p.count = 0;
+    TEST_ASSERT_FALSE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    TEST_ASSERT_EQUAL_INT ( -1, p.out_count );
+    p.count = DBGAPI_REGIONS_WRITE_MULTI_MAX_ITEMS + 1;
+    TEST_ASSERT_FALSE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    st_DBGAPI_REGIONS_WRITE_ITEM big[ 2 ] = {
+        { d.id, 0x0000, a, 0x8000 },
+        { d.id, 0x8000, a, 0x8001 },
+    };
+    p.items = big;
+    p.count = 2;
+    TEST_ASSERT_FALSE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    TEST_ASSERT_EQUAL_INT ( 1, p.out_failed_item );
+    TEST_ASSERT_FALSE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, NULL, NULL ) );
+
+    /* generace rozložení: stará = STALE, současná projde */
+    memset ( &p, 0, sizeof ( p ) );
+    p.items = items;
+    p.count = 2;
+    p.layout_gen = dbgapi_regions_layout_gen ( ) + 1u;
+    TEST_ASSERT_FALSE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    TEST_ASSERT_EQUAL_INT ( DBGAPI_REGIONS_ERR_STALE, p.out_count );
+    p.layout_gen = dbgapi_regions_layout_gen ( );
+    TEST_ASSERT_TRUE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    TEST_ASSERT_EQUAL_INT ( 5, p.out_count );
+
+    /* záznam do JSON a přehrání zapíše totéž (i s překreslením obrazu) */
+    const uint8_t e[ 3 ] = { 0xA1, 0xA2, 0xA3 };
+    const uint8_t f[ 2 ] = { 0xB1, 0xB2 };
+    st_DBGAPI_REGIONS_WRITE_ITEM rec[ 2 ] = {
+        { d.id, 0x8100, e, 3 },
+        { d.id, 0x9100, f, 2 },
+    };
+    memset ( &p, 0, sizeof ( p ) );
+    p.items = rec;
+    p.count = 2;
+    p.refresh_screen = 1;
+    char *args = replay_dbg_args_to_json ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p );
+    TEST_ASSERT_NOT_NULL ( args );
+    TEST_ASSERT_NOT_NULL ( strstr ( args, "\"items\"" ) );
+    TEST_ASSERT_NOT_NULL ( strstr ( args, "\"refresh\":1" ) );
+    TEST_ASSERT_NOT_NULL ( strstr ( args, "\"data\":\"a1a2a3\"" ) );
+    TEST_ASSERT_EQUAL_STRING ( "regions_write_multi", replay_dbg_cmd_name ( DBGAPI_CMD_REGIONS_WRITE_MULTI ) );
+    char *err = NULL;
+    TEST_ASSERT_TRUE ( replay_dbg_execute ( "regions_write_multi", args, &err ) );
+    TEST_ASSERT_NULL ( err );
+    g_free ( args );
+    region_read_bytes ( d.id, 0x8100, got, 3 );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( e, got, 3 );
+    region_read_bytes ( d.id, 0x9100, got, 2 );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( f, got, 2 );
+
+    /* přehrání vadné události: chyba, nic se nezapíše */
+    TEST_ASSERT_FALSE ( replay_dbg_execute ( "regions_write_multi", "{\"items\":[],\"refresh\":0}", &err ) );
+    TEST_ASSERT_NOT_NULL ( err );
+    g_free ( err );
+    err = NULL;
+    TEST_ASSERT_FALSE ( replay_dbg_execute ( "regions_write_multi",
+                                             "{\"items\":[{\"kind\":9999,\"sub_id\":0,\"offset\":0,\"data\":\"00\"}],\"refresh\":0}",
+                                             &err ) );
+    g_free ( err );
+
+    /* offset mimo rozsah uint32 (2^32 + 8300h) se nesmí oříznout na platný 8300h: chyba, nic se nezapíše;
+     * záporný offset také */
+    region_read_bytes ( d.id, 0x8300, keep, 3 );
+    static const char *const bad_offsets[ 2 ] = { "4295000832", "-1" };
+    for ( int i = 0; i < 2; i++ ) {
+        char ev[ 256 ];
+        snprintf ( ev, sizeof ( ev ),
+                   "{\"items\":[{\"kind\":%d,\"sub_id\":0,\"offset\":%s,\"data\":\"a1a2a3\"}],\"refresh\":0}",
+                   (int) REGION_KIND_RAM, bad_offsets[ i ] );
+        err = NULL;
+        TEST_ASSERT_FALSE_MESSAGE ( replay_dbg_execute ( "regions_write_multi", ev, &err ), bad_offsets[ i ] );
+        TEST_ASSERT_NOT_NULL ( err );
+        g_free ( err );
+        region_read_bytes ( d.id, 0x8300, got, 3 );
+        TEST_ASSERT_EQUAL_HEX8_ARRAY ( keep, got, 3 );
+    };
+}
+
+
 /**
  * @brief SET_REG s expected: CAS na registr, previous vždy.
  */
@@ -2085,6 +2242,7 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_cond_mem_write_checked_region_first );
     RUN_TEST ( test_cond_mem_write_force_user_race );
     RUN_TEST ( test_cond_regions_write );
+    RUN_TEST ( test_cmd_regions_write_multi );
     RUN_TEST ( test_cond_set_reg );
     RUN_TEST ( test_cond_set_cpu_flags );
     RUN_TEST ( test_state_rev_bumped_by_mutating_commands );

@@ -43,6 +43,7 @@ paragraph is the description.
 | `emulator://docs/conditional_writes` | `conditional_writes.md` |
 | `emulator://docs/state_revision` | `state_revision.md` |
 | `emulator://docs/coverage` | `coverage.md` |
+| `emulator://docs/pcg` | `pcg.md` |
 
 This table is informative only - the actual resource list is built by
 scanning this directory, so it always matches the files present.

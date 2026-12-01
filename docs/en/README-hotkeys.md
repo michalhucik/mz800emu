@@ -13,8 +13,7 @@ pause once, in the Breakpoints window `Alt + B` closes the window, in the
 Virtual CMT window `Alt + C` closes the window (and does not open it again)
 and `Alt + Up` / `Alt + Down` in its block table move the selected block
 (the emulation speed does not change). They do not work yet in the Memory
-Map, PCG editor (MZ-1500) (the single-character editor from the Memory
-Browser) and the MZ-700 device settings windows.
+Map window and the MZ-700 device settings windows.
 
 ## Reset and general
 

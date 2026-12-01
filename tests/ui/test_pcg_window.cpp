@@ -7,7 +7,8 @@
  * (pcg_view_ui.cpp) přímo. Bez okna SDL a bez kontextu GL: textura archu se
  * nevytváří (MZTEST_HEADLESS), arch je jen vyhrazená plocha s obsluhou myši.
  * Polohy prvků se berou ze značek ui_test_mark(), stav těla z háčku
- * pcg_view_ui_test_state().
+ * pcg_view_ui_test_state(). Kontext, snímek, myš, klávesy a stuby jsou
+ * společné testům okna (pcg_test_util.cpp).
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -39,148 +40,16 @@ extern "C" {
 #include "ui-imgui/uikit/ui_table_tool.h"
 #include "ui-imgui/uikit/ui_widgets.h"
 
-/** @brief UI globál, který jinak vytváří sdlapp_imgui_video.cpp. */
-static MyImGui s_gui;
-MyImGui *g_gui = &s_gui;
-
-/** @brief Neproporcionální písmo (v aplikaci ho vrací myimgui.cpp). */
-ImFont *myimgui_get_monospace_font(void)
-{
-    return ui_font_mono();
-}
-
-/* ================================================================
- * Stuby skoků do jiných oken a schránky
- * ================================================================ */
-
-/** @brief Poslední volání skoku do Memory Browseru: druh regionu (-1 = žádné), sub_id a offset. */
-static int s_mb_kind = -1;
-/** @brief sub_id posledního skoku do Memory Browseru. */
-static int s_mb_sub = -1;
-/** @brief Offset posledního skoku do Memory Browseru. */
-static uint32_t s_mb_offset = 0;
-
-/** @brief Stub: skok do Memory Browseru (v aplikaci membrowser_window.cpp) si jen zapamatuje cíl. */
-void membrowser_window_show_at(int region_kind, int sub_id, uint32_t offset)
-{
-    s_mb_kind = region_kind;
-    s_mb_sub = sub_id;
-    s_mb_offset = offset;
-}
-
-/** @brief Schránka testu (výchozí obsluha ImGui by ve Windows sahala do systémové schránky). */
-static char s_clipboard[8192];
-
-/** @brief Zápis do schránky testu. */
-static void pw_clip_set(ImGuiContext *, const char *text)
-{
-    snprintf(s_clipboard, sizeof(s_clipboard), "%s", text ? text : "");
-}
-
-/** @brief Čtení schránky testu. */
-static const char *pw_clip_get(ImGuiContext *)
-{
-    return s_clipboard;
-}
-
-/* ================================================================
- * Kontext ImGui a vstup
- * ================================================================ */
-
-/** @brief Testovací kontext ImGui. */
-static ImGuiContext *s_ctx = NULL;
-/** @brief Stav okna (jako g_gui->showPcgEditorWindow v aplikaci). */
-static bool s_open = true;
-/** @brief Snímek stavu stroje, který test předává tělu. */
-static st_PCG_SNAPSHOT s_snap;
-
-/** @brief Tabulka barev standardního schématu (opis g_display_predef_colors). */
-static const uint32_t k_std_table[16] = {
-    0x000000, 0x4040ac, 0xd03400, 0xb40c8c, 0x406c00, 0x24ccff, 0xe8d430, 0xd0d0d0,
-    0x848484, 0x008ce8, 0xff0000, 0xf054cc, 0x54ff54, 0x80ffff, 0xffff28, 0xffffff};
-
-/**
- * @brief Vytvoří kontext ImGui bez okna a bez rendereru s písmy aplikace.
- * @param w Šířka plochy displeje.
- * @param h Výška plochy displeje.
- * @return Vytvořený kontext (je aktuální).
- */
-static ImGuiContext *pw_context_create(float w, float h)
-{
-    ImGuiContext *ctx = ImGui::CreateContext();
-    ImGuiIO &io = ImGui::GetIO();
-    io.IniFilename = NULL;
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard; /* jako aplikace (myimgui.cpp) */
-    io.DisplaySize = ImVec2(w, h);
-    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-    ImGui::GetPlatformIO().Platform_SetClipboardTextFn = pw_clip_set;
-    ImGui::GetPlatformIO().Platform_GetClipboardTextFn = pw_clip_get;
-    ui_fonts_load(io.Fonts, MZTEST_UI_RES_DIR);
-    ui_scale_apply_to_imgui();
-    return ctx;
-}
-
-/** @brief Zruší kontext z pw_context_create(). */
-static void pw_context_destroy(ImGuiContext *ctx)
-{
-    for (ImTextureData *tex : ImGui::GetPlatformIO().Textures) {
-        tex->SetTexID(ImTextureID_Invalid);
-        tex->SetStatus(ImTextureStatus_Destroyed);
-    }
-    ui_fonts_load(NULL, NULL);
-    ImGui::DestroyContext(ctx);
-}
-
-/** @brief Okno PCG Editor (ImGui), nebo NULL. */
-static ImGuiWindow *pw_window(void)
-{
-    for (ImGuiWindow *w : GImGui->Windows)
-        if (strstr(w->Name, "###pcg_editor") && !(w->Flags & ImGuiWindowFlags_ChildWindow)) return w;
-    return NULL;
-}
-
-/** @brief Jeden snímek s oknem PCG Editor. */
-static void pw_frame(void)
-{
-    ImGui::NewFrame();
-    if (s_open) pcg_view_ui_render(&s_snap, &s_open);
-    ImGui::EndFrame();
-}
-
-/** @brief Několik snímků. */
-static void pw_frames(int n)
-{
-    for (int i = 0; i < n; i++) pw_frame();
-}
-
-/** @brief Snímek stavu po resetu: prázdné roviny a VRAM, paleta identita, vrstva PCG zapnutá. */
-static void pw_snap_reset(void)
-{
-    memset(&s_snap, 0, sizeof(s_snap));
-    for (int i = 0; i < 8; i++) s_snap.palette[i] = (uint8_t)i;
-    memcpy(s_snap.color_rgb, k_std_table, sizeof(k_std_table));
-    s_snap.dmd = 0x01;
-    s_snap.valid = true;
-}
+#include "pcg_test_util.h"
 
 void setUp(void)
 {
-    ui_scale_set_monitor(1.0f);
-    ui_scale_set_user_percent(UI_SCALE_USER_DEFAULT);
-    s_ctx = pw_context_create(2400.0f, 1600.0f);
-    s_open = true;
-    pcg_view_ui_test_reset();
-    s_mb_kind = -1;
-    s_mb_sub = -1;
-    s_mb_offset = 0;
-    s_clipboard[0] = 0;
-    pw_snap_reset();
+    pw_test_setup();
 }
 
 void tearDown(void)
 {
-    pw_context_destroy(s_ctx);
-    s_ctx = NULL;
+    pw_test_teardown();
 }
 
 /* ================================================================
@@ -210,53 +79,6 @@ static void test_window_and_counts(void)
 /* ================================================================
  * Arch, výběr, zvýraznění, pruh upozornění
  * ================================================================ */
-
-/** @brief Odsune myš mimo okno (jeden snímek). */
-static void pw_mouse_away(void)
-{
-    ImGui::GetIO().AddMousePosEvent(-100.0f, -100.0f);
-    pw_frame();
-}
-
-/** @brief Střed pozice (col, row) archu v souřadnicích obrazovky (podle značky "pcg.sheet"). */
-static ImVec2 pw_cell_center(unsigned col, unsigned row)
-{
-    const ImVec4 r = ui_test_rect("pcg.sheet");
-    const float cell = pcg_view_ui_test_state()->cell_px;
-    return ImVec2(r.x + ((float)col + 0.5f) * cell, r.y + ((float)row + 0.5f) * cell);
-}
-
-/** @brief Klikne levým tlačítkem do bodu (čtyři snímky), pak odsune myš. */
-static void pw_click_at(ImVec2 p)
-{
-    ImGuiIO &io = ImGui::GetIO();
-    io.AddMousePosEvent(p.x, p.y);
-    pw_frame();
-    io.AddMouseButtonEvent(0, true);
-    pw_frame();
-    io.AddMouseButtonEvent(0, false);
-    pw_frame();
-    pw_frame();
-    pw_mouse_away();
-}
-
-/** @brief Tažení levým tlačítkem z bodu @p a do bodu @p b (přes střed), pak odsune myš. */
-static void pw_drag(ImVec2 a, ImVec2 b)
-{
-    ImGuiIO &io = ImGui::GetIO();
-    io.AddMousePosEvent(a.x, a.y);
-    pw_frame();
-    io.AddMouseButtonEvent(0, true);
-    pw_frame();
-    io.AddMousePosEvent((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
-    pw_frame();
-    io.AddMousePosEvent(b.x, b.y);
-    pw_frame();
-    io.AddMouseButtonEvent(0, false);
-    pw_frame();
-    pw_frame();
-    pw_mouse_away();
-}
 
 /** @brief Klik na pozici (3, 1) při šířce 32 bez seskupení vybere znak 35. */
 static void test_click_selects(void)
@@ -335,25 +157,25 @@ static void test_notice_order(void)
  * Lišta, pravý sloupec, klávesnice
  * ================================================================ */
 
-/** @brief Stiskne a pustí klávesu s volitelnými modifikátory (dva snímky). */
-static void pw_key_mod(ImGuiKey key, bool ctrl, bool shift)
+/**
+ * @brief Space a Enter nad archem s fokusem (aktivace klávesnicí) výběr nepřesunou na místo myši.
+ *
+ * Myš stojí nad jiným znakem, ale tlačítko myši stisknuté není: výběr se smí měnit jen
+ * klikem myší, ne aktivací prvku z klávesnice (pw_nav_activate_keys()).
+ */
+static void test_keyboard_activation_keeps_selection(void)
 {
-    ImGuiIO &io = ImGui::GetIO();
-    if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, true);
-    if (shift) io.AddKeyEvent(ImGuiMod_Shift, true);
-    io.AddKeyEvent(key, true);
-    pw_frame();
-    io.AddKeyEvent(key, false);
-    if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, false);
-    if (shift) io.AddKeyEvent(ImGuiMod_Shift, false);
-    pw_frame();
-}
-
-/** @brief Klikne do archu na pozici (col, row): vybere ji a dá archu fokus. */
-static void pw_focus_sheet_at(unsigned col, unsigned row)
-{
-    pw_frames(3);
-    pw_click_at(pw_cell_center(col, row));
+    pw_focus_sheet_at(3, 1); /* šířka 32: znak 23h */
+    TEST_ASSERT_EQUAL_INT(0x23, pcg_view_ui_test_state()->sel_first_code);
+    const ImVec2 p = pw_cell_center(10, 4); /* znak 8Ah */
+    ImGui::GetIO().AddMousePosEvent(p.x, p.y);
+    pw_frames(2);
+    pw_nav_activate_keys(ImGuiKey_Space);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0x23, pcg_view_ui_test_state()->sel_first_code, "-- Space");
+    pw_nav_activate_keys(ImGuiKey_Enter);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0x23, pcg_view_ui_test_state()->sel_first_code, "-- Enter");
+    TEST_ASSERT_EQUAL_INT(1, pcg_view_ui_test_state()->sel_count);
+    pw_mouse_away();
 }
 
 /** @brief Šipka vpravo posune výběr z 0 na 1. */
@@ -663,28 +485,11 @@ static void test_character_card_empty_selection(void)
  * Úseky a vlastní pravidlo bloku v panelu Layout
  * ================================================================ */
 
-/** @brief Klikne doprostřed prvku se značkou ui_test_mark() (značka musí existovat). */
-static void pw_click_mark(const char *name)
-{
-    const ImVec4 r = ui_test_rect(name);
-    TEST_ASSERT_TRUE_MESSAGE(r.z > r.x, name);
-    pw_click_at(ImVec2((r.x + r.z) * 0.5f, (r.y + r.w) * 0.5f));
-}
-
 /** @brief Otevře vyskakovací panel Layout. */
 static void pw_open_layout(void)
 {
     pw_frames(2);
     pw_click_mark("pcg.layout");
-    pw_frames(2);
-}
-
-/** @brief Stiskne a pustí Esc (zavře otevřenou roletu nebo panel). */
-static void pw_escape(void)
-{
-    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
-    pw_frame();
-    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
     pw_frames(2);
 }
 
@@ -1022,23 +827,6 @@ static void test_selection_kept_on_layout_change(void)
  * Návrh pravidla úseku z obrazovky
  * ================================================================ */
 
-/** @brief Buňka obrazovky snímku (x, y) s povoleným PCG a 10bitovým kódem (bity 9 a 8 do PCGHI). */
-static void pw_scr_set(unsigned x, unsigned y, unsigned code)
-{
-    const unsigned i = y * 40u + x;
-    s_snap.vram_code[i] = (uint8_t)(code & 0xFFu);
-    s_snap.vram_hi[i] = (uint8_t)(0x08u | ((code >> 2) & 0xC0u));
-}
-
-/** @brief Objekt 2 x 2 po řádcích (n, n+1 / n+2, n+3) s levým horním rohem (x, y). */
-static void pw_scr_obj_rows(unsigned x, unsigned y, unsigned n)
-{
-    pw_scr_set(x, y, n);
-    pw_scr_set(x + 1u, y, n + 1u);
-    pw_scr_set(x, y + 1u, n + 2u);
-    pw_scr_set(x + 1u, y + 1u, n + 3u);
-}
-
 /**
  * @brief Obrazovka s objekty 2 x 2 po řádcích (kódy 010h až 033h), úsek 000h, tlačítko návrhu -> úsek se rozdělí
  *        na 000h (1 x 1), 010h (předvolba 2 x 2 rows) a 034h (1 x 1); zpráva uvádí rozsah a počet dvojic
@@ -1224,24 +1012,6 @@ static void test_window_cannot_collapse(void)
     ImGuiWindow *w = pw_window();
     TEST_ASSERT_NOT_NULL(w);
     TEST_ASSERT_TRUE_MESSAGE((w->Flags & ImGuiWindowFlags_NoCollapse) != 0, "-- window has NoCollapse");
-}
-
-/**
- * @brief Ctrl + kolečko v bodě @p p: snímek s Ctrl a kurzorem (arch si přivlastní kolečko), pak otočení kolečkem.
- * @param p     Bod obrazovky.
- * @param wheel Otočení (kladné = nahoru).
- * @param ctrl  Držet Ctrl.
- */
-static void pw_wheel_at(ImVec2 p, float wheel, bool ctrl)
-{
-    ImGuiIO &io = ImGui::GetIO();
-    io.AddMousePosEvent(p.x, p.y);
-    if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, true);
-    pw_frames(2);
-    io.AddMouseWheelEvent(0.0f, wheel);
-    pw_frame();
-    if (ctrl) io.AddKeyEvent(ImGuiMod_Ctrl, false);
-    pw_frames(3);
 }
 
 /** @brief Ctrl + kolečko nad archem mění zvětšení o 1 v mezích 1x až 8x; bod pod kurzorem zůstane pod kurzorem. */
@@ -1445,6 +1215,22 @@ static void test_suggest_fifteen_sections_needing_two(void)
     TEST_ASSERT_EQUAL_STRING("Suggested 31 x 25 step 27, 1 from 1494 cell pairs. No room for more sections, rule applied to the whole section.", msg);
 }
 
+/** @brief Snímek nese i text, atributy a CG-ROM; pw_snap_reset() je vynuluje a tělo s nimi kreslí jako dřív. */
+static void test_snapshot_screen_fields_reset(void)
+{
+    s_snap.vram_text[0] = 0x43;
+    s_snap.vram_attr[999] = 0x71;
+    s_snap.cgrom[MZ1500_CGROM_SIZE - 1] = 0xFF;
+    pw_snap_reset();
+    for (unsigned i = 0; i < 1024; i++) {
+        TEST_ASSERT_EQUAL_HEX8(0, s_snap.vram_text[i]);
+        TEST_ASSERT_EQUAL_HEX8(0, s_snap.vram_attr[i]);
+    }
+    for (unsigned i = 0; i < MZ1500_CGROM_SIZE; i++) TEST_ASSERT_EQUAL_HEX8(0, s_snap.cgrom[i]);
+    pw_frames(3);
+    TEST_ASSERT_NOT_NULL(pw_window());
+}
+
 int main(int argc, char *argv[])
 {
     mztest_parse_args(argc, argv);
@@ -1458,6 +1244,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_single_color_notice);
     RUN_TEST(test_notice_order);
     RUN_TEST(test_arrow_moves);
+    RUN_TEST(test_keyboard_activation_keeps_selection);
     RUN_TEST(test_shift_down_extends);
     RUN_TEST(test_char_field_jump);
     RUN_TEST(test_f_toggles_freeze);
@@ -1498,5 +1285,6 @@ int main(int argc, char *argv[])
     RUN_TEST(test_zoom_option_values);
     RUN_TEST(test_suggest_split_before_or_after_only);
     RUN_TEST(test_suggest_fifteen_sections_needing_two);
+    RUN_TEST(test_snapshot_screen_fields_reset);
     return UNITY_END();
 }

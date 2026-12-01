@@ -6,8 +6,8 @@ of memory regions** (Logical Z80, RAM, ROM, CG-ROM, VRAM planes, MZ-700
 char/attr, CG-RAM, PCG, Memext, Ramdisk, expansion devices), allows
 editing in HEX and ASCII, tracks CDL / heatmap / annotations, searches
 for byte and text patterns, performs fill, freeze, compares snapshots,
-edits PCG glyphs and inserts special characters from a palette (Char
-Inserter).
+jumps from a PCG character to the PCG Editor window and inserts special
+characters from a palette (Char Inserter).
 
 5 independent instances (Memory Browser main + #2..#5) - each with its
 own state (region, encoding, cursor, layers, ...) persisting across
@@ -114,7 +114,7 @@ to write into the region.` while Edit Mode is off.
 | Memory Diff | Standalone side-by-side hex comparison window | [diff-pcg](diff-pcg.md) |
 | Pattern fill | 6 modes + undo/redo stack 10 levels | [edit-tools](edit-tools.md) |
 | Annotations | Text + color tag, hover tooltip, persist | [edit-tools](edit-tools.md) |
-| PCG glyph editor | 8x8 bitmap editor for MZ-1500 PCG banks | [diff-pcg](diff-pcg.md) |
+| Show in PCG Editor | Jump from a character in an MZ-1500 PCG bank to the PCG Editor window (character editing) | [diff-pcg](diff-pcg.md) |
 | ASCII edit | Raw 7-bit + Char Inserter for special chars | [hex-view](hex-view.md) |
 | Char Inserter | 3-tab palette (SharpMZ EU/JP, KOI8-CS), 16x16 grid | [search](search.md) |
 | Load / Save BIN | Range dialogs, result in the status line | [edit-tools](edit-tools.md) |
@@ -154,7 +154,7 @@ Detailed description of features in dedicated sub-pages:
   undo/redo stack, Pattern fill (6 modes), Annotations with color tag
   + hover tooltip, Freeze bytes, Load / Save BIN
 - **[diff-pcg.md](diff-pcg.md)** - Memory Diff window
-  (side-by-side snapshot comparison), PCG glyph editor (MZ-1500)
+  (side-by-side snapshot comparison), PCG characters (MZ-1500) in the PCG Editor window
 
 ## Persistence
 

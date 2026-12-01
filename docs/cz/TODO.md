@@ -4,7 +4,7 @@
 - debugger: další varianty krokování v okně debuggeru - do dalšího řádku obrazu, do opuštění ROM, do návratu z podprogramu (přes MCP už jsou emu_step_out a emu_run_until_raster)
 - VRAM viewer, především v MZ-800 s možností přepínat si režimy zobrazení a modifikovat palety
 - MZ-800: CG-RAM editor
-- MZ-1500: PCG editor - prohlížeč všech znaků v barvách je hotový (okno PCG Editor); zbývá editace znaků v tomto okně, mapa obrazovky a sprity
+- MZ-1500: PCG editor - prohlížeč a editor znaků, mapa obrazovky, sprity, export, sada znaků a soubor projektu jsou hotové (okno PCG Editor), arch, znaky, mapu obrazovky, návrh rozvržení a zápis znaků dávají i nástroje MCP; zbývá ovládání okna přes MCP
 - LUA scripting
 - sběrnice rozšiřujících jednotek (zatím jen MZ-700) i pro MZ-800 a MZ-1500
 - možnost připojovat externí moduly/knihovny na IORQ

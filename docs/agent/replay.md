@@ -296,7 +296,11 @@ event and playing back shows what that input changed. Lines:
 `"k":"joy","p":port,"s":state`, `"k":"autotype"`, `"k":"reset"`,
 `"k":"cmt","op":"play"|"pause"|...,"v":value`, `"k":"cmthack","media":K`,
 `"k":"dbg","cmd":"mem_write_checked","args":{...}`, last
-`{"f":N,"k":"end"}`.
+`{"f":N,"k":"end"}`. Edits from the PCG Editor window (MZ-1500) and writes of
+`emu_pcg_chars_write` are recorded as
+`"k":"dbg","cmd":"regions_write_multi","args":{"items":[{"kind":..,"sub_id":..,"offset":..,"data":"<hex>"},...],"refresh":0|1}`
+(one event per write of the window or per call of the tool, with all three planes of the
+characters written).
 
 ## CI check without an MCP client
 

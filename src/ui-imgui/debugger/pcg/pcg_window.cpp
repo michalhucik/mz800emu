@@ -4,14 +4,26 @@
  *
  * Jednou za snímek UI naplní @ref st_PCG_SNAPSHOT:
  *  - roviny PCG ze tří regionů `REGION_KIND_PCG_1500` (sub_id 0 až 2, 2000h bajtů),
- *  - kódy a povolení PCG z regionů `REGION_KIND_VRAM_700_CHAR` a `REGION_KIND_VRAM_700_ATTR`
- *    (offset 400h, 400h bajtů),
+ *  - text a atributy buněk z regionů `REGION_KIND_VRAM_700_CHAR` a `REGION_KIND_VRAM_700_ATTR`
+ *    (offset 0, 400h bajtů), kódy a povolení PCG z týchž regionů (offset 400h, 400h bajtů),
+ *  - CG-ROM z regionu `REGION_KIND_CGROM` (sub_id 0, 1000h bajtů; region je ve výčtu MZ-1500
+ *    vždy, čte se bez ohledu na mapování),
  *  - paletu 0F1h a DMD z kopie stavu GDG (gdg_mirror_snapshot()),
  *  - tabulku barev displeje podle zvoleného schématu (display_get_default_color_schema()).
  * ID regionů se hledají jen při změně generace rozložení (dbgapi_regions_layout_gen())
  * nebo po neúspěšném čtení; čtení samo nový výčet nedělá. Čtení za běhu emulace je bez
  * zámku a bez vedlejších účinků, ale není atomické (roviny mohou být z různých okamžiků
  * snímku emulace); v pauze je kopie přesná. Při zmrazení se snímek neobnovuje.
+ *
+ * Breakpointy z kontextových nabídek okna vytváří pcg_window_break_on_write() stávající
+ * cestou debuggeru (fronta příkazů, dbg_ui_bp_create_with_init()); jádro se kvůli nim nemění.
+ *
+ * Zápis znaků z editoru jde příkazem fronty DBGAPI_CMD_REGIONS_WRITE_MULTI (tři roviny všech
+ * změněných znaků v jednom bodě mezi instrukcemi, s vynuceným překreslením obrazu), paleta
+ * osmi příkazy DBGAPI_CMD_IO_WRITE na port 0F1h (pcg_window_write_chars(),
+ * pcg_window_write_palette()). Vlákno UI stav stroje samo nemění.
+ * Převod popisu na parametry a hledání stejného breakpointu jsou čisté funkce
+ * v pcg_bp_param.cpp (testovatelné bez emulátoru).
  *
  * Mimo MZ-1500 a v sestavě bez debuggeru jsou veřejné funkce prázdné (volají je
  * společné soubory UI).
@@ -46,6 +58,8 @@
 #include <string.h>
 
 #include "ui-imgui/bootstrap/myimgui.h"
+#include "ui-imgui/debugger/dbgapi_helpers.h"
+#include "ui-imgui/debugger/pcg/pcg_bp_param.h"
 #include "ui-imgui/debugger/pcg/pcg_view_ui.h"
 #include "emulator/cfgmain.h"
 #include "libs/cfgfile/cfgroot.h"
@@ -53,21 +67,24 @@
 #include "libs/cfgfile/cfgelement.h"
 
 extern "C" {
+#include "emulator/debugger/breakpoints.h"
 #include "emulator/debugger/dbgapi_regions.h"
 #include "emulator/display.h"
 #include "emulator/mzarch/mz1500/gdg/mz1500_gdg_mirror.h"
 }
+/* dbgapi_ui.h má vlastní extern "C" a tahá glib.h (C++ šablony), proto mimo blok extern "C". */
+#include "emulator/debugger/dbgapi_ui.h"
 
-/** @brief Délka čtené části VRAM (kódy PCG, bajty PCGHI). */
+/** @brief Délka čtené části VRAM (text, atributy, kódy PCG, bajty PCGHI). */
 #define PW_VRAM_PART_LEN 0x400u
-/** @brief Offset části PCG v regionech VRAM 700 char a attr (0D400h a 0DC00h). */
+/** @brief Offset části PCG v regionech VRAM 700 char a attr (0D400h a 0DC00h); text a atributy jsou na offsetu 0. */
 #define PW_VRAM_PART_OFFSET 0x400u
 
 /**
  * @brief Stav lepidla.
  *
- * Invarianty: `ids_valid == true` znamená, že `id_plane`, `id_vchar` a `id_vattr` jsou ID
- * regionů z výčtu s generací `gen`; `looked_up == false` znamená, že výčet ještě neproběhl.
+ * Invarianty: `ids_valid == true` znamená, že `id_plane`, `id_vchar`, `id_vattr` a `id_cgrom`
+ * jsou ID regionů z výčtu s generací `gen`; `looked_up == false` znamená, že výčet ještě neproběhl.
  * Nový výčet (dbgapi_regions_refresh()) proběhne nejvýš jednou za změnu generace a nejvýš
  * jednou navíc po neúspěšném čtení (`retried`), ne každý snímek.
  */
@@ -80,13 +97,14 @@ typedef struct st_PCG_WINDOW {
     int id_plane[3];      /**< ID regionů rovin PCG 1 až 3 */
     int id_vchar;         /**< ID regionu VRAM 700 char */
     int id_vattr;         /**< ID regionu VRAM 700 attr */
+    int id_cgrom;         /**< ID regionu CG-ROM */
 } st_PCG_WINDOW;
 
 /** @brief Stav lepidla. */
 static st_PCG_WINDOW s_pw;
 
 /**
- * @brief Najde ID regionů rovin a VRAM v novém výčtu.
+ * @brief Najde ID regionů rovin, VRAM a CG-ROM v novém výčtu.
  * @post `ids_valid` říká, zda se našly všechny; `gen` je generace výčtu.
  */
 static void pw_lookup_ids(void)
@@ -105,13 +123,15 @@ static void pw_lookup_ids(void)
     else ok = false;
     if (dbgapi_regions_find_kind(REGION_KIND_VRAM_700_ATTR, 0, &d)) s_pw.id_vattr = d.id;
     else ok = false;
+    if (dbgapi_regions_find_kind(REGION_KIND_CGROM, 0, &d)) s_pw.id_cgrom = d.id;
+    else ok = false;
     s_pw.ids_valid = ok;
     s_pw.looked_up = true;
     s_pw.gen = dbgapi_regions_layout_gen();
 }
 
 /**
- * @brief Přečte roviny a VRAM z regionů.
+ * @brief Přečte roviny, čtyři části VRAM a CG-ROM z regionů.
  * @return true = všechna čtení vrátila celou délku.
  */
 static bool pw_read_regions(void)
@@ -119,8 +139,11 @@ static bool pw_read_regions(void)
     for (int i = 0; i < 3; i++) {
         if (dbgapi_regions_read(s_pw.id_plane[i], 0, s_pw.snap.plane[i], MZ1500_PCG_PLANE_SIZE) != (int)MZ1500_PCG_PLANE_SIZE) return false;
     }
+    if (dbgapi_regions_read(s_pw.id_vchar, 0, s_pw.snap.vram_text, PW_VRAM_PART_LEN) != (int)PW_VRAM_PART_LEN) return false;
+    if (dbgapi_regions_read(s_pw.id_vattr, 0, s_pw.snap.vram_attr, PW_VRAM_PART_LEN) != (int)PW_VRAM_PART_LEN) return false;
     if (dbgapi_regions_read(s_pw.id_vchar, PW_VRAM_PART_OFFSET, s_pw.snap.vram_code, PW_VRAM_PART_LEN) != (int)PW_VRAM_PART_LEN) return false;
     if (dbgapi_regions_read(s_pw.id_vattr, PW_VRAM_PART_OFFSET, s_pw.snap.vram_hi, PW_VRAM_PART_LEN) != (int)PW_VRAM_PART_LEN) return false;
+    if (dbgapi_regions_read(s_pw.id_cgrom, 0, s_pw.snap.cgrom, MZ1500_CGROM_SIZE) != (int)MZ1500_CGROM_SIZE) return false;
     return true;
 }
 
@@ -173,6 +196,79 @@ extern "C" void pcg_window_focus_char(unsigned code)
 {
     pcg_view_ui_focus_char(code);
     if (g_gui) g_gui->showPcgEditorWindow = true;
+}
+
+extern "C" en_PCG_BP_RESULT pcg_window_break_on_write(const st_PCG_BP_SPEC *spec, int *out_id)
+{
+    /* stejný breakpoint už je: nový nevytvářet (opakovaný klik v nabídce) */
+    const GArray *bpts = g_breakpoints.breakpoints;
+    const int same = bpts ? pcg_bp_param_find_same((const st_BPT *)bpts->data, bpts->len, spec) : -1;
+    if (same >= 0) {
+        if (out_id) *out_id = same;
+        return PCG_BP_RESULT_EXISTS;
+    }
+    st_DBGAPI_BP_UPDATE_PARAM p;
+    pcg_bp_param_from_spec(spec, &p);
+    int id = -1;
+    const bool ok = dbg_ui_bp_create_with_init(&p, &id);
+    if (out_id) *out_id = ok ? id : -1;
+    return ok ? PCG_BP_RESULT_CREATED : PCG_BP_RESULT_FAILED;
+}
+
+extern "C" bool pcg_window_write_chars(const uint8_t plane[3][MZ1500_PCG_PLANE_SIZE], const st_PCG_EDIT_SET *chars)
+{
+    static st_PCG_EDIT_RUN runs[PCG_EDIT_RUNS_MAX];
+    /* tři položky na úsek; 512 úseků * 3 = 1536 položek a nejvýš 3 * 2000h bajtů jsou v mezích příkazu */
+    static st_DBGAPI_REGIONS_WRITE_ITEM items[3 * PCG_EDIT_RUNS_MAX];
+    const unsigned n = mz1500_pcg_edit_set_runs(chars, runs);
+    if (n == 0) return true;
+    if (!s_pw.looked_up || dbgapi_regions_layout_gen() != s_pw.gen) pw_lookup_ids();
+
+    for (int attempt = 0; attempt < 2; attempt++) {
+        if (!s_pw.ids_valid) return false;
+        uint32_t total = 0;
+        for (unsigned i = 0; i < n; i++) {
+            const uint32_t off = (uint32_t)runs[i].first * 8u;
+            const uint32_t len = (uint32_t)runs[i].count * 8u;
+            for (unsigned p = 0; p < 3; p++) {
+                st_DBGAPI_REGIONS_WRITE_ITEM *it = &items[i * 3u + p];
+                it->region_id = s_pw.id_plane[p];
+                it->offset = off;
+                it->data = &plane[p][off];
+                it->len = len;
+                total += len;
+            }
+        }
+        st_DBGAPI_REGIONS_WRITE_MULTI_PARAM prm;
+        memset(&prm, 0, sizeof(prm));
+        prm.items = items;
+        prm.count = n * 3u;
+        prm.layout_gen = s_pw.gen;
+        prm.refresh_screen = 1;
+        prm.out_count = -1;
+        prm.out_failed_item = -1;
+        const en_DBGAPI_SUBMIT_STATUS st = dbgapi_ui_submit_cmd_sync_ex(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_REGIONS_WRITE_MULTI,
+                                                                        DBGAPI_CMD_ORIGIN_USER, &prm, NULL, PCG_WINDOW_WRITE_TIMEOUT_MS);
+        if (st == DBGAPI_SUBMIT_OK && prm.out_count == (int)total) return true;
+        if (prm.out_count != DBGAPI_REGIONS_ERR_STALE) return false;
+        /* sestava regionů se mezitím změnila: jeden nový výčet a opakování */
+        pw_lookup_ids();
+    }
+    return false;
+}
+
+extern "C" bool pcg_window_write_palette(const uint8_t palette[8])
+{
+    for (unsigned i = 0; i < 8; i++) {
+        st_DBGAPI_IO_PARAM p;
+        memset(&p, 0, sizeof(p));
+        p.port = 0xF1;
+        p.value = (uint8_t)((i << 4) | (palette[i] & 0x07u)); /* bity 6-4 položka, bity 2-0 barva */
+        const en_DBGAPI_SUBMIT_STATUS st = dbgapi_ui_submit_cmd_sync_ex(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_IO_WRITE, DBGAPI_CMD_ORIGIN_USER, &p,
+                                                                        NULL, PCG_WINDOW_WRITE_TIMEOUT_MS);
+        if (st != DBGAPI_SUBMIT_OK) return false;
+    }
+    return true;
 }
 
 /**
@@ -290,6 +386,43 @@ static void pw_register_persistence(CFGMOD *cmod)
     cfgelement_set_handlers(elm, (void *)&o->hl_used, (void *)&o->hl_used);
     elm = cfgmodule_register_new_element(cmod, (char *)"hl_changed", CFGENTYPE_BOOL, 1);
     cfgelement_set_handlers(elm, (void *)&o->hl_changed, (void *)&o->hl_changed);
+    /* aktivní záložka: 0 Characters, 1 Screen, 2 Sprites */
+    elm = cfgmodule_register_new_element(cmod, (char *)"tab", CFGENTYPE_UNSIGNED, PCG_VIEW_TAB_CHARACTERS, PCG_VIEW_TAB_CHARACTERS,
+                                         PCG_VIEW_TAB_SPRITES);
+    cfgelement_set_handlers(elm, (void *)&o->tab, (void *)&o->tab);
+    /* záložka Screen: zvětšení mapy (hodnoty jako zoom, výchozí Fit), vrstvy, mřížka, tlumení buněk bez PCG */
+    elm = cfgmodule_register_new_element(cmod, (char *)"scr_zoom", CFGENTYPE_UNSIGNED, PCG_VIEW_ZOOM_FIT, PCG_VIEW_ZOOM_FIT,
+                                         PCG_VIEW_ZOOM_FIT_WIDTH);
+    cfgelement_set_handlers(elm, (void *)&o->scr_zoom, (void *)&o->scr_zoom);
+    elm = cfgmodule_register_new_element(cmod, (char *)"scr_layers", CFGENTYPE_UNSIGNED, (int)PCG_SCREEN_LAYERS_ALL, (int)PCG_SCREEN_LAYERS_ALL,
+                                         (int)PCG_SCREEN_LAYERS_TEXT);
+    cfgelement_set_handlers(elm, (void *)&o->scr_layers, (void *)&o->scr_layers);
+    elm = cfgmodule_register_new_element(cmod, (char *)"scr_grid", CFGENTYPE_BOOL, 1);
+    cfgelement_set_handlers(elm, (void *)&o->scr_grid, (void *)&o->scr_grid);
+    elm = cfgmodule_register_new_element(cmod, (char *)"scr_hl_pcg", CFGENTYPE_BOOL, 0);
+    cfgelement_set_handlers(elm, (void *)&o->scr_hl_pcg, (void *)&o->scr_hl_pcg);
+    /* záložka Sprites: zvětšení náhledu spritu (hodnoty jako zoom, výchozí Fit); sprity samy se do INI neukládají */
+    elm = cfgmodule_register_new_element(cmod, (char *)"spr_zoom", CFGENTYPE_UNSIGNED, PCG_VIEW_ZOOM_FIT, PCG_VIEW_ZOOM_FIT,
+                                         PCG_VIEW_ZOOM_FIT_WIDTH);
+    cfgelement_set_handlers(elm, (void *)&o->spr_zoom, (void *)&o->spr_zoom);
+    /* záložka Characters: pohled 0 Sheet, 1 Canvas; plátno: zvětšení (0 Fit, 1 až 7 = 4 až 48 px na bod),
+     * mřížka bodů, nástroj, barvy A a B; inverze: maska rovin (bit 0 modrá, 1 červená, 2 zelená) */
+    elm = cfgmodule_register_new_element(cmod, (char *)"chars_view", CFGENTYPE_UNSIGNED, PCG_VIEW_CHARS_SHEET, PCG_VIEW_CHARS_SHEET,
+                                         PCG_VIEW_CHARS_CANVAS);
+    cfgelement_set_handlers(elm, (void *)&o->chars_view, (void *)&o->chars_view);
+    elm = cfgmodule_register_new_element(cmod, (char *)"cnv_zoom", CFGENTYPE_UNSIGNED, 0, 0, PCG_CNV_ZOOM_MAX);
+    cfgelement_set_handlers(elm, (void *)&o->cnv_zoom, (void *)&o->cnv_zoom);
+    elm = cfgmodule_register_new_element(cmod, (char *)"cnv_grid", CFGENTYPE_BOOL, 1);
+    cfgelement_set_handlers(elm, (void *)&o->cnv_grid, (void *)&o->cnv_grid);
+    elm = cfgmodule_register_new_element(cmod, (char *)"cnv_tool", CFGENTYPE_UNSIGNED, (int)PCG_CNV_TOOL_PENCIL, (int)PCG_CNV_TOOL_PENCIL,
+                                         (int)PCG_CNV_TOOL_PICK);
+    cfgelement_set_handlers(elm, (void *)&o->cnv_tool, (void *)&o->cnv_tool);
+    elm = cfgmodule_register_new_element(cmod, (char *)"cnv_color_a", CFGENTYPE_UNSIGNED, 7, 0, 7);
+    cfgelement_set_handlers(elm, (void *)&o->cnv_color_a, (void *)&o->cnv_color_a);
+    elm = cfgmodule_register_new_element(cmod, (char *)"cnv_color_b", CFGENTYPE_UNSIGNED, 0, 0, 7);
+    cfgelement_set_handlers(elm, (void *)&o->cnv_color_b, (void *)&o->cnv_color_b);
+    elm = cfgmodule_register_new_element(cmod, (char *)"inv_mask", CFGENTYPE_UNSIGNED, 7, 1, 7);
+    cfgelement_set_handlers(elm, (void *)&o->inv_mask, (void *)&o->inv_mask);
 }
 
 extern "C" void imgui_pcg_window_cfg_init(void)
@@ -319,6 +452,26 @@ extern "C" void pcg_window_focus_char(unsigned code)
 
 extern "C" void imgui_pcg_window_cfg_init(void)
 {
+}
+
+extern "C" en_PCG_BP_RESULT pcg_window_break_on_write(const st_PCG_BP_SPEC *spec, int *out_id)
+{
+    (void)spec;
+    if (out_id) *out_id = -1;
+    return PCG_BP_RESULT_FAILED;
+}
+
+extern "C" bool pcg_window_write_chars(const uint8_t plane[3][MZ1500_PCG_PLANE_SIZE], const st_PCG_EDIT_SET *chars)
+{
+    (void)plane;
+    (void)chars;
+    return false;
+}
+
+extern "C" bool pcg_window_write_palette(const uint8_t palette[8])
+{
+    (void)palette;
+    return false;
 }
 
 #endif

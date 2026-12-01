@@ -110,14 +110,6 @@ typedef struct MyImGui
      */
     bool showMemoryDiffWindow;
     /**
-     * V6: PCG glyph editor (MZ-1500). 8x8 bitmap editor pro 1024 chars
-     * v každé z 3 PCG bank. Otevírá se jen z context menu nad PCG_1500
-     * regionem v Memory Browseru; na jiných archech region neexistuje,
-     * takže se okno otevřít nedá (render by zobrazil "region not
-     * available" hlášku).
-     */
-    bool showMembrowserPcgEditor;
-    /**
      * V1.5+: Char Inserter okno - paleta znaků pro vkládání do Memory
      * Browseru. Tabbed (SharpMZ EU / JP / KOI8-CS), 16x16 grid bytů.
      * Otevírá se z context menu hex view ("Insert character...") nebo

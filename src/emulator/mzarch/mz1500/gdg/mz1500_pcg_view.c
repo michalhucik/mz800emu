@@ -14,7 +14,8 @@
  * Rozvržení archu (úseky s pravidlem bloku) se sestavuje do tabulek pozice <-> kód
  * (mz1500_pcg_view_arrange_build()); dotazy nad archem pak jen čtou tabulky.
  * Pravidlo bloku úseku umí modul navrhnout z obsahu obrazovky podle rozdílů kódů
- * sousedních buněk (mz1500_pcg_view_suggest_rule()).
+ * sousedních buněk (mz1500_pcg_view_suggest_rule()) a návrh použít na úsek, včetně vyčlenění
+ * struktury do vlastního úseku (mz1500_pcg_view_layout_apply_suggest()).
  *
  * Soubor nesmí mít podmínky na `MZARCH` ani vkládat hlavičky jádra: testy se
  * překládají s `MZARCH=800` a modul si přikládají výčtem zdrojů.
@@ -568,6 +569,105 @@ bool mz1500_pcg_view_suggest_rule(const uint8_t vram_code[1024], const uint8_t v
     out->code_min = cmin;
     out->code_max = cmax;
     return true;
+}
+
+
+/**
+ * @brief Vloží úsek na index @p k (následující úseky se posunou).
+ * @param l Rozvržení.
+ * @param k Index nového úseku (1 až nsections).
+ * @param s Nový úsek.
+ * @pre `l->nsections < PCG_VIEW_MAX_SECTIONS`; `s->from` leží mezi začátky sousedních úseků.
+ */
+static void pv_section_insert(st_PCG_VIEW_LAYOUT *l, unsigned k, const st_PCG_VIEW_SECTION *s)
+{
+    for (unsigned j = l->nsections; j > k; j--) l->sec[j] = l->sec[j - 1u];
+    l->sec[k] = *s;
+    l->nsections++;
+}
+
+
+bool mz1500_pcg_view_layout_split_at(st_PCG_VIEW_LAYOUT *l, unsigned code)
+{
+    if (code > MZ1500_PCG_CHARS) return false;
+    if (code == 0u || code == MZ1500_PCG_CHARS) return true;
+    const unsigned i = mz1500_pcg_view_layout_section_of(l, code);
+    if (l->sec[i].from == code) return true;
+    if (l->nsections >= PCG_VIEW_MAX_SECTIONS) return false;
+    st_PCG_VIEW_SECTION ns = l->sec[i];
+    ns.from = code;
+    pv_section_insert(l, i + 1u, &ns);
+    return true;
+}
+
+
+unsigned mz1500_pcg_view_layout_apply_suggest(st_PCG_VIEW_LAYOUT *l, unsigned i, const st_PCG_VIEW_SUGGEST *sg,
+                                              bool *no_room)
+{
+    if (no_room) *no_room = false;
+    if (i >= l->nsections || l->nsections > PCG_VIEW_MAX_SECTIONS) return i;
+    const unsigned from = l->sec[i].from;
+    const unsigned to = (i + 1u < l->nsections) ? l->sec[i + 1u].from : (unsigned)MZ1500_PCG_CHARS;
+
+    /* struktura se omezí na úsek: návrh spočítaný nad jiným rozsahem kódů (třeba přes hranici
+     * úseku) nesmí vložit úsek mimo úsek i a rozbít vzestupné pořadí úseků; struktura úplně mimo
+     * úsek nerozdělí nic a pravidlo platí pro celý úsek */
+    const unsigned cmin = (sg->code_min > from) ? sg->code_min : from;
+    const unsigned cmax = (sg->code_max < to - 1u) ? sg->code_max : to - 1u;
+    const bool inside = cmin <= cmax;
+
+    /* vyčlenění struktury do vlastního úseku (jen když se nové úseky vejdou všechny) */
+    const bool split_before = inside && cmin > from;
+    const bool split_after = inside && cmax + 1u < to;
+    const unsigned need = (split_before ? 1u : 0u) + (split_after ? 1u : 0u);
+    const bool full = need > 0u && l->nsections + need > PCG_VIEW_MAX_SECTIONS;
+    if (!full) {
+        const st_PCG_VIEW_SECTION orig = l->sec[i];
+        if (split_before) {
+            st_PCG_VIEW_SECTION ns = orig;
+            ns.from = cmin;
+            pv_section_insert(l, i + 1u, &ns);
+            i++;
+        }
+        if (split_after) {
+            st_PCG_VIEW_SECTION ns = orig;
+            ns.from = cmax + 1u;
+            pv_section_insert(l, i + 1u, &ns);
+        }
+    }
+    if (no_room) *no_room = full;
+    st_PCG_VIEW_SECTION *s = &l->sec[i];
+
+    /* předvolba, když se s ní návrh shoduje ve všech čtyřech hodnotách, jinak CUSTOM */
+    static const en_PCG_VIEW_GROUP k_presets[3] = {PCG_VIEW_GROUP_NONE, PCG_VIEW_GROUP_2X2_ROWS, PCG_VIEW_GROUP_2X2_COLS};
+    s->group = PCG_VIEW_GROUP_CUSTOM;
+    for (unsigned k = 0; k < 3u; k++) {
+        st_PCG_VIEW_SECTION p = *s;
+        p.group = k_presets[k];
+        unsigned gw, gh, sx, sy;
+        mz1500_pcg_view_section_rule(&p, &gw, &gh, &sx, &sy);
+        if (gw == sg->gw && gh == sg->gh && sx == sg->step_x && sy == sg->step_y) {
+            s->group = k_presets[k];
+            break;
+        }
+    }
+    if (s->group == PCG_VIEW_GROUP_CUSTOM) {
+        s->gw = sg->gw, s->gh = sg->gh, s->step_x = sg->step_x, s->step_y = sg->step_y;
+    } else {
+        mz1500_pcg_view_section_rule(s, &s->gw, &s->gh, &s->step_x, &s->step_y);
+    }
+    return i;
+}
+
+
+unsigned mz1500_pcg_view_width_for_block(unsigned width, unsigned gw)
+{
+    if (gw <= width) return width;
+    static const unsigned k_widths[3] = {16, 32, 40};
+    for (unsigned k = 0; k < 3u; k++) {
+        if (k_widths[k] >= gw) return k_widths[k];
+    }
+    return gw;
 }
 
 

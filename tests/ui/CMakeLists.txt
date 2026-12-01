@@ -796,12 +796,24 @@ endif()
 # Testy jsou přeložené s MZARCH=800, proto se lepidlo MZ-1500 (pcg_window.cpp)
 # nepřikládá: test plní snímek stavu sám a volá tělo okna (pcg_view_ui.cpp)
 # s čistým modulem dekódování (mz1500_pcg_view.c). Skoky do jiných oken
-# stubuje test.
+# stubuje test; kontext, snímek, myš a stuby sdílí testy okna (pcg_test_util.cpp).
 mz_add_test(ui-pcg-window
     TYPE     UI
     SOURCES  test_pcg_window.cpp
+             pcg_test_util.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_project.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_edit.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_files.cpp
              ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_view.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_screen.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_sprite.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_project.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_edit.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_undo.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_file.c
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
@@ -818,6 +830,126 @@ mz_add_test(ui-pcg-window
 )
 if(TARGET test_ui-pcg-window)
     target_compile_definitions(test_ui-pcg-window PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okno PCG Editor, záložka Screen (mapa obrazovky 40 x 25, karty buňky a zmenšeného
+# archu) bez okna SDL a bez rendereru; zdroje jako ui-pcg-window a navíc čistý převod
+# popisu breakpointu na parametry debuggeru (pcg_bp_param.cpp, z lepidla vyčleněný).
+mz_add_test(ui-pcg-screen
+    TYPE     UI
+    SOURCES  test_pcg_screen.cpp
+             pcg_test_util.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_bp_param.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_project.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_edit.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_files.cpp
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_view.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_screen.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_sprite.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_project.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_edit.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_undo.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_file.c
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;pcg"
+)
+if(TARGET test_ui-pcg-screen)
+    target_compile_definitions(test_ui-pcg-screen PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okno PCG Editor, záložka Sprites (seznam spritů, náhled, vznik spritu z obrazovky,
+# z výběru archu a dialogem New) bez okna SDL a bez rendereru; zdroje jako ui-pcg-screen.
+mz_add_test(ui-pcg-sprites
+    TYPE     UI
+    SOURCES  test_pcg_sprites.cpp
+             pcg_test_util.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_project.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_edit.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_files.cpp
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_view.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_screen.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_sprite.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_project.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_edit.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_undo.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_file.c
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;pcg"
+)
+if(TARGET test_ui-pcg-sprites)
+    target_compile_definitions(test_ui-pcg-sprites PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okno PCG Editor, editace znaků (zápis do stroje a do projektu, undo, plátno a nástroje,
+# transformace a schránka, sada znaků v souboru) bez okna SDL a bez rendereru; zápis do stroje
+# je stub v pcg_test_util.cpp, PNG dekóduje SDL3_image; zdroje jako ui-pcg-sprites.
+mz_add_test(ui-pcg-edit
+    TYPE     UI
+    SOURCES  test_pcg_edit.cpp
+             pcg_test_util.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_project.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_edit.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/pcg/pcg_view_files.cpp
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_view.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_screen.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_sprite.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_project.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_edit.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_undo.c
+             ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_file.c
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;pcg"
+)
+if(TARGET test_ui-pcg-edit)
+    target_compile_definitions(test_ui-pcg-edit PRIVATE
         MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
     )
 endif()

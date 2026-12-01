@@ -36,6 +36,7 @@ static const struct
     { DBGAPI_CMD_MEM_WRITE_CHECKED, "mem_write_checked" },
     { DBGAPI_CMD_MEM_WRITE_FORCE, "mem_write_force" },
     { DBGAPI_CMD_REGIONS_WRITE, "regions_write" },
+    { DBGAPI_CMD_REGIONS_WRITE_MULTI, "regions_write_multi" },
     { DBGAPI_CMD_SET_REG, "set_reg" },
     { DBGAPI_CMD_SET_CPU_FLAGS, "set_cpu_flags" },
     { DBGAPI_CMD_IO_WRITE, "io_write" },
@@ -172,6 +173,38 @@ char *replay_dbg_args_to_json(en_DBGAPI_CMD cmd, const void *data_ptr)
             replay_dbg_put_data(b, p->data, p->len);
             break;
         };
+        case DBGAPI_CMD_REGIONS_WRITE_MULTI:
+        {
+            /* {"items":[{"kind":..,"sub_id":..,"offset":..,"data":"<hex>"},...],"refresh":0|1};
+             * region položky jako kind + sub_id (ID se mezi procesy může lišit). */
+            const st_DBGAPI_REGIONS_WRITE_MULTI_PARAM *p = (const st_DBGAPI_REGIONS_WRITE_MULTI_PARAM *)data_ptr;
+            if (!p->items || p->count == 0)
+            {
+                g_object_unref(b);
+                return NULL;
+            };
+            json_builder_set_member_name(b, "items");
+            json_builder_begin_array(b);
+            for (unsigned i = 0; i < p->count; i++)
+            {
+                const st_DBGAPI_REGIONS_WRITE_ITEM *it = &p->items[i];
+                st_REGION_DESC desc;
+                if (!it->data || it->len == 0 || !dbgapi_regions_get(it->region_id, &desc))
+                {
+                    g_object_unref(b);
+                    return NULL;
+                };
+                json_builder_begin_object(b);
+                replay_dbg_put(b, "kind", desc.kind);
+                replay_dbg_put(b, "sub_id", desc.sub_id);
+                replay_dbg_put(b, "offset", it->offset);
+                replay_dbg_put_data(b, it->data, it->len);
+                json_builder_end_object(b);
+            };
+            json_builder_end_array(b);
+            replay_dbg_put(b, "refresh", p->refresh_screen ? 1 : 0);
+            break;
+        };
         case DBGAPI_CMD_SET_REG:
         {
             const st_DBGAPI_REG_PARAM *p = (const st_DBGAPI_REG_PARAM *)data_ptr;
@@ -255,6 +288,8 @@ bool replay_dbg_execute(const char *cmd_name, const char *args_json, char **err)
     st_DBGAPI_CPU_FLAGS flags;
     st_DBGAPI_IO_PARAM io;
     st_DBGAPI_IRQ_INJECT_PARAM irq;
+    st_DBGAPI_REGIONS_WRITE_MULTI_PARAM multi;
+    memset(&multi, 0, sizeof(multi));
     memset(&mem, 0, sizeof(mem));
     memset(&checked, 0, sizeof(checked));
     memset(&region, 0, sizeof(region));
@@ -266,6 +301,10 @@ bool replay_dbg_execute(const char *cmd_name, const char *args_json, char **err)
     uint8_t *data = NULL;
     size_t data_len = 0;
     char *source = NULL;
+    /* dávka regions_write_multi: položky a jejich data (g_free) */
+    st_DBGAPI_REGIONS_WRITE_ITEM *multi_items = NULL;
+    uint8_t **multi_bufs = NULL;
+    guint multi_n = 0;
     void *data_ptr = NULL;
     const char *fail = NULL;
 
@@ -321,6 +360,58 @@ bool replay_dbg_execute(const char *cmd_name, const char *args_json, char **err)
                 region.len = (uint32_t)data_len;
                 data_ptr = &region;
             };
+            break;
+        };
+        case DBGAPI_CMD_REGIONS_WRITE_MULTI:
+        {
+            /* Obrácený převod replay_dbg_args_to_json(): region podle kind + sub_id
+             * ve výčtu tohoto procesu, layout_gen 0; meze dávky jako obsluha. */
+            JsonNode *an = json_object_get_member(o, "items");
+            JsonArray *arr = (an && JSON_NODE_HOLDS_ARRAY(an)) ? json_node_get_array(an) : NULL;
+            multi_n = arr ? json_array_get_length(arr) : 0;
+            if (multi_n == 0 || multi_n > DBGAPI_REGIONS_WRITE_MULTI_MAX_ITEMS)
+            {
+                fail = "invalid region data";
+                break;
+            };
+            multi_items = g_new0(st_DBGAPI_REGIONS_WRITE_ITEM, multi_n);
+            multi_bufs = g_new0(uint8_t *, multi_n);
+            dbgapi_regions_refresh();
+            size_t total = 0;
+            for (guint i = 0; i < multi_n && !fail; i++)
+            {
+                JsonNode *in = json_array_get_element(arr, i);
+                JsonObject *io_obj = (in && JSON_NODE_HOLDS_OBJECT(in)) ? json_node_get_object(in) : NULL;
+                JsonNode *dn = io_obj ? json_object_get_member(io_obj, "data") : NULL;
+                size_t len = 0;
+                multi_bufs[i] = replay_dbg_unhex(dn && JSON_NODE_HOLDS_VALUE(dn) ? json_node_get_string(dn) : NULL, &len);
+                /* offset mimo rozsah uint32 by se oříznutím změnil na jiný (platný) offset:
+                 * vadný záznam se odmítne, nezapíše se nic */
+                const gint64 offset = io_obj ? replay_dbg_int(io_obj, "offset", 0) : 0;
+                st_REGION_DESC desc;
+                if (!multi_bufs[i] || (total += len) > DBGAPI_REGIONS_WRITE_MULTI_MAX_BYTES || offset < 0 || offset > (gint64)UINT32_MAX)
+                {
+                    fail = "invalid region data";
+                }
+                else if (!dbgapi_regions_find_kind((en_REGION_KIND)replay_dbg_int(io_obj, "kind", -1),
+                                                   (int)replay_dbg_int(io_obj, "sub_id", -1), &desc))
+                {
+                    fail = "region of the recorded write does not exist";
+                }
+                else
+                {
+                    multi_items[i].region_id = desc.id;
+                    multi_items[i].offset = (uint32_t)offset;
+                    multi_items[i].data = multi_bufs[i];
+                    multi_items[i].len = (uint32_t)len;
+                };
+            };
+            if (fail) break;
+            multi.items = multi_items;
+            multi.count = (unsigned)multi_n;
+            multi.layout_gen = 0;
+            multi.refresh_screen = replay_dbg_int(o, "refresh", 0) ? 1 : 0;
+            data_ptr = &multi;
             break;
         };
         case DBGAPI_CMD_SET_REG:
@@ -384,6 +475,9 @@ bool replay_dbg_execute(const char *cmd_name, const char *args_json, char **err)
 
     g_free(data);
     g_free(source);
+    for (guint i = 0; multi_bufs && i < multi_n; i++) g_free(multi_bufs[i]);
+    g_free(multi_bufs);
+    g_free(multi_items);
     g_object_unref(parser);
     return ok;
 }

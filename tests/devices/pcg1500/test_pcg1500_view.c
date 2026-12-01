@@ -15,6 +15,8 @@
  *    kód <-> pozice pro vlastní pravidla a úseky, úseky na novém řádku, neplatná rozvržení
  *    a mez 512 řádků, textový zápis pro INI, bloky až 64 x 32;
  *  - návrh pravidla bloku z obsahu obrazovky (kroky a rozměr bloku podle sousedních buněk);
+ *  - hranice úseku, použití návrhu na úsek (stejné výsledky jako okno PCG Editor) a šířka archu
+ *    pro blok;
  *  - příznaky a počty použití znaků (jen prvních 1000 buněk, horní bity kódu).
  *
  * Standalone test: modul nezávisí na emulátoru ani na MZARCH. Hodnoty jsou
@@ -1278,6 +1280,201 @@ static void test_render_export_step16(void)
     assert_rgba(&g_exp[0], 0x19, 0x29, 0x39, 0xFF);
 }
 
+/* ===== Rozdělení úseku a použití návrhu pravidla ===== */
+
+/** @brief Načte úseky z textu (šířka 32) a ověří úspěch. */
+static void lay_from(st_PCG_VIEW_LAYOUT *l, const char *text)
+{
+    memset(l, 0, sizeof(*l));
+    l->width = 32;
+    TEST_ASSERT_TRUE_MESSAGE(mz1500_pcg_view_layout_from_text(l, text), text);
+}
+
+/** @brief Ověří, že úseky rozvržení dají přesně daný text. */
+static void assert_lay_text(const char *want, const st_PCG_VIEW_LAYOUT *l)
+{
+    char t[PCG_VIEW_LAYOUT_TEXT_MAX];
+    TEST_ASSERT_TRUE(mz1500_pcg_view_layout_to_text(l, t, sizeof(t)));
+    TEST_ASSERT_EQUAL_STRING(want, t);
+}
+
+/** @brief Hranice úseku: nový úsek s pravidlem původního, existující hranice a meze beze změny, plné rozvržení. */
+static void test_layout_split_at(void)
+{
+    st_PCG_VIEW_LAYOUT l;
+    lay_from(&l, "000:1x1");
+    TEST_ASSERT_TRUE(mz1500_pcg_view_layout_split_at(&l, 0x040));
+    assert_lay_text("000:1x1;040:1x1", &l);
+    TEST_ASSERT_TRUE_MESSAGE(mz1500_pcg_view_layout_split_at(&l, 0x040), "-- an existing boundary");
+    assert_lay_text("000:1x1;040:1x1", &l);
+    TEST_ASSERT_TRUE(mz1500_pcg_view_layout_split_at(&l, 0x000));
+    TEST_ASSERT_TRUE(mz1500_pcg_view_layout_split_at(&l, 0x400));
+    assert_lay_text("000:1x1;040:1x1", &l);
+
+    /* nový úsek dostane pravidlo úseku, do kterého kód padne (i vlastní) */
+    lay_from(&l, "000:1x1;100:c2,2,16,1;200:2x2r");
+    TEST_ASSERT_TRUE(mz1500_pcg_view_layout_split_at(&l, 0x180));
+    TEST_ASSERT_TRUE(mz1500_pcg_view_layout_split_at(&l, 0x3FF));
+    assert_lay_text("000:1x1;100:c2,2,16,1;180:c2,2,16,1;200:2x2r;3FF:2x2r", &l);
+
+    /* 16 úseků: nová hranice neprojde, existující ano */
+    lay_from(&l, "000:1x1;040:1x1;080:1x1;0C0:1x1;100:1x1;140:1x1;180:1x1;1C0:1x1;"
+                 "200:1x1;240:1x1;280:1x1;2C0:1x1;300:1x1;340:1x1;380:1x1;3C0:1x1");
+    const st_PCG_VIEW_LAYOUT full = l;
+    TEST_ASSERT_FALSE_MESSAGE(mz1500_pcg_view_layout_split_at(&l, 0x041), "-- 16 sections and a new boundary");
+    TEST_ASSERT_EQUAL_MEMORY(&full, &l, sizeof(l));
+    TEST_ASSERT_TRUE(mz1500_pcg_view_layout_split_at(&l, 0x040));
+    TEST_ASSERT_EQUAL_MEMORY(&full, &l, sizeof(l));
+
+    lay_from(&l, "000:1x1");
+    const st_PCG_VIEW_LAYOUT one = l;
+    TEST_ASSERT_FALSE_MESSAGE(mz1500_pcg_view_layout_split_at(&l, 0x401), "-- code above 400h");
+    TEST_ASSERT_EQUAL_MEMORY(&one, &l, sizeof(l));
+}
+
+/** @brief Bitmapa 31 x 25 po sloupcích (kód 085h + 27 * x + y), vzor testů okna. */
+static void scr_bitmap_columns(void)
+{
+    for (unsigned y = 0; y < 25; y++)
+        for (unsigned x = 0; x < 31; x++) scr_set(x, y, 0x085u + 27u * x + y);
+}
+
+/**
+ * @brief Navrhne pravidlo pro úsek i z g_vcode / g_vhi, použije ho a ověří výsledek.
+ * @param l       Rozvržení (mění se).
+ * @param i       Index úseku.
+ * @param want    Očekávaný text úseků.
+ * @param want_i  Očekávaný index úseku s pravidlem návrhu.
+ * @param want_nr Očekávané no_room.
+ */
+static void check_apply(st_PCG_VIEW_LAYOUT *l, unsigned i, const char *want, unsigned want_i, bool want_nr)
+{
+    const unsigned from = l->sec[i].from;
+    const unsigned to = (i + 1u < l->nsections) ? l->sec[i + 1u].from : 0x400u;
+    st_PCG_VIEW_SUGGEST sg;
+    TEST_ASSERT_TRUE(mz1500_pcg_view_suggest_rule(g_vcode, g_vhi, from, to, &sg));
+    bool no_room = !want_nr;
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(want_i, mz1500_pcg_view_layout_apply_suggest(l, i, &sg, &no_room), want);
+    TEST_ASSERT_EQUAL_MESSAGE(want_nr, no_room, want);
+    assert_lay_text(want, l);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(32, l->width, "-- the sheet width is not changed");
+}
+
+/**
+ * @brief Použití návrhu na stejných vstupech jako testy okna (test_pcg_window.cpp, test_suggest_*); výsledné
+ *        úseky jsou opsané z chování okna před přesunem pravidla do modulu.
+ */
+static void test_layout_apply_suggest(void)
+{
+    st_PCG_VIEW_LAYOUT l;
+
+    /* test_suggest_2x2_rows: tři objekty 2 x 2 po řádcích, úsek se rozdělí před i za strukturou */
+    scr_obj2x2(2, 2, 0x10, 0x11, 0x12, 0x13);
+    scr_obj2x2(10, 5, 0x20, 0x21, 0x22, 0x23);
+    scr_obj2x2(20, 10, 0x30, 0x31, 0x32, 0x33);
+    lay_from(&l, "000:1x1");
+    check_apply(&l, 0, "000:1x1;010:2x2r;034:1x1", 1, false);
+
+    /* test_suggest_exact_section_not_split */
+    setUp();
+    scr_bitmap_columns();
+    lay_from(&l, "000:1x1;085:1x1;3C8:1x1");
+    check_apply(&l, 1, "000:1x1;085:c31,25,27,1;3C8:1x1", 1, false);
+
+    /* test_suggest_full_sections_not_split: 16 úseků, pravidlo pro celý úsek 080h */
+    lay_from(&l, "000:1x1;040:1x1;080:1x1;0C0:1x1;100:1x1;140:1x1;180:1x1;1C0:1x1;"
+                 "200:1x1;240:1x1;280:1x1;2C0:1x1;300:1x1;340:1x1;380:1x1;3C0:1x1");
+    check_apply(&l, 2,
+                "000:1x1;040:1x1;080:c2,25,27,1;0C0:1x1;100:1x1;140:1x1;180:1x1;1C0:1x1;"
+                "200:1x1;240:1x1;280:1x1;2C0:1x1;300:1x1;340:1x1;380:1x1;3C0:1x1",
+                2, true);
+
+    /* test_suggest_split_before_or_after_only */
+    lay_from(&l, "000:1x1;3C8:2x2c");
+    check_apply(&l, 0, "000:1x1;085:c31,25,27,1;3C8:2x2c", 1, false);
+    lay_from(&l, "000:1x1;085:2x2r");
+    check_apply(&l, 1, "000:1x1;085:c31,25,27,1;3C8:2x2r", 1, false);
+
+    /* test_suggest_fifteen_sections_needing_two: 15 + 2 > 16, bez rozdělení */
+    lay_from(&l, "000:1x1;3D0:1x1;3D1:1x1;3D2:1x1;3D3:1x1;3D4:1x1;3D5:1x1;3D6:1x1;"
+                 "3D7:1x1;3D8:1x1;3D9:1x1;3DA:1x1;3DB:1x1;3DC:1x1;3DD:1x1");
+    check_apply(&l, 0,
+                "000:c31,25,27,1;3D0:1x1;3D1:1x1;3D2:1x1;3D3:1x1;3D4:1x1;3D5:1x1;3D6:1x1;"
+                "3D7:1x1;3D8:1x1;3D9:1x1;3DA:1x1;3DB:1x1;3DC:1x1;3DD:1x1",
+                0, true);
+
+    /* test_suggest_bitmap_rows_width_40: před strukturou se nic nevkládá; šířku archu modul nemění */
+    setUp();
+    for (unsigned y = 0; y < 25; y++)
+        for (unsigned x = 0; x < 40; x++) scr_set(x, y, y * 40u + x);
+    lay_from(&l, "000:1x1");
+    check_apply(&l, 0, "000:c40,25,1,40;3E8:1x1", 0, false);
+
+    /* no_room smí být NULL */
+    setUp();
+    scr_bitmap_columns();
+    lay_from(&l, "000:1x1");
+    st_PCG_VIEW_SUGGEST sg;
+    TEST_ASSERT_TRUE(mz1500_pcg_view_suggest_rule(g_vcode, g_vhi, 0, 0x400, &sg));
+    TEST_ASSERT_EQUAL_UINT(1, mz1500_pcg_view_layout_apply_suggest(&l, 0, &sg, NULL));
+    assert_lay_text("000:1x1;085:c31,25,27,1;3C8:1x1", &l);
+}
+
+/** @brief Návrh 2 x 2 po řádcích (kroky 1 a 2) se strukturou code_min až code_max. */
+static st_PCG_VIEW_SUGGEST sg_2x2r(unsigned code_min, unsigned code_max)
+{
+    st_PCG_VIEW_SUGGEST sg;
+    memset(&sg, 0, sizeof(sg));
+    sg.gw = 2, sg.gh = 2, sg.step_x = 1, sg.step_y = 2;
+    sg.samples_x = 4, sg.samples_y = 4;
+    sg.code_min = code_min, sg.code_max = code_max;
+    return sg;
+}
+
+/**
+ * @brief Návrh spočítaný nad jiným rozsahem kódů, než je úsek: struktura se omezí na úsek,
+ *        vložené úseky leží uvnitř a pořadí úseků zůstane vzestupné.
+ */
+static void test_layout_apply_suggest_outside_section(void)
+{
+    st_PCG_VIEW_LAYOUT l;
+    bool no_room = true;
+
+    /* struktura 040h..04Fh celá za úsekem 000h..03Fh: nic se nevloží, pravidlo pro celý úsek */
+    st_PCG_VIEW_SUGGEST sg = sg_2x2r(0x040, 0x04F);
+    lay_from(&l, "000:1x1;040:2x2r;050:1x1");
+    TEST_ASSERT_EQUAL_UINT(0, mz1500_pcg_view_layout_apply_suggest(&l, 0, &sg, &no_room));
+    TEST_ASSERT_FALSE(no_room);
+    assert_lay_text("000:2x2r;040:2x2r;050:1x1", &l);
+    TEST_ASSERT_TRUE_MESSAGE(mz1500_pcg_view_layout_valid(&l), "-- sections stay ascending");
+
+    /* struktura 048h..057h přesahuje konec úseku 000h..04Fh: úsek od 048h, za ním nic navíc */
+    sg = sg_2x2r(0x048, 0x057);
+    lay_from(&l, "000:1x1;050:1x1");
+    TEST_ASSERT_EQUAL_UINT(1, mz1500_pcg_view_layout_apply_suggest(&l, 0, &sg, &no_room));
+    TEST_ASSERT_FALSE(no_room);
+    assert_lay_text("000:1x1;048:2x2r;050:1x1", &l);
+    TEST_ASSERT_TRUE(mz1500_pcg_view_layout_valid(&l));
+
+    /* struktura 030h..047h začíná před úsekem 040h..3FFh: úsek za strukturou od 048h */
+    sg = sg_2x2r(0x030, 0x047);
+    lay_from(&l, "000:1x1;040:1x1");
+    TEST_ASSERT_EQUAL_UINT(1, mz1500_pcg_view_layout_apply_suggest(&l, 1, &sg, &no_room));
+    assert_lay_text("000:1x1;040:2x2r;048:1x1", &l);
+    TEST_ASSERT_TRUE(mz1500_pcg_view_layout_valid(&l));
+}
+
+/** @brief Šířka archu pro blok: beze změny, když se vejde, jinak nejmenší z 16, 32, 40, jinak šířka bloku. */
+static void test_width_for_block(void)
+{
+    TEST_ASSERT_EQUAL_UINT(32, mz1500_pcg_view_width_for_block(32, 2));
+    TEST_ASSERT_EQUAL_UINT(32, mz1500_pcg_view_width_for_block(32, 32));
+    TEST_ASSERT_EQUAL_UINT(40, mz1500_pcg_view_width_for_block(32, 33));
+    TEST_ASSERT_EQUAL_UINT(32, mz1500_pcg_view_width_for_block(16, 20));
+    TEST_ASSERT_EQUAL_UINT(16, mz1500_pcg_view_width_for_block(4, 5));
+    TEST_ASSERT_EQUAL_UINT(41, mz1500_pcg_view_width_for_block(40, 41));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -1318,5 +1515,9 @@ int main(void)
     RUN_TEST(test_suggest_code_range);
     RUN_TEST(test_suggest_code_range_edges);
     RUN_TEST(test_scan);
+    RUN_TEST(test_layout_split_at);
+    RUN_TEST(test_layout_apply_suggest);
+    RUN_TEST(test_layout_apply_suggest_outside_section);
+    RUN_TEST(test_width_for_block);
     return UNITY_END();
 }

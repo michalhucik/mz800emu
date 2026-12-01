@@ -423,4 +423,4 @@ znaky je input silent skip - pro tyto znaky použij Char Inserter.
 - [hex-view](hex-view.md) - core hex viewer, edit dispatch, kurzor, stavový řádek
 - [search](search.md) - search engine a Char Inserter
 - [layers-regions](layers-regions.md) - zmrazené bajty a region switching
-- [diff-pcg](diff-pcg.md) - Memory Diff a PCG editor
+- [diff-pcg](diff-pcg.md) - Memory Diff a znaky PCG (okno PCG Editor)

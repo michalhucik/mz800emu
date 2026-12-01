@@ -48,7 +48,6 @@
 /* Memory Browser V0 hex MVP - hex view paměti přes dbgapi_regions. */
 #include "ui-imgui/debugger/membrowser/membrowser_window.h"
 #include "ui-imgui/debugger/membrowser/membrowser_diff_window.h"
-#include "ui-imgui/debugger/membrowser/membrowser_pcg.h"
 /* PCG Editor - prohlížeč znaků PCG MZ-1500 (mimo MZ-1500 prázdné funkce). */
 #include "ui-imgui/debugger/pcg/pcg_window.h"
 #include "ui-imgui/debugger/membrowser/membrowser_char_inserter.h"
@@ -679,10 +678,6 @@ void imgui_main_window(GLuint texture)
      * dvou snapshotů. Singleton, lazy state init při prvním renderu. */
     if (g_gui->showMemoryDiffWindow)
         membrowser_diff_window_render(&g_gui->showMemoryDiffWindow);
-
-    /* V6: PCG glyph editor - samostatné okno (MZ-1500 only). */
-    if (g_gui->showMembrowserPcgEditor)
-        membrowser_pcg_window_render(&g_gui->showMembrowserPcgEditor);
 
     /* V1.5+ ASCII edit follow-up: Char Inserter okno - paleta znaků pro
      * vkládání speciálních znaků (SharpMZ EU/JP, KOI8-CS) do Memory

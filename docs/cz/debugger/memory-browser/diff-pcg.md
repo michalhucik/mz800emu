@@ -1,11 +1,10 @@
-# Memory Browser - Memory Diff + PCG glyph editor
+# Memory Browser - Memory Diff a znaky PCG
 
-Dvě samostatná okna nad Memory Browser jádrem. **Memory Diff** porovnává
-side-by-side dva zdroje (živou paměť nebo snapshot) a zvýrazňuje rozdíly. **PCG glyph
-editor** kreslí 8x8 bitmapové znaky do PCG RAM na MZ-1500.
-
-Obě okna jsou nezávislá na hlavním Memory Browser oknu (singleton), ale
-sdílí s ním definici regionů a layerů (viz [layers-regions](layers-regions.md)).
+**Memory Diff** je samostatné okno nad Memory Browser jádrem: porovnává
+side-by-side dva zdroje (živou paměť nebo snapshot) a zvýrazňuje rozdíly.
+Je nezávislé na hlavním Memory Browser oknu (singleton), ale sdílí s ním
+definici regionů a layerů (viz [layers-regions](layers-regions.md)).
+Znaky PCG MZ-1500 se upravují v okně **PCG Editor** (oddíl 2).
 
 
 ## 1. Memory Diff (V5)
@@ -156,102 +155,20 @@ sestavuje jen při změně dat, ne v každém snímku.
 | Porovnat dva save stavy | Load `.mzs` A, A = Snapshot + Take Snapshot, load `.mzs` B, B = Live -> rozdíly mezi save body |
 
 
-## 2. PCG glyph editor (V6, jen MZ-1500)
+## 2. Znaky PCG (jen MZ-1500)
 
-Okno **PCG editor (MZ-1500)** pro editaci 8x8 bitmapových znaků uložených
-v **PCG** (Programmable Character Generator) RAM. MZ-1500 specifický rys -
-3 banky x 1024 znaků x 8 B na znak.
+Znaky PCG (Programmable Character Generator) MZ-1500 se prohlížejí
+a upravují v okně **PCG Editor**: všech 1024 znaků v barvách obrazovky,
+plátno s nástroji kreslení, transformace, undo, zápis do stroje a sada
+znaků v souboru. Z Memory Browseru do něj vede položka **Show in PCG
+Editor** v kontextové nabídce regionu **PCG bank 1**, **2** nebo **3**
+(pravé tlačítko myši nad bajtem): okno se otevře a vybere znak, do kterého
+bajt patří (adresa / 8). Viz [PCG Editor](../pcg-editor.md).
 
-### 2.1 Otevření
+Dřívější malý editor jednoho znaku jedné roviny (položka **Edit glyph
+(single plane)...**) byl odstraněn; okno PCG Editor umí totéž a víc.
+Surové bajty rovin jdou dál upravovat přímo v Memory Browseru.
 
-| Cesta | Akce |
-|---|---|
-| **Memory Browser** -> region PCG bank 1/2/3 -> kurzor na byte -> pravé tlačítko myši -> **Edit glyph (single plane)...** | Otevře editor a zaměří na znak obsahující kurzor (= addr / 8) |
-
-Jiná cesta k otevření není - editor nemá položku v menu ani klávesovou
-zkratku. Okno se zavírá křížkem v titulku.
-
-Položka **Show in PCG Editor** v téže nabídce místo toho otevře okno
-**PCG Editor**: přehled všech 1024 znaků v barvách obrazovky s vybraným
-znakem pod kurzorem. Viz [PCG Editor](../pcg-editor.md).
-
-### 2.2 Layout
-
-Odshora dolů:
-
-1. **Bank** dropdown (Bank 1/2/3), číselný vstup **Char #** pro index
-   znaku a navigační tlačítka **[<] [>]**.
-2. Řada tlačítek operací **Inverse / Mirror H / Mirror V / Rotate 90 CW /
-   Clear / Fill**.
-3. 8x8 grid klikatelných cells (= jeden glyph, rozsvícený pixel žlutě).
-4. Řádek **Raw:** s 8 bajty glyfu v hex a řádek **Bank addr range:**.
-
-### 2.3 Bank selektor
-
-Dropdown **Bank** přepíná mezi třemi PCG bankami MZ-1500 (sub_id 0/1/2).
-Každá banka je 8 KB = 1024 znaků x 8 B (jeden znak = jeden řádek 8 bitů
-per byte, celkem 8 bytů na glyph).
-
-### 2.4 Navigace po znacích
-
-- **Char #** - číselný vstup pro přímé zadání indexu, **dekadicky**
-  (0-1023), včetně tlačítek **-** / **+**. Hodnota mimo rozsah se ořízne
-  na 0 nebo 1023.
-- **[<] [>]** - prev/next znak (jump po 8 B v PCG bank). Na znaku 0
-  a 1023 se zastaví (bez wraparoundu).
-- Pod gridem editor ukazuje řádek **Raw:** s 8 bajty aktuálního znaku
-  v hex a řádek **Bank addr range:** s rozsahem bajtů znaku v bance
-  (`char_idx * 8` .. `char_idx * 8 + 7`).
-
-### 2.5 Kreslení
-
-- **Levý klik** na cell v 8x8 gridu - toggle bitu (0/1, tj.
-  bg/fg pixel).
-- Řádek **Raw:** pod gridem ukazuje aktuálních 8 bytů glyfu (= bytewise
-  reprezentace, jeden byte = jeden řádek bitmapy, bit 7 = levý pixel).
-  Řádek je jen pro čtení.
-
-### 2.6 Operace nad celým glyfem
-
-| Tlačítko | Efekt |
-|---|---|
-| **Inverse** | Flip všech 64 bitů (= negativ glyfu) |
-| **Mirror H** | Horizontální zrcadlení (= reverse bitů uvnitř každého ze 8 bytů) |
-| **Mirror V** | Vertikální zrcadlení (= reverse pořadí 8 bytů) |
-| **Rotate 90 CW** | Rotace o 90 stupňů ve směru hodinových ručiček |
-| **Clear** | Vynuluje všech 8 bytů (prázdný glyph) |
-| **Fill** | Nastaví všech 8 bytů na 0FFh (plný glyph) |
-
-### 2.7 Zápis do PCG RAM
-
-Editor nemá rozpracovanou kopii ani tlačítka Save / Reload. **Každá
-změna** (klik do gridu i operace z 2.6) se **okamžitě zapíše** celých
-8 B glyfu do PCG banky na adresu `char_idx * 8`. Změna se hned projeví
-ve videovýstupu emulátoru (pokud je glyph zobrazen). Úpravu nejde vrátit
-jinak než opačnou operací nebo ručním překreslením.
-
-Editor čte glyph z PCG RAM v každém snímku, takže ukazuje i změny, které
-mezitím provedl běžící program nebo jiné okno.
-
-### 2.8 Per-architektura dostupnost
-
-| MZARCH | Chování |
-|---|---|
-| **MZ-1500** | Plně funkční (PCG je hlavní rys video subsystému MZ-1500) |
-| **MZ-800** | Okno nejde otevřít - region PCG bank neexistuje, takže chybí i položka **Edit glyph (single plane)...** |
-| **MZ-700** | Stejně jako MZ-800 - žádná PCG hardwarová podpora |
-
-### 2.9 Use case: custom font glyph
-
-1. Otevři Memory Browser, přepni na region **PCG bank 1**.
-2. Najdi volný slot (např. char 0x90, kde je v ROM mezera nebo nepoužitý
-   znak).
-3. Pravé tlačítko myši -> **Edit glyph (single plane)...**.
-4. V editoru klikej na cells - vykresli požadovaný glyph. Každý klik se
-   rovnou zapisuje do PCG RAM. V poli **Char #** je index dekadicky
-   (0x90 = 144).
-5. Hra nebo aplikace, která vypíše znak s kódem 0x90 přes VRAM, nyní
-   uvidí nový glyph.
 
 
 ## 3. Související

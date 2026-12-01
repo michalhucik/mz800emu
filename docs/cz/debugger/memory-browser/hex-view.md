@@ -152,8 +152,7 @@ stavovém řádku, červený caret pod glyfem).
 | **Show in Memory Map** | Jen v regionu Logical Z80, viz [layers-regions](layers-regions.md) |
 | **Freeze Byte (= 0xNN)** / **Unfreeze Byte** | Viz [edit-tools](edit-tools.md) |
 | **Insert Character...** | Zobrazí se jen se zapnutým Edit |
-| **Show in PCG Editor** | Jen v regionu PCG na MZ-1500: otevře okno PCG Editor na znaku pod kurzorem, viz [PCG Editor](../pcg-editor.md) |
-| **Edit glyph (single plane)...** | Jen v regionu PCG na MZ-1500, viz [diff-pcg](diff-pcg.md) |
+| **Show in PCG Editor** | Jen v regionu PCG na MZ-1500: otevře okno PCG Editor na znaku pod kurzorem (tam se znaky editují), viz [PCG Editor](../pcg-editor.md) |
 | **Who wrote this byte?** | Jen v regionech, které RAM Write Log sleduje, viz [RAM Write Log](../ram-write-log.md) |
 | **Find Last Write in History** | Jen v regionu Logical, v pauze s historií kroku zpět: oznámí, která instrukce na adresu naposledy zapsala a co (stav stroje se nemění), viz [replay](../../replay.md) |
 | **Go to Last Write** | Totéž a stroj se vrátí před zapisující instrukci (krok vpřed zápis provede) |
@@ -248,4 +247,4 @@ přidá záložku na kurzor.
 - [layers-regions](layers-regions.md) - Layers panel (CDL/Heatmap/Snapshot/Symbols/zmrazené bajty), Regions panel, Multi-instance
 - [search](search.md) - Search engine + Pattern Builder + Char Inserter
 - [edit-tools](edit-tools.md) - Edit features (undo/redo, fill, anotace, freeze, Load / Save BIN)
-- [diff-pcg](diff-pcg.md) - Memory Diff window + PCG glyph editor
+- [diff-pcg](diff-pcg.md) - Memory Diff window a znaky PCG

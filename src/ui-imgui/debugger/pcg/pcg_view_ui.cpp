@@ -4,9 +4,11 @@
  *
  * Okno nástroje `###pcg_editor` se záložkou Characters: arch všech 1024 znaků
  * v barvách stroje vlevo, karty výběru, palety a údajů o znaku vpravo,
- * dvouřadá lišta nahoře a stavový řádek dole. Dekódování dělá čistý modul
- * mz1500_pcg_view.c; tělo stav stroje nečte ani nemění (snímek mu dává
- * lepidlo pcg_window.cpp, v testech test).
+ * dvouřadá lišta nahoře a stavový řádek dole. Záložka Screen (mapa obrazovky)
+ * je v pcg_view_screen.cpp; sdílený stav a pomocníci v pcg_view_internal.h.
+ * Dekódování dělají čisté moduly mz1500_pcg_view.c a mz1500_pcg_screen.c; tělo
+ * stav stroje samo nečte (snímek mu dává lepidlo pcg_window.cpp, v testech test) a mění ho
+ * jen editace přes lepidlo (pcg_view_edit.cpp).
  *
  * Rozvržení archu je šířka a nejvýš 16 úseků kódů s vlastním pravidlem bloku
  * (panel Layout); pro kreslení a dotazy se sestaví do tabulek pozice <-> kód
@@ -74,6 +76,8 @@
 
 #include "i18n.h"
 #include "ui-imgui/debugger/pcg/pcg_view_ui.h"
+#include "ui-imgui/debugger/pcg/pcg_view_internal.h"
+#include "ui-imgui/debugger/pcg/pcg_window.h"
 #include "ui-imgui/overlay/res/IconsLucide.h"
 #include "ui-imgui/uikit/ui_fonts.h"
 #include "ui-imgui/uikit/ui_form.h"
@@ -102,16 +106,6 @@ extern "C" {
 #define PCG_WIN_MIN_W 880.0f
 /** @brief Nejmenší výška okna v logických px. */
 #define PCG_WIN_MIN_H 560.0f
-/** @brief Šířka pravého sloupce karet v logických px. */
-#define PCG_RIGHT_W 360.0f
-/** @brief Vnitřní okraj karty archu v logických px. */
-#define PCG_SHEET_PAD 8.0f
-/** @brief Největší zoom, který volba Fit použije (ochrana proti obřím bodům u úzkých archů). */
-#define PCG_FIT_ZOOM_MAX 16
-/** @brief Průhlednost černé, kterou se tlumí nepoužité znaky (55 % = zůstane 45 % jasu). */
-#define PCG_DIM_ALPHA 0x8C
-/** @brief Barva okraje mřížky mezi znaky (jemná linka, hodnota UI_COL_RAISED). */
-#define PCG_GRID_COL UI_COL_RAISED
 /** @brief Barva silnější linky mezi bloky seskupení (hodnota UI_COL_BORDER_STRONG). */
 #define PCG_GRID_BLOCK_COL UI_COL_BORDER_STRONG
 /** @brief Alfa čáry hranice úseků (akcentní barva se sníženou průhledností, 0 až 255). */
@@ -121,74 +115,13 @@ extern "C" {
  * Stav těla
  * ================================================================ */
 
-/**
- * @brief Stav těla okna (jediná instance).
- *
- * Výběr je obdélník **pozic** archu mezi kotvou (`anc_*`) a kurzorem (`cur_*`), včetně
- * obou; kurzor je "aktivní znak" (karty a klávesnice). Při změně rozvržení se kotva
- * i kurzor přesunou na pozici znaku, který byl pod kurzorem.
- *
- * Invarianty: `n_defined`, `n_used`, `n_changed` odpovídají polím `flags` a `changed_hold`
- * z posledního nezmrazeného snímku; `prev_valid == false` znamená, že `prev` ještě nemá
- * kopii; `sheet_valid == false` vynutí nové vykreslení archu do textury.
- */
-typedef struct st_PCG_VIEW_UI {
-    st_PCG_VIEW_OPTS opts;                              /**< volby ukládané do INI */
-    bool frozen;                                        /**< zmrazení pohledu */
-    uint8_t flags[MZ1500_PCG_CHARS];                    /**< příznaky PCG_VIEW_F_* z posledního snímku */
-    uint16_t use_count[MZ1500_PCG_CHARS];               /**< počet buněk obrazovky se znakem */
-    uint8_t changed_hold[MZ1500_PCG_CHARS];             /**< zbývající snímky značky změny (dohasínání) */
-    uint8_t prev[3][MZ1500_PCG_PLANE_SIZE];             /**< roviny z minulého snímku (pro CHANGED) */
-    bool prev_valid;                                    /**< `prev` obsahuje kopii */
-    unsigned n_defined, n_used, n_changed;              /**< počty pro stavový řádek */
-    unsigned anc_c, anc_r;                              /**< kotva výběru (pozice) */
-    unsigned cur_c, cur_r;                              /**< kurzor výběru (pozice aktivního znaku) */
-    st_PCG_VIEW_LAYOUT lay;                             /**< upravované rozvržení (úseky z panelu Layout; šířka z `opts.layout_width`) */
-    int group_seen;                                     /**< hodnota `opts.layout_group`, která odpovídá `lay` (jiná = změněná zvenku) */
-    char lay_msg[160];                                  /**< vysvětlení posledního nepřijatého zápisu From v panelu (prázdné = nic) */
-    char sug_msg[384];                                  /**< zpráva o posledním návrhu pravidla z obrazovky (prázdná = nic; platí do zavření panelu) */
-    int sug_result;                                     /**< výsledek posledního návrhu: 0 žádný, 1 povedl se (zelená zpráva), 2 nepovedl */
-    int from_edit_idx;                                  /**< řádek tabulky Sections, jehož pole From se upravuje (-1 = žádný) */
-    unsigned from_edit_val;                             /**< rozepsaná hodnota pole From; převezme se po dokončení úpravy */
-    st_PCG_VIEW_LAYOUT arr_lay;                         /**< rozvržení, ze kterého je sestavené `s_arr_buf[s_arr_cur]` */
-    bool lay_error;                                     /**< poslední požadované rozvržení nešlo sestavit (arch drží poslední platné) */
-    st_PCG_VIEW_LAYOUT fail_lay;                        /**< rozvržení, které naposledy nešlo sestavit (platí při `lay_error`) */
-    bool scroll_req;                                    /**< při příštím kreslení odrolovat arch ke kurzoru */
-    bool zoom_anchor;                                   /**< po změně zvětšení Ctrl + kolečkem: při příštím kreslení srovnat rolování podle kotvy */
-    float zoom_anchor_u, zoom_anchor_v;                 /**< kotva: bod archu pod kurzorem ve znacích (sloupec, řádek, i zlomek) */
-    float zoom_anchor_vx, zoom_anchor_vy;               /**< kotva: poloha kurzoru ve viditelné ploše karty archu (px od levého horního rohu okna) */
-    uint32_t sheet_hash;                                /**< otisk obsahu textury archu */
-    bool sheet_valid;                                   /**< textura odpovídá `sheet_hash` */
-    unsigned tex;                                       /**< textura OpenGL archu (GLuint), 0 = není */
-    unsigned tex_w, tex_h;                              /**< rozměr textury v bodech */
-    bool tex_failed;                                    /**< glGenTextures() selhalo; arch se nekreslí (nuluje pcg_view_ui_release()) */
-    bool sheet_overflow;                                /**< rozvržení by přesáhlo buffer archu; arch se nekreslí (pojistka) */
-    bool win_focus_req;                                 /**< pcg_view_ui_focus_char(): při příštím kreslení přenést okno do popředí s fokusem */
-    bool drawn_before;                                  /**< tělo se už aspoň jednou kreslilo (`last_frame` platí) */
-    int last_frame;                                     /**< ImGui::GetFrameCount() posledního kreslení těla */
-    int hover_code;                                     /**< znak pod myší, -1 = žádný */
-    unsigned hover_c, hover_r;                          /**< pozice pod myší (platí při hover_code >= 0) */
-    unsigned visible_rows;                              /**< kolik řádků archu je vidět (krok PgUp / PgDn), aspoň 1 */
-    bool focus_char_field;                              /**< při příštím kreslení dát fokus poli Character (Ctrl+G) */
-    bool char_edit;                                     /**< pole Character se právě upravuje */
-    unsigned char_field_val;                            /**< hodnota upravovaného pole Character */
-    float group_w[3];                                   /**< šířka skupin řady 2 lišty z minulého snímku (0 = neznámá) */
-    bool focus_req;                                     /**< pcg_view_ui_focus_char(): při příštím kreslení vybrat `focus_req_code` */
-    unsigned focus_req_code;                            /**< znak k výběru z pcg_view_ui_focus_char() */
-    bool export_req;                                    /**< otevřít dialog Export PNG při příštím kreslení */
-    bool export_open;                                   /**< dialog Export PNG je otevřený */
-    int exp_what;                                       /**< co exportovat: 0 celý arch, 1 výběr */
-    int exp_scale;                                      /**< zvětšení exportu 1 až 8 */
-    bool exp_grid;                                      /**< mřížka mezi znaky */
-    bool exp_transparent;                               /**< zachovat průhlednost (alfa 0) */
-    bool error_open;                                    /**< modál chyby exportu je otevřený */
-    char error_text[640];                               /**< text modálu chyby */
-    char status_msg[160];                               /**< zpráva o uložení ve stavovém řádku (prázdná = počty) */
-    int status_frames;                                  /**< kolik snímků UI ještě ukazovat `status_msg` */
-} st_PCG_VIEW_UI;
-
-/** @brief Stav těla. */
+/** @brief Stav těla (struktura v pcg_view_internal.h; ostatní soubory těla přes pv_ui()). */
 static st_PCG_VIEW_UI s_pv;
+
+st_PCG_VIEW_UI *pv_ui(void)
+{
+    return &s_pv;
+}
 
 
 /**
@@ -225,6 +158,19 @@ static void pv_opts_default(st_PCG_VIEW_OPTS *o)
     o->palette_mode = PCG_VIEW_PAL_MACHINE;
     o->hl_used = 0;
     o->hl_changed = 1;
+    o->tab = PCG_VIEW_TAB_CHARACTERS;
+    o->scr_zoom = PCG_VIEW_ZOOM_FIT;
+    o->scr_layers = PCG_SCREEN_LAYERS_ALL;
+    o->scr_grid = 1;
+    o->scr_hl_pcg = 0;
+    o->spr_zoom = PCG_VIEW_ZOOM_FIT;
+    o->chars_view = PCG_VIEW_CHARS_SHEET;
+    o->cnv_zoom = 0;
+    o->cnv_grid = 1;
+    o->cnv_tool = PCG_CNV_TOOL_PENCIL;
+    o->cnv_color_a = 7;
+    o->cnv_color_b = 0;
+    o->inv_mask = 7;
 }
 
 /** @brief Výchozí volby dialogu Export PNG (neukládají se). */
@@ -247,6 +193,19 @@ static void pv_opts_sanitize(st_PCG_VIEW_OPTS *o)
     if (o->palette_mode != PCG_VIEW_PAL_MACHINE && o->palette_mode != PCG_VIEW_PAL_IDENTITY) o->palette_mode = PCG_VIEW_PAL_MACHINE;
     o->hl_used = o->hl_used ? 1 : 0;
     o->hl_changed = o->hl_changed ? 1 : 0;
+    if (o->tab < PCG_VIEW_TAB_CHARACTERS || o->tab > PCG_VIEW_TAB_SPRITES) o->tab = PCG_VIEW_TAB_CHARACTERS;
+    if ((o->scr_zoom < PCG_VIEW_ZOOM_FIT || o->scr_zoom > PCG_VIEW_ZOOM_MAX) && o->scr_zoom != PCG_VIEW_ZOOM_FIT_WIDTH) o->scr_zoom = PCG_VIEW_ZOOM_FIT;
+    if ((o->spr_zoom < PCG_VIEW_ZOOM_FIT || o->spr_zoom > PCG_VIEW_ZOOM_MAX) && o->spr_zoom != PCG_VIEW_ZOOM_FIT_WIDTH) o->spr_zoom = PCG_VIEW_ZOOM_FIT;
+    if (o->scr_layers < PCG_SCREEN_LAYERS_ALL || o->scr_layers > PCG_SCREEN_LAYERS_TEXT) o->scr_layers = PCG_SCREEN_LAYERS_ALL;
+    o->scr_grid = o->scr_grid ? 1 : 0;
+    o->scr_hl_pcg = o->scr_hl_pcg ? 1 : 0;
+    if (o->chars_view != PCG_VIEW_CHARS_SHEET && o->chars_view != PCG_VIEW_CHARS_CANVAS) o->chars_view = PCG_VIEW_CHARS_SHEET;
+    if (o->cnv_zoom < 0 || o->cnv_zoom > PCG_CNV_ZOOM_MAX) o->cnv_zoom = 0;
+    o->cnv_grid = o->cnv_grid ? 1 : 0;
+    if (o->cnv_tool < PCG_CNV_TOOL_PENCIL || o->cnv_tool > PCG_CNV_TOOL_PICK) o->cnv_tool = PCG_CNV_TOOL_PENCIL;
+    if (o->cnv_color_a < 0 || o->cnv_color_a > 7) o->cnv_color_a = 7;
+    if (o->cnv_color_b < 0 || o->cnv_color_b > 7) o->cnv_color_b = 0;
+    if (o->inv_mask < 1 || o->inv_mask > 7) o->inv_mask = 7;
 }
 
 /** @brief Inicializace stavu při prvním použití (statická struktura je nulová). */
@@ -261,6 +220,10 @@ static void pv_init_once(void)
     s_pv.group_seen = PCG_VIEW_GROUP_NONE;
     s_pv.from_edit_idx = -1;
     s_pv.hover_code = -1;
+    s_pv.tab_shown = -1;
+    s_pv.ctx_code = -1;
+    pv_screen_reset();
+    pv_sprites_reset();
 }
 
 /**
@@ -300,8 +263,7 @@ static const st_PCG_VIEW_LAYOUT *pv_layout(void)
     return &s_pv.lay;
 }
 
-/** @brief Aktuální sestavené rozvržení archu; NULL, dokud se žádné nesestavilo. */
-static const st_PCG_VIEW_ARRANGE *pv_arr(void)
+const st_PCG_VIEW_ARRANGE *pv_arr(void)
 {
     return (s_arr_cur >= 0) ? &s_arr_buf[s_arr_cur] : NULL;
 }
@@ -310,14 +272,7 @@ static const st_PCG_VIEW_ARRANGE *pv_arr(void)
  * Výběr
  * ================================================================ */
 
-/**
- * @brief Normalizovaný obdélník výběru (včetně krajních pozic).
- * @param[out] c0 Levý sloupec.
- * @param[out] r0 Horní řádek.
- * @param[out] c1 Pravý sloupec.
- * @param[out] r1 Dolní řádek.
- */
-static void pv_sel_rect(unsigned *c0, unsigned *r0, unsigned *c1, unsigned *r1)
+void pv_sel_rect(unsigned *c0, unsigned *r0, unsigned *c1, unsigned *r1)
 {
     *c0 = s_pv.anc_c < s_pv.cur_c ? s_pv.anc_c : s_pv.cur_c;
     *c1 = s_pv.anc_c < s_pv.cur_c ? s_pv.cur_c : s_pv.anc_c;
@@ -338,8 +293,6 @@ static void pv_sel_rect(unsigned *c0, unsigned *r0, unsigned *c1, unsigned *r1)
  * @param l Požadované rozvržení.
  * @return Aktuální sestavení (po změně nové), NULL jen když se ještě nikdy nic nesestavilo.
  */
-static int pv_sel_first_code(const st_PCG_VIEW_ARRANGE *l);
-
 static const st_PCG_VIEW_ARRANGE *pv_arrange_update(const st_PCG_VIEW_LAYOUT *l)
 {
     if (s_pv.lay_error && memcmp(l, &s_pv.fail_lay, sizeof(*l)) == 0) {
@@ -413,14 +366,7 @@ static void pv_update_flags(const st_PCG_SNAPSHOT *snap)
  * Textura archu
  * ================================================================ */
 
-/**
- * @brief Otisk FNV-1a 32 bitů, pokračování z dané hodnoty.
- * @param h    Předchozí otisk (začátek 2166136261).
- * @param data Data.
- * @param len  Délka v bajtech.
- * @return Nový otisk.
- */
-static uint32_t pv_fnv1a(uint32_t h, const void *data, size_t len)
+uint32_t pv_fnv1a(uint32_t h, const void *data, size_t len)
 {
     const uint8_t *p = (const uint8_t *)data;
     for (size_t i = 0; i < len; i++) {
@@ -430,36 +376,26 @@ static uint32_t pv_fnv1a(uint32_t h, const void *data, size_t len)
     return h;
 }
 
-/**
- * @brief Nahraje buffer RGBA do textury archu (vytvoří nebo znovu vytvoří ji při změně rozměru).
- *
- * V testech (MZTEST_HEADLESS) prázdná: testy nemají kontext GL.
- *
- * @param rgba Těsné řádky, 4 bajty na bod R, G, B, A.
- * @param w    Šířka v bodech.
- * @param h    Výška v bodech.
- * @post Při úspěchu `s_pv.tex != 0`, `tex_w == w`, `tex_h == h`; při selhání glGenTextures()
- *       `tex_failed == true` a arch se dál nekreslí (bez opakování pokusu).
- */
-static void pv_texture_upload(const uint8_t *rgba, unsigned w, unsigned h)
+void pv_tex_upload(st_PV_TEX *t, const uint8_t *rgba, unsigned w, unsigned h)
 {
 #ifdef MZTEST_HEADLESS
+    (void)t;
     (void)rgba;
     (void)w;
     (void)h;
 #else
-    if (s_pv.tex_failed) return;
-    GLuint tex = (GLuint)s_pv.tex;
-    if (tex && (s_pv.tex_w != w || s_pv.tex_h != h)) {
+    if (t->failed) return;
+    GLuint tex = (GLuint)t->tex;
+    if (tex && (t->w != w || t->h != h)) {
         glDeleteTextures(1, &tex);
         tex = 0;
-        s_pv.tex = 0;
+        t->tex = 0;
     }
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     if (!tex) {
         glGenTextures(1, &tex);
         if (!tex) {
-            s_pv.tex_failed = true;
+            t->failed = true;
             return;
         }
         glBindTexture(GL_TEXTURE_2D, tex);
@@ -470,9 +406,9 @@ static void pv_texture_upload(const uint8_t *rgba, unsigned w, unsigned h)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
         glBindTexture(GL_TEXTURE_2D, 0);
-        s_pv.tex = (unsigned)tex;
-        s_pv.tex_w = w;
-        s_pv.tex_h = h;
+        t->tex = (unsigned)tex;
+        t->w = w;
+        t->h = h;
     } else {
         glBindTexture(GL_TEXTURE_2D, tex);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)w, (GLsizei)h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
@@ -481,18 +417,26 @@ static void pv_texture_upload(const uint8_t *rgba, unsigned w, unsigned h)
 #endif
 }
 
-/**
- * @brief Vykreslí arch do bufferu a textury, když se od minula změnil obsah.
- * Buffer `s_rgba` se zvětší podle rozměru archu (nedostatek paměti hlásí std::vector výjimkou
- * std::bad_alloc, kterou okna debuggeru nikde neošetřují). Pojistka: když rozměr archu
- * přesahuje @ref PCG_VIEW_SHEET_MAX_PX (sestavení to nedovolí), arch se nekreslí a do stderr
- * jde jednou zpráva.
- *
- * @param snap   Platný snímek.
- * @param a      Sestavené rozvržení.
- * @param colors Barvy indexů.
+void pv_tex_release(st_PV_TEX *t)
+{
+#ifndef MZTEST_HEADLESS
+    if (t->tex) {
+        GLuint tex = (GLuint)t->tex;
+        glDeleteTextures(1, &tex);
+    }
+#endif
+    t->tex = 0;
+    t->w = t->h = 0;
+    t->failed = false;
+}
+
+/*
+ * pv_sheet_update(): buffer `s_rgba` se zvětší podle rozměru archu (nedostatek paměti hlásí
+ * std::vector výjimkou std::bad_alloc, kterou okna debuggeru nikde neošetřují). Pojistka: když
+ * rozměr archu přesahuje PCG_VIEW_SHEET_MAX_PX (sestavení to nedovolí), arch se nekreslí a do
+ * stderr jde jednou zpráva.
  */
-static void pv_sheet_update(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *a, const uint8_t colors[8][4])
+void pv_sheet_update(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *a, const uint8_t colors[8][4])
 {
     uint32_t h = 2166136261u;
     h = pv_fnv1a(h, snap->plane, sizeof(snap->plane));
@@ -501,7 +445,7 @@ static void pv_sheet_update(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRAN
     h = pv_fnv1a(h, &a->rows, sizeof(a->rows));
     h = pv_fnv1a(h, a->pos_of, sizeof(a->pos_of)); /* s šířkou určuje celé rozvržení */
     h = pv_fnv1a(h, &s_pv.opts.view, sizeof(s_pv.opts.view));
-    if (s_pv.sheet_valid && h == s_pv.sheet_hash && (s_pv.tex || s_pv.tex_failed)) return;
+    if (s_pv.sheet_valid && h == s_pv.sheet_hash && (s_pv.tex.tex || s_pv.tex.failed)) return;
 
     const unsigned rows = mz1500_pcg_view_layout_rows(a);
     const unsigned w = a->width * 8u;
@@ -518,7 +462,7 @@ static void pv_sheet_update(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRAN
     if (s_rgba.size() < need) s_rgba.resize(need);
     s_pv.sheet_overflow = false;
     mz1500_pcg_view_render_sheet(snap->plane, a, (en_PCG_VIEW_PLANES)s_pv.opts.view, colors, s_rgba.data(), (size_t)w * 4u);
-    pv_texture_upload(s_rgba.data(), w, hpx);
+    pv_tex_upload(&s_pv.tex, s_rgba.data(), w, hpx);
     s_pv.sheet_hash = h;
     s_pv.sheet_valid = true;
 }
@@ -531,27 +475,62 @@ static void pv_sheet_update(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRAN
 #define PCG_TABS_ID "pcg_editor_tabs"
 
 /**
- * @brief Řada 1 lišty: záložky (Screen a Sprites zakázané) a vpravo tlačítka Freeze a Export PNG...
+ * @brief Záložka lišty bez obsahu v těle: zjistí, zda je aktivní.
  *
- * Záložky Screen a Sprites zatím nemají obsah; jsou zakázané s bublinou.
- * Aktivní je vždy Characters (žádost o výběr záložky 0 každý snímek, aby se na zakázanou
- * záložku nedalo přejít ani šipkou).
+ * ui_tab() vrací true i pro nevybranou záložku, dokud lišta nezměřila její tělo; proto se
+ * otevře prázdné tělo a jeho skrytost (ui_tabs_body_hidden()) řekne, zda je záložka aktivní.
+ * Prázdné tělo má rozměr 0, plochu pod lištou tedy nezvětší.
  *
+ * @param label   Popisek (tvar z _L()).
+ * @param body_id ID prázdného těla.
+ * @param mark    Značka ui_test_mark() záložky; NULL = žádná.
+ * @param tip     Přeložená bublina záložky (i zakázané); NULL = žádná.
+ * @return true = záložka je v tomto snímku aktivní.
+ * @pre Mezi ui_tabs_begin() a ui_tabs_end().
+ */
+static bool pv_tab(const char *label, const char *body_id, const char *mark, const char *tip)
+{
+    bool active = false;
+    const bool body = ui_tab(label);
+    if (mark) ui_test_mark(mark);
+    if (tip && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ui_tooltip_show(tip);
+    if (body) {
+        ui_tabs_body_begin(body_id);
+        active = !ui_tabs_body_hidden();
+        ui_tabs_body_end();
+    }
+    return active;
+}
+
+/**
+ * @brief Řada 1 lišty: záložky Characters, Screen, Sprites a vpravo tlačítka Freeze (v režimu Project
+ *        Back to Live), Open project..., Save project... a Export PNG...
+ *
+ * Aktivní záložka je v `opts.tab`. Lišta se o záložku žádá (ui_tabs_request_select()) jen
+ * tehdy, když se `opts.tab` od minulého snímku změnila zvenku (načtení INI, skok z jiného
+ * okna, vznik spritu, test); jinak se `opts.tab` čte z lišty (klik, šipky). Přepnutí klikem
+ * platí od příštího snímku.
+ *
+ * V režimu Project je vlevo od Back to Live tlačítko Write to machine... (zakázané, když snímek
+ * stroje není platný). Vlevo od Open project... jsou ikonová tlačítka Load characters...
+ * (zakázané při zakázané editaci) a Save characters... (zakázané při neplatném snímku).
+ *
+ * @param snap Snímek, který okno ukazuje (Save project... jen při platném).
+ * @param live Snímek stroje od lepidla (Write to machine... jen při platném).
  * @return true = uživatel stiskl Export PNG...
  */
-static bool pv_toolbar_row1(void)
+static bool pv_toolbar_row1(const st_PCG_SNAPSHOT *snap, const st_PCG_SNAPSHOT *live)
 {
     const ImVec2 row_pos = ImGui::GetCursorScreenPos();
-    ui_tabs_request_select(PCG_TABS_ID, 0);
+    if (s_pv.opts.tab != s_pv.tab_shown) ui_tabs_request_select(PCG_TABS_ID, s_pv.opts.tab);
     if (ui_tabs_begin(PCG_TABS_ID)) {
-        (void)ui_tab(_L("Characters##pcg_tab_chars"));
-        ImGui::BeginDisabled(true);
-        (void)ui_tab(_L("Screen##pcg_tab_screen"));
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ui_tooltip_show(_("Not available yet"));
-        (void)ui_tab(_L("Sprites##pcg_tab_sprites"));
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ui_tooltip_show(_("Not available yet"));
-        ImGui::EndDisabled();
+        int active = s_pv.opts.tab;
+        if (pv_tab(_L("Characters##pcg_tab_chars"), "chars", "pcg.tab_chars", NULL)) active = PCG_VIEW_TAB_CHARACTERS;
+        if (pv_tab(_L("Screen##pcg_tab_screen"), "screen", "pcg.tab_screen", NULL)) active = PCG_VIEW_TAB_SCREEN;
+        if (pv_tab(_L("Sprites##pcg_tab_sprites"), "sprites", "pcg.tab_sprites", NULL)) active = PCG_VIEW_TAB_SPRITES;
         ui_tabs_end();
+        s_pv.opts.tab = active;
+        s_pv.tab_shown = active;
     }
     const float after_tabs_y = ImGui::GetCursorScreenPos().y;
 
@@ -560,15 +539,44 @@ static bool pv_toolbar_row1(void)
     bool export_pressed = false;
     ui_toolbar_begin("pcg_row1");
     ui_toolbar_right();
-    char freeze_label[64];
-    snprintf(freeze_label, sizeof(freeze_label), "%s###pcg_freeze", s_pv.frozen ? _("Frozen") : _("Freeze"));
-    (void)ui_toolbar_toggle(freeze_label, ICON_LC_SNOWFLAKE, &s_pv.frozen, _("Freeze the view (F)"));
-    ui_test_mark("pcg.freeze");
-    if (s_pv.frozen) {
-        /* jantarový obrys zapnutého zmrazení */
-        ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ui_col(UI_COL_AMBER), ui_px(UI_RADIUS_CONTROL), 0,
-                                            ui_border_px());
+    if (pv_project_mode()) {
+        /* režim Project: zápis projektu do stroje a místo zmrazení návrat ke stroji */
+        if (ui_toolbar_button(_L("Write to machine...##pcg_write"), ICON_LC_UPLOAD, live->valid,
+                              _("Write the characters of the project that differ from the machine into the machine")))
+            pv_edit_write_request();
+        ui_test_mark("pcg.write_machine");
+        if (ui_toolbar_button(_L("Back to Live##pcg_live"), ICON_LC_RADIO, true, _("Show the machine again instead of the project")))
+            pv_project_back_to_live_request();
+        ui_test_mark("pcg.live");
+    } else {
+        char freeze_label[64];
+        snprintf(freeze_label, sizeof(freeze_label), "%s###pcg_freeze", s_pv.frozen ? _("Frozen") : _("Freeze"));
+        (void)ui_toolbar_toggle(freeze_label, ICON_LC_SNOWFLAKE, &s_pv.frozen, _("Freeze the view (F)"));
+        ui_test_mark("pcg.freeze");
+        if (s_pv.frozen) {
+            /* jantarový obrys zapnutého zmrazení */
+            ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ui_col(UI_COL_AMBER), ui_px(UI_RADIUS_CONTROL),
+                                                0, ui_border_px());
+        }
     }
+    /* sada znaků v souboru: načtení do aktivního režimu (jako editace), uložení snímku, který okno ukazuje */
+    const bool load_blocked = pv_edit_blocked(snap);
+    if (ui_toolbar_icon_button("##pcg_chars_load", ICON_LC_FILE_INPUT, _("Load characters"),!load_blocked,
+                               (load_blocked && snap->valid) ? _("Unfreeze the view to edit.")
+                                                             : _("Load characters... (binary file by planes or by characters, or a PNG sheet)")))
+        pv_files_load_request();
+    ui_test_mark("pcg.chars_load");
+    if (ui_toolbar_icon_button("##pcg_chars_save", ICON_LC_FILE_OUTPUT, _("Save characters"),snap->valid,
+                               _("Save characters... (binary file by planes or by characters, or a PNG sheet)")))
+        pv_files_save_request();
+    ui_test_mark("pcg.chars_save");
+    if (ui_toolbar_button(_L("Open project...##pcg_proj_open"), ICON_LC_FOLDER_OPEN, true, _("Open a PCG project file")))
+        pv_project_open_request();
+    ui_test_mark("pcg.proj_open");
+    if (ui_toolbar_button(_L("Save project...##pcg_proj_save"), ICON_LC_SAVE, snap->valid,
+                          _("Save the characters, palette, screen, sheet layout and sprites as a project")))
+        pv_project_save_request();
+    ui_test_mark("pcg.proj_save");
     export_pressed = ui_toolbar_button(_L("Export PNG...##pcg_export"), ICON_LC_IMAGE_DOWN, true, _("Save the characters as a PNG image"));
     ui_test_mark("pcg.export");
     ui_toolbar_end();
@@ -576,24 +584,15 @@ static bool pv_toolbar_row1(void)
     return export_pressed;
 }
 
-/**
- * @brief Umístí další skupinu řady 2: vedle předchozí, nebo na nový řádek, když se celá nevejde.
- *
- * @param idx   Index skupiny 0 až 2.
- * @param est_w Odhad šířky skupiny v px (použije se, dokud není změřená).
- * @param x_end Pravý okraj obsahu okna v souřadnicích obrazovky.
- * @param prev_max_x Pravý okraj předchozí skupiny (0 = první skupina).
- */
-static void pv_group_place(int idx, float est_w, float x_end, float prev_max_x)
+void pv_group_place(float measured_w, float est_w, float x_end, float prev_max_x)
 {
     if (prev_max_x <= 0.0f) return;
-    const float w = s_pv.group_w[idx] > 0.0f ? s_pv.group_w[idx] : est_w;
+    const float w = measured_w > 0.0f ? measured_w : est_w;
     const float gap = ui_px(UI_GROUP_GAP);
     if (prev_max_x + gap + w <= x_end) ImGui::SameLine(0.0f, gap);
 }
 
-/** @brief Popisek svisle vystředěný na výšku ovládacího prvku (vedlejší barvou). */
-static void pv_label_control_h(const char *text)
+void pv_label_control_h(const char *text)
 {
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const ImVec2 ts = ImGui::CalcTextSize(text);
@@ -605,17 +604,7 @@ static void pv_label_control_h(const char *text)
 /** @brief Největší počet voleb rozbalovacího pole pv_combo_named() (nejvíc má Zoom: Fit, Fit width a 1x až 8x). */
 #define PCG_COMBO_MAX_ITEMS 12
 
-/**
- * @brief Rozbalovací pole s pevným seznamem voleb a náhledem "Jméno: volba".
- *
- * @param id     ID prvku.
- * @param fmt    Přeložený formát náhledu s jedním %s.
- * @param items  Přeložené volby.
- * @param count  Počet voleb (nejvýš @ref PCG_COMBO_MAX_ITEMS, další se nezobrazí).
- * @param value  Index zvolené volby; mění se výběrem.
- * @return true = volba se změnila.
- */
-static bool pv_combo_named(const char *id, const char *fmt, const char *const *items, int count, int *value)
+bool pv_combo_named(const char *id, const char *fmt, const char *const *items, int count, int *value)
 {
     char previews[PCG_COMBO_MAX_ITEMS][96];
     const char *pv[PCG_COMBO_MAX_ITEMS];
@@ -745,8 +734,6 @@ static const char *const k_mark_blk_item[4] = {"pcg.blk_item0", "pcg.blk_item1",
  */
 static bool pv_section_add_target(const st_PCG_VIEW_ARRANGE *a, unsigned *split, unsigned *from);
 
-static int pv_sel_first_code(const st_PCG_VIEW_ARRANGE *l);
-
 /** @brief Stav upravovaného rozvržení (pv_layout_error()). */
 enum en_PV_LAYOUT_ERROR {
     PV_LAYOUT_OK = 0,   /**< rozvržení je sestavené a platí */
@@ -786,33 +773,20 @@ static void pv_sug_append(const char *text)
 }
 
 /**
- * @brief Vloží do upravovaného rozvržení úsek na index @p k (následující úseky se posunou).
- * @param k Index nového úseku (1 až nsections).
- * @param s Nový úsek.
- * @pre `s_pv.lay.nsections < PCG_VIEW_MAX_SECTIONS`; `s->from` leží mezi začátky sousedních úseků.
- */
-static void pv_section_insert(unsigned k, const st_PCG_VIEW_SECTION *s)
-{
-    st_PCG_VIEW_LAYOUT *lay = &s_pv.lay;
-    for (unsigned j = lay->nsections; j > k; j--) lay->sec[j] = lay->sec[j - 1u];
-    lay->sec[k] = *s;
-    lay->nsections++;
-}
-
-/**
  * @brief Navrhne pravidlo úseku z obrazovky snímku a nastaví ho (tlačítko návrhu v tabulce Sections).
  *
  * Volá mz1500_pcg_view_suggest_rule() pro kódy úseku nad VRAM snímku (při zmrazení je to zmrazený
- * snímek, jiný tělo nedostává). Při úspěchu se ze struktury (kódy `code_min` až `code_max` návrhu)
+ * snímek, jiný tělo nedostává). Při úspěchu návrh použije mz1500_pcg_view_layout_apply_suggest()
+ * (stejné pravidlo jako nástroj MCP): ze struktury (kódy `code_min` až `code_max` návrhu) se
  * udělá vlastní úsek: když `code_min` > začátek úseku, vloží se úsek od `code_min` (část před
  * strukturou si nechá původní pravidlo); když `code_max + 1` < konec úseku, vloží se za strukturu
  * úsek od `code_max + 1` s původním pravidlem. Kdyby úseků bylo víc než
  * @ref PCG_VIEW_MAX_SECTIONS, úsek se nerozdělí, návrh platí pro celý úsek a zpráva to řekne
  * (bez rozsahu struktury). Úsek se strukturou dostane předvolbu, když se s ní návrh shoduje ve
  * všech čtyřech hodnotách (1 x 1, 2 x 2 rows, 2 x 2 columns), jinak Custom s navrženými hodnotami;
- * blok širší než arch změní šířku archu na nejmenší z 16, 32, 40, která blok pojme, jinak na šířku
- * bloku (pojistka: dnes nedosažitelné, obrazovka má 40 sloupců). Při neúspěchu (i neplatný
- * snímek) se nic nemění. Výsledek popisuje `s_pv.sug_msg`.
+ * blok širší než arch změní šířku archu (mz1500_pcg_view_width_for_block()) na nejmenší z 16, 32,
+ * 40, která blok pojme, jinak na šířku bloku (pojistka: dnes nedosažitelné, obrazovka má 40
+ * sloupců). Při neúspěchu (i neplatný snímek) se nic nemění. Výsledek popisuje `s_pv.sug_msg`.
  *
  * @param snap Snímek stavu; nesmí být NULL.
  * @param i    Index úseku (< `s_pv.lay.nsections`).
@@ -831,45 +805,10 @@ static void pv_section_suggest(const st_PCG_SNAPSHOT *snap, unsigned i)
         return;
     }
 
-    /* vyčlenění struktury do vlastního úseku (jen když se nové úseky vejdou) */
-    const bool split_before = sg.code_min > from;
-    const bool split_after = sg.code_max + 1u < to;
-    const unsigned need = (split_before ? 1u : 0u) + (split_after ? 1u : 0u);
-    const bool no_room = need > 0u && lay->nsections + need > PCG_VIEW_MAX_SECTIONS;
-    if (!no_room) {
-        const st_PCG_VIEW_SECTION orig = lay->sec[i];
-        if (split_before) {
-            st_PCG_VIEW_SECTION ns = orig;
-            ns.from = sg.code_min;
-            pv_section_insert(i + 1u, &ns);
-            i++;
-        }
-        if (split_after) {
-            st_PCG_VIEW_SECTION ns = orig;
-            ns.from = sg.code_max + 1u;
-            pv_section_insert(i + 1u, &ns);
-        }
-    }
-    st_PCG_VIEW_SECTION *s = &lay->sec[i];
-
-    /* předvolba, když se s ní návrh shoduje, jinak Custom */
-    static const en_PCG_VIEW_GROUP k_presets[3] = {PCG_VIEW_GROUP_NONE, PCG_VIEW_GROUP_2X2_ROWS, PCG_VIEW_GROUP_2X2_COLS};
-    s->group = PCG_VIEW_GROUP_CUSTOM;
-    for (int k = 0; k < 3; k++) {
-        st_PCG_VIEW_SECTION p = *s;
-        p.group = k_presets[k];
-        unsigned gw, gh, sx, sy;
-        mz1500_pcg_view_section_rule(&p, &gw, &gh, &sx, &sy);
-        if (gw == sg.gw && gh == sg.gh && sx == sg.step_x && sy == sg.step_y) {
-            s->group = k_presets[k];
-            break;
-        }
-    }
-    if (s->group == PCG_VIEW_GROUP_CUSTOM) {
-        s->gw = sg.gw, s->gh = sg.gh, s->step_x = sg.step_x, s->step_y = sg.step_y;
-    } else {
-        mz1500_pcg_view_section_rule(s, &s->gw, &s->gh, &s->step_x, &s->step_y);
-    }
+    /* vyčlenění struktury do vlastního úseku a předvolba / Custom: pravidlo modulu rozvržení */
+    bool no_room = false;
+    i = mz1500_pcg_view_layout_apply_suggest(lay, i, &sg, &no_room);
+    const st_PCG_VIEW_SECTION *s = &lay->sec[i];
 
     char rule[64];
     pv_rule_text(s, rule, sizeof(rule));
@@ -885,17 +824,10 @@ static void pv_section_suggest(const st_PCG_SNAPSHOT *snap, unsigned i)
                  rule, sg.code_min, sg.code_max, pairs);
     }
 
-    /* blok širší než arch: nejmenší z pevných šířek, která ho pojme, jinak šířka bloku */
+    /* blok širší než arch: nejmenší z pevných šířek, která ho pojme, jinak šířka bloku
+     * (druhá možnost se dnes nepoužije: obrazovka má 40 sloupců, gw <= 40) */
     if (sg.gw > (unsigned)s_pv.opts.layout_width) {
-        static const unsigned k_widths[3] = {16, 32, 40};
-        /* dnes se nepoužije (obrazovka má 40 sloupců, gw <= 40); pojistka pro případnou širší obrazovku */
-        unsigned w = sg.gw;
-        for (int k = 0; k < 3; k++) {
-            if (k_widths[k] >= sg.gw) {
-                w = k_widths[k];
-                break;
-            }
-        }
+        const unsigned w = mz1500_pcg_view_width_for_block((unsigned)s_pv.opts.layout_width, sg.gw);
         s_pv.opts.layout_width = (int)w;
         char t[96];
         snprintf(t, sizeof(t), _("Sheet width changed to %u."), w);
@@ -1171,7 +1103,7 @@ static bool pv_section_add_target(const st_PCG_VIEW_ARRANGE *a, unsigned *split,
 }
 
 /**
- * @brief Řada 2 lišty: skupiny (Layout, Zoom), (View, Palette), (Highlight: Used, Changed).
+ * @brief Řada 2 lišty v pohledu Sheet: přepínač pohledu Sheet | Canvas a skupiny (Layout, Zoom), (View, Palette), (Highlight: Used, Changed).
  *
  * Skupina, která se do zbytku řádku celá nevejde, se zalomí na další řádek; nic se neořezává.
  *
@@ -1182,6 +1114,10 @@ static void pv_toolbar_row2(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRAN
 {
     const float x_end = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     const float gap = ui_px(UI_ROW_GAP);
+
+    /* přepínač pohledu Sheet | Canvas */
+    (void)pv_chars_view_switch();
+    ImGui::SameLine(0.0f, ui_px(UI_GROUP_GAP));
 
     /* skupina 1: Layout, Zoom */
     ImGui::BeginGroup();
@@ -1198,7 +1134,7 @@ static void pv_toolbar_row2(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRAN
     float prev_max = ImGui::GetItemRectMax().x;
 
     /* skupina 2: View, Palette */
-    pv_group_place(1, ui_px(320.0f), x_end, prev_max);
+    pv_group_place(s_pv.group_w[1], ui_px(320.0f), x_end, prev_max);
     ImGui::BeginGroup();
     const char *vl[4] = {_("Color"), _("Blue"), _("Red"), _("Green")};
     (void)pv_combo_named("##pcg_view", _("View: %s"), vl, 4, &s_pv.opts.view);
@@ -1210,7 +1146,7 @@ static void pv_toolbar_row2(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRAN
     prev_max = ImGui::GetItemRectMax().x;
 
     /* skupina 3: Highlight: Used, Changed */
-    pv_group_place(2, ui_px(260.0f), x_end, prev_max);
+    pv_group_place(s_pv.group_w[2], ui_px(260.0f), x_end, prev_max);
     ImGui::BeginGroup();
     pv_label_control_h(_("Highlight:"));
     ImGui::SameLine(0.0f, gap);
@@ -1230,12 +1166,7 @@ static void pv_toolbar_row2(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRAN
  * Výběr: znak, kopie bajtů, skok do Memory Browseru
  * ================================================================ */
 
-/**
- * @brief Vybere jeden znak a požádá o odrolování archu k němu.
- * @param a    Sestavené rozvržení.
- * @param code Kód znaku (nad 1023 se ořízne).
- */
-static void pv_select_code(const st_PCG_VIEW_ARRANGE *a, unsigned code)
+void pv_select_code(const st_PCG_VIEW_ARRANGE *a, unsigned code)
 {
     if (code >= MZ1500_PCG_CHARS) code = MZ1500_PCG_CHARS - 1;
     unsigned c = 0, r = 0;
@@ -1278,8 +1209,7 @@ static void pv_bytes_text(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE
     }
 }
 
-/** @brief Copy bytes: bajty tří rovin všech znaků výběru do schránky. */
-static void pv_copy_bytes(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *a)
+void pv_copy_bytes(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *a)
 {
     static char buf[MZ1500_PCG_CHARS * 96];
     pv_bytes_text(snap, a, buf, sizeof(buf));
@@ -1309,14 +1239,15 @@ static void pv_show_in_membrowser(unsigned code)
  * Arch
  * ================================================================ */
 
-/**
- * @brief Pruh upozornění nad archem (nejvýš jeden, podle pořadí důležitosti).
- * @param snap Snímek.
- * Pruh 3 (paleta stroje má jedinou barvu) jen při paletě Machine a pohledu Color.
- * @return Číslo zobrazeného pruhu: 0 žádný, 1 data nejsou, 2 vrstva PCG vypnutá, 3 paleta jedné barvy.
- */
-static int pv_notice(const st_PCG_SNAPSHOT *snap)
+int pv_notice(const st_PCG_SNAPSHOT *snap, bool palette_bar)
 {
+    if (pv_project_mode()) {
+        /* režim Project má přednost: okno neukazuje stroj */
+        char text[320];
+        snprintf(text, sizeof(text), _("Showing the project %s, not the machine."), pv_project_name());
+        if (ui_notice_bar("pcg_notice", text, _L("Back to Live##pcg_live_bar"), ICON_LC_RADIO)) pv_project_back_to_live_request();
+        return 4;
+    }
     if (!snap->valid) {
         (void)ui_notice_bar("pcg_notice", _("PCG data is not available."), NULL, NULL);
         return 1;
@@ -1325,8 +1256,7 @@ static int pv_notice(const st_PCG_SNAPSHOT *snap)
         (void)ui_notice_bar("pcg_notice", _("PCG layer is off (MZ-700 mode)."), NULL, NULL);
         return 2;
     }
-    /* jen v pohledu Color: v pohledu na jednu rovinu se paleta neuplatní */
-    if (s_pv.opts.palette_mode == PCG_VIEW_PAL_MACHINE && s_pv.opts.view == PCG_VIEW_COLOR) {
+    if (s_pv.opts.palette_mode == PCG_VIEW_PAL_MACHINE && palette_bar) {
         bool single = true;
         for (int i = 1; i < 8; i++) {
             if ((snap->palette[i] & 7) != (snap->palette[0] & 7)) single = false;
@@ -1339,6 +1269,35 @@ static int pv_notice(const st_PCG_SNAPSHOT *snap)
         }
     }
     return 0;
+}
+
+void pv_bp_create(const st_PCG_BP_SPEC *spec)
+{
+    int id = -1;
+    char m[96];
+    switch (pcg_window_break_on_write(spec, &id)) {
+        case PCG_BP_RESULT_CREATED:
+            snprintf(m, sizeof(m), _("Write breakpoint %d created."), id);
+            pv_status_message(m, UI_STATUS_OK);
+            break;
+        case PCG_BP_RESULT_EXISTS:
+            /* opakovaný klik na tentýž znak nebo buňku: druhý stejný breakpoint nevzniká */
+            snprintf(m, sizeof(m), _("Write breakpoint %d already exists."), id);
+            pv_status_message(m, UI_STATUS_IDLE);
+            break;
+        default:
+            pv_status_message(_("The breakpoint could not be created."), UI_STATUS_ERROR);
+            break;
+    }
+}
+
+void pv_bp_char_menu_item(int code)
+{
+    st_PCG_BP_SPEC spec;
+    const bool ok = code >= 0 && mz1500_pcg_screen_bp_char((unsigned)code, &spec);
+    if (ImGui::MenuItem(_L("Break on write to this character##pcg_bp_char"), NULL, false, ok) && ok) pv_bp_create(&spec);
+    ui_test_mark("pcg.bp_char");
+    if (ok) ui_tooltip(_("Breaks when the CPU of the machine writes to any of the 24 bytes of the character while a PCG plane is mapped."));
 }
 
 /**
@@ -1356,9 +1315,10 @@ static void pv_char_tooltip(unsigned code)
 }
 
 /**
- * @brief Klávesy archu: šipky (se Shift rozšíření), Home / End, PgUp / PgDn, Ctrl+G, Ctrl+C, F.
+ * @brief Klávesy archu: šipky (se Shift rozšíření), Home / End, PgUp / PgDn, Ctrl+G, Ctrl+C, F, Enter (pohled Canvas).
  *
- * Volá se jen při fokusu archu. Navigační klávesy si arch přivlastní (SetKeyOwner),
+ * Volá se jen při fokusu archu. Ctrl+C dá text bajtů do schránky systému (Copy bytes) a znaky
+ * výběru do schránky okna (pv_edit_copy()). Navigační klávesy si arch přivlastní (SetKeyOwner),
  * aby jimi navigace ImGui nepřesouvala fokus na jiné prvky. Žádná z kláves nekoliduje
  * s globálními zkratkami emulátoru (ty mají Alt, nebo jsou to F10 až F12).
  *
@@ -1406,12 +1366,72 @@ static void pv_sheet_keys(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE
         ui_window_key_consume(ImGuiKey_G);
     }
     if (io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_C, false)) {
+        /* text bajtů do schránky systému a znaky výběru do schránky okna (vložení Ctrl+V) */
         pv_copy_bytes(snap, l);
+        pv_edit_copy(snap, l);
         ui_window_key_consume(ImGuiKey_C);
     }
     if (!io.KeyCtrl && !io.KeyAlt && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_F, false)) {
-        s_pv.frozen = !s_pv.frozen;
+        if (!pv_project_mode()) s_pv.frozen = !s_pv.frozen; /* v režimu Project se nezmrazuje */
         ui_window_key_consume(ImGuiKey_F);
+    }
+    if (!io.KeyCtrl && !io.KeyAlt && !io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Enter, false)) {
+        /* Enter: výběr na plátno (pohled Canvas) */
+        s_pv.opts.chars_view = PCG_VIEW_CHARS_CANVAS;
+        ui_window_key_consume(ImGuiKey_Enter);
+    }
+}
+
+int pv_fit_zoom(int opt_zoom, float avail_w, float avail_h, unsigned content_w_px, unsigned content_h_px)
+{
+    if (opt_zoom != PCG_VIEW_ZOOM_FIT && opt_zoom != PCG_VIEW_ZOOM_FIT_WIDTH) return opt_zoom;
+    /* Fit: obsah se vejde celý; Fit width: jen na šířku, na výšku se roluje */
+    const float fx = avail_w / (float)(content_w_px ? content_w_px : 1u);
+    const float fy = avail_h / (float)(content_h_px ? content_h_px : 1u);
+    int zoom = (int)floorf((opt_zoom == PCG_VIEW_ZOOM_FIT_WIDTH || fx < fy) ? fx : fy);
+    if (zoom < 1) zoom = 1;
+    if (zoom > PCG_FIT_ZOOM_MAX) zoom = PCG_FIT_ZOOM_MAX;
+    return zoom;
+}
+
+void pv_wheel_zoom(int *opt_zoom, st_PV_ZOOM_ANCHOR *za, int zoom, bool hovered, ImGuiID hit_id, ImVec2 origin, float unit)
+{
+    ImGuiIO &io = ImGui::GetIO();
+    ImGuiWindow *win = ImGui::GetCurrentWindow();
+    if (za->pending) {
+        /* snímek po změně: obsah už má nový rozměr; SetScroll se uplatní při dalším Begin, kdy
+         * ImGui zná nový rozměr obsahu (jinak by rolování ořízl podle starého) */
+        const float sx0 = origin.x - win->Pos.x + win->Scroll.x; /* levý okraj obsahu v obsahu karty */
+        const float sy0 = origin.y - win->Pos.y + win->Scroll.y;
+        ImGui::SetScrollX(sx0 + za->u * unit - za->vx);
+        ImGui::SetScrollY(sy0 + za->v * unit - za->vy);
+        za->pending = false;
+    }
+    if (!hovered || !io.KeyCtrl) return;
+    /* ImGui 1.92.6 s Ctrl kolečkem neroluje (UpdateMouseWheel() při io.KeyCtrl končí);
+     * vlastnictví obou os kolečka je pojistka pro případ, že by se to změnilo (platí od
+     * příštího snímku, drží se, dokud je kurzor nad obsahem s Ctrl) */
+    ImGui::SetKeyOwner(ImGuiKey_MouseWheelY, hit_id);
+    ImGui::SetKeyOwner(ImGuiKey_MouseWheelX, hit_id);
+    if (io.MouseWheel == 0.0f) return;
+    /* nahoru: o 1, při skutečném zvětšení >= 8 (Fit smí až 16) beze změny; dolů: skutečné - 1,
+     * oříznuté na 8; nikdy ne pod 1 */
+    int nz = zoom;
+    if (io.MouseWheel > 0.0f) {
+        if (zoom < PCG_VIEW_ZOOM_MAX) nz = zoom + 1;
+    } else {
+        nz = zoom - 1;
+        if (nz > PCG_VIEW_ZOOM_MAX) nz = PCG_VIEW_ZOOM_MAX;
+        if (nz < 1) nz = 1;
+    }
+    if (nz != zoom && nz != *opt_zoom) {
+        const ImVec2 m = io.MousePos;
+        *opt_zoom = nz;
+        za->pending = true;
+        za->u = (m.x - origin.x) / unit;
+        za->v = (m.y - origin.y) / unit;
+        za->vx = m.x - win->Pos.x;
+        za->vy = m.y - win->Pos.y;
     }
 }
 
@@ -1443,16 +1463,8 @@ static void pv_sheet(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_LAYOUT *lay,
     const float pad = ui_px(PCG_SHEET_PAD);
     const float sb = ImGui::GetStyle().ScrollbarSize;
 
-    /* zoom: celé body obrazovky na bod znaku, nezávisle na měřítku UI */
-    int zoom = s_pv.opts.zoom;
-    if (zoom == PCG_VIEW_ZOOM_FIT || zoom == PCG_VIEW_ZOOM_FIT_WIDTH) {
-        /* Fit: arch se vejde celý; Fit width: jen na šířku (svislý posuvník je započtený), na výšku se roluje */
-        const float fx = (size.x - hdr_w - 2.0f * pad - sb) / (float)(l->width * 8u);
-        const float fy = (size.y - hdr_h - 2.0f * pad - sb) / (float)(rows * 8u);
-        zoom = (int)floorf((zoom == PCG_VIEW_ZOOM_FIT_WIDTH || fx < fy) ? fx : fy);
-        if (zoom < 1) zoom = 1;
-        if (zoom > PCG_FIT_ZOOM_MAX) zoom = PCG_FIT_ZOOM_MAX;
-    }
+    /* zoom: celé body obrazovky na bod znaku, nezávisle na měřítku UI; Fit width má svislý posuvník započtený */
+    const int zoom = pv_fit_zoom(s_pv.opts.zoom, size.x - hdr_w - 2.0f * pad - sb, size.y - hdr_h - 2.0f * pad - sb, l->width * 8u, rows * 8u);
     const float cell = (float)(zoom * 8);
 
     pv_sheet_update(snap, l, colors);
@@ -1483,14 +1495,17 @@ static void pv_sheet(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_LAYOUT *lay,
         if (fr > (float)(rows - 1)) fr = (float)(rows - 1);
         const unsigned mc = (unsigned)fc;
         const unsigned mr = (unsigned)fr;
-        if (ImGui::IsItemActivated()) {
+        /* výběr pozicí myši jen při stisku a tažení myší; aktivace z klávesnice (Space, Enter
+         * při navigaci) by jinak vybrala znak pod náhodně stojící myší */
+        const bool mouse_l = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+        if (ImGui::IsItemActivated() && mouse_l) {
             if (!ImGui::GetIO().KeyShift) {
                 s_pv.anc_c = mc;
                 s_pv.anc_r = mr;
             }
             s_pv.cur_c = mc;
             s_pv.cur_r = mr;
-        } else if (ImGui::IsItemActive()) {
+        } else if (ImGui::IsItemActive() && mouse_l) {
             s_pv.cur_c = mc;
             s_pv.cur_r = mr;
         }
@@ -1500,49 +1515,18 @@ static void pv_sheet(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_LAYOUT *lay,
             s_pv.hover_c = mc;
             s_pv.hover_r = mr;
         }
+        /* dvojklik na znak: výběr na plátno (pohled Canvas) */
+        if (hit_hovered && s_pv.hover_code >= 0 && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) s_pv.opts.chars_view = PCG_VIEW_CHARS_CANVAS;
+        /* pravý klik nad znakem: nabídka s breakpointem (znak se zapamatuje při otevření) */
+        if (hit_hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) s_pv.ctx_code = s_pv.hover_code;
+        if (ImGui::BeginPopupContextItem("##pcg_sheet_ctx")) {
+            pv_bp_char_menu_item(s_pv.ctx_code);
+            ImGui::EndPopup();
+        }
 
         /* Ctrl + kolečko nad archem: zvětšení o 1 (z Fit od skutečně použitého zvětšení, výsledek je
          * pevná hodnota); bod archu pod kurzorem zůstane pod kurzorem */
-        {
-            ImGuiIO &io = ImGui::GetIO();
-            ImGuiWindow *win = ImGui::GetCurrentWindow();
-            if (s_pv.zoom_anchor) {
-                /* snímek po změně: arch už má nový rozměr; SetScroll se uplatní při dalším Begin, kdy
-                 * ImGui zná nový rozměr obsahu (jinak by rolování ořízl podle starého) */
-                const float sx0 = smin.x - win->Pos.x + win->Scroll.x; /* levý okraj archu v obsahu karty */
-                const float sy0 = smin.y - win->Pos.y + win->Scroll.y;
-                ImGui::SetScrollX(sx0 + s_pv.zoom_anchor_u * cell - s_pv.zoom_anchor_vx);
-                ImGui::SetScrollY(sy0 + s_pv.zoom_anchor_v * cell - s_pv.zoom_anchor_vy);
-                s_pv.zoom_anchor = false;
-            }
-            if (hit_hovered && io.KeyCtrl) {
-                /* ImGui 1.92.6 s Ctrl kolečkem neroluje (UpdateMouseWheel() při io.KeyCtrl končí);
-                 * vlastnictví obou os kolečka je pojistka pro případ, že by se to změnilo (platí od
-                 * příštího snímku, drží se, dokud je kurzor nad archem s Ctrl) */
-                ImGui::SetKeyOwner(ImGuiKey_MouseWheelY, hit_id);
-                ImGui::SetKeyOwner(ImGuiKey_MouseWheelX, hit_id);
-                if (io.MouseWheel != 0.0f) {
-                    /* nahoru: o 1, při skutečném zvětšení >= 8 (Fit smí až 16) beze změny; dolů: skutečné - 1,
-                     * oříznuté na 8; nikdy ne pod 1 */
-                    int nz = zoom;
-                    if (io.MouseWheel > 0.0f) {
-                        if (zoom < PCG_VIEW_ZOOM_MAX) nz = zoom + 1;
-                    } else {
-                        nz = zoom - 1;
-                        if (nz > PCG_VIEW_ZOOM_MAX) nz = PCG_VIEW_ZOOM_MAX;
-                        if (nz < 1) nz = 1;
-                    }
-                    if (nz != zoom && nz != s_pv.opts.zoom) {
-                        s_pv.opts.zoom = nz;
-                        s_pv.zoom_anchor = true;
-                        s_pv.zoom_anchor_u = (m.x - smin.x) / cell;
-                        s_pv.zoom_anchor_v = (m.y - smin.y) / cell;
-                        s_pv.zoom_anchor_vx = m.x - win->Pos.x;
-                        s_pv.zoom_anchor_vy = m.y - win->Pos.y;
-                    }
-                }
-            }
-        }
+        pv_wheel_zoom(&s_pv.opts.zoom, &s_pv.sheet_anchor, zoom, hit_hovered, hit_id, smin, cell);
 
         /* kolik řádků archu je vidět (krok PgUp / PgDn) */
         {
@@ -1555,8 +1539,8 @@ static void pv_sheet(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_LAYOUT *lay,
         if (ImGui::GetFocusID() == hit_id && ImGui::IsWindowFocused()) pv_sheet_keys(snap, l, rows, hit_id);
 
         /* textura archu (alfa: průhledné body ukazují černou kartu) */
-        if (s_pv.tex && !s_pv.sheet_overflow) {
-            dl->AddImage((ImTextureID)(intptr_t)s_pv.tex, smin, smax);
+        if (s_pv.tex.tex && !s_pv.sheet_overflow) {
+            dl->AddImage((ImTextureID)(intptr_t)s_pv.tex.tex, smin, smax);
         }
 
         /* prázdná místa barvou pozadí okna */
@@ -1726,25 +1710,7 @@ static void pv_sheet(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_LAYOUT *lay,
  * Pravý sloupec: karty SELECTION, PALETTE, CHARACTER
  * ================================================================ */
 
-/** @brief Velikost náhledu výběru (čtverec) v logických px. */
-#define PCG_PREVIEW_SIDE 288.0f
-/** @brief Největší strana výběru ve znacích, kterou náhled ještě kreslí. */
-#define PCG_PREVIEW_MAX_CHARS 8
-/** @brief Nejmenší šířka znaku v náhledu (px), od které se do rohu znaku píše jeho kód. */
-#define PCG_PREVIEW_LABEL_MIN_PX 48.0f
-/** @brief Největší strana políčka palety v logických px. */
-#define PCG_SWATCH_MAX 32.0f
-
-/**
- * @brief Začne kartu pravého sloupce: plocha UI_COL_CARD s okrajem, nadpis verzálkami vlevo a údaj vpravo.
- *
- * @param id      ID podřízeného okna karty.
- * @param caption Přeložený nadpis (na verzálky se převádí při kreslení).
- * @param info    Údaj vpravo v nadpisu (mono); NULL = bez údaje.
- * @return true = obsah karty se má kreslit.
- * @post Volající MUSÍ zavolat pv_card_end() bez ohledu na návratovou hodnotu.
- */
-static bool pv_card_begin(const char *id, const char *caption, const char *info)
+bool pv_card_begin(const char *id, const char *caption, const char *info)
 {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ui_col(UI_COL_CARD));
     ImGui::PushStyleColor(ImGuiCol_Border, ui_col(UI_COL_BORDER));
@@ -1776,19 +1742,13 @@ static bool pv_card_begin(const char *id, const char *caption, const char *info)
     return true;
 }
 
-/** @brief Uzavře kartu z pv_card_begin() a nechá pod ní mezeru. */
-static void pv_card_end(void)
+void pv_card_end(void)
 {
     ImGui::EndChild();
     ImGui::Dummy(ImVec2(1.0f, ui_px(UI_ROW_GAP)));
 }
 
-/**
- * @brief První znak výběru (po řádcích pozic, bez prázdných míst).
- * @param l Sestavené rozvržení.
- * @return Kód, nebo -1, když výběr obsahuje jen prázdná místa.
- */
-static int pv_sel_first_code(const st_PCG_VIEW_ARRANGE *l)
+int pv_sel_first_code(const st_PCG_VIEW_ARRANGE *l)
 {
     unsigned c0, r0, c1, r1;
     pv_sel_rect(&c0, &r0, &c1, &r1);
@@ -1800,8 +1760,23 @@ static int pv_sel_first_code(const st_PCG_VIEW_ARRANGE *l)
     return -1;
 }
 
+unsigned pv_sel_codes(const st_PCG_VIEW_ARRANGE *l, uint16_t out[MZ1500_PCG_CHARS])
+{
+    if (!l) return 0;
+    unsigned c0, r0, c1, r1;
+    pv_sel_rect(&c0, &r0, &c1, &r1);
+    unsigned n = 0;
+    for (unsigned r = r0; r <= r1; r++)
+        for (unsigned c = c0; c <= c1; c++) {
+            const int code = mz1500_pcg_view_layout_code_at(l, c, r);
+            if (code >= 0 && n < MZ1500_PCG_CHARS) out[n++] = (uint16_t)code;
+        }
+    return n;
+}
+
 /**
- * @brief Karta SELECTION: zvětšený náhled výběru, Copy bytes, Show in Memory Browser.
+ * @brief Karta SELECTION: zvětšený náhled výběru, Copy bytes, Show in Memory Browser, New sprite from selection
+ *        a Export... (znaky výběru jako zdroj ASM nebo hex; výběr jen z prázdných míst ho má zakázané).
  *
  * Náhled je čtverec PCG_PREVIEW_SIDE; bod má celý počet px (výběr větší než 1 znak se
  * zmenší na celé násobky). Body s indexem 0 (průhledné) se nekreslí, je pod nimi černá.
@@ -1822,6 +1797,7 @@ static void pv_card_selection(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARR
 
     if (pv_card_begin("##pcg_card_sel", _("Selection"), info)) {
         const float avail = ImGui::GetContentRegionAvail().x;
+        const float x_end = ImGui::GetCursorScreenPos().x + avail;
         float side = ui_px(PCG_PREVIEW_SIDE);
         if (side > avail) side = floorf(avail);
         const unsigned n = sw > sh ? sw : sh;
@@ -1889,6 +1865,29 @@ static void pv_card_selection(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARR
         ui_test_mark("pcg.show_mb");
         ImGui::EndDisabled();
 #endif
+        /* sprite z obdélníku pozic výběru (prázdná místa = prázdné buňky); nejvýš 40 x 25 */
+        const bool too_big = sw > PCG_SPRITE_W_MAX || sh > PCG_SPRITE_H_MAX;
+        ImGui::BeginDisabled(too_big);
+        if (ui_button(_L("New sprite from selection##pcg_sel_new_sprite"), UI_BUTTON_DEFAULT) && !too_big) {
+            char name[PCG_SPRITE_NAME_MAX];
+            pv_doc_unique_name("sprite", name, sizeof(name));
+            st_PCG_SPRITE s;
+            if (mz1500_pcg_sprite_init(&s, name, 1, 1) && mz1500_pcg_sprite_from_sheet(&s, l, c0, r0, sw, sh)) (void)pv_sprites_add_and_show(&s);
+        }
+        ui_test_mark("pcg.sel_new_sprite");
+        ImGui::EndDisabled();
+        if (too_big && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ui_tooltip_show(_("Selection is larger than 40 x 25."));
+        else if (!too_big) ui_tooltip(_("Make a sprite from the selected positions"));
+
+        /* export znaků výběru (po řádcích pozic, bez prázdných míst); na stejný řádek, když se vejde */
+        const char *exp_lbl = _L("Export...##pcg_sel_export");
+        const float exp_w = ImGui::CalcTextSize(exp_lbl, NULL, true).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+        if (ImGui::GetItemRectMax().x + ui_px(UI_ROW_GAP) + exp_w <= x_end) ImGui::SameLine(0.0f, ui_px(UI_ROW_GAP));
+        ImGui::BeginDisabled(first < 0);
+        if (ui_button(exp_lbl, UI_BUTTON_DEFAULT) && first >= 0) pv_text_export_open(true);
+        ui_test_mark("pcg.sel_export");
+        ImGui::EndDisabled();
+        if (first >= 0) ui_tooltip(_("Export the selected characters as assembler source or hex"));
     }
     pv_card_end();
 }
@@ -1958,7 +1957,7 @@ static void pv_card_palette(const st_PCG_SNAPSHOT *snap)
  * @param snap Platný snímek.
  * @param l    Sestavené rozvržení.
  */
-static void pv_card_character(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l)
+void pv_card_character(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l)
 {
     const int first = pv_sel_first_code(l);
     if (pv_card_begin("##pcg_card_char", _("Character"), NULL)) {
@@ -2065,8 +2064,6 @@ static void pv_card_character(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARR
 
 /** @brief Klíč souborového dialogu exportu (v aplikaci jedinečný). */
 #define PCG_EXPORT_FD_KEY "PcgExportFch"
-/** @brief Kolik snímků UI zůstane zpráva o uložení ve stavovém řádku. */
-#define PCG_STATUS_FRAMES 240
 
 /**
  * @brief Složí obrázek exportu a zakóduje ho do PNG.
@@ -2110,13 +2107,7 @@ static uint8_t *pv_export_encode(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_
     return png;
 }
 
-/**
- * @brief Připraví text modálu Export Failed (příčina, soubor, systémová chyba) a modál otevře.
- * @param cause  Přeložená příčina.
- * @param path   Cílový soubor.
- * @param err_no errno, 0 = bez systémové chyby.
- */
-static void pv_export_error(const char *cause, const char *path, int err_no)
+void pv_export_error(const char *cause, const char *path, int err_no)
 {
     char file_line[400];
     snprintf(file_line, sizeof(file_line), _("File: %s"), path);
@@ -2126,10 +2117,37 @@ static void pv_export_error(const char *cause, const char *path, int err_no)
     s_pv.error_open = true;
 }
 
+bool pv_export_write_file(const char *path, const void *data, size_t len)
+{
+    errno = 0;
+    FILE *f = g_fopen(path, "wb");
+    if (!f) {
+        pv_export_error(_("Cannot open the file for writing."), path, errno);
+        return false;
+    }
+    errno = 0;
+    const size_t wr = fwrite(data, 1, len, f);
+    const int e_write = errno;
+    if (wr != len) {
+        fclose(f);
+        pv_export_error(_("Writing to the file failed; the file may be incomplete."), path, e_write);
+        return false;
+    }
+    errno = 0;
+    if (fclose(f) != 0) {
+        pv_export_error(_("Closing the file failed; the data may not be complete on the disk."), path, errno);
+        return false;
+    }
+    gchar *base = g_path_get_basename(path);
+    char msg[160];
+    snprintf(msg, sizeof(msg), _("Saved to %s"), base);
+    g_free(base);
+    pv_status_message(msg, UI_STATUS_OK);
+    return true;
+}
+
 /**
- * @brief Zapíše export do souboru PNG (g_fopen(): cesta v UTF-8 i na Windows) a ohlásí výsledek.
- *
- * Úspěch ukáže stavový řádek (jméno souboru), chybu modál Export Failed s příčinou podle kroku.
+ * @brief Zapíše export archu do souboru PNG a ohlásí výsledek (pv_export_write_file()).
  *
  * @param snap Platný snímek.
  * @param l    Sestavené rozvržení.
@@ -2146,33 +2164,9 @@ static bool pv_export_save(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANG
         pv_export_error(_("The PNG image could not be created."), path, 0);
         return false;
     }
-    errno = 0;
-    FILE *f = g_fopen(path, "wb");
-    if (!f) {
-        const int e = errno;
-        g_free(png);
-        pv_export_error(_("Cannot open the file for writing."), path, e);
-        return false;
-    }
-    errno = 0;
-    const size_t wr = fwrite(png, 1, len, f);
-    const int e_write = errno;
+    const bool ok = pv_export_write_file(path, png, len);
     g_free(png);
-    if (wr != len) {
-        fclose(f);
-        pv_export_error(_("Writing to the file failed; the file may be incomplete."), path, e_write);
-        return false;
-    }
-    errno = 0;
-    if (fclose(f) != 0) {
-        pv_export_error(_("Closing the file failed; the data may not be complete on the disk."), path, errno);
-        return false;
-    }
-    gchar *base = g_path_get_basename(path);
-    snprintf(s_pv.status_msg, sizeof(s_pv.status_msg), _("Saved to %s"), base);
-    g_free(base);
-    s_pv.status_frames = PCG_STATUS_FRAMES;
-    return true;
+    return ok;
 }
 
 /** @brief Otevře souborový dialog pro uložení exportu (v testech nic: testy nemají souborový dialog). */
@@ -2285,19 +2279,29 @@ static void pv_export_dialogs(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARR
  * Stavový řádek
  * ================================================================ */
 
+void pv_status_message(const char *text, en_UI_STATUS tone)
+{
+    snprintf(s_pv.status_msg, sizeof(s_pv.status_msg), "%s", text ? text : "");
+    s_pv.status_tone = tone;
+    s_pv.status_frames = PCG_STATUS_FRAMES;
+}
+
 /**
- * @brief Stavový řádek: počty vlevo, znak pod myší (nebo aktivní znak) uprostřed, Live / Frozen s kontrolkou vpravo.
- * @param l Sestavené rozvržení.
+ * @brief Stavový řádek: počty vlevo, uprostřed znak pod myší (nebo aktivní znak), v záložce Screen
+ *        buňka pod myší (nebo aktivní buňka), vpravo Live / Frozen / Project s kontrolkou.
+ * @param snap Snímek.
+ * @param l    Sestavené rozvržení.
  */
-static void pv_statusline(const st_PCG_VIEW_ARRANGE *l)
+static void pv_statusline(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l)
 {
     char left[128];
     snprintf(left, sizeof(left), _("Defined: %u    Used: %u    Changed: %u"), s_pv.n_defined, s_pv.n_used, s_pv.n_changed);
-    const char *right = s_pv.frozen ? _("Frozen") : _("Live");
+    const bool project = pv_project_mode();
+    const char *right = project ? _("Project") : s_pv.frozen ? _("Frozen") : _("Live");
     if (s_pv.status_frames > 0) {
-        /* zpráva o uložení exportu má na chvíli přednost před počty */
+        /* zpráva (uložení exportu a podobně) má na chvíli přednost před počty */
         s_pv.status_frames--;
-        ui_statusline_tone(s_pv.status_msg, UI_STATUS_OK, right);
+        ui_statusline_tone(s_pv.status_msg, s_pv.status_tone, right);
     } else {
         ui_statusline(left, false, right);
     }
@@ -2308,19 +2312,29 @@ static void pv_statusline(const st_PCG_VIEW_ARRANGE *l)
     if (rr.z > rr.x) {
         const float d = ui_px(8.0f);
         const float gap = ui_px(6.0f);
-        ui_led_draw(dl, ImVec2(rr.x - gap - d, floorf((rr.y + rr.w - d) * 0.5f)), d, s_pv.frozen ? UI_STATUS_WARN : UI_STATUS_OK);
+        const en_UI_STATUS led = project ? UI_STATUS_IDLE : s_pv.frozen ? UI_STATUS_WARN : UI_STATUS_OK;
+        ui_led_draw(dl, ImVec2(rr.x - gap - d, floorf((rr.y + rr.w - d) * 0.5f)), d, led);
 
-        /* uprostřed znak pod myší, jinak aktivní znak výběru */
-        unsigned c = s_pv.cur_c, r = s_pv.cur_r;
-        int code = mz1500_pcg_view_layout_code_at(l, c, r);
-        if (s_pv.hover_code >= 0) {
-            c = s_pv.hover_c;
-            r = s_pv.hover_r;
-            code = s_pv.hover_code;
+        /* uprostřed znak pod myší, jinak aktivní znak výběru (v záložce Screen buňka) */
+        char mid[64];
+        mid[0] = 0;
+        if (s_pv.opts.tab == PCG_VIEW_TAB_SCREEN) {
+            pv_screen_status_mid(snap, mid, sizeof(mid));
+        } else if (s_pv.opts.tab == PCG_VIEW_TAB_SPRITES) {
+            pv_sprites_status_mid(mid, sizeof(mid));
+        } else if (s_pv.opts.chars_view == PCG_VIEW_CHARS_CANVAS) {
+            pv_canvas_status_mid(snap, mid, sizeof(mid));
+        } else {
+            unsigned c = s_pv.cur_c, r = s_pv.cur_r;
+            int code = mz1500_pcg_view_layout_code_at(l, c, r);
+            if (s_pv.hover_code >= 0) {
+                c = s_pv.hover_c;
+                r = s_pv.hover_r;
+                code = s_pv.hover_code;
+            }
+            if (code >= 0) snprintf(mid, sizeof(mid), _("0x%03X  x %u  y %u"), (unsigned)code, c, r);
         }
-        if (code >= 0) {
-            char mid[64];
-            snprintf(mid, sizeof(mid), _("0x%03X  x %u  y %u"), (unsigned)code, c, r);
+        if (mid[0]) {
             ImGui::PushFont(NULL, UI_FONT_SMALL);
             const ImVec2 ts = ImGui::CalcTextSize(mid);
             const ImVec2 wmin = ImGui::GetWindowContentRegionMin();
@@ -2334,6 +2348,7 @@ static void pv_statusline(const st_PCG_VIEW_ARRANGE *l)
 #ifdef MZTEST_HEADLESS
     snprintf(s_test.status_left, sizeof(s_test.status_left), "%s", left);
     snprintf(s_test.status_right, sizeof(s_test.status_right), "%s", right);
+    snprintf(s_test.status_msg, sizeof(s_test.status_msg), "%s", s_pv.status_frames > 0 ? s_pv.status_msg : "");
 #endif
 }
 
@@ -2341,9 +2356,11 @@ static void pv_statusline(const st_PCG_VIEW_ARRANGE *l)
  * Okno
  * ================================================================ */
 
-extern "C" void pcg_view_ui_render(const st_PCG_SNAPSHOT *snap, bool *p_open)
+extern "C" void pcg_view_ui_render(const st_PCG_SNAPSHOT *live, bool *p_open)
 {
     pv_init_once();
+    /* režim Project: tělo kreslí z dat projektu místo snímku stroje */
+    const st_PCG_SNAPSHOT *snap = pv_effective_snap(live);
 
     /* Okno bylo aspoň jeden snímek zavřené (zavřel ho kdokoli: křížek, Esc, nabídka, zkratka):
      * uvolnit texturu a zahodit předchozí kopii rovin a značky změn, aby se změny z doby
@@ -2366,6 +2383,8 @@ extern "C" void pcg_view_ui_render(const st_PCG_SNAPSHOT *snap, bool *p_open)
         pv_select_code(l, s_pv.focus_req_code);
         s_pv.focus_req = false;
         s_pv.char_edit = false;
+        /* znak je vidět v archu (Characters) i v mapě a mini-archu (Screen); Sprites ho neukazuje */
+        if (s_pv.opts.tab == PCG_VIEW_TAB_SPRITES) s_pv.opts.tab = PCG_VIEW_TAB_CHARACTERS;
     }
 
     if (snap->valid && !s_pv.frozen) {
@@ -2391,9 +2410,21 @@ extern "C" void pcg_view_ui_render(const st_PCG_SNAPSHOT *snap, bool *p_open)
     }
     if (ui_window_begin(&spec, p_open)) {
         const bool do_close = ui_window_escape_pressed();
-        if (pv_toolbar_row1() && snap->valid) s_pv.export_req = true;
-        pv_toolbar_row2(snap, l);
-        /* volby mohl změnit panel Layout: rozvržení pro zbytek snímku se bere až v příštím snímku */
+        /* Esc při tažení na plátně zruší náhled tvaru, okno nezavře */
+        const bool canvas_busy = pv_canvas_busy();
+        if (pv_toolbar_row1(snap, live) && snap->valid) s_pv.export_req = true;
+        const int tab = s_pv.opts.tab;
+        const bool canvas = (tab == PCG_VIEW_TAB_CHARACTERS) && s_pv.opts.chars_view == PCG_VIEW_CHARS_CANVAS;
+        if (tab == PCG_VIEW_TAB_SCREEN) {
+            pv_screen_toolbar_row2(snap);
+        } else if (tab == PCG_VIEW_TAB_SPRITES) {
+            pv_sprites_toolbar_row2();
+        } else if (canvas) {
+            pv_canvas_toolbar_row2(snap, l);
+        } else {
+            pv_toolbar_row2(snap, l);
+            /* volby mohl změnit panel Layout: rozvržení pro zbytek snímku se bere až v příštím snímku */
+        }
 
         uint8_t colors[8][4];
         mz1500_pcg_view_colors(snap->palette, snap->color_rgb, (en_PCG_VIEW_PLANES)s_pv.opts.view,
@@ -2409,40 +2440,72 @@ extern "C" void pcg_view_ui_render(const st_PCG_SNAPSHOT *snap, bool *p_open)
         int notice = 0;
         if (ImGui::BeginChild("##pcg_left", ImVec2(left_w, body_h > 1.0f ? body_h : 1.0f), ImGuiChildFlags_None,
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-            notice = pv_notice(snap);
-            if (snap->valid) {
-                const ImVec2 sa = ImGui::GetContentRegionAvail();
-                pv_sheet(snap, &s_pv.arr_lay, l, colors, ImVec2(floorf(sa.x), floorf(sa.y)));
+            if (tab == PCG_VIEW_TAB_SCREEN) {
+                notice = pv_screen_left(snap);
+            } else if (tab == PCG_VIEW_TAB_SPRITES) {
+                notice = pv_sprites_left(snap, l, colors);
+            } else if (canvas) {
+                notice = pv_canvas_left(snap, l);
+            } else {
+                /* pruh palety jen v pohledu Color: v pohledu na jednu rovinu se paleta neuplatní */
+                notice = pv_notice(snap, s_pv.opts.view == PCG_VIEW_COLOR);
+                if (snap->valid) {
+                    const ImVec2 sa = ImGui::GetContentRegionAvail();
+                    pv_sheet(snap, &s_pv.arr_lay, l, colors, ImVec2(floorf(sa.x), floorf(sa.y)));
+                }
             }
         }
         ImGui::EndChild();
         ImGui::SameLine(0.0f, gap);
         if (ImGui::BeginChild("##pcg_right", ImVec2(right_w, body_h > 1.0f ? body_h : 1.0f), ImGuiChildFlags_None, 0)) {
             if (snap->valid) {
-                pv_card_selection(snap, l, colors);
-                pv_card_palette(snap);
-                pv_card_character(snap, l);
+                if (tab == PCG_VIEW_TAB_SCREEN) {
+                    pv_screen_right(snap, l, colors);
+                } else if (tab == PCG_VIEW_TAB_SPRITES) {
+                    pv_sprites_right(snap, l, colors);
+                } else if (canvas) {
+                    pv_canvas_right(snap, l, colors);
+                } else {
+                    pv_card_selection(snap, l, colors);
+                    pv_card_palette(snap);
+                    pv_card_character(snap, l);
+                }
             }
         }
         ImGui::EndChild();
 
-        pv_statusline(l);
+        /* klávesy editace (undo, redo, Delete, transformace, schránka) v záložce Characters */
+        if (tab == PCG_VIEW_TAB_CHARACTERS && snap->valid) pv_edit_keys(snap, l);
+
+        pv_statusline(snap, l);
         pv_export_modal();
         pv_export_dialogs(snap, l);
-        if (do_close) *p_open = false;
+        pv_text_export_dialogs(snap, l);
+        pv_project_dialogs(snap);
+        pv_edit_dialogs(live, snap);
+        pv_files_dialogs(snap);
+        if (do_close && !canvas_busy) *p_open = false;
 
 #ifdef MZTEST_HEADLESS
         s_test.notice = notice;
         s_test.export_open = s_pv.export_open;
+        s_test.tab = tab;
 #else
         (void)notice;
 #endif
     }
     ui_window_end();
 
+    /* rozpracovaný tah: změněné znaky do cíle jednou za snímek UI */
+    pv_edit_flush();
+
 #ifdef MZTEST_HEADLESS
+    pv_edit_test_state(snap);
     s_test.layout_error = pv_layout_error();
     s_test.suggest_result = s_pv.sug_result;
+    s_test.spr_count = (int)pv_doc_count();
+    s_test.spr_active = pv_doc_active();
+    s_test.spr_dirty = pv_doc_dirty();
     unsigned c0, r0, c1, r1;
     pv_sel_rect(&c0, &r0, &c1, &r1);
     s_test.sel_col0 = c0;
@@ -2484,7 +2547,23 @@ extern "C" bool pcg_view_ui_layout_load_text(const char *text)
     return ok;
 }
 
+void pv_layout_apply(const st_PCG_VIEW_LAYOUT *l)
+{
+    pv_init_once();
+    s_pv.lay = *l;
+    s_pv.opts.layout_width = (int)l->width;
+    s_pv.opts.layout_group = pv_layout_group_of(&s_pv.lay);
+    s_pv.group_seen = s_pv.opts.layout_group;
+}
+
 extern "C" void pcg_view_ui_layout_for_save(st_PCG_VIEW_LAYOUT *out)
+{
+    /* v režimu Project se do INI ukládá rozvržení Live (rozvržení projektu patří do projektu) */
+    if (pv_project_live_layout(out)) return;
+    pv_layout_current(out);
+}
+
+void pv_layout_current(st_PCG_VIEW_LAYOUT *out)
 {
     pv_init_once();
     st_PCG_VIEW_LAYOUT cand = s_pv.lay;
@@ -2519,21 +2598,20 @@ extern "C" void pcg_view_ui_focus_char(unsigned code)
     s_pv.win_focus_req = true;
 }
 
-extern "C" void pcg_view_ui_release(void)
+void pv_history_reset(void)
 {
-#ifndef MZTEST_HEADLESS
-    if (s_pv.tex) {
-        GLuint tex = (GLuint)s_pv.tex;
-        glDeleteTextures(1, &tex);
-    }
-#endif
-    s_pv.tex = 0;
-    s_pv.tex_w = s_pv.tex_h = 0;
-    s_pv.tex_failed = false; /* po dalším otevření zkusit texturu znovu */
-    s_pv.sheet_valid = false;
     s_pv.prev_valid = false;
     memset(s_pv.changed_hold, 0, sizeof(s_pv.changed_hold));
     s_pv.n_changed = 0;
+}
+
+extern "C" void pcg_view_ui_release(void)
+{
+    pv_tex_release(&s_pv.tex); /* vynuluje i příznak selhání: po dalším otevření zkusit texturu znovu */
+    pv_screen_release();
+    pv_sprites_release();
+    s_pv.sheet_valid = false;
+    pv_history_reset();
 }
 
 #ifdef MZTEST_HEADLESS
@@ -2574,6 +2652,25 @@ extern "C" void pcg_view_ui_test_reset(void)
     s_pv.group_seen = PCG_VIEW_GROUP_NONE;
     s_pv.from_edit_idx = -1;
     s_pv.hover_code = -1;
+    s_pv.tab_shown = -1;
+    s_pv.ctx_code = -1;
+    pv_screen_release();
+    pv_screen_reset();
+    pv_sprites_release();
+    pv_sprites_reset();
+    pv_project_reset();
+    pv_edit_reset();
+    pv_files_reset();
+}
+
+st_PCG_VIEW_UI_TEST *pv_test(void)
+{
+    return &s_test;
+}
+
+extern "C" const st_PCG_SPRITE *pcg_view_ui_test_sprite(unsigned i)
+{
+    return pv_doc_get((int)i);
 }
 
 extern "C" uint8_t *pcg_view_ui_test_export_png(const st_PCG_SNAPSHOT *snap, bool selection, unsigned scale, bool grid, bool transparent,

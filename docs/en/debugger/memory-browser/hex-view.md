@@ -158,8 +158,7 @@ in the status line, red caret under the glyph).
 | **Show in Memory Map** | Only in the Logical Z80 region, see [layers-regions](layers-regions.md) |
 | **Freeze Byte (= 0xNN)** / **Unfreeze Byte** | See [edit-tools](edit-tools.md) |
 | **Insert Character...** | Shown only with Edit on |
-| **Show in PCG Editor** | Only in the MZ-1500 PCG region: opens the PCG Editor window on the character under the cursor, see [PCG Editor](../pcg-editor.md) |
-| **Edit glyph (single plane)...** | Only in the MZ-1500 PCG region, see [diff-pcg](diff-pcg.md) |
+| **Show in PCG Editor** | Only in the MZ-1500 PCG region: opens the PCG Editor window on the character under the cursor (characters are edited there), see [PCG Editor](../pcg-editor.md) |
 | **Who wrote this byte?** | Only in the regions the RAM Write Log covers, see [RAM Write Log](../ram-write-log.md) |
 | **Find Last Write in History** | Only in the Logical region, in pause with the step-back history: tells which instruction wrote to the address last and what (the machine state does not change), see [replay](../../replay.md) |
 | **Go to Last Write** | The same, and the machine goes back before the writing instruction (a step forward performs the write) |
@@ -261,4 +260,4 @@ context menu item **Add Bookmark** adds a bookmark at the cursor.
 - [layers-regions](layers-regions.md) - Layers panel (CDL/Heatmap/Snapshot/Symbols/frozen bytes), Regions panel, Multi-instance
 - [search](search.md) - Search engine + Pattern Builder + Char Inserter
 - [edit-tools](edit-tools.md) - Edit features (undo/redo, fill, annotations, freeze, Load / Save BIN)
-- [diff-pcg](diff-pcg.md) - Memory Diff window + PCG glyph editor
+- [diff-pcg](diff-pcg.md) - Memory Diff window and PCG characters
