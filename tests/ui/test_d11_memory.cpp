@@ -85,6 +85,9 @@ MyImGui *g_gui = &s_gui;
 /** @brief Počet volání stubů, které by v aplikaci šly do fronty dbgapi nebo do jiného okna. */
 static int s_stub_calls = 0;
 
+/* Poslední zápis v historii kroku zpět (kontextová nabídka Memory Browseru, E5). */
+extern "C" bool dbg_ui_step_back_available(const char **why) { if (why) *why = ""; return false; }
+extern "C" bool dbg_ui_last_write(uint16_t addr, bool seek) { (void)addr; (void)seek; return false; }
 extern "C" bool dbg_ui_freeze_add(int region_kind, int sub_id, uint32_t offset, uint8_t value)
 {
     (void)region_kind;

@@ -107,6 +107,11 @@ extern "C" bool dbg_ui_step_back_available(const char **why)
     if (why) *why = "disabled: works while a replay plays";
     return false;
 }
+/* Zpětné krokování po úsecích a dopředný Step Out (klávesy F6 a Shift+F8/F6/F4). */
+extern "C" bool dbg_ui_step_back_mode(int mode, uint16_t addr) { (void)mode; (void)addr; return true; }
+extern "C" bool dbg_ui_step_back_goto(uint64_t step) { (void)step; return true; }
+extern "C" int dbg_ui_step_out(void) { return 0; }
+extern "C" void snapshot_notification_show(const char *message, bool is_error) { (void)message; (void)is_error; }
 extern "C" bool dbg_ui_run(void) { s_run_calls++; return true; }
 extern "C" bool dbg_ui_pause(void) { s_pause_calls++; return true; }
 extern "C" bool dbg_ui_run_to(uint16_t addr) { s_run_to_addr = addr; s_run_to_calls++; return true; }

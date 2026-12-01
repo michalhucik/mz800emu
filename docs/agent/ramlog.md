@@ -80,4 +80,10 @@ u16 @14, `offset` u32 @16, `space` u8 @20 (0 ram, 1 vram, 2 pcg,
   (`in_ring: false`). `fill` keeps the first records and counts the rest
   in `dropped`.
 - Reset and `emu_snapshot_load` empty the log (new segment); a cursor
-  from before returns `segment_replaced:`.
+  from before returns `segment_replaced:`. A step back (and the searches
+  of `emu_step_back`, `emu_reverse_continue`, `emu_last_write`) only cuts
+  the records after the loaded time and the replay adds them again: the
+  segment stays, records after the point the machine went back to are
+  gone, `lastwriter()` never names a future writer.
+- `emu_last_write` answers from this log (`source` `ramlog`) when it runs,
+  `dropped` is 0 and the filter covers the range.

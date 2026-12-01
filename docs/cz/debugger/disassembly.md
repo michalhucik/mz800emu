@@ -127,6 +127,11 @@ Nad prázdnou částí historie (vpravo od sloupců, pod řádky) se místo něj
 ukáže tooltip `History of already executed instructions`; nad řádky
 tooltip registrů nepřekryje.
 
+Pravé tlačítko na řádku otevře nabídku **Go to This Instruction**: stroj
+se vrátí (nebo v minulosti posune) na hranici před tou instrukcí, s jejími
+registry a časem. Jde jen v pauze s historií kroku zpět (viz
+[replay](../replay.md)).
+
 Historie ukazuje vždy celé řádky (první řádek není uříznutý, ani hned
 po otevření). Táhlo mezi historií a dolní tabulkou (proužek se třemi
 tečkami) mění počet viditelných řádků historie po celých řádcích, od 1
@@ -483,7 +488,10 @@ každého tlačítka uvádí akci a její klávesu:
 | Dvě svislé čárky | Pause (jen za běhu) | `Ctrl + F5` |
 | Šipka přes tečku | Step Over (jen v pauze) | `F8` |
 | Šipka dolů k tečce | Step Into (jen v pauze) | `F7` |
+| Šipka nahoru doleva | Step Out = běh do návratu z rutiny (jen v pauze; potřebuje zapnutý Record v okně Callstack) | `F6` |
 | Šipka k čárce | Run to Cursor = na vybraný řádek (jen v pauze, ne když vybraný řádek leží na `PC`) | `F4` |
+| Šipka nahoru od tečky | Step Back = vrátit poslední krok (jen v pauze, s historií kroku zpět nebo při přehrávání záznamu; viz [replay](../replay.md)) | `Shift + F7` |
+| Šipka dolů (nabídka) | ostatní zpětné příkazy: Reverse Continue, Step Back Over, Step Back Out, Run Back to Cursor | `Shift + F5`, `F8`, `F6`, `F4` |
 | Kroužek s tečkou | okno Breakpoints (otevře / zavře) | `Alt + B` |
 | Mřížka | okno Memory Browser (otevře / zavře) | `Alt + E` |
 | Dokument s kódem | okno Disassembler (otevře / zavře) | `Alt + Shift + D` |

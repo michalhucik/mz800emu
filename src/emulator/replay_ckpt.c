@@ -80,6 +80,7 @@ void replay_ckpt_ring_init(st_REPLAY_CKPT_RING *ring, guint capacity)
     memset(ring, 0, sizeof(*ring));
     /* +1: nová položka se nejdřív vloží a teprve pak se vynutí strop */
     ring->items = g_new0(st_REPLAY_CKPT, capacity + 1u);
+    ring->page_bytes = g_new0(size_t, 1);
     ring->capacity = capacity;
     ring->dense = REPLAY_CKPT_DENSE;
 }
@@ -87,7 +88,7 @@ void replay_ckpt_ring_init(st_REPLAY_CKPT_RING *ring, guint capacity)
 
 size_t replay_ckpt_ring_total_bytes(const st_REPLAY_CKPT_RING *ring)
 {
-    return ring->bytes + ring->page_bytes;
+    return ring->bytes + (ring->page_bytes ? *ring->page_bytes : 0);
 }
 
 
@@ -141,6 +142,8 @@ void replay_ckpt_ring_free(st_REPLAY_CKPT_RING *ring)
 {
     replay_ckpt_ring_clear(ring);
     g_free(ring->items);
+    /* stránky už nedrží žádný checkpoint: čítač je volný */
+    g_free(ring->page_bytes);
     memset(ring, 0, sizeof(*ring));
 }
 

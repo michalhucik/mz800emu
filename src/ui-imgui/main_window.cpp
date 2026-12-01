@@ -29,6 +29,7 @@
 #include "ui-imgui/debugger/sections/dbg_extra_disasm.h"
 #include "ui-imgui/debugger/sections/dbg_focus_to.h"
 #include "ui-imgui/debugger/sections/dbg_inline_asm.h"
+#include "ui-imgui/debugger/dbgapi_helpers.h"
 #include "ui-imgui/debugger/profiler/profiler_window.h"
 #include "ui-imgui/debugger/ramlog_window/ramlog_window.h"
 #include "ui-imgui/debugger/memsearch_window/memsearch_window.h"
@@ -797,6 +798,14 @@ void imgui_main_window(GLuint texture)
      */
     dbg_iasm_render();
     dbg_focus_to_render();
+
+    /* Výsledek operace kroku zpět, který jinak není vidět (zpětné hledání
+     * bez nálezu, Reverse Continue, poslední zápis): oznámení i bez okna
+     * Debugger (dotaz jde spustit i z Memory Browseru). */
+    {
+        char tt_msg[256];
+        if (dbg_ui_timetravel_message(tt_msg, sizeof(tt_msg))) snapshot_notification_show(tt_msg, false);
+    }
 
 #if (MZARCH == 800) || (MZARCH == 1500) || (MZARCH == 700)
     /* Memory Heatmap (CDL) */

@@ -78,11 +78,32 @@ void dbg_iconbar_render(void);
 void dbg_iconbar_drop_nav_fallback(void);
 
 /**
- * @brief Klávesy řízení emulace okna výpisu: F5, Ctrl+F5, F7, F8, F4.
+ * @brief Přirozená šířka lišty ikon (všechna tlačítka a oddělovače) v px.
+ *
+ * Výchozí šířka okna Debugger se řídí výpisem; od zpětných příkazů (Step
+ * Out, nabídka zpětných příkazů) je lišta širší a okno se jí přizpůsobí
+ * (imgui_debugger_window()), jinak by skupina oken přetekla za okraj.
+ * Počítá ikonová tlačítka (čtverec UI_CONTROL_H), mezery UI_ROW_GAP
+ * a oddělovače; bez písma ikon (testy) jsou záložní texty širší.
+ *
+ * @return Šířka v px při aktuálním měřítku.
+ * @pre UI vlákno s aktivním kontextem ImGui.
+ */
+float dbg_iconbar_natural_width(void);
+
+/**
+ * @brief Klávesy řízení emulace okna výpisu: F5, Ctrl+F5, F7, F8, F6, F4 a se Shiftem zpětné.
  *
  * Tytéž akce jako tlačítka lišty ikon okna Debugger: F5 = Continue,
- * Ctrl+F5 = Pause, v pauze F8 = Step Over, F7 = Step Into a F4 = Run to
- * Cursor na @p cursor_addr (ne, když je kurzor na PC). Platí jen při fokusu
+ * Ctrl+F5 = Pause (zruší i běžící hledání kroku zpět), v pauze F8 = Step
+ * Over, F7 = Step Into, F6 = Step Out (potřebuje callstack; bez něj nebo
+ * na nejvyšší úrovni oznámení v hlavním okně) a F4 = Run to Cursor na
+ * @p cursor_addr (ne, když je kurzor na PC). Se Shiftem zpětné varianty,
+ * jen když krok zpět jde (dbg_ui_step_back_available()): Shift+F7 Step
+ * Back, Shift+F8 zpětný Step Over, Shift+F6 zpětný Step Out, Shift+F4
+ * zpětný Run to Cursor (ne na PC), Shift+F5 Reverse Continue (bez
+ * povoleného breakpointu jen oznámení). Během operace kroku zpět
+ * (timetravel_busy()) jen Ctrl+F5 (zruší ji). Platí jen při fokusu
  * okna (bez hierarchie popupů), bez otevřeného popupu a bez Alt. Volá ji
  * okno Debugger (po výpisu) a okna Disassembly #2 až #5 (rozhodnutí 5
  * dávky 12).

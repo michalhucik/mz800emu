@@ -22,7 +22,7 @@ a stejný počet kroků zpět. Ověřuje:
   9  mimo přehrávání s vypnutým režimem historie `history_begin` s důvodem
      `disabled` (osu historie testuje `test_history.py`; tady je `[REPLAY]
      history = OFF`, aby se testovalo jen přehrávání `.mzr`),
-  10 neplatné parametry (mode "over", count 0) se odmítnou,
+  10 neplatné parametry (neznámý mode, count u mode over, count 0) se odmítnou,
   11 obraz: po krocích zpět doprostřed snímku a dokončení snímku je obraz
      stejný jako bez nich (program midframe mění paletu během snímku;
      načtení checkpointu nesmí rozpracovaný snímek překreslit z VRAM),
@@ -143,7 +143,8 @@ def scenarios(emu, tmp):
     check(r.get("stop_reason") == "history_begin" and r.get("history_reason") == "disabled"
           and r.get("moved") is False, "9 without playback, history off: history_begin / disabled")
     # 10: neplatné parametry
-    call_err(emu, "step_back", {"mode": "over"})
+    call_err(emu, "step_back", {"mode": "sideways"})
+    call_err(emu, "step_back", {"mode": "over", "count": 2})
     call_err(emu, "step_back", {"count": 0})
 
     for prog in tt_programs.ALL:

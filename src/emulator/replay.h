@@ -87,6 +87,18 @@ extern "C"
      * @invariant `past` => `active`; při `active` platí `begin_step` <= `end_step`
      *            a `begin_ticks` <= `end_ticks`.
      */
+    /** @brief Nejvýš tolik os řetězu se vypisuje ve stavu (st_REPLAY_HIST_STATUS.axis). */
+#define REPLAY_HIST_AXES_MAX 16
+
+    /** @brief Jedna osa řetězu historie ve stavu (E3b). */
+    typedef struct st_REPLAY_HIST_AXIS_INFO
+    {
+        uint64_t begin_step;                      /**< Začátek osy (číslo kroku). */
+        uint64_t end_step;                        /**< Konec osy (u aktuální v `live` aktuální poloha). */
+        char begin_reason[REPLAY_HIST_REASON_MAX]; /**< Proč osa začala. */
+        char end_reason[REPLAY_HIST_REASON_MAX];   /**< Měkká hranice za osou ("state_changed"), u nejnovější "". */
+    } st_REPLAY_HIST_AXIS_INFO;
+
     typedef struct st_REPLAY_HIST_STATUS
     {
         int setting;              /**< en_REPLAY_HIST_SETTING z INI. */
@@ -111,6 +123,12 @@ extern "C"
         uint32_t cuts;            /**< Počet řezů od startu procesu. */
         uint32_t drops;           /**< Počet zásahů v minulosti, které zahodily historii (zkrácení i řez), od startu procesu. */
         char drop_reason[REPLAY_HIST_REASON_MAX]; /**< Poslední zahození: "truncated" (historie za bodem) nebo důvod řezu (celá osa). */
+        uint32_t crossings;       /**< Přechody vpřed přes měkkou hranici od startu procesu. */
+        uint32_t axes;            /**< Počet os řetězu (1 = bez měkké hranice). Údaje begin_* a end_* výše patří aktuální ose. */
+        uint32_t axis_index;      /**< Index aktuální osy (0 = nejstarší). */
+        uint64_t chain_begin_step; /**< Začátek nejstarší osy řetězu (číslo kroku). */
+        uint64_t chain_end_step;   /**< Konec nejnovější osy řetězu (u aktuální v `live` aktuální poloha). */
+        st_REPLAY_HIST_AXIS_INFO axis[REPLAY_HIST_AXES_MAX]; /**< Osy od nejstarší (prvních REPLAY_HIST_AXES_MAX). */
     } st_REPLAY_HIST_STATUS;
 
     /**
@@ -818,6 +836,8 @@ extern "C"
         uint32_t end_frame;      /**< Délka záznamu ve snímcích (konec osy). */
         uint32_t frame;          /**< Aktuální snímek přehrávání. */
         unsigned checkpoints;    /**< Počet checkpointů v paměti. */
+        uint64_t end_step;       /**< Historie: konec nejnovější osy řetězu (v `live` aktuální krok);
+                                      přehrávání `.mzr`: UINT64_MAX (konec nejde předem určit). */
     } st_REPLAY_TT_INFO;
 
     /**
@@ -870,6 +890,63 @@ extern "C"
      *      za běhu, nebo v pauze.
      */
     bool replay_tt_take_short(void);
+
+    /**
+     * @brief Id aktuální osy historie (řetěz os, E3b).
+     *
+     * Krok zpět, který skončí s jiným id, než s jakým začal, přešel měkkou
+     * hranici (zásah v pauze; TIMETRAVEL_F_CROSSED).
+     *
+     * @return Id osy (od 1), 0 = osa historie neběží.
+     * @pre Emu vlákno.
+     */
+    uint32_t replay_tt_axis_id(void);
+
+    /**
+     * @brief Leží poloha (krok na ose) v dostupné historii?
+     *
+     * Historie: osa @p axis_id ještě existuje (řez ji nezahodil) a krok leží
+     * v jejím rozsahu (zkrácení zásahem v minulosti ho mohlo zahodit).
+     * Přehrávání `.mzr`: @p axis_id 0 a krok >= začátek.
+     *
+     * @param step    Číslo kroku.
+     * @param axis_id Id osy (replay_tt_axis_id() v okamžiku zapamatování).
+     * @return true = na polohu jde přistát.
+     * @pre Emu vlákno.
+     */
+    bool replay_tt_position_valid(uint64_t step, uint32_t axis_id);
+
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    /**
+     * @brief Přechod vpřed přes měkkou hranici: volá obsluha pauzy hned po timetravel_on_pause().
+     *
+     * Stojí-li stroj na konci starší osy řetězu (`end_step`), načte počáteční
+     * checkpoint novější osy (stav po zásahu). Když konec nastavil rozběh
+     * (replay_hist_before_resume()), běh pokračuje: dočasný breakpoint se
+     * obnoví a emulace se znovu rozběhne bez záznamu zastavení (K3).
+     *
+     * @return true = emulace znovu běží (volající pauzu opustí bez záznamu
+     *         zastavení); false = obsluha pauzy pokračuje (případný přechod
+     *         už proběhl).
+     * @pre Emu vlákno, vstup do pauzy.
+     * @note Při chybě načtení osa historie skončí ("error").
+     */
+    bool replay_hist_on_pause(void);
+
+    /**
+     * @brief Před rozběhem z pauzy: zastavení na konci starší osy řetězu.
+     *
+     * Na starší ose (poloha past, za ní novější osa) nastaví zastavení na
+     * `end_step` (run_control_stop_at_step_arm()), aby replay_hist_on_pause()
+     * přešel na novější osu. Krok se nenastavuje (přistane nejvýš na konci).
+     * Když slot zastavení drží jiný příkaz, nic: běh hranici přejede po
+     * starší ose a novější osy se zahodí.
+     *
+     * @param step_call true = vyžádaný krok (TEST_DEBUGGER_STEP_CALL).
+     * @pre Emu vlákno, konec smyčky pauzy před mzarch_main_leave_pause().
+     */
+    void replay_hist_before_resume(bool step_call);
+#endif
 
     /**
      * @brief Režim historie: přečte, zda je stroj v minulosti osy (libovolné vlákno).

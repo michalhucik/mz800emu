@@ -112,10 +112,12 @@ extern "C"
      *
      * @invariant `count` <= `capacity`; položky `0 .. count-1` mají rostoucí
      *            polohu (krok, pak čas GDG, pak snímek) a neklesající `frame`; `bytes` = součet `snap_size`,
-     *            `aux_size` a `dbg_size`; `page_bytes` = bajty stránek
+     *            `aux_size` a `dbg_size`; `*page_bytes` = bajty stránek
      *            surových obrazů, které drží aspoň jeden checkpoint.
-     * @note Adresa bufferu se nesmí měnit, dokud drží checkpointy (stránky
-     *       ukazují na `page_bytes`).
+     * @note Stránky ukazují na čítač `*page_bytes` (na haldě, vlastní ho
+     *       buffer od replay_ckpt_ring_init() do replay_ckpt_ring_free()):
+     *       strukturu bufferu lze přesunout hodnotou (řetěz os historie),
+     *       čítač zůstane na místě.
      */
     typedef struct st_REPLAY_CKPT_RING
     {
@@ -123,8 +125,8 @@ extern "C"
         guint capacity;          /**< Strop počtu položek (0 = neinicializováno). */
         guint count;             /**< Počet platných položek. */
         size_t bytes;            /**< Součet velikostí vlastních dat checkpointů. */
-        size_t page_bytes;       /**< Bajty sdílených stránek surových obrazů (čítač pro snapshot_checkpoint_save()). */
-        size_t budget;           /**< Strop paměti (`bytes` + `page_bytes`) v bajtech, 0 = bez stropu. */
+        size_t *page_bytes;      /**< Čítač bajtů sdílených stránek surových obrazů pro snapshot_checkpoint_save() (na haldě; NULL u neinicializovaného). */
+        size_t budget;           /**< Strop paměti (`bytes` + `*page_bytes`) v bajtech, 0 = bez stropu. */
         guint dense;             /**< Počet nejnovějších běžných checkpointů, které ředění neuvolní. */
         uint64_t use_seq;        /**< Čítač pro st_REPLAY_CKPT::last_used. */
     } st_REPLAY_CKPT_RING;
@@ -157,7 +159,7 @@ extern "C"
     /**
      * @brief Paměť všech checkpointů (vlastní data + sdílené stránky) v bajtech.
      * @param ring Buffer.
-     * @return `bytes` + `page_bytes`.
+     * @return `bytes` + `*page_bytes`.
      */
     size_t replay_ckpt_ring_total_bytes(const st_REPLAY_CKPT_RING *ring);
 

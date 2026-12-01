@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 19:30+0100\n"
+"POT-Creation-Date: 2026-11-30 22:23+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -691,7 +691,7 @@ msgid "Audio Capture Control"
 msgstr "音声キャプチャ操作"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:449
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:253
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:395
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1716
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1734
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1388
@@ -701,8 +701,8 @@ msgstr "音声キャプチャ操作"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:508
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:233
 #: src/ui-imgui/topmenu/menu_replay.cpp:183
-#: src/ui-imgui/topmenu/replay_window.cpp:177
-#: src/ui-imgui/topmenu/replay_window.cpp:281
+#: src/ui-imgui/topmenu/replay_window.cpp:342
+#: src/ui-imgui/topmenu/replay_window.cpp:457
 #: src/ui-imgui/videorec/videorec_menu.cpp:98
 msgid "Off"
 msgstr "オフ"
@@ -737,7 +737,7 @@ msgstr "記録内容"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:479
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:481
-#: src/ui-imgui/topmenu/replay_window.cpp:378
+#: src/ui-imgui/topmenu/replay_window.cpp:554
 msgid "Last result"
 msgstr "前回の結果"
 
@@ -748,7 +748,7 @@ msgstr "ファイル"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:498
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:651
-#: src/ui-imgui/topmenu/replay_window.cpp:392
+#: src/ui-imgui/topmenu/replay_window.cpp:568
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:242
 msgid "Controls"
 msgstr "操作"
@@ -765,7 +765,7 @@ msgstr "音声キャプチャを停止"
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:512
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:672
-#: src/ui-imgui/topmenu/replay_window.cpp:466
+#: src/ui-imgui/topmenu/replay_window.cpp:642
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:323
 msgid "show or hide"
 msgstr "表示 / 非表示"
@@ -1949,7 +1949,7 @@ msgid "Stopped"
 msgstr "停止中"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:755
-#: src/ui-imgui/topmenu/replay_window.cpp:295
+#: src/ui-imgui/topmenu/replay_window.cpp:471
 msgid "Playing"
 msgstr "再生中"
 
@@ -1958,7 +1958,7 @@ msgid "Waiting for motor"
 msgstr "モーター待ち"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:757
-#: src/ui-imgui/debugger/debugger_window.cpp:325
+#: src/ui-imgui/debugger/debugger_window.cpp:326
 #: src/ui-imgui/overlay/overlay.cpp:970
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:176
 msgid "Paused"
@@ -1968,7 +1968,7 @@ msgstr "一時停止中"
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:422
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:582
 #: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:599
-#: src/ui-imgui/topmenu/replay_window.cpp:285
+#: src/ui-imgui/topmenu/replay_window.cpp:461
 msgid "Recording"
 msgstr "録音中"
 
@@ -2252,7 +2252,7 @@ msgid "Previous block"
 msgstr "前のブロック"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:2384
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:189
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:243
 #: src/ui-imgui/overlay/overlay_actions.cpp:1250
 msgid "Pause"
 msgstr "一時停止"
@@ -2329,8 +2329,8 @@ msgstr "実行"
 #: src/ui-imgui/debugger/membrowser/membrowser_fill_dialog.cpp:380
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:600
-#: src/ui-imgui/topmenu/replay_window.cpp:194
-#: src/ui-imgui/topmenu/replay_window.cpp:382
+#: src/ui-imgui/topmenu/replay_window.cpp:359
+#: src/ui-imgui/topmenu/replay_window.cpp:558
 msgid "Length"
 msgstr "長さ"
 
@@ -2414,6 +2414,7 @@ msgstr "%d 個のブロックを削除"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:3117
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1356
+#: src/ui-imgui/topmenu/replay_window.cpp:305
 msgid "Delete"
 msgstr "削除"
 
@@ -2494,8 +2495,8 @@ msgstr "テープのプロパティ"
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:402
-#: src/ui-imgui/topmenu/replay_window.cpp:321
-#: src/ui-imgui/topmenu/replay_window.cpp:327
+#: src/ui-imgui/topmenu/replay_window.cpp:497
+#: src/ui-imgui/topmenu/replay_window.cpp:503
 msgid "File"
 msgstr "ファイル"
 
@@ -3071,7 +3072,7 @@ msgstr ""
 "グローバル - アドレスなし; 式の条件が真のとき発火 (命令ごとのプローブ)。"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:173
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2149
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2192
 msgid "(unknown type)"
 msgstr "(不明なタイプ)"
 
@@ -3213,7 +3214,7 @@ msgid "Parameter"
 msgstr "パラメータ"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:682
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2147
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2190
 msgid "SP threshold"
 msgstr "SP閾値"
 
@@ -4188,7 +4189,7 @@ msgid "Parent"
 msgstr "親"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1380
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2297
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2340
 #: src/ui-imgui/topmenu/menu_debugger.cpp:111
 #: src/ui-imgui/topmenu/menu_debugger.cpp:323
 msgid "Breakpoints"
@@ -4324,14 +4325,14 @@ msgstr "すべて"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
 #: src/ui-imgui/memext/memext_map_window.cpp:207
-#: src/ui-imgui/topmenu/replay_window.cpp:201
-#: src/ui-imgui/topmenu/replay_window.cpp:382
+#: src/ui-imgui/topmenu/replay_window.cpp:366
+#: src/ui-imgui/topmenu/replay_window.cpp:558
 msgid "Memory"
 msgstr "メモリ"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
 #: src/ui-imgui/topmenu/menu_debugger.cpp:547
-#: src/ui-imgui/topmenu/replay_window.cpp:343
+#: src/ui-imgui/topmenu/replay_window.cpp:519
 msgid "Events"
 msgstr "イベント"
 
@@ -4874,7 +4875,7 @@ msgstr ""
 "ラー、非駆動バスモデル)"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1543
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1903
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1946
 msgid "Flags:"
 msgstr "フラグ:"
 
@@ -5007,15 +5008,15 @@ msgid "Activity tracking:"
 msgstr "アクティビティ追跡:"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1786
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2990
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3033
 msgid "on"
 msgstr "オン"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1786
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3086
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2990
-#: src/ui-imgui/topmenu/replay_window.cpp:347
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3033
+#: src/ui-imgui/topmenu/replay_window.cpp:523
 msgid "off"
 msgstr "オフ"
 
@@ -5040,9 +5041,9 @@ msgstr "競合ポリシー:"
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2375
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2480
 #: src/ui-imgui/topmenu/menu_replay.cpp:269
-#: src/ui-imgui/topmenu/replay_window.cpp:340
-#: src/ui-imgui/topmenu/replay_window.cpp:382
-#: src/ui-imgui/topmenu/replay_window.cpp:384
+#: src/ui-imgui/topmenu/replay_window.cpp:516
+#: src/ui-imgui/topmenu/replay_window.cpp:558
+#: src/ui-imgui/topmenu/replay_window.cpp:560
 msgid "Frame"
 msgstr "フレーム"
 
@@ -5234,8 +5235,8 @@ msgstr "Read/Load Format - データポート経由で何バイト、どの順�
 
 #: src/ui-imgui/debugger/ctc_window.cpp:258
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:618
-#: src/ui-imgui/topmenu/replay_window.cpp:184
-#: src/ui-imgui/topmenu/replay_window.cpp:382
+#: src/ui-imgui/topmenu/replay_window.cpp:349
+#: src/ui-imgui/topmenu/replay_window.cpp:558
 msgid "State"
 msgstr "状態"
 
@@ -5703,109 +5704,152 @@ msgstr "置き換え##dasm_overwrite_yes"
 msgid "Disassembler###dasm_window"
 msgstr "逆アセンブラ###dasm_window"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:141
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:231
+msgid "The backward search was cancelled; the machine is back where it was."
+msgstr "逆方向検索は取り消されました。マシンは元の位置に戻っています。"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:236
+#, c-format
+msgid "Last write to %04X: the instruction at %04X wrote %02X (was %02X)."
+msgstr ""
+"%04X への最後の書き込み: %04X の命令が %02X を書き込みました (以前は %02X)。"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:240
+#, c-format
+msgid "No write to %04X found in the searched history."
+msgstr "検索した履歴に %04X への書き込みは見つかりませんでした。"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:245
+#, c-format
+msgid "Reverse Continue: breakpoint %d hit at %04X."
+msgstr "逆方向に続行: ブレークポイント %d が %04X でヒットしました。"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:248
+msgid ""
+"Reverse Continue: no breakpoint hit; stopped at the start of the history."
+msgstr ""
+"逆方向に続行: ブレークポイントのヒットはありません。履歴の先頭で停止しまし"
+"た。"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:251
+msgid "Reverse Continue: no breakpoint hit in the searched history."
+msgstr "逆方向に続行: 検索した履歴でブレークポイントのヒットはありません。"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:256
+msgid "Step Back Out: the call was not found in the searched history."
+msgstr "逆ステップアウト: 検索した履歴で呼び出しが見つかりませんでした。"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:258
+msgid "Run Back to Cursor: the address was not passed in the searched history."
+msgstr "カーソルまで戻る: 検索した履歴でそのアドレスは通過されていません。"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:262
+msgid "There is no previous position to go back to."
+msgstr "戻る前の位置がありません。"
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:283
 msgid "disabled: a step back is running"
 msgstr "無効: ステップバックを実行中です"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:158
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:300
 msgid "disabled: Freeze Bytes are set"
 msgstr "無効: Freeze Bytes が設定されています"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:159
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:301
 msgid "disabled: the plotter is active"
 msgstr "無効: プロッタが動作中です"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:160
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:302
 msgid "disabled: waiting until autotype or the tape recording ends"
 msgstr "無効: autotype またはテープ録音の終了を待っています"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:161
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:303
 msgid "disabled: an input replay is being recorded"
 msgstr "無効: リプレイを記録中です"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:162
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:304
 msgid "disabled: works while a replay plays or with the step-back history on"
 msgstr "無効: リプレイ再生中、またはステップバック履歴が有効なときに使えます"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:168
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:310
 msgid "disabled: the replay deviated"
 msgstr "無効: リプレイがずれました"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:224
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:366
 msgid "when it was switched on"
 msgstr "有効にしたとき"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:225
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:367
 msgid "after a write in a pause"
 msgstr "一時停止中の書き込みの後"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:226
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:368
 msgid "after a change of devices or media"
 msgstr "デバイスまたはメディアの変更の後"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:227
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:369
 msgid "after a change of settings"
 msgstr "設定の変更の後"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:228
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:370
 msgid "after loading a snapshot"
 msgstr "スナップショットの読み込みの後"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:229
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:371
 msgid "after a breakpoint action"
 msgstr "ブレークポイントのアクションの後"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:230
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:372
 msgid "after a write to a disk or a tape file"
 msgstr "ディスクまたはテープファイルへの書き込みの後"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:231
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:373
 msgid "after a reset in a pause"
 msgstr "一時停止中のリセットの後"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:232
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:374
 msgid "after a write to the Unicard SD card"
 msgstr "Unicard の SD カードへの書き込みの後"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:233
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:375
 msgid "after a write to a virtual Quick Disk"
 msgstr "仮想 Quick Disk への書き込みの後"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:234
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:376
 msgid "after printer output into a file"
 msgstr "プリンタ出力のファイル保存の後"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:246
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:388
 msgid "Running, in the past"
 msgstr "動作中、過去"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:246
-#: src/ui-imgui/debugger/debugger_window.cpp:325
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:388
+#: src/ui-imgui/debugger/debugger_window.cpp:326
 #: src/ui-imgui/version_check/imgui_version_check.cpp:348
 msgid "Running"
 msgstr "実行中"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:248
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:390
 msgid "Off: Freeze Bytes are set"
 msgstr "オフ: Freeze Bytes が設定されています"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:249
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:391
 msgid "Off: the plotter is active"
 msgstr "オフ: プロッタが動作中です"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:250
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:392
 msgid "Waiting until autotype or the tape recording ends"
 msgstr "autotype またはテープ録音の終了を待っています"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:251
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:393
 msgid "Off: an input replay is recorded or played"
 msgstr "オフ: リプレイを記録中または再生中です"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:252
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:394
 msgid "Off: starts when the debugger is open"
 msgstr "オフ: デバッガを開くと開始します"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:270
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:412
 msgid ""
 "The step-back history after this point was dropped; the emulation goes on "
 "live from here."
@@ -5813,67 +5857,79 @@ msgstr ""
 "この時点より後のステップバック履歴は破棄されました。ここからライブでエミュ"
 "レーションを続行します。"
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:275
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:417
 #, c-format
 msgid "The step-back history was cut %s; a new history starts here."
 msgstr ""
 "ステップバック履歴が途切れました (%s)。ここから新しい履歴が始まります。"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:300
+#: src/ui-imgui/debugger/debugger_window.cpp:301
 msgid "MZ-800 Debugger - Disassembly #1"
 msgstr "MZ-800 デバッガ - Disassembly #1"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:302
+#: src/ui-imgui/debugger/debugger_window.cpp:303
 msgid "MZ-1500 Debugger - Disassembly #1"
 msgstr "MZ-1500 デバッガ - Disassembly #1"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:304
+#: src/ui-imgui/debugger/debugger_window.cpp:305
 msgid "MZ-700 Debugger - Disassembly #1"
 msgstr "MZ-700 デバッガ - Disassembly #1"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:306
+#: src/ui-imgui/debugger/debugger_window.cpp:307
 msgid "MZ Debugger - Disassembly #1"
 msgstr "MZ デバッガ - Disassembly #1"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:325
+#: src/ui-imgui/debugger/debugger_window.cpp:326
 msgid "Running at max speed"
 msgstr "最高速度で実行中"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:378
+#: src/ui-imgui/debugger/debugger_window.cpp:383
+#, c-format
+msgid "In the past - changes in a pause ahead: %u"
+msgstr "過去 - この先の一時停止中の変更: %u"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:385
 #, c-format
 msgid "Replaying the history - frames to the end: %u"
 msgstr "履歴を再生中 - 終わりまでのフレーム: %u"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:380
+#: src/ui-imgui/debugger/debugger_window.cpp:387
 msgid "In the past - at the end of the history"
 msgstr "過去 - 履歴の終わり"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:382
+#: src/ui-imgui/debugger/debugger_window.cpp:389
 #, c-format
 msgid "In the past - frames to the end: %u (%llu T)"
 msgstr "過去 - 終わりまでのフレーム: %u (%llu T)"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:384
+#: src/ui-imgui/debugger/debugger_window.cpp:391
+msgid ""
+"Going forward repeats them. Live keyboard and joystick input is ignored."
+msgstr ""
+"先に進むとそれらが繰り返されます。ライブのキーボードとジョイスティックは無視"
+"されます。"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:392
 msgid "Live keyboard and joystick input is ignored."
 msgstr "キーボードとジョイスティックのライブ入力は無視されます。"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:385
-#: src/ui-imgui/topmenu/replay_window.cpp:217
-#: src/ui-imgui/topmenu/replay_window.cpp:221
+#: src/ui-imgui/debugger/debugger_window.cpp:393
+#: src/ui-imgui/topmenu/replay_window.cpp:391
+#: src/ui-imgui/topmenu/replay_window.cpp:395
 msgid "Go to end"
 msgstr "終わりへ"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:386
-#: src/ui-imgui/topmenu/replay_window.cpp:217
-#: src/ui-imgui/topmenu/replay_window.cpp:229
+#: src/ui-imgui/debugger/debugger_window.cpp:394
+#: src/ui-imgui/topmenu/replay_window.cpp:391
+#: src/ui-imgui/topmenu/replay_window.cpp:403
 msgid "Resume live here"
 msgstr "ここからライブで再開"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:465
+#: src/ui-imgui/debugger/debugger_window.cpp:481
 msgid "Go back to the end of the history and stay paused there."
 msgstr "履歴の終わりに戻り、そこで一時停止したままにします。"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:475
+#: src/ui-imgui/debugger/debugger_window.cpp:491
 msgid ""
 "Drop the history after this point and go on live from here (any change of "
 "the machine does the same)."
@@ -6082,7 +6138,7 @@ msgstr "ウィンドウ表示中"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:419
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:516
 #: src/ui-imgui/topmenu/menu_replay.cpp:187
-#: src/ui-imgui/topmenu/replay_window.cpp:177
+#: src/ui-imgui/topmenu/replay_window.cpp:342
 msgid "Always"
 msgstr "常時"
 
@@ -8154,7 +8210,7 @@ msgid "Bus"
 msgstr "バス"
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:100
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1057
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1058
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:151
 msgid "RAM"
 msgstr "RAM"
@@ -8274,66 +8330,120 @@ msgstr "リージョン: %s"
 msgid "Offset: 0x%0*X (%u)"
 msgstr "オフセット: 0x%0*X (%u)"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:182
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:123
+msgid ""
+"Step Out needs the call stack: switch on Record in the Callstack window."
+msgstr ""
+"ステップアウト にはコールスタックが必要です: Callstack ウィンドウで Record を"
+"オンにしてください。"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:126
+msgid "Step Out: there is no routine to leave (the call stack is empty)."
+msgstr "ステップアウト: 抜けるルーチンがありません (コールスタックが空です)。"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:139
+msgid "Reverse Continue: no breakpoint is enabled."
+msgstr "逆方向に続行: 有効なブレークポイントがありません。"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:236
 msgid "Continue"
 msgstr "続行"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:183
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:237
 msgid "Continue emulation"
 msgstr "エミュレーションを続行"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:190
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:244
 #: src/ui-imgui/overlay/overlay_actions.cpp:1268
 msgid "Pause emulation"
 msgstr "エミュレーションを一時停止"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:200
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:254
 msgid "Step Over"
 msgstr "ステップオーバー"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:201
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:255
 msgid "Step over CALL/RST/block instructions"
 msgstr "CALL/RST/ブロック命令をステップオーバー"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:207
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:261
 msgid "Step Into"
 msgstr "ステップイン"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:208
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:262
 msgid "Execute single instruction"
 msgstr "1命令を実行"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:221
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:223
-msgid "Undo the last instruction step"
-msgstr "直前の命令ステップを取り消す"
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:269
+msgid "Run until the current routine returns"
+msgstr "現在のルーチンが戻るまで実行"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:224
-msgid "Step Back"
-msgstr "ステップバック"
-
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:233
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:235
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:277
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:279
 msgid "Run to cursor address"
 msgstr "カーソルアドレスまで実行"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:233
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:277
 msgid "disabled: cursor is at current PC"
 msgstr "無効: カーソルが現在のPCにあります"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:236
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:280
 msgid "Run to Cursor"
 msgstr "カーソルまで実行"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:248
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:298
+msgid "Step Back"
+msgstr "ステップバック"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:299
+msgid "Undo the last instruction step"
+msgstr "直前の命令ステップを取り消す"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:309
+msgid "More backward commands"
+msgstr "その他の逆方向コマンド"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:316
+msgid "Reverse Continue"
+msgstr "逆方向に続行"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:317
+msgid "Run back to the last breakpoint hit"
+msgstr "最後にヒットしたブレークポイントまで戻る"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:318
+msgid "Step Back Over"
+msgstr "逆ステップオーバー"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:320
+msgid "Step back over the call, DJNZ or block instruction"
+msgstr "呼び出し、DJNZ、ブロック命令を越えて戻る"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:321
+msgid "Step Back Out"
+msgstr "逆ステップアウト"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:323
+msgid "Go back to the call of the current routine"
+msgstr "現在のルーチンの呼び出しに戻る"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:324
+msgid "Run Back to Cursor"
+msgstr "カーソルまで戻る"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:326
+msgid "Go back to the last pass of the cursor address"
+msgstr "カーソルアドレスを最後に通過した位置に戻る"
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:336
 msgid "Breakpoints window"
 msgstr "ブレークポイントウィンドウ"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:252
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:340
 msgid "Memory Browser window"
 msgstr "メモリブラウザウィンドウ"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:256
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:344
 msgid "Disassembler window"
 msgstr "Disassemblerウィンドウ"
 
@@ -9683,7 +9793,7 @@ msgid "Disassembly #%d"
 msgstr "Disassembly #%d"
 
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2438
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4164
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4207
 msgid "Add to bookmarks"
 msgstr "ブックマークに追加"
 
@@ -10513,109 +10623,117 @@ msgstr "やり直し失敗: バックエンド書き込みがエラーを返却"
 msgid "Redo: applied"
 msgstr "やり直し: 適用済み"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:834
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:835
 msgid "symbol"
 msgstr "シンボル"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:836
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:837
 msgid "user label"
 msgstr "ユーザーラベル"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:837
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:838
 msgid "linker map"
 msgstr "リンカマップ"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1055
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1056
 msgid "Memext bank"
 msgstr "Memextバンク"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1085
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1086
 #, c-format
 msgid "Write failed at 0x%0*X"
 msgstr "0x%0*X で書き込みに失敗しました"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1086
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1097
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1087
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1098
 msgid "Edit error"
 msgstr "編集エラー"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1095
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1096
 #, c-format
 msgid "0x%0*X is read-only memory, the byte did not change"
 msgstr "0x%0*X は読み取り専用メモリです。バイトは変更されませんでした"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1550
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1551
 msgid "Backend not ready"
 msgstr "バックエンド準備未完了"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1556
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1557
 msgid "Region empty or disconnected"
 msgstr "リージョンが空または切断"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1737
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1738
 msgid "Add Bookmark##mb_row_bm"
 msgstr "ブックマークを追加##mb_row_bm"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1748
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1749
 msgid "Show in Memory Map"
 msgstr "メモリマップに表示"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1770
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1771
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:792
 msgid "Unfreeze Byte##mb_edit_unfreeze"
 msgstr "バイトのフリーズを解除##mb_edit_unfreeze"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1777
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1778
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:794
 #, c-format
 msgid "Freeze Byte (= 0x%02X)###mb_edit_freeze"
 msgstr "バイトをフリーズ (= 0x%02X)###mb_edit_freeze"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1795
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1796
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:809
 msgid "Insert Character...##mb_edit_charins"
 msgstr "文字を挿入...##mb_edit_charins"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1808
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1809
 msgid "Show in PCG Editor##mb_row_pcg_show"
 msgstr "PCG Editorで表示##mb_row_pcg_show"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1811
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1812
 msgid "Edit glyph (single plane)...##mb_row_pcg"
 msgstr "グリフを編集 (単一プレーン)...##mb_row_pcg"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1825
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1826
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:559
 msgid "Who wrote this byte?"
 msgstr "このバイトを書き込んだのは?"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1836
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1840
+msgid "Find Last Write in History##mb_lw_find"
+msgstr "履歴で最後の書き込みを探す##mb_lw_find"
+
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1843
+msgid "Go to Last Write##mb_lw_go"
+msgstr "最後の書き込みへ移動##mb_lw_go"
+
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1854
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:799
 msgid "Edit Annotation...##mb_edit_annot"
 msgstr "注釈を編集...##mb_edit_annot"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1837
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1855
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:799
 msgid "Add Annotation...##mb_edit_annot"
 msgstr "注釈を追加...##mb_edit_annot"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1844
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1862
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:805
 msgid "Delete Annotation##mb_edit_annot_del"
 msgstr "注釈を削除##mb_edit_annot_del"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1857
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1875
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:764
 msgid "Fill at Cursor...##mb_edit_fill"
 msgstr "カーソル位置から塗りつぶし...##mb_edit_fill"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1869
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1887
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:773
 #, c-format
 msgid "Undo (%d levels)"
 msgstr "元に戻す (%d レベル)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1870
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1888
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:780
 #, c-format
 msgid "Redo (%d levels)"
@@ -11964,7 +12082,7 @@ msgid "Bytes (hex)"
 msgstr "バイト (16 進)"
 
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
-#: src/ui-imgui/topmenu/replay_window.cpp:443
+#: src/ui-imgui/topmenu/replay_window.cpp:619
 msgid "Current"
 msgstr "現在"
 
@@ -14780,8 +14898,8 @@ msgid "Call:"
 msgstr "呼び出し:"
 
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:528
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2018
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2022
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2061
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2065
 msgid "Target:"
 msgstr "ターゲット:"
 
@@ -15703,139 +15821,148 @@ msgid "Change the bank mapping or edit VEC so it points to RAM."
 msgstr ""
 "バンクマッピングを変更するか、VECを編集してRAMを指すようにしてください。"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1643
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1423
+#, c-format
+msgid "Go to This Instruction (%04X)###hist_goto"
+msgstr "この命令へ移動 (%04X)###hist_goto"
+
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1429
+msgid "Needs a paused emulator with the step-back history."
+msgstr "ステップバック履歴のある一時停止中のエミュレータが必要です。"
+
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1673
 msgid "Registers before this instruction:"
 msgstr "この命令の前のレジスタ:"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1750
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1793
 msgid "History of already executed instructions"
 msgstr "実行済み命令の履歴"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1885
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1892
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1928
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1935
 msgid "T-states:"
 msgstr "T-states:"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1888
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1931
 msgid "taken/not taken"
 msgstr "成立/不成立"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1974
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2017
 msgid "Symbol:"
 msgstr "シンボル:"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1976
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2019
 #: src/ui-imgui/debugger/sections/dbg_profiler.cpp:685
 msgid "Address:"
 msgstr "アドレス:"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1979
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2022
 msgid "Comment:"
 msgstr "コメント:"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1983
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2026
 msgid "Module:"
 msgstr "モジュール:"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2038
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2042
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2081
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2085
 msgid "Mem:"
 msgstr "Mem:"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2076
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2081
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2119
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2124
 msgid "Focus to"
 msgstr "フォーカス先"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2139
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2182
 msgid "PC execution"
 msgstr "PC 実行"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2140
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2183
 msgid "Memory read"
 msgstr "メモリ読み取り"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2141
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2184
 msgid "Memory write"
 msgstr "メモリ書き込み"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2142
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2185
 msgid "I/O read"
 msgstr "I/O 読み取り"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2143
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2186
 msgid "I/O write"
 msgstr "I/O 書き込み"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2144
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2187
 msgid "IRQ"
 msgstr "IRQ"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2145
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2188
 msgid "IRQ signal"
 msgstr "IRQ 信号"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2146
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2189
 msgid "HW event"
 msgstr "HW イベント"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2148
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2191
 msgid "Global condition"
 msgstr "グローバル条件"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2180
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2223
 msgid "enabled"
 msgstr "有効"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2180
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2223
 msgid "disabled"
 msgstr "無効"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2200
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2220
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2243
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2263
 msgid "addr"
 msgstr "アドレス"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2203
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2246
 msgid "range"
 msgstr "範囲"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2207
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2250
 msgid "mask"
 msgstr "マスク"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2215
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2258
 msgid "(no address - condition-based)"
 msgstr "(アドレスなし - 条件ベース)"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2227
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2270
 msgid "cond"
 msgstr "cond"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2233
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2276
 msgid "hits"
 msgstr "ヒット"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2318
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2361
 msgid "Double-click a row or start typing to open the inline assembler."
 msgstr "行をダブルクリックするか入力を開始してインラインアセンブラを開きます。"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2319
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2362
 msgid "Right-click for context menu."
 msgstr "右クリックでコンテキストメニュー。"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2965
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3008
 msgid "Address or symbol"
 msgstr "アドレスまたはシンボル"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3014
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3057
 msgid ""
 "Not a hex address or a known symbol name. Hex: 1234, 0x1234, 1234h or #1234."
 msgstr ""
 "16進アドレスでも既知のシンボル名でもありません。16進: 1234、0x1234、1234h、"
 "#1234。"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3015
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3058
 msgid ""
 "Address (hex: 1234, 0x1234, 1234h or #1234) or symbol name. Enter shows it "
 "at the top of the listing."
@@ -15843,11 +15970,11 @@ msgstr ""
 "アドレス (16進: 1234、0x1234、1234h、#1234) またはシンボル名。Enter で逆アセ"
 "ンブル一覧の先頭に表示します。"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3022
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3065
 msgid "Follow PC"
 msgstr "PCを追跡"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3023
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3066
 msgid ""
 "Keep the program counter (PC) at the top of the listing. Clicking a row or "
 "jumping to an address while the emulation runs switches it off; holding the "
@@ -15857,127 +15984,127 @@ msgstr ""
 "クリックするかアドレスへジャンプするとオフになります。押さえているアドレスス"
 "ライダーが優先されます。"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3040
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3083
 msgid "T-states"
 msgstr "T-states"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3041
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3084
 msgid ""
 "Show the T-states column: clock cycles of the instruction (taken/not taken "
 "for conditional ones)."
 msgstr ""
 "T-states 列を表示します: 命令のクロック数 (条件付き命令は 分岐時/非分岐時)。"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3815
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3858
 msgid "Set Breakpoint"
 msgstr "ブレークポイントを設定"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3828
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3871
 msgid "Remove Breakpoint"
 msgstr "ブレークポイントを削除"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3835
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3878
 msgid "Disable Breakpoint"
 msgstr "ブレークポイントを無効化"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3840
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3883
 msgid "Enable Breakpoint"
 msgstr "ブレークポイントを有効化"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3845
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3888
 msgid "Edit Breakpoint..."
 msgstr "ブレークポイントを編集..."
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3861
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3904
 #, c-format
 msgid "Show %d Breakpoints at 0x%04X in BP List"
 msgstr "BPリストで 0x%2$04X の %1$d ブレークポイントを表示"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3870
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3913
 msgid "Quick action on..."
 msgstr "クイックアクション..."
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3890
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3933
 msgid "Disable"
 msgstr "無効化"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3895
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3938
 msgid "Enable"
 msgstr "有効"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3901
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3944
 msgid "Edit..."
 msgstr "編集..."
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3906
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3949
 msgid "Remove"
 msgstr "削除"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3920
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3963
 msgid "Disable all at this address"
 msgstr "このアドレスのすべてを無効化"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3929
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3972
 msgid "Enable all at this address"
 msgstr "このアドレスのすべてを有効化"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3938
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3981
 msgid "Add another Execution Breakpoint"
 msgstr "別のExecution Breakpointを追加"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3949
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3992
 msgid "Set as PC"
 msgstr "PCとして設定"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3981
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4024
 msgid "Focus To..."
 msgstr "Focus To..."
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3993
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4036
 msgid "Focus to PC"
 msgstr "PCにフォーカス"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4009
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4052
 msgid "Focus to register"
 msgstr "レジスタにフォーカス"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4115
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4158
 msgid "Show in"
 msgstr "次で表示"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4125
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4168
 msgid "Disassembly #1"
 msgstr "Disassembly #1"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4133
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4176
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:113
 #: src/ui-imgui/topmenu/menu_debugger.cpp:176
 #: src/ui-imgui/topmenu/menu_debugger.cpp:475
 msgid "Disassembly #2"
 msgstr "Disassembly #2"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4134
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4177
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:114
 #: src/ui-imgui/topmenu/menu_debugger.cpp:181
 #: src/ui-imgui/topmenu/menu_debugger.cpp:480
 msgid "Disassembly #3"
 msgstr "Disassembly #3"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4135
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4178
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:115
 #: src/ui-imgui/topmenu/menu_debugger.cpp:186
 #: src/ui-imgui/topmenu/menu_debugger.cpp:485
 msgid "Disassembly #4"
 msgstr "Disassembly #4"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4136
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4179
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:116
 #: src/ui-imgui/topmenu/menu_debugger.cpp:191
 #: src/ui-imgui/topmenu/menu_debugger.cpp:490
 msgid "Disassembly #5"
 msgstr "Disassembly #5"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4182
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4225
 msgid "Edit row"
 msgstr "行を編集"
 
@@ -18629,7 +18756,7 @@ msgstr "ジョイスティック設定"
 msgid "Apply"
 msgstr "適用"
 
-#: src/ui-imgui/main_window.cpp:127
+#: src/ui-imgui/main_window.cpp:128
 msgid "No audio device - running without sound"
 msgstr "オーディオデバイスがありません - サウンドなしで実行中"
 
@@ -19671,9 +19798,9 @@ msgstr "書き込み保護"
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1248
 #: src/ui-imgui/topmenu/menu_replay.cpp:161
-#: src/ui-imgui/topmenu/replay_window.cpp:393
-#: src/ui-imgui/topmenu/replay_window.cpp:414
-#: src/ui-imgui/topmenu/replay_window.cpp:425
+#: src/ui-imgui/topmenu/replay_window.cpp:569
+#: src/ui-imgui/topmenu/replay_window.cpp:590
+#: src/ui-imgui/topmenu/replay_window.cpp:601
 msgid "Rewind"
 msgstr "チェックポイントへ戻る"
 
@@ -19865,27 +19992,27 @@ msgstr "実時間で録画"
 #: src/ui-imgui/overlay/overlay_actions.cpp:1312
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:266
 #: src/ui-imgui/topmenu/menu_replay.cpp:145
-#: src/ui-imgui/topmenu/replay_window.cpp:393
-#: src/ui-imgui/topmenu/replay_window.cpp:408
-#: src/ui-imgui/topmenu/replay_window.cpp:419
+#: src/ui-imgui/topmenu/replay_window.cpp:569
+#: src/ui-imgui/topmenu/replay_window.cpp:584
+#: src/ui-imgui/topmenu/replay_window.cpp:595
 msgid "Record Inputs..."
 msgstr "入力を記録..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1313
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:267
 #: src/ui-imgui/topmenu/menu_replay.cpp:151
-#: src/ui-imgui/topmenu/replay_window.cpp:393
-#: src/ui-imgui/topmenu/replay_window.cpp:410
-#: src/ui-imgui/topmenu/replay_window.cpp:421
+#: src/ui-imgui/topmenu/replay_window.cpp:569
+#: src/ui-imgui/topmenu/replay_window.cpp:586
+#: src/ui-imgui/topmenu/replay_window.cpp:597
 msgid "Play Replay..."
 msgstr "リプレイを再生..."
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1314
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:268
 #: src/ui-imgui/topmenu/menu_replay.cpp:155
-#: src/ui-imgui/topmenu/replay_window.cpp:393
-#: src/ui-imgui/topmenu/replay_window.cpp:412
-#: src/ui-imgui/topmenu/replay_window.cpp:423
+#: src/ui-imgui/topmenu/replay_window.cpp:569
+#: src/ui-imgui/topmenu/replay_window.cpp:588
+#: src/ui-imgui/topmenu/replay_window.cpp:599
 msgid "Stop Replay"
 msgstr "リプレイを停止"
 
@@ -22240,12 +22367,12 @@ msgstr ""
 "高速度で再生します。"
 
 #: src/ui-imgui/topmenu/menu_replay.cpp:180
-#: src/ui-imgui/topmenu/replay_window.cpp:174
+#: src/ui-imgui/topmenu/replay_window.cpp:339
 msgid "Step-Back History"
 msgstr "ステップバック履歴"
 
 #: src/ui-imgui/topmenu/menu_replay.cpp:184
-#: src/ui-imgui/topmenu/replay_window.cpp:177
+#: src/ui-imgui/topmenu/replay_window.cpp:342
 msgid "While debugging"
 msgstr "デバッグ中"
 
@@ -22294,8 +22421,8 @@ msgid "Current frame %u of %u"
 msgstr "現在のフレーム %u / %u"
 
 #: src/ui-imgui/topmenu/menu_replay.cpp:272
-#: src/ui-imgui/topmenu/replay_window.cpp:430
-#: src/ui-imgui/topmenu/replay_window.cpp:438
+#: src/ui-imgui/topmenu/replay_window.cpp:606
+#: src/ui-imgui/topmenu/replay_window.cpp:614
 msgid "Seek"
 msgstr "移動"
 
@@ -22422,37 +22549,80 @@ msgstr "バージョン確認設定"
 msgid "MCP Activity##menu_mcp_activity"
 msgstr "MCP Activity##menu_mcp_activity"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:176
-#: src/ui-imgui/topmenu/replay_window.cpp:382
+#: src/ui-imgui/topmenu/replay_window.cpp:252
+#, c-format
+msgid "Step %llu - click or drag to go there (in a pause)."
+msgstr "ステップ %llu - クリックまたはドラッグで移動 (一時停止中)。"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:278
+msgid "Add Bookmark"
+msgstr "ブックマークを追加"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:281
+msgid "bookmark name"
+msgstr "ブックマーク名"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:287
+msgid "Too many bookmarks; delete one first."
+msgstr "ブックマークが多すぎます。先に1つ削除してください。"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:295
+#, c-format
+msgid "%s - step %llu"
+msgstr "%s - ステップ %llu"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:299
+msgid "The history at this bookmark was cut; it cannot be reached any more."
+msgstr "このブックマークの位置の履歴は切断されました。もう到達できません。"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:302
+msgid "Go"
+msgstr "移動"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:310
+#, c-format
+msgid "Back to Previous Position (%u)###rp_hist_back"
+msgstr "前の位置に戻る (%u)###rp_hist_back"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:314
+msgid ""
+"Go back to where the machine was before the last step back, backward search, "
+"jump or bookmark."
+msgstr ""
+"直前のステップバック、逆方向検索、ジャンプ、ブックマークの前にマシンがあった"
+"位置に戻ります。"
+
+#: src/ui-imgui/topmenu/replay_window.cpp:341
+#: src/ui-imgui/topmenu/replay_window.cpp:558
 msgid "History"
 msgstr "履歴"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:191
-#: src/ui-imgui/topmenu/replay_window.cpp:382
+#: src/ui-imgui/topmenu/replay_window.cpp:356
+#: src/ui-imgui/topmenu/replay_window.cpp:558
 msgid "Started"
 msgstr "開始"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:198
+#: src/ui-imgui/topmenu/replay_window.cpp:363
 #, c-format
 msgid "%s (frames: %u)"
 msgstr "%s (フレーム: %u)"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:204
+#: src/ui-imgui/topmenu/replay_window.cpp:369
 #, c-format
 msgid "%.1f / %.1f MiB, checkpoints: %u"
 msgstr "%.1f / %.1f MiB、チェックポイント: %u"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:209
-#: src/ui-imgui/topmenu/replay_window.cpp:382
+#: src/ui-imgui/topmenu/replay_window.cpp:374
+#: src/ui-imgui/topmenu/replay_window.cpp:558
 msgid "Cuts"
 msgstr "カット"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:233
+#: src/ui-imgui/topmenu/replay_window.cpp:409
 msgid ""
 "The history runs all the time; a change it cannot repeat starts a new one."
 msgstr "履歴は常に動作します。繰り返せない変更があると新しい履歴が始まります。"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:235
+#: src/ui-imgui/topmenu/replay_window.cpp:411
 msgid ""
 "The history runs while the debugger is open; a change it cannot repeat "
 "starts a new one."
@@ -22460,54 +22630,54 @@ msgstr ""
 "デバッガを開いている間、履歴が動作します。繰り返せない変更があると新しい履歴"
 "が始まります。"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:237
+#: src/ui-imgui/topmenu/replay_window.cpp:413
 msgid ""
 "The history is off; Step Back then works only while an input replay plays."
 msgstr "履歴はオフです。ステップバックはリプレイ再生中のみ使えます。"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:248
+#: src/ui-imgui/topmenu/replay_window.cpp:424
 msgid "Replay Control"
 msgstr "リプレイ操作"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:290
+#: src/ui-imgui/topmenu/replay_window.cpp:466
 msgid "Seeking"
 msgstr "移動中"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:351
+#: src/ui-imgui/topmenu/replay_window.cpp:527
 #, c-format
 msgid "%u (frames %u - %u, %u kB)"
 msgstr "%u (フレーム %u - %u、%u kB)"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:358
+#: src/ui-imgui/topmenu/replay_window.cpp:534
 msgid "Checkpoints"
 msgstr "チェックポイント"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:363
+#: src/ui-imgui/topmenu/replay_window.cpp:539
 msgid "Rewinds"
 msgstr "巻き戻し回数"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:368
+#: src/ui-imgui/topmenu/replay_window.cpp:544
 msgid "Seek target"
 msgstr "移動先フレーム"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:372
+#: src/ui-imgui/topmenu/replay_window.cpp:548
 msgid "Deviated"
 msgstr "逸脱"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:427
+#: src/ui-imgui/topmenu/replay_window.cpp:603
 msgid ""
 "Rewind goes back to the previous checkpoint; while recording the inputs "
 "after it are dropped."
 msgstr "前のチェックポイントへ戻ります。記録中はそれ以降の入力が破棄されます。"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:452
+#: src/ui-imgui/topmenu/replay_window.cpp:628
 #, c-format
 msgid "Frame %d = %s; back via a checkpoint, forward at maximum speed."
 msgstr ""
 "フレーム %d = %s。戻る場合はチェックポイント経由、進む場合は最高速度で再生し"
 "ます。"
 
-#: src/ui-imgui/topmenu/replay_window.cpp:457
+#: src/ui-imgui/topmenu/replay_window.cpp:633
 msgid "Available while playing a replay."
 msgstr "リプレイ再生中に使用できます。"
 
@@ -23049,18 +23219,36 @@ msgstr "MZ-1500仮想キーボード"
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800仮想キーボード"
 
-#, c-format
-#~ msgid "Suggested %s from %u cell pairs."
-#~ msgstr "%s を提案しました (セルの組: %u)。"
-
-#~ msgid "Grouping needs an even width."
-#~ msgstr "グループ化には偶数の幅が必要です。"
-
-#~ msgid "pcg.png"
-#~ msgstr "pcg.png"
-
 #~ msgid "Open in PCG Editor...##mb_row_pcg"
 #~ msgstr "PCG Editor で開く...##mb_row_pcg"
+
+#~ msgid "Step Out"
+#~ msgstr "ステップアウト"
+
+#~ msgid "name"
+#~ msgstr "名前"
+
+#~ msgid "Timeline"
+#~ msgstr "タイムライン"
+
+#, c-format
+#~ msgid "Replaying the history - %u frames before the end"
+#~ msgstr "履歴を再生中 - 終わりまで %u フレーム"
+
+#, c-format
+#~ msgid "In the past - %u frames (%llu T) before the end"
+#~ msgstr "過去 - 終わりまで %u フレーム (%llu T)"
+
+#, c-format
+#~ msgid "%u frames (%s)"
+#~ msgstr "%u フレーム (%s)"
+
+#, c-format
+#~ msgid "%.1f / %.1f MiB, %u checkpoints"
+#~ msgstr "%.1f / %.1f MiB、チェックポイント %u 個"
+
+#~ msgid "disabled: works while a replay plays"
+#~ msgstr "無効: リプレイの再生中のみ使えます"
 
 #~ msgid "PCG palette"
 #~ msgstr "PCG パレット"
@@ -26554,20 +26742,11 @@ msgstr "MZ-800仮想キーボード"
 #~ "ドを提供します。"
 
 #, c-format
-#~ msgid "Replaying the history - %u frames before the end"
-#~ msgstr "履歴を再生中 - 終わりまで %u フレーム"
+#~ msgid "Suggested %s from %u cell pairs."
+#~ msgstr "%s を提案しました (セルの組: %u)。"
 
-#, c-format
-#~ msgid "In the past - %u frames (%llu T) before the end"
-#~ msgstr "過去 - 終わりまで %u フレーム (%llu T)"
+#~ msgid "Grouping needs an even width."
+#~ msgstr "グループ化には偶数の幅が必要です。"
 
-#, c-format
-#~ msgid "%u frames (%s)"
-#~ msgstr "%u フレーム (%s)"
-
-#, c-format
-#~ msgid "%.1f / %.1f MiB, %u checkpoints"
-#~ msgstr "%.1f / %.1f MiB、チェックポイント %u 個"
-
-#~ msgid "disabled: works while a replay plays"
-#~ msgstr "無効: リプレイの再生中のみ使えます"
+#~ msgid "pcg.png"
+#~ msgstr "pcg.png"

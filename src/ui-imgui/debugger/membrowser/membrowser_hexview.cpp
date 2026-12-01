@@ -98,6 +98,7 @@ extern "C" {
 /* ui-thread-writes T6a: přidání / odebrání freeze záznamu vykoná emu vlákno
  * (dbg_ui_freeze_add / dbg_ui_freeze_remove). */
 #include "ui-imgui/debugger/dbgapi_helpers.h"
+#include "emulator/emulator.h" /* EMULATOR_TEST_PAUSED: poslední zápis v historii jen v pauze */
 
 
 /**
@@ -1826,6 +1827,23 @@ extern "C" void membrowser_hexview_render_ex ( st_MEMBROWSER_STATE *st,
                 ramlog_window_query_region ( extras->region_kind, extras->sub_id,
                                              ( uint32_t ) target );
             }
+        }
+
+        /* Poslední zápis v historii kroku zpět (timetravel.h, dotaz
+         * last_write): jen CPU adresa (Logical), v pauze s historií. Find
+         * stav stroje nemění a výsledek ohlásí oznámení
+         * (dbg_ui_timetravel_message()), Go to přistane před zapisující
+         * instrukcí. */
+        if ( extras->region_kind == REGION_KIND_LOGICAL && target <= 0xFFFFu ) {
+            const bool tt_ok = EMULATOR_TEST_PAUSED && dbg_ui_step_back_available ( NULL );
+            ImGui::BeginDisabled ( !tt_ok );
+            if ( ImGui::MenuItem ( _L ( "Find Last Write in History##mb_lw_find" ) ) ) {
+                (void) dbg_ui_last_write ( ( uint16_t ) target, false );
+            }
+            if ( ImGui::MenuItem ( _L ( "Go to Last Write##mb_lw_go" ) ) ) {
+                (void) dbg_ui_last_write ( ( uint16_t ) target, true );
+            }
+            ImGui::EndDisabled ( );
         }
 
         /* V6: Annotation sekce - Add / Edit / Delete pro target byte. */

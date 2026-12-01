@@ -276,6 +276,53 @@ void ramlog_record(const st_RAMLOG_REC *r);
 bool ramlog_lastwriter(en_RAMLOG_SPACE space, uint32_t offset, st_RAMLOG_MAPENT *out);
 
 /**
+ * @brief Ořízne ring na záznamy s časem < @p t_limit (návrat v čase při kroku zpět).
+ *
+ * Ring zůstane chronologický, nejstarší záznamy zůstávají. Položky mapy
+ * posledních zapisovatelů, jejichž zápis ležel v oříznuté budoucnosti,
+ * dostanou nejnovějšího staršího zapisovatele z ringu, nebo se vynulují
+ * (neznámý: starší záznam ring už nemá). Nepřijaté zápisy režimu fill se
+ * zapomenou (byly novější než oříznuté záznamy).
+ *
+ * @param t_limit Čas načteného stavu [takty GDG]; zápisy s t >= t_limit
+ *                ještě neproběhly.
+ * @post next_seq - first_seq <= capacity; total = next_seq.
+ */
+void ramlog_trim_from(uint64_t t_limit);
+
+/**
+ * @brief true = příští ramlog_after_load() ořízne místo smazání (nastavuje řízení kroku zpět).
+ */
+extern bool ramlog_trim_on_load;
+
+/**
+ * @brief Záznam zápisů po načtení snapshotu (snapshot_mgr.c).
+ *
+ * Při ramlog_trim_on_load (načtení checkpointu v operaci kroku zpět)
+ * ramlog_trim_from(@p t_now), jinak ramlog_clear() (Load Snapshot, rewind
+ * přehrávání, goto: záznamy patří k jinému běhu).
+ *
+ * @param t_now Čas načteného stavu [takty GDG].
+ */
+void ramlog_after_load(uint64_t t_now);
+
+/**
+ * @brief Poslední zápis CPU do rozsahu adres podle ringu (dotaz last_write bez průchodu).
+ *
+ * Odpovídá jen, když ring zápisy rozsahu spolehlivě drží: záznam běží,
+ * žádný zápis nebyl odmítnut (fill) a filtr pokrývá celý rozsah CPU
+ * adres. Souhrn bloku (load) se hlásí první buňkou v rozsahu.
+ *
+ * @param from, to       Rozsah CPU adres (včetně).
+ * @param only_changes   Přeskočit zápisy téže hodnoty (RAMLOG_FLAG_UNCHANGED).
+ * @param[out] out       Nalezený záznam.
+ * @param[out] first_t   Čas nejstaršího záznamu ringu (prohledaný rozsah), smí být NULL.
+ * @return true = nalezeno; false = ring dotaz zodpovědět neumí nebo zápis v něm není.
+ */
+bool ramlog_find_last_cpu_write(uint16_t from, uint16_t to, bool only_changes, st_RAMLOG_REC *out,
+                                uint64_t *first_t);
+
+/**
  * @brief Stav záznamu.
  * @param out Výstup.
  */

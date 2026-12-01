@@ -380,14 +380,34 @@ static void mzarch_main_dbgapi_dispatch_one(st_DBGAPI_CMDRQ *rq)
  * @brief Drain fronty dbgapi běžící emulace (per-frame bod hlavní smyčky).
  *
  * Každý příkaz provede mzarch_main_dbgapi_dispatch_one() (dispatch + úklid
- * účtů insideop, viz výše) a dokončí ho.
+ * účtů insideop, viz výše) a dokončí ho. Během operace kroku zpět
+ * (timetravel_busy(), K7) vybere jen PAUSE a FORCE_PAUSE, které operaci
+ * zruší; ostatní příkazy zůstanou ve frontě do konce operace.
  *
  * @pre Viz mzarch_main_dbgapi_dispatch_one().
  * @post Fronta byla v okamžiku kontroly prázdná. Příkaz zařazený během
  *       drainu se vykoná ještě v tomto volání.
  */
+/** @brief Příkazy, které drain běžící emulace vybere i během operace kroku zpět (K7). */
+static bool mzarch_main_tt_cmd_allowed(en_DBGAPI_CMD cmd)
+{
+    return cmd == DBGAPI_CMD_PAUSE || cmd == DBGAPI_CMD_FORCE_PAUSE;
+}
+
 static void mzarch_main_dbgapi_drain(void)
 {
+    if (timetravel_busy())
+    {
+        /* Operace kroku zpět (K7): jen pauza, která operaci zruší; ostatní
+         * příkazy počkají ve frontě na konec operace. */
+        st_DBGAPI_CMDRQ *rq;
+        while ((rq = dbgapi_emu_dequeue_matching(&g_dbgapi_cmdrq_queue, mzarch_main_tt_cmd_allowed)) != NULL)
+        {
+            mzarch_main_dbgapi_dispatch_one(rq);
+            dbgapi_emu_complete(rq);
+        };
+        return;
+    };
     while (dbgapi_emu_has_pending(&g_dbgapi_cmdrq_queue))
     {
         st_DBGAPI_CMDRQ *rq = dbgapi_emu_dequeue(&g_dbgapi_cmdrq_queue);
@@ -1289,18 +1309,88 @@ static void mzarch_main_emit_state_changed(void)
 #endif
 
 
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+/**
+ * @brief Odchod z pauzy do běhu: příprava hlavní smyčky na první instrukci.
+ *
+ * Volá se po skončení smyčky pauzy (rozběh, krok) a při pokračování
+ * operace kroku zpět další fází (timetravel_on_pause() vrátil true), kdy
+ * smyčka pauzy vůbec neproběhla. Nastaví přeskočení breakpointu na
+ * aktuálním PC, synchronizuje cputrack, naplánuje události (nebo krok)
+ * a obnoví výstup kazety.
+ *
+ * @param new_run true = nový běh: nové číslo běhu, vynulovaný důvod pauzy
+ *                a událost "resumed" (run_control_on_resume()); false =
+ *                pokračování téhož běhu (K3 krokování zpět).
+ * @pre Emu vlákno, emulace už není v pauze (nebo je vyžádaný krok).
+ */
+static void mzarch_main_leave_pause(bool new_run)
+{
+    /* Po opuštění pause smyčky (= unpause přes F5/F4/F7/F8 nebo Run To
+     * Cursor) nastavíme skip_bp_at_pc na aktuální PC. Hot loop pak
+     * přeskočí BP enforcement pro 1 instrukci na této adrese, aby
+     * uživatel neuvízl v infinite pause loopu (= BP hit → pause →
+     * unpause → BP znovu hit). Vázáno na konkrétní PC, takže pokud
+     * mezi tím proběhne reset (= PC se změní na 0000), skip se
+     * neuplatní na novou adresu a BP na 0000 se správně aktivuje. */
+    g_debugger.skip_bp_at_pc = (int) g_mzarch_main.cpu->pc;
+
+    /* cputrack v3: pojistka pro změny registrů během pauzy mimo dbgapi. */
+    cputrack_sync_check();
+
+    /* Nové číslo běhu, vynulovaný důvod pauzy, událost "resumed" (jen
+     * u rozběhu, ne u kroku). */
+    if (new_run) run_control_on_resume();
+
+    if (TEST_DEBUGGER_STEP_CALL)
+    {
+        MZ800_MAIN_SET_EVENT(MZEVENT_BREAK_EMULATION_PAUSED, 0);
+    }
+    else
+    {
+        mzarch_main_queue_next_event();
+        mzarch_main_resume_interrupt_check();
+        /* Zastavení na kroku hned za příští instrukcí (krok zpět,
+         * run_control_stop_at_step_arm()): blok událostí hned za ní. */
+        if (g_debugger.stop_after_insn)
+        {
+            MZ800_MAIN_SET_EVENT(MZEVENT_BREAK_EMULATION_PAUSED, 0);
+        };
+    };
+
+    cmt_update_output();
+}
+#endif
+
+
 static inline void mzzarch_main_do_emulator_paused(void)
 {
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    /* Krok zpět (timetravel.h): konec fáze operace - jako první. Pokračuje-li
+     * operace další fází (hledání po úsecích), emulace už znovu běží
+     * a zastavení se navenek neprojeví: žádný záznam zastavení, nové číslo
+     * běhu ani obnova oken (K3). Jinak vrátí rychlost, potlačení
+     * breakpointů a výsledek ještě před záznamem zastavení. */
+    if (timetravel_on_pause())
+    {
+        mzarch_main_leave_pause(false);
+        return;
+    };
+    /* Řetěz os historie (E3b): konec starší osy = přechod na novější osu;
+     * běh, který si zastavení nastavil, pokračuje bez záznamu zastavení. */
+    if (replay_hist_on_pause())
+    {
+        mzarch_main_leave_pause(false);
+        return;
+    };
+#endif
+
     /* Video záznam: emulace stojí - běh k dočasnému BP (step over / run to cursor)
      * skončil. Musí být před prvním drainem dbgapi níže: pokračování zpracované
      * v první iteraci smyčky by jinak příznak nechalo přežít do volného běhu. */
     videorec_on_emulation_stopped();
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
-    /* Krok zpět (timetravel.h): konec dojíždění - rychlost, potlačení
-     * breakpointů a výsledek ještě před záznamem zastavení. */
-    timetravel_on_pause();
-
     /* Záznam zastavení a jediná událost "paused" na každé zastavení (BP,
      * dočasný BP, krok, run(frames), deadline, pauza). Před automatizací,
      * aby záznam existoval i u žádosti o konec, a před
@@ -1443,39 +1533,11 @@ static inline void mzzarch_main_do_emulator_paused(void)
         };
     };
 
-    /* Po opuštění pause smyčky (= unpause přes F5/F4/F7/F8 nebo Run To
-     * Cursor) nastavíme skip_bp_at_pc na aktuální PC. Hot loop pak
-     * přeskočí BP enforcement pro 1 instrukci na této adrese, aby
-     * uživatel neuvízl v infinite pause loopu (= BP hit → pause →
-     * unpause → BP znovu hit). Vázáno na konkrétní PC, takže pokud
-     * mezi tím proběhne reset (= PC se změní na 0000), skip se
-     * neuplatní na novou adresu a BP na 0000 se správně aktivuje. */
-    g_debugger.skip_bp_at_pc = (int) g_mzarch_main.cpu->pc;
+    /* Řetěz os historie (E3b): běh ze starší osy zastaví na jejím konci. */
+    replay_hist_before_resume(TEST_DEBUGGER_STEP_CALL);
 
-    /* cputrack v3: pojistka pro změny registrů během pauzy mimo dbgapi. */
-    cputrack_sync_check();
-
-    /* Nové číslo běhu, vynulovaný důvod pauzy, událost "resumed" (jen
-     * u rozběhu, ne u kroku). */
-    run_control_on_resume();
-
-    if (TEST_DEBUGGER_STEP_CALL)
-    {
-        MZ800_MAIN_SET_EVENT(MZEVENT_BREAK_EMULATION_PAUSED, 0);
-    }
-    else
-    {
-        mzarch_main_queue_next_event();
-        mzarch_main_resume_interrupt_check();
-        /* Zastavení na kroku hned za příští instrukcí (krok zpět,
-         * run_control_stop_at_step_arm()): blok událostí hned za ní. */
-        if (g_debugger.stop_after_insn)
-        {
-            MZ800_MAIN_SET_EVENT(MZEVENT_BREAK_EMULATION_PAUSED, 0);
-        };
-    };
-
-    cmt_update_output();
+    /* Rozběh nebo krok: nový běh (viz mzarch_main_leave_pause()). */
+    mzarch_main_leave_pause(true);
 
 #else // MZ800_DEBUGGER neni povolen
 

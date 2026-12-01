@@ -184,14 +184,20 @@ focus, no menu or dialog is open and `Alt` is not held (`Alt + F7` and
 | `F8`                       | Step Over (in pause)                                                        |
 | `F7`                       | Step Into (in pause)                                                        |
 | `Shift + F7`               | Step Back: undo the last step (in pause, with the debug history or a replay)|
+| `F6`                       | Step Out: run to the return from the routine (in pause, Callstack Record on)|
+| `Shift + F8`               | Step Back Over: back before the call the machine stands after (with history)|
+| `Shift + F6`               | Step Back Out: back to the call of the current routine (with history)       |
 | `F4`                       | Run to the selected row (in pause)                                          |
+| `Shift + F4`               | Run back to the last pass of the selected row (in pause, with history)      |
+| `Shift + F5`               | Reverse Continue: back to the last breakpoint hit (in pause, with history)  |
 | `Ctrl + R`                 | Refresh the emulator screen                                                 |
 | `Esc`                      | Close the Debugger window (not while typing into a field or closing a menu) |
 
-With `Shift`, the step keys never run the forward action; only `Shift + F7`
-has a meaning so far.
+With `Shift`, the step keys never run the forward action. A backward
+search (`Shift + F8`, `Shift + F6`, `Shift + F4`, `Shift + F5`) is
+cancelled by `Ctrl + F5`; the machine then goes back where it was.
 
-The same keys `F5` / `Ctrl + F5`, `F8`, `F7`, `Shift + F7`, `F4` and `Esc` work under the
+The same keys `F5` / `Ctrl + F5`, `F8`, `F7`, `F6`, `F4` also with `Shift` and `Esc` work under the
 same conditions in the Disassembly #2 to #5 windows; there `F4` runs to the
 selected row of that window and `Esc` closes that window. `Ctrl + R` works
 only in the Debugger window.

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 19:30+0100\n"
+"POT-Creation-Date: 2026-11-30 22:23+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -710,7 +710,7 @@ msgid "Audio Capture Control"
 msgstr ""
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:449
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:253
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:395
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1716
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1734
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1388
@@ -720,8 +720,8 @@ msgstr ""
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:508
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:233
 #: src/ui-imgui/topmenu/menu_replay.cpp:183
-#: src/ui-imgui/topmenu/replay_window.cpp:177
-#: src/ui-imgui/topmenu/replay_window.cpp:281
+#: src/ui-imgui/topmenu/replay_window.cpp:342
+#: src/ui-imgui/topmenu/replay_window.cpp:457
 #: src/ui-imgui/videorec/videorec_menu.cpp:98
 msgid "Off"
 msgstr ""
@@ -756,7 +756,7 @@ msgstr ""
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:479
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:481
-#: src/ui-imgui/topmenu/replay_window.cpp:378
+#: src/ui-imgui/topmenu/replay_window.cpp:554
 msgid "Last result"
 msgstr ""
 
@@ -767,7 +767,7 @@ msgstr ""
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:498
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:651
-#: src/ui-imgui/topmenu/replay_window.cpp:392
+#: src/ui-imgui/topmenu/replay_window.cpp:568
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:242
 msgid "Controls"
 msgstr ""
@@ -784,7 +784,7 @@ msgstr ""
 
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:512
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:672
-#: src/ui-imgui/topmenu/replay_window.cpp:466
+#: src/ui-imgui/topmenu/replay_window.cpp:642
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:323
 msgid "show or hide"
 msgstr ""
@@ -1931,7 +1931,7 @@ msgid "Stopped"
 msgstr ""
 
 #: src/ui-imgui/cmt/cmt_window.cpp:755
-#: src/ui-imgui/topmenu/replay_window.cpp:295
+#: src/ui-imgui/topmenu/replay_window.cpp:471
 msgid "Playing"
 msgstr ""
 
@@ -1940,7 +1940,7 @@ msgid "Waiting for motor"
 msgstr ""
 
 #: src/ui-imgui/cmt/cmt_window.cpp:757
-#: src/ui-imgui/debugger/debugger_window.cpp:325
+#: src/ui-imgui/debugger/debugger_window.cpp:326
 #: src/ui-imgui/overlay/overlay.cpp:970
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:176
 msgid "Paused"
@@ -1950,7 +1950,7 @@ msgstr ""
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:422
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:582
 #: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:599
-#: src/ui-imgui/topmenu/replay_window.cpp:285
+#: src/ui-imgui/topmenu/replay_window.cpp:461
 msgid "Recording"
 msgstr ""
 
@@ -2232,7 +2232,7 @@ msgid "Previous block"
 msgstr ""
 
 #: src/ui-imgui/cmt/cmt_window.cpp:2384
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:189
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:243
 #: src/ui-imgui/overlay/overlay_actions.cpp:1250
 msgid "Pause"
 msgstr ""
@@ -2309,8 +2309,8 @@ msgstr ""
 #: src/ui-imgui/debugger/membrowser/membrowser_fill_dialog.cpp:380
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:600
-#: src/ui-imgui/topmenu/replay_window.cpp:194
-#: src/ui-imgui/topmenu/replay_window.cpp:382
+#: src/ui-imgui/topmenu/replay_window.cpp:359
+#: src/ui-imgui/topmenu/replay_window.cpp:558
 msgid "Length"
 msgstr ""
 
@@ -2394,6 +2394,7 @@ msgstr ""
 
 #: src/ui-imgui/cmt/cmt_window.cpp:3117
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1356
+#: src/ui-imgui/topmenu/replay_window.cpp:305
 msgid "Delete"
 msgstr ""
 
@@ -2466,8 +2467,8 @@ msgstr ""
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:402
-#: src/ui-imgui/topmenu/replay_window.cpp:321
-#: src/ui-imgui/topmenu/replay_window.cpp:327
+#: src/ui-imgui/topmenu/replay_window.cpp:497
+#: src/ui-imgui/topmenu/replay_window.cpp:503
 msgid "File"
 msgstr ""
 
@@ -3033,7 +3034,7 @@ msgid ""
 msgstr ""
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:173
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2149
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2192
 msgid "(unknown type)"
 msgstr ""
 
@@ -3173,7 +3174,7 @@ msgid "Parameter"
 msgstr ""
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:682
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2147
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2190
 msgid "SP threshold"
 msgstr ""
 
@@ -4017,7 +4018,7 @@ msgid "Parent"
 msgstr ""
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1380
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2297
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2340
 #: src/ui-imgui/topmenu/menu_debugger.cpp:111
 #: src/ui-imgui/topmenu/menu_debugger.cpp:323
 msgid "Breakpoints"
@@ -4149,14 +4150,14 @@ msgstr ""
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
 #: src/ui-imgui/memext/memext_map_window.cpp:207
-#: src/ui-imgui/topmenu/replay_window.cpp:201
-#: src/ui-imgui/topmenu/replay_window.cpp:382
+#: src/ui-imgui/topmenu/replay_window.cpp:366
+#: src/ui-imgui/topmenu/replay_window.cpp:558
 msgid "Memory"
 msgstr ""
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
 #: src/ui-imgui/topmenu/menu_debugger.cpp:547
-#: src/ui-imgui/topmenu/replay_window.cpp:343
+#: src/ui-imgui/topmenu/replay_window.cpp:519
 msgid "Events"
 msgstr ""
 
@@ -4681,7 +4682,7 @@ msgid ""
 msgstr ""
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1543
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1903
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1946
 msgid "Flags:"
 msgstr ""
 
@@ -4803,15 +4804,15 @@ msgid "Activity tracking:"
 msgstr ""
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1786
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2990
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3033
 msgid "on"
 msgstr ""
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1786
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3086
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2990
-#: src/ui-imgui/topmenu/replay_window.cpp:347
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3033
+#: src/ui-imgui/topmenu/replay_window.cpp:523
 msgid "off"
 msgstr ""
 
@@ -4836,9 +4837,9 @@ msgstr ""
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2375
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2480
 #: src/ui-imgui/topmenu/menu_replay.cpp:269
-#: src/ui-imgui/topmenu/replay_window.cpp:340
-#: src/ui-imgui/topmenu/replay_window.cpp:382
-#: src/ui-imgui/topmenu/replay_window.cpp:384
+#: src/ui-imgui/topmenu/replay_window.cpp:516
+#: src/ui-imgui/topmenu/replay_window.cpp:558
+#: src/ui-imgui/topmenu/replay_window.cpp:560
 msgid "Frame"
 msgstr ""
 
@@ -5027,8 +5028,8 @@ msgstr ""
 
 #: src/ui-imgui/debugger/ctc_window.cpp:258
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:618
-#: src/ui-imgui/topmenu/replay_window.cpp:184
-#: src/ui-imgui/topmenu/replay_window.cpp:382
+#: src/ui-imgui/topmenu/replay_window.cpp:349
+#: src/ui-imgui/topmenu/replay_window.cpp:558
 msgid "State"
 msgstr ""
 
@@ -5481,174 +5482,224 @@ msgstr ""
 msgid "Disassembler###dasm_window"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:141
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:231
+msgid "The backward search was cancelled; the machine is back where it was."
+msgstr ""
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:236
+#, c-format
+msgid "Last write to %04X: the instruction at %04X wrote %02X (was %02X)."
+msgstr ""
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:240
+#, c-format
+msgid "No write to %04X found in the searched history."
+msgstr ""
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:245
+#, c-format
+msgid "Reverse Continue: breakpoint %d hit at %04X."
+msgstr ""
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:248
+msgid ""
+"Reverse Continue: no breakpoint hit; stopped at the start of the history."
+msgstr ""
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:251
+msgid "Reverse Continue: no breakpoint hit in the searched history."
+msgstr ""
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:256
+msgid "Step Back Out: the call was not found in the searched history."
+msgstr ""
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:258
+msgid "Run Back to Cursor: the address was not passed in the searched history."
+msgstr ""
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:262
+msgid "There is no previous position to go back to."
+msgstr ""
+
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:283
 msgid "disabled: a step back is running"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:158
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:300
 msgid "disabled: Freeze Bytes are set"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:159
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:301
 msgid "disabled: the plotter is active"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:160
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:302
 msgid "disabled: waiting until autotype or the tape recording ends"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:161
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:303
 msgid "disabled: an input replay is being recorded"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:162
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:304
 msgid "disabled: works while a replay plays or with the step-back history on"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:168
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:310
 msgid "disabled: the replay deviated"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:224
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:366
 msgid "when it was switched on"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:225
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:367
 msgid "after a write in a pause"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:226
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:368
 msgid "after a change of devices or media"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:227
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:369
 msgid "after a change of settings"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:228
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:370
 msgid "after loading a snapshot"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:229
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:371
 msgid "after a breakpoint action"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:230
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:372
 msgid "after a write to a disk or a tape file"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:231
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:373
 msgid "after a reset in a pause"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:232
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:374
 msgid "after a write to the Unicard SD card"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:233
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:375
 msgid "after a write to a virtual Quick Disk"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:234
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:376
 msgid "after printer output into a file"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:246
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:388
 msgid "Running, in the past"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:246
-#: src/ui-imgui/debugger/debugger_window.cpp:325
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:388
+#: src/ui-imgui/debugger/debugger_window.cpp:326
 #: src/ui-imgui/version_check/imgui_version_check.cpp:348
 msgid "Running"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:248
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:390
 msgid "Off: Freeze Bytes are set"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:249
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:391
 msgid "Off: the plotter is active"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:250
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:392
 msgid "Waiting until autotype or the tape recording ends"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:251
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:393
 msgid "Off: an input replay is recorded or played"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:252
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:394
 msgid "Off: starts when the debugger is open"
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:270
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:412
 msgid ""
 "The step-back history after this point was dropped; the emulation goes on "
 "live from here."
 msgstr ""
 
-#: src/ui-imgui/debugger/dbgapi_helpers.cpp:275
+#: src/ui-imgui/debugger/dbgapi_helpers.cpp:417
 #, c-format
 msgid "The step-back history was cut %s; a new history starts here."
 msgstr ""
 
-#: src/ui-imgui/debugger/debugger_window.cpp:300
+#: src/ui-imgui/debugger/debugger_window.cpp:301
 msgid "MZ-800 Debugger - Disassembly #1"
 msgstr ""
 
-#: src/ui-imgui/debugger/debugger_window.cpp:302
+#: src/ui-imgui/debugger/debugger_window.cpp:303
 msgid "MZ-1500 Debugger - Disassembly #1"
 msgstr ""
 
-#: src/ui-imgui/debugger/debugger_window.cpp:304
+#: src/ui-imgui/debugger/debugger_window.cpp:305
 msgid "MZ-700 Debugger - Disassembly #1"
 msgstr ""
 
-#: src/ui-imgui/debugger/debugger_window.cpp:306
+#: src/ui-imgui/debugger/debugger_window.cpp:307
 msgid "MZ Debugger - Disassembly #1"
 msgstr ""
 
-#: src/ui-imgui/debugger/debugger_window.cpp:325
+#: src/ui-imgui/debugger/debugger_window.cpp:326
 msgid "Running at max speed"
 msgstr ""
 
-#: src/ui-imgui/debugger/debugger_window.cpp:378
+#: src/ui-imgui/debugger/debugger_window.cpp:383
+#, c-format
+msgid "In the past - changes in a pause ahead: %u"
+msgstr ""
+
+#: src/ui-imgui/debugger/debugger_window.cpp:385
 #, c-format
 msgid "Replaying the history - frames to the end: %u"
 msgstr ""
 
-#: src/ui-imgui/debugger/debugger_window.cpp:380
+#: src/ui-imgui/debugger/debugger_window.cpp:387
 msgid "In the past - at the end of the history"
 msgstr ""
 
-#: src/ui-imgui/debugger/debugger_window.cpp:382
+#: src/ui-imgui/debugger/debugger_window.cpp:389
 #, c-format
 msgid "In the past - frames to the end: %u (%llu T)"
 msgstr ""
 
-#: src/ui-imgui/debugger/debugger_window.cpp:384
+#: src/ui-imgui/debugger/debugger_window.cpp:391
+msgid ""
+"Going forward repeats them. Live keyboard and joystick input is ignored."
+msgstr ""
+
+#: src/ui-imgui/debugger/debugger_window.cpp:392
 msgid "Live keyboard and joystick input is ignored."
 msgstr ""
 
-#: src/ui-imgui/debugger/debugger_window.cpp:385
-#: src/ui-imgui/topmenu/replay_window.cpp:217
-#: src/ui-imgui/topmenu/replay_window.cpp:221
+#: src/ui-imgui/debugger/debugger_window.cpp:393
+#: src/ui-imgui/topmenu/replay_window.cpp:391
+#: src/ui-imgui/topmenu/replay_window.cpp:395
 msgid "Go to end"
 msgstr ""
 
-#: src/ui-imgui/debugger/debugger_window.cpp:386
-#: src/ui-imgui/topmenu/replay_window.cpp:217
-#: src/ui-imgui/topmenu/replay_window.cpp:229
+#: src/ui-imgui/debugger/debugger_window.cpp:394
+#: src/ui-imgui/topmenu/replay_window.cpp:391
+#: src/ui-imgui/topmenu/replay_window.cpp:403
 msgid "Resume live here"
 msgstr ""
 
-#: src/ui-imgui/debugger/debugger_window.cpp:465
+#: src/ui-imgui/debugger/debugger_window.cpp:481
 msgid "Go back to the end of the history and stay paused there."
 msgstr ""
 
-#: src/ui-imgui/debugger/debugger_window.cpp:475
+#: src/ui-imgui/debugger/debugger_window.cpp:491
 msgid ""
 "Drop the history after this point and go on live from here (any change of "
 "the machine does the same)."
@@ -5853,7 +5904,7 @@ msgstr ""
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:419
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:516
 #: src/ui-imgui/topmenu/menu_replay.cpp:187
-#: src/ui-imgui/topmenu/replay_window.cpp:177
+#: src/ui-imgui/topmenu/replay_window.cpp:342
 msgid "Always"
 msgstr ""
 
@@ -7849,7 +7900,7 @@ msgid "Bus"
 msgstr ""
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:100
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1057
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1058
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:151
 msgid "RAM"
 msgstr ""
@@ -7969,66 +8020,118 @@ msgstr ""
 msgid "Offset: 0x%0*X (%u)"
 msgstr ""
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:182
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:123
+msgid ""
+"Step Out needs the call stack: switch on Record in the Callstack window."
+msgstr ""
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:126
+msgid "Step Out: there is no routine to leave (the call stack is empty)."
+msgstr ""
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:139
+msgid "Reverse Continue: no breakpoint is enabled."
+msgstr ""
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:236
 msgid "Continue"
 msgstr ""
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:183
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:237
 msgid "Continue emulation"
 msgstr ""
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:190
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:244
 #: src/ui-imgui/overlay/overlay_actions.cpp:1268
 msgid "Pause emulation"
 msgstr ""
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:200
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:254
 msgid "Step Over"
 msgstr ""
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:201
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:255
 msgid "Step over CALL/RST/block instructions"
 msgstr ""
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:207
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:261
 msgid "Step Into"
 msgstr ""
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:208
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:262
 msgid "Execute single instruction"
 msgstr ""
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:221
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:223
-msgid "Undo the last instruction step"
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:269
+msgid "Run until the current routine returns"
 msgstr ""
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:224
-msgid "Step Back"
-msgstr ""
-
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:233
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:235
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:277
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:279
 msgid "Run to cursor address"
 msgstr ""
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:233
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:277
 msgid "disabled: cursor is at current PC"
 msgstr ""
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:236
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:280
 msgid "Run to Cursor"
 msgstr ""
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:248
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:298
+msgid "Step Back"
+msgstr ""
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:299
+msgid "Undo the last instruction step"
+msgstr ""
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:309
+msgid "More backward commands"
+msgstr ""
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:316
+msgid "Reverse Continue"
+msgstr ""
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:317
+msgid "Run back to the last breakpoint hit"
+msgstr ""
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:318
+msgid "Step Back Over"
+msgstr ""
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:320
+msgid "Step back over the call, DJNZ or block instruction"
+msgstr ""
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:321
+msgid "Step Back Out"
+msgstr ""
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:323
+msgid "Go back to the call of the current routine"
+msgstr ""
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:324
+msgid "Run Back to Cursor"
+msgstr ""
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:326
+msgid "Go back to the last pass of the cursor address"
+msgstr ""
+
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:336
 msgid "Breakpoints window"
 msgstr ""
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:252
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:340
 msgid "Memory Browser window"
 msgstr ""
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:256
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:344
 msgid "Disassembler window"
 msgstr ""
 
@@ -9272,7 +9375,7 @@ msgid "Disassembly #%d"
 msgstr ""
 
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2438
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4164
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4207
 msgid "Add to bookmarks"
 msgstr ""
 
@@ -10047,109 +10150,117 @@ msgstr ""
 msgid "Redo: applied"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:834
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:835
 msgid "symbol"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:836
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:837
 msgid "user label"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:837
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:838
 msgid "linker map"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1055
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1056
 msgid "Memext bank"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1085
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1086
 #, c-format
 msgid "Write failed at 0x%0*X"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1086
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1097
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1087
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1098
 msgid "Edit error"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1095
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1096
 #, c-format
 msgid "0x%0*X is read-only memory, the byte did not change"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1550
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1551
 msgid "Backend not ready"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1556
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1557
 msgid "Region empty or disconnected"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1737
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1738
 msgid "Add Bookmark##mb_row_bm"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1748
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1749
 msgid "Show in Memory Map"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1770
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1771
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:792
 msgid "Unfreeze Byte##mb_edit_unfreeze"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1777
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1778
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:794
 #, c-format
 msgid "Freeze Byte (= 0x%02X)###mb_edit_freeze"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1795
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1796
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:809
 msgid "Insert Character...##mb_edit_charins"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1808
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1809
 msgid "Show in PCG Editor##mb_row_pcg_show"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1811
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1812
 msgid "Edit glyph (single plane)...##mb_row_pcg"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1825
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1826
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:559
 msgid "Who wrote this byte?"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1836
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1840
+msgid "Find Last Write in History##mb_lw_find"
+msgstr ""
+
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1843
+msgid "Go to Last Write##mb_lw_go"
+msgstr ""
+
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1854
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:799
 msgid "Edit Annotation...##mb_edit_annot"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1837
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1855
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:799
 msgid "Add Annotation...##mb_edit_annot"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1844
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1862
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:805
 msgid "Delete Annotation##mb_edit_annot_del"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1857
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1875
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:764
 msgid "Fill at Cursor...##mb_edit_fill"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1869
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1887
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:773
 #, c-format
 msgid "Undo (%d levels)"
 msgstr ""
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1870
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1888
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:780
 #, c-format
 msgid "Redo (%d levels)"
@@ -11462,7 +11573,7 @@ msgid "Bytes (hex)"
 msgstr ""
 
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
-#: src/ui-imgui/topmenu/replay_window.cpp:443
+#: src/ui-imgui/topmenu/replay_window.cpp:619
 msgid "Current"
 msgstr ""
 
@@ -14194,8 +14305,8 @@ msgid "Call:"
 msgstr ""
 
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:528
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2018
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2022
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2061
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2065
 msgid "Target:"
 msgstr ""
 
@@ -15049,273 +15160,282 @@ msgstr ""
 msgid "Change the bank mapping or edit VEC so it points to RAM."
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1643
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1423
+#, c-format
+msgid "Go to This Instruction (%04X)###hist_goto"
+msgstr ""
+
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1429
+msgid "Needs a paused emulator with the step-back history."
+msgstr ""
+
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1673
 msgid "Registers before this instruction:"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1750
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1793
 msgid "History of already executed instructions"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1885
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1892
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1928
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1935
 msgid "T-states:"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1888
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1931
 msgid "taken/not taken"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1974
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2017
 msgid "Symbol:"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1976
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2019
 #: src/ui-imgui/debugger/sections/dbg_profiler.cpp:685
 msgid "Address:"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1979
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2022
 msgid "Comment:"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:1983
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2026
 msgid "Module:"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2038
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2042
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2081
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2085
 msgid "Mem:"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2076
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2081
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2119
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2124
 msgid "Focus to"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2139
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2182
 msgid "PC execution"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2140
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2183
 msgid "Memory read"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2141
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2184
 msgid "Memory write"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2142
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2185
 msgid "I/O read"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2143
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2186
 msgid "I/O write"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2144
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2187
 msgid "IRQ"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2145
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2188
 msgid "IRQ signal"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2146
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2189
 msgid "HW event"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2148
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2191
 msgid "Global condition"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2180
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2223
 msgid "enabled"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2180
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2223
 msgid "disabled"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2200
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2220
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2243
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2263
 msgid "addr"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2203
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2246
 msgid "range"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2207
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2250
 msgid "mask"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2215
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2258
 msgid "(no address - condition-based)"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2227
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2270
 msgid "cond"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2233
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2276
 msgid "hits"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2318
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2361
 msgid "Double-click a row or start typing to open the inline assembler."
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2319
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2362
 msgid "Right-click for context menu."
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2965
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3008
 msgid "Address or symbol"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3014
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3057
 msgid ""
 "Not a hex address or a known symbol name. Hex: 1234, 0x1234, 1234h or #1234."
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3015
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3058
 msgid ""
 "Address (hex: 1234, 0x1234, 1234h or #1234) or symbol name. Enter shows it "
 "at the top of the listing."
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3022
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3065
 msgid "Follow PC"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3023
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3066
 msgid ""
 "Keep the program counter (PC) at the top of the listing. Clicking a row or "
 "jumping to an address while the emulation runs switches it off; holding the "
 "address slider overrides it."
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3040
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3083
 msgid "T-states"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3041
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3084
 msgid ""
 "Show the T-states column: clock cycles of the instruction (taken/not taken "
 "for conditional ones)."
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3815
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3858
 msgid "Set Breakpoint"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3828
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3871
 msgid "Remove Breakpoint"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3835
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3878
 msgid "Disable Breakpoint"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3840
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3883
 msgid "Enable Breakpoint"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3845
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3888
 msgid "Edit Breakpoint..."
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3861
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3904
 #, c-format
 msgid "Show %d Breakpoints at 0x%04X in BP List"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3870
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3913
 msgid "Quick action on..."
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3890
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3933
 msgid "Disable"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3895
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3938
 msgid "Enable"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3901
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3944
 msgid "Edit..."
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3906
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3949
 msgid "Remove"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3920
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3963
 msgid "Disable all at this address"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3929
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3972
 msgid "Enable all at this address"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3938
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3981
 msgid "Add another Execution Breakpoint"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3949
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3992
 msgid "Set as PC"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3981
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4024
 msgid "Focus To..."
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3993
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4036
 msgid "Focus to PC"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4009
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4052
 msgid "Focus to register"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4115
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4158
 msgid "Show in"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4125
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4168
 msgid "Disassembly #1"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4133
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4176
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:113
 #: src/ui-imgui/topmenu/menu_debugger.cpp:176
 #: src/ui-imgui/topmenu/menu_debugger.cpp:475
 msgid "Disassembly #2"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4134
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4177
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:114
 #: src/ui-imgui/topmenu/menu_debugger.cpp:181
 #: src/ui-imgui/topmenu/menu_debugger.cpp:480
 msgid "Disassembly #3"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4135
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4178
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:115
 #: src/ui-imgui/topmenu/menu_debugger.cpp:186
 #: src/ui-imgui/topmenu/menu_debugger.cpp:485
 msgid "Disassembly #4"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4136
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4179
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:116
 #: src/ui-imgui/topmenu/menu_debugger.cpp:191
 #: src/ui-imgui/topmenu/menu_debugger.cpp:490
 msgid "Disassembly #5"
 msgstr ""
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4182
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4225
 msgid "Edit row"
 msgstr ""
 
@@ -17761,7 +17881,7 @@ msgstr ""
 msgid "Apply"
 msgstr ""
 
-#: src/ui-imgui/main_window.cpp:127
+#: src/ui-imgui/main_window.cpp:128
 msgid "No audio device - running without sound"
 msgstr ""
 
@@ -18771,9 +18891,9 @@ msgstr ""
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1248
 #: src/ui-imgui/topmenu/menu_replay.cpp:161
-#: src/ui-imgui/topmenu/replay_window.cpp:393
-#: src/ui-imgui/topmenu/replay_window.cpp:414
-#: src/ui-imgui/topmenu/replay_window.cpp:425
+#: src/ui-imgui/topmenu/replay_window.cpp:569
+#: src/ui-imgui/topmenu/replay_window.cpp:590
+#: src/ui-imgui/topmenu/replay_window.cpp:601
 msgid "Rewind"
 msgstr ""
 
@@ -18965,27 +19085,27 @@ msgstr ""
 #: src/ui-imgui/overlay/overlay_actions.cpp:1312
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:266
 #: src/ui-imgui/topmenu/menu_replay.cpp:145
-#: src/ui-imgui/topmenu/replay_window.cpp:393
-#: src/ui-imgui/topmenu/replay_window.cpp:408
-#: src/ui-imgui/topmenu/replay_window.cpp:419
+#: src/ui-imgui/topmenu/replay_window.cpp:569
+#: src/ui-imgui/topmenu/replay_window.cpp:584
+#: src/ui-imgui/topmenu/replay_window.cpp:595
 msgid "Record Inputs..."
 msgstr ""
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1313
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:267
 #: src/ui-imgui/topmenu/menu_replay.cpp:151
-#: src/ui-imgui/topmenu/replay_window.cpp:393
-#: src/ui-imgui/topmenu/replay_window.cpp:410
-#: src/ui-imgui/topmenu/replay_window.cpp:421
+#: src/ui-imgui/topmenu/replay_window.cpp:569
+#: src/ui-imgui/topmenu/replay_window.cpp:586
+#: src/ui-imgui/topmenu/replay_window.cpp:597
 msgid "Play Replay..."
 msgstr ""
 
 #: src/ui-imgui/overlay/overlay_actions.cpp:1314
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:268
 #: src/ui-imgui/topmenu/menu_replay.cpp:155
-#: src/ui-imgui/topmenu/replay_window.cpp:393
-#: src/ui-imgui/topmenu/replay_window.cpp:412
-#: src/ui-imgui/topmenu/replay_window.cpp:423
+#: src/ui-imgui/topmenu/replay_window.cpp:569
+#: src/ui-imgui/topmenu/replay_window.cpp:588
+#: src/ui-imgui/topmenu/replay_window.cpp:599
 msgid "Stop Replay"
 msgstr ""
 
@@ -21209,12 +21329,12 @@ msgid ""
 msgstr ""
 
 #: src/ui-imgui/topmenu/menu_replay.cpp:180
-#: src/ui-imgui/topmenu/replay_window.cpp:174
+#: src/ui-imgui/topmenu/replay_window.cpp:339
 msgid "Step-Back History"
 msgstr ""
 
 #: src/ui-imgui/topmenu/menu_replay.cpp:184
-#: src/ui-imgui/topmenu/replay_window.cpp:177
+#: src/ui-imgui/topmenu/replay_window.cpp:342
 msgid "While debugging"
 msgstr ""
 
@@ -21261,8 +21381,8 @@ msgid "Current frame %u of %u"
 msgstr ""
 
 #: src/ui-imgui/topmenu/menu_replay.cpp:272
-#: src/ui-imgui/topmenu/replay_window.cpp:430
-#: src/ui-imgui/topmenu/replay_window.cpp:438
+#: src/ui-imgui/topmenu/replay_window.cpp:606
+#: src/ui-imgui/topmenu/replay_window.cpp:614
 msgid "Seek"
 msgstr ""
 
@@ -21389,88 +21509,129 @@ msgstr ""
 msgid "MCP Activity##menu_mcp_activity"
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:176
-#: src/ui-imgui/topmenu/replay_window.cpp:382
+#: src/ui-imgui/topmenu/replay_window.cpp:252
+#, c-format
+msgid "Step %llu - click or drag to go there (in a pause)."
+msgstr ""
+
+#: src/ui-imgui/topmenu/replay_window.cpp:278
+msgid "Add Bookmark"
+msgstr ""
+
+#: src/ui-imgui/topmenu/replay_window.cpp:281
+msgid "bookmark name"
+msgstr ""
+
+#: src/ui-imgui/topmenu/replay_window.cpp:287
+msgid "Too many bookmarks; delete one first."
+msgstr ""
+
+#: src/ui-imgui/topmenu/replay_window.cpp:295
+#, c-format
+msgid "%s - step %llu"
+msgstr ""
+
+#: src/ui-imgui/topmenu/replay_window.cpp:299
+msgid "The history at this bookmark was cut; it cannot be reached any more."
+msgstr ""
+
+#: src/ui-imgui/topmenu/replay_window.cpp:302
+msgid "Go"
+msgstr ""
+
+#: src/ui-imgui/topmenu/replay_window.cpp:310
+#, c-format
+msgid "Back to Previous Position (%u)###rp_hist_back"
+msgstr ""
+
+#: src/ui-imgui/topmenu/replay_window.cpp:314
+msgid ""
+"Go back to where the machine was before the last step back, backward search, "
+"jump or bookmark."
+msgstr ""
+
+#: src/ui-imgui/topmenu/replay_window.cpp:341
+#: src/ui-imgui/topmenu/replay_window.cpp:558
 msgid "History"
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:191
-#: src/ui-imgui/topmenu/replay_window.cpp:382
+#: src/ui-imgui/topmenu/replay_window.cpp:356
+#: src/ui-imgui/topmenu/replay_window.cpp:558
 msgid "Started"
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:198
+#: src/ui-imgui/topmenu/replay_window.cpp:363
 #, c-format
 msgid "%s (frames: %u)"
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:204
+#: src/ui-imgui/topmenu/replay_window.cpp:369
 #, c-format
 msgid "%.1f / %.1f MiB, checkpoints: %u"
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:209
-#: src/ui-imgui/topmenu/replay_window.cpp:382
+#: src/ui-imgui/topmenu/replay_window.cpp:374
+#: src/ui-imgui/topmenu/replay_window.cpp:558
 msgid "Cuts"
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:233
+#: src/ui-imgui/topmenu/replay_window.cpp:409
 msgid ""
 "The history runs all the time; a change it cannot repeat starts a new one."
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:235
+#: src/ui-imgui/topmenu/replay_window.cpp:411
 msgid ""
 "The history runs while the debugger is open; a change it cannot repeat "
 "starts a new one."
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:237
+#: src/ui-imgui/topmenu/replay_window.cpp:413
 msgid ""
 "The history is off; Step Back then works only while an input replay plays."
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:248
+#: src/ui-imgui/topmenu/replay_window.cpp:424
 msgid "Replay Control"
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:290
+#: src/ui-imgui/topmenu/replay_window.cpp:466
 msgid "Seeking"
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:351
+#: src/ui-imgui/topmenu/replay_window.cpp:527
 #, c-format
 msgid "%u (frames %u - %u, %u kB)"
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:358
+#: src/ui-imgui/topmenu/replay_window.cpp:534
 msgid "Checkpoints"
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:363
+#: src/ui-imgui/topmenu/replay_window.cpp:539
 msgid "Rewinds"
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:368
+#: src/ui-imgui/topmenu/replay_window.cpp:544
 msgid "Seek target"
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:372
+#: src/ui-imgui/topmenu/replay_window.cpp:548
 msgid "Deviated"
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:427
+#: src/ui-imgui/topmenu/replay_window.cpp:603
 msgid ""
 "Rewind goes back to the previous checkpoint; while recording the inputs "
 "after it are dropped."
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:452
+#: src/ui-imgui/topmenu/replay_window.cpp:628
 #, c-format
 msgid "Frame %d = %s; back via a checkpoint, forward at maximum speed."
 msgstr ""
 
-#: src/ui-imgui/topmenu/replay_window.cpp:457
+#: src/ui-imgui/topmenu/replay_window.cpp:633
 msgid "Available while playing a replay."
 msgstr ""
 

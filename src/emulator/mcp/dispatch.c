@@ -475,6 +475,16 @@ static en_MCP_DISPATCH_RESULT _handle_machine_hash(const st_JSONL_MESSAGE *req,
 static en_MCP_DISPATCH_RESULT _handle_get_devices(const st_JSONL_MESSAGE *req,
                                                   char **out_response);
 /* step-back E1 - krok zpět a stav osy (timetravel.h) */
+static en_MCP_DISPATCH_RESULT _handle_run_back_to(const st_JSONL_MESSAGE *req,
+                                                  char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_reverse_continue(const st_JSONL_MESSAGE *req,
+                                                       char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_last_write(const st_JSONL_MESSAGE *req,
+                                                 char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_history_bookmark(const st_JSONL_MESSAGE *req,
+                                                       char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_history_back(const st_JSONL_MESSAGE *req,
+                                                   char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_step_back(const st_JSONL_MESSAGE *req,
                                                 char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_history_info(const st_JSONL_MESSAGE *req,
@@ -1416,6 +1426,11 @@ static const st_MCP_CMD_MAP_ENTRY g_cmd_map[] = {
     { "cmt_tape_step",            DBGAPI_CMD_CMT_TAPE_STEP,           _handle_cmt_tape_step            },
     /* Krokování zpět (timetravel.h): krok zpět a stav osy. Na KONEC tabulky. */
     { "step_back",                DBGAPI_CMD_STEP_BACK,               _handle_step_back                },
+    { "run_back_to",              DBGAPI_CMD_STEP_BACK,               _handle_run_back_to              },
+    { "reverse_continue",         DBGAPI_CMD_STEP_BACK,               _handle_reverse_continue         },
+    { "last_write",               DBGAPI_CMD_STEP_BACK,               _handle_last_write               },
+    { "history_bookmark",         DBGAPI_CMD_HISTORY_BOOKMARK,        _handle_history_bookmark         },
+    { "history_back",             DBGAPI_CMD_STEP_BACK,               _handle_history_back             },
     { "history_info",             DBGAPI_CMD_HISTORY_INFO,            _handle_history_info             },
     /* Režim historie: zapnutí, rozpočet, interval, převzetí řízení. */
     { "history_config",           DBGAPI_CMD_HISTORY_CONFIG,          _handle_history_config           },
@@ -2616,6 +2631,9 @@ static en_MCP_DISPATCH_RESULT _handle_dasm(const st_JSONL_MESSAGE *req,
  *    - `bytes_hex` (string) - max 4 bajty jako hex
  *    - `regs` (object) - registry před instrukcí (st_DEBUGGER_HISTORY_REGS):
  *      `af` .. `wz` hex16, `i`, `r` hex8, `iff1`, `iff2`, `im` čísla
+ *    - `step` (int) - číslo kroku hranice před instrukcí (krok zpět na
+ *      řádek: `step_back` s count = aktuální krok - step)
+ *    - `t` (int) - čas GDG začátku instrukce
  *
  * Pole `entries[i]` odpovídá `g_debugger_history.row[i]` (= raw
  * ring layout, NE chronologicky seřazený). Klient si zorientuje
@@ -2669,6 +2687,10 @@ static en_MCP_DISPATCH_RESULT _handle_history_get(const st_JSONL_MESSAGE *req,
         json_object_set_int_member(ro, "iff2", (hr->flags & DEBUGGER_HISTORY_F_IFF2) ? 1 : 0);
         json_object_set_int_member(ro, "im", (hr->flags & DEBUGGER_HISTORY_F_IM_MASK) >> DEBUGGER_HISTORY_F_IM_SHIFT);
         json_object_set_object_member(e, "regs", ro);
+        /* poloha řádku: krok a čas začátku instrukce (krok zpět na řádek:
+         * step_back count = aktuální krok - step) */
+        json_object_set_int_member(e, "step", (gint64)rows[i].step);
+        json_object_set_int_member(e, "t", (gint64)rows[i].ticks);
         json_array_add_object_element(entries, e);
     }
     json_object_set_array_member(data, "entries", entries);
@@ -23853,6 +23875,22 @@ static void _history_status_members(JsonObject *o, const st_REPLAY_HIST_STATUS *
     json_object_set_int_member(o, "short", (gint64)hs->checkpoint_short);
     json_object_set_int_member(o, "events", (gint64)hs->events);
     json_object_set_int_member(o, "cuts", (gint64)hs->cuts);
+    json_object_set_int_member(o, "crossings", (gint64)hs->crossings);
+    if (hs->active) {
+        /* řetěz os (E3b): osy od nejstarší, měkké hranice mezi nimi */
+        json_object_set_int_member(o, "axis_index", (gint64)hs->axis_index);
+        JsonArray *axes = json_array_new();
+        for (uint32_t i = 0; i < hs->axes && i < REPLAY_HIST_AXES_MAX; i++) {
+            JsonObject *ax = json_object_new();
+            json_object_set_int_member(ax, "begin_step", (gint64)hs->axis[i].begin_step);
+            json_object_set_int_member(ax, "end_step", (gint64)hs->axis[i].end_step);
+            json_object_set_string_member(ax, "begin_reason", hs->axis[i].begin_reason);
+            json_object_set_string_member(ax, "boundary_after", hs->axis[i].end_reason);
+            json_object_set_boolean_member(ax, "current", i == hs->axis_index ? TRUE : FALSE);
+            json_array_add_object_element(axes, ax);
+        }
+        json_object_set_array_member(o, "axes", axes);
+    }
 }
 
 
@@ -23955,74 +23993,90 @@ static en_MCP_DISPATCH_RESULT _handle_history_config(const st_JSONL_MESSAGE *req
 }
 
 
+/** @brief Nejvyšší mez hledání `max_frames` zpětných příkazů (snímků osy). */
+#define MCP_STEP_BACK_MAX_FRAMES 100000
+
+
+/** @brief Zásah nebo nalezený zápis (st_TIMETRAVEL_HIT) do JSON. */
+static JsonObject *_tt_hit_to_json(const st_TIMETRAVEL_HIT *h) {
+    JsonObject *o = json_object_new();
+    if (h->bp_id >= 0) {
+        json_object_set_int_member(o, "bp_id", h->bp_id);
+        json_object_set_string_member(o, "type", bpt_type_to_string((en_BPT_TYPE)h->bp_type));
+    }
+    json_object_set_int_member(o, "addr", h->addr);
+    json_object_set_int_member(o, "pc", h->pc);
+    json_object_set_int_member(o, "value_before", h->value_before);
+    json_object_set_int_member(o, "value_after", h->value_after);
+    if (h->step) json_object_set_int_member(o, "step", (gint64)h->step);
+    json_object_set_int_member(o, "t", (gint64)h->ticks);
+    json_object_set_int_member(o, "frame", (gint64)h->frame);
+    return o;
+}
+
 /**
- * @brief `step_back` handler - krok zpět o `count` kroků (timetravel.h).
+ * @brief Společná část zpětných příkazů (`step_back`, `run_back_to`, `reverse_continue`, `last_write`).
  *
- * Parametry: `mode` (string, zatím jen "into", výchozí), `count` (int,
- * 1 .. TIMETRAVEL_MAX_COUNT, výchozí 1), `timeout_ms` (int, 1 ..
- * MCP_STEP_LOOP_TIME_LIMIT_MS, výchozí MCP_STEP_BACK_DEFAULT_TIMEOUT_MS).
- * Emulace musí stát v pauze. Krok je přesná inverze `step_into`: N kroků
- * vpřed a N kroků zpět skončí ve stejném stavu. Krok, ve kterém se přijalo
- * přerušení, se vrací celý (příznak `int_ack`).
+ * Spustí operaci, počká na přistání a složí odpověď. @p extra je NULL, nebo
+ * vzor parametru s volbami dotazu last_write (addr_end, only_changes, seek,
+ * force_scan, before_step).
  *
- * Odpověď: `stop_reason` ("step_back"; "history_begin" = dál to nejde,
- * stav je na začátku osy nebo beze změny; "interrupted"; "diverged"),
- * `history_reason` ("no_history", "deviated", "start"), `moved`,
- * `steps_done`, `requested`, `flags` (["int_ack"]), `cost`
- * {`replayed_steps`, `elapsed_ms`, `short_checkpoint`}, `done`, `run_seq`, `position`, `pc`,
- * `history`. Při `done: false` (přistání do `timeout_ms` nenastalo)
- * klient počká `wait_stop(run_seq)` a polohu přečte `history_info`.
- *
- * @param req          Požadavek.
- * @param out_response Výstupní JSONL řádek (volající `free()`).
- * @return MCP_DISPATCH_OK nebo chybový kód (neplatný parametr, běžící
- *         emulace, souběžná operace, chyba načtení stavu).
+ * @param req_id       Id požadavku.
+ * @param obj          Parametry (smí být NULL): `timeout_ms` (1 .. 20000, výchozí
+ *                     MCP_STEP_BACK_DEFAULT_TIMEOUT_MS), `max_frames` (1 ..
+ *                     MCP_STEP_BACK_MAX_FRAMES, výchozí TIMETRAVEL_DEFAULT_MAX_FRAMES).
+ * @param name         Jméno příkazu do chybových textů.
+ * @param mode         en_TIMETRAVEL_MODE.
+ * @param count        Počet kroků (INTO), jinak 1.
+ * @param addr         Adresa (TO_ADDR).
+ * @param out_response Výstupní JSONL řádek.
+ * @return MCP_DISPATCH_OK nebo chybový kód.
  */
-static en_MCP_DISPATCH_RESULT _handle_step_back(const st_JSONL_MESSAGE *req,
-                                                char **out_response) {
-    int64_t req_id = jsonl_msg_get_req_id(req);
-    JsonNode *data_node = (JsonNode *)jsonl_msg_get_data_node(req);
-    JsonObject *obj = (data_node && json_node_get_node_type(data_node) == JSON_NODE_OBJECT)
-                      ? json_node_get_object(data_node) : NULL;
-    if (obj && json_object_has_member(obj, "mode")) {
-        const char *m = json_object_get_string_member(obj, "mode");
-        if (!m || strcmp(m, "into") != 0) {
-            return _err_response(req_id, "step_back: only mode \"into\" is available (over and out are "
-                                 "not implemented yet)", MCP_DISPATCH_INVALID_PARAMS, out_response);
-        }
-    }
-    gint64 count = obj ? _obj_int_or(obj, "count", 1) : 1;
-    if (count < 1 || count > (gint64)TIMETRAVEL_MAX_COUNT) {
-        return _err_response(req_id, "step_back: count must be in range 1..1000000",
-                             MCP_DISPATCH_INVALID_PARAMS, out_response);
-    }
+static en_MCP_DISPATCH_RESULT _step_back_run_ex(int64_t req_id, JsonObject *obj, const char *name, int mode,
+                                                gint64 count, uint16_t addr,
+                                                const st_DBGAPI_STEP_BACK_PARAM *extra, char **out_response) {
+    char msg[200];
+    const gint64 def_frames = (mode == TIMETRAVEL_MODE_REVERSE || mode == TIMETRAVEL_MODE_LAST_WRITE)
+                              ? TIMETRAVEL_REVERSE_DEFAULT_MAX_FRAMES : TIMETRAVEL_DEFAULT_MAX_FRAMES;
     gint64 timeout = obj ? _obj_int_or(obj, "timeout_ms", MCP_STEP_BACK_DEFAULT_TIMEOUT_MS)
                          : MCP_STEP_BACK_DEFAULT_TIMEOUT_MS;
     if (timeout < 1 || timeout > MCP_STEP_LOOP_TIME_LIMIT_MS) {
-        return _err_response(req_id, "step_back: timeout_ms must be in range 1..20000",
-                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+        g_snprintf(msg, sizeof(msg), "%s: timeout_ms must be in range 1..20000", name);
+        return _err_response(req_id, msg, MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    gint64 max_frames = obj ? _obj_int_or(obj, "max_frames", def_frames) : def_frames;
+    if (max_frames < 1 || max_frames > MCP_STEP_BACK_MAX_FRAMES) {
+        g_snprintf(msg, sizeof(msg), "%s: max_frames must be in range 1..%d", name, MCP_STEP_BACK_MAX_FRAMES);
+        return _err_response(req_id, msg, MCP_DISPATCH_INVALID_PARAMS, out_response);
     }
 #ifndef MZ800EMU_MCP_TEST_BUILD
     if (!EMULATOR_TEST_PAUSED) {
-        return _err_response(req_id, "Emulator is running: step_back needs a paused emulator "
-                             "(pause it first, e.g. emu_pause)", MCP_DISPATCH_EMU_ERROR, out_response);
+        g_snprintf(msg, sizeof(msg), "Emulator is running: %s needs a paused emulator (pause it first, e.g. "
+                   "emu_pause)", name);
+        return _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
     }
 #endif
     st_DBGAPI_STEP_BACK_PARAM p;
     memset(&p, 0, sizeof(p));
+    if (extra) p = *extra;
     p.count = (uint32_t)count;
+    p.mode = mode;
+    p.addr = addr;
+    p.max_frames = (uint32_t)max_frames;
     st_DBGAPI_RUN_START_RESULT r;
     memset(&r, 0, sizeof(r));
     if (!_submit_dbgapi(DBGAPI_CMD_STEP_BACK, &p, &r)) {
-        return _err_response(req_id, "step_back failed", MCP_DISPATCH_EMU_ERROR, out_response);
+        g_snprintf(msg, sizeof(msg), "%s failed", name);
+        return _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
     }
     if (r.status == DBGAPI_RUN_TO_PAUSED_ONLY || p.start == TIMETRAVEL_START_NOT_PAUSED) {
-        return _err_response(req_id, "Emulator was running: step_back needs a paused emulator; it has "
-                             "been paused now, call step_back again", MCP_DISPATCH_EMU_ERROR, out_response);
+        g_snprintf(msg, sizeof(msg), "Emulator was running: %s needs a paused emulator; it has been paused "
+                   "now, call %s again", name, name);
+        return _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
     }
     if (p.start == TIMETRAVEL_START_BUSY) {
-        return _err_response(req_id, "step_back: another step back is still running (busy)",
-                             MCP_DISPATCH_EMU_ERROR, out_response);
+        g_snprintf(msg, sizeof(msg), "%s: another step back is still running (busy)", name);
+        return _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
     }
     st_TIMETRAVEL_RESULT res = p.result;
     bool done = true;
@@ -24033,22 +24087,37 @@ static en_MCP_DISPATCH_RESULT _handle_step_back(const st_JSONL_MESSAGE *req,
         if (w == RUN_LOG_WAIT_TIMEOUT) {
             done = false;
         } else if (w != RUN_LOG_WAIT_DONE) {
-            return _err_response(req_id, "step_back: the run did not stop", MCP_DISPATCH_EMU_ERROR, out_response);
+            g_snprintf(msg, sizeof(msg), "%s: the run did not stop", name);
+            return _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
         } else {
             st_TIMETRAVEL_RESULT last;
             if (timetravel_last_result(&last) && last.op_seq == p.result.op_seq) res = last;
         }
     }
     if (done && res.stop_reason && strcmp(res.stop_reason, "error") == 0) {
-        char msg[200];
-        g_snprintf(msg, sizeof(msg), "step_back: %s", res.error[0] ? res.error : "cannot load the state");
+        g_snprintf(msg, sizeof(msg), "%s: %s", name, res.error[0] ? res.error : "cannot load the state");
         return _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
     }
 
     JsonObject *resp = json_object_new();
     json_object_set_boolean_member(resp, "done", done ? TRUE : FALSE);
     json_object_set_int_member(resp, "run_seq", (gint64)r.run_seq);
-    json_object_set_int_member(resp, "requested", count);
+    json_object_set_string_member(resp, "mode", res.mode ? res.mode : "into");
+    if (mode == TIMETRAVEL_MODE_INTO) json_object_set_int_member(resp, "requested", count);
+    if (done && (mode == TIMETRAVEL_MODE_REVERSE || mode == TIMETRAVEL_MODE_LAST_WRITE)) {
+        if (mode == TIMETRAVEL_MODE_REVERSE) json_object_set_boolean_member(resp, "reverse", TRUE);
+        json_object_set_boolean_member(resp, "found", res.hit.found ? TRUE : FALSE);
+        if (res.hit.found) json_object_set_object_member(resp, "hit", _tt_hit_to_json(&res.hit));
+        if (mode == TIMETRAVEL_MODE_LAST_WRITE) json_object_set_string_member(resp, "source",
+                                                                              res.source ? res.source : "");
+        json_object_set_boolean_member(resp, "complete", (res.flags & TIMETRAVEL_F_LIMIT) ? FALSE : TRUE);
+        JsonObject *sr = json_object_new();
+        if (res.searched_from_step) json_object_set_int_member(sr, "from_step", (gint64)res.searched_from_step);
+        if (res.searched_to_step) json_object_set_int_member(sr, "to_step", (gint64)res.searched_to_step);
+        json_object_set_int_member(sr, "from_t", (gint64)res.searched_from_ticks);
+        if (res.searched_to_ticks) json_object_set_int_member(sr, "to_t", (gint64)res.searched_to_ticks);
+        json_object_set_object_member(resp, "searched", sr);
+    }
     if (done) {
         json_object_set_string_member(resp, "stop_reason", res.stop_reason ? res.stop_reason : "step_back");
         json_object_set_string_member(resp, "history_reason", res.history_reason ? res.history_reason : "");
@@ -24057,14 +24126,334 @@ static en_MCP_DISPATCH_RESULT _handle_step_back(const st_JSONL_MESSAGE *req,
                                    (gint64)(res.from_step >= res.landed_step ? res.from_step - res.landed_step : 0));
         JsonArray *flags = json_array_new();
         if (res.int_ack) json_array_add_string_element(flags, "int_ack");
+        if (res.flags & TIMETRAVEL_F_OVER_CALL) json_array_add_string_element(flags, "over_call");
+        if (res.flags & TIMETRAVEL_F_SKIPPED_INT) json_array_add_string_element(flags, "skipped_interrupt");
+        if (res.flags & TIMETRAVEL_F_SERIES) json_array_add_string_element(flags, "series");
+        if (res.flags & TIMETRAVEL_F_PLAIN) json_array_add_string_element(flags, "plain_step");
+        if (res.flags & TIMETRAVEL_F_FALLBACK_STEP) json_array_add_string_element(flags, "fallback_step");
+        if (res.flags & TIMETRAVEL_F_STACK_OVERFLOW) json_array_add_string_element(flags, "stack_overflow");
+        if (res.flags & TIMETRAVEL_F_LIMIT) json_array_add_string_element(flags, "limit");
+        if (res.flags & TIMETRAVEL_F_CROSSED) json_array_add_string_element(flags, "crossed_boundary");
         json_object_set_array_member(resp, "flags", flags);
         JsonObject *cost = json_object_new();
         json_object_set_int_member(cost, "replayed_steps", (gint64)res.replayed_steps);
         json_object_set_double_member(cost, "elapsed_ms", (double)res.elapsed_us / 1000.0);
         json_object_set_boolean_member(cost, "short_checkpoint", res.short_checkpoint ? TRUE : FALSE);
+        json_object_set_int_member(cost, "passes", (gint64)res.passes);
+        json_object_set_int_member(cost, "frames_scanned", (gint64)res.frames_scanned);
         json_object_set_object_member(resp, "cost", cost);
     }
     (void)_history_info_to_json(resp);
     return _ok_response(req_id, resp, out_response);
+}
+
+
+/** @brief Zpětný příkaz bez voleb dotazu last_write (_step_back_run_ex() s extra NULL). */
+static en_MCP_DISPATCH_RESULT _step_back_run(int64_t req_id, JsonObject *obj, const char *name, int mode,
+                                             gint64 count, uint16_t addr, char **out_response) {
+    return _step_back_run_ex(req_id, obj, name, mode, count, addr, NULL, out_response);
+}
+
+
+/**
+ * @brief `step_back` handler - krok zpět, zpětný Step Over a Step Out (timetravel.h).
+ *
+ * Parametry: `mode` ("into" výchozí, "over", "out"), `count` (int, 1 ..
+ * TIMETRAVEL_MAX_COUNT, výchozí 1, jen "into"), `max_frames` (mez hledání
+ * over a out ve snímcích osy, 1 .. MCP_STEP_BACK_MAX_FRAMES, výchozí 500),
+ * `timeout_ms` (čekání na přistání, 1 .. MCP_STEP_LOOP_TIME_LIMIT_MS,
+ * výchozí MCP_STEP_BACK_DEFAULT_TIMEOUT_MS). Emulace musí stát v pauze.
+ * "into" je přesná inverze `step_into`; "over" zrcadlo `step_over`
+ * (přistání na instrukci volání, DJNZ nebo blokové instrukce, za kterou
+ * stroj stojí); "out" přistání na instrukci volání aktuálního rámce
+ * (u obsluhy přerušení na přerušené instrukci).
+ *
+ * Odpověď: `stop_reason` ("step_back"; "history_begin"; "tt_timeout" a
+ * "tt_interrupted" = hledání nedoběhlo, stroj je ve výchozím bodě;
+ * "interrupted"; "diverged"), `history_reason`, `mode`, `moved`,
+ * `steps_done`, `requested` (into), `flags` ("int_ack", "over_call",
+ * "skipped_interrupt", "series", "plain_step", "fallback_step",
+ * "stack_overflow"), `cost` {`replayed_steps`, `elapsed_ms`,
+ * `short_checkpoint`, `passes`, `frames_scanned`}, `done`, `run_seq`,
+ * `position`, `pc`, `history`. Při `done: false` klient počká
+ * `wait_stop(run_seq)`.
+ *
+ * @param req          Požadavek.
+ * @param out_response Výstupní JSONL řádek (volající `free()`).
+ * @return MCP_DISPATCH_OK nebo chybový kód.
+ */
+static en_MCP_DISPATCH_RESULT _handle_step_back(const st_JSONL_MESSAGE *req,
+                                                char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonNode *data_node = (JsonNode *)jsonl_msg_get_data_node(req);
+    JsonObject *obj = (data_node && json_node_get_node_type(data_node) == JSON_NODE_OBJECT)
+                      ? json_node_get_object(data_node) : NULL;
+    int mode = TIMETRAVEL_MODE_INTO;
+    if (obj && json_object_has_member(obj, "mode")) {
+        const char *m = _obj_is_string(obj, "mode") ? json_object_get_string_member(obj, "mode") : NULL;
+        if (m && strcmp(m, "into") == 0) mode = TIMETRAVEL_MODE_INTO;
+        else if (m && strcmp(m, "over") == 0) mode = TIMETRAVEL_MODE_OVER;
+        else if (m && strcmp(m, "out") == 0) mode = TIMETRAVEL_MODE_OUT;
+        else return _err_response(req_id, "step_back: mode must be into, over or out",
+                                  MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    gint64 count = obj ? _obj_int_or(obj, "count", 1) : 1;
+    if (count < 1 || count > (gint64)TIMETRAVEL_MAX_COUNT) {
+        return _err_response(req_id, "step_back: count must be in range 1..1000000",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    if (mode != TIMETRAVEL_MODE_INTO && count != 1) {
+        return _err_response(req_id, "step_back: count works only with mode into",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    return _step_back_run(req_id, obj, "step_back", mode, count, 0, out_response);
+}
+
+
+/**
+ * @brief `run_back_to` handler - zpětný Run to Cursor: poslední průchod adresou před aktuálním bodem.
+ *
+ * Parametry: `addr` (povinný, 0 .. 0xFFFF), `max_frames`, `timeout_ms` jako
+ * `step_back`. Přistane na poslední hranici s PC == `addr` v historii; když
+ * ji do meze nenajde, stroj zůstane ve výchozím bodě (`tt_timeout`, na
+ * začátku osy `history_begin`). Odpověď jako `step_back`.
+ *
+ * @param req          Požadavek.
+ * @param out_response Výstupní JSONL řádek.
+ * @return MCP_DISPATCH_OK nebo chybový kód.
+ */
+static en_MCP_DISPATCH_RESULT _handle_run_back_to(const st_JSONL_MESSAGE *req,
+                                                  char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonNode *data_node = (JsonNode *)jsonl_msg_get_data_node(req);
+    JsonObject *obj = (data_node && json_node_get_node_type(data_node) == JSON_NODE_OBJECT)
+                      ? json_node_get_object(data_node) : NULL;
+    gint64 addr = (obj && json_object_has_member(obj, "addr")) ? _obj_int_or(obj, "addr", -1) : -1;
+    if (addr < 0 || addr > 0xFFFF) {
+        return _err_response(req_id, "run_back_to: addr (0..0xFFFF) is required", MCP_DISPATCH_INVALID_PARAMS,
+                             out_response);
+    }
+    return _step_back_run(req_id, obj, "run_back_to", TIMETRAVEL_MODE_TO_ADDR, 1, (uint16_t)addr, out_response);
+}
+
+
+/**
+ * @brief `reverse_continue` handler - běh zpět k poslednímu zásahu breakpointu (timetravel.h, E5).
+ *
+ * Parametry: `max_frames` (mez hledání ve snímcích osy, 1 ..
+ * MCP_STEP_BACK_MAX_FRAMES, výchozí 3000), `timeout_ms` jako `step_back`.
+ * Breakpointy se v průchodu vyhodnocují tiše: bez akcí, bez změny `hits`,
+ * `skip_count`, `hit_count`, hran a proměnných; `skip_count` a `hit_count`
+ * se neuplatňují; HW_EVENT a IRQ_SIG se ignorují. Zásah ve výchozím bodě
+ * se nepočítá. Přistání stojí před instrukcí, při níž breakpoint zasáhl.
+ *
+ * Odpověď jako `step_back` a navíc `reverse` (true), `found`, `hit`
+ * {`bp_id`, `type`, `addr`, `pc`, `value_before`, `value_after`, `step`,
+ * `t`, `frame`}, `complete` (false = konec na mezi), `searched`
+ * {`from_step`, `to_step`, `from_t`, `to_t`}; `stop_reason` "breakpoint",
+ * bez zásahu "tt_timeout" (stroj ve výchozím bodě) nebo "history_begin"
+ * (stroj na začátku osy).
+ *
+ * @param req          Požadavek.
+ * @param out_response Výstupní JSONL řádek.
+ * @return MCP_DISPATCH_OK nebo chybový kód.
+ */
+static en_MCP_DISPATCH_RESULT _handle_reverse_continue(const st_JSONL_MESSAGE *req,
+                                                       char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonNode *data_node = (JsonNode *)jsonl_msg_get_data_node(req);
+    JsonObject *obj = (data_node && json_node_get_node_type(data_node) == JSON_NODE_OBJECT)
+                      ? json_node_get_object(data_node) : NULL;
+    return _step_back_run(req_id, obj, "reverse_continue", TIMETRAVEL_MODE_REVERSE, 1, 0, out_response);
+}
+
+
+/**
+ * @brief `last_write` handler - kdo a kdy naposledy zapsal na adresu (timetravel.h, E5).
+ *
+ * Parametry: `addr` (povinný), `len` (1 .. 65536, výchozí 1; rozsah
+ * nepřeteče přes 0xFFFF), `only_changes` (bool, zápis téže hodnoty se
+ * nepočítá), `before_step` (jen zápisy před tímto krokem, výchozí
+ * aktuální), `seek` (bool: po nálezu přistát před zapisující instrukcí),
+ * `source` ("auto" výchozí, "scan" = vždy průchod historií), `max_frames`
+ * (výchozí 3000), `timeout_ms`. Bez `seek` stav stroje nezmění: odpověď
+ * z ramlogu (běží a drží rozsah), jinak průchod historií s návratem do
+ * výchozího bodu (jeden běh).
+ *
+ * Odpověď: `found`, `hit` {`addr`, `pc` (zapisující instrukce),
+ * `value_before`, `value_after`, `step` (jen průchodem), `t`, `frame`},
+ * `source` ("ramlog", "scan"), `complete`, `searched`, `stop_reason`
+ * "last_write", dál jako `step_back`.
+ *
+ * @param req          Požadavek.
+ * @param out_response Výstupní JSONL řádek.
+ * @return MCP_DISPATCH_OK nebo chybový kód.
+ */
+static en_MCP_DISPATCH_RESULT _handle_last_write(const st_JSONL_MESSAGE *req,
+                                                 char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonNode *data_node = (JsonNode *)jsonl_msg_get_data_node(req);
+    JsonObject *obj = (data_node && json_node_get_node_type(data_node) == JSON_NODE_OBJECT)
+                      ? json_node_get_object(data_node) : NULL;
+    gint64 addr = (obj && json_object_has_member(obj, "addr")) ? _obj_int_or(obj, "addr", -1) : -1;
+    if (addr < 0 || addr > 0xFFFF) {
+        return _err_response(req_id, "last_write: addr (0..0xFFFF) is required", MCP_DISPATCH_INVALID_PARAMS,
+                             out_response);
+    }
+    gint64 len = obj ? _obj_int_or(obj, "len", 1) : 1;
+    if (len < 1 || addr + len - 1 > 0xFFFF) {
+        return _err_response(req_id, "last_write: len must be >= 1 and addr + len - 1 <= 0xFFFF",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    gint64 before = obj ? _obj_int_or(obj, "before_step", 0) : 0;
+    if (before < 0) {
+        return _err_response(req_id, "last_write: before_step must be >= 0", MCP_DISPATCH_INVALID_PARAMS,
+                             out_response);
+    }
+    const char *src = (obj && _obj_is_string(obj, "source")) ? json_object_get_string_member(obj, "source")
+                                                             : "auto";
+    if (obj && json_object_has_member(obj, "source") && !_obj_is_string(obj, "source")) src = NULL;
+    if (!src || (strcmp(src, "auto") != 0 && strcmp(src, "scan") != 0)) {
+        return _err_response(req_id, "last_write: source must be auto or scan", MCP_DISPATCH_INVALID_PARAMS,
+                             out_response);
+    }
+    st_DBGAPI_STEP_BACK_PARAM extra;
+    memset(&extra, 0, sizeof(extra));
+    extra.addr_end = (uint16_t)(addr + len - 1);
+    extra.only_changes = obj && json_object_has_member(obj, "only_changes")
+                         && json_object_get_boolean_member(obj, "only_changes");
+    extra.seek = obj && json_object_has_member(obj, "seek") && json_object_get_boolean_member(obj, "seek");
+    extra.force_scan = (strcmp(src, "scan") == 0);
+    extra.before_step = (uint64_t)before;
+    return _step_back_run_ex(req_id, obj, "last_write", TIMETRAVEL_MODE_LAST_WRITE, 1, (uint16_t)addr, &extra,
+                             out_response);
+}
+
+
+/** @brief Záložka do JSON. */
+static JsonObject *_tt_bookmark_to_json(const st_TIMETRAVEL_BOOKMARK *b) {
+    JsonObject *o = json_object_new();
+    json_object_set_string_member(o, "name", b->name);
+    json_object_set_int_member(o, "step", (gint64)b->step);
+    json_object_set_int_member(o, "t", (gint64)b->ticks);
+    json_object_set_boolean_member(o, "valid", b->valid ? TRUE : FALSE);
+    return o;
+}
+
+
+/**
+ * @brief `history_bookmark` handler - záložky poloh na ose historie (timetravel.h, E6).
+ *
+ * Parametry: `action` ("set", "list", "delete", "goto"; výchozí "list"),
+ * `name` (1 .. 31 znaků; povinné kromě "list"), u "goto" i `timeout_ms`.
+ * "set" pojmenuje aktuální polohu (stejné jméno přepíše starou záložku),
+ * "goto" přistane na kroku záložky (i dopředu v minulosti a přes měkké
+ * hranice os; odpověď jako `step_back`, `mode` "goto"). Záložka drží jen
+ * krok a osu: řez, který osu zahodí, ji zneplatní (`valid` false).
+ *
+ * Odpověď ("set", "list", "delete"): `bookmarks` [{`name`, `step`, `t`,
+ * `valid`}], `back_depth` (platné polohy pro `history_back`).
+ *
+ * @param req          Požadavek.
+ * @param out_response Výstupní JSONL řádek.
+ * @return MCP_DISPATCH_OK nebo chybový kód.
+ */
+static en_MCP_DISPATCH_RESULT _handle_history_bookmark(const st_JSONL_MESSAGE *req,
+                                                       char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonNode *data_node = (JsonNode *)jsonl_msg_get_data_node(req);
+    JsonObject *obj = (data_node && json_node_get_node_type(data_node) == JSON_NODE_OBJECT)
+                      ? json_node_get_object(data_node) : NULL;
+    const char *action = (obj && _obj_is_string(obj, "action")) ? json_object_get_string_member(obj, "action")
+                                                               : "list";
+    if (obj && json_object_has_member(obj, "action") && !_obj_is_string(obj, "action")) action = "";
+    const char *name = (obj && _obj_is_string(obj, "name")) ? json_object_get_string_member(obj, "name") : NULL;
+    st_DBGAPI_HISTORY_BOOKMARK_PARAM *p = g_new0(st_DBGAPI_HISTORY_BOOKMARK_PARAM, 1);
+    if (strcmp(action, "set") == 0) p->op = DBGAPI_HISTORY_BOOKMARK_SET;
+    else if (strcmp(action, "delete") == 0) p->op = DBGAPI_HISTORY_BOOKMARK_DELETE;
+    else if (strcmp(action, "goto") == 0) p->op = DBGAPI_HISTORY_BOOKMARK_GET;
+    else if (strcmp(action, "list") == 0) p->op = DBGAPI_HISTORY_BOOKMARK_LIST;
+    else {
+        g_free(p);
+        return _err_response(req_id, "history_bookmark: action must be set, list, delete or goto",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    if (p->op != DBGAPI_HISTORY_BOOKMARK_LIST) {
+        if (!name || !name[0] || strlen(name) >= TIMETRAVEL_BOOKMARK_NAME) {
+            g_free(p);
+            return _err_response(req_id, "history_bookmark: name (1..31 characters) is required",
+                                 MCP_DISPATCH_INVALID_PARAMS, out_response);
+        }
+        g_strlcpy(p->name, name, sizeof(p->name));
+    }
+    if (!_submit_dbgapi(DBGAPI_CMD_HISTORY_BOOKMARK, p, NULL)) {
+        g_free(p);
+        return _err_response(req_id, "history_bookmark failed", MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+    const char *err = NULL;
+    switch (p->status) {
+        case TIMETRAVEL_BM_NOT_FOUND: err = "history_bookmark: no bookmark of that name"; break;
+        case TIMETRAVEL_BM_FULL: err = "history_bookmark: too many bookmarks (32), delete one first"; break;
+        case TIMETRAVEL_BM_NO_HISTORY: err = "history_bookmark: the step-back history does not run"; break;
+        case TIMETRAVEL_BM_BAD_NAME: err = "history_bookmark: name (1..31 characters) is required"; break;
+        default: break;
+    }
+    if (err) {
+        g_free(p);
+        return _err_response(req_id, err, MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+    if (p->op == DBGAPI_HISTORY_BOOKMARK_GET) {
+        const st_TIMETRAVEL_BOOKMARK b = p->items[0];
+        g_free(p);
+        if (!b.valid) {
+            return _err_response(req_id, "history_bookmark: the bookmark is no longer in the history (cut)",
+                                 MCP_DISPATCH_EMU_ERROR, out_response);
+        }
+        st_DBGAPI_STEP_BACK_PARAM extra;
+        memset(&extra, 0, sizeof(extra));
+        extra.step = b.step;
+        return _step_back_run_ex(req_id, obj, "history_bookmark", TIMETRAVEL_MODE_GOTO, 1, 0, &extra, out_response);
+    }
+    /* po set a delete výpis */
+    if (p->op != DBGAPI_HISTORY_BOOKMARK_LIST) {
+        memset(p, 0, sizeof(*p));
+        p->op = DBGAPI_HISTORY_BOOKMARK_LIST;
+        if (!_submit_dbgapi(DBGAPI_CMD_HISTORY_BOOKMARK, p, NULL)) {
+            g_free(p);
+            return _err_response(req_id, "history_bookmark failed", MCP_DISPATCH_EMU_ERROR, out_response);
+        }
+    }
+    JsonObject *resp = json_object_new();
+    JsonArray *arr = json_array_new();
+    for (unsigned i = 0; i < p->count && i < TIMETRAVEL_BOOKMARK_MAX; i++) {
+        json_array_add_object_element(arr, _tt_bookmark_to_json(&p->items[i]));
+    }
+    json_object_set_array_member(resp, "bookmarks", arr);
+    json_object_set_int_member(resp, "back_depth", (gint64)p->back_depth);
+    g_free(p);
+    return _ok_response(req_id, resp, out_response);
+}
+
+
+/**
+ * @brief `history_back` handler - návrat na polohu před poslední operací, která pohnula stroj (E6).
+ *
+ * Zásobník (nejvýš 32 poloh) plní každý krok zpět, zpětný příkaz, běh
+ * zpět, `last_write` se `seek` a skok na záložku, který stroj pohnul;
+ * `history_back` sám ne. Poloha, kterou řez nebo zásah v minulosti zahodil,
+ * se přeskočí. Parametry: `timeout_ms`. Odpověď jako `step_back` (`mode`
+ * "back"), prázdný zásobník: `stop_reason` "no_previous", `moved` false.
+ *
+ * @param req          Požadavek.
+ * @param out_response Výstupní JSONL řádek.
+ * @return MCP_DISPATCH_OK nebo chybový kód.
+ */
+static en_MCP_DISPATCH_RESULT _handle_history_back(const st_JSONL_MESSAGE *req,
+                                                   char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonNode *data_node = (JsonNode *)jsonl_msg_get_data_node(req);
+    JsonObject *obj = (data_node && json_node_get_node_type(data_node) == JSON_NODE_OBJECT)
+                      ? json_node_get_object(data_node) : NULL;
+    return _step_back_run(req_id, obj, "history_back", TIMETRAVEL_MODE_BACK, 1, 0, out_response);
 }
 #endif /* MZ800EMU_CFG_MCP_SERVER_ENABLED */

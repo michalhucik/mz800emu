@@ -2727,6 +2727,91 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # Zpětný Step Over, Step Out a Run to Cursor nad osou historie (pipe):
+    # zrcadlo step_over, rekurze, přerušení, triky se zásobníkem, mez.
+    # -----------------------------------------------------------
+    add_test(
+        NAME    mcp_step_back_over
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_step_back_over.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_step_back_over PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 900
+    )
+    message(STATUS "  tests/mcp: registered mcp_step_back_over "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # Běh zpět k zásahu breakpointu (pipe): PC, podmínka, MEM_W,
+    # bez vedlejších efektů, zásah na hranici checkpointu, mez.
+    # -----------------------------------------------------------
+    add_test(
+        NAME    mcp_reverse_continue
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_reverse_continue.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_reverse_continue PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 900
+    )
+    message(STATUS "  tests/mcp: registered mcp_reverse_continue "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # Dotaz last_write (pipe): ramlog a průchod dají totéž, stroj se
+    # nezmění, nenalezeno s rozsahem, only_changes, seek, lastwriter().
+    # -----------------------------------------------------------
+    add_test(
+        NAME    mcp_last_write
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_last_write.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_last_write PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 900
+    )
+    message(STATUS "  tests/mcp: registered mcp_last_write "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # Řetěz os historie (pipe, E3b): krok zpět přes zápis v pauze
+    # a zpět vpřed, zásah v minulosti, tři hranice, Continue přes
+    # hranici, tvrdý řez, rozpočet.
+    # -----------------------------------------------------------
+    add_test(
+        NAME    mcp_history_chain
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_history_chain.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_history_chain PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 900
+    )
+    message(STATUS "  tests/mcp: registered mcp_history_chain "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # Poloha řádku historie instrukcí, záložky a history_back (pipe, E6).
+    # -----------------------------------------------------------
+    add_test(
+        NAME    mcp_history_bookmark
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_history_bookmark.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_history_bookmark PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 900
+    )
+    message(STATUS "  tests/mcp: registered mcp_history_bookmark "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # Quick Disk přes media_insert (pipe): neexistující obraz beze změny,
     # přepnutí na MZ-1F11 se ohlásí, ro, eject.
     # -----------------------------------------------------------

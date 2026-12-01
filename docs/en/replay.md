@@ -237,6 +237,55 @@ not run.
   our tests) and keeps a short checkpoint just before the target on its
   way. Further steps back replay only from there and take about 1 ms.
 
+### Step Back Over, Step Back Out and Run Back to Cursor
+
+Besides stepping back by an instruction, the Debugger mirrors the other
+step commands (keys in the Debugger window and the menu under the arrow
+next to the Step Back button, in pause, with the history or while a
+replay plays):
+
+- **Shift + F8, Step Back Over:** right after a return from a subroutine it
+  goes back to the CALL or RST that called it (after a return from an
+  interrupt routine to the instruction after which the interrupt was
+  accepted); right after a DJNZ loop or a block instruction (LDIR and
+  similar) to its first execution in that run. Otherwise it is one step
+  back.
+- **Shift + F6, Step Back Out:** goes back to the call of the routine the
+  machine is in (in an interrupt routine to the interrupted instruction).
+- **Shift + F4, Run Back to Cursor:** goes back to the last pass of the
+  selected row of the listing.
+
+For that the emulator searches the history in segments from the nearest
+checkpoint into the past, at most 500 frames (10 seconds of emulation),
+then replays to the place found. The rules follow the stack pointer SP, so
+a program that switches stacks or changes return addresses can fool them:
+Step Back Over then does one step back, the others leave the machine where
+it was. Ctrl + F5 cancels a long search (the machine goes back where it
+was). F6 is the forward Step Out (run to the return from the routine); it
+needs the call stack recording (Record in the Callstack window).
+
+### Reverse Continue: back to a breakpoint
+
+**Shift + F5** in the Debugger window (or Reverse Continue in the menu
+next to the Step Back button; in pause, with the history or
+while a replay plays) takes the machine back to the last hit of an
+enabled breakpoint before the current point: a breakpoint on an address
+lands on the boundary before the instruction at that address, a memory
+or port read or write watch before the instruction that accessed it (a
+step forward performs the access), an interrupt breakpoint before the
+instruction after which the interrupt was accepted. A hit exactly where
+the machine stands does not count, so pressing Shift + F5 again walks
+back through the hits.
+
+Breakpoints are evaluated silently during the search: their actions do
+not run, the hit count, `skip_count`, `hit_count`, edges and variables do
+not change; `skip_count` and `hit_count` do not apply when running back
+(every time the condition holds is a hit). Breakpoints on a HW event and
+on an interrupt signal are not evaluated when running back. The search
+goes at most 3000 frames (60 seconds of emulation); without a hit the
+machine stays where it was, and when the search reaches the start of the
+history, the machine stays there. Ctrl + F5 cancels the search.
+
 ### Step-back history in ordinary debugging
 
 While the debugger is open, the emulator keeps the inputs (keyboard,
@@ -260,11 +309,14 @@ is active; `ALWAYS` always, `OFF` never. `history_budget_mb` is the memory
 of the checkpoints in MB (default 64), `history_interval` the frames
 between checkpoints (default 50).
 
-The history forbids nothing. What cannot be repeated ends it and a new
-one starts at that place; a step back cannot cross it. The history ends
-at: a write to memory or registers from the debugger in a pause between
-frame boundaries (for example after a step or at a breakpoint), a change
-of devices and media, a change of settings, loading a snapshot, a
+The history forbids nothing. A write to memory or registers from the
+debugger in a pause between frame boundaries (for example after a step or
+at a breakpoint) does not interrupt it: a step back over it returns the
+machine to the state before the write, and a step forward or a run over
+that place repeats the write. Several writes in one pause count as one.
+What cannot be repeated ends the history and a new one starts at that
+place; a step back cannot cross it. The history ends at: a change of
+devices and media, a change of settings, loading a snapshot, a
 breakpoint action `poke` or `set`, the program writing to a floppy, Quick
 Disk or IDE8 disk, the start of a tape recording into a file, a reset in a
 pause, a write to the Unicard SD card, to a virtual Quick Disk directory
@@ -284,7 +336,8 @@ takes the machine back to the end of the history (it stays paused),
 from it. Running the emulation (Continue) plays up to the place you
 stepped back from and goes on live. A change in the past (a write to
 memory, a reset and so on) drops the history after this place and goes on
-live from it; the history before it stays. A notification in the main
+live from it; the history before it stays (also before a write to memory
+or registers in a pause). A notification in the main
 window says that the history was dropped (for a change that cuts the
 whole history, also why).
 
@@ -310,6 +363,19 @@ the history started from (switching it on or the reason of the last cut),
 its length, the memory of the checkpoints against the budget and the
 number of cuts. The Go to end and Resume live here buttons do the same as
 in the Debugger window.
+
+Below them is the **timeline** of the history: a bar from its start to
+its end, in blue the part the machine is in now, an amber tick at the
+places of writes in a pause, a triangle for each bookmark and a vertical
+line for the position of the machine. A click or dragging the line (in
+pause) moves the machine to the chosen step. **Bookmarks**: the name
+field and Add Bookmark name the current position; Go returns to it,
+Delete removes it (a bookmark in a part of the history that something cut
+is grey and cannot be reached). **Back to Previous Position** takes the
+machine back to where it was before the last step back, backward search,
+jump or bookmark (the number in parentheses says how many times it can).
+A backward search that found nothing and the result of a last write query
+show a notification in the main window.
 
 ## Media
 

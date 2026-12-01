@@ -221,6 +221,52 @@ se neprovedou.
   a cestou si těsně před cílem uloží krátký checkpoint. Další kroky zpět
   dohrávají jen od něj a trvají kolem 1 ms.
 
+### Zpětný Step Over, Step Out a Run to Cursor
+
+Kromě kroku zpět o instrukci umí Debugger i zrcadla ostatních krokovacích
+příkazů (klávesy v okně Debugger a nabídka pod šipkou vedle tlačítka Step
+Back, v pauze, s historií nebo při přehrávání):
+
+- **Shift + F8, zpětný Step Over:** stojí-li stroj hned za návratem
+  z podprogramu, vrátí se na instrukci CALL nebo RST, která ho zavolala (za
+  návratem z obsluhy přerušení na instrukci, po které se přerušení přijalo);
+  stojí-li hned za smyčkou DJNZ nebo blokovou instrukcí (LDIR a podobné),
+  vrátí se na její první provedení v této řadě. Jinak je to obyčejný krok
+  zpět.
+- **Shift + F6, zpětný Step Out:** vrátí se na volání rutiny, ve které stroj
+  stojí (v obsluze přerušení na přerušenou instrukci).
+- **Shift + F4, zpětný Run to Cursor:** vrátí se na poslední průchod
+  vybraným řádkem výpisu.
+
+Emulátor kvůli tomu prochází historii po úsecích od nejbližšího
+checkpointu směrem do minulosti, nejvýš 500 snímků (10 sekund emulace);
+pak dojede na nalezené místo. Pravidla se řídí ukazatelem zásobníku SP,
+takže program, který přepíná zásobníky nebo si upravuje návratové adresy,
+je může obelstít: zpětný Step Over pak udělá obyčejný krok zpět, ostatní
+nechají stroj, kde byl. Dlouhé hledání zruší Ctrl + F5 (stroj se vrátí, kde
+byl). F6 je dopředný Step Out (běh do návratu z rutiny); potřebuje zapnutý
+záznam zásobníku volání (Record v okně Callstack).
+
+### Reverse Continue: zpět k breakpointu
+
+**Shift + F5** v okně Debugger (nebo Reverse Continue v nabídce vedle
+tlačítka Step Back; v pauze, s historií nebo při přehrávání)
+vrátí stroj k poslednímu zásahu povoleného breakpointu před aktuálním
+bodem: breakpoint na adrese přistane na hranici před instrukcí na té
+adrese, hlídání čtení nebo zápisu paměti a portu před instrukcí, která
+k adrese přistoupila (krok vpřed přístup provede), breakpoint na přerušení
+před instrukcí, po které se přerušení přijalo. Zásah přesně v bodě, kde
+stroj stojí, se nepočítá, takže opakované Shift + F5 jde po zásazích
+dozadu.
+
+Breakpointy se při hledání vyhodnocují tiše: jejich akce se neprovedou,
+počet zásahů, `skip_count`, `hit_count`, hrany a proměnné se nemění;
+`skip_count` a `hit_count` se v běhu zpět neuplatňují (zásah je každé
+splnění podmínky). Breakpointy na HW událost a na signál přerušení se
+v běhu zpět nevyhodnocují. Hledá se nejvýš 3000 snímků (60 sekund
+emulace); bez zásahu zůstane stroj, kde byl, a když hledání dojde na
+začátek historie, stroj zůstane tam. Ctrl + F5 hledání zruší.
+
 ### Historie kroku zpět při běžném ladění
 
 Když je otevřený debugger, emulátor si na pozadí pamatuje vstupy
@@ -244,10 +290,13 @@ aktivní; `ALWAYS` vždy, `OFF` nikdy. `history_budget_mb` je paměť
 checkpointů v MB (výchozí 64), `history_interval` snímky mezi checkpointy
 (výchozí 50).
 
-Historie nic nezakazuje. Co se zopakovat nedá, ji ukončí a od toho místa
-začne nová; krok zpět přes takové místo nejde. Historii ukončí: zápis do
-paměti nebo registrů z debuggeru v pauze mezi hranicemi snímků (například
-po kroku nebo na breakpointu), zásah do zařízení a médií, změna nastavení,
+Historie nic nezakazuje. Zápis do paměti nebo registrů z debuggeru
+v pauze mezi hranicemi snímků (například po kroku nebo na breakpointu)
+historii nepřeruší: krok zpět přes něj vrátí stroj do stavu před zápisem
+a krok vpřed nebo rozběh přes to místo zápis zopakuje. Několik zápisů
+v jedné pauze se počítá jako jeden. Co se zopakovat nedá, historii ukončí
+a od toho místa začne nová; krok zpět přes takové místo nejde. Historii
+ukončí: zásah do zařízení a médií, změna nastavení,
 načtení snapshotu, akce breakpointu `poke` a `set`, zápis programu na
 disketu, Quick Disk nebo disk IDE8, začátek nahrávání na kazetu do
 souboru, reset v pauze, zápis na SD kartu Unicardu, do adresáře
@@ -266,7 +315,8 @@ v pauze), **Resume live here** zahodí historii za tímto místem a odtud se
 pokračuje živě. Rozběh emulace (Continue) dohraje do místa, odkud jste se
 vraceli, a pokračuje živě. Zásah v minulosti (zápis do paměti, reset
 a podobně) zahodí historii za tímto místem a od něj se pokračuje živě;
-historie před ním zůstává. Oznámení v hlavním okně řekne, že se historie
+historie před ním zůstává (i před zápisem do paměti nebo registrů v pauze
+se pak dá vrátit). Oznámení v hlavním okně řekne, že se historie
 zahodila (u zásahu, který historii přeruší celou, i proč).
 
 Hodiny Unicardu běží při historii od času hostitele při jejím začátku
@@ -289,6 +339,18 @@ Oddíl **Step-Back History** ukazuje historii kroku zpět: volbu History
 nebo důvod posledního přerušení), její délku, paměť checkpointů proti
 rozpočtu a počet přerušení. Tlačítka Go to end a Resume live here dělají
 totéž co v okně Debugger.
+
+Pod nimi je **časová osa** historie: pruh od jejího začátku po konec,
+modře úsek, ve kterém stroj právě je, jantarovou čárkou místa zápisů
+v pauze, trojúhelníkem záložky a svislou čarou poloha stroje. Klik nebo
+tažení čáry (v pauze) přesune stroj na vybraný krok. **Záložky**: pole
+pro jméno a Add Bookmark pojmenují aktuální polohu; Go na ni vrátí,
+Delete ji smaže (záložka v historii, kterou něco přerušilo, je šedá
+a skočit na ni nejde). **Back to Previous Position** vrátí stroj tam, kde
+byl před posledním krokem zpět, zpětným hledáním, skokem nebo záložkou
+(číslo v závorce je, kolikrát to jde). Výsledek zpětného hledání, které
+nic nenašlo, a výsledek dotazu na poslední zápis ohlásí oznámení
+v hlavním okně.
 
 ## Média
 

@@ -44,7 +44,8 @@
  * KLÁVESOVÉ ZKRATKY
  * =================
  * - Esc: zavře okno (ne při psaní do pole a ne Esc, který zavírá nabídku)
- * - F5 Continue, Ctrl+F5 Pause, F7 Step Into, F8 Step Over, F4 Run to Cursor
+ * - F5 Continue, Ctrl+F5 Pause, F7 Step Into, F8 Step Over, F6 Step Out,
+ *   F4 Run to Cursor; se Shiftem zpětně (Shift+F7, F8, F6, F4, F5)
  *   (dbg_iconbar_step_keys(): bez Alt, ne pod popupem)
  * - Ctrl+R: Forced Full Screen Refresh
  * - globální zkratky emulátoru (Alt+P, Alt+M, Alt+B, Alt+D, F12, ...) přes
@@ -340,8 +341,10 @@ static void dbg_statusline_render(void)
  * Jen když osa historie běží a stroj je v minulosti (po kroku zpět nebo
  * goto, st_REPLAY_HIST_STATUS.past): karta přes šířku okna s modrým
  * proužkem vlevo, ikonou historie, vzdáleností od konce osy (snímky
- * a takty GDG; za běhu jen snímky) a upozorněním, že živý vstup se
- * ignoruje; vpravo tlačítka Go to end (goto na konec osy) a Resume live
+ * a takty GDG; za běhu jen snímky; na starší ose řetězu počtem zásahů
+ * v pauze před sebou) a upozorněním, že živý vstup se ignoruje; vpravo
+ * tlačítka Go to end (goto na konec osy, na starší ose na konec řetězu
+ * přes měkké hranice) a Resume live
  * here (zahodí historii za tímto bodem), obě jen v pauze, Go to end jen
  * mimo konec osy. Když se tlačítka vedle textu nevejdou (úzké okno, dlouhý
  * překlad), jdou na druhý řádek karty a text se zalomí. Vzhled podle
@@ -372,16 +375,21 @@ static void dbg_history_banner_render(void)
     const uint32_t now_f = replay_current_frame();
     const uint64_t left_t = (st.hist.end_ticks > now_t) ? st.hist.end_ticks - now_t : 0;
     const uint32_t left_f = (st.hist.end_frame > now_f) ? st.hist.end_frame - now_f : 0;
+    /* starší osa řetězu (E3b): před stojí zásahy v pauze, Go to end jde na konec řetězu */
+    const uint32_t ahead = (st.hist.axes > st.hist.axis_index + 1u) ? st.hist.axes - st.hist.axis_index - 1u : 0;
 
     char line1[256];
-    if (!paused)
+    if (ahead)
+        g_snprintf(line1, sizeof(line1), _("In the past - changes in a pause ahead: %u"), (unsigned)ahead);
+    else if (!paused)
         g_snprintf(line1, sizeof(line1), _("Replaying the history - frames to the end: %u"), (unsigned)left_f);
     else if (left_t == 0)
         g_strlcpy(line1, _("In the past - at the end of the history"), sizeof(line1));
     else
         g_snprintf(line1, sizeof(line1), _("In the past - frames to the end: %u (%llu T)"), (unsigned)left_f,
                    (unsigned long long)left_t);
-    const char *line2 = _("Live keyboard and joystick input is ignored.");
+    const char *line2 = ahead ? _("Going forward repeats them. Live keyboard and joystick input is ignored.")
+                              : _("Live keyboard and joystick input is ignored.");
     const char *go_label = _L("Go to end");
     const char *live_label = _L("Resume live here");
 
@@ -455,11 +463,19 @@ static void dbg_history_banner_render(void)
     const float bx = one_row ? p1.x - pad - btns_w : text_x;
     const float by = one_row ? p0.y + (h - btn_h) * 0.5f : p0.y + pad + text_h + gap;
     ImGui::SetCursorScreenPos(ImVec2(bx, by));
-    ImGui::BeginDisabled(!paused || left_t == 0);
+    ImGui::BeginDisabled(!paused || (left_t == 0 && !ahead));
     if (ui_button_ex(go_label, UI_BUTTON_DEFAULT, ImVec2(go_w, btn_h), ImDrawFlags_RoundCornersAll))
     {
-        const uint32_t seq = dbg_ui_history_go_to_end();
-        if (seq) imgui_replay_request(seq);
+        if (ahead)
+        {
+            /* konec řetězu os: přistání na kroku (přes měkké hranice) */
+            (void)dbg_ui_step_back_goto(st.hist.chain_end_step);
+        }
+        else
+        {
+            const uint32_t seq = dbg_ui_history_go_to_end();
+            if (seq) imgui_replay_request(seq);
+        };
     };
     ImGui::EndDisabled();
     ui_tooltip(_("Go back to the end of the history and stay paused there."));
@@ -591,6 +607,11 @@ void imgui_debugger_window(bool *p_open)
     spec.title = dbg_window_title();
     spec.id = dbg_window_id();
     spec.w = dbg_disasm_view_compute_default_width(false /* without T-states */) / scale;
+    {
+        /* lišta ikon se zpětnými příkazy je širší než výpis: okno podle ní */
+        const float bar_w = (dbg_iconbar_natural_width() + 2.0f * ImGui::GetStyle().WindowPadding.x) / scale;
+        if (bar_w > spec.w) spec.w = bar_w;
+    }
     spec.h = DBG_WINDOW_DEFAULT_H;
     spec.min_w = dbg_disasm_view_compute_min_width() / scale;
     spec.min_h = DBG_WINDOW_MIN_H;

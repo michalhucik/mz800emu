@@ -1377,6 +1377,29 @@ struct st_BP_ACTION;
 
 
     /**
+     * @brief Tichý režim běhu zpět: vyhodnotí breakpointy hranice před instrukcí na @p pc.
+     *
+     * PC_EXEC (bpmap[] i RANGE/MASK) a GLOBAL bez zastavení na čase; hrany
+     * GLOBAL jen nastaví stínový stav (první vyhodnocení v úseku hranu
+     * nedává). Volá řízení kroku zpět na začátku úseku, kde brána před
+     * instrukcí po výstupu z pauzy první hranici přeskočí (skip_bp_at_pc).
+     * Mimo DEBUGGER_BP_SUPPRESS_RECORD nedělá nic.
+     *
+     * @param pc PC hranice.
+     * @pre Emu vlákno, emulace v pauze.
+     */
+    extern void breakpoints_silent_check_boundary ( uint16_t pc );
+
+
+    /**
+     * @brief Vynuluje stínový stav hran GLOBAL tichého režimu (začátek úseku běhu zpět).
+     *
+     * Skutečný stav hran (běh vpřed) tichý režim nemění.
+     */
+    extern void breakpoints_silent_reset ( void );
+
+
+    /**
      * @brief SP_THRESHOLD hook - volat z mzarch hot loop po každé instrukci,
      *        pokud SP změnil hodnotu.
      *

@@ -114,7 +114,7 @@ extern "C"
         uint64_t stop_at_step;                    /**< Při stop_at_by_step: číslo kroku hranice PŘED poslední instrukcí cíle (cíl - 1); na ní se zastavení na čase změní na stop_after_insn. Platné jen pokud stop_at_active != 0. */
         void (*stop_at_probe)(void);              /**< Sonda dojíždění (ARCHITEKTURA 6.1), NULL = žádná: při zastavení na kroku ji run_control_stop_at_check() volá na každé hranici před cílem (gdg_get_total_ticks() = čas začátku instrukce, step_count = její číslo); smí pořídit checkpoint (snapshot safe-point) a smí ukazatel vynulovat. Ruší ji run_control_stop_at_clear(). */
         unsigned stop_after_insn;                 /**< 1 = pozastavit za právě prováděnou (příští) instrukcí v bloku událostí, s důvodem stop_at_reason: stav jako po Step Into (run_control_stop_at_step_arm()). Vyřizuje run_control_check_run_bounds(). */
-        unsigned bp_suppress;                     /**< 1 = uživatelské breakpointy se nevyhodnocují (breakpoints_enforce() vrací hned): goto přehrávání bez volby keep (replay.c). Zastavení na čase a dočasný BP platí dál. */
+        unsigned bp_suppress;                     /**< DEBUGGER_BP_SUPPRESS_ALL (1) = uživatelské breakpointy se nevyhodnocují (breakpoints_enforce() vrací hned): goto přehrávání bez volby keep (replay.c), dojíždění kroku zpět. DEBUGGER_BP_SUPPRESS_RECORD (2) = tichý režim běhu zpět (timetravel.h): breakpoint se vyhodnotí bez vedlejších efektů a bez změny svého stavu a zásah se jen ohlásí timetravel_note_bp_hit(). Zastavení na čase a dočasný BP platí dál. */
         unsigned memop_call;                      /**< 1 = právě probíhá debugger-iniciovaný memory write (debugger_memory_write_byte). Sledováno vramctrl handlery pro detekci VRAM touch. */
         unsigned memop_vram_touched;              /**< Per-call signal z vramctrl handlerů: 1 = během aktuálního debugger_memory_write_byte() byl proveden zápis do VRAM/CGRAM (banking-aware). Čte se na konci debugger_memory_write_byte pro screen refresh on edit. Nastavuje se jen pokud memop_call != 0. */
         unsigned run_to_temporary_breakpoint;
@@ -318,6 +318,8 @@ extern int g_coverage_need_fetch; /* fwd decl pro TEST_DEBUGGER_NEED_DEBUG_CALLB
         uint16_t addr;                           /**< Adresa instrukce (PC před ní). */
         uint8_t byte[DEBUGGER_MAX_INSTR_BYTES];  /**< Bajty instrukce z fetch. */
         st_DEBUGGER_HISTORY_REGS regs;           /**< Registry před instrukcí. */
+        uint64_t step;                           /**< Číslo kroku hranice před instrukcí (g_mzarch_main.step_count, timetravel.h). */
+        uint64_t ticks;                          /**< Čas GDG začátku instrukce (gdg_get_total_ticks() při M1). */
     } st_DEBUGGER_HISTORY_ROW;
 
     typedef struct st_DEBUGGER_HISTORY
@@ -537,5 +539,10 @@ extern int g_coverage_need_fetch; /* fwd decl pro TEST_DEBUGGER_NEED_DEBUG_CALLB
 #ifdef __cplusplus
 }
 #endif
+
+/** @brief Hodnoty g_debugger.bp_suppress. */
+#define DEBUGGER_BP_SUPPRESS_NONE   0u /**< Breakpointy platí normálně. */
+#define DEBUGGER_BP_SUPPRESS_ALL    1u /**< Uživatelské breakpointy se nevyhodnocují (goto, dojíždění kroku zpět). */
+#define DEBUGGER_BP_SUPPRESS_RECORD 2u /**< Tichý režim běhu zpět: zásah se jen ohlásí (timetravel_note_bp_hit()), stav breakpointu se nemění, akce se nevykonají. */
 
 #endif /* DEBUGGER_H */

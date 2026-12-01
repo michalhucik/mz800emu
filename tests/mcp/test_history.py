@@ -6,11 +6,13 @@ Osa historie běží na pozadí (INI `[REPLAY] history = ALWAYS`) bez souboru
 
   1  invariant: N kroků vpřed a N kroků zpět nad osou historie (číslo kroku,
      čas, PC, otisk stroje) na sdílených programech `tt_programs.py`,
-  2  krok zpět hned po začátku osy: `history_begin`, důvod `start`,
+  2  zápis programu v pauze je měkká hranice (E3b): krok zpět ji přejde
+     (`crossed_boundary`), krok vpřed se vrátí na stav po zápisu; na
+     začátku řetězu os krok zpět vrátí `history_begin`, důvod `start`,
   3  Continue v minulosti dojede na konec osy a pokračuje živě
      (`past` false, osa se prodlužuje),
-  5  řezy: zápis do paměti v pauze mimo hranici snímku (`state_changed`),
-     reset v pauze (`reset`), akce breakpointu `poke` (`bp_action`),
+  5  řezy: zápis do paměti v pauze mimo hranici snímku (`state_changed`,
+     měkký), reset v pauze (`reset`), akce breakpointu `poke` (`bp_action`),
      načtení snapshotu (`snapshot_loaded`), otevření pásky a vložení
      obrazu IDE8 (`device_changed`), zápis sektoru IDE8 programem
      (`media_written`, kopie obrazu v dočasném adresáři); krok zpět přes
@@ -29,6 +31,9 @@ Osa historie běží na pozadí (INI `[REPLAY] history = ALWAYS`) bez souboru
   12 `history_config`: zapnutí bez debuggeru, `truncate_here`,
   13 běh se zapnutou osou je stejný jako bez ní (otisk stroje po 300
      snímcích programu halt_im2 ve dvou procesech, `ALWAYS` a `OFF`),
+  15 checkpoint na hranici snímku pořízený před zápisy debuggeru v pauze
+     na téže hranici (interval 1): krok zpět, který ho načte, zápisy
+     provede hned (stav shodný s původním během, ne o snímek později),
   14 `emu_replay_goto` na ose historie: z polohy live na dřívější čas
      (stejný stav jako tehdy, poloha past), na konec osy (stav konce,
      `at_end`), mimo osu odmítnutí; Continue pak pokračuje živě.
@@ -111,9 +116,20 @@ def scenarios(emu, tmp):
     h = hist(emu)
     check(h["active"] and h["begin_reason"] == "state_changed",
           f"5 write in a pause between frame boundaries cuts the history ({h.get('begin_reason')})")
+    loaded = point(emu)
+    r = step_back(emu)
+    check(r.get("stop_reason") == "step_back" and "crossed_boundary" in r.get("flags", []),
+          f"2 a step back crosses the soft boundary of the write ({r.get('flags')})")
+    emu.call("step_into")
+    check(point(emu) == loaded, "2 a step forward crosses back to the state after the write")
+    for _ in range(20):                         # začátek řetězu os (po milionech kroků)
+        if step_back(emu, 1000000).get("stop_reason") == "history_begin":
+            break
     r = step_back(emu)
     check(r.get("stop_reason") == "history_begin" and r.get("history_reason") == "start"
           and r.get("moved") is False, "2 step back at the start of the history: history_begin / start")
+    emu.call("history_config", {"truncate_here": True})
+    tt_programs.load(emu, tt_programs.LOOP)
 
     # 3: Continue v minulosti
     emu.call("run", {"frames": 20}, timeout=60)
@@ -229,6 +245,7 @@ def scenarios(emu, tmp):
     check(hist(emu)["active"], "11 after the recording the history runs again")
 
     scenario_goto(emu)
+    scenario_boundary_writes(emu)
 
 
 #: Zápis jednoho sektoru IDE8 (porty 78h až 7Fh): hlava 0E0h (LBA), počet 1,
@@ -329,6 +346,24 @@ def scenario_goto(emu):
         check("before the start" in str(ex), f"14 goto before the start of the history is refused ({ex})")
     emu.call("run", {"frames": 2}, timeout=60)
     check(not hist(emu)["past"], "14 continue after goto to the end goes on live")
+
+
+def scenario_boundary_writes(emu):
+    """Bod 15: zápisy debuggeru v pauze na hranici snímku, checkpoint každý snímek."""
+    emu.call("pause")
+    emu.call("history_config", {"interval": 1})
+    tt_programs.load(emu, tt_programs.LOOP)
+    emu.call("run", {"frames": 1}, timeout=60)     # pauza na hranici snímku (checkpoint tady)
+    tt_programs.load(emu, tt_programs.LOOP)        # zápisy na téže hranici: události, ne řez
+    cuts = hist(emu)["cuts"]
+    emu.call("step_into")
+    a, a_parts = point(emu)[:3], parts(emu)
+    emu.call("run", {"frames": 5}, timeout=60)
+    now = point(emu)[0]
+    step_back(emu, now - a[0])
+    check(point(emu)[:3] == a and parts(emu) == a_parts and hist(emu)["cuts"] == cuts,
+          "15 step back over writes at a frame boundary with a checkpoint there replays them at once")
+    emu.call("history_config", {"interval": 50})
 
 
 def scenario_config(emu):

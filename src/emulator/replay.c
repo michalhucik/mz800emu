@@ -68,6 +68,7 @@ static void replay_devbus_idle_text(char *buf, size_t size);
 #include "debugger/callstack.h"
 #include "debugger/stack_history.h"
 #include "debugger/timetravel/timetravel.h"
+#include "debugger/bptmap.h"
 #endif
 #if HAVE_PIOZ80
 #include "hw-generic/mz1p16/mz1p16_emu.h"
@@ -225,10 +226,51 @@ static uint64_t s_hist_end_ticks = 0;    /**< Konec osy v poloze past: čas GDG.
 static uint32_t s_hist_end_frame = 0;    /**< Konec osy v poloze past: snímek. */
 static bool s_hist_mcp = false;          /**< Osu zapnul klient MCP (history_config). */
 static uint32_t s_hist_cuts = 0;         /**< Počet řezů od startu procesu. */
+static uint32_t s_hist_crossings = 0;    /**< Počet přechodů vpřed přes měkkou hranici (E3b) od startu procesu. */
 static uint32_t s_hist_drops = 0;        /**< Počet zahození historie zásahem v minulosti (st_REPLAY_HIST_STATUS.drops). */
 static const char *s_hist_drop_reason = ""; /**< Důvod posledního zahození (statický řetězec). */
 static const char *s_hist_dbg_cut = NULL; /**< Brána debuggeru: řez po provedení příkazu (důvod), NULL = žádný. */
 static bool s_internal_reset = false;    /**< Reset provádí záznam nebo přehrávání (událost osy, ne řez). */
+
+/**
+ * @brief Osa řetězu historie (E3b), mimo aktuální osu.
+ *
+ * Aktuální osa žije v proměnných modulu (s_rec / s_play, s_ckpt, s_start_*,
+ * s_hist_end_*); její položka v s_hist_axes je jen místo v pořadí a data
+ * nenese. Ostatní osy jsou zmrazené (poloha past, konec známý): starší
+ * končí měkkým řezem (`end_reason`), novější vznikly po návratu přes
+ * hranici. Invariant: sousední osy navazují číslem kroku (`end_step`
+ * starší == `begin` novější); vlastnictví `data`, `ckpt` a `rtc_base` má
+ * položka, dokud ji replay_hist_load_axis() nepřevezme.
+ */
+typedef struct st_REPLAY_HIST_AXIS
+{
+    st_REPLAY_DATA *data;        /**< Vstupy osy (NULL u aktuální). */
+    st_REPLAY_CKPT_RING ckpt;    /**< Checkpointy osy (prázdné u aktuální). */
+    uint32_t ckpt_interval;      /**< Interval checkpointů. */
+    uint64_t start_screens;      /**< s_start_screens. */
+    uint64_t start_ticks;        /**< s_start_ticks. */
+    uint64_t start_step;         /**< s_start_step. */
+    uint32_t start_frame_ticks;  /**< s_start_frame_ticks. */
+    GDateTime *rtc_base;         /**< s_rtc_base (vlastník). */
+    const char *begin_reason;    /**< Důvod začátku osy. */
+    const char *end_reason;      /**< Měkký řez za osou ("state_changed"), u nejnovější "". */
+    uint64_t end_step;           /**< Konec osy: číslo kroku. */
+    uint64_t end_ticks;          /**< Konec osy: čas GDG. */
+    uint32_t end_frame;          /**< Konec osy: snímek. */
+    int cmthack_count;           /**< s_cmthack_count. */
+    uint32_t id;                 /**< Pořadové číslo osy (replay_tt_axis_id()). */
+} st_REPLAY_HIST_AXIS;
+
+static GPtrArray *s_hist_axes = NULL;    /**< Řetěz os od nejstarší (st_REPLAY_HIST_AXIS *), NULL nebo 1 položka = bez řetězu. */
+static guint s_hist_cur = 0;             /**< Index aktuální osy v s_hist_axes. */
+static uint32_t s_hist_axis_seq = 0;     /**< Čítač id os. */
+static uint32_t s_hist_cur_id = 0;       /**< Id aktuální osy. */
+static bool s_hist_end_armed = false;    /**< Před rozběhem nastaveno zastavení na konci starší osy (replay_hist_before_resume()). */
+static int s_hist_saved_tmp_bp = -1;     /**< Dočasný breakpoint před rozběhem (obnoví se po přechodu vpřed). */
+
+static guint replay_hist_axes_len(void);
+static uint64_t replay_hist_axis_begin(guint i);
 
 
 const char *replay_outcome_name(en_REPLAY_OUTCOME outcome)
@@ -486,6 +528,41 @@ static void replay_publish(void)
     hs->events = h ? h->events->len : 0;
     hs->cuts = s_hist_cuts;
     hs->drops = s_hist_drops;
+    hs->crossings = s_hist_crossings;
+    hs->axes = 0;
+    hs->axis_index = 0;
+    hs->chain_begin_step = hs->begin_step;
+    hs->chain_end_step = hs->end_step;
+    if (h && s_hist_axes && s_hist_axes->len > 1)
+    {
+        hs->chain_begin_step = replay_hist_axis_begin(0);
+        if (s_hist_cur + 1 < s_hist_axes->len)
+            hs->chain_end_step = ((const st_REPLAY_HIST_AXIS *)g_ptr_array_index(s_hist_axes, s_hist_axes->len - 1))->end_step;
+    };
+    if (h)
+    {
+        const guint n = replay_hist_axes_len();
+        hs->axes = n;
+        hs->axis_index = s_hist_axes ? s_hist_cur : 0;
+        for (guint i = 0; i < n && i < REPLAY_HIST_AXES_MAX; i++)
+        {
+            st_REPLAY_HIST_AXIS_INFO *ai = &hs->axis[i];
+            const bool cur = !s_hist_axes || i == s_hist_cur;
+            const st_REPLAY_HIST_AXIS *a = cur ? NULL : (const st_REPLAY_HIST_AXIS *)g_ptr_array_index(s_hist_axes, i);
+            ai->begin_step = replay_hist_axis_begin(i);
+            ai->end_step = cur ? hs->end_step : a->end_step;
+            g_strlcpy(ai->begin_reason, cur ? s_hist_begin_reason : (a->begin_reason ? a->begin_reason : ""),
+                      sizeof(ai->begin_reason));
+            const char *er = "";
+            if (s_hist_axes && i + 1 < s_hist_axes->len)
+            {
+                /* hranice za osou: důvod začátku následující osy */
+                const st_REPLAY_HIST_AXIS *nx = (const st_REPLAY_HIST_AXIS *)g_ptr_array_index(s_hist_axes, i + 1);
+                er = (i + 1 == s_hist_cur) ? s_hist_begin_reason : (nx->begin_reason ? nx->begin_reason : "");
+            };
+            g_strlcpy(ai->end_reason, er, sizeof(ai->end_reason));
+        };
+    };
     g_strlcpy(hs->drop_reason, s_hist_drop_reason, sizeof(hs->drop_reason));
     s_status.seeking = s_seeking;
     s_status.seek_target = s_seeking ? s_seek_target : 0;
@@ -1089,7 +1166,7 @@ static bool replay_ckpt_capture(st_REPLAY_CKPT *c, unsigned flags)
     g_emulator.snapshot_safepoint = true;
     st_SNAPSHOT_RAW *raw = NULL;
     snap_cmt_set_embed_tape(false);
-    en_SNAPSHOT_RESULT sr = snapshot_checkpoint_save(SNAPSHOT_CKPT_F_NONE, base, &s_ckpt.page_bytes, &raw);
+    en_SNAPSHOT_RESULT sr = snapshot_checkpoint_save(SNAPSHOT_CKPT_F_NONE, base, s_ckpt.page_bytes, &raw);
     snap_cmt_set_embed_tape(true);
     g_emulator.snapshot_safepoint = saved_sp;
     g_snapshot_settings.include_ramdisk = saved_ramdisk;
@@ -2355,7 +2432,22 @@ static const char *replay_play_start(const st_REPLAY_REQ *r, char *errbuf, size_
 }
 
 
-/** @brief Obnoví stav přehrávače z checkpointu (kurzory, vstupy, odchýlení). */
+/**
+ * @brief Obnoví stav přehrávače z checkpointu (kurzory, vstupy, odchýlení).
+ *
+ * Checkpoint z hranice snímku (REPLAY_CKPT_F_AT_FRAME) může ležet před
+ * událostmi téhož snímku, které vznikly až po něm: checkpoint osy historie
+ * pořízený v bodě B_f a zápisy debuggeru nebo vstupy v pauze na téže
+ * hranici (událost `p`). Původní běh je provedl hned v pauze, tedy před
+ * první instrukcí dalšího snímku; přehrávání by je bez dohrání provedlo
+ * až na další hranici, o snímek později. Proto se po obnově kurzorů
+ * nevyřízené události snímku checkpointu provedou hned (stejné pořadí d,
+ * b, p jako v bodě B_f). U checkpointu pořízeného až po událostech snímku
+ * (přehrávání `.mzr`) nic nečeká a nic se neprovede.
+ *
+ * @param c Checkpoint, jehož stav se právě načetl.
+ * @pre Emu vlákno, pauza, stroj ve stavu checkpointu, s_play platí.
+ */
 static void replay_play_restore_cursors(const st_REPLAY_CKPT *c)
 {
     s_ev_cursor = c->ev_cursor;
@@ -2370,6 +2462,12 @@ static void replay_play_restore_cursors(const st_REPLAY_CKPT *c)
     if (!s_deviated) s_status.deviation[0] = '\0';
     g_mutex_unlock(&s_lock);
     replay_play_apply_inputs();
+    if (c->flags & REPLAY_CKPT_F_AT_FRAME)
+    {
+        /* události snímku checkpointu, které vznikly až po něm (viz výše) */
+        replay_play_events_at(REPLAY_AT_PAUSE);
+        replay_play_apply_inputs();
+    };
 }
 
 
@@ -2652,6 +2750,13 @@ static bool replay_hist_start(const char *reason, bool at_boundary)
     s_hist_on = true;
     g_atomic_int_set(&s_hist_on_flag, 1);
     replay_hist_set_past(false);
+    s_hist_cur_id = ++s_hist_axis_seq;
+    if (s_hist_axes)
+    {
+        /* měkký řez: nová osa za zmrazenou (replay_hist_stop_ex(keep)) */
+        g_ptr_array_add(s_hist_axes, g_new0(st_REPLAY_HIST_AXIS, 1));
+        s_hist_cur = s_hist_axes->len - 1;
+    };
     replay_joy_latch(true);
     replay_rec_sample_host_joystick();
     replay_rec_sample(REPLAY_AT_BOUNDARY, true);
@@ -2667,19 +2772,216 @@ static bool replay_hist_start(const char *reason, bool at_boundary)
 }
 
 
+/** @brief Uvolní osu řetězu. */
+static void replay_hist_axis_free(gpointer p)
+{
+    st_REPLAY_HIST_AXIS *a = (st_REPLAY_HIST_AXIS *)p;
+    if (!a) return;
+    replay_data_free(a->data);
+    replay_ckpt_ring_free(&a->ckpt);
+    if (a->rtc_base) g_date_time_unref(a->rtc_base);
+    g_free(a);
+}
+
+
+/** @brief Zahodí řetěz os (zůstane jen místo aktuální osy, nebo nic). */
+static void replay_hist_chain_free(void)
+{
+    if (s_hist_axes) g_ptr_array_free(s_hist_axes, TRUE);
+    s_hist_axes = NULL;
+    s_hist_cur = 0;
+}
+
+
+/** @brief Počet os řetězu (aspoň 1 při běžící ose). */
+static guint replay_hist_axes_len(void)
+{
+    return s_hist_axes ? s_hist_axes->len : (s_hist_on ? 1u : 0u);
+}
+
+
 /**
- * @brief Ukončí osu historie (data a checkpointy se uvolní).
- * @param why Důvod, proč osa neběží (pro stav), statický řetězec.
+ * @brief Uloží aktuální osu z proměnných modulu do její položky řetězu.
+ *
+ * Proměnné osy pak nic nevlastní (s_play NULL, s_ckpt prázdný,
+ * s_rtc_base NULL).
+ *
+ * @param end_reason Důvod hranice za osou (měkký řez) nebo NULL = beze změny.
+ * @pre Osa v poloze past (konec známý), s_hist_axes existuje.
+ */
+static void replay_hist_save_cur(const char *end_reason)
+{
+    st_REPLAY_HIST_AXIS *a = (st_REPLAY_HIST_AXIS *)g_ptr_array_index(s_hist_axes, s_hist_cur);
+    a->data = s_play;
+    s_play = NULL;
+    a->ckpt = s_ckpt;
+    memset(&s_ckpt, 0, sizeof(s_ckpt));
+    a->ckpt_interval = s_ckpt_interval;
+    a->start_screens = s_start_screens;
+    a->start_ticks = s_start_ticks;
+    a->start_step = s_start_step;
+    a->start_frame_ticks = s_start_frame_ticks;
+    a->rtc_base = s_rtc_base;
+    s_rtc_base = NULL;
+    a->begin_reason = s_hist_begin_reason;
+    if (end_reason) a->end_reason = end_reason;
+    a->end_step = s_hist_end_step;
+    a->end_ticks = s_hist_end_ticks;
+    a->end_frame = s_hist_end_frame;
+    a->cmthack_count = s_cmthack_count;
+    a->id = s_hist_cur_id;
+}
+
+
+/**
+ * @brief Převezme osu @p i řetězu do proměnných modulu (poloha past).
+ *
+ * Kurzory přehrávání nastaví až načtení checkpointu (replay_ckpt_load(),
+ * replay_play_restore_cursors()).
+ *
+ * @pre Proměnné aktuální osy už uložené (replay_hist_save_cur()).
+ */
+static void replay_hist_load_axis(guint i)
+{
+    st_REPLAY_HIST_AXIS *a = (st_REPLAY_HIST_AXIS *)g_ptr_array_index(s_hist_axes, i);
+    s_play = a->data;
+    a->data = NULL;
+    s_ckpt = a->ckpt;
+    memset(&a->ckpt, 0, sizeof(a->ckpt));
+    s_ckpt_interval = a->ckpt_interval;
+    s_start_screens = a->start_screens;
+    s_start_ticks = a->start_ticks;
+    s_start_step = a->start_step;
+    s_start_frame_ticks = a->start_frame_ticks;
+    if (s_rtc_base) g_date_time_unref(s_rtc_base);
+    s_rtc_base = a->rtc_base;
+    a->rtc_base = NULL;
+    s_hist_begin_reason = a->begin_reason;
+    s_hist_end_step = a->end_step;
+    s_hist_end_ticks = a->end_ticks;
+    s_hist_end_frame = a->end_frame;
+    s_cmthack_count = a->cmthack_count;
+    s_hist_cur_id = a->id;
+    s_hist_cur = i;
+    s_deviated = false;
+    s_record_count = 0;
+    replay_hist_set_past(true);
+}
+
+
+/** @brief Začátek osy @p i (číslo kroku prvního checkpointu, jinak start). */
+static uint64_t replay_hist_axis_begin(guint i)
+{
+    if (!s_hist_axes || i == s_hist_cur)
+        return s_ckpt.count ? replay_ckpt_ring_get(&s_ckpt, 0)->step : s_start_step;
+    const st_REPLAY_HIST_AXIS *a = (const st_REPLAY_HIST_AXIS *)g_ptr_array_index(s_hist_axes, i);
+    return a->ckpt.count ? replay_ckpt_ring_get(&a->ckpt, 0)->step : a->start_step;
+}
+
+
+static void replay_hist_enter_past(void);
+
+
+/**
+ * @brief Přepne aktuální osu na osu @p i řetězu (bez načtení stavu).
+ * @pre Emu vlákno v pauze, osa běží, i < počet os.
+ */
+static void replay_hist_switch(guint i)
+{
+    if (!s_hist_axes || i == s_hist_cur) return;
+    if (!s_hist_past) replay_hist_enter_past();
+    replay_hist_save_cur(NULL);
+    replay_hist_load_axis(i);
+}
+
+
+/** @brief Zahodí osy novější než aktuální (zásah v minulosti starší osy). */
+static void replay_hist_drop_newer(void)
+{
+    if (!s_hist_axes || s_hist_cur + 1 >= s_hist_axes->len) return;
+    g_ptr_array_remove_range(s_hist_axes, s_hist_cur + 1, s_hist_axes->len - (s_hist_cur + 1));
+}
+
+
+/**
+ * @brief Rozpočet řetězu: paměť všech os <= history_budget_mb, nad ním zahodí nejstarší osy celé.
  * @pre Emu vlákno.
  */
-static void replay_hist_stop(const char *why)
+static void replay_hist_chain_budget(void)
+{
+    if (!s_hist_axes || s_hist_axes->len < 2 || !s_hist_cur) return;
+    const size_t budget = (size_t)s_cfg_hist_budget_mb * 1024u * 1024u;
+    if (!budget) return;
+    size_t total = replay_ckpt_ring_total_bytes(&s_ckpt);
+    for (guint i = 0; i < s_hist_axes->len; i++)
+    {
+        if (i == s_hist_cur) continue;
+        total += replay_ckpt_ring_total_bytes(&((st_REPLAY_HIST_AXIS *)g_ptr_array_index(s_hist_axes, i))->ckpt);
+    };
+    while (total > budget && s_hist_cur > 0)
+    {
+        st_REPLAY_HIST_AXIS *a = (st_REPLAY_HIST_AXIS *)g_ptr_array_index(s_hist_axes, 0);
+        size_t b = replay_ckpt_ring_total_bytes(&a->ckpt);
+        total = (total > b) ? total - b : 0;
+        g_ptr_array_remove_index(s_hist_axes, 0);
+        s_hist_cur--;
+    };
+}
+
+
+/** @brief Co replay_hist_stop_ex() udělá s osou a řetězem. */
+typedef enum en_REPLAY_HIST_STOP
+{
+    REPLAY_HIST_STOP_FREE_ALL = 0, /**< Osa i celý řetěz se uvolní (tvrdý řez, vypnutí). */
+    REPLAY_HIST_STOP_FREEZE,       /**< Osa se zmrazí do řetězu (měkký řez, další osa začne hned za ní). */
+    REPLAY_HIST_STOP_DROP_CUR      /**< Jen aktuální (prázdná) osa se uvolní, starší osy zůstanou. */
+} en_REPLAY_HIST_STOP;
+
+
+/**
+ * @brief Ukončí osu historie.
+ *
+ * @param why  Důvod, proč osa neběží (pro stav), statický řetězec; u
+ *             REPLAY_HIST_STOP_FREEZE důvod hranice za osou.
+ * @param mode en_REPLAY_HIST_STOP.
+ * @pre Emu vlákno; u REPLAY_HIST_STOP_FREEZE osa v poloze past (konec známý).
+ */
+static void replay_hist_stop_ex(const char *why, en_REPLAY_HIST_STOP mode)
 {
     if (!s_hist_on) return;
-    st_REPLAY_DATA *d = s_hist_past ? s_play : s_rec;
+    const bool keep = (mode == REPLAY_HIST_STOP_FREEZE);
+    if (mode == REPLAY_HIST_STOP_DROP_CUR && s_hist_axes)
+    {
+        st_REPLAY_DATA *d = s_hist_past ? s_play : s_rec;
+        s_rec = NULL;
+        s_play = NULL;
+        replay_data_free(d);
+        replay_ckpt_end();
+        g_ptr_array_remove_index(s_hist_axes, s_hist_cur);
+        s_hist_cur = s_hist_axes->len ? s_hist_axes->len - 1 : 0;
+    }
+    else if (keep)
+    {
+        if (!s_hist_axes)
+        {
+            s_hist_axes = g_ptr_array_new_with_free_func(replay_hist_axis_free);
+            g_ptr_array_add(s_hist_axes, g_new0(st_REPLAY_HIST_AXIS, 1));
+            s_hist_cur = 0;
+        };
+        replay_hist_save_cur(why);
+        s_ckpt_interval = 0;
+    }
+    else
+    {
+        st_REPLAY_DATA *d = s_hist_past ? s_play : s_rec;
+        s_rec = NULL;
+        s_play = NULL;
+        replay_data_free(d);
+        replay_ckpt_end();
+        replay_hist_chain_free();
+    };
     s_rec = NULL;
     s_play = NULL;
-    replay_data_free(d);
-    replay_ckpt_end();
     replay_joy_latch(false);
     replay_rtc_set_base(NULL);
     /* klávesy okna VKBD zpět do cesty mimo záznam */
@@ -2691,7 +2993,19 @@ static void replay_hist_stop(const char *why)
     g_atomic_int_set(&s_hist_on_flag, 0);
     replay_hist_set_past(false);
     s_hist_off_reason = why;
+    s_hist_end_armed = false;
     replay_publish();
+}
+
+
+/**
+ * @brief Ukončí osu historie (data a checkpointy se uvolní, i celý řetěz).
+ * @param why Důvod, proč osa neběží (pro stav), statický řetězec.
+ * @pre Emu vlákno.
+ */
+static void replay_hist_stop(const char *why)
+{
+    replay_hist_stop_ex(why, REPLAY_HIST_STOP_FREE_ALL);
 }
 
 
@@ -2738,6 +3052,8 @@ static void replay_hist_note_drop(const char *reason)
  */
 static void replay_hist_go_live(void)
 {
+    /* starší osa pokračuje živě: zásahy novějších os se nezopakují */
+    replay_hist_drop_newer();
     st_REPLAY_DATA *d = s_play;
     replay_data_truncate(d, s_ev_cursor, d->hashes->len, d->media->len);
     guint keep = 0;
@@ -2780,6 +3096,17 @@ static bool replay_hist_input_pending(void)
  * @param at_boundary true = bod B_f, false = pauza.
  * @pre Emu vlákno.
  */
+/**
+ * @brief Měkký řez (E3b): zásah jen do stavu stroje v pauze, hranici osy lze přejít.
+ * @param reason Důvod řezu.
+ * @return true = osa se zmrazí do řetězu; false = tvrdý řez (minulost pryč).
+ */
+static bool replay_hist_soft_cut(const char *reason)
+{
+    return strcmp(reason, "state_changed") == 0;
+}
+
+
 static void replay_hist_service(bool at_boundary)
 {
     if (!(g_atomic_int_get(&g_replay_frame_hook) & REPLAY_HOOK_HIST)) return;
@@ -2795,7 +3122,34 @@ static void replay_hist_service(bool at_boundary)
             (void)g_atomic_pointer_compare_and_exchange(&s_hist_cut, NULL, (gpointer) "media_written");
         };
         const char *cut = (const char *)g_atomic_pointer_get(&s_hist_cut);
-        if (cut)
+        if (cut && replay_hist_soft_cut(cut) && !at_boundary)
+        {
+            /* Měkký řez (E3b): osa se zmrazí s koncem v aktuálním bodě
+             * a nová začne hned za ní; krok zpět přes hranici vrátí stav
+             * před zásahem. V minulosti napřed zkrátit (budoucnost pryč). */
+            g_atomic_pointer_set(&s_hist_cut, NULL);
+            if (s_hist_past)
+            {
+                replay_hist_note_drop("truncated");
+                replay_hist_go_live();
+            };
+            if (g_mzarch_main.step_count == s_start_step)
+            {
+                /* prázdná osa (zásah hned za zásahem na témže místě): zahodit,
+                 * zásahy splynou do jedné hranice */
+                replay_hist_stop_ex(cut, s_hist_axes ? REPLAY_HIST_STOP_DROP_CUR : REPLAY_HIST_STOP_FREE_ALL);
+            }
+            else
+            {
+                replay_hist_enter_past();
+                replay_hist_stop_ex(cut, REPLAY_HIST_STOP_FREEZE);
+            };
+            s_hist_cuts++;
+            const char *why;
+            if (!replay_hist_wanted(&why) || !replay_hist_start(cut, here)) replay_hist_chain_free();
+            replay_hist_chain_budget();
+        }
+        else if (cut)
         {
             g_atomic_pointer_set(&s_hist_cut, NULL);
             if (s_hist_past) replay_hist_note_drop(cut);
@@ -2809,6 +3163,7 @@ static void replay_hist_service(bool at_boundary)
             replay_hist_note_drop("truncated");
             replay_hist_go_live();
         };
+        if (s_hist_axes && at_boundary) replay_hist_chain_budget();
     };
     const char *why;
     bool want = replay_hist_wanted(&why);
@@ -2943,8 +3298,33 @@ static void replay_hist_off_inputs(void)
  * Krok zpět (timetravel.h): osa přehrávání adresovaná číslem kroku
  * ================================================================ */
 
+/**
+ * @brief Poloha past za koncem osy: konec osy posunout na aktuální krok.
+ *
+ * V poloze past se za `end_step` stroj chová živě a do záznamu se přepne
+ * až v prvním bodě B_f; do té doby žádné vstupy nevznikly (vstup by osu
+ * přepnul do live hned), takže osa tyto kroky umí přehrát. Bez posunu by
+ * návrat zpět zapomněl kroky za starým koncem (záložka, předchozí poloha).
+ * Na starší ose řetězu (běh hranici přejel) zahodí novější osy.
+ *
+ * @pre Emu vlákno.
+ */
+static void replay_hist_extend_end(void)
+{
+    if (!s_hist_on || !s_hist_past || g_mzarch_main.step_count <= s_hist_end_step) return;
+    /* za koncem starší osy řetězu (běh hranici přejel, zásah se nezopakoval):
+     * novější osy už nenavazují */
+    replay_hist_drop_newer();
+    s_hist_end_step = g_mzarch_main.step_count;
+    s_hist_end_ticks = gdg_get_total_ticks();
+    s_hist_end_frame = replay_current_frame();
+    if (s_play) s_play->frames = s_hist_end_frame;
+}
+
+
 bool replay_tt_info(st_REPLAY_TT_INFO *out)
 {
+    replay_hist_extend_end();
     memset(out, 0, sizeof(*out));
     out->reason = "no_history";
     out->source = "none";
@@ -2967,6 +3347,22 @@ bool replay_tt_info(st_REPLAY_TT_INFO *out)
         };
         out->begin_step = replay_ckpt_ring_get(&s_ckpt, 0)->step;
         out->begin_ticks = replay_ckpt_ring_get(&s_ckpt, 0)->ticks;
+        out->end_step = s_hist_past ? s_hist_end_step : g_mzarch_main.step_count;
+        if (s_hist_axes && s_hist_cur + 1 < s_hist_axes->len)
+        {
+            /* řetěz os: konec nejnovější osy */
+            out->end_step = ((const st_REPLAY_HIST_AXIS *)g_ptr_array_index(s_hist_axes, s_hist_axes->len - 1))->end_step;
+        };
+        if (s_hist_axes && s_hist_cur > 0)
+        {
+            /* řetěz os (E3b): začátek nejstarší osy */
+            const st_REPLAY_HIST_AXIS *a = (const st_REPLAY_HIST_AXIS *)g_ptr_array_index(s_hist_axes, 0);
+            if (a->ckpt.count)
+            {
+                out->begin_step = replay_ckpt_ring_get(&a->ckpt, 0)->step;
+                out->begin_ticks = replay_ckpt_ring_get(&a->ckpt, 0)->ticks;
+            };
+        };
         out->available = true;
         out->reason = "";
         return true;
@@ -2974,6 +3370,7 @@ bool replay_tt_info(st_REPLAY_TT_INFO *out)
     if (!s_rec && !s_play) out->reason = s_hist_off_reason[0] ? s_hist_off_reason : "no_history";
     if (!s_play) return false;
     out->source = "mzr_play";
+    out->end_step = UINT64_MAX;
     out->begin_step = s_start_step;
     out->begin_ticks = s_start_ticks;
     out->end_frame = s_play->frames;
@@ -2996,6 +3393,18 @@ const char *replay_tt_load_at_or_before(uint64_t step, uint64_t *out_loaded_step
     if (out_loaded_step) *out_loaded_step = g_mzarch_main.step_count;
     if (out_callstack) *out_callstack = false;
     if (s_hist_on && !s_hist_past) replay_hist_enter_past();
+    replay_hist_extend_end();
+    if (s_hist_on && s_hist_axes && s_hist_axes->len > 1)
+    {
+        /* řetěz os (E3b): osa s posledním začátkem <= cíl (krok na hranici
+         * patří novější ose), před začátkem řetězu nejstarší */
+        guint want = 0;
+        for (guint i = 0; i < s_hist_axes->len; i++)
+        {
+            if (replay_hist_axis_begin(i) <= step) want = i;
+        };
+        if (want != s_hist_cur) replay_hist_switch(want);
+    };
     if (!s_play) return "no replay is playing";
     if (s_deviated) return "the playback deviated";
     if (step < s_start_step) step = s_start_step;
@@ -3042,6 +3451,107 @@ const char *replay_tt_load_at_or_before(uint64_t step, uint64_t *out_loaded_step
     replay_publish();
     return NULL;
 }
+
+
+uint32_t replay_tt_axis_id(void)
+{
+    return s_hist_on ? s_hist_cur_id : 0;
+}
+
+
+bool replay_tt_position_valid(uint64_t step, uint32_t axis_id)
+{
+    if (!s_hist_on) return s_play && !s_deviated && axis_id == 0 && step >= s_start_step;
+    if (axis_id == s_hist_cur_id)
+    {
+        replay_hist_extend_end();
+        const uint64_t end = s_hist_past ? s_hist_end_step : g_mzarch_main.step_count;
+        return step >= replay_hist_axis_begin(s_hist_axes ? s_hist_cur : 0) && step <= end;
+    };
+    for (guint i = 0; s_hist_axes && i < s_hist_axes->len; i++)
+    {
+        if (i == s_hist_cur) continue;
+        const st_REPLAY_HIST_AXIS *a = (const st_REPLAY_HIST_AXIS *)g_ptr_array_index(s_hist_axes, i);
+        if (a->id == axis_id) return step >= replay_hist_axis_begin(i) && step <= a->end_step;
+    };
+    return false;
+}
+
+
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+/**
+ * @brief Načte počáteční checkpoint aktuální osy (přechod vpřed přes měkkou hranici).
+ * @return NULL = hotovo, jinak chyba.
+ */
+static const char *replay_hist_load_begin(char *errbuf, size_t errsize)
+{
+    if (!s_ckpt.count) return "the history axis has no checkpoint";
+    const st_REPLAY_CKPT *use = replay_ckpt_ring_get(&s_ckpt, 0);
+    replay_ckpt_ring_touch(&s_ckpt, 0);
+    const char *e = replay_ckpt_load(use, errbuf, errsize);
+    if (e) return e;
+    replay_play_restore_cursors(use);
+    if (use->dbg) callstack_state_restore((const st_CALLSTACK_STATE *)use->dbg);
+    else callstack_mark_partial();
+    debugger_reset_history();
+    stack_history_reset();
+    return NULL;
+}
+
+
+bool replay_hist_on_pause(void)
+{
+    const bool armed = s_hist_end_armed;
+    s_hist_end_armed = false;
+    if (armed) run_control_stop_at_clear();
+    if (!s_hist_on || !s_hist_past || !s_hist_axes || s_hist_cur + 1 >= s_hist_axes->len) return false;
+    if (timetravel_busy()) return false;
+    if (g_mzarch_main.step_count != s_hist_end_step) return false;
+
+    /* Konec starší osy: stav "před zásahem" na hranici se nezobrazuje,
+     * stroj přejde na začátek novější osy (stav po zásahu); osy bez délky
+     * přejde všechny. */
+    char errbuf[160];
+    do
+    {
+        replay_hist_switch(s_hist_cur + 1);
+        s_ckpt_load_quiet_screen = false;
+        const char *e = replay_hist_load_begin(errbuf, sizeof(errbuf));
+        if (e)
+        {
+            fprintf(stderr, "[REPLAY] history: crossing to the newer axis failed: %s\n", e);
+            replay_hist_stop("error");
+            return false;
+        };
+        s_hist_crossings++;
+    } while (s_hist_cur + 1 < s_hist_axes->len && g_mzarch_main.step_count == s_hist_end_step);
+    replay_publish();
+    if (!armed) return false;
+    /* Zastavení nastavil rozběh (replay_hist_before_resume()): běh pokračuje
+     * bez záznamu zastavení (K3), dočasný breakpoint (Step Over, Run to
+     * Cursor) platí dál. */
+    if (s_hist_saved_tmp_bp >= 0) bptmap_set_temporary_event((uint16_t)s_hist_saved_tmp_bp);
+    s_hist_saved_tmp_bp = -1;
+    replay_hist_before_resume(false);
+    g_emulator.pause_reason = EMU_PAUSE_REASON_NONE;
+    emulator_pause(false);
+    return true;
+}
+
+
+void replay_hist_before_resume(bool step_call)
+{
+    if (!s_hist_on || !s_hist_past || !s_hist_axes || s_hist_cur + 1 >= s_hist_axes->len) return;
+    if (step_call || timetravel_busy()) return;
+    /* slot zastavení drží jiný příkaz (run_until_ticks, goto): běh přejede
+     * hranici po starší ose (novější osy pak zahodí replay_hist_go_live()) */
+    if (g_debugger.stop_at_active || g_debugger.stop_after_insn) return;
+    if (g_mzarch_main.step_count >= s_hist_end_step) return;
+    s_hist_saved_tmp_bp = g_bptmap.temporary_bpt_addr;
+    run_control_stop_at_step_arm(s_hist_end_step, EMU_PAUSE_REASON_STEP_BACK);
+    s_hist_end_armed = true;
+}
+#endif
 
 
 bool replay_tt_take_short(void)

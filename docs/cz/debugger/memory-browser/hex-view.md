@@ -155,6 +155,8 @@ stavovém řádku, červený caret pod glyfem).
 | **Show in PCG Editor** | Jen v regionu PCG na MZ-1500: otevře okno PCG Editor na znaku pod kurzorem, viz [PCG Editor](../pcg-editor.md) |
 | **Edit glyph (single plane)...** | Jen v regionu PCG na MZ-1500, viz [diff-pcg](diff-pcg.md) |
 | **Who wrote this byte?** | Jen v regionech, které RAM Write Log sleduje, viz [RAM Write Log](../ram-write-log.md) |
+| **Find Last Write in History** | Jen v regionu Logical, v pauze s historií kroku zpět: oznámí, která instrukce na adresu naposledy zapsala a co (stav stroje se nemění), viz [replay](../../replay.md) |
+| **Go to Last Write** | Totéž a stroj se vrátí před zapisující instrukci (krok vpřed zápis provede) |
 | **Add Annotation...** / **Edit Annotation...** | Viz [edit-tools](edit-tools.md) |
 | **Delete Annotation** | Jen když bajt anotaci má |
 | **Fill at Cursor...** | Zakázaná, když do regionu nejde zapisovat; na rozdíl od menu Edit nepotřebuje zapnutý Edit |

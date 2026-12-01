@@ -1205,6 +1205,7 @@ const char *dbgapi_cmd_to_str(en_DBGAPI_CMD cmd)
         case DBGAPI_CMD_CFG_COLLECT_CORE:               return "cfg_collect_core";
         case DBGAPI_CMD_STEP_BACK:                      return "step_back";
         case DBGAPI_CMD_HISTORY_INFO:                   return "history_info";
+        case DBGAPI_CMD_HISTORY_BOOKMARK:               return "history_bookmark";
         case DBGAPI_CMD_HISTORY_CONFIG:                 return "history_config";
         /* mcp-debug-control request 0021 - deterministický frame-bounded run */
         case DBGAPI_CMD_RUN_FRAMES:                     return "run_frames";
@@ -6250,7 +6251,21 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 break;
             };
             uint64_t seq = run_control_seq_for_start ( );
-            p->start = (int) timetravel_step_back_start ( p->count, &p->result );
+            st_TIMETRAVEL_REQ req;
+            memset ( &req, 0, sizeof ( req ) );
+            req.mode = ( p->mode >= TIMETRAVEL_MODE_INTO && p->mode <= TIMETRAVEL_MODE_BACK )
+                       ? (en_TIMETRAVEL_MODE) p->mode : TIMETRAVEL_MODE_INTO;
+            req.count = p->count;
+            req.addr = p->addr;
+            req.max_frames = p->max_frames;
+            req.timeout_ms = p->timeout_ms;
+            req.addr_end = p->addr_end;
+            req.only_changes = p->only_changes;
+            req.seek = p->seek;
+            req.force_scan = p->force_scan;
+            req.before_step = p->before_step;
+            req.step = p->step;
+            p->start = (int) timetravel_start ( &req, &p->result );
             if ( r )
             {
                 r->status = DBGAPI_RUN_TO_STARTED;
@@ -6258,6 +6273,39 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 r->run_seq = ( p->start == TIMETRAVEL_START_RUNNING ) ? seq : run_log_current ( NULL );
             };
             if ( p->start == TIMETRAVEL_START_RUNNING ) emulator_pause ( false );
+            rq->success = true;
+            break;
+        }
+
+        case DBGAPI_CMD_HISTORY_BOOKMARK:
+        {
+            st_DBGAPI_HISTORY_BOOKMARK_PARAM *p = (st_DBGAPI_HISTORY_BOOKMARK_PARAM *) rq->data_ptr;
+            if ( !p )
+            {
+                rq->success = false;
+                break;
+            };
+            p->name[sizeof ( p->name ) - 1] = '\0';
+            p->count = 0;
+            switch ( p->op )
+            {
+                case DBGAPI_HISTORY_BOOKMARK_SET:
+                    p->status = (int) timetravel_bookmark_set ( p->name, &p->items[0] );
+                    if ( p->status == TIMETRAVEL_BM_OK ) p->count = 1;
+                    break;
+                case DBGAPI_HISTORY_BOOKMARK_DELETE:
+                    p->status = (int) timetravel_bookmark_delete ( p->name );
+                    break;
+                case DBGAPI_HISTORY_BOOKMARK_GET:
+                    p->status = (int) timetravel_bookmark_get ( p->name, &p->items[0] );
+                    if ( p->status == TIMETRAVEL_BM_OK ) p->count = 1;
+                    break;
+                default:
+                    p->count = timetravel_bookmark_list ( p->items, TIMETRAVEL_BOOKMARK_MAX );
+                    p->back_depth = timetravel_back_depth ( );
+                    p->status = TIMETRAVEL_BM_OK;
+                    break;
+            };
             rq->success = true;
             break;
         }

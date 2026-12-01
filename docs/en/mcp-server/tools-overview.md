@@ -1753,7 +1753,13 @@ iteration of a block instruction, 4 T in HALT, with an interrupt accepted
 right after it); N steps forward and N back end in the same state. The
 emulator loads the nearest checkpoint before the target and replays to it
 at MAX SPEED with user breakpoints suppressed (pause reason `step_back`).
-Needs a paused emulator. `mode`: only `into`. `timeout_ms` (1..20000,
+Needs a paused emulator. `mode`: `into` (default), `over` (the mirror of `emu_step_over`: after a
+return onto the call, after a DJNZ or block instruction onto the first
+execution of the run, otherwise one step back) or `out` (onto the call of
+the current routine); `over` and `out` search at most `max_frames` frames
+of history (default 500), then `fallback_step` (over) or `tt_timeout` (out,
+the machine stays). More flags `over_call`, `skipped_interrupt`, `series`,
+`plain_step`, `fallback_step`; `cost` also `passes` and `frames_scanned`. `timeout_ms` (1..20000,
 default 5000): when the landing does not come in time, `done: false`,
 then `emu_wait_stop`.
 
@@ -1766,6 +1772,60 @@ a short checkpoint near the target was kept on the way, further steps back
 are fast), `position` (`step`, `t`, `frame`, `frame_ticks`),
 `pc`, `history`. Recipes: `emulator://docs/time_travel`.
 
+### `emu_run_back_to`
+
+Run Back to Cursor: lands on the last boundary with PC == `addr` before
+the current point (background history or a playing replay). `addr`
+(required), `max_frames` (search limit in frames of history,
+1..100000, default 500), `timeout_ms`. When the address is not found
+within the limit, the machine stays (`tt_timeout`, at the start of the
+history `history_begin`). Answer like `emu_step_back` (`mode` `to_addr`).
+
+### `emu_reverse_continue`
+
+Runs back to the last hit of an enabled breakpoint before the current
+point (background history or a playing replay). Breakpoints are evaluated
+silently (no actions, no change of `hits`, `skip_count`, `hit_count`,
+edges and variables; `skip_count` and `hit_count` do not apply; HW_EVENT
+and IRQ_SIG are ignored), a hit at the current point does not count.
+`max_frames` (default 3000), `timeout_ms`. Answer like `emu_step_back`
+(`mode` `reverse`) plus `reverse`, `found`, `hit` (`bp_id`, `type`,
+`addr`, `pc`, `value_before`, `value_after`, `step`, `t`, `frame`),
+`complete`, `searched`; `stop_reason` `breakpoint`, without a hit
+`tt_timeout` (the machine stays) or `history_begin` (the machine at the
+start of the history).
+
+### `emu_last_write`
+
+Who wrote to `addr` .. `addr + len - 1` last and when (CPU writes by CPU
+address). Without `seek` the machine state does not change: the answer
+comes from the RAM write log (`source` `ramlog`, when it runs, dropped
+nothing and its filter covers the range), otherwise from a search of the
+history with a return (`source` `scan`). `only_changes`, `before_step`,
+`seek` (land before the writing instruction), `source` (`auto`, `scan`),
+`max_frames` (default 3000), `timeout_ms`. Answer `found`, `hit` (`addr`,
+`pc`, `value_before`, `value_after`, `step` only from a search, `t`,
+`frame`), `source`, `complete`, `searched` and the fields of
+`emu_step_back`.
+
+### `emu_history_bookmark`
+
+Bookmarks of positions on the history: `action` `set` (names the current
+position, the same name replaces the old one), `list`, `delete`, `goto`
+(lands on the step of the bookmark, also forward in the past and across
+soft boundaries; answer like `emu_step_back`, `mode` `goto`); `name` 1 to
+31 characters. A bookmark keeps only the step and the axis: a cut that
+drops the axis makes it invalid (`valid` false). Answer `bookmarks`
+(`name`, `step`, `t`, `valid`), `back_depth`.
+
+### `emu_history_back`
+
+Back to the position before the last command that moved the machine in
+time (a step back, a backward search, `emu_reverse_continue`,
+`emu_last_write` with `seek`, bookmark `goto`; a stack of up to 32
+positions, invalid ones are skipped). Answer like `emu_step_back` (`mode`
+`back`); an empty stack gives `stop_reason` `no_previous`.
+
 ### `emu_history_info`
 
 Where the machine is in the history that `emu_step_back` uses:
@@ -1775,8 +1835,11 @@ Where the machine is in the history that `emu_step_back` uses:
 `busy`; for the background history `setting`, `mcp_enabled`, `active`,
 `past`, `at_end`, `begin_reason` = why it started (`start` or the reason
 of a cut), `end_step`, `end_t`, `end_frame_history`, `off_reason`,
-`interval`, `bytes`, `budget_bytes`, `short`, `events`, `cuts`). Cuts and
-the past: `emulator://docs/time_travel`.
+`interval`, `bytes`, `budget_bytes`, `short`, `events`, `cuts`,
+`crossings`, `axis_index`, `axes` = the chain of axes split by writes in a
+pause, each with `begin_step`, `end_step`, `begin_reason`,
+`boundary_after`, `current`). Cuts, soft boundaries and the past:
+`emulator://docs/time_travel`.
 
 ### `emu_history_config`
 

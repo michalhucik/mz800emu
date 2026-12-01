@@ -134,6 +134,13 @@ mz_add_test(replay_dbg_classify
     LABELS   "emu;debugger;replay"
 )
 
+# Hledače zpětných příkazů (tt_probe.h) nad syntetickým proudem hranic.
+mz_add_test(tt_probe
+    TYPE     EMU
+    SOURCES  test_tt_probe.c
+    LABELS   "emu;debugger;timetravel"
+)
+
 mz_add_test(dbgapi_submit_timeout
     TYPE     EMU
     SOURCES  test_dbgapi_submit_timeout.c

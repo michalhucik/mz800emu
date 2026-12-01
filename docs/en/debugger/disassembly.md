@@ -134,6 +134,11 @@ Over the empty part of the history (right of the columns, below the
 rows) the tooltip `History of already executed instructions` appears
 instead; over the rows it does not hide the register tooltip.
 
+The right mouse button on a row opens the menu **Go to This
+Instruction**: the machine goes back (or, in the past, forward) to the
+boundary before that instruction, with its registers and time. Only in
+pause with the step-back history (see [replay](../replay.md)).
+
 The history always shows whole rows (the first row is not cut off, also
 right after opening). The handle between the history and the lower table
 (a strip with three dots) changes the number of visible history rows in
@@ -503,7 +508,10 @@ button names the action and its key:
 | Pause | Pause (only while running) | `Ctrl + F5` |
 | Arrow over a dot | Step Over (only in pause) | `F8` |
 | Arrow down to a dot | Step Into (only in pause) | `F7` |
+| Arrow up to the left | Step Out = run until the routine returns (only in pause; needs Record on in the Callstack window) | `F6` |
 | Arrow to a bar | Run to Cursor = to the selected row (only in pause, not when the selected row is at `PC`) | `F4` |
+| Arrow up from a dot | Step Back = undo the last step (only in pause, with the step-back history or while a replay plays; see [replay](../replay.md)) | `Shift + F7` |
+| Arrow down (menu) | the other backward commands: Reverse Continue, Step Back Over, Step Back Out, Run Back to Cursor | `Shift + F5`, `F8`, `F6`, `F4` |
 | Circle with a dot | Breakpoints window (opens / closes) | `Alt + B` |
 | Grid | Memory Browser window (opens / closes) | `Alt + E` |
 | Document with code | Disassembler window (opens / closes) | `Alt + Shift + D` |

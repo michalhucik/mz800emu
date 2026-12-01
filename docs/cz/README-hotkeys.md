@@ -181,14 +181,20 @@ zůstávají Load Snapshot a Quick Save):
 | `F8`                       | Step Over (v pauze)                                                         |
 | `F7`                       | Step Into (v pauze)                                                         |
 | `Shift + F7`               | Step Back: vrátit poslední krok (v pauze, s historií ladění nebo záznamem)  |
+| `F6`                       | Step Out: běžet do návratu z rutiny (v pauze, se zapnutým Callstack Record) |
+| `Shift + F8`               | Zpětný Step Over: před volání, za kterým stroj stojí (v pauze, s historií)  |
+| `Shift + F6`               | Zpětný Step Out: na volání aktuální rutiny (v pauze, s historií)            |
 | `F4`                       | Běžet na vybraný řádek (v pauze)                                            |
+| `Shift + F4`               | Zpětně na poslední průchod vybraným řádkem (v pauze, s historií)            |
+| `Shift + F5`               | Reverse Continue: zpět k poslednímu zásahu breakpointu (v pauze, s historií)|
 | `Ctrl + R`                 | Překreslit obraz emulátoru                                                  |
 | `Esc`                      | Zavřít okno Debugger (ne při psaní do pole a ne Esc, který zavírá nabídku)  |
 
-Se `Shift` krokovací klávesy nikdy neprovedou dopřednou akci; zatím má
-význam jen `Shift + F7`.
+Se `Shift` krokovací klávesy nikdy neprovedou dopřednou akci. Zpětné
+hledání (`Shift + F8`, `Shift + F6`, `Shift + F4`, `Shift + F5`) zruší
+`Ctrl + F5`; stroj se pak vrátí, kde byl.
 
-Tytéž klávesy `F5` / `Ctrl + F5`, `F8`, `F7`, `Shift + F7`, `F4` a `Esc` platí za stejných
+Tytéž klávesy `F5` / `Ctrl + F5`, `F8`, `F7`, `F6`, `F4` i se `Shift` a `Esc` platí za stejných
 podmínek i v oknech Disassembly #2 až #5; tam `F4` běží na vybraný řádek
 daného okna a `Esc` zavře dané okno. `Ctrl + R` platí jen v okně Debugger.
 

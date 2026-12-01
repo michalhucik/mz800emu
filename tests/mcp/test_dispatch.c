@@ -162,7 +162,7 @@
  * stav osy, na KONEC cmd_map[]) = 240 + 2 = 242.
  * Režim historie doplnil history_config (na KONEC cmd_map[]) = 242 + 1 = 243.
  */
-#define MCP_EXPECTED_CMD_COUNT 243
+#define MCP_EXPECTED_CMD_COUNT 248
 
 
 /* ====================================================================== */

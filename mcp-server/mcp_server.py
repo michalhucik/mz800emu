@@ -1776,14 +1776,16 @@ async def emu_history_get() -> str:
     executed instructions).
 
     No arguments. Returns ``{current_position, length, entries}`` where
-    ``entries[i]`` is ``{addr, bytes_hex, regs}`` in raw ring order (not
+    ``entries[i]`` is ``{addr, bytes_hex, regs, step, t}`` in raw ring order (not
     chronologically sorted). Use ``current_position`` to compute the
     chronological order: oldest entry is at ``(current_position + 1) %
     length``, newest at ``current_position``. ``regs`` is the CPU state
     just before that instruction (``af``, ``bc``, ``de``, ``hl``, ``ix``,
     ``iy``, ``sp``, ``wz`` hex16, ``i``, ``r`` hex8, ``iff1``, ``iff2``,
     ``im``); with a breakpoint hit this answers "what was HL before each
-    of the last instructions" without a trace.
+    of the last instructions" without a trace. ``step`` and ``t`` are the
+    step number and the GDG time before the instruction: with the step-back
+    history, ``emu_step_back(count=position.step - step)`` lands on it.
 
     Mnemonic is not included to keep the response small; pass a single
     ``addr`` to ``emu_dasm(addr, 1)`` to obtain it.
@@ -10169,41 +10171,217 @@ async def emu_machine_hash(parts: list[str] | None = None,
 
 
 @mcp.tool()
-async def emu_step_back(count: NumInt = 1, mode: str = "into", timeout_ms: NumInt = 5000) -> str:
-    """Step back: undo the last ``count`` steps (the exact inverse of ``emu_step_into``).
+async def emu_step_back(count: NumInt = 1, mode: str = "into", timeout_ms: NumInt = 5000,
+                        max_frames: NumInt = 500) -> str:
+    """Step back: undo steps (``into``), or step back over a call (``over``) or out of a routine (``out``).
 
-    One step is what ``emu_step_into`` does: one instruction (one iteration
-    of LDIR and friends, 4 T in HALT) together with an interrupt accepted
-    right after it. N steps forward and N steps back end in the same state
-    (time, registers, memory, chips). Works while a replay is playing
-    (``emu_replay_play``); the emulator loads the nearest checkpoint before
-    the target and replays to it at MAX SPEED with user breakpoints
-    suppressed. Needs a paused emulator. Details:
+    ``into`` undoes the last ``count`` steps, the exact inverse of
+    ``emu_step_into``: one step is one instruction (one iteration of LDIR
+    and friends, 4 T in HALT) together with an interrupt accepted right
+    after it; N steps forward and N steps back end in the same state.
+    ``over`` is the mirror of ``emu_step_over``: right after a return from a
+    subroutine it lands on the CALL / RST that called it (after a return
+    from an interrupt routine on the interrupted instruction), right after
+    a DJNZ loop or LDIR-like block instruction on its first execution of the
+    run, otherwise it is one step back. ``out`` lands on the call of the
+    current routine (in an interrupt routine on the interrupted
+    instruction). ``over`` and ``out`` search the history backwards in
+    segments up to ``max_frames`` frames; the rules use SP, so a program
+    that switches stacks can fool them (then ``fallback_step`` or
+    ``tt_timeout``). Works while a replay plays or on the background history
+    of debugging. Needs a paused emulator. Details:
     ``emulator://docs/time_travel``.
 
     Args:
-        count: Number of steps back, 1 .. 1000000. A count past the start
-            of the history stops at the start (``stop_reason``
-            ``history_begin``).
-        mode: Only ``into`` for now.
+        count: ``into`` only: number of steps back, 1 .. 1000000. A count
+            past the start of the history stops at the start
+            (``stop_reason`` ``history_begin``).
+        mode: ``into`` (default), ``over`` or ``out``.
         timeout_ms: How long to wait for the landing, 1 .. 20000 ms. When
             it is not enough, ``done`` is false; wait with
             ``emu_wait_stop(run_seq)`` and read the position with
             ``emu_history_info``.
+        max_frames: ``over`` and ``out``: how many frames of history to
+            search at most, 1 .. 100000 (default 500).
 
     Returns:
-        JSON ``{"done": bool, "run_seq": int, "requested": int,
-        "stop_reason": "step_back" | "history_begin" | "interrupted" |
-        "diverged", "history_reason": "" | "no_history" | "deviated" |
-        "start", "moved": bool, "steps_done": int, "flags": ["int_ack"],
-        "cost": {"replayed_steps": int, "elapsed_ms": float},
-        "position": {"step", "t", "frame", "frame_ticks"}, "pc": int,
-        "history": {...}}``. ``int_ack``: the undone steps contained an
-        accepted interrupt (with ``count`` 1: you are back before the
-        instruction that was followed by the interrupt).
+        JSON ``{"done": bool, "run_seq": int, "mode": str, "requested": int
+        (into), "stop_reason": "step_back" | "history_begin" | "tt_timeout" |
+        "tt_interrupted" | "interrupted" | "diverged", "history_reason": str,
+        "moved": bool, "steps_done": int, "flags": [...], "cost":
+        {"replayed_steps", "elapsed_ms", "short_checkpoint", "passes",
+        "frames_scanned"}, "position": {"step", "t", "frame", "frame_ticks"},
+        "pc": int, "history": {...}}``. Flags: ``int_ack`` (the undone steps
+        contained an accepted interrupt), ``over_call`` (over skipped a
+        call), ``skipped_interrupt`` (the frame was an interrupt),
+        ``series`` (over skipped a DJNZ loop or block instruction),
+        ``plain_step`` (over was a plain step back), ``fallback_step`` (over
+        found nothing within ``max_frames`` or the history: plain step
+        back). ``tt_timeout`` / ``tt_interrupted``: ``out`` found nothing
+        within ``max_frames`` / the search was paused; the machine is back
+        where it started.
     """
-    data: dict[str, Any] = {"count": int(count), "mode": mode, "timeout_ms": int(timeout_ms)}
+    data: dict[str, Any] = {"count": int(count), "mode": mode, "timeout_ms": int(timeout_ms),
+                            "max_frames": int(max_frames)}
     resp = await _send_request("step_back", data,
+                               timeout_s=_REPLAY_TIMEOUT_S + max(0, int(timeout_ms)) / 1000.0)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_run_back_to(addr: NumInt, timeout_ms: NumInt = 5000, max_frames: NumInt = 500) -> str:
+    """Run back to an address: land on the last time the CPU was at ``addr`` before now.
+
+    The reverse of Run to Cursor. Searches the history backwards (the
+    playing replay or the background history of debugging) up to
+    ``max_frames`` frames and lands on the boundary before the instruction
+    at ``addr``. When ``addr`` was not passed within that range, the machine
+    stays where it was (``stop_reason`` ``tt_timeout``, or ``history_begin``
+    at the start of the history). Needs a paused emulator. Details:
+    ``emulator://docs/time_travel``.
+
+    Args:
+        addr: Address 0 .. 0xFFFF.
+        timeout_ms: How long to wait for the landing, 1 .. 20000 ms.
+        max_frames: How many frames of history to search, 1 .. 100000
+            (default 500).
+
+    Returns:
+        JSON like ``emu_step_back`` (``mode`` ``to_addr``).
+    """
+    data: dict[str, Any] = {"addr": int(addr), "timeout_ms": int(timeout_ms), "max_frames": int(max_frames)}
+    resp = await _send_request("run_back_to", data,
+                               timeout_s=_REPLAY_TIMEOUT_S + max(0, int(timeout_ms)) / 1000.0)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_reverse_continue(timeout_ms: NumInt = 5000, max_frames: NumInt = 3000) -> str:
+    """Run backwards to the last breakpoint hit before now (reverse continue).
+
+    Searches the history backwards (the playing replay or the background
+    history of debugging) and lands before the instruction at which an
+    enabled breakpoint last hit: PC breakpoints on the boundary at their
+    address, memory and I/O watchpoints before the accessing instruction,
+    IRQ before the instruction after which the interrupt was accepted. A
+    hit exactly at the current point does not count. Breakpoints are
+    evaluated silently: no actions, no change of ``hits``, ``skip_count``,
+    ``hit_count``, edges or variables, no ``breakpoint_hit`` event;
+    ``skip_count`` and ``hit_count`` do not apply, HW_EVENT and IRQ_SIG are
+    ignored. Without a hit within ``max_frames`` the machine stays where it
+    was (``stop_reason`` ``tt_timeout``); at the start of the history it
+    lands there (``history_begin``). Needs a paused emulator. Details:
+    ``emulator://docs/time_travel``.
+
+    Args:
+        timeout_ms: How long to wait for the landing, 1 .. 20000 ms.
+        max_frames: How many frames of history to search, 1 .. 100000
+            (default 3000).
+
+    Returns:
+        JSON like ``emu_step_back`` (``mode`` ``reverse``) plus ``reverse``,
+        ``found``, ``hit`` (``bp_id``, ``type``, ``addr``, ``pc``,
+        ``value_before``, ``value_after``, ``step``, ``t``, ``frame``),
+        ``complete`` and ``searched``.
+    """
+    data: dict[str, Any] = {"timeout_ms": int(timeout_ms), "max_frames": int(max_frames)}
+    resp = await _send_request("reverse_continue", data,
+                               timeout_s=_REPLAY_TIMEOUT_S + max(0, int(timeout_ms)) / 1000.0)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_last_write(addr: NumInt, len: NumInt = 1, only_changes: bool = False, before_step: NumInt = 0,
+                         seek: bool = False, source: str = "auto", timeout_ms: NumInt = 5000,
+                         max_frames: NumInt = 3000) -> str:
+    """Who wrote to an address last, and when (without moving in time unless ``seek``).
+
+    Answers from the RAM write log (``emu_ramlog_*``) when it runs and
+    covers the range (``source`` ``ramlog``); otherwise searches the history
+    backwards with a silent write watch and returns the machine to where it
+    was (``source`` ``scan``, one run). CPU writes only, by CPU address.
+    ``found`` false always comes with the range searched (``searched``,
+    ``complete`` false = the search stopped at ``max_frames``). With
+    ``seek`` the machine lands before the writing instruction (a step
+    forward performs the write). Needs a paused emulator. Details:
+    ``emulator://docs/time_travel``.
+
+    Args:
+        addr: First address 0 .. 0xFFFF.
+        len: Number of bytes (default 1); ``addr + len - 1`` <= 0xFFFF.
+        only_changes: Skip writes of the value the cell already had.
+        before_step: Only writes before this step number (default: now).
+        seek: Land before the writing instruction.
+        source: ``auto`` (ramlog if it can answer) or ``scan`` (always
+            search the history).
+        timeout_ms: How long to wait for the answer, 1 .. 20000 ms.
+        max_frames: How many frames of history to search, 1 .. 100000
+            (default 3000).
+
+    Returns:
+        JSON with ``found``, ``hit`` (``addr``, ``pc`` of the writing
+        instruction, ``value_before``, ``value_after``, ``step`` (scan
+        only), ``t``, ``frame``), ``source``, ``complete``, ``searched`` and
+        the fields of ``emu_step_back``.
+    """
+    data: dict[str, Any] = {"addr": int(addr), "len": int(len), "only_changes": bool(only_changes),
+                            "seek": bool(seek), "source": source, "timeout_ms": int(timeout_ms),
+                            "max_frames": int(max_frames)}
+    if int(before_step):
+        data["before_step"] = int(before_step)
+    resp = await _send_request("last_write", data,
+                               timeout_s=_REPLAY_TIMEOUT_S + max(0, int(timeout_ms)) / 1000.0)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_history_bookmark(action: str = "list", name: str = "", timeout_ms: NumInt = 5000) -> str:
+    """Named positions on the step-back history: set, list, delete, go to.
+
+    ``set`` names the current position (the same name replaces the old
+    bookmark), ``goto`` lands on it (also forward in the past and across
+    the soft boundaries of writes in a pause; answer like ``emu_step_back``,
+    ``mode`` ``goto``), ``delete`` removes it, ``list`` lists them. A
+    bookmark keeps only the step and its history axis: a cut that drops
+    the axis makes it invalid (``valid`` false). Needs a paused emulator for
+    ``goto``. Details: ``emulator://docs/time_travel``.
+
+    Args:
+        action: ``set``, ``list``, ``delete`` or ``goto``.
+        name: Bookmark name, 1 .. 31 characters (not for ``list``).
+        timeout_ms: ``goto``: how long to wait for the landing, 1 .. 20000 ms.
+
+    Returns:
+        JSON ``bookmarks`` (``name``, ``step``, ``t``, ``valid``) and
+        ``back_depth``; for ``goto`` the answer of ``emu_step_back``.
+    """
+    data: dict[str, Any] = {"action": action, "timeout_ms": int(timeout_ms)}
+    if name:
+        data["name"] = name
+    resp = await _send_request("history_bookmark", data,
+                               timeout_s=_REPLAY_TIMEOUT_S + max(0, int(timeout_ms)) / 1000.0)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_history_back(timeout_ms: NumInt = 5000) -> str:
+    """Go back to the position before the last command that moved the machine in time.
+
+    Every step back, backward search, ``emu_reverse_continue``,
+    ``emu_last_write(seek=True)`` and bookmark ``goto`` that moved the
+    machine pushes the position it left (up to 32); this pops the newest one
+    still in the history. Useful when ``emu_reverse_continue`` went too far.
+    Empty: ``stop_reason`` ``no_previous``, ``moved`` false. Needs a paused
+    emulator. Details: ``emulator://docs/time_travel``.
+
+    Args:
+        timeout_ms: How long to wait for the landing, 1 .. 20000 ms.
+
+    Returns:
+        JSON like ``emu_step_back`` (``mode`` ``back``).
+    """
+    data: dict[str, Any] = {"timeout_ms": int(timeout_ms)}
+    resp = await _send_request("history_back", data,
                                timeout_s=_REPLAY_TIMEOUT_S + max(0, int(timeout_ms)) / 1000.0)
     return json.dumps(_data_or_error(resp))
 

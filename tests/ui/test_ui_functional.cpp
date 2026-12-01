@@ -107,6 +107,12 @@ extern "C" bool dbg_ui_history_resume_live(void) { return false; }
 extern "C" uint32_t dbg_ui_history_go_to_end(void) { return 0; }
 extern "C" const char *dbg_ui_history_reason_text(const char *reason) { return reason; }
 extern "C" const char *dbg_ui_history_state_text(const st_REPLAY_HIST_STATUS *hs) { return hs->active ? "Running" : "Off"; }
+/* Časová osa, záložky a Back oddílu Step-Back History (E6). */
+extern "C" bool dbg_ui_step_back_available(const char **why) { if (why) *why = ""; return false; }
+extern "C" bool dbg_ui_step_back_goto(uint64_t step) { (void)step; return false; }
+extern "C" bool dbg_ui_history_back(void) { return false; }
+extern "C" int dbg_ui_bookmark_set(const char *name, bool del) { (void)name; (void)del; return 0; }
+extern "C" bool dbg_ui_bookmark_goto(const char *name) { (void)name; return false; }
 
 /* Stub dotazu Virtual CMT (cmt_tape_actions.cpp test nelinkuje; páska tu
  * nemá změny): akce menu snapshotů a záznamu vstupů proběhnou hned. */

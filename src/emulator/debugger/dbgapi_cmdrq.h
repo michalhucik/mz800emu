@@ -850,9 +850,10 @@ typedef enum en_DBGAPI_CMD
     DBGAPI_CMD_CFG_COLLECT_CORE,       /* Sběr konfigurace jádra pro uložení INI za běhu - data_ptr: NULL */
 
     /* Krokování zpět (timetravel.h) */
-    DBGAPI_CMD_STEP_BACK,              /* Krok zpět o N kroků - data_ptr: st_DBGAPI_STEP_BACK_PARAM*, result_ptr: st_DBGAPI_RUN_START_RESULT* nebo NULL */
+    DBGAPI_CMD_STEP_BACK,              /* Krok zpět o N kroků, zpětný Step Over / Step Out / Run to Cursor, Reverse Continue, last_write (mode) - data_ptr: st_DBGAPI_STEP_BACK_PARAM*, result_ptr: st_DBGAPI_RUN_START_RESULT* nebo NULL */
     DBGAPI_CMD_HISTORY_INFO,           /* Stav osy pro krok zpět - data_ptr: st_DBGAPI_HISTORY_INFO_PARAM* */
     DBGAPI_CMD_HISTORY_CONFIG,         /* Režim historie: zapnutí z MCP, rozpočet, interval, převzetí řízení v minulosti - data_ptr: st_DBGAPI_HISTORY_CONFIG_PARAM* */
+    DBGAPI_CMD_HISTORY_BOOKMARK,       /* Záložky poloh na ose (timetravel_bookmark_*): nastavení, smazání, výpis, čtení - data_ptr: st_DBGAPI_HISTORY_BOOKMARK_PARAM* */
 
     /* Zarážka: počet příkazů, sama není příkaz. Nové příkazy patří PŘED
      * ni. Každý příkaz musí mít řádek v tabulce vlastností
@@ -4132,17 +4133,57 @@ typedef struct st_DBGAPI_RUN_UNTIL_TICKS_PARAM
 /**
  * @brief Parametr pro DBGAPI_CMD_STEP_BACK (timetravel.h).
  *
- * V pauze spustí krok zpět o `count` kroků. `start` říká, zda se běh
- * k cíli rozběhl (výsledek pak přijde po zastavení s důvodem step_back,
+ * V pauze spustí operaci podle `mode` (timetravel_start()): krok zpět
+ * o `count` kroků (INTO), zpětný Step Over, Step Out nebo Run to Cursor na
+ * `addr`, běh zpět k zásahu breakpointu (REVERSE) nebo dotaz na poslední
+ * zápis do `addr` .. `addr_end` (LAST_WRITE), s mezí hledání `max_frames`
+ * a `timeout_ms`. `start` říká, zda se
+ * operace rozběhla (výsledek pak přijde po přistání s důvodem step_back,
  * timetravel_last_result()), nebo je výsledek hned v `result`. Za běhu
  * emulace příkaz jen pozastaví (result_ptr status DBGAPI_RUN_TO_PAUSED_ONLY).
  */
 typedef struct st_DBGAPI_STEP_BACK_PARAM
 {
-    uint32_t count;                 /* IN: počet kroků (1 .. TIMETRAVEL_MAX_COUNT). */
+    uint32_t count;                 /* IN: počet kroků (1 .. TIMETRAVEL_MAX_COUNT), jen mode INTO. */
+    int mode;                       /* IN: en_TIMETRAVEL_MODE (0 = INTO; nulová inicializace = krok zpět). */
+    uint16_t addr;                  /* IN: adresa pro mode TO_ADDR. */
+    uint32_t max_frames;            /* IN: mez hledání ve snímcích osy (0 = výchozí TIMETRAVEL_DEFAULT_MAX_FRAMES). */
+    uint32_t timeout_ms;            /* IN: mez hledání v ms hostitele (0 = bez meze). */
+    uint16_t addr_end;              /* IN: LAST_WRITE: poslední adresa rozsahu (< addr = jen addr). */
+    bool only_changes;              /* IN: LAST_WRITE: zápis téže hodnoty se nepočítá. */
+    bool seek;                      /* IN: LAST_WRITE: po nálezu přistát před zapisující instrukcí. */
+    bool force_scan;                /* IN: LAST_WRITE: vždy průchod, ne ramlog. */
+    uint64_t before_step;           /* IN: LAST_WRITE: jen zápisy před tímto krokem (0 = výchozí bod). */
+    uint64_t step;                  /* IN: GOTO: cílový krok. */
     int start;                      /* OUT: en_TIMETRAVEL_START. */
     st_TIMETRAVEL_RESULT result;    /* OUT: výsledek (hotový u START_DONE a START_ERROR, jinak rozpracovaný). */
 } st_DBGAPI_STEP_BACK_PARAM;
+
+
+/** @brief Operace DBGAPI_CMD_HISTORY_BOOKMARK. */
+typedef enum en_DBGAPI_HISTORY_BOOKMARK_OP
+{
+    DBGAPI_HISTORY_BOOKMARK_SET = 0, /**< Pojmenovat aktuální polohu (timetravel_bookmark_set()). */
+    DBGAPI_HISTORY_BOOKMARK_DELETE,  /**< Smazat záložku `name`. */
+    DBGAPI_HISTORY_BOOKMARK_LIST,    /**< Výpis do `items`, počet `count`; k tomu `back_depth`. */
+    DBGAPI_HISTORY_BOOKMARK_GET      /**< Záložka `name` do `items[0]`. */
+} en_DBGAPI_HISTORY_BOOKMARK_OP;
+
+
+/**
+ * @brief Parametr pro DBGAPI_CMD_HISTORY_BOOKMARK: záložky poloh na ose (timetravel.h).
+ *
+ * Skok na záložku je DBGAPI_CMD_STEP_BACK s mode GOTO a `step` záložky.
+ */
+typedef struct st_DBGAPI_HISTORY_BOOKMARK_PARAM
+{
+    int op;                                          /* IN: en_DBGAPI_HISTORY_BOOKMARK_OP. */
+    char name[TIMETRAVEL_BOOKMARK_NAME];             /* IN: jméno (SET, DELETE, GET). */
+    int status;                                      /* OUT: en_TIMETRAVEL_BM_STATUS. */
+    unsigned count;                                  /* OUT: počet platných položek `items`. */
+    unsigned back_depth;                             /* OUT (LIST): platné předchozí polohy (timetravel_back_depth()). */
+    st_TIMETRAVEL_BOOKMARK items[TIMETRAVEL_BOOKMARK_MAX]; /* OUT: záložky (LIST), záložka (SET, GET: items[0]). */
+} st_DBGAPI_HISTORY_BOOKMARK_PARAM;
 
 
 /**

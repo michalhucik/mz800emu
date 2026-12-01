@@ -149,6 +149,92 @@ bool dbg_ui_step_over(void);
 bool dbg_ui_step_back(void);
 
 /**
+ * @brief Zpětný Step Over, Step Out nebo Run to Cursor přes CMD_STEP_BACK s režimem.
+ *
+ * Hledání po úsecích osy (timetravel_start()) s výchozí mezí
+ * TIMETRAVEL_DEFAULT_MAX_FRAMES; helper čeká jen na přijetí příkazu,
+ * přistání ohlásí zastavení jako u kroku zpět.
+ *
+ * @param mode en_TIMETRAVEL_MODE (OVER, OUT, TO_ADDR).
+ * @param addr Adresa pro TO_ADDR (kurzor výpisu), jinak 0.
+ * @return true = příkaz přijat, false = chyba nebo timeout fronty.
+ * @pre UI vlákno, emulace v pauze.
+ */
+bool dbg_ui_step_back_mode(int mode, uint16_t addr);
+
+/**
+ * @brief Dopředný Step Out přes CMD_STEP_OUT: běh do návratu z aktuální rutiny.
+ *
+ * Potřebuje zapnutý stínový zásobník volání (callstack); bez něj nebo
+ * s prázdným zásobníkem se nic nerozběhne.
+ *
+ * @return Stav příkazu: 0 = běží, 1 = callstack vypnutý, 2 = zásobník
+ *         prázdný (nejvyšší úroveň), 3 = emulace běží, 4 = vnitřní chyba,
+ *         -1 = chyba nebo timeout fronty.
+ * @pre UI vlákno.
+ */
+int dbg_ui_step_out(void);
+
+/**
+ * @brief Přistání na kroku osy historie (TIMETRAVEL_MODE_GOTO): skok na řádek historie instrukcí, časová osa.
+ * @param step Cílový krok (začátek .. konec řetězu os).
+ * @return true = příkaz přijat (výsledek ohlásí dbg_ui_timetravel_poll()).
+ * @pre UI vlákno, emulace v pauze.
+ */
+bool dbg_ui_step_back_goto(uint64_t step);
+
+/**
+ * @brief Návrat na polohu před posledním skokem v čase (TIMETRAVEL_MODE_BACK).
+ * @return true = příkaz přijat.
+ * @pre UI vlákno, emulace v pauze.
+ */
+bool dbg_ui_history_back(void);
+
+/**
+ * @brief Dotaz na poslední zápis do bajtu CPU adresy (TIMETRAVEL_MODE_LAST_WRITE).
+ *
+ * Bez @p seek stav stroje nezmění; výsledek ohlásí dbg_ui_timetravel_poll().
+ *
+ * @param addr CPU adresa.
+ * @param seek true = po nálezu přistát před zapisující instrukcí.
+ * @return true = příkaz přijat.
+ * @pre UI vlákno, emulace v pauze.
+ */
+bool dbg_ui_last_write(uint16_t addr, bool seek);
+
+/**
+ * @brief Záložka: pojmenovat aktuální polohu, nebo smazat (DBGAPI_CMD_HISTORY_BOOKMARK).
+ * @param name Jméno (1 .. TIMETRAVEL_BOOKMARK_NAME - 1 znaků).
+ * @param del  true = smazat, false = nastavit.
+ * @return en_TIMETRAVEL_BM_STATUS, -1 = chyba fronty.
+ * @pre UI vlákno.
+ */
+int dbg_ui_bookmark_set(const char *name, bool del);
+
+/**
+ * @brief Skok na záložku: ověří platnost (GET) a přistane na jejím kroku (GOTO).
+ * @return true = příkaz přijat; false = záložka neplatná nebo chyba (oznámení ukáže volající).
+ * @pre UI vlákno, emulace v pauze.
+ */
+bool dbg_ui_bookmark_goto(const char *name);
+
+/**
+ * @brief Text oznámení po skončené operaci kroku zpět (volá hlavní okno každý snímek).
+ *
+ * Při nové dokončené operaci (timetravel_last_result()) vrátí výsledek,
+ * který jinak nikde není vidět: zpětné hledání bez nálezu, zrušené
+ * hledání, výsledek Reverse Continue a dotazu na poslední zápis, prázdný
+ * zásobník poloh. Čte jen zveřejněný výsledek; výsledek z doby před prvním
+ * voláním se neohlašuje.
+ *
+ * @param[out] buf  Přeložený text.
+ * @param size      Velikost @p buf.
+ * @return true = je co ohlásit (volající ukáže oznámení).
+ * @pre UI vlákno.
+ */
+bool dbg_ui_timetravel_message(char *buf, size_t size);
+
+/**
  * @brief Je krok zpět teď možný? Pro povolení tlačítka a bublinu.
  *
  * Krok zpět potřebuje běžící osu historie (režim historie, replay.h) nebo

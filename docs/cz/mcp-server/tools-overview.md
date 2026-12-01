@@ -1699,7 +1699,13 @@ instrukce, jedna iterace blokové instrukce, 4 T v HALT, s přerušením
 přijatým hned za ní); N kroků vpřed a N zpět skončí ve stejném stavu.
 Emulátor načte nejbližší checkpoint před cílem a dojede na cíl v MAX SPEED
 s potlačenými uživatelskými breakpointy (důvod pauzy `step_back`). Jen
-v pauze. `mode`: zatím jen `into`. `timeout_ms` (1..20000, výchozí 5000):
+v pauze. `mode`: `into` (výchozí), `over` (zrcadlo `emu_step_over`: za
+návratem na volání, za DJNZ nebo blokovou instrukcí na první provedení
+řady, jinak krok zpět) nebo `out` (na volání aktuální rutiny); `over`
+a `out` hledají v historii nejvýš `max_frames` snímků (výchozí 500), pak
+`fallback_step` (over) nebo `tt_timeout` (out, stroj zůstane). Příznaky
+navíc `over_call`, `skipped_interrupt`, `series`, `plain_step`,
+`fallback_step`; `cost` navíc `passes` a `frames_scanned`. `timeout_ms` (1..20000, výchozí 5000):
 když přistání nepřijde včas, `done: false`, pak `emu_wait_stop`.
 
 Odpověď: `stop_reason` (`step_back`, `history_begin` = začátek historie
@@ -1711,6 +1717,56 @@ cestou vznikl krátký checkpoint u cíle, další kroky zpět jsou rychlé),
 `position` (`step`, `t`, `frame`, `frame_ticks`),
 `pc`, `history`. Postupy: `emulator://docs/time_travel`.
 
+### `emu_run_back_to`
+
+Zpětný Run to Cursor: přistane na poslední hranici s PC == `addr` před
+aktuálním bodem (historie na pozadí nebo přehrávaný záznam). `addr`
+(povinný), `max_frames` (mez hledání ve snímcích osy, 1..100000, výchozí
+500), `timeout_ms`. Když adresu do meze nenajde, stroj zůstane
+(`tt_timeout`, na začátku historie `history_begin`). Odpověď jako
+`emu_step_back` (`mode` `to_addr`).
+
+### `emu_reverse_continue`
+
+Běh zpět k poslednímu zásahu povoleného breakpointu před aktuálním bodem
+(historie na pozadí nebo přehrávaný záznam). Breakpointy se vyhodnocují
+tiše (bez akcí, beze změny `hits`, `skip_count`, `hit_count`, hran
+a proměnných; `skip_count` a `hit_count` se neuplatňují; HW_EVENT a IRQ_SIG
+se ignorují), zásah ve výchozím bodě se nepočítá. `max_frames` (výchozí
+3000), `timeout_ms`. Odpověď jako `emu_step_back` (`mode` `reverse`)
+a navíc `reverse`, `found`, `hit` (`bp_id`, `type`, `addr`, `pc`,
+`value_before`, `value_after`, `step`, `t`, `frame`), `complete`,
+`searched`; `stop_reason` `breakpoint`, bez zásahu `tt_timeout` (stroj
+zůstane) nebo `history_begin` (stroj na začátku osy).
+
+### `emu_last_write`
+
+Kdo a kdy naposledy zapsal do `addr` .. `addr + len - 1` (zápisy CPU podle
+CPU adresy). Bez `seek` stav stroje nemění: odpověď z ramlogu (`source`
+`ramlog`, když běží, nic neodmítl a filtr pokrývá rozsah), jinak průchod
+historií s návratem (`source` `scan`). `only_changes`, `before_step`,
+`seek` (přistát před zapisující instrukcí), `source` (`auto`, `scan`),
+`max_frames` (výchozí 3000), `timeout_ms`. Odpověď `found`, `hit`
+(`addr`, `pc`, `value_before`, `value_after`, `step` jen průchodem, `t`,
+`frame`), `source`, `complete`, `searched` a pole `emu_step_back`.
+
+### `emu_history_bookmark`
+
+Záložky poloh na ose historie: `action` `set` (pojmenuje aktuální
+polohu, stejné jméno přepíše starou), `list`, `delete`, `goto` (přistane
+na kroku záložky i dopředu v minulosti a přes měkké hranice; odpověď jako
+`emu_step_back`, `mode` `goto`); `name` 1 až 31 znaků. Záložka drží jen
+krok a osu: řez, který osu zahodí, ji zneplatní (`valid` false). Odpověď
+`bookmarks` (`name`, `step`, `t`, `valid`), `back_depth`.
+
+### `emu_history_back`
+
+Návrat na polohu před posledním příkazem, který stroj pohnul v čase
+(krok zpět, zpětné hledání, `emu_reverse_continue`, `emu_last_write`
+se `seek`, `goto` záložky; zásobník nejvýš 32 poloh, neplatné se
+přeskočí). Odpověď jako `emu_step_back` (`mode` `back`); prázdný
+zásobník `stop_reason` `no_previous`.
+
 ### `emu_history_info`
 
 Kde je stroj v historii, kterou používá `emu_step_back`: `position`
@@ -1720,8 +1776,10 @@ Kde je stroj v historii, kterou používá `emu_step_back`: `position`
 historii na pozadí `setting`, `mcp_enabled`, `active`, `past`, `at_end`,
 `begin_reason` = proč začala (`start` nebo důvod řezu), `end_step`,
 `end_t`, `end_frame_history`, `off_reason`, `interval`, `bytes`,
-`budget_bytes`, `short`, `events`, `cuts`). Řezy a poloha v minulosti:
-`emulator://docs/time_travel`.
+`budget_bytes`, `short`, `events`, `cuts`, `crossings`, `axis_index`,
+`axes` = řetěz os rozdělený zápisy v pauze, každá s `begin_step`,
+`end_step`, `begin_reason`, `boundary_after`, `current`). Řezy, měkké
+hranice a poloha v minulosti: `emulator://docs/time_travel`.
 
 ### `emu_history_config`
 

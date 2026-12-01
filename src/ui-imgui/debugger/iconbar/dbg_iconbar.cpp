@@ -6,8 +6,14 @@
  * ikony Lucide, zkratka v bublině), skupiny oddělené svislou linkou:
  *
  * 1. Řízení emulace: Continue (F5), Pause (Ctrl+F5).
- * 2. Krokování: Step Over (F8), Step Into (F7), Run to Cursor (F4).
- * 3. Okna: Breakpoints (Alt+B), Memory Browser (Alt+E), Disassembler
+ * 2. Krokování: Step Over (F8), Step Into (F7), Step Out (F6), Run to
+ *    Cursor (F4).
+ * 3. Krokování zpět (timetravel.h): Step Back (Shift+F7) a tlačítko
+ *    s nabídkou ostatních zpětných příkazů: Reverse Continue (Shift+F5),
+ *    Step Back Over (Shift+F8), Step Back Out (Shift+F6), Run Back to
+ *    Cursor (Shift+F4); jen v pauze s historií nebo při přehrávání záznamu
+ *    (dbg_ui_step_back_available()).
+ * 4. Okna: Breakpoints (Alt+B), Memory Browser (Alt+E), Disassembler
  *    (Alt+Shift+D); přepínače, zapnutý stav = okno je otevřené.
  *
  * Řízení emulace jde frontou dbgapi (helpery dbg_ui_* z dbgapi_helpers.h):
@@ -38,6 +44,7 @@
  */
 
 #include "ui-imgui/uikit/ui_scale.h"
+#include "ui-imgui/uikit/ui_tokens.h"
 #include "main.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -57,9 +64,12 @@
 #include "ui-imgui/overlay/res/IconsLucide.h"
 #include "ui-imgui/uikit/ui_table_tool.h"
 #include "debugger/timetravel/timetravel.h"
+#include "debugger/bptmap.h"
 
 #include <stdint.h>
 #include <stdio.h>
+
+extern "C" void snapshot_notification_show(const char *message, bool is_error);
 
 
 /**
@@ -102,19 +112,50 @@ static bool dbg_iconbar_keys_allowed(void)
 }
 
 
+/**
+ * @brief Step Out (F6 a tlačítko): běh do návratu z rutiny, bez callstacku nebo nahoře oznámení.
+ * @pre UI vlákno, emulace v pauze.
+ */
+static void dbg_do_step_out(void)
+{
+    const int st = dbg_ui_step_out();
+    if (st == 1)
+        snapshot_notification_show(_("Step Out needs the call stack: switch on Record in the Callstack "
+                                     "window."), true);
+    else if (st == 2)
+        snapshot_notification_show(_("Step Out: there is no routine to leave (the call stack is empty)."), true);
+}
+
+
+/**
+ * @brief Reverse Continue (Shift+F5 a tlačítko); bez povoleného breakpointu jen oznámení.
+ * @pre UI vlákno, emulace v pauze, krok zpět jde (dbg_ui_step_back_available()).
+ */
+static void dbg_do_reverse_continue(void)
+{
+    /* Čtení příznaku z vlákna UI: stav seznamu breakpointů mění jen
+     * fronta dbgapi v pauze, hodnota je tu stabilní. */
+    if (!g_bptmap.has_enabled_bp)
+        snapshot_notification_show(_("Reverse Continue: no breakpoint is enabled."), true);
+    else
+        dbg_ui_step_back_mode(TIMETRAVEL_MODE_REVERSE, 0);
+}
+
+
 void dbg_iconbar_step_keys(uint16_t cursor_addr)
 {
     if (!dbg_iconbar_keys_allowed())
         return;
-    /* Během kroku zpět (dojíždění) žádné krokovací klávesy: stav PC
-     * a pauzy se mění, další příkaz by šel do rozpracované operace. */
-    if (timetravel_busy())
-        return;
+    /* Během kroku zpět (dojíždění, hledání) jen Ctrl+F5: pauza operaci
+     * zruší (stroj se vrátí do výchozího bodu); ostatní klávesy by šly do
+     * rozpracované operace. */
+    const bool busy = timetravel_busy();
     const bool is_paused = EMULATOR_TEST_PAUSED;
     const bool ctrl = ImGui::GetIO().KeyCtrl;
-    /* Shift + krokovací klávesa = zpětná varianta (krokování zpět). Dopředná
-     * akce se se Shiftem nikdy neprovede; zatím je jen Shift+F7 (Step Back),
-     * ostatní kombinace se Shiftem nedělají nic. */
+    /* Shift + krokovací klávesa = zpětná varianta (krokování zpět): Shift+F7
+     * Step Back, Shift+F8 zpětný Step Over, Shift+F6 zpětný Step Out,
+     * Shift+F4 zpětný Run to Cursor, Shift+F5 Reverse Continue (běh zpět
+     * k zásahu breakpointu). Dopředná akce se se Shiftem nikdy neprovede. */
     const bool shift = ImGui::GetIO().KeyShift;
 
     /* F5 = Continue, Ctrl+F5 = Pause (jako dřív bez testu stavu emulace) */
@@ -122,17 +163,30 @@ void dbg_iconbar_step_keys(uint16_t cursor_addr)
     {
         if (ctrl)
             dbg_ui_pause();
-        else
+        else if (!busy)
             dbg_ui_run();
     };
-    if (!is_paused)
+    if (busy || !is_paused)
         return;
     if (shift)
     {
-        if (ImGui::IsKeyPressed(ImGuiKey_F7, false) && dbg_ui_step_back_available(NULL))
+        if (!dbg_ui_step_back_available(NULL))
+            return;
+        if (ImGui::IsKeyPressed(ImGuiKey_F7, false))
             dbg_ui_step_back();
+        else if (ImGui::IsKeyPressed(ImGuiKey_F8, false))
+            dbg_ui_step_back_mode(TIMETRAVEL_MODE_OVER, 0);
+        else if (ImGui::IsKeyPressed(ImGuiKey_F6, false))
+            dbg_ui_step_back_mode(TIMETRAVEL_MODE_OUT, 0);
+        else if (ImGui::IsKeyPressed(ImGuiKey_F4, false) && cursor_addr != g_mzarch_main.cpu->pc)
+            dbg_ui_step_back_mode(TIMETRAVEL_MODE_TO_ADDR, cursor_addr);
+        else if (ImGui::IsKeyPressed(ImGuiKey_F5, false) && !ctrl)
+            dbg_do_reverse_continue();
         return;
     };
+    /* F6 = Step Out: běh do návratu z aktuální rutiny (potřebuje callstack) */
+    if (ImGui::IsKeyPressed(ImGuiKey_F6, false))
+        dbg_do_step_out();
     if (ImGui::IsKeyPressed(ImGuiKey_F8, false))
         dbg_ui_step_over();
     if (ImGui::IsKeyPressed(ImGuiKey_F7, false))
@@ -211,22 +265,12 @@ void dbg_iconbar_render(void)
     };
     ui_test_mark("dbg.tb_step_into");
 
-    /* Step Back: inverze Step Into (krokování zpět, timetravel.h). Jen
-     * v pauze, s běžící osou historie nebo při přehrávání záznamu vstupů
-     * (dbg_ui_step_back_available()); důvod zákazu do bubliny jako
-     * u Run to Cursor. */
-    const char *back_why = "";
-    const bool back_ok = dbg_ui_step_back_available(&back_why);
-    if (back_ok || !is_paused)
-        dbg_iconbar_tip(tip, sizeof(tip), _("Undo the last instruction step"), "Shift+F7");
-    else
-        snprintf(tip, sizeof(tip), "%s (Shift+F7) - %s", _("Undo the last instruction step"), _(back_why));
-    if (ui_toolbar_icon_button("##dbg_step_back", ICON_LC_ARROW_UP_FROM_DOT, _("Step Back"), is_paused && back_ok,
-                               tip))
+    if (ui_toolbar_icon_button("##dbg_step_out", ICON_LC_CORNER_LEFT_UP, "OUT", is_paused,
+                               dbg_iconbar_tip(tip, sizeof(tip), _("Run until the current routine returns"), "F6")))
     {
-        dbg_ui_step_back();
+        dbg_do_step_out();
     };
-    ui_test_mark("dbg.tb_step_back");
+    ui_test_mark("dbg.tb_step_out");
 
     const bool cursor_at_pc = (g_dbg_ui.selected_addr == g_mzarch_main.cpu->pc);
     if (cursor_at_pc)
@@ -242,7 +286,51 @@ void dbg_iconbar_render(void)
 
     ui_toolbar_separator();
 
-    /* Skupina 3: okna. Přepínač ukazuje, zda je okno otevřené; stisk ho
+    /* Skupina 3: krokování zpět (timetravel.h): Step Back a nabídka. Jen
+     * v pauze, s běžící osou historie nebo při přehrávání záznamu vstupů
+     * (dbg_ui_step_back_available()); důvod zákazu do bubliny. */
+    const char *back_why = "";
+    const bool back_ok = dbg_ui_step_back_available(&back_why);
+    const bool back_on = is_paused && back_ok;
+#define DBG_BACK_TIP(text, key)                                                                         \
+    ((back_ok || !is_paused) ? dbg_iconbar_tip(tip, sizeof(tip), (text), (key))                        \
+                             : (snprintf(tip, sizeof(tip), "%s (%s) - %s", (text), (key), _(back_why)), tip))
+    if (ui_toolbar_icon_button("##dbg_step_back", ICON_LC_ARROW_UP_FROM_DOT, _("Step Back"), back_on,
+                               DBG_BACK_TIP(_("Undo the last instruction step"), "Shift+F7")))
+    {
+        dbg_ui_step_back();
+    };
+    ui_test_mark("dbg.tb_step_back");
+
+    /* Ostatní zpětné příkazy v nabídce (lišta se do výchozí šířky okna
+     * s pěti zpětnými tlačítky nevešla): Reverse Continue, Step Back Over,
+     * Step Back Out, Run Back to Cursor; zkratky Shift + F-klávesa. */
+    if (ui_toolbar_icon_button("##dbg_back_more", ICON_LC_CHEVRON_DOWN, "...", back_on,
+                               DBG_BACK_TIP(_("More backward commands"), "Shift+F5 / F8 / F6 / F4")))
+    {
+        ImGui::OpenPopup("##dbg_back_menu");
+    };
+    ui_test_mark("dbg.tb_back_more");
+    if (ImGui::BeginPopup("##dbg_back_menu"))
+    {
+        if (ImGui::MenuItem(_L("Reverse Continue"), "Shift+F5", false, back_on)) dbg_do_reverse_continue();
+        ui_tooltip(_("Run back to the last breakpoint hit"));
+        if (ImGui::MenuItem(_L("Step Back Over"), "Shift+F8", false, back_on))
+            dbg_ui_step_back_mode(TIMETRAVEL_MODE_OVER, 0);
+        ui_tooltip(_("Step back over the call, DJNZ or block instruction"));
+        if (ImGui::MenuItem(_L("Step Back Out"), "Shift+F6", false, back_on))
+            dbg_ui_step_back_mode(TIMETRAVEL_MODE_OUT, 0);
+        ui_tooltip(_("Go back to the call of the current routine"));
+        if (ImGui::MenuItem(_L("Run Back to Cursor"), "Shift+F4", false, back_on && !cursor_at_pc))
+            dbg_ui_step_back_mode(TIMETRAVEL_MODE_TO_ADDR, g_dbg_ui.selected_addr);
+        ui_tooltip(_("Go back to the last pass of the cursor address"));
+        ImGui::EndPopup();
+    };
+#undef DBG_BACK_TIP
+
+    ui_toolbar_separator();
+
+    /* Skupina 4: okna. Přepínač ukazuje, zda je okno otevřené; stisk ho
      * otevře nebo zavře stejně jako dřív (příznak g_gui->show*). */
     (void)ui_toolbar_icon_toggle("##dbg_breakpoints", ICON_LC_CIRCLE_DOT, "BP", &g_gui->showBreakpointsWindow,
                                  dbg_iconbar_tip(tip, sizeof(tip), _("Breakpoints window"), "Alt+B"));
@@ -259,6 +347,19 @@ void dbg_iconbar_render(void)
     ImGui::PopItemFlag();
     ui_toolbar_end();
 }
+
+/** @brief Počet tlačítek lišty (skupiny 1 až 4) a oddělovačů mezi skupinami. */
+#define DBG_ICONBAR_BUTTONS 11
+#define DBG_ICONBAR_SEPARATORS 3
+
+
+float dbg_iconbar_natural_width(void)
+{
+    const float items = (float)(DBG_ICONBAR_BUTTONS + DBG_ICONBAR_SEPARATORS);
+    return (float)DBG_ICONBAR_BUTTONS * ui_px(UI_CONTROL_H) + (items - 1.0f) * ui_px(UI_ROW_GAP)
+           + (float)DBG_ICONBAR_SEPARATORS * ui_border_px();
+}
+
 
 void dbg_iconbar_drop_nav_fallback(void)
 {

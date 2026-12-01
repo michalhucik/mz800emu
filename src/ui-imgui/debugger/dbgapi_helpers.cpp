@@ -134,6 +134,148 @@ bool dbg_ui_step_back(void)
 }
 
 
+bool dbg_ui_step_back_mode(int mode, uint16_t addr)
+{
+    st_DBGAPI_STEP_BACK_PARAM p;
+    memset(&p, 0, sizeof(p));
+    p.count = 1;
+    p.mode = mode;
+    p.addr = addr;
+    return dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue,
+                                     DBGAPI_CMD_STEP_BACK,
+                                     &p, NULL,
+                                     DBG_UI_DEFAULT_TIMEOUT_MS);
+}
+
+
+bool dbg_ui_step_back_goto(uint64_t step)
+{
+    st_DBGAPI_STEP_BACK_PARAM p;
+    memset(&p, 0, sizeof(p));
+    p.mode = TIMETRAVEL_MODE_GOTO;
+    p.step = step;
+    return dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_STEP_BACK, &p, NULL,
+                                     DBG_UI_DEFAULT_TIMEOUT_MS);
+}
+
+
+bool dbg_ui_history_back(void)
+{
+    st_DBGAPI_STEP_BACK_PARAM p;
+    memset(&p, 0, sizeof(p));
+    p.mode = TIMETRAVEL_MODE_BACK;
+    return dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_STEP_BACK, &p, NULL,
+                                     DBG_UI_DEFAULT_TIMEOUT_MS);
+}
+
+
+bool dbg_ui_last_write(uint16_t addr, bool seek)
+{
+    st_DBGAPI_STEP_BACK_PARAM p;
+    memset(&p, 0, sizeof(p));
+    p.mode = TIMETRAVEL_MODE_LAST_WRITE;
+    p.addr = addr;
+    p.addr_end = addr;
+    p.seek = seek;
+    return dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_STEP_BACK, &p, NULL,
+                                     DBG_UI_DEFAULT_TIMEOUT_MS);
+}
+
+
+int dbg_ui_bookmark_set(const char *name, bool del)
+{
+    st_DBGAPI_HISTORY_BOOKMARK_PARAM *p = g_new0(st_DBGAPI_HISTORY_BOOKMARK_PARAM, 1);
+    p->op = del ? DBGAPI_HISTORY_BOOKMARK_DELETE : DBGAPI_HISTORY_BOOKMARK_SET;
+    g_strlcpy(p->name, name ? name : "", sizeof(p->name));
+    int st = dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_HISTORY_BOOKMARK, p, NULL,
+                                       DBG_UI_DEFAULT_TIMEOUT_MS) ? p->status : -1;
+    g_free(p);
+    return st;
+}
+
+
+bool dbg_ui_bookmark_goto(const char *name)
+{
+    st_DBGAPI_HISTORY_BOOKMARK_PARAM *p = g_new0(st_DBGAPI_HISTORY_BOOKMARK_PARAM, 1);
+    p->op = DBGAPI_HISTORY_BOOKMARK_GET;
+    g_strlcpy(p->name, name ? name : "", sizeof(p->name));
+    bool ok = dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_HISTORY_BOOKMARK, p, NULL,
+                                        DBG_UI_DEFAULT_TIMEOUT_MS)
+              && p->status == TIMETRAVEL_BM_OK && p->items[0].valid;
+    const uint64_t step = p->items[0].step;
+    g_free(p);
+    return ok && dbg_ui_step_back_goto(step);
+}
+
+
+bool dbg_ui_timetravel_message(char *msg, size_t size)
+{
+    static uint64_t s_seen = 0;
+    static bool s_init = false;
+    st_TIMETRAVEL_RESULT r;
+    if (!timetravel_last_result(&r)) return false;
+    if (!s_init)
+    {
+        /* výsledek ze starší doby (otevření okna později) se neohlašuje */
+        s_seen = r.op_seq;
+        s_init = true;
+        return false;
+    };
+    if (r.op_seq == s_seen || timetravel_busy()) return false;
+    s_seen = r.op_seq;
+    const char *mode = r.mode ? r.mode : "";
+    const char *why = r.stop_reason ? r.stop_reason : "";
+    msg[0] = '\0';
+    if (strcmp(why, "tt_interrupted") == 0)
+    {
+        g_strlcpy(msg, _("The backward search was cancelled; the machine is back where it was."), size);
+    }
+    else if (strcmp(mode, "last_write") == 0)
+    {
+        if (r.hit.found)
+            g_snprintf(msg, size, _("Last write to %04X: the instruction at %04X wrote %02X (was %02X)."),
+                       (unsigned)r.hit.addr, (unsigned)r.hit.pc, (unsigned)r.hit.value_after,
+                       (unsigned)r.hit.value_before);
+        else
+            g_snprintf(msg, size, _("No write to %04X found in the searched history."), (unsigned)r.hit.addr);
+    }
+    else if (strcmp(mode, "reverse") == 0)
+    {
+        if (r.hit.found)
+            g_snprintf(msg, size, _("Reverse Continue: breakpoint %d hit at %04X."), r.hit.bp_id,
+                       (unsigned)r.hit.pc);
+        else if (strcmp(why, "history_begin") == 0)
+            g_strlcpy(msg, _("Reverse Continue: no breakpoint hit; stopped at the start of the history."),
+                      size);
+        else
+            g_strlcpy(msg, _("Reverse Continue: no breakpoint hit in the searched history."), size);
+    }
+    else if (strcmp(why, "tt_timeout") == 0)
+    {
+        if (strcmp(mode, "out") == 0)
+            g_strlcpy(msg, _("Step Back Out: the call was not found in the searched history."), size);
+        else
+            g_strlcpy(msg, _("Run Back to Cursor: the address was not passed in the searched history."), size);
+    }
+    else if (strcmp(why, "no_previous") == 0)
+    {
+        g_strlcpy(msg, _("There is no previous position to go back to."), size);
+    };
+    return msg[0] != '\0';
+}
+
+
+int dbg_ui_step_out(void)
+{
+    st_DBGAPI_STEP_OUT_PARAM p;
+    memset(&p, 0, sizeof(p));
+    if (!dbgapi_ui_submit_cmd_sync(&g_dbgapi_cmdrq_queue, DBGAPI_CMD_STEP_OUT, &p, NULL,
+                                   DBG_UI_DEFAULT_TIMEOUT_MS))
+        return -1;
+    return (int)p.status;
+}
+
+
 bool dbg_ui_step_back_available(const char **why)
 {
     if (timetravel_busy())

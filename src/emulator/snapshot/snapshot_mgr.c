@@ -33,6 +33,7 @@
 #include <time.h>
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 #include "debugger/trace/ramlog.h"
+#include "hw-generic/gdg/gdg.h" /* gdg_get_total_ticks(): čas načteného stavu pro ramlog */
 #include "debugger/trace/cputrack.h"
 #include "debugger/coverage/coverage.h"
 #endif
@@ -661,8 +662,9 @@ static void snapshot_after_components_loaded(void)
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     /* Záznam zápisů: záznamy patří k předchozímu stavu - vyprázdnit (nový
-     * segment, běžící záznam pokračuje). */
-    ramlog_clear();
+     * segment, běžící záznam pokračuje); krok zpět záznamy jen ořízne na
+     * čas načteného stavu (ramlog_trim_on_load). */
+    ramlog_after_load(gdg_get_total_ticks());
     /* Pokrytí kódu: načtení snapshotu (i rewind a seek přehrávání) je
      * nespojitost běhu; data se nemažou, jen se započte. */
     coverage_note_discontinuity();

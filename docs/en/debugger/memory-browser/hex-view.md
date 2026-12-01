@@ -161,6 +161,8 @@ in the status line, red caret under the glyph).
 | **Show in PCG Editor** | Only in the MZ-1500 PCG region: opens the PCG Editor window on the character under the cursor, see [PCG Editor](../pcg-editor.md) |
 | **Edit glyph (single plane)...** | Only in the MZ-1500 PCG region, see [diff-pcg](diff-pcg.md) |
 | **Who wrote this byte?** | Only in the regions the RAM Write Log covers, see [RAM Write Log](../ram-write-log.md) |
+| **Find Last Write in History** | Only in the Logical region, in pause with the step-back history: tells which instruction wrote to the address last and what (the machine state does not change), see [replay](../../replay.md) |
+| **Go to Last Write** | The same, and the machine goes back before the writing instruction (a step forward performs the write) |
 | **Add Annotation...** / **Edit Annotation...** | See [edit-tools](edit-tools.md) |
 | **Delete Annotation** | Only when the byte has an annotation |
 | **Fill at Cursor...** | Disabled when the region cannot be written; unlike the Edit menu it does not need Edit on |

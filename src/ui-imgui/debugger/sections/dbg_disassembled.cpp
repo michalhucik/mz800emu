@@ -1401,6 +1401,36 @@ static void dbg_bpt_cache_rebuild(DisassembledView *self,
  * Side effects: aktualizuje self->hist_cached_rows[], self->hist_cached_count,
  * self->last_history, self->hist_cache_valid.
  */
+/** @brief Řádek historie instrukcí pod kontextovou nabídkou: krok a adresa (dbg_history_row_popup()). */
+static uint64_t s_hist_ctx_step = 0;
+static uint16_t s_hist_ctx_addr = 0;
+
+
+/**
+ * @brief Kontextová nabídka řádku historie instrukcí: Go to This Instruction.
+ *
+ * Přistane krokem osy (TIMETRAVEL_MODE_GOTO, dbg_ui_step_back_goto()) na
+ * hranici před instrukcí řádku: PC, čas a registry řádku. Jen v pauze
+ * s historií a s řádkem, který nese krok (zapsaný od zavedení pole step;
+ * prázdné sloty ring bufferu mají 0).
+ *
+ * @pre UI vlákno, uvnitř okna historie (stejné ID stack jako OpenPopup()).
+ */
+static void dbg_history_row_popup(void)
+{
+    if (!ImGui::BeginPopup("##hist_row_ctx")) return;
+    char label[96];
+    g_snprintf(label, sizeof(label), _("Go to This Instruction (%04X)###hist_goto"), (unsigned)s_hist_ctx_addr);
+    const bool ok = EMULATOR_TEST_PAUSED && s_hist_ctx_step != 0 && dbg_ui_step_back_available(NULL)
+                    && s_hist_ctx_step != g_mzarch_main.step_count;
+    ImGui::BeginDisabled(!ok);
+    if (ImGui::MenuItem(label)) (void)dbg_ui_step_back_goto(s_hist_ctx_step);
+    ImGui::EndDisabled();
+    if (!ok) ui_tooltip(_("Needs a paused emulator with the step-back history."));
+    ImGui::EndPopup();
+}
+
+
 static void read_debugger_history(DisassembledView *self, st_DEBUGGER_HISTORY dbghist)
 {
     /*
@@ -1670,9 +1700,22 @@ static void render_history_table(DisassembledView *self, float height)
                     ImGui::TextColored(dasm_col4(UI_COL_TEXT_SECONDARY), "%u", (unsigned) hi->t_states);
                 };
             };
+
+            /* Pravé tlačítko na řádku: nabídka Go to This Instruction (krok
+             * řádku z kopie historie, timetravel.h). TableGetHoveredRow()
+             * vrací řádek pod myší z minulého snímku, pro klik stačí. */
+            if (ImGui::TableGetHoveredRow() == ImGui::TableGetRowIndex()
+                && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && ImGui::IsWindowHovered())
+            {
+                const unsigned ridx = debugger_history_position(self->last_history.position + 1u + (unsigned)i);
+                s_hist_ctx_step = self->last_history.row[ridx].step;
+                s_hist_ctx_addr = self->last_history.row[ridx].addr;
+                ImGui::OpenPopup("##hist_row_ctx");
+            };
         };
 
         ImGui::EndTable();
+        dbg_history_row_popup();
         /* plocha řádků (tabulka bez rozšíření doprava) pod myší */
         rows_hovered = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     };

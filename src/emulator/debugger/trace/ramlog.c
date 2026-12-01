@@ -21,13 +21,17 @@ uint16_t g_ramlog_src_pc = 0;
  * @brief Stav modulu (jen emu vlákno).
  *
  * @invariant ring != NULL => capacity >= RAMLOG_MIN_CAPACITY.
- * @invariant first_seq = (mode == RING && next_seq > capacity) ? next_seq - capacity : 0.
+ * @invariant first_seq <= next_seq, next_seq - first_seq <= capacity; ring drží
+ *            záznamy [first_seq, next_seq) v chronologickém pořadí. Bez
+ *            oříznutí (ramlog_trim_from()) first_seq = (mode == RING &&
+ *            next_seq > capacity) ? next_seq - capacity : 0.
  */
 static struct {
     st_RAMLOG_REC *ring;      /**< Ring záznamů (capacity položek), NULL = nic. */
     uint32_t capacity;        /**< Kapacita ringu. */
     en_RAMLOG_MODE mode;      /**< Režim. */
     uint64_t next_seq;        /**< Příští seq v ringu. */
+    uint64_t first_seq;       /**< Nejstarší seq v ringu (po oříznutí neplatí next_seq - capacity). */
     uint64_t total;           /**< Všechny zaznamenané zápisy (seq posledního + 1 i mimo ring). */
     uint64_t dropped;         /**< Nepřijaté v režimu fill. */
     unsigned segment;         /**< Pořadí segmentu. */
@@ -74,8 +78,7 @@ static void rl_release(void)
 /** @brief Nejstarší seq v ringu. */
 static uint64_t rl_first(void)
 {
-    if (s_rl.mode == RAMLOG_MODE_RING && s_rl.next_seq > s_rl.capacity) return s_rl.next_seq - s_rl.capacity;
-    return 0;
+    return s_rl.first_seq;
 }
 
 
@@ -103,6 +106,7 @@ bool ramlog_start(const st_RAMLOG_CONFIG *cfg, const uint32_t space_size[RAMLOG_
     s_rl.capacity = cap;
     s_rl.mode = cfg->mode;
     s_rl.next_seq = 0;
+    s_rl.first_seq = 0;
     s_rl.total = 0;
     s_rl.dropped = 0;
     s_rl.segment = ++s_segment_counter;
@@ -136,6 +140,7 @@ void ramlog_clear(void)
 {
     if (!s_rl.ring) return;
     s_rl.next_seq = 0;
+    s_rl.first_seq = 0;
     s_rl.total = 0;
     s_rl.dropped = 0;
     s_rl.segment = ++s_segment_counter;
@@ -196,6 +201,7 @@ void ramlog_record(const st_RAMLOG_REC *r)
     } else {
         s_rl.ring[s_rl.next_seq % s_rl.capacity] = *r;
         s_rl.next_seq++;
+        if (s_rl.next_seq - s_rl.first_seq > s_rl.capacity) s_rl.first_seq = s_rl.next_seq - s_rl.capacity;
     }
     if (r->flags & (RAMLOG_FLAG_SUPPRESSED | RAMLOG_FLAG_NO_MAP)) return;
     st_RAMLOG_MAPENT *m = rl_map(r->space);
@@ -207,6 +213,126 @@ void ramlog_record(const st_RAMLOG_REC *r)
         if (off >= s_rl.map_size[r->space]) break;
         m[off] = e;
     }
+}
+
+
+/** @brief Značka položky mapy, jejíž poslední zapisovatel ležel v oříznuté budoucnosti. */
+#define RL_SEQ1_PENDING 0xFFFFFFFFu
+
+
+/** @brief Počet buněk záznamu (souhrn bloku nebo 1). */
+static uint32_t rl_cells(const st_RAMLOG_REC *r)
+{
+    return (r->flags & RAMLOG_FLAG_SUMMARY) ? (r->count ? r->count : 0x10000u) : 1u;
+}
+
+
+/** @brief Záznam mění mapu posledních zapisovatelů? */
+static bool rl_maps(const st_RAMLOG_REC *r)
+{
+    return !(r->flags & (RAMLOG_FLAG_SUPPRESSED | RAMLOG_FLAG_NO_MAP)) && rl_map(r->space) != NULL;
+}
+
+
+void ramlog_trim_from(uint64_t t_limit)
+{
+    if (!s_rl.ring) return;
+    const uint64_t old_next = s_rl.next_seq;
+    uint64_t next = old_next;
+    while (next > s_rl.first_seq && s_rl.ring[(next - 1) % s_rl.capacity].t >= t_limit) next--;
+    if (next == old_next) return;
+
+    /* Buňky oříznutých záznamů mají v mapě zapisovatele z budoucnosti: označit. */
+    uint64_t pending = 0;
+    for (uint64_t seq = next; seq < old_next; seq++) {
+        const st_RAMLOG_REC *r = &s_rl.ring[seq % s_rl.capacity];
+        if (!rl_maps(r)) continue;
+        st_RAMLOG_MAPENT *m = s_rl.map[r->space];
+        uint32_t n = rl_cells(r);
+        for (uint32_t i = 0; i < n; i++) {
+            uint32_t off = r->offset + i;
+            if (off >= s_rl.map_size[r->space]) break;
+            if (m[off].seq1 != RL_SEQ1_PENDING) {
+                m[off].seq1 = RL_SEQ1_PENDING;
+                pending++;
+            }
+        }
+    }
+    s_rl.next_seq = next;
+    s_rl.dropped = 0; /* nepřijaté zápisy (fill) byly novější než oříznuté záznamy */
+    s_rl.total = next;
+
+    /* Jeden zpětný průchod zbylým ringem: nejnovější starší zapisovatel. */
+    for (uint64_t seq = next; seq > s_rl.first_seq && pending; seq--) {
+        const st_RAMLOG_REC *r = &s_rl.ring[(seq - 1) % s_rl.capacity];
+        if (!rl_maps(r)) continue;
+        st_RAMLOG_MAPENT *m = s_rl.map[r->space];
+        uint32_t n = rl_cells(r);
+        for (uint32_t i = 0; i < n; i++) {
+            uint32_t off = r->offset + i;
+            if (off >= s_rl.map_size[r->space]) break;
+            if (m[off].seq1 == RL_SEQ1_PENDING) {
+                st_RAMLOG_MAPENT e = { (uint32_t) seq, r->insn_pc, r->src, r->flags };
+                m[off] = e;
+                pending--;
+            }
+        }
+    }
+
+    /* Zbytek: starší zapisovatel v ringu není (přepsán nebo nikdy) = neznámý. */
+    for (uint64_t seq = next; seq < old_next && pending; seq++) {
+        const st_RAMLOG_REC *r = &s_rl.ring[seq % s_rl.capacity];
+        if (!rl_maps(r)) continue;
+        st_RAMLOG_MAPENT *m = s_rl.map[r->space];
+        uint32_t n = rl_cells(r);
+        for (uint32_t i = 0; i < n; i++) {
+            uint32_t off = r->offset + i;
+            if (off >= s_rl.map_size[r->space]) break;
+            if (m[off].seq1 == RL_SEQ1_PENDING) {
+                memset(&m[off], 0, sizeof(m[off]));
+                pending--;
+            }
+        }
+    }
+}
+
+
+bool ramlog_trim_on_load = false;
+
+
+void ramlog_after_load(uint64_t t_now)
+{
+    if (ramlog_trim_on_load) ramlog_trim_from(t_now);
+    else ramlog_clear();
+}
+
+
+bool ramlog_find_last_cpu_write(uint16_t from, uint16_t to, bool only_changes, st_RAMLOG_REC *out,
+                                uint64_t *first_t)
+{
+    if (!s_rl.ring || !g_ramlog_active || s_rl.dropped || s_rl.next_seq == s_rl.first_seq) return false;
+    /* Filtr musí pokrýt celý rozsah CPU adres, jinak ring zápisy vynechal. */
+    if (s_rl.n_ranges) {
+        if (!s_rl.any_cpu) return false;
+        for (uint32_t a = from; a <= to; a++) {
+            if (!(s_rl.cpu_bitmap[a >> 3] & (1u << (a & 7u)))) return false;
+        }
+    }
+    if (first_t) *first_t = s_rl.ring[s_rl.first_seq % s_rl.capacity].t;
+    for (uint64_t seq = s_rl.next_seq; seq > s_rl.first_seq; seq--) {
+        const st_RAMLOG_REC *r = &s_rl.ring[(seq - 1) % s_rl.capacity];
+        if (r->flags & (RAMLOG_FLAG_NO_CPU | RAMLOG_FLAG_SUPPRESSED)) continue;
+        uint32_t n = rl_cells(r);
+        if (r->cpu_addr > to || (uint32_t) r->cpu_addr + n - 1u < from) continue;
+        if (only_changes && (r->flags & RAMLOG_FLAG_UNCHANGED)) continue;
+        *out = *r;
+        if (r->flags & RAMLOG_FLAG_SUMMARY) {
+            /* souhrn bloku: adresa = první buňka bloku v rozsahu */
+            out->cpu_addr = (r->cpu_addr >= from) ? r->cpu_addr : from;
+        }
+        return true;
+    }
+    return false;
 }
 
 

@@ -54,6 +54,8 @@
 #include "emulator/videorec/videorec.h"
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 #include "ui-imgui/debugger/dbgapi_helpers.h"
+#include "debugger/timetravel/timetravel.h"
+#include "mzarch/mzarch.h"
 #endif
 #include "emulator/cfgmain.h"
 #include "libs/cfgfile/cfgroot.h"
@@ -152,6 +154,167 @@ static bool rp_action(const char *label, bool enabled, float width, const char *
 }
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+/** @brief Tažení čáry polohy na časové ose historie (rp_history_timeline()). */
+static bool s_tl_drag = false;
+/** @brief Jméno nové záložky (pole oddílu Step-Back History). */
+static char s_bm_name[TIMETRAVEL_BOOKMARK_NAME] = "";
+
+
+/**
+ * @brief Časová osa historie kroku zpět (E6): pruh od začátku po konec řetězu os.
+ *
+ * Vodorovně čísla kroků od `chain_begin_step` po konec řetězu (živě aktuální
+ * krok). Kreslí úseky os (aktuální zvýrazněná), měkké hranice os (zásah
+ * v pauze, E3b) svislou čárkou, záložky trojúhelníkem nahoře a polohu
+ * stroje čarou. Klik nebo tažení čáry vybere krok, uvolnění ho pošle jako
+ * skok (dbg_ui_step_back_goto()); jen v pauze, jinak osa jen ukazuje.
+ * Čte jen zveřejněný stav (replay_get_status(), timetravel_bookmark_snapshot())
+ * a číslo kroku z emu vlákna bez zámku (64bitové čtení, v pauze stálé).
+ *
+ * @param hs  Stav historie.
+ * @param bm  Záložky (zveřejněná kopie).
+ * @param nbm Počet záložek.
+ * @pre UI vlákno, uvnitř formuláře okna, osa běží.
+ */
+static void rp_history_timeline(const st_REPLAY_HIST_STATUS *hs, const st_TIMETRAVEL_BOOKMARK *bm, unsigned nbm)
+{
+    const uint64_t now = g_mzarch_main.step_count;
+    const uint64_t begin = hs->chain_begin_step;
+    uint64_t end = (hs->chain_end_step > now) ? hs->chain_end_step : now;
+    if (end <= begin) end = begin + 1u;
+    const double span = (double)(end - begin);
+
+    const float w = ImGui::GetContentRegionAvail().x;
+    const float h = ui_px(UI_CONTROL_H);
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    const bool paused = EMULATOR_TEST_PAUSED;
+    (void)ImGui::InvisibleButton("##rp_hist_timeline", ImVec2(w, h));
+    const bool hovered = ImGui::IsItemHovered();
+    const bool active = ImGui::IsItemActive();
+    const ImVec2 p1(p0.x + w, p0.y + h);
+    const float pad = ui_px(6.0f);
+    const float x0 = p0.x + pad, x1 = p1.x - pad;
+#define RP_TL_X(step) (x0 + (float)(((double)((step) > begin ? (step) - begin : 0) / span) * (double)(x1 - x0)))
+
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    const float radius = ui_px(UI_RADIUS_CONTROL);
+    dl->AddRectFilled(p0, p1, ui_col(UI_COL_CARD), radius);
+    dl->AddRect(p0, p1, ui_col(hovered ? UI_COL_BORDER_STRONG : UI_COL_BORDER), radius, 0, ui_border_px());
+
+    /* úseky os: aktuální osa výplní akcentu, ostatní tlumeně; hranice čárkou */
+    const float ty0 = p0.y + h * 0.40f, ty1 = p0.y + h * 0.60f;
+    const unsigned naxes = (hs->axes < REPLAY_HIST_AXES_MAX) ? hs->axes : REPLAY_HIST_AXES_MAX;
+    if (naxes == 0)
+    {
+        dl->AddRectFilled(ImVec2(x0, ty0), ImVec2(x1, ty1), ui_col(UI_COL_ACCENT_FILL));
+    };
+    for (unsigned i = 0; i < naxes; i++)
+    {
+        const st_REPLAY_HIST_AXIS_INFO *a = &hs->axis[i];
+        const uint64_t ae = (i + 1u == naxes) ? end : a->end_step;
+        const float ax0 = RP_TL_X(a->begin_step), ax1 = RP_TL_X(ae);
+        dl->AddRectFilled(ImVec2(ax0, ty0), ImVec2((ax1 > ax0 + 1.0f) ? ax1 : ax0 + 1.0f, ty1),
+                          ui_col(i == hs->axis_index ? UI_COL_ACCENT_FILL : UI_COL_MUTED_DIM));
+        if (i > 0) dl->AddLine(ImVec2(ax0, p0.y + pad * 0.5f), ImVec2(ax0, p1.y - pad * 0.5f), ui_col(UI_COL_AMBER),
+                               ui_px(2.0f));
+    };
+
+    /* záložky: trojúhelník nahoře (neplatné tlumeně) */
+    const float tri = ui_px(4.0f);
+    for (unsigned i = 0; i < nbm; i++)
+    {
+        if (bm[i].step < begin || bm[i].step > end) continue;
+        const float bx = RP_TL_X(bm[i].step);
+        dl->AddTriangleFilled(ImVec2(bx - tri, p0.y + 1.0f), ImVec2(bx + tri, p0.y + 1.0f), ImVec2(bx, p0.y + 1.0f + tri * 1.5f),
+                              ui_col(bm[i].valid ? UI_COL_TEXT : UI_COL_TEXT_DISABLED));
+    };
+
+    /* poloha stroje, při tažení i vybraný krok */
+    const float nx = RP_TL_X(now);
+    dl->AddLine(ImVec2(nx, p0.y + 1.0f), ImVec2(nx, p1.y - 1.0f), ui_col(UI_COL_ACCENT), ui_px(2.0f));
+    const float mx = ImGui::GetIO().MousePos.x;
+    const float frac = (x1 > x0) ? ((mx < x0 ? x0 : (mx > x1 ? x1 : mx)) - x0) / (x1 - x0) : 0.0f;
+    const uint64_t pick = begin + (uint64_t)((double)frac * span + 0.5);
+    if (active && paused)
+    {
+        s_tl_drag = true;
+        const float gx = x0 + frac * (x1 - x0);
+        dl->AddLine(ImVec2(gx, p0.y + 1.0f), ImVec2(gx, p1.y - 1.0f), ui_col(UI_COL_TEXT), ui_px(1.0f));
+    };
+    if (s_tl_drag && ImGui::IsItemDeactivated())
+    {
+        s_tl_drag = false;
+        if (paused && pick != now && dbg_ui_step_back_available(NULL)) (void)dbg_ui_step_back_goto(pick);
+    };
+    if (hovered)
+    {
+        char tip[160];
+        g_snprintf(tip, sizeof(tip), _("Step %llu - click or drag to go there (in a pause)."), (unsigned long long)pick);
+        ui_tooltip(tip);
+    };
+#undef RP_TL_X
+}
+
+
+/**
+ * @brief Záložky a návrat na předchozí polohu (E6) pod časovou osou.
+ *
+ * Řádek přes celou šířku: pole jména a Add Bookmark (prázdné jméno = "B" + číslo);
+ * pod ním záložky: jméno, krok, Go (skok, dbg_ui_bookmark_goto()) a Delete.
+ * Řádek s Back to Previous Position (dbg_ui_history_back(), hloubka
+ * zásobníku v popisku). Skoky a Back jen v pauze.
+ *
+ * @param bm    Záložky (zveřejněná kopie).
+ * @param nbm   Počet záložek.
+ * @param depth Platné předchozí polohy.
+ * @pre UI vlákno, uvnitř formuláře okna, osa běží.
+ */
+static void rp_history_bookmarks(const st_TIMETRAVEL_BOOKMARK *bm, unsigned nbm, unsigned depth)
+{
+    const bool paused = EMULATOR_TEST_PAUSED;
+    char buf[96];
+
+    ui_form_row_wide();
+    const char *add_label = _L("Add Bookmark");
+    const float add_w = ImGui::CalcTextSize(add_label, NULL, true).x + 2.0f * ui_px(UI_BUTTON_PAD_X);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - add_w - ui_px(UI_ROW_GAP));
+    (void)ImGui::InputTextWithHint("##rp_bm_name", _("bookmark name"), s_bm_name, sizeof(s_bm_name));
+    ImGui::SameLine(0.0f, ui_px(UI_ROW_GAP));
+    if (ui_button_ex(add_label, UI_BUTTON_DEFAULT, ImVec2(add_w, ui_px(UI_CONTROL_H)), ImDrawFlags_RoundCornersAll))
+    {
+        if (!s_bm_name[0]) g_snprintf(s_bm_name, sizeof(s_bm_name), "B%u", nbm + 1u);
+        if (dbg_ui_bookmark_set(s_bm_name, false) == TIMETRAVEL_BM_FULL)
+            ui_tooltip(_("Too many bookmarks; delete one first."));
+        s_bm_name[0] = '\0';
+    };
+
+    for (unsigned i = 0; i < nbm; i++)
+    {
+        ImGui::PushID((int)i);
+        ui_form_row_wide();
+        g_snprintf(buf, sizeof(buf), _("%s - step %llu"), bm[i].name, (unsigned long long)bm[i].step);
+        if (!bm[i].valid) ImGui::PushStyleColor(ImGuiCol_Text, ui_col(UI_COL_TEXT_DISABLED));
+        ImGui::TextUnformatted(buf);
+        if (!bm[i].valid) ImGui::PopStyleColor();
+        if (!bm[i].valid) ui_tooltip(_("The history at this bookmark was cut; it cannot be reached any more."));
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!paused || !bm[i].valid);
+        if (ImGui::SmallButton(_L("Go"))) (void)dbg_ui_bookmark_goto(bm[i].name);
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::SmallButton(_L("Delete"))) (void)dbg_ui_bookmark_set(bm[i].name, true);
+        ImGui::PopID();
+    };
+
+    ui_form_row_wide();
+    g_snprintf(buf, sizeof(buf), _("Back to Previous Position (%u)###rp_hist_back"), depth);
+    ImGui::BeginDisabled(!paused || depth == 0);
+    if (ui_action_button(buf, UI_BUTTON_DEFAULT, 0.0f, NULL)) (void)dbg_ui_history_back();
+    ImGui::EndDisabled();
+    ui_tooltip(_("Go back to where the machine was before the last step back, backward search, jump or bookmark."));
+}
+
+
 /**
  * @brief Oddíl Step-Back History okna Replay Control (historie kroku zpět, replay.h).
  *
@@ -160,8 +323,10 @@ static bool rp_action(const char *label, bool enabled, float width, const char *
  * (kontrolka a text dbg_ui_history_state_text()), a když osa běží, Started
  * (důvod začátku), Length (snímky a čas od začátku po konec osy), Memory
  * (tenký ukazatel paměti checkpointů proti rozpočtu, MiB a počet
- * checkpointů) a Cuts; pod nimi tlačítka Go to end a Resume live here
- * (jen v minulosti a v pauze) a nápověda podle nastavení.
+ * checkpointů), Cuts a časová osa přes celou šířku (rp_history_timeline()); pod nimi
+ * tlačítka Go to end a Resume live here (jen v minulosti a v pauze),
+ * záložky a Back to Previous Position (rp_history_bookmarks()) a nápověda
+ * podle nastavení.
  *
  * @param st  Stav replay (replay_get_status()).
  * @param fps Snímky za sekundu pro převod délky na čas.
@@ -211,6 +376,15 @@ static void rp_history_section(const st_REPLAY_STATUS *st, unsigned fps)
         ImGui::TextUnformatted(buf);
     };
 
+    st_TIMETRAVEL_BOOKMARK bm[TIMETRAVEL_BOOKMARK_MAX];
+    unsigned depth = 0;
+    const unsigned nbm = timetravel_bookmark_snapshot(bm, TIMETRAVEL_BOOKMARK_MAX, &depth);
+    if (hs->active)
+    {
+        ui_form_row_wide();
+        rp_history_timeline(hs, bm, nbm);
+    };
+
     /* Akce v minulosti: tytéž jako v pruhu okna Debugger */
     const bool paused = EMULATOR_TEST_PAUSED;
     const bool past = hs->active && hs->past;
@@ -228,6 +402,8 @@ static void rp_history_section(const st_REPLAY_STATUS *st, unsigned fps)
     ImGui::BeginDisabled(!(past && paused));
     if (ui_action_button(_L("Resume live here"), UI_BUTTON_DEFAULT, btn_w, NULL)) (void)dbg_ui_history_resume_live();
     ImGui::EndDisabled();
+
+    if (hs->active) rp_history_bookmarks(bm, nbm, depth);
 
     if (hs->setting == REPLAY_HIST_ALWAYS)
         ui_form_hint_wide(_("The history runs all the time; a change it cannot repeat starts a new one."));
