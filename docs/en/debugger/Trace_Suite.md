@@ -322,7 +322,7 @@ Each subsystem generates its own manifest `<name>.json`:
   "platform": "MZ-800",
   "pxclk_freq": 17734475,
   "cpu_divider": 5,
-  "pxclk_per_screen": 97344,
+  "pxclk_per_screen": 354432,
   "truncated": false,
   "truncated_reason": "",
   "chunks": [
@@ -364,8 +364,10 @@ length, a record with `insn_length` 0 is an interrupt acknowledge
 [cputrack format](formats/CPU-track_format.md).
 
 HALT/self-loop collapse: repeated execution of the same insn (HALT,
-JP $, JR $-2) is collapsed into a single event with wait_clk = the
-summed time.
+JP $, JR $-2, the repeating iterations of LDIR / LDDR / CPIR / CPDR /
+INIR / INDR / OTIR / OTDR and DJNZ $) is collapsed into a single event
+with wait_clk = the summed time; the last iteration of a block
+instruction is a separate event.
 
 ### iorqlog (24 B)
 

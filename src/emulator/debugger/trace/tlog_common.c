@@ -114,18 +114,60 @@ uint64_t tlog_common_get_pxclk_total ( void )
     return gdg_get_total_ticks ( );
 }
 
+/**
+ * @brief Číslo snímku a poloha v něm pro aktuální čas GDG, navzájem shodné.
+ *
+ * Konec snímku se zpracuje až s událostí konce posledního řádku, nejdřív na
+ * hranici instrukce (nebo při přístupu uvnitř instrukce). Čas GDG
+ * (g_gdg.total_elapsed.ticks) tak může být už za koncem snímku, zatímco
+ * g_gdg.total_elapsed.screens se ještě nezvýšil. Záznam pořízený v tu chvíli
+ * (například HS_END posledního řádku, který se zapisuje před
+ * gdg_on_screen_done_event()) by nesl číslo snímku o 1 menší. Funkce takový
+ * čas přičte k následujícímu snímku: MZ-800 podle přetečení virtuální
+ * pozice za poslední řádek (gdg_get_beam_vpos(), počítá i se zkrácením
+ * řádků bitem CKSW), MZ-700 a MZ-1500 podle délky snímku VIDEO_SCREEN_TICKS.
+ *
+ * @param[out] screens  Počet celých snímků (může být o 1 větší než
+ *                      g_gdg.total_elapsed.screens).
+ * @param[out] pxclk_in Virtuální pozice v tomto snímku (řádek *
+ *                      VIDEO_SCREEN_WIDTH + sloupec), 0..VIDEO_SCREEN_TICKS-1.
+ * @pre Emu vlákno, nebo pauza.
+ */
+static void tlog_common_frame_position ( uint32_t *screens, uint32_t *pxclk_in )
+{
+    uint32_t s = g_gdg.total_elapsed.screens;
+#if MZARCH == 800
+    /* Virtuální pozice (řádek * VIDEO_SCREEN_WIDTH + sloupec): dekódování
+     * dělením VIDEO_SCREEN_WIDTH platí i v řádcích zkrácených bitem CKSW.
+     * Za posledním řádkem vrátí řádek 0, tedy menší řádek než beam_row. */
+    unsigned v = gdg_get_beam_vpos ( g_gdg.total_elapsed.ticks );
+    if ( ( v / VIDEO_SCREEN_WIDTH ) < g_gdg.beam_row ) {
+        s++;
+    }
+#else
+    /* Bez CKSW jsou to tiky od začátku snímku (gdg_get_beam_vpos() = ticks). */
+    unsigned v = g_gdg.total_elapsed.ticks;
+    if ( v >= VIDEO_SCREEN_TICKS ) {
+        v -= VIDEO_SCREEN_TICKS;
+        s++;
+    }
+#endif
+    *screens = s;
+    *pxclk_in = v;
+}
+
 uint32_t tlog_common_get_screens_total ( void )
 {
-    return g_gdg.total_elapsed.screens;
+    uint32_t s, v;
+    tlog_common_frame_position ( &s, &v );
+    return s;
 }
 
 uint32_t tlog_common_get_pxclk_in_screen ( void )
 {
-    /* Virtuální pozice (řádek * VIDEO_SCREEN_WIDTH + sloupec): dekódování
-     * dělením VIDEO_SCREEN_WIDTH platí i v řádcích zkrácených bitem CKSW
-     * (MZ-800). Bez CKSW a na ostatních platformách jsou to tiky od začátku
-     * snímku. */
-    return gdg_get_beam_vpos ( g_gdg.total_elapsed.ticks );
+    uint32_t s, v;
+    tlog_common_frame_position ( &s, &v );
+    return v;
 }
 
 uint64_t tlog_common_get_cpuclk_total ( void )
@@ -264,7 +306,7 @@ static int do_flush_chunk ( st_TLOG_WRITER *w,
  *   "platform": "MZ-800",
  *   "pxclk_freq": 17734475,
  *   "cpu_divider": 5,
- *   "pxclk_per_screen": 97344,
+ *   "pxclk_per_screen": 354432,
  *   "start_pxclk": 12345,
  *   "start_cpuclk": 2469,
  *   "start_screens": 0,

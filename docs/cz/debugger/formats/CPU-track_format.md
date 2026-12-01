@@ -163,6 +163,32 @@ Externí re-simulátor pozná collapsed HALT jednoduše: opcode = `0x76`
 (HALT) + nenulové `wait_clk`. Pozná collapsed self-loop: instrukce
 mění PC na PC, a `wait_clk` > 0.
 
+#### Blokové instrukce a `DJNZ $`
+
+Pravidlo platí pro **každou** instrukci, po které PC zůstane na její adrese,
+nejen pro HALT a skoky na sebe. Sbalí se proto i opakující se iterace
+blokových instrukcí (`LDIR`, `LDDR`, `CPIR`, `CPDR`, `INIR`, `INDR`, `OTIR`,
+`OTDR`) a `DJNZ $`:
+
+- iterace, po kterých se instrukce opakuje, tvoří **jeden** sbalený záznam
+  (`t_std` = 0, `wait_clk` = součet jejich standardních T-stavů a WAIT);
+- poslední iterace (PC jde dál) je samostatný běžný záznam s `t_std` =
+  standardní délka nekončící iterace (16 u blokové instrukce, 8 u `DJNZ`).
+
+Důsledek pro statistiky: kdo z cputrack počítá provedení instrukcí, dostane
+u `LDIR` přes 1000 bajtů dva záznamy, ne 1000. Počet iterací:
+
+- **formát v2:** jen odhad. Opakující iterace má 21 T (`LDIR` a ostatní) nebo
+  13 T (`DJNZ`), ale `wait_clk` obsahuje i WAIT (například u přesunu do VRAM),
+  takže `wait_clk / 21` počet nadhodnotí;
+- **formát v3:** přesně z registrů: sbalený záznam nese registry po poslední
+  opakující iteraci, předchozí záznam registry před první iterací. U `LDIR`
+  a ostatních blokových instrukcí s BC je počet opakujících iterací rozdíl
+  BC, u `INIR`, `INDR`, `OTIR`, `OTDR` a `DJNZ` rozdíl B.
+
+Počty provedení podle adres dává přesně CDL (Memory Heatmap), který
+započítá každou iteraci.
+
 ## Formát v3: záznam s registry (32 B)
 
 Se zapnutou volbou `regs` (menu `Record registers`, INI `regs = 1`, CLI
@@ -185,7 +211,7 @@ Druh záznamu (bajt 31, bity 0-3):
 | Hodnota | Druh | Stav v bajtech 12-30 |
 |---------|------|----------------------|
 | 0 | instrukce | po instrukci |
-| 1 | sbalená smyčka (HALT, smyčka na sebe; `t_std` 0, čas ve `wait_clk`) | po poslední sbalené iteraci |
+| 1 | sbalená smyčka (HALT, smyčka na sebe, opakující iterace blokové instrukce nebo `DJNZ $`; `t_std` 0, čas ve `wait_clk`) | po poslední sbalené iteraci |
 | 2 | přijetí přerušení (`insn_length` 0) | po přijetí (PC = obsluha, SP o 2 níž, IFF vynulované) |
 | 3 | synchronizace (`insn_length` 0FEh) | aktuální stav CPU |
 

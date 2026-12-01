@@ -163,7 +163,7 @@ state_bitmask = 0 (= pole nepoužité, edge je v poli `edge`).
   "platform": "MZ-800",
   "pxclk_freq": 17734475,
   "cpu_divider": 5,
-  "pxclk_per_screen": 97344,
+  "pxclk_per_screen": 354432,
   "truncated": false,
   "truncated_reason": "",
   "chunks": [
@@ -176,37 +176,39 @@ state_bitmask = 0 (= pole nepoužité, edge je v poli `edge`).
     "start_screens": 0,
     "start_cpuclk": 0,
     "event_record_size": 24,
-    "initial_state": {
-      "interrupt_bus": {
-        "raw": "0x00",
-        "ctc2_pio_pc2": false,
-        "pioz80": false,
-        "fdc": false
-      },
-      "cpu_int": {
-        "im_mode": 1,
-        "iff1": false,
-        "iff2": false
-      },
-      "pioz80": {
-        "armed": false,
-        "ready": false,
-        "interrupt_vector": "0x00"
-      }
+    "initial_interrupt_bus": 0,
+    "initial_pioz80": {
+      "pa_masked_input": 0,
+      "pb_masked_input": 0,
+      "pa_icmask": 0,
+      "pb_icmask": 0,
+      "pa_io_mask": 0,
+      "pb_io_mask": 0,
+      "pa_icena": 0,
+      "pb_icena": 0,
+      "interrupt": 0
     }
   }
 }
 ```
 
-### Initial state (subsys_header.initial_state)
+### Počáteční stav (subsys_header)
 
-- `interrupt_bus` - snímek hodnoty interrupt sběrnice v okamžiku
-  startu recordingu, s rozpisem aktivních zdrojů.
-- `cpu_int` - počáteční CPU IM mode + IFF flagy.
-- `pioz80` - počáteční PIO-Z80 stav (armed, ready, vektorová adresa).
+- `initial_interrupt_bus` - stav linek přerušení na začátku záznamu
+  (bit 0 CTC2, bit 1 Z80 PIO, bit 2 FDC). Je **vždy 0**: intlog začíná se
+  všemi linkami v klidu, linka aktivní už při startu se objeví jako
+  náběžná hrana v prvním zpracování (`edge` = rising).
+- `initial_pioz80` (jen platformy se Z80 PIO) - registry Z80 PIO při
+  startu: `pa_masked_input` / `pb_masked_input` (vstupy brány po masce
+  I/O, inverzi a masce přerušení, ze kterých vznikají hrany per-pin
+  událostí), `pa_icmask` / `pb_icmask` (maska přerušení, 0 = bit
+  sledován), `pa_io_mask` / `pb_io_mask` (1 = vstup), `pa_icena` /
+  `pb_icena` (1 = přerušení brány povoleno), `interrupt` (bit 0 INT,
+  bit 1 IEO).
 
-Initial state + sekvence events = kompletní rekonstrukce interrupt
-historie.
+Stav procesoru (IM, IFF) ani vektor v hlavičce nejsou: IM a IFF nese
+událost EI, vektor událost IRQ_ACK_IM2. Počáteční stav + sekvence
+events = rekonstrukce historie přerušení od startu záznamu.
 
 ## Coverage
 

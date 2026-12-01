@@ -44,8 +44,8 @@ události samy nesou veškerý kontext (port, value, source addr).
 
 ### Pole pxclk_total / screens_total / pxclk_in_screen
 
-Absolutní pxCLK timestamp + raster pozice v okamžiku začátku I/O
-operace. Tři redundantní hodnoty pro odolnost (parser nepotřebuje
+Absolutní pxCLK timestamp + raster pozice v okamžiku, kdy emulátor přístup
+provede. Tři redundantní hodnoty pro odolnost (parser nepotřebuje
 záhlaví pro převod):
 
 - `pxclk_total` = celkový počet pxCLK od resetu emulátoru
@@ -53,6 +53,28 @@ záhlaví pro převod):
 - `pxclk_in_screen` = pxCLK uvnitř aktuální obrazovky (0..pxclk_per_screen-1)
 
 Vztah: `pxclk_total = screens_total * pxclk_per_screen + pxclk_in_screen`.
+Na MZ-800 s bitem CKSW (zkrácené řádky) je `pxclk_in_screen` virtuální
+pozice řádek * 1136 + sloupec a vztah s `pxclk_total` platí jen bez zkrácení.
+
+**Který okamžik I/O cyklu.** Jádro Z80 volá obsluhu portu až po přičtení
+celého I/O M-cyklu (4 T) a čekacích taktů (WAIT). Čas záznamu je proto
+**konec I/O M-cyklu**, ne jeho začátek. Ve stejném okamžiku se zápis
+v emulátoru projeví (paleta, border, mapování paměti) a stejný čas má
+záznam GDG_BANKING v hwlogu.
+
+| Instrukce | Kde je konec I/O M-cyklu |
+|-----------|--------------------------|
+| `IN A,(n)`, `OUT (n),A`, `IN r,(C)`, `OUT (C),r` | konec instrukce (I/O cyklus je poslední) |
+| `INI`, `IND`, `INIR`, `INDR` | po něm ještě zápis do paměti (3 T) |
+| `OUTI`, `OUTD`, `OTIR`, `OTDR` | 1 T před koncem iterace (pořadí cyklů v jádru emulátoru) |
+
+Příklad: `OUT (0E0h),A` (11 T) začíná v 660 px, záznam má 715 px (konec
+instrukce), I/O M-cyklus začíná v 715 - 4 * 5 = 695 px. Obecně začátek
+I/O M-cyklu = `pxclk_total - (4 + WAIT) * cpu_divider`, kde WAIT plyne
+z pole `pulse_duration_pxclk` (níže).
+
+U `MREQ_MAPPED` je čas konec paměťového cyklu, ve kterém procesor
+registr čte nebo zapisuje.
 
 ### Pole event_type
 
@@ -60,7 +82,15 @@ Vztah: `pxclk_total = screens_total * pxclk_per_screen + pxclk_in_screen`.
 |---------|--------|-------|
 | `0` | `IORQLOG_EVENT_IORQ` | Standardní IORQ na mapovaný I/O port (= byl obsloužen některým chipem). |
 | `1` | `IORQLOG_EVENT_MREQ_MAPPED` | MREQ na memory-mapped port (0xE000-0xE008 v MZ-700 mode s namapovanou horní ROM). |
-| `2` | `IORQLOG_EVENT_IORQ_UNCONNECTED` | IORQ na nemapovaný port -> "duch sběrnice" hodnota z bus latch. |
+| `2` | `IORQLOG_EVENT_IORQ_UNCONNECTED` | IORQ, na který žádný čip nebudí data -> "duch sběrnice" hodnota z bus latch. Na MZ-800 sem patří i `IN (0E0h)` a `IN (0E1h)`, které mají vedlejší efekt (viz níže). |
+
+**`IN (0E0h)` a `IN (0E1h)` na MZ-800:** čtení nikdo nebudí (vrací
+ducha sběrnice, typ 2), ale přepne mapování paměti: 0E0h připojí VRAM,
+0E1h ji odpojí. Záznamy typu 2 proto nejde zahodit jako "čtení volného
+portu". hwlog zapisuje GDG_BANKING jen pro `OUT` na 0E0h až 0E6h
+a počáteční stav hwlogu mapu paměti neobsahuje, takže mapování
+z hwlogu samotného nezrekonstruujete; je potřeba přibrat i tyto záznamy
+iorqlog.
 
 ### Pole direction
 
@@ -97,19 +127,28 @@ Cílový port (pro IORQ) nebo cílová adresa (pro MREQ_MAPPED).
 ### Pole value
 
 Bajt přečtený (IN) nebo zapsaný (OUT). Pro **IORQ_UNCONNECTED IN**
-je to "ghost" hodnota z bus latch (typ. poslední value na sběrnici,
-nebo 0xFF).
+je to "ghost" hodnota z bus latch (poslední bajt, který šel po datové
+sběrnici; u `IN A,(n)` tedy operand `n`).
 
 ### Pole pulse_duration_pxclk
 
-Délka I/O cyklu v pxCLK (= šířka IORQ pulzu na sběrnici). Standardní
-Z80 IORQ trvá ~3 T-state cycles. Pokud byl udělen WAIT (= chip nestihl),
-pulz je delší.
+Délka pulzu /IORQ v pxCLK: 2,5 T bez čekání plus čekací takty (WAIT),
+které přidal tento I/O cyklus:
 
-| Hodnota | Význam |
-|---------|--------|
-| `0` | Nezaznamenáno (současná implementace defauluje na 0). |
-| `>0` | Skutečná délka v pxCLK. Pro převod na T-states: `t_states = pulse / cpu_divider`. |
+`pulse_duration_pxclk = floor(5 * cpu_divider / 2) + WAIT * cpu_divider`,
+nasyceno na 255.
+
+| Platforma | `cpu_divider` | Bez WAIT |
+|-----------|---------------|----------|
+| MZ-800, MZ-700 PAL | 5 | 12 |
+| MZ-700 NTSC, MZ-1500 | 4 | 10 |
+
+Na MZ-800 je 12 u každého I/O bez čekání; zápis na PSG (0F2h) čeká 19 až
+34 T, tedy 107 až 182. Počet čekacích taktů:
+`WAIT = (pulse_duration_pxclk - floor(5 * cpu_divider / 2)) / cpu_divider`
+(při 255 může být skutečný WAIT větší). Délka 2,5 T odpovídá pulzu /IORQ
+12,5 px změřenému na MZ-800 u `OUT` bez čekání. Záznamy `MREQ_MAPPED`
+mají 0 (žádný pulz /IORQ).
 
 ## Manifest `<name>.json`
 
@@ -119,7 +158,7 @@ pulz je delší.
   "platform": "MZ-800",
   "pxclk_freq": 17734475,
   "cpu_divider": 5,
-  "pxclk_per_screen": 97344,
+  "pxclk_per_screen": 354432,
   "truncated": false,
   "truncated_reason": "",
   "chunks": [
@@ -154,15 +193,16 @@ iorqlog emituje **všechny tři event types**:
   - **MZ-800** mapuje E000-E008 jen v MZ-700 mode (DMD bit 3 = 1) s
     namapovanou horní ROM (ROM_E000) **a NE Prohibited stav** (= jinak
     je tam buď horní ROM, mapped ports area "off" 0xFF v 800 native,
-    nebo 0x1A shadow byte v Prohibited - žádný chip access se nekoná)
-  - Read side: $E009-$E00F v 700 mode vrací 0x1A shadow byte
-    (nezávisle na PIO/CTC stavu) - MREQ_MAPPED event NEFIRE
+    nebo v Prohibited poslední bajt na sběrnici - žádný chip access se
+    nekoná)
+  - Read side: $E009-$E00F v 700 mode nikdo nebudí, čte se poslední bajt
+    na datové sběrnici (u datového čtení poslední bajt instrukce; změřeno
+    na MZ-800) - MREQ_MAPPED event NEFIRE
   - Filtrace na reálné CPU instr (ne debug browser nebo load operace)
 - **`IORQ_UNCONNECTED`** - ghost reads na nemapované porty se detekují
   podle toho, zda žádný chip access nepoznal port (= retval z bus latch).
 
-`pulse_duration_pxclk` je vždy 0 (extrakt přesné délky IORQ pulzu
-z logging cesty není v aktuálním emu k dispozici).
+`pulse_duration_pxclk` nese délku pulzu /IORQ včetně WAIT (viz pole výše).
 
 ## Použití
 

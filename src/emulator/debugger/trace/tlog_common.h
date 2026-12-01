@@ -508,12 +508,27 @@ void tlog_common_set_disk_flush_hook ( tlog_disk_flush_hook_fn fn );
 uint64_t tlog_common_get_pxclk_total ( void );
 
 /**
- * @brief Získat aktuální screens count.
+ * @brief Získat aktuální počet celých snímků.
+ *
+ * Čas za koncem snímku, jehož konec ještě nebyl zpracovaný (událost konce
+ * posledního řádku, nejdřív na hranici instrukce), přičte k následujícímu
+ * snímku, shodně s tlog_common_get_pxclk_in_screen().
+ *
+ * @return Počet celých snímků od startu emulace.
+ * @pre Emu vlákno, nebo pauza.
  */
 uint32_t tlog_common_get_screens_total ( void );
 
 /**
- * @brief Získat aktuální pxCLK uvnitř aktuálního screenu.
+ * @brief Získat aktuální pozici uvnitř snímku.
+ *
+ * Virtuální pozice řádek * VIDEO_SCREEN_WIDTH + sloupec (na MZ-800 platí
+ * i v řádcích zkrácených bitem CKSW; bez CKSW a na MZ-700 a MZ-1500 jsou to
+ * tiky od začátku snímku), vždy 0..VIDEO_SCREEN_TICKS-1 a ve stejném snímku
+ * jako tlog_common_get_screens_total().
+ *
+ * @return Pozice v pxCLK.
+ * @pre Emu vlákno, nebo pauza.
  */
 uint32_t tlog_common_get_pxclk_in_screen ( void );
 
@@ -544,7 +559,7 @@ uint32_t tlog_common_get_pxclk_freq ( void );
 uint32_t tlog_common_get_cpu_divider ( void );
 
 /**
- * @brief Získat počet pxCLK per screen (typ. 97344 pro MZ-800).
+ * @brief Získat počet pxCLK per screen (MZ-800 354432 = 1136 * 312).
  */
 uint32_t tlog_common_get_pxclk_per_screen ( void );
 

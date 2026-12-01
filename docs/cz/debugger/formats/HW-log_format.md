@@ -58,13 +58,14 @@ MZ-800 sémantika:
 - E2 = ROM 0000 ON
 - E3 = ROM E000 ON
 - E4 = ALL ON (= ROM 0000 + ROM E000, deaktivuje Prohibited)
-- E5 = aktivuje Prohibited mode (cteni $E000-$FFFF vrací 0x1A shadow byte)
+- E5 = aktivuje Prohibited mode (čtení $E000-$FFFF vrací poslední bajt na
+  datové sběrnici, u datového čtení poslední bajt instrukce; změřeno na MZ-800)
 - E6 = deaktivuje Prohibited mode (vrátí na default mapping per ROM_E000 / DMD)
 
 MZ-700 sémantika (po refaktoru sjednoceno s MZ-800):
 - E0..E4 stejné jako mz800
-- E5 = aktivuje Prohibited mode (= unmap ROM E800/code, čtení $E800-$FFFF
-  vrací 0xFF; $F000-$FFFF rovněž 0xFF)
+- E5 = aktivuje Prohibited mode (= odpojí horní ROM: čtení $E010-$EFFF
+  a $F000-$FFFF vrací 0xFF; mapované porty $E000-$E00F zůstávají)
 - E6 = deaktivuje Prohibited mode (= remap ROM E800)
 
 MZ-1500 sémantika:
@@ -146,6 +147,31 @@ sub_event_type:
 Payload: 6 nul u hran synchronizace (timestamp v hlavičce eventu je
 dostatečný). U CKSW: `[0]` addr_low, `[1]` addr_high, `[2]` zapsaný
 bajt (bit 7 = CKSW).
+
+#### Čas hran synchronizace
+
+Čas záznamu hrany je okamžik, kdy emulátor událost zpracoval: na hranici
+instrukce, nebo dřív, když procesor uprostřed instrukce přistoupí na
+port nebo do VRAM. Záznam je proto za skutečnou hranou nejvýš o délku
+jedné instrukce včetně čekání (v záznamu Batman Demo až 160 px, 32 T),
+na pixel přesně na něj spoléhat nejde. Poloha hran v řádku je v emulátoru
+pevná. MZ-800 bez zkrácení řádků (CKSW = 0):
+
+| Hrana | Řádek | Sloupec |
+|-------|-------|---------|
+| HBLN_END | každý | 150 |
+| HBLN_START | každý | 790 |
+| HS_START | každý | 928 |
+| HS_END | každý | konec řádku (sloupec 0 dalšího řádku) |
+| VBLN_END | 45 | 790 |
+| VBLN_START | 245 | 790 |
+| VS_END | 0 | 792 |
+| VS_START | 287 | 792 |
+
+Nejmenší sloupec hrany v záznamu je tato poloha, ostatní jsou o čekání
+na hranici instrukce dál. HS_END posledního řádku má `screens_total`
+a `pxclk_in_screen` už následujícího snímku (verze 2.0.7 v něm zapisovala
+číslo snímku o 1 menší).
 
 #### Decimace HS / HBLN
 
@@ -392,7 +418,7 @@ duální logování je úmyslné a doporučené.
   "platform": "MZ-800",
   "pxclk_freq": 17734475,
   "cpu_divider": 5,
-  "pxclk_per_screen": 97344,
+  "pxclk_per_screen": 354432,
   "truncated": false,
   "chunks": [...],
   "subsys_header": {

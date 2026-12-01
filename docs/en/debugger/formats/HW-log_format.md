@@ -59,15 +59,17 @@ MZ-800 semantics:
 - E2 = ROM 0000 ON
 - E3 = ROM E000 ON
 - E4 = ALL ON (= ROM 0000 + ROM E000, deactivates Prohibited)
-- E5 = activates Prohibited mode (reads of $E000-$FFFF return 0x1A
-  shadow byte)
+- E5 = activates Prohibited mode (reads of $E000-$FFFF return the last
+  byte on the data bus, for a data read the last byte of the instruction;
+  measured on the MZ-800)
 - E6 = deactivates Prohibited mode (returns to default mapping per
   ROM_E000 / DMD)
 
 MZ-700 semantics (after refactor unified with MZ-800):
 - E0..E4 same as mz800
-- E5 = activates Prohibited mode (= unmap ROM E800/code, reads of
-  $E800-$FFFF return 0xFF; $F000-$FFFF also 0xFF)
+- E5 = activates Prohibited mode (= disconnects the upper ROM: reads of
+  $E010-$EFFF and $F000-$FFFF return 0xFF; the mapped ports $E000-$E00F
+  stay)
 - E6 = deactivates Prohibited mode (= remap ROM E800)
 
 MZ-1500 semantics:
@@ -149,6 +151,32 @@ sub_event_type:
 Payload: 6 zeros for the sync edges (the timestamp in the event header
 is sufficient). For CKSW: `[0]` addr_low, `[1]` addr_high, `[2]` the
 byte written (bit 7 = CKSW).
+
+#### Time of the sync edges
+
+The record time of an edge is the moment the emulator processed the
+event: at an instruction boundary, or earlier when the CPU accesses a
+port or the VRAM in the middle of an instruction. The record is therefore
+behind the real edge by at most the length of one instruction including
+waiting (up to 160 px, 32 T, in a recording of Batman Demo); it cannot
+be relied on to the pixel. The position of the edges in a row is fixed
+in the emulator. MZ-800 without shortened rows (CKSW = 0):
+
+| Edge | Row | Column |
+|------|-----|--------|
+| HBLN_END | every | 150 |
+| HBLN_START | every | 790 |
+| HS_START | every | 928 |
+| HS_END | every | end of the row (column 0 of the next row) |
+| VBLN_END | 45 | 790 |
+| VBLN_START | 245 | 790 |
+| VS_END | 0 | 792 |
+| VS_START | 287 | 792 |
+
+The smallest column of an edge in a recording is this position, the
+others are later by the wait for an instruction boundary. HS_END of the
+last row has `screens_total` and `pxclk_in_screen` of the next frame
+already (version 2.0.7 wrote a frame number smaller by 1 in it).
 
 #### HS / HBLN decimation
 
@@ -402,7 +430,7 @@ levels; dual logging is intentional and recommended.
   "platform": "MZ-800",
   "pxclk_freq": 17734475,
   "cpu_divider": 5,
-  "pxclk_per_screen": 97344,
+  "pxclk_per_screen": 354432,
   "truncated": false,
   "chunks": [...],
   "subsys_header": {

@@ -308,7 +308,7 @@ Každý subsystém generuje vlastní manifest `<name>.json`:
   "platform": "MZ-800",
   "pxclk_freq": 17734475,
   "cpu_divider": 5,
-  "pxclk_per_screen": 97344,
+  "pxclk_per_screen": 354432,
   "truncated": false,
   "truncated_reason": "",
   "chunks": [
@@ -350,7 +350,9 @@ obsluhy, `t_std` = T-stavy přijetí). Detail viz
 [formát cputrack](formats/CPU-track_format.md).
 
 HALT/self-loop collapse: opakované vykonání stejné instr (HALT, JP $,
-JR $-2) se sbalí do jediného eventu s wait_clk = sumovaný čas.
+JR $-2, opakující iterace LDIR / LDDR / CPIR / CPDR / INIR / INDR / OTIR /
+OTDR a DJNZ $) se sbalí do jediného eventu s wait_clk = sumovaný čas;
+poslední iterace blokové instrukce je samostatný event.
 
 ### iorqlog (24 B)
 

@@ -170,6 +170,38 @@ An external re-simulator detects a collapsed HALT trivially: opcode =
 `0x76` (HALT) + non-zero `wait_clk`. It detects a collapsed self-loop:
 the instruction changes PC to PC, and `wait_clk` > 0.
 
+#### Block instructions and `DJNZ $`
+
+The rule applies to **every** instruction that leaves PC at its own
+address, not only to HALT and jumps to themselves. The repeating
+iterations of block instructions (`LDIR`, `LDDR`, `CPIR`, `CPDR`, `INIR`,
+`INDR`, `OTIR`, `OTDR`) and `DJNZ $` are therefore collapsed too:
+
+- the iterations after which the instruction repeats form **one**
+  collapsed record (`t_std` = 0, `wait_clk` = sum of their standard
+  T-states and WAIT);
+- the last iteration (PC moves on) is a separate ordinary record with
+  `t_std` = the standard length of a final iteration (16 for a block
+  instruction, 8 for `DJNZ`).
+
+Consequence for statistics: counting executed instructions from cputrack
+gives two records for an `LDIR` over 1000 bytes, not 1000. The number of
+iterations:
+
+- **format v2:** only an estimate. A repeating iteration takes 21 T
+  (`LDIR` and the others) or 13 T (`DJNZ`), but `wait_clk` includes WAIT
+  too (for example when moving data to VRAM), so `wait_clk / 21`
+  overestimates the count;
+- **format v3:** exact, from the registers: the collapsed record carries
+  the registers after the last repeating iteration, the previous record
+  the registers before the first iteration. For `LDIR` and the other block
+  instructions using BC the number of repeating iterations is the
+  difference of BC, for `INIR`, `INDR`, `OTIR`, `OTDR` and `DJNZ` the
+  difference of B.
+
+Exact execution counts per address come from the CDL (Memory Heatmap),
+which counts every iteration.
+
 ## Format v3: record with registers (32 B)
 
 With the option `regs` on (menu `Record registers`, INI `regs = 1`, CLI
@@ -193,7 +225,7 @@ Record kind (byte 31, bits 0-3):
 | Value | Kind | State in bytes 12-30 |
 |-------|------|----------------------|
 | 0 | instruction | after the instruction |
-| 1 | collapsed loop (HALT, loop on itself; `t_std` 0, time in `wait_clk`) | after the last collapsed iteration |
+| 1 | collapsed loop (HALT, loop on itself, repeating iterations of a block instruction or `DJNZ $`; `t_std` 0, time in `wait_clk`) | after the last collapsed iteration |
 | 2 | interrupt acknowledge (`insn_length` 0) | after the acknowledge (PC = handler, SP 2 lower, IFF cleared) |
 | 3 | sync (`insn_length` 0FEh) | current CPU state |
 

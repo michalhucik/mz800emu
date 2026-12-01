@@ -44,8 +44,8 @@ themselves carry all the context (port, value, source addr).
 
 ### Fields pxclk_total / screens_total / pxclk_in_screen
 
-Absolute pxCLK timestamp + raster position at the moment the I/O
-operation starts. Three redundant values for robustness (the parser
+Absolute pxCLK timestamp + raster position at the moment the emulator
+performs the access. Three redundant values for robustness (the parser
 needs no header for conversion):
 
 - `pxclk_total` = total pxCLK count since emulator reset
@@ -54,6 +54,31 @@ needs no header for conversion):
   (0..pxclk_per_screen-1)
 
 Relation: `pxclk_total = screens_total * pxclk_per_screen + pxclk_in_screen`.
+On the MZ-800 with the CKSW bit (shortened rows) `pxclk_in_screen` is the
+virtual position row * 1136 + column, and the relation with `pxclk_total`
+holds only without shortening.
+
+**Which moment of the I/O cycle.** The Z80 core calls the port handler
+only after adding the whole I/O machine cycle (4 T) and the wait states
+(WAIT). The record time is therefore **the end of the I/O machine cycle**,
+not its start. At the same moment the write takes effect in the emulator
+(palette, border, memory mapping), and a GDG_BANKING record in the hwlog
+has the same time.
+
+| Instruction | Where the I/O machine cycle ends |
+|-------------|----------------------------------|
+| `IN A,(n)`, `OUT (n),A`, `IN r,(C)`, `OUT (C),r` | end of the instruction (the I/O cycle is the last one) |
+| `INI`, `IND`, `INIR`, `INDR` | a memory write (3 T) follows it |
+| `OUTI`, `OUTD`, `OTIR`, `OTDR` | 1 T before the end of the iteration (cycle order in the emulator core) |
+
+Example: `OUT (0E0h),A` (11 T) starts at 660 px, the record has 715 px
+(end of the instruction), the I/O machine cycle starts at 715 - 4 * 5 =
+695 px. In general the start of the I/O machine cycle is
+`pxclk_total - (4 + WAIT) * cpu_divider`, with WAIT from the field
+`pulse_duration_pxclk` (below).
+
+For `MREQ_MAPPED` the time is the end of the memory cycle in which the
+CPU reads or writes the register.
 
 ### Field event_type
 
@@ -61,7 +86,15 @@ Relation: `pxclk_total = screens_total * pxclk_per_screen + pxclk_in_screen`.
 |-------|--------|-------------|
 | `0` | `IORQLOG_EVENT_IORQ` | Standard IORQ on a mapped I/O port (= it was serviced by some chip). |
 | `1` | `IORQLOG_EVENT_MREQ_MAPPED` | MREQ on a memory-mapped port (0xE000-0xE008 in MZ-700 mode with upper ROM mapped). |
-| `2` | `IORQLOG_EVENT_IORQ_UNCONNECTED` | IORQ on an unmapped port -> "bus ghost" value from the bus latch. |
+| `2` | `IORQLOG_EVENT_IORQ_UNCONNECTED` | IORQ for which no chip drives the data -> "bus ghost" value from the bus latch. On the MZ-800 this includes `IN (0E0h)` and `IN (0E1h)`, which have a side effect (see below). |
+
+**`IN (0E0h)` and `IN (0E1h)` on the MZ-800:** nothing drives the read
+(it returns the bus ghost, type 2), but it switches the memory mapping:
+0E0h connects the VRAM, 0E1h disconnects it. Type 2 records therefore
+cannot be dropped as "reads of a free port". The hwlog writes GDG_BANKING
+only for `OUT` to 0E0h to 0E6h and the hwlog initial state does not
+contain the memory map, so the mapping cannot be rebuilt from the hwlog
+alone; these iorqlog records are needed too.
 
 ### Field direction
 
@@ -99,19 +132,28 @@ Target port (for IORQ) or target address (for MREQ_MAPPED).
 ### Field value
 
 Byte read (IN) or written (OUT). For **IORQ_UNCONNECTED IN** it is the
-"ghost" value from the bus latch (typically the last value on the bus,
-or 0xFF).
+"ghost" value from the bus latch (the last byte that went over the data
+bus; for `IN A,(n)` the operand `n`).
 
 ### Field pulse_duration_pxclk
 
-Length of the I/O cycle in pxCLK (= IORQ pulse width on the bus).
-A standard Z80 IORQ takes ~3 T-state cycles. If a WAIT was granted
-(= the chip could not keep up), the pulse is longer.
+Length of the /IORQ pulse in pxCLK: 2.5 T without waiting plus the wait
+states (WAIT) added by this I/O cycle:
 
-| Value | Meaning |
-|-------|---------|
-| `0` | Not recorded (the current implementation defaults to 0). |
-| `>0` | Actual length in pxCLK. For conversion to T-states: `t_states = pulse / cpu_divider`. |
+`pulse_duration_pxclk = floor(5 * cpu_divider / 2) + WAIT * cpu_divider`,
+saturated at 255.
+
+| Platform | `cpu_divider` | Without WAIT |
+|----------|---------------|--------------|
+| MZ-800, MZ-700 PAL | 5 | 12 |
+| MZ-700 NTSC, MZ-1500 | 4 | 10 |
+
+On the MZ-800 every I/O without waiting has 12; a write to the PSG (0F2h)
+waits 19 to 34 T, giving 107 to 182. The number of wait states:
+`WAIT = (pulse_duration_pxclk - floor(5 * cpu_divider / 2)) / cpu_divider`
+(at 255 the real WAIT may be larger). The length of 2.5 T corresponds to
+the /IORQ pulse of 12.5 px measured on the MZ-800 for an `OUT` without
+waiting. `MREQ_MAPPED` records have 0 (no /IORQ pulse).
 
 ## Manifest `<name>.json`
 
@@ -121,7 +163,7 @@ A standard Z80 IORQ takes ~3 T-state cycles. If a WAIT was granted
   "platform": "MZ-800",
   "pxclk_freq": 17734475,
   "cpu_divider": 5,
-  "pxclk_per_screen": 97344,
+  "pxclk_per_screen": 354432,
   "truncated": false,
   "truncated_reason": "",
   "chunks": [
@@ -157,17 +199,18 @@ iorqlog emits **all three event types**:
   - **MZ-800** maps E000-E008 only in MZ-700 mode (DMD bit 3 = 1) with
     the upper ROM mapped (ROM_E000) **and NOT in Prohibited state**
     (= otherwise it is either the upper ROM, mapped ports area "off"
-    0xFF in 800 native, or 0x1A shadow byte in Prohibited - no chip
-    access happens)
-  - Read side: $E009-$E00F in 700 mode returns the 0x1A shadow byte
-    (independent of PIO/CTC state) - MREQ_MAPPED event does NOT fire
+    0xFF in 800 native, or the last byte on the bus in Prohibited - no
+    chip access happens)
+  - Read side: nothing drives $E009-$E00F in 700 mode, the read returns
+    the last byte on the data bus (for a data read the last byte of the
+    instruction; measured on the MZ-800) - MREQ_MAPPED event does NOT fire
   - Filtered to real CPU instr (not debug browser or load operations)
 - **`IORQ_UNCONNECTED`** - ghost reads on unmapped ports are detected
   by checking whether no chip access recognized the port (= retval
   from the bus latch).
 
-`pulse_duration_pxclk` is always 0 (extracting the exact IORQ pulse
-length from the logging path is not currently available in the emu).
+`pulse_duration_pxclk` carries the length of the /IORQ pulse including
+WAIT (see the field above).
 
 ## Usage
 

@@ -167,7 +167,7 @@ field).
   "platform": "MZ-800",
   "pxclk_freq": 17734475,
   "cpu_divider": 5,
-  "pxclk_per_screen": 97344,
+  "pxclk_per_screen": 354432,
   "truncated": false,
   "truncated_reason": "",
   "chunks": [
@@ -180,37 +180,41 @@ field).
     "start_screens": 0,
     "start_cpuclk": 0,
     "event_record_size": 24,
-    "initial_state": {
-      "interrupt_bus": {
-        "raw": "0x00",
-        "ctc2_pio_pc2": false,
-        "pioz80": false,
-        "fdc": false
-      },
-      "cpu_int": {
-        "im_mode": 1,
-        "iff1": false,
-        "iff2": false
-      },
-      "pioz80": {
-        "armed": false,
-        "ready": false,
-        "interrupt_vector": "0x00"
-      }
+    "initial_interrupt_bus": 0,
+    "initial_pioz80": {
+      "pa_masked_input": 0,
+      "pb_masked_input": 0,
+      "pa_icmask": 0,
+      "pb_icmask": 0,
+      "pa_io_mask": 0,
+      "pb_io_mask": 0,
+      "pa_icena": 0,
+      "pb_icena": 0,
+      "interrupt": 0
     }
   }
 }
 ```
 
-### Initial state (subsys_header.initial_state)
+### Initial state (subsys_header)
 
-- `interrupt_bus` - snapshot of the interrupt bus value at the moment
-  recording starts, with a breakdown of active sources.
-- `cpu_int` - initial CPU IM mode + IFF flags.
-- `pioz80` - initial PIO-Z80 state (armed, ready, vector address).
+- `initial_interrupt_bus` - state of the interrupt lines at the start of
+  the recording (bit 0 CTC2, bit 1 Z80 PIO, bit 2 FDC). It is **always 0**:
+  the intlog starts with all lines idle, a line already active at the
+  start appears as a rising edge at the first processing (`edge` =
+  rising).
+- `initial_pioz80` (only platforms with a Z80 PIO) - Z80 PIO registers at
+  the start: `pa_masked_input` / `pb_masked_input` (port inputs after the
+  I/O mask, inversion and interrupt mask, from which the per-pin edge
+  events come), `pa_icmask` / `pb_icmask` (interrupt mask, 0 = bit
+  watched), `pa_io_mask` / `pb_io_mask` (1 = input), `pa_icena` /
+  `pb_icena` (1 = port interrupt enabled), `interrupt` (bit 0 INT, bit 1
+  IEO).
 
-Initial state + event sequence = full reconstruction of interrupt
-history.
+The header carries neither the CPU state (IM, IFF) nor a vector: IM and
+IFF come with the EI event, the vector with the IRQ_ACK_IM2 event. Initial
+state + sequence of events = reconstruction of the interrupt history from
+the start of the recording.
 
 ## Coverage
 

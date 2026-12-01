@@ -88,7 +88,23 @@ Records still in the RAM buffer are readable too, so even a short run
   machine state (memory too) at any record of a trace recorded during a
   replay playback, see `emulator://docs/replay`.
 - HALT and a loop on itself (`JR $`) are one collapsed row whose `wait`
-  is the whole time spent in the loop.
+  is the whole time spent in the loop. The same holds for every
+  instruction that leaves PC at its own address: the repeating iterations
+  of `LDIR`, `LDDR`, `CPIR`, `CPDR`, `INIR`, `INDR`, `OTIR`, `OTDR` and
+  `DJNZ $` are one collapsed row, the last iteration is a separate
+  ordinary row (16 or 8 T-states). Counting rows therefore does not count
+  executions; in format 3 the number of repeating iterations is the
+  difference of BC (B for the I/O block instructions and `DJNZ`) between
+  the row before and the collapsed row. Exact execution counts per
+  address come from the CDL.
+- hwlog rows of the `gdg_video` sync edges (HBLN, HS, VBLN, VS) carry the
+  moment the emulator processed the edge, up to one instruction
+  (including waits) after the edge itself; the edge position in the line
+  is fixed (MZ-800: HBLN end 150, HBLN start 790, HS start 928, HS end at
+  the end of the line).
+- On the MZ-800 `IN (0E0h)` and `IN (0E1h)` are iorqlog rows of type
+  `iorq_unconnected` (nothing drives the read), but they switch the VRAM
+  on and off; the hwlog records bank switching only for `OUT`.
 - Column `kind` (on request): `insn`, `loop` (collapsed row), `int`
   (interrupt acknowledge), `sync` (format 3 only, see below).
 

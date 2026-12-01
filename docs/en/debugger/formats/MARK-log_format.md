@@ -91,11 +91,11 @@ Currently always zero. Reserved for future extensions:
 
 ```json
 {
-    "subsystem": "marklog",
+    "subsys": "marklog",
     "platform": "MZ-800",
     "pxclk_freq_hz": 17734475,
     "cpu_divider": 5,
-    "pxclk_per_screen": 97344,
+    "pxclk_per_screen": 354432,
     "subsys_header": {
         "event_record_size": 24,
         "marker_id_invalid": 65535,

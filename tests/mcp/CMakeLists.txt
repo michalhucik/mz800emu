@@ -2599,6 +2599,27 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # Trace-suite: čas záznamů konzistentní i na konci snímku (CLI)
+    # -----------------------------------------------------------
+    # hwlog (HS hrany bez decimace), iorqlog a intlog na MZ-800, MZ-700 PAL
+    # a MZ-1500: pxclk_total = screens_total * pxclk_per_screen +
+    # pxclk_in_screen u každého záznamu (HS_END posledního řádku nesl číslo
+    # snímku o 1 menší).
+    add_test(
+        NAME    mcp_trace_time
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_trace_time.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_trace_time PROPERTIES
+        LABELS  "e2e;trace"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_trace_time "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # Cputrack: bajty instrukce z fetch, ne z paměti po vykonání (pipe)
     # -----------------------------------------------------------
     # LD (3001h),A na 3001h přepíše vlastní opkód; záznam musí mít
