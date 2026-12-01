@@ -102,22 +102,27 @@ extern void mzarch_bootstrap_rom_monitor_init(uint8_t *text_vram, uint16_t beep_
 extern void mzarch_platform_bootstrap_init(void);
 
 /**
- * @brief Nastaví skokový registr, kterým ROM předává řízení programu.
+ * @brief Nastaví registry, se kterými ROM předává řízení programu.
  *
  * Volá se po nahrání těla MZF, před nastavením BC a PC. Platformy podle ROM:
  *   - MZ-700 (monitor, příkaz L, 012Eh `JP (HL)`): HL = fexec,
- *   - MZ-800 (IPL ]GOPGM ED19h-ED41h `JP (IX)`): IX = fexec,
+ *   - MZ-800 (IPL ]GOPGM ED19h-ED41h `JP (IX)`): IX = fexec, HL = 1200h
+ *     (MGBASE: E991h `LD HL,1200h`, RDATA 04F8h HL zachová, EXX v ]GOCMT
+ *     E9A0h a ]GOPGM ED40h) a alternativní BC', DE', HL' jako po kopii těla
+ *     z 1200h na zaváděcí adresu v ]GOPGM (LDIR / LDDR),
  *   - MZ-1500 (IPL E9E9h-E9ECh `JP (HL)`): HL = fexec.
  *
  * BC (kód zařízení; IPL MZ-800 ]GOCMT E99Dh a MZ-1500 E9E6h `LD BC,0100h`)
  * nastavuje společná část mzarch_bootstrap_run_mzf() podle
  * bootstrap_device.h, aby šel zvolit.
  *
+ * @param fstrt Zaváděcí adresa z hlavičky MZF (používá jen MZ-800).
+ * @param fsize Délka těla z hlavičky MZF (používá jen MZ-800).
  * @param fexec Exec adresa z hlavičky MZF.
  *
  * Vedlejší efekty: registry CPU (z80_set_reg()).
  */
-extern void mzarch_platform_bootstrap_entry_regs(uint16_t fexec);
+extern void mzarch_platform_bootstrap_entry_regs(uint16_t fstrt, uint16_t fsize, uint16_t fexec);
 
 /**
  * @brief Nastaví kanonickou load-time memory map (= RAM na header bufferu

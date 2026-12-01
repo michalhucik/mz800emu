@@ -7573,6 +7573,11 @@ async def emu_input_send_joystick(
     - Bit 0: UP    Bit 1: DOWN   Bit 2: LEFT   Bit 3: RIGHT
     - Bit 4: FIRE1 Bit 5: FIRE2  Bit 6,7: unused
 
+    The program sees the state whatever device the port has in the
+    settings (JOY/joy1_type, joy2_type: NONE, numeric keypad or a host
+    joystick); with a host joystick or the numeric keypad both inputs
+    combine. Input recordings store what the program saw.
+
     Args:
         port: Joystick port (0 or 1).
         state: 8-bit bitmask (0 = no input, 0x01 = UP only,
@@ -10226,8 +10231,11 @@ async def resource_input_joystick_state() -> str:
       - bit 5: FIRE2
       - bits 6, 7: reserved (= read back as 0)
 
-    ``native_state`` is the raw active-LOW chip byte (``g_joy.dev[].
-    state``) - useful for cross-checking the bit decode. ``device_name``
+    ``native_state`` is the active-LOW byte the decode starts from: the
+    port state (numeric keypad, input playback; idle 0xFF on a port
+    with ``none``) combined with what ``emu_input_send_joystick`` holds,
+    which also shows on a port with ``connected=false``. A live host
+    joystick is not included. ``device_name``
     is one of ``"none"`` / ``"num_keypad"`` / ``"joystick"`` (mapping
     of ``en_JOY_TYPE``).
 

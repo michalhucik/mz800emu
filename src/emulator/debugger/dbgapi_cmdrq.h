@@ -5222,15 +5222,16 @@ typedef struct st_DBGAPI_INPUT_KBD_MATRIX_INFO_PARAM
  *
  * `connected` odráží runtime config (= JOY_TYPE_NONE -> 0, jinak 1).
  * `state_bits` je active-HIGH bitmask (bit 0=UP, 1=DOWN, 2=LEFT,
- * 3=RIGHT, 4=FIRE1, 5=FIRE2) - mapping ze native active-LOW
- * `g_joy.dev[].state` (= zrcadlení dispatch HID set logiky).
+ * 3=RIGHT, 4=FIRE1, 5=FIRE2) - mapping z `native_state`, tedy
+ * `g_joy.dev[].state` se stiskem z MCP (`mcp_press`); živé SDL neobsahuje.
+ * Stisk z MCP se ukáže i u portu typu NONE (`connected` = 0).
  * `device_name` je "none"/"num_keypad"/"joystick" podle en_JOY_TYPE.
  */
 typedef struct st_DBGAPI_INPUT_JOY_PORT
 {
     uint8_t connected;            /**< OUT: 1 = type != JOY_TYPE_NONE. */
-    uint8_t state_bits;           /**< OUT: active-HIGH bitmask. */
-    uint8_t native_state;         /**< OUT: raw g_joy.dev[].state (active-LOW). */
+    uint8_t state_bits;           /**< OUT: active-HIGH bitmask (i u portu typu NONE, stisk z MCP). */
+    uint8_t native_state;         /**< OUT: g_joy.dev[].state (u typu NONE 0FFh) bez bitů mcp_press (active-LOW). */
     uint8_t _pad;
     char    device_name[16];      /**< OUT: "none"/"num_keypad"/"joystick". */
 } st_DBGAPI_INPUT_JOY_PORT;

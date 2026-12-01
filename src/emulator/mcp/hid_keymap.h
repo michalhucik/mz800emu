@@ -207,8 +207,10 @@ void hid_keymap_release_all(void);
  * @brief Set joystick state byte pro daný port.
  *
  * Mapuje "MCP friendly" 8-bit masku (active-HIGH, bity 0..5 = UP /
- * DOWN / LEFT / RIGHT / FIRE1 / FIRE2) na native `g_joy.dev[].state`
- * (active-LOW). Bity 6 a 7 vstupní masky se ignorují.
+ * DOWN / LEFT / RIGHT / FIRE1 / FIRE2) na `g_joy.dev[].mcp_press` (bity
+ * en_JOY_STATEBIT, 1 = stisk). Bity 6 a 7 vstupní masky se ignorují.
+ * joy_read_byte() stisk z MCP uplatní při každém typu portu (NONE, numerická
+ * klávesnice, hostitelský joystick); `state` portu se nemění.
  *
  * @param[in] port    0 nebo 1 (= JOY_DEVID_0 / JOY_DEVID_1)
  * @param[in] mcp_mask  8-bit aktivní-HIGH bitmaska (0 = nestisknuto)

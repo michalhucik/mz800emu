@@ -93,6 +93,7 @@ static uint8_t joy_host_read_latched ( en_JOY_DEVID joy_devid ) {
 
 void joy_host_latch ( bool latched ) {
     g_joy.host_read = latched ? joy_host_read_latched : joy_host_scan;
+    g_joy.latched = latched;
 }
 
 static void joy_propagatecfg_type ( void *e, void *data ) {
@@ -138,13 +139,20 @@ void joy_init ( void ) {
 
 
 uint8_t joy_read_byte ( en_JOY_DEVID joy_devid ) {
+    const st_JOY_DEV *dev = &g_joy.dev[joy_devid];
+    uint8_t base;
 
-    if ( g_joy.dev[joy_devid].type == JOY_TYPE_NONE ) {
-        return 0xff;
-    } else if ( g_joy.dev[joy_devid].type == JOY_TYPE_JOYSTICK ) {
+    if ( dev->type == JOY_TYPE_NONE ) {
+        /* Bez zařízení klid; při přehrání vstupů stav ze záznamu (zachycuje
+         * i to, co do portu vstříklo MCP). */
+        base = g_joy.latched ? dev->state : 0xff;
+    } else if ( dev->type == JOY_TYPE_JOYSTICK ) {
         /* Živé SDL, nebo při záznamu / přehrání vstupů stav ze snímku. */
-        return g_joy.host_read ( joy_devid );
+        base = g_joy.host_read ( joy_devid );
+    } else {
+        base = dev->state;
     };
 
-    return g_joy.dev[joy_devid].state;
+    /* Stisk z MCP platí pro každý typ portu (ve výsledku aktivní = 0). */
+    return (uint8_t) ( base & (uint8_t) ~dev->mcp_press );
 }

@@ -58,8 +58,10 @@ void mzarch_platform_bootstrap_post_header(uint16_t fstrt)
     mzarch_platform_load_prepare_body_map ( fstrt );
 }
 
-void mzarch_platform_bootstrap_entry_regs(uint16_t fexec)
+void mzarch_platform_bootstrap_entry_regs(uint16_t fstrt, uint16_t fsize, uint16_t fexec)
 {
+    (void) fstrt;
+    (void) fsize;
     /* Příkaz L monitoru: 0126h LD HL,(1106h) ... 012Eh JP (HL). BC nastaví
      * společná část podle bootstrap_device.h (výchozí cmt = 0000h jako po
      * příkazu L; dřív zůstala délka těla z hlavičky). */

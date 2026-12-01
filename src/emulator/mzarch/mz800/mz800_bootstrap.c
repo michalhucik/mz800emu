@@ -30,6 +30,14 @@
 /** @brief Předvolba CTC0 tónu A z BEEP (MZ-800 ROM, tabulka not 027Bh: 'A', 04ECh). */
 #define MZ800_BOOTSTRAP_BEEP_COUNT 0x04ec
 
+/**
+ * @brief MGBASE IPL: adresa, kam IPL čte tělo z pásky (E991h `LD HL,1200h`).
+ *
+ * Tělo se odtud v ]GOPGM přesune na zaváděcí adresu; HL = 1200h zůstává
+ * programu při startu.
+ */
+#define MZ800_BOOTSTRAP_MGBASE 0x1200
+
 void mzarch_platform_bootstrap_apply_load_map(void)
 {
     /* Load-time map: ROM na 0x0000-0x0FFF a 0xE000+, ale RAM na
@@ -168,10 +176,36 @@ void mzarch_platform_bootstrap_post_header(uint16_t fstrt)
      *     automaticky s ROM E000 přes memory_internal_read_c000_cfff. */
 }
 
-void mzarch_platform_bootstrap_entry_regs(uint16_t fexec)
+void mzarch_platform_bootstrap_entry_regs(uint16_t fstrt, uint16_t fsize, uint16_t fexec)
 {
     /* ]GOPGM ED19h-ED41h: IX = start adresa, JP (IX). BC (]GOCMT E99Dh:
      * LD BC,100h, zařízení = magnetofon, přes EXX v BC při skoku) nastaví
      * společná část podle bootstrap_device.h (výchozí cmt = 0100h). */
     z80_set_reg ( g_mzarch_main.cpu, Z80_REG_IX, fexec );
+
+    /* HL: E991h LD HL,MGBASE (1200h), RDATA (04F8h PUSH HL, CMTEND 0554h
+     * POP HL) ho zachová, ]GOCMT E9A0h EXX ho odloží do HL' a ]GOPGM ED40h
+     * EXX vrátí. Zavaděče RDOS / Microcode podle HL <> 1200h usuzují na CP/M
+     * (podnět mz-sw-atlas-cc 2026-12-01_181540). */
+    z80_set_reg ( g_mzarch_main.cpu, Z80_REG_HL, MZ800_BOOTSTRAP_MGBASE );
+
+    /* Alternativní sada = stav po kopii těla z 1200h na zaváděcí adresu
+     * (ED20h-ED3Eh, před EXX na ED40h). Zaváděcí adresa nad 1200h: LDDR od
+     * konce (HL = 1200h + délka - 1, DE = fstrt + délka - 1), jinak LDIR
+     * (HL = 1200h, DE = fstrt; pro fstrt = 1200h kopie na místo). Po kopii
+     * je BC = 0 a HL, DE ukazují těsně za (LDIR) nebo těsně před (LDDR)
+     * kopírovaný úsek; 1200h až 12FFh jde LDDR i podle ED2Ah-ED2Ch
+     * (CP E s A = 0). Aritmetika modulo 65536
+     * jako v CPU (délka 0 znamená v ROM kopii 65536 bajtů). */
+    uint16_t hl2, de2;
+    if ( fstrt > MZ800_BOOTSTRAP_MGBASE ) {
+        hl2 = (uint16_t) ( MZ800_BOOTSTRAP_MGBASE - 1 );
+        de2 = (uint16_t) ( fstrt - 1 );
+    } else {
+        hl2 = (uint16_t) ( MZ800_BOOTSTRAP_MGBASE + fsize );
+        de2 = (uint16_t) ( fstrt + fsize );
+    };
+    z80_set_reg ( g_mzarch_main.cpu, Z80_REG_BC2, 0x0000 );
+    z80_set_reg ( g_mzarch_main.cpu, Z80_REG_DE2, de2 );
+    z80_set_reg ( g_mzarch_main.cpu, Z80_REG_HL2, hl2 );
 }

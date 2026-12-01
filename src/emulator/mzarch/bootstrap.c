@@ -284,8 +284,9 @@ void mzarch_bootstrap_run_mzf(const char *filename, const st_BOOTDEV_CHOICE *dev
     cmthack_read_mzf_body();
     z80_set_reg(g_mzarch_main.cpu, Z80_REG_SP, 0x10f0);
 
-    /* Skokový registr s exec adresou platformně podle ROM. */
-    mzarch_platform_bootstrap_entry_regs(mzf_header.fexec);
+    /* Skokový registr s exec adresou a další předávané registry platformně
+     * podle ROM (MZ-800 i HL = 1200h a alternativní sada po kopii těla). */
+    mzarch_platform_bootstrap_entry_regs(mzf_header.fstrt, mzf_header.fsize, mzf_header.fexec);
 
     /* BC = kód zařízení, ze kterého byl program "nahrán" (bootstrap_device.h:
      * výchozí cmt = hodnota, kterou nechá ROM platformy po zavedení z pásky). */

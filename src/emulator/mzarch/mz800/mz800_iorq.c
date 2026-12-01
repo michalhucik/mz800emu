@@ -266,35 +266,30 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
         break;
 #endif
 
+    /* Joysticky (0F0h = JOY0, 0F1h = JOY1). Budič 74LS365 budí jen DT0 až
+     * DT5 (SM str. 35 a 44, báze hw/17-joystick.md); povolují ho AD0 a /JOY,
+     * strobe PA4 / PA5 budí jen společný vodič ovladače. Bity 6 a 7 proto
+     * nebudí nikdo a mají hodnotu ducha sběrnice (bity posledního bajtu
+     * instrukce IN: IN A,(n) 11b, IN r,(C) 01b, INI/IND/INIR/INDR 10b),
+     * stejně jako celý bajt nepřipojeného portu. Změřeno na MZ-800 bez
+     * joysticku 2026-12-01 (tests/data/joy_bus: FFh, 7Fh, BFh se strobe
+     * i bez něj, horní polovina adresy vliv nemá; INDR neměřeno). */
 #if HAVE_JOY
     case 0xf0:
-        /* cteme JOY1 */
-        if (g_pio8255.signal_PA_joy1_enabled)
-        {
-            retval = joy_read_byte(JOY_DEVID_0);
-        }
-        else
-        {
-            retval = 0xff;
-        };
+        /* Bez strobe (PA4 = 1) žádný spínač nesepne: DT0 až DT5 v klidu = 1. */
+        retval = g_pio8255.signal_PA_joy1_enabled ? joy_read_byte(JOY_DEVID_0) : 0xff;
+        retval = (uint8_t)((retval & 0x3f) | (g_mzarch_main.regDBUS_latch & 0xc0));
         break;
 
     case 0xf1:
-        /* cteme JOY2 */
-        if (g_pio8255.signal_PA_joy2_enabled)
-        {
-            retval = joy_read_byte(JOY_DEVID_1);
-        }
-        else
-        {
-            retval = 0xff;
-        };
+        /* Bez strobe (PA5 = 1) žádný spínač nesepne: DT0 až DT5 v klidu = 1. */
+        retval = g_pio8255.signal_PA_joy2_enabled ? joy_read_byte(JOY_DEVID_1) : 0xff;
+        retval = (uint8_t)((retval & 0x3f) | (g_mzarch_main.regDBUS_latch & 0xc0));
         break;
 #else
     case 0xf0:
     case 0xf1:
-        /* cteme JOY1, JOY2 */
-        retval = 0xff;
+        retval = (uint8_t)(0x3f | (g_mzarch_main.regDBUS_latch & 0xc0));
         break;
 #endif
 

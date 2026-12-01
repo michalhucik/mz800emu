@@ -9467,8 +9467,21 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             {
                 st_DBGAPI_INPUT_JOY_PORT *port = &p->port[ i ];
                 en_JOY_TYPE typ = g_joy.dev[ i ].type;
-                uint8_t native = g_joy.dev[ i ].state;
+                /* Stav portu bez živého SDL: `state` (u typu NONE klid)
+                 * a stisk z MCP (mcp_press), který joy_read_byte() přičte
+                 * k libovolnému typu portu. */
+                uint8_t native = ( typ == JOY_TYPE_NONE ) ? 0xFF : g_joy.dev[ i ].state;
+                native &= (uint8_t) ~g_joy.dev[ i ].mcp_press;
                 port->native_state = native;
+                /* Decode active-LOW -> active-HIGH bitmask. */
+                uint8_t bits = 0;
+                if ( !( native & ( 1u << JOY_STATEBIT_UP ) ) )    bits |= ( 1u << 0 );
+                if ( !( native & ( 1u << JOY_STATEBIT_DOWN ) ) )  bits |= ( 1u << 1 );
+                if ( !( native & ( 1u << JOY_STATEBIT_LEFT ) ) )  bits |= ( 1u << 2 );
+                if ( !( native & ( 1u << JOY_STATEBIT_RIGHT ) ) ) bits |= ( 1u << 3 );
+                if ( !( native & ( 1u << JOY_STATEBIT_TRIG1 ) ) ) bits |= ( 1u << 4 );
+                if ( !( native & ( 1u << JOY_STATEBIT_TRIG2 ) ) ) bits |= ( 1u << 5 );
+                port->state_bits = bits;
                 if ( typ == JOY_TYPE_NONE )
                 {
                     port->connected = 0;
@@ -9477,15 +9490,6 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 else
                 {
                     port->connected = 1;
-                    /* Decode active-LOW -> active-HIGH bitmask. */
-                    uint8_t bits = 0;
-                    if ( !( native & ( 1u << JOY_STATEBIT_UP ) ) )    bits |= ( 1u << 0 );
-                    if ( !( native & ( 1u << JOY_STATEBIT_DOWN ) ) )  bits |= ( 1u << 1 );
-                    if ( !( native & ( 1u << JOY_STATEBIT_LEFT ) ) )  bits |= ( 1u << 2 );
-                    if ( !( native & ( 1u << JOY_STATEBIT_RIGHT ) ) ) bits |= ( 1u << 3 );
-                    if ( !( native & ( 1u << JOY_STATEBIT_TRIG1 ) ) ) bits |= ( 1u << 4 );
-                    if ( !( native & ( 1u << JOY_STATEBIT_TRIG2 ) ) ) bits |= ( 1u << 5 );
-                    port->state_bits = bits;
                     if ( typ == JOY_TYPE_NUM_KEYPAD )
                         memcpy ( port->device_name, "num_keypad", 11 );
                     else if ( typ == JOY_TYPE_JOYSTICK )

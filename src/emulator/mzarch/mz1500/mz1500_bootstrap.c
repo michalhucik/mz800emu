@@ -99,8 +99,10 @@ void mzarch_platform_bootstrap_post_header(uint16_t fstrt)
     mzarch_platform_load_prepare_body_map ( fstrt );
 }
 
-void mzarch_platform_bootstrap_entry_regs(uint16_t fexec)
+void mzarch_platform_bootstrap_entry_regs(uint16_t fstrt, uint16_t fsize, uint16_t fexec)
 {
+    (void) fstrt;
+    (void) fsize;
     /* E9E9h: LD HL,(1106h), E9ECh: JP (HL). BC (E9E6h: LD BC,0100h,
      * zařízení = CMT) nastaví společná část podle bootstrap_device.h
      * (výchozí cmt = 0100h). */

@@ -57,11 +57,13 @@ real tape load leaves:
   machine and starts the program like the command line option
   `--run-mzf`, PC = exec address. The chips, the memory map, the screen,
   the monitor work area, IM 1, DI and SP are as the ROM leaves them after
-  a tape load. Of the CPU registers only BC (the device code, below) and
+  a tape load. Of the CPU registers BC (the device code, below) and
   the jump register (HL on the MZ-700 and MZ-1500, IX on the MZ-800) are
-  set like the ROM; the others are not (a comparison found AF, and on the
-  MZ-800 HL and the alternate DE' and HL', on the MZ-700 DE, different
-  from the ROM). The result does not depend on the previous state. When
+  set like the ROM. On the MZ-800 also HL = 1200h (the IPL reads the body
+  to 1200h and leaves HL there; some loaders test it, HL <> 1200h means
+  CP/M to them) and BC', DE', HL' as after the IPL copies the body from
+  1200h to its load address. AF differs from the ROM, and on the MZ-700
+  DE. The result does not depend on the previous state. When
   the emulation is paused, the program waits at its first instruction, so
   breakpoints can be set before `emu_run`.
 - BC is the code of the device the program was loaded from; some

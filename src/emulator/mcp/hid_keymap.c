@@ -429,17 +429,19 @@ bool hid_keymap_joystick_set(int port, uint8_t mcp_mask) {
     if (port < 0 || port >= JOY_DEVID_COUNT) {
         return false;
     }
-    /* Mapování bit-by-bit z aktivní-HIGH MCP masky na aktivní-LOW
-     * native state byte. Bity 0..5 jsou definované (UP/DOWN/LEFT/RIGHT/
-     * FIRE1/FIRE2), bity 6..7 se ignorují. */
-    uint8_t native = 0xff;
-    if (mcp_mask & (1 << 0)) native &= ~(1 << JOY_STATEBIT_UP);
-    if (mcp_mask & (1 << 1)) native &= ~(1 << JOY_STATEBIT_DOWN);
-    if (mcp_mask & (1 << 2)) native &= ~(1 << JOY_STATEBIT_LEFT);
-    if (mcp_mask & (1 << 3)) native &= ~(1 << JOY_STATEBIT_RIGHT);
-    if (mcp_mask & (1 << 4)) native &= ~(1 << JOY_STATEBIT_TRIG1);
-    if (mcp_mask & (1 << 5)) native &= ~(1 << JOY_STATEBIT_TRIG2);
-    g_joy.dev[port].state = native;
+    /* Mapování bit-by-bit z MCP masky na bity en_JOY_STATEBIT (obojí
+     * aktivní-HIGH, 1 = stisk). Bity 0..5 jsou definované (UP/DOWN/LEFT/
+     * RIGHT/FIRE1/FIRE2), bity 6..7 se ignorují. Do `state` portu se
+     * nezapisuje: stisk z MCP joy_read_byte() přičte k libovolnému typu
+     * portu (i NONE a hostitelský joystick). */
+    uint8_t press = 0x00;
+    if (mcp_mask & (1 << 0)) press |= (1 << JOY_STATEBIT_UP);
+    if (mcp_mask & (1 << 1)) press |= (1 << JOY_STATEBIT_DOWN);
+    if (mcp_mask & (1 << 2)) press |= (1 << JOY_STATEBIT_LEFT);
+    if (mcp_mask & (1 << 3)) press |= (1 << JOY_STATEBIT_RIGHT);
+    if (mcp_mask & (1 << 4)) press |= (1 << JOY_STATEBIT_TRIG1);
+    if (mcp_mask & (1 << 5)) press |= (1 << JOY_STATEBIT_TRIG2);
+    g_joy.dev[port].mcp_press = press;
     return true;
 #else
     (void)port;

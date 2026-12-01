@@ -1783,6 +1783,45 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # MZ-800: input_send_joystick i na portu bez zařízení (pipe)
+    # -----------------------------------------------------------
+    # Výchozí INI má joy1_type = joy2_type = NONE; stisk z MCP musí program
+    # na portu 0F0h i 0F1h přečíst a po uvolnění zase klid 0FFh.
+    add_test(
+        NAME    mcp_joy_none
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_joy_mcp_none.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_joy_none PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_joy_none "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # MZ-800: bity 6 a 7 portů joysticku = poslední bajt na sběrnici (pipe)
+    # -----------------------------------------------------------
+    # Měřicí program tests/data/joy_bus/joy_bus.mzf dal na skutečném MZ-800
+    # bez joysticku (2026-12-01): IN A,(n) FFh, IN r,(C) 7Fh, INI/IND/INIR
+    # BFh; volný port 0A0h A0h, 68h, A2h.
+    add_test(
+        NAME    mcp_joy_bus
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_joy_bus.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_joy_bus PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_joy_bus "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # Pásky TMZ ve Virtual CMT a načtení MZF ROM na všech platformách (pipe)
     # -----------------------------------------------------------
     # Data v tests/data/cmt/ (kontroluje je unit test cmt_testdata):

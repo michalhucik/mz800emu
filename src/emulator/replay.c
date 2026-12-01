@@ -1421,7 +1421,9 @@ static void replay_rec_sample(en_REPLAY_EV_AT at, bool force)
 #ifdef HAVE_JOY
     for (int d = 0; d < REPLAY_JOY_PORTS && d < JOY_DEVID_COUNT; d++)
     {
-        uint8_t s = g_joy.dev[d].state;
+        /* Zapisuje se stav, který program vidí: i stisk z MCP (mcp_press),
+         * který joy_read_byte() přičte k libovolnému typu portu. */
+        uint8_t s = (uint8_t)(g_joy.dev[d].state & (uint8_t)~g_joy.dev[d].mcp_press);
         if (force || s != s_last_joy[d])
         {
             memset(&ev, 0, sizeof(ev));
@@ -1976,7 +1978,10 @@ static void replay_play_apply_inputs(void)
 #ifdef HAVE_JOY
     for (int d = 0; d < REPLAY_JOY_PORTS && d < JOY_DEVID_COUNT; d++)
     {
+        /* Záznam už obsahuje i stisk z MCP; živý stisk z MCP přehrávání
+         * přepíše stejně jako živou klávesnici. */
         g_joy.dev[d].state = s_play_joy[d];
+        g_joy.dev[d].mcp_press = 0x00;
     };
 #endif
 }

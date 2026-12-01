@@ -21,7 +21,10 @@ zastaví CPU před první instrukcí programu. Pak ověří:
   * MZ-700: HL = exec (012Eh JP (HL)), BC = 0000h (stav po příkazu L, báze
     firmware/stav-po-zavedeni-z-cmt.md; dřív zůstala délka těla), CTC1
     neprogramovaný (monitor 1Z-013A nevolá TIMST),
-  * MZ-800: BC = 0100h (E99Dh), IX = exec (ED41h JP (IX)), PC0 = 1 (E86Ch),
+  * MZ-800: BC = 0100h (E99Dh), IX = exec (ED41h JP (IX)), HL = 1200h
+    (E991h LD HL,MGBASE, RDATA HL zachová, EXX na E9A0h a ED40h), BC' = 0
+    a DE', HL' jako po kopii těla z 1200h na zaváděcí adresu v ]GOPGM
+    (LDIR, nad 1200h LDDR), PC0 = 1 (E86Ch),
     CTC1 předvolba 3CFBh (TIMST 033Eh), CTC2 bez latche (TIMST čte E006h
     na 0331h), PSG ztišené (útlum 15 na všech kanálech),
   * MZ-1500: BC = 0100h (E9E6h), HL = exec (E9ECh JP (HL)), PC0 = 1 (E83Ah),
@@ -30,7 +33,13 @@ zastaví CPU před první instrukcí programu. Pak ověří:
 
 Druhý běh na každé platformě kontroluje pořadí "inicializace před nahráním":
 MZF s tělem od 1000h do 1201h (přes hlavičku na 10F0h a pracovní oblast
-monitoru 10F1h-11EFh) musí mít data 1000h-11FFh po bootstrapu neporušená.
+monitoru 10F1h-11EFh) musí mít data 1000h-11FFh po bootstrapu neporušená;
+na MZ-800 navíc HL = 1200h a alternativní registry po LDIR. Třetí běh jen
+na MZ-800: tělo na 2000h (exec zůstává 1200h, breakpoint zastaví před první
+instrukcí), alternativní registry po LDDR. Hodnoty registrů MZ-800 sedí
+s cestou přes ROM (IPL, klávesa C, páska s vypnutým CMT hackem, zastavení
+na exec adrese) pro zaváděcí adresy 1000h, 1200h, 1280h, 2000h a 3000h;
+liší se jen AF.
 
 Chybí-li některá z binárek, zatímco jiné existují, test selže (neúplný
 build). Bez jediné binárky vrací SKIP.
@@ -63,6 +72,12 @@ _EXEC = 0x1200
 
 #: Začátek těla MZF pro kontrolu pořadí (přes hlavičku a pracovní oblast).
 _OVERLAP_START = 0x1000
+
+#: Začátek těla MZF nad MGBASE (1200h): IPL MZ-800 kopíruje tělo přes LDDR.
+_HIGH_START = 0x2000
+
+#: MGBASE IPL MZ-800: adresa, kam IPL čte tělo z pásky (E991h).
+_MGBASE = 0x1200
 
 #: (jméno binárky, jméno .bpt souboru podle architektury, platforma)
 _PLATFORMS = [
@@ -100,13 +115,15 @@ def _overlap_pattern():
     return bytes((((i * 7) + 3) & 0xFF) or 0x5A for i in range(_EXEC - _OVERLAP_START))
 
 
-def _make_mzf(path, overlap=False):
-    """Vytvoří MZF: atribut 01h, fexec = 1200h, na 1200h ``JR $`` (18h FEh).
+def _make_mzf(path, overlap=False, high=False):
+    """Vytvoří MZF: atribut 01h, fexec = 1200h, tělo končí ``JR $`` (18h FEh).
 
-    Při ``overlap`` začíná tělo na 1000h a před ``JR $`` nese vzorek
-    _overlap_pattern() přes hlavičku (10F0h) a pracovní oblast monitoru.
+    Bez voleb je tělo jen ``JR $`` na 1200h. Při ``overlap`` začíná tělo
+    na 1000h a před ``JR $`` nese vzorek _overlap_pattern() přes hlavičku
+    (10F0h) a pracovní oblast monitoru. Při ``high`` je ``JR $`` na 2000h
+    (exec 1200h leží mimo tělo; breakpoint zastaví před první instrukcí).
     """
-    fstrt = _OVERLAP_START if overlap else _EXEC
+    fstrt = _OVERLAP_START if overlap else (_HIGH_START if high else _EXEC)
     body = (_overlap_pattern() if overlap else b"") + bytes([0x18, 0xFE])
     hdr = bytearray(128)
     hdr[0] = 0x01
@@ -116,7 +133,29 @@ def _make_mzf(path, overlap=False):
     hdr[0x14:0x16] = fstrt.to_bytes(2, "little")
     hdr[0x16:0x18] = _EXEC.to_bytes(2, "little")
     path.write_bytes(bytes(hdr) + body)
+    return fstrt, len(body)
 
+
+def _ipl_mz800_regs(fstrt, fsize):
+    """Registry MZ-800 na exec adrese po IPL: HL a alternativní sada po ]GOPGM.
+
+    Vrátí slovník HL, BC_, DE_, HL_ (klíče jako get_registers). Kopie těla
+    z 1200h: nad 1200h LDDR (HL' = 11FFh, DE' = fstrt - 1), jinak LDIR
+    (HL' = 1200h + délka, DE' = fstrt + délka).
+    """
+    if fstrt > _MGBASE:
+        hl2, de2 = _MGBASE - 1, fstrt - 1
+    else:
+        hl2, de2 = _MGBASE + fsize, fstrt + fsize
+    return {"HL": _MGBASE, "BC_": 0, "DE_": de2 & 0xFFFF, "HL_": hl2 & 0xFFFF}
+
+
+def _check_mz800_regs(regs, fstrt, fsize):
+    """Ověří HL a alternativní registry MZ-800 proti _ipl_mz800_regs()."""
+    for key, want in _ipl_mz800_regs(fstrt, fsize).items():
+        name = key.replace("_", "'")
+        check(regs[key] == want, f"{name} = {regs[key]:04X}h (IPL {want:04X}h, "
+                                 f"body {fstrt:04X}h + {fsize:04X}h)")
 
 class TcpEmu:
     """Headless emulátor s MCP TCP serverem: JSONL request/response přes socket."""
@@ -188,13 +227,14 @@ class TcpEmu:
         self.log.close()
 
 
-def _start(exe, bpt_name, port, tmp, overlap):
+def _start(exe, bpt_name, port, tmp, overlap, high=False):
     """Spustí ``--run-mzf`` s exec breakpointem a počká na jeho zásah.
 
-    Vrátí běžící TcpEmu (CPU zastavené na exec adrese); volající ho zavře.
+    Vrátí běžící TcpEmu (CPU zastavené na exec adrese), zaváděcí adresu
+    a délku těla MZF; emulátor volající zavře.
     """
     mzf = tmp / "runmzf_test.mzf"
-    _make_mzf(mzf, overlap)
+    fstrt, fsize = _make_mzf(mzf, overlap, high)
     ini = tmp / "emu.ini"
     ini.write_text("[BREAKPOINTS]\nauto_load=1\nauto_save=0\n", encoding="utf-8")
     (tmp / bpt_name).write_text(json.dumps({
@@ -214,7 +254,7 @@ def _start(exe, bpt_name, port, tmp, overlap):
             emu.close()
             raise TestFailure("exec breakpoint was not hit")
         time.sleep(0.1)
-    return emu
+    return emu, fstrt, fsize
 
 
 def run_overlap(exe, bpt_name, platform, port):
@@ -222,7 +262,9 @@ def run_overlap(exe, bpt_name, platform, port):
     tmp = Path(tempfile.mkdtemp(prefix="mz_run_mzf_ovl_"))
     emu = None
     try:
-        emu = _start(exe, bpt_name, port, tmp, True)
+        emu, fstrt, fsize = _start(exe, bpt_name, port, tmp, True)
+        if platform == "mz800":
+            _check_mz800_regs(emu.call("get_registers"), fstrt, fsize)
         want = _overlap_pattern()
         got = emu.mem(_OVERLAP_START, len(want))
         bad = [i for i in range(len(want)) if got[i] != want[i]]
@@ -235,13 +277,26 @@ def run_overlap(exe, bpt_name, platform, port):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def run_high(exe, bpt_name, port):
+    """MZ-800: tělo nad 1200h, IPL kopíruje přes LDDR (alternativní registry)."""
+    tmp = Path(tempfile.mkdtemp(prefix="mz_run_mzf_high_"))
+    emu = None
+    try:
+        emu, fstrt, fsize = _start(exe, bpt_name, port, tmp, False, high=True)
+        _check_mz800_regs(emu.call("get_registers"), fstrt, fsize)
+    finally:
+        if emu is not None:
+            emu.close()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def run_platform(exe, bpt_name, platform, port):
     """Spustí ``--run-mzf`` na jedné platformě a ověří stav na exec adrese."""
     print(f"--- {platform} ({exe.name})")
     tmp = Path(tempfile.mkdtemp(prefix="mz_run_mzf_"))
     emu = None
     try:
-        emu = _start(exe, bpt_name, port, tmp, False)
+        emu, fstrt, fsize = _start(exe, bpt_name, port, tmp, False)
 
         regs = emu.call("get_registers")
         flags = emu.call("get_cpu_flags")
@@ -270,6 +325,7 @@ def run_platform(exe, bpt_name, platform, port):
             check(regs["BC"] == 0x0100, f"BC = {regs['BC']:04X}h (IPL device code 0100h)")
             if platform == "mz800":
                 check(regs["IX"] == _EXEC, f"IX = {regs['IX']:04X}h (IPL JP (IX))")
+                _check_mz800_regs(regs, fstrt, fsize)
                 want_ctc1 = 0x3CFB
             else:
                 check(regs["HL"] == _EXEC, f"HL = {regs['HL']:04X}h (IPL JP (HL))")
@@ -292,6 +348,8 @@ def run_platform(exe, bpt_name, platform, port):
             emu.close()
         shutil.rmtree(tmp, ignore_errors=True)
     run_overlap(exe, bpt_name, platform, port)
+    if platform == "mz800":
+        run_high(exe, bpt_name, port)
 
 
 def main():

@@ -54,11 +54,25 @@ typedef enum en_JOY_TYPE
     JOY_TYPE_JOYSTICK,
 } en_JOY_TYPE;
 
+/**
+ * @brief Jeden port joysticku.
+ *
+ * Co program na portu přečte, skládá joy_read_byte(): zdroj podle typu
+ * (`state`, u typu JOYSTICK `g_joy.host_read`) s vynulovanými bity
+ * `mcp_press`. Bity jsou en_JOY_STATEBIT; ve `state` 0 = aktivní a 0FFh =
+ * klid, v `mcp_press` naopak 1 = stisknuto, takže nulová (nenastavená)
+ * hodnota znamená klid z MCP.
+ *
+ * @invariant `mcp_press` je 0, pokud zrovna neběží sekvence MCP
+ *            `input_send_joystick` (hid_keymap_joystick_set()).
+ * @note Přístup jen z emu vlákna.
+ */
 typedef struct st_JOY_DEV
 {
-    en_JOY_DEVID id;
-    en_JOY_TYPE type;
-    uint8_t state;
+    en_JOY_DEVID id;     /**< Číslo portu. */
+    en_JOY_TYPE type;    /**< Typ zařízení na portu (INI `JOY/joyN_type`). */
+    uint8_t state;       /**< Stav z numerické klávesnice, ze záznamu vstupů (vzorek SDL u typu JOYSTICK) nebo z přehrávání. */
+    uint8_t mcp_press;   /**< Bity stisknuté přes MCP (sekvence input_send_joystick, 1 = stisk); platí pro každý typ portu. */
 } st_JOY_DEV;
 
 /**
@@ -95,13 +109,16 @@ typedef struct st_JOY
     st_JOY_DEV dev[JOY_DEVID_COUNT];
     joy_host_read_fn host_read; /**< Zdroj stavu portu typu JOYSTICK pro joy_read_byte(). */
     joy_host_read_fn host_scan; /**< Živé čtení hostitele (výchozí iface_joy_scan, v testech náhrada). */
+    bool latched;               /**< true = záznam nebo přehrání vstupů (joy_host_latch()): i port typu NONE vrací `state`. */
 } st_JOY;
 
 extern st_JOY g_joy;
 
-#define joy_reset_dev_state(joy_devid)     \
-    {                                      \
-        g_joy.dev[joy_devid].state = 0xff; \
+/** @brief Uvede port do klidu (`state` = 0FFh, `mcp_press` = 0). */
+#define joy_reset_dev_state(joy_devid)          \
+    {                                           \
+        g_joy.dev[joy_devid].state = 0xff;      \
+        g_joy.dev[joy_devid].mcp_press = 0x00;  \
     }
 
 #define JOY_STATEBIT_RESET(state, bit) \
@@ -114,6 +131,21 @@ extern "C"
 {
 #endif
     extern void joy_init(void);
+
+    /**
+     * @brief Stav portu joysticku, jak ho vidí program (bity 0 až 5).
+     *
+     * Zdroj podle typu portu: NONE = klid 0FFh (při záznamu nebo přehrání
+     * vstupů `state`), NUM_KEYPAD = `state`, JOYSTICK = `g_joy.host_read`
+     * (živé SDL nebo vzorek snímku). Bity stisknuté přes MCP (`mcp_press`)
+     * se ve výsledku vynulují, takže `input_send_joystick` dojde k programu při každém
+     * typu portu a s hostitelským joystickem se sčítá. Bity 6 a 7 doplňuje
+     * volající podle sběrnice (MZ-800: mz800_iorq.c).
+     *
+     * @param joy_devid Port.
+     * @return Stav (en_JOY_STATEBIT, 0 = aktivní, 0FFh = klid).
+     * @note Emu vlákno. Bez vedlejších efektů.
+     */
     extern uint8_t joy_read_byte(en_JOY_DEVID joy_devid);
 
     /**
@@ -177,7 +209,8 @@ extern "C"
      *
      * @param latched true = joy_read_byte() vrací `g_joy.dev[].state`
      *                (záznam a přehrání vstupů: stav plní replay jednou za
-     *                snímek), false = živé čtení SDL při každém IN (výchozí).
+     *                snímek; platí i pro port typu NONE, `g_joy.latched`),
+     *                false = živé čtení SDL při každém IN (výchozí).
      * @note Typ portu (INI) se nemění. Volá emu vlákno.
      */
     extern void joy_host_latch(bool latched);
