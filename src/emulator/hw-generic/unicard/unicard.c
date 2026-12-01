@@ -2231,9 +2231,7 @@ FRESULT unicard_rename ( const char *old_path, const char *new_path ) {
 }
 
 
-#ifdef _WIN32
-#include <sys/utime.h> /* _wutime, _utimbuf */
-#else
+#ifndef _WIN32
 #include <utime.h>     /* utime, utimbuf */
 #endif
 
@@ -2284,12 +2282,28 @@ FRESULT unicard_utime ( const char *path, const uint8_t fat_dt[6] ) {
 
     FRESULT ret = FR_OK;
 #ifdef _WIN32
-    struct _utimbuf utb;
-    utb.actime  = t;
-    utb.modtime = t;
-    /* Cesta v UTF-8 -> UTF-16 pro _wutime() (_utime() bere locale CRT / kódovou stránku ANSI). */
+    /* Čas se zapisuje přes SetFileTime() přímo v UTC. _wutime() z msvcrt.dll
+     * (MSYS2 MINGW64) převádí time_t přes místní čas s posunem letního času
+     * platným DNES, ne v den souboru: letní datum nastavené v zimě (a naopak)
+     * bylo o hodinu jinde, než ho pak vrátí g_stat() (UTC). UCRT tím netrpí,
+     * SetFileTime() je správně v obou. FILETIME = 100 ns od 1601-01-01 UTC,
+     * time_t = s od 1970-01-01 UTC; rozdíl 11644473600 s.
+     * Cesta v UTF-8 -> UTF-16 (CreateFileA by brala kódovou stránku ANSI).
+     * FILE_FLAG_BACKUP_SEMANTICS: otevře i adresář. Čas vytvoření se nemění. */
+    ULARGE_INTEGER ft_val;
+    ft_val.QuadPart = ( (ULONGLONG) ( (int64_t) t + 11644473600LL ) ) * 10000000ULL;
+    FILETIME ft;
+    ft.dwLowDateTime  = ft_val.LowPart;
+    ft.dwHighDateTime = ft_val.HighPart;
     gunichar2 *full_w = g_utf8_to_utf16 ( full, -1, NULL, NULL, NULL );
-    if ( ( !full_w ) || ( _wutime ( (const wchar_t*) full_w, &utb ) != 0 ) ) ret = FR_DISK_ERR;
+    HANDLE h = INVALID_HANDLE_VALUE;
+    if ( full_w ) {
+        h = CreateFileW ( (LPCWSTR) full_w, FILE_WRITE_ATTRIBUTES,
+                          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                          OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL );
+    };
+    if ( ( h == INVALID_HANDLE_VALUE ) || ( !SetFileTime ( h, NULL, &ft, &ft ) ) ) ret = FR_DISK_ERR;
+    if ( h != INVALID_HANDLE_VALUE ) CloseHandle ( h );
     g_free ( full_w );
 #else
     struct utimbuf utb;

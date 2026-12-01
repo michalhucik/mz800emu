@@ -8,7 +8,9 @@ Download and install the MSYS2 environment from [https://www.msys2.org/](https:/
 
 Immediately after installation, I recommend setting an exception in your antivirus system for the directory structure `C:\msys64`.
 
-MSYS2 contains several pre-built environments. We will use the **MSYS2 MINGW64** environment to build `mz800emu`. I recommend pinning its icon to your desktop and choosing a more readable font for the terminal.
+MSYS2 contains several pre-built environments. We will use the **MSYS2 UCRT64** environment to build `mz800emu` (the released Windows builds are made there too). I recommend pinning its icon to your desktop and choosing a more readable font for the terminal.
+
+The older **MSYS2 MINGW64** environment (msvcrt.dll) works as well: use the same packages with the prefix `mingw-w64-x86_64-` instead of `mingw-w64-ucrt-x86_64-`.
 
 Your MSYS2 home directory is accessible from Windows as `C:\msys64\home\<username>`.
 
@@ -36,8 +38,8 @@ pacman -Syuu
 ### Base development packages
 
 ```sh
-pacman -S base-devel mingw-w64-x86_64-toolchain git doxygen
-pacman -S mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-pkgconf
+pacman -S base-devel mingw-w64-ucrt-x86_64-toolchain git doxygen
+pacman -S mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-pkgconf
 ```
 
 ### File manipulation and console editors (optional)
@@ -49,14 +51,14 @@ pacman -S mc nano vim
 ### Packages necessary for mz800emu
 
 ```sh
-pacman -S mingw-w64-x86_64-sdl3 mingw-w64-x86_64-sdl3-image
-pacman -S mingw-w64-x86_64-glib2 mingw-w64-x86_64-json-glib
-pacman -S mingw-w64-x86_64-curl mingw-w64-x86_64-minizip-ng
+pacman -S mingw-w64-ucrt-x86_64-sdl3 mingw-w64-ucrt-x86_64-sdl3-image
+pacman -S mingw-w64-ucrt-x86_64-glib2 mingw-w64-ucrt-x86_64-json-glib
+pacman -S mingw-w64-ucrt-x86_64-curl mingw-w64-ucrt-x86_64-minizip-ng
 ```
 
 Notes:
 - The build system uses CMake (3.20+) with Ninja as the preferred generator.
-- `mingw-w64-x86_64-json-glib` is required since the `D.0.5.B.1` release
+- `json-glib` is required since the `D.0.5.B.1` release
   (build/cmake commit `48ed161`).
 - On MSYS2 `minizip-ng` is provided as a DLL package, so unlike on Linux there
   is no need to install `zlib` explicitly - it is pulled in transitively

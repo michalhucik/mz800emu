@@ -313,7 +313,13 @@ void mzfatal_enable(const char *program_tag, const char *log_path)
     }
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     _set_error_mode(_OUT_TO_STDERR);
+#if defined(_UCRT) || defined(_MSC_VER)
+    /* Jen UCRT a MSVC: msvcrt.dll (MSYS2 MINGW64) funkci neexportuje, hlavičky
+     * mingw-w64 ji přesto deklarují a link by selhal (undefined reference
+     * to __imp__set_abort_behavior). S msvcrt.dll jde abort() dál přes
+     * obsluhu SIGABRT níže. */
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
     signal(SIGABRT, mzfatal_on_abort);
     SetUnhandledExceptionFilter(mzfatal_on_exception);
 #else

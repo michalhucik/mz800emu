@@ -630,15 +630,19 @@ extern "C" {
      *   fat_dt[4]: M (0..59)
      *   fat_dt[5]: S (0..59)
      *
-     * Implementováno přes utime() (POSIX) / _wutime() s cestou převedenou
-     * z UTF-8 do UTF-16 (Windows). FAT
-     * sekundová granularita 2s je převedena na POSIX 1s (ztráta
+     * Datum a čas se berou jako místní čas hostitele (mktime() s posunem
+     * letního času platným v den souboru). Nastaví čas posledního přístupu
+     * i změny; čas vytvoření (Windows) se nemění. Implementováno přes
+     * utime() (POSIX) / SetFileTime() v UTC s cestou převedenou z UTF-8
+     * do UTF-16 (Windows; ne _wutime(), ta v msvcrt.dll posouvá čas
+     * o hodinu, když den souboru a dnešek leží v jiném období letního
+     * času). FAT sekundová granularita 2s je převedena na POSIX 1s (ztráta
      * precision je tolerovatelná).
      *
      * @retval FR_OK             úspěch
      * @retval FR_NO_FILE        cesta neexistuje
      * @retval FR_INVALID_PARAMETER neplatná hodnota datumu/času
-     * @retval FR_DISK_ERR       utime selhalo
+     * @retval FR_DISK_ERR       zápis času selhal (utime / SetFileTime)
      */
     extern FRESULT unicard_utime ( const char *path, const uint8_t fat_dt[6] );
 

@@ -254,14 +254,25 @@ def state(emu):
 
 
 def case_bit_identity(exe, tmp):
-    """Scénář 7: se zapnutým pokrytím (detail) stejný stav jako bez něj."""
+    """Scénář 7: se zapnutým pokrytím (detail) stejný stav jako bez něj.
+
+    Emulátor po startu běží a pause přijde v místě, které závisí na reálném
+    čase (pod zátěží souběžných testů později): rastr, čítače a stav ROM by se
+    mezi oběma procesy lišily. Druhý běh proto začíná ze snapshotu prvního.
+    """
+    snap = tmp / "bit_start.mzs"
     res = []
     for on in (False, True):
         d = tmp / ("bit_" + str(on))
         d.mkdir()
         emu = PipeEmu(exe, d)
         try:
-            load(emu, PROG_INT, {0x3200: b"\x34" * 257, 0x3434: ISR})
+            if not on:
+                load(emu, PROG_INT, {0x3200: b"\x34" * 257, 0x3434: ISR})
+                emu.call("snapshot_save", {"path": str(snap)})
+            else:
+                emu.call("pause")
+                emu.call("snapshot_load", {"path": str(snap)})
             if on:
                 emu.call("coverage_start", {"level": "detail", "reset": True})
             emu.call("run", {"frames": 60})

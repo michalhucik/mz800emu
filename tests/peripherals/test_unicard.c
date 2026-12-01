@@ -1185,28 +1185,29 @@ void test_unicard_cmdCHMOD_missing(void)
 }
 
 
-/* cmdUTIME - nastavení známé časové značky a verifikace přes cmdSTAT. */
-void test_unicard_cmdUTIME(void)
+/**
+ * @brief cmdUTIME s daným datem a časem a ověření přes cmdSTAT.
+ *
+ * @param d Den (1..31). @param m Měsíc (1..12). @param y Rok - 1980.
+ * @param hh Hodina. @param mm Minuta. @param ss Sekunda (sudá, FAT má 2 s).
+ */
+static void utime_set_and_check(uint8_t d, uint8_t m, uint8_t y,
+                                uint8_t hh, uint8_t mm, uint8_t ss)
 {
-    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
-
-    create_test_file("utime_target.bin", 5);
-
     uc_send_cmd(cmdRESET);
     uc_send_cmd(cmdUTIME);
-    uc_send_data(15);   /* D */
-    uc_send_data(7);    /* M */
-    uc_send_data(40);   /* Y-1980 = 2020 */
-    uc_send_data(12);   /* H */
-    uc_send_data(30);   /* M */
-    uc_send_data(20);   /* S */
+    uc_send_data(d);
+    uc_send_data(m);
+    uc_send_data(y);
+    uc_send_data(hh);
+    uc_send_data(mm);
+    uc_send_data(ss);
     uc_send_str("/utime_target.bin");
 
     uint8_t sts = uc_master_status();
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, sts & UNICARD_STS_ERROR,
                                     "cmdUTIME nesmí ERROR");
 
-    /* Ověření přes cmdSTAT - fdate musí odpovídat 2020-07-15. */
     uc_send_cmd(cmdSTAT);
     uc_send_str("/utime_target.bin");
 
@@ -1215,19 +1216,32 @@ void test_unicard_cmdUTIME(void)
     uint16_t fdate = uc_recv_word_le();
     uint16_t ftime = uc_recv_word_le();
 
-    /* FAT date: (year-1980)<<9 | month<<5 | day = (40<<9)|(7<<5)|15 = 0x50EF */
-    uint16_t expected_date = (40 << 9) | (7 << 5) | 15;
-    TEST_ASSERT_EQUAL_HEX16_MESSAGE(expected_date, fdate,
-                                     "fdate musí odpovídat 2020-07-15");
+    /* FAT date: (year-1980)<<9 | month<<5 | day */
+    uint16_t expected_date = (uint16_t)((y << 9) | (m << 5) | d);
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(expected_date, fdate, "fdate musí odpovídat zadanému datu");
 
-    /* FAT time: hour<<11 | min<<5 | sec/2 = (12<<11)|(30<<5)|10 = 0x63CA */
-    uint16_t expected_time = (12 << 11) | (30 << 5) | (20 / 2);
-    TEST_ASSERT_EQUAL_HEX16_MESSAGE(expected_time, ftime,
-                                     "ftime musí odpovídat 12:30:20");
+    /* FAT time: hour<<11 | min<<5 | sec/2 */
+    uint16_t expected_time = (uint16_t)((hh << 11) | (mm << 5) | (ss / 2));
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(expected_time, ftime, "ftime musí odpovídat zadanému času");
 
     /* Vyčíst zbytek FILINFO aby se uvolnil DOUTRQ. */
     int remaining = (23 + _MAX_LFN) - 8;
     for (int i = 0; i < remaining; i++) (void)uc_recv_data();
+}
+
+/* cmdUTIME - nastavení známé časové značky a verifikace přes cmdSTAT.
+ *
+ * Letní (2020-07-15 12:30:20) i zimní (2020-01-15 12:30:20) datum: jedno
+ * z nich vždy leží v jiném období letního času než den běhu testu.
+ * _wutime() z msvcrt.dll (MSYS2 MINGW64) takové datum posunula o hodinu. */
+void test_unicard_cmdUTIME(void)
+{
+    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
+
+    create_test_file("utime_target.bin", 5);
+
+    utime_set_and_check(15, 7, 40, 12, 30, 20);  /* 2020-07-15, FAT 50EFh / 63CAh */
+    utime_set_and_check(15, 1, 40, 12, 30, 20);  /* 2020-01-15 */
 }
 
 

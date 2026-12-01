@@ -384,19 +384,29 @@ def scenario_config(emu):
     check(not hist(emu)["active"], "12 history_config disabled again: the history stops")
 
 
-def same_run(exe, tmp, history):
+def same_run(exe, tmp, history, first):
     """Otisk stroje po 300 snímcích programu halt_im2 s daným nastavením historie.
 
     Oba běhy používají tentýž cfg adresář (smazaný a založený znovu): části
     otisku ``periph`` a ``media`` obsahují cesty procesu.
+
+    Emulátor po startu běží a pause přijde v místě, které závisí na reálném
+    čase (pod zátěží souběžných testů později): rastr, čítače a stav ROM by se
+    mezi oběma procesy lišily. První běh (``first``) proto po nahrání programu
+    uloží snapshot a druhý začíná jeho načtením.
     """
+    snap = tmp / "same_start.mzs"
     shutil.rmtree(tmp / "same", ignore_errors=True)
     cfg, ini = ini_file(tmp, "same", history)
     emu = PipeEmu(exe, cfg, ini)
     try:
         emu.call("set_speed", {"mode": "max"})
         emu.call("pause")
-        tt_programs.load(emu, tt_programs.HALT_IM2)
+        if first:
+            tt_programs.load(emu, tt_programs.HALT_IM2)
+            emu.call("snapshot_save", {"path": str(snap)})
+        else:
+            emu.call("snapshot_load", {"path": str(snap)})
         emu.call("run", {"frames": 300}, timeout=120)
         return emu.call("machine_hash", {})["parts"], hist(emu)["active"]
     finally:
@@ -430,8 +440,8 @@ def main():
                 scenario_config(emu)
             finally:
                 emu.close()
-            on, on_active = same_run(exe, tmp, "ALWAYS")
-            off, off_active = same_run(exe, tmp, "OFF")
+            on, on_active = same_run(exe, tmp, "ALWAYS", True)
+            off, off_active = same_run(exe, tmp, "OFF", False)
             check(on_active and not off_active and on == off,
                   "13 the run with the history is the same as without it (machine hash after 300 frames)")
         except TestFailure as e:

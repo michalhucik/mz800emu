@@ -46,7 +46,7 @@ extern "C" {
  *
  * Windows: asserty CRT jdou na stderr (_set_error_mode), systém neukazuje
  * okna o pádu (SetErrorMode), abort() nevolá hlášení chyb
- * (_set_abort_behavior), SIGABRT a neošetřená výjimka
+ * (_set_abort_behavior; jen UCRT a MSVC, msvcrt.dll funkci nemá), SIGABRT a neošetřená výjimka
  * (SetUnhandledExceptionFilter) zapíší záznam a ukončí proces.
  * Jinde: obsluha SIGABRT, SIGSEGV, SIGFPE, SIGILL a SIGBUS.
  *
