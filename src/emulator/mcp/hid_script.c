@@ -256,8 +256,10 @@ bool hid_script_start ( st_DBGAPI_HID_SCRIPT *script ) {
     if ( g_hid_script_active && script->pause_at_end ) {
         /* Sekvence potřebuje čas: rozběhnout emulaci, zastaví se sama na
          * konci (hid_script_finish -> frame-bounded stop). Důvod pauzy
-         * vynulujeme, aby ho dispatch po doběhu mohl vyhodnotit. */
-        g_emulator.pause_reason = EMU_PAUSE_REASON_NONE;
+         * vynuluje rozběh (mzarch_main_leave_pause() ->
+         * run_control_on_resume()); zápis NONE ještě za pauzy by vzorkovač
+         * nahrávání podle reality (jiné vlákno) mohl přečíst jako pauzu
+         * uživatele. */
         emulator_pause ( false );
     };
     return true;

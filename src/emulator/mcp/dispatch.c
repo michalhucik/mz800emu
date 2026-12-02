@@ -2324,12 +2324,12 @@ static en_MCP_DISPATCH_RESULT _handle_run(const st_JSONL_MESSAGE *req,
     st_DBGAPI_RUN_FRAMES_RESULT rf;
     rf.start_screens = (uint32_t)g_gdg.total_elapsed.screens;
     rf.run_seq = 0;
-#ifndef MZ800EMU_MCP_TEST_BUILD
-    /* Vynuluj důvod pauzy - po doběhnutí ho přečteme do stopped_by. Emu je
-     * zde paused (stojí), takže zápis g_emulator.pause_reason je bezpečný.
-     * (V testovacím buildu g_emulator/emulator.h není dostupné.) */
-    g_emulator.pause_reason = EMU_PAUSE_REASON_NONE;
-#endif
+    /* Důvod pauzy se tu nenuluje: rozběh z pauzy ho na emu vlákně vynuluje
+     * sám (mzarch_main_leave_pause() -> run_control_on_resume()) a stopped_by
+     * se čte až po skončení běhu s číslem rf.run_seq. Zápis z tohoto vlákna
+     * za pauzy by otevřel okno, ve kterém vzorkovač nahrávání podle reality
+     * (videorec, jiné vlákno) poprvé uvidí pauzu po předchozím emu_run
+     * s důvodem NONE a zapíše ji jako pauzu uživatele s markerem "Pause". */
     if (!_submit_dbgapi(DBGAPI_CMD_RUN_FRAMES, &frames_int, &rf)) {
         return _err_response(req_id, "Run failed",
                              MCP_DISPATCH_EMU_ERROR, out_response);

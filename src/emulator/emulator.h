@@ -17,7 +17,10 @@
  * @c emulator_pause(true). Čte ho záznam zastavení (run_control.h) na vstupu
  * do pauzy a MCP `emu_run` (pole `stopped_by`). Při každém rozběhu nebo
  * kroku z pauzy se vynuluje na @c NONE (run_control_on_resume()), takže
- * hodnota z minulé pauzy nepřežije do další. Pauza bez nastaveného důvodu
+ * hodnota z minulé pauzy nepřežije do další. Za pauzy ho nikdo jiný
+ * nenuluje: vzorkovač nahrávání videa podle reality (jiné vlákno) ho čte
+ * při prvním pozorování pauzy a @c NONE by vyložil jako pauzu uživatele
+ * (auto marker "Pause"). Pauza bez nastaveného důvodu
  * (klávesa Pause v GUI z UI vlákna, příkaz fronty, který emulaci jen
  * pozastaví) se v záznamu zastavení hlásí jako @c MANUAL, dokončený krok
  * jako @c STEP.
