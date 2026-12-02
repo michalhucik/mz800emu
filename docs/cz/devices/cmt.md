@@ -1289,7 +1289,7 @@ neuložené změny. Kontrola pásky jde i během záznamu vstupů.
 | `[CMT] autorewind` | 1 = páska se po dohrání převine na první blok | 0 |
 | `[CMT] rec_autostop_s` | automatické zastavení nahrávání po tolika sekundách ticha (0 až 600, 0 = vypnuto) | 0 |
 | `[CMT] run_mzf_device` | Device for Direct MZF Start: kód zařízení v registru BC programu spuštěného přímo (`cmt`, `fd`, `qd`, `rd`, `sram` nebo číslo 0 až 65535 zapsané jako v dialogu, viz Přímé spuštění souboru MZF; neplatná hodnota se ohlásí a použije se `cmt`) | `cmt` |
-| `[CMT] dir_order` | Directory Order: pořadí souborů, které volba příkazové řádky `--cmt <adresář>` vezme z adresáře - `name` (podle jména, čísla jako čísla: `hra2` před `hra10`; s `--cmt-recursive` nejdřív soubory adresáře, pak jeho podadresáře podle jména) nebo `time` (podle času změny, nejstarší první, všechny soubory dohromady) | `name` |
+| `[CMT] dir_order` | Directory Order: pořadí souborů, které volba příkazové řádky `--cmt <adresář>` vezme z adresáře - `name` (podle jména, čísla jako čísla: `hra2` před `hra10`; písmena s diakritikou se řadí jako bez ní a velikost písmen a diakritika rozhodnou jen mezi jmény, která se jinak neliší, ostatní písmena mimo anglickou abecedu (například azbuka) jdou podle svého kódu v Unicode; pořadí nezávisí na jazyku ani kódové stránce systému; s `--cmt-recursive` nejdřív soubory adresáře, pak jeho podadresáře podle jména) nebo `time` (podle času změny, nejstarší první, všechny soubory dohromady) | `name` |
 | `[CMTHACK] enable` | Use CMT Hack (režim Direct) | 1 |
 | `[CMTHACK] fix_fname_terminator` | Fix FNAME Terminator | 1 |
 | `[CMTHACK] direct_save` | Direct Save: s CMT hackem a bez Record se uložení rutinami ROM uloží rovnou na pásku | 1 |

@@ -487,9 +487,14 @@ If `frames == 0` (or missing), the tool just submits unpause and
 returns `running: true` asynchronously (= legacy fire-and-forget,
 kept for backward compatibility with older clients).
 
-Safety timeout: 2x expected wallclock + 100 ms. For N=1000 frames
-maximum blocking is ~40 s; on timeout returns `complete=false`
-with `actual_frames < requested`.
+Safety timeout: the call waits at least 2x the expected time at the
+current emulation speed + 100 ms (at 100 % N x 40 ms + 100 ms, at 30 %
+about 3.3 times longer). After that it keeps waiting as long as emulated
+frames keep completing (a slow or busy computer); it gives up when no
+frame completes for 5 s (at least 4 frames at the current speed), and in
+any case after 120 s or after the first limit if that is longer. On
+timeout it pauses the emulator and returns `complete=false` with
+`actual_frames < requested`.
 
 ### `emu_reset`
 

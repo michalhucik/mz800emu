@@ -759,8 +759,17 @@ static void test_rollover_part_open_failure(void)
     char *blocker = part_path(FAIL_BASE, 2);
     TEST_ASSERT_EQUAL_INT(0, g_mkdir_with_parents(blocker, 0755));
     rec_start_parts(avi);
-    int i = 0;
-    for (; i < 200 && videorec_get_state() != VIDEOREC_STATE_IDLE; i++) emu_frame_marked((uint64_t)i);
+    /* Chybu partu hlásí writer vlákno, až k druhému partu dojde; emu strana
+     * ji převezme na dalším snímku. Fronta writeru pojme až VR_QUEUE_HIGH
+     * (250) snímků, takže pevný počet snímků nestačí: pod zátěží (souběžný
+     * make test) writer po 200 snímcích ještě k druhému partu nedošel.
+     * Snímky se proto posílají podle času, nejvýš 30 s. */
+    const gint64 deadline = g_get_monotonic_time() + 30 * G_USEC_PER_SEC;
+    uint64_t i = 0;
+    while (videorec_get_state() != VIDEOREC_STATE_IDLE && g_get_monotonic_time() < deadline) {
+        emu_frame_marked(i++);
+        if (i > 200) g_usleep(1000);
+    }
     TEST_ASSERT_EQUAL_INT_MESSAGE(VIDEOREC_STATE_IDLE, videorec_get_state(), "recording did not stop after the part error");
     videorec_exit(); /* join writeru: událost FAILED vzniká při zavření */
 

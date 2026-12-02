@@ -132,9 +132,11 @@ extern "C" {
      * Bere jen soubory s příponou .mzf, .m12, .mzt (bez ohledu na velikost
      * písmen; pásky a nahrávky .tmz, .tzx, .tap, .wav ne), skryté soubory
      * nevynechává. Pořadí:
-     * - CMT_DIR_ORDER_NAME: podle jména, čísla jako čísla
-     *   (g_utf8_collate_key_for_filename(), hra2 před hra10; shoda klíče
-     *   podle bajtů jména). S @p recursive do hloubky: nejdřív soubory
+     * - CMT_DIR_ORDER_NAME: podle jména, čísla jako čísla (hra2 před
+     *   hra10), velikost písmen a diakritika rozhodnou až mezi jmény, která
+     *   se jinak neliší, písmena v pořadí kódů Unicode; pořadí nezávisí na
+     *   locale ani na kódové stránce Windows (cmt_cli.c,
+     *   cmt_cli_name_keys()); shoda klíčů podle bajtů jména. S @p recursive do hloubky: nejdřív soubory
      *   adresáře, pak jeho podadresáře podle jména, každý stejně
      *   (a.mzf, c.mzf, b/x.mzf).
      * - CMT_DIR_ORDER_TIME: podle času změny souboru vzestupně, s

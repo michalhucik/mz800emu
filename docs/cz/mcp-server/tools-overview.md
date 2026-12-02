@@ -476,8 +476,12 @@ Pokud `frames == 0` (nebo chybí), tool jen submituje unpause a
 vrací `running: true` async (= legacy fire-and-forget, pro
 kompatibilitu se starými klienty).
 
-Safety timeout: 2x očekávaný wallclock + 100 ms. Pro N=1000 framů
-max blokování cca 40 s; po timeoutu vrátí `complete=false` s
+Safety timeout: volání čeká nejméně 2x očekávanou dobu při nastavené
+rychlosti emulace + 100 ms (při 100 % N x 40 ms + 100 ms, při 30 %
+zhruba 3,3krát déle). Potom čeká dál, dokud přibývají snímky emulace
+(pomalý nebo vytížený počítač); vzdá to, když 5 s (nejméně 4 snímky při
+nastavené rychlosti) neskončí žádný snímek, a nejpozději po 120 s nebo
+po prvním limitu, je-li delší. Po timeoutu emulaci pozastaví a vrátí `complete=false` s
 actual_frames < requested.
 
 ### `emu_reset`

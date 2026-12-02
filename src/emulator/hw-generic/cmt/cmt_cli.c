@@ -350,14 +350,101 @@ void cmt_cli_on_screen_done ( void ) {
 /**
  * @brief Položka výpisu adresáře (cmt_cli_dir_files()).
  *
- * Vlastnictví: path, key a rel vlastní položka (uvolní cmt_cli_dir_entry_free()).
+ * Vlastnictví: path, rel, key a key2 vlastní položka (uvolní cmt_cli_dir_entry_free()).
  */
 typedef struct st_CMT_CLI_DIR_ENTRY {
     char *path;   /**< celá cesta (UTF-8) */
     char *rel;    /**< relativní cesta od kořene výpisu (UTF-8), u podadresáře jméno */
-    char *key;    /**< g_utf8_collate_key_for_filename(): u souboru a podadresáře ze jména, při řazení podle času z rel */
+    char *key;    /**< hlavní klíč (cmt_cli_name_keys()): u souboru a podadresáře ze jména, při řazení podle času z rel */
+    char *key2;   /**< vedlejší klíč (cmt_cli_name_keys()) ze stejného textu jako key */
     gint64 mtime; /**< čas změny souboru (s), u podadresáře 0 */
 } st_CMT_CLI_DIR_ENTRY;
+
+
+/** @brief Značka oddělovače adresářů v klíči (řadí se před vše ostatní). */
+#define CMT_CLI_KEY_SEP   '\1'
+/** @brief Značka tečky v klíči (za oddělovačem, před číslem a ostatními znaky). */
+#define CMT_CLI_KEY_DOT   '\2'
+/** @brief Značka začátku čísla v hlavním klíči (za tečkou, před ostatními znaky). */
+#define CMT_CLI_KEY_DIGIT '\3'
+
+
+/**
+ * @brief Klíče pro řazení podle jména, nezávislé na locale, kódové stránce Windows i platformě.
+ *
+ * Dřív se řadilo podle g_utf8_collate_key_for_filename(). Ve Windows ale
+ * GLib (gunicollate.c, verze 2.90) dává jménu, které jde převést do ANSI
+ * kódové stránky systému a zpracovat strxfrm() CRT, klíč s předponou 'A'
+ * a ostatním jménům klíč s předponou 'B' ze surového UTF-8. Pořadí jmen
+ * s písmeny mimo ASCII tak záviselo na nastavení Windows a CRT (v české
+ * Windows šlo např. aж.mzf i aé.mzf za b.mzf; v MINGW64 s anglickou
+ * kódovou stránkou 1252 hra-ž.mzf před díl-č.mzf).
+ *
+ * Text se převede do NFD a na malá písmena (g_utf8_casefold()), pak:
+ * - hlavní klíč @p key: bez diakritiky (kombinující znaky vynechá), číslo
+ *   z číslic ASCII jako číslo - značka CMT_CLI_KEY_DIGIT, za ní za každou
+ *   číslici navíc ':' (víc číslic = větší číslo) a číslice bez úvodních
+ *   nul (hra2 před hra10), tečka jako CMT_CLI_KEY_DOT, '/' a '\\' jako
+ *   CMT_CLI_KEY_SEP; ostatní znaky jako UTF-8, tedy podle kódu znaku
+ *   Unicode;
+ * - vedlejší klíč @p key2: totéž s diakritikou a s čísly jako textem
+ *   (rozhodne mezi jmény, která se liší jen diakritikou nebo úvodními
+ *   nulami).
+ *
+ * Pořadí je tedy: velikost písmen ani diakritika nerozhodují, dokud se
+ * jména liší jinak; písmena v pořadí kódů Unicode (ne podle pravidel
+ * jazyka, např. "ch" se v češtině neřadí za "h").
+ *
+ * @param text Jméno nebo relativní cesta (UTF-8). Neplatné UTF-8 se vezme
+ *             tak, jak je (oba klíče = kopie textu).
+ * @param[out] key Hlavní klíč (g_free), porovnává se strcmp().
+ * @param[out] key2 Vedlejší klíč (g_free), porovnává se strcmp().
+ */
+static void cmt_cli_name_keys ( const char *text, char **key, char **key2 ) {
+    char *nfd = g_utf8_validate ( text, -1, NULL ) ? g_utf8_normalize ( text, -1, G_NORMALIZE_NFD ) : NULL;
+    char *fold = nfd ? g_utf8_casefold ( nfd, -1 ) : NULL;
+    char *norm = fold ? g_utf8_normalize ( fold, -1, G_NORMALIZE_NFD ) : NULL;
+    g_free ( nfd );
+    g_free ( fold );
+    if ( !norm ) {
+        *key = g_strdup ( text );
+        *key2 = g_strdup ( text );
+        return;
+    };
+    GString *k1 = g_string_sized_new ( strlen ( norm ) + 8 );
+    GString *k2 = g_string_sized_new ( strlen ( norm ) + 8 );
+    const char *p = norm;
+    while ( *p ) {
+        if ( g_ascii_isdigit ( *p ) ) {
+            const char *start = p;
+            while ( g_ascii_isdigit ( *p ) ) p++;
+            g_string_append_len ( k2, start, p - start );
+            /* bez úvodních nul; samé nuly = jedna nula */
+            const char *sig = start;
+            while ( ( sig < p - 1 ) && ( *sig == '0' ) ) sig++;
+            g_string_append_c ( k1, CMT_CLI_KEY_DIGIT );
+            for ( const char *q = sig + 1; q < p; q++ ) g_string_append_c ( k1, ':' );
+            g_string_append_len ( k1, sig, p - sig );
+            continue;
+        };
+        gunichar c = g_utf8_get_char ( p );
+        const char *next = g_utf8_next_char ( p );
+        if ( c == '.' ) {
+            g_string_append_c ( k1, CMT_CLI_KEY_DOT );
+            g_string_append_c ( k2, CMT_CLI_KEY_DOT );
+        } else if ( ( c == '/' ) || ( c == '\\' ) ) {
+            g_string_append_c ( k1, CMT_CLI_KEY_SEP );
+            g_string_append_c ( k2, CMT_CLI_KEY_SEP );
+        } else {
+            if ( !g_unichar_ismark ( c ) ) g_string_append_len ( k1, p, next - p );
+            g_string_append_len ( k2, p, next - p );
+        };
+        p = next;
+    };
+    g_free ( norm );
+    *key = g_string_free ( k1, FALSE );
+    *key2 = g_string_free ( k2, FALSE );
+}
 
 
 /** @brief Uvolní položku výpisu (GDestroyNotify). @param p st_CMT_CLI_DIR_ENTRY. */
@@ -366,12 +453,13 @@ static void cmt_cli_dir_entry_free ( gpointer p ) {
     g_free ( e->path );
     g_free ( e->rel );
     g_free ( e->key );
+    g_free ( e->key2 );
     g_free ( e );
 }
 
 
 /**
- * @brief Porovná položky podle klíče jména (shoda klíče podle bajtů relativní cesty).
+ * @brief Porovná položky podle hlavního klíče, při shodě podle vedlejšího, pak podle bajtů relativní cesty.
  * @param a, b Ukazatele na st_CMT_CLI_DIR_ENTRY * (prvky GPtrArray).
  * @return <0, 0, >0 jako strcmp().
  */
@@ -379,6 +467,7 @@ static gint cmt_cli_dir_cmp_name ( gconstpointer a, gconstpointer b ) {
     const st_CMT_CLI_DIR_ENTRY *ea = *( const st_CMT_CLI_DIR_ENTRY * const * ) a;
     const st_CMT_CLI_DIR_ENTRY *eb = *( const st_CMT_CLI_DIR_ENTRY * const * ) b;
     int c = strcmp ( ea->key, eb->key );
+    if ( !c ) c = strcmp ( ea->key2, eb->key2 );
     return c ? c : strcmp ( ea->rel, eb->rel );
 }
 
@@ -470,14 +559,14 @@ static gboolean cmt_cli_dir_walk ( const char *dir, const char *rel, gboolean re
             /* odkaz na adresář (symlink, junction) se neprochází: mohl by vést do smyčky */
             if ( recursive && !cmt_cli_dir_is_link ( path ) ) {
                 e = g_new0 ( st_CMT_CLI_DIR_ENTRY, 1 );
-                e->key = g_utf8_collate_key_for_filename ( name, -1 );
+                cmt_cli_name_keys ( name, &e->key, &e->key2 );
                 g_ptr_array_add ( subdirs, e );
             };
         } else if ( g_file_test ( path, G_FILE_TEST_IS_REGULAR ) && cmt_cli_dir_ext_ok ( name ) ) {
             e = g_new0 ( st_CMT_CLI_DIR_ENTRY, 1 );
             GStatBuf st;
             e->mtime = ( g_stat ( path, &st ) == 0 ) ? ( gint64 ) st.st_mtime : 0;
-            e->key = g_utf8_collate_key_for_filename ( ( order == CMT_DIR_ORDER_TIME ) ? r : name, -1 );
+            cmt_cli_name_keys ( ( order == CMT_DIR_ORDER_TIME ) ? r : name, &e->key, &e->key2 );
             g_ptr_array_add ( files, e );
         };
         if ( e ) {

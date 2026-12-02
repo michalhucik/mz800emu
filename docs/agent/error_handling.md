@@ -97,7 +97,10 @@ compatibility and does **not** mean the ID is unknown.
   returns `count` = how many were actually removed. If it is lower than
   expected, re-read `emulator://breakpoints`.
 - `emu_run` with `frames` blocks until the frames elapse or a
-  breakpoint / pause stops the emulator (up to ~40 s for 1000 frames);
+  breakpoint / pause stops the emulator; it keeps waiting while emulated
+  frames complete, also at a lower emulation speed or on a busy computer
+  (it gives up after 5 s without a completed frame, at most after 120 s or
+  2x the expected time at the current speed);
   its `stopped_by` field says why. Keep your own client timeout at
   least 30 s (the bundled Python wrapper uses 30 s per request).
 - The key and joystick tools with a hold (`emu_input_send_key`,

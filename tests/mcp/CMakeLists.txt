@@ -159,6 +159,19 @@ if(Python3_FOUND)
         RUN_SERIAL TRUE
     )
 
+    # Blokující run(frames) doběhne i při rychlosti emulace pod 50 % (pojistný
+    # limit čekání podle nastavené rychlosti a postupu snímků, ne pevně 2x).
+    add_test(
+        NAME    mcp_run_frames_slow
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_run_frames_slow.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_run_frames_slow PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+    )
+
     # Blokující run(frames) odpoví hned po zastavení breakpointem uprostřed
     # snímku (čeká na záznam zastavení, ne na další snímek).
     # RUN_SERIAL: měří latenci odpovědi, souběh s jinými testy ji zkresluje.

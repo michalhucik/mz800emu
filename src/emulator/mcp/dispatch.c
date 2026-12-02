@@ -216,6 +216,7 @@ bool test_dispatch_ui_call(void (*fn)(void *data), void *data, int timeout_ms);
 #include "../debugger/dbgapi_ui.h"
 #include "../debugger/dbgapi_cmd_props.h"
 #include "../emulator.h"      /* EMULATOR_TEST_PAUSED, emulator_pause */
+#include "../customspeed.h"   /* customspeed_get_current_speed: limit čekání emu_run */
 #include "../cfgmain.h"       /* cfgmain_ui_call: čtení prvků konfigurace UI na vlákně UI */
 #endif
 
@@ -11571,6 +11572,20 @@ static bool _hid_submit_key(en_DBGAPI_CMD cmd,
  */
 #define RUN_FRAMES_WAIT_SLICE_MS 50
 
+/**
+ * @brief Za jak dlouho [ms] bez jediného dokončeného snímku emulace se běh
+ *        `_dispatch_wait_run_frames_done` za základním limitem považuje za
+ *        zaseknutý (stejná hodnota jako HID_SCRIPT_STALL_MS).
+ */
+#define RUN_FRAMES_STALL_MS 5000
+
+/**
+ * @brief Nejdelší čekání `_dispatch_wait_run_frames_done` [ms], pokud není
+ *        základní limit podle rychlosti emulace delší. Brání neomezenému
+ *        blokování MCP požadavku, když emulace sice běží, ale velmi pomalu.
+ */
+#define RUN_FRAMES_MAX_WAIT_MS 120000
+
 
 /**
  * @brief Počká, až emu vlákno samo deterministicky doběhne frame-bounded run.
@@ -11604,7 +11619,15 @@ static bool _hid_submit_key(en_DBGAPI_CMD cmd,
  * funkce vrátí true (emu stojí, důvod pauzy přečte volající). Za normálního
  * běhu úseky nic nezdržují, konec běhu probudí čekání hned.
  *
- * Safety timeout: 2x očekávaný wallclock + 100 ms (= konzervativní).
+ * Safety timeout: základní limit je 2x očekávaná doba při nastavené
+ * rychlosti emulace + 100 ms (při 100 % frames * 40 + 100 ms, pod 100 %
+ * úměrně déle). Za ním se čeká dál, dokud přibývají snímky emulace
+ * (g_gdg.total_elapsed.screens): timeout nastane, až se emulace na
+ * RUN_FRAMES_STALL_MS (nejméně 4 snímky při nastavené rychlosti) nepohne,
+ * nebo nejpozději po RUN_FRAMES_MAX_WAIT_MS (nejméně základní limit).
+ * Dřív platil jen pevný limit frames * 40 + 100 ms, takže při rychlosti
+ * emulace pod 50 % nebo na přetíženém počítači skončil run(frames) před
+ * cílem s `stopped_by: "timeout"` (při 30 % run(60) po 38 snímcích).
  * Pokud emu thread havaroval / je v deadlocku, dispatch se nezavěsí navždy.
  * Caller (`_handle_run`) pak pošle fallback PAUSE.
  *
@@ -11641,18 +11664,45 @@ static bool _dispatch_wait_run_frames_done(int frames, uint64_t run_seq) {
         return true;
     }
 
-    /* Safety: 2x očekávaný wallclock + 100 ms. PAL frame = 20 ms,
-     * bereme 40 ms/frame jako konzervativní horní odhad. emu_run rozsah je
-     * 0..1000 framů (na rozdíl od HID 0..600), proto timeout počítáme z plného
-     * N - jinak by pro N v 600..1000 mohl fallback PAUSE přijít předčasně. */
-    gint64 deadline_us = g_get_monotonic_time()
-                       + ((gint64)frames * 40 + 100) * 1000;
+    /* Očekávaná délka snímku podle nastavené rychlosti emulace: 20 ms (PAL)
+     * při 100 % a víc i při MAX SPEED, pod 100 % úměrně déle (30 % = 66,7 ms).
+     * Rychlost se čte jen jako odhad (int bez zámku); změnu za běhu pokryje
+     * prodlužování podle postupu snímků níže. */
+    gint64 frame_us = 20000;
+    if (!EMULATOR_TEST_MAX_SPEED) {
+        unsigned speed = customspeed_get_current_speed();
+        if (speed >= 1 && speed < 100) frame_us = (gint64)20000 * 100 / speed;
+    }
+    gint64 start_us = g_get_monotonic_time();
+    /* Základní limit: 2x očekávaná doba + 100 ms (při 100 % jako dřív
+     * frames * 40 + 100 ms). emu_run rozsah je 0..1000 framů. */
+    gint64 base_us = start_us + (gint64)frames * 2 * frame_us + 100000;
+    /* Za základním limitem se čeká dál, dokud přibývají snímky emulace
+     * (pomalý počítač, souběžná zátěž); timeout, když se emulace zastaví
+     * na RUN_FRAMES_STALL_MS (nejméně 4 snímky při nastavené rychlosti),
+     * nebo nejpozději po RUN_FRAMES_MAX_WAIT_MS (nejméně základní limit). */
+    gint64 stall_us = (gint64)RUN_FRAMES_STALL_MS * 1000;
+    if (stall_us < 4 * frame_us) stall_us = 4 * frame_us;
+    gint64 cap_us = start_us + (gint64)RUN_FRAMES_MAX_WAIT_MS * 1000;
+    if (cap_us < base_us) cap_us = base_us;
+    uint32_t last_screens = (uint32_t)g_gdg.total_elapsed.screens;
+    gint64 last_progress_us = start_us;
 
     while (1) {
         gint64 now_us = g_get_monotonic_time();
-        if (now_us >= deadline_us) return false;   /* safety timeout */
-        gint64 remaining_ms = (deadline_us - now_us + 999) / 1000;
-        if (remaining_ms > RUN_FRAMES_WAIT_SLICE_MS) remaining_ms = RUN_FRAMES_WAIT_SLICE_MS;
+        uint32_t now_screens = (uint32_t)g_gdg.total_elapsed.screens;
+        if (now_screens != last_screens) {
+            last_screens = now_screens;
+            last_progress_us = now_us;
+        }
+        if (now_us >= cap_us) return false;        /* safety timeout: horní mez */
+        if (now_us >= base_us && now_us - last_progress_us >= stall_us) {
+            return false;                           /* safety timeout: emulace stojí */
+        }
+        gint64 remaining_ms = RUN_FRAMES_WAIT_SLICE_MS;
+        if (now_us < base_us && (base_us - now_us + 999) / 1000 < remaining_ms) {
+            remaining_ms = (base_us - now_us + 999) / 1000;
+        }
 
         en_RUN_LOG_WAIT w = run_log_wait(run_seq, (int)remaining_ms, NULL, NULL);
         if (w == RUN_LOG_WAIT_DONE) return true;

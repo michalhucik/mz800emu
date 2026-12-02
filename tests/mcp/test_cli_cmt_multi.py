@@ -17,7 +17,8 @@ MZF), stav pásky z ``get_periph_cmt``.
      zadání. Diakritika v adresáři i ve jménech souborů (adresář
      ``pásky-ř``, ``--cmt`` s adresářem i s jedním souborem; do kroku S29
      soubor s diakritikou jádro na Windows neotevřelo, generic_driver
-     převáděl cestu do kódové stránky ANSI);
+     převáděl cestu do kódové stránky ANSI); pořadí jmen s písmeny mimo ASCII
+     (azbuka, é, velké písmeno) nezávislé na kódové stránce Windows;
   C  pořadí podle času: INI ``[CMT] dir_order = time``; ``--cmt-order time``
      přepíše INI ``name`` jen pro běh (INI po ukončení s ukládáním dál
      ``name``), ``--cmt-order name`` přepíše INI ``time``;
@@ -153,6 +154,14 @@ def _phase_dir(tmp):
     _make_mzf(u / "hra-ž.mzf", "HRA")
     _expect_tape(tmp, "b5", ["--cmt", u], ["DIL", "HRA"], basename="")
     _expect_tape(tmp, "b6", ["--cmt", u / "díl-č.mzf"], ["DIL"], basename="díl-č.mzf")
+    # pořadí jmen s písmeny mimo ASCII nezávisí na kódové stránce Windows:
+    # aж (azbuka, mimo CP1250 i CP1252) a aé šly dřív v české Windows za b
+    v = tmp / "order"
+    _make_mzf(v / "b.mzf", "B")
+    _make_mzf(v / "aж.mzf", "AZH")
+    _make_mzf(v / "aé.mzf", "AE")
+    _make_mzf(v / "C.mzf", "C")
+    _expect_tape(tmp, "b7", ["--cmt", v], ["AE", "AZH", "B", "C"], basename="")
 
 
 def _ini_dir_order(ini):

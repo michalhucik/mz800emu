@@ -10,6 +10,7 @@
  *   - podle času změny vzestupně, všechny soubory dohromady (i z
  *     podadresářů), shoda času podle jména (relativní cesty);
  *   - diakritika ve jménu souboru i adresáře;
+ *   - pořadí jmen s písmeny mimo ASCII nezávislé na nastavení systému;
  *   - adresář bez vhodného souboru = prázdné pole, nečitelný adresář = NULL;
  *   - podadresář, který je odkazem (symlink, na Windows junction), se
  *     neprochází (na Windows se junction zakládá příkazem mklink /J; když
@@ -168,6 +169,27 @@ void test_s28_dir_files_diacritics(void)
     g_free(sub);
 }
 
+/* Písmena mimo ASCII a mimo kódovou stránku Windows: pořadí nezávisí na
+ * nastavení systému. Dřív (g_utf8_collate_key_for_filename()) šlo v české
+ * Windows aж.mzf i aé.mzf za b.mzf a s kódovou stránkou 1252 hra-ž.mzf před
+ * díl-č.mzf. Velikost písmen a diakritika rozhodují až při jinak shodném
+ * jménu, čísla dál jako čísla. */
+void test_dir_files_name_order_non_ascii(void)
+{
+    const char *d = mztest_tmpdir_make("cmt_cli_dir_nonascii_XXXXXX");
+    TEST_ASSERT_NOT_NULL(d);
+    mk_file(d, "b.mzf", 0);
+    mk_file(d, "a\xd0\xb6.mzf", 0);                     /* aж.mzf (azbuka) */
+    mk_file(d, "a\xc3\xa9.mzf", 0);                     /* aé.mzf */
+    mk_file(d, "C.mzf", 0);
+    mk_file(d, "hra-\xc5\xbe.mzf", 0);                  /* hra-ž.mzf */
+    mk_file(d, "d\xc3\xadl-\xc4\x8d.mzf", 0);           /* díl-č.mzf */
+    mk_file(d, "\xc4\x8d" "10.mzf", 0);                 /* č10.mzf */
+    mk_file(d, "c9.mzf", 0);
+    expect_list("a\xc3\xa9.mzf,a\xd0\xb6.mzf,b.mzf,C.mzf,c9.mzf,\xc4\x8d" "10.mzf,"
+                "d\xc3\xadl-\xc4\x8d.mzf,hra-\xc5\xbe.mzf", d, FALSE, CMT_DIR_ORDER_NAME);
+}
+
 /* Adresář bez vhodného souboru = prázdné pole; nečitelný (chybějící) = NULL. */
 void test_s28_dir_files_empty_and_missing(void)
 {
@@ -225,6 +247,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_s28_dir_files_recursive_name);
     RUN_TEST(test_s28_dir_files_time);
     RUN_TEST(test_s28_dir_files_diacritics);
+    RUN_TEST(test_dir_files_name_order_non_ascii);
     RUN_TEST(test_s28_dir_files_empty_and_missing);
     RUN_TEST(test_s28_dir_files_link_not_followed);
     int result = mztest_tmpdir_finish(UNITY_END());
