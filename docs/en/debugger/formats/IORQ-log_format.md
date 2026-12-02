@@ -68,8 +68,14 @@ has the same time.
 | Instruction | Where the I/O machine cycle ends |
 |-------------|----------------------------------|
 | `IN A,(n)`, `OUT (n),A`, `IN r,(C)`, `OUT (C),r` | end of the instruction (the I/O cycle is the last one) |
-| `INI`, `IND`, `INIR`, `INDR` | a memory write (3 T) follows it |
-| `OUTI`, `OUTD`, `OTIR`, `OTDR` | 1 T before the end of the iteration (cycle order in the emulator core) |
+| `INI`, `IND`, `INIR`, `INDR` | T13 of the instruction; a memory write (3 T) follows it, in a repeating iteration of `INIR`, `INDR` another 5 T |
+| `OUTI`, `OUTD`, `OTIR`, `OTDR` | T16, end of the instruction; in a repeating iteration of `OTIR`, `OTDR` another 5 T follow it |
+
+The machine cycle order of `INI` and the like is (4, 5, 4, 3): the input
+right after the second M1, then the memory write (measured on an MZ-800;
+Zilog UM0080 gives 4, 5, 3, 4). `OUTI` and the like have (4, 5, 3, 4): a
+memory read, then the output. A repeating iteration ends with one more
+5 T machine cycle.
 
 Example: `OUT (0E0h),A` (11 T) starts at 660 px, the record has 715 px
 (end of the instruction), the I/O machine cycle starts at 715 - 4 * 5 =

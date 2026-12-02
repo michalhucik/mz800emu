@@ -65,8 +65,13 @@ záznam GDG_BANKING v hwlogu.
 | Instrukce | Kde je konec I/O M-cyklu |
 |-----------|--------------------------|
 | `IN A,(n)`, `OUT (n),A`, `IN r,(C)`, `OUT (C),r` | konec instrukce (I/O cyklus je poslední) |
-| `INI`, `IND`, `INIR`, `INDR` | po něm ještě zápis do paměti (3 T) |
-| `OUTI`, `OUTD`, `OTIR`, `OTDR` | 1 T před koncem iterace (pořadí cyklů v jádru emulátoru) |
+| `INI`, `IND`, `INIR`, `INDR` | T13 instrukce; po něm ještě zápis do paměti (3 T), u opakující iterace `INIR`, `INDR` navíc 5 T |
+| `OUTI`, `OUTD`, `OTIR`, `OTDR` | T16, konec instrukce; u opakující iterace `OTIR`, `OTDR` po něm ještě 5 T |
+
+Pořadí M-cyklů je u `INI` a spol. (4, 5, 4, 3): vstup hned po druhém M1,
+pak zápis do paměti (změřeno na MZ-800; Zilog UM0080 uvádí 4, 5, 3, 4).
+U `OUTI` a spol. (4, 5, 3, 4): čtení z paměti, pak výstup. Opakující
+iterace má na konci ještě M-cyklus 5 T.
 
 Příklad: `OUT (0E0h),A` (11 T) začíná v 660 px, záznam má 715 px (konec
 instrukce), I/O M-cyklus začíná v 715 - 4 * 5 = 695 px. Obecně začátek
