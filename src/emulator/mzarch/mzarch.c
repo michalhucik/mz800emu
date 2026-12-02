@@ -1215,7 +1215,15 @@ static inline void mzarch_main_process_interrupt(void)
             }
 #endif
 
-            unsigned interrupt_ticks = interrupt_tstates * GDGCLK2CPU_DIVIDER;
+            /* Přístup do VRAM nebo na mapované porty během přijetí (zásobník,
+             * tabulka IM 2) dorovnal čas GDG v insideop podle cpu->op_tstate
+             * přijetí, stejně jako uvnitř instrukce; přičte se jen zbytek.
+             * Čekací takty přijetí jsou už v interrupt_tstates
+             * (z80_process_interrupt), do další instrukce nepatří. */
+            unsigned interrupt_ticks = interrupt_tstates * GDGCLK2CPU_DIVIDER
+                                       - g_mzarch_main.instruction_insideop_sync_ticks;
+            g_mzarch_main.instruction_insideop_sync_ticks = 0;
+            g_mzarch_main.instruction_wait_tstates = 0;
 
 #ifdef MZ800EMU_CFG_CLK1M1_SLOW
             mzarch_sync_ctc0_and_cmt(interrupt_ticks);

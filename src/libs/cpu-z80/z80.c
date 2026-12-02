@@ -20,7 +20,7 @@
  * - DAA lookup tabulka (2048 záznamů)
  * - Inline prefix handlery (CB/ED/DD/FD/DDCB/FDCB)
  *
- * @version multi-v0.7
+ * @version multi-v0.8
  */
 
 #include "z80.h"
@@ -185,13 +185,6 @@ static inline void wr_slow(z80_t *cpu, uint16_t addr, uint8_t data) {
     cpu->mwrite_cb(cpu, addr, data, cpu->mwrite_data);
 }
 
-/** Čtení 16bitové hodnoty (pro použití mimo execute loop). */
-static inline uint16_t rd16_slow(z80_t *cpu, uint16_t addr) {
-    uint8_t lo = rd_slow(cpu, addr);
-    uint8_t hi = rd_slow(cpu, addr + 1);
-    return (uint16_t)(lo | (hi << 8));
-}
-
 /**
  * @brief Uložení 16bitové hodnoty na zásobník (mimo execute loop: přijetí INT a NMI).
  *
@@ -200,13 +193,40 @@ static inline uint16_t rd16_slow(z80_t *cpu, uint16_t addr) {
  * @p addr. Obsah paměti je little endian jako u ostatních zápisů; pořadí
  * vidí callback zápisu do paměti (záznam zápisů, breakpointy MEM_W).
  *
+ * Každý zápis je M-cyklus 3 T: před každým zápisem se cpu->op_tstate zvýší
+ * o 3, takže callback vidí konec svého zápisu jako u instrukcí. Volající
+ * nastaví cpu->op_tstate na konec cyklu potvrzení (INT 7 T, NMI 5 T).
+ *
  * @param cpu  CPU.
  * @param addr Nový vrchol zásobníku (SP už snížený o 2).
  * @param val  Ukládaná hodnota (návratová adresa).
+ * @post cpu->op_tstate o 6 vyšší (plus čekací takty z callbacků).
  */
 static inline void wr16_stack_slow(z80_t *cpu, uint16_t addr, uint16_t val) {
+    cpu->op_tstate += 3;
     wr_slow(cpu, (uint16_t)(addr + 1), (uint8_t)(val >> 8));
+    cpu->op_tstate += 3;
     wr_slow(cpu, addr, (uint8_t)(val & 0xFF));
+}
+
+/**
+ * @brief Čtení adresy obsluhy z tabulky IM 2 (mimo execute loop, přijetí INT).
+ *
+ * Nižší bajt z @p addr, pak vyšší z @p addr + 1; každé čtení je M-cyklus
+ * 3 T a callback vidí v cpu->op_tstate konec svého čtení (UM0080: IM 2
+ * 19 T = 7 převzetí vektoru, 6 uložení PC, 6 čtení adresy z tabulky).
+ *
+ * @param cpu  CPU.
+ * @param addr Adresa záznamu tabulky (I:vektor).
+ * @return Adresa obsluhy.
+ * @post cpu->op_tstate o 6 vyšší (plus čekací takty z callbacků).
+ */
+static inline uint16_t rd16_im2_table(z80_t *cpu, uint16_t addr) {
+    cpu->op_tstate += 3;
+    uint8_t lo = rd_slow(cpu, addr);
+    cpu->op_tstate += 3;
+    uint8_t hi = rd_slow(cpu, (uint16_t)(addr + 1));
+    return (uint16_t)(lo | (hi << 8));
 }
 
 /* Forward deklarace - použita v NEXT makru uvnitř z80_execute() */
@@ -454,8 +474,16 @@ static inline void inc_r_on_int_ack(z80_t *cpu) {
  * Při přijetí NMI i INT zvýší R o 1 (inc_r_on_int_ack) a vynuluje
  * registr Q (cpu->q).
  *
+ * Přístupy přijetí vidí v cpu->op_tstate konec svého M-cyklu podle Zilog
+ * UM0080: INT (IM 0 s RST, IM 1) 13 T = 7, 3, 3 se zápisy na zásobník
+ * v T10 a T13; IM 2 19 T = 7, 3, 3, 3, 3 se zápisy v T10 a T13 a čtením
+ * tabulky v T16 a T19; NMI 11 T = 5, 3, 3 se zápisy v T8 a T11.
+ *
  * @param cpu Ukazatel na CPU instanci.
- * @return Počet T-stavů spotřebovaných obsluhou, nebo 0.
+ * @return Počet T-stavů spotřebovaných obsluhou včetně čekacích taktů
+ *         přidaných callbacky během přijetí, nebo 0.
+ * @pre Volat mezi instrukcemi (cpu->wait_cycles = 0).
+ * @post Po přijetí cpu->wait_cycles = 0 a cpu->op_tstate = konec přijetí.
  */
 static int handle_interrupts_internal(z80_t *cpu) {
     int int_cycles = 0;
@@ -492,6 +520,9 @@ static int handle_interrupts_internal(z80_t *cpu) {
          * rutiny. Tím push i HALT_EXIT event vidí X+1 (sémantika beze změny). */
         if (was_halted) cpu->pc++;
         cpu->sp -= 2;
+        /* NMI 11 T = 5, 3, 3: cyklus podobný M1 (UM0080) s jedním vnitřním
+         * taktem, pak dva zápisy na zásobník (konec v T8 a T11). */
+        cpu->op_tstate = 5;
         wr16_stack_slow(cpu, cpu->sp, cpu->pc);
         /*
          * Fire HALT_EXIT před změnou cpu->pc (= předáme adresu za HALT,
@@ -556,6 +587,12 @@ static int handle_interrupts_internal(z80_t *cpu) {
             cpu->int_vector = cpu->intread_cb(cpu, cpu->intread_data);
         }
 
+        /* Cyklus potvrzení INT: zvláštní M1 se dvěma automatickými čekacími
+         * takty a vnitřním taktem, 7 T (UM0080: IM 2 19 T = 7, 6, 6). Zápisy
+         * na zásobník pak končí v T10 a T13, čtení tabulky IM 2 v T16 a T19.
+         * IM 0 (s RST) i IM 1 mají 13 T = 7, 3, 3. */
+        cpu->op_tstate = 7;
+
         switch (cpu->im) {
             case 0:
                 cpu->sp -= 2;
@@ -582,7 +619,7 @@ static int handle_interrupts_internal(z80_t *cpu) {
                      * Z80 PIO nedodá; přijde jen jako duch sběrnice, když
                      * vektor nedodá nikdo (CTC2 nebo /EXINT na MZ-800). */
                     uint16_t vec_addr = (uint16_t)(((uint16_t)cpu->i << 8) | cpu->int_vector);
-                    cpu->pc = rd16_slow(cpu, vec_addr);
+                    cpu->pc = rd16_im2_table(cpu, vec_addr);
                 }
                 cpu->wz.w = cpu->pc;
                 int_cycles = 19;
@@ -590,8 +627,15 @@ static int handle_interrupts_internal(z80_t *cpu) {
         }
     }
 
-    /* Přijetí přerušení příznaky nezapisuje: instrukce za ním vidí Q = 0. */
-    if (int_cycles > 0) cpu->q = 0;
+    if (int_cycles > 0) {
+        /* Přijetí přerušení příznaky nezapisuje: instrukce za ním vidí Q = 0. */
+        cpu->q = 0;
+        /* Čekací takty přidané callbacky během přijetí (z80_add_wait_states,
+         * např. zásobník ve VRAM) patří k přijetí, ne k další instrukci.
+         * Na vstupu je wait_cycles 0 (volá se mezi instrukcemi). */
+        int_cycles += cpu->wait_cycles;
+        cpu->wait_cycles = 0;
+    }
 
     return int_cycles;
 }
@@ -599,6 +643,10 @@ static int handle_interrupts_internal(z80_t *cpu) {
 int z80_process_interrupt(z80_t *cpu) {
     int cyc = handle_interrupts_internal(cpu);
     if (cyc > 0) {
+        /* Čekací takty přidané callbacky během přijetí (z80_add_wait_states,
+         * např. zásobník ve VRAM) patří k přijetí, ne k další instrukci. */
+        cyc += cpu->wait_cycles;
+        cpu->wait_cycles = 0;
         cpu->cycles += cyc;
         cpu->total_cycles += cyc;
     }

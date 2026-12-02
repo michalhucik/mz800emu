@@ -22,7 +22,7 @@
  * - DAA lookup tabulka (2048 záznamů)
  * - Inline prefix handlery
  *
- * @version multi-v0.7
+ * @version multi-v0.8
  */
 
 #ifndef CPU_Z80_H
@@ -790,14 +790,23 @@ void z80_add_wait_states(z80_t *cpu, int wait);
  * přes z80_int(), pak volá tuto funkci pro okamžité zpracování.
  *
  * @param cpu Ukazatel na CPU instanci.
- * @return Počet T-stavů spotřebovaných obsluhou, nebo 0 pokud přerušení nebylo přijato.
- * @pre cpu != NULL.
- * @post Pokud přerušení přijato: IFF1=0, IFF2=0, PC nastaven na obslužnou rutinu.
- *       T-stavy přičteny do cpu->cycles a cpu->total_cycles.
+ * Přístupy na sběrnici při přijetí vidí v cpu->op_tstate konec svého
+ * M-cyklu podle Zilog UM0080 (jako přístupy instrukcí): INT (IM 0 s RST,
+ * IM 1) 13 T = 7, 3, 3 se zápisy na zásobník v T10 a T13, IM 2 19 T =
+ * 7, 3, 3, 3, 3 se zápisy v T10 a T13 a čtením tabulky v T16 a T19, NMI
+ * 11 T = 5, 3, 3 se zápisy v T8 a T11. Na MZ-800 rozdělení neměřeno.
+ *
+ * @param cpu Ukazatel na CPU instanci.
+ * @return Počet T-stavů spotřebovaných obsluhou včetně čekacích taktů, které
+ *         během přijetí přidaly callbacky (z80_add_wait_states()), nebo 0
+ *         pokud přerušení nebylo přijato.
+ * @pre cpu != NULL; volat mezi instrukcemi (cpu->wait_cycles = 0).
+ * @post Pokud přerušení přijato: IFF1=0, IFF2=0, PC nastaven na obslužnou rutinu,
+ *       cpu->wait_cycles = 0. T-stavy přičteny do cpu->cycles a cpu->total_cycles.
  */
 int z80_process_interrupt(z80_t *cpu);
 
 /** Řetězec verze knihovny. */
-#define CPU_Z80_VERSION "multi-v0.7"
+#define CPU_Z80_VERSION "multi-v0.8"
 
 #endif /* CPU_Z80_H */

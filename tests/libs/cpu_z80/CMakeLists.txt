@@ -129,3 +129,12 @@ mz_add_test(cpu_z80_mcycle_timing
     LIBS     mzlib_cpu_z80
     LABELS   "standalone;libs"
 )
+
+# Pokrývá T-stav přístupů při přijetí přerušení (NMI, IM 0, IM 1, IM 2) podle
+# Zilog UM0080 a čekací takty během přijetí. Viz emu-experiments/z80-intack/.
+mz_add_test(cpu_z80_intack_timing
+    TYPE     STANDALONE
+    SOURCES  test_intack_timing.c
+    LIBS     mzlib_cpu_z80
+    LABELS   "standalone;libs"
+)
