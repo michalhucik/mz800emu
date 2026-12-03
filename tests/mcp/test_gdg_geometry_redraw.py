@@ -23,7 +23,13 @@ Kroky:
      geometrii nemění): v posledním dokončeném snímku jsou sloupce 152 a 153
      ve všech řádcích canvasu barvy borderu;
   2  zápis DMD 04h -> 08h (640x200 -> MZ-700) za běhu bez změny barvy
-     borderu: totéž (cesta zápisem registru).
+     borderu: totéž (cesta zápisem registru);
+  3  zápis CKSW 1 a pak 0 za běhu v 320x200 s modrým borderem: sloupce 912
+     až 927 jsou s CKSW 1 zatemněné (jiné barvy než border), po CKSW 0 znovu
+     barvy borderu, v každém řádku canvasu.
+
+Kroky 2 a 3 hlídají, že zápis registru nepotřebuje vlastní označení borderu
+ke kreslení: stačí kontrola geometrie řádku ve framebufferu.
 
 Jen MZ-800. Binárka se hledá v kořeni repa nebo v adresáři z proměnné
 ``MZ_EMU_DIR``. Proces běží izolovaně (dočasný profil); zabíjí se jen vlastní
@@ -51,6 +57,12 @@ _CANVAS_LAST_ROW = 245
 
 #: Sloupce, které v režimu 640 patří canvasu a jinak borderu.
 _COLS_640_ONLY = (152, 153)
+
+#: Sloupce, které na krátkém řádku (CKSW 1, 320x200) patří zatemnění a jinak borderu.
+_COLS_CKSW = tuple(range(912, 928))
+
+#: Port CKSW (bit 7 hodnoty).
+_PORT_CKSW = 0x07CF
 
 
 def _fill_640(emu):
@@ -124,6 +136,34 @@ def _step_write_640_to_700(emu):
     _check_cols_are_border(emu, "DMD 04h -> 08h")
 
 
+def _cksw_cols_bad(emu, want_border):
+    """Body sloupců 912 až 927 v řádcích canvasu, které nemají očekávanou barvu.
+
+    ``want_border`` True: barva borderu (sloupec 100); False: jiná barva
+    (zatemnění krátkého řádku).
+    """
+    _w, px = f._frame(emu)
+    return [(row, x) for row in range(_CANVAS_FIRST_ROW, _CANVAS_LAST_ROW + 1)
+            for x in _COLS_CKSW if (px(x, row) == px(100, row)) != want_border]
+
+
+def _step_cksw(emu):
+    """Krok 3: CKSW 1 a pak 0 za běhu, 320x200, modrý border."""
+    h._setup(emu)
+    emu.call("io_write", {"port": 0x06CF, "value": 0x01})
+    emu.call("run", {"frames": 3})
+    bad = _cksw_cols_bad(emu, True)
+    h.check(not bad, f"precondition: columns 912-927 show the blue border with CKSW 0 ({len(bad)} points)")
+    _change_while_running(emu, "io_write", {"port": _PORT_CKSW, "value": 0x80})
+    bad = _cksw_cols_bad(emu, False)
+    h.check(not bad, f"CKSW 0 -> 1: columns 912-927 are blanked in every canvas row "
+                     f"({len(bad)} stale points, first {bad[:4]})")
+    _change_while_running(emu, "io_write", {"port": _PORT_CKSW, "value": 0x00})
+    bad = _cksw_cols_bad(emu, True)
+    h.check(not bad, f"CKSW 1 -> 0: columns 912-927 show the border in every canvas row "
+                     f"({len(bad)} stale points, first {bad[:4]})")
+
+
 def run(exe):
     """Všechny kroky testu na jedné binárce. Vrací True = PASS."""
     print(f"\n=== {exe.name} ===")
@@ -135,6 +175,7 @@ def run(exe):
         h._setup(emu)
         _step_reset_from_640(emu)
         _step_write_640_to_700(emu)
+        _step_cksw(emu)
         ok = True
         return True
     except h.TestFailure as e:

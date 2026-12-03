@@ -129,6 +129,9 @@ extern void framebuffer_row_state_reset(void);
  * označí obraz i border ke kreslení: border tohoto řádku a další řádky
  * se nakreslí hned, řádky před ním v příštím snímku. Starý obsah tak zůstane
  * nejvýš do konce rozpracovaného snímku, ať geometrii změnilo cokoliv.
+ * Je to jediné místo, které kvůli geometrii border ke kreslení označuje:
+ * zápis DMD, zápis CKSW ani gdg_reset() to nedělají (gdg_reset() označí
+ * border jen při změně jeho barvy).
  *
  * Volá se z události MZEVENT_GDG_AFTER_LAST_VISIBLE_PIXEL (po načtení CKSW
  * v HBLN_START, tedy s konečnou délkou řádku) před kreslením borderu.

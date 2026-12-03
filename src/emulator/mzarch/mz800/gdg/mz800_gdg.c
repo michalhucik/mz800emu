@@ -539,12 +539,10 @@ static void gdg_write_regDMD(uint8_t value)
     if (g_gdg.regDMD == value)
         return;
 
+    /* Jiná geometrie (320 / 640) border k překreslení neoznačuje: řádek
+     * nakreslený s jinou geometrií pozná framebuffer sám na konci jeho
+     * viditelné části (framebuffer_row_geometry_check()). */
     gdg_geometry_dmd_written(value);
-    /* Jiná geometrie (320 / 640): sloupce 152, 153, 792, 793 a 927 patří
-     * jednou canvasu, jednou borderu; border kreslit znovu (jinak by v nich
-     * zůstal obsah z dřívějších snímků). */
-    if (GDG_DMD_IS_GEOM640(value) != GDG_DMD_IS_GEOM640(g_gdg.regDMD))
-        g_framebuffer.border_changes = SCRSTS_THIS_IS_CHANGED;
 
     if (!GDG_MZ800_DMD_TEST_MZ700)
     {
@@ -631,11 +629,9 @@ void gdg_reset(void)
     g_gdg.regPAL3 = 0;
 
     /* Klopný obvod CKSW má asynchronní reset. Délka rozběhnutého řádku
-     * (row_shrink) je po načtení bitu už daná a reset ji nemění. */
-    if (g_gdg.cksw)
-    {
-        g_framebuffer.border_changes = SCRSTS_THIS_IS_CHANGED;
-    };
+     * (row_shrink) je po načtení bitu už daná a reset ji nemění. Kratší
+     * nebo delší řádek pak pozná framebuffer sám
+     * (framebuffer_row_geometry_check()), border se tu neoznačuje. */
     g_gdg.cksw = 0;
 
     vramctrl_reset();
@@ -951,8 +947,9 @@ void gdg_write_byte(unsigned addr, uint8_t value)
             {
                 g_gdg.cksw = cksw;
                 gdg_cksw_written();
-                /* Krátký řádek má jinou viditelnou šířku - border překreslit. */
-                g_framebuffer.border_changes = SCRSTS_THIS_IS_CHANGED;
+                /* Krátký řádek má jinou viditelnou šířku; řádek nakreslený
+                 * s jinou délkou pozná framebuffer sám
+                 * (framebuffer_row_geometry_check()). */
             };
         };
         break;
