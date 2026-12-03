@@ -42,6 +42,7 @@
 #include "debugger/debugger.h"
 #if (MZARCH == 800) || (MZARCH == 1500) || (MZARCH == 700)
 #include "ui-imgui/debugger/heatmap/mhmap_window.h"
+#include "ui-imgui/debugger/cg/cg_window.h"
 #endif
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -603,6 +604,13 @@ void imgui_menu_debugger(en_DBG_MENU_CALLER caller)
             if (ImGui::MenuItem(_L("PCG Editor##menu_pcg_editor"), "Alt+Shift+X", g_gui->showPcgEditorWindow))
             {
                 g_gui->showPcgEditorWindow = !g_gui->showPcgEditorWindow;
+            };
+#endif
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+            /* Character Generator: znaky CG-RAM, CG-ROM a PCG-700 (cg_window.h); všechny stroje. */
+            if (ImGui::MenuItem(_L("Character Generator##menu_cg_editor"), "Alt+X", g_gui->showCgEditorWindow))
+            {
+                cg_window_toggle(); /* zavření = zavření křížkem */
             };
 #endif
 

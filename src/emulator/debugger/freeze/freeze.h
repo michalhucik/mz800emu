@@ -50,6 +50,8 @@
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 
+#include "emulator/debugger/dbgapi_regions.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -116,6 +118,26 @@ void freeze_clear ( void );
 
 
 /**
+ * @brief Podporuje Freeze daný druh regionu?
+ *
+ * Nepodporovaný je jen REGION_KIND_CGROM: zápis do CG-ROM (rom_cgrom_write()) bere zámek
+ * stavu, porovnává celou CG-ROM, přestavuje generátor PCG-700 a vyžádá plné překreslení,
+ * což se do zápisu jednou za snímek nehodí. Region byl do zavedení zápisu do CG-ROM jen ke
+ * čtení a Freeze ho přeskakoval; toto chování zůstává.
+ *
+ * @param region_kind en_REGION_KIND hodnota.
+ * @return false pro REGION_KIND_CGROM, jinak true.
+ *
+ * Čistá funkce bez stavu (inline, aby ji mohly volat i moduly bez freeze.c, např. vrstva
+ * MCP); smí ji volat libovolné vlákno.
+ */
+static inline bool freeze_region_supported ( int region_kind )
+{
+    return region_kind != (int) REGION_KIND_CGROM;
+}
+
+
+/**
  * @brief Přidá nový freeze záznam.
  *
  * Pokud již existuje entry pro stejnou (kind, sub_id, offset), přepíše
@@ -125,7 +147,8 @@ void freeze_clear ( void );
  * @param sub_id       Disambiguator (0 pro single-bank regiony).
  * @param offset       Offset v rámci regionu.
  * @param value        Hodnota která se má zapisovat při apply.
- * @return true při úspěchu, false pokud je storage plný.
+ * @return true při úspěchu; false, pokud je storage plný nebo Freeze region
+ *         nepodporuje (freeze_region_supported()); tabulka se pak nezmění.
  *
  * @pre Volat z EMU vlákna (UI přes DBGAPI_CMD_FREEZE_ADD) nebo
  *      z jednovláknového kontextu.
@@ -177,7 +200,8 @@ const st_FREEZE_ENTRY *freeze_get_slot ( size_t idx );
  * Region ID se resolvuje dynamicky (dbgapi_regions_refresh + vyhledání podle
  * (kind, sub_id), banking aware, bez stropu na počet regionů). Pokud region
  * disconnected nebo R-only, entry se skipne (= soft tolerance pro
- * Memext/Ramdisk disconnect uprostřed session).
+ * Memext/Ramdisk disconnect uprostřed session). Záznam regionu, který Freeze
+ * nepodporuje (freeze_region_supported(), CG-ROM), se také přeskočí.
  */
 void freeze_apply_all ( void );
 

@@ -34,6 +34,13 @@ toggle and **Edit > Edit Mode** are greyed out and F2 does not respond.
 The same applies for **disconnected regions** (= region currently
 unmapped in the banking scheme).
 
+The **CG-ROM** region is not read-only: editing, fill, Load BIN and undo
+change the CG-ROM of the running machine (on the MZ-700 and the MZ-1500
+the text on the screen changes, the MZ-800 draws text from the CG-RAM).
+When such an edit stays and when it is lost is described in the
+**CG-ROM** section of the [Character Generator](../character-generator.md)
+window.
+
 The **Logical Z80** region is writable as a whole, but it shows memory
 as the CPU sees it, including the ROM mapped at that moment. Typing into
 a byte that the memory does not take (ROM) shows
@@ -306,6 +313,10 @@ against overwrite by the running program).
 **Edit > Freeze Byte (= 0xNN)** or right-click in the hex view ->
 **Freeze Byte (= 0xNN)**, where `NN` is the current byte value that will
 be frozen.
+
+Freeze does not support the **CG-ROM** region: there the item is
+disabled. Change the CG-ROM in the Character Generator window or by
+editing the region.
 
 **Show frozen bytes** under **FROZEN BYTES** in the Layers panel draws
 a **purple** background on frozen bytes; the count is shown next to it

@@ -1775,13 +1775,18 @@ extern "C" void membrowser_hexview_render_ex ( st_MEMBROWSER_STATE *st,
             std::snprintf ( fz_label, sizeof ( fz_label ),
                             _( "Freeze Byte (= 0x%02X)###mb_edit_freeze" ),
                             ( unsigned ) cur_val );
-            bool fz_dis = !have_val;
+            /* CG-ROM Freeze nepodporuje (freeze_region_supported()). */
+            const bool fz_unsup = !freeze_region_supported ( extras->region_kind );
+            bool fz_dis = !have_val || fz_unsup;
             if ( fz_dis ) ImGui::BeginDisabled ( );
             if ( ImGui::MenuItem ( fz_label ) ) {
                 (void) dbg_ui_freeze_add ( extras->region_kind, extras->sub_id,
                                            target, cur_val );
             }
             if ( fz_dis ) ImGui::EndDisabled ( );
+            if ( fz_unsup && ImGui::IsItemHovered ( ImGuiHoveredFlags_AllowWhenDisabled ) ) {
+                ui_tooltip_show ( _( "Freeze does not support the CG-ROM." ) );
+            }
         }
 
         /* V1.5+: Insert character... - otevře Char Inserter okno s

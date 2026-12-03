@@ -82,13 +82,15 @@ int mz1500_regions_collect(st_REGION_DESC *out, int max_count)
         MEMORY_MZ1500_MAP_TEST_E800_ROM ? 1 : 0);
 
     /* CG-ROM 4 KB. MZ-1500 ji mapuje přes SPEC=1 do D000-EFFF bez ohledu
-     * na ROM_UPPER (překryv, mz1500_memory.h). Logical_base 0xD000. */
+     * na ROM_UPPER (překryv, mz1500_memory.h). Logical_base 0xD000. Zapisovatelná pro
+     * debugger (rom_cgrom_write(): obě kopie CG-ROM, text se překreslí při příštím snímku);
+     * zápis procesoru do okna CG-ROM se dál zahazuje. */
     int spec_id = MEMORY_MZ1500_SPEC_ID; /* 0=žádný překryv, 1=CGROM, 2..4=PCG */
     int rom_upper = MEMORY_MZ1500_MAP_TEST_ROM_UPPER ? 1 : 0;
 
     dbgapi_regions_add(out, &count, max_count,
         REGION_KIND_CGROM, 0, "CG-ROM (4 KB)",
-        0xD000, ROM_SIZE_CGROM, 0, 1,
+        0xD000, ROM_SIZE_CGROM, 1, 1,
         (spec_id == 1) ? 1 : 0);
 
     /* VRAM 700 char + attr (společné s MZ-700, MEMORY_SIZE_VRAM = 0x1000):

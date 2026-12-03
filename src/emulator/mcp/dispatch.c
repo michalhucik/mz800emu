@@ -71,6 +71,7 @@
 #include "../debugger/coverage/coverage.h"
 #include "../debugger/coverage/coverage_export.h"
 #include "../debugger/memsearch/memsearch.h"
+#include "../debugger/freeze/freeze.h"     /* freeze_region_supported() */
 #include "../debugger/run_control/run_log.h"
 #include "../state_hash.h"
 #include "../display.h"
@@ -212,6 +213,8 @@ en_DBGAPI_SUBMIT_STATUS dbgapi_ui_submit_cmd_sync_watched(st_DBGAPI_CMDRQ_QUEUE 
 /* Náhrada cfgmain_ui_call() pro příkazy okna PCG Editor (pcg_window_*): stub ji
  * zavolá hned, nebo (řízeno testem) vrátí false bez volání. */
 bool test_dispatch_ui_call(void (*fn)(void *data), void *data, int timeout_ms);
+/* Náhrada sdlapp_is_quit_requested(g_sdlapp) pro text nevyzvednutého požadavku. */
+bool test_dispatch_ui_ending(void);
 #else
 #include "../debugger/dbgapi_ui.h"
 #include "../debugger/dbgapi_cmd_props.h"
@@ -531,6 +534,13 @@ static en_MCP_DISPATCH_RESULT _handle_pcg_suggest_layout(const st_JSONL_MESSAGE 
 static en_MCP_DISPATCH_RESULT _handle_pcg_window_get(const st_JSONL_MESSAGE *req, char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_pcg_window_set(const st_JSONL_MESSAGE *req, char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_pcg_window_action(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_cg_chars_read(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_cg_sheet_png(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_cg_screen_map(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_cg_chars_write(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_cg_window_get(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_cg_window_set(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_cg_window_action(const st_JSONL_MESSAGE *req, char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_pcg_chars_write(const st_JSONL_MESSAGE *req,
                                                       char **out_response);
 /* V0.B.7 - resource backing pro emulator://config/mcp */
@@ -1483,6 +1493,20 @@ static const st_MCP_CMD_MAP_ENTRY g_cmd_map[] = {
     { "pcg_window_get",           DBGAPI_CMD_NONE,                    _handle_pcg_window_get           },
     { "pcg_window_set",           DBGAPI_CMD_NONE,                    _handle_pcg_window_set           },
     { "pcg_window_action",        DBGAPI_CMD_NONE,                    _handle_pcg_window_action        },
+    /* Čtení stavu znakového generátoru přes okno Character Generator (všechny stroje); stav
+     * čte háček okna na vlákně UI, dispatch nic nemutuje. Na KONEC tabulky. */
+    { "cg_chars_read",            DBGAPI_CMD_NONE,                    _handle_cg_chars_read            },
+    { "cg_sheet_png",             DBGAPI_CMD_NONE,                    _handle_cg_sheet_png             },
+    { "cg_screen_map",            DBGAPI_CMD_NONE,                    _handle_cg_screen_map            },
+    /* Zápis znaků dávkou regionů z vlákna MCP (třída MUTATES: state_rev, expected_state_rev,
+     * on_history_change a záznam vstupů vyřizuje dispatch); stavbu zdroje řekne háček okna. */
+    { "cg_chars_write",           DBGAPI_CMD_REGIONS_WRITE_MULTI,     _handle_cg_chars_write           },
+    /* Ovládání okna Character Generator přes háček na vlákně UI; zápisy akcí jdou cestou okna
+     * (cg_window_write(), původ MCP), proto DBGAPI_CMD_NONE: expected_state_rev a
+     * on_history_change nástroje okna nepřijímají, minulost historie hlásí okno. */
+    { "cg_window_get",            DBGAPI_CMD_NONE,                    _handle_cg_window_get            },
+    { "cg_window_set",            DBGAPI_CMD_NONE,                    _handle_cg_window_set            },
+    { "cg_window_action",         DBGAPI_CMD_NONE,                    _handle_cg_window_action         },
     /* sentinel */
     { NULL,              DBGAPI_CMD_NONE,              NULL                  },
 };
@@ -21091,7 +21115,8 @@ static const char *_freeze_parse_key(JsonObject *obj, int *kind, int *sub_id, ui
  * `offset`, a buď `value` (0-255), nebo `bytes` (pole 1-64 hodnot 0-255
  * od `offset`). Bajty se přepisují jednou za snímek emulace (Freeze
  * Bytes, tabulka nejvýš 256 bajtů); existující záznam se jen aktualizuje.
- * Region musí v sestavě existovat a být zapisovatelný.
+ * Region musí v sestavě existovat a být zapisovatelný; region `cgrom` Freeze
+ * nepodporuje (freeze_region_supported()), odmítne se s INVALID_PARAMS.
  *
  * Odpověď `{added, frozen}` (frozen = počet zafrozených bajtů celkem).
  */
@@ -21102,6 +21127,10 @@ static en_MCP_DISPATCH_RESULT _handle_freeze_add(const st_JSONL_MESSAGE *req, ch
     uint32_t offset;
     const char *e = _freeze_parse_key(obj, &kind, &sub_id, &offset);
     if (e) return _err_response(req_id, e, MCP_DISPATCH_INVALID_PARAMS, out_response);
+    if (!freeze_region_supported(kind)) {
+        return _err_response(req_id, "freeze_add: Freeze does not support the CG-ROM region (change it with region_write)",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
 
     uint8_t bytes[64];
     guint n = 0;
@@ -24399,8 +24428,9 @@ static void _pcg1500_meta_to_json(JsonObject *o, const st_MZ1500_PCG_STATE *st, 
 
 #endif /* MZARCH == 1500 */
 
-/* Obecní pomocníci nástrojů PCG (čtení parametrů, kód v hex): i pro příkazy okna PCG Editor,
- * jejichž handlery se překládají také v testovacím sestavení. */
+/* Obecní pomocníci nástrojů PCG (čtení parametrů, kód v hex). Kód v hex jen pro nástroje PCG
+ * a příkazy okna PCG Editor, jejichž handlery se překládají také v testovacím sestavení; čtení
+ * parametrů a obrázek PNG používají i nástroje znakového generátoru (cg_*) na všech strojích. */
 #if (MZARCH == 1500) || defined(MZ800EMU_MCP_TEST_BUILD)
 
 /**
@@ -24420,9 +24450,11 @@ static void _pcg_code_hex(JsonObject *o, const char *member, unsigned code)
     json_object_set_string_member(o, key, val);
 }
 
+#endif /* (MZARCH == 1500) || defined(MZ800EMU_MCP_TEST_BUILD) */
+
 
 /**
- * @brief Objekt `data` požadavku, nebo NULL.
+ * @brief Objekt `data` požadavku, nebo NULL (používají i nástroje znakového generátoru).
  * @param req Požadavek.
  * @return Objekt (vlastní ho požadavek), nebo NULL, když `data` chybí nebo není objekt.
  */
@@ -24500,16 +24532,14 @@ static bool _pcg_int_member(JsonObject *obj, const char *key, gint64 def, gint64
     return true;
 }
 
-#endif /* (MZARCH == 1500) || defined(MZ800EMU_MCP_TEST_BUILD) */
-
-#if MZARCH == 1500
-
 /** @brief Chyba obrázku nad mezí MZ1500_PCG_QUERY_IMAGE_MAX_PX (INVALID_PARAMS). */
 #define MCP_PCG_IMAGE_TOO_LARGE_MSG "image too large (more than 8388608 dots); lower 'scale' or narrow the range"
 
 
 /**
  * @brief Zakóduje obrázek RGBA do PNG a doplní pole obrázku do objektu (vzor device_screenshot).
+ *
+ * Používají ho nástroje PCG MZ-1500 i nástroje znakového generátoru (všechny stroje).
  *
  * Vždy: `format` ("png"), `width`, `height`, `byte_size` (délka PNG), `image_sha256` (SHA-256
  * obrazu RGBA, 4 B na bod po řádcích, před kódováním). S neprázdnou @p path zapíše PNG do
@@ -24566,7 +24596,84 @@ static bool _pcg1500_png_out(JsonObject *dst, const uint8_t *rgba, unsigned w, u
     return true;
 }
 
-#endif /* MZARCH == 1500 */
+/* Čtení volitelných parametrů s textem chyby `Invalid parameters: ...` (příkazy okna PCG Editor
+ * a nástroje znakového generátoru). */
+
+/**
+ * @brief Sestaví text výčtu hodnot pro chybu: `'a', 'b' or 'c'`.
+ * @param tab Tabulka ukončená NULL. @param[out] buf Výstup. @param size Velikost.
+ */
+static void _pw_list(const char *const *tab, char *buf, size_t size) {
+    buf[0] = 0;
+    size_t n = 0;
+    while (tab[n]) n++;
+    for (size_t i = 0; i < n; i++) {
+        const size_t l = strlen(buf);
+        g_snprintf(buf + l, size - l, "%s'%s'", i == 0 ? "" : (i + 1 == n ? " or " : ", "), tab[i]);
+    }
+}
+
+/** @brief Výsledek čtení parametru: chybí, platí, chyba (text v `err`). */
+typedef enum en_PW_PARAM { PW_ABSENT = 0, PW_OK, PW_BAD } en_PW_PARAM;
+
+/**
+ * @brief Přečte volitelný řetězec z výčtu.
+ * @param obj Objekt. @param key Člen. @param tab Tabulka ukončená NULL. @param list Text výčtu pro chybu (NULL = z tabulky).
+ * @param[out] out Index. @param[out] err Text chyby. @param esize Velikost.
+ * @return en_PW_PARAM.
+ */
+static int _pw_enum(JsonObject *obj, const char *key, const char *const *tab, const char *list, int *out, char *err, size_t esize) {
+    const char *s = NULL;
+    if (!_pcg_has(obj, key)) return PW_ABSENT;
+    if (_pcg_str_member(obj, key, NULL, &s) && s) {
+        for (int i = 0; tab[i]; i++) {
+            if (strcmp(tab[i], s) == 0) {
+                *out = i;
+                return PW_OK;
+            }
+        }
+    }
+    char l[512];
+    if (!list) {
+        _pw_list(tab, l, sizeof(l));
+        list = l;
+    }
+    g_snprintf(err, esize, "Invalid parameters: '%s' must be %s", key, list);
+    return PW_BAD;
+}
+
+/** @brief Přečte volitelný bool; chyba `'<člen>' must be a boolean`. @return en_PW_PARAM. */
+static int _pw_bool(JsonObject *obj, const char *key, bool *out, char *err, size_t esize) {
+    if (!_pcg_has(obj, key)) return PW_ABSENT;
+    if (!_pcg_bool_member(obj, key, false, out)) {
+        g_snprintf(err, esize, "Invalid parameters: '%s' must be a boolean", key);
+        return PW_BAD;
+    }
+    return PW_OK;
+}
+
+/** @brief Přečte volitelné celé číslo v mezích; chyba `'<člen>' must be <min> to <max>`. @return en_PW_PARAM. */
+static int _pw_int(JsonObject *obj, const char *key, gint64 min, gint64 max, gint64 *out, char *err, size_t esize) {
+    if (!_pcg_has(obj, key)) return PW_ABSENT;
+    if (!_pcg_int_member(obj, key, 0, min, max, out)) {
+        g_snprintf(err, esize, "Invalid parameters: '%s' must be %" G_GINT64_FORMAT " to %" G_GINT64_FORMAT, key, min, max);
+        return PW_BAD;
+    }
+    return PW_OK;
+}
+
+/** @brief Přečte volitelný řetězec do bufferu (délka < size). @return en_PW_PARAM. */
+static int _pw_str(JsonObject *obj, const char *key, bool non_empty, char *buf, size_t size, char *err, size_t esize) {
+    const char *s = NULL;
+    if (!_pcg_has(obj, key)) return PW_ABSENT;
+    if (!_pcg_str_member(obj, key, NULL, &s) || !s || strlen(s) >= size || (non_empty && !s[0])) {
+        g_snprintf(err, esize, "Invalid parameters: '%s' must be a %sstring of at most %u bytes", key, non_empty ? "non-empty " : "",
+                   (unsigned)(size - 1u));
+        return PW_BAD;
+    }
+    g_strlcpy(buf, s, size);
+    return PW_OK;
+}
 
 
 /**
@@ -25351,6 +25458,58 @@ static bool _pcg1500_plane_ids(int id[3], uint32_t *gen)
 
 
 /**
+ * @brief Odpověď s chybou neprovedeného dávkového zápisu znaků (`pcg_chars_write`, `cg_chars_write`).
+ *
+ * Společný konec chyb obou nástrojů; texty podle skutečnosti:
+ * - zápis přerušený v půli (obsluha vrátila kladný počet bajtů, podmínka revize platila):
+ *   `<label>: only %d of %u bytes written; <partial_hint>` (stav je změněný; nemá nastat,
+ *   obsluha dávku nejdřív celou ověří);
+ * - dávka odmítnutá obsluhou (`executed_refusal`): `<label>: item %d refused`;
+ * - jinak se nezapsalo nic: výčty regionů jen čtou a dávka odmítnutá pro změnu generace
+ *   rozložení nic nezapíše, proto se nuluje `s_submit_track.executed` (bez toho by
+ *   _err_response() po provedeném výčtu a timeoutu dalšího příkazu hlásila "only partially
+ *   executed"; pravda je "not executed" a opakování je bezpečné). Generace změněná i při
+ *   opakování: `<label>: the region layout changed during the write, nothing was written; safe
+ *   to retry`; jinak jen `<label>` (důvod fronty nebo odmítnutí předřadí _err_response()).
+ *
+ * @param req_id           ID požadavku.
+ * @param label            Začátek textu ("PCG write failed", "CG write failed").
+ * @param mp               Parametry posledního odeslaného pokusu dávky (výstupy obsluhy).
+ * @param want_bytes       Kolik bajtů se mělo zapsat.
+ * @param executed_refusal Obsluha dávku odmítla (příkaz vykonaný s neúspěchem a `out_count == -1`).
+ * @param partial_hint     Rada za textem o částečném zápisu.
+ * @param out_response     Výstup: JSON odpovědi (vlastní volající).
+ * @return Výsledek dispatch (MCP_DISPATCH_EMU_ERROR).
+ * @par Vlákna
+ * Pracovní vlákno MCP (čte a mění `s_submit_track` téhož vlákna).
+ */
+static en_MCP_DISPATCH_RESULT _write_multi_error(int64_t req_id, const char *label, const st_DBGAPI_REGIONS_WRITE_MULTI_PARAM *mp,
+                                                 unsigned want_bytes, bool executed_refusal, const char *partial_hint,
+                                                 char **out_response) {
+    if (s_submit_track.last_status == DBGAPI_SUBMIT_FAILED && mp->out_count > 0 && !s_submit_track.rev_failed) {
+        gchar *msg = g_strdup_printf("%s: only %d of %u bytes written; %s", label, mp->out_count, want_bytes, partial_hint);
+        en_MCP_DISPATCH_RESULT rc = _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
+        g_free(msg);
+        return rc;
+    }
+    if (executed_refusal && !s_submit_track.rev_failed) {
+        gchar *msg = g_strdup_printf("%s: item %d refused", label, mp->out_failed_item);
+        en_MCP_DISPATCH_RESULT rc = _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
+        g_free(msg);
+        return rc;
+    }
+    s_submit_track.executed = false;
+    if (s_submit_track.last_status == DBGAPI_SUBMIT_FAILED && mp->out_count == DBGAPI_REGIONS_ERR_STALE) {
+        gchar *msg = g_strdup_printf("%s: the region layout changed during the write, nothing was written; safe to retry", label);
+        en_MCP_DISPATCH_RESULT rc = _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
+        g_free(msg);
+        return rc;
+    }
+    return _err_response(req_id, label, MCP_DISPATCH_EMU_ERROR, out_response);
+}
+
+
+/**
  * @brief `pcg_chars_write` handler - zápis znaků PCG MZ-1500 do tří rovin jedním zásahem.
  *
  * Parametry (`data`): `chars` - pole 1 až 1024 položek s různými kódy, každá
@@ -25470,33 +25629,11 @@ static en_MCP_DISPATCH_RESULT _handle_pcg_chars_write(const st_JSONL_MESSAGE *re
     g_free(items);
     g_free(buf);
     if (!ok) {
+        /* částečný zápis nemá nastat (obsluha dávku nejdřív celou ověří a regiony rovin PCG zapíší
+         * celou délku každé položky); texty všech větví v _write_multi_error() */
         const unsigned want_bytes = mz1500_pcg_edit_set_count(&set) * MZ1500_PCG_QUERY_CHAR_BYTES;
-        if (s_submit_track.last_status == DBGAPI_SUBMIT_FAILED && mp.out_count > 0 && !s_submit_track.rev_failed) {
-            /* Nemá nastat: obsluha dávku nejdřív celou ověří (ID a generace regionů, zapisovatelnost,
-             * meze) a regiony rovin PCG pak zapíší celou délku každé položky. Kdyby zápis přesto
-             * skončil v půli, odpověď řekne, kolik bajtů se zapsalo (stav je změněný). */
-            gchar *msg = g_strdup_printf(MCP_PCG_WRITE_FAILED_MSG ": only %d of %u bytes written; read the planes "
-                                         "before retrying", mp.out_count, want_bytes);
-            en_MCP_DISPATCH_RESULT rc = _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
-            g_free(msg);
-            return rc;
-        }
-        if (executed_refusal && !s_submit_track.rev_failed) {
-            gchar *msg = g_strdup_printf(MCP_PCG_WRITE_FAILED_MSG ": item %d refused", mp.out_failed_item);
-            en_MCP_DISPATCH_RESULT rc = _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
-            g_free(msg);
-            return rc;
-        }
-        /* Rovina se nezapsala vůbec: výčty regionů jen čtou a dávka odmítnutá pro změnu generace
-         * rozložení (DBGAPI_REGIONS_ERR_STALE) nic nezapíše. Bez tohoto nulování by _err_response()
-         * po provedeném výčtu nebo odmítnutém prvním pokusu a timeoutu dalšího příkazu hlásila
-         * "only partially executed"; pravda je "not executed" (opakování je bezpečné). */
-        s_submit_track.executed = false;
-        if (s_submit_track.last_status == DBGAPI_SUBMIT_FAILED && mp.out_count == DBGAPI_REGIONS_ERR_STALE) {
-            return _err_response(req_id, MCP_PCG_WRITE_FAILED_MSG ": the region layout changed during the write, "
-                                 "nothing was written; safe to retry", MCP_DISPATCH_EMU_ERROR, out_response);
-        }
-        return _err_response(req_id, MCP_PCG_WRITE_FAILED_MSG, MCP_DISPATCH_EMU_ERROR, out_response);
+        return _write_multi_error(req_id, MCP_PCG_WRITE_FAILED_MSG, &mp, want_bytes, executed_refusal, "read the planes before retrying",
+                                  out_response);
     }
 
     JsonObject *resp = json_object_new();
@@ -25881,81 +26018,8 @@ static const char *_pw_name(const char *const *tab, size_t n, int v) {
     return (v >= 0 && (size_t)v < n && tab[v]) ? tab[v] : "";
 }
 
-/**
- * @brief Sestaví text výčtu hodnot pro chybu: `'a', 'b' or 'c'`.
- * @param tab Tabulka ukončená NULL. @param[out] buf Výstup. @param size Velikost.
- */
-static void _pw_list(const char *const *tab, char *buf, size_t size) {
-    buf[0] = 0;
-    size_t n = 0;
-    while (tab[n]) n++;
-    for (size_t i = 0; i < n; i++) {
-        const size_t l = strlen(buf);
-        g_snprintf(buf + l, size - l, "%s'%s'", i == 0 ? "" : (i + 1 == n ? " or " : ", "), tab[i]);
-    }
-}
-
-/** @brief Výsledek čtení parametru: chybí, platí, chyba (text v `err`). */
-typedef enum en_PW_PARAM { PW_ABSENT = 0, PW_OK, PW_BAD } en_PW_PARAM;
-
-/**
- * @brief Přečte volitelný řetězec z výčtu.
- * @param obj Objekt. @param key Člen. @param tab Tabulka ukončená NULL. @param list Text výčtu pro chybu (NULL = z tabulky).
- * @param[out] out Index. @param[out] err Text chyby. @param esize Velikost.
- * @return en_PW_PARAM.
- */
-static int _pw_enum(JsonObject *obj, const char *key, const char *const *tab, const char *list, int *out, char *err, size_t esize) {
-    const char *s = NULL;
-    if (!_pcg_has(obj, key)) return PW_ABSENT;
-    if (_pcg_str_member(obj, key, NULL, &s) && s) {
-        for (int i = 0; tab[i]; i++) {
-            if (strcmp(tab[i], s) == 0) {
-                *out = i;
-                return PW_OK;
-            }
-        }
-    }
-    char l[512];
-    if (!list) {
-        _pw_list(tab, l, sizeof(l));
-        list = l;
-    }
-    g_snprintf(err, esize, "Invalid parameters: '%s' must be %s", key, list);
-    return PW_BAD;
-}
-
-/** @brief Přečte volitelný bool; chyba `'<člen>' must be a boolean`. @return en_PW_PARAM. */
-static int _pw_bool(JsonObject *obj, const char *key, bool *out, char *err, size_t esize) {
-    if (!_pcg_has(obj, key)) return PW_ABSENT;
-    if (!_pcg_bool_member(obj, key, false, out)) {
-        g_snprintf(err, esize, "Invalid parameters: '%s' must be a boolean", key);
-        return PW_BAD;
-    }
-    return PW_OK;
-}
-
-/** @brief Přečte volitelné celé číslo v mezích; chyba `'<člen>' must be <min> to <max>`. @return en_PW_PARAM. */
-static int _pw_int(JsonObject *obj, const char *key, gint64 min, gint64 max, gint64 *out, char *err, size_t esize) {
-    if (!_pcg_has(obj, key)) return PW_ABSENT;
-    if (!_pcg_int_member(obj, key, 0, min, max, out)) {
-        g_snprintf(err, esize, "Invalid parameters: '%s' must be %" G_GINT64_FORMAT " to %" G_GINT64_FORMAT, key, min, max);
-        return PW_BAD;
-    }
-    return PW_OK;
-}
-
-/** @brief Přečte volitelný řetězec do bufferu (délka < size). @return en_PW_PARAM. */
-static int _pw_str(JsonObject *obj, const char *key, bool non_empty, char *buf, size_t size, char *err, size_t esize) {
-    const char *s = NULL;
-    if (!_pcg_has(obj, key)) return PW_ABSENT;
-    if (!_pcg_str_member(obj, key, NULL, &s) || !s || strlen(s) >= size || (non_empty && !s[0])) {
-        g_snprintf(err, esize, "Invalid parameters: '%s' must be a %sstring of at most %u bytes", key, non_empty ? "non-empty " : "",
-                   (unsigned)(size - 1u));
-        return PW_BAD;
-    }
-    g_strlcpy(buf, s, size);
-    return PW_OK;
-}
+/* Čtení parametrů (_pw_list(), _pw_enum(), _pw_bool(), _pw_int(), _pw_str()) je u obecních
+ * pomocníků nástrojů PCG výše (sdílí je nástroje znakového generátoru). */
 
 /**
  * @brief Přečte výběr archu a mapy (`select_code` / `sel_*`, `scr_cell` / `scr_*`) do voleb.
@@ -26711,5 +26775,1698 @@ static en_MCP_DISPATCH_RESULT _handle_pcg_window_action(const st_JSONL_MESSAGE *
 #else
     return _err_response(req_id, MCP_PCG_UNAVAILABLE_MSG, MCP_DISPATCH_INVALID_PARAMS, out_response);
 #endif
+}
+
+
+/* ========================================================================== */
+/*  Nástroje znakového generátoru (cg_chars_read, cg_sheet_png, cg_screen_map) */
+/* ========================================================================== */
+
+#include "../debugger/cg/cg_query.h"
+#include "../debugger/cg/cg_edit.h"
+
+/** @brief Chyba bez háčku okna Character Generator (INVALID_PARAMS). */
+#define MCP_CG_UNAVAILABLE_MSG "character generator tools are not available in this build"
+
+/** @brief Výběr znaků `cg_chars_read` (`filter`); pořadí tabulky CG_QT_FILTER. */
+typedef enum en_CGR_FILTER {
+    CGR_FILTER_ALL = 0,  /**< "all": všechny znaky výběru */
+    CGR_FILTER_NONBLANK, /**< "nonblank": jen znaky s aspoň jedním bodem */
+    CGR_FILTER_USED,     /**< "used": jen znaky na obrazovce textu (vyžaduje `use_known`) */
+    CGR_FILTER_DIFFERS   /**< "differs": jen znaky odlišné od CG-ROM (vyžaduje `differs_known`) */
+} en_CGR_FILTER;
+
+/**
+ * @brief Háček okna Character Generator (mcp_dispatch_set_cg_hook()); NULL = okno není k dispozici.
+ *
+ * Zapisuje vlákno UI (registrace), čte vlákno požadavku MCP i vlákno UI: jen atomicky.
+ */
+static gpointer g_cg_hook = NULL;
+
+void mcp_dispatch_set_cg_hook(mcp_cg_hook_fn fn) {
+    g_atomic_pointer_set(&g_cg_hook, (gpointer)fn);
+}
+
+/**
+ * @brief Úloha pro vlákno UI: nastaví `hist_in_past` a zavolá registrovaný háček okna.
+ *
+ * Poloha v historii se čte až tady, těsně před háčkem (mezi přijetím požadavku a úlohou se mohla
+ * změnit).
+ *
+ * @param data st_MCP_CG_CALL * (vlastní dispatch).
+ * @note Vlákno UI; háček načte atomicky (mohl se mezitím odregistrovat).
+ */
+static void _cg_ui_job(void *data) {
+    st_MCP_CG_CALL *call = (st_MCP_CG_CALL *)data;
+    call->hist_in_past = replay_hist_in_past();
+    mcp_cg_hook_fn hook = (mcp_cg_hook_fn)g_atomic_pointer_get(&g_cg_hook);
+    if (hook) hook(call);
+}
+
+/**
+ * @brief Pošle volání na vlákno UI a počká na něj (MCP_DISPATCH_UI_CALL_TIMEOUT_MS na vyzvednutí).
+ * @param call Volání. @return false = požadavek se nevyzvedl a nevykonal.
+ */
+static bool _cg_ui_call(st_MCP_CG_CALL *call) {
+#ifdef MZ800EMU_MCP_TEST_BUILD
+    return test_dispatch_ui_call(_cg_ui_job, call, MCP_DISPATCH_UI_CALL_TIMEOUT_MS);
+#else
+    return cfgmain_ui_call(_cg_ui_job, call, MCP_DISPATCH_UI_CALL_TIMEOUT_MS);
+#endif
+}
+
+#ifndef MZ800EMU_MCP_TEST_BUILD
+#include "libs/sdlapp/sdlapp.h"
+extern SdlApp *g_sdlapp;
+#endif
+
+/**
+ * @brief Probíhá ukončování aplikace (cfgmain_ui_call() pak úlohu nevykoná hned, ne po limitu)?
+ *
+ * Rozliší text chyby nevyzvednutého požadavku nástrojů znakového generátoru; ostatní nástroje
+ * na vlákně UI mají dál společný text o limitu.
+ *
+ * @return true = bylo vyžádáno ukončení aplikace.
+ * @note Libovolné vlákno (příznak sdlapp čte bez zámku jako cfgmain_ui_call()).
+ */
+static bool _cg_ui_ending(void) {
+#ifdef MZ800EMU_MCP_TEST_BUILD
+    return test_dispatch_ui_ending();
+#else
+    return sdlapp_is_quit_requested(g_sdlapp) != FALSE;
+#endif
+}
+
+/** @brief Uvolní volání i obraz (všechny cesty handlerů). */
+static void _cg_free(st_MCP_CG_CALL *call) {
+    if (!call) return;
+    free(call->rgba);
+    g_free(call);
+}
+
+/**
+ * @brief Text chyby a třída podle výsledku volání (tabulka výsledků nástrojů znakového generátoru).
+ *
+ * Každý výsledek má vlastní text; neznámá hodnota dá `character generator tool failed (result %d)`.
+ *
+ * @param call Volání s výsledkem. @param[out] msg Text. @param size Velikost.
+ * @return Třída chyby dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _cg_error_text(const st_MCP_CG_CALL *call, char *msg, size_t size) {
+    static const char *const unavail[] = {"no data", "the PCG-700 is not connected", "the region is not present"};
+    static const char *const blocked[] = {"character data is not available", "character data is not available", "this source is read-only",
+                                          "the view is frozen (set freeze false)"};
+    const st_MCP_CG_SRC_INFO *in = &call->info;
+    switch ((en_MCP_CG_RESULT)call->result) {
+        case MCP_CG_NO_GUI:
+            g_strlcpy(msg, "the Character Generator window needs the emulator window; it is not available with --headless or --mcp-pipe", size);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_NO_DATA:
+            g_strlcpy(msg, "character data could not be read from the machine", size);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_SOURCE_ABSENT:
+            g_snprintf(msg, size, "this machine has no source '%s' (available: %s)", call->detail, call->detail2);
+            return MCP_DISPATCH_INVALID_PARAMS;
+        case MCP_CG_SOURCE_UNAVAILABLE:
+            g_snprintf(msg, size, "the source '%s' is not available (%s)", call->detail,
+                       (call->detail_code >= 0 && call->detail_code < 3) ? unavail[call->detail_code] : unavail[0]);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_RANGE_OUT: {
+            const unsigned last = in->per_set ? in->first_code + in->per_set - 1u : in->first_code;
+            g_snprintf(msg, size, "the characters must lie within the source (set %u to %u, codes 0x%02X to 0x%02X)", in->sets ? 1u : 0u, in->sets,
+                       in->first_code, last);
+            return MCP_DISPATCH_INVALID_PARAMS;
+        }
+        case MCP_CG_SCR_RECT_OUT:
+            g_strlcpy(msg, "the cell rectangle must lie within 40 x 25", size);
+            return MCP_DISPATCH_INVALID_PARAMS;
+        case MCP_CG_NOT_WRITABLE:
+            g_snprintf(msg, size, "the source '%s' is read-only", call->detail);
+            return MCP_DISPATCH_INVALID_PARAMS;
+        case MCP_CG_DIALOG_OPEN:
+            g_snprintf(msg, size, "a dialog is open in the Character Generator window (%s); close it first", call->detail);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_CANVAS_BUSY:
+            g_strlcpy(msg, "a drawing operation is in progress on the canvas; try again", size);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_EDIT_BLOCKED:
+            g_snprintf(msg, size, "editing is blocked: %s", (call->detail_code >= 0 && call->detail_code < 4) ? blocked[call->detail_code] : blocked[0]);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_SEL_OUT:
+            g_snprintf(msg, size, "the selection must lie within the sheet (%u x %u positions)", call->detail_a, call->detail_b);
+            return MCP_DISPATCH_INVALID_PARAMS;
+        case MCP_CG_SEL_TOO_LARGE:
+            g_strlcpy(msg, "select at most 8 x 8 characters to edit them", size);
+            return MCP_DISPATCH_INVALID_PARAMS;
+        case MCP_CG_SEL_NO_CHARS:
+            g_strlcpy(msg, "the selection has no characters", size);
+            return MCP_DISPATCH_INVALID_PARAMS;
+        case MCP_CG_NOT_SQUARE:
+            g_strlcpy(msg, "rotation needs a square selection", size);
+            return MCP_DISPATCH_INVALID_PARAMS;
+        case MCP_CG_NEED_TWO:
+            g_strlcpy(msg, "select exactly two characters to swap them", size);
+            return MCP_DISPATCH_INVALID_PARAMS;
+        case MCP_CG_NOTHING_TO_UNDO:
+            g_strlcpy(msg, "nothing to undo", size);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_NOTHING_TO_REDO:
+            g_strlcpy(msg, "nothing to redo", size);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_UNDO_OTHER_SOURCE:
+            g_snprintf(msg, size, "the last change belongs to another source (%s)", call->detail);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_NO_CGROM:
+            g_strlcpy(msg,
+                      call->detail_code == MCP_CG_NO_CGROM_ORIGINAL
+                          ? "the original CG-ROM (of the installed ROM) is not known; there is nothing to revert to"
+                          : "the CG-ROM is not available or this source has no CG-ROM counterpart",
+                      size);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_WRITE_FAILED:
+            g_strlcpy(msg, "writing to the machine failed; nothing was written", size);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_HISTORY_PAST:
+            g_strlcpy(msg,
+                      "the machine is in the past of the step-back history: this action writes to the machine and would drop the history after this "
+                      "point; call history_config with truncate_here: true first",
+                      size);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_FILE_EXISTS:
+            g_snprintf(msg, size, "the file '%s' exists; pass force: true to overwrite it", call->detail);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_FILE_READ:
+            g_snprintf(msg, size, "cannot read the file '%s': %s", call->detail, call->detail2);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_FILE_WRITE:
+            g_snprintf(msg, size, "cannot write the file '%s' (%s): %s", call->detail, call->detail2, call->detail3);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_FILE_TOO_LARGE:
+            g_snprintf(msg, size, "the file '%s' is too large", call->detail);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_FILE_INVALID:
+            g_snprintf(msg, size, "the characters could not be loaded: %s", call->detail);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_NOTHING_TO_EXPORT:
+            g_strlcpy(msg, "there is nothing to export", size);
+            return MCP_DISPATCH_INVALID_PARAMS;
+        case MCP_CG_ENCODE_FAILED:
+            g_strlcpy(msg, call->detail_code == 1 ? "the file contents could not be created" : "the PNG image could not be created", size);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_NO_MEMORY:
+            g_strlcpy(msg, "not enough memory for the image", size);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_NOT_READY:
+            /* stroj není připravený i od začátku úklidu při konci (emulator_is_initialized()) */
+            g_strlcpy(msg, _cg_ui_ending() ? "the emulator is shutting down; nothing was done" : "the emulator is still starting; try again", size);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_NEEDS_CGROM_SOURCE:
+            g_strlcpy(msg, "this action works on the CG-ROM shown in the window (copy_to_cgram with scope 'everything' does not): set source 'cgrom' first",
+                      size);
+            return MCP_DISPATCH_INVALID_PARAMS;
+        case MCP_CG_REPLAY_PAUSE:
+            g_strlcpy(msg,
+                      "while recording a replay, writes are refused in a pause between frame boundaries; run the emulation and pause it again; "
+                      "nothing was written",
+                      size);
+            return MCP_DISPATCH_EMU_ERROR;
+        case MCP_CG_SAME_COLORS:
+            g_strlcpy(msg, "'ink' and 'paper' must differ", size);
+            return MCP_DISPATCH_INVALID_PARAMS;
+        case MCP_CG_COUNT_OUT:
+            g_snprintf(msg, size, "'count' must be at most %u from the first character to the end of the source", call->detail_a);
+            return MCP_DISPATCH_INVALID_PARAMS;
+        case MCP_CG_PNG_OPTION:
+            g_snprintf(msg, size, "the file is a PNG image; '%s' applies only to binary data (a PNG sheet takes only 'to_set' and 'to_code')",
+                       call->detail);
+            return MCP_DISPATCH_INVALID_PARAMS;
+        case MCP_CG_OK:
+        case MCP_CG_RESULT_COUNT:
+        default:
+            break;
+    }
+    g_snprintf(msg, size, "character generator tool failed (result %d)", call->result);
+    return MCP_DISPATCH_EMU_ERROR;
+}
+
+/**
+ * @brief Vykoná volání háčkem na vlákně UI; při chybě sestaví odpověď s chybou.
+ *
+ * Bez háčku MCP_CG_UNAVAILABLE_MSG (INVALID_PARAMS); nevyzvednutý požadavek EMU_ERROR (text
+ * o ukončování podle _cg_ui_ending(), jinak o limitu 2000 ms); výsledek
+ * jiný než OK podle _cg_error_text(). Volání neuvolňuje (to dělá volající přes _cg_free()).
+ *
+ * @param req_id ID požadavku. @param call Volání. @param out_response Výstup chyby.
+ * @param[out] rc Výsledek dispatch při chybě.
+ * @return true = volání proběhlo s výsledkem OK; false = odpověď s chybou je hotová v @p out_response.
+ */
+static bool _cg_exec(int64_t req_id, st_MCP_CG_CALL *call, char **out_response, en_MCP_DISPATCH_RESULT *rc) {
+    if (!g_atomic_pointer_get(&g_cg_hook)) {
+        *rc = _err_response(req_id, MCP_CG_UNAVAILABLE_MSG, MCP_DISPATCH_INVALID_PARAMS, out_response);
+        return false;
+    }
+    call->result = MCP_CG_NO_DATA; /* háček, který se mezitím odregistroval, nic nevyplní */
+    if (!_cg_ui_call(call)) {
+        const char *why = _cg_ui_ending() ? "the emulator is shutting down; nothing was done"
+                                          : "the user interface did not take the request within 2000 ms; nothing was done";
+        *rc = _err_response(req_id, why, MCP_DISPATCH_EMU_ERROR, out_response);
+        return false;
+    }
+    if (call->result != MCP_CG_OK) {
+        char msg[1280];
+        const en_MCP_DISPATCH_RESULT r = _cg_error_text(call, msg, sizeof(msg));
+        *rc = _err_response(req_id, msg, r, out_response);
+        return false;
+    }
+    return true;
+}
+
+/**
+ * @brief Přečte zdroj znaků z parametrů (`source`, `region`, `region_sub_id`, `region_offset`,
+ *        `region_bit_order`).
+ * @param obj Objekt `data` (smí být NULL). @param[out] src Zdroj. @param[out] err Text chyby. @param esize Velikost.
+ * @return false = chyba parametru (text v @p err).
+ */
+static bool _cg_parse_source(JsonObject *obj, st_MCP_CG_SRC_REQ *src, char *err, size_t esize) {
+    memset(src, 0, sizeof(*src));
+    src->source = MCP_CG_SRC_AUTO;
+    const char *s = NULL;
+    if (_pcg_has(obj, "source")) {
+        int v = 0;
+        if (!_pcg_str_member(obj, "source", NULL, &s) || !s || (strcmp(s, "auto") != 0 && !cg_query_source_from_str(s, &v))) {
+            char l[256];
+            _pw_list(cg_query_table(CG_QT_SOURCE), l, sizeof(l));
+            g_snprintf(err, esize, "Invalid parameters: 'source' must be 'auto', %s", l);
+            return false;
+        }
+        if (strcmp(s, "auto") != 0) src->source = v;
+    }
+    const bool is_region = src->source == MCP_CG_SRC_REGION;
+    static const char *const region_keys[] = {"region", "region_sub_id", "region_offset", "region_bit_order"};
+    if (!is_region) {
+        for (size_t i = 0; i < G_N_ELEMENTS(region_keys); i++) {
+            if (_pcg_has(obj, region_keys[i])) {
+                g_snprintf(err, esize, "Invalid parameters: '%s' is only valid with source 'region'", region_keys[i]);
+                return false;
+            }
+        }
+        return true;
+    }
+    const char *kind = NULL;
+    if (!_pcg_has(obj, "region") || !_pcg_str_member(obj, "region", NULL, &kind) || !kind || _region_kind_from_str(kind) < 0) {
+        g_snprintf(err, esize, "Invalid parameters: 'region' must be a region kind from regions_list (required with source 'region')");
+        return false;
+    }
+    src->region_kind = _region_kind_from_str(kind);
+    gint64 v = 0;
+    if (_pw_int(obj, "region_sub_id", 0, 65535, &v, err, esize) == PW_BAD) return false;
+    src->region_sub_id = (int)v;
+    v = 0;
+    if (_pw_int(obj, "region_offset", 0, 0xFFFFFF, &v, err, esize) == PW_BAD) return false;
+    src->region_offset = (uint32_t)v;
+    int o = 0;
+    if (_pw_enum(obj, "region_bit_order", cg_query_table(CG_QT_BITORDER), NULL, &o, err, esize) == PW_BAD) return false;
+    src->region_bit7 = o == (int)CG_BIT7_LEFT;
+    return true;
+}
+
+/**
+ * @brief Přidá do odpovědi objekt `source` (údaje o zdroji a stroji) a při běžící emulaci `warning`.
+ * @param resp Odpověď. @param in Údaje ze snímku. @param with_source false = jen údaje o stroji (mapa obrazovky).
+ */
+static void _cg_info_json(JsonObject *resp, const st_MCP_CG_SRC_INFO *in, bool with_source) {
+    if (with_source) {
+        JsonObject *o = json_object_new();
+        json_object_set_string_member(o, "machine", cg_query_to_str(CG_QT_MACHINE, in->machine));
+        json_object_set_string_member(o, "name", cg_query_source_to_str(in->source));
+        json_object_set_int_member(o, "sets", in->sets);
+        json_object_set_int_member(o, "chars_per_set", in->per_set);
+        json_object_set_int_member(o, "first_code", in->first_code);
+        json_object_set_int_member(o, "bytes", in->bytes);
+        json_object_set_string_member(o, "stored_bit_order", cg_query_bitorder_to_str(in->bit7_left ? CG_BIT7_LEFT : CG_BIT0_LEFT));
+        json_object_set_boolean_member(o, "writable", in->writable);
+        json_object_set_boolean_member(o, "rom_comparable", in->rom_comparable);
+        if (in->screen_source >= 0) json_object_set_string_member(o, "screen_source", cg_query_source_to_str(in->screen_source));
+        else json_object_set_null_member(o, "screen_source");
+        if (in->region_kind >= 0) {
+            json_object_set_string_member(o, "region", _region_kind_to_str(in->region_kind));
+            json_object_set_int_member(o, "region_sub_id", in->region_sub_id);
+            json_object_set_int_member(o, "region_offset", in->region_offset);
+        }
+        if (in->bus_base != 0xFFFFFFFFu) {
+            char hex[16];
+            json_object_set_int_member(o, "bus_base", in->bus_base);
+            g_snprintf(hex, sizeof(hex), "0x%04X", in->bus_base);
+            json_object_set_string_member(o, "bus_base_hex", hex);
+        }
+        json_object_set_boolean_member(o, "running", in->running);
+        if (in->machine == MCP_CG_MACHINE_MZ800) {
+            json_object_set_int_member(o, "dmd", in->dmd);
+            json_object_set_boolean_member(o, "picture_mode", in->picture_mode);
+        } else if (in->machine == MCP_CG_MACHINE_MZ700) {
+            json_object_set_boolean_member(o, "pcg700_connected", in->pcg700_connected);
+            json_object_set_boolean_member(o, "pcg700_display", in->pcg700_display);
+        }
+        json_object_set_object_member(resp, "source", o);
+    }
+    if (in->running) {
+        json_object_set_string_member(resp, "warning",
+                                      "the emulator is running: the data may come from different moments of a frame; pause it for an exact result");
+    }
+}
+
+/**
+ * @brief Přečte pole kódů `codes` (1 až 256 různých celých čísel 0 až 511).
+ * @param obj Objekt. @param[out] codes Kódy (256 položek). @param[out] n Počet. @param[out] err Text chyby. @param esize Velikost.
+ * @return en_PW_PARAM.
+ */
+static int _cg_parse_codes(JsonObject *obj, uint16_t codes[256], unsigned *n, char *err, size_t esize) {
+    if (!_pcg_has(obj, "codes")) return PW_ABSENT;
+    JsonNode *node = json_object_get_member(obj, "codes");
+    bool ok = JSON_NODE_HOLDS_ARRAY(node);
+    JsonArray *arr = ok ? json_node_get_array(node) : NULL;
+    const guint len = arr ? json_array_get_length(arr) : 0;
+    ok = ok && len >= 1 && len <= 256;
+    uint8_t seen[512]; /* lokální: handler běží souběžně na více pracovních vláknech MCP */
+    memset(seen, 0, sizeof(seen));
+    for (guint i = 0; ok && i < len; i++) {
+        JsonNode *e = json_array_get_element(arr, i);
+        if (!JSON_NODE_HOLDS_VALUE(e) || json_node_get_value_type(e) != G_TYPE_INT64) {
+            ok = false;
+            break;
+        }
+        const gint64 v = json_node_get_int(e);
+        if (v < 0 || v > 511 || seen[v]) {
+            ok = false;
+            break;
+        }
+        seen[v] = 1;
+        codes[i] = (uint16_t)v;
+    }
+    if (!ok) {
+        g_snprintf(err, esize, "Invalid parameters: 'codes' must be an array of 1 to 256 different codes 0 to 511");
+        return PW_BAD;
+    }
+    *n = len;
+    return PW_OK;
+}
+
+/** @brief Kód znaku v hex: `0x%02X` u zdroje se dvěma sadami, `0x%03X` u zdroje s jednou sadou. */
+static void _cg_code_hex(JsonObject *o, const char *member, unsigned code, unsigned sets) {
+    char key[48], val[8];
+    g_snprintf(key, sizeof(key), "%s_hex", member);
+    g_snprintf(val, sizeof(val), sets == 2u ? "0x%02X" : "0x%03X", code);
+    json_object_set_string_member(o, key, val);
+}
+
+/**
+ * @brief `cg_chars_read` handler - znaky zdroje znakového generátoru jako hex a body, příznaky a použití.
+ *
+ * Parametry a výstup viz docs/agent/cg.md. Výběr znaků (`codes` nebo `first` a `last`, `filter`)
+ * dělá handler nad celým zdrojem, který vrátí háček okna; kontrola sady a kódů proti zdroji
+ * dává RANGE_OUT.
+ *
+ * @param req Požadavek. @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _handle_cg_chars_read(const st_JSONL_MESSAGE *req, char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonObject *obj = _pcg_data_obj(req);
+    char err[512];
+    st_MCP_CG_CALL *call = g_new0(st_MCP_CG_CALL, 1);
+    call->op = MCP_CG_OP_CHARS_READ;
+    gint64 set = 1, first = -1, last = -1;
+    uint16_t codes[256];
+    unsigned n_codes = 0;
+    int filter = 0, order = -1, ascii = 0;
+    bool want_bytes = true, want_dots = true, want_cells = true;
+    bool ok = _cg_parse_source(obj, &call->src, err, sizeof(err));
+    ok = ok && _pw_int(obj, "set", 1, 2, &set, err, sizeof(err)) != PW_BAD;
+    int rc_codes = ok ? _cg_parse_codes(obj, codes, &n_codes, err, sizeof(err)) : PW_BAD;
+    ok = ok && rc_codes != PW_BAD;
+    const int rc_first = ok ? _pw_int(obj, "first", 0, 511, &first, err, sizeof(err)) : PW_BAD;
+    ok = ok && rc_first != PW_BAD;
+    const int rc_last = ok ? _pw_int(obj, "last", 0, 511, &last, err, sizeof(err)) : PW_BAD;
+    ok = ok && rc_last != PW_BAD;
+    if (ok && rc_codes == PW_OK && (rc_first == PW_OK || rc_last == PW_OK)) {
+        g_strlcpy(err, "Invalid parameters: use either 'codes' or 'first' and 'last'", sizeof(err));
+        ok = false;
+    }
+    if (ok && rc_first == PW_OK && rc_last == PW_OK && first > last) {
+        g_strlcpy(err, "Invalid parameters: 'first' must not be greater than 'last'", sizeof(err));
+        ok = false;
+    }
+    ok = ok && _pw_enum(obj, "filter", cg_query_table(CG_QT_FILTER), NULL, &filter, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_enum(obj, "bytes_bit_order", cg_query_table(CG_QT_BITORDER), NULL, &order, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_enum(obj, "ascii", cg_query_table(CG_QT_ASCII), NULL, &ascii, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_bool(obj, "want_bytes", &want_bytes, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_bool(obj, "want_dots", &want_dots, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_bool(obj, "want_cells", &want_cells, err, sizeof(err)) != PW_BAD;
+    if (!ok) {
+        _cg_free(call);
+        return _err_response(req_id, err, MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    call->ascii_jp = ascii == 1;
+    en_MCP_DISPATCH_RESULT rc;
+    if (!_cg_exec(req_id, call, out_response, &rc)) {
+        _cg_free(call);
+        return rc;
+    }
+
+    /* kontrola výběru proti skutečné stavbě zdroje */
+    const st_MCP_CG_SRC_INFO *in = &call->info;
+    const st_MCP_CG_READ_OUT *r = &call->read;
+    const unsigned lo = in->first_code, hi = in->first_code + in->per_set - 1u;
+    bool range_ok = (unsigned)set <= in->sets;
+    if (rc_codes == PW_OK) {
+        for (unsigned i = 0; i < n_codes; i++)
+            if (codes[i] < lo || codes[i] > hi) range_ok = false;
+    } else {
+        if (rc_first != PW_OK) first = lo;
+        if (rc_last != PW_OK) last = hi;
+        if (first < (gint64)lo || last > (gint64)hi || first > last) range_ok = false;
+    }
+    if (!range_ok) {
+        call->result = MCP_CG_RANGE_OUT;
+        char msg[512];
+        const en_MCP_DISPATCH_RESULT r2 = _cg_error_text(call, msg, sizeof(msg));
+        _cg_free(call);
+        return _err_response(req_id, msg, r2, out_response);
+    }
+    if ((filter == CGR_FILTER_USED && !r->use_known) || (filter == CGR_FILTER_DIFFERS && !r->differs_known)) {
+        g_snprintf(err, sizeof(err), "Invalid parameters: filter '%s' is not available for this source or screen mode", cg_query_to_str(CG_QT_FILTER, filter));
+        _cg_free(call);
+        return _err_response(req_id, err, MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+
+    const en_CG_BITORDER stored = in->bit7_left ? CG_BIT7_LEFT : CG_BIT0_LEFT;
+    const en_CG_BITORDER want = (order < 0) ? stored : (en_CG_BITORDER)order;
+    JsonObject *resp = json_object_new();
+    JsonArray *chars = json_array_new();
+    const unsigned n_list = (rc_codes == PW_OK) ? n_codes : (unsigned)(last - first + 1);
+    for (unsigned k = 0; k < n_list; k++) {
+        const unsigned code = (rc_codes == PW_OK) ? codes[k] : (unsigned)first + k;
+        const int idx = cg_query_char_index((unsigned)set, code, in->sets, in->per_set, in->first_code);
+        if (idx < 0) continue; /* pojistka: rozsah je ověřený výše */
+        const uint8_t f = r->flags[idx];
+        if (filter == CGR_FILTER_NONBLANK && (f & CG_F_BLANK)) continue;
+        if (filter == CGR_FILTER_USED && !(f & CG_F_USED)) continue;
+        if (filter == CGR_FILTER_DIFFERS && !(f & CG_F_DIFFERS)) continue;
+        JsonObject *c = json_object_new();
+        json_object_set_int_member(c, "index", idx);
+        json_object_set_int_member(c, "set", set);
+        json_object_set_int_member(c, "code", code);
+        _cg_code_hex(c, "code", code, in->sets);
+        const int a = (in->source == MCP_CG_SRC_REGION || code > 0xFFu) ? -1 : r->ascii[code];
+        if (a >= 0) json_object_set_int_member(c, "ascii", a);
+        else json_object_set_null_member(c, "ascii");
+        if (a >= 0x21 && a <= 0x7E) {
+            char ch[2] = {(char)a, 0};
+            json_object_set_string_member(c, "ascii_char", ch);
+        }
+        json_object_set_boolean_member(c, "blank", (f & CG_F_BLANK) != 0);
+        if (r->differs_known) json_object_set_boolean_member(c, "differs_from_cgrom", (f & CG_F_DIFFERS) != 0);
+        else json_object_set_null_member(c, "differs_from_cgrom");
+        if (r->use_known) json_object_set_int_member(c, "use_count", r->use[idx]);
+        else json_object_set_null_member(c, "use_count");
+        if (r->use_known && want_cells) {
+            JsonArray *cells = json_array_new();
+            for (unsigned i = 0; i < CG_SCREEN_CELLS; i++)
+                if (r->cell_char[i] == (uint16_t)idx) json_array_add_int_element(cells, i);
+            json_object_set_array_member(c, "cells", cells);
+        }
+        const uint8_t *bytes = &r->data[(unsigned)idx * CG_CHAR_BYTES];
+        if (want_bytes) {
+            char hex[17];
+            cg_query_char_hex(bytes, stored, want, hex);
+            json_object_set_string_member(c, "bytes", hex);
+        }
+        if (want_dots) {
+            char d[8][9];
+            cg_query_char_dots(bytes, stored, d);
+            JsonArray *dots = json_array_new();
+            for (unsigned y = 0; y < 8; y++) json_array_add_string_element(dots, d[y]);
+            json_object_set_array_member(c, "dots", dots);
+        }
+        json_array_add_object_element(chars, c);
+    }
+    json_object_set_int_member(resp, "count", json_array_get_length(chars));
+    json_object_set_int_member(resp, "set", set);
+    json_object_set_string_member(resp, "bytes_bit_order", cg_query_bitorder_to_str(want));
+    json_object_set_string_member(resp, "dots_order", "left_to_right");
+    json_object_set_array_member(resp, "chars", chars);
+    _cg_info_json(resp, in, true);
+    _cg_free(call);
+    return _ok_response(req_id, resp, out_response);
+}
+
+/**
+ * @brief `cg_sheet_png` handler - arch zdroje znakového generátoru jako PNG a kódy pozic.
+ *
+ * Obraz skládá háček okna (stejné skládání jako export okna); PNG, SHA-256 a soubor dělá
+ * _pcg1500_png_out() zde. Parametry a výstup viz docs/agent/cg.md.
+ *
+ * @param req Požadavek. @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _handle_cg_sheet_png(const st_JSONL_MESSAGE *req, char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonObject *obj = _pcg_data_obj(req);
+    char err[512];
+    char path[MCP_CG_PATH_MAX] = "";
+    st_MCP_CG_CALL *call = g_new0(st_MCP_CG_CALL, 1);
+    call->op = MCP_CG_OP_SHEET;
+    gint64 set = 0, width = 32, scale = 2, ink = 7, paper = 0;
+    int place = 0;
+    bool grid = false, want_codes = true, want_data = true;
+    bool ok = _cg_parse_source(obj, &call->src, err, sizeof(err));
+    ok = ok && _pw_int(obj, "set", 0, 2, &set, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_int(obj, "sheet_width", CG_SHEET_WIDTH_MIN, CG_SHEET_WIDTH_MAX, &width, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_enum(obj, "sets_place", cg_query_table(CG_QT_SETS_PLACE), NULL, &place, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_int(obj, "scale", 1, CG_EXPORT_SCALE_MAX, &scale, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_bool(obj, "grid", &grid, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_int(obj, "ink", 0, 7, &ink, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_int(obj, "paper", 0, 7, &paper, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_bool(obj, "want_codes", &want_codes, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_str(obj, "path", false, path, sizeof(path), err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_bool(obj, "want_data", &want_data, err, sizeof(err)) != PW_BAD;
+    if (ok && ink == paper) {
+        g_strlcpy(err, "Invalid parameters: 'ink' and 'paper' must differ", sizeof(err));
+        ok = false;
+    }
+    if (!ok) {
+        _cg_free(call);
+        return _err_response(req_id, err, MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    call->sheet.set = (unsigned)set;
+    call->sheet.width = (unsigned)width;
+    call->sheet.place = place;
+    call->sheet.scale = (unsigned)scale;
+    call->sheet.grid = grid;
+    call->sheet.ink = (unsigned)ink;
+    call->sheet.paper = (unsigned)paper;
+    en_MCP_DISPATCH_RESULT rc;
+    if (!_cg_exec(req_id, call, out_response, &rc)) {
+        _cg_free(call);
+        return rc;
+    }
+    if (call->rgba == NULL) {
+        call->result = MCP_CG_ENCODE_FAILED;
+        char msg[256];
+        const en_MCP_DISPATCH_RESULT r2 = _cg_error_text(call, msg, sizeof(msg));
+        _cg_free(call);
+        return _err_response(req_id, msg, r2, out_response);
+    }
+    JsonObject *resp = json_object_new();
+    if (!_pcg1500_png_out(resp, call->rgba, call->rgba_w, call->rgba_h, path, want_data, err, sizeof(err))) {
+        json_object_unref(resp);
+        _cg_free(call);
+        return _err_response(req_id, err, MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+    const st_MCP_CG_SRC_INFO *in = &call->info;
+    const st_MCP_CG_SHEET_OUT *so = &call->sheet_out;
+    json_object_set_int_member(resp, "set", set);
+    json_object_set_int_member(resp, "sheet_width", width);
+    json_object_set_int_member(resp, "sheet_cols", so->cols);
+    json_object_set_int_member(resp, "sheet_rows", so->rows);
+    json_object_set_string_member(resp, "sets_place", cg_query_to_str(CG_QT_SETS_PLACE, (set == 0 && in->sets == 2u) ? place : 0));
+    json_object_set_int_member(resp, "scale", scale);
+    json_object_set_boolean_member(resp, "grid", grid);
+    json_object_set_int_member(resp, "ink", ink);
+    json_object_set_int_member(resp, "paper", paper);
+    json_object_set_int_member(resp, "chars", so->chars);
+    if (want_codes) {
+        JsonArray *rows = json_array_new();
+        for (unsigned r = 0; r < so->rows; r++) {
+            const size_t need = cg_query_code_row(so->pos_char, so->cols, r, in->sets, in->per_set, in->first_code, NULL, 0);
+            char *line = g_malloc(need + 1u);
+            cg_query_code_row(so->pos_char, so->cols, r, in->sets, in->per_set, in->first_code, line, need + 1u);
+            json_array_add_string_element(rows, line);
+            g_free(line);
+        }
+        json_object_set_array_member(resp, "code_rows", rows);
+    }
+    _cg_info_json(resp, in, true);
+    _cg_free(call);
+    return _ok_response(req_id, resp, out_response);
+}
+
+/**
+ * @brief Přidá text k členu `warning` odpovědi (oddělovač "; "), nebo člen založí.
+ * @param resp Odpověď; nesmí být NULL.
+ * @param text Text upozornění; nesmí být NULL. Odpověď si ho zkopíruje.
+ */
+static void _cg_warning_add(JsonObject *resp, const char *text) {
+    if (json_object_has_member(resp, "warning")) {
+        gchar *both = g_strdup_printf("%s; %s", json_object_get_string_member(resp, "warning"), text);
+        json_object_set_string_member(resp, "warning", both);
+        g_free(both);
+    } else {
+        json_object_set_string_member(resp, "warning", text);
+    }
+}
+
+/**
+ * @brief `cg_screen_map` handler - text obrazovky 40 x 25 (kódy, atributy, přibližné ASCII) a obraz výřezu mapy.
+ *
+ * Bez textu na obrazovce (režim MZ-800, data nepřečtena) vrátí úspěch s `available: false`
+ * a důvodem; se zadaným `path` navíc `warning` (soubor nevznikne). Buňky (`format: cells`) nesou
+ * barvy atributu (`fg`, `bg`) i barvy na obrazovce po paletě MZ-1500 (`fg_screen`, `bg_screen`);
+ * s platnou paletou je v odpovědi i `palette`. Parametry a výstup viz docs/agent/cg.md.
+ *
+ * @param req Požadavek. @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _handle_cg_screen_map(const st_JSONL_MESSAGE *req, char **out_response) {
+    static const char *const formats[] = {"text", "cells", NULL};
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonObject *obj = _pcg_data_obj(req);
+    char err[512];
+    char path[MCP_CG_PATH_MAX] = "";
+    gint64 col = 0, row = 0, cols = 40, rows = 25, scale = 2;
+    int format = 0, ascii = 0;
+    bool image = false, want_data = true;
+    bool ok = _pw_int(obj, "col", 0, 39, &col, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_int(obj, "row", 0, 24, &row, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_int(obj, "cols", 1, 40, &cols, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_int(obj, "rows", 1, 25, &rows, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_enum(obj, "format", formats, NULL, &format, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_enum(obj, "ascii", cg_query_table(CG_QT_ASCII), NULL, &ascii, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_bool(obj, "image", &image, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_int(obj, "scale", 1, CG_SCREEN_COMPOSE_SCALE_MAX, &scale, err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_str(obj, "path", false, path, sizeof(path), err, sizeof(err)) != PW_BAD;
+    ok = ok && _pw_bool(obj, "want_data", &want_data, err, sizeof(err)) != PW_BAD;
+    if (ok && (col + cols > 40 || row + rows > 25)) {
+        g_strlcpy(err, "the cell rectangle must lie within 40 x 25", sizeof(err));
+        ok = false;
+    }
+    if (!ok) return _err_response(req_id, err, MCP_DISPATCH_INVALID_PARAMS, out_response);
+    st_MCP_CG_CALL *call = g_new0(st_MCP_CG_CALL, 1);
+    call->op = MCP_CG_OP_SCREEN_MAP;
+    call->ascii_jp = ascii == 1;
+    call->screen.col = (unsigned)col;
+    call->screen.row = (unsigned)row;
+    call->screen.cols = (unsigned)cols;
+    call->screen.rows = (unsigned)rows;
+    call->screen.scale = (unsigned)scale;
+    call->screen.want_image = image || path[0] != 0;
+    en_MCP_DISPATCH_RESULT rc;
+    if (!_cg_exec(req_id, call, out_response, &rc)) {
+        _cg_free(call);
+        return rc;
+    }
+    const st_MCP_CG_SRC_INFO *in = &call->info;
+    const st_MCP_CG_SCREEN_OUT *so = &call->screen_out;
+    JsonObject *resp = json_object_new();
+    json_object_set_boolean_member(resp, "available", so->available);
+    if (!so->available) {
+        json_object_set_string_member(resp, "reason", (so->data_read && so->mode == MCP_CG_SCR_MZ800_GRAPHICS) ? "mz800_graphics_mode" : "no_data");
+    }
+    json_object_set_string_member(resp, "machine", cg_query_to_str(CG_QT_MACHINE, in->machine));
+    if (so->available) {
+        json_object_set_string_member(resp, "mode", so->mode == MCP_CG_SCR_MZ800_DMD0C ? "mz800_dmd0c" : "text");
+        json_object_set_string_member(resp, "generator", cg_query_source_to_str(so->gen_source));
+    }
+    if (in->machine == MCP_CG_MACHINE_MZ800) json_object_set_int_member(resp, "dmd", in->dmd);
+    json_object_set_boolean_member(resp, "running", in->running);
+    if (!so->available) {
+        _cg_info_json(resp, in, false);
+        if (path[0] != 0) _cg_warning_add(resp, "no text screen: no image was written to 'path'");
+        _cg_free(call);
+        return _ok_response(req_id, resp, out_response);
+    }
+    json_object_set_boolean_member(resp, "rows_regular", so->rows_regular);
+    JsonArray *offs = json_array_new();
+    for (unsigned r = 0; r < CG_SCREEN_ROWS; r++) json_array_add_int_element(offs, so->row_off[r]);
+    json_object_set_array_member(resp, "row_offsets", offs);
+    json_object_set_boolean_member(resp, "device_draws_screen", so->device_rows);
+    json_object_set_boolean_member(resp, "pcg_layer_on", so->pcg1500_layer);
+    json_object_set_int_member(resp, "col", col);
+    json_object_set_int_member(resp, "row", row);
+    json_object_set_int_member(resp, "cols", cols);
+    json_object_set_int_member(resp, "rows", rows);
+    json_object_set_string_member(resp, "format", formats[format]);
+    const st_CG_SCREEN_SRC src = {so->chr, so->attr, NULL, so->row_off, so->palette_on ? so->palette : NULL};
+    if (so->palette_on) {
+        /* MZ-1500: barva atributu -> barva na obrazovce (port 0F1h) */
+        JsonArray *pal = json_array_new();
+        for (unsigned i = 0; i < 8u; i++) json_array_add_int_element(pal, so->palette[i] & 7u);
+        json_object_set_array_member(resp, "palette", pal);
+    }
+    if (format == 0) {
+        static const char *const keys[] = {"code_rows", "attr_rows", "text_rows"};
+        static const en_CG_QUERY_GRID kinds[] = {CG_QUERY_GRID_CODE, CG_QUERY_GRID_ATTR, CG_QUERY_GRID_ASCII};
+        for (unsigned k = 0; k < 3u; k++) {
+            JsonArray *arr = json_array_new();
+            for (unsigned r = 0; r < (unsigned)rows; r++) {
+                char line[160];
+                cg_query_screen_row(&src, so->ascii, kinds[k], (unsigned)row + r, (unsigned)col, (unsigned)cols, line, sizeof(line));
+                json_array_add_string_element(arr, line);
+            }
+            json_object_set_array_member(resp, keys[k], arr);
+        }
+    } else {
+        JsonArray *cells = json_array_new();
+        for (unsigned r = 0; r < (unsigned)rows; r++) {
+            for (unsigned c = 0; c < (unsigned)cols; c++) {
+                st_CG_SCREEN_CELL cell;
+                if (!cg_screen_cell(&src, (unsigned)col + c, (unsigned)row + r, &cell)) continue;
+                JsonObject *o = json_object_new();
+                char hex[16];
+                json_object_set_int_member(o, "cell", cell.cell);
+                json_object_set_int_member(o, "col", cell.col);
+                json_object_set_int_member(o, "row", cell.row);
+                json_object_set_int_member(o, "vram_offset", cell.vram_off);
+                json_object_set_int_member(o, "addr", so->chr_bus + cell.vram_off);
+                _json_set_addr_hex(o, "addr_hex", so->chr_bus + cell.vram_off);
+                json_object_set_int_member(o, "attr_addr", so->attr_bus + cell.vram_off);
+                _json_set_addr_hex(o, "attr_addr_hex", so->attr_bus + cell.vram_off);
+                json_object_set_int_member(o, "code", cell.code);
+                g_snprintf(hex, sizeof(hex), "0x%02X", cell.code);
+                json_object_set_string_member(o, "code_hex", hex);
+                json_object_set_int_member(o, "attr", cell.attr);
+                g_snprintf(hex, sizeof(hex), "0x%02X", cell.attr);
+                json_object_set_string_member(o, "attr_hex", hex);
+                json_object_set_int_member(o, "set", cell.set + 1u);
+                json_object_set_int_member(o, "fg", cell.fg);
+                json_object_set_int_member(o, "bg", cell.bg);
+                json_object_set_int_member(o, "fg_screen", cg_screen_color(&src, cell.fg));
+                json_object_set_int_member(o, "bg_screen", cg_screen_color(&src, cell.bg));
+                const int a = so->ascii[cell.code];
+                if (a >= 0) json_object_set_int_member(o, "ascii", a);
+                else json_object_set_null_member(o, "ascii");
+                json_array_add_object_element(cells, o);
+            }
+        }
+        json_object_set_array_member(resp, "cells", cells);
+    }
+    if (call->screen.want_image) {
+        if (call->rgba == NULL) {
+            json_object_unref(resp);
+            call->result = MCP_CG_ENCODE_FAILED;
+            char msg[256];
+            const en_MCP_DISPATCH_RESULT r2 = _cg_error_text(call, msg, sizeof(msg));
+            _cg_free(call);
+            return _err_response(req_id, msg, r2, out_response);
+        }
+        JsonObject *img = json_object_new();
+        if (!_pcg1500_png_out(img, call->rgba, call->rgba_w, call->rgba_h, path, want_data, err, sizeof(err))) {
+            json_object_unref(img);
+            json_object_unref(resp);
+            _cg_free(call);
+            return _err_response(req_id, err, MCP_DISPATCH_EMU_ERROR, out_response);
+        }
+        json_object_set_int_member(img, "scale", scale);
+        json_object_set_object_member(resp, "image", img);
+    }
+    _cg_info_json(resp, in, false);
+    if (so->mode == MCP_CG_SCR_MZ800_DMD0C) {
+        _cg_warning_add(resp, "display mode 0x0C to 0x0F: the machine draws the cells differently; the map shows the characters only");
+    }
+    _cg_free(call);
+    return _ok_response(req_id, resp, out_response);
+}
+
+/** @brief Začátek textu neprovedeného zápisu `cg_chars_write` (_write_multi_error()). */
+#define MCP_CG_WRITE_FAILED_MSG "CG write failed"
+/** @brief Nejvíc položek `chars` nástroje `cg_chars_write` (dvě sady po 256 znacích). */
+#define MCP_CG_WRITE_CHARS_MAX 512u
+
+/**
+ * @brief Jedna položka `chars` nástroje `cg_chars_write` po kontrole parametrů.
+ *
+ * Invarianty: `set` 1 nebo 2, `code` 0 až 255; právě jedno z `dots` (8 řetězců řádků) a `hex`
+ * (16 hex číslic) není NULL. Řetězce patří požadavku JSON (platí do konce handleru).
+ */
+typedef struct st_MCP_CG_WCHAR {
+    unsigned set;           /**< sada 1 nebo 2 */
+    unsigned code;          /**< display kód 0 až 255 */
+    const char *dots[8];    /**< řádky bodů zleva doprava ("0" / "1"), nebo dots[0] == NULL */
+    const char *hex;        /**< 8 bajtů hex v pořadí bitů `bytes_bit_order`, nebo NULL */
+} st_MCP_CG_WCHAR;
+
+/**
+ * @brief Přečte a ověří jednu položku `chars` (`set`, `code` a právě jedno z `dots`, `bytes`).
+ * @param node  Uzel položky. @param i Index položky (do textu chyby). @param[out] w Položka.
+ * @param[out] err Text chyby. @param esize Velikost.
+ * @return false = chyba parametru (text v @p err).
+ */
+static bool _cg_write_parse_char(JsonNode *node, unsigned i, st_MCP_CG_WCHAR *w, char *err, size_t esize) {
+    memset(w, 0, sizeof(*w));
+    if (!node || json_node_get_node_type(node) != JSON_NODE_OBJECT) {
+        g_snprintf(err, esize, "Invalid parameters: chars[%u]: give 'code' and either 'dots' or 'bytes'", i);
+        return false;
+    }
+    JsonObject *o = json_node_get_object(node);
+    const bool has_dots = json_object_has_member(o, "dots"), has_bytes = json_object_has_member(o, "bytes");
+    if (!json_object_has_member(o, "code") || has_dots == has_bytes) {
+        g_snprintf(err, esize, "Invalid parameters: chars[%u]: give 'code' and either 'dots' or 'bytes'", i);
+        return false;
+    }
+    char sub[256];
+    gint64 v = 1;
+    if (_pw_int(o, "set", 1, 2, &v, sub, sizeof(sub)) == PW_BAD) {
+        g_snprintf(err, esize, "Invalid parameters: chars[%u]: 'set' must be 1 or 2", i);
+        return false;
+    }
+    w->set = (unsigned)v;
+    v = 0;
+    if (_pw_int(o, "code", 0, 255, &v, sub, sizeof(sub)) != PW_OK) {
+        g_snprintf(err, esize, "Invalid parameters: chars[%u]: 'code' must be an integer 0 to 255", i);
+        return false;
+    }
+    w->code = (unsigned)v;
+    uint8_t tmp[CG_CHAR_BYTES];
+    if (has_dots) {
+        JsonNode *dn = json_object_get_member(o, "dots");
+        bool ok = dn && json_node_get_node_type(dn) == JSON_NODE_ARRAY && json_array_get_length(json_node_get_array(dn)) == 8u;
+        for (unsigned r = 0; ok && r < 8u; r++) {
+            JsonNode *rn = json_array_get_element(json_node_get_array(dn), r);
+            ok = rn && JSON_NODE_HOLDS_VALUE(rn) && json_node_get_value_type(rn) == G_TYPE_STRING;
+            if (ok) w->dots[r] = json_node_get_string(rn);
+        }
+        if (!ok || !cg_query_char_from_dots(w->dots, CG_BIT0_LEFT, tmp)) {
+            g_snprintf(err, esize, "Invalid parameters: chars[%u]: invalid dots", i);
+            return false;
+        }
+        return true;
+    }
+    JsonNode *bn = json_object_get_member(o, "bytes");
+    if (!bn || !JSON_NODE_HOLDS_VALUE(bn) || json_node_get_value_type(bn) != G_TYPE_STRING
+        || !cg_query_char_from_hex(json_node_get_string(bn), CG_BIT0_LEFT, CG_BIT0_LEFT, tmp)) {
+        g_snprintf(err, esize, "Invalid parameters: chars[%u]: invalid bytes", i);
+        return false;
+    }
+    w->hex = json_node_get_string(bn);
+    return true;
+}
+
+/**
+ * @brief `cg_chars_write` handler - zápis znaků do zapisovatelného zdroje znakového generátoru jedním zásahem.
+ *
+ * Parametry (`data`): `source` (povinný: "cgram", "cgrom" nebo "pcg700_ram"); `chars` - pole 1 až
+ * 512 položek s různými dvojicemi (`set`, `code`), každá `{"set" (1 nebo 2, výchozí 1), "code"
+ * (display kód 0 až 255), "dots"}` (8 řetězců po 8 znacích `0` / `1`, první = levý bod) nebo
+ * `{"set", "code", "bytes"}` (16 hex číslic, 8 bajtů od horního řádku); `bytes_bit_order`
+ * ("bit0_left" nebo "bit7_left"; povinný, když některá položka má `bytes`); `refresh` (bool,
+ * výchozí true = po zápisu překreslit obraz); obecné `expected_state_rev` a `on_history_change`
+ * vyřizuje mcp_dispatch_request().
+ *
+ * Postup: (1) kontrola všech parametrů (při chybě kterékoli položky se nepošle nic); (2) háček
+ * okna operací MCP_CG_OP_SOURCE_INFO (stavba zdroje, pořadí bitů uložení, region a jeho posun -
+ * dispatch o stroji nic neví); (3) zdroj jen pro čtení = MCP_CG_NOT_WRITABLE, znak mimo stavbu
+ * zdroje = chyba parametru; (4) znaky převedené do pořadí bitů zdroje v bufferu zdroje, úseky po
+ * sobě jdoucích znaků (cg_charset_runs()); (5) čerstvý výčet regionů a region podle `info`;
+ * (6) dávka DBGAPI_CMD_REGIONS_WRITE_MULTI, na úsek jedna položka (offset `region_offset +
+ * first * 8`); při změně generace rozložení jeden nový výčet a opakování se stejnou podmínkou
+ * revize.
+ *
+ * Response: {"written" (znaků), "bytes", "items" (položky dávky = úseky), "refresh", "source",
+ * "chars" (zapsané znaky [{"set", "code"}] vzestupně podle pořadí ve zdroji), "state_rev"
+ * (doplní dispatch)}.
+ *
+ * Chyby: parametry = INVALID_PARAMS; výsledky háčku podle _cg_error_text(); region zdroje ve
+ * výčtu chybí `CG write failed: the region of the source is not present` (EMU_ERROR, nic se
+ * nezapsalo); neprovedený zápis podle _write_multi_error().
+ *
+ * @param req          Požadavek.
+ * @param out_response Výstup: JSON odpovědi (vlastní volající).
+ * @return Výsledek dispatch.
+ * @par Paměť
+ * Volání, buffer zdroje, položky a výčet regionů jsou na haldě a uvolní se na všech cestách.
+ */
+static en_MCP_DISPATCH_RESULT _handle_cg_chars_write(const st_JSONL_MESSAGE *req, char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    static const char *const bad_list = "Invalid parameters: 'chars' must be an array of 1 to 512 characters with distinct set and code";
+    JsonObject *obj = _pcg_data_obj(req);
+    char err[512];
+    const char *sname = NULL;
+    int src = -1;
+    if (!_pcg_has(obj, "source") || !_pcg_str_member(obj, "source", NULL, &sname) || !sname || !cg_query_source_from_str(sname, &src)
+        || (strcmp(sname, "cgram") != 0 && strcmp(sname, "cgrom") != 0 && strcmp(sname, "pcg700_ram") != 0)) {
+        return _err_response(req_id, "Invalid parameters: 'source' must name a writable source: 'cgram', 'cgrom' or 'pcg700_ram'",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    JsonNode *cn = _pcg_has(obj, "chars") ? json_object_get_member(obj, "chars") : NULL;
+    if (!cn || json_node_get_node_type(cn) != JSON_NODE_ARRAY) {
+        return _err_response(req_id, bad_list, MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    JsonArray *arr = json_node_get_array(cn);
+    const guint len = json_array_get_length(arr);
+    if (len < 1 || len > MCP_CG_WRITE_CHARS_MAX) {
+        return _err_response(req_id, bad_list, MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    st_MCP_CG_WCHAR *wc = g_new0(st_MCP_CG_WCHAR, len);
+    bool seen[2][256];
+    memset(seen, 0, sizeof(seen));
+    bool any_bytes = false;
+    for (guint i = 0; i < len; i++) {
+        if (!_cg_write_parse_char(json_array_get_element(arr, i), i, &wc[i], err, sizeof(err))) {
+            g_free(wc);
+            return _err_response(req_id, err, MCP_DISPATCH_INVALID_PARAMS, out_response);
+        }
+        if (seen[wc[i].set - 1u][wc[i].code]) {
+            g_free(wc);
+            return _err_response(req_id, bad_list, MCP_DISPATCH_INVALID_PARAMS, out_response);
+        }
+        seen[wc[i].set - 1u][wc[i].code] = true;
+        if (wc[i].hex) any_bytes = true;
+    }
+    int order = -1;
+    bool refresh = true;
+    const int rc_order = _pw_enum(obj, "bytes_bit_order", cg_query_table(CG_QT_BITORDER), NULL, &order, err, sizeof(err));
+    bool ok = rc_order != PW_BAD;
+    if (ok && any_bytes && rc_order != PW_OK) {
+        g_strlcpy(err, "Invalid parameters: 'bytes_bit_order' is required when a character is given as 'bytes'", sizeof(err));
+        ok = false;
+    }
+    ok = ok && _pw_bool(obj, "refresh", &refresh, err, sizeof(err)) != PW_BAD;
+    if (!ok) {
+        g_free(wc);
+        return _err_response(req_id, err, MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+
+    /* stavba a region zdroje: ví je jen okno (háček) */
+    st_MCP_CG_CALL *call = g_new0(st_MCP_CG_CALL, 1);
+    call->op = MCP_CG_OP_SOURCE_INFO;
+    call->src.source = src;
+    en_MCP_DISPATCH_RESULT rc;
+    if (!_cg_exec(req_id, call, out_response, &rc)) {
+        _cg_free(call);
+        g_free(wc);
+        return rc;
+    }
+    const st_MCP_CG_SRC_INFO in = call->info;
+    if (!in.writable || in.region_kind < 0) {
+        call->result = MCP_CG_NOT_WRITABLE;
+        g_strlcpy(call->detail, sname, sizeof(call->detail));
+        char msg[512];
+        rc = _cg_error_text(call, msg, sizeof(msg));
+        _cg_free(call);
+        g_free(wc);
+        return _err_response(req_id, msg, rc, out_response);
+    }
+    _cg_free(call);
+
+    const en_CG_BITORDER store = in.bit7_left ? CG_BIT7_LEFT : CG_BIT0_LEFT;
+    const en_CG_BITORDER given = (order == (int)CG_BIT7_LEFT) ? CG_BIT7_LEFT : CG_BIT0_LEFT;
+    uint8_t *buf = g_malloc0(MCP_CG_SRC_BYTES_MAX);
+    st_CG_CHARSET set;
+    cg_charset_clear(&set);
+    for (guint i = 0; i < len; i++) {
+        const int idx = cg_query_char_index(wc[i].set, wc[i].code, in.sets, in.per_set, in.first_code);
+        if (idx < 0 || (unsigned)(idx + 1) * CG_CHAR_BYTES > in.bytes) {
+            const unsigned last = in.per_set ? in.first_code + in.per_set - 1u : in.first_code;
+            g_snprintf(err, sizeof(err),
+                       "Invalid parameters: chars[%u]: set %u code 0x%02X is not in this source (set 1 to %u, codes 0x%02X to 0x%02X)", i,
+                       wc[i].set, wc[i].code, in.sets, in.first_code, last);
+            g_free(buf);
+            g_free(wc);
+            return _err_response(req_id, err, MCP_DISPATCH_INVALID_PARAMS, out_response);
+        }
+        uint8_t *dst = buf + (size_t)idx * CG_CHAR_BYTES;
+        /* obsah položky je ověřený; převod do pořadí bitů uložení zdroje */
+        if (wc[i].hex) (void)cg_query_char_from_hex(wc[i].hex, given, store, dst);
+        else (void)cg_query_char_from_dots(wc[i].dots, store, dst);
+        cg_charset_add(&set, (unsigned)idx);
+    }
+    g_free(wc);
+
+    /* úseky jsou lokální: handler běží souběžně na více pracovních vláknech MCP */
+    st_CG_RUN runs[CG_EDIT_RUNS_MAX];
+    const unsigned nruns = cg_charset_runs(&set, runs);
+    st_DBGAPI_REGIONS_WRITE_ITEM *items = g_new0(st_DBGAPI_REGIONS_WRITE_ITEM, nruns);
+    st_DBGAPI_REGIONS_WRITE_MULTI_PARAM mp;
+    memset(&mp, 0, sizeof(mp));
+    const bool had_cond = s_submit_track.req_pending;
+    bool written = false, executed_refusal = false, region_missing = false;
+    for (int attempt = 0; attempt < 2; attempt++) {
+        st_DBGAPI_REGIONS_ENUM_PARAM ep;
+        memset(&ep, 0, sizeof(ep));
+        if (!_submit_dbgapi(DBGAPI_CMD_REGIONS_ENUMERATE, &ep, NULL)) {
+            g_free(ep.out_dup);
+            break;
+        }
+        const st_REGION_DESC *r = ep.out_dup ? _ms_find_region((const st_REGION_DESC *)ep.out_dup, ep.out_count, in.region_kind, in.region_sub_id) : NULL;
+        if (r == NULL || !r->connected || (uint64_t)in.region_offset + in.bytes > r->size) {
+            region_missing = true;
+            g_free(ep.out_dup);
+            break;
+        }
+        const int region_id = r->id;
+        const uint32_t gen = ep.out_layout_gen;
+        g_free(ep.out_dup);
+        for (unsigned k = 0; k < nruns; k++) {
+            items[k].region_id = region_id;
+            items[k].offset = in.region_offset + (uint32_t)runs[k].first * CG_CHAR_BYTES;
+            items[k].data = buf + (size_t)runs[k].first * CG_CHAR_BYTES;
+            items[k].len = (uint32_t)runs[k].count * CG_CHAR_BYTES;
+        }
+        memset(&mp, 0, sizeof(mp));
+        mp.items = items;
+        mp.count = nruns;
+        mp.layout_gen = gen;
+        mp.refresh_screen = refresh ? 1u : 0u;
+        /* opakování po změně generace nese tutéž podmínku revize jako první pokus */
+        if (attempt > 0) s_submit_track.req_pending = had_cond;
+        written = _submit_dbgapi(DBGAPI_CMD_REGIONS_WRITE_MULTI, &mp, NULL);
+        if (written || s_submit_track.rev_failed) break;
+        executed_refusal = s_submit_track.last_status == DBGAPI_SUBMIT_FAILED && mp.out_count == -1;
+        if (!(s_submit_track.last_status == DBGAPI_SUBMIT_FAILED && mp.out_count == DBGAPI_REGIONS_ERR_STALE)) break;
+    }
+    g_free(items);
+    g_free(buf);
+    const unsigned count = cg_charset_count(&set);
+    if (region_missing) {
+        s_submit_track.executed = false;
+        return _err_response(req_id, MCP_CG_WRITE_FAILED_MSG ": the region of the source is not present", MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+    if (!written) {
+        return _write_multi_error(req_id, MCP_CG_WRITE_FAILED_MSG, &mp, count * CG_CHAR_BYTES, executed_refusal,
+                                  "read the characters before retrying", out_response);
+    }
+
+    JsonObject *resp = json_object_new();
+    JsonArray *chars = json_array_new();
+    for (unsigned k = 0; k < nruns; k++) {
+        for (unsigned c = runs[k].first; c < (unsigned)runs[k].first + runs[k].count; c++) {
+            JsonObject *e = json_object_new();
+            json_object_set_int_member(e, "set", in.sets == 2u ? c / in.per_set + 1u : 1u);
+            json_object_set_int_member(e, "code", in.first_code + c % in.per_set);
+            _cg_code_hex(e, "code", in.first_code + c % in.per_set, in.sets);
+            json_array_add_object_element(chars, e);
+        }
+    }
+    json_object_set_int_member(resp, "written", count);
+    json_object_set_int_member(resp, "bytes", mp.out_count);
+    json_object_set_int_member(resp, "items", nruns);
+    json_object_set_boolean_member(resp, "refresh", refresh ? TRUE : FALSE);
+    json_object_set_string_member(resp, "source", cg_query_source_to_str(src));
+    json_object_set_array_member(resp, "chars", chars);
+    return _ok_response(req_id, resp, out_response);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Ovládání okna Character Generator (cg_window_get, _set, _action)  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * @brief Přečte výběr archu (`select_set` + `select_code`, `select_index`, nebo `sel_col` +
+ *        `sel_row` [+ `sel_cols`, `sel_rows`]) a buňku mapy (`screen_col` + `screen_row`).
+ *
+ * Kontrola proti archu je v těle okna (arch závisí na zdroji a šířce po volání).
+ *
+ * @param obj Objekt `data`. @param[out] w Volby (bity výběru a buňky). @param[out] err Text chyby.
+ * @param esize Velikost. @param cell Číst i buňku mapy (u akce ne).
+ * @return true = platí.
+ */
+static bool _cgw_parse_sel(JsonObject *obj, st_MCP_CG_WIN_SET *w, char *err, size_t esize, bool cell) {
+    const bool by_code = _pcg_has(obj, "select_code") || _pcg_has(obj, "select_set");
+    const bool by_index = _pcg_has(obj, "select_index");
+    const bool by_rect = _pcg_has(obj, "sel_col") || _pcg_has(obj, "sel_row") || _pcg_has(obj, "sel_cols") || _pcg_has(obj, "sel_rows");
+    if ((by_code ? 1 : 0) + (by_index ? 1 : 0) + (by_rect ? 1 : 0) > 1) {
+        g_strlcpy(err, "Invalid parameters: select by 'select_set' and 'select_code', by 'select_index', or by 'sel_col' and 'sel_row'; not more ways at once",
+                  esize);
+        return false;
+    }
+    gint64 v = 0;
+    if (by_code) {
+        if (!_pcg_has(obj, "select_code")) {
+            g_strlcpy(err, "Invalid parameters: 'select_set' needs 'select_code'", esize);
+            return false;
+        }
+        v = 1;
+        if (_pw_int(obj, "select_set", 1, 2, &v, err, esize) == PW_BAD) return false;
+        w->sel_set = (unsigned)v;
+        if (_pw_int(obj, "select_code", 0, 511, &v, err, esize) == PW_BAD) return false;
+        w->sel_code = (unsigned)v;
+        w->sel_mode = MCP_CG_SEL_CODE;
+        w->has |= 1ull << MCP_CG_WS_SELECT;
+    } else if (by_index) {
+        if (_pw_int(obj, "select_index", 0, 511, &v, err, esize) == PW_BAD) return false;
+        w->sel_index = (unsigned)v;
+        w->sel_mode = MCP_CG_SEL_INDEX;
+        w->has |= 1ull << MCP_CG_WS_SELECT;
+    } else if (by_rect) {
+        if (!_pcg_has(obj, "sel_col") || !_pcg_has(obj, "sel_row")) {
+            g_strlcpy(err, "Invalid parameters: give 'sel_col' and 'sel_row' together ('sel_cols' and 'sel_rows' default to 1)", esize);
+            return false;
+        }
+        static const char *const k[4] = {"sel_col", "sel_row", "sel_cols", "sel_rows"};
+        static const gint64 mn[4] = {0, 0, 1, 1}, mx[4] = {127, 127, 128, 128};
+        unsigned *dst[4] = {&w->sel_col, &w->sel_row, &w->sel_cols, &w->sel_rows};
+        for (int i = 0; i < 4; i++) {
+            v = mn[i];
+            if (_pw_int(obj, k[i], mn[i], mx[i], &v, err, esize) == PW_BAD) return false;
+            *dst[i] = (unsigned)v;
+        }
+        w->sel_mode = MCP_CG_SEL_RECT;
+        w->has |= 1ull << MCP_CG_WS_SELECT;
+    }
+    if (!cell) return true;
+    const bool hc = _pcg_has(obj, "screen_col"), hr = _pcg_has(obj, "screen_row");
+    if (hc != hr) {
+        g_strlcpy(err, "Invalid parameters: give 'screen_col' and 'screen_row' together", esize);
+        return false;
+    }
+    if (hc) {
+        if (_pw_int(obj, "screen_col", 0, 39, &v, err, esize) == PW_BAD) return false;
+        w->screen_col = (unsigned)v;
+        if (_pw_int(obj, "screen_row", 0, 24, &v, err, esize) == PW_BAD) return false;
+        w->screen_row = (unsigned)v;
+        w->has |= 1ull << MCP_CG_WS_SCREEN_CELL;
+    }
+    return true;
+}
+
+/**
+ * @brief Přečte a zkontroluje parametry `cg_window_set` (bez stavu okna).
+ *
+ * Chyby: neznámý text volby, mez, víc způsobů výběru zároveň, `focus: true` s `open: false`,
+ * `ink` rovné `paper` (obě v témže volání), žádná volba (`give at least one setting`).
+ * `focus: true` bez `open` okno otevře (nastaví i `open`).
+ *
+ * @param obj Objekt `data`. @param[out] w Volby. @param[out] err Text chyby. @param esize Velikost.
+ * @return true = platí.
+ */
+static bool _cgw_parse_set(JsonObject *obj, st_MCP_CG_WIN_SET *w, char *err, size_t esize) {
+    memset(w, 0, sizeof(*w));
+    static const struct {
+        const char *key;
+        en_CG_QUERY_TABLE tab;
+        int bit;
+        size_t off;
+    } en[] = {
+        {"source", CG_QT_SOURCE, MCP_CG_WS_SOURCE, offsetof(st_MCP_CG_WIN_SET, source)},
+        {"view", CG_QT_VIEW, MCP_CG_WS_VIEW, offsetof(st_MCP_CG_WIN_SET, view)},
+        {"sets_place", CG_QT_SETS_PLACE, MCP_CG_WS_SETS_PLACE, offsetof(st_MCP_CG_WIN_SET, sets_place)},
+        {"zoom", CG_QT_ZOOM, MCP_CG_WS_ZOOM, offsetof(st_MCP_CG_WIN_SET, zoom)},
+        {"canvas_zoom", CG_QT_CANVAS_ZOOM, MCP_CG_WS_CANVAS_ZOOM, offsetof(st_MCP_CG_WIN_SET, canvas_zoom)},
+        {"screen_zoom", CG_QT_ZOOM, MCP_CG_WS_SCREEN_ZOOM, offsetof(st_MCP_CG_WIN_SET, screen_zoom)},
+        {"tool", CG_QT_TOOL, MCP_CG_WS_TOOL, offsetof(st_MCP_CG_WIN_SET, tool)},
+    };
+    int iv = 0;
+    for (size_t i = 0; i < sizeof(en) / sizeof(en[0]); i++) {
+        const int r = _pw_enum(obj, en[i].key, cg_query_table(en[i].tab), NULL, &iv, err, esize);
+        if (r == PW_BAD) return false;
+        if (r == PW_OK) {
+            *(int *)((char *)w + en[i].off) = iv;
+            w->has |= 1ull << en[i].bit;
+        }
+    }
+    static const struct {
+        const char *key;
+        int bit;
+        size_t off;
+    } bo[] = {
+        {"open", MCP_CG_WS_OPEN, offsetof(st_MCP_CG_WIN_SET, open)},
+        {"focus", MCP_CG_WS_FOCUS, offsetof(st_MCP_CG_WIN_SET, focus)},
+        {"grid", MCP_CG_WS_GRID, offsetof(st_MCP_CG_WIN_SET, grid)},
+        {"canvas_grid", MCP_CG_WS_CANVAS_GRID, offsetof(st_MCP_CG_WIN_SET, canvas_grid)},
+        {"screen_grid", MCP_CG_WS_SCREEN_GRID, offsetof(st_MCP_CG_WIN_SET, screen_grid)},
+        {"hl_differs", MCP_CG_WS_HL_DIFFERS, offsetof(st_MCP_CG_WIN_SET, hl_differs)},
+        {"hl_changed", MCP_CG_WS_HL_CHANGED, offsetof(st_MCP_CG_WIN_SET, hl_changed)},
+        {"hl_used", MCP_CG_WS_HL_USED, offsetof(st_MCP_CG_WIN_SET, hl_used)},
+        {"hl_screen_selected", MCP_CG_WS_HL_SCREEN_SEL, offsetof(st_MCP_CG_WIN_SET, hl_screen_sel)},
+        {"freeze", MCP_CG_WS_FREEZE, offsetof(st_MCP_CG_WIN_SET, freeze)},
+    };
+    for (size_t i = 0; i < sizeof(bo) / sizeof(bo[0]); i++) {
+        bool b = false;
+        const int r = _pw_bool(obj, bo[i].key, &b, err, esize);
+        if (r == PW_BAD) return false;
+        if (r == PW_OK) {
+            *(bool *)((char *)w + bo[i].off) = b;
+            w->has |= 1ull << bo[i].bit;
+        }
+    }
+    if ((w->has >> MCP_CG_WS_FOCUS & 1u) && w->focus) {
+        if ((w->has >> MCP_CG_WS_OPEN & 1u) && !w->open) {
+            g_strlcpy(err, "Invalid parameters: 'focus': true needs the window open; do not pass 'open': false with it", esize);
+            return false;
+        }
+        w->has |= 1ull << MCP_CG_WS_OPEN;
+        w->open = true;
+    }
+    gint64 v = 0;
+    static const struct {
+        const char *key;
+        gint64 min, max;
+        int bit;
+        size_t off;
+    } in[] = {
+        {"sheet_width", (gint64)CG_SHEET_WIDTH_MIN, (gint64)CG_SHEET_WIDTH_MAX, MCP_CG_WS_SHEET_WIDTH, offsetof(st_MCP_CG_WIN_SET, sheet_width)},
+        {"ink", 0, 7, MCP_CG_WS_INK, offsetof(st_MCP_CG_WIN_SET, ink)},
+        {"paper", 0, 7, MCP_CG_WS_PAPER, offsetof(st_MCP_CG_WIN_SET, paper)},
+    };
+    for (size_t i = 0; i < sizeof(in) / sizeof(in[0]); i++) {
+        const int r = _pw_int(obj, in[i].key, in[i].min, in[i].max, &v, err, esize);
+        if (r == PW_BAD) return false;
+        if (r == PW_OK) {
+            *(int *)((char *)w + in[i].off) = (int)v;
+            w->has |= 1ull << in[i].bit;
+        }
+    }
+    if ((w->has >> MCP_CG_WS_INK & 1u) && (w->has >> MCP_CG_WS_PAPER & 1u) && w->ink == w->paper) {
+        g_strlcpy(err, "Invalid parameters: 'ink' and 'paper' must differ", esize);
+        return false;
+    }
+    if (_pw_enum(obj, "ascii", cg_query_table(CG_QT_ASCII), NULL, &iv, err, esize) == PW_BAD) return false;
+    if (_pcg_has(obj, "ascii")) {
+        w->ascii_jp = iv == 1;
+        w->has |= 1ull << MCP_CG_WS_ASCII;
+    }
+    /* surový zdroj "region" */
+    if (_pcg_has(obj, "region_sub_id") && !_pcg_has(obj, "region")) {
+        g_strlcpy(err, "Invalid parameters: 'region_sub_id' needs 'region'", esize);
+        return false;
+    }
+    if (_pcg_has(obj, "region")) {
+        const char *rs = NULL;
+        const int kind = (_pcg_str_member(obj, "region", NULL, &rs) && rs) ? _region_kind_from_str(rs) : -1;
+        if (kind < 0) {
+            g_strlcpy(err, "Invalid parameters: 'region' must be a region kind as in regions_list", esize);
+            return false;
+        }
+        v = 0;
+        if (_pw_int(obj, "region_sub_id", 0, 65535, &v, err, esize) == PW_BAD) return false;
+        w->region_kind = kind;
+        w->region_sub_id = (int)v;
+        w->has |= 1ull << MCP_CG_WS_REGION;
+    }
+    const int ro = _pw_int(obj, "region_offset", 0, 0xFFFFFF, &v, err, esize);
+    if (ro == PW_BAD) return false;
+    if (ro == PW_OK) {
+        w->region_offset = (uint32_t)v;
+        w->has |= 1ull << MCP_CG_WS_REGION_OFFSET;
+    }
+    const int rb = _pw_enum(obj, "region_bit_order", cg_query_table(CG_QT_BITORDER), NULL, &iv, err, esize);
+    if (rb == PW_BAD) return false;
+    if (rb == PW_OK) {
+        w->region_bit7 = iv == 1;
+        w->has |= 1ull << MCP_CG_WS_REGION_ORDER;
+    }
+    if (!_cgw_parse_sel(obj, w, err, esize, true)) return false;
+    if (w->has == 0) {
+        g_strlcpy(err, "Invalid parameters: give at least one setting", esize);
+        return false;
+    }
+    return true;
+}
+
+/** @brief Největší offset v souboru Load characters (soubor má nanejvýš 4 MB, jako v okně). */
+#define CGW_FILE_OFFSET_MAX (4 * 1024 * 1024)
+
+/**
+ * @brief Volby `save_characters` a `load_characters` (cesta a `force` už přečtené).
+ *
+ * save_characters: `format` ("binary" výchozí, "png"); u binárních dat `from_set` (výchozí 1)
+ * a `from_code`, `count` 1 až 512 (bez něj do konce zdroje), `file_bit_order` (bez něj volba
+ * okna); u "png" jsou tyto volby chybou (arch PNG má pevný tvar).
+ * load_characters: `read_as` ("raw" výchozí, "mzf_body"), `offset` nebo `address` (jen
+ * s "mzf_body"), `file_bit_order`, `take` ("file_order" výchozí, "by_code"), `count`
+ * a `to_set`/`to_code` (jen s "file_order"; `to_*` platí i pro PNG). Volby jen pro binární data
+ * se zapamatují v `bin_only`: jestli je soubor PNG, pozná až okno.
+ *
+ * @param obj Objekt `data`. @param x Akce (`act` už platí; doplní volby).
+ * @param[out] err Text chyby. @param esize Velikost.
+ * @return true = platí.
+ */
+static bool _cgw_parse_files(JsonObject *obj, st_MCP_CG_WIN_ACTION *x, char *err, size_t esize) {
+    gint64 v = 0;
+    int e = 0;
+    if (_pw_enum(obj, "file_bit_order", cg_query_table(CG_QT_BITORDER), NULL, &e, err, esize) == PW_BAD) return false;
+    if (_pcg_has(obj, "file_bit_order")) x->file_bit7 = e;
+    if (_pw_int(obj, "count", 1, CG_CHARS_MAX, &v, err, esize) == PW_BAD) return false;
+    if (_pcg_has(obj, "count")) x->count = (unsigned)v;
+    if (x->act == MCP_CG_ACT_SAVE_CHARS) {
+        if (_pw_enum(obj, "format", cg_query_table(CG_QT_FILE_FORMAT), NULL, &x->file_format, err, esize) == PW_BAD) return false;
+        static const char *const bin_keys[] = {"from_set", "from_code", "count", "file_bit_order"};
+        for (size_t i = 0; x->file_format == MCP_CG_FILE_PNG && i < sizeof(bin_keys) / sizeof(bin_keys[0]); i++) {
+            if (_pcg_has(obj, bin_keys[i])) {
+                g_snprintf(err, esize, "Invalid parameters: '%s' is not used with format 'png' (the PNG sheet always holds the whole source)", bin_keys[i]);
+                return false;
+            }
+        }
+        if (_pcg_has(obj, "from_set") && !_pcg_has(obj, "from_code")) {
+            g_strlcpy(err, "Invalid parameters: 'from_set' needs 'from_code'", esize);
+            return false;
+        }
+        if (_pcg_has(obj, "from_code")) {
+            v = 1;
+            if (_pw_int(obj, "from_set", 1, 2, &v, err, esize) == PW_BAD) return false;
+            x->first_set = (unsigned)v;
+            if (_pw_int(obj, "from_code", 0, 511, &v, err, esize) == PW_BAD) return false;
+            x->first_code = (unsigned)v;
+            x->has_first = true;
+        }
+        return true;
+    }
+    /* load_characters */
+    int read_as = 0, take = 0;
+    if (_pw_enum(obj, "read_as", cg_query_table(CG_QT_READ_AS), NULL, &read_as, err, esize) == PW_BAD) return false;
+    if (_pw_enum(obj, "take", cg_query_table(CG_QT_TAKE), NULL, &take, err, esize) == PW_BAD) return false;
+    x->mzf_body = read_as == 1;
+    x->by_code = take == 1;
+    if (_pcg_has(obj, "offset") && _pcg_has(obj, "address")) {
+        g_strlcpy(err, "Invalid parameters: give 'offset' or 'address', not both", esize);
+        return false;
+    }
+    if (_pcg_has(obj, "address") && !x->mzf_body) {
+        g_strlcpy(err, "Invalid parameters: 'address' needs read_as 'mzf_body'", esize);
+        return false;
+    }
+    if (_pw_int(obj, "offset", 0, CGW_FILE_OFFSET_MAX, &v, err, esize) == PW_BAD) return false;
+    if (_pcg_has(obj, "offset")) x->pos = (uint32_t)v;
+    if (_pw_int(obj, "address", 0, 0xFFFF, &v, err, esize) == PW_BAD) return false;
+    if (_pcg_has(obj, "address")) {
+        x->pos = (uint32_t)v;
+        x->by_address = true;
+    }
+    static const char *const order_keys[] = {"count", "to_set", "to_code"};
+    for (size_t i = 0; x->by_code && i < sizeof(order_keys) / sizeof(order_keys[0]); i++) {
+        if (_pcg_has(obj, order_keys[i])) {
+            g_snprintf(err, esize, "Invalid parameters: '%s' is not used with take 'by_code' (each character goes to its display code)", order_keys[i]);
+            return false;
+        }
+    }
+    if (_pcg_has(obj, "to_set") && !_pcg_has(obj, "to_code")) {
+        g_strlcpy(err, "Invalid parameters: 'to_set' needs 'to_code'", esize);
+        return false;
+    }
+    if (_pcg_has(obj, "to_code")) {
+        v = 1;
+        if (_pw_int(obj, "to_set", 1, 2, &v, err, esize) == PW_BAD) return false;
+        x->to_set = (unsigned)v;
+        if (_pw_int(obj, "to_code", 0, 511, &v, err, esize) == PW_BAD) return false;
+        x->to_code = (unsigned)v;
+        x->has_to = true;
+    }
+    static const char *const bin_keys[] = {"read_as", "offset", "address", "file_bit_order", "take", "count"};
+    for (size_t i = 0; i < sizeof(bin_keys) / sizeof(bin_keys[0]); i++) {
+        if (_pcg_has(obj, bin_keys[i])) {
+            g_strlcpy(x->bin_only, bin_keys[i], sizeof(x->bin_only));
+            break;
+        }
+    }
+    return true;
+}
+
+/**
+ * @brief Přečte a zkontroluje parametry `cg_window_action` (bez stavu okna) a doplní výchozí hodnoty.
+ *
+ * Parametr, který akci nepatří: `'<člen>' is not used by action '<akce>'`; povinný chybí:
+ * `'<člen>' is required for action '<akce>'`. Výchozí: export `what` "sheet", `format` "png",
+ * `scale` 2, `grid` false; `force` false; `file_bit7` -1 (volba okna). Volby souborů sady znaků
+ * čte _cgw_parse_files().
+ *
+ * @param obj Objekt `data`. @param[out] x Akce. @param[out] err Text chyby. @param esize Velikost.
+ * @return true = platí.
+ */
+static bool _cgw_parse_action(JsonObject *obj, st_MCP_CG_WIN_ACTION *x, char *err, size_t esize) {
+    memset(x, 0, sizeof(*x));
+    char list[512];
+    _pw_list(cg_query_table(CG_QT_ACTION), list, sizeof(list));
+    int a = -1;
+    if (_pw_enum(obj, "action", cg_query_table(CG_QT_ACTION), NULL, &a, err, esize) != PW_OK) {
+        g_snprintf(err, esize, "Invalid parameters: 'action' must be %s", list);
+        return false;
+    }
+    const char *name = cg_query_to_str(CG_QT_ACTION, a);
+    x->act = a;
+    x->scale = 2;
+    /* členy, které akce bere (kromě action a výběru) */
+    enum { CGW_ALLOWED_MAX = 10 };
+    const char *allowed[CGW_ALLOWED_MAX] = {NULL};
+    const char *required[2] = {NULL, NULL};
+    switch (a) {
+        case MCP_CG_ACT_SHIFT:
+            allowed[0] = required[0] = "dir";
+            break;
+        case MCP_CG_ACT_RESTORE:
+        case MCP_CG_ACT_REVERT_CGROM:
+        case MCP_CG_ACT_COPY_TO_CGRAM:
+            allowed[0] = required[0] = "scope";
+            break;
+        case MCP_CG_ACT_EXPORT:
+            allowed[0] = required[0] = "path";
+            allowed[1] = "force";
+            allowed[2] = "what";
+            allowed[3] = "format";
+            allowed[4] = "scale";
+            allowed[5] = "grid";
+            break;
+        case MCP_CG_ACT_SAVE_AS_ROM:
+            allowed[0] = required[0] = "path";
+            allowed[1] = "force";
+            break;
+        case MCP_CG_ACT_SAVE_CHARS:
+            allowed[0] = required[0] = "path";
+            allowed[1] = "force";
+            allowed[2] = "format";
+            allowed[3] = "from_set";
+            allowed[4] = "from_code";
+            allowed[5] = "count";
+            allowed[6] = "file_bit_order";
+            break;
+        case MCP_CG_ACT_LOAD_CHARS:
+            allowed[0] = required[0] = "path";
+            allowed[1] = "read_as";
+            allowed[2] = "offset";
+            allowed[3] = "address";
+            allowed[4] = "file_bit_order";
+            allowed[5] = "take";
+            allowed[6] = "count";
+            allowed[7] = "to_set";
+            allowed[8] = "to_code";
+            break;
+        default:
+            break;
+    }
+    static const char *const sel_keys[] = {"action", "select_set", "select_code", "select_index", "sel_col", "sel_row", "sel_cols", "sel_rows"};
+    GList *members = json_object_get_members(obj);
+    for (GList *it = members; it; it = it->next) {
+        const char *m = (const char *)it->data;
+        bool ok = strcmp(m, "expected_state_rev") == 0 || strcmp(m, "on_history_change") == 0;
+        for (size_t i = 0; !ok && i < sizeof(sel_keys) / sizeof(sel_keys[0]); i++) ok = strcmp(m, sel_keys[i]) == 0;
+        for (size_t i = 0; !ok && i < CGW_ALLOWED_MAX && allowed[i]; i++) ok = strcmp(m, allowed[i]) == 0;
+        if (!ok) {
+            g_snprintf(err, esize, "Invalid parameters: '%s' is not used by action '%s'", m, name);
+            g_list_free(members);
+            return false;
+        }
+    }
+    g_list_free(members);
+    for (size_t i = 0; i < 2 && required[i]; i++) {
+        if (!_pcg_has(obj, required[i])) {
+            g_snprintf(err, esize, "Invalid parameters: '%s' is required for action '%s'", required[i], name);
+            return false;
+        }
+    }
+    if (!_cgw_parse_sel(obj, &x->sel, err, esize, false)) return false;
+    if (_pw_enum(obj, "dir", cg_query_table(CG_QT_DIR), NULL, &x->dir, err, esize) == PW_BAD) return false;
+    if (_pw_enum(obj, "scope", cg_query_table(CG_QT_SCOPE), NULL, &x->scope, err, esize) == PW_BAD) return false;
+    if ((a == MCP_CG_ACT_REVERT_CGROM || a == MCP_CG_ACT_COPY_TO_CGRAM) && x->scope != MCP_CG_SCOPE_SELECTION && x->scope != MCP_CG_SCOPE_EVERYTHING) {
+        g_snprintf(err, esize, "Invalid parameters: 'scope' of action '%s' must be 'selection' or 'everything'", name);
+        return false;
+    }
+    int what = 0;
+    if (_pw_enum(obj, "what", cg_query_table(CG_QT_EXPORT_WHAT), NULL, &what, err, esize) == PW_BAD) return false;
+    x->selection = what == 1;
+    gint64 v = 2;
+    if (_pw_int(obj, "scale", 1, 8, &v, err, esize) == PW_BAD) return false;
+    x->scale = (unsigned)v;
+    if (_pw_bool(obj, "grid", &x->grid, err, esize) == PW_BAD) return false;
+    if (_pw_bool(obj, "force", &x->force, err, esize) == PW_BAD) return false;
+    if (_pw_str(obj, "path", true, x->path, sizeof(x->path), err, esize) == PW_BAD) return false;
+    x->file_bit7 = -1;
+    if (a == MCP_CG_ACT_SAVE_CHARS || a == MCP_CG_ACT_LOAD_CHARS) return _cgw_parse_files(obj, x, err, esize);
+    static const char *const formats[] = {"png", NULL};
+    int fmt = 0;
+    if (_pw_enum(obj, "format", formats, NULL, &fmt, err, esize) == PW_BAD) return false;
+    return true;
+}
+
+/**
+ * @brief Stav okna jako JSON (tvar viz docs/agent/cg.md).
+ * @param o Cílový objekt. @param st Stav.
+ */
+static void _cgw_state_json(JsonObject *o, const st_MCP_CG_WIN_STATE *st) {
+    json_object_set_boolean_member(o, "open", st->open);
+    json_object_set_string_member(o, "machine", cg_query_to_str(CG_QT_MACHINE, st->machine) ? cg_query_to_str(CG_QT_MACHINE, st->machine) : "");
+    json_object_set_string_member(o, "source", cg_query_source_to_str(st->source) ? cg_query_source_to_str(st->source) : "");
+    json_object_set_boolean_member(o, "source_available", st->source_available);
+    json_object_set_boolean_member(o, "source_writable", st->source_writable);
+    json_object_set_string_member(o, "view", cg_query_to_str(CG_QT_VIEW, st->view) ? cg_query_to_str(CG_QT_VIEW, st->view) : "");
+    JsonObject *sh = json_object_new();
+    json_object_set_int_member(sh, "width", st->sheet_width);
+    json_object_set_string_member(sh, "sets_place", cg_query_to_str(CG_QT_SETS_PLACE, st->sets_place) ? cg_query_to_str(CG_QT_SETS_PLACE, st->sets_place) : "");
+    json_object_set_int_member(sh, "cols", st->cols);
+    json_object_set_int_member(sh, "rows", st->rows);
+    json_object_set_object_member(o, "sheet", sh);
+    JsonObject *se = json_object_new();
+    json_object_set_int_member(se, "col", st->sel_col);
+    json_object_set_int_member(se, "row", st->sel_row);
+    json_object_set_int_member(se, "cols", st->sel_cols);
+    json_object_set_int_member(se, "rows", st->sel_rows);
+    json_object_set_int_member(se, "chars", st->sel_chars);
+    if (st->first_index >= 0) {
+        JsonObject *f = json_object_new();
+        json_object_set_int_member(f, "index", st->first_index);
+        json_object_set_int_member(f, "set", st->first_set);
+        json_object_set_int_member(f, "code", st->first_code);
+        _cg_code_hex(f, "code", st->first_code, st->sets);
+        json_object_set_object_member(se, "first", f);
+    } else {
+        json_object_set_null_member(se, "first");
+    }
+    json_object_set_object_member(o, "selection", se);
+    JsonObject *sc = json_object_new();
+    json_object_set_int_member(sc, "col", st->screen_col);
+    json_object_set_int_member(sc, "row", st->screen_row);
+    json_object_set_object_member(o, "screen_cell", sc);
+    const char *z = cg_query_to_str(CG_QT_ZOOM, st->zoom), *cz = cg_query_to_str(CG_QT_CANVAS_ZOOM, st->canvas_zoom),
+               *sz = cg_query_to_str(CG_QT_ZOOM, st->screen_zoom);
+    json_object_set_string_member(o, "zoom", z ? z : "");
+    json_object_set_string_member(o, "canvas_zoom", cz ? cz : "");
+    json_object_set_string_member(o, "screen_zoom", sz ? sz : "");
+    json_object_set_boolean_member(o, "grid", st->grid);
+    json_object_set_boolean_member(o, "canvas_grid", st->canvas_grid);
+    json_object_set_boolean_member(o, "screen_grid", st->screen_grid);
+    json_object_set_int_member(o, "ink", st->ink);
+    json_object_set_int_member(o, "paper", st->paper);
+    json_object_set_boolean_member(o, "hl_differs", st->hl_differs);
+    json_object_set_boolean_member(o, "hl_changed", st->hl_changed);
+    json_object_set_boolean_member(o, "hl_used", st->hl_used);
+    json_object_set_boolean_member(o, "hl_screen_selected", st->hl_screen_sel);
+    json_object_set_string_member(o, "ascii", st->ascii_jp ? "jp" : "eu");
+    JsonObject *rg = json_object_new();
+    json_object_set_string_member(rg, "region", _region_kind_to_str(st->region_kind));
+    json_object_set_int_member(rg, "region_sub_id", st->region_sub_id);
+    json_object_set_int_member(rg, "region_offset", st->region_offset);
+    json_object_set_string_member(rg, "region_bit_order", st->region_bit7 ? "bit7_left" : "bit0_left");
+    json_object_set_object_member(o, "region", rg);
+    json_object_set_boolean_member(o, "frozen", st->frozen);
+    const char *tl = cg_query_to_str(CG_QT_TOOL, st->tool), *eb = cg_query_to_str(CG_QT_EDIT_BLOCKED, st->edit_blocked);
+    json_object_set_string_member(o, "tool", tl ? tl : "");
+    json_object_set_string_member(o, "edit_blocked", eb ? eb : "");
+    json_object_set_int_member(o, "undo", st->undo);
+    json_object_set_int_member(o, "redo", st->redo);
+    json_object_set_string_member(o, "undo_label", st->undo_label);
+    json_object_set_string_member(o, "redo_label", st->redo_label);
+    json_object_set_boolean_member(o, "clipboard", st->clipboard);
+    json_object_set_string_member(o, "dialog", st->dialog);
+}
+
+/**
+ * @brief Výstup `save_characters` a `load_characters`: `chars`, `format`, u binárních dat `file_bit_order`.
+ * @param o Cílový objekt. @param out Výstup akce.
+ */
+static void _cgw_files_json(JsonObject *o, const st_MCP_CG_WIN_ACT_OUT *out) {
+    json_object_set_int_member(o, "chars", out->chars);
+    const char *fmt = cg_query_to_str(CG_QT_FILE_FORMAT, out->file_format);
+    json_object_set_string_member(o, "format", fmt ? fmt : "");
+    if (out->file_format == MCP_CG_FILE_BINARY) {
+        const char *bo = cg_query_to_str(CG_QT_BITORDER, out->file_bit7 ? 1 : 0);
+        json_object_set_string_member(o, "file_bit_order", bo ? bo : "");
+    }
+}
+
+/**
+ * @brief Vykoná nástroj okna háčkem a sestaví odpověď (stav, u akce i výstup akce).
+ * @param req_id ID požadavku. @param call Volání (uvolní se). @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _cgw_run(int64_t req_id, st_MCP_CG_CALL *call, char **out_response) {
+    en_MCP_DISPATCH_RESULT rc;
+    if (!_cg_exec(req_id, call, out_response, &rc)) {
+        _cg_free(call);
+        return rc;
+    }
+    JsonObject *resp = json_object_new();
+    if (call->op != MCP_CG_OP_WIN_ACTION) {
+        _cgw_state_json(resp, &call->state);
+        _cg_free(call);
+        return _ok_response(req_id, resp, out_response);
+    }
+    const st_MCP_CG_WIN_ACT_OUT *out = &call->act_out;
+    const int a = call->act.act;
+    json_object_set_string_member(resp, "action", cg_query_to_str(CG_QT_ACTION, a));
+    json_object_set_boolean_member(resp, "opened", out->opened);
+    if (a == MCP_CG_ACT_EXPORT || a == MCP_CG_ACT_SAVE_AS_ROM || a == MCP_CG_ACT_SAVE_CHARS) {
+        json_object_set_string_member(resp, "path", call->act.path);
+        json_object_set_int_member(resp, "bytes", (gint64)out->bytes);
+        if (a == MCP_CG_ACT_EXPORT) {
+            json_object_set_int_member(resp, "width", out->width);
+            json_object_set_int_member(resp, "height", out->height);
+        }
+        if (a == MCP_CG_ACT_SAVE_CHARS) _cgw_files_json(resp, out);
+    } else if (a == MCP_CG_ACT_LOAD_CHARS) {
+        json_object_set_int_member(resp, "changed", out->changed);
+        _cgw_files_json(resp, out);
+    } else {
+        json_object_set_int_member(resp, "changed", out->changed);
+        if (a == MCP_CG_ACT_UNDO || a == MCP_CG_ACT_REDO) {
+            json_object_set_int_member(resp, "conflicts", out->conflicts);
+            json_object_set_string_member(resp, "label", out->label);
+        }
+    }
+    JsonObject *st = json_object_new();
+    _cgw_state_json(st, &call->state);
+    json_object_set_object_member(resp, "state", st);
+    _cg_free(call);
+    return _ok_response(req_id, resp, out_response);
+}
+
+/**
+ * @brief `cg_window_get` handler - stav okna Character Generator (funguje i se zavřeným oknem).
+ * @param req Požadavek (bez parametrů). @param out_response Výstup.
+ * @return Výsledek dispatch; bez okna emulátoru chyba NO_GUI z háčku.
+ */
+static en_MCP_DISPATCH_RESULT _handle_cg_window_get(const st_JSONL_MESSAGE *req, char **out_response) {
+    st_MCP_CG_CALL *call = g_new0(st_MCP_CG_CALL, 1);
+    call->op = MCP_CG_OP_WIN_GET;
+    return _cgw_run(jsonl_msg_get_req_id(req), call, out_response);
+}
+
+/**
+ * @brief `cg_window_set` handler - volby, výběr a otevření okna Character Generator.
+ *
+ * Parametry viz _cgw_parse_set(); chyby parametrů INVALID_PARAMS před voláním okna. Okno
+ * nastaví všechno, nebo nic (chybný výběr nenastaví ani ostatní volby). Odpověď = stav po změně.
+ *
+ * @param req Požadavek. @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _handle_cg_window_set(const st_JSONL_MESSAGE *req, char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    st_MCP_CG_CALL *call = g_new0(st_MCP_CG_CALL, 1);
+    call->op = MCP_CG_OP_WIN_SET;
+    char err[640];
+    if (!_cgw_parse_set(_pcg_data_obj(req), &call->set, err, sizeof(err))) {
+        g_free(call);
+        return _err_response(req_id, err, MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    return _cgw_run(req_id, call, out_response);
+}
+
+/**
+ * @brief `cg_window_action` handler - akce okna Character Generator (úpravy, undo, Restore, export, CG-ROM).
+ *
+ * Parametry viz _cgw_parse_action(). Akce jde stejnou cestou jako tlačítko okna; zápisy do
+ * stroje s původem MCP. Odpověď: {"action", "opened", výstup akce, "state"}.
+ *
+ * @param req Požadavek. @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _handle_cg_window_action(const st_JSONL_MESSAGE *req, char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    st_MCP_CG_CALL *call = g_new0(st_MCP_CG_CALL, 1);
+    call->op = MCP_CG_OP_WIN_ACTION;
+    char err[768];
+    if (!_cgw_parse_action(_pcg_data_obj(req), &call->act, err, sizeof(err))) {
+        g_free(call);
+        return _err_response(req_id, err, MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    return _cgw_run(req_id, call, out_response);
 }
 #endif /* MZ800EMU_CFG_MCP_SERVER_ENABLED */

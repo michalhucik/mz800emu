@@ -22,6 +22,14 @@ mz_add_test(snapshot-buffer
     LABELS   "emu;snapshot"
 )
 
+# Upravená CG-ROM ve snapshotu: volitelná položka memory/cgrom_edit.bin (jen když je
+# CG-ROM upravená), načtení bez ní úpravu zahodí; otisk záznamu vstupů na ní nezávisí.
+mz_add_test(snapshot-cgrom
+    TYPE     EMU
+    SOURCES  test_snapshot_cgrom.c
+    LABELS   "emu;snapshot;rom"
+)
+
 # Fronta požadavků na snapshot z GUI: zařazení nic neprovede, vyřídí až
 # snapshot_request_poll() (emu vlákno v pauze), výsledky v pořadí zařazení.
 mz_add_test(snapshot-request

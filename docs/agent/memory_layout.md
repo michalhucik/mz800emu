@@ -36,7 +36,28 @@ mapping.
 The emulated MZ-700 has no IN banking: `IN` on `0xE0` / `0xE1` does
 not change the mapping and the CG-ROM / CG-RAM are never mapped into
 the CPU address space. The CG-ROM / CG-RAM entries above and in the
-MZ-700 layout below apply to the MZ-800 in MZ-700 mode.
+MZ-700 layout below apply to the MZ-800 in MZ-700 mode. The CG-ROM can
+still be read on every machine as the debugger region `cgrom`
+(`regions_list`, `region_read`); on the MZ-700 the region has no bus
+address (`logical_base` is null).
+
+The region `cgrom` is `writable` on every machine. `emu_region_write`
+to it changes the CG-ROM of the running machine between instructions:
+both the bytes the CPU reads at `0x1000..0x1FFF` (MZ-1500: in the
+`0xE5` window) and the array the display draws from. On the MZ-700 and
+the MZ-1500 the text is redrawn at the next frame; on the MZ-800 the
+picture does not change (text is drawn from the CG-RAM; the ROM copies
+the CG-ROM to the CG-RAM at a cold start). The built-in ROM data stay
+untouched, so the original CG-ROM of the installed ROM can be restored.
+The edit survives a reset, is stored in a snapshot (entry
+`memory/cgrom_edit.bin`, present only when the CG-ROM differs; loading a
+snapshot without it returns the original CG-ROM) and is lost when a ROM
+is installed again (ROM menu, user-defined ROM settings, CMT hack switch
+with a user-defined CMT hack ROM) or the emulator ends. A CPU write to
+the CG-ROM addresses is still ignored (`emu_mem_write` refuses kind
+`cgrom`). `emu_machine_hash` part `rom` sees the edit. The RAM write log
+does not log writes to the CG-ROM. Freeze does not support the CG-ROM:
+`emu_freeze_add` refuses kind `cgrom`.
 
 Key MZ-800 specific rules:
 - **IN and OUT both change the CG-ROM mapping; the last operation

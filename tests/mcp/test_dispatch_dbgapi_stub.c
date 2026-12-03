@@ -702,6 +702,58 @@ bool dbgapi_ui_submit_cmd_sync_with_origin(st_DBGAPI_CMDRQ_QUEUE *queue,
                 r[2].writable = 0; r[2].connected = 1;
                 p->out_dup = r;
                 p->out_count = 3;
+            } else if (data_ptr && g_stub_state.cg_regions) {
+                /* znakový generátor: CGRAM_700 (id 7) a CGROM (id 8), oba 4 KB a zapisovatelné;
+                 * generace roste s každým výčtem (opakování po STALE dostane novou) */
+                st_DBGAPI_REGIONS_ENUM_PARAM *p = (st_DBGAPI_REGIONS_ENUM_PARAM *)data_ptr;
+                st_REGION_DESC *r = g_new0(st_REGION_DESC, 2);
+                int n = 0;
+                if (!g_stub_state.cg_cgram_absent) {
+                    r[n].id = 7; r[n].kind = REGION_KIND_CGRAM_700; r[n].size = 0x1000;
+                    r[n].writable = 1; r[n].connected = 1; n++;
+                }
+                r[n].id = 8; r[n].kind = REGION_KIND_CGROM; r[n].size = 0x1000;
+                r[n].writable = 1; r[n].connected = 1; n++;
+                g_stub_state.cg_enum_calls++;
+                p->out_dup = r;
+                p->out_count = n;
+                p->out_layout_gen = g_stub_state.cg_gen + (uint32_t)g_stub_state.cg_enum_calls;
+            }
+            break;
+
+        case DBGAPI_CMD_REGIONS_WRITE_MULTI:
+            /* znakový generátor: kopie položek a dat; výsledek podle wm_mode */
+            if (data_ptr) {
+                st_DBGAPI_REGIONS_WRITE_MULTI_PARAM *p = (st_DBGAPI_REGIONS_WRITE_MULTI_PARAM *)data_ptr;
+                g_stub_state.wm_calls++;
+                g_stub_state.wm_count = p->count;
+                g_stub_state.wm_gen = p->layout_gen;
+                g_stub_state.wm_refresh = p->refresh_screen;
+                uint32_t pos = 0, total = 0;
+                for (unsigned i = 0; i < p->count && i < 64u; i++) {
+                    g_stub_state.wm_items[i] = p->items[i];
+                    g_stub_state.wm_items[i].data = NULL;
+                    if (pos + p->items[i].len <= sizeof(g_stub_state.wm_data)) {
+                        memcpy(g_stub_state.wm_data + pos, p->items[i].data, p->items[i].len);
+                        pos += p->items[i].len;
+                    }
+                    total += p->items[i].len;
+                }
+                p->out_failed_item = -1;
+                if (g_stub_state.wm_hook) g_stub_state.wm_hook();
+                if (g_stub_state.wm_mode == 1 && g_stub_state.wm_stale_left != 0) {
+                    if (g_stub_state.wm_stale_left > 0) g_stub_state.wm_stale_left--;
+                    p->out_count = DBGAPI_REGIONS_ERR_STALE;
+                    return false;
+                } else if (g_stub_state.wm_mode == 2) {
+                    p->out_count = -1;
+                    p->out_failed_item = 1;
+                    return false;
+                } else if (g_stub_state.wm_mode == 3) {
+                    p->out_count = 8;
+                    return false;
+                }
+                p->out_count = (int)total;
             }
             break;
 
@@ -2901,6 +2953,9 @@ en_DBGAPI_SUBMIT_STATUS dbgapi_ui_submit_cmd_sync_opts(st_DBGAPI_CMDRQ_QUEUE *qu
     if (!g_stub_state.state_rev) g_stub_state.state_rev = 1000;
     en_DBGAPI_SUBMIT_STATUS st;
     bool paused = !g_stub_state.is_running;
+    if (opts && opts->rev_cond == DBGAPI_REV_COND_EXPECT_EQUAL && (en_DBGAPI_CMD)(cmd & DBGAPI_CMD_MASK) == DBGAPI_CMD_REGIONS_WRITE_MULTI) {
+        g_stub_state.wm_cond_calls++;
+    }
     if (opts && opts->rev_cond == DBGAPI_REV_COND_EXPECT_EQUAL
         && (!paused || opts->rev_value != g_stub_state.state_rev)) {
         opts->rev_failed = true;
@@ -3472,6 +3527,10 @@ bool test_dispatch_ui_call(void (*fn)(void *data), void *data, int timeout_ms) {
     if (g_stub_ui_call.flip_hist_past) g_stub_replay.hist_past = !g_stub_replay.hist_past;
     fn(data);
     return true;
+}
+
+bool test_dispatch_ui_ending(void) {
+    return g_stub_ui_call.ending;
 }
 
 int g_replay_mode = REPLAY_MODE_OFF;

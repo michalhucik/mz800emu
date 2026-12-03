@@ -10,9 +10,9 @@
  *     není na MZ-700 v IORQ namapován, viz mz700_iorq.c poznámka u 0xE8)
  *   - PROHIBITED shadow
  *
- * MZ-700 nemá CG-ROM v ROM oblasti ani CG-RAM (= znakový generátor je
- * pevně v monitor ROM); CG-RAM koncept patří k MZ-800 (v MZ-700 compat
- * módu) a sem nepatří.
+ * CG-ROM (4 KB) je region bez adresy na sběrnici: procesor MZ-700 ji
+ * nevidí, čte ji jen video obvod. CG-RAM MZ-700 nemá (koncept patří
+ * k MZ-800 v režimu MZ-700) a sem nepatří.
  *
  * Banking: g_memory.map flags ROM_0000 / ROM_E000 / PROHIBITED.
  *
@@ -79,6 +79,13 @@ int mz700_regions_collect(st_REGION_DESC *out, int max_count)
         REGION_KIND_ROM_UPPER, 0, "Monitor ROM upper (8 KB)",
         0xE000, ROM_SIZE_E000, 0, 1,
         MEMORY_MZ700_MAP_TEST_ROM_E000 ? 1 : 0);
+
+    /* CG-ROM (4 KB): procesor ji na MZ-700 nevidí (čte ji jen video obvod), proto bez adresy
+     * na sběrnici a nikdy mapovaná. Zapisovatelná pro debugger (rom_cgrom_write(): obě kopie
+     * CG-ROM, text se překreslí při příštím snímku). */
+    dbgapi_regions_add(out, &count, max_count,
+        REGION_KIND_CGROM, 0, "CG-ROM (4 KB)",
+        0xFFFFFFFFu, ROM_SIZE_CGROM, 1, 1, 0);
 
     /* VRAM 700 char + attr (fyzicky jedno pole g_memory.VRAM s velikostí
      * MEMORY_SIZE_VRAM = 0x1000 = 4 KB - viz memory.h:65). Znaková 2 KB

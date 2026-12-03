@@ -11,7 +11,10 @@
  *      konkrétní očekávané hodnoty - ty jsou závislé na timing emu init),
  *   3. side-effect free invariant: dvě po sobě jdoucí volání bez jiné
  *      činnosti emu vrátí identický snapshot (= snapshot funkce sama
- *      nemění stav `g_gdg`).
+ *      nemění stav `g_gdg`),
+ *   4. čítač adresy řádku pro text režimu MZ-700 (`text_row_addr`,
+ *      `text_rows_regular`): ustálený stav, jiná hodnota na začátku řádku
+ *      textu a změna uvnitř řádku textu.
  *
  * Per AddMzTest.cmake (CMAKE: mz_test_core_mz800) jsou EMU testy
  * MZARCH=800 only - test_gdg_mirror je proto MZ-800 only.
@@ -25,9 +28,20 @@
 #include "mzarch/mz800/gdg/mz800_gdg_mirror.h"
 #include "mzarch/gdg_raster_snapshot.h"
 #include "mzarch/mz800/gdg/mz800_video.h"  /* VIDEO_SCREEN_HEIGHT, VIDEO_SCREEN_TICKS */
+#include "mzarch/mz800/gdg/mz800_gdg.h"    /* g_gdg, gdg_row_counter_rebuild() */
 
-void setUp(void) { }
-void tearDown(void) { }
+/** @brief Celý stav GDG před testem; tearDown() ho vrátí (gdg_row_counter_rebuild() mění i `row_addr` a další čítače). */
+static st_GDG s_gdg_saved;
+
+void setUp(void)
+{
+    memcpy(&s_gdg_saved, &g_gdg, sizeof(g_gdg));
+}
+
+void tearDown(void)
+{
+    memcpy(&g_gdg, &s_gdg_saved, sizeof(g_gdg));
+}
 
 /* ================================================================
  * SMOKE TESTY - gdg_mirror_snapshot (MZ-800)
@@ -133,6 +147,67 @@ void test_gdg_mirror_snapshot_side_effect_free(void)
 }
 
 /* ================================================================
+ * Čítač adresy řádku pro text režimu MZ-700
+ * ================================================================ */
+
+/* Testy čítače mění DMD, historii čítače po řádcích i čítače (gdg_row_counter_rebuild());
+ * celý stav GDG vrací tearDown(). */
+
+/* režim MZ-700 po celý snímek: řádek textu r začíná hodnotou r, rozložení je ustálené */
+void test_gdg_mirror_text_rows_steady(void)
+{
+    g_gdg.regDMD = 0x08;
+    gdg_row_counter_rebuild();
+    st_GDG_MIRROR_MZ800 snap;
+    gdg_mirror_snapshot(&snap);
+    for (unsigned r = 0; r < GDG_MIRROR_TEXT_ROWS; r++) TEST_ASSERT_EQUAL_UINT16(r, snap.text_row_addr[r]);
+    TEST_ASSERT_EQUAL_UINT8(1, snap.text_rows_regular);
+}
+
+/* jiná hodnota na prvním řádku rastru řádku textu: kopie ji nese, rozložení není ustálené */
+void test_gdg_mirror_text_rows_moved(void)
+{
+    g_gdg.regDMD = 0x08;
+    gdg_row_counter_rebuild();
+    g_gdg.row_addr_of_row[VIDEO_BEAM_CANVAS_FIRST_ROW + 8 * 3] = 100;
+    st_GDG_MIRROR_MZ800 snap;
+    gdg_mirror_snapshot(&snap);
+    TEST_ASSERT_EQUAL_UINT16(100, snap.text_row_addr[3]);
+    TEST_ASSERT_EQUAL_UINT16(4, snap.text_row_addr[4]);
+    TEST_ASSERT_EQUAL_UINT8(0, snap.text_rows_regular);
+}
+
+/* změna uvnitř řádku textu: hodnota řádku textu se nezmění, rozložení není ustálené */
+void test_gdg_mirror_text_rows_inside_row(void)
+{
+    g_gdg.regDMD = 0x08;
+    gdg_row_counter_rebuild();
+    g_gdg.row_addr_of_row[VIDEO_BEAM_CANVAS_FIRST_ROW + 8 * 3 + 5] = 100;
+    st_GDG_MIRROR_MZ800 snap;
+    gdg_mirror_snapshot(&snap);
+    TEST_ASSERT_EQUAL_UINT16(3, snap.text_row_addr[3]);
+    TEST_ASSERT_EQUAL_UINT8(0, snap.text_rows_regular);
+}
+
+/** @brief Celý stav GDG před prvním testem čítače (porovná ho test_gdg_mirror_text_state_kept()). */
+static st_GDG s_gdg_before_text;
+
+/* před testy čítače: zapamatuje celý stav GDG */
+void test_gdg_mirror_text_state_mark(void)
+{
+    memcpy(&s_gdg_before_text, &g_gdg, sizeof(g_gdg));
+}
+
+/* po testech čítače: stav GDG je stejný jako před nimi (testy po sobě nic nenechají) */
+void test_gdg_mirror_text_state_kept(void)
+{
+    TEST_ASSERT_EQUAL_UINT(s_gdg_before_text.row_addr, g_gdg.row_addr);
+    TEST_ASSERT_EQUAL_UINT(s_gdg_before_text.row_addr_next, g_gdg.row_addr_next);
+    TEST_ASSERT_EQUAL_UINT(s_gdg_before_text.char_row, g_gdg.char_row);
+    TEST_ASSERT_EQUAL_MEMORY(&s_gdg_before_text, &g_gdg, sizeof(g_gdg));
+}
+
+/* ================================================================
  * SMOKE TESTY - gdg_mirror_raster_snapshot (arch-independent shape)
  * ================================================================ */
 
@@ -201,6 +276,11 @@ int main(int argc, char *argv[])
     RUN_TEST(test_gdg_mirror_snapshot_raster_sanity);
     RUN_TEST(test_gdg_mirror_snapshot_vramctrl_hwscroll_sanity);
     RUN_TEST(test_gdg_mirror_snapshot_side_effect_free);
+    RUN_TEST(test_gdg_mirror_text_state_mark);
+    RUN_TEST(test_gdg_mirror_text_rows_steady);
+    RUN_TEST(test_gdg_mirror_text_rows_moved);
+    RUN_TEST(test_gdg_mirror_text_rows_inside_row);
+    RUN_TEST(test_gdg_mirror_text_state_kept);
 
     /* arch-independent raster snapshot */
     RUN_TEST(test_gdg_raster_snapshot_no_crash);

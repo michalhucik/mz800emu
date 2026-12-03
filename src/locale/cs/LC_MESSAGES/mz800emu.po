@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 13:44+0100\n"
+"POT-Creation-Date: 2026-12-02 21:37+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Michal Hucik <hucik@ordoz.com>\n"
 "Language-Team: Czech\n"
@@ -146,7 +146,7 @@ msgstr ""
 "Quick Disk nebyl uložen: mechanika teď odkazuje na jiný soubor obrazu, než "
 "ze kterého byl načten. Pro pokračování vložte obraz znovu."
 
-#: src/emulator/hw-generic/unicard/unicard.c:2454
+#: src/emulator/hw-generic/unicard/unicard.c:2468
 msgid "Select SD root directory for Unicard"
 msgstr "Vyberte kořenový adresář SD pro Unicard"
 
@@ -740,7 +740,7 @@ msgstr "Ovládání zachycení zvuku"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:364
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:409
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:508
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:618
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:648
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:233
 #: src/ui-imgui/topmenu/menu_replay.cpp:183
 #: src/ui-imgui/topmenu/replay_window.cpp:342
@@ -846,9 +846,10 @@ msgid "Type or paste the text to be typed into the emulated computer"
 msgstr "Napište nebo vložte text, který se má napsat do emulovaného počítače"
 
 #: src/ui-imgui/autotype/autotype_window.cpp:375
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:610
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1163
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:796
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:675
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1180
 msgid "Characters"
 msgstr "Znaky"
 
@@ -945,9 +946,9 @@ msgstr "Chyba těla"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1345
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1334
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:691
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:766
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1163
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:705
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:780
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1180
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:645
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:792
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1013
@@ -969,8 +970,8 @@ msgstr "Název"
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2374
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2380
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2509
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:738
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:872
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:741
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:875
 #: src/ui-imgui/debugger/ramdisk_window.cpp:176
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:585
@@ -997,8 +998,8 @@ msgstr "Začátek"
 #: src/ui-imgui/cmt/cmt_window.cpp:2699 src/ui-imgui/cmt/cmt_window.cpp:4286
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:468
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:710
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1163
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:724
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1180
 #: src/ui-imgui/debugger/ramdisk_window.cpp:186
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:133
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:211
@@ -2443,12 +2444,12 @@ msgid "Convert to profile..."
 msgstr "Převést na profil..."
 
 #: src/ui-imgui/cmt/cmt_window.cpp:3106
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:477
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:491
 msgid "Move up"
 msgstr "Posunout nahoru"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:3107
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:482
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:496
 msgid "Move down"
 msgstr "Posunout dolů"
 
@@ -2549,9 +2550,11 @@ msgid "Total length"
 msgstr "Celková délka"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:4274
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:534
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:610
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1021
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:205
 msgid "Format"
 msgstr "Formát"
@@ -2579,7 +2582,7 @@ msgstr "Krátký pulz (µs)"
 #: src/ui-imgui/cmt/cmt_window.cpp:4300 src/ui-imgui/cmt/cmt_window.cpp:4306
 #: src/ui-imgui/cmt/cmt_window.cpp:4313 src/ui-imgui/cmt/cmt_window.cpp:4322
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1737
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1021
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1016
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1065
 #: src/ui-imgui/rom/rom_settings_window.cpp:249
@@ -2752,8 +2755,9 @@ msgstr "Záložku se nepodařilo změnit."
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:374
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:587
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:614
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2143
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:212
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:654
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2207
 #: src/ui-imgui/debugger/vars/vars_window.cpp:473
 #: src/ui-imgui/debugger/watch/watch_window.cpp:860
 #: src/ui-imgui/plotter/plotter_window.cpp:562
@@ -2970,7 +2974,9 @@ msgstr "Vlast.##bm_col_owner"
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:763
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1286
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1021
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:369
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
 msgid "Label"
 msgstr "Název"
 
@@ -2978,14 +2984,17 @@ msgstr "Název"
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:671
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1423
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1424
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1004
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1691
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1330
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1333
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2382
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2513
 #: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:611
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1964
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:777
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1014
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
@@ -3219,6 +3228,8 @@ msgid "Address as"
 msgstr "Adresa jako"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:672
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:675
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1704
 #: src/ui-imgui/debugger/ramdisk_window.cpp:199
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
@@ -3235,8 +3246,8 @@ msgstr "Koncová adresa"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:675
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:707
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:845
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:873
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:848
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:876
 msgid "Mask"
 msgstr "Maska"
 
@@ -3349,6 +3360,7 @@ msgid "Single"
 msgstr "Jedna hodnota"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:706
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3220
 msgid "Range"
 msgstr "Rozsah"
@@ -3360,8 +3372,9 @@ msgstr "Jen log"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:720
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1482
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:881
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:906
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:904
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:915
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:940
 #: src/ui-imgui/overlay/overlay_actions.cpp:1271
 #: src/ui-imgui/ramdisk/pezik_settings_window.cpp:91
 msgid "Custom"
@@ -4382,7 +4395,7 @@ msgstr "Zobrazit jen povolené breakpointy."
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1411
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:268
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:298
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3222
 #: src/ui-imgui/debugger/sections/dbg_coverage.cpp:616
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1063
@@ -4491,13 +4504,13 @@ msgid "not documented"
 msgstr "nedoloženo"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:314
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:839
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:873
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:842
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:876
 msgid "and"
 msgstr "a"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:315
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:807
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:810
 msgid "first"
 msgstr "prvním"
 
@@ -5123,6 +5136,1679 @@ msgstr "Mapa sběrnice###bus_map"
 msgid "Callstack (experimental)###callstack_window"
 msgstr "Callstack (experimentální)###callstack_window"
 
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:229
+#, c-format
+msgid "Copied %u character."
+msgid_plural "Copied %u characters."
+msgstr[0] "Zkopírován %u znak."
+msgstr[1] "Zkopírovány %u znaky."
+msgstr[2] "Zkopírováno %u znaků."
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:258
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:293
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:299
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:359
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1849
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2301
+msgid "Selection"
+msgstr "Výběr"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:263
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1857
+msgid "Selection is too large to preview."
+msgstr "Výběr je na náhled příliš velký."
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:308
+msgid "Copy bytes##cg_copy_bytes"
+msgstr "Kopírovat bajty##cg_copy_bytes"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:311
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1909
+msgid "Copy the bytes of the selected characters (Ctrl+C)"
+msgstr "Zkopírovat bajty vybraných znaků (Ctrl+C)"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:315
+msgid "Show in Memory Browser##cg_show_mem"
+msgstr "Zobrazit v Memory Browseru##cg_show_mem"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:322
+msgid "This source is not a memory region."
+msgstr "Tento zdroj není region paměti."
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
+msgid "Character"
+msgstr "Znak"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
+msgid "Display code"
+msgstr "Display kód"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1586
+msgid "ASCII"
+msgstr "ASCII"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+msgid "Character set"
+msgstr "Sada znaků"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
+msgid "On screen"
+msgstr "Na obrazovce"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:409
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:209
+msgid "Set 1"
+msgstr "Sada 1"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:409
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:209
+msgid "Set 2"
+msgstr "Sada 2"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:438
+msgid "Table for converting the display code to ASCII"
+msgstr "Tabulka převodu display kódu na ASCII"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:466
+msgid ""
+"Address when the CG-RAM is mapped (MZ-700 mode, after IN from port 0xE0)."
+msgstr "Adresa při připojené CG-RAM (režim MZ-700, po IN z portu 0xE0)."
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:468
+msgid ""
+"Address when the CG-ROM window is mapped; the processor reads the bytes bit-"
+"reversed."
+msgstr ""
+"Adresa při zapnutém okně CG-ROM; procesor čte bajty s obráceným pořadím bitů."
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:475
+#, c-format
+msgid "%d cell"
+msgid_plural "%d cells"
+msgstr[0] "%d buňka"
+msgstr[1] "%d buňky"
+msgstr[2] "%d buněk"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:476
+msgid "Not used"
+msgstr "Nepoužitý"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:479
+msgid "Counted by character code; the screen is drawn from another source."
+msgstr "Počítá se podle kódu znaku; obrazovka se kreslí z jiného zdroje."
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:488
+msgid "Row"
+msgstr "Řádek"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:489
+#: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:551
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1674
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2088
+#: src/ui-imgui/debugger/vars/vars_window.cpp:869
+msgid "Hex"
+msgstr "Hex"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:490
+msgid "Bits 7-0"
+msgstr "Bity 7-0"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:495
+msgid "Stored bit order; with bit 0 as the left dot the picture is mirrored."
+msgstr ""
+"Pořadí bitů, jak je uloženo; při levém bodu v bitu 0 je obraz zrcadlově."
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:549
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:467
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:217
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:418
+#: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:103
+#: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:104
+#: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:748
+#: src/ui-imgui/debugger/sections/dbg_cpu_panel.cpp:2303
+#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:135
+#: src/ui-imgui/rom/rom_settings_window.cpp:249
+msgid "CG-ROM"
+msgstr "CG-ROM"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:550
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:225
+msgid "Installed ROM"
+msgstr "Nainstalovaný ROM"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:553
+msgid "Compare with"
+msgstr "Srovnat s"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:588
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:612
+msgid "Compare"
+msgstr "Srovnání"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:590
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:531
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:984
+msgid "This source has no CG-ROM counterpart."
+msgstr "Tento zdroj nemá protějšek v CG-ROM."
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:616
+msgid "The reference is not available."
+msgstr "Předloha není k dispozici."
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:654
+msgid "Identical"
+msgstr "Shodné"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:655
+#, c-format
+msgid "Differs in %u dot"
+msgid_plural "Differs in %u dots"
+msgstr[0] "Liší se %u bod"
+msgstr[1] "Liší se %u body"
+msgstr[2] "Liší se %u bodů"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:706
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:640
+msgid "Cell"
+msgstr "Buňka"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+msgid "Attribute address"
+msgstr "Adresa atributu"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:709
+msgid "Attribute"
+msgstr "Atribut"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:709
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1152
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:262
+msgid "Colors"
+msgstr "Barvy"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:709
+msgid "Drawn from"
+msgstr "Kreslí se z"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:730
+msgid "Address when the VRAM is mapped in MZ-700 mode."
+msgstr "Adresa při připojení VRAM v režimu MZ-700."
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:775
+msgid "Show in Memory Browser##cg_cell_show_mem"
+msgstr "Zobrazit v Memory Browseru##cg_cell_show_mem"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:782
+msgid "Show the character byte of the cell in the Memory Browser"
+msgstr "Zobrazit bajt znaku buňky v Memory Browseru"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:223
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1109
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1032
+msgid "Character data is not available."
+msgstr "Data znaků nejsou k dispozici."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:225
+msgid "This source is read-only."
+msgstr "Tento zdroj je jen ke čtení."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:227
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:722
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:741
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:696
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:580
+msgid "Unfreeze the view to edit."
+msgstr "Pro úpravy zrušte zmrazení pohledu."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:283
+msgid ""
+"The machine is in the past of the step-back history; use Go to end or Resume "
+"live here first."
+msgstr ""
+"Stroj je v minulosti historie kroku zpět; nejdřív použijte Na konec nebo "
+"Pokračovat živě odtud."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:286
+msgid ""
+"While recording a replay, edits are refused in a pause between frame "
+"boundaries; run the emulation and pause it again."
+msgstr ""
+"Během pořizování záznamu se úpravy v pauze mezi hranicemi snímků odmítají; "
+"spusťte emulaci a znovu ji pozastavte."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:292
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:221
+msgid "Writing to the machine failed."
+msgstr "Zápis do stroje se nezdařil."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:403
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:786
+#: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:495
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:304
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:770
+#: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:1616
+msgid "Clear"
+msgstr "Vymazat"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:423
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:575
+msgid "The last change belongs to another source."
+msgstr "Poslední změna patří jinému zdroji."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:443
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:270
+#, c-format
+msgid "%u character had been changed by the machine since; restored anyway."
+msgid_plural ""
+"%u characters had been changed by the machine since; restored anyway."
+msgstr[0] "%u znak mezitím změnil stroj; přesto obnoveno."
+msgstr[1] "%u znaky mezitím změnil stroj; přesto obnoveno."
+msgstr[2] "%u znaků mezitím změnil stroj; přesto obnoveno."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:510
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:607
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1221
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:218
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:260
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:415
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:430
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:345
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1075
+msgid "The selection has no characters."
+msgstr "Výběr neobsahuje žádné znaky."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:518
+msgid "The characters already match the CG-ROM."
+msgstr "Znaky se s CG-ROM už shodují."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:521
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:555
+msgid "Restore from CG-ROM"
+msgstr "Obnovit z CG-ROM"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:529
+msgid "Copy the patterns of the characters back from the CG-ROM"
+msgstr "Zkopírovat vzory znaků zpět z CG-ROM"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:530
+msgid "This is the CG-ROM; use CG-ROM > Revert."
+msgstr "Toto je CG-ROM; použijte CG-ROM > Vrátit."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:532
+msgid "Restore from CG-ROM##cg_restore"
+msgstr "Obnovit z CG-ROM##cg_restore"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+msgid "Character##cg_rs_char"
+msgstr "Znak##cg_rs_char"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+msgid "Selection##cg_rs_sel"
+msgstr "Výběr##cg_rs_sel"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+msgid "This set##cg_rs_set"
+msgstr "Tato sada##cg_rs_set"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+msgid "Everything##cg_rs_all"
+msgstr "Vše##cg_rs_all"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:556
+msgid "Replace the characters with the CG-ROM patterns?"
+msgstr "Nahradit znaky vzory z CG-ROM?"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:556
+msgid "Restore##cg_restore_ok"
+msgstr "Obnovit##cg_restore_ok"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:576
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:810
+#, c-format
+msgid "Redo: %s (Ctrl+Y)"
+msgstr "Znovu: %s (Ctrl+Y)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:576
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:804
+#, c-format
+msgid "Undo: %s (Ctrl+Z)"
+msgstr "Zpět: %s (Ctrl+Z)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:577
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:811
+msgid "Redo (Ctrl+Y)"
+msgstr "Znovu (Ctrl+Y)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:577
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:805
+msgid "Undo (Ctrl+Z)"
+msgstr "Zpět (Ctrl+Z)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:579
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:812
+msgid "Redo"
+msgstr "Znovu"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:579
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:806
+msgid "Undo"
+msgstr "Zpět"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:603
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:776
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1219
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:341
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1073
+msgid "Select at most 8 x 8 characters to edit them."
+msgstr "Pro úpravy vyberte nejvýš 8 x 8 znaků."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:625
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:774
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:372
+msgid "Rotation needs a square selection."
+msgstr "Otočení vyžaduje čtvercový výběr."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:630
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:745
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:377
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:674
+msgid "Flip horizontally"
+msgstr "Zrcadlení vodorovně"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:631
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:746
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:378
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:675
+msgid "Flip vertically"
+msgstr "Zrcadlení svisle"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:632
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:747
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:379
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:676
+msgid "Rotate"
+msgstr "Otočení"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:633
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:380
+msgid "Shift dots"
+msgstr "Posun bodů"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:658
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:782
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:403
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:763
+#: src/ui-imgui/joy/joy_setup_window.cpp:398
+#: src/ui-imgui/joy/joy_setup_window.cpp:408
+msgid "Invert"
+msgstr "Invertovat"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:673
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:790
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:412
+msgid "Select exactly two characters to swap them."
+msgstr "Pro prohození vyberte právě dva znaky."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:679
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:791
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:420
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:774
+msgid "Swap"
+msgstr "Prohození"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:694
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:430
+#, c-format
+msgid ""
+"The selection is too large to copy the characters (at most %u positions)."
+msgstr "Výběr je pro kopii znaků příliš velký (nejvýš %u pozic)."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:696
+msgid "The selection cannot be copied."
+msgstr "Výběr nejde zkopírovat."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:715
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:810
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:448
+msgid "Nothing to paste: copy characters first (Ctrl+C)."
+msgstr "Není co vložit: nejdřív zkopírujte znaky (Ctrl+C)."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:725
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:458
+msgid "The copied characters do not fit into the sheet from here."
+msgstr "Zkopírované znaky se odsud do archu nevejdou."
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:728
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:811
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:461
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:792
+msgid "Paste"
+msgstr "Vložení"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:745
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:674
+msgid "Flip horizontally (H)"
+msgstr "Zrcadlit vodorovně (H)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:746
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:675
+msgid "Flip vertically (V)"
+msgstr "Zrcadlit svisle (V)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:747
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:676
+msgid "Rotate clockwise (R); the selection must be square"
+msgstr "Otočit po směru hodinových ručiček (R); výběr musí být čtvercový"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:748
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:677
+msgid "Shift left"
+msgstr "Posun vlevo"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:748
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:677
+msgid ""
+"Shift the dots left; the dot that falls out comes back on the other side "
+"(Ctrl+Left)"
+msgstr ""
+"Posunout body doleva; bod, který vypadne, vstoupí z druhé strany (Ctrl+Left)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:750
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:679
+msgid "Shift right"
+msgstr "Posun vpravo"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:751
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:680
+msgid ""
+"Shift the dots right; the dot that falls out comes back on the other side "
+"(Ctrl+Right)"
+msgstr ""
+"Posunout body doprava; bod, který vypadne, vstoupí z druhé strany "
+"(Ctrl+Right)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:752
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:681
+msgid "Shift up"
+msgstr "Posun nahoru"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:752
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:681
+msgid ""
+"Shift the dots up; the dot that falls out comes back on the other side "
+"(Ctrl+Up)"
+msgstr ""
+"Posunout body nahoru; bod, který vypadne, vstoupí z druhé strany (Ctrl+Up)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:754
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:683
+msgid "Shift down"
+msgstr "Posun dolů"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:754
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:683
+msgid ""
+"Shift the dots down; the dot that falls out comes back on the other side "
+"(Ctrl+Down)"
+msgstr ""
+"Posunout body dolů; bod, který vypadne, vstoupí z druhé strany (Ctrl+Down)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:782
+msgid "Invert the selected characters (Ctrl+I)"
+msgstr "Invertovat vybrané znaky (Ctrl+I)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:786
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:770
+msgid "Clear the selected characters (Delete)"
+msgstr "Vymazat vybrané znaky (Delete)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:790
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:775
+msgid "Swap the two selected characters"
+msgstr "Prohodit dva vybrané znaky"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:801
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:785
+msgid "Copy"
+msgstr "Kopírování"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:802
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:786
+msgid ""
+"Copy the selected characters; their bytes also go to the clipboard as text "
+"(Ctrl+C)"
+msgstr ""
+"Zkopírovat vybrané znaky; jejich bajty jdou i do schránky jako text (Ctrl+C)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:809
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:793
+msgid ""
+"Paste the copied characters at the top left corner of the selection (Ctrl+V)"
+msgstr "Vložit zkopírované znaky od levého horního rohu výběru (Ctrl+V)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:950
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1064
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:664
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:917
+msgid "Draw"
+msgstr "Kreslení"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:950
+msgid "Pencil (B); the right button draws the background"
+msgstr "Tužka (B); pravé tlačítko kreslí pozadí"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:951
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1064
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:917
+msgid "Erase"
+msgstr "Mazání"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:951
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
+msgid "Eraser (E)"
+msgstr "Guma (E)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:952
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1037
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:668
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:886
+msgid "Draw line"
+msgstr "Kreslení čáry"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:952
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:668
+msgid "Line (L)"
+msgstr "Čára (L)"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:953
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1034
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:667
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:883
+msgid "Draw rectangle"
+msgstr "Kreslení obdélníku"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:953
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:667
+msgid "Rectangle (U); hold Shift when releasing for a filled one"
+msgstr "Obdélník (U); se Shift při puštění plný"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:955
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1059
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:666
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:912
+msgid "Fill"
+msgstr "Vyplnit"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:955
+msgid "Fill (G); the right button fills with the background"
+msgstr "Výplň (G); pravé tlačítko vyplní pozadím"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:961
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:646
+msgid "Sheet"
+msgstr "Arch"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:961
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:646
+msgid "Canvas"
+msgstr "Plátno"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:961
+#: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:697
+msgid "Screen"
+msgstr "Obrazovka"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:966
+msgid ""
+"Show all characters, edit the selected characters on a canvas, or show the "
+"text of the screen"
+msgstr ""
+"Ukázat všechny znaky, upravit vybrané znaky na plátně, nebo ukázat text "
+"obrazovky"
+
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1313
+#, c-format
+msgid "x %d  y %d  %s"
+msgstr "x %d  y %d  %s"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:182
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:223
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:393
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2159
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:683
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2789
+#: src/ui-imgui/plotter/plotter_window.cpp:494
+#, c-format
+msgid "File: %s"
+msgstr "Soubor: %s"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:184
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2161
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:685
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2791
+#: src/ui-imgui/plotter/plotter_window.cpp:496
+#, c-format
+msgid "System error: %s"
+msgstr "Systémová chyba: %s"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:194
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2218
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
+#: src/ui-imgui/plotter/plotter_window.cpp:542
+msgid "Cannot open the file for writing."
+msgstr "Soubor nejde otevřít pro zápis."
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:202
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2221
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2784
+#: src/ui-imgui/plotter/plotter_window.cpp:552
+msgid "Writing to the file failed; the file may be incomplete."
+msgstr "Zápis do souboru selhal; soubor může být neúplný."
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:207
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2224
+#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2786
+#: src/ui-imgui/plotter/plotter_window.cpp:558
+msgid "Closing the file failed; the data may not be complete on the disk."
+msgstr "Zavření souboru selhalo; data nemusí být na disku celá."
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:234
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:443
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:444
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:453
+#: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:922
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2359
+msgid "Export Failed"
+msgstr "Export selhal"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:973
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2248
+#: src/ui-imgui/plotter/plotter_window.cpp:533
+msgid "The PNG image could not be created."
+msgstr "Obrázek PNG se nepodařilo vytvořit."
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:249
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:271
+msgid "Export characters"
+msgstr "Export znaků"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:293
+msgid "This set"
+msgstr "Tato sada"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:293
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:299
+msgid "Everything"
+msgstr "Vše"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:304
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:519
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1037
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:698
+msgid "Bit 0 left"
+msgstr "Bit 0 vlevo"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:304
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:519
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1037
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:698
+msgid "Bit 7 left"
+msgstr "Bit 7 vlevo"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
+#, c-format
+msgid "Label in the file: %s"
+msgstr "Návěští v souboru: %s"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:332
+msgid "Export Characters"
+msgstr "Export znaků"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
+msgid "What"
+msgstr "Co"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:369
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+msgid "Bit order"
+msgstr "Pořadí bitů"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:361
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:375
+#: src/ui-imgui/screenshot/screenshot_ui.cpp:609
+msgid "Scale"
+msgstr "Měřítko"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:366
+#: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
+#: src/ui-imgui/videorec/videorec_remote_window.cpp:282
+msgid "Options"
+msgstr "Volby"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:354
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1044
+msgid "PNG image"
+msgstr "Obrázek PNG"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:354
+msgid "ASM source"
+msgstr "Zdroj ASM"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:354
+msgid "Hex text"
+msgstr "Hex text"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:359
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2301
+msgid "Whole sheet"
+msgstr "Celý arch"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:367
+msgid "Grid##cg_exp_grid"
+msgstr "Mřížka##cg_exp_grid"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
+msgid "Cancel##cg_exp_cancel"
+msgstr "Zrušit##cg_exp_cancel"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:380
+msgid "Copy##cg_exp_copy"
+msgstr "Kopírovat##cg_exp_copy"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:381
+msgid "Save...##cg_exp_save"
+msgstr "Uložit...##cg_exp_save"
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:401
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1100
+msgid "Copied to the clipboard."
+msgstr "Zkopírováno do schránky."
+
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:403
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:444
+msgid "There are no characters to export."
+msgstr "Nejsou žádné znaky k exportu."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:251
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1251
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:245
+msgid "The file is empty."
+msgstr "Soubor je prázdný."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:254
+msgid "There is no whole character at this position."
+msgstr "Na této pozici není celý znak."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:257
+msgid "The file does not contain that many characters from this position."
+msgstr "Soubor od této pozice tolik znaků neobsahuje."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:260
+msgid "The characters do not fit into the target."
+msgstr "Znaky se do cíle nevejdou."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:263
+msgid "The data do not hold a whole character generator from this position."
+msgstr "Data od této pozice neobsahují celý znakový generátor."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:266
+msgid "The file is shorter than an MZF header."
+msgstr "Soubor je kratší než hlavička MZF."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:269
+msgid "The body size in the MZF header does not match the file."
+msgstr "Velikost těla v hlavičce MZF neodpovídá souboru."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:272
+msgid "The address is outside the MZF body."
+msgstr "Adresa leží mimo tělo MZF."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:275
+#, c-format
+msgid ""
+"The image must be 256 dots wide and 8 to 128 dots high in multiples of 8 (it "
+"is %u x %u)."
+msgstr ""
+"Obrázek musí mít šířku 256 bodů a výšku 8 až 128 bodů v násobcích 8 (má %u x "
+"%u)."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:278
+#, c-format
+msgid "The dot at %u, %u is partly transparent."
+msgstr "Bod na %u, %u je poloprůhledný."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:281
+#, c-format
+msgid ""
+"The dot at %u, %u has the color #%06X; only black and white are allowed."
+msgstr "Bod na %u, %u má barvu #%06X; povolená je jen černá a bílá."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:439
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1283
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:584
+msgid "Save characters"
+msgstr "Uložení znaků"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:450
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:577
+msgid "Save Characters"
+msgstr "Uložit znaky"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
+#: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:627
+#: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:468
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:710
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:953
+#: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:618
+#: src/ui-imgui/debugger/sections/dbg_coverage.cpp:353
+#: src/ui-imgui/debugger/sections/dbg_profiler_pc.cpp:259
+#: src/ui-imgui/memext/memext_load_dialog.cpp:135
+#: src/ui-imgui/memext/memext_save_dialog.cpp:154
+msgid "From"
+msgstr "Od"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
+msgid "Count"
+msgstr "Počet"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:477
+msgid "Binary"
+msgstr "Binární"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:477
+msgid "PNG sheet (32 characters per row)"
+msgstr "Arch PNG (32 znaků v řádku)"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:491
+msgid "Everything##cg_chars_save_all"
+msgstr "Vše##cg_chars_save_all"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:497
+msgid "Set 1##cg_chars_save_set1"
+msgstr "Sada 1##cg_chars_save_set1"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:502
+msgid "Set 2##cg_chars_save_set2"
+msgstr "Sada 2##cg_chars_save_set2"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:511
+msgid "Selection##cg_chars_save_sel"
+msgstr "Výběr##cg_chars_save_sel"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:517
+msgid "The selection is not a continuous range of characters."
+msgstr "Výběr není souvislý rozsah znaků."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:521
+msgid ""
+"Bit 0 left: emulator ROM files and MZ-800 memory. Bit 7 left: PCG-700 and "
+"MZ-1500 data and many other tools."
+msgstr ""
+"Bit 0 vlevo: soubory ROM emulátoru a paměť MZ-800. Bit 7 vlevo: data PCG-700 "
+"a MZ-1500 a mnoho jiných nástrojů."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:524
+#, c-format
+msgid "File size: %u B"
+msgstr "Velikost souboru: %u B"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:531
+#, c-format
+msgid "Black and white image %u x %u dots; it can be loaded back."
+msgstr "Černobílý obrázek %u x %u bodů; jde načíst zpět."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:537
+msgid "Cancel##cg_chars_save_cancel"
+msgstr "Zrušit##cg_chars_save_cancel"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:538
+msgid "Save...##cg_chars_save_ok"
+msgstr "Uložit...##cg_chars_save_ok"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:650
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1111
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:416
+#, c-format
+msgid "The file is not a PNG image that can be read (%s)."
+msgstr "Soubor není čitelný obrázek PNG (%s)."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:673
+msgid "The characters already match the file."
+msgstr "Znaky se se souborem už shodují."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:677
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1268
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1279
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1280
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:447
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:579
+msgid "Load characters"
+msgstr "Načtení znaků"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:679
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:449
+#, c-format
+msgid "Characters loaded: %u."
+msgstr "Načtené znaky: %u."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:928
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:651
+msgid "Load Characters"
+msgstr "Načíst znaky"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:965
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:731
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1562
+#, c-format
+msgid "%u B"
+msgstr "%u B"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:968
+#, c-format
+msgid "%u x %u dots = %u characters"
+msgstr "%u x %u bodů, znaků: %u"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+msgid "Read as"
+msgstr "Číst jako"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+msgid "Position"
+msgstr "Pozice"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+msgid "Take"
+msgstr "Brát"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:633
+#: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
+#: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:624
+#: src/ui-imgui/debugger/sections/dbg_coverage.cpp:358
+#: src/ui-imgui/debugger/sections/dbg_profiler_pc.cpp:264
+msgid "To"
+msgstr "Do"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:979
+msgid "Raw file"
+msgstr "Celý soubor"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:979
+msgid "MZF body"
+msgstr "Tělo MZF"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:998
+#, c-format
+msgid "Load address 0x%04X, size 0x%04X, start 0x%04X"
+msgstr "Adresa načtení 0x%04X, velikost 0x%04X, start 0x%04X"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1004
+msgid "Offset in body"
+msgstr "Offset v těle"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1045
+msgid "In file order"
+msgstr "V pořadí souboru"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1045
+msgid "By display code"
+msgstr "Podle display kódu"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1085
+msgid "Preview: if the characters look mirrored, switch the bit order."
+msgstr "Náhled: když znaky vypadají zrcadlově, přepněte pořadí bitů."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1091
+#, c-format
+msgid "%u character will be loaded into %s - %s."
+msgid_plural "%u characters will be loaded into %s - %s."
+msgstr[0] "Načte se %u znak do %s - %s."
+msgstr[1] "Načtou se %u znaky do %s - %s."
+msgstr[2] "Načte se %u znaků do %s - %s."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1095
+#, c-format
+msgid ""
+"The data do not end on a character boundary; the last %u byte is not used."
+msgid_plural ""
+"The data do not end on a character boundary; the last %u bytes are not used."
+msgstr[0] "Data nekončí na hranici znaku; poslední %u bajt se nepoužije."
+msgstr[1] "Data nekončí na hranici znaku; poslední %u bajty se nepoužijí."
+msgstr[2] "Data nekončí na hranici znaku; posledních %u bajtů se nepoužije."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1139
+msgid "Cancel##cg_chars_load_cancel"
+msgstr "Zrušit##cg_chars_load_cancel"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1140
+msgid "Load##cg_chars_load_ok"
+msgstr "Načíst##cg_chars_load_ok"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1232
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1246
+msgid "The file is larger than 4 MB."
+msgstr "Soubor je větší než 4 MB."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1240
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:508
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:595
+msgid "Cannot read the file."
+msgstr "Soubor nelze přečíst."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1309
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1310
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:338
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:341
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:528
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:529
+#: src/ui-imgui/plotter/plotter_window.cpp:809
+msgid "Save Failed"
+msgstr "Uložení selhalo"
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1310
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:740
+msgid "The character set could not be created."
+msgstr "Sadu znaků se nepodařilo vytvořit."
+
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1323
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:755
+msgid "Load Failed"
+msgstr "Načtení selhalo"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:121
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:145
+msgid "Switch the source to CG-ROM."
+msgstr "Přepněte zdroj na CG-ROM."
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:124
+msgid "The CG-ROM is not modified."
+msgstr "CG-ROM nemá žádné úpravy."
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:171
+msgid "This build has no user-defined ROM."
+msgstr "Tato sestava nemá uživatelsky definovaný ROM."
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:176
+msgid ""
+"Turn Freeze off first: the ROM would combine the frozen CG-ROM with the "
+"current monitor ROM. Save as ROM works in Freeze."
+msgstr ""
+"Nejdřív vypněte Freeze: ROM by spojila zmrazenou CG-ROM s nynější ROM "
+"monitoru. Save as ROM ve Freeze funguje."
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:181
+msgid ""
+"The installed ROM comes from the CMT hack. Turn the CMT hack off, or use "
+"Save as ROM."
+msgstr ""
+"Nainstalovaná ROM pochází z CMT hacku. Vypněte CMT hack, nebo použijte Save "
+"as ROM."
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:225
+msgid "The characters already match the installed ROM."
+msgstr "Znaky už odpovídají nainstalovanému ROM."
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:228
+msgid "Revert CG-ROM"
+msgstr "Vrátit CG-ROM"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:266
+msgid "The CG-RAM already matches the CG-ROM."
+msgstr "CG-RAM už odpovídá CG-ROM."
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:269
+msgid "Copy to CG-RAM"
+msgstr "Kopírovat do CG-RAM"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:338
+msgid "The ROM image could not be created."
+msgstr "Obraz ROM nešlo vytvořit."
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:347
+#, c-format
+msgid "Saved to %s; selecting it as the user-defined ROM."
+msgstr "Uloženo do %s; vybírám ho jako uživatelsky definovaný ROM."
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:350
+#, c-format
+msgid "Saved to %s, but the user-defined ROM could not be selected."
+msgstr "Uloženo do %s, ale uživatelsky definovaný ROM nešlo vybrat."
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:408
+msgid "CG-ROM##cg_rom"
+msgstr "CG-ROM##cg_rom"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:408
+msgid "Revert, copy or save the CG-ROM"
+msgstr "Vrátit, zkopírovat nebo uložit CG-ROM"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:416
+msgid "Revert selection##cg_rom_rv_sel"
+msgstr "Vrátit výběr##cg_rom_rv_sel"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:417
+msgid "Revert everything##cg_rom_rv_all"
+msgstr "Vrátit vše##cg_rom_rv_all"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:426
+msgid "Copy to CG-RAM##cg_rom_copy"
+msgstr "Kopírovat do CG-RAM##cg_rom_copy"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:431
+msgid "Selection##cg_rom_cp_sel"
+msgstr "Výběr##cg_rom_cp_sel"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:432
+msgid "Everything##cg_rom_cp_all"
+msgstr "Vše##cg_rom_cp_all"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:439
+msgid "Save as ROM...##cg_rom_save"
+msgstr "Uložit jako ROM...##cg_rom_save"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:447
+msgid "Use as user-defined ROM...##cg_rom_use"
+msgstr "Použít jako uživatelsky definovaný ROM...##cg_rom_use"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:468
+msgid "Revert##cg_rom_confirm_ok"
+msgstr "Vrátit##cg_rom_confirm_ok"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:472
+#, c-format
+msgid "Return the whole CG-ROM to the installed ROM (%s)?"
+msgstr "Vrátit celou CG-ROM na nainstalovaný ROM (%s)?"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:475
+msgid "Replace the whole CG-RAM with the CG-ROM patterns?"
+msgstr "Nahradit celou CG-RAM vzory z CG-ROM?"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:476
+msgid "Copy##cg_rom_confirm_ok"
+msgstr "Kopírovat##cg_rom_confirm_ok"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:486
+msgid ""
+"The CMT hack ROM setting of the user-defined ROM changes from Custom to "
+"Default."
+msgstr "Volba ROM CMT hacku u uživatelské ROM se změní z Vlastní na Výchozí."
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:488
+msgid ""
+"The CMT hack ROM setting of the user-defined ROM changes from Custom to "
+"Disabled."
+msgstr "Volba ROM CMT hacku u uživatelské ROM se změní z Vlastní na Zakázáno."
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:497
+msgid ""
+"Save the installed monitor ROM together with this CG-ROM as one 16 KB ROM "
+"file and select it as the user-defined ROM? The user-defined ROM settings "
+"will point to the new file."
+msgstr ""
+"Uložit monitor nainstalovaného ROM spolu s touto CG-ROM jako jeden soubor "
+"ROM 16 KB a vybrat ho jako uživatelsky definovaný ROM? Nastavení uživatelsky "
+"definovaného ROM bude ukazovat na nový soubor."
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:500
+msgid "Save and use...##cg_rom_confirm_ok"
+msgstr "Uložit a použít...##cg_rom_confirm_ok"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:516
+msgid "Save as ROM"
+msgstr "Uložit jako ROM"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:520
+msgid "Use as user-defined ROM"
+msgstr "Použít jako uživatelsky definovaný ROM"
+
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:529
+msgid "The CG-ROM is not available."
+msgstr "CG-ROM není k dispozici."
+
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:226
+msgid "The displayed source does not hold this character."
+msgstr "Zobrazený zdroj tento znak nemá."
+
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:381
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:394
+#, c-format
+msgid "Cell %u, %u (%u)"
+msgstr "Buňka %u, %u (%u)"
+
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:382
+#, c-format
+msgid "Character 0x%02X, set %u"
+msgstr "Znak 0x%02X, sada %u"
+
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:383
+#, c-format
+msgid "Attribute 0x%02X"
+msgstr "Atribut 0x%02X"
+
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:397
+msgid ""
+"Display mode 0x0C to 0x0F: the machine draws the cells differently; the map "
+"shows the characters only."
+msgstr ""
+"Režim zobrazení 0x0C až 0x0F: stroj kreslí buňky jinak; mapa ukazuje jen "
+"znaky."
+
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:402
+msgid ""
+"The text layout changes during the frame; the map shows the row start of "
+"each text row."
+msgstr ""
+"Rozložení textu se mění během snímku; mapa ukazuje začátek každého řádku "
+"textu."
+
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:407
+msgid ""
+"An expansion device draws the screen; the map shows the 40 x 25 text of the "
+"machine."
+msgstr ""
+"Obrazovku kreslí rozšiřující zařízení; mapa ukazuje text 40 x 25 stroje."
+
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:412
+msgid ""
+"The PCG layer is on; the map shows the text layer only (see the PCG Editor)."
+msgstr "Vrstva PCG je zapnutá; mapa ukazuje jen vrstvu textu (viz PCG Editor)."
+
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:587
+msgid "Screen is in MZ-800 mode: there is no text on the screen."
+msgstr "Obrazovka je v režimu MZ-800: na obrazovce není text."
+
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:587
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:997
+msgid "Screen text is not available."
+msgstr "Text obrazovky není k dispozici."
+
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:634
+#, c-format
+msgid "x %u  y %u  %u:%02X"
+msgstr "x %u  y %u  %u:%02X"
+
+#: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:359
+#, c-format
+msgid "Set %u   0x%02X (%u)"
+msgstr "Sada %u   0x%02X (%u)"
+
+#: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:366
+#, c-format
+msgid "ASCII 0x%02X '%c'"
+msgstr "ASCII 0x%02X '%c'"
+
+#: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:367
+#, c-format
+msgid "ASCII 0x%02X"
+msgstr "ASCII 0x%02X"
+
+#: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:369
+#, c-format
+msgid "Offset 0x%04X"
+msgstr "Offset 0x%04X"
+
+#: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:372
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1349
+#, c-format
+msgid "Address 0x%04X"
+msgstr "Adresa 0x%04X"
+
+#: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:376
+#, c-format
+msgid "On screen: %d"
+msgstr "Na obrazovce: %d"
+
+#: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:620
+#, c-format
+msgid "%s  x %u  y %u"
+msgstr "%s  x %u  y %u"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:416
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:392
+msgid "CG-RAM"
+msgstr "CG-RAM"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:420
+msgid "PCG-700 RAM"
+msgstr "PCG-700 RAM"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:422
+msgid "PCG-700 effective generator"
+msgstr "PCG-700 efektivní generátor"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:424
+msgid "Memory region"
+msgstr "Region paměti"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:430
+#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:132
+msgid "The PCG-700 is not connected."
+msgstr "PCG-700 není připojené."
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:431
+msgid "The selected region is not available."
+msgstr "Zvolený region není k dispozici."
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:432
+msgid "This source is not available."
+msgstr "Tento zdroj není k dispozici."
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:445
+#, c-format
+msgid "Source: %s"
+msgstr "Zdroj: %s"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:490
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1108
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:568
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
+msgid "Frozen"
+msgstr "Zmrazeno"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:490
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:568
+#: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:169
+msgid "Freeze"
+msgstr "Zmrazení"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:491
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:569
+msgid "Freeze the view (F)"
+msgstr "Zmrazit pohled (F)"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:500
+msgid "Export...##cg_export"
+msgstr "Export...##cg_export"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:500
+msgid "Save the characters as a PNG image, ASM source or hex text"
+msgstr "Uložit znaky jako obrázek PNG, zdroj ASM nebo hex text"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/plotter/plotter_window.cpp:188
+msgid "Black"
+msgstr "Černá"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
+#: src/ui-imgui/plotter/plotter_window.cpp:191
+msgid "Blue"
+msgstr "Modrá"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
+#: src/ui-imgui/plotter/plotter_window.cpp:189
+msgid "Red"
+msgstr "Červená"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+msgid "Magenta"
+msgstr "Purpurová"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
+#: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:57
+#: src/ui-imgui/overlay/overlay_tab_display.cpp:268
+#: src/ui-imgui/plotter/plotter_window.cpp:190
+#: src/ui-imgui/topmenu/interface/menu_display.cpp:67
+msgid "Green"
+msgstr "Zelená"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+msgid "Cyan"
+msgstr "Azurová"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+msgid "Yellow"
+msgstr "Žlutá"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:56
+msgid "White"
+msgstr "Bílá"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:651
+#: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:409
+#, c-format
+msgid "Region: %s"
+msgstr "Region: %s"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:694
+msgid "Move by one byte (Ctrl+Left / Ctrl+Right)"
+msgstr "Posun o jeden bajt (Ctrl+Left / Ctrl+Right)"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:695
+msgid "Move by one character"
+msgstr "Posun o jeden znak"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:703
+msgid "Which bit of a byte is the left dot of the character"
+msgstr "Který bit bajtu je levý bod znaku"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:787
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:825
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:942
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:821
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1161
+msgid "Fit"
+msgstr "Přizpůsobit"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:788
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:827
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:944
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:822
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:287
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:242
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1163
+#, c-format
+msgid "Zoom: %s"
+msgstr "Zvětšení: %s"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:792
+msgid "Grid##cg_cnv_grid"
+msgstr "Mřížka##cg_cnv_grid"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:793
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:827
+msgid "Lines between dots (from 6 px per dot)"
+msgstr "Čáry mezi body (od 6 px na bod)"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:795
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:961
+#, c-format
+msgid "Ink: %s"
+msgstr "Barva bodu: %s"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:798
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:965
+#, c-format
+msgid "Paper: %s"
+msgstr "Pozadí: %s"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:825
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:942
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1161
+msgid "Fit width"
+msgstr "Přizpůsobit na šířku"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:833
+msgid "Grid##cg_scr_grid"
+msgstr "Mřížka##cg_scr_grid"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:835
+msgid "Lines between cells (from zoom 2x)"
+msgstr "Čáry mezi buňkami (od zvětšení 2x)"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:845
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:976
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1185
+msgid "Highlight:"
+msgstr "Zvýraznit:"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:848
+msgid "Selected characters##cg_scr_hl_sel"
+msgstr "Vybrané znaky##cg_scr_hl_sel"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:850
+msgid "Outline the cells that show a character selected on the sheet"
+msgstr "Orámovat buňky, které ukazují znak vybraný v archu"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:906
+#, c-format
+msgid "Width: %s"
+msgstr "Šířka: %s"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:927
+msgid "Sets"
+msgstr "Sady"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:929
+msgid "Stacked"
+msgstr "Pod sebou"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:929
+msgid "Side by side"
+msgstr "Vedle sebe"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:950
+msgid "Grid##cg_grid"
+msgstr "Mřížka##cg_grid"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:951
+msgid "Lines between characters (from zoom 2x)"
+msgstr "Čáry mezi znaky (od zvětšení 2x)"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:981
+msgid "Differs from reference##cg_hl_differs"
+msgstr "Liší se od předlohy##cg_hl_differs"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:985
+msgid ""
+"Dim characters that are the same as in the reference chosen on the Compare "
+"card"
+msgstr ""
+"Ztlumit znaky, které jsou stejné jako v předloze zvolené na kartě Srovnání"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:988
+msgid "Changed##cg_hl_changed"
+msgstr "Změněné##cg_hl_changed"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:990
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1193
+msgid "Mark characters changed in the last frames"
+msgstr "Označit znaky změněné v posledních snímcích"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:994
+msgid "Used on screen##cg_hl_used"
+msgstr "Na obrazovce##cg_hl_used"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:998
+msgid "Dim characters that are not on the screen"
+msgstr "Ztlumit znaky, které nejsou na obrazovce"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1040
+msgid ""
+"Screen is in MZ-800 mode: this memory holds picture data; editing changes "
+"the picture."
+msgstr ""
+"Obrazovka je v režimu MZ-800: tato paměť nese obraz; úprava mění obraz."
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1045
+msgid "PCG-700 display is off: the screen is drawn from the CG-ROM."
+msgstr "Zobrazení z PCG-700 je vypnuté: obrazovka se kreslí z CG-ROM."
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1052
+msgid ""
+"The MZ-800 never draws from the CG-ROM. An edit shows on the screen after "
+"the CG-ROM is copied to the CG-RAM (cold start, or Copy to CG-RAM). Programs "
+"read the CG-ROM as data."
+msgstr ""
+"MZ-800 z CG-ROM nikdy nekreslí. Úprava se na obrazovce ukáže, až se CG-ROM "
+"zkopíruje do CG-RAM (studený start, nebo Kopírovat do CG-RAM). Programy čtou "
+"CG-ROM jako data."
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1054
+msgid "Copy to CG-RAM##cg_notice_copy"
+msgstr "Kopírovat do CG-RAM##cg_notice_copy"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1059
+msgid ""
+"PCG-700 display is on: codes 0x80 to 0xFF are drawn from the PCG-700 RAM, "
+"not from the CG-ROM."
+msgstr ""
+"Zobrazení z PCG-700 je zapnuté: kódy 0x80 až 0xFF se kreslí z RAM PCG-700, "
+"ne z CG-ROM."
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1105
+#, c-format
+msgid "Blank: %u    Differs: %u    Changed: %u    Used: %u"
+msgstr "Prázdné: %u    Odlišné: %u    Změněné: %u    Použité: %u"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1107
+#, c-format
+msgid "Blank: %u    Differs: %u    Changed: %u"
+msgstr "Prázdné: %u    Odlišné: %u    Změněné: %u"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1108
+#: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
+#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:706
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
+msgid "Live"
+msgstr "Živě"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1114
+#, c-format
+msgid ""
+"The CG-ROM differs from the installed ROM (%s). The edit is lost when a ROM "
+"is installed again or the emulator ends; save it with CG-ROM > Save as ROM."
+msgstr ""
+"CG-ROM se liší od nainstalovaného ROM (%s). Úprava se ztratí, když se znovu "
+"nainstaluje ROM nebo emulátor skončí; uložte ji přes CG-ROM > Uložit jako "
+"ROM."
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1125
+msgid "CG-ROM modified"
+msgstr "Upravená CG-ROM"
+
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1193
+msgid "Character Generator"
+msgstr "Character Generator"
+
 #: src/ui-imgui/debugger/cpu_window/cpu_window.cpp:78
 msgid "CPU Registers###cpu_window"
 msgstr "CPU registry###cpu_window"
@@ -5519,31 +7205,9 @@ msgstr "Heatmapa...##dasm_menu_heatmap"
 msgid "Browse Symbols...##dasm_menu_symbols"
 msgstr "Procházet symboly...##dasm_menu_symbols"
 
-#: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:627
-#: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:468
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:534
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:610
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:695
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:919
-#: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:618
-#: src/ui-imgui/debugger/sections/dbg_coverage.cpp:353
-#: src/ui-imgui/debugger/sections/dbg_profiler_pc.cpp:259
-#: src/ui-imgui/memext/memext_load_dialog.cpp:135
-#: src/ui-imgui/memext/memext_save_dialog.cpp:154
-msgid "From"
-msgstr "Od"
-
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:631
 msgid "First address of the range (hex)."
 msgstr "První adresa rozsahu (hex)."
-
-#: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:633
-#: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
-#: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:624
-#: src/ui-imgui/debugger/sections/dbg_coverage.cpp:358
-#: src/ui-imgui/debugger/sections/dbg_profiler_pc.cpp:264
-msgid "To"
-msgstr "Do"
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:637
 msgid "Last address of the range, included (hex)."
@@ -5722,13 +7386,6 @@ msgstr "Uloží zobrazený výpis: 0x%04X-0x%04X (instrukce: %zu)."
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
 msgid "Assembler"
 msgstr "Assembler"
-
-#: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1021
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2214
-#: src/ui-imgui/videorec/videorec_remote_window.cpp:282
-msgid "Options"
-msgstr "Volby"
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:948
 msgid "Assembler dialect of the saved file and of Copy."
@@ -7239,7 +8896,7 @@ msgid "mounted"
 msgstr "vložen"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:457
-#: src/ui-imgui/topmenu/menu_debugger.cpp:621
+#: src/ui-imgui/topmenu/menu_debugger.cpp:628
 msgid "Storage"
 msgstr "Úložiště"
 
@@ -7307,7 +8964,7 @@ msgid "Not connected"
 msgstr "Nepřipojeno"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:609
-#: src/ui-imgui/topmenu/menu_debugger.cpp:624
+#: src/ui-imgui/topmenu/menu_debugger.cpp:631
 msgid "FDC State"
 msgstr "FDC State"
 
@@ -7498,9 +9155,9 @@ msgstr "(PCG overlay je v tomto snímku neaktivní)."
 
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:273
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:312
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:534
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:610
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1906
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
 msgid "Palette"
 msgstr "Paleta"
 
@@ -7514,8 +9171,8 @@ msgid "Palette entry"
 msgstr "Položka palety"
 
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:309
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:243
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1139
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
 msgid "Color"
 msgstr "Barva"
 
@@ -7690,7 +9347,7 @@ msgid "Scroll offset"
 msgstr "Offset scrollu"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:369
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:611
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
 msgid "Index"
 msgstr "Index"
 
@@ -7786,11 +9443,6 @@ msgstr "Exportováno do %s"
 #, c-format
 msgid "Could not write the CDL export to %s."
 msgstr "Export CDL se nepodařilo zapsat do %s."
-
-#: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:922
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2275
-msgid "Export Failed"
-msgstr "Export selhal"
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1142
 msgid "Recording always"
@@ -8058,7 +9710,7 @@ msgstr ""
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/membrowser/membrowser_fill_dialog.cpp:380
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:373
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:625
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:810
 msgid "Region"
 msgstr "Region"
@@ -8146,12 +9798,6 @@ msgid ""
 msgstr ""
 "Součet čítače přes všechny buňky regionu a jeho největší hodnota v jedné "
 "buňce."
-
-#: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:706
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2300
-msgid "Live"
-msgstr "Živě"
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
 msgid "Imported"
@@ -8291,15 +9937,6 @@ msgstr "ROM"
 msgid "ROM lower"
 msgstr "ROM dolní"
 
-#: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:103
-#: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:104
-#: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:748
-#: src/ui-imgui/debugger/sections/dbg_cpu_panel.cpp:2303
-#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:135
-#: src/ui-imgui/rom/rom_settings_window.cpp:249
-msgid "CG-ROM"
-msgstr "CG-ROM"
-
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:105
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:747
 msgid "ROM upper"
@@ -8307,7 +9944,7 @@ msgstr "ROM horní"
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:106
 #: src/ui-imgui/debugger/membrowser/membrowser_regions.cpp:551
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:728
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:731
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:152
 msgid "VRAM"
 msgstr "VRAM"
@@ -8381,11 +10018,6 @@ msgstr "GDG I/O"
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:759
 msgid "Memext"
 msgstr "Memext"
-
-#: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:409
-#, c-format
-msgid "Region: %s"
-msgstr "Region: %s"
 
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:410
 #, c-format
@@ -8616,7 +10248,7 @@ msgstr ""
 "sníží"
 
 #: src/ui-imgui/debugger/ide8_window.cpp:282
-#: src/ui-imgui/topmenu/menu_debugger.cpp:642
+#: src/ui-imgui/topmenu/menu_debugger.cpp:649
 msgid "IDE8 State"
 msgstr "IDE8 State"
 
@@ -9727,8 +11359,8 @@ msgstr "Bity"
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1335
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2383
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2515
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:834
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:873
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:837
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:876
 #: src/ui-imgui/debugger/vars/vars_window.cpp:672
 #: src/ui-imgui/debugger/vars/vars_window.cpp:868
 #: src/ui-imgui/debugger/watch/watch_window.cpp:1148
@@ -10070,8 +11702,8 @@ msgid "Add Annotation"
 msgstr "Přidat poznámku"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:268
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:611
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:298
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
 msgid "Text"
 msgstr "Text"
 
@@ -10181,12 +11813,6 @@ msgstr "Zachytit aktuální obsah regionu jako snímek (jen v režimu Snímek)"
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1016
 msgid "live"
 msgstr "živě"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:731
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1560
-#, c-format
-msgid "%u B"
-msgstr "%u B"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:734
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1018
@@ -10713,55 +12339,61 @@ msgstr "Rozmrazit bajt##mb_edit_unfreeze"
 msgid "Freeze Byte (= 0x%02X)###mb_edit_freeze"
 msgstr "Zmrazit bajt (= 0x%02X)###mb_edit_freeze"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1794
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:809
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1788
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:799
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:560
+msgid "Freeze does not support the CG-ROM."
+msgstr "Freeze nepodporuje CG-ROM."
+
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1799
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:811
 msgid "Insert Character...##mb_edit_charins"
 msgstr "Vložit znak...##mb_edit_charins"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1805
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1810
 msgid "Show in PCG Editor##mb_row_pcg_show"
 msgstr "Zobrazit v PCG Editoru##mb_row_pcg_show"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1815
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:559
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1820
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:562
 msgid "Who wrote this byte?"
 msgstr "Kdo zapsal tento bajt?"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1829
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1834
 msgid "Find Last Write in History##mb_lw_find"
 msgstr "Najít poslední zápis v historii##mb_lw_find"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1832
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1837
 msgid "Go to Last Write##mb_lw_go"
 msgstr "Přejít na poslední zápis##mb_lw_go"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1843
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:799
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1848
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:801
 msgid "Edit Annotation...##mb_edit_annot"
 msgstr "Upravit poznámku...##mb_edit_annot"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1844
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:799
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1849
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:801
 msgid "Add Annotation...##mb_edit_annot"
 msgstr "Přidat poznámku...##mb_edit_annot"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1851
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:805
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1856
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:807
 msgid "Delete Annotation##mb_edit_annot_del"
 msgstr "Smazat poznámku##mb_edit_annot_del"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1864
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1869
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:764
 msgid "Fill at Cursor...##mb_edit_fill"
 msgstr "Vyplnit od kurzoru...##mb_edit_fill"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1876
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1881
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:773
 #, c-format
 msgid "Undo (%d levels)"
 msgstr "Zpět (úrovní: %d)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1877
+#: src/ui-imgui/debugger/membrowser/membrowser_hexview.cpp:1882
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:780
 #, c-format
 msgid "Redo (%d levels)"
@@ -10781,8 +12413,8 @@ msgstr "Buffer vzoru hledání"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:210
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:212
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2327
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2329
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2331
 #: src/ui-imgui/topmenu/menu_debugger.cpp:122
 #: src/ui-imgui/topmenu/menu_debugger.cpp:364
 msgid "Memory Browser"
@@ -10983,13 +12615,6 @@ msgstr "Zobrazit zmrazené bajty"
 msgid "Take Snapshot"
 msgstr "Pořídit snímek"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:495
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:289
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:760
-#: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:1616
-msgid "Clear"
-msgstr "Vymazat"
-
 #: src/ui-imgui/debugger/membrowser/membrowser_regions.cpp:207
 msgid "Monitor ROM###mb_rt_rom_group"
 msgstr "Monitor ROM###mb_rt_rom_group"
@@ -11136,8 +12761,8 @@ msgid "Physical Planes"
 msgstr "Fyzické roviny"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_regions.cpp:558
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:268
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:611
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:298
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:153
 #: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:45
 msgid "PCG"
@@ -11166,14 +12791,14 @@ msgstr "Ramdisk STD"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:744
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:388
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:619
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:728
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:731
 msgid "Logical Z80"
 msgstr "Logický Z80"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:745
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:387
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:728
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:731
 msgid "User RAM"
 msgstr "Uživatelská RAM"
 
@@ -11199,7 +12824,7 @@ msgstr "VRAM rovina IV"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:754
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:389
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:619
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
 msgid "VRAM 700 char"
 msgstr "VRAM 700 znaky"
 
@@ -11301,7 +12926,7 @@ msgid "Regions##mb_regions_toggle"
 msgstr "Regiony##mb_regions_toggle"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:678
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:886
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:888
 msgid "Toggle Regions sidebar (hierarchical region tree)"
 msgstr "Přepnout boční panel Regiony (hierarchický strom regionů)"
 
@@ -11310,7 +12935,7 @@ msgid "Layers##mb_layers_toggle"
 msgstr "Vrstvy##mb_layers_toggle"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:685
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:889
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:891
 msgid "Toggle Layers side panel (color overlays, snapshot, freeze)"
 msgstr "Přepnout boční panel Vrstvy (barevné overlaye, snímek, zámek)"
 
@@ -11361,139 +12986,139 @@ msgid ""
 msgstr ""
 "Vyplní rozsah od kurzoru nulami, hodnotou, vzorem nebo náhodnými bajty."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:797
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:798
 msgid ""
 "Keep the byte at the cursor at this value (the emulator writes it back every "
 "frame)."
 msgstr ""
 "Drží bajt na kurzoru na této hodnotě (emulátor ho každý snímek zapíše zpět)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:812
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:814
 msgid "Open the Char Inserter: a click on a character writes it at the cursor."
 msgstr "Otevře okno Vkládání znaků: klik na znak ho zapíše na kurzor."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:829
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:831
 msgid "View##mb_menu_view"
 msgstr "Zobrazení##mb_menu_view"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:834
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:836
 msgid "Encoding##mb_view_enc"
 msgstr "Kódování##mb_view_enc"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:850
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1572
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:852
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1574
 msgid "ASCII column encoding"
 msgstr "Kódování ASCII sloupce"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:852
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:854
 msgid "Bytes per Row##mb_view_bpr"
 msgstr "Bajtů na řádek##mb_view_bpr"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:869
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:871
 msgid "Bytes per row (8/16/32)"
 msgstr "Počet bajtů na řádek (8/16/32)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:871
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:873
 msgid "ASCII Column##mb_view_ascii"
 msgstr "Sloupec ASCII##mb_view_ascii"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:873
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:875
 msgid "Show or hide ASCII decoded column"
 msgstr "Zobrazí nebo skryje sloupec dekódovaný do ASCII"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:875
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:877
 msgid "Only in the Logical Z80 region."
 msgstr "Jen v regionu Logický Z80."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:876
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:878
 msgid "PC Row##mb_view_pc"
 msgstr "Řádek PC##mb_view_pc"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:877
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:879
 msgid "Highlight row containing Z80 PC"
 msgstr "Zvýraznit řádek obsahující Z80 PC"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:878
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:880
 msgid "SP Row##mb_view_sp"
 msgstr "Řádek SP##mb_view_sp"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:879
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:881
 msgid "Highlight row containing Z80 SP"
 msgstr "Zvýraznit řádek obsahující Z80 SP"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:880
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:882
 msgid "Origin Labels##mb_view_origin"
 msgstr "Štítky původu##mb_view_origin"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:881
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:883
 msgid "Show per-row physical origin label (banking-aware)"
 msgstr "Zobrazit popisek fyzického původu na řádku (s ohledem na banking)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:884
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:886
 msgid "Regions Panel##mb_view_regions"
 msgstr "Panel regionů##mb_view_regions"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:887
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:889
 msgid "Layers Panel##mb_view_layers"
 msgstr "Panel vrstev##mb_view_layers"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:892
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:894
 msgid "Search##mb_view_search"
 msgstr "Hledat##mb_view_search"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:934
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:936
 msgid "Bytes (HEX + ASCII)"
 msgstr "Bajty (HEX + ASCII)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:935
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:937
 msgid "Byte sequence (hex)"
 msgstr "Sekvence bajtů (hex)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:936
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:938
 msgid "ASCII (current encoding)"
 msgstr "ASCII (aktuální kódování)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:937
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:939
 msgid "Word LE (16-bit)"
 msgstr "Word LE (16-bit)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:938
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:940
 msgid "Word BE (16-bit)"
 msgstr "Word BE (16-bit)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:939
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:941
 msgid "Masked (AA ?? BB)"
 msgstr "Maskováno (AA ?? BB)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:940
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:942
 msgid "Regex (POSIX ERE)"
 msgstr "Regex (POSIX ERE)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:941
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:943
 msgid "Expression (per byte)"
 msgstr "Výraz (na bajt)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:953
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:955
 msgid "Current region"
 msgstr "Aktuální region"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:954
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:956
 msgid "All regions (current arch)"
 msgstr "Všechny regiony (aktuální arch)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1201
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1203
 msgid "Address##mb_res_addr"
 msgstr "Adresa##mb_res_addr"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1202
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1204
 msgid "Region##mb_res_region"
 msgstr "Region##mb_res_region"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1203
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1205
 msgid "Preview (hex)##mb_res_prev"
 msgstr "Náhled (hex)##mb_res_prev"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1307
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1309
 msgid ""
 "What the pattern means: bytes in hex and text, a 16-bit word, bytes with "
 "wildcards (AA ?? BB), a regular expression or an expression evaluated for "
@@ -11502,11 +13127,11 @@ msgstr ""
 "Význam vzoru: bajty v hex a text, 16bitové slovo, bajty se zástupnými znaky "
 "(AA ?? BB), regulární výraz nebo výraz vyhodnocený pro každý bajt."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1316
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1318
 msgid "HEX bytes: AA BB CC (spaces optional)"
 msgstr "HEX bajty: AA BB CC (mezery volitelně)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1325
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1327
 msgid ""
 "Text in the encoding of the ASCII column. Typing updates the HEX field; "
 "special characters come from the Char Inserter (+)."
@@ -11514,227 +13139,223 @@ msgstr ""
 "Text v kódování sloupce ASCII. Psaní aktualizuje pole HEX; speciální znaky "
 "nabízí okno Vkládání znaků (+)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1332
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1334
 msgid "Insert special character via Char Inserter (palette of MZ/KOI8 glyphs)"
 msgstr "Vložit speciální znak přes Vkládání znaků (paleta MZ/KOI8 glyfů)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1334
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1336
 msgid "Search pattern"
 msgstr "Hledaný vzor"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1346
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1348
 msgid "Recent patterns"
 msgstr "Nedávné vzory"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1366
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1368
 msgid "Find Next##mb_search_next"
 msgstr "Najít další##mb_search_next"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1367
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1369
 msgid "Find the next match after the cursor (Enter in the pattern, F3)."
 msgstr "Najde další shodu za kurzorem (Enter ve vzoru, F3)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1371
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1373
 msgid "Previous##mb_search_prev"
 msgstr "Předchozí##mb_search_prev"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1372
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1374
 msgid "Find the previous match before the cursor (Shift+F3)."
 msgstr "Najde předchozí shodu před kurzorem (Shift+F3)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1374
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1376
 msgid "Find All##mb_search_all"
 msgstr "Najít vše##mb_search_all"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1375
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1377
 msgid "List all matches in the table below (at most 256)."
 msgstr "Vypíše všechny shody do tabulky níže (nejvýše 256)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1387
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1389
 msgid "Cancel##mb_search_cancel"
 msgstr "Zrušit##mb_search_cancel"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1387
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1389
 msgid "Stop the running search (Esc)."
 msgstr "Zastaví běžící hledání (Esc)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1394
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1396
 msgid "Close the search panel (Esc)."
 msgstr "Zavře panel hledání (Esc)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1402
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1404
 msgid "Scope"
 msgstr "Rozsah"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1414
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1416
 msgid "Match Case##mb_search_case"
 msgstr "Rozlišovat velikost##mb_search_case"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1416
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1418
 msgid ""
 "Upper and lower case letters differ (text and regular expression patterns)."
 msgstr "Velká a malá písmena se rozlišují (textové vzory a regulární výrazy)."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1424
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1426
 #, c-format
 msgid "Searching: %.0f %%"
 msgstr "Hledání: %.0f %%"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1427
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1429
 #, c-format
 msgid "Error: %s"
 msgstr "Chyba: %s"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1430
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1432
 msgid "Canceled"
 msgstr "Zrušeno"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1432
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1434
 #, c-format
 msgid "Match at 0x%0*X"
 msgstr "Shoda na 0x%0*X"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1439
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1441
 #, c-format
 msgid "Hits: %d"
 msgstr "Nálezů: %d"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1441
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1443
 msgid "Clear Results##mb_search_results_clear"
 msgstr "Vymazat výsledky##mb_search_results_clear"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1442
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1444
 msgid "Remove the list of matches."
 msgstr "Odstraní seznam shod."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1561
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1563
 msgid "R/W"
 msgstr "R/W"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1561
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1563
 msgid "R/O"
 msgstr "R/O"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1562
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1564
 msgid "mapped"
 msgstr "mapováno"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1562
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1564
 msgid "not mapped"
 msgstr "nemapováno"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1564
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1566
 #, c-format
 msgid "Z80 base 0x%04X"
 msgstr "Báze Z80 0x%04X"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1567
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1569
 #, c-format
 msgid "PEZIK port %s, bank %d, byte order native"
 msgstr "PEZIK port %s, banka %d, nativní pořadí bajtů"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1575
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1577
 #, c-format
 msgid "Cursor 0x%0*X = 0x%02X '%s'"
 msgstr "Kurzor 0x%0*X = 0x%02X '%s'"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1578
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1580
 #, c-format
 msgid "Cursor 0x%0*X (no data)"
 msgstr "Kurzor 0x%0*X (bez dat)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1582
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1584
 msgid "Edit Mode is on: hex digits or characters write into the region."
 msgstr ""
 "Režim editace je zapnutý: hex číslice nebo znaky se zapisují do regionu."
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1583
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1585
 #, c-format
 msgid "Mode: %s (Tab to switch)"
 msgstr "Mód: %s (Tab pro přepnutí)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1584
-msgid "ASCII"
-msgstr "ASCII"
-
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1584
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1586
 msgid "HEX"
 msgstr "HEX"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1587
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1589
 msgid "Region disconnected - falling back to Logical"
 msgstr "Region odpojen - přepínám zpět na Logický"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1593
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1595
 msgid ""
 "Prohibited mode active (OUT E5) - 0xE000-0xFFFF reads return shadow 0x1A"
 msgstr ""
 "Prohibited mód aktivní (OUT E5) - čtení 0xE000-0xFFFF vrací shadow 0x1A"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1594
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1615
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1596
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1617
 msgid "[PROHIBITED]"
 msgstr "[PROHIBITED]"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1597
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1599
 msgid ""
 "640px wide screen mode active (DMD bit 2) - VRAM II mapped to 0xA000-0xBFFF"
 msgstr "Mód 640px aktivní (DMD bit 2) - VRAM II mapována na 0xA000-0xBFFF"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1598
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1600
 msgid "[SCRW640]"
 msgstr "[SCRW640]"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1601
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1603
 msgid "16-color mode active (DMD bit 1) - 4-plane VRAM addressing"
 msgstr "16barevný mód aktivní (DMD bit 1) - 4-rovinné adresování VRAM"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1601
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1603
 msgid "[HICOLOR]"
 msgstr "[HICOLOR]"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1604
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1606
 msgid "Display bank toggled (DMD bit 5)"
 msgstr "Display banka přepnuta (DMD bit 5)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1604
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1606
 msgid "[VBANK]"
 msgstr "[VBANK]"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1606
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1608
 msgid "Display Mode Descriptor - GDG register, bit 3 = MZ-700 compat mode"
 msgstr "Display Mode Descriptor - registr GDG, bit 3 = MZ-700 kompatibilní mód"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1611
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1613
 #, c-format
 msgid "DMD 0x%02X"
 msgstr "DMD 0x%02X"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1614
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1616
 msgid ""
 "Prohibited mode active (OUT E5) - 0xE000-0xFFFF reads return shadow 0xFF"
 msgstr ""
 "Prohibited mód aktivní (OUT E5) - čtení 0xE000-0xFFFF vrací shadow 0xFF"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1631
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1633
 #, c-format
 msgid "Annotation: %s"
 msgstr "Poznámka: %s"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1635
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1637
 #, c-format
 msgid "KOI8-CS table not loaded - showing identity mapping%s"
 msgstr "Tabulka KOI8-CS nenačtena - zobrazuje se identické mapování%s"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1636
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1638
 msgid " (current encoding affected)"
 msgstr " (aktuální kódování ovlivněno)"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1892
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1894
 msgid "Regions"
 msgstr "Regiony"
 
-#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2427
+#: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2429
 msgid "No region available"
 msgstr "Žádný region není dostupný"
 
@@ -11913,10 +13534,6 @@ msgstr "Vyřazeno kandidátů: %llu."
 msgid "VRAM plane %d"
 msgstr "VRAM rovina %d"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:392
-msgid "CG-RAM"
-msgstr "CG-RAM"
-
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:393
 #, c-format
 msgid "PCG %d"
@@ -11938,13 +13555,13 @@ msgid "PEZIK %d/%d"
 msgstr "PEZIK %d/%d"
 
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:498
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1280
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1316
 #, c-format
 msgid "Write breakpoint %d created."
 msgstr "Bod přerušení na zápis %d vytvořen."
 
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:501
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1289
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1325
 msgid "The breakpoint could not be created."
 msgstr "Bod přerušení se nepodařilo vytvořit."
 
@@ -11981,15 +13598,15 @@ msgstr ""
 "Bod přerušení na zápis tuto buňku nezachytí (VRAM rovina, CG-RAM, PCG, RAM "
 "disk nebo nenamapovaná banka MemExt)."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:539
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:541
 msgid "Freeze at current value"
 msgstr "Zmrazit na aktuální hodnotě"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:553
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:555
 msgid "Freeze failed (the table holds at most 256 bytes)."
 msgstr "Zmrazení selhalo (tabulka pojme nejvýš 256 bajtů)."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:557
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:559
 msgid ""
 "The value is written back once per frame: the program sees its own change "
 "until the end of the frame."
@@ -11997,105 +13614,105 @@ msgstr ""
 "Hodnota se zapisuje zpět jednou za snímek: program svou změnu vidí až do "
 "konce snímku."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:562
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:565
 msgid "Copy address"
 msgstr "Kopírovat adresu"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:569
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:572
 msgid "Eliminate"
 msgstr "Vyřadit"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:572
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:575
 msgid "Candidate eliminated."
 msgstr "Kandidát vyřazen."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:580
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:583
 msgid "No search"
 msgstr "Žádné hledání"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:580
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:583
 msgid "Choose the space and press New Search."
 msgstr "Zvolte prostor a stiskněte Nové hledání."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:585
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:588
 msgid "No candidates left."
 msgstr "Nezbyl žádný kandidát."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:585
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:588
 msgid "Undo the last step or start a new search."
 msgstr "Vraťte poslední krok, nebo začněte nové hledání."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:590
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:902
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:593
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:905
 #, c-format
 msgid "%llu candidates"
 msgstr "Kandidátů: %llu"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:591
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:594
 #, c-format
 msgid ""
 "The list is shown below %d. Change the value in the program and filter again."
 msgstr "Seznam se zobrazí pod %d. Změňte hodnotu v programu a filtrujte znovu."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:620
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:698
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:623
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:701
 msgid "disconnected"
 msgstr "odpojeno"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:625
 msgid "Offset (hex)"
 msgstr "Offset (hex)"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:625
 msgid "Z80"
 msgstr "Z80"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:625
 msgid "Bytes (hex)"
 msgstr "Bajty (hex)"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:625
 #: src/ui-imgui/topmenu/replay_window.cpp:619
 msgid "Current"
 msgstr "Aktuální"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:625
 msgid "Previous"
 msgstr "Předchozí"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:622
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:625
 msgid "First"
 msgstr "První"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:630
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:633
 msgid "Region##ms_col_region"
 msgstr "Region##ms_col_region"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:631
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:634
 msgid "Offset (hex)##ms_col_offset"
 msgstr "Offset (hex)##ms_col_offset"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:632
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:635
 msgid "Z80##ms_col_z80"
 msgstr "Z80##ms_col_z80"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:633
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:636
 msgid "Bytes (hex)##ms_col_bytes"
 msgstr "Bajty (hex)##ms_col_bytes"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:634
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:637
 msgid "Current##ms_col_cur"
 msgstr "Aktuální##ms_col_cur"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:635
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:638
 msgid "Previous##ms_col_prev"
 msgstr "Předchozí##ms_col_prev"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:636
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:639
 msgid "First##ms_col_first"
 msgstr "První##ms_col_first"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:675
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:678
 msgid ""
 "The region was disconnected at the last sample; its candidates are kept "
 "unchanged."
@@ -12103,28 +13720,28 @@ msgstr ""
 "Region byl při posledním vzorku odpojený; jeho kandidáti zůstávají beze "
 "změny."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:726
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:729
 msgid "Search in"
 msgstr "Hledat v"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:728
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:731
 msgid "MemExt banks"
 msgstr "Banky MemExt"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:728
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:731
 msgid "RAM disks"
 msgstr "RAM disky"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:728
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:731
 msgid "All writable"
 msgstr "Vše zapisovatelné"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:731
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:872
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:734
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:875
 msgid "Space"
 msgstr "Prostor"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:733
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:736
 msgid ""
 "User RAM: 64 KB as the CPU reads RAM (with a MemExt the banks mapped at "
 "sample time - search the MemExt banks if the program switches them). Logical "
@@ -12136,66 +13753,66 @@ msgstr ""
 "Logický Z80: co CPU vidí teď, včetně ROM, VRAM a portů 0xE000 (hodnoty z "
 "poslední aktualizace)."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:751
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:872
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:754
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:875
 msgid "Bytes"
 msgstr "Bajty"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:759
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:762
 msgid "LE (Z80)"
 msgstr "LE (Z80)"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:759
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:762
 msgid "BE"
 msgstr "BE"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:761
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:872
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:764
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:875
 msgid "Byte order"
 msgstr "Pořadí bajtů"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:763
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:766
 msgid "Digits: BE = the highest digit first (print order)."
 msgstr "Číslice: BE = nejvyšší číslice první (pořadí tisku)."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:767
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:770
 msgid "Aligned"
 msgstr "Zarovnané"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:768
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:771
 msgid "Only positions whose offset is a multiple of the value width."
 msgstr "Jen pozice, jejichž offset je násobkem šířky hodnoty."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:771
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:774
 msgid "Raw 0x00-0x09"
 msgstr "Holé 0x00-0x09"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:771
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:774
 msgid "ASCII 0x30-0x39"
 msgstr "ASCII 0x30-0x39"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:771
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:774
 msgid "Display code 0x20-0x29"
 msgstr "Display kód 0x20-0x29"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:773
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:872
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:776
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:875
 msgid "Digits"
 msgstr "Číslice"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:778
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:781
 msgid "Leading spaces as zeros"
 msgstr "Mezery zleva jako nuly"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:779
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:782
 msgid "Space is 0x20 in ASCII and 0x00 in the display code."
 msgstr "Mezera je v ASCII 0x20 a v display kódu 0x00."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:784
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:787
 msgid "Allow large space"
 msgstr "Povolit velký prostor"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:785
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:788
 msgid ""
 "Allow a space over 4 MiB (up to 32 MiB, e.g. a 16 MB RAM disk). The search "
 "keeps three samples plus the undo history in memory."
@@ -12203,7 +13820,7 @@ msgstr ""
 "Povolí prostor nad 4 MiB (až 32 MiB, třeba RAM disk 16 MB). Hledání drží v "
 "paměti tři vzorky a historii undo."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:789
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:792
 msgid ""
 "The running search uses the settings it was started with. Start a new search "
 "to apply these."
@@ -12211,11 +13828,11 @@ msgstr ""
 "Běžící hledání používá nastavení, se kterým bylo spuštěno. Chcete-li použít "
 "toto nastavení, začněte nové hledání."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:793
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:796
 msgid "New Search##ms_new"
 msgstr "Nové hledání##ms_new"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:795
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:798
 msgid ""
 "Take a sample of the space; every position is a candidate. While the "
 "emulation runs, the sample is taken at the next frame."
@@ -12223,113 +13840,113 @@ msgstr ""
 "Pořídí vzorek prostoru; každá pozice je kandidát. Za běhu emulace se vzorek "
 "pořídí na nejbližším snímku."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:803
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:806
 msgid "equal to"
 msgstr "rovno"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:803
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:806
 msgid "not equal to"
 msgstr "různé od"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:803
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:806
 msgid "less than"
 msgstr "menší než"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:803
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:806
 msgid "less or equal"
 msgstr "menší nebo rovno"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:803
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:806
 msgid "greater than"
 msgstr "větší než"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:804
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:807
 msgid "greater or equal"
 msgstr "větší nebo rovno"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:804
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:807
 msgid "between"
 msgstr "mezi"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:804
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:807
 msgid "increased"
 msgstr "zvýšilo se"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:804
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:807
 msgid "decreased"
 msgstr "snížilo se"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:804
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:807
 msgid "increased by"
 msgstr "zvýšilo se o"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:805
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:808
 msgid "decreased by"
 msgstr "snížilo se o"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:805
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:808
 #: src/ui-imgui/debugger/watch/watch_window.cpp:777
 msgid "changed"
 msgstr "změněno"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:805
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:808
 msgid "unchanged"
 msgstr "nezměnilo se"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:805
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:808
 msgid "changed by"
 msgstr "změnilo se o"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:805
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:808
 msgid "bits under mask equal"
 msgstr "bity pod maskou rovny"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:807
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:810
 msgid "value"
 msgstr "hodnotou"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:807
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:810
 msgid "previous"
 msgstr "předchozím"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:810
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:813
 msgid "Filter"
 msgstr "Filtr"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:812
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:872
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:815
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:875
 msgid "Keep values"
 msgstr "Ponechat hodnoty"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:831
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:873
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:834
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:876
 msgid "Compared with"
 msgstr "Ve srovnání s"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:834
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:873
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:837
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:876
 msgid "Difference"
 msgstr "Rozdíl"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:849
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:852
 msgid ""
 "Arithmetic without wrap-around: an u8 going 0x00 -> 0xFF is not \"decreased "
 "by 1\"."
 msgstr "Aritmetika bez přetečení: u8 z 0x00 na 0xFF není \"snížilo se o 1\"."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:852
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:855
 msgid "Not"
 msgstr "Ne"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:853
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:856
 msgid "Keep the candidates the condition does NOT hold for."
 msgstr "Ponechá kandidáty, pro které podmínka NEPLATÍ."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:855
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:858
 msgid "Take new sample"
 msgstr "Pořídit nový vzorek"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:856
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:859
 msgid ""
 "On: sample first and compare it with the previous sample. Off: compare the "
 "last sample with the one before it."
@@ -12337,11 +13954,11 @@ msgstr ""
 "Zapnuto: nejdřív vzorek a porovnat ho s předchozím vzorkem. Vypnuto: "
 "porovnat poslední vzorek s tím před ním."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:859
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:862
 msgid "Preview"
 msgstr "Náhled"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:860
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:863
 msgid ""
 "Mark the candidates the filter would remove, using the last sample (no new "
 "sample)."
@@ -12349,53 +13966,53 @@ msgstr ""
 "Označí kandidáty, které by filtr vyřadil, podle posledního vzorku (bez "
 "nového vzorku)."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:862
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:865
 msgid "Apply Filter##ms_apply"
 msgstr "Použít filtr##ms_apply"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:864
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:867
 msgid "Remove the candidates the condition does not hold for."
 msgstr "Vyřadí kandidáty, pro které podmínka neplatí."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:888
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:891
 msgid "Sample##ms_sample"
 msgstr "Vzorek##ms_sample"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:889
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:892
 msgid "New sample without filtering; filter then with \"Take new sample\" off."
 msgstr ""
 "Nový vzorek bez filtrace; pak filtrujte s vypnutým \"Pořídit nový vzorek\"."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:892
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:895
 msgid "Undo##ms_undo"
 msgstr "Zpět##ms_undo"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:892
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:895
 msgid "Take back the last step."
 msgstr "Vrátí poslední krok."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:893
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:896
 msgid "Step undone."
 msgstr "Krok vrácen."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:896
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:899
 msgid "Redo##ms_redo"
 msgstr "Znovu##ms_redo"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:896
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:899
 msgid "Repeat the step taken back by Undo."
 msgstr "Zopakuje krok vrácený tlačítkem Zpět."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:897
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:900
 msgid "Step redone."
 msgstr "Krok zopakován."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:904
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:907
 #, c-format
 msgid "step %u, frame %llu"
 msgstr "krok %u, snímek %llu"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:914
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:917
 #, c-format
 msgid ""
 "The current search (%llu candidates, step %u) and its undo history will be "
@@ -12404,15 +14021,15 @@ msgstr ""
 "Aktuální hledání (kandidátů: %llu, krok %u) a jeho historie undo budou "
 "zahozeny."
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:916
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:919
 msgid "Start a New Search?"
 msgstr "Začít nové hledání?"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:916
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:919
 msgid "New Search##ms_confirm_new_yes"
 msgstr "Nové hledání##ms_confirm_new_yes"
 
-#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:934
+#: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:937
 msgid "Memory Search###memsearch_window"
 msgstr "Hledání v paměti###memsearch_window"
 
@@ -12655,10 +14272,6 @@ msgstr "Zobrazit šipky větvení"
 msgid "Show code coverage"
 msgstr "Zobrazit pokrytí kódu"
 
-#: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:697
-msgid "Screen"
-msgstr "Obrazovka"
-
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:712
 msgid "Auto refresh on edit"
 msgstr "Auto refresh při úpravě"
@@ -12672,360 +14285,95 @@ msgstr "Auto refresh při každém kroku CPU"
 msgid "Windows"
 msgstr "Okna"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:221
-msgid "Writing to the machine failed."
-msgstr "Zápis do stroje se nezdařil."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:267
-#, c-format
-msgid "%u character had been changed by the machine since; restored anyway."
-msgid_plural ""
-"%u characters had been changed by the machine since; restored anyway."
-msgstr[0] "%u znak mezitím změnil stroj; přesto obnoveno."
-msgstr[1] "%u znaky mezitím změnil stroj; přesto obnoveno."
-msgstr[2] "%u znaků mezitím změnil stroj; přesto obnoveno."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:328
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1063
-msgid "Select at most 8 x 8 characters to edit them."
-msgstr "Pro úpravy vyberte nejvýš 8 x 8 znaků."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:332
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1065
-msgid "The selection has no characters."
-msgstr "Výběr neobsahuje žádné znaky."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:354
-msgid "Rotation needs a square selection."
-msgstr "Otočení vyžaduje čtvercový výběr."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:359
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:664
-msgid "Flip horizontally"
-msgstr "Zrcadlení vodorovně"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:360
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
-msgid "Flip vertically"
-msgstr "Zrcadlení svisle"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:361
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:666
-msgid "Rotate"
-msgstr "Otočení"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:362
-msgid "Shift dots"
-msgstr "Posun bodů"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:389
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:753
-#: src/ui-imgui/joy/joy_setup_window.cpp:398
-#: src/ui-imgui/joy/joy_setup_window.cpp:408
-msgid "Invert"
-msgstr "Invertovat"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:402
-msgid "Select exactly two characters to swap them."
-msgstr "Pro prohození vyberte právě dva znaky."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:410
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:764
-msgid "Swap"
-msgstr "Prohození"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:420
-#, c-format
-msgid ""
-"The selection is too large to copy the characters (at most %u positions)."
-msgstr "Výběr je pro kopii znaků příliš velký (nejvýš %u pozic)."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:438
-msgid "Nothing to paste: copy characters first (Ctrl+C)."
-msgstr "Není co vložit: nejdřív zkopírujte znaky (Ctrl+C)."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:448
-msgid "The copied characters do not fit into the sheet from here."
-msgstr "Zkopírované znaky se odsud do archu nevejdou."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:451
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:782
-msgid "Paste"
-msgstr "Vložení"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:636
-msgid "Sheet"
-msgstr "Arch"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:636
-msgid "Canvas"
-msgstr "Plátno"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:639
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:649
 msgid "Show all characters, or edit the selected characters on a canvas"
 msgstr "Ukázat všechny znaky, nebo upravit vybrané znaky na plátně"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:654
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:907
-msgid "Draw"
-msgstr "Kreslení"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:654
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:664
 msgid "Pencil (B)"
 msgstr "Tužka (B)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:655
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:907
-msgid "Erase"
-msgstr "Mazání"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:655
-msgid "Eraser (E)"
-msgstr "Guma (E)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:656
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:902
-msgid "Fill"
-msgstr "Vyplnit"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:656
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:666
 msgid "Fill (G)"
 msgstr "Výplň (G)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:657
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:873
-msgid "Draw rectangle"
-msgstr "Kreslení obdélníku"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:657
-msgid "Rectangle (U); hold Shift when releasing for a filled one"
-msgstr "Obdélník (U); se Shift při puštění plný"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:658
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:876
-msgid "Draw line"
-msgstr "Kreslení čáry"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:658
-msgid "Line (L)"
-msgstr "Čára (L)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:659
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:669
 msgid "Pick color"
 msgstr "Výběr barvy"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:659
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:669
 msgid "Color picker (I); Ctrl + click with another tool also picks"
 msgstr "Kapátko (I); také Ctrl + klik s jiným nástrojem"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:664
-msgid "Flip horizontally (H)"
-msgstr "Zrcadlit vodorovně (H)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
-msgid "Flip vertically (V)"
-msgstr "Zrcadlit svisle (V)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:666
-msgid "Rotate clockwise (R); the selection must be square"
-msgstr "Otočit po směru hodinových ručiček (R); výběr musí být čtvercový"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:667
-msgid "Shift left"
-msgstr "Posun vlevo"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:667
-msgid ""
-"Shift the dots left; the dot that falls out comes back on the other side "
-"(Ctrl+Left)"
-msgstr ""
-"Posunout body doleva; bod, který vypadne, vstoupí z druhé strany (Ctrl+Left)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:669
-msgid "Shift right"
-msgstr "Posun vpravo"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:670
-msgid ""
-"Shift the dots right; the dot that falls out comes back on the other side "
-"(Ctrl+Right)"
-msgstr ""
-"Posunout body doprava; bod, který vypadne, vstoupí z druhé strany "
-"(Ctrl+Right)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:671
-msgid "Shift up"
-msgstr "Posun nahoru"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:671
-msgid ""
-"Shift the dots up; the dot that falls out comes back on the other side "
-"(Ctrl+Up)"
-msgstr ""
-"Posunout body nahoru; bod, který vypadne, vstoupí z druhé strany (Ctrl+Up)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:673
-msgid "Shift down"
-msgstr "Posun dolů"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:673
-msgid ""
-"Shift the dots down; the dot that falls out comes back on the other side "
-"(Ctrl+Down)"
-msgstr ""
-"Posunout body dolů; bod, který vypadne, vstoupí z druhé strany (Ctrl+Down)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:687
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:697
 msgid "Blue##pcg_inv_b"
 msgstr "Modrá##pcg_inv_b"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:687
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:697
 msgid "Red##pcg_inv_r"
 msgstr "Červená##pcg_inv_r"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:687
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:697
 msgid "Green##pcg_inv_g"
 msgstr "Zelená##pcg_inv_g"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:695
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:705
 msgid "Invert##pcg_inv_apply"
 msgstr "Invertovat##pcg_inv_apply"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:712
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:731
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:634
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:565
-msgid "Unfreeze the view to edit."
-msgstr "Pro úpravy zrušte zmrazení pohledu."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:752
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:762
 msgid ""
 "Invert the chosen planes of the selected characters (Ctrl+I repeats the last "
 "choice)"
 msgstr ""
 "Invertovat zvolené roviny vybraných znaků (Ctrl+I zopakuje poslední volbu)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:760
-msgid "Clear the selected characters (Delete)"
-msgstr "Vymazat vybrané znaky (Delete)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:765
-msgid "Swap the two selected characters"
-msgstr "Prohodit dva vybrané znaky"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:775
-msgid "Copy"
-msgstr "Kopírování"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:776
-msgid ""
-"Copy the selected characters; their bytes also go to the clipboard as text "
-"(Ctrl+C)"
-msgstr ""
-"Zkopírovat vybrané znaky; jejich bajty jdou i do schránky jako text (Ctrl+C)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:783
-msgid ""
-"Paste the copied characters at the top left corner of the selection (Ctrl+V)"
-msgstr "Vložit zkopírované znaky od levého horního rohu výběru (Ctrl+V)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:794
-#, c-format
-msgid "Undo: %s (Ctrl+Z)"
-msgstr "Zpět: %s (Ctrl+Z)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:795
-msgid "Undo (Ctrl+Z)"
-msgstr "Zpět (Ctrl+Z)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:796
-msgid "Undo"
-msgstr "Zpět"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:800
-#, c-format
-msgid "Redo: %s (Ctrl+Y)"
-msgstr "Znovu: %s (Ctrl+Y)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:801
-msgid "Redo (Ctrl+Y)"
-msgstr "Znovu (Ctrl+Y)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:802
-msgid "Redo"
-msgstr "Znovu"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:811
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:255
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:232
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1127
-msgid "Fit"
-msgstr "Přizpůsobit"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:812
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:257
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:234
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1129
-#, c-format
-msgid "Zoom: %s"
-msgstr "Zvětšení: %s"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:816
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:826
 msgid "Grid##pcg_cnv_grid"
 msgstr "Mřížka##pcg_cnv_grid"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:817
-msgid "Lines between dots (from 6 px per dot)"
-msgstr "Čáry mezi body (od 6 px na bod)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:819
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:494
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:272
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:246
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1142
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:829
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:556
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:302
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:254
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1176
 #: src/ui-imgui/overlay/overlay.cpp:120
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:171
 msgid "Machine"
 msgstr "Počítač"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:819
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:494
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:272
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:246
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1142
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1906
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:829
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:556
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:302
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:254
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1176
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
 msgid "Identity"
 msgstr "Identita"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:820
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:273
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:247
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1143
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:830
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:303
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:255
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1177
 #, c-format
 msgid "Palette: %s"
 msgstr "Paleta: %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1142
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:611
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:262
-msgid "Colors"
-msgstr "Barvy"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1186
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1196
 #, c-format
 msgid "Index %d -> color %u"
 msgstr "Index %d -> barva %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1215
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1225
 #, c-format
 msgid "x %d  y %d  0x%03X  index %u"
 msgstr "x %d  y %d  0x%03X  index %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1341
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1351
 msgid "Write to machine"
 msgstr "Zápis do stroje"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1348
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1358
 #, c-format
 msgid "Wrote %u character to the machine."
 msgid_plural "Wrote %u characters to the machine."
@@ -13033,11 +14381,11 @@ msgstr[0] "Do stroje zapsán %u znak."
 msgstr[1] "Do stroje zapsány %u znaky."
 msgstr[2] "Do stroje zapsáno %u znaků."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1355
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1366
 msgid "Write to Machine"
 msgstr "Zápis do stroje"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1379
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1390
 #, c-format
 msgid "%u character of the project differs from the machine."
 msgid_plural "%u characters of the project differ from the machine."
@@ -13045,45 +14393,31 @@ msgstr[0] "%u znak projektu se liší od stroje."
 msgstr[1] "%u znaky projektu se liší od stroje."
 msgstr[2] "%u znaků projektu se liší od stroje."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1382
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1393
 msgid "Also write the palette (port 0xF1)##pcg_write_pal"
 msgstr "Zapsat i paletu (port 0xF1)##pcg_write_pal"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1385
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1396
 msgid "Cancel##pcg_write_cancel"
 msgstr "Zrušit##pcg_write_cancel"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1386
+#: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1397
 msgid "Write##pcg_write_ok"
 msgstr "Zapsat##pcg_write_ok"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:224
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:392
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2113
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:683
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2789
-#: src/ui-imgui/plotter/plotter_window.cpp:494
-#, c-format
-msgid "File: %s"
-msgstr "Soubor: %s"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:246
-msgid "The file is empty."
-msgstr "Soubor je prázdný."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:249
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:248
 #, c-format
 msgid ""
 "The file has %u bytes; a character set must have a multiple of 24 bytes, at "
 "most %u."
 msgstr "Soubor má %u bajtů; sada znaků musí mít násobek 24 bajtů, nejvýš %u."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:253
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:252
 #, c-format
 msgid "%u characters from 0x%03X do not fit into the 1024 characters."
 msgstr "Znaky v počtu %u od 0x%03X se do 1024 znaků nevejdou."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:256
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:255
 #, c-format
 msgid ""
 "The image is %u x %u dots; it must be 256 dots wide and 8 to 256 dots high "
@@ -13092,7 +14426,7 @@ msgstr ""
 "Obrázek má %u x %u bodů; musí mít šířku 256 bodů a výšku 8 až 256 bodů v "
 "násobcích 8."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:259
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:258
 #, c-format
 msgid ""
 "The dot at %u, %u is partly transparent (alpha %u); only fully transparent "
@@ -13101,7 +14435,7 @@ msgstr ""
 "Bod na %u, %u je částečně průhledný (alfa %u); načíst jde jen zcela "
 "průhledné nebo neprůhledné body."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:263
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:262
 #, c-format
 msgid ""
 "The dot at %u, %u has the color #%06X, which is not the color of any index. "
@@ -13110,7 +14444,7 @@ msgstr ""
 "Bod na %u, %u má barvu #%06X, která není barvou žádného indexu. Zvolte "
 "druhou paletu nebo upravte obrázek."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:267
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:266
 #, c-format
 msgid ""
 "The dot at %u, %u has the color #%06X, which matches indexes %u and %u. "
@@ -13119,44 +14453,23 @@ msgstr ""
 "Bod na %u, %u má barvu #%06X, která odpovídá indexům %u a %u. Zvolte paletu "
 "Identita nebo upravte obrázek."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:271
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:270
 msgid "The characters could not be loaded."
 msgstr "Znaky se nepodařilo načíst."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:390
-#, c-format
-msgid "The file is not a PNG image that can be read (%s)."
-msgstr "Soubor není čitelný obrázek PNG (%s)."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:413
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:564
-msgid "Load characters"
-msgstr "Načtení znaků"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:415
-#, c-format
-msgid "Characters loaded: %u."
-msgstr "Načtené znaky: %u."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:433
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:448
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:505
 msgid "The file is too large for a character set (at most 4 MB)."
 msgstr "Soubor je pro sadu znaků příliš velký (nejvýš 4 MB)."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:441
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:577
-msgid "Cannot read the file."
-msgstr "Soubor nelze přečíst."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:476
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:538
 msgid "Save PCG characters"
 msgstr "Uložit znaky PCG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:479
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:541
 msgid "Load PCG characters"
 msgstr "Načíst znaky PCG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:503
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:565
 msgid ""
 "Two indexes have the same color, or an index is black; the image cannot be "
 "loaded back. Use the Identity palette."
@@ -13164,213 +14477,182 @@ msgstr ""
 "Dva indexy mají stejnou barvu, nebo je některý index černý; obrázek nepůjde "
 "načíst zpět. Použijte paletu Identita."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:515
-msgid "Save Characters"
-msgstr "Uložit znaky"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:534
-msgid "Count"
-msgstr "Počet"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:537
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:614
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:599
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:676
 msgid "Binary by planes"
 msgstr "Binárně po rovinách"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:537
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:614
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:599
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:676
 msgid "Binary by characters (24 bytes each)"
 msgstr "Binárně po znacích (po 24 bajtech)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:537
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:599
 msgid "PNG sheet (32 x 32 characters)"
 msgstr "Arch PNG (32 x 32 znaků)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:559
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:621
 msgid "Cancel##pcg_chars_save_cancel"
 msgstr "Zrušit##pcg_chars_save_cancel"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:560
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:622
 msgid "Save...##pcg_chars_save_ok"
 msgstr "Uložit...##pcg_chars_save_ok"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:589
-msgid "Load Characters"
-msgstr "Načíst znaky"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:607
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:669
 #, c-format
 msgid "%s, %u B"
 msgstr "%s, %u B"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:637
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:699
 msgid "Cancel##pcg_chars_load_cancel"
 msgstr "Zrušit##pcg_chars_load_cancel"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:638
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:700
 msgid "Load##pcg_chars_load_ok"
 msgstr "Načíst##pcg_chars_load_ok"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:677
-msgid "The character set could not be created."
-msgstr "Sadu znaků se nepodařilo vytvořit."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:692
-msgid "Load Failed"
-msgstr "Načtení selhalo"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:407
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:408
 msgid "The file is not a valid JSON document."
 msgstr "Soubor není platný dokument JSON."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:409
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:410
 msgid "The file is not a PCG project."
 msgstr "Soubor není projekt PCG."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:411
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:412
 msgid "The project was saved by a newer version of the emulator."
 msgstr "Projekt uložila novější verze emulátoru."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:413
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:414
 msgid "The PCG data in the project is damaged."
 msgstr "Data PCG v projektu jsou poškozená."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:415
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:416
 msgid "The palette or the port 0xF0 value in the project is invalid."
 msgstr "Paleta nebo hodnota portu 0xF0 v projektu je neplatná."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:417
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:418
 msgid "The screen data in the project is damaged."
 msgstr "Data obrazovky v projektu jsou poškozená."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:419
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:420
 msgid "The sprites in the project are invalid."
 msgstr "Sprity v projektu jsou neplatné."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:421
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:422
 msgid "The project could not be opened."
 msgstr "Projekt se nepodařilo otevřít."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:489
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:486
 msgid "The sheet layout in the project is invalid and was ignored."
 msgstr "Rozvržení archu v projektu je neplatné a bylo vynecháno."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:569
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:583
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:586
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:606
 msgid "The file is too large for a PCG project."
 msgstr "Soubor je na projekt PCG příliš velký."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:600
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:632
 msgid "The project could not be created."
 msgstr "Projekt se nepodařilo vytvořit."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:605
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:638
 msgid "Cannot write the file."
 msgstr "Soubor nelze zapsat."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:636
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:677
 msgid "Save PCG project"
 msgstr "Uložit projekt PCG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:636
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:677
 msgid "Open PCG project"
 msgstr "Otevřít projekt PCG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:645
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:686
 msgid "Replace the current project? Unsaved changes will be lost."
 msgstr "Nahradit současný projekt? Neuložené změny se ztratí."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:646
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:687
 msgid "Replace the current sprites? Unsaved changes will be lost."
 msgstr "Nahradit současné sprity? Neuložené změny se ztratí."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:647
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:688
 msgid "Open Project"
 msgstr "Otevřít projekt"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:648
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:689
 msgid "Replace##pcg_proj_replace_ok"
 msgstr "Nahradit##pcg_proj_replace_ok"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:664
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:705
 msgid "Back to Live"
 msgstr "Zpět na stroj"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:664
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:705
 msgid "Discard the changes to the project characters?"
 msgstr "Zahodit změny znaků projektu?"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:665
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:706
 msgid "Discard##pcg_proj_discard_ok"
 msgstr "Zahodit##pcg_proj_discard_ok"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:695
+#: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:733
 msgid "Project Error"
 msgstr "Chyba projektu"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:255
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:232
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1127
-msgid "Fit width"
-msgstr "Přizpůsobit na šířku"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:269
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:299
 #, c-format
 msgid "Layers: %s"
 msgstr "Vrstvy: %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:281
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:311
 msgid "Show:"
 msgstr "Zobrazit:"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:284
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:314
 msgid "Grid##pcg_scr_grid"
 msgstr "Mřížka##pcg_scr_grid"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:315
 msgid "Lines between the cells (from zoom 2x)"
 msgstr "Čáry mezi buňkami (od zvětšení 2x)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:288
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:318
 msgid "PCG cells##pcg_scr_hl_pcg"
 msgstr "Buňky PCG##pcg_scr_hl_pcg"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:290
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:320
 msgid "Dim the cells without PCG"
 msgstr "Ztlumit buňky bez PCG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:300
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:330
 msgid "Grab from screen##pcg_grab"
 msgstr "Sejmout z obrazovky##pcg_grab"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:300
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:330
 msgid "Create a sprite from the selected cells"
 msgstr "Vytvořit sprite z vybraných buněk"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:364
-#, c-format
-msgid "Cell %u, %u (%u)"
-msgstr "Buňka %u, %u (%u)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:365
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:395
 #, c-format
 msgid "Text 0x%02X, attribute 0x%02X"
 msgstr "Text 0x%02X, atribut 0x%02X"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:366
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:396
 #, c-format
 msgid "PCG 0x%03X"
 msgstr "PCG 0x%03X"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:367
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:397
 msgid "PCG off"
 msgstr "PCG vypnuto"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:381
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:411
 msgid "Break on write to this cell##pcg_bp_cell"
 msgstr "Zastavit při zápisu do této buňky##pcg_bp_cell"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:385
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:415
 #, c-format
 msgid ""
 "Breaks when the CPU of the machine writes to 0x%04X or 0x%04X while VRAM is "
@@ -13379,12 +14661,12 @@ msgstr ""
 "Zastaví, když procesor stroje zapíše na 0x%04X nebo 0x%04X a je namapovaná "
 "VRAM."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:392
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:422
 msgid "Break on write to its character##pcg_bp_cell_char"
 msgstr "Zastavit při zápisu do jejího znaku##pcg_bp_cell_char"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:394
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1300
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:424
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1337
 msgid ""
 "Breaks when the CPU of the machine writes to any of the 24 bytes of the "
 "character while a PCG plane is mapped."
@@ -13392,100 +14674,72 @@ msgstr ""
 "Zastaví, když procesor stroje zapíše do kteréhokoli z 24 bajtů znaku a je "
 "namapovaná rovina PCG."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:582
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:612
 msgid "The project has no screen."
 msgstr "Projekt nemá obrazovku."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:606
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:636
 #, c-format
 msgid "x %u  y %u"
 msgstr "x %u  y %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:610
-msgid "Cell"
-msgstr "Buňka"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:611
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
 msgid "Priority"
 msgstr "Priorita"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:615
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
 #, c-format
 msgid "0x%02X, set %u"
 msgstr "0x%02X, sada %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:616
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:646
 #, c-format
 msgid "fg %u, bg %u"
 msgstr "popředí %u, pozadí %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:619
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:649
 msgid "PCG layer off"
 msgstr "Vrstva PCG vypnutá"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:619
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:649
 msgid "PCG over text"
 msgstr "PCG nad textem"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:619
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:649
 msgid "Text over PCG"
 msgstr "Text nad PCG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:738
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1205
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:768
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1222
 #, c-format
 msgid "x %u  y %u  PCG 0x%03X"
 msgstr "x %u  y %u  PCG 0x%03X"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:739
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:769
 #, c-format
 msgid "x %u  y %u  PCG off"
 msgstr "x %u  y %u  PCG vypnuto"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:186
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:194
 #, c-format
 msgid "The sprite list is full (%d sprites)."
 msgstr "Seznam spritů je plný (%d spritů)."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:243
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1139
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2044
-#: src/ui-imgui/plotter/plotter_window.cpp:191
-msgid "Blue"
-msgstr "Modrá"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:243
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1139
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2044
-#: src/ui-imgui/plotter/plotter_window.cpp:189
-msgid "Red"
-msgstr "Červená"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:243
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1139
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2044
-#: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:57
-#: src/ui-imgui/overlay/overlay_tab_display.cpp:268
-#: src/ui-imgui/plotter/plotter_window.cpp:190
-#: src/ui-imgui/topmenu/interface/menu_display.cpp:67
-msgid "Green"
-msgstr "Zelená"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:244
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1140
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:252
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1174
 #, c-format
 msgid "View: %s"
 msgstr "Pohled: %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:313
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:317
 msgid "The name is empty, too long, or used by another sprite."
 msgstr "Jméno je prázdné, příliš dlouhé nebo ho má jiný sprite."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:376
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:390
 msgid "Sprites"
 msgstr "Sprity"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:400
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:414
 msgid ""
 "No sprites yet. Grab one from the screen, make one from a character "
 "selection, or create a new one with +."
@@ -13493,133 +14747,127 @@ msgstr ""
 "Zatím žádné sprity. Sejměte sprite z obrazovky, vytvořte ho z výběru znaků "
 "nebo založte nový tlačítkem +."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:419
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:433
 msgid "Rename##pcg_spr_ctx_rename"
 msgstr "Přejmenovat##pcg_spr_ctx_rename"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:420
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:434
 msgid "Duplicate##pcg_spr_ctx_dup"
 msgstr "Duplikovat##pcg_spr_ctx_dup"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:421
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:435
 msgid "Delete##pcg_spr_ctx_del"
 msgstr "Smazat##pcg_spr_ctx_del"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:423
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:437
 msgid "Move up##pcg_spr_ctx_up"
 msgstr "Posunout nahoru##pcg_spr_ctx_up"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:424
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:438
 msgid "Move down##pcg_spr_ctx_down"
 msgstr "Posunout dolů##pcg_spr_ctx_down"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:451
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1154
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:465
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1171
 #, c-format
 msgid "%u x %u"
 msgstr "%u x %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:465
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:479
 msgid "New sprite..."
 msgstr "Nový sprite..."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:469
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:483
 msgid "Duplicate"
 msgstr "Duplikovat"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:472
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:486
 msgid "Delete..."
 msgstr "Smazat..."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:654
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:668
 #, c-format
 msgid "Cell %d, %d: 0x%03X"
 msgstr "Buňka %d, %d: 0x%03X"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:655
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:669
 #, c-format
 msgid "Cell %d, %d: empty"
 msgstr "Buňka %d, %d: prázdná"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:681
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1158
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:695
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1175
 msgid "No sprite selected."
 msgstr "Není vybrán žádný sprite."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:725
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:739
 msgid "Put character##pcg_spr_put"
 msgstr "Vložit znak##pcg_spr_put"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:728
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:742
 msgid "Put the active character of the sheet into the cell (Enter)"
 msgstr "Vložit aktivní znak archu do buňky (Enter)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:730
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:744
 msgid "Clear cell##pcg_spr_clear"
 msgstr "Vyprázdnit buňku##pcg_spr_clear"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:732
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:746
 msgid "Empty the cell (Delete)"
 msgstr "Vyprázdnit buňku (Delete)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:748
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:762
 msgid "New Sprite"
 msgstr "Nový sprite"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:766
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:879
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:780
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:913
 msgid "Width"
 msgstr "Šířka"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:766
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:780
 msgid "Height"
 msgstr "Výška"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:771
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:785
 msgid "1 to 31 bytes, no control characters."
 msgstr "1 až 31 bajtů, bez řídicích znaků."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:780
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:794
 msgid "Cancel##pcg_spr_new_cancel"
 msgstr "Zrušit##pcg_spr_new_cancel"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:781
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:795
 msgid "Create##pcg_spr_new_create"
 msgstr "Vytvořit##pcg_spr_new_create"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:811
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:825
 #, c-format
 msgid "Delete the sprite %s?"
 msgstr "Smazat sprite %s?"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:812
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:826
 msgid "Delete Sprite"
 msgstr "Smazat sprite"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:812
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:826
 msgid "Delete##pcg_spr_del_ok"
 msgstr "Smazat##pcg_spr_del_ok"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:936
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2183
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:953
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2267
 msgid "Export PCG characters"
 msgstr "Export znaků PCG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:956
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2164
-#: src/ui-imgui/plotter/plotter_window.cpp:533
-msgid "The PNG image could not be created."
-msgstr "Obrázek PNG se nepodařilo vytvořit."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:966
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:983
 msgid "There is nothing to export."
 msgstr "Není co exportovat."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:987
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1004
 msgid "Export"
 msgstr "Export"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1011
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1028
 #, c-format
 msgid "%u character of the selection"
 msgid_plural "%u characters of the selection"
@@ -13627,200 +14875,167 @@ msgstr[0] "%u znak výběru"
 msgstr[1] "%u znaky výběru"
 msgstr[2] "%u znaků výběru"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1013
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1030
 #, c-format
 msgid "Sprite %s, %u x %u cells"
 msgstr "Sprite %s, buňky %u x %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1021
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2214
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:375
-#: src/ui-imgui/screenshot/screenshot_ui.cpp:609
-msgid "Scale"
-msgstr "Měřítko"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1027
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1044
 msgid "ASM by character"
 msgstr "ASM po znacích"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1027
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1044
 msgid "ASM by plane"
 msgstr "ASM po rovinách"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1027
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1044
 msgid "Hex (24 bytes per character)"
 msgstr "Hex (24 bajtů na znak)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1027
-msgid "PNG image"
-msgstr "Obrázek PNG"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1039
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1056
 #, c-format
 msgid "Label in the source: %s"
 msgstr "Návěští ve zdroji: %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1043
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1060
 msgid "Include cell map##pcg_txe_map"
 msgstr "Přidat mapu buněk##pcg_txe_map"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1052
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1069
 msgid "Grid##pcg_txe_grid"
 msgstr "Mřížka##pcg_txe_grid"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1054
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1071
 msgid "Transparent background##pcg_txe_transp"
 msgstr "Průhledné pozadí##pcg_txe_transp"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1055
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1072
 msgid "Without it, transparent dots and empty cells are black."
 msgstr "Bez této volby jsou průhledné body a prázdné buňky černé."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1061
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1078
 msgid "Cancel##pcg_txe_cancel"
 msgstr "Zrušit##pcg_txe_cancel"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1062
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1079
 msgid "Copy##pcg_txe_copy"
 msgstr "Kopírovat##pcg_txe_copy"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1063
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1080
 msgid "Save...##pcg_txe_save"
 msgstr "Uložit...##pcg_txe_save"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1083
-msgid "Copied to the clipboard."
-msgstr "Zkopírováno do schránky."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1155
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1172
 msgid "Sprite"
 msgstr "Sprite"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1166
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1183
 #, c-format
 msgid "%u x %u cells"
 msgstr "%u x %u buněk"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1178
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1195
 msgid "Export...##pcg_spr_export"
 msgstr "Export...##pcg_spr_export"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1180
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1197
 msgid "Export the sprite as assembler source, hex or a PNG image"
 msgstr "Exportovat sprite jako zdroj pro assembler, hex nebo obrázek PNG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1206
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1223
 #, c-format
 msgid "x %u  y %u  empty"
 msgstr "x %u  y %u  prázdná"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:528
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:543
 msgid "Characters##pcg_tab_chars"
 msgstr "Znaky##pcg_tab_chars"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:529
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:544
 msgid "Screen##pcg_tab_screen"
 msgstr "Obrazovka##pcg_tab_screen"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:530
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:545
 msgid "Sprites##pcg_tab_sprites"
 msgstr "Sprity##pcg_tab_sprites"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:544
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:559
 msgid "Write to machine...##pcg_write"
 msgstr "Zapsat do stroje...##pcg_write"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:545
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:560
 msgid ""
 "Write the characters of the project that differ from the machine into the "
 "machine"
 msgstr "Zapsat do stroje znaky projektu, které se od stroje liší"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:548
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:563
 msgid "Back to Live##pcg_live"
 msgstr "Zpět na stroj##pcg_live"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:548
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:563
 msgid "Show the machine again instead of the project"
 msgstr "Znovu ukázat stroj místo projektu"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:553
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2300
-msgid "Frozen"
-msgstr "Zmrazeno"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:553
-#: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:169
-msgid "Freeze"
-msgstr "Zmrazení"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:554
-msgid "Freeze the view (F)"
-msgstr "Zmrazit pohled (F)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:566
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:581
 msgid ""
 "Load characters... (binary file by planes or by characters, or a PNG sheet)"
 msgstr ""
 "Načíst znaky... (binární soubor po rovinách nebo po znacích, nebo arch PNG)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:569
-msgid "Save characters"
-msgstr "Uložení znaků"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:570
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:585
 msgid ""
 "Save characters... (binary file by planes or by characters, or a PNG sheet)"
 msgstr ""
 "Uložit znaky... (binární soubor po rovinách nebo po znacích, nebo arch PNG)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:573
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:588
 msgid "Open project...##pcg_proj_open"
 msgstr "Otevřít projekt...##pcg_proj_open"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:573
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:588
 msgid "Open a PCG project file"
 msgstr "Otevřít soubor projektu PCG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:576
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:591
 msgid "Save project...##pcg_proj_save"
 msgstr "Uložit projekt...##pcg_proj_save"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:577
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:592
 msgid ""
 "Save the characters, palette, screen, sheet layout and sprites as a project"
 msgstr "Uložit znaky, paletu, obrazovku, rozvržení archu a sprity jako projekt"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:580
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:595
 msgid "Export PNG...##pcg_export"
 msgstr "Export PNG...##pcg_export"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:580
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:595
 msgid "Save the characters as a PNG image"
 msgstr "Uložit znaky jako obrázek PNG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:643
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:906
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:658
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:940
 msgid "2 x 2 rows"
 msgstr "2 x 2 po řádcích"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:646
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:864
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:906
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:661
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:898
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:940
 msgid "2 x 2 columns"
 msgstr "2 x 2 po sloupcích"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:649
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:664
 #, c-format
 msgid "%u x %u step %u, %u"
 msgstr "%u x %u krok %u, %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:653
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:906
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:668
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:940
 msgid "1 x 1"
 msgstr "1 x 1"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:668
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:683
 #, c-format
 msgid "Layout: %d wide, %u section"
 msgid_plural "Layout: %d wide, %u sections"
@@ -13828,47 +15043,47 @@ msgstr[0] "Rozvržení: šířka %d, %u úsek"
 msgstr[1] "Rozvržení: šířka %d, %u úseky"
 msgstr[2] "Rozvržení: šířka %d, %u úseků"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:671
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:686
 #, c-format
 msgid "Layout: %d wide"
 msgstr "Rozvržení: šířka %d"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:675
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:864
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:690
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:898
 #, c-format
 msgid "Layout: %d wide, %s"
 msgstr "Rozvržení: šířka %d, %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:695
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:919
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:710
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:953
 msgid "Block"
 msgstr "Blok"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:695
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:919
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:710
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:953
 msgid "W"
 msgstr "Š"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:695
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:919
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:710
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:953
 msgid "H"
 msgstr "V"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:695
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:919
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:710
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:953
 msgid "Step right"
 msgstr "Krok vpravo"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:695
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:919
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:710
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:953
 msgid "Step down"
 msgstr "Krok dolů"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:804
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:830
 msgid "Nothing on the screen to learn from in this section."
 msgstr "Na obrazovce není nic, z čeho by šlo pro tento úsek vyjít."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:818
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:850
 #, c-format
 msgid "Suggested %s from %u cell pair."
 msgid_plural "Suggested %s from %u cell pairs."
@@ -13876,11 +15091,11 @@ msgstr[0] "Navrženo %s podle %u dvojice buněk."
 msgstr[1] "Navrženo %s podle %u dvojic buněk."
 msgstr[2] "Navrženo %s podle %u dvojic buněk."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:820
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:852
 msgid "No room for more sections, rule applied to the whole section."
 msgstr "Pro další úseky není místo, pravidlo platí pro celý úsek."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:823
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:855
 #, c-format
 msgid "Suggested %s for 0x%03X - 0x%03X from %u cell pair."
 msgid_plural "Suggested %s for 0x%03X - 0x%03X from %u cell pairs."
@@ -13888,113 +15103,100 @@ msgstr[0] "Navrženo %s pro 0x%03X - 0x%03X podle %u dvojice buněk."
 msgstr[1] "Navrženo %s pro 0x%03X - 0x%03X podle %u dvojic buněk."
 msgstr[2] "Navrženo %s pro 0x%03X - 0x%03X podle %u dvojic buněk."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:833
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:865
 #, c-format
 msgid "Sheet width changed to %u."
 msgstr "Šířka archu změněna na %u."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:903
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:937
 msgid "Sections"
 msgstr "Úseky"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:954
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:988
 msgid ""
 "A section must start after the previous section and before the next one."
 msgstr ""
 "Úsek musí začínat za začátkem předchozího úseku a před začátkem dalšího."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1011
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1045
 msgid "Remove section"
 msgstr "Odebrat úsek"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1017
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1051
 msgid "Suggest the block rule from the screen"
 msgstr "Navrhnout pravidlo bloku podle obrazovky"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1040
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1074
 msgid "Add section##pcg_sec_add"
 msgstr "Přidat úsek##pcg_sec_add"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1050
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1084
 msgid "Start a new section at the first selected character"
 msgstr "Nový úsek začne u prvního vybraného znaku"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1052
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1086
 msgid "Reset##pcg_sec_reset"
 msgstr "Reset##pcg_sec_reset"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1058
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1092
 msgid "One section with 1 x 1 blocks"
 msgstr "Jeden úsek s bloky 1 x 1"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1075
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1109
 msgid "Block is wider than the sheet."
 msgstr "Blok je širší než arch."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1075
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1109
 msgid "Layout is too tall (more than 512 rows)."
 msgstr "Rozvržení je příliš vysoké (víc než 512 řádků)."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1151
-msgid "Highlight:"
-msgstr "Zvýraznit:"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1154
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1188
 msgid "Used##pcg_hl_used"
 msgstr "Použité##pcg_hl_used"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1155
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1189
 msgid "Dim characters that no screen cell uses"
 msgstr "Ztlumit znaky, které nepoužívá žádná buňka obrazovky"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1158
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1192
 msgid "Changed##pcg_hl_changed"
 msgstr "Změněné##pcg_hl_changed"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1159
-msgid "Mark characters changed in the last frames"
-msgstr "Označit znaky změněné v posledních snímcích"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1247
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1281
 #, c-format
 msgid "Showing the project %s, not the machine."
 msgstr "Zobrazen projekt %s, ne stroj."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1248
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1282
 msgid "Back to Live##pcg_live_bar"
 msgstr "Zpět na stroj##pcg_live_bar"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1252
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1286
 msgid "PCG data is not available."
 msgstr "Data PCG nejsou k dispozici."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1256
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1290
 msgid "PCG layer is off (MZ-700 mode)."
 msgstr "Vrstva PCG je vypnutá (režim MZ-700)."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1265
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1299
 msgid "Machine palette has a single color."
 msgstr "Paleta stroje má jedinou barvu."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1265
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1299
 msgid "Use Identity##pcg_use_identity"
 msgstr "Použít identitu##pcg_use_identity"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1285
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1321
 #, c-format
 msgid "Write breakpoint %d already exists."
 msgstr "Bod přerušení na zápis %d už existuje."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1298
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1335
 msgid "Break on write to this character##pcg_bp_char"
 msgstr "Zastavit při zápisu do tohoto znaku##pcg_bp_char"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1312
-#, c-format
-msgid "Address 0x%04X"
-msgstr "Adresa 0x%04X"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1313
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1350
 #, c-format
 msgid "On screen: %u cell"
 msgid_plural "On screen: %u cells"
@@ -14002,63 +15204,44 @@ msgstr[0] "Na obrazovce: %u buňka"
 msgstr[1] "Na obrazovce: %u buňky"
 msgstr[2] "Na obrazovce: %u buněk"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1637
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2042
-#: src/ui-imgui/debugger/vars/vars_window.cpp:869
-msgid "Hex"
-msgstr "Hex"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1665
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1702
 #, c-format
 msgid "Section %u of %u: from 0x%03X, %s"
 msgstr "Úsek %u z %u: od 0x%03X, %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1798
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2217
-msgid "Selection"
-msgstr "Výběr"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1806
-msgid "Selection is too large to preview."
-msgstr "Výběr je na náhled příliš velký."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1857
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1908
 msgid "Copy bytes##pcg_copy_bytes"
 msgstr "Kopírovat bajty##pcg_copy_bytes"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1858
-msgid "Copy the bytes of the selected characters (Ctrl+C)"
-msgstr "Zkopírovat bajty vybraných znaků (Ctrl+C)"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1864
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1915
 msgid "Show in Memory Browser##pcg_show_mb"
 msgstr "Zobrazit v Memory Browseru##pcg_show_mb"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1871
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1922
 msgid "New sprite from selection##pcg_sel_new_sprite"
 msgstr "Nový sprite z výběru##pcg_sel_new_sprite"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1879
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1925
 msgid "Selection is larger than 40 x 25."
 msgstr "Výběr je větší než 40 x 25."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1880
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1926
 msgid "Make a sprite from the selected positions"
 msgstr "Vytvořit sprite z vybraných pozic"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1883
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1929
 msgid "Export...##pcg_sel_export"
 msgstr "Export...##pcg_sel_export"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1890
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1936
 msgid "Export the selected characters as assembler source or hex"
 msgstr "Exportovat vybrané znaky jako zdroj pro assembler nebo hex"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1906
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
 msgid "Port 0xF1"
 msgstr "Port 0xF1"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1934
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1980
 #, c-format
 msgid ""
 "Entry %d -> color %u\n"
@@ -14067,24 +15250,15 @@ msgstr ""
 "Položka %d -> barva %u\n"
 "RGB 0x%06X"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1935
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1981
 msgid "PCG dots with index 0 are transparent."
 msgstr "Body PCG s indexem 0 jsou průhledné."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1963
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1964
-msgid "Character"
-msgstr "Znak"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1964
-msgid "On screen"
-msgstr "Na obrazovce"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1964
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
 msgid "Section"
 msgstr "Úsek"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2018
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2064
 #, c-format
 msgid "%u cell"
 msgid_plural "%u cells"
@@ -14092,88 +15266,54 @@ msgstr[0] "%u buňka"
 msgstr[1] "%u buňky"
 msgstr[2] "%u buněk"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2030
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2076
 #, c-format
 msgid "%u of %u, %s"
 msgstr "%u z %u, %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2041
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2087
 msgid "Plane"
 msgstr "Rovina"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2115
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:685
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2791
-#: src/ui-imgui/plotter/plotter_window.cpp:496
-#, c-format
-msgid "System error: %s"
-msgstr "Systémová chyba: %s"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2125
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
-#: src/ui-imgui/plotter/plotter_window.cpp:542
-msgid "Cannot open the file for writing."
-msgstr "Soubor nejde otevřít pro zápis."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2133
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2784
-#: src/ui-imgui/plotter/plotter_window.cpp:552
-msgid "Writing to the file failed; the file may be incomplete."
-msgstr "Zápis do souboru selhal; soubor může být neúplný."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2138
-#: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2786
-#: src/ui-imgui/plotter/plotter_window.cpp:558
-msgid "Closing the file failed; the data may not be complete on the disk."
-msgstr "Zavření souboru selhalo; data nemusí být na disku celá."
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2198
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2282
 msgid "Export PNG"
 msgstr "Export PNG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2214
-msgid "What"
-msgstr "Co"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2217
-msgid "Whole sheet"
-msgstr "Celý arch"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2225
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2309
 msgid "Grid##pcg_exp_grid"
 msgstr "Mřížka##pcg_exp_grid"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2227
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2311
 msgid "Transparent background##pcg_exp_transp"
 msgstr "Průhledné pozadí##pcg_exp_transp"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2228
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2312
 msgid "Without it, transparent dots and empty places are black."
 msgstr "Bez této volby jsou průhledné body a prázdná místa černé."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2232
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2316
 msgid "Cancel##pcg_exp_cancel"
 msgstr "Zrušit##pcg_exp_cancel"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2233
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2317
 msgid "Save...##pcg_exp_save"
 msgstr "Uložit...##pcg_exp_save"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2382
 #, c-format
 msgid "Defined: %u    Used: %u    Changed: %u"
 msgstr "Definováno: %u    Použito: %u    Změněno: %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2300
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
 msgid "Project"
 msgstr "Projekt"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2335
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2419
 #, c-format
 msgid "0x%03X  x %u  y %u"
 msgstr "0x%03X  x %u  y %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2396
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2472
 msgid "PCG Editor"
 msgstr "PCG Editor"
 
@@ -15353,7 +16493,7 @@ msgid "MZF body size"
 msgstr "Velikost těla MZF"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:461
-#: src/ui-imgui/topmenu/menu_debugger.cpp:630
+#: src/ui-imgui/topmenu/menu_debugger.cpp:637
 msgid "QDisk State"
 msgstr "QDisk State"
 
@@ -15427,7 +16567,7 @@ msgid "allocated"
 msgstr "alokován"
 
 #: src/ui-imgui/debugger/ramdisk_window.cpp:258
-#: src/ui-imgui/topmenu/menu_debugger.cpp:636
+#: src/ui-imgui/topmenu/menu_debugger.cpp:643
 msgid "Memory Disk State"
 msgstr "Memory Disk State"
 
@@ -19768,7 +20908,7 @@ msgstr "Nastavení joysticku"
 msgid "Apply"
 msgstr "Použít"
 
-#: src/ui-imgui/main_window.cpp:127
+#: src/ui-imgui/main_window.cpp:129
 msgid "No audio device - running without sound"
 msgstr "Žádné zvukové zařízení - běží bez zvuku"
 
@@ -20415,10 +21555,6 @@ msgstr "WAIT na portech 71h - 73h (T-stavy)"
 msgid "Monitor phosphor color"
 msgstr "Barva fosforu monitoru"
 
-#: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:56
-msgid "White"
-msgstr "Bílá"
-
 #: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:58
 msgid "Amber"
 msgstr "Jantarová"
@@ -20527,10 +21663,6 @@ msgstr "Kód %02Xh, sada %u, PCG RAM %03Xh"
 #: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:128
 msgid "PCG-700 Characters###pcg700_chars"
 msgstr "Znaky PCG-700###pcg700_chars"
-
-#: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:132
-msgid "The PCG-700 is not connected."
-msgstr "PCG-700 není připojené."
 
 #: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:135
 #, c-format
@@ -21480,10 +22612,6 @@ msgstr ""
 "Zapněte Poslech, abyste změny slyšeli i při otevřeném menu. Emulovaný "
 "počítač přitom běží bez vstupu z klávesnice."
 
-#: src/ui-imgui/plotter/plotter_window.cpp:188
-msgid "Black"
-msgstr "Černá"
-
 #: src/ui-imgui/plotter/plotter_window.cpp:383
 msgid "The paper is empty"
 msgstr "Papír je prázdný"
@@ -21638,10 +22766,6 @@ msgstr ""
 #: src/ui-imgui/plotter/plotter_window.cpp:796
 msgid "Run Self-test"
 msgstr "Spustit self-test"
-
-#: src/ui-imgui/plotter/plotter_window.cpp:809
-msgid "Save Failed"
-msgstr "Uložení selhalo"
 
 #: src/ui-imgui/plotter/plotter_window.cpp:899
 msgid "Plotter MZ-1P16"
@@ -23278,6 +24402,10 @@ msgstr "Čipy"
 msgid "PCG Editor##menu_pcg_editor"
 msgstr "PCG Editor##menu_pcg_editor"
 
+#: src/ui-imgui/topmenu/menu_debugger.cpp:610
+msgid "Character Generator##menu_cg_editor"
+msgstr "Character Generator##menu_cg_editor"
+
 #: src/ui-imgui/topmenu/menu_emulator.cpp:26
 msgid "Measuring of GDG Speed..."
 msgstr "Měření rychlosti GDG..."
@@ -24180,6 +25308,31 @@ msgstr "MZ-1500 Virtuální klávesnice"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800 Virtuální klávesnice"
+
+#~ msgid "Differs from CG-ROM##cg_hl_differs"
+#~ msgstr "Liší se od CG-ROM##cg_hl_differs"
+
+#~ msgid "Dim characters that are the same as in the CG-ROM"
+#~ msgstr "Ztlumit znaky, které jsou stejné jako v CG-ROM"
+
+#, c-format
+#~ msgid "%u characters will be loaded into %s - %s."
+#~ msgstr "Načte se znaků: %u, do %s - %s."
+
+#, c-format
+#~ msgid ""
+#~ "The data do not end on a character boundary; the last %u bytes are not "
+#~ "used."
+#~ msgstr "Data nekončí na hranici znaku; posledních %u B se nepoužije."
+
+#~ msgid "Export PNG...##cg_export"
+#~ msgstr "Export PNG...##cg_export"
+
+#~ msgid "Screen is in MZ-800 mode: this memory holds picture data."
+#~ msgstr "Obrazovka je v režimu MZ-800: tato paměť nese obraz."
+
+#~ msgid "Set"
+#~ msgstr "Nastaven"
 
 #~ msgid "Edit glyph (single plane)...##mb_row_pcg"
 #~ msgstr "Upravit znak (jedna rovina)...##mb_row_pcg"
@@ -26632,9 +27785,6 @@ msgstr "MZ-800 Virtuální klávesnice"
 
 #~ msgid "Flag"
 #~ msgstr "Příznak"
-
-#~ msgid "Set"
-#~ msgstr "Nastaven"
 
 #~ msgid "Type III state (WRITE/READ TRACK)"
 #~ msgstr "Stav Type III (WRITE/READ TRACK)"

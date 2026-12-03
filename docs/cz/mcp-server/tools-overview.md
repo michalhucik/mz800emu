@@ -232,6 +232,13 @@ dokumentu [Resources overview](resources-overview.md).
 | `emu_pcg_window_get` | ne | MZ-1500, jen s oknem emulátoru: stav okna PCG Editor (záložka, výběr, rozvržení, volby, režim, sprity, undo) |
 | `emu_pcg_window_set` | ne | MZ-1500, jen s oknem emulátoru: otevře, zavře nebo nastaví okno PCG Editor (všechno, nebo nic) |
 | `emu_pcg_window_action` | **ANO** | MZ-1500, jen s oknem emulátoru: akce okna PCG Editor (sprity, export do souboru, projekt, undo, úpravy výběru, sada znaků) |
+| `emu_cg_chars_read` | ne | Znaky znakového generátoru (CG-RAM, CG-ROM, PCG-700, region paměti) jako bajty a body, kde jsou na textové obrazovce |
+| `emu_cg_sheet_png` | ne | Zdroj znakového generátoru jako arch znaků PNG a kódy pozic |
+| `emu_cg_screen_map` | ne | Textová obrazovka 40 x 25 jako display kódy, atributy a ASCII, volitelně obraz |
+| `emu_cg_chars_write` | **ANO** | Zápis celých znaků do CG-RAM, CG-ROM nebo RAM karty PCG-700 jedním zásahem |
+| `emu_cg_window_get` | ne | Jen s oknem emulátoru: stav okna Character Generator (zdroj, pohled, výběr, volby, undo, dialog) |
+| `emu_cg_window_set` | ne | Jen s oknem emulátoru: otevře, zavře nebo nastaví okno Character Generator (všechno, nebo nic) |
+| `emu_cg_window_action` | **ANO** | Jen s oknem emulátoru: akce okna Character Generator (úpravy výběru, undo, Restore z CG-ROM, uložení a načtení znaků, export, akce CG-ROM) |
 
 ## Sensitive operace
 
@@ -247,6 +254,8 @@ Mezi sensitive tools patří:
   `emu_irq_inject`, `emu_nmi_inject`
 - **PCG MZ-1500** - `emu_pcg_chars_write` (zápis znaků do rovin PCG),
   `emu_pcg_window_action` (úpravy znaků ve stroji, zápis souborů)
+- **Znakový generátor** - `emu_cg_chars_write` (zápis znaků),
+  `emu_cg_window_action` (úpravy znaků ve stroji, zápis souborů)
 - **Snapshot operace** - `emu_snapshot_save` (přepíše soubor),
   `emu_snapshot_load` a `emu_snapshot_load_buffer` (přepíší stav emu)
 - **Záznam vstupů** - `emu_replay_record_start` (přepíše soubor),
@@ -4582,6 +4591,91 @@ argumenty:
 Každá úspěšná odpověď má `action`, `opened`, výstup akce a `state` (stav
 jako `get`). `machine_written` je true, jen když akce opravdu zapsala do
 stroje. Texty chyb, výchozí hodnoty a recepty jsou v `emulator://docs/pcg`.
+
+## Nástroje znakového generátoru
+
+Na všech strojích (MZ-800, MZ-700, MZ-1500). Čtecí nástroje a
+`emu_cg_chars_write` fungují bez okna emulátoru (i s `--headless`
+a `--mcp-pipe`); nástroje okna `emu_cg_window_*` okno emulátoru
+potřebují. Čtecí nástroje dávají totéž co okno
+Character Generator (stejný kód). Zdroj volí `source`: `auto` (výchozí,
+generátor, ze kterého stroj kreslí text), `cgram` (MZ-800), `cgrom`,
+`pcg700_ram` a `pcg700_effective` (MZ-700 s kartou PCG-700) a `region`
+(libovolný region paměti od `region_offset`, s `region_bit_order`). Kódy
+jsou display kódy; bajty znaku jsou 16 hex číslic od horního řádku, levý
+bod v bitu 0 (`bytes_bit_order` `bit7_left` je vrátí bitově obrácené).
+Každá odpověď nese objekt `source` (stroj, zdroj, sady, první kód, pořadí
+bitů, generátor obrazovky, `running`, na MZ-800 `dmd`). Za běhu mohou být
+data z různých okamžiků snímku (`warning`); přesný výsledek dá pauza. Hned
+po startu může první volání vrátit `the emulator is still starting; try
+again`. Datový model, všechna pole a recepty jsou v resource
+`emulator://docs/cg`.
+
+### `emu_cg_chars_read`
+
+Znaky zdroje jako bajty a body. Args: výběr zdroje, `set` (1 nebo 2),
+`codes` (1 až 256 různých kódů) nebo `first` a `last`, `filter` (`all`,
+`nonblank`, `used` = je na textové obrazovce, `differs` = liší se od
+CG-ROM), `bytes_bit_order`, `ascii` (`eu`, `jp`), `want_bytes`,
+`want_dots`, `want_cells`. Znak: `index`, `set`, `code`, `code_hex`,
+`ascii`, `blank`, `differs_from_cgrom`, `use_count`, `cells`, `bytes`,
+`dots`.
+
+### `emu_cg_sheet_png`
+
+Zdroj jako arch znaků PNG (jako export okna). Args: výběr zdroje, `set`
+(0 = obě sady, 1, 2), `sheet_width` (4 až 64, 32), `sets_place`
+(`stacked`, `side`), `scale` (1 až 8, 2), `grid`, `ink` a `paper` (barvy
+stroje 0 až 7, 7 a 0, musí se lišit), `want_codes`, `path`, `want_data`.
+Výstup: obraz (`width`, `height`, `image_sha256`, `data_b64` nebo `path`),
+volby, `sheet_cols`, `sheet_rows` a `code_rows` (`1:41` = sada 1, kód 41h).
+
+### `emu_cg_screen_map`
+
+Textová obrazovka 40 x 25 podle začátků řádků stroje. Args: `col`, `row`,
+`cols`, `rows` (obdélník uvnitř 40 x 25), `format` (`text`: `code_rows`,
+`attr_rows`, `text_rows`; `cells`: objekt na buňku s adresami, kódem,
+atributem, sadou, barvami atributu `fg`, `bg` a barvami na obrazovce
+`fg_screen`, `bg_screen`), `ascii`, `image` (PNG výřezu nakreslené
+z generátoru stroje, `scale`), `path`, `want_data`. Na MZ-1500 vrátí i
+`palette` (paleta portu 0F1h, barva atributu -> barva na obrazovce). Na
+MZ-800 v režimu MZ-800 vrátí `available` false s `reason`
+`mz800_graphics_mode` (s `path` navíc `warning`, že soubor nevznikl);
+v režimu 0Ch až 0Fh přidá `warning`.
+
+### `emu_cg_chars_write` (sensitive)
+
+Zapíše celé znaky do zapisovatelného zdroje jedním zásahem emulátoru
+(všechno, nebo nic). Args: `source` (povinný: `cgram`, `cgrom`,
+`pcg700_ram`), `chars` (1 až 512 položek s různou dvojicí sada a kód:
+`{"set", "code", "dots"}` nebo `{"set", "code", "bytes"}`; `set` výchozí 1),
+`bytes_bit_order` (povinný u položek s `bytes`), `refresh` (výchozí true =
+obraz se překreslí hned, i v pauze), `expected_state_rev`,
+`on_history_change`. Výstup: `written`, `bytes`, `items`, `refresh`,
+`source`, `chars`, `state_rev`. Zápis nejde do undo okna Character
+Generator.
+
+### `emu_cg_window_get`, `emu_cg_window_set`, `emu_cg_window_action` (sensitive)
+
+Ovládání okna Character Generator jako uživatel: stejný zdroj, pohled,
+výběr a undo. Bez okna emulátoru vrátí chybu `the Character Generator
+window needs the emulator window; ...`. `get` vrátí stav okna (funguje
+i se zavřeným oknem). `set` nastaví jen zadané volby (aspoň jednu):
+otevření, zdroj, pohled, výběr (jedním ze tří způsobů), buňku mapy, arch,
+lupy, mřížky, barvy, zvýraznění, region, zmrazení a nástroj; nastaví se
+všechno, nebo nic (výběr se kontroluje proti zdroji zadanému v témže
+volání). `open: false` zavře okno jako křížek. `action` vykoná akci okna nad zdrojem a výběrem okna:
+`flip_h`, `flip_v`, `rotate`, `shift` (`dir`), `invert`, `clear`, `swap`,
+`undo`, `redo`, `restore_from_cgrom` (`scope`), `export` (`path`, PNG),
+`revert_cgrom` (zdroj CG-ROM), `copy_to_cgram` (`scope`; se `selection`
+zdroj CG-ROM, s `everything` libovolný zdroj), `save_as_rom` (`path`),
+`save_characters` (`path`, binární data s rozsahem znaků a pořadím bitů,
+nebo arch PNG) a `load_characters` (`path`, binární soubor, tělo obrazu
+MZF nebo arch PNG; jeden krok undo). Chybná akce nic nezmění, úspěšná akce zavřené okno otevře (`opened`).
+Otevřený dialog okna blokuje akce i `set`; v minulosti historie kroku zpět se akce,
+která zapisuje, odmítne. Každá odpověď akce má `action`, `opened`, výstup
+akce a `state`. Hodnoty voleb, texty chyb a recepty jsou
+v `emulator://docs/cg`.
 
 ## Související
 

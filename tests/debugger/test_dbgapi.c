@@ -33,6 +33,7 @@
 #include "mzarch/mzarch.h"
 #include "mzarch/mzarch_platform_functions.h"
 #include "hw-generic/memory/memory.h"
+#include "hw-generic/memory/rom.h"
 #include "mzarch/mz800/memory/mz800_memory.h"
 #include "libs/cpu-z80/z80.h"
 
@@ -58,7 +59,12 @@ void setUp ( void ) {
 }
 
 
+/**
+ * @brief Úklid po každém testu: upravenou CG-ROM vrátí i po selhaném assertu, aby další testy
+ *        dostaly původní CG-ROM.
+ */
 void tearDown ( void ) {
+    if ( rom_cgrom_is_modified ( ) ) rom_cgrom_revert ( );
 }
 
 
@@ -1939,6 +1945,112 @@ void test_cmd_regions_write_multi ( void ) {
 
 
 /**
+ * @brief REGIONS_WRITE_MULTI do CG-RAM MZ-800 s překreslením obrazu: dávka dvou znaků se zapíše
+ *        do roviny I VRAM; položka přes konec regionu nezapíše nic; dolní ROM (jen ke čtení) odmítne.
+ */
+void test_cmd_regions_write_multi_cgram ( void ) {
+    st_REGION_DESC cgram, romlo;
+    dbgapi_regions_refresh ( );
+    TEST_ASSERT_TRUE ( dbgapi_regions_find_kind ( REGION_KIND_CGRAM_700, 0, &cgram ) );
+    TEST_ASSERT_TRUE ( dbgapi_regions_find_kind ( REGION_KIND_ROM_LOWER, 0, &romlo ) );
+    TEST_ASSERT_EQUAL_UINT32 ( 0x1000, cgram.size );
+
+    const uint8_t a[ 8 ] = { 0x18, 0x24, 0x42, 0x7E, 0x42, 0x42, 0x42, 0x00 };
+    const uint8_t b[ 8 ] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
+    st_DBGAPI_REGIONS_WRITE_ITEM items[ 2 ] = {
+        { cgram.id, 0x208, a, 8 },
+        { cgram.id, 0xFF8, b, 8 },
+    };
+    st_DBGAPI_REGIONS_WRITE_MULTI_PARAM p;
+    memset ( &p, 0, sizeof ( p ) );
+    p.items = items;
+    p.count = 2;
+    p.layout_gen = dbgapi_regions_layout_gen ( );
+    p.refresh_screen = 1;
+    TEST_ASSERT_TRUE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    TEST_ASSERT_EQUAL_INT ( 16, p.out_count );
+    TEST_ASSERT_EQUAL_INT ( -1, p.out_failed_item );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( a, &g_memory.VRAM[ 0x208 ], 8 );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( b, &g_memory.VRAM[ 0xFF8 ], 8 );
+
+    /* druhá položka přes konec regionu: nezapíše se ani první */
+    uint8_t keep[ 8 ];
+    memcpy ( keep, &g_memory.VRAM[ 0x100 ], 8 );
+    st_DBGAPI_REGIONS_WRITE_ITEM bad[ 2 ] = {
+        { cgram.id, 0x100, a, 8 },
+        { cgram.id, 0xFFC, b, 8 },
+    };
+    memset ( &p, 0, sizeof ( p ) );
+    p.items = bad;
+    p.count = 2;
+    p.refresh_screen = 1;
+    TEST_ASSERT_FALSE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    TEST_ASSERT_EQUAL_INT ( 1, p.out_failed_item );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( keep, &g_memory.VRAM[ 0x100 ], 8 );
+
+    /* dolní ROM je jen ke čtení */
+    uint8_t rom_keep[ 8 ];
+    memcpy ( rom_keep, &g_memory.ROM[ 0x208 ], 8 );
+    st_DBGAPI_REGIONS_WRITE_ITEM rom[ 1 ] = { { romlo.id, 0x208, b, 8 } };
+    memset ( &p, 0, sizeof ( p ) );
+    p.items = rom;
+    p.count = 1;
+    p.refresh_screen = 1;
+    TEST_ASSERT_FALSE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    TEST_ASSERT_EQUAL_INT ( 0, p.out_failed_item );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( rom_keep, &g_memory.ROM[ 0x208 ], 8 );
+}
+
+
+/**
+ * @brief REGIONS_WRITE_MULTI do CG-ROM: dávka dvou znaků s překreslením zapíše obě kopie
+ *        CG-ROM; dávka s položkou do dolní ROM (jen ke čtení) nezapíše nic. Úpravu vrátí tearDown().
+ */
+void test_cmd_regions_write_multi_cgrom ( void ) {
+    st_REGION_DESC cgrom, romlo;
+    dbgapi_regions_refresh ( );
+    TEST_ASSERT_TRUE ( dbgapi_regions_find_kind ( REGION_KIND_CGROM, 0, &cgrom ) );
+    TEST_ASSERT_TRUE ( dbgapi_regions_find_kind ( REGION_KIND_ROM_LOWER, 0, &romlo ) );
+
+    const uint8_t a[ 8 ] = { 0x18, 0x24, 0x42, 0x7E, 0x42, 0x42, 0x42, 0x00 };
+    const uint8_t b[ 8 ] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
+    st_DBGAPI_REGIONS_WRITE_ITEM items[ 2 ] = {
+        { cgrom.id, 0x208, a, 8 },
+        { cgrom.id, 0xA08, b, 8 },
+    };
+    st_DBGAPI_REGIONS_WRITE_MULTI_PARAM p;
+    memset ( &p, 0, sizeof ( p ) );
+    p.items = items;
+    p.count = 2;
+    p.layout_gen = dbgapi_regions_layout_gen ( );
+    p.refresh_screen = 1;
+    TEST_ASSERT_TRUE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    TEST_ASSERT_EQUAL_INT ( 16, p.out_count );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( a, &g_memory.ROM[ 0x1000 + 0x208 ], 8 );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( b, &g_memory.ROM[ 0x1000 + 0xA08 ], 8 );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( a, &g_rom.cgrom[ 0x208 ], 8 );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( b, &g_rom.cgrom[ 0xA08 ], 8 );
+    TEST_ASSERT_TRUE ( rom_cgrom_is_modified ( ) );
+
+    /* dávka s položkou do dolní ROM: nezapíše se ani položka do CG-ROM */
+    uint8_t keep[ 8 ];
+    memcpy ( keep, &g_memory.ROM[ 0x1000 + 0x300 ], 8 );
+    st_DBGAPI_REGIONS_WRITE_ITEM mixed[ 2 ] = {
+        { cgrom.id, 0x300, a, 8 },
+        { romlo.id, 0x300, b, 8 },
+    };
+    memset ( &p, 0, sizeof ( p ) );
+    p.items = mixed;
+    p.count = 2;
+    p.refresh_screen = 1;
+    TEST_ASSERT_FALSE ( call_dispatch ( DBGAPI_CMD_REGIONS_WRITE_MULTI, &p, NULL ) );
+    TEST_ASSERT_EQUAL_INT ( 1, p.out_failed_item );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( keep, &g_memory.ROM[ 0x1000 + 0x300 ], 8 );
+    TEST_ASSERT_EQUAL_HEX8_ARRAY ( keep, &g_rom.cgrom[ 0x300 ], 8 );
+}
+
+
+/**
  * @brief SET_REG s expected: CAS na registr, previous vždy.
  */
 void test_cond_set_reg ( void ) {
@@ -2243,6 +2355,8 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_cond_mem_write_force_user_race );
     RUN_TEST ( test_cond_regions_write );
     RUN_TEST ( test_cmd_regions_write_multi );
+    RUN_TEST ( test_cmd_regions_write_multi_cgram );
+    RUN_TEST ( test_cmd_regions_write_multi_cgrom );
     RUN_TEST ( test_cond_set_reg );
     RUN_TEST ( test_cond_set_cpu_flags );
     RUN_TEST ( test_state_rev_bumped_by_mutating_commands );

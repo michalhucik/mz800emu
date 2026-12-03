@@ -94,6 +94,8 @@ static int find_free_slot ( void )
 
 bool freeze_add ( int region_kind, int sub_id, uint32_t offset, uint8_t value )
 {
+    if ( !freeze_region_supported ( region_kind ) ) return false;
+
     int idx = find_slot ( region_kind, sub_id, offset );
     if ( idx >= 0 ) {
         /* Update existing entry. */
@@ -164,6 +166,8 @@ void freeze_apply_all ( void )
 
     for ( int i = 0; i < FREEZE_MAX_ENTRIES; i++ ) {
         if ( !s_entries[i].in_use ) continue;
+        /* Region, který Freeze nepodporuje (CG-ROM), se přeskočí. */
+        if ( !freeze_region_supported ( s_entries[i].region_kind ) ) continue;
 
         st_REGION_DESC desc;
         if ( !dbgapi_regions_find_kind ( (en_REGION_KIND) s_entries[i].region_kind,

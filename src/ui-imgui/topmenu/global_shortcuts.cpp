@@ -34,6 +34,7 @@
 #include "ui-imgui/screenshot/screenshot_ui.h"
 #include "ui-imgui/topmenu/topmenu.h"
 #include "ui-imgui/audiocap/audio_capture_ui.h"
+#include "ui-imgui/debugger/cg/cg_window.h"
 
 extern "C"
 {
@@ -647,17 +648,28 @@ void imgui_global_shortcuts(void)
             g_gui->showPsgAudioScopeWindow = !g_gui->showPsgAudioScopeWindow;
         };
 #endif
-#if (MZARCH == 1500) && defined(MZ800EMU_CFG_DEBUGGER_ENABLED)
         /*
-         * PCG Editor: Alt + Shift + X = toggle okna PCG Editor (prohlížeč
-         * znaků PCG MZ-1500, pcg_window.h). Alt+Shift+G je obsazené (PSG
-         * State); Alt+X bez Shift zůstává volné.
+         * Klávesa X, jedna obsluha (Shift rozhodne):
+         *  - Alt + X = toggle okna Character Generator (znaky CG-RAM, CG-ROM
+         *    a PCG-700, cg_window.h; všechny stroje);
+         *  - Alt + Shift + X = toggle okna PCG Editor (prohlížeč znaků PCG
+         *    MZ-1500, pcg_window.h); mimo MZ-1500 nedělá nic. Alt+Shift+G je
+         *    obsazené (PSG State).
          */
-        if (ImGui::IsKeyPressed(ImGuiKey_X, false) && io.KeyShift)
+        if (ImGui::IsKeyPressed(ImGuiKey_X, false))
         {
-            g_gui->showPcgEditorWindow = !g_gui->showPcgEditorWindow;
-        };
+            if (io.KeyShift)
+            {
+#if MZARCH == 1500
+                g_gui->showPcgEditorWindow = !g_gui->showPcgEditorWindow;
 #endif
+            }
+            else
+            {
+                /* zavření = zavření křížkem (cg_window_toggle()) */
+                cg_window_toggle();
+            }
+        };
 
         /*
          * gdg-panel F1: Alt + Shift + V = toggle GDG State okno - obslouženo

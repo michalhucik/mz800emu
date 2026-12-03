@@ -29,7 +29,11 @@
  *  - tempo, cksw, regct53g7,
  *  - F3: vramctrl RF/WF state (regWF_PLANE, regWF_MODE, regRF_PLANE,
  *    regRF_SEARCH, regWFRF_VBANK) a WRITE FF modelu WAIT u VRAM,
- *  - F3: hwscroll state (regSSA, regSEA, regSW, regSOF, enabled).
+ *  - F3: hwscroll state (regSSA, regSEA, regSW, regSOF, enabled),
+ *  - čítač adresy řádku pro text režimu MZ-700: hodnota na prvním řádku
+ *    rastru každého z 25 řádků textu a příznak ustáleného rozložení
+ *    (z `row_addr_of_row[]`; čte okno Character Generator, okno GDG State
+ *    ho nezobrazuje).
  *
  * NENI součástí mirror snapshot:
  *  - BCOL (mid-frame border change) - field neexistuje v `st_GDG`,
@@ -59,6 +63,9 @@
 extern "C"
 {
 #endif
+
+/** @brief Počet řádků textu režimu MZ-700, pro které kopie nese čítač adresy řádku (`text_row_addr`). */
+#define GDG_MIRROR_TEXT_ROWS 25
 
 /**
  * @brief Snapshot stavu MZ-800 GDG určený pro UI debugger.
@@ -132,6 +139,17 @@ typedef struct st_GDG_MIRROR_MZ800
     unsigned hs_sw;         /**< Scroll Width (bajty plane). */
     unsigned hs_sof;        /**< Scroll Offset (bajty plane). */
     uint8_t  hs_enabled;    /**< Cached flag: 1 = HW scroll aktivní. */
+
+    /* ---- Čítač adresy řádku pro text režimu MZ-700 --------------------- */
+    /*
+     * Kopie hodnot `g_gdg.row_addr_of_row[]` (viz `st_GDG.row_addr`
+     * v mz800_gdg.h): čítač adresy řádku, se kterým se kreslil první řádek
+     * rastru každého řádku textu při posledním průchodu paprsku. Offset první
+     * buňky řádku textu r ve VRAM znaků je `(text_row_addr[r] * 40) mod 1024`.
+     * V ustáleném režimu MZ-700 je text_row_addr[r] == r.
+     */
+    uint16_t text_row_addr[GDG_MIRROR_TEXT_ROWS]; /**< row_addr_of_row[] prvního řádku rastru řádku textu r (první řádek canvasu + 8 * r); offset textu = (hodnota * 40) mod 1024. */
+    uint8_t  text_rows_regular;                   /**< 1 = pro všech 200 řádků canvasu c platí row_addr_of_row[první řádek canvasu + c] == c div 8 (čítač se nemění uvnitř řádku textu a řádky leží na r * 40). */
 } st_GDG_MIRROR_MZ800;
 
 /**

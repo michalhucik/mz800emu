@@ -92,10 +92,12 @@ int mz800_regions_collect(st_REGION_DESC *out, int max_count)
         0xE000, ROM_SIZE_E000, 0, 1,
         MEMORY_MZ800_MAP_TEST_ROM_E000 ? 1 : 0);
 
-    /* ---- CGROM: 4 KB. Logical base 0x1000 (MZ-800 native, ROM_1000 flag). ---- */
+    /* ---- CGROM: 4 KB. Logical base 0x1000 (MZ-800 native, ROM_1000 flag).
+     * Zapisovatelný pro debugger (rom_cgrom_write(): obě kopie CG-ROM); zápis procesoru
+     * na 1000h se dál zahazuje. ---- */
     dbgapi_regions_add(out, &count, max_count,
         REGION_KIND_CGROM, 0, "CG-ROM (4 KB)",
-        0x1000, ROM_SIZE_CGROM, 0, 1,
+        0x1000, ROM_SIZE_CGROM, 1, 1,
         MEMORY_MZ800_MAP_TEST_ROM_1000 ? 1 : 0);
 
     /* ---- MZ-700 compat: CGRAM_700, VRAM 700 char/attr. ---- *

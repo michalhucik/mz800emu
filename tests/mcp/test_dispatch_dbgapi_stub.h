@@ -97,6 +97,20 @@ typedef struct st_DISPATCH_STUB_STATE {
     uint8_t              ms_ram[ 256 ];             /**< memsearch: prvních 256 B User RAM pro DBGAPI_CMD_MEMSEARCH_SAMPLE (zbytek 0). */
     int                  ms_sample_calls;           /**< Počet DBGAPI_CMD_MEMSEARCH_SAMPLE. */
     bool                 ms_regions;                /**< true = REGIONS_ENUMERATE vrátí RAM, MemExt RAM kus 41h a ROM_LOWER (jen pro čtení). */
+    bool                 cg_regions;                /**< true = REGIONS_ENUMERATE vrátí CGRAM_700 (id 7) a CGROM (id 8), oba 4 KB, s generací cg_gen + počet výčtů. */
+    uint32_t             cg_gen;                    /**< Základ generace rozložení výčtu cg_regions (výčet n vrátí cg_gen + n). */
+    bool                 cg_cgram_absent;           /**< true = výčet cg_regions region CGRAM_700 nevrátí. */
+    int                  cg_enum_calls;             /**< Počet DBGAPI_CMD_REGIONS_ENUMERATE s cg_regions. */
+    int                  wm_calls;                  /**< Počet DBGAPI_CMD_REGIONS_WRITE_MULTI. */
+    int                  wm_cond_calls;             /**< Počet odeslání DBGAPI_CMD_REGIONS_WRITE_MULTI s podmínkou revize EXPECT_EQUAL (i odmítnutých revizí). */
+    int                  wm_mode;                   /**< Výsledek dávky: 0 úspěch, 1 STALE, 2 odmítnutá položka 1, 3 zápis jen 8 bajtů. */
+    int                  wm_stale_left;             /**< S wm_mode 1: kolik dávek ještě vrátí STALE (pak úspěch); -1 = vždy STALE. */
+    unsigned             wm_count;                  /**< Počet položek poslední dávky. */
+    st_DBGAPI_REGIONS_WRITE_ITEM wm_items[ 64 ];   /**< Kopie položek poslední dávky (data neplatná po návratu). */
+    uint8_t              wm_data[ 4096 ];           /**< Data položek poslední dávky za sebou. */
+    uint32_t             wm_gen;                    /**< layout_gen poslední dávky. */
+    uint8_t              wm_refresh;                /**< refresh_screen poslední dávky. */
+    void               (*wm_hook)(void);            /**< Volá se uprostřed DBGAPI_CMD_REGIONS_WRITE_MULTI (po kopii položek, před výsledkem); NULL = nic. Test souběhu v něm vykoná druhý požadavek na jiném vlákně. */
     bool                 ms_pehu;                   /**< true = GET_MEMEXT_INFO hlásí připojený PEHU, slot 4 = raw kus 41h. */
     st_DBGAPI_FREEZE_LIST_ITEM frz_items[ 256 ];    /**< Tabulka Freeze Bytes stubu (FREEZE_ADD / _REMOVE / _LIST). */
     uint32_t             frz_count;                 /**< Počet záznamů frz_items. */
@@ -920,6 +934,7 @@ typedef struct st_DISPATCH_STUB_UI_CALL {
     int calls;           /**< Počet volání náhrady od resetu. */
     bool fail;           /**< true = vrátit false bez volání úlohy. */
     bool flip_hist_past; /**< true = před úlohou obrátit `g_stub_replay.hist_past`. */
+    bool ending;         /**< true = aplikace se ukončuje (náhrada sdlapp_is_quit_requested() pro dispatch). */
 } st_DISPATCH_STUB_UI_CALL;
 
 extern st_DISPATCH_STUB_UI_CALL g_stub_ui_call;
@@ -931,6 +946,12 @@ extern st_DISPATCH_STUB_UI_CALL g_stub_ui_call;
  * @return false při g_stub_ui_call.fail (úloha se nezavolá), jinak true po zavolání úlohy.
  */
 bool test_dispatch_ui_call(void (*fn)(void *data), void *data, int timeout_ms);
+
+/**
+ * @brief Náhrada sdlapp_is_quit_requested() pro dispatch v testovacím sestavení.
+ * @return g_stub_ui_call.ending.
+ */
+bool test_dispatch_ui_ending(void);
 
 
 /** @brief Reset stub state před testem. */

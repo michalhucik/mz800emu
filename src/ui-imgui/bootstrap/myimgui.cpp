@@ -411,6 +411,10 @@ gboolean myimgui_init_cb(SdlAppWindow *win, gpointer user_data)
      * z menu Debugger -> PCG Editor, zkratkou Alt+Shift+X nebo z Memory Browseru. */
     gui->showPcgEditorWindow = false;
 
+    /* Character Generator (prohlížeč znaků CG-RAM, CG-ROM a PCG-700): výchozí zavřené,
+     * otevírá se z menu Debugger -> Chips -> Character Generator nebo zkratkou Alt+X. */
+    gui->showCgEditorWindow = false;
+
     /* memory-disk-state: storage state inspector okna. Memory Disk State
      * ukazuje stav vsech ramdisku (MZ-1R18 STD + Pezik E8/68), IDE8 State
      * stav IDE8 radice (Master + Slave). Side-effect free read, default

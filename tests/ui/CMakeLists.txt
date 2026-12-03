@@ -834,6 +834,233 @@ if(TARGET test_ui-pcg-window)
     )
 endif()
 
+# Okno Character Generator (znaky CG-RAM, CG-ROM, PCG-700 a regionu paměti) bez okna
+# SDL a bez rendereru. Test linkuje skutečné jádro MZ-800, proto se přikládá i lepidlo
+# okna (cg_window.cpp), které čte regiony CG-RAM a CG-ROM a registr DMD; snímky jiných
+# strojů skládá test ručně. Čistý modul cg_glyph.c je v jádru testů (glob
+# src/emulator/debugger), proto se do SOURCES nepíše. Kontext, myš, stav jádra a stuby
+# skoků do jiných oken jsou v cg_test_util.cpp.
+mz_add_test(ui-cg-window
+    TYPE     UI
+    SOURCES  test_cg_window.cpp
+             cg_test_util.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_sheet.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_cards.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_export.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_files.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_edit.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_rom.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_mcp.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;cg"
+)
+if(TARGET test_ui-cg-window)
+    target_compile_definitions(test_ui-cg-window PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Editor okna Character Generator (zápis znaků do stroje, undo, plátno, nástroje,
+# transformace, schránka) bez okna SDL a bez rendereru. Zdroje jako ui-cg-window;
+# lepidlo zapisuje do skutečné CG-RAM jádra MZ-800 (příkaz fronty se v testu vykoná
+# přímo, vlákno emulace neběží). Moduly cg_edit.c a cg_undo.c jsou v jádru testů
+# (glob src/emulator/debugger), proto se do SOURCES nepíšou.
+mz_add_test(ui-cg-edit
+    TYPE     UI
+    SOURCES  test_cg_edit.cpp
+             cg_test_util.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_sheet.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_cards.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_export.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_edit.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_files.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_rom.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_mcp.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;cg"
+)
+if(TARGET test_ui-cg-edit)
+    target_compile_definitions(test_ui-cg-edit PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Uložení a načtení sady znaků okna Character Generator (binární data, tělo MZF, arch PNG)
+# bez okna SDL a bez rendereru. Zdroje jako ui-cg-edit; souborové dialogy v testu nejsou,
+# soubory skládá test v paměti a předává je háčkům těla. Modul cg_file.c je v jádru testů
+# (glob src/emulator/debugger), PNG dekóduje SDL3_image jako v aplikaci.
+mz_add_test(ui-cg-files
+    TYPE     UI
+    SOURCES  test_cg_files.cpp
+             cg_test_util.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_sheet.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_cards.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_export.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_edit.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_files.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_rom.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_mcp.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;cg"
+)
+if(TARGET test_ui-cg-files)
+    target_compile_definitions(test_ui-cg-files PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Editace CG-ROM v okně Character Generator nad skutečným jádrem MZ-800 (obě kopie CG-ROM,
+# stav "CG-ROM modified", pruhy upozornění, Freeze, selhání zápisu, nová instalace ROM)
+# a nabídka CG-ROM (Revert, Copy to CG-RAM, Save as ROM, uživatelská ROM ze souboru
+# v dočasném adresáři). Zdroje jako ui-cg-files.
+mz_add_test(ui-cg-rom
+    TYPE     UI
+    SOURCES  test_cg_rom.cpp
+             cg_test_util.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_sheet.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_cards.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_export.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_edit.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_files.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_rom.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_mcp.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;cg"
+)
+if(TARGET test_ui-cg-rom)
+    target_compile_definitions(test_ui-cg-rom PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okno Character Generator: text obrazovky ve snímku a pohled Screen (mapa textu 40 x 25,
+# karta CELL, použití znaků). Zdroje jako ui-cg-rom.
+mz_add_test(ui-cg-screen
+    TYPE     UI
+    SOURCES  test_cg_screen.cpp
+             cg_test_util.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_sheet.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_cards.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_export.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_edit.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_files.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_rom.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_mcp.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;cg"
+)
+if(TARGET test_ui-cg-screen)
+    target_compile_definitions(test_ui-cg-screen PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Okno Character Generator, vrstva pro nástroje MCP (stav stroje: zdroj, znaky, arch,
+# mapa obrazovky) nad skutečným jádrem MZ-800; zdroje jako ui-cg-screen a vrstva MCP.
+mz_add_test(ui-cg-mcp
+    TYPE     UI
+    SOURCES  test_cg_mcp.cpp
+             cg_test_util.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_ui.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_sheet.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_cards.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_export.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_edit.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_files.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_rom.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_screen.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/debugger/cg/cg_view_mcp.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_chip.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;debugger;cg;mcp"
+)
+if(TARGET test_ui-cg-mcp)
+    target_compile_definitions(test_ui-cg-mcp PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
 # Okno PCG Editor, záložka Screen (mapa obrazovky 40 x 25, karty buňky a zmenšeného
 # archu) bez okna SDL a bez rendereru; zdroje jako ui-pcg-window a navíc čistý převod
 # popisu breakpointu na parametry debuggeru (pcg_bp_param.cpp, z lepidla vyčleněný).

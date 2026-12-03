@@ -18,6 +18,7 @@
 
 #include "mztest.h"
 #include "debugger/freeze/freeze.h"
+#include "debugger/dbgapi_regions.h"
 
 #include <string.h>
 
@@ -183,6 +184,25 @@ static void test_is_frozen_null_out ( void )
 }
 
 
+/* CG-ROM Freeze nepodporuje: freeze_add() odmítne a tabulku nezmění (ani existující záznam
+ * se stejným klíčem jiného regionu). */
+static void test_cgrom_not_supported ( void )
+{
+    TEST_ASSERT_FALSE ( freeze_region_supported ( REGION_KIND_CGROM ) );
+    TEST_ASSERT_TRUE ( freeze_region_supported ( REGION_KIND_RAM ) );
+    TEST_ASSERT_TRUE ( freeze_region_supported ( REGION_KIND_CGRAM_700 ) );
+
+    TEST_ASSERT_FALSE ( freeze_add ( REGION_KIND_CGROM, 0, 0x208, 0x55 ) );
+    TEST_ASSERT_EQUAL_size_t ( 0, freeze_count ( ) );
+    TEST_ASSERT_EQUAL_UINT ( 0u, g_freeze_active );
+    TEST_ASSERT_FALSE ( freeze_is_frozen ( REGION_KIND_CGROM, 0, 0x208, NULL ) );
+
+    TEST_ASSERT_TRUE ( freeze_add ( REGION_KIND_RAM, 0, 0x208, 0x11 ) );
+    TEST_ASSERT_FALSE ( freeze_add ( REGION_KIND_CGROM, 0, 0x208, 0x55 ) );
+    TEST_ASSERT_EQUAL_size_t ( 1, freeze_count ( ) );
+}
+
+
 int main ( int argc, char *argv[] )
 {
     ( void ) argc;
@@ -199,5 +219,6 @@ int main ( int argc, char *argv[] )
     RUN_TEST ( test_storage_limit );
     RUN_TEST ( test_get_slot );
     RUN_TEST ( test_is_frozen_null_out );
+    RUN_TEST ( test_cgrom_not_supported );
     return UNITY_END ( );
 }

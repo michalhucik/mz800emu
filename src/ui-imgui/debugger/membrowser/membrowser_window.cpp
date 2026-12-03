@@ -792,9 +792,11 @@ static void render_menu_edit ( MembrowserView *v, MbFrame *f )
         if ( ImGui::MenuItem ( _L ( "Unfreeze Byte##mb_edit_unfreeze" ) ) ) ( void ) dbg_ui_freeze_remove ( kind, sub, cur );
     } else {
         std::snprintf ( label, sizeof ( label ), _( "Freeze Byte (= 0x%02X)###mb_edit_freeze" ), ( unsigned ) val );
-        if ( ImGui::MenuItem ( label, NULL, false, have_val ) ) ( void ) dbg_ui_freeze_add ( kind, sub, cur, val );
+        if ( ImGui::MenuItem ( label, NULL, false, have_val && freeze_region_supported ( kind ) ) ) ( void ) dbg_ui_freeze_add ( kind, sub, cur, val );
     }
-    mb_tooltip ( _( "Keep the byte at the cursor at this value (the emulator writes it back every frame)." ) );
+    /* CG-ROM Freeze nepodporuje (freeze_region_supported()). */
+    mb_tooltip ( freeze_region_supported ( kind ) ? _( "Keep the byte at the cursor at this value (the emulator writes it back every frame)." )
+                                                  : _( "Freeze does not support the CG-ROM." ) );
     const st_MB_ANNOTATION *annot = membrowser_annotations_find ( kind, sub, cur );
     if ( ImGui::MenuItem ( annot ? _L ( "Edit Annotation...##mb_edit_annot" ) : _L ( "Add Annotation...##mb_edit_annot" ), NULL, false,
                            f->total > 0 ) ) {

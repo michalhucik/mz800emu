@@ -63,6 +63,7 @@ extern "C" {
 
 #include "jsonl_io.h"
 #include "mcp_pcg_window.h"   /* typ háčku okna PCG Editor (mcp_pcg_window_hook_fn) */
+#include "mcp_cg.h"           /* typ háčku okna Character Generator (mcp_cg_hook_fn) */
 
 
     /**
@@ -317,6 +318,19 @@ extern "C" {
      * @param[in] fn  háček (typ v `mcp_pcg_window.h`), nebo NULL = odregistrovat
      */
     void mcp_dispatch_set_pcg_window_hook(mcp_pcg_window_hook_fn fn);
+
+    /**
+     * @brief Zaregistruje háček okna Character Generator, který vykoná nástroje znakového
+     *        generátoru (`cg_chars_read`, `cg_sheet_png`, `cg_screen_map`).
+     *
+     * Volá ho lepidlo okna z vlákna UI při inicializaci (všechny stroje s debuggerem, i bez
+     * okna emulátoru). Dispatch háček volá přes úlohu na vlákně UI (cfgmain_ui_call()), mezi
+     * snímky ImGui. Bez háčku (NULL, bez debuggeru) vrátí nástroje chybu "not available".
+     * Uložení je atomické (g_atomic_pointer_set()), čtení na vláknu požadavku také.
+     *
+     * @param[in] fn  háček (typ v `mcp_cg.h`), nebo NULL = odregistrovat
+     */
+    void mcp_dispatch_set_cg_hook(mcp_cg_hook_fn fn);
 
 
     /**

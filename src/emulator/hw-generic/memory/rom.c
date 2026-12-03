@@ -32,6 +32,7 @@
 #include "memory.h"
 #include "hw-generic/cmt/cmthack.h"
 #include "hw-generic/devbus/devbus.h"
+#include "device_request.h"
 
 #include "emulator.h"
 #include "cfgmain.h"
@@ -45,6 +46,17 @@ st_ROM g_rom;
 static int s_rom_type_cfg_index;
 
 
+/**
+ * @brief Zkopíruje data ROM do g_memory.ROM a nastaví ukazatele g_rom na zdrojová data.
+ *
+ * CG-ROM: `g_rom.cgrom` i `g_rom.cgrom_orig` míří na @p cgrom, takže případná úprava CG-ROM
+ * (rom_cgrom_write()) se zahodí; invarianty I1 až I3 z st_ROM pak platí.
+ *
+ * @param mz700rom Dolní ROM (ROM_SIZE_0000 B); nesmí být NULL.
+ * @param cgrom    CG-ROM (ROM_SIZE_CGROM B); nesmí být NULL; nesmí to být `g_rom.cgrom_edit`.
+ * @param mz800rom Horní ROM (ROM_SIZE_E000 B); NULL = oblast 0FFh.
+ * @pre Jako rom_install().
+ */
 static void rom_install_predefined ( uint8_t *mz700rom, uint8_t *cgrom, uint8_t *mz800rom ) {
     uint8_t *ROM;
 
@@ -55,6 +67,7 @@ static void rom_install_predefined ( uint8_t *mz700rom, uint8_t *cgrom, uint8_t 
     ROM += sizeof (uint8_t ) * ROM_SIZE_CGROM;
     memcpy ( ROM, cgrom, ROM_SIZE_CGROM );
     g_rom.cgrom = cgrom;
+    g_rom.cgrom_orig = cgrom;
 
     ROM += sizeof (uint8_t ) * ROM_SIZE_CGROM;
     /* rom_e000 je volitelná — NULL znamená vyplnit oblast 0xff */
@@ -229,9 +242,14 @@ static int rom_keyword_index_of_row ( const st_ROM_CONFIG_ROW *target ) {
  * bez uživatelské varianty sem nepatří: dává ho cmthack_reinstall_rom_patch()
  * v rom_reinstall().
  *
- * Vedlejší účinky: g_rom.mz700rom, g_rom.cgrom a g_rom.mz800rom ukazují na
- * nainstalovaná data (rom_install_predefined(); z nich vrací
- * cmthack_mzarch_load_rom_patch(0) bajty patche); úspěšné načtení
+ * Vedlejší účinky: g_rom.mz700rom, g_rom.cgrom, g_rom.cgrom_orig a g_rom.mz800rom
+ * ukazují na nainstalovaná data (rom_install_predefined(); z nich vrací
+ * cmthack_mzarch_load_rom_patch(0) bajty patche). Úprava CG-ROM
+ * (rom_cgrom_write()) se tím zahodí: g_rom.cgrom už neukazuje na
+ * g_rom.cgrom_edit, CG-ROM v g_memory.ROM je CG-ROM nové ROM
+ * a rom_cgrom_is_modified() vrací false (obsah g_rom.cgrom_edit zůstane, ale
+ * neplatí). Původní CG-ROM pro rom_cgrom_revert() a rom_cgrom_original_copy()
+ * je od teď CG-ROM nové ROM (g_rom.cgrom_orig). Úspěšné načtení
  * uživatelské ROM nastaví g_rom.user_defined_rom_loaded a přepíše
  * g_rom.rom_user_defined (u CUSTOM i g_rom.rom_user_defined_cmthack).
  * Vypnutí hacku (rom_cmthack_is_not_compatibile()) běží se starou
@@ -243,7 +261,8 @@ static int rom_keyword_index_of_row ( const st_ROM_CONFIG_ROW *target ) {
  * @param row Řádek g_rom_config->roms; NULL = výchozí ROM.
  * @pre Emu vlákno pod device_state_lock() nebo inicializace (rom_init()).
  * @post Je-li vybraná ROM bez podpory CMT hacku, hack není nainstalovaný;
- *       do paměti ROM nikdy nejdou nenačtená data.
+ *       do paměti ROM nikdy nejdou nenačtená data; `!rom_cgrom_is_modified()`
+ *       a `g_rom.cgrom == g_rom.cgrom_orig`.
  */
 static void rom_install ( st_ROM_CONFIG_ROW *row ) {
 
@@ -318,6 +337,76 @@ void rom_reinstall ( st_ROM_CONFIG_ROW *row ) {
      * PCG-700 z nové CG-ROM). Bez inicializovaného devbus (MZ-800, MZ-1500)
      * okamžitý návrat. */
     devbus_rom_changed ( );
+}
+
+
+/**
+ * @brief Vezme zámek stavu zařízení, když ho volající vlákno nedrží (zámek není rekurzivní).
+ * @return true = zámek vzala tato funkce a volající ho pustí (rom_cgrom_unlock()).
+ */
+static bool rom_cgrom_lock ( void ) {
+    if ( device_state_lock_held ( ) ) return false;
+    device_state_lock ( );
+    return true;
+}
+
+
+/**
+ * @brief Pustí zámek vzatý rom_cgrom_lock().
+ * @param taken Návrat rom_cgrom_lock().
+ */
+static void rom_cgrom_unlock ( bool taken ) {
+    if ( taken ) device_state_unlock ( );
+}
+
+
+int rom_cgrom_write ( uint32_t offset, const uint8_t *data, uint32_t len ) {
+    if ( !data || len == 0 || offset > ROM_SIZE_CGROM || len > ROM_SIZE_CGROM - offset ) return -1;
+    bool taken = rom_cgrom_lock ( );
+    if ( g_rom.cgrom != g_rom.cgrom_edit ) {
+        /* první změna: buffer úpravy z původní CG-ROM, ukazatel se přepne až po zápisu */
+        memcpy ( g_rom.cgrom_edit, g_rom.cgrom, ROM_SIZE_CGROM );
+    }
+    memcpy ( &g_rom.cgrom_edit[offset], data, len );
+    memcpy ( &g_memory.ROM[ROM_SIZE_0000 + offset], data, len );
+    /* I2: shoda s původní CG-ROM = neupraveno */
+    g_rom.cgrom = ( memcmp ( g_rom.cgrom_edit, g_rom.cgrom_orig, ROM_SIZE_CGROM ) == 0 ) ? g_rom.cgrom_orig : g_rom.cgrom_edit;
+    devbus_rom_changed ( );
+    rom_cgrom_unlock ( taken );
+    return (int) len;
+}
+
+
+void rom_cgrom_revert ( void ) {
+    bool taken = rom_cgrom_lock ( );
+    /* jen při úpravě (I2: ukazatel na buffer úpravy); cizí ukazatel (např. podstrčená data
+     * testu) bez úpravy zůstane, jak je */
+    if ( g_rom.cgrom == g_rom.cgrom_edit ) {
+        g_rom.cgrom = g_rom.cgrom_orig;
+        memcpy ( &g_memory.ROM[ROM_SIZE_0000], g_rom.cgrom_orig, ROM_SIZE_CGROM );
+        devbus_rom_changed ( );
+    }
+    rom_cgrom_unlock ( taken );
+}
+
+
+bool rom_cgrom_is_modified ( void ) {
+    return g_rom.cgrom == g_rom.cgrom_edit;
+}
+
+
+void rom_cgrom_original_copy ( uint8_t out[ROM_SIZE_CGROM] ) {
+    memcpy ( out, g_rom.cgrom_orig, ROM_SIZE_CGROM );
+}
+
+
+void rom_monitor_copy ( uint8_t lower[ROM_SIZE_0000], uint8_t upper[ROM_SIZE_E000] ) {
+    memcpy ( lower, g_rom.mz700rom, ROM_SIZE_0000 );
+    if ( g_rom.mz800rom ) {
+        memcpy ( upper, g_rom.mz800rom, ROM_SIZE_E000 );
+    } else {
+        memset ( upper, 0xff, ROM_SIZE_E000 );
+    }
 }
 
 

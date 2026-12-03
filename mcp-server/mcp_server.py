@@ -7261,6 +7261,472 @@ async def emu_pcg_window_action(action: str, select_code: NumInt | None = None, 
 
 
 @mcp.tool()
+async def emu_cg_chars_read(source: str | None = None, region: str | None = None,
+                            region_sub_id: NumInt | None = None, region_offset: NumInt | None = None,
+                            region_bit_order: str | None = None, set: NumInt | None = None,
+                            codes: list[NumInt] | None = None, first: NumInt | None = None,
+                            last: NumInt | None = None, filter: str | None = None,
+                            bytes_bit_order: str | None = None, ascii: str | None = None,
+                            want_bytes: bool | None = None, want_dots: bool | None = None,
+                            want_cells: bool | None = None) -> str:
+    """Characters of the character generator (CG-RAM, CG-ROM, PCG-700, any memory) as hex bytes and dots.
+
+    Read-only. All machines (MZ-800, MZ-700, MZ-1500); works without the
+    emulator window (--headless, --mcp-pipe). A character is 8 bytes, one
+    per dot row from the top. Codes are display codes, not ASCII (see
+    ``emulator://docs/sharp_display_code``). While the emulator runs the
+    bytes may come from different moments of a frame (``warning``); pause
+    for an exact result. See ``emulator://docs/cg``.
+
+    Args:
+        source: ``auto`` (default: the generator the machine draws text
+            from), ``cgram`` (MZ-800), ``cgrom``, ``pcg700_ram``,
+            ``pcg700_effective`` (MZ-700 with the PCG-700 card) or
+            ``region`` (any memory region read as characters).
+        region: region kind from ``emu_regions_list`` (only with source
+            ``region``, then required).
+        region_sub_id: region sub_id (default 0).
+        region_offset: byte offset of the first character in the region
+            (default 0).
+        region_bit_order: where the left dot is stored in the region,
+            ``bit0_left`` (default) or ``bit7_left``.
+        set: character set 1 or 2 (default 1).
+        codes: display codes to read (1 to 256 different codes); give either
+            ``codes`` or ``first`` and ``last`` (default: the whole set).
+        first: first code of a range.
+        last: last code of the range.
+        filter: ``all`` (default), ``nonblank``, ``used`` (shown on the text
+            screen) or ``differs`` (differs from the CG-ROM).
+        bytes_bit_order: bit order of the returned ``bytes``: ``bit0_left``
+            or ``bit7_left`` (default: the stored order of the source).
+        ascii: ASCII table for ``ascii``: ``eu`` (default) or ``jp``.
+        want_bytes: return ``bytes`` (default true).
+        want_dots: return ``dots`` (default true).
+        want_cells: return ``cells`` (default true).
+
+    Returns:
+        JSON ``{"count", "set", "bytes_bit_order", "dots_order"
+        ("left_to_right"), "chars": [{"index", "set", "code", "code_hex",
+        "ascii" (or null), "ascii_char"?, "blank", "differs_from_cgrom"
+        (or null), "use_count" (or null), "cells"?, "bytes"?, "dots"?}],
+        "source": {"machine", "name", "sets", "chars_per_set", "first_code",
+        "bytes", "stored_bit_order", "writable", "rom_comparable",
+        "screen_source", "region"?, "region_sub_id"?, "region_offset"?,
+        "bus_base"?, "bus_base_hex"?, "running", "dmd"?, "picture_mode"?,
+        "pcg700_connected"?, "pcg700_display"?}, "warning"?}``. ``bytes``
+        are 16 hex digits (top row first); ``dots`` are 8 strings of 8
+        ``0`` / ``1``, left dot first. ``cells`` are screen cells 0 to 999
+        (row * 40 + column) showing the character.
+    """
+    data = _given(source=source, region=region, region_sub_id=region_sub_id, region_offset=region_offset,
+                  region_bit_order=region_bit_order, set=set, codes=list(codes) if codes is not None else None,
+                  first=first, last=last, filter=filter, bytes_bit_order=bytes_bit_order, ascii=ascii,
+                  want_bytes=_opt_bool(want_bytes), want_dots=_opt_bool(want_dots),
+                  want_cells=_opt_bool(want_cells))
+    resp = await _send_request("cg_chars_read", data)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_cg_sheet_png(source: str | None = None, region: str | None = None,
+                           region_sub_id: NumInt | None = None, region_offset: NumInt | None = None,
+                           region_bit_order: str | None = None, set: NumInt | None = None,
+                           sheet_width: NumInt | None = None, sets_place: str | None = None,
+                           scale: NumInt | None = None, grid: bool | None = None, ink: NumInt | None = None,
+                           paper: NumInt | None = None, want_codes: bool | None = None,
+                           path: str | None = None, want_data: bool | None = None) -> str:
+    """Picture (PNG) of a character generator source as a sheet of characters, with the code of every position.
+
+    Read-only. All machines; works without the emulator window. The
+    picture is composed like the export of the Character Generator window.
+    See ``emulator://docs/cg``.
+
+    Args:
+        source: as in ``emu_cg_chars_read`` (default ``auto``).
+        region: region kind (only with source ``region``).
+        region_sub_id: region sub_id (default 0).
+        region_offset: byte offset in the region (default 0).
+        region_bit_order: ``bit0_left`` (default) or ``bit7_left``.
+        set: 0 = both sets (default), 1 or 2.
+        sheet_width: characters per row 4 to 64 (default 32).
+        sets_place: with both sets, ``stacked`` (default) or ``side``.
+        scale: zoom 1 to 8 (default 2).
+        grid: 1-dot lines between characters (default false).
+        ink: machine colour 0 to 7 of set dots (default 7).
+        paper: machine colour 0 to 7 of clear dots (default 0; must differ
+            from ``ink``).
+        want_codes: return ``code_rows`` (default true).
+        path: write the PNG to this file on the server host instead of
+            returning ``data_b64``.
+        want_data: false = no ``data_b64`` (size and hash only).
+
+    Returns:
+        JSON ``{"format": "png", "width", "height", "byte_size",
+        "image_sha256" (SHA-256 of the RGBA picture), "data_b64" | "path",
+        "set", "sheet_width", "sheet_cols", "sheet_rows", "sets_place",
+        "scale", "grid", "ink", "paper", "chars", "code_rows"?, "source",
+        "warning"?}``. ``code_rows``: one string per sheet row, positions
+        separated by a space: ``set:code`` (``1:41``) for sources with two
+        sets, a 3-digit code for one set, dashes for an empty position.
+    """
+    data = _given(source=source, region=region, region_sub_id=region_sub_id, region_offset=region_offset,
+                  region_bit_order=region_bit_order, set=set, sheet_width=sheet_width, sets_place=sets_place,
+                  scale=scale, grid=_opt_bool(grid), ink=ink, paper=paper, want_codes=_opt_bool(want_codes),
+                  path=path, want_data=_opt_bool(want_data))
+    resp = await _send_request("cg_sheet_png", data)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_cg_screen_map(col: NumInt | None = None, row: NumInt | None = None, cols: NumInt | None = None,
+                            rows: NumInt | None = None, format: str | None = None, ascii: str | None = None,
+                            image: bool | None = None, scale: NumInt | None = None, path: str | None = None,
+                            want_data: bool | None = None) -> str:
+    """Text screen 40 x 25 as display codes, attributes and approximate ASCII, with an optional picture.
+
+    Read-only. All machines; works without the emulator window. Uses the
+    generator the machine draws text from and the row start addresses of
+    the machine. On MZ-800 in the MZ-800 picture mode there is no text
+    screen: ``available`` false with ``reason``. In display mode 0Ch to
+    0Fh the machine draws cells differently (``warning``). See
+    ``emulator://docs/cg``.
+
+    Args:
+        col: left cell column 0 to 39 (default 0).
+        row: top cell row 0 to 24 (default 0).
+        cols: rectangle width (default 40); must lie within 40 x 25.
+        rows: rectangle height (default 25).
+        format: ``text`` (default) or ``cells``.
+        ascii: ASCII table ``eu`` (default) or ``jp``.
+        image: also return a PNG picture of the rectangle (default false).
+        scale: picture zoom 1 to 8 (default 2).
+        path: write the PNG to this file on the server host (makes the
+            picture even without ``image``; without a text screen no file
+            is written and the answer has a ``warning``).
+        want_data: false = no ``data_b64`` in ``image``.
+
+    Returns:
+        JSON ``{"available", "reason"? ("mz800_graphics_mode" | "no_data"),
+        "machine", "mode"? ("text" | "mz800_dmd0c"), "generator"?, "dmd"?,
+        "running", "rows_regular", "row_offsets", "device_draws_screen",
+        "pcg_layer_on", "palette"? (MZ-1500: 8 screen colours for attribute
+        colours 0 to 7), "col", "row", "cols", "rows", "format", "code_rows",
+        "attr_rows", "text_rows" (text) | "cells" (cells), "image"?,
+        "warning"?}``. Rows: two hex digits per cell separated by a space;
+        ``text_rows`` one character per cell (``.`` without an ASCII
+        equivalent). A cell: ``{"cell", "col", "row", "vram_offset", "addr",
+        "addr_hex", "attr_addr", "attr_addr_hex", "code", "code_hex", "attr",
+        "attr_hex", "set", "fg", "bg" (attribute colours), "fg_screen",
+        "bg_screen" (colours on the screen after the MZ-1500 palette),
+        "ascii"}``. ``image``: ``{"format":
+        "png", "width", "height", "byte_size", "image_sha256", "scale",
+        "data_b64" | "path"}``.
+    """
+    data = _given(col=col, row=row, cols=cols, rows=rows, format=format, ascii=ascii, image=_opt_bool(image),
+                  scale=scale, path=path, want_data=_opt_bool(want_data))
+    resp = await _send_request("cg_screen_map", data)
+    return json.dumps(_data_or_error(resp))
+
+
+def _parse_cg_chars(chars: Any) -> tuple[Any, Optional[str]]:
+    """Převede ``set`` a ``code`` položek argumentu ``chars`` nástroje emu_cg_chars_write na čísla.
+
+    Obdoba _parse_pcg_chars(): hodnota smí být řetězec v soustavách jako ostatní celočíselné
+    argumenty (``"0x41"``); převod dělá _parse_num(). Ostatní členy a položky jiného typu se
+    nemění, tvar položek kontroluje emulátor (jediný zdroj textů chyb).
+
+    Args:
+        chars: hodnota argumentu ``chars`` (seznam objektů).
+
+    Returns:
+        ``(chars, None)`` s převedenými čísly (nový seznam, vstup se nemění), nebo
+        ``(None, text chyby)`` (``chars[i].set: ...`` / ``chars[i].code: invalid number ...``);
+        pak se emulátoru nepošle nic.
+    """
+    if not isinstance(chars, list):
+        return chars, None
+    out = []
+    for i, item in enumerate(chars):
+        if isinstance(item, dict):
+            item = dict(item)
+            for key in ("set", "code"):
+                if key in item:
+                    try:
+                        item[key] = _parse_num(item[key])
+                    except ValueError as e:
+                        return None, f"chars[{i}].{key}: {e}"
+        out.append(item)
+    return out, None
+
+
+@mcp.tool()
+async def emu_cg_chars_write(source: str, chars: list[dict], bytes_bit_order: str | None = None,
+                             refresh: bool = True, expected_state_rev: NumInt | None = None,
+                             on_history_change: Optional[str] = None) -> str:
+    """WARNING: This is a destructive operation. Write whole characters into a character generator source in one step.
+
+    All machines. Writes the memory the machine draws text from (all or
+    nothing: an invalid item writes nothing; a running program never sees
+    a half written set). Works without the emulator window; the
+    Character Generator window does not record the write in its undo.
+    ``code`` is a display code, not ASCII (see
+    ``emulator://docs/sharp_display_code``). See ``emulator://docs/cg``.
+
+    Args:
+        source: target: ``cgram`` (MZ-800 CG-RAM), ``cgrom`` (the CG-ROM of
+            the machine), ``pcg700_ram`` (RAM of the PCG-700 card on
+            MZ-700, codes 80h to 0FFh). A read-only source is an error.
+        chars: 1 to 512 characters with distinct set and code. Each item
+            is ``{"set": 1 or 2 (default 1), "code": 0..255, "dots": [8
+            strings of 8 characters 0 or 1]}`` (first character = left dot,
+            first string = top row) or ``{"set", "code", "bytes": "16 hex
+            digits"}`` (8 bytes from the top row). ``set`` and ``code`` may
+            be strings in a number base like other integers (``"0x41"``).
+        bytes_bit_order: bit order of ``bytes``: ``bit0_left`` (bit 0 =
+            left dot) or ``bit7_left``; required when an item uses
+            ``bytes``. The source keeps its own order (``stored_bit_order``
+            in ``emu_cg_chars_read``); the emulator converts.
+        refresh: redraw the emulator picture right after the write (default
+            true), so the change shows even while paused.
+        expected_state_rev: perform the write only if the state revision
+            still equals this value (``state_rev`` from ``emu_get_state``);
+            otherwise nothing changes and the error starts with
+            ``Precondition failed: state changed``. See
+            ``emulator://docs/state_revision``.
+        on_history_change: ``"truncate"`` = write also when the machine is in
+            the past of the step-back history (the history after this point
+            is dropped); without it such a write is refused there. See
+            ``emulator://docs/time_travel``.
+
+    Returns:
+        JSON ``{"written" (characters), "bytes", "items" (write items: one
+        per run of consecutive characters), "refresh", "source", "chars":
+        [{"set", "code", "code_hex"}], "state_rev"}``. On error
+        ``{"error": "..."}``.
+    """
+    parsed, err = _parse_cg_chars(chars)
+    if err:
+        return json.dumps({"error": err})
+    data: dict[str, Any] = {"source": source, "chars": parsed, "refresh": bool(refresh)}
+    if bytes_bit_order is not None:
+        data["bytes_bit_order"] = bytes_bit_order
+    resp = await _send_request("cg_chars_write", _with_rev(data, expected_state_rev, on_history_change))
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_cg_window_get() -> str:
+    """State of the Character Generator window: source, view, sheet, selection, options, undo depth, open dialog.
+
+    Read-only. All machines; needs the emulator window (not --headless or
+    --mcp-pipe). Works with the window closed too (``open`` false; the
+    options stay while the window is closed). See ``emulator://docs/cg``.
+
+    Returns:
+        JSON ``{"open", "machine", "source", "source_available",
+        "source_writable", "view" ("sheet" | "canvas" | "screen"),
+        "sheet": {"width", "sets_place", "cols", "rows"}, "selection":
+        {"col", "row", "cols", "rows", "chars", "first": {"index", "set",
+        "code", "code_hex"} | null}, "screen_cell": {"col", "row"}, "zoom",
+        "canvas_zoom", "screen_zoom", "grid", "canvas_grid", "screen_grid",
+        "ink", "paper", "hl_differs", "hl_changed", "hl_used",
+        "hl_screen_selected", "ascii", "region": {"region",
+        "region_sub_id", "region_offset", "region_bit_order"}, "frozen",
+        "tool", "edit_blocked" ("" | "no_data" | "read_only" | "frozen"),
+        "undo", "redo", "undo_label", "redo_label", "clipboard", "dialog"
+        ("" or the name of an open dialog of the window)}``. On error
+        ``{"error": "..."}``.
+    """
+    resp = await _send_request("cg_window_get", {})
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_cg_window_set(open: bool | None = None, focus: bool | None = None, source: str | None = None,
+                            view: str | None = None, select_set: NumInt | None = None,
+                            select_code: NumInt | None = None, select_index: NumInt | None = None,
+                            sel_col: NumInt | None = None, sel_row: NumInt | None = None,
+                            sel_cols: NumInt | None = None, sel_rows: NumInt | None = None,
+                            screen_col: NumInt | None = None, screen_row: NumInt | None = None,
+                            sheet_width: NumInt | None = None, sets_place: str | None = None,
+                            zoom: str | None = None, canvas_zoom: str | None = None, screen_zoom: str | None = None,
+                            grid: bool | None = None, canvas_grid: bool | None = None,
+                            screen_grid: bool | None = None, ink: NumInt | None = None, paper: NumInt | None = None,
+                            hl_differs: bool | None = None, hl_changed: bool | None = None,
+                            hl_used: bool | None = None, hl_screen_selected: bool | None = None,
+                            ascii: str | None = None, region: str | None = None,
+                            region_sub_id: NumInt | None = None, region_offset: NumInt | None = None,
+                            region_bit_order: str | None = None, freeze: bool | None = None,
+                            tool: str | None = None) -> str:
+    """Set options and the selection of the Character Generator window; open, focus or close it.
+
+    All machines; needs the emulator window (not --headless or
+    --mcp-pipe). Give at least one argument; only the given ones change.
+    Everything is set or nothing: a wrong selection sets no other option
+    either; a dialog open in the window refuses the call. See
+    ``emulator://docs/cg``.
+
+    Args:
+        open: open (true) or close (false) the window; closing is the same
+            as the close button (Freeze and a pending CG-ROM confirmation
+            end); while the user draws on the canvas the call is refused.
+        focus: bring the window to the front (opens it; not with open false).
+        source: ``cgram``, ``cgrom``, ``pcg700_ram``, ``pcg700_effective`` or
+            ``region`` (any memory as characters, see ``region``).
+        view: ``sheet``, ``canvas`` or ``screen``.
+        select_set: with ``select_code``: set 1 or 2 (default 1).
+        select_code: select one character by display code (not ASCII).
+        select_index: select one character by index 0 to 511 (set 2 = 256 + code).
+        sel_col: select a rectangle of sheet places: left column.
+        sel_row: top row (with ``sel_col``).
+        sel_cols: width in places (default 1).
+        sel_rows: height in places (default 1). Use one way of selecting only.
+        screen_col: selected cell of the screen map, column 0 to 39.
+        screen_row: row 0 to 24 (with ``screen_col``).
+        sheet_width: characters per sheet row, 4 to 64.
+        sets_place: ``stacked`` (set 2 below set 1) or ``side``.
+        zoom: sheet zoom ``fit``, ``fit_width`` or ``1`` to ``8``.
+        canvas_zoom: canvas zoom ``fit``, ``4``, ``8``, ``12``, ``16``,
+            ``24``, ``32`` or ``48``.
+        screen_zoom: screen map zoom ``fit``, ``fit_width`` or ``1`` to ``8``.
+        grid: grid on the sheet.
+        canvas_grid: grid on the canvas.
+        screen_grid: grid on the screen map.
+        ink: dot colour 0 to 7 (must differ from ``paper``).
+        paper: background colour 0 to 7.
+        hl_differs: highlight characters that differ from the CG-ROM.
+        hl_changed: highlight characters changed in this session.
+        hl_used: highlight characters used on the screen.
+        hl_screen_selected: highlight on the screen map the cells with the
+            selected characters.
+        ascii: ASCII table of the screen map ``eu`` or ``jp``.
+        region: source ``region``: region kind as in ``emu_regions_list``.
+        region_sub_id: sub id of the region (default 0; needs ``region``).
+        region_offset: offset of the first character in the region.
+        region_bit_order: ``bit0_left`` or ``bit7_left``.
+        freeze: freeze the view (editing is blocked while frozen).
+        tool: canvas tool ``pencil``, ``eraser``, ``line``, ``rect`` or ``fill``.
+
+    Returns:
+        JSON window state as ``emu_cg_window_get`` after the change. On
+        error ``{"error": "..."}``.
+    """
+    data = _given(open=_opt_bool(open), focus=_opt_bool(focus), source=source, view=view, select_set=select_set,
+                  select_code=select_code, select_index=select_index, sel_col=sel_col, sel_row=sel_row,
+                  sel_cols=sel_cols, sel_rows=sel_rows, screen_col=screen_col, screen_row=screen_row,
+                  sheet_width=sheet_width, sets_place=sets_place, zoom=zoom, canvas_zoom=canvas_zoom,
+                  screen_zoom=screen_zoom, grid=_opt_bool(grid), canvas_grid=_opt_bool(canvas_grid),
+                  screen_grid=_opt_bool(screen_grid), ink=ink, paper=paper, hl_differs=_opt_bool(hl_differs),
+                  hl_changed=_opt_bool(hl_changed), hl_used=_opt_bool(hl_used),
+                  hl_screen_selected=_opt_bool(hl_screen_selected), ascii=ascii, region=region,
+                  region_sub_id=region_sub_id, region_offset=region_offset, region_bit_order=region_bit_order,
+                  freeze=_opt_bool(freeze), tool=tool)
+    resp = await _send_request("cg_window_set", data)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_cg_window_action(action: str, select_set: NumInt | None = None, select_code: NumInt | None = None,
+                               select_index: NumInt | None = None, sel_col: NumInt | None = None,
+                               sel_row: NumInt | None = None, sel_cols: NumInt | None = None,
+                               sel_rows: NumInt | None = None, dir: str | None = None, scope: str | None = None,
+                               path: str | None = None, force: bool | None = None, what: str | None = None,
+                               format: str | None = None, scale: NumInt | None = None,
+                               grid: bool | None = None, from_set: NumInt | None = None,
+                               from_code: NumInt | None = None, count: NumInt | None = None,
+                               file_bit_order: str | None = None, read_as: str | None = None,
+                               offset: NumInt | None = None, address: NumInt | None = None,
+                               take: str | None = None, to_set: NumInt | None = None,
+                               to_code: NumInt | None = None) -> str:
+    """WARNING: This is a destructive operation. Run an action of the Character Generator window (edit, undo, Restore, files, export, CG-ROM).
+
+    All machines; needs the emulator window (not --headless or
+    --mcp-pipe). The action works like the button of the window on the
+    window source and selection; edits write to the machine and go to the
+    undo of the window. The optional selection arguments select first (as
+    in ``emu_cg_window_set``) and are restored when the action fails; a
+    failed action changes nothing. A successful action opens a closed
+    window. A dialog open in the window blocks actions. In the past of
+    the step-back history an action that writes is refused. See
+    ``emulator://docs/cg``.
+
+    Args:
+        action: ``flip_h``, ``flip_v``, ``rotate`` (square selection),
+            ``shift`` (needs ``dir``), ``invert``, ``clear``, ``swap`` (two
+            characters), ``undo``, ``redo``, ``restore_from_cgrom`` (needs
+            ``scope``), ``export`` (needs ``path``), ``revert_cgrom`` and
+            ``copy_to_cgram`` (``scope`` ``selection`` or ``everything``;
+            source ``cgrom`` except copy_to_cgram with ``everything``),
+            ``save_as_rom`` (needs ``path``; the CG-ROM as
+            a ROM file), ``save_characters`` (needs ``path``; Save
+            characters of the window), ``load_characters`` (needs ``path``;
+            Load characters of the window, writes to the machine).
+        select_set: with ``select_code``: set 1 or 2 (default 1).
+        select_code: select one character by display code first.
+        select_index: select one character by index 0 to 511 first.
+        sel_col: select a rectangle of sheet places first: left column.
+        sel_row: top row (with ``sel_col``).
+        sel_cols: width in places (default 1).
+        sel_rows: height in places (default 1).
+        dir: shift: ``left``, ``right``, ``up`` or ``down``.
+        scope: restore_from_cgrom: ``character``, ``selection``, ``set`` or
+            ``everything``; revert_cgrom, copy_to_cgram: ``selection`` or
+            ``everything``.
+        path: export, save_as_rom, save_characters, load_characters: file
+            on the server host.
+        force: export, save_as_rom, save_characters: overwrite an existing
+            file.
+        what: export: ``sheet`` (default) or ``selection``.
+        format: export: ``png`` (default); save_characters: ``binary``
+            (default) or ``png`` (sheet of the whole source; takes no
+            ``from_*``, ``count`` or ``file_bit_order``).
+        scale: export: zoom 1 to 8 (default 2).
+        grid: export: draw the grid (default false).
+        from_set: save_characters: with ``from_code``: set 1 or 2 (default 1).
+        from_code: save_characters: first character (default: the first of
+            the source).
+        count: save_characters: characters 1 to 512 (default: to the end of
+            the source); load_characters with ``take`` ``file_order``:
+            characters (default: as many as the file and the target allow).
+        file_bit_order: save_characters, load_characters (binary data):
+            ``bit0_left`` or ``bit7_left`` (default: the window option, the
+            last one used in the window or here).
+        read_as: load_characters: ``raw`` (whole file, default) or
+            ``mzf_body`` (body of an MZF file).
+        offset: load_characters: byte offset in the file or MZF body
+            (default 0).
+        address: load_characters with ``mzf_body``: Z80 address in the body
+            instead of ``offset``.
+        take: load_characters: ``file_order`` (default; characters from
+            ``to_*`` on) or ``by_code`` (each character to its display code).
+        to_set: load_characters: with ``to_code``: set 1 or 2 (default 1).
+        to_code: load_characters: first target character (default: the
+            first of the source); also for a PNG sheet.
+
+    Returns:
+        JSON ``{"action", "opened" (the action opened the window),
+        ...output of the action..., "state": {window state as
+        emu_cg_window_get}}``. Output: edits and restore ``"changed"``
+        (characters); undo and redo ``"changed", "conflicts", "label"``;
+        export ``"path", "bytes", "width", "height"``; save_as_rom ``"path",
+        "bytes"``; save_characters ``"path", "bytes", "chars", "format"``
+        and for binary data ``"file_bit_order"``; load_characters
+        ``"changed", "chars"`` (taken from the file), ``"format"`` and for
+        binary data ``"file_bit_order"``. A PNG file is recognized by its
+        signature; loading one with an option only for binary data is an
+        error. Another argument than the action takes is an error. On error
+        ``{"error": "..."}``.
+    """
+    data = _given(action=action, select_set=select_set, select_code=select_code, select_index=select_index,
+                  sel_col=sel_col, sel_row=sel_row, sel_cols=sel_cols, sel_rows=sel_rows, dir=dir, scope=scope,
+                  path=path, force=_opt_bool(force), what=what, format=format, scale=scale, grid=_opt_bool(grid),
+                  from_set=from_set, from_code=from_code, count=count, file_bit_order=file_bit_order,
+                  read_as=read_as, offset=offset, address=address, take=take, to_set=to_set, to_code=to_code)
+    resp = await _send_request("cg_window_action", data)
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
 async def emu_get_bus_map(include: list[str] | None = None,
                           only_mapped: bool = False) -> str:
     """Map of the Z80 bus: who owns each I/O port and MMIO address.
@@ -11717,7 +12183,8 @@ async def emu_freeze_add(kind: str, offset: NumInt, value: NumInt = -1,
     Args:
         kind: Region kind as in ``emu_regions_list`` (``"ram"``,
             ``"memext_ram"``, ``"vram_phys_plane"``, ...). The region must be
-            present and writable.
+            present and writable; ``"cgrom"`` is refused (Freeze does not
+            support the CG-ROM).
         offset: Offset inside the region (the ``region_offset`` of an
             ``emu_memsearch_list`` item).
         value: Byte value 0-255 (give either ``value`` or ``bytes``).

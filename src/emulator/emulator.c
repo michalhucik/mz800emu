@@ -47,17 +47,34 @@ jmp_buf jumpBuffer;
 int g_emulator_exit_value = 0;
 
 /**
+ * @brief Stroj je inicializovaný a ještě se neuklízí (emulator_is_initialized()).
+ *
+ * 0 -> 1 jednou před hlavní smyčkou, 1 -> 0 na začátku emulator_exit_cleanup(); zapisuje jen
+ * vlákno emulace, čte se atomicky.
+ */
+static gint s_emulator_initialized = 0;
+
+bool emulator_is_initialized(void)
+{
+    return g_atomic_int_get(&s_emulator_initialized) != 0;
+}
+
+/**
  * @brief Úklid běžného konce: dopsání artefaktů a sběr konfigurace jádra.
  *
  * Společný pro emulator_quit(0) i emulator_quit_with_code(). Pořadí je
  * pevné (viz komentáře), volá se jednou za život procesu. INI zde nevzniká:
  * cfgmain_exit_core() jen zachytí hodnoty modulů jádra, soubor zapíše
  * hlavní vlákno po skončení vlákna emulátoru (cfgmain_exit_finish()).
+ * Jako první vrátí emulator_is_initialized() na false, aby nové přímé čtení paměti stroje
+ * z jiného vlákna úklid nezačalo.
  *
  * @pre Vlákno emulátoru.
+ * @post emulator_is_initialized() vrací false.
  */
 static void emulator_exit_cleanup(void)
 {
+    g_atomic_int_set(&s_emulator_initialized, 0);
     /* cfgmain_exit_core() musí být první exit funkce modulů s konfigurací !!! */
     fprintf(stderr, "Application is normaly exiting...\n");
 
@@ -373,6 +390,8 @@ gpointer emulator_thread(gpointer ptr)
             emulator_quit(EXIT_SUCCESS);
         };
 
+        /* paměť, ROM a periferie jsou připravené: vlákno UI smí číst regiony přímo */
+        g_atomic_int_set(&s_emulator_initialized, 1);
         mzarch_main();
     }
     else

@@ -72,12 +72,16 @@
 #include "debugger/trace/ramlog_hook.h"
 #include "hw-generic/devbus/devbus.h"
 
+#include "hw-generic/memory/rom.h"
+
 #if MZARCH == 800
 #include "mzarch/mz800/memory/mz800_memory.h"
 #elif MZARCH == 1500
 #include "mzarch/mz1500/memory/mz1500_memory.h"
+#include "mzarch/mz1500/gdg/mz1500_framebuffer.h"
 #elif MZARCH == 700
 #include "mzarch/mz700/memory/mz700_memory.h"
+#include "mzarch/mz700/gdg/mz700_framebuffer.h"
 #endif
 
 
@@ -730,6 +734,18 @@ static int regions_write_impl(const st_REGION_DESC *desc, uint32_t offset, const
         return (int)n;
     }
 
+    case REGION_KIND_CGROM: {
+        /* CG-ROM: obě kopie najednou (g_memory.ROM pro procesor a g_rom.cgrom pro
+         * vykreslovač a PCG-700), původní data ROM zůstanou netknutá (rom_cgrom_write()).
+         * Na MZ-700 a MZ-1500 se z CG-ROM kreslí text: jen příznak překreslení při příštím
+         * snímku (vykreslovač ho už čte). MZ-800 kreslí text z CG-RAM, obraz se nemění. */
+        int rc = rom_cgrom_write(offset, data, n);
+#if MZARCH == 700 || MZARCH == 1500
+        if (rc > 0) g_framebuffer.screen_changes = SCRSTS_THIS_IS_CHANGED;
+#endif
+        return rc;
+    }
+
 #if MZARCH == 800
     case REGION_KIND_CGRAM_700:
         /* CG-RAM (4 KB) v MZ-700 compat módu = Plane I offset 0..0x0FFF. */
@@ -831,7 +847,7 @@ static int regions_write_impl(const st_REGION_DESC *desc, uint32_t offset, const
         return (int)n;
     }
 
-    /* ROM_LOWER / ROM_UPPER / CGROM / MEMEXT_FLASH / PROHIBITED_SHADOW
+    /* ROM_LOWER / ROM_UPPER / MEMEXT_FLASH / PROHIBITED_SHADOW
      * mají writable=0; sem se nedostanou (early return výše). default
      * pro neznámé kindy. */
     default:
@@ -848,7 +864,8 @@ static int regions_write_impl(const st_REGION_DESC *desc, uint32_t offset, const
  * @param space  Výstup: prostor ramlogu.
  * @param soff   Výstup: offset v prostoru.
  * @return Ukazatel na buňku, NULL = region neleží v paměti CPU (RAMdisk,
- *         Logical - ten zaznamená memory_write_byte_no_bp()).
+ *         Logical - ten zaznamená memory_write_byte_no_bp()), nebo se jeho zápis
+ *         nezaznamenává (CG-ROM: prostor ROM v záznamu má jiný význam).
  */
 static uint8_t *regions_ramlog_cell(const st_REGION_DESC *desc, uint32_t off,
                                     uint8_t *space, uint32_t *soff)

@@ -303,5 +303,6 @@ the GDG ignores the PCG overlay.
 | Mapping of VRAM / ROM / RAM into the CPU address space | **Memory Map** |
 | Raw data of VRAM, CGROM, PCG banks | **Memory Map** (regions) |
 | All PCG characters in screen colors (MZ-1500) | **PCG Editor**, see [pcg-editor.md](pcg-editor.md) |
+| Characters of the CG-RAM, CG-ROM and PCG-700, comparison with the CG-ROM | **Character Generator**, see [character-generator.md](character-generator.md) |
 | Per-line timing measurement (frame analysis) | **Measuring GDG** (different window, different purpose) |
 | Periodic interrupt derived from the GDG tempo signal | **CTC State** (channel CTC2) |

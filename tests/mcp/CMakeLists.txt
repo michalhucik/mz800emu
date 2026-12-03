@@ -81,6 +81,12 @@ mz_add_test(mcp_dispatch
         ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_query.c
         ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_view.c
         ${CMAKE_SOURCE_DIR}/src/emulator/mzarch/mz1500/gdg/mz1500_pcg_screen.c
+        # cg_*: převody voleb a textové výstupy znakového generátoru (čisté moduly C99)
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_query.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_screen.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_glyph.c
+        # cg_chars_write: množina znaků a úseky dávky zápisu
+        ${CMAKE_SOURCE_DIR}/src/emulator/debugger/cg/cg_edit.c
     LABELS   "standalone;mcp"
 )
 
@@ -344,6 +350,20 @@ if(Python3_FOUND)
     )
     message(STATUS "  tests/mcp: registered mcp_wrapper_pcg "
                    "(Python ${Python3_VERSION})")
+
+    # Čtecí nástroje znakového generátoru ve wrapperu: posílají jen zadané argumenty,
+    # čísla v soustavách, uzavřené schéma (falešný emulátor z test_wrapper_numbase.py).
+    add_test(
+        NAME    mcp_wrapper_cg
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_wrapper_cg.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_wrapper_cg PROPERTIES
+        LABELS  "mcp;wrapper"
+        TIMEOUT 60
+        SKIP_RETURN_CODE 77
+    )
 
     # -----------------------------------------------------------
     # Test 5c: oznámení restartu přes skutečný MCP protokol (stdio)
@@ -1341,6 +1361,23 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_vram700_regions "
                    "(Python ${Python3_VERSION})")
 
+    # Region CG-ROM na MZ-700: výčet (4 KB, jen pro čtení, bez adresy na
+    # sběrnici), čtení, odmítnutý zápis a shoda s RAM karty PCG-700 plněnou
+    # po zapnutí z CG-ROM.
+    add_test(
+        NAME    mcp_mz700_cgrom_region
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_mz700_cgrom_region.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_mz700_cgrom_region PROPERTIES
+        LABELS  "e2e;mcp;pipe;regions"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_mz700_cgrom_region "
+                   "(Python ${Python3_VERSION})")
+
     # get_video_text_dump vrací textovou VRAM, kterou CPU vidí na 0D000h
     # a 0D800h (plán D7, N-D6-1): na mz800emu v režimu MZ-700 dřív CG-RAM;
     # mz700emu-pal a mz1500emu jako kontrola.
@@ -1648,6 +1685,73 @@ if(Python3_FOUND)
         SKIP_RETURN_CODE 77
     )
     message(STATUS "  tests/mcp: registered mcp_mz1500_pcg_write_multi "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # MZ-800: dávkový zápis do CG-RAM s překreslením obrazu (pipe)
+    # -----------------------------------------------------------
+    # Záznam vstupů se zápisem debuggeru do CG-RAM; kopie s událostí
+    # regions_write_multi (zápis okna Character Generator): --replay-verify
+    # projde s překreslením i bez něj, přehrání zapíše vzor, za běhu
+    # překreslení zveřejní právě jeden obraz navíc, změněný bajt dávky se
+    # pozná jako rozdíl v otisku stavu.
+    add_test(
+        NAME    mcp_cgram_write_multi
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_cgram_write_multi.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_cgram_write_multi PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_cgram_write_multi "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # MZ-700 a MZ-800: úprava CG-ROM za běhu (pipe)
+    # -----------------------------------------------------------
+    # Zápis do regionu cgrom: na MZ-700 se obraz překreslí, na MZ-800
+    # se obraz ani CG-RAM nezmění (kreslí z CG-RAM) a po resetu ROM
+    # zkopíruje upravený znak do CG-RAM; snapshot úpravu nese a načtení
+    # snapshotu bez ní úpravu zahodí; úprava přežije reset; záznam vstupů
+    # se zápisem do CG-ROM se ověří i přehraje.
+    foreach(_cgrom_m mz700 mz800)
+        add_test(
+            NAME    mcp_cgrom_live_edit_${_cgrom_m}
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/test_cgrom_live_edit.py ${_cgrom_m}
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        )
+        set_tests_properties(mcp_cgrom_live_edit_${_cgrom_m} PROPERTIES
+            LABELS  "e2e;mcp;pipe"
+            TIMEOUT 120
+            SKIP_RETURN_CODE 77
+        )
+    endforeach()
+    message(STATUS "  tests/mcp: registered mcp_cgrom_live_edit_mz700, "
+                   "mcp_cgrom_live_edit_mz800 (Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
+    # MZ-700: dávkový zápis do RAM karty PCG-700 (pipe)
+    # -----------------------------------------------------------
+    # Záznam vstupů se zápisem debuggeru do regionu device karty; kopie
+    # s událostí regions_write_multi (zápis okna Character Generator):
+    # --replay-verify projde bez překreslení i s ním, přehrání najde region
+    # karty a zapíše vzor, změněný bajt dávky dá rozdíl v otisku stavu.
+    add_test(
+        NAME    mcp_pcg700_write_multi
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_pcg700_write_multi.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_pcg700_write_multi PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_pcg700_write_multi "
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
@@ -3232,6 +3336,70 @@ if(Python3_FOUND)
     )
     message(STATUS "  tests/mcp: registered mcp_gui_pcg_window "
                    "(Python ${Python3_VERSION}, needs MZ_GUI_TESTS=1)")
+
+    # Okno Character Generator přes MCP s oknem emulátoru (otevře okno, jen s MZ_GUI_TESTS=1)
+    add_test(
+        NAME    mcp_gui_cg_window
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_gui_cg_window.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_gui_cg_window PROPERTIES
+        LABELS  "e2e;mcp;tcp;gui"
+        TIMEOUT 180
+        RUN_SERIAL TRUE
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_gui_cg_window "
+                   "(Python ${Python3_VERSION}, needs MZ_GUI_TESTS=1)")
+
+    # -----------------------------------------------------------
+    # Pravidlo textové obrazovky 40 x 25 proti snímku (pipe)
+    # -----------------------------------------------------------
+    # Vlastní obrazovka (všech 256 kódů, obě sady, všech 8 barev) a každý
+    # bod plochy obrazu proti pravidlu buňky, ze kterého kreslí mapu pohled
+    # Screen okna Character Generator: MZ-800 v režimu MZ-700 s vlastní
+    # CG-RAM, MZ-700 s CG-ROM a s kartou PCG-700, MZ-1500 bez vrstvy PCG.
+    add_test(
+        NAME    mcp_cg_text_screen
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_cg_text_screen.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_cg_text_screen PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_cg_text_screen "
+                   "(Python ${Python3_VERSION})")
+
+    # Čtecí nástroje znakového generátoru (cg_chars_read, cg_sheet_png, cg_screen_map)
+    # přes pipe bez okna emulátoru: data proti regionům, obraz mapy proti snímku obrazovky.
+    add_test(
+        NAME    mcp_cg_tools
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_cg_tools.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_cg_tools PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 240
+        SKIP_RETURN_CODE 77
+    )
+    # Ovládání okna Character Generator (cg_window_*): bez okna chyba, s testovací
+    # výjimkou MZ800EMU_TEST_CG_WINDOW_NO_GUI=1 (tělo okna bez kreslení)
+    add_test(
+        NAME    mcp_cg_window
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_cg_window.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_cg_window PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
 else()
     message(STATUS "  tests/mcp: mcp_pipe_e2e SKIPPED "
                    "(Python3 interpreter not found)")

@@ -184,6 +184,21 @@ extern "C"
     gpointer emulator_thread(gpointer ptr);
 
     /**
+     * @brief Inicializace stroje na vlákně emulace skončila (paměť, ROM, periferie).
+     *
+     * Příznak nastaví emulator_thread() jednou, těsně před vstupem do hlavní smyčky
+     * (mzarch_main()); dřív nesmí jiné vlákno číst paměť stroje přímo (regiony debuggeru
+     * z vlákna UI), protože mapa paměti ještě není připravená. Příkazy fronty debuggeru
+     * vyřizuje až hlavní smyčka, ty tuto kontrolu nepotřebují. Na začátku úklidu při konci
+     * (emulator_exit_cleanup()) se příznak vrátí na false.
+     *
+     * @return true = stroj je inicializovaný a jeho úklid ještě nezačal.
+     * @note Libovolné vlákno; čtení je atomické. Příznak není zámek: volající, který přečetl
+     *       true těsně před začátkem úklidu, s ním může souběžně běžet.
+     */
+    bool emulator_is_initialized(void);
+
+    /**
      * @brief Uživatelské zapnutí/vypnutí MAX SPEED.
      *
      * Volají ho menu, klávesové zkratky, CLI --speed a MCP set_speed.

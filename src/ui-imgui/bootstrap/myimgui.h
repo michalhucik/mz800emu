@@ -85,6 +85,7 @@ typedef struct MyImGui
     bool showPsgStateWindow;             /**< Per-chip-panels: PSG SN76489 state inspector (F1 scaffold) */
     bool showGdgStateWindow;             /**< gdg-panel: GDG video LSI state inspector (F1 scaffold) */
     bool showPcgEditorWindow;            /**< PCG Editor: prohlížeč znaků PCG MZ-1500 (pcg_window.h); jen MZ-1500, neukládá se */
+    bool showCgEditorWindow;             /**< Character Generator: prohlížeč znaků CG-RAM, CG-ROM a PCG-700 (cg_window.h); všechny stroje, neukládá se */
     bool showPsgAudioScopeWindow;        /**< PSG Audio Scope: dynamická audio analýza (psg-audio-scope F1) */
     bool showJoystickSetupWindow;
     bool showDebuggerWindow;

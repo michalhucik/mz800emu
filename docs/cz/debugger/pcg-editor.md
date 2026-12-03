@@ -766,3 +766,4 @@ Popis je v [přehledu nástrojů MCP](../mcp-server/tools-overview.md), oddíl
 | Kreslení a úpravy znaků | **PCG Editor**, pohled **Canvas** |
 | Surové bajty rovin, úprava bajtů | **Memory Browser**, regiony PCG bank 1 až 3 (pravé tlačítko -> **Show in PCG Editor** skočí na znak) |
 | Mapování PCG do adres CPU, paleta, režim PCG | **GDG State** |
+| Znaky CG-ROM, ze kterých se kreslí text | **Character Generator**, viz [character-generator.md](character-generator.md) |

@@ -50,6 +50,8 @@
 #include "ui-imgui/debugger/membrowser/membrowser_diff_window.h"
 /* PCG Editor - prohlížeč znaků PCG MZ-1500 (mimo MZ-1500 prázdné funkce). */
 #include "ui-imgui/debugger/pcg/pcg_window.h"
+/* Character Generator - prohlížeč znaků CG-RAM, CG-ROM a PCG-700 (všechny stroje). */
+#include "ui-imgui/debugger/cg/cg_window.h"
 #include "ui-imgui/debugger/membrowser/membrowser_char_inserter.h"
 /* Disassembler V1 - samostatné range-based disasm okno (mutant). */
 #include "ui-imgui/debugger/dasm_window/dasm_window.h"
@@ -765,6 +767,9 @@ void imgui_main_window(GLuint texture)
     if (g_gui->showPcgEditorWindow)
         pcg_window_render(&g_gui->showPcgEditorWindow);
 #endif
+    /* Character Generator: znaky CG-RAM, CG-ROM a PCG-700 (cg_window.h); zdroje podle stroje. */
+    if (g_gui->showCgEditorWindow)
+        cg_window_render(&g_gui->showCgEditorWindow);
 #endif
 
     /* Events - eventlog ring viewer (Vlna 1 = Log tab + Strip placeholder).

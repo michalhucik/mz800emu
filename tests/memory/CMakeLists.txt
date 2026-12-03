@@ -4,6 +4,14 @@ mz_add_test(memory
     LABELS   "emu;memory"
 )
 
+# Zápis do CG-ROM běžícího stroje: obě kopie (g_memory.ROM a g_rom.cgrom), původní data
+# netknutá, návrat, nová instalace ROM, reset, zámek stavu zařízení.
+mz_add_test(rom_cgrom
+    TYPE     EMU
+    SOURCES  test_rom_cgrom.c
+    LABELS   "emu;memory;rom"
+)
+
 mz_add_test(memext
     TYPE     EMU
     SOURCES  test_memext.c

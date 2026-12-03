@@ -139,6 +139,8 @@ extern "C" void io_window_heat_thresholds(int *text_active, int *bg_hot)
 ImFont *myimgui_get_monospace_font(void) { return s_mono; }
 /* Nabídka Debugger (menu_debugger.cpp) volá okno Memory Heatmap, které test nelinkuje. */
 extern "C" void mhmap_window_show_hide(void) { }
+/** @brief Přepnutí okna Character Generator, které test nelinkuje (jen příznak okna). */
+extern "C" void cg_window_toggle(void) { g_gui->showCgEditorWindow = !g_gui->showCgEditorWindow; }
 
 /** Počet vykonání napodobené globální zkratky Alt+F8 (Quick Save). */
 static int s_quick_save_calls = 0;

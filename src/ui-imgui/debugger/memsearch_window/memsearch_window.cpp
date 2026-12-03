@@ -536,7 +536,9 @@ static void ms_row_menu(const st_MEMSEARCH_ITEM *it) {
     if (t.bp_zone == MEMSEARCH_BPZONE_NONE && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         ui_tooltip_show(_("A write breakpoint cannot match this cell (VRAM plane, CG-RAM, PCG, RAM disk or an unmapped MemExt bank)."));
     }
-    if (ImGui::MenuItem(_("Freeze at current value"), NULL, false, it->connected)) {
+    /* CG-ROM Freeze nepodporuje (freeze_region_supported()). */
+    const bool frz_sup = freeze_region_supported(it->region_kind);
+    if (ImGui::MenuItem(_("Freeze at current value"), NULL, false, it->connected && frz_sup)) {
         /* Buď se zmrazí všechny bajty hodnoty, nebo žádný z nově přidaných: bajty přidané před selháním
          * se zase uvolní (bajt zmrazený už před touto akcí zůstává zmrazený). */
         bool ok = true;
@@ -554,7 +556,8 @@ static void ms_row_menu(const st_MEMSEARCH_ITEM *it) {
         }
     }
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-        ui_tooltip_show(_("The value is written back once per frame: the program sees its own change until the end of the frame."));
+        ui_tooltip_show(frz_sup ? _("The value is written back once per frame: the program sees its own change until the end of the frame.")
+                                : _("Freeze does not support the CG-ROM."));
     }
     if (ramlog_window_region_supported(it->region_kind) && ImGui::MenuItem(_("Who wrote this byte?"))) {
         ramlog_window_query_region(it->region_kind, it->sub_id, it->region_offset);

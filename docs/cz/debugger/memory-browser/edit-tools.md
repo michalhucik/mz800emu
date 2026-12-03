@@ -34,6 +34,12 @@ Edit i **Edit > Edit Mode** jsou zašedlé a F2 nereaguje. Stejně tak pro
 **disconnected regiony** (= region momentálně nenamapovaný v banking
 schématu).
 
+Region **CG-ROM** jen ke čtení není: editace, výplň, Load BIN i undo
+v něm mění CG-ROM běžícího stroje (na MZ-700 a MZ-1500 se změní text na
+obrazovce, MZ-800 kreslí text z CG-RAM). Kdy taková úprava zůstane a kdy
+zmizí, popisuje oddíl **CG-ROM** okna
+[Character Generator](../character-generator.md).
+
 Region **Logical Z80** je zapisovatelný jako celek, ale ukazuje paměť
 tak, jak ji vidí CPU, i s ROM, která je v tu chvíli namapovaná. Psaní do
 bajtu, který paměť nepřijme (ROM), ukáže `Edit error: 0x0000 is
@@ -300,6 +306,9 @@ přepsání běžícím programem).
 **Edit > Freeze Byte (= 0xNN)** nebo pravý klik v hex view ->
 **Freeze Byte (= 0xNN)**, kde `NN` je aktuální hodnota bytu, která se
 zmrazí.
+
+Region **CG-ROM** Freeze nepodporuje: položka je tam zakázaná. CG-ROM
+se mění v okně Character Generator nebo úpravou regionu.
 
 **Show frozen bytes** pod nadpisem **FROZEN BYTES** v panelu Layers
 vykreslí na zmrazených bajtech **fialové** pozadí; vedle je počet

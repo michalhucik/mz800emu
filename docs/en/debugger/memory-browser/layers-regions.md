@@ -121,7 +121,9 @@ The tree reflects differences between mz800, mz700 and mz1500:
   banking
 - **User RAM** (64 KB) - bare RAM without ROM overlay
 - **Monitor ROM** - lower 4 KB + upper 8 KB
-- **CG-ROM** (4 KB) - character generator
+- **CG-ROM** (4 KB) - character generator; can be edited (section
+  **CG-ROM** of the [Character Generator](../character-generator.md)
+  window)
 - **VRAM**
   - Physical Planes I / II / III / IV (8 KB each, MZ-800;
     III and IV only if exVRAM is connected)

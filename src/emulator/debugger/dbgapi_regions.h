@@ -86,7 +86,7 @@ typedef enum en_REGION_KIND
     REGION_KIND_RAM,                    /**< Plná 64 KB user DRAM jak ji vidí CPU pro RAM read/write (čte/zapisuje přes memram_read/write[] indirection, ne přímo do g_memory.RAM[] pole). S připojeným Memextem se data čtou/zapisují do aktivní memext bank; bez Memextu identické s g_memory.RAM[]. */
     REGION_KIND_ROM_LOWER,              /**< Monitor ROM 0x0000-0x0FFF (4 KB). */
     REGION_KIND_ROM_UPPER,              /**< Monitor ROM 0xE000-0xFFFF (8 KB). */
-    REGION_KIND_CGROM,                  /**< CG-ROM (4 KB). MZ-800 native v 0x1000-0x1FFF, MZ-1500 přes SPEC=1. */
+    REGION_KIND_CGROM,                  /**< CG-ROM (4 KB). MZ-800 native v 0x1000-0x1FFF, MZ-1500 přes SPEC=1, MZ-700 bez adresy na sběrnici (procesor ji nevidí). Zapisovatelná pro debugger na všech strojích: zápis mění obě kopie CG-ROM (rom_cgrom_write()), na MZ-700 a MZ-1500 vyžádá překreslení; záznam zápisů ho nezaznamenává. */
     REGION_KIND_CGRAM_700,              /**< CG-RAM MZ-700 (4 KB). MZ-800 v 700 compat módu. */
     REGION_KIND_VRAM_700_CHAR,          /**< Znaková VRAM MZ-700 (2 KB v 0xD000-0xD7FF; obraz používá prvních 1000 B). */
     REGION_KIND_VRAM_700_ATTR,          /**< Atributová VRAM MZ-700 (2 KB v 0xD800-0xDFFF; obraz používá prvních 1000 B). */
@@ -140,8 +140,11 @@ typedef struct st_REGION_DESC
  *             v st_MEMORY), MEMEXT_RAM/FLASH banks (pokud connected),
  *             RAMDISK_STD banks (pokud connected), RAMDISK_PEZIK 0/1 (pokud
  *             příslušná instance connected), PROHIBITED_SHADOW (pokud aktivní).
- *   - MZ-700: LOGICAL, RAM, ROM_LOWER, ROM_UPPER, CGRAM_700, VRAM_700_CHAR/ATTR,
- *             PROHIBITED_SHADOW (pokud aktivní). Bez Memext/Ramdisk/VRAM plane.
+ *   - MZ-700: LOGICAL, RAM, ROM_LOWER, ROM_UPPER, CGROM (bez adresy na sběrnici),
+ *             VRAM_700_CHAR/ATTR, MEMEXT_RAM/FLASH banks (pokud connected),
+ *             RAMDISK_STD banks (pokud connected), RAMDISK_PEZIK 0 (pokud
+ *             connected), PROHIBITED_SHADOW (pokud aktivní), DEVICE (paměti
+ *             připojených zařízení devbus). Bez CG-RAM a VRAM plane.
  *   - MZ-1500: LOGICAL, RAM, ROM_LOWER, ROM_UPPER, CGROM, VRAM_700_CHAR/ATTR,
  *              3× PCG_1500, MEMEXT_RAM/FLASH banks (pokud connected; MZ-1500
  *              má port 0xE7 jako MZ-800). PROHIBITED není MZ-1500 koncept;

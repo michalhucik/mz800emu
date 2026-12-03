@@ -300,7 +300,12 @@ event and playing back shows what that input changed. Lines:
 `emu_pcg_chars_write` are recorded as
 `"k":"dbg","cmd":"regions_write_multi","args":{"items":[{"kind":..,"sub_id":..,"offset":..,"data":"<hex>"},...],"refresh":0|1}`
 (one event per write of the window or per call of the tool, with all three planes of the
-characters written).
+characters written). Edits from the Character Generator window (CG-RAM on the MZ-800, RAM of the
+PCG-700 card on the MZ-700) are recorded the same way, one `regions_write_multi` event per write
+of the window with `"refresh":1`. So are writes to the CG-ROM (region `cgrom`, from that window,
+the Memory Browser or `emu_region_write`); the start snapshot carries an edited CG-ROM. The
+hashed parts do not include the ROM, so `--replay-verify` notices a CG-ROM that differs only
+when a program read of it changes the hashed state; compare `emu_region_read` of `cgrom` or `emu_machine_hash` part `rom`.
 
 ## CI check without an MCP client
 

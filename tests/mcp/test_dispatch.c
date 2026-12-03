@@ -177,8 +177,13 @@
  * = 248 + 5 = 253.
  * Ovládání okna PCG Editor doplnilo pcg_window_get, pcg_window_set a pcg_window_action
  * (na KONEC cmd_map[]) = 253 + 3 = 256.
+ * Čtení stavu znakového generátoru doplnilo cg_chars_read, cg_sheet_png a cg_screen_map
+ * (na KONEC cmd_map[]) = 256 + 3 = 259.
+ * Zápis znaků znakového generátoru doplnil cg_chars_write (na KONEC cmd_map[]) = 259 + 1 = 260.
+ * Ovládání okna Character Generator doplnilo cg_window_get, cg_window_set a cg_window_action
+ * (na KONEC cmd_map[]) = 260 + 3 = 263.
  */
-#define MCP_EXPECTED_CMD_COUNT 256
+#define MCP_EXPECTED_CMD_COUNT 263
 
 
 /* ====================================================================== */
@@ -9170,6 +9175,13 @@ void test_freeze_mcp(void) {
         TEST_ASSERT_EQUAL_INT_MESSAGE(MCP_DISPATCH_INVALID_PARAMS, _ss_request("freeze_add", bad[i], NULL), bad[i]);
     }
     TEST_ASSERT_EQUAL_UINT32(0, g_stub_state.frz_count);
+
+    /* CG-ROM Freeze nepodporuje: srozumitelná chyba, tabulka beze změny */
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_INVALID_PARAMS,
+                          _ss_request("freeze_add", "{\"kind\":\"cgrom\",\"offset\":520,\"value\":1}", &resp));
+    TEST_ASSERT_NOT_NULL(strstr(resp, "Freeze does not support the CG-ROM region"));
+    free(resp);
+    TEST_ASSERT_EQUAL_UINT32(0, g_stub_state.frz_count);
 }
 
 /** @brief Průběh start eq -> filter dec_by -> list -> undo/redo -> close. */
@@ -11325,6 +11337,1153 @@ void test_pcg_window_history_and_rev(void) {
 }
 
 
+/* ================================================================
+ * Nástroje znakového generátoru (cg_chars_read, cg_sheet_png, cg_screen_map)
+ * ================================================================ */
+
+/** @brief Kopie posledního volání, které dostal falešný háček. */
+static st_MCP_CG_CALL s_cg_last;
+/** @brief Počet volání falešného háčku. */
+static int s_cg_calls;
+/** @brief Výsledek, který falešný háček vrátí. */
+static int s_cg_result;
+/** @brief Falešný háček hlásí běžící emulaci. */
+static bool s_cg_running;
+/** @brief Falešný háček vrací zdroj s jednou sadou (surový region, 37 znaků). */
+static bool s_cg_one_set;
+/** @brief Falešný háček vrací mapu v režimu MZ-800 (bez textu). */
+static bool s_cg_graphics;
+/** @brief Falešný háček vrací mapu s paletou MZ-1500 (barva atributu i -> (i + 1) & 7). */
+static bool s_cg_palette;
+/** @brief Falešný háček hlásí zdroj jen pro čtení. */
+static bool s_cg_readonly;
+/** @brief Falešný háček vrací stavbu RAM karty PCG-700 (dvě sady po 128 od kódu 80h). */
+static bool s_cg_first80;
+/** @brief Posun zdroje v regionu, který falešný háček hlásí. */
+static uint32_t s_cg_offset;
+/** @brief Falešný háček hlásí uložení s levým bodem v bitu 7. */
+static bool s_cg_bit7;
+/** @brief Falešný háček vrací stav okna s výběrem bez znaku. */
+static bool s_cg_no_first;
+/** @brief `detail_code`, který falešný háček vrátí (výchozí 0). */
+static int s_cg_detail_code;
+
+/**
+ * @brief Falešný háček: uloží si vstup a vyplní pevná data podle operace.
+ *
+ * Zdroj: CG-RAM MZ-800 (dvě sady po 256), znak 1 = "A" (bajty 18 24 42 7E 42 42 42 00 s levým
+ * bodem v bitu 0), znak 1 je na obrazovce ve buňkách 40, 41, 497 a liší se od CG-ROM.
+ * S `s_cg_one_set` surový region s 37 znaky. Obraz 2 x 3 body.
+ */
+static void _cg_fake_hook(st_MCP_CG_CALL *call) {
+    s_cg_calls++;
+    memcpy(&s_cg_last, call, sizeof(s_cg_last));
+    call->result = s_cg_result;
+    g_strlcpy(call->detail, "D", sizeof(call->detail));
+    g_strlcpy(call->detail2, "E", sizeof(call->detail2));
+    g_strlcpy(call->detail3, "F", sizeof(call->detail3));
+    call->detail_a = 32;
+    call->detail_b = 16;
+    call->detail_code = s_cg_detail_code;
+    st_MCP_CG_SRC_INFO *in = &call->info;
+    in->machine = 0;
+    in->source = s_cg_one_set ? 4 : 0;
+    in->writable = true;
+    in->sets = s_cg_one_set ? 1 : 2;
+    in->per_set = s_cg_one_set ? 37 : 256;
+    in->bytes = in->sets * in->per_set * 8;
+    in->first_code = 0;
+    in->bit7_left = false;
+    in->rom_comparable = !s_cg_one_set;
+    in->region_kind = s_cg_one_set ? (int)REGION_KIND_LOGICAL : (int)REGION_KIND_CGRAM_700;
+    in->region_sub_id = 0;
+    in->region_offset = 0;
+    in->bus_base = s_cg_one_set ? 0x1000u : 0xC000u;
+    in->screen_source = 0;
+    in->running = s_cg_running;
+    in->dmd = 8;
+    if (s_cg_readonly) in->writable = false;
+    if (s_cg_first80) { /* RAM karty PCG-700: dvě sady po 128 znacích od kódu 80h */
+        in->source = 2;
+        in->per_set = 128;
+        in->first_code = 0x80;
+        in->bytes = 2 * 128 * 8;
+    }
+    in->region_offset = s_cg_offset;
+    in->bit7_left = s_cg_bit7;
+    if (call->op == MCP_CG_OP_WIN_GET || call->op == MCP_CG_OP_WIN_SET || call->op == MCP_CG_OP_WIN_ACTION) {
+        /* pevný stav okna a výstup akce */
+        st_MCP_CG_WIN_STATE *st = &call->state;
+        memset(st, 0, sizeof(*st));
+        st->open = true;
+        st->source_available = st->source_writable = true;
+        st->sets = 2;
+        st->sheet_width = 32;
+        st->cols = 32;
+        st->rows = 16;
+        st->sel_col = 1;
+        st->sel_row = 2;
+        st->sel_cols = st->sel_rows = st->sel_chars = 1;
+        st->first_index = s_cg_no_first ? -1 : 65;
+        st->first_set = 1;
+        st->first_code = 65;
+        st->zoom = 9;
+        st->grid = st->canvas_grid = st->screen_grid = true;
+        st->ink = 7;
+        st->hl_changed = st->hl_screen_sel = true;
+        st->undo = 3;
+        g_strlcpy(st->undo_label, "Draw", sizeof(st->undo_label));
+        g_strlcpy(st->dialog, "", sizeof(st->dialog));
+        call->act_out.changed = 4;
+        call->act_out.conflicts = 1;
+        g_strlcpy(call->act_out.label, "Invert", sizeof(call->act_out.label));
+        call->act_out.bytes = 99;
+        call->act_out.width = 256;
+        call->act_out.height = 128;
+        call->act_out.chars = 5;
+        call->act_out.file_format = call->act.file_format;
+        call->act_out.file_bit7 = true;
+        return;
+    }
+    if (call->result != MCP_CG_OK) return;
+    st_MCP_CG_READ_OUT *r = &call->read;
+    static const uint8_t a[8] = {0x18, 0x24, 0x42, 0x7E, 0x42, 0x42, 0x42, 0x00};
+    memcpy(&r->data[8], a, 8);
+    for (unsigned i = 0; i < 512; i++) r->flags[i] = CG_F_BLANK;
+    r->flags[1] = CG_F_DIFFERS | CG_F_USED;
+    r->differs_known = !s_cg_one_set;
+    r->use_known = !s_cg_one_set;
+    r->use[1] = 3;
+    for (unsigned i = 0; i < CG_SCREEN_CELLS; i++) r->cell_char[i] = MCP_CG_NO_CHAR;
+    r->cell_char[40] = r->cell_char[41] = r->cell_char[497] = 1;
+    for (unsigned i = 0; i < 256; i++) r->ascii[i] = -1;
+    r->ascii[1] = 'A';
+    r->ascii[0] = ' ';
+    if (call->op == MCP_CG_OP_SHEET) {
+        call->sheet_out.cols = 2;
+        call->sheet_out.rows = 1;
+        call->sheet_out.chars = 512;
+        call->sheet_out.pos_char[0] = 0;
+        call->sheet_out.pos_char[1] = 257;
+        if (s_cg_one_set) { /* jedna sada 37 znaků, šířka 8: poslední řádek neúplný */
+            call->sheet_out.cols = 8;
+            call->sheet_out.rows = 5;
+            call->sheet_out.chars = 37;
+            for (unsigned i = 0; i < 40u; i++) call->sheet_out.pos_char[i] = (int16_t)(i < 37u ? (int)i : -1);
+        }
+    }
+    if (call->op == MCP_CG_OP_SCREEN_MAP) {
+        st_MCP_CG_SCREEN_OUT *s = &call->screen_out;
+        s->data_read = true;
+        s->available = !s_cg_graphics;
+        s->mode = s_cg_graphics ? MCP_CG_SCR_MZ800_GRAPHICS : MCP_CG_SCR_TEXT;
+        s->gen_source = 0;
+        s->rows_regular = true;
+        s->chr_bus = 0xD000;
+        s->attr_bus = 0xD800;
+        for (unsigned i = 0; i < CG_SCREEN_ROWS; i++) s->row_off[i] = (uint16_t)(i * 40);
+        s->chr[0] = 0x01;
+        s->attr[0] = 0x71;
+        s->chr[1] = 0x02;
+        memcpy(s->ascii, r->ascii, sizeof(s->ascii));
+        s->palette_on = s_cg_palette;
+        for (unsigned i = 0; i < 8u; i++) s->palette[i] = (uint8_t)((i + 1u) & 7u);
+    }
+    if ((call->op == MCP_CG_OP_SHEET) || (call->op == MCP_CG_OP_SCREEN_MAP && call->screen.want_image && !s_cg_graphics)) {
+        call->rgba = (uint8_t *)malloc(2 * 3 * 4);
+        memset(call->rgba, 0x80, 2 * 3 * 4);
+        call->rgba_w = 2;
+        call->rgba_h = 3;
+    }
+}
+
+/** @brief Příprava testů nástrojů: falešný háček, výsledek OK. */
+static void _cg_setup(void) {
+    memset(&s_cg_last, 0, sizeof(s_cg_last));
+    s_cg_calls = 0;
+    s_cg_result = MCP_CG_OK;
+    s_cg_running = false;
+    s_cg_one_set = false;
+    s_cg_graphics = false;
+    s_cg_palette = false;
+    s_cg_readonly = false;
+    s_cg_first80 = false;
+    s_cg_offset = 0;
+    s_cg_bit7 = false;
+    s_cg_no_first = false;
+    s_cg_detail_code = 0;
+    mcp_dispatch_set_cg_hook(_cg_fake_hook);
+}
+
+/** @brief Ověří chybu požadavku nástroje: třídu, přesný text a počet volání háčku. */
+static void _cg_expect_error(const char *line, en_MCP_DISPATCH_RESULT want_rc, const char *want_msg, int hook_calls) {
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    const int before = s_cg_calls;
+    _pw_request(line, &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(want_rc, rc, line);
+    TEST_ASSERT_FALSE_MESSAGE(json_object_get_boolean_member(o, "success"), line);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(want_msg, json_object_get_string_member(o, "error"), line);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(before + hook_calls, s_cg_calls, line);
+    g_object_unref(p);
+}
+
+/** @brief Bez háčku vrátí všechny tři nástroje text "not available" a úloha na vlákně UI se nespustí. */
+void test_cg_tools_without_hook(void) {
+    mcp_dispatch_set_cg_hook(NULL);
+    static const char *const lines[] = {
+        "{\"type\":\"request\",\"req_id\":1,\"cmd\":\"cg_chars_read\"}",
+        "{\"type\":\"request\",\"req_id\":2,\"cmd\":\"cg_sheet_png\"}",
+        "{\"type\":\"request\",\"req_id\":3,\"cmd\":\"cg_screen_map\"}",
+    };
+    for (size_t i = 0; i < sizeof(lines) / sizeof(lines[0]); i++)
+        _cg_expect_error(lines[i], MCP_DISPATCH_INVALID_PARAMS, "character generator tools are not available in this build", 0);
+    TEST_ASSERT_EQUAL_INT(0, g_stub_ui_call.calls);
+}
+
+/** @brief cg_chars_read: výchozí hodnoty došly háčku, tvar odpovědi včetně `null`, `code_hex`, `source`. */
+void test_cg_chars_read_response(void) {
+    _cg_setup();
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    _pw_request("{\"type\":\"request\",\"req_id\":10,\"cmd\":\"cg_chars_read\",\"data\":{\"codes\":[1,2]}}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_EQUAL_INT(1, s_cg_calls);
+    TEST_ASSERT_EQUAL_INT(MCP_CG_OP_CHARS_READ, s_cg_last.op);
+    TEST_ASSERT_EQUAL_INT(MCP_CG_SRC_AUTO, s_cg_last.src.source);
+    TEST_ASSERT_FALSE(s_cg_last.ascii_jp);
+    JsonObject *d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_INT(2, json_object_get_int_member(d, "count"));
+    TEST_ASSERT_EQUAL_INT(1, json_object_get_int_member(d, "set"));
+    TEST_ASSERT_EQUAL_STRING("bit0_left", json_object_get_string_member(d, "bytes_bit_order"));
+    TEST_ASSERT_EQUAL_STRING("left_to_right", json_object_get_string_member(d, "dots_order"));
+    TEST_ASSERT_FALSE(json_object_has_member(d, "warning"));
+    JsonArray *chars = json_object_get_array_member(d, "chars");
+    JsonObject *c = json_array_get_object_element(chars, 0);
+    TEST_ASSERT_EQUAL_INT(1, json_object_get_int_member(c, "index"));
+    TEST_ASSERT_EQUAL_INT(1, json_object_get_int_member(c, "code"));
+    TEST_ASSERT_EQUAL_STRING("0x01", json_object_get_string_member(c, "code_hex"));
+    TEST_ASSERT_EQUAL_INT('A', json_object_get_int_member(c, "ascii"));
+    TEST_ASSERT_EQUAL_STRING("A", json_object_get_string_member(c, "ascii_char"));
+    TEST_ASSERT_FALSE(json_object_get_boolean_member(c, "blank"));
+    TEST_ASSERT_TRUE(json_object_get_boolean_member(c, "differs_from_cgrom"));
+    TEST_ASSERT_EQUAL_INT(3, json_object_get_int_member(c, "use_count"));
+    JsonArray *cells = json_object_get_array_member(c, "cells");
+    TEST_ASSERT_EQUAL_UINT(3, json_array_get_length(cells));
+    TEST_ASSERT_EQUAL_INT(497, json_array_get_int_element(cells, 2));
+    TEST_ASSERT_EQUAL_STRING("1824427E42424200", json_object_get_string_member(c, "bytes"));
+    JsonArray *dots = json_object_get_array_member(c, "dots");
+    TEST_ASSERT_EQUAL_STRING("00011000", json_array_get_string_element(dots, 0));
+    TEST_ASSERT_EQUAL_STRING("01111110", json_array_get_string_element(dots, 3));
+    JsonObject *c2 = json_array_get_object_element(chars, 1);
+    TEST_ASSERT_TRUE(json_node_is_null(json_object_get_member(c2, "ascii")));
+    TEST_ASSERT_FALSE(json_object_has_member(c2, "ascii_char"));
+    TEST_ASSERT_TRUE(json_object_get_boolean_member(c2, "blank"));
+    JsonObject *s = json_object_get_object_member(d, "source");
+    TEST_ASSERT_EQUAL_STRING("mz800", json_object_get_string_member(s, "machine"));
+    TEST_ASSERT_EQUAL_STRING("cgram", json_object_get_string_member(s, "name"));
+    TEST_ASSERT_EQUAL_INT(256, json_object_get_int_member(s, "chars_per_set"));
+    TEST_ASSERT_EQUAL_STRING("bit0_left", json_object_get_string_member(s, "stored_bit_order"));
+    TEST_ASSERT_EQUAL_STRING("cgram", json_object_get_string_member(s, "screen_source"));
+    TEST_ASSERT_EQUAL_STRING("cgram_700", json_object_get_string_member(s, "region"));
+    TEST_ASSERT_EQUAL_INT(0xC000, json_object_get_int_member(s, "bus_base"));
+    TEST_ASSERT_EQUAL_STRING("0xC000", json_object_get_string_member(s, "bus_base_hex"));
+    TEST_ASSERT_EQUAL_INT(8, json_object_get_int_member(s, "dmd"));
+    TEST_ASSERT_FALSE(json_object_get_boolean_member(s, "picture_mode"));
+    TEST_ASSERT_FALSE(json_object_has_member(s, "pcg700_connected"));
+    g_object_unref(p);
+
+    /* bajty v pořadí bit7_left jsou obrácené, pole to říká; běžící emulace = warning */
+    s_cg_running = true;
+    _pw_request("{\"type\":\"request\",\"req_id\":11,\"cmd\":\"cg_chars_read\",\"data\":{\"codes\":[1],\"bytes_bit_order\":\"bit7_left\","
+                "\"want_dots\":false,\"want_cells\":false,\"ascii\":\"jp\",\"source\":\"cgram\"}}",
+                &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_TRUE(s_cg_last.ascii_jp);
+    TEST_ASSERT_EQUAL_INT(0, s_cg_last.src.source);
+    d = json_object_get_object_member(o, "data");
+    c = json_array_get_object_element(json_object_get_array_member(d, "chars"), 0);
+    TEST_ASSERT_EQUAL_STRING("bit7_left", json_object_get_string_member(d, "bytes_bit_order"));
+    TEST_ASSERT_EQUAL_STRING("1824427E42424200", json_object_get_string_member(c, "bytes")); /* souměrný vzor */
+    TEST_ASSERT_FALSE(json_object_has_member(c, "dots"));
+    TEST_ASSERT_FALSE(json_object_has_member(c, "cells"));
+    TEST_ASSERT_EQUAL_STRING("the emulator is running: the data may come from different moments of a frame; pause it for an exact result",
+                             json_object_get_string_member(d, "warning"));
+    g_object_unref(p);
+
+    /* filtr a rozsah: first + last, jen znaky na obrazovce */
+    s_cg_running = false;
+    _pw_request("{\"type\":\"request\",\"req_id\":12,\"cmd\":\"cg_chars_read\",\"data\":{\"first\":0,\"last\":15,\"filter\":\"used\"}}", &p, &o,
+                &rc);
+    d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_INT(1, json_object_get_int_member(d, "count"));
+    g_object_unref(p);
+
+    /* zdroj s jednou sadou: code_hex na tři číslice, ascii null, neznámé příznaky null */
+    s_cg_one_set = true;
+    _pw_request("{\"type\":\"request\",\"req_id\":13,\"cmd\":\"cg_chars_read\",\"data\":{\"source\":\"region\",\"region\":\"logical\","
+                "\"region_offset\":4096,\"region_bit_order\":\"bit7_left\",\"codes\":[36]}}",
+                &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_EQUAL_INT(4, s_cg_last.src.source);
+    TEST_ASSERT_EQUAL_INT((int)REGION_KIND_LOGICAL, s_cg_last.src.region_kind);
+    TEST_ASSERT_EQUAL_UINT32(4096, s_cg_last.src.region_offset);
+    TEST_ASSERT_TRUE(s_cg_last.src.region_bit7);
+    d = json_object_get_object_member(o, "data");
+    c = json_array_get_object_element(json_object_get_array_member(d, "chars"), 0);
+    TEST_ASSERT_EQUAL_STRING("0x024", json_object_get_string_member(c, "code_hex"));
+    TEST_ASSERT_TRUE(json_node_is_null(json_object_get_member(c, "ascii")));
+    TEST_ASSERT_TRUE(json_node_is_null(json_object_get_member(c, "differs_from_cgrom")));
+    TEST_ASSERT_TRUE(json_node_is_null(json_object_get_member(c, "use_count")));
+    g_object_unref(p);
+    mcp_dispatch_set_cg_hook(NULL);
+}
+
+/** @brief Chyby parametrů (háček se nevolá) a RANGE_OUT a filtr z `info` (háček se volá). */
+void test_cg_chars_read_params(void) {
+    _cg_setup();
+    static const struct {
+        const char *data;
+        const char *msg;
+    } bad[] = {
+        {"{\"set\":3}", "Invalid parameters: 'set' must be 1 to 2"},
+        {"{\"codes\":[]}", "Invalid parameters: 'codes' must be an array of 1 to 256 different codes 0 to 511"},
+        {"{\"codes\":[5,5]}", "Invalid parameters: 'codes' must be an array of 1 to 256 different codes 0 to 511"},
+        {"{\"codes\":[5],\"first\":1}", "Invalid parameters: use either 'codes' or 'first' and 'last'"},
+        {"{\"first\":5,\"last\":4}", "Invalid parameters: 'first' must not be greater than 'last'"},
+        {"{\"filter\":\"x\"}", "Invalid parameters: 'filter' must be 'all', 'nonblank', 'used' or 'differs'"},
+        {"{\"region\":\"ram\"}", "Invalid parameters: 'region' is only valid with source 'region'"},
+        {"{\"source\":\"region\"}", "Invalid parameters: 'region' must be a region kind from regions_list (required with source 'region')"},
+        {"{\"source\":\"x\"}",
+         "Invalid parameters: 'source' must be 'auto', 'cgram', 'cgrom', 'pcg700_ram', 'pcg700_effective' or 'region'"},
+        {"{\"want_bytes\":1}", "Invalid parameters: 'want_bytes' must be a boolean"},
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        char line[512];
+        g_snprintf(line, sizeof(line), "{\"type\":\"request\",\"req_id\":20,\"cmd\":\"cg_chars_read\",\"data\":%s}", bad[i].data);
+        _cg_expect_error(line, MCP_DISPATCH_INVALID_PARAMS, bad[i].msg, 0);
+    }
+    /* proti stavbě zdroje (háček se volá) */
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":21,\"cmd\":\"cg_chars_read\",\"data\":{\"first\":240,\"last\":511}}",
+                     MCP_DISPATCH_INVALID_PARAMS, "the characters must lie within the source (set 1 to 2, codes 0x00 to 0xFF)", 1);
+    s_cg_one_set = true;
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":22,\"cmd\":\"cg_chars_read\",\"data\":{\"set\":2}}", MCP_DISPATCH_INVALID_PARAMS,
+                     "the characters must lie within the source (set 1 to 1, codes 0x00 to 0x24)", 1);
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":23,\"cmd\":\"cg_chars_read\",\"data\":{\"filter\":\"used\"}}", MCP_DISPATCH_INVALID_PARAMS,
+                     "Invalid parameters: filter 'used' is not available for this source or screen mode", 1);
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":24,\"cmd\":\"cg_chars_read\",\"data\":{\"filter\":\"differs\"}}",
+                     MCP_DISPATCH_INVALID_PARAMS, "Invalid parameters: filter 'differs' is not available for this source or screen mode", 1);
+    s_cg_one_set = false;
+    /* kód pod prvním kódem zdroje (RAM karty PCG-700 od kódu 80h) */
+    s_cg_first80 = true;
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":26,\"cmd\":\"cg_chars_read\",\"data\":{\"codes\":[64]}}", MCP_DISPATCH_INVALID_PARAMS,
+                     "the characters must lie within the source (set 1 to 2, codes 0x80 to 0xFF)", 1);
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":27,\"cmd\":\"cg_chars_read\",\"data\":{\"first\":64,\"last\":200}}",
+                     MCP_DISPATCH_INVALID_PARAMS, "the characters must lie within the source (set 1 to 2, codes 0x80 to 0xFF)", 1);
+    s_cg_first80 = false;
+    /* obecná brána dispatch má přednost: expected_state_rev u čtecího nástroje */
+    const int before = s_cg_calls;
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    _pw_request("{\"type\":\"request\",\"req_id\":25,\"cmd\":\"cg_chars_read\",\"data\":{\"expected_state_rev\":1}}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_INVALID_PARAMS, rc);
+    TEST_ASSERT_EQUAL_INT(before, s_cg_calls);
+    g_object_unref(p);
+    mcp_dispatch_set_cg_hook(NULL);
+}
+
+/** @brief cg_sheet_png: výchozí hodnoty, PNG, kódy řádků; chyby parametrů. */
+void test_cg_sheet_png(void) {
+    _cg_setup();
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    _pw_request("{\"type\":\"request\",\"req_id\":30,\"cmd\":\"cg_sheet_png\"}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_EQUAL_INT(MCP_CG_OP_SHEET, s_cg_last.op);
+    TEST_ASSERT_EQUAL_UINT(0, s_cg_last.sheet.set);
+    TEST_ASSERT_EQUAL_UINT(32, s_cg_last.sheet.width);
+    TEST_ASSERT_EQUAL_INT(0, s_cg_last.sheet.place);
+    TEST_ASSERT_EQUAL_UINT(2, s_cg_last.sheet.scale);
+    TEST_ASSERT_FALSE(s_cg_last.sheet.grid);
+    TEST_ASSERT_EQUAL_UINT(7, s_cg_last.sheet.ink);
+    TEST_ASSERT_EQUAL_UINT(0, s_cg_last.sheet.paper);
+    JsonObject *d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_STRING("png", json_object_get_string_member(d, "format"));
+    TEST_ASSERT_EQUAL_INT(2, json_object_get_int_member(d, "width"));
+    TEST_ASSERT_EQUAL_INT(3, json_object_get_int_member(d, "height"));
+    TEST_ASSERT_TRUE(json_object_has_member(d, "data_b64"));
+    TEST_ASSERT_TRUE(json_object_has_member(d, "image_sha256"));
+    TEST_ASSERT_EQUAL_INT(2, json_object_get_int_member(d, "sheet_cols"));
+    TEST_ASSERT_EQUAL_INT(512, json_object_get_int_member(d, "chars"));
+    TEST_ASSERT_EQUAL_STRING("stacked", json_object_get_string_member(d, "sets_place"));
+    JsonArray *rows = json_object_get_array_member(d, "code_rows");
+    TEST_ASSERT_EQUAL_STRING("1:00 2:01", json_array_get_string_element(rows, 0));
+    TEST_ASSERT_TRUE(json_object_has_member(d, "source"));
+    g_object_unref(p);
+
+    /* zdroj s jednou sadou a neúplným posledním řádkem: kódy o třech číslicích, prázdná místa "---" */
+    s_cg_one_set = true;
+    _pw_request("{\"type\":\"request\",\"req_id\":32,\"cmd\":\"cg_sheet_png\",\"data\":{\"sheet_width\":8}}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    d = json_object_get_object_member(o, "data");
+    rows = json_object_get_array_member(d, "code_rows");
+    TEST_ASSERT_EQUAL_UINT(5, json_array_get_length(rows));
+    TEST_ASSERT_EQUAL_STRING("000 001 002 003 004 005 006 007", json_array_get_string_element(rows, 0));
+    TEST_ASSERT_EQUAL_STRING("020 021 022 023 024 --- --- ---", json_array_get_string_element(rows, 4));
+    TEST_ASSERT_EQUAL_INT(37, json_object_get_int_member(d, "chars"));
+    g_object_unref(p);
+    s_cg_one_set = false;
+
+    static const struct {
+        const char *data;
+        const char *msg;
+    } bad[] = {
+        {"{\"sheet_width\":3}", "Invalid parameters: 'sheet_width' must be 4 to 64"},
+        {"{\"scale\":9}", "Invalid parameters: 'scale' must be 1 to 8"},
+        {"{\"ink\":3,\"paper\":3}", "Invalid parameters: 'ink' and 'paper' must differ"},
+        {"{\"set\":3}", "Invalid parameters: 'set' must be 0 to 2"},
+        {"{\"sets_place\":\"x\"}", "Invalid parameters: 'sets_place' must be 'stacked' or 'side'"},
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        char line[512];
+        g_snprintf(line, sizeof(line), "{\"type\":\"request\",\"req_id\":31,\"cmd\":\"cg_sheet_png\",\"data\":%s}", bad[i].data);
+        _cg_expect_error(line, MCP_DISPATCH_INVALID_PARAMS, bad[i].msg, 0);
+    }
+    mcp_dispatch_set_cg_hook(NULL);
+}
+
+/** @brief cg_screen_map: text, buňky, obraz, bez textu na obrazovce; obdélník mimo 40 x 25. */
+void test_cg_screen_map(void) {
+    _cg_setup();
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    _pw_request("{\"type\":\"request\",\"req_id\":40,\"cmd\":\"cg_screen_map\",\"data\":{\"cols\":3,\"rows\":1,\"image\":true}}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_EQUAL_INT(MCP_CG_OP_SCREEN_MAP, s_cg_last.op);
+    TEST_ASSERT_TRUE(s_cg_last.screen.want_image);
+    TEST_ASSERT_EQUAL_UINT(2, s_cg_last.screen.scale);
+    JsonObject *d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_TRUE(json_object_get_boolean_member(d, "available"));
+    TEST_ASSERT_EQUAL_STRING("text", json_object_get_string_member(d, "mode"));
+    TEST_ASSERT_EQUAL_STRING("cgram", json_object_get_string_member(d, "generator"));
+    TEST_ASSERT_EQUAL_UINT(25, json_array_get_length(json_object_get_array_member(d, "row_offsets")));
+    TEST_ASSERT_EQUAL_STRING("01 02 00", json_array_get_string_element(json_object_get_array_member(d, "code_rows"), 0));
+    TEST_ASSERT_EQUAL_STRING("71 00 00", json_array_get_string_element(json_object_get_array_member(d, "attr_rows"), 0));
+    TEST_ASSERT_EQUAL_STRING("A. ", json_array_get_string_element(json_object_get_array_member(d, "text_rows"), 0));
+    JsonObject *img = json_object_get_object_member(d, "image");
+    TEST_ASSERT_EQUAL_INT(2, json_object_get_int_member(img, "width"));
+    TEST_ASSERT_EQUAL_INT(2, json_object_get_int_member(img, "scale"));
+    g_object_unref(p);
+
+    _pw_request("{\"type\":\"request\",\"req_id\":41,\"cmd\":\"cg_screen_map\",\"data\":{\"cols\":1,\"rows\":1,\"format\":\"cells\"}}", &p, &o, &rc);
+    d = json_object_get_object_member(o, "data");
+    JsonObject *c = json_array_get_object_element(json_object_get_array_member(d, "cells"), 0);
+    TEST_ASSERT_EQUAL_INT(0xD000, json_object_get_int_member(c, "addr"));
+    TEST_ASSERT_EQUAL_STRING("0xD800", json_object_get_string_member(c, "attr_addr_hex"));
+    TEST_ASSERT_EQUAL_STRING("0x71", json_object_get_string_member(c, "attr_hex"));
+    TEST_ASSERT_EQUAL_INT(1, json_object_get_int_member(c, "set"));
+    TEST_ASSERT_EQUAL_INT(7, json_object_get_int_member(c, "fg"));
+    TEST_ASSERT_EQUAL_INT(1, json_object_get_int_member(c, "bg"));
+    TEST_ASSERT_EQUAL_INT(7, json_object_get_int_member(c, "fg_screen"));
+    TEST_ASSERT_EQUAL_INT(1, json_object_get_int_member(c, "bg_screen"));
+    TEST_ASSERT_EQUAL_INT('A', json_object_get_int_member(c, "ascii"));
+    TEST_ASSERT_FALSE(json_object_has_member(d, "image"));
+    TEST_ASSERT_FALSE(json_object_has_member(d, "palette"));
+    g_object_unref(p);
+
+    /* paleta MZ-1500: fg a bg zůstanou barvy atributu, fg_screen a bg_screen jsou po paletě */
+    s_cg_palette = true;
+    _pw_request("{\"type\":\"request\",\"req_id\":45,\"cmd\":\"cg_screen_map\",\"data\":{\"cols\":1,\"rows\":1,\"format\":\"cells\"}}", &p, &o, &rc);
+    d = json_object_get_object_member(o, "data");
+    c = json_array_get_object_element(json_object_get_array_member(d, "cells"), 0);
+    TEST_ASSERT_EQUAL_INT(7, json_object_get_int_member(c, "fg"));
+    TEST_ASSERT_EQUAL_INT(1, json_object_get_int_member(c, "bg"));
+    TEST_ASSERT_EQUAL_INT(0, json_object_get_int_member(c, "fg_screen"));
+    TEST_ASSERT_EQUAL_INT(2, json_object_get_int_member(c, "bg_screen"));
+    JsonArray *pal = json_object_get_array_member(d, "palette");
+    TEST_ASSERT_NOT_NULL(pal);
+    TEST_ASSERT_EQUAL_UINT(8, json_array_get_length(pal));
+    TEST_ASSERT_EQUAL_INT(1, json_array_get_int_element(pal, 0));
+    TEST_ASSERT_EQUAL_INT(0, json_array_get_int_element(pal, 7));
+    g_object_unref(p);
+    s_cg_palette = false;
+
+    s_cg_graphics = true;
+    _pw_request("{\"type\":\"request\",\"req_id\":42,\"cmd\":\"cg_screen_map\",\"data\":{\"image\":true}}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_FALSE(json_object_get_boolean_member(d, "available"));
+    TEST_ASSERT_EQUAL_STRING("mz800_graphics_mode", json_object_get_string_member(d, "reason"));
+    TEST_ASSERT_EQUAL_INT(8, json_object_get_int_member(d, "dmd"));
+    TEST_ASSERT_FALSE(json_object_has_member(d, "image"));
+    TEST_ASSERT_FALSE(json_object_has_member(d, "warning"));
+    g_object_unref(p);
+
+    /* bez textu na obrazovce s 'path': úspěch, soubor nevznikne, upozornění */
+    _pw_request("{\"type\":\"request\",\"req_id\":46,\"cmd\":\"cg_screen_map\",\"data\":{\"path\":\"never_written.png\"}}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_FALSE(json_object_get_boolean_member(d, "available"));
+    TEST_ASSERT_EQUAL_STRING("no text screen: no image was written to 'path'", json_object_get_string_member(d, "warning"));
+    TEST_ASSERT_FALSE(g_file_test("never_written.png", G_FILE_TEST_EXISTS));
+    g_object_unref(p);
+    s_cg_running = true;
+    _pw_request("{\"type\":\"request\",\"req_id\":47,\"cmd\":\"cg_screen_map\",\"data\":{\"path\":\"never_written.png\"}}", &p, &o, &rc);
+    d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_NOT_NULL(strstr(json_object_get_string_member(d, "warning"), "; no text screen: no image was written to 'path'"));
+    g_object_unref(p);
+    s_cg_running = false;
+
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":43,\"cmd\":\"cg_screen_map\",\"data\":{\"col\":39,\"cols\":2}}", MCP_DISPATCH_INVALID_PARAMS,
+                     "the cell rectangle must lie within 40 x 25", 0);
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":44,\"cmd\":\"cg_screen_map\",\"data\":{\"format\":\"x\"}}", MCP_DISPATCH_INVALID_PARAMS,
+                     "Invalid parameters: 'format' must be 'text' or 'cells'", 0);
+    mcp_dispatch_set_cg_hook(NULL);
+}
+
+/** @brief Každý výsledek výčtu má vlastní text (žádné dva stejné, žádný nespadne do výchozí větve). */
+void test_cg_result_texts(void) {
+    _cg_setup();
+    char seen[MCP_CG_RESULT_COUNT][1280];
+    for (int r = 1; r < MCP_CG_RESULT_COUNT; r++) {
+        s_cg_result = r;
+        JsonParser *p = NULL;
+        JsonObject *o = NULL;
+        en_MCP_DISPATCH_RESULT rc;
+        _pw_request("{\"type\":\"request\",\"req_id\":50,\"cmd\":\"cg_chars_read\"}", &p, &o, &rc);
+        TEST_ASSERT_NOT_EQUAL(MCP_DISPATCH_OK, rc);
+        const char *msg = json_object_get_string_member(o, "error");
+        TEST_ASSERT_NULL_MESSAGE(strstr(msg, "character generator tool failed"), msg);
+        g_strlcpy(seen[r], msg, sizeof(seen[r]));
+        for (int k = 1; k < r; k++) TEST_ASSERT_TRUE_MESSAGE(strcmp(seen[k], msg) != 0, msg);
+        g_object_unref(p);
+    }
+    /* texty, které rozlišují akce okna */
+    s_cg_result = MCP_CG_NO_CGROM;
+    s_cg_detail_code = MCP_CG_NO_CGROM_ORIGINAL;
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":57,\"cmd\":\"cg_chars_read\"}", MCP_DISPATCH_EMU_ERROR,
+                     "the original CG-ROM (of the installed ROM) is not known; there is nothing to revert to", 1);
+    s_cg_detail_code = 0;
+    s_cg_result = MCP_CG_REPLAY_PAUSE;
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":58,\"cmd\":\"cg_chars_read\"}", MCP_DISPATCH_EMU_ERROR,
+                     "while recording a replay, writes are refused in a pause between frame boundaries; run the emulation and pause it "
+                     "again; nothing was written",
+                     1);
+    s_cg_result = MCP_CG_NEEDS_CGROM_SOURCE;
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":59,\"cmd\":\"cg_chars_read\"}", MCP_DISPATCH_INVALID_PARAMS,
+                     "this action works on the CG-ROM shown in the window (copy_to_cgram with scope 'everything' does not): set source "
+                     "'cgrom' first",
+                     1);
+    /* hodnota mimo výčet = výchozí větev */
+    s_cg_result = MCP_CG_RESULT_COUNT + 5;
+    char want[96];
+    g_snprintf(want, sizeof(want), "character generator tool failed (result %d)", MCP_CG_RESULT_COUNT + 5);
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":51,\"cmd\":\"cg_chars_read\"}", MCP_DISPATCH_EMU_ERROR, want, 1);
+    /* nevyzvednutý požadavek */
+    s_cg_result = MCP_CG_OK;
+    g_stub_ui_call.fail = true;
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":52,\"cmd\":\"cg_sheet_png\"}", MCP_DISPATCH_EMU_ERROR,
+                     "the user interface did not take the request within 2000 ms; nothing was done", 0);
+    /* nevyzvednutý požadavek při ukončování aplikace */
+    g_stub_ui_call.ending = true;
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":54,\"cmd\":\"cg_sheet_png\"}", MCP_DISPATCH_EMU_ERROR,
+                     "the emulator is shutting down; nothing was done", 0);
+    g_stub_ui_call.fail = false;
+    /* stroj nepřipravený: při startu a při ukončování */
+    s_cg_result = MCP_CG_NOT_READY;
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":55,\"cmd\":\"cg_sheet_png\"}", MCP_DISPATCH_EMU_ERROR,
+                     "the emulator is shutting down; nothing was done", 1);
+    g_stub_ui_call.ending = false;
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":56,\"cmd\":\"cg_sheet_png\"}", MCP_DISPATCH_EMU_ERROR,
+                     "the emulator is still starting; try again", 1);
+    s_cg_result = MCP_CG_OK;
+    /* hist_in_past čte úloha na vlákně UI (obrácení mezi přijetím a úlohou) */
+    g_stub_replay.hist_past = false;
+    g_stub_ui_call.flip_hist_past = true;
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    _pw_request("{\"type\":\"request\",\"req_id\":53,\"cmd\":\"cg_screen_map\"}", &p, &o, &rc);
+    TEST_ASSERT_TRUE(s_cg_last.hist_in_past);
+    g_object_unref(p);
+    g_stub_ui_call.flip_hist_past = false;
+    mcp_dispatch_set_cg_hook(NULL);
+}
+
+/* ================================================================
+ * Zápis znaků (cg_chars_write)
+ * ================================================================ */
+
+/** @brief Příprava testů zápisu: falešný háček a výčet regionů znakového generátoru ve stubu. */
+static void _cgw_setup(void) {
+    _cg_setup();
+    g_stub_state.cg_regions = true;
+    g_stub_state.cg_gen = 40;
+    g_stub_state.cg_enum_calls = 0;
+    g_stub_state.cg_cgram_absent = false;
+    g_stub_state.wm_calls = 0;
+    g_stub_state.wm_mode = 0;
+    g_stub_state.wm_stale_left = 0;
+}
+
+/** @brief Řetězec JSON 8 řádků bodů: první řádek @p row0, ostatní nulové. */
+#define CGW_DOTS(row0) "[\"" row0 "\",\"00000000\",\"00000000\",\"00000000\",\"00000000\",\"00000000\",\"00000000\",\"00000000\"]"
+
+/** @brief cg_chars_write: každá chyba parametrů má vlastní text; háček ani fronta se nezavolají. */
+void test_cg_chars_write_params(void) {
+    _cgw_setup();
+    static const char *const src_msg = "Invalid parameters: 'source' must name a writable source: 'cgram', 'cgrom' or 'pcg700_ram'";
+    static const char *const list_msg = "Invalid parameters: 'chars' must be an array of 1 to 512 characters with distinct set and code";
+    static const struct {
+        const char *data;
+        const char *msg;
+    } cases[] = {
+        {"{\"chars\":[{\"code\":1,\"dots\":" CGW_DOTS("10000000") "}]}", src_msg},
+        {"{\"source\":\"auto\",\"chars\":[]}", src_msg},
+        {"{\"source\":\"region\",\"chars\":[]}", src_msg},
+        {"{\"source\":\"pcg700_effective\",\"chars\":[]}", src_msg},
+        {"{\"source\":\"cgram\"}", list_msg},
+        {"{\"source\":\"cgram\",\"chars\":[]}", list_msg},
+        {"{\"source\":\"cgram\",\"chars\":{}}", list_msg},
+        {"{\"source\":\"cgram\",\"chars\":[{\"dots\":" CGW_DOTS("10000000") "}]}", "Invalid parameters: chars[0]: give 'code' and either 'dots' or 'bytes'"},
+        {"{\"source\":\"cgram\",\"chars\":[{\"code\":1,\"dots\":" CGW_DOTS("10000000") ",\"bytes\":\"0000000000000000\"}]}",
+         "Invalid parameters: chars[0]: give 'code' and either 'dots' or 'bytes'"},
+        {"{\"source\":\"cgram\",\"chars\":[5]}", "Invalid parameters: chars[0]: give 'code' and either 'dots' or 'bytes'"},
+        {"{\"source\":\"cgram\",\"chars\":[{\"code\":256,\"dots\":" CGW_DOTS("10000000") "}]}", "Invalid parameters: chars[0]: 'code' must be an integer 0 to 255"},
+        {"{\"source\":\"cgram\",\"chars\":[{\"set\":3,\"code\":1,\"dots\":" CGW_DOTS("10000000") "}]}", "Invalid parameters: chars[0]: 'set' must be 1 or 2"},
+        {"{\"source\":\"cgram\",\"chars\":[{\"code\":1,\"dots\":[\"1\"]}]}", "Invalid parameters: chars[0]: invalid dots"},
+        {"{\"source\":\"cgram\",\"chars\":[{\"code\":1,\"dots\":" CGW_DOTS("10000002") "}]}", "Invalid parameters: chars[0]: invalid dots"},
+        {"{\"source\":\"cgram\",\"bytes_bit_order\":\"bit0_left\",\"chars\":[{\"code\":1,\"bytes\":\"0123\"}]}", "Invalid parameters: chars[0]: invalid bytes"},
+        /* chyba ve druhé položce: nepošle se nic */
+        {"{\"source\":\"cgram\",\"bytes_bit_order\":\"bit0_left\",\"chars\":[{\"code\":1,\"bytes\":\"0000000000000000\"},{\"code\":2,\"bytes\":\"zz\"}]}",
+         "Invalid parameters: chars[1]: invalid bytes"},
+        {"{\"source\":\"cgram\",\"chars\":[{\"code\":5,\"dots\":" CGW_DOTS("10000000") "},{\"set\":1,\"code\":5,\"dots\":" CGW_DOTS("10000000") "}]}", list_msg},
+        {"{\"source\":\"cgram\",\"chars\":[{\"code\":5,\"bytes\":\"0000000000000000\"}]}",
+         "Invalid parameters: 'bytes_bit_order' is required when a character is given as 'bytes'"},
+        {"{\"source\":\"cgram\",\"bytes_bit_order\":\"left\",\"chars\":[{\"code\":5,\"dots\":" CGW_DOTS("10000000") "}]}",
+         "Invalid parameters: 'bytes_bit_order' must be 'bit0_left' or 'bit7_left'"},
+        {"{\"source\":\"cgram\",\"refresh\":\"x\",\"chars\":[{\"code\":5,\"dots\":" CGW_DOTS("10000000") "}]}", "Invalid parameters: 'refresh' must be a boolean"},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        char line[1024];
+        g_snprintf(line, sizeof(line), "{\"type\":\"request\",\"req_id\":%u,\"cmd\":\"cg_chars_write\",\"data\":%s}", (unsigned)(60 + i), cases[i].data);
+        _cg_expect_error(line, MCP_DISPATCH_INVALID_PARAMS, cases[i].msg, 0);
+    }
+    TEST_ASSERT_EQUAL_INT(0, g_stub_state.cg_enum_calls);
+    TEST_ASSERT_EQUAL_INT(0, g_stub_state.wm_calls);
+    mcp_dispatch_set_cg_hook(NULL);
+}
+
+/** @brief cg_chars_write: pořadí bitů vstupu, úseky a offsety dávky, tvar odpovědi. */
+void test_cg_chars_write_batch(void) {
+    _cgw_setup();
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    /* 41h a 42h sady 1 (jeden úsek) a 41h sady 2; "10000000" = levý bod = bajt 01h při uložení bit0_left;
+     * "80..." s bit7_left = levý bod = 01h; "01..." s bit7_left = pravý bod = 80h */
+    _pw_request("{\"type\":\"request\",\"req_id\":90,\"cmd\":\"cg_chars_write\",\"data\":{\"source\":\"cgram\",\"bytes_bit_order\":\"bit7_left\","
+                "\"chars\":[{\"set\":2,\"code\":65,\"bytes\":\"0100000000000000\"},{\"code\":65,\"dots\":" CGW_DOTS("10000000") "},"
+                "{\"code\":66,\"bytes\":\"8000000000000000\"}]}}",
+                &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, g_stub_state.cg_enum_calls, "region enumeration");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(MCP_DISPATCH_OK, rc, json_object_get_string_member(o, "error"));
+    TEST_ASSERT_EQUAL_INT(1, s_cg_calls);
+    TEST_ASSERT_EQUAL_INT(MCP_CG_OP_SOURCE_INFO, s_cg_last.op);
+    TEST_ASSERT_EQUAL_INT(0, s_cg_last.src.source);
+    TEST_ASSERT_EQUAL_INT(1, g_stub_state.cg_enum_calls);
+    TEST_ASSERT_EQUAL_INT(1, g_stub_state.wm_calls);
+    TEST_ASSERT_EQUAL_UINT(2, g_stub_state.wm_count);
+    TEST_ASSERT_EQUAL_INT(7, g_stub_state.wm_items[0].region_id);
+    TEST_ASSERT_EQUAL_HEX32(0x208, g_stub_state.wm_items[0].offset);
+    TEST_ASSERT_EQUAL_UINT32(16, g_stub_state.wm_items[0].len);
+    TEST_ASSERT_EQUAL_HEX32(0xA08, g_stub_state.wm_items[1].offset);
+    TEST_ASSERT_EQUAL_UINT32(8, g_stub_state.wm_items[1].len);
+    TEST_ASSERT_EQUAL_UINT32(41, g_stub_state.wm_gen);
+    TEST_ASSERT_EQUAL_UINT8(1, g_stub_state.wm_refresh);
+    static const uint8_t want[24] = {0x01, 0, 0, 0, 0, 0, 0, 0, 0x01, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0, 0, 0, 0, 0};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want, g_stub_state.wm_data, 24);
+    JsonObject *d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_INT(3, json_object_get_int_member(d, "written"));
+    TEST_ASSERT_EQUAL_INT(24, json_object_get_int_member(d, "bytes"));
+    TEST_ASSERT_EQUAL_INT(2, json_object_get_int_member(d, "items"));
+    TEST_ASSERT_TRUE(json_object_get_boolean_member(d, "refresh"));
+    TEST_ASSERT_EQUAL_STRING("cgram", json_object_get_string_member(d, "source"));
+    TEST_ASSERT_TRUE(json_object_has_member(d, "state_rev"));
+    JsonArray *chars = json_object_get_array_member(d, "chars");
+    TEST_ASSERT_EQUAL_UINT(3, json_array_get_length(chars));
+    static const int want_sc[3][2] = {{1, 65}, {1, 66}, {2, 65}};
+    for (unsigned i = 0; i < 3; i++) {
+        JsonObject *c = json_array_get_object_element(chars, i);
+        TEST_ASSERT_EQUAL_INT(want_sc[i][0], json_object_get_int_member(c, "set"));
+        TEST_ASSERT_EQUAL_INT(want_sc[i][1], json_object_get_int_member(c, "code"));
+        TEST_ASSERT_EQUAL_STRING(want_sc[i][1] == 65 ? "0x41" : "0x42", json_object_get_string_member(c, "code_hex"));
+    }
+    g_object_unref(p);
+
+    /* bit0_left: "80..." = pravý bod = 80h; posun zdroje v regionu se přičte; refresh false dojde;
+     * uložení s levým bodem v bitu 7: "10000000" = 80h */
+    s_cg_offset = 0x100;
+    s_cg_bit7 = true;
+    s_cg_first80 = true; /* 2 KB zdroje od posunu 100h se do regionu 4 KB vejdou; znak 81h = index 1 */
+    _pw_request("{\"type\":\"request\",\"req_id\":91,\"cmd\":\"cg_chars_write\",\"data\":{\"source\":\"cgrom\",\"bytes_bit_order\":\"bit0_left\","
+                "\"refresh\":false,\"chars\":[{\"code\":129,\"bytes\":\"8000000000000000\"},{\"code\":130,\"dots\":" CGW_DOTS("10000000") "}]}}",
+                &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(MCP_DISPATCH_OK, rc, json_object_get_string_member(o, "error"));
+    TEST_ASSERT_EQUAL_INT(1, s_cg_last.src.source);
+    TEST_ASSERT_EQUAL_UINT(1, g_stub_state.wm_count);
+    TEST_ASSERT_EQUAL_HEX32(0x108, g_stub_state.wm_items[0].offset);
+    TEST_ASSERT_EQUAL_UINT8(0, g_stub_state.wm_refresh);
+    /* uložení bit7_left: "80" v bit0_left = pravý bod = bajt 01h; levý bod = 80h */
+    TEST_ASSERT_EQUAL_HEX8(0x01, g_stub_state.wm_data[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x80, g_stub_state.wm_data[8]);
+    g_object_unref(p);
+    mcp_dispatch_set_cg_hook(NULL);
+}
+
+/** @brief Odpověď souběžného požadavku `cg_chars_write` (vlákno _cg_conc_thread()). */
+static char *s_cg_conc_resp;
+
+/**
+ * @brief Vlákno souběžného požadavku: vykoná ho celý (jako druhé pracovní vlákno MCP).
+ * @param data st_JSONL_MESSAGE * (vlastní volající).
+ * @return NULL.
+ */
+static gpointer _cg_conc_thread(gpointer data) {
+    (void)mcp_dispatch_request((const st_JSONL_MESSAGE *)data, &s_cg_conc_resp);
+    return NULL;
+}
+
+/**
+ * @brief Háček stubu uprostřed dávky prvního zápisu: celý druhý zápis (znak 0Ah sady 2) na jiném
+ *        vlákně a čekání na jeho konec. Pořadí je pevné, test je deterministický.
+ */
+static void _cg_conc_wm_hook(void) {
+    g_stub_state.wm_hook = NULL; /* druhý zápis háček nespustí znovu */
+    st_JSONL_MESSAGE *req = _make_request("{\"type\":\"request\",\"req_id\":93,\"cmd\":\"cg_chars_write\",\"data\":{\"source\":\"cgram\","
+                                          "\"chars\":[{\"set\":2,\"code\":10,\"dots\":" CGW_DOTS("10000000") "}]}}");
+    GThread *t = g_thread_new("cg-conc", _cg_conc_thread, req);
+    g_thread_join(t);
+    jsonl_msg_free(req);
+}
+
+/**
+ * @brief cg_chars_write ze dvou vláken: druhý zápis během dávky prvního nezmění odpověď prvního
+ *        (úseky zápisu jsou jen jeho).
+ */
+void test_cg_chars_write_concurrent(void) {
+    _cgw_setup();
+    s_cg_conc_resp = NULL;
+    g_stub_state.wm_hook = _cg_conc_wm_hook;
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    _pw_request("{\"type\":\"request\",\"req_id\":92,\"cmd\":\"cg_chars_write\",\"data\":{\"source\":\"cgram\",\"chars\":"
+                "[{\"code\":65,\"dots\":" CGW_DOTS("10000000") "},{\"code\":66,\"dots\":" CGW_DOTS("10000000") "}]}}",
+                &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(MCP_DISPATCH_OK, rc, json_object_get_string_member(o, "error"));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(2, g_stub_state.wm_calls, "both writes reached the queue");
+    TEST_ASSERT_NOT_NULL(s_cg_conc_resp);
+    TEST_ASSERT_NOT_NULL(strstr(s_cg_conc_resp, "\"success\":true"));
+    JsonObject *d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_INT(2, json_object_get_int_member(d, "written"));
+    JsonArray *chars = json_object_get_array_member(d, "chars");
+    TEST_ASSERT_EQUAL_UINT(2, json_array_get_length(chars));
+    for (unsigned i = 0; i < 2; i++) {
+        JsonObject *c = json_array_get_object_element(chars, i);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(1, json_object_get_int_member(c, "set"), "set of the first request");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(65 + (int)i, json_object_get_int_member(c, "code"), "code of the first request");
+    }
+    g_object_unref(p);
+    free(s_cg_conc_resp);
+    s_cg_conc_resp = NULL;
+    mcp_dispatch_set_cg_hook(NULL);
+}
+
+/** @brief cg_chars_write: chyby po kontrole parametrů mají pravdivé texty. */
+void test_cg_chars_write_failures(void) {
+    _cgw_setup();
+    const char *one = "{\"type\":\"request\",\"req_id\":%u,\"cmd\":\"cg_chars_write\",\"data\":{\"source\":\"cgram\",\"chars\":"
+                      "[{\"code\":65,\"dots\":" CGW_DOTS("10000000") "},{\"code\":66,\"dots\":" CGW_DOTS("10000000") "}]}}";
+    char line[1024];
+    /* zdroj jen pro čtení (z háčku) */
+    s_cg_readonly = true;
+    g_snprintf(line, sizeof(line), one, 100u);
+    _cg_expect_error(line, MCP_DISPATCH_INVALID_PARAMS, "the source 'cgram' is read-only", 1);
+    s_cg_readonly = false;
+    /* znak mimo stavbu zdroje (RAM karty PCG-700 od kódu 80h) */
+    s_cg_first80 = true;
+    g_snprintf(line, sizeof(line), one, 101u);
+    _cg_expect_error(line, MCP_DISPATCH_INVALID_PARAMS,
+                     "Invalid parameters: chars[0]: set 1 code 0x41 is not in this source (set 1 to 2, codes 0x80 to 0xFF)", 1);
+    s_cg_first80 = false;
+    TEST_ASSERT_EQUAL_INT(0, g_stub_state.cg_enum_calls);
+    /* region zdroje ve výčtu chybí */
+    g_stub_state.cg_cgram_absent = true;
+    g_snprintf(line, sizeof(line), one, 102u);
+    _cg_expect_error(line, MCP_DISPATCH_EMU_ERROR, "CG write failed: the region of the source is not present", 1);
+    g_stub_state.cg_cgram_absent = false;
+    TEST_ASSERT_EQUAL_INT(0, g_stub_state.wm_calls);
+    /* změna generace jednou: nový výčet a opakování s novou generací */
+    g_stub_state.cg_enum_calls = 0;
+    g_stub_state.wm_mode = 1;
+    g_stub_state.wm_stale_left = 1;
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    g_snprintf(line, sizeof(line), one, 103u);
+    _pw_request(line, &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_EQUAL_INT(2, g_stub_state.cg_enum_calls);
+    TEST_ASSERT_EQUAL_INT(2, g_stub_state.wm_calls);
+    TEST_ASSERT_EQUAL_UINT32(42, g_stub_state.wm_gen);
+    g_object_unref(p);
+    /* změna generace i při opakování */
+    g_stub_state.wm_stale_left = -1;
+    g_snprintf(line, sizeof(line), one, 104u);
+    _cg_expect_error(line, MCP_DISPATCH_EMU_ERROR, "CG write failed: the region layout changed during the write, nothing was written; safe to retry", 1);
+    /* opakování po změně generace nese tutéž podmínku revize jako první pokus */
+    g_stub_state.wm_stale_left = 1;
+    g_stub_state.wm_calls = 0;
+    g_stub_state.wm_cond_calls = 0;
+    if (!g_stub_state.state_rev) g_stub_state.state_rev = 1000;
+    {
+        char cond_line[1024];
+        g_snprintf(cond_line, sizeof(cond_line),
+                   "{\"type\":\"request\",\"req_id\":109,\"cmd\":\"cg_chars_write\",\"data\":{\"source\":\"cgram\",\"expected_state_rev\":%" G_GUINT64_FORMAT
+                   ",\"chars\":[{\"code\":65,\"dots\":" CGW_DOTS("10000000") "}]}}",
+                   (guint64)g_stub_state.state_rev);
+        _pw_request(cond_line, &p, &o, &rc);
+        TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+        g_object_unref(p);
+    }
+    TEST_ASSERT_EQUAL_INT(2, g_stub_state.wm_calls);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(2, g_stub_state.wm_cond_calls, "both attempts carry the state revision condition");
+    g_stub_state.wm_mode = 1;
+    g_stub_state.wm_stale_left = -1;
+    /* dávka odmítnutá obsluhou */
+    g_stub_state.wm_mode = 2;
+    g_snprintf(line, sizeof(line), one, 105u);
+    _cg_expect_error(line, MCP_DISPATCH_EMU_ERROR, "CG write failed: item 1 refused", 1);
+    /* zápis přerušený v půli */
+    g_stub_state.wm_mode = 3;
+    g_snprintf(line, sizeof(line), one, 106u);
+    _cg_expect_error(line, MCP_DISPATCH_EMU_ERROR, "CG write failed: only 8 of 16 bytes written; read the characters before retrying", 1);
+    /* timeout dávky po provedeném výčtu: "not executed", ne "only partially executed" */
+    g_stub_state.wm_mode = 0;
+    g_stub_state.call_count = 0;
+    g_stub_state.fail_on_call = 2;
+    g_stub_state.fail_status = DBGAPI_SUBMIT_TIMEOUT;
+    g_snprintf(line, sizeof(line), one, 107u);
+    _cg_expect_error(line, MCP_DISPATCH_EMU_ERROR,
+                     "Emulator busy: command not executed (timeout waiting for the emulator thread); safe to retry [CG write failed]", 1);
+    g_stub_state.fail_on_call = 0;
+    g_stub_state.fail_status = DBGAPI_SUBMIT_OK;
+    /* expected_state_rev u čtecího nástroje odmítne dispatch před háčkem */
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":108,\"cmd\":\"cg_chars_read\",\"data\":{\"expected_state_rev\":3}}", MCP_DISPATCH_INVALID_PARAMS,
+                     "Invalid parameters: expected_state_rev is accepted only by commands that change the machine state", 0);
+    mcp_dispatch_set_cg_hook(NULL);
+}
+
+/* ================================================================
+ * Ovládání okna (cg_window_get, cg_window_set, cg_window_action)
+ * ================================================================ */
+
+/** @brief cg_window_set: každý člen dojde háčku s bitem `has`; focus bez open okno otevře. */
+void test_cg_window_set_members(void) {
+    _cg_setup();
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    _pw_request("{\"type\":\"request\",\"req_id\":120,\"cmd\":\"cg_window_set\",\"data\":{\"focus\":true,\"source\":\"region\",\"view\":\"screen\","
+                "\"select_set\":2,\"select_code\":65,\"screen_col\":39,\"screen_row\":24,\"sheet_width\":16,\"sets_place\":\"side\","
+                "\"zoom\":\"fit_width\",\"canvas_zoom\":\"48\",\"screen_zoom\":\"3\",\"grid\":false,\"canvas_grid\":false,\"screen_grid\":true,"
+                "\"ink\":2,\"paper\":5,\"hl_differs\":true,\"hl_changed\":false,\"hl_used\":true,\"hl_screen_selected\":false,\"ascii\":\"jp\","
+                "\"region\":\"ram\",\"region_sub_id\":3,\"region_offset\":4096,\"region_bit_order\":\"bit7_left\",\"freeze\":true,\"tool\":\"fill\"}}",
+                &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(MCP_DISPATCH_OK, rc, json_object_get_string_member(o, "error"));
+    g_object_unref(p);
+    const st_MCP_CG_WIN_SET *w = &s_cg_last.set;
+    TEST_ASSERT_EQUAL_INT(MCP_CG_OP_WIN_SET, s_cg_last.op);
+    TEST_ASSERT_EQUAL_HEX64((1ull << MCP_CG_WS_COUNT) - 1ull, w->has);
+    TEST_ASSERT_TRUE(w->open && w->focus);
+    TEST_ASSERT_EQUAL_INT(4, w->source);
+    TEST_ASSERT_EQUAL_INT(2, w->view);
+    TEST_ASSERT_EQUAL_INT(MCP_CG_SEL_CODE, w->sel_mode);
+    TEST_ASSERT_EQUAL_UINT(2, w->sel_set);
+    TEST_ASSERT_EQUAL_UINT(65, w->sel_code);
+    TEST_ASSERT_EQUAL_UINT(39, w->screen_col);
+    TEST_ASSERT_EQUAL_UINT(24, w->screen_row);
+    TEST_ASSERT_EQUAL_INT(16, w->sheet_width);
+    TEST_ASSERT_EQUAL_INT(1, w->sets_place);
+    TEST_ASSERT_EQUAL_INT(9, w->zoom);
+    TEST_ASSERT_EQUAL_INT(7, w->canvas_zoom);
+    TEST_ASSERT_EQUAL_INT(3, w->screen_zoom);
+    TEST_ASSERT_TRUE(!w->grid && !w->canvas_grid && w->screen_grid);
+    TEST_ASSERT_EQUAL_INT(2, w->ink);
+    TEST_ASSERT_EQUAL_INT(5, w->paper);
+    TEST_ASSERT_TRUE(w->hl_differs && !w->hl_changed && w->hl_used && !w->hl_screen_sel && w->ascii_jp);
+    TEST_ASSERT_EQUAL_INT((int)REGION_KIND_RAM, w->region_kind);
+    TEST_ASSERT_EQUAL_INT(3, w->region_sub_id);
+    TEST_ASSERT_EQUAL_UINT32(4096, w->region_offset);
+    TEST_ASSERT_TRUE(w->region_bit7 && w->freeze);
+    TEST_ASSERT_EQUAL_INT(4, w->tool);
+    /* výběr indexem a obdélníkem (výchozí rozměr 1) */
+    _pw_request("{\"type\":\"request\",\"req_id\":121,\"cmd\":\"cg_window_set\",\"data\":{\"sel_col\":3,\"sel_row\":4}}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    g_object_unref(p);
+    TEST_ASSERT_EQUAL_INT(MCP_CG_SEL_RECT, s_cg_last.set.sel_mode);
+    TEST_ASSERT_EQUAL_UINT(1, s_cg_last.set.sel_cols);
+    TEST_ASSERT_EQUAL_UINT(1, s_cg_last.set.sel_rows);
+    _pw_request("{\"type\":\"request\",\"req_id\":122,\"cmd\":\"cg_window_set\",\"data\":{\"select_index\":300}}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    g_object_unref(p);
+    TEST_ASSERT_EQUAL_INT(MCP_CG_SEL_INDEX, s_cg_last.set.sel_mode);
+    TEST_ASSERT_EQUAL_UINT(300, s_cg_last.set.sel_index);
+    mcp_dispatch_set_cg_hook(NULL);
+}
+
+/** @brief Chyby parametrů nástrojů okna; háček se nezavolá. */
+void test_cg_window_param_errors(void) {
+    _cg_setup();
+    static const struct {
+        const char *cmd;
+        const char *data;
+        const char *msg;
+    } cases[] = {
+        {"cg_window_set", "{}", "Invalid parameters: give at least one setting"},
+        {"cg_window_set", "{\"view\":\"list\"}", "Invalid parameters: 'view' must be 'sheet', 'canvas' or 'screen'"},
+        {"cg_window_set", "{\"sheet_width\":3}", "Invalid parameters: 'sheet_width' must be 4 to 64"},
+        {"cg_window_set", "{\"focus\":true,\"open\":false}", "Invalid parameters: 'focus': true needs the window open; do not pass 'open': false with it"},
+        {"cg_window_set", "{\"ink\":3,\"paper\":3}", "Invalid parameters: 'ink' and 'paper' must differ"},
+        {"cg_window_set", "{\"select_code\":1,\"select_index\":2}",
+         "Invalid parameters: select by 'select_set' and 'select_code', by 'select_index', or by 'sel_col' and 'sel_row'; not more ways at once"},
+        {"cg_window_set", "{\"select_index\":1,\"sel_col\":2,\"sel_row\":0}",
+         "Invalid parameters: select by 'select_set' and 'select_code', by 'select_index', or by 'sel_col' and 'sel_row'; not more ways at once"},
+        {"cg_window_set", "{\"select_set\":2}", "Invalid parameters: 'select_set' needs 'select_code'"},
+        {"cg_window_set", "{\"sel_cols\":2}", "Invalid parameters: give 'sel_col' and 'sel_row' together ('sel_cols' and 'sel_rows' default to 1)"},
+        {"cg_window_set", "{\"screen_col\":2}", "Invalid parameters: give 'screen_col' and 'screen_row' together"},
+        {"cg_window_set", "{\"screen_col\":40,\"screen_row\":0}", "Invalid parameters: 'screen_col' must be 0 to 39"},
+        {"cg_window_set", "{\"region\":\"nothing\"}", "Invalid parameters: 'region' must be a region kind as in regions_list"},
+        {"cg_window_set", "{\"region_sub_id\":1}", "Invalid parameters: 'region_sub_id' needs 'region'"},
+        {"cg_window_action", "{}",
+         "Invalid parameters: 'action' must be 'flip_h', 'flip_v', 'rotate', 'shift', 'invert', 'clear', 'swap', 'undo', 'redo', "
+         "'restore_from_cgrom', 'export', 'revert_cgrom', 'copy_to_cgram', 'save_as_rom', 'load_characters' or 'save_characters'"},
+        {"cg_window_action", "{\"action\":\"draw\"}",
+         "Invalid parameters: 'action' must be 'flip_h', 'flip_v', 'rotate', 'shift', 'invert', 'clear', 'swap', 'undo', 'redo', "
+         "'restore_from_cgrom', 'export', 'revert_cgrom', 'copy_to_cgram', 'save_as_rom', 'load_characters' or 'save_characters'"},
+        /* soubory sady znaků */
+        {"cg_window_action", "{\"action\":\"save_characters\"}", "Invalid parameters: 'path' is required for action 'save_characters'"},
+        {"cg_window_action", "{\"action\":\"load_characters\"}", "Invalid parameters: 'path' is required for action 'load_characters'"},
+        {"cg_window_action", "{\"action\":\"save_characters\",\"path\":\"a\",\"format\":\"asm\"}", "Invalid parameters: 'format' must be 'binary' or 'png'"},
+        {"cg_window_action", "{\"action\":\"save_characters\",\"path\":\"a\",\"format\":\"png\",\"count\":2}",
+         "Invalid parameters: 'count' is not used with format 'png' (the PNG sheet always holds the whole source)"},
+        {"cg_window_action", "{\"action\":\"save_characters\",\"path\":\"a\",\"format\":\"png\",\"file_bit_order\":\"bit7_left\"}",
+         "Invalid parameters: 'file_bit_order' is not used with format 'png' (the PNG sheet always holds the whole source)"},
+        {"cg_window_action", "{\"action\":\"save_characters\",\"path\":\"a\",\"from_set\":2}", "Invalid parameters: 'from_set' needs 'from_code'"},
+        {"cg_window_action", "{\"action\":\"save_characters\",\"path\":\"a\",\"count\":0}", "Invalid parameters: 'count' must be 1 to 512"},
+        {"cg_window_action", "{\"action\":\"save_characters\",\"path\":\"a\",\"file_bit_order\":\"msb\"}",
+         "Invalid parameters: 'file_bit_order' must be 'bit0_left' or 'bit7_left'"},
+        {"cg_window_action", "{\"action\":\"save_characters\",\"path\":\"a\",\"to_code\":1}", "Invalid parameters: 'to_code' is not used by action 'save_characters'"},
+        {"cg_window_action", "{\"action\":\"load_characters\",\"path\":\"a\",\"read_as\":\"text\"}", "Invalid parameters: 'read_as' must be 'raw' or 'mzf_body'"},
+        {"cg_window_action", "{\"action\":\"load_characters\",\"path\":\"a\",\"offset\":1,\"address\":2,\"read_as\":\"mzf_body\"}",
+         "Invalid parameters: give 'offset' or 'address', not both"},
+        {"cg_window_action", "{\"action\":\"load_characters\",\"path\":\"a\",\"address\":4096}", "Invalid parameters: 'address' needs read_as 'mzf_body'"},
+        {"cg_window_action", "{\"action\":\"load_characters\",\"path\":\"a\",\"offset\":4194305}", "Invalid parameters: 'offset' must be 0 to 4194304"},
+        {"cg_window_action", "{\"action\":\"load_characters\",\"path\":\"a\",\"take\":\"by_code\",\"to_code\":1}",
+         "Invalid parameters: 'to_code' is not used with take 'by_code' (each character goes to its display code)"},
+        {"cg_window_action", "{\"action\":\"load_characters\",\"path\":\"a\",\"to_set\":1}", "Invalid parameters: 'to_set' needs 'to_code'"},
+        {"cg_window_action", "{\"action\":\"load_characters\",\"path\":\"a\",\"force\":true}", "Invalid parameters: 'force' is not used by action 'load_characters'"},
+        {"cg_window_action", "{\"action\":\"shift\"}", "Invalid parameters: 'dir' is required for action 'shift'"},
+        {"cg_window_action", "{\"action\":\"shift\",\"dir\":\"back\"}", "Invalid parameters: 'dir' must be 'left', 'right', 'up' or 'down'"},
+        {"cg_window_action", "{\"action\":\"flip_h\",\"dir\":\"left\"}", "Invalid parameters: 'dir' is not used by action 'flip_h'"},
+        {"cg_window_action", "{\"action\":\"invert\",\"screen_col\":1}", "Invalid parameters: 'screen_col' is not used by action 'invert'"},
+        {"cg_window_action", "{\"action\":\"restore_from_cgrom\"}", "Invalid parameters: 'scope' is required for action 'restore_from_cgrom'"},
+        {"cg_window_action", "{\"action\":\"revert_cgrom\",\"scope\":\"set\"}",
+         "Invalid parameters: 'scope' of action 'revert_cgrom' must be 'selection' or 'everything'"},
+        {"cg_window_action", "{\"action\":\"copy_to_cgram\",\"scope\":\"character\"}",
+         "Invalid parameters: 'scope' of action 'copy_to_cgram' must be 'selection' or 'everything'"},
+        {"cg_window_action", "{\"action\":\"export\"}", "Invalid parameters: 'path' is required for action 'export'"},
+        {"cg_window_action", "{\"action\":\"export\",\"path\":\"\"}", "Invalid parameters: 'path' must be a non-empty string of at most 1023 bytes"},
+        {"cg_window_action", "{\"action\":\"export\",\"path\":\"a.png\",\"format\":\"asm\"}", "Invalid parameters: 'format' must be 'png'"},
+        {"cg_window_action", "{\"action\":\"export\",\"path\":\"a.png\",\"scale\":9}", "Invalid parameters: 'scale' must be 1 to 8"},
+        {"cg_window_action", "{\"action\":\"save_as_rom\",\"path\":\"a.rom\",\"scope\":\"set\"}",
+         "Invalid parameters: 'scope' is not used by action 'save_as_rom'"},
+        /* obecné kontroly dispatch mají přednost */
+        {"cg_window_action", "{\"action\":\"invert\",\"expected_state_rev\":3}",
+         "Invalid parameters: expected_state_rev is accepted only by commands that change the machine state"},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        char line[1024];
+        g_snprintf(line, sizeof(line), "{\"type\":\"request\",\"req_id\":%u,\"cmd\":\"%s\",\"data\":%s}", (unsigned)(130 + i), cases[i].cmd,
+                   cases[i].data);
+        _cg_expect_error(line, MCP_DISPATCH_INVALID_PARAMS, cases[i].msg, 0);
+    }
+    mcp_dispatch_set_cg_hook(NULL);
+}
+
+/** @brief JSON stavu (get) a výstupy akcí (úprava, undo, export) přesně; výchozí hodnoty exportu. */
+void test_cg_window_json(void) {
+    _cg_setup();
+    JsonParser *p = NULL;
+    JsonObject *o = NULL;
+    en_MCP_DISPATCH_RESULT rc;
+    _pw_request("{\"type\":\"request\",\"req_id\":170,\"cmd\":\"cg_window_get\"}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_EQUAL_INT(MCP_CG_OP_WIN_GET, s_cg_last.op);
+    JsonNode *dn = json_object_get_member(o, "data");
+    gchar *js = json_to_string(dn, FALSE);
+    TEST_ASSERT_EQUAL_STRING(
+        "{\"open\":true,\"machine\":\"mz800\",\"source\":\"cgram\",\"source_available\":true,\"source_writable\":true,\"view\":\"sheet\","
+        "\"sheet\":{\"width\":32,\"sets_place\":\"stacked\",\"cols\":32,\"rows\":16},"
+        "\"selection\":{\"col\":1,\"row\":2,\"cols\":1,\"rows\":1,\"chars\":1,\"first\":{\"index\":65,\"set\":1,\"code\":65,\"code_hex\":\"0x41\"}},"
+        "\"screen_cell\":{\"col\":0,\"row\":0},\"zoom\":\"fit_width\",\"canvas_zoom\":\"fit\",\"screen_zoom\":\"fit\",\"grid\":true,"
+        "\"canvas_grid\":true,\"screen_grid\":true,\"ink\":7,\"paper\":0,\"hl_differs\":false,\"hl_changed\":true,\"hl_used\":false,"
+        "\"hl_screen_selected\":true,\"ascii\":\"eu\",\"region\":{\"region\":\"logical\",\"region_sub_id\":0,\"region_offset\":0,"
+        "\"region_bit_order\":\"bit0_left\"},\"frozen\":false,\"tool\":\"pencil\",\"edit_blocked\":\"\",\"undo\":3,\"redo\":0,"
+        "\"undo_label\":\"Draw\",\"redo_label\":\"\",\"clipboard\":false,\"dialog\":\"\"}",
+        js);
+    g_free(js);
+    g_object_unref(p);
+    s_cg_no_first = true;
+    _pw_request("{\"type\":\"request\",\"req_id\":171,\"cmd\":\"cg_window_get\"}", &p, &o, &rc);
+    JsonObject *sel = json_object_get_object_member(json_object_get_object_member(o, "data"), "selection");
+    TEST_ASSERT_TRUE(json_object_get_null_member(sel, "first"));
+    g_object_unref(p);
+    s_cg_no_first = false;
+    /* úprava s výběrem */
+    _pw_request("{\"type\":\"request\",\"req_id\":172,\"cmd\":\"cg_window_action\",\"data\":{\"action\":\"shift\",\"dir\":\"down\",\"select_code\":7}}", &p, &o,
+                &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_EQUAL_INT(MCP_CG_ACT_SHIFT, s_cg_last.act.act);
+    TEST_ASSERT_EQUAL_INT(3, s_cg_last.act.dir);
+    TEST_ASSERT_EQUAL_INT(MCP_CG_SEL_CODE, s_cg_last.act.sel.sel_mode);
+    TEST_ASSERT_EQUAL_UINT(1, s_cg_last.act.sel.sel_set);
+    TEST_ASSERT_EQUAL_UINT(7, s_cg_last.act.sel.sel_code);
+    JsonObject *d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_STRING("shift", json_object_get_string_member(d, "action"));
+    TEST_ASSERT_FALSE(json_object_get_boolean_member(d, "opened"));
+    TEST_ASSERT_EQUAL_INT(4, json_object_get_int_member(d, "changed"));
+    TEST_ASSERT_FALSE(json_object_has_member(d, "label"));
+    TEST_ASSERT_TRUE(json_object_has_member(json_object_get_object_member(d, "state"), "selection"));
+    g_object_unref(p);
+    _pw_request("{\"type\":\"request\",\"req_id\":173,\"cmd\":\"cg_window_action\",\"data\":{\"action\":\"undo\"}}", &p, &o, &rc);
+    d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_INT(1, json_object_get_int_member(d, "conflicts"));
+    TEST_ASSERT_EQUAL_STRING("Invert", json_object_get_string_member(d, "label"));
+    g_object_unref(p);
+    _pw_request("{\"type\":\"request\",\"req_id\":179,\"cmd\":\"cg_window_action\",\"data\":{\"action\":\"redo\"}}", &p, &o, &rc);
+    d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_STRING("redo", json_object_get_string_member(d, "action"));
+    TEST_ASSERT_EQUAL_INT(1, json_object_get_int_member(d, "conflicts"));
+    TEST_ASSERT_EQUAL_STRING("Invert", json_object_get_string_member(d, "label"));
+    g_object_unref(p);
+    _pw_request("{\"type\":\"request\",\"req_id\":174,\"cmd\":\"cg_window_action\",\"data\":{\"action\":\"export\",\"path\":\"x.png\"}}", &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_EQUAL_UINT(2, s_cg_last.act.scale);
+    TEST_ASSERT_FALSE(s_cg_last.act.selection || s_cg_last.act.grid || s_cg_last.act.force);
+    TEST_ASSERT_EQUAL_STRING("x.png", s_cg_last.act.path);
+    d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_STRING("x.png", json_object_get_string_member(d, "path"));
+    TEST_ASSERT_EQUAL_INT(99, json_object_get_int_member(d, "bytes"));
+    TEST_ASSERT_EQUAL_INT(256, json_object_get_int_member(d, "width"));
+    TEST_ASSERT_EQUAL_INT(128, json_object_get_int_member(d, "height"));
+    TEST_ASSERT_FALSE(json_object_has_member(d, "changed"));
+    g_object_unref(p);
+    /* save_characters: volby do háčku, výstup souboru */
+    _pw_request("{\"type\":\"request\",\"req_id\":180,\"cmd\":\"cg_window_action\",\"data\":{\"action\":\"save_characters\",\"path\":\"c.bin\","
+                "\"from_set\":2,\"from_code\":16,\"count\":3,\"file_bit_order\":\"bit7_left\",\"force\":true}}",
+                &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_EQUAL_INT(MCP_CG_ACT_SAVE_CHARS, s_cg_last.act.act);
+    TEST_ASSERT_EQUAL_INT(MCP_CG_FILE_BINARY, s_cg_last.act.file_format);
+    TEST_ASSERT_TRUE(s_cg_last.act.has_first && s_cg_last.act.force);
+    TEST_ASSERT_EQUAL_UINT(2, s_cg_last.act.first_set);
+    TEST_ASSERT_EQUAL_UINT(16, s_cg_last.act.first_code);
+    TEST_ASSERT_EQUAL_UINT(3, s_cg_last.act.count);
+    TEST_ASSERT_EQUAL_INT(1, s_cg_last.act.file_bit7);
+    d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_STRING("c.bin", json_object_get_string_member(d, "path"));
+    TEST_ASSERT_EQUAL_INT(99, json_object_get_int_member(d, "bytes"));
+    TEST_ASSERT_EQUAL_INT(5, json_object_get_int_member(d, "chars"));
+    TEST_ASSERT_EQUAL_STRING("binary", json_object_get_string_member(d, "format"));
+    TEST_ASSERT_EQUAL_STRING("bit7_left", json_object_get_string_member(d, "file_bit_order"));
+    TEST_ASSERT_FALSE(json_object_has_member(d, "changed") || json_object_has_member(d, "width"));
+    g_object_unref(p);
+    /* výchozí volby: celý zdroj, pořadí bitů podle okna; PNG bez file_bit_order */
+    _pw_request("{\"type\":\"request\",\"req_id\":181,\"cmd\":\"cg_window_action\",\"data\":{\"action\":\"save_characters\",\"path\":\"c.png\","
+                "\"format\":\"png\"}}",
+                &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_FALSE(s_cg_last.act.has_first || s_cg_last.act.force);
+    TEST_ASSERT_EQUAL_UINT(0, s_cg_last.act.count);
+    TEST_ASSERT_EQUAL_INT(-1, s_cg_last.act.file_bit7);
+    d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_STRING("png", json_object_get_string_member(d, "format"));
+    TEST_ASSERT_FALSE(json_object_has_member(d, "file_bit_order"));
+    g_object_unref(p);
+    /* load_characters: tělo MZF podle adresy, cíl, volby jen pro binární data */
+    _pw_request("{\"type\":\"request\",\"req_id\":182,\"cmd\":\"cg_window_action\",\"data\":{\"action\":\"load_characters\",\"path\":\"c.mzf\","
+                "\"read_as\":\"mzf_body\",\"address\":4608,\"count\":2,\"to_set\":2,\"to_code\":1}}",
+                &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_EQUAL_INT(MCP_CG_ACT_LOAD_CHARS, s_cg_last.act.act);
+    TEST_ASSERT_TRUE(s_cg_last.act.mzf_body && s_cg_last.act.by_address && s_cg_last.act.has_to && !s_cg_last.act.by_code);
+    TEST_ASSERT_EQUAL_UINT32(4608, s_cg_last.act.pos);
+    TEST_ASSERT_EQUAL_UINT(2, s_cg_last.act.count);
+    TEST_ASSERT_EQUAL_UINT(2, s_cg_last.act.to_set);
+    TEST_ASSERT_EQUAL_UINT(1, s_cg_last.act.to_code);
+    TEST_ASSERT_EQUAL_INT(-1, s_cg_last.act.file_bit7);
+    TEST_ASSERT_EQUAL_STRING("read_as", s_cg_last.act.bin_only);
+    d = json_object_get_object_member(o, "data");
+    TEST_ASSERT_EQUAL_INT(4, json_object_get_int_member(d, "changed"));
+    TEST_ASSERT_EQUAL_INT(5, json_object_get_int_member(d, "chars"));
+    TEST_ASSERT_EQUAL_STRING("binary", json_object_get_string_member(d, "format"));
+    TEST_ASSERT_FALSE(json_object_has_member(d, "path") || json_object_has_member(d, "bytes"));
+    g_object_unref(p);
+    /* jen cíl: žádná volba jen pro binární data */
+    _pw_request("{\"type\":\"request\",\"req_id\":183,\"cmd\":\"cg_window_action\",\"data\":{\"action\":\"load_characters\",\"path\":\"c.png\","
+                "\"to_code\":0}}",
+                &p, &o, &rc);
+    TEST_ASSERT_EQUAL_INT(MCP_DISPATCH_OK, rc);
+    TEST_ASSERT_EQUAL_STRING("", s_cg_last.act.bin_only);
+    TEST_ASSERT_EQUAL_UINT(1, s_cg_last.act.to_set);
+    g_object_unref(p);
+    /* chyby háčku souborů sady znaků */
+    s_cg_result = MCP_CG_COUNT_OUT;
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":184,\"cmd\":\"cg_window_action\",\"data\":{\"action\":\"save_characters\",\"path\":\"c\"}}",
+                     MCP_DISPATCH_INVALID_PARAMS, "'count' must be at most 32 from the first character to the end of the source", 1);
+    s_cg_result = MCP_CG_PNG_OPTION;
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":185,\"cmd\":\"cg_window_action\",\"data\":{\"action\":\"load_characters\",\"path\":\"c\"}}",
+                     MCP_DISPATCH_INVALID_PARAMS,
+                     "the file is a PNG image; 'D' applies only to binary data (a PNG sheet takes only 'to_set' and 'to_code')", 1);
+    s_cg_result = MCP_CG_OK;
+    /* chyby háčku s podrobnostmi a hist_in_past čtený na vlákně UI */
+    s_cg_result = MCP_CG_DIALOG_OPEN;
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":175,\"cmd\":\"cg_window_action\",\"data\":{\"action\":\"invert\"}}", MCP_DISPATCH_EMU_ERROR,
+                     "a dialog is open in the Character Generator window (D); close it first", 1);
+    s_cg_result = MCP_CG_SEL_OUT;
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":176,\"cmd\":\"cg_window_set\",\"data\":{\"sel_col\":0,\"sel_row\":0}}", MCP_DISPATCH_INVALID_PARAMS,
+                     "the selection must lie within the sheet (32 x 16 positions)", 1);
+    s_cg_result = MCP_CG_NO_GUI;
+    _cg_expect_error("{\"type\":\"request\",\"req_id\":177,\"cmd\":\"cg_window_get\"}", MCP_DISPATCH_EMU_ERROR,
+                     "the Character Generator window needs the emulator window; it is not available with --headless or --mcp-pipe", 1);
+    s_cg_result = MCP_CG_OK;
+    g_stub_replay.hist_past = false;
+    g_stub_ui_call.flip_hist_past = true;
+    _pw_request("{\"type\":\"request\",\"req_id\":178,\"cmd\":\"cg_window_action\",\"data\":{\"action\":\"invert\"}}", &p, &o, &rc);
+    TEST_ASSERT_TRUE(s_cg_last.hist_in_past);
+    g_object_unref(p);
+    g_stub_ui_call.flip_hist_past = false;
+    mcp_dispatch_set_cg_hook(NULL);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
 
@@ -11707,6 +12866,19 @@ int main(void) {
     RUN_TEST(test_pcg_window_result_texts);
     RUN_TEST(test_pcg_window_ui_call_not_taken);
     RUN_TEST(test_pcg_window_history_and_rev);
+    RUN_TEST(test_cg_tools_without_hook);
+    RUN_TEST(test_cg_chars_read_response);
+    RUN_TEST(test_cg_chars_read_params);
+    RUN_TEST(test_cg_sheet_png);
+    RUN_TEST(test_cg_screen_map);
+    RUN_TEST(test_cg_result_texts);
+    RUN_TEST(test_cg_chars_write_params);
+    RUN_TEST(test_cg_chars_write_batch);
+    RUN_TEST(test_cg_chars_write_concurrent);
+    RUN_TEST(test_cg_chars_write_failures);
+    RUN_TEST(test_cg_window_set_members);
+    RUN_TEST(test_cg_window_param_errors);
+    RUN_TEST(test_cg_window_json);
     RUN_TEST(test_machine_hash_invalid_params);
 
     /* observe-cas (M10) - podmíněné zápisy (3 testy) */

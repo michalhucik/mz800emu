@@ -844,3 +844,4 @@ emulator with its window. See the
 | Drawing and editing characters | **PCG Editor**, **Canvas** view |
 | Raw bytes of the planes, editing bytes | **Memory Browser**, regions PCG bank 1 to 3 (right click -> **Show in PCG Editor** jumps to the character) |
 | PCG mapping to CPU addresses, palette, PCG mode | **GDG State** |
+| Characters of the CG-ROM the text is drawn from | **Character Generator**, see [character-generator.md](character-generator.md) |

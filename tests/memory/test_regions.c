@@ -31,6 +31,7 @@
 
 #include "hw-generic/memory/memory.h"
 #include "hw-generic/memory/memext.h"
+#include "hw-generic/memory/rom.h"
 #include "hw-generic/ramdisk/ramdisk.h"
 #include "mzarch/mz800/memory/mz800_memory.h"
 #include "debugger/dbgapi_regions.h"
@@ -50,6 +51,7 @@ void setUp(void)
     g_memory.map &= ~MEMORY_MZ800_MAP_FLAG_PROHIBITED;
 }
 
+/* tearDown: i po selhaném assertu vrátí upravenou CG-ROM, aby další testy dostaly původní. */
 void tearDown(void)
 {
     memext_disconnect();
@@ -57,6 +59,7 @@ void tearDown(void)
     g_ramdisk.pezik[RAMDISK_PEZIK_E8].connected = RAMDISK_DISCONNECTED;
     g_ramdisk.pezik[RAMDISK_PEZIK_68].connected = RAMDISK_DISCONNECTED;
     g_memory.map &= ~MEMORY_MZ800_MAP_FLAG_PROHIBITED;
+    if (rom_cgrom_is_modified()) rom_cgrom_revert();
 }
 
 
@@ -908,6 +911,38 @@ void test_regions_read_ram_user_ram_memext_flash_bank(void)
 
 
 /* ================================================================
+ * CG-ROM: zapisovatelný region, zápis do obou kopií
+ * ================================================================ */
+
+/**
+ * @brief Region CG-ROM je zapisovatelný; zápis jde do g_memory.ROM i g_rom.cgrom, přes konec se ořízne.
+ *
+ * Úpravu CG-ROM vrátí tearDown() (i po selhaném assertu).
+ */
+void test_regions_cgrom_writable(void)
+{
+    dbgapi_regions_refresh();
+    st_REGION_DESC d;
+    TEST_ASSERT_TRUE(dbgapi_regions_find_kind(REGION_KIND_CGROM, 0, &d));
+    TEST_ASSERT_EQUAL_INT(1, d.writable);
+
+    uint8_t data[8], back[8];
+    for (unsigned i = 0; i < 8; i++) data[i] = (uint8_t)~g_memory.ROM[ROM_SIZE_0000 + 0x208 + i];
+    TEST_ASSERT_EQUAL_INT(8, dbgapi_regions_write(d.id, 0x208, data, 8));
+    TEST_ASSERT_EQUAL_INT(8, dbgapi_regions_read(d.id, 0x208, back, 8));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(data, back, 8);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(data, &g_rom.cgrom[0x208], 8);
+    TEST_ASSERT_EQUAL_MEMORY(g_rom.cgrom, &g_memory.ROM[ROM_SIZE_0000], ROM_SIZE_CGROM);
+
+    /* přes konec regionu: ořízne se na zbytek (clamp_len), za koncem 0 */
+    TEST_ASSERT_EQUAL_INT(4, dbgapi_regions_write(d.id, 0x0FFC, data, 8));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(data, &g_rom.cgrom[0x0FFC], 4);
+    TEST_ASSERT_EQUAL_INT(0, dbgapi_regions_write(d.id, 0x1000, data, 8));
+    TEST_ASSERT_EQUAL_MEMORY(g_rom.cgrom, &g_memory.ROM[ROM_SIZE_0000], ROM_SIZE_CGROM);
+}
+
+
+/* ================================================================
  * Main
  * ================================================================ */
 
@@ -941,6 +976,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_regions_read_ram_via_memext_banking);
     RUN_TEST(test_regions_read_ram_user_ram_transparent_to_rom_swap);
     RUN_TEST(test_regions_read_ram_user_ram_memext_flash_bank);
+    RUN_TEST(test_regions_cgrom_writable);
 
     int result = UNITY_END();
     mztest_teardown();

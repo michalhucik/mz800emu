@@ -227,6 +227,7 @@ Per-chip "F1" state windows. Available only in builds with
 | `Alt + Shift + I`          | Show / Hide PPI 8255 State window                                           |
 | `Alt + Shift + C`          | Show / Hide CTC 8253 State window                                           |
 | `Alt + Shift + V`          | Show / Hide GDG State window                                                |
+| `Alt + X`                  | Show / Hide Character Generator window                                      |
 | `Alt + Shift + X`          | Show / Hide PCG Editor window (MZ-1500 only)                                |
 | `Alt + Shift + Z`          | Show / Hide Z80 PIO State window (MZ-800 / MZ-1500 only)                    |
 | `Alt + Shift + G`          | Show / Hide PSG State window (MZ-800 / MZ-1500 only)                        |

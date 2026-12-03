@@ -222,6 +222,7 @@ s `MZ800EMU_CFG_DEBUGGER_ENABLED`.
 | `Alt + Shift + I`          | Zobrazit / Skrýt okno PPI 8255 State                                        |
 | `Alt + Shift + C`          | Zobrazit / Skrýt okno CTC 8253 State                                        |
 | `Alt + Shift + V`          | Zobrazit / Skrýt okno GDG State                                             |
+| `Alt + X`                  | Zobrazit / Skrýt okno Character Generator                                   |
 | `Alt + Shift + X`          | Zobrazit / Skrýt okno PCG Editor (jen MZ-1500)                              |
 | `Alt + Shift + Z`          | Zobrazit / Skrýt okno Z80 PIO State (jen MZ-800 / MZ-1500)                  |
 | `Alt + Shift + G`          | Zobrazit / Skrýt okno PSG State (jen MZ-800 / MZ-1500)                      |

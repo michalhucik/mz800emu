@@ -116,7 +116,8 @@ Strom respektuje rozdíly mezi mz800, mz700 a mz1500:
   banking
 - **User RAM** (64 KB) - bare RAM bez ROM overlay
 - **Monitor ROM** - lower 4 KB + upper 8 KB
-- **CG-ROM** (4 KB) - znakový generátor
+- **CG-ROM** (4 KB) - znakový generátor; jde upravovat (oddíl **CG-ROM**
+  okna [Character Generator](../character-generator.md))
 - **VRAM**
   - Physical Planes I / II / III / IV (8 KB každý, MZ-800;
     III a IV jen pokud je exVRAM connected)

@@ -232,6 +232,13 @@ documented separately in [Resources overview](resources-overview.md).
 | `emu_pcg_window_get` | no | MZ-1500, emulator window only: state of the PCG Editor window (tab, selection, layout, options, mode, sprites, undo) |
 | `emu_pcg_window_set` | no | MZ-1500, emulator window only: open, close or set up the PCG Editor window (all or nothing) |
 | `emu_pcg_window_action` | **YES** | MZ-1500, emulator window only: actions of the PCG Editor window (sprites, export to a file, project, undo, edits of the selection, character set) |
+| `emu_cg_chars_read` | no | Characters of the character generator (CG-RAM, CG-ROM, PCG-700, memory region) as bytes and dots, where they are on the text screen |
+| `emu_cg_sheet_png` | no | A character generator source as a PNG sheet of characters with the codes of the positions |
+| `emu_cg_screen_map` | no | The 40 x 25 text screen as display codes, attributes and ASCII, optional picture |
+| `emu_cg_chars_write` | **YES** | Writes whole characters into the CG-RAM, the CG-ROM or the RAM of the PCG-700 card in one step |
+| `emu_cg_window_get` | no | Only with the emulator window: state of the Character Generator window (source, view, selection, options, undo, dialog) |
+| `emu_cg_window_set` | no | Only with the emulator window: opens, closes or sets the Character Generator window (all or nothing) |
+| `emu_cg_window_action` | **YES** | Only with the emulator window: actions of the Character Generator window (edits of the selection, undo, Restore from CG-ROM, saving and loading characters, export, CG-ROM actions) |
 
 ## Sensitive operations
 
@@ -247,6 +254,8 @@ Sensitive tools include:
   `emu_io_read`, `emu_io_write`, `emu_irq_inject`, `emu_nmi_inject`
 - **MZ-1500 PCG** - `emu_pcg_chars_write` (writes characters into the PCG planes),
   `emu_pcg_window_action` (edits of characters in the machine, writing files)
+- **Character generator** - `emu_cg_chars_write` (writes characters),
+  `emu_cg_window_action` (edits of characters in the machine, writing files)
 - **Snapshot operations** - `emu_snapshot_save` (overwrites a file),
   `emu_snapshot_load` and `emu_snapshot_load_buffer` (replace emu
   state)
@@ -4740,6 +4749,97 @@ Every successful response has `action`, `opened`, the output of the action
 and `state` (state as `get`). `machine_written` is true only when the action
 really wrote to the machine. Error texts, defaults and recipes are in
 `emulator://docs/pcg`.
+
+## Character generator tools
+
+On all machines (MZ-800, MZ-700, MZ-1500). The read tools and
+`emu_cg_chars_write` work without the emulator window (with `--headless`
+and `--mcp-pipe` too); the window tools `emu_cg_window_*` need the
+emulator window. The read tools give what the Character Generator window
+shows (the same code). `source`
+chooses the source: `auto` (default, the generator the machine draws text
+from), `cgram` (MZ-800), `cgrom`, `pcg700_ram` and `pcg700_effective`
+(MZ-700 with the PCG-700 card) and `region` (any memory region from
+`region_offset`, with `region_bit_order`). Codes are display codes; the
+bytes of a character are 16 hex digits from the top row, left dot in bit 0
+(`bytes_bit_order` `bit7_left` returns them bit-reversed). Every response
+has a `source` object (machine, source, sets, first code, bit order,
+generator of the screen, `running`, on the MZ-800 `dmd`). While running
+the data may come from different moments of a frame (`warning`); pause for
+an exact result. Right after the start the first call can return `the
+emulator is still starting; try again`. The data model, all fields and
+recipes are in the resource `emulator://docs/cg`.
+
+### `emu_cg_chars_read`
+
+Characters of a source as bytes and dots. Args: source selection, `set`
+(1 or 2), `codes` (1 to 256 different codes) or `first` and `last`,
+`filter` (`all`, `nonblank`, `used` = on the text screen, `differs` =
+differs from the CG-ROM), `bytes_bit_order`, `ascii` (`eu`, `jp`),
+`want_bytes`, `want_dots`, `want_cells`. A character: `index`, `set`,
+`code`, `code_hex`, `ascii`, `blank`, `differs_from_cgrom`, `use_count`,
+`cells`, `bytes`, `dots`.
+
+### `emu_cg_sheet_png`
+
+A source as a PNG sheet of characters (like the export of the window).
+Args: source selection, `set` (0 = both sets, 1, 2), `sheet_width` (4 to
+64, 32), `sets_place` (`stacked`, `side`), `scale` (1 to 8, 2), `grid`,
+`ink` and `paper` (machine colours 0 to 7, 7 and 0, must differ),
+`want_codes`, `path`, `want_data`. Output: the picture (`width`, `height`,
+`image_sha256`, `data_b64` or `path`), the options, `sheet_cols`,
+`sheet_rows` and `code_rows` (`1:41` = set 1, code 41h).
+
+### `emu_cg_screen_map`
+
+The 40 x 25 text screen by the row starts of the machine. Args: `col`,
+`row`, `cols`, `rows` (rectangle within 40 x 25), `format` (`text`:
+`code_rows`, `attr_rows`, `text_rows`; `cells`: an object per cell with
+addresses, code, attribute, set, attribute colours `fg`, `bg` and screen
+colours `fg_screen`, `bg_screen`), `ascii`, `image` (PNG of the rectangle
+drawn from the generator of the machine, `scale`), `path`, `want_data`. On
+the MZ-1500 it also returns `palette` (the palette of port 0F1h, attribute
+colour -> screen colour). On the MZ-800 in the MZ-800 mode it returns
+`available` false with `reason` `mz800_graphics_mode` (with `path` also a
+`warning` that no file was written); in mode 0Ch to 0Fh it adds `warning`.
+
+### `emu_cg_chars_write` (sensitive)
+
+Writes whole characters into a writable source in one step of the
+emulator (all or nothing). Args: `source` (required: `cgram`, `cgrom`,
+`pcg700_ram`), `chars` (1 to 512 items with distinct set and code:
+`{"set", "code", "dots"}` or `{"set", "code", "bytes"}`; `set` defaults to
+1), `bytes_bit_order` (required for items with `bytes`), `refresh`
+(default true = the picture is redrawn at once, even while paused),
+`expected_state_rev`, `on_history_change`. Output: `written`, `bytes`,
+`items`, `refresh`, `source`, `chars`, `state_rev`. The write does not go
+to the undo of the Character Generator window.
+
+### `emu_cg_window_get`, `emu_cg_window_set`, `emu_cg_window_action` (sensitive)
+
+Control the Character Generator window as a user: the same source, view,
+selection and undo. Without the emulator window they return the error
+`the Character Generator window needs the emulator window; ...`. `get`
+returns the state of the window (also with the window closed). `set` sets
+only the given options (at least one): opening, source, view, selection
+(one of three ways), screen map cell, sheet, zooms, grids, colours,
+highlights, region, freeze and tool; everything is set or nothing (the
+selection is checked against the source given in the same call).
+`open: false` closes the window like its close button.
+`action` runs an action of the window on the source and selection of the
+window: `flip_h`, `flip_v`, `rotate`, `shift` (`dir`), `invert`, `clear`,
+`swap`, `undo`, `redo`, `restore_from_cgrom` (`scope`), `export` (`path`,
+PNG), `revert_cgrom` (CG-ROM source), `copy_to_cgram` (`scope`; with
+`selection` the CG-ROM source, with `everything` any source), `save_as_rom`
+(`path`), `save_characters` (`path`, binary data with a range of
+characters and a bit order, or a PNG sheet) and `load_characters` (`path`,
+a binary file, the body of an MZF image or a PNG sheet; one undo step). A
+failed action changes nothing, a successful action opens a
+closed window (`opened`). A dialog open in the window blocks actions and `set`; in
+the past of the step-back history an action that writes is refused. Every
+action response has `action`, `opened`, the output of the action and
+`state`. Option values, error texts and recipes are in
+`emulator://docs/cg`.
 
 ## Related
 

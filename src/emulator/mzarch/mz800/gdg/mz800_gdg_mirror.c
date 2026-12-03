@@ -85,6 +85,17 @@ void gdg_mirror_snapshot(st_GDG_MIRROR_MZ800 *out)
     out->hs_sw      = g_hwscroll.regSW;
     out->hs_sof     = g_hwscroll.regSOF;
     out->hs_enabled = (uint8_t)(g_hwscroll.enabled & 0x01u);
+
+    /* Čítač adresy řádku pro text režimu MZ-700: hodnota na prvním řádku
+     * rastru každého řádku textu a test ustáleného rozložení (c div 8 na
+     * každém řádku canvasu). Jen čtení row_addr_of_row[], volá vlákno UI. */
+    uint8_t regular = 1u;
+    for (unsigned c = 0; c < VIDEO_CANVAS_HEIGHT; c++) {
+        const uint16_t v = g_gdg.row_addr_of_row[VIDEO_BEAM_CANVAS_FIRST_ROW + c];
+        if ((c % 8u) == 0u && c / 8u < GDG_MIRROR_TEXT_ROWS) out->text_row_addr[c / 8u] = v;
+        if (v != c / 8u) regular = 0u;
+    }
+    out->text_rows_regular = regular;
 }
 
 /**
