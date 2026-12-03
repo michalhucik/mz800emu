@@ -54,6 +54,8 @@ void framebuffer_init(void)
     g_framebuffer.screen_changes = SCRSTS_IS_NOT_CHANGED;
     g_framebuffer.border_changes = SCRSTS_IS_NOT_CHANGED;
     framebudef_clear_flag_20ms_passed();
+    /* Prázdný framebuffer odpovídá černému borderu v geometrii podle DMD. */
+    framebuffer_row_geometry_assume_steady();
 }
 
 /**
@@ -244,6 +246,80 @@ static unsigned s_sw640_x;
 
 /** Sloupec framebufferu prvního bodu canvasu v režimu 640 (338 px). */
 #define FB_CANVAS640_FIRST_COLUMN ( VIDEO_BEAM_CANVAS_FIRST_COLUMN - 2 )
+
+
+/** Bit podpisu geometrie: podpis je platný (0 = geometrie řádku neznámá). */
+#define FB_ROW_GEOM_VALID 0x80u
+
+/**
+ * @brief Geometrie, se kterou je řádek framebufferu naposled nakreslený (podpis, viz framebuffer_row_geometry_sig()).
+ *
+ * Geometrie (konec levého borderu, začátek pravého borderu, konec viditelné
+ * části) rozhoduje, kterým sloupcům patří canvas, border a zatemnění:
+ * sloupce 152, 153, 792, 793 a 911 až 927 mění vlastníka podle bitu 2 DMD
+ * a bitu CKSW. Řádek nakreslený s jinou geometrií, než jakou má teď, má
+ * v těchto sloupcích zastaralý obsah, i když se barvy ani VRAM nezměnily.
+ * Pole tak dává překreslení podle stavu framebufferu, nezávisle na tom, kdo
+ * geometrii změnil (zápis DMD, reset, snapshot).
+ *
+ * Invarianty: index = řádek rastru 0 až VIDEO_BEAM_DISPLAY_LAST_ROW; hodnota
+ * 0 nebo FB_ROW_GEOM_VALID | bity geometrie. Obsah se kopíruje mezi buffery
+ * (framebuffer_screen_done() kopíruje pixely), proto jedno pole pro všechny.
+ */
+static uint8_t s_row_geom [ VIDEO_DISPLAY_HEIGHT ];
+
+
+/**
+ * @brief Podpis geometrie řádku.
+ * @param cs     Začátek canvasu podle režimu 640 (nenulové = ano).
+ * @param ce     Konec canvasu podle režimu 640.
+ * @param be     Konec borderu podle režimu 640.
+ * @param shrink Zkrácení řádku (0 nebo GDG_CKSW_ROW_SHRINK).
+ * @return FB_ROW_GEOM_VALID | cs | ce << 1 | be << 2 | (shrink ? 8 : 0).
+ */
+static inline uint8_t framebuffer_row_geometry_sig ( unsigned cs, unsigned ce, unsigned be, unsigned shrink ) {
+    return (uint8_t) ( FB_ROW_GEOM_VALID | ( cs ? 1u : 0u ) | ( ce ? 2u : 0u ) | ( be ? 4u : 0u ) | ( shrink ? 8u : 0u ) );
+}
+
+
+/**
+ * @brief Zapíše geometrii aktuálního řádku (g_gdg.beam_row) a vrátí, jestli se liší od uložené.
+ *
+ * Geometrie se bere z g_gdg.geom640_cs, geom640_ce, geom640_be
+ * a g_gdg.row_shrink, tedy ze stejných hodnot, podle kterých kreslí
+ * framebuffer_border_current_row_fill() a kreslení canvasu.
+ *
+ * @return 1 = řádek je nakreslený s jinou geometrií (nebo neznámou), 0 = stejná
+ *         geometrie nebo řádek mimo viditelnou část.
+ * @pre Emu vlákno.
+ * @post s_row_geom[g_gdg.beam_row] = geometrie aktuálního řádku (viditelný řádek).
+ */
+static unsigned framebuffer_row_geometry_update ( void ) {
+    unsigned row = g_gdg.beam_row;
+    if ( row > VIDEO_BEAM_DISPLAY_LAST_ROW ) return 0;
+    uint8_t sig = framebuffer_row_geometry_sig ( g_gdg.geom640_cs, g_gdg.geom640_ce, g_gdg.geom640_be, g_gdg.row_shrink );
+    if ( s_row_geom [ row ] == sig ) return 0;
+    s_row_geom [ row ] = sig;
+    return 1;
+}
+
+
+/* Kontrola geometrie řádku na konci viditelné části, viz mz800_framebuffer.h. */
+void framebuffer_row_geometry_check ( void ) {
+    if ( !framebuffer_row_geometry_update ( ) ) return;
+    /* Border tohoto řádku nakreslí volající hned; canvas tohoto řádku už
+     * prošel, nakreslí se v příštím snímku (příznak platí pro tento
+     * a příští snímek). */
+    g_framebuffer.border_changes = SCRSTS_THIS_IS_CHANGED;
+    g_framebuffer.screen_changes = SCRSTS_THIS_IS_CHANGED;
+}
+
+
+/* Ustálená geometrie všech řádků, viz mz800_framebuffer.h. */
+void framebuffer_row_geometry_assume_steady ( void ) {
+    unsigned g640 = GDG_DMD_IS_GEOM640 ( g_gdg.regDMD );
+    memset ( s_row_geom, framebuffer_row_geometry_sig ( g640, g640, g640, g_gdg.cksw ? GDG_CKSW_ROW_SHRINK : 0 ), sizeof ( s_row_geom ) );
+}
 
 
 /**
@@ -1212,6 +1288,8 @@ void framebuffer_border_all_rows_fill ( void ) {
         };
         if ( vis_end < VIDEO_DISPLAY_WIDTH ) memset ( p + vis_end, 0x00, VIDEO_DISPLAY_WIDTH - vis_end );
     };
+    /* Všechny řádky teď mají geometrii podle DMD a CKSW. */
+    framebuffer_row_geometry_assume_steady ( );
 }
 
 /*
@@ -1222,10 +1300,11 @@ void framebuffer_border_all_rows_fill ( void ) {
 void framebuffer_flush_full_screen(void)
 {
 
-    if (g_framebuffer.screen_changes | g_framebuffer.border_changes)
+    /* Smyčka běží i bez příznaků změn: řádek nakreslený s jinou geometrií
+     * (framebuffer_row_geometry_update()) se kreslí znovu celý. */
     {
-
         unsigned beam_row = g_gdg.beam_row;
+        unsigned geom_changed = 0;
         /* Stav kreslení, který platí jen pro aktuální řádek (část řádku
          * v režimu MZ-700, geometrie 640 v okamžiku hran); ostatní řádky se
          * kreslí podle DMD a po smyčce se stav aktuálního řádku vrátí. */
@@ -1235,7 +1314,10 @@ void framebuffer_flush_full_screen(void)
 
         do
         {
-            if (g_framebuffer.screen_changes)
+            unsigned row_geom_changed = framebuffer_row_geometry_update();
+            geom_changed |= row_geom_changed;
+
+            if (g_framebuffer.screen_changes || row_geom_changed)
             {
                 if ((g_gdg.beam_row >= VIDEO_BEAM_CANVAS_FIRST_ROW) && (g_gdg.beam_row <= VIDEO_BEAM_CANVAS_LAST_ROW))
                 {
@@ -1251,7 +1333,7 @@ void framebuffer_flush_full_screen(void)
                 g_gdg.screen_need_update_from = 0;
             };
 
-            if (g_framebuffer.border_changes)
+            if (g_framebuffer.border_changes || row_geom_changed)
             {
                 if (g_gdg.beam_row <= VIDEO_BEAM_DISPLAY_LAST_ROW)
                 {
@@ -1284,12 +1366,12 @@ void framebuffer_flush_full_screen(void)
         g_gdg.geom640_ce = saved_ce;
         g_gdg.geom640_be = saved_be;
 
-        if (g_framebuffer.screen_changes)
+        if (g_framebuffer.screen_changes || geom_changed)
         {
             g_framebuffer.framebuffer_state |= FB_STATE_SCREEN_CHANGED;
         };
 
-        if (g_framebuffer.border_changes)
+        if (g_framebuffer.border_changes || geom_changed)
         {
             g_framebuffer.framebuffer_state |= FB_STATE_BORDER_CHANGED;
         };

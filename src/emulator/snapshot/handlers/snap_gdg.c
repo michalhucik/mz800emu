@@ -490,6 +490,10 @@ static en_SNAPSHOT_RESULT snap_gdg_load(st_SNAPSHOT_CONTEXT *ctx)
     g_gdg.canvas_split_x = 0;
     g_gdg.mz700_skip_row = 0;
     framebuffer_row_state_reset();
+    /* Geometrie, se kterou jsou nakreslené řádky framebufferu ze snapshotu,
+     * se neukládá: ustálená podle DMD a CKSW (řádky s jinou geometrií najde
+     * framebuffer_row_geometry_check() a nakreslí znovu). */
+    framebuffer_row_geometry_assume_steady();
     if (snapshot_xml_enter_element(r, "row_counter")) {
         snapshot_xml_read_uint(r, "row_addr", &g_gdg.row_addr);
         snapshot_xml_read_uint(r, "char_row", &g_gdg.char_row);

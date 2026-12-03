@@ -118,6 +118,42 @@ extern void framebuffer_mode700_switch(int x, int to700, int done);
  *       žádný řádek nemá zaznamenané přepnutí 320 -> 640.
  */
 extern void framebuffer_row_state_reset(void);
+
+/**
+ * @brief Na konci viditelné části řádku porovná jeho geometrii s geometrií, se kterou je ve framebufferu nakreslený.
+ *
+ * Geometrie řádku (bit 2 DMD v okamžiku hran začátku canvasu, konce canvasu
+ * a konce borderu, zkrácení řádku CKSW) určuje, kterým sloupcům patří canvas,
+ * border a zatemnění (152, 153, 792, 793 a 911 až 927). Když se liší (změna
+ * režimu 320 / 640 zápisem DMD, resetem nebo jinou cestou, změna CKSW),
+ * označí obraz i border ke kreslení: border tohoto řádku a další řádky
+ * se nakreslí hned, řádky před ním v příštím snímku. Starý obsah tak zůstane
+ * nejvýš do konce rozpracovaného snímku, ať geometrii změnilo cokoliv.
+ *
+ * Volá se z události MZEVENT_GDG_AFTER_LAST_VISIBLE_PIXEL (po načtení CKSW
+ * v HBLN_START, tedy s konečnou délkou řádku) před kreslením borderu.
+ *
+ * @pre Emu vlákno; g_gdg.beam_row je řádek, jehož viditelná část právě skončila.
+ * @post Při jiné geometrii: g_framebuffer.border_changes a screen_changes =
+ *       SCRSTS_THIS_IS_CHANGED. Geometrie řádku je zapamatovaná.
+ */
+extern void framebuffer_row_geometry_check(void);
+
+/**
+ * @brief Zapamatuje všem řádkům ustálenou geometrii podle současného DMD a CKSW.
+ *
+ * Pro místa, kde je celý framebuffer nakreslený (nebo načtený) podle
+ * ustáleného stavu: start emulátoru (prázdný framebuffer), úplné překreslení
+ * framebuffer_border_all_rows_fill() a načtení snapshotu (pixely ze snapshotu).
+ * Řádky, které se pak nakreslí s jinou geometrií, najde
+ * framebuffer_row_geometry_check().
+ *
+ * @pre Emu vlákno (nebo pozastavená emulace); g_gdg.regDMD a g_gdg.cksw platí.
+ * @post Geometrie všech řádků = režim 640 podle bitu 2 DMD na všech hranách,
+ *       zkrácení podle CKSW.
+ */
+extern void framebuffer_row_geometry_assume_steady(void);
+
 extern void framebuffer_update_MZ700_all_rows(void);
 /**
  * @brief Zápis CPU do VRAM v režimu MZ-800: dokreslí aktuální řádek po poslední buňku, kterou už video fetch přečetl.
@@ -235,6 +271,17 @@ extern void framebuffer_MZ800_reg_write_end(void);
 extern void framebuffer_MZ800_resolution_switch(unsigned old_dmd, unsigned new_dmd, unsigned lead);
 
 extern void framebuffer_border_current_row_fill(void);
+
+/**
+ * @brief Nakreslí border a zatemnění všech řádků podle současného DMD, CKSW a barvy borderu.
+ *
+ * Úplné překreslení (mzarch_forced_full_screen_refresh()): ustálený stav bez
+ * změn uprostřed snímku.
+ *
+ * @pre Emu vlákno (nebo pozastavená emulace).
+ * @post Všechny řádky mají zapamatovanou ustálenou geometrii
+ *       (framebuffer_row_geometry_assume_steady()).
+ */
 extern void framebuffer_border_all_rows_fill(void);
 /**
  * @brief Dokreslí border aktuálního řádku starou barvou až po paprsek.
@@ -277,6 +324,18 @@ extern void framebuffer_border_write(unsigned new_value);
  */
 #define GDG_BORDER_WR_LEAD_TICKS 13u
 
+/**
+ * @brief Dokreslí celý framebuffer po zastavení emulace v cmthack a dokončí snímek.
+ *
+ * Projde všechny řádky od aktuálního: canvas kreslí při příznaku změn obrazu,
+ * border při příznaku změn borderu a oboje u řádku nakresleného s jinou
+ * geometrií, než jakou má teď (viz framebuffer_row_geometry_check()).
+ * Aktuální řádek kreslí s jeho geometrií, ostatní podle DMD.
+ *
+ * @pre Emu vlákno, emulace stojí.
+ * @post Při změně obsahu framebuffer_screen_done(); stav kreslení
+ *       aktuálního řádku je obnovený.
+ */
 extern void framebuffer_flush_full_screen(void);
 
 #define framebudef_set_flag_20ms_passed() (g_framebuffer.flag_20ms_passed = true)

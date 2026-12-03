@@ -976,6 +976,23 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_gdg_hw_fixes "
                    "(Python ${Python3_VERSION})")
 
+    # Překreslení řádků po změně geometrie obrazu (320 / 640, CKSW) bez
+    # ohledu na to, co ji změnilo: RESET z 640x200 a zápis DMD za volného
+    # běhu (pauza by border označila sama). Pipe, bez TCP. Bez binárky 77.
+    add_test(
+        NAME    mcp_gdg_geometry_redraw
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_gdg_geometry_redraw.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_gdg_geometry_redraw PROPERTIES
+        LABELS  "e2e;mcp;pipe;gdg"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_gdg_geometry_redraw "
+                   "(Python ${Python3_VERSION})")
+
     # MZ-800, režim MZ-700: zápis do VRAM (znaky, atributy, CG-RAM) přes
     # registr WF a čtení přes RF, i do rozšířené VRAM. Měřicí program
     # tests/data/mz700_vram_wf/wf700_meas1.mzf, hodnoty změřené na skutečném

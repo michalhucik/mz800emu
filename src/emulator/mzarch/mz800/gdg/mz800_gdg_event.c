@@ -241,6 +241,9 @@ static inline void gdg_process_events(void)
         /* Jsme skutecne jeste ve viditelne casti obrazu? */
         if (g_gdg.beam_row < VIDEO_DISPLAY_HEIGHT)
         {
+            /* Řádek nakreslený s jinou geometrií (320 / 640, CKSW) se kreslí
+             * znovu, ať geometrii změnilo cokoliv (zápis DMD, reset, ...). */
+            framebuffer_row_geometry_check();
             if (framebuffer_get_border_changes())
             {
                 framebuffer_border_current_row_fill();
