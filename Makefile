@@ -13,6 +13,7 @@
 #   build/build-mz700emu-ntsc/    - mz700emu-ntsc(.exe)   (MZ-700 JP)
 #   build/CMakeFiles/             - interní (.o files spravované CMake)
 #   build/test-tmp/               - TEMP / TMP / TMPDIR testů při make test
+#   build/check-nodebugger/       - samostatný build bez debuggeru (make check-nodebugger)
 #
 # Volby:
 #   DEBUG=1                 debug build s -g -O0 (default)
@@ -356,6 +357,46 @@ test: $(CMAKE_CACHE)
 	$(QUIET)for t in $(MZ_EMU_TARGETS); do cp -f $(BUILD_DIR)/build-$$t/$$t* . 2>/dev/null || true; done
 	$(QUIET)$(MZ_TEST_TMP_BEGIN) ctest $(CTEST_ARGS); $(MZ_TEST_TMP_END)
 
+# ----------------------------------------------------------------------------
+# Kontrola buildu bez debuggeru (make check-nodebugger)
+#
+# Postaví všechny čtyři emulátory s NO_DEBUGGER=1 (a tím i NO_MCP=1,
+# NO_MCP_TCP=1) v Release, aby se build bez debuggeru nerozbil nepozorovaně.
+# Michal rozhodl (2026-12-03), že kontrola NENÍ součástí `make test`: trvá
+# celý druhý překlad a běžný vývoj ji nepotřebuje po každé změně. Pouštět
+# po změnách, které přidávají nebo přesouvají kód pod
+# MZ800EMU_CFG_DEBUGGER_ENABLED / MZ800EMU_CFG_MCP_*_ENABLED, a před vydáním.
+#
+# Vlastní CMake binary dir $(CHECK_NODBG_DIR) uvnitř $(BUILD_DIR): běžný
+# build v $(BUILD_DIR) (jeho CMakeCache, objekty, binárky) cíl nemění ani
+# nepřestavuje, binárky nekopíruje do rootu (zůstávají v
+# $(CHECK_NODBG_DIR)/build-<cíl>/) a `make clean` adresář smaže s celým
+# $(BUILD_DIR). Configure běží jen při chybějící cache; další běhy jsou
+# inkrementální (CMake se při změně CMakeLists / seznamu souborů přenastaví
+# sám). Volby z příkazové řádky jako FDC_DIAG nebo RAM_FASTPATH se do
+# kontroly nepředávají, DEBUG také ne (vždy Release, tak jak se build bez
+# debuggeru používá).
+# ----------------------------------------------------------------------------
+CHECK_NODBG_DIR   := $(BUILD_DIR)/check-nodebugger
+CHECK_NODBG_CACHE := $(CHECK_NODBG_DIR)/CMakeCache.txt
+CHECK_NODBG_FLAGS := \
+    -S . -B $(CHECK_NODBG_DIR) \
+    -G "$(GENERATOR)" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DMZ_PROJECT_NAME=$(MZ_PROJECT_NAME) \
+    $(CMAKE_FORCE_CONSOLE) \
+    -DMZ_NO_DEBUGGER=ON \
+    $(filter -DCMAKE_MAKE_PROGRAM=%,$(CMAKE_CONFIGURE_FLAGS))
+
+$(CHECK_NODBG_CACHE):
+	@echo "Configuring CMake for check-nodebugger (Release, $(GENERATOR), $(MZ_PLATFORM_LABEL), NO_DEBUGGER) ..."
+	$(QUIET)$(MZ_CMAKE) $(CHECK_NODBG_FLAGS)
+
+.PHONY: check-nodebugger
+check-nodebugger: $(CHECK_NODBG_CACHE)
+	$(QUIET)$(MZ_CMAKE) --build $(CHECK_NODBG_DIR) --target $(MZ_EMU_TARGETS) -j$(JOBS)
+	@echo "check-nodebugger: OK ($(MZ_EMU_TARGETS) built without debugger in $(CHECK_NODBG_DIR))"
+
 # Per-skupina shortcuts
 .PHONY: test-standalone test-lib test-emu test-ui test-snapshot test-peripherals
 test-standalone:
@@ -693,6 +734,10 @@ help:
 	@echo "  CTEST_REGEX=<regex>          Filter by test name regex"
 	@echo "  CTEST_JOBS=<n>               Parallel tests (default: CPU cores, max $(CTEST_JOBS_MAX); 1 = serial)"
 	@echo "  Tests get TEMP, TMP and TMPDIR = $(BUILD_DIR)/test-tmp (emptied before each run, kept files are listed after it)"
+	@echo ""
+	@echo "BUILD CHECKS (not part of 'make test')"
+	@echo "  make check-nodebugger        Build all four emulators with NO_DEBUGGER=1 (Release) in $(CHECK_NODBG_DIR);"
+	@echo "                               the regular build in $(BUILD_DIR) and the binaries in the root stay untouched"
 	@echo ""
 	@echo "DISTRIBUTION"
 	@echo "  make dist                    Release build + DLL + locale + docs into dist/"

@@ -171,7 +171,9 @@ static uint8_t s_last_joy[REPLAY_JOY_PORTS]; /**< Záznam: poslední zapsaný st
 static uint8_t s_play_kbd[REPLAY_KBD_COLS];  /**< Přehrávání: aktuální matice. */
 static uint8_t s_play_joy[REPLAY_JOY_PORTS]; /**< Přehrávání: aktuální stav joysticku. */
 static bool s_deviated = false;          /**< Přehrávání odchýleno. */
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED /* čte a píše ji jen kód pro debugger */
 static bool s_applying = false;          /**< Přehrávač právě provádí uloženou událost `dbg`. */
+#endif
 static bool s_resume_after_request = false; /**< Pauzu vyvolal požadavek - po vyřízení rozběhnout. */
 static bool s_exit_at_end = false;       /**< --exit-at-replay-end. */
 static char *s_autotype_buf = NULL;      /**< Text autotype spuštěného záznamem / přehrávačem (žije, dokud ho nenahradí další). */
@@ -194,11 +196,15 @@ static uint32_t s_seek_target = 0;       /**< Cílový snímek seeku. */
 static bool s_seek_saved_max = false;    /**< MAX SPEED před seekem (po seeku vrátit). */
 static bool s_goto_active = false;       /**< Goto běží (seek nebo dojetí na čas). */
 static uint64_t s_goto_ticks = 0;        /**< Cílový čas goto (takty GDG). */
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED /* čte a píše ji jen kód pro debugger */
 static bool s_goto_ckpt = false;         /**< Goto: checkpoint na hranici snímku seeku. */
+#endif
 static bool s_goto_saved_max = false;    /**< MAX SPEED před goto (po goto vrátit). */
 static int32_t s_goto_seek_from = REPLAY_GOTO_FROM_NONE; /**< Odkud goto vyšlo (st_REPLAY_STATUS). */
 static bool s_goto_ckpt_taken = false;   /**< Goto uložilo checkpoint v cílovém snímku. */
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED /* čte a píše ji jen kód pro debugger */
 static bool s_goto_by_frame = false;     /**< Goto: cílový čas se teprve určí na hranici snímku s_goto_frame (pak false). */
+#endif
 static uint64_t s_goto_frame = 0;        /**< Goto se snímkem: cílový snímek (g_gdg.total_elapsed.screens). */
 static uint32_t s_goto_frame_ticks = 0;  /**< Goto se snímkem: takty od začátku cílového snímku. */
 static bool s_goto_frame_check = false;  /**< Goto se snímkem: po zastavení ověřit, že cílový takt ležel uvnitř snímku. */
@@ -235,7 +241,9 @@ static uint32_t s_hist_cuts = 0;         /**< Počet řezů od startu procesu. *
 static uint32_t s_hist_crossings = 0;    /**< Počet přechodů vpřed přes měkkou hranici (E3b) od startu procesu. */
 static uint32_t s_hist_drops = 0;        /**< Počet zahození historie zásahem v minulosti (st_REPLAY_HIST_STATUS.drops). */
 static const char *s_hist_drop_reason = ""; /**< Důvod posledního zahození (statický řetězec). */
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED /* čte a píše ji jen kód pro debugger */
 static const char *s_hist_dbg_cut = NULL; /**< Brána debuggeru: řez po provedení příkazu (důvod), NULL = žádný. */
+#endif
 static bool s_internal_reset = false;    /**< Reset provádí záznam nebo přehrávání (událost osy, ne řez). */
 
 /**
@@ -274,7 +282,9 @@ static guint s_hist_cur = 0;             /**< Index aktuální osy v s_hist_axes
 static uint32_t s_hist_axis_seq = 0;     /**< Čítač id os. */
 static uint32_t s_hist_cur_id = 0;       /**< Id aktuální osy. */
 static bool s_hist_end_armed = false;    /**< Před rozběhem nastaveno zastavení na konci starší osy nebo v bodě odložení sítě karty (replay_hist_before_resume()). */
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED /* čte a píše ji jen kód pro debugger */
 static int s_hist_saved_tmp_bp = -1;     /**< Dočasný breakpoint před rozběhem (obnoví se po přechodu vpřed). */
+#endif
 /**
  * @brief Krok zpět se sítí karty: číslo kroku, v němž vrstva hostitele odložila živý stav.
  *

@@ -1250,24 +1250,23 @@ void pv_copy_bytes(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *a)
     ImGui::SetClipboardText(buf);
 }
 
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 /**
  * @brief Show in Memory Browser: otevře Memory Browser na řádku aktivního znaku.
  *
  * Rovina podle pohledu: Color a Blue = rovina 1 (sub_id 0), Red = 2, Green = 3.
+ * Jen v buildu s debuggerem (Memory Browser i tlačítko, které funkci volá).
  *
  * @param code Kód aktivního znaku.
  */
 static void pv_show_in_membrowser(unsigned code)
 {
-#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     int plane = 0;
     if (s_pv.opts.view == PCG_VIEW_RED) plane = 1;
     if (s_pv.opts.view == PCG_VIEW_GREEN) plane = 2;
     membrowser_window_show_at(REGION_KIND_PCG_1500, plane, (uint32_t)code * 8u);
-#else
-    (void)code;
-#endif
 }
+#endif
 
 /* ================================================================
  * Arch

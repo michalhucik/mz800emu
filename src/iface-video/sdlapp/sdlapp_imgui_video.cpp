@@ -33,8 +33,9 @@
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 #include "ui-imgui/debugger/debugger_cfg.h"
 #include "ui-imgui/debugger/membrowser/membrowser_window.h"
-#include "ui-imgui/uikit/ui_scale_cfg.h"
 #endif
+/* ui_scale_cfg_register(): ruční měřítko UI ([UI]) platí i v buildu bez debuggeru */
+#include "ui-imgui/uikit/ui_scale_cfg.h"
 /* žádost o fokus hlavního okna (main_window_focus_request()) */
 #include "ui-imgui/main_window_focus.h"
 

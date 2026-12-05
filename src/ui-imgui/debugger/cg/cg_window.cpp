@@ -75,10 +75,12 @@
 #include "ui-imgui/debugger/cg/cg_window.h"
 #include "mzarch/mzarch_config.h"
 
+/* memset() potřebují i prázdná těla buildu bez debuggeru */
+#include <string.h>
+
 #if defined(MZ800EMU_CFG_DEBUGGER_ENABLED)
 
 #include <stdio.h>
-#include <string.h>
 
 #include <glib.h>
 

@@ -20,6 +20,13 @@
  *   5. Stav okna (pauza, Follow, filtr, původy) se drží po dobu běhu
  *      programu a do INI se neukládá.
  *
+ *   6. Celý soubor se překládá jen v buildu s MCP serverem
+ *      (MZ800EMU_CFG_MCP_SERVER_ENABLED, ten vždy zahrnuje debugger);
+ *      bez MCP je prázdná překladová jednotka. Okno zobrazuje jen akce MCP
+ *      a všechna volání (bootstrap UI, main_window, nabídka Tools,
+ *      dispatcher DBGAPI) jsou pod stejnou podmínkou. Bez debuggeru navíc
+ *      neexistuje dbgapi_cmd_to_str(), na kterém sloupec Command stojí.
+ *
  * ----------------------------- License -------------------------------------
  *
  * This program is free software: you can redistribute it and/or modify
@@ -37,6 +44,10 @@
  *
  * ---------------------------------------------------------------------------
  */
+
+#include "mzarch/mzarch_config.h"
+
+#ifdef MZ800EMU_CFG_MCP_SERVER_ENABLED
 
 #include "main.h"
 #include "libs/imgui/imgui.h"
@@ -296,13 +307,14 @@ static void mcp_act_clear(void)
 /**
  * @brief Otevře okno cílové entity záznamu.
  *
- * Skok existuje jen v buildu s debuggerem; bez něj nedělá nic.
+ * Okna breakpointů, watch, symbolů a záložek patří debuggeru; ten je
+ * v buildu s MCP serverem vždy (viz bod 6 v hlavičce souboru).
  *
- * @param e Záznam s entity_kind != DBGAPI_ENTITY_KIND_NONE.
+ * @param e Záznam s entity_kind != DBGAPI_ENTITY_KIND_NONE; jiný druh
+ *          entity se ignoruje.
  */
 static void mcp_act_goto(const ActivityEntry &e)
 {
-#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     switch (e.entity_kind) {
         case DBGAPI_ENTITY_KIND_BP:       bpt_window_focus_id((int)e.entity_id); break;
         case DBGAPI_ENTITY_KIND_WATCH:    watch_window_focus_id((int)e.entity_id); break;
@@ -311,9 +323,6 @@ static void mcp_act_goto(const ActivityEntry &e)
         case DBGAPI_ENTITY_KIND_BOOKMARK: bm_window_focus_id((uint32_t)e.entity_id); break;
         default: break;
     }
-#else
-    (void)e;
-#endif
 }
 
 /* ============================================================================
@@ -608,3 +617,5 @@ extern "C" void mcp_activity_window_render(bool *p_open)
 
     ui_window_end();
 }
+
+#endif /* MZ800EMU_CFG_MCP_SERVER_ENABLED */

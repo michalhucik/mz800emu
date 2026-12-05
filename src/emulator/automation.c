@@ -231,12 +231,14 @@ static char *am_abs_path(const char *path)
 }
 
 
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 /**
  * @brief Přečte specifikaci breakpointu z příkazové řádky.
  *
  * Tvar: první položka adresa (`--exit-on-write` volitelně `ADDR=VAL`, u
  * `--exit-on-out` port 0-255), za ní čárkou oddělené `skip=N` a `code=C`
- * (ne u `--fail-on-pc`).
+ * (ne u `--fail-on-pc`). Jen v buildu s debuggerem; bez něj volby
+ * breakpointů z příkazové řádky jen ohlásí chybu (automation_cli_validate()).
  *
  * @return true = platná specifikace; false = chyba vypsaná na stderr.
  */
@@ -312,6 +314,7 @@ static bool am_parse_cli_bp(en_AM_CLI_BP kind, const char *spec, st_AM_CLI_BP *o
     if (ok) out->spec = g_strdup(spec);
     return ok;
 }
+#endif /* MZ800EMU_CFG_DEBUGGER_ENABLED */
 
 
 /**

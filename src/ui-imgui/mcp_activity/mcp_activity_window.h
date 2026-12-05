@@ -41,6 +41,11 @@
  *   - g_gui->showMcpActivityWindow (nabídka Tools / MCP Activity).
  *   - Příznak se do INI neukládá.
  *
+ * Dostupnost:
+ *   - Funkce existují jen v buildu s MCP serverem
+ *     (MZ800EMU_CFG_MCP_SERVER_ENABLED); bez něj (NO_MCP=1 a tedy
+ *     i NO_DEBUGGER=1) se okno nepřekládá a volat je nelze.
+ *
  * ----------------------------- License -------------------------------------
  *
  * This program is free software: you can redistribute it and/or modify
