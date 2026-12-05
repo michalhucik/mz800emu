@@ -53,6 +53,11 @@ mz800emu --headless --speed max --run-mzf test.mzf \
          --automation-dir out
 ```
 
+S kartou Unicard (firmware 0.37 a 0.26) a zapojeným síťovým kabelem
+(výchozí) karta používá síť počítače. Běh, který nemá sahat do sítě,
+spusťte s proměnnou prostředí `MZ800EMU_UNICARD_NET=offline` (viz
+[devices/unicard.md](../devices/unicard.md), oddíl Síť).
+
 ### Podmínky konce
 
 | Volba | Ukončí běh | Návratový kód |

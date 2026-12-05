@@ -8,7 +8,9 @@
  * včetně hashů a varování, odmítnutí cizího souboru a jiné verze;
  * média (vložená i jen s hashem), stav kazety, RTC a typy joysticku
  * v manifestu, sloupce hashů podle hlavičky (starší záznam bez `periph`)
- * a odmítnutí poškozeného média.
+ * a odmítnutí poškozeného média; událost sítě karty `unicard_net` (data
+ * base64, kontroly, strop součtu dat při načtení) a stav sítě v manifestu
+ * (chybějící klíč = kabel 0).
  *
  * Licence: GPLv3
  */
@@ -509,8 +511,125 @@ void test_read_old_layout(void)
     TEST_ASSERT_NULL(r->devbus_conflict);
     TEST_ASSERT_NULL(r->devbus_bus_idle);
     TEST_ASSERT_EQUAL_INT(REPLAY_JOY_TYPE_UNKNOWN, r->joy_type[0]);
+    /* záznam před E7b-2: kabel 0, bez stavu sítě */
+    TEST_ASSERT_EQUAL_INT(0, r->unicard_net_cable);
+    TEST_ASSERT_NULL(r->unicard_net_state);
     replay_data_free(r);
     g_free(csv);
+    g_free(err);
+    g_free(path);
+}
+
+
+/* Událost sítě karty: data v base64 tam i zpět, druhy faktů, kontroly čtení. */
+void test_unicard_net_events(void)
+{
+    st_REPLAY_DATA *d = replay_data_new();
+    st_REPLAY_EVENT ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.frame = 7;
+    ev.at = REPLAY_AT_BOUNDARY;
+    ev.kind = REPLAY_EV_UNICARD_NET;
+    ev.net_fact = 0;    /* link */
+    ev.net_value = 1;
+    replay_data_add_event(d, &ev);
+    const uint8_t bytes[] = { 0x00, 0xFF, 'h', 'i' };
+    ev.frame = 8;
+    ev.net_fact = 3;    /* data */
+    ev.net_id = 5;
+    ev.net_value = 0;
+    ev.data = (uint8_t *)bytes;
+    ev.data_len = sizeof(bytes);
+    replay_data_add_event(d, &ev);
+    ev.net_fact = 6;    /* dnsfail */
+    ev.net_id = 2;
+    ev.net_value = 3;
+    ev.data = NULL;
+    ev.data_len = 0;
+    replay_data_add_event(d, &ev);
+    d->frames = 9;
+    TEST_ASSERT_FALSE(d->has_debugger_events);
+
+    char *text = replay_data_inputs_to_jsonl(d);
+    TEST_ASSERT_NOT_NULL(strstr(text, "\"k\":\"unicard_net\",\"e\":\"link\",\"c\":0,\"v\":1}"));
+    TEST_ASSERT_NOT_NULL(strstr(text, "\"e\":\"data\",\"c\":5,\"v\":0,\"d\":\"AP9oaQ==\""));
+    st_REPLAY_DATA *r = replay_data_new();
+    char *err = NULL;
+    TEST_ASSERT_TRUE_MESSAGE(replay_data_inputs_from_jsonl(r, text, &err), err ? err : "");
+    TEST_ASSERT_EQUAL_UINT(3, r->events->len);
+    TEST_ASSERT_FALSE(r->has_debugger_events);
+    st_REPLAY_EVENT *e = &g_array_index(r->events, st_REPLAY_EVENT, 1);
+    TEST_ASSERT_EQUAL_INT(REPLAY_EV_UNICARD_NET, e->kind);
+    TEST_ASSERT_EQUAL_UINT32(3, e->net_fact);
+    TEST_ASSERT_EQUAL_UINT32(5, e->net_id);
+    TEST_ASSERT_EQUAL_UINT32(sizeof(bytes), e->data_len);
+    TEST_ASSERT_EQUAL_MEMORY(bytes, e->data, sizeof(bytes));
+    e = &g_array_index(r->events, st_REPLAY_EVENT, 2);
+    TEST_ASSERT_EQUAL_UINT32(6, e->net_fact);
+    TEST_ASSERT_EQUAL_UINT32(3, e->net_value);
+    TEST_ASSERT_NULL(e->data);
+
+    /* zkrácení záznamu uvolní data zahozených událostí (bez úniku, ASan/valgrind) */
+    replay_data_truncate(r, 1, 0, 0);
+    TEST_ASSERT_EQUAL_UINT(1, r->events->len);
+
+    TEST_ASSERT_TRUE(inputs_fail_with("{\"f\":1,\"at\":\"b\",\"k\":\"unicard_net\",\"e\":\"x\",\"c\":1,\"v\":0}\n"
+                                      "{\"f\":2,\"k\":\"end\"}\n", "unknown \"e\""));
+    TEST_ASSERT_TRUE(inputs_fail_with("{\"f\":1,\"at\":\"b\",\"k\":\"unicard_net\",\"e\":\"data\",\"c\":1,\"v\":0}\n"
+                                      "{\"f\":2,\"k\":\"end\"}\n", "missing \"d\""));
+    TEST_ASSERT_TRUE(inputs_fail_with("{\"f\":1,\"at\":\"b\",\"k\":\"unicard_net\",\"e\":\"conn\",\"c\":1,\"v\":0,"
+                                      "\"d\":\"AA==\"}\n{\"f\":2,\"k\":\"end\"}\n", "unexpected \"d\""));
+    TEST_ASSERT_TRUE(inputs_fail_with("{\"f\":1,\"at\":\"b\",\"k\":\"unicard_net\",\"e\":\"link\",\"c\":3,\"v\":0}\n"
+                                      "{\"f\":2,\"k\":\"end\"}\n", "invalid \"c\""));
+    TEST_ASSERT_TRUE(inputs_fail_with("{\"f\":1,\"at\":\"b\",\"k\":\"unicard_net\",\"e\":\"conn\",\"c\":0,\"v\":0}\n"
+                                      "{\"f\":2,\"k\":\"end\"}\n", "invalid \"c\""));
+
+    /* součet dat unicard_net nad stropem načtení (tady snížený na 6 B) soubor odmítne */
+    g_setenv("MZ800EMU_REPLAY_UNICARD_NET_LOAD_LIMIT", "6", TRUE);
+    const char *two = "{\"f\":1,\"at\":\"b\",\"k\":\"unicard_net\",\"e\":\"data\",\"c\":1,\"v\":0,\"d\":\"YWJj\"}\n"
+                      "{\"f\":1,\"at\":\"b\",\"k\":\"unicard_net\",\"e\":\"data\",\"c\":1,\"v\":0,\"d\":\"ZGVm\"}\n";
+    char *over = g_strconcat(two, "{\"f\":1,\"at\":\"b\",\"k\":\"unicard_net\",\"e\":\"data\",\"c\":1,\"v\":0,"
+                             "\"d\":\"Zw==\"}\n{\"f\":2,\"k\":\"end\"}\n", NULL);
+    TEST_ASSERT_TRUE(inputs_fail_with(over, "line 3: Unicard network data exceed the limit of 6 bytes"));
+    char *at = g_strconcat(two, "{\"f\":2,\"k\":\"end\"}\n", NULL);
+    st_REPLAY_DATA *lim = replay_data_new();
+    char *lerr = NULL;
+    TEST_ASSERT_TRUE_MESSAGE(replay_data_inputs_from_jsonl(lim, at, &lerr), lerr ? lerr : "");
+    TEST_ASSERT_EQUAL_UINT(2, lim->events->len);
+    g_unsetenv("MZ800EMU_REPLAY_UNICARD_NET_LOAD_LIMIT");
+    g_free(lerr);
+    replay_data_free(lim);
+    g_free(at);
+    g_free(over);
+
+    g_free(err);
+    g_free(text);
+    replay_data_free(r);
+    replay_data_free(d);
+}
+
+
+/* Stav sítě karty v manifestu: kabel a blob stavu tam i zpět. */
+void test_unicard_net_manifest(void)
+{
+    st_REPLAY_DATA *d = make_sample();
+    uint8_t snap[4] = { 9, 8, 7, 6 };
+    d->start_snapshot = g_memdup2(snap, sizeof(snap));
+    d->start_snapshot_size = sizeof(snap);
+    d->unicard_net_cable = 1;
+    uint8_t blob[5] = { 0x55, 1, 0, 0xAB, 0xCD };
+    d->unicard_net_state = g_memdup2(blob, sizeof(blob));
+    d->unicard_net_state_size = sizeof(blob);
+    char *path = g_build_filename(s_tmpdir, "n.mzr", NULL);
+    char *err = NULL;
+    TEST_ASSERT_TRUE_MESSAGE(replay_data_write(d, path, &err), err ? err : "");
+    st_REPLAY_DATA *r = replay_data_read(path, &err);
+    TEST_ASSERT_NOT_NULL_MESSAGE(r, err ? err : "");
+    TEST_ASSERT_EQUAL_INT(1, r->unicard_net_cable);
+    TEST_ASSERT_EQUAL_UINT(sizeof(blob), r->unicard_net_state_size);
+    TEST_ASSERT_EQUAL_MEMORY(blob, r->unicard_net_state, sizeof(blob));
+    replay_data_free(r);
+    replay_data_free(d);
     g_free(err);
     g_free(path);
 }
@@ -531,6 +650,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_file_media_roundtrip);
     RUN_TEST(test_media_slots);
     RUN_TEST(test_read_old_layout);
+    RUN_TEST(test_unicard_net_events);
+    RUN_TEST(test_unicard_net_manifest);
     int result = UNITY_END();
     mztest_teardown();
     return result;

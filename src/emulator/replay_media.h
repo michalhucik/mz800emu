@@ -118,6 +118,13 @@ extern "C"
      * přehráním zapisovala jiná. Známé omezení; data se neztratí, obrazy se
      * čtou znovu ze souboru.
      *
+     * Disketa se vrací s atributy vložení z doby před přehráním
+     * (fdc_drive_mount_attrs()): obraz karty Unicard nebo dočasný soubor MCP
+     * cestu do INI nezapíše a obraz v režimu DISCARD z Read-only SD v něm
+     * zůstane. Když obraz nejde otevřít, mechanika zůstane prázdná a INI se
+     * nezmění. Quick Disk se otevře znovu podle svého typu (qdisk_open():
+     * obraz karty i jeho režim určí karta).
+     *
      * @pre Emu vlákno, emulace stojí nebo končí. Volající nedrží
      *      device_state_lock() (viz replay_media_prepare()).
      */

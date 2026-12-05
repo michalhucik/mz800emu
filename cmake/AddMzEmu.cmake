@@ -28,6 +28,8 @@ function(mz_glob_sources out_var)
         )
         list(APPEND _all ${_src})
     endforeach()
+    # Vypnuté moduly firmwaru Unicard (cmake/UnicardFw.cmake) se nepřekládají.
+    mz_unicard_fw_filter(_all)
     set(${out_var} ${_all} PARENT_SCOPE)
 endfunction()
 

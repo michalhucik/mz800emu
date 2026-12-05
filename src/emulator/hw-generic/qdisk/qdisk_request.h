@@ -31,7 +31,7 @@ typedef enum en_QDISK_REQ_CONNECTION {
     QDISK_REQ_DISCONNECTED = 0,  /**< Not Connected: zavřít a odpojit. */
     QDISK_REQ_MZ1F11,            /**< MZ-1F11 s obrazem .MZQ (typ IMAGE). */
     QDISK_REQ_VIRTUAL,           /**< Virtuální QD nad adresářem (typ VIRTUAL). */
-    QDISK_REQ_UNICARD,           /**< Zavaděč Unicard (typ UNICARD, jen s připojeným Unicardem). */
+    QDISK_REQ_UNICARD,           /**< Zavaděč Unicard (typ UNICARD, jen s připojeným Unicardem, jehož firmware zavádí přes QD: unicard_qd_loader_available()). */
 } en_QDISK_REQ_CONNECTION;
 
 /**
@@ -132,6 +132,9 @@ uint32_t qdisk_request_sync(void);
  * @param mode       "cached", "direct" nebo "discard" (jiná hodnota = nezařadí se).
  * @param save_first true = nejdřív zapsat paměťový obraz do souboru
  *                   (qdisk_drive_force_save_to_file(), popup "Save and switch").
+ *                   Když se kopie se změnami neuloží (chyba, soubor zapisuje
+ *                   jiné médium, E26 N15), režim se nepřepne a kopie zůstane;
+ *                   výsledek zásahu je -1.
  * @return Pořadové číslo zásahu (od 1); 0 = nezařazeno (neplatný argument).
  */
 uint32_t qdisk_request_set_storage_mode(const char *mode, bool save_first);

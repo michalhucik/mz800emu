@@ -217,9 +217,9 @@ static void sfn_body_to_display ( const unsigned char *body, char *out ) {
 
 /**
  * @brief Převede SFN tělo na display tvar s aplikovanou velikostí písmen
- *        (uc1 / FatFS R0.09 get_fileinfo).
+ *        (FatFS R0.09 get_fileinfo).
  *
- * Na rozdíl od UC3 (altname, vždy velká, prázdné pro čisté 8.3) plní pole
+ * Na rozdíl od altname R0.13a (vždy velká písmena) plní pole
  * VŽDY a aplikuje NT case flagy: NS_BODY -> tělo malými, NS_EXT -> přípona
  * malými. Velikost se mění jen tam, kde byl příznak nastaven (tj. původní
  * část byla celá malými písmeny - uniform case). Port smyčky z R0.09
@@ -229,7 +229,7 @@ static void sfn_body_to_display ( const unsigned char *body, char *out ) {
  * @param cf    NS_* příznaky z sfn_create_body (NS_BODY/NS_EXT)
  * @param out   výstup, min. 13 bajtů, NUL-terminovaný
  */
-static void sfn_body_to_display_uc1 ( const unsigned char *body, unsigned char cf, char *out ) {
+static void sfn_body_to_display_r009 ( const unsigned char *body, unsigned char cf, char *out ) {
     unsigned int i, di = 0;
     unsigned char c;
 
@@ -333,17 +333,16 @@ void unicard_sfn_make ( const char *name_utf8, en_UNICARD_SFN_STYLE style,
 
     sfn_ctx_register ( ctx, final_body );
 
-    if ( style == UNICARD_SFN_STYLE_UC1 ) {
-        /* uc1 (R0.09 fname): pole vždy vyplněné, 8.3 s aplikovanou
+    if ( style == UNICARD_SFN_STYLE_R009 ) {
+        /* R0.09 fname: pole vždy vyplněné, 8.3 s aplikovanou
          * velikostí písmen. */
-        sfn_body_to_display_uc1 ( final_body, cf, out_altname );
+        sfn_body_to_display_r009 ( final_body, cf, out_altname );
         return;
     }
 
-    /* uc3 (R0.13a altname): "opravený" uc3 plní pole S vždy 8.3 aliasem
-     * (velká písmena). FatFS empty rule (prázdné altname pro čisté 8.3 ve
-     * velkých písmenech) ZÁMĚRNĚ NEpoužíváme - idealizované chování, aby
-     * shortname nikdy nechybělo (rozhodnutí Michal, "jak by mělo být kdyby
-     * FW byl OK"). Reálný uc3 by zde dal prázdné / vynulovaný 1. znak. */
+    /* R0.13a altname, vždy vyplněný 8.3 aliasem (velká písmena). FatFS
+     * empty rule (prázdné altname pro čisté 8.3 ve velkých písmenech) tato
+     * varianta ZÁMĚRNĚ NEpoužívá - idealizované chování, aby shortname
+     * nikdy nechybělo. Skutečná FatFs R0.13a by zde dala prázdné pole. */
     sfn_body_to_display ( final_body, out_altname );
 }

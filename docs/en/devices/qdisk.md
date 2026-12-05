@@ -96,6 +96,19 @@ from the INI file, the same as a start with Unicard disconnected; with
 no image in the INI file the drive stays empty. Switching back to the
 Unicard boot loader keeps the saved path.
 
+This holds for all card firmware. Only with firmware 0.37 and the option
+**Load manager after reset (SROM)** in the Unicard menu turned on (INI
+`boot_srom`) the card loads the manager without the Quick Disk (from the
+card's RAM disk) and does not switch the Quick Disk to the loader; the
+**Unicard Boot Loader** choice can be selected by hand. When the card has its own Quick Disk image in the file
+`unicard/qd.cfg` (0.37, and 0.26 on the MZ-700), it goes into the drive
+instead of the loader; see [unicard.md](unicard.md). On the MZ-1500 the
+image from `qd.cfg` goes, with firmware 0.26, into the card's second drive
+at ports 74h to 77h, and this drive (0F4h to 0F7h) does not change. After
+the motor stops, the card swaps its image for the next side (`GAME_A.MZQ` ->
+`GAME_B.MZQ`); see [unicard.md](unicard.md) and the choice **Auto-change
+Quick Disk side** in the Unicard menu.
+
 ## Storage mode (IMAGE / UNICARD)
 
 The choice is persisted in the INI key `mz1f11_storage_mode`.
@@ -124,6 +137,12 @@ switch to another mode, a popup opens with three options:
 2. **Switch and discard** - discard RAM changes and switch
 3. **Cancel** - cancel the switch
 
+A switch from CACHED without the popup saves the copy with changes first.
+When the file cannot be written, the mode does not change and the changes
+stay in memory (message). A save counts only when the whole image was
+written and the file was closed without an error; a truncated write (full
+disk) counts as an error and the next save writes the whole image again.
+
 ## Read-only 3-state model
 
 Effective R/O = `user_readonly || fs_readonly`.
@@ -141,18 +160,35 @@ Effective R/O = `user_readonly || fs_readonly`.
 changed only by user action via the UI checkbox or by INI on startup.
 On image close, all three are cleared (mount cycle from a clean state).
 
+Turning Write Protected on for a drive that writes saves its unsaved
+changes (CACHED) first; in Direct mode it flushes the program's writes to
+the file, so another writer sees them at once. When that fails, the
+protection is not turned on and the changes stay in memory. Turning the protection off in Direct mode
+opens the file for writing first; a locked file, or one made read-only
+after inserting, keeps the protection on. A file that was read-only
+already when inserted keeps protecting the disk; turning the protection
+off only stores the choice.
+
+Inserting another image over an inserted one closes and saves the
+current image first, the same as Unmount.
+
 ## UNICARD lock
 
-UNICARD mode (boot loader image managed by Unicard FW) has special
-handling:
+In UNICARD mode the card sets the protection and the storage mode by the
+medium:
 
-- `user_readonly` is **forced** to 1 on mount (the boot image is not
-  written to from the emulated system)
-- `storage_mode` is **forced** to CACHED on mount
+| Medium | Write Protected | Storage mode |
+|--------|-----------------|--------------|
+| Loader (`mzfloader.mzq` or the firmware's fallback loader) | yes | Cached |
+| Card image from `unicard/qd.cfg` | no (only a read-only file) | Direct, the card writes to the image |
+| Card image from `unicard/qd.cfg` with **Read-only SD** | no | Discard, changes in memory only |
+| QDF image from `unicard/qd.cfg` | yes (the emulator cannot write QDF) | Cached, a copy in memory; Discard after **Read-only SD** is turned on at run time |
+
 - The INI values `mz1f11_write_protected` and `mz1f11_storage_mode` are
   **not overwritten** (the user pref for IMAGE mode stays intact)
 - The Write Protected + Storage mode UI controls are grayed out in
-  UNICARD mode (visual feedback that the values cannot be changed)
+  UNICARD mode and show the actual state of the medium; their tooltip
+  tells which medium the card inserted and how it handles it
 
 ## QDisk State debugger window
 

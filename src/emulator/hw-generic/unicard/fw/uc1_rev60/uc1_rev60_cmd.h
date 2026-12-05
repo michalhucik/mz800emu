@@ -1,5 +1,5 @@
 /* 
- * File:   unimgr_commands.h
+ * File:   uc1_rev60_cmd.h
  * Author: Michal Hucik <hucik@ordoz.com>
  *
  * Created on 22. června 2018, 9:55
@@ -23,9 +23,14 @@
  * ---------------------------------------------------------------------------
  */
 
+/**
+ * @file uc1_rev60_cmd.h
+ * @brief Kódy příkazů repozitáře firmwaru uc1 revize 60 (s popisem parametrů).
+ */
 
-#ifndef UNIMGR_COMMANDS_H
-#define UNIMGR_COMMANDS_H
+
+#ifndef UC1_REV60_CMD_H
+#define UC1_REV60_CMD_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -59,13 +64,7 @@ extern "C" {
 
 #define cmdREVD		0x06	// Sdeli revizi firmware v binarnim tvaru.
                                 //
-                                // Vystup:	DWORD (uc1) nebo 4B {major,minor,subtype,pc_type} (uc3)
-
-/* Pouze v uc3 firmware - v uc1 neexistovaly. V emulátoru obsluhované
- * jako warning "ignored - not yet emulated" v uc3 simulaci, default-case
- * "Not implemented" v uc1 simulaci. */
-#define cmdBOOT         0x07    // uc3: hw reset počítače
-#define cmdGDGSYNC      0x0B    // uc3: GDG sync (jen MZ-800)
+                                // Vystup:	DWORD (revize 60)
 
 // Konfigurace a nastaveni unikarty:
 #define	cmdFDDMOUNT	0x10	// Nastavi DSK image pro prislusnou mechaniku a ulozi konfiguraci.
@@ -414,18 +413,6 @@ extern "C" {
 
 //#define cmdWEBC
 
-/* uc3 networking - obsluhovane warningem v emulátoru (TCP/IP a DNS
- * vyžadují ESP8266/WiFi modul z unicard3 HW, není emulováno). */
-#define cmdTCPSTATUS    0x80    // uc3: get TCP status
-#define cmdTCPIP        0x81    // uc3: set IP
-#define cmdTCPPORT      0x82    // uc3: set port
-#define cmdTCPOPEN      0x83    // uc3: open TCP connection
-#define cmdTCPCLOSE     0x84    // uc3: close TCP connection
-#define cmdTCPSEND      0x85    // uc3: send
-#define cmdTCPRECV      0x86    // uc3: receive
-#define cmdDNSREQ       0x88    // uc3: DNS request
-#define cmdDNSRES       0x89    // uc3: DNS response
-
 
 // Interni prikazy - provadi se jinak, nez pres CMD port:
 
@@ -440,5 +427,5 @@ extern "C" {
 }
 #endif
 
-#endif /* UNIMGR_COMMANDS_H */
+#endif /* UC1_REV60_CMD_H */
 

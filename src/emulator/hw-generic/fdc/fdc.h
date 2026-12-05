@@ -179,8 +179,9 @@ extern "C"
      *  - user_readonly:   persistent user preference (cfgkey wd279x_fddX_readonly)
      *  - fs_readonly:     runtime auto-detected (FS write-protect attribute)
      *  - shared_readonly: ochrana kvůli sdílení - tentýž soubor byl při vložení
-     *                     už v jiné mechanice (viz popis souboru); stav běhu,
-     *                     do INI se neukládá
+     *                     už v jiné mechanice (viz popis souboru), nebo do něj
+     *                     zapisuje jiné médium (RAM disk, Quick Disk; E25 P2,
+     *                     mediafile_writer.h); stav běhu, do INI se neukládá
      *  - readonly:        effective R/O = user_readonly OR fs_readonly OR
      *                     shared_readonly (= co chip respektuje pro WRITE odmítnutí)
      *
@@ -202,6 +203,8 @@ extern "C"
      *    readonly == 1.
      *  - cfg_keep == 1 jen u vloženého obrazu (mounted == 1); INI klíč cesty
      *    mechaniky pak drží hodnotu z doby před vložením.
+     *  - force_discard == 1 jen u vloženého obrazu a znamená
+     *    storage_mode == DISCARD.
      *  - Přes všechny mechaniky obou řadičů: mezi mechanikami se shodnou
      *    `fileid` má nejvýš jedna readonly == 0.
      *
@@ -223,10 +226,11 @@ extern "C"
         int readonly;                /**< Effective R/O = user_readonly || fs_readonly || shared_readonly (obraz z paměti: hodnota z nasazení nebo ze snapshotu). Chip odmítá WRITE. */
         int user_readonly;           /**< Persistent user pref z cfgkey wd279x_fddX_readonly. */
         int fs_readonly;             /**< Runtime auto-detect z FS atributů (write-protect). */
-        int shared_readonly;         /**< 1 = ochrana kvůli sdílení: soubor byl při vložení už v jiné mechanice. */
+        int shared_readonly;         /**< 1 = ochrana kvůli sdílení: soubor byl při vložení už v jiné mechanice nebo do něj zapisuje jiné médium (E25 P2). */
         int file_backed;             /**< 1 = obraz je vložený ze souboru `filename` (ne z paměti). */
         int share_notice;            /**< Nevyzvednuté upozornění na sdílení: 0 = žádné, jinak číslo druhé mechaniky (0-7) + 1; viz fdc_drive_take_share_notice(). */
-        int cfg_keep;                /**< 1 = cesta obrazu se do INI nezapisuje: obraz vložený přes fdc_mount_dskfile_keep_cfg() (dočasný soubor MCP `bytes_b64`); platí i pro nové otevření téhož obrazu (změna read-only nebo režimu úložiště), zruší ho odpojení. */
+        int cfg_keep;                /**< 1 = cesta obrazu se do INI nezapisuje (atribut FDC_MOUNT_KEEP_CFG): obraz karty Unicard nebo dočasný soubor MCP `bytes_b64`; platí i pro nové otevření téhož obrazu (změna read-only nebo režimu úložiště) a pro návrat po přehrání záznamu, zruší ho odpojení. */
+        int force_discard;           /**< 1 = režim DISCARD bez ohledu na INI (atribut FDC_MOUNT_DISCARD, fdc_drive_set_discard(): karta Unicard s Read-only SD); platí jako `cfg_keep`. */
         st_FDC_FILEID fileid;        /**< Identita souboru obrazu z okamžiku vložení (prázdná bez file_backed). */
         en_FDC_STORAGE_MODE storage_mode; /**< Cached / direct / discard. */
         st_DSK_GEOMETRY geometry;    /**< Geometrie DSK obrazu (tracks, sides, total_data_bytes...). */
@@ -374,6 +378,22 @@ extern "C"
     extern void ui_fdc_set_dsk(unsigned drive_id, char *dsk_filename);
 
     /**
+     * @brief Atributy vložení obrazu do mechaniky (fdc_mount_dskfile_ex()).
+     *
+     * FDC_MOUNT_KEEP_CFG a FDC_MOUNT_DISCARD jsou atributy mechaniky (pole
+     * `cfg_keep` a `force_discard` v st_FDDrive): platí, dokud je obraz
+     * vložený, nové otevření (fdc_drive_reopen()) a návrat po přehrání
+     * záznamu je zachovají (fdc_drive_mount_attrs()), odpojení je zruší.
+     * FDC_MOUNT_INI_KEEP_ON_FAIL platí jen pro jedno volání.
+     */
+    typedef enum en_FDC_MOUNT_ATTR
+    {
+        FDC_MOUNT_KEEP_CFG = 0x01,        /**< Cesta se nezapíše do INI ani do historie médií; INI se nezmění ani při neúspěchu. Mechanika dostane `cfg_keep`. */
+        FDC_MOUNT_DISCARD = 0x02,         /**< Obraz v režimu DISCARD bez ohledu na INI (zápisy jen v paměti). Mechanika dostane `force_discard`. */
+        FDC_MOUNT_INI_KEEP_ON_FAIL = 0x04 /**< Neúspěšné otevření INI nevyčistí (návrat obrazu, jehož cestu INI drží: vrácení uživateli, konec přehrání). */
+    } en_FDC_MOUNT_ATTR;
+
+    /**
      * @brief Mountne DSK soubor do dané mechaniky.
      *
      * Otevře DSK obraz - způsob závisí na storage_mode (cached/discard
@@ -383,15 +403,17 @@ extern "C"
      *
      * Úspěšné vložení zapíše cestu do historie naposledy vložených médií
      * (recent_media_add(RECENT_MEDIA_DSK)); nezapisuje se obnova vložení
-     * z INI při startu (fdc_init()) a nové otevření obrazu, který v mechanice
-     * už je (změna volby read-only nebo režimu úložiště).
+     * z INI při startu (fdc_init()) a vložení obrazu, který v mechanice
+     * už je (nové otevření přes fdc_drive_reopen() i vložení téže cesty).
      *
      * Pokud filename[0] == 0, provede umount (ekvivalent fdc_umount).
      *
      * INI: úspěšné vložení zapíše cestu do klíče `<prefix>_fdd<n>_dskpath`
-     * (uloží se při ukončení), neúspěšné ho vyčistí. Neplatí pro obraz
-     * vložený přes fdc_mount_dskfile_keep_cfg() a jeho nové otevření
-     * (`cfg_keep`): klíč se pak nemění.
+     * (uloží se při ukončení), neúspěšné ho vyčistí. Jiné atributy vložení
+     * (en_FDC_MOUNT_ATTR) má fdc_mount_dskfile_ex(). Volání této funkce
+     * s cestou obrazu, který v mechanice už je, je nové vložení (uživatel):
+     * cesta jde do INI a atributy mechaniky (`cfg_keep`, `force_discard`)
+     * se zruší.
      *
      * Stejný obraz ve více mechanikách (viz popis souboru): drží-li tentýž
      * soubor už jiná mechanika, vloží se obraz s ochranou kvůli sdílení
@@ -411,14 +433,51 @@ extern "C"
     extern void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename);
 
     /**
+     * @brief Vloží DSK soubor jako fdc_mount_dskfile() s atributy vložení.
+     *
+     * fdc_mount_dskfile() je toto volání s @p attrs 0 (vložení uživatelem),
+     * fdc_mount_dskfile_keep_cfg() s FDC_MOUNT_KEEP_CFG a
+     * fdc_mount_dskfile_keep_cfg_discard() s FDC_MOUNT_KEEP_CFG |
+     * FDC_MOUNT_DISCARD. Ostatní chování (sdílení, ochrana, historie médií
+     * kromě FDC_MOUNT_KEEP_CFG, prázdné jméno = odpojení) je jako
+     * u fdc_mount_dskfile().
+     *
+     * @param fdc      instance FDC řadiče (NULL = no-op)
+     * @param drive_id index mechaniky (0..3)
+     * @param filename cesta k DSK souboru (prázdný řetězec = umount, INI
+     *                 klíč se vyčistí bez ohledu na @p attrs)
+     * @param attrs    bitový součet en_FDC_MOUNT_ATTR
+     * @pre Jako fdc_mount_dskfile().
+     * @post Úspěch: `mounted == 1`, `cfg_keep` a `force_discard` podle
+     *       @p attrs, INI klíč cesty zapsaný jen bez FDC_MOUNT_KEEP_CFG.
+     *       Neúspěch: mechanika prázdná, INI klíč vyčištěný jen bez
+     *       FDC_MOUNT_KEEP_CFG a FDC_MOUNT_INI_KEEP_ON_FAIL.
+     */
+    extern void fdc_mount_dskfile_ex(st_FDC *fdc, unsigned drive_id, char *filename, unsigned attrs);
+
+    /**
+     * @brief Atributy vložení, které mechanika drží (FDC_MOUNT_KEEP_CFG, FDC_MOUNT_DISCARD).
+     *
+     * Pro nové otevření téhož obrazu a pro návrat obrazu po přehrání záznamu
+     * (fdc_mount_dskfile_ex()).
+     *
+     * @param fdc      instance FDC řadiče (NULL = 0)
+     * @param drive_id index mechaniky (0..3; mimo rozsah = 0)
+     * @return bitový součet en_FDC_MOUNT_ATTR; prázdná mechanika 0
+     * @pre Emu vlákno nebo volající drží device_state_lock().
+     */
+    extern unsigned fdc_drive_mount_attrs(const st_FDC *fdc, unsigned drive_id);
+
+    /**
      * @brief Vloží DSK soubor jako fdc_mount_dskfile(), ale bez zápisu do INI.
      *
      * Pro obraz z dočasného souboru (MCP `media_insert` s `bytes_b64`):
      * INI klíč cesty mechaniky se nezmění ani při úspěchu, ani při
      * neúspěchu, takže příští start vloží obraz, který byl v INI předtím.
      * Mechanika si to pamatuje (`cfg_keep`), takže ani nové otevření téhož
-     * obrazu (změna read-only, režimu úložiště) cestu do INI nezapíše;
-     * odpojení (fdc_umount()) klíč vyčistí jako vždy. Do historie
+     * obrazu (fdc_drive_reopen(): změna read-only, režimu úložiště) cestu
+     * do INI nezapíše; vložení téže cesty přes fdc_mount_dskfile() ano.
+     * Odpojení (fdc_umount()) klíč vyčistí jako vždy. Do historie
      * naposledy vložených médií se dočasný soubor nezapíše. Ostatní chování
      * (sdílení, ochrana, režim úložiště) je jako u fdc_mount_dskfile().
      *
@@ -429,6 +488,60 @@ extern "C"
      * @post Úspěch: `mounted == 1`, `cfg_keep == 1`; INI klíč beze změny.
      */
     extern void fdc_mount_dskfile_keep_cfg(st_FDC *fdc, unsigned drive_id, char *filename);
+
+    /**
+     * @brief Jako fdc_mount_dskfile_keep_cfg(), ale vždy v režimu DISCARD.
+     *
+     * Pro obraz, který vkládá karta Unicard s Read-only SD: obraz se načte do
+     * paměti a zápisy emulovaného programu se do souboru nedostanou; ochrana
+     * proti zápisu se řídí jako jindy (INI, atributy souboru, sdílení), Read-only
+     * SD ji nepřidává. Režim úložiště z INI se nemění. Mechanika si DISCARD
+     * pamatuje (`force_discard`): nové otevření ho zachová.
+     *
+     * @param fdc      instance FDC řadiče (NULL = no-op)
+     * @param drive_id index mechaniky (0..3)
+     * @param filename cesta k DSK souboru (neprázdná)
+     * @pre Jako fdc_mount_dskfile().
+     * @post Úspěch: `mounted == 1`, `cfg_keep == 1`, `force_discard == 1`,
+     *       `storage_mode` DISCARD.
+     */
+    extern void fdc_mount_dskfile_keep_cfg_discard(st_FDC *fdc, unsigned drive_id, char *filename);
+
+    /**
+     * @brief Znovu otevře obraz, který v mechanice je (nová volba read-only nebo režimu úložiště).
+     *
+     * Jako fdc_mount_dskfile_ex() s cestou vloženého obrazu a atributy, které
+     * mechanika má (fdc_drive_mount_attrs()): jde o nové otevření, ne o nové
+     * vložení. Obraz s `cfg_keep` INI klíč cesty nezmění, obraz
+     * s `force_discard` zůstane v režimu DISCARD i při jiném režimu úložiště
+     * v INI; historie naposledy vložených médií se nemění. Ochrana kvůli
+     * sdílení se zachová jako u fdc_mount_dskfile().
+     *
+     * @param fdc      instance FDC řadiče (NULL = no-op)
+     * @param drive_id index mechaniky (0..3; mimo rozsah = no-op)
+     * @pre Jako fdc_mount_dskfile(). Prázdná mechanika = no-op.
+     * @post Úspěch: tentýž obraz otevřený podle aktuálního nastavení,
+     *       `cfg_keep` a `force_discard` jako před voláním. Neúspěch otevření: mechanika
+     *       prázdná (jako fdc_mount_dskfile()).
+     */
+    extern void fdc_drive_reopen(st_FDC *fdc, unsigned drive_id);
+
+    /**
+     * @brief Vložený obraz se přestane zapisovat do souboru (režim DISCARD za běhu).
+     *
+     * CACHED: změny se nejdřív zapíšou (fdc_sync_drive()), pak DISCARD.
+     * DIRECT: obsah souboru se načte do paměti a pokračuje DISCARD. Jméno,
+     * identita souboru, ochrana a geometrie se nemění; stav řadiče také.
+     * Karta Unicard to volá při zapnutí Read-only SD pro mechaniky, které obsadila.
+     * Mechanika pak drží `force_discard`: nové otevření DISCARD zachová.
+     *
+     * @param fdc      instance FDC řadiče
+     * @param drive_id index mechaniky (0..3)
+     * @return 1 = obraz je v režimu DISCARD, 0 = bez obrazu nebo chyba (při
+     *         chybě alokace je mechanika prázdná)
+     * @pre Emu vlákno nebo pozastavená emulace, device_state_lock() drží volající.
+     */
+    extern int fdc_drive_set_discard(st_FDC *fdc, unsigned drive_id);
 
     /**
      * @brief Kopie obsahu nasazeného DSK obrazu (záznam vstupů).
@@ -600,10 +713,12 @@ extern "C"
     /**
      * @brief Vyžádá sync paměťového DSK obrazu do souboru pro danou mechaniku.
      *
-     * Volá se z UI ("Sync now"), z reset cesty a z lifecycle exit. Funguje
-     * pouze pro storage_mode == CACHED s memspec.updated == 1. Pro DIRECT
-     * mode no-op (writes jdou rovnou přes file driver). Pro DISCARD mode
-     * no-op (změny se zahodí).
+     * Volá se z UI ("Sync now"), z reset cesty a z lifecycle exit. Kopii
+     * ukládá pro storage_mode == CACHED s memspec.updated == 1 (úspěch jen při
+     * úplném zápisu, fflush() i fclose(), E28 N25). V DIRECT dopíše
+     * vyrovnávací paměť stdio do souboru (fflush(), E28 N23), aby předání
+     * souboru jinému médiu mělo zápisy v souboru. Pro DISCARD mode no-op
+     * (změny se zahodí).
      *
      * Zapisuje jen do souboru, ze kterého byl obraz načten (viz popis
      * souboru): když `filename` mechaniky označuje jiný soubor (po načtení
@@ -658,7 +773,12 @@ extern "C"
      * nezapíše nikdy: funkce vrátí 0. Nezapíše ani tehdy, když tentýž
      * soubor drží se zápisem jiná mechanika (fdc_drive_write_blocker();
      * se zprávou uživateli) - týká se mechaniky chráněné volbou uživatele
-     * nebo právy souboru. Stejně tak nezapíše obraz nasazený
+     * nebo právy souboru. Nezapíše ani tehdy, když soubor zapisuje jiné
+     * médium (Quick Disk, RAM disk; mediafile_writer_find(), E26 N15, se
+     * zprávou uživateli): kopie v paměti je starší než jeho zápisy. Nezapíše
+     * ani obraz karty Unicard s Read-only SD (`force_discard`, E26b R1, se
+     * zprávou uživateli): ten se na SD nesmí dostat. Stejně
+     * tak nezapíše obraz nasazený
      * z paměti (soubor nedrží) a obraz, jehož `filename` označuje jiný
      * soubor, než ze kterého byl načten (viz popis souboru; se zprávou
      * uživateli). Příznak změn v paměti při odmítnutí zůstává.
@@ -678,6 +798,20 @@ extern "C"
      * @pre Volající drží device_state_lock(), pokud není emu vlákno.
      */
     extern int fdc_drive_shared_readonly(st_FDC *fdc, unsigned drive_id);
+
+    /**
+     * @brief Zapisovatel souboru mezi mechanikami FDD pro ostatní média (E25 P2, mediafile_writer.h).
+     *
+     * Mechanika se zápisem (`file_backed`, `readonly` == 0, režim úložiště
+     * jiný než DISCARD; E25b H2: kdo do souboru nezapisuje, zapisovatelem
+     * není) drží soubor s identitou @p id. Jen porovnává uložené identity,
+     * na souborový systém nesahá.
+     *
+     * @param id Identita souboru (NULL nebo prázdná = NULL).
+     * @return Anglický popis zapisovatele ("FDD drive"), NULL = žádná mechanika.
+     * @pre Emu vlákno nebo inicializace.
+     */
+    extern const char *fdc_file_writer(const st_FDC_FILEID *id);
 
     /**
      * @brief Mechanika, se kterou tato sdílí soubor obrazu (pro poznámku v UI).
@@ -714,8 +848,20 @@ extern "C"
      * Jediná cesta, kterou se ochrana mění za běhu (menu, overlay; zásah
      * fdc_request_set_readonly()). Zapnutí: zapíše volbu do INI klíče
      * `<prefix>_fddX_readonly`. Vypnutí: zapíše volbu a zruší i ochranu kvůli
-     * sdílení - pokud ale tentýž soubor drží jiná mechanika se zápisem,
-     * nezmění nic a vrátí chybu. Prázdné mechanice se jen zapíše volba.
+     * sdílení - pokud ale tentýž soubor drží jiná mechanika se zápisem
+     * nebo do něj zapisuje jiné médium (RAM disk, Quick Disk;
+     * mediafile_writer_find(), E25b H3), nezmění nic, ani INI, a vrátí
+     * chybu. Prázdné mechanice se jen zapíše volba.
+     *
+     * Nové otevření čte soubor `filename`. Zrušení ochrany obrazu ze
+     * souboru, jehož jméno neoznačuje soubor, ze kterého byl obraz načten
+     * (snapshot záznamu vstupů; E26b R3, E26c S4), se odmítne celé.
+     * Předem (E26c) se kopie se změnami (CACHED) uloží a ověří se, že
+     * soubor jde otevřít; když uložení selže nebo soubor nejde otevřít
+     * (smazaný soubor, obraz z paměti), nezmění se nic (E26c S1).
+     * Když nové otevření přesto selže, vrátí se do INI předchozí volba
+     * ochrany a cesta v INI zůstane (FDC_MOUNT_INI_KEEP_ON_FAIL); mechanika
+     * je prázdná.
      *
      * @param fdc instance FDC řadiče
      * @param drive_id index mechaniky (0..3)
@@ -723,11 +869,21 @@ extern "C"
      * @param[out] blocker při návratu -1 číslo mechaniky (0-7), která drží
      *             soubor se zápisem; jinak -1. Smí být NULL.
      * @return 0 = provedeno; -1 = odmítnuto kvůli jiné mechanice se zápisem;
-     *         -2 = neplatný argument.
+     *         -2 = neplatný argument; -3 = odmítnuto, soubor zapisuje jiné
+     *         médium (`blocker` = -1); -4 = odmítnuto, `filename` neoznačuje
+     *         soubor načteného obrazu (nic se nezměnilo); -5 = soubor nejde
+     *         znovu otevřít: zjištěno předem (nic se nezměnilo), nebo až při
+     *         novém otevření (mechanika prázdná, INI s předchozí ochranou
+     *         a cestou); -6 = kopii se změnami nejde uložit (nic se
+     *         nezměnilo); -7 = zrušení ochrany obrazu v režimu DIRECT,
+     *         jehož soubor nejde otevřít pro zápis (E27 N18, nic se
+     *         nezměnilo; mechanika chráněná souborem jen pro čtení už
+     *         při vložení, `fs_readonly`, volbu uloží a zůstane chráněná,
+     *         E27b T1).
      * @pre Emu vlákno nebo pozastavená emulace; volající drží
      *      device_state_lock(), pokud běží UI.
      * @post Při 0 platí invariant jediné mechaniky se zápisem; cached změny
-     *       obrazu se před novým otevřením zapsaly jako při odpojení.
+     *       obrazu se před novým otevřením zapsaly do souboru.
      */
     extern int fdc_drive_set_write_protect(st_FDC *fdc, unsigned drive_id, int readonly, int *blocker);
 

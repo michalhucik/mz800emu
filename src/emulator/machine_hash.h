@@ -21,6 +21,7 @@
  * | `inputs`  | výsledná matice klávesnice (`keyboard_matrix & vkbd_matrix`), typ a stav joysticků, běžící autotype | - |
  * | `ramdisk` | stav RAM disků (STD a Pezik); s MACHINE_HASH_FLAG_INCLUDE_MEDIA i jejich obsah | - |
  * | `cmt`     | stav kazety: transport, poloha (blok, čas), nastavení, rychlosti bloků, CMT hack | - |
+ * | `unicard` | karta Unicard: připojení, firmware a blok stavu modulu firmwaru (rozpracovaný příkaz, otevřené soubory a adresáře s pozicí, cache, COPY, RKEY, zavaděč, ...; unicard_state_hash()) | - |
  *
  * Mimo otisk zůstává: obraz (framebuffer, výstup), zvuk, plotter MZ-1P16,
  * živý stav hostitelského joysticku (čte se v okamžiku IN), obsah adresáře
@@ -65,6 +66,7 @@ extern "C"
         MACHINE_HASH_INPUTS,  /**< Klávesnice, joysticky, autotype. */
         MACHINE_HASH_RAMDISK, /**< Stav (volitelně obsah) RAM disků. */
         MACHINE_HASH_CMT,     /**< Stav kazety. */
+        MACHINE_HASH_UNICARD, /**< Stav karty Unicard (připojení, firmware, blok stavu modulu). */
         MACHINE_HASH_PART_COUNT /**< Počet částí (není to část). */
     } en_MACHINE_HASH_PART;
 
@@ -107,7 +109,7 @@ extern "C"
     {
         static const char *const names[MACHINE_HASH_PART_COUNT] = {
             "cpu", "ram", "memext", "vram", "pcg", "periph",
-            "memmap", "rom", "media", "inputs", "ramdisk", "cmt",
+            "memmap", "rom", "media", "inputs", "ramdisk", "cmt", "unicard",
         };
         if ((int)part < 0 || part >= MACHINE_HASH_PART_COUNT) return "unknown";
         return names[part];

@@ -22,6 +22,10 @@
 #
 # Bez interpretu Python3 se testy nezaregistrují (jen hláška při configure).
 
+# Testy tohoto adresáře v režimu offline sítě karty Unicard (i přímé
+# add_test(), cmake/AddMzTest.cmake mz_tests_unicard_net_offline()).
+mz_tests_unicard_net_offline()
+
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
     # Skupina scénářů: jméno a čísla (viz docstring testu).

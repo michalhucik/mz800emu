@@ -15,6 +15,10 @@
 #
 # mzfatal-ctor: test z mz_add_test() bez jakéhokoli volání má režim zapnutý.
 
+# Testy tohoto adresáře v režimu offline sítě karty Unicard (i přímé
+# add_test(), cmake/AddMzTest.cmake mz_tests_unicard_net_offline()).
+mz_tests_unicard_net_offline()
+
 add_executable(mzfatal_helper mzfatal_helper.cpp)
 target_link_libraries(mzfatal_helper PRIVATE mzlib_imgui mzlib_mzfatal)
 set_target_properties(mzfatal_helper PROPERTIES

@@ -44,7 +44,7 @@ void setUp(void)
     g_memext.init_luftner = MEMEXT_INIT_LUFTNER_RESET;
     memext_disconnect();
     /* Ramdisk - odpojení všech 3 instancí. */
-    g_ramdisk.std.connected = RAMDISK_DISCONNECTED;
+    g_ramdisk.std.user.connected = RAMDISK_DISCONNECTED;
     g_ramdisk.pezik[RAMDISK_PEZIK_E8].connected = RAMDISK_DISCONNECTED;
     g_ramdisk.pezik[RAMDISK_PEZIK_68].connected = RAMDISK_DISCONNECTED;
     /* Vyčisti PROHIBITED flag (může zůstat z předchozího testu). */
@@ -55,7 +55,7 @@ void setUp(void)
 void tearDown(void)
 {
     memext_disconnect();
-    g_ramdisk.std.connected = RAMDISK_DISCONNECTED;
+    g_ramdisk.std.user.connected = RAMDISK_DISCONNECTED;
     g_ramdisk.pezik[RAMDISK_PEZIK_E8].connected = RAMDISK_DISCONNECTED;
     g_ramdisk.pezik[RAMDISK_PEZIK_68].connected = RAMDISK_DISCONNECTED;
     g_memory.map &= ~MEMORY_MZ800_MAP_FLAG_PROHIBITED;
@@ -558,7 +558,7 @@ void test_regions_ramdisk_std_shrink_stale(void)
 {
     char empty_path[1] = "";
     ramdisk_std_init(RAMDISK_CONNECTED, RAMDISK_TYPE_STD, RAMDISK_SIZE_1M, empty_path);
-    TEST_ASSERT_NOT_NULL(g_ramdisk.std.memory);
+    TEST_ASSERT_NOT_NULL(g_ramdisk.std.user.memory);
 
     int count = 0;
     uint32_t gen_old = 0;
@@ -575,7 +575,7 @@ void test_regions_ramdisk_std_shrink_stale(void)
 
     /* Zmenšení na 64 KB bez nového výčtu (jako snapshot_load). */
     ramdisk_std_init(RAMDISK_CONNECTED, RAMDISK_TYPE_STD, RAMDISK_SIZE_64, empty_path);
-    TEST_ASSERT_EQUAL_INT(RAMDISK_SIZE_64, g_ramdisk.std.size);
+    TEST_ASSERT_EQUAL_INT(RAMDISK_SIZE_64, g_ramdisk.std.user.size);
 
     uint8_t buf[16];
     memset(buf, 0x5A, sizeof(buf));

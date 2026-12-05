@@ -411,6 +411,120 @@ plotter to the printer interface; the plotter is connected while the
 window is open. The window shows the drawing and saves it as a PNG
 image. For details see [`devices/plotter.md`](devices/plotter.md).
 
+## Memory Disk MZ-1R18 and snapshots
+
+A snapshot keeps the state of the machine, also the connection, type and
+size of the MZ-1R18 memory disk, but not the content of its SRAM (that is in
+the backup file). When a loaded snapshot sets a different connection, type
+or size than the settings (menu HW & Devices > Memory Disk, INI
+[RAMDISK] mr1r18_*), the emulator stops writing the backup file for the rest
+of the session: changes the program makes in the SRAM are not saved on exit,
+on disconnect or on a settings change, and the backup file keeps its length
+and content. The Memory Disk menu then shows "Backup file not written (state
+from snapshot)", the console has a line about it and MCP sends the event
+ramdisk.backup_detached. Writing comes back when you change the MZ-1R18
+settings yourself in the Memory Disk menu (a new start takes the settings from the INI again): the memory disk loads the backup file again
+and saves to it as usual. As the snapshot does not contain the SRAM content,
+loading a snapshot with a different size resizes the live memory (cuts it
+or fills it up with FFh) and the changes since the last write to the backup
+file (exit, disconnect, settings change) are lost. A snapshot with the same connection, type and size
+as the settings changes nothing. The state is saved in the snapshot, so a
+later snapshot or a step back keeps it.
+
+The same holds for a Pezik with a backup (0E8h and 68h): when a snapshot
+connects or disconnects the Pezik differently from the settings, the backup
+file is not written until you change the Pezik settings yourself (console,
+event ramdisk.backup_detached with the field device). A snapshot with Pezik
+0E8h resolves the ports shared with the MZ-1R18 the same way as connecting
+the Pezik from the menu: a connected MZ-1R18 wins (Pezik 0E8h stays
+disconnected), the RAM disk of the Unicard is first written to the SD card
+and gives the ports up, and when it cannot be written, it stays and Pezik
+0E8h is not connected.
+
+## One file, one writer
+
+At most one medium writes to one file on the host's disk: the MZ-1R18
+backup, the RAM disk of the Unicard, the backup of Pezik 0E8h and 68h, the
+Quick Disk image and floppy images. The same file is recognised also through
+a different path or a hard link. A medium that does not write to the file (a
+floppy drive in discard mode, the card's RAM disk with Read-only SD, a backup
+that is not written) does not hold it.
+
+A Quick Disk or a floppy drive that gets the file later than another medium
+that already writes to it gets it write-protected (the program sees the
+protection). The protection lasts until eject; the first medium going away
+does not lift it. A Quick Disk or floppy drive you write-protected yourself
+does not hold the file; when you remove the protection and another medium
+writes to the file meanwhile, the emulator refuses it with a message and both
+the protection and the setting stay.
+
+A medium that holds its image in memory never writes that copy over newer
+data of another medium. When you remove the protection of a Quick Disk or a
+floppy drive, it first reads the image file again (another medium may have
+written to it meanwhile); when the file cannot be read again or has another
+length, the protection stays. A Quick Disk or floppy drive in discard mode
+does not save its changes with **Save and switch** while another medium
+writes to the file: the emulator shows a message and the mode and the
+changes stay as they were. When you choose another backup file for a
+connected Pezik or MZ-1R18, the emulator first writes the memory to the
+previous backup file and then reads the new one (FFh where the new file is
+missing or shorter); the new file never gets the content of the previous one.
+When the new backup file exists but cannot be read (locked by another
+program, no read permission), the emulator refuses the change with a message
+and the RAM disk stays as it was; the same applies to connecting a
+disconnected RAM disk. A backup that cannot be read at startup is not written
+until you change the settings (as after a snapshot), so empty memory never
+overwrites it.
+When the memory of the MZ-1R18 or a Pezik cannot be written to its backup
+file (a read-only file, a full disk), a change in the Memory Disk menu or in
+the Pezik Settings window that would drop the memory (another backup file,
+type or size, disconnecting) is refused with a message: the memory, the
+connection and the settings stay. When the emulator exits, it only reports
+the error. Removing the protection of a floppy drive or a Quick Disk is
+refused when the drive now refers to another file than the one its image was
+loaded from (after a snapshot of a replay of recorded inputs). Changing the
+protection of a floppy drive opens its image again: when its changes cannot
+be saved or the file cannot be opened again (a deleted file), the emulator
+refuses the change with a message and the drive keeps the image. When the
+image cannot be read only when it is opened again, the drive is empty, but
+the settings keep the path and the previous protection.
+
+Turning the protection of a Quick Disk or floppy drive that writes on saves
+its unsaved changes first; when that fails, the protection is not turned on
+and the changes stay in memory. Removing the protection then reads again
+only a copy without own changes. In direct mode, removing the protection
+opens the file for writing first; when that fails (a locked file, or one
+made read-only after inserting), the protection stays. A file that was
+read-only already when inserted keeps protecting the drive and removing
+the protection only stores the choice. The same for switching the storage mode from cached: when the
+changes cannot be saved, the mode does not change. Inserting another Quick
+Disk image over an inserted one closes and saves the current image first, as
+ejecting does.
+
+A RAM disk has no write protection, so it does not get a file another medium
+already writes to. The emulator refuses an MZ-1R18 or Pezik choice in the menu
+and in the Pezik Settings window with a message and changes nothing. The
+card's MOUNT 4 command of such an image ends with an error the program sees,
+and the RAM disk in use stays. When the emulator starts and when it loads a
+snapshot, it has to set the state up: the MZ-1R18 or Pezik yields (it keeps
+working, but its backup file is not written until you change its settings)
+and the card's RAM disk yields only to a Quick Disk or a floppy drive (the
+changes stay in memory until the card attaches the image again, even when the
+Quick Disk or the floppy leaves: the file may have newer data). The console
+has a line about each refusal and yield. The emulator shows the state too:
+the Memory Disk menu shows a yielded MZ-1R18 or Pezik (a Pezik also in the
+Pezik Settings window), the Unicard menu a refused image and a yielded RAM
+disk of the card.
+
+## Unicard
+
+The Unicard with an SD card (a directory on the host's disk) and a choice of
+firmware: uc1 and uc3 0.37 on the MZ-800, uc3 0.26 on the MZ-700 and
+MZ-1500 (menu HW & Devices > Unicard). Firmware, SD card, loading the
+manager, card units, the card network (the network cable is plugged in by
+default) and the differences from the real card: see
+[devices/unicard.md](devices/unicard.md).
+
 ## Expansion devices (MZ-700)
 
 The MZ-700 emulator can connect optional expansion units of the real MZ-700

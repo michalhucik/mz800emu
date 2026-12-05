@@ -19,6 +19,10 @@
 #   výstup assemblerů jako fixture), úroveň branch i detail, --offset,
 #   pseudo soubor bez listingu, chybové vstupy. Bez assemblerů a lcov.
 
+# Testy tohoto adresáře v režimu offline sítě karty Unicard (i přímé
+# add_test(), cmake/AddMzTest.cmake mz_tests_unicard_net_offline()).
+mz_tests_unicard_net_offline()
+
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
     add_test(

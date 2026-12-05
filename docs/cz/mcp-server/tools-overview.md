@@ -48,7 +48,7 @@ dokumentu [Resources overview](resources-overview.md).
 | `emu_run_until_raster` | ne | Run do GDG raster pozice (line + optional col) |
 | `emu_run_until_tstate` | ne | Běh do času: takty GDG (`target_ticks`, zastaví emulátor sám) nebo 32bitový čítač T-stavů (`target_total_cycles`, krokování) |
 | `emu_run_until_event` | ne | Run dokud event (`frame_done`, `breakpoint_hit`) |
-| `emu_event_subscribe` | ne | Subscribe na seznam topics (`breakpoint_hit`, `paused`, `resumed`, `step_done`, `state_changed`, `io_write`) |
+| `emu_event_subscribe` | ne | Subscribe na seznam topics (`breakpoint_hit`, `paused`, `resumed`, `step_done`, `state_changed`, `io_write`, `unicard.network_blocked`, `ramdisk.backup_detached`) |
 | `emu_event_unsubscribe` | ne | Unsubscribe topics (empty list = vše) |
 | `emu_event_poll` | ne | Vyzvedne pending eventy (timeout 0..60000 ms, max 1..100) |
 | `emu_trap_respond` | ne | Odpověz na TRAP z `breakpoint_hit` eventu (continue/step_into/step_over/abort) |
@@ -163,6 +163,7 @@ dokumentu [Resources overview](resources-overview.md).
 | `emu_platform_set` | **ANO** | Pokus o platform switch - vrací error (compile-time MZARCH) |
 | `emu_periph_attach` | **ANO** | Připojí periferii za běhu (jako menu HW & Devices) |
 | `emu_periph_detach` | **ANO** | Odpojí periferii za běhu (jako menu HW & Devices) |
+| `emu_unicard_rkey` | **ANO** | Vloží kódy do fronty vzdálených kláves karty Unicard 0.37 (RKEY), jako shell karty |
 | `emu_get_devices` | ne | Rozšiřující zařízení jádra MZ-700: id, volby, porty, MMIO, regiony, výstupy |
 | `emu_device_screenshot` | ne | Obraz vlastního monitoru rozšiřujícího zařízení (sekundární výstup) jako PNG nebo indexy palety |
 | `emu_get_bus_map` | ne | Kdo vlastní který port a MMIO adresu (čipy desky i rozšiřující zařízení), výstupní stupeň, příznaky, aktivita; model sběrnice (politika kolize, nebuzená sběrnice) |
@@ -267,8 +268,8 @@ Mezi sensitive tools patří:
 - **Konfigurace** - `emu_settings_set` (mutuje globální stav),
   `emu_platform_set`, `emu_periph_attach`, `emu_periph_detach`
 - **Hot-swap** - `emu_stop`, `emu_start`
-- **HID input** - všechny `emu_input_*` tools (user simulation může
-  vyvolat nezamýšlené chování)
+- **HID input** - všechny `emu_input_*` tools a `emu_unicard_rkey`
+  (user simulation může vyvolat nezamýšlené chování)
 - **BP advanced** - `emu_bp_create_with_init`,
   `emu_bp_set_parent`, `emu_bp_update`, `emu_bpgrp_add`,
   `emu_bpgrp_remove`, `emu_bpgrp_update` (mutují `g_breakpoints` /
@@ -614,7 +615,7 @@ Obsahový otisk celého stroje, spočítaný emu vláknem v jednom průchodu
 (v pauze hned, za běhu na hranici snímku). Argumenty:
 
 - `parts` (pole, volitelné) - jména částí `cpu`, `ram`, `memext`, `vram`,
-  `pcg`, `periph`, `memmap`, `rom`, `media`, `inputs`, `ramdisk`, `cmt`;
+  `pcg`, `periph`, `memmap`, `rom`, `media`, `inputs`, `ramdisk`, `cmt`, `unicard`;
   výchozí všechny
 - `include_media` (bool, výchozí false) - hashovat i obsah obrazů disket,
   Quick Disku a IDE8, pásky (tak, jak je v emulátoru, i s neuloženými
@@ -1574,7 +1575,8 @@ v paměti; nezměněné části paměti sdílí s předchozím). Nad
 Během záznamu se klávesnice z GUI převezme na nejbližší hranici snímku.
 Zápisy debuggeru (`emu_mem_write`, `emu_mem_write_force`, zápis do
 regionu, `emu_set_register`, příznaky CPU, `emu_io_write`,
-`emu_irq_inject`, `emu_nmi_inject`) a vstupní nástroje se zaznamenají za
+`emu_irq_inject`, `emu_nmi_inject`), vložení kláves do fronty karty
+Unicard (`emu_unicard_rkey`) a vstupní nástroje se zaznamenají za
 běhu (převzaté na hranici snímku) a v pauze **na** hranici snímku (po
 `emu_run(frames=N)` nebo `deadline`, nebo po pauze poslané za běhu). V
 pauze **mezi** hranicemi snímků (po kroku nebo breakpointu) se odmítnou
@@ -2785,6 +2787,31 @@ Whitelist:
   `emu_settings_set` vlastním textem); platí hned; `direct_save_enabled`
   v `emulator://periph/cmt` je nastavení, `direct_save` to, zda je patch
   teď v ROM)
+- `UNICARD/net_cable` (bool, výchozí true; síťový kabel karty Unicard
+  zapojený, false = vytažený; jako položka menu ne při přehrávání vstupů
+  (`The network cable cannot be plugged in or unplugged while an input
+  replay is played.`); při záznamu vstupů ano, karta změnu uvidí jako
+  zapojení nebo vytažení kabelu a záznam ji zapíše s ostatními daty sítě;
+  historii kroku zpět nepřeruší, v minulosti historie ji jako jiné zásahy
+  zkrátí; platí hned)
+- `UNICARD/net_profile`, `UNICARD/net_allow`, `UNICARD/net_deny` (text;
+  pravidla sítě karty Unicard: profil `internet` (výchozí),
+  `internet_lan`, `custom`, `loopback`, `all` nebo `off`; vlastní
+  povolení a zákazy jako položky `cíl:port` oddělené čárkou, cíl adresa
+  IPv4, síť s prefixem nebo `public`, port číslo, rozsah nebo `*`, nejvýš
+  64 položek; zákaz má přednost; neplatnou hodnotu nástroj odmítne a nic
+  nezmění; ne při přehrávání vstupů, při záznamu ano; platí hned, spojení,
+  která nová pravidla nepustí, se ukončí; podrobnosti v
+  [devices/unicard.md](../devices/unicard.md))
+- `UNICARD/sd_min_free_mb` (unsigned, MiB, výchozí 1024, 0 = vypnuto;
+  rezerva volného místa na disku počítače: zápisy, které zvětšují soubory,
+  se zastaví na rezervě a GETFREE hlásí volné místo zmenšené o rezervu;
+  platí hned)
+- `UNICARD/boot_srom` (bool, výchozí false; firmware uc3-0.37 zavede
+  manažer po resetu zavaděčem karty SROM jako skutečná karta, false =
+  manažer se zavádí z Quick Disku, RESET a Q; platí při příštím resetu MZ,
+  za záznamu a přehrání vstupů se odmítne; podrobnosti v
+  [devices/unicard.md](../devices/unicard.md))
 - `<ini_section>/<key>` - volba rozšiřujícího zařízení MZ-700
   (`emu_get_devices`); volba typu keyword se zadává klíčovým slovem.
   Odpověď má `applies`: `now` (projeví se hned) nebo `on_connect`
@@ -2851,6 +2878,7 @@ odmítnut.
 | `fdc` | `fdc0` (porty 0D8h-0DFh), `fdc1` (sekundární, porty 58h-5Fh) |
 | `qd` | `mz1f11` (obraz .MZQ), `virtual`, `unicard` (zavaděč Unicard, jen s připojeným Unicardem) |
 | `ide8` | `master`, `slave`; otevře obraz disku z konfigurace (`IDE8/hdd0_filepath`, `hdd1_filepath`), chybějící vytvoří |
+| `unicard` | žádný; karta Unicard jako položka Unicard Connected v menu, odpověď nese v `type` identifikátor firmwaru (`uc1-rev60`, `uc3-0.37`, `uc3-0.26`; volí se v menu nebo INI `[UNICARD] firmware`). Připojení, které čeká na dialog nesouladu runtime na kartě SD, vrátí chybu |
 | `gal5` | v emulátoru není, vždy chyba (zůstává kvůli zpětné kompatibilitě) |
 | *id zařízení* | rozšiřující zařízení MZ-700 z `emu_get_devices`; `options` se ignorují |
 
@@ -2873,12 +2901,44 @@ MZ-1500). Podrobnosti: `emulator://docs/devices`.
 ### `emu_periph_detach` (sensitive)
 
 Odpojí periferii za běhu. U `fdc` a `ide8` vybírá `options.type`
-jednotku (výchozí `fdc0`, `master`), u `memext` a `qd` se ignoruje.
+jednotku (výchozí `fdc0`, `master`), u `memext`, `qd` a `unicard` se
+ignoruje. Odpojení karty Unicard vrátí mechanikám, Quick Disku a RAM disku
+obrazy podle nastavení.
 
 ```
 emu_periph_detach(kind="fdc")
 emu_periph_detach(kind="ide8", options={"type": "slave"})
 ```
+
+### `emu_unicard_rkey` (sensitive)
+
+Fronta vzdálených kláves karty Unicard s firmwarem uc3-0.37 (příkaz RKEY
+9Ch). Na skutečné kartě ji plní příkaz `KEY` shellu karty; program na MZ,
+který se karty na klávesy ptá, čte jeden kód na příkaz RKEY (zápis 9Ch na
+port 50h, čtení portu 51h; prázdná fronta = 00h). Klávesnici MZ fronta
+neovlivní.
+
+Argumenty: `codes` (pole kódů 0..255 v pořadí, nejvýš 256 na volání; čísla
+i jako text v hex), `clear` (true = nejdřív frontu vyprázdnit jako
+`KEY CLR`), `expected_state_rev`, `on_history_change`. Fronta má 64 kódů;
+kódy, které se nevejdou, se nepřijmou (`added` < `requested`). Bez `codes`
+a bez `clear` jen vrátí stav fronty: to je čtení (příkaz JSONL
+`unicard_rkey_status`), nic se nezaznamená, `state_rev` se nemění a v
+odpovědi není, jde v každé pauze, při přehrávání i v minulosti historie;
+`expected_state_rev` a `on_history_change` se u něj odmítnou. Reset MZ
+frontu vyprázdní.
+
+```
+emu_unicard_rkey(codes=["0x41", "0x42", 13])
+-> {"cleared": false, "requested": 3, "added": 3, "queued": 3,
+    "capacity": 64, "state_rev": 812}
+```
+
+Chyby: karta není připojená, firmware frontu nemá (uc1-rev60, uc3-0.26),
+neplatné kódy. Vložení je vstup stroje: záznam vstupů ho uloží (událost
+`dbg` `unicard_rkey`) a přehraje; v pauze mezi hranicemi snímku ho záznam
+odmítne. Fronta je ve snapshotu a v části `unicard` otisku stroje.
+Podrobnosti: [devices/unicard.md](../devices/unicard.md).
 
 ### `emu_get_devices`
 

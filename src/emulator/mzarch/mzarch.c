@@ -23,6 +23,9 @@
 #include "hw-generic/ctc8253/ctc8253.h"
 #include "hw-generic/pio8255/pio8255.h"
 #include "hw-generic/cmt/cmt.h"
+#if CFG_HWEXT_HAVE_RAMDISK
+#include "hw-generic/ramdisk/ramdisk.h"
+#endif
 #include "hw-generic/cmt/cmthack.h"
 #include "hw-generic/cmt/cmt_cli.h"
 #include "hw-generic/fdc/fdc_cli.h"
@@ -51,6 +54,7 @@
 #endif
 
 #include "hw-generic/unicard/unicard.h"
+#include "hw-generic/unicard/unicard_net_host.h"
 /* MZARCH_INTERRUPT_SETUP_TICKS potřebuje jádro i v buildu bez debuggeru. */
 #include "mzarch/interrupt.h"
 
@@ -213,16 +217,28 @@ static inline void mzarch_main_event_callback_20ms(unsigned event_ticks)
 static bool s_mzarch_frame_done_hooks_due = false;
 #endif
 
+/** @brief Bit s_mzarch_boundary_due: bod B_f záznamu vstupů (replay_on_frame_boundary()). */
+#define MZARCH_BOUNDARY_REPLAY 0x01u
+
+/** @brief Bit s_mzarch_boundary_due: bod B_f sítě karty Unicard (unicard_net_host_on_frame_boundary()). */
+#define MZARCH_BOUNDARY_UNET 0x02u
+
 /**
- * @brief Konec snímku ohlásil bod B_f záznamu vstupů (replay.h).
+ * @brief Konec snímku ohlásil bod B_f; bity říkají, co se v něm má provést.
  *
- * Nastaví callback konce snímku jen při běžícím záznamu / přehrávání nebo
- * čekajícím požadavku (replay_frame_hook_wanted()); vyřídí ho per-event
- * blok hlavní smyčky za run bounds, před testem pauzy, ve všech buildech.
+ * Jeden společný příznak, aby synchronizace uvnitř instrukce (vynucení
+ * per-event bloku) testovala jednu proměnnou bez ohledu na počet
+ * zájemců o bod B_f. Bity nastaví callback konce snímku (jednou za
+ * snímek): MZARCH_BOUNDARY_REPLAY při běžícím záznamu / přehrávání nebo
+ * čekajícím požadavku (replay_frame_hook_wanted()), MZARCH_BOUNDARY_UNET,
+ * když vrstva sítě hostitele má co dělat (unicard_net_host_frame_hook_wanted():
+ * otevřená spojení, čekající překlady nebo fakty). Vyřídí ho per-event
+ * blok hlavní smyčky za run bounds, před testem pauzy, ve všech buildech:
+ * nejdřív záznam vstupů, pak síť. Bez záznamu a sítě vždy 0.
  *
  * @invariant Čte a píše ho jen EMU vlákno, proto není atomický.
  */
-static bool s_mzarch_replay_due = false;
+static unsigned s_mzarch_boundary_due = 0;
 
 /**
  * This event is called every time a video frame is to be completed (regardless of whether it will be rendered or not)
@@ -255,6 +271,13 @@ static inline void mz800_main_event_callback_screen_done(void)
     pioz80_input_resync();
 #endif
     cmt_on_screen_done_event();
+#if CFG_HWEXT_HAVE_RAMDISK
+    /* RAM disk s obrazem karty Unicard: odložený zápis po 1 s klidu (bez obrazu dvě porovnání) */
+    ramdisk_on_screen_done();
+#endif
+    /* Karta Unicard: odpočty modulu firmwaru ve snímcích (výměna obrazu
+     * Quick Disku karty po vypnutí motoru, E9d); bez karty dvě porovnání. */
+    unicard_on_screen_done();
 #if MZARCH == 700
     /* Volitelná zařízení devbus: per-frame bod (bez zařízení s frame_done jen
      * čtení čítače). Zařízení tu nesmí volat insideop (I/O, VRAM). */
@@ -284,7 +307,14 @@ static inline void mz800_main_event_callback_screen_done(void)
      * per-event blok mezi instrukcemi (replay.h). Bez záznamu jedno čtení. */
     if (replay_frame_hook_wanted())
     {
-        s_mzarch_replay_due = true;
+        s_mzarch_boundary_due |= MZARCH_BOUNDARY_REPLAY;
+    };
+
+    /* Síť karty Unicard: doručení faktů v bodě B_f (per-event blok),
+     * bez sítě jedno čtení. */
+    if (unicard_net_host_frame_hook_wanted())
+    {
+        s_mzarch_boundary_due |= MZARCH_BOUNDARY_UNET;
     };
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -693,7 +723,8 @@ static inline void mzarch_sync_ctc0_and_cmt(unsigned instruction_ticks)
  * druhu přístupu) a zpracuje události, které do té chvíle nastaly (i konec
  * snímku). Per-event blok hlavní smyčky pak vynutí hned za instrukcí
  * (událost s takty 0), když čeká přerušení, pauza nebo krok debuggeru,
- * bod B_f záznamu vstupů (s_mzarch_replay_due), per-frame body
+ * bod B_f záznamu vstupů nebo sítě karty Unicard (s_mzarch_boundary_due),
+ * per-frame body
  * debuggeru po konci snímku (s_mzarch_frame_done_hooks_due) nebo zastavení
  * na kroku za touto instrukcí (g_debugger.stop_after_insn, krok zpět;
  * bez vynucení by krok zpět přistál o krok nebo víc za cílem). Bez vynucení by B_f
@@ -887,16 +918,16 @@ static inline void mzarch_main_insideop(const en_INSIDEOP insideop)
         MZ800_MAIN_SET_EVENT(MZEVENT_BREAK_MZARCH_INTERRUPT, 0);
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     }
-    else if ((EMULATOR_TEST_PAUSED) || (TEST_DEBUGGER_STEP_CALL) || (s_mzarch_replay_due)
+    else if ((EMULATOR_TEST_PAUSED) || (TEST_DEBUGGER_STEP_CALL) || (s_mzarch_boundary_due)
              || (s_mzarch_frame_done_hooks_due) || (g_debugger.stop_after_insn))
     {
 #else
     }
-    else if ((EMULATOR_TEST_PAUSED) || (s_mzarch_replay_due))
+    else if ((EMULATOR_TEST_PAUSED) || (s_mzarch_boundary_due))
     {
 #endif
         /* Bod B_f záznamu vstupů hned za touto instrukcí, nezávisle na
-         * pauze (viz Doxygen výše). Bez záznamu je s_mzarch_replay_due
+         * pauze (viz Doxygen výše). Bez záznamu a sítě je s_mzarch_boundary_due
          * vždy false. Totéž pro zastavení na kroku za touto instrukcí
          * (g_debugger.stop_after_insn, krok zpět): dorovnání času výše
          * událost přeplánovalo a pauza by jinak přišla až s další
@@ -1601,7 +1632,7 @@ bool mzarch_main_boundary_flags_idle(void)
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     if (s_mzarch_frame_done_hooks_due) return false;
 #endif
-    return !s_mzarch_replay_due;
+    return !s_mzarch_boundary_due;
 }
 
 
@@ -1639,8 +1670,21 @@ void mzarch_forced_full_screen_refresh(void)
  *
  *******************************************************************************/
 
+/**
+ * @brief Čekající reset vyvolal emulovaný hardware (mzarch_main_hw_reset_request()).
+ *
+ * Nastavuje se spolu s g_mzarch_main.reset_request, čte a nuluje
+ * mzarch_main_reset(). Jen emu vlákno.
+ */
+static bool s_hw_reset = false;
+
 static void mzarch_main_reset(void)
 {
+    /* Reset z emulovaného HW (karta Unicard) je součást běhu programu. */
+    bool hw_reset = s_hw_reset;
+    s_hw_reset = false;
+    (void) hw_reset;   /* bez debuggeru se nepoužije */
+
     printf("\nMZ800 Reset!\n");
     if (EMULATOR_TEST_PAUSED)
     {
@@ -1664,8 +1708,10 @@ static void mzarch_main_reset(void)
      * zastavený stav přes fallback v dispatch vrstvě. (gdg_reset() čítač
      * snímků nenuluje, nuluje ho jen gdg_init() při startu - změřeno; cíl by
      * tedy platil dál, zrušení zůstává kvůli dosavadnímu chování.) Deadline
-     * běhu (run_control.h) reset neruší, běží v témže čítači. */
-    g_debugger.run_frames_active = 0;
+     * běhu (run_control.h) reset neruší, běží v témže čítači. Reset
+     * z emulovaného HW (karta Unicard) běh na snímky neruší: je důsledkem
+     * běžícího programu a cíl ve snímcích platí dál. */
+    if (!hw_reset) g_debugger.run_frames_active = 0;
 #ifdef MZ800EMU_CFG_MCP_SERVER_ENABLED
     /* Sekvence vstupu MCP má cíle vázané na předreset screens - zrušit
      * (uvolní drženou klávesu, dispatch dostane cancelled). */
@@ -1855,6 +1901,18 @@ void mzarch_main_reset_and_run_mzf(const char *filename, const st_BOOTDEV_CHOICE
 void mzarch_main_reset_now(void)
 {
     mzarch_main_reset();
+}
+
+void mzarch_main_hw_reset_request(void)
+{
+    if (g_mzarch_main.reset_request_mutex == NULL)
+    {
+        return;
+    };
+    APP_MUTEX_LOCK(g_mzarch_main.reset_request_mutex);
+    g_mzarch_main.reset_request = true;
+    s_hw_reset = true;
+    APP_MUTEX_UNLOCK(g_mzarch_main.reset_request_mutex);
 }
 
 void mzarch_main(void)
@@ -2188,11 +2246,20 @@ void mzarch_main(void)
              * bounds, aby pauza run(frames) / deadline vznikla na téže
              * hranici; před testem pauzy, aby pauza ze záznamu (konec
              * přehrávání, start) vstoupila do paused smyčky hned. V per-event
-             * bloku, ne v instrukční smyčce: bez záznamu jedna větev. */
-            if (s_mzarch_replay_due)
+             * bloku, ne v instrukční smyčce: bez záznamu a sítě jedna větev.
+             * Síť karty Unicard: fakty ze sítě do modulu firmwaru jen tady,
+             * hned za bodem B_f záznamu vstupů (unicard_net_host.h). Co se
+             * provede, rozhodl callback konce snímku (bity příznaku); síť
+             * ještě i tehdy, když práci teprve zařadil bod B_f záznamu
+             * vstupů (přehrávání předá fakty ze záznamu, doručit je třeba
+             * v témže snímku jako při záznamu). */
+            if (s_mzarch_boundary_due)
             {
-                s_mzarch_replay_due = false;
-                replay_on_frame_boundary();
+                const unsigned due = s_mzarch_boundary_due;
+                s_mzarch_boundary_due = 0;
+                if (due & MZARCH_BOUNDARY_REPLAY) replay_on_frame_boundary();
+                if ((due & MZARCH_BOUNDARY_UNET) || unicard_net_host_frame_hook_wanted())
+                    unicard_net_host_on_frame_boundary();
             };
 
             /* jsme v pauze? */

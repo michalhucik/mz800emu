@@ -32,8 +32,10 @@ typedef struct { uint16_t first, last; } st_RANGE;
 /** @brief Porty, které port_read_cb() v mz1500_iorq.c obsluhuje (větve case, bez default). */
 static const st_RANGE s_ref_read[] = {
     { 0x50, 0x51 },  /* Unicard */
+    { 0x52, 0x53 },  /* Unicard zrcadla (mirror_ports, od E9b) */
     { 0x58, 0x5b },  /* FDC1 data */
     { 0x68, 0x6f },  /* Pezik 68h */
+    { 0x74, 0x77 },  /* Unicard 0.26: Quick Disk karty, druhá mechanika (od E9c) */
     { 0x78, 0x7f },  /* IDE8 */
     { 0xd8, 0xdb },  /* FDC0 data */
     { 0xea, 0xea },  /* RAM disk std */
@@ -46,9 +48,12 @@ static const st_RANGE s_ref_read[] = {
 static const st_RANGE s_ref_write[] = {
     { 0x01, 0x04 },  /* CMT hack (01h-02h načtení, 03h-04h uložení a ověření) */
     { 0x50, 0x51 },  /* Unicard */
+    { 0x52, 0x53 },  /* Unicard zrcadla (mirror_ports, od E9b) */
     { 0x58, 0x5f },  /* FDC1 */
     { 0x68, 0x6f },  /* Pezik 68h */
+    { 0x74, 0x77 },  /* Unicard 0.26: Quick Disk karty, druhá mechanika (od E9c) */
     { 0x78, 0x7f },  /* IDE8 */
+    { 0xa9, 0xa9 },  /* Unicard 0.26: banka RAM disku karty (od E9b) */
     { 0xd8, 0xdf },  /* FDC0 */
     { 0xe0, 0xe6 },  /* mapper */
     { 0xe7, 0xe7 },  /* MemExt */

@@ -145,9 +145,10 @@ bool mz700_bus_owner_present(unsigned kind)
     case MZ700_BUS_PRESENT_ALWAYS:      return true;
     case MZ700_BUS_PRESENT_CMTHACK:     return CMTHACK_TEST_IS_INSTALLED != 0;
     case MZ700_BUS_PRESENT_UNICARD:     return UNICARD_TEST_IS_CONNECTED;
+    case MZ700_BUS_PRESENT_UNICARD_MIRROR: return unicard_port_is_mapped(0x52) != 0;
 #if CFG_HWEXT_HAVE_RAMDISK
     case MZ700_BUS_PRESENT_PEZIK68:     return g_ramdisk.pezik[RAMDISK_PEZIK_68].connected != 0;
-    case MZ700_BUS_PRESENT_RAMDISK_STD: return g_ramdisk.std.connected != 0;
+    case MZ700_BUS_PRESENT_RAMDISK_STD: return RAMDISK_TEST_STD_CONNECTED != 0;
 #endif
 #if CFG_HWEXT_HAVE_IDE8
     case MZ700_BUS_PRESENT_IDE8:        return IDE8_TEST_CONNECTED;

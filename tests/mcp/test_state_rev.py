@@ -62,7 +62,7 @@ READ_TOOLS = (
     "get_vars get_video_text_dump get_watch get_watch_snapshot history_get is_debugger_active "
     "media_state mem_read memsearch_filter memsearch_sample memsearch_start profiler_get "
     "region_read regions_list settings_get snapshot_save_buffer state_observe symbol_list "
-    "symbol_lookup trace_read trace_status watch_eval watch_list").split()
+    "symbol_lookup trace_read trace_status unicard_rkey_status watch_eval watch_list").split()
 
 #: Konfigurace debuggeru (druh DEBUG_CONFIG) s platnými parametry.
 CONFIG_CALLS = (

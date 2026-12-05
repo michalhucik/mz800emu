@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 21:37+0100\n"
+"POT-Creation-Date: 2026-12-05 20:38+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Michal Hucik <hucik@ordoz.com>\n"
 "Language-Team: Czech\n"
@@ -66,24 +66,24 @@ msgstr ""
 "Adresa = 0x%04x\n"
 "Instrukce = '%s'\n"
 
-#: src/emulator/emulator.c:525 src/ui-imgui/videorec/videorec_menu.cpp:142
+#: src/emulator/emulator.c:544 src/ui-imgui/videorec/videorec_menu.cpp:142
 msgid "PAUSED"
 msgstr "POZASTAVENO"
 
-#: src/emulator/emulator.c:528 src/ui-imgui/overlay/overlay.cpp:780
+#: src/emulator/emulator.c:547 src/ui-imgui/overlay/overlay.cpp:780
 msgid "Max speed"
 msgstr "Maximální rychlost"
 
-#: src/emulator/emulator.c:531 src/ui-imgui/overlay/overlay_actions.cpp:1272
+#: src/emulator/emulator.c:550 src/ui-imgui/overlay/overlay_actions.cpp:1272
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:285
 msgid "Custom speed"
 msgstr "Vlastní rychlost"
 
-#: src/emulator/emulator.c:533
+#: src/emulator/emulator.c:552
 msgid "Normal speed"
 msgstr "Normální rychlost"
 
-#: src/emulator/emulator.c:539
+#: src/emulator/emulator.c:558
 msgid "MUTED"
 msgstr "ZTLUMENO"
 
@@ -91,7 +91,7 @@ msgstr "ZTLUMENO"
 msgid "Select a MZF File"
 msgstr "Vyberte MZF soubor"
 
-#: src/emulator/hw-generic/fdc/fdc.c:935
+#: src/emulator/hw-generic/fdc/fdc.c:952
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the drive now refers to a different image "
@@ -100,7 +100,16 @@ msgstr ""
 "Disk v mechanice FDD %d nebyl uložen: mechanika teď odkazuje na jiný soubor "
 "obrazu, než ze kterého byl načten. Pro pokračování vložte obraz znovu."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1043
+#: src/emulator/hw-generic/fdc/fdc.c:1072
+#: src/emulator/hw-generic/qdisk/qdisk.c:2835
+msgid ""
+"The image was not saved: the Unicard card holds it without writing it back "
+"(read-only SD card)."
+msgstr ""
+"Obraz se neuložil: drží ho karta Unicard, která ho zpět nezapisuje (karta SD "
+"jen pro čtení)."
+
+#: src/emulator/hw-generic/fdc/fdc.c:1083
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the image is also inserted in FDD %d, "
@@ -109,12 +118,17 @@ msgstr ""
 "Disk v mechanice FDD %d nebyl uložen: obraz je vložený i v mechanice FDD %d, "
 "která do něj může zapisovat."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1577
+#: src/emulator/hw-generic/fdc/fdc.c:1094
+#: src/emulator/hw-generic/qdisk/qdisk.c:2845
+msgid "The image was not saved: another medium writes to its file."
+msgstr "Obraz se neuložil: do jeho souboru zapisuje jiné médium."
+
+#: src/emulator/hw-generic/fdc/fdc.c:1830
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "Vyberte soubor obrazu DSK pro FDC%u mechaniku FD%d"
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:85
+#: src/emulator/hw-generic/fdc/fdc_request.c:80
 #, c-format
 msgid ""
 "The image is already inserted in FDD %d. It was inserted write-protected "
@@ -123,22 +137,61 @@ msgstr ""
 "Obraz je už vložený v mechanice FDD %d. Tady byl vložen s ochranou proti "
 "zápisu, aby se soubor obrazu nepoškodil."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:137
+#: src/emulator/hw-generic/fdc/fdc_request.c:135
 #: src/ui-imgui/overlay/overlay_actions.cpp:176
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:290
 #, c-format
 msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr "Obraz je vložený i v mechanice FDD %d, která do něj může zapisovat."
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1120
+#: src/emulator/hw-generic/fdc/fdc_request.c:137
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:161
+msgid "Another medium writes to this image file, so it stays write-protected."
+msgstr ""
+"Do tohoto souboru obrazu zapisuje jiné médium, ochrana proti zápisu proto "
+"zůstává."
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:139
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:149
+msgid ""
+"The drive now refers to a different image file than the one it was loaded "
+"from. Re-insert the image to continue."
+msgstr ""
+"Mechanika teď ukazuje na jiný soubor obrazu než ten, ze kterého byl načten. "
+"Pro pokračování obraz vložte znovu."
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:141
+msgid "The image file cannot be opened again."
+msgstr "Soubor obrazu nejde znovu otevřít."
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:143
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:153
+msgid "The image could not be saved, so the write protection was not changed."
+msgstr "Obraz nešel uložit, proto se ochrana proti zápisu nezměnila."
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:145
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:157
+msgid ""
+"The image file cannot be opened for writing, so the drive stays write-"
+"protected."
+msgstr ""
+"Soubor obrazu nejde otevřít pro zápis, proto mechanika zůstává chráněná "
+"proti zápisu."
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:186
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:211
+msgid "The image could not be saved, so the storage mode was not changed."
+msgstr "Obraz nešel uložit, proto se režim ukládání nezměnil."
+
+#: src/emulator/hw-generic/qdisk/qdisk.c:1235
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "Vyberte existující soubor .MZQ nebo .QDF nebo vytvořte nový obraz QD"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1123
+#: src/emulator/hw-generic/qdisk/qdisk.c:1238
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Vyberte adresář pro připojení jako virtuální Quick Disk"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:2198
+#: src/emulator/hw-generic/qdisk/qdisk.c:2782
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -146,7 +199,29 @@ msgstr ""
 "Quick Disk nebyl uložen: mechanika teď odkazuje na jiný soubor obrazu, než "
 "ze kterého byl načten. Pro pokračování vložte obraz znovu."
 
-#: src/emulator/hw-generic/unicard/unicard.c:2468
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:145
+msgid ""
+"The image file cannot be read again, so the drive stays write-protected."
+msgstr ""
+"Soubor obrazu nejde znovu načíst, proto mechanika zůstává chráněná proti "
+"zápisu."
+
+#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:42
+#, c-format
+msgid "Another medium already writes to the file %s, so it was not used."
+msgstr "Do souboru %s už zapisuje jiné médium, proto nebyl použit."
+
+#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:56
+msgid ""
+"The RAM disk was not changed: its memory could not be saved to the backup "
+"file."
+msgstr "RAM disk se nezměnil: jeho paměť nešla uložit do záložního souboru."
+
+#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:71
+msgid "The RAM disk was not changed: the backup file cannot be read."
+msgstr "RAM disk se nezměnil: záložní soubor nejde přečíst."
+
+#: src/emulator/hw-generic/unicard/unicard.c:2396
 msgid "Select SD root directory for Unicard"
 msgstr "Vyberte kořenový adresář SD pro Unicard"
 
@@ -210,7 +285,7 @@ msgid "User Defined ROM"
 msgstr "Uživatelsky definovaný ROM"
 
 #: src/emulator/snapshot/handlers/snap_fdc.c:100
-#: src/emulator/snapshot/handlers/snap_qdisk.c:152
+#: src/emulator/snapshot/handlers/snap_qdisk.c:155
 #: src/ui-imgui/debugger/fdc_window.cpp:446
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:932
 msgid "empty"
@@ -221,7 +296,7 @@ msgstr "prázdná"
 msgid "FDD %d: %s (now: %s)"
 msgstr "FDD %d: %s (nyní: %s)"
 
-#: src/emulator/snapshot/handlers/snap_qdisk.c:154
+#: src/emulator/snapshot/handlers/snap_qdisk.c:157
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
 msgstr "Quick Disk: %s (nyní: %s)"
@@ -694,7 +769,7 @@ msgstr "Zachytit zvuk spustí a zastaví zachycení."
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:258
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:676
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1358
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:291
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:301
 #: src/ui-imgui/rom/rom_settings_window.cpp:294
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:471
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:130
@@ -717,7 +792,7 @@ msgstr "Zrušit"
 #: src/ui-imgui/memext/memext_map_window.cpp:245
 #: src/ui-imgui/message/message_window.cpp:233
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:245
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:291
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:301
 #: src/ui-imgui/rom/rom_settings_window.cpp:294
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:471
 #: src/ui-imgui/snapshot/snapshot_notification.cpp:118
@@ -742,6 +817,7 @@ msgstr "Ovládání zachycení zvuku"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:508
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:648
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:233
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:209
 #: src/ui-imgui/topmenu/menu_replay.cpp:183
 #: src/ui-imgui/topmenu/replay_window.cpp:342
 #: src/ui-imgui/topmenu/replay_window.cpp:457
@@ -846,7 +922,7 @@ msgid "Type or paste the text to be typed into the emulated computer"
 msgstr "Napište nebo vložte text, který se má napsat do emulovaného počítače"
 
 #: src/ui-imgui/autotype/autotype_window.cpp:375
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:796
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:817
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:675
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1180
@@ -972,7 +1048,7 @@ msgstr "Název"
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2509
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:741
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:875
-#: src/ui-imgui/debugger/ramdisk_window.cpp:176
+#: src/ui-imgui/debugger/ramdisk_window.cpp:178
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:585
 #: src/ui-imgui/debugger/watch/watch_window.cpp:1147
@@ -980,7 +1056,7 @@ msgstr "Název"
 #: src/ui-imgui/joy/joy_setup_window.cpp:726
 #: src/ui-imgui/memext/memext_map_window.cpp:186
 #: src/ui-imgui/memext/memext_save_dialog.cpp:154
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:155
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:199
 msgid "Type"
 msgstr "Typ"
 
@@ -1000,12 +1076,12 @@ msgstr "Začátek"
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:724
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1180
-#: src/ui-imgui/debugger/ramdisk_window.cpp:186
+#: src/ui-imgui/debugger/ramdisk_window.cpp:188
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:133
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:211
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:213
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:215
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:125
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:169
 msgid "Size"
 msgstr "Velikost"
 
@@ -2539,7 +2615,7 @@ msgstr "Vlastnosti pásky"
 #: src/ui-imgui/debugger/qdisk_window.cpp:349
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:402
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:430
 #: src/ui-imgui/topmenu/replay_window.cpp:497
 #: src/ui-imgui/topmenu/replay_window.cpp:503
 msgid "File"
@@ -2550,8 +2626,8 @@ msgid "Total length"
 msgstr "Celková délka"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:4274
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
@@ -2755,7 +2831,7 @@ msgstr "Záložku se nepodařilo změnit."
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:374
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:587
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:212
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:220
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:654
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2207
 #: src/ui-imgui/debugger/vars/vars_window.cpp:473
@@ -2974,8 +3050,8 @@ msgstr "Vlast.##bm_col_owner"
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:763
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1286
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:369
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:389
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
 msgid "Label"
 msgstr "Název"
@@ -2985,8 +3061,8 @@ msgstr "Název"
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1423
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1424
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1004
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1033
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1691
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1330
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1333
@@ -3219,7 +3295,7 @@ msgid "End bank"
 msgstr "Koncová banka"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:669
-#: src/ui-imgui/debugger/ramdisk_window.cpp:181
+#: src/ui-imgui/debugger/ramdisk_window.cpp:183
 msgid "Bank mask"
 msgstr "Maska banky"
 
@@ -3229,9 +3305,9 @@ msgstr "Adresa jako"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:672
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:675
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:685
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1704
-#: src/ui-imgui/debugger/ramdisk_window.cpp:199
+#: src/ui-imgui/debugger/ramdisk_window.cpp:201
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 msgid "Offset"
 msgstr "Offset"
@@ -3360,7 +3436,7 @@ msgid "Single"
 msgstr "Jedna hodnota"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:706
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3220
 msgid "Range"
 msgstr "Rozsah"
@@ -3372,7 +3448,7 @@ msgstr "Jen log"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:720
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1482
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:904
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:914
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:915
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:940
 #: src/ui-imgui/overlay/overlay_actions.cpp:1271
@@ -4268,8 +4344,8 @@ msgstr "Rodič"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1380
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2340
-#: src/ui-imgui/topmenu/menu_debugger.cpp:111
-#: src/ui-imgui/topmenu/menu_debugger.cpp:323
+#: src/ui-imgui/topmenu/menu_debugger.cpp:112
+#: src/ui-imgui/topmenu/menu_debugger.cpp:324
 msgid "Breakpoints"
 msgstr "Body přerušení"
 
@@ -4410,7 +4486,7 @@ msgid "Memory"
 msgstr "Paměť"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
-#: src/ui-imgui/topmenu/menu_debugger.cpp:547
+#: src/ui-imgui/topmenu/menu_debugger.cpp:548
 #: src/ui-imgui/topmenu/replay_window.cpp:519
 msgid "Events"
 msgstr "Události"
@@ -4482,7 +4558,7 @@ msgid "Breakpoints##bpt_main"
 msgstr "Breakpointy##bpt_main"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:301
-#: src/ui-imgui/debugger/ramdisk_window.cpp:237
+#: src/ui-imgui/debugger/ramdisk_window.cpp:239
 #: src/ui-imgui/version_check/imgui_version_check.cpp:123
 msgid "none"
 msgstr "žádný"
@@ -5145,9 +5221,9 @@ msgstr[1] "Zkopírovány %u znaky."
 msgstr[2] "Zkopírováno %u znaků."
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:258
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:293
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:299
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:359
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:319
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1849
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2301
 msgid "Selection"
@@ -5177,7 +5253,7 @@ msgstr "Tento zdroj není region paměti."
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
 msgid "Character"
@@ -5193,7 +5269,7 @@ msgid "ASCII"
 msgstr "ASCII"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 msgid "Character set"
 msgstr "Sada znaků"
 
@@ -5203,12 +5279,12 @@ msgid "On screen"
 msgstr "Na obrazovce"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:409
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:209
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:196
 msgid "Set 1"
 msgstr "Sada 1"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:409
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:209
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:196
 msgid "Set 2"
 msgstr "Sada 2"
 
@@ -5266,9 +5342,9 @@ msgstr ""
 "Pořadí bitů, jak je uloženo; při levém bodu v bitu 0 je obraz zrcadlově."
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:549
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:467
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:217
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:418
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:493
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:219
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:420
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:103
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:104
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:748
@@ -5279,7 +5355,7 @@ msgid "CG-ROM"
 msgstr "CG-ROM"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:550
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:225
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:227
 msgid "Installed ROM"
 msgstr "Nainstalovaný ROM"
 
@@ -5293,8 +5369,8 @@ msgid "Compare"
 msgstr "Srovnání"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:590
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:531
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:984
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:594
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:994
 msgid "This source has no CG-ROM counterpart."
 msgstr "Tento zdroj nemá protějšek v CG-ROM."
 
@@ -5314,54 +5390,68 @@ msgstr[0] "Liší se %u bod"
 msgstr[1] "Liší se %u body"
 msgstr[2] "Liší se %u bodů"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:706
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:717
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:640
 msgid "Cell"
 msgstr "Buňka"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 msgid "Attribute address"
 msgstr "Adresa atributu"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:709
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
 msgid "Attribute"
 msgstr "Atribut"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:709
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1152
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
 #: src/ui-imgui/overlay/overlay_tab_display.cpp:262
 msgid "Colors"
 msgstr "Barvy"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:709
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
 msgid "Drawn from"
 msgstr "Kreslí se z"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:730
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:273
+#: src/ui-imgui/debugger/gdg_window_mz800.cpp:312
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
+msgid "Palette"
+msgstr "Paleta"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:741
 msgid "Address when the VRAM is mapped in MZ-700 mode."
 msgstr "Adresa při připojení VRAM v režimu MZ-700."
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:775
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:785
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
+msgid "Port 0xF1"
+msgstr "Port 0xF1"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:796
 msgid "Show in Memory Browser##cg_cell_show_mem"
 msgstr "Zobrazit v Memory Browseru##cg_cell_show_mem"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:782
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:803
 msgid "Show the character byte of the cell in the Memory Browser"
 msgstr "Zobrazit bajt znaku buňky v Memory Browseru"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:223
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1109
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1032
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:231
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1138
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1042
 msgid "Character data is not available."
 msgstr "Data znaků nejsou k dispozici."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:225
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:233
 msgid "This source is read-only."
 msgstr "Tento zdroj je jen ke čtení."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:227
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:235
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:722
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:741
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:696
@@ -5369,7 +5459,7 @@ msgstr "Tento zdroj je jen ke čtení."
 msgid "Unfreeze the view to edit."
 msgstr "Pro úpravy zrušte zmrazení pohledu."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:283
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:316
 msgid ""
 "The machine is in the past of the step-back history; use Go to end or Resume "
 "live here first."
@@ -5377,7 +5467,7 @@ msgstr ""
 "Stroj je v minulosti historie kroku zpět; nejdřív použijte Na konec nebo "
 "Pokračovat živě odtud."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:286
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:319
 msgid ""
 "While recording a replay, edits are refused in a pause between frame "
 "boundaries; run the emulation and pause it again."
@@ -5385,13 +5475,13 @@ msgstr ""
 "Během pořizování záznamu se úpravy v pauze mezi hranicemi snímků odmítají; "
 "spusťte emulaci a znovu ji pozastavte."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:292
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:325
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:221
 msgid "Writing to the machine failed."
 msgstr "Zápis do stroje se nezdařil."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:403
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:786
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:434
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:887
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:495
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:304
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:770
@@ -5399,12 +5489,12 @@ msgstr "Zápis do stroje se nezdařil."
 msgid "Clear"
 msgstr "Vymazat"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:423
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:575
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:459
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:638
 msgid "The last change belongs to another source."
 msgstr "Poslední změna patří jinému zdroji."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:443
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:483
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:270
 #, c-format
 msgid "%u character had been changed by the machine since; restored anyway."
@@ -5414,137 +5504,137 @@ msgstr[0] "%u znak mezitím změnil stroj; přesto obnoveno."
 msgstr[1] "%u znaky mezitím změnil stroj; přesto obnoveno."
 msgstr[2] "%u znaků mezitím změnil stroj; přesto obnoveno."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:510
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:607
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1221
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:218
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:260
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:415
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:430
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:562
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:671
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1322
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:227
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:279
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:441
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:456
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:345
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1075
 msgid "The selection has no characters."
 msgstr "Výběr neobsahuje žádné znaky."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:518
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:570
 msgid "The characters already match the CG-ROM."
 msgstr "Znaky se s CG-ROM už shodují."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:521
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:555
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:573
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:618
 msgid "Restore from CG-ROM"
 msgstr "Obnovit z CG-ROM"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:529
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:592
 msgid "Copy the patterns of the characters back from the CG-ROM"
 msgstr "Zkopírovat vzory znaků zpět z CG-ROM"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:530
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:593
 msgid "This is the CG-ROM; use CG-ROM > Revert."
 msgstr "Toto je CG-ROM; použijte CG-ROM > Vrátit."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:532
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:595
 msgid "Restore from CG-ROM##cg_restore"
 msgstr "Obnovit z CG-ROM##cg_restore"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:599
 msgid "Character##cg_rs_char"
 msgstr "Znak##cg_rs_char"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:599
 msgid "Selection##cg_rs_sel"
 msgstr "Výběr##cg_rs_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:599
 msgid "This set##cg_rs_set"
 msgstr "Tato sada##cg_rs_set"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:599
 msgid "Everything##cg_rs_all"
 msgstr "Vše##cg_rs_all"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:556
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:619
 msgid "Replace the characters with the CG-ROM patterns?"
 msgstr "Nahradit znaky vzory z CG-ROM?"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:556
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:619
 msgid "Restore##cg_restore_ok"
 msgstr "Obnovit##cg_restore_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:576
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:639
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:810
 #, c-format
 msgid "Redo: %s (Ctrl+Y)"
 msgstr "Znovu: %s (Ctrl+Y)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:576
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:639
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:804
 #, c-format
 msgid "Undo: %s (Ctrl+Z)"
 msgstr "Zpět: %s (Ctrl+Z)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:577
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:640
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:811
 msgid "Redo (Ctrl+Y)"
 msgstr "Znovu (Ctrl+Y)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:577
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:640
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:805
 msgid "Undo (Ctrl+Z)"
 msgstr "Zpět (Ctrl+Z)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:579
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:642
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:812
 msgid "Redo"
 msgstr "Znovu"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:579
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:642
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:806
 msgid "Undo"
 msgstr "Zpět"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:603
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:776
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1219
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:667
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:877
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1320
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:341
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1073
 msgid "Select at most 8 x 8 characters to edit them."
 msgstr "Pro úpravy vyberte nejvýš 8 x 8 znaků."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:625
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:774
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:699
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:875
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:372
 msgid "Rotation needs a square selection."
 msgstr "Otočení vyžaduje čtvercový výběr."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:630
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:745
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:704
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:846
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:377
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:674
 msgid "Flip horizontally"
 msgstr "Zrcadlení vodorovně"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:631
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:746
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:705
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:847
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:378
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:675
 msgid "Flip vertically"
 msgstr "Zrcadlení svisle"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:632
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:747
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:706
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:848
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:379
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:676
 msgid "Rotate"
 msgstr "Otočení"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:633
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:707
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:380
 msgid "Shift dots"
 msgstr "Posun bodů"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:658
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:782
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:742
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:883
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:403
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:763
 #: src/ui-imgui/joy/joy_setup_window.cpp:398
@@ -5552,69 +5642,69 @@ msgstr "Posun bodů"
 msgid "Invert"
 msgstr "Invertovat"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:673
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:790
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:764
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:891
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:412
 msgid "Select exactly two characters to swap them."
 msgstr "Pro prohození vyberte právě dva znaky."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:679
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:791
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:770
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:892
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:420
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:774
 msgid "Swap"
 msgstr "Prohození"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:694
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:795
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:430
 #, c-format
 msgid ""
 "The selection is too large to copy the characters (at most %u positions)."
 msgstr "Výběr je pro kopii znaků příliš velký (nejvýš %u pozic)."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:696
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:797
 msgid "The selection cannot be copied."
 msgstr "Výběr nejde zkopírovat."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:715
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:810
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:816
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:911
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:448
 msgid "Nothing to paste: copy characters first (Ctrl+C)."
 msgstr "Není co vložit: nejdřív zkopírujte znaky (Ctrl+C)."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:725
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:826
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:458
 msgid "The copied characters do not fit into the sheet from here."
 msgstr "Zkopírované znaky se odsud do archu nevejdou."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:728
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:811
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:829
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:912
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:461
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:792
 msgid "Paste"
 msgstr "Vložení"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:745
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:846
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:674
 msgid "Flip horizontally (H)"
 msgstr "Zrcadlit vodorovně (H)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:746
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:847
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:675
 msgid "Flip vertically (V)"
 msgstr "Zrcadlit svisle (V)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:747
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:848
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:676
 msgid "Rotate clockwise (R); the selection must be square"
 msgstr "Otočit po směru hodinových ručiček (R); výběr musí být čtvercový"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:748
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:849
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:677
 msgid "Shift left"
 msgstr "Posun vlevo"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:748
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:849
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:677
 msgid ""
 "Shift the dots left; the dot that falls out comes back on the other side "
@@ -5622,12 +5712,12 @@ msgid ""
 msgstr ""
 "Posunout body doleva; bod, který vypadne, vstoupí z druhé strany (Ctrl+Left)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:750
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:851
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:679
 msgid "Shift right"
 msgstr "Posun vpravo"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:751
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:852
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:680
 msgid ""
 "Shift the dots right; the dot that falls out comes back on the other side "
@@ -5636,12 +5726,12 @@ msgstr ""
 "Posunout body doprava; bod, který vypadne, vstoupí z druhé strany "
 "(Ctrl+Right)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:752
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:853
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:681
 msgid "Shift up"
 msgstr "Posun nahoru"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:752
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:853
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:681
 msgid ""
 "Shift the dots up; the dot that falls out comes back on the other side "
@@ -5649,12 +5739,12 @@ msgid ""
 msgstr ""
 "Posunout body nahoru; bod, který vypadne, vstoupí z druhé strany (Ctrl+Up)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:754
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:855
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:683
 msgid "Shift down"
 msgstr "Posun dolů"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:754
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:855
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:683
 msgid ""
 "Shift the dots down; the dot that falls out comes back on the other side "
@@ -5662,26 +5752,26 @@ msgid ""
 msgstr ""
 "Posunout body dolů; bod, který vypadne, vstoupí z druhé strany (Ctrl+Down)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:782
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:883
 msgid "Invert the selected characters (Ctrl+I)"
 msgstr "Invertovat vybrané znaky (Ctrl+I)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:786
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:887
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:770
 msgid "Clear the selected characters (Delete)"
 msgstr "Vymazat vybrané znaky (Delete)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:790
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:891
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:775
 msgid "Swap the two selected characters"
 msgstr "Prohodit dva vybrané znaky"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:801
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:902
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:785
 msgid "Copy"
 msgstr "Kopírování"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:802
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:903
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:786
 msgid ""
 "Copy the selected characters; their bytes also go to the clipboard as text "
@@ -5689,86 +5779,86 @@ msgid ""
 msgstr ""
 "Zkopírovat vybrané znaky; jejich bajty jdou i do schránky jako text (Ctrl+C)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:809
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:910
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:793
 msgid ""
 "Paste the copied characters at the top left corner of the selection (Ctrl+V)"
 msgstr "Vložit zkopírované znaky od levého horního rohu výběru (Ctrl+V)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:950
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1064
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1051
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1165
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:664
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:917
 msgid "Draw"
 msgstr "Kreslení"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:950
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1051
 msgid "Pencil (B); the right button draws the background"
 msgstr "Tužka (B); pravé tlačítko kreslí pozadí"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:951
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1064
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1052
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1165
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:917
 msgid "Erase"
 msgstr "Mazání"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:951
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1052
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
 msgid "Eraser (E)"
 msgstr "Guma (E)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:952
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1037
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1053
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1138
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:668
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:886
 msgid "Draw line"
 msgstr "Kreslení čáry"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:952
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1053
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:668
 msgid "Line (L)"
 msgstr "Čára (L)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:953
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1034
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1054
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1135
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:667
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:883
 msgid "Draw rectangle"
 msgstr "Kreslení obdélníku"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:953
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1054
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:667
 msgid "Rectangle (U); hold Shift when releasing for a filled one"
 msgstr "Obdélník (U); se Shift při puštění plný"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:955
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1059
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1056
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1160
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:666
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:912
 msgid "Fill"
 msgstr "Vyplnit"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:955
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1056
 msgid "Fill (G); the right button fills with the background"
 msgstr "Výplň (G); pravé tlačítko vyplní pozadím"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:961
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1062
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:646
 msgid "Sheet"
 msgstr "Arch"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:961
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1062
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:646
 msgid "Canvas"
 msgstr "Plátno"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:961
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1062
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:697
 msgid "Screen"
 msgstr "Obrazovka"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:966
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1067
 msgid ""
 "Show all characters, edit the selected characters on a canvas, or show the "
 "text of the screen"
@@ -5776,7 +5866,7 @@ msgstr ""
 "Ukázat všechny znaky, upravit vybrané znaky na plátně, nebo ukázat text "
 "obrazovky"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1313
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1414
 #, c-format
 msgid "x %d  y %d  %s"
 msgstr "x %d  y %d  %s"
@@ -5801,95 +5891,96 @@ msgstr "Soubor: %s"
 msgid "System error: %s"
 msgstr "Systémová chyba: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:194
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:229
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2218
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
 #: src/ui-imgui/plotter/plotter_window.cpp:542
 msgid "Cannot open the file for writing."
 msgstr "Soubor nejde otevřít pro zápis."
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:202
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:230
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2221
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2784
 #: src/ui-imgui/plotter/plotter_window.cpp:552
 msgid "Writing to the file failed; the file may be incomplete."
 msgstr "Zápis do souboru selhal; soubor může být neúplný."
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:207
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2224
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2786
 #: src/ui-imgui/plotter/plotter_window.cpp:558
 msgid "Closing the file failed; the data may not be complete on the disk."
 msgstr "Zavření souboru selhalo; data nemusí být na disku celá."
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:234
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:443
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:444
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:453
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:251
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:254
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:463
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:464
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:473
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:922
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2359
 msgid "Export Failed"
 msgstr "Export selhal"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:973
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2248
 #: src/ui-imgui/plotter/plotter_window.cpp:533
 msgid "The PNG image could not be created."
 msgstr "Obrázek PNG se nepodařilo vytvořit."
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:249
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:271
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:269
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:291
 msgid "Export characters"
 msgstr "Export znaků"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:293
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
 msgid "This set"
 msgstr "Tato sada"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:293
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:299
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:319
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:205
 msgid "Everything"
 msgstr "Vše"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:304
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:519
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1037
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:698
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:324
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:525
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1066
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:708
 msgid "Bit 0 left"
 msgstr "Bit 0 vlevo"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:304
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:519
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1037
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:698
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:324
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:525
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1066
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:708
 msgid "Bit 7 left"
 msgstr "Bit 7 vlevo"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:333
 #, c-format
 msgid "Label in the file: %s"
 msgstr "Návěští v souboru: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:332
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:352
 msgid "Export Characters"
 msgstr "Export znaků"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
 msgid "What"
 msgstr "Co"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:369
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:389
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 msgid "Bit order"
 msgstr "Pořadí bitů"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:361
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:381
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:375
@@ -5897,8 +5988,8 @@ msgstr "Pořadí bitů"
 msgid "Scale"
 msgstr "Měřítko"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:366
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:386
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
@@ -5906,85 +5997,85 @@ msgstr "Měřítko"
 msgid "Options"
 msgstr "Volby"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:354
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:374
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1044
 msgid "PNG image"
 msgstr "Obrázek PNG"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:354
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:374
 msgid "ASM source"
 msgstr "Zdroj ASM"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:354
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:374
 msgid "Hex text"
 msgstr "Hex text"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:359
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2301
 msgid "Whole sheet"
 msgstr "Celý arch"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:367
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:387
 msgid "Grid##cg_exp_grid"
 msgstr "Mřížka##cg_exp_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:399
 msgid "Cancel##cg_exp_cancel"
 msgstr "Zrušit##cg_exp_cancel"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:380
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:400
 msgid "Copy##cg_exp_copy"
 msgstr "Kopírovat##cg_exp_copy"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:381
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:401
 msgid "Save...##cg_exp_save"
 msgstr "Uložit...##cg_exp_save"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:401
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:421
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1100
 msgid "Copied to the clipboard."
 msgstr "Zkopírováno do schránky."
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:403
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:444
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:423
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:464
 msgid "There are no characters to export."
 msgstr "Nejsou žádné znaky k exportu."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:251
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1251
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:252
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1306
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:245
 msgid "The file is empty."
 msgstr "Soubor je prázdný."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:254
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:255
 msgid "There is no whole character at this position."
 msgstr "Na této pozici není celý znak."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:257
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:258
 msgid "The file does not contain that many characters from this position."
 msgstr "Soubor od této pozice tolik znaků neobsahuje."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:260
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:261
 msgid "The characters do not fit into the target."
 msgstr "Znaky se do cíle nevejdou."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:263
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:264
 msgid "The data do not hold a whole character generator from this position."
 msgstr "Data od této pozice neobsahují celý znakový generátor."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:266
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:267
 msgid "The file is shorter than an MZF header."
 msgstr "Soubor je kratší než hlavička MZF."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:269
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:270
 msgid "The body size in the MZF header does not match the file."
 msgstr "Velikost těla v hlavičce MZF neodpovídá souboru."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:272
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:273
 msgid "The address is outside the MZF body."
 msgstr "Adresa leží mimo tělo MZF."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:275
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:276
 #, c-format
 msgid ""
 "The image must be 256 dots wide and 8 to 128 dots high in multiples of 8 (it "
@@ -5993,29 +6084,29 @@ msgstr ""
 "Obrázek musí mít šířku 256 bodů a výšku 8 až 128 bodů v násobcích 8 (má %u x "
 "%u)."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:278
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:279
 #, c-format
 msgid "The dot at %u, %u is partly transparent."
 msgstr "Bod na %u, %u je poloprůhledný."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:281
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:282
 #, c-format
 msgid ""
 "The dot at %u, %u has the color #%06X; only black and white are allowed."
 msgstr "Bod na %u, %u má barvu #%06X; povolená je jen černá a bílá."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:439
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1283
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:445
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1338
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:584
 msgid "Save characters"
 msgstr "Uložení znaků"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:450
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:456
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:577
 msgid "Save Characters"
 msgstr "Uložit znaky"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:627
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:468
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
@@ -6030,41 +6121,41 @@ msgstr "Uložit znaky"
 msgid "From"
 msgstr "Od"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
 msgid "Count"
 msgstr "Počet"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:477
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:483
 msgid "Binary"
 msgstr "Binární"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:477
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:483
 msgid "PNG sheet (32 characters per row)"
 msgstr "Arch PNG (32 znaků v řádku)"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:491
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:497
 msgid "Everything##cg_chars_save_all"
 msgstr "Vše##cg_chars_save_all"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:497
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:503
 msgid "Set 1##cg_chars_save_set1"
 msgstr "Sada 1##cg_chars_save_set1"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:502
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:508
 msgid "Set 2##cg_chars_save_set2"
 msgstr "Sada 2##cg_chars_save_set2"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:511
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:517
 msgid "Selection##cg_chars_save_sel"
 msgstr "Výběr##cg_chars_save_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:517
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:523
 msgid "The selection is not a continuous range of characters."
 msgstr "Výběr není souvislý rozsah znaků."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:521
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:527
 msgid ""
 "Bit 0 left: emulator ROM files and MZ-800 memory. Bit 7 left: PCG-700 and "
 "MZ-1500 data and many other tools."
@@ -6072,80 +6163,80 @@ msgstr ""
 "Bit 0 vlevo: soubory ROM emulátoru a paměť MZ-800. Bit 7 vlevo: data PCG-700 "
 "a MZ-1500 a mnoho jiných nástrojů."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:524
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:530
 #, c-format
 msgid "File size: %u B"
 msgstr "Velikost souboru: %u B"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:531
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:537
 #, c-format
 msgid "Black and white image %u x %u dots; it can be loaded back."
 msgstr "Černobílý obrázek %u x %u bodů; jde načíst zpět."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:537
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:543
 msgid "Cancel##cg_chars_save_cancel"
 msgstr "Zrušit##cg_chars_save_cancel"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:538
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:544
 msgid "Save...##cg_chars_save_ok"
 msgstr "Uložit...##cg_chars_save_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:650
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1111
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:656
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1140
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:416
 #, c-format
 msgid "The file is not a PNG image that can be read (%s)."
 msgstr "Soubor není čitelný obrázek PNG (%s)."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:673
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:678
 msgid "The characters already match the file."
 msgstr "Znaky se se souborem už shodují."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:677
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1268
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1279
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1280
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:682
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1323
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1334
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1335
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:447
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:579
 msgid "Load characters"
 msgstr "Načtení znaků"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:679
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:685
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:449
 #, c-format
 msgid "Characters loaded: %u."
 msgstr "Načtené znaky: %u."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:928
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:957
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:651
 msgid "Load Characters"
 msgstr "Načíst znaky"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:965
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:994
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:731
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1562
 #, c-format
 msgid "%u B"
 msgstr "%u B"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:968
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:997
 #, c-format
 msgid "%u x %u dots = %u characters"
 msgstr "%u x %u bodů, znaků: %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 msgid "Read as"
 msgstr "Číst jako"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 msgid "Position"
 msgstr "Pozice"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 msgid "Take"
 msgstr "Brát"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:633
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:624
@@ -6154,36 +6245,36 @@ msgstr "Brát"
 msgid "To"
 msgstr "Do"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:979
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1008
 msgid "Raw file"
 msgstr "Celý soubor"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:979
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1008
 msgid "MZF body"
 msgstr "Tělo MZF"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:998
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1027
 #, c-format
 msgid "Load address 0x%04X, size 0x%04X, start 0x%04X"
 msgstr "Adresa načtení 0x%04X, velikost 0x%04X, start 0x%04X"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1004
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1033
 msgid "Offset in body"
 msgstr "Offset v těle"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1045
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1074
 msgid "In file order"
 msgstr "V pořadí souboru"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1045
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1074
 msgid "By display code"
 msgstr "Podle display kódu"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1085
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1114
 msgid "Preview: if the characters look mirrored, switch the bit order."
 msgstr "Náhled: když znaky vypadají zrcadlově, přepněte pořadí bitů."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1091
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1120
 #, c-format
 msgid "%u character will be loaded into %s - %s."
 msgid_plural "%u characters will be loaded into %s - %s."
@@ -6191,7 +6282,7 @@ msgstr[0] "Načte se %u znak do %s - %s."
 msgstr[1] "Načtou se %u znaky do %s - %s."
 msgstr[2] "Načte se %u znaků do %s - %s."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1095
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1124
 #, c-format
 msgid ""
 "The data do not end on a character boundary; the last %u byte is not used."
@@ -6201,41 +6292,40 @@ msgstr[0] "Data nekončí na hranici znaku; poslední %u bajt se nepoužije."
 msgstr[1] "Data nekončí na hranici znaku; poslední %u bajty se nepoužijí."
 msgstr[2] "Data nekončí na hranici znaku; posledních %u bajtů se nepoužije."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1139
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1168
 msgid "Cancel##cg_chars_load_cancel"
 msgstr "Zrušit##cg_chars_load_cancel"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1140
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1169
 msgid "Load##cg_chars_load_ok"
 msgstr "Načíst##cg_chars_load_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1232
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1246
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1295
 msgid "The file is larger than 4 MB."
 msgstr "Soubor je větší než 4 MB."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1240
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1300
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:508
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:595
 msgid "Cannot read the file."
 msgstr "Soubor nelze přečíst."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1309
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1310
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:338
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:341
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:528
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:529
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1364
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1365
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:364
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:367
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:554
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:555
 #: src/ui-imgui/plotter/plotter_window.cpp:809
 msgid "Save Failed"
 msgstr "Uložení selhalo"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1310
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1365
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:740
 msgid "The character set could not be created."
 msgstr "Sadu znaků se nepodařilo vytvořit."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1323
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1378
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:755
 msgid "Load Failed"
 msgstr "Načtení selhalo"
@@ -6269,102 +6359,102 @@ msgstr ""
 "Nainstalovaná ROM pochází z CMT hacku. Vypněte CMT hack, nebo použijte Save "
 "as ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:225
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:234
 msgid "The characters already match the installed ROM."
 msgstr "Znaky už odpovídají nainstalovanému ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:228
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:237
 msgid "Revert CG-ROM"
 msgstr "Vrátit CG-ROM"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:266
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:285
 msgid "The CG-RAM already matches the CG-ROM."
 msgstr "CG-RAM už odpovídá CG-ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:269
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:288
 msgid "Copy to CG-RAM"
 msgstr "Kopírovat do CG-RAM"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:338
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:364
 msgid "The ROM image could not be created."
 msgstr "Obraz ROM nešlo vytvořit."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:347
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:373
 #, c-format
 msgid "Saved to %s; selecting it as the user-defined ROM."
 msgstr "Uloženo do %s; vybírám ho jako uživatelsky definovaný ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:350
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:376
 #, c-format
 msgid "Saved to %s, but the user-defined ROM could not be selected."
 msgstr "Uloženo do %s, ale uživatelsky definovaný ROM nešlo vybrat."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:408
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:434
 msgid "CG-ROM##cg_rom"
 msgstr "CG-ROM##cg_rom"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:408
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:434
 msgid "Revert, copy or save the CG-ROM"
 msgstr "Vrátit, zkopírovat nebo uložit CG-ROM"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:416
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:442
 msgid "Revert selection##cg_rom_rv_sel"
 msgstr "Vrátit výběr##cg_rom_rv_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:417
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:443
 msgid "Revert everything##cg_rom_rv_all"
 msgstr "Vrátit vše##cg_rom_rv_all"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:426
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:452
 msgid "Copy to CG-RAM##cg_rom_copy"
 msgstr "Kopírovat do CG-RAM##cg_rom_copy"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:431
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:457
 msgid "Selection##cg_rom_cp_sel"
 msgstr "Výběr##cg_rom_cp_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:432
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:458
 msgid "Everything##cg_rom_cp_all"
 msgstr "Vše##cg_rom_cp_all"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:439
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:465
 msgid "Save as ROM...##cg_rom_save"
 msgstr "Uložit jako ROM...##cg_rom_save"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:447
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:473
 msgid "Use as user-defined ROM...##cg_rom_use"
 msgstr "Použít jako uživatelsky definovaný ROM...##cg_rom_use"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:468
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:494
 msgid "Revert##cg_rom_confirm_ok"
 msgstr "Vrátit##cg_rom_confirm_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:472
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:498
 #, c-format
 msgid "Return the whole CG-ROM to the installed ROM (%s)?"
 msgstr "Vrátit celou CG-ROM na nainstalovaný ROM (%s)?"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:475
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:501
 msgid "Replace the whole CG-RAM with the CG-ROM patterns?"
 msgstr "Nahradit celou CG-RAM vzory z CG-ROM?"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:476
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:502
 msgid "Copy##cg_rom_confirm_ok"
 msgstr "Kopírovat##cg_rom_confirm_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:486
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:512
 msgid ""
 "The CMT hack ROM setting of the user-defined ROM changes from Custom to "
 "Default."
 msgstr "Volba ROM CMT hacku u uživatelské ROM se změní z Vlastní na Výchozí."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:488
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:514
 msgid ""
 "The CMT hack ROM setting of the user-defined ROM changes from Custom to "
 "Disabled."
 msgstr "Volba ROM CMT hacku u uživatelské ROM se změní z Vlastní na Zakázáno."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:497
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:523
 msgid ""
 "Save the installed monitor ROM together with this CG-ROM as one 16 KB ROM "
 "file and select it as the user-defined ROM? The user-defined ROM settings "
@@ -6374,43 +6464,43 @@ msgstr ""
 "ROM 16 KB a vybrat ho jako uživatelsky definovaný ROM? Nastavení uživatelsky "
 "definovaného ROM bude ukazovat na nový soubor."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:500
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:526
 msgid "Save and use...##cg_rom_confirm_ok"
 msgstr "Uložit a použít...##cg_rom_confirm_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:516
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:542
 msgid "Save as ROM"
 msgstr "Uložit jako ROM"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:520
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:546
 msgid "Use as user-defined ROM"
 msgstr "Použít jako uživatelsky definovaný ROM"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:529
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:555
 msgid "The CG-ROM is not available."
 msgstr "CG-ROM není k dispozici."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:226
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:234
 msgid "The displayed source does not hold this character."
 msgstr "Zobrazený zdroj tento znak nemá."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:381
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:393
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:394
 #, c-format
 msgid "Cell %u, %u (%u)"
 msgstr "Buňka %u, %u (%u)"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:382
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:394
 #, c-format
 msgid "Character 0x%02X, set %u"
 msgstr "Znak 0x%02X, sada %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:383
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:395
 #, c-format
 msgid "Attribute 0x%02X"
 msgstr "Atribut 0x%02X"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:397
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:409
 msgid ""
 "Display mode 0x0C to 0x0F: the machine draws the cells differently; the map "
 "shows the characters only."
@@ -6418,7 +6508,7 @@ msgstr ""
 "Režim zobrazení 0x0C až 0x0F: stroj kreslí buňky jinak; mapa ukazuje jen "
 "znaky."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:402
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:414
 msgid ""
 "The text layout changes during the frame; the map shows the row start of "
 "each text row."
@@ -6426,28 +6516,28 @@ msgstr ""
 "Rozložení textu se mění během snímku; mapa ukazuje začátek každého řádku "
 "textu."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:407
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:419
 msgid ""
 "An expansion device draws the screen; the map shows the 40 x 25 text of the "
 "machine."
 msgstr ""
 "Obrazovku kreslí rozšiřující zařízení; mapa ukazuje text 40 x 25 stroje."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:412
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:424
 msgid ""
 "The PCG layer is on; the map shows the text layer only (see the PCG Editor)."
 msgstr "Vrstva PCG je zapnutá; mapa ukazuje jen vrstvu textu (viz PCG Editor)."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:587
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:599
 msgid "Screen is in MZ-800 mode: there is no text on the screen."
 msgstr "Obrazovka je v režimu MZ-800: na obrazovce není text."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:587
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:997
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:599
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1007
 msgid "Screen text is not available."
 msgstr "Text obrazovky není k dispozici."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:634
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:646
 #, c-format
 msgid "x %u  y %u  %u:%02X"
 msgstr "x %u  y %u  %u:%02X"
@@ -6488,73 +6578,73 @@ msgstr "Na obrazovce: %d"
 msgid "%s  x %u  y %u"
 msgstr "%s  x %u  y %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:416
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:418
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:392
 msgid "CG-RAM"
 msgstr "CG-RAM"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:420
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:422
 msgid "PCG-700 RAM"
 msgstr "PCG-700 RAM"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:422
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:424
 msgid "PCG-700 effective generator"
 msgstr "PCG-700 efektivní generátor"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:424
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:426
 msgid "Memory region"
 msgstr "Region paměti"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:430
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:432
 #: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:132
 msgid "The PCG-700 is not connected."
 msgstr "PCG-700 není připojené."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:431
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:433
 msgid "The selected region is not available."
 msgstr "Zvolený region není k dispozici."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:432
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:434
 msgid "This source is not available."
 msgstr "Tento zdroj není k dispozici."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:445
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:447
 #, c-format
 msgid "Source: %s"
 msgstr "Zdroj: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:490
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1108
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:492
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1118
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:568
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
 msgid "Frozen"
 msgstr "Zmrazeno"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:490
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:492
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:568
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:169
 msgid "Freeze"
 msgstr "Zmrazení"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:491
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:493
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:569
 msgid "Freeze the view (F)"
 msgstr "Zmrazit pohled (F)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:500
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:502
 msgid "Export...##cg_export"
 msgstr "Export...##cg_export"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:500
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:502
 msgid "Save the characters as a PNG image, ASM source or hex text"
 msgstr "Uložit znaky jako obrázek PNG, zdroj ASM nebo hex text"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/plotter/plotter_window.cpp:188
 msgid "Black"
 msgstr "Černá"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
@@ -6562,7 +6652,7 @@ msgstr "Černá"
 msgid "Blue"
 msgstr "Modrá"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
@@ -6570,11 +6660,11 @@ msgstr "Modrá"
 msgid "Red"
 msgstr "Červená"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 msgid "Magenta"
 msgstr "Purpurová"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
@@ -6585,40 +6675,40 @@ msgstr "Purpurová"
 msgid "Green"
 msgstr "Zelená"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 msgid "Cyan"
 msgstr "Azurová"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 msgid "Yellow"
 msgstr "Žlutá"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:56
 msgid "White"
 msgstr "Bílá"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:651
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:661
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:409
 #, c-format
 msgid "Region: %s"
 msgstr "Region: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:694
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:704
 msgid "Move by one byte (Ctrl+Left / Ctrl+Right)"
 msgstr "Posun o jeden bajt (Ctrl+Left / Ctrl+Right)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:695
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:705
 msgid "Move by one character"
 msgstr "Posun o jeden znak"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:703
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:713
 msgid "Which bit of a byte is the left dot of the character"
 msgstr "Který bit bajtu je levý bod znaku"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:787
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:825
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:942
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:797
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:835
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:952
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:821
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
@@ -6626,9 +6716,9 @@ msgstr "Který bit bajtu je levý bod znaku"
 msgid "Fit"
 msgstr "Přizpůsobit"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:788
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:827
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:944
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:798
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:837
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:954
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:822
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:287
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:242
@@ -6637,122 +6727,122 @@ msgstr "Přizpůsobit"
 msgid "Zoom: %s"
 msgstr "Zvětšení: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:792
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:802
 msgid "Grid##cg_cnv_grid"
 msgstr "Mřížka##cg_cnv_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:793
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:803
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:827
 msgid "Lines between dots (from 6 px per dot)"
 msgstr "Čáry mezi body (od 6 px na bod)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:795
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:961
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:805
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:971
 #, c-format
 msgid "Ink: %s"
 msgstr "Barva bodu: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:798
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:965
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:808
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:975
 #, c-format
 msgid "Paper: %s"
 msgstr "Pozadí: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:825
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:942
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:835
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:952
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1161
 msgid "Fit width"
 msgstr "Přizpůsobit na šířku"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:833
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:843
 msgid "Grid##cg_scr_grid"
 msgstr "Mřížka##cg_scr_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:835
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:845
 msgid "Lines between cells (from zoom 2x)"
 msgstr "Čáry mezi buňkami (od zvětšení 2x)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:845
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:976
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:855
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:986
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1185
 msgid "Highlight:"
 msgstr "Zvýraznit:"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:848
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:858
 msgid "Selected characters##cg_scr_hl_sel"
 msgstr "Vybrané znaky##cg_scr_hl_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:850
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:860
 msgid "Outline the cells that show a character selected on the sheet"
 msgstr "Orámovat buňky, které ukazují znak vybraný v archu"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:906
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:916
 #, c-format
 msgid "Width: %s"
 msgstr "Šířka: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:927
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:937
 msgid "Sets"
 msgstr "Sady"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:929
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:939
 msgid "Stacked"
 msgstr "Pod sebou"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:929
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:939
 msgid "Side by side"
 msgstr "Vedle sebe"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:950
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:960
 msgid "Grid##cg_grid"
 msgstr "Mřížka##cg_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:951
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:961
 msgid "Lines between characters (from zoom 2x)"
 msgstr "Čáry mezi znaky (od zvětšení 2x)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:981
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:991
 msgid "Differs from reference##cg_hl_differs"
 msgstr "Liší se od předlohy##cg_hl_differs"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:985
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:995
 msgid ""
 "Dim characters that are the same as in the reference chosen on the Compare "
 "card"
 msgstr ""
 "Ztlumit znaky, které jsou stejné jako v předloze zvolené na kartě Srovnání"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:988
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:998
 msgid "Changed##cg_hl_changed"
 msgstr "Změněné##cg_hl_changed"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:990
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1000
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1193
 msgid "Mark characters changed in the last frames"
 msgstr "Označit znaky změněné v posledních snímcích"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:994
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1004
 msgid "Used on screen##cg_hl_used"
 msgstr "Na obrazovce##cg_hl_used"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:998
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1008
 msgid "Dim characters that are not on the screen"
 msgstr "Ztlumit znaky, které nejsou na obrazovce"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1040
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1050
 msgid ""
 "Screen is in MZ-800 mode: this memory holds picture data; editing changes "
 "the picture."
 msgstr ""
 "Obrazovka je v režimu MZ-800: tato paměť nese obraz; úprava mění obraz."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1045
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1055
 msgid "PCG-700 display is off: the screen is drawn from the CG-ROM."
 msgstr "Zobrazení z PCG-700 je vypnuté: obrazovka se kreslí z CG-ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1052
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1062
 msgid ""
 "The MZ-800 never draws from the CG-ROM. An edit shows on the screen after "
 "the CG-ROM is copied to the CG-RAM (cold start, or Copy to CG-RAM). Programs "
@@ -6762,11 +6852,11 @@ msgstr ""
 "zkopíruje do CG-RAM (studený start, nebo Kopírovat do CG-RAM). Programy čtou "
 "CG-ROM jako data."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1054
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1064
 msgid "Copy to CG-RAM##cg_notice_copy"
 msgstr "Kopírovat do CG-RAM##cg_notice_copy"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1059
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1069
 msgid ""
 "PCG-700 display is on: codes 0x80 to 0xFF are drawn from the PCG-700 RAM, "
 "not from the CG-ROM."
@@ -6774,24 +6864,24 @@ msgstr ""
 "Zobrazení z PCG-700 je zapnuté: kódy 0x80 až 0xFF se kreslí z RAM PCG-700, "
 "ne z CG-ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1105
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1115
 #, c-format
 msgid "Blank: %u    Differs: %u    Changed: %u    Used: %u"
 msgstr "Prázdné: %u    Odlišné: %u    Změněné: %u    Použité: %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1107
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1117
 #, c-format
 msgid "Blank: %u    Differs: %u    Changed: %u"
 msgstr "Prázdné: %u    Odlišné: %u    Změněné: %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1108
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1118
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:706
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
 msgid "Live"
 msgstr "Živě"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1114
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1124
 #, c-format
 msgid ""
 "The CG-ROM differs from the installed ROM (%s). The edit is lost when a ROM "
@@ -6801,11 +6891,11 @@ msgstr ""
 "nainstaluje ROM nebo emulátor skončí; uložte ji přes CG-ROM > Uložit jako "
 "ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1125
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1135
 msgid "CG-ROM modified"
 msgstr "Upravená CG-ROM"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1193
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1203
 msgid "Character Generator"
 msgstr "Character Generator"
 
@@ -7223,8 +7313,8 @@ msgstr "Disassembluje rozsah Od - Do (F5)."
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:645
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:485
-#: src/ui-imgui/topmenu/menu_debugger.cpp:160
-#: src/ui-imgui/topmenu/menu_debugger.cpp:502
+#: src/ui-imgui/topmenu/menu_debugger.cpp:161
+#: src/ui-imgui/topmenu/menu_debugger.cpp:503
 msgid "Symbols"
 msgstr "Symboly"
 
@@ -8125,7 +8215,7 @@ msgstr "Seskupit podle###evw_group_by"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2284
 #: src/ui-imgui/joy/joy_setup_window.cpp:512
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:134
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:362
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:779
 msgid "None"
 msgstr "Žádné"
 
@@ -8896,7 +8986,7 @@ msgid "mounted"
 msgstr "vložen"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:457
-#: src/ui-imgui/topmenu/menu_debugger.cpp:628
+#: src/ui-imgui/topmenu/menu_debugger.cpp:629
 msgid "Storage"
 msgstr "Úložiště"
 
@@ -8950,10 +9040,10 @@ msgstr "Velikost obrazu"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:568
 #: src/ui-imgui/debugger/ide8_window.cpp:179
-#: src/ui-imgui/debugger/ramdisk_window.cpp:170
+#: src/ui-imgui/debugger/ramdisk_window.cpp:172
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:335
 #: src/ui-imgui/plotter/plotter_window.cpp:732
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:258
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:268
 msgid "Connected"
 msgstr "Připojeno"
 
@@ -8964,20 +9054,20 @@ msgid "Not connected"
 msgstr "Nepřipojeno"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:609
-#: src/ui-imgui/topmenu/menu_debugger.cpp:631
+#: src/ui-imgui/topmenu/menu_debugger.cpp:632
 msgid "FDC State"
 msgstr "FDC State"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:628
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:477
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:366
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:783
 msgid "FDC0 (standard)"
 msgstr "FDC0 (standardní)"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:628
 #: src/ui-imgui/debugger/ioview/io_window.cpp:225
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:483
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:370
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:787
 msgid "FDC1 (secondary)"
 msgstr "FDC1 (sekundární)"
 
@@ -9152,14 +9242,6 @@ msgstr "PCG enable bity ve VRAM nastaveny, ale DMD mód = MZ-700"
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:248
 msgid "(PCG overlay is inactive in this frame)."
 msgstr "(PCG overlay je v tomto snímku neaktivní)."
-
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:273
-#: src/ui-imgui/debugger/gdg_window_mz800.cpp:312
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
-msgid "Palette"
-msgstr "Paleta"
 
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:294
 #, c-format
@@ -10248,7 +10330,7 @@ msgstr ""
 "sníží"
 
 #: src/ui-imgui/debugger/ide8_window.cpp:282
-#: src/ui-imgui/topmenu/menu_debugger.cpp:649
+#: src/ui-imgui/topmenu/menu_debugger.cpp:650
 msgid "IDE8 State"
 msgstr "IDE8 State"
 
@@ -11955,7 +12037,7 @@ msgid "   Snapshots at pause: %d"
 msgstr "   Snímky při pozastavení: %d"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1048
-#: src/ui-imgui/topmenu/menu_debugger.cpp:422
+#: src/ui-imgui/topmenu/menu_debugger.cpp:423
 msgid "Memory Diff"
 msgstr "Memory Diff"
 
@@ -12415,8 +12497,8 @@ msgstr "Buffer vzoru hledání"
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:212
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2329
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2331
-#: src/ui-imgui/topmenu/menu_debugger.cpp:122
-#: src/ui-imgui/topmenu/menu_debugger.cpp:364
+#: src/ui-imgui/topmenu/menu_debugger.cpp:123
+#: src/ui-imgui/topmenu/menu_debugger.cpp:365
 msgid "Memory Browser"
 msgstr "Prohlížeč paměti"
 
@@ -12462,7 +12544,7 @@ msgstr ""
 "Edit."
 
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:514
-#: src/ui-imgui/topmenu/menu_debugger.cpp:443
+#: src/ui-imgui/topmenu/menu_debugger.cpp:444
 msgid "Char Inserter"
 msgstr "Vkládání znaků"
 
@@ -12838,7 +12920,7 @@ msgid "Expansion device"
 msgstr "Rozšiřující zařízení"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:367
-#: src/ui-imgui/debugger/ramdisk_window.cpp:194
+#: src/ui-imgui/debugger/ramdisk_window.cpp:196
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1015
 msgid "Bank"
 msgstr "Banka"
@@ -14281,7 +14363,7 @@ msgid "Auto refresh at every CPU step"
 msgstr "Auto refresh při každém kroku CPU"
 
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:848
-#: src/ui-imgui/topmenu/menu_debugger.cpp:59
+#: src/ui-imgui/topmenu/menu_debugger.cpp:60
 msgid "Windows"
 msgstr "Okna"
 
@@ -15236,10 +15318,6 @@ msgstr "Export...##pcg_sel_export"
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1936
 msgid "Export the selected characters as assembler source or hex"
 msgstr "Exportovat vybrané znaky jako zdroj pro assembler nebo hex"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
-msgid "Port 0xF1"
-msgstr "Port 0xF1"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1980
 #, c-format
@@ -16363,8 +16441,8 @@ msgid "Virtual"
 msgstr "Virtuální"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:221
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:385
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:274
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:413
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:647
 msgid "Unicard"
 msgstr "Unicard"
 
@@ -16415,7 +16493,7 @@ msgstr "Poloha hlavy (bajty)"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:361
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:299
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:503
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:535
 msgid "Storage mode"
 msgstr "Režim úložiště"
 
@@ -16493,7 +16571,7 @@ msgid "MZF body size"
 msgstr "Velikost těla MZF"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:461
-#: src/ui-imgui/topmenu/menu_debugger.cpp:637
+#: src/ui-imgui/topmenu/menu_debugger.cpp:638
 msgid "QDisk State"
 msgstr "QDisk State"
 
@@ -16513,61 +16591,61 @@ msgstr "ROM (jen pro čtení)"
 msgid "fixed"
 msgstr "pevně"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:162
 #: src/ui-imgui/debugger/ramdisk_window.cpp:164
+#: src/ui-imgui/debugger/ramdisk_window.cpp:166
 msgid "MZ-1R18 (Standard)"
 msgstr "MZ-1R18 (standardní)"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:162
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:100
+#: src/ui-imgui/debugger/ramdisk_window.cpp:164
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:122
 msgid "Pezik 0xE8 - 0xEF"
 msgstr "Pezik 0xE8 - 0xEF"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:162
 #: src/ui-imgui/debugger/ramdisk_window.cpp:164
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:111
+#: src/ui-imgui/debugger/ramdisk_window.cpp:166
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:133
 msgid "Pezik 0x68 - 0x6F"
 msgstr "Pezik 0x68 - 0x6F"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:182
+#: src/ui-imgui/debugger/ramdisk_window.cpp:184
 msgid "Mask of the bank number; the number of banks is the mask plus one"
 msgstr "Maska čísla banky; počet bank je maska plus jedna"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:187
+#: src/ui-imgui/debugger/ramdisk_window.cpp:189
 msgid "Number of banks x bank size"
 msgstr "Počet bank x velikost banky"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:204
+#: src/ui-imgui/debugger/ramdisk_window.cpp:206
 msgid "Address latch"
 msgstr "Záchyt adresy"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:210
+#: src/ui-imgui/debugger/ramdisk_window.cpp:212
 msgid "Enabled ports"
 msgstr "Povolené porty"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:211
+#: src/ui-imgui/debugger/ramdisk_window.cpp:213
 msgid "Port mask: bit n enables the port base + n"
 msgstr "Maska portů: bit n povoluje port báze + n"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:217
+#: src/ui-imgui/debugger/ramdisk_window.cpp:219
 msgid "Backed by file"
 msgstr "Zálohováno souborem"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:223
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:258
+#: src/ui-imgui/debugger/ramdisk_window.cpp:225
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:268
 msgid "Backup file"
 msgstr "Soubor zálohy"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:232
+#: src/ui-imgui/debugger/ramdisk_window.cpp:234
 msgid "Buffer"
 msgstr "Buffer"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:237
+#: src/ui-imgui/debugger/ramdisk_window.cpp:239
 msgid "allocated"
 msgstr "alokován"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:258
-#: src/ui-imgui/topmenu/menu_debugger.cpp:643
+#: src/ui-imgui/debugger/ramdisk_window.cpp:260
+#: src/ui-imgui/topmenu/menu_debugger.cpp:644
 msgid "Memory Disk State"
 msgstr "Memory Disk State"
 
@@ -16590,7 +16668,7 @@ msgid "NMI (return address)"
 msgstr "NMI (návratová adresa)"
 
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:167
-#: src/ui-imgui/topmenu/menu_debugger.cpp:60
+#: src/ui-imgui/topmenu/menu_debugger.cpp:61
 msgid "Debugger"
 msgstr "Debugger"
 
@@ -18234,29 +18312,29 @@ msgstr "Disassembly #1"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4176
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:113
-#: src/ui-imgui/topmenu/menu_debugger.cpp:176
-#: src/ui-imgui/topmenu/menu_debugger.cpp:475
+#: src/ui-imgui/topmenu/menu_debugger.cpp:177
+#: src/ui-imgui/topmenu/menu_debugger.cpp:476
 msgid "Disassembly #2"
 msgstr "Disassembly #2"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4177
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:114
-#: src/ui-imgui/topmenu/menu_debugger.cpp:181
-#: src/ui-imgui/topmenu/menu_debugger.cpp:480
+#: src/ui-imgui/topmenu/menu_debugger.cpp:182
+#: src/ui-imgui/topmenu/menu_debugger.cpp:481
 msgid "Disassembly #3"
 msgstr "Disassembly #3"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4178
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:115
-#: src/ui-imgui/topmenu/menu_debugger.cpp:186
-#: src/ui-imgui/topmenu/menu_debugger.cpp:485
+#: src/ui-imgui/topmenu/menu_debugger.cpp:187
+#: src/ui-imgui/topmenu/menu_debugger.cpp:486
 msgid "Disassembly #4"
 msgstr "Disassembly #4"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4179
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:116
-#: src/ui-imgui/topmenu/menu_debugger.cpp:191
-#: src/ui-imgui/topmenu/menu_debugger.cpp:490
+#: src/ui-imgui/topmenu/menu_debugger.cpp:192
+#: src/ui-imgui/topmenu/menu_debugger.cpp:491
 msgid "Disassembly #5"
 msgstr "Disassembly #5"
 
@@ -19175,12 +19253,12 @@ msgid "View##stack_menu_view"
 msgstr "Zobrazení##stack_menu_view"
 
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:715
-#: src/ui-imgui/topmenu/menu_debugger.cpp:275
+#: src/ui-imgui/topmenu/menu_debugger.cpp:276
 msgid "Stack Regions"
 msgstr "Oblasti zásobníku"
 
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:719
-#: src/ui-imgui/topmenu/menu_debugger.cpp:285
+#: src/ui-imgui/topmenu/menu_debugger.cpp:286
 msgid "Stack History"
 msgstr "Stack History"
 
@@ -19501,8 +19579,8 @@ msgid "View##stack_hist_menu_view"
 msgstr "Zobrazení##stack_hist_menu_view"
 
 #: src/ui-imgui/debugger/stack_history_window/stack_history_window.cpp:67
-#: src/ui-imgui/topmenu/menu_debugger.cpp:101
-#: src/ui-imgui/topmenu/menu_debugger.cpp:265
+#: src/ui-imgui/topmenu/menu_debugger.cpp:102
+#: src/ui-imgui/topmenu/menu_debugger.cpp:266
 msgid "Stack Monitor"
 msgstr "Monitor zásobníku"
 
@@ -22163,17 +22241,17 @@ msgid "Replay Control..."
 msgstr "Ovládání záznamu..."
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:376
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:315
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:341
 msgid "The Quick Disk is set to a mapped directory."
 msgstr "Quick Disk je nastavený na mapovaný adresář."
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:376
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:315
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:341
 msgid "The Quick Disk is set to a disk image."
 msgstr "Quick Disk je nastavený na obraz disku."
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:437
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:304
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:330
 #, c-format
 msgid ""
 "Still checking whether the file exists. Try again in a moment:\n"
@@ -22183,7 +22261,7 @@ msgstr ""
 "%s"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:443
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:310
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:336
 #, c-format
 msgid ""
 "The file no longer exists and was removed from the recent media:\n"
@@ -22194,7 +22272,7 @@ msgstr ""
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:450
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:245
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:299
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:325
 #, c-format
 msgid ""
 "The file path is too long:\n"
@@ -22571,7 +22649,7 @@ msgid "Block - / %d"
 msgstr "Blok - / %d"
 
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:821
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:336
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:362
 msgid "Quick Disk"
 msgstr "Quick Disk"
 
@@ -22783,23 +22861,31 @@ msgstr "Horní polovina"
 msgid "Lower Half"
 msgstr "Dolní polovina"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:220
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:224
 msgid "Select backup file"
 msgstr "Vyberte zálohovací soubor"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:258
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:235
+msgid ""
+"Backup file not written: another medium writes to the file. Changes are kept "
+"in memory only until you change the Pezik settings."
+msgstr ""
+"Záložní soubor se nezapisuje: do souboru zapisuje jiné médium. Změny "
+"zůstávají jen v paměti, dokud nezměníte nastavení Peziku."
+
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:268
 msgid "Ports (hex)"
 msgstr "Porty (hex)"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:273
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:283
 msgid "PEZIK RAM Disk Settings"
 msgstr "Nastavení RAM disků PEZIK"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:282
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:292
 msgid "Standard PEZIK"
 msgstr "Standardní PEZIK"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:286
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:296
 msgid "Experimental PEZIK"
 msgstr "Experimentální PEZIK"
 
@@ -23397,7 +23483,7 @@ msgid "HW & Devices"
 msgstr "HW a zařízení"
 
 #: src/ui-imgui/topmenu/devices/menu_devices.cpp:36
-#: src/ui-imgui/topmenu/menu_debugger.cpp:536
+#: src/ui-imgui/topmenu/menu_debugger.cpp:537
 msgid "Bus Map"
 msgstr "Mapa sběrnice"
 
@@ -23450,17 +23536,17 @@ msgid "Read-only (FS write-protected)"
 msgstr "Jen pro čtení (soubor chráněn proti zápisu)"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:317
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:525
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:557
 msgid "Cached (sync at reset/umount/exit)"
 msgstr "Cached (sync při resetu/odpojení/konci)"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:322
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:530
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:562
 msgid "Direct (write-through to file)"
 msgstr "Direct (přímý zápis do souboru)"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:327
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:535
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:567
 msgid "Discard changes (in-RAM, no sync)"
 msgstr "Discard (jen v RAM, bez synchronizace)"
 
@@ -23514,8 +23600,8 @@ msgstr "FD řadič"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:449
 #: src/ui-imgui/topmenu/devices/menu_memext.cpp:64
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:338
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:70
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:364
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:90
 msgid "Not Connected"
 msgstr "Nepřipojeno"
 
@@ -23730,161 +23816,233 @@ msgstr "Vytvořit nový QD obraz"
 msgid "qdimage.mzq"
 msgstr "qdimage.mzq"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:343
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:288
+msgid "Managed by the Unicard card: the loader image is read-only (Cached)."
+msgstr "Spravuje karta Unicard: obraz zavaděče je jen pro čtení (Cached)."
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:290
+msgid "Managed by the Unicard card: it writes to this image directly (Direct)."
+msgstr "Spravuje karta Unicard: do tohoto obrazu zapisuje přímo (Direct)."
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:292
+msgid ""
+"Managed by the Unicard card: read-only SD card, changes stay in memory only "
+"(Discard)."
+msgstr ""
+"Spravuje karta Unicard: karta SD jen pro čtení, změny zůstávají jen v paměti "
+"(Discard)."
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:293
+msgid ""
+"Managed by the Unicard card: a QDF image from qd.cfg is held read-only in "
+"memory (Cached)."
+msgstr ""
+"Spravuje karta Unicard: obraz QDF z qd.cfg je jen pro čtení v paměti "
+"(Cached)."
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:369
 msgid "MZ 1F11"
 msgstr "MZ 1F11"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:348
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:374
 msgid "Virtual - Mapped Directory"
 msgstr "Virtuální - Mapovaný adresář"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:360
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:388
 msgid "Unicard Boot Loader"
 msgstr "Zavaděč Unicard"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:373
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:401
 msgid "Empty"
 msgstr "Prázdný"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:377
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:405
 msgid "image"
 msgstr "obraz"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:381
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:409
 msgid "directory"
 msgstr "adresář"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:388
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:416
 msgid "QD Drive"
 msgstr "QD mechanika"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:391
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:419
 #, c-format
 msgid " (%s)"
 msgstr " (%s)"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:402
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:430
 msgid "Dir"
 msgstr "Adr"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:409
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:437
 #, c-format
 msgid "%s: %s..."
 msgstr "%s: %s..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:413
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:441
 #, c-format
 msgid "%s: %s"
 msgstr "%s: %s"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:423
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:451
 msgid "Mount Image..."
 msgstr "Připojit obraz..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:423
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:451
 msgid "Mount Directory..."
 msgstr "Připojit adresář..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:437
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:465
 msgid "Unmount"
 msgstr "Odpojit"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:454
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:484
 msgid "Write Protected"
 msgstr "Chráněno proti zápisu"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:460
-msgid "Forced R/O by Unicard - cannot be changed."
-msgstr "V režimu Unicard je ochrana proti zápisu vynucená - nelze změnit."
-
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:470
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:500
 msgid "    [FS R/O]"
 msgstr "    [FS R/O]"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:474
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:504
 msgid ""
 "File on disk is not writable - effective R/O regardless of user setting."
 msgstr ""
 "Soubor na disku není zapisovatelný - efektivně jen pro čtení bez ohledu na "
 "uživatelské nastavení."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:487
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:517
 msgid "Save now"
 msgstr "Uložit nyní"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:544
-msgid "Unicard mode is locked to Cached storage."
-msgstr "Režim Unicard je uzamčen na úložiště Cached."
-
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:549
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:581
 msgid "Create New Image..."
 msgstr "Vytvořit nový obraz..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:557
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:589
 msgid "QDisk State (debugger)..."
 msgstr "Stav QDisk (debugger)..."
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:51
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:52
 msgid "Select SRAM disk image file to open"
 msgstr "Vyberte soubor obrazu SRAM disku"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:56
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:57
 msgid "Select ROM disk image file to open"
 msgstr "Vyberte soubor obrazu ROM disku"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:68
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:83
+msgid ""
+"Another medium (the RAM disk of the Unicard card, MZ-1R18, the other Pezik, "
+"a Quick Disk or a floppy drive) writes to the backup file of this Pezik. "
+"Changes are kept in memory only until you change the Pezik settings."
+msgstr ""
+"Do záložního souboru tohoto Peziku zapisuje jiné médium (RAM disk karty "
+"Unicard, MZ-1R18, druhý Pezik, Quick Disk nebo disketová mechanika). Změny "
+"zůstávají jen v paměti, dokud nezměníte nastavení Peziku."
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:88
 msgid "Memory Disk"
 msgstr "Paměťový disk"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:82
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:102
 msgid "MZ-1R18 Compatible"
 msgstr "MZ-1R18 kompatibilní"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:118
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:140
 msgid "Pezik Settings..."
 msgstr "Nastavení Pezik..."
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:123
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:147
+msgid "Pezik 0xE8: backup file not written (another medium writes to the file)"
+msgstr ""
+"Pezik 0xE8: záložní soubor se nezapisuje (do souboru zapisuje jiné médium)"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:148
+msgid "Pezik 0x68: backup file not written (another medium writes to the file)"
+msgstr ""
+"Pezik 0x68: záložní soubor se nezapisuje (do souboru zapisuje jiné médium)"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:150
 msgid "MZ-1R18 Options"
 msgstr "Nastavení MZ-1R18"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:127
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:156
+msgid "Backup file not written (another medium writes to the file)"
+msgstr "Záložní soubor se nezapisuje (do souboru zapisuje jiné médium)"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:157
+msgid ""
+"Another medium (the RAM disk of the Unicard card, a Pezik, a Quick Disk or a "
+"floppy drive) writes to the backup file of MZ-1R18. Changes are kept in "
+"memory only until you change the MZ-1R18 settings."
+msgstr ""
+"Do záložního souboru MZ-1R18 zapisuje jiné médium (RAM disk karty Unicard, "
+"Pezik, Quick Disk nebo disketová mechanika). Změny zůstávají jen v paměti, "
+"dokud nezměníte nastavení MZ-1R18."
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:164
+msgid "Backup file not written (state from snapshot)"
+msgstr "Záložní soubor se nezapisuje (stav ze snapshotu)"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:165
+msgid ""
+"The snapshot set a different MZ-1R18 connection, type or size than the "
+"settings. Changes are not saved to the backup file until you change the "
+"MZ-1R18 settings."
+msgstr ""
+"Snapshot nastavil MZ-1R18 jiné připojení, typ nebo velikost než nastavení. "
+"Změny se do záložního souboru neukládají, dokud nastavení MZ-1R18 nezměníte."
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:166
+msgid ""
+"The snapshot does not contain the SRAM content: a snapshot with a different "
+"size resizes the live memory, so the changes since the last write to the "
+"backup file are lost."
+msgstr ""
+"Snapshot nenese obsah SRAM: snapshot s jinou velikostí přizpůsobí živou "
+"paměť, a proto se změny od posledního zápisu do záložního souboru ztratí."
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:171
 msgid "64 KB"
 msgstr "64 KB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:132
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:176
 msgid "256 KB"
 msgstr "256 KB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:137
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:181
 msgid "512 KB"
 msgstr "512 KB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:142
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:186
 msgid "1 MB"
 msgstr "1 MB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:147
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:191
 msgid "16 MB"
 msgstr "16 MB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:157
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:201
 msgid "Unbacked RAM Disk"
 msgstr "Nezálohovaný RAM Disk"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:162
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:206
 msgid "SRAM Emulation"
 msgstr "SRAM emulace"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:167
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:211
 msgid "ROM Disk"
 msgstr "ROM Disk"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:175
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:219
 msgid "RAM Disk File..."
 msgstr "Soubor RAM Disku..."
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:183
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:227
 msgid "Memory Disk State (debugger)..."
 msgstr "Stav Memory Disk (debugger)..."
 
@@ -23928,46 +24086,274 @@ msgstr " (uzamčeno: plotter připojen)"
 msgid "Settings for User Defined..."
 msgstr "Nastavení pro uživatelský..."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:86
-msgid "incomplete / inconsistent"
-msgstr "neúplný / nekonzistentní"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:87
-msgid "missing '{SD}/unicard/' subdir"
-msgstr "chybí podadresář '{SD}/unicard/'"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:88
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:102
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:105
 msgid "unknown"
 msgstr "neznámý"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:108
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:103
+msgid "incomplete / inconsistent"
+msgstr "neúplný / nekonzistentní"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:104
+msgid "missing '{SD}/unicard/' subdir"
+msgstr "chybí podadresář '{SD}/unicard/'"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:125
 msgid "Failed to reinitialize SD runtime."
 msgstr "Reinicializace běhového prostředí na SD selhala."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:114
-msgid "Unicard runtime reinstalled with mgr V2.4 (uc1)."
-msgstr "Běhové prostředí Unicard přeinstalováno s mgr V2.4 (uc1)."
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:116
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:124
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:133
+#, c-format
+msgid "Unicard runtime reinstalled with %s."
+msgstr "Běhové prostředí Unicard přeinstalováno s %s."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:138
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:147
 msgid "Unicard runtime reinitialization failed."
 msgstr "Reinicializace běhového prostředí Unicard selhala."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:122
-msgid "Unicard runtime reinstalled with mgr V2.11b (uc3)."
-msgstr "Běhové prostředí Unicard přeinstalováno s mgr V2.11b (uc3)."
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:131
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:145
 msgid "Unicard runtime files in '{SD}/unicard/' have been reinitialized."
 msgstr ""
 "Soubory běhového prostředí Unicard v '{SD}/unicard/' byly reinicializovány."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:162
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:194
+msgid "Internet (web ports)"
+msgstr "Internet (webové porty)"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:195
+msgid ""
+"Default. Public internet addresses on TCP ports 80 and 443. Local network, "
+"this computer and special address ranges are blocked."
+msgstr ""
+"Výchozí. Veřejné adresy internetu na portech TCP 80 a 443. Místní síť, tento "
+"počítač a zvláštní rozsahy adres jsou zakázané."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:197
+msgid "Internet and local network"
+msgstr "Internet a místní síť"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:198
+msgid ""
+"As Internet, plus private networks 10.0.0.0/8, 172.16.0.0/12 and "
+"192.168.0.0/16, TCP ports 80 and 443."
+msgstr ""
+"Jako Internet, navíc soukromé sítě 10.0.0.0/8, 172.16.0.0/12 a "
+"192.168.0.0/16, porty TCP 80 a 443."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:200
+msgid "Custom rules only"
+msgstr "Jen vlastní pravidla"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:201
+msgid "Only the targets listed in the allowed rules."
+msgstr "Jen cíle uvedené v povolených pravidlech."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:202
+msgid "This computer only"
+msgstr "Jen tento počítač"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:203
+msgid ""
+"Only 127.0.0.0/8 (servers on this computer), all ports. Names are not looked "
+"up in DNS."
+msgstr ""
+"Jen 127.0.0.0/8 (servery na tomto počítači), všechny porty. Jména se v DNS "
+"nepřekládají."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:206
+msgid ""
+"All addresses and ports except the fixed bans (multicast, documentation "
+"networks, cloud metadata services, the MCP port of the emulator) and the "
+"denied rules. Use only if you trust the program on the MZ."
+msgstr ""
+"Všechny adresy a porty kromě pevných zákazů (multicast, dokumentační sítě, "
+"služby metadat cloudu, port MCP emulátoru) a zakázaných pravidel. Použijte, "
+"jen pokud programu na MZ důvěřujete."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:210
+msgid ""
+"No connections and no DNS lookups. The cable state still decides what the "
+"firmware sees on the network port."
+msgstr ""
+"Žádná spojení ani dotazy DNS. Co firmware vidí na síťovém portu, dál určuje "
+"stav kabelu."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:225
+msgid "network profile Off"
+msgstr "profil sítě Vypnuto"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:226
+msgid "offline mode"
+msgstr "režim offline"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:227
+msgid "not a unicast address"
+msgstr "není adresa unicast"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:228
+msgid "documentation network"
+msgstr "dokumentační síť"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:229
+msgid "cloud metadata service"
+msgstr "služba metadat cloudu"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:230
+msgid "port reserved for the emulator"
+msgstr "port vyhrazený emulátoru"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:231
+msgid "denied rule"
+msgstr "zakázané pravidlo"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:235
+msgid "this computer, not allowed by the profile"
+msgstr "tento počítač, profil ho nepovoluje"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:236
+msgid "local network, not allowed by the profile"
+msgstr "místní síť, profil ji nepovoluje"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:237
+msgid "address not allowed by the profile"
+msgstr "adresu profil nepovoluje"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:239
+msgid "port not allowed by the profile"
+msgstr "port profil nepovoluje"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:240
+msgid "too many attempts"
+msgstr "příliš mnoho pokusů"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:241
+msgid "local name, not looked up"
+msgstr "místní jméno, nepřekládá se"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:242
+msgid "the profile does not look up names"
+msgstr "profil jména nepřekládá"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:243
+msgid "cable unplugged"
+msgstr "kabel vytažený"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:260
+msgid "Network###unicard_network"
+msgstr "Síť###unicard_network"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:266
+msgid "Network cable and the rules for the connections of the card."
+msgstr "Síťový kabel a pravidla pro spojení karty."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:267
+msgid "The selected firmware has no network port."
+msgstr "Zvolený firmware nemá síťový port."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:275
+msgid "Network cable connected###unicard_net_cable"
+msgstr "Síťový kabel zapojen###unicard_net_cable"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:282
+msgid ""
+"The card's network port is connected to the network of this computer: a "
+"program on the MZ can connect to servers allowed by the profile below. With "
+"firmware 0.37 the card itself also contacts the MZPico cloud server every "
+"minute. Off: the card has no network."
+msgstr ""
+"Síťový port karty je připojený k síti tohoto počítače: program na MZ se může "
+"spojit se servery, které povoluje profil níže. S firmwarem 0.37 se karta "
+"sama každou minutu ozývá i cloudovému serveru MZPico. Vypnuto: karta nemá "
+"síť."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:289
+msgid "Allowed connections"
+msgstr "Povolená spojení"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:307
+msgid "Advanced rules...###unicard_net_rules_open"
+msgstr "Vlastní pravidla...###unicard_net_rules_open"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:313
+msgid ""
+"Extra allowed and denied targets in addition to the profile. Denied rules "
+"win over everything."
+msgstr ""
+"Další povolené a zakázané cíle navíc k profilu. Zakázaná pravidla mají "
+"přednost před vším."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:321
+msgid "Invalid rules, the network is off:"
+msgstr "Neplatná pravidla, síť je vypnutá:"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:335
+msgid "name lookup"
+msgstr "překlad jména"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:336
+msgid "Last blocked:"
+msgstr "Naposledy zakázáno:"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:340
+#, c-format
+msgid "Blocked attempts since start: %u"
+msgstr "Zakázaných pokusů od spuštění: %u"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:367
+msgid ""
+"The list is too long to edit here and stays unchanged; edit it in the INI "
+"file or over MCP."
+msgstr ""
+"Seznam je na úpravu zde příliš dlouhý a zůstane beze změny; upravte ho v "
+"souboru INI nebo přes MCP."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:420
+msgid "Unicard network rules"
+msgstr "Pravidla sítě Unicard"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:425
+msgid ""
+"Items are separated by commas: target:port. Target is an IPv4 address, a "
+"network such as 192.168.1.0/24, or 'public' (public internet addresses). "
+"Port is a number, a range such as 6500-6510, or *. Names are not allowed. "
+"Example: 192.168.1.50:6502, public:23"
+msgstr ""
+"Položky se oddělují čárkou: cíl:port. Cíl je adresa IPv4, síť jako "
+"192.168.1.0/24, nebo 'public' (veřejné adresy internetu). Port je číslo, "
+"rozsah jako 6500-6510, nebo *. Jména nejsou povolena. Příklad: "
+"192.168.1.50:6502, public:23"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:431
+msgid "Allowed in addition to the profile:"
+msgstr "Povolené navíc k profilu:"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:434
+msgid "Denied (wins over everything):"
+msgstr "Zakázané (mají přednost před vším):"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:437
+msgid ""
+"Fixed bans that no rule opens: 0.0.0.0/8, multicast, 240.0.0.0/4, "
+"documentation networks, cloud metadata services, port 0 and the MCP port."
+msgstr ""
+"Pevné zákazy, které žádné pravidlo neotevře: 0.0.0.0/8, multicast, "
+"240.0.0.0/4, dokumentační sítě, služby metadat cloudu, port 0 a port MCP."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:443
+msgid "OK##unicard_net_rules_ok"
+msgstr "OK##unicard_net_rules_ok"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:456
+msgid "Cancel##unicard_net_rules_cancel"
+msgstr "Zrušit##unicard_net_rules_cancel"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:490
 msgid "Unicard runtime mismatch"
 msgstr "Nesoulad běhového prostředí Unicard"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:170
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:499
 msgid ""
 "SD card runtime in '{SD}/unicard/' is missing, incomplete, or does not match "
 "the selected firmware."
@@ -23975,15 +24361,15 @@ msgstr ""
 "Běhové prostředí na SD kartě v '{SD}/unicard/' chybí, je neúplné nebo "
 "neodpovídá vybranému firmwaru."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:173
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:502
 msgid "State on SD:"
 msgstr "Stav na SD:"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:174
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:503
 msgid "Selected firmware:"
 msgstr "Vybraný firmware:"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:177
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:506
 msgid ""
 "[Reinitialize] overwrites the SD manager files to match the selected "
 "firmware. [Continue] connects with the mismatch (client may see inconsistent "
@@ -23993,23 +24379,23 @@ msgstr ""
 "vybranému firmwaru. [Pokračovat] připojí i přes neshodu (klient může "
 "vykazovat nekonzistentní chování). [Zrušit] ponechá Unicard odpojený."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:183
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:512
 msgid "Reinitialize##unicard_rt_reinit"
 msgstr "Reinicializovat##unicard_rt_reinit"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:193
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:522
 msgid "Continue##unicard_rt_continue"
 msgstr "Pokračovat##unicard_rt_continue"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:203
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:532
 msgid "Cancel##unicard_rt_cancel"
 msgstr "Zrušit##unicard_rt_cancel"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:233
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:563
 msgid "Reinitialize Unicard runtime"
 msgstr "Reinicializace běhového prostředí Unicard"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:237
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:567
 msgid ""
 "Choose which manager version to install in '{SD}/unicard/'. This will "
 "overwrite the existing manager files."
@@ -24017,7 +24403,7 @@ msgstr ""
 "Vyberte, kterou verzi správce nainstalovat do '{SD}/unicard/'. Toto přepíše "
 "stávající soubory správce."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:241
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:571
 msgid ""
 "Note: This choice is independent of the currently selected simulated "
 "firmware. You can install one version while simulating the other (useful for "
@@ -24026,40 +24412,57 @@ msgstr ""
 "Poznámka: Tato volba je nezávislá na aktuálně vybraném simulovaném firmwaru. "
 "Můžete nainstalovat jednu verzi a simulovat druhou (užitečné pro testování)."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:249
-msgid "mgr V2.4 (uc1)##unicard_reinit_v24"
-msgstr "mgr V2.4 (uc1)##unicard_reinit_v24"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:256
-msgid "mgr V2.11b (uc3)##unicard_reinit_v211b"
-msgstr "mgr V2.11b (uc3)##unicard_reinit_v211b"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:263
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:595
 msgid "Cancel##unicard_reinit_cancel"
 msgstr "Zrušit##unicard_reinit_cancel"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:279
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:622
+msgid "RAM disk image not attached (another medium writes to the file)"
+msgstr "Obraz RAM disku není připojený (do souboru zapisuje jiné médium)"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:623
+#, c-format
+msgid ""
+"Another medium (MZ-1R18, a Pezik, a Quick Disk or a floppy drive) already "
+"writes to the RAM disk image %s, so the card did not attach it."
+msgstr ""
+"Do obrazu RAM disku %s už zapisuje jiné médium (MZ-1R18, Pezik, Quick Disk "
+"nebo disketová mechanika), proto ho karta nepřipojila."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:629
+msgid ""
+"RAM disk changes kept in memory only (another medium writes to the image)"
+msgstr ""
+"Změny RAM disku zůstávají jen v paměti (do obrazu zapisuje jiné médium)"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:630
+#, c-format
+msgid ""
+"A Quick Disk or a floppy drive writes to the RAM disk image %s. The card "
+"keeps the changes of its RAM disk in memory only until it attaches the image "
+"again."
+msgstr ""
+"Do obrazu RAM disku %s zapisuje Quick Disk nebo disketová mechanika. Karta "
+"drží změny svého RAM disku jen v paměti, dokud obraz znovu nepřipojí."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:652
 msgid "Unicard Connected"
 msgstr "Unicard připojen"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:280
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:653
 msgid "Unicard Not Connected"
 msgstr "Unicard nepřipojen"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:306
-msgid "Firmware: uc1 (rev.60)"
-msgstr "Firmware: uc1 (rev.60)"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:316
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:682
 #, c-format
-msgid "Firmware: uc3 (v%d.%d)###unicard_fw_uc3"
-msgstr "Firmware: uc3 (v%d.%d)###unicard_fw_uc3"
+msgid "Firmware: %s"
+msgstr "Firmware: %s"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:325
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:693
 msgid "Check runtime version on connect"
 msgstr "Při připojení kontrolovat verzi běhového prostředí"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:332
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:700
 msgid ""
 "On Connect, verify that {SD}/unicard/ contains the manager matching the "
 "selected firmware. Mismatch shows a dialog with option to reinitialize."
@@ -24067,15 +24470,48 @@ msgstr ""
 "Při připojení ověřit, že {SD}/unicard/ obsahuje správce odpovídající "
 "vybranému firmwaru. Při neshodě se zobrazí dialog s možností reinicializace."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:341
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:711
 msgid "Read-only SD"
 msgstr "SD jen pro čtení"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:352
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:720
+msgid "Auto-change Quick Disk side"
+msgstr "Automaticky měnit stranu Quick Disku"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:727
+msgid ""
+"As the card does: when the motor of the card's Quick Disk stops, the card "
+"opens the next side of the image after QD_CHANGE seconds (unicard.cfg, "
+"default 3): name_A.mzq -> name_B.mzq, name-1.mzq -> name-2.mzq. Off: the "
+"image stays."
+msgstr ""
+"Jako karta: když se zastaví motor Quick Disku karty, karta po QD_CHANGE "
+"sekundách (unicard.cfg, výchozí 3) otevře další stranu obrazu: name_A.mzq -> "
+"name_B.mzq, name-1.mzq -> name-2.mzq. Vypnuto: obraz zůstává."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:741
+msgid "Load manager after reset (SROM)"
+msgstr "Zavést manažer po resetu (SROM)"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:748
+msgid ""
+"The real card with firmware 0.37 loads its manager after reset (with a RAM "
+"disk image). The emulator does not do this by default, so that the card does "
+"not take over booting; the manager then loads from the Quick Disk (RESET and "
+"Q). Turn this on to boot like the real card, e.g. when developing for the "
+"card. Applies at the next reset."
+msgstr ""
+"Skutečná karta s firmwarem 0.37 po resetu zavede svůj manažer (s obrazem RAM "
+"disku). Emulátor to ve výchozím nastavení nedělá, aby karta nepřebírala "
+"zavádění; manažer se pak zavádí z Quick Disku (RESET a Q). Zapněte pro "
+"zavádění jako skutečná karta, např. při vývoji pro kartu. Uplatní se při "
+"příštím resetu."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:769
 msgid "Managed FDC"
 msgstr "Spravovaný FDC"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:356
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:773
 msgid ""
 "Which FDC controller the Unicard API manages (DSK mount).\n"
 "'None' disables Unicard FDD commands.\n"
@@ -24085,11 +24521,11 @@ msgstr ""
 "'Žádné' vypne FDD příkazy Unicard.\n"
 "Změna ovlivní jen budoucí operace."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:383
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:800
 msgid "Set SD Root Directory..."
 msgstr "Nastavit kořenový adresář SD..."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:390
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:807
 msgid ""
 "Change the host directory used as the Unicard SD root.\n"
 "If connected, the Unicard is automatically reconnected to the new root."
@@ -24098,11 +24534,11 @@ msgstr ""
 "Je-li Unicard připojen, automaticky se znovu připojí k novému kořenovému "
 "adresáři."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:408
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:825
 msgid "Reinitialize Runtime..."
 msgstr "Reinicializovat běhové prostředí..."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:425
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:841
 msgid ""
 "Overwrites manager files in '{SD}/unicard/' (mgr.mzf, mgr800.mzf, "
 "mgr700.mzf, mgr1500.mzf) with the selected version.\n"
@@ -24273,136 +24709,136 @@ msgstr "Klávesnice a joystick"
 msgid "Virtual Keyboard..."
 msgstr "Virtuální klávesnice..."
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:74
+#: src/ui-imgui/topmenu/menu_debugger.cpp:75
 msgid "MZ-800 Debugger"
 msgstr "MZ-800 Debugger"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:88
+#: src/ui-imgui/topmenu/menu_debugger.cpp:89
 msgid "DBG Workplace"
 msgstr "Pracovní plocha DBG"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:91
-#: src/ui-imgui/topmenu/menu_debugger.cpp:255
+#: src/ui-imgui/topmenu/menu_debugger.cpp:92
+#: src/ui-imgui/topmenu/menu_debugger.cpp:256
 msgid "CPU Registers"
 msgstr "Registry CPU"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:96
-#: src/ui-imgui/topmenu/menu_debugger.cpp:355
+#: src/ui-imgui/topmenu/menu_debugger.cpp:97
+#: src/ui-imgui/topmenu/menu_debugger.cpp:356
 msgid "Memory Map"
 msgstr "Mapa paměti"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:106
-#: src/ui-imgui/topmenu/menu_debugger.cpp:297
+#: src/ui-imgui/topmenu/menu_debugger.cpp:107
+#: src/ui-imgui/topmenu/menu_debugger.cpp:298
 msgid "Callstack (experimental)"
 msgstr "Callstack (experimentální)"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:116
-#: src/ui-imgui/topmenu/menu_debugger.cpp:341
+#: src/ui-imgui/topmenu/menu_debugger.cpp:117
+#: src/ui-imgui/topmenu/menu_debugger.cpp:342
 msgid "Watch"
 msgstr "Watch"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:130
-#: src/ui-imgui/topmenu/menu_debugger.cpp:395
+#: src/ui-imgui/topmenu/menu_debugger.cpp:131
+#: src/ui-imgui/topmenu/menu_debugger.cpp:396
 msgid "Memory Browser #2"
 msgstr "Prohlížeč paměti č. 2"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:135
-#: src/ui-imgui/topmenu/menu_debugger.cpp:400
+#: src/ui-imgui/topmenu/menu_debugger.cpp:136
+#: src/ui-imgui/topmenu/menu_debugger.cpp:401
 msgid "Memory Browser #3"
 msgstr "Prohlížeč paměti č. 3"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:140
-#: src/ui-imgui/topmenu/menu_debugger.cpp:405
+#: src/ui-imgui/topmenu/menu_debugger.cpp:141
+#: src/ui-imgui/topmenu/menu_debugger.cpp:406
 msgid "Memory Browser #4"
 msgstr "Prohlížeč paměti č. 4"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:145
-#: src/ui-imgui/topmenu/menu_debugger.cpp:410
+#: src/ui-imgui/topmenu/menu_debugger.cpp:146
+#: src/ui-imgui/topmenu/menu_debugger.cpp:411
 msgid "Memory Browser #5"
 msgstr "Prohlížeč paměti č. 5"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:150
-#: src/ui-imgui/topmenu/menu_debugger.cpp:310
+#: src/ui-imgui/topmenu/menu_debugger.cpp:151
+#: src/ui-imgui/topmenu/menu_debugger.cpp:311
 msgid "CPU Profiler"
 msgstr "Profiler CPU"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:155
-#: src/ui-imgui/topmenu/menu_debugger.cpp:512
+#: src/ui-imgui/topmenu/menu_debugger.cpp:156
+#: src/ui-imgui/topmenu/menu_debugger.cpp:513
 msgid "Bookmarks"
 msgstr "Záložky"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:165
-#: src/ui-imgui/topmenu/menu_debugger.cpp:331
+#: src/ui-imgui/topmenu/menu_debugger.cpp:166
+#: src/ui-imgui/topmenu/menu_debugger.cpp:332
 msgid "Variables"
 msgstr "Proměnné"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:201
-#: src/ui-imgui/topmenu/menu_debugger.cpp:568
+#: src/ui-imgui/topmenu/menu_debugger.cpp:202
+#: src/ui-imgui/topmenu/menu_debugger.cpp:569
 msgid "CTC State"
 msgstr "Stav CTC"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:206
-#: src/ui-imgui/topmenu/menu_debugger.cpp:572
+#: src/ui-imgui/topmenu/menu_debugger.cpp:207
+#: src/ui-imgui/topmenu/menu_debugger.cpp:573
 msgid "PPI State"
 msgstr "Stav PPI"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:214
-#: src/ui-imgui/topmenu/menu_debugger.cpp:577
+#: src/ui-imgui/topmenu/menu_debugger.cpp:215
+#: src/ui-imgui/topmenu/menu_debugger.cpp:578
 msgid "Z80 PIO State"
 msgstr "Stav Z80 PIO"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:223
-#: src/ui-imgui/topmenu/menu_debugger.cpp:583
+#: src/ui-imgui/topmenu/menu_debugger.cpp:224
+#: src/ui-imgui/topmenu/menu_debugger.cpp:584
 msgid "PSG State"
 msgstr "Stav PSG"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:230
-#: src/ui-imgui/topmenu/menu_debugger.cpp:590
+#: src/ui-imgui/topmenu/menu_debugger.cpp:231
+#: src/ui-imgui/topmenu/menu_debugger.cpp:591
 msgid "PSG Audio Scope"
 msgstr "PSG Audio Scope"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:237
-#: src/ui-imgui/topmenu/menu_debugger.cpp:597
+#: src/ui-imgui/topmenu/menu_debugger.cpp:238
+#: src/ui-imgui/topmenu/menu_debugger.cpp:598
 msgid "GDG State"
 msgstr "GDG State"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:374
+#: src/ui-imgui/topmenu/menu_debugger.cpp:375
 msgid "Memory Search"
 msgstr "Hledání v paměti"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:389
+#: src/ui-imgui/topmenu/menu_debugger.cpp:390
 msgid "RAM Write Log"
 msgstr "Záznam zápisů do RAM"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:393
+#: src/ui-imgui/topmenu/menu_debugger.cpp:394
 msgid "Other memory browsers"
 msgstr "Další prohlížeče paměti"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:432
+#: src/ui-imgui/topmenu/menu_debugger.cpp:433
 msgid "Memory Heatmap"
 msgstr "Heatmapa paměti"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:461
+#: src/ui-imgui/topmenu/menu_debugger.cpp:462
 msgid "Disassembler"
 msgstr "Disassembler"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:473
+#: src/ui-imgui/topmenu/menu_debugger.cpp:474
 msgid "Other disassembly"
 msgstr "Další disassembly"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:525
+#: src/ui-imgui/topmenu/menu_debugger.cpp:526
 msgid "I/O Ports"
 msgstr "I/O porty"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:566
+#: src/ui-imgui/topmenu/menu_debugger.cpp:567
 msgid "Chips"
 msgstr "Čipy"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:603
+#: src/ui-imgui/topmenu/menu_debugger.cpp:604
 msgid "PCG Editor##menu_pcg_editor"
 msgstr "PCG Editor##menu_pcg_editor"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:610
+#: src/ui-imgui/topmenu/menu_debugger.cpp:611
 msgid "Character Generator##menu_cg_editor"
 msgstr "Character Generator##menu_cg_editor"
 
@@ -25309,30 +25745,40 @@ msgstr "MZ-1500 Virtuální klávesnice"
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800 Virtuální klávesnice"
 
-#~ msgid "Differs from CG-ROM##cg_hl_differs"
-#~ msgstr "Liší se od CG-ROM##cg_hl_differs"
+#~ msgid "Forced R/O by Unicard - cannot be changed."
+#~ msgstr "V režimu Unicard je ochrana proti zápisu vynucená - nelze změnit."
 
-#~ msgid "Dim characters that are the same as in the CG-ROM"
-#~ msgstr "Ztlumit znaky, které jsou stejné jako v CG-ROM"
+#~ msgid "Unicard mode is locked to Cached storage."
+#~ msgstr "Režim Unicard je uzamčen na úložiště Cached."
 
-#, c-format
-#~ msgid "%u characters will be loaded into %s - %s."
-#~ msgstr "Načte se znaků: %u, do %s - %s."
-
-#, c-format
 #~ msgid ""
-#~ "The data do not end on a character boundary; the last %u bytes are not "
-#~ "used."
-#~ msgstr "Data nekončí na hranici znaku; posledních %u B se nepoužije."
+#~ "The card's network port is connected to the network of this computer: a "
+#~ "program on the MZ can connect to servers on the internet. With firmware "
+#~ "0.37 the card itself also contacts the MZPico cloud server every minute. "
+#~ "Off: the card has no network."
+#~ msgstr ""
+#~ "Síťový port karty je připojený k síti tohoto počítače: program na MZ se "
+#~ "může spojit se servery na internetu. S firmwarem 0.37 karta navíc sama "
+#~ "každou minutu kontaktuje cloudový server MZPico. Vypnuto: karta nemá síť."
 
-#~ msgid "Export PNG...##cg_export"
-#~ msgstr "Export PNG...##cg_export"
+#~ msgid "Unicard runtime reinstalled with mgr V2.4 (uc1)."
+#~ msgstr "Běhové prostředí Unicard přeinstalováno s mgr V2.4 (uc1)."
 
-#~ msgid "Screen is in MZ-800 mode: this memory holds picture data."
-#~ msgstr "Obrazovka je v režimu MZ-800: tato paměť nese obraz."
+#~ msgid "Unicard runtime reinstalled with mgr V2.11b (uc3)."
+#~ msgstr "Běhové prostředí Unicard přeinstalováno s mgr V2.11b (uc3)."
 
-#~ msgid "Set"
-#~ msgstr "Nastaven"
+#~ msgid "mgr V2.4 (uc1)##unicard_reinit_v24"
+#~ msgstr "mgr V2.4 (uc1)##unicard_reinit_v24"
+
+#~ msgid "mgr V2.11b (uc3)##unicard_reinit_v211b"
+#~ msgstr "mgr V2.11b (uc3)##unicard_reinit_v211b"
+
+#~ msgid "Firmware: uc1 (rev.60)"
+#~ msgstr "Firmware: uc1 (rev.60)"
+
+#, c-format
+#~ msgid "Firmware: uc3 (v%d.%d)###unicard_fw_uc3"
+#~ msgstr "Firmware: uc3 (v%d.%d)###unicard_fw_uc3"
 
 #~ msgid "Edit glyph (single plane)...##mb_row_pcg"
 #~ msgstr "Upravit znak (jedna rovina)...##mb_row_pcg"
@@ -27786,6 +28232,9 @@ msgstr "MZ-800 Virtuální klávesnice"
 #~ msgid "Flag"
 #~ msgstr "Příznak"
 
+#~ msgid "Set"
+#~ msgstr "Nastaven"
+
 #~ msgid "Type III state (WRITE/READ TRACK)"
 #~ msgstr "Stav Type III (WRITE/READ TRACK)"
 
@@ -28953,3 +29402,25 @@ msgstr "MZ-800 Virtuální klávesnice"
 
 #~ msgid "Timeline"
 #~ msgstr "Časová osa"
+
+#~ msgid "Differs from CG-ROM##cg_hl_differs"
+#~ msgstr "Liší se od CG-ROM##cg_hl_differs"
+
+#~ msgid "Dim characters that are the same as in the CG-ROM"
+#~ msgstr "Ztlumit znaky, které jsou stejné jako v CG-ROM"
+
+#, c-format
+#~ msgid "%u characters will be loaded into %s - %s."
+#~ msgstr "Načte se znaků: %u, do %s - %s."
+
+#, c-format
+#~ msgid ""
+#~ "The data do not end on a character boundary; the last %u bytes are not "
+#~ "used."
+#~ msgstr "Data nekončí na hranici znaku; posledních %u B se nepoužije."
+
+#~ msgid "Export PNG...##cg_export"
+#~ msgstr "Export PNG...##cg_export"
+
+#~ msgid "Screen is in MZ-800 mode: this memory holds picture data."
+#~ msgstr "Obrazovka je v režimu MZ-800: tato paměť nese obraz."

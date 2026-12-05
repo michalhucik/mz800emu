@@ -76,6 +76,9 @@ uint32_t fdc_request_set_readonly(unsigned fdc_index, unsigned drive_id, int rea
  *                   jiná hodnota = nezařadí se).
  * @param save_first true = před přepnutím zapsat paměťový obraz do souboru
  *                   (fdc_drive_force_save_to_file(), popup "Save and switch").
+ *                   Když se kopie se změnami neuloží (chyba, soubor zapisuje
+ *                   jiné médium, E26 N15), režim se nepřepne a kopie zůstane;
+ *                   výsledek zásahu je -1.
  * @return Pořadové číslo zásahu (od 1); 0 = nezařazeno (neplatný argument).
  */
 uint32_t fdc_request_set_storage_mode(unsigned fdc_index, unsigned drive_id,

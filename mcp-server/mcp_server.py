@@ -4116,6 +4116,21 @@ async def emu_event_subscribe(topics: list[str]) -> str:
       ``emulator://docs/state_revision``.
     * ``io_write`` - declared topic, emit hook scheduled for V1.A.5+
       (requires Z80 OUT hot-path hook).
+    * ``unicard.network_blocked`` - the network rules of the Unicard card
+      refused a connection or a name lookup. The first refusal of a
+      target comes at once, repeats at most once per second with the
+      count. Payload: ``{op, ip, port, reason, profile, count}`` (``op``
+      ``tcp`` / ``dns`` / ``policy``; ``ip`` "" and ``port`` 0 for a
+      lookup; ``reason`` e.g. ``profile_port``, ``deny_rule``,
+      ``rate_limit``, ``offline``; ``count`` refusals of the target since
+      start). No transferred data and no looked up name.
+    * ``ramdisk.backup_detached`` - a loaded snapshot set the MZ-1R18
+      memory disk to another connection, type or size than the settings
+      (``detached`` true: the backup file is not written until the user
+      changes the MZ-1R18 settings), or a later snapshot returned to the
+      settings (``detached`` false: the backup file was loaded again).
+      Payload: ``{detached, connected, type, size_kb, settings_connected,
+      settings_type, settings_size_kb}`` (``type`` 0 STD, 1 SRAM, 3 ROM).
 
     Events are queued per-connection (pipe = single connection in V1.A.4)
     and retrieved via ``emu_event_poll``. Queue limit is 100 events;
@@ -6248,10 +6263,21 @@ async def emu_media_state() -> str:
     'ide8' the opened image as it was given, without an image the INI
     value ``hdd0_filepath`` with ``inserted=false``.
 
+    ``ramdisk`` lists the RAM disk media (``device`` "mz1r18", "unicard"
+    for the RAM disk of the Unicard card, "pezik_68", "pezik_e8") with the
+    file on the host (``path``) and whether changes go to it (``file``):
+    "written", "none" (not connected or without a file), "snapshot" (the
+    backup file is detached after a snapshot load), "shared_file" (another
+    medium writes to the same file, so this one keeps changes in memory
+    only), "read_only" (card image read-only or Read-only SD).
+    ``unicard_ramdisk_refused`` is the RAM disk image the card refused to
+    attach because another medium writes to the file ("" = none).
+
     Returns:
         JSON ``{"count": int, "slots": [{"slot": str, "inserted": bool,
-        "path": str, "ro": bool}, ...]}`` on success or
-        ``{"error": "..."}`` on failure.
+        "path": str, "ro": bool}, ...], "ramdisk": [{"device": str,
+        "path": str, "file": str}, ...], "unicard_ramdisk_refused": str}``
+        on success or ``{"error": "..."}`` on failure.
     """
     resp = await _send_request("media_state")
     if not resp.get("success", False):
@@ -6287,13 +6313,19 @@ _VALID_SETTINGS_KEYS = (
     "CMT/rec_autostop_s",
     "CMT/run_mzf_device",
     "CMTHACK/direct_save",
+    "UNICARD/net_cable",
+    "UNICARD/net_profile",
+    "UNICARD/net_allow",
+    "UNICARD/net_deny",
+    "UNICARD/sd_min_free_mb",
+    "UNICARD/boot_srom",
 )
 
 _VALID_PLATFORM_KINDS = ("mz700", "mz800", "mz1500")
 _VALID_PLATFORM_MODES = ("native", "compat")
 # Statické druhy periferií; jiný neprázdný kind je id zařízení devbus
 # (emu_get_devices) a ověří ho emulátor.
-_VALID_PERIPH_KINDS = ("memext", "fdc", "qd", "ide8", "gal5")
+_VALID_PERIPH_KINDS = ("memext", "fdc", "qd", "ide8", "unicard", "gal5")
 
 
 @mcp.tool()
@@ -6350,6 +6382,45 @@ async def emu_settings_set(key: str, value: str) -> str:
                                      error); applies at once (``direct_save``
                                      and ``direct_save_enabled`` in
                                      ``emulator://periph/cmt``)
+        UNICARD/net_cable          - bool (default true): network cable of
+                                     the Unicard card plugged in; false =
+                                     unplugged, the card has no network.
+                                     Not while an input replay is played
+                                     (else an error), allowed while one is
+                                     recorded; no cut of the step-back
+                                     history (in its past it truncates
+                                     the history like other changes);
+                                     applies at once
+        UNICARD/net_profile        - text (default "internet"): network
+                                     profile of the card, one of internet,
+                                     internet_lan, custom, loopback, all,
+                                     off
+        UNICARD/net_allow          - text (default ""): own allow rules,
+        UNICARD/net_deny             own deny rules; comma separated
+                                     ``target:port`` items (target IPv4,
+                                     network with prefix or ``public``;
+                                     port number, range or ``*``; at most
+                                     64 items); deny wins over allow and
+                                     the profile. All three: an invalid
+                                     value is refused and nothing changes;
+                                     not while an input replay is played,
+                                     allowed while one is recorded;
+                                     applies at once (connections the new
+                                     rules refuse are closed)
+        UNICARD/sd_min_free_mb     - unsigned MiB (default 1024, 0 = off):
+                                     free space the card leaves on the
+                                     host disk; writes growing files stop
+                                     at the reserve and GETFREE reports
+                                     the free space minus the reserve;
+                                     applies at once
+        UNICARD/boot_srom          - bool (default false): firmware
+                                     uc3-0.37 loads its manager after
+                                     reset through the card's SROM loader
+                                     like the real card; false = the
+                                     manager loads from the Quick Disk
+                                     (RESET and Q). Applies at the next
+                                     reset; not while an input replay is
+                                     recorded or played
         <ini_section>/<key>        - option of an MZ-700 expansion device
                                      (``emu_get_devices``); a keyword
                                      option takes the keyword, the
@@ -6565,6 +6636,10 @@ async def emu_periph_attach(
         ide8   - 8-bit IDE disk: 'master' | 'slave'. Opens the configured
                  disk image (IDE8/hdd0_filepath, hdd1_filepath) and
                  creates it when missing.
+        unicard - The Unicard card, like Connect in the Unicard menu;
+                 ``options`` are ignored, ``type`` returns the firmware id.
+                 With the SD runtime check on and a runtime of another
+                 firmware on the SD card the card stays disconnected (error).
         gal5   - Not emulated; always an error (kept for compatibility).
         <id>   - An expansion device of the MZ-700 core by its id from
                  ``emu_get_devices`` (e.g. a character generator or an
@@ -6582,7 +6657,10 @@ async def emu_periph_attach(
     Returns:
         JSON ``{"ok": true, "kind": str, "type": str, "changed": bool,
         "requires_restart": false, "result_code": 0}`` on success or
-        ``{"error": "..."}`` on failure.
+        ``{"error": "..."}`` on failure. ``unicard`` adds ``"warning": str``
+        when the card refused its RAM disk image because another medium
+        already writes to the file, or when its RAM disk keeps changes in
+        memory only (see ``ramdisk`` in ``emu_media_state``).
     """
     if not isinstance(kind, str) or not kind:
         return json.dumps(
@@ -6631,6 +6709,70 @@ async def emu_periph_detach(
     if not resp.get("success", False):
         return json.dumps(
             {"error": resp.get("error", "periph_detach failed")})
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_unicard_rkey(codes: list[NumInt] | None = None, clear: bool = False,
+                           expected_state_rev: NumInt | None = None,
+                           on_history_change: Optional[str] = None) -> str:
+    """Put key codes into the remote key queue of the Unicard card (UC API RKEY 9Ch).
+
+    On the real card the queue is filled by the card's shell (command
+    ``KEY hh ...`` over the serial line or telnet, ``KEY CLR`` empties it);
+    a program on the MZ that asks the card for keys reads one code per RKEY
+    command (write 9Ch to port 50h, read port 51h; 00h = queue empty). The
+    MZ keyboard itself is not affected: programs that read only the keyboard
+    (games) do not see these keys. This tool does what the shell does. Only
+    firmware uc3-0.37 has the queue (64 codes); codes that do not fit are
+    not taken (``added`` < ``requested``). A reset of the MZ empties the
+    queue. The codes are the program's own key codes (the card passes them
+    unchanged).
+
+    WARNING: User input simulation. The insertion is an input of the machine:
+    an input replay records it (at a frame boundary while running, or in a
+    pause at a frame boundary; refused in a pause between frame boundaries)
+    and plays it back. Without ``codes`` and without ``clear`` the call only
+    returns the queue state: that is a read, not an input (nothing is
+    recorded, ``state_rev`` does not change, it works in any pause and in the
+    past of the step-back history; ``expected_state_rev`` and
+    ``on_history_change`` are refused there).
+
+    Args:
+        codes: Key codes 0..255 in queue order (at most 256 per call).
+        clear: Empty the queue first (like ``KEY CLR``), then add ``codes``.
+        expected_state_rev: perform the command only if the state revision
+            still equals this value (see ``emulator://docs/state_revision``).
+        on_history_change: ``"truncate"`` = perform the command also when the
+            machine is in the past of the step-back history (see
+            ``emulator://docs/time_travel``).
+
+    Returns:
+        JSON ``{"cleared": bool, "requested": int, "added": int, "queued":
+        int, "capacity": int, "state_rev": int}`` (no ``state_rev`` for the
+        state query) or ``{"error": "..."}`` (Unicard not connected, a
+        firmware without the queue: uc1-rev60, uc3-0.26).
+    """
+    codes = list(codes or [])
+    if len(codes) > 256:
+        return json.dumps({"error": "at most 256 codes per call"})
+    for c in codes:
+        if not isinstance(c, int) or c < 0 or c > 255:
+            return json.dumps({"error": "codes must be integers 0..255"})
+    if not codes and not clear:
+        # Jen stav fronty: čtení (unicard_rkey_status), ne zásah do stroje.
+        if expected_state_rev is not None or on_history_change is not None:
+            return json.dumps({"error": "expected_state_rev and on_history_change need codes "
+                                        "or clear (a call without them only reads the queue state)"})
+        resp = await _send_request("unicard_rkey_status", {})
+        if not resp.get("success", False):
+            return json.dumps({"error": resp.get("error", "unicard_rkey_status failed")})
+        return json.dumps(_data_or_error(resp))
+    resp = await _send_request(
+        "unicard_rkey",
+        _with_rev({"codes": codes, "clear": bool(clear)}, expected_state_rev, on_history_change))
+    if not resp.get("success", False):
+        return json.dumps({"error": resp.get("error", "unicard_rkey failed")})
     return json.dumps(_data_or_error(resp))
 
 
@@ -9747,7 +9889,8 @@ async def resource_media_state() -> str:
     """Current state of attached media devices (CMT, FDC, QD, IDE8).
 
     Returns ``{"slots": [{slot, inserted, path, ro}, ...], "count": N,
-    "note": "..."}``. The slot list mirrors the ``media_state`` Tool
+    "ramdisk": [...], "unicard_ramdisk_refused": str, "note": "..."}``.
+    The slot list and the RAM disk fields mirror the ``media_state`` Tool
     payload (V1.B.1). Extended fields such as motor state or head position
     are planned for V1.D.2 and indicated in ``note``.
     """
@@ -11168,7 +11311,8 @@ async def emu_machine_hash(parts: list[str] | None = None,
     patch), ``media`` (inserted media identity and the media write
     counter), ``inputs`` (effective keyboard matrix, joysticks, running
     autotype), ``ramdisk`` (RAM disk state), ``cmt`` (tape transport,
-    position, settings).
+    position, settings), ``unicard`` (Unicard card: connection, firmware,
+    pending command, open files and directories with positions, caches).
 
     Args:
         parts: Part names to compute; default all.

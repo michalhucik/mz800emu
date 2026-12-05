@@ -57,6 +57,12 @@ mz800emu --headless --speed max --run-mzf test.mzf \
          --automation-dir out
 ```
 
+With the Unicard card (firmware 0.37 and 0.26) and the network cable
+plugged in (the default) the card uses the network of the computer. Start
+a run that must not reach the network with the environment variable
+`MZ800EMU_UNICARD_NET=offline` (see
+[devices/unicard.md](../devices/unicard.md), section Network).
+
 ### Exit conditions
 
 | Option | Ends the run | Exit code |

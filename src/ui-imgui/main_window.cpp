@@ -821,5 +821,6 @@ void imgui_main_window(GLuint texture)
     device_state_lock();
     imgui_unicard_runtime_mismatch_dialog();
     imgui_unicard_reinit_choice_dialog();
+    imgui_unicard_net_rules_dialog();
     device_state_unlock();
 }

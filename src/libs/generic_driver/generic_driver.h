@@ -204,8 +204,23 @@ extern "C" {
     extern st_HANDLER* generic_driver_open_file ( st_HANDLER *handler, st_DRIVER *d, char *filename, en_FILE_DRIVER_OPEN_MODE open_mode );
     /** @brief Otevře paměťové médium a inicializuje ho obsahem souboru. */
     extern st_HANDLER* generic_driver_open_memory_from_file ( st_HANDLER *handler, st_DRIVER *d, const char *filename );
-    /** @brief Uloží paměťový blok do souboru. */
+    /** @brief Uloží paměťový blok do souboru; EXIT_FAILURE i při krátkém zápisu nebo chybě fflush/fclose (E28 N25). */
     extern int generic_driver_save_memory ( st_HANDLER *h, char *filename );
+
+    /**
+     * @brief Dopíše vyrovnávací paměť souborového handleru do souboru (fflush(), E28 N23).
+     *
+     * Médium v režimu DIRECT zapisuje přes `FILE*` s vyrovnávací pamětí
+     * stdio: bez dopsání by jiné médium, které soubor převezme, vidělo starý
+     * obsah a pozdější fclose() by jeho zápis přepsal. Volá ho synchronizace
+     * mechaniky (qdisk_sync_drive(), fdc_sync_drive()) před předáním
+     * vlastnictví souboru (zapnutí ochrany, přepnutí režimu).
+     * @param h Handler (souborový; jiný typ nebo zavřený soubor = nic k dopsání).
+     * @return EXIT_SUCCESS dopsáno nebo nebylo co; EXIT_FAILURE fflush() selhal
+     *         (errno podle CRT); volající předání odmítne.
+     */
+    extern int generic_driver_flush_file ( st_HANDLER *h );
+
     /** @brief Uzavře handler — zavolá close_cb driveru. */
     extern int generic_driver_close ( st_HANDLER *h );
 

@@ -143,6 +143,21 @@ compatibility and does **not** mean the ID is unknown.
   `emu_media_insert` before the load and check `emu_media_state`. The
   tape is different: a snapshot load reopens it, see
   `emulator://docs/cmt_workflow`.
+- A snapshot load sets the connection, type and size of the MZ-1R18
+  memory disk from the snapshot, but not the content of its SRAM (that
+  is in the backup file of the settings, `[RAMDISK] mr1r18_filepath`).
+  When they differ from the settings, the backup file is **not written**
+  for the rest of the session (exit, disconnect, settings change): writes
+  of the program stay in memory only. The load still succeeds; the
+  emulator reports it on stderr ("RAM disk: the snapshot set MZ-1R18
+  to ...") and with the event `ramdisk.backup_detached`
+  (`emu_event_subscribe(["ramdisk.backup_detached"])`, payload
+  `{detached, connected, type, size_kb, settings_connected,
+  settings_type, settings_size_kb}`; `type` 0 STD, 1 SRAM, 3 ROM). A
+  later snapshot with the settings' state reloads the backup and gives
+  `detached: false`. Writing returns only after a change in the Memory
+  Disk menu (MCP has no RAM disk setting). A snapshot with the same
+  state as the settings changes nothing.
 - `emu_media_insert` of a disk image whose file is already inserted in
   another floppy drive succeeds, but the image is inserted
   **write-protected** and the result carries `warning` ("The image is
@@ -154,6 +169,74 @@ compatibility and does **not** mean the ID is unknown.
   protection stays until the image leaves that drive: to write through
   the second drive, `emu_media_eject` the image from both drives and
   insert it into the second one only, or insert a copy of the file.
+- The same rule holds across media: the MZ-1R18 backup, the Pezik
+  backups, the RAM disk image of the Unicard, the Quick Disk image and
+  floppy images (same path, another path or a hard link). A Quick Disk
+  or floppy image whose file another medium writes to is inserted
+  write-protected; unprotecting it while that medium still writes is
+  refused (stderr "... stays write-protected", the INI keeps the
+  protection). A RAM disk never takes such a file: the card's MOUNT 4
+  fails with the error bit in the card status (stderr "Unicard: RAM disk
+  image '...' is written by another medium, not attached"). When the
+  emulator starts or loads a snapshot, the MZ-1R18 or Pezik yields
+  instead: its backup is not written until the settings change, stderr
+  has "RAM disk: the backup file '...' of ... is already written by
+  ...", and the event `ramdisk.backup_detached` has the payload
+  `{device, detached: true, reason: "shared_file", writer}`. A floppy
+  drive in discard mode and the card's RAM disk with Read-only SD do not
+  write, so they never block another medium.
+- A medium never writes its in-memory copy over newer data of another
+  medium. MCP takes over writing to a file only by inserting the medium
+  (`emu_media_insert`, the image is read from the file). In the GUI
+  (menu, overlay menu): unprotecting a Quick Disk or a floppy drive reads
+  the image file again first, and a file that cannot be read again or
+  has another length keeps the protection (stderr "... cannot be read
+  again; it stays write-protected"); "Save and switch" of a drive in
+  discard mode is refused while another medium writes to the file
+  (stderr "... is written by ..., not saved"), the mode, the INI and the
+  changes in memory stay. Choosing another backup file for a connected
+  Pezik or MZ-1R18 writes the memory to the previous backup first and
+  reads the new one (FFh where it is missing or shorter).
+- In the GUI (Memory Disk menu, Pezik Settings), a RAM disk change that
+  would drop memory which cannot be written to its backup file
+  (read-only file, full disk) is refused with a message: the memory,
+  connection and settings stay; at exit the error is only reported.
+  "Save and switch" never writes a Unicard image held with Read-only SD
+  (FDD drive or Quick Disk of the card). Unprotecting a floppy drive or
+  a Quick Disk is refused when the drive's file name no longer refers to
+  the file its image was loaded from (after a snapshot of a replay).
+  Changing the write protection of a floppy drive is refused, with the
+  image kept in the drive, when its changes cannot be saved or its file
+  cannot be opened again; when the image cannot be read only when it is
+  opened again, the drive is empty and the INI keeps the path and the
+  previous protection. Write-protecting a Quick Disk or floppy drive that
+  writes saves its unsaved changes first (refused when that fails);
+  unprotecting in direct mode needs the file to open for writing
+  (refused for a locked file or one made read-only after inserting; a
+  file read-only already at insertion only stores the choice and keeps
+  the drive protected). A storage mode switch without
+  "Save" from cached saves first (refused when that fails). Inserting a
+  Quick Disk image over an inserted one closes and saves the current one
+  first. Choosing a RAM disk backup file that exists but cannot be read
+  (locked, no read permission) is refused and nothing changes; an
+  unreadable backup at startup is connected as `snapshot` (detached, not
+  written) so FFh memory never overwrites it.
+- `emu_media_state` shows whether each RAM disk writes to its file: the
+  list `ramdisk` has `{device, path, file}` for `mz1r18`, `unicard` (the
+  RAM disk of the card), `pezik_68` and `pezik_e8`, with `file` =
+  `written`, `none` (not connected or without a file), `snapshot`
+  (backup detached after a snapshot load, or unreadable at startup),
+  `shared_file` (another medium
+  writes to the file, this one keeps changes in memory only) or
+  `read_only` (card image read-only or Read-only SD).
+  `unicard_ramdisk_refused` is the image the card refused to attach
+  ("" = none). The card's RAM disk that yielded to a Quick Disk or a
+  floppy drive at start or snapshot load stays `shared_file` while the
+  card holds the image, even after that medium leaves: the file may
+  have newer data, so writing does not resume on its own.
+  `emu_periph_attach(kind="unicard")` adds `warning` to its result when
+  the card refused its RAM disk image or its RAM disk keeps changes in
+  memory only.
 - `emu_media_insert(slot="qd")` accepts a Quick Disk image in the MZQ
   format and in the QDF format (16-byte header `-QD format-`, the raw
   stream of the disk). The format is recognized by the header, not by

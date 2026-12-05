@@ -420,7 +420,7 @@ static uint8_t *vram_plane_pointer(int sub_id)
 /**
  * @brief Velikost bufferu RAMdisku STD podle živého stavu.
  *
- * Buffer má (g_ramdisk.std.size + 1) bank po 64 KB (ramdisk_std_init(),
+ * Buffer aktivního média (ramdisk_std_active()) má (size + 1) bank po 64 KB (ramdisk_std_init(),
  * ramdisk_fit_buffers_after_load()). Deskriptor z výčtu před zmenšením
  * RAMdisku může mít sub_id za touto hranicí.
  *
@@ -428,7 +428,7 @@ static uint8_t *vram_plane_pointer(int sub_id)
  */
 static size_t ramdisk_std_live_size(void)
 {
-    return ((size_t)g_ramdisk.std.size + 1u) * 0x10000u;
+    return ((size_t)ramdisk_std_active()->size + 1u) * 0x10000u;
 }
 
 
@@ -611,15 +611,15 @@ static int regions_read_desc(const st_REGION_DESC *desc, uint32_t offset, uint8_
     }
 
     case REGION_KIND_RAMDISK_STD: {
-        /* Direct array access do g_ramdisk.std.memory.
+        /* Direct array access do paměti aktivního média (ramdisk_std_active()).
          * Nelze použít ramdisk_std_read_byte() - má side-effect na offset
          * cursor (auto-inc). Živá velikost: deskriptor může pocházet
          * z výčtu před zmenšením RAMdisku (načtení snapshotu). */
-        if (!g_ramdisk.std.connected || !g_ramdisk.std.memory) return -1;
+        if (!ramdisk_std_active()->connected || !ramdisk_std_active()->memory) return -1;
         if (desc->sub_id < 0) return -1;
         size_t abs_off = (size_t)desc->sub_id * 0x10000u + offset;
         if (abs_off + n > ramdisk_std_live_size()) return -1;
-        memcpy(out, &g_ramdisk.std.memory[abs_off], n);
+        memcpy(out, &ramdisk_std_active()->memory[abs_off], n);
         return (int)n;
     }
 
@@ -811,14 +811,14 @@ static int regions_write_impl(const st_REGION_DESC *desc, uint32_t offset, const
     }
 
     case REGION_KIND_RAMDISK_STD: {
-        if (!g_ramdisk.std.connected || !g_ramdisk.std.memory) return -1;
-        if (g_ramdisk.std.type & RAMDISK_IS_READONLY) return -1;
+        if (!ramdisk_std_active()->connected || !ramdisk_std_active()->memory) return -1;
+        if (ramdisk_std_active()->type & RAMDISK_IS_READONLY) return -1;
         /* Živá velikost jako u čtení: deskriptor může být starší než
          * zmenšení RAMdisku. */
         if (desc->sub_id < 0) return -1;
         size_t abs_off = (size_t)desc->sub_id * 0x10000u + offset;
         if (abs_off + n > ramdisk_std_live_size()) return -1;
-        memcpy(&g_ramdisk.std.memory[abs_off], data, n);
+        memcpy(&ramdisk_std_active()->memory[abs_off], data, n);
         return (int)n;
     }
 

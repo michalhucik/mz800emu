@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 21:37+0100\n"
+"POT-Creation-Date: 2026-12-05 20:38+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Nederlands\n"
@@ -66,24 +66,24 @@ msgstr ""
 "Adres = 0x%04x\n"
 "Instructie = '%s'\n"
 
-#: src/emulator/emulator.c:525 src/ui-imgui/videorec/videorec_menu.cpp:142
+#: src/emulator/emulator.c:544 src/ui-imgui/videorec/videorec_menu.cpp:142
 msgid "PAUSED"
 msgstr "GEPAUZEERD"
 
-#: src/emulator/emulator.c:528 src/ui-imgui/overlay/overlay.cpp:780
+#: src/emulator/emulator.c:547 src/ui-imgui/overlay/overlay.cpp:780
 msgid "Max speed"
 msgstr "Maximale snelheid"
 
-#: src/emulator/emulator.c:531 src/ui-imgui/overlay/overlay_actions.cpp:1272
+#: src/emulator/emulator.c:550 src/ui-imgui/overlay/overlay_actions.cpp:1272
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:285
 msgid "Custom speed"
 msgstr "Aangepaste snelheid"
 
-#: src/emulator/emulator.c:533
+#: src/emulator/emulator.c:552
 msgid "Normal speed"
 msgstr "Normale snelheid"
 
-#: src/emulator/emulator.c:539
+#: src/emulator/emulator.c:558
 msgid "MUTED"
 msgstr "GEDEMPT"
 
@@ -91,7 +91,7 @@ msgstr "GEDEMPT"
 msgid "Select a MZF File"
 msgstr "Selecteer een MZF-bestand"
 
-#: src/emulator/hw-generic/fdc/fdc.c:935
+#: src/emulator/hw-generic/fdc/fdc.c:952
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the drive now refers to a different image "
@@ -101,7 +101,16 @@ msgstr ""
 "ander imagebestand dan waaruit hij is geladen. Plaats de image opnieuw om "
 "door te gaan."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1043
+#: src/emulator/hw-generic/fdc/fdc.c:1072
+#: src/emulator/hw-generic/qdisk/qdisk.c:2835
+msgid ""
+"The image was not saved: the Unicard card holds it without writing it back "
+"(read-only SD card)."
+msgstr ""
+"De image is niet opgeslagen: de Unicard-kaart houdt hem vast zonder hem "
+"terug te schrijven (alleen-lezen SD-kaart)."
+
+#: src/emulator/hw-generic/fdc/fdc.c:1083
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the image is also inserted in FDD %d, "
@@ -110,12 +119,18 @@ msgstr ""
 "De schijf in FDD %d is niet opgeslagen: de image zit ook in FDD %d, dat "
 "ernaar mag schrijven."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1577
+#: src/emulator/hw-generic/fdc/fdc.c:1094
+#: src/emulator/hw-generic/qdisk/qdisk.c:2845
+msgid "The image was not saved: another medium writes to its file."
+msgstr ""
+"De image is niet opgeslagen: een ander medium schrijft naar het bestand."
+
+#: src/emulator/hw-generic/fdc/fdc.c:1830
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "Selecteer DSK-imagebestand voor FDC%u station FD%d"
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:85
+#: src/emulator/hw-generic/fdc/fdc_request.c:80
 #, c-format
 msgid ""
 "The image is already inserted in FDD %d. It was inserted write-protected "
@@ -124,23 +139,65 @@ msgstr ""
 "De image zit al in FDD %d. Hier is hij schrijfbeveiligd geplaatst om het "
 "imagebestand te beschermen."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:137
+#: src/emulator/hw-generic/fdc/fdc_request.c:135
 #: src/ui-imgui/overlay/overlay_actions.cpp:176
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:290
 #, c-format
 msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr "De image zit ook in FDD %d, dat ernaar mag schrijven."
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1120
+#: src/emulator/hw-generic/fdc/fdc_request.c:137
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:161
+msgid "Another medium writes to this image file, so it stays write-protected."
+msgstr ""
+"Een ander medium schrijft naar dit imagebestand, daarom blijft het tegen "
+"schrijven beveiligd."
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:139
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:149
+msgid ""
+"The drive now refers to a different image file than the one it was loaded "
+"from. Re-insert the image to continue."
+msgstr ""
+"Het station verwijst nu naar een ander imagebestand dan het bestand waaruit "
+"de image is geladen. Plaats de image opnieuw om door te gaan."
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:141
+msgid "The image file cannot be opened again."
+msgstr "Het imagebestand kan niet opnieuw worden geopend."
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:143
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:153
+msgid "The image could not be saved, so the write protection was not changed."
+msgstr ""
+"De image kon niet worden opgeslagen, daarom is de schrijfbeveiliging niet "
+"gewijzigd."
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:145
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:157
+msgid ""
+"The image file cannot be opened for writing, so the drive stays write-"
+"protected."
+msgstr ""
+"Het imagebestand kan niet worden geopend om te schrijven, daarom blijft het "
+"station tegen schrijven beveiligd."
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:186
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:211
+msgid "The image could not be saved, so the storage mode was not changed."
+msgstr ""
+"De image kon niet worden opgeslagen, daarom is de opslagmodus niet gewijzigd."
+
+#: src/emulator/hw-generic/qdisk/qdisk.c:1235
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr ""
 "Selecteer een bestaand .MZQ- of .QDF-bestand of maak een nieuw QD-image"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1123
+#: src/emulator/hw-generic/qdisk/qdisk.c:1238
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Selecteer map om als virtuele Quick Disk te koppelen"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:2198
+#: src/emulator/hw-generic/qdisk/qdisk.c:2782
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -149,7 +206,34 @@ msgstr ""
 "imagebestand dan waaruit hij is geladen. Plaats de image opnieuw om door te "
 "gaan."
 
-#: src/emulator/hw-generic/unicard/unicard.c:2468
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:145
+msgid ""
+"The image file cannot be read again, so the drive stays write-protected."
+msgstr ""
+"Het imagebestand kan niet opnieuw worden gelezen, daarom blijft het station "
+"tegen schrijven beveiligd."
+
+#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:42
+#, c-format
+msgid "Another medium already writes to the file %s, so it was not used."
+msgstr ""
+"Een ander medium schrijft al naar het bestand %s, daarom is het niet "
+"gebruikt."
+
+#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:56
+msgid ""
+"The RAM disk was not changed: its memory could not be saved to the backup "
+"file."
+msgstr ""
+"De RAM-disk is niet gewijzigd: het geheugen kon niet in het back-upbestand "
+"worden opgeslagen."
+
+#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:71
+msgid "The RAM disk was not changed: the backup file cannot be read."
+msgstr ""
+"De RAM-disk is niet gewijzigd: het back-upbestand kan niet worden gelezen."
+
+#: src/emulator/hw-generic/unicard/unicard.c:2396
 msgid "Select SD root directory for Unicard"
 msgstr "Selecteer SD-hoofdmap voor Unicard"
 
@@ -213,7 +297,7 @@ msgid "User Defined ROM"
 msgstr "Door gebruiker gedefinieerde ROM"
 
 #: src/emulator/snapshot/handlers/snap_fdc.c:100
-#: src/emulator/snapshot/handlers/snap_qdisk.c:152
+#: src/emulator/snapshot/handlers/snap_qdisk.c:155
 #: src/ui-imgui/debugger/fdc_window.cpp:446
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:932
 msgid "empty"
@@ -224,7 +308,7 @@ msgstr "leeg"
 msgid "FDD %d: %s (now: %s)"
 msgstr "FDD %d: %s (nu: %s)"
 
-#: src/emulator/snapshot/handlers/snap_qdisk.c:154
+#: src/emulator/snapshot/handlers/snap_qdisk.c:157
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
 msgstr "Quick Disk: %s (nu: %s)"
@@ -702,7 +786,7 @@ msgstr "Audio opnemen start en stopt de opname."
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:258
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:676
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1358
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:291
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:301
 #: src/ui-imgui/rom/rom_settings_window.cpp:294
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:471
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:130
@@ -725,7 +809,7 @@ msgstr "Annuleren"
 #: src/ui-imgui/memext/memext_map_window.cpp:245
 #: src/ui-imgui/message/message_window.cpp:233
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:245
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:291
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:301
 #: src/ui-imgui/rom/rom_settings_window.cpp:294
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:471
 #: src/ui-imgui/snapshot/snapshot_notification.cpp:118
@@ -750,6 +834,7 @@ msgstr "Audio-opname bediening"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:508
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:648
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:233
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:209
 #: src/ui-imgui/topmenu/menu_replay.cpp:183
 #: src/ui-imgui/topmenu/replay_window.cpp:342
 #: src/ui-imgui/topmenu/replay_window.cpp:457
@@ -854,7 +939,7 @@ msgid "Type or paste the text to be typed into the emulated computer"
 msgstr "Typ of plak de tekst die in de geëmuleerde computer moet worden getypt"
 
 #: src/ui-imgui/autotype/autotype_window.cpp:375
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:796
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:817
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:675
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1180
@@ -984,7 +1069,7 @@ msgstr "Naam"
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2509
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:741
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:875
-#: src/ui-imgui/debugger/ramdisk_window.cpp:176
+#: src/ui-imgui/debugger/ramdisk_window.cpp:178
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:585
 #: src/ui-imgui/debugger/watch/watch_window.cpp:1147
@@ -992,7 +1077,7 @@ msgstr "Naam"
 #: src/ui-imgui/joy/joy_setup_window.cpp:726
 #: src/ui-imgui/memext/memext_map_window.cpp:186
 #: src/ui-imgui/memext/memext_save_dialog.cpp:154
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:155
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:199
 msgid "Type"
 msgstr "Type"
 
@@ -1012,12 +1097,12 @@ msgstr "Begin"
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:724
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1180
-#: src/ui-imgui/debugger/ramdisk_window.cpp:186
+#: src/ui-imgui/debugger/ramdisk_window.cpp:188
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:133
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:211
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:213
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:215
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:125
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:169
 msgid "Size"
 msgstr "Grootte"
 
@@ -2586,7 +2671,7 @@ msgstr "Bandeigenschappen"
 #: src/ui-imgui/debugger/qdisk_window.cpp:349
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:402
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:430
 #: src/ui-imgui/topmenu/replay_window.cpp:497
 #: src/ui-imgui/topmenu/replay_window.cpp:503
 msgid "File"
@@ -2597,8 +2682,8 @@ msgid "Total length"
 msgstr "Totale lengte"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:4274
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
@@ -2802,7 +2887,7 @@ msgstr "Kan de bladwijzer niet wijzigen."
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:374
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:587
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:212
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:220
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:654
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2207
 #: src/ui-imgui/debugger/vars/vars_window.cpp:473
@@ -3020,8 +3105,8 @@ msgstr "Eig.##bm_col_owner"
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:763
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1286
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:369
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:389
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
 msgid "Label"
 msgstr "Label"
@@ -3031,8 +3116,8 @@ msgstr "Label"
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1423
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1424
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1004
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1033
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1691
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1330
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1333
@@ -3263,7 +3348,7 @@ msgid "End bank"
 msgstr "Eind-bank"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:669
-#: src/ui-imgui/debugger/ramdisk_window.cpp:181
+#: src/ui-imgui/debugger/ramdisk_window.cpp:183
 msgid "Bank mask"
 msgstr "Bankmasker"
 
@@ -3273,9 +3358,9 @@ msgstr "Adres als"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:672
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:675
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:685
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1704
-#: src/ui-imgui/debugger/ramdisk_window.cpp:199
+#: src/ui-imgui/debugger/ramdisk_window.cpp:201
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 msgid "Offset"
 msgstr "Offset"
@@ -3404,7 +3489,7 @@ msgid "Single"
 msgstr "Enkel"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:706
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3220
 msgid "Range"
 msgstr "Bereik"
@@ -3416,7 +3501,7 @@ msgstr "Alleen log"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:720
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1482
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:904
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:914
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:915
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:940
 #: src/ui-imgui/overlay/overlay_actions.cpp:1271
@@ -4313,8 +4398,8 @@ msgstr "Bovenliggend"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1380
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2340
-#: src/ui-imgui/topmenu/menu_debugger.cpp:111
-#: src/ui-imgui/topmenu/menu_debugger.cpp:323
+#: src/ui-imgui/topmenu/menu_debugger.cpp:112
+#: src/ui-imgui/topmenu/menu_debugger.cpp:324
 msgid "Breakpoints"
 msgstr "Breekpunten"
 
@@ -4457,7 +4542,7 @@ msgid "Memory"
 msgstr "Geheugen"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
-#: src/ui-imgui/topmenu/menu_debugger.cpp:547
+#: src/ui-imgui/topmenu/menu_debugger.cpp:548
 #: src/ui-imgui/topmenu/replay_window.cpp:519
 msgid "Events"
 msgstr "Gebeurtenissen"
@@ -4530,7 +4615,7 @@ msgid "Breakpoints##bpt_main"
 msgstr "Breakpoints##bpt_main"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:301
-#: src/ui-imgui/debugger/ramdisk_window.cpp:237
+#: src/ui-imgui/debugger/ramdisk_window.cpp:239
 #: src/ui-imgui/version_check/imgui_version_check.cpp:123
 msgid "none"
 msgstr "geen"
@@ -5193,9 +5278,9 @@ msgstr[0] "%u teken gekopieerd."
 msgstr[1] "%u tekens gekopieerd."
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:258
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:293
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:299
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:359
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:319
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1849
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2301
 msgid "Selection"
@@ -5225,7 +5310,7 @@ msgstr "Deze bron is geen geheugenregio."
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
 msgid "Character"
@@ -5241,7 +5326,7 @@ msgid "ASCII"
 msgstr "ASCII"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 msgid "Character set"
 msgstr "Tekenset"
 
@@ -5251,12 +5336,12 @@ msgid "On screen"
 msgstr "Op het scherm"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:409
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:209
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:196
 msgid "Set 1"
 msgstr "Set 1"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:409
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:209
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:196
 msgid "Set 2"
 msgstr "Set 2"
 
@@ -5316,9 +5401,9 @@ msgstr ""
 "Opgeslagen bitvolgorde; met bit 0 als linker punt is het beeld gespiegeld."
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:549
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:467
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:217
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:418
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:493
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:219
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:420
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:103
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:104
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:748
@@ -5329,7 +5414,7 @@ msgid "CG-ROM"
 msgstr "CG-ROM"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:550
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:225
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:227
 msgid "Installed ROM"
 msgstr "Geïnstalleerde ROM"
 
@@ -5343,8 +5428,8 @@ msgid "Compare"
 msgstr "Vergelijken"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:590
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:531
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:984
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:594
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:994
 msgid "This source has no CG-ROM counterpart."
 msgstr "Deze bron heeft geen tegenhanger in het CG-ROM."
 
@@ -5363,54 +5448,68 @@ msgid_plural "Differs in %u dots"
 msgstr[0] "Verschilt in %u punt"
 msgstr[1] "Verschilt in %u punten"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:706
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:717
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:640
 msgid "Cell"
 msgstr "Cel"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 msgid "Attribute address"
 msgstr "Attribuutadres"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:709
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
 msgid "Attribute"
 msgstr "Attribuut"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:709
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1152
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
 #: src/ui-imgui/overlay/overlay_tab_display.cpp:262
 msgid "Colors"
 msgstr "Kleuren"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:709
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
 msgid "Drawn from"
 msgstr "Getekend uit"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:730
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:273
+#: src/ui-imgui/debugger/gdg_window_mz800.cpp:312
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
+msgid "Palette"
+msgstr "Palet"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:741
 msgid "Address when the VRAM is mapped in MZ-700 mode."
 msgstr "Adres wanneer het VRAM in de MZ-700-modus is ingeschakeld."
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:775
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:785
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
+msgid "Port 0xF1"
+msgstr "Poort 0xF1"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:796
 msgid "Show in Memory Browser##cg_cell_show_mem"
 msgstr "Tonen in Memory Browser##cg_cell_show_mem"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:782
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:803
 msgid "Show the character byte of the cell in the Memory Browser"
 msgstr "De tekenbyte van de cel tonen in Memory Browser"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:223
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1109
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1032
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:231
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1138
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1042
 msgid "Character data is not available."
 msgstr "Tekengegevens zijn niet beschikbaar."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:225
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:233
 msgid "This source is read-only."
 msgstr "Deze bron is alleen-lezen."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:227
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:235
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:722
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:741
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:696
@@ -5418,7 +5517,7 @@ msgstr "Deze bron is alleen-lezen."
 msgid "Unfreeze the view to edit."
 msgstr "Hef het bevriezen van de weergave op om te bewerken."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:283
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:316
 msgid ""
 "The machine is in the past of the step-back history; use Go to end or Resume "
 "live here first."
@@ -5426,7 +5525,7 @@ msgstr ""
 "De machine bevindt zich in het verleden van de stap-terug-geschiedenis; "
 "gebruik eerst Naar het einde of Hier live verdergaan."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:286
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:319
 msgid ""
 "While recording a replay, edits are refused in a pause between frame "
 "boundaries; run the emulation and pause it again."
@@ -5434,13 +5533,13 @@ msgstr ""
 "Tijdens het opnemen van een replay worden bewerkingen in een pauze tussen "
 "framegrenzen geweigerd; start de emulatie en pauzeer opnieuw."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:292
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:325
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:221
 msgid "Writing to the machine failed."
 msgstr "Schrijven naar de machine is mislukt."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:403
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:786
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:434
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:887
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:495
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:304
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:770
@@ -5448,12 +5547,12 @@ msgstr "Schrijven naar de machine is mislukt."
 msgid "Clear"
 msgstr "Wissen"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:423
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:575
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:459
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:638
 msgid "The last change belongs to another source."
 msgstr "De laatste wijziging hoort bij een andere bron."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:443
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:483
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:270
 #, c-format
 msgid "%u character had been changed by the machine since; restored anyway."
@@ -5462,137 +5561,137 @@ msgid_plural ""
 msgstr[0] "%u teken was intussen door de machine gewijzigd; toch hersteld."
 msgstr[1] "%u tekens waren intussen door de machine gewijzigd; toch hersteld."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:510
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:607
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1221
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:218
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:260
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:415
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:430
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:562
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:671
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1322
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:227
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:279
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:441
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:456
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:345
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1075
 msgid "The selection has no characters."
 msgstr "De selectie bevat geen tekens."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:518
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:570
 msgid "The characters already match the CG-ROM."
 msgstr "De tekens komen al overeen met het CG-ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:521
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:555
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:573
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:618
 msgid "Restore from CG-ROM"
 msgstr "Herstellen uit CG-ROM"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:529
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:592
 msgid "Copy the patterns of the characters back from the CG-ROM"
 msgstr "De patronen van de tekens terugkopiëren uit het CG-ROM"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:530
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:593
 msgid "This is the CG-ROM; use CG-ROM > Revert."
 msgstr "Dit is het CG-ROM; gebruik CG-ROM > Terugzetten."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:532
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:595
 msgid "Restore from CG-ROM##cg_restore"
 msgstr "Herstellen uit CG-ROM##cg_restore"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:599
 msgid "Character##cg_rs_char"
 msgstr "Teken##cg_rs_char"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:599
 msgid "Selection##cg_rs_sel"
 msgstr "Selectie##cg_rs_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:599
 msgid "This set##cg_rs_set"
 msgstr "Deze set##cg_rs_set"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:599
 msgid "Everything##cg_rs_all"
 msgstr "Alles##cg_rs_all"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:556
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:619
 msgid "Replace the characters with the CG-ROM patterns?"
 msgstr "De tekens vervangen door de patronen uit het CG-ROM?"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:556
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:619
 msgid "Restore##cg_restore_ok"
 msgstr "Herstellen##cg_restore_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:576
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:639
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:810
 #, c-format
 msgid "Redo: %s (Ctrl+Y)"
 msgstr "Opnieuw: %s (Ctrl+Y)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:576
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:639
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:804
 #, c-format
 msgid "Undo: %s (Ctrl+Z)"
 msgstr "Ongedaan maken: %s (Ctrl+Z)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:577
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:640
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:811
 msgid "Redo (Ctrl+Y)"
 msgstr "Opnieuw (Ctrl+Y)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:577
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:640
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:805
 msgid "Undo (Ctrl+Z)"
 msgstr "Ongedaan maken (Ctrl+Z)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:579
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:642
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:812
 msgid "Redo"
 msgstr "Opnieuw"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:579
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:642
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:806
 msgid "Undo"
 msgstr "Ongedaan maken"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:603
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:776
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1219
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:667
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:877
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1320
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:341
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1073
 msgid "Select at most 8 x 8 characters to edit them."
 msgstr "Selecteer om te bewerken hoogstens 8 x 8 tekens."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:625
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:774
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:699
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:875
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:372
 msgid "Rotation needs a square selection."
 msgstr "Draaien vereist een vierkante selectie."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:630
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:745
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:704
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:846
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:377
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:674
 msgid "Flip horizontally"
 msgstr "Horizontaal spiegelen"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:631
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:746
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:705
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:847
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:378
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:675
 msgid "Flip vertically"
 msgstr "Verticaal spiegelen"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:632
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:747
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:706
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:848
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:379
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:676
 msgid "Rotate"
 msgstr "Draaien"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:633
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:707
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:380
 msgid "Shift dots"
 msgstr "Punten verschuiven"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:658
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:782
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:742
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:883
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:403
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:763
 #: src/ui-imgui/joy/joy_setup_window.cpp:398
@@ -5600,20 +5699,20 @@ msgstr "Punten verschuiven"
 msgid "Invert"
 msgstr "Inverteren"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:673
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:790
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:764
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:891
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:412
 msgid "Select exactly two characters to swap them."
 msgstr "Selecteer om te verwisselen precies twee tekens."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:679
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:791
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:770
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:892
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:420
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:774
 msgid "Swap"
 msgstr "Verwisselen"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:694
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:795
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:430
 #, c-format
 msgid ""
@@ -5621,49 +5720,49 @@ msgid ""
 msgstr ""
 "De selectie is te groot om de tekens te kopiëren (hoogstens %u posities)."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:696
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:797
 msgid "The selection cannot be copied."
 msgstr "De selectie kan niet worden gekopieerd."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:715
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:810
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:816
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:911
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:448
 msgid "Nothing to paste: copy characters first (Ctrl+C)."
 msgstr "Niets om te plakken: kopieer eerst tekens (Ctrl+C)."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:725
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:826
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:458
 msgid "The copied characters do not fit into the sheet from here."
 msgstr "De gekopieerde tekens passen vanaf hier niet in het blad."
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:728
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:811
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:829
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:912
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:461
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:792
 msgid "Paste"
 msgstr "Plakken"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:745
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:846
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:674
 msgid "Flip horizontally (H)"
 msgstr "Horizontaal spiegelen (H)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:746
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:847
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:675
 msgid "Flip vertically (V)"
 msgstr "Verticaal spiegelen (V)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:747
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:848
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:676
 msgid "Rotate clockwise (R); the selection must be square"
 msgstr "Rechtsom draaien (R); de selectie moet vierkant zijn"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:748
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:849
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:677
 msgid "Shift left"
 msgstr "Naar links schuiven"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:748
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:849
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:677
 msgid ""
 "Shift the dots left; the dot that falls out comes back on the other side "
@@ -5672,12 +5771,12 @@ msgstr ""
 "Punten naar links verschuiven; het punt dat eruit valt, komt aan de andere "
 "kant terug (Ctrl+Left)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:750
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:851
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:679
 msgid "Shift right"
 msgstr "Naar rechts schuiven"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:751
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:852
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:680
 msgid ""
 "Shift the dots right; the dot that falls out comes back on the other side "
@@ -5686,12 +5785,12 @@ msgstr ""
 "Punten naar rechts verschuiven; het punt dat eruit valt, komt aan de andere "
 "kant terug (Ctrl+Right)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:752
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:853
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:681
 msgid "Shift up"
 msgstr "Omhoog schuiven"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:752
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:853
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:681
 msgid ""
 "Shift the dots up; the dot that falls out comes back on the other side "
@@ -5700,12 +5799,12 @@ msgstr ""
 "Punten omhoog verschuiven; het punt dat eruit valt, komt aan de andere kant "
 "terug (Ctrl+Up)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:754
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:855
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:683
 msgid "Shift down"
 msgstr "Omlaag schuiven"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:754
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:855
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:683
 msgid ""
 "Shift the dots down; the dot that falls out comes back on the other side "
@@ -5714,26 +5813,26 @@ msgstr ""
 "Punten omlaag verschuiven; het punt dat eruit valt, komt aan de andere kant "
 "terug (Ctrl+Down)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:782
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:883
 msgid "Invert the selected characters (Ctrl+I)"
 msgstr "De geselecteerde tekens inverteren (Ctrl+I)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:786
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:887
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:770
 msgid "Clear the selected characters (Delete)"
 msgstr "De geselecteerde tekens wissen (Delete)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:790
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:891
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:775
 msgid "Swap the two selected characters"
 msgstr "De twee geselecteerde tekens verwisselen"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:801
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:902
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:785
 msgid "Copy"
 msgstr "Kopiëren"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:802
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:903
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:786
 msgid ""
 "Copy the selected characters; their bytes also go to the clipboard as text "
@@ -5742,7 +5841,7 @@ msgstr ""
 "De geselecteerde tekens kopiëren; hun bytes gaan ook als tekst naar het "
 "klembord (Ctrl+C)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:809
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:910
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:793
 msgid ""
 "Paste the copied characters at the top left corner of the selection (Ctrl+V)"
@@ -5750,80 +5849,80 @@ msgstr ""
 "De gekopieerde tekens plakken vanaf de linkerbovenhoek van de selectie "
 "(Ctrl+V)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:950
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1064
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1051
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1165
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:664
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:917
 msgid "Draw"
 msgstr "Tekenen"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:950
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1051
 msgid "Pencil (B); the right button draws the background"
 msgstr "Potlood (B); de rechterknop tekent de achtergrond"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:951
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1064
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1052
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1165
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:917
 msgid "Erase"
 msgstr "Gummen"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:951
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1052
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
 msgid "Eraser (E)"
 msgstr "Gum (E)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:952
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1037
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1053
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1138
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:668
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:886
 msgid "Draw line"
 msgstr "Lijn tekenen"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:952
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1053
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:668
 msgid "Line (L)"
 msgstr "Lijn (L)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:953
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1034
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1054
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1135
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:667
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:883
 msgid "Draw rectangle"
 msgstr "Rechthoek tekenen"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:953
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1054
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:667
 msgid "Rectangle (U); hold Shift when releasing for a filled one"
 msgstr "Rechthoek (U); met Shift bij loslaten gevuld"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:955
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1059
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1056
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1160
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:666
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:912
 msgid "Fill"
 msgstr "Vullen"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:955
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1056
 msgid "Fill (G); the right button fills with the background"
 msgstr "Vullen (G); de rechterknop vult met de achtergrond"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:961
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1062
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:646
 msgid "Sheet"
 msgstr "Blad"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:961
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1062
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:646
 msgid "Canvas"
 msgstr "Canvas"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:961
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1062
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:697
 msgid "Screen"
 msgstr "Scherm"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:966
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1067
 msgid ""
 "Show all characters, edit the selected characters on a canvas, or show the "
 "text of the screen"
@@ -5831,7 +5930,7 @@ msgstr ""
 "Alle tekens tonen, de geselecteerde tekens op een canvas bewerken of de "
 "tekst van het scherm tonen"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1313
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1414
 #, c-format
 msgid "x %d  y %d  %s"
 msgstr "x %d  y %d  %s"
@@ -5856,14 +5955,14 @@ msgstr "Bestand: %s"
 msgid "System error: %s"
 msgstr "Systeemfout: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:194
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:229
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2218
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
 #: src/ui-imgui/plotter/plotter_window.cpp:542
 msgid "Cannot open the file for writing."
 msgstr "Het bestand kan niet worden geopend om te schrijven."
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:202
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:230
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2221
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2784
 #: src/ui-imgui/plotter/plotter_window.cpp:552
@@ -5871,7 +5970,7 @@ msgid "Writing to the file failed; the file may be incomplete."
 msgstr ""
 "Schrijven naar het bestand is mislukt; het bestand is mogelijk onvolledig."
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:207
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2224
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2786
 #: src/ui-imgui/plotter/plotter_window.cpp:558
@@ -5880,74 +5979,75 @@ msgstr ""
 "Het sluiten van het bestand is mislukt; de gegevens staan mogelijk niet "
 "volledig op de schijf."
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:234
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:443
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:444
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:453
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:251
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:254
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:463
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:464
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:473
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:922
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2359
 msgid "Export Failed"
 msgstr "Exporteren mislukt"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:973
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2248
 #: src/ui-imgui/plotter/plotter_window.cpp:533
 msgid "The PNG image could not be created."
 msgstr "De PNG-afbeelding kon niet worden gemaakt."
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:249
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:271
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:269
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:291
 msgid "Export characters"
 msgstr "Tekens exporteren"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:293
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
 msgid "This set"
 msgstr "Deze set"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:293
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:299
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:319
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:205
 msgid "Everything"
 msgstr "Alles"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:304
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:519
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1037
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:698
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:324
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:525
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1066
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:708
 msgid "Bit 0 left"
 msgstr "Bit 0 links"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:304
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:519
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1037
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:698
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:324
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:525
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1066
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:708
 msgid "Bit 7 left"
 msgstr "Bit 7 links"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:333
 #, c-format
 msgid "Label in the file: %s"
 msgstr "Label in het bestand: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:332
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:352
 msgid "Export Characters"
 msgstr "Tekens exporteren"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
 msgid "What"
 msgstr "Wat"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:369
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:389
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 msgid "Bit order"
 msgstr "Bitvolgorde"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:361
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:381
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:375
@@ -5955,8 +6055,8 @@ msgstr "Bitvolgorde"
 msgid "Scale"
 msgstr "Schaal"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:366
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:386
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
@@ -5964,86 +6064,86 @@ msgstr "Schaal"
 msgid "Options"
 msgstr "Opties"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:354
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:374
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1044
 msgid "PNG image"
 msgstr "PNG-afbeelding"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:354
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:374
 msgid "ASM source"
 msgstr "ASM-broncode"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:354
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:374
 msgid "Hex text"
 msgstr "Hextekst"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:359
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2301
 msgid "Whole sheet"
 msgstr "Heel vel"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:367
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:387
 msgid "Grid##cg_exp_grid"
 msgstr "Raster##cg_exp_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:399
 msgid "Cancel##cg_exp_cancel"
 msgstr "Annuleren##cg_exp_cancel"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:380
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:400
 msgid "Copy##cg_exp_copy"
 msgstr "Kopiëren##cg_exp_copy"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:381
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:401
 msgid "Save...##cg_exp_save"
 msgstr "Opslaan...##cg_exp_save"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:401
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:421
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1100
 msgid "Copied to the clipboard."
 msgstr "Naar het klembord gekopieerd."
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:403
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:444
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:423
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:464
 msgid "There are no characters to export."
 msgstr "Er zijn geen tekens om te exporteren."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:251
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1251
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:252
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1306
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:245
 msgid "The file is empty."
 msgstr "Het bestand is leeg."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:254
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:255
 msgid "There is no whole character at this position."
 msgstr "Op deze positie staat geen heel teken."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:257
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:258
 msgid "The file does not contain that many characters from this position."
 msgstr "Het bestand bevat vanaf deze positie niet zoveel tekens."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:260
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:261
 msgid "The characters do not fit into the target."
 msgstr "De tekens passen niet in het doel."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:263
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:264
 msgid "The data do not hold a whole character generator from this position."
 msgstr "De gegevens bevatten vanaf deze positie geen volledige tekengenerator."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:266
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:267
 msgid "The file is shorter than an MZF header."
 msgstr "Het bestand is korter dan een MZF-header."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:269
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:270
 msgid "The body size in the MZF header does not match the file."
 msgstr ""
 "De grootte van de body in de MZF-header komt niet overeen met het bestand."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:272
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:273
 msgid "The address is outside the MZF body."
 msgstr "Het adres ligt buiten de MZF-body."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:275
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:276
 #, c-format
 msgid ""
 "The image must be 256 dots wide and 8 to 128 dots high in multiples of 8 (it "
@@ -6052,30 +6152,30 @@ msgstr ""
 "De afbeelding moet 256 punten breed en 8 tot 128 punten hoog zijn in "
 "veelvouden van 8 (ze is %u x %u)."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:278
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:279
 #, c-format
 msgid "The dot at %u, %u is partly transparent."
 msgstr "Het punt op %u, %u is gedeeltelijk transparant."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:281
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:282
 #, c-format
 msgid ""
 "The dot at %u, %u has the color #%06X; only black and white are allowed."
 msgstr ""
 "Het punt op %u, %u heeft de kleur #%06X; alleen zwart en wit zijn toegestaan."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:439
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1283
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:445
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1338
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:584
 msgid "Save characters"
 msgstr "Tekens opslaan"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:450
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:456
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:577
 msgid "Save Characters"
 msgstr "Tekens opslaan"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:627
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:468
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
@@ -6090,41 +6190,41 @@ msgstr "Tekens opslaan"
 msgid "From"
 msgstr "Van"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
 msgid "Count"
 msgstr "Aantal"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:477
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:483
 msgid "Binary"
 msgstr "Binair"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:477
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:483
 msgid "PNG sheet (32 characters per row)"
 msgstr "PNG-vel (32 tekens per rij)"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:491
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:497
 msgid "Everything##cg_chars_save_all"
 msgstr "Alles##cg_chars_save_all"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:497
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:503
 msgid "Set 1##cg_chars_save_set1"
 msgstr "Set 1##cg_chars_save_set1"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:502
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:508
 msgid "Set 2##cg_chars_save_set2"
 msgstr "Set 2##cg_chars_save_set2"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:511
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:517
 msgid "Selection##cg_chars_save_sel"
 msgstr "Selectie##cg_chars_save_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:517
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:523
 msgid "The selection is not a continuous range of characters."
 msgstr "De selectie is geen aaneengesloten reeks tekens."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:521
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:527
 msgid ""
 "Bit 0 left: emulator ROM files and MZ-800 memory. Bit 7 left: PCG-700 and "
 "MZ-1500 data and many other tools."
@@ -6132,80 +6232,80 @@ msgstr ""
 "Bit 0 links: ROM-bestanden van de emulator en geheugen van de MZ-800. Bit 7 "
 "links: gegevens van PCG-700 en MZ-1500 en veel andere hulpmiddelen."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:524
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:530
 #, c-format
 msgid "File size: %u B"
 msgstr "Bestandsgrootte: %u B"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:531
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:537
 #, c-format
 msgid "Black and white image %u x %u dots; it can be loaded back."
 msgstr "Zwart-witafbeelding van %u x %u punten; kan weer worden geladen."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:537
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:543
 msgid "Cancel##cg_chars_save_cancel"
 msgstr "Annuleren##cg_chars_save_cancel"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:538
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:544
 msgid "Save...##cg_chars_save_ok"
 msgstr "Opslaan...##cg_chars_save_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:650
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1111
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:656
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1140
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:416
 #, c-format
 msgid "The file is not a PNG image that can be read (%s)."
 msgstr "Het bestand is geen leesbare PNG-afbeelding (%s)."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:673
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:678
 msgid "The characters already match the file."
 msgstr "De tekens komen al overeen met het bestand."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:677
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1268
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1279
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1280
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:682
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1323
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1334
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1335
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:447
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:579
 msgid "Load characters"
 msgstr "Tekens laden"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:679
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:685
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:449
 #, c-format
 msgid "Characters loaded: %u."
 msgstr "Geladen tekens: %u."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:928
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:957
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:651
 msgid "Load Characters"
 msgstr "Tekens laden"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:965
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:994
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:731
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1562
 #, c-format
 msgid "%u B"
 msgstr "%u B"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:968
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:997
 #, c-format
 msgid "%u x %u dots = %u characters"
 msgstr "%u x %u punten = %u tekens"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 msgid "Read as"
 msgstr "Lezen als"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 msgid "Position"
 msgstr "Positie"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 msgid "Take"
 msgstr "Nemen"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:633
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:624
@@ -6214,43 +6314,43 @@ msgstr "Nemen"
 msgid "To"
 msgstr "Tot"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:979
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1008
 msgid "Raw file"
 msgstr "Heel bestand"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:979
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1008
 msgid "MZF body"
 msgstr "MZF-body"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:998
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1027
 #, c-format
 msgid "Load address 0x%04X, size 0x%04X, start 0x%04X"
 msgstr "Laadadres 0x%04X, grootte 0x%04X, start 0x%04X"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1004
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1033
 msgid "Offset in body"
 msgstr "Offset in body"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1045
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1074
 msgid "In file order"
 msgstr "In bestandsvolgorde"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1045
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1074
 msgid "By display code"
 msgstr "Op displaycode"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1085
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1114
 msgid "Preview: if the characters look mirrored, switch the bit order."
 msgstr "Voorbeeld: als de tekens gespiegeld lijken, wissel dan de bitvolgorde."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1091
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1120
 #, c-format
 msgid "%u character will be loaded into %s - %s."
 msgid_plural "%u characters will be loaded into %s - %s."
 msgstr[0] "%u teken wordt geladen in %s - %s."
 msgstr[1] "%u tekens worden geladen in %s - %s."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1095
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1124
 #, c-format
 msgid ""
 "The data do not end on a character boundary; the last %u byte is not used."
@@ -6263,41 +6363,40 @@ msgstr[1] ""
 "De gegevens eindigen niet op een tekengrens; de laatste %u bytes worden niet "
 "gebruikt."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1139
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1168
 msgid "Cancel##cg_chars_load_cancel"
 msgstr "Annuleren##cg_chars_load_cancel"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1140
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1169
 msgid "Load##cg_chars_load_ok"
 msgstr "Laden##cg_chars_load_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1232
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1246
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1295
 msgid "The file is larger than 4 MB."
 msgstr "Het bestand is groter dan 4 MB."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1240
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1300
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:508
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:595
 msgid "Cannot read the file."
 msgstr "Het bestand kan niet worden gelezen."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1309
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1310
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:338
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:341
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:528
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:529
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1364
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1365
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:364
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:367
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:554
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:555
 #: src/ui-imgui/plotter/plotter_window.cpp:809
 msgid "Save Failed"
 msgstr "Opslaan mislukt"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1310
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1365
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:740
 msgid "The character set could not be created."
 msgstr "De tekenset kon niet worden gemaakt."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1323
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1378
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:755
 msgid "Load Failed"
 msgstr "Laden mislukt"
@@ -6331,93 +6430,93 @@ msgstr ""
 "De geïnstalleerde ROM komt van de CMT-hack. Zet de CMT-hack uit of gebruik "
 "Save as ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:225
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:234
 msgid "The characters already match the installed ROM."
 msgstr "De tekens komen al overeen met de geïnstalleerde ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:228
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:237
 msgid "Revert CG-ROM"
 msgstr "CG-ROM terugzetten"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:266
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:285
 msgid "The CG-RAM already matches the CG-ROM."
 msgstr "Het CG-RAM komt al overeen met het CG-ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:269
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:288
 msgid "Copy to CG-RAM"
 msgstr "Kopiëren naar CG-RAM"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:338
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:364
 msgid "The ROM image could not be created."
 msgstr "Het ROM-image kon niet worden gemaakt."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:347
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:373
 #, c-format
 msgid "Saved to %s; selecting it as the user-defined ROM."
 msgstr ""
 "Opgeslagen in %s; wordt geselecteerd als door gebruiker gedefinieerde ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:350
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:376
 #, c-format
 msgid "Saved to %s, but the user-defined ROM could not be selected."
 msgstr ""
 "Opgeslagen in %s, maar de door gebruiker gedefinieerde ROM kon niet worden "
 "geselecteerd."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:408
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:434
 msgid "CG-ROM##cg_rom"
 msgstr "CG-ROM##cg_rom"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:408
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:434
 msgid "Revert, copy or save the CG-ROM"
 msgstr "Het CG-ROM terugzetten, kopiëren of opslaan"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:416
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:442
 msgid "Revert selection##cg_rom_rv_sel"
 msgstr "Selectie terugzetten##cg_rom_rv_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:417
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:443
 msgid "Revert everything##cg_rom_rv_all"
 msgstr "Alles terugzetten##cg_rom_rv_all"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:426
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:452
 msgid "Copy to CG-RAM##cg_rom_copy"
 msgstr "Kopiëren naar CG-RAM##cg_rom_copy"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:431
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:457
 msgid "Selection##cg_rom_cp_sel"
 msgstr "Selectie##cg_rom_cp_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:432
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:458
 msgid "Everything##cg_rom_cp_all"
 msgstr "Alles##cg_rom_cp_all"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:439
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:465
 msgid "Save as ROM...##cg_rom_save"
 msgstr "Opslaan als ROM...##cg_rom_save"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:447
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:473
 msgid "Use as user-defined ROM...##cg_rom_use"
 msgstr "Gebruiken als door gebruiker gedefinieerde ROM...##cg_rom_use"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:468
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:494
 msgid "Revert##cg_rom_confirm_ok"
 msgstr "Terugzetten##cg_rom_confirm_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:472
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:498
 #, c-format
 msgid "Return the whole CG-ROM to the installed ROM (%s)?"
 msgstr "Het hele CG-ROM terugzetten naar de geïnstalleerde ROM (%s)?"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:475
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:501
 msgid "Replace the whole CG-RAM with the CG-ROM patterns?"
 msgstr "Het hele CG-RAM vervangen door de patronen uit het CG-ROM?"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:476
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:502
 msgid "Copy##cg_rom_confirm_ok"
 msgstr "Kopiëren##cg_rom_confirm_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:486
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:512
 msgid ""
 "The CMT hack ROM setting of the user-defined ROM changes from Custom to "
 "Default."
@@ -6425,7 +6524,7 @@ msgstr ""
 "De CMT-hack-ROM-instelling van de gebruikers-ROM verandert van Aangepast "
 "naar Standaard."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:488
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:514
 msgid ""
 "The CMT hack ROM setting of the user-defined ROM changes from Custom to "
 "Disabled."
@@ -6433,7 +6532,7 @@ msgstr ""
 "De CMT-hack-ROM-instelling van de gebruikers-ROM verandert van Aangepast "
 "naar Uitgeschakeld."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:497
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:523
 msgid ""
 "Save the installed monitor ROM together with this CG-ROM as one 16 KB ROM "
 "file and select it as the user-defined ROM? The user-defined ROM settings "
@@ -6444,43 +6543,43 @@ msgstr ""
 "instellingen van de door gebruiker gedefinieerde ROM wijzen dan naar het "
 "nieuwe bestand."
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:500
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:526
 msgid "Save and use...##cg_rom_confirm_ok"
 msgstr "Opslaan en gebruiken...##cg_rom_confirm_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:516
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:542
 msgid "Save as ROM"
 msgstr "Opslaan als ROM"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:520
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:546
 msgid "Use as user-defined ROM"
 msgstr "Gebruiken als door gebruiker gedefinieerde ROM"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:529
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:555
 msgid "The CG-ROM is not available."
 msgstr "Het CG-ROM is niet beschikbaar."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:226
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:234
 msgid "The displayed source does not hold this character."
 msgstr "De getoonde bron bevat dit teken niet."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:381
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:393
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:394
 #, c-format
 msgid "Cell %u, %u (%u)"
 msgstr "Cel %u, %u (%u)"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:382
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:394
 #, c-format
 msgid "Character 0x%02X, set %u"
 msgstr "Teken 0x%02X, set %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:383
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:395
 #, c-format
 msgid "Attribute 0x%02X"
 msgstr "Attribuut 0x%02X"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:397
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:409
 msgid ""
 "Display mode 0x0C to 0x0F: the machine draws the cells differently; the map "
 "shows the characters only."
@@ -6488,7 +6587,7 @@ msgstr ""
 "Weergavemodus 0x0C tot 0x0F: de machine tekent de cellen anders; de kaart "
 "toont alleen de tekens."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:402
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:414
 msgid ""
 "The text layout changes during the frame; the map shows the row start of "
 "each text row."
@@ -6496,7 +6595,7 @@ msgstr ""
 "De tekstindeling verandert tijdens het beeld; de kaart toont het begin van "
 "elke tekstregel."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:407
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:419
 msgid ""
 "An expansion device draws the screen; the map shows the 40 x 25 text of the "
 "machine."
@@ -6504,23 +6603,23 @@ msgstr ""
 "Een uitbreidingsapparaat tekent het scherm; de kaart toont de 40 x 25 tekst "
 "van de machine."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:412
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:424
 msgid ""
 "The PCG layer is on; the map shows the text layer only (see the PCG Editor)."
 msgstr ""
 "De PCG-laag staat aan; de kaart toont alleen de tekstlaag (zie PCG Editor)."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:587
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:599
 msgid "Screen is in MZ-800 mode: there is no text on the screen."
 msgstr ""
 "Het scherm staat in de MZ-800-modus: er staat geen tekst op het scherm."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:587
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:997
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:599
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1007
 msgid "Screen text is not available."
 msgstr "De schermtekst is niet beschikbaar."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:634
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:646
 #, c-format
 msgid "x %u  y %u  %u:%02X"
 msgstr "x %u  y %u  %u:%02X"
@@ -6561,73 +6660,73 @@ msgstr "Op het scherm: %d"
 msgid "%s  x %u  y %u"
 msgstr "%s  x %u  y %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:416
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:418
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:392
 msgid "CG-RAM"
 msgstr "CG-RAM"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:420
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:422
 msgid "PCG-700 RAM"
 msgstr "PCG-700 RAM"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:422
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:424
 msgid "PCG-700 effective generator"
 msgstr "PCG-700 effectieve generator"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:424
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:426
 msgid "Memory region"
 msgstr "Geheugenregio"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:430
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:432
 #: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:132
 msgid "The PCG-700 is not connected."
 msgstr "De PCG-700 is niet aangesloten."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:431
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:433
 msgid "The selected region is not available."
 msgstr "De gekozen regio is niet beschikbaar."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:432
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:434
 msgid "This source is not available."
 msgstr "Deze bron is niet beschikbaar."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:445
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:447
 #, c-format
 msgid "Source: %s"
 msgstr "Bron: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:490
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1108
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:492
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1118
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:568
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
 msgid "Frozen"
 msgstr "Bevroren"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:490
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:492
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:568
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:169
 msgid "Freeze"
 msgstr "Bevriezen"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:491
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:493
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:569
 msgid "Freeze the view (F)"
 msgstr "Weergave bevriezen (F)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:500
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:502
 msgid "Export...##cg_export"
 msgstr "Exporteren...##cg_export"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:500
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:502
 msgid "Save the characters as a PNG image, ASM source or hex text"
 msgstr "De tekens opslaan als PNG-afbeelding, ASM-broncode of hextekst"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/plotter/plotter_window.cpp:188
 msgid "Black"
 msgstr "Zwart"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
@@ -6635,7 +6734,7 @@ msgstr "Zwart"
 msgid "Blue"
 msgstr "Blauw"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
@@ -6643,11 +6742,11 @@ msgstr "Blauw"
 msgid "Red"
 msgstr "Rood"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 msgid "Magenta"
 msgstr "Magenta"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
@@ -6658,40 +6757,40 @@ msgstr "Magenta"
 msgid "Green"
 msgstr "Groen"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 msgid "Cyan"
 msgstr "Cyaan"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 msgid "Yellow"
 msgstr "Geel"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:56
 msgid "White"
 msgstr "Wit"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:651
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:661
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:409
 #, c-format
 msgid "Region: %s"
 msgstr "Regio: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:694
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:704
 msgid "Move by one byte (Ctrl+Left / Ctrl+Right)"
 msgstr "Eén byte verschuiven (Ctrl+Left / Ctrl+Right)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:695
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:705
 msgid "Move by one character"
 msgstr "Eén teken verschuiven"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:703
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:713
 msgid "Which bit of a byte is the left dot of the character"
 msgstr "Welke bit van een byte het linker punt van het teken is"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:787
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:825
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:942
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:797
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:835
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:952
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:821
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
@@ -6699,9 +6798,9 @@ msgstr "Welke bit van een byte het linker punt van het teken is"
 msgid "Fit"
 msgstr "Passend"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:788
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:827
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:944
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:798
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:837
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:954
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:822
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:287
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:242
@@ -6710,87 +6809,87 @@ msgstr "Passend"
 msgid "Zoom: %s"
 msgstr "Zoom: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:792
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:802
 msgid "Grid##cg_cnv_grid"
 msgstr "Raster##cg_cnv_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:793
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:803
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:827
 msgid "Lines between dots (from 6 px per dot)"
 msgstr "Lijnen tussen punten (vanaf 6 px per punt)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:795
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:961
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:805
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:971
 #, c-format
 msgid "Ink: %s"
 msgstr "Inkt: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:798
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:965
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:808
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:975
 #, c-format
 msgid "Paper: %s"
 msgstr "Papier: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:825
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:942
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:835
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:952
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1161
 msgid "Fit width"
 msgstr "Passend in breedte"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:833
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:843
 msgid "Grid##cg_scr_grid"
 msgstr "Raster##cg_scr_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:835
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:845
 msgid "Lines between cells (from zoom 2x)"
 msgstr "Lijnen tussen de cellen (vanaf zoom 2x)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:845
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:976
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:855
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:986
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1185
 msgid "Highlight:"
 msgstr "Markeren:"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:848
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:858
 msgid "Selected characters##cg_scr_hl_sel"
 msgstr "Geselecteerde tekens##cg_scr_hl_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:850
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:860
 msgid "Outline the cells that show a character selected on the sheet"
 msgstr "De cellen omlijnen die een op het vel geselecteerd teken tonen"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:906
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:916
 #, c-format
 msgid "Width: %s"
 msgstr "Breedte: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:927
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:937
 msgid "Sets"
 msgstr "Sets"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:929
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:939
 msgid "Stacked"
 msgstr "Onder elkaar"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:929
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:939
 msgid "Side by side"
 msgstr "Naast elkaar"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:950
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:960
 msgid "Grid##cg_grid"
 msgstr "Raster##cg_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:951
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:961
 msgid "Lines between characters (from zoom 2x)"
 msgstr "Lijnen tussen tekens (vanaf zoom 2x)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:981
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:991
 msgid "Differs from reference##cg_hl_differs"
 msgstr "Wijkt af van referentie##cg_hl_differs"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:985
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:995
 msgid ""
 "Dim characters that are the same as in the reference chosen on the Compare "
 "card"
@@ -6798,24 +6897,24 @@ msgstr ""
 "Tekens dimmen die gelijk zijn aan de referentie gekozen op de kaart "
 "Vergelijken"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:988
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:998
 msgid "Changed##cg_hl_changed"
 msgstr "Gewijzigd##cg_hl_changed"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:990
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1000
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1193
 msgid "Mark characters changed in the last frames"
 msgstr "Tekens markeren die in de laatste beelden zijn gewijzigd"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:994
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1004
 msgid "Used on screen##cg_hl_used"
 msgstr "Op het scherm##cg_hl_used"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:998
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1008
 msgid "Dim characters that are not on the screen"
 msgstr "Tekens dimmen die niet op het scherm staan"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1040
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1050
 msgid ""
 "Screen is in MZ-800 mode: this memory holds picture data; editing changes "
 "the picture."
@@ -6823,12 +6922,12 @@ msgstr ""
 "Het scherm staat in MZ-800-modus: dit geheugen bevat beeldgegevens; bewerken "
 "verandert het beeld."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1045
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1055
 msgid "PCG-700 display is off: the screen is drawn from the CG-ROM."
 msgstr ""
 "De PCG-700-weergave staat uit: het scherm wordt uit het CG-ROM getekend."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1052
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1062
 msgid ""
 "The MZ-800 never draws from the CG-ROM. An edit shows on the screen after "
 "the CG-ROM is copied to the CG-RAM (cold start, or Copy to CG-RAM). Programs "
@@ -6838,11 +6937,11 @@ msgstr ""
 "scherm nadat het CG-ROM naar het CG-RAM is gekopieerd (koude start, of "
 "Kopiëren naar CG-RAM). Programma's lezen het CG-ROM als data."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1054
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1064
 msgid "Copy to CG-RAM##cg_notice_copy"
 msgstr "Kopiëren naar CG-RAM##cg_notice_copy"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1059
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1069
 msgid ""
 "PCG-700 display is on: codes 0x80 to 0xFF are drawn from the PCG-700 RAM, "
 "not from the CG-ROM."
@@ -6850,24 +6949,24 @@ msgstr ""
 "Weergave vanuit de PCG-700 staat aan: codes 0x80 tot 0xFF worden getekend "
 "uit het RAM van de PCG-700, niet uit het CG-ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1105
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1115
 #, c-format
 msgid "Blank: %u    Differs: %u    Changed: %u    Used: %u"
 msgstr "Leeg: %u    Afwijkend: %u    Gewijzigd: %u    Gebruikt: %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1107
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1117
 #, c-format
 msgid "Blank: %u    Differs: %u    Changed: %u"
 msgstr "Leeg: %u    Afwijkend: %u    Gewijzigd: %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1108
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1118
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:706
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
 msgid "Live"
 msgstr "Live"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1114
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1124
 #, c-format
 msgid ""
 "The CG-ROM differs from the installed ROM (%s). The edit is lost when a ROM "
@@ -6877,11 +6976,11 @@ msgstr ""
 "verloren wanneer opnieuw een ROM wordt geïnstalleerd of de emulator stopt; "
 "sla haar op met CG-ROM > Opslaan als ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1125
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1135
 msgid "CG-ROM modified"
 msgstr "CG-ROM gewijzigd"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1193
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1203
 msgid "Character Generator"
 msgstr "Character Generator"
 
@@ -7304,8 +7403,8 @@ msgstr "Disassembleert het bereik Van - Tot (F5)."
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:645
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:485
-#: src/ui-imgui/topmenu/menu_debugger.cpp:160
-#: src/ui-imgui/topmenu/menu_debugger.cpp:502
+#: src/ui-imgui/topmenu/menu_debugger.cpp:161
+#: src/ui-imgui/topmenu/menu_debugger.cpp:503
 msgid "Symbols"
 msgstr "Symbolen"
 
@@ -8225,7 +8324,7 @@ msgstr "Groeperen op###evw_group_by"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2284
 #: src/ui-imgui/joy/joy_setup_window.cpp:512
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:134
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:362
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:779
 msgid "None"
 msgstr "Geen"
 
@@ -9002,7 +9101,7 @@ msgid "mounted"
 msgstr "geplaatst"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:457
-#: src/ui-imgui/topmenu/menu_debugger.cpp:628
+#: src/ui-imgui/topmenu/menu_debugger.cpp:629
 msgid "Storage"
 msgstr "Opslag"
 
@@ -9056,10 +9155,10 @@ msgstr "Imagegrootte"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:568
 #: src/ui-imgui/debugger/ide8_window.cpp:179
-#: src/ui-imgui/debugger/ramdisk_window.cpp:170
+#: src/ui-imgui/debugger/ramdisk_window.cpp:172
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:335
 #: src/ui-imgui/plotter/plotter_window.cpp:732
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:258
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:268
 msgid "Connected"
 msgstr "Verbonden"
 
@@ -9070,20 +9169,20 @@ msgid "Not connected"
 msgstr "Niet verbonden"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:609
-#: src/ui-imgui/topmenu/menu_debugger.cpp:631
+#: src/ui-imgui/topmenu/menu_debugger.cpp:632
 msgid "FDC State"
 msgstr "FDC State"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:628
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:477
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:366
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:783
 msgid "FDC0 (standard)"
 msgstr "FDC0 (standaard)"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:628
 #: src/ui-imgui/debugger/ioview/io_window.cpp:225
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:483
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:370
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:787
 msgid "FDC1 (secondary)"
 msgstr "FDC1 (secundair)"
 
@@ -9258,14 +9357,6 @@ msgstr "PCG enable-bits gezet in VRAM maar DMD-modus = MZ-700"
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:248
 msgid "(PCG overlay is inactive in this frame)."
 msgstr "(PCG-overlay is inactief in dit frame)."
-
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:273
-#: src/ui-imgui/debugger/gdg_window_mz800.cpp:312
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
-msgid "Palette"
-msgstr "Palet"
 
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:294
 #, c-format
@@ -10361,7 +10452,7 @@ msgstr ""
 "overgedragen sector"
 
 #: src/ui-imgui/debugger/ide8_window.cpp:282
-#: src/ui-imgui/topmenu/menu_debugger.cpp:649
+#: src/ui-imgui/topmenu/menu_debugger.cpp:650
 msgid "IDE8 State"
 msgstr "IDE8 State"
 
@@ -12086,7 +12177,7 @@ msgid "   Snapshots at pause: %d"
 msgstr "   Momentopnamen bij pauze: %d"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1048
-#: src/ui-imgui/topmenu/menu_debugger.cpp:422
+#: src/ui-imgui/topmenu/menu_debugger.cpp:423
 msgid "Memory Diff"
 msgstr "Geheugen-diff"
 
@@ -12552,8 +12643,8 @@ msgstr "Buffer voor zoekpatroon"
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:212
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2329
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2331
-#: src/ui-imgui/topmenu/menu_debugger.cpp:122
-#: src/ui-imgui/topmenu/menu_debugger.cpp:364
+#: src/ui-imgui/topmenu/menu_debugger.cpp:123
+#: src/ui-imgui/topmenu/menu_debugger.cpp:365
 msgid "Memory Browser"
 msgstr "Geheugenbrowser"
 
@@ -12601,7 +12692,7 @@ msgstr ""
 "de Geheugenbrowser."
 
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:514
-#: src/ui-imgui/topmenu/menu_debugger.cpp:443
+#: src/ui-imgui/topmenu/menu_debugger.cpp:444
 msgid "Char Inserter"
 msgstr "Tekeninvoer"
 
@@ -12977,7 +13068,7 @@ msgid "Expansion device"
 msgstr "Uitbreidingsapparaat"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:367
-#: src/ui-imgui/debugger/ramdisk_window.cpp:194
+#: src/ui-imgui/debugger/ramdisk_window.cpp:196
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1015
 msgid "Bank"
 msgstr "Bank"
@@ -14440,7 +14531,7 @@ msgid "Auto refresh at every CPU step"
 msgstr "Auto-refresh bij elke CPU-stap"
 
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:848
-#: src/ui-imgui/topmenu/menu_debugger.cpp:59
+#: src/ui-imgui/topmenu/menu_debugger.cpp:60
 msgid "Windows"
 msgstr "Vensters"
 
@@ -15393,10 +15484,6 @@ msgstr "Exporteren...##pcg_sel_export"
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1936
 msgid "Export the selected characters as assembler source or hex"
 msgstr "De geselecteerde tekens exporteren als assemblerbroncode of hex"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
-msgid "Port 0xF1"
-msgstr "Poort 0xF1"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1980
 #, c-format
@@ -16523,8 +16610,8 @@ msgid "Virtual"
 msgstr "Virtueel"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:221
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:385
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:274
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:413
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:647
 msgid "Unicard"
 msgstr "Unicard"
 
@@ -16575,7 +16662,7 @@ msgstr "Koppositie (bytes)"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:361
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:299
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:503
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:535
 msgid "Storage mode"
 msgstr "Opslagmodus"
 
@@ -16653,7 +16740,7 @@ msgid "MZF body size"
 msgstr "Grootte MZF-body"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:461
-#: src/ui-imgui/topmenu/menu_debugger.cpp:637
+#: src/ui-imgui/topmenu/menu_debugger.cpp:638
 msgid "QDisk State"
 msgstr "QDisk State"
 
@@ -16673,61 +16760,61 @@ msgstr "ROM (alleen-lezen)"
 msgid "fixed"
 msgstr "vast"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:162
 #: src/ui-imgui/debugger/ramdisk_window.cpp:164
+#: src/ui-imgui/debugger/ramdisk_window.cpp:166
 msgid "MZ-1R18 (Standard)"
 msgstr "MZ-1R18 (Standaard)"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:162
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:100
+#: src/ui-imgui/debugger/ramdisk_window.cpp:164
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:122
 msgid "Pezik 0xE8 - 0xEF"
 msgstr "Pezik 0xE8 - 0xEF"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:162
 #: src/ui-imgui/debugger/ramdisk_window.cpp:164
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:111
+#: src/ui-imgui/debugger/ramdisk_window.cpp:166
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:133
 msgid "Pezik 0x68 - 0x6F"
 msgstr "Pezik 0x68 - 0x6F"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:182
+#: src/ui-imgui/debugger/ramdisk_window.cpp:184
 msgid "Mask of the bank number; the number of banks is the mask plus one"
 msgstr "Masker van het banknummer; het aantal banken is het masker plus één"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:187
+#: src/ui-imgui/debugger/ramdisk_window.cpp:189
 msgid "Number of banks x bank size"
 msgstr "Aantal banken x bankgrootte"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:204
+#: src/ui-imgui/debugger/ramdisk_window.cpp:206
 msgid "Address latch"
 msgstr "Adreslatch"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:210
+#: src/ui-imgui/debugger/ramdisk_window.cpp:212
 msgid "Enabled ports"
 msgstr "Ingeschakelde poorten"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:211
+#: src/ui-imgui/debugger/ramdisk_window.cpp:213
 msgid "Port mask: bit n enables the port base + n"
 msgstr "Poortmasker: bit n schakelt de poort basis + n in"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:217
+#: src/ui-imgui/debugger/ramdisk_window.cpp:219
 msgid "Backed by file"
 msgstr "Bestandsondersteund"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:223
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:258
+#: src/ui-imgui/debugger/ramdisk_window.cpp:225
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:268
 msgid "Backup file"
 msgstr "Back-upbestand"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:232
+#: src/ui-imgui/debugger/ramdisk_window.cpp:234
 msgid "Buffer"
 msgstr "Buffer"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:237
+#: src/ui-imgui/debugger/ramdisk_window.cpp:239
 msgid "allocated"
 msgstr "toegewezen"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:258
-#: src/ui-imgui/topmenu/menu_debugger.cpp:643
+#: src/ui-imgui/debugger/ramdisk_window.cpp:260
+#: src/ui-imgui/topmenu/menu_debugger.cpp:644
 msgid "Memory Disk State"
 msgstr "Memory Disk State"
 
@@ -16750,7 +16837,7 @@ msgid "NMI (return address)"
 msgstr "NMI (terugkeeradres)"
 
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:167
-#: src/ui-imgui/topmenu/menu_debugger.cpp:60
+#: src/ui-imgui/topmenu/menu_debugger.cpp:61
 msgid "Debugger"
 msgstr "Debugger"
 
@@ -18421,29 +18508,29 @@ msgstr "Disassembly #1"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4176
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:113
-#: src/ui-imgui/topmenu/menu_debugger.cpp:176
-#: src/ui-imgui/topmenu/menu_debugger.cpp:475
+#: src/ui-imgui/topmenu/menu_debugger.cpp:177
+#: src/ui-imgui/topmenu/menu_debugger.cpp:476
 msgid "Disassembly #2"
 msgstr "Disassembly #2"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4177
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:114
-#: src/ui-imgui/topmenu/menu_debugger.cpp:181
-#: src/ui-imgui/topmenu/menu_debugger.cpp:480
+#: src/ui-imgui/topmenu/menu_debugger.cpp:182
+#: src/ui-imgui/topmenu/menu_debugger.cpp:481
 msgid "Disassembly #3"
 msgstr "Disassembly #3"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4178
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:115
-#: src/ui-imgui/topmenu/menu_debugger.cpp:186
-#: src/ui-imgui/topmenu/menu_debugger.cpp:485
+#: src/ui-imgui/topmenu/menu_debugger.cpp:187
+#: src/ui-imgui/topmenu/menu_debugger.cpp:486
 msgid "Disassembly #4"
 msgstr "Disassembly #4"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4179
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:116
-#: src/ui-imgui/topmenu/menu_debugger.cpp:191
-#: src/ui-imgui/topmenu/menu_debugger.cpp:490
+#: src/ui-imgui/topmenu/menu_debugger.cpp:192
+#: src/ui-imgui/topmenu/menu_debugger.cpp:491
 msgid "Disassembly #5"
 msgstr "Disassembly #5"
 
@@ -19372,12 +19459,12 @@ msgid "View##stack_menu_view"
 msgstr "Weergave##stack_menu_view"
 
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:715
-#: src/ui-imgui/topmenu/menu_debugger.cpp:275
+#: src/ui-imgui/topmenu/menu_debugger.cpp:276
 msgid "Stack Regions"
 msgstr "Stack Regions"
 
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:719
-#: src/ui-imgui/topmenu/menu_debugger.cpp:285
+#: src/ui-imgui/topmenu/menu_debugger.cpp:286
 msgid "Stack History"
 msgstr "Stack History"
 
@@ -19707,8 +19794,8 @@ msgid "View##stack_hist_menu_view"
 msgstr "Weergave##stack_hist_menu_view"
 
 #: src/ui-imgui/debugger/stack_history_window/stack_history_window.cpp:67
-#: src/ui-imgui/topmenu/menu_debugger.cpp:101
-#: src/ui-imgui/topmenu/menu_debugger.cpp:265
+#: src/ui-imgui/topmenu/menu_debugger.cpp:102
+#: src/ui-imgui/topmenu/menu_debugger.cpp:266
 msgid "Stack Monitor"
 msgstr "Stack Monitor"
 
@@ -22389,17 +22476,17 @@ msgid "Replay Control..."
 msgstr "Replay-bediening..."
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:376
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:315
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:341
 msgid "The Quick Disk is set to a mapped directory."
 msgstr "Quick Disk is ingesteld op een gekoppelde map."
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:376
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:315
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:341
 msgid "The Quick Disk is set to a disk image."
 msgstr "Quick Disk is ingesteld op een schijfimage."
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:437
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:304
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:330
 #, c-format
 msgid ""
 "Still checking whether the file exists. Try again in a moment:\n"
@@ -22409,7 +22496,7 @@ msgstr ""
 "%s"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:443
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:310
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:336
 #, c-format
 msgid ""
 "The file no longer exists and was removed from the recent media:\n"
@@ -22420,7 +22507,7 @@ msgstr ""
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:450
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:245
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:299
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:325
 #, c-format
 msgid ""
 "The file path is too long:\n"
@@ -22798,7 +22885,7 @@ msgid "Block - / %d"
 msgstr "Blok - / %d"
 
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:821
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:336
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:362
 msgid "Quick Disk"
 msgstr "Quick Disk"
 
@@ -23011,23 +23098,32 @@ msgstr "Bovenste helft"
 msgid "Lower Half"
 msgstr "Onderste helft"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:220
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:224
 msgid "Select backup file"
 msgstr "Selecteer backup-bestand"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:258
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:235
+msgid ""
+"Backup file not written: another medium writes to the file. Changes are kept "
+"in memory only until you change the Pezik settings."
+msgstr ""
+"Back-upbestand wordt niet geschreven: een ander medium schrijft naar het "
+"bestand. Wijzigingen blijven alleen in het geheugen totdat u de Pezik-"
+"instellingen wijzigt."
+
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:268
 msgid "Ports (hex)"
 msgstr "Poorten (hex)"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:273
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:283
 msgid "PEZIK RAM Disk Settings"
 msgstr "Instellingen PEZIK RAM-disks"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:282
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:292
 msgid "Standard PEZIK"
 msgstr "Standaard PEZIK"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:286
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:296
 msgid "Experimental PEZIK"
 msgstr "Experimentele PEZIK"
 
@@ -23628,7 +23724,7 @@ msgid "HW & Devices"
 msgstr "HW en apparaten"
 
 #: src/ui-imgui/topmenu/devices/menu_devices.cpp:36
-#: src/ui-imgui/topmenu/menu_debugger.cpp:536
+#: src/ui-imgui/topmenu/menu_debugger.cpp:537
 msgid "Bus Map"
 msgstr "Buskaart"
 
@@ -23682,17 +23778,17 @@ msgid "Read-only (FS write-protected)"
 msgstr "Alleen-lezen (FS schrijfbeveiligd)"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:317
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:525
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:557
 msgid "Cached (sync at reset/umount/exit)"
 msgstr "Cached (sync bij reset/umount/exit)"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:322
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:530
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:562
 msgid "Direct (write-through to file)"
 msgstr "Direct (write-through naar bestand)"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:327
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:535
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:567
 msgid "Discard changes (in-RAM, no sync)"
 msgstr "Wijzigingen verwerpen (in-RAM, geen sync)"
 
@@ -23746,8 +23842,8 @@ msgstr "FD-controller"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:449
 #: src/ui-imgui/topmenu/devices/menu_memext.cpp:64
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:338
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:70
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:364
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:90
 msgid "Not Connected"
 msgstr "Niet verbonden"
 
@@ -23963,162 +24059,244 @@ msgstr "Nieuw QD-image aanmaken"
 msgid "qdimage.mzq"
 msgstr "qdimage.mzq"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:343
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:288
+msgid "Managed by the Unicard card: the loader image is read-only (Cached)."
+msgstr ""
+"Beheerd door de Unicard-kaart: de loader-image is alleen-lezen (Cached)."
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:290
+msgid "Managed by the Unicard card: it writes to this image directly (Direct)."
+msgstr ""
+"Beheerd door de Unicard-kaart: die schrijft rechtstreeks naar deze image "
+"(Direct)."
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:292
+msgid ""
+"Managed by the Unicard card: read-only SD card, changes stay in memory only "
+"(Discard)."
+msgstr ""
+"Beheerd door de Unicard-kaart: alleen-lezen SD-kaart, wijzigingen blijven "
+"alleen in het geheugen (Discard)."
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:293
+msgid ""
+"Managed by the Unicard card: a QDF image from qd.cfg is held read-only in "
+"memory (Cached)."
+msgstr ""
+"Beheerd door de Unicard-kaart: een QDF-image uit qd.cfg wordt alleen-lezen "
+"in het geheugen gehouden (Cached)."
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:369
 msgid "MZ 1F11"
 msgstr "MZ 1F11"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:348
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:374
 msgid "Virtual - Mapped Directory"
 msgstr "Virtueel - Gekoppelde map"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:360
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:388
 msgid "Unicard Boot Loader"
 msgstr "Unicard-bootloader"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:373
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:401
 msgid "Empty"
 msgstr "Leeg"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:377
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:405
 msgid "image"
 msgstr "image"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:381
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:409
 msgid "directory"
 msgstr "map"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:388
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:416
 msgid "QD Drive"
 msgstr "QD-station"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:391
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:419
 #, c-format
 msgid " (%s)"
 msgstr " (%s)"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:402
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:430
 msgid "Dir"
 msgstr "Map"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:409
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:437
 #, c-format
 msgid "%s: %s..."
 msgstr "%s: %s..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:413
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:441
 #, c-format
 msgid "%s: %s"
 msgstr "%s: %s"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:423
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:451
 msgid "Mount Image..."
 msgstr "Image koppelen..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:423
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:451
 msgid "Mount Directory..."
 msgstr "Map koppelen..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:437
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:465
 msgid "Unmount"
 msgstr "Ontkoppelen"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:454
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:484
 msgid "Write Protected"
 msgstr "Schrijfbeveiligd"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:460
-msgid "Forced R/O by Unicard - cannot be changed."
-msgstr ""
-"Door Unicard afgedwongen schrijfbeveiliging - kan niet worden gewijzigd."
-
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:470
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:500
 msgid "    [FS R/O]"
 msgstr "    [FS R/O]"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:474
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:504
 msgid ""
 "File on disk is not writable - effective R/O regardless of user setting."
 msgstr ""
 "Bestand op schijf is niet schrijfbaar - effectief R/O ongeacht "
 "gebruikersinstelling."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:487
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:517
 msgid "Save now"
 msgstr "Nu opslaan"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:544
-msgid "Unicard mode is locked to Cached storage."
-msgstr "De Unicard-modus is vastgezet op opslag Cached."
-
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:549
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:581
 msgid "Create New Image..."
 msgstr "Nieuw image aanmaken..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:557
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:589
 msgid "QDisk State (debugger)..."
 msgstr "QDisk State (debugger)..."
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:51
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:52
 msgid "Select SRAM disk image file to open"
 msgstr "Selecteer SRAM-diskimagebestand om te openen"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:56
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:57
 msgid "Select ROM disk image file to open"
 msgstr "Selecteer ROM-diskimagebestand om te openen"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:68
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:83
+msgid ""
+"Another medium (the RAM disk of the Unicard card, MZ-1R18, the other Pezik, "
+"a Quick Disk or a floppy drive) writes to the backup file of this Pezik. "
+"Changes are kept in memory only until you change the Pezik settings."
+msgstr ""
+"Een ander medium (de RAM-disk van de Unicard-kaart, de MZ-1R18, de andere "
+"Pezik, een Quick Disk of een diskettestation) schrijft naar het back-"
+"upbestand van deze Pezik. Wijzigingen blijven alleen in het geheugen totdat "
+"u de Pezik-instellingen wijzigt."
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:88
 msgid "Memory Disk"
 msgstr "Geheugenschijf"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:82
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:102
 msgid "MZ-1R18 Compatible"
 msgstr "MZ-1R18-compatibel"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:118
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:140
 msgid "Pezik Settings..."
 msgstr "Pezik-instellingen..."
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:123
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:147
+msgid "Pezik 0xE8: backup file not written (another medium writes to the file)"
+msgstr ""
+"Pezik 0xE8: back-upbestand wordt niet geschreven (een ander medium schrijft "
+"naar het bestand)"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:148
+msgid "Pezik 0x68: backup file not written (another medium writes to the file)"
+msgstr ""
+"Pezik 0x68: back-upbestand wordt niet geschreven (een ander medium schrijft "
+"naar het bestand)"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:150
 msgid "MZ-1R18 Options"
 msgstr "MZ-1R18-opties"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:127
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:156
+msgid "Backup file not written (another medium writes to the file)"
+msgstr ""
+"Back-upbestand wordt niet geschreven (een ander medium schrijft naar het "
+"bestand)"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:157
+msgid ""
+"Another medium (the RAM disk of the Unicard card, a Pezik, a Quick Disk or a "
+"floppy drive) writes to the backup file of MZ-1R18. Changes are kept in "
+"memory only until you change the MZ-1R18 settings."
+msgstr ""
+"Een ander medium (de RAM-disk van de Unicard-kaart, een Pezik, een Quick "
+"Disk of een diskettestation) schrijft naar het back-upbestand van MZ-1R18. "
+"Wijzigingen blijven alleen in het geheugen totdat u de instellingen van "
+"MZ-1R18 wijzigt."
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:164
+msgid "Backup file not written (state from snapshot)"
+msgstr "Back-upbestand wordt niet geschreven (status uit snapshot)"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:165
+msgid ""
+"The snapshot set a different MZ-1R18 connection, type or size than the "
+"settings. Changes are not saved to the backup file until you change the "
+"MZ-1R18 settings."
+msgstr ""
+"De snapshot heeft voor MZ-1R18 een andere aansluiting, type of grootte "
+"ingesteld dan de instellingen. Wijzigingen worden niet in het back-upbestand "
+"opgeslagen totdat u de MZ-1R18-instellingen wijzigt."
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:166
+msgid ""
+"The snapshot does not contain the SRAM content: a snapshot with a different "
+"size resizes the live memory, so the changes since the last write to the "
+"backup file are lost."
+msgstr ""
+"De snapshot bevat de SRAM-inhoud niet: een snapshot met een andere grootte "
+"past het actieve geheugen aan, zodat de wijzigingen sinds de laatste "
+"schrijfactie naar het back-upbestand verloren gaan."
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:171
 msgid "64 KB"
 msgstr "64 KB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:132
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:176
 msgid "256 KB"
 msgstr "256 KB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:137
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:181
 msgid "512 KB"
 msgstr "512 KB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:142
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:186
 msgid "1 MB"
 msgstr "1 MB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:147
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:191
 msgid "16 MB"
 msgstr "16 MB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:157
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:201
 msgid "Unbacked RAM Disk"
 msgstr "RAM-schijf zonder opslag"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:162
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:206
 msgid "SRAM Emulation"
 msgstr "SRAM-emulatie"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:167
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:211
 msgid "ROM Disk"
 msgstr "ROM-schijf"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:175
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:219
 msgid "RAM Disk File..."
 msgstr "RAM-schijfbestand..."
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:183
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:227
 msgid "Memory Disk State (debugger)..."
 msgstr "Memory Disk State (debugger)..."
 
@@ -24162,46 +24340,276 @@ msgstr " (vergrendeld: plotter verbonden)"
 msgid "Settings for User Defined..."
 msgstr "Instellingen voor gebruikergedefinieerd..."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:86
-msgid "incomplete / inconsistent"
-msgstr "onvolledig / inconsistent"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:87
-msgid "missing '{SD}/unicard/' subdir"
-msgstr "submap '{SD}/unicard/' ontbreekt"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:88
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:102
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:105
 msgid "unknown"
 msgstr "onbekend"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:108
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:103
+msgid "incomplete / inconsistent"
+msgstr "onvolledig / inconsistent"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:104
+msgid "missing '{SD}/unicard/' subdir"
+msgstr "submap '{SD}/unicard/' ontbreekt"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:125
 msgid "Failed to reinitialize SD runtime."
 msgstr "Reinitialiseren van de runtime op de SD-kaart is mislukt."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:114
-msgid "Unicard runtime reinstalled with mgr V2.4 (uc1)."
-msgstr "Unicard-runtime opnieuw geïnstalleerd met mgr V2.4 (uc1)."
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:116
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:124
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:133
+#, c-format
+msgid "Unicard runtime reinstalled with %s."
+msgstr "Unicard-runtime opnieuw geïnstalleerd met %s."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:138
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:147
 msgid "Unicard runtime reinitialization failed."
 msgstr "Reinitialisatie van de Unicard-runtime is mislukt."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:122
-msgid "Unicard runtime reinstalled with mgr V2.11b (uc3)."
-msgstr "Unicard-runtime opnieuw geïnstalleerd met mgr V2.11b (uc3)."
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:131
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:145
 msgid "Unicard runtime files in '{SD}/unicard/' have been reinitialized."
 msgstr ""
 "De Unicard-runtimebestanden in '{SD}/unicard/' zijn opnieuw geïnitialiseerd."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:162
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:194
+msgid "Internet (web ports)"
+msgstr "Internet (webpoorten)"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:195
+msgid ""
+"Default. Public internet addresses on TCP ports 80 and 443. Local network, "
+"this computer and special address ranges are blocked."
+msgstr ""
+"Standaard. Openbare internetadressen op TCP-poorten 80 en 443. Lokaal "
+"netwerk, deze computer en speciale adresbereiken zijn geblokkeerd."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:197
+msgid "Internet and local network"
+msgstr "Internet en lokaal netwerk"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:198
+msgid ""
+"As Internet, plus private networks 10.0.0.0/8, 172.16.0.0/12 and "
+"192.168.0.0/16, TCP ports 80 and 443."
+msgstr ""
+"Als Internet, plus de privénetwerken 10.0.0.0/8, 172.16.0.0/12 en "
+"192.168.0.0/16, TCP-poorten 80 en 443."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:200
+msgid "Custom rules only"
+msgstr "Alleen eigen regels"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:201
+msgid "Only the targets listed in the allowed rules."
+msgstr "Alleen de doelen die in de toegestane regels staan."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:202
+msgid "This computer only"
+msgstr "Alleen deze computer"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:203
+msgid ""
+"Only 127.0.0.0/8 (servers on this computer), all ports. Names are not looked "
+"up in DNS."
+msgstr ""
+"Alleen 127.0.0.0/8 (servers op deze computer), alle poorten. Namen worden "
+"niet via DNS opgezocht."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:206
+msgid ""
+"All addresses and ports except the fixed bans (multicast, documentation "
+"networks, cloud metadata services, the MCP port of the emulator) and the "
+"denied rules. Use only if you trust the program on the MZ."
+msgstr ""
+"Alle adressen en poorten behalve de vaste verboden (multicast, "
+"documentatienetwerken, metadatadiensten van de cloud, de MCP-poort van de "
+"emulator) en de geweigerde regels. Alleen gebruiken als u het programma op "
+"de MZ vertrouwt."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:210
+msgid ""
+"No connections and no DNS lookups. The cable state still decides what the "
+"firmware sees on the network port."
+msgstr ""
+"Geen verbindingen en geen DNS-opvragingen. Wat de firmware op de "
+"netwerkpoort ziet, bepaalt nog steeds de kabelstatus."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:225
+msgid "network profile Off"
+msgstr "netwerkprofiel Uit"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:226
+msgid "offline mode"
+msgstr "offlinemodus"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:227
+msgid "not a unicast address"
+msgstr "geen unicastadres"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:228
+msgid "documentation network"
+msgstr "documentatienetwerk"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:229
+msgid "cloud metadata service"
+msgstr "metadatadienst van de cloud"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:230
+msgid "port reserved for the emulator"
+msgstr "poort gereserveerd voor de emulator"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:231
+msgid "denied rule"
+msgstr "geweigerde regel"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:235
+msgid "this computer, not allowed by the profile"
+msgstr "deze computer, niet toegestaan door het profiel"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:236
+msgid "local network, not allowed by the profile"
+msgstr "lokaal netwerk, niet toegestaan door het profiel"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:237
+msgid "address not allowed by the profile"
+msgstr "adres niet toegestaan door het profiel"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:239
+msgid "port not allowed by the profile"
+msgstr "poort niet toegestaan door het profiel"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:240
+msgid "too many attempts"
+msgstr "te veel pogingen"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:241
+msgid "local name, not looked up"
+msgstr "lokale naam, wordt niet opgezocht"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:242
+msgid "the profile does not look up names"
+msgstr "het profiel zoekt geen namen op"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:243
+msgid "cable unplugged"
+msgstr "kabel losgekoppeld"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:260
+msgid "Network###unicard_network"
+msgstr "Netwerk###unicard_network"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:266
+msgid "Network cable and the rules for the connections of the card."
+msgstr "Netwerkkabel en regels voor de verbindingen van de kaart."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:267
+msgid "The selected firmware has no network port."
+msgstr "De gekozen firmware heeft geen netwerkpoort."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:275
+msgid "Network cable connected###unicard_net_cable"
+msgstr "Netwerkkabel aangesloten###unicard_net_cable"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:282
+msgid ""
+"The card's network port is connected to the network of this computer: a "
+"program on the MZ can connect to servers allowed by the profile below. With "
+"firmware 0.37 the card itself also contacts the MZPico cloud server every "
+"minute. Off: the card has no network."
+msgstr ""
+"De netwerkpoort van de kaart is verbonden met het netwerk van deze computer: "
+"een programma op de MZ kan verbinding maken met servers die het profiel "
+"hieronder toestaat. Met firmware 0.37 neemt de kaart zelf ook elke minuut "
+"contact op met de MZPico-cloudserver. Uit: de kaart heeft geen netwerk."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:289
+msgid "Allowed connections"
+msgstr "Toegestane verbindingen"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:307
+msgid "Advanced rules...###unicard_net_rules_open"
+msgstr "Geavanceerde regels...###unicard_net_rules_open"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:313
+msgid ""
+"Extra allowed and denied targets in addition to the profile. Denied rules "
+"win over everything."
+msgstr ""
+"Extra toegestane en geweigerde doelen naast het profiel. Geweigerde regels "
+"gaan voor alles."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:321
+msgid "Invalid rules, the network is off:"
+msgstr "Ongeldige regels, het netwerk is uit:"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:335
+msgid "name lookup"
+msgstr "naam opzoeken"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:336
+msgid "Last blocked:"
+msgstr "Laatst geblokkeerd:"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:340
+#, c-format
+msgid "Blocked attempts since start: %u"
+msgstr "Geblokkeerde pogingen sinds de start: %u"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:367
+msgid ""
+"The list is too long to edit here and stays unchanged; edit it in the INI "
+"file or over MCP."
+msgstr ""
+"De lijst is te lang om hier te bewerken en blijft ongewijzigd; bewerk hem in "
+"het INI-bestand of via MCP."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:420
+msgid "Unicard network rules"
+msgstr "Unicard-netwerkregels"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:425
+msgid ""
+"Items are separated by commas: target:port. Target is an IPv4 address, a "
+"network such as 192.168.1.0/24, or 'public' (public internet addresses). "
+"Port is a number, a range such as 6500-6510, or *. Names are not allowed. "
+"Example: 192.168.1.50:6502, public:23"
+msgstr ""
+"Items worden gescheiden door komma's: doel:poort. Doel is een IPv4-adres, "
+"een netwerk zoals 192.168.1.0/24, of 'public' (openbare internetadressen). "
+"Poort is een getal, een bereik zoals 6500-6510, of *. Namen zijn niet "
+"toegestaan. Voorbeeld: 192.168.1.50:6502, public:23"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:431
+msgid "Allowed in addition to the profile:"
+msgstr "Toegestaan naast het profiel:"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:434
+msgid "Denied (wins over everything):"
+msgstr "Geweigerd (gaat voor alles):"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:437
+msgid ""
+"Fixed bans that no rule opens: 0.0.0.0/8, multicast, 240.0.0.0/4, "
+"documentation networks, cloud metadata services, port 0 and the MCP port."
+msgstr ""
+"Vaste verboden die geen regel opent: 0.0.0.0/8, multicast, 240.0.0.0/4, "
+"documentatienetwerken, metadatadiensten van de cloud, poort 0 en de MCP-"
+"poort."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:443
+msgid "OK##unicard_net_rules_ok"
+msgstr "OK##unicard_net_rules_ok"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:456
+msgid "Cancel##unicard_net_rules_cancel"
+msgstr "Annuleren##unicard_net_rules_cancel"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:490
 msgid "Unicard runtime mismatch"
 msgstr "Unicard-runtime komt niet overeen"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:170
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:499
 msgid ""
 "SD card runtime in '{SD}/unicard/' is missing, incomplete, or does not match "
 "the selected firmware."
@@ -24209,15 +24617,15 @@ msgstr ""
 "De runtime op de SD-kaart in '{SD}/unicard/' ontbreekt, is onvolledig of "
 "komt niet overeen met de geselecteerde firmware."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:173
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:502
 msgid "State on SD:"
 msgstr "Status op SD:"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:174
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:503
 msgid "Selected firmware:"
 msgstr "Geselecteerde firmware:"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:177
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:506
 msgid ""
 "[Reinitialize] overwrites the SD manager files to match the selected "
 "firmware. [Continue] connects with the mismatch (client may see inconsistent "
@@ -24228,23 +24636,23 @@ msgstr ""
 "ondanks de afwijking (de client kan zich inconsistent gedragen). [Annuleren] "
 "laat de Unicard losgekoppeld."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:183
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:512
 msgid "Reinitialize##unicard_rt_reinit"
 msgstr "Reinitialiseren##unicard_rt_reinit"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:193
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:522
 msgid "Continue##unicard_rt_continue"
 msgstr "Doorgaan##unicard_rt_continue"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:203
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:532
 msgid "Cancel##unicard_rt_cancel"
 msgstr "Annuleren##unicard_rt_cancel"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:233
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:563
 msgid "Reinitialize Unicard runtime"
 msgstr "Unicard-runtime reinitialiseren"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:237
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:567
 msgid ""
 "Choose which manager version to install in '{SD}/unicard/'. This will "
 "overwrite the existing manager files."
@@ -24252,7 +24660,7 @@ msgstr ""
 "Kies welke versie van de manager in '{SD}/unicard/' moet worden "
 "geïnstalleerd. De bestaande managerbestanden worden overschreven."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:241
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:571
 msgid ""
 "Note: This choice is independent of the currently selected simulated "
 "firmware. You can install one version while simulating the other (useful for "
@@ -24262,40 +24670,61 @@ msgstr ""
 "gesimuleerde firmware. Je kunt de ene versie installeren terwijl je de "
 "andere simuleert (handig om te testen)."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:249
-msgid "mgr V2.4 (uc1)##unicard_reinit_v24"
-msgstr "mgr V2.4 (uc1)##unicard_reinit_v24"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:256
-msgid "mgr V2.11b (uc3)##unicard_reinit_v211b"
-msgstr "mgr V2.11b (uc3)##unicard_reinit_v211b"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:263
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:595
 msgid "Cancel##unicard_reinit_cancel"
 msgstr "Annuleren##unicard_reinit_cancel"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:279
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:622
+msgid "RAM disk image not attached (another medium writes to the file)"
+msgstr ""
+"RAM-disk-image niet gekoppeld (een ander medium schrijft naar het bestand)"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:623
+#, c-format
+msgid ""
+"Another medium (MZ-1R18, a Pezik, a Quick Disk or a floppy drive) already "
+"writes to the RAM disk image %s, so the card did not attach it."
+msgstr ""
+"Een ander medium (MZ-1R18, een Pezik, een Quick Disk of een diskettestation) "
+"schrijft al naar het RAM-disk-image %s, daarom heeft de kaart het niet "
+"gekoppeld."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:629
+msgid ""
+"RAM disk changes kept in memory only (another medium writes to the image)"
+msgstr ""
+"RAM-disk-wijzigingen alleen in het geheugen (een ander medium schrijft naar "
+"het image)"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:630
+#, c-format
+msgid ""
+"A Quick Disk or a floppy drive writes to the RAM disk image %s. The card "
+"keeps the changes of its RAM disk in memory only until it attaches the image "
+"again."
+msgstr ""
+"Een Quick Disk of een diskettestation schrijft naar het RAM-disk-image %s. "
+"De kaart houdt de wijzigingen van haar RAM-disk alleen in het geheugen "
+"totdat ze het image opnieuw koppelt."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:652
 msgid "Unicard Connected"
 msgstr "Unicard verbonden"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:280
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:653
 msgid "Unicard Not Connected"
 msgstr "Unicard niet verbonden"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:306
-msgid "Firmware: uc1 (rev.60)"
-msgstr "Firmware: uc1 (rev.60)"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:316
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:682
 #, c-format
-msgid "Firmware: uc3 (v%d.%d)###unicard_fw_uc3"
-msgstr "Firmware: uc3 (v%d.%d)###unicard_fw_uc3"
+msgid "Firmware: %s"
+msgstr "Firmware: %s"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:325
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:693
 msgid "Check runtime version on connect"
 msgstr "Runtimeversie controleren bij verbinden"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:332
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:700
 msgid ""
 "On Connect, verify that {SD}/unicard/ contains the manager matching the "
 "selected firmware. Mismatch shows a dialog with option to reinitialize."
@@ -24304,15 +24733,49 @@ msgstr ""
 "overeenkomt met de geselecteerde firmware. Bij een afwijking verschijnt een "
 "dialoogvenster met de optie om te reinitialiseren."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:341
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:711
 msgid "Read-only SD"
 msgstr "Alleen-lezen SD"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:352
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:720
+msgid "Auto-change Quick Disk side"
+msgstr "Quick Disk-zijde automatisch wisselen"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:727
+msgid ""
+"As the card does: when the motor of the card's Quick Disk stops, the card "
+"opens the next side of the image after QD_CHANGE seconds (unicard.cfg, "
+"default 3): name_A.mzq -> name_B.mzq, name-1.mzq -> name-2.mzq. Off: the "
+"image stays."
+msgstr ""
+"Zoals de kaart: wanneer de motor van de Quick Disk van de kaart stopt, opent "
+"de kaart na QD_CHANGE seconden (unicard.cfg, standaard 3) de volgende zijde "
+"van het image: name_A.mzq -> name_B.mzq, name-1.mzq -> name-2.mzq. Uit: het "
+"image blijft."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:741
+msgid "Load manager after reset (SROM)"
+msgstr "Manager laden na reset (SROM)"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:748
+msgid ""
+"The real card with firmware 0.37 loads its manager after reset (with a RAM "
+"disk image). The emulator does not do this by default, so that the card does "
+"not take over booting; the manager then loads from the Quick Disk (RESET and "
+"Q). Turn this on to boot like the real card, e.g. when developing for the "
+"card. Applies at the next reset."
+msgstr ""
+"De echte kaart met firmware 0.37 laadt na een reset zijn manager (met een "
+"RAM-diskimage). De emulator doet dit standaard niet, zodat de kaart het "
+"opstarten niet overneemt; de manager wordt dan van de Quick Disk geladen "
+"(RESET en Q). Zet dit aan om op te starten zoals de echte kaart, bijv. bij "
+"ontwikkeling voor de kaart. Geldt vanaf de volgende reset."
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:769
 msgid "Managed FDC"
 msgstr "Beheerde FDC"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:356
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:773
 msgid ""
 "Which FDC controller the Unicard API manages (DSK mount).\n"
 "'None' disables Unicard FDD commands.\n"
@@ -24322,11 +24785,11 @@ msgstr ""
 "'Geen' schakelt Unicard-FDD-opdrachten uit.\n"
 "De wijziging geldt alleen voor toekomstige bewerkingen."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:383
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:800
 msgid "Set SD Root Directory..."
 msgstr "SD-hoofdmap instellen..."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:390
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:807
 msgid ""
 "Change the host directory used as the Unicard SD root.\n"
 "If connected, the Unicard is automatically reconnected to the new root."
@@ -24336,11 +24799,11 @@ msgstr ""
 "Als de Unicard verbonden is, wordt deze automatisch opnieuw verbonden met de "
 "nieuwe hoofdmap."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:408
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:825
 msgid "Reinitialize Runtime..."
 msgstr "Runtime reinitialiseren..."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:425
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:841
 msgid ""
 "Overwrites manager files in '{SD}/unicard/' (mgr.mzf, mgr800.mzf, "
 "mgr700.mzf, mgr1500.mzf) with the selected version.\n"
@@ -24517,136 +24980,136 @@ msgstr "Toetsenbord en joystick"
 msgid "Virtual Keyboard..."
 msgstr "Virtueel toetsenbord..."
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:74
+#: src/ui-imgui/topmenu/menu_debugger.cpp:75
 msgid "MZ-800 Debugger"
 msgstr "MZ-800 Debugger"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:88
+#: src/ui-imgui/topmenu/menu_debugger.cpp:89
 msgid "DBG Workplace"
 msgstr "DBG werkruimte"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:91
-#: src/ui-imgui/topmenu/menu_debugger.cpp:255
+#: src/ui-imgui/topmenu/menu_debugger.cpp:92
+#: src/ui-imgui/topmenu/menu_debugger.cpp:256
 msgid "CPU Registers"
 msgstr "CPU-registers"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:96
-#: src/ui-imgui/topmenu/menu_debugger.cpp:355
+#: src/ui-imgui/topmenu/menu_debugger.cpp:97
+#: src/ui-imgui/topmenu/menu_debugger.cpp:356
 msgid "Memory Map"
 msgstr "Memory Map"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:106
-#: src/ui-imgui/topmenu/menu_debugger.cpp:297
+#: src/ui-imgui/topmenu/menu_debugger.cpp:107
+#: src/ui-imgui/topmenu/menu_debugger.cpp:298
 msgid "Callstack (experimental)"
 msgstr "Callstack (experimenteel)"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:116
-#: src/ui-imgui/topmenu/menu_debugger.cpp:341
+#: src/ui-imgui/topmenu/menu_debugger.cpp:117
+#: src/ui-imgui/topmenu/menu_debugger.cpp:342
 msgid "Watch"
 msgstr "Watch"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:130
-#: src/ui-imgui/topmenu/menu_debugger.cpp:395
+#: src/ui-imgui/topmenu/menu_debugger.cpp:131
+#: src/ui-imgui/topmenu/menu_debugger.cpp:396
 msgid "Memory Browser #2"
 msgstr "Geheugenbrowser #2"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:135
-#: src/ui-imgui/topmenu/menu_debugger.cpp:400
+#: src/ui-imgui/topmenu/menu_debugger.cpp:136
+#: src/ui-imgui/topmenu/menu_debugger.cpp:401
 msgid "Memory Browser #3"
 msgstr "Geheugenbrowser #3"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:140
-#: src/ui-imgui/topmenu/menu_debugger.cpp:405
+#: src/ui-imgui/topmenu/menu_debugger.cpp:141
+#: src/ui-imgui/topmenu/menu_debugger.cpp:406
 msgid "Memory Browser #4"
 msgstr "Geheugenbrowser #4"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:145
-#: src/ui-imgui/topmenu/menu_debugger.cpp:410
+#: src/ui-imgui/topmenu/menu_debugger.cpp:146
+#: src/ui-imgui/topmenu/menu_debugger.cpp:411
 msgid "Memory Browser #5"
 msgstr "Geheugenbrowser #5"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:150
-#: src/ui-imgui/topmenu/menu_debugger.cpp:310
+#: src/ui-imgui/topmenu/menu_debugger.cpp:151
+#: src/ui-imgui/topmenu/menu_debugger.cpp:311
 msgid "CPU Profiler"
 msgstr "CPU Profiler"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:155
-#: src/ui-imgui/topmenu/menu_debugger.cpp:512
+#: src/ui-imgui/topmenu/menu_debugger.cpp:156
+#: src/ui-imgui/topmenu/menu_debugger.cpp:513
 msgid "Bookmarks"
 msgstr "Bladwijzers"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:165
-#: src/ui-imgui/topmenu/menu_debugger.cpp:331
+#: src/ui-imgui/topmenu/menu_debugger.cpp:166
+#: src/ui-imgui/topmenu/menu_debugger.cpp:332
 msgid "Variables"
 msgstr "Variabelen"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:201
-#: src/ui-imgui/topmenu/menu_debugger.cpp:568
+#: src/ui-imgui/topmenu/menu_debugger.cpp:202
+#: src/ui-imgui/topmenu/menu_debugger.cpp:569
 msgid "CTC State"
 msgstr "CTC status"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:206
-#: src/ui-imgui/topmenu/menu_debugger.cpp:572
+#: src/ui-imgui/topmenu/menu_debugger.cpp:207
+#: src/ui-imgui/topmenu/menu_debugger.cpp:573
 msgid "PPI State"
 msgstr "PPI status"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:214
-#: src/ui-imgui/topmenu/menu_debugger.cpp:577
+#: src/ui-imgui/topmenu/menu_debugger.cpp:215
+#: src/ui-imgui/topmenu/menu_debugger.cpp:578
 msgid "Z80 PIO State"
 msgstr "Z80 PIO State"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:223
-#: src/ui-imgui/topmenu/menu_debugger.cpp:583
+#: src/ui-imgui/topmenu/menu_debugger.cpp:224
+#: src/ui-imgui/topmenu/menu_debugger.cpp:584
 msgid "PSG State"
 msgstr "PSG status"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:230
-#: src/ui-imgui/topmenu/menu_debugger.cpp:590
+#: src/ui-imgui/topmenu/menu_debugger.cpp:231
+#: src/ui-imgui/topmenu/menu_debugger.cpp:591
 msgid "PSG Audio Scope"
 msgstr "PSG Audio Scope"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:237
-#: src/ui-imgui/topmenu/menu_debugger.cpp:597
+#: src/ui-imgui/topmenu/menu_debugger.cpp:238
+#: src/ui-imgui/topmenu/menu_debugger.cpp:598
 msgid "GDG State"
 msgstr "GDG State"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:374
+#: src/ui-imgui/topmenu/menu_debugger.cpp:375
 msgid "Memory Search"
 msgstr "Geheugen zoeken"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:389
+#: src/ui-imgui/topmenu/menu_debugger.cpp:390
 msgid "RAM Write Log"
 msgstr "RAM-schrijflog"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:393
+#: src/ui-imgui/topmenu/menu_debugger.cpp:394
 msgid "Other memory browsers"
 msgstr "Andere geheugenbrowsers"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:432
+#: src/ui-imgui/topmenu/menu_debugger.cpp:433
 msgid "Memory Heatmap"
 msgstr "Memory Heatmap"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:461
+#: src/ui-imgui/topmenu/menu_debugger.cpp:462
 msgid "Disassembler"
 msgstr "Disassembler"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:473
+#: src/ui-imgui/topmenu/menu_debugger.cpp:474
 msgid "Other disassembly"
 msgstr "Andere disassembly"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:525
+#: src/ui-imgui/topmenu/menu_debugger.cpp:526
 msgid "I/O Ports"
 msgstr "I/O-poorten"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:566
+#: src/ui-imgui/topmenu/menu_debugger.cpp:567
 msgid "Chips"
 msgstr "Chips"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:603
+#: src/ui-imgui/topmenu/menu_debugger.cpp:604
 msgid "PCG Editor##menu_pcg_editor"
 msgstr "PCG Editor##menu_pcg_editor"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:610
+#: src/ui-imgui/topmenu/menu_debugger.cpp:611
 msgid "Character Generator##menu_cg_editor"
 msgstr "Character Generator##menu_cg_editor"
 
@@ -25561,32 +26024,42 @@ msgstr "MZ-1500 Virtueel toetsenbord"
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800 Virtueel toetsenbord"
 
-#~ msgid "Differs from CG-ROM##cg_hl_differs"
-#~ msgstr "Afwijkend van CG-ROM##cg_hl_differs"
-
-#~ msgid "Dim characters that are the same as in the CG-ROM"
-#~ msgstr "Tekens dimmen die gelijk zijn aan die in het CG-ROM"
-
-#, c-format
-#~ msgid "%u characters will be loaded into %s - %s."
-#~ msgstr "%u tekens worden geladen in %s - %s."
-
-#, c-format
-#~ msgid ""
-#~ "The data do not end on a character boundary; the last %u bytes are not "
-#~ "used."
+#~ msgid "Forced R/O by Unicard - cannot be changed."
 #~ msgstr ""
-#~ "De gegevens eindigen niet op een tekengrens; de laatste %u bytes worden "
-#~ "niet gebruikt."
+#~ "Door Unicard afgedwongen schrijfbeveiliging - kan niet worden gewijzigd."
 
-#~ msgid "Export PNG...##cg_export"
-#~ msgstr "PNG exporteren...##cg_export"
+#~ msgid "Unicard mode is locked to Cached storage."
+#~ msgstr "De Unicard-modus is vastgezet op opslag Cached."
 
-#~ msgid "Screen is in MZ-800 mode: this memory holds picture data."
-#~ msgstr "Het scherm staat in MZ-800-modus: dit geheugen bevat beeldgegevens."
+#~ msgid ""
+#~ "The card's network port is connected to the network of this computer: a "
+#~ "program on the MZ can connect to servers on the internet. With firmware "
+#~ "0.37 the card itself also contacts the MZPico cloud server every minute. "
+#~ "Off: the card has no network."
+#~ msgstr ""
+#~ "De netwerkpoort van de kaart is verbonden met het netwerk van deze "
+#~ "computer: een programma op de MZ kan verbinding maken met servers op "
+#~ "internet. Met firmware 0.37 neemt de kaart bovendien zelf elke minuut "
+#~ "contact op met de MZPico-cloudserver. Uit: de kaart heeft geen netwerk."
 
-#~ msgid "Set"
-#~ msgstr "Ingesteld"
+#~ msgid "Unicard runtime reinstalled with mgr V2.4 (uc1)."
+#~ msgstr "Unicard-runtime opnieuw geïnstalleerd met mgr V2.4 (uc1)."
+
+#~ msgid "Unicard runtime reinstalled with mgr V2.11b (uc3)."
+#~ msgstr "Unicard-runtime opnieuw geïnstalleerd met mgr V2.11b (uc3)."
+
+#~ msgid "mgr V2.4 (uc1)##unicard_reinit_v24"
+#~ msgstr "mgr V2.4 (uc1)##unicard_reinit_v24"
+
+#~ msgid "mgr V2.11b (uc3)##unicard_reinit_v211b"
+#~ msgstr "mgr V2.11b (uc3)##unicard_reinit_v211b"
+
+#~ msgid "Firmware: uc1 (rev.60)"
+#~ msgstr "Firmware: uc1 (rev.60)"
+
+#, c-format
+#~ msgid "Firmware: uc3 (v%d.%d)###unicard_fw_uc3"
+#~ msgstr "Firmware: uc3 (v%d.%d)###unicard_fw_uc3"
 
 #~ msgid "Edit glyph (single plane)...##mb_row_pcg"
 #~ msgstr "Teken bewerken (één vlak)...##mb_row_pcg"
@@ -28050,6 +28523,9 @@ msgstr "MZ-800 Virtueel toetsenbord"
 #~ msgid "Flag"
 #~ msgstr "Vlag"
 
+#~ msgid "Set"
+#~ msgstr "Ingesteld"
+
 #~ msgid "Type III state (WRITE/READ TRACK)"
 #~ msgstr "Type III status (WRITE/READ TRACK)"
 
@@ -29188,3 +29664,27 @@ msgstr "MZ-800 Virtueel toetsenbord"
 
 #~ msgid "Timeline"
 #~ msgstr "Tijdlijn"
+
+#~ msgid "Differs from CG-ROM##cg_hl_differs"
+#~ msgstr "Afwijkend van CG-ROM##cg_hl_differs"
+
+#~ msgid "Dim characters that are the same as in the CG-ROM"
+#~ msgstr "Tekens dimmen die gelijk zijn aan die in het CG-ROM"
+
+#, c-format
+#~ msgid "%u characters will be loaded into %s - %s."
+#~ msgstr "%u tekens worden geladen in %s - %s."
+
+#, c-format
+#~ msgid ""
+#~ "The data do not end on a character boundary; the last %u bytes are not "
+#~ "used."
+#~ msgstr ""
+#~ "De gegevens eindigen niet op een tekengrens; de laatste %u bytes worden "
+#~ "niet gebruikt."
+
+#~ msgid "Export PNG...##cg_export"
+#~ msgstr "PNG exporteren...##cg_export"
+
+#~ msgid "Screen is in MZ-800 mode: this memory holds picture data."
+#~ msgstr "Het scherm staat in MZ-800-modus: dit geheugen bevat beeldgegevens."

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 21:37+0100\n"
+"POT-Creation-Date: 2026-12-05 20:38+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -67,24 +67,24 @@ msgstr ""
 "アドレス = 0x%04x\n"
 "命令 = '%s'\n"
 
-#: src/emulator/emulator.c:525 src/ui-imgui/videorec/videorec_menu.cpp:142
+#: src/emulator/emulator.c:544 src/ui-imgui/videorec/videorec_menu.cpp:142
 msgid "PAUSED"
 msgstr "一時停止"
 
-#: src/emulator/emulator.c:528 src/ui-imgui/overlay/overlay.cpp:780
+#: src/emulator/emulator.c:547 src/ui-imgui/overlay/overlay.cpp:780
 msgid "Max speed"
 msgstr "最高速度"
 
-#: src/emulator/emulator.c:531 src/ui-imgui/overlay/overlay_actions.cpp:1272
+#: src/emulator/emulator.c:550 src/ui-imgui/overlay/overlay_actions.cpp:1272
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:285
 msgid "Custom speed"
 msgstr "カスタム速度"
 
-#: src/emulator/emulator.c:533
+#: src/emulator/emulator.c:552
 msgid "Normal speed"
 msgstr "通常速度"
 
-#: src/emulator/emulator.c:539
+#: src/emulator/emulator.c:558
 msgid "MUTED"
 msgstr "ミュート中"
 
@@ -92,7 +92,7 @@ msgstr "ミュート中"
 msgid "Select a MZF File"
 msgstr "MZFファイルを選択"
 
-#: src/emulator/hw-generic/fdc/fdc.c:935
+#: src/emulator/hw-generic/fdc/fdc.c:952
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the drive now refers to a different image "
@@ -101,7 +101,16 @@ msgstr ""
 "FDD %dのディスクは保存されませんでした: ドライブが読み込み元とは別のイメージ"
 "ファイルを参照しています。続けるにはイメージを挿入し直してください。"
 
-#: src/emulator/hw-generic/fdc/fdc.c:1043
+#: src/emulator/hw-generic/fdc/fdc.c:1072
+#: src/emulator/hw-generic/qdisk/qdisk.c:2835
+msgid ""
+"The image was not saved: the Unicard card holds it without writing it back "
+"(read-only SD card)."
+msgstr ""
+"イメージは保存されませんでした: Unicard カードが書き戻さずに保持しています "
+"(読み取り専用の SD カード)。"
+
+#: src/emulator/hw-generic/fdc/fdc.c:1083
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the image is also inserted in FDD %d, "
@@ -110,12 +119,19 @@ msgstr ""
 "FDD %dのディスクは保存されませんでした: イメージはFDD %dにも挿入されており、"
 "そちらが書き込める状態です。"
 
-#: src/emulator/hw-generic/fdc/fdc.c:1577
+#: src/emulator/hw-generic/fdc/fdc.c:1094
+#: src/emulator/hw-generic/qdisk/qdisk.c:2845
+msgid "The image was not saved: another medium writes to its file."
+msgstr ""
+"イメージは保存されませんでした: 別のメディアがそのファイルに書き込んでいま"
+"す。"
+
+#: src/emulator/hw-generic/fdc/fdc.c:1830
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "FDC%u ドライブ FD%d 用の DSK イメージファイルを選択"
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:85
+#: src/emulator/hw-generic/fdc/fdc_request.c:80
 #, c-format
 msgid ""
 "The image is already inserted in FDD %d. It was inserted write-protected "
@@ -124,22 +140,61 @@ msgstr ""
 "イメージはすでにFDD %dに挿入されています。イメージファイルを守るため、ここで"
 "は書き込み保護で挿入しました。"
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:137
+#: src/emulator/hw-generic/fdc/fdc_request.c:135
 #: src/ui-imgui/overlay/overlay_actions.cpp:176
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:290
 #, c-format
 msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr "イメージはFDD %dにも挿入されており、そちらが書き込める状態です。"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1120
+#: src/emulator/hw-generic/fdc/fdc_request.c:137
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:161
+msgid "Another medium writes to this image file, so it stays write-protected."
+msgstr ""
+"別のメディアがこのイメージファイルに書き込んでいるため、書き込み禁止のままで"
+"す。"
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:139
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:149
+msgid ""
+"The drive now refers to a different image file than the one it was loaded "
+"from. Re-insert the image to continue."
+msgstr ""
+"ドライブは現在、読み込み元とは別のイメージファイルを指しています。続行するに"
+"はイメージを挿入し直してください。"
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:141
+msgid "The image file cannot be opened again."
+msgstr "イメージファイルを再度開けません。"
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:143
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:153
+msgid "The image could not be saved, so the write protection was not changed."
+msgstr "イメージを保存できなかったため、書き込み保護は変更されませんでした。"
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:145
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:157
+msgid ""
+"The image file cannot be opened for writing, so the drive stays write-"
+"protected."
+msgstr ""
+"イメージファイルを書き込み用に開けないため、ドライブは書き込み保護のままで"
+"す。"
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:186
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:211
+msgid "The image could not be saved, so the storage mode was not changed."
+msgstr "イメージを保存できなかったため、保存モードは変更されませんでした。"
+
+#: src/emulator/hw-generic/qdisk/qdisk.c:1235
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "既存の.MZQまたは.QDFファイルを選択、または新しいQDイメージを作成"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1123
+#: src/emulator/hw-generic/qdisk/qdisk.c:1238
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "仮想Quick Diskとしてマウントするディレクトリを選択"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:2198
+#: src/emulator/hw-generic/qdisk/qdisk.c:2782
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -147,7 +202,32 @@ msgstr ""
 "Quick Diskは保存されませんでした: ドライブが読み込み元とは別のイメージファイ"
 "ルを参照しています。続けるにはイメージを挿入し直してください。"
 
-#: src/emulator/hw-generic/unicard/unicard.c:2468
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:145
+msgid ""
+"The image file cannot be read again, so the drive stays write-protected."
+msgstr ""
+"イメージファイルを再読み込みできないため、ドライブは書き込み禁止のままです。"
+
+#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:42
+#, c-format
+msgid "Another medium already writes to the file %s, so it was not used."
+msgstr ""
+"別のメディアがすでにファイル %s に書き込んでいるため、使用されませんでした。"
+
+#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:56
+msgid ""
+"The RAM disk was not changed: its memory could not be saved to the backup "
+"file."
+msgstr ""
+"RAM ディスクは変更されませんでした: メモリをバックアップファイルに保存できま"
+"せんでした。"
+
+#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:71
+msgid "The RAM disk was not changed: the backup file cannot be read."
+msgstr ""
+"RAMディスクは変更されませんでした: バックアップファイルを読み取れません。"
+
+#: src/emulator/hw-generic/unicard/unicard.c:2396
 msgid "Select SD root directory for Unicard"
 msgstr "UnicardのSDルートディレクトリを選択"
 
@@ -170,7 +250,7 @@ msgid "User Defined ROM"
 msgstr "ユーザー定義ROM"
 
 #: src/emulator/snapshot/handlers/snap_fdc.c:100
-#: src/emulator/snapshot/handlers/snap_qdisk.c:152
+#: src/emulator/snapshot/handlers/snap_qdisk.c:155
 #: src/ui-imgui/debugger/fdc_window.cpp:446
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:932
 msgid "empty"
@@ -181,7 +261,7 @@ msgstr "空"
 msgid "FDD %d: %s (now: %s)"
 msgstr "FDD %d: %s (現在: %s)"
 
-#: src/emulator/snapshot/handlers/snap_qdisk.c:154
+#: src/emulator/snapshot/handlers/snap_qdisk.c:157
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
 msgstr "Quick Disk: %s (現在: %s)"
@@ -653,7 +733,7 @@ msgstr "オーディオをキャプチャ でキャプチャを開始/停止し�
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:258
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:676
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:1358
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:291
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:301
 #: src/ui-imgui/rom/rom_settings_window.cpp:294
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:471
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:130
@@ -676,7 +756,7 @@ msgstr "キャンセル"
 #: src/ui-imgui/memext/memext_map_window.cpp:245
 #: src/ui-imgui/message/message_window.cpp:233
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:245
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:291
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:301
 #: src/ui-imgui/rom/rom_settings_window.cpp:294
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:471
 #: src/ui-imgui/snapshot/snapshot_notification.cpp:118
@@ -701,6 +781,7 @@ msgstr "音声キャプチャ操作"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:508
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:648
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:233
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:209
 #: src/ui-imgui/topmenu/menu_replay.cpp:183
 #: src/ui-imgui/topmenu/replay_window.cpp:342
 #: src/ui-imgui/topmenu/replay_window.cpp:457
@@ -806,7 +887,7 @@ msgstr ""
 "エミュレートするコンピュータに入力するテキストを入力または貼り付けてください"
 
 #: src/ui-imgui/autotype/autotype_window.cpp:375
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:796
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:817
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:675
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1180
@@ -933,7 +1014,7 @@ msgstr "名前"
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2509
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:741
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:875
-#: src/ui-imgui/debugger/ramdisk_window.cpp:176
+#: src/ui-imgui/debugger/ramdisk_window.cpp:178
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
 #: src/ui-imgui/debugger/watch/watch_window.cpp:585
 #: src/ui-imgui/debugger/watch/watch_window.cpp:1147
@@ -941,7 +1022,7 @@ msgstr "名前"
 #: src/ui-imgui/joy/joy_setup_window.cpp:726
 #: src/ui-imgui/memext/memext_map_window.cpp:186
 #: src/ui-imgui/memext/memext_save_dialog.cpp:154
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:155
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:199
 msgid "Type"
 msgstr "タイプ"
 
@@ -961,12 +1042,12 @@ msgstr "開始"
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:724
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1180
-#: src/ui-imgui/debugger/ramdisk_window.cpp:186
+#: src/ui-imgui/debugger/ramdisk_window.cpp:188
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:133
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:211
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:213
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:215
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:125
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:169
 msgid "Size"
 msgstr "サイズ"
 
@@ -2506,7 +2587,7 @@ msgstr "テープのプロパティ"
 #: src/ui-imgui/debugger/qdisk_window.cpp:349
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:402
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:430
 #: src/ui-imgui/topmenu/replay_window.cpp:497
 #: src/ui-imgui/topmenu/replay_window.cpp:503
 msgid "File"
@@ -2517,8 +2598,8 @@ msgid "Total length"
 msgstr "合計の長さ"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:4274
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
@@ -2722,7 +2803,7 @@ msgstr "ブックマークを変更できませんでした。"
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:374
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:587
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:212
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:220
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:654
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2207
 #: src/ui-imgui/debugger/vars/vars_window.cpp:473
@@ -2940,8 +3021,8 @@ msgstr "所有##bm_col_owner"
 
 #: src/ui-imgui/debugger/bookmarks/bm_window.cpp:763
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1286
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:369
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:389
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
 msgid "Label"
 msgstr "ラベル"
@@ -2951,8 +3032,8 @@ msgstr "ラベル"
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1423
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1424
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1004
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1033
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1691
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1330
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1333
@@ -3182,7 +3263,7 @@ msgid "End bank"
 msgstr "終了バンク"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:669
-#: src/ui-imgui/debugger/ramdisk_window.cpp:181
+#: src/ui-imgui/debugger/ramdisk_window.cpp:183
 msgid "Bank mask"
 msgstr "バンクマスク"
 
@@ -3192,9 +3273,9 @@ msgstr "アドレスの扱い"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:672
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:675
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:685
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1704
-#: src/ui-imgui/debugger/ramdisk_window.cpp:199
+#: src/ui-imgui/debugger/ramdisk_window.cpp:201
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 msgid "Offset"
 msgstr "オフセット"
@@ -3323,7 +3404,7 @@ msgid "Single"
 msgstr "単一"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:706
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3220
 msgid "Range"
 msgstr "範囲"
@@ -3335,7 +3416,7 @@ msgstr "ログのみ"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:720
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1482
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:904
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:914
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:915
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:940
 #: src/ui-imgui/overlay/overlay_actions.cpp:1271
@@ -4221,8 +4302,8 @@ msgstr "親"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1380
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:2340
-#: src/ui-imgui/topmenu/menu_debugger.cpp:111
-#: src/ui-imgui/topmenu/menu_debugger.cpp:323
+#: src/ui-imgui/topmenu/menu_debugger.cpp:112
+#: src/ui-imgui/topmenu/menu_debugger.cpp:324
 msgid "Breakpoints"
 msgstr "ブレークポイント"
 
@@ -4363,7 +4444,7 @@ msgid "Memory"
 msgstr "メモリ"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1593
-#: src/ui-imgui/topmenu/menu_debugger.cpp:547
+#: src/ui-imgui/topmenu/menu_debugger.cpp:548
 #: src/ui-imgui/topmenu/replay_window.cpp:519
 msgid "Events"
 msgstr "イベント"
@@ -4434,7 +4515,7 @@ msgid "Breakpoints##bpt_main"
 msgstr "ブレークポイント##bpt_main"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:301
-#: src/ui-imgui/debugger/ramdisk_window.cpp:237
+#: src/ui-imgui/debugger/ramdisk_window.cpp:239
 #: src/ui-imgui/version_check/imgui_version_check.cpp:123
 msgid "none"
 msgstr "なし"
@@ -5094,9 +5175,9 @@ msgid_plural "Copied %u characters."
 msgstr[0] "%u 文字をコピーしました。"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:258
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:293
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:299
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:359
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:319
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1849
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2301
 msgid "Selection"
@@ -5126,7 +5207,7 @@ msgstr "このソースはメモリリージョンではありません。"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
 msgid "Character"
@@ -5142,7 +5223,7 @@ msgid "ASCII"
 msgstr "ASCII"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 msgid "Character set"
 msgstr "文字セット"
 
@@ -5152,12 +5233,12 @@ msgid "On screen"
 msgstr "画面上"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:409
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:209
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:196
 msgid "Set 1"
 msgstr "セット1"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:409
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:209
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:196
 msgid "Set 2"
 msgstr "セット2"
 
@@ -5216,9 +5297,9 @@ msgstr ""
 "格納されたビット順。ビット 0 を左のドットとすると、絵は左右反転します。"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:549
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:467
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:217
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:418
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:493
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:219
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:420
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:103
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:104
 #: src/ui-imgui/debugger/membrowser/membrowser_state.cpp:748
@@ -5229,7 +5310,7 @@ msgid "CG-ROM"
 msgstr "CG-ROM"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:550
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:225
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:227
 msgid "Installed ROM"
 msgstr "インストール済みROM"
 
@@ -5243,8 +5324,8 @@ msgid "Compare"
 msgstr "比較"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:590
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:531
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:984
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:594
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:994
 msgid "This source has no CG-ROM counterpart."
 msgstr "このソースには CG-ROM の対応するものがありません。"
 
@@ -5262,54 +5343,68 @@ msgid "Differs in %u dot"
 msgid_plural "Differs in %u dots"
 msgstr[0] "%u ドット異なる"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:706
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:717
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:640
 msgid "Cell"
 msgstr "セル"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
 msgid "Attribute address"
 msgstr "属性アドレス"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:709
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
 msgid "Attribute"
 msgstr "属性"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:709
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1152
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
 #: src/ui-imgui/overlay/overlay_tab_display.cpp:262
 msgid "Colors"
 msgstr "色"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:709
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
 msgid "Drawn from"
 msgstr "描画元"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:730
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
+#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:273
+#: src/ui-imgui/debugger/gdg_window_mz800.cpp:312
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
+#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
+msgid "Palette"
+msgstr "パレット"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:741
 msgid "Address when the VRAM is mapped in MZ-700 mode."
 msgstr "MZ-700 モードで VRAM がマップされているときのアドレス。"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:775
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:785
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
+msgid "Port 0xF1"
+msgstr "ポート 0xF1"
+
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:796
 msgid "Show in Memory Browser##cg_cell_show_mem"
 msgstr "Memory Browserで表示##cg_cell_show_mem"
 
-#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:782
+#: src/ui-imgui/debugger/cg/cg_view_cards.cpp:803
 msgid "Show the character byte of the cell in the Memory Browser"
 msgstr "セルの文字バイトを Memory Browser で表示"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:223
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1109
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1032
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:231
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1138
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1042
 msgid "Character data is not available."
 msgstr "文字データを取得できません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:225
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:233
 msgid "This source is read-only."
 msgstr "このソースは読み取り専用です。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:227
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:235
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:722
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:741
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:696
@@ -5317,7 +5412,7 @@ msgstr "このソースは読み取り専用です。"
 msgid "Unfreeze the view to edit."
 msgstr "編集するには表示の凍結を解除してください。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:283
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:316
 msgid ""
 "The machine is in the past of the step-back history; use Go to end or Resume "
 "live here first."
@@ -5325,7 +5420,7 @@ msgstr ""
 "マシンはステップバック履歴の過去にあります。先に「終わりへ」または「ここから"
 "ライブで再開」を使ってください。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:286
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:319
 msgid ""
 "While recording a replay, edits are refused in a pause between frame "
 "boundaries; run the emulation and pause it again."
@@ -5333,13 +5428,13 @@ msgstr ""
 "リプレイの記録中は、フレーム境界の間の一時停止では編集が拒否されます。エミュ"
 "レーションを実行してから、もう一度一時停止してください。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:292
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:325
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:221
 msgid "Writing to the machine failed."
 msgstr "マシンへの書き込みに失敗しました。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:403
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:786
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:434
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:887
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:495
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:304
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:770
@@ -5347,12 +5442,12 @@ msgstr "マシンへの書き込みに失敗しました。"
 msgid "Clear"
 msgstr "クリア"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:423
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:575
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:459
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:638
 msgid "The last change belongs to another source."
 msgstr "最後の変更は別のソースのものです。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:443
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:483
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:270
 #, c-format
 msgid "%u character had been changed by the machine since; restored anyway."
@@ -5360,137 +5455,137 @@ msgid_plural ""
 "%u characters had been changed by the machine since; restored anyway."
 msgstr[0] "その後 %u 文字がマシンによって変更されていましたが、復元しました。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:510
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:607
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1221
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:218
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:260
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:415
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:430
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:562
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:671
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1322
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:227
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:279
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:441
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:456
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:345
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1075
 msgid "The selection has no characters."
 msgstr "選択範囲に文字がありません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:518
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:570
 msgid "The characters already match the CG-ROM."
 msgstr "文字はすでに CG-ROM と一致しています。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:521
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:555
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:573
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:618
 msgid "Restore from CG-ROM"
 msgstr "CG-ROM から復元"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:529
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:592
 msgid "Copy the patterns of the characters back from the CG-ROM"
 msgstr "文字のパターンを CG-ROM からコピーし直す"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:530
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:593
 msgid "This is the CG-ROM; use CG-ROM > Revert."
 msgstr "これは CG-ROM です。CG-ROM > 元に戻す を使ってください。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:532
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:595
 msgid "Restore from CG-ROM##cg_restore"
 msgstr "CG-ROM から復元##cg_restore"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:599
 msgid "Character##cg_rs_char"
 msgstr "文字##cg_rs_char"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:599
 msgid "Selection##cg_rs_sel"
 msgstr "選択##cg_rs_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:599
 msgid "This set##cg_rs_set"
 msgstr "このセット##cg_rs_set"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:536
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:599
 msgid "Everything##cg_rs_all"
 msgstr "すべて##cg_rs_all"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:556
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:619
 msgid "Replace the characters with the CG-ROM patterns?"
 msgstr "文字を CG-ROM のパターンで置き換えますか?"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:556
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:619
 msgid "Restore##cg_restore_ok"
 msgstr "復元##cg_restore_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:576
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:639
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:810
 #, c-format
 msgid "Redo: %s (Ctrl+Y)"
 msgstr "やり直し: %s (Ctrl+Y)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:576
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:639
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:804
 #, c-format
 msgid "Undo: %s (Ctrl+Z)"
 msgstr "元に戻す: %s (Ctrl+Z)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:577
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:640
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:811
 msgid "Redo (Ctrl+Y)"
 msgstr "やり直し (Ctrl+Y)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:577
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:640
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:805
 msgid "Undo (Ctrl+Z)"
 msgstr "元に戻す (Ctrl+Z)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:579
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:642
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:812
 msgid "Redo"
 msgstr "やり直し"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:579
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:642
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:806
 msgid "Undo"
 msgstr "元に戻す"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:603
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:776
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1219
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:667
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:877
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1320
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:341
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1073
 msgid "Select at most 8 x 8 characters to edit them."
 msgstr "編集するには最大 8 x 8 文字を選択してください。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:625
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:774
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:699
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:875
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:372
 msgid "Rotation needs a square selection."
 msgstr "回転には正方形の選択が必要です。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:630
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:745
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:704
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:846
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:377
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:674
 msgid "Flip horizontally"
 msgstr "左右反転"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:631
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:746
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:705
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:847
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:378
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:675
 msgid "Flip vertically"
 msgstr "上下反転"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:632
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:747
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:706
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:848
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:379
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:676
 msgid "Rotate"
 msgstr "回転"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:633
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:707
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:380
 msgid "Shift dots"
 msgstr "ドットの移動"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:658
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:782
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:742
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:883
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:403
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:763
 #: src/ui-imgui/joy/joy_setup_window.cpp:398
@@ -5498,131 +5593,131 @@ msgstr "ドットの移動"
 msgid "Invert"
 msgstr "反転"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:673
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:790
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:764
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:891
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:412
 msgid "Select exactly two characters to swap them."
 msgstr "入れ替えるには文字をちょうど 2 つ選択してください。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:679
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:791
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:770
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:892
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:420
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:774
 msgid "Swap"
 msgstr "入れ替え"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:694
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:795
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:430
 #, c-format
 msgid ""
 "The selection is too large to copy the characters (at most %u positions)."
 msgstr "選択が大きすぎて文字をコピーできません (最大 %u 位置)。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:696
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:797
 msgid "The selection cannot be copied."
 msgstr "選択範囲をコピーできません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:715
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:810
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:816
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:911
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:448
 msgid "Nothing to paste: copy characters first (Ctrl+C)."
 msgstr "貼り付けるものがありません: 先に文字をコピーしてください (Ctrl+C)。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:725
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:826
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:458
 msgid "The copied characters do not fit into the sheet from here."
 msgstr "コピーした文字はここからではシートに収まりません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:728
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:811
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:829
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:912
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:461
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:792
 msgid "Paste"
 msgstr "貼り付け"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:745
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:846
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:674
 msgid "Flip horizontally (H)"
 msgstr "左右反転 (H)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:746
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:847
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:675
 msgid "Flip vertically (V)"
 msgstr "上下反転 (V)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:747
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:848
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:676
 msgid "Rotate clockwise (R); the selection must be square"
 msgstr "時計回りに回転 (R)、選択は正方形である必要があります"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:748
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:849
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:677
 msgid "Shift left"
 msgstr "左へ移動"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:748
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:849
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:677
 msgid ""
 "Shift the dots left; the dot that falls out comes back on the other side "
 "(Ctrl+Left)"
 msgstr "ドットを左へ移動、はみ出したドットは反対側から入ります (Ctrl+Left)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:750
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:851
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:679
 msgid "Shift right"
 msgstr "右へ移動"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:751
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:852
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:680
 msgid ""
 "Shift the dots right; the dot that falls out comes back on the other side "
 "(Ctrl+Right)"
 msgstr "ドットを右へ移動、はみ出したドットは反対側から入ります (Ctrl+Right)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:752
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:853
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:681
 msgid "Shift up"
 msgstr "上へ移動"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:752
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:853
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:681
 msgid ""
 "Shift the dots up; the dot that falls out comes back on the other side "
 "(Ctrl+Up)"
 msgstr "ドットを上へ移動、はみ出したドットは反対側から入ります (Ctrl+Up)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:754
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:855
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:683
 msgid "Shift down"
 msgstr "下へ移動"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:754
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:855
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:683
 msgid ""
 "Shift the dots down; the dot that falls out comes back on the other side "
 "(Ctrl+Down)"
 msgstr "ドットを下へ移動、はみ出したドットは反対側から入ります (Ctrl+Down)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:782
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:883
 msgid "Invert the selected characters (Ctrl+I)"
 msgstr "選択した文字を反転 (Ctrl+I)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:786
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:887
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:770
 msgid "Clear the selected characters (Delete)"
 msgstr "選択した文字をクリア (Delete)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:790
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:891
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:775
 msgid "Swap the two selected characters"
 msgstr "選択した 2 つの文字を入れ替え"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:801
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:902
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:785
 msgid "Copy"
 msgstr "コピー"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:802
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:903
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:786
 msgid ""
 "Copy the selected characters; their bytes also go to the clipboard as text "
@@ -5631,86 +5726,86 @@ msgstr ""
 "選択した文字をコピー、そのバイトはテキストとしてクリップボードにも入ります "
 "(Ctrl+C)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:809
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:910
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:793
 msgid ""
 "Paste the copied characters at the top left corner of the selection (Ctrl+V)"
 msgstr "コピーした文字を選択の左上隅から貼り付け (Ctrl+V)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:950
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1064
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1051
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1165
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:664
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:917
 msgid "Draw"
 msgstr "描画"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:950
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1051
 msgid "Pencil (B); the right button draws the background"
 msgstr "鉛筆 (B)。右ボタンは背景を描きます"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:951
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1064
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1052
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1165
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:917
 msgid "Erase"
 msgstr "消去"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:951
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1052
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:665
 msgid "Eraser (E)"
 msgstr "消しゴム (E)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:952
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1037
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1053
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1138
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:668
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:886
 msgid "Draw line"
 msgstr "直線の描画"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:952
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1053
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:668
 msgid "Line (L)"
 msgstr "直線 (L)"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:953
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1034
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1054
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1135
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:667
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:883
 msgid "Draw rectangle"
 msgstr "長方形の描画"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:953
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1054
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:667
 msgid "Rectangle (U); hold Shift when releasing for a filled one"
 msgstr "長方形 (U); 離すときに Shift を押すと塗りつぶし"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:955
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1059
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1056
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1160
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:666
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:912
 msgid "Fill"
 msgstr "塗りつぶし"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:955
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1056
 msgid "Fill (G); the right button fills with the background"
 msgstr "塗りつぶし (G)。右ボタンは背景で塗りつぶします"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:961
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1062
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:646
 msgid "Sheet"
 msgstr "シート"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:961
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1062
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:646
 msgid "Canvas"
 msgstr "キャンバス"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:961
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1062
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:697
 msgid "Screen"
 msgstr "スクリーン"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:966
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1067
 msgid ""
 "Show all characters, edit the selected characters on a canvas, or show the "
 "text of the screen"
@@ -5718,7 +5813,7 @@ msgstr ""
 "すべての文字を表示、選択した文字をキャンバスで編集、または画面のテキストを表"
 "示"
 
-#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1313
+#: src/ui-imgui/debugger/cg/cg_view_edit.cpp:1414
 #, c-format
 msgid "x %d  y %d  %s"
 msgstr "x %d  y %d  %s"
@@ -5743,14 +5838,14 @@ msgstr "ファイル: %s"
 msgid "System error: %s"
 msgstr "システムエラー: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:194
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:229
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2218
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
 #: src/ui-imgui/plotter/plotter_window.cpp:542
 msgid "Cannot open the file for writing."
 msgstr "ファイルを書き込み用に開けません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:202
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:230
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2221
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2784
 #: src/ui-imgui/plotter/plotter_window.cpp:552
@@ -5758,7 +5853,7 @@ msgid "Writing to the file failed; the file may be incomplete."
 msgstr ""
 "ファイルへの書き込みに失敗しました。ファイルが不完全な可能性があります。"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:207
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2224
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2786
 #: src/ui-imgui/plotter/plotter_window.cpp:558
@@ -5767,74 +5862,75 @@ msgstr ""
 "ファイルを閉じられませんでした。ディスク上のデータが不完全な可能性がありま"
 "す。"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:234
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:443
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:444
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:453
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:251
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:254
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:463
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:464
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:473
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:922
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2359
 msgid "Export Failed"
 msgstr "エクスポートに失敗しました"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:973
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2248
 #: src/ui-imgui/plotter/plotter_window.cpp:533
 msgid "The PNG image could not be created."
 msgstr "PNG 画像を作成できませんでした。"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:249
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:271
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:269
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:291
 msgid "Export characters"
 msgstr "文字のエクスポート"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:293
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
 msgid "This set"
 msgstr "このセット"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:293
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:299
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:319
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:205
 msgid "Everything"
 msgstr "すべて"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:304
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:519
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1037
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:698
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:324
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:525
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1066
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:708
 msgid "Bit 0 left"
 msgstr "ビット 0 が左"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:304
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:519
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1037
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:698
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:324
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:525
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1066
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:708
 msgid "Bit 7 left"
 msgstr "ビット 7 が左"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:333
 #, c-format
 msgid "Label in the file: %s"
 msgstr "ファイル内のラベル: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:332
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:352
 msgid "Export Characters"
 msgstr "文字のエクスポート"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
 msgid "What"
 msgstr "対象"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:369
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:389
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 msgid "Bit order"
 msgstr "ビット順"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:361
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:381
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:375
@@ -5842,8 +5938,8 @@ msgstr "ビット順"
 msgid "Scale"
 msgstr "倍率"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:350
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:366
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:386
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
@@ -5851,85 +5947,85 @@ msgstr "倍率"
 msgid "Options"
 msgstr "オプション"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:354
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:374
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1044
 msgid "PNG image"
 msgstr "PNG 画像"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:354
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:374
 msgid "ASM source"
 msgstr "ASM ソース"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:354
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:374
 msgid "Hex text"
 msgstr "16 進テキスト"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:359
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2301
 msgid "Whole sheet"
 msgstr "シート全体"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:367
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:387
 msgid "Grid##cg_exp_grid"
 msgstr "グリッド##cg_exp_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:399
 msgid "Cancel##cg_exp_cancel"
 msgstr "キャンセル##cg_exp_cancel"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:380
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:400
 msgid "Copy##cg_exp_copy"
 msgstr "コピー##cg_exp_copy"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:381
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:401
 msgid "Save...##cg_exp_save"
 msgstr "保存...##cg_exp_save"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:401
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:421
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1100
 msgid "Copied to the clipboard."
 msgstr "クリップボードにコピーしました。"
 
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:403
-#: src/ui-imgui/debugger/cg/cg_view_export.cpp:444
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:423
+#: src/ui-imgui/debugger/cg/cg_view_export.cpp:464
 msgid "There are no characters to export."
 msgstr "エクスポートする文字がありません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:251
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1251
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:252
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1306
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:245
 msgid "The file is empty."
 msgstr "ファイルが空です。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:254
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:255
 msgid "There is no whole character at this position."
 msgstr "この位置には完全な文字がありません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:257
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:258
 msgid "The file does not contain that many characters from this position."
 msgstr "この位置からファイルにはそれだけの文字がありません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:260
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:261
 msgid "The characters do not fit into the target."
 msgstr "文字が転送先に収まりません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:263
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:264
 msgid "The data do not hold a whole character generator from this position."
 msgstr "この位置からのデータには完全な文字ジェネレータがありません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:266
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:267
 msgid "The file is shorter than an MZF header."
 msgstr "ファイルが MZF ヘッダーより短いです。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:269
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:270
 msgid "The body size in the MZF header does not match the file."
 msgstr "MZF ヘッダーの本体サイズがファイルと一致しません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:272
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:273
 msgid "The address is outside the MZF body."
 msgstr "アドレスが MZF 本体の範囲外です。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:275
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:276
 #, c-format
 msgid ""
 "The image must be 256 dots wide and 8 to 128 dots high in multiples of 8 (it "
@@ -5938,29 +6034,29 @@ msgstr ""
 "画像は幅 256 ドット、高さ 8 から 128 ドット (8 の倍数) である必要があります "
 "(現在 %u x %u)。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:278
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:279
 #, c-format
 msgid "The dot at %u, %u is partly transparent."
 msgstr "%u, %u のドットが半透明です。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:281
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:282
 #, c-format
 msgid ""
 "The dot at %u, %u has the color #%06X; only black and white are allowed."
 msgstr "%u, %u のドットの色は #%06X です。使用できるのは黒と白だけです。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:439
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1283
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:445
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1338
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:584
 msgid "Save characters"
 msgstr "文字の保存"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:450
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:456
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:577
 msgid "Save Characters"
 msgstr "文字を保存"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:627
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:468
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
@@ -5975,41 +6071,41 @@ msgstr "文字を保存"
 msgid "From"
 msgstr "開始"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:474
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
 msgid "Count"
 msgstr "個数"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:477
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:483
 msgid "Binary"
 msgstr "バイナリ"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:477
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:483
 msgid "PNG sheet (32 characters per row)"
 msgstr "PNG シート (1 行 32 文字)"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:491
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:497
 msgid "Everything##cg_chars_save_all"
 msgstr "すべて##cg_chars_save_all"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:497
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:503
 msgid "Set 1##cg_chars_save_set1"
 msgstr "セット1##cg_chars_save_set1"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:502
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:508
 msgid "Set 2##cg_chars_save_set2"
 msgstr "セット2##cg_chars_save_set2"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:511
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:517
 msgid "Selection##cg_chars_save_sel"
 msgstr "選択##cg_chars_save_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:517
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:523
 msgid "The selection is not a continuous range of characters."
 msgstr "選択範囲が連続した文字範囲ではありません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:521
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:527
 msgid ""
 "Bit 0 left: emulator ROM files and MZ-800 memory. Bit 7 left: PCG-700 and "
 "MZ-1500 data and many other tools."
@@ -6017,80 +6113,80 @@ msgstr ""
 "ビット 0 が左: エミュレータの ROM ファイルと MZ-800 のメモリ。ビット 7 が左: "
 "PCG-700 と MZ-1500 のデータ、および多くの他のツール。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:524
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:530
 #, c-format
 msgid "File size: %u B"
 msgstr "ファイルサイズ: %u B"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:531
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:537
 #, c-format
 msgid "Black and white image %u x %u dots; it can be loaded back."
 msgstr "%u x %u ドットの白黒画像。読み込み直すことができます。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:537
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:543
 msgid "Cancel##cg_chars_save_cancel"
 msgstr "キャンセル##cg_chars_save_cancel"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:538
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:544
 msgid "Save...##cg_chars_save_ok"
 msgstr "保存...##cg_chars_save_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:650
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1111
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:656
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1140
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:416
 #, c-format
 msgid "The file is not a PNG image that can be read (%s)."
 msgstr "ファイルは読み込める PNG 画像ではありません (%s)。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:673
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:678
 msgid "The characters already match the file."
 msgstr "文字はすでにファイルと一致しています。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:677
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1268
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1279
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1280
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:682
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1323
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1334
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1335
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:447
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:579
 msgid "Load characters"
 msgstr "文字の読み込み"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:679
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:685
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:449
 #, c-format
 msgid "Characters loaded: %u."
 msgstr "読み込んだ文字: %u。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:928
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:957
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:651
 msgid "Load Characters"
 msgstr "文字を読み込む"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:965
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:994
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:731
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1562
 #, c-format
 msgid "%u B"
 msgstr "%u B"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:968
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:997
 #, c-format
 msgid "%u x %u dots = %u characters"
 msgstr "%u x %u ドット = %u 文字"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 msgid "Read as"
 msgstr "読み取り形式"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 msgid "Position"
 msgstr "位置"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 msgid "Take"
 msgstr "取り込み"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:974
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:633
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:624
@@ -6099,42 +6195,42 @@ msgstr "取り込み"
 msgid "To"
 msgstr "終了"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:979
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1008
 msgid "Raw file"
 msgstr "ファイル全体"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:979
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1008
 msgid "MZF body"
 msgstr "MZF 本体"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:998
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1027
 #, c-format
 msgid "Load address 0x%04X, size 0x%04X, start 0x%04X"
 msgstr "ロードアドレス 0x%04X、サイズ 0x%04X、開始 0x%04X"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1004
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1033
 msgid "Offset in body"
 msgstr "本体内のオフセット"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1045
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1074
 msgid "In file order"
 msgstr "ファイルの順序"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1045
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1074
 msgid "By display code"
 msgstr "ディスプレイコード順"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1085
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1114
 msgid "Preview: if the characters look mirrored, switch the bit order."
 msgstr "プレビュー: 文字が鏡像に見える場合はビット順を切り替えてください。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1091
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1120
 #, c-format
 msgid "%u character will be loaded into %s - %s."
 msgid_plural "%u characters will be loaded into %s - %s."
 msgstr[0] "%u 文字を %s - %s に読み込みます。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1095
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1124
 #, c-format
 msgid ""
 "The data do not end on a character boundary; the last %u byte is not used."
@@ -6143,41 +6239,40 @@ msgid_plural ""
 msgstr[0] ""
 "データが文字の境界で終わっていません。最後の %u バイトは使用されません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1139
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1168
 msgid "Cancel##cg_chars_load_cancel"
 msgstr "キャンセル##cg_chars_load_cancel"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1140
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1169
 msgid "Load##cg_chars_load_ok"
 msgstr "読み込む##cg_chars_load_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1232
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1246
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1295
 msgid "The file is larger than 4 MB."
 msgstr "ファイルが 4 MB を超えています。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1240
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1300
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:508
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:595
 msgid "Cannot read the file."
 msgstr "ファイルを読み込めません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1309
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1310
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:338
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:341
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:528
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:529
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1364
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1365
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:364
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:367
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:554
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:555
 #: src/ui-imgui/plotter/plotter_window.cpp:809
 msgid "Save Failed"
 msgstr "保存に失敗しました"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1310
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1365
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:740
 msgid "The character set could not be created."
 msgstr "文字セットを作成できませんでした。"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1323
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1378
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:755
 msgid "Load Failed"
 msgstr "読み込みに失敗しました"
@@ -6211,103 +6306,103 @@ msgstr ""
 "インストールされているROMはCMTハックのものです。CMTハックをオフにするか、"
 "Save as ROMを使ってください。"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:225
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:234
 msgid "The characters already match the installed ROM."
 msgstr "文字はすでにインストール済みROMと一致しています。"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:228
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:237
 msgid "Revert CG-ROM"
 msgstr "CG-ROM を元に戻す"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:266
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:285
 msgid "The CG-RAM already matches the CG-ROM."
 msgstr "CG-RAM はすでに CG-ROM と一致しています。"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:269
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:288
 msgid "Copy to CG-RAM"
 msgstr "CG-RAM にコピー"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:338
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:364
 msgid "The ROM image could not be created."
 msgstr "ROM イメージを作成できませんでした。"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:347
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:373
 #, c-format
 msgid "Saved to %s; selecting it as the user-defined ROM."
 msgstr "%s に保存しました。ユーザー定義ROMとして選択します。"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:350
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:376
 #, c-format
 msgid "Saved to %s, but the user-defined ROM could not be selected."
 msgstr "%s に保存しましたが、ユーザー定義ROMを選択できませんでした。"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:408
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:434
 msgid "CG-ROM##cg_rom"
 msgstr "CG-ROM##cg_rom"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:408
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:434
 msgid "Revert, copy or save the CG-ROM"
 msgstr "CG-ROM を元に戻す、コピーする、または保存する"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:416
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:442
 msgid "Revert selection##cg_rom_rv_sel"
 msgstr "選択範囲を元に戻す##cg_rom_rv_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:417
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:443
 msgid "Revert everything##cg_rom_rv_all"
 msgstr "すべて元に戻す##cg_rom_rv_all"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:426
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:452
 msgid "Copy to CG-RAM##cg_rom_copy"
 msgstr "CG-RAM にコピー##cg_rom_copy"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:431
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:457
 msgid "Selection##cg_rom_cp_sel"
 msgstr "選択##cg_rom_cp_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:432
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:458
 msgid "Everything##cg_rom_cp_all"
 msgstr "すべて##cg_rom_cp_all"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:439
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:465
 msgid "Save as ROM...##cg_rom_save"
 msgstr "ROM として保存...##cg_rom_save"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:447
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:473
 msgid "Use as user-defined ROM...##cg_rom_use"
 msgstr "ユーザー定義ROMとして使用...##cg_rom_use"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:468
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:494
 msgid "Revert##cg_rom_confirm_ok"
 msgstr "元に戻す##cg_rom_confirm_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:472
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:498
 #, c-format
 msgid "Return the whole CG-ROM to the installed ROM (%s)?"
 msgstr "CG-ROM 全体をインストール済みROM (%s) に戻しますか?"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:475
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:501
 msgid "Replace the whole CG-RAM with the CG-ROM patterns?"
 msgstr "CG-RAM 全体を CG-ROM のパターンで置き換えますか?"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:476
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:502
 msgid "Copy##cg_rom_confirm_ok"
 msgstr "コピー##cg_rom_confirm_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:486
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:512
 msgid ""
 "The CMT hack ROM setting of the user-defined ROM changes from Custom to "
 "Default."
 msgstr ""
 "ユーザー定義ROMのCMTハックROM設定がカスタムからデフォルトに変わります。"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:488
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:514
 msgid ""
 "The CMT hack ROM setting of the user-defined ROM changes from Custom to "
 "Disabled."
 msgstr "ユーザー定義ROMのCMTハックROM設定がカスタムから無効に変わります。"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:497
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:523
 msgid ""
 "Save the installed monitor ROM together with this CG-ROM as one 16 KB ROM "
 "file and select it as the user-defined ROM? The user-defined ROM settings "
@@ -6317,43 +6412,43 @@ msgstr ""
 "存し、ユーザー定義ROMとして選択しますか? ユーザー定義ROMの設定は新しいファイ"
 "ルを指すようになります。"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:500
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:526
 msgid "Save and use...##cg_rom_confirm_ok"
 msgstr "保存して使用...##cg_rom_confirm_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:516
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:542
 msgid "Save as ROM"
 msgstr "ROM として保存"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:520
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:546
 msgid "Use as user-defined ROM"
 msgstr "ユーザー定義ROMとして使用"
 
-#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:529
+#: src/ui-imgui/debugger/cg/cg_view_rom.cpp:555
 msgid "The CG-ROM is not available."
 msgstr "CG-ROM を利用できません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:226
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:234
 msgid "The displayed source does not hold this character."
 msgstr "表示中のソースにはこの文字がありません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:381
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:393
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:394
 #, c-format
 msgid "Cell %u, %u (%u)"
 msgstr "セル %u, %u (%u)"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:382
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:394
 #, c-format
 msgid "Character 0x%02X, set %u"
 msgstr "文字 0x%02X、セット %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:383
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:395
 #, c-format
 msgid "Attribute 0x%02X"
 msgstr "属性 0x%02X"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:397
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:409
 msgid ""
 "Display mode 0x0C to 0x0F: the machine draws the cells differently; the map "
 "shows the characters only."
@@ -6361,7 +6456,7 @@ msgstr ""
 "表示モード 0x0C～0x0F: マシンはセルを別の方法で描画します。マップは文字だけを"
 "表示します。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:402
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:414
 msgid ""
 "The text layout changes during the frame; the map shows the row start of "
 "each text row."
@@ -6369,7 +6464,7 @@ msgstr ""
 "テキストの配置がフレームの途中で変わります。マップは各テキスト行の行頭を表示"
 "します。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:407
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:419
 msgid ""
 "An expansion device draws the screen; the map shows the 40 x 25 text of the "
 "machine."
@@ -6377,23 +6472,23 @@ msgstr ""
 "拡張デバイスが画面を描画しています。マップはマシンの 40 x 25 テキストを表示し"
 "ます。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:412
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:424
 msgid ""
 "The PCG layer is on; the map shows the text layer only (see the PCG Editor)."
 msgstr ""
 "PCG レイヤーがオンです。マップはテキストレイヤーだけを表示します (PCG Editor "
 "を参照)。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:587
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:599
 msgid "Screen is in MZ-800 mode: there is no text on the screen."
 msgstr "画面は MZ-800 モードです: 画面にテキストはありません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:587
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:997
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:599
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1007
 msgid "Screen text is not available."
 msgstr "画面のテキストは利用できません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:634
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:646
 #, c-format
 msgid "x %u  y %u  %u:%02X"
 msgstr "x %u  y %u  %u:%02X"
@@ -6434,73 +6529,73 @@ msgstr "画面上: %d"
 msgid "%s  x %u  y %u"
 msgstr "%s  x %u  y %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:416
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:418
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:392
 msgid "CG-RAM"
 msgstr "CG-RAM"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:420
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:422
 msgid "PCG-700 RAM"
 msgstr "PCG-700 RAM"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:422
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:424
 msgid "PCG-700 effective generator"
 msgstr "PCG-700 実効ジェネレータ"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:424
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:426
 msgid "Memory region"
 msgstr "メモリリージョン"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:430
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:432
 #: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:132
 msgid "The PCG-700 is not connected."
 msgstr "PCG-700 は接続されていません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:431
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:433
 msgid "The selected region is not available."
 msgstr "選択したリージョンは利用できません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:432
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:434
 msgid "This source is not available."
 msgstr "このソースは利用できません。"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:445
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:447
 #, c-format
 msgid "Source: %s"
 msgstr "ソース: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:490
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1108
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:492
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1118
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:568
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
 msgid "Frozen"
 msgstr "凍結中"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:490
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:492
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:568
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:169
 msgid "Freeze"
 msgstr "フリーズ"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:491
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:493
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:569
 msgid "Freeze the view (F)"
 msgstr "表示を凍結 (F)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:500
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:502
 msgid "Export...##cg_export"
 msgstr "エクスポート...##cg_export"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:500
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:502
 msgid "Save the characters as a PNG image, ASM source or hex text"
 msgstr "文字を PNG 画像、ASM ソース、または 16 進テキストとして保存"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/plotter/plotter_window.cpp:188
 msgid "Black"
 msgstr "黒"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
@@ -6508,7 +6603,7 @@ msgstr "黒"
 msgid "Blue"
 msgstr "青"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
@@ -6516,11 +6611,11 @@ msgstr "青"
 msgid "Red"
 msgstr "赤"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 msgid "Magenta"
 msgstr "マゼンタ"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
@@ -6531,40 +6626,40 @@ msgstr "マゼンタ"
 msgid "Green"
 msgstr "グリーン"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 msgid "Cyan"
 msgstr "シアン"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 msgid "Yellow"
 msgstr "黄"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:586
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:56
 msgid "White"
 msgstr "白"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:651
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:661
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:409
 #, c-format
 msgid "Region: %s"
 msgstr "リージョン: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:694
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:704
 msgid "Move by one byte (Ctrl+Left / Ctrl+Right)"
 msgstr "1 バイト移動 (Ctrl+Left / Ctrl+Right)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:695
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:705
 msgid "Move by one character"
 msgstr "1 文字移動"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:703
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:713
 msgid "Which bit of a byte is the left dot of the character"
 msgstr "バイトのどのビットが文字の左のドットか"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:787
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:825
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:942
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:797
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:835
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:952
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:821
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
@@ -6572,9 +6667,9 @@ msgstr "バイトのどのビットが文字の左のドットか"
 msgid "Fit"
 msgstr "全体表示"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:788
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:827
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:944
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:798
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:837
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:954
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:822
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:287
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:242
@@ -6583,110 +6678,110 @@ msgstr "全体表示"
 msgid "Zoom: %s"
 msgstr "ズーム: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:792
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:802
 msgid "Grid##cg_cnv_grid"
 msgstr "グリッド##cg_cnv_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:793
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:803
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:827
 msgid "Lines between dots (from 6 px per dot)"
 msgstr "ドット間の線 (ドットあたり 6 px 以上)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:795
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:961
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:805
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:971
 #, c-format
 msgid "Ink: %s"
 msgstr "インク: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:798
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:965
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:808
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:975
 #, c-format
 msgid "Paper: %s"
 msgstr "ペーパー: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:825
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:942
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:835
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:952
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1161
 msgid "Fit width"
 msgstr "幅に合わせる"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:833
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:843
 msgid "Grid##cg_scr_grid"
 msgstr "グリッド##cg_scr_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:835
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:845
 msgid "Lines between cells (from zoom 2x)"
 msgstr "セルの間の線 (ズーム 2x から)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:845
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:976
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:855
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:986
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1185
 msgid "Highlight:"
 msgstr "強調:"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:848
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:858
 msgid "Selected characters##cg_scr_hl_sel"
 msgstr "選択した文字##cg_scr_hl_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:850
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:860
 msgid "Outline the cells that show a character selected on the sheet"
 msgstr "シートで選択した文字を表示しているセルを枠で囲む"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:906
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:916
 #, c-format
 msgid "Width: %s"
 msgstr "幅: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:927
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:937
 msgid "Sets"
 msgstr "セット"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:929
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:939
 msgid "Stacked"
 msgstr "縦に並べる"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:929
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:939
 msgid "Side by side"
 msgstr "横に並べる"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:950
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:960
 msgid "Grid##cg_grid"
 msgstr "グリッド##cg_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:951
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:961
 msgid "Lines between characters (from zoom 2x)"
 msgstr "文字の間の線 (ズーム 2x から)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:981
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:991
 msgid "Differs from reference##cg_hl_differs"
 msgstr "比較対象と異なる##cg_hl_differs"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:985
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:995
 msgid ""
 "Dim characters that are the same as in the reference chosen on the Compare "
 "card"
 msgstr "比較カードで選んだ比較対象と同じ文字を暗く表示します"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:988
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:998
 msgid "Changed##cg_hl_changed"
 msgstr "変更##cg_hl_changed"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:990
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1000
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1193
 msgid "Mark characters changed in the last frames"
 msgstr "直近のフレームで変更された文字に印を付ける"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:994
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1004
 msgid "Used on screen##cg_hl_used"
 msgstr "画面上##cg_hl_used"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:998
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1008
 msgid "Dim characters that are not on the screen"
 msgstr "画面にない文字を暗くする"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1040
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1050
 msgid ""
 "Screen is in MZ-800 mode: this memory holds picture data; editing changes "
 "the picture."
@@ -6694,11 +6789,11 @@ msgstr ""
 "画面は MZ-800 モードです。このメモリは画像データを保持しており、編集すると画"
 "像が変わります。"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1045
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1055
 msgid "PCG-700 display is off: the screen is drawn from the CG-ROM."
 msgstr "PCG-700 の表示はオフです。画面は CG-ROM から描画されます。"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1052
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1062
 msgid ""
 "The MZ-800 never draws from the CG-ROM. An edit shows on the screen after "
 "the CG-ROM is copied to the CG-RAM (cold start, or Copy to CG-RAM). Programs "
@@ -6708,11 +6803,11 @@ msgstr ""
 "画面に表示されます (コールドスタート、または CG-RAM にコピー)。プログラムは "
 "CG-ROM をデータとして読みます。"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1054
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1064
 msgid "Copy to CG-RAM##cg_notice_copy"
 msgstr "CG-RAM にコピー##cg_notice_copy"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1059
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1069
 msgid ""
 "PCG-700 display is on: codes 0x80 to 0xFF are drawn from the PCG-700 RAM, "
 "not from the CG-ROM."
@@ -6720,24 +6815,24 @@ msgstr ""
 "PCG-700 の表示はオンです。コード 0x80 から 0xFF は CG-ROM ではなく PCG-700 "
 "の RAM から描画されます。"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1105
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1115
 #, c-format
 msgid "Blank: %u    Differs: %u    Changed: %u    Used: %u"
 msgstr "空: %u    相違: %u    変更: %u    使用: %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1107
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1117
 #, c-format
 msgid "Blank: %u    Differs: %u    Changed: %u"
 msgstr "空: %u    相違: %u    変更: %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1108
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1118
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:706
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
 msgid "Live"
 msgstr "ライブ"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1114
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1124
 #, c-format
 msgid ""
 "The CG-ROM differs from the installed ROM (%s). The edit is lost when a ROM "
@@ -6747,11 +6842,11 @@ msgstr ""
 "ミュレータを終了すると変更は失われます。CG-ROM > ROM として保存 で保存してく"
 "ださい。"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1125
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1135
 msgid "CG-ROM modified"
 msgstr "CG-ROM 変更あり"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1193
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1203
 msgid "Character Generator"
 msgstr "Character Generator"
 
@@ -7168,8 +7263,8 @@ msgstr "「開始」-「終了」の範囲を逆アセンブルします (F5)。
 
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:645
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:485
-#: src/ui-imgui/topmenu/menu_debugger.cpp:160
-#: src/ui-imgui/topmenu/menu_debugger.cpp:502
+#: src/ui-imgui/topmenu/menu_debugger.cpp:161
+#: src/ui-imgui/topmenu/menu_debugger.cpp:503
 msgid "Symbols"
 msgstr "シンボル"
 
@@ -8078,7 +8173,7 @@ msgstr "グループ化###evw_group_by"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2284
 #: src/ui-imgui/joy/joy_setup_window.cpp:512
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:134
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:362
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:779
 msgid "None"
 msgstr "なし"
 
@@ -8848,7 +8943,7 @@ msgid "mounted"
 msgstr "マウント済み"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:457
-#: src/ui-imgui/topmenu/menu_debugger.cpp:628
+#: src/ui-imgui/topmenu/menu_debugger.cpp:629
 msgid "Storage"
 msgstr "ストレージ"
 
@@ -8902,10 +8997,10 @@ msgstr "イメージサイズ"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:568
 #: src/ui-imgui/debugger/ide8_window.cpp:179
-#: src/ui-imgui/debugger/ramdisk_window.cpp:170
+#: src/ui-imgui/debugger/ramdisk_window.cpp:172
 #: src/ui-imgui/mz700/devbus/menu_devbus.cpp:335
 #: src/ui-imgui/plotter/plotter_window.cpp:732
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:258
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:268
 msgid "Connected"
 msgstr "接続済み"
 
@@ -8916,20 +9011,20 @@ msgid "Not connected"
 msgstr "未接続"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:609
-#: src/ui-imgui/topmenu/menu_debugger.cpp:631
+#: src/ui-imgui/topmenu/menu_debugger.cpp:632
 msgid "FDC State"
 msgstr "FDC State"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:628
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:477
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:366
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:783
 msgid "FDC0 (standard)"
 msgstr "FDC0 (標準)"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:628
 #: src/ui-imgui/debugger/ioview/io_window.cpp:225
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:483
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:370
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:787
 msgid "FDC1 (secondary)"
 msgstr "FDC1 (セカンダリ)"
 
@@ -9104,14 +9199,6 @@ msgstr "VRAM に PCG 有効ビットが設定されているが DMD モード = 
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:248
 msgid "(PCG overlay is inactive in this frame)."
 msgstr "(このフレームでは PCG オーバーレイは無効です)。"
-
-#: src/ui-imgui/debugger/gdg_window_mz1500.cpp:273
-#: src/ui-imgui/debugger/gdg_window_mz800.cpp:312
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
-#: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
-msgid "Palette"
-msgstr "パレット"
 
 #: src/ui-imgui/debugger/gdg_window_mz1500.cpp:294
 #, c-format
@@ -10208,7 +10295,7 @@ msgstr ""
 "コマンドが Sector count レジスタから読み込み、転送したセクタごとに減算される"
 
 #: src/ui-imgui/debugger/ide8_window.cpp:282
-#: src/ui-imgui/topmenu/menu_debugger.cpp:649
+#: src/ui-imgui/topmenu/menu_debugger.cpp:650
 msgid "IDE8 State"
 msgstr "IDE8 State"
 
@@ -11944,7 +12031,7 @@ msgid "   Snapshots at pause: %d"
 msgstr "   一時停止時のスナップショット: %d"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:1048
-#: src/ui-imgui/topmenu/menu_debugger.cpp:422
+#: src/ui-imgui/topmenu/menu_debugger.cpp:423
 msgid "Memory Diff"
 msgstr "メモリ差分"
 
@@ -12406,8 +12493,8 @@ msgstr "検索パターンバッファ"
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:212
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2329
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:2331
-#: src/ui-imgui/topmenu/menu_debugger.cpp:122
-#: src/ui-imgui/topmenu/menu_debugger.cpp:364
+#: src/ui-imgui/topmenu/menu_debugger.cpp:123
+#: src/ui-imgui/topmenu/menu_debugger.cpp:365
 msgid "Memory Browser"
 msgstr "メモリブラウザ"
 
@@ -12453,7 +12540,7 @@ msgstr ""
 "です。"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_char_inserter.cpp:514
-#: src/ui-imgui/topmenu/menu_debugger.cpp:443
+#: src/ui-imgui/topmenu/menu_debugger.cpp:444
 msgid "Char Inserter"
 msgstr "文字インサータ"
 
@@ -12829,7 +12916,7 @@ msgid "Expansion device"
 msgstr "拡張デバイス"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:367
-#: src/ui-imgui/debugger/ramdisk_window.cpp:194
+#: src/ui-imgui/debugger/ramdisk_window.cpp:196
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1015
 msgid "Bank"
 msgstr "バンク"
@@ -14284,7 +14371,7 @@ msgid "Auto refresh at every CPU step"
 msgstr "毎CPUステップで自動更新"
 
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:848
-#: src/ui-imgui/topmenu/menu_debugger.cpp:59
+#: src/ui-imgui/topmenu/menu_debugger.cpp:60
 msgid "Windows"
 msgstr "ウィンドウ"
 
@@ -15228,10 +15315,6 @@ msgstr "エクスポート...##pcg_sel_export"
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1936
 msgid "Export the selected characters as assembler source or hex"
 msgstr "選択した文字をアセンブラソースまたは Hex としてエクスポート"
-
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
-msgid "Port 0xF1"
-msgstr "ポート 0xF1"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1980
 #, c-format
@@ -16350,8 +16433,8 @@ msgid "Virtual"
 msgstr "仮想"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:221
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:385
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:274
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:413
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:647
 msgid "Unicard"
 msgstr "Unicard"
 
@@ -16402,7 +16485,7 @@ msgstr "ヘッド位置 (バイト)"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:361
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:299
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:503
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:535
 msgid "Storage mode"
 msgstr "ストレージモード"
 
@@ -16480,7 +16563,7 @@ msgid "MZF body size"
 msgstr "MZF 本体サイズ"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:461
-#: src/ui-imgui/topmenu/menu_debugger.cpp:637
+#: src/ui-imgui/topmenu/menu_debugger.cpp:638
 msgid "QDisk State"
 msgstr "QDisk State"
 
@@ -16500,61 +16583,61 @@ msgstr "ROM (読み取り専用)"
 msgid "fixed"
 msgstr "固定"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:162
 #: src/ui-imgui/debugger/ramdisk_window.cpp:164
+#: src/ui-imgui/debugger/ramdisk_window.cpp:166
 msgid "MZ-1R18 (Standard)"
 msgstr "MZ-1R18 (標準)"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:162
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:100
+#: src/ui-imgui/debugger/ramdisk_window.cpp:164
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:122
 msgid "Pezik 0xE8 - 0xEF"
 msgstr "Pezik 0xE8 - 0xEF"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:162
 #: src/ui-imgui/debugger/ramdisk_window.cpp:164
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:111
+#: src/ui-imgui/debugger/ramdisk_window.cpp:166
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:133
 msgid "Pezik 0x68 - 0x6F"
 msgstr "Pezik 0x68 - 0x6F"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:182
+#: src/ui-imgui/debugger/ramdisk_window.cpp:184
 msgid "Mask of the bank number; the number of banks is the mask plus one"
 msgstr "バンク番号のマスク。バンク数はマスク + 1"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:187
+#: src/ui-imgui/debugger/ramdisk_window.cpp:189
 msgid "Number of banks x bank size"
 msgstr "バンク数 x バンクサイズ"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:204
+#: src/ui-imgui/debugger/ramdisk_window.cpp:206
 msgid "Address latch"
 msgstr "アドレスラッチ"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:210
+#: src/ui-imgui/debugger/ramdisk_window.cpp:212
 msgid "Enabled ports"
 msgstr "有効なポート"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:211
+#: src/ui-imgui/debugger/ramdisk_window.cpp:213
 msgid "Port mask: bit n enables the port base + n"
 msgstr "ポートマスク: ビット n がポート ベース + n を有効にする"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:217
+#: src/ui-imgui/debugger/ramdisk_window.cpp:219
 msgid "Backed by file"
 msgstr "ファイルに保存"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:223
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:258
+#: src/ui-imgui/debugger/ramdisk_window.cpp:225
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:268
 msgid "Backup file"
 msgstr "バックアップファイル"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:232
+#: src/ui-imgui/debugger/ramdisk_window.cpp:234
 msgid "Buffer"
 msgstr "バッファ"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:237
+#: src/ui-imgui/debugger/ramdisk_window.cpp:239
 msgid "allocated"
 msgstr "確保済み"
 
-#: src/ui-imgui/debugger/ramdisk_window.cpp:258
-#: src/ui-imgui/topmenu/menu_debugger.cpp:643
+#: src/ui-imgui/debugger/ramdisk_window.cpp:260
+#: src/ui-imgui/topmenu/menu_debugger.cpp:644
 msgid "Memory Disk State"
 msgstr "Memory Disk State"
 
@@ -16577,7 +16660,7 @@ msgid "NMI (return address)"
 msgstr "NMI (戻りアドレス)"
 
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:167
-#: src/ui-imgui/topmenu/menu_debugger.cpp:60
+#: src/ui-imgui/topmenu/menu_debugger.cpp:61
 msgid "Debugger"
 msgstr "デバッガ"
 
@@ -18231,29 +18314,29 @@ msgstr "Disassembly #1"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4176
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:113
-#: src/ui-imgui/topmenu/menu_debugger.cpp:176
-#: src/ui-imgui/topmenu/menu_debugger.cpp:475
+#: src/ui-imgui/topmenu/menu_debugger.cpp:177
+#: src/ui-imgui/topmenu/menu_debugger.cpp:476
 msgid "Disassembly #2"
 msgstr "Disassembly #2"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4177
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:114
-#: src/ui-imgui/topmenu/menu_debugger.cpp:181
-#: src/ui-imgui/topmenu/menu_debugger.cpp:480
+#: src/ui-imgui/topmenu/menu_debugger.cpp:182
+#: src/ui-imgui/topmenu/menu_debugger.cpp:481
 msgid "Disassembly #3"
 msgstr "Disassembly #3"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4178
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:115
-#: src/ui-imgui/topmenu/menu_debugger.cpp:186
-#: src/ui-imgui/topmenu/menu_debugger.cpp:485
+#: src/ui-imgui/topmenu/menu_debugger.cpp:187
+#: src/ui-imgui/topmenu/menu_debugger.cpp:486
 msgid "Disassembly #4"
 msgstr "Disassembly #4"
 
 #: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4179
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:116
-#: src/ui-imgui/topmenu/menu_debugger.cpp:191
-#: src/ui-imgui/topmenu/menu_debugger.cpp:490
+#: src/ui-imgui/topmenu/menu_debugger.cpp:192
+#: src/ui-imgui/topmenu/menu_debugger.cpp:491
 msgid "Disassembly #5"
 msgstr "Disassembly #5"
 
@@ -19175,12 +19258,12 @@ msgid "View##stack_menu_view"
 msgstr "表示##stack_menu_view"
 
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:715
-#: src/ui-imgui/topmenu/menu_debugger.cpp:275
+#: src/ui-imgui/topmenu/menu_debugger.cpp:276
 msgid "Stack Regions"
 msgstr "スタックリージョン"
 
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:719
-#: src/ui-imgui/topmenu/menu_debugger.cpp:285
+#: src/ui-imgui/topmenu/menu_debugger.cpp:286
 msgid "Stack History"
 msgstr "スタック履歴"
 
@@ -19503,8 +19586,8 @@ msgid "View##stack_hist_menu_view"
 msgstr "表示##stack_hist_menu_view"
 
 #: src/ui-imgui/debugger/stack_history_window/stack_history_window.cpp:67
-#: src/ui-imgui/topmenu/menu_debugger.cpp:101
-#: src/ui-imgui/topmenu/menu_debugger.cpp:265
+#: src/ui-imgui/topmenu/menu_debugger.cpp:102
+#: src/ui-imgui/topmenu/menu_debugger.cpp:266
 msgid "Stack Monitor"
 msgstr "スタックモニタ"
 
@@ -22163,17 +22246,17 @@ msgid "Replay Control..."
 msgstr "リプレイ操作..."
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:376
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:315
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:341
 msgid "The Quick Disk is set to a mapped directory."
 msgstr "Quick Diskはマップされたディレクトリに設定されています。"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:376
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:315
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:341
 msgid "The Quick Disk is set to a disk image."
 msgstr "Quick Diskはディスクイメージに設定されています。"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:437
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:304
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:330
 #, c-format
 msgid ""
 "Still checking whether the file exists. Try again in a moment:\n"
@@ -22183,7 +22266,7 @@ msgstr ""
 "%s"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:443
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:310
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:336
 #, c-format
 msgid ""
 "The file no longer exists and was removed from the recent media:\n"
@@ -22194,7 +22277,7 @@ msgstr ""
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:450
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:245
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:299
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:325
 #, c-format
 msgid ""
 "The file path is too long:\n"
@@ -22576,7 +22659,7 @@ msgid "Block - / %d"
 msgstr "ブロック - / %d"
 
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:821
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:336
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:362
 msgid "Quick Disk"
 msgstr "Quick Disk"
 
@@ -22821,23 +22904,31 @@ msgstr "上半分"
 msgid "Lower Half"
 msgstr "下半分"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:220
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:224
 msgid "Select backup file"
 msgstr "バックアップファイルを選択"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:258
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:235
+msgid ""
+"Backup file not written: another medium writes to the file. Changes are kept "
+"in memory only until you change the Pezik settings."
+msgstr ""
+"バックアップファイルに書き込みません: 別のメディアがファイルに書き込んでいま"
+"す。Pezik の設定を変更するまで、変更はメモリ上にのみ保持されます。"
+
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:268
 msgid "Ports (hex)"
 msgstr "ポート (hex)"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:273
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:283
 msgid "PEZIK RAM Disk Settings"
 msgstr "PEZIK RAMディスクの設定"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:282
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:292
 msgid "Standard PEZIK"
 msgstr "標準 PEZIK"
 
-#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:286
+#: src/ui-imgui/ramdisk/pezik_settings_window.cpp:296
 msgid "Experimental PEZIK"
 msgstr "実験的 PEZIK"
 
@@ -23442,7 +23533,7 @@ msgid "HW & Devices"
 msgstr "HWとデバイス"
 
 #: src/ui-imgui/topmenu/devices/menu_devices.cpp:36
-#: src/ui-imgui/topmenu/menu_debugger.cpp:536
+#: src/ui-imgui/topmenu/menu_debugger.cpp:537
 msgid "Bus Map"
 msgstr "バスマップ"
 
@@ -23495,17 +23586,17 @@ msgid "Read-only (FS write-protected)"
 msgstr "読み取り専用 (FS書き込み保護)"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:317
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:525
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:557
 msgid "Cached (sync at reset/umount/exit)"
 msgstr "Cached (reset/umount/exit時にsync)"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:322
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:530
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:562
 msgid "Direct (write-through to file)"
 msgstr "Direct (ファイルへwrite-through)"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:327
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:535
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:567
 msgid "Discard changes (in-RAM, no sync)"
 msgstr "Discard (RAMのみ、syncなし)"
 
@@ -23559,8 +23650,8 @@ msgstr "FDコントローラ"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:449
 #: src/ui-imgui/topmenu/devices/menu_memext.cpp:64
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:338
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:70
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:364
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:90
 msgid "Not Connected"
 msgstr "未接続"
 
@@ -23775,159 +23866,238 @@ msgstr "新しいQDイメージを作成"
 msgid "qdimage.mzq"
 msgstr "qdimage.mzq"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:343
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:288
+msgid "Managed by the Unicard card: the loader image is read-only (Cached)."
+msgstr "Unicardカードが管理: ローダーイメージは読み取り専用です (Cached)。"
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:290
+msgid "Managed by the Unicard card: it writes to this image directly (Direct)."
+msgstr "Unicardカードが管理: このイメージに直接書き込みます (Direct)。"
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:292
+msgid ""
+"Managed by the Unicard card: read-only SD card, changes stay in memory only "
+"(Discard)."
+msgstr ""
+"Unicardカードが管理: 読み取り専用SDカード、変更はメモリ内にのみ残ります "
+"(Discard)。"
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:293
+msgid ""
+"Managed by the Unicard card: a QDF image from qd.cfg is held read-only in "
+"memory (Cached)."
+msgstr ""
+"Unicardカードが管理: qd.cfg のQDFイメージは読み取り専用でメモリ内に保持されま"
+"す (Cached)。"
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:369
 msgid "MZ 1F11"
 msgstr "MZ 1F11"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:348
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:374
 msgid "Virtual - Mapped Directory"
 msgstr "仮想 - マップされたディレクトリ"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:360
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:388
 msgid "Unicard Boot Loader"
 msgstr "Unicard ブートローダー"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:373
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:401
 msgid "Empty"
 msgstr "空"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:377
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:405
 msgid "image"
 msgstr "イメージ"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:381
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:409
 msgid "directory"
 msgstr "ディレクトリ"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:388
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:416
 msgid "QD Drive"
 msgstr "QDドライブ"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:391
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:419
 #, c-format
 msgid " (%s)"
 msgstr " (%s)"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:402
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:430
 msgid "Dir"
 msgstr "Dir"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:409
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:437
 #, c-format
 msgid "%s: %s..."
 msgstr "%s: %s..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:413
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:441
 #, c-format
 msgid "%s: %s"
 msgstr "%s: %s"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:423
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:451
 msgid "Mount Image..."
 msgstr "イメージをマウント..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:423
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:451
 msgid "Mount Directory..."
 msgstr "ディレクトリをマウント..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:437
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:465
 msgid "Unmount"
 msgstr "アンマウント"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:454
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:484
 msgid "Write Protected"
 msgstr "書き込み保護"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:460
-msgid "Forced R/O by Unicard - cannot be changed."
-msgstr "Unicardにより書き込み保護が強制されています - 変更できません。"
-
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:470
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:500
 msgid "    [FS R/O]"
 msgstr "    [FS R/O]"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:474
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:504
 msgid ""
 "File on disk is not writable - effective R/O regardless of user setting."
 msgstr "ディスク上のファイルは書き込み不可 - ユーザー設定に関わらず実質R/O。"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:487
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:517
 msgid "Save now"
 msgstr "今すぐ保存"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:544
-msgid "Unicard mode is locked to Cached storage."
-msgstr "UnicardモードはCachedストレージに固定。"
-
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:549
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:581
 msgid "Create New Image..."
 msgstr "新しいイメージを作成..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:557
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:589
 msgid "QDisk State (debugger)..."
 msgstr "QDisk State (debugger)..."
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:51
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:52
 msgid "Select SRAM disk image file to open"
 msgstr "開くSRAMディスクイメージファイルを選択"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:56
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:57
 msgid "Select ROM disk image file to open"
 msgstr "開くROMディスクイメージファイルを選択"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:68
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:83
+msgid ""
+"Another medium (the RAM disk of the Unicard card, MZ-1R18, the other Pezik, "
+"a Quick Disk or a floppy drive) writes to the backup file of this Pezik. "
+"Changes are kept in memory only until you change the Pezik settings."
+msgstr ""
+"別のメディア (Unicard カードの RAM ディスク、MZ-1R18、もう一方の Pezik、"
+"Quick Disk またはフロッピードライブ) がこの Pezik のバックアップファイルに書"
+"き込んでいます。Pezik の設定を変更するまで、変更はメモリ上にのみ保持されま"
+"す。"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:88
 msgid "Memory Disk"
 msgstr "メモリディスク"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:82
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:102
 msgid "MZ-1R18 Compatible"
 msgstr "MZ-1R18互換"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:118
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:140
 msgid "Pezik Settings..."
 msgstr "Pezik設定..."
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:123
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:147
+msgid "Pezik 0xE8: backup file not written (another medium writes to the file)"
+msgstr ""
+"Pezik 0xE8: バックアップファイルに書き込みません (別のメディアがファイルに書"
+"き込んでいます)"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:148
+msgid "Pezik 0x68: backup file not written (another medium writes to the file)"
+msgstr ""
+"Pezik 0x68: バックアップファイルに書き込みません (別のメディアがファイルに書"
+"き込んでいます)"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:150
 msgid "MZ-1R18 Options"
 msgstr "MZ-1R18オプション"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:127
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:156
+msgid "Backup file not written (another medium writes to the file)"
+msgstr ""
+"バックアップファイルは書き込まれません（別のメディアがファイルに書き込んでい"
+"ます）"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:157
+msgid ""
+"Another medium (the RAM disk of the Unicard card, a Pezik, a Quick Disk or a "
+"floppy drive) writes to the backup file of MZ-1R18. Changes are kept in "
+"memory only until you change the MZ-1R18 settings."
+msgstr ""
+"別のメディア（Unicard カードの RAM ディスク、Pezik、Quick Disk、またはフロッ"
+"ピードライブ）が MZ-1R18 のバックアップファイルに書き込んでいます。MZ-1R18 の"
+"設定を変更するまで、変更はメモリ内にのみ保持されます。"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:164
+msgid "Backup file not written (state from snapshot)"
+msgstr "バックアップファイルは書き込まれません（スナップショットの状態）"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:165
+msgid ""
+"The snapshot set a different MZ-1R18 connection, type or size than the "
+"settings. Changes are not saved to the backup file until you change the "
+"MZ-1R18 settings."
+msgstr ""
+"スナップショットにより MZ-1R18 の接続、種類またはサイズが設定と異なる値になり"
+"ました。MZ-1R18 の設定を変更するまで、変更はバックアップファイルに保存されま"
+"せん。"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:166
+msgid ""
+"The snapshot does not contain the SRAM content: a snapshot with a different "
+"size resizes the live memory, so the changes since the last write to the "
+"backup file are lost."
+msgstr ""
+"スナップショットには SRAM の内容は含まれません。サイズの異なるスナップショッ"
+"トは使用中のメモリを合わせるため、バックアップファイルへの最後の書き込み以降"
+"の変更は失われます。"
+
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:171
 msgid "64 KB"
 msgstr "64 KB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:132
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:176
 msgid "256 KB"
 msgstr "256 KB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:137
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:181
 msgid "512 KB"
 msgstr "512 KB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:142
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:186
 msgid "1 MB"
 msgstr "1 MB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:147
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:191
 msgid "16 MB"
 msgstr "16 MB"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:157
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:201
 msgid "Unbacked RAM Disk"
 msgstr "バックアップなしRAMディスク"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:162
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:206
 msgid "SRAM Emulation"
 msgstr "SRAMエミュレーション"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:167
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:211
 msgid "ROM Disk"
 msgstr "ROMディスク"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:175
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:219
 msgid "RAM Disk File..."
 msgstr "RAMディスクファイル..."
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:183
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:227
 msgid "Memory Disk State (debugger)..."
 msgstr "Memory Disk State (debugger)..."
 
@@ -23971,45 +24141,273 @@ msgstr " (ロック中: プロッタ接続)"
 msgid "Settings for User Defined..."
 msgstr "ユーザー定義の設定..."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:86
-msgid "incomplete / inconsistent"
-msgstr "不完全 / 不整合"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:87
-msgid "missing '{SD}/unicard/' subdir"
-msgstr "'{SD}/unicard/' サブディレクトリがありません"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:88
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:102
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:105
 msgid "unknown"
 msgstr "不明"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:108
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:103
+msgid "incomplete / inconsistent"
+msgstr "不完全 / 不整合"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:104
+msgid "missing '{SD}/unicard/' subdir"
+msgstr "'{SD}/unicard/' サブディレクトリがありません"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:125
 msgid "Failed to reinitialize SD runtime."
 msgstr "SDランタイムの再初期化に失敗。"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:114
-msgid "Unicard runtime reinstalled with mgr V2.4 (uc1)."
-msgstr "mgr V2.4 (uc1) でUnicardランタイムを再インストールしました。"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:116
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:124
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:133
+#, c-format
+msgid "Unicard runtime reinstalled with %s."
+msgstr "%s でUnicardランタイムを再インストールしました。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:138
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:147
 msgid "Unicard runtime reinitialization failed."
 msgstr "Unicardランタイムの再初期化に失敗。"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:122
-msgid "Unicard runtime reinstalled with mgr V2.11b (uc3)."
-msgstr "mgr V2.11b (uc3) でUnicardランタイムを再インストールしました。"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:131
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:145
 msgid "Unicard runtime files in '{SD}/unicard/' have been reinitialized."
 msgstr "'{SD}/unicard/' のUnicardランタイムファイルが再初期化されました。"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:162
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:194
+msgid "Internet (web ports)"
+msgstr "インターネット（Webポート）"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:195
+msgid ""
+"Default. Public internet addresses on TCP ports 80 and 443. Local network, "
+"this computer and special address ranges are blocked."
+msgstr ""
+"既定。TCPポート80と443の公開インターネットアドレス。ローカルネットワーク、こ"
+"のコンピューター、特殊なアドレス範囲はブロックされます。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:197
+msgid "Internet and local network"
+msgstr "インターネットとローカルネットワーク"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:198
+msgid ""
+"As Internet, plus private networks 10.0.0.0/8, 172.16.0.0/12 and "
+"192.168.0.0/16, TCP ports 80 and 443."
+msgstr ""
+"インターネットと同じに加え、プライベートネットワーク10.0.0.0/8、"
+"172.16.0.0/12、192.168.0.0/16（TCPポート80と443）。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:200
+msgid "Custom rules only"
+msgstr "カスタムルールのみ"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:201
+msgid "Only the targets listed in the allowed rules."
+msgstr "許可ルールに記載された接続先のみ。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:202
+msgid "This computer only"
+msgstr "このコンピューターのみ"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:203
+msgid ""
+"Only 127.0.0.0/8 (servers on this computer), all ports. Names are not looked "
+"up in DNS."
+msgstr ""
+"127.0.0.0/8（このコンピューター上のサーバー）のみ、全ポート。名前はDNSで解決"
+"しません。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:206
+msgid ""
+"All addresses and ports except the fixed bans (multicast, documentation "
+"networks, cloud metadata services, the MCP port of the emulator) and the "
+"denied rules. Use only if you trust the program on the MZ."
+msgstr ""
+"固定の禁止（マルチキャスト、ドキュメント用ネットワーク、クラウドのメタデータ"
+"サービス、エミュレーターのMCPポート）と拒否ルールを除く、すべてのアドレスと"
+"ポート。MZ上のプログラムを信頼できる場合にのみ使用してください。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:210
+msgid ""
+"No connections and no DNS lookups. The cable state still decides what the "
+"firmware sees on the network port."
+msgstr ""
+"接続もDNS問い合わせも行いません。ファームウェアがネットワークポートで見る状態"
+"は、引き続きケーブルの状態で決まります。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:225
+msgid "network profile Off"
+msgstr "ネットワークプロファイル「オフ」"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:226
+msgid "offline mode"
+msgstr "オフラインモード"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:227
+msgid "not a unicast address"
+msgstr "ユニキャストアドレスではありません"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:228
+msgid "documentation network"
+msgstr "ドキュメント用ネットワーク"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:229
+msgid "cloud metadata service"
+msgstr "クラウドのメタデータサービス"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:230
+msgid "port reserved for the emulator"
+msgstr "エミュレーター用に予約されたポート"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:231
+msgid "denied rule"
+msgstr "拒否ルール"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:235
+msgid "this computer, not allowed by the profile"
+msgstr "このコンピューター（プロファイルで許可されていません）"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:236
+msgid "local network, not allowed by the profile"
+msgstr "ローカルネットワーク（プロファイルで許可されていません）"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:237
+msgid "address not allowed by the profile"
+msgstr "プロファイルで許可されていないアドレス"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:239
+msgid "port not allowed by the profile"
+msgstr "プロファイルで許可されていないポート"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:240
+msgid "too many attempts"
+msgstr "試行回数が多すぎます"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:241
+msgid "local name, not looked up"
+msgstr "ローカル名（解決しません）"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:242
+msgid "the profile does not look up names"
+msgstr "このプロファイルは名前を解決しません"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:243
+msgid "cable unplugged"
+msgstr "ケーブル未接続"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:260
+msgid "Network###unicard_network"
+msgstr "ネットワーク###unicard_network"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:266
+msgid "Network cable and the rules for the connections of the card."
+msgstr "ネットワークケーブルとカードの接続ルール。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:267
+msgid "The selected firmware has no network port."
+msgstr "選択したファームウェアにはネットワークポートがありません。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:275
+msgid "Network cable connected###unicard_net_cable"
+msgstr "ネットワークケーブル接続###unicard_net_cable"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:282
+msgid ""
+"The card's network port is connected to the network of this computer: a "
+"program on the MZ can connect to servers allowed by the profile below. With "
+"firmware 0.37 the card itself also contacts the MZPico cloud server every "
+"minute. Off: the card has no network."
+msgstr ""
+"カードのネットワークポートはこのコンピューターのネットワークに接続されていま"
+"す。MZ上のプログラムは、下のプロファイルで許可されたサーバーに接続できます。"
+"ファームウェア0.37では、カード自身も毎分MZPicoクラウドサーバーに接続します。"
+"オフ：カードはネットワークなし。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:289
+msgid "Allowed connections"
+msgstr "許可する接続"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:307
+msgid "Advanced rules...###unicard_net_rules_open"
+msgstr "詳細ルール...###unicard_net_rules_open"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:313
+msgid ""
+"Extra allowed and denied targets in addition to the profile. Denied rules "
+"win over everything."
+msgstr ""
+"プロファイルに加えて許可・拒否する接続先。拒否ルールはすべてに優先します。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:321
+msgid "Invalid rules, the network is off:"
+msgstr "ルールが無効なため、ネットワークはオフです："
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:335
+msgid "name lookup"
+msgstr "名前解決"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:336
+msgid "Last blocked:"
+msgstr "最後にブロック："
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:340
+#, c-format
+msgid "Blocked attempts since start: %u"
+msgstr "起動以降にブロックされた試行：%u"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:367
+msgid ""
+"The list is too long to edit here and stays unchanged; edit it in the INI "
+"file or over MCP."
+msgstr ""
+"このリストは長すぎるためここでは編集できず、変更されません。INI ファイルまた"
+"は MCP で編集してください。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:420
+msgid "Unicard network rules"
+msgstr "Unicardのネットワークルール"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:425
+msgid ""
+"Items are separated by commas: target:port. Target is an IPv4 address, a "
+"network such as 192.168.1.0/24, or 'public' (public internet addresses). "
+"Port is a number, a range such as 6500-6510, or *. Names are not allowed. "
+"Example: 192.168.1.50:6502, public:23"
+msgstr ""
+"項目はカンマで区切ります：接続先:ポート。接続先はIPv4アドレス、192.168.1.0/24"
+"のようなネットワーク、または'public'（公開インターネットアドレス）。ポートは"
+"番号、6500-6510のような範囲、または*。名前は使用できません。例："
+"192.168.1.50:6502, public:23"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:431
+msgid "Allowed in addition to the profile:"
+msgstr "プロファイルに加えて許可："
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:434
+msgid "Denied (wins over everything):"
+msgstr "拒否（すべてに優先）："
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:437
+msgid ""
+"Fixed bans that no rule opens: 0.0.0.0/8, multicast, 240.0.0.0/4, "
+"documentation networks, cloud metadata services, port 0 and the MCP port."
+msgstr ""
+"どのルールでも開放できない固定の禁止：0.0.0.0/8、マルチキャスト、"
+"240.0.0.0/4、ドキュメント用ネットワーク、クラウドのメタデータサービス、ポート"
+"0、MCPポート。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:443
+msgid "OK##unicard_net_rules_ok"
+msgstr "OK##unicard_net_rules_ok"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:456
+msgid "Cancel##unicard_net_rules_cancel"
+msgstr "キャンセル##unicard_net_rules_cancel"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:490
 msgid "Unicard runtime mismatch"
 msgstr "Unicard ランタイムの不一致"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:170
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:499
 msgid ""
 "SD card runtime in '{SD}/unicard/' is missing, incomplete, or does not match "
 "the selected firmware."
@@ -24017,15 +24415,15 @@ msgstr ""
 "'{SD}/unicard/' のSDカードランタイムが欠落、不完全、または選択ファームウェア"
 "と不一致。"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:173
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:502
 msgid "State on SD:"
 msgstr "SDの状態:"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:174
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:503
 msgid "Selected firmware:"
 msgstr "選択ファームウェア:"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:177
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:506
 msgid ""
 "[Reinitialize] overwrites the SD manager files to match the selected "
 "firmware. [Continue] connects with the mismatch (client may see inconsistent "
@@ -24035,23 +24433,23 @@ msgstr ""
 "します。[続行] は不一致のまま接続します (クライアントの動作が不整合になる可能"
 "性があります)。[キャンセル] は Unicard を未接続のままにします。"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:183
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:512
 msgid "Reinitialize##unicard_rt_reinit"
 msgstr "再初期化##unicard_rt_reinit"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:193
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:522
 msgid "Continue##unicard_rt_continue"
 msgstr "続行##unicard_rt_continue"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:203
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:532
 msgid "Cancel##unicard_rt_cancel"
 msgstr "キャンセル##unicard_rt_cancel"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:233
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:563
 msgid "Reinitialize Unicard runtime"
 msgstr "Unicard ランタイムの再初期化"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:237
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:567
 msgid ""
 "Choose which manager version to install in '{SD}/unicard/'. This will "
 "overwrite the existing manager files."
@@ -24059,7 +24457,7 @@ msgstr ""
 "'{SD}/unicard/' にインストールするマネージャバージョンを選択。既存のマネー"
 "ジャファイルを上書きします。"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:241
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:571
 msgid ""
 "Note: This choice is independent of the currently selected simulated "
 "firmware. You can install one version while simulating the other (useful for "
@@ -24068,40 +24466,61 @@ msgstr ""
 "注: この選択は現在選択中のシミュレートファームウェアとは独立。一方のバージョ"
 "ンをインストールしつつ他方をシミュレート可 (テストに便利)。"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:249
-msgid "mgr V2.4 (uc1)##unicard_reinit_v24"
-msgstr "mgr V2.4 (uc1)##unicard_reinit_v24"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:256
-msgid "mgr V2.11b (uc3)##unicard_reinit_v211b"
-msgstr "mgr V2.11b (uc3)##unicard_reinit_v211b"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:263
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:595
 msgid "Cancel##unicard_reinit_cancel"
 msgstr "キャンセル##unicard_reinit_cancel"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:279
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:622
+msgid "RAM disk image not attached (another medium writes to the file)"
+msgstr ""
+"RAM ディスクイメージは接続されていません (別のメディアがファイルに書き込んで"
+"います)"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:623
+#, c-format
+msgid ""
+"Another medium (MZ-1R18, a Pezik, a Quick Disk or a floppy drive) already "
+"writes to the RAM disk image %s, so the card did not attach it."
+msgstr ""
+"別のメディア (MZ-1R18、Pezik、Quick Disk またはフロッピードライブ) が RAM "
+"ディスクイメージ %s にすでに書き込んでいるため、カードはそれを接続しませんで"
+"した。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:629
+msgid ""
+"RAM disk changes kept in memory only (another medium writes to the image)"
+msgstr ""
+"RAM ディスクの変更はメモリ上のみ (別のメディアがイメージに書き込んでいます)"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:630
+#, c-format
+msgid ""
+"A Quick Disk or a floppy drive writes to the RAM disk image %s. The card "
+"keeps the changes of its RAM disk in memory only until it attaches the image "
+"again."
+msgstr ""
+"Quick Disk またはフロッピードライブが RAM ディスクイメージ %s に書き込んでい"
+"ます。カードはイメージを再接続するまで、RAM ディスクの変更をメモリ上にのみ保"
+"持します。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:652
 msgid "Unicard Connected"
 msgstr "Unicard接続済み"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:280
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:653
 msgid "Unicard Not Connected"
 msgstr "Unicard未接続"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:306
-msgid "Firmware: uc1 (rev.60)"
-msgstr "ファームウェア: uc1 (rev.60)"
-
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:316
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:682
 #, c-format
-msgid "Firmware: uc3 (v%d.%d)###unicard_fw_uc3"
-msgstr "ファームウェア: uc3 (v%d.%d)###unicard_fw_uc3"
+msgid "Firmware: %s"
+msgstr "ファームウェア: %s"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:325
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:693
 msgid "Check runtime version on connect"
 msgstr "接続時にランタイムバージョンを確認"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:332
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:700
 msgid ""
 "On Connect, verify that {SD}/unicard/ contains the manager matching the "
 "selected firmware. Mismatch shows a dialog with option to reinitialize."
@@ -24109,15 +24528,48 @@ msgstr ""
 "接続時に {SD}/unicard/ に選択ファームウェアと合致するマネージャがあるか確認。"
 "不一致時は再初期化オプション付きダイアログを表示。"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:341
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:711
 msgid "Read-only SD"
 msgstr "読み取り専用SD"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:352
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:720
+msgid "Auto-change Quick Disk side"
+msgstr "Quick Diskの面を自動で切り替え"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:727
+msgid ""
+"As the card does: when the motor of the card's Quick Disk stops, the card "
+"opens the next side of the image after QD_CHANGE seconds (unicard.cfg, "
+"default 3): name_A.mzq -> name_B.mzq, name-1.mzq -> name-2.mzq. Off: the "
+"image stays."
+msgstr ""
+"カードと同じ動作: カードのQuick Diskのモーターが止まると、QD_CHANGE秒後"
+"（unicard.cfg、既定値3）にイメージの次の面を開きます: name_A.mzq -> "
+"name_B.mzq、name-1.mzq -> name-2.mzq。オフ: イメージはそのまま。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:741
+msgid "Load manager after reset (SROM)"
+msgstr "リセット後にマネージャーを読み込む (SROM)"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:748
+msgid ""
+"The real card with firmware 0.37 loads its manager after reset (with a RAM "
+"disk image). The emulator does not do this by default, so that the card does "
+"not take over booting; the manager then loads from the Quick Disk (RESET and "
+"Q). Turn this on to boot like the real card, e.g. when developing for the "
+"card. Applies at the next reset."
+msgstr ""
+"ファームウェア 0.37 の実際のカードは、リセット後に (RAM ディスクイメージがあ"
+"れば) マネージャーを読み込みます。カードが起動を引き継がないよう、エミュレー"
+"ターは既定ではこれを行いません。その場合マネージャーは Quick Disk から読み込"
+"まれます (RESET と Q)。カード向けの開発時など、実際のカードと同じように起動し"
+"たい場合はオンにしてください。次のリセットから有効になります。"
+
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:769
 msgid "Managed FDC"
 msgstr "管理対象 FDC"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:356
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:773
 msgid ""
 "Which FDC controller the Unicard API manages (DSK mount).\n"
 "'None' disables Unicard FDD commands.\n"
@@ -24127,11 +24579,11 @@ msgstr ""
 "'なし' は Unicard の FDD コマンドを無効にします。\n"
 "変更は今後の操作にのみ影響します。"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:383
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:800
 msgid "Set SD Root Directory..."
 msgstr "SDルートディレクトリを設定..."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:390
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:807
 msgid ""
 "Change the host directory used as the Unicard SD root.\n"
 "If connected, the Unicard is automatically reconnected to the new root."
@@ -24139,11 +24591,11 @@ msgstr ""
 "Unicard の SD ルートとして使用するホストディレクトリを変更します。\n"
 "接続中の場合、Unicard は新しいルートに自動的に再接続されます。"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:408
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:825
 msgid "Reinitialize Runtime..."
 msgstr "ランタイムを再初期化..."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:425
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:841
 msgid ""
 "Overwrites manager files in '{SD}/unicard/' (mgr.mzf, mgr800.mzf, "
 "mgr700.mzf, mgr1500.mzf) with the selected version.\n"
@@ -24315,136 +24767,136 @@ msgstr "キーボードとジョイスティック"
 msgid "Virtual Keyboard..."
 msgstr "仮想キーボード..."
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:74
+#: src/ui-imgui/topmenu/menu_debugger.cpp:75
 msgid "MZ-800 Debugger"
 msgstr "MZ-800デバッガ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:88
+#: src/ui-imgui/topmenu/menu_debugger.cpp:89
 msgid "DBG Workplace"
 msgstr "DBGワークプレース"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:91
-#: src/ui-imgui/topmenu/menu_debugger.cpp:255
+#: src/ui-imgui/topmenu/menu_debugger.cpp:92
+#: src/ui-imgui/topmenu/menu_debugger.cpp:256
 msgid "CPU Registers"
 msgstr "CPUレジスタ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:96
-#: src/ui-imgui/topmenu/menu_debugger.cpp:355
+#: src/ui-imgui/topmenu/menu_debugger.cpp:97
+#: src/ui-imgui/topmenu/menu_debugger.cpp:356
 msgid "Memory Map"
 msgstr "メモリマップ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:106
-#: src/ui-imgui/topmenu/menu_debugger.cpp:297
+#: src/ui-imgui/topmenu/menu_debugger.cpp:107
+#: src/ui-imgui/topmenu/menu_debugger.cpp:298
 msgid "Callstack (experimental)"
 msgstr "Callstack (実験的)"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:116
-#: src/ui-imgui/topmenu/menu_debugger.cpp:341
+#: src/ui-imgui/topmenu/menu_debugger.cpp:117
+#: src/ui-imgui/topmenu/menu_debugger.cpp:342
 msgid "Watch"
 msgstr "ウォッチ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:130
-#: src/ui-imgui/topmenu/menu_debugger.cpp:395
+#: src/ui-imgui/topmenu/menu_debugger.cpp:131
+#: src/ui-imgui/topmenu/menu_debugger.cpp:396
 msgid "Memory Browser #2"
 msgstr "メモリブラウザ #2"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:135
-#: src/ui-imgui/topmenu/menu_debugger.cpp:400
+#: src/ui-imgui/topmenu/menu_debugger.cpp:136
+#: src/ui-imgui/topmenu/menu_debugger.cpp:401
 msgid "Memory Browser #3"
 msgstr "メモリブラウザ #3"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:140
-#: src/ui-imgui/topmenu/menu_debugger.cpp:405
+#: src/ui-imgui/topmenu/menu_debugger.cpp:141
+#: src/ui-imgui/topmenu/menu_debugger.cpp:406
 msgid "Memory Browser #4"
 msgstr "メモリブラウザ #4"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:145
-#: src/ui-imgui/topmenu/menu_debugger.cpp:410
+#: src/ui-imgui/topmenu/menu_debugger.cpp:146
+#: src/ui-imgui/topmenu/menu_debugger.cpp:411
 msgid "Memory Browser #5"
 msgstr "メモリブラウザ #5"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:150
-#: src/ui-imgui/topmenu/menu_debugger.cpp:310
+#: src/ui-imgui/topmenu/menu_debugger.cpp:151
+#: src/ui-imgui/topmenu/menu_debugger.cpp:311
 msgid "CPU Profiler"
 msgstr "CPU プロファイラ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:155
-#: src/ui-imgui/topmenu/menu_debugger.cpp:512
+#: src/ui-imgui/topmenu/menu_debugger.cpp:156
+#: src/ui-imgui/topmenu/menu_debugger.cpp:513
 msgid "Bookmarks"
 msgstr "ブックマーク"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:165
-#: src/ui-imgui/topmenu/menu_debugger.cpp:331
+#: src/ui-imgui/topmenu/menu_debugger.cpp:166
+#: src/ui-imgui/topmenu/menu_debugger.cpp:332
 msgid "Variables"
 msgstr "変数"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:201
-#: src/ui-imgui/topmenu/menu_debugger.cpp:568
+#: src/ui-imgui/topmenu/menu_debugger.cpp:202
+#: src/ui-imgui/topmenu/menu_debugger.cpp:569
 msgid "CTC State"
 msgstr "CTC 状態"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:206
-#: src/ui-imgui/topmenu/menu_debugger.cpp:572
+#: src/ui-imgui/topmenu/menu_debugger.cpp:207
+#: src/ui-imgui/topmenu/menu_debugger.cpp:573
 msgid "PPI State"
 msgstr "PPI 状態"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:214
-#: src/ui-imgui/topmenu/menu_debugger.cpp:577
+#: src/ui-imgui/topmenu/menu_debugger.cpp:215
+#: src/ui-imgui/topmenu/menu_debugger.cpp:578
 msgid "Z80 PIO State"
 msgstr "Z80 PIO 状態"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:223
-#: src/ui-imgui/topmenu/menu_debugger.cpp:583
+#: src/ui-imgui/topmenu/menu_debugger.cpp:224
+#: src/ui-imgui/topmenu/menu_debugger.cpp:584
 msgid "PSG State"
 msgstr "PSG 状態"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:230
-#: src/ui-imgui/topmenu/menu_debugger.cpp:590
+#: src/ui-imgui/topmenu/menu_debugger.cpp:231
+#: src/ui-imgui/topmenu/menu_debugger.cpp:591
 msgid "PSG Audio Scope"
 msgstr "PSG オーディオスコープ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:237
-#: src/ui-imgui/topmenu/menu_debugger.cpp:597
+#: src/ui-imgui/topmenu/menu_debugger.cpp:238
+#: src/ui-imgui/topmenu/menu_debugger.cpp:598
 msgid "GDG State"
 msgstr "GDG 状態"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:374
+#: src/ui-imgui/topmenu/menu_debugger.cpp:375
 msgid "Memory Search"
 msgstr "メモリ検索"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:389
+#: src/ui-imgui/topmenu/menu_debugger.cpp:390
 msgid "RAM Write Log"
 msgstr "RAM 書き込みログ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:393
+#: src/ui-imgui/topmenu/menu_debugger.cpp:394
 msgid "Other memory browsers"
 msgstr "その他のメモリブラウザ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:432
+#: src/ui-imgui/topmenu/menu_debugger.cpp:433
 msgid "Memory Heatmap"
 msgstr "メモリヒートマップ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:461
+#: src/ui-imgui/topmenu/menu_debugger.cpp:462
 msgid "Disassembler"
 msgstr "逆アセンブラ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:473
+#: src/ui-imgui/topmenu/menu_debugger.cpp:474
 msgid "Other disassembly"
 msgstr "その他の逆アセンブル"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:525
+#: src/ui-imgui/topmenu/menu_debugger.cpp:526
 msgid "I/O Ports"
 msgstr "I/O ポート"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:566
+#: src/ui-imgui/topmenu/menu_debugger.cpp:567
 msgid "Chips"
 msgstr "チップ"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:603
+#: src/ui-imgui/topmenu/menu_debugger.cpp:604
 msgid "PCG Editor##menu_pcg_editor"
 msgstr "PCG Editor##menu_pcg_editor"
 
-#: src/ui-imgui/topmenu/menu_debugger.cpp:610
+#: src/ui-imgui/topmenu/menu_debugger.cpp:611
 msgid "Character Generator##menu_cg_editor"
 msgstr "Character Generator##menu_cg_editor"
 
@@ -25351,31 +25803,41 @@ msgstr "MZ-1500仮想キーボード"
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800仮想キーボード"
 
-#~ msgid "Differs from CG-ROM##cg_hl_differs"
-#~ msgstr "CG-ROM と異なる##cg_hl_differs"
+#~ msgid "Forced R/O by Unicard - cannot be changed."
+#~ msgstr "Unicardにより書き込み保護が強制されています - 変更できません。"
 
-#~ msgid "Dim characters that are the same as in the CG-ROM"
-#~ msgstr "CG-ROM と同じ文字を暗くする"
+#~ msgid "Unicard mode is locked to Cached storage."
+#~ msgstr "UnicardモードはCachedストレージに固定。"
 
-#, c-format
-#~ msgid "%u characters will be loaded into %s - %s."
-#~ msgstr "%u 文字を %s - %s に読み込みます。"
-
-#, c-format
 #~ msgid ""
-#~ "The data do not end on a character boundary; the last %u bytes are not "
-#~ "used."
+#~ "The card's network port is connected to the network of this computer: a "
+#~ "program on the MZ can connect to servers on the internet. With firmware "
+#~ "0.37 the card itself also contacts the MZPico cloud server every minute. "
+#~ "Off: the card has no network."
 #~ msgstr ""
-#~ "データが文字の境界で終わっていません。最後の %u バイトは使用されません。"
+#~ "カードのネットワークポートはこのコンピューターのネットワークに接続されてい"
+#~ "ます。MZ上のプログラムはインターネット上のサーバーに接続できます。ファーム"
+#~ "ウェア0.37では、カード自身も毎分MZPicoクラウドサーバーに接続します。オフ: "
+#~ "カードにはネットワークがありません。"
 
-#~ msgid "Export PNG...##cg_export"
-#~ msgstr "PNGエクスポート...##cg_export"
+#~ msgid "Unicard runtime reinstalled with mgr V2.4 (uc1)."
+#~ msgstr "mgr V2.4 (uc1) でUnicardランタイムを再インストールしました。"
 
-#~ msgid "Screen is in MZ-800 mode: this memory holds picture data."
-#~ msgstr "画面は MZ-800 モードです。このメモリは画像データを保持しています。"
+#~ msgid "Unicard runtime reinstalled with mgr V2.11b (uc3)."
+#~ msgstr "mgr V2.11b (uc3) でUnicardランタイムを再インストールしました。"
 
-#~ msgid "Set"
-#~ msgstr "セット"
+#~ msgid "mgr V2.4 (uc1)##unicard_reinit_v24"
+#~ msgstr "mgr V2.4 (uc1)##unicard_reinit_v24"
+
+#~ msgid "mgr V2.11b (uc3)##unicard_reinit_v211b"
+#~ msgstr "mgr V2.11b (uc3)##unicard_reinit_v211b"
+
+#~ msgid "Firmware: uc1 (rev.60)"
+#~ msgstr "ファームウェア: uc1 (rev.60)"
+
+#, c-format
+#~ msgid "Firmware: uc3 (v%d.%d)###unicard_fw_uc3"
+#~ msgstr "ファームウェア: uc3 (v%d.%d)###unicard_fw_uc3"
 
 #~ msgid "Edit glyph (single plane)...##mb_row_pcg"
 #~ msgstr "グリフを編集 (単一プレーン)...##mb_row_pcg"
@@ -27827,6 +28289,9 @@ msgstr "MZ-800仮想キーボード"
 #~ msgid "Flag"
 #~ msgstr "フラグ"
 
+#~ msgid "Set"
+#~ msgstr "セット"
+
 #~ msgid "Type III state (WRITE/READ TRACK)"
 #~ msgstr "Type III state (WRITE/READ TRACK)"
 
@@ -28934,3 +29399,26 @@ msgstr "MZ-800仮想キーボード"
 
 #~ msgid "Timeline"
 #~ msgstr "タイムライン"
+
+#~ msgid "Differs from CG-ROM##cg_hl_differs"
+#~ msgstr "CG-ROM と異なる##cg_hl_differs"
+
+#~ msgid "Dim characters that are the same as in the CG-ROM"
+#~ msgstr "CG-ROM と同じ文字を暗くする"
+
+#, c-format
+#~ msgid "%u characters will be loaded into %s - %s."
+#~ msgstr "%u 文字を %s - %s に読み込みます。"
+
+#, c-format
+#~ msgid ""
+#~ "The data do not end on a character boundary; the last %u bytes are not "
+#~ "used."
+#~ msgstr ""
+#~ "データが文字の境界で終わっていません。最後の %u バイトは使用されません。"
+
+#~ msgid "Export PNG...##cg_export"
+#~ msgstr "PNGエクスポート...##cg_export"
+
+#~ msgid "Screen is in MZ-800 mode: this memory holds picture data."
+#~ msgstr "画面は MZ-800 モードです。このメモリは画像データを保持しています。"

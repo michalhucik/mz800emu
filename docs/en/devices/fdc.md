@@ -86,13 +86,18 @@ three options:
    drive holds it with write access (see "The same image in more than one
    drive") or when the drive refers to a different file than the one it
    loaded the image from (see "Snapshot compatibility"); the emulator
-   reports it with a message and switches the mode without saving
+   reports it with a message, the mode does not change and the changes
+   stay in memory
 2. **Switch and discard** - discard RAM changes and switch
 3. **Cancel** - cancel the switch
 
 When switching between CACHED and DIRECT without uncommitted RAM
 changes, or to DISCARD, the popup is not shown - the switch happens
-immediately.
+immediately. A switch from CACHED saves the copy with changes first; when
+the file cannot be written, the mode does not change and the changes
+stay in memory (message). A save counts only when the whole image was
+written and the file was closed without an error; a truncated write (full
+disk) counts as an error and the next save writes the whole image again.
 
 ## Disks from the command line
 
@@ -145,6 +150,15 @@ fixed ON - the persistent user pref is not changed through this path.
 
 On umount or close of the handler, all three flags are cleared (mount
 cycle from a clean state).
+
+Turning **Read-only** on or off for an inserted image saves its unsaved
+changes first (in Direct mode it flushes the program's writes to the
+file); when that fails, the protection does not change. Turning
+the protection off in Direct mode also needs the file to open for
+writing; a locked file, or one made read-only after inserting, keeps the
+protection on (message). A file that was read-only already when inserted
+keeps protecting the disk; turning the protection off only stores the
+choice.
 
 ## The same image in more than one drive
 

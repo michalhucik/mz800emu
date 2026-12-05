@@ -38,7 +38,7 @@ PROG_HEX = "F3" "18FE"
 MEM = ("ram", "memext")
 
 PARTS = ["cpu", "ram", "memext", "vram", "pcg", "periph",
-         "memmap", "rom", "media", "inputs", "ramdisk", "cmt"]
+         "memmap", "rom", "media", "inputs", "ramdisk", "cmt", "unicard"]
 
 
 def mh(emu, media=True):
@@ -87,7 +87,7 @@ def scenario_1(emu):
     check((a["parts"]["memext"] is None) == (not memext) and ("memext" in a["covered"]) == bool(memext),
           f"1: memext part follows MemExt connection (connected: {memext})")
     check(a["parts"]["pcg"] is None and "pcg" not in a["covered"], "1: pcg is null on MZ-800")
-    for p in ("cpu", "ram", "vram", "periph", "memmap", "rom", "media", "inputs", "ramdisk", "cmt"):
+    for p in ("cpu", "ram", "vram", "periph", "memmap", "rom", "media", "inputs", "ramdisk", "cmt", "unicard"):
         check(p in a["covered"] and len(a["parts"][p]) == 64, f"1: part {p} covered")
     check("screen" in a["not_covered"] and "media_content" in a["not_covered"],
           "1: not_covered lists screen and media_content without include_media")

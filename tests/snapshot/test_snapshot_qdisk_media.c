@@ -22,7 +22,10 @@
  *  - obraz nasazený z paměti (přehrání vstupů) si bere pole ze snapshotu
  *    jako dřív a do souboru se nezapíše ani vynuceným uložením,
  *  - snapshot s jiným druhem mechaniky (virtuální Quick Disk) obraz zavře
- *    a jeho změny uloží do jeho souboru.
+ *    a jeho změny uloží do jeho souboru,
+ *  - snapshot s jiným typem mechaniky s obrazem (IMAGE proti UNICARD, E24 F5)
+ *    obraz zavře a otevře médium nového typu: mechanika typu UNICARD nedrží
+ *    obraz uživatele, mechanika typu IMAGE nedrží obraz karty.
  *
  * Licence: GPLv3
  */
@@ -40,6 +43,7 @@
 #include "device_request.h"
 #include "replay.h"
 #include "hw-generic/qdisk/qdisk.h"
+#include "hw-generic/unicard/unicard.h"
 
 /** @brief Bajt, který test zapisuje na Quick Disk. */
 #define FILL 0x5A
@@ -573,6 +577,55 @@ void test_drive_kind_change_closes_image(void)
 }
 
 
+/**
+ * @brief Snapshot s typem UNICARD nad obrazem uživatele (IMAGE): obraz se zavře (E24 F5).
+ *
+ * Karta je odpojená, typ UNICARD tedy nedostane žádný obraz; obraz uživatele
+ * v mechanice typu UNICARD by menu ukázalo jako zavaděč karty.
+ */
+void test_drive_type_image_to_unicard_closes_user_image(void)
+{
+    unicard_set_connected(UNICARD_CONNECTION_DISCONNECTED);
+    g_qdisk.type = QDISK_TYPE_UNICARD;
+    size_t size = 0;
+    uint8_t *snap = snap_save(&size); /* mechanika karty, prázdná */
+    g_qdisk.type = QDISK_TYPE_IMAGE;
+
+    mount(s_mzq_a);
+    emu_write_bytes();
+    TEST_ASSERT_TRUE(qdisk_drive_has_unsaved_changes());
+
+    snap_load(snap, size);
+    TEST_ASSERT_TRUE(QDISK_TEST_TYPE_UNICARD);
+    TEST_ASSERT_TRUE_MESSAGE(strcmp(g_qdisk.filename, s_mzq_a) != 0, "a UNICARD drive must not hold the user's image");
+    TEST_ASSERT_EQUAL_UINT(WRITE_BYTES, file_count(s_mzq_a, FILL));
+    assert_b_untouched();
+}
+
+
+/**
+ * @brief Snapshot s typem IMAGE nad obrazem karty (UNICARD): vloží se obraz uživatele z INI (E24 F5).
+ */
+void test_drive_type_unicard_to_image_opens_user_image(void)
+{
+    unicard_set_connected(UNICARD_CONNECTION_DISCONNECTED);
+    mount(s_mzq_a); /* INI: obraz uživatele A */
+    size_t size = 0;
+    uint8_t *snap = snap_save(&size);
+
+    /* obraz karty B bez zápisu do INI, mechanika typu UNICARD */
+    TEST_ASSERT_EQUAL_INT(0, qdisk_mount_image_keep_cfg(s_mzq_b, 0, NULL));
+    TEST_ASSERT_EQUAL_STRING(s_mzq_b, g_qdisk.filename);
+    g_qdisk.type = QDISK_TYPE_UNICARD;
+
+    snap_load(snap, size);
+    TEST_ASSERT_TRUE(QDISK_TEST_TYPE_IMAGE);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(s_mzq_a, g_qdisk.filename, "an IMAGE drive must get the user's image from INI");
+    TEST_ASSERT_TRUE(g_qdisk.status & QDSTS_IMG_READY);
+    assert_b_untouched();
+}
+
+
 int main(int argc, char **argv)
 {
     mztest_parse_args(argc, argv);
@@ -597,6 +650,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_replay_load_empty_drive_old_behaviour);
     RUN_TEST(test_buffer_image_unchanged);
     RUN_TEST(test_drive_kind_change_closes_image);
+    RUN_TEST(test_drive_type_image_to_unicard_closes_user_image);
+    RUN_TEST(test_drive_type_unicard_to_image_opens_user_image);
     int result = UNITY_END();
 
     g_remove(s_mzq_a);

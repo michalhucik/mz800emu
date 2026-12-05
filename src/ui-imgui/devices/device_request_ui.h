@@ -23,10 +23,7 @@ extern "C" {
 /**
  * @brief Oznámí výsledek reinicializace runtime Unicardu.
  *
- * Definice v menu_unicard.cpp.
- *
- * @param res Výsledek zásahu.
- * @return true = výsledek patřil Unicardu a byl ohlášen.
+ * Definice s parametry a návratovou hodnotou v menu_unicard.cpp.
  * @pre UI vlákno.
  */
 bool imgui_unicard_device_request_result(const st_DEVICE_REQ_RESULT *res);

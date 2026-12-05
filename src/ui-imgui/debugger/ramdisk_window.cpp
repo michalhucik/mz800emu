@@ -157,7 +157,9 @@ static void cell_na(void)
  */
 static void render_ramdisk_table(void)
 {
-    const st_RAMDISKSTD *r = &g_ramdisk.std;
+    /* MZ-1R18 na sběrnici: aktivní médium (overlay karty, jinak uživatelské; E23) */
+    const st_RAMDISKMEDIUM *r = ramdisk_std_active();
+    const st_RAMDISKSTD *a = &g_ramdisk.std;
 #if MZARCH != 1500
     const char *const columns[RAMDISK_COLUMNS] = {_("MZ-1R18 (Standard)"), _("Pezik 0xE8 - 0xEF"), _("Pezik 0x68 - 0x6F")};
 #else
@@ -193,12 +195,12 @@ static void render_ramdisk_table(void)
     ui_cmp_divider();
     ui_cmp_row(_("Bank"));
     chip_tooltip(NULL, "std.bank");
-    ui_cmp_cell_hexdec(r->bank, 2, &s_chg[RAMDISK_ROW_BANK][0]);
+    ui_cmp_cell_hexdec(a->bank, 2, &s_chg[RAMDISK_ROW_BANK][0]);
     for (int c = 1; c < RAMDISK_COLUMNS; c++) cell_na();
 
     ui_cmp_row(_("Offset"));
     chip_tooltip(NULL, "std.offset");
-    ui_cmp_cell_hexdec(r->offset, 4, &s_chg[RAMDISK_ROW_OFFSET][0]);
+    ui_cmp_cell_hexdec(a->offset, 4, &s_chg[RAMDISK_ROW_OFFSET][0]);
     for (int c = 1; c < RAMDISK_COLUMNS; c++) cell_na();
 
     ui_cmp_row(_("Address latch"));
@@ -224,7 +226,7 @@ static void render_ramdisk_table(void)
     chip_tooltip(NULL, "filepath");
     for (int c = 0; c < RAMDISK_COLUMNS; c++)
     {
-        const char *fp = (c == 0) ? r->filepath : g_ramdisk.pezik[ramdisk_col_pezik(c)].filepath;
+        const char *fp = (c == 0) ? (a->ext_filepath ? a->ext_filepath : a->filepath) : g_ramdisk.pezik[ramdisk_col_pezik(c)].filepath;
         if (fp && fp[0]) ui_cmp_cell_path(fp, false);
         else cell_na();
     }

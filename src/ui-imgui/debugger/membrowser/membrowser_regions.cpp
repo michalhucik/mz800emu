@@ -375,7 +375,7 @@ static void render_memext_group ( st_MEMBROWSER_STATE *st,
 /**
  * @brief Vykreslí Ramdisk STD skupinu.
  *
- * Banky po 64 KB; počet závisí na g_ramdisk.std.size (64 / 256 / 512 / 1M / 16M).
+ * Banky po 64 KB; počet závisí na velikosti aktivního média (ramdisk_std_active()) (64 / 256 / 512 / 1M / 16M).
  * Dbgapi enumeruje aktivní set (1..256). Pro velký set (256 banks) je
  * tree node levný (žádné per-bank decode hex view), takže bez clipperu.
  */

@@ -464,9 +464,13 @@ void test_rtc_follows_emulated_time(void)
     TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
 
     gint64 t0 = rtc_seconds();
+    int64_t u0 = unicard_read_rtc_utc();
+    /* UTC záznamu = hodiny hostitele (nejvýš o sekundu jinak) */
+    TEST_ASSERT_INT64_WITHIN(2, g_get_real_time() / G_USEC_PER_SEC, u0);
     for (int i = 0; i < VIDEO_SCREENS_PER_SEC; i++) next_frame();
     gint64 t1 = rtc_seconds();
     TEST_ASSERT_EQUAL_INT64(1, t1 - t0);
+    TEST_ASSERT_EQUAL_INT64(u0 + 1, unicard_read_rtc_utc());
     /* Další sekunda, aby přehrání bylo na snímku t1 ještě aktivní. */
     for (int i = 0; i < VIDEO_SCREENS_PER_SEC; i++) next_frame();
 
@@ -478,6 +482,12 @@ void test_rtc_follows_emulated_time(void)
     TEST_ASSERT_NOT_NULL_MESSAGE(d, err ? err : "");
     TEST_ASSERT_NOT_NULL(d->rtc_base);
     TEST_ASSERT_EQUAL_size_t(19, strlen(d->rtc_base));
+    {
+        /* posun pásma hostitele v manifestu (rtc_utc_offset) */
+        GDateTime *now = g_date_time_new_now_local();
+        TEST_ASSERT_EQUAL_INT32((int32_t)(g_date_time_get_utc_offset(now) / G_TIME_SPAN_SECOND), d->rtc_utc_offset);
+        g_date_time_unref(now);
+    }
     replay_data_free(d);
     g_free(err);
 
@@ -487,6 +497,7 @@ void test_rtc_follows_emulated_time(void)
     replay_get_status(&st);
     TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
     TEST_ASSERT_EQUAL_INT64(t0, rtc_seconds());
+    TEST_ASSERT_EQUAL_INT64(u0, unicard_read_rtc_utc());
     for (int i = 0; i < VIDEO_SCREENS_PER_SEC; i++) next_frame();
     TEST_ASSERT_EQUAL_INT64(t1, rtc_seconds());
     for (int i = 0; i < VIDEO_SCREENS_PER_SEC; i++) next_frame();

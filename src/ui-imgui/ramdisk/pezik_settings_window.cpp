@@ -150,10 +150,14 @@ static void load_pezik_state(PezikSettingsUI *ui, int pezik_type) {
  * @param id          ID oddílu (ImGui::PushID()).
  * @param fch_open    Příznak otevřeného výběru souboru zálohy; nastaví se po stisku Browse...
  * @param fch_id      ID výběru souboru.
- * @pre Uvnitř otevřeného formuláře.
+ * @param writer      Médium živého Peziku (RAMDISK_WRITER_PEZIK_E8 nebo _68): když
+ *                    ustoupil druhému zapisovateli souboru zálohy, ukáže to
+ *                    nápověda pod řádkem Backup file (E25c K2).
+ * @pre Uvnitř otevřeného formuláře, pod device_state_lock().
  */
 static void DrawPezikSection(const char *caption, PezikSettingsUI *ui, const char *const *port_labels, const char *const *labels,
-                             const char *const *items, const char *id, bool *fch_open, const char *fch_id) {
+                             const char *const *items, const char *id, bool *fch_open, const char *fch_id,
+                             en_RAMDISK_WRITER writer) {
     ImGui::PushID(id);
     char size_text[32];
     snprintf(size_text, sizeof(size_text), "%d kB", calc_size_kb(ui->portmask));
@@ -223,6 +227,12 @@ static void DrawPezikSection(const char *caption, PezikSettingsUI *ui, const cha
     ui_form_disabled_end();
 
     ui_form_disabled_end();
+
+    /* soubor zálohy zapisuje jiné médium a živý Pezik ustoupil (E25b);
+     * stav nesmí být tichý (E25c K2). Platí, dokud uživatel nastavení
+     * výslovně nezmění (OK v tomto okně). */
+    if (ramdisk_writer_file_state(writer, NULL) == RAMDISK_FILE_SHARED)
+        ui_form_hint(_("Backup file not written: another medium writes to the file. Changes are kept in memory only until you change the Pezik settings."));
     ImGui::PopID();
 }
 
@@ -280,11 +290,11 @@ extern "C" void imgui_pezik_settings_window(bool *p_open) {
 #if MZARCH != 1500
             /* Standard PEZIK (E8) - na MZ-1500 není */
             DrawPezikSection(_("Standard PEZIK"), &s_state.e8, ports_e8, labels, items, "e8",
-                             &s_fch_open_e8, s_fch_id_e8);
+                             &s_fch_open_e8, s_fch_id_e8, RAMDISK_WRITER_PEZIK_E8);
 #endif
             /* Experimental PEZIK (68) */
             DrawPezikSection(_("Experimental PEZIK"), &s_state.p68, ports_68, labels, items, "68",
-                             &s_fch_open_68, s_fch_id_68);
+                             &s_fch_open_68, s_fch_id_68, RAMDISK_WRITER_PEZIK_68);
             ui_form_end();
         }
 

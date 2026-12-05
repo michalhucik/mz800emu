@@ -54,6 +54,8 @@ static const st_BUS_STATIC_OWNER s_rows[] = {
       DEVBUS_DRIVE_NONE, 0, MZ800_BUS_PRESENT_CMTHACK, BUS_SRC_CMTHACK, MIRROR_800 },
     { 0x50, 0x51, 0, BUS_DIR_RW, "unicard", "Unicard", "U",
       DEVBUS_DRIVE_TRISTATE, 0, MZ800_BUS_PRESENT_UNICARD, BUS_SRC_UNICARD, MIRROR_800 },
+    { 0x52, 0x53, 0, BUS_DIR_RW, "unicard_mirror", "Unicard (mirrors of 50h-51h)", "U",
+      DEVBUS_DRIVE_TRISTATE, 0, MZ800_BUS_PRESENT_UNICARD_MIRROR, BUS_SRC_UNICARD, MIRROR_800 },
 #if CFG_HWEXT_HAVE_FDC
     { 0x58, 0x5b, 0, BUS_DIR_RW, "fdc1", "FDC 1 (WD279x data registers)", "F1",
       DEVBUS_DRIVE_UNKNOWN, 0, MZ800_BUS_PRESENT_FDC1, BUS_SRC_FDC, MIRROR_800 },
@@ -68,6 +70,8 @@ static const st_BUS_STATIC_OWNER s_rows[] = {
     { 0x78, 0x7f, 0, BUS_DIR_RW, "ide8", "IDE8 interface", "ID",
       DEVBUS_DRIVE_UNKNOWN, 0, MZ800_BUS_PRESENT_IDE8, BUS_SRC_NO_SCHEMATIC, MIRROR_800 },
 #endif
+    { 0xa8, 0xa9, 0, BUS_DIR_R,  "unicard_loader", "Unicard loader (card ROM disk, reset / read)", "U",
+      DEVBUS_DRIVE_TRISTATE, 0, MZ800_BUS_PRESENT_UNICARD_LOADER, BUS_SRC_UNICARD, MIRROR_800 },
     { 0xcc, 0xce, 0, BUS_DIR_W,  "gdg", "GDG (WF, RF, DMD)", "G",
       DEVBUS_DRIVE_NONE, 0, MZ800_BUS_PRESENT_ALWAYS, BUS_SRC_GDG_W, MIRROR_800 },
     { 0xce, 0xce, 0, BUS_DIR_R,  "gdg", "GDG Status (0CEh)", "G",
@@ -125,12 +129,16 @@ static const st_BUS_STATIC_OWNER s_rows[] = {
     { 0xf8, 0xf9, 0, BUS_DIR_R,  "ramdisk", "RAM disk (standard, reset / read)", "RD",
       DEVBUS_DRIVE_UNKNOWN, 0, MZ800_BUS_PRESENT_RAMDISK_STD, BUS_SRC_NO_SCHEMATIC, MIRROR_800 },
 #endif
+    { 0xf8, 0xf9, 0, BUS_DIR_R,  "unicard_loader", "Unicard loader (card ROM disk, reset / read; before the RAM disk while loading)", "U",
+      DEVBUS_DRIVE_TRISTATE, 0, MZ800_BUS_PRESENT_UNICARD_LOADER, BUS_SRC_UNICARD, MIRROR_800 },
     { 0xf9, 0xf9, 0, BUS_DIR_W,  "psg_stereo", "Second PSG (HW compatibility: 0F3h left, 0F9h right)", "S2",
       DEVBUS_DRIVE_NONE, 0, MZ800_BUS_PRESENT_PSG_STEREO, SRC_PSG_STEREO, MIRROR_800 },
 #if CFG_HWEXT_HAVE_RAMDISK
     { 0xfa, 0xfa, 0, BUS_DIR_W,  "ramdisk", "RAM disk (standard, control)", "RD",
       DEVBUS_DRIVE_NONE, 0, MZ800_BUS_PRESENT_RAMDISK_STD, BUS_SRC_NO_SCHEMATIC, MIRROR_800 },
 #endif
+    { 0xfa, 0xfa, 0, BUS_DIR_W,  "unicard_loader", "Unicard loader (card ROM disk, write; before the RAM disk while loading)", "U",
+      DEVBUS_DRIVE_NONE, 0, MZ800_BUS_PRESENT_UNICARD_LOADER, BUS_SRC_UNICARD, MIRROR_800 },
 #if HAVE_PIOZ80
     { 0xfc, 0xff, 0, BUS_DIR_RW, "pioz80", "Z80 PIO (printer)", "Z",
       DEVBUS_DRIVE_TRISTATE, 0, MZ800_BUS_PRESENT_ALWAYS, BUS_SRC_PIOZ80, MIRROR_800 },

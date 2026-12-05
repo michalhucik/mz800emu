@@ -23,6 +23,25 @@
  * ---------------------------------------------------------------------------
  */
 
+/**
+ * @file unicard.c
+ * @brief Jádro karty Unicard společné všem modulům firmwaru.
+ *
+ * Nastavení `[UNICARD]` (připojení, firmware, kořen SD, Read-only SD, síť,
+ * rezerva místa, spravovaný FDC), volba modulu firmwaru z registru
+ * (unicard_fw.h; bez modulu pro stroj je karta nedostupná,
+ * unicard_available()), připojení a odpojení karty včetně kontroly
+ * běhových souborů na SD, porty 50h až 53h předané modulu, služby
+ * hostitele pro moduly (jednotky karty v zařízeních emulátoru: RAM disk,
+ * Quick Disk, mechaniky FDD; čas, síť), blok stavu karty pro snapshot
+ * a otisk stroje. Chování firmwaru (příkazy UC API) je jen v modulech
+ * `fw/<id>/`; tento soubor kód chování mezi moduly nesdílí.
+ *
+ * Vlákna: stav mění emu vlákno (zásahy z menu přes unicard_request.h,
+ * MCP přes dbgapi); text nastavení, který UI čte jako vypůjčené ukazatele,
+ * se mění pod device_state_lock().
+ */
+
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -42,21 +61,20 @@
 
 #include "ff_result.h"
 #include "unicard.h"
-#include "unimgr.h"
 #include "replay.h"
-#include "MGR_V24_MZF.h"
-#include "MGR800_V211B_MZF.h"
-#include "MGR1500_V211B_MZF.h"
-#include "MGR700_V211B_MZF.h"
-#include "MZFLOADER_MZF.h"
-#include "SC3SROM_MZF.h"
-#include "SDERR800_MZF.h"
-#include "SDERR1500_MZF.h"
 #include "emulator/mzarch/mzarch_platform.h"
+#include "mzarch/mzarch.h"
 #include "fdc/fdc.h"
+#include "fdc/fdc_fileid.h"
+#if CFG_HWEXT_HAVE_RAMDISK
+#include "ramdisk/ramdisk.h"
+#endif
 #include "baseui/baseui.h"
 #include "baseui/baseui_filechooser.h"
 #include "unicard_request.h"
+#include "unicard_net_host.h"
+#include "unicard_state.h"
+#include "snapshot/snapshot_config.h"
 #include "device_request.h"
 #include "recent_media/recent_media.h"
 #include "main.h"   /* g_sdlapp */
@@ -68,8 +86,53 @@ static CFGELM *g_elm_connected;
 static CFGELM *g_elm_sd_root;
 static CFGELM *g_elm_readonly;
 static CFGELM *g_elm_fw_version;
+static CFGELM *g_elm_firmware;
 static CFGELM *g_elm_runtime_check_on_connect;
 static CFGELM *g_elm_managed_fdc;
+static CFGELM *g_elm_qd_auto_change; /**< `[UNICARD] qd_auto_change` (st_UNICARD.qd_auto_change). */
+static CFGELM *g_elm_boot_srom; /**< `[UNICARD] boot_srom` (st_UNICARD.boot_srom). */
+static CFGELM *g_elm_net_cable; /**< `[UNICARD] net_cable` (st_UNICARD.net_cable). */
+static CFGELM *g_elm_net_allow_loopback; /**< `[UNICARD] net_allow_loopback` (st_UNICARD.net_allow_loopback), jen migrace. */
+static CFGELM *g_elm_net_profile; /**< `[UNICARD] net_profile` (text, profil sítě). */
+static CFGELM *g_elm_net_allow; /**< `[UNICARD] net_allow` (text, povolená pravidla). */
+static CFGELM *g_elm_net_deny; /**< `[UNICARD] net_deny` (text, zakázaná pravidla). */
+static CFGELM *g_elm_sd_min_free_mb; /**< `[UNICARD] sd_min_free_mb` (st_UNICARD.sd_min_free_mb). */
+
+/** @brief Chyba pravidel sítě z INI při startu (síť vypnutá), NULL = žádná; vlastní g_free. */
+static char *s_net_rules_error = NULL;
+
+static void unicard_net_rules_load ( void );
+
+/**
+ * @brief Prvek INI virtuálního serveru DHCP (`[UNICARD] net_dhcp_*`) s výchozí hodnotou.
+ *
+ * Pořadí odpovídá položkám st_UNICARD_NET_DHCP (ip, netmask, gateway, dns, dns2).
+ */
+typedef struct st_UNICARD_DHCP_KEY {
+    const char *name;   /**< Jméno prvku INI. */
+    const char *def;    /**< Výchozí hodnota (text adresy IPv4). */
+    CFGELM *elm;        /**< Zaregistrovaný prvek (TEXT). */
+} st_UNICARD_DHCP_KEY;
+
+/** @brief Počet prvků `net_dhcp_*`. */
+#define UNICARD_DHCP_KEYS 5
+
+/**
+ * @brief Prvky `net_dhcp_*`: síť 192.168.1.0/24 jako výchozí
+ *        statická adresa karty, adresa .100 mimo její statickou adresu i bránu.
+ */
+static st_UNICARD_DHCP_KEY s_dhcp_keys[UNICARD_DHCP_KEYS] = {
+    { "net_dhcp_ip", "192.168.1.100", NULL },
+    { "net_dhcp_netmask", "255.255.255.0", NULL },
+    { "net_dhcp_gateway", "192.168.1.1", NULL },
+    { "net_dhcp_dns", "192.168.1.1", NULL },
+    { "net_dhcp_dns2", "0.0.0.0", NULL },
+};
+
+/** @brief 1 = unicard_get_net_dhcp() vrací s_dhcp_override místo INI (přehrávání vstupů). */
+static int s_dhcp_override_on = 0;
+/** @brief Nastavení DHCP ze záznamu vstupů (unicard_set_net_dhcp_override()). */
+static st_UNICARD_NET_DHCP s_dhcp_override;
 
 /**
  * @brief Kořen SD karty převedený vůči cfg_dir (vrací ho
@@ -126,7 +189,71 @@ static st_FDC *unicard_managed_fdc_instance ( void ) {
     }
 }
 
+const char* unicard_managed_fdc_dsk_filepath ( int drive_id ) {
+    st_FDC *managed_fdc = unicard_managed_fdc_instance ( );
+    return managed_fdc ? fdc_get_dsk_filepath ( managed_fdc, drive_id ) : NULL;
+}
+
+
 int g_unicard_runtime_mismatch_pending = 0;
+int g_unicard_runtime_mismatch_state = UNICARD_RUNTIME_CHECK_NO_DIR;
+const st_UNICARD_FW_DESC *g_unicard_runtime_mismatch_detected = NULL;
+
+/** @brief Počet žádostí o reset stroje z karty (unicard_machine_reset_request()). */
+static unsigned s_unicard_machine_reset_requests = 0;
+
+
+void unicard_machine_reset_request ( void ) {
+    s_unicard_machine_reset_requests++;
+    mzarch_main_hw_reset_request ( );
+}
+
+
+unsigned unicard_machine_reset_request_count ( void ) {
+    return s_unicard_machine_reset_requests;
+}
+
+/**
+ * @brief Hodnota INI klíče `fw_version` (starý kód popisovače firmwaru).
+ *
+ * Váže se na prvek INI (propagate i save); drží se v souladu
+ * s g_unicard.fw (unicard_set_fw()).
+ */
+static int s_fw_ini_code = 0;
+
+/** @brief 1 = emulátor končí (unicard_exit()): moduly nevracejí zařízení do nastavení uživatele. */
+static int s_unicard_exiting = 0;
+
+/**
+ * @brief Obraz RAM disku karty, který karta naposledy odmítla připojit kvůli druhému zapisovateli (E25c K2).
+ *
+ * NULL = žádné odmítnutí. Nastaví unicard_host_ramdisk_attach() při kolizi,
+ * zruší ho každé další připojení nebo odpojení obrazu, zapnutí i vypnutí
+ * karty a načtení snapshotu (unicard_ramdisk_refused_clear()). Mění se jen v emu vlákně pod device_state_lock(); vlastní ho
+ * tento modul (g_free).
+ */
+static char *s_ramdisk_refused = NULL;
+
+
+/**
+ * @brief Nastaví nebo zruší záznam o odmítnutém obrazu RAM disku karty.
+ * @param path Cesta odmítnutého obrazu (zkopíruje se), NULL = zrušit.
+ * @pre Emu vlákno pod device_state_lock().
+ */
+static void unicard_ramdisk_refused_set ( const char *path ) {
+    g_free ( s_ramdisk_refused );
+    s_ramdisk_refused = path ? g_strdup ( path ) : NULL;
+}
+
+
+const char *unicard_ramdisk_refused_path ( void ) {
+    return s_ramdisk_refused;
+}
+
+
+void unicard_ramdisk_refused_clear ( void ) {
+    unicard_ramdisk_refused_set ( NULL );
+}
 
 /* Vnitřní flag - když je true, příští volání unicard_set_connected
  * přeskočí runtime check. Pousivá se po "Continue" volbě v mismatch
@@ -143,8 +270,6 @@ void unicard_bypass_runtime_check_once ( void ) {
 static int g_unicard_ro_warned = 0;
 
 /* Forward declarations interních helperů. */
-static char* unicard_normalize_emu_path ( const char *emu_path, int *escape_detected );
-static void unicard_time_to_fat ( time_t t, uint16_t *fdate, uint16_t *ftime );
 
 
 char* unicard_get_sd_root_dirpath ( void ) {
@@ -163,49 +288,73 @@ void unicard_set_sd_root_dirpath ( char *sd_root ) {
 }
 
 
-en_UNICARD_FW unicard_get_fw ( void ) {
-    return g_unicard.fw_emulated;
+const st_UNICARD_FW_DESC* unicard_get_fw ( void ) {
+    return g_unicard.fw;
 }
 
 
-void unicard_set_fw ( en_UNICARD_FW fw ) {
-    /* uc1 firmware existuje jen pro MZ-800 - na ostatních platformách
-     * ignoruj pokus o přepnutí. */
-    if ( fw == UNICARD_FW_UC1 && g_mzarch_platform_numeric != 800 ) {
-        printf ( "WARNING: Unicard FW uc1 is only available on MZ-800; ignoring request\n" );
+int unicard_available ( void ) {
+    return ( g_unicard.fw != NULL ) ? 1 : 0;
+}
+
+
+/**
+ * @brief Firmware pro start podle INI, jinak výchozí pro stroj.
+ *
+ * Přednost má klíč `firmware` (identifikátor z registru). Prázdný nebo
+ * neznámý klíč (starší INI) -> starý kód z klíče `fw_version`. Firmware,
+ * který na stroji neexistuje (např. uc1 z INI jiného stroje), se nahradí
+ * výchozím firmwarem stroje.
+ *
+ * @param ini_id Hodnota INI `firmware` (může být NULL nebo "").
+ * @param ini_code Hodnota INI `fw_version` (starý kód popisovače).
+ * @return Popisovač dostupný na stroji.
+ */
+static const st_UNICARD_FW_DESC* unicard_fw_from_ini ( const char *ini_id, int ini_code ) {
+    const st_UNICARD_FW_DESC *fw = NULL;
+    if ( ( ini_id != NULL ) && ( ini_id[0] != 0x00 ) ) {
+        fw = unicard_fw_find ( ini_id );
+        if ( fw == NULL ) {
+            printf ( "WARNING: Unicard firmware '%s' from INI is not known; using fw_version\n", ini_id );
+        };
+    };
+    if ( fw == NULL ) fw = unicard_fw_find_legacy ( ini_code );
+    if ( ( fw == NULL ) || !fw->available_on ( g_mzarch_platform_numeric ) ) {
+        fw = unicard_fw_default_for ( g_mzarch_platform_numeric );
+    };
+    return fw;
+}
+
+
+void unicard_set_fw ( const st_UNICARD_FW_DESC *fw ) {
+    if ( fw == NULL ) return;
+    /* Firmware, který pro stroj neexistuje, se nevolí. */
+    if ( !fw->available_on ( g_mzarch_platform_numeric ) ) {
+        printf ( "WARNING: Unicard FW %s is not available on MZ-%d; ignoring request\n",
+                 fw->label, g_mzarch_platform_numeric );
         return;
     }
-    if ( fw == g_unicard.fw_emulated ) return;
+    if ( fw == g_unicard.fw ) return;
 
-    /* Force disconnect + reconnect když je Unicard aktivní - dispatch
-     * logika několika UNIMGR příkazů závisí na FW verzi, klient by viděl
-     * nekonzistentní stav (otevřené file handles, pending příkaz). */
+    /* Force disconnect + reconnect když je Unicard aktivní - chování
+     * repozitáře závisí na firmwaru, klient by viděl nekonzistentní stav
+     * (otevřené file handles, pending příkaz). */
     int was_connected = UNICARD_TEST_IS_CONNECTED;
     if ( was_connected ) {
         unicard_set_connected ( UNICARD_CONNECTION_DISCONNECTED );
     }
 
-    g_unicard.fw_emulated = fw;
-    cfgelement_set_bool_value ( g_elm_fw_version, (int) fw );
-    printf ( "INFO: Unicard simulated firmware version set to %s\n",
-             ( fw == UNICARD_FW_UC1 ) ? "uc1 (rev.60)" : "uc3 (v0.26)" );
+    g_unicard.fw = fw;
+    cfgelement_set_text_value ( g_elm_firmware, (char*) fw->id );
+    if ( fw->legacy_code >= 0 ) {
+        s_fw_ini_code = fw->legacy_code;
+        cfgelement_set_bool_value ( g_elm_fw_version, fw->legacy_code );
+    };
+    printf ( "INFO: Unicard simulated firmware version set to %s\n", fw->label );
 
     if ( was_connected ) {
         unicard_set_connected ( UNICARD_CONNECTION_CONNECTED );
     }
-}
-
-
-uint8_t unicard_get_uc3_pc_type ( void ) {
-    switch ( g_mzarch_platform_numeric ) {
-        case 800:  return 0;  /* PCTYPE_MZ800 */
-        case 1500: return 3;  /* PCTYPE_MZ1500 */
-        case 700:  return 4;  /* PCTYPE_MZ700 */
-        case 2500: return 5;  /* PCTYPE_MZ2500 */
-        /* MZX nemá mzarch_numeric definovaný; pokud někdy budeme,
-         * doplnit case s návratem 6. */
-    }
-    return 0;  /* fallback = MZ800 */
 }
 
 
@@ -308,27 +457,10 @@ uint32_t unicard_make_mzq_from_mzf ( const uint8_t *mzf_data, uint32_t mzf_size,
 
 
 uint32_t unicard_build_fallback_mzq ( uint8_t *out_buff, uint32_t out_buff_size ) {
-    /* Fallback je definován pouze pro uc3 ekosystém. uc1 (UNIBOOT V2.0)
-     * nemá ekvivalentní chybový loader, proto pro uc1 vracíme 0 a
-     * necháme volajícího skončit klasickou chybou (mzfloader.mzq chybí). */
-    if ( g_unicard.fw_emulated != UNICARD_FW_UC3 ) return 0;
-
-    const uint8_t *src_mzf;
-    uint32_t src_mzf_size;
-
-    if ( g_mzarch_platform_numeric == 1500 ) {
-        src_mzf      = c_UNICARD_SDERR1500_MZF;
-        src_mzf_size = UNICARD_SDERR1500_MZF_SIZE;
-    } else {
-        /* MZ-800 i MZ-700 sdílí SDERR-800. Ostatní (neznámé) mzarch
-         * platformy taky zkusí SDERR-800 jako rozumný default - uc3 FW
-         * se primárně cílí na 800/700/1500. */
-        src_mzf      = c_UNICARD_SDERR800_MZF;
-        src_mzf_size = UNICARD_SDERR800_MZF_SIZE;
-    }
-
-    return unicard_make_mzq_from_mzf ( src_mzf, src_mzf_size,
-                                       out_buff, out_buff_size );
+    /* Náhradní zavaděč má jen firmware, který ho v popisovači nabízí;
+     * jinak vracíme 0 a volající skončí klasickou chybou (mzfloader.mzq chybí). */
+    if ( ( g_unicard.fw == NULL ) || ( g_unicard.fw->fallback_loader == NULL ) ) return 0;
+    return g_unicard.fw->fallback_loader ( out_buff, out_buff_size );
 }
 
 
@@ -340,7 +472,7 @@ void unicard_set_runtime_check_on_connect ( int enabled ) {
 }
 
 
-static int unicard_init_sd_dir ( char *dirpath, char *description ) {
+int unicard_init_sd_dir ( const char *dirpath, const char *description ) {
 
     char *dirpath_locale = baseui_tools_file_name_locale_from_utf8 ( dirpath );
 
@@ -364,7 +496,7 @@ static int unicard_init_sd_dir ( char *dirpath, char *description ) {
 }
 
 
-static int unicard_init_sd_file ( char *filepath, const uint8_t *src, uint32_t size ) {
+int unicard_init_sd_file ( const char *filepath, const uint8_t *src, uint32_t size ) {
 
     if ( !g_file_test ( filepath, G_FILE_TEST_EXISTS ) ) {
         char *filepath_locale = baseui_tools_file_name_locale_from_utf8 ( filepath );
@@ -392,141 +524,36 @@ static int unicard_init_sd_file ( char *filepath, const uint8_t *src, uint32_t s
 }
 
 
-static int unicard_init_sd_for ( char *dirpath, en_UNICARD_FW fw ) {
-    int ret;
-
-    printf ( "%s():%d Unicard - SD root: '%s', fw=%s\n", __func__, __LINE__, dirpath,
-             ( fw == UNICARD_FW_UC1 ) ? "uc1" : "uc3" );
-
-    ret = unicard_init_sd_dir ( dirpath, "Unicard - create SD root" );
-    if ( EXIT_SUCCESS != ret ) return EXIT_FAILURE;
-
-    char *unimgr_dir = g_build_filename ( dirpath, UNICARD_UNIMGR_DIR, NULL );
-
-    ret = unicard_init_sd_dir ( unimgr_dir, "Unicard - create unimgr directory" );
-    baseui_tools_mem_free ( unimgr_dir );
-    if ( EXIT_SUCCESS != ret ) return EXIT_FAILURE;
-
-    char *filepath = NULL;
-
-    /* mzfloader.mzq: zabalíme MZF do MZQ on-the-fly. Volba zdrojového
-     * MZF závisí na simulované verzi FW:
-     *   uc1: c_UNICARD_MZFLOADER_MZF - klasický UNIBOOT V2.0 (rev.60 ekosystém)
-     *   uc3: c_UNICARD_SC3SROM_MZF   - SC3SROM bootloader (V2.11b ekosystém)
-     * Rutina unicard_make_mzq_from_mzf vyrobí MZQ kontejner co Unicard
-     * boot loader v qdisk emulaci očekává. Tím můžeme měnit obsah mzfloader
-     * v MZF formě (= snazší údržba) a nemusíme držet hotovou MZQ konstantu. */
-    {
-        const uint8_t *src_mzf;
-        uint32_t src_mzf_size;
-        if ( fw == UNICARD_FW_UC1 ) {
-            src_mzf = c_UNICARD_MZFLOADER_MZF;
-            src_mzf_size = UNICARD_MZFLOADER_MZF_SIZE;
-        } else {
-            src_mzf = c_UNICARD_SC3SROM_MZF;
-            src_mzf_size = UNICARD_SC3SROM_MZF_SIZE;
-        }
-        uint8_t mzq_buff[92 + 0x10000];  /* max MZQ = 92 hlavička + 64 KB body */
-        uint32_t mzq_size = unicard_make_mzq_from_mzf (
-            src_mzf, src_mzf_size, mzq_buff, sizeof ( mzq_buff ) );
-        if ( mzq_size == 0 ) {
-            fprintf ( stderr, "%s():%d - failed to build MZQ from embedded MZF\n",
-                      __func__, __LINE__ );
-            return EXIT_FAILURE;
-        }
-        filepath = g_build_filename ( dirpath, UNICARD_UNIMGR_DIR, UNICARD_UNIMGR_MZFLOADER_MZQ, NULL );
-        ret = unicard_init_sd_file ( filepath, mzq_buff, mzq_size );
-        baseui_tools_mem_free ( filepath );
-        if ( EXIT_SUCCESS != ret ) return EXIT_FAILURE;
-    }
-
-    /* Manager: per-architektura + per-FW. uc1 (= MZ-800 only) instaluje
-     * MGR V2.4 (mgr.mzf). uc3 instaluje per-mzarch V2.11b variantu:
-     * MZ-800 -> mgr800.mzf, MZ-1500 -> mgr1500.mzf, MZ-700 -> mgr700.mzf.
-     * (V2.11b oprava prosince 2021 mj. přidává podporu HDF/SASI mountu.)
-     *
-     * `fw` parametr přepisuje globální g_unicard.fw_emulated - dovoluje
-     * uživateli ručně z menu zvolit jinou verzi pro install, než je
-     * aktuální simulační FW (využito v Reinit dialogu na MZ-800). */
-    const uint8_t *mgr_data;
-    uint32_t mgr_size;
-    const char *mgr_name;
-    if ( fw == UNICARD_FW_UC1 ) {
-        /* uc1 jen na MZ-800 (validováno v UI dispatch). */
-        mgr_data = c_UNICARD_MGR_V24_MZF;
-        mgr_size = UNICARD_MGR_V24_MZF_SIZE;
-        mgr_name = UNICARD_UNIMGR_MGR_MZF;
-    } else {
-        /* uc3 per-mzarch. */
-        if ( g_mzarch_platform_numeric == 800 ) {
-            mgr_data = c_UNICARD_MGR800_V211B_MZF;
-            mgr_size = UNICARD_MGR800_V211B_MZF_SIZE;
-            mgr_name = UNICARD_UNIMGR_MGR800_MZF;
-        } else if ( g_mzarch_platform_numeric == 700 ) {
-            mgr_data = c_UNICARD_MGR700_V211B_MZF;
-            mgr_size = UNICARD_MGR700_V211B_MZF_SIZE;
-            mgr_name = UNICARD_UNIMGR_MGR700_MZF;
-        } else {
-            /* MZ-1500 (a fallback pro ostatní mzarch). */
-            mgr_data = c_UNICARD_MGR1500_V211B_MZF;
-            mgr_size = UNICARD_MGR1500_V211B_MZF_SIZE;
-            mgr_name = UNICARD_UNIMGR_MGR1500_MZF;
-        }
-    };
-
-    filepath = g_build_filename ( dirpath, UNICARD_UNIMGR_DIR, mgr_name, NULL );
-    ret = unicard_init_sd_file ( filepath, mgr_data, mgr_size );
-    baseui_tools_mem_free ( filepath );
-    if ( EXIT_SUCCESS != ret ) return EXIT_FAILURE;
-
-    filepath = g_build_filename ( dirpath, UNICARD_UNIMGR_DIR, UNICARD_UNIMGR_MZFLOADER_CFG, NULL );
+int unicard_init_sd_loader_cfg ( const char *sd_root, const char *mgr_name ) {
+    char *filepath = g_build_filename ( sd_root, UNICARD_UNIMGR_DIR, UNICARD_UNIMGR_MZFLOADER_CFG, NULL );
 
     uint32_t len = 1 + strlen ( UNICARD_UNIMGR_DIR ) + 1 + strlen ( mgr_name ) + 2;
     char *buff = (char*) baseui_tools_mem_alloc0 ( len );
     snprintf ( buff, len, "/%s/%s%c", UNICARD_UNIMGR_DIR, mgr_name, 0x0d );
 
-    ret = unicard_init_sd_file ( filepath, (uint8_t*) buff, len - 1 );
+    int ret = unicard_init_sd_file ( filepath, (uint8_t*) buff, len - 1 );
     baseui_tools_mem_free ( buff );
     baseui_tools_mem_free ( filepath );
-    if ( EXIT_SUCCESS != ret ) return EXIT_FAILURE;
-
-    return EXIT_SUCCESS;
+    return ( EXIT_SUCCESS == ret ) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
 
 int unicard_reinit_sd_runtime ( void ) {
     /* Manuální reinicializace runtime souborů v {SD}/unicard/ - vytvoří
-     * případné chybějící mgr.mzf / mzfloader.mzq / mzfloader.cfg (resp.
-     * příslušný per-arch mgr1500.mzf). Existující soubory zůstávají
-     * nedotčené (unicard_init_sd_file overwrite nedělá, jen create).
-     * Vyžaduje aby Unicard byl connected (= máme platný SD root path). */
-    if ( !UNICARD_TEST_IS_CONNECTED ) return EXIT_FAILURE;
+     * případné chybějící soubory runtime aktuálního firmwaru. Existující
+     * soubory zůstávají nedotčené (unicard_init_sd_file overwrite nedělá,
+     * jen create). Vyžaduje aby Unicard byl connected (= máme platný SD
+     * root path). */
+    if ( !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw ) return EXIT_FAILURE;
     char *path = unicard_get_sd_root_dirpath ( );
     if ( !path || !*path ) return EXIT_FAILURE;
-    return unicard_init_sd_for ( path, g_unicard.fw_emulated );
+    return g_unicard.fw->runtime_install ( path );
 }
 
 
-/* Detekuje typ boot loaderu uvnitř {SD}/unicard/mzfloader.cfg podle
- * cesty k MGR souboru, na kterou cfg ukazuje. Formát cfg souboru je
- * `/unicard/<mgr_name>\x0d` (vyprodukováno init_sd_for v unicard.c).
- *
- * Mapování pro aktuální mzarch:
- *   /unicard/mgr.mzf          -> uc1
- *   /unicard/mgr800.mzf       -> uc3 (jen na MZ-800)
- *   /unicard/mgr700.mzf       -> uc3 (jen na MZ-700)
- *   /unicard/mgr1500.mzf      -> uc3 (jen na MZ-1500)
- *   jakákoliv jiná cesta nebo cesta na mgrXXX pro jinou mzarch
- *     než aktuální            -> -1 (= inkonzistentní cfg)
- *   soubor chybí / prázdný    -> -1
- *
- * Záměrně NEnačítáme cfg pro VŠECHNY mzarch varianty: cfg má být
- * konzistentní s mzarch, na kterém Unicard běží. Pokud user vsunul SD
- * z jiné mzarch instalace, runtime check detekuje nesoulad.
- */
-static int unicard_detect_mzfloader_cfg_variant ( const char *unimgr_dir ) {
+int unicard_runtime_cfg_points_to ( const char *unimgr_dir, const char *mgr_name ) {
     char *cfg_path = g_build_filename ( unimgr_dir, UNICARD_UNIMGR_MZFLOADER_CFG, NULL );
-    int variant = -1;
+    int match = 0;
 
     FILE *fp = baseui_tools_file_open ( cfg_path, "rb" );
     if ( fp ) {
@@ -542,38 +569,18 @@ static int unicard_detect_mzfloader_cfg_variant ( const char *unimgr_dir ) {
             if ( buff[i] == 0x0d ) { buff[i] = 0; break; }
         }
 
-        const char *uc3_mgr_name;
-        if ( g_mzarch_platform_numeric == 800 )      uc3_mgr_name = UNICARD_UNIMGR_MGR800_MZF;
-        else if ( g_mzarch_platform_numeric == 700 ) uc3_mgr_name = UNICARD_UNIMGR_MGR700_MZF;
-        else                                         uc3_mgr_name = UNICARD_UNIMGR_MGR1500_MZF;
-
-        char expected_uc1[64];
-        char expected_uc3[64];
-        snprintf ( expected_uc1, sizeof ( expected_uc1 ), "/%s/%s",
-                   UNICARD_UNIMGR_DIR, UNICARD_UNIMGR_MGR_MZF );
-        snprintf ( expected_uc3, sizeof ( expected_uc3 ), "/%s/%s",
-                   UNICARD_UNIMGR_DIR, uc3_mgr_name );
-
-        if ( 0 == strcmp ( buff, expected_uc1 ) ) {
-            variant = (int) UNICARD_FW_UC1;
-        } else if ( 0 == strcmp ( buff, expected_uc3 ) ) {
-            variant = (int) UNICARD_FW_UC3;
-        }
+        char expected[64];
+        snprintf ( expected, sizeof ( expected ), "/%s/%s", UNICARD_UNIMGR_DIR, mgr_name );
+        match = ( 0 == strcmp ( buff, expected ) ) ? 1 : 0;
     }
     g_free ( cfg_path );
-    return variant;
+    return match;
 }
 
 
-/* Detekuje typ boot loaderu uvnitř {SD}/unicard/mzfloader.mzq podle
- * fname uloženého v MZQ MZF_HEAD bloku (bytes 16..31, ukončený 0x0d).
- *   "UNIBOOT V2.0" -> uc1 (klasický rev.60 loader, viz MZFLOADER_MZF)
- *   "SC3SROM"      -> uc3 (V2.11b ekosystém)
- *   jiné / soubor chybí -> -1 (neznámé)
- */
-static int unicard_detect_mzfloader_variant ( const char *unimgr_dir ) {
+int unicard_runtime_loader_is ( const char *unimgr_dir, const char *loader_name ) {
     char *mzfloader_path = g_build_filename ( unimgr_dir, UNICARD_UNIMGR_MZFLOADER_MZQ, NULL );
-    int variant = -1;
+    int match = 0;
 
     FILE *fp = baseui_tools_file_open ( mzfloader_path, "rb" );
     if ( fp ) {
@@ -592,19 +599,17 @@ static int unicard_detect_mzfloader_variant ( const char *unimgr_dir ) {
             for ( int i = 0; i < 16; i++ ) {
                 if ( fname[i] == 0x0d ) { fname[i] = 0; break; }
             }
-            if ( 0 == strcmp ( fname, "UNIBOOT V2.0" ) ) {
-                variant = (int) UNICARD_FW_UC1;
-            } else if ( 0 == strcmp ( fname, "SC3SROM" ) ) {
-                variant = (int) UNICARD_FW_UC3;
-            }
+            match = ( 0 == strcmp ( fname, loader_name ) ) ? 1 : 0;
         }
     }
     g_free ( mzfloader_path );
-    return variant;
+    return match;
 }
 
 
-en_UNICARD_RUNTIME_CHECK unicard_detect_runtime_fw ( void ) {
+en_UNICARD_RUNTIME_CHECK unicard_detect_runtime_fw ( const st_UNICARD_FW_DESC **detected ) {
+    if ( detected ) *detected = NULL;
+
     char *sd_root = unicard_get_sd_root_dirpath ( );
     if ( !sd_root || !*sd_root ) return UNICARD_RUNTIME_CHECK_NO_DIR;
 
@@ -614,158 +619,169 @@ en_UNICARD_RUNTIME_CHECK unicard_detect_runtime_fw ( void ) {
         return UNICARD_RUNTIME_CHECK_NO_DIR;
     }
 
-    /* 1) Detekce verze podle MGR souboru:
-     * Per-mzarch očekávaný uc3 MGR název. Detekce hledá konkrétní
-     * filename - na MZ-800 zajímá mgr800.mzf, ne mgr1500.mzf, atd. */
-    const char *uc3_mgr_name;
-    if ( g_mzarch_platform_numeric == 800 ) {
-        uc3_mgr_name = UNICARD_UNIMGR_MGR800_MZF;
-    } else if ( g_mzarch_platform_numeric == 700 ) {
-        uc3_mgr_name = UNICARD_UNIMGR_MGR700_MZF;
-    } else {
-        uc3_mgr_name = UNICARD_UNIMGR_MGR1500_MZF;
+    /* Každý firmware dostupný na stroji posoudí, zda je runtime celý
+     * jeho (manažer, zavaděč a konfigurace zavaděče přítomné a vzájemně
+     * konzistentní). První, kdo runtime pozná, vyhrává; registr je
+     * sestavený tak, aby se runtime firmwarů nepřekrývaly. */
+    const st_UNICARD_FW_DESC *found = NULL;
+    for ( int i = 0; i < unicard_fw_count ( ); i++ ) {
+        const st_UNICARD_FW_DESC *fw = unicard_fw_get ( i );
+        if ( !fw->available_on ( g_mzarch_platform_numeric ) ) continue;
+        if ( fw->runtime_is_mine ( unimgr_dir ) ) {
+            found = fw;
+            break;
+        }
     }
-
-    char *uc3_path = g_build_filename ( unimgr_dir, uc3_mgr_name, NULL );
-    char *uc1_path = g_build_filename ( unimgr_dir, UNICARD_UNIMGR_MGR_MZF, NULL );
-
-    int uc3_mgr_exists = g_file_test ( uc3_path, G_FILE_TEST_IS_REGULAR );
-    int uc1_mgr_exists = g_file_test ( uc1_path, G_FILE_TEST_IS_REGULAR );
-
-    g_free ( uc3_path );
-    g_free ( uc1_path );
-
-    /* 2) Detekce verze podle obsahu mzfloader.mzq (fname uvnitř MZQ
-     * MZF_HEAD bloku):
-     *   "UNIBOOT V2.0" -> uc1
-     *   "SC3SROM"      -> uc3
-     *   soubor chybí nebo nelze rozpoznat -> -1. */
-    int mzq_variant = unicard_detect_mzfloader_variant ( unimgr_dir );
-
-    /* 3) Detekce verze podle obsahu mzfloader.cfg (cesta k MGR
-     * souboru). cfg musí ukazovat na MGR variantu odpovídající uc1
-     * nebo uc3 + aktuální mzarch; jinak -1. */
-    int cfg_variant = unicard_detect_mzfloader_cfg_variant ( unimgr_dir );
-
     g_free ( unimgr_dir );
 
-    /* 4) Disambiguace MGR variant při souběhu uc1 + uc3 MGR souborů
-     * (uživatel ručně nakopíroval oba). Jako tiebreaker použijeme
-     * mzq, pak cfg, pak default uc3. */
-    int mgr_variant = -1;
-    if ( uc1_mgr_exists && uc3_mgr_exists ) {
-        if ( mzq_variant >= 0 )      mgr_variant = mzq_variant;
-        else if ( cfg_variant >= 0 ) mgr_variant = cfg_variant;
-        else                         mgr_variant = (int) UNICARD_FW_UC3;
-    } else if ( uc1_mgr_exists ) {
-        mgr_variant = (int) UNICARD_FW_UC1;
-    } else if ( uc3_mgr_exists ) {
-        mgr_variant = (int) UNICARD_FW_UC3;
-    }
-
-    /* 5) Strict policy: všechny tři indikátory (MGR, mzfloader.mzq,
-     * mzfloader.cfg) musí být přítomné a vzájemně konzistentní.
-     * Jakákoliv komponenta s -1 nebo neshoda variant mezi nimi vede
-     * na UNKNOWN (= mismatch dialog vyzve uživatele k reinit). */
-    if ( mgr_variant < 0 || mzq_variant < 0 || cfg_variant < 0 ) {
+    if ( found == NULL ) {
         fprintf ( stderr,
-            "Unicard runtime check: incomplete install - "
-            "MGR=%s, mzfloader.mzq=%s, mzfloader.cfg=%s\n",
-            ( mgr_variant < 0 ) ? "missing"
-                : ( ( mgr_variant == (int) UNICARD_FW_UC1 ) ? "uc1" : "uc3" ),
-            ( mzq_variant < 0 ) ? "missing"
-                : ( ( mzq_variant == (int) UNICARD_FW_UC1 ) ? "uc1" : "uc3" ),
-            ( cfg_variant < 0 ) ? "missing"
-                : ( ( cfg_variant == (int) UNICARD_FW_UC1 ) ? "uc1" : "uc3" ) );
+            "Unicard runtime check: incomplete or inconsistent install - "
+            "no known firmware recognizes '{SD}/%s/'\n", UNICARD_UNIMGR_DIR );
         return UNICARD_RUNTIME_CHECK_UNKNOWN;
     }
 
-    if ( mgr_variant != mzq_variant || mgr_variant != cfg_variant ) {
-        fprintf ( stderr,
-            "Unicard runtime check: inconsistent install - "
-            "MGR=%s, mzfloader.mzq=%s, mzfloader.cfg=%s\n",
-            ( mgr_variant == (int) UNICARD_FW_UC1 ) ? "uc1" : "uc3",
-            ( mzq_variant == (int) UNICARD_FW_UC1 ) ? "uc1" : "uc3",
-            ( cfg_variant == (int) UNICARD_FW_UC1 ) ? "uc1" : "uc3" );
-        return UNICARD_RUNTIME_CHECK_UNKNOWN;
-    }
-
-    return ( mgr_variant == (int) UNICARD_FW_UC1 )
-            ? UNICARD_RUNTIME_CHECK_DETECTED_UC1
-            : UNICARD_RUNTIME_CHECK_DETECTED_UC3;
+    if ( detected ) *detected = found;
+    return UNICARD_RUNTIME_CHECK_DETECTED;
 }
 
 
-int unicard_reinit_sd_for_fw ( en_UNICARD_FW fw ) {
-    /* Smaže všechny MGR varianty (mgr.mzf, mgr800.mzf, mgr700.mzf,
-     * mgr1500.mzf) v {SD}/unicard/, pak znovu spustí init který
-     * nainstaluje MGR odpovídající požadovanému fw + ostatní runtime
-     * (mzfloader.mzq, mzfloader.cfg). */
+int unicard_reinit_sd_for_fw ( const st_UNICARD_FW_DESC *fw ) {
+    /* Smaže soubory runtime všech firmwarů v registru (všechny varianty
+     * manažeru, mzfloader.cfg, mzfloader.mzq) v {SD}/unicard/, pak
+     * nainstaluje runtime požadovaného firmwaru.
+     *
+     * Důvod mazání: unicard_init_sd_file neoverwrituje, takže pokud zůstal
+     * starý / poškozený soubor, runtime checker by ho znovu detekoval jako
+     * broken; mzfloader.cfg navíc ukazuje na konkrétní manažer. Reinit
+     * je proto destruktivní pro runtime soubory, které Unicard generuje sám. */
+    if ( fw == NULL ) return EXIT_FAILURE;
     char *sd_root = unicard_get_sd_root_dirpath ( );
     if ( !sd_root || !*sd_root ) return EXIT_FAILURE;
 
-    static const char *mgr_variants[] = {
-        UNICARD_UNIMGR_MGR_MZF,
-        UNICARD_UNIMGR_MGR800_MZF,
-        UNICARD_UNIMGR_MGR700_MZF,
-        UNICARD_UNIMGR_MGR1500_MZF,
-        NULL
-    };
-
-    for ( int i = 0; mgr_variants[i] != NULL; i++ ) {
-        char *path = g_build_filename ( sd_root, UNICARD_UNIMGR_DIR,
-                                        mgr_variants[i], NULL );
-        if ( g_file_test ( path, G_FILE_TEST_IS_REGULAR ) ) {
-            if ( g_unlink ( path ) != 0 ) {
-                fprintf ( stderr,
-                    "WARNING: Unicard reinit: failed to remove '%s'\n",
-                    mgr_variants[i] );
-                /* pokračujeme - init_sd_for neoverwrituje, takže
-                 * nenaháše starý a možná použije aktuální. Lepší než
-                 * vrátit fail. */
+    for ( int i = 0; i < unicard_fw_count ( ); i++ ) {
+        const char * const *files = unicard_fw_get ( i )->runtime_files;
+        for ( int j = 0; files[j] != NULL; j++ ) {
+            char *path = g_build_filename ( sd_root, UNICARD_UNIMGR_DIR, files[j], NULL );
+            if ( g_file_test ( path, G_FILE_TEST_IS_REGULAR ) ) {
+                if ( g_unlink ( path ) != 0 ) {
+                    fprintf ( stderr,
+                        "WARNING: Unicard reinit: failed to remove '%s'\n", files[j] );
+                    /* pokračujeme - lepší než vrátit fail */
+                }
             }
+            g_free ( path );
         }
-        g_free ( path );
     }
 
-    /* mzfloader.cfg ukazuje na konkrétní MGR (cesta /unicard/mgrXXX.mzf).
-     * Pokud zůstal stará verze, klient na MZ by načetl starý mgr_name
-     * který nyní fyzicky neexistuje. Smažeme ho taky, init_sd_for ho
-     * znovu sestaví podle požadovaného fw. */
-    char *cfg_path = g_build_filename ( sd_root, UNICARD_UNIMGR_DIR,
-                                        UNICARD_UNIMGR_MZFLOADER_CFG, NULL );
-    if ( g_file_test ( cfg_path, G_FILE_TEST_IS_REGULAR ) ) {
-        g_unlink ( cfg_path );
-    }
-    g_free ( cfg_path );
-
-    /* mzfloader.mzq: smažeme taky, init_sd_for ho vyrobí z embedded
-     * MZF odpovídajícího fw (uc1 = UNIBOOT V2.0, uc3 = SC3SROM).
-     * Důvod: unicard_init_sd_file neoverwrituje, takže pokud zůstala
-     * stará / poškozená mzfloader.mzq, runtime checker by ji znovu
-     * detekoval jako broken. Reinit by měl být destruktivní pro
-     * runtime soubory, které Unicard generuje sám. */
-    char *mzq_path = g_build_filename ( sd_root, UNICARD_UNIMGR_DIR,
-                                        UNICARD_UNIMGR_MZFLOADER_MZQ, NULL );
-    if ( g_file_test ( mzq_path, G_FILE_TEST_IS_REGULAR ) ) {
-        g_unlink ( mzq_path );
-    }
-    g_free ( mzq_path );
-
-    return unicard_init_sd_for ( sd_root, fw );
+    return fw->runtime_install ( sd_root );
 }
 
 
 int unicard_reinit_sd_for_current_fw ( void ) {
-    return unicard_reinit_sd_for_fw ( g_unicard.fw_emulated );
+    return unicard_reinit_sd_for_fw ( g_unicard.fw );
 }
 
 
+
 char* unicard_get_mzfloader_image_filepath ( void ) {
-    if ( UNICARD_TEST_IS_CONNECTED ) {
+    if ( unicard_qd_loader_available ( ) ) {
         return g_build_filename ( unicard_get_sd_root_dirpath ( ), UNICARD_UNIMGR_DIR, UNICARD_UNIMGR_MZFLOADER_MZQ, NULL );
     };
     return (char*) baseui_tools_mem_alloc0 ( 1 );
+}
+
+
+/**
+ * @brief Zavádí se manažer připojené karty přes Quick Disk (ne zavaděčem SROM)?
+ *
+ * Ano u firmwaru bez zavaděče SROM (st_UNICARD_FW_DESC.card_boot_loader 0)
+ * a u firmwaru se zavaděčem SROM, který do příštího resetu MZ neplatí
+ * (st_UNICARD.boot_srom_active 0, E18). Pak je Quick Disk po připojení na
+ * zavaděči Unicard a obraz Quick Disku karty se vkládá do mechaniky typu
+ * UNICARD; jinak Quick Disk zůstává mechanikou uživatele.
+ * @return 1 ano, 0 ne (zavaděč SROM).
+ * @pre g_unicard.fw != NULL.
+ */
+static int unicard_qd_loader_mode ( void ) {
+    return ( !g_unicard.fw->card_boot_loader || !g_unicard.boot_srom_active ) ? 1 : 0;
+}
+
+
+/** @brief Dopředná deklarace (definice u vlastnictví mechanik FDD). */
+static void unicard_host_fdc_release_all ( void );
+
+
+/**
+ * @brief Volba Quick Disku uživatele z doby, kdy mechaniku převzala karta (E24 F6).
+ *
+ * Karta bere Quick Disk (typ UNICARD: zavaděč nebo obraz karty) jen pro
+ * běh; INI a po odchodu karty i mechanika mají volbu uživatele (připojení
+ * a typ), ne IMAGE/1 ani UNICARD/1. Invariant: `valid` 1 jen od převzetí
+ * kartou (unicard_qd_card_take(), po snapshotu, který kartu připojil,
+ * unicard_after_snapshot_load(), E25 N13) do vrácení (unicard_qdisk_leave_boot_loader())
+ * nebo do příštího zapnutí karty (unicard_set_connected(), i po odpojení
+ * snapshotem, E24b).
+ */
+static struct {
+    int valid;              /**< 1 = karta Quick Disk převzala a volba uživatele je uložená. */
+    unsigned type;          /**< `g_qdisk.type` uživatele (QDISK_TYPE_*). */
+    unsigned connected;     /**< `g_qdisk.connected` uživatele. */
+} s_qd_user;
+
+/**
+ * @brief 1 = uživatel vzal Quick Disk kartě (unicard_qd_user_took()); platí do zapnutí nebo vypnutí karty.
+ */
+static int s_qd_user_took;
+
+
+/**
+ * @brief Karta převezme Quick Disk (typ UNICARD), volba uživatele zůstane v INI.
+ *
+ * Při prvním převzetí uloží připojení a typ uživatele a připne je do INI
+ * (snapshot_config_pin_ini_value(): do INI jde volba uživatele, dokud ji
+ * uživatel sám nezmění). Když karta mechaniku už převzala, ale uživatel ji
+ * mezitím přepnul sám (mechanika není připojená typu UNICARD), platí jeho
+ * nová volba a uloží se znovu (E24b G3: přepnutí boot_srom resetem bere
+ * Quick Disk i bez hodnocení zásahu ve větvi SROM). Mechaniku přepne na
+ * zavaděč karty (qdisk_activate_unicard_boot_loader(): obraz karty, jinak
+ * zavaděč); od té chvíle patří kartě (`s_qd_user_took` 0).
+ * @pre Emu vlákno nebo inicializace; připojená karta.
+ */
+static void unicard_qd_card_take ( void ) {
+    if ( s_qd_user.valid && !( QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD ) ) s_qd_user.valid = 0;
+    s_qd_user_took = 0;
+    if ( !s_qd_user.valid ) {
+        s_qd_user.type = (unsigned) g_qdisk.type;
+        s_qd_user.connected = (unsigned) g_qdisk.connected;
+        s_qd_user.valid = 1;
+    };
+    qdisk_activate_unicard_boot_loader ( );
+    snapshot_config_pin_ini_value ( "QDISK", "mz1f11_type", s_qd_user.type );
+    snapshot_config_pin_ini_value ( "QDISK", "mz1f11_connected", s_qd_user.connected );
+}
+
+
+/**
+ * @brief Uživatel po převzetí kartou zvolil Quick Disk sám? (zavaděč SROM, E24 F4)
+ *
+ * Karta Quick Disk převzala (unicard_qd_card_take()) a mechanika už není
+ * typu UNICARD: zásah uživatele (menu Quick Disku, MCP), který platí do
+ * příštího zapnutí nebo vypnutí karty (unicard_set_connected()). Když je
+ * mechanika zase typu UNICARD (uživatel zvolil zavaděč, snapshot), patří
+ * zase kartě.
+ * @return 1 = mechanika patří uživateli a karta ji nevezme, 0 = ne.
+ * @post Při 1 je volba uživatele z doby převzetí zapomenutá (mechanika už
+ *       není kartě, unicard_qdisk_leave_boot_loader() ji nemá obnovovat).
+ */
+static int unicard_qd_user_took ( void ) {
+    if ( QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD ) {
+        s_qd_user_took = 0;
+    } else if ( s_qd_user.valid ) {
+        s_qd_user_took = 1;
+        s_qd_user.valid = 0;
+    };
+    return s_qd_user_took;
 }
 
 
@@ -776,13 +792,49 @@ char* unicard_get_mzfloader_image_filepath ( void ) {
  * se přepne na MZ-1F11 (qdisk_deactivate_unicard_boot_loader()) a vloží
  * obraz z nastavení (`mz1f11_std_filepath` přes qdisk_open(); prázdná
  * cesta = prázdná mechanika), stejně jako start s MZ-1F11 bez Unicardu.
- * Jiná mechanika (MZ-1F11, virtuální, odpojená) se nemění. Volá se při
- * odpojení Unicardu a ze startu, když Unicard připojený není.
+ * Jiná mechanika (MZ-1F11, virtuální, odpojená) se nemění. Mechanika,
+ * kterou převzala karta, dostane zpět připojení a typ uživatele z doby
+ * převzetí (E24 F6, unicard_qd_card_take()). Volá se při
+ * odpojení Unicardu, ze startu, když Unicard připojený není, a při
+ * připojení karty, která zavádí zavaděčem SROM (unicard_qd_loader_mode() 0).
  */
 static void unicard_qdisk_leave_boot_loader ( void ) {
     int qd_was_loader = QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD;
     qdisk_deactivate_unicard_boot_loader ( );
+    /* Mechanika, kterou převzala karta, dostane zpět volbu uživatele (E24
+     * F6): odpojená zůstane odpojená, virtuální virtuální. Typ UNICARD
+     * uživatele (zavaděč zvolený v menu) bez karty nejde, mechanika je pak
+     * MZ-1F11 a INI drží UNICARD. Když uživatel mechaniku mezitím přepnul
+     * sám, platí jeho nová volba. */
+    if ( qd_was_loader && s_qd_user.valid ) {
+        if ( s_qd_user.type == QDISK_TYPE_VIRTUAL ) QDISK_SET_TYPE_VIRTUAL ( );
+        if ( s_qd_user.connected != QDISK_CONNECTED ) {
+            QDISK_SET_DISCONNECTED ( );
+            qd_was_loader = 0;
+        };
+    };
+    s_qd_user.valid = 0;
     if ( qd_was_loader ) qdisk_open ( );
+}
+
+
+void unicard_after_snapshot_load ( int prev_card_connected, unsigned qd_connected, unsigned qd_type ) {
+    if ( !UNICARD_TEST_IS_CONNECTED ) return;
+    if ( !( QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD ) ) return;
+    /* Převzetí se pozná podle mechaniky před načtením a po něm, ne podle
+     * připojení karty (E26 N13): snapshot mechaniku převezme i kartě, která
+     * připojená už byla, ale Quick Disk dosud nedržela. Mechaniku, kterou
+     * karta držela už před načtením, nikdo nepřevzal: volba uživatele
+     * z doby jejího převzetí platí dál. */
+    if ( prev_card_connected && ( qd_connected == QDISK_CONNECTED ) && ( qd_type == QDISK_TYPE_UNICARD ) ) return;
+    /* mechaniku převzala karta ze snapshotu: volba uživatele je stav
+     * Quick Disku před načtením (mechanika tehdy kartě nepatřila) */
+    s_qd_user.type = qd_type;
+    s_qd_user.connected = qd_connected;
+    s_qd_user.valid = 1;
+    s_qd_user_took = 0;
+    snapshot_config_pin_ini_value ( "QDISK", "mz1f11_type", s_qd_user.type );
+    snapshot_config_pin_ini_value ( "QDISK", "mz1f11_connected", s_qd_user.connected );
 }
 
 
@@ -792,9 +844,17 @@ static void unicard_qdisk_leave_boot_loader ( void ) {
  * Připojení: při chybějícím SD rootu ho vytvoří, jinak (je-li zapnutá)
  * zkontroluje běhové soubory na SD a při nesouladu jen nastaví
  * g_unicard_runtime_mismatch_pending (dialog v UI) a nepřipojí; po
- * připojení přepne Quick Disk na zavaděč Unicard. Odpojení: zavře soubory
- * manažeru a Quick Disk na zavaděči Unicard přepne na MZ-1F11 s obrazem
- * z nastavení (`mz1f11_std_filepath`, prázdná cesta = prázdná mechanika).
+ * připojení přepne Quick Disk na zavaděč Unicard, pokud firmware nezavádí
+ * zavaděčem SROM (card_boot_loader s volbou boot_srom, která se tu převezme
+ * do boot_srom_active, unicard_qd_loader_mode(); jinak Quick Disk na
+ * zavaděči vrátí na MZ-1F11; převzetí Quick Disku kartou si pamatuje
+ * připojení a typ uživatele, E24 F6). Odpojení: zavře soubory
+ * manažeru, vrátí uživateli mechaniky FDD, které karta drží (i když o nich
+ * modul po snapshotu neví, E24 F2), a Quick Disk na zavaděči Unicard přepne
+ * na volbu uživatele (MZ-1F11 s obrazem z nastavení `mz1f11_std_filepath`,
+ * prázdná cesta = prázdná mechanika; odpojený nebo virtuální, když takový
+ * byl před převzetím). Zapnutí i vypnutí karty ruší volbu Quick Disku,
+ * kterou uživatel kartě vzal (E24 F4).
  *
  * @param conn Požadovaný stav; stejný jako dosavadní = nic.
  * @post Jednorázový obchvat kontroly běhových souborů je zrušený.
@@ -802,6 +862,13 @@ static void unicard_qdisk_leave_boot_loader ( void ) {
 void unicard_set_connected ( en_UNICARD_CONNECTION conn ) {
 
     if ( g_unicard.connected == conn ) return;
+
+    if ( conn == UNICARD_CONNECTION_CONNECTED && !g_unicard.fw ) {
+        /* stroj bez modulu firmwaru (build s vypnutým MZ_UNICARD_FW_*) */
+        printf ( "WARNING: No Unicard firmware is available on this machine; the card stays disconnected\n" );
+        s_unicard_bypass_runtime_check = 0;
+        return;
+    };
 
     if ( conn == UNICARD_CONNECTION_CONNECTED ) {
         char *path = unicard_get_sd_root_dirpath ( );
@@ -813,20 +880,20 @@ void unicard_set_connected ( en_UNICARD_CONNECTION conn ) {
          * Pro manuální obnovu chybějících runtime souborů slouží akce
          * "Reinitialize Runtime" v topmenu (= unicard_reinit_sd_runtime). */
         if ( !g_file_test ( path, G_FILE_TEST_IS_DIR ) ) {
-            if ( EXIT_SUCCESS != unicard_init_sd_for ( path, g_unicard.fw_emulated ) ) {
+            if ( EXIT_SUCCESS != g_unicard.fw->runtime_install ( path ) ) {
                 return;
             };
         } else if ( g_unicard.runtime_check_on_connect && !s_unicard_bypass_runtime_check ) {
             /* SD root existuje a check je zapnutý. Detekuj stav runtime
-             * v {SD}/unicard/ a porovnej s aktuální fw_emulated. Pokud
+             * v {SD}/unicard/ a porovnej s aktuálním firmwarem. Pokud
              * stav není OK (= mismatch / nekonzistentní / chybějící
              * podadresář), nastav pending dialog flag a NEpřipojuj.
              * UI vrstva (menu_unicard.cpp) v dalším render frame otevře
              * modal s nabídkou {Reinit, Continue, Cancel}.
              *
              * Klasifikace stavů a chování:
-             *   DETECTED_UC* + odpovídá fw      -> OK, pokračuj
-             *   DETECTED_UC* + neodpovídá fw    -> dialog (mismatch verze)
+             *   DETECTED + odpovídá fw          -> OK, pokračuj
+             *   DETECTED + neodpovídá fw        -> dialog (mismatch verze)
              *   UNKNOWN                         -> dialog (nekompletní /
              *                                      nekonzistentní instalace
              *                                      - některý z MGR/mzq/cfg
@@ -837,13 +904,10 @@ void unicard_set_connected ( en_UNICARD_CONNECTION conn ) {
              * UNKNOWN i NO_DIR triggerují dialog nově (dříve mlčeli) -
              * runtime checker má aktivně hlídat veškerý obsah runtime
              * adresáře, ne jen detekci verze. */
-            en_UNICARD_RUNTIME_CHECK rc = unicard_detect_runtime_fw ( );
+            const st_UNICARD_FW_DESC *detected = NULL;
+            en_UNICARD_RUNTIME_CHECK rc = unicard_detect_runtime_fw ( &detected );
             int needs_dialog = 0;
-            if ( rc == UNICARD_RUNTIME_CHECK_DETECTED_UC1 &&
-                 g_unicard.fw_emulated == UNICARD_FW_UC3 ) {
-                needs_dialog = 1;
-            } else if ( rc == UNICARD_RUNTIME_CHECK_DETECTED_UC3 &&
-                        g_unicard.fw_emulated == UNICARD_FW_UC1 ) {
+            if ( rc == UNICARD_RUNTIME_CHECK_DETECTED && detected != g_unicard.fw ) {
                 needs_dialog = 1;
             } else if ( rc == UNICARD_RUNTIME_CHECK_UNKNOWN ) {
                 needs_dialog = 1;
@@ -851,17 +915,56 @@ void unicard_set_connected ( en_UNICARD_CONNECTION conn ) {
                 needs_dialog = 1;
             }
             if ( needs_dialog ) {
-                g_unicard_runtime_mismatch_pending = (int) rc;
+                /* Stav kontroly zvlášť od příznaku dialogu: NO_DIR má hodnotu 0
+                 * a dřív (i ve vydané 2.0.7) znamenal "žádný dialog", karta pak
+                 * zůstala odpojená bez dotazu. */
+                g_unicard_runtime_mismatch_state = (int) rc;
+                g_unicard_runtime_mismatch_pending = 1;
+                g_unicard_runtime_mismatch_detected = detected;
                 return;
             }
         };
         g_unicard.connected = UNICARD_CONNECTION_CONNECTED;
-        unimgr_init ( );
-        qdisk_activate_unicard_boot_loader ( );
-        printf ( "INFO: The Unicard device is connected. Press RESET (F12) + Q for boot into Unicard Manager\n" );
+        /* zapnutí karty: volba zavaděče SROM platí do příštího resetu MZ */
+        g_unicard.boot_srom_active = g_unicard.boot_srom;
+        /* Zavádění přes Quick Disk: mechanika je typu UNICARD (zavaděč) už
+         * před zapnutím firmwaru, aby obraz karty z `qd.cfg`, který firmware
+         * při zapnutí vkládá (unicard_host_qd_attach()), dostal přednost
+         * před zavaděčem a karta si ho zapamatovala (E18: uc3 0.37 bez
+         * boot_srom; dřív se zavaděč vkládal až po zapnutí a obraz karty
+         * otevřel až qdisk_open() bez vědomí firmwaru). */
+        const int qd_loader = unicard_qd_loader_mode ( );
+        /* Nové zapnutí: Quick Disk ještě karta nepřevzala. Volba uložená
+         * při převzetí v dřívějším zapnutí tu zůstane, když kartu odpojil
+         * snapshot (bez unicard_qdisk_leave_boot_loader()); platí ale stav
+         * mechaniky teď (E24b). */
+        s_qd_user.valid = 0;
+        s_qd_user_took = 0;
+        /* odmítnutí obrazu RAM disku platí jen pro toto zapnutí (E25c K2) */
+        unicard_ramdisk_refused_set ( NULL );
+        if ( qd_loader ) unicard_qd_card_take ( );
+        g_unicard.fw->connect ( );
+        if ( !qd_loader ) {
+            /* Firmware zavádí manažer sám (vlastní porty karty): Quick Disk
+             * zůstává mechanikou podle nastavení (zavaděč z předchozího
+             * firmwaru nebo z INI se vrátí na MZ-1F11), pokud do něj karta
+             * při zapnutí nevložila vlastní obraz (unicard_host_qd_attach()). */
+            if ( !unicard_card_qd_path ( ) ) unicard_qdisk_leave_boot_loader ( );
+            printf ( "INFO: The Unicard device is connected. Press RESET (F12) for boot into Unicard Manager\n" );
+        } else {
+            printf ( "INFO: The Unicard device is connected. Press RESET (F12) + Q for boot into Unicard Manager\n" );
+        };
     } else {
-        unimgr_exit ( ); // pozavirat otevrene deskriptory
+        if ( g_unicard.fw ) g_unicard.fw->disconnect ( ); // pozavirat otevrene deskriptory
+        /* mechaniky, které karta drží, i ty, o kterých modul po snapshotu
+         * neví (E24 F2) */
+        unicard_host_fdc_release_all ( );
+        unicard_ramdisk_refused_set ( NULL );
         g_unicard.connected = UNICARD_CONNECTION_DISCONNECTED;
+        s_qd_user_took = 0;
+        unicard_card_qd_path_set ( NULL );
+        /* druhá mechanika Quick Disk patří kartě: bez karty prázdná (porty volné) */
+        qdisk_aux_close ( );
         unicard_qdisk_leave_boot_loader ( );
         printf ( "INFO: The Unicard device is disconnected\n" );
     };
@@ -884,11 +987,16 @@ void unicard_init ( void ) {
 
     g_unicard.connected = UNICARD_CONNECTION_DISCONNECTED;
     g_unicard.readonly = 0;
-    g_unicard.fw_emulated = UNICARD_FW_UC3;
+    g_unicard.fw = unicard_fw_default_for ( g_mzarch_platform_numeric );
     g_unicard.runtime_check_on_connect = 1;
+    g_unicard.qd_auto_change = 1;
+    g_unicard.boot_srom = 0;
+    g_unicard.boot_srom_active = 0;
+    g_unicard.net_cable = 1;
+    g_unicard.net_allow_loopback = 0;
+    g_unicard.sd_min_free_mb = UNICARD_SD_MIN_FREE_MB_DEFAULT;
     g_unicard.work_dir = (char*) baseui_tools_mem_alloc0 ( 2 );
     g_unicard.work_dir[0] = '/';
-    unimgr_init ( );
 
     CFGMOD *cmod = cfgroot_register_new_module ( g_cfgmain, "UNICARD" );
 
@@ -909,24 +1017,61 @@ void unicard_init ( void ) {
     g_elm_readonly = cfgmodule_register_new_element ( cmod, "readonly", CFGENTYPE_BOOL, 0 );
     cfgelement_set_handlers ( g_elm_readonly, (void*) &g_unicard.readonly, (void*) &g_unicard.readonly );
 
-    /* Volba simulované verze Unicard firmware (uc1 / uc3).
-     * BOOL semantika: 0 = UNICARD_FW_UC1, 1 = UNICARD_FW_UC3.
+    /* Automatická výměna obrazu Quick Disku karty (E9d): výchozí zapnuto =
+     * chování karty; bind oba směry jako readonly. */
+    g_elm_qd_auto_change = cfgmodule_register_new_element ( cmod, "qd_auto_change", CFGENTYPE_BOOL, 1 );
+    cfgelement_set_handlers ( g_elm_qd_auto_change, (void*) &g_unicard.qd_auto_change, (void*) &g_unicard.qd_auto_change );
+
+    /* Zavádění manažeru zavaděčem karty SROM (E18): výchozí vypnuto -
+     * záměrná odchylka od skutečné karty (karta v emulátoru nepřebírá
+     * zavádění); bind oba směry jako readonly. */
+    g_elm_boot_srom = cfgmodule_register_new_element ( cmod, "boot_srom", CFGENTYPE_BOOL, 0 );
+    cfgelement_set_handlers ( g_elm_boot_srom, (void*) &g_unicard.boot_srom, (void*) &g_unicard.boot_srom );
+
+    /* Síť karty (E7b): kabel výchozí zapojený (rozhodnutí O1), loopback
+     * výchozí zakázaný; bind oba směry jako readonly. Virtuální server DHCP
+     * jako text adres IPv4 (ověří se po načtení INI). */
+    g_elm_net_cable = cfgmodule_register_new_element ( cmod, "net_cable", CFGENTYPE_BOOL, 1 );
+    cfgelement_set_handlers ( g_elm_net_cable, (void*) &g_unicard.net_cable, (void*) &g_unicard.net_cable );
+    g_elm_net_allow_loopback = cfgmodule_register_new_element ( cmod, "net_allow_loopback", CFGENTYPE_BOOL, 0 );
+    cfgelement_set_handlers ( g_elm_net_allow_loopback, (void*) &g_unicard.net_allow_loopback, (void*) &g_unicard.net_allow_loopback );
+    for ( int i = 0; i < UNICARD_DHCP_KEYS; i++ ) {
+        s_dhcp_keys[i].elm = cfgmodule_register_new_element ( cmod, (char*) s_dhcp_keys[i].name, CFGENTYPE_TEXT, s_dhcp_keys[i].def );
+    };
+    /* Pravidla sítě (E17): profil a vlastní pravidla jako text, ověří se
+     * po načtení INI (unicard_net_rules_load()). */
+    g_elm_net_profile = cfgmodule_register_new_element ( cmod, "net_profile", CFGENTYPE_TEXT,
+                                                         unicard_net_profile_name ( UNICARD_NET_PROFILE_DEFAULT ) );
+    g_elm_net_allow = cfgmodule_register_new_element ( cmod, "net_allow", CFGENTYPE_TEXT, "" );
+    g_elm_net_deny = cfgmodule_register_new_element ( cmod, "net_deny", CFGENTYPE_TEXT, "" );
+
+    /* Rezerva volného místa na disku SD (E17, E16 varianta A): UNSIGNED
+     * s mezemi, bind oba směry. */
+    g_elm_sd_min_free_mb = cfgmodule_register_new_element ( cmod, "sd_min_free_mb", CFGENTYPE_UNSIGNED,
+                                                            UNICARD_SD_MIN_FREE_MB_DEFAULT, 0, UNICARD_SD_MIN_FREE_MB_MAX );
+    cfgelement_set_handlers ( g_elm_sd_min_free_mb, (void*) &g_unicard.sd_min_free_mb, (void*) &g_unicard.sd_min_free_mb );
+
+    /* Volba simulované verze firmwaru: INI klíč fw_version nese starý kód
+     * popisovače (st_UNICARD_FW_DESC.legacy_code; BOOL 0 = uc1, 1 = uc3).
      *
-     * Default prvního spuštění je per-platforma:
-     *   - MZ-800: uc1 (rev.60). Firmware uc3 má potvrzenou chybu v binárním
-     *     cmdREADDIR (pole LFN se nekopíruje) a emulace uc3 ji záměrně NEreplikuje
-     *     (chová se "jak by mělo být, kdyby FW byl OK") - tedy v rozporu se
-     *     zásadou přesné emulace. Proto je default uc1, který je věrný HW.
-     *   - ostatní platformy: uc3 (uc1 existuje jen pro MZ-800; uložená UC1
-     *     hodnota se na jiné platformě po parse přepíše na UC3, viz níže).
+     * Výchozí hodnota je kód výchozího firmwaru stroje (první záznam registru
+     * dostupný na stroji, unicard_fw_default_for()): na MZ-800 uc1 (rev.60),
+     * který je v registru první (výchozí zůstal jako před rozdělením na
+     * moduly); na ostatních strojích uc3 0.26 (uc1 existuje jen pro MZ-800).
+     * Na MZ-800 znamená kód 1 firmware 0.37 (první uc3 v registru).
      *
      * Bind oba směry: propagate handler -> hodnota z INI se po cfgmodule_propagate
-     * zapíše do g_unicard.fw_emulated; save handler -> při shutdown se z téhož
-     * pointeru čte aktuální hodnota a uloží do INI. */
-    int default_fw = ( g_mzarch_platform_numeric == 800 )
-                     ? (int) UNICARD_FW_UC1 : (int) UNICARD_FW_UC3;
-    g_elm_fw_version = cfgmodule_register_new_element ( cmod, "fw_version", CFGENTYPE_BOOL, default_fw );
-    cfgelement_set_handlers ( g_elm_fw_version, (void*) &g_unicard.fw_emulated, (void*) &g_unicard.fw_emulated );
+     * zapíše do s_fw_ini_code (převod na popisovač níže); save handler -> při
+     * shutdown se z téhož pointeru čte aktuální hodnota a uloží do INI. */
+    s_fw_ini_code = ( g_unicard.fw && g_unicard.fw->legacy_code >= 0 ) ? g_unicard.fw->legacy_code : 0;
+    g_elm_fw_version = cfgmodule_register_new_element ( cmod, "fw_version", CFGENTYPE_BOOL, s_fw_ini_code );
+    cfgelement_set_handlers ( g_elm_fw_version, (void*) &s_fw_ini_code, (void*) &s_fw_ini_code );
+
+    /* Firmware identifikátorem z registru (unicard_fw.h); má přednost před
+     * fw_version, který zůstává kvůli starším INI a starším verzím emulátoru.
+     * Výchozí "" = klíč v INI není (rozhodne fw_version). Po startu se
+     * nastaví na zvolený firmware a uloží se s INI. */
+    g_elm_firmware = cfgmodule_register_new_element ( cmod, "firmware", CFGENTYPE_TEXT, "" );
 
     /* Default 1 = při Connect ověřit, zda SD runtime odpovídá nastavené
      * verzi firmware. Mismatch triggeruje dialog s nabídkou reinit. */
@@ -953,14 +1098,42 @@ void unicard_init ( void ) {
     /* Kořen SD vůči cfg_dir; prázdný sd_root z INI nahradí výchozím. */
     unicard_sd_root_update ( );
 
-    /* Sanity: uc1 firmware existuje jen pro MZ-800. Pokud má INI soubor
-     * z předchozího běhu nastavené UC1 na jiné platformě (např. uživatel
-     * přepnul mzarch), force UC3. */
-    if ( g_mzarch_platform_numeric != 800 && g_unicard.fw_emulated == UNICARD_FW_UC1 ) {
-        g_unicard.fw_emulated = UNICARD_FW_UC3;
-    }
+    if ( g_unicard.sd_min_free_mb > UNICARD_SD_MIN_FREE_MB_MAX ) g_unicard.sd_min_free_mb = UNICARD_SD_MIN_FREE_MB_MAX;
 
+    /* Síť karty: vrstva hostitele (režim offline z prostředí), kabel
+     * a pravidla z INI; neplatné adresy DHCP nahradit výchozími. */
+    unicard_net_host_init ( );
+    g_unicard.net_cable = g_unicard.net_cable ? 1 : 0;
+    unicard_net_host_set_cable ( g_unicard.net_cable );
+    unicard_net_rules_load ( );
+    for ( int i = 0; i < UNICARD_DHCP_KEYS; i++ ) {
+        if ( !unicard_net_host_parse_ipv4 ( cfgelement_get_text_value ( s_dhcp_keys[i].elm ), NULL ) ) {
+            g_warning ( "Unicard: invalid [UNICARD] %s '%s', using %s", s_dhcp_keys[i].name,
+                        cfgelement_get_text_value ( s_dhcp_keys[i].elm ), s_dhcp_keys[i].def );
+            cfgelement_set_text_value ( s_dhcp_keys[i].elm, (char*) s_dhcp_keys[i].def );
+        };
+    };
+
+    /* INI -> popisovač. Firmware, který na stroji neexistuje (např.
+     * uc1 z INI jiného stroje), nahradí výchozí firmware stroje. */
+    g_unicard.fw = unicard_fw_from_ini ( cfgelement_get_text_value ( g_elm_firmware ), s_fw_ini_code );
     en_UNICARD_CONNECTION conn = cfgelement_get_bool_value ( g_elm_connected );
+    if ( !g_unicard.fw ) {
+        /* Stroj bez modulu firmwaru (build s vypnutým MZ_UNICARD_FW_*): karta
+         * je nedostupná (menu, MCP, snapshot), INI drží volbu uživatele beze
+         * změny (connected, firmware i fw_version se uloží, jak byly). */
+        printf ( "WARNING: No Unicard firmware module is built for MZ-%d; the Unicard is not available\n",
+                 g_mzarch_platform_numeric );
+        cfgelement_pin_save_value ( g_elm_connected, conn );
+        unicard_qdisk_leave_boot_loader ( );
+        return;
+    };
+    cfgelement_set_text_value ( g_elm_firmware, (char*) g_unicard.fw->id );
+    if ( g_unicard.fw->legacy_code >= 0 ) {
+        s_fw_ini_code = g_unicard.fw->legacy_code;
+        cfgelement_set_bool_value ( g_elm_fw_version, s_fw_ini_code );
+    };
+
     unicard_set_connected ( conn );
 
     if ( !UNICARD_TEST_IS_CONNECTED ) unicard_qdisk_leave_boot_loader ( );
@@ -968,16 +1141,54 @@ void unicard_init ( void ) {
 
 
 void unicard_exit ( void ) {
-    unimgr_exit ( );
+    /* Zařízení emulátoru už skončila (fdc_exit, qdisk_exit, ramdisc_exit): modul
+     * je při odpojení nevrací do nastavení uživatele, INI ho drží beze změny. */
+    s_unicard_exiting = 1;
+    if ( g_unicard.fw ) g_unicard.fw->disconnect ( );
+    unicard_card_qd_path_set ( NULL );
+    unicard_net_host_exit ( );
     baseui_tools_mem_free ( g_unicard.work_dir );
     g_free ( s_sd_root_resolved );
     s_sd_root_resolved = NULL;
+    unicard_ramdisk_refused_set ( NULL );
+}
+
+
+/**
+ * @brief Je cesta obrazem zavaděče karty `.../unicard/mzfloader.mzq` (lomítko i zpětné lomítko)?
+ * @param path Cesta (UTF-8).
+ * @return 1 ano, 0 ne.
+ */
+static int unicard_is_loader_path ( const char *path ) {
+    static const char tail[] = UNICARD_UNIMGR_DIR "/" UNICARD_UNIMGR_MZFLOADER_MZQ;
+    size_t pl = strlen ( path ), tl = strlen ( tail );
+    if ( pl < tl + 1 ) return 0;
+    const char *t = path + pl - tl;
+    if ( ( t[-1] != '/' ) && ( t[-1] != 0x5C ) ) return 0;     /* 5Ch = zpětné lomítko */
+    for ( size_t i = 0; i < tl; i++ ) {
+        char c = ( t[i] == 0x5C ) ? '/' : t[i];
+        if ( c != tail[i] ) return 0;
+    }
+    return 1;
 }
 
 
 void unicard_reset ( void ) {
     if ( !UNICARD_TEST_IS_CONNECTED ) return;
-    unimgr_reset ( );
+    /* Volba zavaděče SROM (E18) se uplatní resetem MZ: modul podle
+     * boot_srom_active zavaděč podává nebo ne, Quick Disk se při změně
+     * přepne na zavaděč karty nebo zpět na MZ-1F11 (obraz karty z qd.cfg
+     * zůstává, vloží ho modul v reset). */
+    int srom_was = g_unicard.boot_srom_active;
+    g_unicard.boot_srom_active = g_unicard.boot_srom;
+    g_unicard.fw->reset ( );
+    if ( g_unicard.fw->card_boot_loader && ( srom_was != g_unicard.boot_srom_active ) && !unicard_card_qd_path ( ) ) {
+        if ( unicard_qd_loader_mode ( ) ) {
+            unicard_qd_card_take ( );
+        } else {
+            unicard_qdisk_leave_boot_loader ( );
+        };
+    };
 
     /* QD bootstrap remount na machine reset:
      * Pokud je QD nakonfigurován jako Unicard bootstrap (type=UNICARD),
@@ -987,10 +1198,152 @@ void unicard_reset ( void ) {
      * Reset se začne bootovat z reálného mzfloader.mzq, ne stále z SDERR.
      * qdisk_close + qdisk_open re-evaluuje existenci souboru a vybere
      * příslušný mount (file nebo fallback). */
-    if ( QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD ) {
+    if ( QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD && unicard_qd_loader_available ( ) && !unicard_card_qd_path ( ) ) {
+        /* Obraz Quick Disku karty (unicard_card_qd_path()) vložil modul v reset
+         * (unicard_host_qd_attach()), zavaděč se pak znovu nevkládá.
+         * Přehrání záznamu vstupů: cesta zavaděče je v otisku stavu (`qdisk`,
+         * pole `filename`) a ve startovním snapshotu je cesta z místa záznamu.
+         * Zavaděč se znovu vloží z kořene SD přehrávání, ale jméno zůstane
+         * to ze záznamu, aby otisk nezávisel na poloze kořene SD na hostiteli
+         * (jinak přehrání s jiným kořenem SD rozjelo na prvním resetu). */
+        char *old = ( g_replay_mode == REPLAY_MODE_PLAYING ) ? g_strdup ( g_qdisk.filename ) : NULL;
         qdisk_close ( );
         qdisk_open ( );
+        if ( old && unicard_is_loader_path ( old ) && unicard_is_loader_path ( g_qdisk.filename ) ) {
+            g_strlcpy ( g_qdisk.filename, old, sizeof ( g_qdisk.filename ) );
+        };
+        g_free ( old );
     };
+}
+
+
+int unicard_port_is_mapped ( uint8_t port_lsb ) {
+    if ( !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw ) return 0;
+    if ( port_lsb == 0x50 || port_lsb == 0x51 ) return 1;
+    if ( port_lsb == 0x52 || port_lsb == 0x53 ) return g_unicard.fw->mirror_ports ? 1 : 0;
+    return 0;
+}
+
+
+en_UNICARD_FW_PORT unicard_port_read_ex ( uint16_t addr, uint8_t *data ) {
+    if ( !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw || !g_unicard.fw->port_read ) return UNICARD_FW_PORT_NOT_MINE;
+    return g_unicard.fw->port_read ( addr, data );
+}
+
+
+en_UNICARD_FW_PORT unicard_port_write_ex ( uint16_t addr, uint8_t data ) {
+    if ( !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw || !g_unicard.fw->port_write ) return UNICARD_FW_PORT_NOT_MINE;
+    return g_unicard.fw->port_write ( addr, data );
+}
+
+
+GByteArray* unicard_state_blob ( void ) {
+    if ( !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw || !g_unicard.fw->state_save ) return NULL;
+    GByteArray *out = g_byte_array_new ( );
+    g_unicard.fw->state_save ( out );
+    return out;
+}
+
+
+/**
+ * @brief Načtený stav zapíná kartu: prázdný Quick Disk karty dostane obraz ze stavu.
+ *
+ * Platí jen po dobu state_load v unicard_state_apply_ex() (emu vlákno,
+ * emulace v pauze), čte ho unicard_host_qd_state_sync(). Mimo něj 0.
+ */
+static int s_qd_sync_fill_empty = 0;
+
+
+int unicard_state_apply ( const st_UNICARD_FW_DESC *fw, en_UNICARD_CONNECTION connected, const uint8_t *blob, size_t len ) {
+    return unicard_state_apply_ex ( fw, g_unicard.connected, connected, blob, len );
+}
+
+
+int unicard_state_apply_ex ( const st_UNICARD_FW_DESC *fw, en_UNICARD_CONNECTION prev_connected,
+                             en_UNICARD_CONNECTION connected, const uint8_t *blob, size_t len ) {
+    const st_UNICARD_FW_DESC *old = g_unicard.fw;
+    /* Dosavadní firmware: zavřít, co má otevřené, bez zápisu na SD. */
+    if ( old && old != fw && old->state_load ) old->state_load ( NULL, 0 );
+    g_unicard.fw = fw;
+    /* bez firmwaru (stroj bez modulu) karta připojená být nemůže */
+    g_unicard.connected = fw ? connected : UNICARD_CONNECTION_DISCONNECTED;
+    if ( !fw || !fw->state_load ) return 0;
+    /* Snapshot Quick Disku se načítá dřív: zapíná-li stav kartu, otevřel
+     * mechaniku typu UNICARD bez karty a nechal ji prázdnou (E24c C). Při
+     * přehrávání záznamu ne: prázdnou mechaniku tam nechalo přehrání. */
+    s_qd_sync_fill_empty = ( prev_connected != UNICARD_CONNECTION_CONNECTED && g_unicard.connected == UNICARD_CONNECTION_CONNECTED
+                             && g_replay_mode != REPLAY_MODE_PLAYING ) ? 1 : 0;
+    int res = fw->state_load ( ( connected == UNICARD_CONNECTION_CONNECTED ) ? blob : NULL, len );
+    s_qd_sync_fill_empty = 0;
+    return ( connected == UNICARD_CONNECTION_CONNECTED ) ? res : 0;
+}
+
+
+void unicard_state_hash ( GChecksum *cs ) {
+    uint32_t v = (uint32_t) g_unicard.connected;
+    g_checksum_update ( cs, (const guchar*) &v, sizeof ( v ) );
+    const char *id = g_unicard.fw ? g_unicard.fw->id : "";
+    g_checksum_update ( cs, (const guchar*) id, (gssize) strlen ( id ) + 1 );
+    GByteArray *blob = unicard_state_blob ( );
+    /* Vypnutá výměna obrazu QD karty mění chování stroje; zapnutá (výchozí)
+     * otisk nemění, aby otisky dřívějších záznamů zůstaly stejné. */
+    if ( blob && !g_unicard.qd_auto_change ) g_checksum_update ( cs, (const guchar*) "qd_auto_change=0", 16 );
+    /* Zavaděč SROM (E18): dřívější záznamy běžely se zapnutým (1, 1) a otisk
+     * pro ně zůstává stejný; jiná hodnota volby nebo platné hodnoty ano. */
+    if ( blob && g_unicard.fw && g_unicard.fw->card_boot_loader && !( g_unicard.boot_srom && g_unicard.boot_srom_active ) ) {
+        char m[24];
+        int n = snprintf ( m, sizeof ( m ), "boot_srom=%d/%d", g_unicard.boot_srom ? 1 : 0, g_unicard.boot_srom_active ? 1 : 0 );
+        g_checksum_update ( cs, (const guchar*) m, n );
+    };
+    if ( blob ) {
+        v = blob->len;
+        g_checksum_update ( cs, (const guchar*) &v, sizeof ( v ) );
+        g_checksum_update ( cs, blob->data, blob->len );
+        g_byte_array_unref ( blob );
+    }
+}
+
+
+int unicard_has_extra_ports ( void ) {
+    return ( UNICARD_TEST_IS_CONNECTED && g_unicard.fw && g_unicard.fw->port_read ) ? 1 : 0;
+}
+
+
+int unicard_has_port_write ( void ) {
+    return ( UNICARD_TEST_IS_CONNECTED && g_unicard.fw && g_unicard.fw->port_write ) ? 1 : 0;
+}
+
+
+int unicard_qd_loader_available ( void ) {
+    /* Zavaděč `mzfloader.mzq` mají všechny firmwary (u 0.37 vedle zavaděče
+     * SROM, E18): nabízí se bez ohledu na boot_srom. */
+    return ( UNICARD_TEST_IS_CONNECTED && g_unicard.fw ) ? 1 : 0;
+}
+
+
+int unicard_host_ramdisk_peek ( uint8_t *buf, unsigned len ) {
+#if CFG_HWEXT_HAVE_RAMDISK
+    const st_RAMDISKMEDIUM *m = ramdisk_std_active ( );   /* overlay karty, jinak uživatelské médium */
+    if ( !m->connected || !m->memory ) return 0;
+    if ( buf && len ) memcpy ( buf, m->memory, ( len > 0x10000u ) ? 0x10000u : len ); /* banka 0, banka má 64 KB (ramdisk.c DEF_BANK_SIZE) */
+    return 1;
+#else
+    (void) buf;
+    (void) len;
+    return 0;
+#endif
+}
+
+
+uint8_t unicard_host_fdc_track ( uint8_t *track, int *drive0_mounted ) {
+    st_FDC *fdc = unicard_managed_fdc_instance ( );
+    if ( !fdc || !fdc->connected ) return 0;
+    if ( track ) {
+        uint8_t v = fdc->wd279x.regTRACK;
+        *track = ( fdc->bus_xlate == FDC_BUS_XLATE_INVERT ) ? (uint8_t) ~v : v;
+    }
+    if ( drive0_mounted ) *drive0_mounted = fdc_test_drive_id_mounted ( fdc, 0 ) ? 1 : 0;
+    return ( fdc == &g_fdc[FDC0] ) ? 0xD9 : 0x59;
 }
 
 
@@ -998,7 +1351,14 @@ void unicard_write_byte ( uint16_t port, uint8_t data ) {
     switch ( port & 0xff ) {
         case 0x50:
         case 0x51:
-            unimgr_write_byte ( port & 0x01, data );
+        case 0x52:
+        case 0x53:
+            if ( ( ( port & 0xff ) >= 0x52 ) && !g_unicard.fw->mirror_ports ) break;
+            if ( g_unicard.fw->write_ex ) {
+                g_unicard.fw->write_ex ( (en_UNICARD_FW_ADDR) ( ( port & 0xff ) - 0x50 ), data, (uint8_t) ( port >> 8 ) );
+            } else {
+                g_unicard.fw->write ( (en_UNICARD_FW_ADDR) ( ( port & 0xff ) - 0x50 ), data );
+            };
             break;
         default:
             fprintf ( stderr, "%s():%d - Unsupported Unicard port 0x%02x\n", __func__, __LINE__, port );
@@ -1012,7 +1372,13 @@ uint8_t unicard_read_byte ( uint16_t port ) {
     switch ( port & 0xff ) {
         case 0x50:
         case 0x51:
-            ret = unimgr_read_byte ( port & 0x01 );
+            ret = g_unicard.fw->read ( ( port & 0x01 ) ? UNICARD_FW_ADDR_DATA : UNICARD_FW_ADDR_CMD );
+            break;
+        case 0x52:
+        case 0x53:
+            if ( g_unicard.fw->mirror_ports ) {
+                ret = g_unicard.fw->read ( (en_UNICARD_FW_ADDR) ( ( port & 0xff ) - 0x50 ) );
+            };
             break;
         default:
             fprintf ( stderr, "%s():%d - Unsupported Unicard port 0x%02x\n", __func__, __LINE__, port );
@@ -1047,169 +1413,21 @@ void unicard_read_rtc ( st_UNICARD_RTC *rtc ) {
 }
 
 
-/**
- * Normalizace emu-supplied cesty s detekcí pokusu o escape ze SD root.
- *
- * Provádí standardní redukci cesty:
- *   - sjednocení '\\' a '/' na '/' (Windows-style backslash sanitization)
- *   - prepend work_dir pokud cesta nezačíná '/'
- *   - normalizace ".." (popne poslední komponentu)
- *   - normalizace "." a "//"
- *
- * Navíc: pokud parsování spotřebuje víc ".." segmentů, než kolik je
- * v cestě reálných komponent (= path by vedla mimo SD root), nastaví
- * *escape_detected = 1 a vrátí už normalizovaný výsledek (clamped na
- * '/' = SD root) - tj. funkce sama nedělá NULL návrat, jen příznak.
- * Vyhodnocení a logování dělá až unicard_jail_resolve_with_naked.
- *
- * @param emu_path           Vstupní cesta z emulovaného programu.
- * @param[out] escape_detected  1 pokud byla zachycena ".." escape sekvence,
- *                              0 jinak. Caller MUSÍ inicializovat na 0.
- * @return  Naked cesta (vede vždy zpod '/'), caller vlastní výsledek.
- */
-static char* unicard_normalize_emu_path ( const char *emu_path, int *escape_detected ) {
-    char *naked = (char*) baseui_tools_mem_alloc0 ( 2 );
-    naked[0] = '/';
-
-    if ( !emu_path || emu_path[0] == 0x00 ) return naked;
-
-    /* Pre-sanitization: backslash -> forward slash. Reálná Unicarta
-     * separátor backslash nezná, ale guest SW může omylem poslat
-     * Windows-style cestu. Pro účely detekce traversal je nutné mít
-     * jediný separator. */
-    int in_len = strlen ( emu_path );
-    char *input = (char*) baseui_tools_mem_alloc0 ( in_len + 1 );
-    for ( int k = 0; k < in_len; k++ ) {
-        input[k] = ( emu_path[k] == '\\' ) ? '/' : emu_path[k];
-    }
-
-    char *complete_filepath;
-    int complete_len;
-
-    if ( input[0] != '/' ) {
-        complete_filepath = g_build_filename ( g_unicard.work_dir, input, NULL );
-        complete_len = strlen ( complete_filepath );
-    } else {
-        complete_filepath = (char*) baseui_tools_mem_alloc0 ( in_len + 1 );
-        memcpy ( complete_filepath, input, in_len );
-        complete_len = in_len;
-    }
-    baseui_tools_mem_free ( input );
-
-    int real_count_nodes = 0;
-    char **real_node = (char**) baseui_tools_mem_alloc ( sizeof ( char* ) );
-    int search_start = 1;
-    int *path_components = (int*) baseui_tools_mem_alloc0 ( sizeof ( int ) );
-    int count_path_components = 0;
-
-    int i;
-    for ( i = 0; i <= complete_len; i++ ) {
-        if ( complete_filepath[i] == '/' ) {
-            complete_filepath[i] = 0x00;
-            search_start = 1;
-        } else if ( search_start ) {
-            if ( complete_filepath[i] == '.' ) {
-                int j = i + 1;
-                if ( ( complete_filepath[j] == '/' ) || ( complete_filepath[j] == 0x00 ) ) continue;
-                if ( complete_filepath[j] == '.' ) {
-                    int kk = j + 1;
-                    if ( ( complete_filepath[kk] == '/' ) || ( complete_filepath[kk] == 0x00 ) ) {
-                        if ( count_path_components ) {
-                            count_path_components--;
-                        } else {
-                            /* Underflow: ".." přes kořen SD root = escape attempt. */
-                            *escape_detected = 1;
-                        }
-                        continue;
-                    }
-                }
-            }
-            if ( strlen ( &complete_filepath[i] ) ) {
-                search_start = 0;
-                real_node = (char**) baseui_tools_mem_realloc ( real_node, sizeof ( char** ) * ( real_count_nodes + 1 ) );
-                real_node[real_count_nodes] = &complete_filepath[i];
-                path_components = (int*) baseui_tools_mem_realloc ( path_components, sizeof ( int ) * ( count_path_components + 1 ) );
-                path_components[count_path_components++] = real_count_nodes;
-                real_count_nodes++;
-            }
-        }
-    }
-
-    if ( count_path_components ) {
-        /* Seed naked[0]='/' z inicializace zahodit: smyčka níže přidává
-         * '/' PŘED každou komponentu, takže ponechaný seed by způsobil
-         * vedoucí dvojité lomítko u nekořenové cesty (= "/foo" -> "//foo").
-         * Reálná Unikarta (uc1 i uc3 přes FatFS f_getcwd) vrací single
-         * slash, proto naked stavíme bez úvodního seedu. */
-        naked[0] = 0x00;
-        int naked_len = 1;
-        for ( i = 0; i < count_path_components; i++ ) {
-            int j = path_components[i];
-            naked_len += strlen ( real_node[j] ) + 1 + 1;
-            naked = (char*) baseui_tools_mem_realloc ( naked, naked_len );
-            strncat ( naked, "/", naked_len );
-            strncat ( naked, real_node[j], naked_len );
-        }
-    } else {
-        /* Žádné komponenty (= SD root) - naked zůstává "/" z inicializace. */
-    }
-
-    g_free ( complete_filepath );
-    g_free ( path_components );
-    g_free ( real_node );
-
-    return naked;
+int64_t unicard_read_rtc_utc ( void ) {
+    int64_t t;
+    if ( replay_rtc_utc_now ( &t ) ) return t;
+    return (int64_t) ( g_get_real_time ( ) / G_USEC_PER_SEC );
 }
 
 
-char* unicard_jail_resolve_with_naked ( const char *emu_path, char **naked_out ) {
-    if ( naked_out ) *naked_out = NULL;
-
-    int escape = 0;
-    char *naked = unicard_normalize_emu_path ( emu_path, &escape );
-
-    if ( escape ) {
-        g_warning ( "Unicard SD jail violation: emu tried to access '%s' (escapes SD root '%s')",
-                    emu_path ? emu_path : "(null)", unicard_get_sd_root_dirpath ( ) );
-        baseui_tools_mem_free ( naked );
-        return NULL;
-    }
-
-    char *full = g_build_filename ( unicard_get_sd_root_dirpath ( ), naked, NULL );
-
-    if ( naked_out ) {
-        *naked_out = naked;
-    } else {
-        baseui_tools_mem_free ( naked );
-    }
-    return full;
-}
-
-
-char* unicard_jail_resolve ( const char *emu_path ) {
-    return unicard_jail_resolve_with_naked ( emu_path, NULL );
-}
-
-
-int unicard_jail_check_inside ( const char *naked_path ) {
-    if ( !naked_path ) return 0;
-    /* Naked path je výstup normalizace - nezačíná-li '/', je něco
-     * špatně; pokud obsahuje "/.." segment, je to escape (normalizace
-     * by ho měla absorbovat, tohle je pouze pojistka). */
-    if ( naked_path[0] != '/' ) return 0;
-    const char *p = naked_path;
-    while ( ( p = strstr ( p, "/.." ) ) != NULL ) {
-        char c = p[3];
-        if ( c == '/' || c == 0x00 ) return 0;
-        p++;
-    }
-    return 1;
-}
 
 
 void unicard_set_readonly ( int readonly ) {
     int prev = g_unicard.readonly;
     g_unicard.readonly = readonly ? 1 : 0;
+    /* Read-only SD chrání soubory na SD hned: média, která karta vložila
+     * do zařízení emulátoru dřív, se přestanou zapisovat zpět. */
+    if ( !prev && g_unicard.readonly ) unicard_host_media_discard ( );
     /* Reset per-session warning counteru při změně stavu, aby uživatel
      * dostal info po opakovaném zapnutí. */
     g_unicard_ro_warned = 0;
@@ -1232,6 +1450,240 @@ void unicard_set_managed_fdc ( en_UNICARD_MANAGED_FDC managed_fdc ) {
 }
 
 
+void unicard_set_qd_auto_change ( int enabled ) {
+    g_unicard.qd_auto_change = enabled ? 1 : 0;
+}
+
+
+int unicard_get_qd_auto_change ( void ) {
+    return g_unicard.qd_auto_change ? 1 : 0;
+}
+
+
+void unicard_set_boot_srom ( int enabled ) {
+    /* Menu karty čte volbu při vykreslení pod zámkem stavu zařízení: změna
+     * jen pod ním (zásah z menu ho drží, cesta MCP ho tu vezme; N02). */
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    g_unicard.boot_srom = enabled ? 1 : 0;
+    if ( g_elm_boot_srom ) cfgelement_set_bool_value ( g_elm_boot_srom, g_unicard.boot_srom );
+    if ( took_lock ) device_state_unlock ( );
+}
+
+
+int unicard_get_boot_srom ( void ) {
+    return g_unicard.boot_srom ? 1 : 0;
+}
+
+
+int unicard_get_boot_srom_active ( void ) {
+    return g_unicard.boot_srom_active ? 1 : 0;
+}
+
+
+void unicard_set_net_cable ( int cable ) {
+    g_unicard.net_cable = cable ? 1 : 0;
+    cfgelement_set_bool_value ( g_elm_net_cable, g_unicard.net_cable );
+    unicard_net_host_set_cable ( g_unicard.net_cable );
+}
+
+
+int unicard_get_net_cable ( void ) {
+    return g_unicard.net_cable ? 1 : 0;
+}
+
+
+int unicard_get_net_allow_loopback ( void ) {
+    return g_unicard.net_allow_loopback ? 1 : 0;
+}
+
+
+/**
+ * @brief Prvek INI pravidla sítě podle jména.
+ * @param key `net_profile`, `net_allow` nebo `net_deny`.
+ * @return Prvek, NULL = jiné jméno.
+ */
+static CFGELM *unicard_net_rule_elm ( const char *key ) {
+    if ( !key ) return NULL;
+    if ( !strcmp ( key, "net_profile" ) ) return g_elm_net_profile;
+    if ( !strcmp ( key, "net_allow" ) ) return g_elm_net_allow;
+    if ( !strcmp ( key, "net_deny" ) ) return g_elm_net_deny;
+    return NULL;
+}
+
+
+/**
+ * @brief Načte pravidla sítě z INI (start): migrace `net_allow_loopback`, rozbor, předání vrstvě hostitele.
+ *
+ * Migrace: `net_allow_loopback = 1` přidá do `net_allow` výjimku
+ * `127.0.0.0/8:*` (pokud tam už není) a starý klíč vynuluje; při uložení
+ * INI se zapíše nový stav a starý klíč už nic nezmění. Neplatná pravidla:
+ * živá síť vypnutá (profil `off`), hlášení g_warning() se jménem klíče
+ * a položky, texty v INI zůstanou (uživatel je opraví v GUI nebo v INI),
+ * chybu vrací unicard_get_net_rules_error().
+ * @pre Emu vlákno nebo init (před startem emulace); vrstva hostitele inicializovaná.
+ */
+static void unicard_net_rules_load ( void ) {
+    if ( g_unicard.net_allow_loopback ) {
+        const char *old = cfgelement_get_text_value ( g_elm_net_allow );
+        char *trimmed = g_strstrip ( g_strdup ( old ? old : "" ) );
+        if ( !strstr ( trimmed, UNICARD_NET_LOOPBACK_RULE ) ) {
+            char *nv = trimmed[0] ? g_strdup_printf ( "%s, %s", trimmed, UNICARD_NET_LOOPBACK_RULE )
+                : g_strdup ( UNICARD_NET_LOOPBACK_RULE );
+            cfgelement_set_text_value ( g_elm_net_allow, nv );
+            g_free ( nv );
+        };
+        g_free ( trimmed );
+        g_message ( "Unicard: [UNICARD] net_allow_loopback = 1 migrated to net_allow %s", UNICARD_NET_LOOPBACK_RULE );
+        g_unicard.net_allow_loopback = 0;
+        cfgelement_set_bool_value ( g_elm_net_allow_loopback, 0 );
+    };
+    st_UNICARD_NET_POLICY_CFG cfg;
+    char *err = NULL;
+    g_free ( s_net_rules_error );
+    s_net_rules_error = NULL;
+    if ( unicard_net_policy_cfg_parse ( cfgelement_get_text_value ( g_elm_net_profile ),
+                                        cfgelement_get_text_value ( g_elm_net_allow ),
+                                        cfgelement_get_text_value ( g_elm_net_deny ), &cfg, &err ) != 0 ) {
+        g_warning ( "Unicard: %s; the live network is off until the rules are fixed", err );
+        s_net_rules_error = err;
+        unicard_net_policy_cfg_default ( &cfg );
+        cfg.profile = UNICARD_NET_PROFILE_OFF;
+    };
+    unicard_net_host_set_policy ( &cfg );
+}
+
+
+static int unicard_set_net_rule_locked ( CFGELM *elm, const char *key, const char *value, char **err );
+
+
+int unicard_set_net_rule ( const char *key, const char *value, char **err ) {
+    if ( err ) *err = NULL;
+    CFGELM *elm = unicard_net_rule_elm ( key );
+    if ( !elm ) return -2;
+    /* Text prvku INI a chyba pravidel jsou vypůjčené ukazatele, které UI čte
+     * pod zámkem stavu zařízení (menu, dialog pravidel): změna jen pod ním
+     * (zásah z menu ho drží, MCP ho tu vezme). */
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    int res = unicard_set_net_rule_locked ( elm, key, value, err );
+    if ( took_lock ) device_state_unlock ( );
+    return res;
+}
+
+
+/**
+ * @brief Tělo unicard_set_net_rule() pod zámkem stavu zařízení.
+ * @param elm Prvek INI klíče.
+ * @param key Klíč.
+ * @param value Nová hodnota.
+ * @param[out] err Chyba (jako unicard_set_net_rule()).
+ * @return Jako unicard_set_net_rule().
+ * @pre device_state_lock_held().
+ */
+static int unicard_set_net_rule_locked ( CFGELM *elm, const char *key, const char *value, char **err ) {
+    const char *txt[3] = {
+        cfgelement_get_text_value ( g_elm_net_profile ),
+        cfgelement_get_text_value ( g_elm_net_allow ),
+        cfgelement_get_text_value ( g_elm_net_deny ),
+    };
+    txt[( elm == g_elm_net_profile ) ? 0 : ( elm == g_elm_net_allow ) ? 1 : 2] = value ? value : "";
+    st_UNICARD_NET_POLICY_CFG cfg;
+    char *e = NULL;
+    if ( unicard_net_policy_check_key ( key, value, &e ) != 0 ) {
+        if ( err ) *err = e;
+        else g_free ( e );
+        return -1;
+    };
+    /* Ostatní klíče mohou být neplatné z INI (síť vypnutá při startu):
+     * změna platí, až bude platný celek; do té doby síť zůstane vypnutá. */
+    int whole = unicard_net_policy_cfg_parse ( txt[0], txt[1], txt[2], &cfg, &e );
+    char *nv = g_strstrip ( g_strdup ( value ? value : "" ) );
+    cfgelement_set_text_value ( elm, nv );
+    g_free ( nv );
+    g_free ( s_net_rules_error );
+    s_net_rules_error = NULL;
+    if ( whole != 0 ) {
+        s_net_rules_error = e;
+        unicard_net_policy_cfg_default ( &cfg );
+        cfg.profile = UNICARD_NET_PROFILE_OFF;
+    };
+    unicard_net_host_set_policy ( &cfg );
+    return 0;
+}
+
+
+const char *unicard_get_net_rule ( const char *key ) {
+    CFGELM *elm = unicard_net_rule_elm ( key );
+    if ( !elm ) return NULL;
+    const char *v = cfgelement_get_text_value ( elm );
+    return v ? v : "";
+}
+
+
+const char *unicard_get_net_rules_error ( void ) {
+    return s_net_rules_error;
+}
+
+
+unsigned unicard_get_sd_min_free_mb ( void ) {
+    return g_unicard.sd_min_free_mb;
+}
+
+
+void unicard_set_sd_min_free_mb ( unsigned mb ) {
+    if ( mb > UNICARD_SD_MIN_FREE_MB_MAX ) mb = UNICARD_SD_MIN_FREE_MB_MAX;
+    g_unicard.sd_min_free_mb = mb;
+    if ( g_elm_sd_min_free_mb ) cfgelement_set_unsigned_value ( g_elm_sd_min_free_mb, mb );
+}
+
+
+/**
+ * @brief Nastavení DHCP z INI, nebo výchozí hodnoty.
+ * @param out Výstup.
+ * @param from_ini 1 = hodnoty prvků INI (neplatný text = výchozí), 0 = jen výchozí hodnoty.
+ */
+static void unicard_net_dhcp_read ( st_UNICARD_NET_DHCP *out, int from_ini ) {
+    uint32_t v[UNICARD_DHCP_KEYS];
+    for ( int i = 0; i < UNICARD_DHCP_KEYS; i++ ) {
+        if ( !from_ini || !s_dhcp_keys[i].elm
+             || !unicard_net_host_parse_ipv4 ( cfgelement_get_text_value ( s_dhcp_keys[i].elm ), &v[i] ) ) {
+            (void) unicard_net_host_parse_ipv4 ( s_dhcp_keys[i].def, &v[i] );
+        };
+    };
+    out->ip = v[0];
+    out->netmask = v[1];
+    out->gateway = v[2];
+    out->dns = v[3];
+    out->dns2 = v[4];
+}
+
+
+void unicard_get_net_dhcp ( st_UNICARD_NET_DHCP *out ) {
+    if ( s_dhcp_override_on ) {
+        *out = s_dhcp_override;
+        return;
+    };
+    unicard_net_dhcp_read ( out, 1 );
+}
+
+
+void unicard_get_net_dhcp_ini ( st_UNICARD_NET_DHCP *out ) {
+    unicard_net_dhcp_read ( out, 1 );
+}
+
+
+void unicard_get_net_dhcp_defaults ( st_UNICARD_NET_DHCP *out ) {
+    unicard_net_dhcp_read ( out, 0 );
+}
+
+
+void unicard_set_net_dhcp_override ( const st_UNICARD_NET_DHCP *d ) {
+    if ( d ) s_dhcp_override = *d;
+    s_dhcp_override_on = d ? 1 : 0;
+}
+
+
 int unicard_test_readonly ( void ) {
     return g_unicard.readonly ? 1 : 0;
 }
@@ -1245,1107 +1697,24 @@ void unicard_warn_readonly_blocked ( void ) {
 }
 
 
-FRESULT unicard_chdir ( char *dirpath ) {
 
-    //printf ( "CHDIR: '%s'\n", dirpath );
 
-    char *naked_dirpath = NULL;
-    char *full_dirpath = unicard_jail_resolve_with_naked ( dirpath, &naked_dirpath );
-    if ( !full_dirpath ) return FR_NO_PATH; /* jail escape */
 
-    char *full_dirpath_locale = baseui_tools_file_name_locale_from_utf8 ( full_dirpath );
 
-    if ( !g_file_test ( full_dirpath, G_FILE_TEST_EXISTS | G_FILE_TEST_IS_DIR ) ) {
-        fprintf ( stderr, "%s():%d - Error: dirpath '%s'\n", __func__, __LINE__, full_dirpath_locale );
-        baseui_tools_mem_free ( naked_dirpath );
-        baseui_tools_mem_free ( full_dirpath );
-        baseui_tools_mem_free ( full_dirpath_locale );
-        return FR_NO_PATH;
-    };
-    baseui_tools_mem_free ( full_dirpath );
-    baseui_tools_mem_free ( full_dirpath_locale );
 
-    /* Uvolnění předchozího work_dir - alokovaný v unicard_init nebo
-     * předchozím chdir. */
-    if ( g_unicard.work_dir ) baseui_tools_mem_free ( g_unicard.work_dir );
-    g_unicard.work_dir = naked_dirpath;
 
-    return FR_OK;
-}
 
 
-int unicard_get_cwd ( FRESULT *ff_res, char *buff, int buff_size ) {
-    // na skutecne unikarte je potreba z vystupu getcwd odstranit prvni 2 znaky "0:" 
-    // *ff_res = f_getcwd ( (char*) buff_local, buff_size );
-    *ff_res = FR_OK;
-    int len = strlen ( g_unicard.work_dir );
-    if ( len < buff_size ) {
-        memcpy ( buff, g_unicard.work_dir, len + 1 );
-        return EXIT_SUCCESS;
-    };
-    return EXIT_FAILURE;
-}
 
 
-void unicard_dir_init ( st_UNICARD_DIR *dir ) {
-    dir->dh = NULL;
-    dir->dirpath = NULL;
-    dir->forced_first_dir = NULL;
-    dir->sfn_ctx.assigned = NULL;  /* bezpečný clear před prvním open */
-}
-
-
-FRESULT unicard_dir_close ( st_UNICARD_DIR *dir ) {
-    if ( dir->dh != NULL ) {
-        g_dir_close ( dir->dh );
-        dir->dh = NULL;
-        baseui_tools_mem_free ( dir->dirpath );
-        dir->dirpath = NULL;
-    };
-    if ( dir->forced_first_dir != NULL ) {
-        g_free ( dir->forced_first_dir );
-        dir->forced_first_dir = NULL;
-    };
-    unicard_sfn_ctx_clear ( &dir->sfn_ctx );
-    return FR_OK;
-}
-
-
-FRESULT unicard_dir_open ( st_UNICARD_DIR *dir, char *dirpath ) {
-
-    if ( dir->dh != NULL ) unicard_dir_close ( dir );
-
-    char *naked_dirpath = NULL;
-    char *full_dirpath = unicard_jail_resolve_with_naked ( dirpath, &naked_dirpath );
-    if ( !full_dirpath ) return FR_NO_PATH; /* jail escape */
-
-    char *full_dirpath_locale = baseui_tools_file_name_locale_from_utf8 ( full_dirpath );
-
-    if ( !g_file_test ( full_dirpath, G_FILE_TEST_IS_DIR ) ) {
-        fprintf ( stderr, "%s():%d - This is not DIR '%s'\n", __func__, __LINE__, full_dirpath_locale );
-        baseui_tools_mem_free ( full_dirpath );
-        baseui_tools_mem_free ( full_dirpath_locale );
-        baseui_tools_mem_free ( naked_dirpath );
-        return FR_NO_PATH;
-    };
-
-    GError* err = NULL;
-    dir->dh = g_dir_open ( full_dirpath, 0, &err );
-
-    if ( err != NULL ) {
-        fprintf ( stderr, "%s():%d - Error: %s\n", __func__, __LINE__, err->message );
-        g_error_free ( err );
-        baseui_tools_mem_free ( full_dirpath );
-        baseui_tools_mem_free ( full_dirpath_locale );
-        baseui_tools_mem_free ( naked_dirpath );
-        return FR_DISK_ERR;
-    };
-
-    dir->dirpath = naked_dirpath;
-    dir->position = 0;
-    dir->forced_first_dir = NULL;
-
-    /* Workaround pro bug v Unicard manager V2.11b - viz komentář u
-     * `forced_first_dir` v unicard.h. Aplikuje se jen na root listing
-     * v uc3 simulaci. Prescan adresář, najdi první entry. Pokud je file
-     * a v adresáři existuje pozdější dir, ulož jeho jméno -> v read
-     * funkci ho emitneme jako PRVNÍ. Bug v V2.11b sortu se tím obejde
-     * (manager dostane filelist už ve formátu "dir first"). */
-    int is_root = ( dir->dirpath[0] == 0x00 ) || ( 0 == strcmp ( dir->dirpath, "/" ) );
-    if ( is_root && unicard_get_fw ( ) == UNICARD_FW_UC3 ) {
-        const gchar *first_name = g_dir_read_name ( dir->dh );
-        if ( first_name != NULL ) {
-            gchar *first_full = g_build_filename ( full_dirpath, first_name, NULL );
-            int first_is_dir = g_file_test ( first_full, G_FILE_TEST_IS_DIR );
-            g_free ( first_full );
-
-            if ( !first_is_dir ) {
-                /* První entry je file. Hledej první dir. */
-                const gchar *next_name;
-                while ( ( next_name = g_dir_read_name ( dir->dh ) ) != NULL ) {
-                    gchar *next_full = g_build_filename ( full_dirpath, next_name, NULL );
-                    int next_is_dir = g_file_test ( next_full, G_FILE_TEST_IS_DIR );
-                    g_free ( next_full );
-                    if ( next_is_dir ) {
-                        dir->forced_first_dir = g_strdup ( next_name );
-                        printf ( "Unicard root listing workaround (V2.11b sort bug): "
-                                 "forced first dir = '%s'\n", next_name );
-                        break;
-                    }
-                }
-            }
-        }
-
-        /* GDir byl prescanován (position posunutá). Reopen aby další
-         * read_filelist/filinfo začaly od začátku. */
-        g_dir_close ( dir->dh );
-        dir->dh = g_dir_open ( full_dirpath, 0, &err );
-        if ( err != NULL ) {
-            fprintf ( stderr, "%s():%d - Reopen failed: %s\n", __func__, __LINE__, err->message );
-            g_error_free ( err );
-            baseui_tools_mem_free ( full_dirpath );
-            baseui_tools_mem_free ( full_dirpath_locale );
-            /* dir->dirpath ponechán - close zavolá free */
-            unicard_dir_close ( dir );
-            return FR_DISK_ERR;
-        }
-    }
-
-    baseui_tools_mem_free ( full_dirpath );
-    baseui_tools_mem_free ( full_dirpath_locale );
-
-    /* Kolizní kontext pro ~N SFN aliasy - čistý start pro tento listing.
-     * Buduje se inkrementálně v read_filinfo v pořadí iterace. */
-    unicard_sfn_ctx_init ( &dir->sfn_ctx );
-
-    return FR_OK;
-}
-
-
-FRESULT unicard_dir_read_filelist ( st_UNICARD_DIR *dir, char *buff, int buff_size ) {
-
-    if ( dir->dh == NULL ) return FR_DISK_ERR;
-
-    /* Synteticky pridana ".." polozka jako prvni radek non-root listu.
-     *
-     * Na realne unicard (FatFS) f_readdir vraci ".." automaticky.
-     * Host filesystem pres GLib g_dir_read_name tuto polozku NEvraci -
-     * kompenzujeme synteticky.
-     *
-     * uc1 (manager V2.4): ocekava ".." prislou od FW. Bez ni nema Back.
-     * uc3 (manager V2.11b): pridava si ".." sam (novejsi UX). Pokud
-     *   bychom ji poslali, klient by ji videl 2x (jednu z emu, jednu
-     *   svou vlastni).
-     *
-     * Conditional na aktualnim FW - per-verzi spravne chovani. */
-    if ( ( dir->position == 0 ) &&
-         ( !( ( dir->dirpath[0] == 0x00 ) || ( 0 == strcmp ( dir->dirpath, "/" ) ) ) ) &&
-         ( unicard_get_fw ( ) == UNICARD_FW_UC1 ) ) {
-        dir->position = 1;
-        snprintf ( buff, buff_size, "../%c0%c", 0x0d, 0x0d );
-        return FR_OK;
-    };
-
-    /* Workaround pro V2.11b sort bug (viz st_UNICARD_DIR.forced_first_dir
-     * v unicard.h): při position == 0 a forced_first_dir != NULL emitneme
-     * ten dir jako PRVNÍ entry, aby root listing začal dirí. */
-    if ( ( dir->position == 0 ) && ( dir->forced_first_dir != NULL ) ) {
-        dir->position++;
-        snprintf ( buff, buff_size, "%s/%c0%c", dir->forced_first_dir, 0x0d, 0x0d );
-        return FR_OK;
-    };
-
-    const gchar *filename;
-    int length;
-
-    do {
-        filename = g_dir_read_name ( dir->dh );
-
-        if ( filename == NULL ) {
-            buff[0] = 0x00;
-            return FR_OK;
-        };
-
-        length = strlen ( filename );
-
-        if ( length >= _MAX_LFN ) {
-            fprintf ( stderr, "%s():%d - Filename is too long '%s'\n", __func__, __LINE__, filename );
-            continue;
-        };
-
-        /* Pokud byl forced_first_dir už emitnut (workaround výše), skip
-         * ho v normálním gdir read aby se nezopakoval. */
-        if ( ( dir->forced_first_dir != NULL ) &&
-             ( 0 == strcmp ( filename, dir->forced_first_dir ) ) ) {
-            continue;
-        }
-
-        break;
-    } while ( 1 );
-
-    dir->position++;
-
-    gchar *filepath = g_build_filename ( unicard_get_sd_root_dirpath ( ), dir->dirpath, filename, NULL );
-
-    if ( g_file_test ( filepath, G_FILE_TEST_IS_DIR ) ) {
-        snprintf ( buff, buff_size, "%s/%c0%c", filename, 0x0d, 0x0d );
-    } else {
-        GStatBuf statbuf;
-        g_stat ( filepath, &statbuf );
-        snprintf ( buff, buff_size, "%s%c%d%c", filename, 0x0d, (uint32_t) statbuf.st_size, 0x0d );
-    };
-
-    g_free ( filepath );
-    return FR_OK;
-}
-
-
-/**
- * @brief Mapuje aktuální firmware Unicard na styl plnění offset 9.
- *
- * uc1 (MZ800UKP1, FatFS R0.09) a uc3 (Unicard3, FatFS R0.13a) mají jinou
- * sémantiku pole na guest offsetu 9 - viz en_UNICARD_SFN_STYLE.
- *
- * @return UNICARD_SFN_STYLE_UC1 pro uc1 firmware, jinak UNICARD_SFN_STYLE_UC3
- */
-static en_UNICARD_SFN_STYLE unicard_sfn_style_for_fw ( void ) {
-    return ( unicard_get_fw ( ) == UNICARD_FW_UC1 )
-           ? UNICARD_SFN_STYLE_UC1 : UNICARD_SFN_STYLE_UC3;
-}
-
-
-/**
- * @brief Naplní FILINFO pole na offsetu 23 (a délku na offsetu 22).
- *
- * Sémantika offsetu 23 se liší per firmware (jiná FatFS verze):
- *
- * - uc1 (R0.09): off 23 = `lfname` (LFN). Plněno JEN když má soubor LFN
- *   directory entry (@p has_lfn = NS_LFN: lossy / smíšená velikost /
- *   non-ASCII); pro čistě 8.3 jména prázdné, lfn_strlen = 0.
- * - uc3 (R0.13a): off 23 = `fname` (primární jméno) - VŽDY vyplněné jménem
- *   souboru, lfn_strlen = jeho délka. (off 9 = altname je naopak prázdné,
- *   když je alias zbytečný.) "Opravený" uc3 - reálný bugový uc3 ho
- *   nekopíruje vůbec.
- *
- * @param finfo    cílová struktura (lfname/lfn_strlen)
- * @param name     jméno (UTF-8), zdroj
- * @param has_lfn  zda jméno potřebuje LFN entry (NS_LFN)
- * @param style    styl plnění (per-firmware)
- */
-static void unicard_fill_lfname ( st_UNICARD_FILINFO *finfo, const char *name,
-                                  gboolean has_lfn, en_UNICARD_SFN_STYLE style ) {
-    /* uc3 plní off 23 vždy (primární jméno); uc1 jen pro jména s LFN. */
-    gboolean fill = ( style == UNICARD_SFN_STYLE_UC3 ) ? TRUE : has_lfn;
-    if ( fill ) {
-        size_t len = strlen ( name );
-        size_t lfn_copy = len < ( _MAX_LFN - 1 ) ? len : ( _MAX_LFN - 1 );
-        memcpy ( finfo->lfname, name, lfn_copy );
-        finfo->lfname[lfn_copy] = '\0';
-        finfo->lfn_strlen = (uint8_t) lfn_copy;
-    } else {
-        finfo->lfname[0] = '\0';
-        finfo->lfn_strlen = 0;
-    }
-}
-
-
-FRESULT unicard_dir_read_filinfo ( st_UNICARD_DIR *dir, st_UNICARD_FILINFO *finfo, int *eof ) {
-    if ( !dir || !finfo || !eof ) return FR_INVALID_PARAMETER;
-    *eof = 0;
-    memset ( finfo, 0, sizeof ( *finfo ) );
-
-    const en_UNICARD_SFN_STYLE sfn_style = unicard_sfn_style_for_fw ( );
-
-    if ( dir->dh == NULL ) return FR_DISK_ERR;
-
-    const gchar *filename;
-    int length;
-
-    /* uc1 (manager V2.4) očekává ".." jako první položku v podadresáři -
-     * reálný FW ji posílá. uc3 (manager V2.11b) si ji přidává sám, takže
-     * ji NEposíláme (jinak by ji klient viděl 2x). Host adresář ".." nemá,
-     * proto ji syntetizujeme. */
-    int is_root = ( dir->dirpath[0] == 0x00 ) || ( 0 == strcmp ( dir->dirpath, "/" ) );
-    if ( ( dir->position == 0 ) && ( sfn_style == UNICARD_SFN_STYLE_UC1 ) && !is_root ) {
-        dir->position++;
-        finfo->fsize = 0;
-        finfo->fattrib = UNICARD_AM_DIR;
-        strcpy ( finfo->fname, ".." );      /* offset 9 = ".." */
-        unicard_fill_lfname ( finfo, "..", FALSE, sfn_style );  /* uc1: L prázdné */
-        return FR_OK;
-    }
-
-    /* Stejný workaround jako v unicard_dir_read_filelist - při position
-     * == 0 a forced_first_dir != NULL emitneme ten dir jako FILINFO. */
-    if ( ( dir->position == 0 ) && ( dir->forced_first_dir != NULL ) ) {
-        dir->position++;
-        char *forced_full = g_build_filename ( unicard_get_sd_root_dirpath ( ),
-                                                dir->dirpath, dir->forced_first_dir, NULL );
-        GStatBuf statbuf;
-        int stat_ok = ( g_stat ( forced_full, &statbuf ) == 0 );
-        finfo->fsize = 0;
-        if ( stat_ok ) {
-            unicard_time_to_fat ( statbuf.st_mtime, &finfo->fdate, &finfo->ftime );
-        }
-        finfo->fattrib = UNICARD_AM_DIR;
-        /* fname (offset 9) = 8.3 alias; L/LEN (offset 23/22) jen když má LFN. */
-        gboolean has_lfn = FALSE;
-        unicard_sfn_make ( dir->forced_first_dir, sfn_style, &dir->sfn_ctx, finfo->fname, &has_lfn );
-        unicard_fill_lfname ( finfo, dir->forced_first_dir, has_lfn, sfn_style );
-        g_free ( forced_full );
-        return FR_OK;
-    }
-
-    /* Skip příliš dlouhých LFN + skip forced_first_dir (= už emitnut výše). */
-    do {
-        filename = g_dir_read_name ( dir->dh );
-        if ( filename == NULL ) {
-            *eof = 1;
-            return FR_OK;
-        };
-        length = strlen ( filename );
-        if ( length >= _MAX_LFN ) {
-            fprintf ( stderr, "%s():%d - Filename too long, skip '%s'\n", __func__, __LINE__, filename );
-            continue;
-        };
-        if ( ( dir->forced_first_dir != NULL ) &&
-             ( 0 == strcmp ( filename, dir->forced_first_dir ) ) ) {
-            continue;
-        }
-        break;
-    } while ( 1 );
-
-    dir->position++;
-
-    char *full = g_build_filename ( unicard_get_sd_root_dirpath ( ), dir->dirpath, filename, NULL );
-
-    GStatBuf statbuf;
-    int stat_ok = ( g_stat ( full, &statbuf ) == 0 );
-
-    finfo->fsize = stat_ok ? (uint32_t) statbuf.st_size : 0;
-    if ( stat_ok ) {
-        unicard_time_to_fat ( statbuf.st_mtime, &finfo->fdate, &finfo->ftime );
-    };
-    finfo->fattrib = g_file_test ( full, G_FILE_TEST_IS_DIR ) ? UNICARD_AM_DIR : 0;
-
-    /* fname (offset 9) = 8.3 alias; L/LEN (offset 23/22) jen když má LFN. */
-    gboolean has_lfn = FALSE;
-    unicard_sfn_make ( filename, sfn_style, &dir->sfn_ctx, finfo->fname, &has_lfn );
-    unicard_fill_lfname ( finfo, filename, has_lfn, sfn_style );
-
-    g_free ( full );
-    return FR_OK;
-}
-
-
-int unicard_dir_is_open ( st_UNICARD_DIR *dir ) {
-    if ( dir->dh == NULL ) return EXIT_FAILURE;
-    return EXIT_SUCCESS;
-}
-
-
-void unicard_file_init ( st_UNICARD_FILE *file ) {
-    file->fh = NULL;
-    file->filepath = NULL;
-}
-
-
-FRESULT unicard_file_close ( st_UNICARD_FILE *file ) {
-    //printf ( "%s():%d\n", __func__, __LINE__ );
-    if ( file->fh == NULL ) return FR_OK;
-    //printf ( "OK - close\n" );
-    // na unikarte udelat sync
-    fclose ( file->fh );
-    file->fh = NULL;
-    baseui_tools_mem_free ( file->filepath );
-    file->filepath = NULL;
-    return FR_OK;
-}
-
-
-FRESULT unicard_file_open ( st_UNICARD_FILE *file, char *filepath, uint8_t fa_mode ) {
-
-    //printf ( "unicard_open_file: '%s', mode: 0x%02x\n", filepath, fa_mode );
-
-    if ( file->fh != NULL ) unicard_file_close ( file );
-
-    if ( !( fa_mode & ( FA_READ | FA_WRITE ) ) ) {
-        fa_mode |= FA_READ;
-    };
-    if ( fa_mode & ( FA_WRITE | FA_CREATE_NEW | FA_CREATE_ALWAYS | FA_OPEN_ALWAYS ) ) {
-        /* otevření pro zápis nebo vytvoření mění SD kartu (řez unicard_sd) */
-        replay_hist_note_cut ( "unicard_sd" );
-    };
-
-    /* R/O gate: blokovat všechny módy, které by mohly modifikovat FS
-     * (write nebo create včetně FA_OPEN_ALWAYS - ten vytvoří soubor
-     * pokud neexistuje). FA_READ + FA_OPEN_EXISTING projde. */
-    if ( unicard_test_readonly ( ) &&
-         ( fa_mode & ( FA_WRITE | FA_CREATE_NEW | FA_CREATE_ALWAYS | FA_OPEN_ALWAYS ) ) ) {
-        unicard_warn_readonly_blocked ( );
-        return FR_WRITE_PROTECTED;
-    }
-
-    char *naked_filepath = NULL;
-    char *full_filepath = unicard_jail_resolve_with_naked ( filepath, &naked_filepath );
-    if ( !full_filepath ) return FR_NO_PATH; /* jail escape */
-
-    char *full_filepath_locale = baseui_tools_file_name_locale_from_utf8 ( full_filepath );
-
-    /* Mapování FatFS fa_mode bitů na fopen mode string. Reálná Unikarta
-     * (firmware r61, emu_MZFREPO.c:do_cmdOPEN) předává fa_mode přímo do
-     * FatFS f_open(), který má atomické cesty pro všechny módy. C stdio
-     * tyto cesty atomicky nemá (zejména FA_OPEN_ALWAYS = open existing
-     * NEBO create new bez truncate), proto musíme pro FA_OPEN_ALWAYS
-     * rozhodovat podle existence souboru.
-     *
-     * FatFS sémantika módů:
-     *  FA_CREATE_NEW    - create new, fail pokud existuje
-     *  FA_CREATE_ALWAYS - create new nebo truncate existing (vždy 0 B)
-     *  FA_OPEN_ALWAYS   - open existing nebo create new (zachovat obsah)
-     *  FA_OPEN_EXISTING - open existing, fail pokud neexistuje (= default) */
-    const char *mode;
-
-    if ( fa_mode & FA_CREATE_NEW ) {
-        /* "Fail pokud existuje" se řeší explicitním g_file_test níže
-         * (FR_EXIST). Mode string je čistý "wb"/"w+b" bez 'x' flag -
-         * legacy msvcrt.dll (proti které linkujeme i v UCRT64 buildu)
-         * 'x' flag NEPODPORUJE a fopen vrací EINVAL i pro neexistující
-         * soubor. Manuální existence check je race-prone, ale Unicard
-         * nemá konkurenční přístup k SD. */
-        if ( fa_mode & FA_READ ) {
-            mode = "w+b"; // RW
-        } else {
-            mode = "wb"; // W
-        };
-#if 0 // nemame v unikarte implementovano
-    } else if ( fa_mode & FA_OPEN_APPEND ) {
-        if ( fa_mode & FA_READ ) {
-            mode = "a+b"; // RW
-        } else {
-            mode = "ab"; // W
-        };
-#endif
-    } else if ( fa_mode & FA_CREATE_ALWAYS ) {
-        /* Vždy začít s prázdným obsahem - fopen "wb"/"w+b" vytvoří
-         * nový nebo zkrátí existující na 0 B. */
-        if ( fa_mode & FA_READ ) {
-            mode = "w+b"; // RW
-        } else {
-            mode = "wb"; // W
-        };
-    } else if ( fa_mode & FA_OPEN_ALWAYS ) {
-        /* Existence-aware: pokud soubor existuje, otevřít bez truncate
-         * ("r+b"); pokud ne, vytvořit nový ("w+b"/"wb"). C stdio nemá
-         * jediný atomický mode pro tuto sémantiku. Pro pure-W bez
-         * FA_READ použijeme stejně "r+b" - dovoluje write a zachová
-         * existující obsah, což je sémantika FA_OPEN_ALWAYS. */
-        if ( g_file_test ( full_filepath, G_FILE_TEST_EXISTS ) ) {
-            mode = "r+b"; // RW bez truncate
-        } else {
-            if ( fa_mode & FA_READ ) {
-                mode = "w+b"; // RW (create)
-            } else {
-                mode = "wb"; // W (create)
-            };
-        };
-    } else {
-        /* FA_OPEN_EXISTING (= default, fa_mode bez create/open bitů). */
-        if ( fa_mode & FA_WRITE ) {
-            mode = "r+b"; // RW
-        } else {
-            mode = "rb"; // R
-        };
-    };
-
-    // fdc hack
-    int fdcfg1_len = strlen ( UNICARD_FDCFG_FILE1 );
-    if ( ( 0 == strncmp ( naked_filepath, UNICARD_FDCFG_FILE1, fdcfg1_len ) ) &&
-         ( 0 == strcmp ( &naked_filepath[( fdcfg1_len + 1 )], UNICARD_FDCFG_FILE2 ) ) &&
-         ( fa_mode == FA_READ ) ) {
-
-        int drive_id = naked_filepath[fdcfg1_len] - '0';
-        if ( ( drive_id >= 0 ) && ( drive_id <= 3 ) ) {
-            /* Cesta k DSK se čte z FDC spravovaného Unicard API; NONE -> NULL. */
-            st_FDC *managed_fdc = unicard_managed_fdc_instance ( );
-            const char *dsk_filepath = managed_fdc ? fdc_get_dsk_filepath ( managed_fdc, drive_id ) : NULL;
-            FILE *fh = g_fopen ( full_filepath, "wb" );
-            if ( ( dsk_filepath ) && dsk_filepath[0] != 0x00 ) {
-                int len = strlen ( unicard_get_sd_root_dirpath ( ) );
-                if ( 0 == strncmp ( dsk_filepath, unicard_get_sd_root_dirpath ( ), len ) ) {
-                    fprintf ( fh, "%s\n", &dsk_filepath[len] );
-                } else {
-                    char *basename = g_path_get_basename ( dsk_filepath );
-                    fprintf ( fh, "***mz800emu path*** '%s'\n", basename );
-                    baseui_tools_mem_free ( basename );
-                };
-            };
-            fclose ( fh );
-        };
-    };
-
-    /* Existence kontrola - msvcrt.dll fopen nemá ekvivalent FatFS sémantiky
-     * pro FA_CREATE_NEW (fail-if-exists) ani pro FA_OPEN_EXISTING (fail-if-
-     * not-exists v rb/r+b módu - "rb" sice fail-if-not-exists má, ale chceme
-     * vlastní FR_NO_FILE z hlediska Unikarty). FA_CREATE_ALWAYS a FA_OPEN_ALWAYS
-     * akceptují obě existence stavy a mode už byl vybrán podle nich výše. */
-    int file_exists = g_file_test ( full_filepath, G_FILE_TEST_EXISTS );
-    if ( ( fa_mode & FA_CREATE_NEW ) && file_exists ) {
-        fprintf ( stderr, "%s():%d - File already exists '%s'\n", __func__, __LINE__, full_filepath_locale );
-        baseui_tools_mem_free ( full_filepath );
-        baseui_tools_mem_free ( full_filepath_locale );
-        baseui_tools_mem_free ( naked_filepath );
-        return FR_EXIST;
-    };
-    int require_existing = !( fa_mode & ( FA_CREATE_NEW | FA_CREATE_ALWAYS | FA_OPEN_ALWAYS ) );
-    if ( require_existing && !file_exists ) {
-        fprintf ( stderr, "%s():%d - File not exists '%s'\n", __func__, __LINE__, full_filepath_locale );
-        baseui_tools_mem_free ( full_filepath );
-        baseui_tools_mem_free ( full_filepath_locale );
-        baseui_tools_mem_free ( naked_filepath );
-        return FR_NO_FILE;
-    };
-
-    file->fh = g_fopen ( full_filepath, mode );
-    if ( !file->fh ) {
-        fprintf ( stderr, "%s():%d - Cant open: %s, in mode '%s'\n", __func__, __LINE__, full_filepath_locale, mode );
-        baseui_tools_mem_free ( full_filepath );
-        baseui_tools_mem_free ( full_filepath_locale );
-        baseui_tools_mem_free ( naked_filepath );
-        return FR_DISK_ERR;
-    };
-
-    baseui_tools_mem_free ( full_filepath );
-    baseui_tools_mem_free ( full_filepath_locale );
-    file->filepath = naked_filepath;
-
-    return FR_OK;
-}
-
-
-FRESULT unicard_file_read ( st_UNICARD_FILE *file, uint8_t *buff, uint32_t buff_size, uint32_t *read_len ) {
-    int ret = fs_layer_fread ( &file->fh, buff, buff_size, read_len );
-    if ( ( ret == FS_LAYER_FR_OK ) || ( feof ( file->fh ) ) ) return FR_OK;
-    return FR_DISK_ERR;
-}
-
-
-FRESULT unicard_file_write ( st_UNICARD_FILE *file, const uint8_t *buff, uint32_t buff_size, uint32_t *write_len ) {
-    /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
-     * historie končí (replay.h, řez unicard_sd). */
-    replay_hist_note_cut ( "unicard_sd" );
-    if ( !file || !buff || !write_len ) return FR_INVALID_PARAMETER;
-    *write_len = 0;
-    if ( file->fh == NULL ) return FR_INVALID_PARAMETER;
-
-    /* R/O gate. Soubor sice byl otevřen s povoleným write (jinak by
-     * file_open vrátil error), ale uživatel mohl R/O zapnout až po
-     * open - zde zachytíme. */
-    if ( unicard_test_readonly ( ) ) {
-        unicard_warn_readonly_blocked ( );
-        return FR_WRITE_PROTECTED;
-    }
-
-    int ret = fs_layer_fwrite ( &file->fh, (uint8_t*) buff, buff_size, write_len );
-    if ( ret != FS_LAYER_FR_OK ) return FR_DISK_ERR;
-    return FR_OK;
-}
-
-
-FRESULT unicard_file_sync ( st_UNICARD_FILE *file ) {
-    if ( !file || file->fh == NULL ) return FR_INVALID_PARAMETER;
-    if ( fflush ( file->fh ) != 0 ) return FR_DISK_ERR;
-    /* OS-level sync: na Windows _commit, na POSIX fsync. Zde stačí
-     * fflush - guest SW očekává konzistenci stavu file po cmdSYNC,
-     * ne nutně flush kernel cache na disk. Pokud bude potřeba tvrdší
-     * záruka, doplnit _commit/fsync. */
-    return FR_OK;
-}
-
-
-#ifdef _WIN32
-#include <io.h>     /* _chsize_s, _fileno */
-#else
-#include <unistd.h> /* ftruncate */
-#endif
-
-FRESULT unicard_file_truncate ( st_UNICARD_FILE *file ) {
-    /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
-     * historie končí (replay.h, řez unicard_sd). */
-    replay_hist_note_cut ( "unicard_sd" );
-    if ( !file || file->fh == NULL ) return FR_INVALID_PARAMETER;
-    if ( unicard_test_readonly ( ) ) {
-        unicard_warn_readonly_blocked ( );
-        return FR_WRITE_PROTECTED;
-    }
-    /* Před truncate flush, aby pending writes neztratily konzistenci. */
-    if ( fflush ( file->fh ) != 0 ) return FR_DISK_ERR;
-    long pos = ftell ( file->fh );
-    if ( pos < 0 ) return FR_DISK_ERR;
-
-#ifdef _WIN32
-    int fd = _fileno ( file->fh );
-    if ( fd < 0 ) return FR_DISK_ERR;
-    if ( _chsize_s ( fd, pos ) != 0 ) return FR_DISK_ERR;
-#else
-    int fd = fileno ( file->fh );
-    if ( fd < 0 ) return FR_DISK_ERR;
-    if ( ftruncate ( fd, pos ) != 0 ) return FR_DISK_ERR;
-#endif
-
-    return FR_OK;
-}
-
-
-int unicard_file_is_open ( st_UNICARD_FILE *file ) {
-    if ( file->fh == NULL ) return EXIT_FAILURE;
-    return EXIT_SUCCESS;
-}
-
-
-int unicard_file_is_eof ( st_UNICARD_FILE *file ) {
-    if ( file->fh == NULL ) return EXIT_FAILURE;
-    if ( feof ( file->fh ) == 0 ) return EXIT_FAILURE;
-    return EXIT_SUCCESS;
-}
-
-
-/**
- * Aktuální pozice v otevřeném souboru.
- *
- * Pokud soubor není otevřený, nebo ftell vrátí -1, vrací 0.
- */
-uint32_t unicard_file_tell ( st_UNICARD_FILE *file ) {
-    if ( file->fh == NULL ) return 0;
-    long pos = ftell ( file->fh );
-    if ( pos < 0 ) return 0;
-    return (uint32_t) pos;
-}
-
-
-/**
- * Změna pozice v otevřeném souboru, 4 módy z firmware do_cmdSEEK().
- *
- * V mode 1 (END) firmware počítá `f_size - offset` - tj. offset je
- * vzdálenost OD KONCE směrem k začátku. mode=1, offset=0 → konec
- * souboru.
- */
-FRESULT unicard_file_seek ( st_UNICARD_FILE *file, uint8_t mode, uint32_t offset ) {
-    if ( file->fh == NULL ) return FR_INVALID_PARAMETER;
-
-    long target = 0;
-    switch ( mode ) {
-        case 0: /* SET */
-            target = (long) offset;
-            break;
-        case 1: { /* END - vzdálenost od konce */
-            uint32_t sz = unicard_file_size ( file );
-            target = (long) sz - (long) offset;
-            if ( target < 0 ) target = 0;
-            break;
-        }
-        case 2: { /* REL_UP - relativně dopředu */
-            long cur = ftell ( file->fh );
-            if ( cur < 0 ) return FR_DISK_ERR;
-            target = cur + (long) offset;
-            break;
-        }
-        case 3: { /* REL_DOWN - relativně dozadu */
-            long cur = ftell ( file->fh );
-            if ( cur < 0 ) return FR_DISK_ERR;
-            target = cur - (long) offset;
-            if ( target < 0 ) target = 0;
-            break;
-        }
-        default:
-            return FR_INVALID_PARAMETER;
-    }
-
-    if ( fseek ( file->fh, target, SEEK_SET ) != 0 ) return FR_DISK_ERR;
-    return FR_OK;
-}
-
-
-/**
- * Velikost otevřeného souboru.
- *
- * Implementováno přes fseek SEEK_END + ftell + fseek zpět na původní
- * pozici. Vrací 0 pokud soubor není otevřený nebo některá fseek/ftell
- * operace selže (i když je v praxi soubor přístupný a velikost > 0,
- * tím to nepůjde rozlišit - status err vrací volající přes ff_res).
- */
-uint32_t unicard_file_size ( st_UNICARD_FILE *file ) {
-    if ( file->fh == NULL ) return 0;
-    long orig = ftell ( file->fh );
-    if ( orig < 0 ) return 0;
-    if ( fseek ( file->fh, 0, SEEK_END ) != 0 ) return 0;
-    long sz = ftell ( file->fh );
-    /* vrátit pointer zpět; pokud selže, dál to není fatální pro volajícího */
-    fseek ( file->fh, orig, SEEK_SET );
-    if ( sz < 0 ) return 0;
-    return (uint32_t) sz;
-}
-
-
-/**
- * Konverze unix time_t na FAT date+time word páru.
- *
- * FAT date format:  (year-1980)<<9 | month<<5 | day
- * FAT time format:  hour<<11 | min<<5 | sec/2
- *
- * Při time_t < epochy 1980-01-01 nebo > 2107 vrací 1980-01-01 00:00:00.
- */
-static void unicard_time_to_fat ( time_t t, uint16_t *fdate, uint16_t *ftime ) {
-    struct tm tm_buf;
-#ifdef _WIN32
-    struct tm *tm_ptr = localtime ( &t );
-    if ( !tm_ptr ) {
-        *fdate = ( ( 1980 - 1980 ) << 9 ) | ( 1 << 5 ) | 1;
-        *ftime = 0;
-        return;
-    }
-    tm_buf = *tm_ptr;
-#else
-    if ( !localtime_r ( &t, &tm_buf ) ) {
-        *fdate = ( ( 1980 - 1980 ) << 9 ) | ( 1 << 5 ) | 1;
-        *ftime = 0;
-        return;
-    }
-#endif
-    int year = tm_buf.tm_year + 1900;
-    if ( year < 1980 ) year = 1980;
-    if ( year > 2107 ) year = 2107;
-
-    *fdate = (uint16_t) ( ( ( year - 1980 ) << 9 ) | ( ( tm_buf.tm_mon + 1 ) << 5 ) | tm_buf.tm_mday );
-    *ftime = (uint16_t) ( ( tm_buf.tm_hour << 11 ) | ( tm_buf.tm_min << 5 ) | ( tm_buf.tm_sec / 2 ) );
-}
-
-
-/**
- * @brief Spočítá FatFS 8.3 alias souboru @p basename v adresáři @p dir_full.
- *
- * Projde hostitelský adresář @p dir_full ve stejném pořadí jako cmdREADDIR
- * a inkrementálně buduje kolizní kontext, takže ~N číslo aliasu @p basename
- * odpovídá tomu, co vrátí READDIR téhož adresáře. Když adresář nejde projít
- * nebo @p basename není mezi položkami (např. STAT na samotný adresář),
- * spadne na výpočet bez kolizního kontextu.
- *
- * @param dir_full   hostitelská cesta k adresáři (UTF-8)
- * @param basename   hledané jméno (UTF-8)
- * @param style        styl plnění offset 9 (per-firmware)
- * @param out          výstup min. 13 bajtů; NUL-terminovaný 8.3 alias nebo ""
- * @param out_has_lfn  volitelný (může být NULL); TRUE pokud má soubor LFN
- *
- * @pre dir_full, basename, out != NULL.
- * @post out obsahuje NUL-terminovaný řetězec délky 0..12.
- */
-static void unicard_compute_sfn_in_dir ( const char *dir_full, const char *basename,
-                                         en_UNICARD_SFN_STYLE style, char out[13],
-                                         gboolean *out_has_lfn ) {
-    out[0] = '\0';
-    if ( out_has_lfn ) *out_has_lfn = FALSE;
-
-    st_UNICARD_SFN_CTX ctx;
-    unicard_sfn_ctx_init ( &ctx );
-
-    GError *err = NULL;
-    GDir *dh = g_dir_open ( dir_full, 0, &err );
-    if ( dh != NULL ) {
-        const gchar *name;
-        while ( ( name = g_dir_read_name ( dh ) ) != NULL ) {
-            char tmp[13];
-            gboolean hl = FALSE;
-            unicard_sfn_make ( name, style, &ctx, tmp, &hl );
-            if ( 0 == strcmp ( name, basename ) ) {
-                memcpy ( out, tmp, sizeof ( tmp ) );
-                if ( out_has_lfn ) *out_has_lfn = hl;
-                g_dir_close ( dh );
-                unicard_sfn_ctx_clear ( &ctx );
-                return;
-            }
-        }
-        g_dir_close ( dh );
-    }
-    if ( err != NULL ) g_error_free ( err );
-    unicard_sfn_ctx_clear ( &ctx );
-
-    /* Fallback: alias bez kolizního kontextu. */
-    st_UNICARD_SFN_CTX one;
-    unicard_sfn_ctx_init ( &one );
-    unicard_sfn_make ( basename, style, &one, out, out_has_lfn );
-    unicard_sfn_ctx_clear ( &one );
-}
-
-
-FRESULT unicard_stat ( const char *path, st_UNICARD_FILINFO *finfo ) {
-    if ( !finfo ) return FR_INVALID_PARAMETER;
-    memset ( finfo, 0, sizeof ( *finfo ) );
-
-    char *naked_path = NULL;
-    char *full_path = unicard_jail_resolve_with_naked ( path, &naked_path );
-    if ( !full_path ) return FR_NO_FILE; /* jail escape */
-
-    if ( !g_file_test ( full_path, G_FILE_TEST_EXISTS ) ) {
-        baseui_tools_mem_free ( naked_path );
-        baseui_tools_mem_free ( full_path );
-        return FR_NO_FILE;
-    };
-
-    GStatBuf statbuf;
-    if ( g_stat ( full_path, &statbuf ) != 0 ) {
-        baseui_tools_mem_free ( naked_path );
-        baseui_tools_mem_free ( full_path );
-        return FR_DISK_ERR;
-    };
-
-    finfo->fsize = (uint32_t) statbuf.st_size;
-    unicard_time_to_fat ( statbuf.st_mtime, &finfo->fdate, &finfo->ftime );
-    finfo->fattrib = g_file_test ( full_path, G_FILE_TEST_IS_DIR ) ? UNICARD_AM_DIR : 0;
-
-    /* Basename pro fname (8.3 alias) a lfname. */
-    char *basename = g_path_get_basename ( naked_path );
-
-    /* fname (offset 9) = FatFS 8.3 alias konzistentní s cmdREADDIR téhož
-     * adresáře. Projde parent dir kvůli správnému ~N koliznímu číslu;
-     * vrací i has_lfn pro plnění pole LFN (offset 23/22). */
-    char *parent_full = g_path_get_dirname ( full_path );
-    gboolean has_lfn = FALSE;
-    unicard_compute_sfn_in_dir ( parent_full, basename, unicard_sfn_style_for_fw ( ),
-                                 finfo->fname, &has_lfn );
-    g_free ( parent_full );
-
-    /* L/LEN (offset 23/22): uc3 vždy (primární jméno), uc1 jen když má LFN. */
-    unicard_fill_lfname ( finfo, basename, has_lfn, unicard_sfn_style_for_fw ( ) );
-
-    g_free ( basename );
-    baseui_tools_mem_free ( naked_path );
-    baseui_tools_mem_free ( full_path );
-    return FR_OK;
-}
-
-
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <sys/statvfs.h>
-#endif
-
-FRESULT unicard_get_volume_info ( uint32_t *total_sect, uint32_t *free_sect ) {
-    if ( !total_sect || !free_sect ) return FR_INVALID_PARAMETER;
-    *total_sect = 0;
-    *free_sect = 0;
-
-    char *sd_root = unicard_get_sd_root_dirpath ( );
-    if ( !sd_root || sd_root[0] == 0x00 ) return FR_DISK_ERR;
-
-#ifdef _WIN32
-    ULARGE_INTEGER free_avail, total_bytes, total_free;
-    /* Cesta v UTF-8 -> UTF-16 pro funkci W (funkce A bere kódovou stránku ANSI). */
-    gunichar2 *sd_root_w = g_utf8_to_utf16 ( sd_root, -1, NULL, NULL, NULL );
-    BOOL ok = sd_root_w ? GetDiskFreeSpaceExW ( (LPCWSTR) sd_root_w, &free_avail, &total_bytes, &total_free ) : FALSE;
-    g_free ( sd_root_w );
-    if ( !ok ) return FR_DISK_ERR;
-
-    /* 512B "sektory"; ořezat nad 4 GB pokud volume přesahuje uint32_t. */
-    uint64_t tot = total_bytes.QuadPart / 512;
-    uint64_t fre = total_free.QuadPart / 512;
-    *total_sect = ( tot > 0xFFFFFFFFULL ) ? 0xFFFFFFFFu : (uint32_t) tot;
-    *free_sect  = ( fre > 0xFFFFFFFFULL ) ? 0xFFFFFFFFu : (uint32_t) fre;
-#else
-    struct statvfs vfs;
-    if ( statvfs ( sd_root, &vfs ) != 0 ) return FR_DISK_ERR;
-    uint64_t tot = ( (uint64_t) vfs.f_blocks * vfs.f_frsize ) / 512;
-    uint64_t fre = ( (uint64_t) vfs.f_bavail * vfs.f_frsize ) / 512;
-    *total_sect = ( tot > 0xFFFFFFFFULL ) ? 0xFFFFFFFFu : (uint32_t) tot;
-    *free_sect  = ( fre > 0xFFFFFFFFULL ) ? 0xFFFFFFFFu : (uint32_t) fre;
-#endif
-
-    return FR_OK;
-}
-
-
-FRESULT unicard_mkdir ( const char *path ) {
-    /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
-     * historie končí (replay.h, řez unicard_sd). */
-    replay_hist_note_cut ( "unicard_sd" );
-    if ( !path ) return FR_INVALID_PARAMETER;
-    if ( unicard_test_readonly ( ) ) {
-        unicard_warn_readonly_blocked ( );
-        return FR_WRITE_PROTECTED;
-    }
-    char *full = unicard_jail_resolve ( path );
-    if ( !full ) return FR_NO_PATH; /* jail escape */
-
-    FRESULT ret;
-    if ( g_file_test ( full, G_FILE_TEST_EXISTS ) ) {
-        ret = FR_EXIST;
-    } else if ( g_mkdir ( full, UNICARD_DEFAULT_DIR_MODE ) != 0 ) {
-        ret = FR_DISK_ERR;
-    } else {
-        ret = FR_OK;
-    };
-
-    baseui_tools_mem_free ( full );
-    return ret;
-}
-
-
-FRESULT unicard_unlink ( const char *path ) {
-    /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
-     * historie končí (replay.h, řez unicard_sd). */
-    replay_hist_note_cut ( "unicard_sd" );
-    if ( !path ) return FR_INVALID_PARAMETER;
-    if ( unicard_test_readonly ( ) ) {
-        unicard_warn_readonly_blocked ( );
-        return FR_WRITE_PROTECTED;
-    }
-    char *full = unicard_jail_resolve ( path );
-    if ( !full ) return FR_NO_FILE; /* jail escape */
-
-    FRESULT ret;
-    if ( !g_file_test ( full, G_FILE_TEST_EXISTS ) ) {
-        ret = FR_NO_FILE;
-    } else if ( g_remove ( full ) != 0 ) {
-        /* g_remove selže např. u neprázdného adresáře. */
-        ret = FR_DENIED;
-    } else {
-        ret = FR_OK;
-    };
-
-    baseui_tools_mem_free ( full );
-    return ret;
-}
-
-
-FRESULT unicard_rename ( const char *old_path, const char *new_path ) {
-    /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
-     * historie končí (replay.h, řez unicard_sd). */
-    replay_hist_note_cut ( "unicard_sd" );
-    if ( !old_path || !new_path ) return FR_INVALID_PARAMETER;
-    if ( unicard_test_readonly ( ) ) {
-        unicard_warn_readonly_blocked ( );
-        return FR_WRITE_PROTECTED;
-    }
-    char *full_old = unicard_jail_resolve ( old_path );
-    if ( !full_old ) return FR_NO_FILE; /* jail escape (zdroj) */
-    char *full_new = unicard_jail_resolve ( new_path );
-    if ( !full_new ) {
-        baseui_tools_mem_free ( full_old );
-        return FR_NO_PATH; /* jail escape (cíl) */
-    }
-
-    FRESULT ret;
-    if ( !g_file_test ( full_old, G_FILE_TEST_EXISTS ) ) {
-        ret = FR_NO_FILE;
-    } else if ( g_file_test ( full_new, G_FILE_TEST_EXISTS ) ) {
-        ret = FR_EXIST;
-    } else if ( g_rename ( full_old, full_new ) != 0 ) {
-        ret = FR_DENIED;
-    } else {
-        ret = FR_OK;
-    };
-
-    baseui_tools_mem_free ( full_old );
-    baseui_tools_mem_free ( full_new );
-    return ret;
-}
-
-
-#ifndef _WIN32
-#include <utime.h>     /* utime, utimbuf */
-#endif
-
-FRESULT unicard_utime ( const char *path, const uint8_t fat_dt[6] ) {
-    /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
-     * historie končí (replay.h, řez unicard_sd). */
-    replay_hist_note_cut ( "unicard_sd" );
-    if ( !path || !fat_dt ) return FR_INVALID_PARAMETER;
-    if ( unicard_test_readonly ( ) ) {
-        unicard_warn_readonly_blocked ( );
-        return FR_WRITE_PROTECTED;
-    }
-
-    /* Validace datumu/času. */
-    int day   = fat_dt[0];
-    int month = fat_dt[1];
-    int year  = fat_dt[2] + 1980;
-    int hour  = fat_dt[3];
-    int min   = fat_dt[4];
-    int sec   = fat_dt[5];
-
-    if ( day < 1 || day > 31 || month < 1 || month > 12 ||
-         hour > 23 || min > 59 || sec > 59 ) return FR_INVALID_PARAMETER;
-
-    char *full = unicard_jail_resolve ( path );
-    if ( !full ) return FR_NO_FILE; /* jail escape */
-
-    if ( !g_file_test ( full, G_FILE_TEST_EXISTS ) ) {
-        baseui_tools_mem_free ( full );
-        return FR_NO_FILE;
-    };
-
-    struct tm tm_val;
-    memset ( &tm_val, 0, sizeof ( tm_val ) );
-    tm_val.tm_year = year - 1900;
-    tm_val.tm_mon  = month - 1;
-    tm_val.tm_mday = day;
-    tm_val.tm_hour = hour;
-    tm_val.tm_min  = min;
-    tm_val.tm_sec  = sec;
-    tm_val.tm_isdst = -1;
-
-    time_t t = mktime ( &tm_val );
-    if ( t == (time_t) -1 ) {
-        baseui_tools_mem_free ( full );
-        return FR_INVALID_PARAMETER;
-    };
-
-    FRESULT ret = FR_OK;
-#ifdef _WIN32
-    /* Čas se zapisuje přes SetFileTime() přímo v UTC. _wutime() z msvcrt.dll
-     * (MSYS2 MINGW64) převádí time_t přes místní čas s posunem letního času
-     * platným DNES, ne v den souboru: letní datum nastavené v zimě (a naopak)
-     * bylo o hodinu jinde, než ho pak vrátí g_stat() (UTC). UCRT tím netrpí,
-     * SetFileTime() je správně v obou. FILETIME = 100 ns od 1601-01-01 UTC,
-     * time_t = s od 1970-01-01 UTC; rozdíl 11644473600 s.
-     * Cesta v UTF-8 -> UTF-16 (CreateFileA by brala kódovou stránku ANSI).
-     * FILE_FLAG_BACKUP_SEMANTICS: otevře i adresář. Čas vytvoření se nemění. */
-    ULARGE_INTEGER ft_val;
-    ft_val.QuadPart = ( (ULONGLONG) ( (int64_t) t + 11644473600LL ) ) * 10000000ULL;
-    FILETIME ft;
-    ft.dwLowDateTime  = ft_val.LowPart;
-    ft.dwHighDateTime = ft_val.HighPart;
-    gunichar2 *full_w = g_utf8_to_utf16 ( full, -1, NULL, NULL, NULL );
-    HANDLE h = INVALID_HANDLE_VALUE;
-    if ( full_w ) {
-        h = CreateFileW ( (LPCWSTR) full_w, FILE_WRITE_ATTRIBUTES,
-                          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
-                          OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL );
-    };
-    if ( ( h == INVALID_HANDLE_VALUE ) || ( !SetFileTime ( h, NULL, &ft, &ft ) ) ) ret = FR_DISK_ERR;
-    if ( h != INVALID_HANDLE_VALUE ) CloseHandle ( h );
-    g_free ( full_w );
-#else
-    struct utimbuf utb;
-    utb.actime  = t;
-    utb.modtime = t;
-    if ( utime ( full, &utb ) != 0 ) ret = FR_DISK_ERR;
-#endif
-
-    baseui_tools_mem_free ( full );
-    return ret;
-}
-
-
-FRESULT unicard_chmod ( const char *path, uint8_t attr, uint8_t mask ) {
-    /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
-     * historie končí (replay.h, řez unicard_sd). */
-    replay_hist_note_cut ( "unicard_sd" );
-    /* No-op (viz dokumentace v hlavičce). Validuje že cesta existuje
-     * a vrací FR_OK. attr/mask se nepoužívají - hostitelský FS neumí
-     * uchovat FAT atributy. */
-    (void) attr;
-    (void) mask;
-    if ( !path ) return FR_INVALID_PARAMETER;
-
-    char *full = unicard_jail_resolve ( path );
-    if ( !full ) return FR_NO_FILE; /* jail escape */
-
-    FRESULT ret = g_file_test ( full, G_FILE_TEST_EXISTS ) ? FR_OK : FR_NO_FILE;
-
-    baseui_tools_mem_free ( full );
-    return ret;
-}
 
 
 void unicard_fdc_mount ( uint8_t drive_id, char *filepath ) {
-    //printf ( "unicard_fdc_mount (FD%d): '%s'\n", drive_id, filepath );
-
     /* Směruj na FDC řadič spravovaný Unicard API. Pokud je managed_fdc
-     * NONE, příkaz se nepropaguje (no-op). Změna managed_fdc ovlivní jen
-     * budoucí operace - již namountované obrazy zůstávají beze změny. */
-    st_FDC *fdc = unicard_managed_fdc_instance ( );
-    if ( !fdc ) {
+     * NONE, příkaz se nepropaguje (no-op). Vložení a vysunutí jde stejnou
+     * cestou jako u modulů uc3 (unicard_fdc_mount_host(), E24b G4): INI drží
+     * obraz uživatele, karta mechaniku drží a odpojení karty ji vrátí. */
+    if ( !unicard_managed_fdc_instance ( ) ) {
         return;
     }
 
@@ -2356,30 +1725,589 @@ void unicard_fdc_mount ( uint8_t drive_id, char *filepath ) {
             return;
         }
 
-        char *full_filepath_locale = baseui_tools_file_name_locale_from_utf8 ( full_filepath );
-
         if ( !g_file_test ( full_filepath, G_FILE_TEST_EXISTS ) ) {
+            char *full_filepath_locale = baseui_tools_file_name_locale_from_utf8 ( full_filepath );
             fprintf ( stderr, "%s():%d - File not exists '%s'\n", __func__, __LINE__, full_filepath_locale );
+            baseui_tools_mem_free ( full_filepath_locale );
         } else {
-            /* vložení emulovaným správcem Unicard nedělá uživatel emulátoru: do historie médií se nezapisuje */
-            recent_media_suspend ( );
-            /* Výměna obrazu uvolňuje paměť (jméno, identita souboru), kterou UI
-             * čte pod zámkem stavu zařízení. Zámek není rekurzivní. */
-            const bool took_lock = !device_state_lock_held ( );
-            if ( took_lock ) device_state_lock ( );
-            fdc_mount_dskfile ( fdc, drive_id, full_filepath );
-            if ( took_lock ) device_state_unlock ( );
-            recent_media_resume ( );
+            ( void ) unicard_fdc_mount_host ( drive_id, full_filepath );
         };
         baseui_tools_mem_free ( full_filepath );
-        baseui_tools_mem_free ( full_filepath_locale );
     } else {
-        const bool took_lock = !device_state_lock_held ( );
-        if ( took_lock ) device_state_lock ( );
-        fdc_umount ( fdc, drive_id );
-        if ( took_lock ) device_state_unlock ( );
+        ( void ) unicard_fdc_mount_host ( drive_id, NULL );
     };
 }
+
+/**
+ * @brief Mechanika řadiče FDC, kterou drží karta (E24 F1 až F3).
+ *
+ * Vlastnictví je vázané na konkrétní řadič a mechaniku, ne na volbu
+ * Managed FDC: přepnutí volby za připojené karty vlastnictví nemění,
+ * vrácení i Read-only SD míří na řadič, do kterého karta zasáhla.
+ * Platí, jen dokud mechanika drží to, co do ní karta dala (unicard_card_fdc_valid()):
+ * vložení i vysunutí uživatelem (menu, MCP, zkratka) je výslovný přechod
+ * a mechanika pak patří uživateli. Snapshot vložená média nemění, a proto
+ * vlastnictví nenese; po načtení platí dál, dokud sedí se skutečným
+ * médiem (F2).
+ *
+ * Invarianty: `fdc` == NULL znamená, že karta mechaniku nedrží (`has_image`
+ * 0, `id` prázdná); `has_image` 1 jen s `id` obrazu, který karta vložila
+ * (fdc_mount_dskfile_keep_cfg(), mechanika má `cfg_keep`).
+ */
+typedef struct st_UNICARD_CARD_FDC {
+    st_FDC *fdc;            /**< Řadič, ve kterém karta mechaniku drží; NULL = nedrží. */
+    int has_image;          /**< 1 = karta vložila obraz `id`, 0 = karta mechaniku vyprázdnila. */
+    st_FDC_FILEID id;       /**< Identita obrazu karty (fdc_fileid.h), jen při `has_image`. */
+} st_UNICARD_CARD_FDC;
+
+/** @brief Mechaniky 0 až 3 držené kartou (index = číslo mechaniky). */
+static st_UNICARD_CARD_FDC s_card_fdc[FDC_NUM_DRIVES];
+
+
+/**
+ * @brief Zapomene vlastnictví mechaniky kartou (médium se nemění).
+ * @param drive_id Mechanika (0..3).
+ * @post `s_card_fdc[drive_id]` prázdné, identita uvolněná.
+ */
+static void unicard_card_fdc_forget ( unsigned drive_id ) {
+    st_UNICARD_CARD_FDC *o = &s_card_fdc[drive_id];
+    fdc_fileid_clear ( &o->id );
+    o->fdc = NULL;
+    o->has_image = 0;
+}
+
+
+/**
+ * @brief Drží karta mechaniku ještě? (porovnání se skutečným médiem)
+ *
+ * Karta mechaniku drží, dokud je v ní obraz, který tam karta vložila
+ * (vložený s `cfg_keep`, tentýž soubor podle identity), nebo dokud zůstává
+ * prázdná, když ji karta vyprázdnila. Jinak do mechaniky zasáhl uživatel
+ * (vložení, vysunutí) a vlastnictví se zapomene.
+ * @param drive_id Mechanika (0..3).
+ * @return 1 karta mechaniku drží, 0 ne (i nikdy nedržela).
+ * @post Při 0 je vlastnictví zapomenuté (unicard_card_fdc_forget()).
+ */
+static int unicard_card_fdc_valid ( unsigned drive_id ) {
+    st_UNICARD_CARD_FDC *o = &s_card_fdc[drive_id];
+    if ( !o->fdc ) return 0;
+    const st_FDDrive *drv = &o->fdc->drive[drive_id];
+    int ok;
+    if ( o->has_image ) {
+        ok = drv->mounted && drv->file_backed && drv->cfg_keep && fdc_fileid_same ( &drv->fileid, &o->id );
+    } else {
+        ok = !drv->mounted;
+    };
+    if ( !ok ) unicard_card_fdc_forget ( drive_id );
+    return ok;
+}
+
+
+/**
+ * @brief Vrátí mechaniku, kterou karta drží, uživateli (obraz z INI, jinak prázdná).
+ *
+ * Řadič je ten, ve kterém karta mechaniku drží, ne aktuální Managed FDC
+ * (F1). Mechanika, do které mezitím zasáhl uživatel, se nemění (F3).
+ * Do historie médií se nezapisuje. Vrácení je nové vložení
+ * (fdc_mount_dskfile_ex() bez atributů mechaniky, ne fdc_drive_reopen()):
+ * i když INI ukazuje na tentýž soubor jako obraz karty, mechanika pak patří
+ * uživateli (`cfg_keep` 0, otevřená podle jeho nastavení, E24b G1). Když
+ * obraz uživatele chybí nebo nejde otevřít, mechanika zůstane prázdná a INI
+ * se nezmění (E24c E).
+ * @param drive_id Mechanika (0..3).
+ * @pre Emu vlákno pod device_state_lock().
+ * @post Karta mechaniku nedrží.
+ */
+static void unicard_card_fdc_give_back ( unsigned drive_id ) {
+    if ( !unicard_card_fdc_valid ( drive_id ) ) return;
+    st_FDC *fdc = s_card_fdc[drive_id].fdc;
+    const char *path = NULL;
+    CFGMOD *m = g_cfgmain ? cfgroot_get_module_by_name ( g_cfgmain, (char*) fdc_cfg_section_name ( fdc ) ) : NULL;
+    CFGELM *e = m ? cfgmodule_get_element_by_name ( m, (char*) fdc_dskpath_keyname ( fdc, drive_id ) ) : NULL;
+    if ( e ) path = cfgelement_get_text_value ( e );
+    char *dup = ( path && path[0] ) ? g_strdup ( path ) : NULL;
+    unicard_card_fdc_forget ( drive_id );
+    recent_media_suspend ( );
+    if ( dup ) {
+        /* obraz uživatele, který chybí nebo nejde otevřít: mechanika zůstane
+         * prázdná, INI uživatele se nezmění (E24c E) */
+        fdc_mount_dskfile_ex ( fdc, drive_id, dup, FDC_MOUNT_INI_KEEP_ON_FAIL );
+    } else {
+        fdc_umount_keep_cfg ( fdc, drive_id );
+    };
+    recent_media_resume ( );
+    g_free ( dup );
+}
+
+
+int unicard_fdc_mount_host ( uint8_t drive_id, const char *host_path ) {
+    st_FDC *fdc = unicard_managed_fdc_instance ( );
+    if ( !fdc || s_unicard_exiting || drive_id >= FDC_NUM_DRIVES ) return 0;
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    /* jednotka karty se přestěhovala na jiný řadič (změna Managed FDC):
+     * na dosavadním dostane mechaniku zpět uživatel (F1) */
+    if ( s_card_fdc[drive_id].fdc && s_card_fdc[drive_id].fdc != fdc ) unicard_card_fdc_give_back ( drive_id );
+    unicard_card_fdc_forget ( drive_id );
+    if ( host_path && host_path[0] ) {
+        /* Vložení firmwarem karty nedělá uživatel emulátoru: do historie médií
+         * se nezapisuje a INI drží obraz uživatele (unicard_host_fdc_release()). */
+        recent_media_suspend ( );
+        /* Read-only SD: obraz v paměti, zápisy programu na SD nejdou
+         * (program ochranu nevidí, karta obraz otevřela jen pro čtení) */
+        if ( g_unicard.readonly ) {
+            fdc_mount_dskfile_keep_cfg_discard ( fdc, drive_id, (char*) host_path );
+        } else {
+            fdc_mount_dskfile_keep_cfg ( fdc, drive_id, (char*) host_path );
+        };
+        recent_media_resume ( );
+        const st_FDDrive *drv = &fdc->drive[drive_id];
+        s_card_fdc[drive_id].fdc = fdc;
+        s_card_fdc[drive_id].has_image = ( drv->mounted && drv->file_backed && drv->cfg_keep ) ? 1 : 0;
+        if ( s_card_fdc[drive_id].has_image ) {
+            fdc_fileid_init ( &s_card_fdc[drive_id].id, drv->filename );
+        } else {
+            /* Obraz karty nejde otevřít (není platný DSK): mechanika patří
+             * zase uživateli jako po nepovedeném MOUNT (E24b G2, E24c D);
+             * karta ji drží prázdnou (has_image 0), vrácení to ověří. */
+            unicard_card_fdc_give_back ( drive_id );
+        };
+    } else {
+        fdc_umount_keep_cfg ( fdc, drive_id );
+        s_card_fdc[drive_id].fdc = fdc;
+    };
+    if ( took_lock ) device_state_unlock ( );
+    return 1;
+}
+
+
+int unicard_host_fdc_release ( uint8_t drive_id ) {
+    if ( s_unicard_exiting || drive_id >= FDC_NUM_DRIVES ) return 0;
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    unicard_card_fdc_give_back ( drive_id );
+    if ( took_lock ) device_state_unlock ( );
+    return 1;
+}
+
+
+/**
+ * @brief Vrátí uživateli všechny mechaniky, které karta drží (odpojení karty, změna firmwaru).
+ *
+ * Nezávisí na stavu modulu (`fdc_owned` ze snapshotu se může lišit od
+ * toho, co je v mechanikách, F2): rozhoduje vlastnictví na straně
+ * hostitele ověřené proti skutečnému médiu.
+ * @pre Emu vlákno.
+ */
+static void unicard_host_fdc_release_all ( void ) {
+    for ( uint8_t d = 0; d < FDC_NUM_DRIVES; d++ ) ( void ) unicard_host_fdc_release ( d );
+}
+
+
+/** @brief Obraz Quick Disku karty (unicard_host_qd_attach()), NULL = žádný. */
+static char *s_card_qd_path = NULL;
+
+/**
+ * @brief Mechanika karty drží médium bez souboru (unicard_host_qd_no_medium()).
+ *
+ * [0] hlavní mechanika, [1] druhá. Ruší ho každé vložení obrazu do téže
+ * mechaniky (attach, výměna, synchronizace po snapshotu).
+ */
+static uint8_t s_card_qd_nomedia[2] = { 0, 0 };
+
+/** @brief Jméno média bez souboru v mechanice (pole `filename`). */
+#define UNICARD_QD_NO_MEDIUM_LABEL "[unicard:no-medium]"
+
+
+int unicard_card_qd_discard ( void ) {
+    return ( UNICARD_TEST_IS_CONNECTED && g_unicard.fw && g_unicard.readonly ) ? 1 : 0;
+}
+
+
+const char* unicard_card_qd_path ( void ) {
+    if ( !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw ) return NULL;
+    return s_card_qd_path;
+}
+
+
+void unicard_card_qd_path_set ( const char *host_path ) {
+    g_free ( s_card_qd_path );
+    s_card_qd_path = ( host_path && host_path[0] ) ? g_strdup ( host_path ) : NULL;
+}
+
+
+/**
+ * @brief Přehrání záznamu: vrátí jméno obrazu QD ze záznamu, je-li to tentýž soubor vůči kořeni SD.
+ *
+ * Otisk stavu nese pole `filename` mechaniky (úplnou cestu). Obraz karty se
+ * při přehrání vkládá z kořene SD přehrávání; když jméno ze záznamu končí
+ * stejnou cestou relativní ke kořeni SD, vrátí se jméno ze záznamu (stejně
+ * jako u zavaděče, unicard_reset()).
+ * @param old Jméno ze záznamu (může být NULL).
+ */
+static void unicard_qd_keep_recorded_name ( const char *old ) {
+    if ( !old || !old[0] ) return;
+    const char *root = unicard_get_sd_root_dirpath ( );
+    size_t rl = root ? strlen ( root ) : 0;
+    const char *now = g_qdisk.filename;
+    if ( !rl || strncmp ( now, root, rl ) != 0 ) return;
+    const char *rel = now + rl;
+    size_t nl = strlen ( rel ), ol = strlen ( old );
+    if ( !nl || ol < nl || strcmp ( old + ol - nl, rel ) != 0 ) return;
+    g_strlcpy ( g_qdisk.filename, old, sizeof ( g_qdisk.filename ) );
+}
+
+
+int unicard_host_qd_attach ( const char *host_path ) {
+    if ( s_unicard_exiting || !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw ) return 0;
+    const int had_card_qd = unicard_card_qd_path ( ) ? 1 : 0;
+    int user_holds = 0;
+    unicard_card_qd_path_set ( host_path );
+    s_card_qd_nomedia[0] = 0;
+    char *old = ( g_replay_mode == REPLAY_MODE_PLAYING ) ? g_strdup ( g_qdisk.filename ) : NULL;
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    recent_media_suspend ( );
+    if ( unicard_qd_loader_mode ( ) ) {
+        /* Firmware se zavaděčem na Quick Disku: mechanika je typu UNICARD
+         * (zavaděč); obraz karty má přednost, bez něj zase zavaděč (qdisk_open()).
+         * Bez obrazu karty před i po (modul volá i při každém resetu MZ, uc3
+         * 0.37 bez boot_srom) zůstává vložený zavaděč beze změny; znovu ho
+         * vkládá unicard_reset(). Při přehrání zůstane jméno ze záznamu
+         * (obraz karty i zavaděč `mzfloader.mzq` jsou pod kořenem SD). */
+        if ( QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD ) {
+            if ( s_card_qd_path || had_card_qd ) {
+                qdisk_close ( );
+                qdisk_open ( );
+                unicard_qd_keep_recorded_name ( old );
+            };
+        } else {
+            /* Mechanika není zavaděč karty: zapnutí karty ji převzalo
+             * (unicard_qd_card_take()), takže ji přepnul uživatel (menu,
+             * MCP) a drží ji do příštího zapnutí karty jako u zavaděče SROM.
+             * Obraz karty v mechanice není (výsledek 0, MOUNT 5 chybou;
+             * E24b G3, dřív 1 s obrazem uživatele v mechanice). */
+            user_holds = 1;
+        };
+    } else if ( unicard_qd_user_took ( ) ) {
+        /* Zavaděč SROM: uživatel po převzetí kartou zvolil Quick Disk sám
+         * (menu, MCP; E24 F4). Jeho volba platí do příštího zapnutí karty:
+         * reset MZ, výměna strany ani MOUNT 5 mechaniku zpět nevezmou,
+         * obraz karty v mechanice není (výsledek 0). Cesta karty zůstává
+         * (stav modulu, snapshot). */
+        user_holds = 1;
+    } else if ( s_card_qd_path ) {
+        /* INI drží typ a připojení Quick Disku uživatele, ne obraz karty */
+        unicard_qd_card_take ( );
+        unicard_qd_keep_recorded_name ( old );
+    } else if ( had_card_qd ) {
+        /* obraz karty skončil: Quick Disk zpět uživateli */
+        unicard_qdisk_leave_boot_loader ( );
+    } else if ( QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD ) {
+        /* zavaděč `mzfloader.mzq`, který uživatel zvolil v menu Quick Disku
+         * i se zavaděčem SROM (E18), zůstává */
+    } else {
+        unicard_qdisk_leave_boot_loader ( );
+    };
+    recent_media_resume ( );
+    if ( took_lock ) device_state_unlock ( );
+    g_free ( old );
+    return ( !user_holds && s_card_qd_path && QDISK_TEST_CONNECTED && ( g_qdisk.status & QDSTS_IMG_READY ) ) ? 1 : 0;
+}
+
+
+int unicard_host_qd_aux_attach ( const char *host_path ) {
+    if ( s_unicard_exiting ) return 0;
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    int ok = 0;
+    s_card_qd_nomedia[1] = 0;
+    if ( host_path && host_path[0] && UNICARD_TEST_IS_CONNECTED && g_unicard.fw ) {
+        ok = ( 0 == qdisk_aux_open_ex ( host_path, g_unicard.readonly ) ) ? 1 : 0;
+    } else {
+        qdisk_aux_close ( );
+    };
+    if ( took_lock ) device_state_unlock ( );
+    return ok;
+}
+
+
+void unicard_host_qd_aux_state_put ( GByteArray *out ) {
+    st_QDISK_SIO_STATE st;
+    qdisk_aux_sio_state_get ( &st );
+    unicard_state_put_u8 ( out, (uint8_t) qdisk_aux_is_ready ( ) );
+    unicard_state_put_bytes ( out, st.reg_addr, sizeof ( st.reg_addr ) );
+    unicard_state_put_bytes ( out, st.wreg, sizeof ( st.wreg ) );
+    unicard_state_put_bytes ( out, st.rreg, sizeof ( st.rreg ) );
+    unicard_state_put_u8 ( out, st.status );
+    unicard_state_put_u32 ( out, st.image_position );
+    unicard_state_put_u16 ( out, st.out_crc16 );
+}
+
+
+int unicard_host_qd_aux_state_get ( struct st_UNICARD_STATE_R *r ) {
+    st_QDISK_SIO_STATE st;
+    memset ( &st, 0x00, sizeof ( st ) );
+    int ready = unicard_state_get_u8 ( r ) ? 1 : 0;
+    unicard_state_get_bytes ( r, st.reg_addr, sizeof ( st.reg_addr ) );
+    unicard_state_get_bytes ( r, st.wreg, sizeof ( st.wreg ) );
+    unicard_state_get_bytes ( r, st.rreg, sizeof ( st.rreg ) );
+    st.status = unicard_state_get_u8 ( r );
+    st.image_position = unicard_state_get_u32 ( r );
+    st.out_crc16 = unicard_state_get_u16 ( r );
+    if ( r->err ) return 0;
+    if ( ready && qdisk_aux_is_ready ( ) ) {
+        const bool took_lock = !device_state_lock_held ( );
+        if ( took_lock ) device_state_lock ( );
+        qdisk_aux_sio_state_set ( &st );
+        if ( took_lock ) device_state_unlock ( );
+    };
+    return ready;
+}
+
+int unicard_host_qd_state_sync ( const char *host_path ) {
+    unicard_card_qd_path_set ( host_path );
+    if ( s_unicard_exiting || !host_path || !host_path[0] || !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw ) return 0;
+    if ( !( QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD ) ) return 0;
+    /* Jen obraz ze souboru: obraz z paměti (přehrání záznamu vstupů,
+     * `replay_image`, nebo náhradní zavaděč) i prázdnou mechaniku nechat.
+     * Tentýž soubor (podle identity, ne podle jména: při načtení snapshotu
+     * záznamu vstupů nese `filename` jméno ze záznamu) = nic. Prázdná
+     * mechanika dostane obraz karty jen tehdy, když stav kartu zapíná
+     * (s_qd_sync_fill_empty): snapshot s kartou načtený bez připojené karty
+     * otevřel Quick Disk typu UNICARD dřív, než se karta připojila, a nic
+     * nevložil (E24b, zúženo v E24c C). */
+    if ( !s_card_qd_nomedia[0] ) {
+        if ( !g_qdisk.handler_valid ) {
+            if ( !s_qd_sync_fill_empty ) return 0;
+        } else {
+            if ( !g_qdisk.file_backed ) return 0;
+            st_FDC_FILEID id;
+            fdc_fileid_init ( &id, host_path );
+            bool same = fdc_fileid_same ( &id, &g_qdisk.fileid );
+            fdc_fileid_clear ( &id );
+            if ( same ) return 0;
+        };
+    };
+    /* Médium bez souboru (unicard_host_qd_no_medium()): stav snapshotu ho
+     * nemá, obraz se vloží znovu. */
+    /* Poloha hlavy a synchronizace patří stavu mechaniky (snapshot Quick
+     * Disku se načítá dřív), vložení obrazu je nesmí změnit. */
+    unsigned pos = g_qdisk.image_position;
+    int sts = g_qdisk.status & ( QDSTS_HEAD_HOME | QDSTS_IMG_SYNC );
+    unicard_host_qd_attach ( host_path );
+    if ( g_qdisk.status & QDSTS_IMG_READY ) {
+        g_qdisk.image_position = pos;
+        g_qdisk.status = ( g_qdisk.status & ~( QDSTS_HEAD_HOME | QDSTS_IMG_SYNC ) ) | sts;
+    }
+    return 1;
+}
+
+
+int unicard_host_qd_swap ( const char *host_path ) {
+    if ( !host_path || !host_path[0] ) return 0;
+    /* Při přehrání: předpona jména ze záznamu (kořen SD záznamu) ke staré
+     * cestě karty relativně ke kořeni SD přehrání. */
+    char *prefix = NULL;
+    if ( g_replay_mode == REPLAY_MODE_PLAYING && s_card_qd_path ) {
+        const char *root = unicard_get_sd_root_dirpath ( );
+        size_t rl = root ? strlen ( root ) : 0;
+        if ( rl && 0 == strncmp ( s_card_qd_path, root, rl ) ) {
+            const char *rel = s_card_qd_path + rl;
+            size_t nl = strlen ( rel ), ol = strlen ( g_qdisk.filename );
+            if ( nl && ol >= nl && 0 == strcmp ( g_qdisk.filename + ol - nl, rel ) )
+                prefix = g_strndup ( g_qdisk.filename, ol - nl );
+        }
+    }
+    int ok = unicard_host_qd_attach ( host_path );
+    if ( ok && prefix ) {
+        const char *root = unicard_get_sd_root_dirpath ( );
+        size_t rl = root ? strlen ( root ) : 0;
+        if ( rl && 0 == strncmp ( g_qdisk.filename, root, rl ) ) {
+            char *name = g_strconcat ( prefix, g_qdisk.filename + rl, NULL );
+            g_strlcpy ( g_qdisk.filename, name, sizeof ( g_qdisk.filename ) );
+            g_free ( name );
+        }
+    }
+    g_free ( prefix );
+    return ok;
+}
+
+
+int unicard_host_qd_aux_swap ( const char *host_path ) {
+    if ( s_unicard_exiting || !host_path || !host_path[0] || !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw ) return 0;
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    st_QDISK_SIO_STATE st;
+    qdisk_aux_sio_state_get ( &st );
+    s_card_qd_nomedia[1] = 0;
+    int ok = ( 0 == qdisk_aux_open_ex ( host_path, g_unicard.readonly ) ) ? 1 : 0;
+    if ( ok ) {
+        st.status = QDSTS_HEAD_HOME;
+        st.image_position = 0;
+        qdisk_aux_sio_state_set ( &st );
+    };
+    if ( took_lock ) device_state_unlock ( );
+    return ok;
+}
+
+
+uint8_t* unicard_host_qd_medium_copy ( int aux, uint32_t *size, uint32_t *pos ) {
+    if ( size ) *size = 0;
+    if ( pos ) *pos = 0;
+    if ( s_unicard_exiting || !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw ) return NULL;
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    uint8_t *data = qdisk_card_medium_copy ( aux ? 1 : 0, size, pos );
+    if ( took_lock ) device_state_unlock ( );
+    return data;
+}
+
+
+uint32_t unicard_host_qd_head_pos ( int aux ) {
+    if ( !aux ) return g_qdisk.image_position;
+    st_QDISK_SIO_STATE st;
+    qdisk_aux_sio_state_get ( &st );
+    return st.image_position;
+}
+
+
+int unicard_host_qd_no_medium ( int aux, const uint8_t *data, uint32_t size ) {
+    if ( s_unicard_exiting || !data || !size || !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw ) return 0;
+    aux = aux ? 1 : 0;
+    if ( !aux && !( QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD ) ) return 0;
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    /* hlavní mechanika: cesta karty zůstává (výměna obrazu a motor dál
+     * jdou kartě, unicard_qd_wr5b()) */
+    if ( !aux && !s_card_qd_path ) unicard_card_qd_path_set ( UNICARD_QD_NO_MEDIUM_LABEL );
+    int ok = qdisk_card_open_buffer ( aux, data, size, UNICARD_QD_NO_MEDIUM_LABEL );
+    s_card_qd_nomedia[aux] = ok ? 1 : 0;
+    if ( took_lock ) device_state_unlock ( );
+    return ok;
+}
+
+
+void unicard_host_media_discard ( void ) {
+    if ( s_unicard_exiting || !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw ) return;
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    if ( s_card_qd_path && QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD && g_qdisk.file_backed ) {
+        ( void ) qdisk_card_to_discard ( 0 );
+    };
+    if ( qdisk_aux_is_ready ( ) ) ( void ) qdisk_card_to_discard ( 1 );
+    /* jen mechaniky, které karta skutečně drží, v jejich řadiči (F1, F3) */
+    for ( unsigned i = 0; i < FDC_NUM_DRIVES; i++ ) {
+        if ( unicard_card_fdc_valid ( i ) && s_card_fdc[i].has_image ) ( void ) fdc_drive_set_discard ( s_card_fdc[i].fdc, i );
+    };
+#if CFG_HWEXT_HAVE_RAMDISK
+    if ( g_ramdisk.std.ext_filepath ) ramdisk_std_set_external_discard ( 1 );
+#endif
+    if ( took_lock ) device_state_unlock ( );
+}
+
+
+void unicard_qd_wr5b ( int aux, uint8_t wr5 ) {
+    if ( !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw || !g_unicard.fw->qd_wr5b ) return;
+    if ( !aux && !( s_card_qd_path && QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD ) ) return;
+    g_unicard.fw->qd_wr5b ( wr5 );
+}
+
+
+void unicard_on_screen_done ( void ) {
+    if ( !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw || !g_unicard.fw->frame ) return;
+    g_unicard.fw->frame ( );
+}
+
+
+en_UNICARD_RKEY unicard_rkey_shell ( int clear, const uint8_t *codes, size_t count, size_t *added, unsigned *queued, unsigned *capacity ) {
+    if ( !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw ) return UNICARD_RKEY_NOT_CONNECTED;
+    if ( !g_unicard.fw->rkey_shell ) return UNICARD_RKEY_NO_QUEUE;
+    size_t a = 0;
+    unsigned cap = 0;
+    unsigned q = g_unicard.fw->rkey_shell ( clear ? 1 : 0, codes, count, &a, &cap );
+    if ( added ) *added = a;
+    if ( queued ) *queued = q;
+    if ( capacity ) *capacity = cap;
+    return UNICARD_RKEY_OK;
+}
+
+
+void unicard_host_ramdisk_writeback ( int single_page, unsigned timeout_frames ) {
+#if CFG_HWEXT_HAVE_RAMDISK
+    if ( s_unicard_exiting ) return;
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    ramdisk_std_set_external_writeback ( single_page, timeout_frames );
+    if ( took_lock ) device_state_unlock ( );
+#else
+    (void) single_page;
+    (void) timeout_frames;
+#endif
+}
+
+
+void unicard_host_ramdisk_bank ( uint8_t value ) {
+#if CFG_HWEXT_HAVE_RAMDISK
+    if ( s_unicard_exiting ) return;
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    if ( g_ramdisk.std.ext_filepath ) ramdisk_std_write_byte ( 0xe9, value );
+    if ( took_lock ) device_state_unlock ( );
+#else
+    (void) value;
+#endif
+}
+
+
+void unicard_host_ramdisk_flush ( void ) {
+#if CFG_HWEXT_HAVE_RAMDISK
+    if ( s_unicard_exiting ) return;
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    ramdisk_std_flush_external ( );
+    if ( took_lock ) device_state_unlock ( );
+#endif
+}
+
+
+int unicard_host_ramdisk_attach ( const char *host_path, unsigned mask, int readonly ) {
+#if CFG_HWEXT_HAVE_RAMDISK
+    if ( s_unicard_exiting ) return 0;
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    int ok = 0;
+    if ( host_path && host_path[0] && !readonly && !g_unicard.readonly && !ramdisk_writers_yielding ( )
+         && ramdisk_writer_conflict ( RAMDISK_WRITER_EXT, host_path, 0 ) ) {
+        /* Jeden zapisovatel na soubor (E25b): obraz, do kterého už zapisuje
+         * jiné médium, karta nepřipojí (MOUNT 4 skončí chybou, dosavadní
+         * overlay i médium uživatele zůstanou). Při načtení snapshotu
+         * a startu z INI ustoupí médium uživatele (ramdisk_writers_sync()). */
+        fprintf ( stderr, "Unicard: RAM disk image '%s' is written by another medium, not attached\n", host_path );
+        /* stav nesmí být tichý: menu Unicard a periph_attach (E25c K2) */
+        unicard_ramdisk_refused_set ( host_path );
+    } else if ( host_path && host_path[0] ) {
+        unicard_ramdisk_refused_set ( NULL );
+        /* Read-only SD: obsah se mění jen v paměti, na SD nejde; overlay
+         * soubor nedrží už od připojení (E25b) */
+        ok = ramdisk_std_attach_external ( host_path, mask,
+                                           readonly ? 1 : ( g_unicard.readonly ? RAMDISK_EXT_ATTACH_DISCARD : 0 ) );
+    } else {
+        /* 0 = obraz nejde uložit: odpojení dokončí ramdisk_on_screen_done()
+         * po odloženém zápisu i s návratem MZ-1R18 uživateli (E21 R07) */
+        unicard_ramdisk_refused_set ( NULL );
+        ( void ) ramdisk_std_detach_external ( );
+    };
+    if ( took_lock ) device_state_unlock ( );
+    return ok;
+#else
+    (void) host_path;
+    (void) mask;
+    (void) readonly;
+    return 0;
+#endif
+}
+
 
 void unicard_apply_sd_root ( const char *dirpath ) {
     if ( dirpath == NULL || dirpath[0] == 0 ) return;
@@ -2394,8 +2322,8 @@ void unicard_apply_sd_root ( const char *dirpath ) {
 
     /* On-the-fly změna SD root za běhu. Pokud je Unicard připojen,
      * provedeme force disconnect + reconnect - stejný vzor jako
-     * unicard_set_fw. Disconnect (unimgr_exit) zavře otevřené file/dir
-     * handles starého rootu, reconnect resetuje CWD na "/" (unimgr_init ->
+     * unicard_set_fw. Disconnect (fw->disconnect) zavře otevřené file/dir
+     * handles starého rootu, reconnect resetuje CWD na "/" (fw->connect ->
      * unicard_chdir) a re-armne QD boot loader z nového rootu.
      *
      * Bez reconnectu by živý engine zůstal viset na starém rootu
@@ -2424,9 +2352,9 @@ void unicard_apply_sd_root ( const char *dirpath ) {
          * runtime jiné verze - ten necháme na set_connected. */
         char *root = unicard_get_sd_root_dirpath ( );
         int needs_init = ( !g_file_test ( root, G_FILE_TEST_IS_DIR ) )
-                         || ( unicard_detect_runtime_fw ( ) == UNICARD_RUNTIME_CHECK_NO_DIR );
+                         || ( unicard_detect_runtime_fw ( NULL ) == UNICARD_RUNTIME_CHECK_NO_DIR );
         if ( needs_init ) {
-            unicard_init_sd_for ( root, g_unicard.fw_emulated );
+            g_unicard.fw->runtime_install ( root );
         }
         unicard_set_connected ( UNICARD_CONNECTION_CONNECTED );
     }

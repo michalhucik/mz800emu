@@ -16,6 +16,7 @@
 #include <json-glib/json-glib.h>
 
 #include "replay_format.h"
+#include "hw-generic/unicard/unicard_net_host.h"
 #include "snapshot/snapshot_io.h"
 
 /** @brief Jméno souboru manifestu v archivu. */
@@ -45,6 +46,7 @@ const char *replay_ev_kind_name(en_REPLAY_EV_KIND kind)
         case REPLAY_EV_DBG: return "dbg";
         case REPLAY_EV_CMT: return "cmt";
         case REPLAY_EV_CMTHACK: return "cmthack";
+        case REPLAY_EV_UNICARD_NET: return "unicard_net";
         default: break;
     };
     return "unknown";
@@ -87,10 +89,28 @@ static void replay_event_clear(gpointer p)
     g_free(ev->text);
     g_free(ev->cmd);
     g_free(ev->args_json);
+    g_free(ev->data);
     ev->text = NULL;
     ev->cmd = NULL;
     ev->args_json = NULL;
+    ev->data = NULL;
+    ev->data_len = 0;
 }
+
+
+/**
+ * @brief Jména faktů sítě karty v události `unicard_net` (člen `e`), index = en_UNICARD_NET_FACT.
+ */
+static const char *const s_net_fact_names[] = {
+    [UNICARD_NET_FACT_LINK] = "link",
+    [UNICARD_NET_FACT_TCP_CONNECTED] = "conn",
+    [UNICARD_NET_FACT_TCP_FAILED] = "fail",
+    [UNICARD_NET_FACT_TCP_DATA] = "data",
+    [UNICARD_NET_FACT_TCP_PEER_CLOSED] = "close",
+    [UNICARD_NET_FACT_DNS_OK] = "dns",
+    [UNICARD_NET_FACT_DNS_FAIL] = "dnsfail",
+    [UNICARD_NET_FACT_TCP_SENT] = "sent",
+};
 
 
 /** @brief Uvolní médium (GPtrArray free func). */
@@ -135,6 +155,7 @@ void replay_data_free(st_REPLAY_DATA *d)
     g_free(d->cmt_json);
     g_free(d->devbus_conflict);
     g_free(d->devbus_bus_idle);
+    g_free(d->unicard_net_state);
     g_free(d);
 }
 
@@ -145,6 +166,14 @@ void replay_data_add_event(st_REPLAY_DATA *d, const st_REPLAY_EVENT *ev)
     copy.text = g_strdup(ev->text);
     copy.cmd = g_strdup(ev->cmd);
     copy.args_json = g_strdup(ev->args_json);
+    copy.data = NULL;
+    copy.data_len = 0;
+    if (ev->data && ev->data_len)
+    {
+        copy.data = (uint8_t *)g_malloc(ev->data_len);
+        memcpy(copy.data, ev->data, ev->data_len);
+        copy.data_len = ev->data_len;
+    };
     g_array_append_val(d->events, copy);
     if (ev->kind == REPLAY_EV_DBG) d->has_debugger_events = true;
 }
@@ -358,6 +387,22 @@ static void replay_event_to_json(const st_REPLAY_EVENT *ev, GString *out)
             json_builder_set_member_name(b, "name");
             json_builder_add_string_value(b, ev->text ? ev->text : "");
             break;
+        case REPLAY_EV_UNICARD_NET:
+            json_builder_set_member_name(b, "e");
+            json_builder_add_string_value(b, ev->net_fact < G_N_ELEMENTS(s_net_fact_names)
+                                                 ? s_net_fact_names[ev->net_fact] : "?");
+            json_builder_set_member_name(b, "c");
+            json_builder_add_int_value(b, ev->net_id);
+            json_builder_set_member_name(b, "v");
+            json_builder_add_int_value(b, ev->net_value);
+            if (ev->data && ev->data_len)
+            {
+                gchar *b64 = g_base64_encode(ev->data, ev->data_len);
+                json_builder_set_member_name(b, "d");
+                json_builder_add_string_value(b, b64);
+                g_free(b64);
+            };
+            break;
         case REPLAY_EV_RESET:
         default:
             break;
@@ -396,6 +441,46 @@ static void replay_set_err(char **err, const char *fmt, ...)
     g_free(*err);
     *err = g_strdup_vprintf(fmt, ap);
     va_end(ap);
+}
+
+
+/** @brief Jména členů objektu manifestu `unicard_net_dhcp`, index = REPLAY_UNICARD_NET_DHCP_*. */
+static const char *const s_unet_dhcp_names[REPLAY_UNICARD_NET_DHCP_KEYS] = {
+    "ip", "netmask", "gateway", "dns", "dns2"
+};
+
+
+/**
+ * @brief Přečte objekt manifestu `unicard_net_dhcp` (nastavení DHCP karty Unicard při záznamu).
+ *
+ * Chybějící objekt, chybějící člen nebo adresa mimo tvar a.b.c.d: nastavení
+ * se nepoužije (`unicard_net_dhcp_known` false, přehrání vezme výchozí
+ * hodnoty jako u starších záznamů) a do záznamu přibude varování jen
+ * u vadného objektu.
+ * @param o Objekt manifestu.
+ * @param d Data záznamu.
+ */
+static void replay_manifest_read_unet_dhcp(JsonObject *o, st_REPLAY_DATA *d)
+{
+    d->unicard_net_dhcp_known = false;
+    JsonNode *n = json_object_get_member(o, "unicard_net_dhcp");
+    if (!n) return;
+    JsonObject *dh = JSON_NODE_HOLDS_OBJECT(n) ? json_node_get_object(n) : NULL;
+    for (int i = 0; dh && i < REPLAY_UNICARD_NET_DHCP_KEYS; i++)
+    {
+        JsonNode *m = json_object_get_member(dh, s_unet_dhcp_names[i]);
+        if (!m || !JSON_NODE_HOLDS_VALUE(m) || json_node_get_value_type(m) != G_TYPE_STRING
+            || !unicard_net_host_parse_ipv4(json_node_get_string(m), &d->unicard_net_dhcp[i]))
+        {
+            dh = NULL;
+        };
+    };
+    if (!dh)
+    {
+        replay_data_add_warning(d, "invalid unicard_net_dhcp in the manifest, the default DHCP settings are used");
+        return;
+    };
+    d->unicard_net_dhcp_known = true;
 }
 
 
@@ -541,6 +626,42 @@ static const char *replay_event_from_json(JsonObject *o, st_REPLAY_EVENT *ev, bo
             ev->text = g_strdup(name ? name : "");
             break;
         };
+        case REPLAY_EV_UNICARD_NET:
+        {
+            const char *e = replay_json_get_str(o, "e");
+            if (!e) return "missing \"e\"";
+            int fact = -1;
+            for (guint i = 0; i < G_N_ELEMENTS(s_net_fact_names); i++)
+            {
+                if (strcmp(e, s_net_fact_names[i]) == 0) fact = (int)i;
+            };
+            if (fact < 0) return "unknown \"e\"";
+            ev->net_fact = (uint32_t)fact;
+            if (!replay_json_get_uint(o, "c", G_MAXUINT32, &v)) return "missing or invalid \"c\"";
+            ev->net_id = (uint32_t)v;
+            if (!replay_json_get_uint(o, "v", G_MAXUINT32, &v)) return "missing or invalid \"v\"";
+            ev->net_value = (uint32_t)v;
+            if ((fact == UNICARD_NET_FACT_LINK) != (ev->net_id == 0)) return "invalid \"c\"";
+            const char *d64 = replay_json_get_str(o, "d");
+            if (fact == UNICARD_NET_FACT_TCP_DATA)
+            {
+                if (!d64) return "missing \"d\"";
+                gsize n = 0;
+                guchar *raw = g_base64_decode(d64, &n);
+                if (!raw || n == 0 || n > REPLAY_UNICARD_NET_LIMIT)
+                {
+                    g_free(raw);
+                    return "invalid \"d\"";
+                };
+                ev->data = raw;
+                ev->data_len = (uint32_t)n;
+            }
+            else if (d64)
+            {
+                return "unexpected \"d\"";
+            };
+            break;
+        };
         case REPLAY_EV_RESET:
         default:
             break;
@@ -549,10 +670,32 @@ static const char *replay_event_from_json(JsonObject *o, st_REPLAY_EVENT *ev, bo
 }
 
 
+/**
+ * @brief Strop součtu dat `unicard_net` pro jedno načtení.
+ *
+ * REPLAY_UNICARD_NET_LOAD_LIMIT, nebo kladné číslo z proměnné prostředí
+ * `MZ800EMU_REPLAY_UNICARD_NET_LOAD_LIMIT` (testy).
+ * @return Strop v bajtech.
+ */
+static uint64_t replay_unicard_net_load_limit(void)
+{
+    const char *s = g_getenv("MZ800EMU_REPLAY_UNICARD_NET_LOAD_LIMIT");
+    if (s && *s)
+    {
+        char *end = NULL;
+        guint64 v = g_ascii_strtoull(s, &end, 10);
+        if (end && *end == '\0' && v > 0) return v;
+    };
+    return REPLAY_UNICARD_NET_LOAD_LIMIT;
+}
+
+
 bool replay_data_inputs_from_jsonl(st_REPLAY_DATA *d, const char *text, char **err)
 {
     g_array_set_size(d->events, 0);
     d->has_debugger_events = false;
+    const uint64_t net_limit = replay_unicard_net_load_limit();
+    uint64_t net_bytes = 0;
 
     char **lines = g_strsplit(text ? text : "", "\n", -1);
     bool ok = true;
@@ -601,6 +744,18 @@ bool replay_data_inputs_from_jsonl(st_REPLAY_DATA *d, const char *text, char **e
             replay_set_err(err, "inputs.jsonl line %d: frame %u is before frame %u", i + 1, ev.frame, last_frame);
             ok = false;
             break;
+        };
+        if (ev.kind == REPLAY_EV_UNICARD_NET)
+        {
+            net_bytes += ev.data_len;
+            if (net_bytes > net_limit)
+            {
+                replay_event_clear(&ev);
+                replay_set_err(err, "inputs.jsonl line %d: Unicard network data exceed the limit of %" G_GUINT64_FORMAT " bytes",
+                               i + 1, (guint64)net_limit);
+                ok = false;
+                break;
+            };
         };
         last_frame = ev.frame;
         if (is_end)
@@ -804,6 +959,9 @@ static char *replay_manifest_to_json(const st_REPLAY_DATA *d)
     json_builder_set_member_name(b, "rtc_base");
     if (d->rtc_base) json_builder_add_string_value(b, d->rtc_base);
     else json_builder_add_null_value(b);
+    /* UTC hodin Unicardu (NTP karty, E7b-6): rtc_base - rtc_utc_offset */
+    json_builder_set_member_name(b, "rtc_utc_offset");
+    json_builder_add_int_value(b, d->rtc_utc_offset);
 
     json_builder_set_member_name(b, "joystick_types");
     json_builder_begin_array(b);
@@ -822,6 +980,32 @@ static char *replay_manifest_to_json(const st_REPLAY_DATA *d)
     {
         json_builder_set_member_name(b, "devbus_bus_idle");
         json_builder_add_string_value(b, d->devbus_bus_idle);
+    };
+    /* Síť karty Unicard při startu: linka modulu (chybějící klíč = 0)
+     * a stav vrstvy hostitele (čísla spojení a dotazů). */
+    json_builder_set_member_name(b, "unicard_net_cable");
+    json_builder_add_int_value(b, d->unicard_net_cable ? 1 : 0);
+    if (d->unicard_net_state && d->unicard_net_state_size)
+    {
+        gchar *b64 = g_base64_encode(d->unicard_net_state, d->unicard_net_state_size);
+        json_builder_set_member_name(b, "unicard_net_state");
+        json_builder_add_string_value(b, b64);
+        g_free(b64);
+    };
+    if (d->unicard_net_dhcp_known)
+    {
+        /* virtuální server DHCP karty (INI net_dhcp_*), adresy a.b.c.d */
+        json_builder_set_member_name(b, "unicard_net_dhcp");
+        json_builder_begin_object(b);
+        for (int i = 0; i < REPLAY_UNICARD_NET_DHCP_KEYS; i++)
+        {
+            const uint32_t v = d->unicard_net_dhcp[i];
+            char txt[16];
+            g_snprintf(txt, sizeof(txt), "%u.%u.%u.%u", v >> 24, (v >> 16) & 0xFFu, (v >> 8) & 0xFFu, v & 0xFFu);
+            json_builder_set_member_name(b, s_unet_dhcp_names[i]);
+            json_builder_add_string_value(b, txt);
+        };
+        json_builder_end_object(b);
     };
 
     if (d->media_known)
@@ -933,8 +1117,24 @@ static bool replay_manifest_from_json(st_REPLAY_DATA *d, const char *text, char 
             };
         };
         if ((s = replay_json_get_str(o, "rtc_base"))) d->rtc_base = g_strdup(s);
+        int32_t utc_off = 0;
+        if (replay_json_get_int32(o, "rtc_utc_offset", &utc_off) && utc_off >= -86400 && utc_off <= 86400) d->rtc_utc_offset = utc_off;
         if ((s = replay_json_get_str(o, "devbus_conflict"))) d->devbus_conflict = g_strdup(s);
         if ((s = replay_json_get_str(o, "devbus_bus_idle"))) d->devbus_bus_idle = g_strdup(s);
+        guint64 cable = 0;
+        if (replay_json_get_uint(o, "unicard_net_cable", 1, &cable)) d->unicard_net_cable = (int)cable;
+        if ((s = replay_json_get_str(o, "unicard_net_state")))
+        {
+            gsize n = 0;
+            d->unicard_net_state = g_base64_decode(s, &n);
+            d->unicard_net_state_size = n;
+            if (!n)
+            {
+                g_free(d->unicard_net_state);
+                d->unicard_net_state = NULL;
+            };
+        };
+        replay_manifest_read_unet_dhcp(o, d);
         JsonNode *jt = json_object_get_member(o, "joystick_types");
         if (jt && JSON_NODE_HOLDS_ARRAY(jt))
         {

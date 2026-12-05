@@ -107,13 +107,17 @@ otevře se modální popup "FDC: Unsaved RAM changes" se třemi volbami:
    pak přepni mode. Do souboru se nezapíše nic, když ho se zápisem drží
    jiná mechanika (viz "Stejný obraz ve více mechanikách") nebo když
    mechanika odkazuje na jiný soubor, než ze kterého obraz načetla (viz
-   "Snapshot kompatibilita"); emulátor to ohlásí zprávou a režim přepne
-   bez uložení
+   "Snapshot kompatibilita"); emulátor to ohlásí zprávou, režim se
+   nezmění a změny zůstanou v paměti
 2. **Switch and discard** - zahodit RAM změny a přepnout
 3. **Cancel** - zrušit přepnutí
 
 Při přepnutí mezi CACHED a DIRECT bez nepojených RAM změn, nebo do
-DISCARD, se popup nezobrazí - přepnutí proběhne okamžitě.
+DISCARD, se popup nezobrazí - přepnutí proběhne okamžitě. Přepnutí
+z CACHED kopii se změnami nejdřív uloží; když soubor nejde zapsat, režim
+se nezmění a změny zůstanou v paměti (zpráva). Uložení platí jen tehdy,
+když se zapsal celý obraz a soubor se bez chyby zavřel; zkrácený zápis
+(plný disk) se počítá jako chyba a další uložení zapíše obraz zase celý.
 
 ## Read-Only 3-state model
 
@@ -137,6 +141,14 @@ zobrazena disabled položka "Read-only (FS write-protected)" s pevně ON
 
 Při umount nebo zavření handleru se všechny tři příznaky vynulují
 (mount cycle z čistého stavu).
+
+Zapnutí i vypnutí **Read-only** u vloženého obrazu nejdřív uloží
+neuložené změny (v režimu Direct dopíše zápisy programu do souboru);
+když to nejde, ochrana se nezmění. Vypnutí ochrany
+v režimu Direct navíc vyžaduje, aby soubor šel otevřít pro zápis; soubor
+zamčený nebo jen pro čtení až po vložení ochranu nechá zapnutou (zpráva).
+Soubor jen pro čtení už při vložení disketu chrání dál, vypnutí jen uloží
+volbu.
 
 ## Stejný obraz ve více mechanikách
 

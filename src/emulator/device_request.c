@@ -28,6 +28,7 @@ typedef struct st_DEVICE_REQ {
     device_request_fn_t fn;    /**< Funkce zásahu. */
     st_DEVICE_REQ_ARGS  args;  /**< Kopie argumentů. */
     bool                ui_data; /**< true = zásah mění jen data pro UI (device_request_submit_ui_data()): bez revize stavu. */
+    bool                rec_ok;  /**< true = provést i za záznamu vstupů a osu historie nepřerušit (device_request_submit_while_recording()). */
 } st_DEVICE_REQ;
 
 /** @brief Zámek front s_pending, s_done a čítače s_seq (statický GMutex nepotřebuje init). */
@@ -71,19 +72,22 @@ bool device_request_args_set_str(st_DEVICE_REQ_ARGS *args, const char *str)
 
 
 /**
- * @brief Společné zařazení zásahu (device_request_submit(), device_request_submit_ui_data()).
+ * @brief Společné zařazení zásahu (device_request_submit(), device_request_submit_ui_data(),
+ *        device_request_submit_while_recording()).
  * @param name Název zásahu (statický). @param fn Funkce (nesmí být NULL, ověřuje volající).
  * @param args Argumenty (smí být NULL). @param ui_data true = zásah jen pro data UI.
+ * @param rec_ok true = provést i za záznamu vstupů.
  * @return Pořadové číslo zásahu (od 1).
  */
 static uint32_t device_request_enqueue(const char *name, device_request_fn_t fn,
-                                       const st_DEVICE_REQ_ARGS *args, bool ui_data)
+                                       const st_DEVICE_REQ_ARGS *args, bool ui_data, bool rec_ok)
 {
     st_DEVICE_REQ *r = g_new0(st_DEVICE_REQ, 1);
     const char *kind = name ? name : "";
     r->name = kind;
     r->fn = fn;
     r->ui_data = ui_data;
+    r->rec_ok = rec_ok;
     if (args) {
         r->args = *args;
         r->args.str[sizeof(r->args.str) - 1] = '\0';
@@ -113,7 +117,7 @@ uint32_t device_request_submit(const char *name, device_request_fn_t fn,
                                const st_DEVICE_REQ_ARGS *args)
 {
     if (!fn) return 0;
-    return device_request_enqueue(name, fn, args, false);
+    return device_request_enqueue(name, fn, args, false, false);
 }
 
 
@@ -121,7 +125,15 @@ uint32_t device_request_submit_ui_data(const char *name, device_request_fn_t fn,
                                        const st_DEVICE_REQ_ARGS *args)
 {
     if (!fn) return 0;
-    return device_request_enqueue(name, fn, args, true);
+    return device_request_enqueue(name, fn, args, true, false);
+}
+
+
+uint32_t device_request_submit_while_recording(const char *name, device_request_fn_t fn,
+                                               const st_DEVICE_REQ_ARGS *args)
+{
+    if (!fn) return 0;
+    return device_request_enqueue(name, fn, args, false, true);
 }
 
 
@@ -143,20 +155,25 @@ void device_request_poll(void)
         st_DEVICE_REQ_RESULT *res = g_new0(st_DEVICE_REQ_RESULT, 1);
         res->seq = r->seq;
         res->name = r->name;
-        if (replay_is_active()) {
+        /* Za záznamu vstupů jen zásah, jehož účinek záznam zachytí jinou
+         * cestou (rec_ok); při přehrávání nic. */
+        if (replay_is_active() && !(r->rec_ok && g_atomic_int_get(&g_replay_mode) == REPLAY_MODE_RECORDING)) {
             res->status = DEVICE_REQ_REJECTED_REPLAY;
         } else {
             res->status = DEVICE_REQ_DONE;
+            /* Účinek zásahu rec_ok zachytí osa historie sama (fakt LINK):
+             * v minulosti osy napřed zkrátit a dál živě, řez ne. */
+            if (r->rec_ok) replay_hist_live_from_here();
             s_current_seq = r->seq;
             res->rc = r->fn(&r->args);
             s_current_seq = 0;
             /* Revize stavu (state_rev.h, Z6): provedený zásah zařízení;
              * zásah jen pro data UI stav stroje nemění. Osu historie zásah
-             * zařízení přeruší (replay.h, řez device_changed). */
+             * zařízení přeruší (replay.h, řez device_changed), zásah rec_ok ne. */
             if (!r->ui_data)
             {
                 STATE_REV_BUMP(STATE_REV_SRC_DEVICE);
-                replay_hist_note_cut("device_changed");
+                if (!r->rec_ok) replay_hist_note_cut("device_changed");
             };
         }
         g_free(r);

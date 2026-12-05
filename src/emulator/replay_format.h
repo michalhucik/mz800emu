@@ -65,6 +65,24 @@ extern "C"
 /** @brief Strop součtu velikostí médií vložených do jednoho záznamu (64 MB). */
 #define REPLAY_MEDIA_EMBED_LIMIT (64u * 1024u * 1024u)
 
+/**
+ * @brief Strop součtu dat sítě karty Unicard (fakty `unicard_net` `data`) v jednom záznamu (64 MB).
+ *
+ * Nad stropem záznam síť ukončí jako výpadek a zapíše varování
+ * (replay_unicard_net_log(), rozhodnutí O9).
+ */
+#define REPLAY_UNICARD_NET_LIMIT (64u * 1024u * 1024u)
+
+/**
+ * @brief Strop součtu dat událostí `unicard_net` při načtení záznamu (256 MiB).
+ *
+ * Záznam z emulátoru má nejvýš REPLAY_UNICARD_NET_LIMIT na osu; větší součet
+ * znamená cizí nebo poškozený soubor a replay_data_inputs_from_jsonl() ho
+ * odmítne. Pro testy jde snížit proměnnou prostředí
+ * `MZ800EMU_REPLAY_UNICARD_NET_LOAD_LIMIT` (čte se při každém načtení).
+ */
+#define REPLAY_UNICARD_NET_LOAD_LIMIT (256u * 1024u * 1024u)
+
 /** @brief Hodnota v `joy_type` pro neuložený typ joysticku (starší záznam). */
 #define REPLAY_JOY_TYPE_UNKNOWN (-1)
 
@@ -80,6 +98,7 @@ extern "C"
         REPLAY_EV_DBG,      /**< `dbg`: zásah debuggeru (jméno příkazu a argumenty). */
         REPLAY_EV_CMT,      /**< `cmt`: ovládání kazety (`op`, `arg`, u `record` cesta v `text`). */
         REPLAY_EV_CMTHACK,  /**< `cmthack`: soubor vybraný v dialogu CMT hacku (`arg` = index média, -1 = zrušeno; `text` = jméno). */
+        REPLAY_EV_UNICARD_NET, /**< `unicard_net`: fakt sítě karty Unicard doručený modulu (`net_fact`, `net_id`, `net_value`, u `data` bajty `data`). */
         REPLAY_EV_COUNT     /**< Počet druhů (není druh). */
     } en_REPLAY_EV_KIND;
 
@@ -99,9 +118,9 @@ extern "C"
      *
      * Platné jsou jen členy odpovídající druhu `kind`, ostatní jsou nulové.
      *
-     * @invariant Řetězce (`text`, `cmd`, `args_json`) vlastní struktura
-     *            v st_REPLAY_DATA (kopie z replay_data_add_event()),
-     *            uvolní je replay_data_free().
+     * @invariant Řetězce (`text`, `cmd`, `args_json`) a bajty `data` vlastní
+     *            struktura v st_REPLAY_DATA (kopie z replay_data_add_event()),
+     *            uvolní je replay_data_free(). `data` != NULL <=> `data_len` > 0.
      */
     typedef struct st_REPLAY_EVENT
     {
@@ -117,6 +136,11 @@ extern "C"
         char *cmd;                 /**< `dbg`: jméno příkazu (`mem_write`, `set_reg`, ...); `cmt`: operace (`play`, `stop`, ...). */
         char *args_json;           /**< `dbg`: argumenty jako JSON objekt (text). */
         int32_t arg;               /**< `cmt`: hodnota operace (`pause` 0/1, `seek` číslo bloku); `cmthack`: index média. */
+        uint32_t net_fact;         /**< `unicard_net`: druh faktu (en_UNICARD_NET_FACT, v JSON jméno `e`). */
+        uint32_t net_id;           /**< `unicard_net`: číslo spojení nebo dotazu (`c`, u `link` 0). */
+        uint32_t net_value;        /**< `unicard_net`: hodnota faktu (`v`: linka 0/1, adresa IPv4, důvod selhání). */
+        uint8_t *data;             /**< `unicard_net` `data`: přijaté bajty (`d`, v JSON base64), jinak NULL. */
+        uint32_t data_len;         /**< Počet bajtů `data`. */
     } st_REPLAY_EVENT;
 
     /**
@@ -167,6 +191,18 @@ extern "C"
     } st_REPLAY_MEDIA;
 
     /**
+     * @brief Indexy pole st_REPLAY_DATA.unicard_net_dhcp (členy objektu manifestu `unicard_net_dhcp`).
+     */
+    enum {
+        REPLAY_UNICARD_NET_DHCP_IP = 0,     /**< `ip`: adresa pro kartu, 0.0.0.0 = v síti není server DHCP. */
+        REPLAY_UNICARD_NET_DHCP_NETMASK,    /**< `netmask`: maska sítě. */
+        REPLAY_UNICARD_NET_DHCP_GATEWAY,    /**< `gateway`: brána. */
+        REPLAY_UNICARD_NET_DHCP_DNS,        /**< `dns`: první server DNS. */
+        REPLAY_UNICARD_NET_DHCP_DNS2,       /**< `dns2`: druhý server DNS, 0.0.0.0 = žádný. */
+        REPLAY_UNICARD_NET_DHCP_KEYS        /**< Počet členů. */
+    };
+
+    /**
      * @brief Celý záznam v paměti.
      *
      * @invariant `events` je seřazené podle `frame` neklesajícím pořadím
@@ -194,10 +230,22 @@ extern "C"
         GPtrArray *media;         /**< Média (st_REPLAY_MEDIA *) v pořadí přidání. */
         bool media_known;         /**< Manifest má seznam médií (i prázdný); false = starší záznam bez médií. */
         char *rtc_base;           /**< Místní čas startu záznamu pro RTC (`YYYY-MM-DDTHH:MM:SS`), NULL = neuložen. */
+        int32_t rtc_utc_offset;   /**< Posun místního času hostitele proti UTC v sekundách při startu záznamu (`rtc_utc_offset`, kladný = východně od Greenwiche); chybějící klíč (starší záznam) = 0, tj. `rtc_base` platí jako UTC. */
         char *cmt_json;           /**< Stav kazety při startu jako JSON objekt (text, obsah sestavuje replay.c), NULL = bez pásky. */
         int joy_type[REPLAY_JOY_PORTS]; /**< Typ joysticku portu při záznamu (en_JOY_TYPE), REPLAY_JOY_TYPE_UNKNOWN = neuložen. */
         char *devbus_conflict;    /**< Politika kolize sběrnice devbus při záznamu (`refuse`, `and`, `first`), NULL = neuložena (starší záznam, platforma bez devbus). */
         char *devbus_bus_idle;    /**< Model nebuzené sběrnice při záznamu (`latch`, nebo `const:0xNN`), NULL = neuložen. */
+        int unicard_net_cable;    /**< Linka sítě karty Unicard při startu záznamu, jak ji vidí modul (0/1); chybějící klíč (starší záznam) = 0. */
+        uint8_t *unicard_net_state; /**< Stav vrstvy sítě karty při startu (unicard_net_host_state_save(), v JSON base64), NULL = neuložen. */
+        size_t unicard_net_state_size; /**< Velikost `unicard_net_state` v bajtech. */
+        /**
+         * Nastavení virtuálního serveru DHCP karty Unicard při záznamu (INI
+         * `[UNICARD] net_dhcp_*`, manifest `unicard_net_dhcp`), adresy IPv4
+         * v pořadí hostitele, indexy REPLAY_UNICARD_NET_DHCP_*. Platí jen
+         * s `unicard_net_dhcp_known`.
+         */
+        uint32_t unicard_net_dhcp[REPLAY_UNICARD_NET_DHCP_KEYS];
+        bool unicard_net_dhcp_known; /**< true = `unicard_net_dhcp` platí; false = starší záznam bez klíče (přehrání použije výchozí hodnoty). */
     } st_REPLAY_DATA;
 
     /**
@@ -315,7 +363,9 @@ extern "C"
      *
      * Kontroluje: každý řádek je JSON objekt se známým druhem a polohou,
      * `f` neklesá, poslední neprázdný řádek je `end`, žádná událost není
-     * za `end`. Délku (`frames`) nastaví ze snímku řádku `end`.
+     * za `end`, součet dat událostí `unicard_net` nepřesáhne
+     * REPLAY_UNICARD_NET_LOAD_LIMIT. Délku (`frames`) nastaví ze snímku
+     * řádku `end`.
      *
      * @param d    Záznam (události se nahradí).
      * @param text Text souboru (UTF-8).

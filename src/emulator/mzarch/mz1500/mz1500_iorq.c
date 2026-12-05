@@ -73,6 +73,21 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
         };
         break;
 
+    case 0x52:
+    case 0x53:
+        /* Zrcadla 50h a 51h: jen firmware, který je registruje
+         * (unicard_fw.h, mirror_ports); jinak volný port. */
+        if (unicard_port_is_mapped(port_lsb))
+        {
+            retval = unicard_read_byte(addr);
+        }
+        else
+        {
+            retval = g_mzarch_main.regDBUS_latch;
+            TRACELOG_IORQ_MARK_UNCONNECTED();
+        };
+        break;
+
 #ifdef CFG_HWEXT_HAVE_RAMDISK
     case 0x68:
     case 0x69:
@@ -94,6 +109,23 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
         };
         break;
 #endif
+
+    case 0x74:
+    case 0x75:
+    case 0x76:
+    case 0x77:
+        /* Quick Disk karty Unicard 0.26 pro MZ-1500 (emu_QD.c SW_EMU_QD) vedle
+         * vestavěné mechaniky na 0F4h: druhá mechanika, porty jen s obrazem. */
+        if (UNICARD_TEST_IS_CONNECTED && qdisk_aux_is_ready())
+        {
+            retval = qdisk_aux_read_byte(port_lsb & 0x03);
+        }
+        else
+        {
+            retval = g_mzarch_main.regDBUS_latch;
+            TRACELOG_IORQ_MARK_UNCONNECTED();
+        };
+        break;
 
 #ifdef CFG_HWEXT_HAVE_IDE8
     case 0x78:
@@ -161,7 +193,7 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
 #ifdef CFG_HWEXT_HAVE_RAMDISK
     case 0xea:
         /* cteme std ramdisk: 0xea */
-        if (g_ramdisk.std.connected)
+        if (RAMDISK_TEST_STD_CONNECTED)
         {
             retval = ramdisk_std_read_byte(port_lsb);
         }
@@ -197,7 +229,7 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
     case 0xf8:
     case 0xf9:
         /* cteme standardni ramdisk */
-        if (g_ramdisk.std.connected)
+        if (RAMDISK_TEST_STD_CONNECTED)
         {
             retval = ramdisk_std_read_byte(port_lsb);
         }
@@ -289,6 +321,24 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
         };
         break;
 
+    case 0x52:
+    case 0x53:
+        /* Zrcadla 50h a 51h (unicard_fw.h, mirror_ports). */
+        if (unicard_port_is_mapped(port_lsb))
+        {
+            unicard_write_byte(addr, value);
+            TRACELOG_IORQ_MARK_HANDLED();
+        };
+        break;
+
+    case 0xa9:
+        /* Unicard 0.26 pro MZ-1500: banka RAM disku karty (0E9h je PSG). */
+        if (unicard_port_write_ex(addr, value) != UNICARD_FW_PORT_NOT_MINE)
+        {
+            TRACELOG_IORQ_MARK_HANDLED();
+        };
+        break;
+
 #if CFG_HWEXT_HAVE_RAMDISK
     case 0x68:
     case 0x69:
@@ -306,6 +356,18 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
         };
         break;
 #endif
+
+    case 0x74:
+    case 0x75:
+    case 0x76:
+    case 0x77:
+        /* Quick Disk karty Unicard 0.26 pro MZ-1500 (druhá mechanika). */
+        if (UNICARD_TEST_IS_CONNECTED && qdisk_aux_is_ready())
+        {
+            qdisk_aux_write_byte(port_lsb & 0x03, value);
+            TRACELOG_IORQ_MARK_HANDLED();
+        };
+        break;
 
 #ifdef CFG_HWEXT_HAVE_IDE8
     case 0x78:
@@ -428,7 +490,7 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
 #ifdef CFG_HWEXT_HAVE_RAMDISK
     case 0xfa:
         /* zapisujeme na std ramdisk: 0xfa */
-        if (g_ramdisk.std.connected)
+        if (RAMDISK_TEST_STD_CONNECTED)
         {
             ramdisk_std_write_byte(addr, value);
             TRACELOG_IORQ_MARK_HANDLED();
@@ -451,7 +513,7 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
     case 0xea:
     case 0xeb:
         /* zapisujeme na std ramdisk: 0xea - 0xeb */
-        if (g_ramdisk.std.connected)
+        if (RAMDISK_TEST_STD_CONNECTED)
         {
             ramdisk_std_write_byte(addr, value);
             TRACELOG_IORQ_MARK_HANDLED();
@@ -608,9 +670,12 @@ bool mz1500_bus_owner_present(unsigned kind)
     case MZ1500_BUS_PRESENT_ALWAYS:      return true;
     case MZ1500_BUS_PRESENT_CMTHACK:     return CMTHACK_TEST_IS_INSTALLED != 0;
     case MZ1500_BUS_PRESENT_UNICARD:     return UNICARD_TEST_IS_CONNECTED;
+    case MZ1500_BUS_PRESENT_UNICARD_MIRROR: return unicard_port_is_mapped(0x52) != 0;
+    case MZ1500_BUS_PRESENT_UNICARD_RDBANK: return UNICARD_TEST_IS_CONNECTED && unicard_has_port_write();
+    case MZ1500_BUS_PRESENT_UNICARD_QD:  return UNICARD_TEST_IS_CONNECTED && qdisk_aux_is_ready();
 #if CFG_HWEXT_HAVE_RAMDISK
     case MZ1500_BUS_PRESENT_PEZIK68:     return g_ramdisk.pezik[RAMDISK_PEZIK_68].connected != 0;
-    case MZ1500_BUS_PRESENT_RAMDISK_STD: return g_ramdisk.std.connected != 0;
+    case MZ1500_BUS_PRESENT_RAMDISK_STD: return RAMDISK_TEST_STD_CONNECTED != 0;
 #endif
 #if CFG_HWEXT_HAVE_IDE8
     case MZ1500_BUS_PRESENT_IDE8:        return IDE8_TEST_CONNECTED;

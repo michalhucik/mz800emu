@@ -53,7 +53,7 @@ void test_machine_hash_part_names(void)
 {
     static const char *const names[] = {
         "cpu", "ram", "memext", "vram", "pcg", "periph",
-        "memmap", "rom", "media", "inputs", "ramdisk", "cmt",
+        "memmap", "rom", "media", "inputs", "ramdisk", "cmt", "unicard",
     };
     TEST_ASSERT_EQUAL_INT(MACHINE_HASH_PART_COUNT, (int)G_N_ELEMENTS(names));
     for (int i = 0; i < MACHINE_HASH_PART_COUNT; i++)

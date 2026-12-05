@@ -231,6 +231,10 @@ void mzarch_platform_fn_init(void)
 #endif
 
 #if CFG_HWEXT_HAVE_RAMDISK
+    /* Start z INI až po kartu Unicard je režim ustoupení RAM disků (E25b):
+     * obraz RAM disku karty se při kolizi souboru neodmítne, ustoupí
+     * médium uživatele (ramdisk_writers_yield_begin()). */
+    ramdisk_writers_yield_begin();
     ramdisk_init();
 #endif
 
@@ -243,6 +247,9 @@ void mzarch_platform_fn_init(void)
 #endif
 
     unicard_init();
+#if CFG_HWEXT_HAVE_RAMDISK
+    ramdisk_writers_yield_end();
+#endif
 
 #if CFG_HWEXT_HAVE_IDE8
     ide8_init();

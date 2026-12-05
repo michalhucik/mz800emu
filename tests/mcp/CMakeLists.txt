@@ -11,6 +11,10 @@
 # režimu zkompilovaly jako prázdné TU) - guard navíc výslovně přeskočíme
 # registraci.
 
+# Testy tohoto adresáře v režimu offline sítě karty Unicard (i přímé
+# add_test(), cmake/AddMzTest.cmake mz_tests_unicard_net_offline()).
+mz_tests_unicard_net_offline()
+
 if(MZ_NO_MCP)
     message(STATUS "  tests/mcp: skipped (MZ_NO_MCP=ON)")
     return()
@@ -54,6 +58,7 @@ mz_add_test(mcp_dispatch
         test_dispatch_dbgapi_stub.c
         test_hid_keymap_stub.c
         ${CMAKE_SOURCE_DIR}/src/emulator/mcp/dispatch.c
+        ${CMAKE_SOURCE_DIR}/src/emulator/hw-generic/unicard/unicard_net_policy.c
         ${CMAKE_SOURCE_DIR}/src/emulator/mcp/hid_keymap.c
         ${CMAKE_SOURCE_DIR}/src/emulator/mcp/jsonl_io.c
         ${CMAKE_SOURCE_DIR}/src/emulator/mcp/cooperation.c
@@ -867,6 +872,49 @@ if(Python3_FOUND)
     set_tests_properties(mcp_qd_unicard_switch PROPERTIES
         LABELS  "e2e;mcp;pipe;qd;cfg"
         TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+    # INI [UNICARD] firmware (identifikátor modulu firmwaru z registru,
+    # devdoc/unicard/firmware-moduly.md) a zpětná kompatibilita s fw_version:
+    # klíč firmware má přednost, starší INI jen s fw_version, neznámý
+    # identifikátor, chybějící sekce. Uložené INI po ukončení. MCP pipe bez
+    # --no-save-ini, mz800emu. Bez binárky 77.
+    add_test(
+        NAME    mcp_unicard_ini_firmware
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_unicard_ini_firmware.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_ini_firmware PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard;cfg"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+    # Přejímací zkouška firmwaru Unicard uc3-0.37: samotest uctest.mzf
+    # (Martin Lukášek, UC-UniMgr, GPL-3; tests/data/unicard/uc3-0.37/ i se
+    # zdrojem a licencí). Karta bez kabelu, pass = FAILED 0. Bez binárky 77.
+    add_test(
+        NAME    mcp_unicard_uctest
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_unicard_uctest.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_uctest PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 600
+        SKIP_RETURN_CODE 77
+    )
+    # Totéž s kabelem a svazkem cloud: proti malému HTTP serveru na 127.0.0.1
+    # (unicard_cloud_server.py), režim offline s tabulkou jmen pro test DNS (E7b-5).
+    add_test(
+        NAME    mcp_unicard_uctest_cloud
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_unicard_uctest.py --cloud
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_uctest_cloud PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 600
         SKIP_RETURN_CODE 77
     )
     # CLI volby disketových mechanik --fdd, --fdd<N>, --fdd-readonly:

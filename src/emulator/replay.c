@@ -46,6 +46,7 @@
 #include "snapshot/snapshot_mgr.h"
 #include "snapshot/snapshot_media.h"
 #include "hw-generic/unicard/unicard.h"
+#include "hw-generic/unicard/unicard_net_host.h"
 #include "hw-generic/cmt/cmt.h"
 #include "hw-generic/cmt/cmtext.h"
 #include "hw-generic/cmt/cmtext_block.h"
@@ -178,7 +179,12 @@ static uint64_t s_start_ticks = 0;       /**< gdg_get_total_ticks() při startu 
 static uint64_t s_start_step = 0;        /**< Číslo kroku (g_mzarch_main.step_count) při startu záznamu / přehrávání: začátek osy pro krok zpět. */
 static bool s_ckpt_load_quiet_screen = false; /**< Načtení checkpointu bez překreslení obrazovky (krok zpět, replay_tt_load_at_or_before()). */
 static GDateTime *s_rtc_base = NULL;     /**< Základ RTC (složky místního času jako UTC, bez pásma), NULL = hostitelský čas. */
+static int32_t s_rtc_utc_offset = 0;     /**< Posun místního času hostitele proti UTC při vzniku s_rtc_base v s (UTC = s_rtc_base - posun); platí jen s s_rtc_base. */
 static guint s_cmthack_cursor = 0;       /**< Přehrávání: další událost `cmthack` (podle pořadí, ne snímku). */
+/** @brief Záznam: dosud zapsaná data sítě karty Unicard v bajtech (strop s_unet_limit). */
+static uint64_t s_unet_bytes = 0;
+/** @brief Záznam: strop dat sítě karty (REPLAY_UNICARD_NET_LIMIT, pro testy z prostředí). */
+static uint64_t s_unet_limit = REPLAY_UNICARD_NET_LIMIT;
 static int s_cmthack_count = 0;          /**< Záznam: počet výběrů CMT hacku (index slotu `cmthack.K`). */
 static int s_record_count = 0;           /**< Přehrávání: počet nahrávání na kazetu (jméno dočasného souboru). */
 static st_REPLAY_CKPT_RING s_ckpt;       /**< Checkpointy běžícího záznamu / přehrávání (capacity 0 = žádné). */
@@ -253,6 +259,7 @@ typedef struct st_REPLAY_HIST_AXIS
     uint64_t start_step;         /**< s_start_step. */
     uint32_t start_frame_ticks;  /**< s_start_frame_ticks. */
     GDateTime *rtc_base;         /**< s_rtc_base (vlastník). */
+    int32_t rtc_utc_offset;      /**< s_rtc_utc_offset. */
     const char *begin_reason;    /**< Důvod začátku osy. */
     const char *end_reason;      /**< Měkký řez za osou ("state_changed"), u nejnovější "". */
     uint64_t end_step;           /**< Konec osy: číslo kroku. */
@@ -266,8 +273,22 @@ static GPtrArray *s_hist_axes = NULL;    /**< Řetěz os od nejstarší (st_REPL
 static guint s_hist_cur = 0;             /**< Index aktuální osy v s_hist_axes. */
 static uint32_t s_hist_axis_seq = 0;     /**< Čítač id os. */
 static uint32_t s_hist_cur_id = 0;       /**< Id aktuální osy. */
-static bool s_hist_end_armed = false;    /**< Před rozběhem nastaveno zastavení na konci starší osy (replay_hist_before_resume()). */
+static bool s_hist_end_armed = false;    /**< Před rozběhem nastaveno zastavení na konci starší osy nebo v bodě odložení sítě karty (replay_hist_before_resume()). */
 static int s_hist_saved_tmp_bp = -1;     /**< Dočasný breakpoint před rozběhem (obnoví se po přechodu vpřed). */
+/**
+ * @brief Krok zpět se sítí karty: číslo kroku, v němž vrstva hostitele odložila živý stav.
+ *
+ * Platí, dokud unicard_net_host_hist_parked(); bod odložení je konec
+ * nejnovější osy v okamžiku odložení (replay_hist_net_park()).
+ */
+static uint64_t s_net_park_step = 0;
+/** @brief Odložený živý stav sítě už nenaváže (novější osy zahozené, replay_hist_drop_newer()). */
+static bool s_net_park_lost = false;
+/** @brief Modul od posledního načtení checkpointu volal vrstvu v bodě odložení nebo za ním. */
+static bool s_net_park_calls = false;
+
+static void replay_hist_net_park(void);
+static void replay_hist_net_leave_past(bool may_keep);
 
 static guint replay_hist_axes_len(void);
 static uint64_t replay_hist_axis_begin(guint i);
@@ -425,11 +446,15 @@ bool replay_paused_at_boundary(void)
  *
  * Složky se uloží jako UTC: přičtení emulovaného času pak nezávisí na
  * pásmu ani letním čase hostitele.
+ * @param text Místní čas hostitele při startu.
+ * @param utc_offset Posun místního času hostitele proti UTC v tomtéž okamžiku v s
+ *        (replay_rtc_utc_now()); 0 u záznamu bez klíče `rtc_utc_offset`.
  */
-static void replay_rtc_set_base(const char *text)
+static void replay_rtc_set_base(const char *text, int32_t utc_offset)
 {
     if (s_rtc_base) g_date_time_unref(s_rtc_base);
     s_rtc_base = NULL;
+    s_rtc_utc_offset = utc_offset;
     int y, mo, d, h, mi, se;
     if (text && sscanf(text, "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &se) == 6)
     {
@@ -451,6 +476,15 @@ bool replay_rtc_now(int *year, int *month, int *day, int *hour, int *min, int *s
     *min = g_date_time_get_minute(t);
     *sec = g_date_time_get_second(t);
     g_date_time_unref(t);
+    return true;
+}
+
+
+bool replay_rtc_utc_now(int64_t *unix_s)
+{
+    if (!s_rtc_base || (!s_rec && !s_play)) return false;
+    uint64_t elapsed = (gdg_get_total_ticks() - s_start_ticks) / (uint64_t)GDGCLK_BASE;
+    *unix_s = g_date_time_to_unix(s_rtc_base) - (int64_t)s_rtc_utc_offset + (int64_t)elapsed;
     return true;
 }
 
@@ -844,7 +878,9 @@ bool replay_autotype_peek_rest(char *buf, size_t size)
  * snapshot_hash_components()): bez toho se záznam s pauzou po run(frames)
  * rozjel na snímku pauzy a na závěrečném hashi (změřeno). Vynechané
  * komponenty: `ide8` (cesta k obrazu, při přehrání dočasná kopie, načtení ji
- * neobnoví), `unicard` (pracovní adresář hostitele), `cmt` (jméno souboru
+ * neobnoví), `unicard` (pracovní adresář hostitele; blok stavu modulu
+ * firmwaru je v otisku stroje jako část `unicard`, v hashi záznamů ne, aby se
+ * starší záznamy .mzr dál ověřily), `cmt` (jméno souboru
  * pásky), paměti a CPU a zvuk, video a obraz (stav výstupu hostitele, ne
  * stroje). `fdc` a `qdisk` cestu k obrazu zapisují, načtení snapshotu ji
  * ale obnoví, takže se při přehrání shoduje.
@@ -1040,6 +1076,10 @@ typedef struct st_REPLAY_CKPT_TAPE
     bool has_mark;              /**< true = mark platí (vložená páska a značku šlo pořídit) */
     st_CMTTMZ_TAPE_MARK mark;   /**< značka pásky (bloky, poslední blok, hlavička, Modified, cesta) */
     st_CMT_RECORD_CKPT *rec;    /**< kopie nahrávání (checkpoint během RECORD), jinak NULL */
+    uint8_t *unet;              /**< stav vrstvy sítě karty Unicard (unicard_net_host_state_save()), NULL = bez něj */
+    size_t unet_len;            /**< délka `unet` */
+    int unet_link;              /**< linka sítě karty, jak ji vidí modul */
+    uint64_t unet_bytes;        /**< záznam: dosud zapsaná data sítě (strop REPLAY_UNICARD_NET_LIMIT) */
 } st_REPLAY_CKPT_TAPE;
 
 
@@ -1050,6 +1090,7 @@ static void replay_ckpt_tape_free(void *p)
     if (!t) return;
     cmttmz_tape_mark_free(&t->mark);
     cmt_record_ckpt_free(t->rec);
+    g_free(t->unet);
     g_free(t);
 }
 
@@ -1209,12 +1250,17 @@ static void replay_ckpt_fill_state(st_REPLAY_CKPT *c, st_CMT_RECORD_CKPT *rec)
     tape->present = CMT_TEST_FILLED;
     tape->has_mark = tape->present && (EXIT_SUCCESS == cmttmz_tape_mark_get(&tape->mark));
     tape->rec = rec;
+    /* Síť karty: stav vrstvy (čísla, spojení a dotazy modulu, při
+     * přehrávání i fakty čekající na doručení) nese každý checkpoint,
+     * záznamu, přehrávání i osy historie. */
+    tape->unet = unicard_net_host_state_save(&tape->unet_link, &tape->unet_len);
+    tape->unet_bytes = s_unet_bytes;
     c->aux = tape;
     c->aux_free = replay_ckpt_tape_free;
     /* data posledního bloku nese značka jen u bloku, který připojení přestaví;
      * příznaky neuloženo jeden bajt na blok */
     c->aux_size = sizeof(*tape) + cmt_record_ckpt_bytes(rec) + (tape->mark.last_data ? tape->mark.last_len : 0)
-                 + (tape->mark.unsaved ? tape->mark.block_count : 0);
+                 + (tape->mark.unsaved ? tape->mark.block_count : 0) + tape->unet_len;
     if (s_rec)
     {
         c->events_len = s_rec->events->len;
@@ -1341,6 +1387,9 @@ static const char *replay_ckpt_load(const st_REPLAY_CKPT *c, char *errbuf, size_
             return "cannot reopen the tape block of the checkpoint";
         };
     };
+    /* Osa historie: živý stav sítě karty počká, než se stroj vrátí do bodu
+     * odložení (stav minulosti přehrává vrstva z osy). */
+    if (s_hist_on) replay_hist_net_park();
     snap_cmt_set_record_restore(tape ? tape->rec : NULL);
     snap_cmt_set_keep_inserted_tape(true);
     snapshot_media_set_replay_load(true);
@@ -1357,6 +1406,19 @@ static const char *replay_ckpt_load(const st_REPLAY_CKPT *c, char *errbuf, size_
     };
     pio8255_set_autotype(NULL);
     memset(g_pio8255.vkbd_matrix, 0xFF, sizeof(g_pio8255.vkbd_matrix));
+    if (tape && tape->unet)
+    {
+        /* Síť karty: přehrávání a osa historie přesně (a hned doručit fakty
+         * snímku, které checkpoint z bodu B_f zastihl před doručením),
+         * záznam jako výpadek (sokety hostitele patří zahozené budoucnosti). */
+        if (unicard_net_host_state_restore(tape->unet_link, tape->unet, tape->unet_len) != 0)
+        {
+            fprintf(stderr, "[REPLAY] checkpoint at frame %u: invalid Unicard network state\n", c->frame);
+        };
+        if (s_rec || s_hist_on) s_unet_bytes = tape->unet_bytes;
+        unicard_net_host_play_flush();
+    };
+    s_net_park_calls = false;
     s_frame = c->frame;
     /* krátký checkpoint leží uprostřed snímku: hranice zůstává bodem B_f */
     s_boundary_ticks = c->boundary_ticks;
@@ -1391,12 +1453,86 @@ static const char *replay_ckpt_refusal(en_REPLAY_CKPT_FIND r, guint idx, uint32_
  * Záznam (emu vlákno)
  * ================================================================ */
 
+/**
+ * @brief Strop dat sítě karty pro nový záznam nebo osu historie (s_unet_bytes 0).
+ *
+ * REPLAY_UNICARD_NET_LIMIT, pro testy z proměnné prostředí
+ * `MZ800EMU_REPLAY_UNICARD_NET_LIMIT`.
+ */
+static void replay_unet_limit_reset(void)
+{
+    s_unet_bytes = 0;
+    s_unet_limit = REPLAY_UNICARD_NET_LIMIT;
+    const char *lim = g_getenv("MZ800EMU_REPLAY_UNICARD_NET_LIMIT");
+    if (lim && lim[0]) s_unet_limit = g_ascii_strtoull(lim, NULL, 10);
+}
+
+
+/**
+ * @brief Přehrávání: virtuální server DHCP karty Unicard dostane nastavení ze záznamu.
+ *
+ * Záznam bez klíče `unicard_net_dhcp` (starší) dostane výchozí hodnoty:
+ * starší záznamy s modulem 0.37 před připojením k vrstvě hostitele vznikly
+ * bez linky (DHCP nikdy neběželo), takže na hodnotách nezáleží.
+ * @param d Přehrávaný záznam.
+ */
+static void replay_play_set_unet_dhcp(const st_REPLAY_DATA *d)
+{
+    st_UNICARD_NET_DHCP dh;
+    if (d->unicard_net_dhcp_known)
+    {
+        dh.ip = d->unicard_net_dhcp[REPLAY_UNICARD_NET_DHCP_IP];
+        dh.netmask = d->unicard_net_dhcp[REPLAY_UNICARD_NET_DHCP_NETMASK];
+        dh.gateway = d->unicard_net_dhcp[REPLAY_UNICARD_NET_DHCP_GATEWAY];
+        dh.dns = d->unicard_net_dhcp[REPLAY_UNICARD_NET_DHCP_DNS];
+        dh.dns2 = d->unicard_net_dhcp[REPLAY_UNICARD_NET_DHCP_DNS2];
+    }
+    else
+    {
+        unicard_get_net_dhcp_defaults(&dh);
+    };
+    unicard_set_net_dhcp_override(&dh);
+}
+
+
 /** @brief Připojí událost do záznamu s aktuálním snímkem. */
 static void replay_rec_log(st_REPLAY_EVENT *ev, en_REPLAY_EV_AT at)
 {
     ev->frame = replay_current_frame();
     ev->at = at;
     replay_data_add_event(s_rec, ev);
+}
+
+
+bool replay_unicard_net_log(int kind, uint32_t id, uint32_t value, const uint8_t *data, uint32_t len)
+{
+    if (!s_rec) return true;
+    if (len && (s_unet_bytes + len) > s_unet_limit)
+    {
+        if (s_hist_on)
+        {
+            /* osa historie: síť běží dál, osu ukončí řez (paměť osy má strop) */
+            replay_hist_note_cut("unicard_net");
+            return true;
+        };
+        char w[160];
+        g_snprintf(w, sizeof(w), "the Unicard network data exceeded %" G_GUINT64_FORMAT
+                   " bytes; the recording continued with a network outage", s_unet_limit);
+        replay_data_add_warning(s_rec, w);
+        fprintf(stderr, "[REPLAY] %s (frame %u)\n", w, replay_current_frame());
+        return false;
+    };
+    s_unet_bytes += len;
+    st_REPLAY_EVENT ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.kind = REPLAY_EV_UNICARD_NET;
+    ev.net_fact = (uint32_t)kind;
+    ev.net_id = id;
+    ev.net_value = value;
+    ev.data = (uint8_t *)data;
+    ev.data_len = data ? len : 0;
+    replay_rec_log(&ev, REPLAY_AT_BOUNDARY);
+    return true;
 }
 
 
@@ -1769,8 +1905,9 @@ static const char *replay_rec_start(const st_REPLAY_REQ *r, char *errbuf, size_t
     GDateTime *now = g_date_time_new_now_local();
     s_rec->created = g_date_time_format_iso8601(now);
     s_rec->rtc_base = g_date_time_format(now, "%Y-%m-%dT%H:%M:%S");
+    s_rec->rtc_utc_offset = (int32_t)(g_date_time_get_utc_offset(now) / G_TIME_SPAN_SECOND);
     g_date_time_unref(now);
-    replay_rtc_set_base(s_rec->rtc_base);
+    replay_rtc_set_base(s_rec->rtc_base, s_rec->rtc_utc_offset);
     if (UNICARD_TEST_IS_CONNECTED)
     {
         replay_data_add_warning(s_rec, "the Unicard SD card is a host directory and is not part of the replay; "
@@ -1793,10 +1930,26 @@ static const char *replay_rec_start(const st_REPLAY_REQ *r, char *errbuf, size_t
         /* záznam nezačne: startovní snapshot (týž stav) zůstane načtený */
         replay_data_free(s_rec);
         s_rec = NULL;
-        replay_rtc_set_base(NULL);
+        replay_rtc_set_base(NULL, 0);
         return merr;
     };
     s_cmthack_count = 0;
+    /* Síť karty: linka modulu a stav vrstvy (čísla spojení a dotazů) při
+     * startu; fakty doručené za záznamu přibudou jako události unicard_net. */
+    s_rec->unicard_net_state = unicard_net_host_state_save(&s_rec->unicard_net_cable, &s_rec->unicard_net_state_size);
+    replay_unet_limit_reset();
+    {
+        /* virtuální server DHCP karty: za záznamu INI nejde změnit (settings_set
+         * je za záznamu odmítnutý), stačí hodnoty při startu */
+        st_UNICARD_NET_DHCP dh;
+        unicard_get_net_dhcp_ini(&dh);
+        s_rec->unicard_net_dhcp[REPLAY_UNICARD_NET_DHCP_IP] = dh.ip;
+        s_rec->unicard_net_dhcp[REPLAY_UNICARD_NET_DHCP_NETMASK] = dh.netmask;
+        s_rec->unicard_net_dhcp[REPLAY_UNICARD_NET_DHCP_GATEWAY] = dh.gateway;
+        s_rec->unicard_net_dhcp[REPLAY_UNICARD_NET_DHCP_DNS] = dh.dns;
+        s_rec->unicard_net_dhcp[REPLAY_UNICARD_NET_DHCP_DNS2] = dh.dns2;
+        s_rec->unicard_net_dhcp_known = true;
+    };
 
 #ifdef HAVE_JOY
     for (int d = 0; d < JOY_DEVID_COUNT && d < REPLAY_JOY_PORTS; d++) s_rec->joy_type[d] = (int)g_joy.dev[d].type;
@@ -2037,6 +2190,15 @@ static void replay_play_event(const st_REPLAY_EVENT *ev)
         case REPLAY_EV_CMTHACK:
             /* Spotřebuje replay_cmthack_playback() při instrukci CMT hacku. */
             break;
+        case REPLAY_EV_UNICARD_NET:
+            /* Fakt sítě karty: doručí ho bod B_f vrstvy hostitele hned za
+             * bodem B_f záznamu vstupů (týž snímek jako při záznamu). */
+            if (unicard_net_host_replay_push((en_UNICARD_NET_FACT)ev->net_fact, ev->net_id, ev->net_value, ev->data,
+                                             ev->data_len) != 0)
+            {
+                replay_deviate("recorded Unicard network fact cannot be delivered");
+            };
+            break;
         case REPLAY_EV_DBG:
         {
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -2136,6 +2298,10 @@ static void replay_play_finish(en_REPLAY_OUTCOME outcome, const char *message, c
     s_play = NULL;
     replay_ckpt_end();
     replay_media_restore();
+    /* síť karty dál živě (spojení ze záznamu padají jako při výpadku),
+     * nastavení DHCP zase z INI */
+    unicard_net_host_play_end();
+    unicard_set_net_dhcp_override(NULL);
     replay_joy_latch(false);
     replay_set_mode(REPLAY_MODE_OFF);
     replay_hist_wake();
@@ -2282,6 +2448,12 @@ static const char *replay_play_load_start(const st_REPLAY_DATA *d, char *errbuf,
         return errbuf;
     };
     pio8255_set_autotype(NULL);
+    /* Síť karty: od teď fakty jen ze záznamu, stav vrstvy ze startu záznamu. */
+    if (unicard_net_host_play_begin(d->unicard_net_cable, d->unicard_net_state, d->unicard_net_state_size) != 0)
+    {
+        fprintf(stderr, "[REPLAY] invalid Unicard network state in the replay, starting without connections\n");
+    };
+    replay_play_set_unet_dhcp(d);
     s_ev_cursor = 0;
     s_hash_cursor = 0;
     s_cmthack_cursor = 0;
@@ -2412,7 +2584,7 @@ static const char *replay_play_start(const st_REPLAY_REQ *r, char *errbuf, size_
         return lerr;
     };
     s_play = d;
-    replay_rtc_set_base(d->rtc_base);
+    replay_rtc_set_base(d->rtc_base, d->rtc_utc_offset);
 
     g_mutex_lock(&s_lock);
     s_status.outcome = REPLAY_OUTCOME_NONE;
@@ -2469,9 +2641,12 @@ static void replay_play_restore_cursors(const st_REPLAY_CKPT *c)
     replay_play_apply_inputs();
     if (c->flags & REPLAY_CKPT_F_AT_FRAME)
     {
-        /* události snímku checkpointu, které vznikly až po něm (viz výše) */
+        /* události snímku checkpointu, které vznikly až po něm (viz výše);
+         * fakty sítě karty doručil živý běh v témže bodě B_f hned za
+         * checkpointem osy historie */
         replay_play_events_at(REPLAY_AT_PAUSE);
         replay_play_apply_inputs();
+        unicard_net_host_play_flush();
     };
 }
 
@@ -2642,6 +2817,70 @@ void replay_hist_note_cut(const char *reason)
 }
 
 
+/**
+ * @brief Krok zpět: odloží živý stav sítě karty (jen poprvé od návratu do přítomnosti).
+ *
+ * Bod odložení je aktuální krok: volá se před načtením checkpointu osy,
+ * kdy stroj stojí na konci osy (replay_tt_load_at_or_before(), goto,
+ * přechod os řetězu).
+ * @pre Emu vlákno, osa historie běží.
+ */
+static void replay_hist_net_park(void)
+{
+    if (unicard_net_host_hist_parked()) return;
+    if (!unicard_net_host_hist_park()) return;
+    s_net_park_step = g_mzarch_main.step_count;
+    s_net_park_lost = false;
+    s_net_park_calls = false;
+}
+
+
+/** @brief true = aktuální osa je nejnovější osa řetězu (nebo řetěz není). */
+static bool replay_hist_cur_is_newest(void)
+{
+    return !s_hist_axes || s_hist_cur + 1 >= s_hist_axes->len;
+}
+
+
+/**
+ * @brief Smí se vrátit odložený živý stav sítě karty v aktuálním bodě?
+ * @param exact_only true = jen přesně v bodě odložení.
+ * @return true = stroj je v bodě odložení na nejnovější ose (nebo za ním
+ *         a modul od bodu odložení vrstvu nevolal).
+ */
+static bool replay_hist_net_can_keep(bool exact_only)
+{
+    if (!unicard_net_host_hist_parked() || s_net_park_lost || !replay_hist_cur_is_newest()) return false;
+    const uint64_t step = g_mzarch_main.step_count;
+    if (step == s_net_park_step) return true;
+    return !exact_only && step > s_net_park_step && !s_net_park_calls;
+}
+
+
+/**
+ * @brief Síť karty při opuštění minulosti osy: vrátí odložený živý stav, nebo výpadek.
+ *
+ * Pravidlo výpadku (pokračování z jiného bodu než z bodu odložení,
+ * zahozené novější osy, zánik osy): odložené sokety se zavřou a spojení
+ * minulosti padají (unicard_net_host_hist_unpark()). Bez odloženého stavu nic.
+ * @param may_keep false = vždy výpadek (osa končí).
+ * @pre Emu vlákno.
+ */
+static void replay_hist_net_leave_past(bool may_keep)
+{
+    if (!unicard_net_host_hist_parked()) return;
+    const bool keep = may_keep && replay_hist_net_can_keep(false);
+    unicard_net_host_hist_unpark(keep ? 1 : 0);
+    if (!keep) fprintf(stderr, "[REPLAY] history: continuing from the past, Unicard network connections fail\n");
+}
+
+
+void replay_hist_net_note_call(void)
+{
+    if (g_mzarch_main.step_count >= s_net_park_step) s_net_park_calls = true;
+}
+
+
 void replay_hist_on_reset(void)
 {
     /* reset provedený záznamem nebo přehráváním je událost osy */
@@ -2723,8 +2962,9 @@ static bool replay_hist_start(const char *reason, bool at_boundary)
     s_rec->screen_ticks = VIDEO_SCREEN_TICKS;
     GDateTime *now = g_date_time_new_now_local();
     char *base = g_date_time_format(now, "%Y-%m-%dT%H:%M:%S");
+    int32_t utc_off = (int32_t)(g_date_time_get_utc_offset(now) / G_TIME_SPAN_SECOND);
     g_date_time_unref(now);
-    replay_rtc_set_base(base);
+    replay_rtc_set_base(base, utc_off);
     g_free(base);
     s_cmthack_count = 0;
     s_start_screens = (uint64_t)g_gdg.total_elapsed.screens;
@@ -2736,6 +2976,7 @@ static bool replay_hist_start(const char *reason, bool at_boundary)
     s_start_frame_ticks = g_gdg.total_elapsed.ticks;
     s_hist_media_writes = g_media_writes;
     s_hist_begin_reason = reason;
+    replay_unet_limit_reset();
 
     g_mutex_lock(&s_lock);
     memcpy(s_host_kbd, g_pio8255.keyboard_matrix, sizeof(s_host_kbd));
@@ -2827,6 +3068,7 @@ static void replay_hist_save_cur(const char *end_reason)
     a->start_step = s_start_step;
     a->start_frame_ticks = s_start_frame_ticks;
     a->rtc_base = s_rtc_base;
+    a->rtc_utc_offset = s_rtc_utc_offset;
     s_rtc_base = NULL;
     a->begin_reason = s_hist_begin_reason;
     if (end_reason) a->end_reason = end_reason;
@@ -2860,6 +3102,7 @@ static void replay_hist_load_axis(guint i)
     s_start_frame_ticks = a->start_frame_ticks;
     if (s_rtc_base) g_date_time_unref(s_rtc_base);
     s_rtc_base = a->rtc_base;
+    s_rtc_utc_offset = a->rtc_utc_offset;
     a->rtc_base = NULL;
     s_hist_begin_reason = a->begin_reason;
     s_hist_end_step = a->end_step;
@@ -2904,6 +3147,8 @@ static void replay_hist_switch(guint i)
 static void replay_hist_drop_newer(void)
 {
     if (!s_hist_axes || s_hist_cur + 1 >= s_hist_axes->len) return;
+    /* živý stav sítě patřil konci nejnovější osy */
+    s_net_park_lost = true;
     g_ptr_array_remove_range(s_hist_axes, s_hist_cur + 1, s_hist_axes->len - (s_hist_cur + 1));
 }
 
@@ -2954,6 +3199,8 @@ typedef enum en_REPLAY_HIST_STOP
 static void replay_hist_stop_ex(const char *why, en_REPLAY_HIST_STOP mode)
 {
     if (!s_hist_on) return;
+    /* osa končí: stroj (v minulosti nebo po zásahu) nenavazuje na sokety */
+    replay_hist_net_leave_past(false);
     const bool keep = (mode == REPLAY_HIST_STOP_FREEZE);
     if (mode == REPLAY_HIST_STOP_DROP_CUR && s_hist_axes)
     {
@@ -2988,7 +3235,7 @@ static void replay_hist_stop_ex(const char *why, en_REPLAY_HIST_STOP mode)
     s_rec = NULL;
     s_play = NULL;
     replay_joy_latch(false);
-    replay_rtc_set_base(NULL);
+    replay_rtc_set_base(NULL, 0);
     /* klávesy okna VKBD zpět do cesty mimo záznam */
     g_mutex_lock(&s_lock);
     memcpy(g_pio8255.vkbd_matrix, s_ui_vkbd, sizeof(g_pio8255.vkbd_matrix));
@@ -3059,6 +3306,8 @@ static void replay_hist_go_live(void)
 {
     /* starší osa pokračuje živě: zásahy novějších os se nezopakují */
     replay_hist_drop_newer();
+    /* síť karty: v bodě odložení dál živé sokety, jinak výpadek */
+    replay_hist_net_leave_past(true);
     st_REPLAY_DATA *d = s_play;
     replay_data_truncate(d, s_ev_cursor, d->hashes->len, d->media->len);
     guint keep = 0;
@@ -3078,6 +3327,14 @@ static void replay_hist_go_live(void)
     s_play = NULL;
     replay_hist_set_past(false);
     replay_publish();
+}
+
+
+void replay_hist_live_from_here(void)
+{
+    if (!s_hist_on || !s_hist_past) return;
+    replay_hist_note_drop("truncated");
+    replay_hist_go_live();
 }
 
 
@@ -3504,13 +3761,52 @@ static const char *replay_hist_load_begin(char *errbuf, size_t errsize)
 }
 
 
+/**
+ * @brief Stroj stojí v bodě odložení sítě karty (minulost nejnovější osy): vrátí živý stav.
+ *
+ * Osa zůstane v poloze past, do přítomnosti ji přepne nejbližší bod B_f
+ * (replay_on_frame_boundary()); modul mezitím volá už skutečné sokety.
+ * @return true = živý stav vrácen.
+ */
+static bool replay_hist_net_at_park_point(void)
+{
+    if (!s_hist_on || !s_hist_past || !replay_hist_net_can_keep(true)) return false;
+    unicard_net_host_hist_unpark(1);
+    return true;
+}
+
+
+/**
+ * @brief Po zastavení, které nastavil rozběh (replay_hist_before_resume()), pokračuje v běhu.
+ *
+ * Bez záznamu zastavení (K3), dočasný breakpoint (Step Over, Run to
+ * Cursor) platí dál.
+ * @return true (emulace znovu běží).
+ */
+static bool replay_hist_resume_after_stop(void)
+{
+    if (s_hist_saved_tmp_bp >= 0) bptmap_set_temporary_event((uint16_t)s_hist_saved_tmp_bp);
+    s_hist_saved_tmp_bp = -1;
+    replay_hist_before_resume(false);
+    g_emulator.pause_reason = EMU_PAUSE_REASON_NONE;
+    emulator_pause(false);
+    return true;
+}
+
+
 bool replay_hist_on_pause(void)
 {
     const bool armed = s_hist_end_armed;
     s_hist_end_armed = false;
     if (armed) run_control_stop_at_clear();
-    if (!s_hist_on || !s_hist_past || !s_hist_axes || s_hist_cur + 1 >= s_hist_axes->len) return false;
+    if (!s_hist_on || !s_hist_past) return false;
     if (timetravel_busy()) return false;
+    if (replay_hist_cur_is_newest())
+    {
+        /* Bod odložení sítě karty: dál skutečné sokety. */
+        if (!replay_hist_net_at_park_point() || !armed) return false;
+        return replay_hist_resume_after_stop();
+    };
     if (g_mzarch_main.step_count != s_hist_end_step) return false;
 
     /* Konec starší osy: stav "před zásahem" na hranici se nezobrazuje,
@@ -3532,28 +3828,30 @@ bool replay_hist_on_pause(void)
     } while (s_hist_cur + 1 < s_hist_axes->len && g_mzarch_main.step_count == s_hist_end_step);
     replay_publish();
     if (!armed) return false;
-    /* Zastavení nastavil rozběh (replay_hist_before_resume()): běh pokračuje
-     * bez záznamu zastavení (K3), dočasný breakpoint (Step Over, Run to
-     * Cursor) platí dál. */
-    if (s_hist_saved_tmp_bp >= 0) bptmap_set_temporary_event((uint16_t)s_hist_saved_tmp_bp);
-    s_hist_saved_tmp_bp = -1;
-    replay_hist_before_resume(false);
-    g_emulator.pause_reason = EMU_PAUSE_REASON_NONE;
-    emulator_pause(false);
-    return true;
+    return replay_hist_resume_after_stop();
 }
 
 
 void replay_hist_before_resume(bool step_call)
 {
-    if (!s_hist_on || !s_hist_past || !s_hist_axes || s_hist_cur + 1 >= s_hist_axes->len) return;
-    if (step_call || timetravel_busy()) return;
+    if (!s_hist_on || !s_hist_past || timetravel_busy()) return;
+    uint64_t stop = s_hist_end_step;
+    if (replay_hist_cur_is_newest())
+    {
+        /* Síť karty: rozběh z bodu odložení pokračuje se skutečnými sokety,
+         * před ním zastaví v bodě odložení (replay_hist_on_pause()). */
+        if (replay_hist_net_at_park_point()) return;
+        if (!unicard_net_host_hist_parked() || s_net_park_lost) return;
+        stop = s_net_park_step;
+    };
+    if (step_call) return;
     /* slot zastavení drží jiný příkaz (run_until_ticks, goto): běh přejede
-     * hranici po starší ose (novější osy pak zahodí replay_hist_go_live()) */
+     * hranici po starší ose (novější osy pak zahodí replay_hist_go_live()),
+     * bod odložení sítě karty přejede (výpadek, pokud modul za ním vrstvu volal) */
     if (g_debugger.stop_at_active || g_debugger.stop_after_insn) return;
-    if (g_mzarch_main.step_count >= s_hist_end_step) return;
+    if (g_mzarch_main.step_count >= stop) return;
     s_hist_saved_tmp_bp = g_bptmap.temporary_bpt_addr;
-    run_control_stop_at_step_arm(s_hist_end_step, EMU_PAUSE_REASON_STEP_BACK);
+    run_control_stop_at_step_arm(stop, EMU_PAUSE_REASON_STEP_BACK);
     s_hist_end_armed = true;
 }
 #endif
@@ -4412,6 +4710,26 @@ static void replay_refuse(const char *fmt, const char *name)
 }
 
 
+/**
+ * @brief Je příkaz zápisem volby sítě karty (settings_set `[UNICARD] net_cable`,
+ *        `net_profile`, `net_allow`, `net_deny`)?
+ *
+ * Kabel a pravidla sítě karty smí za záznamu vstupů měnit i debugger: modul
+ * změnu uvidí jen jako fakty (LINK, odmítnutí, ukončené spojení) a ty záznam
+ * zapíše (událost `unicard_net`); přehrávání politiku nepoužívá.
+ * @param rq Požadavek. @param cmd Příkaz bez příznaků.
+ * @return true = settings_set na některou z těchto voleb.
+ */
+static bool replay_dbg_is_net_cable(const struct st_DBGAPI_CMDRQ *rq, en_DBGAPI_CMD cmd)
+{
+    if (cmd != DBGAPI_CMD_SETTINGS_SET) return false;
+    const st_DBGAPI_SETTINGS_PARAM *p = (const st_DBGAPI_SETTINGS_PARAM *)rq->data_ptr;
+    if (!p || !p->module || !p->element || strcmp(p->module, "UNICARD") != 0) return false;
+    return strcmp(p->element, "net_cable") == 0 || strcmp(p->element, "net_profile") == 0
+        || strcmp(p->element, "net_allow") == 0 || strcmp(p->element, "net_deny") == 0;
+}
+
+
 bool replay_dbg_before(struct st_DBGAPI_CMDRQ *rq)
 {
     s_hist_dbg_cut = NULL;
@@ -4420,6 +4738,13 @@ bool replay_dbg_before(struct st_DBGAPI_CMDRQ *rq)
     en_REPLAY_DBG_CLASS cls = replay_dbg_classify(cmd);
     if (s_hist_on)
     {
+        /* Kabel a pravidla sítě karty osa zachytí jako fakty (bez řezu);
+         * v poloze past napřed zkrátit osu a dál živě. */
+        if (replay_dbg_is_net_cable(rq, cmd))
+        {
+            replay_hist_live_from_here();
+            return true;
+        };
         /* Osa historie nic neodmítá. Co přehrát nejde (FORBIDDEN, zásah
          * v pauze mimo hranici snímku), osu po provedení přeruší; zásah
          * v poloze past, který jde zaznamenat, napřed zkrátí osu a dál živě. */
@@ -4435,7 +4760,7 @@ bool replay_dbg_before(struct st_DBGAPI_CMDRQ *rq)
         return true;
     };
     if (!s_rec) return true;
-    if (cls == REPLAY_DBG_FORBIDDEN)
+    if (cls == REPLAY_DBG_FORBIDDEN && !replay_dbg_is_net_cable(rq, cmd))
     {
         replay_refuse("command %s is not allowed while recording a replay", dbgapi_cmd_to_str(cmd));
         return false;

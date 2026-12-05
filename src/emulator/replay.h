@@ -742,6 +742,22 @@ extern "C"
     bool replay_rtc_now(int *year, int *month, int *day, int *hour, int *min, int *sec);
 
     /**
+     * @brief Čas UTC pro hodiny Unicardu při záznamu a přehrávání (NTP karty).
+     *
+     * Čas = `rtc_base` (místní čas hostitele při startu) - `rtc_utc_offset`
+     * (posun pásma hostitele v témž okamžiku, uložený v manifestu) +
+     * emulovaný čas od startu. Přehrání v jiném pásmu tak dá stejné UTC
+     * a karta s pásmem `TIMEZONE` z něj stejný místní čas. Záznam bez klíče
+     * `rtc_utc_offset` (starší) bere `rtc_base` jako UTC.
+     *
+     * @param[out] unix_s Sekundy od 1. 1. 1970 UTC.
+     * @return true = vyplněno; false = záznam ani přehrání neběží, nebo
+     *         záznam čas nemá - pak platí hodiny hostitele.
+     * @pre Emu vlákno.
+     */
+    bool replay_rtc_utc_now(int64_t *unix_s);
+
+    /**
      * @brief Konec přehrávání ukončí proces (`--exit-at-replay-end`).
      *
      * @param enable true = na konci přehrávání (i po rozjetí) požádat
@@ -921,9 +937,12 @@ extern "C"
      * @brief Přechod vpřed přes měkkou hranici: volá obsluha pauzy hned po timetravel_on_pause().
      *
      * Stojí-li stroj na konci starší osy řetězu (`end_step`), načte počáteční
-     * checkpoint novější osy (stav po zásahu). Když konec nastavil rozběh
-     * (replay_hist_before_resume()), běh pokračuje: dočasný breakpoint se
-     * obnoví a emulace se znovu rozběhne bez záznamu zastavení (K3).
+     * checkpoint novější osy (stav po zásahu). Stojí-li na nejnovější ose
+     * v bodě, kde krok zpět odložil živý stav sítě karty Unicard, vrátí ho
+     * (unicard_net_host_hist_unpark(), spojení pokračují). Když zastavení
+     * nastavil rozběh (replay_hist_before_resume()), běh pokračuje: dočasný
+     * breakpoint se obnoví a emulace se znovu rozběhne bez záznamu
+     * zastavení (K3).
      *
      * @return true = emulace znovu běží (volající pauzu opustí bez záznamu
      *         zastavení); false = obsluha pauzy pokračuje (případný přechod
@@ -934,13 +953,17 @@ extern "C"
     bool replay_hist_on_pause(void);
 
     /**
-     * @brief Před rozběhem z pauzy: zastavení na konci starší osy řetězu.
+     * @brief Před rozběhem z pauzy: zastavení na konci starší osy řetězu nebo v bodě odložení sítě.
      *
      * Na starší ose (poloha past, za ní novější osa) nastaví zastavení na
      * `end_step` (run_control_stop_at_step_arm()), aby replay_hist_on_pause()
-     * přešel na novější osu. Krok se nenastavuje (přistane nejvýš na konci).
-     * Když slot zastavení drží jiný příkaz, nic: běh hranici přejede po
-     * starší ose a novější osy se zahodí.
+     * přešel na novější osu. Na nejnovější ose s odloženým živým stavem sítě
+     * karty Unicard: stojí-li stroj v bodě odložení, vrátí živý stav hned,
+     * jinak nastaví zastavení v bodě odložení. Krok se nenastavuje
+     * (přistane nejvýš na hranici). Když slot zastavení drží jiný příkaz,
+     * nic: běh hranici přejede po starší ose a novější osy se zahodí, bod
+     * odložení přejede (návrat do přítomnosti pak podle
+     * replay_hist_net_note_call()).
      *
      * @param step_call true = vyžádaný krok (TEST_DEBUGGER_STEP_CALL).
      * @pre Emu vlákno, konec smyčky pauzy před mzarch_main_leave_pause().
@@ -953,6 +976,18 @@ extern "C"
      * @return true = poloha `past`: živý vstup se ignoruje, zásah zahodí budoucnost.
      */
     bool replay_hist_in_past(void);
+
+    /**
+     * @brief Krok zpět se sítí karty Unicard: modul volá vrstvu hostitele při odloženém živém stavu.
+     *
+     * Volá vrstva hostitele (unicard_net_host.h) při každém volání modulu,
+     * dokud je živý stav odložený (unicard_net_host_hist_park()). Volání
+     * v bodě odložení nebo za ním znamená, že stroj za tímto bodem udělal
+     * se sítí něco, co odložený stav nezná: návrat do přítomnosti později
+     * za tímto bodem pak živý stav nevrátí (pravidlo výpadku).
+     * @pre Emu vlákno.
+     */
+    void replay_hist_net_note_call(void);
 
     /**
      * @brief Režim historie: ohlásí zásah, který osu ukončí (řez).
@@ -968,6 +1003,46 @@ extern "C"
      * @note Smí z libovolného vlákna (důvod se předá atomicky, platí první).
      */
     void replay_hist_note_cut(const char *reason);
+
+    /**
+     * @brief Režim historie: zásah, jehož účinek osa zachytí sama (bez řezu).
+     *
+     * Kabel sítě karty Unicard: modul změnu uvidí jako fakt LINK v nejbližším
+     * bodě B_f a ten se zapíše do osy jako ostatní fakty sítě
+     * (replay_unicard_net_log()), krok zpět ho tedy přehraje. V poloze
+     * `past` se osa v aktuálním bodě zkrátí (budoucnost pryč, jako zásah
+     * v minulosti) a pokračuje živě; síť karty přitom podle pravidla výpadku
+     * (v bodě odložení dál živé sokety). V poloze `live` a bez osy nic.
+     * Volat před provedením zásahu.
+     * @pre Emu vlákno (zásah zařízení device_request_poll(), replay_dbg_before()).
+     */
+    void replay_hist_live_from_here(void);
+
+    /**
+     * @brief Záznam vstupů: zapíše fakt sítě karty Unicard doručený modulu (událost `unicard_net`).
+     *
+     * Volá vrstva sítě hostitele (unicard_net_host.h) v bodě B_f těsně
+     * před doručením faktu, jen mimo přehrávání. Zapisuje do záznamu `.mzr`
+     * i do osy historie kroku zpět; jinak nic. Událost dostane snímek
+     * replay_current_frame() a polohu `b`.
+     *
+     * Strop: data faktů TCP_DATA v jednom záznamu nejvýš
+     * REPLAY_UNICARD_NET_LIMIT bajtů (pro testy jde snížit proměnnou
+     * prostředí `MZ800EMU_REPLAY_UNICARD_NET_LIMIT` při startu záznamu).
+     * Fakt nad stropem se nezapíše, do záznamu přibude varování a vrátí se
+     * false: vrstva fakt nedoručí a vyhlásí výpadek sítě (O9). Na ose
+     * historie (strop platí pro jednu osu) síť běží dál: fakt se doručí
+     * bez zápisu a osu ukončí řez `unicard_net` (vrátí se true).
+     *
+     * @param kind Druh faktu (en_UNICARD_NET_FACT).
+     * @param id Číslo spojení nebo dotazu.
+     * @param value Hodnota faktu.
+     * @param data TCP_DATA: bajty (záznam si je zkopíruje), jinak NULL.
+     * @param len TCP_DATA: počet bajtů, jinak 0.
+     * @return true = zapsáno nebo se nezaznamenává (fakt doručit), false = strop dat.
+     * @pre Emu vlákno, per-event blok hlavní smyčky.
+     */
+    bool replay_unicard_net_log(int kind, uint32_t id, uint32_t value, const uint8_t *data, uint32_t len);
 
     /**
      * @brief Režim historie: přepočítá, zda má osa běžet (změna debuggeru, nastavení).

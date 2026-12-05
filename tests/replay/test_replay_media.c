@@ -342,6 +342,80 @@ void test_media_recorded_and_played_on_copies(void)
     g_free(mzr);
 }
 
+/* E24c B: obrazy vložené bez zápisu do INI (obraz karty Unicard, dočasný
+ * soubor MCP `bytes_b64`) se po konci přehrání vrátí se svými atributy:
+ * INI drží dál obraz uživatele, mechanika `cfg_keep` a obraz karty s Read-only
+ * SD režim DISCARD (i po novém otevření). */
+void test_media_restore_keeps_drive_attributes(void)
+{
+    char *user = tmp_path("user.dsk");
+    char *user2 = tmp_path("user2.dsk");
+    char *card = tmp_path("card.dsk");
+    char *card2 = tmp_path("card2.dsk");
+    char *mzr = tmp_path("attrs.mzr");
+    write_test_dsk(user);
+    write_test_dsk(card);
+    write_test_dsk(card2);
+    fdc_cfg_set_storage_mode(&g_fdc[0], 1, "direct");
+    fdc_cfg_set_storage_mode(&g_fdc[0], 2, "direct");
+    fdc_mount_dskfile(&g_fdc[0], 1, user);
+    fdc_cfg_set_dskpath(&g_fdc[0], 2, user2);
+    fdc_mount_dskfile_keep_cfg(&g_fdc[0], 1, card);
+    fdc_mount_dskfile_keep_cfg_discard(&g_fdc[0], 2, card2);
+    TEST_ASSERT_EQUAL_INT(1, g_fdc[0].drive[1].cfg_keep);
+    TEST_ASSERT_EQUAL_INT(1, g_fdc[0].drive[2].cfg_keep);
+    TEST_ASSERT_EQUAL_INT(FDC_STORAGE_DIRECT, g_fdc[0].drive[1].storage_mode);
+    TEST_ASSERT_EQUAL_INT(FDC_STORAGE_DISCARD, g_fdc[0].drive[2].storage_mode);
+
+    replay_request_record(mzr, 0, NULL);
+    replay_on_paused();
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    next_frame();
+    replay_request_stop();
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_OUTCOME_RECORDED, st.outcome, st.outcome_message);
+
+    replay_request_play(mzr, true);
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    next_frame();
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_OUTCOME_ENDED, st.outcome, st.outcome_message);
+
+    TEST_ASSERT_TRUE(fdc_test_drive_id_mounted(&g_fdc[0], 1));
+    TEST_ASSERT_EQUAL_STRING(card, g_fdc[0].drive[1].filename);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(user, cfg_dskpath(1), "the restore must not write the card's path to the INI");
+    TEST_ASSERT_EQUAL_INT(1, g_fdc[0].drive[1].cfg_keep);
+    TEST_ASSERT_EQUAL_INT(FDC_STORAGE_DIRECT, g_fdc[0].drive[1].storage_mode);
+    TEST_ASSERT_TRUE(fdc_test_drive_id_mounted(&g_fdc[0], 2));
+    TEST_ASSERT_EQUAL_STRING(card2, g_fdc[0].drive[2].filename);
+    TEST_ASSERT_EQUAL_STRING(user2, cfg_dskpath(2));
+    TEST_ASSERT_EQUAL_INT(1, g_fdc[0].drive[2].cfg_keep);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(FDC_STORAGE_DISCARD, g_fdc[0].drive[2].storage_mode,
+                                  "the restore must keep a forced in-memory image");
+    fdc_drive_reopen(&g_fdc[0], 2);
+    TEST_ASSERT_EQUAL_INT(FDC_STORAGE_DISCARD, g_fdc[0].drive[2].storage_mode);
+    TEST_ASSERT_EQUAL_STRING(user2, cfg_dskpath(2));
+
+    fdc_umount(&g_fdc[0], 1);
+    fdc_umount(&g_fdc[0], 2);
+    fdc_cfg_set_storage_mode(&g_fdc[0], 1, "cached");
+    fdc_cfg_set_storage_mode(&g_fdc[0], 2, "cached");
+    g_remove(user);
+    g_remove(card);
+    g_remove(card2);
+    g_remove(mzr);
+    g_free(user);
+    g_free(user2);
+    g_free(card);
+    g_free(card2);
+    g_free(mzr);
+}
+
 
 /* Zápis sektoru IDE8 přes registry zvýší počítadlo zápisů na média
  * (checkpoint pak nejde použít); čtení ho nezmění. */
@@ -2256,6 +2330,7 @@ int main(int argc, char **argv)
 
     UNITY_BEGIN();
     RUN_TEST(test_media_recorded_and_played_on_copies);
+    RUN_TEST(test_media_restore_keeps_drive_attributes);
     RUN_TEST(test_qdisk_buffer_mount);
     RUN_TEST(test_media_writes_counted_ide8);
     RUN_TEST(test_cmt_window_ops_recorded);

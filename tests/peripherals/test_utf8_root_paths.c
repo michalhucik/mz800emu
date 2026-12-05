@@ -338,9 +338,9 @@ void test_unicard_sd_root(void)
         unicard_set_connected(UNICARD_CONNECTION_CONNECTED);
         TEST_ASSERT_TRUE_MESSAGE(g_file_test(sd, G_FILE_TEST_IS_DIR), "the SD root was created");
 
-        en_UNICARD_RUNTIME_CHECK rt = unicard_detect_runtime_fw();
+        en_UNICARD_RUNTIME_CHECK rt = unicard_detect_runtime_fw(NULL);
         printf("unicard_detect_runtime_fw() = %d\n", (int) rt);
-        TEST_ASSERT_TRUE_MESSAGE(rt == UNICARD_RUNTIME_CHECK_DETECTED_UC1 || rt == UNICARD_RUNTIME_CHECK_DETECTED_UC3,
+        TEST_ASSERT_TRUE_MESSAGE(rt == UNICARD_RUNTIME_CHECK_DETECTED,
                                  "the boot loader variant on the SD card was detected");
 
         char *f = g_build_filename(sd, "cas.txt", NULL);

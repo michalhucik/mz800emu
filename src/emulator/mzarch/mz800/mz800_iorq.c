@@ -80,6 +80,9 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
 
     uint8_t retval;
     uint8_t port_lsb = addr & 0xff;
+#ifdef CFG_HWEXT_HAVE_FDC
+    uint8_t uc_fdc = 0;
+#endif
 
     mzarch_main_insideop_iorq();
 
@@ -90,6 +93,21 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
     case 0x51:
         /* cteme Unicard */
         if (UNICARD_TEST_IS_CONNECTED)
+        {
+            retval = unicard_read_byte(addr);
+        }
+        else
+        {
+            retval = g_mzarch_main.regDBUS_latch;
+            TRACELOG_IORQ_MARK_UNCONNECTED();
+        };
+        break;
+
+    case 0x52:
+    case 0x53:
+        /* Zrcadla 50h a 51h: jen firmware, který je registruje
+         * (unicard_fw.h, mirror_ports); jinak volný port. */
+        if (unicard_port_is_mapped(port_lsb))
         {
             retval = unicard_read_byte(addr);
         }
@@ -188,7 +206,13 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
     case 0xda:
     case 0xdb:
         /* cteme do WDC: 0xd8 - 0xdf */
-        if (g_fdc[FDC0].connected)
+        /* Karta s vlastním řadičem může čtení registru stopy převzít
+         * (unicard_fw.h, port_read; uc3: prázdná mechanika A pro IPL). */
+        if ((port_lsb == 0xd9) && (unicard_port_read_ex(addr, &uc_fdc) == UNICARD_FW_PORT_DATA))
+        {
+            retval = uc_fdc;
+        }
+        else if (g_fdc[FDC0].connected)
         {
             fdc_read_byte(&g_fdc[FDC0], port_lsb, &retval);
             // printf("%s() - FDC addr: 0x%02x, value: 0x%02x, regPC: 0x%04x, gdg_screens: %u, gdg_px: %u\n", __func__, addr&0xff, retval, g_mzarch_main.cpu->pc, g_gdg.total_elapsed.screens, g_gdg.total_elapsed.ticks);
@@ -207,7 +231,13 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
     case 0x59:
     case 0x5a:
     case 0x5b:
-        if (g_fdc[FDC1].connected)
+        /* Karta s vlastním řadičem může čtení registru stopy převzít
+         * (unicard_fw.h, port_read; uc3: prázdná mechanika A pro IPL). */
+        if ((port_lsb == 0x59) && (unicard_port_read_ex(addr, &uc_fdc) == UNICARD_FW_PORT_DATA))
+        {
+            retval = uc_fdc;
+        }
+        else if (g_fdc[FDC1].connected)
         {
             fdc_read_byte(&g_fdc[FDC1], port_lsb, &retval);
         }
@@ -254,7 +284,7 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
         {
             retval = ramdisk_pezik_read_byte(addr);
         }
-        else if (g_ramdisk.std.connected)
+        else if (RAMDISK_TEST_STD_CONNECTED)
         {
             retval = ramdisk_std_read_byte(port_lsb);
         }
@@ -314,8 +344,22 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
 #ifdef CFG_HWEXT_HAVE_RAMDISK
     case 0xf8:
     case 0xf9:
+    {
+        /* Karta s vlastním zavaděčem (unicard_fw.h, port_read; uc3: SROM)
+         * má přednost, když port v tu chvíli registruje. */
+        uint8_t uc_data;
+        en_UNICARD_FW_PORT uc = unicard_port_read_ex(addr, &uc_data);
+        if (uc == UNICARD_FW_PORT_DATA)
+        {
+            retval = uc_data;
+        }
+        else if (uc == UNICARD_FW_PORT_NO_DATA)
+        {
+            /* karta přístup převzala, data nebudí: duch sběrnice */
+            retval = g_mzarch_main.regDBUS_latch;
+        }
         /* cteme standardni ramdisk */
-        if (g_ramdisk.std.connected)
+        else if (RAMDISK_TEST_STD_CONNECTED)
         {
             retval = ramdisk_std_read_byte(port_lsb);
         }
@@ -325,7 +369,27 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
             TRACELOG_IORQ_MARK_UNCONNECTED();
         };
         break;
+    }
 #endif
+
+    case 0xa8:
+    case 0xa9:
+    {
+        /* Jen karta s vlastním zavaděčem (unicard_fw.h, port_read; uc3:
+         * SROM na A8h, A9h); jinak volný port. */
+        uint8_t uc_data;
+        en_UNICARD_FW_PORT uc = unicard_port_read_ex(addr, &uc_data);
+        if (uc == UNICARD_FW_PORT_DATA)
+        {
+            retval = uc_data;
+        }
+        else
+        {
+            retval = g_mzarch_main.regDBUS_latch;
+            if (uc == UNICARD_FW_PORT_NOT_MINE) TRACELOG_IORQ_MARK_UNCONNECTED();
+        };
+        break;
+    }
 
 #if HAVE_PIOZ80
     case 0xfc:
@@ -424,6 +488,16 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
     case 0x51:
         /* zapisujeme do Unicard */
         if (UNICARD_TEST_IS_CONNECTED)
+        {
+            unicard_write_byte(addr, value);
+            TRACELOG_IORQ_MARK_HANDLED();
+        };
+        break;
+
+    case 0x52:
+    case 0x53:
+        /* Zrcadla 50h a 51h (unicard_fw.h, mirror_ports). */
+        if (unicard_port_is_mapped(port_lsb))
         {
             unicard_write_byte(addr, value);
             TRACELOG_IORQ_MARK_HANDLED();
@@ -621,8 +695,14 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
 
 #ifdef CFG_HWEXT_HAVE_RAMDISK
     case 0xfa:
+        /* Karta s vlastním zavaděčem může zápis převzít (unicard_fw.h,
+         * port_write; uc3: zápis do SROM); pak ho RAM disk nevidí. */
+        if (unicard_port_write_ex(addr, value) != UNICARD_FW_PORT_NOT_MINE)
+        {
+            TRACELOG_IORQ_MARK_HANDLED();
+        }
         /* zapisujeme na std ramdisk: 0xfa */
-        if (g_ramdisk.std.connected)
+        else if (RAMDISK_TEST_STD_CONNECTED)
         {
             ramdisk_std_write_byte(addr, value);
             TRACELOG_IORQ_MARK_HANDLED();
@@ -645,13 +725,16 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
     case 0xe9:
     case 0xea:
     case 0xeb:
+        /* Karta zápis jen odposlouchává (unicard_fw.h, port_write; uc3:
+         * zápis na RAM disk ukončí stav SROM), zařízení stroje ho dostanou. */
+        (void) unicard_port_write_ex(addr, value);
         if (g_ramdisk.pezik[RAMDISK_PEZIK_E8].connected)
         {
             /* zapisujeme na Pezik: 0xe9 - 0xeb */
             ramdisk_pezik_write_byte(addr, value);
             TRACELOG_IORQ_MARK_HANDLED();
         }
-        else if (g_ramdisk.std.connected)
+        else if (RAMDISK_TEST_STD_CONNECTED)
         {
             /* zapisujeme na Pezik: 0xe9 - 0xeb */
             ramdisk_std_write_byte(addr, value);
@@ -853,10 +936,12 @@ bool mz800_bus_owner_present(unsigned kind)
     case MZ800_BUS_PRESENT_ALWAYS:      return true;
     case MZ800_BUS_PRESENT_CMTHACK:     return CMTHACK_TEST_IS_INSTALLED != 0;
     case MZ800_BUS_PRESENT_UNICARD:     return UNICARD_TEST_IS_CONNECTED;
+    case MZ800_BUS_PRESENT_UNICARD_MIRROR: return unicard_port_is_mapped(0x52) != 0;
+    case MZ800_BUS_PRESENT_UNICARD_LOADER: return unicard_has_extra_ports() != 0;
 #if CFG_HWEXT_HAVE_RAMDISK
     case MZ800_BUS_PRESENT_PEZIK68:     return g_ramdisk.pezik[RAMDISK_PEZIK_68].connected != 0;
     case MZ800_BUS_PRESENT_PEZIK_E8:    return g_ramdisk.pezik[RAMDISK_PEZIK_E8].connected != 0;
-    case MZ800_BUS_PRESENT_RAMDISK_STD: return g_ramdisk.std.connected != 0;
+    case MZ800_BUS_PRESENT_RAMDISK_STD: return RAMDISK_TEST_STD_CONNECTED != 0;
 #endif
 #if CFG_HWEXT_HAVE_IDE8
     case MZ800_BUS_PRESENT_IDE8:        return IDE8_TEST_CONNECTED;

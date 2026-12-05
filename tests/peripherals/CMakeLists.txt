@@ -1,3 +1,7 @@
+# Testy tohoto adresáře v režimu offline sítě karty Unicard (i přímé
+# add_test(), cmake/AddMzTest.cmake mz_tests_unicard_net_offline()).
+mz_tests_unicard_net_offline()
+
 mz_add_test(ctc8253
     TYPE     EMU
     SOURCES  test_ctc8253.c
@@ -26,6 +30,58 @@ mz_add_test(unicard
     TYPE     EMU
     SOURCES  test_unicard.c
     LABELS   "emu;peripherals"
+)
+
+# Model FatFs R0.13a nad adresářem hostitele (unicard_ff.h): jména 8.3 a LFN,
+# CP852, pořadí výpisu, f_lseek / f_truncate, adresářová položka do f_sync.
+mz_add_test(unicard_ff
+    TYPE     EMU
+    SOURCES  test_unicard_ff.c
+    LABELS   "emu;peripherals;unicard"
+)
+
+# Modul firmwaru uc3-0.37 přes porty karty: identifikace, stav, zrcadla 52h/53h,
+# RKEY, soubor, READDIR, MOUNT, GETCONFIG STATUS, COPY podle emulovaného času.
+mz_add_test(unicard_uc3_037
+    TYPE     EMU
+    SOURCES  test_unicard_uc3_037.c
+    LABELS   "emu;peripherals;unicard"
+)
+
+# Síť modulu uc3-0.37 nad vrstvou hostitele (E7b-3): linka, DHCP s virtuálním
+# serverem i bez něj, NTP, TCP přes echo server na 127.0.0.1 (přeplnění fronty,
+# vytažený kabel, opakování, nová adresa z DHCP), DNS přes tabulku jmen.
+mz_add_test(unicard_uc3_037_net
+    TYPE     EMU
+    SOURCES  test_unicard_uc3_037_net.c
+    LABELS   "emu;peripherals;unicard"
+)
+
+# Načtení stavu modelu pcb lwIP (uc3-0.26 i uc3-0.37, každý modul zvlášť):
+# poškozená fronta odesílání stav odmítne.
+mz_add_test(unicard_pcb_state
+    TYPE     EMU
+    SOURCES  test_unicard_pcb_state.c
+    LABELS   "emu;peripherals;unicard"
+)
+
+# Síť karty přes sokety hostitele (unicard_net_host.h) s falešným modulem:
+# fakty jen v bodě B_f, režim offline (MZ800EMU_UNICARD_NET z mz_add_test()),
+# politika adres a portu MCP, echo a zavření protistranou na 127.0.0.1,
+# výpadek, překlad jména localhost ve vlákně, volba kabelu zásahem.
+mz_add_test(unicard_net_host
+    TYPE     EMU
+    SOURCES  test_unicard_net_host.c
+    LABELS   "emu;peripherals;unicard"
+)
+
+# Pravidla sítě karty (unicard_net_policy.h): profily, rozbor net_allow
+# a net_deny, třídy adres, pořadí vyhodnocení, jména pro resolver, token
+# bucket s injektovaným časem.
+mz_add_test(unicard_net_policy
+    TYPE     EMU
+    SOURCES  test_unicard_net_policy.c
+    LABELS   "emu;peripherals;unicard"
 )
 
 mz_add_test(wd279x
@@ -264,6 +320,41 @@ mz_add_test(ramdisk-request
     LABELS   "emu;peripherals"
 )
 
+# Matice přechodů menu MZ-1R18 a overlay karty (E23): po každém kroku
+# délka a SHA-256 zálohy uživatele i obrazu karty, geometrie a typ.
+mz_add_test(ramdisk-menu-matrix
+    TYPE     EMU
+    SOURCES  test_ramdisk_menu_matrix.c
+    LABELS   "emu;peripherals"
+)
+
+# Změna záložního souboru MZ-1R18 za běhu (E23b B3): starý soubor dostane
+# paměť starého média, nový se jen načte.
+mz_add_test(ramdisk-path-change
+    TYPE     EMU
+    SOURCES  test_ramdisk_path_change.c
+    LABELS   "emu;peripherals"
+)
+
+# Jeden zapisovatel na fyzický soubor média (E25 P2: stejná cesta, jiná
+# cesta, pevný odkaz; MZ-1R18, overlay karty, Pezik, Quick Disk) a smíření
+# RAM disků po snapshotu (E25 N14, P-M): obsah souborů po odpojení a uložení.
+mz_add_test(ramdisk-single-writer
+    TYPE     EMU
+    SOURCES  test_ramdisk_single_writer.c
+    LABELS   "emu;peripherals"
+)
+
+# Matice přechodů médií (E27): Quick Disk a FDD v režimech CACHED, DIRECT,
+# DISCARD, MZ-1R18 a Pezik x ochrana, režim, změna souboru, vysunutí,
+# převzetí x neuložené změny, jiný zapisovatel, nečitelný, chybějící
+# a kratší soubor. Soubor se ověřuje až po vysunutí nebo odpojení.
+mz_add_test(media-transitions
+    TYPE     EMU
+    SOURCES  test_media_transitions.c
+    LABELS   "emu;peripherals"
+)
+
 # Záložní soubory RAM disků: relativní cesta (výchozí rd-<platforma>.dat)
 # se převádí vůči cfg_dir, ne vůči aktuálnímu adresáři procesu.
 mz_add_test(ramdisk-backup-path
@@ -420,3 +511,438 @@ mz_add_test(pioz80_ctrl_decode
     SOURCES  test_pioz80_ctrl_decode.c
     LABELS   "emu;peripherals"
 )
+
+# Oddělení modulů firmwaru karty Unicard (devdoc/unicard/firmware-moduly.md):
+# kontrola zdrojáků bez sestavení - moduly fw/<id>/ se navzájem neuvádějí,
+# mimo fw/ a registr se moduly neuvádějí jménem ani identifikátorem, registr
+# má pro každý modul podmínku vypnutí (cmake/UnicardFw.cmake). Bez interpretu
+# Python3 se test nezaregistruje.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+    add_test(
+        NAME    unicard_fw_separation
+        COMMAND ${Python3_EXECUTABLE} -I
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_unicard_fw_separation.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(unicard_fw_separation PROPERTIES
+        LABELS      "peripherals;unicard;python"
+        TIMEOUT     60
+        ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+    )
+endif()
+
+# Reset MZ z karty Unicard uc3-0.37 (BOOT 07h, GDGSYNC FFh) za běhu a shoda při
+# přehrání záznamu vstupů (MCP pipe, mz800emu). Registrováno tady, ne
+# v tests/mcp/CMakeLists.txt (ten patří přejímací zkoušce uctest).
+if(Python3_FOUND)
+    add_test(
+        NAME    mcp_unicard_reset_replay
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_reset_replay.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_reset_replay PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard;replay"
+        TIMEOUT 300
+    )
+endif()
+
+# Síť karty Unicard v záznamu vstupů (E7b-2, E7b-3): program na MZ ovládá
+# kartu uc3-0.37 (DNS, TCP) proti echo serveru na 127.0.0.1, přehrání bez
+# soketu se shodnými výsledky programu a otiskem, kabel za záznamu, starší
+# záznam, strop dat, výpadek po načtení snapshotu, krok zpět (mz800emu).
+if(Python3_FOUND)
+    add_test(
+        NAME    mcp_unicard_net_replay
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_net_replay.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_net_replay PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard;replay"
+        TIMEOUT 300
+    )
+endif()
+
+# NET karty Unicard 0.37 (E7b-4): síťová hra přes malou relay na 127.0.0.1
+# (tests/mcp/unicard_relay.py), JSON řádky i WebSocket, časový limit, ztráta
+# spojení, výchozí relay v režimu offline (mz800emu).
+if(Python3_FOUND)
+    add_test(
+        NAME    mcp_unicard_netgame
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_netgame.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_netgame PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 300
+    )
+endif()
+
+# Svazek cloud: karty Unicard 0.37 (E7b-5): výpis, stažení (chunked,
+# Content-Length, do konce spojení), průběh, STORNO, chyby, kontrola na pozadí
+# po 60 s, snapshot, kabel, výchozí server offline, Read-only SD; malý HTTP
+# server na 127.0.0.1 (tests/mcp/unicard_cloud_server.py) (mz800emu).
+if(Python3_FOUND)
+    add_test(
+        NAME    mcp_unicard_cloud
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_cloud.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_cloud PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 300
+    )
+endif()
+
+# Fronta vzdálených kláves karty Unicard 0.37 (RKEY) přes MCP unicard_rkey,
+# záznam vložení a jeho přehrání, chyby bez fronty (mz800emu).
+if(Python3_FOUND)
+    add_test(
+        NAME    mcp_unicard_rkey
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_rkey.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_rkey PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard;replay"
+        TIMEOUT 300
+    )
+endif()
+
+# Zavedení manažeru karty Unicard 0.37 po resetu přes zavaděč SROM (F8h/F9h, A8h/A9h).
+if(Python3_FOUND)
+    add_test(
+        NAME    mcp_unicard_srom_boot
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_srom_boot.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_srom_boot PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 300
+    )
+endif()
+
+# Stav karty Unicard ve snapshotu, v kroku zpět a v otisku stavu (E8): uc3-0.37
+# a uc1-rev60 na mz800emu, uc3-0.26 na mz1500emu.
+if(Python3_FOUND)
+    add_test(
+        NAME    mcp_unicard_state_snapshot
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_state_snapshot.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    add_test(
+        NAME    mcp_unicard_state_snapshot_mz1500emu
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_state_snapshot.py mz1500emu
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_state_snapshot mcp_unicard_state_snapshot_mz1500emu PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard;snapshot"
+        TIMEOUT 900
+    )
+endif()
+
+# Jednotky karty Unicard 0.37 v zařízeních emulátoru (E4b): FDC, Quick Disk, RAM disk.
+if(Python3_FOUND)
+    add_test(
+        NAME    mcp_unicard_units
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_units.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_units PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 300
+    )
+
+    # E24: vlastnictví mechanik FDD 0 až 3 a Quick Disku (karta proti uživateli):
+    # přechody karty, MOUNT, vložení a vysunutí přes MCP, reset, snapshot,
+    # Managed FDC a Read-only SD mezi procesy; obrazy a INI po krocích a po ukončení.
+    add_test(
+        NAME    mcp_unicard_media_owner
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_media_owner.py owner37
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_media_owner PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard;snapshot"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+    # E24b: týž sled s kartou, která zavádí přes Quick Disk (boot_srom = 0).
+    add_test(
+        NAME    mcp_unicard_media_owner_loader
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_media_owner.py owner37l
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_media_owner_loader PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard;snapshot"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+
+    # E19 R03: obsah RAM disku karty (obraz SRAM na SD) ve snapshotu.
+    add_test(
+        NAME    mcp_unicard_ramdisk_snapshot
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_ramdisk_snapshot.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_ramdisk_snapshot PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard;snapshot"
+        TIMEOUT 300
+    )
+
+    # E25 (pátá revize) a E25b: jeden zapisovatel na soubor (N12: MOUNT 4
+    # téhož souboru se odmítne - stejná cesta, pevný odkaz, jiná cesta,
+    # kontrola; n12-boot: při startu z INI MZ-1R18 ustoupí), smíření po
+    # snapshotu (N13 Quick Disk, N14 Pezik 0E8h a RAM disk karty, P-M záloha
+    # Peziku); obsah souborů po ukončení. E25c K2: odmítnutí a ustoupení RAM
+    # disku karty ve stavu MCP (media_state `ramdisk`) a ve varování
+    # periph_attach. Případy s 026 potřebují mz1500emu (jinak 77, SKIP).
+    foreach(_swcase n12-same-037 n12-link-037 n12-path-037 n12-control-037 n12-same-026 n12-link-026
+            n12-boot-same-037 n12-boot-link-037
+            k2-attach-same-037 k2-attach-control-037 k2-attach-same-026 k2-attach-control-026 k2-boot-qd-037
+            k3-nofwstate-037 k3-nofwstate-026
+            n13-off n13-virtual n13-cardon-off n13-cardon-virtual n14-e8 n14-e8-fail n14-68 pm-e8 pm-68)
+        add_test(
+            NAME    mcp_unicard_single_writer_${_swcase}
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_single_writer.py ${_swcase}
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        )
+        set_tests_properties(mcp_unicard_single_writer_${_swcase} PROPERTIES
+            LABELS  "e2e;mcp;pipe;unicard;snapshot"
+            TIMEOUT 300
+            SKIP_RETURN_CODE 77
+        )
+    endforeach()
+
+    # E20 (druhá revize): snapshot jiné karty nezmění připojený obraz (R03a),
+    # stránka 0.26 ve snapshotu (R03b), další pokus po chybě zápisu při
+    # přechodu stránky (R07). page a retry potřebují mz1500emu (jinak 77, SKIP).
+    foreach(_rdcase identity page retry remount37 remount26 detach37 detach26 snapload37 snapload26)
+        add_test(
+            NAME    mcp_unicard_ramdisk_media_${_rdcase}
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_ramdisk_media.py ${_rdcase}
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        )
+        set_tests_properties(mcp_unicard_ramdisk_media_${_rdcase} PROPERTIES
+            LABELS  "e2e;mcp;pipe;unicard;snapshot"
+            TIMEOUT 300
+            SKIP_RETURN_CODE 77
+        )
+    endforeach()
+
+    # E23: matice přechodů uživatelského MZ-1R18 a overlay karty (MOUNT 4,
+    # odpojení karty, snapshoty, reset, restart procesu); po každém kroku
+    # délka a SHA-256 zálohy uživatele i obou obrazů karty. Případy 26 potřebují
+    # mz1500emu (jinak 77, SKIP). gaps37 a gaps26 (E23b): obraz kratší než
+    # 64 KiB, ukončení během čekajícího odpojení a se změněným blokem,
+    # snapshot s čekajícím odpojením načtený po výměně obrazu; user64k37
+    # a userrom37 (E23b): uživatelské médium SRAM 64 KiB a ROM 1 MiB.
+    foreach(_rdcase matrix37 matrix26 matrix37-noinc matrix26-noinc gaps37 gaps26 user64k37 userrom37)
+        add_test(
+            NAME    mcp_unicard_ramdisk_${_rdcase}
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_ramdisk_matrix.py ${_rdcase}
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        )
+        set_tests_properties(mcp_unicard_ramdisk_${_rdcase} PROPERTIES
+            LABELS  "e2e;mcp;pipe;unicard;snapshot"
+            TIMEOUT 600
+            SKIP_RETURN_CODE 77
+        )
+    endforeach()
+
+    # E23c C2: výměna obrazu karty (celý zápis na SD) ukončí osu historie,
+    # krok zpět se před ni nedostane. hist26 potřebuje mz1500emu (jinak 77).
+    foreach(_rdcase hist37 hist26)
+        add_test(
+            NAME    mcp_unicard_ramdisk_${_rdcase}
+            COMMAND ${Python3_EXECUTABLE}
+                    ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_ramdisk_history.py ${_rdcase}
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        )
+        set_tests_properties(mcp_unicard_ramdisk_${_rdcase} PROPERTIES
+            LABELS  "e2e;mcp;pipe;unicard;replay"
+            TIMEOUT 300
+            SKIP_RETURN_CODE 77
+        )
+    endforeach()
+
+    # E23b B1: snapshot s jiným stavem MZ-1R18 než nastavení nezmění zálohu
+    # uživatele při ukončení procesu (64 KiB, 2 MiB, ROM, odpojený, obráceně
+    # odpojené nastavení), shodný stav dál zapisuje; událost ramdisk.backup_detached.
+    add_test(
+        NAME    mcp_ramdisk_snapshot_backup
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_ramdisk_snapshot_backup.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_ramdisk_snapshot_backup PROPERTIES
+        LABELS  "e2e;mcp;pipe;snapshot"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+
+    # E19: událost MCP unicard.network_blocked od přihlášení po přečtení (karta 0.26,
+    # MZ-1500). Bez binárky mz1500emu 77 (SKIP).
+    add_test(
+        NAME    mcp_unicard_net_blocked_event
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_net_blocked_event.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_net_blocked_event PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+
+    # E9: manažer V2.11b na MZ-1500 s uc3-0.26 (zavedení z Quick Disku, výpis kořene
+    # bez dřívější úpravy pořadí I6). Bez binárky mz1500emu 77 (SKIP).
+    add_test(
+        NAME    mcp_unicard_026_mgr1500
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_026_mgr1500.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_026_mgr1500 PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+
+    # E9b: jednotky uc3-0.26 na MZ-1500 (RAM disk karty, banka 0A9h, zápis
+    # na SD jako karta bez cache, zrcadla 52h/53h). Bez mz1500emu 77 (SKIP).
+    add_test(
+        NAME    mcp_unicard_026_units1500
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_026_units1500.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_026_units1500 PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+
+    # DNS karty uc3-0.26 bez kabelu: firmware nevolá dns_tmr (NO_SYS_NO_TIMERS),
+    # dotaz na jméno zůstane ve stavu 1 a pátý dostane 4 (plná tabulka lwIP).
+    add_test(
+        NAME    mcp_unicard_026_dns
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_026_dns.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_026_dns PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+
+    # E7b-6: síť karty uc3-0.26 s kabelem (offline, servery na 127.0.0.1):
+    # TCP podle emu_TCP.c 0.26 (network.cfg, ztráta nad 1 KB, sirotek,
+    # ztracená pcb bez linky), DNS s cache, záznam a přehrání, snapshot.
+    # Bez mz1500emu 77 (SKIP).
+    add_test(
+        NAME    mcp_unicard_026_net
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_026_net.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_026_net PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+
+    # E9c: Quick Disk karty uc3-0.26 na MZ-1500 jako druhá mechanika na
+    # 74h-77h (čtení, zápis do obrazu, vestavěná mechanika beze změny,
+    # snapshot, bez karty duch). Bez mz1500emu 77 (SKIP).
+    add_test(
+        NAME    mcp_unicard_026_qd1500
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_026_qd1500.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_026_qd1500 PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+
+    # Výměna obrazu Quick Disku karty po vypnutí motoru (E9d): MZ-800
+    # uc3-0.37, MZ-1500 uc3-0.26 (druhá mechanika), MZ-700 uc3-0.26;
+    # QD_CHANGE z unicard.cfg, snapshot uprostřed odpočtu, qd_auto_change = 0.
+    # Chybějící binárky přeskočí, bez žádné 77 (SKIP).
+    add_test(
+        NAME    mcp_unicard_qd_change
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_qd_change.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_qd_change PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+
+    # Quick Disk karty s Read-only SD (kopie v paměti, výměna strany) a po
+    # neúspěšné výměně strany (karta bez souboru, stránka bufferu, snapshot,
+    # další pokus) (E9e): MZ-800 uc3-0.37, MZ-1500 uc3-0.26 (druhá
+    # mechanika), MZ-700 uc3-0.26. Chybějící binárky přeskočí, bez žádné 77.
+    add_test(
+        NAME    mcp_unicard_qd_readonly
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_qd_readonly.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_qd_readonly PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+endif()
+
+# Síťový kabel karty Unicard přes MCP settings_set (UNICARD/net_cable): výchozí
+# hodnoty INI, změna a návrat, odmítnutí při záznamu a přehrávání vstupů,
+# uložení do INI (mz800emu).
+if(Python3_FOUND)
+    add_test(
+        NAME    mcp_unicard_net_cable
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_net_cable.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_net_cable PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 120
+    )
+endif()
+
+# Pravidla sítě karty a rezerva místa na SD přes MCP settings_set
+# (UNICARD/net_profile, net_allow, net_deny, sd_min_free_mb): výchozí hodnoty,
+# platné a neplatné zápisy (odmítnuté celé), migrace net_allow_loopback
+# s uložením INI, odmítnutí při přehrávání vstupů (mz800emu).
+if(Python3_FOUND)
+    add_test(
+        NAME    mcp_unicard_net_rules
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_net_rules.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_net_rules PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard"
+        TIMEOUT 120
+    )
+endif()

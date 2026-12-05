@@ -88,6 +88,18 @@ nebo odpojení Unicardu obraz z INI vloží, stejně jako start s odpojeným
 Unicardem; bez obrazu v INI zůstane mechanika prázdná. Přepnutí zpět na
 zavaděč Unicard uloženou cestu nemění.
 
+Platí pro všechny firmwary karty. Jen s firmwarem 0.37 a zapnutou volbou
+**Load manager after reset (SROM)** v menu Unicard (INI `boot_srom`) zavádí
+karta manažer bez Quick Disku (z RAM disku karty) a Quick Disk na zavaděč
+nepřepíná; **Unicard Boot Loader** jde zvolit ručně. Když má karta v souboru
+`unicard/qd.cfg` vlastní obraz Quick Disku (0.37 a 0.26 na MZ-700), vloží
+se do mechaniky místo zavaděče; viz [unicard.md](unicard.md). Na MZ-1500
+jde obraz z `qd.cfg` u firmwaru 0.26 do druhé mechaniky karty na portech
+74h až 77h a tato mechanika (0F4h až 0F7h) se nemění. Obraz karty karta
+po vypnutí motoru vymění za další stranu (`HRA_A.MZQ` -> `HRA_B.MZQ`), viz
+[unicard.md](unicard.md) a volba **Auto-change Quick Disk side** v menu
+Unicard.
+
 ## Storage mode (IMAGE / UNICARD)
 
 Volba se persistuje v INI klíči `mz1f11_storage_mode`.
@@ -114,6 +126,12 @@ jiného modu, otevře se popup se třemi volbami:
 2. **Switch and discard** - zahodit RAM změny a přepnout
 3. **Cancel** - zrušit přepnutí
 
+Přepnutí z CACHED bez popupu kopii se změnami nejdřív uloží. Když soubor
+nejde zapsat, režim se nezmění a změny zůstanou v paměti (zpráva).
+Uložení platí jen tehdy, když se zapsal celý obraz a soubor se bez chyby
+zavřel; zkrácený zápis (plný disk) se počítá jako chyba a další uložení
+zapíše obraz zase celý.
+
 ## Read-Only 3-state model
 
 Effective R/O = `user_readonly || fs_readonly`.
@@ -131,18 +149,33 @@ Effective R/O = `user_readonly || fs_readonly`.
 se mění výhradně user akcí přes UI checkbox nebo INI při startu.
 Při zavření image se všechny tři vynulují (mount cycle z čistého stavu).
 
+Zapnutí Write Protected u mechaniky, která zapisuje, nejdřív uloží
+neuložené změny (CACHED), v režimu Direct dopíše zápisy programu do
+souboru, aby je hned viděl jiný zapisovatel. Když to nejde, ochrana se
+nezapne a změny zůstanou v paměti. Zrušení ochrany v režimu Direct nejdřív otevře soubor
+pro zápis; soubor zamčený nebo jen pro čtení až po vložení ochranu nechá
+zapnutou. Soubor jen pro čtení už při vložení disk chrání dál, zrušení
+jen uloží volbu.
+
+Vložení jiného obrazu přes vložený obraz dosavadní obraz nejdřív zavře
+a uloží, stejně jako Unmount.
+
 ## UNICARD lock
 
-UNICARD režim (boot loader image spravovaný Unicard FW) má speciální
-zacházení:
+V režimu UNICARD určuje ochranu a režim ukládání karta podle média:
 
-- `user_readonly` se při mount **vynutí** na 1 (boot image se nezapisuje
-  z emulovaného systému)
-- `storage_mode` se při mount **vynutí** na CACHED
+| Médium | Write Protected | Storage mode |
+|--------|-----------------|--------------|
+| Zavaděč (`mzfloader.mzq` nebo náhradní zavaděč firmwaru) | ano | Cached |
+| Obraz karty z `unicard/qd.cfg` | ne (jen soubor jen pro čtení) | Direct, karta do obrazu zapisuje |
+| Obraz karty z `unicard/qd.cfg` s **Read-only SD** | ne | Discard, změny jen v paměti |
+| Obraz QDF z `unicard/qd.cfg` | ano (zápis do QDF emulátor neumí) | Cached, kopie v paměti; po zapnutí **Read-only SD** za běhu Discard |
+
 - INI hodnoty `mz1f11_write_protected` a `mz1f11_storage_mode` se
   **nepřepisují** (user pref pro IMAGE režim zůstává intaktní)
 - UI controly Write Protected + Storage mode jsou v UNICARD režimu
-  gray-out (vizuální feedback že hodnoty nelze měnit)
+  zašedlé a ukazují skutečný stav média; bublina nad nimi řekne, které
+  médium karta vložila a jak s ním zachází
 
 ## QDisk State debugger window
 

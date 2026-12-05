@@ -387,12 +387,29 @@ st_HANDLER* generic_driver_open_memory_from_file ( st_HANDLER *handler, st_DRIVE
 }
 
 
+int generic_driver_flush_file ( st_HANDLER *h ) {
+    if ( !h || ( h->type != HANDLER_TYPE_FILE ) || ( h->spec.filespec.fh == NULL ) ) return EXIT_SUCCESS;
+    return ( fflush ( h->spec.filespec.fh ) == 0 ) ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+
 /**
  * @brief Uloží paměťový blok do souboru.
  *
+ * Soubor se otevře "wb" (zkrátí se a zapíše celý; identita souboru a pevné
+ * odkazy zůstanou, proto ne zápis přes dočasný soubor a přejmenování).
+ * Úspěch jen tehdy, když se zapsal celý blok a fflush() i fclose()
+ * proběhly bez chyby (E28 N25): krátký zápis (plný disk, limit velikosti)
+ * nebo chyba při dokončení vrátí EXIT_FAILURE a volající nechá kopii
+ * v paměti s příznakem změn (`updated`) a navazující přechod odmítne.
+ * Soubor pak může být zkrácený; další úspěšné uložení obnoví plnou délku
+ * i data.
+ *
  * @param h        paměťový handler (musí být HANDLER_TYPE_MEMORY a READY)
  * @param filename cesta k výstupnímu souboru
- * @return EXIT_SUCCESS / EXIT_FAILURE
+ * @return EXIT_SUCCESS = celý obsah je v souboru; EXIT_FAILURE = chyba
+ *         otevření, zápisu, fflush() nebo fclose() (errno podle CRT).
+ * @note Kopii v paměti ani `memspec.updated` nemění (to dělá volající).
  */
 int generic_driver_save_memory ( st_HANDLER *h, char *filename ) {
 
@@ -404,13 +421,14 @@ int generic_driver_save_memory ( st_HANDLER *h, char *filename ) {
 
     if ( !fh ) return EXIT_FAILURE;
 
-    fseek ( fh, 0, SEEK_SET );
+    int ok = ( 0 == fseek ( fh, 0, SEEK_SET ) );
+    if ( ok && memspec->size ) {
+        ok = ( generic_driver_utils_file_write ( memspec->ptr, 1, memspec->size, fh ) == memspec->size );
+    };
+    if ( fflush ( fh ) != 0 ) ok = 0;
+    if ( fclose ( fh ) != 0 ) ok = 0;
 
-    generic_driver_utils_file_write ( memspec->ptr, 1, memspec->size, fh );
-
-    generic_driver_utils_file_close ( fh );
-
-    return EXIT_SUCCESS;
+    return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
 

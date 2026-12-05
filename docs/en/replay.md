@@ -320,7 +320,9 @@ devices and media, a change of settings, loading a snapshot, a
 breakpoint action `poke` or `set`, the program writing to a floppy, Quick
 Disk or IDE8 disk, the start of a tape recording into a file, a reset in a
 pause, a write to the Unicard SD card, to a virtual Quick Disk directory
-and printer output into a file. A write while the emulation runs and in a
+and printer output into a file. The network of the Unicard card and
+plugging in or unplugging its network cable do not end the history (see
+[devices/unicard.md](devices/unicard.md)). A write while the emulation runs and in a
 pause at a frame boundary (after running a number of frames) is kept and
 a step back repeats it, as well as a reset while running. While Freeze
 Bytes are set or the plotter works, the history does not run. While an
@@ -431,6 +433,7 @@ changed", not necessarily a bug.
 |-------|------------|
 | inserting or ejecting a medium during the recording | not available while recording (the HW & Devices menu is disabled, MCP refuses it); mount the media before the recording |
 | Unicard SD card (a directory of the host) | play back with the same SD card contents; the recording gets a warning when the Unicard is connected |
+| free space on the Unicard SD card (GETFREE, reserve `sd_min_free_mb`) | the card reads the live free space of the computer's disk: playback can get a different number and with it a different course of the program; play back on a disk with similar free space, or with `sd_min_free_mb = 0` |
 | Quick Disk in the virtual (directory) mode | play back with the same directory; the recording gets a warning |
 | emulator settings outside the snapshot (INI) | play back with the same settings |
 
@@ -440,9 +443,9 @@ A `.mzr` file is a ZIP archive:
 
 | File | Content |
 |------|---------|
-| `manifest.json` | format, version, platform, frame length of the TV system (`screen_ticks`), length, hash interval, number of rewinds while recording (`rerecord_count`), warnings, list of media (`media`: slot, file, size, SHA-256, whether it is stored), tape state (`cmt`), start time of the Unicard clock (`rtc_base`), joystick types (`joystick_types`) |
+| `manifest.json` | format, version, platform, frame length of the TV system (`screen_ticks`), length, hash interval, number of rewinds while recording (`rerecord_count`), warnings, list of media (`media`: slot, file, size, SHA-256, whether it is stored), tape state (`cmt`), start time of the Unicard clock (`rtc_base`) and the offset of the computer's time zone from UTC in seconds (`rtc_utc_offset`, a card with `TIMEZONE` set computes its NTP time from it; missing = 0), joystick types (`joystick_types`), the Unicard network cable at the start (`unicard_net_cable`, missing = unplugged), the state of its connections (`unicard_net_state`) and the settings of the virtual DHCP server (`unicard_net_dhcp`: `ip`, `netmask`, `gateway`, `dns`, `dns2`; playback uses them instead of the INI, missing = default values) |
 | `start.mzs` | the start snapshot |
-| `inputs.jsonl` | one event per line: frame `f`, position `at` (`b` frame boundary, `d` debugger write while running, `p` pause at a frame boundary), kind `k` (`kbd`, `joy`, `autotype`, `reset`, `cmt`, `cmthack`, `dbg`) and its data; the last line is `end` |
+| `inputs.jsonl` | one event per line: frame `f`, position `at` (`b` frame boundary, `d` debugger write while running, `p` pause at a frame boundary), kind `k` (`kbd`, `joy`, `autotype`, `reset`, `cmt`, `cmthack`, `dbg`, `unicard_net`) and its data; the last line is `end`; a file with Unicard network data (`unicard_net`) over 256 MiB in total is not loaded |
 | `hashes.csv` | `frame,ticks,cpu,ram,memext,vram,pcg,periph` |
 | `media/<slot>.bin` | contents of a stored medium (`fdc0.0`, `qd`, `ide8.0`, `cmt`, ...) |
 

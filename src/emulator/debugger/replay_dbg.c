@@ -42,6 +42,7 @@ static const struct
     { DBGAPI_CMD_IO_WRITE, "io_write" },
     { DBGAPI_CMD_IRQ_INJECT, "irq_inject" },
     { DBGAPI_CMD_NMI_INJECT, "nmi_inject" },
+    { DBGAPI_CMD_UNICARD_RKEY, "unicard_rkey" },
 };
 
 
@@ -240,6 +241,14 @@ char *replay_dbg_args_to_json(en_DBGAPI_CMD cmd, const void *data_ptr)
             replay_dbg_put(b, "vector_valid", p->vector_valid);
             break;
         };
+        case DBGAPI_CMD_UNICARD_RKEY:
+        {
+            /* Kódy jako hex (prázdný řetězec = žádné), clear 0 / 1. */
+            const st_DBGAPI_UNICARD_RKEY_PARAM *p = (const st_DBGAPI_UNICARD_RKEY_PARAM *)data_ptr;
+            replay_dbg_put(b, "clear", p->clear ? 1 : 0);
+            replay_dbg_put_data(b, p->codes, p->count <= DBGAPI_UNICARD_RKEY_MAX ? p->count : 0);
+            break;
+        };
         case DBGAPI_CMD_NMI_INJECT:
         default:
             break;
@@ -289,6 +298,8 @@ bool replay_dbg_execute(const char *cmd_name, const char *args_json, char **err)
     st_DBGAPI_IO_PARAM io;
     st_DBGAPI_IRQ_INJECT_PARAM irq;
     st_DBGAPI_REGIONS_WRITE_MULTI_PARAM multi;
+    st_DBGAPI_UNICARD_RKEY_PARAM rkey;
+    memset(&rkey, 0, sizeof(rkey));
     memset(&multi, 0, sizeof(multi));
     memset(&mem, 0, sizeof(mem));
     memset(&checked, 0, sizeof(checked));
@@ -444,6 +455,30 @@ bool replay_dbg_execute(const char *cmd_name, const char *args_json, char **err)
             irq.vector = (uint8_t)replay_dbg_int(o, "vector", 0);
             irq.vector_valid = (uint8_t)replay_dbg_int(o, "vector_valid", 0);
             data_ptr = &irq;
+            break;
+        };
+        case DBGAPI_CMD_UNICARD_RKEY:
+        {
+            JsonNode *dn = json_object_get_member(o, "data");
+            const char *hex = (dn && JSON_NODE_HOLDS_VALUE(dn)) ? json_node_get_string(dn) : NULL;
+            rkey.clear = replay_dbg_int(o, "clear", 0) ? 1 : 0;
+            if (hex && hex[0])
+            {
+                data = replay_dbg_unhex(hex, &data_len);
+                if (!data || data_len > DBGAPI_UNICARD_RKEY_MAX)
+                {
+                    fail = "invalid unicard_rkey data";
+                    break;
+                };
+                memcpy(rkey.codes, data, data_len);
+                rkey.count = (uint16_t)data_len;
+            }
+            else if (!hex)
+            {
+                fail = "invalid unicard_rkey data";
+                break;
+            };
+            data_ptr = &rkey;
             break;
         };
         case DBGAPI_CMD_NMI_INJECT:

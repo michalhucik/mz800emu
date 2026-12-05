@@ -75,6 +75,21 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
         };
         break;
 
+    case 0x52:
+    case 0x53:
+        /* Zrcadla 50h a 51h: jen firmware, který je registruje
+         * (unicard_fw.h, mirror_ports); jinak volný port. */
+        if (unicard_port_is_mapped(port_lsb))
+        {
+            retval = unicard_read_byte(addr);
+        }
+        else
+        {
+            retval = g_mzarch_main.regDBUS_latch;
+            TRACELOG_IORQ_MARK_UNCONNECTED();
+        };
+        break;
+
 #ifdef CFG_HWEXT_HAVE_RAMDISK
     case 0x68:
     case 0x69:
@@ -163,7 +178,7 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
 #ifdef CFG_HWEXT_HAVE_RAMDISK
     case 0xea:
         /* cteme std ramdisk: 0xea */
-        if (g_ramdisk.std.connected)
+        if (RAMDISK_TEST_STD_CONNECTED)
         {
             retval = ramdisk_std_read_byte(port_lsb);
         }
@@ -199,7 +214,7 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
     case 0xf8:
     case 0xf9:
         /* cteme standardni ramdisk */
-        if (g_ramdisk.std.connected)
+        if (RAMDISK_TEST_STD_CONNECTED)
         {
             retval = ramdisk_std_read_byte(port_lsb);
         }
@@ -285,6 +300,16 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
     case 0x51:
         /* zapisujeme do Unicard */
         if (UNICARD_TEST_IS_CONNECTED)
+        {
+            unicard_write_byte(addr, value);
+            TRACELOG_IORQ_MARK_HANDLED();
+        };
+        break;
+
+    case 0x52:
+    case 0x53:
+        /* Zrcadla 50h a 51h (unicard_fw.h, mirror_ports). */
+        if (unicard_port_is_mapped(port_lsb))
         {
             unicard_write_byte(addr, value);
             TRACELOG_IORQ_MARK_HANDLED();
@@ -414,7 +439,7 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
 #ifdef CFG_HWEXT_HAVE_RAMDISK
     case 0xfa:
         /* zapisujeme na std ramdisk: 0xfa */
-        if (g_ramdisk.std.connected)
+        if (RAMDISK_TEST_STD_CONNECTED)
         {
             ramdisk_std_write_byte(addr, value);
             TRACELOG_IORQ_MARK_HANDLED();
@@ -437,7 +462,7 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
     case 0xea:
     case 0xeb:
         /* zapisujeme na std ramdisk: 0xea - 0xeb */
-        if (g_ramdisk.std.connected)
+        if (RAMDISK_TEST_STD_CONNECTED)
         {
             ramdisk_std_write_byte(addr, value);
             TRACELOG_IORQ_MARK_HANDLED();

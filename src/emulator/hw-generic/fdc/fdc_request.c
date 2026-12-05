@@ -45,12 +45,7 @@ static bool fdc_request_valid(unsigned fdc_index, unsigned drive_id)
 static void fdc_request_remount(st_FDC *fdc, unsigned drive_id)
 {
     if (!FDC_TEST_DRIVE_ID_MOUNTED(fdc, drive_id)) return;
-    /* Kopie: remount přepisuje `filename` mechaniky. */
-    char *pathdup = g_strdup(fdc_get_dsk_filepath(fdc, drive_id));
-    if (pathdup) {
-        fdc_mount_dskfile(fdc, drive_id, pathdup);
-        g_free(pathdup);
-    }
+    fdc_drive_reopen(fdc, drive_id);
 }
 
 
@@ -123,7 +118,10 @@ uint32_t fdc_request_umount(unsigned fdc_index, unsigned drive_id)
  * @brief Zásah: read-only (i[0] řadič, i[1] mechanika, i[2] hodnota).
  *
  * Volá fdc_drive_set_write_protect(). Sundání ochrany odmítnuté kvůli jiné
- * mechanice se zápisem na tentýž soubor nic nezmění a ohlásí se zprávou.
+ * mechanice se zápisem na tentýž soubor nebo jinému médiu, které do souboru
+ * zapisuje (E25b H3), nic nezmění a ohlásí se zprávou. Zprávou se ohlásí
+ * i jméno, které neoznačuje soubor načteného obrazu (E26b R3), neúspěšné
+ * nové otevření (E26b R4, E26c S1) a neúspěšné uložení předem (E26c).
  *
  * @return 0 = provedeno; -1 = odmítnuto.
  */
@@ -135,6 +133,16 @@ static int fdc_request_exec_set_readonly(const st_DEVICE_REQ_ARGS *a)
     int rc = fdc_drive_set_write_protect(fdc, drive_id, a->i[2] ? 1 : 0, &blocker);
     if (rc == -1) {
         baseui_show_message_tr(1, N_("The image is also inserted in FDD %d, which may write to it."), blocker);
+    } else if (rc == -3) {
+        baseui_show_message_tr(1, N_("Another medium writes to this image file, so it stays write-protected."));
+    } else if (rc == -4) {
+        baseui_show_message_tr(1, N_("The drive now refers to a different image file than the one it was loaded from. Re-insert the image to continue."));
+    } else if (rc == -5) {
+        baseui_show_message_tr(1, N_("The image file cannot be opened again."));
+    } else if (rc == -6) {
+        baseui_show_message_tr(1, N_("The image could not be saved, so the write protection was not changed."));
+    } else if (rc == -7) {
+        baseui_show_message_tr(1, N_("The image file cannot be opened for writing, so the drive stays write-protected."));
     }
     return (rc == 0) ? 0 : -1;
 }
@@ -152,16 +160,35 @@ uint32_t fdc_request_set_readonly(unsigned fdc_index, unsigned drive_id, int rea
 }
 
 
-/** @brief Zásah: režim úložiště (i[0] řadič, i[1] mechanika, i[3] save_first, str režim). */
+/**
+ * @brief Zásah: režim úložiště (i[0] řadič, i[1] mechanika, i[3] save_first, str režim).
+ *
+ * Se `save_first` se kopie se změnami nejdřív uloží
+ * (fdc_drive_force_save_to_file()). Když uložení selže nebo se odmítne
+ * (soubor zapisuje jiná mechanika nebo jiné médium, E26 N15), režim se
+ * nepřepne, INI se nezmění a kopie v paměti zůstane (invariant 4).
+ * Bez `save_first` se kopie CACHED se změnami uloží také předem (zavření
+ * při přepnutí by ji ukládalo a chybu jen ohlásilo); když to nejde, režim
+ * se nepřepne (E27). Kopie DISCARD se bez `save_first` zahodí.
+ * @return 0 = přepnuto, -1 = uložení selhalo, nic se nezměnilo.
+ */
 static int fdc_request_exec_set_storage_mode(const st_DEVICE_REQ_ARGS *a)
 {
     st_FDC *fdc = &g_fdc[a->i[0]];
     unsigned drive_id = (unsigned)a->i[1];
-    int rc = 0;
-    if (a->i[3] && !fdc_drive_force_save_to_file(fdc, drive_id)) rc = -1;
+    if (a->i[3] && fdc_drive_has_ram_changes(fdc, drive_id) && !fdc_drive_force_save_to_file(fdc, drive_id))
+        return -1;
+    /* Bez "Save": nové vložení mechaniku zavře a zavření kopii CACHED
+     * ukládá; selhání by tam jen ohlásilo a změny zahodilo. Uloží se proto
+     * předem a při neúspěchu se režim nezmění (E27, pravidlo dvou fází).
+     * DISCARD ("Discard and switch") a DIRECT neukládají nic. */
+    if (!a->i[3] && !fdc_sync_drive(fdc, drive_id)) {
+        baseui_show_message_tr(1, N_("The image could not be saved, so the storage mode was not changed."));
+        return -1;
+    }
     fdc_cfg_set_storage_mode(fdc, drive_id, a->str);
     fdc_request_remount(fdc, drive_id);
-    return rc;
+    return 0;
 }
 
 

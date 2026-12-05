@@ -46,6 +46,7 @@ static const en_DBGAPI_CMD s_record[] = {
     DBGAPI_CMD_CMT_TAPE_SEEK,
     DBGAPI_CMD_CMT_NEW_TAPE,
     DBGAPI_CMD_CMT_TAPE_STEP,
+    DBGAPI_CMD_UNICARD_RKEY,
 };
 
 /** @brief Příkazy vstupů (zachytí je vzorek vstupů). */

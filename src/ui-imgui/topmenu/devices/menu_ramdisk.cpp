@@ -11,6 +11,7 @@
 #include "ui-imgui/topmenu/topmenu.h"
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/mywidgets/mywidgets.h"
+#include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltipf(): bublina se zalamováním */
 
 #include "emulator/hw-generic/ramdisk/ramdisk.h"
 #include "emulator/hw-generic/ramdisk/ramdisk_request.h"
@@ -63,6 +64,25 @@ void imgui_ramdisk_std_open_file(void)
     };
 }
 
+/**
+ * @brief Řádek menu o Peziku, který ustoupil druhému zapisovateli souboru zálohy (E25c K2).
+ *
+ * Nic nenakreslí, když Pezik do zálohy zapisuje nebo zálohu nemá
+ * (ramdisk_writer_file_state() jiný než RAMDISK_FILE_SHARED). Jinak
+ * zašedlý text s bublinou: kdo může být druhým zapisovatelem a jak zápis
+ * obnovit (výslovná volba v okně Pezik nebo v menu).
+ * @param w RAMDISK_WRITER_PEZIK_68 nebo RAMDISK_WRITER_PEZIK_E8.
+ * @param text Přeložený text řádku.
+ * @pre UI vlákno uvnitř otevřeného menu ImGui, pod device_state_lock().
+ */
+static void imgui_menu_ramdisk_pezik_shared(en_RAMDISK_WRITER w, const char *text)
+{
+    if (ramdisk_writer_file_state(w, NULL) != RAMDISK_FILE_SHARED)
+        return;
+    ImGui::TextDisabled("%s", text);
+    ui_tooltipf("%s", _("Another medium (the RAM disk of the Unicard card, MZ-1R18, the other Pezik, a Quick Disk or a floppy drive) writes to the backup file of this Pezik. Changes are kept in memory only until you change the Pezik settings."));
+}
+
 void imgui_menu_ramdisk(void)
 {
     if (ImGui::BeginMenu(_L("Memory Disk")))
@@ -79,7 +99,7 @@ void imgui_menu_ramdisk(void)
             ImGui::BeginDisabled();
         };
 
-        if (MenuRadioItem(_("MZ-1R18 Compatible"), RAMDISK_TEST_STD_CONNECTED))
+        if (MenuRadioItem(_("MZ-1R18 Compatible"), RAMDISK_TEST_USER_CONNECTED))
         {
             ramdisk_request_std_set(RAMDISK_REQUEST_KEEP, RAMDISK_REQUEST_KEEP, NULL, true);
         };
@@ -89,7 +109,9 @@ void imgui_menu_ramdisk(void)
             ImGui::EndDisabled();
         };
 
-        bool pezik_is_dissabled = (RAMDISK_TEST_STD_CONNECTED);
+        /* pravidlo Pezik 0E8h / MZ-1R18 platí pro uživatelské médium; overlay
+         * karty Peziku porty uvolní (ramdisk_std_yield_external(), E23b B4) */
+        bool pezik_is_dissabled = (RAMDISK_TEST_USER_CONNECTED);
 
         if (pezik_is_dissabled)
         {
@@ -120,9 +142,31 @@ void imgui_menu_ramdisk(void)
             g_gui->showPezikSettingsWindow = true;
         };
 
+        /* soubor zálohy Peziku zapisuje jiné médium a Pezik ustoupil při
+         * startu nebo načtení snapshotu (E25b); stav nesmí být tichý (E25c K2) */
+        imgui_menu_ramdisk_pezik_shared(RAMDISK_WRITER_PEZIK_E8, _("Pezik 0xE8: backup file not written (another medium writes to the file)"));
+        imgui_menu_ramdisk_pezik_shared(RAMDISK_WRITER_PEZIK_68, _("Pezik 0x68: backup file not written (another medium writes to the file)"));
+
         ImGui::SeparatorText(_("MZ-1R18 Options"));
 
-        if (ImGui::BeginMenu(_L("Size"), RAMDISK_TEST_STD_CONNECTED))
+        /* soubor zálohy zapisuje jiné médium (E25b): záloha ustoupila při
+         * startu nebo načtení snapshotu, nezapisuje se do výslovné volby */
+        if (g_ramdisk.std.backup_detached == RAMDISK_BACKUP_DETACHED_SHARED)
+        {
+            ImGui::TextDisabled("%s", _("Backup file not written (another medium writes to the file)"));
+            ui_tooltipf("%s", _("Another medium (the RAM disk of the Unicard card, a Pezik, a Quick Disk or a floppy drive) writes to the backup file of MZ-1R18. Changes are kept in memory only until you change the MZ-1R18 settings."));
+        }
+        /* snapshot dal MZ-1R18 jiný stav než nastavení: záloha se
+         * nezapisuje, dokud uživatel nastavení nezmění (E23b B1); obsah
+         * SRAM snapshot nenese (E23c, dokumentace B1) */
+        else if (g_ramdisk.std.backup_detached)
+        {
+            ImGui::TextDisabled("%s", _("Backup file not written (state from snapshot)"));
+            ui_tooltipf("%s %s", _("The snapshot set a different MZ-1R18 connection, type or size than the settings. Changes are not saved to the backup file until you change the MZ-1R18 settings."),
+                        _("The snapshot does not contain the SRAM content: a snapshot with a different size resizes the live memory, so the changes since the last write to the backup file are lost."));
+        };
+
+        if (ImGui::BeginMenu(_L("Size"), RAMDISK_TEST_USER_CONNECTED))
         {
             if (MenuRadioItem(_("64 KB"), RAMDISK_TEST_STD_SIZE(RAMDISK_SIZE_64)))
             {
@@ -152,7 +196,7 @@ void imgui_menu_ramdisk(void)
             ImGui::EndMenu();
         }
 
-        if (ImGui::BeginMenu(_L("Type"), RAMDISK_TEST_STD_CONNECTED))
+        if (ImGui::BeginMenu(_L("Type"), RAMDISK_TEST_USER_CONNECTED))
         {
             if (MenuRadioItem(_("Unbacked RAM Disk"), RAMDISK_TEST_STD_TYPE(RAMDISK_TYPE_STD)))
             {
@@ -172,7 +216,7 @@ void imgui_menu_ramdisk(void)
             ImGui::EndMenu();
         }
 
-        if (ImGui::MenuItem(_L("RAM Disk File..."), NULL, false, RAMDISK_TEST_STD_CONNECTED))
+        if (ImGui::MenuItem(_L("RAM Disk File..."), NULL, false, RAMDISK_TEST_USER_CONNECTED))
         {
             imgui_ramdisk_std_open_file();
         };

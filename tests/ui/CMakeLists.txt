@@ -2,6 +2,10 @@
 # Hodnota nízká (testuje vendored knihovny), ale rychlé a užitečné při ImGui
 # upgrade - detekuje rozbitý backend.
 
+# Testy tohoto adresáře v režimu offline sítě karty Unicard (i přímé
+# add_test(), cmake/AddMzTest.cmake mz_tests_unicard_net_offline()).
+mz_tests_unicard_net_offline()
+
 mz_add_test(ui-smoke
     TYPE     UI
     SOURCES  test_ui_smoke.cpp

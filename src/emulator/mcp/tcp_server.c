@@ -118,6 +118,7 @@ typedef int SOCKET;             /**< @brief POSIX socket deskriptor. */
 #include "cooperation.h"
 #include "event_bus.h"
 #include "trap_manager.h"
+#include "hw-generic/unicard/unicard_net_host.h"
 
 
 /* ====================================================================== */
@@ -943,6 +944,10 @@ en_MCP_TCP_START_RESULT mcp_tcp_server_start(st_MCP_TCP_SERVER *srv,
     srv->listener_thread = t;
     g_mutex_unlock(&srv->state_mutex);
 
+    /* Program na MZ se přes síť karty Unicard nesmí spojit se serverem MCP
+     * (ani při bind na 0.0.0.0 přes adresu LAN): port je pro kartu zakázaný. */
+    unicard_net_host_set_blocked_port(port);
+
     g_print("[MCP] TCP server started on %s:%d\n", eff_bind, port);
     return MCP_TCP_START_OK;
 }
@@ -994,6 +999,7 @@ void mcp_tcp_server_stop(st_MCP_TCP_SERVER *srv)
 
     g_atomic_int_set(&srv->client_count, 0);
     srv->port = 0;
+    unicard_net_host_set_blocked_port(0);
 
     /* V1.B.3: cleanup dispatch state. Po stop už žádný request
      * nepřijde, takže dynamický supported_commands seznam můžeme

@@ -182,8 +182,12 @@
  * Zápis znaků znakového generátoru doplnil cg_chars_write (na KONEC cmd_map[]) = 259 + 1 = 260.
  * Ovládání okna Character Generator doplnilo cg_window_get, cg_window_set a cg_window_action
  * (na KONEC cmd_map[]) = 260 + 3 = 263.
+ * Fronta vzdálených kláves karty Unicard doplnila unicard_rkey (na KONEC
+ * cmd_map[]) = 263 + 1 = 264.
+ * Stav té fronty bez zásahu (čtení) doplnil unicard_rkey_status (na KONEC
+ * cmd_map[]) = 264 + 1 = 265.
  */
-#define MCP_EXPECTED_CMD_COUNT 263
+#define MCP_EXPECTED_CMD_COUNT 265
 
 
 /* ====================================================================== */

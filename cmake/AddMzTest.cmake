@@ -199,6 +199,43 @@ target_link_libraries(mz_test_core_mz800 PUBLIC
 )
 
 # ----------------------------------------------------------------------------
+# Režim offline sítě karty Unicard pro všechny testy
+#
+# Síťový kabel karty je ve výchozím INI zapojený ([UNICARD] net_cable = 1);
+# testy ale nesmí na internet a jejich běhy musí být deterministické. Vrstva
+# sítě hostitele (src/emulator/hw-generic/unicard/unicard_net_host.h) v režimu
+# offline nepoužije resolver ani sokety mimo stroj: jména jen z testovací
+# tabulky, spojení jen na loopback. Režim zapíná proměnná prostředí
+# MZ800EMU_UNICARD_NET=offline; podprocesy (emulátor spuštěný z testu
+# v Pythonu) ji dědí. MZ800EMU_UNICARD_NET_RATE=off vypne limity četnosti
+# pokusů (token bucket celého procesu): testy otevírají desítky spojení na
+# loopback rychle za sebou a jejich výsledek nesmí záviset na tempu běhu.
+# Limity samotné ověřuje test unicard_net_policy (injektovaný čas)
+# a unicard_net_host (unicard_net_host_set_rate_limit()).
+#
+# mz_tests_unicard_net_offline() naplánuje na konec zpracování aktuálního
+# adresáře (cmake_language(DEFER)) přidání proměnné všem testům, které v něm
+# vzniknou: mz_add_test() i přímé add_test(). Volá ji mz_add_test() a ručně
+# každý adresář testů, který má jen přímé add_test(). Opakované volání
+# v témže adresáři nic nepřidá.
+# ----------------------------------------------------------------------------
+function(_mz_tests_unicard_net_offline_apply)
+    get_property(_tests DIRECTORY PROPERTY TESTS)
+    foreach(_t IN LISTS _tests)
+        set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT "MZ800EMU_UNICARD_NET=offline")
+        set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT "MZ800EMU_UNICARD_NET_RATE=off")
+    endforeach()
+endfunction()
+
+function(mz_tests_unicard_net_offline)
+    get_property(_deferred DIRECTORY PROPERTY MZ_UNICARD_NET_OFFLINE_DEFERRED)
+    if(NOT _deferred)
+        set_property(DIRECTORY PROPERTY MZ_UNICARD_NET_OFFLINE_DEFERRED TRUE)
+        cmake_language(DEFER CALL _mz_tests_unicard_net_offline_apply)
+    endif()
+endfunction()
+
+# ----------------------------------------------------------------------------
 # mz_add_test(<name>
 #     TYPE <STANDALONE|LIB|EMU|UI>
 #     SOURCES <files...>
@@ -215,6 +252,9 @@ function(mz_add_test name)
         "TYPE"
         "SOURCES;LIBS;ARGS;LABELS"
         ${ARGN})
+
+    # Všechny testy adresáře v režimu offline sítě karty Unicard (viz výše).
+    mz_tests_unicard_net_offline()
 
     if(NOT ARG_TYPE)
         message(FATAL_ERROR "mz_add_test(${name}): TYPE je povinný (STANDALONE|LIB|EMU|UI)")

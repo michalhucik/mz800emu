@@ -185,6 +185,25 @@ extern "C"
      * @post Stav jako po mzarch_main_reset(); stav pauzy se nemění.
      */
     extern void mzarch_main_reset_now(void);
+
+    /**
+     * @brief Reset stroje vyvolaný emulovaným hardwarem (signál /RESET z periferie).
+     *
+     * Pro periferie, které na skutečném stroji samy stáhnou /RESET (karta
+     * Unicard: BOOT, GDGSYNC). Nastaví stejný příznak jako žádost z UI, ale
+     * mimo záznam vstupů (nevolá replay_divert_reset_request()): reset je
+     * důsledek emulace, při přehrání záznamu ho vyvolá tatáž instrukce
+     * a hlavní smyčka ho provede na začátku další instrukce, tedy ve stejném
+     * bodě jako při záznamu. Do souboru záznamu se nezapisuje.
+     *
+     * Bez inicializované platformy (mutex žádosti ještě neexistuje) nedělá nic.
+     * @pre Emulátorové vlákno (obsluha portu uvnitř instrukce).
+     * @post g_mzarch_main.reset_request je true; reset proběhne před další
+     *       instrukcí (mzarch_main_reset(), mimo jiné i unicard_reset()).
+     *       Na rozdíl od resetu z UI nezruší běh na snímky (MCP run(frames)):
+     *       cíl ve snímcích platí dál (gdg_reset() čítač snímků nenuluje).
+     */
+    extern void mzarch_main_hw_reset_request(void);
     extern void mzarch_main_insideop_iorq(void);
     extern void mzarch_main_insideop_mreq(void);
     extern void mzarch_main_insideop_mreq_e00x(void);
@@ -332,7 +351,7 @@ extern "C"
      *
      * Invariant (ARCHITEKTURA oddíl 7, měření S3): na hranici (v bráně před
      * instrukcí i na vstupu do pauzy) jsou příznaky ohlášení konce snímku
-     * (bod B_f záznamu vstupů, per-frame háčky debuggeru) nulové, protože je
+     * (bod B_f záznamu vstupů, bod B_f sítě karty Unicard, per-frame háčky debuggeru) nulové, protože je
      * per-event blok vyřídí hned za instrukcí, která konec snímku zpracovala.
      * Checkpoint uprostřed snímku spoléhá na to, že tyto příznaky nenese.
      *

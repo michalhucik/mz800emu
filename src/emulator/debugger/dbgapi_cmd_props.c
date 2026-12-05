@@ -146,6 +146,10 @@ static const st_DBGAPI_CMD_PROPS s_cmd_props[DBGAPI_CMD_COUNT] = {
     /* Dávka zápisů do regionů (okno PCG Editor): v záznamu jako událost
      * regions_write_multi, přehraje se stejnou cestou. */
     [ DBGAPI_CMD_REGIONS_WRITE_MULTI ] = { DBGAPI_CMD_KIND_MUTATES, REPLAY_DBG_RECORD },
+    /* Vzdálené klávesy karty Unicard: vnější vstup, záznam ho uloží jako událost dbg. */
+    [ DBGAPI_CMD_UNICARD_RKEY ] = { DBGAPI_CMD_KIND_MUTATES, REPLAY_DBG_RECORD },
+    /* Jen stav fronty: čtení, v záznamu nic a revize se nezvedne. */
+    [ DBGAPI_CMD_UNICARD_RKEY_STATUS ] = { DBGAPI_CMD_KIND_READ, REPLAY_DBG_ALLOW },
     [ DBGAPI_CMD_GET_SPEED ] = { DBGAPI_CMD_KIND_READ, REPLAY_DBG_ALLOW },
     [ DBGAPI_CMD_SET_SPEED ] = { DBGAPI_CMD_KIND_RUN_CONTROL, REPLAY_DBG_ALLOW },
     [ DBGAPI_CMD_BOOKMARK_ADD ] = { DBGAPI_CMD_KIND_DEBUG_CONFIG, REPLAY_DBG_ALLOW },

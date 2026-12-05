@@ -133,13 +133,14 @@ starts right there with `begin_reason`:
 | Reason | What |
 |--------|------|
 | `state_changed` | a write to memory, registers, CPU flags or ports, or input, from the debugger or MCP in a pause **between** frame boundaries (e.g. after a step or a breakpoint); also commands that load programs (`emu_media_run_mzf`, `emu_media_load_mzf`, ...). A **soft** boundary: the past stays reachable (below) |
-| `device_changed` | media inserted or ejected, peripherals, the tape opened, edited or saved, the CMT hack choosing a file, a change through the Devices menu |
+| `device_changed` | media inserted or ejected, peripherals, the tape opened, edited or saved, the CMT hack choosing a file, a change through the Devices menu (not the Unicard network cable, see below) |
 | `settings_changed` | settings, platform, CMT hack setting, autotype delays changed while autotype runs |
 | `snapshot_loaded` | Load Snapshot, Quick Load, `emu_snapshot_load*` |
 | `bp_action` | a breakpoint action `poke` or `set` |
 | `media_written` | the program wrote to a floppy, Quick Disk, IDE8, or started a tape recording into a file |
 | `reset` | a reset that the history did not record (in a pause, from the debugger, starting an MZF) |
 | `unicard_sd`, `qdisk_virtual`, `printer` | a write to the Unicard SD card, to a virtual Quick Disk directory, printer output into a file |
+| `unicard_net` | the Unicard network data of one history axis exceeded 64 MB (the network itself goes on) |
 
 A write while the emulation runs (applied at the next frame boundary) and
 a write in a pause **at** a frame boundary (after `emu_run(frames=N)`) are
@@ -148,6 +149,23 @@ running is recorded too.
 
 A step back cannot cross a cut, except `state_changed`: it stops at
 `begin_step` with `history_begin`.
+
+**Unicard network:** network activity of the card (connections, data,
+name queries, the link) is no cut, nor is plugging in or unplugging the
+network cable (menu, `emu_settings_set` of `UNICARD/net_cable`): the card
+sees it as a `link` fact and the history keeps it. Changing the cable in
+the past truncates the history there and goes on live, like a write in
+the past (over MCP with `on_history_change: "truncate"`). The history keeps what the network
+delivered to the card; in the past the card gets it again from the history
+and no socket is used (the server sees nothing). The real connections wait
+meanwhile: going forward to the point where the step back started (Continue,
+a step, `emu_replay_goto` to the end) the card goes on with them, data the
+server sent in the meantime arrive. Going on from an earlier point (an input
+or a write in the past that truncates the history, a cut) is a network
+outage: the connections and pending name queries fail as if the server had
+gone down (TCP state 3). The same when a run that does not stop there
+(`emu_run_until_ticks`, a step over across it) passes that point and the
+card calls the network after it.
 
 **Soft boundary (`state_changed`):** a write in a pause between frame
 boundaries does not drop the past. The history before it is kept as an
@@ -336,7 +354,8 @@ instruction that broke it.
   replayed steps.
 - **Unicard clock:** while the background history runs, the Unicard RTC
   counts from the host time at its start plus the emulated time (as in a
-  recording); the joystick is read once per frame.
+  recording; the NTP time of card 0.37 too); the joystick is read once per
+  frame.
 - **Media (replay):** a checkpoint taken before a write to a disk, Quick
   Disk, IDE8 or tape file cannot be used; the step back then replays from
   the start of the recording (as `emu_replay_seek` does).

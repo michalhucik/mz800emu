@@ -414,6 +414,109 @@ na rozhraní tiskárny; plotter je připojený, dokud je okno otevřené. Okno
 ukazuje kresbu a uloží ji jako obrázek PNG. Podrobnosti viz
 [`devices/plotter.md`](devices/plotter.md).
 
+## Memory Disk MZ-1R18 a snapshoty
+
+Snapshot uchová stav stroje, i připojení, typ a velikost RAM disku MZ-1R18,
+ne ale obsah jeho SRAM (ten je v záložním souboru). Když načtený snapshot
+nastaví jiné připojení, typ nebo velikost než nastavení (menu HW & Devices >
+Memory Disk, INI [RAMDISK] mr1r18_*), emulátor do konce relace přestane
+záložní soubor zapisovat: změny, které program v SRAM udělá, se neuloží při
+ukončení, odpojení ani změně nastavení a záložní soubor si zachová délku
+i obsah. Menu Memory Disk pak ukazuje "Backup file not written (state from
+snapshot)", na konzoli je o tom řádek a MCP pošle událost
+ramdisk.backup_detached. Zápis se vrátí, až nastavení MZ-1R18 sami změníte
+v menu Memory Disk (nový start vezme nastavení znovu z INI): RAM disk znovu načte záložní soubor a zapisuje do něj jako
+obvykle. Protože obsah SRAM snapshot nenese, načtení snapshotu s jinou
+velikostí přizpůsobí živou paměť (zkrátí ji nebo doplní FFh) a změny od
+posledního zápisu do záložního souboru (ukončení, odpojení, změna
+nastavení) se ztratí. Snapshot se stejným připojením, typem a velikostí jako nastavení
+nemění nic. Stav se ukládá do snapshotu, takže ho zachová i pozdější
+snapshot nebo krok zpět.
+
+Totéž platí pro Pezik se zálohou (0E8h i 68h): když snapshot Pezik připojí
+nebo odpojí jinak, než je v nastavení, záložní soubor se do výslovné změny
+nastavení Peziku nezapisuje (konzole, událost ramdisk.backup_detached s polem
+device). Snapshot s Pezikem 0E8h vyřeší sdílené porty s MZ-1R18 stejně jako
+připojení Peziku z menu: připojené MZ-1R18 má přednost (Pezik 0E8h zůstane
+odpojený), RAM disk karty Unicard se nejdřív zapíše na kartu SD a uvolní
+porty, a když zapsat nejde, zůstane a Pezik 0E8h se nepřipojí.
+
+## Jeden soubor, jeden zapisovatel
+
+Do jednoho souboru na disku počítače zapisuje nejvýš jedno médium: záloha
+MZ-1R18, RAM disk karty Unicard, záloha Peziku 0E8h a 68h, obraz Quick Disku
+a diskety. Tentýž soubor se pozná i přes jinou cestu nebo pevný odkaz.
+Médium, které do souboru nezapisuje (disketa v režimu discard, RAM disk karty
+s Read-only SD, záloha, která se nezapisuje), soubor nedrží.
+
+Quick Disk a disketa, které soubor dostanou později než jiné médium, které
+do něj už zapisuje, ho dostanou chráněný proti zápisu (program ochranu vidí).
+Ochrana platí do vysunutí; odchod prvního média ji nezruší. Quick Disk nebo
+disketa, které jste sami chránili proti zápisu, soubor nedrží; když ochranu
+zrušíte a do souboru mezitím zapisuje jiné médium, emulátor to odmítne
+se zprávou a ochrana i volba v nastavení zůstanou.
+
+Médium, které drží obraz v paměti, tuto kopii nikdy nezapíše přes novější
+data jiného média. Když Quick Disku nebo disketě zrušíte ochranu proti
+zápisu, nejdřív znovu načtou soubor obrazu (jiné médium do něj mezitím mohlo
+zapsat); když soubor nejde znovu načíst nebo má jinou délku, ochrana zůstane.
+Quick Disk nebo disketa v režimu discard neuloží své změny volbou **Save and
+switch**, dokud do souboru zapisuje jiné médium: emulátor ukáže zprávu
+a režim i změny zůstanou, jak byly. Když připojenému Peziku nebo MZ-1R18
+zvolíte jiný záložní soubor, emulátor nejdřív zapíše paměť do dosavadní
+zálohy a pak načte novou (FFh tam, kde nový soubor chybí nebo je kratší);
+nový soubor nikdy nedostane obsah dosavadního. Když nový záložní soubor
+existuje, ale nejde přečíst (zamčený jiným programem, bez práva čtení),
+emulátor změnu odmítne se zprávou a RAM disk zůstane, jak byl; stejně
+připojení odpojeného RAM disku. Zálohu, kterou nejde přečíst při startu,
+emulátor do výslovné změny nastavení nezapisuje (jako po snapshotu), takže
+ji prázdná paměť nepřepíše.
+Když paměť MZ-1R18 nebo Peziku nejde zapsat do záložního souboru (soubor
+jen pro čtení, plný disk), změnu v menu Memory Disk nebo v okně Pezik
+Settings, která by paměť zahodila (jiný záložní soubor, typ nebo velikost,
+odpojení), emulátor odmítne se zprávou: paměť, připojení i nastavení
+zůstanou. Při ukončení emulátoru chybu jen ohlásí. Zrušení ochrany
+diskety nebo Quick Disku se odmítne, když mechanika teď ukazuje na jiný
+soubor, než ze kterého byl obraz načten (po snapshotu přehrání záznamu
+vstupů). Změna ochrany diskety obraz znovu otevírá: když jeho změny nejde
+uložit nebo soubor nejde znovu otevřít (smazaný soubor), emulátor ji
+odmítne se zprávou a mechanika obraz drží dál. Když obraz nejde přečíst
+až při novém otevření, mechanika zůstane prázdná, ale nastavení si cestu
+i dosavadní ochranu ponechá.
+
+Zapnutí ochrany Quick Disku nebo diskety, které zapisují, nejdřív uloží
+jejich neuložené změny; když to nejde, ochrana se nezapne a změny zůstanou
+v paměti. Zrušení ochrany pak znovu načte jen kopii bez vlastních změn.
+V režimu direct zrušení ochrany nejdřív otevře soubor pro zápis; když to
+nejde (soubor zamčený nebo jen pro čtení až po vložení), ochrana zůstane.
+Soubor jen pro čtení už při vložení mechaniku chrání dál a zrušení jen
+uloží volbu. Stejně přepnutí režimu ukládání
+z cached: když změny nejde uložit, režim se nezmění. Vložení jiného obrazu
+Quick Disku přes vložený obraz dosavadní obraz nejdřív zavře a uloží jako
+vysunutí.
+
+RAM disk ochranu proti zápisu nemá, a tak soubor, do kterého už zapisuje
+jiné médium, nedostane. Volbu MZ-1R18 nebo Peziku v menu a v okně Pezik
+Settings emulátor odmítne se zprávou a nezmění nic. Příkaz karty MOUNT 4
+takového obrazu skončí chybou, kterou program vidí, a dosavadní RAM disk
+zůstane. Při startu emulátoru a při načtení snapshotu emulátor stav nastavit
+musí: MZ-1R18 nebo Pezik ustoupí (pracuje dál, ale záložní soubor se
+nezapisuje, dokud jeho nastavení nezměníte) a RAM disk karty ustoupí jen
+Quick Disku nebo disketě (změny zůstanou v paměti, dokud karta obraz znovu
+nepřipojí, i když Quick Disk nebo disketa mezitím odejdou: soubor může mít
+novější data). Na konzoli je o každém odmítnutí a ustoupení řádek. Stav je
+vidět i v emulátoru: ustoupení MZ-1R18 a Peziku ukazuje menu Memory Disk
+(Pezik i okno Pezik Settings), odmítnutý obraz a ustoupení RAM disku karty
+menu Unicard.
+
+## Karta Unicard
+
+Karta Unicard s kartou SD (adresář na disku počítače) a volbou firmwaru:
+uc1 a uc3 0.37 na MZ-800, uc3 0.26 na MZ-700 a MZ-1500 (menu HW & Devices >
+Unicard). Firmware, karta SD, zavedení manažeru, jednotky karty, síť karty
+(síťový kabel je ve výchozím stavu zapojený) a rozdíly proti skutečné kartě
+viz [devices/unicard.md](devices/unicard.md).
+
 ## Rozšiřující jednotky (MZ-700)
 
 Emulátor MZ-700 umí připojit volitelné rozšiřující jednotky skutečného MZ-700

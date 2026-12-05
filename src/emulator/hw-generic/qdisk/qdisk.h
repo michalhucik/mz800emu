@@ -248,14 +248,18 @@ typedef struct st_QDISK
      *   fs_readonly   = runtime auto-detekce z filesystému (W_OK access);
      *                   1 také pro obraz QDF (emulátor ho umí jen číst,
      *                   qdisk_qdf.h)
-     *   readonly      = efektivní (= user_readonly || fs_readonly)
+     *   shared_readonly = ochrana kvůli sdílení: do souboru už zapisuje jiné
+     *                   médium (RAM disk, FDD, druhá mechanika karty; E25 P2,
+     *                   mediafile_writer.h); stav běhu, do INI se neukládá
+     *   readonly      = efektivní (= user_readonly || fs_readonly || shared_readonly)
      *
      * Status flag QDSTS_IMG_READONLY i handler.status READ_ONLY bit reflektují
      * efektivní hodnotu. Pole se přepočítává v qdisk_open_image() a v
      * qdisk_set_write_protected(); v qdisk_close() se vynulují. */
     int user_readonly;         /**< persistentní user pref (mirror CFGELM mz1f11_write_protected) */
     int fs_readonly;           /**< runtime: soubor nemá W_OK přístup, nebo jde o obraz QDF (jen pro čtení) */
-    int readonly;              /**< efektivní = user_readonly || fs_readonly */
+    int shared_readonly;       /**< 1 = soubor obrazu má při vložení jiného zapisovatele (E25 P2); vynuluje zavření obrazu a zrušení ochrany bez jiného zapisovatele */
+    int readonly;              /**< efektivní = user_readonly || fs_readonly || shared_readonly */
 
     /* Fáze 3 (qdisk-rewrite): volba storage mode (CACHED / DIRECT / DISCARD).
      * Hodnota se čte z CFGELM mz1f11_storage_mode v qdisk_open_image() a řídí
@@ -303,7 +307,16 @@ extern "C"
     void qdisk_open(void);
     void qdisk_ui_mount(void);
     void qdisk_umount(void);
-    void qdisk_set_write_protected(int value);
+    /** @brief Ochrana proti zápisu podle volby uživatele; viz Doxygen v qdisk.c (0 = provedeno, -1 = jiný zapisovatel, -2 = obraz nejde znovu načíst, -3 = jméno označuje jiný soubor). */
+    int qdisk_set_write_protected(int value);
+    /**
+     * @brief Uloží jen volbu ochrany proti zápisu do nastavení (`mz1f11_write_protected`).
+     *
+     * Vložený obraz se nemění; volbu převezme až příští otevření obrazu
+     * (MCP media_insert před qdisk_mount_path()).
+     * @param value 1 = chránit, 0 = nechránit.
+     */
+    void qdisk_store_write_protected_pref(int value);
     void qdisk_create_image(char *filename);
     void qdisk_activate_unicard_boot_loader(void);
     void qdisk_deactivate_unicard_boot_loader(void);
@@ -422,6 +435,9 @@ extern "C"
      *
      * Veřejný obal nad interním flush helperem. Provede save pouze pokud
      * `qdisk_drive_has_unsaved_changes()` vrací 1; jinak no-op s návratem 1.
+     * Obraz DIRECT (souborový handler) nemá kopii k uložení: jeho zápisy
+     * se dopíší z vyrovnávací paměti stdio (generic_driver_flush_file(),
+     * E28 N23), aby je předání souboru jinému médiu mělo v souboru.
      * Po úspěšném flushi se `memspec.updated` vynuluje. Volat z UI vrstvy
      * (Save now), lifecycle hooků (close, motor-off, exit) a snapshot
      * save pre-flush.
@@ -432,8 +448,10 @@ extern "C"
      * `memspec.updated` zůstane a uživatel dostane zprávu
      * (baseui_show_message_tr(); u obrazu z paměti jen záznam na stderr).
      *
-     * @return 1 = OK (uloženo, nebo nebylo co), 0 = chyba zápisu nebo zápis
-     *         odmítnutý kvůli jinému cílovému souboru.
+     * @return 1 = OK (uloženo nebo dopsáno, nebo nebylo co), 0 = chyba zápisu
+     *         (i krátký zápis, chyba fflush() nebo fclose(), E28 N25),
+     *         nebo zápis odmítnutý kvůli jinému cílovému souboru; změny pak
+     *         zůstanou s příznakem `updated` a volající přechod odmítne.
      * @pre Emu vlákno, pozastavená emulace nebo ukončování.
      */
     int qdisk_sync_drive(void);
@@ -448,10 +466,17 @@ extern "C"
      * kde user explicitně chce uložit i přes aktuální DISCARD nastavení.
      *
      * Stejná pojistka cílového souboru jako u qdisk_sync_drive(): do jiného
-     * souboru, než ze kterého byl obraz načten, se nezapíše nic.
+     * souboru, než ze kterého byl obraz načten, se nezapíše nic. Nezapíše
+     * se nic ani tehdy, když soubor zapisuje jiné médium (FDD, RAM disk,
+     * druhá mechanika karty; E26 N15, se zprávou uživateli): kopie v paměti
+     * je starší než jeho zápisy. Mechanika karty Unicard s obrazem ze
+     * souboru (`QDISK_TEST_TYPE_UNICARD`) kopii neukládá nikdy (E26b R1,
+     * se zprávou uživateli): kopii má jen s Read-only SD a ta se na SD
+     * nesmí dostat. Kopie i příznak změn se při odmítnutí nemění.
      *
      * @return 1 = OK, 0 = neaplikovatelné (no handler / file / RO), zápis
-     *         odmítnutý kvůli jinému cílovému souboru, nebo chyba zápisu.
+     *         odmítnutý kvůli jinému cílovému souboru, jinému
+     *         zapisovateli nebo mechanice karty, nebo chyba zápisu.
      * @pre Emu vlákno nebo pozastavená emulace.
      */
     int qdisk_drive_force_save_to_file(void);
@@ -496,6 +521,165 @@ extern "C"
      * připojená; stav přejde na "bez disku". Původní obraz vrátí qdisk_open().
      */
     void qdisk_umount_keep_cfg(void);
+
+    /**
+     * @brief Stav Z80 SIO a hlavy druhé mechaniky (qdisk_aux_*) pro snapshot zařízení.
+     *
+     * Obraz ani jeho cesta v něm nejsou (cestu drží zařízení, které mechaniku
+     * zapojilo, obsah je v souboru). `status` nese jen QDSTS_HEAD_HOME
+     * a QDSTS_IMG_SYNC; připravenost určuje otevřený obraz.
+     */
+    typedef struct st_QDISK_SIO_STATE {
+        uint8_t reg_addr[2];    /**< Ukazatel registru kanálu A a B (0 až 7). */
+        uint8_t wreg[2][8];     /**< Zapisovatelné registry WR0 až WR7 kanálu A a B. */
+        uint8_t rreg[2][3];     /**< Čtené registry RR0 až RR2 kanálu A a B. */
+        uint8_t status;         /**< Bity QDSTS_*. */
+        uint32_t image_position; /**< Pozice hlavy v obrazu (nejvýš QDISK_IMAGE_MAX_SIZE + 1). */
+        uint16_t out_crc16;     /**< Stav součtu odchozích dat. */
+    } st_QDISK_SIO_STATE;
+
+    /**
+     * @brief Otevře obraz ve druhé mechanice Quick Disk (zařízení s vlastním Quick Diskem).
+     *
+     * Druhá mechanika má stejný model SIO a média jako hlavní (g_qdisk), ale
+     * nemá nastavení, menu ani okno: připojuje ji zařízení, které ji nese
+     * (Unicard s Quick Diskem na vlastních portech), a mapa portů stroje ji
+     * obsluhuje jen při qdisk_aux_is_ready(). Obraz se otevře pro čtení
+     * i zápis v režimu DIRECT (zápis rovnou do souboru, vypnutí motoru
+     * a zavření udělá fflush()); zápis ukončí osu historie (řez `unicard_sd`).
+     * Soubor s jiným zapisovatelem se vloží jako kopie v paměti
+     * (qdisk_aux_open_ex(), E25 P2). Předchozí obraz se nejdřív zavře, SIO a hlava jsou ve stavu po zapnutí.
+     *
+     * @param path Cesta v UTF-8 (zkopíruje se), NULL nebo "" = jen zavřít.
+     * @return 0 = obraz otevřený; -1 = bez obrazu (prázdná cesta, soubor nejde
+     *         otevřít pro čtení i zápis), mechanika je pak prázdná.
+     * @pre Emu vlákno nebo pozastavená emulace.
+     */
+    int qdisk_aux_open(const char *path);
+
+    /**
+     * @brief Jako qdisk_aux_open(), s volbou kopie v paměti.
+     *
+     * @param path Cesta v UTF-8, NULL nebo "" = jen zavřít.
+     * @param discard 0 = DIRECT (zápis rovnou do souboru, jako
+     *        qdisk_aux_open()); 1 = DISCARD: obraz se načte do paměti
+     *        a zápisy emulovaného programu se do souboru nikdy nedostanou
+     *        (karta Unicard s Read-only SD). Soubor, do kterého už zapisuje
+     *        jiné médium (mediafile_writer.h, hlavní mechanika), se vloží
+     *        jako DISCARD i při 0 (E25 P2).
+     * @return 0 = obraz otevřený; -1 = bez obrazu (mechanika prázdná).
+     * @pre Emu vlákno nebo pozastavená emulace.
+     */
+    int qdisk_aux_open_ex(const char *path, int discard);
+
+    /**
+     * @brief Kopie média mechaniky karty a poloha hlavy.
+     *
+     * U obrazu v paměti (CACHED, DISCARD, obraz z paměti) obsah paměti, u
+     * DIRECT obsah souboru po fflush() (přes generic_driver_read()).
+     * @param aux 0 = hlavní mechanika (g_qdisk), jinak druhá (qdisk_aux_*).
+     * @param[out] size Velikost kopie (0 bez média).
+     * @param[out] pos Poloha hlavy (`image_position`), může být NULL.
+     * @return Nová kopie (g_free), NULL = mechanika bez média nebo chyba čtení.
+     * @pre Emu vlákno nebo pozastavená emulace.
+     */
+    uint8_t *qdisk_card_medium_copy(int aux, uint32_t *size, uint32_t *pos);
+
+    /**
+     * @brief Médium mechaniky karty se přestane zapisovat do souboru (Read-only SD za běhu).
+     *
+     * DIRECT: obsah souboru se načte do paměti a obraz pokračuje v režimu
+     * DISCARD; CACHED: nejdřív se zapíše (změny z doby před přepnutím patří
+     * do souboru), pak DISCARD. Jméno, identita souboru, ochrana, SIO, hlava
+     * a stav mechaniky se nemění.
+     * @param aux 0 = hlavní mechanika, jinak druhá.
+     * @return 1 = médium je v režimu DISCARD, 0 = bez média nebo chyba
+     *         (při chybě alokace zůstane mechanika bez média).
+     * @pre Emu vlákno nebo pozastavená emulace.
+     */
+    int qdisk_card_to_discard(int aux);
+
+    /**
+     * @brief Vloží do mechaniky karty médium z paměti bez souboru (karta bez média).
+     *
+     * Zapisovatelné (bez ochrany proti zápisu), režim DISCARD, `file_backed`
+     * = 0: zápisy zůstanou v paměti, do souboru nejdou nikdy. Registry SIO,
+     * poloha hlavy, bity HEAD_HOME a SYNC a součet odchozích dat zůstanou
+     * (u druhé mechaniky jen, když měla médium; jinak je nastaví volající
+     * přes qdisk_aux_sio_state_set()). Hlavní mechanika musí být připojená.
+     * @param aux 0 = hlavní mechanika, jinak druhá.
+     * @param data Obsah média (zkopíruje se), nesmí být NULL.
+     * @param size Velikost v bajtech (> 0).
+     * @param label Jméno pro `filename` a UI.
+     * @return 1 = vloženo, 0 = chyba (hlavní: nepřipojená; alokace).
+     * @pre Emu vlákno nebo pozastavená emulace.
+     */
+    int qdisk_card_open_buffer(int aux, const uint8_t *data, uint32_t size, const char *label);
+
+    /**
+     * @brief Zavře obraz druhé mechaniky (fflush() a zavření souboru), SIO do stavu po zapnutí.
+     * @post qdisk_aux_is_ready() == 0.
+     * @pre Emu vlákno nebo pozastavená emulace.
+     */
+    void qdisk_aux_close(void);
+
+    /**
+     * @brief Zapisovatel souboru mezi mechanikami Quick Disku pro ostatní média (E25 P2, mediafile_writer.h).
+     *
+     * Hlavní mechanika: obraz ze souboru (`file_backed`) bez ochrany proti
+     * zápisu a mimo režim DISCARD. Druhá mechanika karty: obraz ze souboru
+     * mimo režim DISCARD (DIRECT zapisuje rovnou do souboru). Jen porovnává
+     * uložené identity, na souborový systém nesahá.
+     *
+     * @param id Identita souboru (NULL nebo prázdná = NULL).
+     * @return Anglický popis zapisovatele, NULL = žádná mechanika.
+     * @pre Emu vlákno nebo inicializace.
+     */
+    extern const char *qdisk_file_writer(const st_FDC_FILEID *id);
+
+    /**
+     * @brief Má druhá mechanika otevřený obraz (zařízení dekóduje její porty)?
+     * @return 1 = ano, 0 = ne.
+     */
+    int qdisk_aux_is_ready(void);
+
+    /**
+     * @brief Cesta obrazu ve druhé mechanice.
+     * @return Cesta (vlastní ji qdisk.c, platí do dalšího qdisk_aux_open() / _close()),
+     *         NULL bez obrazu.
+     */
+    const char *qdisk_aux_filename(void);
+
+    /**
+     * @brief Čtení registru SIO druhé mechaniky (jako qdisk_read_byte()).
+     * @param SIO_addr Adresa registru (bity 0 a 1 portu).
+     * @return Hodnota na sběrnici.
+     * @pre qdisk_aux_is_ready() (jinak port nikdo nedekóduje).
+     */
+    uint8_t qdisk_aux_read_byte(en_QDSIO_ADDR SIO_addr);
+
+    /**
+     * @brief Zápis do registru SIO druhé mechaniky (jako qdisk_write_byte(), bez záznamu hwlog).
+     * @param SIO_addr Adresa registru (bity 0 a 1 portu).
+     * @param value Hodnota.
+     * @pre qdisk_aux_is_ready().
+     */
+    void qdisk_aux_write_byte(en_QDSIO_ADDR SIO_addr, uint8_t value);
+
+    /**
+     * @brief Stav SIO a hlavy druhé mechaniky (snapshot zařízení).
+     * @param[out] st Výstup; bez obrazu stav po zavření.
+     */
+    void qdisk_aux_sio_state_get(st_QDISK_SIO_STATE *st);
+
+    /**
+     * @brief Nastaví stav SIO a hlavy druhé mechaniky (načtení snapshotu zařízení).
+     *
+     * Jen s otevřeným obrazem (qdisk_aux_open() před tím), jinak nic.
+     * Pozice hlavy se omezí na QDISK_IMAGE_MAX_SIZE + 1.
+     * @param st Stav (qdisk_aux_sio_state_get()).
+     */
+    void qdisk_aux_sio_state_set(const st_QDISK_SIO_STATE *st);
 #endif
 
 #ifdef __cplusplus

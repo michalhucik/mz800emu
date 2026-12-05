@@ -56,26 +56,27 @@ extern "C" {
  * clear. Ownership prvků náleží ctx (g_strdup kopie).
  */
 /**
- * @brief Styl plnění pole offset 9, per-firmware Unicard.
+ * @brief Styl plnění pole offset 9 FILINFO podle varianty FatFs.
  *
- * Oba firmware běží jiný FatFS s jinou sémantikou pole na guest offsetu 9:
+ * Varianty se liší sémantikou pole na guest offsetu 9:
  *
- * - @ref UNICARD_SFN_STYLE_UC3: Unicard3 (FatFS R0.13a). Offset 9 =
- *   FatFS `altname` (SFN). Vždy velká písmena. Pro jméno, které je samo
- *   validní 8.3 ve velkých písmenech bez LFN/case info, je pole PRÁZDNÉ
- *   (`get_fileinfo` altname[0]=0).
+ * - @ref UNICARD_SFN_STYLE_R013A_FILLED: FatFS R0.13a `altname` (SFN), vždy
+ *   velká písmena, ALE vždy vyplněný - pravidlo FatFs "prázdné altname pro
+ *   jméno, které je samo validní 8.3 ve velkých písmenech bez LFN/case info"
+ *   se záměrně nepoužívá (idealizovaná varianta, skutečná FatFs R0.13a
+ *   by pole nechala prázdné).
  *
- * - @ref UNICARD_SFN_STYLE_UC1: MZ800UKP1 rev 60 (FatFS R0.09). Offset 9 =
- *   FatFS `fname` (8.3). VŽDY vyplněné, s aplikovanou velikostí písmen z NT
- *   flagů (`seesharp.mzf` zůstane malými). Lossy jména -> `BASE~N.EXT`.
+ * - @ref UNICARD_SFN_STYLE_R009: FatFS R0.09 `fname` (8.3). VŽDY vyplněné,
+ *   s aplikovanou velikostí písmen z NT flagů (`seesharp.mzf` zůstane
+ *   malými). Lossy jména -> `BASE~N.EXT`.
  *
  * Příklad rozdílu (`seesharp.mzf` / `SAPO-P.MZF`):
- *   UC1 -> `seesharp.mzf` / `SAPO-P.MZF`
- *   UC3 -> `SEESHARP.MZF` / "" (prázdné)
+ *   R009         -> `seesharp.mzf` / `SAPO-P.MZF`
+ *   R013A_FILLED -> `SEESHARP.MZF` / `SAPO-P.MZF`
  */
 typedef enum en_UNICARD_SFN_STYLE {
-    UNICARD_SFN_STYLE_UC3 = 0,  /**< FatFS R0.13a altname (uppercase, prázdné pro čisté 8.3) */
-    UNICARD_SFN_STYLE_UC1 = 1   /**< FatFS R0.09 fname (8.3 s case, vždy vyplněné) */
+    UNICARD_SFN_STYLE_R013A_FILLED = 0,  /**< FatFS R0.13a altname (uppercase), vždy vyplněný */
+    UNICARD_SFN_STYLE_R009 = 1   /**< FatFS R0.09 fname (8.3 s case, vždy vyplněné) */
 } en_UNICARD_SFN_STYLE;
 
 typedef struct st_UNICARD_SFN_CTX {
@@ -107,10 +108,10 @@ extern void unicard_sfn_ctx_clear ( st_UNICARD_SFN_CTX *ctx );
  * těla a ~N kolizní číslování jsou pro oba styly společné; liší se jen
  * převod 11-bytového SFN na výstup dle @p style:
  *
- * - @ref UNICARD_SFN_STYLE_UC3 (FatFS R0.13a altname): velká písmena;
+ * - @ref UNICARD_SFN_STYLE_R013A_FILLED (FatFS R0.13a altname): velká písmena;
  *   prázdný řetězec pro čistě 8.3 jméno ve velkých písmenech bez case info
  *   (`Y2K.MZF` -> "").
- * - @ref UNICARD_SFN_STYLE_UC1 (FatFS R0.09 fname): vždy vyplněné, s
+ * - @ref UNICARD_SFN_STYLE_R009 (FatFS R0.09 fname): vždy vyplněné, s
  *   aplikovanou velikostí písmen z NT flagů (`seesharp.mzf` -> `seesharp.mzf`,
  *   `Y2K.MZF` -> `Y2K.MZF`).
  *
@@ -129,10 +130,10 @@ extern void unicard_sfn_ctx_clear ( st_UNICARD_SFN_CTX *ctx );
  * (velká i malá uniform-case jména jdou do FAT bez LFN entry).
  *
  * @param name_utf8     vstupní jméno (basename, UTF-8/ASCII, bez cesty)
- * @param style         styl plnění offset 9 (per-firmware)
+ * @param style         styl plnění offset 9 (varianta FatFs)
  * @param ctx           kolizní kontext (nesmí být NULL); modifikován
  * @param out_altname   výstupní buffer min. 13 bytů; NUL-terminovaný
- *                      display alias nebo "" (jen UC3 pro čisté 8.3)
+ *                      display alias
  * @param out_has_lfn   volitelný (může být NULL); TRUE pokud jméno
  *                      potřebuje LFN entry (NS_LFN), jinak FALSE
  *

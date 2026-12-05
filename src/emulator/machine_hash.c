@@ -250,15 +250,17 @@ static void mh_inputs(GChecksum *cs)
 static void mh_ramdisk(GChecksum *cs, bool content)
 {
 #if CFG_HWEXT_HAVE_RAMDISK
+    /* aktivní médium MZ-1R18 (overlay karty, jinak uživatelské; E23) */
     const st_RAMDISKSTD *s = &g_ramdisk.std;
-    mh_u32(cs, s->connected);
-    mh_u32(cs, (uint32_t)s->type);
-    mh_u32(cs, (uint32_t)s->size);
+    const st_RAMDISKMEDIUM *m = ramdisk_std_active();
+    mh_u32(cs, m->connected);
+    mh_u32(cs, (uint32_t)m->type);
+    mh_u32(cs, (uint32_t)m->size);
     mh_u32(cs, s->offset);
     mh_u32(cs, s->bank);
-    if (content && s->connected && s->memory)
+    if (content && m->connected && m->memory)
     {
-        mh_content(cs, s->memory, ((size_t)s->size + 1) * MACHINE_HASH_RAMDISK_BANK);
+        mh_content(cs, m->memory, ((size_t)m->size + 1) * MACHINE_HASH_RAMDISK_BANK);
     };
     for (int i = 0; i < 2; i++)
     {
@@ -334,12 +336,14 @@ bool machine_hash_part(en_MACHINE_HASH_PART part, unsigned flags, char *out_hex)
         case MACHINE_HASH_INPUTS:
         case MACHINE_HASH_RAMDISK:
         case MACHINE_HASH_CMT:
+        case MACHINE_HASH_UNICARD:
         {
             GChecksum *cs = g_checksum_new(G_CHECKSUM_SHA256);
             if (part == MACHINE_HASH_MEMMAP) mh_memmap(cs);
             else if (part == MACHINE_HASH_MEDIA) mh_media(cs, content);
             else if (part == MACHINE_HASH_INPUTS) mh_inputs(cs);
             else if (part == MACHINE_HASH_RAMDISK) mh_ramdisk(cs, content);
+            else if (part == MACHINE_HASH_UNICARD) unicard_state_hash(cs);
             else mh_cmt(cs);
             mh_finish(cs, out_hex);
             return true;

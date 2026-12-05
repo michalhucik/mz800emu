@@ -11,7 +11,7 @@
  *
  * | Skupina | Příkazy |
  * |---------|---------|
- * | RECORD    | `mem_write`, `mem_write_checked`, `mem_write_force`, `regions_write`, `regions_write_multi`, `set_reg`, `set_cpu_flags`, `io_write`, `irq_inject`, `nmi_inject` |
+ * | RECORD    | `mem_write`, `mem_write_checked`, `mem_write_force`, `regions_write`, `regions_write_multi`, `set_reg`, `set_cpu_flags`, `io_write`, `irq_inject`, `nmi_inject`, `unicard_rkey` |
  * | INPUT     | `input_press_key`, `input_release_key`, `input_release_all`, `input_joy_set`, `input_joy_clear`, `hid_script_start`, `hid_script_cancel` |
  * | FORBIDDEN | `snapshot_load_*`, `media_*` (kromě `media_state`), `media_run_mzf`, `settings_set`, `platform_set`, `periph_attach`, `periph_detach`, `set_pioz80_interrupt_vector`, `io_read`, `cmt_*` měnící pásku, `memmap_set`, `freeze_add` |
  * | ALLOW     | ostatní (čtení, řízení běhu, breakpointy, trace, ...) |

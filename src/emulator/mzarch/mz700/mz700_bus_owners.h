@@ -34,6 +34,7 @@ typedef enum en_MZ700_BUS_PRESENT {
     MZ700_BUS_PRESENT_ALWAYS = BUS_PRESENT_ALWAYS, /**< Vždy (mapper, 8255, 8253). */
     MZ700_BUS_PRESENT_CMTHACK,     /**< Zapnutý patch CMT hack (softwarová past, bez HW). */
     MZ700_BUS_PRESENT_UNICARD,     /**< Připojený Unicard. */
+    MZ700_BUS_PRESENT_UNICARD_MIRROR, /**< Připojený Unicard s firmwarem, který registruje i zrcadla 52h a 53h. */
     MZ700_BUS_PRESENT_PEZIK68,     /**< Připojený RAM disk Pezik na 68h. */
     MZ700_BUS_PRESENT_IDE8,        /**< Připojený IDE8 (master nebo slave). */
     MZ700_BUS_PRESENT_FDC0,        /**< Připojený FDC 0. */

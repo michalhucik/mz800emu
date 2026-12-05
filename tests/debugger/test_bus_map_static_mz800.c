@@ -33,10 +33,11 @@ typedef struct { uint16_t first, last; } st_RANGE;
 
 /** @brief Porty, které port_read_cb() v mz800_iorq.c obsluhuje (větve case, bez default). */
 static const st_RANGE s_ref_read[] = {
-    { 0x50, 0x51 },  /* Unicard */
+    { 0x50, 0x53 },  /* Unicard (52h, 53h jen s firmwarem se zrcadly) */
     { 0x58, 0x5b },  /* FDC1 data */
     { 0x68, 0x6f },  /* Pezik 68h */
     { 0x78, 0x7f },  /* IDE8 */
+    { 0xa8, 0xa9 },  /* zavaděč karty Unicard (jen firmware s vlastním zavaděčem) */
     { 0xce, 0xce },  /* GDG status */
     { 0xd0, 0xd3 },  /* 8255 (režim MZ-800) */
     { 0xd4, 0xd6 },  /* 8253 (režim MZ-800), 0D7h nelze číst */
@@ -52,7 +53,7 @@ static const st_RANGE s_ref_read[] = {
 /** @brief Porty, které port_write_cb() v mz800_iorq.c obsluhuje. */
 static const st_RANGE s_ref_write[] = {
     { 0x01, 0x04 },  /* CMT hack (01h-02h načtení, 03h-04h uložení a ověření) */
-    { 0x50, 0x51 },  /* Unicard */
+    { 0x50, 0x53 },  /* Unicard (52h, 53h jen s firmwarem se zrcadly) */
     { 0x58, 0x5f },  /* FDC1 */
     { 0x68, 0x6f },  /* Pezik 68h */
     { 0x78, 0x7f },  /* IDE8 */
@@ -71,8 +72,14 @@ static const st_RANGE s_ref_write[] = {
 };
 
 /** @brief Porty se dvěma statickými vlastníky téhož směru (switch řeší prioritou). */
-static const st_RANGE s_ref_dual_read[]  = { { 0xea, 0xea } };  /* Pezik 0E8h před RAM diskem std */
-static const st_RANGE s_ref_dual_write[] = { { 0xe9, 0xeb } };  /* Pezik 0E8h před RAM diskem std */
+static const st_RANGE s_ref_dual_read[]  = {
+    { 0xea, 0xea },  /* Pezik 0E8h před RAM diskem std */
+    { 0xf8, 0xf9 },  /* zavaděč karty Unicard ve stavu zavaděče před RAM diskem std */
+};
+static const st_RANGE s_ref_dual_write[] = {
+    { 0xe9, 0xeb },  /* Pezik 0E8h před RAM diskem std */
+    { 0xfa, 0xfa },  /* zavaděč karty Unicard ve stavu zavaděče před RAM diskem std */
+};
 
 
 static bool in_ranges(const st_RANGE *r, unsigned n, unsigned p)

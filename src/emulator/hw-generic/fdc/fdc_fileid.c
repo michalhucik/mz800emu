@@ -57,6 +57,7 @@ void fdc_fileid_init(st_FDC_FILEID *id, const char *path)
         return;
 
     id->path_key = fdc_fileid_make_path_key(path);
+    id->open_path = g_canonicalize_filename(path, NULL);
 
 #ifdef G_OS_WIN32
     wchar_t *wpath = (wchar_t *)g_utf8_to_utf16(path, -1, NULL, NULL, NULL);
@@ -93,11 +94,26 @@ void fdc_fileid_init(st_FDC_FILEID *id, const char *path)
 }
 
 
+void fdc_fileid_refresh(st_FDC_FILEID *id)
+{
+    if (!id || !id->path_key || !id->open_path || id->has_id)
+        return;
+    /* otevírá se původní tvar cesty; klíč (na Windows po casefold) slouží
+     * jen k porovnání (E25c K1). Init identitu přepíše, proto kopie. */
+    char *path = id->open_path;
+    id->open_path = NULL;
+    g_free(id->path_key);
+    fdc_fileid_init(id, path);
+    g_free(path);
+}
+
+
 void fdc_fileid_clear(st_FDC_FILEID *id)
 {
     if (!id)
         return;
     g_free(id->path_key);
+    g_free(id->open_path);
     memset(id, 0, sizeof(*id));
 }
 

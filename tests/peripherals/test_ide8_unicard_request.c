@@ -69,7 +69,7 @@ void test_invalid_args_not_queued(void)
 {
     TEST_ASSERT_EQUAL_UINT32(0, ide8_request_set_connected(IDE8_DRIVES_COUNT, 1));
     TEST_ASSERT_EQUAL_UINT32(0, ide8_request_set_image(IDE8_DRIVE_SLAVE, ""));
-    TEST_ASSERT_EQUAL_UINT32(0, unicard_request_set_fw(9));
+    TEST_ASSERT_EQUAL_UINT32(0, unicard_request_set_fw("no-such-fw"));
     TEST_ASSERT_EQUAL_UINT32(0, unicard_request_set_managed_fdc(9));
     TEST_ASSERT_EQUAL_UINT32(0, unicard_request_set_sd_root(NULL));
     TEST_ASSERT_EQUAL_UINT32(0, unicard_request_reinit("bogus"));

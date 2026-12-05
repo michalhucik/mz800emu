@@ -88,6 +88,14 @@ mz_add_test(snapshot-qdisk-media
     LABELS   "emu;snapshot"
 )
 
+# Snapshot s jiným stavem MZ-1R18 než nastavení (E23b B1): záloha
+# uživatele se do výslovné změny nastavení nezapisuje.
+mz_add_test(snapshot-ramdisk-backup
+    TYPE     EMU
+    SOURCES  test_snapshot_ramdisk_backup.c
+    LABELS   "emu;snapshot"
+)
+
 # Surový checkpoint v paměti (krok zpět, záznam vstupů): backend bez ZIP,
 # sdílení stránek velkých položek, uložení a načtení stavu stroje.
 mz_add_test(snapshot-checkpoint

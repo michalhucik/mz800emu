@@ -1,5 +1,5 @@
 /* 
- * File:   unimgr.c
+ * File:   uc1_rev60_repo.c
  * Author: Michal Hucik <hucik@ordoz.com>
  *
  * Created on 22. června 2018, 10:01
@@ -21,6 +21,16 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  * 
  * ---------------------------------------------------------------------------
+ */
+
+/**
+ * @file uc1_rev60_repo.c
+ * @brief Repozitář (automat příkazů na portech 50h/51h) firmwaru uc1 revize 60.
+ *
+ * Kopie automatu MZ800UKP1 rev.60 nad společnou souborovou vrstvou
+ * (unicard_hostfs.h): příkazy, parametry, výstup, výpis adresáře a FILINFO
+ * podle FatFS R0.09. Stav je statický (g_unimgr); vlákna: jen emulátorové.
+ * Nesdílí kód s jinými moduly firmwaru (devdoc/unicard/firmware-moduly.md).
  */
 
 /*
@@ -242,19 +252,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <glib.h>
+#include <glib/gstdio.h>
+
 #include "libs/sharpmz_ascii/sharpmz_ascii.h"
-#include "unimgr_commands.h"
-#include "unicard.h"
-#include "unimgr.h"
+#include "baseui/baseui.h"
+#include "unicard/unicard.h"
+#include "unicard/unicard_hostfs.h"
+#include "uc1_rev60.h"
+#include "uc1_rev60_repo.h"
+#include "uc1_rev60_cmd.h"
 
-#ifdef UNICARD_EMULATED
-const char FIRMWARE_REVISION[] = "mz800emu/rev.01"; //"trunk/rev.60";
-const uint32_t FIRMWARE_REVISION_DWORD = 60;
-#else
-
-
-include "revision.h"
-#endif
+static const char FIRMWARE_REVISION[] = "mz800emu/rev.01"; //"trunk/rev.60";
+static const uint32_t FIRMWARE_REVISION_DWORD = 60;
 
 
 typedef enum en_UNIMGR_CMDSTATE {
@@ -295,6 +305,34 @@ typedef enum en_READDIR_MODE {
 #define FA_UNIMGR_ASCII_CNV 0x20
 
 
+/*
+ * Výpis adresáře a FILINFO firmwaru rev.60 (FatFS R0.09)
+ */
+
+/**
+ * @brief Otevřený adresář pro READDIR a FILELIST.
+ *
+ * Invariant: dh == NULL <=> adresář není otevřený; pak je dirpath NULL.
+ * Vlastnictví: dirpath (baseui_tools_mem) a sfn_ctx patří struktuře,
+ * uvolní je repo_dir_close().
+ */
+typedef struct st_UC1_REV60_DIR {
+    char *dirpath;  /**< Cesta adresáře relativně ke kořeni SD (začíná '/'). */
+    GDir *dh;       /**< Otevřený adresář hostitele. */
+    int position;   /**< Pořadí čtené položky; 0 = ještě nic (v podadresáři se vydá syntetická ".."). */
+
+    /* Kolizní kontext pro FatFS ~N číslování 8.3 aliasů (offset 9).
+     * Buduje se inkrementálně v pořadí iterace readdir; init v
+     * repo_dir_open, clear v repo_dir_close. */
+    st_UNICARD_SFN_CTX sfn_ctx;
+} st_UC1_REV60_DIR;
+
+
+/** @brief Varianta FatFs firmwaru rev.60 pro jména 8.3 (offset 9 FILINFO). */
+#define UC1_REV60_SFN_STYLE UNICARD_SFN_STYLE_R009
+
+
+
 typedef struct st_UNIMGR {
     uint8_t cmd; // posledni aktivni prikaz
     en_UNIMGR_CMDSTATE cmd_phase; // faze vykonavani prikazu
@@ -317,11 +355,11 @@ typedef struct st_UNIMGR {
     st_UNICARD_FILE file; // filehandle pro praci se souborem (OPEN)
     uint8_t file_mode; // tady si ukladame rezim v jakem je soubor otevren
 
-    st_UNICARD_DIR dir; // dirhandle pro READDIR a FILELIST
+    st_UC1_REV60_DIR dir; // dirhandle pro READDIR a FILELIST
     en_READDIR_MODE readdir_mode;
 } st_UNIMGR;
 
-st_UNIMGR g_unimgr;
+static st_UNIMGR g_unimgr;
 
 
 /* InputParams
@@ -333,7 +371,7 @@ st_UNIMGR g_unimgr;
  *
  * Vraci pocet parametru, ktere zbyva nacist, nebo -1 pri preteceni bufferu. 
  */
-int8_t unimgr_input_params ( en_UNIMGR_CMDSTATE phase, uint8_t data ) {
+static int8_t unimgr_input_params ( en_UNIMGR_CMDSTATE phase, uint8_t data ) {
 
     g_unimgr.cmd_phase = UNIMGR_CMDSTATE_PARAMRQ;
 
@@ -376,10 +414,287 @@ int8_t unimgr_input_params ( en_UNIMGR_CMDSTATE phase, uint8_t data ) {
 }
 
 
+
+static void repo_dir_init ( st_UC1_REV60_DIR *dir ) {
+    dir->dh = NULL;
+    dir->dirpath = NULL;
+    dir->sfn_ctx.assigned = NULL;  /* bezpečný clear před prvním open */
+}
+
+
+static FRESULT repo_dir_close ( st_UC1_REV60_DIR *dir ) {
+    if ( dir->dh != NULL ) {
+        g_dir_close ( dir->dh );
+        dir->dh = NULL;
+        baseui_tools_mem_free ( dir->dirpath );
+        dir->dirpath = NULL;
+    };
+    unicard_sfn_ctx_clear ( &dir->sfn_ctx );
+    return FR_OK;
+}
+
+
+static FRESULT repo_dir_open ( st_UC1_REV60_DIR *dir, char *dirpath ) {
+
+    if ( dir->dh != NULL ) repo_dir_close ( dir );
+
+    char *naked_dirpath = NULL;
+    char *full_dirpath = unicard_jail_resolve_with_naked ( dirpath, &naked_dirpath );
+    if ( !full_dirpath ) return FR_NO_PATH; /* jail escape */
+
+    char *full_dirpath_locale = baseui_tools_file_name_locale_from_utf8 ( full_dirpath );
+
+    if ( !g_file_test ( full_dirpath, G_FILE_TEST_IS_DIR ) ) {
+        fprintf ( stderr, "%s():%d - This is not DIR '%s'\n", __func__, __LINE__, full_dirpath_locale );
+        baseui_tools_mem_free ( full_dirpath );
+        baseui_tools_mem_free ( full_dirpath_locale );
+        baseui_tools_mem_free ( naked_dirpath );
+        return FR_NO_PATH;
+    };
+
+    GError* err = NULL;
+    dir->dh = g_dir_open ( full_dirpath, 0, &err );
+
+    if ( err != NULL ) {
+        fprintf ( stderr, "%s():%d - Error: %s\n", __func__, __LINE__, err->message );
+        g_error_free ( err );
+        baseui_tools_mem_free ( full_dirpath );
+        baseui_tools_mem_free ( full_dirpath_locale );
+        baseui_tools_mem_free ( naked_dirpath );
+        return FR_DISK_ERR;
+    };
+
+    dir->dirpath = naked_dirpath;
+    dir->position = 0;
+
+    baseui_tools_mem_free ( full_dirpath );
+    baseui_tools_mem_free ( full_dirpath_locale );
+
+    /* Kolizní kontext pro ~N SFN aliasy - čistý start pro tento listing.
+     * Buduje se inkrementálně v read_filinfo v pořadí iterace. */
+    unicard_sfn_ctx_init ( &dir->sfn_ctx );
+
+    return FR_OK;
+}
+
+
+static FRESULT repo_dir_read_filelist ( st_UC1_REV60_DIR *dir, char *buff, int buff_size ) {
+
+    if ( dir->dh == NULL ) return FR_DISK_ERR;
+
+    /* Synteticky pridana ".." polozka jako prvni radek non-root listu.
+     *
+     * Na realne unicard (FatFS) f_readdir vraci ".." automaticky.
+     * Host filesystem pres GLib g_dir_read_name tuto polozku NEvraci -
+     * kompenzujeme synteticky. Manager V2.4 ocekava ".." prislou od FW,
+     * bez ni nema Back. */
+    if ( ( dir->position == 0 ) &&
+         ( !( ( dir->dirpath[0] == 0x00 ) || ( 0 == strcmp ( dir->dirpath, "/" ) ) ) ) ) {
+        dir->position = 1;
+        snprintf ( buff, buff_size, "../%c0%c", 0x0d, 0x0d );
+        return FR_OK;
+    };
+
+    const gchar *filename;
+    int length;
+
+    do {
+        filename = g_dir_read_name ( dir->dh );
+
+        if ( filename == NULL ) {
+            buff[0] = 0x00;
+            return FR_OK;
+        };
+
+        length = strlen ( filename );
+
+        if ( length >= _MAX_LFN ) {
+            fprintf ( stderr, "%s():%d - Filename is too long '%s'\n", __func__, __LINE__, filename );
+            continue;
+        };
+
+        break;
+    } while ( 1 );
+
+    dir->position++;
+
+    gchar *filepath = g_build_filename ( unicard_get_sd_root_dirpath ( ), dir->dirpath, filename, NULL );
+
+    if ( g_file_test ( filepath, G_FILE_TEST_IS_DIR ) ) {
+        snprintf ( buff, buff_size, "%s/%c0%c", filename, 0x0d, 0x0d );
+    } else {
+        GStatBuf statbuf;
+        g_stat ( filepath, &statbuf );
+        snprintf ( buff, buff_size, "%s%c%d%c", filename, 0x0d, (uint32_t) statbuf.st_size, 0x0d );
+    };
+
+    g_free ( filepath );
+    return FR_OK;
+}
+
+
+/**
+ * @brief Naplní FILINFO pole na offsetu 23 (a délku na offsetu 22).
+ *
+ * FatFS R0.09: off 23 = `lfname` (LFN). Plněno JEN když má soubor LFN
+ * directory entry (@p has_lfn = NS_LFN: lossy / smíšená velikost /
+ * non-ASCII); pro čistě 8.3 jména prázdné, lfn_strlen = 0.
+ *
+ * @param finfo    cílová struktura (lfname/lfn_strlen)
+ * @param name     jméno (UTF-8), zdroj
+ * @param has_lfn  zda jméno potřebuje LFN entry (NS_LFN)
+ */
+static void repo_fill_lfname ( st_UNICARD_FILINFO *finfo, const char *name, gboolean has_lfn ) {
+    if ( has_lfn ) {
+        size_t len = strlen ( name );
+        size_t lfn_copy = len < ( _MAX_LFN - 1 ) ? len : ( _MAX_LFN - 1 );
+        memcpy ( finfo->lfname, name, lfn_copy );
+        finfo->lfname[lfn_copy] = '\0';
+        finfo->lfn_strlen = (uint8_t) lfn_copy;
+    } else {
+        finfo->lfname[0] = '\0';
+        finfo->lfn_strlen = 0;
+    }
+}
+
+
+/**
+ * @brief Načtení další položky adresáře jako binární FILINFO.
+ *
+ * Soubory s délkou jména >= _MAX_LFN se přeskočí. V podadresáři je první
+ * položkou syntetická ".." (manager V2.4 ji čeká od firmwaru).
+ *
+ * @param[out] finfo naplněno, pokud *eof == 0
+ * @param[out] eof   1 pokud žádná další položka, 0 jinak
+ * @retval FR_OK
+ * @retval FR_DISK_ERR adresář není otevřený
+ */
+static FRESULT repo_dir_read_filinfo ( st_UC1_REV60_DIR *dir, st_UNICARD_FILINFO *finfo, int *eof ) {
+    if ( !dir || !finfo || !eof ) return FR_INVALID_PARAMETER;
+    *eof = 0;
+    memset ( finfo, 0, sizeof ( *finfo ) );
+
+    if ( dir->dh == NULL ) return FR_DISK_ERR;
+
+    const gchar *filename;
+    int length;
+
+    /* Manager V2.4 očekává ".." jako první položku v podadresáři -
+     * reálný FW ji posílá. Host adresář ".." nemá, proto ji syntetizujeme. */
+    int is_root = ( dir->dirpath[0] == 0x00 ) || ( 0 == strcmp ( dir->dirpath, "/" ) );
+    if ( ( dir->position == 0 ) && !is_root ) {
+        dir->position++;
+        finfo->fsize = 0;
+        finfo->fattrib = UNICARD_AM_DIR;
+        strcpy ( finfo->fname, ".." );      /* offset 9 = ".." */
+        repo_fill_lfname ( finfo, "..", FALSE );  /* L prázdné */
+        return FR_OK;
+    }
+
+    /* Skip příliš dlouhých LFN. */
+    do {
+        filename = g_dir_read_name ( dir->dh );
+        if ( filename == NULL ) {
+            *eof = 1;
+            return FR_OK;
+        };
+        length = strlen ( filename );
+        if ( length >= _MAX_LFN ) {
+            fprintf ( stderr, "%s():%d - Filename too long, skip '%s'\n", __func__, __LINE__, filename );
+            continue;
+        };
+        break;
+    } while ( 1 );
+
+    dir->position++;
+
+    char *full = g_build_filename ( unicard_get_sd_root_dirpath ( ), dir->dirpath, filename, NULL );
+
+    GStatBuf statbuf;
+    int stat_ok = ( g_stat ( full, &statbuf ) == 0 );
+
+    finfo->fsize = stat_ok ? (uint32_t) statbuf.st_size : 0;
+    if ( stat_ok ) {
+        unicard_hostfs_time_to_fat ( statbuf.st_mtime, &finfo->fdate, &finfo->ftime );
+    };
+    finfo->fattrib = g_file_test ( full, G_FILE_TEST_IS_DIR ) ? UNICARD_AM_DIR : 0;
+
+    /* fname (offset 9) = 8.3 alias; L/LEN (offset 23/22) jen když má LFN. */
+    gboolean has_lfn = FALSE;
+    unicard_sfn_make ( filename, UC1_REV60_SFN_STYLE, &dir->sfn_ctx, finfo->fname, &has_lfn );
+    repo_fill_lfname ( finfo, filename, has_lfn );
+
+    g_free ( full );
+    return FR_OK;
+}
+
+
+static int repo_dir_is_open ( st_UC1_REV60_DIR *dir ) {
+    if ( dir->dh == NULL ) return EXIT_FAILURE;
+    return EXIT_SUCCESS;
+}
+
+
+/**
+ * @brief FILINFO o cestě (soubor nebo adresář) pro cmdSTAT.
+ *
+ * Cesta je relativní ke kořeni SD a prochází vězením. 8.3 alias je
+ * konzistentní s výpisem téhož adresáře (stejné ~N číslo).
+ *
+ * @retval FR_OK       úspěch
+ * @retval FR_NO_FILE  cesta neexistuje nebo opouští kořen SD
+ * @retval FR_DISK_ERR g_stat selhal
+ */
+static FRESULT repo_stat ( const char *path, st_UNICARD_FILINFO *finfo ) {
+    if ( !finfo ) return FR_INVALID_PARAMETER;
+    memset ( finfo, 0, sizeof ( *finfo ) );
+
+    char *naked_path = NULL;
+    char *full_path = unicard_jail_resolve_with_naked ( path, &naked_path );
+    if ( !full_path ) return FR_NO_FILE; /* jail escape */
+
+    if ( !g_file_test ( full_path, G_FILE_TEST_EXISTS ) ) {
+        baseui_tools_mem_free ( naked_path );
+        baseui_tools_mem_free ( full_path );
+        return FR_NO_FILE;
+    };
+
+    GStatBuf statbuf;
+    if ( g_stat ( full_path, &statbuf ) != 0 ) {
+        baseui_tools_mem_free ( naked_path );
+        baseui_tools_mem_free ( full_path );
+        return FR_DISK_ERR;
+    };
+
+    finfo->fsize = (uint32_t) statbuf.st_size;
+    unicard_hostfs_time_to_fat ( statbuf.st_mtime, &finfo->fdate, &finfo->ftime );
+    finfo->fattrib = g_file_test ( full_path, G_FILE_TEST_IS_DIR ) ? UNICARD_AM_DIR : 0;
+
+    /* Basename pro fname (8.3 alias) a lfname. */
+    char *basename = g_path_get_basename ( naked_path );
+
+    /* fname (offset 9) = FatFS 8.3 alias konzistentní s cmdREADDIR téhož
+     * adresáře. Projde parent dir kvůli správnému ~N koliznímu číslu;
+     * vrací i has_lfn pro plnění pole LFN (offset 23/22). */
+    char *parent_full = g_path_get_dirname ( full_path );
+    gboolean has_lfn = FALSE;
+    unicard_hostfs_sfn_in_dir ( parent_full, basename, UC1_REV60_SFN_STYLE, finfo->fname, &has_lfn );
+    g_free ( parent_full );
+
+    /* L/LEN (offset 23/22): jen když má jméno LFN. */
+    repo_fill_lfname ( finfo, basename, has_lfn );
+
+    g_free ( basename );
+    baseui_tools_mem_free ( naked_path );
+    baseui_tools_mem_free ( full_path );
+    return FR_OK;
+}
+
+
 static void do_cmdCLOSE ( void ) {
     g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DONE;
     unicard_file_close ( &g_unimgr.file );
-    unicard_dir_close ( &g_unimgr.dir );
+    repo_dir_close ( &g_unimgr.dir );
     g_unimgr.sts_err = UNIMGR_STS_OK;
     g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DONE;
 }
@@ -654,7 +969,7 @@ static void do_cmdSTAT ( en_UNIMGR_CMDSTATE cmd_phase ) {
     g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DONE;
 
     st_UNICARD_FILINFO finfo;
-    g_unimgr.ff_res = unicard_stat ( (char*) g_unimgr.buf_byte, &finfo );
+    g_unimgr.ff_res = repo_stat ( (char*) g_unimgr.buf_byte, &finfo );
     if ( FR_OK != g_unimgr.ff_res ) return;
 
     /* Serializace do buf_byte: 23 + _MAX_LFN bytů.
@@ -682,7 +997,7 @@ static void do_cmdRESET ( void ) {
     g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DONE;
     g_unimgr.cnv_cmd = UNIMGR_ASCII_CNV_OFF;
     unicard_file_close ( &g_unimgr.file );
-    unicard_dir_close ( &g_unimgr.dir );
+    repo_dir_close ( &g_unimgr.dir );
     unicard_chdir ( "/" );
     g_unimgr.ff_res = FR_OK;
     g_unimgr.sts_err = UNIMGR_STS_OK;
@@ -717,7 +1032,7 @@ static void do_cmdREADDIR ( en_UNIMGR_CMDSTATE cmd_phase ) {
         return;
     } else if ( UNIMGR_CMDSTATE_PARAMOK == cmd_phase ) {
         g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DONE;
-        g_unimgr.ff_res = unicard_dir_open ( &g_unimgr.dir, (char*) g_unimgr.buf_byte );
+        g_unimgr.ff_res = repo_dir_open ( &g_unimgr.dir, (char*) g_unimgr.buf_byte );
         if ( FR_OK != g_unimgr.ff_res ) return;
     };
 
@@ -725,19 +1040,19 @@ static void do_cmdREADDIR ( en_UNIMGR_CMDSTATE cmd_phase ) {
 
     if ( READDIR_MODE_FILELIST == g_unimgr.readdir_mode ) {
         g_unimgr.cmd = cmdFILELIST;
-        g_unimgr.ff_res = unicard_dir_read_filelist ( &g_unimgr.dir, (char*) g_unimgr.filebuf_byte, sizeof ( g_unimgr.filebuf_byte ) );
+        g_unimgr.ff_res = repo_dir_read_filelist ( &g_unimgr.dir, (char*) g_unimgr.filebuf_byte, sizeof ( g_unimgr.filebuf_byte ) );
         g_unimgr.filebuf_count = strlen ( (char*) g_unimgr.filebuf_byte );
         g_unimgr.filebuf = g_unimgr.filebuf_byte;
         if ( g_unimgr.filebuf_count == 0 ) {
             /* Konec adresáře pro filelist - zavřít aby nezůstal READDIR_DATA bit. */
-            unicard_dir_close ( &g_unimgr.dir );
+            repo_dir_close ( &g_unimgr.dir );
         };
     } else {
         /* READDIR_MODE_NORMAL - binární FILINFO output. */
         g_unimgr.cmd = cmdREADDIR;
         st_UNICARD_FILINFO finfo;
         int eof = 0;
-        g_unimgr.ff_res = unicard_dir_read_filinfo ( &g_unimgr.dir, &finfo, &eof );
+        g_unimgr.ff_res = repo_dir_read_filinfo ( &g_unimgr.dir, &finfo, &eof );
         if ( FR_OK != g_unimgr.ff_res ) {
             g_unimgr.sts_err = UNIMGR_STS_ERROR;
             g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DONE;
@@ -745,7 +1060,7 @@ static void do_cmdREADDIR ( en_UNIMGR_CMDSTATE cmd_phase ) {
         };
         if ( eof ) {
             /* Konec adresáře - zavřít, vyčistit filebuf. */
-            unicard_dir_close ( &g_unimgr.dir );
+            repo_dir_close ( &g_unimgr.dir );
             g_unimgr.filebuf_count = 0;
             g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DONE;
             g_unimgr.sts_err = UNIMGR_STS_OK;
@@ -776,11 +1091,11 @@ static void do_cmdREADDIR ( en_UNIMGR_CMDSTATE cmd_phase ) {
 }
 
 
-void do_cmdOPEN ( en_UNIMGR_CMDSTATE cmd_phase ) {
+static void do_cmdOPEN ( en_UNIMGR_CMDSTATE cmd_phase ) {
 
     if ( UNIMGR_CMDSTATE_START == cmd_phase ) {
         unicard_file_close ( &g_unimgr.file );
-        unicard_dir_close ( &g_unimgr.dir );
+        repo_dir_close ( &g_unimgr.dir );
         g_unimgr.param_format = "BS";
         unimgr_input_params ( cmd_phase, 0 );
         return;
@@ -814,11 +1129,7 @@ static void do_cmdFDDMOUNT ( en_UNIMGR_CMDSTATE cmd_phase ) {
          * do FDC, id 4-7 ohlas warningem a tiše ignoruj. id > 7 je
          * protokolová chyba. */
         if ( dev_id <= 3 ) {
-#ifdef UNICARD_EMULATED
             unicard_fdc_mount ( dev_id, (char*) &g_unimgr.buf_byte[1] );
-#else
-#error "Not implemented command cmdFDDMOUNT!"
-#endif
         } else if ( dev_id <= 7 ) {
             static const char *dev_name[8] = {
                 NULL, NULL, NULL, NULL,
@@ -828,9 +1139,13 @@ static void do_cmdFDDMOUNT ( en_UNIMGR_CMDSTATE cmd_phase ) {
                 "WARNING: Unicard cmdMOUNT: device id %u (%s) ignored in emulation\n",
                 dev_id, dev_name[dev_id] );
         } else {
-            // TODO: unicard err code: INVALID_PARAMETER
+            /* Neplatná jednotka: příkaz končí chybou (sts_err zůstává
+             * ERROR z příjmu parametru) a automat přestane čekat
+             * parametry. Dřív zůstala fáze PARAMRQ a další bajt na 51h
+             * posunul param_format za konec řetězce formátu. */
             fprintf ( stderr,
                 "WARNING: Unicard cmdMOUNT: invalid device id %u\n", dev_id );
+            g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DONE;
             return;
         };
 
@@ -839,34 +1154,27 @@ static void do_cmdFDDMOUNT ( en_UNIMGR_CMDSTATE cmd_phase ) {
     };
 }
 
-#ifdef UNICARD_EMULATED
-
-
-void unimgr_exit ( void ) {
+void uc1_rev60_repo_exit ( void ) {
     unicard_file_close ( &g_unimgr.file );
-    unicard_dir_close ( &g_unimgr.dir );
+    repo_dir_close ( &g_unimgr.dir );
 }
 
 
-void unimgr_reset ( void ) {
+void uc1_rev60_repo_reset ( void ) {
     do_cmdRESET ( );
 }
 
-#endif
 
-
-int unimgr_init ( void ) {
+int uc1_rev60_repo_init ( void ) {
     unicard_file_init ( &g_unimgr.file );
-    unicard_dir_init ( &g_unimgr.dir );
+    repo_dir_init ( &g_unimgr.dir );
     // cmdRESET
     g_unimgr.cmd = cmdRESET;
     g_unimgr.sts_pos = 0x00;
     g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DONE;
     g_unimgr.cnv_cmd = UNIMGR_ASCII_CNV_OFF;
     g_unimgr.sts_err = UNIMGR_STS_OK;
-#ifdef UNICARD_EMULATED
     if ( !UNICARD_TEST_IS_CONNECTED ) return EXIT_SUCCESS;
-#endif
     g_unimgr.ff_res = unicard_chdir ( "/" );
     if ( g_unimgr.ff_res != FR_OK ) {
         g_unimgr.sts_err = UNIMGR_STS_ERROR;
@@ -917,38 +1225,16 @@ static void unimgr_write_CMD ( uint8_t data ) {
 
         case cmdREV:
             g_unimgr.sts_err = UNIMGR_STS_OK;
-            if ( unicard_get_fw ( ) == UNICARD_FW_UC1 ) {
-                /* uc1: stávající string konstanty (pointer do .rodata). */
-                g_unimgr.buf = (uint8_t*) FIRMWARE_REVISION;
-                g_unimgr.buf_count = strlen ( FIRMWARE_REVISION ) + 1; // + 0x0d
-            } else {
-                /* uc3: skládáme "mz800emu v<major>.<minor>" do scratch
-                 * bufferu. Zachováváme "mz800emu" branding analogicky
-                 * k uc1 (klient pozná že běží na emulátoru, ne na HW). */
-                snprintf ( (char*) g_unimgr.buf_byte, PARAM_BUFFER_SIZE,
-                           "mz800emu v%d.%d",
-                           UNICARD_FW_UC3_MAJOR, UNICARD_FW_UC3_MINOR );
-                g_unimgr.buf = g_unimgr.buf_byte;
-                g_unimgr.buf_count = strlen ( (char*) g_unimgr.buf_byte ) + 1;
-            };
+            /* Stávající string konstanta (pointer do .rodata). */
+            g_unimgr.buf = (uint8_t*) FIRMWARE_REVISION;
+            g_unimgr.buf_count = strlen ( FIRMWARE_REVISION ) + 1; // + 0x0d
             g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DOUTRQ;
             break;
 
         case cmdREVD:
             g_unimgr.sts_err = UNIMGR_STS_OK;
-            if ( unicard_get_fw ( ) == UNICARD_FW_UC1 ) {
-                /* uc1: 4-byte LE = FIRMWARE_REVISION_DWORD (60). */
-                g_unimgr.buf = ( uint8_t* ) & FIRMWARE_REVISION_DWORD;
-            } else {
-                /* uc3: 4 byty {major, minor, subtype, pc_type}.
-                 * pc_type per mzarch (0=MZ800, 3=MZ1500, 4=MZ700, ...).
-                 * Sjednoceno s app_version_t v uc3 firmware. */
-                g_unimgr.buf_byte[0] = UNICARD_FW_UC3_MAJOR;
-                g_unimgr.buf_byte[1] = UNICARD_FW_UC3_MINOR;
-                g_unimgr.buf_byte[2] = UNICARD_FW_UC3_SUBTYPE;
-                g_unimgr.buf_byte[3] = unicard_get_uc3_pc_type ( );
-                g_unimgr.buf = g_unimgr.buf_byte;
-            };
+            /* 4-byte LE = FIRMWARE_REVISION_DWORD (60). */
+            g_unimgr.buf = ( uint8_t* ) & FIRMWARE_REVISION_DWORD;
             g_unimgr.buf_count = 4;
             g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DOUTRQ;
             break;
@@ -963,20 +1249,11 @@ static void unimgr_write_CMD ( uint8_t data ) {
 
         case cmdGETCWD:
             /* unicard_get_cwd() vrací interní work_dir bez drive prefixu
-             * (např. "/foo/bar"). uc1 firmware vrací CWD bez prefixu
-             * (= match s tím co dostane emu). uc3 firmware vrací CWD
-             * VČETNĚ FatFS prefixu "0:" (např. "0:/foo/bar"); tady
-             * prefix umělě prependujeme. */
+             * (např. "/foo/bar"); firmware rev.60 vrací CWD také bez prefixu. */
             if ( EXIT_SUCCESS == unicard_get_cwd ( &g_unimgr.ff_res,
                                                    (char*) ( g_unimgr.buf_byte + 2 ),
                                                    sizeof ( g_unimgr.buf_byte ) - 2 ) ) {
-                if ( unicard_get_fw ( ) == UNICARD_FW_UC1 ) {
-                    g_unimgr.buf = g_unimgr.buf_byte + 2;
-                } else {
-                    g_unimgr.buf_byte[0] = '0';
-                    g_unimgr.buf_byte[1] = ':';
-                    g_unimgr.buf = g_unimgr.buf_byte;
-                };
+                g_unimgr.buf = g_unimgr.buf_byte + 2;
                 g_unimgr.buf_count = strlen ( (char*) g_unimgr.buf ) + 1;
                 g_unimgr.sts_err = UNIMGR_STS_OK;
                 g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DOUTRQ;
@@ -998,7 +1275,7 @@ static void unimgr_write_CMD ( uint8_t data ) {
         case cmdNEXT:
             /* Force-skip aktuální položku, načíst další.
              * Předpoklad: dir je už otevřený z předchozího READDIR/FILELIST. */
-            if ( EXIT_SUCCESS != unicard_dir_is_open ( &g_unimgr.dir ) ) {
+            if ( EXIT_SUCCESS != repo_dir_is_open ( &g_unimgr.dir ) ) {
                 g_unimgr.sts_err = UNIMGR_STS_ERROR;
                 g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DONE;
                 break;
@@ -1079,36 +1356,6 @@ static void unimgr_write_CMD ( uint8_t data ) {
             g_unimgr.buf_count = 3;
             g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DOUTRQ;
             g_unimgr.sts_err = UNIMGR_STS_OK;
-            break;
-
-        /* uc3-only příkazy: protokolově akceptujeme (CMD_OK, žádný
-         * error status), ale tiše ignorujeme + console warning.
-         * Klient ne-MZ závislý kód nezhroutí, ale ztratí očekávanou
-         * funkčnost (BOOT, GDGSYNC, networking). V uc1 simulaci
-         * tytéž opcody spadnou do default-case "Not implemented"
-         * (uc1 firmware je vůbec nezná). */
-        case cmdBOOT:
-        case cmdGDGSYNC:
-        case cmdTCPSTATUS:
-        case cmdTCPIP:
-        case cmdTCPPORT:
-        case cmdTCPOPEN:
-        case cmdTCPCLOSE:
-        case cmdTCPSEND:
-        case cmdTCPRECV:
-        case cmdDNSREQ:
-        case cmdDNSRES:
-            if ( unicard_get_fw ( ) == UNICARD_FW_UC3 ) {
-                fprintf ( stderr,
-                    "WARNING: Unicard cmd 0x%02x ignored - uc3 feature not yet emulated\n",
-                    g_unimgr.cmd );
-                g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DONE;
-                g_unimgr.sts_err = UNIMGR_STS_OK;
-            } else {
-                /* uc1 simulace - jako u jakéhokoli neznámého opcodu. */
-                fprintf ( stderr, "%s():%d - Not implemented UNIMGR command 0x%02x!\n",
-                          __func__, __LINE__, g_unimgr.cmd );
-            }
             break;
 
         default:
@@ -1209,12 +1456,12 @@ static void unimgr_write_DATA ( uint8_t data ) {
 }
 
 
-void unimgr_write_byte ( en_UNIMGR_ADDR addr, uint8_t data ) {
+void uc1_rev60_repo_write_byte ( en_UNICARD_FW_ADDR addr, uint8_t data ) {
 
     /* po kazdem zapisu na kterykoliv unimgr port provedeme reset sts ukazatele */
     g_unimgr.sts_pos = 0;
 
-    if ( addr == UNIMGR_ADDR_DATA ) {
+    if ( addr == UNICARD_FW_ADDR_DATA ) {
         unimgr_write_DATA ( data );
     } else {
         unimgr_write_CMD ( data );
@@ -1293,7 +1540,7 @@ static uint8_t unimgr_read_DATA ( void ) {
                 fprintf ( stderr, "%s():%d - Not implemented command 0x%02x\n", __func__, __LINE__, g_unimgr.cmd );
         };
 
-    } else if ( EXIT_SUCCESS == unicard_dir_is_open ( &g_unimgr.dir ) ) {
+    } else if ( EXIT_SUCCESS == repo_dir_is_open ( &g_unimgr.dir ) ) {
 
         // cteni polozek adresare
         uint8_t ret_val = g_unimgr.filebuf [0];
@@ -1347,7 +1594,7 @@ static uint8_t unimgr_read_STATUS ( void ) {
 
             if ( UNIMGR_CMDSTATE_DOUTRQ == g_unimgr.cmd_phase ) ret |= 0x02; // 1. bit - CMD_OUTPUT=1
 
-            if ( EXIT_SUCCESS == unicard_dir_is_open ( &g_unimgr.dir ) ) ret |= 0x04; // 2. bit - READDIR_DATA=1
+            if ( EXIT_SUCCESS == repo_dir_is_open ( &g_unimgr.dir ) ) ret |= 0x04; // 2. bit - READDIR_DATA=1
 
             if ( EXIT_SUCCESS == unicard_file_is_open ( &g_unimgr.file ) ) {
                 if ( g_unimgr.file_mode & FA_READ ) ret |= 0x08; // 3. bit - FA_READ=1
@@ -1375,7 +1622,7 @@ static uint8_t unimgr_read_STATUS ( void ) {
                 ret = 0x00; // err code unikarty - dopsat! ;)
             } else if ( ( UNIMGR_CMDSTATE_DOUTRQ == g_unimgr.cmd_phase ) || ( UNIMGR_CMDSTATE_PARAMRQ == g_unimgr.cmd_phase ) ) {
                 ret = g_unimgr.buf_count; // tady je obcas zbyvajici pocet bajtu z prikazu k vyzvednuti
-            } else if ( ( EXIT_SUCCESS == unicard_dir_is_open ( &g_unimgr.dir ) ) || ( EXIT_SUCCESS == unicard_file_is_open ( &g_unimgr.file ) ) ) {
+            } else if ( ( EXIT_SUCCESS == repo_dir_is_open ( &g_unimgr.dir ) ) || ( EXIT_SUCCESS == unicard_file_is_open ( &g_unimgr.file ) ) ) {
                 ret = g_unimgr.filebuf_count; // zbyvajici miste ve filebufferu
             };
             break;
@@ -1395,7 +1642,183 @@ static uint8_t unimgr_read_STATUS ( void ) {
 }
 
 
-uint8_t unimgr_read_byte ( en_UNIMGR_ADDR addr ) {
-    if ( addr == UNIMGR_ADDR_DATA ) return unimgr_read_DATA ( );
+uint8_t uc1_rev60_repo_read_byte ( en_UNICARD_FW_ADDR addr ) {
+    if ( addr == UNICARD_FW_ADDR_DATA ) return unimgr_read_DATA ( );
     return unimgr_read_STATUS ( );
+}
+
+
+/* ------------------------------------------------------------------------
+ * Stav pro snapshot (E8)
+ * ------------------------------------------------------------------------ */
+
+/** @brief Kopie formátu parametrů obnoveného ze snapshotu (param_format ukazuje sem). */
+static char s_param_format_copy[64];
+
+/** @brief Značka "ukazatel je NULL" v bloku stavu. */
+#define STATE_PTR_NULL      0xFFFFFFFFu
+
+
+/**
+ * @brief Zakóduje g_unimgr.buf: oblast a posun.
+ *
+ * Oblast 0 = NULL, 1 = buf_byte, 2 = text revize, 3 = číslo revize (REV, REVD).
+ * @param out Výstup.
+ */
+static void state_put_buf_ptr ( GByteArray *out ) {
+    const uint8_t *p = g_unimgr.buf;
+    uint8_t tag = 0;
+    uint32_t off = 0;
+    if ( p >= g_unimgr.buf_byte && p <= g_unimgr.buf_byte + sizeof ( g_unimgr.buf_byte ) ) {
+        tag = 1;
+        off = (uint32_t) ( p - g_unimgr.buf_byte );
+    }
+    else if ( p >= (const uint8_t*) FIRMWARE_REVISION && p <= (const uint8_t*) FIRMWARE_REVISION + sizeof ( FIRMWARE_REVISION ) ) {
+        tag = 2;
+        off = (uint32_t) ( p - (const uint8_t*) FIRMWARE_REVISION );
+    } else if ( p >= (const uint8_t*) &FIRMWARE_REVISION_DWORD && p <= (const uint8_t*) &FIRMWARE_REVISION_DWORD + sizeof ( FIRMWARE_REVISION_DWORD ) ) {
+        tag = 3;
+        off = (uint32_t) ( p - (const uint8_t*) &FIRMWARE_REVISION_DWORD );
+    }
+    unicard_state_put_u8 ( out, tag );
+    unicard_state_put_u32 ( out, off );
+}
+
+
+/**
+ * @brief Obnoví g_unimgr.buf (state_put_buf_ptr()).
+ * @param r Kurzor.
+ */
+static void state_get_buf_ptr ( st_UNICARD_STATE_R *r ) {
+    uint8_t tag = unicard_state_get_u8 ( r );
+    uint32_t off = unicard_state_get_u32 ( r );
+    switch ( tag ) {
+        case 1:
+            g_unimgr.buf = g_unimgr.buf_byte + ( ( off > sizeof ( g_unimgr.buf_byte ) ) ? sizeof ( g_unimgr.buf_byte ) : off );
+            break;
+        case 2:
+            g_unimgr.buf = (uint8_t*) FIRMWARE_REVISION + ( ( off > sizeof ( FIRMWARE_REVISION ) ) ? sizeof ( FIRMWARE_REVISION ) : off );
+            break;
+        case 3:
+            g_unimgr.buf = (uint8_t*) &FIRMWARE_REVISION_DWORD + ( ( off > 4 ) ? 4 : off );
+            break;
+        default:
+            g_unimgr.buf = NULL;
+            break;
+    }
+}
+
+
+void uc1_rev60_repo_state_save ( GByteArray *out ) {
+    unicard_state_put_u8 ( out, g_unimgr.cmd );
+    unicard_state_put_u8 ( out, (uint8_t) g_unimgr.cmd_phase );
+    unicard_state_put_u8 ( out, (uint8_t) g_unimgr.cnv_cmd );
+    unicard_state_put_u8 ( out, (uint8_t) g_unimgr.ff_res );
+    unicard_state_put_u8 ( out, g_unimgr.sts_pos );
+    unicard_state_put_u8 ( out, (uint8_t) g_unimgr.sts_err );
+    state_put_buf_ptr ( out );
+    unicard_state_put_u8 ( out, g_unimgr.buf_count );
+    unicard_state_put_bytes ( out, g_unimgr.buf_byte, sizeof ( g_unimgr.buf_byte ) );
+    unicard_state_put_str ( out, g_unimgr.param_format );
+    const uint8_t *fb = g_unimgr.filebuf;
+    unicard_state_put_u32 ( out, ( fb && fb >= g_unimgr.filebuf_byte && fb <= g_unimgr.filebuf_byte + sizeof ( g_unimgr.filebuf_byte ) )
+                            ? (uint32_t) ( fb - g_unimgr.filebuf_byte ) : STATE_PTR_NULL );
+    unicard_state_put_u8 ( out, g_unimgr.filebuf_count );
+    unicard_state_put_bytes ( out, g_unimgr.filebuf_byte, sizeof ( g_unimgr.filebuf_byte ) );
+    unicard_file_state_save ( &g_unimgr.file, out );
+    unicard_state_put_u8 ( out, g_unimgr.file_mode );
+    unicard_state_put_u8 ( out, (uint8_t) g_unimgr.readdir_mode );
+    int dir_open = ( g_unimgr.dir.dh != NULL ) ? 1 : 0;
+    unicard_state_put_u8 ( out, (uint8_t) dir_open );
+    if ( dir_open ) {
+        unicard_state_put_str ( out, g_unimgr.dir.dirpath );
+        unicard_state_put_u32 ( out, (uint32_t) g_unimgr.dir.position );
+    }
+}
+
+
+/**
+ * @brief Znovu otevře adresář a dojde na uloženou pozici stejnými čteními jako program.
+ *
+ * Položky, synteticky vložené položky a aliasy 8.3 (kolizní kontext) vzniknou
+ * ve stejném pořadí jako při běhu, pokud se adresář na hostiteli nezměnil.
+ * @param dirpath Cesta adresáře (relativně ke kořeni SD).
+ * @param position Uložená pozice.
+ * @return 0 obnoveno, 1 adresář na hostiteli není (zůstane zavřený).
+ */
+static int state_dir_restore ( const char *dirpath, int position ) {
+    char *path = g_strdup ( dirpath );
+    FRESULT res = repo_dir_open ( &g_unimgr.dir, path );
+    g_free ( path );
+    if ( res != FR_OK ) return 1;
+    while ( g_unimgr.dir.position < position ) {
+        int before = g_unimgr.dir.position;
+        if ( g_unimgr.readdir_mode == READDIR_MODE_FILELIST ) {
+            char scratch[FILE_BUFFER_SIZE];
+            repo_dir_read_filelist ( &g_unimgr.dir, scratch, sizeof ( scratch ) );
+        } else {
+            st_UNICARD_FILINFO finfo;
+            int eof = 0;
+            repo_dir_read_filinfo ( &g_unimgr.dir, &finfo, &eof );
+        }
+        if ( g_unimgr.dir.position == before ) break;   /* konec adresáře */
+    }
+    return 0;
+}
+
+
+int uc1_rev60_repo_state_load ( st_UNICARD_STATE_R *r ) {
+    int missing = 0;
+    g_unimgr.cmd = unicard_state_get_u8 ( r );
+    g_unimgr.cmd_phase = (en_UNIMGR_CMDSTATE) unicard_state_get_u8 ( r );
+    g_unimgr.cnv_cmd = (en_UNIMGR_ASCII_CNV) unicard_state_get_u8 ( r );
+    g_unimgr.ff_res = (FRESULT) unicard_state_get_u8 ( r );
+    g_unimgr.sts_pos = unicard_state_get_u8 ( r );
+    g_unimgr.sts_err = (en_UNIMGR_STS) unicard_state_get_u8 ( r );
+    state_get_buf_ptr ( r );
+    g_unimgr.buf_count = unicard_state_get_u8 ( r );
+    unicard_state_get_bytes ( r, g_unimgr.buf_byte, sizeof ( g_unimgr.buf_byte ) );
+    char *fmt = unicard_state_get_str ( r );
+    g_strlcpy ( s_param_format_copy, fmt ? fmt : "", sizeof ( s_param_format_copy ) );
+    g_unimgr.param_format = fmt ? s_param_format_copy : NULL;
+    g_free ( fmt );
+    uint32_t off = unicard_state_get_u32 ( r );
+    g_unimgr.filebuf = ( off == STATE_PTR_NULL ) ? NULL
+                       : g_unimgr.filebuf_byte + ( ( off > sizeof ( g_unimgr.filebuf_byte ) ) ? sizeof ( g_unimgr.filebuf_byte ) : off );
+    g_unimgr.filebuf_count = unicard_state_get_u8 ( r );
+    unicard_state_get_bytes ( r, g_unimgr.filebuf_byte, sizeof ( g_unimgr.filebuf_byte ) );
+    /* režim souboru je za záznamem souboru: přečíst dopředu kopií kurzoru */
+    st_UNICARD_STATE_R peek = *r;
+    unicard_state_get_u8 ( &peek );
+    uint8_t open = unicard_state_get_u8 ( &peek );
+    if ( open ) {
+        g_free ( unicard_state_get_str ( &peek ) );
+        unicard_state_get_u32 ( &peek );
+        unicard_state_get_u8 ( &peek );
+    }
+    uint8_t file_mode = unicard_state_get_u8 ( &peek );
+    FRESULT fr = unicard_file_state_load ( &g_unimgr.file, r, file_mode );
+    if ( fr == FR_INT_ERR ) return -1;
+    if ( fr != FR_OK ) missing = 1;
+    g_unimgr.file_mode = unicard_state_get_u8 ( r );
+    g_unimgr.readdir_mode = (en_READDIR_MODE) unicard_state_get_u8 ( r );
+    if ( unicard_state_get_u8 ( r ) ) {
+        char *dirpath = unicard_state_get_str ( r );
+        int position = (int) unicard_state_get_u32 ( r );
+        if ( r->err || !dirpath ) {
+            g_free ( dirpath );
+            return -1;
+        }
+        if ( state_dir_restore ( dirpath, position ) ) missing = 1;
+        g_free ( dirpath );
+    }
+    if ( r->err ) return -1;
+    return missing;
+}
+
+
+void uc1_rev60_repo_power_on_nowrite ( void ) {
+    /* Bez cache: zavření souboru hostitele zapíše jen to, co už program zapsal (buffer stdio). */
+    uc1_rev60_repo_exit ( );
+    uc1_rev60_repo_init ( );
 }

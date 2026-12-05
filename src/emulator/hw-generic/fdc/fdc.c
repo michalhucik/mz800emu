@@ -53,6 +53,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <errno.h>
 #include <strings.h>
 #include <unistd.h>             /* W_OK pro g_access() (Linux: glib/gstdio.h nezahrnuje tranzitivně) */
 
@@ -63,6 +64,7 @@
 
 #include "fdc.h"
 #include "fdc_request.h"
+#include "../mediafile/mediafile_writer.h"
 #include "wd279x.h"
 #include "baseui/baseui.h"
 #include "baseui/baseui_filechooser.h"
@@ -121,16 +123,6 @@ st_FDC g_fdc[FDC_INSTANCE_COUNT] = {
  * vlákno při startu, emu vlákno ještě neběží), proto bez zámku.
  */
 static int s_fdc_recent_hold = 0;
-
-/**
- * @brief Nenulová hodnota = probíhá fdc_mount_dskfile_keep_cfg().
- *
- * fdc_mount_dskfile() pak nezapíše cestu do INI ani do historie médií
- * a mechanice nastaví `cfg_keep`. Nastavuje jen fdc_mount_dskfile_keep_cfg()
- * na dobu jednoho volání; volající drží device_state_lock() (emu vlákno
- * nebo příkaz MCP), proto bez dalšího zámku.
- */
-static int s_fdc_cfg_hold = 0;
 
 /* Forward declarations: pomocné funkce implementované v Drives / Mount
  * sekci níže. */
@@ -888,6 +880,31 @@ static int fdc_drive_global_no(const st_FDDrive *drv)
 }
 
 /**
+ * @brief Označuje `filename` mechaniky soubor, ze kterého byl obraz načten?
+ *
+ * Stejné porovnání identity jako fdc_drive_save_target_ok(), ale bez zprávy
+ * uživateli: identita souboru `filename` zjištěná teď proti identitě uložené
+ * při vložení (`fileid`). Používá se před novým otevřením téhož obrazu
+ * (fdc_drive_set_write_protect(), E26b R3), které čte soubor `filename`.
+ *
+ * @param drv mechanika s vloženým obrazem.
+ * @return 1 = tentýž soubor; 0 = jiný soubor nebo obraz, který ze souboru
+ *         nepochází (`file_backed == 0`).
+ * @pre Emu vlákno, pozastavená emulace nebo zásah device_request.
+ * @note Stav mechaniky nemění.
+ */
+static int fdc_drive_filename_is_loaded_file(const st_FDDrive *drv)
+{
+    if (!drv->file_backed)
+        return 0;
+    st_FDC_FILEID target;
+    fdc_fileid_init(&target, drv->filename);
+    const int same = fdc_fileid_same(&drv->fileid, &target) ? 1 : 0;
+    fdc_fileid_clear(&target);
+    return same;
+}
+
+/**
  * @brief Pojistka: smí se kopie obrazu z paměti zapsat do souboru `filename`?
  *
  * Disk se neuloží do jiného souboru, než ze kterého byl načten. Pole
@@ -941,9 +958,11 @@ static int fdc_drive_save_target_ok(const st_FDDrive *drv)
  * @brief Pokud byl obsah DSK obrazu v paměti modifikován, ulož ho zpět
  *        do původního souboru.
  *
- * Sync je relevantní pouze pro CACHED storage mode:
- *  - CACHED: save_memory přepíše soubor obsahem RAM bufferu
- *  - DIRECT: no-op (writes už jdou přímo na disk přes file_driver)
+ * Podle storage mode:
+ *  - CACHED: save_memory přepíše soubor obsahem RAM bufferu (úspěch jen při
+ *    úplném zápisu, fflush() i fclose(), E28 N25)
+ *  - DIRECT: dopíše vyrovnávací paměť stdio do souboru (fflush(), E28 N23):
+ *    předání souboru jinému médiu musí mít zápisy fyzicky v souboru
  *  - DISCARD: no-op (změny se zahodí - úmysl)
  *
  * Zapisuje se jen do souboru, ze kterého byl obraz načten
@@ -958,8 +977,19 @@ static int fdc_drive_flush_to_file(st_FDDrive *drv)
 {
     if (!drv || !drv->handler_valid)
         return 1;
+    if (drv->handler.type == HANDLER_TYPE_FILE)
+    {
+        /* DIRECT (E28 N23): zápisy z vyrovnávací paměti stdio do souboru */
+        if (EXIT_SUCCESS != generic_driver_flush_file(&drv->handler))
+        {
+            fprintf(stderr, "%s(%d): failed to flush DSK image '%s' to file: %s\n",
+                    __FILE__, __LINE__, drv->filename, strerror(errno));
+            return 0;
+        }
+        return 1;
+    }
     if (drv->storage_mode != FDC_STORAGE_CACHED)
-        return 1; /* DIRECT = už na disku, DISCARD = úmyslně zahodit. */
+        return 1; /* DISCARD = úmyslně zahodit. */
     if (drv->readonly)
         return 1; /* R/O = updated by neměl být nastaven, pro jistotu skip. */
     if (!drive_has_unsaved_changes_internal(drv))
@@ -1032,6 +1062,16 @@ int fdc_drive_force_save_to_file(st_FDC *fdc, unsigned drive_id)
                 drv->filename);
         return 0;
     }
+    /* Obraz karty Unicard s Read-only SD (`force_discard`, E26b R1): kopie
+     * v paměti se na SD nesmí dostat ani na výslovný pokyn (invariant 2).
+     * Atribut je jednosměrný, platí i po vypnutí Read-only SD. */
+    if (drv->force_discard)
+    {
+        fprintf(stderr, "fdc: the image '%s' in FDD %d belongs to the Unicard card with a read-only SD card, not saved\n",
+                drv->filename, fdc_drive_global_no(drv));
+        baseui_show_message_tr(1, N_("The image was not saved: the Unicard card holds it without writing it back (read-only SD card)."));
+        return 0;
+    }
     /* Totéž platí pro mechaniku chráněnou jen volbou uživatele nebo právy
      * souboru, když tentýž soubor drží se zápisem jiná mechanika: zápis
      * celé kopie by přepsal, co ta druhá do souboru uložila. */
@@ -1042,6 +1082,16 @@ int fdc_drive_force_save_to_file(st_FDC *fdc, unsigned drive_id)
         {
             baseui_show_message_tr(1, N_("The disk in FDD %d was not saved: the image is also inserted in FDD %d, which may write to it."),
                                    FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id), writer);
+            return 0;
+        }
+        /* Soubor zapisuje jiné médium (Quick Disk, RAM disk; E26 N15): kopie
+         * v paměti je starší než jeho zápisy, uložení by je přepsalo. */
+        const char *media_writer = mediafile_writer_find(&drv->fileid, MEDIAFILE_SUBSYS_FDC);
+        if (media_writer)
+        {
+            fprintf(stderr, "fdc: DSK image '%s' is written by %s, FDD %d not saved\n",
+                    drv->filename, media_writer, FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id));
+            baseui_show_message_tr(1, N_("The image was not saved: another medium writes to its file."));
             return 0;
         }
     }
@@ -1097,6 +1147,7 @@ static void fdc_drive_close(st_FDC *fdc, unsigned drive_id)
     drv->file_backed = 0;
     drv->share_notice = 0;
     drv->cfg_keep = 0;
+    drv->force_discard = 0;
     fdc_fileid_clear(&drv->fileid);
     drv->storage_mode = FDC_STORAGE_CACHED;
     drv->geometry_valid = 0;
@@ -1113,7 +1164,7 @@ static void fdc_drive_close(st_FDC *fdc, unsigned drive_id)
  * Počítají se jen obrazy vložené ze souboru (`file_backed`; pole `mounted`
  * se nepoužívá, načtení snapshotu záznamu vstupů ho přepisuje hodnotou ze snapshotu).
  *
- * @param fdc          Řadič mechaniky, která se z hledání vynechá.
+ * @param fdc          Řadič mechaniky, která se z hledání vynechá (NULL = nevynechat žádnou).
  * @param drive_id     Vynechaná mechanika.
  * @param id           Hledaná identita souboru.
  * @param writers_only 1 = jen mechaniky se zápisem (readonly == 0).
@@ -1140,7 +1191,27 @@ static int fdc_find_other_holder(const st_FDC *fdc, unsigned drive_id, const st_
     return -1;
 }
 
-void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename)
+const char *fdc_file_writer(const st_FDC_FILEID *id)
+{
+    if (!id || !id->path_key)
+        return NULL;
+    /* Mechanika v režimu DISCARD (i `force_discard`) do souboru nezapisuje,
+     * zapisovatelem tedy není (E25b H2). */
+    for (unsigned f = 0; f < FDC_INSTANCE_COUNT; f++)
+    {
+        for (unsigned n = 0; n < FDC_NUM_DRIVES; n++)
+        {
+            const st_FDDrive *o = &g_fdc[f].drive[n];
+            if (!o->file_backed || o->readonly || o->storage_mode == FDC_STORAGE_DISCARD)
+                continue;
+            if (fdc_fileid_same(&o->fileid, id))
+                return "FDD drive";
+        }
+    }
+    return NULL;
+}
+
+void fdc_mount_dskfile_ex(st_FDC *fdc, unsigned drive_id, char *filename, unsigned attrs)
 {
     if (!fdc || drive_id >= FDC_NUM_DRIVES)
         return;
@@ -1149,13 +1220,19 @@ void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename)
 
     st_FDDrive *drv = &fdc->drive[drive_id];
 
-    /* Nové otevření téhož obrazu (změna volby read-only nebo režimu úložiště)
-     * není nové vložení: historie naposledy vložených médií se nemění. */
+    /* Obraz, který v mechanice už je (nové otevření, ale i vložení téže
+     * cesty): historie naposledy vložených médií se nemění. */
     const int same_image = (drv->mounted && (strcmp(drv->filename, filename) == 0)) ? 1 : 0;
 
-    /* Cesta do INI nejde u obrazu z fdc_mount_dskfile_keep_cfg() ani u jeho
-     * nového otevření (zavření níže `cfg_keep` vynuluje). */
-    const int keep_cfg = (s_fdc_cfg_hold || (same_image && drv->cfg_keep)) ? 1 : 0;
+    /* Atributy mechaniky určuje volající (en_FDC_MOUNT_ATTR), ne shoda
+     * jména: vložení téže cesty uživatelem `cfg_keep` zruší, nové otevření
+     * (fdc_drive_reopen()) předá atributy, které mechanika měla. Zavření
+     * níže je vynuluje, nastaví se znovu až po úspěšném otevření. */
+    const int keep_cfg = (attrs & FDC_MOUNT_KEEP_CFG) ? 1 : 0;
+    const int force_discard = (attrs & FDC_MOUNT_DISCARD) ? 1 : 0;
+    /* INI se při neúspěchu nemění, pokud ho volající nevlastní: obraz bez
+     * zápisu do INI, vrácení obrazu z INI (karta Unicard, konec přehrání). */
+    const int ini_keep_on_fail = (keep_cfg || (attrs & FDC_MOUNT_INI_KEEP_ON_FAIL)) ? 1 : 0;
 
     /* Stejný obraz ve více mechanikách (fdc.h): identita nového souboru a
      * to, zda mechanika tentýž soubor už drží (pak se její ochrana kvůli
@@ -1190,6 +1267,10 @@ void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename)
         drv->storage_mode = FDC_STORAGE_DISCARD;
     else
         drv->storage_mode = FDC_STORAGE_CACHED;
+    /* Vynucený DISCARD (obraz karty Unicard s Read-only SD): kopie v paměti,
+     * nic zpět do souboru, bez ohledu na INI. */
+    if (force_discard)
+        drv->storage_mode = FDC_STORAGE_DISCARD;
 
     /* --fdd-readonly (fdc_cli.h) chrání mechaniku jen pro tento běh, do INI
      * se nezapisuje. */
@@ -1202,7 +1283,14 @@ void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename)
      * (pojistka invariantu). */
     const int holder_writer = fdc_find_other_holder(fdc, drive_id, &new_id, 1);
     const int holder_any = (holder_writer >= 0) ? holder_writer : fdc_find_other_holder(fdc, drive_id, &new_id, 0);
-    const int shared = same_file ? ((prev_shared || holder_writer >= 0) ? 1 : 0) : ((holder_any >= 0) ? 1 : 0);
+    /* Soubor, do kterého zapisuje jiné médium (RAM disk, Quick Disk), dostane
+     * mechanika chráněný stejně (E25 P2, mediafile_writer.h). */
+    const char *media_writer = mediafile_writer_find(&new_id, MEDIAFILE_SUBSYS_FDC);
+    if (media_writer)
+        fprintf(stderr, "FDD: image '%s' is written by %s; drive %u gets it write-protected\n",
+                filename, media_writer, drive_id);
+    const int shared = (media_writer != NULL)
+                       || (same_file ? ((prev_shared || holder_writer >= 0) ? 1 : 0) : ((holder_any >= 0) ? 1 : 0));
     const int share_is_new = (shared && !prev_shared) ? 1 : 0;
 
     drv->readonly = (drv->user_readonly || drv->fs_readonly || shared) ? 1 : 0;
@@ -1234,10 +1322,10 @@ void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename)
                 __FILE__, __LINE__, drv->filename, mode_str,
                 generic_driver_error_message(&drv->handler, driver));
         /* Při neúspěchu vrátíme drive do umounted stavu. INI vyčistíme
-         * (kromě keep_cfg: INI drží obraz z doby před vložením). */
+         * (kromě ini_keep_on_fail: INI drží obraz, který volajícímu nepatří). */
         drv->filename[0] = 0x00;
         fdc_fileid_clear(&new_id);
-        if (!keep_cfg)
+        if (!ini_keep_on_fail)
             fdc_cfg_set_dskpath(fdc, drive_id, "");
         ui_fdc_set_dsk(drive_id, drv->filename);
         return;
@@ -1267,9 +1355,9 @@ void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename)
                 dsk_error_message(&drv->handler, driver));
         /* Geometrie selhala - obraz považujeme za nepoužitelný. Zavřeme
          * handler a vrátíme se do umounted stavu. INI vyčistíme (kromě
-         * keep_cfg). */
+         * ini_keep_on_fail). */
         fdc_drive_close(fdc, drive_id);
-        if (!keep_cfg)
+        if (!ini_keep_on_fail)
             fdc_cfg_set_dskpath(fdc, drive_id, "");
         ui_fdc_set_dsk(drive_id, drv->filename);
         return;
@@ -1280,8 +1368,10 @@ void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename)
     /* Úspěšný mount - aktualizuj INI klíč. Při auto-mount z init flow
      * zapisujeme tu samou hodnotu (idempotent), při ručním UI mount
      * persistujeme novou cestu pro příští spuštění. Obraz z dočasného
-     * souboru (keep_cfg) INI nemění a mechanika si to pamatuje. */
+     * souboru (keep_cfg) INI nemění a mechanika si to pamatuje; stejně tak
+     * vynucený DISCARD (pro fdc_drive_reopen()). */
     drv->cfg_keep = keep_cfg;
+    drv->force_discard = force_discard;
     if (!keep_cfg)
         fdc_cfg_set_dskpath(fdc, drive_id, drv->filename);
     ui_fdc_set_dsk(drive_id, drv->filename);
@@ -1303,13 +1393,85 @@ void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename)
         recent_media_add(RECENT_MEDIA_DSK, drv->filename);
 }
 
+void fdc_mount_dskfile(st_FDC *fdc, unsigned drive_id, char *filename)
+{
+    fdc_mount_dskfile_ex(fdc, drive_id, filename, 0);
+}
+
 void fdc_mount_dskfile_keep_cfg(st_FDC *fdc, unsigned drive_id, char *filename)
 {
     if (!filename || filename[0] == 0x00)
         return;
-    s_fdc_cfg_hold = 1;
-    fdc_mount_dskfile(fdc, drive_id, filename);
-    s_fdc_cfg_hold = 0;
+    fdc_mount_dskfile_ex(fdc, drive_id, filename, FDC_MOUNT_KEEP_CFG);
+}
+
+unsigned fdc_drive_mount_attrs(const st_FDC *fdc, unsigned drive_id)
+{
+    if (!fdc || drive_id >= FDC_NUM_DRIVES)
+        return 0;
+    const st_FDDrive *drv = &fdc->drive[drive_id];
+    return (drv->cfg_keep ? FDC_MOUNT_KEEP_CFG : 0u) | (drv->force_discard ? FDC_MOUNT_DISCARD : 0u);
+}
+
+void fdc_drive_reopen(st_FDC *fdc, unsigned drive_id)
+{
+    if (!fdc || drive_id >= FDC_NUM_DRIVES || !fdc->drive[drive_id].mounted)
+        return;
+    /* Kopie: nové otevření přepisuje `filename` mechaniky. */
+    char *pathdup = g_strdup(fdc->drive[drive_id].filename);
+    fdc_mount_dskfile_ex(fdc, drive_id, pathdup, fdc_drive_mount_attrs(fdc, drive_id));
+    g_free(pathdup);
+}
+
+void fdc_mount_dskfile_keep_cfg_discard(st_FDC *fdc, unsigned drive_id, char *filename)
+{
+    if (!filename || filename[0] == 0x00)
+        return;
+    fdc_mount_dskfile_ex(fdc, drive_id, filename, FDC_MOUNT_KEEP_CFG | FDC_MOUNT_DISCARD);
+}
+
+int fdc_drive_set_discard(st_FDC *fdc, unsigned drive_id)
+{
+    if (!fdc || drive_id >= FDC_NUM_DRIVES)
+        return 0;
+    st_FDDrive *drv = &fdc->drive[drive_id];
+    if (!drv->mounted || !drv->handler_valid)
+        return 0;
+    /* DISCARD je od teď atribut mechaniky: nové otevření ho zachová */
+    if (drv->storage_mode == FDC_STORAGE_DISCARD)
+    {
+        drv->force_discard = 1;
+        return 1;
+    }
+    if (drv->storage_mode == FDC_STORAGE_CACHED)
+    {
+        /* změny z doby před přepnutím patří do souboru */
+        (void)fdc_sync_drive(fdc, drive_id);
+        drv->storage_mode = FDC_STORAGE_DISCARD;
+        drv->force_discard = 1;
+        return 1;
+    }
+    size_t size = 0;
+    uint8_t *data = fdc_drive_copy_image(fdc, drive_id, &size);
+    if (!data)
+        return 0;
+    generic_driver_close(&drv->handler);
+    st_HANDLER *h = generic_driver_open_memory(&drv->handler, &g_memory_driver_static, (uint32_t)size);
+    if ((h == NULL) || (g_memory_driver_static.err != GENERIC_DRIVER_ERROR_NONE) || (drv->handler.err != HANDLER_ERROR_NONE))
+    {
+        fprintf(stderr, "%s(%d): cannot copy DSK image '%s' into memory\n", __FILE__, __LINE__, drv->filename);
+        g_free(data);
+        drv->handler_valid = 0;
+        fdc_drive_close(fdc, drive_id);
+        ui_fdc_set_dsk(drive_id, drv->filename);
+        return 0;
+    }
+    memcpy(drv->handler.spec.memspec.ptr, data, size);
+    g_free(data);
+    generic_driver_set_handler_readonly_status(&drv->handler, drv->readonly);
+    drv->storage_mode = FDC_STORAGE_DISCARD;
+    drv->force_discard = 1;
+    return 1;
 }
 
 uint8_t *fdc_drive_copy_image(st_FDC *fdc, unsigned drive_id, size_t *size)
@@ -1456,22 +1618,113 @@ int fdc_drive_set_write_protect(st_FDC *fdc, unsigned drive_id, int readonly, in
                     FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id), drv->filename, other);
             return -1;
         }
+        /* Soubor zapisuje jiné médium (RAM disk, Quick Disk; E25b H3): volba
+         * se odmítne celá, INI ani mechanika se nemění. */
+        const char *media_writer = (drv->mounted && drv->file_backed)
+                                       ? mediafile_writer_find(&drv->fileid, MEDIAFILE_SUBSYS_FDC)
+                                       : NULL;
+        if (media_writer)
+        {
+            fprintf(stderr, "fdc: FDD %d stays write-protected, the image '%s' is written by %s\n",
+                    FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id), drv->filename, media_writer);
+            return -3;
+        }
     }
 
-    fdc_cfg_set_readonly(fdc, drive_id, readonly ? 1 : 0);
     if (!drv->mounted)
+    {
+        fdc_cfg_set_readonly(fdc, drive_id, readonly ? 1 : 0);
         return 0;
+    }
+
+    /* Převzetí zápisu ze souboru (E26b R3, E26c S4): nové otevření čte
+     * soubor `filename`, který po snapshotu záznamu vstupů může označovat
+     * jiný soubor, než ze kterého byl obraz načten; mechanika by pak začala
+     * zapisovat do cizího obrazu. Odmítne se celé. Zapnutí ochrany do
+     * souboru nezapisuje, kontrola cíle se ho netýká; obraz z paměti
+     * řeší podmínka níž. */
+    if (!readonly && drv->file_backed && !fdc_drive_filename_is_loaded_file(drv))
+    {
+        fprintf(stderr, "fdc: FDD %d refers to '%s', not the file the image was loaded from; protection not changed\n",
+                FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id), drv->filename);
+        return -4;
+    }
+
+    /* Obraz z paměti (`file_backed == 0`, přehrání vstupů) soubor nemá,
+     * `filename` je jen jmenovka: nové otevření by ho nenačetlo, nebo by
+     * načetlo jiný soubor téhož jména. Nezmění se nic (E26c S4). */
+    if (!drv->file_backed)
+    {
+        fprintf(stderr, "fdc: FDD %d: the image '%s' was not loaded from a file and cannot be opened again; protection not changed\n",
+                FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id), drv->filename);
+        return -5;
+    }
+
+    /* Uložení předem (E26c): nové otevření mechaniku zavře a zavření
+     * kopii se změnami (CACHED) ukládá; selhání by tam jen ohlásilo
+     * a změny zahodilo. Proto se uloží tady a při neúspěchu se nezmění
+     * nic. */
+    if (!fdc_drive_flush_to_file(drv))
+    {
+        fprintf(stderr, "fdc: FDD %d: the image '%s' could not be saved; protection not changed\n",
+                FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id), drv->filename);
+        return -6;
+    }
+
+    /* Nové otevření předem (E26c S1): když soubor nejde otevřít (smazaný
+     * soubor), nezmění se nic a mechanika obraz drží dál. */
+    FILE *probe = g_fopen(drv->filename, "rb");
+    if (!probe)
+    {
+        fprintf(stderr, "fdc: FDD %d: the image '%s' cannot be opened again; protection not changed\n",
+                FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id), drv->filename);
+        return -5;
+    }
+    fclose(probe);
+
+    /* Převzetí v DIRECT (E27 N18, jako Quick Disk): mechanika bez ochrany
+     * zapisuje přímo do souboru, nové otevření by soubor, který pro zápis
+     * otevřít nejde, otevřelo jen pro čtení. Zrušení ochrany se pak odmítne
+     * a nezmění nic. Mechaniku chráněnou souborem jen pro čtení
+     * (`fs_readonly`, zjištěno při vložení) zrušení ochrany uživatele
+     * nepřebírá: volba se uloží a nové otevření ji nechá chráněnou souborem
+     * (E27b T1, jako CACHED). */
+    if (!readonly && drv->storage_mode == FDC_STORAGE_DIRECT && !drv->fs_readonly)
+    {
+        FILE *wprobe = g_fopen(drv->filename, "r+b");
+        if (!wprobe)
+        {
+            fprintf(stderr, "fdc: FDD %d: the image '%s' cannot be opened for writing; protection not changed\n",
+                    FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id), drv->filename);
+            return -7;
+        }
+        fclose(wprobe);
+    }
 
     /* Vypnutí ruší i ochranu kvůli sdílení: nové otevření téhož obrazu ji
      * jinak zachovává (fdc_mount_dskfile()). */
+    const int prev_cfg = fdc_cfg_get_readonly(fdc, drive_id) ? 1 : 0;
     if (!readonly)
         drv->shared_readonly = 0;
 
-    /* Kopie: nové otevření přepisuje `filename` mechaniky. */
+    /* Nové otevření bere ochranu z INI (fdc_mount_dskfile_ex()), proto se
+     * volba zapíše před ním. Když otevření přesto selže (obraz nejde
+     * přečíst), vrátí se předchozí volba a cesta v INI zůstane
+     * (FDC_MOUNT_INI_KEEP_ON_FAIL; E26b R4, E26c S1). Kopie jména: nové
+     * otevření `filename` mechaniky přepisuje a neúspěch ho maže. */
     char *pathdup = g_strdup(drv->filename);
-    fdc_mount_dskfile(fdc, drive_id, pathdup);
+    fdc_cfg_set_readonly(fdc, drive_id, readonly ? 1 : 0);
+    fdc_mount_dskfile_ex(fdc, drive_id, pathdup, fdc_drive_mount_attrs(fdc, drive_id) | FDC_MOUNT_INI_KEEP_ON_FAIL);
+    int rc = 0;
+    if (!drv->mounted)
+    {
+        fdc_cfg_set_readonly(fdc, drive_id, prev_cfg);
+        fprintf(stderr, "fdc: FDD %d: the image '%s' cannot be opened again\n",
+                FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id), pathdup);
+        rc = -5;
+    }
     g_free(pathdup);
-    return 0;
+    return rc;
 }
 
 int fdc_drive_take_share_notice(st_FDC *fdc, unsigned drive_id)

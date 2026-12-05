@@ -1,12 +1,9 @@
-/* 
- * File:   unimgr.h
+/*
+ * File:   uc3_026.h
  * Author: Michal Hucik <hucik@ordoz.com>
  *
- * Created on 22. června 2018, 10:00
- * 
- * 
  * ----------------------------- License -------------------------------------
- * 
+ *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
@@ -16,42 +13,32 @@
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- * 
+ *
  * ---------------------------------------------------------------------------
  */
 
+/**
+ * @file uc3_026.h
+ * @brief Modul firmwaru karty Unicard uc3 0.26: popisovač pro registr.
+ */
 
-#ifndef UNIMGR_H
-#define UNIMGR_H
+#ifndef UC3_026_H
+#define UC3_026_H
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#include <stdint.h>
-#include "unicard.h"
+#include "unicard/unicard_fw.h"
 
-
-    typedef enum en_UNIMGR_ADDR {
-        UNIMGR_ADDR_CMD = 0,
-        UNIMGR_ADDR_DATA = 1
-    } en_UNIMGR_ADDR;
-
-    extern int unimgr_init ( void );
-
-#ifdef UNICARD_EMULATED
-    extern void unimgr_exit ( void );
-    extern void unimgr_reset ( void );
-#endif
-    extern void unimgr_write_byte ( en_UNIMGR_ADDR addr, uint8_t data );
-    extern uint8_t unimgr_read_byte ( en_UNIMGR_ADDR addr );
+    /** @brief Popisovač firmwaru uc3 0.26 (registr unicard_fw_registry.c). */
+    extern const st_UNICARD_FW_DESC g_unicard_fw_uc3_026;
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* UNIMGR_H */
-
+#endif /* UC3_026_H */

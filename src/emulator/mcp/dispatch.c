@@ -125,6 +125,8 @@
  * frekvence. Makro je definované unconditionally i pro platformy bez
  * PSG (= MZ-700, HAVE_PSG=0), tam ale report skipujeme. */
 #include "../hw-generic/psg/psg.h"
+#include "../hw-generic/unicard/unicard.h"
+#include "../hw-generic/unicard/unicard_net_policy.h"
 
 /* en_SNAPSHOT_RESULT + snapshot_result_to_string() pro důvod chyby
  * snapshot_load / snapshot_load_buffer. Hlavička má jen standardní
@@ -541,6 +543,10 @@ static en_MCP_DISPATCH_RESULT _handle_cg_chars_write(const st_JSONL_MESSAGE *req
 static en_MCP_DISPATCH_RESULT _handle_cg_window_get(const st_JSONL_MESSAGE *req, char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_cg_window_set(const st_JSONL_MESSAGE *req, char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_cg_window_action(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_unicard_rkey(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_unicard_rkey_status(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _unicard_rkey_submit(int64_t req_id, en_DBGAPI_CMD cmd,
+                                                   st_DBGAPI_UNICARD_RKEY_PARAM *p, char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_pcg_chars_write(const st_JSONL_MESSAGE *req,
                                                       char **out_response);
 /* V0.B.7 - resource backing pro emulator://config/mcp */
@@ -1507,6 +1513,10 @@ static const st_MCP_CMD_MAP_ENTRY g_cmd_map[] = {
     { "cg_window_get",            DBGAPI_CMD_NONE,                    _handle_cg_window_get            },
     { "cg_window_set",            DBGAPI_CMD_NONE,                    _handle_cg_window_set            },
     { "cg_window_action",         DBGAPI_CMD_NONE,                    _handle_cg_window_action         },
+    /* Karta Unicard: fronta vzdálených kláves (RKEY) jako shell karty; vnější
+     * vstup, záznam vstupů ho ukládá. Na KONEC tabulky. */
+    { "unicard_rkey",             DBGAPI_CMD_UNICARD_RKEY,            _handle_unicard_rkey             },
+    { "unicard_rkey_status",      DBGAPI_CMD_UNICARD_RKEY_STATUS,     _handle_unicard_rkey_status      },
     /* sentinel */
     { NULL,              DBGAPI_CMD_NONE,              NULL                  },
 };
@@ -7413,7 +7423,7 @@ static en_MCP_DISPATCH_RESULT _handle_event_unsubscribe(const st_JSONL_MESSAGE *
  *
  * Response:
  *  - `events` (array of event object) - každý event má
- *      { "topic": "...", "ts_us": <int>, "data": { ... } }
+ *      `{ "topic": "...", "ts_us": <int>, "data": { ... } }`
  *  - `count` (int) - počet vrácených eventů
  *  - `pending` (int) - kolik eventů ještě zůstalo v queue po polu
  *  - `dropped` (int) - akumulovaný drop counter (backpressure)
@@ -10739,8 +10749,39 @@ static en_MCP_DISPATCH_RESULT _handle_media_eject(const st_JSONL_MESSAGE *req,
  *
  * Žádné parametry. Response obsahuje pole `slots` s objekty
  * {slot, inserted, path, ro}. Slot není přítomen v arch sestavě =
- * inserted=false, path="".
+ * inserted=false, path="". Dále `ramdisk` a `unicard_ramdisk_refused`
+ * (zápis RAM disků do souborů, _media_state_add_ramdisk(), E25c K2).
  */
+/**
+ * @brief Přidá do odpovědi stavu médií zápis RAM disků do souborů (E25c K2).
+ *
+ * Pole `ramdisk` (jen sestava s RAM diskem, jinak prázdné): položka
+ * `{"device": "mz1r18"|"unicard"|"pezik_68"|"pezik_e8", "path": str,
+ * "file": "none"|"written"|"snapshot"|"shared_file"|"read_only"}`
+ * (en_RAMDISK_FILE_STATE; `shared_file` = soubor zapisuje jiné médium a toto
+ * ustoupilo, změny jen v paměti). `unicard_ramdisk_refused`: obraz RAM disku,
+ * který karta odmítla připojit kvůli druhému zapisovateli, "" = žádný.
+ * @param resp Objekt odpovědi (doplní se).
+ * @param param Vyplněný výsledek DBGAPI_CMD_MEDIA_STATE.
+ */
+static void _media_state_add_ramdisk(JsonObject *resp, const st_DBGAPI_MEDIA_STATE_PARAM *param) {
+    static const char *const devices[4] = { "mz1r18", "unicard", "pezik_68", "pezik_e8" };
+    static const char *const states[] = { "none", "written", "snapshot", "shared_file", "read_only" };
+    JsonArray *arr = json_array_new();
+    for (int w = 0; w < param->ramdisk_count && w < 4; w++) {
+        JsonObject *item = json_object_new();
+        int st = param->ramdisk[w].state;
+        json_object_set_string_member(item, "device", devices[w]);
+        json_object_set_string_member(item, "path", param->ramdisk[w].filepath);
+        json_object_set_string_member(item, "file",
+            (st >= 0 && st < (int)(sizeof(states) / sizeof(states[0]))) ? states[st] : "none");
+        json_array_add_object_element(arr, item);
+    }
+    json_object_set_array_member(resp, "ramdisk", arr);
+    json_object_set_string_member(resp, "unicard_ramdisk_refused", param->unicard_ramdisk_refused);
+}
+
+
 static en_MCP_DISPATCH_RESULT _handle_media_state(const st_JSONL_MESSAGE *req,
                                                    char **out_response) {
     int64_t req_id = jsonl_msg_get_req_id(req);
@@ -10765,6 +10806,7 @@ static en_MCP_DISPATCH_RESULT _handle_media_state(const st_JSONL_MESSAGE *req,
     }
     json_object_set_array_member(resp, "slots", arr);
     json_object_set_int_member(resp, "count", (gint64)param.count);
+    _media_state_add_ramdisk(resp, &param);
     return _ok_response(req_id, resp, out_response);
 }
 
@@ -10834,6 +10876,25 @@ static const char *const g_settings_live_keys[] = {
      * patch zápisových rutin ROM se srovná hned. Záznam vstupů nese
      * nastavení v manifestu. */
     "CMTHACK/direct_save",
+    /* UNICARD - síťový kabel karty Unicard: jako položka menu, ne při
+     * záznamu nebo přehrávání vstupů (dbgapi SETTINGS_SET, chyba
+     * DBGAPI_SETTINGS_ERR_REPLAY); vrstva sítě hostitele ho převezme hned. */
+    "UNICARD/net_cable",
+    /* UNICARD - pravidla sítě karty (profil, výjimky, zákazy): MCP vrstva
+     * hodnotu ověří předem (unicard_net_policy_check_key(), čitelné
+     * hlášení), neplatnou odmítne celou; dbgapi ji zapíše jako zásah menu
+     * (ne při přehrávání vstupů), vrstva sítě ji uplatní hned. */
+    "UNICARD/net_profile",
+    "UNICARD/net_allow",
+    "UNICARD/net_deny",
+    /* UNICARD - rezerva volného místa na disku SD v MiB (0 = vypnuto,
+     * nejvýš UNICARD_SD_MIN_FREE_MB_MAX, rozsah ověří MCP vrstva). */
+    "UNICARD/sd_min_free_mb",
+    /* UNICARD - zavádění manažeru karty 0.37 zavaděčem SROM (E18): jako
+     * položka menu, ne při záznamu nebo přehrávání vstupů (dbgapi
+     * SETTINGS_SET, chyba DBGAPI_SETTINGS_ERR_REPLAY); uplatní se při
+     * příštím resetu MZ. */
+    "UNICARD/boot_srom",
     NULL,
 };
 
@@ -11140,6 +11201,31 @@ static en_MCP_DISPATCH_RESULT _handle_settings_set(const st_JSONL_MESSAGE *req,
             return res;
         }
     }
+    /* Pravidla sítě karty Unicard: syntaxe ověřená předem, chyba jmenuje
+     * klíč a položku (dbgapi zápis ověří znovu). */
+    if (strncmp(key, "UNICARD/", 8) == 0) {
+        char *perr = NULL;
+        if (unicard_net_policy_check_key(key + 8, value, &perr) == -1) {
+            char *msg = g_strdup_printf("Invalid value (%s); the previous rules stay in effect", perr);
+            en_MCP_DISPATCH_RESULT res = _err_response(req_id, msg, MCP_DISPATCH_INVALID_PARAMS, out_response);
+            g_free(msg);
+            g_free(perr);
+            g_free(key); g_free(value);
+            return res;
+        }
+        g_free(perr);
+    }
+    /* Rezerva místa na SD: 0 .. UNICARD_SD_MIN_FREE_MB_MAX MiB (zápis prvku
+     * rozsah nehlídá). */
+    if (strcmp(key, "UNICARD/sd_min_free_mb") == 0) {
+        char *endp = NULL;
+        unsigned long sv = strtoul(value, &endp, 0);
+        if (!value[0] || !endp || *endp != '\0' || value[0] == '-' || sv > UNICARD_SD_MIN_FREE_MB_MAX) {
+            g_free(key); g_free(value);
+            return _err_response(req_id, "Value out of range (expected 0..1048576 MiB)",
+                                  MCP_DISPATCH_INVALID_PARAMS, out_response);
+        }
+    }
     /* Pořadí souborů z adresáře: jen klíčová slova name a time (dbgapi zápis
      * ověří znovu). */
     if (strcmp(key, "CMT/dir_order") == 0 && strcmp(value, "name") != 0 && strcmp(value, "time") != 0) {
@@ -11172,6 +11258,14 @@ static en_MCP_DISPATCH_RESULT _handle_settings_set(const st_JSONL_MESSAGE *req,
                        : (rc == -4) ? "Invalid value for type "
                                       "(coerce failed)"
                        : (rc == -5) ? "Key is not live-settable"
+                       : (rc == DBGAPI_SETTINGS_ERR_REPLAY && strcmp(key, "UNICARD/net_cable") == 0)
+                                ? "The network cable cannot be plugged in or unplugged while an input "
+                                  "replay is played."
+                       : (rc == DBGAPI_SETTINGS_ERR_REPLAY && strncmp(key, "UNICARD/net_", 12) == 0)
+                                ? "The network rules cannot be changed while an input replay is played."
+                       : (rc == DBGAPI_SETTINGS_ERR_REPLAY && strcmp(key, "UNICARD/boot_srom") == 0)
+                                ? "Loading the manager after reset cannot be changed while an input "
+                                  "replay is recorded or played."
                        : (rc == DBGAPI_SETTINGS_ERR_REPLAY) ? "Direct Save cannot be changed while an input "
                                                               "replay is recorded or played."
                        : (rc == DBGAPI_SETTINGS_ERR_NOT_STOPPED) ? "Stop the tape to switch Direct Save on or off."
@@ -11291,6 +11385,7 @@ static en_DBGAPI_PERIPH_KIND _parse_periph_kind(const char *s) {
     if (strcmp(s, "qd")     == 0) return DBGAPI_PERIPH_KIND_QD;
     if (strcmp(s, "ide8")   == 0) return DBGAPI_PERIPH_KIND_IDE8;
     if (strcmp(s, "gal5")   == 0) return DBGAPI_PERIPH_KIND_GAL5;
+    if (strcmp(s, "unicard") == 0) return DBGAPI_PERIPH_KIND_UNICARD;
     return DBGAPI_PERIPH_KIND_UNKNOWN;
 }
 
@@ -11305,7 +11400,10 @@ static en_DBGAPI_PERIPH_KIND _parse_periph_kind(const char *s) {
  *
  * Response:
  *   {"ok": true, "kind": str, "type": str, "changed": bool,
- *    "requires_restart": false, "result_code": 0}
+ *    "requires_restart": false, "result_code": 0, "warning": str}
+ *   (`warning` jen když je: u připojení karty Unicard, když karta obraz
+ *   RAM disku kvůli druhému zapisovateli odmítla nebo RAM disk ustoupil,
+ *   E25c K2)
  */
 static en_MCP_DISPATCH_RESULT _handle_periph_common(const st_JSONL_MESSAGE *req,
                                                      char **out_response,
@@ -11390,7 +11488,8 @@ static en_MCP_DISPATCH_RESULT _handle_periph_common(const st_JSONL_MESSAGE *req,
                 break;
             case -5:
                 msg = "Device did not accept the change (IDE8 disk image "
-                      "cannot be opened, qd unicard needs a connected Unicard)";
+                      "cannot be opened, qd unicard needs a connected Unicard, "
+                      "unicard waits for the SD runtime mismatch dialog)";
                 break;
             case -10:
                 msg = "Peripheral not available in this build";
@@ -11412,6 +11511,10 @@ static en_MCP_DISPATCH_RESULT _handle_periph_common(const st_JSONL_MESSAGE *req,
     json_object_set_boolean_member(resp, "requires_restart",
                                     param.out_requires_restart ? TRUE : FALSE);
     json_object_set_int_member(resp, "result_code", rc);
+    /* varování k úspěšnému zásahu (připojení karty Unicard, jejíž RAM disk
+     * odmítl obraz nebo ustoupil druhému zapisovateli, E25c K2) */
+    if (param.out_warning[0])
+        json_object_set_string_member(resp, "warning", param.out_warning);
     g_free(kind_str); g_free(option_value);
     return _ok_response(req_id, resp, out_response);
 }
@@ -11421,8 +11524,9 @@ static en_MCP_DISPATCH_RESULT _handle_periph_common(const st_JSONL_MESSAGE *req,
  * @brief `periph_attach` handler.
  *
  * Parametry:
- *   - `kind` (string, povinný) - "memext" | "fdc" | "qd" | "ide8" | "gal5"
- *     (gal5 v emulátoru není, vždy chyba)
+ *   - `kind` (string, povinný) - "memext" | "fdc" | "qd" | "ide8" | "unicard"
+ *     | "gal5" (gal5 v emulátoru není, vždy chyba; unicard = karta Unicard
+ *     jako Connect v menu, `type` = id firmwaru)
  *   - `options` (object, optional) - `type`: memext "pehu" | "luftner"
  *     (výchozí současný typ), fdc "fdc0" | "fdc1", qd "mz1f11" |
  *     "virtual" | "unicard", ide8 "master" | "slave" (výchozí první)
@@ -11439,7 +11543,7 @@ static en_MCP_DISPATCH_RESULT _handle_periph_attach(const st_JSONL_MESSAGE *req,
  * @brief `periph_detach` handler.
  *
  * Parametry:
- *   - `kind` (string, povinný) - "memext" | "fdc" | "qd" | "ide8" | "gal5"
+ *   - `kind` (string, povinný) - "memext" | "fdc" | "qd" | "ide8" | "unicard" | "gal5"
  *   - `options` (object, optional) - `type`: jednotka fdc "fdc0" | "fdc1",
  *     ide8 "master" | "slave" (výchozí první); u memext a qd se ignoruje
  */
@@ -12043,7 +12147,7 @@ static en_MCP_DISPATCH_RESULT _handle_input_send_key(
  * mezi uvolněním a dalším stiskem HID_KEYS_GAP_FRAMES snímků), kterou
  * provede emu vlákno (_hid_run_script).
  *
- * encoding=ascii: klávesu CR napíše '\n' i '\r', dvojice "\r\n" jen
+ * encoding=ascii: klávesu CR napíše `'\n'` i `'\r'`, dvojice `"\r\n"` jen
  * jednou. Znak, který klávesnice nenapíše (i každý znak mimo ASCII), se
  * přeskočí; response pak nese navíc `skipped` (počet přeskočených znaků,
  * vždy přítomné, u key_names 0 - neznámé jméno je tam chyba) a při
@@ -12667,7 +12771,9 @@ static en_MCP_DISPATCH_RESULT _handle_get_config_settings(
  * V1.D.1 minimal: zachová existující slot pole, přidá `note` field
  * indikující že rozšířené metadata (motor / head_pos) přijdou v V1.D.2.
  *
- * Response: `{"slots": [...], "count": N, "note": "..."}`.
+ * Response: `{"slots": [...], "count": N, "ramdisk": [...],
+ * "unicard_ramdisk_refused": str, "note": "..."}` (`ramdisk` viz
+ * _media_state_add_ramdisk()).
  */
 static en_MCP_DISPATCH_RESULT _handle_get_media_state(
     const st_JSONL_MESSAGE *req, char **out_response) {
@@ -12695,6 +12801,7 @@ static en_MCP_DISPATCH_RESULT _handle_get_media_state(
     }
     json_object_set_array_member(resp, "slots", arr);
     json_object_set_int_member(resp, "count", (gint64)param.count);
+    _media_state_add_ramdisk(resp, &param);
     json_object_set_string_member(resp, "note",
         "extended fields (motor, head_pos) planned for V1.D.2");
     return _ok_response(req_id, resp, out_response);
@@ -21738,7 +21845,10 @@ static en_MCP_DISPATCH_RESULT _handle_memsearch_sample(const st_JSONL_MESSAGE *r
 
 /**
  * @brief Společné tělo memsearch_undo / memsearch_redo.
+ * @param req Požadavek MCP (relaci hledání vybere _ms_slot()).
+ * @param out_response Výstupní JSONL řádek.
  * @param redo false = undo, true = redo.
+ * @return MCP_DISPATCH_OK nebo chybový kód.
  */
 static en_MCP_DISPATCH_RESULT _ms_undo_redo(const st_JSONL_MESSAGE *req, char **out_response, bool redo) {
     int64_t req_id = jsonl_msg_get_req_id(req);
@@ -22132,6 +22242,7 @@ static bool _replay_obj_bool(JsonObject *obj, const char *key, bool def, bool *o
  * @brief Volitelné parametry checkpointů `checkpoint_interval`,
  *        `checkpoint_count` a `checkpoint_budget_mb`.
  *
+ * @param obj Parametry požadavku (smí být NULL).
  * @param[out] cfg Chybějící parametr = -1 (z INI).
  * @param[out] err Text chyby při neplatné hodnotě.
  * @return true = v pořádku; false = hodnota mimo rozsah (interval 0..100000,
@@ -22212,7 +22323,10 @@ static en_MCP_DISPATCH_RESULT _handle_replay_record_start(const st_JSONL_MESSAGE
 
 /**
  * @brief Společná obsluha `replay_record_stop` a `replay_play_stop`.
+ * @param req Požadavek MCP.
  * @param want Režim, který má běžet; jinak chyba bez požadavku.
+ * @param out_response Výstupní JSONL řádek.
+ * @return MCP_DISPATCH_OK nebo chybový kód.
  */
 static en_MCP_DISPATCH_RESULT _replay_stop(const st_JSONL_MESSAGE *req, en_REPLAY_MODE want,
                                            char **out_response) {
@@ -24170,6 +24284,7 @@ static JsonObject *_tt_hit_to_json(const st_TIMETRAVEL_HIT *h) {
  * @param mode         en_TIMETRAVEL_MODE.
  * @param count        Počet kroků (INTO), jinak 1.
  * @param addr         Adresa (TO_ADDR).
+ * @param extra        Vzor parametru dotazu last_write, NULL = bez něj.
  * @param out_response Výstupní JSONL řádek.
  * @return MCP_DISPATCH_OK nebo chybový kód.
  */
@@ -25230,7 +25345,7 @@ static en_MCP_DISPATCH_RESULT _handle_pcg_sheet_png(const st_JSONL_MESSAGE *req,
  * "sheet_width", "sections" (znormalizovaný text), "reason"? (jen bez návrhu), "gw", "gh", "step_x", "step_y",
  * "samples_x", "samples_y", "pairs" (samples_x + samples_y), "code_min", "code_min_hex",
  * "code_max", "code_max_hex", "rule" (pravidlo úseku `section` jako token INI: 1x1, 2x2r, 2x2c,
- * c<W>,<H>,<sx>,<sy>), "section" (index úseku s pravidlem návrhu), "no_room" (úsek se pro
+ * `c<W>,<H>,<sx>,<sy>`), "section" (index úseku s pravidlem návrhu), "no_room" (úsek se pro
  * nedostatek míst nerozdělil a návrh platí pro celý úsek) - pole od "gw" jen s návrhem;
  * společná pole (running, frame, port_f0, palette, palette_stable, warning?)}.
  *
@@ -28469,4 +28584,134 @@ static en_MCP_DISPATCH_RESULT _handle_cg_window_action(const st_JSONL_MESSAGE *r
     }
     return _cgw_run(req_id, call, out_response);
 }
+
+/**
+ * @brief `unicard_rkey` handler - fronta vzdálených kláves karty Unicard (příkaz RKEY 9Ch).
+ *
+ * Na kartě frontu plní její shell (`KEY CLR`, `KEY hh ...`); tady
+ * DBGAPI_CMD_UNICARD_RKEY a emu vlákno (unicard_rkey_shell(), chování podle
+ * modulu firmwaru). Parametry: `codes` (pole celých čísel 0..255, nejvýš
+ * DBGAPI_UNICARD_RKEY_MAX) a `clear` (bool, nejdřív frontu vyprázdnit);
+ * aspoň jeden kód nebo `clear: true` je povinný, protože každé volání je
+ * zásah do stroje (událost záznamu vstupů, revize stavu). Stav fronty bez
+ * zásahu vrací `unicard_rkey_status`.
+ *
+ * Response: `{"cleared": bool, "requested": n, "added": n, "queued": n,
+ * "capacity": n}` (a `state_rev`); `added` < `requested` = fronta je plná
+ * (zbytek se nepřijal, jako na kartě).
+ *
+ * Chyby: neplatné parametry a volání bez kódů i bez `clear`
+ * (INVALID_PARAMS), karta nepřipojená, firmware bez fronty (uc1, 0.26),
+ * odmítnutí záznamem vstupů (pauza mimo hranici snímku) - EMU_ERROR.
+ *
+ * @param req Požadavek. @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _handle_unicard_rkey(const st_JSONL_MESSAGE *req, char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonNode *data_node = (JsonNode *)jsonl_msg_get_data_node(req);
+    JsonObject *obj = (data_node && json_node_get_node_type(data_node) == JSON_NODE_OBJECT)
+                      ? json_node_get_object(data_node) : NULL;
+    st_DBGAPI_UNICARD_RKEY_PARAM *p = g_new0(st_DBGAPI_UNICARD_RKEY_PARAM, 1);
+    bool clear = false;
+    if (!_replay_obj_bool(obj, "clear", false, &clear)) {
+        g_free(p);
+        return _err_response(req_id, "Invalid parameters: clear must be a boolean",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    p->clear = clear ? 1 : 0;
+    JsonNode *cn = (obj && json_object_has_member(obj, "codes")) ? json_object_get_member(obj, "codes") : NULL;
+    if (cn && !json_node_is_null(cn)) {
+        if (json_node_get_node_type(cn) != JSON_NODE_ARRAY) {
+            g_free(p);
+            return _err_response(req_id, "Invalid parameters: codes must be an array of integers 0..255",
+                                 MCP_DISPATCH_INVALID_PARAMS, out_response);
+        }
+        JsonArray *arr = json_node_get_array(cn);
+        guint n = json_array_get_length(arr);
+        if (n > DBGAPI_UNICARD_RKEY_MAX) {
+            g_free(p);
+            return _err_response(req_id, "Invalid parameters: at most 256 codes per call",
+                                 MCP_DISPATCH_INVALID_PARAMS, out_response);
+        }
+        for (guint i = 0; i < n; i++) {
+            JsonNode *e = json_array_get_element(arr, i);
+            if (!e || json_node_get_node_type(e) != JSON_NODE_VALUE
+                || json_node_get_value_type(e) != G_TYPE_INT64
+                || json_node_get_int(e) < 0 || json_node_get_int(e) > 0xFF) {
+                g_free(p);
+                return _err_response(req_id, "Invalid parameters: codes must be an array of integers 0..255",
+                                     MCP_DISPATCH_INVALID_PARAMS, out_response);
+            }
+            p->codes[i] = (uint8_t)json_node_get_int(e);
+        }
+        p->count = (uint16_t)n;
+    }
+    if (!p->clear && p->count == 0) {
+        g_free(p);
+        return _err_response(req_id, "Invalid parameters: give codes or clear: true "
+                             "(unicard_rkey_status returns the queue state without a change)",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    return _unicard_rkey_submit(req_id, DBGAPI_CMD_UNICARD_RKEY, p, out_response);
+}
+
+
+/**
+ * @brief Odešle DBGAPI_CMD_UNICARD_RKEY nebo _STATUS a sestaví odpověď.
+ *
+ * @param req_id       Id požadavku.
+ * @param cmd          DBGAPI_CMD_UNICARD_RKEY (zásah) nebo
+ *                     DBGAPI_CMD_UNICARD_RKEY_STATUS (čtení).
+ * @param p            Parametr alokovaný g_new0(); funkce ho vždy uvolní.
+ * @param out_response Výstup.
+ * @return Výsledek dispatch; chyba EMU_ERROR s textem podle `status`
+ *         (karta nepřipojená, firmware bez fronty, jinak "<příkaz> failed").
+ */
+static en_MCP_DISPATCH_RESULT _unicard_rkey_submit(int64_t req_id, en_DBGAPI_CMD cmd,
+                                                   st_DBGAPI_UNICARD_RKEY_PARAM *p,
+                                                   char **out_response) {
+    /* status zůstane 1, když emu vlákno příkaz neprovedlo (fronta, timeout) */
+    p->status = 1;
+    if (!_submit_dbgapi(cmd, p, NULL)) {
+        const char *msg = (cmd == DBGAPI_CMD_UNICARD_RKEY_STATUS) ? "unicard_rkey_status failed"
+                                                                  : "unicard_rkey failed";
+        if (p->status == -1) msg = "Unicard is not connected (emu_periph_attach kind=unicard)";
+        else if (p->status == -2) msg = "The Unicard firmware has no remote key queue (RKEY is in uc3-0.37 only)";
+        en_MCP_DISPATCH_RESULT out = _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
+        g_free(p);
+        return out;
+    }
+    JsonObject *resp = json_object_new();
+    json_object_set_boolean_member(resp, "cleared", p->clear ? TRUE : FALSE);
+    json_object_set_int_member(resp, "requested", (gint64)p->count);
+    json_object_set_int_member(resp, "added", (gint64)p->added);
+    json_object_set_int_member(resp, "queued", (gint64)p->queued);
+    json_object_set_int_member(resp, "capacity", (gint64)p->capacity);
+    g_free(p);
+    return _ok_response(req_id, resp, out_response);
+}
+
+
+/**
+ * @brief `unicard_rkey_status` handler - stav fronty vzdálených kláves karty Unicard.
+ *
+ * Čtení (DBGAPI_CMD_UNICARD_RKEY_STATUS, druh READ): frontu nemění, záznam
+ * vstupů ho neukládá, revize stavu se nezvedne a jde i v pauze mezi
+ * hranicemi snímku nebo v minulosti historie. Parametry žádné (data se
+ * nečtou).
+ *
+ * Response: `{"cleared": false, "requested": 0, "added": 0, "queued": n,
+ * "capacity": n}` (stejný tvar jako `unicard_rkey`, bez `state_rev`).
+ * Chyby (EMU_ERROR): karta nepřipojená, firmware bez fronty.
+ *
+ * @param req Požadavek. @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _handle_unicard_rkey_status(const st_JSONL_MESSAGE *req, char **out_response) {
+    st_DBGAPI_UNICARD_RKEY_PARAM *p = g_new0(st_DBGAPI_UNICARD_RKEY_PARAM, 1);
+    return _unicard_rkey_submit(jsonl_msg_get_req_id(req), DBGAPI_CMD_UNICARD_RKEY_STATUS, p, out_response);
+}
+
+
 #endif /* MZ800EMU_CFG_MCP_SERVER_ENABLED */

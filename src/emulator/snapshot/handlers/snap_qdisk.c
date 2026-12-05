@@ -32,14 +32,17 @@
  * disku a dostane jeho data.
  *
  * Typ mechaniky a připojení (`type`, `connected`) jsou stav stroje a berou
- * se ze snapshotu. Když snapshot mění druh mechaniky mezi mechanikou
- * s obrazem (IMAGE, UNICARD) a virtuální (VIRTUAL), vložené médium k novému
- * druhu nepatří: zavře se jako při vysunutí (neuložené změny se uloží do
- * svého souboru, qdisk_umount_keep_cfg()) a připojená mechanika nového
- * druhu dostane médium, které pro něj drží INI, stejně jako při startu
- * emulátoru (qdisk_open(): obraz z `mz1f11_std_filepath`, adresář
- * z `mz1f11_virtual_filepath`, obraz zavaděče Unicard). Mezi typy IMAGE
- * a UNICARD obraz zůstává.
+ * se ze snapshotu. Když snapshot mění typ mechaniky (IMAGE, UNICARD,
+ * VIRTUAL), vložené médium k novému typu nepatří: zavře se jako při
+ * vysunutí (neuložené změny se uloží do svého souboru,
+ * qdisk_umount_keep_cfg()) a připojená mechanika nového typu dostane
+ * médium, které pro něj drží INI nebo karta, stejně jako při startu
+ * emulátoru (qdisk_open(): obraz uživatele z `mz1f11_std_filepath`, adresář
+ * z `mz1f11_virtual_filepath`, obraz Quick Disku karty nebo zavaděč
+ * Unicard). Platí i mezi IMAGE a UNICARD (E24 F5): oba typy mají obraz,
+ * ale jiného vlastníka; jinak by mechanika typu IMAGE držela zavaděč nebo
+ * obraz karty (menu povolí zápis, vysunutí smaže `mz1f11_std_filepath`)
+ * a typ UNICARD obraz uživatele.
  *
  * Liší-li se vložený obraz od obrazu ze snapshotu, dostane uživatel řádek
  * v souhrnné zprávě společné s disketami (snapshot_media.h). Adresář
@@ -301,11 +304,13 @@ static en_SNAPSHOT_RESULT snap_qdisk_load(st_SNAPSHOT_CONTEXT *ctx)
             g_strlcpy(g_qdisk.filename, fname, sizeof(g_qdisk.filename));
         }
     } else {
-        /* Snapshot mění druh mechaniky (s obrazem / virtuální): vložené
-         * médium k novému druhu nepatří. Zavřít ho jako při vysunutí a do
-         * mechaniky nového druhu vložit médium, které pro něj drží INI
-         * (jako při startu emulátoru). */
-        const bool kind_changed = snap_qdisk_type_has_image(g_qdisk.type) != snap_qdisk_type_has_image(snap_type);
+        /* Snapshot mění typ mechaniky (s obrazem uživatele, karty, virtuální):
+         * vložené médium k novému typu nepatří. Zavřít ho jako při vysunutí
+         * a do mechaniky nového typu vložit médium, které pro něj drží INI
+         * nebo karta (jako při startu emulátoru). IMAGE a UNICARD mají oba
+         * obraz, ale jiného vlastníka (E24 F5). */
+        const bool kind_changed = (g_qdisk.type != snap_type)
+                                  && (snap_qdisk_type_has_image(g_qdisk.type) || snap_qdisk_type_has_image(snap_type));
         if (kind_changed) qdisk_umount_keep_cfg();
         g_qdisk.connected = snap_connected;
         g_qdisk.type = snap_type;

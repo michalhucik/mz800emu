@@ -859,6 +859,11 @@ typedef enum en_DBGAPI_CMD
      * znaku atomicky vůči programu), volitelně s vynuceným překreslením obrazu. */
     DBGAPI_CMD_REGIONS_WRITE_MULTI,    /* Dávka položek region + offset + data, vše nebo nic - data_ptr: st_DBGAPI_REGIONS_WRITE_MULTI_PARAM* */
 
+    /* Karta Unicard: fronta vzdálených kláves (příkaz RKEY 9Ch), kterou na
+     * kartě plní její shell (KEY); vnější vstup, záznam vstupů ho ukládá. */
+    DBGAPI_CMD_UNICARD_RKEY,           /* Vyprázdnit frontu a / nebo vložit kódy (unicard_rkey_shell()) - data_ptr: st_DBGAPI_UNICARD_RKEY_PARAM* */
+    DBGAPI_CMD_UNICARD_RKEY_STATUS,    /* Jen stav fronty, bez změny (čtení; clear a codes se nepoužijí) - data_ptr: st_DBGAPI_UNICARD_RKEY_PARAM* */
+
     /* Zarážka: počet příkazů, sama není příkaz. Nové příkazy patří PŘED
      * ni. Každý příkaz musí mít řádek v tabulce vlastností
      * (dbgapi_cmd_props.c: druh pro revizi stavu, třída záznamu vstupů);
@@ -2834,6 +2839,34 @@ typedef struct st_DBGAPI_IO_PARAM
 } st_DBGAPI_IO_PARAM;
 
 
+/** @brief Nejvíc kódů v jednom DBGAPI_CMD_UNICARD_RKEY (víc, než pojme fronta kteréhokoli firmwaru). */
+#define DBGAPI_UNICARD_RKEY_MAX 256
+
+/**
+ * @brief Parametr pro DBGAPI_CMD_UNICARD_RKEY: fronta vzdálených kláves karty Unicard.
+ *
+ * Emu vlákno zavolá unicard_rkey_shell(): s `clear` frontu nejdřív
+ * vyprázdní, pak vloží `count` kódů z `codes`, dokud je ve frontě místo
+ * (jako příkazy `KEY CLR` a `KEY hh ...` shellu karty). Stejný parametr
+ * má DBGAPI_CMD_UNICARD_RKEY_STATUS (čtení): ten `clear` a `count` před
+ * voláním vynuluje a jen vrátí stav fronty, takže není zásahem do stroje
+ * (záznam vstupů ho neukládá, revize stavu se nezvedne). `rq->success` je
+ * false, když karta není připojená nebo její firmware frontu nemá (`status`).
+ *
+ * @invariant `count` <= DBGAPI_UNICARD_RKEY_MAX.
+ */
+typedef struct st_DBGAPI_UNICARD_RKEY_PARAM
+{
+    uint8_t  clear;                            /**< IN: 1 = nejdřív vyprázdnit frontu. */
+    uint16_t count;                            /**< IN: počet kódů v `codes`. */
+    uint8_t  codes[ DBGAPI_UNICARD_RKEY_MAX ]; /**< IN: kódy kláves v pořadí vložení. */
+    int      status;                           /**< OUT: en_UNICARD_RKEY (0 = provedeno). */
+    uint16_t added;                            /**< OUT: kolik kódů fronta přijala. */
+    uint16_t queued;                           /**< OUT: kolik kódů ve frontě čeká po operaci. */
+    uint16_t capacity;                         /**< OUT: délka fronty firmwaru. */
+} st_DBGAPI_UNICARD_RKEY_PARAM;
+
+
 /**
  * @brief Parametr pro DBGAPI_CMD_IRQ_INJECT.
  *
@@ -3744,6 +3777,12 @@ typedef struct st_DBGAPI_MEDIA_STATE_PARAM
 {
     int                       count;     /**< Počet validních záznamů v slots[]. */
     st_DBGAPI_MEDIA_SLOT_INFO slots[11];
+    struct {
+        int  state;          /**< en_RAMDISK_FILE_STATE (ramdisk_writer_file_state()). */
+        char filepath[1024]; /**< Soubor na hostiteli, "" = médium bez souboru. */
+    } ramdisk[4];            /**< Zápis médií RAM disku do souborů (E25c K2), index en_RAMDISK_WRITER (MZ-1R18 uživatele, RAM disk karty Unicard, Pezik 68h, Pezik E8h); bez RAM disku v sestavě (`ramdisk_count` = 0) se nevyplní. */
+    int  ramdisk_count;                  /**< Počet vyplněných položek ramdisk[] (4, bez RAM disku 0). */
+    char unicard_ramdisk_refused[1024];  /**< Obraz RAM disku, který karta odmítla připojit (unicard_ramdisk_refused_path()), "" = žádný. */
 } st_DBGAPI_MEDIA_STATE_PARAM;
 
 
@@ -3770,7 +3809,8 @@ typedef enum en_DBGAPI_SETTINGS_TYPE
 } en_DBGAPI_SETTINGS_TYPE;
 
 
-/** @brief out_result SETTINGS_SET: `CMTHACK/direct_save` při záznamu nebo přehrávání vstupů. */
+/** @brief out_result SETTINGS_SET: `CMTHACK/direct_save` při záznamu nebo přehrávání vstupů, `UNICARD/net_cable`
+ *         a pravidla sítě `UNICARD/net_profile`, `net_allow`, `net_deny` při přehrávání vstupů. */
 #define DBGAPI_SETTINGS_ERR_REPLAY (-6)
 /** @brief out_result SETTINGS_SET: `CMTHACK/direct_save` s deckem kazety mimo STOP. */
 #define DBGAPI_SETTINGS_ERR_NOT_STOPPED (-7)
@@ -3812,8 +3852,10 @@ typedef enum en_DBGAPI_SETTINGS_TYPE
  *   -8  = DBGAPI_SETTINGS_UI_OWNED: jen SETTINGS_GET, prvek vlastníka UI;
  *         out_ui_elm je vyplněný, out_value a out_live ne (čte se na
  *         vlákně UI, dbgapi_settings_get_ui_owned())
- *   -6  = DBGAPI_SETTINGS_ERR_REPLAY: jen `CMTHACK/direct_save`, běží
- *         záznam nebo přehrávání vstupů (pravidlo zásahu menu)
+ *   -6  = DBGAPI_SETTINGS_ERR_REPLAY: jen `CMTHACK/direct_save` (běží
+ *         záznam nebo přehrávání vstupů), `UNICARD/net_cable` a pravidla
+ *         sítě `UNICARD/net_profile`, `net_allow`, `net_deny` (běží
+ *         přehrávání vstupů); pravidlo zásahu menu
  *   -7  = DBGAPI_SETTINGS_ERR_NOT_STOPPED: jen `CMTHACK/direct_save`,
  *         deck kazety není ve STOP
  *
@@ -3897,6 +3939,7 @@ typedef enum en_DBGAPI_PERIPH_KIND
     DBGAPI_PERIPH_KIND_IDE8    = 4, /**< 8bitové IDE; disk "master" / "slave". */
     DBGAPI_PERIPH_KIND_GAL5    = 5, /**< Rezervováno; v emulátoru není, vždy -10 (zpětná kompatibilita). */
     DBGAPI_PERIPH_KIND_DEVBUS  = 6, /**< Volitelné zařízení devbus; id v st_DBGAPI_PERIPH_PARAM::devbus_id (MCP kind = id zařízení). */
+    DBGAPI_PERIPH_KIND_UNICARD = 7, /**< Karta Unicard (unicard_set_connected()); varianta se ignoruje, out_type = id firmwaru. */
 } en_DBGAPI_PERIPH_KIND;
 
 
@@ -3940,6 +3983,7 @@ typedef struct st_DBGAPI_PERIPH_PARAM
     const char            *out_type;             /**< OUT: použitá varianta nebo jednotka (statický řetězec), NULL při chybě. */
     int                    out_result;           /**< OUT: 0 = OK, jinak chybový kód. */
     const char            *devbus_id;            /**< IN (jen DBGAPI_PERIPH_KIND_DEVBUS): id zařízení devbus; jinak NULL. */
+    char                   out_warning[ 512 ];   /**< OUT: anglické varování k úspěšnému zásahu, "" = žádné; u připojení karty Unicard, když karta obraz RAM disku kvůli druhému zapisovateli odmítla nebo jeho RAM disk ustoupil (E25c K2). */
 } st_DBGAPI_PERIPH_PARAM;
 
 

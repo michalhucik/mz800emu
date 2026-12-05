@@ -30,6 +30,8 @@ extern "C"
     void imgui_menu_unicard(void);
     void imgui_unicard_runtime_mismatch_dialog(void);
     void imgui_unicard_reinit_choice_dialog(void);
+    /** @brief Dialog vlastních pravidel sítě karty (Unicard > Network > Advanced rules...), každý snímek pod zámkem stavu zařízení. */
+    void imgui_unicard_net_rules_dialog(void);
     void imgui_menu_ide8(void);
     void imgui_ide8_state_window(bool *p_open);
     void imgui_menu_memext(void);

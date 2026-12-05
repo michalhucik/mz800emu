@@ -27,7 +27,11 @@ extern "C" {
 #define RAMDISK_REQUEST_KEEP (-1)
 
 /**
- * @brief Zařadí odpojení všech RAM disků (RAMDISK_DISCONNECT_ALL()).
+ * @brief Zařadí odpojení všech RAM disků uživatele (RAMDISK_DISCONNECT_ALL()).
+ *
+ * Odpojí uživatelské médium MZ-1R18 a oba Peziky (výsledek zásahu rc 0).
+ * Overlay karty Unicard (obraz RAM disku karty) patří kartě a zůstane
+ * aktivní, dokud ho karta neodpojí (ramdisk.h st_RAMDISKSTD, E23).
  * @return Pořadové číslo zásahu (od 1).
  */
 uint32_t ramdisk_request_disconnect_all(void);
@@ -36,7 +40,10 @@ uint32_t ramdisk_request_disconnect_all(void);
  * @brief Zařadí připojení nebo novou konfiguraci MZ-1R18 (ramdisk_std_init()).
  *
  * Typ, velikost i cesta, které se nemění, se při provedení vezmou
- * z aktuálního stavu `g_ramdisk.std`.
+ * z nastavení uživatele (ramdisk_std_user_config(), `g_ramdisk.std.filepath`),
+ * nikdy z overlay karty Unicard. Mění se jen uživatelské médium; overlay
+ * karty zůstane aktivní, dokud ho karta neodpojí (E23). Výsledek zásahu
+ * rc -1: připojení odmítnuto kvůli Peziku 0E8h.
  *
  * @param type           en_RAMDISK_TYPE, nebo RAMDISK_REQUEST_KEEP.
  * @param size           en_RAMDISK_BANKMASK, nebo RAMDISK_REQUEST_KEEP.
@@ -51,6 +58,11 @@ uint32_t ramdisk_request_std_set(int type, int size, const char *path, bool disc
 
 /**
  * @brief Zařadí odpojení všech RAM disků a připojení Pezika (volba menu).
+ *
+ * Pezik 0E8h při provedení nejdřív uvolní porty overlay karty: overlay
+ * se uloží ještě před předčtením zálohy Peziku (ramdisk_std_presave_external(),
+ * E28 N22: obraz karty a záloha mohou být týž soubor) a odpojí se až potom;
+ * když overlay nejde uložit, nezmění se nic a výsledek zásahu je -1 (E23b B4).
  * @param pezik_type RAMDISK_PEZIK_E8 nebo RAMDISK_PEZIK_68 (jiná hodnota =
  *                   nezařadí se).
  * @return Pořadové číslo zásahu (od 1); 0 = nezařazeno (neplatný argument).
@@ -67,7 +79,13 @@ uint32_t ramdisk_request_pezik_connect(int pezik_type);
  * @param path            Záložní soubor (zkopíruje se, NULL = "").
  * @param disconnect_std  true = před připojením odpojit MZ-1R18 (Pezik E8
  *                        sdílí porty 0E8h-0EFh), jen když je MZ-1R18
- *                        při provedení připojený.
+ *                        při provedení připojený. false a připojené
+ *                        MZ-1R18 = Pezik 0E8h se nepřipojí, nezmění se nic
+ *                        (ani overlay karty, ani nastavení Peziku) a výsledek
+ *                        je -1 (E23c C1). Jinak overlay karty porty uvolní
+ *                        (uloží se před předčtením zálohy, odpojí potom,
+ *                        E28 N22); když ho nejde uložit, nezmění se nic
+ *                        a výsledek je -1.
  * @return Pořadové číslo zásahu (od 1); 0 = nezařazeno (neplatný argument,
  *         nebo cesta delší než DEVICE_REQUEST_STR_MAX - 1 bajtů:
  *         neořezává se).

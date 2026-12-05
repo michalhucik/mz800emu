@@ -268,6 +268,32 @@ static bool menu_qdisk_recent_filter(const char *path, void *user)
 }
 
 /**
+ * @brief Vysvětlivka k ochraně a režimu úložiště Quick Disku karty Unicard (E27 N20, E28 N20b).
+ *
+ * Obojí spravuje karta, volby v menu jsou zašedlé. Text se odvozuje od
+ * skutečného média: nejdřív podle zdroje, pak podle režimu, se kterým ho
+ * karta vložila (qdisk_open()). Obraz z `qd.cfg` (karta má cestu obrazu,
+ * unicard_card_qd_path()): MZQ karta zapisuje přímo (DIRECT), s Read-only
+ * SD má kopii v paměti bez zápisu zpět (DISCARD), obraz QDF je vždy kopie
+ * v paměti chráněná proti zápisu (CACHED; zápis do QDF emulátor neumí).
+ * Bez cesty karty je v mechanice zavaděč (`mzfloader.mzq` nebo náhradní
+ * zavaděč firmwaru), kopie jen pro čtení (CACHED).
+ * @return Přeložený text (statický řetězec katalogu, neuvolňuje se).
+ * @pre Hlavní vlákno (UI); mechanika je typu UNICARD. Cesta karty se jen
+ *      porovná s NULL (bez čtení řetězce, který mění emu vlákno).
+ */
+static const char *menu_qdisk_card_hint(void)
+{
+    if (unicard_card_qd_path() == NULL)
+        return _("Managed by the Unicard card: the loader image is read-only (Cached).");
+    if (g_qdisk.storage_mode == QDISK_STORAGE_DIRECT)
+        return _("Managed by the Unicard card: it writes to this image directly (Direct).");
+    if (g_qdisk.storage_mode == QDISK_STORAGE_DISCARD)
+        return _("Managed by the Unicard card: read-only SD card, changes stay in memory only (Discard).");
+    return _("Managed by the Unicard card: a QDF image from qd.cfg is held read-only in memory (Cached).");
+}
+
+/**
  * @brief Ohlásí zprávou text s jednou cestou.
  * @param format Přeložený formát s jedním `%s`. @param path Cesta dosazená za `%s`.
  */
@@ -350,7 +376,9 @@ void imgui_menu_qdisk(void)
             qdisk_request_set_connection(QDISK_REQ_VIRTUAL);
         };
 
-        bool is_dissabled = (!UNICARD_TEST_IS_CONNECTED);
+        /* Zavaděč na QD s každou připojenou kartou (u uc3 0.37 i se
+         * zavaděčem SROM, E18). */
+        bool is_dissabled = (!unicard_qd_loader_available());
 
         if (is_dissabled)
         {
@@ -444,12 +472,14 @@ void imgui_menu_qdisk(void)
 
         g_string_free(str, TRUE);
 
-        /* Faze 5 (qdisk-rewrite): UNICARD má vynucené R/O (force_user_readonly=1
-         * v qdisk_open_image_internal). MenuItem zobrazujeme zaškrtnutý a
-         * disabled (gray) - user vidí, že R/O platí, ale nedá se přepnout. */
+        /* Mechaniku karty Unicard spravuje karta: volba je zašedlá a ukazuje
+         * skutečnou ochranu vloženého obrazu (E27 N20). Zavaděč je jen pro
+         * čtení, obraz z `qd.cfg` karta zapisuje (DIRECT), s Read-only SD
+         * má kopii bez zápisu zpět (DISCARD); vysvětlivka podle
+         * menu_qdisk_card_hint(). */
         bool is_unicard = (QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD);
         bool wrprot_enabled = (QDISK_TEST_CONNECTED && !QDISK_TEST_TYPE_UNICARD);
-        bool wrprot_shown = is_unicard ? true : (qdisc_get_write_protected() != 0);
+        bool wrprot_shown = is_unicard ? (g_qdisk.readonly != 0) : (qdisc_get_write_protected() != 0);
 
         if (ImGui::MenuItem(_L("Write Protected"), NULL, wrprot_shown, wrprot_enabled))
         {
@@ -457,7 +487,7 @@ void imgui_menu_qdisk(void)
         };
         if (is_unicard && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         {
-            ui_tooltip_showf(_("Forced R/O by Unicard - cannot be changed."));
+            ui_tooltip_showf("%s", menu_qdisk_card_hint());
         };
 
         /* Faze 2: vizualni indikator fs_readonly. Pokud je soubor na disku
@@ -495,8 +525,10 @@ void imgui_menu_qdisk(void)
          * UNICARD rezim storage mode nepouzivaji:
          *   - VIRTUAL: pripadne nasleduje vlastni I/O cesta (FS_LAYER per .mzf),
          *     storage mode nedava smysl.
-         *   - UNICARD (Faze 5): uzamceno na CACHED runtime, nezavisle na INI.
-         *     Submenu je disabled (sede); tooltip vysvetli proc.
+         *   - UNICARD: režim určuje karta podle média (zavaděč CACHED, obraz
+         *     z `qd.cfg` DIRECT, s Read-only SD DISCARD), nezávisle na INI.
+         *     Submenu je disabled (šedé); tooltip ukáže skutečný režim
+         *     (menu_qdisk_card_hint(), E27 N20).
          */
         bool storage_enabled = QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_IMAGE;
 
@@ -541,7 +573,7 @@ void imgui_menu_qdisk(void)
         };
         if (is_unicard && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         {
-            ui_tooltip_showf(_("Unicard mode is locked to Cached storage."));
+            ui_tooltip_showf("%s", menu_qdisk_card_hint());
         };
 
         ImGui::Separator();

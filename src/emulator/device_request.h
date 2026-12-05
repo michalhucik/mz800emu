@@ -70,7 +70,8 @@ typedef struct st_DEVICE_REQ_ARGS {
  * @param args Kopie argumentů ze zařazení (platná jen během volání).
  * @return 0 = provedeno; záporná hodnota = chyba zásahu (význam podle
  *         funkce, hlášení pro uživatele obvykle ukáže zařízení samo).
- * @pre Emu vlákno drží zámek stavu zařízení; replay neběží.
+ * @pre Emu vlákno drží zámek stavu zařízení; replay neběží (u zásahu
+ *      device_request_submit_while_recording() smí běžet záznam vstupů).
  */
 typedef int (*device_request_fn_t)(const st_DEVICE_REQ_ARGS *args);
 
@@ -143,13 +144,36 @@ uint32_t device_request_submit_ui_data(const char *name, device_request_fn_t fn,
                                        const st_DEVICE_REQ_ARGS *args);
 
 /**
+ * @brief Zařadí zásah, který jde provést i za záznamu vstupů.
+ *
+ * Jako device_request_submit(), ale za záznamu vstupů (REPLAY_MODE_RECORDING,
+ * soubor `.mzr`) se zásah provede; při přehrávání se odmítne jako ostatní
+ * (DEVICE_REQ_REJECTED_REPLAY). Jen pro zásah, jehož účinek na stroj
+ * záznam zachytí jinou cestou (kabel sítě karty Unicard: fakt LINK jako
+ * událost `unicard_net`). Osu historie kroku zpět takový zásah nepřeruší
+ * (účinek osa zachytí stejně); v minulosti osy ji napřed zkrátí a dál
+ * běží živě (replay_hist_live_from_here()).
+ *
+ * @param name Název zásahu (statický řetězec, ukládá se jen ukazatel).
+ * @param fn   Funkce zásahu (nesmí být NULL).
+ * @param args Argumenty, zkopírují se; smí být NULL.
+ * @return Pořadové číslo zásahu (od 1); 0 při `fn` == NULL (nezařazeno).
+ *
+ * @note Libovolné vlákno (typicky UI). Nečeká na provedení.
+ */
+uint32_t device_request_submit_while_recording(const char *name, device_request_fn_t fn,
+                                               const st_DEVICE_REQ_ARGS *args);
+
+/**
  * @brief Provede čekající zásahy (emu vlákno).
  *
  * Bez čekajícího zásahu jedno atomické čtení. Jinak zkusí zámek stavu
  * zařízení; když ho drží UI, vrátí se a zásahy provede další volání.
  * Zásahy se provádějí v pořadí zařazení; při aktivním replay se
  * neprovedou (DEVICE_REQ_REJECTED_REPLAY). Výsledek každého zásahu se
- * zařadí do fronty výsledků.
+ * zařadí do fronty výsledků. Provedený zásah (mimo zásahy jen pro data UI)
+ * přeruší osu historie řezem `device_changed`; zásah
+ * device_request_submit_while_recording() ne (osa jeho účinek zachytí).
  *
  * @pre Emu vlákno mezi instrukcemi (per-event blok nebo paused smyčka);
  *      volající nedrží zámek stavu zařízení ani zámek fronty.

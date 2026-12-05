@@ -30,7 +30,8 @@ Ověřuje přes MCP (pipe mód, bez TCP portu):
     PIO, MMIO 0E000h 8255; ``bus_peek`` portu i MMIO adresy;
   - mz1500emu: ``supported`` true; PSG na 0E9h, 0F2h, 0F3h, GDG 0F0h-0F1h,
     mapper 0E0h-0E6h, Z80 PIO 0FCh-0FFh, MMIO 0E000h 8255 vždy přítomná;
-    porty 0CEh a 0D0h-0D7h bez vlastníka.
+    porty 0CEh a 0D0h-0D7h bez vlastníka; 74h-77h Quick Disk karty Unicard
+    0.26 (``unicard_qd``, bez obrazu odpojený), volný port je tam 70h.
 
 Emulátor běží s izolovaným --cfg-dir a --work-dir; zabíjí se jen vlastní
 PID. Výstup anglicky.
@@ -227,8 +228,10 @@ def check_static_common(bm, name):
     check(owner(mmio_entry(bm, 0xE008), "gdg")["drive"] == "unknown", f"{name}: 0E008h status unknown drive")
     check(mmio_entry(bm, 0xE009)["owners"] == [] and mmio_entry(bm, 0xE010)["owners"] == [],
           f"{name}: 0E009h and 0E010h have no owner")
-    check(port_entry(bm, 0x74)["owners"] == [] and "unmapped" in port_entry(bm, 0x74)["flags"],
-          f"{name}: 74h has no owner")
+    # volný port: 74h; na MZ-1500 má 74h-77h Quick Disk karty Unicard 0.26 (E9c), tam 70h
+    free = 0x70 if name == "mz1500" else 0x74
+    check(port_entry(bm, free)["owners"] == [] and "unmapped" in port_entry(bm, free)["flags"],
+          f"{name}: {free:02X}h has no owner")
     ids = {dv["id"]: dv for dv in bm["devices"]}
     check("ppi8255" in ids and ids["ppi8255"]["kind"] == "static" and "mapper" in ids and "fdc0" in ids,
           f"{name}: devices list has static chips ({sorted(ids)})")
@@ -316,6 +319,11 @@ def check_1500(exe, tmp):
               f"mz1500: GDG 0F0h-0F1h write only, no joystick ({g})")
         for p in (0xCE, 0xD0, 0xD3, 0xD4, 0xD7, 0xE8):
             check(port_entry(bm, p)["owners"] == [], f"mz1500: {p:02X}h has no owner")
+        # Quick Disk karty Unicard 0.26 (druhá mechanika): bez obrazu odpojený, port unmapped
+        uq = owner(port_entry(bm, 0x74), "unicard_qd")
+        check(uq["dir"] == "rw" and uq["drive"] == "tristate" and uq["range"] == [0x74, 0x77]
+              and uq["connected"] is False and "unmapped" in port_entry(bm, 0x74)["flags"],
+              f"mz1500: unicard_qd 74h-77h registered, not connected without an image ({uq})")
         mp = owner(port_entry(bm, 0xE0), "mapper")
         check(mp["dir"] == "w" and mp["range"] == [0xE0, 0xE6], f"mz1500: mapper 0E0h-0E6h write only ({mp})")
         ppi = owner(mmio_entry(bm, 0xE000), "ppi8255")

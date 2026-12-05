@@ -34,6 +34,8 @@ typedef enum en_MZ1500_BUS_PRESENT {
     MZ1500_BUS_PRESENT_ALWAYS = BUS_PRESENT_ALWAYS, /**< Vždy (mapper, 8255, 8253, GDG, PSG, Z80 PIO). */
     MZ1500_BUS_PRESENT_CMTHACK,     /**< Zapnutý patch CMT hack (softwarová past, bez HW). */
     MZ1500_BUS_PRESENT_UNICARD,     /**< Připojený Unicard. */
+    MZ1500_BUS_PRESENT_UNICARD_MIRROR, /**< Připojený Unicard s firmwarem, který registruje i zrcadla 52h a 53h. */
+    MZ1500_BUS_PRESENT_UNICARD_RDBANK, /**< Připojený Unicard s firmwarem, který obsluhuje porty mimo 50h-53h k zápisu (uc3 0.26 pro MZ-1500: banka RAM disku 0A9h). */
     MZ1500_BUS_PRESENT_PEZIK68,     /**< Připojený RAM disk Pezik na 68h. */
     MZ1500_BUS_PRESENT_IDE8,        /**< Připojený IDE8 (master nebo slave). */
     MZ1500_BUS_PRESENT_FDC0,        /**< Připojený FDC 0. */
@@ -41,6 +43,7 @@ typedef enum en_MZ1500_BUS_PRESENT {
     MZ1500_BUS_PRESENT_RAMDISK_STD, /**< Připojený standardní RAM disk. */
     MZ1500_BUS_PRESENT_MEMEXT,      /**< Připojená paměťová expanze. */
     MZ1500_BUS_PRESENT_QDISK,       /**< Připojená jednotka Quick Disk. */
+    MZ1500_BUS_PRESENT_UNICARD_QD,  /**< Připojený Unicard s obrazem ve druhé mechanice Quick Disk na 74h-77h (uc3 0.26 pro MZ-1500, qdisk_aux_is_ready()). */
     MZ1500_BUS_PRESENT_COUNT        /**< Počet druhů. */
 } en_MZ1500_BUS_PRESENT;
 

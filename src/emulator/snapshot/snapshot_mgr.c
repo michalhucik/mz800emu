@@ -25,6 +25,13 @@
 #endif
 
 #include "snapshot/snapshot_media.h"
+#if CFG_HWEXT_HAVE_RAMDISK
+#include "hw-generic/ramdisk/ramdisk.h"
+#endif
+#if CFG_HWEXT_HAVE_QDISK
+#include "hw-generic/qdisk/qdisk.h"
+#endif
+#include "hw-generic/unicard/unicard.h"
 
 #include <glib.h>
 #include <glib/gstdio.h>
@@ -548,6 +555,77 @@ static void snapshot_after_components_loaded(void);
  * @pre Emulátor musí být v pauze (kontroluje volající).
  * @pre @p io musí být platný reader handle.
  */
+/* ========================================================================= */
+/*                 Smíření stavu zařízení po načtení (E25 P1)                */
+/* ========================================================================= */
+
+/**
+ * @brief Stav zařízení z doby před načtením, který potřebuje smíření (E25 P1).
+ *
+ * Handlery zapisují připojení a typ zařízení přímo (mimo přechodové
+ * funkce); co bylo před načtením, si handlery jiného zařízení nepamatují.
+ * Platí od snapshot_reconcile_begin() do snapshot_reconcile_end() (jedno
+ * načtení, emu vlákno v pauze).
+ */
+static struct {
+    int card_connected;     /**< 1 = karta Unicard byla připojená. */
+    unsigned qd_connected;  /**< `g_qdisk.connected` (volba Quick Disku na stroji). */
+    unsigned qd_type;       /**< `g_qdisk.type`. */
+} s_reconcile_pre;
+
+
+/**
+ * @brief Zapamatuje stav před načtením (volá se před prvním handlerem).
+ *
+ * Zahájí i režim ustoupení RAM disků (ramdisk_writers_yield_begin(), E25b):
+ * obraz karty, který handler připojí, se při kolizi souboru neodmítne,
+ * ustoupí médium uživatele.
+ */
+static void snapshot_reconcile_begin(void)
+{
+#if CFG_HWEXT_HAVE_RAMDISK
+    ramdisk_writers_yield_begin();
+#endif
+    s_reconcile_pre.card_connected = (g_unicard.connected == UNICARD_CONNECTION_CONNECTED) ? 1 : 0;
+#if CFG_HWEXT_HAVE_QDISK
+    s_reconcile_pre.qd_connected = g_qdisk.connected;
+    s_reconcile_pre.qd_type = g_qdisk.type;
+#else
+    s_reconcile_pre.qd_connected = 0;
+    s_reconcile_pre.qd_type = 0;
+#endif
+}
+
+
+/**
+ * @brief Krok smíření po handlerech všech komponent (E25 P1).
+ *
+ * Handlery (snap_ramdisk.c, snap_qdisk.c, snap_unicard.c) zapisují
+ * připojení, typ a velikost zařízení přímo a obcházejí tak přechodové
+ * funkce. Po posledním handleru (i když načtení skončí chybou pozdější
+ * komponenty) se invarianty obnoví v tomto pořadí:
+ *  1. RAM disky (ramdisk_after_snapshot_load()): Pezik 0E8h proti MZ-1R18
+ *     uživatele a overlay karty, svázání záloh Peziků, jeden zapisovatel
+ *     na soubor;
+ *  2. karta Unicard (unicard_after_snapshot_load()): volba Quick Disku
+ *     uživatele, když snapshot kartu připojil.
+ * RAM disky jdou první: karta tu RAM disk nemění a Quick Disk na RAM
+ * disku nezávisí. Nakonec skončí režim ustoupení RAM disků (E25b).
+ * @pre Emu vlákno v pauze, snapshot_reconcile_begin() před handlery.
+ */
+static void snapshot_reconcile_end(void)
+{
+#if CFG_HWEXT_HAVE_RAMDISK
+    ramdisk_after_snapshot_load();
+#endif
+    unicard_after_snapshot_load(s_reconcile_pre.card_connected, s_reconcile_pre.qd_connected,
+                                s_reconcile_pre.qd_type);
+#if CFG_HWEXT_HAVE_RAMDISK
+    ramdisk_writers_yield_end();
+#endif
+}
+
+
 static en_SNAPSHOT_RESULT snapshot_load_through_io(snapshot_io_t *io)
 {
     /* Revize stavu (state_rev.h, Z5): i načtení, které selže uprostřed,
@@ -593,6 +671,7 @@ static en_SNAPSHOT_RESULT snapshot_load_through_io(snapshot_io_t *io)
      * skončí chybou pozdější komponenty. Snapshoty záznamu vstupů zprávu
      * nemají. */
     snapshot_media_notice_begin();
+    snapshot_reconcile_begin();
     for (int i = 0; i < g_snapshot_registry_count; i++) {
         result = g_snapshot_registry[i].load_cb(&ctx);
         if (result != SNAPSHOT_OK) {
@@ -605,10 +684,13 @@ static en_SNAPSHOT_RESULT snapshot_load_through_io(snapshot_io_t *io)
             SNAP_ERR("load", "error in component '%s': %s",
                      g_snapshot_registry[i].name,
                      snapshot_result_to_string(result));
+            /* i rozpracované načtení musí splnit invarianty zařízení */
+            snapshot_reconcile_end();
             if (!snapshot_media_is_replay_load()) snapshot_media_notice_show();
             return result;
         }
     }
+    snapshot_reconcile_end();
     if (!snapshot_media_is_replay_load()) snapshot_media_notice_show();
 
     snapshot_after_components_loaded();
@@ -793,6 +875,7 @@ en_SNAPSHOT_RESULT snapshot_checkpoint_load(const st_SNAPSHOT_RAW *raw, unsigned
      * zpráva o médiích jen mimo načtení záznamu vstupů. */
     en_SNAPSHOT_RESULT result = SNAPSHOT_OK;
     snapshot_media_notice_begin();
+    snapshot_reconcile_begin();
     for (int i = 0; i < g_snapshot_registry_count; i++) {
         if ((h.flags & SNAPSHOT_CKPT_F_NO_FRAMEBUFFER)
             && strcmp(g_snapshot_registry[i].name, SNAPSHOT_CKPT_FB_COMPONENT) == 0) continue;
@@ -809,6 +892,8 @@ en_SNAPSHOT_RESULT snapshot_checkpoint_load(const st_SNAPSHOT_RAW *raw, unsigned
             break;
         }
     }
+    /* smíření zařízení i po chybě komponenty (E25 P1) */
+    snapshot_reconcile_end();
     if (!snapshot_media_is_replay_load()) snapshot_media_notice_show();
     snapshot_io_close(ctx.io);
     if (result != SNAPSHOT_OK) return result;

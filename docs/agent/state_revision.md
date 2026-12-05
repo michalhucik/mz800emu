@@ -191,6 +191,7 @@ of the machine and one `sha256` over all requested parts:
 | `inputs` | effective keyboard matrix (host and virtual keyboard), joysticks, running autotype |
 | `ramdisk` | RAM disk state (bank, latch, connection) |
 | `cmt` | tape: transport (with the user's pause), block and position, default and block speeds, polarity, CMT hack, `rec_autostop_s`, unsaved changes (`modified`) |
+| `unicard` | Unicard: connection, firmware identifier and the card's state (command in progress, open file and position, directory listing, working directory; with uc3 also the card units, the Quick Disk side change countdown and the content of the card's Quick Disk without a file after a failed side change, with 0.37 also the loader and the clock offset; the choice `qd_auto_change` only when it is off); not the SD card content |
 
 With `include_media: true` the parts `media` and `ramdisk` also hash the
 content of disk, Quick Disk and IDE8 images, MemExt FLASH and RAM disks

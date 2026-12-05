@@ -25,7 +25,7 @@
  *
  * Paměťová bezpečnost:
  *   read/write kontrolují v každé větvi živou velikost cílového bufferu
- *   (RAMdisk STD podle g_ramdisk.std.size, banky MemExt podle pole), takže
+ *   (RAMdisk STD podle velikosti aktivního média ramdisk_std_active(), banky MemExt podle pole), takže
  *   ani deskriptor ze starší generace nečte ani nezapisuje mimo buffer.
  *
  * No-side-effect contract:

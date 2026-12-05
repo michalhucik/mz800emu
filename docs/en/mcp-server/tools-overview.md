@@ -48,7 +48,7 @@ documented separately in [Resources overview](resources-overview.md).
 | `emu_run_until_raster` | no | Runs until the GDG raster reaches a target line (and optional column) |
 | `emu_run_until_tstate` | no | Runs until a time: GDG ticks (`target_ticks`, the emulator stops itself) or the 32-bit T-state counter (`target_total_cycles`, stepping) |
 | `emu_run_until_event` | no | Runs until an event fires (`frame_done`, `breakpoint_hit`) |
-| `emu_event_subscribe` | no | Subscribe to a list of topics (`breakpoint_hit`, `paused`, `resumed`, `step_done`, `state_changed`, `io_write`) |
+| `emu_event_subscribe` | no | Subscribe to a list of topics (`breakpoint_hit`, `paused`, `resumed`, `step_done`, `state_changed`, `io_write`, `unicard.network_blocked`, `ramdisk.backup_detached`) |
 | `emu_event_unsubscribe` | no | Unsubscribe topics (empty list = all) |
 | `emu_event_poll` | no | Retrieve pending events (timeout 0..60000 ms, max 1..100) |
 | `emu_trap_respond` | no | Respond to a TRAP from a `breakpoint_hit` event (continue/step_into/step_over/abort) |
@@ -163,6 +163,7 @@ documented separately in [Resources overview](resources-overview.md).
 | `emu_platform_set` | **YES** | Platform switch attempt - returns error (compile-time MZARCH) |
 | `emu_periph_attach` | **YES** | Attaches a peripheral at runtime (like the HW & Devices menu) |
 | `emu_periph_detach` | **YES** | Detaches a peripheral at runtime (like the HW & Devices menu) |
+| `emu_unicard_rkey` | **YES** | Puts key codes into the remote key queue of the Unicard 0.37 (RKEY), like the card's shell |
 | `emu_get_devices` | no | Expansion devices of the MZ-700 core: id, options, ports, MMIO, regions, outputs |
 | `emu_device_screenshot` | no | Picture of an expansion device's own monitor (secondary output) as PNG or palette indices |
 | `emu_get_bus_map` | no | Who owns each I/O port and MMIO address (board chips and expansion devices), output stage, flags, activity; bus model (conflict policy, undriven bus) |
@@ -268,8 +269,8 @@ Sensitive tools include:
 - **Configuration** - `emu_settings_set` (mutates global state),
   `emu_platform_set`, `emu_periph_attach`, `emu_periph_detach`
 - **Hot-swap** - `emu_stop`, `emu_start`
-- **HID input** - all `emu_input_*` tools (user simulation may produce
-  unintended behavior)
+- **HID input** - all `emu_input_*` tools and `emu_unicard_rkey` (user
+  simulation may produce unintended behavior)
 - **BP advanced** - `emu_bp_create_with_init`,
   `emu_bp_set_parent`, `emu_bp_update`, `emu_bpgrp_add`,
   `emu_bpgrp_remove`, `emu_bpgrp_update` (mutate `g_breakpoints` /
@@ -629,7 +630,7 @@ in one pass (in pause right away, while running at a frame boundary).
 Arguments:
 
 - `parts` (list, optional) - part names `cpu`, `ram`, `memext`, `vram`,
-  `pcg`, `periph`, `memmap`, `rom`, `media`, `inputs`, `ramdisk`, `cmt`;
+  `pcg`, `periph`, `memmap`, `rom`, `media`, `inputs`, `ramdisk`, `cmt`, `unicard`;
   default all
 - `include_media` (bool, default false) - also hash the content of disk,
   Quick Disk and IDE8 images, of the tape (as it is in the emulator, with
@@ -1623,7 +1624,8 @@ stays); see `emu_replay_rewind`.
 While recording, keyboard input from the GUI is taken at the next frame
 boundary. Debugger writes (`emu_mem_write`, `emu_mem_write_force`,
 region writes, `emu_set_register`, CPU flags, `emu_io_write`,
-`emu_irq_inject`, `emu_nmi_inject`) and input tools are recorded while
+`emu_irq_inject`, `emu_nmi_inject`), key codes put into the Unicard queue
+(`emu_unicard_rkey`) and input tools are recorded while
 running (taken at the frame boundary) and while paused **at** a frame
 boundary (after `emu_run(frames=N)` or a `deadline`, or a pause sent
 while running). In a pause **between** frame boundaries (after a step or
@@ -2885,6 +2887,32 @@ Whitelist:
   while a replay is recorded the replay gate of `emu_settings_set`
   answers first with its own text); applies at once; `direct_save_enabled` in `emulator://periph/cmt` is
   the setting, `direct_save` whether the patch is in ROM now)
+- `UNICARD/net_cable` (bool, default true; the network cable of the
+  Unicard card plugged in, false = unplugged; like the menu item not
+  while an input replay is played (`The network cable cannot be plugged
+  in or unplugged while an input replay is played.`); while a replay is
+  recorded it works, the card sees the cable plugged in or unplugged and
+  the recording stores it with the other network data; it does not cut
+  the step-back history, in the past of the history it truncates it like
+  other changes; applies at once)
+- `UNICARD/net_profile`, `UNICARD/net_allow`, `UNICARD/net_deny` (text;
+  network rules of the Unicard card: profile `internet` (default),
+  `internet_lan`, `custom`, `loopback`, `all` or `off`; own allow and deny
+  rules as comma separated `target:port` items, the target an IPv4
+  address, a network with a prefix or `public`, the port a number, a range
+  or `*`, at most 64 items; deny wins; the tool refuses an invalid value
+  and changes nothing; not while an input replay is played, allowed while
+  one is recorded; applies at once, connections the new rules refuse are
+  closed; details in [devices/unicard.md](../devices/unicard.md))
+- `UNICARD/sd_min_free_mb` (unsigned, MiB, default 1024, 0 = off; free
+  space reserve on the computer's disk: writes that grow files stop at the
+  reserve and GETFREE reports the free space minus the reserve; applies at
+  once)
+- `UNICARD/boot_srom` (bool, default false; firmware uc3-0.37 loads the
+  manager after a reset through the card's SROM loader like the real card,
+  false = the manager loads from the Quick Disk, RESET and Q; applies at
+  the next MZ reset, refused while an input replay is recorded or played;
+  details in [devices/unicard.md](../devices/unicard.md))
 - `<ini_section>/<key>` - an option of an MZ-700 expansion device
   (`emu_get_devices`); a keyword option takes the keyword. The response
   has `applies`: `now` (applied immediately) or `on_connect` (applied
@@ -2955,6 +2983,7 @@ being recorded or played back.
 | `fdc` | `fdc0` (ports 0D8h-0DFh), `fdc1` (secondary, ports 58h-5Fh) |
 | `qd` | `mz1f11` (.MZQ image), `virtual`, `unicard` (Unicard boot loader, needs a connected Unicard) |
 | `ide8` | `master`, `slave`; opens the configured disk image (`IDE8/hdd0_filepath`, `hdd1_filepath`) and creates it when missing |
+| `unicard` | none; the Unicard like the menu item Unicard Connected, the answer carries the firmware identifier in `type` (`uc1-rev60`, `uc3-0.37`, `uc3-0.26`; selected in the menu or INI `[UNICARD] firmware`). A connection that waits for the SD card runtime mismatch dialog returns an error |
 | `gal5` | not emulated, always an error (kept for compatibility) |
 | *device id* | an MZ-700 expansion device from `emu_get_devices`; `options` are ignored |
 
@@ -2978,12 +3007,46 @@ platform (MZ-800, MZ-1500). Details: `emulator://docs/devices`.
 
 Detaches a peripheral at runtime. For `fdc` and `ide8` the
 `options.type` selects the unit (default `fdc0`, `master`); for
-`memext` and `qd` it is ignored.
+`memext`, `qd` and `unicard` it is ignored. Disconnecting the Unicard gives
+the drives, the Quick Disk and the RAM disk back the images from the
+settings.
 
 ```
 emu_periph_detach(kind="fdc")
 emu_periph_detach(kind="ide8", options={"type": "slave"})
 ```
+
+### `emu_unicard_rkey` (sensitive)
+
+The remote key queue of the Unicard card with firmware uc3-0.37 (the RKEY
+command 9Ch). On the real card the `KEY` command of the card's shell fills
+it; a program on the MZ that asks the card for keys reads one code per
+RKEY command (write 9Ch to port 50h, read port 51h; an empty queue gives
+00h). The queue does not affect the MZ keyboard.
+
+Arguments: `codes` (key codes 0..255 in order, at most 256 per call;
+numbers also as hex text), `clear` (true = empty the queue first, like
+`KEY CLR`), `expected_state_rev`, `on_history_change`. The queue holds 64
+codes; codes that do not fit are not taken (`added` < `requested`).
+Without `codes` and without `clear` the tool only returns the queue state:
+that is a read (JSONL command `unicard_rkey_status`), nothing is recorded,
+`state_rev` does not change and is not in the answer, and it works in any
+pause, during playback and in the past of the history; `expected_state_rev`
+and `on_history_change` are refused there. A reset of the MZ empties the
+queue.
+
+```
+emu_unicard_rkey(codes=["0x41", "0x42", 13])
+-> {"cleared": false, "requested": 3, "added": 3, "queued": 3,
+    "capacity": 64, "state_rev": 812}
+```
+
+Errors: the card is not connected, the firmware has no queue (uc1-rev60,
+uc3-0.26), invalid codes. The insertion is an input of the machine: an
+input recording stores it (event `dbg` `unicard_rkey`) and plays it back;
+in a pause between frame boundaries the recording refuses it. The queue is
+in snapshots and in the `unicard` part of the machine fingerprint. Details:
+[devices/unicard.md](../devices/unicard.md).
 
 ### `emu_get_devices`
 

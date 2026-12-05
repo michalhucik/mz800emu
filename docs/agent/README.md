@@ -44,6 +44,7 @@ paragraph is the description.
 | `emulator://docs/state_revision` | `state_revision.md` |
 | `emulator://docs/coverage` | `coverage.md` |
 | `emulator://docs/pcg` | `pcg.md` |
+| `emulator://docs/unicard` | `unicard.md` |
 
 This table is informative only - the actual resource list is built by
 scanning this directory, so it always matches the files present.

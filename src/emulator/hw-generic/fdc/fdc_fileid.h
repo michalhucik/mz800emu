@@ -3,8 +3,10 @@
  * @brief Identita souboru obrazu diskety: pozná tentýž soubor přes různé cesty.
  *
  * Řadič podle ní hlídá, aby do jednoho souboru obrazu směla zapisovat
- * nejvýš jedna mechanika (fdc.h, oddíl o sdíleném obrazu). Identita se
- * zjišťuje jen při vložení obrazu, nikdy během emulace.
+ * nejvýš jedna mechanika (fdc.h, oddíl o sdíleném obrazu); stejně ji
+ * používají ostatní média (mediafile_writer.h). Identita se zjišťuje při
+ * vložení obrazu nebo převzetí souboru, u souboru, který ještě neexistoval,
+ * znovu při porovnání (fdc_fileid_refresh()); nikdy při emulaci instrukcí.
  *
  * Identita má dvě části:
  *  - klíč cesty: absolutní cesta bez `.` a `..` (g_canonicalize_filename()),
@@ -45,12 +47,16 @@ extern "C"
      * neshoduje se s žádnou jinou (ani s jinou prázdnou). Při has_id == 0
      * jsou volume a file nulové.
      *
-     * Ownership: path_key vlastní struktura, uvolní ho fdc_fileid_clear().
-     * Strukturu smí vynulovat memset (prázdná identita).
+     * open_path je neprázdný právě s path_key.
+     *
+     * Ownership: path_key a open_path vlastní struktura, uvolní je
+     * fdc_fileid_clear(). Strukturu smí vynulovat memset (prázdná identita),
+     * nesmí se kopírovat přiřazením (dvojí uvolnění).
      */
     typedef struct st_FDC_FILEID
     {
-        char *path_key;  /**< klíč cesty (UTF-8), NULL = prázdná identita */
+        char *path_key;  /**< klíč cesty (UTF-8) jen pro porovnání, NULL = prázdná identita */
+        char *open_path; /**< absolutní cesta bez `.` a `..` v původním tvaru (bez casefold) pro nové otevření (fdc_fileid_refresh(), E25c K1) */
         int has_id;      /**< 1 = volume a file jsou platné */
         uint64_t volume; /**< zařízení (POSIX st_dev) nebo sériové číslo svazku (Windows) */
         uint64_t file;   /**< inode (POSIX) nebo index souboru (Windows) */
@@ -60,7 +66,8 @@ extern "C"
      * @brief Zjistí identitu souboru.
      *
      * Soubor nemusí existovat ani jít otevřít: pak má identita jen klíč
-     * cesty. Volání sahá na souborový systém (jedno otevření nebo stat).
+     * cesty a cestu pro pozdější fdc_fileid_refresh(). Volání sahá na
+     * souborový systém (jedno otevření nebo stat).
      *
      * @param id   Výstup; předchozí obsah se nepoužije ani neuvolní (volající
      *             předá vynulovanou nebo vyčištěnou strukturu).
@@ -70,6 +77,23 @@ extern "C"
      * @note Bez zámků; volající zajišťuje, že s id nepracuje jiné vlákno.
      */
     extern void fdc_fileid_init(st_FDC_FILEID *id, const char *path);
+
+    /**
+     * @brief Doplní číslo souboru identitě, která ho nemá (E25b H1).
+     *
+     * Identita souboru, který při zjištění ještě neexistoval (záloha RAM
+     * disku před prvním uložením), má jen klíč cesty, takže se nepozná
+     * přes pevný odkaz ani jinou cestu. Když soubor mezitím vznikl, zjistí
+     * se identita znovu z uložené cesty `open_path` (ne z klíče: ten je na
+     * Windows po casefold a u ne-ASCII jmen nemusí soubor otevřít, E25c K1).
+     * Identita s číslem souboru nebo prázdná se nemění.
+     *
+     * @param id Identita (NULL = no-op).
+     * @post Klíč cesty se nezmění; has_id = 1, když soubor existuje a systém
+     *       číslo vydá. Sahá na souborový systém jen při has_id == 0.
+     * @note Bez zámků; volající zajišťuje, že s id nepracuje jiné vlákno.
+     */
+    extern void fdc_fileid_refresh(st_FDC_FILEID *id);
 
     /**
      * @brief Uvolní identitu a nastaví ji na prázdnou.

@@ -52,11 +52,15 @@ per frame, numeric keypad, MCP), resets, autotype, tape control
 `emu_cmt_new_tape`, the Virtual CMT window), files chosen in the CMT hack dialog,
 debugger writes (`emu_mem_write`, `emu_mem_write_force`, region writes,
 `emu_set_register`, CPU flags, `emu_io_write`, `emu_irq_inject`,
-`emu_nmi_inject`). Stored at the start: contents of all mounted disks
+`emu_nmi_inject`), key codes for the Unicard queue (`emu_unicard_rkey`,
+event `"k":"dbg","cmd":"unicard_rkey"`). Stored at the start: contents of all mounted disks
 (FDC, FDC1, Quick Disk, IDE8) and the tape with its block and speed
 settings, up to 64 MB together (a larger image only as SHA-256: the
 playback needs the same image mounted). The Unicard clock runs from the
-emulated time. Hashed parts: `cpu` (registers and hidden Z80 state),
+emulated time: manifest `rtc_base` (host local time at the start) and
+`rtc_utc_offset` (offset of the host time zone from UTC in seconds, missing
+= 0); the NTP time of card 0.37 (host UTC plus its `TIMEZONE`) comes from
+them, so a playback sets the same card clock. Hashed parts: `cpu` (registers and hidden Z80 state),
 `ram`, `memext`, `vram`, `pcg`, `periph` (CTC, PIO 8255, Z80 PIO, PSG,
 GDG, VRAM controller, floppy and Quick Disk controllers) and the emulated
 time.
@@ -295,6 +299,15 @@ event and playing back shows what that input changed. Lines:
 `{"f":frame,"at":"b"|"d"|"p","k":"kbd","m":[10 column bytes]}`,
 `"k":"joy","p":port,"s":state`, `"k":"autotype"`, `"k":"reset"`,
 `"k":"cmt","op":"play"|"pause"|...,"v":value`, `"k":"cmthack","media":K`,
+`"k":"unicard_net","e":"link"|"conn"|"fail"|"data"|"close"|"dns"|"dnsfail"|"sent","c":id,"v":value`
+(Unicard network fact at the frame boundary, `"d"` = received bytes in base64
+only for `data`; playback takes the facts from the recording and opens no
+socket; plugging or unplugging the network cable while recording is a `link`
+fact, while playing it is refused; manifest `unicard_net_cable`, missing = 0,
+`unicard_net_state` and `unicard_net_dhcp` (the `net_dhcp_*` INI settings of
+the recording, `{"ip":"a.b.c.d","netmask":..,"gateway":..,"dns":..,"dns2":..}`;
+playback gives the card these instead of the INI, missing = the default
+values); network data over 64 MB end in a warning and a network outage),
 `"k":"dbg","cmd":"mem_write_checked","args":{...}`, last
 `{"f":N,"k":"end"}`. Edits from the PCG Editor window (MZ-1500) and writes of
 `emu_pcg_chars_write` are recorded as

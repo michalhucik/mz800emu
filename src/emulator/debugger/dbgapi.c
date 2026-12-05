@@ -139,6 +139,10 @@
 #include "hw-generic/qdisk/qdisk.h"
 #include "hw-generic/qdisk/qdisk_request.h"
 #endif
+#include "hw-generic/unicard/unicard.h"
+#if CFG_HWEXT_HAVE_RAMDISK
+#include "hw-generic/ramdisk/ramdisk.h"
+#endif
 #if CFG_HWEXT_HAVE_IDE8
 #include "hw-generic/ide8/ide8.h"
 #endif
@@ -1208,6 +1212,8 @@ const char *dbgapi_cmd_to_str(en_DBGAPI_CMD cmd)
         case DBGAPI_CMD_HISTORY_BOOKMARK:               return "history_bookmark";
         case DBGAPI_CMD_HISTORY_CONFIG:                 return "history_config";
         case DBGAPI_CMD_REGIONS_WRITE_MULTI:            return "regions_write_multi";
+        case DBGAPI_CMD_UNICARD_RKEY:                   return "unicard_rkey";
+        case DBGAPI_CMD_UNICARD_RKEY_STATUS:            return "unicard_rkey_status";
         /* mcp-debug-control request 0021 - deterministický frame-bounded run */
         case DBGAPI_CMD_RUN_FRAMES:                     return "run_frames";
     };
@@ -2644,7 +2650,8 @@ static int dbgapi_periph_option ( const char *const *names, const char *value, i
  * @return 0 = stav platí; -1 neplatný druh; -4 neplatná varianta nebo
  *         jednotka; -5 zařízení stav nepřijalo (obraz disku IDE8 nejde
  *         otevřít ani vytvořit, Quick Disk "unicard" bez připojeného
- *         Unicardu); -10 periferie v sestavě není.
+ *         Unicardu); -10 periferie v sestavě není (i Unicard bez modulu
+ *         firmwaru pro stroj).
  * @pre Emu vlákno, drží device_state_lock().
  * @post p->out_requires_restart = 0; při 0 platí p->out_type (statický
  *       řetězec) a p->out_changed.
@@ -2724,6 +2731,38 @@ static bool dbgapi_settings_set_devbus_core ( st_DBGAPI_SETTINGS_PARAM *p, st_CF
     p->out_applies = "now";
     p->out_result = 0;
     return true;
+}
+
+
+/**
+ * @brief Varování k připojení karty Unicard: RAM disk karty a druhý zapisovatel jeho souboru (E25c K2).
+ *
+ * Karta při zapnutí připojuje obraz RAM disku ze SD (jednotka 4). Když do
+ * souboru už zapisuje jiné médium, karta obraz odmítne
+ * (unicard_ramdisk_refused_path()); po startu nebo snapshotu může overlay
+ * ustoupit Quick Disku nebo FDD a měnit obsah jen v paměti
+ * (RAMDISK_FILE_SHARED). Obojí jinak vidí jen konzole.
+ * @param out Výstup (anglický text, MCP nepřekládá), "" = žádné varování.
+ * @param size Velikost @p out v bajtech (> 0).
+ * @pre Emu vlákno pod device_state_lock().
+ */
+static void dbgapi_unicard_ramdisk_warning ( char *out, size_t size )
+{
+    out[0] = '\0';
+    const char *refused = unicard_ramdisk_refused_path ( );
+    if ( refused )
+    {
+        g_snprintf ( out, size, "The card did not attach its RAM disk image %s: another medium "
+                     "(MZ-1R18, Pezik, Quick Disk or floppy drive) already writes to the file", refused );
+        return;
+    };
+#if CFG_HWEXT_HAVE_RAMDISK
+    char *fp = NULL;
+    if ( ramdisk_writer_file_state ( RAMDISK_WRITER_EXT, &fp ) == RAMDISK_FILE_SHARED )
+        g_snprintf ( out, size, "The RAM disk of the card keeps changes in memory only: "
+                     "the Quick Disk or a floppy drive writes to its image %s", fp ? fp : "" );
+    g_free ( fp );
+#endif
 }
 
 
@@ -2838,6 +2877,25 @@ static int dbgapi_periph_apply ( st_DBGAPI_PERIPH_PARAM *p, bool attach )
         case DBGAPI_PERIPH_KIND_GAL5:
             /* V emulátoru není; druh zůstává kvůli zpětné kompatibilitě. */
             return -10;
+
+        case DBGAPI_PERIPH_KIND_UNICARD:
+        {
+            /* Jako volba Connect v menu Unicard (unicard_set_connected()):
+             * připojení může zůstat čekat na dialog nesouladu runtime na SD
+             * (kontrola runtime zapnutá), pak -5. Stroj bez modulu
+             * firmwaru (unicard_available() = 0): karta v sestavě není, -10. */
+            if ( attach && !unicard_available ( ) ) return -10;
+            en_UNICARD_CONNECTION want = attach ? UNICARD_CONNECTION_CONNECTED : UNICARD_CONNECTION_DISCONNECTED;
+            if ( g_unicard.connected != want )
+            {
+                unicard_set_connected ( want );
+                if ( g_unicard.connected != want ) return -5;
+                p->out_changed = 1;
+            };
+            p->out_type = ( g_unicard.fw && g_unicard.fw->id ) ? g_unicard.fw->id : "";
+            if ( attach ) dbgapi_unicard_ramdisk_warning ( p->out_warning, sizeof ( p->out_warning ) );
+            return 0;
+        }
 
         case DBGAPI_PERIPH_KIND_DEVBUS:
         {
@@ -7123,8 +7181,10 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                             p->out_qd_switched = 1;
                         };
                         /* Ochrana jako přepínač v menu (uloží se do INI);
-                         * otevření obrazu ji z INI převezme. */
-                        qdisk_set_write_protected ( p->read_only ? 1 : 0 );
+                         * otevření obrazu ji z INI převezme. Jen volba:
+                         * dosavadní obraz se zavře (E25b, odmítnutí zrušení
+                         * ochrany patří vloženému obrazu, ne novému). */
+                        qdisk_store_write_protected_pref ( p->read_only ? 1 : 0 );
                         rc = qdisk_mount_path ( p->filepath, 0 );
                     };
                     if ( rc == 0 && g_qdisk.filename[ 0 ] == '\0' ) rc = -3;
@@ -7358,6 +7418,29 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
 #endif
 
             p->count = idx;
+
+            /* RAM disky: zapisuje médium do svého souboru, nebo proč ne
+             * (ustoupení druhého zapisovatele nesmí být tiché, E25c K2) */
+#if CFG_HWEXT_HAVE_RAMDISK
+            _Static_assert ( RAMDISK_WRITER_COUNT == sizeof ( p->ramdisk ) / sizeof ( p->ramdisk[0] ),
+                             "media_state: ramdisk[] podle en_RAMDISK_WRITER" );
+            for ( int w = 0; w < RAMDISK_WRITER_COUNT; w++ )
+            {
+                char *fp = NULL;
+                p->ramdisk[ w ].state = (int) ramdisk_writer_file_state ( (en_RAMDISK_WRITER) w, &fp );
+                if ( fp )
+                {
+                    g_strlcpy ( p->ramdisk[ w ].filepath, fp, sizeof ( p->ramdisk[ w ].filepath ) );
+                    g_free ( fp );
+                };
+            };
+            p->ramdisk_count = RAMDISK_WRITER_COUNT;
+#endif
+            {
+                const char *refused = unicard_ramdisk_refused_path ( );
+                if ( refused )
+                    g_strlcpy ( p->unicard_ramdisk_refused, refused, sizeof ( p->unicard_ramdisk_refused ) );
+            };
             rq->success = true;
             break;
         }
@@ -7439,9 +7522,12 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
              * trasování (emu vlákno), automatické ukončení nahrávání
              * kazety CMT/rec_autostop_s (unsigned g_cmt.rec_autostop_s,
              * čte ho emu vlákno na konci snímku). CMT/dir_order (KEYWORD,
-             * jinak obecná větev KEYWORD odmítá) a CMTHACK/direct_save mají
-             * vlastní větev níže; CMTHACK/direct_save jako zásah menu (jen
-             * ve STOP, ne při záznamu vstupů, pod device_state_lock()). */
+             * jinak obecná větev KEYWORD odmítá), CMTHACK/direct_save
+             * a UNICARD/net_cable (i pravidla sítě UNICARD/net_profile,
+             * net_allow, net_deny, a UNICARD/boot_srom) mají vlastní větev níže; CMTHACK/direct_save
+             * jako zásah menu (jen ve STOP, ne při záznamu vstupů, pod
+             * device_state_lock()), UNICARD/net_cable jako zásah menu (ne při
+             * přehrávání vstupů; za záznamu ano, fakt LINK se zaznamená). */
             st_DBGAPI_SETTINGS_PARAM *p =
                 (st_DBGAPI_SETTINGS_PARAM *) rq->data_ptr;
             if ( !p || !p->module || !p->element || !p->new_value )
@@ -7497,6 +7583,100 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     break;
                 };
             }
+            /* [UNICARD] net_cable (BOOL): síťový kabel karty jako zásah menu
+             * (unicard_request_set_net_cable()): při přehrávání vstupů
+             * DBGAPI_SETTINGS_ERR_REPLAY, jinak (i za záznamu, brána
+             * replay_dbg_before() ho pustí) unicard_set_net_cable() (emu
+             * vlákno; nastaví i prvek INI a vrstvu sítě hostitele, modul
+             * uvidí fakt LINK, který záznam zapíše); osu historie kroku
+             * zpět nepřeruší (fakt LINK zapíše i osa, v minulosti ji brána
+             * replay_dbg_before() napřed zkrátí); neplatná hodnota -4. */
+            if ( !strcmp ( p->module, "UNICARD" ) && !strcmp ( p->element, "net_cable" ) )
+            {
+                p->out_value = g_strdup ( unicard_get_net_cable ( ) ? "true" : "false" );
+                p->out_type  = DBGAPI_SETTINGS_TYPE_BOOL;
+                int bv = -1;
+                if ( !g_ascii_strcasecmp ( p->new_value, "true" ) || !strcmp ( p->new_value, "1" ) )
+                    bv = 1;
+                else if ( !g_ascii_strcasecmp ( p->new_value, "false" ) || !strcmp ( p->new_value, "0" ) )
+                    bv = 0;
+                if ( bv < 0 )
+                {
+                    p->out_result = -4;
+                    rq->success = false;
+                    break;
+                };
+                if ( g_atomic_int_get ( &g_replay_mode ) == REPLAY_MODE_PLAYING )
+                {
+                    p->out_result = DBGAPI_SETTINGS_ERR_REPLAY;
+                    rq->success = false;
+                    break;
+                };
+                unicard_set_net_cable ( bv );
+                p->out_result = 0;
+                rq->success = true;
+                break;
+            };
+            /* [UNICARD] boot_srom (BOOL, E18): zavádění manažeru zavaděčem karty
+             * SROM jako zásah menu (unicard_request_set_boot_srom()): za
+             * záznamu i přehrání vstupů DBGAPI_SETTINGS_ERR_REPLAY (změna by
+             * v záznamu chyběla), jinak unicard_set_boot_srom() (emu vlákno,
+             * prvek INI hned; uplatní se při příštím resetu MZ); neplatná
+             * hodnota -4. */
+            if ( !strcmp ( p->module, "UNICARD" ) && !strcmp ( p->element, "boot_srom" ) )
+            {
+                p->out_value = g_strdup ( unicard_get_boot_srom ( ) ? "true" : "false" );
+                p->out_type  = DBGAPI_SETTINGS_TYPE_BOOL;
+                int bv = -1;
+                if ( !g_ascii_strcasecmp ( p->new_value, "true" ) || !strcmp ( p->new_value, "1" ) )
+                    bv = 1;
+                else if ( !g_ascii_strcasecmp ( p->new_value, "false" ) || !strcmp ( p->new_value, "0" ) )
+                    bv = 0;
+                if ( bv < 0 )
+                {
+                    p->out_result = -4;
+                    rq->success = false;
+                    break;
+                };
+                if ( replay_is_active ( ) )
+                {
+                    p->out_result = DBGAPI_SETTINGS_ERR_REPLAY;
+                    rq->success = false;
+                    break;
+                };
+                unicard_set_boot_srom ( bv );
+                p->out_result = 0;
+                rq->success = true;
+                break;
+            };
+            /* [UNICARD] net_profile, net_allow, net_deny (TEXT): pravidla sítě
+             * karty jako zásah menu (unicard_request_set_net_rule()): při
+             * přehrávání vstupů DBGAPI_SETTINGS_ERR_REPLAY, jinak
+             * unicard_set_net_rule() (emu vlákno; ověří hodnotu, zapíše prvek
+             * INI a předá pravidla vrstvě hostitele, která je uplatní hned);
+             * neplatná hodnota -4 a nic se nezmění (MCP vrstva ji ověří předem
+             * a vrátí čitelné hlášení). Zápis textu, který UI čte pod zámkem
+             * stavu zařízení, dělá unicard_set_net_rule() pod týmž zámkem. */
+            if ( !strcmp ( p->module, "UNICARD" ) && unicard_get_net_rule ( p->element ) )
+            {
+                p->out_value = g_strdup ( unicard_get_net_rule ( p->element ) );
+                p->out_type  = DBGAPI_SETTINGS_TYPE_TEXT;
+                if ( g_atomic_int_get ( &g_replay_mode ) == REPLAY_MODE_PLAYING )
+                {
+                    p->out_result = DBGAPI_SETTINGS_ERR_REPLAY;
+                    rq->success = false;
+                    break;
+                };
+                if ( unicard_set_net_rule ( p->element, p->new_value, NULL ) != 0 )
+                {
+                    p->out_result = -4;
+                    rq->success = false;
+                    break;
+                };
+                p->out_result = 0;
+                rq->success = true;
+                break;
+            };
             /* [CMTHACK] direct_save (BOOL): pravidla zásahu menu
              * (cmt_request_set_direct_save()): při záznamu nebo přehrávání
              * vstupů DBGAPI_SETTINGS_ERR_REPLAY, mimo STOP
@@ -10006,6 +10186,35 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 p->region_id, p->layout_gen, p->offset, p->data, p->len );
             dbgapi_write_cond_after_region ( p );
             rq->success = ( p->out_count >= 0 );
+            break;
+        }
+
+        case DBGAPI_CMD_UNICARD_RKEY:
+        case DBGAPI_CMD_UNICARD_RKEY_STATUS:
+        {
+            /* Fronta vzdálených kláves karty Unicard jako příkaz KEY shellu
+             * karty (unicard_rkey_shell()); chování určuje modul firmwaru.
+             * Běží mezi instrukcemi; bez karty nebo s firmwarem bez fronty
+             * selže a stav karty se nemění (záznam vstupů ho pak neuloží).
+             * Varianta STATUS je čtení: bez clear a bez kódů frontu nemění. */
+            st_DBGAPI_UNICARD_RKEY_PARAM *p = (st_DBGAPI_UNICARD_RKEY_PARAM *) rq->data_ptr;
+            if ( !p || p->count > DBGAPI_UNICARD_RKEY_MAX )
+            {
+                rq->success = false;
+                break;
+            };
+            if ( cmd == DBGAPI_CMD_UNICARD_RKEY_STATUS )
+            {
+                p->clear = 0;
+                p->count = 0;
+            };
+            size_t added = 0;
+            unsigned queued = 0, capacity = 0;
+            p->status = (int) unicard_rkey_shell ( p->clear, p->codes, p->count, &added, &queued, &capacity );
+            p->added = (uint16_t) added;
+            p->queued = (uint16_t) queued;
+            p->capacity = (uint16_t) capacity;
+            rq->success = ( p->status == UNICARD_RKEY_OK );
             break;
         }
 

@@ -38,6 +38,7 @@ typedef struct st_REPLAY_MEDIA_FDC_ORIG
     bool changed;   /**< Přehrání mechaniku změnilo. */
     bool mounted;   /**< Před přehráním byl nasazený obraz. */
     char *filename; /**< Jeho cesta (g_free). */
+    unsigned attrs; /**< Jeho atributy vložení (fdc_drive_mount_attrs(): obraz bez zápisu do INI, vynucený DISCARD). */
 } st_REPLAY_MEDIA_FDC_ORIG;
 
 static st_REPLAY_MEDIA_FDC_ORIG s_orig_fdc[FDC_INSTANCE_COUNT][FDC_NUM_DRIVES];
@@ -1038,6 +1039,7 @@ const char *replay_media_prepare(const st_REPLAY_DATA *d, char *errbuf, size_t e
             o->mounted = mounted;
             g_free(o->filename);
             o->filename = mounted ? g_strdup(fdc->drive[n].filename) : NULL;
+            o->attrs = mounted ? fdc_drive_mount_attrs(fdc, (unsigned)n) : 0;
 
             if (!m)
             {
@@ -1195,9 +1197,13 @@ void replay_media_restore(void)
             o->changed = false;
             if (o->mounted && o->filename)
             {
-                /* návrat diskety uživatele není nové vložení: historie vložených médií se nemění */
+                /* Návrat diskety z doby před přehráním není nové vložení:
+                 * historie vložených médií se nemění, mechanika dostane zpět
+                 * své atributy (obraz karty Unicard nebo dočasný soubor MCP
+                 * cestu do INI nezapíše, DISCARD z Read-only SD zůstane)
+                 * a neúspěšné otevření INI nevyčistí. */
                 recent_media_suspend();
-                fdc_mount_dskfile(&g_fdc[f], (unsigned)n, o->filename);
+                fdc_mount_dskfile_ex(&g_fdc[f], (unsigned)n, o->filename, o->attrs | FDC_MOUNT_INI_KEEP_ON_FAIL);
                 recent_media_resume();
             }
             else fdc_umount_keep_cfg(&g_fdc[f], (unsigned)n);

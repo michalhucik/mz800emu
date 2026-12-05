@@ -13,6 +13,8 @@
 #include "qdisk_request.h"
 #include "device_request.h"
 #include "unicard/unicard.h"
+#include "baseui/baseui.h"
+#include "i18n.h"
 
 
 void qdisk_switch_to_mz1f11_no_open(void)
@@ -42,8 +44,9 @@ int qdisk_apply_connection(en_QDISK_REQ_CONNECTION conn)
             QDISK_SET_TYPE_VIRTUAL();
             return 0;
         case QDISK_REQ_UNICARD:
-            /* Unicard se mohl mezi kliknutím a provedením odpojit. */
-            if (!UNICARD_TEST_IS_CONNECTED) return -1;
+            /* Unicard se mohl mezi kliknutím a provedením odpojit (zavaděč
+             * na QD mají od E18 všechny firmwary). */
+            if (!unicard_qd_loader_available()) return -1;
             qdisk_close();
             QDISK_SET_CONNECTED();
             qdisk_activate_unicard_boot_loader();
@@ -124,10 +127,40 @@ uint32_t qdisk_request_umount(void)
 }
 
 
-/** @brief Zásah: ochrana proti zápisu (i[0] hodnota). */
+/**
+ * @brief Zásah: ochrana proti zápisu (i[0] hodnota).
+ *
+ * Zrušení ochrany u obrazu, do jehož souboru zapisuje jiné médium (E25b H3),
+ * nebo jehož soubor nejde při převzetí zápisu znovu načíst (E26 N16) či jehož
+ * jméno označuje jiný soubor, než ze kterého byl načten (E26b R3), se
+ * odmítne (qdisk_set_write_protected()) a ohlásí zprávou. Stejně zapnutí
+ * ochrany, když čekající změny nejde uložit (E27 N17), a zrušení ochrany
+ * obrazu DIRECT, který nejde otevřít pro zápis (E27 N18).
+ * @return 0 = provedeno, -1 = odmítnuto.
+ */
 static int qdisk_request_exec_set_write_protected(const st_DEVICE_REQ_ARGS *a)
 {
-    qdisk_set_write_protected(a->i[0]);
+    int rc = qdisk_set_write_protected(a->i[0]);
+    if (rc == -2) {
+        baseui_show_message_tr(1, N_("The image file cannot be read again, so the drive stays write-protected."));
+        return -1;
+    }
+    if (rc == -3) {
+        baseui_show_message_tr(1, N_("The drive now refers to a different image file than the one it was loaded from. Re-insert the image to continue."));
+        return -1;
+    }
+    if (rc == -6) {
+        baseui_show_message_tr(1, N_("The image could not be saved, so the write protection was not changed."));
+        return -1;
+    }
+    if (rc == -7) {
+        baseui_show_message_tr(1, N_("The image file cannot be opened for writing, so the drive stays write-protected."));
+        return -1;
+    }
+    if (rc != 0) {
+        baseui_show_message_tr(1, N_("Another medium writes to this image file, so it stays write-protected."));
+        return -1;
+    }
     return 0;
 }
 
@@ -155,13 +188,31 @@ uint32_t qdisk_request_sync(void)
 }
 
 
-/** @brief Zásah: režim úložiště (str režim, i[3] save_first). */
+/**
+ * @brief Zásah: režim úložiště (str režim, i[3] save_first).
+ *
+ * Se `save_first` se kopie se změnami nejdřív uloží
+ * (qdisk_drive_force_save_to_file()). Když uložení selže nebo se odmítne
+ * (soubor zapisuje jiné médium, E26 N15), režim se nepřepne a kopie
+ * v paměti zůstane beze změny (invariant 4); uživatel rozhodne znovu.
+ * Bez `save_first` se kopie CACHED se změnami uloží také předem (zavření
+ * při přepnutí by ji ukládalo a chybu jen ohlásilo); když to nejde, režim
+ * se nepřepne (E27). Kopie DISCARD se bez `save_first` zahodí.
+ * @return 0 = přepnuto, -1 = uložení selhalo, nic se nezměnilo.
+ */
 static int qdisk_request_exec_set_storage_mode(const st_DEVICE_REQ_ARGS *a)
 {
-    int rc = 0;
-    if (a->i[3] && !qdisk_drive_force_save_to_file()) rc = -1;
+    if (a->i[3] && qdisk_drive_has_ram_changes() && !qdisk_drive_force_save_to_file()) return -1;
+    /* Bez "Save": nové vložení dosavadní obraz zavře a zavření kopii CACHED
+     * ukládá; selhání by tam jen ohlásilo a změny zahodilo. Uloží se proto
+     * předem a při neúspěchu se režim nezmění (E27, pravidlo dvou fází).
+     * DISCARD ("Discard and switch") a DIRECT neukládají nic. */
+    if (!a->i[3] && !qdisk_sync_drive()) {
+        baseui_show_message_tr(1, N_("The image could not be saved, so the storage mode was not changed."));
+        return -1;
+    }
     qdisk_apply_storage_mode_switch(a->str);
-    return rc;
+    return 0;
 }
 
 

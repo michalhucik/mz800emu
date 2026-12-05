@@ -13,7 +13,9 @@
  *    zásah GUI) klíč také nezmění,
  *  - neúspěšné vložení klíč nevyčistí (běžné vložení ho vyčistí jako dřív),
  *  - běžné vložení po něm cestu zapíše a `cfg_keep` zruší, vysunutí klíč
- *    vyčistí jako vždy.
+ *    vyčistí jako vždy,
+ *  - vložení téže cesty přes fdc_mount_dskfile() je nové vložení (E24b G1),
+ *    `cfg_keep` zachová jen fdc_drive_reopen().
  *
  * Licence: GPLv3
  */
@@ -185,6 +187,32 @@ void test_path_insert_after_keep_cfg(void)
 }
 
 
+/**
+ * @brief Vložení téže cesty přes fdc_mount_dskfile() je nové vložení (E24b G1).
+ *
+ * Obraz z fdc_mount_dskfile_keep_cfg() a pak vložení téže cesty uživatelem
+ * (menu, MCP s cestou) nebo vrácení uživateli: cesta jde do INI a `cfg_keep`
+ * se zruší. Zachová ho jen nové otevření (fdc_drive_reopen()).
+ */
+void test_same_path_insert_is_new_insert(void)
+{
+    st_FDC *fdc = &g_fdc[FDC0];
+    fdc_mount_dskfile_keep_cfg(fdc, 0, s_path_dsk);
+    TEST_ASSERT_EQUAL_INT(1, fdc->drive[0].cfg_keep);
+    TEST_ASSERT_EQUAL_STRING(INI_PATH, ini_dskpath());
+
+    fdc_drive_reopen(fdc, 0);
+    TEST_ASSERT_TRUE(fdc_test_drive_id_mounted(fdc, 0));
+    TEST_ASSERT_EQUAL_INT(1, fdc->drive[0].cfg_keep);
+    TEST_ASSERT_EQUAL_STRING(INI_PATH, ini_dskpath());
+
+    fdc_mount_dskfile(fdc, 0, s_path_dsk);
+    TEST_ASSERT_TRUE(fdc_test_drive_id_mounted(fdc, 0));
+    TEST_ASSERT_EQUAL_INT(0, fdc->drive[0].cfg_keep);
+    TEST_ASSERT_EQUAL_STRING(s_path_dsk, ini_dskpath());
+}
+
+
 int main(int argc, char **argv)
 {
     mztest_parse_args(argc, argv);
@@ -197,6 +225,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_keep_cfg_insert_and_reopen);
     RUN_TEST(test_keep_cfg_failure_keeps_ini);
     RUN_TEST(test_path_insert_after_keep_cfg);
+    RUN_TEST(test_same_path_insert_is_new_insert);
     int result = UNITY_END();
 
     g_remove(s_tmp_dsk);

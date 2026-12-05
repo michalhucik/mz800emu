@@ -300,7 +300,9 @@ ukončí: zásah do zařízení a médií, změna nastavení,
 načtení snapshotu, akce breakpointu `poke` a `set`, zápis programu na
 disketu, Quick Disk nebo disk IDE8, začátek nahrávání na kazetu do
 souboru, reset v pauze, zápis na SD kartu Unicardu, do adresáře
-virtuálního Quick Disku a výstup tiskárny do souboru. Zápis za běhu
+virtuálního Quick Disku a výstup tiskárny do souboru. Síť karty Unicard
+ani zapojení a vytažení jejího síťového kabelu historii neukončí (viz
+[devices/unicard.md](devices/unicard.md)). Zápis za běhu
 emulace a v pauze na hranici snímku (po běhu na počet snímků) se
 zapamatuje a krok zpět ho zopakuje, stejně jako reset za běhu. Dokud jsou
 nastavené Freeze Bytes nebo pracuje plotter, historie neběží. Při záznamu
@@ -402,6 +404,7 @@ rozdíl na novém buildu znamená "chování se změnilo", ne nutně chybu.
 |-------|----------|
 | vložení nebo vysunutí média během záznamu | během záznamu není k dispozici (menu HW & Devices je zakázané, MCP ho odmítne); média vložit před záznamem |
 | SD karta Unicardu (adresář hostitele) | přehrávat se stejným obsahem SD karty; záznam dostane varování, když je Unicard připojený |
+| volné místo na SD kartě Unicardu (GETFREE, rezerva `sd_min_free_mb`) | karta čte živé volné místo disku počítače: přehrání může dostat jiné číslo a s ním jiný průběh programu; přehrávat na disku s podobným volným místem, případně s `sd_min_free_mb = 0` |
 | Quick Disk ve virtuálním (adresářovém) režimu | přehrávat se stejným adresářem; záznam dostane varování |
 | nastavení emulátoru mimo snapshot (INI) | přehrávat se stejným nastavením |
 
@@ -411,9 +414,9 @@ Soubor `.mzr` je ZIP archiv:
 
 | Soubor | Obsah |
 |--------|-------|
-| `manifest.json` | formát, verze, platforma, délka snímku TV normy (`screen_ticks`), délka záznamu, interval hashů, počet návratů při záznamu (`rerecord_count`), varování, seznam médií (`media`: slot, soubor, velikost, SHA-256, zda je uložené), stav kazety (`cmt`), čas startu hodin Unicardu (`rtc_base`), typy joysticků (`joystick_types`) |
+| `manifest.json` | formát, verze, platforma, délka snímku TV normy (`screen_ticks`), délka záznamu, interval hashů, počet návratů při záznamu (`rerecord_count`), varování, seznam médií (`media`: slot, soubor, velikost, SHA-256, zda je uložené), stav kazety (`cmt`), čas startu hodin Unicardu (`rtc_base`) a posun časového pásma počítače proti UTC v sekundách (`rtc_utc_offset`, podle něj karta s nastaveným `TIMEZONE` počítá čas z NTP; chybí = 0), typy joysticků (`joystick_types`), síťový kabel Unicardu na začátku (`unicard_net_cable`, chybí = vytažený), stav jeho spojení (`unicard_net_state`) a nastavení virtuálního serveru DHCP (`unicard_net_dhcp`: `ip`, `netmask`, `gateway`, `dns`, `dns2`; přehrání ho použije místo INI, chybí = výchozí hodnoty) |
 | `start.mzs` | startovní snapshot |
-| `inputs.jsonl` | jedna událost na řádek: snímek `f`, poloha `at` (`b` hranice snímku, `d` zápis debuggeru za běhu, `p` pauza na hranici snímku), druh `k` (`kbd`, `joy`, `autotype`, `reset`, `cmt`, `cmthack`, `dbg`) a jeho data; poslední řádek je `end` |
+| `inputs.jsonl` | jedna událost na řádek: snímek `f`, poloha `at` (`b` hranice snímku, `d` zápis debuggeru za běhu, `p` pauza na hranici snímku), druh `k` (`kbd`, `joy`, `autotype`, `reset`, `cmt`, `cmthack`, `dbg`, `unicard_net`) a jeho data; poslední řádek je `end`; soubor s daty sítě Unicardu (`unicard_net`) dohromady nad 256 MiB se nenačte |
 | `hashes.csv` | `frame,ticks,cpu,ram,memext,vram,pcg,periph` |
 | `media/<slot>.bin` | obsah uloženého média (`fdc0.0`, `qd`, `ide8.0`, `cmt`, ...) |
 

@@ -210,8 +210,8 @@ int mz800_regions_collect(st_REGION_DESC *out, int max_count)
     /* ---- Ramdisk STD: enumerace per bank (každá 64 KB). ---- *
      * Počet bank = (size_mask + 1) - viz ramdisk.h:62-68. R/O dle type. */
     if (RAMDISK_TEST_STD_CONNECTED) {
-        int n_banks = g_ramdisk.std.size + 1;
-        int is_ro = (g_ramdisk.std.type & RAMDISK_IS_READONLY) ? 1 : 0;
+        int n_banks = ramdisk_std_active()->size + 1;
+        int is_ro = (ramdisk_std_active()->type & RAMDISK_IS_READONLY) ? 1 : 0;
         for (int bank = 0; bank < n_banks; bank++) {
             snprintf(s_name_buf, sizeof(s_name_buf),
                 "Ramdisk STD bank 0x%02X (64 KB)", bank);
