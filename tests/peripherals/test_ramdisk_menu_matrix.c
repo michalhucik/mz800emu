@@ -6,7 +6,7 @@
  * (Eulerův tah úplného grafu se smyčkami, 13 operací, 170 kroků). Média:
  * uživatelská záloha SRAM 1 MiB s výplní 11h a obraz karty 128 KiB s výplní
  * 42h. Operace: zápis programu MZ (porty 0E9h, 0EBh, 0EAh), menu Not
- * Connected, menu MZ-1R18, menu Type (SRAM -> STD -> ROM -> SRAM), menu Size
+ * Connected, menu MZ-1R18, menu Type (SRAM <-> STD; typ ROM od plánu R1 není), menu Size
  * (1M <-> 64K; obě jako menu bez odpojení), připojení a odpojení overlay
  * karty, overlay typu ROM, Read-only SD nad overlay (discard), uložení jako
  * při ukončení (ramdisk_std_save()), Pezik 0E8h z menu, uložení, které
@@ -361,8 +361,8 @@ static void op_run(int op)
             break;
         case 3: { /* menu Type (jen s připojeným uživatelem, jako menu) */
             if (!s_m.user_conn) break;
-            int t = s_m.user_type == RAMDISK_TYPE_SRAM ? RAMDISK_TYPE_STD
-                  : (s_m.user_type == RAMDISK_TYPE_STD ? RAMDISK_TYPE_ROM : RAMDISK_TYPE_SRAM);
+            /* typ ROM menu nenabízí (nahradil ho ROM Disk, plán R1) */
+            int t = s_m.user_type == RAMDISK_TYPE_SRAM ? RAMDISK_TYPE_STD : RAMDISK_TYPE_SRAM;
             ramdisk_request_std_set(t, RAMDISK_REQUEST_KEEP, NULL, false);
             poll_ok();
             model_user_connect(t, s_m.user_size);

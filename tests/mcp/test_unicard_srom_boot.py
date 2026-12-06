@@ -8,10 +8,13 @@ zavede MZF podle ``/unicard/mzfloader.cfg``. Karta k tomu potřebuje obraz RAM
 disku (v emulátoru RAM disk MZ-1R18, výchozí připojený) a řadič FDC karty při
 prázdné mechanice A nehlásí disketu (``emu_FDC.c`` 1335-1358).
 
-Emulátor to dělá jen s volbou ``[UNICARD] boot_srom = 1`` (E18, výchozí 0:
-karta zavaděč SROM nepodává a manažer se zavádí z Quick Disku jako
-u ostatních firmwarů, RESET + Q). Běhy přes MCP pipe (vlastní INI,
-``--no-save-ini``, dočasný kořen SD):
+Emulátor to dělá jen s ROM diskem ve stavu Unicard (plán R1; dřív volba
+``[UNICARD] boot_srom = 1``, E18, výchozí 0: karta zavaděč SROM nepodává
+a manažer se zavádí z Quick Disku jako u ostatních firmwarů, RESET + Q)
+a disketu před IPL skrývá jen s volbou ``[UNICARD] fdc_hide_empty``. Běhy
+1 až 6 používají starší INI s ``boot_srom``, které se při startu převede na
+ROM Disk Unicard a ``fdc_hide_empty = 1`` (chování jako dřív). Běhy přes MCP
+pipe (vlastní INI, ``--no-save-ini``, dočasný kořen SD):
 
   1. ``boot_srom = 1``, MZ-1R18 a FDC0 připojené, mechanika prázdná:
      reset bez klávesy -> zastavení na 1200h s kódem ``SROM_code`` v paměti,
@@ -26,9 +29,11 @@ u ostatních firmwarů, RESET + Q). Běhy přes MCP pipe (vlastní INI,
      ``mzfloader.mzq`` (``SROM_code`` na 1200h) a ten manažer na 3000h;
   6. ``boot_srom = 1`` bez MZ-1R18 s Quick Diskem přepnutým na zavaděč karty
      (``periph_attach qd unicard``): IPL zavede manažer z Quick Disku;
-  7. MCP ``settings_set`` / ``settings_get`` klíče ``UNICARD/boot_srom``:
-     výchozí false, true platí až resetem MZ (pak IPL spustí zavaděč na
-     1200h), neplatná hodnota a změna za záznamu vstupů se odmítnou.
+  7. MCP ``settings_set`` / ``settings_get`` klíče ``UNICARD/boot_srom``
+     (alias stavu ROM Disk Unicard) a ``UNICARD/fdc_hide_empty``: výchozí
+     false, true platí až resetem MZ (pak IPL spustí zavaděč na 1200h);
+     jen s aliasem bez ``fdc_hide_empty`` IPL najde FDC0 a zavaděč nespustí;
+     neplatná hodnota a změna za záznamu vstupů se odmítnou.
 
 Na kódu před E6 (zavádění jen přes Quick Disk a RESET + Q) selže běh 1. Na
 kódu před E18 (``95efb2c1a``) selže běh 4 (karta zavaděč SROM podávala vždy)
@@ -54,6 +59,11 @@ SROM_ENTRY = 0x1200
 MONITOR_PROMPT = 0xE804
 #: Snímků na zastavení na breakpointu.
 FRAMES = 300
+#: Vstup do menu IPL (`]IPL`, báze rom-deep/04-boot-sequence.md, krok 16): smaže obrazovku,
+#: vypíše menu a čeká na klávesu. (`IPLKEY` 0E909h nejde: projde se i před pokusem o disketu.)
+IPL_MENU = 0xEA34
+#: Snímků na vypsání menu po vstupu do `]IPL`.
+IPL_MENU_FRAMES = 30
 
 
 def _ini(tmp, name, ramdisk=True, boot_srom=1):
@@ -166,7 +176,12 @@ def _boot_qd(emu, tmp, name):
     """Reset, klávesa Q a zavedení přes zavaděč karty na Quick Disku až po manažer."""
     load, exe_addr, body = _mgr(tmp, name)
     emu.call("reset")
-    emu.call("run", {"frames": 50}, timeout=60)
+    # Bez zavádění kartou karta řadič FDC neskrývá (jako uc1): IPL nejdřív
+    # zkusí disketu ("Make ready FD") a menu ukáže až potom. Klávesa Q až
+    # v menu (vstup ]IPL a vypsání menu, rom-deep/04-boot-sequence.md).
+    pc = _run_to(emu, IPL_MENU)
+    check(pc == IPL_MENU, f"{name}: the IPL shows its menu (PC {pc:04X}h)")
+    emu.call("run", {"frames": IPL_MENU_FRAMES}, timeout=60)
     emu.call("input_send_keys", {"text": '["Q"]', "encoding": "key_names", "frame_per_key": 10}, timeout=60)
     pc = _run_to(emu, SROM_ENTRY)
     check(pc == SROM_ENTRY, f"{name}: the Quick Disk loader started at 1200h (PC {pc:04X}h)")
@@ -219,8 +234,17 @@ def boot_settings(exe, tmp):
         check(emu.call("settings_get", {"key": key}).get("value") == "false", "settings: default false")
         emu.call("settings_set", {"key": key, "value": "true"})
         check(emu.call("settings_get", {"key": key}).get("value") == "true", "settings: set to true")
+        check(emu.call("settings_get", {"key": "ROMDISK/state"}).get("value") == "UNICARD",
+              "settings: the alias sets ROMDISK/state = UNICARD")
         resp = _call_raw(emu, "settings_set", {"key": key, "value": "maybe"})
         check(not resp.get("success"), f"settings: an invalid value is refused ({resp.get('error')})")
+        # bez fdc_hide_empty IPL najde FDC0 (prázdná mechanika) a zavaděč karty nespustí
+        emu.call("reset")
+        pc = _run_to(emu, SROM_ENTRY)
+        check(pc != SROM_ENTRY, f"settings: without fdc_hide_empty the IPL tries the floppy (PC {pc:04X}h)")
+        check(emu.call("settings_get", {"key": "UNICARD/fdc_hide_empty"}).get("value") == "false",
+              "settings: fdc_hide_empty default false")
+        emu.call("settings_set", {"key": "UNICARD/fdc_hide_empty", "value": "true"})
         emu.call("reset")
         pc = _run_to(emu, SROM_ENTRY)
         check(pc == SROM_ENTRY, f"settings: after the reset IPL started the card loader at 1200h (PC {pc:04X}h)")

@@ -197,10 +197,39 @@ compatibility and does **not** mean the ID is unknown.
   changes in memory stay. Choosing another backup file for a connected
   Pezik or MZ-1R18 writes the memory to the previous backup first and
   reads the new one (FFh where it is missing or shorter).
+- Unsaved changes are never lost without an explicit choice.
+  `emu_media_eject` and `emu_media_insert` (over an inserted image) with a
+  slot `fdc*` or `qd`, and `emu_periph_attach` / `emu_periph_detach` with
+  `kind="qd"` (a change of the drive type closes the image), save the
+  image's changes first. When they cannot be saved (read-only file, full
+  disk, the drive refers to another file), the command fails with an
+  error starting `Unsaved changes:` that names the medium, the file and
+  the reason (for example `can't write the file: Permission denied`);
+  nothing changes, the image and its changes stay. Fix the cause and
+  repeat, or pass `discard_unsaved: true`: only the changes of the
+  medium the command closes (the slot's drive, the Quick Disk for
+  `periph`) are discarded, stderr gets a line and the result has
+  `discarded_unsaved`, the list of discarded media (`["FDD 0"]`,
+  `["Quick Disk"]`; `[]` = the changes could be saved after all, nothing
+  was lost; the key is present whenever the argument was given). `discard_unsaved`
+  that is not a boolean is a parameter error. `emu_media_insert` over an
+  inserted image also checks that the new file can be opened; when the
+  file exists but cannot be opened, it fails with `... cannot be opened;
+  the drive keeps its disk.` and nothing changes (a file that opens but
+  is not a valid disk image still leaves the drive empty, the previous
+  image saved). The card's MOUNT of a floppy drive whose user image has
+  such changes ends with an error (firmware 0.26 and 0.37, also MOUNT
+  with an empty name) and the drive stays with the user; the unit
+  configuration MOUNT wrote to the SD card stays (as in the firmware) and
+  the card tries it again at its next power-on.
 - In the GUI (Memory Disk menu, Pezik Settings), a RAM disk change that
   would drop memory which cannot be written to its backup file
-  (read-only file, full disk) is refused with a message: the memory,
-  connection and settings stay; at exit the error is only reported.
+  (read-only file, full disk), or that would stop using the backup (a
+  Pezik with a backup switched to a Pezik without one: the memory stays,
+  it is written to the previous backup first), is refused: the memory,
+  connection and settings stay and the GUI offers "Change without saving"
+  or "Disconnect without saving" (MCP has no RAM disk setting); at exit
+  the error is only reported.
   "Save and switch" never writes a Unicard image held with Read-only SD
   (FDD drive or Quick Disk of the card). Unprotecting a floppy drive or
   a Quick Disk is refused when the drive's file name no longer refers to

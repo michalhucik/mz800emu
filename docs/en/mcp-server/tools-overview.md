@@ -2773,6 +2773,17 @@ MZ-1F11 image clears the image path in the INI file
 loader only and the MZ-1F11 image path stays (a later switch to MZ-1F11
 inserts that image).
 
+Slots `fdc*` and `qd` save the image's changes first. When they cannot be
+saved (read-only file, full disk, the drive refers to another file), the
+eject is refused with an error starting `Unsaved changes:` (medium, file,
+reason) and the image and its changes stay. `discard_unsaved=true` discards
+the changes of this slot's image only and ejects anyway; the result then
+has `"discarded_unsaved": [str]`, the discarded media (`["FDD 0"]`,
+`["Quick Disk"]`; `[]` = nothing was discarded, the changes were saved). The same
+argument and rule apply to `emu_media_insert` over an inserted image (which
+also keeps the image when the new file exists but cannot be opened) and to
+`emu_periph_attach` / `emu_periph_detach` with `kind="qd"`.
+
 ### `emu_media_state`
 
 Snapshot of all 11 slots' state.
@@ -2814,6 +2825,11 @@ Returns:
 `ro` is the effective write protection of the inserted medium (user
 choice, a file without write permission, the Unicard boot loader in the
 Quick Disk); `false` with no medium.
+
+On the MZ-800 the response also has `romdisk`: the ROM Disk with `state`
+(`DISCONNECTED`, `CONNECTED`, `UNICARD`), port `base` (`F8`, `A8`), the
+image `path`, `image_size` (bytes read from the file, at most 65536) and
+the read `pointer`; see [devices/romdisk.md](../devices/romdisk.md).
 
 ## Platform + Config tools
 
@@ -2908,11 +2924,22 @@ Whitelist:
   space reserve on the computer's disk: writes that grow files stop at the
   reserve and GETFREE reports the free space minus the reserve; applies at
   once)
-- `UNICARD/boot_srom` (bool, default false; firmware uc3-0.37 loads the
-  manager after a reset through the card's SROM loader like the real card,
-  false = the manager loads from the Quick Disk, RESET and Q; applies at
-  the next MZ reset, refused while an input replay is recorded or played;
-  details in [devices/unicard.md](../devices/unicard.md))
+- `UNICARD/boot_srom` (bool; older alias of `ROMDISK/state` = `UNICARD`:
+  true = UNICARD, false = DISCONNECTED when the state is UNICARD; refused
+  while an input replay is recorded or played)
+- `UNICARD/fdc_hide_empty` (bool, default false; firmware uc3-0.37 hides
+  from the IPL an empty drive A of the managed FDC, or drive A with
+  `unicard/fd0disabled.cfg` on the SD card, like the real card; false =
+  the card leaves the FDC alone; applies at the next MZ reset, refused
+  while an input replay is recorded or played; details in
+  [devices/unicard.md](../devices/unicard.md))
+- `ROMDISK/state` (`DISCONNECTED`, `CONNECTED`, `UNICARD`; MZ-800 only),
+  `ROMDISK/base` (`F8`, `A8`), `ROMDISK/filepath` (image path): the ROM
+  Disk on ports 0F8h-0FAh or 0A8h-0AAh; `UNICARD` = the Unicard 0.37
+  loader (only with a connected card with that firmware, loads from the
+  next MZ reset); an unreadable file is reported as an error (the path is
+  kept, the image is empty); refused while an input replay is recorded or
+  played; details in [devices/romdisk.md](../devices/romdisk.md))
 - `<ini_section>/<key>` - an option of an MZ-700 expansion device
   (`emu_get_devices`); a keyword option takes the keyword. The response
   has `applies`: `now` (applied immediately) or `on_connect` (applied

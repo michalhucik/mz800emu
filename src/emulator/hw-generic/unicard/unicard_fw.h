@@ -118,12 +118,23 @@ extern "C" {
          * Karta umí zavádět sama přes své porty (port_read, port_write; uc3 0.37:
          * zavaděč SROM na F8h/F9h a A8h/A9h): 1 = ano, 0 = ne (výchozí; moduly bez
          * zavaděče SROM položku nevyplňují). Zavaděč SROM se podává jen s volbou
-         * st_UNICARD.boot_srom (platná do resetu MZ: unicard_get_boot_srom_active(),
-         * E18); pak Quick Disk zůstává mechanikou MZ-1F11 podle nastavení. Jinak
+         * st_UNICARD.boot_srom = ROM Disk ve stavu Unicard (romdisk.h, plán R1;
+         * platná do resetu MZ: unicard_get_boot_srom_active(), E18); pak Quick
+         * Disk zůstává mechanikou MZ-1F11 podle nastavení. Jinak
          * (i bez SROM) společná vrstva při připojení karty přepne Quick Disk na
          * zavaděč Unicard `mzfloader.mzq` a po resetu ho vloží znovu.
          */
         int card_boot_loader;
+
+        /**
+         * Firmware při detekci FD v IPL skrývá prázdnou mechaniku A řadiče
+         * FDC, který karta spravuje (registr stopy 0A5h čte FFh; uc3 0.37):
+         * 1 = ano, 0 = ne (výchozí). Emulátor to dělá jen se zapnutou volbou
+         * st_UNICARD.fdc_hide_empty (platná do resetu MZ:
+         * unicard_get_fdc_hide_empty_active()); bez ní je řadič FDC zařízení
+         * emulátoru a karta na něj nesahá.
+         */
+        int fdc_hide_empty;
 
         /**
          * Síťové rozhraní (ethernet): 1 = karta s tímto firmwarem má síť, volba

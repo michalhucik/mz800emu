@@ -2675,6 +2675,17 @@ MZ-1F11 smaže cestu obrazu v INI (`mz1f11_std_filepath`, jako Unmount v menu);
 se zavaděčem Unicard v mechanice vysune jen zavaděč a cesta obrazu
 MZ-1F11 zůstane (pozdější přepnutí na MZ-1F11 ten obraz vloží).
 
+Sloty `fdc*` a `qd` nejdřív uloží změny obrazu. Když je uložit nejde
+(soubor jen pro čtení, plný disk, mechanika ukazuje na jiný soubor),
+vysunutí se odmítne chybou začínající `Unsaved changes:` (médium, soubor,
+důvod) a obraz i změny zůstanou. `discard_unsaved=true` zahodí jen změny
+obrazu tohoto slotu a obraz vysune; výsledek pak nese
+`"discarded_unsaved": [str]`, seznam zahozených médií (`["FDD 0"]`,
+`["Quick Disk"]`; `[]` = nic se nezahodilo, změny šly uložit). Stejný argument a pravidlo platí pro `emu_media_insert` přes
+vložený obraz (ten navíc nechá obraz v mechanice, když nový soubor existuje,
+ale nejde otevřít) a pro `emu_periph_attach` / `emu_periph_detach`
+s `kind="qd"`.
+
 ### `emu_media_state`
 
 Snapshot stavu všech 11 slotů.
@@ -2716,6 +2727,12 @@ Vrací:
 `ro` je skutečná ochrana vloženého média proti zápisu (volba uživatele,
 soubor bez práva zápisu, zavaděč Unicard v Quick Disku); bez média
 `false`.
+
+Na MZ-800 má odpověď navíc `romdisk`: ROM Disk se stavem `state`
+(`DISCONNECTED`, `CONNECTED`, `UNICARD`), bází portů `base` (`F8`, `A8`),
+cestou obrazu `path`, počtem bajtů načtených ze souboru `image_size`
+(nejvýš 65536) a ukazatelem čtení `pointer`; viz
+[devices/romdisk.md](../devices/romdisk.md).
 
 ## Platform + Config tools
 
@@ -2807,11 +2824,22 @@ Whitelist:
   rezerva volného místa na disku počítače: zápisy, které zvětšují soubory,
   se zastaví na rezervě a GETFREE hlásí volné místo zmenšené o rezervu;
   platí hned)
-- `UNICARD/boot_srom` (bool, výchozí false; firmware uc3-0.37 zavede
-  manažer po resetu zavaděčem karty SROM jako skutečná karta, false =
-  manažer se zavádí z Quick Disku, RESET a Q; platí při příštím resetu MZ,
-  za záznamu a přehrání vstupů se odmítne; podrobnosti v
+- `UNICARD/boot_srom` (bool; starší alias stavu `ROMDISK/state` =
+  `UNICARD`: true = UNICARD, false = DISCONNECTED, je-li stav UNICARD;
+  za záznamu a přehrání vstupů se odmítne)
+- `UNICARD/fdc_hide_empty` (bool, výchozí false; firmware uc3-0.37 skryje
+  před IPL prázdnou mechaniku A spravovaného řadiče FDC nebo mechaniku A
+  se souborem `unicard/fd0disabled.cfg` na kartě SD jako skutečná karta,
+  false = karta na řadič FDC nesahá; platí při příštím resetu MZ, za
+  záznamu a přehrání vstupů se odmítne; podrobnosti v
   [devices/unicard.md](../devices/unicard.md))
+- `ROMDISK/state` (`DISCONNECTED`, `CONNECTED`, `UNICARD`; jen MZ-800),
+  `ROMDISK/base` (`F8`, `A8`), `ROMDISK/filepath` (cesta k obrazu): ROM
+  Disk na portech 0F8h až 0FAh nebo 0A8h až 0AAh; `UNICARD` = zavaděč
+  karty Unicard 0.37 (jen s připojenou kartou s tímto firmwarem, zavádí
+  od příštího resetu MZ); soubor, který nejde přečíst, se ohlásí chybou
+  (cesta zůstane, obraz je prázdný); za záznamu a přehrání vstupů se
+  odmítne; podrobnosti v [devices/romdisk.md](../devices/romdisk.md)
 - `<ini_section>/<key>` - volba rozšiřujícího zařízení MZ-700
   (`emu_get_devices`); volba typu keyword se zadává klíčovým slovem.
   Odpověď má `applies`: `now` (projeví se hned) nebo `on_connect`

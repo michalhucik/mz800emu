@@ -477,10 +477,12 @@ until you change the settings (as after a snapshot), so empty memory never
 overwrites it.
 When the memory of the MZ-1R18 or a Pezik cannot be written to its backup
 file (a read-only file, a full disk), a change in the Memory Disk menu or in
-the Pezik Settings window that would drop the memory (another backup file,
-type or size, disconnecting) is refused with a message: the memory, the
-connection and the settings stay. When the emulator exits, it only reports
-the error. Removing the protection of a floppy drive or a Quick Disk is
+the Pezik Settings window that would drop the memory or stop using the
+backup (another backup file, type or size, a Pezik without a backup,
+disconnecting) is refused: the memory, the connection and the settings stay
+(see Unsaved changes below). A Pezik with a backup switched to a Pezik
+without a backup keeps its memory, but writes it to the previous backup
+first. When the emulator exits, it only reports the error. Removing the protection of a floppy drive or a Quick Disk is
 refused when the drive now refers to another file than the one its image was
 loaded from (after a snapshot of a replay of recorded inputs). Changing the
 protection of a floppy drive opens its image again: when its changes cannot
@@ -500,6 +502,48 @@ the protection only stores the choice. The same for switching the storage mode f
 changes cannot be saved, the mode does not change. Inserting another Quick
 Disk image over an inserted one closes and saves the current image first, as
 ejecting does.
+
+### Unsaved changes
+
+The own unsaved changes of a medium are never lost without an explicit
+choice to discard them. Ejecting or replacing a floppy or Quick Disk image
+(menu, keyboard shortcut, Recent, overlay menu F10, MCP), disconnecting or
+switching the Quick Disk drive and RAM disk changes (Memory Disk menu, Pezik
+Settings window) save the medium's changes first; when that fails (a
+read-only file, a full disk, the drive refers to another file), the action
+is refused and the medium and its changes stay. Replacing an image also
+checks first that the new file can be opened; when it cannot, the drive
+keeps the current image.
+
+The emulator then shows the **Unsaved changes** window: the medium, the
+file and the save error. You can fix the cause (for example make the file
+writable) and repeat the action, or choose **Eject without saving**,
+**Replace without saving**, **Disconnect without saving** or **Change
+without saving** (by the action). Everything that can be saved is then
+saved and only the changes of the medium the window showed are discarded;
+the console has a line about it. When another medium cannot be saved
+either (for example when disconnecting all RAM disks), the action is
+refused again and the window shows that medium; a medium you did not see
+in the window is never discarded. The default
+button is **Cancel** (Enter and Esc); the action is then not performed.
+
+MCP: `emu_media_eject`, `emu_media_insert`, `emu_periph_attach` and
+`emu_periph_detach` (Quick Disk) without the argument `discard_unsaved`
+refuse such an action with the error `Unsaved changes: ...` naming the
+medium, the file and the reason; with `discard_unsaved: true` they discard
+the changes of the medium the command closes and the result has
+`discarded_unsaved`, the list of discarded media (`["FDD 0"]`,
+`["Quick Disk"]`, empty = nothing was discarded). MCP has no RAM disk
+settings.
+
+The MOUNT command of the Unicard (firmware 0.26 and 0.37) does not take a
+user's drive whose changes cannot be saved; it ends with an error the
+program sees (also MOUNT with an empty name) and the drive stays with the
+user. The unit configuration MOUNT wrote to the SD card stays (as in the
+firmware): the card tries it again at its next power-on. Firmware
+uc1 leaves the drive too, the error is only on the console. When the
+emulator exits, a save error is only reported (console); no window with
+a choice is offered.
 
 A RAM disk has no write protection, so it does not get a file another medium
 already writes to. The emulator refuses an MZ-1R18 or Pezik choice in the menu

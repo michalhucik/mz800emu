@@ -44,8 +44,8 @@ extern "C" {
 
 /** @brief Nejvyšší počet vlastníků jedné adresy ve snímku. */
 #define BUS_MAP_MAX_OWNERS 4
-/** @brief Nejvyšší počet zařízení v seznamu snímku (statické čipy + devbus). */
-#define BUS_MAP_MAX_DEVICES 24
+/** @brief Nejvyšší počet zařízení v seznamu snímku (statické čipy + devbus; MZ-800 s ROM diskem má 23 statických, plán R1). */
+#define BUS_MAP_MAX_DEVICES 32
 /** @brief První adresa okna MMIO ve snímku (buňky mmio[0..255] = 0E000h-0E0FFh). */
 #define BUS_MAP_MMIO_FIRST 0xE000u
 

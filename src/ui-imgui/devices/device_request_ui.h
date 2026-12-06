@@ -6,7 +6,9 @@
  * emu vlákna (emulator/device_request.h). imgui_device_request_results()
  * každý snímek vyzvedne výsledky a odmítnutí kvůli běžícímu záznamu nebo
  * přehrávání vstupů ohlásí uživateli. Chyby provedených zásahů hlásí
- * zařízení sama (baseui_show_message()).
+ * zařízení sama (baseui_show_message()). Zásah odmítnutý kvůli změnám
+ * média, které nejde uložit (device_request_take_unsaved()), předá dialogu
+ * "... without saving" (media_unsaved_dialog.h).
  */
 
 #ifndef DEVICE_REQUEST_UI_H
@@ -83,7 +85,8 @@ void imgui_cmt_device_request_capture(const st_DEVICE_REQ_RESULT *res);
  * zařízení. Každý výsledek vyzvedne pod device_state_lock() a v témže
  * držení zámku zkopíruje data výsledku úpravy pásky
  * (imgui_cmt_device_request_capture()); obsluhy zařízení běží až po
- * uvolnění zámku.
+ * uvolnění zámku. Nakonec vyzvedne zásah odmítnutý kvůli neuložitelným
+ * změnám média a předá ho dialogu (imgui_media_unsaved_dialog_show()).
  *
  * @pre Volat z UI vlákna každý snímek (main_window), NEdrží device_state_lock().
  */

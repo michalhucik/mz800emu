@@ -752,6 +752,23 @@ if(Python3_FOUND)
         SKIP_RETURN_CODE 77
     )
 
+    # Neuložitelné změny diskety (media-unsaved M1): media_eject a media_insert
+    # se bez discard_unsaved odmítnou (obraz i změny zůstanou, po ukončení se
+    # uloží), s discard_unsaved změny zahodí (discarded_unsaved = seznam médií, soubor po
+    # ukončení beze změny); nový obraz, který nejde otevřít, vložený obraz
+    # nevysune. Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_media_discard_unsaved
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_media_discard_unsaved.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_media_discard_unsaved PROPERTIES
+        LABELS  "e2e;mcp;pipe;fdc"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+
     # media_insert s bytes_b64 INI nemění (S35; dřív cesta dočasného souboru
     # mcp-media-* v INI): po vložení s cestou a pak s bytes_b64 má INI dál
     # cestu a další start ji otevře (fdc0_fd0, qd, ide8), neúspěšné vložení

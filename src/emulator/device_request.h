@@ -38,6 +38,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "media_unsaved.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -62,7 +64,33 @@ extern "C" {
 typedef struct st_DEVICE_REQ_ARGS {
     int  i[DEVICE_REQUEST_INT_ARGS];   /**< Celočíselné argumenty (index zařízení, mechanika, volba). */
     char str[DEVICE_REQUEST_STR_MAX];  /**< Textový argument (cesta, režim), "" = žádný. */
+    st_MEDIA_UNSAVED_ALLOW discard;    /**< Média, jejichž neuložitelné změny smí zásah zahodit (volba
+                                        *   "... without saving"); neprázdný seznam = zásah běží mezi
+                                        *   media_unsaved_discard_begin() a _end(). Plní jen
+                                        *   device_request_submit_discard(), jinak prázdný. */
 } st_DEVICE_REQ_ARGS;
+
+/**
+ * @brief Zásah odmítnutý kvůli neuložitelným změnám média (podklad dialogu "... without saving").
+ *
+ * Zaznamená ho device_request_refuse_unsaved() z funkce zásahu; UI ho
+ * vyzvedne (device_request_take_unsaved()), ukáže dialog a na přání
+ * uživatele zásah zařadí znovu s výslovným zahozením
+ * (device_request_submit_discard()).
+ *
+ * @invariant `fn` je funkce odmítnutého zásahu, `args` kopie jeho argumentů
+ *            včetně média, která už uživatel dovolil zahodit (`args.discard`,
+ *            odmítnutí opakovaného zásahu kvůli dalšímu médiu); `name` je
+ *            statický řetězec.
+ */
+typedef struct st_DEVICE_REQ_UNSAVED {
+    uint32_t                seq;     /**< Pořadové číslo odmítnutého zásahu. */
+    const char             *name;    /**< Název zásahu (statický). */
+    int                   (*fn)(const st_DEVICE_REQ_ARGS *args); /**< Funkce zásahu (device_request_fn_t). */
+    st_DEVICE_REQ_ARGS      args;    /**< Kopie argumentů zásahu. */
+    en_MEDIA_UNSAVED_ACTION action;  /**< Odmítnutý zásah (text tlačítka zahození). */
+    st_MEDIA_UNSAVED_ERROR  error;   /**< Médium, soubor a důvod selhání uložení (media_unsaved_last()). */
+} st_DEVICE_REQ_UNSAVED;
 
 /**
  * @brief Funkce zásahu, volá ji emu vlákno.
@@ -195,6 +223,48 @@ void device_request_poll(void);
  *       zásahu (stejné vlákno).
  */
 uint32_t device_request_current_seq(void);
+
+/**
+ * @brief Funkce zásahu: odmítá se kvůli změnám média, které nejde uložit.
+ *
+ * Zaznamená odmítnutí pro dialog GUI: po návratu funkce zásahu ho
+ * device_request_poll() uloží (jen poslední; starší nevyzvednuté se
+ * přepíše) i s posledním selháním uložení (media_unsaved_last(); záznam
+ * se před každým zásahem maže). Návratovou hodnotu zásahu (-1) vrací
+ * funkce zásahu sama.
+ *
+ * @param action Odmítnutý zásah (text tlačítka zahození).
+ * @pre Emu vlákno uvnitř funkce zásahu (device_request_poll()); jinde
+ *      (příkaz MCP, start) nemá účinek.
+ */
+void device_request_refuse_unsaved(en_MEDIA_UNSAVED_ACTION action);
+
+/**
+ * @brief Vyzvedne poslední zásah odmítnutý kvůli neuložitelným změnám.
+ *
+ * @param out Výstup (nesmí být NULL).
+ * @return true = vyzvednut (záznam se smaže); false = žádný.
+ * @note Libovolné vlákno (UI každý snímek).
+ */
+bool device_request_take_unsaved(st_DEVICE_REQ_UNSAVED *out);
+
+/**
+ * @brief Zařadí odmítnutý zásah znovu s výslovným zahozením neuložitelných změn.
+ *
+ * Stejná funkce a argumenty jako odmítnutý zásah; do seznamu `args.discard`
+ * přibude médium z odmítnutí (`u->error`, to ukázal dialog). Zásah běží
+ * v režimu media_unsaved_discard_begin(): co jde uložit, uloží se; změny
+ * povolených médií, která uložit nejde, se zahodí (řádek na stderr). Když
+ * uložit nejde ještě jiné médium, zásah se znovu odmítne s novým záznamem
+ * (dialog pro to médium; povolená média si nese dál). Dřív (M1) zahodil
+ * zásah všechna média, která uložit nešla, i ta, která dialog neukázal.
+ *
+ * @param u Odmítnutý zásah (device_request_take_unsaved()).
+ * @return Pořadové číslo nového zásahu; 0 = @p u bez funkce nebo bez
+ *         známého média (`u->error`), nic se nezařadí.
+ * @note Libovolné vlákno (typicky UI po volbě "... without saving").
+ */
+uint32_t device_request_submit_discard(const st_DEVICE_REQ_UNSAVED *u);
 
 /**
  * @brief Vyzvedne nejstarší výsledek vyřízeného zásahu.

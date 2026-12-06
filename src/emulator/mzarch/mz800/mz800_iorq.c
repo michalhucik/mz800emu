@@ -34,6 +34,7 @@
 #endif /* CFG_HWEXT_HAVE_RAMDISK */
 
 #include "hw-generic/unicard/unicard.h"
+#include "hw-generic/romdisk/romdisk.h"
 
 #if CFG_HWEXT_HAVE_QDISK
 #include "hw-generic/qdisk/qdisk.h"
@@ -345,17 +346,19 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
     case 0xf8:
     case 0xf9:
     {
-        /* Karta s vlastním zavaděčem (unicard_fw.h, port_read; uc3: SROM)
-         * má přednost, když port v tu chvíli registruje. */
-        uint8_t uc_data;
-        en_UNICARD_FW_PORT uc = unicard_port_read_ex(addr, &uc_data);
-        if (uc == UNICARD_FW_PORT_DATA)
+        /* ROM Disk (romdisk.h) má přednost před MZ-1R18: ve stavu Connected
+         * na bázi 0F8h porty obslouží sám, ve stavu Unicard je nabídne kartě
+         * (uc3: zavaděč SROM), když je karta v tu chvíli registruje. Bez
+         * stavu Unicard karta na port nesahá (plán R1). */
+        uint8_t rd_data;
+        en_ROMDISK_PORT rd = romdisk_port_read(addr, &rd_data);
+        if (rd == ROMDISK_PORT_DATA)
         {
-            retval = uc_data;
+            retval = rd_data;
         }
-        else if (uc == UNICARD_FW_PORT_NO_DATA)
+        else if (rd == ROMDISK_PORT_NO_DATA)
         {
-            /* karta přístup převzala, data nebudí: duch sběrnice */
+            /* přístup převzatý, data nikdo nebudí: duch sběrnice */
             retval = g_mzarch_main.regDBUS_latch;
         }
         /* cteme standardni ramdisk */
@@ -375,18 +378,19 @@ uint8_t port_read_cb(z80_t *cpu, uint16_t addr, void *user_data)
     case 0xa8:
     case 0xa9:
     {
-        /* Jen karta s vlastním zavaděčem (unicard_fw.h, port_read; uc3:
-         * SROM na A8h, A9h); jinak volný port. */
-        uint8_t uc_data;
-        en_UNICARD_FW_PORT uc = unicard_port_read_ex(addr, &uc_data);
-        if (uc == UNICARD_FW_PORT_DATA)
+        /* Jen ROM Disk (romdisk.h): ve stavu Connected na bázi 0A8h sám, ve
+         * stavu Unicard karta s vlastním zavaděčem (uc3: SROM na A8h, A9h);
+         * jinak volný port. */
+        uint8_t rd_data;
+        en_ROMDISK_PORT rd = romdisk_port_read(addr, &rd_data);
+        if (rd == ROMDISK_PORT_DATA)
         {
-            retval = uc_data;
+            retval = rd_data;
         }
         else
         {
             retval = g_mzarch_main.regDBUS_latch;
-            if (uc == UNICARD_FW_PORT_NOT_MINE) TRACELOG_IORQ_MARK_UNCONNECTED();
+            if (rd == ROMDISK_PORT_NOT_MINE) TRACELOG_IORQ_MARK_UNCONNECTED();
         };
         break;
     }
@@ -695,9 +699,10 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
 
 #ifdef CFG_HWEXT_HAVE_RAMDISK
     case 0xfa:
-        /* Karta s vlastním zavaděčem může zápis převzít (unicard_fw.h,
-         * port_write; uc3: zápis do SROM); pak ho RAM disk nevidí. */
-        if (unicard_port_write_ex(addr, value) != UNICARD_FW_PORT_NOT_MINE)
+        /* ROM Disk na bázi 0F8h zápis převezme (u ROM bez účinku), ve stavu
+         * Unicard ho nabídne kartě (uc3: zápis do SROM); pak ho RAM disk
+         * nevidí. */
+        if (romdisk_port_write(addr, value) != ROMDISK_PORT_NOT_MINE)
         {
             TRACELOG_IORQ_MARK_HANDLED();
         }
@@ -709,6 +714,14 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
         };
         break;
 #endif
+
+    case 0xaa:
+        /* ROM Disk na bázi 0A8h: zápis (u ROM bez účinku) */
+        if (romdisk_port_write(addr, value) != ROMDISK_PORT_NOT_MINE)
+        {
+            TRACELOG_IORQ_MARK_HANDLED();
+        };
+        break;
 
 #if HAVE_PIOZ80
     case 0xfc:
@@ -937,7 +950,9 @@ bool mz800_bus_owner_present(unsigned kind)
     case MZ800_BUS_PRESENT_CMTHACK:     return CMTHACK_TEST_IS_INSTALLED != 0;
     case MZ800_BUS_PRESENT_UNICARD:     return UNICARD_TEST_IS_CONNECTED;
     case MZ800_BUS_PRESENT_UNICARD_MIRROR: return unicard_port_is_mapped(0x52) != 0;
-    case MZ800_BUS_PRESENT_UNICARD_LOADER: return unicard_has_extra_ports() != 0;
+    case MZ800_BUS_PRESENT_UNICARD_LOADER: return (g_romdisk.state == ROMDISK_STATE_UNICARD) && (unicard_has_extra_ports() != 0);
+    case MZ800_BUS_PRESENT_ROMDISK_F8:  return (g_romdisk.state == ROMDISK_STATE_CONNECTED) && (g_romdisk.base == ROMDISK_BASE_F8);
+    case MZ800_BUS_PRESENT_ROMDISK_A8:  return (g_romdisk.state == ROMDISK_STATE_CONNECTED) && (g_romdisk.base == ROMDISK_BASE_A8);
 #if CFG_HWEXT_HAVE_RAMDISK
     case MZ800_BUS_PRESENT_PEZIK68:     return g_ramdisk.pezik[RAMDISK_PEZIK_68].connected != 0;
     case MZ800_BUS_PRESENT_PEZIK_E8:    return g_ramdisk.pezik[RAMDISK_PEZIK_E8].connected != 0;

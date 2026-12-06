@@ -10537,6 +10537,45 @@ static en_MCP_DISPATCH_RESULT _handle_media_load_binary(const st_JSONL_MESSAGE *
 
 
 /**
+ * @brief Pole `discarded_unsaved` odpovědi: seznam jmen zahozených médií.
+ *
+ * @param resp  Odpověď.
+ * @param names Jména oddělená '\n' (out_discarded_names), "" = prázdný seznam.
+ */
+static void _set_discarded_unsaved(JsonObject *resp, const char *names) {
+    JsonArray *arr = json_array_new();
+    if (names && names[0]) {
+        gchar **parts = g_strsplit(names, "\n", -1);
+        for (gchar **it = parts; *it; it++)
+            if ((*it)[0]) json_array_add_string_element(arr, *it);
+        g_strfreev(parts);
+    }
+    json_object_set_array_member(resp, "discarded_unsaved", arr);
+}
+
+
+/**
+ * @brief Volitelný argument `discard_unsaved` (bool, výchozí false).
+ *
+ * @param obj Data požadavku.
+ * @param[out] out Hodnota (false, když chybí).
+ * @param[out] given true = argument v požadavku je (odpověď pak nese
+ *             `discarded_unsaved`).
+ * @return true = v pořádku; false = hodnota není bool.
+ */
+static bool _obj_discard_unsaved(JsonObject *obj, bool *out, bool *given) {
+    *out = false;
+    *given = obj && json_object_has_member(obj, "discard_unsaved");
+    if (!*given) return true;
+    JsonNode *n = json_object_get_member(obj, "discard_unsaved");
+    if (!n || json_node_get_node_type(n) != JSON_NODE_VALUE
+        || json_node_get_value_type(n) != G_TYPE_BOOLEAN) return false;
+    *out = json_node_get_boolean(n) ? true : false;
+    return true;
+}
+
+
+/**
  * @brief `media_insert` - vložit média do slotu.
  *
  * Parametry:
@@ -10578,6 +10617,15 @@ static en_MCP_DISPATCH_RESULT _handle_media_load_binary(const st_JSONL_MESSAGE *
  * vloží se obraz s ochranou proti zápisu a odpověď nese `warning`
  * ("The image is already inserted in FDD n. ..."); pole přibývá jen
  * v tomto případě, jinak je odpověď beze změny.
+ *
+ * Sloty `fdc*` a `qd` s vloženým obrazem (výměna): nový soubor musí jít
+ * otevřít (jinak chyba "... cannot be opened; the drive keeps its disk.")
+ * a změny dosavadního obrazu se nejdřív uloží. Když uložit nejdou, příkaz
+ * se odmítne (chyba "Unsaved changes: ..." s médiem, souborem a důvodem),
+ * nic se nezmění. `discard_unsaved` (bool, výchozí false) = takové změny
+ * zahodit (jen médium slotu); odpověď pak nese `discarded_unsaved`: seznam
+ * jmen médií, jejichž změny se zahodily ("FDD 0", "Quick Disk"; prázdný =
+ * nic se nezahodilo).
  */
 static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
                                                     char **out_response) {
@@ -10610,6 +10658,12 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
     gboolean ro = FALSE;
     if (json_object_has_member(data_obj, "ro")) {
         ro = json_object_get_boolean_member(data_obj, "ro");
+    }
+    bool discard = false, discard_given = false;
+    if (!_obj_discard_unsaved(data_obj, &discard, &discard_given)) {
+        g_free(path); g_free(b64);
+        return _err_response(req_id, "Invalid discard_unsaved (must be a boolean)",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
     }
     if (has_b64 && slot == DBGAPI_MEDIA_SLOT_CMT) {
         /* Formát pásky pozná cmt_open_file() jen podle přípony jména
@@ -10645,6 +10699,8 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
         .out_temp_taken = 0,
         .out_size   = 0,
         .out_qd_switched = 0,
+        .discard_unsaved = (uint8_t)(discard ? 1 : 0),
+        .out_discarded = 0,
         .out_result = 0,
     };
     bool ok = _submit_dbgapi(DBGAPI_CMD_MEDIA_INSERT, &param, NULL);
@@ -10660,6 +10716,11 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
     }
     if (!ok) {
         g_free(path); g_free(b64);
+        if ((rc == -13 || rc == -14) && param.out_warning[0]) {
+            /* neuložitelné změny vloženého obrazu, nový obraz nejde otevřít */
+            return _err_response(req_id, param.out_warning,
+                                 MCP_DISPATCH_EMU_ERROR, out_response);
+        }
         const char *msg = (rc == -10)
             ? "Slot not available in this architecture build"
             : (rc == -12)
@@ -10683,6 +10744,9 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
         json_object_set_boolean_member(resp, "switched_to_mz1f11",
                                        param.out_qd_switched ? TRUE : FALSE);
     }
+    if (discard_given) {
+        _set_discarded_unsaved(resp, param.out_discarded_names);
+    }
     g_free(path); g_free(b64);
     return _ok_response(req_id, resp, out_response);
 }
@@ -10698,6 +10762,11 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
  * Volá `DBGAPI_CMD_MEDIA_EJECT`. Slot `cmt` jako `cmt_transport` eject:
  * odpověď nese `warning` "Unsaved tape changes were discarded", když páska
  * byla Modified nebo běželo nahrávání.
+ *
+ * Sloty `fdc*` a `qd`: změny se nejdřív uloží; když to nejde, příkaz se
+ * odmítne (chyba "Unsaved changes: ..."), obraz i změny zůstanou.
+ * `discard_unsaved` (bool, výchozí false) = takové změny zahodit; odpověď
+ * pak nese `discarded_unsaved` (seznam jmen zahozených médií).
  */
 static en_MCP_DISPATCH_RESULT _handle_media_eject(const st_JSONL_MESSAGE *req,
                                                    char **out_response) {
@@ -10716,17 +10785,29 @@ static en_MCP_DISPATCH_RESULT _handle_media_eject(const st_JSONL_MESSAGE *req,
                              "Invalid slot (allowed: cmt, fdc0, fdc1, qd, ide8)",
                              MCP_DISPATCH_INVALID_PARAMS, out_response);
     }
+    bool discard = false, discard_given = false;
+    if (!_obj_discard_unsaved(data_obj, &discard, &discard_given)) {
+        return _err_response(req_id, "Invalid discard_unsaved (must be a boolean)",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
     st_DBGAPI_MEDIA_PARAM param = {
         .slot       = slot,
         .filepath   = NULL,
         .load_addr  = 0,
         .read_only  = 0,
         .out_size   = 0,
+        .discard_unsaved = (uint8_t)(discard ? 1 : 0),
+        .out_discarded = 0,
         .out_result = 0,
     };
     bool ok = _submit_dbgapi(DBGAPI_CMD_MEDIA_EJECT, &param, NULL);
     int rc = param.out_result;
     if (!ok) {
+        if (rc == -13 && param.out_warning[0]) {
+            /* neuložitelné změny: obraz i změny zůstaly */
+            return _err_response(req_id, param.out_warning,
+                                 MCP_DISPATCH_EMU_ERROR, out_response);
+        }
         const char *msg = (rc == -10)
             ? "Slot not available in this architecture build"
             : "media_eject failed";
@@ -10739,6 +10820,9 @@ static en_MCP_DISPATCH_RESULT _handle_media_eject(const st_JSONL_MESSAGE *req,
     if (param.out_warning[0]) {
         /* slot cmt: vysunutí zahodilo neuložené změny pásky nebo nahrávání */
         json_object_set_string_member(resp, "warning", param.out_warning);
+    }
+    if (discard_given) {
+        _set_discarded_unsaved(resp, param.out_discarded_names);
     }
     return _ok_response(req_id, resp, out_response);
 }
@@ -10761,6 +10845,9 @@ static en_MCP_DISPATCH_RESULT _handle_media_eject(const st_JSONL_MESSAGE *req,
  * (en_RAMDISK_FILE_STATE; `shared_file` = soubor zapisuje jiné médium a toto
  * ustoupilo, změny jen v paměti). `unicard_ramdisk_refused`: obraz RAM disku,
  * který karta odmítla připojit kvůli druhému zapisovateli, "" = žádný.
+ * `romdisk` (jen sestava s ROM diskem, MZ-800): `{"state":
+ * "DISCONNECTED"|"CONNECTED"|"UNICARD", "base": "F8"|"A8", "path": str,
+ * "image_size": int, "pointer": int}`.
  * @param resp Objekt odpovědi (doplní se).
  * @param param Vyplněný výsledek DBGAPI_CMD_MEDIA_STATE.
  */
@@ -10779,6 +10866,19 @@ static void _media_state_add_ramdisk(JsonObject *resp, const st_DBGAPI_MEDIA_STA
     }
     json_object_set_array_member(resp, "ramdisk", arr);
     json_object_set_string_member(resp, "unicard_ramdisk_refused", param->unicard_ramdisk_refused);
+    /* ROM Disk (plán R1): jen sestava, která ho má (MZ-800) */
+    if (param->romdisk.present) {
+        static const char *const rd_states[] = { "DISCONNECTED", "CONNECTED", "UNICARD" };
+        JsonObject *rd = json_object_new();
+        int st = param->romdisk.state;
+        json_object_set_string_member(rd, "state",
+            (st >= 0 && st < (int)(sizeof(rd_states) / sizeof(rd_states[0]))) ? rd_states[st] : "DISCONNECTED");
+        json_object_set_string_member(rd, "base", (param->romdisk.base == 0xA8) ? "A8" : "F8");
+        json_object_set_string_member(rd, "path", param->romdisk.filepath);
+        json_object_set_int_member(rd, "image_size", (gint64)param->romdisk.image_size);
+        json_object_set_int_member(rd, "pointer", (gint64)param->romdisk.pointer);
+        json_object_set_object_member(resp, "romdisk", rd);
+    }
 }
 
 
@@ -10895,6 +10995,17 @@ static const char *const g_settings_live_keys[] = {
      * SETTINGS_SET, chyba DBGAPI_SETTINGS_ERR_REPLAY); uplatní se při
      * příštím resetu MZ. */
     "UNICARD/boot_srom",
+    /* UNICARD - skrývání prázdné mechaniky A řadiče FDC před IPL (karta
+     * 0.37): jako položka menu, ne při záznamu nebo přehrávání vstupů;
+     * uplatní se při příštím resetu MZ. */
+    "UNICARD/fdc_hide_empty",
+    /* ROMDISK - ROM Disk (jen MZ-800; plán R1): stav DISCONNECTED /
+     * CONNECTED / UNICARD, báze F8 / A8, soubor obrazu. Jako položky menu,
+     * ne při záznamu nebo přehrávání vstupů. UNICARD/boot_srom výše je
+     * alias stavu UNICARD (starší klíč). */
+    "ROMDISK/state",
+    "ROMDISK/base",
+    "ROMDISK/filepath",
     NULL,
 };
 
@@ -11255,7 +11366,7 @@ static en_MCP_DISPATCH_RESULT _handle_settings_set(const st_JSONL_MESSAGE *req,
     if (!ok) {
         const char *msg = (rc == -2) ? "Module not found"
                        : (rc == -3) ? "Element not found in module"
-                       : (rc == -4) ? "Invalid value for type "
+                       : (rc == -4 && strncmp(key, "ROMDISK/", 8) != 0) ? "Invalid value for type "
                                       "(coerce failed)"
                        : (rc == -5) ? "Key is not live-settable"
                        : (rc == DBGAPI_SETTINGS_ERR_REPLAY && strcmp(key, "UNICARD/net_cable") == 0)
@@ -11263,9 +11374,19 @@ static en_MCP_DISPATCH_RESULT _handle_settings_set(const st_JSONL_MESSAGE *req,
                                   "replay is played."
                        : (rc == DBGAPI_SETTINGS_ERR_REPLAY && strncmp(key, "UNICARD/net_", 12) == 0)
                                 ? "The network rules cannot be changed while an input replay is played."
-                       : (rc == DBGAPI_SETTINGS_ERR_REPLAY && strcmp(key, "UNICARD/boot_srom") == 0)
-                                ? "Loading the manager after reset cannot be changed while an input "
-                                  "replay is recorded or played."
+                       : (rc == DBGAPI_SETTINGS_ERR_REPLAY && (strcmp(key, "UNICARD/boot_srom") == 0
+                                                                   || strncmp(key, "ROMDISK/", 8) == 0))
+                                ? "The ROM Disk cannot be changed while an input replay is recorded or played."
+                       : (rc == DBGAPI_SETTINGS_ERR_REPLAY && strcmp(key, "UNICARD/fdc_hide_empty") == 0)
+                                ? "Hiding an empty floppy drive A cannot be changed while an input replay "
+                                  "is recorded or played."
+                       : (rc == -4 && strcmp(key, "ROMDISK/state") == 0)
+                                ? "Invalid ROM Disk state: use DISCONNECTED, CONNECTED, or UNICARD (UNICARD "
+                                  "needs a connected Unicard whose firmware has the SROM loader)."
+                       : (rc == -4 && strcmp(key, "ROMDISK/base") == 0)
+                                ? "Invalid ROM Disk base: use F8 or A8."
+                       : (rc == -4 && strcmp(key, "ROMDISK/filepath") == 0)
+                                ? "The ROM Disk file cannot be read (the path is kept, the image is empty)."
                        : (rc == DBGAPI_SETTINGS_ERR_REPLAY) ? "Direct Save cannot be changed while an input "
                                                               "replay is recorded or played."
                        : (rc == DBGAPI_SETTINGS_ERR_NOT_STOPPED) ? "Stop the tape to switch Direct Save on or off."
@@ -11403,7 +11524,11 @@ static en_DBGAPI_PERIPH_KIND _parse_periph_kind(const char *s) {
  *    "requires_restart": false, "result_code": 0, "warning": str}
  *   (`warning` jen když je: u připojení karty Unicard, když karta obraz
  *   RAM disku kvůli druhému zapisovateli odmítla nebo RAM disk ustoupil,
- *   E25c K2)
+ *   E25c K2). Argument `discard_unsaved` (bool, výchozí false): změna
+ *   Quick Disku, která by zavřela obraz se změnami, jež nejde uložit, se
+ *   bez něj odmítne (chyba "Unsaved changes: ..."), s ním změny zahodí;
+ *   s argumentem nese odpověď `discarded_unsaved` (seznam jmen zahozených
+ *   médií, jen Quick Disk).
  */
 static en_MCP_DISPATCH_RESULT _handle_periph_common(const st_JSONL_MESSAGE *req,
                                                      char **out_response,
@@ -11438,6 +11563,12 @@ static en_MCP_DISPATCH_RESULT _handle_periph_common(const st_JSONL_MESSAGE *req,
             option_value = _obj_str_dup(opts, "type");
         }
     }
+    bool discard = false, discard_given = false;
+    if (!_obj_discard_unsaved(data_obj, &discard, &discard_given)) {
+        g_free(kind_str); g_free(option_value);
+        return _err_response(req_id, "Invalid discard_unsaved (must be a boolean)",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
     st_DBGAPI_PERIPH_PARAM param = {
         .kind                 = kind,
         .option_value         = option_value,
@@ -11446,6 +11577,8 @@ static en_MCP_DISPATCH_RESULT _handle_periph_common(const st_JSONL_MESSAGE *req,
         .out_type             = NULL,
         .out_result           = 0,
         .devbus_id            = (kind == DBGAPI_PERIPH_KIND_DEVBUS) ? kind_str : NULL,
+        .discard_unsaved      = (uint8_t)(discard ? 1 : 0),
+        .out_discarded        = 0,
     };
     en_DBGAPI_CMD cmd = is_attach
         ? DBGAPI_CMD_PERIPH_ATTACH
@@ -11494,12 +11627,17 @@ static en_MCP_DISPATCH_RESULT _handle_periph_common(const st_JSONL_MESSAGE *req,
             case -10:
                 msg = "Peripheral not available in this build";
                 break;
+            case -13:
+                /* Quick Disk: změny obrazu nejde uložit, nic se nezměnilo */
+                msg = param.out_warning[0] ? param.out_warning : "Unsaved changes cannot be saved";
+                break;
             default:
                 msg = is_attach ? "periph_attach failed" : "periph_detach failed";
                 break;
         }
+        en_MCP_DISPATCH_RESULT r = _err_response(req_id, msg, code, out_response);
         g_free(kind_str); g_free(option_value);
-        return _err_response(req_id, msg, code, out_response);
+        return r;
     }
     JsonObject *resp = json_object_new();
     json_object_set_boolean_member(resp, "ok", TRUE);
@@ -11515,6 +11653,8 @@ static en_MCP_DISPATCH_RESULT _handle_periph_common(const st_JSONL_MESSAGE *req,
      * odmítl obraz nebo ustoupil druhému zapisovateli, E25c K2) */
     if (param.out_warning[0])
         json_object_set_string_member(resp, "warning", param.out_warning);
+    if (discard_given)
+        _set_discarded_unsaved(resp, param.out_discarded_names);
     g_free(kind_str); g_free(option_value);
     return _ok_response(req_id, resp, out_response);
 }

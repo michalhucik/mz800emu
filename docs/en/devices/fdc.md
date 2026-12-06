@@ -128,6 +128,27 @@ opened is an error: in `--headless` the emulator exits with code 3, in
 the window the emulation stays paused and the error goes to the error
 output (stderr).
 
+## Eject and replace with changes that cannot be saved
+
+Ejecting (Umount in the menu, keyboard shortcut, overlay menu F10, MCP
+`emu_media_eject`) and inserting another image over an inserted one (Re-Mount...,
+Recent, overlay menu, MCP `emu_media_insert`) save the image's changes first
+(cached: the copy is written, direct: the buffer is flushed, discard:
+nothing). When saving fails (a read-only file, a full disk, the drive refers
+to another file than the one its image was loaded from), the action is
+refused and the image and its changes stay in the drive. The GUI shows the
+**Unsaved changes** window (medium, file, error) with the choice **Eject
+without saving** or **Replace without saving**; MCP returns the error
+`Unsaved changes: ...` and the argument `discard_unsaved: true` discards the
+changes. Replacing also checks first that the new file can be opened; when
+it cannot, the drive keeps the current image (message). A file that can be
+opened but is not a valid DSK is not caught by this check: the current image
+is saved and the drive stays empty. The MOUNT command of the Unicard does not
+take a user's drive with such changes and ends with an error (also with an
+empty name); the unit configuration written to the SD card stays and the card
+tries it again at its next power-on. See README.md, section One file, one
+writer.
+
 ## Read-only 3-state model
 
 Effective R/O = `user_readonly || fs_readonly`, or the image is shared

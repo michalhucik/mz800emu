@@ -48,7 +48,9 @@ typedef enum en_MZ800_BUS_PRESENT {
     MZ800_BUS_PRESENT_MODE700,     /**< DMD v režimu MZ-700: mapované porty 0E000h-0E008h. */
     MZ800_BUS_PRESENT_PSG_STEREO,  /**< Druhý PSG (volba HW kompatibility allow_psg1): porty 0F3h, 0F9h. */
     MZ800_BUS_PRESENT_UNICARD_MIRROR, /**< Připojený Unicard s firmwarem, který registruje i zrcadla 52h a 53h. */
-    MZ800_BUS_PRESENT_UNICARD_LOADER, /**< Připojený Unicard s firmwarem s vlastním zavaděčem na A8h/A9h a F8h-FAh (unicard_has_extra_ports()); F8h-FAh jen ve stavu zavaděče. */
+    MZ800_BUS_PRESENT_UNICARD_LOADER, /**< ROM Disk ve stavu Unicard a připojený Unicard s firmwarem s vlastním zavaděčem na A8h/A9h a F8h-FAh (unicard_has_extra_ports()); F8h-FAh jen ve stavu zavaděče. */
+    MZ800_BUS_PRESENT_ROMDISK_F8,  /**< ROM Disk ve stavu Connected na bázi 0F8h (romdisk.h). */
+    MZ800_BUS_PRESENT_ROMDISK_A8,  /**< ROM Disk ve stavu Connected na bázi 0A8h (romdisk.h). */
     MZ800_BUS_PRESENT_COUNT        /**< Počet druhů. */
 } en_MZ800_BUS_PRESENT;
 

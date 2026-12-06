@@ -1,6 +1,6 @@
 ---
 title: Unicard card over MCP
-description: The Unicard card of the MZ-800 / MZ-700 / MZ-1500 over MCP - connect and disconnect (`emu_periph_attach` / `_detach` with kind "unicard"), firmware identifiers, how the manager loads (Quick Disk loader, SROM loader of 0.37 with `UNICARD/boot_srom`), the remote key queue of firmware 0.37 (`emu_unicard_rkey`, RKEY 9Ch, 64 codes), the card network (cable `UNICARD/net_cable`, rules `UNICARD/net_profile` / `net_allow` / `net_deny`, event `unicard.network_blocked`, DHCP, what the card sends on its own, NTP, offline mode `MZ800EMU_UNICARD_NET`), input recording, snapshots and step back of the card, the SD free space reserve `UNICARD/sd_min_free_mb`.
+description: The Unicard card of the MZ-800 / MZ-700 / MZ-1500 over MCP - connect and disconnect (`emu_periph_attach` / `_detach` with kind "unicard"), firmware identifiers, how the manager loads (Quick Disk loader, SROM loader of 0.37 with the ROM Disk `ROMDISK/state` = UNICARD, hiding an empty floppy drive A with `UNICARD/fdc_hide_empty`), the remote key queue of firmware 0.37 (`emu_unicard_rkey`, RKEY 9Ch, 64 codes), the card network (cable `UNICARD/net_cable`, rules `UNICARD/net_profile` / `net_allow` / `net_deny`, event `unicard.network_blocked`, DHCP, what the card sends on its own, NTP, offline mode `MZ800EMU_UNICARD_NET`), input recording, snapshots and step back of the card, the SD free space reserve `UNICARD/sd_min_free_mb`.
 ---
 # Unicard card over MCP
 
@@ -29,13 +29,26 @@ disconnected.
 
 | Setting | After an MZ reset |
 |---------|-------------------|
-| default (all firmware; `UNICARD/boot_srom` = false) | the Quick Disk is the Unicard loader (`emu_get_periph_qd` `type` = `unicard`); the IPL waits for a key, `Q` loads the manager (`emu_input_send_keys` with `["Q"]` after about 50 frames); without the MZ-1R18 RAM disk the IPL reads the Quick Disk at once. With 0.37 the loader `unicard/mzfloader.mzq` is `UC3SROM037`: the code at 1200h reads `unicard/mzfloader.cfg` |
-| `emu_settings_set(key="UNICARD/boot_srom", value="true")`, INI `[UNICARD] boot_srom = 1`, firmware 0.37 only | like the real card: the card presents a RAM disk with the loader on F8h/F9h (needs the MZ-1R18 RAM disk, the default) and the IPL starts it at 1200h without a key; the Quick Disk stays MZ-1F11 as set |
+| default (all firmware; `ROMDISK/state` not UNICARD) | the Quick Disk is the Unicard loader (`emu_get_periph_qd` `type` = `unicard`); the IPL waits for a key, `Q` loads the manager (`emu_input_send_keys` with `["Q"]` after about 50 frames); without the MZ-1R18 RAM disk the IPL reads the Quick Disk at once. With 0.37 the loader `unicard/mzfloader.mzq` is `UC3SROM037`: the code at 1200h reads `unicard/mzfloader.cfg` |
+| `emu_settings_set(key="ROMDISK/state", value="UNICARD")` and `emu_settings_set(key="UNICARD/fdc_hide_empty", value="true")` (INI `[ROMDISK] state = UNICARD`, `[UNICARD] fdc_hide_empty = 1`), firmware 0.37 only, drive A of the managed FDC empty | like the real card: the card presents a RAM disk with the loader on F8h/F9h (needs the MZ-1R18 RAM disk, the default) and the IPL starts it at 1200h without a key; the Quick Disk stays MZ-1F11 as set |
 
-`boot_srom` applies at the next MZ reset or card connection; while an input
-recording or playback runs `emu_settings_set` refuses it. A snapshot carries
-both the option and the value in force until the next reset; snapshots and
-recordings without it (older versions) run with the SROM loader.
+The two options are independent. `ROMDISK/state` = UNICARD (MZ-800 only,
+`emulator://docs/romdisk`) lets the card serve its loader on 0F8h,
+0F9h and 0A8h, 0A9h; without it the card does not touch these ports.
+`UNICARD/fdc_hide_empty` makes the card hide an empty drive A of the managed
+FDC (or drive A with `unicard/fd0disabled.cfg` on the SD) from the IPL;
+without it the IPL finds the FDC, tries the floppy and stops in its menu
+(press `Q` there). Without an FDC the first option alone is enough. Both
+apply at the next MZ reset or card connection; while an input recording or
+playback runs `emu_settings_set` refuses them. `UNICARD/boot_srom` is an
+older alias of `ROMDISK/state` = UNICARD (it does not set
+`fdc_hide_empty`). An older INI with `[UNICARD] boot_srom = 1` and no
+`[ROMDISK] state` starts with both options on. A snapshot carries both
+options and the values in force until the next reset; snapshots and
+recordings without them (older versions) run as when they were made: with
+firmware 0.37 `fdc_hide_empty` is on (older versions always hid drive A),
+and the ROM Disk is UNICARD when `boot_srom` was on (or in versions before
+that option).
 
 ## Remote keys (RKEY 9Ch, firmware uc3-0.37)
 

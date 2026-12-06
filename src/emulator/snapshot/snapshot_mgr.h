@@ -274,6 +274,11 @@ extern void snap_memext_register(void);
 
 extern void snap_unicard_register(void);
 
+#if CFG_HWEXT_HAVE_ROMDISK
+/** @brief Zaregistruje komponentu "romdisk" (snap_romdisk.c, jen MZ-800). */
+extern void snap_romdisk_register(void);
+#endif
+
 extern void snap_hwconfig_register(void);
 
 

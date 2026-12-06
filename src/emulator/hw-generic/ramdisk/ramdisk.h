@@ -55,10 +55,22 @@ extern "C" {
 #define PEZIK_BACKUPED_YES      1
 
 
+    /**
+     * @brief Typ média MZ-1R18.
+     *
+     * Na stroji s ROM diskem (CFG_HWEXT_HAVE_ROMDISK, MZ-800) volí uživatel
+     * jen STD a SRAM: typ ROM u uživatelského média zrušen (plán R1,
+     * 2026-12-06), starší INI s typem "ROM" ramdisk_propagatecfg() převede
+     * na STD a soubor předá ROM disku (ramdisk_take_legacy_rom_path(),
+     * romdisk.h). Hodnota ROM zůstává pro overlay karty jen pro čtení
+     * (ramdisk_std_attach_external()) a pro starší snapshot, který ji nese
+     * (běží jako dřív, snap_ramdisk.c). Ostatní stroje (MZ-700, MZ-1500)
+     * typ ROM u MZ-1R18 mají beze změny (R1b).
+     */
     typedef enum en_RAMDISK_TYPE {
-        RAMDISK_TYPE_STD = 0,
-        RAMDISK_TYPE_SRAM = RAMDISK_IS_IN_FILE,
-        RAMDISK_TYPE_ROM = ( RAMDISK_IS_IN_FILE | RAMDISK_IS_READONLY )
+        RAMDISK_TYPE_STD = 0,                                       /**< Bez zálohy (Unbacked RAM Disk). */
+        RAMDISK_TYPE_SRAM = RAMDISK_IS_IN_FILE,                     /**< Záloha v souboru pro čtení i zápis. */
+        RAMDISK_TYPE_ROM = ( RAMDISK_IS_IN_FILE | RAMDISK_IS_READONLY ) /**< Soubor jen pro čtení (overlay karty, starší snapshot). */
     } en_RAMDISK_TYPE;
 
 #define RAMDISK_PEZIK_E8 0x01
@@ -261,8 +273,11 @@ extern "C" {
      *
      * Pro zásahy, které musí před první změnou vědět, že uložení projde
      * (E26b R2). Neukládá odpojené médium, typy STD a ROM ani zálohu
-     * odpojenou snapshotem nebo ustoupením (`backup_detached`).
-     * @return 1 = uloženo nebo není co ukládat; 0 = zápis selhal (ohlášeno).
+     * odpojenou snapshotem nebo ustoupením (`backup_detached`). Při
+     * výslovném zahození (media_unsaved_discarding()) paměť, kterou uložit
+     * nejde, zahodí (řádek na stderr) a vrátí 1.
+     * @return 1 = uloženo, není co ukládat nebo zahozeno; 0 = zápis selhal
+     *         (ohlášeno; poslední selhání v media_unsaved_last()).
      * @pre Emu vlákno pod device_state_lock() nebo zásah device_request.
      * @note Stav média nemění.
      */
@@ -273,9 +288,11 @@ extern "C" {
      *
      * Jako ramdisk_std_user_flush() pro MZ-1R18 a obdobně pro oba Peziky
      * (jen připojený Pezik se zálohou, do které zapisuje). Overlay karty se
-     * netýká.
-     * @return 1 = vše uloženo nebo není co ukládat; 0 = některý zápis selhal
-     *         (ohlášeno; další média se už neukládají).
+     * netýká. Při výslovném zahození (media_unsaved_discarding()) se uloží,
+     * co jde; změny zahodí jen média, jejichž zahození zásah povoluje
+     * (media_unsaved_discard_failed()), jiné neuložitelné médium vrátí 0.
+     * @return 1 = vše uloženo, není co ukládat nebo zahozeno; 0 = některý
+     *         zápis selhal (ohlášeno; další média se už neukládají).
      * @pre Emu vlákno pod device_state_lock() nebo zásah device_request.
      * @note Stav médií nemění.
      */
@@ -661,7 +678,10 @@ extern "C" {
      * zálohy (E26 P-M2): paměť dosavadní zálohy se do nové nezapíše.
      * Když uložení do dosavadní zálohy selže, nic se nezmění (E26b R2):
      * Pezik zůstane připojený s pamětí, nastavení (a tím INI) beze změny.
-     * Dvě fáze (E26c): uložení předem (ramdisk_pezik_init_saves(),
+     * Připojený Pezik se zálohou přepnutý na Pezik bez zálohy si paměť
+     * nechá, ale nejdřív ji uloží do dosavadní zálohy (U3 media-unsaved;
+     * dřív, i 2.0.7, se poslední změny ztratily).
+     * Dvě fáze (E26c): uložení předem (ramdisk_pezik_init_flushes(),
      * ramdisk_pezik_flush_backup()), pak ramdisk_pezik_init_presaved().
      * @param pezik_type RAMDISK_PEZIK_E8 nebo RAMDISK_PEZIK_68.
      * @param connect 1 = připojit, 0 = odpojit.
@@ -692,10 +712,27 @@ extern "C" {
     extern int ramdisk_pezik_init_saves ( int pezik_type, int connect, int backuped, const char *filepath );
 
     /**
+     * @brief Musí se před ramdisk_pezik_init() s těmito argumenty uložit dosavadní záloha?
+     *
+     * Ano, když ramdisk_pezik_init_saves() vrací 1 (odpojení, jiná záloha),
+     * a navíc u připojeného Peziku, který do zálohy zapisuje a po změně
+     * zálohu nepoužívá (bez zálohy nebo prázdná cesta): paměť zůstane, ale
+     * do dosavadní zálohy by se už neuložila (U3 media-unsaved).
+     * @param pezik_type RAMDISK_PEZIK_E8 nebo RAMDISK_PEZIK_68.
+     * @param connect 1 = připojit, 0 = odpojit.
+     * @param backuped PEZIK_BACKUPED_YES / _NO (prázdná cesta = NO).
+     * @param filepath Nová záloha (smí být NULL).
+     * @return 1 = uložit předem (ramdisk_pezik_flush_backup()), 0 = není co.
+     * @note Stav nemění.
+     */
+    extern int ramdisk_pezik_init_flushes ( int pezik_type, int connect, int backuped, const char *filepath );
+
+    /**
      * @brief Uloží paměť připojeného Peziku do jeho zálohy, pokud do ní zapisuje (bez odpojení).
      * @param pezik_type RAMDISK_PEZIK_E8 nebo RAMDISK_PEZIK_68.
      * @return 1 = uloženo nebo není co ukládat (odpojený, bez zálohy, záloha
-     *         odpojená, prázdná cesta); 0 = zápis selhal (ohlášeno).
+     *         odpojená, prázdná cesta), nebo při výslovném zahození
+     *         (media_unsaved_discarding()) zahozeno; 0 = zápis selhal (ohlášeno).
      * @pre Emu vlákno pod device_state_lock() nebo zásah device_request.
      * @note Stav Peziku nemění.
      */
@@ -880,6 +917,20 @@ extern "C" {
      * @post Při 1 odpojený, záloha svázaná s odpojeným stavem (`backup_detached` = 0).
      */
     extern int ramdisk_pezik_disconnect ( int pezik_type );
+
+    /**
+     * @brief Vyzvedne soubor MZ-1R18 typu ROM ze staršího INI (převod na ROM Disk, plán R1).
+     *
+     * Jen stroj s ROM diskem (CFG_HWEXT_HAVE_ROMDISK; jinde vrací NULL).
+     * ramdisk_propagatecfg() při startu změní připojený MZ-1R18 s typem
+     * "ROM" na STD (Unbacked) a cestu si uloží; romdisk_init() ji vyzvedne
+     * a vytvoří z ní ROM Disk na bázi 0F8h. Odpojený MZ-1R18 s typem ROM
+     * se změní na STD bez převodu.
+     * @return Cesta (g_malloc, uvolní volající), NULL = převod není; další
+     *         volání vrátí NULL.
+     * @pre Emu vlákno při startu, po ramdisk_init().
+     */
+    extern char *ramdisk_take_legacy_rom_path ( void );
 
     extern uint8_t ramdisk_std_read_byte ( unsigned addr );
     extern void ramdisk_std_write_byte ( unsigned addr, uint8_t value );

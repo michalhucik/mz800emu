@@ -5,6 +5,11 @@
  * Kontrakt v device_request.h. Fronta zásahů i výsledků je GQueue pod
  * s_lock; samotné zásahy běží mimo s_lock, ale pod zámkem stavu zařízení
  * s_state_lock (UI mezitím smí zařazovat další zásahy).
+ *
+ * Zásah odmítnutý kvůli neuložitelným změnám média
+ * (device_request_refuse_unsaved()) se navíc zapíše jako podklad dialogu
+ * "... without saving"; jeho opakování s výslovným zahozením zařadí
+ * device_request_submit_discard() (media_unsaved.h).
  */
 
 #include "device_request.h"
@@ -61,6 +66,17 @@ static gint s_pending_count = 0;
  * vláknu, které zámek drží (tj. kódu volanému z funkce zásahu).
  */
 static uint32_t s_current_seq = 0;
+/**
+ * @brief Akce odmítnutí kvůli neuložitelným změnám v právě prováděném zásahu (-1 = žádné).
+ *
+ * Zapisuje device_request_refuse_unsaved() z funkce zásahu, čte a nuluje
+ * device_request_poll() po jejím návratu (obojí emu vlákno pod s_state_lock).
+ */
+static int s_current_unsaved = -1;
+/** @brief Poslední odmítnutí kvůli neuložitelným změnám pro UI (pod s_lock). */
+static st_DEVICE_REQ_UNSAVED s_unsaved;
+/** @brief true = s_unsaved čeká na vyzvednutí (pod s_lock). */
+static bool s_unsaved_pending = false;
 
 
 bool device_request_args_set_str(st_DEVICE_REQ_ARGS *args, const char *str)
@@ -77,10 +93,14 @@ bool device_request_args_set_str(st_DEVICE_REQ_ARGS *args, const char *str)
  * @param name Název zásahu (statický). @param fn Funkce (nesmí být NULL, ověřuje volající).
  * @param args Argumenty (smí být NULL). @param ui_data true = zásah jen pro data UI.
  * @param rec_ok true = provést i za záznamu vstupů.
+ * @param discard true = výslovné zahození neuložitelných změn
+ *        (device_request_submit_discard()); jinak se seznam `discard` argumentů
+ *        vždy vyprázdní, takže ho volající nenastaví omylem.
  * @return Pořadové číslo zásahu (od 1).
  */
 static uint32_t device_request_enqueue(const char *name, device_request_fn_t fn,
-                                       const st_DEVICE_REQ_ARGS *args, bool ui_data, bool rec_ok)
+                                       const st_DEVICE_REQ_ARGS *args, bool ui_data, bool rec_ok,
+                                       bool discard)
 {
     st_DEVICE_REQ *r = g_new0(st_DEVICE_REQ, 1);
     const char *kind = name ? name : "";
@@ -92,6 +112,7 @@ static uint32_t device_request_enqueue(const char *name, device_request_fn_t fn,
         r->args = *args;
         r->args.str[sizeof(r->args.str) - 1] = '\0';
     }
+    if (!discard) memset(&r->args.discard, 0, sizeof(r->args.discard));
 
     g_mutex_lock(&s_lock);
     r->seq = ++s_seq;
@@ -117,7 +138,7 @@ uint32_t device_request_submit(const char *name, device_request_fn_t fn,
                                const st_DEVICE_REQ_ARGS *args)
 {
     if (!fn) return 0;
-    return device_request_enqueue(name, fn, args, false, false);
+    return device_request_enqueue(name, fn, args, false, false, false);
 }
 
 
@@ -125,7 +146,7 @@ uint32_t device_request_submit_ui_data(const char *name, device_request_fn_t fn,
                                        const st_DEVICE_REQ_ARGS *args)
 {
     if (!fn) return 0;
-    return device_request_enqueue(name, fn, args, true, false);
+    return device_request_enqueue(name, fn, args, true, false, false);
 }
 
 
@@ -133,7 +154,7 @@ uint32_t device_request_submit_while_recording(const char *name, device_request_
                                                const st_DEVICE_REQ_ARGS *args)
 {
     if (!fn) return 0;
-    return device_request_enqueue(name, fn, args, false, true);
+    return device_request_enqueue(name, fn, args, false, true, false);
 }
 
 
@@ -165,8 +186,31 @@ void device_request_poll(void)
              * v minulosti osy napřed zkrátit a dál živě, řez ne. */
             if (r->rec_ok) replay_hist_live_from_here();
             s_current_seq = r->seq;
+            s_current_unsaved = -1;
+            /* důvod odmítnutí patří jen tomuto zásahu (media_unsaved.h) */
+            media_unsaved_note_clear();
+            const bool discarding = media_unsaved_allow_any(&r->args.discard);
+            if (discarding) media_unsaved_discard_begin(&r->args.discard);
             res->rc = r->fn(&r->args);
+            /* řádky o zahození jen u provedeného zásahu (odmítnutý nic nezměnil) */
+            if (discarding) (void) media_unsaved_discard_end(res->rc == 0);
             s_current_seq = 0;
+            if (s_current_unsaved >= 0) {
+                /* odmítnutí kvůli neuložitelným změnám: podklad dialogu GUI */
+                st_DEVICE_REQ_UNSAVED u;
+                memset(&u, 0, sizeof(u));
+                u.seq = r->seq;
+                u.name = r->name;
+                u.fn = r->fn;
+                u.args = r->args;
+                u.action = (en_MEDIA_UNSAVED_ACTION) s_current_unsaved;
+                (void) media_unsaved_last(&u.error);
+                g_mutex_lock(&s_lock);
+                s_unsaved = u;
+                s_unsaved_pending = true;
+                g_mutex_unlock(&s_lock);
+                s_current_unsaved = -1;
+            }
             /* Revize stavu (state_rev.h, Z6): provedený zásah zařízení;
              * zásah jen pro data UI stav stroje nemění. Osu historie zásah
              * zařízení přeruší (replay.h, řez device_changed), zásah rec_ok ne. */
@@ -203,6 +247,38 @@ uint32_t device_request_current_seq(void)
 }
 
 
+void device_request_refuse_unsaved(en_MEDIA_UNSAVED_ACTION action)
+{
+    /* mimo funkci zásahu (příkaz MCP, start) nic: odmítnutí hlásí volající */
+    if (!device_state_lock_held() || s_current_seq == 0) return;
+    s_current_unsaved = (int) action;
+}
+
+
+bool device_request_take_unsaved(st_DEVICE_REQ_UNSAVED *out)
+{
+    g_mutex_lock(&s_lock);
+    bool got = s_unsaved_pending;
+    if (got) {
+        *out = s_unsaved;
+        s_unsaved_pending = false;
+    }
+    g_mutex_unlock(&s_lock);
+    return got;
+}
+
+
+uint32_t device_request_submit_discard(const st_DEVICE_REQ_UNSAVED *u)
+{
+    if (!u || !u->fn || !u->error.valid || u->error.kind == MEDIA_UNSAVED_KIND_NONE) return 0;
+    /* zahodit smí jen média, která uživatel v dialogu viděl: dřívější
+     * (args.discard odmítnutého zásahu) a médium tohoto odmítnutí */
+    st_DEVICE_REQ_ARGS a = u->args;
+    media_unsaved_allow_add(&a.discard, u->error.kind, u->error.index);
+    return device_request_enqueue(u->name, u->fn, &a, false, false, true);
+}
+
+
 bool device_request_take_result(st_DEVICE_REQ_RESULT *out)
 {
     g_mutex_lock(&s_lock);
@@ -227,6 +303,7 @@ void device_request_clear(void)
     g_queue_clear_full(&s_pending, g_free);
     g_queue_clear_full(&s_done, g_free);
     g_atomic_int_set(&s_pending_count, 0);
+    s_unsaved_pending = false;
     g_mutex_unlock(&s_lock);
 }
 

@@ -54,6 +54,10 @@
 
 #include "hw-generic/unicard/unicard.h"
 
+#if CFG_HWEXT_HAVE_ROMDISK
+#include "hw-generic/romdisk/romdisk.h"
+#endif
+
 #if CFG_HWEXT_HAVE_QDISK
 #include "hw-generic/qdisk/qdisk.h"
 #endif /* CFG_HWEXT_HAVE_QDISK */
@@ -104,6 +108,10 @@ void mzarch_platform_fn_exit(void)
 #endif
 
     unicard_exit();
+
+#if CFG_HWEXT_HAVE_ROMDISK
+    romdisk_exit();
+#endif
 
 #if CFG_HWEXT_HAVE_IDE8
     ide8_exit();
@@ -236,6 +244,12 @@ void mzarch_platform_fn_init(void)
      * médium uživatele (ramdisk_writers_yield_begin()). */
     ramdisk_writers_yield_begin();
     ramdisk_init();
+#endif
+
+#if CFG_HWEXT_HAVE_ROMDISK
+    /* ROM Disk po RAM disku (převod typu ROM u MZ-1R18 ze staršího INI)
+     * a před kartou (háček pro [UNICARD] boot_srom, romdisk.h) */
+    romdisk_init();
 #endif
 
 #if CFG_HWEXT_HAVE_QDISK

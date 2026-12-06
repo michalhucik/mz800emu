@@ -208,10 +208,13 @@ void imgui_menu_ramdisk(void)
                 ramdisk_request_std_set(RAMDISK_TYPE_SRAM, RAMDISK_REQUEST_KEEP, NULL, false);
             };
 
+#if !CFG_HWEXT_HAVE_ROMDISK
+            /* na MZ-800 typ ROM nahradilo zařízení ROM Disk (menu_romdisk.cpp, plán R1) */
             if (MenuRadioItem(_("ROM Disk"), RAMDISK_TEST_STD_TYPE(RAMDISK_TYPE_ROM)))
             {
                 ramdisk_request_std_set(RAMDISK_TYPE_ROM, RAMDISK_REQUEST_KEEP, NULL, false);
             };
+#endif
 
             ImGui::EndMenu();
         }

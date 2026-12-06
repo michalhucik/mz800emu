@@ -19,6 +19,8 @@
 #include "hw-generic/gdg/gdg.h"
 #include "emulator/mzarch/mzarch_platform.h"
 #include "hw-generic/ramdisk/ramdisk.h"
+#include "hw-generic/romdisk/romdisk.h"
+#include "unicard/fw/uc3_037/uc3_037_srom.h"
 #include "hw-generic/fdc/fdc.h"
 #include "hw-generic/qdisk/qdisk.h"
 #include "hw-generic/qdisk/qdisk_request.h"
@@ -81,8 +83,10 @@ void setUp ( void ) {
     unicard_set_sd_root_dirpath ( s_root );
     unicard_set_connected ( UNICARD_CONNECTION_DISCONNECTED );
     unicard_set_fw ( TEST_FW );
-    /* testy zavaděče SROM (E6) počítají s chováním skutečné karty (E18) */
-    unicard_set_boot_srom ( 1 );
+    /* testy zavaděče SROM (E6) počítají s chováním skutečné karty (E18):
+     * ROM Disk ve stavu Unicard (plán R1) a skrývání prázdné mechaniky A */
+    romdisk_set_state ( ROMDISK_STATE_UNICARD );
+    unicard_set_fdc_hide_empty ( 1 );
     unicard_set_connected ( UNICARD_CONNECTION_CONNECTED );
     TEST_ASSERT_TRUE ( UNICARD_TEST_IS_CONNECTED );
 }
@@ -93,7 +97,8 @@ void tearDown ( void ) {
     g_ramdisk.std.user.memory = NULL;
     unicard_set_connected ( UNICARD_CONNECTION_DISCONNECTED );
     unicard_set_readonly ( 0 );
-    unicard_set_boot_srom ( 0 );
+    romdisk_set_state ( ROMDISK_STATE_DISCONNECTED );
+    unicard_set_fdc_hide_empty ( 0 );
     unicard_set_net_cable ( 1 );     /* výchozí kabel (test STATUS ho vytahuje) */
     if ( s_root ) {
         rmtree ( s_root );
@@ -637,11 +642,13 @@ static int xin ( uint16_t port ) {
  * @brief Stav zavaděče zvenku: A8h (na začátek), dva bajty z A9h, A8h.
  *
  * SROM začíná A5h 00h, SDERR A5h 03h, stav 0 vrací FFh. Ukazatel zůstane
- * na začátku; stav se nezmění (konec kódu je daleko).
+ * na začátku; stav se nezmění (konec kódu je daleko). Bez ROM disku ve stavu
+ * Unicard karta A8h nemá; pak stav vrátí modul (uc3_037_srom_status()).
  * @return 0, 1 nebo 2; 99 = neznámé.
  */
 static int srom_status ( void ) {
-    xin ( 0x00A8 );
+    /* bez ROM disku Unicard karta A8h nemá (plán R1): stav z modulu */
+    if ( xin ( 0x00A8 ) == -1 ) return uc3_037_srom_status ( );
     int b0 = xin ( 0x00A9 );
     int b1 = xin ( 0x00A9 );
     xin ( 0x00A8 );
@@ -760,7 +767,7 @@ void test_uc3_037_srom_sd_error ( void ) {
 }
 
 
-/* Řadič FDC karty: registr stopy 0A5h (CPU) při prázdné mechanice A čte FFh, jinak řadič. */
+/* Řadič FDC karty se zapnutou volbou fdc_hide_empty (setUp): registr stopy 0A5h (CPU) při prázdné mechanice A čte FFh, jinak řadič. */
 void test_uc3_037_fdc_empty_drive_a ( void ) {
     st_FDC saved = g_fdc[FDC0];
     unicard_set_managed_fdc ( UNICARD_MANAGED_FDC_FDC0 );
@@ -787,6 +794,85 @@ void test_uc3_037_fdc_empty_drive_a ( void ) {
     unicard_set_managed_fdc ( UNICARD_MANAGED_FDC_NONE );
     TEST_ASSERT_EQUAL_INT ( -1, xin ( 0x00D9 ) );
     g_fdc[FDC0] = saved;
+}
+
+
+/* Bez volby fdc_hide_empty karta do řadiče FDC emulátoru nezasahuje: registr
+ * stopy 0A5h čte řadič i s prázdnou mechanikou A a s fd0disabled.cfg (IPL ukáže
+ * Floppy jako s uc1), a to i s ROM diskem ve stavu Unicard (volby jsou nezávislé,
+ * 2026-12-06). Volba platí až resetem MZ, pak karta "lže" jako firmware, i bez
+ * stavu Unicard. Na 8e587acbc (lež svázaná s boot_srom) test selže. */
+void test_uc3_037_fdc_no_lie_without_option ( void ) {
+    st_FDC saved = g_fdc[FDC0];
+    unicard_set_connected ( UNICARD_CONNECTION_DISCONNECTED );
+    unicard_set_fdc_hide_empty ( 0 );
+    unicard_set_connected ( UNICARD_CONNECTION_CONNECTED );
+    TEST_ASSERT_EQUAL_INT ( 1, unicard_get_boot_srom_active ( ) );      /* ROM Disk = Unicard (setUp) */
+    TEST_ASSERT_EQUAL_INT ( 0, unicard_get_fdc_hide_empty_active ( ) );
+    TEST_ASSERT_EQUAL_INT ( 1, unicard_fdc_hide_empty_available ( ) );
+    unicard_set_managed_fdc ( UNICARD_MANAGED_FDC_FDC0 );
+    g_fdc[FDC0].connected = 1;
+    g_fdc[FDC0].bus_xlate = FDC_BUS_XLATE_INVERT;
+    g_fdc[FDC0].wd279x.regTRACK = 0x5A;           /* CPU zapsal 0A5h, data invertovaná */
+    g_fdc[FDC0].drive[0].mounted = 0;
+    TEST_ASSERT_EQUAL_INT ( -1, xin ( 0x00D9 ) );        /* prázdná mechanika A: řadič */
+    char *p = sd_path ( "unicard/fd0disabled.cfg" );
+    TEST_ASSERT_TRUE ( g_file_set_contents ( p, "", 0, NULL ) );
+    g_fdc[FDC0].drive[0].mounted = 1;
+    TEST_ASSERT_EQUAL_INT ( -1, xin ( 0x00D9 ) );        /* fd0disabled.cfg se nečte */
+    /* zapnutí volby platí resetem MZ, i bez ROM disku Unicard */
+    romdisk_set_state ( ROMDISK_STATE_DISCONNECTED );
+    unicard_set_fdc_hide_empty ( 1 );
+    g_fdc[FDC0].drive[0].mounted = 0;
+    TEST_ASSERT_EQUAL_INT ( -1, xin ( 0x00D9 ) );
+    unicard_reset ( );
+    TEST_ASSERT_EQUAL_INT ( 0, unicard_get_boot_srom_active ( ) );
+    TEST_ASSERT_EQUAL_INT ( 1, unicard_get_fdc_hide_empty_active ( ) );
+    TEST_ASSERT_EQUAL_INT ( 0xFF, xin ( 0x00D9 ) );
+    /* vypnutí platí také až resetem */
+    unicard_set_fdc_hide_empty ( 0 );
+    TEST_ASSERT_EQUAL_INT ( 0xFF, xin ( 0x00D9 ) );
+    unicard_reset ( );
+    TEST_ASSERT_EQUAL_INT ( -1, xin ( 0x00D9 ) );
+    g_free ( p );
+    unicard_set_managed_fdc ( UNICARD_MANAGED_FDC_NONE );
+    g_fdc[FDC0] = saved;
+}
+
+
+/* Volba fdc_hide_empty jen s firmwarem, který lež má: uc1 ji nemá (menu šedé), karta bez připojení také ne. */
+void test_uc3_037_fdc_hide_available ( void ) {
+    TEST_ASSERT_EQUAL_INT ( 1, TEST_FW->fdc_hide_empty );
+    TEST_ASSERT_EQUAL_INT ( 1, unicard_fdc_hide_empty_available ( ) );
+    const st_UNICARD_FW_DESC *uc1 = unicard_fw_find ( "uc1-rev60" );
+    if ( uc1 ) TEST_ASSERT_EQUAL_INT ( 0, uc1->fdc_hide_empty );
+    unicard_set_connected ( UNICARD_CONNECTION_DISCONNECTED );
+    TEST_ASSERT_EQUAL_INT ( 0, unicard_fdc_hide_empty_available ( ) );
+    unicard_set_connected ( UNICARD_CONNECTION_CONNECTED );
+}
+
+
+/* Bez ROM disku Unicard karta na 0A8h, 0A9h ani 0F8h až 0FAh nesahá (plán R1);
+ * se stavem Unicard A8h/A9h hned, zavaděč až resetem. Na 8e587acbc karta
+ * obsluhovala 0A8h a 0A9h vždy, test selže. */
+void test_uc3_037_no_romdisk_ports_without_unicard_state ( void ) {
+    ramdisk_plug ( 0xFF );
+    romdisk_set_state ( ROMDISK_STATE_DISCONNECTED );
+    unicard_reset ( );
+    TEST_ASSERT_EQUAL_UINT8 ( 0, uc3_037_srom_status ( ) );
+    TEST_ASSERT_EQUAL_INT ( -1, xin ( 0x00A8 ) );
+    TEST_ASSERT_EQUAL_INT ( -1, xin ( 0x00A9 ) );
+    TEST_ASSERT_EQUAL_INT ( -1, xin ( 0x00F8 ) );
+    TEST_ASSERT_EQUAL_INT ( -1, xin ( 0x00F9 ) );
+    TEST_ASSERT_EQUAL_INT ( UNICARD_FW_PORT_NOT_MINE, unicard_port_write_ex ( 0x00FA, 0x11 ) );
+    romdisk_set_state ( ROMDISK_STATE_UNICARD );
+    TEST_ASSERT_EQUAL_INT ( -2, xin ( 0x00A8 ) );
+    TEST_ASSERT_EQUAL_INT ( 0xFF, xin ( 0x00A9 ) );    /* stav 0 do resetu */
+    unicard_reset ( );
+    TEST_ASSERT_EQUAL_UINT8 ( 1, uc3_037_srom_status ( ) );
+    TEST_ASSERT_EQUAL_INT ( -2, xin ( 0x00F8 ) );
+    TEST_ASSERT_EQUAL_INT ( 0xA5, xin ( 0x00F9 ) );
+    ramdisk_unplug ( );
 }
 
 
@@ -819,7 +905,7 @@ void test_uc3_037_qd_loader ( void ) {
  * uplatní resetem MZ a přepne Quick Disk na zavaděč karty a zpět. */
 void test_uc3_037_boot_srom_off ( void ) {
     unicard_set_connected ( UNICARD_CONNECTION_DISCONNECTED );
-    unicard_set_boot_srom ( 0 );
+    romdisk_set_state ( ROMDISK_STATE_DISCONNECTED );
     ramdisk_plug ( 0xFF );          /* obraz s neplatným součtem: karta by podávala SROM */
     unicard_set_connected ( UNICARD_CONNECTION_CONNECTED );
     TEST_ASSERT_EQUAL_INT ( 0, unicard_get_boot_srom_active ( ) );
@@ -830,7 +916,7 @@ void test_uc3_037_boot_srom_off ( void ) {
     unicard_reset ( );
     TEST_ASSERT_EQUAL_UINT8 ( 0, srom_status ( ) );
     /* zapnutí platí až resetem MZ */
-    unicard_set_boot_srom ( 1 );
+    romdisk_set_state ( ROMDISK_STATE_UNICARD );
     TEST_ASSERT_EQUAL_UINT8 ( 0, srom_status ( ) );
     TEST_ASSERT_TRUE ( QDISK_TEST_TYPE_UNICARD );
     unicard_reset ( );
@@ -838,7 +924,7 @@ void test_uc3_037_boot_srom_off ( void ) {
     TEST_ASSERT_EQUAL_UINT8 ( 1, srom_status ( ) );
     TEST_ASSERT_EQUAL_INT ( 0xA5, xin ( 0x00F9 ) );
     TEST_ASSERT_FALSE ( QDISK_TEST_TYPE_UNICARD );                      /* QD zpět uživateli */
-    unicard_set_boot_srom ( 0 );
+    romdisk_set_state ( ROMDISK_STATE_DISCONNECTED );
     unicard_reset ( );
     TEST_ASSERT_EQUAL_UINT8 ( 0, srom_status ( ) );
     TEST_ASSERT_TRUE ( QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD );
@@ -1528,6 +1614,73 @@ void test_uc3_037_fdd_user_insert_takes_drive ( void ) {
 
 
 /**
+ * @brief media-unsaved M1b: MOUNT do mechaniky uživatele se změnami, které nejde uložit.
+ *
+ * Uživatel má v mechanice 1 obraz USER1.DSK v režimu cached se zápisem,
+ * soubor je jen pro čtení. MOUNT 1 s prázdnou cestou i s obrazem karty
+ * musí skončit chybou, kterou program vidí (dřív prázdná cesta hlásila
+ * úspěch); mechanika zůstane uživateli i se změnou a cfg zapsaný na SD
+ * zůstane (jako ve firmwaru). Odpojení karty mechaniku nesmí "vrátit"
+ * z INI: změna v paměti zůstane (ověření bodu a revize: zapsaný bit
+ * `fdc_owned` bez převzetí). Po zpřístupnění souboru vysunutí změnu uloží.
+ */
+void test_uc3_037_mount_refused_unsaved_user_drive ( void ) {
+    owner_begin ( );
+    fdc_cfg_set_storage_mode ( &g_fdc[FDC0], 1, "cached" );
+    units_connect ( );
+    owner_user_insert ( FDC0, 1, "USER1.DSK" );
+    uint8_t v = 0x5A;
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, generic_driver_write ( &g_fdc[FDC0].drive[1].handler, 0x200, &v, 1 ) );
+    TEST_ASSERT_TRUE ( fdc_drive_has_unsaved_changes ( &g_fdc[FDC0], 1 ) );
+    char *user = sd_path ( "USER1.DSK" );
+    TEST_ASSERT_EQUAL_INT ( 0, g_chmod ( user, 0444 ) );
+
+    uint8_t st_empty[4], st_img[4];
+    cmd ( 0x10 );
+    dat ( 1 );
+    str ( "" );
+    sts ( st_empty );
+    const int held1 = owner_holds ( FDC0, 1, "USER1.DSK" );
+    cmd ( 0x10 );
+    dat ( 1 );
+    str ( "/USER0.DSK" );
+    sts ( st_img );
+    const int held2 = owner_holds ( FDC0, 1, "USER1.DSK" );
+    char *cfg = sd_path ( "unicard/fd1.cfg" );
+    gchar *c = NULL;
+    const int cfg_kept = g_file_get_contents ( cfg, &c, NULL, NULL ) && c && !strcmp ( c, "/USER0.DSK" );
+    g_free ( c );
+
+    unicard_set_connected ( UNICARD_CONNECTION_DISCONNECTED );
+    const int held3 = owner_holds ( FDC0, 1, "USER1.DSK" );
+    const int unsaved3 = fdc_drive_has_unsaved_changes ( &g_fdc[FDC0], 1 );
+    uint8_t r = 0;
+    if ( held3 ) ( void ) generic_driver_read ( &g_fdc[FDC0].drive[1].handler, 0x200, &r, 1 );
+
+    TEST_ASSERT_EQUAL_INT ( 0, g_chmod ( user, 0666 ) );
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE ( ST_ERR, st_empty[0] & ST_ERR, "MOUNT 1 with an empty name is an error" );
+    TEST_ASSERT_TRUE_MESSAGE ( held1, "the user keeps the drive after MOUNT with an empty name" );
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE ( ST_ERR, st_img[0] & ST_ERR, "MOUNT 1 with an image is an error" );
+    TEST_ASSERT_TRUE_MESSAGE ( held2, "the user keeps the drive after MOUNT with an image" );
+    TEST_ASSERT_TRUE_MESSAGE ( cfg_kept, "fd1.cfg written by MOUNT stays on the SD card" );
+    TEST_ASSERT_TRUE_MESSAGE ( held3 && unsaved3 && r == 0x5A, "disconnecting the card keeps the user's changes" );
+
+    fdc_umount ( &g_fdc[FDC0], 1 );
+    gchar *data = NULL;
+    gsize len = 0;
+    TEST_ASSERT_TRUE ( g_file_get_contents ( user, &data, &len, NULL ) );
+    TEST_ASSERT_TRUE ( len > 0x200 );
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE ( 0x5A, (uint8_t) data[0x200], "the change is saved on eject" );
+    g_free ( data );
+    g_remove ( cfg );
+    g_free ( cfg );
+    g_free ( user );
+    fdc_cfg_set_storage_mode ( &g_fdc[FDC0], 1, "cached" );
+    owner_end ( );
+}
+
+
+/**
  * @brief E24 F2: stav modulu ze snapshotu (`fdc_owned` 0) nesouhlasí s mechanikou,
  * do které karta mezitím vložila obraz. Odpojení karty ji přesto vrátí
  * uživateli (vlastnictví hostitele ověřené proti skutečnému médiu).
@@ -1561,7 +1714,7 @@ void test_uc3_037_fdd_owner_survives_module_state ( void ) {
  */
 void test_uc3_037_qd_user_choice_after_card ( void ) {
     owner_begin ( );
-    unicard_set_boot_srom ( 1 );
+    romdisk_set_state ( ROMDISK_STATE_UNICARD );
     units_connect ( );
     TEST_ASSERT_EQUAL_UINT ( QDISK_TYPE_UNICARD, (unsigned) g_qdisk.type );
     TEST_ASSERT_TRUE ( g_str_has_suffix ( g_qdisk.filename, "GAME.MZQ" ) );
@@ -1610,7 +1763,7 @@ void test_uc3_037_qd_loader_restores_user_choice ( void ) {
     char *p = sd_path ( "unicard/qd.cfg" );
     g_remove ( p );
     g_free ( p );
-    unicard_set_boot_srom ( 0 );
+    romdisk_set_state ( ROMDISK_STATE_DISCONNECTED );
     for ( int pass = 0; pass < 2; pass++ ) {
         qdisk_close ( );
         if ( pass == 0 ) {
@@ -1633,7 +1786,7 @@ void test_uc3_037_qd_loader_restores_user_choice ( void ) {
                                              "the user's virtual QD must come back" );
         }
     }
-    unicard_set_boot_srom ( 1 );
+    romdisk_set_state ( ROMDISK_STATE_UNICARD );
     owner_end ( );
 }
 
@@ -1761,7 +1914,7 @@ void test_uc3_037_qd_user_choice_survives_srom_switch ( void ) {
     char *p = sd_path ( "USERQ.MZQ" );
     TEST_ASSERT_EQUAL_INT ( 0, qdisk_mount_path ( p, 0 ) );
     g_free ( p );
-    unicard_set_boot_srom ( 1 );
+    romdisk_set_state ( ROMDISK_STATE_UNICARD );
     units_connect ( );
     TEST_ASSERT_EQUAL_UINT ( QDISK_TYPE_UNICARD, (unsigned) g_qdisk.type );
 
@@ -1770,7 +1923,7 @@ void test_uc3_037_qd_user_choice_survives_srom_switch ( void ) {
     p = sd_path ( "unicard/qd.cfg" );
     g_remove ( p );
     g_free ( p );
-    unicard_set_boot_srom ( 0 );
+    romdisk_set_state ( ROMDISK_STATE_DISCONNECTED );
     unicard_reset ( );
     TEST_ASSERT_EQUAL_UINT ( QDISK_TYPE_UNICARD, (unsigned) g_qdisk.type );
 
@@ -1778,7 +1931,7 @@ void test_uc3_037_qd_user_choice_survives_srom_switch ( void ) {
     TEST_ASSERT_EQUAL_UINT ( QDISK_CONNECTED, (unsigned) g_qdisk.connected );
     TEST_ASSERT_EQUAL_UINT_MESSAGE ( QDISK_TYPE_VIRTUAL, (unsigned) g_qdisk.type,
                                      "the disconnect must give back the user's latest QD choice" );
-    unicard_set_boot_srom ( 1 );
+    romdisk_set_state ( ROMDISK_STATE_UNICARD );
     owner_end ( );
 }
 
@@ -1790,7 +1943,7 @@ void test_uc3_037_qd_user_choice_survives_srom_switch ( void ) {
  */
 void test_uc3_037_qd_loader_mode_user_holds ( void ) {
     owner_begin ( );
-    unicard_set_boot_srom ( 0 );
+    romdisk_set_state ( ROMDISK_STATE_DISCONNECTED );
     units_connect ( );
     TEST_ASSERT_EQUAL_UINT ( QDISK_TYPE_UNICARD, (unsigned) g_qdisk.type );
     TEST_ASSERT_TRUE ( g_str_has_suffix ( g_qdisk.filename, "GAME.MZQ" ) );
@@ -1808,7 +1961,7 @@ void test_uc3_037_qd_loader_mode_user_holds ( void ) {
     unicard_set_connected ( UNICARD_CONNECTION_DISCONNECTED );
     TEST_ASSERT_EQUAL_UINT ( QDISK_TYPE_IMAGE, (unsigned) g_qdisk.type );
     TEST_ASSERT_TRUE ( g_str_has_suffix ( g_qdisk.filename, "USERQ.MZQ" ) );
-    unicard_set_boot_srom ( 1 );
+    romdisk_set_state ( ROMDISK_STATE_UNICARD );
     owner_end ( );
 }
 
@@ -1820,7 +1973,7 @@ void test_uc3_037_qd_loader_mode_user_holds ( void ) {
  */
 void test_uc3_037_qd_user_disconnect_and_same_image ( void ) {
     owner_begin ( );
-    unicard_set_boot_srom ( 1 );
+    romdisk_set_state ( ROMDISK_STATE_UNICARD );
     for ( int pass = 0; pass < 2; pass++ ) {
         units_connect ( );
         TEST_ASSERT_EQUAL_UINT ( QDISK_TYPE_UNICARD, (unsigned) g_qdisk.type );
@@ -1991,7 +2144,7 @@ void test_uc3_037_fdd_give_back_failure_keeps_ini ( void ) {
  */
 void test_uc3_037_qd_state_sync_empty_drive ( void ) {
     owner_begin ( );
-    unicard_set_boot_srom ( 1 );
+    romdisk_set_state ( ROMDISK_STATE_UNICARD );
     units_connect ( );
     TEST_ASSERT_EQUAL_UINT ( QDISK_TYPE_UNICARD, (unsigned) g_qdisk.type );
     TEST_ASSERT_TRUE ( g_str_has_suffix ( g_qdisk.filename, "GAME.MZQ" ) );
@@ -2035,7 +2188,7 @@ void test_uc3_037_qd_state_sync_empty_drive ( void ) {
  */
 void test_uc3_037_qd_replay_restore_keeps_card_image ( void ) {
     owner_begin ( );
-    unicard_set_boot_srom ( 1 );
+    romdisk_set_state ( ROMDISK_STATE_UNICARD );
     for ( int ro = 0; ro < 2; ro++ ) {
         unicard_set_readonly ( ro );
         units_connect ( );
@@ -2425,6 +2578,9 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_uc3_037_srom_valid_image_boots );
     RUN_TEST ( test_uc3_037_srom_sd_error );
     RUN_TEST ( test_uc3_037_fdc_empty_drive_a );
+    RUN_TEST ( test_uc3_037_fdc_no_lie_without_option );
+    RUN_TEST ( test_uc3_037_fdc_hide_available );
+    RUN_TEST ( test_uc3_037_no_romdisk_ports_without_unicard_state );
     RUN_TEST ( test_uc3_037_qd_loader );
     RUN_TEST ( test_uc3_037_boot_srom_off );
     RUN_TEST ( test_uc3_037_runtime_cfg_target );
@@ -2439,6 +2595,7 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_uc3_037_fdd_owner_moves_with_mount );
     RUN_TEST ( test_uc3_037_fdd_user_insert_takes_drive );
     RUN_TEST ( test_uc3_037_fdd_owner_survives_module_state );
+    RUN_TEST ( test_uc3_037_mount_refused_unsaved_user_drive );
     RUN_TEST ( test_uc3_037_qd_user_choice_after_card );
     RUN_TEST ( test_uc3_037_qd_loader_restores_user_choice );
     RUN_TEST ( test_uc3_037_fdd_user_inserts_card_path );

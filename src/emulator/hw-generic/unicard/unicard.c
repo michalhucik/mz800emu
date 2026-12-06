@@ -91,6 +91,9 @@ static CFGELM *g_elm_runtime_check_on_connect;
 static CFGELM *g_elm_managed_fdc;
 static CFGELM *g_elm_qd_auto_change; /**< `[UNICARD] qd_auto_change` (st_UNICARD.qd_auto_change). */
 static CFGELM *g_elm_boot_srom; /**< `[UNICARD] boot_srom` (st_UNICARD.boot_srom). */
+static CFGELM *g_elm_fdc_hide_empty; /**< `[UNICARD] fdc_hide_empty` (st_UNICARD.fdc_hide_empty). */
+/** @brief Háček ROM disku pro `[UNICARD] boot_srom` ze staršího INI (unicard_set_boot_srom_ini_hook()), NULL = žádný. */
+static unicard_boot_srom_ini_hook_t s_boot_srom_ini_hook;
 static CFGELM *g_elm_net_cable; /**< `[UNICARD] net_cable` (st_UNICARD.net_cable). */
 static CFGELM *g_elm_net_allow_loopback; /**< `[UNICARD] net_allow_loopback` (st_UNICARD.net_allow_loopback), jen migrace. */
 static CFGELM *g_elm_net_profile; /**< `[UNICARD] net_profile` (text, profil sítě). */
@@ -925,8 +928,10 @@ void unicard_set_connected ( en_UNICARD_CONNECTION conn ) {
             }
         };
         g_unicard.connected = UNICARD_CONNECTION_CONNECTED;
-        /* zapnutí karty: volba zavaděče SROM platí do příštího resetu MZ */
+        /* zapnutí karty: volba zavaděče SROM a skrývání prázdné mechaniky A
+         * platí do příštího resetu MZ */
         g_unicard.boot_srom_active = g_unicard.boot_srom;
+        g_unicard.fdc_hide_empty_active = g_unicard.fdc_hide_empty;
         /* Zavádění přes Quick Disk: mechanika je typu UNICARD (zavaděč) už
          * před zapnutím firmwaru, aby obraz karty z `qd.cfg`, který firmware
          * při zapnutí vkládá (unicard_host_qd_attach()), dostal přednost
@@ -992,6 +997,8 @@ void unicard_init ( void ) {
     g_unicard.qd_auto_change = 1;
     g_unicard.boot_srom = 0;
     g_unicard.boot_srom_active = 0;
+    g_unicard.fdc_hide_empty = 0;
+    g_unicard.fdc_hide_empty_active = 0;
     g_unicard.net_cable = 1;
     g_unicard.net_allow_loopback = 0;
     g_unicard.sd_min_free_mb = UNICARD_SD_MIN_FREE_MB_DEFAULT;
@@ -1024,9 +1031,17 @@ void unicard_init ( void ) {
 
     /* Zavádění manažeru zavaděčem karty SROM (E18): výchozí vypnuto -
      * záměrná odchylka od skutečné karty (karta v emulátoru nepřebírá
-     * zavádění); bind oba směry jako readonly. */
+     * zavádění); bind oba směry jako readonly. Od plánu R1 hodnotu určuje
+     * ROM Disk ve stavu Unicard (háček s_boot_srom_ini_hook níže), klíč se
+     * ukládá dál kvůli starším verzím emulátoru. */
     g_elm_boot_srom = cfgmodule_register_new_element ( cmod, "boot_srom", CFGENTYPE_BOOL, 0 );
     cfgelement_set_handlers ( g_elm_boot_srom, (void*) &g_unicard.boot_srom, (void*) &g_unicard.boot_srom );
+
+    /* Skrývání prázdné mechaniky A před IPL (firmware 0.37): výchozí vypnuto
+     * - řadič FDC je zařízení emulátoru (rozhodnutí Michala 2026-12-06);
+     * bind oba směry. Starší INI s boot_srom = 1 ho zapne (háček ROM disku). */
+    g_elm_fdc_hide_empty = cfgmodule_register_new_element ( cmod, "fdc_hide_empty", CFGENTYPE_BOOL, 0 );
+    cfgelement_set_handlers ( g_elm_fdc_hide_empty, (void*) &g_unicard.fdc_hide_empty, (void*) &g_unicard.fdc_hide_empty );
 
     /* Síť karty (E7b): kabel výchozí zapojený (rozhodnutí O1), loopback
      * výchozí zakázaný; bind oba směry jako readonly. Virtuální server DHCP
@@ -1095,6 +1110,12 @@ void unicard_init ( void ) {
      * standardní cfgmodule_propagate (= projde všechny elementy s
      * propagate_value_handler). */
     cfgmodule_propagate ( cmod );
+    /* ROM Disk rozhodne o volbě zavaděče SROM ze staršího INI (plán R1);
+     * prvek INI pak nese výslednou hodnotu */
+    if ( s_boot_srom_ini_hook ) {
+        g_unicard.boot_srom = s_boot_srom_ini_hook ( g_unicard.boot_srom ) ? 1 : 0;
+        cfgelement_set_bool_value ( g_elm_boot_srom, g_unicard.boot_srom );
+    };
     /* Kořen SD vůči cfg_dir; prázdný sd_root z INI nahradí výchozím. */
     unicard_sd_root_update ( );
 
@@ -1181,6 +1202,7 @@ void unicard_reset ( void ) {
      * zůstává, vloží ho modul v reset). */
     int srom_was = g_unicard.boot_srom_active;
     g_unicard.boot_srom_active = g_unicard.boot_srom;
+    g_unicard.fdc_hide_empty_active = g_unicard.fdc_hide_empty;
     g_unicard.fw->reset ( );
     if ( g_unicard.fw->card_boot_loader && ( srom_was != g_unicard.boot_srom_active ) && !unicard_card_qd_path ( ) ) {
         if ( unicard_qd_loader_mode ( ) ) {
@@ -1293,6 +1315,16 @@ void unicard_state_hash ( GChecksum *cs ) {
     if ( blob && g_unicard.fw && g_unicard.fw->card_boot_loader && !( g_unicard.boot_srom && g_unicard.boot_srom_active ) ) {
         char m[24];
         int n = snprintf ( m, sizeof ( m ), "boot_srom=%d/%d", g_unicard.boot_srom ? 1 : 0, g_unicard.boot_srom_active ? 1 : 0 );
+        g_checksum_update ( cs, (const guchar*) m, n );
+    };
+    /* Skrývání prázdné mechaniky A (2026-12-06): dřívější verze (mz800new do
+     * 4604bd8c6) skrývaly vždy (1, 1) a převod starého snapshotu dá totéž,
+     * otisk dřívějších záznamů zůstává stejný; jiná hodnota volby nebo
+     * platné hodnoty značku přidá. */
+    if ( blob && g_unicard.fw && g_unicard.fw->fdc_hide_empty
+         && !( g_unicard.fdc_hide_empty && g_unicard.fdc_hide_empty_active ) ) {
+        char m[24];
+        int n = snprintf ( m, sizeof ( m ), "fdc_hide=%d/%d", g_unicard.fdc_hide_empty ? 1 : 0, g_unicard.fdc_hide_empty_active ? 1 : 0 );
         g_checksum_update ( cs, (const guchar*) m, n );
     };
     if ( blob ) {
@@ -1468,6 +1500,35 @@ void unicard_set_boot_srom ( int enabled ) {
     g_unicard.boot_srom = enabled ? 1 : 0;
     if ( g_elm_boot_srom ) cfgelement_set_bool_value ( g_elm_boot_srom, g_unicard.boot_srom );
     if ( took_lock ) device_state_unlock ( );
+}
+
+
+void unicard_set_fdc_hide_empty ( int enabled ) {
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    g_unicard.fdc_hide_empty = enabled ? 1 : 0;
+    if ( g_elm_fdc_hide_empty ) cfgelement_set_bool_value ( g_elm_fdc_hide_empty, g_unicard.fdc_hide_empty );
+    if ( took_lock ) device_state_unlock ( );
+}
+
+
+int unicard_get_fdc_hide_empty ( void ) {
+    return g_unicard.fdc_hide_empty ? 1 : 0;
+}
+
+
+int unicard_get_fdc_hide_empty_active ( void ) {
+    return g_unicard.fdc_hide_empty_active ? 1 : 0;
+}
+
+
+int unicard_fdc_hide_empty_available ( void ) {
+    return ( UNICARD_TEST_IS_CONNECTED && g_unicard.fw && g_unicard.fw->fdc_hide_empty ) ? 1 : 0;
+}
+
+
+void unicard_set_boot_srom_ini_hook ( unicard_boot_srom_ini_hook_t hook ) {
+    s_boot_srom_ini_hook = hook;
 }
 
 
@@ -1845,6 +1906,16 @@ int unicard_fdc_mount_host ( uint8_t drive_id, const char *host_path ) {
     if ( !fdc || s_unicard_exiting || drive_id >= FDC_NUM_DRIVES ) return 0;
     const bool took_lock = !device_state_lock_held ( );
     if ( took_lock ) device_state_lock ( );
+    /* Mechanika uživatele (karta ji v tomto řadiči nedrží): vysunutí nebo
+     * výměna obrazu kartou nejdřív uloží jeho změny; když to nejde, karta
+     * mechaniku nepřevezme a změny zůstanou (media-unsaved M1). */
+    const int card_holds = ( s_card_fdc[drive_id].fdc == fdc ) && unicard_card_fdc_valid ( drive_id );
+    if ( !card_holds && !fdc_drive_save_before_release ( fdc, drive_id ) ) {
+        fprintf ( stderr, "Unicard: MOUNT of FDD %u refused: the disk in the drive has changes that cannot be saved\n",
+                  (unsigned) drive_id );
+        if ( took_lock ) device_state_unlock ( );
+        return -1;
+    };
     /* jednotka karty se přestěhovala na jiný řadič (změna Managed FDC):
      * na dosavadním dostane mechaniku zpět uživatel (F1) */
     if ( s_card_fdc[drive_id].fdc && s_card_fdc[drive_id].fdc != fdc ) unicard_card_fdc_give_back ( drive_id );

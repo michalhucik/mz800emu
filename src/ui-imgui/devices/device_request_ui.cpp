@@ -11,6 +11,7 @@
 #include "device_request.h"
 #include "ui-imgui/devices/device_request_ui.h"
 #include "ui-imgui/message/message_window.h"
+#include "ui-imgui/devices/media_unsaved_dialog.h"
 
 
 void imgui_device_request_results(void)
@@ -42,6 +43,11 @@ void imgui_device_request_results(void)
             rejected = true;
         };
     };
+
+    /* zásah odmítnutý kvůli neuložitelným změnám média: dialog "... without saving" */
+    st_DEVICE_REQ_UNSAVED unsaved;
+    if (device_request_take_unsaved(&unsaved))
+        imgui_media_unsaved_dialog_show(&unsaved);
 
     if (rejected)
     {

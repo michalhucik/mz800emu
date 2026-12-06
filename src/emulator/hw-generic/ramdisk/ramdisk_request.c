@@ -11,12 +11,20 @@
  * Mezi fázemi program nic nezapíše (týž krok emu vlákna), takže uložená
  * data platí. Která média který zásah ukládá, říká komentář u jeho funkce.
  *
+ * Odmítnutí kvůli neuložitelné záloze (ramdisk_request_refuse_unsaved())
+ * GUI ukáže jako dialog s volbou "... without saving"; zopakování zásahu
+ * s výslovným zahozením (device_request_submit_discard()) běží v režimu
+ * media_unsaved_discard_begin(): co jde uložit, uloží se; zahodí se jen
+ * paměť médií, která uživatel v dialogu viděl. Další médium, které uložit
+ * nejde, zásah znovu odmítne s novým dialogem (media_unsaved.h, M1b).
+ *
  * Cesta se do ramdisk_std_init() / ramdisk_pezik_init_presaved() předává
  * jako kopie z argumentů: obě funkce realokují vlastní `filepath`, takže
  * dřívější předání `g_ramdisk.*.filepath` samotného by mohlo číst
  * uvolněnou paměť.
  */
 
+#include <stdio.h>
 #include <string.h>
 
 #include "ramdisk.h"
@@ -45,15 +53,19 @@ static int ramdisk_request_refuse_shared(en_RAMDISK_WRITER w, const char *path, 
 
 
 /**
- * @brief Ohlásí zásah odmítnutý kvůli neúspěšnému uložení zálohy (E26b R2).
+ * @brief Odmítne zásah kvůli neúspěšnému uložení zálohy (E26b R2).
  *
- * Podrobnost chyby (soubor, errno) už ohlásil zápis (baseui_error()); tady
- * jde o to, že se nic nezměnilo.
+ * Podrobnost chyby (soubor, errno) už ohlásil zápis (baseui_error())
+ * a zapsal ji jako poslední selhání uložení (media_unsaved_note()). Místo
+ * okna se zprávou ukáže GUI dialog s volbou "... without saving"
+ * (device_request_refuse_unsaved()); nic se nezměnilo.
+ * @param action Odmítnutý zásah (odpojení, změna nastavení).
  * @return -1 (výsledek zásahu).
  */
-static int ramdisk_request_refuse_unsaved(void)
+static int ramdisk_request_refuse_unsaved(en_MEDIA_UNSAVED_ACTION action)
 {
-    baseui_show_message_tr(1, N_("The RAM disk was not changed: its memory could not be saved to the backup file."));
+    fprintf(stderr, "RAM disk: not changed, its memory could not be saved to the backup file\n");
+    device_request_refuse_unsaved(action);
     return -1;
 }
 
@@ -84,7 +96,7 @@ static int ramdisk_request_refuse_unreadable(void)
 static int ramdisk_request_exec_disconnect_all(const st_DEVICE_REQ_ARGS *a)
 {
     (void)a;
-    if (!ramdisk_disconnect_all()) return ramdisk_request_refuse_unsaved();
+    if (!ramdisk_disconnect_all()) return ramdisk_request_refuse_unsaved(MEDIA_UNSAVED_ACTION_DISCONNECT);
     return g_ramdisk.std.user.connected ? -1 : 0;
 }
 
@@ -145,7 +157,8 @@ static int ramdisk_request_exec_std_set(const st_DEVICE_REQ_ARGS *a)
     /* Fáze 1 (E26c, E27 N19): uložit dosavadní média, pak přečíst novou
      * zálohu. Když cokoli selže, nic se nezměnilo. Předčtení až po uložení:
      * stejný soubor by jinak předčetl starý obsah. */
-    if (!(a->i[3] ? ramdisk_flush_user_media() : ramdisk_std_user_flush())) return ramdisk_request_refuse_unsaved();
+    if (!(a->i[3] ? ramdisk_flush_user_media() : ramdisk_std_user_flush()))
+        return ramdisk_request_refuse_unsaved(MEDIA_UNSAVED_ACTION_CHANGE);
     if ((type & RAMDISK_IS_IN_FILE) &&
         !ramdisk_backup_preload(path[0] ? path : RAMDISK_DEFAULT_FILENAME, (unsigned)(((size_t)size + 1) * RAMDISK_BANK_BYTES))) {
         return ramdisk_request_refuse_unreadable();
@@ -156,7 +169,7 @@ static int ramdisk_request_exec_std_set(const st_DEVICE_REQ_ARGS *a)
 
     const int ok = ramdisk_std_init(RAMDISK_CONNECTED, type, size, path);
     ramdisk_backup_preload_drop();
-    if (!ok) return ramdisk_request_refuse_unsaved();
+    if (!ok) return ramdisk_request_refuse_unsaved(MEDIA_UNSAVED_ACTION_CHANGE);
     /* ramdisk_std_init() připojení odmítne, když je připojený Pezik E8. */
     return g_ramdisk.std.user.connected ? 0 : -1;
 }
@@ -164,8 +177,13 @@ static int ramdisk_request_exec_std_set(const st_DEVICE_REQ_ARGS *a)
 
 uint32_t ramdisk_request_std_set(int type, int size, const char *path, bool disconnect_all)
 {
+    /* na stroji s ROM diskem typ ROM nahradil ROM Disk (plán R1, R1b) */
     if (type != RAMDISK_REQUEST_KEEP && type != RAMDISK_TYPE_STD &&
-        type != RAMDISK_TYPE_SRAM && type != RAMDISK_TYPE_ROM) return 0;
+        type != RAMDISK_TYPE_SRAM
+#if !CFG_HWEXT_HAVE_ROMDISK
+        && type != RAMDISK_TYPE_ROM
+#endif
+        ) return 0;
     if (size != RAMDISK_REQUEST_KEEP && size != RAMDISK_SIZE_64 && size != RAMDISK_SIZE_256 &&
         size != RAMDISK_SIZE_512 && size != RAMDISK_SIZE_1M && size != RAMDISK_SIZE_16M) return 0;
     st_DEVICE_REQ_ARGS a;
@@ -209,7 +227,7 @@ static int ramdisk_request_exec_pezik_connect(const st_DEVICE_REQ_ARGS *a)
      * zásah uvolní (připojená média, u Peziku 0E8h overlay karty, který
      * zatím zůstane připojený), teprve pak předčíst novou zálohu: obraz
      * karty a záloha Peziku mohou být týž soubor. */
-    if (!ramdisk_flush_user_media()) return ramdisk_request_refuse_unsaved();
+    if (!ramdisk_flush_user_media()) return ramdisk_request_refuse_unsaved(MEDIA_UNSAVED_ACTION_CHANGE);
     /* overlay karty, který nejde uložit: nezměnit nic (E23b B4) */
     if (a->i[0] == RAMDISK_PEZIK_E8 && !ramdisk_std_presave_external()) return -1;
     /* záloha, která nejde přečíst: nezměnit nic (E27 N19) */
@@ -248,8 +266,10 @@ uint32_t ramdisk_request_pezik_connect(int pezik_type)
  * zálohy (odpojení, změna zálohy připojeného Peziku, odpojení MZ-1R18
  * bitem 1), se odmítne bez změny (E26b R2): nastavení, a tím ani INI, se
  * nezmění a paměť zůstane. Uložení předem (E26c): MZ-1R18 (s bitem 1
- * i[3] při připojení), dosavadní záloha Peziku (když ji zásah odpojí,
- * ramdisk_pezik_init_saves()), u připojení Peziku 0E8h nakonec overlay
+ * i[3] při připojení), dosavadní záloha Peziku (když ji zásah odpojí nebo
+ * ji Pezik po změně přestane používat, ramdisk_pezik_init_flushes(); dřív,
+ * i 2.0.7, Pezik se zálohou přepnutý na Pezik bez zálohy dosavadní zálohu
+ * neuložil a poslední změny se ztratily), u připojení Peziku 0E8h nakonec overlay
  * karty (ramdisk_std_presave_external(), zůstane připojený); pak se provede
  * bez dalšího ukládání (overlay uvolní ramdisk_std_yield_external_presaved()).
  * Při připojení se zálohou se záloha ve fázi uložení předčte
@@ -285,10 +305,13 @@ static int ramdisk_request_exec_pezik_init(const st_DEVICE_REQ_ARGS *a)
      * se nezměnilo. Pevné pořadí (E28 N22): uložit vše, co zásah uvolní,
      * a teprve pak předčíst novou zálohu. */
     const int drop_std = (a->i[3] & 2) && a->i[1] && RAMDISK_TEST_USER_CONNECTED;
-    if (drop_std && !ramdisk_std_user_flush()) return ramdisk_request_refuse_unsaved();
-    if (ramdisk_pezik_init_saves(pezik_type, connect, backuped, path) &&
+    const en_MEDIA_UNSAVED_ACTION action = connect ? MEDIA_UNSAVED_ACTION_CHANGE : MEDIA_UNSAVED_ACTION_DISCONNECT;
+    if (drop_std && !ramdisk_std_user_flush()) return ramdisk_request_refuse_unsaved(action);
+    /* i Pezik se zálohou přepnutý na Pezik bez zálohy: paměť zůstane, ale
+     * do dosavadní zálohy se už neuloží (U3, ramdisk_pezik_init_flushes()) */
+    if (ramdisk_pezik_init_flushes(pezik_type, connect, backuped, path) &&
         !ramdisk_pezik_flush_backup(pezik_type)) {
-        return ramdisk_request_refuse_unsaved();
+        return ramdisk_request_refuse_unsaved(action);
     }
     /* overlay karty, který nejde uložit: nezměnit nic (E23b B4); uloží se
      * před předčtením a uvolní až ve fázi 2 (E28 N22) */

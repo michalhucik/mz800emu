@@ -80,6 +80,7 @@
 #include "libs/generic_driver/generic_driver.h"
 #include "libs/sdlapp/sdlapp_options.h"
 #include "recent_media/recent_media.h"
+#include "media_unsaved.h"
 #include "i18n.h"
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -924,8 +925,10 @@ static int fdc_drive_filename_is_loaded_file(const st_FDDrive *drv)
  *    soubor nedrží a `filename` je jen jmenovka = zápis odmítnut.
  *
  * Odmítnutí kvůli jinému souboru ohlásí uživateli (baseui_show_message_tr():
- * okno se zprávou a stderr; fronta zpráv shodné zprávy po sobě slučuje),
- * odmítnutí u obrazu z paměti jen záznamem na stderr.
+ * okno se zprávou a stderr; fronta zpráv shodné zprávy po sobě slučuje;
+ * při výslovném zahození, media_unsaved_discarding(), jen stderr),
+ * odmítnutí u obrazu z paměti jen záznamem na stderr. Obojí zapíše jako
+ * poslední selhání uložení (media_unsaved_note()).
  *
  * Co pojistka nepozná: soubor, který jiný program za běhu nahradil jiným
  * souborem téhož jména (klíč cesty se shoduje dál, fdc_fileid.h).
@@ -933,7 +936,8 @@ static int fdc_drive_filename_is_loaded_file(const st_FDDrive *drv)
  * @param drv mechanika s platným handlerem a neprázdným `filename`.
  * @return 1 = zápis do `filename` je bezpečný, 0 = nezapisovat.
  * @pre Emu vlákno, pozastavená emulace nebo ukončování (fdc_exit()).
- * @note Mění jen frontu zpráv; stav mechaniky ani příznak změn nemění.
+ * @note Mění jen frontu zpráv a záznam selhání (media_unsaved.h); stav
+ *       mechaniky ani příznak změn nemění.
  */
 static int fdc_drive_save_target_ok(const st_FDDrive *drv)
 {
@@ -941,6 +945,8 @@ static int fdc_drive_save_target_ok(const st_FDDrive *drv)
     {
         fprintf(stderr, "fdc: the image '%s' in FDD %d was not loaded from a file, not saved\n",
                 drv->filename, fdc_drive_global_no(drv));
+        media_unsaved_note(MEDIA_UNSAVED_KIND_FDD, fdc_drive_global_no(drv), drv->filename,
+                           "the image was not loaded from a file");
         return 0;
     }
     st_FDC_FILEID target;
@@ -949,8 +955,15 @@ static int fdc_drive_save_target_ok(const st_FDDrive *drv)
     fdc_fileid_clear(&target);
     if (same)
         return 1;
-    baseui_show_message_tr(1, N_("The disk in FDD %d was not saved: the drive now refers to a different image file than the one it was loaded from. Re-insert the image to continue."),
-                           fdc_drive_global_no(drv));
+    media_unsaved_note(MEDIA_UNSAVED_KIND_FDD, fdc_drive_global_no(drv), drv->filename,
+                       "the drive now refers to a different image file than the one it was loaded from");
+    /* výslovné zahození: uživatel o chybě ví, jen stderr (media_unsaved.h) */
+    if (media_unsaved_discarding())
+        fprintf(stderr, "fdc: the disk in FDD %d was not saved: the drive refers to a different image file\n",
+                fdc_drive_global_no(drv));
+    else
+        baseui_show_message_tr(1, N_("The disk in FDD %d was not saved: the drive now refers to a different image file than the one it was loaded from. Re-insert the image to continue."),
+                               fdc_drive_global_no(drv));
     return 0;
 }
 
@@ -967,7 +980,8 @@ static int fdc_drive_save_target_ok(const st_FDDrive *drv)
  *
  * Zapisuje se jen do souboru, ze kterého byl obraz načten
  * (fdc_drive_save_target_ok()); jinak se nezapíše nic a změny zůstanou
- * v paměti i s příznakem neuložených změn.
+ * v paměti i s příznakem neuložených změn. Selhání zapíše jako poslední
+ * selhání uložení (media_unsaved_note(): soubor a důvod).
  *
  * @param drv mechanika s otevřeným handlerem.
  * @return 1 = OK (nebo nebylo nutné), 0 = selhání zápisu nebo zápis
@@ -982,8 +996,11 @@ static int fdc_drive_flush_to_file(st_FDDrive *drv)
         /* DIRECT (E28 N23): zápisy z vyrovnávací paměti stdio do souboru */
         if (EXIT_SUCCESS != generic_driver_flush_file(&drv->handler))
         {
+            const int err = errno;
             fprintf(stderr, "%s(%d): failed to flush DSK image '%s' to file: %s\n",
-                    __FILE__, __LINE__, drv->filename, strerror(errno));
+                    __FILE__, __LINE__, drv->filename, strerror(err));
+            media_unsaved_note(MEDIA_UNSAVED_KIND_FDD, fdc_drive_global_no(drv), drv->filename,
+                               "can't write the file: %s", g_strerror(err));
             return 0;
         }
         return 1;
@@ -999,10 +1016,14 @@ static int fdc_drive_flush_to_file(st_FDDrive *drv)
     if (!fdc_drive_save_target_ok(drv))
         return 0; /* jiný soubor, než ze kterého byl obraz načten */
 
+    errno = 0;
     if (EXIT_SUCCESS != generic_driver_save_memory(&drv->handler, drv->filename))
     {
+        const int err = errno;
         fprintf(stderr, "%s(%d): failed to flush DSK image '%s' to file\n",
                 __FILE__, __LINE__, drv->filename);
+        media_unsaved_note(MEDIA_UNSAVED_KIND_FDD, fdc_drive_global_no(drv), drv->filename,
+                           "can't write the file: %s", err ? g_strerror(err) : "unknown error");
         return 0;
     }
     drv->handler.spec.memspec.updated = 0;
@@ -1014,6 +1035,46 @@ int fdc_sync_drive(st_FDC *fdc, unsigned drive_id)
     if (!fdc || drive_id >= FDC_NUM_DRIVES)
         return 0;
     return fdc_drive_flush_to_file(&fdc->drive[drive_id]);
+}
+
+int fdc_drive_save_before_release(st_FDC *fdc, unsigned drive_id)
+{
+    if (!fdc || drive_id >= FDC_NUM_DRIVES)
+        return 1;
+    st_FDDrive *drv = &fdc->drive[drive_id];
+    if (!drv->handler_valid)
+        return 1;
+    const int no = FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id);
+    /* v témže zásahu už zahozené: znovu neukládat (media_unsaved.h) */
+    if (media_unsaved_discarded(MEDIA_UNSAVED_KIND_FDD, no))
+        return 1;
+    if (fdc_drive_flush_to_file(drv))
+        return 1;
+    if (!media_unsaved_discard_failed(MEDIA_UNSAVED_KIND_FDD, no, drv->filename))
+        return 0;
+    /* Výslovné zahození: zavření (fdc_drive_close()) kopii už neukládá.
+     * DIRECT nemá co zahodit; vyrovnávací paměť stdio zkusí zapsat fclose(). */
+    if (drv->handler.type == HANDLER_TYPE_MEMORY)
+        drv->handler.spec.memspec.updated = 0;
+    return 1;
+}
+
+int fdc_drive_check_replace(st_FDC *fdc, unsigned drive_id, const char *new_path)
+{
+    if (!fdc || drive_id >= FDC_NUM_DRIVES || !new_path || !new_path[0])
+        return 0;
+    if (!fdc->drive[drive_id].handler_valid)
+        return 0;
+    /* stejné otevření jako vložení (generic_driver_open_*(): g_fopen()) */
+    FILE *fh = g_fopen(new_path, "rb");
+    if (!fh)
+    {
+        fprintf(stderr, "fdc: the image '%s' cannot be opened (%s), FDD %d keeps its image\n",
+                new_path, g_strerror(errno), FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id));
+        return -1;
+    }
+    fclose(fh);
+    return 0;
 }
 
 int fdc_drive_has_unsaved_changes(st_FDC *fdc, unsigned drive_id)

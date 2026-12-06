@@ -93,16 +93,17 @@ uint32_t unicard_request_set_runtime_check(int enabled);
 uint32_t unicard_request_set_qd_auto_change(int enabled);
 
 /**
- * @brief Zařadí volbu zavádění manažeru zavaděčem karty SROM
- *        (unicard_set_boot_srom(), do INI hned; E18).
+ * @brief Zařadí volbu skrývání prázdné mechaniky A před IPL
+ *        (unicard_set_fdc_hide_empty(), do INI hned).
  *
- * Uplatní se při příštím resetu MZ. Mění chování stroje: za záznamu nebo
- * přehrání vstupů emu vlákno zásah odmítne (DEVICE_REQ_REJECTED_REPLAY,
- * device_request.h).
- * @param enabled 0 = zavádění přes Quick Disk (výchozí), jinak jako karta.
+ * Zavádění kartou dřív nastavovala volba boot_srom; od plánu R1 ho volí
+ * ROM Disk ve stavu Unicard (romdisk_request.h). Uplatní se při příštím
+ * resetu MZ. Mění chování stroje: za záznamu nebo přehrání vstupů emu
+ * vlákno zásah odmítne (DEVICE_REQ_REJECTED_REPLAY, device_request.h).
+ * @param enabled 0 = karta na řadič FDC nesahá (výchozí), jinak jako karta.
  * @return Pořadové číslo zásahu (od 1).
  */
-uint32_t unicard_request_set_boot_srom(int enabled);
+uint32_t unicard_request_set_fdc_hide_empty(int enabled);
 
 /**
  * @brief Zařadí zapojení nebo vytažení síťového kabelu karty

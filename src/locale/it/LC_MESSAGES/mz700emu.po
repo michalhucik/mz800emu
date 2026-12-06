@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 20:38+0100\n"
+"POT-Creation-Date: 2026-12-06 10:30+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -92,7 +92,7 @@ msgstr "MUTO"
 msgid "Select a MZF File"
 msgstr "Seleziona file MZF"
 
-#: src/emulator/hw-generic/fdc/fdc.c:952
+#: src/emulator/hw-generic/fdc/fdc.c:965
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the drive now refers to a different image "
@@ -102,8 +102,8 @@ msgstr ""
 "diverso da quello da cui è stato caricato. Reinserisci l'immagine per "
 "continuare."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1072
-#: src/emulator/hw-generic/qdisk/qdisk.c:2835
+#: src/emulator/hw-generic/fdc/fdc.c:1133
+#: src/emulator/hw-generic/qdisk/qdisk.c:2882
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -111,7 +111,7 @@ msgstr ""
 "L'immagine non è stata salvata: la scheda Unicard la tiene senza riscriverla "
 "(scheda SD di sola lettura)."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1083
+#: src/emulator/hw-generic/fdc/fdc.c:1144
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the image is also inserted in FDD %d, "
@@ -120,17 +120,24 @@ msgstr ""
 "Il disco in FDD %d non è stato salvato: l'immagine è inserita anche in FDD "
 "%d, che può scriverci."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1094
-#: src/emulator/hw-generic/qdisk/qdisk.c:2845
+#: src/emulator/hw-generic/fdc/fdc.c:1155
+#: src/emulator/hw-generic/qdisk/qdisk.c:2892
 msgid "The image was not saved: another medium writes to its file."
 msgstr "L'immagine non è stata salvata: un altro supporto scrive nel suo file."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1830
+#: src/emulator/hw-generic/fdc/fdc.c:1891
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "Seleziona il file immagine DSK per FDC%u unità FD%d"
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:80
+#: src/emulator/hw-generic/fdc/fdc_request.c:112
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:126
+#, c-format
+msgid "The image file %s cannot be opened. The drive keeps its disk."
+msgstr ""
+"Il file immagine %s non può essere aperto. L'unità mantiene il suo disco."
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:122
 #, c-format
 msgid ""
 "The image is already inserted in FDD %d. It was inserted write-protected "
@@ -139,22 +146,22 @@ msgstr ""
 "L'immagine è già inserita in FDD %d. Qui è stata inserita protetta da "
 "scrittura per proteggere il file immagine."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:135
+#: src/emulator/hw-generic/fdc/fdc_request.c:188
 #: src/ui-imgui/overlay/overlay_actions.cpp:176
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:290
 #, c-format
 msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr "L'immagine è inserita anche in FDD %d, che può scriverci."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:137
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:161
+#: src/emulator/hw-generic/fdc/fdc_request.c:190
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:217
 msgid "Another medium writes to this image file, so it stays write-protected."
 msgstr ""
 "Un altro supporto scrive in questo file immagine, quindi resta protetto da "
 "scrittura."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:139
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:149
+#: src/emulator/hw-generic/fdc/fdc_request.c:192
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:205
 msgid ""
 "The drive now refers to a different image file than the one it was loaded "
 "from. Re-insert the image to continue."
@@ -162,19 +169,19 @@ msgstr ""
 "L'unità ora fa riferimento a un file immagine diverso da quello da cui è "
 "stata caricata. Reinserisci l'immagine per continuare."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:141
+#: src/emulator/hw-generic/fdc/fdc_request.c:194
 msgid "The image file cannot be opened again."
 msgstr "Il file immagine non può essere riaperto."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:143
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:153
+#: src/emulator/hw-generic/fdc/fdc_request.c:196
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:209
 msgid "The image could not be saved, so the write protection was not changed."
 msgstr ""
 "Non è stato possibile salvare l'immagine, quindi la protezione da scrittura "
 "non è stata modificata."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:145
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:157
+#: src/emulator/hw-generic/fdc/fdc_request.c:198
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:213
 msgid ""
 "The image file cannot be opened for writing, so the drive stays write-"
 "protected."
@@ -182,22 +189,22 @@ msgstr ""
 "Impossibile aprire il file immagine in scrittura, quindi l'unità resta "
 "protetta da scrittura."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:186
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:211
+#: src/emulator/hw-generic/fdc/fdc_request.c:239
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:267
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr ""
 "Non è stato possibile salvare l'immagine, quindi la modalità di "
 "archiviazione non è stata modificata."
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1235
+#: src/emulator/hw-generic/qdisk/qdisk.c:1236
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "Seleziona un file .MZQ o .QDF esistente o crea una nuova immagine QD"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1238
+#: src/emulator/hw-generic/qdisk/qdisk.c:1239
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Seleziona directory da montare come Quick Disk virtuale"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:2782
+#: src/emulator/hw-generic/qdisk/qdisk.c:2793
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -206,32 +213,24 @@ msgstr ""
 "diverso da quello da cui è stato caricato. Reinserisci l'immagine per "
 "continuare."
 
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:145
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:201
 msgid ""
 "The image file cannot be read again, so the drive stays write-protected."
 msgstr ""
 "Il file immagine non può essere riletto, quindi l'unità resta protetta da "
 "scrittura."
 
-#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:42
+#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:50
 #, c-format
 msgid "Another medium already writes to the file %s, so it was not used."
 msgstr "Un altro supporto scrive già nel file %s, quindi non è stato usato."
 
-#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:56
-msgid ""
-"The RAM disk was not changed: its memory could not be saved to the backup "
-"file."
-msgstr ""
-"Il disco RAM non è stato modificato: la sua memoria non è stata salvata nel "
-"file di backup."
-
-#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:71
+#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:83
 msgid "The RAM disk was not changed: the backup file cannot be read."
 msgstr ""
 "Il disco RAM non è stato modificato: impossibile leggere il file di backup."
 
-#: src/emulator/hw-generic/unicard/unicard.c:2396
+#: src/emulator/hw-generic/unicard/unicard.c:2467
 msgid "Select SD root directory for Unicard"
 msgstr "Seleziona directory radice SD per Unicard"
 
@@ -255,6 +254,7 @@ msgstr "ROM definita dall'utente"
 
 #: src/emulator/snapshot/handlers/snap_fdc.c:100
 #: src/emulator/snapshot/handlers/snap_qdisk.c:155
+#: src/emulator/snapshot/handlers/snap_romdisk.c:154
 #: src/ui-imgui/debugger/fdc_window.cpp:446
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:932
 msgid "empty"
@@ -269,6 +269,11 @@ msgstr "FDD %d: %s (ora: %s)"
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
 msgstr "Quick Disk: %s (ora: %s)"
+
+#: src/emulator/snapshot/handlers/snap_romdisk.c:156
+#, c-format
+msgid "ROM Disk: %s (now: %s)"
+msgstr "ROM Disk: %s (ora: %s)"
 
 #: src/emulator/snapshot/snapshot_media.c:112
 #, c-format
@@ -733,6 +738,7 @@ msgstr "Acquisisci audio avvia e ferma l'acquisizione."
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1268
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:707
 #: src/ui-imgui/cmt/cmt_window.cpp:3739 src/ui-imgui/cmt/ImGuiCmt.cpp:209
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:184
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:104
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:111
 #: src/ui-imgui/joy/joy_setup_window.cpp:788
@@ -1857,7 +1863,7 @@ msgid "Protection"
 msgstr "Protezione"
 
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:247
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:522
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:531
 msgid "Origin"
 msgstr "Origine"
 
@@ -2095,7 +2101,7 @@ msgstr "In pausa"
 #: src/ui-imgui/cmt/cmt_window.cpp:758
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:422
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:582
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:599
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:608
 #: src/ui-imgui/topmenu/replay_window.cpp:461
 msgid "Recording"
 msgstr "Registrazione"
@@ -2623,6 +2629,7 @@ msgstr "Proprietà del nastro"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
 #: src/ui-imgui/debugger/qdisk_window.cpp:349
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:430
@@ -2845,7 +2852,7 @@ msgstr "Impossibile modificare il segnalibro."
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:587
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:220
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:654
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2207
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2206
 #: src/ui-imgui/debugger/vars/vars_window.cpp:473
 #: src/ui-imgui/debugger/watch/watch_window.cpp:860
 #: src/ui-imgui/plotter/plotter_window.cpp:562
@@ -3052,7 +3059,7 @@ msgstr "Aggiungi segnalibro##bm_empty_add"
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1002
 #: src/ui-imgui/debugger/vars/vars_window.cpp:861
 #: src/ui-imgui/debugger/watch/watch_window.cpp:1138
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:506
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:515
 msgid "No rows match the filter."
 msgstr "Nessuna riga corrisponde al filtro."
 
@@ -3086,7 +3093,7 @@ msgstr "Etichetta"
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2513
 #: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:777
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1014
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
@@ -5263,13 +5270,13 @@ msgstr[1] "Copiati %u caratteri."
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:319
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1849
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2301
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1848
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2300
 msgid "Selection"
 msgstr "Selezione"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:263
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1857
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1856
 msgid "Selection is too large to preview."
 msgstr "La selezione è troppo grande per l'anteprima."
 
@@ -5278,7 +5285,7 @@ msgid "Copy bytes##cg_copy_bytes"
 msgstr "Copia byte##cg_copy_bytes"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:311
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1909
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1908
 msgid "Copy the bytes of the selected characters (Ctrl+C)"
 msgstr "Copia i byte dei caratteri selezionati (Ctrl+C)"
 
@@ -5293,8 +5300,8 @@ msgstr "Questa sorgente non è una regione di memoria."
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2008
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
 msgid "Character"
 msgstr "Carattere"
 
@@ -5313,7 +5320,7 @@ msgid "Character set"
 msgstr "Set di caratteri"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
 msgid "On screen"
 msgstr "Sullo schermo"
 
@@ -5369,8 +5376,8 @@ msgstr "Riga"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:489
 #: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:551
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1674
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2088
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1673
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2087
 #: src/ui-imgui/debugger/vars/vars_window.cpp:869
 msgid "Hex"
 msgstr "Hex"
@@ -5463,7 +5470,7 @@ msgstr "Disegnato da"
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:312
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1951
 msgid "Palette"
 msgstr "Palette"
 
@@ -5472,7 +5479,7 @@ msgid "Address when the VRAM is mapped in MZ-700 mode."
 msgstr "Indirizzo quando la VRAM è mappata in modalità MZ-700."
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:785
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1951
 msgid "Port 0xF1"
 msgstr "Porta 0xF1"
 
@@ -5928,7 +5935,7 @@ msgstr "x %d  y %d  %s"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:182
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:223
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:393
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2159
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2158
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:683
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2789
 #: src/ui-imgui/plotter/plotter_window.cpp:494
@@ -5937,7 +5944,7 @@ msgid "File: %s"
 msgstr "File: %s"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:184
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2161
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2160
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:685
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2791
 #: src/ui-imgui/plotter/plotter_window.cpp:496
@@ -5946,14 +5953,14 @@ msgid "System error: %s"
 msgstr "Errore di sistema: %s"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:229
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2218
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2217
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
 #: src/ui-imgui/plotter/plotter_window.cpp:542
 msgid "Cannot open the file for writing."
 msgstr "Impossibile aprire il file in scrittura."
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:230
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2221
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2220
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2784
 #: src/ui-imgui/plotter/plotter_window.cpp:552
 msgid "Writing to the file failed; the file may be incomplete."
@@ -5961,7 +5968,7 @@ msgstr ""
 "La scrittura nel file non è riuscita; il file potrebbe essere incompleto."
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2224
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2223
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2786
 #: src/ui-imgui/plotter/plotter_window.cpp:558
 msgid "Closing the file failed; the data may not be complete on the disk."
@@ -5975,13 +5982,13 @@ msgstr ""
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:464
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:473
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:922
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2359
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2358
 msgid "Export Failed"
 msgstr "Esportazione non riuscita"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:973
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2248
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2247
 #: src/ui-imgui/plotter/plotter_window.cpp:533
 msgid "The PNG image could not be created."
 msgstr "Impossibile creare l'immagine PNG."
@@ -6025,7 +6032,7 @@ msgid "Export Characters"
 msgstr "Esporta caratteri"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2297
 msgid "What"
 msgstr "Cosa"
 
@@ -6039,7 +6046,7 @@ msgstr "Ordine dei bit"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:381
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2297
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:375
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:609
 msgid "Scale"
@@ -6049,7 +6056,7 @@ msgstr "Scala"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:386
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2297
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:282
 msgid "Options"
 msgstr "Opzioni"
@@ -6068,7 +6075,7 @@ msgid "Hex text"
 msgstr "Testo hex"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2301
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2300
 msgid "Whole sheet"
 msgstr "Foglio intero"
 
@@ -6634,7 +6641,7 @@ msgid "Offset 0x%04X"
 msgstr "Offset 0x%04X"
 
 #: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:372
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1349
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1348
 #, c-format
 msgid "Address 0x%04X"
 msgstr "Indirizzo 0x%04X"
@@ -6687,7 +6694,7 @@ msgstr "Sorgente: %s"
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:492
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1118
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:568
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2383
 msgid "Frozen"
 msgstr "Congelato"
 
@@ -6718,7 +6725,7 @@ msgstr "Nero"
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2089
 #: src/ui-imgui/plotter/plotter_window.cpp:191
 msgid "Blue"
 msgstr "Blu"
@@ -6726,7 +6733,7 @@ msgstr "Blu"
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2089
 #: src/ui-imgui/plotter/plotter_window.cpp:189
 msgid "Red"
 msgstr "Rosso"
@@ -6738,7 +6745,7 @@ msgstr "Magenta"
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2089
 #: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:57
 #: src/ui-imgui/overlay/overlay_tab_display.cpp:268
 #: src/ui-imgui/plotter/plotter_window.cpp:190
@@ -6952,7 +6959,7 @@ msgstr "Vuoti: %u    Diversi: %u    Modificati: %u"
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1118
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:706
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2383
 msgid "Live"
 msgstr "Dal vivo"
 
@@ -8316,7 +8323,7 @@ msgstr "Raggruppa per###evw_group_by"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2284
 #: src/ui-imgui/joy/joy_setup_window.cpp:512
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:134
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:779
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:778
 msgid "None"
 msgstr "Nessuno"
 
@@ -9174,14 +9181,14 @@ msgstr "Stato FDC"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:628
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:477
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:783
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:782
 msgid "FDC0 (standard)"
 msgstr "FDC0 (standard)"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:628
 #: src/ui-imgui/debugger/ioview/io_window.cpp:225
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:483
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:787
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:786
 msgid "FDC1 (secondary)"
 msgstr "FDC1 (secondario)"
 
@@ -13832,13 +13839,13 @@ msgid "PEZIK %d/%d"
 msgstr "PEZIK %d/%d"
 
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:498
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1316
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1315
 #, c-format
 msgid "Write breakpoint %d created."
 msgstr "Punto di interruzione in scrittura %d creato."
 
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:501
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1325
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1324
 msgid "The breakpoint could not be created."
 msgstr "Impossibile creare il punto di interruzione."
 
@@ -14637,7 +14644,7 @@ msgstr "Macchina"
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:302
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:254
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1176
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1951
 msgid "Identity"
 msgstr "Identità"
 
@@ -14960,7 +14967,7 @@ msgid "Break on write to its character##pcg_bp_cell_char"
 msgstr "Interrompi alla scrittura nel suo carattere##pcg_bp_cell_char"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:424
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1337
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1336
 msgid ""
 "Breaks when the CPU of the machine writes to any of the 24 bytes of the "
 "character while a PCG plane is mapped."
@@ -15149,7 +15156,7 @@ msgid "Delete##pcg_spr_del_ok"
 msgstr "Elimina##pcg_spr_del_ok"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:953
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2267
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2266
 msgid "Export PCG characters"
 msgstr "Esporta i caratteri PCG"
 
@@ -15459,81 +15466,81 @@ msgstr "Attenua i caratteri che nessuna cella dello schermo usa"
 msgid "Changed##pcg_hl_changed"
 msgstr "Modificati##pcg_hl_changed"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1281
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1280
 #, c-format
 msgid "Showing the project %s, not the machine."
 msgstr "Si mostra il progetto %s, non la macchina."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1282
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1281
 msgid "Back to Live##pcg_live_bar"
 msgstr "Torna alla macchina##pcg_live_bar"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1286
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1285
 msgid "PCG data is not available."
 msgstr "I dati PCG non sono disponibili."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1290
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1289
 msgid "PCG layer is off (MZ-700 mode)."
 msgstr "Il livello PCG è disattivato (modalità MZ-700)."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1299
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1298
 msgid "Machine palette has a single color."
 msgstr "La tavolozza della macchina ha un solo colore."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1299
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1298
 msgid "Use Identity##pcg_use_identity"
 msgstr "Usa identità##pcg_use_identity"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1321
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1320
 #, c-format
 msgid "Write breakpoint %d already exists."
 msgstr "Il punto di interruzione in scrittura %d esiste già."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1335
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1334
 msgid "Break on write to this character##pcg_bp_char"
 msgstr "Interrompi alla scrittura in questo carattere##pcg_bp_char"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1350
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1349
 #, c-format
 msgid "On screen: %u cell"
 msgid_plural "On screen: %u cells"
 msgstr[0] "Sullo schermo: %u cella"
 msgstr[1] "Sullo schermo: %u celle"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1702
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1701
 #, c-format
 msgid "Section %u of %u: from 0x%03X, %s"
 msgstr "Sezione %u di %u: da 0x%03X, %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1908
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1907
 msgid "Copy bytes##pcg_copy_bytes"
 msgstr "Copia byte##pcg_copy_bytes"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1915
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1914
 msgid "Show in Memory Browser##pcg_show_mb"
 msgstr "Mostra in Memory Browser##pcg_show_mb"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1922
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1921
 msgid "New sprite from selection##pcg_sel_new_sprite"
 msgstr "Nuovo sprite dalla selezione##pcg_sel_new_sprite"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1925
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1924
 msgid "Selection is larger than 40 x 25."
 msgstr "La selezione è più grande di 40 x 25."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1926
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1925
 msgid "Make a sprite from the selected positions"
 msgstr "Crea uno sprite dalle posizioni selezionate"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1929
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1928
 msgid "Export...##pcg_sel_export"
 msgstr "Esporta...##pcg_sel_export"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1936
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1935
 msgid "Export the selected characters as assembler source or hex"
 msgstr "Esporta i caratteri selezionati come sorgente assembler o hex"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1980
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1979
 #, c-format
 msgid ""
 "Entry %d -> color %u\n"
@@ -15542,69 +15549,69 @@ msgstr ""
 "Voce %d -> colore %u\n"
 "RGB 0x%06X"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1981
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1980
 msgid "PCG dots with index 0 are transparent."
 msgstr "I punti PCG con indice 0 sono trasparenti."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
 msgid "Section"
 msgstr "Sezione"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2064
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2063
 #, c-format
 msgid "%u cell"
 msgid_plural "%u cells"
 msgstr[0] "%u cella"
 msgstr[1] "%u celle"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2076
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2075
 #, c-format
 msgid "%u of %u, %s"
 msgstr "%u di %u, %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2087
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2086
 msgid "Plane"
 msgstr "Piano"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2282
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2281
 msgid "Export PNG"
 msgstr "Esporta PNG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2309
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2308
 msgid "Grid##pcg_exp_grid"
 msgstr "Griglia##pcg_exp_grid"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2311
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2310
 msgid "Transparent background##pcg_exp_transp"
 msgstr "Sfondo trasparente##pcg_exp_transp"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2312
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2311
 msgid "Without it, transparent dots and empty places are black."
 msgstr "Senza questa opzione i punti trasparenti e i posti vuoti sono neri."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2316
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2315
 msgid "Cancel##pcg_exp_cancel"
 msgstr "Annulla##pcg_exp_cancel"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2317
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2316
 msgid "Save...##pcg_exp_save"
 msgstr "Salva...##pcg_exp_save"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2382
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2381
 #, c-format
 msgid "Defined: %u    Used: %u    Changed: %u"
 msgstr "Definiti: %u    Usati: %u    Modificati: %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2383
 msgid "Project"
 msgstr "Progetto"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2419
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2418
 #, c-format
 msgid "0x%03X  x %u  y %u"
 msgstr "0x%03X  x %u  y %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2472
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2471
 msgid "PCG Editor"
 msgstr "PCG Editor"
 
@@ -16758,6 +16765,7 @@ msgid "1 = a write into the buffer has happened"
 msgstr "1 = è avvenuta una scrittura nel buffer"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:416
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:136
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:598
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:703
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:874
@@ -21048,7 +21056,7 @@ msgstr "Sostituisci##watch_load_ok"
 msgid "Watch###watch_panel"
 msgstr "Watch###watch_panel"
 
-#: src/ui-imgui/devices/device_request_ui.cpp:49
+#: src/ui-imgui/devices/device_request_ui.cpp:55
 #: src/ui-imgui/topmenu/topmenu.cpp:75
 msgid ""
 "Machine settings cannot be changed while a replay is recorded or played. "
@@ -21056,6 +21064,81 @@ msgid ""
 msgstr ""
 "Le impostazioni della macchina non si possono modificare durante la "
 "registrazione o la riproduzione di un replay. Fermalo prima nel menu Replay."
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:66
+#, c-format
+msgid "Floppy drive FDD %d"
+msgstr "Unità floppy FDD %d"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:69
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:821
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:362
+msgid "Quick Disk"
+msgstr "Quick Disk"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:72
+msgid "RAM disk MZ-1R18"
+msgstr "Disco RAM MZ-1R18"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:75
+msgid "RAM disk Pezik 0E8h"
+msgstr "Disco RAM Pezik 0E8h"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:75
+msgid "RAM disk Pezik 68h"
+msgstr "Disco RAM Pezik 68h"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:78
+msgid "RAM disk"
+msgstr "Disco RAM"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:95
+msgid "Eject without saving"
+msgstr "Espelli senza salvare"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:97
+msgid "Replace without saving"
+msgstr "Sostituisci senza salvare"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:99
+msgid "Disconnect without saving"
+msgstr "Scollega senza salvare"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:101
+msgid "Change without saving"
+msgstr "Cambia senza salvare"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:151
+msgid "The changes could not be saved, so nothing was changed."
+msgstr ""
+"Non è stato possibile salvare le modifiche, quindi non è stato cambiato "
+"nulla."
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
+msgid "Medium"
+msgstr "Supporto"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
+#: src/ui-imgui/message/message_window.cpp:199
+msgid "Error"
+msgstr "Errore"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:161
+msgid "Unknown medium"
+msgstr "Supporto sconosciuto"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:171
+msgid "Unknown error"
+msgstr "Errore sconosciuto"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:178
+msgid ""
+"You can fix the cause (for example make the file writable) and try again, or "
+"continue without saving: the unsaved changes of this medium are then lost."
+msgstr ""
+"Puoi eliminare la causa (ad esempio rendere il file scrivibile) e riprovare, "
+"oppure continuare senza salvare: le modifiche non salvate di questo supporto "
+"andranno perse."
 
 #: src/ui-imgui/dsk/dsk_create_window.cpp:67
 msgid "DSK Tools - mzdisk"
@@ -21299,7 +21382,7 @@ msgstr "Configurazione joystick"
 msgid "Apply"
 msgstr "Applica"
 
-#: src/ui-imgui/main_window.cpp:129
+#: src/ui-imgui/main_window.cpp:131
 msgid "No audio device - running without sound"
 msgstr "Nessun dispositivo audio - esecuzione senza audio"
 
@@ -21365,31 +21448,31 @@ msgstr "Eff. dev. std."
 msgid "Print to console"
 msgstr "Stampa su console"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:228
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:239
 #, c-format
 msgid "Breakpoint #%d"
 msgstr "Breakpoint #%d"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:229
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:240
 #, c-format
 msgid "Watch #%d"
 msgstr "Watch #%d"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:230
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:241
 #, c-format
 msgid "Symbol at 0x%04X"
 msgstr "Simbolo a 0x%04X"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:231
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:242
 #, c-format
 msgid "Bookmark #%u"
 msgstr "Segnalibro #%u"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:473
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:482
 msgid "Filter by command or description"
 msgstr "Filtra per comando o descrizione"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:475
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:484
 msgid ""
 "Filter matches the command name or the description (case-insensitive "
 "substring)."
@@ -21397,7 +21480,7 @@ msgstr ""
 "Il filtro corrisponde al nome del comando o alla descrizione (sottostringa "
 "senza distinzione tra maiuscole e minuscole)."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:478
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:487
 msgid ""
 "Show entries by origin: USER = user interface, AI = agent over MCP, TEST = "
 "test framework, SYS = emulator itself."
@@ -21405,11 +21488,11 @@ msgstr ""
 "Mostra le voci per origine: USER = interfaccia utente, AI = agente tramite "
 "MCP, TEST = framework di test, SYS = l'emulatore stesso."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:481
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:490
 msgid "Pause##mcp_act_pause"
 msgstr "Pausa##mcp_act_pause"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:482
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:491
 msgid ""
 "Freeze the list. Recording continues: new entries (and the action log file) "
 "are kept and appear after you resume."
@@ -21417,84 +21500,84 @@ msgstr ""
 "Blocca l'elenco. La registrazione continua: le nuove voci (e il file di "
 "registro delle azioni) vengono conservate e compaiono alla ripresa."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:486
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:495
 msgid "Clear##mcp_act_clear"
 msgstr "Cancella##mcp_act_clear"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:486
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:495
 msgid "Remove all entries from the list (asks first)."
 msgstr "Rimuove tutte le voci dall'elenco (chiede prima)."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:500
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:509
 msgid "The list is paused"
 msgstr "L'elenco è in pausa"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:500
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:509
 msgid "New entries are being recorded. Switch Pause off to see them."
 msgstr "Vengono registrate nuove voci. Disattiva Pausa per vederle."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:502
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:511
 msgid "No MCP activity yet"
 msgstr "Ancora nessuna attività MCP"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:502
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:511
 msgid "Commands sent by an agent over MCP are listed here as they run."
 msgstr ""
 "I comandi inviati da un agente tramite MCP sono elencati qui man mano che "
 "vengono eseguiti."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:506
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:515
 msgid "Entries are hidden by the filter text or by the origin switches."
 msgstr "Le voci sono nascoste dal testo del filtro o dai selettori di origine."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:507
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:516
 msgid "Show All##mcp_act_empty_clear"
 msgstr "Mostra tutto##mcp_act_empty_clear"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:525
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:534
 msgid "Time##mcp_act_col_time"
 msgstr "Ora##mcp_act_col_time"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:526
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:535
 msgid "Origin##mcp_act_col_orig"
 msgstr "Origine##mcp_act_col_orig"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:527
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:536
 msgid "Command##mcp_act_col_cmd"
 msgstr "Comando##mcp_act_col_cmd"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:528
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:537
 msgid "Description##mcp_act_col_desc"
 msgstr "Descrizione##mcp_act_col_desc"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:549
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:558
 msgid "Open the related window"
 msgstr "Apri la finestra correlata"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:556
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:565
 msgid "rejected: state changed since it was read"
 msgstr "rifiutato: lo stato è cambiato dopo la lettura"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:580
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:589
 msgid "MCP Activity###mcp_activity_window"
 msgstr "Attività MCP###mcp_activity_window"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:598
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:607
 #, c-format
 msgid "Paused - %llu new entries are waiting"
 msgstr "In pausa - %llu nuove voci in attesa"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:600
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:609
 #, c-format
 msgid "%zu entries (the newest %d are kept)"
 msgstr "%zu voci (si conservano le %d più recenti)"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:601
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:610
 #, c-format
 msgid "%zu entries"
 msgstr "%zu voci"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:605
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:614
 #, c-format
 msgid ""
 "Remove all %zu entries from the list?\n"
@@ -21503,11 +21586,11 @@ msgstr ""
 "Rimuovere tutte le %zu voci dall'elenco?\n"
 "Il file di registro delle azioni non viene modificato."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:606
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:615
 msgid "Clear MCP Activity?"
 msgstr "Cancellare Attività MCP?"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:606
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:615
 msgid "Clear##mcp_act_confirm_clear_yes"
 msgstr "Cancella##mcp_act_confirm_clear_yes"
 
@@ -21897,10 +21980,6 @@ msgstr "Salva file"
 #, c-format
 msgid "Written only %u of %u bytes"
 msgstr "Scritti solo %u di %u byte"
-
-#: src/ui-imgui/message/message_window.cpp:199
-msgid "Error"
-msgstr "Errore"
 
 #: src/ui-imgui/message/message_window.cpp:203
 msgid "Warning"
@@ -22969,11 +23048,6 @@ msgstr "Registrazione blocco %d"
 #, c-format
 msgid "Block - / %d"
 msgstr "Blocco - / %d"
-
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:821
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:362
-msgid "Quick Disk"
-msgstr "Quick Disk"
 
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:1002
 msgid "Recent media"
@@ -24300,6 +24374,7 @@ msgid "Select SRAM disk image file to open"
 msgstr "Seleziona immagine disco SRAM da aprire"
 
 #: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:57
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:61
 msgid "Select ROM disk image file to open"
 msgstr "Seleziona immagine disco ROM da aprire"
 
@@ -24407,15 +24482,15 @@ msgstr "Disco RAM senza supporto"
 msgid "SRAM Emulation"
 msgstr "Emulazione SRAM"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:211
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:213
 msgid "ROM Disk"
 msgstr "Disco ROM"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:219
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:222
 msgid "RAM Disk File..."
 msgstr "File disco RAM..."
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:227
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:230
 msgid "Memory Disk State (debugger)..."
 msgstr "Stato Disco di memoria (debugger)..."
 
@@ -24458,6 +24533,79 @@ msgstr " (bloccato: plotter connesso)"
 #: src/ui-imgui/topmenu/devices/menu_rom.cpp:55
 msgid "Settings for User Defined..."
 msgstr "Impostazioni per ROM definita dall'utente..."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:73
+msgid "ROM Disk###romdisk_menu"
+msgstr "ROM Disk###romdisk_menu"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:75
+msgid "Disconnected###romdisk_disconnected"
+msgstr "Disconnesso###romdisk_disconnected"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:80
+msgid "Connected###romdisk_connected"
+msgstr "Connesso###romdisk_connected"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:86
+msgid ""
+"A ROM disk cartridge with your image (read only). The IPL loads it by itself "
+"only on base 0F8h and only when byte 0 of the image is 0A5h; on base 0A8h "
+"use the monitor command EB. The IPL tries the floppy first: with a floppy "
+"controller connected it stops in the IPL menu."
+msgstr ""
+"Una cartuccia ROM disk con la tua immagine (sola lettura). L'IPL la carica "
+"da solo solo sulla base 0F8h e solo se il byte 0 dell'immagine è 0A5h; sulla "
+"base 0A8h usa il comando del monitor EB. L'IPL prova prima il floppy: con un "
+"controller floppy collegato si ferma nel menu IPL."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:97
+msgid "Unicard###romdisk_unicard"
+msgstr "Unicard###romdisk_unicard"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:104
+msgid ""
+"The Unicard card with firmware 0.37 serves its manager loader on 0F8h and "
+"0A8h, like the real card. Applies at the next reset. For the IPL to load it "
+"by itself, the IPL must not find a floppy controller: turn on Unicard > Hide "
+"empty floppy drive A from IPL and leave drive A empty, or disconnect the "
+"floppy controller. Without the Unicard state the card does not touch ports "
+"0A8h and 0F8h; load the manager from the Quick Disk (RESET and Q)."
+msgstr ""
+"La scheda Unicard con firmware 0.37 fornisce il caricatore del manager su "
+"0F8h e 0A8h, come la scheda reale. Vale dal prossimo reset. Perché l'IPL lo "
+"carichi da solo, non deve trovare un controller floppy: attiva Unicard > "
+"Nascondi l'unità floppy A vuota all'IPL e lascia vuota l'unità A, oppure "
+"scollega il controller floppy. Senza lo stato Unicard la scheda non tocca le "
+"porte 0A8h e 0F8h; carica il manager dal Quick Disk (RESET e Q)."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:112
+msgid "ROM Disk Options"
+msgstr "Opzioni ROM disk"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:115
+msgid "Port Base###romdisk_base"
+msgstr "Base delle porte###romdisk_base"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:117
+msgid "0F8h - 0FAh###romdisk_base_f8"
+msgstr "0F8h - 0FAh###romdisk_base_f8"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:121
+msgid "0A8h - 0AAh###romdisk_base_a8"
+msgstr "0A8h - 0AAh###romdisk_base_a8"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:128
+msgid "ROM Disk File...###romdisk_file"
+msgstr "File ROM disk...###romdisk_file"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:136
+#, c-format
+msgid "%s (%u bytes)"
+msgstr "%s (%u byte)"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:140
+msgid "No file selected."
+msgstr "Nessun file selezionato."
 
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:102
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:105
@@ -24873,29 +25021,28 @@ msgstr ""
 "name-2.mzq. Disattivato: l'immagine resta."
 
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:741
-msgid "Load manager after reset (SROM)"
-msgstr "Carica il gestore dopo il reset (SROM)"
+msgid "Hide empty floppy drive A from IPL###unicard_fdc_hide_empty"
+msgstr "Nascondi l'unità floppy A vuota all'IPL###unicard_fdc_hide_empty"
 
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:748
 msgid ""
-"The real card with firmware 0.37 loads its manager after reset (with a RAM "
-"disk image). The emulator does not do this by default, so that the card does "
-"not take over booting; the manager then loads from the Quick Disk (RESET and "
-"Q). Turn this on to boot like the real card, e.g. when developing for the "
-"card. Applies at the next reset."
+"As the card with firmware 0.37 does: when drive A of the managed floppy "
+"controller is empty (or unicard/fd0disabled.cfg is on the SD card), the IPL "
+"does not see the controller and goes on to the ROM disk. Off (default): the "
+"card leaves the floppy controller alone and the IPL shows Floppy. Applies at "
+"the next reset."
 msgstr ""
-"La scheda reale con il firmware 0.37 carica il suo gestore dopo il reset "
-"(con un'immagine di disco RAM). L'emulatore per impostazione predefinita non "
-"lo fa, così la scheda non prende il controllo dell'avvio; il gestore si "
-"carica allora dal Quick Disk (RESET e Q). Attivalo per avviare come la "
-"scheda reale, ad esempio quando sviluppi per la scheda. Ha effetto al reset "
-"successivo."
+"Come la scheda con firmware 0.37: quando l'unità A del controller floppy "
+"gestito è vuota (o sulla scheda SD c'è unicard/fd0disabled.cfg), l'IPL non "
+"vede il controller e prosegue con il ROM disk. Disattivato (predefinito): la "
+"scheda non tocca il controller floppy e l'IPL mostra Floppy. Vale dal "
+"prossimo reset."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:769
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:768
 msgid "Managed FDC"
 msgstr "FDC gestito"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:773
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:772
 msgid ""
 "Which FDC controller the Unicard API manages (DSK mount).\n"
 "'None' disables Unicard FDD commands.\n"
@@ -24905,11 +25052,11 @@ msgstr ""
 "'Nessuno' disabilita i comandi FDD di Unicard.\n"
 "La modifica ha effetto solo sulle operazioni future."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:800
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:799
 msgid "Set SD Root Directory..."
 msgstr "Imposta directory radice SD..."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:807
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:806
 msgid ""
 "Change the host directory used as the Unicard SD root.\n"
 "If connected, the Unicard is automatically reconnected to the new root."
@@ -24918,11 +25065,11 @@ msgstr ""
 "Se connessa, la Unicard viene riconnessa automaticamente alla nuova "
 "directory radice."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:825
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:824
 msgid "Reinitialize Runtime..."
 msgstr "Reinizializza ambiente di esecuzione..."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:841
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:840
 msgid ""
 "Overwrites manager files in '{SD}/unicard/' (mgr.mzf, mgr800.mzf, "
 "mgr700.mzf, mgr1500.mzf) with the selected version.\n"
@@ -26151,6 +26298,30 @@ msgstr "Tastiera virtuale MZ-1500"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "Tastiera virtuale MZ-800"
+
+#~ msgid "Load manager after reset (SROM)"
+#~ msgstr "Carica il gestore dopo il reset (SROM)"
+
+#~ msgid ""
+#~ "The real card with firmware 0.37 loads its manager after reset (with a "
+#~ "RAM disk image). The emulator does not do this by default, so that the "
+#~ "card does not take over booting; the manager then loads from the Quick "
+#~ "Disk (RESET and Q). Turn this on to boot like the real card, e.g. when "
+#~ "developing for the card. Applies at the next reset."
+#~ msgstr ""
+#~ "La scheda reale con il firmware 0.37 carica il suo gestore dopo il reset "
+#~ "(con un'immagine di disco RAM). L'emulatore per impostazione predefinita "
+#~ "non lo fa, così la scheda non prende il controllo dell'avvio; il gestore "
+#~ "si carica allora dal Quick Disk (RESET e Q). Attivalo per avviare come la "
+#~ "scheda reale, ad esempio quando sviluppi per la scheda. Ha effetto al "
+#~ "reset successivo."
+
+#~ msgid ""
+#~ "The RAM disk was not changed: its memory could not be saved to the backup "
+#~ "file."
+#~ msgstr ""
+#~ "Il disco RAM non è stato modificato: la sua memoria non è stata salvata "
+#~ "nel file di backup."
 
 #~ msgid "Forced R/O by Unicard - cannot be changed."
 #~ msgstr "Protezione da scrittura forzata da Unicard - non modificabile."

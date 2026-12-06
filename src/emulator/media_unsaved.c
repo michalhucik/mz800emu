@@ -1,0 +1,217 @@
+/**
+ * @file   media_unsaved.c
+ * @brief  Neuložitelné změny médií: důvod selhání uložení a výslovné zahození.
+ *
+ * Kontrakt v media_unsaved.h.
+ */
+
+#include "media_unsaved.h"
+
+#include <stdio.h>
+#include <stdarg.h>
+#include <string.h>
+
+#include <glib.h>
+
+
+/** @brief Zámek záznamu posledního selhání (statický GMutex nepotřebuje init). */
+static GMutex s_lock;
+/** @brief Poslední selhání uložení (pod s_lock). */
+static st_MEDIA_UNSAVED_ERROR s_last;
+/** @brief true = běží zásah s výslovným zahozením (jen vlákno zásahu). */
+static bool s_discarding = false;
+/** @brief Média, jejichž zahození běžící zásah smí (media_unsaved_discard_begin()). */
+static st_MEDIA_UNSAVED_ALLOW s_allow;
+/** @brief Bitová maska zahozených médií podle druhu (bit = číslo média). */
+static unsigned s_discarded[MEDIA_UNSAVED_KIND_COUNT];
+
+/** @brief Nejvyšší počet zahozených médií v jednom zásahu (FDD 8, QD, MZ-1R18, 2 Peziky). */
+#define MEDIA_UNSAVED_DISCARD_MAX 12
+
+/** @brief Zahozené médium běžícího nebo posledního zásahu. */
+typedef struct st_MEDIA_UNSAVED_DISCARDED {
+    en_MEDIA_UNSAVED_KIND kind;                         /**< Médium. */
+    int                   index;                        /**< Číslo média. */
+    char                  path[MEDIA_UNSAVED_PATH_MAX]; /**< Soubor média. */
+    char                  reason[MEDIA_UNSAVED_REASON_MAX]; /**< Důvod selhání uložení. */
+} st_MEDIA_UNSAVED_DISCARDED;
+
+/** @brief Zahozená média (jen vlákno zásahu). */
+static st_MEDIA_UNSAVED_DISCARDED s_list[MEDIA_UNSAVED_DISCARD_MAX];
+/** @brief Počet položek s_list. */
+static int s_list_count = 0;
+
+
+void media_unsaved_note(en_MEDIA_UNSAVED_KIND kind, int index, const char *path, const char *fmt, ...)
+{
+    char reason[MEDIA_UNSAVED_REASON_MAX];
+    reason[0] = '\0';
+    if (fmt) {
+        va_list args;
+        va_start(args, fmt);
+        g_vsnprintf(reason, sizeof(reason), fmt, args);
+        va_end(args);
+    }
+    g_mutex_lock(&s_lock);
+    s_last.valid = true;
+    s_last.kind = kind;
+    s_last.index = index;
+    g_strlcpy(s_last.path, path ? path : "", sizeof(s_last.path));
+    g_strlcpy(s_last.reason, reason, sizeof(s_last.reason));
+    g_mutex_unlock(&s_lock);
+}
+
+
+void media_unsaved_note_kind(en_MEDIA_UNSAVED_KIND kind, int index)
+{
+    g_mutex_lock(&s_lock);
+    if (s_last.valid && s_last.kind == MEDIA_UNSAVED_KIND_NONE) {
+        s_last.kind = kind;
+        s_last.index = index;
+    }
+    g_mutex_unlock(&s_lock);
+}
+
+
+void media_unsaved_note_clear(void)
+{
+    g_mutex_lock(&s_lock);
+    memset(&s_last, 0, sizeof(s_last));
+    g_mutex_unlock(&s_lock);
+}
+
+
+bool media_unsaved_last(st_MEDIA_UNSAVED_ERROR *out)
+{
+    g_mutex_lock(&s_lock);
+    *out = s_last;
+    g_mutex_unlock(&s_lock);
+    return out->valid;
+}
+
+
+const char *media_unsaved_kind_name(en_MEDIA_UNSAVED_KIND kind, int index, char *buf, unsigned size)
+{
+    switch (kind) {
+        case MEDIA_UNSAVED_KIND_FDD:
+            g_snprintf(buf, size, "FDD %d", index);
+            break;
+        case MEDIA_UNSAVED_KIND_QD:
+            g_snprintf(buf, size, "Quick Disk");
+            break;
+        case MEDIA_UNSAVED_KIND_MZ1R18:
+            g_snprintf(buf, size, "MZ-1R18");
+            break;
+        case MEDIA_UNSAVED_KIND_PEZIK:
+            /* RAMDISK_PEZIK_68 = 0, RAMDISK_PEZIK_E8 = 1 (ramdisk.h) */
+            g_snprintf(buf, size, "Pezik %s", index ? "0E8h" : "68h");
+            break;
+        default:
+            g_snprintf(buf, size, "RAM disk");
+            break;
+    }
+    return buf;
+}
+
+
+void media_unsaved_discard_begin(const st_MEDIA_UNSAVED_ALLOW *allow)
+{
+    s_discarding = true;
+    if (allow) s_allow = *allow;
+    else memset(&s_allow, 0, sizeof(s_allow));
+    s_list_count = 0;
+    memset(s_discarded, 0, sizeof(s_discarded));
+}
+
+
+int media_unsaved_discard_end(bool committed)
+{
+    s_discarding = false;
+    memset(s_discarded, 0, sizeof(s_discarded));
+    memset(&s_allow, 0, sizeof(s_allow));
+    if (!committed) {
+        s_list_count = 0;
+        return 0;
+    }
+    for (int i = 0; i < s_list_count; i++) {
+        const st_MEDIA_UNSAVED_DISCARDED *d = &s_list[i];
+        char name[32];
+        media_unsaved_kind_name(d->kind, d->index, name, sizeof(name));
+        fprintf(stderr, "%s: the unsaved changes of '%s' were discarded on request (they could not be saved%s%s)\n",
+                name, d->path, d->reason[0] ? ": " : "", d->reason);
+    }
+    return s_list_count;
+}
+
+
+bool media_unsaved_discarded_get(int i, en_MEDIA_UNSAVED_KIND *kind, int *index)
+{
+    if (i < 0 || i >= s_list_count) return false;
+    if (kind) *kind = s_list[i].kind;
+    if (index) *index = s_list[i].index;
+    return true;
+}
+
+
+bool media_unsaved_discarding(void)
+{
+    return s_discarding;
+}
+
+
+/**
+ * @brief Bit média v masce s_discarded.
+ * @param index Číslo média (mimo 0-31 = bit 31).
+ * @return Maska s jedním bitem.
+ */
+static unsigned media_unsaved_bit(int index)
+{
+    return (index >= 0 && index < 31) ? (1u << index) : (1u << 31);
+}
+
+
+void media_unsaved_allow_add(st_MEDIA_UNSAVED_ALLOW *a, en_MEDIA_UNSAVED_KIND kind, int index)
+{
+    if (!a || kind <= MEDIA_UNSAVED_KIND_NONE || kind >= MEDIA_UNSAVED_KIND_COUNT) return;
+    if (index < 0 || index > 30) return;
+    a->mask[kind] |= 1u << index;
+}
+
+
+bool media_unsaved_allow_any(const st_MEDIA_UNSAVED_ALLOW *a)
+{
+    if (!a) return false;
+    for (int k = 0; k < MEDIA_UNSAVED_KIND_COUNT; k++)
+        if (a->mask[k]) return true;
+    return false;
+}
+
+
+bool media_unsaved_discard_failed(en_MEDIA_UNSAVED_KIND kind, int index, const char *path)
+{
+    if (!s_discarding) return false;
+    if ((unsigned) kind >= MEDIA_UNSAVED_KIND_COUNT || kind == MEDIA_UNSAVED_KIND_NONE) return false;
+    if (index < 0 || index > 30) return false;
+    /* zahodit smí jen médium, které uživatel viděl (dialog) nebo které MCP příkaz zavírá */
+    if (!(s_allow.mask[kind] & (1u << index))) return false;
+    if (!(s_discarded[kind] & media_unsaved_bit(index))) {
+        s_discarded[kind] |= media_unsaved_bit(index);
+        if (s_list_count < MEDIA_UNSAVED_DISCARD_MAX) {
+            st_MEDIA_UNSAVED_DISCARDED *d = &s_list[s_list_count++];
+            st_MEDIA_UNSAVED_ERROR e;
+            (void) media_unsaved_last(&e);
+            d->kind = kind;
+            d->index = index;
+            g_strlcpy(d->path, path ? path : "", sizeof(d->path));
+            g_strlcpy(d->reason, e.valid ? e.reason : "", sizeof(d->reason));
+        }
+    }
+    return true;
+}
+
+
+bool media_unsaved_discarded(en_MEDIA_UNSAVED_KIND kind, int index)
+{
+    if (!s_discarding || (unsigned) kind >= MEDIA_UNSAVED_KIND_COUNT) return false;
+    return (s_discarded[kind] & media_unsaved_bit(index)) ? true : false;
+}

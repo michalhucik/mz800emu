@@ -452,9 +452,48 @@ extern "C"
      *         (i krátký zápis, chyba fflush() nebo fclose(), E28 N25),
      *         nebo zápis odmítnutý kvůli jinému cílovému souboru; změny pak
      *         zůstanou s příznakem `updated` a volající přechod odmítne.
+     *         Selhání se zapíše jako poslední selhání uložení
+     *         (media_unsaved_note(): soubor a důvod).
      * @pre Emu vlákno, pozastavená emulace nebo ukončování.
      */
     int qdisk_sync_drive(void);
+
+    /**
+     * @brief Uloží změny Quick Disku před zavřením obrazu uživatelem.
+     *
+     * Fáze uložení předem (pravidlo dvou fází, E26c) pro vysunutí, výměnu
+     * obrazu a odpojení nebo přepnutí mechaniky: zavření (qdisk_close())
+     * kopii CACHED ukládá, ale selhání jen ohlásí a změny zahodí. Zásah,
+     * který obraz zavírá, proto volá tuto funkci dřív: uloží změny
+     * (qdisk_sync_drive()) a když to nejde, zásah se odmítne a obraz
+     * i změny zůstanou. Při výslovném zahození (media_unsaved_discarding())
+     * mechanika změny, které uložit nejde, zahodí (`memspec.updated` = 0,
+     * řádek na stderr přes media_unsaved_discard_failed()) a zavření je už
+     * neukládá.
+     *
+     * @return 1 = obraz smí zavřít (uloženo, nebylo co ukládat, bez obrazu,
+     *         zahozeno); 0 = změny nejde uložit, zásah odmítnout (poslední
+     *         selhání v media_unsaved_last()).
+     * @pre Emu vlákno, zásah device_request nebo příkaz MCP pod device_state_lock().
+     * @post Při 1 nemá mechanika neuložené změny, které by zavření ukládalo.
+     */
+    int qdisk_save_before_release(void);
+
+    /**
+     * @brief Kontrola nového obrazu před výměnou vloženého obrazu Quick Disku.
+     *
+     * Vložení zavírá dosavadní obraz dřív, než otevře nový; když nový nejde
+     * otevřít, mechanika by zůstala prázdná. Zásah výměny proto nejdřív
+     * zkusí existující nový soubor otevřít pro čtení. Neexistující soubor
+     * projde (vložení ho vytvoří jako dřív) a prázdné mechaniky se kontrola
+     * netýká.
+     *
+     * @param new_path Nový obraz (UTF-8).
+     * @return 0 = pokračovat; -1 = mechanika drží obraz a nový soubor
+     *         existuje, ale nejde otevřít (výpis na stderr), nic se nemění.
+     * @pre Jako qdisk_save_before_release().
+     */
+    int qdisk_check_replace(const char *new_path);
 
     /**
      * @brief Vynucený save RAM bufferu do souboru (bypass storage_mode gate).

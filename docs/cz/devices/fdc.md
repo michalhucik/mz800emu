@@ -119,6 +119,24 @@ se nezmění a změny zůstanou v paměti (zpráva). Uložení platí jen tehdy,
 když se zapsal celý obraz a soubor se bez chyby zavřel; zkrácený zápis
 (plný disk) se počítá jako chyba a další uložení zapíše obraz zase celý.
 
+## Vysunutí a výměna se změnami, které nejde uložit
+
+Vysunutí (Umount v menu, klávesová zkratka, overlay menu F10, MCP
+`emu_media_eject`) a vložení jiného obrazu přes vložený (Re-Mount..., Recent,
+overlay menu, MCP `emu_media_insert`) nejdřív uloží změny obrazu (cached:
+zápis kopie, direct: dopsání vyrovnávací paměti, discard: nic). Když uložení
+selže (soubor jen pro čtení, plný disk, mechanika ukazuje na jiný soubor, než
+ze kterého obraz načetla), zásah se odmítne a obraz i změny zůstanou
+v mechanice. GUI ukáže okno **Unsaved changes** (médium, soubor, chyba)
+s volbou **Eject without saving** nebo **Replace without saving**; MCP vrátí
+chybu `Unsaved changes: ...` a argument `discard_unsaved: true` změny zahodí.
+Výměna navíc nejdřív ověří, že nový soubor jde otevřít; když ne, mechanika
+drží dosavadní obraz (zpráva). Soubor, který jde otevřít, ale není platný
+DSK, tato kontrola nepozná: dosavadní obraz se uloží a mechanika zůstane
+prázdná. Příkaz MOUNT karty Unicard mechaniku uživatele s takovými změnami
+nepřevezme a skončí chybou (i s prázdnou cestou); konfigurace jednotky zapsaná
+na SD zůstane a karta ji zkusí znovu při dalším zapnutí. Viz README.md, oddíl Jeden soubor, jeden zapisovatel.
+
 ## Read-Only 3-state model
 
 Effective R/O = `user_readonly || fs_readonly`, nebo je obraz sdílený

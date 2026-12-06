@@ -5,8 +5,16 @@
  * Argumenty zásahu (st_DEVICE_REQ_ARGS): i[0] = volba (způsob připojení,
  * hodnota ochrany, is_dir), i[3] = příznak save_first, str = cesta nebo
  * režim úložiště.
+ *
+ * Zásahy, které vložený obraz zavírají (vysunutí, výměna obrazu, odpojení
+ * nebo přepnutí mechaniky), nejdřív uloží jeho změny
+ * (qdisk_save_before_release()); když to nejde, zásah se odmítne, obraz
+ * i změny zůstanou a GUI ukáže dialog s volbou "... without saving"
+ * (device_request_refuse_unsaved(); zopakování s výslovným zahozením
+ * device_request_submit_discard(), media_unsaved.h).
  */
 
+#include <stdio.h>
 #include <string.h>
 
 #include "qdisk.h"
@@ -58,9 +66,33 @@ int qdisk_apply_connection(en_QDISK_REQ_CONNECTION conn)
 }
 
 
-/** @brief Zásah: způsob připojení (i[0] en_QDISK_REQ_CONNECTION). */
+/**
+ * @brief Odmítne zásah, který by zavřel obraz se změnami, které nejde uložit.
+ *
+ * Bez okna se zprávou: GUI ukáže dialog s volbou "... without saving"
+ * (device_request_refuse_unsaved()), důvod selhání zapsalo uložení.
+ * @param action Odmítnutý zásah.
+ * @return -1 (výsledek zásahu).
+ */
+static int qdisk_request_refuse_unsaved(en_MEDIA_UNSAVED_ACTION action)
+{
+    fprintf(stderr, "qdisk: the Quick Disk keeps its image: its changes could not be saved\n");
+    device_request_refuse_unsaved(action);
+    return -1;
+}
+
+
+/**
+ * @brief Zásah: způsob připojení (i[0] en_QDISK_REQ_CONNECTION).
+ *
+ * Každá volba vložený obraz zavírá (i MZ-1F11, který ho otevře znovu),
+ * proto se jeho změny nejdřív uloží (qdisk_save_before_release()); když to
+ * nejde, zásah se odmítne s dialogem "Disconnect without saving".
+ * @return 0 = provedeno; -1 = změny nejde uložit nebo Unicard mezitím odpojený.
+ */
 static int qdisk_request_exec_set_connection(const st_DEVICE_REQ_ARGS *a)
 {
+    if (!qdisk_save_before_release()) return qdisk_request_refuse_unsaved(MEDIA_UNSAVED_ACTION_DISCONNECT);
     return qdisk_apply_connection((en_QDISK_REQ_CONNECTION)a->i[0]);
 }
 
@@ -76,9 +108,25 @@ uint32_t qdisk_request_set_connection(en_QDISK_REQ_CONNECTION conn)
 }
 
 
-/** @brief Zásah: mount (str cesta, i[0] is_dir). */
+/**
+ * @brief Zásah: mount (str cesta, i[0] is_dir).
+ *
+ * Výměna vloženého obrazu má dvě fáze: nejdřív se ověří, že existující
+ * nový soubor jde otevřít (qdisk_check_replace(); jinak zpráva a mechanika
+ * drží dosavadní obraz), a uloží se změny dosavadního obrazu
+ * (qdisk_save_before_release(); jinak odmítnutí s dialogem "Replace without
+ * saving"). Dřív (i 2.0.7) se dosavadní obraz zavřel vždy a změny, které
+ * nešlo uložit, se ztratily.
+ * @return qdisk_mount_path(); -1 = nový obraz nejde otevřít nebo změny
+ *         dosavadního nejde uložit (nic se nezměnilo).
+ */
 static int qdisk_request_exec_mount(const st_DEVICE_REQ_ARGS *a)
 {
+    if (!a->i[0] && qdisk_check_replace(a->str) != 0) {
+        baseui_show_message_tr(1, N_("The image file %s cannot be opened. The drive keeps its disk."), a->str);
+        return -1;
+    }
+    if (!qdisk_save_before_release()) return qdisk_request_refuse_unsaved(MEDIA_UNSAVED_ACTION_REPLACE);
     return qdisk_mount_path(a->str, a->i[0]);
 }
 
@@ -112,10 +160,18 @@ uint32_t qdisk_request_create_image(const char *path)
 }
 
 
-/** @brief Zásah: umount. */
+/**
+ * @brief Zásah: umount.
+ *
+ * Změny se nejdřív uloží (qdisk_save_before_release()); když to nejde,
+ * vysunutí se odmítne s dialogem "Eject without saving" a obraz i změny
+ * zůstanou. Dřív (i 2.0.7) se změny, které nešlo uložit, ztratily.
+ * @return 0 = vysunuto; -1 = změny nejde uložit, nic se nezměnilo.
+ */
 static int qdisk_request_exec_umount(const st_DEVICE_REQ_ARGS *a)
 {
     (void)a;
+    if (!qdisk_save_before_release()) return qdisk_request_refuse_unsaved(MEDIA_UNSAVED_ACTION_EJECT);
     qdisk_umount();
     return 0;
 }

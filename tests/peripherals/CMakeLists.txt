@@ -48,6 +48,14 @@ mz_add_test(unicard_uc3_037
     LABELS   "emu;peripherals;unicard"
 )
 
+# ROM Disk (romdisk.h, plán R1) přes obsluhu portů MZ-800: čtení, REWIND,
+# zápis bez účinku, báze 0F8h a 0A8h, kolize s MZ-1R18, stav Unicard.
+mz_add_test(romdisk
+    TYPE     EMU
+    SOURCES  test_romdisk.c
+    LABELS   "emu;peripherals"
+)
+
 # Síť modulu uc3-0.37 nad vrstvou hostitele (E7b-3): linka, DHCP s virtuálním
 # serverem i bez něj, NTP, TCP přes echo server na 127.0.0.1 (přeplnění fronty,
 # vytažený kabel, opakování, nová adresa z DHCP), DNS přes tabulku jmen.
@@ -627,6 +635,21 @@ if(Python3_FOUND)
     )
 endif()
 
+# ROM Disk (plán R1): zavedení programu IPL z obrazu, převod starších INI
+# (MZ-1R18 typ ROM, boot_srom) a snapshotu, klíče MCP ROMDISK/*.
+if(Python3_FOUND)
+    add_test(
+        NAME    mcp_romdisk
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/tests/mcp/test_romdisk.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_romdisk PROPERTIES
+        LABELS  "e2e;mcp;pipe;unicard;snapshot"
+        TIMEOUT 300
+    )
+endif()
+
 # Stav karty Unicard ve snapshotu, v kroku zpět a v otisku stavu (E8): uc3-0.37
 # a uc1-rev60 na mz800emu, uc3-0.26 na mz1500emu.
 if(Python3_FOUND)
@@ -748,8 +771,8 @@ if(Python3_FOUND)
     # mz1500emu (jinak 77, SKIP). gaps37 a gaps26 (E23b): obraz kratší než
     # 64 KiB, ukončení během čekajícího odpojení a se změněným blokem,
     # snapshot s čekajícím odpojením načtený po výměně obrazu; user64k37
-    # a userrom37 (E23b): uživatelské médium SRAM 64 KiB a ROM 1 MiB.
-    foreach(_rdcase matrix37 matrix26 matrix37-noinc matrix26-noinc gaps37 gaps26 user64k37 userrom37)
+    # (E23b): uživatelské médium SRAM 64 KiB (userrom37 s typem ROM zanikl, plán R1).
+    foreach(_rdcase matrix37 matrix26 matrix37-noinc matrix26-noinc gaps37 gaps26 user64k37)
         add_test(
             NAME    mcp_unicard_ramdisk_${_rdcase}
             COMMAND ${Python3_EXECUTABLE}

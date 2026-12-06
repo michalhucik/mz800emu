@@ -170,14 +170,18 @@ extern "C" {
         unsigned sd_min_free_mb;
 
         /**
-         * Zavádění manažeru zavaděčem karty SROM (volba uživatele, INI
-         * `[UNICARD] boot_srom`, výchozí 0; E18). Týká se jen firmwaru, který
-         * zavaděč SROM má (st_UNICARD_FW_DESC.card_boot_loader, uc3 0.37):
-         * 1 = jako skutečná karta (po resetu IPL zavede manažer z F8h/F9h),
-         * 0 = karta zavaděč SROM nepodává a Quick Disk dostane zavaděč
-         * `mzfloader.mzq` (RESET a Q). Záměrná odchylka výchozí hodnoty od
-         * karty: karta v emulátoru nepřebírá zavádění. Uplatní se při
-         * připojení karty a při resetu MZ (boot_srom_active).
+         * Zavádění manažeru zavaděčem karty SROM: 1 = ROM Disk ve stavu
+         * Unicard (romdisk.h, ROMDISK_STATE_UNICARD, plán R1), výchozí 0.
+         * Nastavuje ho ROM Disk (romdisk_set_state(), převod staršího INI
+         * romdisk_unicard_ini_hook()); prvek INI `[UNICARD] boot_srom` nese
+         * stejnou hodnotu kvůli starším verzím emulátoru (vzor `fw_version`).
+         * Týká se jen firmwaru, který zavaděč SROM má
+         * (st_UNICARD_FW_DESC.card_boot_loader, uc3 0.37): 1 = jako skutečná
+         * karta (po resetu IPL zavede manažer z F8h/F9h), 0 = karta zavaděč
+         * SROM nepodává, na 0A8h, 0A9h ani 0F8h až 0FAh nesahá a Quick Disk
+         * dostane zavaděč `mzfloader.mzq` (RESET a Q). Uplatní se při
+         * připojení karty a při resetu MZ (boot_srom_active); registrace
+         * portů 0A8h a 0A9h se řídí touto hodnotou hned.
          */
         int boot_srom;
 
@@ -188,6 +192,25 @@ extern "C" {
          * snapshotu; za záznamu a přehrání vstupů se boot_srom nemění.
          */
         int boot_srom_active;
+
+        /**
+         * Skrývat prázdnou mechaniku A řadiče FDC před IPL (volba uživatele,
+         * INI `[UNICARD] fdc_hide_empty`, výchozí 0; rozhodnutí Michala
+         * 2026-12-06). Týká se jen firmwaru, který to dělá
+         * (st_UNICARD_FW_DESC.fdc_hide_empty, uc3 0.37): 1 = jako karta
+         * (registr stopy 0A5h čte FFh při prázdné mechanice A spravovaného
+         * řadiče nebo s `/unicard/fd0disabled.cfg`), 0 = karta na řadič FDC
+         * emulátoru nesahá. Nezávislá na ROM disku. Uplatní se při připojení
+         * karty a při resetu MZ (fdc_hide_empty_active).
+         */
+        int fdc_hide_empty;
+
+        /**
+         * Hodnota fdc_hide_empty, která platí do příštího resetu MZ (převzatá
+         * při připojení karty a při resetu, unicard_reset()). Je ve snapshotu;
+         * za záznamu a přehrání vstupů se fdc_hide_empty nemění.
+         */
+        int fdc_hide_empty_active;
     } st_UNICARD;
 
     /** @brief Výchozí rezerva volného místa na disku SD [MiB]. */
@@ -763,10 +786,17 @@ extern "C" {
      * (fdc_mount_dskfile_keep_cfg_discard()). Když ji karta držela
      * v jiném řadiči (změna Managed FDC), tam ji nejdřív vrátí uživateli
      * (E24 F1).
+     * Mechaniku uživatele (karta ji nedrží) s obrazem, jehož změny nejde
+     * uložit (fdc_drive_save_before_release()), karta nepřevezme: nic se
+     * nezmění, mechanika zůstane uživateli i se změnami a funkce vrátí -1
+     * (media-unsaved M1; dřív se změny ztratily). Moduly uc3 pak MOUNT
+     * ukončí chybou jako u chybějící konfigurace jednotky.
      * @param drive_id Mechanika (0..3).
      * @param host_path Úplná cesta k DSK na hostiteli (UTF-8); NULL nebo "" = vysunout.
      * @return 1 = řadič existuje a příkaz se provedl, 0 = Unicard žádný řadič
-     *         nespravuje, mechanika mimo 0..3 nebo emulátor končí.
+     *         nespravuje, mechanika mimo 0..3 nebo emulátor končí; -1 =
+     *         mechanika uživatele má změny, které nejde uložit (nic se
+     *         nezměnilo).
      * @pre Emu vlákno.
      */
     extern int unicard_fdc_mount_host ( uint8_t drive_id, const char *host_path );
@@ -968,21 +998,69 @@ extern "C" {
     /**
      * @brief Nastaví zavádění manažeru zavaděčem karty SROM (st_UNICARD.boot_srom).
      *
-     * Uplatní se při příštím resetu MZ nebo připojení karty (změna za běhu
-     * nic nepřerušuje); do INI se zapíše hned. Zápis proběhne pod
-     * device_state_lock() (menu karty čte volbu pod týmž zámkem): drží-li ho
-     * volající (zásah z menu), použije se, jinak ho funkce vezme a pustí.
+     * Volá ho ROM Disk při změně stavu (romdisk_set_state(): stav Unicard
+     * = 1, jinak 0); jinde jen testy. Uplatní se při příštím resetu MZ nebo
+     * připojení karty (změna za běhu nic nepřerušuje); do INI se zapíše
+     * hned. Zápis proběhne pod device_state_lock() (menu čte volbu pod týmž
+     * zámkem): drží-li ho volající (zásah z menu), použije se, jinak ho
+     * funkce vezme a pustí.
      * @param enabled 0 = vypnuto (výchozí), jinak zapnuto.
-     * @pre Emu vlákno (zásah unicard_request_set_boot_srom(), MCP).
+     * @pre Emu vlákno.
      * @post st_UNICARD.boot_srom a prvek INI odpovídají @p enabled.
      */
     extern void unicard_set_boot_srom ( int enabled );
+
+    /**
+     * @brief Háček, kterým unicard_init() nechá rozhodnout o `[UNICARD] boot_srom` ze staršího INI.
+     * @param ini_boot_srom Hodnota z INI (0 / 1).
+     * @return Hodnota st_UNICARD.boot_srom, kterou karta převezme.
+     */
+    typedef int ( *unicard_boot_srom_ini_hook_t ) ( int ini_boot_srom );
+
+    /**
+     * @brief Zaregistruje háček pro volbu `[UNICARD] boot_srom` při startu (ROM Disk, romdisk_init()).
+     *
+     * Bez háčku (stroj bez ROM disku) platí hodnota z INI jako dřív.
+     * @param hook Háček, NULL = žádný.
+     * @pre Emu vlákno při startu, před unicard_init().
+     */
+    extern void unicard_set_boot_srom_ini_hook ( unicard_boot_srom_ini_hook_t hook );
 
     /**
      * @brief Je zapnuté zavádění manažeru zavaděčem karty SROM (volba)?
      * @return 1 ano, 0 ne.
      */
     extern int unicard_get_boot_srom ( void );
+
+    /**
+     * @brief Nastaví skrývání prázdné mechaniky A před IPL (st_UNICARD.fdc_hide_empty).
+     *
+     * Uplatní se při příštím resetu MZ nebo připojení karty; do INI se
+     * zapíše hned. Zápis pod device_state_lock() jako unicard_set_boot_srom().
+     * @param enabled 0 = vypnuto (výchozí), jinak zapnuto.
+     * @pre Emu vlákno (zásah unicard_request_set_fdc_hide_empty(), MCP, převod
+     *      staršího INI).
+     * @post st_UNICARD.fdc_hide_empty a prvek INI odpovídají @p enabled.
+     */
+    extern void unicard_set_fdc_hide_empty ( int enabled );
+
+    /**
+     * @brief Je zapnuté skrývání prázdné mechaniky A před IPL (volba)?
+     * @return 1 ano, 0 ne.
+     */
+    extern int unicard_get_fdc_hide_empty ( void );
+
+    /**
+     * @brief Platí do příštího resetu MZ skrývání prázdné mechaniky A? (st_UNICARD.fdc_hide_empty_active)
+     * @return 1 ano, 0 ne.
+     */
+    extern int unicard_get_fdc_hide_empty_active ( void );
+
+    /**
+     * @brief Má volba skrývání prázdné mechaniky A smysl? (připojená karta s firmwarem, který to dělá)
+     * @return 1 ano, 0 ne (menu volbu zašedí, MCP ji přijme, ale bez účinku).
+     */
+    extern int unicard_fdc_hide_empty_available ( void );
 
     /**
      * @brief Platí do příštího resetu MZ zavádění zavaděčem SROM? (st_UNICARD.boot_srom_active)

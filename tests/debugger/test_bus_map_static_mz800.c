@@ -37,7 +37,7 @@ static const st_RANGE s_ref_read[] = {
     { 0x58, 0x5b },  /* FDC1 data */
     { 0x68, 0x6f },  /* Pezik 68h */
     { 0x78, 0x7f },  /* IDE8 */
-    { 0xa8, 0xa9 },  /* zavaděč karty Unicard (jen firmware s vlastním zavaděčem) */
+    { 0xa8, 0xa9 },  /* ROM Disk na bázi 0A8h, zavaděč karty Unicard (ROM Disk Unicard) */
     { 0xce, 0xce },  /* GDG status */
     { 0xd0, 0xd3 },  /* 8255 (režim MZ-800) */
     { 0xd4, 0xd6 },  /* 8253 (režim MZ-800), 0D7h nelze číst */
@@ -46,7 +46,7 @@ static const st_RANGE s_ref_read[] = {
     { 0xe8, 0xef },  /* Pezik 0E8h (0EAh i standardní RAM disk) */
     { 0xf0, 0xf1 },  /* joystick */
     { 0xf4, 0xf7 },  /* Quick Disk */
-    { 0xf8, 0xf9 },  /* RAM disk std */
+    { 0xf8, 0xf9 },  /* ROM Disk na bázi 0F8h, zavaděč karty, RAM disk std */
     { 0xfc, 0xff },  /* Z80 PIO */
 };
 
@@ -57,6 +57,7 @@ static const st_RANGE s_ref_write[] = {
     { 0x58, 0x5f },  /* FDC1 */
     { 0x68, 0x6f },  /* Pezik 68h */
     { 0x78, 0x7f },  /* IDE8 */
+    { 0xaa, 0xaa },  /* ROM Disk na bázi 0A8h (zápis) */
     { 0xcc, 0xcf },  /* GDG WF, RF, DMD, 16bitové registry */
     { 0xd0, 0xd3 },  /* 8255 (režim MZ-800) */
     { 0xd4, 0xd7 },  /* 8253 (režim MZ-800) */
@@ -73,12 +74,18 @@ static const st_RANGE s_ref_write[] = {
 
 /** @brief Porty se dvěma statickými vlastníky téhož směru (switch řeší prioritou). */
 static const st_RANGE s_ref_dual_read[]  = {
+    { 0xa8, 0xa9 },  /* ROM Disk na bázi 0A8h, nebo zavaděč karty (ROM Disk Unicard) */
     { 0xea, 0xea },  /* Pezik 0E8h před RAM diskem std */
-    { 0xf8, 0xf9 },  /* zavaděč karty Unicard ve stavu zavaděče před RAM diskem std */
 };
 static const st_RANGE s_ref_dual_write[] = {
     { 0xe9, 0xeb },  /* Pezik 0E8h před RAM diskem std */
-    { 0xfa, 0xfa },  /* zavaděč karty Unicard ve stavu zavaděče před RAM diskem std */
+};
+/** @brief Porty se třemi statickými vlastníky: ROM Disk na 0F8h, nebo zavaděč karty, před RAM diskem std (plán R1). */
+static const st_RANGE s_ref_triple_read[]  = {
+    { 0xf8, 0xf9 },
+};
+static const st_RANGE s_ref_triple_write[] = {
+    { 0xfa, 0xfa },
 };
 
 
@@ -112,8 +119,10 @@ void test_ports_match_switch_cases(void)
 {
     for (unsigned p = 0; p < 256; p++) {
         char msg[64];
-        unsigned exp_r = IN_RANGES(s_ref_read, p) ? (IN_RANGES(s_ref_dual_read, p) ? 2 : 1) : 0;
-        unsigned exp_w = IN_RANGES(s_ref_write, p) ? (IN_RANGES(s_ref_dual_write, p) ? 2 : 1) : 0;
+        unsigned exp_r = IN_RANGES(s_ref_read, p)
+                             ? (IN_RANGES(s_ref_triple_read, p) ? 3 : (IN_RANGES(s_ref_dual_read, p) ? 2 : 1)) : 0;
+        unsigned exp_w = IN_RANGES(s_ref_write, p)
+                             ? (IN_RANGES(s_ref_triple_write, p) ? 3 : (IN_RANGES(s_ref_dual_write, p) ? 2 : 1)) : 0;
         snprintf(msg, sizeof(msg), "port %02Xh read", p);
         TEST_ASSERT_EQUAL_UINT_MESSAGE(exp_r, table_rows_for(p, BUS_DIR_R, false), msg);
         snprintf(msg, sizeof(msg), "port %02Xh write", p);

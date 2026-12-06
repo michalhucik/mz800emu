@@ -1387,7 +1387,8 @@ static int unit_image_opens ( const char *cfg ) {
  * Jednotky 6 (EMM) a 7 (SASI) emulátor nemá: zjistí se jen, jestli se obraz
  * otevře (odchylka, OTAZKY E4b-2).
  * @param unit Jednotka 0 až 7.
- * @return 1 = připojeno, -1 = chyba (i prázdná jednotka).
+ * @return 1 = připojeno, -1 = chyba (i prázdná jednotka), -2 = mechanika
+ *         uživatele má změny, které nejde uložit (karta ji nepřevzala).
  */
 static int reload_unit ( uint8_t unit ) {
     static const char *name[8] = { "fd0", "fd1", "fd2", "fd3", "ramdisc", "qd", "emm", "sasi" };
@@ -1398,7 +1399,12 @@ static int reload_unit ( uint8_t unit ) {
 
     if ( unit < 4 ) {
         s_units.fdc_owned |= (uint8_t) ( 1u << unit );
-        unicard_fdc_mount_host ( unit, NULL );
+        /* Mechanika uživatele se změnami, které nejde uložit: karta ji
+         * nepřevezme, nic se nemění a MOUNT skončí chybou i s prázdnou
+         * cestou (-2; media-unsaved M1, M1b; odchylka emulátoru, firmware
+         * mechaniku hostitele nezná). cfg zapsaný příkazem zůstane na SD
+         * jako ve firmwaru, karta ho zkusí znovu při dalším zapnutí. */
+        if ( unicard_fdc_mount_host ( unit, NULL ) < 0 ) return -2;
         /* bez obrazu karty mechaniku dostane zpět uživatel (E24b G2) */
         if ( !unit_cfg_path ( cfg, path ) ) {
             unicard_host_fdc_release ( unit );
@@ -1859,7 +1865,9 @@ static void do_cmdMOUNT ( uint8_t cmd_phase ) {
             }
         }
 
-        if ( -1 == reload_unit ( MZFrepo.buf_byte[0] ) ) {
+        /* -1 chyba jednotky, -2 mechanika uživatele se změnami, které nejde
+         * uložit (M1b): obojí chyba MOUNT */
+        if ( reload_unit ( MZFrepo.buf_byte[0] ) < 0 ) {
             MZFrepo.sts_err = true;
             return;
         }

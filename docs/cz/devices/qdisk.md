@@ -88,9 +88,9 @@ nebo odpojení Unicardu obraz z INI vloží, stejně jako start s odpojeným
 Unicardem; bez obrazu v INI zůstane mechanika prázdná. Přepnutí zpět na
 zavaděč Unicard uloženou cestu nemění.
 
-Platí pro všechny firmwary karty. Jen s firmwarem 0.37 a zapnutou volbou
-**Load manager after reset (SROM)** v menu Unicard (INI `boot_srom`) zavádí
-karta manažer bez Quick Disku (z RAM disku karty) a Quick Disk na zavaděč
+Platí pro všechny firmwary karty. Jen s firmwarem 0.37 a ROM diskem ve stavu
+**Unicard** (HW & Devices > ROM Disk, INI `[ROMDISK] state`, viz
+[romdisk.md](romdisk.md)) zavádí karta manažer bez Quick Disku (z RAM disku karty) a Quick Disk na zavaděč
 nepřepíná; **Unicard Boot Loader** jde zvolit ručně. Když má karta v souboru
 `unicard/qd.cfg` vlastní obraz Quick Disku (0.37 a 0.26 na MZ-700), vloží
 se do mechaniky místo zavaděče; viz [unicard.md](unicard.md). Na MZ-1500
@@ -131,6 +131,22 @@ nejde zapsat, režim se nezmění a změny zůstanou v paměti (zpráva).
 Uložení platí jen tehdy, když se zapsal celý obraz a soubor se bez chyby
 zavřel; zkrácený zápis (plný disk) se počítá jako chyba a další uložení
 zapíše obraz zase celý.
+
+## Vysunutí, výměna a odpojení se změnami, které nejde uložit
+
+Vysunutí (Unmount, overlay menu F10, MCP `emu_media_eject`), vložení jiného
+obrazu přes vložený (Mount Image..., Recent, overlay menu, MCP `emu_media_insert`)
+a odpojení nebo přepnutí mechaniky (Not Connected, MZ 1F11, Virtual - Mapped
+Directory, Unicard Boot Loader v menu, MCP `emu_periph_attach`
+a `emu_periph_detach`) nejdřív uloží
+změny vloženého obrazu. Když uložení selže (soubor jen pro čtení, plný disk,
+mechanika ukazuje na jiný soubor), zásah se odmítne a obraz i změny zůstanou.
+GUI ukáže okno **Unsaved changes** s volbou **Eject without saving**,
+**Replace without saving** nebo **Disconnect without saving**; MCP vrátí
+chybu `Unsaved changes: ...` a argument `discard_unsaved: true` změny
+zahodí. Výměna navíc nejdřív ověří, že existující nový soubor jde otevřít;
+když ne, mechanika drží dosavadní obraz. Viz README.md, oddíl Jeden soubor,
+jeden zapisovatel.
 
 ## Read-Only 3-state model
 

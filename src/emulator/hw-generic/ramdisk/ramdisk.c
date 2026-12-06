@@ -85,6 +85,7 @@
 #include "debug.h"
 #include "replay.h"
 #include "device_request.h"   /* device_state_lock(): dokončení odloženého odpojení */
+#include "media_unsaved.h"
 
 #if defined(MZ800EMU_CFG_DEBUGGER_ENABLED) && defined(MZ800EMU_CFG_MCP_SERVER_ENABLED)
 #include "mcp/event_bus.h"
@@ -250,8 +251,11 @@ int ramdisk_load_backup_file ( uint8_t *memory, char *filepath, unsigned ramdisk
  * @param ramdisk_size Počet bajtů k zápisu.
  *
  * Selhání otevření, neúplný zápis nebo chyba zavření ohlásí přes
- * baseui_error() a vrátí 0 (E26b R2): volající, který by po uložení paměť
- * zahodil, ji při neúspěchu nechá a výslovný zásah odmítne.
+ * baseui_error() (při výslovném zahození, media_unsaved_discarding(), jen
+ * na stderr) a vrátí 0 (E26b R2): volající, který by po uložení paměť
+ * zahodil, ji při neúspěchu nechá a výslovný zásah odmítne. Selhání se
+ * zapíše jako poslední selhání uložení (media_unsaved_note(), médium
+ * neznámé; doplní ho volající přes media_unsaved_note_kind()).
  *
  * @return 1 = uloženo celé, 0 = chyba (soubor může být zkrácený nebo neúplný).
  */
@@ -261,19 +265,33 @@ int ramdisk_save_backup_file ( uint8_t *memory, char *filepath, unsigned ramdisk
     char *resolved = sdlapp_paths_resolve_cfg ( g_sdlapp->paths, filepath );
     int ok = 0;
 
+    /* výslovné zahození: uživatel o chybě ví, jen stderr (media_unsaved.h) */
+    const int quiet = media_unsaved_discarding ( ) ? 1 : 0;
     if ( ( fp = g_fopen ( resolved, "wb" ) ) ) {
         unsigned filesize = baseui_tools_file_write ( memory, 1, ramdisk_size, fp );
         ok = ( filesize == ramdisk_size ) ? 1 : 0;
         if ( !ok ) {
-            baseui_error ( "Saved only %d bytes of %d - file '%s': %s", filesize, ramdisk_size, resolved, strerror ( errno ) );
+            const int err = errno;
+            media_unsaved_note ( MEDIA_UNSAVED_KIND_NONE, 0, resolved, "saved only %u bytes of %u: %s",
+                                 filesize, ramdisk_size, g_strerror ( err ) );
+            if ( quiet ) fprintf ( stderr, "RAM disk: saved only %u bytes of %u - file '%s': %s\n", filesize, ramdisk_size, resolved, g_strerror ( err ) );
+            else baseui_error ( "Saved only %d bytes of %d - file '%s': %s", filesize, ramdisk_size, resolved, strerror ( err ) );
         };
         if ( fclose ( fp ) != 0 ) {
-            if ( ok ) baseui_error ( "Can't write file '%s': %s", resolved, strerror ( errno ) );
+            if ( ok ) {
+                const int err = errno;
+                media_unsaved_note ( MEDIA_UNSAVED_KIND_NONE, 0, resolved, "can't write the file: %s", g_strerror ( err ) );
+                if ( quiet ) fprintf ( stderr, "RAM disk: can't write file '%s': %s\n", resolved, g_strerror ( err ) );
+                else baseui_error ( "Can't write file '%s': %s", resolved, strerror ( err ) );
+            };
             ok = 0;
         };
 
     } else {
-        baseui_error ( "Can't open file '%s': %s", resolved, strerror ( errno ) );
+        const int err = errno;
+        media_unsaved_note ( MEDIA_UNSAVED_KIND_NONE, 0, resolved, "can't open the file: %s", g_strerror ( err ) );
+        if ( quiet ) fprintf ( stderr, "RAM disk: can't open file '%s': %s\n", resolved, g_strerror ( err ) );
+        else baseui_error ( "Can't open file '%s': %s", resolved, strerror ( err ) );
     };
     g_free ( resolved );
     return ok;
@@ -941,8 +959,12 @@ static int ramdisk_std_save_external ( void ) {
  * geometrie `user.size`, soubor `filepath`. Bez parametrů, aby se do
  * souboru uživatele nedala předat paměť nebo geometrie overlay (E23).
  * Odpojené médium, médium bez paměti a typy STD a ROM se neukládají.
- * @return 1 = uloženo, nebo není co ukládat; 0 = zápis selhal (ohlášeno
- *         přes baseui_error(), E26b R2).
+ * Při výslovném zahození (media_unsaved_discarding()) se paměť, kterou
+ * uložit nejde, zahodí: funkce vrátí 1 (řádek na stderr) a v témže zásahu
+ * už médium znovu neukládá (media_unsaved_discarded()).
+ * @return 1 = uloženo, nebo není co ukládat, nebo zahozeno; 0 = zápis
+ *         selhal (ohlášeno přes baseui_error(), E26b R2; poslední selhání
+ *         v media_unsaved_last()).
  */
 static int ramdisk_std_user_save ( void ) {
     const st_RAMDISKMEDIUM *u = &g_ramdisk.std.user;
@@ -954,7 +976,10 @@ static int ramdisk_std_user_save ( void ) {
      * (ramdisk_writer_file_state(); E26c S5): cesta "" by vedla na
      * konfigurační adresář a uložení by selhalo vždy */
     if ( !g_ramdisk.std.filepath || !g_ramdisk.std.filepath[0] ) return 1;
-    return ramdisk_save_backup_file ( u->memory, g_ramdisk.std.filepath, (unsigned) ramdisk_medium_len ( u ) );
+    if ( media_unsaved_discarded ( MEDIA_UNSAVED_KIND_MZ1R18, 0 ) ) return 1;
+    if ( ramdisk_save_backup_file ( u->memory, g_ramdisk.std.filepath, (unsigned) ramdisk_medium_len ( u ) ) ) return 1;
+    media_unsaved_note_kind ( MEDIA_UNSAVED_KIND_MZ1R18, 0 );
+    return media_unsaved_discard_failed ( MEDIA_UNSAVED_KIND_MZ1R18, 0, g_ramdisk.std.filepath ) ? 1 : 0;
 }
 
 
@@ -992,15 +1017,22 @@ static int ramdisk_pezik_writes_backup ( unsigned pezik_type ) {
 /**
  * @brief Uloží paměť připojeného Peziku do zálohy, pokud do ní zapisuje.
  * @param pezik_type RAMDISK_PEZIK_E8 nebo RAMDISK_PEZIK_68.
+ * Při výslovném zahození (media_unsaved_discarding()) se paměť, kterou
+ * uložit nejde, zahodí: funkce vrátí 1 (řádek na stderr) a v témže zásahu
+ * už Pezik znovu neukládá (media_unsaved_discarded()).
  * @return 1 = uloženo, nebo není co ukládat (odpojený, bez paměti, bez
- *         zálohy, záloha odpojená); 0 = zápis selhal (ohlášeno, E26b R2).
+ *         zálohy, záloha odpojená), nebo zahozeno; 0 = zápis selhal
+ *         (ohlášeno, E26b R2; poslední selhání v media_unsaved_last()).
  * @note Stav Peziku nemění.
  */
 static int ramdisk_pezik_flush ( unsigned pezik_type ) {
     const st_RAMDISKPEZIK *p = &g_ramdisk.pezik[pezik_type];
     if ( !p->connected || !p->memory || !ramdisk_pezik_writes_backup ( pezik_type ) ) return 1;
     if ( !p->filepath || !p->filepath[0] ) return 1;    /* bez zálohy (E26c S5) */
-    return ramdisk_save_backup_file ( p->memory, p->filepath, 8 * DEF_BANK_SIZE );
+    if ( media_unsaved_discarded ( MEDIA_UNSAVED_KIND_PEZIK, (int) pezik_type ) ) return 1;
+    if ( ramdisk_save_backup_file ( p->memory, p->filepath, 8 * DEF_BANK_SIZE ) ) return 1;
+    media_unsaved_note_kind ( MEDIA_UNSAVED_KIND_PEZIK, (int) pezik_type );
+    return media_unsaved_discard_failed ( MEDIA_UNSAVED_KIND_PEZIK, (int) pezik_type, p->filepath ) ? 1 : 0;
 }
 
 
@@ -1560,6 +1592,19 @@ int ramdisk_pezik_init_saves ( int pezik_type, int connect, int backuped, const 
 }
 
 
+int ramdisk_pezik_init_flushes ( int pezik_type, int connect, int backuped, const char *filepath ) {
+    if ( ramdisk_pezik_init_saves ( pezik_type, connect, backuped, filepath ) ) return 1;
+    /* Připojený Pezik, který zapisuje do zálohy, po změně zálohu
+     * nepoužívá (se zálohou -> bez zálohy, prázdná cesta): paměť zůstane,
+     * ale do dosavadní zálohy se už neuloží. Uloží se proto předem. Dřív
+     * (i 2.0.7) se poslední změny ztratily. */
+    const st_RAMDISKPEZIK *p = &g_ramdisk.pezik[pezik_type];
+    if ( !p->connected || !connect || !ramdisk_pezik_writes_backup ( (unsigned) pezik_type ) ) return 0;
+    const int new_backuped = ( filepath && filepath[0] ) ? backuped : PEZIK_BACKUPED_NO;
+    return ( new_backuped != PEZIK_BACKUPED_YES ) ? 1 : 0;
+}
+
+
 int ramdisk_pezik_flush_backup ( int pezik_type ) {
     return ramdisk_pezik_flush ( (unsigned) pezik_type );
 }
@@ -1567,7 +1612,7 @@ int ramdisk_pezik_flush_backup ( int pezik_type ) {
 
 int ramdisk_pezik_init ( int pezik_type, int connect, int portmask, int backuped, char *filepath ) {
     /* uložení předem: když selže, nic se nemění (E26b R2, E26c) */
-    if ( ramdisk_pezik_init_saves ( pezik_type, connect, backuped, filepath ) && !ramdisk_pezik_flush ( (unsigned) pezik_type ) ) {
+    if ( ramdisk_pezik_init_flushes ( pezik_type, connect, backuped, filepath ) && !ramdisk_pezik_flush ( (unsigned) pezik_type ) ) {
         return 0;
     };
     ramdisk_pezik_init_presaved ( pezik_type, connect, portmask, backuped, filepath );
@@ -1699,6 +1744,17 @@ void ramdisk_after_snapshot_load ( void ) {
 }
 
 
+/** @brief Soubor MZ-1R18 typu ROM ze staršího INI čekající na ROM Disk (ramdisk_take_legacy_rom_path()), NULL = žádný. */
+static char *s_legacy_rom_path;
+
+
+char *ramdisk_take_legacy_rom_path ( void ) {
+    char *p = s_legacy_rom_path;
+    s_legacy_rom_path = NULL;
+    return p;
+}
+
+
 void ramdisk_propagatecfg ( void *m, void *data ) {
     (void) data;
     
@@ -1725,6 +1781,21 @@ void ramdisk_propagatecfg ( void *m, void *data ) {
     en_RAMDISK_TYPE mr1r18_type = cfgmodule_get_element_keyword_value_by_name ( (CFGMOD *) m, "mr1r18_type" );
     en_RAMDISK_BANKMASK mr1r18_size = cfgmodule_get_element_keyword_value_by_name ( (CFGMOD *) m, "mr1r18_size" );
     char *mr1r18_filepath = cfgmodule_get_element_text_value_by_name ( (CFGMOD *) m, "mr1r18_filepath" );
+
+#if CFG_HWEXT_HAVE_ROMDISK
+    /* Typ ROM zrušen jen na stroji s ROM diskem (plán R1, R1b): MZ-1R18 =
+     * STD, soubor dostane ROM Disk (ramdisk_take_legacy_rom_path()); do INI
+     * se uloží STANDARD. Ostatní stroje typ ROM mají dál. */
+    if ( mr1r18_type == RAMDISK_TYPE_ROM ) {
+        g_free ( s_legacy_rom_path );
+        s_legacy_rom_path = NULL;
+        if ( mr1r18_pluged ) s_legacy_rom_path = g_strdup ( ( mr1r18_filepath && mr1r18_filepath[0] ) ? mr1r18_filepath : RAMDISK_DEFAULT_FILENAME );
+        g_message ( "RAM disk: MZ-1R18 type ROM is no longer supported, using an unbacked RAM disk%s",
+                    s_legacy_rom_path ? " (the file goes to the ROM Disk)" : "" );
+        mr1r18_type = RAMDISK_TYPE_STD;
+        cfgelement_set_keyword_value ( cfgmodule_get_element_by_name ( (CFGMOD *) m, "mr1r18_type" ), RAMDISK_TYPE_STD );
+    };
+#endif
 
     ramdisk_std_init ( mr1r18_pluged, mr1r18_type, mr1r18_size, mr1r18_filepath );
 }
@@ -1820,6 +1891,9 @@ void ramdisc_exit ( void ) {
         };
     };
     for ( i = 0; i < RAMDISK_WRITER_COUNT; i++ ) ramdisk_writer_forget ( i );
+    /* převedený soubor typu ROM, který ROM Disk nevyzvedl */
+    g_free ( s_legacy_rom_path );
+    s_legacy_rom_path = NULL;
 }
 
 

@@ -13,6 +13,11 @@
  * předání na stejnou adresu se čtením hned při předání a převzetí souboru,
  * který je zároveň obrazem overlay karty, Pezikem 0E8h.
  *
+ * media-unsaved M1 přidává vysunutí, výměnu a odpojení se změnami, které
+ * nejde uložit (odmítnutí s podkladem dialogu, device_request_take_unsaved()),
+ * výslovné zahození (device_request_submit_discard()) a Pezik se zálohou
+ * přepnutý na Pezik bez zálohy.
+ *
  * Každá buňka je jeden test; očekávaný výsledek je zapsaný u funkce
  * přechodu a vychází z invariantů (soubor mění jen zápis jeho vlastníka;
  * neúspěšný zásah nemění nic) a z pravidla dvou fází (E26c: zásah, který
@@ -775,11 +780,11 @@ static void d_change_file(en_DRV d, en_MODE m)
 /**
  * @brief D17 vložení jiného obrazu B přes A s vlastní změnou, B dočasně nečitelný.
  *
- * Očekávání: A dostane změnu (CACHED, DIRECT; zavření A), B se nevloží
- * a nikdy se nepřepíše (po odemčení beze změny). Mechanika zůstane
- * prázdná: vložení zavírá A dřív, než otevře B (chování masteru;
- * vysunutí a vložení přes neuložitelné změny odložil Michal 2026-12-05,
- * bod 2 rozhodnutí k E26; viz odložené buňky v devdoc).
+ * Očekávání (media-unsaved M1): zásah výměny nejdřív ověří, že B jde
+ * otevřít (fdc_drive_check_replace(), qdisk_check_replace()), a odmítne se:
+ * mechanika drží dál A i se změnou (dřív, v masteru `dd61bfc0f`, zůstala
+ * prázdná). Po vysunutí má A změnu (CACHED, DIRECT), B se nikdy nepřepíše
+ * (po odemčení beze změny).
  */
 static void d_change_file_locked(en_DRV d, en_MODE m)
 {
@@ -793,8 +798,12 @@ static void d_change_file_locked(en_DRV d, en_MODE m)
     lock_file(s_b);
     drv_insert_menu(d, s_b);
     int mounted = drv_mounted(d);
+    const char *name = (d == DRV_QD) ? g_qdisk.filename : g_fdc[FDC0].drive[0].filename;
+    int still_a = (strcmp(name, s_a) == 0);
     unlock_file(s_b);
-    TEST_ASSERT_FALSE_MESSAGE(mounted, "B is not inserted");
+    TEST_ASSERT_TRUE_MESSAGE(mounted && still_a, "A stays inserted, B is not inserted");
+    if (mode_has_copy(m))
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_WRITE, drv_read(d, OFF_OWN), "the change of A stays in memory");
     drv_eject(d);
     if (m == MODE_DISCARD) check_a((size_t) -1, 0, (size_t) -1, 0, "A after the change (discard)");
     else check_a(OFF_OWN, V_WRITE, (size_t) -1, 0, "A after the change: the change is saved");
@@ -805,6 +814,215 @@ static void d_change_file_locked(en_DRV d, en_MODE m)
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(b0, b1, b0_len, "B is unchanged");
     g_free(b0);
     g_free(b1);
+}
+
+/* ------------------------------------------------------------------ */
+/* media-unsaved M1: neuložitelné změny a výslovné zahození            */
+/* ------------------------------------------------------------------ */
+
+/** @brief Vysunutí jako volba Eject v menu (zásah); vrací rc zásahu. */
+static int drv_eject_menu(en_DRV d)
+{
+    if (d == DRV_QD) qdisk_request_umount();
+    else fdc_request_umount(FDC0, 0);
+    return poll_last_rc();
+}
+
+/** @brief Vložení jiného obrazu jako volba Open v menu (zásah); vrací rc zásahu. */
+static int drv_insert_menu_rc(en_DRV d, const char *path)
+{
+    if (d == DRV_QD) qdisk_request_mount(path, 0);
+    else fdc_request_mount(FDC0, 0, path);
+    return poll_last_rc();
+}
+
+/**
+ * @brief Vyzvedne odmítnutí kvůli neuložitelným změnám a ověří ho.
+ * @param u      Výstup.
+ * @param action Očekávaný zásah.
+ * @param kind   Očekávané médium.
+ * @param index  Očekávané číslo média.
+ * @param path   Očekávaný soubor (porovnává se konec cesty, záloha RAM disku je převedená).
+ */
+static void take_unsaved(st_DEVICE_REQ_UNSAVED *u, en_MEDIA_UNSAVED_ACTION action,
+                         en_MEDIA_UNSAVED_KIND kind, int index, const char *path)
+{
+    TEST_ASSERT_TRUE_MESSAGE(device_request_take_unsaved(u), "the refusal is recorded for the dialog");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(action, u->action, "refused action");
+    TEST_ASSERT_TRUE_MESSAGE(u->error.valid, "the save error is recorded");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(kind, u->error.kind, "medium");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(index, u->error.index, "medium number");
+    gchar *base = g_path_get_basename(path);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(u->error.path, base), "the file of the medium");
+    g_free(base);
+    TEST_ASSERT_TRUE_MESSAGE(u->error.reason[0] != 0, "the reason is recorded");
+    TEST_ASSERT_FALSE_MESSAGE(device_request_take_unsaved(u), "only one refusal");
+}
+
+/** @brief Zopakuje odmítnutý zásah s výslovným zahozením; vrací rc zásahu. */
+static int resubmit_discard(const st_DEVICE_REQ_UNSAVED *u)
+{
+    TEST_ASSERT_NOT_EQUAL_UINT32(0, device_request_submit_discard(u));
+    int rc = poll_last_rc();
+    st_DEVICE_REQ_UNSAVED again;
+    TEST_ASSERT_FALSE_MESSAGE(device_request_take_unsaved(&again), "the discard is not refused again");
+    return rc;
+}
+
+/** @brief Médium mechaniky pro záznam selhání. */
+static en_MEDIA_UNSAVED_KIND drv_kind(en_DRV d)
+{
+    return (d == DRV_QD) ? MEDIA_UNSAVED_KIND_QD : MEDIA_UNSAVED_KIND_FDD;
+}
+
+/**
+ * @brief D23 vysunutí s vlastní změnou, soubor jen pro čtení (U1).
+ *
+ * Očekávání: CACHED se odmítne (rc < 0, odmítnutí s médiem, souborem
+ * a důvodem pro dialog), obraz i změna zůstanou, INI drží cestu; po
+ * zpřístupnění souboru vysunutí změnu uloží. DIRECT (soubor otevřený pro
+ * zápis už při vložení) a DISCARD se vysunou bez odmítnutí.
+ * Na `dd61bfc0f` se CACHED vysunul a změnu ztratil.
+ */
+static void d_eject_unwritable(en_DRV d, en_MODE m)
+{
+    drv_insert(d, m, s_a);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, drv_write(d, OFF_OWN, V_WRITE));
+    set_readonly_attr(s_a, 1);
+    int rc = drv_eject_menu(d);
+    set_readonly_attr(s_a, 0);
+    if (m != MODE_CACHED) {
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, rc, "eject");
+        TEST_ASSERT_FALSE(drv_mounted(d));
+        if (m == MODE_DISCARD) check_a((size_t) -1, 0, (size_t) -1, 0, "after eject (discard)");
+        else check_a(OFF_OWN, V_WRITE, (size_t) -1, 0, "after eject (direct)");
+        return;
+    }
+    TEST_ASSERT_TRUE_MESSAGE(rc < 0, "the eject is refused");
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(&u, MEDIA_UNSAVED_ACTION_EJECT, drv_kind(d), 0, s_a);
+    TEST_ASSERT_TRUE_MESSAGE(drv_mounted(d), "the image stays inserted");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_WRITE, drv_read(d, OFF_OWN), "the change stays in memory");
+    check_a((size_t) -1, 0, (size_t) -1, 0, "the file is unchanged");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, drv_eject_menu(d), "eject after the file is writable");
+    TEST_ASSERT_FALSE(drv_mounted(d));
+    check_a(OFF_OWN, V_WRITE, (size_t) -1, 0, "after eject: the change is saved");
+}
+
+/**
+ * @brief D24 vysunutí s neuložitelnou změnou a výslovným zahozením (U2).
+ *
+ * Očekávání: zopakování s `discard_unsaved` (device_request_submit_discard())
+ * vysune, soubor zůstane beze změny i po zpřístupnění.
+ */
+static void d_eject_discard(en_DRV d, en_MODE m)
+{
+    drv_insert(d, m, s_a);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, drv_write(d, OFF_OWN, V_WRITE));
+    set_readonly_attr(s_a, 1);
+    int rc = drv_eject_menu(d);
+    TEST_ASSERT_TRUE_MESSAGE(rc < 0, "the eject is refused");
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(&u, MEDIA_UNSAVED_ACTION_EJECT, drv_kind(d), 0, s_a);
+    rc = resubmit_discard(&u);
+    set_readonly_attr(s_a, 0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, rc, "eject without saving");
+    TEST_ASSERT_FALSE_MESSAGE(drv_mounted(d), "ejected");
+    check_a((size_t) -1, 0, (size_t) -1, 0, "the change is discarded");
+}
+
+/**
+ * @brief D25 výměna A -> B s vlastní změnou, A jen pro čtení (U1), pak zahození (U2).
+ *
+ * Očekávání: výměna se odmítne (akce REPLACE), A zůstane vložené se změnou,
+ * B se nevloží; zopakování s zahozením vloží B, A je beze změny a B také.
+ * Na `dd61bfc0f` se B vložil a změna A se ztratila.
+ */
+static void d_change_unwritable(en_DRV d, en_MODE m)
+{
+    if (d == DRV_QD) make_file(s_b, 0x42, IMG_LEN);
+    else write_test_dsk(s_b);
+    gchar *b0 = NULL;
+    gsize b0_len = 0;
+    TEST_ASSERT_TRUE(g_file_get_contents(s_b, &b0, &b0_len, NULL));
+    drv_insert(d, m, s_a);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, drv_write(d, OFF_OWN, V_WRITE));
+    set_readonly_attr(s_a, 1);
+    int rc = drv_insert_menu_rc(d, s_b);
+    const char *name = (d == DRV_QD) ? g_qdisk.filename : g_fdc[FDC0].drive[0].filename;
+    int still_a = (strcmp(name, s_a) == 0);
+    TEST_ASSERT_TRUE_MESSAGE(rc < 0, "the replacement is refused");
+    TEST_ASSERT_TRUE_MESSAGE(drv_mounted(d) && still_a, "A stays inserted");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_WRITE, drv_read(d, OFF_OWN), "the change stays in memory");
+    if (d == DRV_FDD)
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(s_a, fdc_get_dsk_filepath(&g_fdc[FDC0], 0), "the drive keeps A");
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(&u, MEDIA_UNSAVED_ACTION_REPLACE, drv_kind(d), 0, s_a);
+    rc = resubmit_discard(&u);
+    set_readonly_attr(s_a, 0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, rc, "replace without saving");
+    name = (d == DRV_QD) ? g_qdisk.filename : g_fdc[FDC0].drive[0].filename;
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(s_b, name, "B is inserted");
+    drv_eject(d);
+    check_a((size_t) -1, 0, (size_t) -1, 0, "A: the change is discarded");
+    gchar *b1 = NULL;
+    gsize b1_len = 0;
+    TEST_ASSERT_TRUE(g_file_get_contents(s_b, &b1, &b1_len, NULL));
+    TEST_ASSERT_EQUAL_size_t(b0_len, b1_len);
+    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(b0, b1, b0_len, "B is unchanged");
+    g_free(b0);
+    g_free(b1);
+}
+
+/**
+ * @brief D26 zahození, když mezitím uložení zase jde: změna se uloží (U2).
+ *
+ * Výslovné zahození zahodí jen to, co uložit nejde (media_unsaved.h).
+ * Výměna A -> B se odmítne (A jen pro čtení), uživatel soubor zpřístupní
+ * a zvolí "Replace without saving". Očekávání: rc 0, B vložené, A má změnu.
+ */
+static void d_change_discard_writable(en_DRV d, en_MODE m)
+{
+    if (d == DRV_QD) make_file(s_b, 0x42, IMG_LEN);
+    else write_test_dsk(s_b);
+    drv_insert(d, m, s_a);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, drv_write(d, OFF_OWN, V_WRITE));
+    set_readonly_attr(s_a, 1);
+    TEST_ASSERT_TRUE_MESSAGE(drv_insert_menu_rc(d, s_b) < 0, "the replacement is refused");
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(&u, MEDIA_UNSAVED_ACTION_REPLACE, drv_kind(d), 0, s_a);
+    set_readonly_attr(s_a, 0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, resubmit_discard(&u), "replace without saving");
+    const char *name = (d == DRV_QD) ? g_qdisk.filename : g_fdc[FDC0].drive[0].filename;
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(s_b, name, "B is inserted");
+    drv_eject(d);
+    check_a(OFF_OWN, V_WRITE, (size_t) -1, 0, "A: the change is saved");
+}
+
+/**
+ * @brief D27 odpojení Quick Disku (volba Not connected) s neuložitelnou změnou (U1, U2).
+ *
+ * Očekávání: odmítnutí (akce DISCONNECT), mechanika připojená s obrazem
+ * a změnou; zopakování se zahozením odpojí, soubor beze změny.
+ */
+static void d_qd_disconnect_unwritable(en_DRV d, en_MODE m)
+{
+    (void) d;
+    drv_insert(DRV_QD, m, s_a);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, drv_write(DRV_QD, OFF_OWN, V_WRITE));
+    set_readonly_attr(s_a, 1);
+    qdisk_request_set_connection(QDISK_REQ_DISCONNECTED);
+    int rc = poll_last_rc();
+    TEST_ASSERT_TRUE_MESSAGE(rc < 0, "the disconnect is refused");
+    TEST_ASSERT_TRUE_MESSAGE(g_qdisk.connected == QDISK_CONNECTED, "still connected");
+    TEST_ASSERT_TRUE_MESSAGE(drv_mounted(DRV_QD), "the image stays inserted");
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(&u, MEDIA_UNSAVED_ACTION_DISCONNECT, MEDIA_UNSAVED_KIND_QD, 0, s_a);
+    rc = resubmit_discard(&u);
+    set_readonly_attr(s_a, 0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, rc, "disconnect without saving");
+    TEST_ASSERT_TRUE_MESSAGE(g_qdisk.connected != QDISK_CONNECTED, "disconnected");
+    check_a((size_t) -1, 0, (size_t) -1, 0, "the change is discarded");
 }
 
 /**
@@ -1139,6 +1357,203 @@ static void r_disconnect_unwritable(en_RD r)
     TEST_ASSERT_EQUAL_HEX8(V_WRITE, file_byte(s_a, 0));
 }
 
+/** @brief Médium RAM disku pro záznam selhání. */
+static en_MEDIA_UNSAVED_KIND rd_kind(en_RD r)
+{
+    return (r == RD_R18) ? MEDIA_UNSAVED_KIND_MZ1R18 : MEDIA_UNSAVED_KIND_PEZIK;
+}
+
+/** @brief Číslo média RAM disku pro záznam selhání. */
+static int rd_index(en_RD r)
+{
+    return (r == RD_R18) ? 0 : rd_slot(r);
+}
+
+/**
+ * @brief R10 odpojení se zálohou jen pro čtení a výslovným zahozením (U2).
+ *
+ * Očekávání: odpojení se odmítne (akce DISCONNECT, médium a soubor A);
+ * zopakování se zahozením odpojí, A zůstane 31h.
+ * Na `dd61bfc0f` výslovné zahození neexistovalo.
+ */
+static void r_disconnect_discard(en_RD r)
+{
+    rd_setup_a(r);
+    set_readonly_attr(s_a, 1);
+    TEST_ASSERT_TRUE_MESSAGE(rd_disconnect(r) < 0, "the disconnect is refused");
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(&u, MEDIA_UNSAVED_ACTION_DISCONNECT, rd_kind(r), rd_index(r), s_a);
+    int rc = resubmit_discard(&u);
+    set_readonly_attr(s_a, 0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, rc, "disconnect without saving");
+    TEST_ASSERT_FALSE_MESSAGE(rd_connected(r), "disconnected");
+    check_fill(s_a, rd_len(r), rd_len(r), 0x31, 0x31, "A is unchanged");
+}
+
+/**
+ * @brief R11 změna zálohy A -> B, A jen pro čtení, pak výslovné zahození (U2).
+ *
+ * Očekávání: změna se odmítne (akce CHANGE), paměť A (5Ah) a cesta A
+ * zůstanou; zopakování se zahozením připojí B (42h), A zůstane 31h.
+ */
+static void r_change_unwritable_discard(en_RD r)
+{
+    rd_setup_a(r);
+    make_file(s_b, 0x42, rd_len(r));
+    set_readonly_attr(s_a, 1);
+    TEST_ASSERT_TRUE_MESSAGE(rd_select(r, s_b) < 0, "the change is refused");
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(s_a, rd_path(r), "the backup path (INI) is A");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_WRITE, rd_mem(r)[0], "the memory is kept");
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(&u, MEDIA_UNSAVED_ACTION_CHANGE, rd_kind(r), rd_index(r), s_a);
+    int rc = resubmit_discard(&u);
+    set_readonly_attr(s_a, 0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, rc, "change without saving");
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(s_b, rd_path(r), "the backup path is B");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x42, rd_mem(r)[0], "the memory holds B");
+    TEST_ASSERT_EQUAL_INT(0, rd_disconnect(r));
+    check_fill(s_a, rd_len(r), rd_len(r), 0x31, 0x31, "A is unchanged");
+    check_fill(s_b, rd_len(r), rd_len(r), 0x42, 0x42, "B after disconnect");
+}
+
+/**
+ * @brief R12 Pezik se zálohou přepnutý na Pezik bez zálohy (U3, okno Pezik Settings).
+ *
+ * Očekávání: rc 0, Pezik připojený bez zálohy s pamětí (5Ah), dosavadní
+ * záloha A má poslední zápis 5Ah; odpojení A už nemění.
+ * Na `dd61bfc0f` měla A dál 31h (poslední změny se ztratily).
+ */
+static void r_pezik_backup_off(en_RD r)
+{
+    rd_setup_a(r);
+    ramdisk_request_pezik_init(rd_slot(r), 1, 1, PEZIK_BACKUPED_NO, s_a, false);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, poll_last_rc(), "switch to no backup");
+    TEST_ASSERT_TRUE(rd_connected(r));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(PEZIK_BACKUPED_NO, g_ramdisk.pezik[rd_slot(r)].backuped, "without backup");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_WRITE, rd_mem(r)[0], "the memory is kept");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_WRITE, file_byte(s_a, 0), "A has the last write");
+    rd_mem(r)[0] = V_OWN;
+    TEST_ASSERT_EQUAL_INT(0, rd_disconnect(r));
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_WRITE, file_byte(s_a, 0), "A is no longer written");
+}
+
+/**
+ * @brief R13 jako R12 přes nastavení při startu (ramdisk_pezik_init(), INI) a s prázdnou cestou (U3).
+ *
+ * Očekávání: návrat 1, A má 5Ah, Pezik dál připojený bez zálohy.
+ */
+static void r_pezik_backup_off_ini(en_RD r)
+{
+    rd_setup_a(r);
+    char empty[1] = "";
+    TEST_ASSERT_EQUAL_INT(1, ramdisk_pezik_init(rd_slot(r), RAMDISK_CONNECTED, 1, PEZIK_BACKUPED_YES, empty));
+    TEST_ASSERT_TRUE(rd_connected(r));
+    TEST_ASSERT_EQUAL_INT(PEZIK_BACKUPED_NO, g_ramdisk.pezik[rd_slot(r)].backuped);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_WRITE, file_byte(s_a, 0), "A has the last write");
+}
+
+/**
+ * @brief R14 Pezik se zálohou jen pro čtení přepnutý na Pezik bez zálohy (U3 s U2).
+ *
+ * Očekávání: změna se odmítne (akce CHANGE), Pezik dál se zálohou A;
+ * zopakování se zahozením přepne na Pezik bez zálohy, paměť (5Ah) zůstane,
+ * A zůstane 31h.
+ */
+static void r_pezik_backup_off_unwritable(en_RD r)
+{
+    rd_setup_a(r);
+    set_readonly_attr(s_a, 1);
+    ramdisk_request_pezik_init(rd_slot(r), 1, 1, PEZIK_BACKUPED_NO, s_a, false);
+    TEST_ASSERT_TRUE_MESSAGE(poll_last_rc() < 0, "the change is refused");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(PEZIK_BACKUPED_YES, g_ramdisk.pezik[rd_slot(r)].backuped, "still with backup");
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(&u, MEDIA_UNSAVED_ACTION_CHANGE, rd_kind(r), rd_index(r), s_a);
+    int rc = resubmit_discard(&u);
+    set_readonly_attr(s_a, 0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, rc, "change without saving");
+    TEST_ASSERT_EQUAL_INT(PEZIK_BACKUPED_NO, g_ramdisk.pezik[rd_slot(r)].backuped);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_WRITE, rd_mem(r)[0], "the memory is kept");
+    check_fill(s_a, rd_len(r), rd_len(r), 0x31, 0x31, "A is unchanged");
+}
+
+/**
+ * @brief R15 Memory Disk > Not Connected: jedno médium nejde uložit, druhé ano (U2).
+ *
+ * MZ-1R18 se zálohou A (jen pro čtení) a Pezik 68h se zálohou B.
+ * Očekávání: odpojení se odmítne a nic se neodpojí; zahození odpojí obě,
+ * Pezik svou paměť do B uloží (co jde uložit, uloží se), A zůstane 31h.
+ */
+static void r_disconnect_all_partial(en_RD r)
+{
+    (void) r;
+    rd_setup_a(RD_R18);
+    make_file(s_b, 0x42, PEZIK_LEN);
+    TEST_ASSERT_EQUAL_INT(0, rd_select(RD_P68, s_b));
+    rd_mem(RD_P68)[0] = V_OWN;
+    set_readonly_attr(s_a, 1);
+    ramdisk_request_disconnect_all();
+    TEST_ASSERT_TRUE_MESSAGE(poll_last_rc() < 0, "the disconnect is refused");
+    TEST_ASSERT_TRUE(rd_connected(RD_R18) && rd_connected(RD_P68));
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(&u, MEDIA_UNSAVED_ACTION_DISCONNECT, MEDIA_UNSAVED_KIND_MZ1R18, 0, s_a);
+    int rc = resubmit_discard(&u);
+    set_readonly_attr(s_a, 0);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_FALSE(rd_connected(RD_R18) || rd_connected(RD_P68));
+    check_fill(s_a, IMG_LEN, IMG_LEN, 0x31, 0x31, "A is unchanged");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_OWN, file_byte(s_b, 0), "the Pezik is saved");
+}
+
+/**
+ * @brief R16 Memory Disk > Not Connected: dvě média nejde uložit (M1b).
+ *
+ * MZ-1R18 se zálohou A a Pezik 68h se zálohou B, obě jen pro čtení.
+ * Očekávání: odpojení se odmítne a dialog ukáže první médium, které uložit
+ * nešlo (Pezik 68h, B). Zahození jen jeho změn zásah znovu odmítne kvůli
+ * MZ-1R18 (A) a nezmění nic: oba RAM disky připojené s pamětí. Teprve
+ * zahození i MZ-1R18 odpojí oba; A i B beze změny.
+ * Na `34cad7474` první zahození odpojilo i MZ-1R18, jehož dialog uživatel
+ * neviděl.
+ */
+static void r_disconnect_all_two_unwritable(en_RD r)
+{
+    (void) r;
+    rd_setup_a(RD_R18);
+    make_file(s_b, 0x42, PEZIK_LEN);
+    TEST_ASSERT_EQUAL_INT(0, rd_select(RD_P68, s_b));
+    rd_mem(RD_P68)[0] = V_OWN;
+    set_readonly_attr(s_a, 1);
+    set_readonly_attr(s_b, 1);
+    ramdisk_request_disconnect_all();
+    int rc1 = poll_last_rc();
+    st_DEVICE_REQ_UNSAVED u1, u2;
+    take_unsaved(&u1, MEDIA_UNSAVED_ACTION_DISCONNECT, MEDIA_UNSAVED_KIND_PEZIK, RAMDISK_PEZIK_68, s_b);
+    TEST_ASSERT_NOT_EQUAL_UINT32(0, device_request_submit_discard(&u1));
+    int rc2 = poll_last_rc();
+    int conn2 = rd_connected(RD_R18) && rd_connected(RD_P68);
+    int mem2 = conn2 && (rd_mem(RD_R18)[0] == V_WRITE) && (rd_mem(RD_P68)[0] == V_OWN);
+    bool again = device_request_take_unsaved(&u2);
+    int rc3 = -99;
+    if (again) {
+        TEST_ASSERT_NOT_EQUAL_UINT32(0, device_request_submit_discard(&u2));
+        rc3 = poll_last_rc();
+    }
+    set_readonly_attr(s_a, 0);
+    set_readonly_attr(s_b, 0);
+    TEST_ASSERT_TRUE_MESSAGE(rc1 < 0, "the disconnect is refused");
+    TEST_ASSERT_TRUE_MESSAGE(rc2 < 0, "discarding only the Pezik is refused because of the MZ-1R18");
+    TEST_ASSERT_TRUE_MESSAGE(conn2, "both RAM disks stay connected");
+    TEST_ASSERT_TRUE_MESSAGE(mem2, "both memories stay");
+    TEST_ASSERT_TRUE_MESSAGE(again, "a new refusal for the MZ-1R18");
+    TEST_ASSERT_EQUAL_INT(MEDIA_UNSAVED_KIND_MZ1R18, u2.error.kind);
+    TEST_ASSERT_TRUE_MESSAGE(u2.args.discard.mask[MEDIA_UNSAVED_KIND_PEZIK] & (1u << RAMDISK_PEZIK_68),
+                             "the Pezik discard chosen before is kept");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, rc3, "discarding both disconnects");
+    TEST_ASSERT_FALSE(rd_connected(RD_R18) || rd_connected(RD_P68));
+    check_fill(s_a, IMG_LEN, IMG_LEN, 0x31, 0x31, "A is unchanged");
+    check_fill(s_b, PEZIK_LEN, PEZIK_LEN, 0x42, 0x42, "B is unchanged");
+}
+
 /**
  * @brief Příprava převzetí RAM diskem: Quick Disk zapisuje A, RAM disk ustoupí (start z INI).
  */
@@ -1412,6 +1827,11 @@ DCELL2(discard_switch, DISCARD)
 DCELL6(eject_dirty)
 DCELL6(change_file)
 DCELL6(change_file_locked)
+DCELL6(eject_unwritable)
+DCELL2(eject_discard, CACHED)
+DCELL2(change_unwritable, CACHED)
+DCELL2(change_discard_writable, CACHED)
+DCELL(qd_disconnect_unwritable, qd, CACHED)
 DCELL6(unprotect_fs_readonly)
 DCELL6(protect_other_unprotect)
 DCELL(shared_updated_takeover, fdd, CACHED)
@@ -1441,6 +1861,15 @@ RCELL(handover_qd_direct, R18)
 RCELL(card_overlay_settings, PE8)
 RCELL(card_overlay_menu, PE8)
 RCELL3(change_eacces)
+RCELL3(disconnect_discard)
+RCELL3(change_unwritable_discard)
+RCELL(pezik_backup_off, P68)
+RCELL(pezik_backup_off, PE8)
+RCELL(pezik_backup_off_ini, P68)
+RCELL(pezik_backup_off_unwritable, P68)
+RCELL(pezik_backup_off_unwritable, PE8)
+RCELL(disconnect_all_partial, R18)
+RCELL(disconnect_all_two_unwritable, R18)
 
 
 /* ------------------------------------------------------------------ */
@@ -1560,6 +1989,21 @@ int main(int argc, char **argv)
     RUN_TEST(test_card_overlay_settings_PE8);
     RUN_TEST(test_card_overlay_menu_PE8);
     RUNR3(change_eacces);
+    /* media-unsaved M1 */
+    RUN6(eject_unwritable);
+    RUN2(eject_discard, CACHED);
+    RUN2(change_unwritable, CACHED);
+    RUN2(change_discard_writable, CACHED);
+    RUN_TEST(test_qd_disconnect_unwritable_qd_CACHED);
+    RUNR3(disconnect_discard);
+    RUNR3(change_unwritable_discard);
+    RUN_TEST(test_pezik_backup_off_P68);
+    RUN_TEST(test_pezik_backup_off_PE8);
+    RUN_TEST(test_pezik_backup_off_ini_P68);
+    RUN_TEST(test_pezik_backup_off_unwritable_P68);
+    RUN_TEST(test_pezik_backup_off_unwritable_PE8);
+    RUN_TEST(test_disconnect_all_partial_R18);
+    RUN_TEST(test_disconnect_all_two_unwritable_R18);
     int result = UNITY_END();
 
     GDir *dir = g_dir_open(s_dir, 0, NULL);

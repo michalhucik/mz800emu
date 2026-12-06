@@ -31,14 +31,19 @@
  *
  * Runtime na SD (R5): manažer V2.11b pro MZ-800 (`mgr800.mzf`) a `mzfloader.cfg`
  * s cestou k manažeru; vestavěné MZF je kopie v tomto modulu. Manažer po resetu
- * zavádí zavaděč karty SROM (uc3_037_srom.c) z F8h/F9h a A8h/A9h, když je zapnutá
- * volba emulátoru `boot_srom` (E18, výchozí vypnutá). Jinak (a vždy na výběr
+ * zavádí zavaděč karty SROM (uc3_037_srom.c) z F8h/F9h a A8h/A9h, když je
+ * ROM Disk ve stavu Unicard (romdisk.h, plán R1; dřív volba `boot_srom`, E18,
+ * výchozí vypnuto). Jinak (a vždy na výběr
  * v menu Quick Disku) se manažer zavádí přes Quick Disk (RESET a Q) zavaděčem
  * `mzfloader.mzq`: tentýž `SROM_code` zabalený do MZF a MZQ
  * (uc3_037_srom_loader_mzf(); na skutečné kartě takový soubor není). Runtime ho
  * vytvoří, chybí-li na SD, vloží se z paměti (fallback_loader). Aby IPL ROM došla
  * k RAM disku, řadič FDC karty při prázdné mechanice A hlásí v detekci FD jinou
- * hodnotu registru stopy (uc3_037_fdc_track_read(); na volbě nezávisí).
+ * hodnotu registru stopy (uc3_037_fdc_track_read()). Emulátor to dělá jen se
+ * zapnutou volbou `[UNICARD] fdc_hide_empty`: řadič FDC je v emulátoru
+ * zařízení emulátoru (WD279x, R4), ne řadič karty, a bez volby do něj karta
+ * nezasahuje (rozhodnutí Michala 2026-12-06; vědomá odchylka od karty, viz
+ * docs).
  */
 
 #include <stdio.h>
@@ -98,11 +103,19 @@ static void uc3_037_connect ( void ) {
  * Firmware v tu chvíli "lže" FFh, když je mechanika A prázdná nebo na SD je
  * `/unicard/fd0disabled.cfg`: IPL pak disketu nevidí a pokračuje RAM diskem,
  * tedy zavaděčem SROM. Jinak čtení obslouží řadič (WD279x emulátoru, R4).
+ *
+ * Vědomá odchylka od karty: emulátor "lže" jen se zapnutou volbou
+ * `[UNICARD] fdc_hide_empty` (unicard_get_fdc_hide_empty_active(), platí do
+ * resetu MZ; nezávislá na ROM disku). Bez ní je WD279x zařízení emulátoru,
+ * karta ho nemění a IPL ukáže Floppy i s prázdnou mechanikou A, stejně jako
+ * s firmwarem uc1 (rozhodnutí Michala 2026-12-06). `fd0disabled.cfg` se pak
+ * také nečte.
  * @param addr Celá adresa portu.
  * @param data Výstup: FFh při "lži".
  * @return UNICARD_FW_PORT_DATA při "lži", jinak UNICARD_FW_PORT_NOT_MINE.
  */
 static en_UNICARD_FW_PORT uc3_037_fdc_track_read ( uint16_t addr, uint8_t *data ) {
+    if ( !unicard_get_fdc_hide_empty_active ( ) ) return UNICARD_FW_PORT_NOT_MINE;
     uint8_t track = 0;
     int drive0 = 0;
     uint8_t port = unicard_host_fdc_track ( &track, &drive0 );
@@ -351,6 +364,7 @@ const st_UNICARD_FW_DESC g_unicard_fw_uc3_037 = {
     .mirror_ports = 1,
     .network_port = 1,
     .card_boot_loader = 1,
+    .fdc_hide_empty = 1,
     .available_on = uc3_037_available_on,
     .connect = uc3_037_connect,
     .disconnect = uc3_037_disconnect,

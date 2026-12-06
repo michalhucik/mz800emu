@@ -1,0 +1,267 @@
+/*
+ * File:   romdisk.h
+ * Author: Michal Hucik <hucik@ordoz.com>
+ *
+ * ----------------------------- License -------------------------------------
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * @file romdisk.h
+ * @brief ROM Disk: kazeta SRAM/ROM na portech 0F8h až 0FAh nebo 0A8h až 0AAh (jen MZ-800).
+ *
+ * Zařízení se sekvenčním přístupem podle báze (`hw/22-ramdisk.md`, oddíl
+ * SRAM a "ROMdisk vs RAMdisk"): IN na bázi = REWIND (ukazatel na 0), IN na
+ * bázi + 1 = bajt na ukazateli a ukazatel + 1, OUT na bázi + 2 = zápis, který
+ * u ROM nemá účinek. Báze je 0F8h, nebo 0A8h (propojka na kazetě). IPL po
+ * resetu zkouší jen 0F8h a program zavede jen s bajtem 0 = 0A5h (zápis 0A5h
+ * a zpětné čtení v `@???RD`); na 0A8h ho spustí až příkaz monitoru `EB`.
+ *
+ * Tři stavy (rozhodnutí Michala 2026-12-06, plán R1):
+ * - ROMDISK_STATE_DISCONNECTED: porty jsou volné (MZ-1R18, nebo duch sběrnice);
+ * - ROMDISK_STATE_CONNECTED: obsah dává obraz uživatele (soubor jen pro
+ *   čtení); na 0F8h až 0FAh má přednost před MZ-1R18, který tam pak není;
+ * - ROMDISK_STATE_UNICARD: obsah podává karta Unicard (zavaděč SROM firmwaru
+ *   uc3 0.37). Porty dostane karta, za ní jako dřív MZ-1R18. Zavádění kartou
+ *   (st_UNICARD.boot_srom_active) se uplatní při příštím resetu MZ nebo
+ *   připojení karty. Jen v tomto stavu karta smí na 0A8h, 0A9h a 0F8h až 0FAh.
+ *
+ * Stav ROMDISK_STATE_UNICARD nahrazuje volbu `[UNICARD] boot_srom`, typ
+ * ROMDISK_STATE_CONNECTED nahrazuje typ "ROM" u MZ-1R18. Převody starších INI
+ * a snapshotů popisuje romdisk.c.
+ *
+ * Velikost obrazu: nejvýš ROMDISK_IMAGE_MAX bajtů. Ukazatel je 16bitový
+ * a za koncem 64 KB přeteče na 0, za koncem souboru se čte FFh. Báze šířku
+ * ukazatele ani obsah za koncem paměti kazety neuvádí; obojí je model
+ * emulátoru `[neověřeno]`, převzatý z typu ROM u MZ-1R18 (port 0F9h čte
+ * banku 0 s 16bitovým ukazatelem, ramdisk.c).
+ *
+ * Vlákna: stav mění jen emu vlákno (INI při startu, zásahy romdisk_request.h,
+ * MCP přes dbgapi, snapshot); UI čte pod device_state_lock().
+ */
+
+#ifndef ROMDISK_H
+#define ROMDISK_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include <stdint.h>
+#include <glib.h>
+
+#include "mzarch/mzarch_config.h"
+
+
+    /** @brief Nejvyšší velikost obrazu ROM disku v bajtech (16bitový ukazatel, model `[neověřeno]`). */
+#define ROMDISK_IMAGE_MAX       0x10000u
+
+    /** @brief Báze portů 0F8h (IPL po resetu zkouší jen ji). */
+#define ROMDISK_BASE_F8         0xF8u
+    /** @brief Alternativní báze portů 0A8h (jen příkaz monitoru `E`). */
+#define ROMDISK_BASE_A8         0xA8u
+
+
+    /**
+     * @brief Stav zařízení ROM Disk.
+     */
+    typedef enum en_ROMDISK_STATE {
+        ROMDISK_STATE_DISCONNECTED = 0, /**< Odpojeno: porty volné (výchozí). */
+        ROMDISK_STATE_CONNECTED = 1,    /**< Obraz uživatele jen pro čtení na zvolené bázi. */
+        ROMDISK_STATE_UNICARD = 2,      /**< Obsah podává karta Unicard (zavaděč SROM). */
+        ROMDISK_STATE_COUNT             /**< Počet stavů (není stav). */
+    } en_ROMDISK_STATE;
+
+
+    /**
+     * @brief Kdo obslouží přístup na port (romdisk_port_read(), romdisk_port_write()).
+     */
+    typedef enum en_ROMDISK_PORT {
+        ROMDISK_PORT_NOT_MINE = 0,  /**< ROM Disk port nemá: přístup patří dalším zařízením (MZ-1R18), jinak duch sběrnice. */
+        ROMDISK_PORT_DATA = 1,      /**< Čtení: na sběrnici je bajt `*data`. */
+        ROMDISK_PORT_NO_DATA = 2    /**< Přístup převzat, data nikdo nebudí (čtení vrátí ducha sběrnice). */
+    } en_ROMDISK_PORT;
+
+
+    /**
+     * @brief Stav zařízení ROM Disk (globální g_romdisk).
+     *
+     * Invarianty po romdisk_init(): `filepath` není NULL ("" = bez souboru);
+     * `image` má ROMDISK_IMAGE_MAX bajtů, za `image_size` jsou FFh;
+     * `base` je ROMDISK_BASE_F8 nebo ROMDISK_BASE_A8. Paměť i řetězec patří
+     * modulu. Obraz se čte ze souboru při volbě souboru, při startu a při
+     * přechodu do stavu ROMDISK_STATE_CONNECTED; zařízení do souboru nikdy
+     * nezapisuje.
+     */
+    typedef struct st_ROMDISK {
+        en_ROMDISK_STATE state; /**< Stav zařízení. */
+        unsigned base;          /**< Báze portů (0F8h nebo 0A8h); platí ve stavu ROMDISK_STATE_CONNECTED. */
+        char *filepath;         /**< Soubor obrazu v UTF-8 (relativní vůči cfg_dir nebo absolutní), "" = žádný. */
+        uint8_t *image;         /**< Obraz (ROMDISK_IMAGE_MAX bajtů). */
+        uint32_t image_size;    /**< Počet bajtů načtených ze souboru (0 = soubor chybí nebo není zvolen). */
+        uint16_t pointer;       /**< Ukazatel čtení (REWIND ho nuluje, čtení a zápis ho zvyšují). */
+    } st_ROMDISK;
+
+    extern st_ROMDISK g_romdisk;
+
+
+    /**
+     * @brief Zaregistruje modul INI `[ROMDISK]`, načte nastavení, převede starší INI a načte obraz.
+     *
+     * Klíče: `state` (DISCONNECTED, CONNECTED, UNICARD; chybí-li, rozhodnou
+     * starší klíče), `base` (F8, A8), `filepath`. Převod starších INI:
+     * MZ-1R18 s typem "ROM" (ramdisk_take_legacy_rom_path()) dá stav
+     * CONNECTED se stejným souborem na bázi 0F8h; `[UNICARD] boot_srom = 1`
+     * rozhodne až unicard_init() přes háček romdisk_unicard_ini_hook()
+     * a dá stav UNICARD (má přednost před převedeným typem ROM).
+     * @pre Emu vlákno při startu, po ramdisk_init() a před unicard_init().
+     * @post g_romdisk splňuje invarianty st_ROMDISK.
+     */
+    extern void romdisk_init ( void );
+
+    /**
+     * @brief Uvolní paměť zařízení při ukončení emulátoru (soubor se nezapisuje).
+     */
+    extern void romdisk_exit ( void );
+
+    /**
+     * @brief Nastaví stav zařízení (menu, MCP).
+     *
+     * Do stavu ROMDISK_STATE_CONNECTED se obraz znovu načte ze souboru
+     * `filepath` (chybějící soubor = prázdný obraz FFh). Stav
+     * ROMDISK_STATE_UNICARD i jeho opuštění se předá kartě
+     * (unicard_set_boot_srom(); prvek INI `[UNICARD] boot_srom` dál nese
+     * stejnou hodnotu kvůli starším verzím emulátoru). Ukazatel se nuluje.
+     * @param state Nový stav.
+     * @return 0 = nastaveno; -1 = neplatný stav.
+     * @pre Emu vlákno (zásah romdisk_request_set_state(), dbgapi).
+     * @post Prvek INI `[ROMDISK] state` odpovídá stavu.
+     */
+    extern int romdisk_set_state ( en_ROMDISK_STATE state );
+
+    /**
+     * @brief Nastaví bázi portů (0F8h nebo 0A8h).
+     * @param base ROMDISK_BASE_F8 nebo ROMDISK_BASE_A8.
+     * @return 0 = nastaveno; -1 = neplatná báze.
+     * @pre Emu vlákno.
+     * @post Prvek INI `[ROMDISK] base` odpovídá bázi.
+     */
+    extern int romdisk_set_base ( unsigned base );
+
+    /**
+     * @brief Zvolí soubor obrazu a načte ho (stav se nemění).
+     *
+     * Soubor delší než ROMDISK_IMAGE_MAX se načte jen do této délky
+     * a ohlásí se varování. Neexistující soubor dá prázdný obraz (FFh)
+     * a hlášení. Ukazatel se nuluje.
+     * @param path Cesta v UTF-8 (zkopíruje se); NULL nebo "" = bez souboru.
+     * @return 0 = obraz načten (i prázdný bez souboru); -1 = soubor nejde
+     *         přečíst (obraz je prázdný, cesta se i tak uloží).
+     * @pre Emu vlákno.
+     * @post Prvek INI `[ROMDISK] filepath` odpovídá cestě.
+     */
+    extern int romdisk_set_file ( const char *path );
+
+    /**
+     * @brief Smí uživatel zvolit stav ROMDISK_STATE_UNICARD?
+     *
+     * Jen s připojenou kartou, jejíž firmware má zavaděč karty
+     * (st_UNICARD_FW_DESC.card_boot_loader, uc3 0.37).
+     * @return 1 ano, 0 ne.
+     */
+    extern int romdisk_unicard_available ( void );
+
+    /**
+     * @brief Čtení CPU z portu, který obsluha portů nabízí ROM disku.
+     *
+     * Stav CONNECTED: báze = REWIND (data nebudí), báze + 1 = bajt obrazu.
+     * Stav UNICARD: porty 0A8h, 0A9h, 0F8h, 0F9h nabídne kartě
+     * (unicard_port_read_ex()). Jinak ROMDISK_PORT_NOT_MINE.
+     * @param addr Celá adresa portu.
+     * @param data Výstup: bajt (jen při ROMDISK_PORT_DATA).
+     * @return Kdo přístup obslouží.
+     * @pre Emu vlákno.
+     */
+    extern en_ROMDISK_PORT romdisk_port_read ( uint16_t addr, uint8_t *data );
+
+    /**
+     * @brief Zápis CPU na port, který obsluha portů nabízí ROM disku.
+     *
+     * Stav CONNECTED: báze + 2 = zápis bez účinku na obsah, ukazatel + 1
+     * (jako typ ROM u MZ-1R18; `[neověřeno]` na kazetě). Stav UNICARD: port
+     * 0FAh nabídne kartě (unicard_port_write_ex()). Jinak ROMDISK_PORT_NOT_MINE.
+     * @param addr Celá adresa portu.
+     * @param data Bajt.
+     * @return Kdo přístup obslouží.
+     * @pre Emu vlákno.
+     */
+    extern en_ROMDISK_PORT romdisk_port_write ( uint16_t addr, uint8_t data );
+
+    /**
+     * @brief Obsazuje ROM Disk (stav CONNECTED) port @p port_lsb?
+     * @param port_lsb Dolní bajt adresy portu.
+     * @return 1 ano, 0 ne.
+     */
+    extern int romdisk_port_is_mapped ( unsigned port_lsb );
+
+    /**
+     * @brief Háček pro unicard_init(): rozhodne o volbě `[UNICARD] boot_srom` ze staršího INI.
+     *
+     * INI s klíčem `[ROMDISK] state` rozhoduje samo (návrat = stav je
+     * UNICARD). Bez něj `boot_srom` = 1 přepne ROM Disk do stavu UNICARD
+     * a zapne `[UNICARD] fdc_hide_empty` (unicard_set_fdc_hide_empty()),
+     * jak se karta chovala dřív.
+     * @param ini_boot_srom Hodnota `[UNICARD] boot_srom` z INI.
+     * @return Hodnota, kterou má karta převzít do st_UNICARD.boot_srom.
+     * @pre Emu vlákno při startu, po romdisk_init().
+     */
+    extern int romdisk_unicard_ini_hook ( int ini_boot_srom );
+
+    /**
+     * @brief Text klíčového slova stavu pro INI a MCP ("DISCONNECTED", "CONNECTED", "UNICARD").
+     * @param state Stav.
+     * @return Statický řetězec; "" pro neplatný stav.
+     */
+    extern const char *romdisk_state_name ( en_ROMDISK_STATE state );
+
+    /**
+     * @brief Převede text (bez ohledu na velikost písmen) na stav.
+     * @param name "DISCONNECTED", "CONNECTED", "UNICARD".
+     * @return Stav, nebo -1 při neznámém textu.
+     */
+    extern int romdisk_state_from_name ( const char *name );
+
+    /**
+     * @brief Nastaví stav, bázi a ukazatel ze snapshotu bez zásahu do INI (snap_romdisk.c).
+     *
+     * Obraz (médium) se nemění: je to vlastnost hostitele jako u Quick Disku.
+     * Přechod do stavu CONNECTED bez načteného obrazu obraz načte ze souboru
+     * `filepath`. Volbu karty (st_UNICARD.boot_srom) nastaví bez zápisu do
+     * INI; volající připne hodnoty INI (snapshot_config_pin_ini_value()).
+     * @param state Stav ze snapshotu (neplatný = DISCONNECTED).
+     * @param base Báze ze snapshotu (neplatná = 0F8h).
+     * @param pointer Ukazatel ze snapshotu.
+     * @pre Emu vlákno při načítání snapshotu.
+     */
+    extern void romdisk_snapshot_apply ( unsigned state, unsigned base, unsigned pointer );
+
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* ROMDISK_H */

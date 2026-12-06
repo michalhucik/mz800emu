@@ -14,7 +14,7 @@ skutečné karty liší, je v oddílu [Rozdíly proti skutečné kartě](#rozdí
 | Firmware | Stroj | Manažer na SD | Zavedení manažeru |
 |----------|-------|---------------|-------------------|
 | uc1 (rev.60) | MZ-800 (výchozí) | V2.4 | z Quick Disku (RESET a Q) |
-| uc3 (v0.37) | MZ-800 | V2.11b | z Quick Disku (RESET a Q); s volbou **Load manager after reset (SROM)** zavaděčem karty po resetu jako skutečná karta |
+| uc3 (v0.37) | MZ-800 | V2.11b | z Quick Disku (RESET a Q); s ROM diskem ve stavu **Unicard** zavaděčem karty po resetu jako skutečná karta |
 | uc3 (v0.26) | MZ-700, MZ-1500 | V2.11b | z Quick Disku (RESET a Q) |
 
 Firmware se volí v menu **HW & Devices > Unicard > Firmware: ...** (na
@@ -103,8 +103,9 @@ soubor, který místo obsadí až zápisem dat.
 
 **Všechny firmwary (výchozí):** s připojenou kartou je Quick Disk přepnutý
 na zavaděč Unicard (viz [qdisk.md](qdisk.md)) a manažer se zavede klávesou Q
-po resetu. Bez RAM disku MZ-1R18 čte IPL ROM Quick Disk hned po resetu
-a manažer se zavede i bez klávesy. Zavaděč pro Quick Disk (soubor
+po resetu (s připojeným řadičem FDC IPL nejdřív zkusí disketu, "Make ready FD",
+a Q stisknete až v menu). Bez řadiče FDC a bez RAM disku MZ-1R18 čte IPL
+ROM Quick Disk hned po resetu a manažer se zavede i bez klávesy. Zavaděč pro Quick Disk (soubor
 `unicard/mzfloader.mzq`) má u 0.37 v sobě tentýž krátký zavaděč, který
 skutečná karta podává jako RAM disk (`UC3SROM037`): přečte
 `unicard/mzfloader.cfg` a zavede program, na který ukazuje.
@@ -112,14 +113,30 @@ skutečná karta podává jako RAM disk (`UC3SROM037`): přečte
 **0.37 jako skutečná karta:** skutečná karta s firmwarem 0.37 zavede
 manažer po resetu sama: ohlásí se jako RAM disk s krátkým zavaděčem a IPL
 ROM ho bez klávesy spustí. Emulátor to ve výchozím nastavení nedělá
-(záměrná odchylka), aby karta nepřebírala zavádění: s kartou se pak po
-resetu chová IPL stejně jako bez ní (s výchozím RAM diskem MZ-1R18 bez
-platného obsahu vypíše `SRAM: check sum error` a nabídne Quick Disk, kazetu
-a monitor) a program z jiného média se zavede jako bez karty. Chování skutečné karty
-zapne **HW & Devices > Unicard > Load manager after reset (SROM)** (INI
-`boot_srom = 1`), třeba při vývoji pro kartu. Volba se uplatní při příštím
-resetu MZ (nebo připojení karty) a jde jen s firmwarem 0.37. Se zapnutou
-volbou:
+(záměrná odchylka): karta jen nastavuje média a do zařízení emulátoru
+nezasahuje, dokud to uživatel výslovně nezvolí. S kartou se pak po resetu
+chová IPL stejně jako bez ní (s výchozím RAM diskem MZ-1R18 bez platného
+obsahu vypíše `SRAM: check sum error` a nabídne Quick Disk, kazetu
+a monitor) a program z jiného média se zavede jako bez karty. Chování
+skutečné karty se zapíná dvěma samostatnými volbami:
+
+- **HW & Devices > ROM Disk > Unicard** (INI `[ROMDISK] state = UNICARD`,
+  viz [romdisk.md](romdisk.md)): karta podává zavaděč na portech 0F8h, 0F9h
+  (a 0A8h, 0A9h). Jen v tomto stavu karta na tyto porty sahá. Zavádění se
+  uplatní při příštím resetu MZ (nebo připojení karty) a jde jen
+  s firmwarem 0.37.
+- **HW & Devices > Unicard > Hide empty floppy drive A from IPL** (INI
+  `[UNICARD] fdc_hide_empty = 1`): IPL ROM nevidí disketovou jednotku, když je
+  mechanika A řadiče, který karta spravuje (**Managed FDC**), prázdná nebo
+  když je na kartě SD soubor `unicard/fd0disabled.cfg`. Skutečná karta tak IPL
+  pošle k RAM disku. Bez volby karta do řadiče FDC emulátoru nezasahuje a IPL
+  ukáže Floppy jako bez karty. Volba platí od příštího resetu MZ, jde jen
+  s firmwarem 0.37 (u ostatních je zašedlá) a na ROM disku nezávisí.
+
+Aby IPL zavedl manažer z ROM disku sám, nesmí najít řadič disket: buď
+zapněte obě volby a nechte mechaniku A prázdnou, nebo odpojte řadič FDC.
+Jinak IPL nejdřív zkusí disketu a skončí v menu. S ROM diskem ve stavu
+Unicard dále platí:
 
 - karta se jako RAM disk ohlásí, jen když je připojený RAM disk MZ-1R18
   (výchozí nastavení); bez něj se manažer po resetu nezavede a zavede ho
@@ -129,9 +146,14 @@ volbou:
 - obraz Quick Disku karty (`qd.cfg`) mechaniku převezme, nastavení Quick
   Disku v INI se nemění.
 
-Volba je ve snapshotu a v záznamu vstupů; při záznamu a přehrávání ji nejde
-změnit. Snapshoty a záznamy ze starších verzí (bez volby) běží se zavaděčem
-SROM, jako když vznikly.
+Starší INI s volbou **Load manager after reset (SROM)** (`[UNICARD]
+boot_srom = 1`) se při startu převede na ROM Disk ve stavu Unicard a zapne
+se i skrývání mechaniky A, takže karta zavádí jako dřív. Obě volby jsou ve
+snapshotu a v záznamu vstupů; při záznamu a přehrávání je nejde změnit.
+Snapshoty a záznamy ze starších verzí běží, jako když vznikly: s firmwarem
+0.37 dostanou vždy skrývání mechaniky A (starší verze ho dělaly vždy, bez
+ohledu na volbu) a se zapnutým `boot_srom` (u verzí před touto volbou vždy)
+i ROM Disk Unicard.
 
 ## Jednotky karty (0.37 a 0.26)
 
@@ -519,8 +541,11 @@ Firmware 0.37:
 
 - Zavaděč karty po resetu (RAM disk se zavaděčem na portech F8h a F9h)
   karta ve výchozím nastavení nepodává a manažer se zavádí z Quick Disku
-  (viz Zavedení manažeru, volba `boot_srom`). RAM disk karty podle
-  `ramdisc.cfg` obsluhuje i bez volby.
+  (viz Zavedení manažeru, ROM Disk ve stavu Unicard). Bez tohoto stavu karta
+  na porty 0A8h, 0A9h ani 0F8h až 0FAh nesahá. RAM disk karty podle
+  `ramdisc.cfg` obsluhuje i bez něj.
+- Prázdnou mechaniku A řadiče FDC karta před IPL skrývá jen s volbou
+  **Hide empty floppy drive A from IPL** (výchozí vypnuto).
 - Čtení výstupu po neznámém příkazu vrátí poslední bajt, který karta vrátila
   při čtení stavu nebo dat (jako vydaný program karty; na kartě neměřeno).
   Čtení RAM disku, Quick Disku a mechanik karty, která na kartě mění tutéž

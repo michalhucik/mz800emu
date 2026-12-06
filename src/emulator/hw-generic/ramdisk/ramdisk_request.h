@@ -45,7 +45,9 @@ uint32_t ramdisk_request_disconnect_all(void);
  * karty zůstane aktivní, dokud ho karta neodpojí (E23). Výsledek zásahu
  * rc -1: připojení odmítnuto kvůli Peziku 0E8h.
  *
- * @param type           en_RAMDISK_TYPE, nebo RAMDISK_REQUEST_KEEP.
+ * @param type           RAMDISK_TYPE_STD, RAMDISK_TYPE_SRAM, nebo RAMDISK_REQUEST_KEEP;
+ *                       RAMDISK_TYPE_ROM jen na stroji bez ROM disku (MZ-700,
+ *                       MZ-1500; na MZ-800 ho nahradil ROM Disk, plán R1).
  * @param size           en_RAMDISK_BANKMASK, nebo RAMDISK_REQUEST_KEEP.
  * @param path           Soubor disku (zkopíruje se), NULL = beze změny.
  * @param disconnect_all true = nejdřív odpojit všechny RAM disky (volba

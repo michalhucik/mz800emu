@@ -29,6 +29,9 @@
 #include "hw-generic/ide8/ide8.h"
 #include "hw-generic/unicard/unicard.h"
 #include "hw-generic/ramdisk/ramdisk.h"
+#if CFG_HWEXT_HAVE_ROMDISK
+#include "hw-generic/romdisk/romdisk.h"
+#endif
 #include "hw-generic/cmt/cmt.h"
 #include "hw-generic/cmt/cmtext.h"
 #include "hw-generic/cmt/cmtext_container.h"
@@ -274,6 +277,19 @@ static void mh_ramdisk(GChecksum *cs, bool content)
             mh_content(cs, p->memory, (size_t)MACHINE_HASH_PEZIK_BANKS * MACHINE_HASH_RAMDISK_BANK);
         };
     };
+#if CFG_HWEXT_HAVE_ROMDISK
+    /* ROM Disk (plán R1): odpojený otisk nemění, otisky dřívějších záznamů
+     * a stavů bez ROM disku zůstávají stejné */
+    if (g_romdisk.state != ROMDISK_STATE_DISCONNECTED)
+    {
+        mh_str(cs, "romdisk");
+        mh_u32(cs, (uint32_t)g_romdisk.state);
+        mh_u32(cs, g_romdisk.base);
+        mh_u32(cs, g_romdisk.pointer);
+        mh_str(cs, g_romdisk.filepath);
+        if (content && g_romdisk.image) mh_content(cs, g_romdisk.image, ROMDISK_IMAGE_MAX);
+    };
+#endif
 #else
     (void)cs;
     (void)content;

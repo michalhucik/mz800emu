@@ -42,6 +42,7 @@
 #include "debugger.h"
 #include "emulator.h"
 #include "device_request.h"
+#include "media_unsaved.h"
 #include "customspeed.h"
 #include "bptmap.h"
 #include "breakpoints.h"
@@ -140,6 +141,9 @@
 #include "hw-generic/qdisk/qdisk_request.h"
 #endif
 #include "hw-generic/unicard/unicard.h"
+#if CFG_HWEXT_HAVE_ROMDISK
+#include "hw-generic/romdisk/romdisk.h"
+#endif
 #if CFG_HWEXT_HAVE_RAMDISK
 #include "hw-generic/ramdisk/ramdisk.h"
 #endif
@@ -2606,6 +2610,110 @@ bool dbgapi_ui_cfg_save_runtime ( void )
 
 
 /**
+ * @brief Popis příkazu MCP odmítnutého kvůli neuložitelným změnám média (výsledek -13).
+ *
+ * Anglický text pro pole `error` odpovědi: médium, soubor a důvod
+ * posledního selhání uložení (media_unsaved_last()) a návod
+ * `discard_unsaved`. Řádek jde i na stderr.
+ *
+ * @param out  Výstup (out_warning parametru příkazu).
+ * @param size Velikost výstupu.
+ * @param verb Anglické sloveso zásahu ("eject", "replace", "disconnect").
+ */
+static void dbgapi_unsaved_refusal ( char *out, size_t size, const char *verb )
+{
+    st_MEDIA_UNSAVED_ERROR e;
+    ( void ) media_unsaved_last ( &e );
+    char name[ 32 ];
+    media_unsaved_kind_name ( e.kind, e.index, name, sizeof ( name ) );
+    g_snprintf ( out, size,
+                 "Unsaved changes: %s has changes that cannot be saved to '%s' (%s); nothing changed. "
+                 "Pass discard_unsaved=true to %s anyway and lose them.",
+                 e.valid ? name : "the medium", e.valid ? e.path : "", ( e.valid && e.reason[ 0 ] ) ? e.reason : "unknown error",
+                 verb );
+    fprintf ( stderr, "MCP: %s refused: %s\n", verb, out );
+}
+
+
+/**
+ * @brief Zahájí příkaz MCP s výslovným zahozením změn jednoho média.
+ *
+ * MCP příkaz zavírá jediné médium (slot FDC nebo QD, Quick Disk u periph),
+ * a `discard_unsaved` proto povolí zahodit jen jeho změny (M1b): jiné médium
+ * by zahodit nesmělo. Bez @p discard jen smaže poslední selhání uložení.
+ *
+ * @param discard true = příkaz má `discard_unsaved`.
+ * @param kind    Médium, které příkaz zavírá.
+ * @param index   Číslo média.
+ * @post Při @p discard běží režim media_unsaved_discard_begin(); volající
+ *       ho ukončí dbgapi_discard_finish().
+ */
+static void dbgapi_discard_start ( bool discard, en_MEDIA_UNSAVED_KIND kind, int index )
+{
+    media_unsaved_note_clear ( );
+    if ( !discard ) return;
+    st_MEDIA_UNSAVED_ALLOW allow;
+    memset ( &allow, 0, sizeof ( allow ) );
+    media_unsaved_allow_add ( &allow, kind, index );
+    media_unsaved_discard_begin ( &allow );
+}
+
+
+/**
+ * @brief Ukončí režim zahození příkazu MCP a vyjmenuje zahozená média.
+ *
+ * @param discard   true = příkaz běžel s dbgapi_discard_start( true, ... ).
+ * @param committed true = příkaz proběhl (výsledek 0).
+ * @param out_count OUT: počet zahozených médií.
+ * @param names     OUT: jména zahozených médií (media_unsaved_kind_name()),
+ *                  oddělená '\n', "" = žádné.
+ * @param size      Velikost @p names.
+ */
+static void dbgapi_discard_finish ( bool discard, bool committed, uint8_t *out_count, char *names, size_t size )
+{
+    *out_count = 0;
+    names[ 0 ] = '\0';
+    if ( !discard ) return;
+    int n = media_unsaved_discard_end ( committed );
+    for ( int i = 0; i < n; i++ )
+    {
+        en_MEDIA_UNSAVED_KIND k;
+        int idx;
+        if ( !media_unsaved_discarded_get ( i, &k, &idx ) ) break;
+        char name[ 32 ];
+        media_unsaved_kind_name ( k, idx, name, sizeof ( name ) );
+        if ( names[ 0 ] ) g_strlcat ( names, "\n", size );
+        g_strlcat ( names, name, size );
+    }
+    *out_count = (uint8_t) n;
+}
+
+
+/**
+ * @brief Médium slotu FDC nebo QD pro povolení zahození (dbgapi_discard_start()).
+ * @param slot  Slot příkazu.
+ * @param kind  OUT: médium (NONE u jiného slotu).
+ * @param index OUT: číslo média.
+ */
+static void dbgapi_media_slot_medium ( en_DBGAPI_MEDIA_SLOT slot, en_MEDIA_UNSAVED_KIND *kind, int *index )
+{
+    *kind = MEDIA_UNSAVED_KIND_NONE;
+    *index = 0;
+#if CFG_HWEXT_HAVE_FDC
+    st_FDC *fdc = NULL;
+    unsigned drive = 0;
+    if ( dbgapi_media_slot_to_fdc ( slot, &fdc, &drive ) )
+    {
+        *kind = MEDIA_UNSAVED_KIND_FDD;
+        *index = FDC_GLOBAL_DRIVE_NO ( fdc->index, drive );
+        return;
+    };
+#endif
+    if ( slot == DBGAPI_MEDIA_SLOT_QD ) *kind = MEDIA_UNSAVED_KIND_QD;
+}
+
+
+/**
  * @brief Najde variantu nebo jednotku periferie podle jména.
  *
  * @param names Pole jmen zakončené NULL (index = hodnota).
@@ -2824,12 +2932,19 @@ static int dbgapi_periph_apply ( st_DBGAPI_PERIPH_PARAM *p, bool attach )
             static const char *const names[] = { "mz1f11", "virtual", "unicard", NULL };
             static const en_QDISK_REQ_CONNECTION conns[] = { QDISK_REQ_MZ1F11, QDISK_REQ_VIRTUAL, QDISK_REQ_UNICARD };
             static const int qtypes[] = { QDISK_TYPE_IMAGE, QDISK_TYPE_VIRTUAL, QDISK_TYPE_UNICARD };
+            /* Změna obraz zavře: nejdřív uložit jeho změny, jinak -13
+             * (s discard_unsaved je zahodit, qdisk_save_before_release()). */
             if ( attach )
             {
                 int idx = dbgapi_periph_option ( names, p->option_value, 0 );
                 if ( idx < 0 ) return -4;
                 if ( !QDISK_TEST_CONNECTED || (int) g_qdisk.type != qtypes[ idx ] )
                 {
+                    if ( !qdisk_save_before_release ( ) )
+                    {
+                        dbgapi_unsaved_refusal ( p->out_warning, sizeof ( p->out_warning ), "switch the Quick Disk drive" );
+                        return -13;
+                    };
                     if ( qdisk_apply_connection ( conns[ idx ] ) != 0 ) return -5;
                     p->out_changed = 1;
                 };
@@ -2839,6 +2954,11 @@ static int dbgapi_periph_apply ( st_DBGAPI_PERIPH_PARAM *p, bool attach )
             {
                 if ( QDISK_TEST_CONNECTED )
                 {
+                    if ( !qdisk_save_before_release ( ) )
+                    {
+                        dbgapi_unsaved_refusal ( p->out_warning, sizeof ( p->out_warning ), "disconnect the Quick Disk drive" );
+                        return -13;
+                    };
                     if ( qdisk_apply_connection ( QDISK_REQ_DISCONNECTED ) != 0 ) return -5;
                     p->out_changed = 1;
                 };
@@ -7098,6 +7218,13 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             device_state_lock();
             /* vložení přes MCP nedělá uživatel: do historie médií se nezapisuje */
             recent_media_suspend ( );
+            /* Výměna obrazu disket a QD: změny vloženého obrazu nejdřív
+             * uložit, jinak -13 (s discard_unsaved zahodit jen médium slotu;
+             * media_unsaved.h) */
+            en_MEDIA_UNSAVED_KIND dkind;
+            int dindex;
+            dbgapi_media_slot_medium ( p->slot, &dkind, &dindex );
+            dbgapi_discard_start ( p->discard_unsaved != 0, dkind, dindex );
             switch ( p->slot )
             {
                 case DBGAPI_MEDIA_SLOT_CMT:
@@ -7120,6 +7247,21 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     st_FDC *fdc = NULL;
                     unsigned drive = 0;
                     dbgapi_media_slot_to_fdc ( p->slot, &fdc, &drive );
+                    /* výměna: nový soubor musí jít otevřít a změny
+                     * dosavadního obrazu uložit, jinak beze změny */
+                    if ( fdc_drive_check_replace ( fdc, drive, p->filepath ) != 0 )
+                    {
+                        g_snprintf ( p->out_warning, sizeof ( p->out_warning ),
+                                     "The image file '%s' cannot be opened; the drive keeps its disk.", p->filepath );
+                        rc = -14;
+                        break;
+                    };
+                    if ( !fdc_drive_save_before_release ( fdc, drive ) )
+                    {
+                        dbgapi_unsaved_refusal ( p->out_warning, sizeof ( p->out_warning ), "replace the disk" );
+                        rc = -13;
+                        break;
+                    };
                     /* keep_cfg (bytes_b64, dočasný soubor): cesta v INI se
                      * nemění ani při neúspěchu */
                     if ( p->keep_cfg )
@@ -7162,6 +7304,22 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     if ( !g_file_test ( p->filepath, G_FILE_TEST_IS_REGULAR ) )
                     {
                         rc = -12;
+                        break;
+                    };
+                    /* výměna (i přepnutím z jiného typu mechaniky): nový
+                     * soubor musí jít otevřít a změny vloženého obrazu
+                     * uložit, jinak beze změny */
+                    if ( qdisk_check_replace ( p->filepath ) != 0 )
+                    {
+                        g_snprintf ( p->out_warning, sizeof ( p->out_warning ),
+                                     "The image file '%s' cannot be opened; the drive keeps its disk.", p->filepath );
+                        rc = -14;
+                        break;
+                    };
+                    if ( !qdisk_save_before_release ( ) )
+                    {
+                        dbgapi_unsaved_refusal ( p->out_warning, sizeof ( p->out_warning ), "replace the Quick Disk" );
+                        rc = -13;
                         break;
                     };
                     if ( p->keep_cfg )
@@ -7231,6 +7389,8 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     rc = -1;
                     break;
             };
+            dbgapi_discard_finish ( p->discard_unsaved != 0, rc == 0, &p->out_discarded,
+                                    p->out_discarded_names, sizeof ( p->out_discarded_names ) );
             recent_media_resume ( );
             device_state_unlock();
             p->out_result = rc;
@@ -7252,6 +7412,12 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             /* Mount mění cesty a buffery, které čte menu zařízení v UI
              * vlákně pod stejným zámkem (device_request.h). */
             device_state_lock();
+            /* Vysunutí disket a QD: změny nejdřív uložit, jinak -13
+             * (s discard_unsaved zahodit jen médium slotu; media_unsaved.h) */
+            en_MEDIA_UNSAVED_KIND dkind;
+            int dindex;
+            dbgapi_media_slot_medium ( p->slot, &dkind, &dindex );
+            dbgapi_discard_start ( p->discard_unsaved != 0, dkind, dindex );
             switch ( p->slot )
             {
                 case DBGAPI_MEDIA_SLOT_CMT:
@@ -7272,6 +7438,12 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     st_FDC *fdc = NULL;
                     unsigned drive = 0;
                     dbgapi_media_slot_to_fdc ( p->slot, &fdc, &drive );
+                    if ( !fdc_drive_save_before_release ( fdc, drive ) )
+                    {
+                        dbgapi_unsaved_refusal ( p->out_warning, sizeof ( p->out_warning ), "eject the disk" );
+                        rc = -13;
+                        break;
+                    };
                     fdc_umount ( fdc, drive );
                     rc = 0;
                     break;
@@ -7290,6 +7462,12 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
 #endif
 #if CFG_HWEXT_HAVE_QDISK
                 case DBGAPI_MEDIA_SLOT_QD:
+                    if ( !qdisk_save_before_release ( ) )
+                    {
+                        dbgapi_unsaved_refusal ( p->out_warning, sizeof ( p->out_warning ), "eject the Quick Disk" );
+                        rc = -13;
+                        break;
+                    };
                     qdisk_umount ( );
                     rc = 0;
                     break;
@@ -7312,6 +7490,8 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     rc = -1;
                     break;
             };
+            dbgapi_discard_finish ( p->discard_unsaved != 0, rc == 0, &p->out_discarded,
+                                    p->out_discarded_names, sizeof ( p->out_discarded_names ) );
             device_state_unlock();
             p->out_result = rc;
             rq->success = ( rc == 0 );
@@ -7441,6 +7621,14 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 if ( refused )
                     g_strlcpy ( p->unicard_ramdisk_refused, refused, sizeof ( p->unicard_ramdisk_refused ) );
             };
+#if CFG_HWEXT_HAVE_ROMDISK
+            p->romdisk.present = 1;
+            p->romdisk.state = (int) g_romdisk.state;
+            p->romdisk.base = g_romdisk.base;
+            p->romdisk.pointer = g_romdisk.pointer;
+            p->romdisk.image_size = g_romdisk.image_size;
+            g_strlcpy ( p->romdisk.filepath, g_romdisk.filepath ? g_romdisk.filepath : "", sizeof ( p->romdisk.filepath ) );
+#endif
             rq->success = true;
             break;
         }
@@ -7524,7 +7712,8 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
              * čte ho emu vlákno na konci snímku). CMT/dir_order (KEYWORD,
              * jinak obecná větev KEYWORD odmítá), CMTHACK/direct_save
              * a UNICARD/net_cable (i pravidla sítě UNICARD/net_profile,
-             * net_allow, net_deny, a UNICARD/boot_srom) mají vlastní větev níže; CMTHACK/direct_save
+             * net_allow, net_deny, UNICARD/boot_srom a fdc_hide_empty, ROMDISK/state,
+             * base a filepath) mají vlastní větev níže; CMTHACK/direct_save
              * jako zásah menu (jen ve STOP, ne při záznamu vstupů, pod
              * device_state_lock()), UNICARD/net_cable jako zásah menu (ne při
              * přehrávání vstupů; za záznamu ano, fakt LINK se zaznamená). */
@@ -7617,12 +7806,124 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 rq->success = true;
                 break;
             };
-            /* [UNICARD] boot_srom (BOOL, E18): zavádění manažeru zavaděčem karty
-             * SROM jako zásah menu (unicard_request_set_boot_srom()): za
-             * záznamu i přehrání vstupů DBGAPI_SETTINGS_ERR_REPLAY (změna by
-             * v záznamu chyběla), jinak unicard_set_boot_srom() (emu vlákno,
-             * prvek INI hned; uplatní se při příštím resetu MZ); neplatná
-             * hodnota -4. */
+            /* [UNICARD] fdc_hide_empty (BOOL): skrývání prázdné mechaniky A
+             * před IPL (karta 0.37) jako zásah menu: za záznamu i přehrání
+             * vstupů DBGAPI_SETTINGS_ERR_REPLAY (změna by v záznamu chyběla),
+             * jinak unicard_set_fdc_hide_empty() (emu vlákno, prvek INI hned;
+             * uplatní se při příštím resetu MZ); neplatná hodnota -4. */
+            if ( !strcmp ( p->module, "UNICARD" ) && !strcmp ( p->element, "fdc_hide_empty" ) )
+            {
+                p->out_value = g_strdup ( unicard_get_fdc_hide_empty ( ) ? "true" : "false" );
+                p->out_type  = DBGAPI_SETTINGS_TYPE_BOOL;
+                int bv = -1;
+                if ( !g_ascii_strcasecmp ( p->new_value, "true" ) || !strcmp ( p->new_value, "1" ) )
+                    bv = 1;
+                else if ( !g_ascii_strcasecmp ( p->new_value, "false" ) || !strcmp ( p->new_value, "0" ) )
+                    bv = 0;
+                if ( bv < 0 )
+                {
+                    p->out_result = -4;
+                    rq->success = false;
+                    break;
+                };
+                if ( replay_is_active ( ) )
+                {
+                    p->out_result = DBGAPI_SETTINGS_ERR_REPLAY;
+                    rq->success = false;
+                    break;
+                };
+                unicard_set_fdc_hide_empty ( bv );
+                p->out_result = 0;
+                rq->success = true;
+                break;
+            };
+#if CFG_HWEXT_HAVE_ROMDISK
+            /* [ROMDISK] state, base, filepath a starší [UNICARD] boot_srom
+             * (alias stavu: true = UNICARD, false = DISCONNECTED, je-li stav
+             * UNICARD, jinak beze změny; plán R1) jako zásah menu: za záznamu
+             * i přehrání vstupů DBGAPI_SETTINGS_ERR_REPLAY (změna by
+             * v záznamu chyběla), jinak romdisk_set_*() (emu vlákno, prvek
+             * INI hned). Stav UNICARD jen s připojenou kartou, jejíž firmware
+             * má zavaděč (romdisk_unicard_available()), kromě aliasu, který
+             * se chová jako dřívější volba. Neplatná hodnota nebo soubor,
+             * který nejde přečíst, -4 (cesta se u souboru i tak uloží). */
+            if ( ( !strcmp ( p->module, "ROMDISK" ) && ( !strcmp ( p->element, "state" ) || !strcmp ( p->element, "base" )
+                                                         || !strcmp ( p->element, "filepath" ) ) )
+                 || ( !strcmp ( p->module, "UNICARD" ) && !strcmp ( p->element, "boot_srom" ) ) )
+            {
+                const bool alias = !strcmp ( p->module, "UNICARD" );
+                const bool is_state = !alias && !strcmp ( p->element, "state" );
+                const bool is_base = !alias && !strcmp ( p->element, "base" );
+                if ( alias )
+                {
+                    p->out_value = g_strdup ( ( g_romdisk.state == ROMDISK_STATE_UNICARD ) ? "true" : "false" );
+                    p->out_type = DBGAPI_SETTINGS_TYPE_BOOL;
+                }
+                else if ( is_state )
+                {
+                    p->out_value = g_strdup ( romdisk_state_name ( g_romdisk.state ) );
+                    p->out_type = DBGAPI_SETTINGS_TYPE_TEXT;
+                }
+                else if ( is_base )
+                {
+                    p->out_value = g_strdup ( ( g_romdisk.base == ROMDISK_BASE_A8 ) ? "A8" : "F8" );
+                    p->out_type = DBGAPI_SETTINGS_TYPE_KEYWORD;
+                }
+                else
+                {
+                    p->out_value = g_strdup ( g_romdisk.filepath ? g_romdisk.filepath : "" );
+                    p->out_type = DBGAPI_SETTINGS_TYPE_TEXT;
+                };
+                int newstate = -1;
+                unsigned newbase = 0;
+                if ( alias )
+                {
+                    if ( !g_ascii_strcasecmp ( p->new_value, "true" ) || !strcmp ( p->new_value, "1" ) )
+                        newstate = ROMDISK_STATE_UNICARD;
+                    else if ( !g_ascii_strcasecmp ( p->new_value, "false" ) || !strcmp ( p->new_value, "0" ) )
+                        newstate = ( g_romdisk.state == ROMDISK_STATE_UNICARD ) ? ROMDISK_STATE_DISCONNECTED : (int) g_romdisk.state;
+                    else
+                        newstate = -2;
+                }
+                else if ( is_state )
+                {
+                    newstate = romdisk_state_from_name ( p->new_value );
+                    if ( ( newstate == ROMDISK_STATE_UNICARD ) && !romdisk_unicard_available ( ) ) newstate = -2;
+                    if ( newstate < 0 ) newstate = -2;
+                }
+                else if ( is_base )
+                {
+                    const char *v = p->new_value;
+                    if ( !g_ascii_strcasecmp ( v, "F8" ) || !g_ascii_strcasecmp ( v, "0F8h" ) || !g_ascii_strcasecmp ( v, "0xF8" ) || !strcmp ( v, "248" ) )
+                        newbase = ROMDISK_BASE_F8;
+                    else if ( !g_ascii_strcasecmp ( v, "A8" ) || !g_ascii_strcasecmp ( v, "0A8h" ) || !g_ascii_strcasecmp ( v, "0xA8" ) || !strcmp ( v, "168" ) )
+                        newbase = ROMDISK_BASE_A8;
+                };
+                if ( ( newstate == -2 ) || ( is_base && !newbase ) )
+                {
+                    p->out_result = -4;
+                    rq->success = false;
+                    break;
+                };
+                if ( replay_is_active ( ) )
+                {
+                    p->out_result = DBGAPI_SETTINGS_ERR_REPLAY;
+                    rq->success = false;
+                    break;
+                };
+                int rc = 0;
+                if ( alias || is_state ) rc = romdisk_set_state ( (en_ROMDISK_STATE) newstate );
+                else if ( is_base ) rc = romdisk_set_base ( newbase );
+                else rc = romdisk_set_file ( p->new_value );
+                p->out_result = rc ? -4 : 0;
+                rq->success = ( rc == 0 );
+                break;
+            };
+#else
+            /* [UNICARD] boot_srom (BOOL, E18) na stroji bez ROM disku: volba
+             * karty jako zásah menu (za záznamu i přehrání vstupů
+             * DBGAPI_SETTINGS_ERR_REPLAY), jinak unicard_set_boot_srom()
+             * (uplatní se při příštím resetu MZ); neplatná hodnota -4. */
             if ( !strcmp ( p->module, "UNICARD" ) && !strcmp ( p->element, "boot_srom" ) )
             {
                 p->out_value = g_strdup ( unicard_get_boot_srom ( ) ? "true" : "false" );
@@ -7649,6 +7950,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 rq->success = true;
                 break;
             };
+#endif
             /* [UNICARD] net_profile, net_allow, net_deny (TEXT): pravidla sítě
              * karty jako zásah menu (unicard_request_set_net_rule()): při
              * přehrávání vstupů DBGAPI_SETTINGS_ERR_REPLAY, jinak
@@ -7929,7 +8231,13 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 break;
             };
             device_state_lock ( );
+            p->out_warning[ 0 ] = '\0';
+            /* neuložitelné změny Quick Disku: odmítnout, nebo zahodit jen ty
+             * (media_unsaved.h) */
+            dbgapi_discard_start ( p->discard_unsaved != 0, MEDIA_UNSAVED_KIND_QD, 0 );
             p->out_result = dbgapi_periph_apply ( p, cmd == DBGAPI_CMD_PERIPH_ATTACH );
+            dbgapi_discard_finish ( p->discard_unsaved != 0, p->out_result == 0, &p->out_discarded,
+                                    p->out_discarded_names, sizeof ( p->out_discarded_names ) );
             device_state_unlock ( );
             rq->success = ( p->out_result == 0 );
             break;

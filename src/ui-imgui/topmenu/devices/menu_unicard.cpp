@@ -730,27 +730,26 @@ void imgui_menu_unicard(void)
                   "name-1.mzq -> name-2.mzq. Off: the image stays."));
         };
 
-        /* Zavaděč karty SROM (E18): jen firmware, který ho má (popisovač
-         * card_boot_loader, uc3 0.37), jinak zašedlé. Výchozí vypnuto -
-         * záměrná odchylka od karty, aby karta nepřebírala zavádění. Uplatní
-         * se při příštím resetu MZ; za záznamu a přehrání vstupů se zásah
-         * odmítne. */
-        const st_UNICARD_FW_DESC *boot_fw = unicard_get_fw();
-        bool srom_avail = (boot_fw && boot_fw->card_boot_loader) ? true : false;
-        bool boot_srom = unicard_get_boot_srom() ? true : false;
-        if (ImGui::MenuItem(_L("Load manager after reset (SROM)"), NULL, boot_srom, srom_avail))
+        /* Skrývání prázdné mechaniky A před IPL (karta 0.37): jen firmware,
+         * který to dělá (popisovač fdc_hide_empty), jinak zašedlé. Výchozí
+         * vypnuto - řadič FDC je zařízení emulátoru. Zavádění kartou volí
+         * ROM Disk > Unicard (menu_romdisk.cpp, plán R1). Uplatní se při
+         * příštím resetu MZ; za záznamu a přehrání vstupů se zásah odmítne. */
+        const st_UNICARD_FW_DESC *hide_fw = unicard_get_fw();
+        bool hide_avail = (hide_fw && hide_fw->fdc_hide_empty) ? true : false;
+        bool fdc_hide = unicard_get_fdc_hide_empty() ? true : false;
+        if (ImGui::MenuItem(_L("Hide empty floppy drive A from IPL###unicard_fdc_hide_empty"), NULL, fdc_hide, hide_avail))
         {
-            unicard_request_set_boot_srom(boot_srom ? 0 : 1);
+            unicard_request_set_fdc_hide_empty(fdc_hide ? 0 : 1);
         };
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         {
             ui_tooltip_show(
-                _("The real card with firmware 0.37 loads its manager after "
-                  "reset (with a RAM disk image). The emulator does not do this by "
-                  "default, so that the card does not take over booting; the manager "
-                  "then loads from the Quick Disk (RESET and Q). Turn this on to boot "
-                  "like the real card, e.g. when developing for the card. Applies at "
-                  "the next reset."));
+                _("As the card with firmware 0.37 does: when drive A of the managed floppy "
+                  "controller is empty (or unicard/fd0disabled.cfg is on the SD card), the "
+                  "IPL does not see the controller and goes on to the ROM disk. Off (default): "
+                  "the card leaves the floppy controller alone and the IPL shows Floppy. "
+                  "Applies at the next reset."));
         };
 
         /* Síť karty (E7b, E17): jen u firmwaru se sítí (popisovač

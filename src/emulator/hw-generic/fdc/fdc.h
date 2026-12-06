@@ -733,6 +733,50 @@ extern "C"
     extern int fdc_sync_drive(st_FDC *fdc, unsigned drive_id);
 
     /**
+     * @brief Uloží změny mechaniky před zavřením obrazu uživatelem (vysunutí, výměna).
+     *
+     * Fáze uložení předem (pravidlo dvou fází, E26c): zavření obrazu
+     * (fdc_drive_close()) kopii CACHED ukládá, ale selhání jen ohlásí
+     * a změny zahodí. Zásah uživatele, který obraz zavírá, proto volá tuto
+     * funkci dřív: uloží změny (fdc_sync_drive(): CACHED se zapíše, DIRECT
+     * fflush(), DISCARD nic) a když to nejde, zásah se odmítne a médium
+     * i změny zůstanou. Při výslovném zahození (media_unsaved_discarding())
+     * mechanika změny, které uložit nejde, zahodí (`memspec.updated` = 0,
+     * řádek na stderr přes media_unsaved_discard_failed()) a zavření je už
+     * neukládá.
+     *
+     * @param fdc      Řadič (NULL = 1).
+     * @param drive_id Mechanika (0..3).
+     * @return 1 = obraz smí zavřít (uloženo, nebylo co ukládat, prázdná
+     *         mechanika, zahozeno); 0 = změny nejde uložit, zásah odmítnout
+     *         (poslední selhání v media_unsaved_last()).
+     * @pre Emu vlákno, zásah device_request nebo příkaz MCP pod device_state_lock().
+     * @post Při 1 nemá mechanika neuložené změny, které by zavření ukládalo.
+     */
+    extern int fdc_drive_save_before_release(st_FDC *fdc, unsigned drive_id);
+
+    /**
+     * @brief Kontrola nového obrazu před výměnou vloženého obrazu uživatelem.
+     *
+     * Vložení zavírá dosavadní obraz dřív, než otevře nový; když nový
+     * nejde otevřít, mechanika by zůstala prázdná. Zásah výměny proto
+     * nejdřív zkusí nový soubor otevřít pro čtení a teprve pak ukládá
+     * a mění (fdc_drive_save_before_release()). Prázdné mechaniky se
+     * kontrola netýká (vložení chybného obrazu do prázdné mechaniky se
+     * chová jako dřív). Soubor, který jde otevřít, ale není platný DSK,
+     * kontrola nepozná (mechanika pak zůstane prázdná, dosavadní obraz je
+     * uložený).
+     *
+     * @param fdc      Řadič.
+     * @param drive_id Mechanika (0..3).
+     * @param new_path Nový obraz (UTF-8).
+     * @return 0 = pokračovat; -1 = mechanika drží obraz a nový nejde
+     *         otevřít (výpis na stderr), nic se nemění.
+     * @pre Jako fdc_drive_save_before_release().
+     */
+    extern int fdc_drive_check_replace(st_FDC *fdc, unsigned drive_id, const char *new_path);
+
+    /**
      * @brief Test: má drive nesynchronizované změny (kandidát na "Sync now").
      *
      * @param fdc instance FDC řadiče (NULL = vrátí 0)

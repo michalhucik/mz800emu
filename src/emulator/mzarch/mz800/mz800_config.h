@@ -19,6 +19,9 @@
 #define CFG_HWEXT_HAVE_IDE8 1
 #define CFG_HWEXT_HAVE_RAMDISK 1
 #define CFG_HWEXT_HAVE_QDISK 1
+/* ROM Disk (kazeta SRAM/ROM na 0F8h nebo 0A8h, romdisk.h): porty SRAM
+ * a autoboot IPL zná báze jen u MZ-800 (hw/04-io-ports.md, hw/22-ramdisk.md) */
+#define CFG_HWEXT_HAVE_ROMDISK 1
 
 #define HAVE_PIOZ80 1
 #define HAVE_JOY 1

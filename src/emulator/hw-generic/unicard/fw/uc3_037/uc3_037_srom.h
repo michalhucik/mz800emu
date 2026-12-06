@@ -78,8 +78,10 @@ extern "C" {
      * @brief Čtení A8h, A9h, F8h, F9h (interrupt.c iordA8, iordF8; emu_RAMDISC.c).
      * @param addr Celá adresa portu.
      * @param data Výstup: bajt (jen při UNICARD_FW_PORT_DATA).
-     * @return UNICARD_FW_PORT_NOT_MINE (port karta nemá, nebo ho obsluhuje RAM disk
-     *         MZ-1R18), UNICARD_FW_PORT_DATA, UNICARD_FW_PORT_NO_DATA (reset ukazatele).
+     * @return UNICARD_FW_PORT_NOT_MINE (port karta nemá, obsluhuje ho RAM disk
+     *         MZ-1R18, nebo A8h, A9h bez ROM disku ve stavu Unicard:
+     *         unicard_get_boot_srom() = 0), UNICARD_FW_PORT_DATA,
+     *         UNICARD_FW_PORT_NO_DATA (reset ukazatele).
      */
     extern en_UNICARD_FW_PORT uc3_037_srom_port_read ( uint16_t addr, uint8_t *data );
 

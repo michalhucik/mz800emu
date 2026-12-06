@@ -11,8 +11,15 @@
  * odmítne sundání ochrany, dokud soubor drží jiná mechanika se zápisem.
  * Texty zpráv jsou anglické msgid označené N_(), překládá je až
  * baseui_show_message_tr() (jádro samo nepřekládá).
+ *
+ * Vysunutí a výměna obrazu nejdřív uloží změny dosavadního obrazu
+ * (fdc_drive_save_before_release()); když to nejde, zásah se odmítne,
+ * obraz i změny zůstanou a GUI ukáže dialog s volbou "... without saving"
+ * (device_request_refuse_unsaved(); zopakování s výslovným zahozením
+ * device_request_submit_discard(), media_unsaved.h).
  */
 
+#include <stdio.h>
 #include <string.h>
 
 #include <glib.h>
@@ -50,13 +57,42 @@ static void fdc_request_remount(st_FDC *fdc, unsigned drive_id)
 
 
 /**
+ * @brief Odmítne vysunutí nebo výměnu obrazu kvůli změnám, které nejde uložit.
+ *
+ * Bez okna se zprávou: GUI ukáže dialog s volbou "... without saving"
+ * (device_request_refuse_unsaved()), důvod selhání zapsalo uložení.
+ * @param fdc      Řadič.
+ * @param drive_id Mechanika.
+ * @param action   Vysunutí nebo výměna.
+ * @return -1 (výsledek zásahu).
+ */
+static int fdc_request_refuse_unsaved(const st_FDC *fdc, unsigned drive_id, en_MEDIA_UNSAVED_ACTION action)
+{
+    fprintf(stderr, "fdc: FDD %d keeps its image: its changes could not be saved\n",
+            FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id));
+    device_request_refuse_unsaved(action);
+    return -1;
+}
+
+
+/**
  * @brief Zásah: mount DSK (i[0] řadič, i[1] mechanika, str cesta).
  *
  * Když soubor už drží jiná mechanika, obraz se vloží s ochranou kvůli
  * sdílení a uživatel dostane zprávu (návratová hodnota zůstává 0).
  *
- * @return 0 = zásah proběhl (i když se obraz nepodařilo otevřít, jako dřív);
- *         -1 = odpojený řadič nebo příliš dlouhá cesta.
+ * Výměna vloženého obrazu má dvě fáze: nejdřív se ověří, že nový soubor
+ * jde otevřít (fdc_drive_check_replace(); jinak zpráva a mechanika drží
+ * dosavadní obraz), a uloží se změny dosavadního obrazu
+ * (fdc_drive_save_before_release(); jinak odmítnutí s dialogem "Replace
+ * without saving", obraz i změny zůstanou). Teprve pak se obraz vymění.
+ * Dřív (i 2.0.7) se dosavadní obraz zavřel vždy: změny, které nešlo uložit,
+ * se ztratily, a když nový obraz nešel otevřít, zůstala mechanika prázdná.
+ *
+ * @return 0 = zásah proběhl (i když se obraz do prázdné mechaniky nebo
+ *         neplatný DSK nepodařilo vložit, jako dřív); -1 = odpojený řadič,
+ *         příliš dlouhá cesta, nový obraz nejde otevřít nebo změny
+ *         dosavadního nejde uložit.
  */
 static int fdc_request_exec_mount(const st_DEVICE_REQ_ARGS *a)
 {
@@ -72,6 +108,12 @@ static int fdc_request_exec_mount(const st_DEVICE_REQ_ARGS *a)
         baseui_show_message(0, "Sorry, filepath is too big (%d).", (int)strlen(a->str));
         return -1;
     }
+    if (fdc_drive_check_replace(fdc, drive_id, a->str) != 0) {
+        baseui_show_message_tr(1, N_("The image file %s cannot be opened. The drive keeps its disk."), a->str);
+        return -1;
+    }
+    if (!fdc_drive_save_before_release(fdc, drive_id))
+        return fdc_request_refuse_unsaved(fdc, drive_id, MEDIA_UNSAVED_ACTION_REPLACE);
     char *path = g_strdup(a->str);
     fdc_mount_dskfile(fdc, drive_id, path);
     g_free(path);
@@ -95,10 +137,21 @@ uint32_t fdc_request_mount(unsigned fdc_index, unsigned drive_id, const char *pa
 }
 
 
-/** @brief Zásah: umount (i[0] řadič, i[1] mechanika). */
+/**
+ * @brief Zásah: umount (i[0] řadič, i[1] mechanika).
+ *
+ * Změny se nejdřív uloží (fdc_drive_save_before_release()); když to nejde,
+ * vysunutí se odmítne s dialogem "Eject without saving" a obraz i změny
+ * zůstanou. Dřív (i 2.0.7) se změny, které nešlo uložit, při vysunutí ztratily.
+ * @return 0 = vysunuto; -1 = změny nejde uložit, nic se nezměnilo.
+ */
 static int fdc_request_exec_umount(const st_DEVICE_REQ_ARGS *a)
 {
-    fdc_umount(&g_fdc[a->i[0]], (unsigned)a->i[1]);
+    st_FDC *fdc = &g_fdc[a->i[0]];
+    unsigned drive_id = (unsigned)a->i[1];
+    if (!fdc_drive_save_before_release(fdc, drive_id))
+        return fdc_request_refuse_unsaved(fdc, drive_id, MEDIA_UNSAVED_ACTION_EJECT);
+    fdc_umount(fdc, drive_id);
     return 0;
 }
 

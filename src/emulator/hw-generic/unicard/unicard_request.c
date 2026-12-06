@@ -135,20 +135,20 @@ uint32_t unicard_request_set_qd_auto_change(int enabled)
 }
 
 
-/** @brief Zásah: zavádění manažeru zavaděčem karty SROM (i[0] 0/1, E18). */
-static int unicard_request_exec_set_boot_srom(const st_DEVICE_REQ_ARGS *a)
+/** @brief Zásah: skrývání prázdné mechaniky A před IPL (i[0] 0/1). */
+static int unicard_request_exec_set_fdc_hide_empty(const st_DEVICE_REQ_ARGS *a)
 {
-    unicard_set_boot_srom(a->i[0]);
+    unicard_set_fdc_hide_empty(a->i[0]);
     return 0;
 }
 
 
-uint32_t unicard_request_set_boot_srom(int enabled)
+uint32_t unicard_request_set_fdc_hide_empty(int enabled)
 {
     st_DEVICE_REQ_ARGS a;
     device_request_args_set_str(&a, NULL);
     a.i[0] = enabled ? 1 : 0;
-    return device_request_submit("unicard_set_boot_srom", unicard_request_exec_set_boot_srom, &a);
+    return device_request_submit("unicard_set_fdc_hide_empty", unicard_request_exec_set_fdc_hide_empty, &a);
 }
 
 

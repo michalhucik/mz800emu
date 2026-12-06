@@ -1,0 +1,129 @@
+# ROM Disk - user documentation
+
+The ROM Disk is a cartridge with SRAM or ROM and sequential access (also
+called "SRAM disk", device code `RD:` in the monitor). The emulator has it
+for the **MZ-800** only (the documents behind the emulator give these ports
+for the cartridge only for the MZ-800; on the MZ-700 and MZ-1500 the MZ-1R18
+RAM disk stays, including its ROM type). Menu **HW & Devices > ROM Disk**.
+
+## Ports
+
+| Port (base 0F8h) | Port (base 0A8h) | Direction | Function |
+|------------------|------------------|-----------|----------|
+| 0F8h | 0A8h | IN | REWIND - pointer to the start |
+| 0F9h | 0A9h | IN | byte at the pointer, pointer + 1 |
+| 0FAh | 0AAh | OUT | write; no effect on a ROM, pointer + 1 |
+
+On a real cartridge a jumper selects the base (**Port Base** in the menu).
+After a reset the IPL ROM tries the cartridge **only on base 0F8h**; on base
+0A8h the program starts only with the monitor command `EB` (the monitor
+tries both bases, 0F8h first).
+
+## States
+
+| State | What is on the ports |
+|-------|----------------------|
+| **Disconnected** (default) | nothing: ports 0F8h to 0FAh belong to the MZ-1R18 RAM disk (when connected), otherwise the bus value is read |
+| **Connected** | the user's image, read only (**ROM Disk File...**), on the selected base |
+| **Unicard** | the loader of the Unicard card with firmware 0.37 (see [unicard.md](unicard.md), Loading the manager) |
+
+On base 0F8h the ROM Disk takes priority over the MZ-1R18 RAM disk: while
+the ROM Disk is connected, the MZ-1R18 is not on 0F8h to 0FAh and stays on
+0E9h to 0EBh only. In the **Unicard** state the card gets the ports and,
+as before, the MZ-1R18 comes after it.
+
+The **Unicard** state is available only with a connected Unicard card whose
+firmware has the loader (0.37); otherwise it is greyed out. Without this
+state the card does not touch ports 0A8h, 0A9h or 0F8h to 0FAh and the
+manager loads from the Quick Disk (RESET and Q).
+
+## Image
+
+The image is any file; the emulator only reads it and never writes to it.
+At most the first 64 KB are used (the pointer is 16 bits wide in the
+emulator; the documents behind the emulator give neither the pointer width
+nor the size of real cartridges, so this is a choice of the emulator). Past
+the end of the file FFh is read. A file that cannot be read is reported
+and the image stays empty (FFh). The image is read again when you select a
+file, at start and when you switch to the Connected state.
+
+## Booting by itself after a reset
+
+After a reset the MZ-800 IPL ROM tries the floppy, the ROM Disk (on 0F8h
+only) and the Quick Disk in this order. It boots the ROM Disk by itself
+when:
+
+- the IPL does not find a floppy controller (the FDC disconnected, or with
+  the Unicard card the option **Hide empty floppy drive A from IPL** on and
+  drive A empty); otherwise the IPL tries the floppy first and stops in its
+  menu;
+- **byte 0 of the image is 0A5h**: the IPL checks for the cartridge by
+  writing 0A5h to position 0 and reading it back, and a write does not
+  change a ROM.
+
+The image has the layout the monitor reads and writes (`ES`, `EB`): a
+9-byte header followed by the data.
+
+| Offset | Length | Content |
+|--------|--------|---------|
+| 0 | 2 | data length (FSIZE); the low byte must be 0A5h |
+| 2 | 2 | load address |
+| 4 | 2 | start address |
+| 6 | 2 | data checksum = number of one bits in the data (16 bits) |
+| 8 | 1 | header checksum = number of one bits in bytes 0 to 7 |
+| 9 | FSIZE | data |
+
+A program of another length has to be padded so that the low byte of the
+length is 0A5h.
+
+## Snapshots and input replay
+
+A snapshot keeps the state, the base, the pointer and the file path. The
+image is a medium of the computer the emulator runs on (as with the Quick
+Disk): loading a snapshot does not change the image, and when the path in
+the snapshot differs from the selected file, the message after the load
+says so. Loading a snapshot does not change the INI settings.
+
+The ROM Disk cannot be changed while an input replay is recorded or played.
+
+An older snapshot (without the ROM Disk) loads as before: with a Unicard
+0.37 card and booting by the card switched on (the former option
+`boot_srom`) the ROM Disk gets the Unicard state, otherwise Disconnected.
+An older snapshot with an MZ-1R18 RAM disk of type ROM runs with this type
+unchanged.
+
+## Conversion of older settings
+
+- MZ-1R18 of type **ROM Disk** (INI `[RAMDISK] mr1r18_type = ROM`): the ROM
+  type of the MZ-1R18 is gone on the MZ-800 (the MZ-700 and MZ-1500 keep it,
+  they have no ROM Disk). A connected MZ-1R18 of this type is converted
+  at start to **Unbacked RAM Disk** (`STANDARD`) and its file goes to the
+  ROM Disk in the Connected state on base 0F8h. The content of the file is
+  then visible on ports 0F8h to 0FAh only (before also on 0E9h to 0EBh).
+- Unicard card with the option **Load manager after reset (SROM)** (INI
+  `[UNICARD] boot_srom = 1`): converted to the ROM Disk in the Unicard state
+  and **Hide empty floppy drive A from IPL** is switched on, so the card
+  boots as before. The emulator keeps saving `boot_srom` with the same value
+  as the Unicard state, so that older versions boot the same with the new
+  INI.
+
+The conversion applies only to an INI without the key `[ROMDISK] state`;
+with it, the key decides.
+
+## MCP
+
+- `emu_settings_set` / `emu_settings_get`: `ROMDISK/state`
+  (`DISCONNECTED`, `CONNECTED`, `UNICARD`), `ROMDISK/base` (`F8`, `A8`),
+  `ROMDISK/filepath`. `UNICARD/boot_srom` stays as an older alias of the
+  Unicard state (true = Unicard, false = Disconnected when the state is
+  Unicard).
+- `emu_media_state`: object `romdisk` with the state, base, path, number
+  of bytes read and the pointer.
+
+## INI keys reference
+
+| Key | Values | Default |
+|-----|--------|---------|
+| `[ROMDISK] state` | `DISCONNECTED`, `CONNECTED`, `UNICARD` | `DISCONNECTED` |
+| `[ROMDISK] base` | `F8`, `A8` | `F8` |
+| `[ROMDISK] filepath` | path to the image (relative to the configuration directory) | empty |

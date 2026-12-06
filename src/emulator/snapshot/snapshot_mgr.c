@@ -347,6 +347,11 @@ void snapshot_init(void)
 
     snap_unicard_register();
 
+#if CFG_HWEXT_HAVE_ROMDISK
+    /* za "unicard": ROM Disk nastaví i volbu zavaděče karty (boot_srom) */
+    snap_romdisk_register();
+#endif
+
     /* Volitelná zařízení devbus: jen při inicializovaném devbus (v D1 jen
      * MZ-700), jinak se komponenta neregistruje. */
     devbus_snap_register();

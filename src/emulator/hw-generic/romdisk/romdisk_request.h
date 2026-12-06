@@ -1,0 +1,53 @@
+/**
+ * @file romdisk_request.h
+ * @brief Zásahy GUI do ROM disku přes emu vlákno (device_request.h).
+ *
+ * Menu ROM Disk a výběr souboru mění stav zařízení, které emu vlákno právě
+ * čte přes porty (obraz, ukazatel). Tyto funkce zásah jen zařadí; provede ho
+ * emu vlákno v device_request_poll(). Za záznamu i přehrání vstupů ho
+ * odmítne (DEVICE_REQ_REJECTED_REPLAY), jako u ostatních zařízení.
+ *
+ * Všechny funkce: libovolné vlákno (typicky UI), nečekají na provedení,
+ * vrací pořadové číslo zásahu (device_request_submit()), 0 = nezařazeno.
+ */
+
+#ifndef ROMDISK_REQUEST_H
+#define ROMDISK_REQUEST_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * @brief Zařadí změnu stavu ROM disku (romdisk_set_state()).
+ * @param state en_ROMDISK_STATE.
+ * @return Pořadové číslo zásahu; 0 = neplatný stav.
+ */
+uint32_t romdisk_request_set_state(int state);
+
+/**
+ * @brief Zařadí změnu báze portů (romdisk_set_base()).
+ * @param base ROMDISK_BASE_F8 nebo ROMDISK_BASE_A8.
+ * @return Pořadové číslo zásahu; 0 = neplatná báze.
+ */
+uint32_t romdisk_request_set_base(unsigned base);
+
+/**
+ * @brief Zařadí volbu souboru obrazu (romdisk_set_file()) a volitelně připojení.
+ *
+ * Výsledek zásahu rc -1: soubor nejde přečíst (cesta se i tak uloží, obraz
+ * je prázdný; hlášení ukáže romdisk_set_file()).
+ * @param path Cesta v UTF-8 (zkopíruje se).
+ * @param connect 1 = po načtení přepnout do stavu Connected, 0 = stav beze změny.
+ * @return Pořadové číslo zásahu; 0 = cesta NULL nebo delší než
+ *         DEVICE_REQUEST_STR_MAX - 1 bajtů (neořezává se).
+ */
+uint32_t romdisk_request_set_file(const char *path, int connect);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* ROMDISK_REQUEST_H */

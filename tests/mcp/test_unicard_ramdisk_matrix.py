@@ -35,9 +35,10 @@ restart_nocfg (N07: 2 banky, záloha uživatele po ukončení 131072 B).
 Menu (N08) prochází C test ramdisk-menu-matrix (MCP nástroj pro nastavení
 RAM disku nemá).
 
-Případy user64k37 a userrom37 (E23b) projdou Eulerův tah s uživatelským
-médiem SRAM 64 KiB (záloha 64 KiB, 1 banka) a typu ROM 1 MiB (zápis
-programu bez účinku, záloha se nezapisuje).
+Případ user64k37 (E23b) projde Eulerův tah s uživatelským médiem SRAM
+64 KiB (záloha 64 KiB, 1 banka). Případ userrom37 (uživatelské médium typu
+ROM) zanikl s typem ROM u MZ-1R18 (plán R1: INI s typem ROM se převede na
+STANDARD a ROM Disk).
 
 Případy gaps37 a gaps26 (E23b) projdou pevnou posloupnost s doplňkovými
 operacemi mimo tah: mount_short (MOUNT 4 obrazu 32 KiB `SHORT.MZR`, který
@@ -158,7 +159,6 @@ class Matrix:
                             f"mr1r18_filepath = {(base / MEDIA['user'][0]).as_posix()}\n",
                             encoding="utf-8")
         self.include = include
-        self.user_rom = user_type == "ROM"
         self.card = True
         self.cfg = "A"
         self.overlay = "A"
@@ -234,8 +234,6 @@ class Matrix:
         self.next_value = 0x60 + ((self.next_value - 0x60 + 1) % 0x90)
         write_byte(self.emu, v)
         act = self.active()
-        if act == "user" and self.user_rom:
-            return  # typ ROM: zápis programu bez účinku, záloha se nezapisuje
         self.val[act] = v
         self.hist[act].add(v)
 
@@ -426,14 +424,12 @@ CASES = {
     "gaps37": ("uc3-0.37", "mz800emu", True, GAPS_SEQ),
     "gaps26": ("uc3-0.26", "mz1500emu", True, GAPS_SEQ),
     "user64k37": ("uc3-0.37", "mz800emu", True, None),
-    "userrom37": ("uc3-0.37", "mz800emu", True, None),
 }
 
 #: Uživatelské médium případů s jiným nastavením než SRAM 1 MiB (E23b):
 #: jméno -> (mr1r18_type, mr1r18_size, délka zálohy, počet bank).
 USER_VARIANTS = {
     "user64k37": ("SRAM", "64K", 64 * 1024, 1),
-    "userrom37": ("ROM", "1M", 1024 * 1024, 16),
 }
 
 

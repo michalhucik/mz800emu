@@ -43,7 +43,19 @@
  * snapshot je obnoví pro běh, INI ([UNICARD] boot_srom) si drží volbu
  * uživatele. Snapshot bez prvků (starší verze) = obě 1: dřívější verze
  * zaváděly zavaděčem SROM vždy, přehrání a krok zpět tak běží jako při
- * nahrávání.
+ * nahrávání. Na stroji s ROM diskem (CFG_HWEXT_HAVE_ROMDISK, plán R1) volbu
+ * `boot_srom` = ROM Disk ve stavu Unicard nastavuje snap_romdisk.c (i pro
+ * starší snapshot); tady jen `boot_srom_active`. Prvek `boot_srom` se dál
+ * zapisuje kvůli starším verzím.
+ *
+ * Skrývání prázdné mechaniky A před IPL (`fdc_hide_empty` a platná hodnota
+ * `fdc_hide_empty_active`, 2026-12-06) snapshot obnoví pro běh, INI
+ * ([UNICARD] fdc_hide_empty) si drží volbu uživatele. Snapshot bez prvků
+ * (starší verze, mz800new do `4604bd8c6` včetně) s firmwarem, který lež má
+ * (popisovač `fdc_hide_empty`, uc3 0.37) = obě 1: dřívější verze skrývaly
+ * prázdnou mechaniku A vždy, nezávisle na `boot_srom`, takže přehrání
+ * a krok zpět běží jako při nahrávání. U ostatních firmwarů zůstanou
+ * hodnoty pro běh beze změny (volba na ně nemá vliv).
  */
 
 #include "snapshot/snapshot_mgr.h"
@@ -90,6 +102,9 @@ static en_SNAPSHOT_RESULT snap_unicard_save(st_SNAPSHOT_CONTEXT *ctx)
     /* Zavaděč SROM (E18): volba a hodnota platná do resetu MZ */
     snapshot_xml_write_uint(w, "boot_srom", (unsigned)unicard_get_boot_srom());
     snapshot_xml_write_uint(w, "boot_srom_active", (unsigned)unicard_get_boot_srom_active());
+    /* Skrývání prázdné mechaniky A před IPL: volba a hodnota platná do resetu MZ */
+    snapshot_xml_write_uint(w, "fdc_hide_empty", (unsigned)unicard_get_fdc_hide_empty());
+    snapshot_xml_write_uint(w, "fdc_hide_empty_active", (unsigned)unicard_get_fdc_hide_empty_active());
 
     /* Stav karty (blok modulu, E8) */
     GByteArray *blob = unicard_state_blob();
@@ -169,9 +184,20 @@ static en_SNAPSHOT_RESULT snap_unicard_load(st_SNAPSHOT_CONTEXT *ctx)
     unsigned boot_srom = 1, boot_srom_active = 1;
     snapshot_xml_read_uint(r, "boot_srom", &boot_srom);
     snapshot_xml_read_uint(r, "boot_srom_active", &boot_srom_active);
+#if CFG_HWEXT_HAVE_ROMDISK
+    /* volbu boot_srom (ROM Disk ve stavu Unicard) nastaví snap_romdisk.c */
+    (void)ini_boot_srom;
+#else
     g_unicard.boot_srom = boot_srom ? 1 : 0;
-    g_unicard.boot_srom_active = boot_srom_active ? 1 : 0;
     snapshot_config_pin_ini_value("UNICARD", "boot_srom", ini_boot_srom);
+#endif
+    g_unicard.boot_srom_active = boot_srom_active ? 1 : 0;
+    /* Skrývání prázdné mechaniky A jen pro běh - INI se připne. Bez prvků
+     * (starší snapshot) rozhodne firmware níž, až je známý. */
+    unsigned ini_fdc_hide = (unsigned)unicard_get_fdc_hide_empty();
+    unsigned fdc_hide = 0, fdc_hide_active = 0;
+    const bool have_fdc_hide = snapshot_xml_read_uint(r, "fdc_hide_empty", &fdc_hide);
+    const bool have_fdc_hide_active = snapshot_xml_read_uint(r, "fdc_hide_empty_active", &fdc_hide_active);
 
     /* Simulovaná verze firmware. Nastavujeme přímo (ne přes
      * unicard_set_fw, který má side effects disconnect+reconnect -
@@ -233,6 +259,16 @@ static en_SNAPSHOT_RESULT snap_unicard_load(st_SNAPSHOT_CONTEXT *ctx)
         g_free(blob);
     } else if (fw) {
         g_unicard.fw = fw;
+    }
+    /* Skrývání prázdné mechaniky A: prvky ze snapshotu; starší snapshot
+     * s firmwarem, který lež má, = 1 (dřívější verze skrývaly vždy) */
+    {
+        const st_UNICARD_FW_DESC *hfw = unicard_get_fw();
+        const unsigned legacy = (hfw && hfw->fdc_hide_empty) ? 1u : (unsigned)g_unicard.fdc_hide_empty;
+        const unsigned legacy_active = (hfw && hfw->fdc_hide_empty) ? 1u : (unsigned)g_unicard.fdc_hide_empty_active;
+        g_unicard.fdc_hide_empty = (have_fdc_hide ? fdc_hide : legacy) ? 1 : 0;
+        g_unicard.fdc_hide_empty_active = (have_fdc_hide_active ? fdc_hide_active : legacy_active) ? 1 : 0;
+        snapshot_config_pin_ini_value("UNICARD", "fdc_hide_empty", ini_fdc_hide);
     }
     /* Verze FW jen pro běh - INI hodnota se připne. */
     snapshot_config_pin_ini_value("UNICARD", "fw_version", ini_fw);

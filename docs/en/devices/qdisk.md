@@ -96,9 +96,9 @@ from the INI file, the same as a start with Unicard disconnected; with
 no image in the INI file the drive stays empty. Switching back to the
 Unicard boot loader keeps the saved path.
 
-This holds for all card firmware. Only with firmware 0.37 and the option
-**Load manager after reset (SROM)** in the Unicard menu turned on (INI
-`boot_srom`) the card loads the manager without the Quick Disk (from the
+This holds for all card firmware. Only with firmware 0.37 and the ROM Disk
+in the **Unicard** state (HW & Devices > ROM Disk, INI `[ROMDISK] state`,
+see [romdisk.md](romdisk.md)) the card loads the manager without the Quick Disk (from the
 card's RAM disk) and does not switch the Quick Disk to the loader; the
 **Unicard Boot Loader** choice can be selected by hand. When the card has its own Quick Disk image in the file
 `unicard/qd.cfg` (0.37, and 0.26 on the MZ-700), it goes into the drive
@@ -142,6 +142,23 @@ When the file cannot be written, the mode does not change and the changes
 stay in memory (message). A save counts only when the whole image was
 written and the file was closed without an error; a truncated write (full
 disk) counts as an error and the next save writes the whole image again.
+
+## Eject, replace and disconnect with changes that cannot be saved
+
+Ejecting (Unmount, overlay menu F10, MCP `emu_media_eject`), inserting
+another image over an inserted one (Mount Image..., Recent, overlay menu, MCP
+`emu_media_insert`) and disconnecting or switching the drive (Not Connected,
+MZ 1F11, Virtual - Mapped Directory, Unicard Boot Loader in the menu, MCP
+`emu_periph_attach` and
+`emu_periph_detach`) save the changes of the inserted image first. When
+saving fails (a read-only file, a full disk, the drive refers to another
+file), the action is refused and the image and its changes stay. The GUI
+shows the **Unsaved changes** window with the choice **Eject without
+saving**, **Replace without saving** or **Disconnect without saving**; MCP
+returns the error `Unsaved changes: ...` and the argument
+`discard_unsaved: true` discards the changes. Replacing also checks first
+that an existing new file can be opened; when it cannot, the drive keeps the
+current image. See README.md, section One file, one writer.
 
 ## Read-only 3-state model
 

@@ -473,9 +473,12 @@ emulátor do výslovné změny nastavení nezapisuje (jako po snapshotu), takže
 ji prázdná paměť nepřepíše.
 Když paměť MZ-1R18 nebo Peziku nejde zapsat do záložního souboru (soubor
 jen pro čtení, plný disk), změnu v menu Memory Disk nebo v okně Pezik
-Settings, která by paměť zahodila (jiný záložní soubor, typ nebo velikost,
-odpojení), emulátor odmítne se zprávou: paměť, připojení i nastavení
-zůstanou. Při ukončení emulátoru chybu jen ohlásí. Zrušení ochrany
+Settings, která by paměť zahodila nebo zálohu přestala používat (jiný
+záložní soubor, typ nebo velikost, Pezik bez zálohy, odpojení), emulátor
+odmítne: paměť, připojení i nastavení zůstanou (viz Neuložitelné změny
+níže). Pezik se zálohou přepnutý na Pezik bez zálohy si paměť nechá, ale
+nejdřív ji uloží do dosavadní zálohy. Při ukončení emulátoru chybu jen
+ohlásí. Zrušení ochrany
 diskety nebo Quick Disku se odmítne, když mechanika teď ukazuje na jiný
 soubor, než ze kterého byl obraz načten (po snapshotu přehrání záznamu
 vstupů). Změna ochrany diskety obraz znovu otevírá: když jeho změny nejde
@@ -494,6 +497,43 @@ uloží volbu. Stejně přepnutí režimu ukládání
 z cached: když změny nejde uložit, režim se nezmění. Vložení jiného obrazu
 Quick Disku přes vložený obraz dosavadní obraz nejdřív zavře a uloží jako
 vysunutí.
+
+### Neuložitelné změny
+
+Vlastní neuložené změny média se neztratí bez výslovného zahození. Vysunutí
+nebo výměna obrazu diskety a Quick Disku (menu, klávesová zkratka, Recent,
+overlay menu F10, MCP), odpojení nebo přepnutí Quick Disku a změny RAM disků
+(menu Memory Disk, okno Pezik Settings) nejdřív uloží změny média; když to
+nejde (soubor jen pro čtení, plný disk, mechanika ukazuje na jiný soubor),
+zásah se odmítne a médium i změny zůstanou. Výměna obrazu navíc nejdřív
+ověří, že nový soubor jde otevřít; když ne, mechanika drží dosavadní obraz.
+
+Emulátor pak ukáže okno **Unsaved changes**: které médium, soubor a chybu
+uložení. Můžete odstranit příčinu (například povolit zápis do souboru)
+a zásah zopakovat, nebo zvolit **Eject without saving**, **Replace without
+saving**, **Disconnect without saving** nebo **Change without saving**
+(podle zásahu). Pak se uloží všechno, co uložit jde, a zahodí se jen
+změny média, které okno ukázalo; konzole má o zahození řádek. Když uložit
+nejde ještě jiné médium (například při odpojení všech RAM disků), zásah se
+znovu odmítne a okno se ukáže pro ně; zahodit se tak nikdy nemůže médium,
+které jste v okně neviděli. Výchozí
+tlačítko je **Cancel** (Enter i Esc), zásah se pak neprovede.
+
+MCP: `emu_media_eject`, `emu_media_insert`, `emu_periph_attach`
+a `emu_periph_detach` (Quick Disk) bez argumentu `discard_unsaved` takový
+zásah odmítnou chybou `Unsaved changes: ...` se jménem média, souborem
+a důvodem; s `discard_unsaved: true` zahodí změny média, které příkaz
+zavírá, a výsledek nese `discarded_unsaved`: seznam zahozených médií
+(`["FDD 0"]`, `["Quick Disk"]`, prázdný = nic se nezahodilo). RAM disky MCP
+nastavení nemají.
+
+Příkaz MOUNT karty Unicard (firmwary 0.26 a 0.37) mechaniku uživatele, jejíž
+změny nejde uložit, nepřevezme a skončí chybou, kterou program vidí (i MOUNT
+s prázdnou cestou); mechanika zůstane uživateli. Konfiguraci jednotky, kterou
+MOUNT zapsal na kartu SD, emulátor nechá (jako firmware): karta ji zkusí
+znovu při dalším zapnutí. Firmware uc1 mechaniku také nechá,
+chyba je jen na konzoli. Při ukončení emulátoru se chyba uložení jen
+ohlásí (konzole), okno s volbou se nenabízí.
 
 RAM disk ochranu proti zápisu nemá, a tak soubor, do kterého už zapisuje
 jiné médium, nedostane. Volbu MZ-1R18 nebo Peziku v menu a v okně Pezik

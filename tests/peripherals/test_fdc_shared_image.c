@@ -19,6 +19,8 @@
  *    smí zapisovat jiná mechanika,
  *  - že vložení a vysunutí správcem Unicard běží pod zámkem stavu zařízení
  *    a zámek, který volající už drží, podruhé nebere,
+ *  - že MOUNT karty nepřevezme mechaniku uživatele, jejíž změny nejde
+ *    uložit (media-unsaved M1),
  *  - pojistku invariantu po přepsání pole `readonly`
  *    (fdc_enforce_single_writer(); samotné načtení snapshotu ověřuje
  *    tests/snapshot/test_snapshot_fdc_media.c).
@@ -675,6 +677,57 @@ void test_unicard_mount_takes_device_lock(void)
 }
 
 
+/**
+ * @brief MOUNT karty nepřevezme mechaniku uživatele se změnami, které nejde uložit (media-unsaved M1).
+ *
+ * Uživatel má v mechanice 0 obraz b.dsk (cached) se zapsaným sektorem
+ * a soubor je jen pro čtení. Očekávání: unicard_fdc_mount_host() vrátí -1,
+ * mechanika drží dál b.dsk se změnou a karta ji nedrží. Po zpřístupnění
+ * souboru karta mechaniku převezme (1, a.dsk) a změna uživatele je v b.dsk.
+ * Totéž cestou uc1 (unicard_fdc_mount()) a vrácení mechaniky kartou
+ * (unicard_host_fdc_release()): obraz uživatele zůstane (M1b, bod c).
+ * Na `dd61bfc0f` karta mechaniku převzala a změna se ztratila.
+ */
+void test_unicard_mount_keeps_unsaved_user_drive(void)
+{
+    st_FDC *fdc = &g_fdc[FDC0];
+    char *saved_root = g_strdup(unicard_get_sd_root_dirpath());
+    const en_UNICARD_MANAGED_FDC saved_managed = unicard_get_managed_fdc();
+    unicard_set_sd_root_dirpath(s_tmpdir);
+    unicard_set_managed_fdc(UNICARD_MANAGED_FDC_FDC0);
+
+    fdc_mount_dskfile(fdc, 0, s_dsk2);
+    TEST_ASSERT_TRUE(fdc_test_drive_id_mounted(fdc, 0));
+    TEST_ASSERT_EQUAL_HEX8(0, emu_write_sector(fdc, 0) & ST_WRITE_PROTECT);
+    TEST_ASSERT_TRUE_MESSAGE(fdc_drive_has_unsaved_changes(fdc, 0), "the user's disk has changes");
+    TEST_ASSERT_EQUAL_INT(0, g_chmod(s_dsk2, 0444));
+
+    const int rc = unicard_fdc_mount_host(0, s_dsk);
+    /* uc1 (M1b, bod c): MOUNT jde přes unicard_fdc_mount() bez výsledku;
+     * vlastnictví se nezmění, takže ani vrácení mechaniky (odpojení karty)
+     * obraz uživatele nezavře */
+    unicard_fdc_mount(0, (char *)"a.dsk");
+    unicard_fdc_mount(0, (char *)"");
+    TEST_ASSERT_EQUAL_INT(1, unicard_host_fdc_release(0));
+    const int still_user = (strcmp(fdc_get_dsk_filepath(fdc, 0), s_dsk2) == 0);
+    const int unsaved = fdc_drive_has_unsaved_changes(fdc, 0);
+    TEST_ASSERT_EQUAL_INT(0, g_chmod(s_dsk2, 0666));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(-1, rc, "the card's MOUNT is refused");
+    TEST_ASSERT_TRUE_MESSAGE(still_user, "the drive keeps the user's disk");
+    TEST_ASSERT_TRUE_MESSAGE(unsaved, "the changes stay");
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(0, file_fill_count(s_dsk2), "nothing was written yet");
+
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, unicard_fdc_mount_host(0, s_dsk), "the card takes the drive once the disk is saved");
+    TEST_ASSERT_EQUAL_STRING(s_dsk, fdc_get_dsk_filepath(fdc, 0));
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(SECTOR_BYTES, file_fill_count(s_dsk2), "the user's change is saved");
+    TEST_ASSERT_EQUAL_INT(1, unicard_host_fdc_release(0));
+
+    unicard_set_managed_fdc(saved_managed);
+    unicard_set_sd_root_dirpath(saved_root);
+    g_free(saved_root);
+}
+
+
 int main(int argc, char **argv)
 {
     mztest_parse_args(argc, argv);
@@ -695,6 +748,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_enforce_after_snapshot_load);
     RUN_TEST(test_force_save_respects_other_writer);
     RUN_TEST(test_unicard_mount_takes_device_lock);
+    RUN_TEST(test_unicard_mount_keeps_unsaved_user_drive);
     int result = UNITY_END();
 
     g_remove(s_dsk);

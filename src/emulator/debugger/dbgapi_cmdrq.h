@@ -3709,6 +3709,20 @@ typedef enum en_DBGAPI_MEDIA_SLOT
  *                     může být přepnutá, viz out_qd_switched).
  *                     U slotu CMT -1 = soubor pásky nejde otevřít
  *                     (vložená páska beze změny).
+ *                     INSERT a EJECT u slotů FDC a QD: -13 = vložený obraz
+ *                     má změny, které nejde uložit, a `discard_unsaved` je 0:
+ *                     nic se nezměnilo, popis (médium, soubor, důvod)
+ *                     v out_warning; -14 = jen INSERT: mechanika drží
+ *                     obraz a nový soubor nejde otevřít, nic se nezměnilo.
+ * @field discard_unsaved IN: jen INSERT a EJECT u slotů FDC a QD: 1 =
+ *                     změny vloženého obrazu slotu, které nejde uložit,
+ *                     zahodit (příkaz běží v režimu media_unsaved_discard_begin()
+ *                     jen pro médium slotu); 0 = takový příkaz odmítnout
+ *                     (-13). Nulová inicializace = 0.
+ * @field out_discarded OUT: počet médií, jejichž změny příkaz zahodil (jen
+ *                     s `discard_unsaved` a provedeným příkazem), jinak 0.
+ * @field out_discarded_names OUT: jména zahozených médií ("FDD 0", "Quick
+ *                     Disk"), oddělená '\n'; "" = žádné.
  * @field out_warning  OUT: u INSERT do slotu FDC text "The image is already
  *                     inserted in FDD n. It was inserted write-protected
  *                     here to keep the image file safe.", když tentýž
@@ -3718,8 +3732,9 @@ typedef enum en_DBGAPI_MEDIA_SLOT
  *                     (CMT_WARNING_DISCARDED), když operace zahodila
  *                     neuložené změny pásky nebo nahrávání, u INSERT za ním
  *                     "; " a varování otevření pásky; stejná cesta jako
- *                     DBGAPI_CMD_CMT_OPEN / CMT_TRANSPORT eject. Vždy
- *                     ukončené nulou.
+ *                     DBGAPI_CMD_CMT_OPEN / CMT_TRANSPORT eject. Při
+ *                     -13 popis neuložitelných změn (anglicky, i návod
+ *                     `discard_unsaved`). Vždy ukončené nulou.
  * @field has_device   IN: jen RUN_MZF: 1 = kód zařízení v BC z pole device
  *                     jen pro toto spuštění, 0 = z nastavení
  *                     `[CMT] run_mzf_device` (bootstrap_device.h). Nulová
@@ -3748,8 +3763,11 @@ typedef struct st_DBGAPI_MEDIA_PARAM
     uint16_t             out_load_addr;
     uint16_t             out_exec_addr;
     uint8_t              out_qd_switched;
+    uint8_t              discard_unsaved;   /**< IN: 1 = zahodit neuložitelné změny (popis u struktury). */
+    uint8_t              out_discarded;     /**< OUT: počet zahozených médií (popis u struktury). */
+    char                 out_discarded_names[ 64 ]; /**< OUT: jména zahozených médií oddělená '\n' (popis u struktury). */
     int                  out_result;
-    char                 out_warning[ 512 ];
+    char                 out_warning[ 1024 + 512 ];
 } st_DBGAPI_MEDIA_PARAM;
 
 
@@ -3783,6 +3801,14 @@ typedef struct st_DBGAPI_MEDIA_STATE_PARAM
     } ramdisk[4];            /**< Zápis médií RAM disku do souborů (E25c K2), index en_RAMDISK_WRITER (MZ-1R18 uživatele, RAM disk karty Unicard, Pezik 68h, Pezik E8h); bez RAM disku v sestavě (`ramdisk_count` = 0) se nevyplní. */
     int  ramdisk_count;                  /**< Počet vyplněných položek ramdisk[] (4, bez RAM disku 0). */
     char unicard_ramdisk_refused[1024];  /**< Obraz RAM disku, který karta odmítla připojit (unicard_ramdisk_refused_path()), "" = žádný. */
+    struct {
+        int      present;        /**< 1 = sestava má ROM Disk (romdisk.h, jen MZ-800), 0 = ostatní pole nevyplněná. */
+        int      state;          /**< en_ROMDISK_STATE. */
+        unsigned base;           /**< Báze portů (0F8h / 0A8h). */
+        unsigned pointer;        /**< Ukazatel čtení. */
+        unsigned image_size;     /**< Bajtů načtených ze souboru. */
+        char     filepath[1024]; /**< Soubor obrazu, "" = žádný. */
+    } romdisk;                   /**< ROM Disk (plán R1). */
 } st_DBGAPI_MEDIA_STATE_PARAM;
 
 
@@ -3855,6 +3881,8 @@ typedef enum en_DBGAPI_SETTINGS_TYPE
  *   -6  = DBGAPI_SETTINGS_ERR_REPLAY: jen `CMTHACK/direct_save` (běží
  *         záznam nebo přehrávání vstupů), `UNICARD/net_cable` a pravidla
  *         sítě `UNICARD/net_profile`, `net_allow`, `net_deny` (běží
+ *         přehrávání vstupů), `UNICARD/boot_srom`, `UNICARD/fdc_hide_empty`
+ *         a `ROMDISK/state`, `base`, `filepath` (běží záznam nebo
  *         přehrávání vstupů); pravidlo zásahu menu
  *   -7  = DBGAPI_SETTINGS_ERR_NOT_STOPPED: jen `CMTHACK/direct_save`,
  *         deck kazety není ve STOP
@@ -3964,6 +3992,8 @@ typedef enum en_DBGAPI_PERIPH_KIND
  *   -5  = zařízení požadovaný stav nepřijalo (obraz disku IDE8 nejde
  *         otevřít ani vytvořit, Quick Disk "unicard" bez Unicardu)
  *   -10 = periferie v této sestavě není (GAL5 vždy)
+ *   -13 = jen qd: změna by zavřela obraz se změnami, které nejde uložit,
+ *         a discard_unsaved je 0; nic se nezměnilo, popis v out_warning
  *
  * DBGAPI_PERIPH_KIND_DEVBUS (option_value se ignoruje, out_type = id):
  *   -1  = neznámé id zařízení
@@ -3983,7 +4013,10 @@ typedef struct st_DBGAPI_PERIPH_PARAM
     const char            *out_type;             /**< OUT: použitá varianta nebo jednotka (statický řetězec), NULL při chybě. */
     int                    out_result;           /**< OUT: 0 = OK, jinak chybový kód. */
     const char            *devbus_id;            /**< IN (jen DBGAPI_PERIPH_KIND_DEVBUS): id zařízení devbus; jinak NULL. */
-    char                   out_warning[ 512 ];   /**< OUT: anglické varování k úspěšnému zásahu, "" = žádné; u připojení karty Unicard, když karta obraz RAM disku kvůli druhému zapisovateli odmítla nebo jeho RAM disk ustoupil (E25c K2). */
+    char                   out_warning[ 1024 + 512 ]; /**< OUT: anglické varování k úspěšnému zásahu, "" = žádné; u připojení karty Unicard, když karta obraz RAM disku kvůli druhému zapisovateli odmítla nebo jeho RAM disk ustoupil (E25c K2). Při -13 popis neuložitelných změn. */
+    uint8_t                discard_unsaved;      /**< IN: jen qd: 1 = změny obrazu, které nejde uložit, zahodit (media_unsaved_discard_begin()); 0 = odmítnout (-13). */
+    uint8_t                out_discarded;        /**< OUT: počet médií, jejichž změny zásah zahodil (jen s discard_unsaved a provedeným zásahem). */
+    char                   out_discarded_names[ 64 ]; /**< OUT: jména zahozených médií oddělená '\n' ("Quick Disk"), "" = žádné. */
 } st_DBGAPI_PERIPH_PARAM;
 
 

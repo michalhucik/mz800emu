@@ -43,6 +43,9 @@ void imgui_menu_devices(void)
         imgui_menu_fdcontroller();
 
         imgui_menu_ramdisk();
+#if CFG_HWEXT_HAVE_ROMDISK
+        imgui_menu_romdisk();
+#endif
         imgui_menu_qdisk();
         imgui_menu_unicard();
         imgui_menu_ide8();

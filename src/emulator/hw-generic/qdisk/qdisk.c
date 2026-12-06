@@ -88,6 +88,7 @@
 #include "qdisk_cli.h"
 #include "../mediafile/mediafile_writer.h"
 #include "recent_media/recent_media.h"
+#include "media_unsaved.h"
 #include <glib/gstdio.h>
 
 /**
@@ -2758,8 +2759,10 @@ int qdisk_drive_has_unsaved_changes ( void ) {
  *    `filename` je jen jmenovka = zápis odmítnut.
  *
  * Odmítnutí kvůli jinému souboru ohlásí uživateli (baseui_show_message_tr():
- * okno se zprávou a stderr; fronta zpráv shodné zprávy po sobě slučuje),
- * odmítnutí u obrazu z paměti jen záznamem na stderr.
+ * okno se zprávou a stderr; fronta zpráv shodné zprávy po sobě slučuje;
+ * při výslovném zahození, media_unsaved_discarding(), jen stderr),
+ * odmítnutí u obrazu z paměti jen záznamem na stderr. Obojí zapíše jako
+ * poslední selhání uložení (media_unsaved_note()).
  *
  * Co pojistka nepozná: soubor, který jiný program za běhu nahradil jiným
  * souborem téhož jména (klíč cesty se shoduje dál, fdc_fileid.h).
@@ -2767,11 +2770,13 @@ int qdisk_drive_has_unsaved_changes ( void ) {
  * @return 1 = zápis do `filename` je bezpečný, 0 = nezapisovat.
  * @pre Platný handler a neprázdné `filename`. Emu vlákno, pozastavená
  *      emulace nebo ukončování (qdisk_exit()).
- * @note Mění jen frontu zpráv; stav mechaniky ani příznak změn nemění.
+ * @note Mění jen frontu zpráv a záznam selhání (media_unsaved.h); stav
+ *       mechaniky ani příznak změn nemění.
  */
 static int qdisk_save_target_ok ( void ) {
     if ( ! g_qdisk.file_backed ) {
         fprintf ( stderr, "qdisk: the image '%s' was not loaded from a file, not saved\n", g_qdisk.filename );
+        media_unsaved_note ( MEDIA_UNSAVED_KIND_QD, 0, g_qdisk.filename, "the image was not loaded from a file" );
         return 0;
     };
     st_FDC_FILEID target;
@@ -2779,7 +2784,14 @@ static int qdisk_save_target_ok ( void ) {
     const int same = fdc_fileid_same ( &g_qdisk.fileid, &target ) ? 1 : 0;
     fdc_fileid_clear ( &target );
     if ( same ) return 1;
-    baseui_show_message_tr ( 1, N_ ( "The Quick Disk was not saved: the drive now refers to a different image file than the one it was loaded from. Re-insert the image to continue." ) );
+    media_unsaved_note ( MEDIA_UNSAVED_KIND_QD, 0, g_qdisk.filename,
+                         "the drive now refers to a different image file than the one it was loaded from" );
+    /* výslovné zahození: uživatel o chybě ví, jen stderr (media_unsaved.h) */
+    if ( media_unsaved_discarding ( ) ) {
+        fprintf ( stderr, "qdisk: the Quick Disk was not saved: the drive refers to a different image file\n" );
+    } else {
+        baseui_show_message_tr ( 1, N_ ( "The Quick Disk was not saved: the drive now refers to a different image file than the one it was loaded from. Re-insert the image to continue." ) );
+    };
     return 0;
 }
 
@@ -2794,8 +2806,10 @@ int qdisk_sync_drive ( void ) {
          * stdio; předání souboru (ochrana, přepnutí režimu, převzetí jiným
          * médiem) je musí mít fyzicky v souboru. */
         if ( EXIT_SUCCESS != generic_driver_flush_file ( &g_qdisk.handler ) ) {
+            const int err = errno;
             fprintf ( stderr, "%s(%d): qdisk_sync_drive: failed to flush QD image '%s' to file: %s\n",
-                      __FILE__, __LINE__, g_qdisk.filename, strerror ( errno ) );
+                      __FILE__, __LINE__, g_qdisk.filename, strerror ( err ) );
+            media_unsaved_note ( MEDIA_UNSAVED_KIND_QD, 0, g_qdisk.filename, "can't write the file: %s", g_strerror ( err ) );
             return 0;
         };
         return 1;
@@ -2803,13 +2817,46 @@ int qdisk_sync_drive ( void ) {
     if ( ! qdisk_drive_has_unsaved_changes ( ) ) return 1;
     if ( ! qdisk_save_target_ok ( ) ) return 0; /* jiný soubor, než ze kterého byl obraz načten */
 
+    errno = 0;
     if ( EXIT_SUCCESS != generic_driver_save_memory ( &g_qdisk.handler, g_qdisk.filename ) ) {
+        const int err = errno;
         fprintf ( stderr, "%s(%d): qdisk_sync_drive: failed to flush QD image '%s' to file\n",
                   __FILE__, __LINE__, g_qdisk.filename );
+        media_unsaved_note ( MEDIA_UNSAVED_KIND_QD, 0, g_qdisk.filename, "can't write the file: %s",
+                             err ? g_strerror ( err ) : "unknown error" );
         return 0;
     };
     g_qdisk.handler.spec.memspec.updated = 0;
     return 1;
+}
+
+
+int qdisk_save_before_release ( void ) {
+    if ( ! g_qdisk.handler_valid ) return 1;
+    /* v témže zásahu už zahozené: znovu neukládat (media_unsaved.h) */
+    if ( media_unsaved_discarded ( MEDIA_UNSAVED_KIND_QD, 0 ) ) return 1;
+    if ( qdisk_sync_drive ( ) ) return 1;
+    if ( ! media_unsaved_discard_failed ( MEDIA_UNSAVED_KIND_QD, 0, g_qdisk.filename ) ) return 0;
+    /* Výslovné zahození: zavření (qdisk_close()) kopii už neukládá. DIRECT
+     * nemá co zahodit; vyrovnávací paměť stdio zkusí zapsat fclose(). */
+    if ( g_qdisk.handler.type == HANDLER_TYPE_MEMORY ) g_qdisk.handler.spec.memspec.updated = 0;
+    return 1;
+}
+
+
+int qdisk_check_replace ( const char *new_path ) {
+    if ( ! g_qdisk.handler_valid || ! new_path || ! new_path[0] ) return 0;
+    /* neexistující soubor vložení vytvoří (qdisk_mount_path()); jinak stejné
+     * otevření jako vložení (generic_driver_open_*(): g_fopen()) */
+    if ( QDISK_ACCESS ( new_path, F_OK ) == -1 ) return 0;
+    FILE *fh = g_fopen ( new_path, "rb" );
+    if ( ! fh ) {
+        fprintf ( stderr, "qdisk: the image '%s' cannot be opened (%s), the Quick Disk keeps its image\n",
+                  new_path, g_strerror ( errno ) );
+        return -1;
+    };
+    fclose ( fh );
+    return 0;
 }
 
 

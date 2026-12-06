@@ -16,7 +16,7 @@ their bugs; what differs from the real card is in the section
 | Firmware | Machine | Manager on the SD card | Loading the manager |
 |----------|---------|------------------------|---------------------|
 | uc1 (rev.60) | MZ-800 (default) | V2.4 | from the Quick Disk (RESET and Q) |
-| uc3 (v0.37) | MZ-800 | V2.11b | from the Quick Disk (RESET and Q); with **Load manager after reset (SROM)** the card's loader after a reset, as on the real card |
+| uc3 (v0.37) | MZ-800 | V2.11b | from the Quick Disk (RESET and Q); with the ROM Disk in the **Unicard** state the card's loader after a reset, as on the real card |
 | uc3 (v0.26) | MZ-700, MZ-1500 | V2.11b | from the Quick Disk (RESET and Q) |
 
 The firmware is selected in the menu **HW & Devices > Unicard > Firmware:
@@ -113,8 +113,10 @@ sparse and take the space only when data is written.
 
 **All firmware (default):** with the card connected the Quick Disk is
 switched to the Unicard loader (see [qdisk.md](qdisk.md)) and the Q key after
-a reset loads the manager. Without the MZ-1R18 RAM disk the IPL ROM reads the
-Quick Disk right after a reset and the manager loads without a key. With 0.37
+a reset loads the manager (with an FDC controller connected the IPL first
+tries the floppy, "Make ready FD", and you press Q in its menu). Without an
+FDC controller and without the MZ-1R18 RAM disk the IPL ROM reads the Quick
+Disk right after a reset and the manager loads without a key. With 0.37
 the Quick Disk loader (the file `unicard/mzfloader.mzq`) contains the same
 short loader the real card presents as a RAM disk (`UC3SROM037`): it reads
 `unicard/mzfloader.cfg` and loads the program it points to.
@@ -122,15 +124,32 @@ short loader the real card presents as a RAM disk (`UC3SROM037`): it reads
 **0.37 like the real card:** the real card with firmware 0.37 loads the
 manager by itself after a reset: it presents itself as a RAM disk with a
 short loader and the IPL ROM starts it without a key. The emulator does not
-do this by default (a deliberate difference), so that the card does not take
-over booting: with the card the IPL then behaves after a reset as without it
-(with the default MZ-1R18 RAM disk without valid contents it prints `SRAM:
-check sum error` and offers the Quick Disk, cassette and monitor) and a
-program from another medium loads as without the card. **HW & Devices > Unicard > Load manager
-after reset (SROM)** (INI `boot_srom = 1`) turns on the real card's
-behaviour, e.g. when developing for the card. The option applies at the next
-MZ reset (or when the card connects) and only with firmware 0.37. With the
-option on:
+do this by default (a deliberate difference): the card only sets up media
+and does not touch the emulator's devices unless the user chooses so. With
+the card the IPL then behaves after a reset as without it (with the default
+MZ-1R18 RAM disk without valid contents it prints `SRAM: check sum error`
+and offers the Quick Disk, cassette and monitor) and a program from another
+medium loads as without the card. Two separate options turn on the real
+card's behaviour:
+
+- **HW & Devices > ROM Disk > Unicard** (INI `[ROMDISK] state = UNICARD`,
+  see [romdisk.md](romdisk.md)): the card serves its loader on ports 0F8h,
+  0F9h (and 0A8h, 0A9h). Only in this state does the card touch these ports.
+  Loading applies at the next MZ reset (or when the card connects) and only
+  with firmware 0.37.
+- **HW & Devices > Unicard > Hide empty floppy drive A from IPL** (INI
+  `[UNICARD] fdc_hide_empty = 1`): the IPL ROM does not see the floppy unit
+  when drive A of the controller the card manages (**Managed FDC**) is empty
+  or when the file `unicard/fd0disabled.cfg` is on the SD card. The real card
+  sends the IPL to the RAM disk this way. Without the option the card does
+  not touch the emulator's FDC controller and the IPL shows Floppy as without
+  the card. The option applies from the next MZ reset, only with firmware
+  0.37 (greyed out with the others) and does not depend on the ROM Disk.
+
+For the IPL to load the manager from the ROM disk by itself, it must not
+find a floppy controller: switch both options on and leave drive A empty, or
+disconnect the FDC controller. Otherwise the IPL tries the floppy first and
+stops in its menu. With the ROM Disk in the Unicard state also:
 
 - the card presents itself as a RAM disk only when the MZ-1R18 RAM disk is
   connected (the default setting); without it the manager does not load
@@ -140,9 +159,14 @@ option on:
 - the card's Quick Disk image (`qd.cfg`) takes the drive over, the Quick Disk
   settings in the INI do not change.
 
-The option is in snapshots and input recordings; it cannot be changed while
-recording or playing back. Snapshots and recordings from older versions
-(without the option) run with the SROM loader, as when they were made.
+An older INI with the option **Load manager after reset (SROM)** (`[UNICARD]
+boot_srom = 1`) is converted at start to the ROM Disk in the Unicard state
+and hiding drive A is switched on too, so the card boots as before. Both
+options are in snapshots and input recordings; they cannot be changed while
+recording or playing back. Snapshots and recordings from older versions run
+as when they were made: with firmware 0.37 they always get hiding drive A
+(older versions always did it, regardless of the option) and with `boot_srom`
+on (in versions before that option always) also the ROM Disk Unicard.
 
 ## Card units (0.37 and 0.26)
 
@@ -576,8 +600,11 @@ Firmware 0.37:
 
 - The card's loader after a reset (a RAM disk with the loader at ports F8h
   and F9h) is not presented by default and the manager loads from the Quick
-  Disk (see Loading the manager, option `boot_srom`). The card's RAM disk
-  from `ramdisc.cfg` works without the option too.
+  Disk (see Loading the manager, ROM Disk in the Unicard state). Without
+  this state the card does not touch ports 0A8h, 0A9h or 0F8h to 0FAh. The
+  card's RAM disk from `ramdisc.cfg` works without it too.
+- The card hides an empty drive A of the FDC controller from the IPL only
+  with the option **Hide empty floppy drive A from IPL** (default off).
 - Reading the output after an unknown command returns the last byte the
   card returned when the status or the data were read (as the released
   program of the card does; not measured on the card). Reads of the card's

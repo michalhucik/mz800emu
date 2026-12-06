@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 20:38+0100\n"
+"POT-Creation-Date: 2026-12-06 10:30+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -93,7 +93,7 @@ msgstr "БЕЗ ЗВУКУ"
 msgid "Select a MZF File"
 msgstr "Виберіть MZF файл"
 
-#: src/emulator/hw-generic/fdc/fdc.c:952
+#: src/emulator/hw-generic/fdc/fdc.c:965
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the drive now refers to a different image "
@@ -102,8 +102,8 @@ msgstr ""
 "Диск у FDD %d не збережено: дисковод тепер посилається на інший файл образу, "
 "ніж той, з якого його завантажено. Вставте образ знову, щоб продовжити."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1072
-#: src/emulator/hw-generic/qdisk/qdisk.c:2835
+#: src/emulator/hw-generic/fdc/fdc.c:1133
+#: src/emulator/hw-generic/qdisk/qdisk.c:2882
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -111,7 +111,7 @@ msgstr ""
 "Образ не збережено: його тримає карта Unicard, яка не записує його назад (SD-"
 "карта лише для читання)."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1083
+#: src/emulator/hw-generic/fdc/fdc.c:1144
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the image is also inserted in FDD %d, "
@@ -120,17 +120,24 @@ msgstr ""
 "Диск у FDD %d не збережено: образ вставлено також у FDD %d, який може в "
 "нього записувати."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1094
-#: src/emulator/hw-generic/qdisk/qdisk.c:2845
+#: src/emulator/hw-generic/fdc/fdc.c:1155
+#: src/emulator/hw-generic/qdisk/qdisk.c:2892
 msgid "The image was not saved: another medium writes to its file."
 msgstr "Образ не збережено: у його файл записує інший носій."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1830
+#: src/emulator/hw-generic/fdc/fdc.c:1891
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "Виберіть файл образу DSK для FDC%u дисковод FD%d"
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:80
+#: src/emulator/hw-generic/fdc/fdc_request.c:112
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:126
+#, c-format
+msgid "The image file %s cannot be opened. The drive keeps its disk."
+msgstr ""
+"Файл образу %s не вдається відкрити. У приводі залишається поточний диск."
+
+#: src/emulator/hw-generic/fdc/fdc_request.c:122
 #, c-format
 msgid ""
 "The image is already inserted in FDD %d. It was inserted write-protected "
@@ -139,21 +146,21 @@ msgstr ""
 "Образ уже вставлено в FDD %d. Тут його вставлено із захистом від запису, щоб "
 "уберегти файл образу."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:135
+#: src/emulator/hw-generic/fdc/fdc_request.c:188
 #: src/ui-imgui/overlay/overlay_actions.cpp:176
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:290
 #, c-format
 msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr "Образ вставлено також у FDD %d, який може в нього записувати."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:137
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:161
+#: src/emulator/hw-generic/fdc/fdc_request.c:190
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:217
 msgid "Another medium writes to this image file, so it stays write-protected."
 msgstr ""
 "Інший носій записує в цей файл образу, тому захист від запису залишається."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:139
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:149
+#: src/emulator/hw-generic/fdc/fdc_request.c:192
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:205
 msgid ""
 "The drive now refers to a different image file than the one it was loaded "
 "from. Re-insert the image to continue."
@@ -161,17 +168,17 @@ msgstr ""
 "Привід тепер вказує на інший файл образу, ніж той, з якого його завантажено. "
 "Щоб продовжити, вставте образ знову."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:141
+#: src/emulator/hw-generic/fdc/fdc_request.c:194
 msgid "The image file cannot be opened again."
 msgstr "Файл образу не вдається відкрити знову."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:143
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:153
+#: src/emulator/hw-generic/fdc/fdc_request.c:196
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:209
 msgid "The image could not be saved, so the write protection was not changed."
 msgstr "Не вдалося зберегти образ, тому захист від запису не змінено."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:145
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:157
+#: src/emulator/hw-generic/fdc/fdc_request.c:198
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:213
 msgid ""
 "The image file cannot be opened for writing, so the drive stays write-"
 "protected."
@@ -179,20 +186,20 @@ msgstr ""
 "Не вдається відкрити файл образу для запису, тому привід залишається "
 "захищеним від запису."
 
-#: src/emulator/hw-generic/fdc/fdc_request.c:186
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:211
+#: src/emulator/hw-generic/fdc/fdc_request.c:239
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:267
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr "Не вдалося зберегти образ, тому режим зберігання не змінено."
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1235
+#: src/emulator/hw-generic/qdisk/qdisk.c:1236
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "Виберіть наявний файл .MZQ або .QDF або створіть новий образ QD"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1238
+#: src/emulator/hw-generic/qdisk/qdisk.c:1239
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Виберіть каталог для монтування як віртуальний Quick Disk"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:2782
+#: src/emulator/hw-generic/qdisk/qdisk.c:2793
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -200,30 +207,23 @@ msgstr ""
 "Quick Disk не збережено: дисковод тепер посилається на інший файл образу, "
 "ніж той, з якого його завантажено. Вставте образ знову, щоб продовжити."
 
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:145
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:201
 msgid ""
 "The image file cannot be read again, so the drive stays write-protected."
 msgstr ""
 "Файл образу не вдається прочитати знову, тому привід залишається захищеним "
 "від запису."
 
-#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:42
+#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:50
 #, c-format
 msgid "Another medium already writes to the file %s, so it was not used."
 msgstr "Інший носій уже записує у файл %s, тому його не використано."
 
-#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:56
-msgid ""
-"The RAM disk was not changed: its memory could not be saved to the backup "
-"file."
-msgstr ""
-"RAM-диск не змінено: його пам'ять не вдалося зберегти у файл резервної копії."
-
-#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:71
+#: src/emulator/hw-generic/ramdisk/ramdisk_request.c:83
 msgid "The RAM disk was not changed: the backup file cannot be read."
 msgstr "RAM-диск не змінено: файл резервної копії неможливо прочитати."
 
-#: src/emulator/hw-generic/unicard/unicard.c:2396
+#: src/emulator/hw-generic/unicard/unicard.c:2467
 msgid "Select SD root directory for Unicard"
 msgstr "Виберіть кореневий каталог SD для Unicard"
 
@@ -247,6 +247,7 @@ msgstr "ROM визначена користувачем"
 
 #: src/emulator/snapshot/handlers/snap_fdc.c:100
 #: src/emulator/snapshot/handlers/snap_qdisk.c:155
+#: src/emulator/snapshot/handlers/snap_romdisk.c:154
 #: src/ui-imgui/debugger/fdc_window.cpp:446
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:932
 msgid "empty"
@@ -261,6 +262,11 @@ msgstr "FDD %d: %s (зараз: %s)"
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
 msgstr "Quick Disk: %s (зараз: %s)"
+
+#: src/emulator/snapshot/handlers/snap_romdisk.c:156
+#, c-format
+msgid "ROM Disk: %s (now: %s)"
+msgstr "ROM Disk: %s (зараз: %s)"
 
 #: src/emulator/snapshot/snapshot_media.c:112
 #, c-format
@@ -723,6 +729,7 @@ msgstr "Захопити звук запускає і зупиняє захоп�
 #: src/ui-imgui/cmt/cmt_tape_actions.cpp:1268
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:707
 #: src/ui-imgui/cmt/cmt_window.cpp:3739 src/ui-imgui/cmt/ImGuiCmt.cpp:209
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:184
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:104
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:111
 #: src/ui-imgui/joy/joy_setup_window.cpp:788
@@ -1819,7 +1826,7 @@ msgid "Protection"
 msgstr "Захист"
 
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:247
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:522
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:531
 msgid "Origin"
 msgstr "Походження"
 
@@ -2057,7 +2064,7 @@ msgstr "Призупинено"
 #: src/ui-imgui/cmt/cmt_window.cpp:758
 #: src/ui-imgui/debugger/membrowser/membrowser_layers.cpp:422
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:582
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:599
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:608
 #: src/ui-imgui/topmenu/replay_window.cpp:461
 msgid "Recording"
 msgstr "Запис"
@@ -2581,6 +2588,7 @@ msgstr "Властивості стрічки"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
 #: src/ui-imgui/debugger/qdisk_window.cpp:349
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:430
@@ -2803,7 +2811,7 @@ msgstr "Не вдалося змінити закладку."
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:587
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:220
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:654
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2207
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2206
 #: src/ui-imgui/debugger/vars/vars_window.cpp:473
 #: src/ui-imgui/debugger/watch/watch_window.cpp:860
 #: src/ui-imgui/plotter/plotter_window.cpp:562
@@ -3007,7 +3015,7 @@ msgstr "Додати закладку##bm_empty_add"
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1002
 #: src/ui-imgui/debugger/vars/vars_window.cpp:861
 #: src/ui-imgui/debugger/watch/watch_window.cpp:1138
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:506
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:515
 msgid "No rows match the filter."
 msgstr "Жоден рядок не відповідає фільтру."
 
@@ -3041,7 +3049,7 @@ msgstr "Назва"
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2513
 #: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:777
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1014
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
@@ -5200,13 +5208,13 @@ msgstr[2] "Скопійовано %u символів."
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:319
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1849
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2301
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1848
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2300
 msgid "Selection"
 msgstr "Виділення"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:263
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1857
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1856
 msgid "Selection is too large to preview."
 msgstr "Виділення завелике для попереднього перегляду."
 
@@ -5215,7 +5223,7 @@ msgid "Copy bytes##cg_copy_bytes"
 msgstr "Копіювати байти##cg_copy_bytes"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:311
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1909
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1908
 msgid "Copy the bytes of the selected characters (Ctrl+C)"
 msgstr "Копіювати байти виділених символів (Ctrl+C)"
 
@@ -5230,8 +5238,8 @@ msgstr "Це джерело не є регіоном пам'яті."
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2008
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
 msgid "Character"
 msgstr "Символ"
 
@@ -5250,7 +5258,7 @@ msgid "Character set"
 msgstr "Набір символів"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
 msgid "On screen"
 msgstr "На екрані"
 
@@ -5303,8 +5311,8 @@ msgstr "Рядок"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:489
 #: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:551
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1674
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2088
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1673
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2087
 #: src/ui-imgui/debugger/vars/vars_window.cpp:869
 msgid "Hex"
 msgstr "Hex"
@@ -5398,7 +5406,7 @@ msgstr "Малюється з"
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:312
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1951
 msgid "Palette"
 msgstr "Палітра"
 
@@ -5407,7 +5415,7 @@ msgid "Address when the VRAM is mapped in MZ-700 mode."
 msgstr "Адреса, коли VRAM підключена в режимі MZ-700."
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:785
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1951
 msgid "Port 0xF1"
 msgstr "Порт 0xF1"
 
@@ -5853,7 +5861,7 @@ msgstr "x %d  y %d  %s"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:182
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:223
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:393
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2159
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2158
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:683
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2789
 #: src/ui-imgui/plotter/plotter_window.cpp:494
@@ -5862,7 +5870,7 @@ msgid "File: %s"
 msgstr "Файл: %s"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:184
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2161
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2160
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:685
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2791
 #: src/ui-imgui/plotter/plotter_window.cpp:496
@@ -5871,21 +5879,21 @@ msgid "System error: %s"
 msgstr "Системна помилка: %s"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:229
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2218
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2217
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
 #: src/ui-imgui/plotter/plotter_window.cpp:542
 msgid "Cannot open the file for writing."
 msgstr "Не вдається відкрити файл для запису."
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:230
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2221
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2220
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2784
 #: src/ui-imgui/plotter/plotter_window.cpp:552
 msgid "Writing to the file failed; the file may be incomplete."
 msgstr "Не вдалося записати у файл; файл може бути неповним."
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2224
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2223
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2786
 #: src/ui-imgui/plotter/plotter_window.cpp:558
 msgid "Closing the file failed; the data may not be complete on the disk."
@@ -5897,13 +5905,13 @@ msgstr "Не вдалося закрити файл; дані на диску м
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:464
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:473
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:922
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2359
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2358
 msgid "Export Failed"
 msgstr "Помилка експорту"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:973
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2248
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2247
 #: src/ui-imgui/plotter/plotter_window.cpp:533
 msgid "The PNG image could not be created."
 msgstr "Не вдалося створити зображення PNG."
@@ -5947,7 +5955,7 @@ msgid "Export Characters"
 msgstr "Експорт символів"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2297
 msgid "What"
 msgstr "Що"
 
@@ -5961,7 +5969,7 @@ msgstr "Порядок бітів"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:381
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2297
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:375
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:609
 msgid "Scale"
@@ -5971,7 +5979,7 @@ msgstr "Масштаб"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:386
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2298
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2297
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:282
 msgid "Options"
 msgstr "Параметри"
@@ -5990,7 +5998,7 @@ msgid "Hex text"
 msgstr "Шістнадцятковий текст"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2301
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2300
 msgid "Whole sheet"
 msgstr "Увесь аркуш"
 
@@ -6549,7 +6557,7 @@ msgid "Offset 0x%04X"
 msgstr "Зміщення 0x%04X"
 
 #: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:372
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1349
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1348
 #, c-format
 msgid "Address 0x%04X"
 msgstr "Адреса 0x%04X"
@@ -6602,7 +6610,7 @@ msgstr "Джерело: %s"
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:492
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1118
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:568
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2383
 msgid "Frozen"
 msgstr "Заморожено"
 
@@ -6635,7 +6643,7 @@ msgstr "Чорний"
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2089
 #: src/ui-imgui/plotter/plotter_window.cpp:191
 msgid "Blue"
 msgstr "Синій"
@@ -6643,7 +6651,7 @@ msgstr "Синій"
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2089
 #: src/ui-imgui/plotter/plotter_window.cpp:189
 msgid "Red"
 msgstr "Червоний"
@@ -6655,7 +6663,7 @@ msgstr "Пурпуровий"
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2090
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2089
 #: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:57
 #: src/ui-imgui/overlay/overlay_tab_display.cpp:268
 #: src/ui-imgui/plotter/plotter_window.cpp:190
@@ -6865,7 +6873,7 @@ msgstr "Порожні: %u    Відмінні: %u    Змінені: %u"
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1118
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:706
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2383
 msgid "Live"
 msgstr "Наживо"
 
@@ -8212,7 +8220,7 @@ msgstr "Згрупувати за###evw_group_by"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2284
 #: src/ui-imgui/joy/joy_setup_window.cpp:512
 #: src/ui-imgui/overlay/overlay_tab_input.cpp:134
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:779
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:778
 msgid "None"
 msgstr "Жодне"
 
@@ -9057,14 +9065,14 @@ msgstr "Стан FDC"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:628
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:477
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:783
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:782
 msgid "FDC0 (standard)"
 msgstr "FDC0 (стандартний)"
 
 #: src/ui-imgui/debugger/fdc_window.cpp:628
 #: src/ui-imgui/debugger/ioview/io_window.cpp:225
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:483
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:787
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:786
 msgid "FDC1 (secondary)"
 msgstr "FDC1 (вторинний)"
 
@@ -13673,13 +13681,13 @@ msgid "PEZIK %d/%d"
 msgstr "PEZIK %d/%d"
 
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:498
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1316
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1315
 #, c-format
 msgid "Write breakpoint %d created."
 msgstr "Точку зупинки на запис %d створено."
 
 #: src/ui-imgui/debugger/memsearch_window/memsearch_window.cpp:501
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1325
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1324
 msgid "The breakpoint could not be created."
 msgstr "Не вдалося створити точку зупинки."
 
@@ -14471,7 +14479,7 @@ msgstr "Машина"
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:302
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:254
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1176
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1952
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1951
 msgid "Identity"
 msgstr "Тотожна"
 
@@ -14792,7 +14800,7 @@ msgid "Break on write to its character##pcg_bp_cell_char"
 msgstr "Зупинити при записі в її символ##pcg_bp_cell_char"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:424
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1337
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1336
 msgid ""
 "Breaks when the CPU of the machine writes to any of the 24 bytes of the "
 "character while a PCG plane is mapped."
@@ -14981,7 +14989,7 @@ msgid "Delete##pcg_spr_del_ok"
 msgstr "Видалити##pcg_spr_del_ok"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:953
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2267
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2266
 msgid "Export PCG characters"
 msgstr "Експорт символів PCG"
 
@@ -15290,41 +15298,41 @@ msgstr "Притлумити символи, які не використову�
 msgid "Changed##pcg_hl_changed"
 msgstr "Змінені##pcg_hl_changed"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1281
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1280
 #, c-format
 msgid "Showing the project %s, not the machine."
 msgstr "Показано проєкт %s, а не машину."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1282
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1281
 msgid "Back to Live##pcg_live_bar"
 msgstr "Назад до машини##pcg_live_bar"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1286
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1285
 msgid "PCG data is not available."
 msgstr "Дані PCG недоступні."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1290
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1289
 msgid "PCG layer is off (MZ-700 mode)."
 msgstr "Шар PCG вимкнено (режим MZ-700)."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1299
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1298
 msgid "Machine palette has a single color."
 msgstr "Палітра машини має лише один колір."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1299
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1298
 msgid "Use Identity##pcg_use_identity"
 msgstr "Використати тотожну##pcg_use_identity"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1321
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1320
 #, c-format
 msgid "Write breakpoint %d already exists."
 msgstr "Точка зупинки на запис %d уже існує."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1335
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1334
 msgid "Break on write to this character##pcg_bp_char"
 msgstr "Зупинити при записі в цей символ##pcg_bp_char"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1350
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1349
 #, c-format
 msgid "On screen: %u cell"
 msgid_plural "On screen: %u cells"
@@ -15332,40 +15340,40 @@ msgstr[0] "На екрані: %u клітинка"
 msgstr[1] "На екрані: %u клітинки"
 msgstr[2] "На екрані: %u клітинок"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1702
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1701
 #, c-format
 msgid "Section %u of %u: from 0x%03X, %s"
 msgstr "Секція %u з %u: від 0x%03X, %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1908
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1907
 msgid "Copy bytes##pcg_copy_bytes"
 msgstr "Копіювати байти##pcg_copy_bytes"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1915
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1914
 msgid "Show in Memory Browser##pcg_show_mb"
 msgstr "Показати в Memory Browser##pcg_show_mb"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1922
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1921
 msgid "New sprite from selection##pcg_sel_new_sprite"
 msgstr "Новий спрайт з виділення##pcg_sel_new_sprite"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1925
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1924
 msgid "Selection is larger than 40 x 25."
 msgstr "Виділення більше за 40 x 25."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1926
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1925
 msgid "Make a sprite from the selected positions"
 msgstr "Створити спрайт із вибраних позицій"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1929
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1928
 msgid "Export...##pcg_sel_export"
 msgstr "Експорт...##pcg_sel_export"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1936
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1935
 msgid "Export the selected characters as assembler source or hex"
 msgstr "Експортувати виділені символи як код асемблера або hex"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1980
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1979
 #, c-format
 msgid ""
 "Entry %d -> color %u\n"
@@ -15374,15 +15382,15 @@ msgstr ""
 "Елемент %d -> колір %u\n"
 "RGB 0x%06X"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1981
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1980
 msgid "PCG dots with index 0 are transparent."
 msgstr "Точки PCG з індексом 0 прозорі."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
 msgid "Section"
 msgstr "Секція"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2064
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2063
 #, c-format
 msgid "%u cell"
 msgid_plural "%u cells"
@@ -15390,54 +15398,54 @@ msgstr[0] "%u клітинка"
 msgstr[1] "%u клітинки"
 msgstr[2] "%u клітинок"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2076
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2075
 #, c-format
 msgid "%u of %u, %s"
 msgstr "%u з %u, %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2087
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2086
 msgid "Plane"
 msgstr "Площина"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2282
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2281
 msgid "Export PNG"
 msgstr "Експорт PNG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2309
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2308
 msgid "Grid##pcg_exp_grid"
 msgstr "Сітка##pcg_exp_grid"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2311
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2310
 msgid "Transparent background##pcg_exp_transp"
 msgstr "Прозоре тло##pcg_exp_transp"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2312
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2311
 msgid "Without it, transparent dots and empty places are black."
 msgstr "Без цього параметра прозорі точки та порожні місця чорні."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2316
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2315
 msgid "Cancel##pcg_exp_cancel"
 msgstr "Скасувати##pcg_exp_cancel"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2317
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2316
 msgid "Save...##pcg_exp_save"
 msgstr "Зберегти...##pcg_exp_save"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2382
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2381
 #, c-format
 msgid "Defined: %u    Used: %u    Changed: %u"
 msgstr "Визначені: %u    Використані: %u    Змінені: %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2384
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2383
 msgid "Project"
 msgstr "Проєкт"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2419
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2418
 #, c-format
 msgid "0x%03X  x %u  y %u"
 msgstr "0x%03X  x %u  y %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2472
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2471
 msgid "PCG Editor"
 msgstr "PCG Editor"
 
@@ -16588,6 +16596,7 @@ msgid "1 = a write into the buffer has happened"
 msgstr "1 = відбувся запис у буфер"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:416
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:136
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:598
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:703
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:874
@@ -20823,7 +20832,7 @@ msgstr "Замінити##watch_load_ok"
 msgid "Watch###watch_panel"
 msgstr "Watch###watch_panel"
 
-#: src/ui-imgui/devices/device_request_ui.cpp:49
+#: src/ui-imgui/devices/device_request_ui.cpp:55
 #: src/ui-imgui/topmenu/topmenu.cpp:75
 msgid ""
 "Machine settings cannot be changed while a replay is recorded or played. "
@@ -20831,6 +20840,79 @@ msgid ""
 msgstr ""
 "Налаштування машини не можна змінювати під час запису або відтворення "
 "повтору. Спочатку зупиніть його в меню Повтор."
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:66
+#, c-format
+msgid "Floppy drive FDD %d"
+msgstr "Дисковод FDD %d"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:69
+#: src/ui-imgui/overlay/overlay_tab_media.cpp:821
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:362
+msgid "Quick Disk"
+msgstr "Quick Disk"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:72
+msgid "RAM disk MZ-1R18"
+msgstr "RAM-диск MZ-1R18"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:75
+msgid "RAM disk Pezik 0E8h"
+msgstr "RAM-диск Pezik 0E8h"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:75
+msgid "RAM disk Pezik 68h"
+msgstr "RAM-диск Pezik 68h"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:78
+msgid "RAM disk"
+msgstr "RAM-диск"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:95
+msgid "Eject without saving"
+msgstr "Вийняти без збереження"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:97
+msgid "Replace without saving"
+msgstr "Замінити без збереження"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:99
+msgid "Disconnect without saving"
+msgstr "Відключити без збереження"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:101
+msgid "Change without saving"
+msgstr "Змінити без збереження"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:151
+msgid "The changes could not be saved, so nothing was changed."
+msgstr "Не вдалося зберегти зміни, тому нічого не змінено."
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
+msgid "Medium"
+msgstr "Носій"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
+#: src/ui-imgui/message/message_window.cpp:199
+msgid "Error"
+msgstr "Помилка"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:161
+msgid "Unknown medium"
+msgstr "Невідомий носій"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:171
+msgid "Unknown error"
+msgstr "Невідома помилка"
+
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:178
+msgid ""
+"You can fix the cause (for example make the file writable) and try again, or "
+"continue without saving: the unsaved changes of this medium are then lost."
+msgstr ""
+"Ви можете усунути причину (наприклад, дозволити запис у файл) і спробувати "
+"знову або продовжити без збереження: незбережені зміни цього носія буде "
+"втрачено."
 
 #: src/ui-imgui/dsk/dsk_create_window.cpp:67
 msgid "DSK Tools - mzdisk"
@@ -21074,7 +21156,7 @@ msgstr "Налаштування джойстика"
 msgid "Apply"
 msgstr "Застосувати"
 
-#: src/ui-imgui/main_window.cpp:129
+#: src/ui-imgui/main_window.cpp:131
 msgid "No audio device - running without sound"
 msgstr "Немає аудіопристрою - робота без звуку"
 
@@ -21140,38 +21222,38 @@ msgstr "Еф. ст. відхил."
 msgid "Print to console"
 msgstr "Вивести в консоль"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:228
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:239
 #, c-format
 msgid "Breakpoint #%d"
 msgstr "Breakpoint #%d"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:229
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:240
 #, c-format
 msgid "Watch #%d"
 msgstr "Watch #%d"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:230
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:241
 #, c-format
 msgid "Symbol at 0x%04X"
 msgstr "Символ на 0x%04X"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:231
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:242
 #, c-format
 msgid "Bookmark #%u"
 msgstr "Закладка #%u"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:473
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:482
 msgid "Filter by command or description"
 msgstr "Фільтр за командою або описом"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:475
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:484
 msgid ""
 "Filter matches the command name or the description (case-insensitive "
 "substring)."
 msgstr ""
 "Фільтр шукає у назві команди або в описі (підрядок, без урахування регістру)."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:478
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:487
 msgid ""
 "Show entries by origin: USER = user interface, AI = agent over MCP, TEST = "
 "test framework, SYS = emulator itself."
@@ -21179,11 +21261,11 @@ msgstr ""
 "Показувати записи за походженням: USER = інтерфейс користувача, AI = агент "
 "через MCP, TEST = тестовий фреймворк, SYS = сам емулятор."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:481
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:490
 msgid "Pause##mcp_act_pause"
 msgstr "Пауза##mcp_act_pause"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:482
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:491
 msgid ""
 "Freeze the list. Recording continues: new entries (and the action log file) "
 "are kept and appear after you resume."
@@ -21191,83 +21273,83 @@ msgstr ""
 "Заморожує список. Запис триває: нові записи (і файл журналу дій) "
 "зберігаються та з'являться після продовження."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:486
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:495
 msgid "Clear##mcp_act_clear"
 msgstr "Очистити##mcp_act_clear"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:486
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:495
 msgid "Remove all entries from the list (asks first)."
 msgstr "Вилучає всі записи зі списку (спершу запитає)."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:500
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:509
 msgid "The list is paused"
 msgstr "Список призупинено"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:500
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:509
 msgid "New entries are being recorded. Switch Pause off to see them."
 msgstr "Нові записи реєструються. Вимкніть Пауза, щоб їх побачити."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:502
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:511
 msgid "No MCP activity yet"
 msgstr "Поки немає активності MCP"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:502
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:511
 msgid "Commands sent by an agent over MCP are listed here as they run."
 msgstr ""
 "Тут показуються команди, які агент надсилає через MCP, у міру їх виконання."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:506
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:515
 msgid "Entries are hidden by the filter text or by the origin switches."
 msgstr "Записи приховано текстом фільтра або перемикачами походження."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:507
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:516
 msgid "Show All##mcp_act_empty_clear"
 msgstr "Показати всі##mcp_act_empty_clear"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:525
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:534
 msgid "Time##mcp_act_col_time"
 msgstr "Час##mcp_act_col_time"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:526
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:535
 msgid "Origin##mcp_act_col_orig"
 msgstr "Джерело##mcp_act_col_orig"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:527
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:536
 msgid "Command##mcp_act_col_cmd"
 msgstr "Команда##mcp_act_col_cmd"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:528
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:537
 msgid "Description##mcp_act_col_desc"
 msgstr "Опис##mcp_act_col_desc"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:549
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:558
 msgid "Open the related window"
 msgstr "Відкрити пов'язане вікно"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:556
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:565
 msgid "rejected: state changed since it was read"
 msgstr "відхилено: стан змінився після читання"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:580
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:589
 msgid "MCP Activity###mcp_activity_window"
 msgstr "Активність MCP###mcp_activity_window"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:598
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:607
 #, c-format
 msgid "Paused - %llu new entries are waiting"
 msgstr "Призупинено - очікує нових записів: %llu"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:600
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:609
 #, c-format
 msgid "%zu entries (the newest %d are kept)"
 msgstr "Записів: %zu (зберігаються найновіші %d)"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:601
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:610
 #, c-format
 msgid "%zu entries"
 msgstr "Записів: %zu"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:605
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:614
 #, c-format
 msgid ""
 "Remove all %zu entries from the list?\n"
@@ -21276,11 +21358,11 @@ msgstr ""
 "Вилучити всі %zu записів зі списку?\n"
 "Файл журналу дій не змінюється."
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:606
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:615
 msgid "Clear MCP Activity?"
 msgstr "Очистити активність MCP?"
 
-#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:606
+#: src/ui-imgui/mcp_activity/mcp_activity_window.cpp:615
 msgid "Clear##mcp_act_confirm_clear_yes"
 msgstr "Очистити##mcp_act_confirm_clear_yes"
 
@@ -21668,10 +21750,6 @@ msgstr "Зберегти файл"
 #, c-format
 msgid "Written only %u of %u bytes"
 msgstr "Записано лише %u з %u байтів"
-
-#: src/ui-imgui/message/message_window.cpp:199
-msgid "Error"
-msgstr "Помилка"
 
 #: src/ui-imgui/message/message_window.cpp:203
 msgid "Warning"
@@ -22738,11 +22816,6 @@ msgstr "Запис блоку %d"
 #, c-format
 msgid "Block - / %d"
 msgstr "Блок - / %d"
-
-#: src/ui-imgui/overlay/overlay_tab_media.cpp:821
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:362
-msgid "Quick Disk"
-msgstr "Quick Disk"
 
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:1002
 msgid "Recent media"
@@ -24057,6 +24130,7 @@ msgid "Select SRAM disk image file to open"
 msgstr "Виберіть файл образу диска SRAM для відкриття"
 
 #: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:57
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:61
 msgid "Select ROM disk image file to open"
 msgstr "Виберіть файл образу диска ROM для відкриття"
 
@@ -24161,15 +24235,15 @@ msgstr "RAM диск без збереження"
 msgid "SRAM Emulation"
 msgstr "Емуляція SRAM"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:211
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:213
 msgid "ROM Disk"
 msgstr "ROM диск"
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:219
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:222
 msgid "RAM Disk File..."
 msgstr "Файл RAM диска..."
 
-#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:227
+#: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:230
 msgid "Memory Disk State (debugger)..."
 msgstr "Стан Диска пам'яті (debugger)..."
 
@@ -24212,6 +24286,79 @@ msgstr " (заблоковано: плотер під'єднано)"
 #: src/ui-imgui/topmenu/devices/menu_rom.cpp:55
 msgid "Settings for User Defined..."
 msgstr "Налаштування ROM, визначеної користувачем..."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:73
+msgid "ROM Disk###romdisk_menu"
+msgstr "ROM Disk###romdisk_menu"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:75
+msgid "Disconnected###romdisk_disconnected"
+msgstr "Від'єднано###romdisk_disconnected"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:80
+msgid "Connected###romdisk_connected"
+msgstr "Підключено###romdisk_connected"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:86
+msgid ""
+"A ROM disk cartridge with your image (read only). The IPL loads it by itself "
+"only on base 0F8h and only when byte 0 of the image is 0A5h; on base 0A8h "
+"use the monitor command EB. The IPL tries the floppy first: with a floppy "
+"controller connected it stops in the IPL menu."
+msgstr ""
+"Касета ROM-диска з вашим образом (лише читання). IPL завантажує її сам лише "
+"на базі 0F8h і лише тоді, коли байт 0 образу дорівнює 0A5h; на базі 0A8h "
+"скористайтеся командою монітора EB. IPL спершу пробує дискету: з підключеним "
+"контролером дискет він зупиниться в меню IPL."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:97
+msgid "Unicard###romdisk_unicard"
+msgstr "Unicard###romdisk_unicard"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:104
+msgid ""
+"The Unicard card with firmware 0.37 serves its manager loader on 0F8h and "
+"0A8h, like the real card. Applies at the next reset. For the IPL to load it "
+"by itself, the IPL must not find a floppy controller: turn on Unicard > Hide "
+"empty floppy drive A from IPL and leave drive A empty, or disconnect the "
+"floppy controller. Without the Unicard state the card does not touch ports "
+"0A8h and 0F8h; load the manager from the Quick Disk (RESET and Q)."
+msgstr ""
+"Карта Unicard з прошивкою 0.37 подає на 0F8h і 0A8h завантажувач менеджера, "
+"як справжня карта. Діє з наступного скидання. Щоб IPL завантажив його сам, "
+"він не повинен знайти контролер дискет: увімкніть Unicard > Приховати "
+"порожній дисковод A від IPL і залиште дисковод A порожнім або від'єднайте "
+"контролер дискет. Без стану Unicard карта не торкається портів 0A8h і 0F8h; "
+"завантажте менеджер з Quick Disk (RESET і Q)."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:112
+msgid "ROM Disk Options"
+msgstr "Параметри ROM-диска"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:115
+msgid "Port Base###romdisk_base"
+msgstr "База портів###romdisk_base"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:117
+msgid "0F8h - 0FAh###romdisk_base_f8"
+msgstr "0F8h - 0FAh###romdisk_base_f8"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:121
+msgid "0A8h - 0AAh###romdisk_base_a8"
+msgstr "0A8h - 0AAh###romdisk_base_a8"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:128
+msgid "ROM Disk File...###romdisk_file"
+msgstr "Файл ROM-диска...###romdisk_file"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:136
+#, c-format
+msgid "%s (%u bytes)"
+msgstr "%s (%u байт)"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:140
+msgid "No file selected."
+msgstr "Файл не вибрано."
 
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:102
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:105
@@ -24617,28 +24764,28 @@ msgstr ""
 "-> name_B.mzq, name-1.mzq -> name-2.mzq. Вимкнено: образ лишається."
 
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:741
-msgid "Load manager after reset (SROM)"
-msgstr "Завантажувати менеджер після скидання (SROM)"
+msgid "Hide empty floppy drive A from IPL###unicard_fdc_hide_empty"
+msgstr "Приховати порожній дисковод A від IPL###unicard_fdc_hide_empty"
 
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:748
 msgid ""
-"The real card with firmware 0.37 loads its manager after reset (with a RAM "
-"disk image). The emulator does not do this by default, so that the card does "
-"not take over booting; the manager then loads from the Quick Disk (RESET and "
-"Q). Turn this on to boot like the real card, e.g. when developing for the "
-"card. Applies at the next reset."
+"As the card with firmware 0.37 does: when drive A of the managed floppy "
+"controller is empty (or unicard/fd0disabled.cfg is on the SD card), the IPL "
+"does not see the controller and goes on to the ROM disk. Off (default): the "
+"card leaves the floppy controller alone and the IPL shows Floppy. Applies at "
+"the next reset."
 msgstr ""
-"Справжня картка з прошивкою 0.37 після скидання завантажує свій менеджер (з "
-"образом RAM-диска). Емулятор за замовчуванням цього не робить, щоб картка не "
-"перебирала завантаження; менеджер тоді завантажується з Quick Disk (RESET і "
-"Q). Увімкніть, щоб завантажуватися як справжня картка, напр. під час "
-"розробки для картки. Діє з наступного скидання."
+"Як карта з прошивкою 0.37: коли дисковод A керованого контролера дискет "
+"порожній (або на SD-карті є unicard/fd0disabled.cfg), IPL не бачить "
+"контролер і переходить до ROM-диска. Вимкнено (за замовчуванням): карта не "
+"торкається контролера дискет, а IPL показує Floppy. Діє з наступного "
+"скидання."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:769
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:768
 msgid "Managed FDC"
 msgstr "Керований FDC"
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:773
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:772
 msgid ""
 "Which FDC controller the Unicard API manages (DSK mount).\n"
 "'None' disables Unicard FDD commands.\n"
@@ -24648,11 +24795,11 @@ msgstr ""
 "'Жодне' вимикає команди FDD Unicard.\n"
 "Зміна впливає лише на майбутні операції."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:800
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:799
 msgid "Set SD Root Directory..."
 msgstr "Встановити кореневий каталог SD..."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:807
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:806
 msgid ""
 "Change the host directory used as the Unicard SD root.\n"
 "If connected, the Unicard is automatically reconnected to the new root."
@@ -24661,11 +24808,11 @@ msgstr ""
 "Якщо Unicard підключена, вона автоматично перепідключиться до нового "
 "кореневого каталогу."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:825
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:824
 msgid "Reinitialize Runtime..."
 msgstr "Переініціалізувати робочі файли..."
 
-#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:841
+#: src/ui-imgui/topmenu/devices/menu_unicard.cpp:840
 msgid ""
 "Overwrites manager files in '{SD}/unicard/' (mgr.mzf, mgr800.mzf, "
 "mgr700.mzf, mgr1500.mzf) with the selected version.\n"
@@ -25881,6 +26028,29 @@ msgstr "Віртуальна клавіатура MZ-1500"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "Віртуальна клавіатура MZ-800"
+
+#~ msgid "Load manager after reset (SROM)"
+#~ msgstr "Завантажувати менеджер після скидання (SROM)"
+
+#~ msgid ""
+#~ "The real card with firmware 0.37 loads its manager after reset (with a "
+#~ "RAM disk image). The emulator does not do this by default, so that the "
+#~ "card does not take over booting; the manager then loads from the Quick "
+#~ "Disk (RESET and Q). Turn this on to boot like the real card, e.g. when "
+#~ "developing for the card. Applies at the next reset."
+#~ msgstr ""
+#~ "Справжня картка з прошивкою 0.37 після скидання завантажує свій менеджер "
+#~ "(з образом RAM-диска). Емулятор за замовчуванням цього не робить, щоб "
+#~ "картка не перебирала завантаження; менеджер тоді завантажується з Quick "
+#~ "Disk (RESET і Q). Увімкніть, щоб завантажуватися як справжня картка, "
+#~ "напр. під час розробки для картки. Діє з наступного скидання."
+
+#~ msgid ""
+#~ "The RAM disk was not changed: its memory could not be saved to the backup "
+#~ "file."
+#~ msgstr ""
+#~ "RAM-диск не змінено: його пам'ять не вдалося зберегти у файл резервної "
+#~ "копії."
 
 #~ msgid "Forced R/O by Unicard - cannot be changed."
 #~ msgstr ""

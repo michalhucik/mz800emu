@@ -25,6 +25,8 @@ extern "C"
     void imgui_menu_ramdisk(void);
     void imgui_ramdisk_state_window(bool *p_open);
     void imgui_menu_qdisk(void);
+    /** @brief Menu HW & Devices > ROM Disk (menu_romdisk.cpp; na stroji bez ROM disku nic). */
+    void imgui_menu_romdisk(void);
     void imgui_qdisk_storage_switch_popup(bool *p_open);
     void imgui_qdisk_state_window(bool *p_open);
     void imgui_menu_unicard(void);

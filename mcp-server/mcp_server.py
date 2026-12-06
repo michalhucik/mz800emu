@@ -6108,6 +6108,7 @@ async def emu_media_insert(
     path: str = "",
     bytes_b64: str = "",
     ro: bool = False,
+    discard_unsaved: bool = False,
     expected_state_rev: NumInt | None = None,
 on_history_change: Optional[str] = None,
 ) -> str:
@@ -6158,6 +6159,17 @@ on_history_change: Optional[str] = None,
             for 'qd' it sets write protection like the menu toggle,
             saved to the configuration with ``path``, only for the
             inserted image with ``bytes_b64``).
+        discard_unsaved: 'fdc*' and 'qd' only. Replacing an inserted
+            image saves its changes first; when they cannot be saved
+            (read-only file, full disk, image file renamed) the command
+            is refused with an error starting ``Unsaved changes:`` and
+            nothing changes. ``true`` = discard the changes of this
+            slot's image only and replace anyway (stderr gets a line).
+            The response then has ``"discarded_unsaved": [str]``, the
+            discarded media (``["FDD 0"]``, ``["Quick Disk"]``; ``[]`` =
+            the changes were saved). An inserted image is also kept
+            when the new file exists but cannot be opened (error
+            ``... cannot be opened; the drive keeps its disk.``).
         expected_state_rev: perform the command only if the state
             revision still equals this value (``state_rev`` from
             ``emu_get_state`` / ``emu_state_observe``, only while paused);
@@ -6193,6 +6205,8 @@ on_history_change: Optional[str] = None,
         return json.dumps(
             {"error": "Provide exactly one of: path, bytes_b64"})
     args = {"slot": slot, "ro": ro}
+    if discard_unsaved:
+        args["discard_unsaved"] = True
     if has_path:
         args["path"] = path
     else:
@@ -6206,6 +6220,7 @@ on_history_change: Optional[str] = None,
 
 @mcp.tool()
 async def emu_media_eject(slot: str,
+                          discard_unsaved: bool = False,
                           expected_state_rev: NumInt | None = None,
                           on_history_change: Optional[str] = None) -> str:
     """Eject a media image from the given slot. No-op if the slot is
@@ -6214,6 +6229,14 @@ async def emu_media_eject(slot: str,
     Args:
         slot: One of 'cmt' | 'fdc0_fd0'..'fdc0_fd3' |
             'fdc1_fd0'..'fdc1_fd3' | 'qd' | 'ide8'.
+        discard_unsaved: 'fdc*' and 'qd' only. Ejecting saves the
+            changes of the image first; when they cannot be saved
+            (read-only file, full disk, image file renamed) the eject is
+            refused with an error starting ``Unsaved changes:`` and the
+            image and its changes stay. ``true`` = discard such changes
+            of this slot's image and eject anyway (stderr gets a line);
+            the response then has ``"discarded_unsaved": [str]``, the
+            discarded media (``[]`` = the changes were saved).
         expected_state_rev: perform the command only if the state
             revision still equals this value (``state_rev`` from
             ``emu_get_state`` / ``emu_state_observe``, only while paused);
@@ -6241,8 +6264,11 @@ async def emu_media_eject(slot: str,
     if slot not in valid_slots:
         return json.dumps(
             {"error": f"Invalid slot (allowed: {', '.join(valid_slots)})"})
+    eject_args: dict = {"slot": slot}
+    if discard_unsaved:
+        eject_args["discard_unsaved"] = True
     resp = await _send_request("media_eject",
-                               _with_rev({"slot": slot}, expected_state_rev, on_history_change))
+                               _with_rev(eject_args, expected_state_rev, on_history_change))
     if not resp.get("success", False):
         return json.dumps(
             {"error": resp.get("error", "media_eject failed")})
@@ -6273,11 +6299,19 @@ async def emu_media_state() -> str:
     ``unicard_ramdisk_refused`` is the RAM disk image the card refused to
     attach because another medium writes to the file ("" = none).
 
+    ``romdisk`` (MZ-800 only) is the ROM Disk: ``state`` "DISCONNECTED",
+    "CONNECTED" (the user's image, read only) or "UNICARD" (the card's
+    SROM loader), port ``base`` "F8" or "A8", the image file ``path``,
+    ``image_size`` (bytes read from the file, at most 65536) and the read
+    ``pointer``.
+
     Returns:
         JSON ``{"count": int, "slots": [{"slot": str, "inserted": bool,
         "path": str, "ro": bool}, ...], "ramdisk": [{"device": str,
-        "path": str, "file": str}, ...], "unicard_ramdisk_refused": str}``
-        on success or ``{"error": "..."}`` on failure.
+        "path": str, "file": str}, ...], "unicard_ramdisk_refused": str,
+        "romdisk": {"state": str, "base": str, "path": str,
+        "image_size": int, "pointer": int}}`` on success or
+        ``{"error": "..."}`` on failure.
     """
     resp = await _send_request("media_state")
     if not resp.get("success", False):
@@ -6319,6 +6353,10 @@ _VALID_SETTINGS_KEYS = (
     "UNICARD/net_deny",
     "UNICARD/sd_min_free_mb",
     "UNICARD/boot_srom",
+    "UNICARD/fdc_hide_empty",
+    "ROMDISK/state",
+    "ROMDISK/base",
+    "ROMDISK/filepath",
 )
 
 _VALID_PLATFORM_KINDS = ("mz700", "mz800", "mz1500")
@@ -6413,14 +6451,38 @@ async def emu_settings_set(key: str, value: str) -> str:
                                      at the reserve and GETFREE reports
                                      the free space minus the reserve;
                                      applies at once
-        UNICARD/boot_srom          - bool (default false): firmware
-                                     uc3-0.37 loads its manager after
-                                     reset through the card's SROM loader
-                                     like the real card; false = the
-                                     manager loads from the Quick Disk
-                                     (RESET and Q). Applies at the next
-                                     reset; not while an input replay is
-                                     recorded or played
+        UNICARD/boot_srom          - bool: older alias of ROMDISK/state
+                                     UNICARD (true = UNICARD, false =
+                                     DISCONNECTED when the state is
+                                     UNICARD); not while an input replay
+                                     is recorded or played
+        UNICARD/fdc_hide_empty     - bool (default false): firmware
+                                     uc3-0.37 hides an empty floppy drive
+                                     A of the managed FDC (and drive A
+                                     with unicard/fd0disabled.cfg on the
+                                     SD) from the IPL like the real card,
+                                     so the IPL goes on to the ROM disk;
+                                     false = the card leaves the FDC
+                                     alone. Applies at the next reset; not
+                                     while an input replay is recorded or
+                                     played
+        ROMDISK/state              - DISCONNECTED (default) | CONNECTED |
+                                     UNICARD (MZ-800 only): ROM Disk on
+                                     ports 0F8h-0FAh or 0A8h-0AAh.
+                                     CONNECTED = the user's image (read
+                                     only), UNICARD = the Unicard 0.37
+                                     SROM loader (needs a connected card
+                                     with that firmware; loading applies
+                                     at the next reset). On 0F8h the ROM
+                                     Disk wins over MZ-1R18. Not while an
+                                     input replay is recorded or played
+        ROMDISK/base               - F8 (default) | A8: port base of a
+                                     CONNECTED ROM Disk; the IPL boots by
+                                     itself only from F8 and only an
+                                     image whose byte 0 is 0A5h
+        ROMDISK/filepath           - text: ROM Disk image file (at most
+                                     64 KB are used); an unreadable file
+                                     gives an error and an empty image
         <ini_section>/<key>        - option of an MZ-700 expansion device
                                      (``emu_get_devices``); a keyword
                                      option takes the keyword, the
@@ -6618,7 +6680,7 @@ async def emu_platform_set(
 
 @mcp.tool()
 async def emu_periph_attach(
-    kind: str, options: dict | None = None
+    kind: str, options: dict | None = None, discard_unsaved: bool = False
 ) -> str:
     """Attach a peripheral to the running emulator. WARNING: this
     changes the emulated machine immediately, the same way as the
@@ -6653,6 +6715,12 @@ async def emu_periph_attach(
     Args:
         kind: Peripheral kind.
         options: Optional ``{"type": str}`` with the variant or unit.
+        discard_unsaved: ``qd`` only. Switching the drive type closes the
+            inserted image and saves its changes first; when they cannot
+            be saved the command is refused with an error starting
+            ``Unsaved changes:`` and nothing changes. ``true`` = discard
+            the Quick Disk's changes; the response then has
+            ``"discarded_unsaved": [str]`` (``["Quick Disk"]`` or ``[]``).
 
     Returns:
         JSON ``{"ok": true, "kind": str, "type": str, "changed": bool,
@@ -6670,6 +6738,8 @@ async def emu_periph_attach(
     args: dict = {"kind": kind}
     if options:
         args["options"] = options
+    if discard_unsaved:
+        args["discard_unsaved"] = True
     resp = await _send_request("periph_attach", args)
     if not resp.get("success", False):
         return json.dumps(
@@ -6679,7 +6749,7 @@ async def emu_periph_attach(
 
 @mcp.tool()
 async def emu_periph_detach(
-    kind: str, options: dict | None = None
+    kind: str, options: dict | None = None, discard_unsaved: bool = False
 ) -> str:
     """Detach a peripheral from the running emulator. WARNING: same as
     ``emu_periph_attach`` - the change applies immediately like the
@@ -6691,6 +6761,9 @@ async def emu_periph_detach(
         options: Optional ``{"type": str}`` selecting the unit for
                  ``fdc`` ('fdc0' | 'fdc1') and ``ide8`` ('master' |
                  'slave'); ignored for ``memext`` and ``qd``.
+        discard_unsaved: ``qd`` only, as in ``emu_periph_attach``:
+                 without it, detaching a Quick Disk whose image has changes
+                 that cannot be saved is refused (``Unsaved changes: ...``).
 
     Returns:
         JSON ``{"ok": true, "kind": str, "type": str, "changed": bool,
@@ -6705,6 +6778,8 @@ async def emu_periph_detach(
     args: dict = {"kind": kind}
     if options:
         args["options"] = options
+    if discard_unsaved:
+        args["discard_unsaved"] = True
     resp = await _send_request("periph_detach", args)
     if not resp.get("success", False):
         return json.dumps(

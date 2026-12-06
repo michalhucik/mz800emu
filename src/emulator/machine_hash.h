@@ -19,7 +19,7 @@
  * | `rom`     | obsah `g_memory.ROM` (vidí i patch CMT hacku) | - |
  * | `media`   | identita vložených médií (cesty, ochrana proti zápisu, připojení) a počítadlo zápisů `g_media_writes`; s MACHINE_HASH_FLAG_INCLUDE_MEDIA i obsah obrazů disket, Quick Disku, IDE8, souboru pásky a FLASH MemExt | - |
  * | `inputs`  | výsledná matice klávesnice (`keyboard_matrix & vkbd_matrix`), typ a stav joysticků, běžící autotype | - |
- * | `ramdisk` | stav RAM disků (STD a Pezik); s MACHINE_HASH_FLAG_INCLUDE_MEDIA i jejich obsah | - |
+ * | `ramdisk` | stav RAM disků (STD a Pezik) a připojeného ROM disku (MZ-800, stav, báze, ukazatel, soubor); s MACHINE_HASH_FLAG_INCLUDE_MEDIA i jejich obsah | - |
  * | `cmt`     | stav kazety: transport, poloha (blok, čas), nastavení, rychlosti bloků, CMT hack | - |
  * | `unicard` | karta Unicard: připojení, firmware a blok stavu modulu firmwaru (rozpracovaný příkaz, otevřené soubory a adresáře s pozicí, cache, COPY, RKEY, zavaděč, ...; unicard_state_hash()) | - |
  *
@@ -64,7 +64,7 @@ extern "C"
         MACHINE_HASH_ROM,     /**< Obsah ROM. */
         MACHINE_HASH_MEDIA,   /**< Identita (volitelně obsah) vložených médií. */
         MACHINE_HASH_INPUTS,  /**< Klávesnice, joysticky, autotype. */
-        MACHINE_HASH_RAMDISK, /**< Stav (volitelně obsah) RAM disků. */
+        MACHINE_HASH_RAMDISK, /**< Stav (volitelně obsah) RAM disků a připojeného ROM disku. */
         MACHINE_HASH_CMT,     /**< Stav kazety. */
         MACHINE_HASH_UNICARD, /**< Stav karty Unicard (připojení, firmware, blok stavu modulu). */
         MACHINE_HASH_PART_COUNT /**< Počet částí (není to část). */

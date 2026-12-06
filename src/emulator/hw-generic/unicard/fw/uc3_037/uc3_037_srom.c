@@ -27,7 +27,8 @@
  * Stav `SROM_status`: 1 = karta podává `SROM_code`, 2 = `SDERR_code`, 0 = zavaděč
  * vypnutý (F8h, F9h, FAh patří RAM disku). Porty karta registruje jako firmware:
  *
- * - A8h, A9h (čtení) vždy (`main.c:705`, `711`),
+ * - A8h, A9h (čtení) vždy (`main.c:705`, `711`); emulátor jen s ROM diskem
+ *   ve stavu Unicard (unicard_get_boot_srom(), plán R1),
  * - F8h, F9h (čtení) a FAh (zápis) jen s obrazem RAM disku (`emu_RAMDISC.c:405-406`)
  *   nebo při chybě SD (`emu_RAMDISC.c:423-424`),
  * - EAh, EBh (zápis) s obrazem RAM disku; zápis ukončí stav SROM (`emu_RAMDISC.c:495`,
@@ -37,12 +38,15 @@
  * "karta má obraz" = MZ-1R18 je připojený a SD je v pořádku. Ve stavu 0 s obrazem
  * přístupy na F8h-FAh dostane MZ-1R18 (modul je vrátí jako cizí).
  *
- * Volba emulátoru `[UNICARD] boot_srom` (E18, výchozí 0, platná do resetu MZ:
- * unicard_get_boot_srom_active()): s 0 karta po zapnutí i resetu zůstává ve
- * stavu 0 (zavaděč SROM ani SDERR nepodává, s chybou SD F8h-FAh neregistruje),
- * jako karta, jejíž obraz RAM disku má platný součet. Záměrná odchylka: karta
- * v emulátoru nepřebírá zavádění. Pro Quick Disk modul nabízí tentýž
- * `SROM_code` zabalený do MZF (uc3_037_srom_loader_mzf()).
+ * Zavádění kartou určuje ROM Disk emulátoru ve stavu Unicard (romdisk.h,
+ * plán R1; dřív volba `[UNICARD] boot_srom`, E18), výchozí vypnuto, platné
+ * do resetu MZ: unicard_get_boot_srom_active(). Bez něj karta po zapnutí
+ * i resetu zůstává ve stavu 0 (zavaděč SROM ani SDERR nepodává, s chybou SD
+ * F8h-FAh neregistruje), jako karta, jejíž obraz RAM disku má platný součet,
+ * a na A8h, A9h nesahá (unicard_get_boot_srom(), platí hned). Záměrná
+ * odchylka: karta v emulátoru nepřebírá zavádění ani porty ROM disku. Pro
+ * Quick Disk modul nabízí tentýž `SROM_code` zabalený do MZF
+ * (uc3_037_srom_loader_mzf()).
  */
 
 #include <stdint.h>
@@ -264,10 +268,13 @@ void uc3_037_srom_power_on ( int sd_ready ) {
 en_UNICARD_FW_PORT uc3_037_srom_port_read ( uint16_t addr, uint8_t *data ) {
     switch ( addr & 0xFF ) {
         case 0xA8:
+            /* bez ROM disku Unicard karta na A8h, A9h nesahá (plán R1) */
+            if ( !unicard_get_boot_srom ( ) ) return UNICARD_FW_PORT_NOT_MINE;
             /* iordA8 (interrupt.c:1659-1662): na začátek, data karta nebudí */
             s_offset = 0;
             return UNICARD_FW_PORT_NO_DATA;
         case 0xA9:
+            if ( !unicard_get_boot_srom ( ) ) return UNICARD_FW_PORT_NOT_MINE;
             /* iordA8 (interrupt.c:1663-1665): i ve stavu 0 (pak FFh) */
             *data = srom_read_next ( );
             return UNICARD_FW_PORT_DATA;

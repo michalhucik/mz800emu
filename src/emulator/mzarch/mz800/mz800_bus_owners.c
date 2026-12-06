@@ -39,6 +39,7 @@
 /** @brief Zdroj: standardní RAM disk na MZ-800 (zápis i 0E9h). */
 #define SRC_RAMDISK_W "RAM disk MZ-1R18 (hypothesis, hw/22-ramdisk.md): 0EBh address, 0EAh data; the emulator also accepts a write to 0E9h; no schematic in the knowledge base, output stage not documented"
 /** @brief Zdroj: Pezik na 0E8h sdílí porty se standardním RAM diskem. */
+#define SRC_ROMDISK "SRAM / ROM disk cartridge (hw/22-ramdisk.md, section SRAM): base = rewind (IN), base + 1 = read with increment (IN), base + 2 = write (OUT, no effect on a ROM); base 0F8h or 0A8h by a jumper. No schematic in the knowledge base, output stage not documented. On 0F8h the emulator gives the ROM Disk priority over MZ-1R18"
 #define SRC_PEZIK_E8 "no schematic of the card in the knowledge base; output stage not documented. The emulator gives the Pezik priority over the standard RAM disk on 0E9h-0EBh"
 
 
@@ -72,6 +73,10 @@ static const st_BUS_STATIC_OWNER s_rows[] = {
 #endif
     { 0xa8, 0xa9, 0, BUS_DIR_R,  "unicard_loader", "Unicard loader (card ROM disk, reset / read)", "U",
       DEVBUS_DRIVE_TRISTATE, 0, MZ800_BUS_PRESENT_UNICARD_LOADER, BUS_SRC_UNICARD, MIRROR_800 },
+    { 0xa8, 0xa9, 0, BUS_DIR_R,  "romdisk_a8", "ROM Disk (base 0A8h, reset / read)", "RO",
+      DEVBUS_DRIVE_UNKNOWN, 0, MZ800_BUS_PRESENT_ROMDISK_A8, SRC_ROMDISK, MIRROR_800 },
+    { 0xaa, 0xaa, 0, BUS_DIR_W,  "romdisk_a8", "ROM Disk (base 0A8h, write)", "RO",
+      DEVBUS_DRIVE_NONE, 0, MZ800_BUS_PRESENT_ROMDISK_A8, SRC_ROMDISK, MIRROR_800 },
     { 0xcc, 0xce, 0, BUS_DIR_W,  "gdg", "GDG (WF, RF, DMD)", "G",
       DEVBUS_DRIVE_NONE, 0, MZ800_BUS_PRESENT_ALWAYS, BUS_SRC_GDG_W, MIRROR_800 },
     { 0xce, 0xce, 0, BUS_DIR_R,  "gdg", "GDG Status (0CEh)", "G",
@@ -131,6 +136,8 @@ static const st_BUS_STATIC_OWNER s_rows[] = {
 #endif
     { 0xf8, 0xf9, 0, BUS_DIR_R,  "unicard_loader", "Unicard loader (card ROM disk, reset / read; before the RAM disk while loading)", "U",
       DEVBUS_DRIVE_TRISTATE, 0, MZ800_BUS_PRESENT_UNICARD_LOADER, BUS_SRC_UNICARD, MIRROR_800 },
+    { 0xf8, 0xf9, 0, BUS_DIR_R,  "romdisk_f8", "ROM Disk (base 0F8h, reset / read; before the RAM disk)", "RO",
+      DEVBUS_DRIVE_UNKNOWN, 0, MZ800_BUS_PRESENT_ROMDISK_F8, SRC_ROMDISK, MIRROR_800 },
     { 0xf9, 0xf9, 0, BUS_DIR_W,  "psg_stereo", "Second PSG (HW compatibility: 0F3h left, 0F9h right)", "S2",
       DEVBUS_DRIVE_NONE, 0, MZ800_BUS_PRESENT_PSG_STEREO, SRC_PSG_STEREO, MIRROR_800 },
 #if CFG_HWEXT_HAVE_RAMDISK
@@ -139,6 +146,8 @@ static const st_BUS_STATIC_OWNER s_rows[] = {
 #endif
     { 0xfa, 0xfa, 0, BUS_DIR_W,  "unicard_loader", "Unicard loader (card ROM disk, write; before the RAM disk while loading)", "U",
       DEVBUS_DRIVE_NONE, 0, MZ800_BUS_PRESENT_UNICARD_LOADER, BUS_SRC_UNICARD, MIRROR_800 },
+    { 0xfa, 0xfa, 0, BUS_DIR_W,  "romdisk_f8", "ROM Disk (base 0F8h, write; before the RAM disk)", "RO",
+      DEVBUS_DRIVE_NONE, 0, MZ800_BUS_PRESENT_ROMDISK_F8, SRC_ROMDISK, MIRROR_800 },
 #if HAVE_PIOZ80
     { 0xfc, 0xff, 0, BUS_DIR_RW, "pioz80", "Z80 PIO (printer)", "Z",
       DEVBUS_DRIVE_TRISTATE, 0, MZ800_BUS_PRESENT_ALWAYS, BUS_SRC_PIOZ80, MIRROR_800 },
