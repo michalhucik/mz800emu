@@ -79,12 +79,22 @@ jobs:
           cmake --build minizip-ng/build
           cmake --install minizip-ng/build
 
-      - name: Build
+      # Cesty k závislostem z $DEPS_PREFIX pro všechny následující kroky
+      # (build s debuggerem i bez něj).
+      - name: Set dependency paths
         run: |
-          export PKG_CONFIG_PATH="$DEPS_PREFIX/lib/pkgconfig:$DEPS_PREFIX/lib/x86_64-linux-gnu/pkgconfig:${PKG_CONFIG_PATH:-}"
-          export LD_LIBRARY_PATH="$DEPS_PREFIX/lib:$DEPS_PREFIX/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
-          export LIBRARY_PATH="$DEPS_PREFIX/lib:$DEPS_PREFIX/lib/x86_64-linux-gnu:${LIBRARY_PATH:-}"
-          make
+          echo "PKG_CONFIG_PATH=$DEPS_PREFIX/lib/pkgconfig:$DEPS_PREFIX/lib/x86_64-linux-gnu/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$DEPS_PREFIX/lib:$DEPS_PREFIX/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=$DEPS_PREFIX/lib:$DEPS_PREFIX/lib/x86_64-linux-gnu:${LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: make
+
+      # Build bez debuggeru (NO_DEBUGGER=1, Release) ve vlastním adresáři
+      # build/check-nodebugger - aby se kód pod #if debuggeru a MCP
+      # nerozbil nepozorovaně.
+      - name: Build without debugger
+        run: make check-nodebugger
 
   macos:
     name: macOS
@@ -101,6 +111,9 @@ jobs:
 
       - name: Build
         run: make
+
+      - name: Build without debugger
+        run: make check-nodebugger
 
   windows:
     name: Windows (MSYS2 UCRT64)
@@ -137,6 +150,13 @@ jobs:
       - name: Build
         run: >-
           mingw32-make
+          MZ_TOOLCHAIN_DIR="$(cygpath -m /ucrt64)"
+          TEMP="$(cygpath -m /tmp)"
+          TMP="$(cygpath -m /tmp)"
+
+      - name: Build without debugger
+        run: >-
+          mingw32-make check-nodebugger
           MZ_TOOLCHAIN_DIR="$(cygpath -m /ucrt64)"
           TEMP="$(cygpath -m /tmp)"
           TMP="$(cygpath -m /tmp)"

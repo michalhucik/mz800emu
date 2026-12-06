@@ -599,19 +599,34 @@ i18n-propagate:
 # ----------------------------------------------------------------------------
 DIST_DIR := dist
 
+# Release build pro distribuci má vlastní CMake binary dir uvnitř $(BUILD_DIR).
+# Vývojový build v $(BUILD_DIR) (jeho CMakeCache, typ buildu, objekty) ani
+# binárky v kořeni projektu dist nemění. Adresář se před každým dist celý
+# smaže: distribuce vzniká vždy čistým překladem (Michal rozhodl 2026-12-06).
+# Testy se v něm nekonfigurují (BUILD_TESTING=OFF) - dist je nestaví a jejich
+# generování by stálo desítky sekund. Volby z příkazové řádky FORCE_CONSOLE,
+# FDC_DIAG, RAM_FASTPATH*, NO_DEBUGGER, NO_MCP a NO_MCP_TCP se předávají
+# stejně jako do vývojového buildu; DEBUG se nepředává (vždy Release).
+DIST_BUILD_DIR := $(BUILD_DIR)/dist
+DIST_CONFIGURE_FLAGS := \
+    -S . -B $(DIST_BUILD_DIR) \
+    -G "$(GENERATOR)" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DMZ_PROJECT_NAME=$(MZ_PROJECT_NAME) \
+    $(CMAKE_FORCE_CONSOLE) \
+    -DBUILD_TESTING=OFF \
+    $(filter -DFDC_DIAG=% -DMZ_RAM_FASTPATH=% -DMZ_RAM_FASTPATH_VERIFY=% \
+             -DMZ_NO_DEBUGGER=% -DMZ_NO_MCP=% -DMZ_NO_MCP_TCP=% \
+             -DCMAKE_MAKE_PROGRAM=%,$(CMAKE_CONFIGURE_FLAGS))
+
 .PHONY: dist
-dist:
-	@echo "=== Building release version ==="
-	@# Vynuť fresh CMake configure: configure běží jen když chybí
-	@# CMakeCache.txt ($(CMAKE_CACHE) file target). Bez tohohle by dist
-	@# na již nakonfigurovaném dev build dir (typicky Debug) NEpřekonfiguroval
-	@# a vyrobil by Debug binárku (-O0 -g) navzdory DEBUG=0. Smazání cache
-	@# zaručí, že se aplikuje release (-O2 -DNDEBUG).
-	@# Pozn.: po dist zůstane build/ v release konfiguraci; pro návrat
-	@# k debug vývoji spusť `make configure` (přepíše BUILD_TYPE zpět).
-	@echo "Forcing fresh CMake configure (release build)"
-	$(QUIET)rm -f $(CMAKE_CACHE)
-	$(QUIET)$(MAKE) --no-print-directory DEBUG=0 mz800emu mz1500emu mz700emu-pal mz700emu-ntsc i18n-mo-auto
+dist: i18n-mo-auto
+	@echo "=== Building release version in $(DIST_BUILD_DIR) (clean) ==="
+	$(QUIET)rm -rf $(DIST_BUILD_DIR)
+	$(QUIET)$(MZ_CMAKE) $(DIST_CONFIGURE_FLAGS)
+	@# Všechny čtyři cíle jedním voláním: překlad jednoho emulátoru se
+	@# překrývá s linkováním předchozího.
+	$(QUIET)$(MZ_CMAKE) --build $(DIST_BUILD_DIR) --target $(MZ_EMU_TARGETS) -j$(JOBS)
 	@echo ""
 	@echo "=== Preparing $(DIST_DIR)/ ==="
 	$(QUIET)rm -rf $(DIST_DIR)
@@ -619,14 +634,22 @@ dist:
 	@echo "Copying ui_resources/"
 	$(QUIET)cp -r ui_resources $(DIST_DIR)/
 	@echo "Copying docs/"
-	$(QUIET)mkdir -p $(DIST_DIR)/docs
-	@# __pycache__ / *.pyc vznikají spuštěním testů exportního skriptu v docs/tools
-	$(QUIET)find ./docs -type f ! -path "./docs/unimportant_notes/*" \
-	    ! -path "*/__pycache__/*" ! -name "*.pyc" -exec \
-	    sh -c 'for f; do d="$(DIST_DIR)/docs/$${f#./docs/}"; \
-	        mkdir -p "$$(dirname "$$d")"; cp "$$f" "$$d"; done' _ {} +
+	@# Celý strom jedním cp a pak smazat, co do distribuce nepatří: kopie
+	@# po jednotlivých souborech (mkdir + cp na soubor) trvala v MSYS2 20 s.
+	@# __pycache__ / *.pyc vznikají spuštěním testů exportního skriptu v docs/tools.
+	$(QUIET)cp -R docs $(DIST_DIR)/
+	$(QUIET)rm -rf $(DIST_DIR)/docs/unimportant_notes
+	$(QUIET)find $(DIST_DIR)/docs -name __pycache__ -type d -prune -exec rm -rf {} +
+	$(QUIET)find $(DIST_DIR)/docs -name "*.pyc" -type f -exec rm -f {} +
 	@echo "Copying binaries"
-	$(QUIET)cp -f mz800emu* mz1500emu* mz700emu-pal* mz700emu-ntsc* $(DIST_DIR)/ 2>/dev/null || true
+	@# Jen binárky z $(DIST_BUILD_DIR), ne maska v kořeni projektu: ta brala
+	@# i uživatelská mz800emu.ini a mz800emu-imgui.ini z kořene.
+	$(QUIET)for t in $(MZ_EMU_TARGETS); do \
+	    for f in "$(DIST_BUILD_DIR)/build-$$t/$$t.exe" "$(DIST_BUILD_DIR)/build-$$t/$$t"; do \
+	        if [ -f "$$f" ]; then cp -f "$$f" $(DIST_DIR)/; continue 2; fi; \
+	    done; \
+	    echo "ERROR: binary of $$t not found in $(DIST_BUILD_DIR)/build-$$t/"; exit 1; \
+	done
 	@echo "Copying locale .mo files"
 	$(QUIET)for target in mz800emu mz1500emu mz700emu-pal mz700emu-ntsc; do \
 	    for lang in $(I18N_LANGS); do \
@@ -740,7 +763,8 @@ help:
 	@echo "                               the regular build in $(BUILD_DIR) and the binaries in the root stay untouched"
 	@echo ""
 	@echo "DISTRIBUTION"
-	@echo "  make dist                    Release build + DLL + locale + docs into dist/"
+	@echo "  make dist                    Clean release build in $(DIST_BUILD_DIR) + DLL + locale + docs into dist/;"
+	@echo "                               the regular build in $(BUILD_DIR) and the binaries in the root stay untouched"
 	@echo ""
 	@echo "LOCALIZATION (i18n)"
 	@echo "  make i18n-mo-auto                  Compile .po -> .mo (auto-called from 'make all')"
