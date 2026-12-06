@@ -43,15 +43,23 @@ a program zavede, když nenajde disketovou jednotku. Běhy přes MCP pipe
      (přepínač MZ-700: FSTRT 2000h s výpisem textu přes RST 18h, 1250h =
      přesun LDDR přes 1200h, 1100h = přesun pod 1200h, 0000h s FEXEC 0000h
      = dolní RAM; přepínač MZ-800: 9000h a 0000h / 0000h);
-     ``media_state`` ukazuje ``mzf`` a ``ipl.boots``; MZF delší než 80A5h
-     odmítnuto.
+     ``media_state`` ukazuje ``mzf`` a ``ipl.boots`` (``fdc`` = ``none``);
+     MZF delší než 80A5h odmítnuto;
+ 10. ``fdc_first`` (R3): pořadí IPL - s připojeným FDC0 bez diskety
+     ``media_state`` hlásí ``ipl.reason`` = ``fdc_first`` (``fdc`` = ``seen``,
+     ``image_reason`` = ``boots``) a IPL po resetu k ROM disku opravdu
+     nedojde (``@???RD`` 0E7BAh se nezavolá, program neběží, CPU zůstane
+     v ROM); s kartou uc3-0.37 a volbou ``fdc_hide_empty`` karta prázdnou
+     mechaniku A skryje (``fdc`` = ``hidden``, ``boots``) a IPL program
+     zavede; bez volby (``settings_set``) opět ``fdc_first``.
 
 Na ``8e587acbc`` (před ROM diskem) selžou běhy 1 až 4 (``media_state`` bez
 ``romdisk``, klíče ROMDISK neexistují, starší INI s typem ROM zůstane
 u MZ-1R18). Na ``7e095bc4f`` selže běh 5 (skrývání se vzalo z ``boot_srom``)
 a běh 6 (typ ROM se převedl na STANDARD i na MZ-1500). Na ``55f27e9cd`` selžou
 běhy 7 až 9 (stav CONNECTED bez souboru projde, MZF se nepřevede, IPL ho
-nezavede).
+nezavede). Na ``25058904e`` selžou běhy 9 a 10 (``media_state`` nemá
+``ipl.fdc`` a s FDC0 hlásí ``boots``).
 Výstup anglicky. Exit code: 0 = PASS, 1 = FAIL.
 """
 
@@ -488,7 +496,8 @@ def _mzf_boot_mode(tmp, mode, cases, refuse):
             check(mz.get("fstrt") == fstrt and mz.get("size") == len(code) and mz.get("fsize") == 0xA5
                   and mz.get("padding") == 0xA5 - len(code) and mz.get("name") == "ROMDISK TEST",
                   f"{name}: media_state mzf ({mz})")
-            check(ipl.get("boots") is True and ipl.get("reason") == "boots", f"{name}: media_state ipl ({ipl})")
+            check(ipl.get("boots") is True and ipl.get("reason") == "boots" and ipl.get("fdc") == "none"
+                  and ipl.get("image_reason") == "boots", f"{name}: media_state ipl ({ipl})")
             check(rd.get("image_size") == 9 + 0xA5, f"{name}: converted image size ({rd.get('image_size')})")
             emu.call("mem_write", {"addr": MZF_MARK, "data_hex": "00"})
             emu.call("reset")
@@ -523,6 +532,159 @@ def _mzf_boot_mode(tmp, mode, cases, refuse):
         emu.close()
 
 
+def _ipl(emu):
+    """Rozbor ROM disku pro IPL z ``media_state`` (``romdisk.ipl``)."""
+    return (emu.call("media_state").get("romdisk") or {}).get("ipl") or {}
+
+
+def _boot_misses_romdisk(emu, name, fstrt):
+    """Reset s FDC0, který IPL uvidí: @???RD se nezavolá, program neběží, CPU zůstane v ROM."""
+    emu.call("mem_write", {"addr": MZF_MARK, "data_hex": "00"})
+    emu.call("reset")
+    bp_rd = emu.call("bp_add", {"addr": RD_DETECT})["id"]
+    bp_prg = emu.call("bp_add", {"addr": fstrt})["id"]
+    try:
+        emu.call("run", {"frames": FRAMES}, timeout=60)
+        pc = int(emu.call("get_registers")["PC"])
+    finally:
+        emu.call("bp_remove", {"id": bp_rd})
+        emu.call("bp_remove", {"id": bp_prg})
+    check(pc not in (RD_DETECT, fstrt) and pc >= 0xE000,
+          f"{name}: the IPL does not get to the ROM disk and stays in the ROM (PC {pc:04X}h)")
+    check(_mem(emu, MZF_MARK, 1) == b"\x00", f"{name}: the program did not run")
+
+
+def fdc_first(tmp):
+    """Běh 10 (R3): rozbor podle pořadí IPL - řadič FDC0 má přednost před ROM diskem."""
+    cfg = tmp / "fdcfirst"
+    cfg.mkdir()
+    path, jr, code = make_mzf(cfg / "p.mzf", 0x2000)
+    ini = cfg / "test.ini"
+    ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n[FDC]\nconnected = 1\n"
+                   f"[ROMDISK]\nstate = CONNECTED\nfilepath = {path.as_posix()}\n", encoding="utf-8")
+    emu = _start(cfg, ini)
+    try:
+        ipl = _ipl(emu)
+        check(ipl.get("boots") is False and ipl.get("reason") == "fdc_first" and ipl.get("fdc") == "seen"
+              and ipl.get("image_reason") == "boots", f"fdc_first: FDC0 connected -> fdc_first ({ipl})")
+        _boot_misses_romdisk(emu, "fdc_first", 0x2000)
+    finally:
+        emu.close()
+    # karta 0.37 s volbou skryje prázdnou mechaniku A; bez volby ne
+    cfg = tmp / "fdchidden"
+    cfg.mkdir()
+    path, jr, code = make_mzf(cfg / "p.mzf", 0x2000)
+    ini = cfg / "test.ini"
+    ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n[FDC]\nconnected = 1\n[UNICARD]\n"
+                   f"connected = 1\nfirmware = uc3-0.37\nsd_root = {(tmp / 'sd-fdchidden').as_posix()}\n"
+                   "runtime_check_on_connect = 0\nfdc_hide_empty = 1\n"
+                   f"[ROMDISK]\nstate = CONNECTED\nfilepath = {path.as_posix()}\n", encoding="utf-8")
+    emu = _start(cfg, ini)
+    try:
+        ipl = _ipl(emu)
+        check(ipl.get("boots") is True and ipl.get("reason") == "boots" and ipl.get("fdc") == "hidden",
+              f"fdc_first/hidden: the card hides the empty drive A ({ipl})")
+        emu.call("mem_write", {"addr": MZF_MARK, "data_hex": "00"})
+        emu.call("reset")
+        pc = _run_to(emu, 0x2000)
+        check(pc == 0x2000, f"fdc_first/hidden: the IPL started the program (PC {pc:04X}h)")
+        emu.call("run", {"frames": 10}, timeout=60)
+        check(_mem(emu, MZF_MARK, 1) == b"\xaa", "fdc_first/hidden: the program wrote AAh")
+        emu.call("settings_set", {"key": "UNICARD/fdc_hide_empty", "value": "false"})
+        ipl = _ipl(emu)
+        check(ipl.get("reason") == "fdc_first" and ipl.get("fdc") == "seen",
+              f"fdc_first/hidden: without the option -> fdc_first ({ipl})")
+        _boot_misses_romdisk(emu, "fdc_first/no_option", 0x2000)
+    finally:
+        emu.close()
+
+
+def _make_header_code_mzf(path, size, fstrt):
+    """MZF jako Batman Demo: FEXEC 1109h v komentáři hlavičky (kód ve hlavičce), tělo `size` bajtů na `fstrt`.
+
+    Kód na 1109h přečte poslední bajt těla (C3h) a zapíše ho na MZF_MARK, pak JR $.
+    Vrátí (cesta, adresa JR $).
+    """
+    last = fstrt + size - 1
+    code = bytes([0x3A, last & 0xFF, last >> 8, 0x32, MZF_MARK & 0xFF, MZF_MARK >> 8, 0x18, 0xFE])
+    hdr = bytearray(128)
+    hdr[0] = 0x01
+    name = b"HEADER CODE"
+    hdr[1:1 + len(name)] = name
+    hdr[1 + len(name)] = 0x0D
+    hdr[0x12:0x14] = size.to_bytes(2, "little")
+    hdr[0x14:0x16] = fstrt.to_bytes(2, "little")
+    hdr[0x16:0x18] = (0x1109).to_bytes(2, "little")
+    hdr[0x19:0x19 + len(code)] = code
+    body = bytearray((i * 7 + 3) & 0xFF for i in range(size))
+    body[-1] = 0xC3
+    path.write_bytes(bytes(hdr) + bytes(body))
+    return path, 0x1109 + len(code) - 2
+
+
+def mzf_loader(tmp):
+    """Běh 11 (R4): MZF s naším zavaděčem - kód v hlavičce, delší než 80A5h, bez volby odmítnuto."""
+    cfg = tmp / "mzfloader"
+    cfg.mkdir()
+    big, big_jr = _make_header_code_mzf(cfg / "big.mzf", 0x9000, 0x2000)
+    low, low_jr = _make_header_code_mzf(cfg / "low.mzf", 0x0300, 0x1180)
+    ini = cfg / "test.ini"
+    ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n[FDC]\nconnected = 0\n", encoding="utf-8")
+    emu = _start(cfg, ini)
+    try:
+        check(_get(emu, "ROMDISK/mzf_loader") == "false", "mzf_loader: the option is off by default")
+        # bez volby: MZF delší než 80A5h odmítnuto (chování R2)
+        r = _call_raw(emu, "settings_set", {"key": "ROMDISK/filepath", "value": big.as_posix()})
+        check(not r.get("success"), f"mzf_loader: MZF 9000h without the option refused ({r.get('error')})")
+        rd = emu.call("media_state")["romdisk"]
+        check(rd.get("mzf") is None and rd.get("image_size") == 0, f"mzf_loader: no image without the option ({rd})")
+        # s volbou: obraz se zavaděčem, IPL ho zavede, zavaděč MZF jako z kazety
+        emu.call("settings_set", {"key": "ROMDISK/mzf_loader", "value": "true"})
+        emu.call("settings_set", {"key": "ROMDISK/state", "value": "CONNECTED"})
+        rd = emu.call("media_state")["romdisk"]
+        mz = rd.get("mzf") or {}
+        check(mz.get("loader") is True and mz.get("loader_addr") == 0x1200 and mz.get("size") == 0x9000
+              and rd.get("image_size") == 9 + 0xA5 + 128 + 0x9000, f"mzf_loader: image with the loader at 1200h ({rd})")
+        ipl = rd.get("ipl") or {}
+        check(ipl.get("boots") is True and ipl.get("fsize") == 0xA5 and ipl.get("fstrt") == 0x1200,
+              f"mzf_loader: the IPL loads the loader ({ipl})")
+        emu.call("mem_write", {"addr": MZF_MARK, "data_hex": "00"})
+        emu.call("reset")
+        pc = _run_to(emu, 0x1109)
+        check(pc == 0x1109, f"mzf_loader: the loader started FEXEC 1109h in the MZF header (PC {pc:04X}h)")
+        regs = emu.call("get_registers")
+        fl = emu.call("get_cpu_flags")
+        check(int(regs["BC"]) == 0x0100 and int(regs["HL"]) == 0x1200 and int(regs["SP"]) == 0x10F0
+              and int(regs["BC_"]) == 0 and int(regs["DE_"]) == 0x1FFF and int(regs["HL_"]) == 0x11FF
+              and int(regs["IX"]) == 0x1109 and fl.get("iff1") is False and fl.get("im") == 1,
+              f"mzf_loader: state as after loading from tape ({regs}, iff1 {fl.get('iff1')})")
+        check(_mem(emu, 0x10F0, 128) == big.read_bytes()[:128], "mzf_loader: the MZF header is at 10F0h")
+        pc = _run_to(emu, big_jr)
+        check(pc == big_jr and _mem(emu, MZF_MARK, 1) == b"\xc3",
+              f"mzf_loader: the program read its last byte at 0AFFFh (PC {pc:04X}h)")
+        # tělo přes 1200h (za hlavičkou 10F0h-116Fh): zavaděč pod 0D000h, FSTRT pod 1200h (LDIR)
+        emu.call("settings_set", {"key": "ROMDISK/filepath", "value": low.as_posix()})
+        rd = emu.call("media_state")["romdisk"]
+        check(rd.get("state") == "CONNECTED" and (rd.get("mzf") or {}).get("loader_addr") == 0xCF5B,
+              f"mzf_loader: program over 1200h -> loader at 0CF5Bh ({rd})")
+        emu.call("mem_write", {"addr": MZF_MARK, "data_hex": "00"})
+        emu.call("reset")
+        pc = _run_to(emu, low_jr)
+        regs = emu.call("get_registers")
+        check(pc == low_jr and _mem(emu, MZF_MARK, 1) == b"\xc3" and int(regs["BC"]) == 0x0100
+              and int(regs["HL"]) == 0x1200 and int(regs["HL_"]) == 0x1200 + 0x300 and int(regs["DE_"]) == 0x1180 + 0x300,
+              f"mzf_loader: loaded through 0CF5Bh, FSTRT 1180h below 1200h (PC {pc:04X}h, {regs})")
+        # vypnutí volby: MZF 9000h nejde použít a ROM Disk se odpojí
+        emu.call("settings_set", {"key": "ROMDISK/filepath", "value": big.as_posix()})
+        r = _call_raw(emu, "settings_set", {"key": "ROMDISK/mzf_loader", "value": "false"})
+        check(not r.get("success"), f"mzf_loader: switching the option off refuses the long MZF ({r.get('error')})")
+        rd = emu.call("media_state")["romdisk"]
+        check(rd.get("state") == "DISCONNECTED", f"mzf_loader: ROM Disk disconnected ({rd.get('state')})")
+        check(_get(emu, "ROMDISK/mzf_loader") == "false", "mzf_loader: the option is off")
+    finally:
+        emu.close()
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     try:
@@ -537,6 +699,8 @@ def main():
             ini_connected_nofile(tmp)
             mcp_connected_nofile(tmp)
             mzf_boot(tmp)
+            fdc_first(tmp)
+            mzf_loader(tmp)
     except TestFailure as e:
         print(f"FAIL: {e}")
         return 1

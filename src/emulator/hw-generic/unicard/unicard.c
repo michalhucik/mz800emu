@@ -1527,6 +1527,17 @@ int unicard_fdc_hide_empty_available ( void ) {
 }
 
 
+int unicard_fdc_ipl_hide_predict ( void ) {
+    if ( !unicard_fdc_hide_empty_available ( ) || !g_unicard.fdc_hide_empty ) return 0;
+    /* modul skrývá jen spravovaný řadič a IPL čte registr stopy jen na 0D9h: před IPL jde skrýt jen FDC0 */
+    if ( g_unicard.managed_fdc != UNICARD_MANAGED_FDC_FDC0 ) return 0;
+    st_FDC *fdc = &g_fdc[FDC0];
+    if ( !fdc->connected ) return 0;
+    if ( !fdc_test_drive_id_mounted ( fdc, 0 ) ) return 1;
+    return g_unicard.fw->fdc_hide_drive_a ? g_unicard.fw->fdc_hide_drive_a ( ) : 0;
+}
+
+
 void unicard_set_boot_srom_ini_hook ( unicard_boot_srom_ini_hook_t hook ) {
     s_boot_srom_ini_hook = hook;
 }

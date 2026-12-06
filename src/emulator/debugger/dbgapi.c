@@ -7630,6 +7630,8 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             g_strlcpy ( p->romdisk.filepath, g_romdisk.filepath ? g_romdisk.filepath : "", sizeof ( p->romdisk.filepath ) );
             romdisk_diagnose ( &p->romdisk.diag );
             p->romdisk.ipl_reason = romdisk_image_ipl_name ( p->romdisk.diag.ipl );
+            p->romdisk.image_reason = romdisk_image_ipl_name ( p->romdisk.diag.image_ipl );
+            p->romdisk.fdc = romdisk_image_fdc_name ( p->romdisk.diag.fdc );
             p->romdisk.mzf = g_romdisk.mzf;
 #endif
             rq->success = true;
@@ -7716,7 +7718,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
              * jinak obecná větev KEYWORD odmítá), CMTHACK/direct_save
              * a UNICARD/net_cable (i pravidla sítě UNICARD/net_profile,
              * net_allow, net_deny, UNICARD/boot_srom a fdc_hide_empty, ROMDISK/state,
-             * base a filepath) mají vlastní větev níže; CMTHACK/direct_save
+             * base, filepath a mzf_loader) mají vlastní větev níže; CMTHACK/direct_save
              * jako zásah menu (jen ve STOP, ne při záznamu vstupů, pod
              * device_state_lock()), UNICARD/net_cable jako zásah menu (ne při
              * přehrávání vstupů; za záznamu ano, fakt LINK se zaznamená). */
@@ -7841,6 +7843,38 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 break;
             };
 #if CFG_HWEXT_HAVE_ROMDISK
+            /* [ROMDISK] mzf_loader (BOOL, plán R4): převod MZF s naším
+             * zavaděčem jako zásah menu: za záznamu i přehrání vstupů
+             * DBGAPI_SETTINGS_ERR_REPLAY, jinak romdisk_set_mzf_loader() (emu
+             * vlákno, prvek INI hned, obraz znovu ze souboru). Neplatná
+             * hodnota, nebo soubor, který s novou volbou nejde použít (volba
+             * se i tak nastaví, Connected se odpojí), -4. */
+            if ( !strcmp ( p->module, "ROMDISK" ) && !strcmp ( p->element, "mzf_loader" ) )
+            {
+                p->out_value = g_strdup ( g_romdisk.mzf_loader ? "true" : "false" );
+                p->out_type  = DBGAPI_SETTINGS_TYPE_BOOL;
+                int bv = -1;
+                if ( !g_ascii_strcasecmp ( p->new_value, "true" ) || !strcmp ( p->new_value, "1" ) )
+                    bv = 1;
+                else if ( !g_ascii_strcasecmp ( p->new_value, "false" ) || !strcmp ( p->new_value, "0" ) )
+                    bv = 0;
+                if ( bv < 0 )
+                {
+                    p->out_result = -4;
+                    rq->success = false;
+                    break;
+                };
+                if ( replay_is_active ( ) )
+                {
+                    p->out_result = DBGAPI_SETTINGS_ERR_REPLAY;
+                    rq->success = false;
+                    break;
+                };
+                const int rc = romdisk_set_mzf_loader ( bv );
+                p->out_result = rc ? -4 : 0;
+                rq->success = ( rc == 0 );
+                break;
+            };
             /* [ROMDISK] state, base, filepath a starší [UNICARD] boot_srom
              * (alias stavu: true = UNICARD, false = DISCONNECTED, je-li stav
              * UNICARD, jinak beze změny; plán R1) jako zásah menu: za záznamu

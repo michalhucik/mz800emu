@@ -83,6 +83,8 @@ static int uc3_037_available_on ( int platform_numeric ) {
  *
  * Firmware ho zjistí při prvním čtení registru stopy s hodnotou 5Ah (strana
  * řadiče) a obrazem v mechanice A a pamatuje si ho do příštího zapnutí karty.
+ * Přístup jen přes g_atomic_int_get() / g_atomic_int_set(): zapisuje emu
+ * vlákno, rozbor ROM disku v menu ho čte z vlákna UI (uc3_037_fdc_hide_drive_a()).
  */
 static int s_fd0disabled = -1;
 
@@ -92,7 +94,7 @@ static void uc3_037_connect ( void ) {
     uc3_037_repo_power_on ( );
     uc3_037_repo_units_power_on ( );
     uc3_037_srom_power_on ( uc3_037_repo_sd_ready ( ) );
-    s_fd0disabled = -1;
+    g_atomic_int_set ( &s_fd0disabled, -1 );
 }
 
 
@@ -122,11 +124,28 @@ static en_UNICARD_FW_PORT uc3_037_fdc_track_read ( uint16_t addr, uint8_t *data 
     /* registr 5Ah na straně řadiče = 0A5h, jak ho zapsal a čte CPU (data invertovaná) */
     if ( !port || ( ( addr & 0xFF ) != port ) || ( track != 0xA5 ) ) return UNICARD_FW_PORT_NOT_MINE;
     if ( drive0 ) {
-        if ( s_fd0disabled < 0 ) s_fd0disabled = uc3_037_repo_sd_file_opens ( "/unicard/fd0disabled.cfg" );
-        if ( !s_fd0disabled ) return UNICARD_FW_PORT_NOT_MINE;
+        int fd0 = g_atomic_int_get ( &s_fd0disabled );
+        if ( fd0 < 0 ) {
+            fd0 = uc3_037_repo_sd_file_opens ( "/unicard/fd0disabled.cfg" ) ? 1 : 0;
+            g_atomic_int_set ( &s_fd0disabled, fd0 );
+        };
+        if ( !fd0 ) return UNICARD_FW_PORT_NOT_MINE;
     }
     *data = 0xFF;
     return UNICARD_FW_PORT_DATA;
+}
+
+
+/**
+ * @brief Skryje karta řadič FDC před IPL i s obrazem v mechanice A? (st_UNICARD_FW_DESC.fdc_hide_drive_a)
+ *
+ * Jen to, co firmware už zjistil (`s_fd0disabled`); soubor na SD nečte,
+ * aby rozbor ROM disku nezměnil stav karty a šel volat z vlákna UI.
+ * @return 1 = `/unicard/fd0disabled.cfg` na SD je, 0 = není, -1 = ještě nezjištěno.
+ */
+static int uc3_037_fdc_hide_drive_a ( void ) {
+    const int fd0 = g_atomic_int_get ( &s_fd0disabled );
+    return ( fd0 < 0 ) ? -1 : ( fd0 ? 1 : 0 );
 }
 
 
@@ -298,7 +317,8 @@ static void uc3_037_state_save ( GByteArray *out ) {
     uc3_037_repo_state_save ( out );
     uc3_037_net_state_save ( out );
     uc3_037_srom_state_save ( out );
-    unicard_state_put_u8 ( out, ( s_fd0disabled < 0 ) ? 0xFF : (uint8_t) s_fd0disabled );
+    const int fd0 = g_atomic_int_get ( &s_fd0disabled );
+    unicard_state_put_u8 ( out, ( fd0 < 0 ) ? 0xFF : (uint8_t) fd0 );
 }
 
 
@@ -308,7 +328,7 @@ static void uc3_037_state_save ( GByteArray *out ) {
 static void uc3_037_power_on_nowrite ( void ) {
     uc3_037_repo_power_on_nowrite ( );
     uc3_037_srom_power_on ( uc3_037_repo_sd_ready ( ) );
-    s_fd0disabled = -1;
+    g_atomic_int_set ( &s_fd0disabled, -1 );
 }
 
 
@@ -337,7 +357,7 @@ static int uc3_037_state_load ( const uint8_t *data, size_t len ) {
         uc3_037_net_state_load ( &r );
         uc3_037_srom_state_load ( &r );
         uint8_t fd0 = unicard_state_get_u8 ( &r );
-        s_fd0disabled = ( fd0 == 0xFF ) ? -1 : fd0;
+        g_atomic_int_set ( &s_fd0disabled, ( fd0 == 0xFF ) ? -1 : (int) fd0 );
     }
     if ( res < 0 || r.err ) {
         uc3_037_power_on_nowrite ( );
@@ -374,6 +394,7 @@ const st_UNICARD_FW_DESC g_unicard_fw_uc3_037 = {
     .read = uc3_037_repo_read,
     .port_read = uc3_037_port_read,
     .port_write = uc3_037_srom_port_write,
+    .fdc_hide_drive_a = uc3_037_fdc_hide_drive_a,
     .state_save = uc3_037_state_save,
     .state_load = uc3_037_state_load,
     .runtime_install = uc3_037_runtime_install,

@@ -10849,11 +10849,19 @@ static en_MCP_DISPATCH_RESULT _handle_media_eject(const st_JSONL_MESSAGE *req,
  * "DISCONNECTED"|"CONNECTED"|"UNICARD", "base": "F8"|"A8", "path": str,
  * "image_size": int, "pointer": int, "ipl": {...}, "mzf": {...}|null}`.
  * `ipl` (plán R2): `{"boots": bool, "reason": "boots"|"no_image"|"base_a8"|
- * "byte0"|"header_sum"|"too_long"|"data_sum", "fsize", "fstrt", "fexec": int}`
- * = zavede IPL obraz po resetu, a proč ne (romdisk_image_diagnose(); stav
+ * "byte0"|"header_sum"|"too_long"|"data_sum"|"fdc_first", "image_reason": str,
+ * "fdc": "none"|"hidden"|"seen"|"unknown", "fsize", "fstrt", "fexec": int}`
+ * = zavede IPL obraz po resetu, a proč ne (romdisk_diagnose(); stav
  * Unicard a Disconnected obraz nepoužívají, `ipl` popisuje jen obraz).
+ * Plán R3: `fdc_first` = IPL po resetu najde řadič FDC dřív než ROM disk
+ * (`fdc` = `seen`, nebo `unknown`, když to rozhodne soubor
+ * `/unicard/fd0disabled.cfg`, který karta ještě nečetla); `image_reason` je
+ * důvod jen podle obrazu (bez řadiče, nikdy `fdc_first`).
  * `mzf`: `{"name": str, "type", "size", "fstrt", "fexec", "fsize",
- * "padding": int}` u obrazu převedeného z MZF, jinak null.
+ * "padding": int, "loader": bool, "loader_addr": int}` u obrazu převedeného
+ * z MZF, jinak null. Plán R4: `loader` = obraz s naším zavaděčem (volba
+ * `ROMDISK/mzf_loader`), `loader_addr` = kde zavaděč běží (0 bez něj);
+ * `fsize` je pak FSIZE zavaděče a `ipl.fstrt` / `ipl.fexec` jeho adresa.
  * @param resp Objekt odpovědi (doplní se).
  * @param param Vyplněný výsledek DBGAPI_CMD_MEDIA_STATE.
  */
@@ -10887,6 +10895,8 @@ static void _media_state_add_ramdisk(JsonObject *resp, const st_DBGAPI_MEDIA_STA
         JsonObject *ipl = json_object_new();
         json_object_set_boolean_member(ipl, "boots", dg->ipl == ROMDISK_IPL_BOOTS);
         json_object_set_string_member(ipl, "reason", param->romdisk.ipl_reason ? param->romdisk.ipl_reason : "");
+        json_object_set_string_member(ipl, "image_reason", param->romdisk.image_reason ? param->romdisk.image_reason : "");
+        json_object_set_string_member(ipl, "fdc", param->romdisk.fdc ? param->romdisk.fdc : "");
         json_object_set_int_member(ipl, "fsize", (gint64)dg->fsize);
         json_object_set_int_member(ipl, "fstrt", (gint64)dg->fstrt);
         json_object_set_int_member(ipl, "fexec", (gint64)dg->fexec);
@@ -10901,6 +10911,8 @@ static void _media_state_add_ramdisk(JsonObject *resp, const st_DBGAPI_MEDIA_STA
             json_object_set_int_member(m, "fexec", (gint64)mz->fexec);
             json_object_set_int_member(m, "fsize", (gint64)mz->fsize);
             json_object_set_int_member(m, "padding", (gint64)mz->padding);
+            json_object_set_boolean_member(m, "loader", mz->loader ? TRUE : FALSE);
+            json_object_set_int_member(m, "loader_addr", (gint64)(mz->loader ? mz->loader_addr : 0));
             json_object_set_object_member(rd, "mzf", m);
         } else {
             json_object_set_null_member(rd, "mzf");
@@ -11028,12 +11040,14 @@ static const char *const g_settings_live_keys[] = {
      * uplatní se při příštím resetu MZ. */
     "UNICARD/fdc_hide_empty",
     /* ROMDISK - ROM Disk (jen MZ-800; plán R1): stav DISCONNECTED /
-     * CONNECTED / UNICARD, báze F8 / A8, soubor obrazu. Jako položky menu,
-     * ne při záznamu nebo přehrávání vstupů. UNICARD/boot_srom výše je
-     * alias stavu UNICARD (starší klíč). */
+     * CONNECTED / UNICARD, báze F8 / A8, soubor obrazu, převod MZF s naším
+     * zavaděčem (plán R4). Jako položky menu, ne při záznamu nebo
+     * přehrávání vstupů. UNICARD/boot_srom výše je alias stavu UNICARD
+     * (starší klíč). */
     "ROMDISK/state",
     "ROMDISK/base",
     "ROMDISK/filepath",
+    "ROMDISK/mzf_loader",
     NULL,
 };
 
@@ -11413,6 +11427,10 @@ static en_MCP_DISPATCH_RESULT _handle_settings_set(const st_JSONL_MESSAGE *req,
                                   "needs a connected Unicard whose firmware has the SROM loader)."
                        : (rc == -4 && strcmp(key, "ROMDISK/base") == 0)
                                 ? "Invalid ROM Disk base: use F8 or A8."
+                       : (rc == -4 && strcmp(key, "ROMDISK/mzf_loader") == 0)
+                                ? "Invalid value, or the ROM Disk file cannot be used with this setting (the option "
+                                  "is set, the image is empty, a connected ROM Disk is disconnected; see the log for "
+                                  "the reason)."
                        : (rc == -4 && strcmp(key, "ROMDISK/filepath") == 0)
                                 ? "The ROM Disk file cannot be used (the path is kept, the image is empty, a connected "
                                   "ROM Disk is disconnected; see the log for the reason)."

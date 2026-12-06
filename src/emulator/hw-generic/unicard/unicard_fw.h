@@ -85,12 +85,13 @@ extern "C" {
      *
      * Invarianty: `id` je v registru jedinečné a skládá se jen z malých
      * písmen, číslic, tečky a pomlčky; všechny ukazatele na funkce kromě
-     * `write_ex`, `port_read`, `port_write`, `state_save`, `state_load`, `qd_wr5b`, `frame`,
+     * `write_ex`, `port_read`, `port_write`, `fdc_hide_drive_a`, `state_save`, `state_load`, `qd_wr5b`, `frame`,
      * `rkey_shell` a `fallback_loader` jsou neprázdné; `state_save` a `state_load` jsou obě, nebo žádná. Popisovač je konstanta s dobou
      * života programu.
      *
      * Vlákna: funkce read, write, write_ex, port_read, port_write, state_save, state_load, qd_wr5b, frame, rkey_shell, connect, disconnect, reset a runtime_*
-     * volá jen emulátorové vlákno (nebo inicializace před jeho startem).
+     * volá jen emulátorové vlákno (nebo inicializace před jeho startem);
+     * fdc_hide_drive_a i vlákno UI (pod device_state_lock()).
      */
     typedef struct st_UNICARD_FW_DESC {
         /** Identifikátor pro INI, snapshot, MCP a zásahy z UI (tvar "<řada>-<verze>", malá písmena, číslice, tečka, pomlčka). */
@@ -222,6 +223,18 @@ extern "C" {
          *         zařízení stroje ho nevidí.
          */
         en_UNICARD_FW_PORT ( *port_write ) ( uint16_t addr, uint8_t data );
+
+        /**
+         * @brief Skryje karta řadič FDC před IPL i s obrazem v mechanice A? (rozbor ROM disku, plán R3)
+         *
+         * Volitelné (NULL = s obrazem v mechanice A karta řadič neskrývá). Má
+         * smysl jen u firmwaru s `fdc_hide_empty`. Vrací jen to, co firmware
+         * už zjistil: nic nečte ze SD a stav karty nemění, takže ji smí volat
+         * i vlákno UI. Volá se jen s připojenou kartou.
+         * @return 1 = skryje (uc3 0.37: `/unicard/fd0disabled.cfg` na SD), 0 = neskryje,
+         *         -1 = firmware to ještě nezjistil (soubor nečetl).
+         */
+        int ( *fdc_hide_drive_a ) ( void );
 
         /**
          * @brief Uloží celý stav karty do neprůhledného bloku (snapshot, checkpoint kroku zpět, otisk stavu).

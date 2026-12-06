@@ -4,9 +4,11 @@
  *
  * Ukládá se `devices/romdisk.xml`: `state` (en_ROMDISK_STATE), `base`
  * (0F8h / 0A8h), `pointer` (ukazatel čtení) a informativní `filepath`
- * s `image_size`. Obsah obrazu se neukládá: obraz je médium, vlastnost
+ * s `image_size` a volba `mzf_loader` (plán R4; obraz MZF s naším
+ * zavaděčem, chybí-li, volba se nemění). Obsah obrazu se neukládá: obraz je médium, vlastnost
  * hostitele (vzor snap_qdisk.c). Načtení obnoví stav, bázi a ukazatel pro
- * běh (romdisk_snapshot_apply()); INI (`[ROMDISK]`) si drží volbu uživatele,
+ * běh (romdisk_snapshot_apply(); s jinou volbou `mzf_loader` se obraz ze
+ * souboru znovu sestaví); INI (`[ROMDISK]`) si drží volbu uživatele,
  * protože načtení prvky INI ROM disku nemění, a `[UNICARD] boot_srom` se
  * připne (snapshot_config_pin_ini_value()). Liší-li se cesta obrazu ve
  * snapshotu od zvoleného souboru, dostane uživatel řádek v souhrnné zprávě
@@ -58,6 +60,7 @@ static en_SNAPSHOT_RESULT snap_romdisk_save(st_SNAPSHOT_CONTEXT *ctx)
     snapshot_xml_write_uint(w, "pointer", g_romdisk.pointer);
     snapshot_xml_write_string(w, "filepath", g_romdisk.filepath ? g_romdisk.filepath : "");
     snapshot_xml_write_uint(w, "image_size", g_romdisk.image_size);
+    snapshot_xml_write_uint(w, "mzf_loader", g_romdisk.mzf_loader ? 1u : 0u);
     snapshot_xml_close_element(w);
     char *xml = snapshot_xml_writer_finish(w);
     en_SNAPSHOT_RESULT res = snapshot_io_write_xml(ctx->io, "devices/romdisk.xml", xml);
@@ -110,6 +113,8 @@ static en_SNAPSHOT_RESULT snap_romdisk_load(st_SNAPSHOT_CONTEXT *ctx)
     unsigned state = ROMDISK_STATE_DISCONNECTED;
     unsigned base = ROMDISK_BASE_F8;
     unsigned pointer = 0;
+    unsigned mzf_loader = 0;
+    int have_loader = 0;
     char *fpath = NULL;
     bool have_path = false;
 
@@ -137,11 +142,13 @@ static en_SNAPSHOT_RESULT snap_romdisk_load(st_SNAPSHOT_CONTEXT *ctx)
         snapshot_xml_read_uint(r, "base", &base);
         snapshot_xml_read_uint(r, "pointer", &pointer);
         have_path = snapshot_xml_read_string(r, "filepath", &fpath);
+        /* plán R4: starší snapshot volbu nenese, pak se nemění */
+        have_loader = snapshot_xml_read_uint(r, "mzf_loader", &mzf_loader) ? 1 : 0;
         snapshot_xml_leave_element(r);
         snapshot_xml_reader_free(r);
     }
 
-    romdisk_snapshot_apply(state, base, pointer);
+    romdisk_snapshot_apply(state, base, pointer, have_loader ? (int)(mzf_loader ? 1 : 0) : -1);
     snapshot_config_pin_ini_value("UNICARD", "boot_srom", ini_boot_srom);
 
     /* Obraz je médium hostitele: rozdíl cesty jen ohlásit (vzor snap_qdisk.c) */

@@ -35,6 +35,16 @@ uint32_t romdisk_request_set_state(int state);
 uint32_t romdisk_request_set_base(unsigned base);
 
 /**
+ * @brief Zařadí zapnutí nebo vypnutí převodu MZF s naším zavaděčem (romdisk_set_mzf_loader(), plán R4).
+ *
+ * Výsledek zásahu rc -1: soubor s novou volbou nejde použít (hlášení ukáže
+ * romdisk_set_file(), Connected se odpojí).
+ * @param on 1 = zapnout, 0 = vypnout.
+ * @return Pořadové číslo zásahu.
+ */
+uint32_t romdisk_request_set_mzf_loader(int on);
+
+/**
  * @brief Zařadí volbu souboru obrazu (romdisk_set_file()) a volitelně připojení.
  *
  * Výsledek zásahu rc -1: soubor nejde použít (cesta se i tak uloží, obraz

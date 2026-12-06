@@ -8,7 +8,11 @@
  * - obraz bez převodu s bajtem 0 jiným než 0A5h: proč ho IPL nezavede
  *   a hodnoty hlavičky;
  * - MZF typu 02h: upozornění, že ho IPL spustí jako strojový kód;
- * - stav Disconnected: oddíl IPL Boot chybí.
+ * - stav Disconnected: oddíl IPL Boot chybí;
+ * - plán R3: s připojeným řadičem FDC0 (bez karty Unicard) IPL zkusí
+ *   disketu dřív: menu to řekne, poradí, jak řadič obejít, a ukáže rozbor
+ *   obrazu bez řadiče. Na `25058904e` menu s řadičem hlásilo, že IPL obraz
+ *   zavede (test_menu_fdc_first selže).
  * Na `55f27e9cd` se test nepřeloží (romdisk_diagnose() neexistuje) a menu
  * oddíl IPL Boot nemá.
  *
@@ -33,6 +37,7 @@ extern "C" {
 #include "mztest.h"
 #include "unity.h"
 #include "hw-generic/romdisk/romdisk.h"
+#include "hw-generic/fdc/fdc.h"
 }
 #include "i18n.h"
 #include "ui-imgui/filechooser/imgui_filechooser.h"
@@ -176,6 +181,9 @@ void setUp(void)
     romdisk_set_state(ROMDISK_STATE_DISCONNECTED);
     romdisk_set_file(NULL);
     romdisk_set_base(ROMDISK_BASE_F8);
+    romdisk_set_mzf_loader(0);
+    /* rozbor bez řadiče FDC; test_menu_fdc_first ho připojí (plán R3) */
+    g_fdc[FDC0].connected = FDC_DISCONNECTED;
 }
 
 
@@ -218,6 +226,27 @@ static void test_menu_mzf_boots(void)
 }
 
 
+/* Plán R4: volba Boot MZF as from tape v menu; s ní rozbor ukáže zavaděč a jeho adresu. */
+static void test_menu_mzf_loader(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    char *p = write_mzf("menu.mzf", 0x01);
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_file(p));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_state(ROMDISK_STATE_CONNECTED));
+    std::string t = render_menu_text();
+    TEST_ASSERT_TRUE_MESSAGE(t.find("Boot MZF as from tape (adds a loader)") != std::string::npos, t.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(t.find("emulator's loader") == std::string::npos, t.c_str());
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_mzf_loader(1));
+    t = render_menu_text();
+    TEST_ASSERT_TRUE_MESSAGE(t.find("The IPL loads and starts this image after a reset.") != std::string::npos, t.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(t.find("MZF \"MENU TEST\", type 01h, load 2000h, start 2003h, 16 bytes") != std::string::npos, t.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(t.find("Loaded through the emulator's loader at 1200h") != std::string::npos, t.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(t.find("padding bytes") == std::string::npos, t.c_str());
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_mzf_loader(0));
+    g_free(p);
+}
+
+
 /* Obraz bez převodu s bajtem 0 = 12h: menu řekne proč ho IPL nezavede a ukáže hlavičku. */
 static void test_menu_raw_byte0(void)
 {
@@ -251,6 +280,28 @@ static void test_menu_mzf_type_and_disconnected(void)
 }
 
 
+/* Plán R3: připojený FDC0 bez karty = IPL zkusí disketu dřív; menu poradí a ukáže rozbor obrazu bez řadiče. */
+static void test_menu_fdc_first(void)
+{
+    if (!s_ui_ok) TEST_IGNORE_MESSAGE("SDL/GL not available");
+    char *p = write_mzf("menu.mzf", 0x01);
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_file(p));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_state(ROMDISK_STATE_CONNECTED));
+    g_fdc[FDC0].connected = FDC_CONNECTED;
+    std::string t = render_menu_text();
+    g_fdc[FDC0].connected = FDC_DISCONNECTED;
+    TEST_ASSERT_TRUE_MESSAGE(t.find("The IPL finds the floppy controller before the ROM disk: it tries to boot the "
+                                    "disk in drive A, or without a disk shows Make ready FD and its menu.")
+                                 != std::string::npos,
+                             t.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(t.find("FD Controller > Not Connected") != std::string::npos, t.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(t.find("Without the floppy controller: The IPL loads and starts this image after a reset.")
+                                 != std::string::npos, t.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(t.find("MZF \"MENU TEST\"") != std::string::npos, t.c_str());
+    g_free(p);
+}
+
+
 int main(int argc, char *argv[])
 {
     mztest_parse_args(argc, argv);
@@ -260,6 +311,8 @@ int main(int argc, char *argv[])
     RUN_TEST(test_menu_mzf_boots);
     RUN_TEST(test_menu_raw_byte0);
     RUN_TEST(test_menu_mzf_type_and_disconnected);
+    RUN_TEST(test_menu_fdc_first);
+    RUN_TEST(test_menu_mzf_loader);
     int result = UNITY_END();
     ui_teardown();
     mztest_teardown();

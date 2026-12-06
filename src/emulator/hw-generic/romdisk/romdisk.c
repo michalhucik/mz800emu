@@ -50,6 +50,18 @@
  * souborem Connected odpojí a romdisk_init() stav Connected z INI bez něj
  * změní na Disconnected (řádek na konzoli). Výjimkou je snapshot
  * (romdisk_snapshot_apply()), který obraz nemění.
+ *
+ * ## Rozbor podle pořadí IPL (plán R3)
+ *
+ * IPL zkouší řadič FDC (`@???FD`) dřív než ROM disk. romdisk_diagnose()
+ * proto k rozboru obrazu doplní, zda IPL po resetu řadič FDC0 uvidí
+ * (romdisk_ipl_fdc()); když ano, obraz nezavede (ROMDISK_IPL_FDC_FIRST).
+ *
+ * ## MZF s naším zavaděčem (plán R4)
+ *
+ * Volba `[ROMDISK] mzf_loader` (výchozí 0): MZF se převede na obraz se
+ * zavaděčem (romdisk_image_from_mzf_loader()). Bez volby jako dosud;
+ * MZF delší než 80A5h se pak odmítne s hlášením, které volbu nabídne.
  */
 
 #include <stdio.h>
@@ -72,6 +84,7 @@
 #include "hw-generic/ramdisk/ramdisk.h"
 #include "hw-generic/unicard/unicard.h"
 #include "hw-generic/unicard/unicard_fw.h"
+#include "hw-generic/fdc/fdc.h"
 
 
 st_ROMDISK g_romdisk;
@@ -82,6 +95,8 @@ static CFGELM *s_elm_state;
 static CFGELM *s_elm_base;
 /** @brief Prvek INI `[ROMDISK] filepath` (TEXT). */
 static CFGELM *s_elm_filepath;
+/** @brief Prvek INI `[ROMDISK] mzf_loader` (BOOL, plán R4). */
+static CFGELM *s_elm_mzf_loader;
 /** @brief INI při startu neneslo klíč `[ROMDISK] state` (rozhodují starší klíče). */
 static int s_state_from_legacy;
 
@@ -158,7 +173,8 @@ static void romdisk_report ( int report, const char *fmt, ... ) {
  *
  * Relativní cesta se převede vůči cfg_dir (jako zálohy RAM disků). Soubor
  * MZF (romdisk_image_is_mzf()) se převede na obraz s hlavičkou SRAM
- * (romdisk_image_from_mzf()); jiný soubor se vezme tak, jak je (nejvýš
+ * (romdisk_image_from_mzf(), s volbou `mzf_loader` se zavaděčem
+ * romdisk_image_from_mzf_loader() pro aktuální bázi); jiný soubor se vezme tak, jak je (nejvýš
  * ROMDISK_IMAGE_MAX bajtů). Bez souboru nebo s chybou zůstane obraz
  * prázdný (FFh).
  * @param report 1 = chyby ohlásit uživateli (baseui_error()), 0 = jen log.
@@ -197,7 +213,9 @@ static int romdisk_load_image ( int report ) {
     } else if ( romdisk_image_is_mzf ( buf, (uint32_t) n, longer ? UINT32_MAX : (uint32_t) n, g_romdisk.filepath ) ) {
         uint32_t size = 0;
         st_ROMDISK_MZF_INFO info;
-        en_ROMDISK_MZF r = romdisk_image_from_mzf ( buf, (uint32_t) n, g_romdisk.image, &size, &info );
+        en_ROMDISK_MZF r = g_romdisk.mzf_loader
+            ? romdisk_image_from_mzf_loader ( buf, (uint32_t) n, g_romdisk.base, g_romdisk.image, &size, &info )
+            : romdisk_image_from_mzf ( buf, (uint32_t) n, g_romdisk.image, &size, &info );
         if ( r != ROMDISK_MZF_OK ) {
             romdisk_report ( report, "ROM Disk: can't use MZF file '%s': %s", resolved, romdisk_image_mzf_error_string ( r ) );
             memset ( g_romdisk.image, 0xFF, ROMDISK_IMAGE_MAX );
@@ -205,9 +223,15 @@ static int romdisk_load_image ( int report ) {
         } else {
             g_romdisk.image_size = size;
             g_romdisk.mzf = info;
-            g_message ( "ROM Disk: MZF '%s' (%u bytes, load %04Xh, start %04Xh) converted to a ROM disk image "
-                        "with %u padding bytes", resolved, (unsigned) info.size, (unsigned) info.fstrt,
-                        (unsigned) info.fexec, (unsigned) info.padding );
+            if ( info.loader ) {
+                g_message ( "ROM Disk: MZF '%s' (%u bytes, load %04Xh, start %04Xh) converted to a ROM disk image "
+                            "with a loader at %04Xh", resolved, (unsigned) info.size, (unsigned) info.fstrt,
+                            (unsigned) info.fexec, (unsigned) info.loader_addr );
+            } else {
+                g_message ( "ROM Disk: MZF '%s' (%u bytes, load %04Xh, start %04Xh) converted to a ROM disk image "
+                            "with %u padding bytes", resolved, (unsigned) info.size, (unsigned) info.fstrt,
+                            (unsigned) info.fexec, (unsigned) info.padding );
+            };
             if ( info.ftype != 0x01 ) {
                 g_message ( "ROM Disk: MZF '%s' has file type %02Xh, not 01h (machine code); the IPL starts it as "
                             "machine code anyway", resolved, (unsigned) info.ftype );
@@ -294,10 +318,27 @@ int romdisk_set_state ( en_ROMDISK_STATE state ) {
 int romdisk_set_base ( unsigned base ) {
     if ( ( base != ROMDISK_BASE_F8 ) && ( base != ROMDISK_BASE_A8 ) ) return -1;
     const bool took = romdisk_lock ( );
+    const bool reload = ( g_romdisk.base != base ) && g_romdisk.mzf.valid && g_romdisk.mzf.loader;
     g_romdisk.base = base;
     if ( s_elm_base ) cfgelement_set_keyword_value ( s_elm_base, (int) base );
+    /* zavaděč čte z báze + 1: obraz se zavaděčem znovu sestavit */
+    if ( reload ) (void) romdisk_load_image ( 1 );
     if ( took ) device_state_unlock ( );
     return 0;
+}
+
+
+int romdisk_set_mzf_loader ( int on ) {
+    const bool took = romdisk_lock ( );
+    romdisk_ensure_buffers ( );
+    g_romdisk.mzf_loader = on ? 1 : 0;
+    if ( s_elm_mzf_loader ) cfgelement_set_bool_value ( s_elm_mzf_loader, g_romdisk.mzf_loader );
+    char *path = g_strdup ( g_romdisk.filepath );
+    if ( took ) device_state_unlock ( );
+    /* obraz znovu ze souboru s novou volbou; nepoužitelný soubor Connected odpojí */
+    const int rc = romdisk_set_file ( path );
+    g_free ( path );
+    return rc;
 }
 
 
@@ -405,23 +446,53 @@ int romdisk_unicard_ini_hook ( int ini_boot_srom ) {
 }
 
 
-void romdisk_snapshot_apply ( unsigned state, unsigned base, unsigned pointer ) {
+void romdisk_snapshot_apply ( unsigned state, unsigned base, unsigned pointer, int mzf_loader ) {
     if ( state >= ROMDISK_STATE_COUNT ) state = ROMDISK_STATE_DISCONNECTED;
     if ( ( base != ROMDISK_BASE_F8 ) && ( base != ROMDISK_BASE_A8 ) ) base = ROMDISK_BASE_F8;
     const bool took = romdisk_lock ( );
-    if ( ( state == ROMDISK_STATE_CONNECTED ) && ( g_romdisk.state != ROMDISK_STATE_CONNECTED ) && !g_romdisk.image_size ) {
+    romdisk_ensure_buffers ( );
+    /* obraz závisí na volbě zavaděče a u zavaděče i na bázi (plán R4) */
+    const int loader = ( mzf_loader < 0 ) ? g_romdisk.mzf_loader : ( mzf_loader ? 1 : 0 );
+    const bool rebuild = g_romdisk.filepath[0]
+        && ( ( loader != g_romdisk.mzf_loader ) || ( ( base != g_romdisk.base ) && g_romdisk.mzf.valid && g_romdisk.mzf.loader ) );
+    g_romdisk.mzf_loader = loader;
+    g_romdisk.base = base;
+    if ( rebuild || ( ( state == ROMDISK_STATE_CONNECTED ) && ( g_romdisk.state != ROMDISK_STATE_CONNECTED ) && !g_romdisk.image_size ) ) {
         (void) romdisk_load_image ( 0 );
     };
     g_romdisk.state = (en_ROMDISK_STATE) state;
-    g_romdisk.base = base;
     g_romdisk.pointer = (uint16_t) pointer;
     g_unicard.boot_srom = ( state == ROMDISK_STATE_UNICARD ) ? 1 : 0;
     if ( took ) device_state_unlock ( );
 }
 
 
+/**
+ * @brief Uvidí IPL po resetu řadič FDC dřív než ROM disk? (plán R3)
+ *
+ * `@???FD` (0E8D5h) zapíše 0A5h do registru stopy na 0D9h a čte ho zpět:
+ * odpoví jen připojený FDC0 (mz800_iorq.c; bez něj čte IPL ducha sběrnice),
+ * a ten může karta Unicard 0.37 skrýt (unicard_fdc_ipl_hide_predict()).
+ * @return en_ROMDISK_FDC.
+ * @pre Emu vlákno, nebo vlákno UI pod device_state_lock().
+ */
+static en_ROMDISK_FDC romdisk_ipl_fdc ( void ) {
+#if CFG_HWEXT_HAVE_FDC
+    if ( !FDC_TEST_WD279X_CONNECTED ) return ROMDISK_FDC_NONE;
+    switch ( unicard_fdc_ipl_hide_predict ( ) ) {
+        case 1: return ROMDISK_FDC_HIDDEN;
+        case -1: return ROMDISK_FDC_UNKNOWN;
+        default: return ROMDISK_FDC_SEEN;
+    };
+#else
+    return ROMDISK_FDC_NONE;
+#endif
+}
+
+
 void romdisk_diagnose ( st_ROMDISK_DIAG *d ) {
     romdisk_image_diagnose ( g_romdisk.image, g_romdisk.image ? g_romdisk.image_size : 0, ROMDISK_IMAGE_MAX, g_romdisk.base, d );
+    romdisk_image_apply_fdc ( d, romdisk_ipl_fdc ( ) );
 }
 
 
@@ -441,7 +512,9 @@ void romdisk_init ( void ) {
                                                   ROMDISK_BASE_A8, "A8",
                                                   -1 );
     s_elm_filepath = cfgmodule_register_new_element ( cmod, "filepath", CFGENTYPE_TEXT, "" );
+    s_elm_mzf_loader = cfgmodule_register_new_element ( cmod, "mzf_loader", CFGENTYPE_BOOL, 0 );
     cfgmodule_parse ( cmod );
+    g_romdisk.mzf_loader = cfgelement_get_bool_value ( s_elm_mzf_loader ) ? 1 : 0;
 
     g_romdisk.base = (unsigned) cfgelement_get_keyword_value ( s_elm_base );
     if ( ( g_romdisk.base != ROMDISK_BASE_F8 ) && ( g_romdisk.base != ROMDISK_BASE_A8 ) ) g_romdisk.base = ROMDISK_BASE_F8;

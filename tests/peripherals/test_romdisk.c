@@ -13,6 +13,12 @@
  * odpojí), převod MZF na obraz s hlavičkou SRAM (součty, výplň do dolního
  * bajtu 0A5h, rozpoznání podle přípony a hlavičky), meze MZF z výpisu ROM
  * (`@RDLOAD`, `]GOPGM`; romdisk_image.h) a rozbor obrazu z pohledu IPL.
+ * Plán R3: rozbor sleduje pořadí IPL - připojený řadič FDC0, který karta
+ * neskryje, má přednost (`fdc_first`, test_romdisk_diagnose_fdc(); stav
+ * karty Unicard pokrývá test_unicard_uc3_037.c). Na `25058904e` se test R3
+ * nepřeloží (romdisk_image_apply_fdc(), ROMDISK_FDC_* neexistují) a věcně by
+ * selhal: romdisk_diagnose() s připojeným FDC0 hlásil ROMDISK_IPL_BOOTS.
+ *
  * Na `55f27e9cd` se testy R2 nepřeloží (romdisk_image.h neexistuje);
  * test_romdisk_connected_needs_file by tam selhal i bez nového API
  * (romdisk_set_state() stav Connected bez souboru nastavil).
@@ -30,6 +36,7 @@
 #include "hw-generic/romdisk/romdisk.h"
 #include "hw-generic/ramdisk/ramdisk.h"
 #include "hw-generic/unicard/unicard.h"
+#include "hw-generic/fdc/fdc.h"
 #include "mzarch/mzarch.h"
 #include "mzarch/mz800/mz800_iorq.h"
 
@@ -74,6 +81,9 @@ void setUp ( void ) {
     romdisk_set_file ( NULL );
     romdisk_set_base ( ROMDISK_BASE_F8 );
     romdisk_set_state ( ROMDISK_STATE_DISCONNECTED );
+    romdisk_set_mzf_loader ( 0 );
+    /* rozbor obrazu bez řadiče FDC (plán R3: řadič, který IPL uvidí, má přednost) */
+    g_fdc[FDC0].connected = FDC_DISCONNECTED;
 }
 
 
@@ -508,6 +518,234 @@ void test_romdisk_diagnose ( void ) {
 }
 
 
+/* Pořadí IPL (plán R3): @???FD před IPLRD - řadič, který IPL uvidí, rozhodne dřív než obraz. */
+void test_romdisk_diagnose_fdc ( void ) {
+    /* čistá funkce: seen a unknown = fdc_first, rozbor obrazu zůstane v image_ipl */
+    static const struct {
+        en_ROMDISK_FDC fdc;
+        en_ROMDISK_IPL expect;
+        const char *name;
+    } cases[] = {
+        { ROMDISK_FDC_NONE, ROMDISK_IPL_BOOTS, "none" },
+        { ROMDISK_FDC_HIDDEN, ROMDISK_IPL_BOOTS, "hidden" },
+        { ROMDISK_FDC_SEEN, ROMDISK_IPL_FDC_FIRST, "seen" },
+        { ROMDISK_FDC_UNKNOWN, ROMDISK_IPL_FDC_FIRST, "unknown" },
+    };
+    static uint8_t image[0x10000];
+    size_t len = 0;
+    uint32_t sz = 0;
+    uint8_t *m = make_mzf ( 0x01, 0x30, 0x2000, 0x2000, NULL, &len );
+    memset ( image, 0xFF, sizeof ( image ) );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_MZF_OK, romdisk_image_from_mzf ( m, (uint32_t) len, image, &sz, NULL ) );
+    st_ROMDISK_DIAG d;
+    for ( unsigned i = 0; i < sizeof ( cases ) / sizeof ( cases[0] ); i++ ) {
+        romdisk_image_diagnose ( image, sz, sizeof ( image ), 0xF8, &d );
+        TEST_ASSERT_EQUAL_INT ( ROMDISK_FDC_NONE, d.fdc );
+        TEST_ASSERT_EQUAL_INT ( ROMDISK_IPL_BOOTS, d.image_ipl );
+        romdisk_image_apply_fdc ( &d, cases[i].fdc );
+        TEST_ASSERT_EQUAL_INT ( cases[i].expect, d.ipl );
+        TEST_ASSERT_EQUAL_INT ( ROMDISK_IPL_BOOTS, d.image_ipl );
+        TEST_ASSERT_EQUAL_INT ( cases[i].fdc, d.fdc );
+        TEST_ASSERT_EQUAL_STRING ( cases[i].name, romdisk_image_fdc_name ( d.fdc ) );
+    };
+    TEST_ASSERT_EQUAL_STRING ( "fdc_first", romdisk_image_ipl_name ( ROMDISK_IPL_FDC_FIRST ) );
+    /* chyba obrazu zůstane v image_ipl i za řadičem */
+    romdisk_image_diagnose ( image, sz, sizeof ( image ), 0xA8, &d );
+    romdisk_image_apply_fdc ( &d, ROMDISK_FDC_SEEN );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_IPL_FDC_FIRST, d.ipl );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_IPL_BASE_A8, d.image_ipl );
+
+    /* romdisk_diagnose() nad stavem emulátoru: FDC0 připojený bez karty = IPL zkusí disketu */
+    char *p = write_image ( "prog.mzf", m, len );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_file ( p ) );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_state ( ROMDISK_STATE_CONNECTED ) );
+    const unsigned saved_connected = g_fdc[FDC0].connected;
+    const unsigned saved_mounted = g_fdc[FDC0].drive[0].mounted;
+    const en_UNICARD_CONNECTION saved_card = g_unicard.connected;
+    unicard_set_connected ( UNICARD_CONNECTION_DISCONNECTED );      /* karta zvlášť: test_unicard_uc3_037.c */
+    g_fdc[FDC0].connected = FDC_DISCONNECTED;
+    romdisk_diagnose ( &d );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_FDC_NONE, d.fdc );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_IPL_BOOTS, d.ipl );
+    g_fdc[FDC0].connected = FDC_CONNECTED;
+    for ( unsigned mounted = 0; mounted < 2; mounted++ ) {
+        /* s disketou v A i bez ní: k ROM disku IPL nedojde */
+        g_fdc[FDC0].drive[0].mounted = mounted;
+        romdisk_diagnose ( &d );
+        TEST_ASSERT_EQUAL_INT ( ROMDISK_FDC_SEEN, d.fdc );
+        TEST_ASSERT_EQUAL_INT ( ROMDISK_IPL_FDC_FIRST, d.ipl );
+        TEST_ASSERT_EQUAL_INT ( ROMDISK_IPL_BOOTS, d.image_ipl );
+    };
+    /* volba karty bez připojené karty nic neskryje */
+    unicard_set_fdc_hide_empty ( 1 );
+    g_fdc[FDC0].drive[0].mounted = 0;
+    romdisk_diagnose ( &d );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_FDC_SEEN, d.fdc );
+    unicard_set_fdc_hide_empty ( 0 );
+    g_fdc[FDC0].drive[0].mounted = saved_mounted;
+    g_fdc[FDC0].connected = saved_connected;
+    unicard_set_connected ( saved_card );
+    g_free ( p );
+    g_free ( m );
+}
+
+
+/**
+ * @brief Ověří obraz se zavaděčem (plán R4): hlavička SRAM zavaděče, kód, port, hlavička a tělo MZF.
+ * @param im Obraz.
+ * @param size Délka obrazu.
+ * @param m Soubor MZF.
+ * @param mlen Délka souboru MZF.
+ * @param addr Očekávané místo zavaděče.
+ * @param port Očekávaný datový port (báze + 1).
+ */
+static void check_loader_image ( const uint8_t *im, uint32_t size, const uint8_t *m, size_t mlen, uint16_t addr, uint8_t port ) {
+    TEST_ASSERT_EQUAL_UINT32 ( ROMDISK_LOADER_MZF_OFS + mlen, size );
+    TEST_ASSERT_EQUAL_HEX8 ( 0xA5, im[0] );
+    TEST_ASSERT_EQUAL_HEX8 ( 0x00, im[1] );
+    TEST_ASSERT_EQUAL_UINT16 ( addr, (uint16_t) ( im[2] | ( im[3] << 8 ) ) );
+    TEST_ASSERT_EQUAL_UINT16 ( addr, (uint16_t) ( im[4] | ( im[5] << 8 ) ) );
+    TEST_ASSERT_EQUAL_UINT16 ( (uint16_t) popcount_block ( &im[9], 0xA5 ), (uint16_t) ( im[6] | ( im[7] << 8 ) ) );
+    TEST_ASSERT_EQUAL_HEX8 ( (uint8_t) popcount_block ( im, 8 ), im[8] );
+    /* kód: DI, LD C,port ... LD C,port ... JP (IX) a výplň 00h */
+    TEST_ASSERT_EQUAL_HEX8 ( 0xF3, im[9] );
+    TEST_ASSERT_EQUAL_HEX8 ( 0x0E, im[9 + ROMDISK_LOADER_PORT_OFS1 - 1] );
+    TEST_ASSERT_EQUAL_HEX8 ( port, im[9 + ROMDISK_LOADER_PORT_OFS1] );
+    TEST_ASSERT_EQUAL_HEX8 ( 0x0E, im[9 + ROMDISK_LOADER_PORT_OFS2 - 1] );
+    TEST_ASSERT_EQUAL_HEX8 ( port, im[9 + ROMDISK_LOADER_PORT_OFS2] );
+    TEST_ASSERT_EQUAL_HEX8 ( 0xDD, im[9 + ROMDISK_LOADER_CODE_SIZE - 2] );
+    TEST_ASSERT_EQUAL_HEX8 ( 0xE9, im[9 + ROMDISK_LOADER_CODE_SIZE - 1] );
+    for ( uint32_t i = ROMDISK_LOADER_CODE_SIZE; i < 0xA5; i++ ) TEST_ASSERT_EQUAL_HEX8 ( 0x00, im[9 + i] );
+    /* za zavaděčem celé MZF beze změny (hlavička 128 B a tělo) */
+    TEST_ASSERT_EQUAL_MEMORY ( m, &im[ROMDISK_LOADER_MZF_OFS], mlen );
+}
+
+
+/* Plán R4: převod MZF se zavaděčem - stavba obrazu, místo zavaděče, port podle báze, meze. */
+void test_romdisk_mzf_loader_image ( void ) {
+    static uint8_t img[0x10000];
+    uint32_t size = 0;
+    st_ROMDISK_MZF_INFO info;
+    size_t len = 0;
+    /* běžné MZF: zavaděč na 1200h */
+    uint8_t *m = make_mzf ( 0x01, 0x100, 0x2000, 0x2003, NULL, &len );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_MZF_OK, romdisk_image_from_mzf_loader ( m, (uint32_t) len, 0xF8, img, &size, &info ) );
+    check_loader_image ( img, size, m, len, 0x1200, 0xF9 );
+    TEST_ASSERT_TRUE ( info.valid );
+    TEST_ASSERT_TRUE ( info.loader );
+    TEST_ASSERT_EQUAL_UINT16 ( 0x1200, info.loader_addr );
+    TEST_ASSERT_EQUAL_UINT16 ( 0xA5, info.fsize );
+    TEST_ASSERT_EQUAL_UINT16 ( 0, info.padding );
+    TEST_ASSERT_EQUAL_UINT16 ( 0x2000, info.fstrt );
+    TEST_ASSERT_EQUAL_UINT16 ( 0x2003, info.fexec );
+    /* báze 0A8h: zavaděč čte z 0A9h */
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_MZF_OK, romdisk_image_from_mzf_loader ( m, (uint32_t) len, 0xA8, img, &size, &info ) );
+    check_loader_image ( img, size, m, len, 0x1200, 0xA9 );
+    /* hlavička SRAM zavaděče: rozbor IPL "boots" */
+    st_ROMDISK_DIAG d;
+    romdisk_image_diagnose ( img, size, sizeof ( img ), 0xF8, &d );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_IPL_BOOTS, d.ipl );
+    g_free ( m );
+    /* tělo přes 1200h až 12A4h: zavaděč pod 0D000h; konec těla přesně 0D000h jde */
+    m = make_mzf ( 0x01, 0x1000, 0x1100, 0x1100, NULL, &len );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_MZF_OK, romdisk_image_from_mzf_loader ( m, (uint32_t) len, 0xF8, img, &size, &info ) );
+    check_loader_image ( img, size, m, len, 0xCF5B, 0xF9 );
+    g_free ( m );
+    m = make_mzf ( 0x01, 0x100, 0x12A5, 0x12A5, NULL, &len );
+    /* tělo začíná hned za zavaděčem na 1200h: zavaděč zůstane na 1200h */
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_MZF_OK, romdisk_image_from_mzf_loader ( m, (uint32_t) len, 0xF8, img, &size, &info ) );
+    TEST_ASSERT_EQUAL_UINT16 ( 0x1200, info.loader_addr );
+    g_free ( m );
+    /* tělo končí přesně na 0CF5Bh a začíná na 12A4h: zavaděč na 1200h nejde, pod 0D000h ano */
+    m = make_mzf ( 0x01, 0xCF5B - 0x12A4, 0x12A4, 0x12A4, NULL, &len );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_MZF_OK, romdisk_image_from_mzf_loader ( m, (uint32_t) len, 0xF8, img, &size, &info ) );
+    TEST_ASSERT_EQUAL_UINT16 ( 0xCF5B, info.loader_addr );
+    g_free ( m );
+    /* tělo přes obě místa: odmítnuto */
+    m = make_mzf ( 0x01, 0xCF5C - 0x12A4, 0x12A4, 0x12A4, NULL, &len );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_MZF_ERR_LOADER_PLACE, romdisk_image_from_mzf_loader ( m, (uint32_t) len, 0xF8, img, &size, &info ) );
+    TEST_ASSERT_EQUAL_UINT32 ( 0, size );
+    TEST_ASSERT_FALSE ( info.valid );
+    g_free ( m );
+    /* delší než 80A5h: se zavaděčem jde, bez něj odmítnuto s nabídkou volby */
+    m = make_mzf ( 0x01, 0x9000, 0x2000, 0x2000, NULL, &len );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_MZF_OK, romdisk_image_from_mzf_loader ( m, (uint32_t) len, 0xF8, img, &size, &info ) );
+    check_loader_image ( img, size, m, len, 0x1200, 0xF9 );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_MZF_ERR_TOO_LONG, romdisk_image_from_mzf ( m, (uint32_t) len, img, &size, &info ) );
+    TEST_ASSERT_NOT_NULL ( strstr ( romdisk_image_mzf_error_string ( ROMDISK_MZF_ERR_TOO_LONG ), "Boot MZF as from tape" ) );
+    g_free ( m );
+    /* meze těla: konec nad 0D000h, FSTRT pod 1000h; FSTRT = FEXEC = 0 jde */
+    m = make_mzf ( 0x01, 0x0101, 0xCF00, 0xCF00, NULL, &len );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_MZF_ERR_END, romdisk_image_from_mzf_loader ( m, (uint32_t) len, 0xF8, img, &size, &info ) );
+    g_free ( m );
+    m = make_mzf ( 0x01, 0x10, 0x0800, 0x0800, NULL, &len );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_MZF_ERR_FSTRT, romdisk_image_from_mzf_loader ( m, (uint32_t) len, 0xF8, img, &size, &info ) );
+    g_free ( m );
+    m = make_mzf ( 0x01, 0x10, 0x0000, 0x0000, NULL, &len );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_MZF_OK, romdisk_image_from_mzf_loader ( m, (uint32_t) len, 0xF8, img, &size, &info ) );
+    TEST_ASSERT_EQUAL_UINT16 ( 0x1200, info.loader_addr );
+    g_free ( m );
+    m = make_mzf ( 0x01, 0, 0x2000, 0x2000, NULL, &len );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_MZF_ERR_EMPTY, romdisk_image_from_mzf_loader ( m, (uint32_t) len, 0xF8, img, &size, &info ) );
+    g_free ( m );
+    /* největší tělo: 0D000h - 1000h bez místa zavaděče nejde, 1000h až 0CF5Bh ano a obraz se vejde do 64 KB */
+    m = make_mzf ( 0x01, 0xCF5B - 0x1000, 0x1000, 0x1000, NULL, &len );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_MZF_OK, romdisk_image_from_mzf_loader ( m, (uint32_t) len, 0xF8, img, &size, &info ) );
+    TEST_ASSERT_TRUE ( size <= ROMDISK_IMAGE_MAX );
+    g_free ( m );
+}
+
+
+/* Plán R4: volba mzf_loader (výchozí vypnutá), nové sestavení obrazu při změně volby a báze, snapshot. */
+void test_romdisk_mzf_loader_option ( void ) {
+    TEST_ASSERT_EQUAL_INT ( 0, g_romdisk.mzf_loader );
+    size_t len = 0;
+    uint8_t *m = make_mzf ( 0x01, 0x9000, 0x2000, 0x2000, NULL, &len );
+    char *p = write_image ( "long.mzf", m, len );
+    /* bez volby odmítnuto (R2) */
+    TEST_ASSERT_EQUAL_INT ( -1, romdisk_set_file ( p ) );
+    TEST_ASSERT_EQUAL_INT ( -2, romdisk_set_state ( ROMDISK_STATE_CONNECTED ) );
+    /* s volbou se obraz sestaví ze zvoleného souboru */
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_mzf_loader ( 1 ) );
+    TEST_ASSERT_TRUE ( g_romdisk.mzf.valid );
+    TEST_ASSERT_TRUE ( g_romdisk.mzf.loader );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_state ( ROMDISK_STATE_CONNECTED ) );
+    check_loader_image ( g_romdisk.image, g_romdisk.image_size, m, len, 0x1200, 0xF9 );
+    /* porty čtou obraz: hlavička SRAM zavaděče */
+    in ( 0xF8 );
+    TEST_ASSERT_EQUAL_HEX8 ( 0xA5, in ( 0xF9 ) );
+    /* změna báze obraz se zavaděčem znovu sestaví */
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_base ( ROMDISK_BASE_A8 ) );
+    check_loader_image ( g_romdisk.image, g_romdisk.image_size, m, len, 0x1200, 0xA9 );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_base ( ROMDISK_BASE_F8 ) );
+    /* snapshot bez volby (-1) nic nemění; s volbou 0 se obraz sestaví bez zavaděče (MZF nejde -> prázdný) */
+    romdisk_snapshot_apply ( ROMDISK_STATE_CONNECTED, ROMDISK_BASE_F8, 5, -1 );
+    TEST_ASSERT_TRUE ( g_romdisk.mzf.loader );
+    TEST_ASSERT_EQUAL_UINT16 ( 5, g_romdisk.pointer );
+    romdisk_snapshot_apply ( ROMDISK_STATE_CONNECTED, ROMDISK_BASE_F8, 7, 0 );
+    TEST_ASSERT_EQUAL_INT ( 0, g_romdisk.mzf_loader );
+    TEST_ASSERT_FALSE ( g_romdisk.mzf.valid );
+    TEST_ASSERT_EQUAL_UINT32 ( 0, g_romdisk.image_size );
+    TEST_ASSERT_EQUAL_UINT16 ( 7, g_romdisk.pointer );
+    romdisk_snapshot_apply ( ROMDISK_STATE_CONNECTED, ROMDISK_BASE_F8, 0, 1 );
+    TEST_ASSERT_TRUE ( g_romdisk.mzf.loader );
+    /* vypnutí volby: MZF delší než 80A5h nejde, Connected se odpojí */
+    TEST_ASSERT_EQUAL_INT ( -1, romdisk_set_mzf_loader ( 0 ) );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_STATE_DISCONNECTED, g_romdisk.state );
+    g_free ( p );
+    g_free ( m );
+    /* krátké MZF bez volby: převod R2 (výplň, žádný zavaděč) */
+    m = make_mzf ( 0x01, 7, 0x2000, 0x2003, NULL, &len );
+    p = write_image ( "short.mzf", m, len );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_file ( p ) );
+    TEST_ASSERT_FALSE ( g_romdisk.mzf.loader );
+    TEST_ASSERT_EQUAL_UINT32 ( 9 + 0xA5, g_romdisk.image_size );
+    TEST_ASSERT_EQUAL_UINT16 ( 0x2000, (uint16_t) ( g_romdisk.image[2] | ( g_romdisk.image[3] << 8 ) ) );
+    g_free ( p );
+    g_free ( m );
+}
+
+
 int main ( int argc, char *argv[] ) {
     mztest_parse_args ( argc, argv );
     mztest_init ( );
@@ -522,6 +760,9 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_romdisk_mzf_limits );
     RUN_TEST ( test_romdisk_mzf_detect );
     RUN_TEST ( test_romdisk_diagnose );
+    RUN_TEST ( test_romdisk_diagnose_fdc );
+    RUN_TEST ( test_romdisk_mzf_loader_image );
+    RUN_TEST ( test_romdisk_mzf_loader_option );
     int result = UNITY_END ( );
     mztest_teardown ( );
     return result;

@@ -6,7 +6,9 @@
  * (romdisk.h, jen MZ-800; plán R1). Connected jde jen se souborem: bez
  * zvoleného souboru volba Connected otevře výběr souboru (plán R2). Ve stavu
  * Connected menu ukazuje, zda IPL obraz po resetu zavede, a proč ne
- * (romdisk_diagnose()), u MZF jméno, adresy a výplň. Menu jen zařazuje zásahy
+ * (romdisk_diagnose()), u MZF jméno, adresy a výplň; rozbor sleduje pořadí
+ * IPL, takže řadič FDC, který IPL uvidí, má přednost (plán R3). Volba Boot
+ * MZF as from tape přidá k MZF náš zavaděč a rozbor ho ukáže (plán R4). Menu jen zařazuje zásahy
  * (romdisk_request.h); stav čte pod device_state_lock(), který drží volající
  * kreslení menu (stejně jako ostatní menu zařízení). Texty anglicky v `_()`,
  * aktivní prvky se stabilním ID `###`.
@@ -76,14 +78,15 @@ static void imgui_romdisk_open_file(void)
 
 /**
  * @brief Text rozboru obrazu: zavede ho IPL po resetu, a proč ne (en_ROMDISK_IPL).
- * @param d Rozbor (romdisk_diagnose()).
+ * @param ipl Důvod: `d->ipl`, nebo `d->image_ipl` pro rozbor jen podle obrazu (plán R3).
+ * @param d Rozbor (romdisk_diagnose()), z něj hodnoty do textu.
  * @param buf Výstup (přeložený text, vždy ukončený).
  * @param size Velikost @p buf.
  */
-static void imgui_romdisk_ipl_text(const st_ROMDISK_DIAG *d, char *buf, size_t size)
+static void imgui_romdisk_ipl_text(en_ROMDISK_IPL ipl, const st_ROMDISK_DIAG *d, char *buf, size_t size)
 {
     buf[0] = '\0';
-    switch (d->ipl)
+    switch (ipl)
     {
         case ROMDISK_IPL_BOOTS:
             g_snprintf(buf, size, "%s", _("The IPL loads and starts this image after a reset."));
@@ -110,6 +113,21 @@ static void imgui_romdisk_ipl_text(const st_ROMDISK_DIAG *d, char *buf, size_t s
             g_snprintf(buf, size, _("Data checksum %04Xh does not match %04Xh: the IPL stops with SRAM:Check sum err."),
                        (unsigned)d->data_sum, (unsigned)d->data_sum_calc);
             break;
+        case ROMDISK_IPL_FDC_FIRST:
+            /* plán R3: IPL volá @???FD před IPLRD; u "unknown" rozhodne soubor na SD karty */
+            if (d->fdc == ROMDISK_FDC_UNKNOWN)
+            {
+                g_snprintf(buf, size, "%s", _("Drive A holds a disk: the IPL finds the floppy controller before the ROM "
+                                              "disk and tries to boot the disk, unless unicard/fd0disabled.cfg is on "
+                                              "the SD card (the card has not checked the file yet)."));
+            }
+            else
+            {
+                g_snprintf(buf, size, "%s", _("The IPL finds the floppy controller before the ROM disk: it tries to "
+                                              "boot the disk in drive A, or without a disk shows Make ready FD and its "
+                                              "menu. It does not get to the ROM disk."));
+            };
+            break;
     };
 }
 
@@ -125,7 +143,7 @@ static void imgui_romdisk_diag(void)
     ImGui::SeparatorText(_("IPL Boot"));
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ui_px2(380, 0).x);
     char line[512];
-    imgui_romdisk_ipl_text(&d, line, sizeof(line));
+    imgui_romdisk_ipl_text(d.ipl, &d, line, sizeof(line));
     ImGui::TextDisabled("%s", line);
     if (ImGui::IsItemHovered())
     {
@@ -134,8 +152,44 @@ static void imgui_romdisk_diag(void)
                             "a valid image starts the Unicard manager just like the Unicard state. The IPL tries "
                             "the floppy controller before the ROM disk."));
     };
+    if (d.ipl == ROMDISK_IPL_FDC_FIRST)
+    {
+        /* jak řadič před IPL obejít a co by IPL udělal s obrazem bez něj (plán R3) */
+        ImGui::TextDisabled("%s", _("To boot the ROM disk, disconnect the floppy controller (FD Controller > Not "
+                                    "Connected), or with a Unicard card with firmware 0.37 turn on Unicard > Hide "
+                                    "empty floppy drive A from IPL and leave drive A empty."));
+        imgui_romdisk_ipl_text(d.image_ipl, &d, line, sizeof(line));
+        ImGui::TextDisabled(_("Without the floppy controller: %s"), line);
+    }
+    else if (d.fdc == ROMDISK_FDC_HIDDEN)
+    {
+        ImGui::TextDisabled("%s", _("The Unicard card hides the floppy controller from the IPL (Hide empty floppy "
+                                    "drive A from IPL)."));
+    };
     const st_ROMDISK_MZF_INFO *m = &g_romdisk.mzf;
-    if (m->valid)
+    if (m->valid && m->loader)
+    {
+        /* plán R4: IPL zavede jen zavaděč, ten MZF jako z kazety */
+        ImGui::TextDisabled(_("MZF \"%s\", type %02Xh, load %04Xh, start %04Xh, %u bytes"), m->name, (unsigned)m->ftype,
+                            (unsigned)m->fstrt, (unsigned)m->fexec, (unsigned)m->size);
+        ImGui::TextDisabled(_("Loaded through the emulator's loader at %04Xh: the IPL loads only the loader, the loader "
+                              "reads the MZF header to 10F0h and the program to %04Xh and starts it at %04Xh as after "
+                              "loading from tape."), (unsigned)m->loader_addr, (unsigned)m->fstrt, (unsigned)m->fexec);
+        if (ImGui::IsItemHovered())
+        {
+            ui_tooltipf("%s", _("Limits with the loader: load address from 1000h (or load and start address both "
+                                "0000h), program end at most 0D000h, and the program must leave room for the loader "
+                                "at 1200h-12A4h or 0CF5Bh-0CFFFh. The 80A5h limit of the IPL applies only to the "
+                                "loader. A plain ROM disk cartridge has no such loader; it is code the emulator adds "
+                                "to the image."));
+        };
+        if (m->ftype != 0x01)
+        {
+            ImGui::TextDisabled(_("File type %02Xh is not 01h (machine code): the IPL starts it as machine code anyway."),
+                                (unsigned)m->ftype);
+        };
+    }
+    else if (m->valid)
     {
         ImGui::TextDisabled(_("MZF \"%s\", type %02Xh, load %04Xh, start %04Xh"), m->name, (unsigned)m->ftype,
                             (unsigned)m->fstrt, (unsigned)m->fexec);
@@ -182,8 +236,8 @@ void imgui_menu_romdisk(void)
         ui_tooltipf("%s", _("A ROM disk cartridge with your image file (read only); without a file you choose one "
                             "first. An MZF file is converted to a ROM disk image the IPL loads. The IPL loads it by "
                             "itself only on base 0F8h and only when byte 0 of the image is 0A5h; on base 0A8h use the "
-                            "monitor command EB. The IPL tries the floppy first: with a floppy controller connected "
-                            "it stops in the IPL menu."));
+                            "monitor command EB. The IPL tries the floppy first: when it finds a floppy controller, "
+                            "it tries to boot the disk in drive A or stops in the IPL menu."));
     };
 
     /* Unicard: jen karta s firmwarem, který zavaděč má (uc3 0.37); jinak
@@ -220,6 +274,21 @@ void imgui_menu_romdisk(void)
             romdisk_request_set_base(ROMDISK_BASE_A8);
         };
         ImGui::EndMenu();
+    };
+
+    /* plán R4: MZF s naším zavaděčem; výchozí vypnuto (chování R2) */
+    const bool mzf_loader = g_romdisk.mzf_loader ? true : false;
+    if (ImGui::MenuItem(_L("Boot MZF as from tape (adds a loader)###romdisk_mzf_loader"), NULL, mzf_loader))
+    {
+        romdisk_request_set_mzf_loader(mzf_loader ? 0 : 1);
+    };
+    if (ImGui::IsItemHovered())
+    {
+        ui_tooltipf("%s", _("For an MZF file: the emulator adds a short loader to the ROM disk image. The IPL loads "
+                            "the loader, and the loader loads the MZF like the IPL from tape: the header to 10F0h, "
+                            "the program to its load address, and starts it. Programs with code in the MZF header "
+                            "and programs longer than 80A5h then run too. A plain ROM disk cannot do this. Without "
+                            "this option the MZF is converted as before."));
     };
 
     if (ImGui::MenuItem(_L("ROM Disk File...###romdisk_file")))

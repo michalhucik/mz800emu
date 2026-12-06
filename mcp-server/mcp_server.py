@@ -220,7 +220,7 @@ _HEX_KEYS_16 = frozenset({
     "call_site_addr", "target_addr", "load_addr", "exec_addr", "isr_addr",
     "isr_target", "z80_addr", "from_addr", "to_addr", "logical_base",
     "vector", "vec", "vector_used", "im2_vector_addr", "im2_isr_addr",
-    "fstrt", "fexec",
+    "fstrt", "fexec", "loader_addr",
     "AF", "BC", "DE", "HL", "IX", "IY", "WZ", "IR",
     "AF_", "BC_", "DE_", "HL_", "AF_alt", "BC_alt", "DE_alt", "HL_alt",
 })
@@ -6310,11 +6310,27 @@ async def emu_media_state() -> str:
     "no_image", "base_a8" (the IPL tries only 0F8h), "byte0" (byte 0 is not
     0A5h, the IPL goes on with the Quick Disk), "header_sum" or "data_sum"
     (the IPL stops with "SRAM:Check sum err"), "too_long" (FSIZE above
-    80FFh, the IPL does not load all data); ``fsize``, ``fstrt``, ``fexec``
-    from the image header. The IPL tries the floppy controller first.
+    80FFh, the IPL does not load all data), "fdc_first" (the IPL tries
+    the floppy controller first and does not get to the ROM disk: with a
+    disk in drive A it boots the disk, without one it shows "Make ready
+    FD" and its menu); ``fsize``, ``fstrt``, ``fexec`` from the image
+    header. ``fdc`` tells what the IPL floppy check sees after a reset:
+    "none" (FDC0 not connected), "hidden" (a Unicard with firmware 0.37 and
+    Hide empty floppy drive A hides it), "seen" or "unknown" (drive A
+    holds a disk and the card hides the controller only with
+    /unicard/fd0disabled.cfg on the SD card, which it has not read yet);
+    "seen" and "unknown" give ``reason`` "fdc_first". ``image_reason`` is
+    the reason from the image alone (as if no floppy controller were
+    there; never "fdc_first").
     ``mzf`` is set when the image was converted from an MZF file (``name``,
     ``type``, ``size``, ``fstrt``, ``fexec``, ``fsize`` with ``padding``
-    zero bytes up to a low byte of 0A5h), otherwise null.
+    zero bytes up to a low byte of 0A5h, ``loader``, ``loader_addr``),
+    otherwise null. ``loader`` true means the option ROMDISK/mzf_loader
+    built an image with the emulator's loader: the IPL loads only the
+    loader (``fsize`` 0A5h, ``ipl.fstrt`` and ``ipl.fexec`` =
+    ``loader_addr``, 1200h or 0CF5Bh), and the loader reads the MZF header
+    to 10F0h and the program to ``fstrt`` and starts ``fexec`` as after
+    loading from tape (BC = 0100h, HL = 1200h, interrupts disabled).
 
     Returns:
         JSON ``{"count": int, "slots": [{"slot": str, "inserted": bool,
@@ -6322,7 +6338,8 @@ async def emu_media_state() -> str:
         "path": str, "file": str}, ...], "unicard_ramdisk_refused": str,
         "romdisk": {"state": str, "base": str, "path": str,
         "image_size": int, "pointer": int, "ipl": {"boots": bool,
-        "reason": str, "fsize": int, "fstrt": int, "fexec": int},
+        "reason": str, "image_reason": str, "fdc": str, "fsize": int,
+        "fstrt": int, "fexec": int},
         "mzf": {...} | null}}`` on success or ``{"error": "..."}`` on
         failure.
     """
@@ -6370,6 +6387,7 @@ _VALID_SETTINGS_KEYS = (
     "ROMDISK/state",
     "ROMDISK/base",
     "ROMDISK/filepath",
+    "ROMDISK/mzf_loader",
 )
 
 _VALID_PLATFORM_KINDS = ("mz700", "mz800", "mz1500")
@@ -6506,6 +6524,15 @@ async def emu_settings_set(key: str, value: str) -> str:
                                      file gives an error and an empty
                                      image and disconnects a CONNECTED
                                      ROM Disk
+        ROMDISK/mzf_loader         - bool (default false): convert an MZF
+                                     file with the emulator's loader (the
+                                     IPL loads the loader, the loader
+                                     loads the MZF as from tape; also MZF
+                                     longer than 80A5h). The image is
+                                     rebuilt from the file; a file that
+                                     is not usable with the new value
+                                     gives an error and disconnects a
+                                     CONNECTED ROM Disk
         <ini_section>/<key>        - option of an MZ-700 expansion device
                                      (``emu_get_devices``); a keyword
                                      option takes the keyword, the

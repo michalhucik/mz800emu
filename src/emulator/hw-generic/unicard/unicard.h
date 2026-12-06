@@ -1063,6 +1063,22 @@ extern "C" {
     extern int unicard_fdc_hide_empty_available ( void );
 
     /**
+     * @brief Skryje karta po příštím resetu MZ řadič FDC0 před detekcí FD v IPL (`@???FD`)? (rozbor ROM disku, plán R3)
+     *
+     * Předpověď podle stavu, který platí po resetu: připojená karta
+     * s firmwarem, který mechaniku skrývá (st_UNICARD_FW_DESC.fdc_hide_empty),
+     * zapnutá volba st_UNICARD.fdc_hide_empty (resetem se z ní stane
+     * fdc_hide_empty_active), karta spravuje FDC0 (IPL čte registr stopy
+     * jen na 0D9h) a FDC0 je připojený. Pak karta řadič skryje s prázdnou
+     * mechanikou A; s obrazem v ní jen podle st_UNICARD_FW_DESC.fdc_hide_drive_a.
+     * Na SD nic nečte, stav karty nemění.
+     * @return 1 = skryje, 0 = neskryje, -1 = mechanika A má obraz a firmware
+     *         ještě nezjistil, jestli je na SD `/unicard/fd0disabled.cfg`.
+     * @pre Emu vlákno, nebo vlákno UI pod device_state_lock().
+     */
+    extern int unicard_fdc_ipl_hide_predict ( void );
+
+    /**
      * @brief Platí do příštího resetu MZ zavádění zavaděčem SROM? (st_UNICARD.boot_srom_active)
      *
      * Modul firmwaru se zavaděčem SROM podle ní zavaděč podává nebo ne.

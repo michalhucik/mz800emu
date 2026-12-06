@@ -27,6 +27,10 @@
  * Výplň do dolního bajtu 0A5h jsou bajty 00h: součet dat nemění a za
  * programem v RAM nechají nuly (volba emulátoru; IPL obsah výplně nezajímá,
  * jen ji započítá do součtu).
+ *
+ * Zavaděč MZF (plán R4) je přepis romdisk_loader.asm (pasmo 0.5.5,
+ * `--bin`) do pole c_romdisk_loader; bajty portu přepíše
+ * romdisk_image_from_mzf_loader() podle báze.
  */
 
 #include <string.h>
@@ -45,6 +49,24 @@
 #define MZF_NAME_FIELD  17u
 /** @brief Ukončení jména MZF. */
 #define MZF_NAME_END    0x0Du
+
+
+/**
+ * @brief Kód zavaděče MZF (romdisk_loader.asm sestavený pasmo 0.5.5 `--bin`).
+ *
+ * Přemístitelný (jen relativní skoky). Na offsetech ROMDISK_LOADER_PORT_OFS1
+ * a ROMDISK_LOADER_PORT_OFS2 je datový port 0F9h (`LD C,n`), který se
+ * přepisuje na bázi + 1.
+ */
+static const uint8_t c_romdisk_loader[ROMDISK_LOADER_CODE_SIZE] = {
+    0xf3, 0x0e, 0xf9, 0x21, 0xf0, 0x10, 0x06, 0x80, 0xed, 0xb2, 0xdd, 0x2a, 0x06, 0x11, 0x2a, 0x04,
+    0x11, 0xed, 0x5b, 0x02, 0x11, 0x7c, 0xfe, 0x12, 0x38, 0x06, 0x20, 0x0f, 0x7d, 0xb7, 0x20, 0x0b,
+    0x19, 0xeb, 0x2a, 0x02, 0x11, 0x01, 0x00, 0x12, 0x09, 0x18, 0x05, 0x2b, 0xeb, 0x21, 0xff, 0x11,
+    0x01, 0x00, 0x00, 0xd9, 0x2a, 0x04, 0x11, 0xed, 0x5b, 0x02, 0x11, 0xed, 0x4b, 0x06, 0x11, 0x78,
+    0xb1, 0xb4, 0xb5, 0x20, 0x02, 0xd3, 0xe0, 0x0e, 0xf9, 0x7b, 0xb7, 0x28, 0x03, 0x47, 0xed, 0xb2,
+    0x7a, 0xb7, 0x28, 0x07, 0x06, 0x00, 0xed, 0xb2, 0x15, 0x20, 0xf9, 0x01, 0x00, 0x01, 0x21, 0x00,
+    0x12, 0xdd, 0xe9,
+};
 
 
 /**
@@ -125,6 +147,36 @@ int romdisk_image_is_mzf ( const uint8_t *data, uint32_t len, uint32_t file_len,
 }
 
 
+/**
+ * @brief Zasahuje úsek [a, a + alen) do úseku [b, b + blen)?
+ * @return 1 ano, 0 ne.
+ */
+static int romdisk_image_overlap ( uint32_t a, uint32_t alen, uint32_t b, uint32_t blen ) {
+    return ( ( a < b + blen ) && ( b < a + alen ) ) ? 1 : 0;
+}
+
+
+/**
+ * @brief Zapíše hlavičku SRAM (FSIZE, FSTRT, FEXEC, součet dat, součet hlavičky) před data obrazu.
+ * @param image Obraz; data (@p fsize bajtů) už leží od offsetu 9.
+ * @param fsize FSIZE.
+ * @param fstrt FSTRT.
+ * @param fexec FEXEC.
+ */
+static void romdisk_image_put_sram_header ( uint8_t *image, uint16_t fsize, uint16_t fstrt, uint16_t fexec ) {
+    const uint16_t sum = romdisk_image_bitsum16 ( &image[ROMDISK_SRAM_HEADER_SIZE], fsize );
+    image[0] = (uint8_t) ( fsize & 0xFF );
+    image[1] = (uint8_t) ( fsize >> 8 );
+    image[2] = (uint8_t) ( fstrt & 0xFF );
+    image[3] = (uint8_t) ( fstrt >> 8 );
+    image[4] = (uint8_t) ( fexec & 0xFF );
+    image[5] = (uint8_t) ( fexec >> 8 );
+    image[6] = (uint8_t) ( sum & 0xFF );
+    image[7] = (uint8_t) ( sum >> 8 );
+    image[8] = (uint8_t) romdisk_image_bitsum16 ( image, 8 );
+}
+
+
 en_ROMDISK_MZF romdisk_image_from_mzf ( const uint8_t *mzf, uint32_t len, uint8_t *image, uint32_t *image_size,
                                         st_ROMDISK_MZF_INFO *info ) {
     st_ROMDISK_MZF_INFO inf;
@@ -163,18 +215,65 @@ en_ROMDISK_MZF romdisk_image_from_mzf ( const uint8_t *mzf, uint32_t len, uint8_
             uint8_t *data = &image[ROMDISK_SRAM_HEADER_SIZE];
             memcpy ( data, &mzf[ROMDISK_MZF_HEADER_SIZE], inf.size );
             memset ( &data[inf.size], 0x00, inf.padding );
-            const uint16_t sum = romdisk_image_bitsum16 ( data, fsize );
-            image[0] = (uint8_t) ( fsize & 0xFF );
-            image[1] = (uint8_t) ( fsize >> 8 );
-            image[2] = (uint8_t) ( inf.fstrt & 0xFF );
-            image[3] = (uint8_t) ( inf.fstrt >> 8 );
-            image[4] = (uint8_t) ( inf.fexec & 0xFF );
-            image[5] = (uint8_t) ( inf.fexec >> 8 );
-            image[6] = (uint8_t) ( sum & 0xFF );
-            image[7] = (uint8_t) ( sum >> 8 );
-            image[8] = (uint8_t) romdisk_image_bitsum16 ( image, 8 );
+            romdisk_image_put_sram_header ( image, (uint16_t) fsize, inf.fstrt, inf.fexec );
             if ( image_size ) *image_size = ROMDISK_SRAM_HEADER_SIZE + fsize;
             inf.valid = 1;
+        };
+    };
+    if ( info ) *info = inf;
+    return r;
+}
+
+
+en_ROMDISK_MZF romdisk_image_from_mzf_loader ( const uint8_t *mzf, uint32_t len, unsigned base, uint8_t *image,
+                                               uint32_t *image_size, st_ROMDISK_MZF_INFO *info ) {
+    st_ROMDISK_MZF_INFO inf;
+    memset ( &inf, 0, sizeof ( inf ) );
+    en_ROMDISK_MZF r = ROMDISK_MZF_OK;
+    if ( image_size ) *image_size = 0;
+
+    const int name_len = ( mzf && len >= ROMDISK_MZF_HEADER_SIZE ) ? romdisk_image_mzf_name_len ( mzf ) : -1;
+    if ( name_len < 0 ) {
+        r = ROMDISK_MZF_ERR_HEADER;
+    } else {
+        inf.ftype = mzf[0];
+        if ( name_len > 0 ) sharpmz_str_to_utf8 ( &mzf[1], (size_t) name_len, inf.name, sizeof ( inf.name ), SHARPMZ_CHARSET_EU );
+        inf.size = romdisk_image_le16 ( &mzf[MZF_OFS_FSIZE] );
+        inf.fstrt = romdisk_image_le16 ( &mzf[MZF_OFS_FSTRT] );
+        inf.fexec = romdisk_image_le16 ( &mzf[MZF_OFS_FEXEC] );
+        inf.fsize = ROMDISK_LOADER_FSIZE;
+        if ( len - ROMDISK_MZF_HEADER_SIZE < inf.size ) {
+            r = ROMDISK_MZF_ERR_SHORT;
+        } else if ( inf.size == 0 ) {
+            r = ROMDISK_MZF_ERR_EMPTY;
+        } else if ( ( inf.fstrt < ROMDISK_MZF_FSTRT_MIN ) && !( ( inf.fstrt == 0 ) && ( inf.fexec == 0 ) ) ) {
+            /* zavaděč mapuje dolní RAM (OUT 0E0h) jen pro FSTRT = FEXEC = 0, jako ]GOPGM */
+            r = ROMDISK_MZF_ERR_FSTRT;
+        } else if ( (uint32_t) inf.fstrt + inf.size > ROMDISK_MZF_END_MAX ) {
+            r = ROMDISK_MZF_ERR_END;
+        } else {
+            /* zavaděč na 1200h (]GOPGM ho nepřesouvá), jinak pod 0D000h; tělo do něj nesmí */
+            uint16_t addr = ROMDISK_LOADER_ADDR_LOW;
+            if ( romdisk_image_overlap ( inf.fstrt, inf.size, ROMDISK_LOADER_ADDR_LOW, ROMDISK_LOADER_FSIZE ) ) {
+                addr = ROMDISK_LOADER_ADDR_HIGH;
+                if ( romdisk_image_overlap ( inf.fstrt, inf.size, ROMDISK_LOADER_ADDR_HIGH, ROMDISK_LOADER_FSIZE ) ) addr = 0;
+            };
+            if ( !addr ) {
+                r = ROMDISK_MZF_ERR_LOADER_PLACE;
+            } else {
+                inf.ignored = len - ROMDISK_MZF_HEADER_SIZE - inf.size;
+                uint8_t *code = &image[ROMDISK_SRAM_HEADER_SIZE];
+                memset ( code, 0x00, ROMDISK_LOADER_FSIZE );
+                memcpy ( code, c_romdisk_loader, ROMDISK_LOADER_CODE_SIZE );
+                code[ROMDISK_LOADER_PORT_OFS1] = (uint8_t) ( base + 1 );
+                code[ROMDISK_LOADER_PORT_OFS2] = (uint8_t) ( base + 1 );
+                romdisk_image_put_sram_header ( image, ROMDISK_LOADER_FSIZE, addr, addr );
+                memcpy ( &image[ROMDISK_LOADER_MZF_OFS], mzf, ROMDISK_MZF_HEADER_SIZE + inf.size );
+                if ( image_size ) *image_size = ROMDISK_LOADER_MZF_OFS + ROMDISK_MZF_HEADER_SIZE + inf.size;
+                inf.loader = 1;
+                inf.loader_addr = addr;
+                inf.valid = 1;
+            };
         };
     };
     if ( info ) *info = inf;
@@ -188,10 +287,12 @@ const char *romdisk_image_mzf_error_string ( en_ROMDISK_MZF r ) {
         case ROMDISK_MZF_ERR_HEADER: return "not a valid MZF file (no MZF header or the name has no 0Dh end mark)";
         case ROMDISK_MZF_ERR_SHORT: return "the MZF file is shorter than its header says";
         case ROMDISK_MZF_ERR_EMPTY: return "the MZF file has no data";
-        case ROMDISK_MZF_ERR_TOO_LONG: return "the program is too long: the IPL loads at most 80A5h bytes (32933) from a ROM disk";
+        case ROMDISK_MZF_ERR_TOO_LONG: return "the program is too long: the IPL loads at most 80A5h bytes (32933) from a ROM disk; "
+                                              "turn on ROM Disk > Boot MZF as from tape (adds a loader)";
         case ROMDISK_MZF_ERR_FSTRT: return "the load address is below 1000h: the IPL would copy the program into the monitor ROM "
                                            "(only load address 0000h with start address 0000h maps RAM there)";
         case ROMDISK_MZF_ERR_END: return "the program does not fit in RAM: load address + length (with padding) must not exceed 0D000h";
+        case ROMDISK_MZF_ERR_LOADER_PLACE: return "no room for the loader: the program covers both 1200h-12A4h and 0CF5Bh-0CFFFh";
     };
     return "unknown error";
 }
@@ -219,6 +320,26 @@ void romdisk_image_diagnose ( const uint8_t *image, uint32_t image_size, uint32_
     else if ( ( d->fsize >> 8 ) > ROMDISK_IPL_FSIZE_HI_MAX ) d->ipl = ROMDISK_IPL_TOO_LONG;
     else if ( d->data_sum != d->data_sum_calc ) d->ipl = ROMDISK_IPL_DATA_SUM;
     else d->ipl = ROMDISK_IPL_BOOTS;
+    d->image_ipl = d->ipl;
+    d->fdc = ROMDISK_FDC_NONE;
+}
+
+
+void romdisk_image_apply_fdc ( st_ROMDISK_DIAG *d, en_ROMDISK_FDC fdc ) {
+    d->fdc = fdc;
+    /* IPL volá @???FD (0E8C7h) před IPLRD (0E8F2h); s nalezeným řadičem jde na IPLFD a ROM disk nezkusí */
+    d->ipl = ( ( fdc == ROMDISK_FDC_SEEN ) || ( fdc == ROMDISK_FDC_UNKNOWN ) ) ? ROMDISK_IPL_FDC_FIRST : d->image_ipl;
+}
+
+
+const char *romdisk_image_fdc_name ( en_ROMDISK_FDC fdc ) {
+    switch ( fdc ) {
+        case ROMDISK_FDC_NONE: return "none";
+        case ROMDISK_FDC_HIDDEN: return "hidden";
+        case ROMDISK_FDC_SEEN: return "seen";
+        case ROMDISK_FDC_UNKNOWN: return "unknown";
+    };
+    return "";
 }
 
 
@@ -231,6 +352,7 @@ const char *romdisk_image_ipl_name ( en_ROMDISK_IPL ipl ) {
         case ROMDISK_IPL_HEADER_SUM: return "header_sum";
         case ROMDISK_IPL_TOO_LONG: return "too_long";
         case ROMDISK_IPL_DATA_SUM: return "data_sum";
+        case ROMDISK_IPL_FDC_FIRST: return "fdc_first";
     };
     return "";
 }

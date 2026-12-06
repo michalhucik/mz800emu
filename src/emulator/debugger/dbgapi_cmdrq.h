@@ -3809,8 +3809,10 @@ typedef struct st_DBGAPI_MEDIA_STATE_PARAM
         unsigned pointer;        /**< Ukazatel čtení. */
         unsigned image_size;     /**< Délka obrazu (u MZF převedený obraz 9 + FSIZE). */
         char     filepath[1024]; /**< Soubor obrazu, "" = žádný. */
-        st_ROMDISK_DIAG diag;    /**< Zavede IPL obraz po resetu, a proč ne (romdisk_diagnose(), plán R2). */
+        st_ROMDISK_DIAG diag;    /**< Zavede IPL obraz po resetu, a proč ne (romdisk_diagnose(), plán R2; řadič FDC plán R3). */
         const char *ipl_reason;  /**< Klíčové slovo `diag.ipl` (romdisk_image_ipl_name(), statický řetězec; NULL jen bez ROM disku). */
+        const char *image_reason; /**< Klíčové slovo `diag.image_ipl` (rozbor jen podle obrazu, plán R3; statický řetězec, NULL jen bez ROM disku). */
+        const char *fdc;         /**< Klíčové slovo `diag.fdc` (romdisk_image_fdc_name(), plán R3; statický řetězec, NULL jen bez ROM disku). */
         st_ROMDISK_MZF_INFO mzf; /**< Údaje o převedeném MZF (`valid` = 0 u obrazu bez převodu). */
     } romdisk;                   /**< ROM Disk (plán R1, R2). */
 } st_DBGAPI_MEDIA_STATE_PARAM;

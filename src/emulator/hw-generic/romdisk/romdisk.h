@@ -49,6 +49,10 @@
  * Soubor MZF (romdisk_image_is_mzf()) se při načtení převede na obraz
  * s hlavičkou SRAM, který IPL zavede (romdisk_image_from_mzf(), plán R2);
  * soubor na disku se nemění. Obraz bez převodu se bere tak, jak je.
+ * S volbou `mzf_loader` (plán R4, výchozí vypnutá) se MZF převede na obraz
+ * s naším zavaděčem (romdisk_image_from_mzf_loader()): IPL zavede zavaděč
+ * a ten MZF jako z kazety. Běžný ROM disk nic takového neumí; jde o obraz,
+ * do kterého emulátor přidal kód zavaděče.
  *
  * Velikost obrazu: nejvýš ROMDISK_IMAGE_MAX bajtů. Ukazatel je 16bitový
  * a za koncem 64 KB přeteče na 0, za koncem souboru se čte FFh. Báze šířku
@@ -123,6 +127,7 @@ extern "C" {
         uint8_t *image;         /**< Obraz (ROMDISK_IMAGE_MAX bajtů). */
         uint32_t image_size;    /**< Délka obrazu: bajtů ze souboru, u MZF 9 + FSIZE převedeného obrazu (0 = bez obrazu). */
         st_ROMDISK_MZF_INFO mzf; /**< Údaje o MZF, ze kterého obraz vznikl (`valid` = 0 u obrazu bez převodu). */
+        int mzf_loader;         /**< Volba: MZF převádět s naším zavaděčem (1), nebo jako dosud (0, výchozí). */
         uint16_t pointer;       /**< Ukazatel čtení (REWIND ho nuluje, čtení a zápis ho zvyšují). */
     } st_ROMDISK;
 
@@ -168,6 +173,9 @@ extern "C" {
 
     /**
      * @brief Nastaví bázi portů (0F8h nebo 0A8h).
+     *
+     * Obraz s naším zavaděčem (`mzf.loader`) se znovu načte, protože
+     * zavaděč čte z báze + 1.
      * @param base ROMDISK_BASE_F8 nebo ROMDISK_BASE_A8.
      * @return 0 = nastaveno; -1 = neplatná báze.
      * @pre Emu vlákno.
@@ -193,6 +201,20 @@ extern "C" {
      * @post Prvek INI `[ROMDISK] filepath` odpovídá cestě.
      */
     extern int romdisk_set_file ( const char *path );
+
+    /**
+     * @brief Zapne nebo vypne převod MZF s naším zavaděčem (plán R4) a obraz znovu načte.
+     *
+     * Obraz se znovu načte ze souboru (romdisk_set_file() se stejnou
+     * cestou): ve stavu ROMDISK_STATE_CONNECTED soubor, který s novou volbou
+     * nejde použít (např. MZF delší než 80A5h po vypnutí volby), ROM Disk
+     * odpojí. Obraz bez převodu se nemění. Ukazatel se nuluje.
+     * @param on 1 = zapnout, 0 = vypnout.
+     * @return 0 = obraz načten (i bez souboru); -1 = soubor s novou volbou nejde použít.
+     * @pre Emu vlákno.
+     * @post Prvek INI `[ROMDISK] mzf_loader` odpovídá volbě.
+     */
+    extern int romdisk_set_mzf_loader ( int on );
 
     /**
      * @brief Smí uživatel zvolit stav ROMDISK_STATE_UNICARD?
@@ -272,17 +294,27 @@ extern "C" {
      * obrazem (FFh) a řádkem v logu, jako před plánem R2 (výjimka z pravidla
      * "Connected jen se souborem"; rozdíl cesty ohlásí snap_romdisk.c). Volbu karty (st_UNICARD.boot_srom) nastaví bez zápisu do
      * INI; volající připne hodnoty INI (snapshot_config_pin_ini_value()).
+     * Volbu `mzf_loader` ze snapshotu nastaví bez zápisu do INI (jako bázi);
+     * když se volba nebo u obrazu se zavaděčem báze změní, obraz se znovu
+     * načte ze souboru (bez hlášení uživateli) a teprve pak se nastaví
+     * ukazatel.
      * @param state Stav ze snapshotu (neplatný = DISCONNECTED).
      * @param base Báze ze snapshotu (neplatná = 0F8h).
      * @param pointer Ukazatel ze snapshotu.
+     * @param mzf_loader Volba ze snapshotu (0, 1), -1 = snapshot ji nenese (volba se nemění).
      * @pre Emu vlákno při načítání snapshotu.
      */
-    extern void romdisk_snapshot_apply ( unsigned state, unsigned base, unsigned pointer );
+    extern void romdisk_snapshot_apply ( unsigned state, unsigned base, unsigned pointer, int mzf_loader );
 
     /**
      * @brief Rozbor obrazu z pohledu IPL pro menu a MCP (romdisk_image_diagnose() nad g_romdisk).
-     * @param d Výstup (bez obrazu ROMDISK_IPL_NO_IMAGE).
-     * @pre Emu vlákno, nebo pod device_state_lock() (UI).
+     *
+     * Podle pořadí IPL (plán R3): když IPL po resetu uvidí řadič FDC0 (je
+     * připojený a karta Unicard ho neskryje, unicard_fdc_ipl_hide_predict()),
+     * výsledek je ROMDISK_IPL_FDC_FIRST a rozbor samotného obrazu nese
+     * `image_ipl` (romdisk_image_apply_fdc()).
+     * @param d Výstup (bez obrazu a bez řadiče FDC ROMDISK_IPL_NO_IMAGE).
+     * @pre Emu vlákno, nebo pod device_state_lock() (UI): čte i stav řadiče FDC a karty.
      */
     extern void romdisk_diagnose ( st_ROMDISK_DIAG *d );
 

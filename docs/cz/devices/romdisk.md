@@ -62,9 +62,14 @@ volbě souboru, při startu a při přepnutí do stavu Connected.
 IPL ROM MZ-800 po resetu zkouší postupně disketu, ROM Disk (jen na 0F8h)
 a Quick Disk. ROM Disk zavede sám, když:
 
-- IPL nenajde řadič disket (řadič FDC odpojený, nebo s kartou Unicard
-  zapnutá volba **Hide empty floppy drive A from IPL** a prázdná mechanika
-  A); jinak IPL nejdřív zkusí disketu a skončí v menu;
+- IPL nenajde řadič disket: řadič FDC odpojený (**FD Controller > Not
+  Connected**), nebo karta Unicard s firmwarem 0.37 a zapnutou volbou
+  **Hide empty floppy drive A from IPL** řadič skryje (prázdná mechanika A,
+  nebo obraz v ní a na SD karty soubor `unicard/fd0disabled.cfg`). Řadič
+  zkouší IPL nejdřív (zapíše 0A5h do registru stopy na portu 0D9h a čte ho
+  zpět); když ho najde, s disketou v mechanice A zkusí zavést ji, bez ní
+  vypíše `Make ready FD` a zůstane ve svém menu. K ROM disku se v obou
+  případech nedostane. Karta s firmwarem uc1 nebo 0.26 řadič neskrývá;
 - **bajt 0 obrazu je 0A5h**: IPL přítomnost kazety ověřuje zápisem 0A5h na
   pozici 0 a zpětným čtením, a do ROM zápis neprojde.
 
@@ -127,18 +132,86 @@ nad ní i 1201h až 12FFh). Paměť 1000h až 11FFh je pracovní oblast monitoru
 a zásobník IPL; program, který se tam zavede, ji přepíše až při přesunu,
 kdy ji IPL už nepotřebuje.
 
+MZF s kódem v hlavičce (adresa spuštění v 10F0h až 116Fh, například
+zavaděč v komentáři hlavičky) z ROM disku bez zavaděče nepoběží, protože IPL
+hlavičku MZF do paměti nezapíše (na 1102h dá jen 9bajtovou hlavičku ROM
+disku). Na to a na MZF delší než 80A5h je volba **Boot MZF as from tape**.
+
+## MZF s naším zavaděčem (Boot MZF as from tape)
+
+Volba **ROM Disk > Boot MZF as from tape (adds a loader)** (INI
+`[ROMDISK] mzf_loader`, výchozí vypnuto) je služba emulátoru navíc. Běžný ROM
+disk nic takového neumí: emulátor do obrazu přidá krátký zavaděč (99 bajtů
+kódu Z80), který na skutečné kazetě běží stejně, protože je to jen další kód
+v obrazu. Bez volby se MZF převádí jako dosud (oddíl výše).
+
+S volbou vypadá obraz takto: hlavička ROM disku (9 bajtů) a zavaděč (délka
+0A5h, kód a výplň 00h), za nimi celá hlavička MZF (128 bajtů) a data
+programu. IPL po resetu zavede a spustí jen zavaděč. Zavaděč čte dál z portu
+ROM disku (ukazatel stojí za jeho daty), hlavičku MZF uloží na 10F0h až
+116Fh a program přímo na adresu zavedení, a spustí ho na adrese spuštění.
+Tak poběží i MZF s kódem v hlavičce (například Batman Demo) a programy delší
+než 80A5h.
+
+Program dostane stroj jako po zavedení z kazety přes IPL (klávesa C):
+hlavička MZF na 10F0h, zakázané přerušení, IM 1, zásobník 10F0h, BC = 0100h
+(kód kazety), HL = 1200h, BC' = 0 a DE', HL' jako po přesunu z 1200h,
+který IPL u kazety dělá (adresa zavedení nad 1200h: HL' = 11FFh, DE' =
+adresa - 1; jinak HL' = 1200h + délka, DE' = adresa + délka). Režim
+a mapa paměti jsou stejné jako u kazety: zavaděč spustí rutina IPL, která
+spouští i program z kazety. Liší se jen DE a AF a to, že se program
+nezkopíruje z 1200h (na 1200h zůstane zavaděč nebo nic).
+
+Kam zavaděč patří: na 1200h, kam ho IPL načte. Když program zasahuje do
+1200h až 12A4h, leží zavaděč na 0CF5Bh až 0CFFFh, těsně pod VRAM. Mimo
+hlavičku na 10F0h, mimo zásobník IPL pod 10F0h a mimo pracovní oblast
+monitoru 1000h až 11FFh, kterou program z kazety dostává nastavenou.
+
+Meze se zavaděčem (MZF, které je nesplní, emulátor odmítne s hlášením):
+
+| Omezení | Proč |
+|---------|------|
+| adresa zavedení aspoň 1000h, nebo 0000h s adresou spuštění 0000h | jako u kazety; zavaděč pak sám připojí RAM na 0000h (`OUT 0E0h`) |
+| adresa zavedení + délka nejvýš 0D000h | mapa jako u kazety, na 0D000h je VRAM |
+| program nesmí zasahovat do 1200h až 12A4h ani do 0CF5Bh až 0CFFFh zároveň | jedno z míst potřebuje zavaděč |
+
+Mez 80A5h teď platí jen pro zavaděč. Celý obraz se vždy vejde do 64 KB.
+Výplň za programem zavaděč nepotřebuje. Typ MZF jiný než 01h zavaděč spustí
+jako strojový kód stejně jako IPL.
+
+Zavaděč čte z báze + 1 (0F9h, s bází 0A8h z 0A9h pro příkaz `EB`); změna
+báze obraz znovu sestaví. Bez volby emulátor MZF delší než 80A5h odmítne
+a v hlášení volbu nabídne. Zapnutí i vypnutí volby obraz znovu načte ze
+souboru; MZF, které s novou volbou nejde použít, připojený ROM Disk odpojí.
+Kontrolní součet dat MZF zavaděč nepočítá (součet hlídá IPL jen u zavaděče).
+
+Zdroj zavaděče je v `src/emulator/hw-generic/romdisk/romdisk_loader.asm`.
+
 ## Rozbor v menu
 
 Ve stavu Connected ukazuje menu oddíl **IPL Boot**: zda IPL obraz po resetu
-zavede sám, a když ne, proč (žádný obraz, báze 0A8h, bajt 0 jiný než 0A5h,
-nesedí součet hlavičky nebo dat, délka nad 80FFh). U MZF ukáže jméno, typ,
-adresu zavedení a spuštění, délku a výplň, u obrazu bez převodu délku
-a adresy z hlavičky. Rozbor se týká jen obrazu: IPL zkouší řadič disket
-dřív než ROM Disk (viz výše).
+zavede sám, a když ne, proč. Rozbor jde v pořadí IPL: nejdřív řadič disket,
+pak obraz (žádný obraz, báze 0A8h, bajt 0 jiný než 0A5h, nesedí součet
+hlavičky nebo dat, délka nad 80FFh). U MZF ukáže jméno, typ, adresu
+zavedení a spuštění, délku a výplň, u obrazu bez převodu délku a adresy
+z hlavičky. S volbou **Boot MZF as from tape** napíše, že se MZF zavádí přes
+zavaděč emulátoru a na které adrese zavaděč leží; bublina ukáže meze.
+
+Když IPL po resetu najde řadič disket (FDC připojený a karta ho neskryje),
+menu napíše, že IPL k ROM disku nedojde, poradí, jak řadič obejít (odpojit
+ho, nebo u karty 0.37 zapnout **Hide empty floppy drive A from IPL**
+a nechat mechaniku A prázdnou), a na řádku **Without the floppy controller**
+ukáže rozbor samotného obrazu. S obrazem v mechanice A a zapnutou volbou
+karty rozhodne soubor `unicard/fd0disabled.cfg` na SD; dokud ho karta po
+připojení nepřečetla (čte ho při prvním hledání řadiče v IPL), menu to
+napíše. Když karta řadič skryje, menu to napíše také. Rozbor předpovídá
+stav po resetu: počítá s nastavením volby karty, které platí až od resetu.
 
 ## Snapshot a záznam vstupů
 
-Snapshot nese stav, bázi, ukazatel a cestu souboru. Obraz je médium
+Snapshot nese stav, bázi, ukazatel, cestu souboru a volbu **Boot MZF as
+from tape** (když se liší od nastavené, obraz se při načtení znovu sestaví
+podle snapshotu; INI se nemění). Obraz je médium
 počítače, na kterém emulátor běží (jako u Quick Disku): načtení snapshotu
 obraz nemění, a když se cesta ve snapshotu liší od zvoleného souboru,
 ukáže to zpráva po načtení. Nastavení v INI načtení snapshotu nemění.
@@ -174,14 +247,21 @@ Převod platí jen pro INI bez klíče `[ROMDISK] state`; s ním rozhoduje on.
 
 - `emu_settings_set` / `emu_settings_get`: `ROMDISK/state`
   (`DISCONNECTED`, `CONNECTED`, `UNICARD`), `ROMDISK/base` (`F8`, `A8`),
-  `ROMDISK/filepath`. `UNICARD/boot_srom` zůstává jako starší alias stavu
+  `ROMDISK/filepath`, `ROMDISK/mzf_loader` (`true`, `false`).
+  `UNICARD/boot_srom` zůstává jako starší alias stavu
   Unicard (true = Unicard, false = Disconnected, je-li stav Unicard).
   `CONNECTED` jde jen se souborem, který jde použít: nejdřív nastavte
   `ROMDISK/filepath`, jinak emulátor vrátí chybu a stav nezmění. Soubor,
   který nejde použít, vrátí chybu a připojený ROM Disk odpojí.
 - `emu_media_state`: objekt `romdisk` se stavem, bází, cestou, délkou
   obrazu (u MZF převedený obraz), ukazatelem, rozborem `ipl` (zavede IPL
-  obraz, a proč ne) a údaji `mzf` u převedeného MZF.
+  obraz, a proč ne) a údaji `mzf` u převedeného MZF. V `ipl` je `reason`
+  `fdc_first`, když IPL najde řadič disket dřív; `fdc` říká, co IPL
+  uvidí (`none` řadič odpojený, `hidden` karta ho skryje, `seen`, `unknown`
+  rozhodne `unicard/fd0disabled.cfg`, který karta ještě nečetla) a
+  `image_reason` je důvod jen podle obrazu. U MZF se zavaděčem má `mzf`
+  `loader` = true a `loader_addr` (1200h nebo 0CF5Bh); `ipl.fsize`,
+  `ipl.fstrt` a `ipl.fexec` jsou pak délka a adresa zavaděče.
 
 ## Referenční INI klíče
 
@@ -190,3 +270,4 @@ Převod platí jen pro INI bez klíče `[ROMDISK] state`; s ním rozhoduje on.
 | `[ROMDISK] state` | `DISCONNECTED`, `CONNECTED`, `UNICARD` | `DISCONNECTED` |
 | `[ROMDISK] base` | `F8`, `A8` | `F8` |
 | `[ROMDISK] filepath` | cesta k obrazu (relativní vůči adresáři konfigurace) | prázdná |
+| `[ROMDISK] mzf_loader` | `0`, `1` (MZF s naším zavaděčem) | `0` |

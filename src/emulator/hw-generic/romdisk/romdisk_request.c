@@ -48,6 +48,22 @@ uint32_t romdisk_request_set_base(unsigned base)
 }
 
 
+/** @brief Zásah: volba zavaděče MZF (i[0] 0/1, plán R4). */
+static int romdisk_request_exec_set_mzf_loader(const st_DEVICE_REQ_ARGS *a)
+{
+    return romdisk_set_mzf_loader(a->i[0]);
+}
+
+
+uint32_t romdisk_request_set_mzf_loader(int on)
+{
+    st_DEVICE_REQ_ARGS a;
+    device_request_args_set_str(&a, NULL);
+    a.i[0] = on ? 1 : 0;
+    return device_request_submit("romdisk_set_mzf_loader", romdisk_request_exec_set_mzf_loader, &a);
+}
+
+
 /**
  * @brief Zásah: soubor (str) a připojení (i[0] 0/1).
  *

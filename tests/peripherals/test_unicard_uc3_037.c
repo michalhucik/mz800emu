@@ -840,6 +840,74 @@ void test_uc3_037_fdc_no_lie_without_option ( void ) {
 }
 
 
+/* Rozbor ROM disku podle pořadí IPL (plán R3): karta s volbou (setUp) skryje
+ * FDC0 před @???FD s prázdnou mechanikou A, s obrazem v ní jen s
+ * fd0disabled.cfg (dokud ho firmware nepřečte, rozbor neví: unknown); bez
+ * volby, se spravovaným FDC1 nebo s odpojeným FDC0 ne. Předpověď nic nečte
+ * ze SD a stav karty nemění. Na 25058904e se test nepřeloží
+ * (unicard_fdc_ipl_hide_predict() a ROMDISK_FDC_* neexistují). */
+void test_uc3_037_romdisk_diag_fdc ( void ) {
+    st_FDC saved = g_fdc[FDC0];
+    st_ROMDISK_DIAG d;
+    unicard_set_managed_fdc ( UNICARD_MANAGED_FDC_FDC0 );
+    g_fdc[FDC0].connected = 1;
+    g_fdc[FDC0].bus_xlate = FDC_BUS_XLATE_INVERT;
+    g_fdc[FDC0].wd279x.regTRACK = 0x5A;           /* CPU zapsal 0A5h, data invertovaná */
+    g_fdc[FDC0].drive[0].mounted = 0;
+    TEST_FW->connect ( );
+    /* prázdná mechanika A: karta skryje, rozhodne obraz */
+    TEST_ASSERT_EQUAL_INT ( 1, unicard_fdc_ipl_hide_predict ( ) );
+    romdisk_diagnose ( &d );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_FDC_HIDDEN, d.fdc );
+    TEST_ASSERT_EQUAL_INT ( d.image_ipl, d.ipl );
+    /* obraz v A, fd0disabled.cfg ještě nečtený: neví se, IPL k ROM disku nemusí dojít */
+    g_fdc[FDC0].drive[0].mounted = 1;
+    TEST_ASSERT_EQUAL_INT ( -1, unicard_fdc_ipl_hide_predict ( ) );
+    romdisk_diagnose ( &d );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_FDC_UNKNOWN, d.fdc );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_IPL_FDC_FIRST, d.ipl );
+    TEST_ASSERT_EQUAL_INT ( -1, unicard_fdc_ipl_hide_predict ( ) );   /* rozbor soubor nečetl */
+    /* IPL přečte registr stopy, soubor na SD není: karta neskryje */
+    TEST_ASSERT_EQUAL_INT ( -1, xin ( 0x00D9 ) );
+    TEST_ASSERT_EQUAL_INT ( 0, unicard_fdc_ipl_hide_predict ( ) );
+    romdisk_diagnose ( &d );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_FDC_SEEN, d.fdc );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_IPL_FDC_FIRST, d.ipl );
+    /* se souborem (zjistí se po zapnutí karty při čtení registru stopy) skryje */
+    char *p = sd_path ( "unicard/fd0disabled.cfg" );
+    TEST_ASSERT_TRUE ( g_file_set_contents ( p, "", 0, NULL ) );
+    TEST_FW->connect ( );
+    TEST_ASSERT_EQUAL_INT ( -1, unicard_fdc_ipl_hide_predict ( ) );
+    TEST_ASSERT_EQUAL_INT ( 0xFF, xin ( 0x00D9 ) );
+    TEST_ASSERT_EQUAL_INT ( 1, unicard_fdc_ipl_hide_predict ( ) );
+    romdisk_diagnose ( &d );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_FDC_HIDDEN, d.fdc );
+    /* volba vypnutá: po resetu karta řadič neskryje ani s prázdnou A */
+    g_fdc[FDC0].drive[0].mounted = 0;
+    unicard_set_fdc_hide_empty ( 0 );
+    TEST_ASSERT_EQUAL_INT ( 0, unicard_fdc_ipl_hide_predict ( ) );
+    romdisk_diagnose ( &d );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_FDC_SEEN, d.fdc );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_IPL_FDC_FIRST, d.ipl );
+    unicard_set_fdc_hide_empty ( 1 );
+    /* karta spravuje FDC1: IPL čte registr stopy jen na 0D9h, FDC0 neskryje */
+    unicard_set_managed_fdc ( UNICARD_MANAGED_FDC_FDC1 );
+    TEST_ASSERT_EQUAL_INT ( 0, unicard_fdc_ipl_hide_predict ( ) );
+    romdisk_diagnose ( &d );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_FDC_SEEN, d.fdc );
+    /* FDC0 odpojený: IPL disketu nenajde */
+    unicard_set_managed_fdc ( UNICARD_MANAGED_FDC_FDC0 );
+    g_fdc[FDC0].connected = 0;
+    TEST_ASSERT_EQUAL_INT ( 0, unicard_fdc_ipl_hide_predict ( ) );
+    romdisk_diagnose ( &d );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_FDC_NONE, d.fdc );
+    TEST_ASSERT_EQUAL_INT ( d.image_ipl, d.ipl );
+    g_free ( p );
+    unicard_set_managed_fdc ( UNICARD_MANAGED_FDC_NONE );
+    g_fdc[FDC0] = saved;
+}
+
+
 /* Volba fdc_hide_empty jen s firmwarem, který lež má: uc1 ji nemá (menu šedé), karta bez připojení také ne. */
 void test_uc3_037_fdc_hide_available ( void ) {
     TEST_ASSERT_EQUAL_INT ( 1, TEST_FW->fdc_hide_empty );
@@ -2580,6 +2648,7 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_uc3_037_fdc_empty_drive_a );
     RUN_TEST ( test_uc3_037_fdc_no_lie_without_option );
     RUN_TEST ( test_uc3_037_fdc_hide_available );
+    RUN_TEST ( test_uc3_037_romdisk_diag_fdc );
     RUN_TEST ( test_uc3_037_no_romdisk_ports_without_unicard_state );
     RUN_TEST ( test_uc3_037_qd_loader );
     RUN_TEST ( test_uc3_037_boot_srom_off );
