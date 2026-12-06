@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 10:30+0100\n"
+"POT-Creation-Date: 2026-12-06 11:29+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Italiano\n"
@@ -24381,7 +24381,7 @@ msgid "Select SRAM disk image file to open"
 msgstr "Seleziona immagine disco SRAM da aprire"
 
 #: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:57
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:61
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:67
 msgid "Select ROM disk image file to open"
 msgstr "Seleziona immagine disco ROM da aprire"
 
@@ -24541,35 +24541,138 @@ msgstr " (bloccato: plotter connesso)"
 msgid "Settings for User Defined..."
 msgstr "Impostazioni per ROM definita dall'utente..."
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:73
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:89
+msgid "The IPL loads and starts this image after a reset."
+msgstr "L'IPL carica e avvia questa immagine dopo un reset."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:92
+msgid ""
+"No image: the IPL reads FFh, skips the ROM disk and goes on with the Quick "
+"Disk."
+msgstr ""
+"Nessuna immagine: l'IPL legge FFh, salta il ROM disk e prosegue con il Quick "
+"Disk."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:95
+msgid ""
+"Port base 0A8h: the IPL tries only 0F8h. Load the program with the monitor "
+"command EB."
+msgstr ""
+"Base delle porte 0A8h: l'IPL prova solo 0F8h. Carica il programma con il "
+"comando del monitor EB."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:98
+#, c-format
+msgid ""
+"Byte 0 is %02Xh, not 0A5h: the IPL does not find the ROM disk and goes on "
+"with the Quick Disk."
+msgstr ""
+"Il byte 0 è %02Xh, non 0A5h: l'IPL non trova il ROM disk e prosegue con il "
+"Quick Disk."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:102
+#, c-format
+msgid ""
+"Header checksum %02Xh does not match %02Xh: the IPL stops with SRAM:Check "
+"sum err."
+msgstr ""
+"La somma dell'intestazione %02Xh non corrisponde a %02Xh: l'IPL si ferma con "
+"SRAM:Check sum err."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:106
+#, c-format
+msgid ""
+"Length %04Xh is above 80FFh: the IPL does not load all data and the checksum "
+"most likely fails."
+msgstr ""
+"La lunghezza %04Xh supera 80FFh: l'IPL non carica tutti i dati e molto "
+"probabilmente la somma non torna."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:110
+#, c-format
+msgid ""
+"Data checksum %04Xh does not match %04Xh: the IPL stops with SRAM:Check sum "
+"err."
+msgstr ""
+"La somma dei dati %04Xh non corrisponde a %04Xh: l'IPL si ferma con "
+"SRAM:Check sum err."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:125
+msgid "IPL Boot"
+msgstr "Avvio IPL"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:132
+msgid ""
+"Without an image the IPL can load, the IPL skips the ROM disk and goes on "
+"with the Quick Disk. With a Unicard card the Quick Disk holds the card's "
+"loader, so a ROM disk without a valid image starts the Unicard manager just "
+"like the Unicard state. The IPL tries the floppy controller before the ROM "
+"disk."
+msgstr ""
+"Senza un'immagine che l'IPL possa caricare, l'IPL salta il ROM disk e "
+"prosegue con il Quick Disk. Con una scheda Unicard il Quick Disk contiene il "
+"caricatore della scheda, quindi un ROM disk senza un'immagine valida avvia "
+"il manager Unicard proprio come lo stato Unicard. L'IPL prova il controller "
+"floppy prima del ROM disk."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:140
+#, c-format
+msgid "MZF \"%s\", type %02Xh, load %04Xh, start %04Xh"
+msgstr "MZF \"%s\", tipo %02Xh, caricamento %04Xh, avvio %04Xh"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:142
+#, c-format
+msgid "%u bytes and %u padding bytes (00h), ROM disk length %04Xh"
+msgstr "%u byte e %u byte di riempimento (00h), lunghezza sul ROM disk %04Xh"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:146
+#, c-format
+msgid ""
+"File type %02Xh is not 01h (machine code): the IPL starts it as machine code "
+"anyway."
+msgstr ""
+"Il tipo di file %02Xh non è 01h (codice macchina): l'IPL lo avvia comunque "
+"come codice macchina."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:152
+#, c-format
+msgid "Image header: length %04Xh, load %04Xh, start %04Xh"
+msgstr ""
+"Intestazione dell'immagine: lunghezza %04Xh, caricamento %04Xh, avvio %04Xh"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:161
 msgid "ROM Disk###romdisk_menu"
 msgstr "ROM Disk###romdisk_menu"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:75
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:163
 msgid "Disconnected###romdisk_disconnected"
 msgstr "Disconnesso###romdisk_disconnected"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:80
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:168
 msgid "Connected###romdisk_connected"
 msgstr "Connesso###romdisk_connected"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:86
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:182
 msgid ""
-"A ROM disk cartridge with your image (read only). The IPL loads it by itself "
-"only on base 0F8h and only when byte 0 of the image is 0A5h; on base 0A8h "
-"use the monitor command EB. The IPL tries the floppy first: with a floppy "
-"controller connected it stops in the IPL menu."
+"A ROM disk cartridge with your image file (read only); without a file you "
+"choose one first. An MZF file is converted to a ROM disk image the IPL "
+"loads. The IPL loads it by itself only on base 0F8h and only when byte 0 of "
+"the image is 0A5h; on base 0A8h use the monitor command EB. The IPL tries "
+"the floppy first: with a floppy controller connected it stops in the IPL "
+"menu."
 msgstr ""
-"Una cartuccia ROM disk con la tua immagine (sola lettura). L'IPL la carica "
-"da solo solo sulla base 0F8h e solo se il byte 0 dell'immagine è 0A5h; sulla "
-"base 0A8h usa il comando del monitor EB. L'IPL prova prima il floppy: con un "
-"controller floppy collegato si ferma nel menu IPL."
+"Una cartuccia ROM disk con il tuo file immagine (sola lettura); senza file "
+"ne scegli prima uno. Un file MZF viene convertito in un'immagine di ROM disk "
+"che l'IPL carica. L'IPL la carica da solo solo sulla base 0F8h e solo se il "
+"byte 0 dell'immagine è 0A5h; sulla base 0A8h usa il comando del monitor EB. "
+"L'IPL prova prima il floppy: con un controller floppy collegato si ferma nel "
+"menu IPL."
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:97
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:194
 msgid "Unicard###romdisk_unicard"
 msgstr "Unicard###romdisk_unicard"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:104
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:201
 msgid ""
 "The Unicard card with firmware 0.37 serves its manager loader on 0F8h and "
 "0A8h, like the real card. Applies at the next reset. For the IPL to load it "
@@ -24585,32 +24688,32 @@ msgstr ""
 "scollega il controller floppy. Senza lo stato Unicard la scheda non tocca le "
 "porte 0A8h e 0F8h; carica il manager dal Quick Disk (RESET e Q)."
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:112
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:209
 msgid "ROM Disk Options"
 msgstr "Opzioni ROM disk"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:115
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:212
 msgid "Port Base###romdisk_base"
 msgstr "Base delle porte###romdisk_base"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:117
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:214
 msgid "0F8h - 0FAh###romdisk_base_f8"
 msgstr "0F8h - 0FAh###romdisk_base_f8"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:121
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:218
 msgid "0A8h - 0AAh###romdisk_base_a8"
 msgstr "0A8h - 0AAh###romdisk_base_a8"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:128
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:225
 msgid "ROM Disk File...###romdisk_file"
 msgstr "File ROM disk...###romdisk_file"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:136
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:233
 #, c-format
 msgid "%s (%u bytes)"
 msgstr "%s (%u byte)"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:140
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:237
 msgid "No file selected."
 msgstr "Nessun file selezionato."
 
@@ -26305,6 +26408,17 @@ msgstr "Tastiera virtuale MZ-1500"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "Tastiera virtuale MZ-800"
+
+#~ msgid ""
+#~ "A ROM disk cartridge with your image (read only). The IPL loads it by "
+#~ "itself only on base 0F8h and only when byte 0 of the image is 0A5h; on "
+#~ "base 0A8h use the monitor command EB. The IPL tries the floppy first: "
+#~ "with a floppy controller connected it stops in the IPL menu."
+#~ msgstr ""
+#~ "Una cartuccia ROM disk con la tua immagine (sola lettura). L'IPL la "
+#~ "carica da solo solo sulla base 0F8h e solo se il byte 0 dell'immagine è "
+#~ "0A5h; sulla base 0A8h usa il comando del monitor EB. L'IPL prova prima il "
+#~ "floppy: con un controller floppy collegato si ferma nel menu IPL."
 
 #~ msgid "Load manager after reset (SROM)"
 #~ msgstr "Carica il gestore dopo il reset (SROM)"

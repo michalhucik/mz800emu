@@ -1,9 +1,12 @@
 /**
  * @file menu_romdisk.cpp
- * @brief Menu HW & Devices > ROM Disk: stav (Disconnected / Connected / Unicard), báze portů a soubor obrazu.
+ * @brief Menu HW & Devices > ROM Disk: stav (Disconnected / Connected / Unicard), báze portů, soubor obrazu a rozbor obrazu.
  *
  * ROM Disk je kazeta SRAM/ROM na portech 0F8h až 0FAh nebo 0A8h až 0AAh
- * (romdisk.h, jen MZ-800; plán R1). Menu jen zařazuje zásahy
+ * (romdisk.h, jen MZ-800; plán R1). Connected jde jen se souborem: bez
+ * zvoleného souboru volba Connected otevře výběr souboru (plán R2). Ve stavu
+ * Connected menu ukazuje, zda IPL obraz po resetu zavede, a proč ne
+ * (romdisk_diagnose()), u MZF jméno, adresy a výplň. Menu jen zařazuje zásahy
  * (romdisk_request.h); stav čte pod device_state_lock(), který drží volající
  * kreslení menu (stejně jako ostatní menu zařízení). Texty anglicky v `_()`,
  * aktivní prvky se stabilním ID `###`.
@@ -24,6 +27,7 @@
 #include "ui-imgui/bootstrap/myimgui.h"
 #include "ui-imgui/mywidgets/mywidgets.h"
 #include "ui-imgui/uikit/ui_widgets.h" /* ui_tooltipf(): bublina se zalamováním */
+#include "ui-imgui/uikit/ui_scale.h"   /* ui_px2(): šířka zalomení textu rozboru */
 
 #if CFG_HWEXT_HAVE_ROMDISK
 #include "emulator/hw-generic/romdisk/romdisk.h"
@@ -53,18 +57,102 @@ static void imgui_romdisk_open_file_cb(baseui_fchooser_t *fch)
 
 
 /**
- * @brief Otevře výběr souboru obrazu ROM disku (jen pro čtení).
+ * @brief Otevře výběr souboru obrazu ROM disku (jen pro čtení; obraz nebo MZF).
  * @pre UI vlákno pod device_state_lock() (čte `g_romdisk.filepath`).
+ * @post Po potvrzení výběru se soubor zvolí a ROM Disk připojí
+ *       (imgui_romdisk_open_file_cb()); zrušení nic nemění.
  */
 static void imgui_romdisk_open_file(void)
 {
     baseui_fchooser_t *fch = baseui_filechooser_open_file(BASEUI_FCHOOSER_CAT_RAMDISK, _("Select ROM disk image file to open"),
-                                                          ".bin, .rom, .dat, .*", NULL, NULL, g_romdisk.filepath,
+                                                          ".bin, .rom, .dat, .mzf, .mzt, .*", NULL, NULL, g_romdisk.filepath,
                                                           imgui_romdisk_open_file_cb, NULL);
     if (!fch)
     {
         fprintf(stderr, "%s(%d): filechooser error\n", __FILE__, __LINE__);
     };
+}
+
+
+/**
+ * @brief Text rozboru obrazu: zavede ho IPL po resetu, a proč ne (en_ROMDISK_IPL).
+ * @param d Rozbor (romdisk_diagnose()).
+ * @param buf Výstup (přeložený text, vždy ukončený).
+ * @param size Velikost @p buf.
+ */
+static void imgui_romdisk_ipl_text(const st_ROMDISK_DIAG *d, char *buf, size_t size)
+{
+    buf[0] = '\0';
+    switch (d->ipl)
+    {
+        case ROMDISK_IPL_BOOTS:
+            g_snprintf(buf, size, "%s", _("The IPL loads and starts this image after a reset."));
+            break;
+        case ROMDISK_IPL_NO_IMAGE:
+            g_snprintf(buf, size, "%s", _("No image: the IPL reads FFh, skips the ROM disk and goes on with the Quick Disk."));
+            break;
+        case ROMDISK_IPL_BASE_A8:
+            g_snprintf(buf, size, "%s", _("Port base 0A8h: the IPL tries only 0F8h. Load the program with the monitor command EB."));
+            break;
+        case ROMDISK_IPL_BYTE0:
+            g_snprintf(buf, size, _("Byte 0 is %02Xh, not 0A5h: the IPL does not find the ROM disk and goes on with the Quick Disk."),
+                       (unsigned)(d->fsize & 0xFF));
+            break;
+        case ROMDISK_IPL_HEADER_SUM:
+            g_snprintf(buf, size, _("Header checksum %02Xh does not match %02Xh: the IPL stops with SRAM:Check sum err."),
+                       (unsigned)d->head_sum, (unsigned)d->head_sum_calc);
+            break;
+        case ROMDISK_IPL_TOO_LONG:
+            g_snprintf(buf, size, _("Length %04Xh is above 80FFh: the IPL does not load all data and the checksum most likely fails."),
+                       (unsigned)d->fsize);
+            break;
+        case ROMDISK_IPL_DATA_SUM:
+            g_snprintf(buf, size, _("Data checksum %04Xh does not match %04Xh: the IPL stops with SRAM:Check sum err."),
+                       (unsigned)d->data_sum, (unsigned)d->data_sum_calc);
+            break;
+    };
+}
+
+
+/**
+ * @brief Rozbor obrazu ve stavu Connected: zavede ho IPL, proč ne, údaje MZF nebo hlavičky obrazu.
+ * @pre UI vlákno pod device_state_lock() (čte g_romdisk), stav Connected.
+ */
+static void imgui_romdisk_diag(void)
+{
+    st_ROMDISK_DIAG d;
+    romdisk_diagnose(&d);
+    ImGui::SeparatorText(_("IPL Boot"));
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ui_px2(380, 0).x);
+    char line[512];
+    imgui_romdisk_ipl_text(&d, line, sizeof(line));
+    ImGui::TextDisabled("%s", line);
+    if (ImGui::IsItemHovered())
+    {
+        ui_tooltipf("%s", _("Without an image the IPL can load, the IPL skips the ROM disk and goes on with the Quick "
+                            "Disk. With a Unicard card the Quick Disk holds the card's loader, so a ROM disk without "
+                            "a valid image starts the Unicard manager just like the Unicard state. The IPL tries "
+                            "the floppy controller before the ROM disk."));
+    };
+    const st_ROMDISK_MZF_INFO *m = &g_romdisk.mzf;
+    if (m->valid)
+    {
+        ImGui::TextDisabled(_("MZF \"%s\", type %02Xh, load %04Xh, start %04Xh"), m->name, (unsigned)m->ftype,
+                            (unsigned)m->fstrt, (unsigned)m->fexec);
+        ImGui::TextDisabled(_("%u bytes and %u padding bytes (00h), ROM disk length %04Xh"), (unsigned)m->size,
+                            (unsigned)m->padding, (unsigned)m->fsize);
+        if (m->ftype != 0x01)
+        {
+            ImGui::TextDisabled(_("File type %02Xh is not 01h (machine code): the IPL starts it as machine code anyway."),
+                                (unsigned)m->ftype);
+        };
+    }
+    else if (d.ipl != ROMDISK_IPL_NO_IMAGE)
+    {
+        ImGui::TextDisabled(_("Image header: length %04Xh, load %04Xh, start %04Xh"), (unsigned)d.fsize, (unsigned)d.fstrt,
+                            (unsigned)d.fexec);
+    };
+    ImGui::PopTextWrapPos();
 }
 
 
@@ -79,14 +167,23 @@ void imgui_menu_romdisk(void)
 
     if (MenuRadioItem(_L("Connected###romdisk_connected"), g_romdisk.state == ROMDISK_STATE_CONNECTED))
     {
-        romdisk_request_set_state(ROMDISK_STATE_CONNECTED);
+        /* Connected jen se souborem (plán R2): bez souboru nejdřív výběr, zrušení nic nemění */
+        if (g_romdisk.filepath && g_romdisk.filepath[0])
+        {
+            romdisk_request_set_state(ROMDISK_STATE_CONNECTED);
+        }
+        else
+        {
+            imgui_romdisk_open_file();
+        };
     };
     if (ImGui::IsItemHovered())
     {
-        ui_tooltipf("%s", _("A ROM disk cartridge with your image (read only). The IPL loads it by itself only "
-                            "on base 0F8h and only when byte 0 of the image is 0A5h; on base 0A8h use the monitor "
-                            "command EB. The IPL tries the floppy first: with a floppy controller connected it "
-                            "stops in the IPL menu."));
+        ui_tooltipf("%s", _("A ROM disk cartridge with your image file (read only); without a file you choose one "
+                            "first. An MZF file is converted to a ROM disk image the IPL loads. The IPL loads it by "
+                            "itself only on base 0F8h and only when byte 0 of the image is 0A5h; on base 0A8h use the "
+                            "monitor command EB. The IPL tries the floppy first: with a floppy controller connected "
+                            "it stops in the IPL menu."));
     };
 
     /* Unicard: jen karta s firmwarem, který zavaděč má (uc3 0.37); jinak
@@ -139,6 +236,11 @@ void imgui_menu_romdisk(void)
         {
             ui_tooltipf("%s", _("No file selected."));
         };
+    };
+
+    if (conn)
+    {
+        imgui_romdisk_diag();
     };
 
     ImGui::EndMenu();

@@ -40,9 +40,20 @@
  * Klíč `[UNICARD] boot_srom` se dál ukládá se stejnou hodnotou jako stav
  * UNICARD (vzor `fw_version`): starší verze emulátoru s novým INI zavádějí
  * kartou stejně. Klíč `[ROMDISK] state` má přednost, když v INI je.
+ *
+ * ## Connected jen se souborem (plán R2, zadání Michala 2026-12-06)
+ *
+ * Bez obrazu čte IPL na 0F8h FFh, `@???RD` kazetu nenajde a IPL pokračuje
+ * Quick Diskem (s kartou Unicard jejím zavaděčem), takže stav Connected bez
+ * souboru zaváděl totéž co stav Unicard. Proto: romdisk_set_state() stav
+ * Connected bez použitelného souboru odmítne, romdisk_set_file() s takovým
+ * souborem Connected odpojí a romdisk_init() stav Connected z INI bez něj
+ * změní na Disconnected (řádek na konzoli). Výjimkou je snapshot
+ * (romdisk_snapshot_apply()), který obraz nemění.
  */
 
 #include <stdio.h>
+#include <stdarg.h>
 #include <string.h>
 #include <errno.h>
 
@@ -73,6 +84,12 @@ static CFGELM *s_elm_base;
 static CFGELM *s_elm_filepath;
 /** @brief INI při startu neneslo klíč `[ROMDISK] state` (rozhodují starší klíče). */
 static int s_state_from_legacy;
+
+/**
+ * @brief Kolik bajtů souboru se nejvýš čte: hlavička MZF a nejdelší data MZF
+ *        (FFFFh) + 1 bajt; obraz bez převodu z toho bere ROMDISK_IMAGE_MAX.
+ */
+#define ROMDISK_FILE_READ_MAX   ( ROMDISK_MZF_HEADER_SIZE + 0x10000u )
 
 /** @brief Jména stavů pro INI a MCP (index = en_ROMDISK_STATE). */
 static const char *const c_state_names[ROMDISK_STATE_COUNT] = { "DISCONNECTED", "CONNECTED", "UNICARD" };
@@ -119,17 +136,41 @@ static void romdisk_ensure_buffers ( void ) {
 
 
 /**
+ * @brief Ohlásí chybu obrazu uživateli (baseui_error()), nebo jen do logu.
+ * @param report 1 = uživateli, 0 = log.
+ * @param fmt Formát (anglicky, jádro bez lokalizace).
+ */
+static void romdisk_report ( int report, const char *fmt, ... ) G_GNUC_PRINTF ( 2, 3 );
+
+static void romdisk_report ( int report, const char *fmt, ... ) {
+    va_list ap;
+    va_start ( ap, fmt );
+    char *msg = g_strdup_vprintf ( fmt, ap );
+    va_end ( ap );
+    if ( report ) baseui_error ( "%s", msg );
+    else g_message ( "%s", msg );
+    g_free ( msg );
+}
+
+
+/**
  * @brief Načte obraz ze souboru `g_romdisk.filepath` do `g_romdisk.image`.
  *
- * Relativní cesta se převede vůči cfg_dir (jako zálohy RAM disků). Bez
- * souboru nebo s chybou zůstane obraz prázdný (FFh).
+ * Relativní cesta se převede vůči cfg_dir (jako zálohy RAM disků). Soubor
+ * MZF (romdisk_image_is_mzf()) se převede na obraz s hlavičkou SRAM
+ * (romdisk_image_from_mzf()); jiný soubor se vezme tak, jak je (nejvýš
+ * ROMDISK_IMAGE_MAX bajtů). Bez souboru nebo s chybou zůstane obraz
+ * prázdný (FFh).
  * @param report 1 = chyby ohlásit uživateli (baseui_error()), 0 = jen log.
- * @return 0 = načteno (i bez cesty); -1 = soubor chybí nebo nejde přečíst.
- * @post `image_size` = počet načtených bajtů, zbytek obrazu FFh, ukazatel 0.
+ * @return 0 = načteno (i bez cesty); -1 = soubor chybí, nejde přečíst, je
+ *         prázdný, nebo je to MZF, které nejde převést.
+ * @post `image_size` = délka obrazu (0 při chybě), zbytek obrazu FFh,
+ *       ukazatel 0, `mzf` vyplněné jen u převedeného MZF.
  */
 static int romdisk_load_image ( int report ) {
     romdisk_ensure_buffers ( );
     memset ( g_romdisk.image, 0xFF, ROMDISK_IMAGE_MAX );
+    memset ( &g_romdisk.mzf, 0, sizeof ( g_romdisk.mzf ) );
     g_romdisk.image_size = 0;
     g_romdisk.pointer = 0;
     if ( !g_romdisk.filepath[0] ) return 0;
@@ -137,27 +178,72 @@ static int romdisk_load_image ( int report ) {
                                                      : g_strdup ( g_romdisk.filepath );
     FILE *fp = g_fopen ( resolved, "rb" );
     if ( !fp ) {
-        if ( report ) baseui_error ( "ROM Disk: can't open file '%s': %s", resolved, strerror ( errno ) );
-        else g_message ( "ROM Disk: can't open file '%s': %s", resolved, strerror ( errno ) );
+        romdisk_report ( report, "ROM Disk: can't open file '%s': %s", resolved, strerror ( errno ) );
         g_free ( resolved );
         return -1;
     };
-    size_t n = fread ( g_romdisk.image, 1, ROMDISK_IMAGE_MAX, fp );
-    int rc = 0;
-    if ( ferror ( fp ) ) {
-        if ( report ) baseui_error ( "ROM Disk: can't read file '%s'", resolved );
-        else g_message ( "ROM Disk: can't read file '%s'", resolved );
-        memset ( g_romdisk.image, 0xFF, ROMDISK_IMAGE_MAX );
-        n = 0;
-        rc = -1;
-    } else if ( ( n == ROMDISK_IMAGE_MAX ) && ( fgetc ( fp ) != EOF ) ) {
-        g_message ( "ROM Disk: file '%s' is longer than %u bytes, only the first %u bytes are used",
-                    resolved, ROMDISK_IMAGE_MAX, ROMDISK_IMAGE_MAX );
-    };
+    uint8_t *buf = g_malloc ( ROMDISK_FILE_READ_MAX );
+    size_t n = fread ( buf, 1, ROMDISK_FILE_READ_MAX, fp );
+    const int read_err = ferror ( fp ) ? 1 : 0;
+    const int longer = ( !read_err && ( n == ROMDISK_FILE_READ_MAX ) && ( fgetc ( fp ) != EOF ) ) ? 1 : 0;
     fclose ( fp );
+    int rc = 0;
+    if ( read_err ) {
+        romdisk_report ( report, "ROM Disk: can't read file '%s'", resolved );
+        rc = -1;
+    } else if ( n == 0 ) {
+        romdisk_report ( report, "ROM Disk: file '%s' is empty", resolved );
+        rc = -1;
+    } else if ( romdisk_image_is_mzf ( buf, (uint32_t) n, longer ? UINT32_MAX : (uint32_t) n, g_romdisk.filepath ) ) {
+        uint32_t size = 0;
+        st_ROMDISK_MZF_INFO info;
+        en_ROMDISK_MZF r = romdisk_image_from_mzf ( buf, (uint32_t) n, g_romdisk.image, &size, &info );
+        if ( r != ROMDISK_MZF_OK ) {
+            romdisk_report ( report, "ROM Disk: can't use MZF file '%s': %s", resolved, romdisk_image_mzf_error_string ( r ) );
+            memset ( g_romdisk.image, 0xFF, ROMDISK_IMAGE_MAX );
+            rc = -1;
+        } else {
+            g_romdisk.image_size = size;
+            g_romdisk.mzf = info;
+            g_message ( "ROM Disk: MZF '%s' (%u bytes, load %04Xh, start %04Xh) converted to a ROM disk image "
+                        "with %u padding bytes", resolved, (unsigned) info.size, (unsigned) info.fstrt,
+                        (unsigned) info.fexec, (unsigned) info.padding );
+            if ( info.ftype != 0x01 ) {
+                g_message ( "ROM Disk: MZF '%s' has file type %02Xh, not 01h (machine code); the IPL starts it as "
+                            "machine code anyway", resolved, (unsigned) info.ftype );
+            };
+            if ( info.ignored || longer ) {
+                g_message ( "ROM Disk: MZF '%s' is longer than its header says, only the first file is used", resolved );
+            };
+        };
+    } else {
+        const size_t used = ( n > ROMDISK_IMAGE_MAX ) ? ROMDISK_IMAGE_MAX : n;
+        memcpy ( g_romdisk.image, buf, used );
+        g_romdisk.image_size = (uint32_t) used;
+        if ( ( n > ROMDISK_IMAGE_MAX ) || longer ) {
+            g_message ( "ROM Disk: file '%s' is longer than %u bytes, only the first %u bytes are used",
+                        resolved, ROMDISK_IMAGE_MAX, ROMDISK_IMAGE_MAX );
+        };
+    };
+    g_free ( buf );
     g_free ( resolved );
-    g_romdisk.image_size = (uint32_t) n;
     return rc;
+}
+
+
+/**
+ * @brief Nastaví stav bez kontroly obrazu (romdisk_set_state(), romdisk_set_file()).
+ * @param state Platný stav.
+ * @post Stav, ukazatel 0, prvek INI `[ROMDISK] state` a volba karty (unicard_set_boot_srom()).
+ */
+static void romdisk_apply_state ( en_ROMDISK_STATE state ) {
+    const bool took = romdisk_lock ( );
+    g_romdisk.state = state;
+    g_romdisk.pointer = 0;
+    if ( s_elm_state ) cfgelement_set_text_value ( s_elm_state, (char*) romdisk_state_name ( state ) );
+    if ( took ) device_state_unlock ( );
+    /* zavádění kartou platí od příštího resetu MZ (boot_srom_active) */
+    unicard_set_boot_srom ( state == ROMDISK_STATE_UNICARD );
 }
 
 
@@ -181,19 +267,26 @@ int romdisk_unicard_available ( void ) {
 
 int romdisk_set_state ( en_ROMDISK_STATE state ) {
     if ( ( unsigned ) state >= ROMDISK_STATE_COUNT ) return -1;
-    const bool took = romdisk_lock ( );
-    g_romdisk.state = state;
-    g_romdisk.pointer = 0;
-    if ( s_elm_state ) cfgelement_set_text_value ( s_elm_state, (char*) romdisk_state_name ( state ) );
-    if ( took ) device_state_unlock ( );
-    /* obraz uživatele znovu ze souboru (mohl se mezitím změnit) */
     if ( state == ROMDISK_STATE_CONNECTED ) {
-        const bool t2 = romdisk_lock ( );
-        (void) romdisk_load_image ( 1 );
-        if ( t2 ) device_state_unlock ( );
+        /* obraz uživatele znovu ze souboru (mohl se mezitím změnit); bez něj Connected nejde */
+        const bool took = romdisk_lock ( );
+        romdisk_ensure_buffers ( );
+        int usable = 0;
+        if ( !g_romdisk.filepath[0] ) {
+            (void) romdisk_load_image ( 0 );
+            g_message ( "ROM Disk: can't connect without an image file, select the file first" );
+        } else {
+            usable = ( ( romdisk_load_image ( 1 ) == 0 ) && g_romdisk.image_size ) ? 1 : 0;
+        };
+        const bool was_connected = ( g_romdisk.state == ROMDISK_STATE_CONNECTED );
+        if ( took ) device_state_unlock ( );
+        if ( !usable ) {
+            /* Connected s obrazem, který zmizel: odpojit (Connected bez obrazu nemá smysl) */
+            if ( was_connected ) romdisk_apply_state ( ROMDISK_STATE_DISCONNECTED );
+            return -2;
+        };
     };
-    /* zavádění kartou platí od příštího resetu MZ (boot_srom_active) */
-    unicard_set_boot_srom ( state == ROMDISK_STATE_UNICARD );
+    romdisk_apply_state ( state );
     return 0;
 }
 
@@ -212,7 +305,12 @@ int romdisk_set_file ( const char *path ) {
     const bool took = romdisk_lock ( );
     romdisk_store_path ( path );
     int rc = romdisk_load_image ( 1 );
+    const bool drop = ( g_romdisk.state == ROMDISK_STATE_CONNECTED ) && ( ( rc != 0 ) || !g_romdisk.image_size );
     if ( took ) device_state_unlock ( );
+    if ( drop ) {
+        g_message ( "ROM Disk: no usable image file, the ROM Disk is disconnected" );
+        romdisk_apply_state ( ROMDISK_STATE_DISCONNECTED );
+    };
     return rc;
 }
 
@@ -322,6 +420,11 @@ void romdisk_snapshot_apply ( unsigned state, unsigned base, unsigned pointer ) 
 }
 
 
+void romdisk_diagnose ( st_ROMDISK_DIAG *d ) {
+    romdisk_image_diagnose ( g_romdisk.image, g_romdisk.image ? g_romdisk.image_size : 0, ROMDISK_IMAGE_MAX, g_romdisk.base, d );
+}
+
+
 void romdisk_init ( void ) {
     memset ( &g_romdisk, 0, sizeof ( g_romdisk ) );
     g_romdisk.image = g_malloc ( ROMDISK_IMAGE_MAX );
@@ -366,8 +469,14 @@ void romdisk_init ( void ) {
         };
     };
     g_free ( legacy_rom );
+    const int load_rc = romdisk_load_image ( 0 );
+    if ( ( g_romdisk.state == ROMDISK_STATE_CONNECTED ) && ( load_rc || !g_romdisk.image_size ) ) {
+        /* Connected jen se souborem (plán R2): bez něj by IPL pokračoval Quick Diskem */
+        g_message ( "ROM Disk: [ROMDISK] state = CONNECTED without a usable image file ('%s'), using DISCONNECTED",
+                    g_romdisk.filepath );
+        g_romdisk.state = ROMDISK_STATE_DISCONNECTED;
+    };
     cfgelement_set_text_value ( s_elm_state, (char*) romdisk_state_name ( g_romdisk.state ) );
-    (void) romdisk_load_image ( 0 );
     /* [UNICARD] boot_srom ze staršího INI rozhodne unicard_init() */
     unicard_set_boot_srom_ini_hook ( romdisk_unicard_ini_hook );
 }

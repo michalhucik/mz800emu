@@ -48,11 +48,19 @@ uint32_t romdisk_request_set_base(unsigned base)
 }
 
 
-/** @brief Zásah: soubor (str) a připojení (i[0] 0/1). */
+/**
+ * @brief Zásah: soubor (str) a připojení (i[0] 0/1).
+ *
+ * Připojí jen soubor, který jde použít (plán R2: Connected jen se souborem);
+ * jinak zůstane stav, jak ho nechal romdisk_set_file().
+ */
 static int romdisk_request_exec_set_file(const st_DEVICE_REQ_ARGS *a)
 {
     int rc = romdisk_set_file(a->str);
-    if (a->i[0] && g_romdisk.state != ROMDISK_STATE_CONNECTED) (void)romdisk_set_state(ROMDISK_STATE_CONNECTED);
+    if (a->i[0] && (rc == 0) && g_romdisk.image_size && (g_romdisk.state != ROMDISK_STATE_CONNECTED))
+    {
+        rc = romdisk_set_state(ROMDISK_STATE_CONNECTED);
+    };
     return rc;
 }
 

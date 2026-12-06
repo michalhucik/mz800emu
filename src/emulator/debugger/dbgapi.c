@@ -7628,6 +7628,9 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->romdisk.pointer = g_romdisk.pointer;
             p->romdisk.image_size = g_romdisk.image_size;
             g_strlcpy ( p->romdisk.filepath, g_romdisk.filepath ? g_romdisk.filepath : "", sizeof ( p->romdisk.filepath ) );
+            romdisk_diagnose ( &p->romdisk.diag );
+            p->romdisk.ipl_reason = romdisk_image_ipl_name ( p->romdisk.diag.ipl );
+            p->romdisk.mzf = g_romdisk.mzf;
 #endif
             rq->success = true;
             break;
@@ -7846,7 +7849,9 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
              * INI hned). Stav UNICARD jen s připojenou kartou, jejíž firmware
              * má zavaděč (romdisk_unicard_available()), kromě aliasu, který
              * se chová jako dřívější volba. Neplatná hodnota nebo soubor,
-             * který nejde přečíst, -4 (cesta se u souboru i tak uloží). */
+             * který nejde použít, -4 (cesta se u souboru i tak uloží, stav
+             * Connected se odpojí). Stav CONNECTED bez souboru, který jde
+             * použít, DBGAPI_SETTINGS_ERR_NO_FILE (plán R2; stav beze změny). */
             if ( ( !strcmp ( p->module, "ROMDISK" ) && ( !strcmp ( p->element, "state" ) || !strcmp ( p->element, "base" )
                                                          || !strcmp ( p->element, "filepath" ) ) )
                  || ( !strcmp ( p->module, "UNICARD" ) && !strcmp ( p->element, "boot_srom" ) ) )
@@ -7915,7 +7920,7 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 if ( alias || is_state ) rc = romdisk_set_state ( (en_ROMDISK_STATE) newstate );
                 else if ( is_base ) rc = romdisk_set_base ( newbase );
                 else rc = romdisk_set_file ( p->new_value );
-                p->out_result = rc ? -4 : 0;
+                p->out_result = ( ( alias || is_state ) && ( rc == -2 ) ) ? DBGAPI_SETTINGS_ERR_NO_FILE : ( rc ? -4 : 0 );
                 rq->success = ( rc == 0 );
                 break;
             };

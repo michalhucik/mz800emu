@@ -48,6 +48,7 @@
 #include "hw-generic/cmt/cmt_tmz_analyze.h"
 #include "hw-generic/cmt/cmt_tmz_meta.h"
 #include "mzarch/bootstrap_device.h"
+#include "hw-generic/romdisk/romdisk_image.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -3806,9 +3807,12 @@ typedef struct st_DBGAPI_MEDIA_STATE_PARAM
         int      state;          /**< en_ROMDISK_STATE. */
         unsigned base;           /**< Báze portů (0F8h / 0A8h). */
         unsigned pointer;        /**< Ukazatel čtení. */
-        unsigned image_size;     /**< Bajtů načtených ze souboru. */
+        unsigned image_size;     /**< Délka obrazu (u MZF převedený obraz 9 + FSIZE). */
         char     filepath[1024]; /**< Soubor obrazu, "" = žádný. */
-    } romdisk;                   /**< ROM Disk (plán R1). */
+        st_ROMDISK_DIAG diag;    /**< Zavede IPL obraz po resetu, a proč ne (romdisk_diagnose(), plán R2). */
+        const char *ipl_reason;  /**< Klíčové slovo `diag.ipl` (romdisk_image_ipl_name(), statický řetězec; NULL jen bez ROM disku). */
+        st_ROMDISK_MZF_INFO mzf; /**< Údaje o převedeném MZF (`valid` = 0 u obrazu bez převodu). */
+    } romdisk;                   /**< ROM Disk (plán R1, R2). */
 } st_DBGAPI_MEDIA_STATE_PARAM;
 
 
@@ -3847,6 +3851,8 @@ typedef enum en_DBGAPI_SETTINGS_TYPE
  * dbgapi_settings_get_ui_owned() (MCP dispatch přes cfgmain_ui_call()).
  */
 #define DBGAPI_SETTINGS_UI_OWNED (-8)
+/** @brief out_result SETTINGS_SET: `ROMDISK/state` = CONNECTED bez souboru, který jde použít (plán R2; stav beze změny). */
+#define DBGAPI_SETTINGS_ERR_NO_FILE (-9)
 
 /**
  * @brief Společný parametr pro DBGAPI_CMD_SETTINGS_GET / SETTINGS_SET.
@@ -3886,6 +3892,9 @@ typedef enum en_DBGAPI_SETTINGS_TYPE
  *         přehrávání vstupů); pravidlo zásahu menu
  *   -7  = DBGAPI_SETTINGS_ERR_NOT_STOPPED: jen `CMTHACK/direct_save`,
  *         deck kazety není ve STOP
+ *   -9  = DBGAPI_SETTINGS_ERR_NO_FILE: jen `ROMDISK/state` = CONNECTED,
+ *         `ROMDISK/filepath` není zvolený nebo soubor nejde použít (stav se
+ *         nemění; nejdřív nastavit `ROMDISK/filepath`)
  *
  * Volba zařízení devbus (sekce INI zařízení, devbus_option_key()): SET
  * hodnotu ověří a nastaví přes devbus_option_set() (LIVE volba připojeného

@@ -65,6 +65,28 @@ if(TARGET test_ui-bus-window)
     set_tests_properties(ui-bus-window-de PROPERTIES LABELS "ui;debugger;devbus;i18n")
 endif()
 
+# Menu HW & Devices > ROM Disk (plán R2): oddíl IPL Boot s rozborem obrazu
+# (zavede ho IPL, a proč ne; údaje MZF a hlavičky) zachycený z textu menu
+# (ImGui::LogToBuffer()) ve skrytém okně SDL. Bez SDL/GL vrátí 77.
+mz_add_test(ui-romdisk-menu
+    TYPE     UI
+    SOURCES  test_ui_romdisk_menu.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/topmenu/devices/menu_romdisk.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/mywidgets/imgui_MenuRadioItem.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;romdisk"
+)
+set_tests_properties(ui-romdisk-menu PROPERTIES SKIP_RETURN_CODE 77)
+
 # Funkční testy UI logiky - video záznam (menu, dialog nastavení, REC indikátor,
 # notifikace událostí, okno dálkového ovládání a tabulka zkratek), okno Replay
 # Control (zkratky, vykreslení bez záznamu, při záznamu, rewindu a přehrávání)

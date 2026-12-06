@@ -10847,7 +10847,13 @@ static en_MCP_DISPATCH_RESULT _handle_media_eject(const st_JSONL_MESSAGE *req,
  * který karta odmítla připojit kvůli druhému zapisovateli, "" = žádný.
  * `romdisk` (jen sestava s ROM diskem, MZ-800): `{"state":
  * "DISCONNECTED"|"CONNECTED"|"UNICARD", "base": "F8"|"A8", "path": str,
- * "image_size": int, "pointer": int}`.
+ * "image_size": int, "pointer": int, "ipl": {...}, "mzf": {...}|null}`.
+ * `ipl` (plán R2): `{"boots": bool, "reason": "boots"|"no_image"|"base_a8"|
+ * "byte0"|"header_sum"|"too_long"|"data_sum", "fsize", "fstrt", "fexec": int}`
+ * = zavede IPL obraz po resetu, a proč ne (romdisk_image_diagnose(); stav
+ * Unicard a Disconnected obraz nepoužívají, `ipl` popisuje jen obraz).
+ * `mzf`: `{"name": str, "type", "size", "fstrt", "fexec", "fsize",
+ * "padding": int}` u obrazu převedeného z MZF, jinak null.
  * @param resp Objekt odpovědi (doplní se).
  * @param param Vyplněný výsledek DBGAPI_CMD_MEDIA_STATE.
  */
@@ -10877,6 +10883,28 @@ static void _media_state_add_ramdisk(JsonObject *resp, const st_DBGAPI_MEDIA_STA
         json_object_set_string_member(rd, "path", param->romdisk.filepath);
         json_object_set_int_member(rd, "image_size", (gint64)param->romdisk.image_size);
         json_object_set_int_member(rd, "pointer", (gint64)param->romdisk.pointer);
+        const st_ROMDISK_DIAG *dg = &param->romdisk.diag;
+        JsonObject *ipl = json_object_new();
+        json_object_set_boolean_member(ipl, "boots", dg->ipl == ROMDISK_IPL_BOOTS);
+        json_object_set_string_member(ipl, "reason", param->romdisk.ipl_reason ? param->romdisk.ipl_reason : "");
+        json_object_set_int_member(ipl, "fsize", (gint64)dg->fsize);
+        json_object_set_int_member(ipl, "fstrt", (gint64)dg->fstrt);
+        json_object_set_int_member(ipl, "fexec", (gint64)dg->fexec);
+        json_object_set_object_member(rd, "ipl", ipl);
+        const st_ROMDISK_MZF_INFO *mz = &param->romdisk.mzf;
+        if (mz->valid) {
+            JsonObject *m = json_object_new();
+            json_object_set_string_member(m, "name", mz->name);
+            json_object_set_int_member(m, "type", (gint64)mz->ftype);
+            json_object_set_int_member(m, "size", (gint64)mz->size);
+            json_object_set_int_member(m, "fstrt", (gint64)mz->fstrt);
+            json_object_set_int_member(m, "fexec", (gint64)mz->fexec);
+            json_object_set_int_member(m, "fsize", (gint64)mz->fsize);
+            json_object_set_int_member(m, "padding", (gint64)mz->padding);
+            json_object_set_object_member(rd, "mzf", m);
+        } else {
+            json_object_set_null_member(rd, "mzf");
+        }
         json_object_set_object_member(resp, "romdisk", rd);
     }
 }
@@ -11386,7 +11414,11 @@ static en_MCP_DISPATCH_RESULT _handle_settings_set(const st_JSONL_MESSAGE *req,
                        : (rc == -4 && strcmp(key, "ROMDISK/base") == 0)
                                 ? "Invalid ROM Disk base: use F8 or A8."
                        : (rc == -4 && strcmp(key, "ROMDISK/filepath") == 0)
-                                ? "The ROM Disk file cannot be read (the path is kept, the image is empty)."
+                                ? "The ROM Disk file cannot be used (the path is kept, the image is empty, a connected "
+                                  "ROM Disk is disconnected; see the log for the reason)."
+                       : (rc == DBGAPI_SETTINGS_ERR_NO_FILE)
+                                ? "The ROM Disk can be connected only with a usable image file: set ROMDISK/filepath "
+                                  "first (a missing or unusable file is reported in the log)."
                        : (rc == DBGAPI_SETTINGS_ERR_REPLAY) ? "Direct Save cannot be changed while an input "
                                                               "replay is recorded or played."
                        : (rc == DBGAPI_SETTINGS_ERR_NOT_STOPPED) ? "Stop the tape to switch Direct Save on or off."

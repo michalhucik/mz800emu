@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 10:30+0100\n"
+"POT-Creation-Date: 2026-12-06 11:29+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Michal Hucik <hucik@ordoz.com>\n"
 "Language-Team: Czech\n"
@@ -24004,7 +24004,7 @@ msgid "Select SRAM disk image file to open"
 msgstr "Vyberte soubor obrazu SRAM disku"
 
 #: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:57
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:61
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:67
 msgid "Select ROM disk image file to open"
 msgstr "Vyberte soubor obrazu ROM disku"
 
@@ -24160,35 +24160,128 @@ msgstr " (uzamčeno: plotter připojen)"
 msgid "Settings for User Defined..."
 msgstr "Nastavení pro uživatelský..."
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:73
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:89
+msgid "The IPL loads and starts this image after a reset."
+msgstr "IPL tento obraz po resetu zavede a spustí."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:92
+msgid ""
+"No image: the IPL reads FFh, skips the ROM disk and goes on with the Quick "
+"Disk."
+msgstr "Žádný obraz: IPL čte FFh, ROM disk přeskočí a pokračuje Quick Diskem."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:95
+msgid ""
+"Port base 0A8h: the IPL tries only 0F8h. Load the program with the monitor "
+"command EB."
+msgstr ""
+"Báze portů 0A8h: IPL zkouší jen 0F8h. Program zaveďte příkazem monitoru EB."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:98
+#, c-format
+msgid ""
+"Byte 0 is %02Xh, not 0A5h: the IPL does not find the ROM disk and goes on "
+"with the Quick Disk."
+msgstr ""
+"Bajt 0 je %02Xh, ne 0A5h: IPL ROM disk nenajde a pokračuje Quick Diskem."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:102
+#, c-format
+msgid ""
+"Header checksum %02Xh does not match %02Xh: the IPL stops with SRAM:Check "
+"sum err."
+msgstr ""
+"Součet hlavičky %02Xh nesedí s %02Xh: IPL skončí hlášením SRAM:Check sum err."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:106
+#, c-format
+msgid ""
+"Length %04Xh is above 80FFh: the IPL does not load all data and the checksum "
+"most likely fails."
+msgstr ""
+"Délka %04Xh je nad 80FFh: IPL nenačte všechna data a součet nejspíš nesedí."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:110
+#, c-format
+msgid ""
+"Data checksum %04Xh does not match %04Xh: the IPL stops with SRAM:Check sum "
+"err."
+msgstr ""
+"Součet dat %04Xh nesedí s %04Xh: IPL skončí hlášením SRAM:Check sum err."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:125
+msgid "IPL Boot"
+msgstr "Zavedení IPL"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:132
+msgid ""
+"Without an image the IPL can load, the IPL skips the ROM disk and goes on "
+"with the Quick Disk. With a Unicard card the Quick Disk holds the card's "
+"loader, so a ROM disk without a valid image starts the Unicard manager just "
+"like the Unicard state. The IPL tries the floppy controller before the ROM "
+"disk."
+msgstr ""
+"Bez obrazu, který IPL umí zavést, IPL ROM disk přeskočí a pokračuje Quick "
+"Diskem. S kartou Unicard je na Quick Disku zavaděč karty, takže ROM disk bez "
+"platného obrazu spustí manažer Unicard stejně jako stav Unicard. IPL zkouší "
+"řadič disket dřív než ROM disk."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:140
+#, c-format
+msgid "MZF \"%s\", type %02Xh, load %04Xh, start %04Xh"
+msgstr "MZF \"%s\", typ %02Xh, zavedení %04Xh, start %04Xh"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:142
+#, c-format
+msgid "%u bytes and %u padding bytes (00h), ROM disk length %04Xh"
+msgstr "%u bajtů a %u bajtů výplně (00h), délka na ROM disku %04Xh"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:146
+#, c-format
+msgid ""
+"File type %02Xh is not 01h (machine code): the IPL starts it as machine code "
+"anyway."
+msgstr ""
+"Typ souboru %02Xh není 01h (strojový kód): IPL ho přesto spustí jako "
+"strojový kód."
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:152
+#, c-format
+msgid "Image header: length %04Xh, load %04Xh, start %04Xh"
+msgstr "Hlavička obrazu: délka %04Xh, zavedení %04Xh, start %04Xh"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:161
 msgid "ROM Disk###romdisk_menu"
 msgstr "ROM Disk###romdisk_menu"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:75
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:163
 msgid "Disconnected###romdisk_disconnected"
 msgstr "Odpojeno###romdisk_disconnected"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:80
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:168
 msgid "Connected###romdisk_connected"
 msgstr "Připojeno###romdisk_connected"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:86
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:182
 msgid ""
-"A ROM disk cartridge with your image (read only). The IPL loads it by itself "
-"only on base 0F8h and only when byte 0 of the image is 0A5h; on base 0A8h "
-"use the monitor command EB. The IPL tries the floppy first: with a floppy "
-"controller connected it stops in the IPL menu."
+"A ROM disk cartridge with your image file (read only); without a file you "
+"choose one first. An MZF file is converted to a ROM disk image the IPL "
+"loads. The IPL loads it by itself only on base 0F8h and only when byte 0 of "
+"the image is 0A5h; on base 0A8h use the monitor command EB. The IPL tries "
+"the floppy first: with a floppy controller connected it stops in the IPL "
+"menu."
 msgstr ""
-"Kazeta ROM disku s vaším obrazem (jen pro čtení). IPL ji zavede sám jen na "
-"bázi 0F8h a jen když je bajt 0 obrazu 0A5h; na bázi 0A8h použijte příkaz "
-"monitoru EB. IPL nejdřív zkouší disketu: s připojeným řadičem disket skončí "
-"v menu IPL."
+"Kazeta ROM disku s vaším souborem obrazu (jen pro čtení); bez souboru ho "
+"nejdřív vyberete. Soubor MZF se převede na obraz ROM disku, který IPL "
+"zavede. IPL ho zavede sám jen na bázi 0F8h a jen když je bajt 0 obrazu 0A5h; "
+"na bázi 0A8h použijte příkaz monitoru EB. IPL nejdřív zkouší disketu: s "
+"připojeným řadičem disket skončí v menu IPL."
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:97
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:194
 msgid "Unicard###romdisk_unicard"
 msgstr "Unicard###romdisk_unicard"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:104
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:201
 msgid ""
 "The Unicard card with firmware 0.37 serves its manager loader on 0F8h and "
 "0A8h, like the real card. Applies at the next reset. For the IPL to load it "
@@ -24203,32 +24296,32 @@ msgstr ""
 "mechaniku A prázdnou, nebo řadič disket odpojte. Bez stavu Unicard karta na "
 "porty 0A8h a 0F8h nesahá; manažer zavedete z Quick Disku (RESET a Q)."
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:112
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:209
 msgid "ROM Disk Options"
 msgstr "Nastavení ROM disku"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:115
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:212
 msgid "Port Base###romdisk_base"
 msgstr "Báze portů###romdisk_base"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:117
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:214
 msgid "0F8h - 0FAh###romdisk_base_f8"
 msgstr "0F8h - 0FAh###romdisk_base_f8"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:121
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:218
 msgid "0A8h - 0AAh###romdisk_base_a8"
 msgstr "0A8h - 0AAh###romdisk_base_a8"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:128
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:225
 msgid "ROM Disk File...###romdisk_file"
 msgstr "Soubor ROM disku...###romdisk_file"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:136
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:233
 #, c-format
 msgid "%s (%u bytes)"
 msgstr "%s (%u bajtů)"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:140
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:237
 msgid "No file selected."
 msgstr "Není zvolen žádný soubor."
 
@@ -25889,6 +25982,17 @@ msgstr "MZ-1500 Virtuální klávesnice"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800 Virtuální klávesnice"
+
+#~ msgid ""
+#~ "A ROM disk cartridge with your image (read only). The IPL loads it by "
+#~ "itself only on base 0F8h and only when byte 0 of the image is 0A5h; on "
+#~ "base 0A8h use the monitor command EB. The IPL tries the floppy first: "
+#~ "with a floppy controller connected it stops in the IPL menu."
+#~ msgstr ""
+#~ "Kazeta ROM disku s vaším obrazem (jen pro čtení). IPL ji zavede sám jen "
+#~ "na bázi 0F8h a jen když je bajt 0 obrazu 0A5h; na bázi 0A8h použijte "
+#~ "příkaz monitoru EB. IPL nejdřív zkouší disketu: s připojeným řadičem "
+#~ "disket skončí v menu IPL."
 
 #~ msgid "Load manager after reset (SROM)"
 #~ msgstr "Zavést manažer po resetu (SROM)"

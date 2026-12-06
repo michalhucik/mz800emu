@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 10:30+0100\n"
+"POT-Creation-Date: 2026-12-06 11:29+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: 日本語\n"
@@ -24057,7 +24057,7 @@ msgid "Select SRAM disk image file to open"
 msgstr "開くSRAMディスクイメージファイルを選択"
 
 #: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:57
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:61
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:67
 msgid "Select ROM disk image file to open"
 msgstr "開くROMディスクイメージファイルを選択"
 
@@ -24220,35 +24220,134 @@ msgstr " (ロック中: プロッタ接続)"
 msgid "Settings for User Defined..."
 msgstr "ユーザー定義の設定..."
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:73
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:89
+msgid "The IPL loads and starts this image after a reset."
+msgstr "IPLはリセット後にこのイメージを読み込んで起動します。"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:92
+msgid ""
+"No image: the IPL reads FFh, skips the ROM disk and goes on with the Quick "
+"Disk."
+msgstr ""
+"イメージなし: IPLはFFhを読み、ROMディスクを飛ばしてQuick Diskに進みます。"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:95
+msgid ""
+"Port base 0A8h: the IPL tries only 0F8h. Load the program with the monitor "
+"command EB."
+msgstr ""
+"ポートベース0A8h: IPLは0F8hしか試しません。モニタコマンドEBでプログラムを読み"
+"込んでください。"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:98
+#, c-format
+msgid ""
+"Byte 0 is %02Xh, not 0A5h: the IPL does not find the ROM disk and goes on "
+"with the Quick Disk."
+msgstr ""
+"バイト0が%02Xhで0A5hではありません: IPLはROMディスクを見つけられず、Quick "
+"Diskに進みます。"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:102
+#, c-format
+msgid ""
+"Header checksum %02Xh does not match %02Xh: the IPL stops with SRAM:Check "
+"sum err."
+msgstr ""
+"ヘッダのチェックサム%02Xhが%02Xhと一致しません: IPLはSRAM:Check sum errで止ま"
+"ります。"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:106
+#, c-format
+msgid ""
+"Length %04Xh is above 80FFh: the IPL does not load all data and the checksum "
+"most likely fails."
+msgstr ""
+"長さ%04Xhが80FFhを超えています: IPLはデータをすべては読み込まず、チェックサム"
+"はほぼ確実に一致しません。"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:110
+#, c-format
+msgid ""
+"Data checksum %04Xh does not match %04Xh: the IPL stops with SRAM:Check sum "
+"err."
+msgstr ""
+"データのチェックサム%04Xhが%04Xhと一致しません: IPLはSRAM:Check sum errで止ま"
+"ります。"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:125
+msgid "IPL Boot"
+msgstr "IPL起動"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:132
+msgid ""
+"Without an image the IPL can load, the IPL skips the ROM disk and goes on "
+"with the Quick Disk. With a Unicard card the Quick Disk holds the card's "
+"loader, so a ROM disk without a valid image starts the Unicard manager just "
+"like the Unicard state. The IPL tries the floppy controller before the ROM "
+"disk."
+msgstr ""
+"IPLが読み込めるイメージがないと、IPLはROMディスクを飛ばしてQuick Diskに進みま"
+"す。UnicardカードがあるとQuick Diskにはカードのローダーが入っているので、有効"
+"なイメージのないROMディスクはUnicard状態と同じくUnicardマネージャを起動しま"
+"す。IPLはROMディスクより先にフロッピーコントローラを試します。"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:140
+#, c-format
+msgid "MZF \"%s\", type %02Xh, load %04Xh, start %04Xh"
+msgstr "MZF \"%s\"、タイプ%02Xh、ロード%04Xh、開始%04Xh"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:142
+#, c-format
+msgid "%u bytes and %u padding bytes (00h), ROM disk length %04Xh"
+msgstr "%uバイトと埋めバイト%u個(00h)、ROMディスク上の長さ%04Xh"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:146
+#, c-format
+msgid ""
+"File type %02Xh is not 01h (machine code): the IPL starts it as machine code "
+"anyway."
+msgstr ""
+"ファイルタイプ%02Xhは01h(機械語)ではありません: それでもIPLは機械語として起動"
+"します。"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:152
+#, c-format
+msgid "Image header: length %04Xh, load %04Xh, start %04Xh"
+msgstr "イメージヘッダ: 長さ%04Xh、ロード%04Xh、開始%04Xh"
+
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:161
 msgid "ROM Disk###romdisk_menu"
 msgstr "ROM Disk###romdisk_menu"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:75
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:163
 msgid "Disconnected###romdisk_disconnected"
 msgstr "切断済み###romdisk_disconnected"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:80
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:168
 msgid "Connected###romdisk_connected"
 msgstr "接続済み###romdisk_connected"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:86
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:182
 msgid ""
-"A ROM disk cartridge with your image (read only). The IPL loads it by itself "
-"only on base 0F8h and only when byte 0 of the image is 0A5h; on base 0A8h "
-"use the monitor command EB. The IPL tries the floppy first: with a floppy "
-"controller connected it stops in the IPL menu."
+"A ROM disk cartridge with your image file (read only); without a file you "
+"choose one first. An MZF file is converted to a ROM disk image the IPL "
+"loads. The IPL loads it by itself only on base 0F8h and only when byte 0 of "
+"the image is 0A5h; on base 0A8h use the monitor command EB. The IPL tries "
+"the floppy first: with a floppy controller connected it stops in the IPL "
+"menu."
 msgstr ""
-"あなたのイメージを入れたROMディスクカートリッジ（読み取り専用）。IPLが自動で"
-"読み込むのはベース0F8hで、イメージのバイト0が0A5hの場合だけです。ベース0A8hで"
-"はモニタコマンドEBを使います。IPLは最初にフロッピーを試します。フロッピーコン"
-"トローラが接続されているとIPLメニューで止まります。"
+"あなたのイメージファイルを入れたROMディスクカートリッジ（読み取り専用）。ファ"
+"イルがなければ先に選びます。MZFファイルはIPLが読み込めるROMディスクイメージに"
+"変換されます。IPLが自動で読み込むのはベース0F8hで、イメージのバイト0が0A5hの"
+"場合だけです。ベース0A8hではモニタコマンドEBを使います。IPLは最初にフロッピー"
+"を試します。フロッピーコントローラが接続されているとIPLメニューで止まります。"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:97
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:194
 msgid "Unicard###romdisk_unicard"
 msgstr "Unicard###romdisk_unicard"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:104
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:201
 msgid ""
 "The Unicard card with firmware 0.37 serves its manager loader on 0F8h and "
 "0A8h, like the real card. Applies at the next reset. For the IPL to load it "
@@ -24264,32 +24363,32 @@ msgstr ""
 "トローラを切断してください。Unicard状態でないとき、カードはポート0A8hと0F8hに"
 "触れません。マネージャはQuick Diskから読み込みます（RESETとQ）。"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:112
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:209
 msgid "ROM Disk Options"
 msgstr "ROMディスクオプション"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:115
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:212
 msgid "Port Base###romdisk_base"
 msgstr "ポートベース###romdisk_base"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:117
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:214
 msgid "0F8h - 0FAh###romdisk_base_f8"
 msgstr "0F8h - 0FAh###romdisk_base_f8"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:121
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:218
 msgid "0A8h - 0AAh###romdisk_base_a8"
 msgstr "0A8h - 0AAh###romdisk_base_a8"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:128
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:225
 msgid "ROM Disk File...###romdisk_file"
 msgstr "ROMディスクファイル...###romdisk_file"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:136
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:233
 #, c-format
 msgid "%s (%u bytes)"
 msgstr "%s（%uバイト）"
 
-#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:140
+#: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:237
 msgid "No file selected."
 msgstr "ファイルが選択されていません。"
 
@@ -25953,6 +26052,17 @@ msgstr "MZ-1500仮想キーボード"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "MZ-800仮想キーボード"
+
+#~ msgid ""
+#~ "A ROM disk cartridge with your image (read only). The IPL loads it by "
+#~ "itself only on base 0F8h and only when byte 0 of the image is 0A5h; on "
+#~ "base 0A8h use the monitor command EB. The IPL tries the floppy first: "
+#~ "with a floppy controller connected it stops in the IPL menu."
+#~ msgstr ""
+#~ "あなたのイメージを入れたROMディスクカートリッジ（読み取り専用）。IPLが自動"
+#~ "で読み込むのはベース0F8hで、イメージのバイト0が0A5hの場合だけです。ベース"
+#~ "0A8hではモニタコマンドEBを使います。IPLは最初にフロッピーを試します。フ"
+#~ "ロッピーコントローラが接続されているとIPLメニューで止まります。"
 
 #~ msgid "Load manager after reset (SROM)"
 #~ msgstr "リセット後にマネージャーを読み込む (SROM)"

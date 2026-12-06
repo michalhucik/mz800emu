@@ -220,6 +220,7 @@ _HEX_KEYS_16 = frozenset({
     "call_site_addr", "target_addr", "load_addr", "exec_addr", "isr_addr",
     "isr_target", "z80_addr", "from_addr", "to_addr", "logical_base",
     "vector", "vec", "vector_used", "im2_vector_addr", "im2_isr_addr",
+    "fstrt", "fexec",
     "AF", "BC", "DE", "HL", "IX", "IY", "WZ", "IR",
     "AF_", "BC_", "DE_", "HL_", "AF_alt", "BC_alt", "DE_alt", "HL_alt",
 })
@@ -6300,18 +6301,30 @@ async def emu_media_state() -> str:
     attach because another medium writes to the file ("" = none).
 
     ``romdisk`` (MZ-800 only) is the ROM Disk: ``state`` "DISCONNECTED",
-    "CONNECTED" (the user's image, read only) or "UNICARD" (the card's
-    SROM loader), port ``base`` "F8" or "A8", the image file ``path``,
-    ``image_size`` (bytes read from the file, at most 65536) and the read
-    ``pointer``.
+    "CONNECTED" (the user's image, read only; only with a usable image
+    file) or "UNICARD" (the card's SROM loader), port ``base`` "F8" or
+    "A8", the image file ``path``, ``image_size`` (image length: bytes read
+    from the file, at most 65536; for an MZF file the converted image,
+    9 + fsize) and the read ``pointer``. ``ipl`` tells whether the IPL loads
+    the image by itself after a reset: ``boots`` and ``reason`` "boots",
+    "no_image", "base_a8" (the IPL tries only 0F8h), "byte0" (byte 0 is not
+    0A5h, the IPL goes on with the Quick Disk), "header_sum" or "data_sum"
+    (the IPL stops with "SRAM:Check sum err"), "too_long" (FSIZE above
+    80FFh, the IPL does not load all data); ``fsize``, ``fstrt``, ``fexec``
+    from the image header. The IPL tries the floppy controller first.
+    ``mzf`` is set when the image was converted from an MZF file (``name``,
+    ``type``, ``size``, ``fstrt``, ``fexec``, ``fsize`` with ``padding``
+    zero bytes up to a low byte of 0A5h), otherwise null.
 
     Returns:
         JSON ``{"count": int, "slots": [{"slot": str, "inserted": bool,
         "path": str, "ro": bool}, ...], "ramdisk": [{"device": str,
         "path": str, "file": str}, ...], "unicard_ramdisk_refused": str,
         "romdisk": {"state": str, "base": str, "path": str,
-        "image_size": int, "pointer": int}}`` on success or
-        ``{"error": "..."}`` on failure.
+        "image_size": int, "pointer": int, "ipl": {"boots": bool,
+        "reason": str, "fsize": int, "fstrt": int, "fexec": int},
+        "mzf": {...} | null}}`` on success or ``{"error": "..."}`` on
+        failure.
     """
     resp = await _send_request("media_state")
     if not resp.get("success", False):
@@ -6474,15 +6487,25 @@ async def emu_settings_set(key: str, value: str) -> str:
                                      SROM loader (needs a connected card
                                      with that firmware; loading applies
                                      at the next reset). On 0F8h the ROM
-                                     Disk wins over MZ-1R18. Not while an
-                                     input replay is recorded or played
+                                     Disk wins over MZ-1R18. CONNECTED
+                                     needs a usable ROMDISK/filepath (set
+                                     it first), otherwise an error and the
+                                     state stays. Not while an input
+                                     replay is recorded or played
         ROMDISK/base               - F8 (default) | A8: port base of a
                                      CONNECTED ROM Disk; the IPL boots by
                                      itself only from F8 and only an
                                      image whose byte 0 is 0A5h
         ROMDISK/filepath           - text: ROM Disk image file (at most
-                                     64 KB are used); an unreadable file
-                                     gives an error and an empty image
+                                     64 KB are used). An MZF file (.mzf,
+                                     .mzt, .m12, or recognised by its
+                                     header) is converted to an image the
+                                     IPL loads (see ``emu_media_state``
+                                     ``romdisk.mzf``); an MZF the IPL
+                                     cannot load is refused. An unusable
+                                     file gives an error and an empty
+                                     image and disconnects a CONNECTED
+                                     ROM Disk
         <ini_section>/<key>        - option of an MZ-700 expansion device
                                      (``emu_get_devices``); a keyword
                                      option takes the keyword, the

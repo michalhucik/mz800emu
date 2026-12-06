@@ -34,7 +34,9 @@
  * Tři stavy (rozhodnutí Michala 2026-12-06, plán R1):
  * - ROMDISK_STATE_DISCONNECTED: porty jsou volné (MZ-1R18, nebo duch sběrnice);
  * - ROMDISK_STATE_CONNECTED: obsah dává obraz uživatele (soubor jen pro
- *   čtení); na 0F8h až 0FAh má přednost před MZ-1R18, který tam pak není;
+ *   čtení); na 0F8h až 0FAh má přednost před MZ-1R18, který tam pak není.
+ *   Jen se souborem, který jde použít (plán R2): menu, INI i MCP stav bez
+ *   něj nepřipustí, výjimkou je snapshot (viz romdisk_snapshot_apply());
  * - ROMDISK_STATE_UNICARD: obsah podává karta Unicard (zavaděč SROM firmwaru
  *   uc3 0.37). Porty dostane karta, za ní jako dřív MZ-1R18. Zavádění kartou
  *   (st_UNICARD.boot_srom_active) se uplatní při příštím resetu MZ nebo
@@ -43,6 +45,10 @@
  * Stav ROMDISK_STATE_UNICARD nahrazuje volbu `[UNICARD] boot_srom`, typ
  * ROMDISK_STATE_CONNECTED nahrazuje typ "ROM" u MZ-1R18. Převody starších INI
  * a snapshotů popisuje romdisk.c.
+ *
+ * Soubor MZF (romdisk_image_is_mzf()) se při načtení převede na obraz
+ * s hlavičkou SRAM, který IPL zavede (romdisk_image_from_mzf(), plán R2);
+ * soubor na disku se nemění. Obraz bez převodu se bere tak, jak je.
  *
  * Velikost obrazu: nejvýš ROMDISK_IMAGE_MAX bajtů. Ukazatel je 16bitový
  * a za koncem 64 KB přeteče na 0, za koncem souboru se čte FFh. Báze šířku
@@ -65,6 +71,7 @@ extern "C" {
 #include <glib.h>
 
 #include "mzarch/mzarch_config.h"
+#include "romdisk_image.h"
 
 
     /** @brief Nejvyšší velikost obrazu ROM disku v bajtech (16bitový ukazatel, model `[neověřeno]`). */
@@ -102,17 +109,20 @@ extern "C" {
      *
      * Invarianty po romdisk_init(): `filepath` není NULL ("" = bez souboru);
      * `image` má ROMDISK_IMAGE_MAX bajtů, za `image_size` jsou FFh;
-     * `base` je ROMDISK_BASE_F8 nebo ROMDISK_BASE_A8. Paměť i řetězec patří
-     * modulu. Obraz se čte ze souboru při volbě souboru, při startu a při
-     * přechodu do stavu ROMDISK_STATE_CONNECTED; zařízení do souboru nikdy
-     * nezapisuje.
+     * `base` je ROMDISK_BASE_F8 nebo ROMDISK_BASE_A8; `mzf.valid` = 1 jen
+     * s obrazem převedeným z MZF. Ve stavu ROMDISK_STATE_CONNECTED je
+     * `image_size` > 0, kromě stavu ze snapshotu s nedostupným souborem.
+     * Paměť i řetězec patří modulu. Obraz se čte ze souboru při volbě
+     * souboru, při startu a při přechodu do stavu ROMDISK_STATE_CONNECTED;
+     * zařízení do souboru nikdy nezapisuje.
      */
     typedef struct st_ROMDISK {
         en_ROMDISK_STATE state; /**< Stav zařízení. */
         unsigned base;          /**< Báze portů (0F8h nebo 0A8h); platí ve stavu ROMDISK_STATE_CONNECTED. */
         char *filepath;         /**< Soubor obrazu v UTF-8 (relativní vůči cfg_dir nebo absolutní), "" = žádný. */
         uint8_t *image;         /**< Obraz (ROMDISK_IMAGE_MAX bajtů). */
-        uint32_t image_size;    /**< Počet bajtů načtených ze souboru (0 = soubor chybí nebo není zvolen). */
+        uint32_t image_size;    /**< Délka obrazu: bajtů ze souboru, u MZF 9 + FSIZE převedeného obrazu (0 = bez obrazu). */
+        st_ROMDISK_MZF_INFO mzf; /**< Údaje o MZF, ze kterého obraz vznikl (`valid` = 0 u obrazu bez převodu). */
         uint16_t pointer;       /**< Ukazatel čtení (REWIND ho nuluje, čtení a zápis ho zvyšují). */
     } st_ROMDISK;
 
@@ -142,12 +152,15 @@ extern "C" {
      * @brief Nastaví stav zařízení (menu, MCP).
      *
      * Do stavu ROMDISK_STATE_CONNECTED se obraz znovu načte ze souboru
-     * `filepath` (chybějící soubor = prázdný obraz FFh). Stav
-     * ROMDISK_STATE_UNICARD i jeho opuštění se předá kartě
+     * `filepath` (MZF se převede). Bez souboru, se souborem, který nejde
+     * přečíst, s prázdným souborem nebo s odmítnutým MZF se stav nezmění
+     * (plán R2; chybu se souborem ohlásí baseui_error(), obraz zůstane
+     * prázdný). Stav ROMDISK_STATE_UNICARD i jeho opuštění se předá kartě
      * (unicard_set_boot_srom(); prvek INI `[UNICARD] boot_srom` dál nese
      * stejnou hodnotu kvůli starším verzím emulátoru). Ukazatel se nuluje.
      * @param state Nový stav.
-     * @return 0 = nastaveno; -1 = neplatný stav.
+     * @return 0 = nastaveno; -1 = neplatný stav; -2 = stav Connected bez
+     *         použitelného souboru (stav beze změny).
      * @pre Emu vlákno (zásah romdisk_request_set_state(), dbgapi).
      * @post Prvek INI `[ROMDISK] state` odpovídá stavu.
      */
@@ -163,14 +176,19 @@ extern "C" {
     extern int romdisk_set_base ( unsigned base );
 
     /**
-     * @brief Zvolí soubor obrazu a načte ho (stav se nemění).
+     * @brief Zvolí soubor obrazu a načte ho.
      *
      * Soubor delší než ROMDISK_IMAGE_MAX se načte jen do této délky
-     * a ohlásí se varování. Neexistující soubor dá prázdný obraz (FFh)
-     * a hlášení. Ukazatel se nuluje.
+     * a ohlásí se varování. MZF se převede (romdisk_image_from_mzf());
+     * MZF jiného typu než 01h se převede s varováním v logu (IPL ho spustí
+     * jako strojový kód). Neexistující nebo prázdný soubor a odmítnuté MZF
+     * dají prázdný obraz (FFh) a hlášení. Ukazatel se nuluje. Ve stavu
+     * ROMDISK_STATE_CONNECTED soubor, který nejde použít (i "" bez souboru),
+     * ROM Disk odpojí (stav ROMDISK_STATE_DISCONNECTED, plán R2); jiný stav
+     * se nemění.
      * @param path Cesta v UTF-8 (zkopíruje se); NULL nebo "" = bez souboru.
      * @return 0 = obraz načten (i prázdný bez souboru); -1 = soubor nejde
-     *         přečíst (obraz je prázdný, cesta se i tak uloží).
+     *         použít (obraz je prázdný, cesta se i tak uloží).
      * @pre Emu vlákno.
      * @post Prvek INI `[ROMDISK] filepath` odpovídá cestě.
      */
@@ -250,7 +268,9 @@ extern "C" {
      *
      * Obraz (médium) se nemění: je to vlastnost hostitele jako u Quick Disku.
      * Přechod do stavu CONNECTED bez načteného obrazu obraz načte ze souboru
-     * `filepath`. Volbu karty (st_UNICARD.boot_srom) nastaví bez zápisu do
+     * `filepath`; když soubor nejde použít, zůstane stav CONNECTED s prázdným
+     * obrazem (FFh) a řádkem v logu, jako před plánem R2 (výjimka z pravidla
+     * "Connected jen se souborem"; rozdíl cesty ohlásí snap_romdisk.c). Volbu karty (st_UNICARD.boot_srom) nastaví bez zápisu do
      * INI; volající připne hodnoty INI (snapshot_config_pin_ini_value()).
      * @param state Stav ze snapshotu (neplatný = DISCONNECTED).
      * @param base Báze ze snapshotu (neplatná = 0F8h).
@@ -258,6 +278,13 @@ extern "C" {
      * @pre Emu vlákno při načítání snapshotu.
      */
     extern void romdisk_snapshot_apply ( unsigned state, unsigned base, unsigned pointer );
+
+    /**
+     * @brief Rozbor obrazu z pohledu IPL pro menu a MCP (romdisk_image_diagnose() nad g_romdisk).
+     * @param d Výstup (bez obrazu ROMDISK_IPL_NO_IMAGE).
+     * @pre Emu vlákno, nebo pod device_state_lock() (UI).
+     */
+    extern void romdisk_diagnose ( st_ROMDISK_DIAG *d );
 
 
 #ifdef __cplusplus

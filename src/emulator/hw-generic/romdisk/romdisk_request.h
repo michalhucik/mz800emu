@@ -37,10 +37,13 @@ uint32_t romdisk_request_set_base(unsigned base);
 /**
  * @brief Zařadí volbu souboru obrazu (romdisk_set_file()) a volitelně připojení.
  *
- * Výsledek zásahu rc -1: soubor nejde přečíst (cesta se i tak uloží, obraz
- * je prázdný; hlášení ukáže romdisk_set_file()).
+ * Výsledek zásahu rc -1: soubor nejde použít (cesta se i tak uloží, obraz
+ * je prázdný, Connected se odpojí; hlášení ukáže romdisk_set_file()); rc -2:
+ * soubor se načetl, ale připojení ho při novém načtení už nepřijalo
+ * (romdisk_set_state()).
  * @param path Cesta v UTF-8 (zkopíruje se).
- * @param connect 1 = po načtení přepnout do stavu Connected, 0 = stav beze změny.
+ * @param connect 1 = po načtení přepnout do stavu Connected (jen se souborem,
+ *        který jde použít), 0 = stav beze změny.
  * @return Pořadové číslo zásahu; 0 = cesta NULL nebo delší než
  *         DEVICE_REQUEST_STR_MAX - 1 bajtů (neořezává se).
  */

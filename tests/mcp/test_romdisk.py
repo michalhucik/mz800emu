@@ -32,12 +32,26 @@ a program zavede, když nenajde disketovou jednotku. Běhy přes MCP pipe
      ROM Disk zůstane DISCONNECTED;
   6. ``mz1500_rom`` (R1b): MZ-1500 nemá ROM Disk, INI s MZ-1R18 typu ROM se
      zachová (``settings_get``, uložené INI) a porty 0F8h / 0F9h vracejí
-     obsah souboru, zápis na 0FAh ho nemění.
+     obsah souboru, zápis na 0FAh ho nemění;
+  7. ``ini_connected_nofile`` (R2): INI se ``state = CONNECTED`` bez souboru
+     i s chybějícím souborem -> DISCONNECTED, uložené INI nese DISCONNECTED;
+  8. ``mcp_connected_nofile`` (R2): ``settings_set`` ROMDISK/state =
+     CONNECTED bez souboru a s chybějícím souborem odmítnut, stav beze změny;
+     soubor, který nejde použít, Connected odpojí;
+  9. ``mzf_boot`` (R2): MZF připojené jako ROM disk na 0F8h, FDC odpojený:
+     IPL program po resetu zavede, přesune na FSTRT a spustí na FEXEC
+     (přepínač MZ-700: FSTRT 2000h s výpisem textu přes RST 18h, 1250h =
+     přesun LDDR přes 1200h, 1100h = přesun pod 1200h, 0000h s FEXEC 0000h
+     = dolní RAM; přepínač MZ-800: 9000h a 0000h / 0000h);
+     ``media_state`` ukazuje ``mzf`` a ``ipl.boots``; MZF delší než 80A5h
+     odmítnuto.
 
 Na ``8e587acbc`` (před ROM diskem) selžou běhy 1 až 4 (``media_state`` bez
 ``romdisk``, klíče ROMDISK neexistují, starší INI s typem ROM zůstane
 u MZ-1R18). Na ``7e095bc4f`` selže běh 5 (skrývání se vzalo z ``boot_srom``)
-a běh 6 (typ ROM se převedl na STANDARD i na MZ-1500).
+a běh 6 (typ ROM se převedl na STANDARD i na MZ-1500). Na ``55f27e9cd`` selžou
+běhy 7 až 9 (stav CONNECTED bez souboru projde, MZF se nepřevede, IPL ho
+nezavede).
 Výstup anglicky. Exit code: 0 = PASS, 1 = FAIL.
 """
 
@@ -362,6 +376,153 @@ def mz1500_rom(tmp):
     check(not cp.has_section("ROMDISK"), "mz1500_rom: no [ROMDISK] section")
 
 
+#: Kam program z MZF zapíše značku AAh (mimo všechny zaváděcí adresy testu).
+MZF_MARK = 0x3000
+
+
+def make_mzf(path, fstrt, fexec=None, ftype=0x01, with_msg=False):
+    """MZF s malým programem: (volitelně režim MZ-700 a text přes RST 18h), zápis AAh na 3000h, JR $.
+
+    Vrátí (cesta, adresa JR $, kód programu).
+    """
+    fexec = fstrt if fexec is None else fexec
+    code = b""
+    if with_msg:
+        msg_addr = fstrt + 0x10
+        code += bytes([0x3E, 0x08, 0xD3, 0xCE,                # LD A,08h; OUT (0CEh),A - režim MZ-700
+                       0x11, msg_addr & 0xFF, msg_addr >> 8,   # LD DE,text
+                       0xDF])                                  # RST 18h (@MSG)
+    code += bytes([0x3E, 0xAA, 0x32, MZF_MARK & 0xFF, MZF_MARK >> 8])
+    jr = fstrt + len(code)
+    code += bytes([0x18, 0xFE])
+    if with_msg:
+        code += bytes(0x10 - len(code)) + b"ROM DISK MZF OK\r"
+    hdr = bytearray(128)
+    hdr[0] = ftype
+    name = b"ROMDISK TEST"
+    hdr[1:1 + len(name)] = name
+    hdr[1 + len(name)] = 0x0D
+    hdr[0x12:0x14] = len(code).to_bytes(2, "little")
+    hdr[0x14:0x16] = fstrt.to_bytes(2, "little")
+    hdr[0x16:0x18] = fexec.to_bytes(2, "little")
+    path.write_bytes(bytes(hdr) + code)
+    return path, jr, code
+
+
+def ini_connected_nofile(tmp):
+    """Běh 7: INI se stavem CONNECTED bez souboru a s chybějícím souborem -> DISCONNECTED."""
+    for name, extra in (("nofile", ""), ("missing", "filepath = missing.rom\n")):
+        cfg = tmp / f"ininofile-{name}"
+        cfg.mkdir()
+        ini = cfg / "test.ini"
+        ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n[FDC]\nconnected = 0\n"
+                       f"[ROMDISK]\nstate = CONNECTED\n{extra}", encoding="utf-8")
+        emu = _start(cfg, ini, save=True)
+        try:
+            rd = emu.call("media_state").get("romdisk") or {}
+            check(rd.get("state") == "DISCONNECTED", f"ini_connected_nofile/{name}: CONNECTED without a file -> {rd.get('state')}")
+            check(_get(emu, "ROMDISK/state") == "DISCONNECTED", f"ini_connected_nofile/{name}: settings ROMDISK/state")
+        finally:
+            emu.close()
+        cp = _ini_read(ini)
+        check(cp.get("ROMDISK", "state", fallback="") == "DISCONNECTED",
+              f"ini_connected_nofile/{name}: saved [ROMDISK] state = DISCONNECTED")
+
+
+def mcp_connected_nofile(tmp):
+    """Běh 8: MCP ROMDISK/state = CONNECTED jen se souborem, který jde použít."""
+    cfg = tmp / "mcpnofile"
+    cfg.mkdir()
+    ini = cfg / "test.ini"
+    ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n[FDC]\nconnected = 0\n", encoding="utf-8")
+    emu = _start(cfg, ini)
+    try:
+        r = _call_raw(emu, "settings_set", {"key": "ROMDISK/state", "value": "CONNECTED"})
+        check(not r.get("success") and "ROMDISK/filepath" in str(r.get("error")),
+              f"mcp_connected_nofile: CONNECTED without a file refused ({r.get('error')})")
+        check(_get(emu, "ROMDISK/state") == "DISCONNECTED", "mcp_connected_nofile: state stays DISCONNECTED")
+        r = _call_raw(emu, "settings_set", {"key": "ROMDISK/filepath", "value": str(cfg / "missing.rom")})
+        check(not r.get("success"), "mcp_connected_nofile: missing file reported")
+        r = _call_raw(emu, "settings_set", {"key": "ROMDISK/state", "value": "CONNECTED"})
+        check(not r.get("success"), f"mcp_connected_nofile: CONNECTED with a missing file refused ({r.get('error')})")
+        check(_get(emu, "ROMDISK/state") == "DISCONNECTED", "mcp_connected_nofile: state still DISCONNECTED")
+        img = make_image(cfg / "prog.rom")
+        emu.call("settings_set", {"key": "ROMDISK/filepath", "value": str(img)})
+        emu.call("settings_set", {"key": "ROMDISK/state", "value": "CONNECTED"})
+        check(_get(emu, "ROMDISK/state") == "CONNECTED", "mcp_connected_nofile: CONNECTED with a file")
+        r = _call_raw(emu, "settings_set", {"key": "ROMDISK/filepath", "value": str(cfg / "missing.rom")})
+        check(not r.get("success"), "mcp_connected_nofile: missing file refused")
+        check(_get(emu, "ROMDISK/state") == "DISCONNECTED", "mcp_connected_nofile: an unusable file disconnects")
+    finally:
+        emu.close()
+
+
+def mzf_boot(tmp):
+    """Běh 9: MZF jako ROM disk - IPL ho zavede, přesune na FSTRT a spustí na FEXEC.
+
+    Přepínač v poloze MZ-700 (výchozí) i MZ-800 (``]GOPGM`` pak přepne DMD na 0
+    a zavolá ``@BLACK``; FSTRT 9000h ověří RAM v 8000h až 0BFFFh).
+    """
+    _mzf_boot_mode(tmp, "MZ700", ((0x2000, None, True), (0x1250, None, False), (0x1100, None, False),
+                                  (0x0000, 0x0000, False)), refuse=True)
+    _mzf_boot_mode(tmp, "MZ800", ((0x9000, None, False), (0x0000, 0x0000, False)), refuse=False)
+
+
+def _mzf_boot_mode(tmp, mode, cases, refuse):
+    """Běh 9 pro jednu polohu přepínače: zavedení MZF z `cases` (FSTRT, FEXEC, text), volitelně odmítnutí."""
+    cfg = tmp / f"mzfboot-{mode}"
+    cfg.mkdir()
+    ini = cfg / "test.ini"
+    ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n[FDC]\nconnected = 0\n"
+                   f"[MZ800]\nmode_switch = {mode}\n", encoding="utf-8")
+    emu = _start(cfg, ini)
+    try:
+        for fstrt, fexec, msg in cases:
+            name = f"mzf_boot/{mode}/{fstrt:04X}h"
+            path, jr, code = make_mzf(cfg / f"p{fstrt:04X}.mzf", fstrt, fexec, with_msg=msg)
+            emu.call("settings_set", {"key": "ROMDISK/filepath", "value": str(path)})
+            emu.call("settings_set", {"key": "ROMDISK/state", "value": "CONNECTED"})
+            rd = emu.call("media_state").get("romdisk") or {}
+            mz = rd.get("mzf") or {}
+            ipl = rd.get("ipl") or {}
+            check(mz.get("fstrt") == fstrt and mz.get("size") == len(code) and mz.get("fsize") == 0xA5
+                  and mz.get("padding") == 0xA5 - len(code) and mz.get("name") == "ROMDISK TEST",
+                  f"{name}: media_state mzf ({mz})")
+            check(ipl.get("boots") is True and ipl.get("reason") == "boots", f"{name}: media_state ipl ({ipl})")
+            check(rd.get("image_size") == 9 + 0xA5, f"{name}: converted image size ({rd.get('image_size')})")
+            emu.call("mem_write", {"addr": MZF_MARK, "data_hex": "00"})
+            emu.call("reset")
+            if fstrt:
+                pc = _run_to(emu, fstrt)
+                check(pc == fstrt, f"{name}: the IPL started the program at FEXEC (PC {pc:04X}h)")
+            emu.call("run", {"frames": FRAMES if not fstrt else 10}, timeout=60)
+            pc = int(emu.call("get_registers")["PC"])
+            check(pc == jr, f"{name}: the program runs its JR $ (PC {pc:04X}h, expected {jr:04X}h)")
+            check(_mem(emu, MZF_MARK, 1) == b"\xaa", f"{name}: the program wrote AAh to {MZF_MARK:04X}h")
+            check(_mem(emu, fstrt, len(code)) == code, f"{name}: the program is at FSTRT")
+            if not msg:
+                # ]GOPGM: přepínač MZ-800 -> DMD 0, MZ-700 -> DMD zůstane 08h z IPL
+                dmd = int(emu.call("get_periph_gdg")["regDMD"])
+                check(dmd == (0x00 if mode == "MZ800" else 0x08), f"{name}: DMD after ]GOPGM ({dmd:02X}h)")
+        if not refuse:
+            return
+        # MZF, které IPL celé nenačte, se odmítne a Connected odpojí
+        big = cfg / "big.mzf"
+        hdr = bytearray(128)
+        hdr[0] = 1
+        hdr[1] = 0x0D
+        hdr[0x12:0x14] = (0x80A6).to_bytes(2, "little")
+        hdr[0x14:0x16] = (0x1200).to_bytes(2, "little")
+        hdr[0x16:0x18] = (0x1200).to_bytes(2, "little")
+        big.write_bytes(bytes(hdr) + bytes(0x80A6))
+        r = _call_raw(emu, "settings_set", {"key": "ROMDISK/filepath", "value": str(big)})
+        check(not r.get("success"), f"mzf_boot: MZF longer than 80A5h refused ({r.get('error')})")
+        rd = emu.call("media_state").get("romdisk") or {}
+        check(rd.get("state") == "DISCONNECTED" and rd.get("mzf") is None, f"mzf_boot: refused MZF disconnects ({rd})")
+    finally:
+        emu.close()
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     try:
@@ -373,6 +534,9 @@ def main():
             old_snapshot(tmp)
             old_snapshot_srom0(tmp)
             mz1500_rom(tmp)
+            ini_connected_nofile(tmp)
+            mcp_connected_nofile(tmp)
+            mzf_boot(tmp)
     except TestFailure as e:
         print(f"FAIL: {e}")
         return 1
