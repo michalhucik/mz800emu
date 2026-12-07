@@ -40,8 +40,17 @@
  * | 2 | timeout |
  * | 3 | chyba emulátoru nebo voleb (jen při zadané automatizační volbě; jinak neplatná volba dál vrací 1) |
  * | 4 | rozjetí přehrávaného záznamu (`--exit-at-replay-end`, replay.h) |
- * | 5-63 | rezerva |
+ * | 5 | běh skončil, ale změny obrazu FDD nebo Quick Disku se nepodařilo uložit (media_exit.h; jen místo kódu 0) |
+ * | 6-63 | rezerva |
  * | 64-255 | volné pro `exit` z programu |
+ *
+ * Neuložená média při konci (rc-save E2b): úklid při konci emulace zkusí
+ * naposledy uložit obrazy FDD a Quick Disku (media_exit_at_exit()). Když se
+ * to u některého nepodaří, kód 0 se změní na 5; už přidělený nenulový kód
+ * (1 až 4, 64 až 255) zůstává, ten je konkrétnější. `result.json` zapsaný
+ * dřív se doplní (automation_on_media_unsaved()): pole `unsaved_media`,
+ * varování a `exit_code` = skutečný kód procesu, takže oba souhlasí.
+ * "Quit anyway" v dialogu GUI kód nemění (0, rozhodnutí 9 plánu).
  *
  * Vlákna: automation_cli_*() volá hlavní vlákno v main() před startem emu
  * vlákna; všechno ostatní jen emu vlákno.
@@ -65,6 +74,7 @@ extern "C"
 #define AUTOMATION_EXIT_TIMEOUT 2       /**< Vypršel `--timeout-*`. */
 #define AUTOMATION_EXIT_ERROR 3         /**< Chyba emulátoru nebo voleb. */
 #define AUTOMATION_EXIT_REPLAY_DESYNC 4 /**< Přehrávání záznamu se rozjelo (`--exit-at-replay-end`, replay.h). */
+#define AUTOMATION_EXIT_MEDIA_UNSAVED 5 /**< Změny obrazu FDD nebo Quick Disku se při konci nepodařilo uložit (media_exit.h); nahrazuje jen kód 0, i mimo automatizaci. */
 /** @} */
 
     /**
@@ -241,6 +251,36 @@ extern "C"
      * @return @c AUTOMATION_EXIT_ERROR v automatizačním režimu, jinak @p exit_value.
      */
     int automation_on_crash(int exit_value);
+
+    struct st_MEDIA_EXIT_REPORT;
+
+    /**
+     * @brief Doplní `result.json` o média, jejichž změny se při konci neuložila.
+     *
+     * Volá úklid při konci emulace po přípravě ukončení
+     * (media_exit_at_exit()), když zůstalo aspoň jedno neuložené médium
+     * (i vynechané podle konečného rozhodnutí uživatele).
+     * Mimo automatizaci, bez `--result-json` / `--automation-dir` a před
+     * zápisem výsledku nedělá nic. Jinak načte zapsaný `result.json` a doplní:
+     *  - `exit_code` = @p exit_code, skutečný kód procesu (po změně 0 na 5
+     *    v emulator.c). Výsledek mohl zapsat dřívější konec bez ukončení
+     *    procesu (např. `--timeout-frames` v `--mcp-pipe` nebo GUI) s jiným
+     *    kódem; po doplnění se JSON a kód procesu neliší;
+     *  - pole `unsaved_media`: objekt za každé médium (`medium`, `kind`,
+     *    `index`, `path`, `reason`, `data` = `rescued` | `older_copy` |
+     *    `lost`, `rescue_copy` nebo null, `discarded` = uživatel zvolil
+     *    konec bez uložení);
+     *  - jeden řádek do `warnings`.
+     * Ostatní pole zůstanou, jak je zapsal konec běhu (stav stroje, replay).
+     * Zápis jako am_write_result_file() (dočasný soubor + přejmenování);
+     * chyba čtení nebo zápisu jen řádek na stderr.
+     *
+     * @param r Výsledek přípravy (NULL nebo `count` == 0 = nic).
+     * @param exit_code Kód, kterým proces skončí (g_emulator_exit_value).
+     * @pre Emu vlákno v úklidu při konci emulace.
+     * @post Při zápisu je i interní kód automatizace roven @p exit_code.
+     */
+    void automation_on_media_unsaved(const struct st_MEDIA_EXIT_REPORT *r, int exit_code);
 
 #ifdef __cplusplus
 }

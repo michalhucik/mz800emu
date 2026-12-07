@@ -26,6 +26,9 @@
  *   znovu neukládá (media_unsaved_discarded()), takže se chyba neopakuje.
  *   Řádek o zahození jde na stderr až po provedeném zásahu
  *   (media_unsaved_discard_end() s `committed`), odmítnutý zásah nezahodil nic.
+ * - **Náhradní adresář obnovovacích kopií** (media_unsaved_rescue_dir()):
+ *   `<adresář profilu>/rescue` pro kopie obrazů, které vedle originálu
+ *   vytvořit nejde.
  * - **Pořadové číslo vložení** (media_unsaved_generation()): souhlas se
  *   zahozením platí pro médium, které dialog ukázal, ne pro mechaniku.
  *   Každé médium (druh a číslo) má čítač, který zvedá vrstva zařízení
@@ -323,6 +326,26 @@ extern "C"
      * @return true = při výslovném zahození médium změny už zahodilo.
      */
     bool media_unsaved_discarded(en_MEDIA_UNSAVED_KIND kind, int index);
+
+    /** @brief Podadresář profilu pro náhradní obnovovací kopie médií (media_unsaved_rescue_dir()). */
+#define MEDIA_UNSAVED_RESCUE_SUBDIR "rescue"
+
+    /**
+     * @brief Náhradní adresář obnovovacích kopií obrazů médií: `<adresář profilu>/rescue`.
+     *
+     * Bezpečné uložení obrazu FDD a Quick Disku (generic_driver_save_memory_safe())
+     * sem dá úplnou obnovovací kopii, když ji vedle originálu vytvořit nejde
+     * (plán rc-save, rozhodnutí 5). Adresář profilu = `cfg_dir` aplikace
+     * (sdlapp_paths_resolve_cfg(): výchozí adresář binárky, `--home-dir`,
+     * `--cfg-dir`); adresář se tu nevytváří (vytvoří ho až uložení, které ho
+     * potřebuje).
+     *
+     * @return Absolutní cesta v UTF-8 (g_free()), NULL = cesty aplikace nejsou
+     *         nastavené (pak uložení náhradu nezkusí).
+     * @note Cesty aplikace se nastavují při startu a pak nemění; volat smí
+     *       kterékoli vlákno.
+     */
+    char *media_unsaved_rescue_dir(void);
 
 #ifdef __cplusplus
 }

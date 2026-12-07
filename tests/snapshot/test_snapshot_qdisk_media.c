@@ -42,6 +42,7 @@
 #include "emulator/emulator.h"
 #include "device_request.h"
 #include "replay.h"
+#include "media_exit.h"
 #include "hw-generic/qdisk/qdisk.h"
 #include "hw-generic/unicard/unicard.h"
 
@@ -290,12 +291,19 @@ void test_other_disk_in_snapshot_eject(void)
 
 /**
  * @brief Ukončení emulátoru po načtení snapshotu s jiným Quick Diskem cizí soubor nepřepíše.
+ *
+ * Jako úklid při konci emulace: příprava ukončení (poslední pokus
+ * o uložení, media_exit_prepare()) a pak uvolnění bez ukládání
+ * (qdisk_release(), tělo qdisk_exit() bez uvolnění cest pro menu).
  */
 void test_other_disk_in_snapshot_exit(void)
 {
     prepare_other_disk_scenario(false);
 
-    qdisk_close(); /* tělo qdisk_exit() bez uvolnění cest pro menu */
+    st_MEDIA_EXIT_REPORT *r = g_new0(st_MEDIA_EXIT_REPORT, 1);
+    (void) media_exit_prepare(r);
+    g_free(r);
+    qdisk_release();
     assert_b_untouched();
     TEST_ASSERT_EQUAL_UINT(WRITE_BYTES, file_count(s_mzq_a, FILL));
 }

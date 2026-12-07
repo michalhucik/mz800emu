@@ -368,6 +368,7 @@ static int write_track_flush(st_WD279X *chip, struct st_FDDrive *drv)
     if (drv->handler.type == HANDLER_TYPE_MEMORY)
     {
         drv->handler.spec.memspec.updated = 1;
+        drv->handler.spec.memspec.change_count++;
     }
 
 #ifdef FDC_DIAG

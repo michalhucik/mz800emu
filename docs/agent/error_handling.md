@@ -205,7 +205,19 @@ compatibility and does **not** mean the ID is unknown.
   disk, the drive refers to another file), the command fails with an
   error starting `Unsaved changes:` that names the medium, the file and
   the reason (for example `can't write the file: Permission denied`);
-  nothing changes, the image and its changes stay. Fix the cause and
+  nothing changes, the image and its changes stay. A cached image is
+  saved through a recovery copy (`<name>.rescue-YYYYMMDD-HHMMSS[-N].<ext>`
+  next to the original, else in `<configuration directory>/rescue/`):
+  when the copy was written but the original failed, the reason ends
+  with `...; the file may be incomplete, a complete copy of the image is
+  in '<copy>'` (or `this attempt did not change the file` when the
+  original was not opened) - the copy is the current image, the original
+  may be short. When the copy failed, the original is unchanged and the
+  reason has no copy path (or `a rescue copy from an earlier failed save
+  is in '<copy>'`). A later successful save deletes the copy; a discard
+  (`discard_unsaved: true`) keeps the file on disk (stderr names it).
+  Exit without a dialog: `emulator://docs/unattended_runs`, section "Disk
+  images not saved at exit" (exit code 5, `unsaved_media`). Fix the cause and
   repeat, or pass `discard_unsaved: true`: only the changes of the
   medium the command closes (the slot's drive, the Quick Disk for
   `periph`) are discarded, stderr gets a line and the result has

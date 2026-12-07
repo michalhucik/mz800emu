@@ -363,6 +363,26 @@ mz_add_test(media-transitions
     LABELS   "emu;peripherals"
 )
 
+# Uložení obrazu FDD a Quick Disku přes obnovovací kopii (rc-save E2a):
+# vložená chyba v každé fázi kopie i originálu při vysunutí, výměně
+# a "Save and switch", pevný odkaz, soubor jen pro čtení, zahození.
+# Po revizi: náhradní kopie v <profil>/rescue, obnovení smazaného obrazu.
+mz_add_test(media-safe-save
+    TYPE     EMU
+    SOURCES  test_media_safe_save.c
+    LABELS   "emu;peripherals"
+)
+
+# Příprava ukončení (rc-save E2b): poslední pokus o uložení FDD a Quick Disku
+# s vloženou chybou (kopie shodná s pamětí, ztráta, starší kopie, Retry,
+# konečné rozhodnutí), uvolnění po neúspěšné přípravě neuloží znovu a kopii
+# nesmaže, požadavek z UI i během přehrávání, obrazy záznamu se neukládají.
+mz_add_test(media-exit
+    TYPE     EMU
+    SOURCES  test_media_exit.c
+    LABELS   "emu;peripherals"
+)
+
 # Záložní soubory RAM disků: relativní cesta (výchozí rd-<platforma>.dat)
 # se převádí vůči cfg_dir, ne vůči aktuálnímu adresáři procesu.
 mz_add_test(ramdisk-backup-path

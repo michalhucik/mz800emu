@@ -128,6 +128,7 @@ static int s_fdc_recent_hold = 0;
 /* Forward declarations: pomocné funkce implementované v Drives / Mount
  * sekci níže. */
 static void fdc_drive_close(st_FDC *fdc, unsigned drive_id);
+static void fdc_drive_close_ex(st_FDC *fdc, unsigned drive_id, int save);
 static int fdc_drive_flush_to_file(st_FDDrive *drv);
 static int fdc_find_other_holder(const st_FDC *fdc, unsigned drive_id, const st_FDC_FILEID *id, int writers_only);
 
@@ -582,12 +583,15 @@ void fdc_exit(void)
      * DSK obrazů (případně zavře FILE* u DIRECT módu). NEvoláme
      * `fdc_umount()` - ten by smazal INI klíče `<prefix>_fddX_dskpath`,
      * čímž by se persistovaný mount stav ztratil pro příští start.
-     * Lifecycle exit zavírá jen runtime stav. Pokrývá všechny instance. */
+     * Lifecycle exit zavírá jen runtime stav. Pokrývá všechny instance.
+     * Bez ukládání (rc-save E2b): poslední pokus o uložení udělala příprava
+     * ukončení (media_exit_at_exit()) a uvolnění nesmí znovu otevřít
+     * originál, který příprava možná nechala neúplný, ani smazat kopii. */
     for (unsigned n = 0; n < FDC_INSTANCE_COUNT; n++)
     {
         for (unsigned i = 0; i < FDC_NUM_DRIVES; i++)
         {
-            fdc_drive_close(&g_fdc[n], i);
+            fdc_drive_close_ex(&g_fdc[n], i, 0);
         }
     }
 }
@@ -842,6 +846,7 @@ static void fdc_repair_dsk_header(st_FDDrive *drv)
         /* Označ paměťový handler jako modifikovaný - při sync na FS
          * (pokud někdy bude implementován) se opravy propíší. */
         drv->handler.spec.memspec.updated = 1;
+        drv->handler.spec.memspec.change_count++;
     }
 }
 
@@ -968,12 +973,95 @@ static int fdc_drive_save_target_ok(const st_FDDrive *drv)
 }
 
 /**
+ * @brief Interní: bezpečně uloží kopii obrazu v paměti do jeho souboru.
+ *
+ * Společná operace synchronizace (fdc_drive_flush_to_file()) i výslovného
+ * uložení (fdc_drive_force_save_to_file()): generic_driver_save_memory_safe()
+ * zapíše nejdřív úplnou obnovovací kopii vedle originálu (když tam nejde,
+ * do `<adresář profilu>/rescue`, media_unsaved_rescue_dir()) a pak přepíše
+ * originál bez počátečního zkrácení. Originál smazaný za běhu vytvoří znovu
+ * jako nový soubor (GENERIC_DRIVER_SAVE_CREATE_MISSING; soubor, který
+ * mezitím vznikl jinak, nepřepíše), jak to slibuje
+ * fdc_drive_save_target_ok(). Kontroly, zda se smí zapisovat (režim,
+ * ochrana, vlastnictví souboru, cílový soubor), dělá volající.
+ *
+ * Úspěch: `memspec.updated` = 0 a kopie je smazaná. Selhání: `updated`
+ * zůstává, řádek na stderr a media_unsaved_note() s fází, chybou a cestou
+ * k úplné kopii, pokud zůstala (selhal přepis originálu; originál může být
+ * neúplný). Selhání kopie originál nezměnilo; zůstala-li úplná kopie
+ * z dřívějšího neúspěšného uložení, hlášení uvede i ji (nese starší stav).
+ * Selhala-li i náhradní kopie, hlášení uvede i její chybu.
+ *
+ * @param drv  Mechanika s platným paměťovým handlerem a neprázdným `filename`.
+ * @param what Popis operace pro stderr (anglicky, "flush", "force-save").
+ * @return 1 = obraz je celý v souboru, 0 = selhání.
+ * @pre Emu vlákno (nebo ukončování) pod device_state_lock() volajícího.
+ * @post `drv->rescue` popisuje výsledek (fdc_drive_rescue_path()).
+ */
+static int fdc_drive_save_image(st_FDDrive *drv, const char *what)
+{
+    char *fallback = media_unsaved_rescue_dir();
+    /* cíl prošel fdc_drive_save_target_ok(): soubor smazaný za běhu se smí znovu vytvořit */
+    if (EXIT_SUCCESS == generic_driver_save_memory_safe(&drv->handler, drv->filename, fallback,
+                                                        GENERIC_DRIVER_SAVE_CREATE_MISSING, &drv->rescue))
+    {
+        g_free(fallback);
+        drv->handler.spec.memspec.updated = 0;
+        return 1;
+    }
+    const int err = drv->rescue.fail_errno;
+    const char *phase = generic_driver_save_phase_name(drv->rescue.fail_phase);
+    const char *rescue = generic_driver_rescue_path(&drv->rescue);
+    const int orig_touched = (drv->rescue.fail_phase >= GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN) ? 1 : 0;
+    /* selhala i kopie v náhradním adresáři: dopsat do hlášení */
+    char *fb_note = (drv->rescue.fallback_phase != GENERIC_DRIVER_SAVE_PHASE_NONE)
+        ? g_strdup_printf("; a rescue copy in '%s' failed too (%s: %s)", fallback ? fallback : "",
+                          generic_driver_save_phase_name(drv->rescue.fallback_phase),
+                          g_strerror(drv->rescue.fallback_errno))
+        : g_strdup("");
+    if (rescue && !orig_touched)
+    {
+        /* nová kopie selhala, originál tento pokus nezměnil; starší úplná
+         * kopie z dřívějšího neúspěšného uložení zůstala */
+        fprintf(stderr, "fdc: failed to %s DSK image '%s' of FDD %d (%s: %s%s); this attempt did not change the file, "
+                        "a rescue copy from an earlier failed save is in '%s'\n",
+                what, drv->filename, fdc_drive_global_no(drv), phase, g_strerror(err), fb_note, rescue);
+        media_unsaved_note(MEDIA_UNSAVED_KIND_FDD, fdc_drive_global_no(drv), drv->filename,
+                           "can't write the file: %s (%s%s); a rescue copy from an earlier failed save is in '%s'",
+                           g_strerror(err), phase, fb_note, rescue);
+    }
+    else if (rescue)
+    {
+        /* originál se neotevřel = beze změny; jinak může být neúplný */
+        const char *state = (drv->rescue.fail_phase == GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN)
+                                ? "this attempt did not change the file" : "the file may be incomplete";
+        fprintf(stderr, "fdc: failed to %s DSK image '%s' of FDD %d (%s: %s); %s, "
+                        "a complete copy of the image is in '%s'\n",
+                what, drv->filename, fdc_drive_global_no(drv), phase, g_strerror(err), state, rescue);
+        media_unsaved_note(MEDIA_UNSAVED_KIND_FDD, fdc_drive_global_no(drv), drv->filename,
+                           "can't write the file (%s: %s); %s, a complete copy of the image is in '%s'",
+                           phase, g_strerror(err), state, rescue);
+    }
+    else
+    {
+        fprintf(stderr, "fdc: failed to %s DSK image '%s' of FDD %d (%s: %s%s); the file is unchanged\n",
+                what, drv->filename, fdc_drive_global_no(drv), phase, g_strerror(err), fb_note);
+        media_unsaved_note(MEDIA_UNSAVED_KIND_FDD, fdc_drive_global_no(drv), drv->filename,
+                           "can't write the file: %s (%s%s)", g_strerror(err), phase, fb_note);
+    }
+    g_free(fb_note);
+    g_free(fallback);
+    return 0;
+}
+
+/**
  * @brief Pokud byl obsah DSK obrazu v paměti modifikován, ulož ho zpět
  *        do původního souboru.
  *
  * Podle storage mode:
- *  - CACHED: save_memory přepíše soubor obsahem RAM bufferu (úspěch jen při
- *    úplném zápisu, fflush() i fclose(), E28 N25)
+ *  - CACHED: fdc_drive_save_image() zapíše obsah RAM bufferu bezpečnou
+ *    operací (úplná obnovovací kopie, pak přepis originálu bez počátečního
+ *    zkrácení; úspěch jen při úplném zápisu, synchronizaci a zavření)
  *  - DIRECT: dopíše vyrovnávací paměť stdio do souboru (fflush(), E28 N23):
  *    předání souboru jinému médiu musí mít zápisy fyzicky v souboru
  *  - DISCARD: no-op (změny se zahodí - úmysl)
@@ -1016,18 +1104,7 @@ static int fdc_drive_flush_to_file(st_FDDrive *drv)
     if (!fdc_drive_save_target_ok(drv))
         return 0; /* jiný soubor, než ze kterého byl obraz načten */
 
-    errno = 0;
-    if (EXIT_SUCCESS != generic_driver_save_memory(&drv->handler, drv->filename))
-    {
-        const int err = errno;
-        fprintf(stderr, "%s(%d): failed to flush DSK image '%s' to file\n",
-                __FILE__, __LINE__, drv->filename);
-        media_unsaved_note(MEDIA_UNSAVED_KIND_FDD, fdc_drive_global_no(drv), drv->filename,
-                           "can't write the file: %s", err ? g_strerror(err) : "unknown error");
-        return 0;
-    }
-    drv->handler.spec.memspec.updated = 0;
-    return 1;
+    return fdc_drive_save_image(drv, "flush");
 }
 
 int fdc_sync_drive(st_FDC *fdc, unsigned drive_id)
@@ -1158,14 +1235,14 @@ int fdc_drive_force_save_to_file(st_FDC *fdc, unsigned drive_id)
     }
     if (!fdc_drive_save_target_ok(drv))
         return 0; /* jiný soubor, než ze kterého byl obraz načten */
-    if (EXIT_SUCCESS != generic_driver_save_memory(&drv->handler, drv->filename))
-    {
-        fprintf(stderr, "%s(%d): failed to force-save DSK image '%s' to file\n",
-                __FILE__, __LINE__, drv->filename);
-        return 0;
-    }
-    drv->handler.spec.memspec.updated = 0;
-    return 1;
+    return fdc_drive_save_image(drv, "force-save");
+}
+
+const char *fdc_drive_rescue_path(st_FDC *fdc, unsigned drive_id)
+{
+    if (!fdc || drive_id >= FDC_NUM_DRIVES)
+        return NULL;
+    return generic_driver_rescue_path(&fdc->drive[drive_id].rescue);
 }
 
 /**
@@ -1190,19 +1267,28 @@ static void fdc_drive_note_medium_change(const st_FDC *fdc, unsigned drive_id)
 /**
  * @brief Interní: zavře otevřený handler a vyresetuje mount stav mechaniky.
  *
- * Pokud je `handler_valid != 0`, před close flushne modifikace zpět do
- * souboru (CACHED mode) a zavolá generic_driver_close() (uvolní RAM
- * buffer / file handle). Následně vynuluje filename, geometrii a všechny
- * stavové flagy. UI notifikaci NEVOLÁ - to je odpovědnost volajícího.
+ * Pokud je `handler_valid != 0` a @p save je nenulové, před close flushne
+ * modifikace zpět do souboru (CACHED mode, fdc_drive_flush_to_file()); pak
+ * zavolá generic_driver_close() (uvolní RAM buffer / file handle; DIRECT
+ * při fclose() dopíše vyrovnávací paměť stdio). Následně vynuluje
+ * filename, geometrii a všechny stavové flagy. UI notifikaci NEVOLÁ - to je odpovědnost volajícího.
  * Mechanika, která něco držela (handler, `mounted` nebo jméno), dostane
  * novou generaci média (fdc_drive_note_medium_change()).
+ * Obnovovací kopii z neúspěšného uložení (`rescue`) zapomene a soubor kopie
+ * nechá na disku; jeho cestu vypíše na stderr. Výsledek uložení při
+ * zavření se zahazuje: zásahy uživatele (vysunutí, výměna, režim) ukládají
+ * předem (fdc_drive_save_before_release()) a odmítnou se, když to nejde; ukončení
+ * ukládá v přípravě (media_exit_prepare()) a uvolňuje bez uložení
+ * (fdc_exit(), @p save = 0).
  *
  * Idempotentní - opakované volání na již umounted drive je no-op.
  *
  * @param fdc instance FDC řadiče (NULL = no-op).
  * @param drive_id index mechaniky (0..FDC_NUM_DRIVES-1).
+ * @param save 1 = před zavřením uložit změny (fdc_drive_flush_to_file());
+ *             0 = jen uvolnit (kopii v paměti zahodit bez pokusu o zápis).
  */
-static void fdc_drive_close(st_FDC *fdc, unsigned drive_id)
+static void fdc_drive_close_ex(st_FDC *fdc, unsigned drive_id, int save)
 {
     if (!fdc || drive_id >= FDC_NUM_DRIVES)
         return;
@@ -1216,9 +1302,11 @@ static void fdc_drive_close(st_FDC *fdc, unsigned drive_id)
     if (drv->handler_valid)
     {
         /* Před close flushni modifikace zpět do souboru - jinak by změny
-         * z WRITE SECTOR / WRITE TRACK byly při unmount nebo exitu emu
-         * ztracené (memory_driver_close_cb jen uvolní RAM buffer). */
-        (void)fdc_drive_flush_to_file(drv);
+         * z WRITE SECTOR / WRITE TRACK byly při unmount ztracené
+         * (memory_driver_close_cb jen uvolní RAM buffer). Při ukončení
+         * uložila změny už příprava ukončení (save = 0). */
+        if (save)
+            (void)fdc_drive_flush_to_file(drv);
         generic_driver_close(&drv->handler);
         drv->handler_valid = 0;
     }
@@ -1235,6 +1323,13 @@ static void fdc_drive_close(st_FDC *fdc, unsigned drive_id)
     drv->cfg_keep = 0;
     drv->force_discard = 0;
     fdc_fileid_clear(&drv->fileid);
+    /* Obnovovací kopie patří zavřenému obrazu: zapomenout ji (soubor zůstává,
+     * jsou v něm zachráněná data), aby ji uložení jiného obrazu nepoužilo
+     * ani nesmazalo. */
+    if (generic_driver_rescue_path(&drv->rescue))
+        fprintf(stderr, "fdc: FDD %d: the complete copy of the image from the last failed save stays in '%s'\n",
+                FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id), generic_driver_rescue_path(&drv->rescue));
+    generic_driver_rescue_forget(&drv->rescue);
     drv->storage_mode = FDC_STORAGE_CACHED;
     drv->geometry_valid = 0;
     memset(&drv->geometry, 0, sizeof(drv->geometry));
@@ -1242,6 +1337,20 @@ static void fdc_drive_close(st_FDC *fdc, unsigned drive_id)
      * a další open ji přepíše. */
     if (had_medium)
         fdc_drive_note_medium_change(fdc, drive_id);
+}
+
+/**
+ * @brief Interní: zavře obraz mechaniky a předtím uloží změny (fdc_drive_close_ex() se save = 1).
+ *
+ * Cesta vysunutí, výměny, nového otevření, odpojení a nasazení obrazu
+ * replay; ukončení emulátoru uvolňuje bez uložení (fdc_exit()).
+ *
+ * @param fdc instance FDC řadiče (NULL = no-op).
+ * @param drive_id index mechaniky (0..FDC_NUM_DRIVES-1).
+ */
+static void fdc_drive_close(st_FDC *fdc, unsigned drive_id)
+{
+    fdc_drive_close_ex(fdc, drive_id, 1);
 }
 
 /**

@@ -207,19 +207,43 @@ uint32_t device_request_submit_while_recording(const char *name, device_request_
                                                const st_DEVICE_REQ_ARGS *args);
 
 /**
+ * @brief Zařadí zásah, který pracuje jen se soubory hostitele, ne se stavem stroje.
+ *
+ * Jako device_request_submit() (pořadí, zámek stavu zařízení, výsledek), ale
+ * zásah se provede i za záznamu a přehrávání vstupů (DEVICE_REQ_REJECTED_REPLAY
+ * nevrací), není akcí uživatele nad strojem (nepřepíše last_user_action),
+ * nezvedne revizi stavu a nepřeruší osu historie. Pro uložení obrazů médií do
+ * jejich souborů před ukončením (media_exit_request()): zápis souboru stav
+ * emulovaného stroje nemění. Seznam výslovného zahození (`args.discard`) se
+ * vyprázdní jako u device_request_submit().
+ *
+ * @param name Název zásahu (statický řetězec, ukládá se jen ukazatel).
+ * @param fn   Funkce zásahu (nesmí být NULL); nesmí měnit stav stroje,
+ *             vložená média (vysunout, vyměnit) ani nic, co čte záznam vstupů.
+ * @param args Argumenty, zkopírují se; smí být NULL (= nulové argumenty).
+ * @return Pořadové číslo zásahu (od 1); 0 při `fn` == NULL (nezařazeno).
+ *
+ * @note Libovolné vlákno (typicky UI). Nečeká na provedení.
+ */
+uint32_t device_request_submit_host(const char *name, device_request_fn_t fn,
+                                    const st_DEVICE_REQ_ARGS *args);
+
+/**
  * @brief Provede čekající zásahy (emu vlákno).
  *
  * Bez čekajícího zásahu jedno atomické čtení. Jinak zkusí zámek stavu
  * zařízení; když ho drží UI, vrátí se a zásahy provede další volání.
  * Zásahy se provádějí v pořadí zařazení; při aktivním replay se
- * neprovedou (DEVICE_REQ_REJECTED_REPLAY). Zásah s výslovným zahozením,
+ * neprovedou (DEVICE_REQ_REJECTED_REPLAY; zásah hostitele
+ * device_request_submit_host() ano). Zásah s výslovným zahozením,
  * jehož souhlas patří jinému vložení média, než je dnes vložené
  * (media_unsaved_allow_current() pod zámkem stavu zařízení těsně před
  * voláním funkce), se neprovede (DEVICE_REQ_REJECTED_MEDIA_CHANGED, řádek
  * na stderr): funkce zásahu se nezavolá, revize stavu se nezvedne a osa
  * historie se nepřeruší. Odmítnutí kvůli neuložitelným změnám zachytí
  * s podkladem dialogu i generaci média (st_DEVICE_REQ_UNSAVED). Výsledek každého zásahu se
- * zařadí do fronty výsledků. Provedený zásah (mimo zásahy jen pro data UI)
+ * zařadí do fronty výsledků. Provedený zásah (mimo zásahy jen pro data UI
+ * a zásahy hostitele)
  * přeruší osu historie řezem `device_changed`; zásah
  * device_request_submit_while_recording() ne (osa jeho účinek zachytí).
  *

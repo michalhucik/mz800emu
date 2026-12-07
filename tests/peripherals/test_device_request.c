@@ -11,6 +11,10 @@
  *  - při aktivním replay se zásah neprovede (DEVICE_REQ_REJECTED_REPLAY),
  *  - zásah jen pro data UI (device_request_submit_ui_data()) revizi stavu
  *    nezvedne,
+ *  - zásah hostitele (device_request_submit_host()) se provede i při
+ *    přehrávání, revizi stavu nezvedne, osu historie nepřeruší (řez
+ *    `device_changed`) a nepřepíše poslední akci uživatele (last_user_action);
+ *    běžný zásah totéž dělá (kontrola, že měření funguje),
  *  - když UI drží zámek stavu zařízení, poll nic neprovede a zásahy počkají,
  *  - nevyzvednutých výsledků je nejvýš DEVICE_REQUEST_RESULTS_MAX,
  *  - device_request_clear() zahodí čekající zásahy i výsledky.
@@ -26,6 +30,10 @@
 #include "device_request.h"
 #include "replay.h"
 #include "state_rev.h"
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+#include "debugger/dbgapi_cmdrq.h"
+#include "debugger/dbgapi_emu.h"
+#endif
 
 
 /** @brief Počet volání testovací funkce zásahu. */
@@ -164,6 +172,104 @@ void test_rejected_while_replay_active(void)
 
 
 /**
+ * @brief Počet řezů osy historie od startu procesu (replay_hist_get_status()).
+ * @return st_REPLAY_HIST_STATUS.cuts.
+ */
+static uint32_t hist_cuts(void)
+{
+    st_REPLAY_HIST_STATUS st;
+    replay_hist_get_status(&st);
+    return st.cuts;
+}
+
+/**
+ * @brief Jméno poslední akce uživatele ("" bez akce nebo bez debuggeru).
+ * @param out Buffer (DBGAPI_USER_ACTION_KIND_MAX).
+ */
+static void last_action(char out[48])
+{
+    out[0] = '\0';
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    (void) dbgapi_get_last_user_action_kind(out, 48, NULL);
+#endif
+}
+
+/**
+ * @brief Zásah hostitele: provede se i při přehrávání, bez revize stavu, řezu osy a akce uživatele.
+ *
+ * Osa historie běží (replay_hist_config() jako MCP `history_config`, start
+ * v replay_on_paused()); řez se projeví až v dalším replay_on_paused().
+ * Běžný zásah na začátku ověří, že revize, řez i akce uživatele jdou změřit.
+ */
+void test_host_request_keeps_state(void)
+{
+    char err[160];
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    /* poslední akce uživatele se zapisuje až po dbgapi_init() */
+    dbgapi_init(&g_dbgapi_cmdrq_queue);
+#endif
+    TEST_ASSERT_NULL_MESSAGE(replay_hist_config(1, 0, 0, false, -1, err, sizeof(err)), err);
+    replay_on_paused();
+    st_REPLAY_HIST_STATUS st;
+    replay_hist_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.active, st.reason);
+
+    /* kontrola měření: běžný zásah revizi zvedne, osu přeruší a zapíše akci */
+    uint64_t rev0 = g_state_rev;
+    uint32_t cuts0 = hist_cuts();
+    char act[48];
+    device_request_submit("user_req", test_fn, NULL);
+    device_request_poll();
+    replay_on_paused();
+    TEST_ASSERT_EQUAL_UINT64(rev0 + 1, g_state_rev);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(cuts0 + 1, hist_cuts(), "a user request cuts the history axis");
+    replay_hist_get_status(&st);
+    TEST_ASSERT_EQUAL_STRING("device_changed", st.begin_reason);
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    last_action(act);
+    TEST_ASSERT_EQUAL_STRING("user_req", act);
+#endif
+
+    /* zásah hostitele */
+    rev0 = g_state_rev;
+    cuts0 = hist_cuts();
+    uint32_t s = device_request_submit_host("host_req", test_fn, NULL);
+    TEST_ASSERT_NOT_EQUAL_UINT32(0, s);
+    TEST_ASSERT_EQUAL_UINT32(0, device_request_submit_host("none", NULL, NULL));
+    device_request_poll();
+    replay_on_paused();
+    TEST_ASSERT_EQUAL_INT(2, s_calls);
+    TEST_ASSERT_EQUAL_UINT64_MESSAGE(rev0, g_state_rev, "a host request does not change the machine state");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(cuts0, hist_cuts(), "a host request does not cut the history axis");
+    replay_hist_get_status(&st);
+    TEST_ASSERT_TRUE(st.active);
+    last_action(act);
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("user_req", act, "a host request is not a user action");
+#endif
+    st_DEVICE_REQ_RESULT res;
+    while (device_request_take_result(&res) && res.seq != s) {}
+    TEST_ASSERT_EQUAL_UINT32(s, res.seq);
+    TEST_ASSERT_EQUAL_INT(DEVICE_REQ_DONE, res.status);
+
+    TEST_ASSERT_NULL_MESSAGE(replay_hist_config(0, 0, 0, false, -1, err, sizeof(err)), err);
+    replay_on_paused();
+
+    /* při přehrávání se provede (ostatní zásahy odmítne) */
+    g_replay_mode = REPLAY_MODE_PLAYING;
+    s = device_request_submit_host("host_req", test_fn, NULL);
+    device_request_poll();
+    TEST_ASSERT_EQUAL_INT(3, s_calls);
+    TEST_ASSERT_TRUE(device_request_take_result(&res));
+    TEST_ASSERT_EQUAL_UINT32(s, res.seq);
+    TEST_ASSERT_EQUAL_INT(DEVICE_REQ_DONE, res.status);
+#ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
+    dbgapi_destroy(&g_dbgapi_cmdrq_queue);
+#endif
+}
+
+
+/**
  * @brief Zásah jen pro data UI (device_request_submit_ui_data()) se provede,
  *        ale revizi stavu nezvedne; při replay se odmítne jako jiné zásahy.
  */
@@ -271,6 +377,7 @@ int main(void)
     RUN_TEST(test_args_are_copied);
     RUN_TEST(test_rejected_while_replay_active);
     RUN_TEST(test_ui_data_request_keeps_state_rev);
+    RUN_TEST(test_host_request_keeps_state);
     RUN_TEST(test_state_lock_defers_execution);
     RUN_TEST(test_results_are_capped);
     RUN_TEST(test_clear_drops_everything);

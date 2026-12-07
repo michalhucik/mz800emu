@@ -77,7 +77,11 @@ the emulator as `mz800emu.exe --headless --mcp-tcp-port=<port> --run-mzf
 
 The emu instance lifetime is tied to the MCP session lifetime:
 
-- The client ends the session - emu gets EOF and exits.
+- The client ends the session - emu gets EOF and exits. Before that it
+  makes a last attempt to save floppy and Quick Disk images with unsaved
+  changes; the process exit code is the emulator's code unchanged: 0, or
+  5 when an image could not be saved (stderr lines `[EXIT]` name the file
+  and the recovery copy, see [Exit codes](headless-mode.md#exit-codes)).
 - The client opens a new session - the Python wrapper spawns a new
   emu instance.
 

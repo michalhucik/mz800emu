@@ -571,7 +571,10 @@ přehrání záznamu vstupů), stav pásky se po výběru souboru zkontroluje
 znovu: když mezitím začalo nahrávání nebo páska dostala neuložené změny,
 emulátor se zeptá znovu. Zprávy, které přijdou během takového dotazu,
 počkají a ukážou se po něm. Když je při zavření okna otevřené menu nebo
-jiný dialog, dotaz se ukáže hned po jeho zavření.
+jiný dialog, dotaz se ukáže hned po jeho zavření. Po dotazu na pásku
+emulátor při zavření okna ještě uloží obrazy disket a Quick Disku; ty,
+které uložit nejde, ukáže v okně **Disk images not saved** (viz
+README.md, oddíl Ukončení s neuloženými obrazy).
 
 Ukončení emulátoru bez okna (headless, přes MCP, automatizace) změny
 zahodí s varováním v logu. Nástroje MCP a příkazová řádka se neptají:

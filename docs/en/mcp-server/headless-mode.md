@@ -107,10 +107,33 @@ a run that must not reach the network with the environment variable
 | 2 | timeout |
 | 3 | error of the emulator or of the options (invalid option, missing file) |
 | 4 | a replay played back with `--exit-at-replay-end` differs from the recording (`replay_desync`, see [../replay.md](../replay.md)) |
+| 5 | the run ended, but the changes of a floppy or Quick Disk image could not be saved to its file (see below) |
 | 64-255 | free for codes written by the program (`--exit-on-out`, `exit Value`) |
 
 Code 3 for an invalid option is used only when an unattended-run option is
 given; otherwise an invalid option returns 1 as before.
+
+When the emulator ends, it makes a last attempt to save the floppy and
+Quick Disk images with unsaved changes (cached mode), the same safe save
+as everywhere else: a complete recovery copy
+`<name>.rescue-YYYYMMDD-HHMMSS[-N].<extension>` next to the original (or in
+the subdirectory `rescue` of the configuration directory) first, then the
+original (see [README.md](../README.md), section Saving a floppy or Quick
+Disk image). It never waits for a dialog. For each image that could not be
+saved stderr gets lines starting with `[EXIT]`: the file and the error, and
+where the data are - "the complete current image was saved to '<copy>';
+open this file next time", "an older copy from an earlier failed save is in
+'<copy>'" (the new data are lost) or "the new data cannot be saved and is
+lost (no copy could be written)"; then a summary line `[EXIT] N
+medium/media with unsaved changes, exit code K`. Code 5 is used only
+instead of 0: a code the run already has (1-4, 64-255) stays, and the
+unsaved images are only in stderr and in the result file. This applies to
+every way of ending without a person deciding: `--headless`, an MCP session
+(`--mcp-pipe` returns the emulator's code unchanged, also 5), Ctrl+C and
+the end of `--record-frames`. In the GUI, closing the window shows the
+**Disk images not saved** window instead (see [README.md](../README.md),
+section Quitting with unsaved images); its **Quit anyway** and **Quit**
+end with code 0.
 
 An internal error of the emulator in `--headless` never waits on an error
 dialog: the emulator writes one line starting with `MZFATAL` to stderr and
@@ -208,6 +231,18 @@ line).
 - After an error before the emulation starts (invalid option), the file
   has only `schema`, `emulator`, `reason`, `exit_code`, `message`,
   `trigger`, `replay`, `artifacts`, `inputs` and `warnings`.
+- `unsaved_media`: only when a floppy or Quick Disk image could not be
+  saved at the end. The result file written when the run ended is
+  completed then: `exit_code` is the real exit code of the process (5
+  instead of 0), `warnings` gets the line "N medium/media with unsaved
+  changes at exit (see unsaved_media)" and `unsaved_media` is a list of
+  objects `medium` (`"FDD 0"`, `"Quick Disk"`), `kind` (`fdd` / `qd`),
+  `index`, `path`, `reason` (the save error), `data` (`rescued` = the
+  complete current image is in `rescue_copy`, `older_copy` = `rescue_copy`
+  has only an older state from an earlier failed save, `lost` = no copy),
+  `rescue_copy` (path or `null`) and `discarded` (`true` = the user chose
+  **Quit anyway** or **Quit** in the GUI for this image). Without an unsaved image the
+  key is missing.
 
 On Windows the standard build has no console output, so the result file
 is the reliable channel for a CI job.

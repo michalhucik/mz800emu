@@ -550,8 +550,10 @@ program sees (also MOUNT with an empty name) and the drive stays with the
 user. The unit configuration MOUNT wrote to the SD card stays (as in the
 firmware): the card tries it again at its next power-on. Firmware
 uc1 leaves the drive too, the error is only on the console. When the
-emulator exits, a save error is only reported (console); no window with
-a choice is offered.
+emulator exits, a save error of a RAM disk is only reported (console);
+floppy and Quick Disk images that cannot be saved are shown in the **Disk
+images not saved** window when the window is closed (see Quitting with
+unsaved images below).
 
 A RAM disk has no write protection, so it does not get a file another medium
 already writes to. The emulator refuses an MZ-1R18 or Pezik choice in the menu
@@ -567,6 +569,157 @@ has a line about each refusal and yield. The emulator shows the state too:
 the Memory Disk menu shows a yielded MZ-1R18 or Pezik (a Pezik also in the
 Pezik Settings window), the Unicard menu a refused image and a yielded RAM
 disk of the card.
+
+### Saving a floppy or Quick Disk image
+
+The emulator saves a floppy or Quick Disk image in cached mode (also
+**Save and switch** from discard mode) so that a write error never leaves
+only a damaged file:
+
+1. First it writes the whole image from memory to a new file next to the
+   original, the recovery copy `<name>.rescue-YYYYMMDD-HHMMSS.<extension>`
+   (date and time of the save; when a file of that name exists already,
+   `-1`, `-2` ... is added), for example `game.rescue-20261207-165908.dsk`.
+   The copy keeps the extension of the original, so the file chooser shows
+   it among images of the same kind. The copy counts only when it was
+   written to the disk completely and closed without an error.
+2. When the copy cannot be created or written next to the original (a
+   read-only directory, a full disk), it is written with the same name to
+   the subdirectory `rescue` of the configuration directory (the program
+   directory by default, otherwise `--home-dir` or `--cfg-dir`); the
+   subdirectory is created when it is needed. When that fails too, the
+   save ends with an error and the original stays as it was.
+3. Only then it overwrites the original: without truncating it first and
+   in place (the file is not deleted or renamed, hard links and file
+   permissions stay), at the end it truncates it to the image length if
+   it is longer. A deleted original is created again.
+4. When the original was written completely and closed without an error,
+   the copy is deleted.
+
+A save therefore needs free space for one more complete copy of the
+image. Direct mode writes straight to the file and makes no copy.
+
+When writing the original fails, the copy stays and the emulator reports
+the error with its path: "a complete copy of the image is in '<path>'".
+The message also says whether this attempt left the original unchanged
+("this attempt did not change the file") or whether it may be incomplete
+("the file may be incomplete"). The changes stay in memory as unsaved,
+the emulator refuses ejecting or replacing the image and the **Unsaved
+changes** window shows the path of the copy in the error (see Unsaved
+changes above). The next save after you remove the cause (free space,
+allow writing) writes the newest data to the original and deletes the
+copy; when the image has not changed meanwhile, it uses the same copy.
+When even writing the copy fails (also in the configuration directory),
+the message names both errors and the original stays unchanged.
+
+A copy left after an error is not deleted on eject without saving
+(**Eject without saving**), on replacing or closing the image or when
+the emulator exits: it stays on the disk and the console has a line with
+its path. Delete it yourself when you have recovered the data or no
+longer need it.
+
+### Quitting with unsaved images
+
+When floppies or the Quick Disk have unsaved changes when you close the
+emulator window, the emulator pauses the emulation and tries to save them
+all. When that takes longer, it shows the **Quitting** window with the
+message "Saving disk images..." and the button **Cancel quit**. When the
+tape has unsaved changes too, it asks about the tape first (see
+devices/cmt.md) and saves the floppies after that. When saving succeeds,
+the emulator quits as before.
+
+When an image cannot be saved, the **Disk images not saved** window
+appears. For each such medium (Floppy drive FDD n, Quick Disk) it shows:
+
+- **File** - the image file,
+- **Error** - the save error,
+- **Data** - where the current data are: complete in the recovery copy
+  ("The current image is complete in the recovery copy below. Open the
+  copy next time: the original file may be incomplete."), the copy holds
+  only an older state from an earlier failed save ("... holds an older
+  state from an earlier failed save."), or nowhere ("... could not be
+  saved anywhere and no copy exists."),
+- **Recovery copy** - the path of the recovery copy, when there is one,
+- **Save as...** - saves the whole current image to another file; after
+  success the medium has the row **Saved as** with the path.
+
+Buttons:
+
+- **Retry** - tries again to save all media to their files (for example
+  after freeing space or closing a program that locked the file). When
+  everything is saved, the emulator quits and deletes the copies;
+  otherwise the window shows what still cannot be saved.
+- **Save as...** (of a medium) - opens the file chooser in the directory
+  of the original with the proposed name `<name>-saved.<extension>`. The
+  image is written to a temporary file next to the target first and
+  replaces the target only when it is complete and verified; when that
+  fails, the target stays as it was and the medium shows the error "Save
+  as failed: ...". The original, the path in the settings and the unsaved
+  changes flag do not change: at the next start the emulator inserts the
+  original file again, so open the saved file yourself. A target is
+  refused when it is the original or the recovery copy of a medium, a file
+  of another inserted medium (floppy, Quick Disk, RAM disk backup, tape,
+  IDE8 image, printer output), a file in the SD card of a connected
+  Unicard, or a file that Save as of another medium wrote during the same
+  quit.
+- **Cancel quit** (also Esc) - the emulator does not quit, the media stay
+  inserted with their changes and the emulation continues (when quitting
+  paused it).
+- **Quit anyway** - quits without another attempt to save the media the
+  window showed. Their data stay only in a recovery copy (Data:
+  complete), an older copy has only an older state and changes without a
+  complete copy are lost. The message above the buttons sums this up.
+
+When you save all media with **Save as...**, the buttons are only
+**Cancel quit** and **Quit**. **Quit** and **Quit anyway** apply only to
+the media in the window as they were shown: when a medium is replaced
+meanwhile or a program writes to it again (the emulation was started
+for example over MCP), the emulator tries to save it again when it quits
+and reports an error on the console. The console has a line starting
+with `[EXIT]` about every step.
+
+When the window is closed while an input replay plays, the emulator stops
+the playback first ("Stopping replay playback...") and then saves your
+media. When the playback cannot be stopped, the window shows the reason
+with the buttons **Retry** and **Cancel quit**.
+
+Quitting without a window (`--headless`, MCP, unattended runs, Ctrl+C in
+the console) does not ask: the emulator makes the same last attempt to
+save the media, prints for each unsaved medium the file, the error and the
+path of the copy (or that the data are lost) on the console and ends with
+exit code 5 instead of 0 (see [Unattended
+runs](mcp-server/headless-mode.md#unattended-runs)). After **Quit anyway**
+and **Quit** in the window the exit code is 0. RAM disks (MZ-1R18, Pezik)
+and the second Quick Disk drive of the Unicard are not part of this
+window.
+
+### Recovering data from a recovery copy
+
+A recovery copy is the complete image of the medium at the moment of the
+save. You find it:
+
+- in the error message (the Unsaved changes window, row Error) and in the
+  Disk images not saved window (row Recovery copy),
+- on the console (the `[EXIT]` lines when quitting and the "stays in"
+  line after an eject without saving),
+- next to the original as `<name>.rescue-YYYYMMDD-HHMMSS[-N].<extension>`,
+  or in the subdirectory `rescue` of the configuration directory.
+
+Steps:
+
+1. The copy shown by the last message is the one to use. When several
+   copies of the same image are left, the newest state is in the one with
+   the latest date and time in its name. A copy the Disk images not saved
+   window describes as an older state does not have the current data.
+2. You can insert the copy into the drive right away (Mount, Recent) and
+   work with it as with an image.
+3. To put it in place of the original, eject the image or quit the
+   emulator (an inserted image could be written to the original again),
+   rename or delete the original and rename the copy to the name of the
+   original. An original after the error "the file may be incomplete" is
+   usually incomplete; do not use it until you have checked the data.
+4. The emulator does not delete copies left after an error. Delete the
+   remaining copies when you have recovered the data.
 
 ## Unicard
 

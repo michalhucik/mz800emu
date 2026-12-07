@@ -2687,6 +2687,12 @@ vložený obraz (ten navíc nechá obraz v mechanice, když nový soubor existuj
 ale nejde otevřít) a pro `emu_periph_attach` / `emu_periph_detach`
 s `kind="qd"`.
 
+Obraz v režimu cached se ukládá přes obnovovací kopii (viz
+[README.md](../README.md), oddíl Uložení obrazu diskety a Quick Disku).
+Když se kopie zapsala, ale originál ne, důvod v chybě končí "a complete
+copy of the image is in '<kopie>'": kopie je aktuální obraz a zůstane na
+disku i po `discard_unsaved=true`.
+
 ### `emu_media_state`
 
 Snapshot stavu všech 11 slotů.

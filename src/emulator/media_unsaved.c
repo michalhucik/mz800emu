@@ -13,6 +13,9 @@
 
 #include <glib.h>
 
+#include "main.h"                        /* g_sdlapp (adresář profilu) */
+#include "libs/sdlapp/sdlapp_paths.h"
+
 
 /** @brief Zámek záznamu posledního selhání a čítačů generací (statický GMutex nepotřebuje init). */
 static GMutex s_lock;
@@ -272,4 +275,11 @@ bool media_unsaved_discarded(en_MEDIA_UNSAVED_KIND kind, int index)
 {
     if (!s_discarding || (unsigned) kind >= MEDIA_UNSAVED_KIND_COUNT) return false;
     return (s_discarded[kind] & media_unsaved_bit(index)) ? true : false;
+}
+
+
+char *media_unsaved_rescue_dir(void)
+{
+    if (!g_sdlapp || !g_sdlapp->paths || !g_sdlapp->paths->cfg_dir) return NULL;
+    return sdlapp_paths_resolve_cfg(g_sdlapp->paths, MEDIA_UNSAVED_RESCUE_SUBDIR);
 }

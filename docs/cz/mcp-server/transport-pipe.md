@@ -74,7 +74,11 @@ nástrojem `emu_set_speed`. Kdo potřebuje `--run-mzf` přímo z příkazové
 
 Lifetime emu instance je svázaný s lifetime MCP session:
 
-- Klient ukončí session - emu dostane EOF a ukončí se.
+- Klient ukončí session - emu dostane EOF a ukončí se. Předtím naposledy
+  zkusí uložit obrazy disket a Quick Disku s neuloženými změnami; návratový
+  kód procesu je kód emulátoru beze změny: 0, nebo 5, když se obraz
+  uložit nepodařilo (řádky `[EXIT]` na stderr uvedou soubor a obnovovací
+  kopii, viz [Návratové kódy](headless-mode.md#návratové-kódy)).
 - Klient spustí novou session - Python wrapper spawne novou emu
   instanci.
 

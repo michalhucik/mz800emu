@@ -551,8 +551,11 @@ static char **_inject_headless_flag(int in_argc, char **in_argv,
  *
  * @param argc  počet argumentů (předaných z `main`)
  * @param argv  pole argumentů (předaných z `main`)
- * @return EXIT_SUCCESS pokud shutdown proběhl normálně,
- *         EXIT_FAILURE při chybě inicializace.
+ * @return Kód vlákna emulátoru (g_emulator_exit_value): EXIT_SUCCESS při
+ *         běžném konci (`shutdown`, EOF, signál), AUTOMATION_EXIT_MEDIA_UNSAVED
+ *         (5), když se při konci nepodařilo uložit změny obrazu FDD nebo
+ *         Quick Disku (media_exit.h), jinak kód havarijního konce;
+ *         EXIT_FAILURE při chybě inicializace nebo když vlákno kód nevrátí.
  */
 int mcp_pipe_main(int argc, char *argv[])
 {
@@ -804,7 +807,10 @@ int mcp_pipe_main(int argc, char *argv[])
     g_free(aug_argv);
 
     fprintf(stderr, "[mcp-pipe] exit value: %d\n", emuretval);
-    return emuretval == EXIT_FAILURE ? EXIT_FAILURE : EXIT_SUCCESS;
+    /* Kód vlákna emulátoru beze změny (rc-save E2b). Dřív se převáděl jen
+     * na EXIT_FAILURE / EXIT_SUCCESS, takže kód 5 (neuložená média) i kód 3
+     * havárie v automatizaci skončily jako úspěch. */
+    return emuretval;
 }
 
 #endif /* MZ800EMU_CFG_MCP_SERVER_ENABLED */

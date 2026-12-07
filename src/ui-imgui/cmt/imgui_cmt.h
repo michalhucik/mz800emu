@@ -93,7 +93,7 @@ extern "C"
         IMGUI_CMT_TAPE_ACTION_OPEN,               /**< Dialog otevření pásky; vybraný soubor = OPEN_FILE. */
         IMGUI_CMT_TAPE_ACTION_OPEN_PLAY,          /**< Dialog otevření pásky a přehrání; soubor = OPEN_FILE_PLAY. */
         IMGUI_CMT_TAPE_ACTION_NEW_TAPE,           /**< Nová prázdná páska (replay_host_cmt(REPLAY_CMT_NEW_TAPE)). */
-        IMGUI_CMT_TAPE_ACTION_QUIT,               /**< Ukončení aplikace (sdlapp_quit(), zavření hlavního okna). */
+        IMGUI_CMT_TAPE_ACTION_QUIT,               /**< Ukončení aplikace (zavření hlavního okna): pokračuje imgui_media_exit_quit(), pak sdlapp_quit(). */
         IMGUI_CMT_TAPE_ACTION_OPEN_FILE,          /**< Otevření vybraného souboru pásky (cmt_request_open()). */
         IMGUI_CMT_TAPE_ACTION_OPEN_FILE_PLAY,     /**< Otevření vybraného souboru pásky a přehrání. */
         IMGUI_CMT_TAPE_ACTION_SNAPSHOT_LOAD,      /**< Dialog načtení snapshotu; soubor = SNAPSHOT_LOAD_FILE. */
@@ -298,8 +298,11 @@ extern "C"
      * zastaví (vrátí se uschovaná páska uživatele) a pak automat proběhne
      * běžně (zeptá se, je-li ta páska Modified, jinak aplikaci ukončí).
      * Jinak zahájí imgui_cmt_tape_action(IMGUI_CMT_TAPE_ACTION_QUIT) a vrátí
-     * false: aplikace skončí až po Save / Discard (nebo Stop recording
-     * a dotazu na Modified) přes sdlapp_quit(); Cancel ukončení zruší.
+     * false: po Save / Discard (nebo Stop recording a dotazu na Modified)
+     * pokračuje ukončení neuloženými obrazy disket (imgui_media_exit_quit(),
+     * media_exit_dialog.h) a aplikace skončí přes sdlapp_quit(); Cancel
+     * ukončení zruší. Při návratu true volající pokračuje
+     * imgui_media_exit_quit_requested() (callback zavření okna).
      * Headless běh a automatizace (--exit-*, MCP shutdown) tudy nejdou
      * a nikdy nečekají na dialog (cmt_exit() jen zapíše varování do logu).
      *

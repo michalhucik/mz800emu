@@ -769,6 +769,40 @@ if(Python3_FOUND)
         SKIP_RETURN_CODE 77
     )
 
+    # Uložení diskety přes obnovovací kopii (rc-save E2a) s vloženou chybou
+    # z proměnné MZ800EMU_TEST_SAVE_FAULT: chyba originálu nechá kopii shodnou
+    # s pamětí a originál bez zkrácení, chyba obou kopií originál nezmění,
+    # kopie vedle obrazu nejde -> náhradní v <cfg>/rescue, opakování uloží
+    # a kopii smaže. Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_media_safe_save
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_media_safe_save.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_media_safe_save PROPERTIES
+        LABELS  "e2e;mcp;pipe;fdc"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+
+    # Ukončení bez GUI s neuloženým obrazem diskety (rc-save E2b): headless
+    # po počtu snímků, s timeoutem a s MCP TCP, MCP pipe přes shutdown i EOF;
+    # chyba originálu (kopie v logu a v result.json), chyba obou kopií (data
+    # ztracena), náhradní kopie v profilu; kód 5 místo 0, konkrétnější kód
+    # zůstává, bez chyby dosavadní kód 0. Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_exit_media_unsaved
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_exit_media_unsaved.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_exit_media_unsaved PROPERTIES
+        LABELS  "e2e;mcp;pipe;fdc;automation"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+
     # media_insert s bytes_b64 INI nemění (S35; dřív cesta dočasného souboru
     # mcp-media-* v INI): po vložení s cestou a pak s bytes_b64 má INI dál
     # cestu a další start ji otevře (fdc0_fd0, qd, ide8), neúspěšné vložení
@@ -3397,6 +3431,43 @@ if(Python3_FOUND)
     )
     message(STATUS "  tests/mcp: registered mcp_gui_close_during_init "
                    "(Python ${Python3_VERSION}, needs MZ_GUI_TESTS=1)")
+
+    # GUI: zavření okna s neuloženým obrazem diskety (rc-save E2b, E2c): po
+    # --timeout-frames (result.json s kódem 2, GUI běží dál) zavření s chybou
+    # uložení otevře dialog, "Quit anyway" skončí kódem 0 a result.json nese
+    # týž kód; bez chyby bez dialogu, kód 0 a obraz uložený. Otevře okno,
+    # proto jen s MZ_GUI_TESTS=1 a jen Windows (WM_CLOSE), jinak 77 (SKIP).
+    add_test(
+        NAME    mcp_gui_exit_media_unsaved
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_gui_exit_media_unsaved.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_gui_exit_media_unsaved PROPERTIES
+        LABELS  "e2e;gui;fdc;automation"
+        TIMEOUT 200
+        RUN_SERIAL TRUE
+        SKIP_RETURN_CODE 77
+    )
+
+    # GUI: dialog "Disk images not saved" (rc-save E2c): dvě neuložitelné
+    # diskety, zavření, druhé zavření bez nového požadavku, Cancel quit
+    # (emulace běží, média vložená, MCP TCP na volném portu), další zavření,
+    # Save as obou, Quit = kód 0 bez druhého pokusu o uložení; originály
+    # zamčené jiným procesem, Retry po odemčení = kód 0. Volby přes soubor
+    # příkazu MZ800EMU_TEST_EXIT_DIALOG. Jen MZ_GUI_TESTS=1 a Windows.
+    add_test(
+        NAME    mcp_gui_exit_media_dialog
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_gui_exit_media_dialog.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_gui_exit_media_dialog PROPERTIES
+        LABELS  "e2e;gui;fdc"
+        TIMEOUT 200
+        RUN_SERIAL TRUE
+        SKIP_RETURN_CODE 77
+    )
 
     # -----------------------------------------------------------
     # GUI: ovládání okna PCG Editor přes MCP (mz1500emu s oknem, MCP TCP)

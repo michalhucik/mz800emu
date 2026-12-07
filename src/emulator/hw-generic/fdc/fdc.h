@@ -213,6 +213,14 @@ extern "C"
      *    (uvolní ji generic_driver_close()).
      *  - Strukturu st_HANDLER vlastní st_FDDrive (alokována inline).
      *  - `fileid` vlastní st_FDDrive (uvolní ji odpojení obrazu).
+     *  - `rescue` (cesta k obnovovací kopii) patří vloženému obrazu: vede ji
+     *    jen ukládání kopie v paměti (fdc_drive_save_image() přes
+     *    generic_driver_save_memory_safe()), soubor kopie smaže jen úspěšné
+     *    uložení téhož obrazu nebo novější úplná kopie. Zavření obrazu
+     *    (fdc_drive_close()) cestu zapomene a soubor kopie nechá na disku
+     *    (zachráněná data). `rescue.path` != NULL jen u vloženého obrazu
+     *    v paměti, jehož některé uložení selhalo při přepisu originálu
+     *    a žádné pozdější uložení ještě neuspělo.
      *
      * Vlákna: stav mění emu vlákno (nebo příkaz MCP) pod device_state_lock();
      * UI ho čte pod stejným zámkem.
@@ -232,6 +240,7 @@ extern "C"
         int cfg_keep;                /**< 1 = cesta obrazu se do INI nezapisuje (atribut FDC_MOUNT_KEEP_CFG): obraz karty Unicard nebo dočasný soubor MCP `bytes_b64`; platí i pro nové otevření téhož obrazu (změna read-only nebo režimu úložiště) a pro návrat po přehrání záznamu, zruší ho odpojení. */
         int force_discard;           /**< 1 = režim DISCARD bez ohledu na INI (atribut FDC_MOUNT_DISCARD, fdc_drive_set_discard(): karta Unicard s Read-only SD); platí jako `cfg_keep`. */
         st_FDC_FILEID fileid;        /**< Identita souboru obrazu z okamžiku vložení (prázdná bez file_backed). */
+        st_GENERIC_DRIVER_RESCUE rescue; /**< Úplná obnovovací kopie obrazu z posledního neúspěšného uložení a jeho fáze (generic_driver_save_memory_safe(), fdc_drive_rescue_path()). */
         en_FDC_STORAGE_MODE storage_mode; /**< Cached / direct / discard. */
         st_DSK_GEOMETRY geometry;    /**< Geometrie DSK obrazu (tracks, sides, total_data_bytes...). */
         int geometry_valid;          /**< 1 = pole `geometry` obsahuje validní data načtená z DSK. */
@@ -305,9 +314,18 @@ extern "C"
     /**
      * @brief Ukončí FDC subsystém - uzavře všechny otevřené DSK soubory.
      *
-     * Volá se při shutdown emulátoru. Před close flushne cached změny
-     * zpět do souboru. INI klíče `wd279x_fddX_dskpath` se NEČISTÍ -
-     * persistovaný mount stav se má zachovat pro příští start.
+     * Volá se při shutdown emulátoru (mzarch_platform_fn_exit()). Obrazy
+     * uvolní BEZ ukládání (rc-save E2b): poslední pokus o uložení změn
+     * udělala příprava ukončení (media_exit_at_exit(), media_exit.h) ve
+     * chvíli, kdy média ještě držela buffery. Uvolnění tak znovu neotevře
+     * originál, který příprava možná nechala neúplný, ani nesmaže
+     * obnovovací kopii (jen ji zapomene, cestu vypíše na stderr). DIRECT
+     * při zavření souboru dopíše vyrovnávací paměť stdio (fclose()).
+     * INI klíče `wd279x_fddX_dskpath` se NEČISTÍ - persistovaný mount stav
+     * se má zachovat pro příští start.
+     *
+     * @pre Emu vlákno v úklidu při konci emulace, po media_exit_at_exit().
+     * @post Všechny mechaniky prázdné; neuložené změny v paměti jsou pryč.
      */
     extern void fdc_exit(void);
 
@@ -721,8 +739,13 @@ extern "C"
      * @brief Vyžádá sync paměťového DSK obrazu do souboru pro danou mechaniku.
      *
      * Volá se z UI ("Sync now"), z reset cesty a z lifecycle exit. Kopii
-     * ukládá pro storage_mode == CACHED s memspec.updated == 1 (úspěch jen při
-     * úplném zápisu, fflush() i fclose(), E28 N25). V DIRECT dopíše
+     * ukládá pro storage_mode == CACHED s memspec.updated == 1 bezpečnou
+     * operací generic_driver_save_memory_safe(): nejdřív úplná obnovovací
+     * kopie vedle originálu (když tam nejde, v `<adresář profilu>/rescue`),
+     * pak přepis originálu bez počátečního zkrácení; originál smazaný za
+     * běhu se vytvoří znovu jako nový soubor (rc-save E2a). Selže-li kopie, originál zůstane beze změny; selže-li
+     * přepis originálu, kopie zůstane (fdc_drive_rescue_path()) a důvod
+     * selhání s její cestou zapíše media_unsaved_note(). V DIRECT dopíše
      * vyrovnávací paměť stdio do souboru (fflush(), E28 N23), aby předání
      * souboru jinému médiu mělo zápisy v souboru. Pro DISCARD mode no-op
      * (změny se zahodí).
@@ -833,12 +856,35 @@ extern "C"
      * z paměti (soubor nedrží) a obraz, jehož `filename` označuje jiný
      * soubor, než ze kterého byl načten (viz popis souboru; se zprávou
      * uživateli). Příznak změn v paměti při odmítnutí zůstává.
+     * Zapisuje stejnou bezpečnou operací jako fdc_sync_drive() (obnovovací
+     * kopie, pak přepis originálu); selhání zapíše media_unsaved_note().
      *
      * @param fdc instance FDC řadiče (NULL = vrátí 0)
      * @param drive_id index mechaniky (0..3)
      * @return 1 = OK, 0 = chyba nebo odmítnuto.
      */
     extern int fdc_drive_force_save_to_file(st_FDC *fdc, unsigned drive_id);
+
+    /**
+     * @brief Cesta k úplné obnovovací kopii obrazu mechaniky.
+     *
+     * Kopii zapíše uložení obrazu v paměti (fdc_sync_drive(),
+     * fdc_drive_force_save_to_file()) před přepisem originálu (vedle
+     * originálu, nebo v `<adresář profilu>/rescue`, když vedle nejde); zůstane jen
+     * tehdy, když přepis originálu selhal (originál může být neúplný), nebo
+     * když po takovém selhání nešla vytvořit novější kopie (pak nese starší
+     * stav obrazu).
+     * Kopii vlastní vložený obraz: smaže ji až úspěšné uložení téhož obrazu
+     * (nebo ji nahradí novější úplná kopie); zavření obrazu ji jen zapomene
+     * a soubor nechá na disku.
+     *
+     * @param fdc      Řadič (NULL = NULL).
+     * @param drive_id Mechanika (0..3; jinak NULL).
+     * @return Cesta (UTF-8, vlastní ji mechanika; platí do dalšího uložení
+     *         nebo zavření obrazu), NULL = žádná kopie.
+     * @pre Emu vlákno nebo device_state_lock().
+     */
+    extern const char *fdc_drive_rescue_path(st_FDC *fdc, unsigned drive_id);
 
     /**
      * @brief Test: má mechanika ochranu proti zápisu kvůli sdílení obrazu.

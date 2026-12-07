@@ -177,14 +177,23 @@ static const char *qdisk_storage_mode_to_string ( en_QDISK_STORAGE_MODE m ) {
 /**
  * @brief Zapomene původ obrazu (soubor, přehrání vstupů) a uvolní identitu souboru.
  *
- * Volá se při zavření obrazu a před nasazením nového.
+ * Volá se při zavření obrazu a před nasazením nového. Obnovovací kopii
+ * z neúspěšného uložení (`rescue`) zapomene: patří dosavadnímu obrazu
+ * a uložení jiného obrazu ji nesmí použít ani smazat. Soubor kopie zůstane
+ * na disku (zachráněná data), jeho cesta jde na stderr.
  *
- * @post `file_backed` = 0, `replay_image` = 0, `fileid` je prázdná.
+ * @post `file_backed` = 0, `replay_image` = 0, `fileid` je prázdná,
+ *       `rescue` je nulová.
  */
 static void qdisk_image_origin_clear ( void ) {
     g_qdisk.file_backed = 0;
     g_qdisk.replay_image = 0;
     fdc_fileid_clear ( &g_qdisk.fileid );
+    if ( generic_driver_rescue_path ( &g_qdisk.rescue ) ) {
+        fprintf ( stderr, "qdisk: the complete copy of the Quick Disk image from the last failed save stays in '%s'\n",
+                  generic_driver_rescue_path ( &g_qdisk.rescue ) );
+    };
+    generic_driver_rescue_forget ( &g_qdisk.rescue );
 }
 #endif
 
@@ -449,7 +458,24 @@ static void qd_note_medium_change ( void ) {
  * + motor-off vetev v qdisk_write_byte) volaji rovnou qdisk_sync_drive(). */
 
 
-void qdisk_close ( void ) {
+/**
+ * @brief Zavře obraz hlavní mechaniky; s @p save předtím uloží změny.
+ *
+ * Společné tělo qdisk_close() (vysunutí, výměna, odpojení, změna typu
+ * a režimu, karta Unicard: @p save = 1) a qdisk_release() (ukončení
+ * emulátoru: @p save = 0, změny uložila příprava ukončení,
+ * media_exit_prepare()). Pracuje jen s připojenou mechanikou (obraz
+ * nasazený u odpojené zavře qdisk_umount_keep_cfg()).
+ *
+ * @param save 1 = před zavřením qdisk_sync_drive(); 0 = jen uvolnit (kopii
+ *             v paměti zahodit bez pokusu o zápis, obnovovací kopii jen
+ *             zapomenout). Ve firmwaru karty (bez COMPILE_FOR_EMULATOR) se
+ *             nepoužívá.
+ */
+static void qdisk_close_internal ( int save ) {
+#ifndef COMPILE_FOR_EMULATOR
+    ( void ) save;
+#endif
     if ( g_qdisk.connected == QDISK_CONNECTED ) {
         if ( g_qdisk.status & QDSTS_IMG_READY ) {
 
@@ -459,9 +485,11 @@ void qdisk_close ( void ) {
                 if ( g_qdisk.handler_valid ) {
                     /* Cesta přes generic_driver. Před close flushne případné
                      * dirty memory buffer zpět do souboru, jinak by se RAM
-                     * změny po unmount nebo exitu emu ztratily. Konsolidace
-                     * přes veřejné sync API (Faze 4). */
-                    ( void ) qdisk_sync_drive ( );
+                     * změny po unmount ztratily. Konsolidace přes veřejné
+                     * sync API (Faze 4). Při ukončení (save = 0) uložila
+                     * změny už příprava ukončení; uvolnění nesmí znovu
+                     * otevřít možná neúplný originál ani smazat kopii. */
+                    if ( save ) ( void ) qdisk_sync_drive ( );
                     generic_driver_close ( &g_qdisk.handler );
                     g_qdisk.handler_valid = 0;
                     g_qdisk.filename[0] = 0x00;
@@ -503,6 +531,18 @@ void qdisk_close ( void ) {
         };
     };
 }
+
+
+void qdisk_close ( void ) {
+    qdisk_close_internal ( 1 );
+}
+
+
+#ifdef COMPILE_FOR_EMULATOR
+void qdisk_release ( void ) {
+    qdisk_close_internal ( 0 );
+}
+#endif
 
 #define QDISK_CREATE_BLOCK_SIZE 100
 
@@ -1507,10 +1547,12 @@ int qdisk_set_write_protected ( int value ) {
 }
 
 
-/* Pri ukonceni je potreba uzavrit vsechny otevrene soubory */
+/* Při ukončení je potřeba uzavřít všechny otevřené soubory. V emulátoru bez
+ * ukládání (rc-save E2b): poslední pokus o uložení udělala příprava ukončení
+ * (media_exit_at_exit()). */
 void qdisk_exit ( void ) {
-    qdisk_close ( );
 #ifdef COMPILE_FOR_EMULATOR
+    qdisk_release ( );
     qdisk_aux_close ( );
     if ( g_qdisk.ui_std_filepath != NULL ) {
         g_free ( g_qdisk.ui_std_filepath );
@@ -1521,7 +1563,9 @@ void qdisk_exit ( void ) {
         g_free ( g_qdisk.ui_virt_filepath );
         g_qdisk.ui_virt_filepath = NULL;
     };
-    #endif
+#else
+    qdisk_close ( );
+#endif
 }
 
 
@@ -2828,6 +2872,87 @@ static int qdisk_save_target_ok ( void ) {
 }
 
 
+/**
+ * @brief Interní: bezpečně uloží kopii obrazu v paměti do jeho souboru.
+ *
+ * Společná operace synchronizace (qdisk_sync_drive()) i výslovného uložení
+ * (qdisk_drive_force_save_to_file()): generic_driver_save_memory_safe()
+ * zapíše nejdřív úplnou obnovovací kopii vedle originálu (když tam nejde,
+ * do `<adresář profilu>/rescue`, media_unsaved_rescue_dir()) a pak přepíše
+ * originál bez počátečního zkrácení. Originál smazaný za běhu vytvoří znovu
+ * jako nový soubor (GENERIC_DRIVER_SAVE_CREATE_MISSING; soubor, který
+ * mezitím vznikl jinak, nepřepíše), jak to slibuje qdisk_save_target_ok().
+ * Kontroly, zda se smí zapisovat (režim, ochrana, vlastnictví souboru,
+ * cílový soubor, karta Unicard), dělá volající.
+ *
+ * Úspěch: `memspec.updated` = 0 a kopie je smazaná. Selhání: `updated`
+ * zůstává, řádek na stderr a media_unsaved_note() s fází, chybou a cestou
+ * k úplné kopii, pokud zůstala (selhal přepis originálu; originál může být
+ * neúplný). Selhání kopie originál nezměnilo; zůstala-li úplná kopie
+ * z dřívějšího neúspěšného uložení, hlášení uvede i ji (nese starší stav).
+ * Selhala-li i náhradní kopie, hlášení uvede i její chybu.
+ *
+ * @param what Popis operace pro stderr (anglicky, "flush", "force-save").
+ * @return 1 = obraz je celý v souboru, 0 = selhání.
+ * @pre Platný paměťový handler a neprázdné `filename`; emu vlákno,
+ *      pozastavená emulace nebo ukončování; cíl prošel qdisk_save_target_ok().
+ * @post `g_qdisk.rescue` popisuje výsledek (qdisk_rescue_path()).
+ */
+static int qdisk_save_image ( const char *what ) {
+    char *fallback = media_unsaved_rescue_dir ( );
+    /* cíl prošel qdisk_save_target_ok(): soubor smazaný za běhu se smí znovu vytvořit */
+    if ( EXIT_SUCCESS == generic_driver_save_memory_safe ( &g_qdisk.handler, g_qdisk.filename, fallback,
+                                                           GENERIC_DRIVER_SAVE_CREATE_MISSING, &g_qdisk.rescue ) ) {
+        g_free ( fallback );
+        g_qdisk.handler.spec.memspec.updated = 0;
+        return 1;
+    };
+    const int err = g_qdisk.rescue.fail_errno;
+    const char *phase = generic_driver_save_phase_name ( g_qdisk.rescue.fail_phase );
+    const char *rescue = generic_driver_rescue_path ( &g_qdisk.rescue );
+    const int orig_touched = ( g_qdisk.rescue.fail_phase >= GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN ) ? 1 : 0;
+    /* selhala i kopie v náhradním adresáři: dopsat do hlášení */
+    char *fb_note = ( g_qdisk.rescue.fallback_phase != GENERIC_DRIVER_SAVE_PHASE_NONE )
+        ? g_strdup_printf ( "; a rescue copy in '%s' failed too (%s: %s)", fallback ? fallback : "",
+                            generic_driver_save_phase_name ( g_qdisk.rescue.fallback_phase ),
+                            g_strerror ( g_qdisk.rescue.fallback_errno ) )
+        : g_strdup ( "" );
+    if ( rescue && ! orig_touched ) {
+        /* nová kopie selhala, originál tento pokus nezměnil; starší úplná
+         * kopie z dřívějšího neúspěšného uložení zůstala */
+        fprintf ( stderr, "qdisk: failed to %s QD image '%s' (%s: %s%s); this attempt did not change the file, "
+                          "a rescue copy from an earlier failed save is in '%s'\n",
+                  what, g_qdisk.filename, phase, g_strerror ( err ), fb_note, rescue );
+        media_unsaved_note ( MEDIA_UNSAVED_KIND_QD, 0, g_qdisk.filename,
+                             "can't write the file: %s (%s%s); a rescue copy from an earlier failed save is in '%s'",
+                             g_strerror ( err ), phase, fb_note, rescue );
+    } else if ( rescue ) {
+        /* originál se neotevřel = beze změny; jinak může být neúplný */
+        const char *state = ( g_qdisk.rescue.fail_phase == GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN )
+                            ? "this attempt did not change the file" : "the file may be incomplete";
+        fprintf ( stderr, "qdisk: failed to %s QD image '%s' (%s: %s); %s, "
+                          "a complete copy of the image is in '%s'\n",
+                  what, g_qdisk.filename, phase, g_strerror ( err ), state, rescue );
+        media_unsaved_note ( MEDIA_UNSAVED_KIND_QD, 0, g_qdisk.filename,
+                             "can't write the file (%s: %s); %s, a complete copy of the image is in '%s'",
+                             phase, g_strerror ( err ), state, rescue );
+    } else {
+        fprintf ( stderr, "qdisk: failed to %s QD image '%s' (%s: %s%s); the file is unchanged\n",
+                  what, g_qdisk.filename, phase, g_strerror ( err ), fb_note );
+        media_unsaved_note ( MEDIA_UNSAVED_KIND_QD, 0, g_qdisk.filename,
+                             "can't write the file: %s (%s%s)", g_strerror ( err ), phase, fb_note );
+    };
+    g_free ( fb_note );
+    g_free ( fallback );
+    return 0;
+}
+
+
+const char *qdisk_rescue_path ( void ) {
+    return generic_driver_rescue_path ( &g_qdisk.rescue );
+}
+
+
 int qdisk_sync_drive ( void ) {
     /* Faze 4: verejny equivalent qdisk_flush_image_to_file(). Pouziva stejnou
      * guard logiku pres qdisk_drive_has_unsaved_changes(), takze no-op pripady
@@ -2849,17 +2974,7 @@ int qdisk_sync_drive ( void ) {
     if ( ! qdisk_drive_has_unsaved_changes ( ) ) return 1;
     if ( ! qdisk_save_target_ok ( ) ) return 0; /* jiný soubor, než ze kterého byl obraz načten */
 
-    errno = 0;
-    if ( EXIT_SUCCESS != generic_driver_save_memory ( &g_qdisk.handler, g_qdisk.filename ) ) {
-        const int err = errno;
-        fprintf ( stderr, "%s(%d): qdisk_sync_drive: failed to flush QD image '%s' to file\n",
-                  __FILE__, __LINE__, g_qdisk.filename );
-        media_unsaved_note ( MEDIA_UNSAVED_KIND_QD, 0, g_qdisk.filename, "can't write the file: %s",
-                             err ? g_strerror ( err ) : "unknown error" );
-        return 0;
-    };
-    g_qdisk.handler.spec.memspec.updated = 0;
-    return 1;
+    return qdisk_save_image ( "flush" );
 }
 
 
@@ -2925,12 +3040,6 @@ int qdisk_drive_force_save_to_file ( void ) {
         return 0;
     };
 
-    if ( EXIT_SUCCESS != generic_driver_save_memory ( &g_qdisk.handler, g_qdisk.filename ) ) {
-        fprintf ( stderr, "%s(%d): qdisk_drive_force_save_to_file: failed for '%s'\n",
-                  __FILE__, __LINE__, g_qdisk.filename );
-        return 0;
-    };
-    g_qdisk.handler.spec.memspec.updated = 0;
-    return 1;
+    return qdisk_save_image ( "force-save" );
 }
 #endif

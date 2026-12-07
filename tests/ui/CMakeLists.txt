@@ -138,6 +138,7 @@ mz_add_test(ui-cmt-dialogs
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_tape_actions.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/media_exit_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/device_request_ui.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/media_unsaved_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_view.cpp
@@ -178,6 +179,7 @@ mz_add_test(ui-cmt-window
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_convert_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_check_window.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_tape_actions.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/media_exit_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/device_request_ui.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/media_unsaved_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/ImGuiCmt.cpp
@@ -251,6 +253,7 @@ mz_add_test(ui-cmt-analyze
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_view.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_window.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_tape_actions.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/media_exit_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/device_request_ui.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/media_unsaved_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/ImGuiCmt.cpp
@@ -297,6 +300,7 @@ mz_add_test(ui-cmt-tools
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_view.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_window.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_tape_actions.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/media_exit_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/device_request_ui.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/media_unsaved_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/ImGuiCmt.cpp
@@ -468,6 +472,34 @@ mz_add_test(ui-media-unsaved-dialog
 )
 if(TARGET test_ui-media-unsaved-dialog)
     target_compile_definitions(test_ui-media-unsaved-dialog PRIVATE
+        MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
+    )
+endif()
+
+# Ukončení GUI s neuloženými obrazy disket (rc-save E2c): bez změn konec hned,
+# dvě neuložitelná média = jedna příprava i při opakovaném zavření, Cancel quit
+# (tlačítko i Esc) emulaci rozběhne a média nechá, Save as obou médií s kolizí,
+# Quit / Quit anyway s konečným rozhodnutím (úklid nic nepřepíše, kód 0), Retry,
+# přehrávání záznamu se nejdřív zastaví. Bez okna SDL a bez rendereru.
+mz_add_test(ui-media-exit-dialog
+    TYPE     UI
+    SOURCES  test_media_exit_dialog.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_theme.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_fonts.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_form.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_widgets.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_window.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_table_tool.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/overlay/overlay_style.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/filechooser/igfd_ToggleButton.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/media_exit_dialog.cpp
+    LIBS     mzlib_imgui mzlib_igfd mzlib_imwidgets
+    LABELS   "ui;devices"
+)
+if(TARGET test_ui-media-exit-dialog)
+    target_compile_definitions(test_ui-media-exit-dialog PRIVATE
         MZTEST_UI_RES_DIR="${CMAKE_SOURCE_DIR}/ui_resources/imgui"
     )
 endif()
@@ -1539,6 +1571,7 @@ mz_add_test(ui-d13-windows
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_view.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_window.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/cmt_tape_actions.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/media_exit_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/device_request_ui.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/devices/media_unsaved_dialog.cpp
              ${CMAKE_SOURCE_DIR}/src/ui-imgui/cmt/ImGuiCmt.cpp

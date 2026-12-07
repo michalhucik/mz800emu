@@ -151,6 +151,18 @@ empty name); the unit configuration written to the SD card stays and the card
 tries it again at its next power-on. See README.md, section One file, one
 writer.
 
+An image in Cached mode is saved through a recovery copy: first it is
+written completely to a new file `<name>.rescue-YYYYMMDD-HHMMSS.dsk` next
+to the original (when that fails, to the subdirectory `rescue` of the
+configuration directory) and only then the original is overwritten; after
+success the copy is deleted. When writing the original fails, the copy
+stays and the error (also in the **Unsaved changes** window) names its
+path. When the emulator window is closed, images that cannot be saved are
+shown in the **Disk images not saved** window (Retry, Save as..., Cancel
+quit, Quit anyway). For details and how to recover the data from the copy
+see README.md, sections Saving a floppy or Quick Disk image, Quitting with
+unsaved images and Recovering data from a recovery copy.
+
 ## Read-only 3-state model
 
 Effective R/O = `user_readonly || fs_readonly`, or the image is shared
@@ -369,8 +381,10 @@ its image from, the emulator does not write the in-memory copy to the
 file (Sync now, reset, eject, exit, "Save and switch") and reports "The
 disk in FDD n was not saved: the drive now refers to a different image
 file than the one it was loaded from. Re-insert the image to continue."
-The unsaved changes then remain in memory only and are discarded on
-eject, on an image exchange or when the emulator exits. This does not
+The unsaved changes then remain in memory only: the emulator refuses
+ejecting and replacing the image with the **Unsaved changes** window (see
+above), and when the emulator window is closed, the **Disk images not
+saved** window offers to save them to another file (**Save as...**). This does not
 happen after an ordinary snapshot load. It can happen after playing an
 older input replay that carries no media list, and after going back in
 time while an input replay is being recorded: there the emulator gives

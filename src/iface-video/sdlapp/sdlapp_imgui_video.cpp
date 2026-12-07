@@ -21,6 +21,7 @@
 #include "ui-imgui/screenshot/screenshot_ui.h"
 #include "ui-imgui/audiocap/audio_capture_ui.h"
 #include "ui-imgui/cmt/imgui_cmt.h"
+#include "ui-imgui/devices/media_exit_dialog.h"
 #include "ui-imgui/cmt/cmt_window.h"
 #include "ui-imgui/plotter/plotter_window.h"
 #include "ui-imgui/debugger/psg_audio_scope_window.h"
@@ -215,21 +216,32 @@ static gboolean sdlapp_mygui_video_update_status_line(guint timer_id, gpointer u
 }
 
 /**
- * @brief Callback close_requested hlavního okna: u neuložené pásky nejdřív dotaz.
+ * @brief Callback close_requested hlavního okna: neuložená páska a neuložené obrazy disket nejdřív.
  *
- * Při nahrávání na kazetu nebo u pásky Modified ukončení odloží a otevře
- * dialog Virtual CMT (imgui_cmt_quit_requested()); aplikace pak skončí přes
- * sdlapp_quit() až po Save / Discard, Cancel ukončení zruší.
+ * Pořadí (rc-save E2c):
+ * 1. Běží-li už ukončení (příprava médií nebo dialog "Disk images not
+ *    saved", imgui_media_exit_active()), zavření jen pokračuje v témže
+ *    požadavku.
+ * 2. Při nahrávání na kazetu nebo u pásky Modified ukončení odloží a otevře
+ *    dialog Virtual CMT (imgui_cmt_quit_requested()); po Save / Discard
+ *    pokračuje imgui_media_exit_quit(), Cancel ukončení zruší.
+ * 3. Neuložené obrazy FDD a Quick Disku (imgui_media_exit_quit_requested()):
+ *    emu vlákno je zkusí uložit, při chybě dialog; aplikace skončí přes
+ *    sdlapp_quit(). Bez nich se okno zavře hned jako dřív.
  *
  * @param win Okno (nepoužito). @param user_data Nepoužito.
- * @return TRUE = okno zavřít (a ukončit), FALSE = zavření zrušit.
+ * @return TRUE = okno zavřít (a ukončit), FALSE = zavření odložit nebo zrušit.
  * @pre UI vlákno (zpracování SDL eventů v sdlapp).
  */
 static gboolean sdlapp_myimgui_video_close_requested_cb(SdlAppWindow *win, gpointer user_data)
 {
     (void)win;
     (void)user_data;
-    return imgui_cmt_quit_requested() ? TRUE : FALSE;
+    if (imgui_media_exit_active())
+        return FALSE;
+    if (!imgui_cmt_quit_requested())
+        return FALSE;
+    return imgui_media_exit_quit_requested() ? TRUE : FALSE;
 }
 
 static gboolean sdlapp_myimgui_video_init(void)

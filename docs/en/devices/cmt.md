@@ -614,7 +614,10 @@ the file is chosen: when a recording started or the tape got unsaved
 changes in the meantime, the emulator asks again. Messages that arrive
 during such a question wait and appear after it. When a menu or another
 dialog is open while the window is being closed, the question appears
-right after it closes.
+right after it closes. After the tape question, closing the window still
+saves the floppy and Quick Disk images; those that cannot be saved are
+shown in the **Disk images not saved** window (see README.md, section
+Quitting with unsaved images).
 
 Exiting the emulator without a window (headless, through MCP, automation)
 discards the changes with a warning in the log. The MCP tools and the

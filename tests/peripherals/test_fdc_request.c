@@ -644,6 +644,20 @@ int main(int argc, char **argv)
 
     g_remove(s_dsk);
     g_free(s_dsk);
+    /* Obnovovací kopie po neúspěšném uložení (*.rescue-*) zůstávají po
+     * zahození i zavření na disku záměrně (rc-save E2a); test je uklidí. */
+    GDir *dir = g_dir_open(s_tmpdir, 0, NULL);
+    if (dir) {
+        const gchar *n;
+        while ((n = g_dir_read_name(dir)) != NULL) {
+            if (strstr(n, ".rescue-") == NULL) continue;
+            gchar *p = g_build_filename(s_tmpdir, n, NULL);
+            g_chmod(p, 0666);
+            g_remove(p);
+            g_free(p);
+        }
+        g_dir_close(dir);
+    }
     g_rmdir(s_tmpdir);
     g_free(s_tmpdir);
     mztest_teardown();

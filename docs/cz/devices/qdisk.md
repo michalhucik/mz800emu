@@ -150,6 +150,18 @@ Výměna navíc nejdřív ověří, že existující nový soubor jde otevřít;
 když ne, mechanika drží dosavadní obraz. Viz README.md, oddíl Jeden soubor,
 jeden zapisovatel.
 
+Obraz v režimu CACHED (i Save now) se ukládá přes obnovovací kopii:
+nejdřív se celý zapíše do nového souboru
+`<jméno>.rescue-YYYYMMDD-HHMMSS.mzq` vedle originálu (když to nejde, do
+podadresáře `rescue` konfiguračního adresáře) a teprve pak se přepíše
+originál; po úspěchu se kopie smaže. Když zápis originálu selže, kopie
+zůstane a chyba (i v okně **Unsaved changes**) uvede její cestu. Při
+zavření okna emulátoru se obraz, který uložit nejde, ukáže v okně **Disk
+images not saved** (Retry, Save as..., Cancel quit, Quit anyway).
+Podrobnosti a postup obnovy dat z kopie viz README.md, oddíly Uložení
+obrazu diskety a Quick Disku, Ukončení s neuloženými obrazy a Obnova dat
+z obnovovací kopie.
+
 ## Read-Only 3-state model
 
 Effective R/O = `user_readonly || fs_readonly`.
@@ -281,7 +293,9 @@ z paměti do souboru nezapíše (Save now, vypnutí motoru, vysunutí,
 ukončení, "Save and switch") a ohlásí "The Quick Disk was not saved: the
 drive now refers to a different image file than the one it was loaded
 from. Re-insert the image to continue." Neuložené změny pak zůstávají jen
-v paměti a při vysunutí, výměně obrazu nebo ukončení emulátoru se zahodí.
+v paměti: vysunutí a výměnu obrazu emulátor odmítne s oknem **Unsaved
+changes** (viz výše) a při zavření okna emulátoru je okno **Disk images
+not saved** nabídne uložit do jiného souboru (**Save as...**).
 Po běžném načtení snapshotu k tomu nedochází. Nastat to může po přehrání
 staršího záznamu vstupů, který nenese seznam médií, a po návratu zpět
 v čase během nahrávání záznamu vstupů: tam emulátor mechanice vrací jméno

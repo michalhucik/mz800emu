@@ -241,6 +241,11 @@ typedef struct st_QDISK
     int file_backed;           /**< 1 = obraz byl načten ze souboru (režim cached, direct i discard) */
     int replay_image;          /**< 1 = obraz nasadil qdisk_mount_image_buffer() (přehrání vstupů) */
     st_FDC_FILEID fileid;      /**< identita souboru obrazu z okamžiku vložení (fdc_fileid.h); vlastní ji mechanika */
+    /** Úplná obnovovací kopie obrazu z posledního neúspěšného uložení (generic_driver_save_memory_safe(),
+     *  qdisk_rescue_path()). Patří vloženému obrazu: soubor kopie smaže jen úspěšné uložení téhož obrazu
+     *  nebo novější úplná kopie; zavření obrazu (qdisk_image_origin_clear()) cestu zapomene a soubor
+     *  nechá na disku. Druhá mechanika (qdisk_aux_*) kopii nevede (path NULL). */
+    st_GENERIC_DRIVER_RESCUE rescue;
 
     /* Fáze 2 (qdisk-rewrite): 3-state Read-Only model (paralela k FDC).
      *
@@ -300,10 +305,44 @@ extern "C"
 #endif
 
     void qdisk_init(void);
+    /**
+     * @brief Ukončí Quick Disk: zavře obraz hlavní mechaniky a druhou mechaniku karty.
+     *
+     * V emulátoru uvolní obraz hlavní mechaniky BEZ ukládání
+     * (qdisk_release(), rc-save E2b): poslední pokus o uložení udělala
+     * příprava ukončení (media_exit_at_exit()). Druhá mechanika karty
+     * (DIRECT) dopíše vyrovnávací paměť stdio (qdisk_aux_close()). Uvolní
+     * cesty pro menu.
+     *
+     * @pre Emu vlákno v úklidu při konci emulace, po media_exit_at_exit().
+     */
     void qdisk_exit(void);
     uint8_t qdisk_read_byte(en_QDSIO_ADDR SIO_addr);
     void qdisk_write_byte(en_QDSIO_ADDR SIO_addr, uint8_t value);
+    /**
+     * @brief Zavře obraz hlavní mechaniky a předtím uloží změny (qdisk_sync_drive()).
+     *
+     * Výsledek uložení zahodí: zásahy uživatele ukládají předem
+     * (qdisk_save_before_release()) a odmítnou se, když to nejde.
+     * Obnovovací kopii jen zapomene (soubor zůstane). Pracuje jen
+     * s připojenou mechanikou.
+     */
     void qdisk_close(void);
+#ifdef COMPILE_FOR_EMULATOR
+    /**
+     * @brief Uvolní obraz hlavní mechaniky bez ukládání (ukončení emulátoru).
+     *
+     * Jako qdisk_close(), ale bez qdisk_sync_drive(): změny v paměti zahodí
+     * bez pokusu o zápis, neotevře znovu originál a obnovovací kopii nesmaže
+     * (jen ji zapomene, cestu vypíše na stderr). DIRECT při zavření souboru
+     * dopíše vyrovnávací paměť stdio (fclose()).
+     *
+     * @pre Emu vlákno; neuložené změny už řešila příprava ukončení
+     *      (media_exit_prepare()) nebo je uživatel odvolal.
+     * @post Mechanika bez obrazu (status bez QDSTS_IMG_READY).
+     */
+    void qdisk_release(void);
+#endif
     void qdisk_open(void);
     void qdisk_ui_mount(void);
     void qdisk_umount(void);
@@ -442,6 +481,13 @@ extern "C"
      * (Save now), lifecycle hooků (close, motor-off, exit) a snapshot
      * save pre-flush.
      *
+     * Kopie v paměti se ukládá bezpečnou operací generic_driver_save_memory_safe()
+     * (rc-save E2a): nejdřív úplná obnovovací kopie vedle originálu (když tam
+     * nejde, v `<adresář profilu>/rescue`), pak přepis originálu bez počátečního
+     * zkrácení; originál smazaný za běhu se vytvoří znovu jako nový soubor. Selže-li kopie, originál zůstane beze
+     * změny; selže-li přepis originálu, kopie zůstane (qdisk_rescue_path())
+     * a důvod s její cestou zapíše media_unsaved_note().
+     *
      * Zapisuje se jen do souboru, ze kterého byl obraz načten: když
      * `filename` označuje jiný soubor (identita souboru z vložení,
      * fdc_fileid.h) nebo obraz ze souboru nepochází, nezapíše se nic,
@@ -449,7 +495,7 @@ extern "C"
      * (baseui_show_message_tr(); u obrazu z paměti jen záznam na stderr).
      *
      * @return 1 = OK (uloženo nebo dopsáno, nebo nebylo co), 0 = chyba zápisu
-     *         (i krátký zápis, chyba fflush() nebo fclose(), E28 N25),
+     *         (kterákoli fáze kopie nebo přepisu originálu, i krátký zápis),
      *         nebo zápis odmítnutý kvůli jinému cílovému souboru; změny pak
      *         zůstanou s příznakem `updated` a volající přechod odmítne.
      *         Selhání se zapíše jako poslední selhání uložení
@@ -498,7 +544,8 @@ extern "C"
     /**
      * @brief Vynucený save RAM bufferu do souboru (bypass storage_mode gate).
      *
-     * Provede `generic_driver_save_memory` na aktuální handler pokud je
+     * Uloží kopii bezpečnou operací jako qdisk_sync_drive() (obnovovací kopie,
+     * pak přepis originálu; selhání zapíše media_unsaved_note()), pokud je handler
      * typu MEMORY a není R/O - bez ohledu na storage_mode (= zapíše i pro
      * DISCARD). Po úspěšném flushi se `memspec.updated` vynuluje. Použití:
      * "Save and switch" akce ve storage switch popupu (DISCARD -> jiný mod),
@@ -519,6 +566,24 @@ extern "C"
      * @pre Emu vlákno nebo pozastavená emulace.
      */
     int qdisk_drive_force_save_to_file(void);
+
+    /**
+     * @brief Cesta k úplné obnovovací kopii obrazu Quick Disku.
+     *
+     * Kopii zapíše uložení obrazu v paměti (qdisk_sync_drive(),
+     * qdisk_drive_force_save_to_file()) před přepisem originálu (vedle
+     * originálu, nebo v `<adresář profilu>/rescue`, když vedle nejde); zůstane jen
+     * tehdy, když přepis originálu selhal (originál může být neúplný), nebo
+     * když po takovém selhání nešla vytvořit novější kopie. Kopii vlastní
+     * vložený obraz: smaže ji až úspěšné uložení téhož obrazu (nebo ji
+     * nahradí novější úplná kopie); zavření obrazu ji jen zapomene a soubor
+     * nechá na disku.
+     *
+     * @return Cesta (UTF-8, vlastní ji mechanika; platí do dalšího uložení
+     *         nebo zavření obrazu), NULL = žádná kopie.
+     * @pre Emu vlákno nebo device_state_lock().
+     */
+    const char *qdisk_rescue_path(void);
 
     /**
      * @brief Kopie obsahu nasazeného QD obrazu (záznam vstupů).

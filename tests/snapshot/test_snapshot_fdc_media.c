@@ -37,6 +37,7 @@
 #include "emulator/emulator.h"
 #include "device_request.h"
 #include "replay.h"
+#include "media_exit.h"
 #include "hw-generic/fdc/fdc.h"
 #include "libs/dsk/dsk_tools.h"
 #include "libs/generic_driver/memory_driver.h"
@@ -422,6 +423,9 @@ void test_replay_load_keeps_old_behaviour_eject(void)
 
 /**
  * @brief Ukončení emulátoru při neshodě jména a obsahu (snapshot záznamu vstupů) cizí soubor nepřepíše.
+ *
+ * Jako úklid při konci emulace: příprava ukončení (poslední pokus
+ * o uložení, media_exit_prepare()) a pak uvolnění bez ukládání (fdc_exit()).
  */
 void test_replay_load_keeps_old_behaviour_exit(void)
 {
@@ -430,6 +434,9 @@ void test_replay_load_keeps_old_behaviour_exit(void)
     const unsigned a_fill = file_count(s_dsk_a, FILL);
     prepare_other_disk_scenario(true);
 
+    st_MEDIA_EXIT_REPORT *r = g_new0(st_MEDIA_EXIT_REPORT, 1);
+    (void) media_exit_prepare(r);
+    g_free(r);
     fdc_exit();
     assert_files_untouched(b_fill_a, b_fill, a_fill);
 }

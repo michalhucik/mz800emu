@@ -2785,6 +2785,12 @@ argument and rule apply to `emu_media_insert` over an inserted image (which
 also keeps the image when the new file exists but cannot be opened) and to
 `emu_periph_attach` / `emu_periph_detach` with `kind="qd"`.
 
+An image in cached mode is saved through a recovery copy (see
+[README.md](../README.md), section Saving a floppy or Quick Disk image).
+When the copy was written but the original was not, the reason in the
+error ends with "a complete copy of the image is in '<copy>'": the copy is
+the current image and stays on the disk also after `discard_unsaved=true`.
+
 ### `emu_media_state`
 
 Snapshot of all 11 slots' state.

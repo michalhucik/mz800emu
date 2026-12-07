@@ -97,6 +97,8 @@ extern "C"
     void imgui_device_request_results(void);
     /* Dialog zásahu odmítnutého kvůli neuložitelným změnám (media_unsaved_dialog.h) */
     void imgui_media_unsaved_dialog(void);
+    /* Ukončení s neuloženými obrazy disket (media_exit_dialog.h) */
+    void imgui_media_exit_dialog(void);
 
     /* Jazyk */
     void imgui_language_window(void);
@@ -543,6 +545,8 @@ void imgui_main_window(GLuint texture)
      * odmítnuté kvůli neuložitelným změnám média: dialog "... without saving". */
     imgui_device_request_results();
     imgui_media_unsaved_dialog();
+    /* Ukončení s neuloženými obrazy disket: čekání na přípravu, dialog "Disk images not saved". */
+    imgui_media_exit_dialog();
 
     /* Záznam a přehrání vstupů: dialogy nabídky Replay a oznámení výsledku */
     imgui_replay_dialogs();

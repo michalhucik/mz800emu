@@ -13,7 +13,7 @@ For the full option reference see the user documentation
 mz800emu --headless --speed max --run-mzf test.mzf \
          --exit-on-pc 2000h --fail-on-pc 2100h --timeout-seconds 30 \
          --automation-dir out
-echo $?            # 0 pass, 1 fail, 2 timeout, 3 error
+echo $?            # 0 pass, 1 fail, 2 timeout, 3 error, 5 disk image not saved
 ```
 
 1. Decide how the program reports the result:
@@ -71,9 +71,10 @@ mz1500emu --headless --speed max --qd game.qdf --qd-readonly \
 - Exit codes: 0 success, 1 test failed, 2 timeout, 3 error of the
   emulator or the options (invalid option, missing `--run-mzf` file), 4
   a played-back replay differs (`--replay FILE --replay-verify`, see
-  `emulator://docs/replay`), 64-255 free for program codes. Code 3 for
-  invalid options only when an unattended-run option is given (otherwise
-  1 as before).
+  `emulator://docs/replay`), 5 the run ended but a floppy or Quick Disk
+  image could not be saved (see "Disk images not saved at exit" below),
+  64-255 free for program codes. Code 3 for invalid options only when an
+  unattended-run option is given (otherwise 1 as before).
 - `result.json` is written also on timeout and errors. After an option
   error it has no `time` / `cpu` / `hashes`.
 - An internal error of the emulator (failed assert, abort, crash) never
@@ -110,6 +111,82 @@ mz1500emu --headless --speed max --qd game.qdf --qd-readonly \
 - Video (`--record`) and audio capture (`--audio-capture`) are finished
   before the process ends, whatever the exit code; their paths are in
   `artifacts`.
+
+## Disk images not saved at exit
+
+Every end of the process without a person deciding (`--headless` with an
+exit condition, `--exit-after-frames`, `--timeout-*`, `shutdown` or EOF
+in `--mcp-pipe`, MCP TCP with an unattended-run option, Ctrl+C, the end of
+`--record-frames`) makes one last attempt to save floppy (`--fdd`) and
+Quick Disk (`--qd`) images with unsaved changes in cached mode. It never
+waits for a dialog. The save is the same safe save as on eject:
+
+1. a complete recovery copy `<name>.rescue-YYYYMMDD-HHMMSS[-N].<ext>`
+   next to the original (exclusive create, synced, length checked); when
+   that fails, the same name in `<configuration directory>/rescue/` (the
+   configuration directory is `--cfg-dir`, else `--home-dir`, else the
+   program directory);
+2. then the original is overwritten in place without truncating first
+   (hard links stay), truncated to the image length if longer;
+3. success deletes the copy; a failed original keeps the copy; a failed
+   copy (both places) leaves the original untouched and makes no copy.
+
+An image that could not be saved:
+
+- stderr (the log, never stdout in `--mcp-pipe`):
+
+  ```
+  [EXIT] FDD 0: the changes to '<file>' were not saved: <reason>
+  [EXIT] FDD 0: the complete current image was saved to '<copy>'; open this file next time
+  [EXIT] 1 medium with unsaved changes, exit code 5
+  ```
+
+  The second line is one of: `the complete current image was saved to
+  '<copy>'` (data `rescued`), `the new data cannot be saved and is lost;
+  an older copy from an earlier failed save is in '<copy>'`
+  (`older_copy`), `the new data cannot be saved and is lost (no copy
+  could be written)` (`lost`).
+- exit code 5 (`AUTOMATION_EXIT_MEDIA_UNSAVED`) only **instead of 0**: a
+  code the run already has (1, 2, 3, 4, 64-255) stays; check
+  `unsaved_media` in `result.json` then.
+- `result.json` (when requested) is completed after it was written at the
+  end of the run: `exit_code` = the real process exit code (also when the
+  file said 2 before and the process ends with 5), a line in `warnings`
+  and `unsaved_media`:
+
+  ```json
+  "unsaved_media": [
+    { "medium": "FDD 0", "kind": "fdd", "index": 0, "path": "...a.dsk",
+      "reason": "can't write the file (...)", "data": "rescued",
+      "rescue_copy": "...a.rescue-20261207-165908.dsk", "discarded": false }
+  ]
+  ```
+
+  `data`: `rescued` = `rescue_copy` is the complete current image (open
+  it instead of `path`, which may be incomplete), `older_copy` =
+  `rescue_copy` holds an older state, the new data are lost, `lost` = no
+  copy (`rescue_copy` null). `discarded: true` only in the GUI after the
+  user chose Quit anyway / Quit (exit code 0 then). The key is missing
+  when every image was saved.
+
+Notes:
+
+- `--mcp-pipe` returns the emulator's exit code unchanged (5 too). A
+  client that only looks at "0 or not" should treat 5 as "the run
+  finished, data are in a copy", not as a failed test.
+- The emulator does not delete a recovery copy that stays after an
+  error; clean the directory of your images (and
+  `<configuration directory>/rescue/`) in CI. Use a private
+  `--cfg-dir` so that copies do not land in the user's configuration.
+- A save needs free space for one extra complete copy of the image.
+- Discard mode, write-protected images, `.qdf`, replay images and RAM
+  disks are not saved here (RAM disk errors are only reported).
+- The GUI asks instead: closing the window opens the window "Disk images
+  not saved" (Retry, Save as..., Cancel quit, Quit anyway); while it is
+  open the emulation is paused. Closing the window while a replay plays
+  stops the playback first (the exit preparation itself refuses to run
+  during playback, so it is never applied to replay images). SIGINT and
+  MCP `shutdown` in the GUI end without the dialog (code 5 on failure).
 
 ## The action `exit` in an MCP session
 

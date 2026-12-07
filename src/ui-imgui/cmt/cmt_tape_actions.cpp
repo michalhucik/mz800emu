@@ -102,6 +102,7 @@
 #include "cmt_tapeinfo_dialog.h"
 #include "cmt_convert_dialog.h"
 #include "ui-imgui/devices/device_request_ui.h"
+#include "ui-imgui/devices/media_exit_dialog.h"
 #include "ui-imgui/imgui_modal.h"
 #include "ui-imgui/snapshot/snapshot_request_ui.h"
 #include "ui-imgui/uikit/ui_form.h"
@@ -396,9 +397,11 @@ static void cmt_ui_run_action(en_IMGUI_CMT_TAPE_ACTION action, const char *path)
             replay_host_cmt(REPLAY_CMT_NEW_TAPE, 0, NULL);
             break;
         case IMGUI_CMT_TAPE_ACTION_QUIT:
-            /* jako SDL_EVENT_QUIT: konec hlavní smyčky, úklid v main();
-             * nahrávání a neuložené změny zahodí cmt_exit() */
-            sdlapp_quit(g_sdlapp);
+            /* další krok ukončení: neuložené obrazy disket (rc-save E2c,
+             * media_exit_dialog.h); bez nich sdlapp_quit() hned - konec hlavní
+             * smyčky, úklid v main(); nahrávání a neuložené změny pásky
+             * zahodí cmt_exit() */
+            imgui_media_exit_quit();
             break;
         case IMGUI_CMT_TAPE_ACTION_SNAPSHOT_LOAD:
             snapshot_ui_request_load_now();

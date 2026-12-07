@@ -1,7 +1,7 @@
 /**
  * @file   generic_driver.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.0.3
+ * @version 2.0.4
  * @brief  Jádrová implementace univerzální I/O abstrakce a volitelné zabudované callbacky.
  *
  * Tato knihovna slouží jako univerzální prostředek pro přístup k datovým blokům.
@@ -21,6 +21,9 @@
  * - 2026-11-26 (2.0.3): s baseui otevírá soubory g_fopen() (cesta v UTF-8 i na
  *   Windows, nezávisle na locale CRT); zabudovaný souborový driver otevírá
  *   soubor stejným makrem jako zbytek knihovny.
+ * - 2026-12-07 (2.0.4): generic_driver_save_memory_safe() - existující obraz
+ *   média se ukládá přes úplnou obnovovací kopii a přepis bez zkrácení;
+ *   generic_driver_save_memory() zůstává pro export do nového souboru.
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -42,12 +45,27 @@
  */
 
 #include <string.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <time.h>
+#include <sys/types.h>
+#include <sys/stat.h>
 
 #if defined(WINDOWS)
 #include <windows.h>
 #else
 /* POSIX (Linux, MSYS2/MinGW, ...) */
 #include <unistd.h>
+#endif
+
+#ifdef _WIN32
+#include <io.h>         /* _commit(), _chsize_s(), _fstat64(), _close() */
+#include <direct.h>     /* _mkdir() (fallback bez baseui) */
+#endif
+
+#ifndef O_BINARY
+/** @brief Binární režim otevření (jen Windows; jinde nemá význam). */
+#define O_BINARY 0
 #endif
 
 #include "generic_driver.h"
@@ -88,6 +106,19 @@
 #define generic_driver_utils_file_write( buffer, size, count_bytes, fh ) baseui_tools_file_write ( buffer, size, count_bytes, fh )
 /** @brief Zavření souboru (přes baseui_tools) */
 #define generic_driver_utils_file_close( fh ) baseui_tools_file_close ( fh )
+/**
+ * @brief Vytvoření nového souboru výhradně (O_CREAT | O_EXCL) s cestou v UTF-8 (g_open() z GLib).
+ * @param filename Cesta v UTF-8 (na Windows ji GLib převede do UTF-16 a otevře _wopen()).
+ * @return Deskriptor CRT, nebo -1 (errno nastaví CRT; EEXIST = jméno je obsazené).
+ */
+#define generic_driver_utils_file_create_excl( filename ) g_open ( filename, O_WRONLY | O_CREAT | O_EXCL | O_BINARY, 0666 )
+/** @brief Smazání souboru s cestou v UTF-8 (g_remove()); 0 = OK, jinak -1 a errno. */
+#define generic_driver_utils_file_remove( filename ) g_remove ( filename )
+/**
+ * @brief Vytvoření adresáře i s rodiči (g_mkdir_with_parents(), cesta v UTF-8).
+ * @return 0 = adresář existuje nebo vznikl, -1 = chyba (errno).
+ */
+#define generic_driver_utils_mkdir_p( dir ) g_mkdir_with_parents ( dir, 0755 )
 
 #else
 
@@ -153,6 +184,22 @@ static inline unsigned int generic_driver_utils_file_write ( void *buffer, unsig
 
 /** @brief Zavření souboru (fallback bez baseui) */
 #define generic_driver_utils_file_close( fh ) fclose ( fh )
+/** @brief Vytvoření nového souboru výhradně (fallback bez baseui: open(), cesta jako u fopen()). */
+#define generic_driver_utils_file_create_excl( filename ) open ( filename, O_WRONLY | O_CREAT | O_EXCL | O_BINARY, 0666 )
+/** @brief Smazání souboru (fallback bez baseui: remove()). */
+#define generic_driver_utils_file_remove( filename ) remove ( filename )
+/**
+ * @brief Vytvoření adresáře (fallback bez baseui: jen poslední úroveň, existující = OK).
+ * @return 0 = adresář existuje nebo vznikl, -1 = chyba (errno).
+ */
+static inline int generic_driver_utils_mkdir_p ( const char *dir ) {
+#ifdef _WIN32
+    int rc = _mkdir ( dir );
+#else
+    int rc = mkdir ( dir, 0755 );
+#endif
+    return ( ( rc == 0 ) || ( errno == EEXIST ) ) ? 0 : -1;
+}
 
 /** @} */
 
@@ -394,16 +441,17 @@ int generic_driver_flush_file ( st_HANDLER *h ) {
 
 
 /**
- * @brief Uloží paměťový blok do souboru.
+ * @brief Zapíše paměťový blok do nového nebo přepsaného souboru ("wb").
  *
- * Soubor se otevře "wb" (zkrátí se a zapíše celý; identita souboru a pevné
- * odkazy zůstanou, proto ne zápis přes dočasný soubor a přejmenování).
+ * Soubor se otevře "wb": existující soubor se zkrátí dřív, než se zapíše
+ * první bajt. Proto se hodí jen pro export do nového souboru (WAV z kazety,
+ * cmt_stream); existující obraz média se ukládá přes
+ * generic_driver_save_memory_safe(), která originál nezkracuje předem
+ * a před zásahem do něj zapíše úplnou obnovovací kopii.
  * Úspěch jen tehdy, když se zapsal celý blok a fflush() i fclose()
  * proběhly bez chyby (E28 N25): krátký zápis (plný disk, limit velikosti)
- * nebo chyba při dokončení vrátí EXIT_FAILURE a volající nechá kopii
- * v paměti s příznakem změn (`updated`) a navazující přechod odmítne.
- * Soubor pak může být zkrácený; další úspěšné uložení obnoví plnou délku
- * i data.
+ * nebo chyba při dokončení vrátí EXIT_FAILURE. Soubor pak může být
+ * zkrácený nebo neúplný.
  *
  * @param h        paměťový handler (musí být HANDLER_TYPE_MEMORY a READY)
  * @param filename cesta k výstupnímu souboru
@@ -429,6 +477,708 @@ int generic_driver_save_memory ( st_HANDLER *h, char *filename ) {
     if ( fclose ( fh ) != 0 ) ok = 0;
 
     return ok ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+
+/* ------------------------------------------------------------------------
+ * Bezpečné uložení existujícího obrazu: obnovovací kopie, pak přepis
+ * originálu bez počátečního zkrácení (generic_driver_save_memory_safe()).
+ * ------------------------------------------------------------------------ */
+
+#ifdef _WIN32
+/** @brief FILE* nad deskriptorem CRT (Windows: _fdopen()). */
+#define generic_driver_fd_fdopen( fd, mode ) _fdopen ( fd, mode )
+/** @brief Deskriptor CRT souboru FILE* (Windows: _fileno()). */
+#define generic_driver_fd_fileno( fh ) _fileno ( fh )
+/** @brief Zavření deskriptoru CRT (Windows: _close()). */
+#define generic_driver_fd_close( fd ) _close ( fd )
+#else
+/** @brief FILE* nad deskriptorem (POSIX fdopen()). */
+#define generic_driver_fd_fdopen( fd, mode ) fdopen ( fd, mode )
+/** @brief Deskriptor souboru FILE* (POSIX fileno()). */
+#define generic_driver_fd_fileno( fh ) fileno ( fh )
+/** @brief Zavření deskriptoru (POSIX close()). */
+#define generic_driver_fd_close( fd ) close ( fd )
+#endif
+
+/** @brief Velikost bloku při porovnání obnovovací kopie s obrazem (B). */
+#define GENERIC_DRIVER_RESCUE_CMP_CHUNK 65536u
+/** @brief Nejvyšší pořadové číslo `-N` jména kopie v téže sekundě. */
+#define GENERIC_DRIVER_RESCUE_MAX_SEQ 999
+/** @brief Proměnná prostředí testovacího vložení chyby (generic_driver_test_save_fault()). */
+#define GENERIC_DRIVER_SAVE_FAULT_ENV "MZ800EMU_TEST_SAVE_FAULT"
+
+/**
+ * @brief Názvy fází pro proměnnou prostředí `MZ800EMU_TEST_SAVE_FAULT` (index = en_GENERIC_DRIVER_SAVE_PHASE).
+ */
+static const char *const s_save_fault_env_names[GENERIC_DRIVER_SAVE_PHASE_COUNT] = {
+    "",
+    "rescue_open", "rescue_write", "rescue_flush", "rescue_sync", "rescue_size", "rescue_close",
+    "orig_open", "orig_write", "orig_flush", "orig_sync", "orig_truncate", "orig_close",
+};
+
+/**
+ * @brief Anglické názvy fází pro stderr a důvod selhání (index = en_GENERIC_DRIVER_SAVE_PHASE).
+ */
+static const char *const s_save_phase_names[GENERIC_DRIVER_SAVE_PHASE_COUNT] = {
+    "none",
+    "creating the rescue copy", "writing the rescue copy", "flushing the rescue copy",
+    "syncing the rescue copy to storage", "checking the rescue copy size", "closing the rescue copy",
+    "opening the image file for writing", "writing the image file", "flushing the image file",
+    "syncing the image file to storage", "truncating the image file", "closing the image file",
+};
+
+/** @brief Fáze, ve které má uložení testovacím vložením selhat (NONE = vypnuto). */
+static en_GENERIC_DRIVER_SAVE_PHASE s_save_fault_phase = GENERIC_DRIVER_SAVE_PHASE_NONE;
+/** @brief Zbývající počet selhání (> 0), záporné = pokaždé, 0 = vypnuto. */
+static int s_save_fault_count = 0;
+/** @brief 1 = nastavení vložení chyby je načtené (z prostředí nebo z testu). */
+static int s_save_fault_ready = 0;
+/** @brief errno vložené chyby místo výchozího pro fázi (0 = výchozí; generic_driver_test_save_fault_errno()). */
+static int s_save_fault_errno = 0;
+
+
+const char* generic_driver_save_phase_name ( en_GENERIC_DRIVER_SAVE_PHASE phase ) {
+    if ( ( phase < GENERIC_DRIVER_SAVE_PHASE_NONE ) || ( phase >= GENERIC_DRIVER_SAVE_PHASE_COUNT ) ) return "unknown";
+    return s_save_phase_names[phase];
+}
+
+
+void generic_driver_test_save_fault ( en_GENERIC_DRIVER_SAVE_PHASE phase, int count ) {
+    s_save_fault_ready = 1;
+    s_save_fault_errno = 0;
+    if ( ( count == 0 ) || ( phase <= GENERIC_DRIVER_SAVE_PHASE_NONE ) || ( phase >= GENERIC_DRIVER_SAVE_PHASE_COUNT ) ) {
+        s_save_fault_phase = GENERIC_DRIVER_SAVE_PHASE_NONE;
+        s_save_fault_count = 0;
+        return;
+    };
+    s_save_fault_phase = phase;
+    s_save_fault_count = count;
+}
+
+
+void generic_driver_test_save_fault_errno ( int err ) {
+    s_save_fault_errno = ( err > 0 ) ? err : 0;
+}
+
+
+/**
+ * @brief errno vložené chyby: nastavené testem (generic_driver_test_save_fault_errno()), jinak výchozí pro fázi.
+ * @param def Výchozí errno fáze (ENOSPC, EACCES, EIO).
+ * @return errno, které vložená chyba ohlásí.
+ */
+static int generic_driver_fault_errno ( int def ) {
+    return s_save_fault_errno ? s_save_fault_errno : def;
+}
+
+
+/**
+ * @brief Jednou načte testovací vložení chyby z proměnné prostředí.
+ *
+ * Hodnota `<fáze>[:<počet>]` (generic_driver_test_save_fault()). Aktivní
+ * vložení ohlásí na stderr, neznámou hodnotu také (a ignoruje ji).
+ * @note Volá ho jen generic_driver_save_memory_safe(): běžný běh mimo
+ *       ukládání proměnnou nečte. Bez zámku: první uložení neběží souběžně
+ *       ve dvou vláknech (ukládá emu vlákno, při ukončení vlákno ukončení).
+ */
+static void generic_driver_save_fault_init ( void ) {
+    if ( s_save_fault_ready ) return;
+    s_save_fault_ready = 1;
+    const char *v = getenv ( GENERIC_DRIVER_SAVE_FAULT_ENV );
+    if ( !v || !v[0] ) return;
+    size_t n = strcspn ( v, ":" );
+    for ( int p = GENERIC_DRIVER_SAVE_PHASE_NONE + 1; p < GENERIC_DRIVER_SAVE_PHASE_COUNT; p++ ) {
+        if ( ( strlen ( s_save_fault_env_names[p] ) == n ) && ( 0 == strncmp ( v, s_save_fault_env_names[p], n ) ) ) {
+            int count = ( v[n] == ':' ) ? atoi ( &v[n + 1] ) : -1;
+            generic_driver_test_save_fault ( (en_GENERIC_DRIVER_SAVE_PHASE) p, count );
+            fprintf ( stderr, "generic_driver: test fault injection active: %s, count %d\n", s_save_fault_env_names[p], count );
+            return;
+        };
+    };
+    fprintf ( stderr, "generic_driver: unknown %s value '%s', ignored\n", GENERIC_DRIVER_SAVE_FAULT_ENV, v );
+}
+
+
+/**
+ * @brief Má fáze testovacím vložením selhat? Započte jedno selhání.
+ * @param phase Právě prováděná fáze.
+ * @return 1 = selhat (vložená chyba), 0 = provést skutečnou operaci.
+ */
+static int generic_driver_save_fault_hit ( en_GENERIC_DRIVER_SAVE_PHASE phase ) {
+    if ( ( phase != s_save_fault_phase ) || ( phase == GENERIC_DRIVER_SAVE_PHASE_NONE ) || ( s_save_fault_count == 0 ) ) return 0;
+    if ( s_save_fault_count > 0 ) s_save_fault_count--;
+    return 1;
+}
+
+
+/**
+ * @brief Délka otevřeného souboru podle deskriptoru.
+ * @param fd   Deskriptor CRT.
+ * @param size Výstup: délka v bajtech.
+ * @return 0 = OK, -1 = chyba (errno podle CRT).
+ */
+static int generic_driver_fd_size ( int fd, uint64_t *size ) {
+#ifdef _WIN32
+    struct _stat64 st;
+    if ( _fstat64 ( fd, &st ) != 0 ) return -1;
+#else
+    struct stat st;
+    if ( fstat ( fd, &st ) != 0 ) return -1;
+#endif
+    *size = (uint64_t) st.st_size;
+    return 0;
+}
+
+
+/**
+ * @brief Znamená chyba synchronizace jen to, že ji souborový systém nepodporuje?
+ *
+ * EINVAL, ENOTSUP a EOPNOTSUPP vrací fsync() (a _commit()) tam, kde
+ * synchronizace pro daný soubor nejde (FUSE, sdílené složky virtuálních
+ * strojů, některé síťové svazky); data jsou v té chvíli zapsaná (fflush()
+ * uspěl), jen nejde vynutit jejich zápis na médium.
+ * @param e errno po selhání synchronizace.
+ * @return 1 = nepodporovaná synchronizace (není chyba uložení), 0 = skutečná chyba.
+ */
+static int generic_driver_sync_unsupported ( int e ) {
+    if ( e == EINVAL ) return 1;
+#ifdef ENOTSUP
+    if ( e == ENOTSUP ) return 1;
+#endif
+#ifdef EOPNOTSUPP
+    if ( e == EOPNOTSUPP ) return 1;
+#endif
+    return 0;
+}
+
+
+/**
+ * @brief Synchronizuje obsah souboru s úložištěm (POSIX fsync(), Windows _commit() = FlushFileBuffers()).
+ *
+ * Nepodporovaná synchronizace (generic_driver_sync_unsupported(): EINVAL,
+ * ENOTSUP, EOPNOTSUPP) se počítá za úspěch; ostatní chyby ne.
+ * @param fd Deskriptor CRT (vyrovnávací paměť stdio musí být už vyprázdněná).
+ * @return 0 = OK nebo nepodporováno, -1 = chyba (errno).
+ */
+static int generic_driver_fd_sync ( int fd ) {
+#ifdef _WIN32
+    int rc = _commit ( fd );
+#else
+    int rc = fsync ( fd );
+#endif
+    if ( ( rc != 0 ) && generic_driver_sync_unsupported ( errno ) ) return 0;
+    return rc;
+}
+
+
+/**
+ * @brief Synchronizace ve fázi @p phase (RESCUE_SYNC, ORIG_SYNC) včetně vložené chyby.
+ *
+ * Vložená chyba projde stejným pravidlem jako skutečná: vložená EINVAL,
+ * ENOTSUP nebo EOPNOTSUPP (generic_driver_test_save_fault_errno()) se
+ * počítá za nepodporovanou synchronizaci, tedy za úspěch.
+ * @param fd    Deskriptor CRT.
+ * @param phase Fáze pro vložení chyby.
+ * @return 0 = OK nebo nepodporováno, -1 = chyba (errno).
+ */
+static int generic_driver_sync_phase ( int fd, en_GENERIC_DRIVER_SAVE_PHASE phase ) {
+    if ( generic_driver_save_fault_hit ( phase ) ) {
+        errno = generic_driver_fault_errno ( EIO );
+        return generic_driver_sync_unsupported ( errno ) ? 0 : -1;
+    };
+    return generic_driver_fd_sync ( fd );
+}
+
+
+/**
+ * @brief Best effort synchronizace adresáře, ve kterém právě vznikl soubor @p path (jen POSIX).
+ *
+ * Na POSIX zapíše na médium i položku adresáře nového souboru (kopie,
+ * vytvořený originál), aby po výpadku napájení soubor nezmizel. Chyba se
+ * ignoruje a výsledek uložení nemění; errno volajícího zůstane. Na Windows
+ * nic nedělá (NTFS položku adresáře zapisuje s metadaty sám a adresář nejde
+ * otevřít přes CRT).
+ * @param path Cesta k souboru (UTF-8; na POSIX se předá open() beze změny).
+ */
+static void generic_driver_dir_sync ( const char *path ) {
+#ifdef _WIN32
+    ( void ) path;
+#else
+    int saved = errno;
+    const char *slash = strrchr ( path, '/' );
+    char *dir = NULL;
+    if ( !slash ) dir = strdup ( "." );
+    else if ( slash == path ) dir = strdup ( "/" );
+    else {
+        dir = malloc ( (size_t) ( slash - path ) + 1 );
+        if ( dir ) {
+            memcpy ( dir, path, (size_t) ( slash - path ) );
+            dir[slash - path] = '\0';
+        };
+    };
+    if ( dir ) {
+        int flags = O_RDONLY;
+#ifdef O_DIRECTORY
+        flags |= O_DIRECTORY;
+#endif
+        int fd = open ( dir, flags );
+        if ( fd >= 0 ) {
+            ( void ) fsync ( fd );
+            ( void ) close ( fd );
+        };
+        free ( dir );
+    };
+    errno = saved;
+#endif
+}
+
+
+/**
+ * @brief Zkrátí soubor na zadanou délku (POSIX ftruncate(), Windows _chsize_s()).
+ * @param fd   Deskriptor CRT otevřený pro zápis.
+ * @param size Nová délka.
+ * @return 0 = OK, -1 = chyba (errno).
+ */
+static int generic_driver_fd_truncate ( int fd, uint64_t size ) {
+#ifdef _WIN32
+    errno_t e = _chsize_s ( fd, (__int64) size );
+    if ( e != 0 ) {
+        errno = e;
+        return -1;
+    };
+    return 0;
+#else
+    return ftruncate ( fd, (off_t) size );
+#endif
+}
+
+
+/**
+ * @brief Zapíše celý blok do souboru (fáze zápisu kopie nebo originálu).
+ *
+ * Vložená chyba zapíše polovinu bloku a skončí ENOSPC (krátký zápis
+ * uprostřed, jako plný disk).
+ * @param fh    Soubor otevřený pro zápis.
+ * @param ptr   Data.
+ * @param size  Délka (0 = nic).
+ * @param phase Fáze pro vložení chyby (RESCUE_WRITE nebo ORIG_WRITE).
+ * @return 0 = zapsáno celé, -1 = chyba (errno; neznámá chyba stdio = EIO).
+ */
+static int generic_driver_write_all ( FILE *fh, const uint8_t *ptr, size_t size, en_GENERIC_DRIVER_SAVE_PHASE phase ) {
+    if ( generic_driver_save_fault_hit ( phase ) ) {
+        if ( size / 2 ) ( void ) generic_driver_utils_file_write ( (void *) ptr, 1, (unsigned int) ( size / 2 ), fh );
+        errno = generic_driver_fault_errno ( ENOSPC );
+        return -1;
+    };
+    if ( size == 0 ) return 0;
+    errno = 0;
+    if ( generic_driver_utils_file_write ( (void *) ptr, 1, (unsigned int) size, fh ) != size ) {
+        if ( errno == 0 ) errno = EIO;
+        return -1;
+    };
+    return 0;
+}
+
+
+/**
+ * @brief Je znak oddělovačem adresářů ('/', na Windows i '\')?
+ * @param c Znak.
+ * @return 1 = oddělovač, 0 = ne.
+ */
+static int generic_driver_is_dir_sep ( char c ) {
+#ifdef _WIN32
+    return ( ( c == '/' ) || ( c == '\\' ) ) ? 1 : 0;
+#else
+    return ( c == '/' ) ? 1 : 0;
+#endif
+}
+
+
+/**
+ * @brief Jméno obnovovací kopie vedle originálu nebo v náhradním adresáři.
+ *
+ * `<cesta bez přípony>.rescue-<stamp>[-<seq>].<přípona>`; přípona je část
+ * jména souboru od poslední tečky (tečka na začátku jména příponu nezačíná,
+ * bez přípony se nic nepřidá). Oddělovač adresářů je '/', na Windows i '\'.
+ * S @p dir se místo adresáře originálu použije @p dir (stejné jméno souboru).
+ * @param filename Originál (UTF-8).
+ * @param dir      Náhradní adresář (UTF-8), NULL = adresář originálu.
+ * @param stamp    Čas "YYYYMMDD-HHMMSS".
+ * @param seq      Pořadí jména (0 = bez `-N`).
+ * @return Nový řetězec (malloc(), uvolní volající free()), NULL = nedostatek paměti.
+ */
+static char* generic_driver_rescue_name ( const char *filename, const char *dir, const char *stamp, int seq ) {
+    const char *base = filename;
+    for ( const char *p = filename; *p; p++ ) {
+        if ( generic_driver_is_dir_sep ( *p ) ) base = p + 1;
+    };
+    const char *dot = strrchr ( base, '.' );
+    if ( dot == base ) dot = NULL;
+    /* kmen = cesta (vedle originálu) nebo jen jméno (v náhradním adresáři) až po příponu */
+    const char *stem = dir ? base : filename;
+    size_t stem_len = dot ? (size_t) ( dot - stem ) : strlen ( stem );
+    const char *ext = dot ? dot : "";
+    size_t dir_len = dir ? strlen ( dir ) : 0;
+#ifdef _WIN32
+    const char *sep = ( dir_len && !generic_driver_is_dir_sep ( dir[dir_len - 1] ) ) ? "\\" : "";
+#else
+    const char *sep = ( dir_len && !generic_driver_is_dir_sep ( dir[dir_len - 1] ) ) ? "/" : "";
+#endif
+    char seqbuf[16] = "";
+    if ( seq > 0 ) snprintf ( seqbuf, sizeof ( seqbuf ), "-%d", seq );
+    size_t prefix_len = dir_len + strlen ( sep ) + stem_len;
+    size_t len = prefix_len + strlen ( ".rescue-" ) + strlen ( stamp ) + strlen ( seqbuf ) + strlen ( ext ) + 1;
+    char *out = malloc ( len );
+    if ( !out ) return NULL;
+    if ( dir_len ) memcpy ( out, dir, dir_len );
+    memcpy ( &out[dir_len], sep, strlen ( sep ) );
+    memcpy ( &out[dir_len + strlen ( sep )], stem, stem_len );
+    snprintf ( &out[prefix_len], len - prefix_len, ".rescue-%s%s%s", stamp, seqbuf, ext );
+    return out;
+}
+
+
+/**
+ * @brief Shoduje se soubor délkou i obsahem s obrazem?
+ * @param path Soubor (UTF-8).
+ * @param ptr  Obraz.
+ * @param size Délka obrazu.
+ * @return 1 = shoda bajt po bajtu, 0 = jiný obsah, jiná délka nebo nejde přečíst.
+ */
+static int generic_driver_file_matches ( const char *path, const uint8_t *ptr, size_t size ) {
+    FILE *fh = generic_driver_utils_file_open ( path, "rb" );
+    if ( !fh ) return 0;
+    uint64_t fsize = 0;
+    int same = ( generic_driver_fd_size ( generic_driver_fd_fileno ( fh ), &fsize ) == 0 ) && ( fsize == (uint64_t) size );
+    uint8_t *buf = same ? malloc ( GENERIC_DRIVER_RESCUE_CMP_CHUNK ) : NULL;
+    if ( same && !buf ) same = 0;
+    size_t off = 0;
+    while ( same && ( off < size ) ) {
+        size_t n = size - off;
+        if ( n > GENERIC_DRIVER_RESCUE_CMP_CHUNK ) n = GENERIC_DRIVER_RESCUE_CMP_CHUNK;
+        if ( fread ( buf, 1, n, fh ) != n ) same = 0;
+        else if ( memcmp ( buf, &ptr[off], n ) != 0 ) same = 0;
+        off += n;
+    };
+    free ( buf );
+    fclose ( fh );
+    return same;
+}
+
+
+/**
+ * @brief Vytvoří úplnou obnovovací kopii obrazu vedle originálu nebo v náhradním adresáři.
+ *
+ * Nový soubor (O_CREAT | O_EXCL), zápis, fflush(), synchronizace, kontrola
+ * délky, fclose(), pak best effort synchronizace adresáře (POSIX,
+ * generic_driver_dir_sync()). Při chybě se nedokončený soubor smaže.
+ * Adresář @p dir musí existovat.
+ * @param filename Originál (UTF-8), podle něj jméno kopie.
+ * @param dir      Náhradní adresář (UTF-8), NULL = vedle originálu.
+ * @param ptr      Obraz.
+ * @param size     Délka obrazu.
+ * @param out_path Výstup: cesta k úplné kopii (malloc(), vlastní volající), NULL při chybě.
+ * @param phase    Výstup: fáze chyby (při úspěchu beze změny).
+ * @return 0 = kopie je úplná a zavřená, -1 = chyba (errno = první chyba).
+ */
+static int generic_driver_rescue_create ( const char *filename, const char *dir, const uint8_t *ptr, size_t size,
+                                          char **out_path, en_GENERIC_DRIVER_SAVE_PHASE *phase ) {
+    *out_path = NULL;
+
+    char stamp[32];
+    time_t now = time ( NULL );
+    struct tm tmv;
+    memset ( &tmv, 0, sizeof ( tmv ) );
+#ifdef _WIN32
+    ( void ) localtime_s ( &tmv, &now );
+#else
+    ( void ) localtime_r ( &now, &tmv );
+#endif
+    if ( 0 == strftime ( stamp, sizeof ( stamp ), "%Y%m%d-%H%M%S", &tmv ) ) strcpy ( stamp, "00000000-000000" );
+
+    if ( generic_driver_save_fault_hit ( GENERIC_DRIVER_SAVE_PHASE_RESCUE_OPEN ) ) {
+        *phase = GENERIC_DRIVER_SAVE_PHASE_RESCUE_OPEN;
+        errno = generic_driver_fault_errno ( EACCES );
+        return -1;
+    };
+    char *path = NULL;
+    int fd = -1;
+    for ( int seq = 0; seq <= GENERIC_DRIVER_RESCUE_MAX_SEQ; seq++ ) {
+        path = generic_driver_rescue_name ( filename, dir, stamp, seq );
+        if ( !path ) {
+            *phase = GENERIC_DRIVER_SAVE_PHASE_RESCUE_OPEN;
+            errno = ENOMEM;
+            return -1;
+        };
+        fd = generic_driver_utils_file_create_excl ( path );
+        if ( fd >= 0 ) break;
+        int e = errno;
+        free ( path );
+        path = NULL;
+        if ( e != EEXIST ) {
+            *phase = GENERIC_DRIVER_SAVE_PHASE_RESCUE_OPEN;
+            errno = e;
+            return -1;
+        };
+    };
+    if ( fd < 0 ) {
+        *phase = GENERIC_DRIVER_SAVE_PHASE_RESCUE_OPEN;
+        errno = EEXIST;
+        return -1;
+    };
+
+    FILE *fh = generic_driver_fd_fdopen ( fd, "wb" );
+    if ( !fh ) {
+        int e = errno;
+        generic_driver_fd_close ( fd );
+        generic_driver_utils_file_remove ( path );
+        free ( path );
+        *phase = GENERIC_DRIVER_SAVE_PHASE_RESCUE_OPEN;
+        errno = e ? e : EIO;
+        return -1;
+    };
+
+    en_GENERIC_DRIVER_SAVE_PHASE ph = GENERIC_DRIVER_SAVE_PHASE_NONE;
+    int err = 0;
+    if ( generic_driver_write_all ( fh, ptr, size, GENERIC_DRIVER_SAVE_PHASE_RESCUE_WRITE ) != 0 ) {
+        ph = GENERIC_DRIVER_SAVE_PHASE_RESCUE_WRITE;
+        err = errno;
+    };
+    if ( !ph ) {
+        if ( generic_driver_save_fault_hit ( GENERIC_DRIVER_SAVE_PHASE_RESCUE_FLUSH ) ) err = generic_driver_fault_errno ( ENOSPC );
+        else if ( fflush ( fh ) != 0 ) err = errno ? errno : EIO;
+        if ( err ) ph = GENERIC_DRIVER_SAVE_PHASE_RESCUE_FLUSH;
+    };
+    if ( !ph ) {
+        if ( generic_driver_sync_phase ( generic_driver_fd_fileno ( fh ), GENERIC_DRIVER_SAVE_PHASE_RESCUE_SYNC ) != 0 ) err = errno ? errno : EIO;
+        if ( err ) ph = GENERIC_DRIVER_SAVE_PHASE_RESCUE_SYNC;
+    };
+    if ( !ph ) {
+        uint64_t got = 0;
+        if ( generic_driver_save_fault_hit ( GENERIC_DRIVER_SAVE_PHASE_RESCUE_SIZE ) ) err = generic_driver_fault_errno ( EIO );
+        else if ( generic_driver_fd_size ( generic_driver_fd_fileno ( fh ), &got ) != 0 ) err = errno ? errno : EIO;
+        else if ( got != (uint64_t) size ) err = EIO;
+        if ( err ) ph = GENERIC_DRIVER_SAVE_PHASE_RESCUE_SIZE;
+    };
+    errno = 0;
+    int close_rc = fclose ( fh );
+    int close_err = errno;
+    if ( !ph ) {
+        if ( generic_driver_save_fault_hit ( GENERIC_DRIVER_SAVE_PHASE_RESCUE_CLOSE ) ) err = generic_driver_fault_errno ( EIO );
+        else if ( close_rc != 0 ) err = close_err ? close_err : EIO;
+        if ( err ) ph = GENERIC_DRIVER_SAVE_PHASE_RESCUE_CLOSE;
+    };
+    if ( ph ) {
+        /* nedokončenou kopii nikdy nenabízet */
+        generic_driver_utils_file_remove ( path );
+        free ( path );
+        *phase = ph;
+        errno = err ? err : EIO;
+        return -1;
+    };
+    generic_driver_dir_sync ( path );
+    *out_path = path;
+    return 0;
+}
+
+
+/**
+ * @brief Přepíše originál obrazem bez počátečního zkrácení (chybějící případně vytvoří).
+ *
+ * "r+b" (existující soubor se otevřením nezkrátí), zápis od začátku,
+ * fflush(), synchronizace, zkrácení na délku obrazu jen u delšího souboru
+ * (a znovu synchronizace), fclose(). Soubor se zavře i po chybě.
+ *
+ * Chybí-li originál (ENOENT) a @p flags obsahuje
+ * GENERIC_DRIVER_SAVE_CREATE_MISSING, vytvoří se výhradně jako nový
+ * (O_CREAT | O_EXCL): soubor, který mezitím vznikl, se nepřepíše (ORIG_OPEN,
+ * EEXIST). Nový soubor, který se nepodařilo otevřít přes stdio, se smaže;
+ * po úspěšném zavření se best effort synchronizuje jeho adresář (POSIX).
+ * @param filename Originál (UTF-8).
+ * @param ptr      Obraz.
+ * @param size     Délka obrazu.
+ * @param flags    en_GENERIC_DRIVER_SAVE_FLAGS.
+ * @param phase    Výstup: fáze první chyby (při úspěchu beze změny).
+ * @return 0 = originál zapsaný a zavřený, -1 = chyba (errno = první chyba).
+ */
+static int generic_driver_orig_overwrite ( const char *filename, const uint8_t *ptr, size_t size, unsigned flags,
+                                           en_GENERIC_DRIVER_SAVE_PHASE *phase ) {
+    FILE *fh = NULL;
+    int created = 0;
+    errno = 0;
+    if ( generic_driver_save_fault_hit ( GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN ) ) errno = generic_driver_fault_errno ( EACCES );
+    else {
+        fh = generic_driver_utils_file_open ( filename, "r+b" );
+        if ( !fh && ( errno == ENOENT ) && ( flags & GENERIC_DRIVER_SAVE_CREATE_MISSING ) ) {
+            /* originál smazaný za běhu: obnovit jen jako nový soubor */
+            int fd = generic_driver_utils_file_create_excl ( filename );
+            if ( fd >= 0 ) {
+                errno = 0;
+                fh = generic_driver_fd_fdopen ( fd, "wb" );
+                if ( !fh ) {
+                    int e = errno;
+                    generic_driver_fd_close ( fd );
+                    generic_driver_utils_file_remove ( filename );
+                    errno = e ? e : EIO;
+                } else {
+                    created = 1;
+                };
+            };
+        };
+    };
+    if ( !fh ) {
+        *phase = GENERIC_DRIVER_SAVE_PHASE_ORIG_OPEN;
+        if ( errno == 0 ) errno = EIO;
+        return -1;
+    };
+
+    en_GENERIC_DRIVER_SAVE_PHASE ph = GENERIC_DRIVER_SAVE_PHASE_NONE;
+    int err = 0;
+    if ( fseek ( fh, 0, SEEK_SET ) != 0 ) {
+        ph = GENERIC_DRIVER_SAVE_PHASE_ORIG_WRITE;
+        err = errno ? errno : EIO;
+    } else if ( generic_driver_write_all ( fh, ptr, size, GENERIC_DRIVER_SAVE_PHASE_ORIG_WRITE ) != 0 ) {
+        ph = GENERIC_DRIVER_SAVE_PHASE_ORIG_WRITE;
+        err = errno;
+    };
+    if ( !ph ) {
+        if ( generic_driver_save_fault_hit ( GENERIC_DRIVER_SAVE_PHASE_ORIG_FLUSH ) ) err = generic_driver_fault_errno ( ENOSPC );
+        else if ( fflush ( fh ) != 0 ) err = errno ? errno : EIO;
+        if ( err ) ph = GENERIC_DRIVER_SAVE_PHASE_ORIG_FLUSH;
+    };
+    if ( !ph ) {
+        if ( generic_driver_sync_phase ( generic_driver_fd_fileno ( fh ), GENERIC_DRIVER_SAVE_PHASE_ORIG_SYNC ) != 0 ) err = errno ? errno : EIO;
+        if ( err ) ph = GENERIC_DRIVER_SAVE_PHASE_ORIG_SYNC;
+    };
+    if ( !ph ) {
+        int fd = generic_driver_fd_fileno ( fh );
+        uint64_t cur = 0;
+        if ( generic_driver_fd_size ( fd, &cur ) != 0 ) err = errno ? errno : EIO;
+        else if ( cur > (uint64_t) size ) {
+            if ( generic_driver_save_fault_hit ( GENERIC_DRIVER_SAVE_PHASE_ORIG_TRUNCATE ) ) err = generic_driver_fault_errno ( EIO );
+            else if ( generic_driver_fd_truncate ( fd, (uint64_t) size ) != 0 ) err = errno ? errno : EIO;
+            else if ( generic_driver_fd_sync ( fd ) != 0 ) err = errno ? errno : EIO;
+        };
+        if ( err ) ph = GENERIC_DRIVER_SAVE_PHASE_ORIG_TRUNCATE;
+    };
+    errno = 0;
+    int close_rc = fclose ( fh );
+    int close_err = errno;
+    if ( !ph ) {
+        if ( generic_driver_save_fault_hit ( GENERIC_DRIVER_SAVE_PHASE_ORIG_CLOSE ) ) err = generic_driver_fault_errno ( EIO );
+        else if ( close_rc != 0 ) err = close_err ? close_err : EIO;
+        if ( err ) ph = GENERIC_DRIVER_SAVE_PHASE_ORIG_CLOSE;
+    };
+    if ( ph ) {
+        *phase = ph;
+        errno = err ? err : EIO;
+        return -1;
+    };
+    if ( created ) generic_driver_dir_sync ( filename );
+    return 0;
+}
+
+
+/**
+ * @brief Zapíše selhání do @p rescue a vrátí EXIT_FAILURE.
+ * @param rescue Kopie média.
+ * @param phase  Fáze chyby.
+ * @param err    errno chyby (0 = neznámé, zapíše se EIO).
+ * @return EXIT_FAILURE (errno = @p err nebo EIO).
+ */
+static int generic_driver_save_failed ( st_GENERIC_DRIVER_RESCUE *rescue, en_GENERIC_DRIVER_SAVE_PHASE phase, int err ) {
+    rescue->fail_phase = phase;
+    rescue->fail_errno = err ? err : EIO;
+    errno = rescue->fail_errno;
+    return EXIT_FAILURE;
+}
+
+
+int generic_driver_save_memory_safe ( st_HANDLER *h, const char *filename, const char *fallback_dir,
+                                      unsigned flags, st_GENERIC_DRIVER_RESCUE *rescue ) {
+    if ( !rescue ) {
+        errno = EINVAL;
+        return EXIT_FAILURE;
+    };
+    rescue->fail_phase = GENERIC_DRIVER_SAVE_PHASE_NONE;
+    rescue->fail_errno = 0;
+    rescue->fallback_phase = GENERIC_DRIVER_SAVE_PHASE_NONE;
+    rescue->fallback_errno = 0;
+    if ( !h || !h->driver || !filename || !filename[0]
+         || ( EXIT_SUCCESS != generic_driver_memory_operation_internal_bootstrap ( h ) ) ) {
+        return generic_driver_save_failed ( rescue, GENERIC_DRIVER_SAVE_PHASE_NONE, EINVAL );
+    };
+    generic_driver_save_fault_init ( );
+
+    const uint8_t *ptr = h->spec.memspec.ptr;
+    const size_t size = h->spec.memspec.size;
+    en_GENERIC_DRIVER_SAVE_PHASE ph = GENERIC_DRIVER_SAVE_PHASE_NONE;
+
+    /* 1. úplná obnovovací kopie (nebo dřívější, pokud se bajtově shoduje) */
+    if ( !( rescue->path && generic_driver_file_matches ( rescue->path, ptr, size ) ) ) {
+        char *fresh = NULL;
+        if ( generic_driver_rescue_create ( filename, NULL, ptr, size, &fresh, &ph ) != 0 ) {
+            const int err = errno;
+            /* 1b. vedle originálu nejde: náhradní adresář (rozhodnutí 5) */
+            if ( fallback_dir && fallback_dir[0] ) {
+                en_GENERIC_DRIVER_SAVE_PHASE fph = GENERIC_DRIVER_SAVE_PHASE_NONE;
+                int ferr = 0;
+                if ( generic_driver_utils_mkdir_p ( fallback_dir ) != 0 ) {
+                    fph = GENERIC_DRIVER_SAVE_PHASE_RESCUE_OPEN;
+                    ferr = errno;
+                } else if ( generic_driver_rescue_create ( filename, fallback_dir, ptr, size, &fresh, &fph ) != 0 ) {
+                    ferr = errno;
+                };
+                if ( !fresh ) {
+                    rescue->fallback_phase = fph ? fph : GENERIC_DRIVER_SAVE_PHASE_RESCUE_OPEN;
+                    rescue->fallback_errno = ferr ? ferr : EIO;
+                };
+            };
+            if ( !fresh ) {
+                /* originál netknutý; dřívější úplná kopie (je-li) zůstává */
+                return generic_driver_save_failed ( rescue, ph, err );
+            };
+        };
+        if ( rescue->path ) {
+            /* starší kopie téhož média: nahradila ji úplná novější */
+            if ( ( generic_driver_utils_file_remove ( rescue->path ) != 0 ) && ( errno != ENOENT ) ) {
+                fprintf ( stderr, "generic_driver: the older rescue copy '%s' could not be removed: %s\n",
+                          rescue->path, strerror ( errno ) );
+            };
+            free ( rescue->path );
+        };
+        rescue->path = fresh;
+    };
+
+    /* 2. přepis originálu; při chybě kopie zůstává pro obnovu */
+    if ( generic_driver_orig_overwrite ( filename, ptr, size, flags, &ph ) != 0 ) {
+        return generic_driver_save_failed ( rescue, ph, errno );
+    };
+
+    /* 3. originál je celý a zavřený: kopie už není potřeba */
+    if ( ( generic_driver_utils_file_remove ( rescue->path ) != 0 ) && ( errno != ENOENT ) ) {
+        fprintf ( stderr, "generic_driver: the rescue copy '%s' could not be removed: %s\n",
+                  rescue->path, strerror ( errno ) );
+    };
+    free ( rescue->path );
+    rescue->path = NULL;
+    return EXIT_SUCCESS;
+}
+
+
+const char* generic_driver_rescue_path ( const st_GENERIC_DRIVER_RESCUE *rescue ) {
+    return rescue ? rescue->path : NULL;
+}
+
+
+void generic_driver_rescue_forget ( st_GENERIC_DRIVER_RESCUE *rescue ) {
+    if ( !rescue ) return;
+    free ( rescue->path );
+    rescue->path = NULL;
+    rescue->fail_phase = GENERIC_DRIVER_SAVE_PHASE_NONE;
+    rescue->fail_errno = 0;
+    rescue->fallback_phase = GENERIC_DRIVER_SAVE_PHASE_NONE;
+    rescue->fallback_errno = 0;
 }
 
 

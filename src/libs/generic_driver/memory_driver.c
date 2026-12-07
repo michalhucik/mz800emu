@@ -176,7 +176,7 @@ static int memory_driver_read_cb ( st_HANDLER *h, uint32_t offset, void *buffer,
  *         (GENERIC_DRIVER_ERROR_SIZE)
  *
  * @pre Handler je typu HANDLER_TYPE_MEMORY a je otevřený.
- * @post Po skutečné kopii je memspec->updated = 1.
+ * @post Po skutečné kopii je memspec->updated = 1 a memspec->change_count o 1 vyšší.
  */
 static int memory_driver_write_cb ( st_HANDLER *h, uint32_t offset, void *buffer, uint32_t count_bytes, uint32_t *writelen ) {
     st_DRIVER *d = (st_DRIVER *) h->driver;
@@ -187,7 +187,11 @@ static int memory_driver_write_cb ( st_HANDLER *h, uint32_t offset, void *buffer
     if ( offset > memspec->size ) { d->err = GENERIC_DRIVER_ERROR_SEEK; return EXIT_FAILURE; }
     if ( offset + count_bytes > memspec->size ) { d->err = GENERIC_DRIVER_ERROR_SIZE; return EXIT_FAILURE; }
     *writelen = count_bytes;
-    if ( &memspec->ptr[offset] != buffer ) { memspec->updated = 1; memmove ( &memspec->ptr[offset], buffer, count_bytes ); }
+    if ( &memspec->ptr[offset] != buffer ) {
+        memspec->updated = 1;
+        memspec->change_count++;
+        memmove ( &memspec->ptr[offset], buffer, count_bytes );
+    }
     return EXIT_SUCCESS;
 }
 

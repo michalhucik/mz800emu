@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 14:11+0100\n"
+"POT-Creation-Date: 2026-12-07 19:08+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: 日本語\n"
@@ -66,24 +66,24 @@ msgstr ""
 "アドレス = 0x%04x\n"
 "命令 = '%s'\n"
 
-#: src/emulator/emulator.c:544 src/ui-imgui/videorec/videorec_menu.cpp:142
+#: src/emulator/emulator.c:575 src/ui-imgui/videorec/videorec_menu.cpp:142
 msgid "PAUSED"
 msgstr "一時停止"
 
-#: src/emulator/emulator.c:547 src/ui-imgui/overlay/overlay.cpp:780
+#: src/emulator/emulator.c:578 src/ui-imgui/overlay/overlay.cpp:780
 msgid "Max speed"
 msgstr "最高速度"
 
-#: src/emulator/emulator.c:550 src/ui-imgui/overlay/overlay_actions.cpp:1272
+#: src/emulator/emulator.c:581 src/ui-imgui/overlay/overlay_actions.cpp:1272
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:285
 msgid "Custom speed"
 msgstr "カスタム速度"
 
-#: src/emulator/emulator.c:552
+#: src/emulator/emulator.c:583
 msgid "Normal speed"
 msgstr "通常速度"
 
-#: src/emulator/emulator.c:558
+#: src/emulator/emulator.c:589
 msgid "MUTED"
 msgstr "ミュート中"
 
@@ -91,7 +91,7 @@ msgstr "ミュート中"
 msgid "Select a MZF File"
 msgstr "MZFファイルを選択"
 
-#: src/emulator/hw-generic/fdc/fdc.c:965
+#: src/emulator/hw-generic/fdc/fdc.c:970
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the drive now refers to a different image "
@@ -100,8 +100,8 @@ msgstr ""
 "FDD %dのディスクは保存されませんでした: ドライブが読み込み元とは別のイメージ"
 "ファイルを参照しています。続けるにはイメージを挿入し直してください。"
 
-#: src/emulator/hw-generic/fdc/fdc.c:1133
-#: src/emulator/hw-generic/qdisk/qdisk.c:2914
+#: src/emulator/hw-generic/fdc/fdc.c:1210
+#: src/emulator/hw-generic/qdisk/qdisk.c:3029
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -109,7 +109,7 @@ msgstr ""
 "イメージは保存されませんでした: Unicard カードが書き戻さずに保持しています "
 "(読み取り専用の SD カード)。"
 
-#: src/emulator/hw-generic/fdc/fdc.c:1144
+#: src/emulator/hw-generic/fdc/fdc.c:1221
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the image is also inserted in FDD %d, "
@@ -118,14 +118,14 @@ msgstr ""
 "FDD %dのディスクは保存されませんでした: イメージはFDD %dにも挿入されており、"
 "そちらが書き込める状態です。"
 
-#: src/emulator/hw-generic/fdc/fdc.c:1155
-#: src/emulator/hw-generic/qdisk/qdisk.c:2924
+#: src/emulator/hw-generic/fdc/fdc.c:1232
+#: src/emulator/hw-generic/qdisk/qdisk.c:3039
 msgid "The image was not saved: another medium writes to its file."
 msgstr ""
 "イメージは保存されませんでした: 別のメディアがそのファイルに書き込んでいま"
 "す。"
 
-#: src/emulator/hw-generic/fdc/fdc.c:1922
+#: src/emulator/hw-generic/fdc/fdc.c:2031
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "FDC%u ドライブ FD%d 用の DSK イメージファイルを選択"
@@ -192,15 +192,15 @@ msgstr ""
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr "イメージを保存できなかったため、保存モードは変更されませんでした。"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1261
+#: src/emulator/hw-generic/qdisk/qdisk.c:1301
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "既存の.MZQまたは.QDFファイルを選択、または新しいQDイメージを作成"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1264
+#: src/emulator/hw-generic/qdisk/qdisk.c:1304
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "仮想Quick Diskとしてマウントするディレクトリを選択"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:2825
+#: src/emulator/hw-generic/qdisk/qdisk.c:2869
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -763,9 +763,9 @@ msgstr "オーディオをキャプチャ でキャプチャを開始/停止し�
 #: src/ui-imgui/audiocap/audio_capture_ui.cpp:335
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:2341
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:611
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1189
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1204
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1268
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1192
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1207
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1271
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:707
 #: src/ui-imgui/cmt/cmt_window.cpp:3739 src/ui-imgui/cmt/ImGuiCmt.cpp:209
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:184
@@ -1144,22 +1144,22 @@ msgstr "リプレイの記録中または再生中は録音を解析できませ
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:1345
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:356
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2178
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2181
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:456
 msgid "The tape cannot be edited while an input replay is recorded or played."
 msgstr "リプレイの記録中または再生中はテープを編集できません。"
 
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:1349
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:360
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:785
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:945
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1533
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1960
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2095
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2184
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2393
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2495
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2533
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:788
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:948
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1536
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1963
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2098
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2187
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2396
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2498
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2536
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:486
 #: src/ui-imgui/cmt/cmt_window.cpp:3010 src/ui-imgui/cmt/cmt_window.cpp:3418
 #: src/ui-imgui/cmt/cmt_window.cpp:3527 src/ui-imgui/cmt/cmt_window.cpp:3705
@@ -1171,7 +1171,7 @@ msgstr "テープが変更されたため、操作をキャンセルしました
 #: src/ui-imgui/cmt/cmt_analyze_dialog.cpp:2687
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:365
 #: src/ui-imgui/cmt/cmt_convert_dialog.cpp:667
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2190
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2193
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:461
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:771
 msgid "The tape could not be edited."
@@ -1453,7 +1453,7 @@ msgid "MZF Size Warning"
 msgstr "MZFサイズ警告"
 
 #: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:402
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:847
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:850
 #: src/ui-imgui/debugger/qdisk_window.cpp:439
 msgid "MZF file"
 msgstr "MZFファイル"
@@ -1509,6 +1509,7 @@ msgstr "切り詰め"
 
 #: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:454
 #: src/ui-imgui/cmt/cmt_window.cpp:4749
+#: src/ui-imgui/devices/media_exit_dialog.cpp:601
 msgid "Save as..."
 msgstr "名前を付けて保存..."
 
@@ -1586,48 +1587,48 @@ msgstr "テープが変更されました。もう一度チェックを実行し
 msgid "Tape check"
 msgstr "テープチェック"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:389
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:390
 msgid "The tape could not be opened: the file path is too long."
 msgstr "テープを開けません: ファイルパスが長すぎます。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:711
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:714
 msgid "The tape could not be saved: the file path is too long."
 msgstr "テープを保存できません: ファイルパスが長すぎます。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:847
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:850
 msgid "TMZ tape"
 msgstr "TMZテープ"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:847
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:850
 msgid "TZX tape"
 msgstr "TZXテープ"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:847
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:850
 msgid "MZT tape"
 msgstr "MZTテープ"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:876
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:879
 msgid "Save tape as"
 msgstr "名前を付けてテープを保存"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:950
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:953
 msgid "The block could not be exported: the file path is too long."
 msgstr "ブロックをエクスポートできません: ファイルパスが長すぎます。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:996
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:999
 msgid "Export block as WAV"
 msgstr "ブロックをWAVとしてエクスポート"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:996
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:999
 msgid "Export block as MZF"
 msgstr "ブロックをMZFとしてエクスポート"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1065
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1072
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1068
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1075
 msgid "Select CMT file to open"
 msgstr "開くCMTファイルを選択"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1153
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1156
 #: src/ui-imgui/cmt/cmt_tapeinfo_dialog.cpp:551
 #: src/ui-imgui/cmt/cmt_view.cpp:392 src/ui-imgui/cmt/cmt_view.cpp:401
 #: src/ui-imgui/cmt/cmt_window.cpp:2055 src/ui-imgui/cmt/cmt_window.cpp:4257
@@ -1635,199 +1636,199 @@ msgstr "開くCMTファイルを選択"
 msgid "(new tape)"
 msgstr "(新しいテープ)"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1188
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1191
 msgid "Stopping the recording..."
 msgstr "録音を停止しています..."
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1202
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1205
 msgid "A recording is in progress. Stop and keep it, discard it, or cancel?"
 msgstr ""
 "録音中です。停止して残しますか、破棄しますか、それともキャンセルしますか?"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1205
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1208
 msgid "Discard recording"
 msgstr "録音を破棄"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1206
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1209
 #: src/ui-imgui/cmt/cmt_window.cpp:2400
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:756
 msgid "Stop recording"
 msgstr "録音を停止"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1262
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1265
 msgid "The tape has changes that are not saved to a file."
 msgstr "テープにファイルへ保存されていない変更があります。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1263
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1266
 msgid "Save them before you continue?"
 msgstr "続行する前に保存しますか?"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1269
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1272
 msgid "Discard changes"
 msgstr "変更を破棄"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1270
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1273
 msgid "Save tape"
 msgstr "テープを保存"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1278
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1281
 msgid "The tape cannot be saved while input recording is active."
 msgstr "リプレイの記録中はテープを保存できません。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1367
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1385
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1403
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1370
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1388
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1406
 msgid "Recording in progress"
 msgstr "録音中"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1367
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1403
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1370
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1406
 msgid "Unsaved tape changes"
 msgstr "テープの未保存の変更"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1464
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1528
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1467
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1531
 msgid ""
 "The loading mode cannot be changed while an input replay is recorded or "
 "played."
 msgstr "リプレイの記録中または再生中は読み込みモードを変更できません。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1474
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1477
 msgid "Stop the tape to switch to or from Direct mode."
 msgstr "ダイレクトモードの切り替えはテープを停止してから行ってください。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1491
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1494
 msgid ""
 "Direct Save cannot be changed while an input replay is recorded or played."
 msgstr "リプレイの記録中または再生中はダイレクト保存を変更できません。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1496
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1499
 msgid "Stop the tape to switch Direct Save on or off."
 msgstr "ダイレクト保存の切り替えはテープを停止してから行ってください。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1499
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1502
 msgid "Direct Save: on (a ROM SAVE without Record goes straight to the tape)"
 msgstr "ダイレクト保存: オン (録音なしのROMのSAVEはテープに直接保存)"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1500
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1503
 msgid "Direct Save: off (a ROM SAVE needs Record)"
 msgstr "ダイレクト保存: オフ (ROMのSAVEには録音が必要)"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1538
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2100 src/ui-imgui/cmt/cmt_view.cpp:681
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1541
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2103 src/ui-imgui/cmt/cmt_view.cpp:681
 #: src/ui-imgui/cmt/cmt_window.cpp:3779
 msgid "The tape state changed; the action was cancelled."
 msgstr "テープの状態が変更されたため、操作をキャンセルしました。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1564
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1567
 msgid ""
 "Another tape cannot be opened while an input replay is recorded or played."
 msgstr "リプレイの記録中または再生中は別のテープを開けません。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1698
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1701
 msgid "Too many separate blocks selected."
 msgstr "離れたブロックの選択が多すぎます。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1775
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1778
 msgid "The remaining files were not imported."
 msgstr "残りのファイルはインポートされませんでした。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1803
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1806
 msgid "The file could not be imported: the file path is too long."
 msgstr "ファイルをインポートできません: ファイルパスが長すぎます。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1843
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2316
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1846
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2319
 msgid "The import could not be completed."
 msgstr "インポートを完了できませんでした。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1853
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1856
 msgid "Another import is still in progress."
 msgstr "別のインポートがまだ実行中です。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1901
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1940
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1904
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:1943
 #: src/ui-imgui/cmt/cmt_window.cpp:1735 src/ui-imgui/cmt/cmt_window.cpp:2922
 #: src/ui-imgui/cmt/cmt_window.cpp:2938
 msgid "Not available while an input replay is played."
 msgstr "リプレイの再生中は使用できません。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2039
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2042
 msgid "Import file"
 msgstr "ファイルをインポート"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2105
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2108
 msgid "The tape could not be exported: the file path is too long."
 msgstr "テープをエクスポートできません: ファイルパスが長すぎます。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2150
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2153
 msgid "Export tape as WAV"
 msgstr "テープをWAVとしてエクスポート"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2233
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2236
 #, c-format
 msgid "Deleted block %d."
 msgstr "ブロック %d を削除しました。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2235
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2238
 #, c-format
 msgid "Deleted %d blocks."
 msgstr "削除したブロック数: %d。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2387
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2390
 msgid ""
 "The tape cannot be exported while an input replay is recorded or played."
 msgstr "リプレイの記録中または再生中はテープをエクスポートできません。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2416
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2419
 msgid "The tape was exported."
 msgstr "テープをエクスポートしました。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2418
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2421
 msgid "The tape could not be exported."
 msgstr "テープをエクスポートできませんでした。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2493
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2496
 msgid ""
 "The speed of a block cannot be changed while an input replay is recorded or "
 "played."
 msgstr "リプレイの記録中または再生中はブロックの速度を変更できません。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2497
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2500
 msgid "The speed of the block could not be changed."
 msgstr "ブロックの速度を変更できませんでした。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2504
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2507
 msgid ""
 "The signal speed cannot be changed while an input replay is recorded or "
 "played."
 msgstr "リプレイの記録中または再生中は信号速度を変更できません。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2506
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2509
 msgid "The signal speed could not be changed."
 msgstr "信号速度を変更できませんでした。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2538
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2541
 msgid "The tape cannot be saved while an input replay is recorded or played."
 msgstr "リプレイの記録中または再生中はテープを保存できません。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2539
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2542
 msgid "A block cannot be exported while an input replay is recorded or played."
 msgstr "リプレイの記録中または再生中はブロックをエクスポートできません。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2554
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2557
 msgid "The tape was saved."
 msgstr "テープを保存しました。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2554
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2557
 msgid "The tape could not be saved."
 msgstr "テープを保存できませんでした。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2556
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2559
 msgid "The block was exported."
 msgstr "ブロックをエクスポートしました。"
 
-#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2556
+#: src/ui-imgui/cmt/cmt_tape_actions.cpp:2559
 msgid "The block could not be exported."
 msgstr "ブロックをエクスポートできませんでした。"
 
@@ -2631,6 +2632,7 @@ msgstr "テープのプロパティ"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
 #: src/ui-imgui/debugger/qdisk_window.cpp:349
+#: src/ui-imgui/devices/media_exit_dialog.cpp:784
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
@@ -20799,18 +20801,153 @@ msgstr ""
 msgid ""
 "The medium was changed after the Unsaved changes dialog was shown, so "
 "nothing was done and no changes were discarded. Try again if needed."
-msgstr "未保存の変更ダイアログの表示後にメディアが交換されたため、何も実行されず、変更も破棄されませんでした。必要に応じてもう一度実行してください。"
+msgstr ""
+"未保存の変更ダイアログの表示後にメディアが交換されたため、何も実行されず、変"
+"更も破棄されませんでした。必要に応じてもう一度実行してください。"
 
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:66
-#, c-format
-msgid "Floppy drive FDD %d"
-msgstr "フロッピードライブ FDD %d"
-
+#: src/ui-imgui/devices/media_exit_dialog.cpp:267
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:69
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:821
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:362
 msgid "Quick Disk"
 msgstr "Quick Disk"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:269
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:66
+#, c-format
+msgid "Floppy drive FDD %d"
+msgstr "フロッピードライブ FDD %d"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:441
+msgid "Save the image as"
+msgstr "イメージを名前を付けて保存"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:563
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:171
+msgid "Unknown error"
+msgstr "不明なエラー"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:566
+msgid ""
+"The current image was saved to the file below. Open this file next time."
+msgstr ""
+"現在のイメージは下のファイルに保存されました。次回はこのファイルを開いてくだ"
+"さい。"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:575
+msgid ""
+"The current image is complete in the recovery copy below. Open the copy next "
+"time: the original file may be incomplete."
+msgstr ""
+"現在のイメージは下の復旧用コピーに完全に保存されています。次回はコピーを開い"
+"てください。元のファイルは不完全な可能性があります。"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:579
+msgid ""
+"The current data could not be saved anywhere. The recovery copy below holds "
+"an older state from an earlier failed save."
+msgstr ""
+"現在のデータはどこにも保存できませんでした。下の復旧用コピーには、以前に失敗"
+"した保存時の古い状態が入っています。"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:584
+msgid "The current data could not be saved anywhere and no copy exists."
+msgstr "現在のデータはどこにも保存できず、コピーもありません。"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:594
+#, c-format
+msgid "Save as failed: %s"
+msgstr "名前を付けて保存に失敗しました: %s"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:631
+#: src/ui-imgui/devices/media_exit_dialog.cpp:699
+msgid "Quitting"
+msgstr "終了中"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:642
+#: src/ui-imgui/devices/media_exit_dialog.cpp:832
+msgid "Cancel quit"
+msgstr "終了を取り消す"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:646
+msgid ""
+"The replay playback could not be stopped, so the emulator cannot save the "
+"disk images and quit yet."
+msgstr "リプレイの再生を停止できなかったため、エミュレーターはまだディスクイメージを保存して終了できません。"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:650
+#: src/ui-imgui/devices/media_exit_dialog.cpp:836
+msgid "Retry"
+msgstr "再試行"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:726
+#: src/ui-imgui/devices/media_exit_dialog.cpp:967
+msgid "Saving disk images..."
+msgstr "ディスクイメージを保存しています..."
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:751
+msgid "Stopping replay playback..."
+msgstr "リプレイの再生を停止しています..."
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:764
+msgid "Disk images not saved"
+msgstr "ディスクイメージが保存されていません"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:778
+msgid ""
+"The emulator could not save these disk images to their files. Choose what to "
+"do before it quits."
+msgstr ""
+"エミュレーターはこれらのディスクイメージを元のファイルに保存できませんでし"
+"た。終了する前に対応を選んでください。"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:784
+#: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
+#: src/ui-imgui/message/message_window.cpp:199
+msgid "Error"
+msgstr "エラー"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:784
+msgid "Data"
+msgstr "データ"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:784
+msgid "Recovery copy"
+msgstr "復旧用コピー"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:784
+msgid "Saved as"
+msgstr "保存先"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:815
+msgid "All images are saved in other files. Open those files next time."
+msgstr ""
+"すべてのイメージは別のファイルに保存されています。次回はそれらのファイルを開"
+"いてください。"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:820
+msgid "Quit anyway loses the changes that have no complete copy."
+msgstr "「それでも終了」を選ぶと、完全なコピーのない変更は失われます。"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:825
+msgid ""
+"Quit anyway keeps the recovery copies: open them next time instead of the "
+"original files."
+msgstr ""
+"「それでも終了」を選んでも復旧用コピーは残ります。次回は元のファイルの代わり"
+"にそれを開いてください。"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:835
+msgid "Quit anyway"
+msgstr "それでも終了"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:850
+msgid "Quit"
+msgstr "終了"
+
+#: src/ui-imgui/devices/media_exit_dialog.cpp:939
+msgid "Saving the disk image..."
+msgstr "ディスクイメージを保存しています..."
 
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:72
 msgid "RAM disk MZ-1R18"
@@ -20852,18 +20989,9 @@ msgstr "変更を保存できなかったため、何も変更されませんで
 msgid "Medium"
 msgstr "メディア"
 
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
-#: src/ui-imgui/message/message_window.cpp:199
-msgid "Error"
-msgstr "エラー"
-
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:161
 msgid "Unknown medium"
 msgstr "不明なメディア"
-
-#: src/ui-imgui/devices/media_unsaved_dialog.cpp:171
-msgid "Unknown error"
-msgstr "不明なエラー"
 
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:178
 msgid ""
@@ -21113,7 +21241,7 @@ msgstr "ジョイスティック設定"
 msgid "Apply"
 msgstr "適用"
 
-#: src/ui-imgui/main_window.cpp:131
+#: src/ui-imgui/main_window.cpp:133
 msgid "No audio device - running without sound"
 msgstr "オーディオデバイスがありません - サウンドなしで実行中"
 

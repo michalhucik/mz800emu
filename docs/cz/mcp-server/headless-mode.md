@@ -99,10 +99,31 @@ spusťte s proměnnou prostředí `MZ800EMU_UNICARD_NET=offline` (viz
 | 2 | timeout |
 | 3 | chyba emulátoru nebo voleb (neplatná volba, chybějící soubor) |
 | 4 | záznam přehrávaný s `--exit-at-replay-end` se liší od nahraného (`replay_desync`, viz [../replay.md](../replay.md)) |
+| 5 | běh skončil, ale změny obrazu diskety nebo Quick Disku nešlo uložit do jeho souboru (viz níže) |
 | 64-255 | volné pro kódy zapsané programem (`--exit-on-out`, `exit Value`) |
 
 Kód 3 za neplatnou volbu se použije jen tehdy, když je zadaná některá
 volba automatického běhu; jinak neplatná volba vrací 1 jako dřív.
+
+Při konci emulátor naposledy zkusí uložit obrazy disket a Quick Disku
+s neuloženými změnami (režim cached) stejně bezpečně jako jindy: nejdřív
+úplná obnovovací kopie `<jméno>.rescue-YYYYMMDD-HHMMSS[-N].<přípona>`
+vedle originálu (nebo v podadresáři `rescue` konfiguračního adresáře),
+pak originál (viz [README.md](../README.md), oddíl Uložení obrazu diskety
+a Quick Disku). Na žádný dialog nečeká. U každého obrazu, který uložit
+nešlo, vypíše na stderr řádky začínající `[EXIT]`: soubor a chybu a kde
+jsou data - "the complete current image was saved to '<kopie>'; open this
+file next time", "an older copy from an earlier failed save is in
+'<kopie>'" (nová data jsou ztracená) nebo "the new data cannot be saved
+and is lost (no copy could be written)"; pak souhrnný řádek `[EXIT] N
+medium/media with unsaved changes, exit code K`. Kód 5 se použije jen
+místo 0: kód, který běh už má (1 až 4, 64 až 255), zůstane a neuložené
+obrazy jsou jen na stderr a v souboru s výsledkem. Platí to pro každý
+konec bez rozhodnutí člověka: `--headless`, relace MCP (`--mcp-pipe`
+vrací kód emulátoru beze změny, i 5), Ctrl+C a konec `--record-frames`.
+V GUI se při zavření okna místo toho ukáže okno **Disk images not saved**
+(viz [README.md](../README.md), oddíl Ukončení s neuloženými obrazy); jeho
+**Quit anyway** a **Quit** končí kódem 0.
 
 Vnitřní chyba emulátoru v `--headless` nikdy nečeká na chybový dialog:
 emulátor zapíše na stderr jeden řádek začínající `MZFATAL` a skončí kódem
@@ -196,6 +217,17 @@ Běh ukončený breakpointem má například `"reason" : "exit_action"` a
 - Po chybě před startem emulace (neplatná volba) má soubor jen `schema`,
   `emulator`, `reason`, `exit_code`, `message`, `trigger`, `replay`,
   `artifacts`, `inputs` a `warnings`.
+- `unsaved_media`: jen když se při konci nepodařilo uložit obraz diskety
+  nebo Quick Disku. Soubor zapsaný při skončení běhu se pak doplní:
+  `exit_code` je skutečný návratový kód procesu (5 místo 0), do `warnings`
+  přibude řádek "N medium/media with unsaved changes at exit (see
+  unsaved_media)" a `unsaved_media` je seznam objektů `medium` (`"FDD 0"`,
+  `"Quick Disk"`), `kind` (`fdd` / `qd`), `index`, `path`, `reason` (chyba
+  uložení), `data` (`rescued` = úplný aktuální obraz je v `rescue_copy`,
+  `older_copy` = `rescue_copy` má jen starší stav z dřívějšího neúspěšného
+  uložení, `lost` = bez kopie), `rescue_copy` (cesta nebo `null`)
+  a `discarded` (`true` = uživatel u tohoto obrazu zvolil v GUI **Quit
+  anyway** nebo **Quit**). Bez neuloženého obrazu klíč chybí.
 
 Standardní build na Windows nemá výstup do konzole, proto je soubor
 s výsledkem pro úlohu CI spolehlivý kanál.

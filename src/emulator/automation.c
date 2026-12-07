@@ -18,6 +18,7 @@
 #include "cfgmain.h"
 #include "state_hash.h"
 #include "replay.h"
+#include "media_exit.h"
 #include "build_revision/build_revision.h"
 #include "emulator/mzarch/mzarch_platform.h"
 #include "mzarch/mzarch.h"
@@ -1193,6 +1194,83 @@ void automation_on_quit(void)
     am_store_request(AUTOMATION_EXIT_SUCCESS, AUTOMATION_REASON_QUIT,
                      "the process was ended before an exit condition", NULL);
     am_write_outputs(false);
+}
+
+
+void automation_on_media_unsaved(const st_MEDIA_EXIT_REPORT *r, int exit_code)
+{
+    if (!r || r->count <= 0) return;
+    if (!s_am.requested || !s_am.result_written || !s_am.result_path) return;
+
+    JsonParser *parser = json_parser_new();
+    GError *err = NULL;
+    if (!json_parser_load_from_file(parser, s_am.result_path, &err)
+        || !JSON_NODE_HOLDS_OBJECT(json_parser_get_root(parser)))
+    {
+        fprintf(stderr, "[EXIT] cannot add unsaved media to the result file '%s': %s\n", s_am.result_path,
+                err ? err->message : "not a JSON object");
+        g_clear_error(&err);
+        g_object_unref(parser);
+        return;
+    };
+    JsonObject *root = json_node_get_object(json_parser_get_root(parser));
+
+    /* skutečný kód procesu: výsledek mohl zapsat dřívější konec bez ukončení
+     * (--timeout-frames v pipe nebo GUI) s jiným kódem než ten, kterým proces
+     * končí */
+    s_am.code = exit_code;
+    json_object_set_int_member(root, "exit_code", exit_code);
+
+    JsonArray *arr = json_array_new();
+    for (int i = 0; i < r->count; i++)
+    {
+        const st_MEDIA_EXIT_ITEM *it = &r->item[i];
+        char name[32];
+        media_unsaved_kind_name(it->kind, it->index, name, sizeof(name));
+        JsonObject *o = json_object_new();
+        json_object_set_string_member(o, "medium", name);
+        json_object_set_string_member(o, "kind", (it->kind == MEDIA_UNSAVED_KIND_QD) ? "qd" : "fdd");
+        json_object_set_int_member(o, "index", it->index);
+        json_object_set_string_member(o, "path", it->path);
+        json_object_set_string_member(o, "reason", it->reason);
+        json_object_set_string_member(o, "data", media_exit_data_name(it->data));
+        if (it->rescue[0])
+            json_object_set_string_member(o, "rescue_copy", it->rescue);
+        else
+            json_object_set_null_member(o, "rescue_copy");
+        json_object_set_boolean_member(o, "discarded", it->discarded);
+        json_array_add_object_element(arr, o);
+    };
+    json_object_set_array_member(root, "unsaved_media", arr);
+
+    char *warn = g_strdup_printf("%d %s with unsaved changes at exit (see unsaved_media)", r->count,
+                                 (r->count == 1) ? "medium" : "media");
+    if (json_object_has_member(root, "warnings")
+        && JSON_NODE_HOLDS_ARRAY(json_object_get_member(root, "warnings")))
+    {
+        json_array_add_string_element(json_object_get_array_member(root, "warnings"), warn);
+    }
+    else
+    {
+        JsonArray *w = json_array_new();
+        json_array_add_string_element(w, warn);
+        json_object_set_array_member(root, "warnings", w);
+    };
+    g_free(warn);
+
+    JsonGenerator *gen = json_generator_new();
+    json_generator_set_root(gen, json_parser_get_root(parser));
+    json_generator_set_pretty(gen, TRUE);
+    gsize len = 0;
+    gchar *data = json_generator_to_data(gen, &len);
+    if (!g_file_set_contents(s_am.result_path, data, (gssize)len, &err))
+    {
+        fprintf(stderr, "[EXIT] cannot write result file '%s': %s\n", s_am.result_path, err ? err->message : "?");
+        g_clear_error(&err);
+    };
+    g_free(data);
+    g_object_unref(gen);
+    g_object_unref(parser);
 }
 
 

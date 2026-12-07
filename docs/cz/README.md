@@ -538,8 +538,10 @@ změny nejde uložit, nepřevezme a skončí chybou, kterou program vidí (i MOU
 s prázdnou cestou); mechanika zůstane uživateli. Konfiguraci jednotky, kterou
 MOUNT zapsal na kartu SD, emulátor nechá (jako firmware): karta ji zkusí
 znovu při dalším zapnutí. Firmware uc1 mechaniku také nechá,
-chyba je jen na konzoli. Při ukončení emulátoru se chyba uložení jen
-ohlásí (konzole), okno s volbou se nenabízí.
+chyba je jen na konzoli. Při ukončení emulátoru se chyba uložení RAM
+disku jen ohlásí (konzole); obrazy disket a Quick Disku, které uložit
+nejde, ukáže při zavření okna okno **Disk images not saved** (viz
+Ukončení s neuloženými obrazy níže).
 
 RAM disk ochranu proti zápisu nemá, a tak soubor, do kterého už zapisuje
 jiné médium, nedostane. Volbu MZ-1R18 nebo Peziku v menu a v okně Pezik
@@ -554,6 +556,146 @@ novější data). Na konzoli je o každém odmítnutí a ustoupení řádek. Sta
 vidět i v emulátoru: ustoupení MZ-1R18 a Peziku ukazuje menu Memory Disk
 (Pezik i okno Pezik Settings), odmítnutý obraz a ustoupení RAM disku karty
 menu Unicard.
+
+### Uložení obrazu diskety a Quick Disku
+
+Obraz diskety nebo Quick Disku v režimu cached (i **Save and switch**
+z režimu discard) emulátor ukládá tak, aby chyba zápisu nikdy nenechala
+jen poškozený soubor:
+
+1. Nejdřív zapíše celý obraz z paměti do nového souboru vedle originálu,
+   obnovovací kopie `<jméno>.rescue-YYYYMMDD-HHMMSS.<přípona>` (datum
+   a čas uložení; když soubor toho jména už existuje, přibude `-1`, `-2`
+   ...), například `hra.rescue-20261207-165908.dsk`. Kopie má příponu
+   originálu, takže ji výběr souboru ukáže mezi obrazy stejného druhu.
+   Kopie se počítá, jen když se celá zapsala na disk a bez chyby zavřela.
+2. Když kopii vedle originálu vytvořit ani zapsat nejde (adresář jen pro
+   čtení, plný disk), zapíše ji stejným jménem do podadresáře `rescue`
+   konfiguračního adresáře (výchozí je adresář programu, jinak
+   `--home-dir` nebo `--cfg-dir`); podadresář se založí, až je potřeba.
+   Když nejde ani to, uložení skončí chybou a originál zůstane, jak byl.
+3. Teprve pak přepíše originál: bez předchozího zkrácení a na místě
+   (soubor se nemaže ani nepřejmenovává, pevné odkazy i oprávnění
+   souboru zůstanou), na konci ho zkrátí na délku obrazu, je-li delší.
+   Smazaný originál vytvoří znovu.
+4. Když se originál zapsal celý a bez chyby zavřel, kopii smaže.
+
+Uložení proto potřebuje volné místo na jednu celou kopii obrazu navíc.
+Režim direct zapisuje přímo do souboru a kopii nedělá.
+
+Když se nepovede zápis originálu, kopie zůstane a emulátor ohlásí chybu
+s její cestou: "a complete copy of the image is in '<cesta>'". Hlášení
+navíc říká, zda tento pokus originál nezměnil ("this attempt did not
+change the file"), nebo zda může být neúplný ("the file may be
+incomplete"). Změny zůstanou v paměti jako neuložené, vysunutí nebo
+výměnu obrazu emulátor odmítne a okno **Unsaved changes** ukáže
+v chybě cestu ke kopii (viz Neuložitelné změny výše). Další uložení po
+odstranění příčiny (uvolnění místa, povolení zápisu) zapíše do originálu
+nejnovější data a kopii smaže; když se obraz mezitím nezměnil, použije
+tutéž kopii. Když se nepovede už zápis kopie (ani v konfiguračním
+adresáři), hlášení uvede obě chyby a originál zůstane beze změny.
+
+Kopie, která po chybě zůstala, se při vysunutí bez uložení (**Eject
+without saving**), výměně, zavření obrazu nebo ukončení emulátoru
+nemaže: zůstane na disku a konzole má řádek s její cestou. Smazat ji
+musíte sami, až data obnovíte nebo už je nepotřebujete.
+
+### Ukončení s neuloženými obrazy
+
+Když při zavření okna emulátoru mají diskety nebo Quick Disk neuložené
+změny, emulátor pozastaví emulaci a zkusí je všechny uložit. Když to
+trvá déle, ukáže okno **Quitting** se zprávou "Saving disk images..."
+a tlačítkem **Cancel quit**. Když má neuložené změny i páska, zeptá se
+nejdřív na pásku (viz devices/cmt.md) a pak teprve ukládá diskety.
+Když se uložit povede, emulátor skončí jako dřív.
+
+Když některý obraz uložit nejde, ukáže okno **Disk images not saved**.
+U každého takového média (Floppy drive FDD n, Quick Disk) je:
+
+- **File** - soubor obrazu,
+- **Error** - chyba uložení (anglicky),
+- **Data** - kde jsou aktuální data: úplná v obnovovací kopii ("The
+  current image is complete in the recovery copy below. Open the copy
+  next time: the original file may be incomplete."), v kopii je jen
+  starší stav z dřívějšího neúspěšného uložení ("... holds an older
+  state from an earlier failed save."), nebo nikde ("... could not be
+  saved anywhere and no copy exists."),
+- **Recovery copy** - cesta k obnovovací kopii, pokud existuje,
+- **Save as...** - uloží celý aktuální obraz do jiného souboru; po
+  úspěchu je u média řádek **Saved as** s cestou.
+
+Tlačítka:
+
+- **Retry** - zkusí znovu uložit všechna média do jejich souborů (třeba
+  po uvolnění místa nebo zavření programu, který soubor zamkl). Když se
+  všechno uloží, emulátor skončí a kopie smaže; jinak okno ukáže, co
+  dál uložit nejde.
+- **Save as...** (u média) - otevře výběr souboru v adresáři originálu
+  s navrženým jménem `<jméno>-saved.<přípona>`. Obraz se zapíše nejdřív
+  do dočasného souboru vedle cíle a teprve celý a ověřený nahradí cíl;
+  když se to nepovede, cíl zůstane, jak byl, a u média je chyba "Save
+  as failed: ...". Originál, cesta v nastavení ani příznak neuložených
+  změn se nemění: emulátor při příštím startu vloží zase původní soubor,
+  takže uložený soubor otevřete sami. Odmítne se cíl, který je
+  originálem nebo obnovovací kopií některého média, souborem jiného
+  vloženého média (disketa, Quick Disk, záloha RAM disku, kazeta, obraz
+  IDE8, výstup tiskárny), souborem v kartě SD připojené karty Unicard,
+  nebo souborem, do kterého v tomtéž ukončení uložilo Save as jiné
+  médium.
+- **Cancel quit** (i Esc) - emulátor neskončí, média zůstanou vložená
+  i se změnami a emulace pokračuje (pokud ji pozastavilo ukončení).
+- **Quit anyway** - skončí bez dalšího pokusu o uložení médií, která okno
+  ukázalo. Jejich data zůstanou jen v obnovovací kopii (Data: complete),
+  starší kopie má jen starší stav a změny bez úplné kopie se ztratí.
+  Hláška nad tlačítky to podle stavu shrnuje.
+
+Když všechna média uložíte přes **Save as...**, tlačítka jsou jen
+**Cancel quit** a **Quit**. **Quit** i **Quit anyway** se týkají jen
+médií v okně, tak jak byla ukázaná: když se médium mezitím vymění nebo
+do něj program znovu zapíše (emulace se rozběhla třeba přes MCP),
+emulátor ho při ukončení zkusí uložit znovu a chybu ohlásí na konzoli.
+Konzole má o každém kroku řádek začínající `[EXIT]`.
+
+Když se okno zavře během přehrávání záznamu vstupů, emulátor nejdřív
+přehrávání zastaví ("Stopping replay playback...") a pak ukládá vaše
+média. Když přehrávání zastavit nejde, okno ukáže důvod s tlačítky
+**Retry** a **Cancel quit**.
+
+Ukončení bez okna (`--headless`, MCP, automatické běhy, Ctrl+C
+v konzoli) se neptá: emulátor média naposledy zkusí uložit stejně, na
+konzoli vypíše u každého neuloženého média soubor, chybu a cestu ke kopii
+(nebo že se data ztratila) a skončí návratovým kódem 5 místo 0 (viz
+[Automatické běhy](mcp-server/headless-mode.md#automatické-běhy)). Po
+**Quit anyway** a **Quit** v okně je návratový kód 0. RAM disky
+(MZ-1R18, Pezik) a druhá mechanika Quick Disku karty Unicard do tohoto
+okna nepatří.
+
+### Obnova dat z obnovovací kopie
+
+Obnovovací kopie je úplný obraz média z okamžiku uložení. Najdete ji:
+
+- v hlášení chyby (okno Unsaved changes, řádek Error) a v okně Disk
+  images not saved (řádek Recovery copy),
+- na konzoli (řádky `[EXIT]` při ukončení a řádek "stays in" při
+  vysunutí bez uložení),
+- vedle originálu jako `<jméno>.rescue-YYYYMMDD-HHMMSS[-N].<přípona>`,
+  nebo v podadresáři `rescue` konfiguračního adresáře.
+
+Postup:
+
+1. Platí kopie, kterou ukázalo poslední hlášení. Když jich pro tentýž
+   obraz zůstalo víc, nejnovější stav má ta s nejpozdějším datem a časem
+   ve jméně. Kopie, o které okno Disk images not saved říká, že má jen
+   starší stav, aktuální data nemá.
+2. Kopii můžete rovnou vložit do mechaniky (Mount, Recent) a pracovat
+   s ní jako s obrazem.
+3. Chcete-li ji vrátit na místo originálu, vysuňte obraz nebo ukončete
+   emulátor (vložený obraz by emulátor do originálu mohl zapsat znovu),
+   originál přejmenujte nebo smažte a kopii přejmenujte na jméno
+   originálu. Originál po chybě "the file may be incomplete" bývá
+   neúplný; nepoužívejte ho, dokud data nepotvrdíte.
+4. Kopie po chybě emulátor sám nemaže. Až data obnovíte, zbylé kopie
+   smažte.
 
 ## Karta Unicard
 
