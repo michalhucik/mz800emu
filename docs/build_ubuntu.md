@@ -167,4 +167,4 @@ If you want to prepare a directory with all necessary files for distribution:
 make dist
 ```
 
-All required files will be copied into the `./dist` directory.
+All required files (binaries, docs, locale files, `LICENSE`) will be copied into the `./dist` directory. `make dist` then checks the result: every translation catalog (`locale/<language>/LC_MESSAGES/` with `mz800emu.mo`, `mz1500emu.mo` and `mz700emu.mo`, shared by the PAL and NTSC variants), the `LICENSE` file and all four binaries must be present, otherwise it fails with the missing path.

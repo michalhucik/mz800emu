@@ -10,7 +10,8 @@
  * v manifestu, sloupce hashů podle hlavičky (starší záznam bez `periph`)
  * a odmítnutí poškozeného média; událost sítě karty `unicard_net` (data
  * base64, kontroly, strop součtu dat při načtení) a stav sítě v manifestu
- * (chybějící klíč = kabel 0).
+ * (chybějící klíč = kabel 0); verze formátu 1 a 2 podle položky ROM disku
+ * (test_romdisk_format_version()).
  *
  * Licence: GPLv3
  */
@@ -486,6 +487,165 @@ void test_read_rejects_foreign(void)
 }
 
 
+/** @brief Text `manifest.json` z ZIPu záznamu (g_free). */
+static char *read_manifest(const char *path)
+{
+    snapshot_io_t *io = snapshot_io_open_read(path);
+    TEST_ASSERT_NOT_NULL(io);
+    uint8_t *buf = NULL;
+    size_t len = 0;
+    TEST_ASSERT_EQUAL_INT(SNAPSHOT_OK, snapshot_io_read_bin(io, "manifest.json", &buf, &len));
+    snapshot_io_close(io);
+    char *t = g_strndup((const char *)buf, len);
+    g_free(buf);
+    return t;
+}
+
+
+/** @brief Zapíše a přečte záznam s manifestem @p manifest a entry médií (jméno, obsah; NULL ukončuje). */
+static st_REPLAY_DATA *read_with_manifest(const char *path, const char *manifest, const char *const *media, char **err)
+{
+    const char *e[16] = { "manifest.json", manifest, "start.mzs", "x", "inputs.jsonl", "{\"f\":10,\"k\":\"end\"}",
+                          "hashes.csv", "frame,ticks\n", NULL };
+    int n = 8;
+    for (int i = 0; media && media[i] && n < 14; i++) e[n++] = media[i];
+    e[n] = NULL;
+    write_zip(path, e);
+    g_free(*err);
+    *err = NULL;
+    return replay_data_read(path, err);
+}
+
+
+/*
+ * Etapa 4 předvydávací revize: verze formátu podle ROM disku. Záznam
+ * s položkou `romdisk` se zapíše jako verze 2, bez ní jako verze 1;
+ * čtečka přijme 1 i 2 (ne 0 ani 3), verze 2 musí mít položku vloženou
+ * a nejvýš 64 KiB (i prázdnou s otiskem prázdných dat), verze 1 ji mít
+ * nesmí. Na `0f17cae85` se test nepřeloží (verze a slot neexistují).
+ */
+void test_romdisk_format_version(void)
+{
+    char *path = g_build_filename(s_tmpdir, "rd.mzr", NULL);
+    char *err = NULL;
+    uint8_t snap[16] = { 1, 2, 3 };
+
+    /* zápis: bez položky verze 1, s položkou (i prázdnou) verze 2 */
+    st_REPLAY_DATA *d = make_sample();
+    d->start_snapshot = g_memdup2(snap, sizeof(snap));
+    d->start_snapshot_size = sizeof(snap);
+    TEST_ASSERT_TRUE_MESSAGE(replay_data_write(d, path, &err), err ? err : "");
+    char *m = read_manifest(path);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(m, "\"version\" : 1,"), m);
+    g_free(m);
+    st_REPLAY_DATA *r = replay_data_read(path, &err);
+    TEST_ASSERT_NOT_NULL_MESSAGE(r, err ? err : "");
+    TEST_ASSERT_EQUAL_UINT32(REPLAY_FORMAT_VERSION_BASE, r->format_version);
+    replay_data_free(r);
+
+    uint8_t img[700];
+    for (int i = 0; i < 700; i++) img[i] = (uint8_t)(i * 7 + 3);
+    TEST_ASSERT_TRUE(replay_data_add_media(d, REPLAY_MEDIA_ROMDISK_SLOT, "rd.rom", img, sizeof(img), NULL, true) >= 0);
+    TEST_ASSERT_TRUE_MESSAGE(replay_data_write(d, path, &err), err ? err : "");
+    m = read_manifest(path);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(m, "\"version\" : 2,"), m);
+    g_free(m);
+    r = replay_data_read(path, &err);
+    TEST_ASSERT_NOT_NULL_MESSAGE(r, err ? err : "");
+    TEST_ASSERT_EQUAL_UINT32(REPLAY_FORMAT_VERSION_ROMDISK, r->format_version);
+    const st_REPLAY_MEDIA *rm = replay_data_find_media(r, REPLAY_MEDIA_ROMDISK_SLOT);
+    TEST_ASSERT_NOT_NULL(rm);
+    TEST_ASSERT_EQUAL_UINT64(sizeof(img), rm->size);
+    TEST_ASSERT_EQUAL_MEMORY(img, rm->data, sizeof(img));
+    replay_data_free(r);
+
+    TEST_ASSERT_TRUE(replay_data_add_media(d, REPLAY_MEDIA_ROMDISK_SLOT, "", (const uint8_t *)"", 0, NULL, true) >= 0);
+    TEST_ASSERT_TRUE_MESSAGE(replay_data_write(d, path, &err), err ? err : "");
+    r = replay_data_read(path, &err);
+    TEST_ASSERT_NOT_NULL_MESSAGE(r, err ? err : "");
+    TEST_ASSERT_EQUAL_UINT32(REPLAY_FORMAT_VERSION_ROMDISK, r->format_version);
+    rm = replay_data_find_media(r, REPLAY_MEDIA_ROMDISK_SLOT);
+    TEST_ASSERT_NOT_NULL(rm);
+    TEST_ASSERT_NOT_NULL(rm->data);
+    TEST_ASSERT_EQUAL_UINT64(0, rm->size);
+    replay_data_free(r);
+    replay_data_free(d);
+
+    /* čtení: manifesty ručně */
+    char sha3[REPLAY_HASH_HEX_LEN + 1];
+    replay_sha256_hex((const uint8_t *)"abc", 3, sha3);
+    char sha0[REPLAY_HASH_HEX_LEN + 1];
+    replay_sha256_hex((const uint8_t *)"", 0, sha0);
+    const char *const abc[] = { "media/romdisk.bin", "abc", NULL };
+
+    char *man = g_strdup_printf("{\"format\":\"mz800emu-replay\",\"version\":2,\"media\":["
+                                "{\"slot\":\"romdisk\",\"size\":3,\"sha256\":\"%s\",\"embedded\":true}]}", sha3);
+    r = read_with_manifest(path, man, abc, &err);
+    TEST_ASSERT_NOT_NULL_MESSAGE(r, err ? err : "");
+    replay_data_free(r);
+    g_free(man);
+
+    /* verze 1 s položkou romdisk: odmítnout (starší čtečka by obraz přešla) */
+    man = g_strdup_printf("{\"format\":\"mz800emu-replay\",\"version\":1,\"media\":["
+                          "{\"slot\":\"romdisk\",\"size\":3,\"sha256\":\"%s\",\"embedded\":true}]}", sha3);
+    TEST_ASSERT_NULL(read_with_manifest(path, man, abc, &err));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err, "romdisk"), err);
+    g_free(man);
+
+    /* verze 2 bez položky */
+    TEST_ASSERT_NULL(read_with_manifest(path, "{\"format\":\"mz800emu-replay\",\"version\":2,\"media\":[]}", NULL, &err));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err, "romdisk"), err);
+    TEST_ASSERT_NULL(read_with_manifest(path, "{\"format\":\"mz800emu-replay\",\"version\":2}", NULL, &err));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err, "romdisk"), err);
+
+    /* verze 2, položka jen s otiskem (nevložená) */
+    man = g_strdup_printf("{\"format\":\"mz800emu-replay\",\"version\":2,\"media\":["
+                          "{\"slot\":\"romdisk\",\"size\":3,\"sha256\":\"%s\",\"embedded\":false}]}", sha3);
+    TEST_ASSERT_NULL(read_with_manifest(path, man, NULL, &err));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err, "romdisk"), err);
+    g_free(man);
+
+    /* verze 2, položka nad 64 KiB */
+    man = g_strdup_printf("{\"format\":\"mz800emu-replay\",\"version\":2,\"media\":["
+                          "{\"slot\":\"romdisk\",\"size\":65537,\"sha256\":\"%s\",\"embedded\":true}]}", sha3);
+    TEST_ASSERT_NULL(read_with_manifest(path, man, abc, &err));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err, "romdisk"), err);
+    g_free(man);
+
+    /* verze 2, poškozený obsah a chybějící entry */
+    man = g_strdup_printf("{\"format\":\"mz800emu-replay\",\"version\":2,\"media\":["
+                          "{\"slot\":\"romdisk\",\"size\":3,\"sha256\":\"%s\",\"embedded\":true}]}", sha3);
+    const char *const abd[] = { "media/romdisk.bin", "abd", NULL };
+    TEST_ASSERT_NULL(read_with_manifest(path, man, abd, &err));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err, "media/romdisk.bin"), err);
+    TEST_ASSERT_NULL(read_with_manifest(path, man, NULL, &err));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err, "media/romdisk.bin"), err);
+    g_free(man);
+
+    /* verze 2, prázdný obraz: otisk musí být otisk prázdných dat */
+    man = g_strdup_printf("{\"format\":\"mz800emu-replay\",\"version\":2,\"media\":["
+                          "{\"slot\":\"romdisk\",\"size\":0,\"sha256\":\"%s\",\"embedded\":true}]}", sha0);
+    r = read_with_manifest(path, man, NULL, &err);
+    TEST_ASSERT_NOT_NULL_MESSAGE(r, err ? err : "");
+    replay_data_free(r);
+    g_free(man);
+    man = g_strdup_printf("{\"format\":\"mz800emu-replay\",\"version\":2,\"media\":["
+                          "{\"slot\":\"romdisk\",\"size\":0,\"sha256\":\"%s\",\"embedded\":true}]}", sha3);
+    TEST_ASSERT_NULL(read_with_manifest(path, man, NULL, &err));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(err, "romdisk"), err);
+    g_free(man);
+
+    /* verze 0 a 3 */
+    TEST_ASSERT_NULL(read_with_manifest(path, "{\"format\":\"mz800emu-replay\",\"version\":3}", NULL, &err));
+    TEST_ASSERT_NOT_NULL(strstr(err, "unsupported version"));
+    TEST_ASSERT_NULL(read_with_manifest(path, "{\"format\":\"mz800emu-replay\",\"version\":0}", NULL, &err));
+    TEST_ASSERT_NOT_NULL(strstr(err, "unsupported version"));
+
+    g_free(err);
+    g_free(path);
+}
+
+
 /* Starší záznam bez sloupce periph a bez nových polí manifestu se načte. */
 void test_read_old_layout(void)
 {
@@ -650,6 +810,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_file_media_roundtrip);
     RUN_TEST(test_media_slots);
     RUN_TEST(test_read_old_layout);
+    RUN_TEST(test_romdisk_format_version);
     RUN_TEST(test_unicard_net_events);
     RUN_TEST(test_unicard_net_manifest);
     int result = UNITY_END();

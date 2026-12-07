@@ -27,7 +27,11 @@ Případy (každý vlastní ``--cfg-dir``, emulátor v režimu MCP pipe):
   5  ``discard_unsaved`` jiného typu než bool = chyba parametru, nic se nemění;
   6  ``media_insert`` přes vložený obraz, nový soubor existuje, ale nejde
      otevřít (adresář místo souboru): chyba ``cannot be opened``, mechanika
-     drží dosavadní obraz.
+     drží dosavadní obraz;
+  7  přímý příkaz MCP s ``discard_unsaved`` se váže k médiu v okamžiku
+     provedení (generace média, media_unsaved.h): po výměně A -> B se
+     zahozením a vysunutí B se zahozením se obojí provede, i když B
+     vložila předchozí výměna; A i B po ukončení beze změny.
 
 Zabíjí se jen vlastní PID. Výstup anglicky.
 
@@ -223,6 +227,37 @@ def case_unreadable_new(exe, tmp, fails):
         emu.close()
 
 
+def case_explicit_after_swap(exe, tmp, fails):
+    print("Case 7: explicit discard_unsaved binds to the medium inserted at that time")
+    cfg, emu = start(exe, tmp, "7-explicit-after-swap")
+    a = cfg / "a.dsk"
+    b = cfg / "b.dsk"
+    orig_a = make_dirty_dsk(a)
+    orig_b = make_dirty_dsk(b)
+    try:
+        emu.call("media_insert", {"slot": "fdc0_fd0", "path": str(a)})
+        set_ro(a, True)
+        d = emu.call("media_insert", {"slot": "fdc0_fd0", "path": str(b), "discard_unsaved": True})
+        expect(d.get("discarded_unsaved") == ["FDD 0"], f"replace: discarded_unsaved: {d}", fails)
+        s = slot(emu, "fdc0_fd0")
+        expect(s and _same(s.get("path") or s.get("filepath"), str(b)), f"B is inserted: {s}", fails)
+        # B vložené zapisovatelné (s opravenou hlavičkou jako změnou), pak jen pro čtení
+        set_ro(b, True)
+        r = call_raw(emu, "media_eject", {"slot": "fdc0_fd0"})
+        expect(not r.get("success") and (r.get("error") or "").startswith(_REFUSED),
+               f"eject of B without discard is refused: {r.get('error')!r}", fails)
+        d = emu.call("media_eject", {"slot": "fdc0_fd0", "discard_unsaved": True})
+        expect(d.get("discarded_unsaved") == ["FDD 0"], f"eject: discarded_unsaved: {d}", fails)
+        s = slot(emu, "fdc0_fd0")
+        expect(s is not None and not s.get("inserted"), f"ejected: {s}", fails)
+    finally:
+        set_ro(a, False)
+        set_ro(b, False)
+        emu.close()
+    expect(a.read_bytes() == orig_a, "after exit A is unchanged", fails)
+    expect(b.read_bytes() == orig_b, "after exit B is unchanged", fails)
+
+
 def main():
     emu_test_proc.install(deadline_s=150)
     exe = _find_exe("mz800emu")
@@ -233,7 +268,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mz-discard-") as td:
         tmp = Path(td)
         for fn in (case_refuse, case_eject_discard, case_insert_discard, case_discard_writable,
-                   case_bad_type, case_unreadable_new):
+                   case_bad_type, case_unreadable_new, case_explicit_after_swap):
             try:
                 fn(exe, tmp, fails)
             except TestFailure as e:

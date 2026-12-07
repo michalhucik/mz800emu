@@ -20,6 +20,12 @@
  * Kontrola běží v emu vlákně v okamžiku provedení, takže ji nemůže obejít
  * start záznamu mezi zařazením a provedením.
  *
+ * Zásah s výslovným zahozením (device_request_submit_discard()) nese ke
+ * každému povolenému médiu pořadové číslo vložení, které uživatel viděl
+ * v dialogu (media_unsaved.h). Emu vlákno těsně před provedením ověří
+ * všechny (media_unsaved_allow_current()); když se kterékoli médium mezitím
+ * vyměnilo, zásah neprovede a vrátí DEVICE_REQ_REJECTED_MEDIA_CHANGED.
+ *
  * Zámek stavu zařízení (device_state_lock()): emu vlákno drží zámek po
  * dobu provádění zásahů, UI ho drží při kreslení menu a oken zařízení,
  * která čtou řetězce a buffery zařízení (cesty k obrazům, připojení).
@@ -65,9 +71,11 @@ typedef struct st_DEVICE_REQ_ARGS {
     int  i[DEVICE_REQUEST_INT_ARGS];   /**< Celočíselné argumenty (index zařízení, mechanika, volba). */
     char str[DEVICE_REQUEST_STR_MAX];  /**< Textový argument (cesta, režim), "" = žádný. */
     st_MEDIA_UNSAVED_ALLOW discard;    /**< Média, jejichž neuložitelné změny smí zásah zahodit (volba
-                                        *   "... without saving"); neprázdný seznam = zásah běží mezi
-                                        *   media_unsaved_discard_begin() a _end(). Plní jen
-                                        *   device_request_submit_discard(), jinak prázdný. */
+                                        *   "... without saving"), každé s generací vložení, kterou
+                                        *   uživatel viděl; neprázdný seznam = zásah běží mezi
+                                        *   media_unsaved_discard_begin() a _end(), jen když všechny
+                                        *   generace platí. Plní jen device_request_submit_discard(),
+                                        *   jinak prázdný. */
 } st_DEVICE_REQ_ARGS;
 
 /**
@@ -81,7 +89,9 @@ typedef struct st_DEVICE_REQ_ARGS {
  * @invariant `fn` je funkce odmítnutého zásahu, `args` kopie jeho argumentů
  *            včetně média, která už uživatel dovolil zahodit (`args.discard`,
  *            odmítnutí opakovaného zásahu kvůli dalšímu médiu); `name` je
- *            statický řetězec.
+ *            statický řetězec. `generation` je pořadové číslo vložení média
+ *            `error` (media_unsaved_generation()) v okamžiku odmítnutí;
+ *            bez známého média 0.
  */
 typedef struct st_DEVICE_REQ_UNSAVED {
     uint32_t                seq;     /**< Pořadové číslo odmítnutého zásahu. */
@@ -90,6 +100,7 @@ typedef struct st_DEVICE_REQ_UNSAVED {
     st_DEVICE_REQ_ARGS      args;    /**< Kopie argumentů zásahu. */
     en_MEDIA_UNSAVED_ACTION action;  /**< Odmítnutý zásah (text tlačítka zahození). */
     st_MEDIA_UNSAVED_ERROR  error;   /**< Médium, soubor a důvod selhání uložení (media_unsaved_last()). */
+    uint32_t                generation; /**< Generace média `error`, kterou dialog ukazuje (zachytí device_request_poll()). */
 } st_DEVICE_REQ_UNSAVED;
 
 /**
@@ -109,6 +120,9 @@ typedef int (*device_request_fn_t)(const st_DEVICE_REQ_ARGS *args);
 typedef enum en_DEVICE_REQ_STATUS {
     DEVICE_REQ_DONE = 0,         /**< Funkce zásahu proběhla, `rc` je její návrat. */
     DEVICE_REQ_REJECTED_REPLAY,  /**< Neprovedeno: běží záznam nebo přehrávání vstupů. */
+    DEVICE_REQ_REJECTED_MEDIA_CHANGED, /**< Neprovedeno: zásah s výslovným zahozením nesl souhlas pro
+                                        *   médium, které se od dialogu vyměnilo (jiná generace,
+                                        *   media_unsaved_allow_current()); stav stroje beze změny. */
 } en_DEVICE_REQ_STATUS;
 
 /**
@@ -198,7 +212,13 @@ uint32_t device_request_submit_while_recording(const char *name, device_request_
  * Bez čekajícího zásahu jedno atomické čtení. Jinak zkusí zámek stavu
  * zařízení; když ho drží UI, vrátí se a zásahy provede další volání.
  * Zásahy se provádějí v pořadí zařazení; při aktivním replay se
- * neprovedou (DEVICE_REQ_REJECTED_REPLAY). Výsledek každého zásahu se
+ * neprovedou (DEVICE_REQ_REJECTED_REPLAY). Zásah s výslovným zahozením,
+ * jehož souhlas patří jinému vložení média, než je dnes vložené
+ * (media_unsaved_allow_current() pod zámkem stavu zařízení těsně před
+ * voláním funkce), se neprovede (DEVICE_REQ_REJECTED_MEDIA_CHANGED, řádek
+ * na stderr): funkce zásahu se nezavolá, revize stavu se nezvedne a osa
+ * historie se nepřeruší. Odmítnutí kvůli neuložitelným změnám zachytí
+ * s podkladem dialogu i generaci média (st_DEVICE_REQ_UNSAVED). Výsledek každého zásahu se
  * zařadí do fronty výsledků. Provedený zásah (mimo zásahy jen pro data UI)
  * přeruší osu historie řezem `device_changed`; zásah
  * device_request_submit_while_recording() ne (osa jeho účinek zachytí).
@@ -252,7 +272,10 @@ bool device_request_take_unsaved(st_DEVICE_REQ_UNSAVED *out);
  * @brief Zařadí odmítnutý zásah znovu s výslovným zahozením neuložitelných změn.
  *
  * Stejná funkce a argumenty jako odmítnutý zásah; do seznamu `args.discard`
- * přibude médium z odmítnutí (`u->error`, to ukázal dialog). Zásah běží
+ * přibude médium z odmítnutí (`u->error`, to ukázal dialog) s generací
+ * `u->generation`; souhlasy z předchozích dialogů téhož zásahu si nesou své
+ * generace dál. Když se kterékoli z těchto médií před provedením vyměnilo,
+ * emu vlákno zásah neprovede (DEVICE_REQ_REJECTED_MEDIA_CHANGED). Zásah běží
  * v režimu media_unsaved_discard_begin(): co jde uložit, uloží se; změny
  * povolených médií, která uložit nejde, se zahodí (řádek na stderr). Když
  * uložit nejde ještě jiné médium, zásah se znovu odmítne s novým záznamem

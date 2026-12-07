@@ -2640,7 +2640,10 @@ static void dbgapi_unsaved_refusal ( char *out, size_t size, const char *verb )
  *
  * MCP příkaz zavírá jediné médium (slot FDC nebo QD, Quick Disk u periph),
  * a `discard_unsaved` proto povolí zahodit jen jeho změny (M1b): jiné médium
- * by zahodit nesmělo. Bez @p discard jen smaže poslední selhání uložení.
+ * by zahodit nesmělo. Souhlas se váže na vložení, které příkaz právě
+ * obsluhuje (generace v okamžiku provedení, media_unsaved_generation()):
+ * když by příkaz během zásahu médium vyměnil a zkusil uložit nové, nové
+ * médium své změny nezahodí. Bez @p discard jen smaže poslední selhání uložení.
  *
  * @param discard true = příkaz má `discard_unsaved`.
  * @param kind    Médium, které příkaz zavírá.
@@ -2654,7 +2657,7 @@ static void dbgapi_discard_start ( bool discard, en_MEDIA_UNSAVED_KIND kind, int
     if ( !discard ) return;
     st_MEDIA_UNSAVED_ALLOW allow;
     memset ( &allow, 0, sizeof ( allow ) );
-    media_unsaved_allow_add ( &allow, kind, index );
+    media_unsaved_allow_add ( &allow, kind, index, media_unsaved_generation ( kind, index ) );
     media_unsaved_discard_begin ( &allow );
 }
 

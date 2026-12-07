@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 13:50+0100\n"
+"POT-Creation-Date: 2026-12-07 14:11+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -97,7 +97,7 @@ msgid ""
 msgstr ""
 
 #: src/emulator/hw-generic/fdc/fdc.c:1133
-#: src/emulator/hw-generic/qdisk/qdisk.c:2882
+#: src/emulator/hw-generic/qdisk/qdisk.c:2914
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -111,11 +111,11 @@ msgid ""
 msgstr ""
 
 #: src/emulator/hw-generic/fdc/fdc.c:1155
-#: src/emulator/hw-generic/qdisk/qdisk.c:2892
+#: src/emulator/hw-generic/qdisk/qdisk.c:2924
 msgid "The image was not saved: another medium writes to its file."
 msgstr ""
 
-#: src/emulator/hw-generic/fdc/fdc.c:1891
+#: src/emulator/hw-generic/fdc/fdc.c:1922
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr ""
@@ -173,15 +173,15 @@ msgstr ""
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr ""
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1236
+#: src/emulator/hw-generic/qdisk/qdisk.c:1261
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr ""
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1239
+#: src/emulator/hw-generic/qdisk/qdisk.c:1264
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr ""
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:2793
+#: src/emulator/hw-generic/qdisk/qdisk.c:2825
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -264,20 +264,20 @@ msgstr ""
 msgid "User Defined ROM"
 msgstr ""
 
-#: src/emulator/snapshot/handlers/snap_fdc.c:100
-#: src/emulator/snapshot/handlers/snap_qdisk.c:155
+#: src/emulator/snapshot/handlers/snap_fdc.c:104
+#: src/emulator/snapshot/handlers/snap_qdisk.c:160
 #: src/emulator/snapshot/handlers/snap_romdisk.c:161
 #: src/ui-imgui/debugger/fdc_window.cpp:446
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:932
 msgid "empty"
 msgstr ""
 
-#: src/emulator/snapshot/handlers/snap_fdc.c:102
+#: src/emulator/snapshot/handlers/snap_fdc.c:106
 #, c-format
 msgid "FDD %d: %s (now: %s)"
 msgstr ""
 
-#: src/emulator/snapshot/handlers/snap_qdisk.c:157
+#: src/emulator/snapshot/handlers/snap_qdisk.c:162
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
 msgstr ""
@@ -19808,11 +19808,17 @@ msgstr ""
 msgid "Watch###watch_panel"
 msgstr ""
 
-#: src/ui-imgui/devices/device_request_ui.cpp:55
+#: src/ui-imgui/devices/device_request_ui.cpp:60
 #: src/ui-imgui/topmenu/topmenu.cpp:75
 msgid ""
 "Machine settings cannot be changed while a replay is recorded or played. "
 "Stop it in the Replay menu first."
+msgstr ""
+
+#: src/ui-imgui/devices/device_request_ui.cpp:66
+msgid ""
+"The medium was changed after the Unsaved changes dialog was shown, so "
+"nothing was done and no changes were discarded. Try again if needed."
 msgstr ""
 
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:66

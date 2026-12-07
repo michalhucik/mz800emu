@@ -391,6 +391,7 @@ in the replay file:
 | IDE8 disks | the image file |
 | tape | the tape file, the current block, the tape speed, custom pulses, polarity and block speeds |
 | files chosen in the CMT hack dialog | each chosen file |
+| ROM Disk in the Connected state (MZ-800) | the image as the emulator holds it (at most 64 KB, also an empty one); always stored whole |
 
 Playback mounts copies of these media - also in a new process without
 the original files - and works on the copies: the emulated program can
@@ -408,6 +409,17 @@ larger image (typically an IDE8 disk) is stored only as a SHA-256 hash
 and the recording gets a warning; the playback then needs the same image
 mounted (it checks the hash and refuses to start otherwise) and works on
 a copy of it.
+
+The ROM Disk counts first against the limit and is never stored as a
+hash only: when its image does not fit, the recording does not start.
+Playback uses the image from the replay instead of the file (the ROM Disk
+file is not read during the playback, not even when going back to a
+checkpoint), and after the playback the ROM Disk is back as it was: the
+image, the file, the state, the base, the read position, the option
+**Boot MZF as from tape** and the Unicard card option. A replay with a ROM
+Disk has format version 2; an emulator that knows only version 1 (also
+release 2.0.7) refuses to load it instead of playing it with a different
+image. Replays without a ROM Disk keep version 1.
 
 ## Checking a replay in CI
 
@@ -447,7 +459,12 @@ A `.mzr` file is a ZIP archive:
 | `start.mzs` | the start snapshot |
 | `inputs.jsonl` | one event per line: frame `f`, position `at` (`b` frame boundary, `d` debugger write while running, `p` pause at a frame boundary), kind `k` (`kbd`, `joy`, `autotype`, `reset`, `cmt`, `cmthack`, `dbg`, `unicard_net`) and its data; the last line is `end`; a file with Unicard network data (`unicard_net`) over 256 MiB in total is not loaded |
 | `hashes.csv` | `frame,ticks,cpu,ram,memext,vram,pcg,periph` |
-| `media/<slot>.bin` | contents of a stored medium (`fdc0.0`, `qd`, `ide8.0`, `cmt`, ...) |
+| `media/<slot>.bin` | contents of a stored medium (`fdc0.0`, `qd`, `ide8.0`, `cmt`, `romdisk`, ...) |
+
+Format version in `manifest.json`: 1 = replay without a ROM Disk, 2 =
+replay with a connected ROM Disk (the item `romdisk` must be stored, at
+most 64 KB; an empty image has an item of length 0 without a file in the
+archive). Version 1 with an item `romdisk` is refused.
 
 `inputs.jsonl` is text: an event can be removed or moved to see what a
 key changed. The hashes then show where the run differs.

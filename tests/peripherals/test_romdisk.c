@@ -19,6 +19,9 @@
  * nepřeloží (romdisk_image_apply_fdc(), ROMDISK_FDC_* neexistují) a věcně by
  * selhal: romdisk_diagnose() s připojeným FDC0 hlásil ROMDISK_IPL_BOOTS.
  *
+ * Etapa 3 předvydávací revize: změna báze obrazu se zavaděčem jako jediná
+ * operace (test_romdisk_set_base_atomic(); na `0f17cae85` selže).
+ *
  * Na `55f27e9cd` se testy R2 nepřeloží (romdisk_image.h neexistuje);
  * test_romdisk_connected_needs_file by tam selhal i bez nového API
  * (romdisk_set_state() stav Connected bez souboru nastavil).
@@ -39,6 +42,9 @@
 #include "hw-generic/fdc/fdc.h"
 #include "mzarch/mzarch.h"
 #include "mzarch/mz800/mz800_iorq.h"
+#include "cfgmain.h"
+#include "libs/cfgfile/cfgroot.h"
+#include "libs/cfgfile/cfgmodule.h"
 
 
 /** @brief Paměť falešného MZ-1R18 (jedna banka). */
@@ -746,6 +752,248 @@ void test_romdisk_mzf_loader_option ( void ) {
 }
 
 
+/**
+ * @brief Uschovaný stav ROM disku pro porovnání před pokusem a po něm.
+ *
+ * `image` je kopie celého obrazu (ROMDISK_IMAGE_MAX bajtů, g_free).
+ */
+typedef struct st_RD_SNAP {
+    uint8_t *image;             /**< Kopie obrazu. */
+    uint32_t image_size;        /**< Délka obrazu. */
+    st_ROMDISK_MZF_INFO mzf;    /**< Údaje MZF. */
+    unsigned base;              /**< Báze. */
+    uint16_t pointer;           /**< Ukazatel. */
+    en_ROMDISK_STATE state;     /**< Stav. */
+    int mzf_loader;             /**< Volba zavaděče. */
+    char *filepath;             /**< Cesta (g_free). */
+} st_RD_SNAP;
+
+
+/** @brief Uschová stav ROM disku. */
+static void rd_snap_take ( st_RD_SNAP *s ) {
+    s->image = g_memdup2 ( g_romdisk.image, ROMDISK_IMAGE_MAX );
+    s->image_size = g_romdisk.image_size;
+    s->mzf = g_romdisk.mzf;
+    s->base = g_romdisk.base;
+    s->pointer = g_romdisk.pointer;
+    s->state = g_romdisk.state;
+    s->mzf_loader = g_romdisk.mzf_loader;
+    s->filepath = g_strdup ( g_romdisk.filepath );
+}
+
+
+/** @brief Ověří, že stav ROM disku odpovídá uschovanému, a uschovaný stav uvolní. */
+static void rd_snap_check_free ( st_RD_SNAP *s ) {
+    TEST_ASSERT_EQUAL_MEMORY ( s->image, g_romdisk.image, ROMDISK_IMAGE_MAX );
+    TEST_ASSERT_EQUAL_UINT32 ( s->image_size, g_romdisk.image_size );
+    TEST_ASSERT_EQUAL_MEMORY ( &s->mzf, &g_romdisk.mzf, sizeof ( s->mzf ) );
+    TEST_ASSERT_EQUAL_UINT ( s->base, g_romdisk.base );
+    TEST_ASSERT_EQUAL_UINT16 ( s->pointer, g_romdisk.pointer );
+    TEST_ASSERT_EQUAL_INT ( s->state, g_romdisk.state );
+    TEST_ASSERT_EQUAL_INT ( s->mzf_loader, g_romdisk.mzf_loader );
+    TEST_ASSERT_EQUAL_STRING ( s->filepath, g_romdisk.filepath );
+    g_free ( s->image );
+    g_free ( s->filepath );
+    s->image = NULL;
+    s->filepath = NULL;
+}
+
+
+/*
+ * Etapa 3 (změna báze jako jediná operace): obraz se zavaděčem na 0F8h,
+ * zdroj přejmenovaný -> změna na 0A8h selže a nic nezmění (obsah, délka,
+ * MZF, ukazatel, báze, stav, mapování portů); po vrácení souboru uspěje
+ * a zavaděč čte z 0A9h; neplatné MZF odmítnuto beze změny; surový obraz
+ * jen přemapuje porty bez čtení souboru a bez posunu ukazatele; stejná
+ * báze obraz ani ukazatel nemění (INI viz test_romdisk_set_base_ini_and_states()).
+ *
+ * Na `0f17cae85` selže hned první kontrola: romdisk_set_base() vrátí 0
+ * a obraz zůstane prázdný (image_size 0).
+ */
+void test_romdisk_set_base_atomic ( void ) {
+    size_t len = 0;
+    uint8_t *m = make_mzf ( 0x01, 0x1234, 0x2000, 0x2003, NULL, &len );
+    char *p = write_image ( "prog.mzf", m, len );
+    char *moved = g_build_filename ( s_dir, "prog.away", NULL );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_mzf_loader ( 1 ) );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_file ( p ) );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_state ( ROMDISK_STATE_CONNECTED ) );
+    check_loader_image ( g_romdisk.image, g_romdisk.image_size, m, len, 0x1200, 0xF9 );
+    /* několik bajtů přečíst: ukazatel 4 */
+    (void) in ( 0x00F8 );
+    TEST_ASSERT_EQUAL_HEX8 ( 0xA5, in ( 0x00F9 ) );
+    TEST_ASSERT_EQUAL_HEX8 ( 0x00, in ( 0x00F9 ) );
+    (void) in ( 0x00F9 );
+    (void) in ( 0x00F9 );
+    TEST_ASSERT_EQUAL_UINT16 ( 4, g_romdisk.pointer );
+
+    /* zdroj pryč: změna báze se odmítne a nic nezmění */
+    TEST_ASSERT_EQUAL_INT ( 0, g_rename ( p, moved ) );
+    st_RD_SNAP s;
+    rd_snap_take ( &s );
+    TEST_ASSERT_NOT_EQUAL ( 0, romdisk_set_base ( ROMDISK_BASE_A8 ) );
+    rd_snap_check_free ( &s );
+    TEST_ASSERT_TRUE ( romdisk_port_is_mapped ( 0xF9 ) );
+    TEST_ASSERT_FALSE ( romdisk_port_is_mapped ( 0xA9 ) );
+    /* čtení pokračuje z téže pozice na původních portech */
+    TEST_ASSERT_EQUAL_HEX8 ( g_romdisk.image[4], in ( 0x00F9 ) );
+    TEST_ASSERT_EQUAL_UINT16 ( 5, g_romdisk.pointer );
+
+    /* neplatné MZF na místě zdroje (FSIZE 0): odmítnuto, beze změny */
+    size_t elen = 0;
+    uint8_t *bad = make_mzf ( 0x01, 0, 0x2000, 0x2000, NULL, &elen );
+    char *badp = write_image ( "prog.mzf", bad, elen );
+    rd_snap_take ( &s );
+    TEST_ASSERT_NOT_EQUAL ( 0, romdisk_set_base ( ROMDISK_BASE_A8 ) );
+    rd_snap_check_free ( &s );
+    TEST_ASSERT_EQUAL_INT ( 0, g_remove ( badp ) );
+
+    /* zdroj zpět: změna uspěje, obraz pro 0A9h, ukazatel 0, porty 0A8h */
+    TEST_ASSERT_EQUAL_INT ( 0, g_rename ( moved, p ) );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_base ( ROMDISK_BASE_A8 ) );
+    TEST_ASSERT_EQUAL_UINT ( ROMDISK_BASE_A8, g_romdisk.base );
+    TEST_ASSERT_EQUAL_UINT16 ( 0, g_romdisk.pointer );
+    check_loader_image ( g_romdisk.image, g_romdisk.image_size, m, len, 0x1200, 0xA9 );
+    for ( uint32_t i = g_romdisk.image_size; i < ROMDISK_IMAGE_MAX; i++ ) TEST_ASSERT_EQUAL_HEX8 ( 0xFF, g_romdisk.image[i] );
+    TEST_ASSERT_TRUE ( g_romdisk.mzf.loader );
+    TEST_ASSERT_TRUE ( romdisk_port_is_mapped ( 0xA9 ) );
+    TEST_ASSERT_FALSE ( romdisk_port_is_mapped ( 0xF9 ) );
+    st_ROMDISK_DIAG d;
+    romdisk_image_diagnose ( g_romdisk.image, g_romdisk.image_size, ROMDISK_IMAGE_MAX, ROMDISK_BASE_F8, &d );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_IPL_BOOTS, d.ipl );     /* součty hlavičky i dat SRAM sedí */
+    (void) in ( 0x00A8 );
+    TEST_ASSERT_EQUAL_HEX8 ( 0xA5, in ( 0x00A9 ) );
+
+    /* stejná báze: obraz ani ukazatel beze změny (ani bez souboru) */
+    (void) in ( 0x00A9 );
+    TEST_ASSERT_EQUAL_INT ( 0, g_rename ( p, moved ) );
+    rd_snap_take ( &s );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_base ( ROMDISK_BASE_A8 ) );
+    rd_snap_check_free ( &s );
+    TEST_ASSERT_EQUAL_INT ( 0, g_rename ( moved, p ) );
+    g_free ( badp );
+    g_free ( bad );
+
+    /* surový obraz: jen mapování portů, bez čtení souboru a bez posunu ukazatele */
+    uint8_t raw[300];
+    for ( unsigned i = 0; i < sizeof ( raw ); i++ ) raw[i] = (uint8_t) ( i * 13 + 5 );
+    char *rp = write_image ( "raw.bin", raw, sizeof ( raw ) );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_file ( rp ) );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_STATE_CONNECTED, g_romdisk.state );
+    (void) in ( 0x00A8 );
+    for ( int i = 0; i < 7; i++ ) TEST_ASSERT_EQUAL_HEX8 ( raw[i], in ( 0x00A9 ) );
+    TEST_ASSERT_EQUAL_INT ( 0, g_remove ( rp ) );
+    rd_snap_take ( &s );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_base ( ROMDISK_BASE_F8 ) );
+    TEST_ASSERT_EQUAL_UINT ( ROMDISK_BASE_F8, g_romdisk.base );
+    s.base = ROMDISK_BASE_F8;
+    rd_snap_check_free ( &s );
+    TEST_ASSERT_EQUAL_HEX8 ( raw[7], in ( 0x00F9 ) );
+    TEST_ASSERT_FALSE ( romdisk_port_is_mapped ( 0xA9 ) );
+
+    g_free ( rp );
+    g_free ( moved );
+    g_free ( p );
+    g_free ( m );
+}
+
+
+/** @brief Báze v prvku INI `[ROMDISK] base`. */
+static unsigned rd_ini_base ( void ) {
+    CFGMOD *cmod = cfgroot_get_module_by_name ( g_cfgmain, (char*) "ROMDISK" );
+    TEST_ASSERT_NOT_NULL ( cmod );
+    st_CFGELEMENT *e = cfgmodule_get_element_by_name ( cmod, (char*) "base" );
+    TEST_ASSERT_NOT_NULL ( e );
+    return (unsigned) cfgelement_get_keyword_value ( e );
+}
+
+
+/*
+ * Oprava A1 a A2 revize etap 3 a 4:
+ * - A1: báze ze snapshotu (0A8h) se od INI (0F8h) liší; volba téže báze
+ *   uloží bázi do INI a obraz ani ukazatel nezmění (na `55998b918` INI
+ *   zůstalo 0F8h);
+ * - A2: mimo stav CONNECTED se báze obrazu se zavaděčem změní i bez
+ *   zdroje (jako na `0f17cae85`; na `55998b918` vrátila -2), obraz je pak
+ *   prázdný a sestaví se pro aktuální bázi při připojení, a to jak přes
+ *   romdisk_set_state(), tak přes snapshot; ve stavu UNICARD totéž.
+ */
+void test_romdisk_set_base_ini_and_states ( void ) {
+    /* A1: báze ze snapshotu jiná než INI */
+    uint8_t raw[200];
+    for ( unsigned i = 0; i < sizeof ( raw ); i++ ) raw[i] = (uint8_t) ( i * 29 + 1 );
+    char *rp = write_image ( "a1.bin", raw, sizeof ( raw ) );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_mzf_loader ( 0 ) );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_base ( ROMDISK_BASE_F8 ) );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_file ( rp ) );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_state ( ROMDISK_STATE_CONNECTED ) );
+    romdisk_snapshot_apply ( ROMDISK_STATE_CONNECTED, ROMDISK_BASE_A8, 3, -1 );
+    TEST_ASSERT_EQUAL_UINT ( ROMDISK_BASE_A8, g_romdisk.base );
+    TEST_ASSERT_EQUAL_UINT ( ROMDISK_BASE_F8, rd_ini_base ( ) );
+    st_RD_SNAP s;
+    rd_snap_take ( &s );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_base ( ROMDISK_BASE_A8 ) );
+    rd_snap_check_free ( &s );
+    TEST_ASSERT_EQUAL_UINT_MESSAGE ( ROMDISK_BASE_A8, rd_ini_base ( ), "the same base is stored to the INI" );
+    TEST_ASSERT_EQUAL_HEX8 ( raw[3], in ( 0x00A9 ) );
+    TEST_ASSERT_EQUAL_INT ( 0, g_remove ( rp ) );
+
+    /* A2: obraz se zavaděčem, DISCONNECTED, zdroj pryč -> báze se změní */
+    size_t len = 0;
+    uint8_t *m = make_mzf ( 0x01, 0x0800, 0x3000, 0x3000, NULL, &len );
+    char *p = write_image ( "a2.mzf", m, len );
+    char *moved = g_build_filename ( s_dir, "a2.away", NULL );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_base ( ROMDISK_BASE_F8 ) );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_file ( p ) );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_mzf_loader ( 1 ) );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_STATE_CONNECTED, g_romdisk.state );
+    check_loader_image ( g_romdisk.image, g_romdisk.image_size, m, len, 0x1200, 0xF9 );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_state ( ROMDISK_STATE_DISCONNECTED ) );
+    TEST_ASSERT_EQUAL_INT ( 0, g_rename ( p, moved ) );
+    TEST_ASSERT_EQUAL_INT_MESSAGE ( 0, romdisk_set_base ( ROMDISK_BASE_A8 ), "base change while disconnected" );
+    TEST_ASSERT_EQUAL_UINT ( ROMDISK_BASE_A8, g_romdisk.base );
+    TEST_ASSERT_EQUAL_UINT ( ROMDISK_BASE_A8, rd_ini_base ( ) );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_STATE_DISCONNECTED, g_romdisk.state );
+    TEST_ASSERT_EQUAL_UINT32 ( 0, g_romdisk.image_size );
+    /* bez zdroje připojení nejde, se zdrojem obraz pro 0A9h */
+    TEST_ASSERT_NOT_EQUAL ( 0, romdisk_set_state ( ROMDISK_STATE_CONNECTED ) );
+    TEST_ASSERT_EQUAL_INT ( 0, g_rename ( moved, p ) );
+    TEST_ASSERT_EQUAL_INT ( 0, romdisk_set_state ( ROMDISK_STATE_CONNECTED ) );
+    check_loader_image ( g_romdisk.image, g_romdisk.image_size, m, len, 0x1200, 0xA9 );
+
+    /* totéž ve stavu UNICARD (ze snapshotu) a připojení snapshotem */
+    romdisk_snapshot_apply ( ROMDISK_STATE_UNICARD, ROMDISK_BASE_A8, 0, -1 );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_STATE_UNICARD, g_romdisk.state );
+    TEST_ASSERT_EQUAL_INT ( 0, g_rename ( p, moved ) );
+    TEST_ASSERT_EQUAL_INT_MESSAGE ( 0, romdisk_set_base ( ROMDISK_BASE_F8 ), "base change in the Unicard state" );
+    TEST_ASSERT_EQUAL_UINT ( ROMDISK_BASE_F8, g_romdisk.base );
+    TEST_ASSERT_EQUAL_UINT ( ROMDISK_BASE_F8, rd_ini_base ( ) );
+    TEST_ASSERT_EQUAL_UINT32 ( 0, g_romdisk.image_size );
+    TEST_ASSERT_EQUAL_INT ( 0, g_rename ( moved, p ) );
+    romdisk_snapshot_apply ( ROMDISK_STATE_CONNECTED, ROMDISK_BASE_F8, 2, 1 );
+    TEST_ASSERT_EQUAL_INT ( ROMDISK_STATE_CONNECTED, g_romdisk.state );
+    check_loader_image ( g_romdisk.image, g_romdisk.image_size, m, len, 0x1200, 0xF9 );
+    TEST_ASSERT_EQUAL_UINT16 ( 2, g_romdisk.pointer );
+
+    /* ve stavu CONNECTED bez zdroje dál odmítnuto */
+    TEST_ASSERT_EQUAL_INT ( 0, g_rename ( p, moved ) );
+    rd_snap_take ( &s );
+    TEST_ASSERT_EQUAL_INT ( -2, romdisk_set_base ( ROMDISK_BASE_A8 ) );
+    rd_snap_check_free ( &s );
+    TEST_ASSERT_EQUAL_UINT ( ROMDISK_BASE_F8, rd_ini_base ( ) );
+    TEST_ASSERT_EQUAL_INT ( 0, g_rename ( moved, p ) );
+
+    romdisk_set_state ( ROMDISK_STATE_DISCONNECTED );
+    romdisk_set_mzf_loader ( 0 );
+    romdisk_set_base ( ROMDISK_BASE_F8 );
+    g_unicard.boot_srom = 0;
+    g_free ( rp );
+    g_free ( moved );
+    g_free ( p );
+    g_free ( m );
+}
+
+
 int main ( int argc, char *argv[] ) {
     mztest_parse_args ( argc, argv );
     mztest_init ( );
@@ -763,6 +1011,8 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_romdisk_diagnose_fdc );
     RUN_TEST ( test_romdisk_mzf_loader_image );
     RUN_TEST ( test_romdisk_mzf_loader_option );
+    RUN_TEST ( test_romdisk_set_base_atomic );
+    RUN_TEST ( test_romdisk_set_base_ini_and_states );
     int result = UNITY_END ( );
     mztest_teardown ( );
     return result;

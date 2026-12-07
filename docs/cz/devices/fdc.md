@@ -130,7 +130,8 @@ ze kterého obraz načetla), zásah se odmítne a obraz i změny zůstanou
 v mechanice. GUI ukáže okno **Unsaved changes** (médium, soubor, chyba)
 s volbou **Eject without saving** nebo **Replace without saving**; MCP vrátí
 chybu `Unsaved changes: ...` a argument `discard_unsaved: true` změny zahodí.
-Výměna navíc nejdřív ověří, že nový soubor jde otevřít; když ne, mechanika
+Volba v okně platí jen pro obraz, který okno ukázalo: když se mezitím
+vymění (i za týž soubor vložený znovu), nic se neprovede (zpráva). Výměna navíc nejdřív ověří, že nový soubor jde otevřít; když ne, mechanika
 drží dosavadní obraz (zpráva). Soubor, který jde otevřít, ale není platný
 DSK, tato kontrola nepozná: dosavadní obraz se uloží a mechanika zůstane
 prázdná. Příkaz MOUNT karty Unicard mechaniku uživatele s takovými změnami

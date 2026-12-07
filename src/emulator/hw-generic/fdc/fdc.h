@@ -423,6 +423,13 @@ extern "C"
      * už je, ochranu kvůli sdílení zachová (a vynutí ji, kdyby tentýž soubor
      * mezitím držela se zápisem jiná mechanika).
      *
+     * Pořadové číslo vložení (media_unsaved_generation(), FDD
+     * FDC_GLOBAL_DRIVE_NO()) se zvedne při zavření dosavadního obrazu i při
+     * úspěšném vložení, i když jde o tutéž cestu: souhlas se zahozením změn
+     * vydaný pro dřívější vložení pro nové neplatí (media_unsaved.h). Totéž
+     * platí pro fdc_umount(), fdc_umount_keep_cfg(), fdc_mount_dsk_buffer()
+     * a fdc_drive_reopen(); zápis sektoru generaci nemění.
+     *
      * @param fdc instance FDC řadiče (NULL = no-op)
      * @param drive_id index mechaniky (0..3)
      * @param filename cesta k DSK souboru (prázdný řetězec = umount)

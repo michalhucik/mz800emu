@@ -424,6 +424,23 @@ static void qd_note_write ( st_QDISK *q ) {
         replay_hist_note_cut ( "unicard_sd" );
     };
 }
+
+
+/**
+ * @brief Hlavní mechanika zavřela nebo vložila obraz: nová generace média Quick Disk.
+ *
+ * Volá se z míst, kterými projde každá změna obrazu hlavní mechaniky:
+ * qdisk_close() (vysunutí, výměna, odpojení, změna typu a režimu, karta
+ * Unicard, ukončení), qdisk_umount_keep_cfg() (replay, snapshot se změnou
+ * typu), úspěšná vložení ze souboru i z paměti a ztráta obrazu při
+ * převodu na DISCARD. Souhlas se zahozením změn (media_unsaved.h) pak
+ * platí jen pro vložení, které dialog ukázal, i pro tutéž cestu nebo pevný
+ * odkaz na týž soubor. Zápis na médium generaci nemění; druhá mechanika
+ * karty (s_qdisk_aux) dialog neužívá a generaci nemá.
+ */
+static void qd_note_medium_change ( void ) {
+    media_unsaved_generation_bump ( MEDIA_UNSAVED_KIND_QD, 0 );
+}
 #endif
 
 
@@ -479,6 +496,10 @@ void qdisk_close ( void ) {
             };
 
             g_qdisk.status &= ~QDSTS_IMG_READY;
+#ifdef COMPILE_FOR_EMULATOR
+            /* médium zavřené: dřívější souhlas se zahozením neplatí */
+            qd_note_medium_change ( );
+#endif
         };
     };
 }
@@ -874,6 +895,8 @@ static void qdisk_open_image_internal ( const char *filepath,
                 fdc_fileid_init ( &g_qdisk.fileid, filepath );
                 generic_driver_set_handler_readonly_status ( &g_qdisk.handler, readonly_effective );
                 g_qdisk.status = QDSTS_IMG_READY | QDSTS_HEAD_HOME | read_only_flag;
+                /* nové vložení (i téže cesty): dřívější souhlas se zahozením neplatí */
+                qd_note_medium_change ( );
                 if ( ! suppress_cfg_write ) {
                     cfgelement_set_text_value ( g_elm_std_fp, (char*) filepath );
                 };
@@ -985,6 +1008,8 @@ static void qdisk_open_image_from_buffer_internal ( const uint8_t *data,
     qdisk_image_origin_clear ( ); /* obraz z paměti: žádný soubor, ne přehrání vstupů */
     generic_driver_set_handler_readonly_status ( &g_qdisk.handler, g_qdisk.readonly );
     g_qdisk.status = QDSTS_IMG_READY | QDSTS_HEAD_HOME | read_only_flag;
+    /* nové vložení z paměti: dřívější souhlas se zahozením neplatí */
+    qd_note_medium_change ( );
 }
 #endif /* COMPILE_FOR_EMULATOR */
 
@@ -2452,6 +2477,8 @@ int qdisk_card_to_discard ( int aux ) {
         g_free ( data );
         q->handler_valid = 0;
         q->status = QDSTS_NO_DISC | QDSTS_HEAD_HOME;
+        /* hlavní mechanika přišla o obraz: dřívější souhlas se zahozením neplatí */
+        if ( !aux ) qd_note_medium_change ( );
         return 0;
     };
     memcpy ( q->handler.spec.memspec.ptr, data, size );
@@ -2671,6 +2698,8 @@ uint8_t *qdisk_copy_image ( size_t *size ) {
 
 
 void qdisk_umount_keep_cfg ( void ) {
+    /* obraz nasazený u odpojené mechaniky qdisk_close() nezavře: generace níž */
+    const int had_medium = ( g_qdisk.handler_valid || ( g_qdisk.status & QDSTS_IMG_READY ) || g_qdisk.filename[0] ) ? 1 : 0;
     qdisk_close ( );
     /* qdisk_close() pracuje jen s připojenou mechanikou; obraz nasazený
      * přes qdisk_mount_image_buffer() u odpojené zavřít tady. */
@@ -2687,6 +2716,7 @@ void qdisk_umount_keep_cfg ( void ) {
     g_qdisk.readonly = 0;
     g_qdisk.storage_mode = QDISK_STORAGE_CACHED;
     g_qdisk.status = QDSTS_NO_DISC;
+    if ( had_medium ) qd_note_medium_change ( );
 }
 
 
@@ -2712,6 +2742,8 @@ int qdisk_mount_image_buffer ( const uint8_t *data, uint32_t size, int readonly,
     g_qdisk.readonly = g_qdisk.user_readonly;
     generic_driver_set_handler_readonly_status ( &g_qdisk.handler, g_qdisk.readonly );
     g_qdisk.status = QDSTS_IMG_READY | QDSTS_HEAD_HOME | ( g_qdisk.readonly ? QDSTS_IMG_READONLY : 0 );
+    /* nové vložení z paměti (replay): dřívější souhlas se zahozením neplatí */
+    qd_note_medium_change ( );
     return EXIT_SUCCESS;
 }
 #endif /* COMPILE_FOR_EMULATOR */

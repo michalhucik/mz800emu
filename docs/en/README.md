@@ -527,13 +527,21 @@ refused again and the window shows that medium; a medium you did not see
 in the window is never discarded. The default
 button is **Cancel** (Enter and Esc); the action is then not performed.
 
+The choice in the window applies only to the medium the window showed, as
+it was inserted. When the medium is changed in the meantime (another image,
+the same image ejected and inserted again, another backup or a new
+connection of a RAM disk; for example through MCP or by loading a
+snapshot), the action is not performed, nothing is discarded and the
+emulator reports it with a message. Repeat the action then.
+
 MCP: `emu_media_eject`, `emu_media_insert`, `emu_periph_attach` and
 `emu_periph_detach` (Quick Disk) without the argument `discard_unsaved`
 refuse such an action with the error `Unsaved changes: ...` naming the
 medium, the file and the reason; with `discard_unsaved: true` they discard
 the changes of the medium the command closes and the result has
 `discarded_unsaved`, the list of discarded media (`["FDD 0"]`,
-`["Quick Disk"]`, empty = nothing was discarded). MCP has no RAM disk
+`["Quick Disk"]`, empty = nothing was discarded). The changes of the medium
+inserted when the command runs are discarded. MCP has no RAM disk
 settings.
 
 The MOUNT command of the Unicard (firmware 0.26 and 0.37) does not take a

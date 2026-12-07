@@ -549,7 +549,9 @@ extern "C"
      * @pre Emu vlákno nebo pozastavená emulace.
      * @post Při úspěchu `replay_image` = 1 a `file_backed` = 0: obraz se do
      *       souboru nezapíše nikdy a pole média si bere z každého snapshotu
-     *       (snap_qdisk.c).
+     *       (snap_qdisk.c). Quick Disk má novou generaci média
+     *       (media_unsaved.h), stejně jako po každém vložení ze souboru
+     *       a po každém zavření obrazu (qdisk_close()).
      */
     int qdisk_mount_image_buffer(const uint8_t *data, uint32_t size, int readonly, const char *label);
 
@@ -558,6 +560,8 @@ extern "C"
      *
      * Jako qdisk_close() (cached se zapíše do souboru), i když mechanika není
      * připojená; stav přejde na "bez disku". Původní obraz vrátí qdisk_open().
+     * Držela-li mechanika obraz nebo jméno, dostane Quick Disk novou generaci
+     * média (media_unsaved.h): dřívější souhlas se zahozením změn neplatí.
      */
     void qdisk_umount_keep_cfg(void);
 

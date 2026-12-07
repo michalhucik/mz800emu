@@ -199,7 +199,14 @@ in 64 KB. The loader needs no padding after the program. An MZF of a type
 other than 01h is started as machine code, like the IPL does.
 
 The loader reads from base + 1 (0F9h; with base 0A8h from 0A9h for the
-command `EB`); changing the base rebuilds the image. Without the option the
+command `EB`); changing the base rebuilds the image from the file. When the
+file has gone in the meantime or cannot be converted, the emulator reports
+the error for a connected ROM Disk and refuses the change of the base: the
+ROM Disk stays as it was (the same image on the old ports, reading
+continues from the same position). For a ROM Disk that is not connected
+the base changes and the image is built when it is connected. An image without conversion and an MZF without the loader do not
+depend on the base; changing the base only moves the ports and does not
+read the file. Without the option the
 emulator refuses an MZF longer than 80A5h and the message offers the option.
 Turning the option on or off reloads the image from the file; an MZF that is
 not usable with the new setting disconnects a connected ROM Disk. The loader
@@ -246,6 +253,10 @@ empty image (FFh) and the log has a line about it; the menu analysis shows
 "No image".
 
 The ROM Disk cannot be changed while an input replay is recorded or played.
+An input recording carries the image of a connected ROM Disk (at most
+64 KB) and playback uses it instead of the file; after the playback the
+image, the file, the settings and the read position from before the
+playback are back (see [Replay](../replay.md), section Media).
 
 An older snapshot (without the ROM Disk) loads as before: with a Unicard
 0.37 card and booting by the card switched on (the former option

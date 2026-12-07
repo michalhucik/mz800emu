@@ -52,6 +52,16 @@ a program zavede, když nenajde disketovou jednotku. Běhy přes MCP pipe
      v ROM); s kartou uc3-0.37 a volbou ``fdc_hide_empty`` karta prázdnou
      mechaniku A skryje (``fdc`` = ``hidden``, ``boots``) a IPL program
      zavede; bez volby (``settings_set``) opět ``fdc_first``.
+ 11. ``mzf_loader`` (R4): MZF s naším zavaděčem (viz funkce);
+ 12. ``base_change`` (etapa 3): změna báze jako jediná operace - obraz se
+     zavaděčem na 0F8h s přejmenovaným zdrojem nebo s neplatným MZF změnu
+     na 0A8h odmítne (``success`` false) a ``media_state`` i nastavení
+     zůstanou stejné; se zdrojem zpět uspěje (ukazatel 0, zavaděč čte
+     z 0A9h, součty SRAM sedí); surový obraz jen přemapuje porty.
+ 13. ``base_ini_states`` (oprava A1, A2): báze ze snapshotu jiná než INI,
+     volba téže báze ji uloží do INI (čte se INI zapsané po ukončení);
+     mimo stav CONNECTED se báze obrazu se zavaděčem změní i bez zdroje
+     a obraz se sestaví pro novou bázi při připojení.
 
 Na ``8e587acbc`` (před ROM diskem) selžou běhy 1 až 4 (``media_state`` bez
 ``romdisk``, klíče ROMDISK neexistují, starší INI s typem ROM zůstane
@@ -59,7 +69,10 @@ u MZ-1R18). Na ``7e095bc4f`` selže běh 5 (skrývání se vzalo z ``boot_srom``
 a běh 6 (typ ROM se převedl na STANDARD i na MZ-1500). Na ``55f27e9cd`` selžou
 běhy 7 až 9 (stav CONNECTED bez souboru projde, MZF se nepřevede, IPL ho
 nezavede). Na ``25058904e`` selžou běhy 9 a 10 (``media_state`` nemá
-``ipl.fdc`` a s FDC0 hlásí ``boots``).
+``ipl.fdc`` a s FDC0 hlásí ``boots``). Na ``0f17cae85`` selže běh 12
+(změna na 0A8h bez zdroje vrátí ``success`` true, CONNECTED a délku 0).
+Na ``72b61e132`` selže běh 13 (INI zůstane F8; mimo CONNECTED bez zdroje
+``success`` false).
 Výstup anglicky. Exit code: 0 = PASS, 1 = FAIL.
 """
 
@@ -685,6 +698,162 @@ def mzf_loader(tmp):
         emu.close()
 
 
+def _rd_settings(emu):
+    return {k: _get(emu, k) for k in ("ROMDISK/state", "ROMDISK/base", "ROMDISK/filepath", "ROMDISK/mzf_loader")}
+
+
+def base_change(tmp):
+    """Běh 12 (etapa 3): změna báze jako jediná operace.
+
+    MZF se zavaděčem na 0F8h, několik bajtů přečtených, zdroj přejmenovaný:
+    změna na 0A8h vrátí ``success`` false a stav (obsah podle rozboru,
+    délka, MZF, ukazatel, báze, nastavení) zůstane; čtení pokračuje na
+    0F9h. Neplatné MZF na místě zdroje totéž. Se zdrojem zpět změna uspěje:
+    ukazatel 0, obraz čte 0A9h a zavaděč v něm čte z 0A9h (obě místa),
+    součty hlavičky i dat SRAM sedí. Surový obraz bez souboru: jen
+    mapování portů, ukazatel beze změny. Stejná báze bez účinku.
+    """
+    cfg = tmp / "basechange"
+    cfg.mkdir()
+    mzf, _ = _make_header_code_mzf(cfg / "prog.mzf", 0x1000, 0x2000)
+    away = cfg / "prog.away"
+    ini = cfg / "test.ini"
+    ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n[FDC]\nconnected = 0\n"
+                   f"[ROMDISK]\nstate = CONNECTED\nfilepath = {mzf.as_posix()}\nmzf_loader = 1\n", encoding="utf-8")
+    emu = _start(cfg, ini)
+    try:
+        rd = emu.call("media_state")["romdisk"]
+        check(rd.get("state") == "CONNECTED" and (rd.get("mzf") or {}).get("loader") is True,
+              f"base_change: MZF with our loader on F8 ({rd})")
+        emu.call("io_read", {"port": 0xF8})
+        head = bytes(emu.call("io_read", {"port": 0xF9})["value"] for _ in range(4))
+        check(head[0] == 0xA5, f"base_change: reading the image ({head.hex()})")
+        before = emu.call("media_state")["romdisk"]
+        settings = _rd_settings(emu)
+        check(before.get("pointer") == 4, f"base_change: pointer 4 ({before.get('pointer')})")
+
+        mzf.rename(away)
+        r = _call_raw(emu, "settings_set", {"key": "ROMDISK/base", "value": "A8"})
+        check(not r.get("success"), f"base_change: A8 without the source refused ({r.get('error')})")
+        after = emu.call("media_state")["romdisk"]
+        check(after == before, f"base_change: nothing changed ({after} != {before})")
+        check(_rd_settings(emu) == settings, "base_change: settings unchanged")
+        v = emu.call("io_read", {"port": 0xF9})["value"]
+        check(v == 0x00 and emu.call("media_state")["romdisk"].get("pointer") == 5,
+              f"base_change: reading continues on F9 (byte 4 = loader address low 00h, got {v:02X}h)")
+
+        bad = bytearray(128)
+        bad[0] = 0x01
+        bad[1:6] = b"BAD\r\x00"
+        mzf.write_bytes(bytes(bad))
+        before = emu.call("media_state")["romdisk"]
+        r = _call_raw(emu, "settings_set", {"key": "ROMDISK/base", "value": "A8"})
+        check(not r.get("success"), f"base_change: invalid MZF refused ({r.get('error')})")
+        check(emu.call("media_state")["romdisk"] == before, "base_change: nothing changed after the invalid MZF")
+        mzf.unlink()
+
+        away.rename(mzf)
+        emu.call("settings_set", {"key": "ROMDISK/base", "value": "A8"})
+        rd = emu.call("media_state")["romdisk"]
+        ipl = rd.get("ipl") or {}
+        check(rd.get("base") == "A8" and rd.get("pointer") == 0 and rd.get("image_size") == before.get("image_size")
+              and (rd.get("mzf") or {}).get("loader") is True and ipl.get("image_reason") == "base_a8",
+              f"base_change: A8 with the source back ({rd})")
+        check(_get(emu, "ROMDISK/base") == "A8", "base_change: settings base A8")
+        emu.call("io_read", {"port": 0xA8})
+        img = bytes(emu.call("io_read", {"port": 0xA9})["value"] for _ in range(9 + 0xA5))
+        check(img[0] == 0xA5 and img[9 + 2] == 0xA9 and img[9 + 72] == 0xA9,
+              f"base_change: the loader reads A9h at both places ({img[11]:02X}h, {img[81]:02X}h)")
+        check(_popcount(img[9:]) == img[6] | (img[7] << 8) and (_popcount(img[:8]) & 0xFF) == img[8],
+              "base_change: sums of the SRAM header and data valid")
+
+        raw = bytes(((i * 13) + 5) & 0xFF for i in range(300))
+        rawp = cfg / "raw.bin"
+        rawp.write_bytes(raw)
+        emu.call("settings_set", {"key": "ROMDISK/filepath", "value": rawp.as_posix()})
+        emu.call("io_read", {"port": 0xA8})
+        got = bytes(emu.call("io_read", {"port": 0xA9})["value"] for _ in range(3))
+        check(got == raw[:3], "base_change: raw image on A9")
+        rawp.unlink()
+        before = emu.call("media_state")["romdisk"]
+        emu.call("settings_set", {"key": "ROMDISK/base", "value": "F8"})
+        rd = emu.call("media_state")["romdisk"]
+        check(rd.get("base") == "F8" and rd.get("pointer") == 3 and rd.get("image_size") == 300,
+              f"base_change: raw image remapped without reading the file ({rd})")
+        check(emu.call("io_read", {"port": 0xF9})["value"] == raw[3], "base_change: reading continues on F9")
+        before = emu.call("media_state")["romdisk"]
+        emu.call("settings_set", {"key": "ROMDISK/base", "value": "F8"})
+        check(emu.call("media_state")["romdisk"] == before, "base_change: the same base has no side effect")
+    finally:
+        emu.close()
+
+
+def base_ini_states(tmp):
+    """Běh 13 (oprava A1 a A2): stejná báze do INI, změna báze mimo CONNECTED.
+
+    A1: INI 0F8h, snapshot s 0A8h, ``settings_set`` 0A8h uspěje a INI zapsané
+    po ukončení má 0A8h. A2: MZF se zavaděčem odpojený, zdroj pryč -> změna
+    na 0A8h uspěje; po vrácení zdroje připojení sestaví obraz pro 0A9h.
+    """
+    cfg = tmp / "baseini"
+    cfg.mkdir()
+    raw = bytes(((i * 29) + 1) & 0xFF for i in range(200))
+    rawp = cfg / "a1.bin"
+    rawp.write_bytes(raw)
+    ini = cfg / "test.ini"
+    ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n[FDC]\nconnected = 0\n"
+                   f"[ROMDISK]\nstate = CONNECTED\nfilepath = {rawp.as_posix()}\nbase = F8\n", encoding="utf-8")
+    snap = cfg / "a8.mzs"
+    emu = _start(cfg, ini, save=True)
+    try:
+        check(emu.call("settings_set", {"key": "ROMDISK/base", "value": "A8"}).get("new_value") == "A8",
+              "base_ini: base A8")
+        emu.call("snapshot_save", {"path": str(snap), "description": "romdisk A8"})
+        emu.call("settings_set", {"key": "ROMDISK/base", "value": "F8"})
+        emu.call("snapshot_load", {"path": str(snap)})
+        rd = emu.call("media_state")["romdisk"]
+        check(rd.get("base") == "A8", f"base_ini: the snapshot set A8 ({rd})")
+        r = _call_raw(emu, "settings_set", {"key": "ROMDISK/base", "value": "A8"})
+        check(r.get("success") is True, f"base_ini: the same base A8 accepted ({r})")
+        check(emu.call("media_state")["romdisk"] == rd, "base_ini: image and pointer unchanged")
+    finally:
+        emu.close()
+    base = _ini_read(ini).get("ROMDISK", "base", fallback=None)
+    check(base == "A8", f"base_ini: the INI saved at exit has base A8 ({base})")
+
+    mzf, _ = _make_header_code_mzf(cfg / "prog.mzf", 0x1000, 0x2000)
+    away = cfg / "prog.away"
+    ini.write_text("[BREAKPOINTS]\nauto_load = 0\nauto_save = 0\n[FDC]\nconnected = 0\n"
+                   f"[ROMDISK]\nstate = CONNECTED\nfilepath = {mzf.as_posix()}\nbase = F8\nmzf_loader = 1\n",
+                   encoding="utf-8")
+    emu = _start(cfg, ini, save=True)
+    try:
+        rd = emu.call("media_state")["romdisk"]
+        check((rd.get("mzf") or {}).get("loader") is True and rd.get("base") == "F8",
+              f"base_states: MZF with our loader on F8 ({rd})")
+        size = rd.get("image_size")
+        emu.call("settings_set", {"key": "ROMDISK/state", "value": "DISCONNECTED"})
+        mzf.rename(away)
+        r = _call_raw(emu, "settings_set", {"key": "ROMDISK/base", "value": "A8"})
+        check(r.get("success") is True, f"base_states: A8 while disconnected without the source accepted ({r})")
+        rd = emu.call("media_state")["romdisk"]
+        check(rd.get("base") == "A8" and rd.get("state") == "DISCONNECTED", f"base_states: base A8 ({rd})")
+        away.rename(mzf)
+        r = _call_raw(emu, "settings_set", {"key": "ROMDISK/state", "value": "CONNECTED"})
+        check(r.get("success") is True, f"base_states: connected again ({r})")
+        rd = emu.call("media_state")["romdisk"]
+        check(rd.get("base") == "A8" and rd.get("image_size") == size and (rd.get("mzf") or {}).get("loader") is True,
+              f"base_states: image with our loader rebuilt for A8 ({rd})")
+        emu.call("io_read", {"port": 0xA8})
+        img = bytes(emu.call("io_read", {"port": 0xA9})["value"] for _ in range(9 + 73))
+        check(img[0] == 0xA5 and img[9 + 2] == 0xA9 and img[9 + 72] == 0xA9,
+              f"base_states: the loader reads A9h ({img[11]:02X}h, {img[81]:02X}h)")
+    finally:
+        emu.close()
+    base = _ini_read(ini).get("ROMDISK", "base", fallback=None)
+    check(base == "A8", f"base_states: the INI saved at exit has base A8 ({base})")
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     try:
@@ -701,6 +870,8 @@ def main():
             mzf_boot(tmp)
             fdc_first(tmp)
             mzf_loader(tmp)
+            base_change(tmp)
+            base_ini_states(tmp)
     except TestFailure as e:
         print(f"FAIL: {e}")
         return 1

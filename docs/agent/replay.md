@@ -67,7 +67,10 @@ time.
 
 Playback works on copies of the media: the program may write to a disk
 or record to tape, the original files and the INI do not change, after
-the playback the media from the INI are mounted again.
+the playback the media from the INI are mounted again. A connected ROM
+Disk is stored whole (media item `romdisk`, never hash only; too large =
+the recording does not start) and such a `.mzr` has format version 2,
+which older builds refuse (`emulator://docs/romdisk`).
 
 Not recorded: Unicard SD directory (warning), Quick Disk in directory
 mode (warning), INI settings. Snapshot load, inserting or ejecting media,

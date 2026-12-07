@@ -62,6 +62,23 @@
  * Volba `[ROMDISK] mzf_loader` (výchozí 0): MZF se převede na obraz se
  * zavaděčem (romdisk_image_from_mzf_loader()). Bez volby jako dosud;
  * MZF delší než 80A5h se pak odmítne s hlášením, které volbu nabídne.
+ *
+ * ## Změna báze jako jediná operace (etapa 3 předvydávací revize)
+ *
+ * Obraz se ze souboru nejdřív připraví do vlastní paměti
+ * (romdisk_prepare_image()) a do živého stavu se převezme až po úspěchu
+ * (romdisk_commit_image()). romdisk_set_base() tak při chybě opětovného
+ * sestavení zavaděče nechá zařízení beze změny a chybu vrátí; dřív obraz
+ * nejdřív vyprázdnila a chybu zahodila (Connected s délkou 0).
+ *
+ * ## Záznam vstupů (etapa 4 předvydávací revize)
+ *
+ * Obraz připojeného ROM disku nese záznam (`replay_media.c`, slot
+ * `romdisk`). Přehrání uschová ROM disk hostitele (romdisk_replay_begin())
+ * a nasadí obraz záznamu; romdisk_snapshot_apply() pak soubor nečte.
+ * romdisk_replay_end() vrátí hostitele bez čtení souboru a bez zápisu do
+ * INI. Úschova vlastní paměť obrazu i cesty hostitele, g_romdisk má po
+ * dobu přehrání vlastní kopie.
  */
 
 #include <stdio.h>
@@ -169,29 +186,58 @@ static void romdisk_report ( int report, const char *fmt, ... ) {
 
 
 /**
- * @brief Načte obraz ze souboru `g_romdisk.filepath` do `g_romdisk.image`.
+ * @brief Obraz připravený mimo živý stav zařízení (romdisk_prepare_image()).
+ *
+ * Invarianty: `image` je NULL (nic nepřipraveno), nebo má ROMDISK_IMAGE_MAX
+ * bajtů a za `size` jsou FFh; `mzf.valid` = 1 jen u obrazu převedeného z MZF.
+ * Vlastnictví: `image` patří struktuře, dokud ho nepřevezme
+ * romdisk_commit_image(), jinak ho uvolní romdisk_prep_free().
+ */
+typedef struct st_ROMDISK_PREP {
+    uint8_t *image;             /**< Obraz (g_malloc, ROMDISK_IMAGE_MAX bajtů), NULL = žádný. */
+    uint32_t size;              /**< Délka obrazu (0 = prázdný). */
+    st_ROMDISK_MZF_INFO mzf;    /**< Údaje o MZF, ze kterého obraz vznikl. */
+} st_ROMDISK_PREP;
+
+
+/**
+ * @brief Uvolní obraz, který romdisk_commit_image() nepřevzal.
+ * @param prep Příprava (smí mít `image` NULL).
+ * @post `prep->image` je NULL.
+ */
+static void romdisk_prep_free ( st_ROMDISK_PREP *prep ) {
+    g_free ( prep->image );
+    prep->image = NULL;
+}
+
+
+/**
+ * @brief Připraví obraz ze souboru do vlastní paměti, živý stav zařízení nemění.
  *
  * Relativní cesta se převede vůči cfg_dir (jako zálohy RAM disků). Soubor
  * MZF (romdisk_image_is_mzf()) se převede na obraz s hlavičkou SRAM
- * (romdisk_image_from_mzf(), s volbou `mzf_loader` se zavaděčem
- * romdisk_image_from_mzf_loader() pro aktuální bázi); jiný soubor se vezme tak, jak je (nejvýš
- * ROMDISK_IMAGE_MAX bajtů). Bez souboru nebo s chybou zůstane obraz
- * prázdný (FFh).
+ * (romdisk_image_from_mzf(), s volbou @p mzf_loader se zavaděčem
+ * romdisk_image_from_mzf_loader() pro bázi @p base); jiný soubor se vezme
+ * tak, jak je (nejvýš ROMDISK_IMAGE_MAX bajtů). Hlášení o převodu jdou do
+ * logu, chyby podle @p report.
+ * @param filepath Cesta v UTF-8 (relativní vůči cfg_dir nebo absolutní), "" = bez souboru.
+ * @param mzf_loader 1 = MZF převést s naším zavaděčem.
+ * @param base Báze, pro kterou se zavaděč sestaví (port báze + 1).
  * @param report 1 = chyby ohlásit uživateli (baseui_error()), 0 = jen log.
- * @return 0 = načteno (i bez cesty); -1 = soubor chybí, nejde přečíst, je
- *         prázdný, nebo je to MZF, které nejde převést.
- * @post `image_size` = délka obrazu (0 při chybě), zbytek obrazu FFh,
- *       ukazatel 0, `mzf` vyplněné jen u převedeného MZF.
+ * @param prep Výstup; obraz vlastní volající (romdisk_commit_image() nebo romdisk_prep_free()).
+ * @return 0 = připraveno (i prázdný obraz bez cesty); -1 = soubor chybí, nejde
+ *         přečíst, je prázdný, nebo je to MZF, které nejde převést.
+ * @post `prep->image` je vždy alokovaný: při chybě prázdný (FFh, `size` 0,
+ *       `mzf` nulové). g_romdisk se nemění.
+ * @pre Emu vlákno (čte g_romdisk jen přes parametry, zámek nepotřebuje).
  */
-static int romdisk_load_image ( int report ) {
-    romdisk_ensure_buffers ( );
-    memset ( g_romdisk.image, 0xFF, ROMDISK_IMAGE_MAX );
-    memset ( &g_romdisk.mzf, 0, sizeof ( g_romdisk.mzf ) );
-    g_romdisk.image_size = 0;
-    g_romdisk.pointer = 0;
-    if ( !g_romdisk.filepath[0] ) return 0;
-    char *resolved = ( g_sdlapp && g_sdlapp->paths ) ? sdlapp_paths_resolve_cfg ( g_sdlapp->paths, g_romdisk.filepath )
-                                                     : g_strdup ( g_romdisk.filepath );
+static int romdisk_prepare_image ( const char *filepath, int mzf_loader, unsigned base, int report, st_ROMDISK_PREP *prep ) {
+    memset ( prep, 0, sizeof ( *prep ) );
+    prep->image = g_malloc ( ROMDISK_IMAGE_MAX );
+    memset ( prep->image, 0xFF, ROMDISK_IMAGE_MAX );
+    if ( !filepath || !filepath[0] ) return 0;
+    char *resolved = ( g_sdlapp && g_sdlapp->paths ) ? sdlapp_paths_resolve_cfg ( g_sdlapp->paths, filepath )
+                                                     : g_strdup ( filepath );
     FILE *fp = g_fopen ( resolved, "rb" );
     if ( !fp ) {
         romdisk_report ( report, "ROM Disk: can't open file '%s': %s", resolved, strerror ( errno ) );
@@ -210,19 +256,19 @@ static int romdisk_load_image ( int report ) {
     } else if ( n == 0 ) {
         romdisk_report ( report, "ROM Disk: file '%s' is empty", resolved );
         rc = -1;
-    } else if ( romdisk_image_is_mzf ( buf, (uint32_t) n, longer ? UINT32_MAX : (uint32_t) n, g_romdisk.filepath ) ) {
+    } else if ( romdisk_image_is_mzf ( buf, (uint32_t) n, longer ? UINT32_MAX : (uint32_t) n, filepath ) ) {
         uint32_t size = 0;
         st_ROMDISK_MZF_INFO info;
-        en_ROMDISK_MZF r = g_romdisk.mzf_loader
-            ? romdisk_image_from_mzf_loader ( buf, (uint32_t) n, g_romdisk.base, g_romdisk.image, &size, &info )
-            : romdisk_image_from_mzf ( buf, (uint32_t) n, g_romdisk.image, &size, &info );
+        en_ROMDISK_MZF r = mzf_loader
+            ? romdisk_image_from_mzf_loader ( buf, (uint32_t) n, base, prep->image, &size, &info )
+            : romdisk_image_from_mzf ( buf, (uint32_t) n, prep->image, &size, &info );
         if ( r != ROMDISK_MZF_OK ) {
             romdisk_report ( report, "ROM Disk: can't use MZF file '%s': %s", resolved, romdisk_image_mzf_error_string ( r ) );
-            memset ( g_romdisk.image, 0xFF, ROMDISK_IMAGE_MAX );
+            memset ( prep->image, 0xFF, ROMDISK_IMAGE_MAX );
             rc = -1;
         } else {
-            g_romdisk.image_size = size;
-            g_romdisk.mzf = info;
+            prep->size = size;
+            prep->mzf = info;
             if ( info.loader ) {
                 g_message ( "ROM Disk: MZF '%s' (%u bytes, load %04Xh, start %04Xh) converted to a ROM disk image "
                             "with a loader at %04Xh", resolved, (unsigned) info.size, (unsigned) info.fstrt,
@@ -242,8 +288,8 @@ static int romdisk_load_image ( int report ) {
         };
     } else {
         const size_t used = ( n > ROMDISK_IMAGE_MAX ) ? ROMDISK_IMAGE_MAX : n;
-        memcpy ( g_romdisk.image, buf, used );
-        g_romdisk.image_size = (uint32_t) used;
+        memcpy ( prep->image, buf, used );
+        prep->size = (uint32_t) used;
         if ( ( n > ROMDISK_IMAGE_MAX ) || longer ) {
             g_message ( "ROM Disk: file '%s' is longer than %u bytes, only the first %u bytes are used",
                         resolved, ROMDISK_IMAGE_MAX, ROMDISK_IMAGE_MAX );
@@ -251,6 +297,45 @@ static int romdisk_load_image ( int report ) {
     };
     g_free ( buf );
     g_free ( resolved );
+    return rc;
+}
+
+
+/**
+ * @brief Převezme připravený obraz do živého stavu zařízení.
+ * @param prep Příprava s alokovaným obrazem; obraz přejde na g_romdisk.
+ * @post `g_romdisk.image`, `image_size` a `mzf` z přípravy, ukazatel 0,
+ *       původní obraz uvolněný; `prep->image` je NULL.
+ * @pre Emu vlákno pod device_state_lock() (UI čte obraz pod zámkem).
+ */
+static void romdisk_commit_image ( st_ROMDISK_PREP *prep ) {
+    g_free ( g_romdisk.image );
+    g_romdisk.image = prep->image;
+    g_romdisk.image_size = prep->size;
+    g_romdisk.mzf = prep->mzf;
+    g_romdisk.pointer = 0;
+    prep->image = NULL;
+}
+
+
+/**
+ * @brief Načte obraz ze souboru `g_romdisk.filepath` do `g_romdisk.image`.
+ *
+ * Příprava (romdisk_prepare_image()) s aktuální volbou zavaděče a bází,
+ * pak převzetí (romdisk_commit_image()) i při chybě: bez souboru nebo
+ * s chybou zůstane obraz prázdný (FFh).
+ * @param report 1 = chyby ohlásit uživateli (baseui_error()), 0 = jen log.
+ * @return 0 = načteno (i bez cesty); -1 = soubor chybí, nejde přečíst, je
+ *         prázdný, nebo je to MZF, které nejde převést.
+ * @post `image_size` = délka obrazu (0 při chybě), zbytek obrazu FFh,
+ *       ukazatel 0, `mzf` vyplněné jen u převedeného MZF.
+ * @pre Emu vlákno pod device_state_lock() (volající ho drží).
+ */
+static int romdisk_load_image ( int report ) {
+    romdisk_ensure_buffers ( );
+    st_ROMDISK_PREP prep;
+    const int rc = romdisk_prepare_image ( g_romdisk.filepath, g_romdisk.mzf_loader, g_romdisk.base, report, &prep );
+    romdisk_commit_image ( &prep );
     return rc;
 }
 
@@ -317,12 +402,43 @@ int romdisk_set_state ( en_ROMDISK_STATE state ) {
 
 int romdisk_set_base ( unsigned base ) {
     if ( ( base != ROMDISK_BASE_F8 ) && ( base != ROMDISK_BASE_A8 ) ) return -1;
+    if ( g_romdisk.base == base ) {
+        /* stejná báze: obraz ani ukazatel se nemění, jen INI (báze za běhu
+         * se od INI může lišit - snapshot ji nastavuje bez zápisu do INI) */
+        const bool took = romdisk_lock ( );
+        if ( s_elm_base ) cfgelement_set_keyword_value ( s_elm_base, (int) base );
+        if ( took ) device_state_unlock ( );
+        return 0;
+    };
+    /* Zavaděč čte z báze + 1: obraz se zavaděčem se pro novou bázi sestaví
+     * znovu ze souboru, mimo živý stav. Surový obraz a MZF bez zavaděče na
+     * bázi nezávisí: jen mapování portů, soubor se nečte, ukazatel zůstane.
+     * Emu vlákno je jediný zapisovatel g_romdisk, čtení bez zámku stačí. */
+    st_ROMDISK_PREP prep;
+    memset ( &prep, 0, sizeof ( prep ) );
+    if ( g_romdisk.mzf.valid && g_romdisk.mzf.loader ) {
+        const bool connected = ( g_romdisk.state == ROMDISK_STATE_CONNECTED );
+        if ( romdisk_prepare_image ( g_romdisk.filepath, g_romdisk.mzf_loader, base, connected ? 1 : 0, &prep ) != 0 ) {
+            if ( connected ) {
+                /* zařízení beze změny: tentýž obraz na původních portech a z téže pozice */
+                romdisk_prep_free ( &prep );
+                g_message ( "ROM Disk: the base stays %02Xh, the image with the loader can't be rebuilt for %02Xh",
+                            g_romdisk.base, base );
+                return -2;
+            };
+            /* Mimo CONNECTED porty nikdo nečte: báze se změní a převezme se
+             * prázdný obraz z přípravy (jako před etapou 3). Obraz se sestaví
+             * při připojení (romdisk_set_state() i romdisk_snapshot_apply()
+             * prázdný obraz znovu načtou pro aktuální bázi); starý obraz se
+             * zavaděčem pro jinou bázi by snapshot do CONNECTED převzal. */
+            g_message ( "ROM Disk: the image with the loader can't be rebuilt for base %02Xh now, "
+                        "it is rebuilt when the ROM Disk is connected", base );
+        };
+    };
     const bool took = romdisk_lock ( );
-    const bool reload = ( g_romdisk.base != base ) && g_romdisk.mzf.valid && g_romdisk.mzf.loader;
+    if ( prep.image ) romdisk_commit_image ( &prep );
     g_romdisk.base = base;
     if ( s_elm_base ) cfgelement_set_keyword_value ( s_elm_base, (int) base );
-    /* zavaděč čte z báze + 1: obraz se zavaděčem znovu sestavit */
-    if ( reload ) (void) romdisk_load_image ( 1 );
     if ( took ) device_state_unlock ( );
     return 0;
 }
@@ -446,18 +562,111 @@ int romdisk_unicard_ini_hook ( int ini_boot_srom ) {
 }
 
 
+/**
+ * @brief ROM disk hostitele uschovaný po dobu přehrání záznamu vstupů.
+ *
+ * Invarianty: `active` = romdisk_replay_begin() proběhl a romdisk_replay_end()
+ * ještě ne; pak `image` a `filepath` vlastní úschova (g_romdisk má vlastní
+ * kopie). `deployed` = g_romdisk.image je obraz ze záznamu, soubor se nečte.
+ */
+static struct {
+    bool active;                /**< Úschova platí. */
+    bool deployed;              /**< Nasazený obraz je ze záznamu (romdisk_snapshot_apply() nečte soubor). */
+    uint8_t *image;             /**< Obraz hostitele (ROMDISK_IMAGE_MAX bajtů). */
+    uint32_t image_size;        /**< Délka obrazu hostitele. */
+    st_ROMDISK_MZF_INFO mzf;    /**< Údaje o MZF hostitele. */
+    char *filepath;             /**< Cesta hostitele. */
+    en_ROMDISK_STATE state;     /**< Stav hostitele. */
+    unsigned base;              /**< Báze hostitele. */
+    uint16_t pointer;           /**< Ukazatel hostitele. */
+    int mzf_loader;             /**< Volba zavaděče hostitele. */
+    int boot_srom;              /**< st_UNICARD.boot_srom hostitele. */
+} s_replay_host;
+
+
+int romdisk_replay_begin ( const uint8_t *data, uint32_t size, const char *name ) {
+    if ( data && ( size > ROMDISK_IMAGE_MAX ) ) return -1;
+    const bool took = romdisk_lock ( );
+    romdisk_ensure_buffers ( );
+    if ( !s_replay_host.active ) {
+        /* hostitel jde do úschovy celý, g_romdisk dostane vlastní kopie */
+        s_replay_host.image = g_romdisk.image;
+        s_replay_host.image_size = g_romdisk.image_size;
+        s_replay_host.mzf = g_romdisk.mzf;
+        s_replay_host.filepath = g_romdisk.filepath;
+        s_replay_host.state = g_romdisk.state;
+        s_replay_host.base = g_romdisk.base;
+        s_replay_host.pointer = g_romdisk.pointer;
+        s_replay_host.mzf_loader = g_romdisk.mzf_loader;
+        s_replay_host.boot_srom = g_unicard.boot_srom;
+        s_replay_host.active = true;
+        g_romdisk.image = NULL;
+        g_romdisk.filepath = NULL;
+    } else {
+        /* restart přehrání: úschova zůstává, jen nový obraz */
+        g_free ( g_romdisk.image );
+        g_free ( g_romdisk.filepath );
+    };
+    if ( data ) {
+        g_romdisk.image = g_malloc ( ROMDISK_IMAGE_MAX );
+        memset ( g_romdisk.image, 0xFF, ROMDISK_IMAGE_MAX );
+        if ( size ) memcpy ( g_romdisk.image, data, size );
+        g_romdisk.image_size = size;
+        memset ( &g_romdisk.mzf, 0, sizeof ( g_romdisk.mzf ) );
+        g_romdisk.filepath = g_strdup ( name ? name : "" );
+        s_replay_host.deployed = true;
+    } else {
+        g_romdisk.image = g_memdup2 ( s_replay_host.image, ROMDISK_IMAGE_MAX );
+        g_romdisk.image_size = s_replay_host.image_size;
+        g_romdisk.mzf = s_replay_host.mzf;
+        g_romdisk.filepath = g_strdup ( s_replay_host.filepath );
+        s_replay_host.deployed = false;
+    };
+    g_romdisk.pointer = 0;
+    if ( took ) device_state_unlock ( );
+    return 0;
+}
+
+
+void romdisk_replay_end ( void ) {
+    if ( !s_replay_host.active ) return;
+    const bool took = romdisk_lock ( );
+    g_free ( g_romdisk.image );
+    g_free ( g_romdisk.filepath );
+    g_romdisk.image = s_replay_host.image;
+    g_romdisk.image_size = s_replay_host.image_size;
+    g_romdisk.mzf = s_replay_host.mzf;
+    g_romdisk.filepath = s_replay_host.filepath;
+    g_romdisk.state = s_replay_host.state;
+    g_romdisk.base = s_replay_host.base;
+    g_romdisk.pointer = s_replay_host.pointer;
+    g_romdisk.mzf_loader = s_replay_host.mzf_loader;
+    g_unicard.boot_srom = s_replay_host.boot_srom;
+    memset ( &s_replay_host, 0, sizeof ( s_replay_host ) );
+    if ( took ) device_state_unlock ( );
+}
+
+
+bool romdisk_replay_deployed ( void ) {
+    return s_replay_host.active && s_replay_host.deployed;
+}
+
+
 void romdisk_snapshot_apply ( unsigned state, unsigned base, unsigned pointer, int mzf_loader ) {
     if ( state >= ROMDISK_STATE_COUNT ) state = ROMDISK_STATE_DISCONNECTED;
     if ( ( base != ROMDISK_BASE_F8 ) && ( base != ROMDISK_BASE_A8 ) ) base = ROMDISK_BASE_F8;
     const bool took = romdisk_lock ( );
     romdisk_ensure_buffers ( );
-    /* obraz závisí na volbě zavaděče a u zavaděče i na bázi (plán R4) */
+    /* obraz závisí na volbě zavaděče a u zavaděče i na bázi (plán R4);
+     * obraz nasazený ze záznamu vstupů se ze souboru nikdy nečte */
     const int loader = ( mzf_loader < 0 ) ? g_romdisk.mzf_loader : ( mzf_loader ? 1 : 0 );
-    const bool rebuild = g_romdisk.filepath[0]
+    const bool deployed = romdisk_replay_deployed ( );
+    const bool rebuild = !deployed && g_romdisk.filepath[0]
         && ( ( loader != g_romdisk.mzf_loader ) || ( ( base != g_romdisk.base ) && g_romdisk.mzf.valid && g_romdisk.mzf.loader ) );
     g_romdisk.mzf_loader = loader;
     g_romdisk.base = base;
-    if ( rebuild || ( ( state == ROMDISK_STATE_CONNECTED ) && ( g_romdisk.state != ROMDISK_STATE_CONNECTED ) && !g_romdisk.image_size ) ) {
+    if ( rebuild || ( !deployed && ( state == ROMDISK_STATE_CONNECTED ) && ( g_romdisk.state != ROMDISK_STATE_CONNECTED )
+                      && !g_romdisk.image_size ) ) {
         (void) romdisk_load_image ( 0 );
     };
     g_romdisk.state = (en_ROMDISK_STATE) state;
@@ -556,6 +765,7 @@ void romdisk_init ( void ) {
 
 
 void romdisk_exit ( void ) {
+    romdisk_replay_end ( );
     g_free ( g_romdisk.image );
     g_romdisk.image = NULL;
     g_free ( g_romdisk.filepath );

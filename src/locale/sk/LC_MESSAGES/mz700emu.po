@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 13:50+0100\n"
+"POT-Creation-Date: 2026-12-07 14:11+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -102,7 +102,7 @@ msgstr ""
 "obrazu, než z ktorého bol načítaný. Na pokračovanie vložte obraz znova."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1133
-#: src/emulator/hw-generic/qdisk/qdisk.c:2882
+#: src/emulator/hw-generic/qdisk/qdisk.c:2914
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -120,11 +120,11 @@ msgstr ""
 "%d, ktorá doň môže zapisovať."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1155
-#: src/emulator/hw-generic/qdisk/qdisk.c:2892
+#: src/emulator/hw-generic/qdisk/qdisk.c:2924
 msgid "The image was not saved: another medium writes to its file."
 msgstr "Obraz sa neuložil: do jeho súboru zapisuje iné médium."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1891
+#: src/emulator/hw-generic/fdc/fdc.c:1922
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "Vyberte súbor obrazu DSK pre FDC%u mechaniku FD%d"
@@ -190,15 +190,15 @@ msgstr ""
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr "Obraz sa nedal uložiť, preto sa režim ukladania nezmenil."
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1236
+#: src/emulator/hw-generic/qdisk/qdisk.c:1261
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "Vyberte existujúci súbor .MZQ alebo .QDF alebo vytvorte nový obraz QD"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1239
+#: src/emulator/hw-generic/qdisk/qdisk.c:1264
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Vyberte adresár na pripojenie ako virtuálny Quick Disk"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:2793
+#: src/emulator/hw-generic/qdisk/qdisk.c:2825
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -244,20 +244,20 @@ msgstr "Používateľ"
 msgid "User Defined ROM"
 msgstr "Používateľsky definovaný ROM"
 
-#: src/emulator/snapshot/handlers/snap_fdc.c:100
-#: src/emulator/snapshot/handlers/snap_qdisk.c:155
+#: src/emulator/snapshot/handlers/snap_fdc.c:104
+#: src/emulator/snapshot/handlers/snap_qdisk.c:160
 #: src/emulator/snapshot/handlers/snap_romdisk.c:161
 #: src/ui-imgui/debugger/fdc_window.cpp:446
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:932
 msgid "empty"
 msgstr "prázdna"
 
-#: src/emulator/snapshot/handlers/snap_fdc.c:102
+#: src/emulator/snapshot/handlers/snap_fdc.c:106
 #, c-format
 msgid "FDD %d: %s (now: %s)"
 msgstr "FDD %d: %s (teraz: %s)"
 
-#: src/emulator/snapshot/handlers/snap_qdisk.c:157
+#: src/emulator/snapshot/handlers/snap_qdisk.c:162
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
 msgstr "Quick Disk: %s (teraz: %s)"
@@ -20761,7 +20761,7 @@ msgstr "Nahradiť##watch_load_ok"
 msgid "Watch###watch_panel"
 msgstr "Watch###watch_panel"
 
-#: src/ui-imgui/devices/device_request_ui.cpp:55
+#: src/ui-imgui/devices/device_request_ui.cpp:60
 #: src/ui-imgui/topmenu/topmenu.cpp:75
 msgid ""
 "Machine settings cannot be changed while a replay is recorded or played. "
@@ -20769,6 +20769,12 @@ msgid ""
 msgstr ""
 "Nastavenie stroja sa nedá meniť počas záznamu alebo prehrávania vstupov. "
 "Najprv ho zastavte v ponuke Záznam vstupov."
+
+#: src/ui-imgui/devices/device_request_ui.cpp:66
+msgid ""
+"The medium was changed after the Unsaved changes dialog was shown, so "
+"nothing was done and no changes were discarded. Try again if needed."
+msgstr "Médium sa po zobrazení okna Neuložené zmeny vymenilo, preto sa nič nevykonalo a žiadne zmeny sa nezahodili. V prípade potreby akciu zopakujte."
 
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:66
 #, c-format
@@ -24329,7 +24335,10 @@ msgid ""
 "Loaded through the emulator's loader at %04Xh: the IPL loads only the "
 "loader, the loader reads the MZF header to 10F0h and the program to %04Xh "
 "and starts it at %04Xh as after loading from tape."
-msgstr "Zavádzané cez zavádzač emulátora na %04Xh: IPL zavedie len zavádzač, zavádzač načíta hlavičku MZF na 10F0h a program na %04Xh a spustí ho na %04Xh ako po zavedení z kazety."
+msgstr ""
+"Zavádzané cez zavádzač emulátora na %04Xh: IPL zavedie len zavádzač, "
+"zavádzač načíta hlavičku MZF na 10F0h a program na %04Xh a spustí ho na "
+"%04Xh ako po zavedení z kazety."
 
 #: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:180
 msgid ""
@@ -24338,7 +24347,12 @@ msgid ""
 "the loader at 1200h-12A4h or 0CF5Bh-0CFFFh. The 80A5h limit of the IPL "
 "applies only to the loader. A plain ROM disk cartridge has no such loader; "
 "it is code the emulator adds to the image."
-msgstr "Medze so zavádzačom: zavádzacia adresa od 1000h (alebo zavádzacia aj štartovacia adresa 0000h), koniec programu najviac 0D000h a program musí nechať miesto pre zavádzač na 1200h-12A4h alebo 0CF5Bh-0CFFFh. Medza IPL 80A5h platí len pre zavádzač. Bežná kazeta ROM disku taký zavádzač nemá; je to kód, ktorý emulátor pridá do obrazu."
+msgstr ""
+"Medze so zavádzačom: zavádzacia adresa od 1000h (alebo zavádzacia aj "
+"štartovacia adresa 0000h), koniec programu najviac 0D000h a program musí "
+"nechať miesto pre zavádzač na 1200h-12A4h alebo 0CF5Bh-0CFFFh. Medza IPL "
+"80A5h platí len pre zavádzač. Bežná kazeta ROM disku taký zavádzač nemá; je "
+"to kód, ktorý emulátor pridá do obrazu."
 
 #: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:188
 #: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:200
@@ -24441,7 +24455,12 @@ msgid ""
 "Programs with code in the MZF header and programs longer than 80A5h then run "
 "too. A plain ROM disk cannot do this. Without this option the MZF is "
 "converted as before."
-msgstr "Pre súbor MZF: emulátor pridá do obrazu ROM disku krátky zavádzač. IPL zavedie zavádzač a ten zavedie MZF ako IPL z kazety: hlavičku na 10F0h, program na jeho zavádzaciu adresu, a spustí ho. Potom pobežia aj programy s kódom v hlavičke MZF a programy dlhšie ako 80A5h. Bežný ROM disk toto nevie. Bez tejto voľby sa MZF prevedie ako doteraz."
+msgstr ""
+"Pre súbor MZF: emulátor pridá do obrazu ROM disku krátky zavádzač. IPL "
+"zavedie zavádzač a ten zavedie MZF ako IPL z kazety: hlavičku na 10F0h, "
+"program na jeho zavádzaciu adresu, a spustí ho. Potom pobežia aj programy s "
+"kódom v hlavičke MZF a programy dlhšie ako 80A5h. Bežný ROM disk toto nevie. "
+"Bez tejto voľby sa MZF prevedie ako doteraz."
 
 #: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:294
 msgid "ROM Disk File...###romdisk_file"

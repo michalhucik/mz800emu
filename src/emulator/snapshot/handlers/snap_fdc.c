@@ -36,7 +36,10 @@
  * na checkpoint během nahrávání může `filename` mechaniky s obrazem ze
  * souboru dál nést jméno ze snapshotu. Zápis takové kopie do cizího souboru
  * hlídá pojistka řadiče (fdc.c, fdc_drive_save_target_ok(): disk se neuloží
- * do jiného souboru, než ze kterého byl načten).
+ * do jiného souboru, než ze kterého byl načten). Když takové načtení změní
+ * `mounted` nebo `filename` mechaniky, dostane mechanika novou generaci
+ * média (media_unsaved_generation_bump()): souhlas se zahozením změn
+ * vydaný před načtením pak neplatí (načtení obchází zavření a vložení).
  *
  * Ochrana proti zápisu mechaniky s obrazem ze souboru (`file_backed`) se
  * řídí vždy vloženým médiem: volba uživatele NEBO soubor chráněný na disku
@@ -73,6 +76,7 @@
 
 #include "hw-generic/fdc/fdc.h"
 #include "hw-generic/fdc/fdc_fileid.h"
+#include "media_unsaved.h"
 #include "baseui/baseui.h"
 #include "i18n.h"
 
@@ -332,12 +336,19 @@ static en_SNAPSHOT_RESULT snap_fdc_load_instance(st_SNAPSHOT_CONTEXT *ctx,
                     /* Záznam vstupů: dosavadní chování beze změny. Ochranu
                      * proti zápisu si mechanika s obrazem ze souboru nechává
                      * podle vloženého média i tady. */
+                    const unsigned old_mounted = drv->mounted;
+                    gchar *old_name = g_strdup(drv->filename);
                     if (have_mounted) drv->mounted = snap_mounted;
                     if (have_rdo && !drv->file_backed) drv->readonly = snap_rdo;
                     if (have_fname && fname && fname[0] != '\0') {
                         strncpy(drv->filename, fname, sizeof(drv->filename) - 1);
                         drv->filename[sizeof(drv->filename) - 1] = '\0';
                     }
+                    /* pole média přepsaná mimo vložení: souhlas se zahozením
+                     * vydaný dřív neplatí (media_unsaved.h) */
+                    if (drv->mounted != old_mounted || strcmp(old_name, drv->filename) != 0)
+                        media_unsaved_generation_bump(MEDIA_UNSAVED_KIND_FDD, FDC_GLOBAL_DRIVE_NO(fdc->index, i));
+                    g_free(old_name);
                 } else {
                     /* Vložené médium zůstává; jen zjistit rozdíl pro zprávu. */
                     snap_fdc_media_compare(fdc, (unsigned)i, have_mounted ? snap_mounted : 0,

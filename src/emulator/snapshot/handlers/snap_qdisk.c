@@ -63,7 +63,11 @@
  * na checkpoint během nahrávání může `filename` mechaniky s obrazem ze
  * souboru dál nést jméno ze snapshotu. Zápis takové kopie do cizího souboru
  * hlídá pojistka mechaniky (qdisk.c, qdisk_save_target_ok(): obraz se
- * neuloží do jiného souboru, než ze kterého byl načten).
+ * neuloží do jiného souboru, než ze kterého byl načten). Když takové
+ * načtení změní připojení, typ, připravenost obrazu nebo `filename`
+ * mechaniky, dostane Quick Disk novou generaci média
+ * (media_unsaved_generation_bump()): souhlas se zahozením změn vydaný před
+ * načtením pak neplatí (načtení obchází zavření a vložení v qdisk.c).
  *
  * Zpětná kompatibilita: starší snapshot bez polí `readonly` a `filename`
  * projde načtením - `snapshot_xml_read_*` vrátí false a hodnoty mechaniky
@@ -87,6 +91,7 @@
 
 #include "hw-generic/qdisk/qdisk.h"
 #include "hw-generic/fdc/fdc_fileid.h"
+#include "media_unsaved.h"
 #include "baseui/baseui.h"
 #include "i18n.h"
 
@@ -295,6 +300,10 @@ static en_SNAPSHOT_RESULT snap_qdisk_load(st_SNAPSHOT_CONTEXT *ctx)
 
     if (snapshot_media_is_replay_load() || g_qdisk.replay_image) {
         /* Záznam vstupů: dosavadní chování beze změny. */
+        const unsigned old_connected = g_qdisk.connected;
+        const unsigned old_type = g_qdisk.type;
+        const unsigned old_ready = g_qdisk.status & QDSTS_IMG_READY;
+        gchar *old_name = g_strdup(g_qdisk.filename);
         g_qdisk.connected = snap_connected;
         g_qdisk.type = snap_type;
         if (have_status) g_qdisk.status = snap_status;
@@ -303,6 +312,12 @@ static en_SNAPSHOT_RESULT snap_qdisk_load(st_SNAPSHOT_CONTEXT *ctx)
         if (have_fname && fname && fname[0] != '\0') {
             g_strlcpy(g_qdisk.filename, fname, sizeof(g_qdisk.filename));
         }
+        /* pole média přepsaná mimo vložení: souhlas se zahozením vydaný
+         * dřív neplatí (media_unsaved.h) */
+        if (g_qdisk.connected != old_connected || g_qdisk.type != old_type
+            || (g_qdisk.status & QDSTS_IMG_READY) != old_ready || strcmp(old_name, g_qdisk.filename) != 0)
+            media_unsaved_generation_bump(MEDIA_UNSAVED_KIND_QD, 0);
+        g_free(old_name);
     } else {
         /* Snapshot mění typ mechaniky (s obrazem uživatele, karty, virtuální):
          * vložené médium k novému typu nepatří. Zavřít ho jako při vysunutí

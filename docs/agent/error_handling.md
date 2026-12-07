@@ -211,7 +211,9 @@ compatibility and does **not** mean the ID is unknown.
   `periph`) are discarded, stderr gets a line and the result has
   `discarded_unsaved`, the list of discarded media (`["FDD 0"]`,
   `["Quick Disk"]`; `[]` = the changes could be saved after all, nothing
-  was lost; the key is present whenever the argument was given). `discard_unsaved`
+  was lost; the key is present whenever the argument was given). The
+  discard applies to the medium inserted when the command runs (an image
+  inserted by an earlier command included). `discard_unsaved`
   that is not a boolean is a parameter error. `emu_media_insert` over an
   inserted image also checks that the new file can be opened; when the
   file exists but cannot be opened, it fails with `... cannot be opened;
@@ -230,6 +232,15 @@ compatibility and does **not** mean the ID is unknown.
   connection and settings stay and the GUI offers "Change without saving"
   or "Disconnect without saving" (MCP has no RAM disk setting); at exit
   the error is only reported.
+- A "... without saving" choice in the GUI applies only to the medium the
+  Unsaved changes window showed, as it was inserted. When the medium is
+  changed before the choice runs (another image, the same image ejected
+  and inserted again, even through a hard link, a RAM disk backup or
+  connection change, a snapshot load; for example by an MCP command),
+  nothing is done on any drive, nothing is discarded, stderr gets
+  `Device request '...' not done: <medium> changed after the unsaved
+  changes dialog, nothing was discarded` and the GUI shows a warning. A
+  new medium stays with its changes; a clean one stays too.
   "Save and switch" never writes a Unicard image held with Read-only SD
   (FDD drive or Quick Disk of the card). Unprotecting a floppy drive or
   a Quick Disk is refused when the drive's file name no longer refers to

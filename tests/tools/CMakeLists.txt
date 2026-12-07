@@ -18,6 +18,11 @@
 #   (docs/tools/coverage_to_lcov.py): listingy sjasmplus a pasmo (skutečný
 #   výstup assemblerů jako fixture), úroveň branch i detail, --offset,
 #   pseudo soubor bez listingu, chybové vstupy. Bez assemblerů a lcov.
+#
+# check_dist_py - kontrola distribuce tools/check_dist.sh (katalogy gettext
+#   podle domény, ne podle jména binárky; LICENSE; binárky) nad dočasnými
+#   stromy a seznamy I18N_DOMAINS / I18N_LANGS v Makefile proti katalogům
+#   v src/locale. Bez bash (bash z System32 se nepoužije) vrací 77 (SKIP).
 
 # Testy tohoto adresáře v režimu offline sítě karty Unicard (i přímé
 # add_test(), cmake/AddMzTest.cmake mz_tests_unicard_net_offline()).
@@ -49,7 +54,18 @@ if(Python3_FOUND)
         TIMEOUT     120
         ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
     )
+    add_test(
+        NAME    check_dist_py
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_check_dist.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(check_dist_py PROPERTIES
+        LABELS           "tools;dist;python"
+        TIMEOUT          120
+        SKIP_RETURN_CODE 77
+    )
 else()
-    message(STATUS "  tests/tools: videorec_export_py and coverage_to_lcov_py "
+    message(STATUS "  tests/tools: videorec_export_py, coverage_to_lcov_py and check_dist_py "
                    "SKIPPED (Python3 interpreter not found)")
 endif()

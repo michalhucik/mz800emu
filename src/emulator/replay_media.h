@@ -5,7 +5,7 @@
  *
  * Snapshot nese jen stav řadičů a cesty k obrazům, ne jejich obsah. Záznam
  * proto při startu uloží obsah všech nasazených obrazů (FDC, FDC1, QD,
- * IDE8) do `.mzr` a přehrání je nasadí z kopií:
+ * IDE8, připojený ROM disk) do `.mzr` a přehrání je nasadí z kopií:
  *
  * | Slot | Zařízení | Přehrání |
  * |------|----------|----------|
@@ -14,6 +14,15 @@
  * | `ide8.N` | disk IDE8 | dočasný soubor (zápisy jdou do něj) |
  * | `cmt`  | páska Virtual CMT | dočasný soubor + blok a nastavení z manifestu (`cmt`) |
  * | `cmthack.K` | soubor K-tého výběru v dialogu CMT hacku | dočasný soubor místo dialogu |
+ * | `romdisk` | obraz ROM disku ve stavu Connected (jen MZ-800) | paměťová kopie (romdisk_replay_begin()), soubor se nečte |
+ *
+ * ROM disk se vkládá vždy celý (nejvýš 64 KiB, i prázdný obraz jako
+ * položka délky 0) a jako první v limitu; nevejde-li se, záznam nezačne
+ * (REPLAY_MEDIA_ROMDISK_TOO_LARGE). Záznam s ním má verzi formátu
+ * REPLAY_FORMAT_VERSION_ROMDISK (replay_format.h). Přehrání vždy (se
+ * seznamem médií) uschová ROM disk hostitele - obraz, cestu, stav, bázi,
+ * ukazatel, volbu zavaděče a volbu karty `boot_srom` - a po konci vrátí;
+ * INI se nemění.
  *
  * Obraz nad limitem REPLAY_MEDIA_EMBED_LIMIT (součet za záznam) se do
  * záznamu nevloží, jen jeho SHA-256: přehrání pak vezme obraz nasazený
@@ -48,6 +57,11 @@ extern "C"
      * hash s varováním) a varování pro obsah, který záznam nenese
      * (virtuální Quick Disk). Nastaví `d->media_known`.
      *
+     * Připojený ROM disk (CONNECTED) jde jako první a vždy celý: položka
+     * `romdisk` (cesta, délka, SHA-256, jen pro čtení); nevejde-li se do
+     * limitu, chyba "ROM disk image (N bytes) is too large for the input
+     * recording size limit" (předem ji vrátí už replay_media_check_fits()).
+     *
      * Páska s neuloženými změnami (Modified) nebo bez cesty se ukládá jako
      * obraz z paměti; nad zbývajícím limitem by záznam nesl jen hash
      * a přehrání by ji nemělo odkud vzít (hash souboru na původní cestě
@@ -64,20 +78,22 @@ extern "C"
     const char *replay_media_capture(st_REPLAY_DATA *d, char *errbuf, size_t errsize);
 
     /**
-     * @brief Předběžná kontrola před startem záznamu: vejde se páska s neuloženými změnami do limitu?
+     * @brief Předběžná kontrola před startem záznamu: vejde se ROM disk a páska s neuloženými změnami do limitu?
      *
-     * Stejné pravidlo jako replay_media_capture() (zbytek limitu
-     * REPLAY_MEDIA_EMBED_LIMIT po obrazech disket a Quick Disku), ale bez
-     * změny čehokoli: záznam vstupů ji volá dřív, než uloží a znovu načte
+     * Stejná pravidla jako replay_media_capture() (obraz připojeného ROM
+     * disku jako první; pak zbytek limitu REPLAY_MEDIA_EMBED_LIMIT po
+     * ROM disku, obrazech disket a Quick Disku pro pásku), ale bez změny
+     * čehokoli: záznam vstupů ji volá dřív, než uloží a znovu načte
      * startovní snapshot, takže odmítnutý start stav stroje nemění.
      *
      * @param errbuf Buffer pro text chyby. @param errsize Velikost bufferu.
      * @return NULL = vejde se (nebo páska jde ze souboru, nebo žádná); jinak
-     *         "Tape with unsaved changes is too large for an input
-     *         recording; save the tape first" v @p errbuf.
+     *         "ROM disk image (N bytes) is too large for the input recording
+     *         size limit", nebo "Tape with unsaved changes is too large for
+     *         an input recording; save the tape first" v @p errbuf.
      * @pre Emu vlákno, emulace stojí.
      */
-    const char *replay_media_check_cmt_fits(char *errbuf, size_t errsize);
+    const char *replay_media_check_fits(char *errbuf, size_t errsize);
 
 #ifdef MZTEST_HEADLESS
     /**
@@ -94,6 +110,11 @@ extern "C"
      * ostatní sloty se odpojí. Původní stav si zapamatuje pro
      * replay_media_restore(). Záznam bez seznamu médií (starší) média
      * nechá, jak jsou.
+     *
+     * ROM disk jde první (romdisk_replay_begin()): položka `romdisk` musí
+     * být vložená a nejvýš 64 KiB (jinak chyba "slot romdisk: ..."); bez
+     * položky dostane přehrání kopii obrazu hostitele. Chyba kteréhokoli
+     * dalšího média ROM disk hostitele vrátí spolu s ostatními.
      *
      * @param d       Přehrávaný záznam.
      * @param errbuf  Buffer pro text chyby (anglicky).
@@ -112,6 +133,8 @@ extern "C"
      * @brief Vrátí obrazy podle INI a smaže dočasné kopie (konec přehrání).
      *
      * Bez předchozího úspěšného replay_media_prepare() nedělá nic.
+     * ROM disk vrátí z úschovy (romdisk_replay_end(): obraz, cesta, stav,
+     * báze, ukazatel, volby; bez čtení souboru a bez zápisu do INI).
      * Diskety se vracejí v pořadí FDC0 FD0..FD3, FDC1 FD0..FD3: měl-li
      * uživatel tentýž soubor ve více mechanikách, zápis dostane první
      * v pořadí a ostatní ochranu kvůli sdílení (fdc.h), i když před

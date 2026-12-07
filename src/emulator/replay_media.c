@@ -19,6 +19,9 @@
 #include "hw-generic/cmt/cmtext_container.h"
 #include "hw-generic/cmt/cmthack.h"
 #include "hw-generic/cmt/cmt_tmz.h"
+#if CFG_HWEXT_HAVE_ROMDISK
+#include "hw-generic/romdisk/romdisk.h"
+#endif
 #include "device_request.h"
 #include "recent_media/recent_media.h"
 #include <json-glib/json-glib.h>
@@ -26,6 +29,13 @@
 
 /** @brief Délka jména slotu včetně nuly (`fdc1.3`, `ide8.1`, `qd`). */
 #define REPLAY_SLOT_MAX 16
+
+#if CFG_HWEXT_HAVE_ROMDISK
+G_STATIC_ASSERT(REPLAY_MEDIA_ROMDISK_MAX == ROMDISK_IMAGE_MAX);
+#endif
+
+/** @brief Text chyby obrazu ROM disku nad zbývajícím limitem vložených médií (%u = délka). */
+#define REPLAY_MEDIA_ROMDISK_TOO_LARGE "ROM disk image (%u bytes) is too large for the input recording size limit"
 
 
 /* ---- stav přehrání (emu vlákno) ---- */
@@ -228,15 +238,49 @@ static void replay_media_budget_take(size_t size, uint64_t *budget)
 }
 
 
-const char *replay_media_check_cmt_fits(char *errbuf, size_t errsize)
+/**
+ * @brief Rezerva ROM disku v limitu vložených médií (první položka záznamu).
+ *
+ * Připojený ROM disk (CONNECTED) se do záznamu vkládá vždy celý (obraz
+ * hostitele by přehrání nemělo odkud vzít), proto jde první a nad
+ * limitem záznam odmítne.
+ * @param[in,out] budget Zbývající limit; sníží se o obraz.
+ * @param errbuf Buffer pro text chyby. @param errsize Velikost bufferu.
+ * @return NULL = vejde se nebo ROM disk není připojený; jinak
+ *         REPLAY_MEDIA_ROMDISK_TOO_LARGE v @p errbuf.
+ * @pre Emu vlákno (jediný zapisovatel g_romdisk).
+ */
+static const char *replay_media_romdisk_reserve(uint64_t *budget, char *errbuf, size_t errsize)
 {
+#if CFG_HWEXT_HAVE_ROMDISK
+    if (g_romdisk.state != ROMDISK_STATE_CONNECTED) return NULL;
+    if ((uint64_t)g_romdisk.image_size > *budget)
+    {
+        g_snprintf(errbuf, errsize, REPLAY_MEDIA_ROMDISK_TOO_LARGE, (unsigned)g_romdisk.image_size);
+        return errbuf;
+    };
+    *budget -= g_romdisk.image_size;
+#else
+    (void)budget;
+    (void)errbuf;
+    (void)errsize;
+#endif
+    return NULL;
+}
+
+
+const char *replay_media_check_fits(char *errbuf, size_t errsize)
+{
+    /* ROM disk jde do záznamu vždy celý: nad limitem záznam nezačne */
+    uint64_t budget = s_embed_limit;
+    if (replay_media_romdisk_reserve(&budget, errbuf, errsize)) return errbuf;
+
     if (!CMT_TEST_FILLED) return NULL;
     st_CMTEXT_CONTAINER *c = cmtext_get_container(g_cmt.ext);
     bool image = cmttmz_is_modified() || !c || !cmtext_container_get_filepath(c)[0];
     if (!image) return NULL;
 
     /* zbývající limit jako v replay_media_capture(): média před kazetou */
-    uint64_t budget = s_embed_limit;
 #if CFG_HWEXT_HAVE_FDC
     for (int f = 0; f < FDC_INSTANCE_COUNT; f++)
     {
@@ -277,6 +321,16 @@ const char *replay_media_capture(st_REPLAY_DATA *d, char *errbuf, size_t errsize
     uint64_t budget = s_embed_limit;
     char slot[REPLAY_SLOT_MAX];
     d->media_known = true;
+
+    /* ROM disk první: vkládá se vždy celý (replay_media_romdisk_reserve()) */
+    if (replay_media_romdisk_reserve(&budget, errbuf, errsize)) return errbuf;
+#if CFG_HWEXT_HAVE_ROMDISK
+    if (g_romdisk.state == ROMDISK_STATE_CONNECTED)
+    {
+        replay_data_add_media(d, REPLAY_MEDIA_ROMDISK_SLOT, g_romdisk.filepath, g_romdisk.image, g_romdisk.image_size,
+                              NULL, true);
+    };
+#endif
 
 #if CFG_HWEXT_HAVE_FDC
     for (int f = 0; f < FDC_INSTANCE_COUNT; f++)
@@ -1018,6 +1072,24 @@ const char *replay_media_prepare(const st_REPLAY_DATA *d, char *errbuf, size_t e
     const char *err = NULL;
     s_prepared = true;
 
+#if CFG_HWEXT_HAVE_ROMDISK
+    /* ROM disk první: hostitel jde vždy do úschovy (startovní snapshot mění
+     * stav, bázi, ukazatel i volby), obraz záznamu se nasadí místo souboru */
+    {
+        const st_REPLAY_MEDIA *m = replay_data_find_media(d, REPLAY_MEDIA_ROMDISK_SLOT);
+        if (m && (!m->data || m->size > ROMDISK_IMAGE_MAX))
+        {
+            err = replay_media_fail(errbuf, errsize, "slot %s: the ROM disk image of the recording is missing or "
+                                                     "longer than 64 KiB", REPLAY_MEDIA_ROMDISK_SLOT);
+        }
+        else if (romdisk_replay_begin(m ? m->data : NULL, m ? (uint32_t)m->size : 0, m ? m->name : NULL) != 0)
+        {
+            err = replay_media_fail(errbuf, errsize, "slot %s: cannot deploy the ROM disk image of the recording",
+                                    REPLAY_MEDIA_ROMDISK_SLOT);
+        };
+    };
+#endif
+
 #if CFG_HWEXT_HAVE_FDC
     /* Výměna obrazů uvolňuje paměť mechanik (jméno, identita souboru), kterou
      * UI čte pod zámkem stavu zařízení; stejně jako u kazety
@@ -1183,6 +1255,10 @@ void replay_media_restore(void)
 {
     if (!s_prepared) return;
     s_prepared = false;
+
+#if CFG_HWEXT_HAVE_ROMDISK
+    romdisk_replay_end();
+#endif
 
 #if CFG_HWEXT_HAVE_FDC
     /* Pod zámkem stavu zařízení ze stejného důvodu jako v replay_media_prepare(). */

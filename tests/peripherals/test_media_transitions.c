@@ -18,6 +18,12 @@
  * výslovné zahození (device_request_submit_discard()) a Pezik se zálohou
  * přepnutý na Pezik bez zálohy.
  *
+ * rc-fixes etapa 1 přidává zastaralý souhlas se zahozením: mezi dialogem
+ * a jeho potvrzením se médium vymění (jiný obraz, týž obraz znovu, jiná
+ * záloha RAM disku, Pezik znovu připojený). Zásah se pak neprovede
+ * (DEVICE_REQ_REJECTED_MEDIA_CHANGED), nové médium zůstane se svými
+ * změnami a jeho soubor se nezmění (media_unsaved.h, generace média).
+ *
  * Každá buňka je jeden test; očekávaný výsledek je zapsaný u funkce
  * přechodu a vychází z invariantů (soubor mění jen zápis jeho vlastníka;
  * neúspěšný zásah nemění nic) a z pravidla dvou fází (E26c: zásah, který
@@ -261,6 +267,55 @@ static int poll_last_rc(void)
     TEST_ASSERT_TRUE(any);
     TEST_ASSERT_EQUAL_INT(DEVICE_REQ_DONE, last.status);
     return last.rc;
+}
+
+
+/**
+ * @brief Provede čekající zásahy a vrátí výsledek posledního (i neprovedeného).
+ * @return Výsledek posledního zásahu ve frontě výsledků.
+ */
+static st_DEVICE_REQ_RESULT poll_last_result(void)
+{
+    device_request_poll();
+    st_DEVICE_REQ_RESULT res, last;
+    memset(&last, 0, sizeof(last));
+    bool any = false;
+    while (device_request_take_result(&res)) { last = res; any = true; }
+    TEST_ASSERT_TRUE(any);
+    return last;
+}
+
+
+/**
+ * @brief Potvrdí starý dialog "... without saving" a ověří, že se zásah neprovedl.
+ *
+ * Očekávání: stav DEVICE_REQ_REJECTED_MEDIA_CHANGED (funkce zásahu
+ * neběžela) a žádný nový dialog.
+ * @param u Odmítnutí vyzvednuté před výměnou média.
+ */
+static void submit_stale_discard(const st_DEVICE_REQ_UNSAVED *u)
+{
+    TEST_ASSERT_NOT_EQUAL_UINT32(0, device_request_submit_discard(u));
+    st_DEVICE_REQ_RESULT res = poll_last_result();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(DEVICE_REQ_REJECTED_MEDIA_CHANGED, res.status,
+                                  "the stale consent is not carried out");
+    st_DEVICE_REQ_UNSAVED again;
+    TEST_ASSERT_FALSE_MESSAGE(device_request_take_unsaved(&again), "no new dialog");
+}
+
+
+/** @brief Ověří, že soubor má přesně obsah @p ref (délka i bajty). */
+static void check_same(const char *path, const gchar *ref, gsize ref_len, const char *what)
+{
+    gchar *data = NULL;
+    gsize got = 0;
+    char msg[256];
+    TEST_ASSERT_TRUE_MESSAGE(g_file_get_contents(path, &data, &got, NULL), what);
+    snprintf(msg, sizeof(msg), "%s: file length", what);
+    TEST_ASSERT_EQUAL_size_t_MESSAGE(ref_len, got, msg);
+    snprintf(msg, sizeof(msg), "%s: content", what);
+    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(ref, data, ref_len, msg);
+    g_free(data);
 }
 
 
@@ -975,6 +1030,108 @@ static void d_change_unwritable(en_DRV d, en_MODE m)
 }
 
 /**
+ * @brief D27 zastaralý souhlas: vysunutí A se zahozením potvrzené až po výměně za B.
+ *
+ * A má změnu a je jen pro čtení, vysunutí se odmítne (dialog). Než uživatel
+ * dialog potvrdí, A jde zase zapsat a volba Open vloží B (změna A se při
+ * tom uloží); při @p dirty_b B dostane vlastní změnu a je jen pro čtení.
+ * Očekávání: potvrzení starého dialogu se neprovede, B zůstane vložené
+ * (se změnou a příznakem změn), soubor B se nezmění; po zpřístupnění B
+ * vysunutí změnu B uloží. A má jen změnu uloženou při výměně.
+ * S vypnutým ověřením souhlasu (sonda) se potvrzení provede (DEVICE_REQ_DONE).
+ * @param dirty_b 1 = B se změnou (6Ah na OFF_OWN), 0 = čisté B.
+ */
+static void d_stale_consent_b(en_DRV d, en_MODE m, int dirty_b)
+{
+    if (d == DRV_QD) make_file(s_b, 0x42, IMG_LEN);
+    else write_test_dsk(s_b);
+    gchar *b0 = NULL;
+    gsize b0_len = 0;
+    TEST_ASSERT_TRUE(g_file_get_contents(s_b, &b0, &b0_len, NULL));
+    drv_insert(d, m, s_a);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, drv_write(d, OFF_OWN, V_WRITE));
+    set_readonly_attr(s_a, 1);
+    TEST_ASSERT_TRUE_MESSAGE(drv_eject_menu(d) < 0, "the eject is refused");
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(&u, MEDIA_UNSAVED_ACTION_EJECT, drv_kind(d), 0, s_a);
+    set_readonly_attr(s_a, 0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, drv_insert_menu_rc(d, s_b), "B is inserted, A is saved");
+    if (dirty_b) {
+        TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, drv_write(d, OFF_OWN, V_OWN));
+        set_readonly_attr(s_b, 1);
+    }
+    submit_stale_discard(&u);
+    set_readonly_attr(s_b, 0);
+    const char *name = (d == DRV_QD) ? g_qdisk.filename : g_fdc[FDC0].drive[0].filename;
+    TEST_ASSERT_TRUE_MESSAGE(drv_mounted(d), "B stays inserted");
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(s_b, name, "the drive holds B");
+    check_same(s_b, b0, b0_len, "B file is unchanged");
+    if (dirty_b) {
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_OWN, drv_read(d, OFF_OWN), "the change of B stays");
+        if (d == DRV_QD) TEST_ASSERT_EQUAL_INT(1, qdisk_drive_has_unsaved_changes());
+        else TEST_ASSERT_EQUAL_INT(1, fdc_drive_has_unsaved_changes(&g_fdc[FDC0], 0));
+    }
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, drv_eject_menu(d), "eject B after it is writable");
+    if (dirty_b) {
+        gchar *b1 = NULL;
+        gsize b1_len = 0;
+        TEST_ASSERT_TRUE(g_file_get_contents(s_b, &b1, &b1_len, NULL));
+        TEST_ASSERT_EQUAL_size_t_MESSAGE(b0_len, b1_len, "B: file length");
+        size_t bad = 0;
+        for (gsize i = 0; i < b1_len; i++)
+            if ((guint8) b1[i] != ((i == OFF_OWN) ? V_OWN : (guint8) b0[i])) bad++;
+        TEST_ASSERT_EQUAL_size_t_MESSAGE(0, bad, "B: only the change of B is saved");
+        g_free(b1);
+    } else {
+        check_same(s_b, b0, b0_len, "B after eject");
+    }
+    check_a(OFF_OWN, V_WRITE, (size_t) -1, 0, "A has the change saved at the replacement");
+    g_free(b0);
+}
+
+/** @brief D27a zastaralý souhlas, B se změnou. */
+static void d_stale_consent_dirty(en_DRV d, en_MODE m)
+{
+    d_stale_consent_b(d, m, 1);
+}
+
+/** @brief D27b zastaralý souhlas, čisté B. */
+static void d_stale_consent_clean(en_DRV d, en_MODE m)
+{
+    d_stale_consent_b(d, m, 0);
+}
+
+/**
+ * @brief D28 zastaralý souhlas: týž obraz A vysunutý a vložený znovu.
+ *
+ * Jako D27, ale mezi dialogem a potvrzením se A uloží, vysune, vloží znovu
+ * (táž cesta), dostane novou změnu a je jen pro čtení. Očekávání: nové
+ * vložení je jiné médium, potvrzení se neprovede; A zůstane vložené
+ * s novou změnou, soubor A má jen změnu uloženou při vysunutí.
+ */
+static void d_stale_consent_same(en_DRV d, en_MODE m)
+{
+    drv_insert(d, m, s_a);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, drv_write(d, OFF_OWN, V_WRITE));
+    set_readonly_attr(s_a, 1);
+    TEST_ASSERT_TRUE_MESSAGE(drv_eject_menu(d) < 0, "the eject is refused");
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(&u, MEDIA_UNSAVED_ACTION_EJECT, drv_kind(d), 0, s_a);
+    set_readonly_attr(s_a, 0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, drv_eject_menu(d), "eject A, the change is saved");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, drv_insert_menu_rc(d, s_a), "insert A again");
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, drv_write(d, OFF_OTHER, V_OWN));
+    set_readonly_attr(s_a, 1);
+    submit_stale_discard(&u);
+    set_readonly_attr(s_a, 0);
+    TEST_ASSERT_TRUE_MESSAGE(drv_mounted(d), "A stays inserted");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_OWN, drv_read(d, OFF_OTHER), "the new change stays");
+    check_a(OFF_OWN, V_WRITE, (size_t) -1, 0, "A has only the change saved at the eject");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, drv_eject_menu(d), "eject A after it is writable");
+    check_a(OFF_OWN, V_WRITE, OFF_OTHER, V_OWN, "A has both changes");
+}
+
+/**
  * @brief D26 zahození, když mezitím uložení zase jde: změna se uloží (U2).
  *
  * Výslovné zahození zahodí jen to, co uložit nejde (media_unsaved.h).
@@ -1417,6 +1574,39 @@ static void r_change_unwritable_discard(en_RD r)
 }
 
 /**
+ * @brief R11b zastaralý souhlas: odpojení se zahozením potvrzené až po změně zálohy A -> B.
+ *
+ * A je jen pro čtení, odpojení se odmítne (dialog). Než uživatel dialog
+ * potvrdí, A jde zase zapsat a změna zálohy na B se provede (A dostane
+ * 5Ah); paměť dostane 6Ah a B je jen pro čtení. Očekávání: potvrzení
+ * starého dialogu se neprovede, RAM disk zůstane připojený se zálohou B
+ * a pamětí 6Ah, soubor B se nezmění; po zpřístupnění B odpojení 6Ah uloží.
+ * S vypnutým ověřením souhlasu (sonda) se potvrzení provede (DEVICE_REQ_DONE).
+ */
+static void r_stale_consent_backup(en_RD r)
+{
+    rd_setup_a(r);
+    make_file(s_b, 0x42, rd_len(r));
+    set_readonly_attr(s_a, 1);
+    TEST_ASSERT_TRUE_MESSAGE(rd_disconnect(r) < 0, "the disconnect is refused");
+    st_DEVICE_REQ_UNSAVED u;
+    take_unsaved(&u, MEDIA_UNSAVED_ACTION_DISCONNECT, rd_kind(r), rd_index(r), s_a);
+    set_readonly_attr(s_a, 0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, rd_select(r, s_b), "switch to B");
+    rd_mem(r)[0] = V_OWN;
+    set_readonly_attr(s_b, 1);
+    submit_stale_discard(&u);
+    set_readonly_attr(s_b, 0);
+    TEST_ASSERT_TRUE_MESSAGE(rd_connected(r), "still connected");
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(s_b, rd_path(r), "the backup path is B");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_OWN, rd_mem(r)[0], "the memory is kept");
+    check_fill(s_b, rd_len(r), rd_len(r), 0x42, 0x42, "B is unchanged");
+    TEST_ASSERT_EQUAL_INT(0, rd_disconnect(r));
+    check_fill(s_b, rd_len(r), 1, V_OWN, 0x42, "B after disconnect has the change");
+    check_fill(s_a, rd_len(r), 1, V_WRITE, 0x31, "A has the change saved at the switch");
+}
+
+/**
  * @brief R12 Pezik se zálohou přepnutý na Pezik bez zálohy (U3, okno Pezik Settings).
  *
  * Očekávání: rc 0, Pezik připojený bez zálohy s pamětí (5Ah), dosavadní
@@ -1552,6 +1742,48 @@ static void r_disconnect_all_two_unwritable(en_RD r)
     TEST_ASSERT_FALSE(rd_connected(RD_R18) || rd_connected(RD_P68));
     check_fill(s_a, IMG_LEN, IMG_LEN, 0x31, 0x31, "A is unchanged");
     check_fill(s_b, PEZIK_LEN, PEZIK_LEN, 0x42, 0x42, "B is unchanged");
+}
+
+/**
+ * @brief R17 dva souhlasy (Pezik 68h, MZ-1R18), první mezitím zastaral: nic se nezmění.
+ *
+ * Jako R16 až po druhý dialog (MZ-1R18). Než uživatel druhý dialog potvrdí,
+ * Pezik 68h se odpojí (B se uloží) a připojí znovu se zálohou B, paměť
+ * dostane 77h a B je jen pro čtení. Očekávání: potvrzení druhého dialogu
+ * (souhlas s Pezikem je ze starého připojení) se neprovede: oba RAM disky
+ * zůstanou připojené s pamětí, A ani B se nezmění.
+ */
+static void r_disconnect_all_first_stale(en_RD r)
+{
+    (void) r;
+    rd_setup_a(RD_R18);
+    make_file(s_b, 0x42, PEZIK_LEN);
+    TEST_ASSERT_EQUAL_INT(0, rd_select(RD_P68, s_b));
+    rd_mem(RD_P68)[0] = V_OWN;
+    set_readonly_attr(s_a, 1);
+    set_readonly_attr(s_b, 1);
+    ramdisk_request_disconnect_all();
+    TEST_ASSERT_TRUE_MESSAGE(poll_last_rc() < 0, "the disconnect is refused");
+    st_DEVICE_REQ_UNSAVED u1, u2;
+    take_unsaved(&u1, MEDIA_UNSAVED_ACTION_DISCONNECT, MEDIA_UNSAVED_KIND_PEZIK, RAMDISK_PEZIK_68, s_b);
+    TEST_ASSERT_NOT_EQUAL_UINT32(0, device_request_submit_discard(&u1));
+    TEST_ASSERT_TRUE_MESSAGE(poll_last_rc() < 0, "discarding only the Pezik is refused because of the MZ-1R18");
+    take_unsaved(&u2, MEDIA_UNSAVED_ACTION_DISCONNECT, MEDIA_UNSAVED_KIND_MZ1R18, 0, s_a);
+    /* Pezik 68h: uložit, odpojit, připojit znovu se zálohou B a změnit */
+    set_readonly_attr(s_b, 0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, rd_disconnect(RD_P68), "disconnect the Pezik, B is saved");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, rd_select(RD_P68, s_b), "connect the Pezik again");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_OWN, rd_mem(RD_P68)[0], "the Pezik is loaded from B");
+    rd_mem(RD_P68)[0] = 0x77;
+    set_readonly_attr(s_b, 1);
+    submit_stale_discard(&u2);
+    set_readonly_attr(s_a, 0);
+    set_readonly_attr(s_b, 0);
+    TEST_ASSERT_TRUE_MESSAGE(rd_connected(RD_R18) && rd_connected(RD_P68), "both RAM disks stay connected");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(V_WRITE, rd_mem(RD_R18)[0], "the MZ-1R18 memory stays");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x77, rd_mem(RD_P68)[0], "the Pezik memory stays");
+    check_fill(s_a, IMG_LEN, IMG_LEN, 0x31, 0x31, "A is unchanged");
+    check_fill(s_b, PEZIK_LEN, 1, V_OWN, 0x42, "B has only the change saved at the disconnect");
 }
 
 /**
@@ -1831,6 +2063,9 @@ DCELL6(eject_unwritable)
 DCELL2(eject_discard, CACHED)
 DCELL2(change_unwritable, CACHED)
 DCELL2(change_discard_writable, CACHED)
+DCELL2(stale_consent_dirty, CACHED)
+DCELL2(stale_consent_clean, CACHED)
+DCELL2(stale_consent_same, CACHED)
 DCELL(qd_disconnect_unwritable, qd, CACHED)
 DCELL6(unprotect_fs_readonly)
 DCELL6(protect_other_unprotect)
@@ -1870,6 +2105,8 @@ RCELL(pezik_backup_off_unwritable, P68)
 RCELL(pezik_backup_off_unwritable, PE8)
 RCELL(disconnect_all_partial, R18)
 RCELL(disconnect_all_two_unwritable, R18)
+RCELL3(stale_consent_backup)
+RCELL(disconnect_all_first_stale, R18)
 
 
 /* ------------------------------------------------------------------ */
@@ -2004,6 +2241,12 @@ int main(int argc, char **argv)
     RUN_TEST(test_pezik_backup_off_unwritable_PE8);
     RUN_TEST(test_disconnect_all_partial_R18);
     RUN_TEST(test_disconnect_all_two_unwritable_R18);
+    /* rc-fixes etapa 1: zastaralý souhlas se zahozením */
+    RUN2(stale_consent_dirty, CACHED);
+    RUN2(stale_consent_clean, CACHED);
+    RUN2(stale_consent_same, CACHED);
+    RUNR3(stale_consent_backup);
+    RUN_TEST(test_disconnect_all_first_stale_R18);
     int result = UNITY_END();
 
     GDir *dir = g_dir_open(s_dir, 0, NULL);

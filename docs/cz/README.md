@@ -519,13 +519,19 @@ znovu odmítne a okno se ukáže pro ně; zahodit se tak nikdy nemůže médium,
 které jste v okně neviděli. Výchozí
 tlačítko je **Cancel** (Enter i Esc), zásah se pak neprovede.
 
+Volba v okně platí jen pro médium, které okno ukázalo, tak jak bylo vložené.
+Když se mezitím médium vymění (jiný obraz, týž obraz vysunutý a vložený
+znovu, jiná záloha nebo nové připojení RAM disku; například přes MCP nebo
+načtením snapshotu), zásah se neprovede, nic se nezahodí a emulátor to
+ohlásí zprávou. Zásah pak zopakujte.
+
 MCP: `emu_media_eject`, `emu_media_insert`, `emu_periph_attach`
 a `emu_periph_detach` (Quick Disk) bez argumentu `discard_unsaved` takový
 zásah odmítnou chybou `Unsaved changes: ...` se jménem média, souborem
 a důvodem; s `discard_unsaved: true` zahodí změny média, které příkaz
 zavírá, a výsledek nese `discarded_unsaved`: seznam zahozených médií
-(`["FDD 0"]`, `["Quick Disk"]`, prázdný = nic se nezahodilo). RAM disky MCP
-nastavení nemají.
+(`["FDD 0"]`, `["Quick Disk"]`, prázdný = nic se nezahodilo). Zahodí se změny
+média vloženého v okamžiku provedení příkazu. RAM disky MCP nastavení nemají.
 
 Příkaz MOUNT karty Unicard (firmwary 0.26 a 0.37) mechaniku uživatele, jejíž
 změny nejde uložit, nepřevezme a skončí chybou, kterou program vidí (i MOUNT

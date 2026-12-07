@@ -26,6 +26,19 @@
  *   znovu neukládá (media_unsaved_discarded()), takže se chyba neopakuje.
  *   Řádek o zahození jde na stderr až po provedeném zásahu
  *   (media_unsaved_discard_end() s `committed`), odmítnutý zásah nezahodil nic.
+ * - **Pořadové číslo vložení** (media_unsaved_generation()): souhlas se
+ *   zahozením platí pro médium, které dialog ukázal, ne pro mechaniku.
+ *   Každé médium (druh a číslo) má čítač, který zvedá vrstva zařízení
+ *   (media_unsaved_generation_bump()) při každém skutečném zavření,
+ *   vysunutí, výměně a vložení obrazu (i z paměti, i téže cesty nebo
+ *   pevného odkazu na týž soubor), u RAM disku navíc při nahrazení obsahu
+ *   nebo cílové zálohy. Běžný zápis sektoru ani odmítnutý zásah, po kterém
+ *   médium zůstalo, číslo nemění. Čítač je mimo strukturu mechaniky, takže
+ *   přežije její vynulování. Souhlas nese trojici druh, číslo a generace
+ *   (st_MEDIA_UNSAVED_ALLOW); device_request_poll() před provedením zásahu
+ *   ověří všechny trojice (media_unsaved_allow_current()) a při neshodě zásah
+ *   neprovede (DEVICE_REQ_REJECTED_MEDIA_CHANGED). Vzor: kontrola pásky
+ *   kazety (cmttmz_get_tape_serial()).
  *
  * Jádro je bez lokalizačních maker: jméno média i důvod jsou anglické,
  * jméno pro uživatele skládá UI z druhu a čísla (en_MEDIA_UNSAVED_KIND).
@@ -34,12 +47,16 @@
  * Zásahy běží v emu vlákně (device_request_poll(), příkazy MCP). Ukládání
  * při ukončení emulátoru (jiné vlákno) jen zapisuje poslední selhání.
  * Stav chrání vlastní zámek, režim zahození čte a mění jen vlákno zásahu.
+ * Čítače generací chrání týž zámek: zvedá je hlavně emu vlákno (zásahy,
+ * MCP, snapshot, replay), start z INI a ukončení mohou běžet i v jiném
+ * vlákně; čtou je emu vlákno a testy.
  */
 
 #ifndef MEDIA_UNSAVED_H
 #define MEDIA_UNSAVED_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C"
@@ -74,23 +91,84 @@ extern "C"
         MEDIA_UNSAVED_ACTION_CHANGE         /**< Změna nastavení RAM disku ("Change without saving"). */
     } en_MEDIA_UNSAVED_ACTION;
 
+    /** @brief Počet čísel médií jednoho druhu (0 až 30, jako bity masky st_MEDIA_UNSAVED_ALLOW). */
+#define MEDIA_UNSAVED_INDEX_COUNT 31
+
     /**
      * @brief Média, jejichž neuložitelné změny smí zásah zahodit.
      *
-     * Bitová maska čísel médií pro každý druh (bit = číslo média 0 až 30).
-     * Struktura nevlastní paměť, kopíruje se přiřazením; nulová = nic.
+     * Bitová maska čísel médií pro každý druh (bit = číslo média 0 až 30)
+     * a ke každému povolenému médiu pořadové číslo vložení, pro které
+     * souhlas platí (media_unsaved_generation()). Struktura nevlastní
+     * paměť, kopíruje se přiřazením; nulová = nic.
+     *
+     * @invariant `gen[k][i]` má význam jen pro nastavený bit `i` v `mask[k]`.
      */
     typedef struct st_MEDIA_UNSAVED_ALLOW {
-        unsigned mask[MEDIA_UNSAVED_KIND_COUNT]; /**< Maska čísel médií podle en_MEDIA_UNSAVED_KIND. */
+        unsigned mask[MEDIA_UNSAVED_KIND_COUNT];                            /**< Maska čísel médií podle en_MEDIA_UNSAVED_KIND. */
+        uint32_t gen[MEDIA_UNSAVED_KIND_COUNT][MEDIA_UNSAVED_INDEX_COUNT]; /**< Generace média, pro kterou souhlas platí. */
     } st_MEDIA_UNSAVED_ALLOW;
 
     /**
-     * @brief Povolí zahození změn média.
-     * @param a     Seznam (nesmí být NULL).
+     * @brief Povolí zahození změn média v jeho vložení @p generation.
+     *
+     * Opakované přidání téhož média přepíše generaci (platí poslední).
+     *
+     * @param a          Seznam (nesmí být NULL).
+     * @param kind       Médium (NONE a mimo rozsah se ignoruje).
+     * @param index      Číslo média 0 až 30 (jiné se ignoruje).
+     * @param generation Pořadové číslo vložení, které uživatel viděl
+     *                   (media_unsaved_generation() v okamžiku odmítnutí;
+     *                   příkaz MCP v okamžiku provedení).
+     */
+    void media_unsaved_allow_add(st_MEDIA_UNSAVED_ALLOW *a, en_MEDIA_UNSAVED_KIND kind, int index, uint32_t generation);
+
+    /**
+     * @brief Platí všechny souhlasy seznamu pro dnes vložená média?
+     *
+     * Porovná generaci každého povoleného média s jeho čítačem
+     * (media_unsaved_generation()).
+     *
+     * @param a     Seznam (NULL nebo prázdný = true).
+     * @param kind  Výstup: první médium, jehož generace nesedí (smí být NULL;
+     *              při true beze změny).
+     * @param index Výstup: jeho číslo (smí být NULL; při true beze změny).
+     * @return true = všechny souhlasy platí; false = aspoň jedno médium se
+     *         od souhlasu vyměnilo.
+     * @note Libovolné vlákno; spolehlivá odpověď jen pod zámkem stavu
+     *       zařízení (device_state_lock()), kdy médium nikdo nemění.
+     */
+    bool media_unsaved_allow_current(const st_MEDIA_UNSAVED_ALLOW *a, en_MEDIA_UNSAVED_KIND *kind, int *index);
+
+    /**
+     * @brief Pořadové číslo vložení média (generace).
+     *
+     * Čítač začíná na 0 a mění ho jen media_unsaved_generation_bump().
+     * Shoda dvou čtení znamená, že mezi nimi médium nikdo nezavřel, nevysunul,
+     * nevyměnil ani nevložil (u RAM disku nenahradil obsah ani zálohu).
+     *
+     * @param kind  Médium (NONE a mimo rozsah = 0).
+     * @param index Číslo média 0 až 30 (jiné = 0).
+     * @return Generace (přetéká po 2^32 změnách; porovnává se jen rovnost).
+     * @note Libovolné vlákno (zámek modulu).
+     */
+    uint32_t media_unsaved_generation(en_MEDIA_UNSAVED_KIND kind, int index);
+
+    /**
+     * @brief Médium se zavřelo, vyměnilo nebo vložilo: nová generace.
+     *
+     * Volá vrstva zařízení na místě, kterým každé takové přechody projdou
+     * (FDD: zavření a otevření obrazu mechaniky, Quick Disk: totéž, RAM disk:
+     * odpojení, připojení, nahrazení obsahu, změna zálohy, snapshot).
+     * Zvednutí navíc nevadí (souhlas se jen odmítne), chybějící zvednutí by
+     * dovolilo zahodit změny jiného média.
+     *
      * @param kind  Médium (NONE a mimo rozsah se ignoruje).
      * @param index Číslo média 0 až 30 (jiné se ignoruje).
+     * @post media_unsaved_generation() vrací hodnotu o 1 vyšší (modulo 2^32).
+     * @note Libovolné vlákno (zámek modulu); nic neohlašuje.
      */
-    void media_unsaved_allow_add(st_MEDIA_UNSAVED_ALLOW *a, en_MEDIA_UNSAVED_KIND kind, int index);
+    void media_unsaved_generation_bump(en_MEDIA_UNSAVED_KIND kind, int index);
 
     /**
      * @brief Povoluje seznam zahození aspoň jednoho média?
@@ -218,12 +296,13 @@ extern "C"
     /**
      * @brief Uložení média selhalo: zahodit jeho změny místo odmítnutí?
      *
-     * Při výslovném zahození média, které seznam povoluje, si zapamatuje
+     * Při výslovném zahození média, které seznam povoluje a jehož generace
+     * se od souhlasu nezměnila (media_unsaved_generation()), si zapamatuje
      * médium, soubor a důvod (řádek na stderr napíše
      * media_unsaved_discard_end() u provedeného zásahu) a vrátí true;
      * volající pak pokračuje, jako by se uložilo (změny nezapíše). Jinak
-     * (zahození neběží, médium v seznamu není) vrátí false a volající zásah
-     * odmítne.
+     * (zahození neběží, médium v seznamu není nebo je to už jiné vložení
+     * téže mechaniky) vrátí false a volající zásah odmítne.
      *
      * @param kind  Médium.
      * @param index Číslo média.

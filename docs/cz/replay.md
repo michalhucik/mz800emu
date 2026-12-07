@@ -366,6 +366,7 @@ médií:
 | disky IDE8 | soubor obrazu |
 | kazeta | soubor pásky, aktuální blok, rychlost pásky, vlastní pulzy, polarita a rychlosti bloků |
 | soubory vybrané v dialogu CMT hacku | každý vybraný soubor |
+| ROM Disk ve stavu Connected (MZ-800) | obraz tak, jak ho drží emulátor (nejvýš 64 KB, i prázdný); ukládá se vždy celý |
 
 Přehrání nasadí kopie těchto médií - i v novém procesu bez původních
 souborů - a pracuje nad nimi: emulovaný program může zapisovat na disk
@@ -380,6 +381,15 @@ Uložená média jednoho záznamu mohou mít dohromady nejvýš 64 MB. Větší
 obraz (typicky disk IDE8) se uloží jen jako hash SHA-256 a záznam dostane
 varování; přehrání pak potřebuje vložený stejný obraz (ověří hash, jinak
 odmítne začít) a pracuje nad jeho kopií.
+
+ROM Disk se do limitu počítá jako první a nikdy se neukládá jen jako
+hash: když se jeho obraz do limitu nevejde, záznam nezačne. Přehrání
+nasadí obraz ze záznamu místo souboru (soubor ROM disku se během přehrání
+nečte, ani při návratu na checkpoint) a po konci vrátí ROM Disk, jak byl:
+obraz, soubor, stav, bázi, pozici čtení, volbu **Boot MZF as from tape**
+i volbu karty Unicard. Záznam s ROM diskem má verzi formátu 2; emulátor,
+který zná jen verzi 1 (i vydání 2.0.7), ho odmítne načíst, místo aby ho
+přehrál s jiným obrazem. Záznamy bez ROM disku mají dál verzi 1.
 
 ## Ověření záznamu v CI
 
@@ -418,7 +428,12 @@ Soubor `.mzr` je ZIP archiv:
 | `start.mzs` | startovní snapshot |
 | `inputs.jsonl` | jedna událost na řádek: snímek `f`, poloha `at` (`b` hranice snímku, `d` zápis debuggeru za běhu, `p` pauza na hranici snímku), druh `k` (`kbd`, `joy`, `autotype`, `reset`, `cmt`, `cmthack`, `dbg`, `unicard_net`) a jeho data; poslední řádek je `end`; soubor s daty sítě Unicardu (`unicard_net`) dohromady nad 256 MiB se nenačte |
 | `hashes.csv` | `frame,ticks,cpu,ram,memext,vram,pcg,periph` |
-| `media/<slot>.bin` | obsah uloženého média (`fdc0.0`, `qd`, `ide8.0`, `cmt`, ...) |
+| `media/<slot>.bin` | obsah uloženého média (`fdc0.0`, `qd`, `ide8.0`, `cmt`, `romdisk`, ...) |
+
+Verze formátu v `manifest.json`: 1 = záznam bez ROM disku, 2 = záznam
+s připojeným ROM diskem (položka `romdisk` musí být uložená, nejvýš 64 KB;
+prázdný obraz má položku délky 0 bez souboru v archivu). Verze 1 s položkou
+`romdisk` se odmítne.
 
 `inputs.jsonl` je text: událost jde odebrat nebo posunout a zjistit, co
 klávesa změnila. Hashe pak ukážou, kde se běh liší.

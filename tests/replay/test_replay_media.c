@@ -77,6 +77,10 @@
 #include "libs/cmt_stream/cmt_vstream.h"
 #include "libs/mzf/mzf.h"
 #include "libs/tmz/tmz_blocks.h"
+#if CFG_HWEXT_HAVE_ROMDISK
+#include "hw-generic/romdisk/romdisk.h"
+#include "hw-generic/unicard/unicard.h"
+#endif
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
 #include "debugger/dbgapi_cmdrq.h"
 #include "debugger/dbgapi_emu.h"
@@ -2321,6 +2325,674 @@ void test_final_tape_mark_restores_last_block_speed(void)
 }
 
 
+#if CFG_HWEXT_HAVE_ROMDISK
+
+/** @brief Uschovaný stav ROM disku hostitele (porovnání před přehráním a po něm). */
+typedef struct st_TRD_HOST
+{
+    uint8_t *image;          /**< Kopie celého obrazu (g_free). */
+    uint32_t image_size;     /**< Délka obrazu. */
+    st_ROMDISK_MZF_INFO mzf; /**< Údaje MZF. */
+    unsigned base;           /**< Báze. */
+    uint16_t pointer;        /**< Ukazatel. */
+    en_ROMDISK_STATE state;  /**< Stav. */
+    int mzf_loader;          /**< Volba zavaděče. */
+    int boot_srom;           /**< st_UNICARD.boot_srom. */
+    char *filepath;          /**< Cesta (g_free). */
+    char *ini[5];            /**< Texty INI po sběru (trd_ini_collect(), pořadí c_trd_ini_keys; g_free). */
+} st_TRD_HOST;
+
+/**
+ * @brief Klíče INI ROM disku a volby karty, které přehrání nesmí změnit (modul, klíč).
+ *
+ * `[UNICARD] boot_srom` je svázaný s st_UNICARD.boot_srom a snapshot mu
+ * připíná hodnotu INI (snapshot_config_pin_ini_value()); proto se
+ * porovnává text po sběru, tedy to, co by se zapsalo do souboru.
+ */
+static const char *const c_trd_ini_keys[5][2] = {
+    { "ROMDISK", "state" }, { "ROMDISK", "filepath" }, { "ROMDISK", "base" },
+    { "ROMDISK", "mzf_loader" }, { "UNICARD", "boot_srom" },
+};
+
+
+/** @brief Prvek INI podle modulu a jména. */
+static st_CFGELEMENT *trd_elm(const char *mod, const char *name)
+{
+    CFGMOD *cmod = cfgroot_get_module_by_name(g_cfgmain, (char *)mod);
+    TEST_ASSERT_NOT_NULL(cmod);
+    st_CFGELEMENT *e = cfgmodule_get_element_by_name(cmod, (char *)name);
+    TEST_ASSERT_NOT_NULL(e);
+    return e;
+}
+
+
+/**
+ * @brief Text, který by se pro klíč zapsal do INI (sběr cfgelement_collect(), pak zahození).
+ * @return Kopie textu (g_free).
+ * @pre Vlákno testu je emu vlákno (vlastník prvků jádra).
+ */
+static char *trd_ini_collect(const char *mod, const char *name)
+{
+    st_CFGELEMENT *e = trd_elm(mod, name);
+    cfgelement_collect(e);
+    TEST_ASSERT_NOT_NULL(e->collected_text);
+    char *t = g_strdup(e->collected_text);
+    cfgelement_discard_collected(e);
+    return t;
+}
+
+
+/** @brief Uschová stav ROM disku hostitele včetně INI. */
+static void trd_host_take(st_TRD_HOST *h)
+{
+    h->image = g_memdup2(g_romdisk.image, ROMDISK_IMAGE_MAX);
+    h->image_size = g_romdisk.image_size;
+    h->mzf = g_romdisk.mzf;
+    h->base = g_romdisk.base;
+    h->pointer = g_romdisk.pointer;
+    h->state = g_romdisk.state;
+    h->mzf_loader = g_romdisk.mzf_loader;
+    h->boot_srom = g_unicard.boot_srom;
+    h->filepath = g_strdup(g_romdisk.filepath);
+    for (int i = 0; i < 5; i++) h->ini[i] = trd_ini_collect(c_trd_ini_keys[i][0], c_trd_ini_keys[i][1]);
+}
+
+
+/**
+ * @brief Ověří INI ROM disku proti uschovanému stavu: text po sběru (co by se zapsalo do souboru).
+ *
+ * Soubor INI se nezapisuje (headless test); sběr volá háčky save a pravidlo
+ * připnuté hodnoty, takže pokrývá i svázaný `[UNICARD] boot_srom`.
+ */
+static void trd_host_check_ini(const st_TRD_HOST *h)
+{
+    for (int i = 0; i < 5; i++)
+    {
+        char *t = trd_ini_collect(c_trd_ini_keys[i][0], c_trd_ini_keys[i][1]);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(h->ini[i], t, c_trd_ini_keys[i][1]);
+        g_free(t);
+    };
+}
+
+
+/** @brief Ověří, že ROM disk hostitele je jako uschovaný (i INI), a uschovaný stav uvolní. */
+static void trd_host_check_free(st_TRD_HOST *h)
+{
+    TEST_ASSERT_EQUAL_MEMORY_MESSAGE(h->image, g_romdisk.image, ROMDISK_IMAGE_MAX, "host image");
+    TEST_ASSERT_EQUAL_UINT32(h->image_size, g_romdisk.image_size);
+    TEST_ASSERT_EQUAL_MEMORY(&h->mzf, &g_romdisk.mzf, sizeof(h->mzf));
+    TEST_ASSERT_EQUAL_UINT(h->base, g_romdisk.base);
+    TEST_ASSERT_EQUAL_UINT16(h->pointer, g_romdisk.pointer);
+    TEST_ASSERT_EQUAL_INT(h->state, g_romdisk.state);
+    TEST_ASSERT_EQUAL_INT(h->mzf_loader, g_romdisk.mzf_loader);
+    TEST_ASSERT_EQUAL_INT(h->boot_srom, g_unicard.boot_srom);
+    TEST_ASSERT_EQUAL_STRING(h->filepath, g_romdisk.filepath);
+    trd_host_check_ini(h);
+    g_free(h->image);
+    g_free(h->filepath);
+    for (int i = 0; i < 5; i++) g_free(h->ini[i]);
+    memset(h, 0, sizeof(*h));
+}
+
+
+/**
+ * @brief Zapíše soubor obrazu s proměnným obsahem.
+ * @param name Jméno v dočasném adresáři. @param len Délka. @param seed Výplň.
+ * @param[out] out Obsah (g_free), smí být NULL.
+ * @return Cesta (g_free).
+ */
+static char *trd_write(const char *name, size_t len, unsigned seed, uint8_t **out)
+{
+    uint8_t *b = g_malloc(len ? len : 1);
+    for (size_t i = 0; i < len; i++) b[i] = (uint8_t)((i * seed + (i >> 8) * 7 + seed) & 0xFF);
+    char *p = tmp_path(name);
+    TEST_ASSERT_TRUE(g_file_set_contents(p, (const char *)b, (gssize)len, NULL));
+    if (out) *out = b;
+    else g_free(b);
+    return p;
+}
+
+
+/** @brief "Program" přečte bajt ROM disku na bázi + 1; ověří, že je z obrazu @p img (délka @p len, NULL = obsah neověřovat). Bez stavu Connected nic. */
+static void trd_read(const uint8_t *img, uint32_t len)
+{
+    if (g_romdisk.state != ROMDISK_STATE_CONNECTED) return;
+    uint8_t v = 0;
+    const uint16_t ptr = g_romdisk.pointer;
+    TEST_ASSERT_EQUAL_INT(ROMDISK_PORT_DATA, romdisk_port_read((uint16_t)(g_romdisk.base + 1), &v));
+    if (img) TEST_ASSERT_EQUAL_HEX8(ptr < len ? img[ptr] : 0xFF, v);
+}
+
+
+/** @brief Nahraje @p frames snímků, v každém jedno čtení ROM disku; vrátí přečtený záznam. */
+static st_REPLAY_DATA *trd_record(const char *mzr, unsigned frames, const uint8_t *img, uint32_t len)
+{
+    st_REPLAY_CKPT_CFG cfg = { 5, 64, -1 };
+    replay_request_record_ex(mzr, 0, "romdisk", &cfg);
+    replay_on_paused();
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    g_emulator.paused = false;
+    for (unsigned f = 0; f < frames; f++)
+    {
+        trd_read(img, len);
+        next_frame();
+    };
+    g_emulator.paused = true;
+    replay_request_stop();
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_OUTCOME_RECORDED, st.outcome, st.outcome_message);
+    char *err = NULL;
+    st_REPLAY_DATA *d = replay_data_read(mzr, &err);
+    TEST_ASSERT_NOT_NULL_MESSAGE(d, err ? err : "");
+    g_free(err);
+    return d;
+}
+
+
+/** @brief Položka romdisk záznamu: délka, obsah a SHA-256 jako obraz @p img. */
+static void trd_check_item(const st_REPLAY_DATA *d, const uint8_t *img, uint32_t len, const char *name)
+{
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(REPLAY_FORMAT_VERSION_ROMDISK, d->format_version, "format version 2 with a ROM disk");
+    const st_REPLAY_MEDIA *m = replay_data_find_media(d, REPLAY_MEDIA_ROMDISK_SLOT);
+    TEST_ASSERT_NOT_NULL_MESSAGE(m, "romdisk item in the replay");
+    TEST_ASSERT_NOT_NULL_MESSAGE(m->data, "romdisk item is embedded");
+    TEST_ASSERT_EQUAL_UINT64(len, m->size);
+    if (len) TEST_ASSERT_EQUAL_MEMORY(img, m->data, len);
+    char sha[REPLAY_HASH_HEX_LEN + 1];
+    replay_sha256_hex(img, len, sha);
+    TEST_ASSERT_EQUAL_STRING(sha, m->sha256);
+    TEST_ASSERT_TRUE(m->readonly);
+    TEST_ASSERT_EQUAL_STRING(name, m->name);
+}
+
+
+/** @brief Obraz ROM disku je obraz záznamu (délka, obsah, zbytek FFh). */
+static void trd_check_deployed(const uint8_t *img, uint32_t len)
+{
+    TEST_ASSERT_EQUAL_UINT32(len, g_romdisk.image_size);
+    if (len) TEST_ASSERT_EQUAL_MEMORY_MESSAGE(img, g_romdisk.image, len, "deployed image");
+    for (uint32_t i = len; i < ROMDISK_IMAGE_MAX; i++) TEST_ASSERT_EQUAL_HEX8(0xFF, g_romdisk.image[i]);
+    TEST_ASSERT_FALSE(g_romdisk.mzf.valid);
+}
+
+
+/*
+ * Etapa 4: ROM Disk v záznamu vstupů. Připojený obraz (3000 B) jde do
+ * záznamu jako položka `romdisk` (verze formátu 2, délka a SHA-256).
+ * Přehrání v "jiném profilu" (zdrojový soubor smazaný, hostitel má jiný
+ * obraz na 0A8h, jinou volbu zavaděče, nenulový ukazatel a stav Unicard)
+ * nasadí obraz záznamu (stav, báze, ukazatel ze snapshotu), návrat na
+ * kontrolní bod soubor hostitele nečte, restart přehrání od začátku obraz
+ * nasadí znovu; po konci i po předčasném zastavení se vrátí obraz,
+ * nastavení, ukazatel a volba karty hostitele, INI se nezmění.
+ *
+ * Na `0f17cae85` selže hned trd_check_item(): záznam ROM disk nenese.
+ */
+void test_romdisk_recorded_and_played(void)
+{
+    uint8_t *img = NULL;
+    uint8_t *other = NULL;
+    char *src = trd_write("rd-src.rom", 3000, 13, &img);
+    char *host = trd_write("rd-host.rom", 500, 41, &other);
+    char *mzr = tmp_path("romdisk.mzr");
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_mzf_loader(0));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_base(ROMDISK_BASE_F8));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_file(src));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_state(ROMDISK_STATE_CONNECTED));
+    for (int i = 0; i < 3; i++) trd_read(img, 3000);
+
+    st_REPLAY_DATA *d = trd_record(mzr, 12, img, 3000);
+    trd_check_item(d, img, 3000, src);
+    replay_data_free(d);
+
+    /* jiný profil: zdroj pryč, jiný obraz na 0A8h, volba zavaděče, ukazatel 7, stav Unicard */
+    TEST_ASSERT_EQUAL_INT(0, g_remove(src));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_file(host));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_base(ROMDISK_BASE_A8));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_mzf_loader(1));
+    for (int i = 0; i < 7; i++) (void)romdisk_port_read(0x00A9, &(uint8_t){ 0 });
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_state(ROMDISK_STATE_UNICARD));
+    g_romdisk.pointer = 7;
+    st_TRD_HOST h;
+    trd_host_take(&h);
+    TEST_ASSERT_EQUAL_INT(1, h.boot_srom);
+
+    /* přehrání s kontrolními body po 5 snímcích */
+    st_REPLAY_CKPT_CFG cfg = { 5, 64, -1 };
+    replay_request_play_ex(mzr, true, &cfg);
+    replay_on_paused();
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    trd_check_deployed(img, 3000);
+    TEST_ASSERT_EQUAL_INT(ROMDISK_STATE_CONNECTED, g_romdisk.state);
+    TEST_ASSERT_EQUAL_UINT(ROMDISK_BASE_F8, g_romdisk.base);
+    TEST_ASSERT_EQUAL_UINT16(3, g_romdisk.pointer);
+    TEST_ASSERT_EQUAL_INT(0, g_romdisk.mzf_loader);
+    TEST_ASSERT_EQUAL_INT(0, g_unicard.boot_srom);
+    TEST_ASSERT_EQUAL_STRING(src, g_romdisk.filepath);
+    trd_host_check_ini(&h);
+    g_emulator.paused = false;
+    for (int f = 0; f < 8; f++)
+    {
+        trd_read(img, 3000);
+        next_frame();
+    };
+    g_emulator.paused = true;
+    /* návrat na kontrolní bod 5: ukazatel 3 + 5, obraz záznamu, soubor hostitele se nečte */
+    replay_request_seek(5);
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    TEST_ASSERT_EQUAL_UINT32(5, st.frame);
+    trd_check_deployed(img, 3000);
+    TEST_ASSERT_EQUAL_UINT16(8, g_romdisk.pointer);
+    trd_host_check_ini(&h);
+    /* předčasné zastavení: hostitel zpět */
+    replay_request_stop();
+    replay_on_paused();
+    TEST_ASSERT_FALSE(replay_is_active());
+    trd_host_check_free(&h);
+
+    /* bez kontrolních bodů: návrat na snímek 0 = restart od začátku, obraz znovu nasazený */
+    trd_host_take(&h);
+    st_REPLAY_CKPT_CFG nock = { 0, 1, -1 };
+    replay_request_play_ex(mzr, true, &nock);
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    g_emulator.paused = false;
+    for (int f = 0; f < 4; f++)
+    {
+        trd_read(img, 3000);
+        next_frame();
+    };
+    /* zásah do obrazu přehrání (port nezapisuje, obraz změní jen test) */
+    g_romdisk.image[0] ^= 0xFF;
+    g_emulator.paused = true;
+    replay_request_seek(0);
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    TEST_ASSERT_EQUAL_UINT32(0, st.frame);
+    trd_check_deployed(img, 3000);
+    TEST_ASSERT_EQUAL_UINT16(3, g_romdisk.pointer);
+    trd_host_check_ini(&h);
+    /* dohrání do konce: hostitel zpět */
+    g_emulator.paused = false;
+    for (int f = 0; f < 13 && replay_is_active(); f++)
+    {
+        trd_read(img, 3000);
+        next_frame();
+    };
+    g_emulator.paused = true;
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_OUTCOME_ENDED, st.outcome, st.outcome_message);
+    trd_host_check_free(&h);
+    TEST_ASSERT_EQUAL_MEMORY(other, g_romdisk.image, 500);
+
+    romdisk_set_state(ROMDISK_STATE_DISCONNECTED);
+    romdisk_set_mzf_loader(0);
+    romdisk_set_base(ROMDISK_BASE_F8);
+    romdisk_set_file(NULL);
+    g_remove(host);
+    g_remove(mzr);
+    g_free(src);
+    g_free(host);
+    g_free(mzr);
+    g_free(img);
+    g_free(other);
+}
+
+
+/*
+ * Etapa 4, hranice: obraz 64 KiB (soubor delší, vezme se 64 KiB), připojený
+ * prázdný obraz (snapshot s nedostupným souborem) jako položka délky 0,
+ * záznam bez ROM disku ve verzi 1 bez položky, chyba nasazení dalšího
+ * média vrátí hostitele, obraz nad limitem médií start záznamu zastaví
+ * a rezerva ROM disku platí i pro předběžnou kontrolu neuložené kazety.
+ */
+void test_romdisk_replay_limits(void)
+{
+    char *mzr = tmp_path("romdisk-lim.mzr");
+    uint8_t *img = NULL;
+    char *big = trd_write("rd-big.rom", 70000, 7, &img);
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_file(big));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_state(ROMDISK_STATE_CONNECTED));
+    TEST_ASSERT_EQUAL_UINT32(ROMDISK_IMAGE_MAX, g_romdisk.image_size);
+    st_REPLAY_DATA *d = trd_record(mzr, 3, img, ROMDISK_IMAGE_MAX);
+    trd_check_item(d, img, ROMDISK_IMAGE_MAX, big);
+
+    /* chyba nasazení dalšího média (disketa nad limitem, která nesedí): hostitel zpět */
+    char *small = trd_write("rd-small.rom", 33, 3, NULL);
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_file(small));
+    st_TRD_HOST h;
+    trd_host_take(&h);
+    char sha[REPLAY_HASH_HEX_LEN + 1];
+    memset(sha, 'a', REPLAY_HASH_HEX_LEN);
+    sha[REPLAY_HASH_HEX_LEN] = '\0';
+    TEST_ASSERT_TRUE(replay_data_add_media(d, "fdc0.3", "x.dsk", NULL, 1234, sha, false) >= 0);
+    char err[256];
+    const char *e = replay_media_prepare(d, err, sizeof(err));
+    TEST_ASSERT_NOT_NULL_MESSAGE(e, "the disk that does not match must fail the preparation");
+    trd_host_check_free(&h);
+    replay_media_restore(); /* podruhé bez účinku */
+    replay_data_free(d);
+
+    /* obraz nad limitem médií z nasazení odmítnut (nad 64 KiB) */
+    d = replay_data_new();
+    d->media_known = true;
+    uint8_t *huge = g_malloc0(ROMDISK_IMAGE_MAX + 1);
+    TEST_ASSERT_TRUE(replay_data_add_media(d, REPLAY_MEDIA_ROMDISK_SLOT, "h", huge, ROMDISK_IMAGE_MAX + 1, NULL, true) >= 0);
+    trd_host_take(&h);
+    e = replay_media_prepare(d, err, sizeof(err));
+    TEST_ASSERT_NOT_NULL(e);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(e, "romdisk"), e);
+    trd_host_check_free(&h);
+    replay_data_free(d);
+    g_free(huge);
+
+    /* připojený prázdný obraz (snapshot, soubor nejde použít): položka délky 0 */
+    g_remove(small);
+    romdisk_snapshot_apply(ROMDISK_STATE_DISCONNECTED, ROMDISK_BASE_F8, 0, -1);
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_file(NULL));
+    char *gone = tmp_path("rd-gone.rom");
+    romdisk_set_file(gone);
+    romdisk_snapshot_apply(ROMDISK_STATE_CONNECTED, ROMDISK_BASE_F8, 0, -1);
+    TEST_ASSERT_EQUAL_INT(ROMDISK_STATE_CONNECTED, g_romdisk.state);
+    TEST_ASSERT_EQUAL_UINT32(0, g_romdisk.image_size);
+    uint8_t ff[1] = { 0xFF };
+    d = trd_record(mzr, 2, ff, 0);
+    trd_check_item(d, ff, 0, gone);
+    replay_data_free(d);
+    char *host = trd_write("rd-host2.rom", 77, 5, NULL);
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_file(host));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_state(ROMDISK_STATE_CONNECTED));
+    trd_host_take(&h);
+    replay_request_play(mzr, true);
+    replay_on_paused();
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    trd_check_deployed(ff, 0);
+    TEST_ASSERT_EQUAL_INT(ROMDISK_STATE_CONNECTED, g_romdisk.state);
+    replay_request_stop();
+    replay_on_paused();
+    trd_host_check_free(&h);
+
+    /* bez ROM disku: verze 1, bez položky */
+    romdisk_set_state(ROMDISK_STATE_DISCONNECTED);
+    d = trd_record(mzr, 1, NULL, 0);
+    TEST_ASSERT_EQUAL_UINT32(1, d->format_version);
+    TEST_ASSERT_NULL(replay_data_find_media(d, REPLAY_MEDIA_ROMDISK_SLOT));
+    replay_data_free(d);
+
+    /* obraz nad limitem médií: start záznamu odmítnut */
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_state(ROMDISK_STATE_CONNECTED));
+    g_remove(mzr);
+    replay_media_test_set_embed_limit(76);
+    replay_request_record(mzr, 0, NULL);
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_FALSE(st.request_ok);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(st.request_message, "ROM disk image"), st.request_message);
+    TEST_ASSERT_FALSE(replay_is_active());
+    TEST_ASSERT_FALSE(g_file_test(mzr, G_FILE_TEST_EXISTS));
+
+    /* kazeta s neuloženými změnami: rezerva ROM disku se počítá i v předběžné kontrole */
+    char *mzf = tmp_path("rd-tape.mzf");
+    write_test_mzf(mzf);
+    cmt_eject();
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmt_open_file_by_extension(mzf));
+    cmttmz_set_modified(1);
+    uint8_t *timg = NULL;
+    size_t tlen = 0;
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, cmttmz_save_image(&timg, &tlen));
+    g_free(timg);
+    replay_media_test_set_embed_limit(tlen + 77 - 1);
+    g_state_rev_src = 0;
+    replay_request_record(mzr, 0, NULL);
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_FALSE(st.request_ok);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, g_state_rev_src & STATE_REV_SRC_SNAPSHOT, "refused before the start snapshot");
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(st.request_message, "Tape with unsaved changes is too large"), st.request_message);
+    replay_media_test_set_embed_limit(tlen + 77);
+    replay_request_record(mzr, 0, NULL);
+    replay_on_paused();
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    replay_request_stop();
+    replay_on_paused();
+    replay_media_test_set_embed_limit(0);
+    char *rerr = NULL;
+    d = replay_data_read(mzr, &rerr);
+    TEST_ASSERT_NOT_NULL_MESSAGE(d, rerr ? rerr : "");
+    TEST_ASSERT_NOT_NULL(replay_data_find_media(d, REPLAY_MEDIA_ROMDISK_SLOT));
+    TEST_ASSERT_NOT_NULL(replay_data_find_media(d, "cmt"));
+    replay_data_free(d);
+    g_free(rerr);
+    cmt_eject();
+
+    romdisk_set_state(ROMDISK_STATE_DISCONNECTED);
+    romdisk_set_file(NULL);
+    g_remove(big);
+    g_remove(host);
+    g_remove(mzr);
+    g_remove(mzf);
+    g_free(mzf);
+    g_free(big);
+    g_free(small);
+    g_free(gone);
+    g_free(host);
+    g_free(mzr);
+    g_free(img);
+}
+
+/** @brief Nahraje @p frames snímků bez ověřování čteného obsahu (ROM disk mimo stav Connected nic nečte); vrátí přečtený záznam. */
+static st_REPLAY_DATA *trd_record_idle(const char *mzr, unsigned frames)
+{
+    return trd_record(mzr, frames, NULL, 0);
+}
+
+
+/** @brief Přehraje záznam @p mzr do konce (bez kontrolních bodů); během přehrání zavolá @p during jednou po načtení. */
+static void trd_play_to_end(const char *mzr, void (*during)(void))
+{
+    st_REPLAY_CKPT_CFG nock = { 0, 1, -1 };
+    replay_request_play_ex(mzr, true, &nock);
+    replay_on_paused();
+    st_REPLAY_STATUS st;
+    replay_get_status(&st);
+    TEST_ASSERT_TRUE_MESSAGE(st.request_ok, st.request_message);
+    if (during) during();
+    g_emulator.paused = false;
+    for (int f = 0; f < 40 && replay_is_active(); f++) next_frame();
+    g_emulator.paused = true;
+    replay_get_status(&st);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(REPLAY_OUTCOME_ENDED, st.outcome, st.outcome_message);
+    TEST_ASSERT_FALSE(replay_is_active());
+}
+
+
+/** @brief Během přehrání záznamu bez položky: obraz je kopie hostitele, stav ze snapshotu. */
+static void trd_during_disconnected(void)
+{
+    TEST_ASSERT_FALSE(romdisk_replay_deployed());
+    TEST_ASSERT_EQUAL_INT(ROMDISK_STATE_DISCONNECTED, g_romdisk.state);
+}
+
+
+/** @brief Během přehrání záznamu bez položky ze stavu Unicard. */
+static void trd_during_unicard(void)
+{
+    TEST_ASSERT_FALSE(romdisk_replay_deployed());
+    TEST_ASSERT_EQUAL_INT(ROMDISK_STATE_UNICARD, g_romdisk.state);
+    TEST_ASSERT_EQUAL_INT(1, g_unicard.boot_srom);
+}
+
+
+/*
+ * Oprava, bod 5 revize: nejčastější případ. Záznam se seznamem médií bez
+ * položky `romdisk` (ROM disk při záznamu Disconnected, pak Unicard) má
+ * verzi 1; přehrání v profilu, kde je hostitel Connected s vlastním
+ * obrazem na 0F8h a ukazatelem 4, proběhne do konce a hostitel se vrátí
+ * celý (obraz, délka, MZF, stav, báze, ukazatel, cesta, volby, INI po
+ * sběru). Na `0f17cae85` se test nepřeloží; podle kódu tam po přehrání
+ * zůstal stav ze snapshotu (Disconnected, Unicard) - odvozeno, nespuštěno.
+ */
+void test_romdisk_v1_replay_restores_connected_host(void)
+{
+    char *mzr = tmp_path("rd-v1.mzr");
+    uint8_t *host_img = NULL;
+    char *host = trd_write("rd-v1-host.rom", 900, 23, &host_img);
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_file(NULL));
+    romdisk_set_state(ROMDISK_STATE_DISCONNECTED);
+    st_REPLAY_DATA *d = trd_record_idle(mzr, 6);
+    TEST_ASSERT_EQUAL_UINT32(REPLAY_FORMAT_VERSION_BASE, d->format_version);
+    TEST_ASSERT_TRUE(d->media_known);
+    TEST_ASSERT_NULL(replay_data_find_media(d, REPLAY_MEDIA_ROMDISK_SLOT));
+    replay_data_free(d);
+
+    /* hostitel Connected na 0F8h s ukazatelem 4 */
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_base(ROMDISK_BASE_F8));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_file(host));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_state(ROMDISK_STATE_CONNECTED));
+    for (int i = 0; i < 4; i++) trd_read(host_img, 900);
+    st_TRD_HOST h;
+    trd_host_take(&h);
+    TEST_ASSERT_EQUAL_UINT16(4, h.pointer);
+    trd_play_to_end(mzr, trd_during_disconnected);
+    trd_host_check_free(&h);
+    trd_read(host_img, 900); /* čtení pokračuje bajtem 4 obrazu hostitele */
+
+    /* záznam ze stavu Unicard (stav jen ze snapshotu, karta nepřipojená) */
+    romdisk_snapshot_apply(ROMDISK_STATE_UNICARD, ROMDISK_BASE_F8, 0, -1);
+    g_remove(mzr);
+    d = trd_record_idle(mzr, 6);
+    TEST_ASSERT_EQUAL_UINT32(REPLAY_FORMAT_VERSION_BASE, d->format_version);
+    TEST_ASSERT_NULL(replay_data_find_media(d, REPLAY_MEDIA_ROMDISK_SLOT));
+    replay_data_free(d);
+    romdisk_snapshot_apply(ROMDISK_STATE_DISCONNECTED, ROMDISK_BASE_F8, 0, -1);
+    g_unicard.boot_srom = 0;
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_state(ROMDISK_STATE_CONNECTED));
+    for (int i = 0; i < 6; i++) trd_read(host_img, 900);
+    trd_host_take(&h);
+    TEST_ASSERT_EQUAL_UINT16(6, h.pointer);
+    TEST_ASSERT_EQUAL_INT(0, h.boot_srom);
+    trd_play_to_end(mzr, trd_during_unicard);
+    trd_host_check_free(&h);
+    trd_read(host_img, 900);
+
+    romdisk_set_state(ROMDISK_STATE_DISCONNECTED);
+    romdisk_set_file(NULL);
+    g_remove(host);
+    g_remove(mzr);
+    g_free(host);
+    g_free(mzr);
+    g_free(host_img);
+}
+
+
+/** @brief Obraz se zavaděčem ze záznamu (porovnání během přehrání, nastaví test). */
+static uint8_t *s_trd_loader_img = NULL;
+/** @brief Délka s_trd_loader_img. */
+static uint32_t s_trd_loader_len = 0;
+
+
+/** @brief Během přehrání: obraz se zavaděčem pro 0A8h, porty 0A8h, čtení z 0A9h. */
+static void trd_during_loader_a8(void)
+{
+    TEST_ASSERT_TRUE(romdisk_replay_deployed());
+    TEST_ASSERT_EQUAL_UINT(ROMDISK_BASE_A8, g_romdisk.base);
+    TEST_ASSERT_EQUAL_INT(1, g_romdisk.mzf_loader);
+    TEST_ASSERT_EQUAL_UINT32(s_trd_loader_len, g_romdisk.image_size);
+    TEST_ASSERT_EQUAL_MEMORY(s_trd_loader_img, g_romdisk.image, s_trd_loader_len);
+    TEST_ASSERT_TRUE(romdisk_port_is_mapped(0xA9));
+    TEST_ASSERT_FALSE(romdisk_port_is_mapped(0xF9));
+    uint8_t v = 0;
+    const uint16_t ptr = g_romdisk.pointer;
+    TEST_ASSERT_EQUAL_INT(ROMDISK_PORT_DATA, romdisk_port_read(0x00A9, &v));
+    TEST_ASSERT_EQUAL_HEX8(s_trd_loader_img[ptr], v);
+    g_romdisk.pointer = ptr; /* stav přehrání nechat, jak ho dal snapshot */
+}
+
+
+/*
+ * Oprava, bod 5 revize: záznam s obrazem se zavaděčem (MZF, `mzf_loader`)
+ * na bázi 0A8h, přehrání proti hostiteli se surovým obrazem na 0F8h
+ * a volbou zavaděče vypnutou. Přehrání nasadí obraz záznamu na 0A8h
+ * (zavaděč čte z 0A9h, soubor MZF se nečte - je smazaný), po konci se
+ * vrátí hostitel na 0F8h včetně ukazatele a volby.
+ */
+void test_romdisk_replay_loader_a8_vs_host_f8(void)
+{
+    /* MZF: načtení na 2000h, 0300h bajtů proměnných dat */
+    uint8_t mzfb[128 + 0x300];
+    memset(mzfb, 0, sizeof(mzfb));
+    mzfb[0] = 0x01;
+    memcpy(mzfb + 1, "LOADER A8\r", 10);
+    mzfb[0x12] = 0x00;
+    mzfb[0x13] = 0x03;
+    mzfb[0x15] = 0x20;
+    mzfb[0x17] = 0x20;
+    for (int i = 0; i < 0x300; i++) mzfb[128 + i] = (uint8_t)(i * 37 + 11);
+    char *mzf = tmp_path("rd-loader.mzf");
+    TEST_ASSERT_TRUE(g_file_set_contents(mzf, (const char *)mzfb, sizeof(mzfb), NULL));
+    char *mzr = tmp_path("rd-loader.mzr");
+
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_base(ROMDISK_BASE_A8));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_file(mzf));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_mzf_loader(1));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_state(ROMDISK_STATE_CONNECTED));
+    TEST_ASSERT_TRUE(g_romdisk.mzf.valid && g_romdisk.mzf.loader);
+    s_trd_loader_len = g_romdisk.image_size;
+    s_trd_loader_img = g_memdup2(g_romdisk.image, s_trd_loader_len);
+    /* zavaděč čte z 0A9h (bajt 9 + 2 obrazu je port) */
+    TEST_ASSERT_EQUAL_HEX8(0xA9, s_trd_loader_img[9 + 2]);
+    uint8_t v = 0;
+    (void)romdisk_port_read(0x00A8, &v);
+    for (int i = 0; i < 2; i++) (void)romdisk_port_read(0x00A9, &v);
+    st_REPLAY_DATA *d = trd_record(mzr, 4, s_trd_loader_img, s_trd_loader_len); /* čtení z 0A9h */
+    trd_check_item(d, s_trd_loader_img, s_trd_loader_len, mzf);
+    replay_data_free(d);
+    TEST_ASSERT_EQUAL_INT(0, g_remove(mzf));
+
+    /* hostitel: surový obraz na 0F8h, volba zavaděče vypnutá, ukazatel 5 */
+    uint8_t *host_img = NULL;
+    char *host = trd_write("rd-loader-host.rom", 400, 9, &host_img);
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_file(host));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_mzf_loader(0));
+    TEST_ASSERT_EQUAL_INT(0, romdisk_set_base(ROMDISK_BASE_F8));
+    TEST_ASSERT_EQUAL_INT(ROMDISK_STATE_CONNECTED, g_romdisk.state);
+    for (int i = 0; i < 5; i++) trd_read(host_img, 400);
+    st_TRD_HOST h;
+    trd_host_take(&h);
+    TEST_ASSERT_EQUAL_UINT(ROMDISK_BASE_F8, h.base);
+    TEST_ASSERT_EQUAL_INT(0, h.mzf_loader);
+    TEST_ASSERT_EQUAL_UINT16(5, h.pointer);
+    trd_play_to_end(mzr, trd_during_loader_a8);
+    trd_host_check_free(&h);
+    trd_read(host_img, 400);
+
+    romdisk_set_state(ROMDISK_STATE_DISCONNECTED);
+    romdisk_set_file(NULL);
+    g_remove(host);
+    g_remove(mzr);
+    g_free(host);
+    g_free(mzr);
+    g_free(mzf);
+    g_free(host_img);
+    g_free(s_trd_loader_img);
+    s_trd_loader_img = NULL;
+}
+
+#endif /* CFG_HWEXT_HAVE_ROMDISK */
+
+
 int main(int argc, char **argv)
 {
     mztest_parse_args(argc, argv);
@@ -2357,6 +3029,12 @@ int main(int argc, char **argv)
     RUN_TEST(test_wave_cmt_playback_returns_all_block_speeds);
     RUN_TEST(test_wave_cmt_playback_tape_file_changed);
     RUN_TEST(test_final_tape_mark_restores_last_block_speed);
+#if CFG_HWEXT_HAVE_ROMDISK
+    RUN_TEST(test_romdisk_recorded_and_played);
+    RUN_TEST(test_romdisk_replay_limits);
+    RUN_TEST(test_romdisk_v1_replay_restores_connected_host);
+    RUN_TEST(test_romdisk_replay_loader_a8_vs_host_f8);
+#endif
     int result = UNITY_END();
 
     mztest_teardown();

@@ -156,7 +156,10 @@ file), the action is refused and the image and its changes stay. The GUI
 shows the **Unsaved changes** window with the choice **Eject without
 saving**, **Replace without saving** or **Disconnect without saving**; MCP
 returns the error `Unsaved changes: ...` and the argument
-`discard_unsaved: true` discards the changes. Replacing also checks first
+`discard_unsaved: true` discards the changes. The choice in the window
+applies only to the image the window showed: when it is replaced in the
+meantime (even by the same file inserted again), nothing is done (message).
+Replacing also checks first
 that an existing new file can be opened; when it cannot, the drive keeps the
 current image. See README.md, section One file, one writer.
 

@@ -17,6 +17,7 @@
 void imgui_device_request_results(void)
 {
     bool rejected = false;
+    bool media_changed = false;
     st_DEVICE_REQ_RESULT res;
     for (;;)
     {
@@ -42,6 +43,10 @@ void imgui_device_request_results(void)
             fprintf(stderr, "Device request '%s' rejected: replay is active\n", res.name);
             rejected = true;
         };
+        /* "... without saving" pro médium, které se od dialogu vyměnilo (řádek
+         * na stderr napsalo emu vlákno) */
+        if (res.status == DEVICE_REQ_REJECTED_MEDIA_CHANGED)
+            media_changed = true;
     };
 
     /* zásah odmítnutý kvůli neuložitelným změnám média: dialog "... without saving" */
@@ -54,5 +59,11 @@ void imgui_device_request_results(void)
         imgui_message_create(MESSAGE_TYPE_WARNING,
                              _("Machine settings cannot be changed while a replay is recorded or played. "
                                "Stop it in the Replay menu first."));
+    };
+    if (media_changed)
+    {
+        imgui_message_create(MESSAGE_TYPE_WARNING,
+                             _("The medium was changed after the Unsaved changes dialog was shown, "
+                               "so nothing was done and no changes were discarded. Try again if needed."));
     };
 }

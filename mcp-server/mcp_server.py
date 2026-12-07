@@ -11118,7 +11118,9 @@ async def emu_replay_record_start(path: str, hash_interval: NumInt = 50,
 
     The recording starts from a complete snapshot of the machine (always
     with the RAM disk) plus the contents of the mounted disks and tape
-    (up to 64 MB together) and stores every change of the keyboard matrix
+    (up to 64 MB together; the image of a connected ROM Disk always whole,
+    otherwise the recording does not start, and such a replay has format
+    version 2, which older builds refuse) and stores every change of the keyboard matrix
     and joystick state at a frame boundary (host joystick read once per
     frame), resets, autotype, tape control (``emu_cmt_play`` / ``_stop`` /
     ``_pause`` / ``_eject``, ``emu_cmt_tape_seek``, ``emu_cmt_record``)

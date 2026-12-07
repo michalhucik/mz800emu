@@ -14,8 +14,16 @@
 #include <glib.h>
 
 
-/** @brief Zámek záznamu posledního selhání (statický GMutex nepotřebuje init). */
+/** @brief Zámek záznamu posledního selhání a čítačů generací (statický GMutex nepotřebuje init). */
 static GMutex s_lock;
+/**
+ * @brief Pořadová čísla vložení médií (pod s_lock).
+ *
+ * Mimo struktury zařízení: přežijí vynulování mechaniky při vysunutí
+ * i memset při inicializaci zařízení. Mění je jen
+ * media_unsaved_generation_bump().
+ */
+static uint32_t s_gen[MEDIA_UNSAVED_KIND_COUNT][MEDIA_UNSAVED_INDEX_COUNT];
 /** @brief Poslední selhání uložení (pod s_lock). */
 static st_MEDIA_UNSAVED_ERROR s_last;
 /** @brief true = běží zásah s výslovným zahozením (jen vlákno zásahu). */
@@ -170,11 +178,59 @@ static unsigned media_unsaved_bit(int index)
 }
 
 
-void media_unsaved_allow_add(st_MEDIA_UNSAVED_ALLOW *a, en_MEDIA_UNSAVED_KIND kind, int index)
+/**
+ * @brief Je druh a číslo média v rozsahu čítačů a masek?
+ * @param kind  Médium.
+ * @param index Číslo média.
+ * @return true = FDD až PEZIK a číslo 0 až 30.
+ */
+static bool media_unsaved_slot_valid(en_MEDIA_UNSAVED_KIND kind, int index)
 {
-    if (!a || kind <= MEDIA_UNSAVED_KIND_NONE || kind >= MEDIA_UNSAVED_KIND_COUNT) return;
-    if (index < 0 || index > 30) return;
+    return kind > MEDIA_UNSAVED_KIND_NONE && kind < MEDIA_UNSAVED_KIND_COUNT
+           && index >= 0 && index < MEDIA_UNSAVED_INDEX_COUNT;
+}
+
+
+uint32_t media_unsaved_generation(en_MEDIA_UNSAVED_KIND kind, int index)
+{
+    if (!media_unsaved_slot_valid(kind, index)) return 0;
+    g_mutex_lock(&s_lock);
+    uint32_t g = s_gen[kind][index];
+    g_mutex_unlock(&s_lock);
+    return g;
+}
+
+
+void media_unsaved_generation_bump(en_MEDIA_UNSAVED_KIND kind, int index)
+{
+    if (!media_unsaved_slot_valid(kind, index)) return;
+    g_mutex_lock(&s_lock);
+    s_gen[kind][index]++; /* bez znaménka: přetečení je definované, porovnává se rovnost */
+    g_mutex_unlock(&s_lock);
+}
+
+
+void media_unsaved_allow_add(st_MEDIA_UNSAVED_ALLOW *a, en_MEDIA_UNSAVED_KIND kind, int index, uint32_t generation)
+{
+    if (!a || !media_unsaved_slot_valid(kind, index)) return;
     a->mask[kind] |= 1u << index;
+    a->gen[kind][index] = generation;
+}
+
+
+bool media_unsaved_allow_current(const st_MEDIA_UNSAVED_ALLOW *a, en_MEDIA_UNSAVED_KIND *kind, int *index)
+{
+    if (!a) return true;
+    for (int k = MEDIA_UNSAVED_KIND_NONE + 1; k < MEDIA_UNSAVED_KIND_COUNT; k++) {
+        for (int i = 0; i < MEDIA_UNSAVED_INDEX_COUNT; i++) {
+            if (!(a->mask[k] & (1u << i))) continue;
+            if (a->gen[k][i] == media_unsaved_generation((en_MEDIA_UNSAVED_KIND) k, i)) continue;
+            if (kind) *kind = (en_MEDIA_UNSAVED_KIND) k;
+            if (index) *index = i;
+            return false;
+        }
+    }
+    return true;
 }
 
 
@@ -192,8 +248,10 @@ bool media_unsaved_discard_failed(en_MEDIA_UNSAVED_KIND kind, int index, const c
     if (!s_discarding) return false;
     if ((unsigned) kind >= MEDIA_UNSAVED_KIND_COUNT || kind == MEDIA_UNSAVED_KIND_NONE) return false;
     if (index < 0 || index > 30) return false;
-    /* zahodit smí jen médium, které uživatel viděl (dialog) nebo které MCP příkaz zavírá */
+    /* zahodit smí jen médium, které uživatel viděl (dialog) nebo které MCP příkaz zavírá,
+     * a jen v tom vložení, pro které souhlas platí (zásah mezitím médium nevyměnil) */
     if (!(s_allow.mask[kind] & (1u << index))) return false;
+    if (s_allow.gen[kind][index] != media_unsaved_generation(kind, index)) return false;
     if (!(s_discarded[kind] & media_unsaved_bit(index))) {
         s_discarded[kind] |= media_unsaved_bit(index);
         if (s_list_count < MEDIA_UNSAVED_DISCARD_MAX) {

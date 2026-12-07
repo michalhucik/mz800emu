@@ -29,6 +29,10 @@ uint32_t romdisk_request_set_state(int state);
 
 /**
  * @brief Zařadí změnu báze portů (romdisk_set_base()).
+ *
+ * Výsledek zásahu rc -2: ve stavu Connected obraz s naším zavaděčem nejde
+ * pro novou bázi znovu sestavit (soubor chybí nebo nejde převést; hlášení
+ * ukáže romdisk_set_base()), zařízení zůstane beze změny.
  * @param base ROMDISK_BASE_F8 nebo ROMDISK_BASE_A8.
  * @return Pořadové číslo zásahu; 0 = neplatná báze.
  */

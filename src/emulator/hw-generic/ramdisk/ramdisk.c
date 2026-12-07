@@ -388,6 +388,29 @@ static void ramdisk_writer_forget ( int w );
 static void ramdisk_writers_sync ( void );
 
 
+/**
+ * @brief MZ-1R18 uživatele: nová generace média (media_unsaved.h).
+ *
+ * Předmětem souhlasu se zahozením je paměť uživatelského MZ-1R18 vůči jeho
+ * záloze. Generace se mění při každém odpojení, připojení, nahrazení obsahu
+ * (záloha, snapshot) a změně cílové zálohy nebo jejího svázání; zápis
+ * emulovaného stroje do paměti ji nemění. Overlay karty Unicard dialog
+ * neužívá a generaci nemá.
+ */
+static void ramdisk_std_note_medium_change ( void ) {
+    media_unsaved_generation_bump ( MEDIA_UNSAVED_KIND_MZ1R18, 0 );
+}
+
+
+/**
+ * @brief Pezik: nová generace média (media_unsaved.h), pravidla jako ramdisk_std_note_medium_change().
+ * @param pezik_type RAMDISK_PEZIK_68 nebo RAMDISK_PEZIK_E8 (= číslo média).
+ */
+static void ramdisk_pezik_note_medium_change ( int pezik_type ) {
+    media_unsaved_generation_bump ( MEDIA_UNSAVED_KIND_PEZIK, pezik_type );
+}
+
+
 /** @brief Délka paměti média v bajtech. @param m Médium. @return (size + 1) x 64 KB. */
 static size_t ramdisk_medium_len ( const st_RAMDISKMEDIUM *m ) {
     return ( (size_t) m->size + 1 ) * DEF_BANK_SIZE;
@@ -645,8 +668,14 @@ static void ramdisk_writers_sync ( void ) {
                 char *opath = ramdisk_writer_path ( o );
                 ramdisk_writer_yield_report ( o, opath, s_writer_name[w] );
                 g_free ( opath );
-                if ( o == RAMDISK_WRITER_USER ) g_ramdisk.std.backup_detached = RAMDISK_BACKUP_DETACHED_SHARED;
-                else g_ramdisk.pezik[o - RAMDISK_WRITER_PEZIK_68].backup_detached = RAMDISK_BACKUP_DETACHED_SHARED;
+                /* záloha odpojená: souhlas se zahozením vydaný dřív neplatí */
+                if ( o == RAMDISK_WRITER_USER ) {
+                    g_ramdisk.std.backup_detached = RAMDISK_BACKUP_DETACHED_SHARED;
+                    ramdisk_std_note_medium_change ( );
+                } else {
+                    g_ramdisk.pezik[o - RAMDISK_WRITER_PEZIK_68].backup_detached = RAMDISK_BACKUP_DETACHED_SHARED;
+                    ramdisk_pezik_note_medium_change ( o - RAMDISK_WRITER_PEZIK_68 );
+                };
                 ramdisk_writer_forget ( o );
             };
             const char *who = mediafile_writer_find ( &s_wid[w], MEDIAFILE_SUBSYS_RAMDISK );
@@ -660,8 +689,13 @@ static void ramdisk_writers_sync ( void ) {
             if ( !who ) who = mediafile_writer_find ( &s_wid[w], MEDIAFILE_SUBSYS_RAMDISK );
             if ( who ) {
                 ramdisk_writer_yield_report ( w, path, who );
-                if ( w == RAMDISK_WRITER_USER ) g_ramdisk.std.backup_detached = RAMDISK_BACKUP_DETACHED_SHARED;
-                else g_ramdisk.pezik[w - RAMDISK_WRITER_PEZIK_68].backup_detached = RAMDISK_BACKUP_DETACHED_SHARED;
+                if ( w == RAMDISK_WRITER_USER ) {
+                    g_ramdisk.std.backup_detached = RAMDISK_BACKUP_DETACHED_SHARED;
+                    ramdisk_std_note_medium_change ( );
+                } else {
+                    g_ramdisk.pezik[w - RAMDISK_WRITER_PEZIK_68].backup_detached = RAMDISK_BACKUP_DETACHED_SHARED;
+                    ramdisk_pezik_note_medium_change ( w - RAMDISK_WRITER_PEZIK_68 );
+                };
                 ramdisk_writer_forget ( w );
             };
         };
@@ -1118,7 +1152,11 @@ void ramdisk_std_load_backup_binding ( int snap_detached ) {
         };
     };
     g_ramdisk.std.backup_detached = detached;
-    if ( detached != was ) ramdisk_backup_binding_report ( detached );
+    if ( detached != was ) {
+        ramdisk_backup_binding_report ( detached );
+        /* obsah znovu ze zálohy nebo záloha odpojená: nový předmět souhlasu */
+        ramdisk_std_note_medium_change ( );
+    };
 }
 
 
@@ -1135,6 +1173,8 @@ static void ramdisk_std_set_filepath ( const char *path ) {
     g_ramdisk.std.filepath = copy;
     /* jiný soubor: zapisovatele určí ramdisk_writers_sync() znovu (E25 P2) */
     ramdisk_writer_forget ( RAMDISK_WRITER_USER );
+    /* jiná cílová záloha: souhlas se zahozením vydaný dřív neplatí */
+    ramdisk_std_note_medium_change ( );
 }
 
 
@@ -1152,6 +1192,7 @@ int ramdisk_std_init ( int connect, en_RAMDISK_TYPE type, en_RAMDISK_BANKMASK si
         /* nepovolena kombinace */
         if ( g_ramdisk.pezik [ RAMDISK_PEZIK_E8 ].connected ) {
             u->connected = RAMDISK_DISCONNECTED;
+            ramdisk_std_note_medium_change ( );
             /* i odmítnutí je výsledkem výslovné volby: záloha svázaná
              * s odpojeným médiem (E23c C4), jinak by další snapshot
              * nastavil backup_detached podle staré volby */
@@ -1219,6 +1260,9 @@ int ramdisk_std_init ( int connect, en_RAMDISK_TYPE type, en_RAMDISK_BANKMASK si
     };
     /* jeden zapisovatel na soubor (E25 P2) */
     ramdisk_writers_sync ( );
+    /* výslovná volba provedená (obsah ze zálohy, typ, velikost, připojení):
+     * souhlas se zahozením vydaný dřív neplatí */
+    ramdisk_std_note_medium_change ( );
     g_free ( path );
     return 1;
 }
@@ -1345,6 +1389,12 @@ void ramdisk_std_load_pending_detach ( int pending, const char *host_path ) {
 
 void ramdisk_fit_buffers_after_load ( en_RAMDISK_BANKMASK std_alloc_size ) {
 
+    /* snapshot přepsal připojení, geometrii a (u MZ-1R18) obsah: souhlas se
+     * zahozením vydaný před načtením neplatí pro žádný RAM disk */
+    ramdisk_std_note_medium_change ( );
+    ramdisk_pezik_note_medium_change ( RAMDISK_PEZIK_68 );
+    ramdisk_pezik_note_medium_change ( RAMDISK_PEZIK_E8 );
+
     st_RAMDISKMEDIUM *u = &g_ramdisk.std.user;
     size_t need = ramdisk_medium_len ( u );
 
@@ -1402,6 +1452,7 @@ static void ramdisk_pezik_drop ( int pezik_type ) {
     free ( g_ramdisk.pezik [ pezik_type ].memory );
     g_ramdisk.pezik [ pezik_type ].memory = NULL;
     g_ramdisk.pezik [ pezik_type ].connected = RAMDISK_DISCONNECTED;
+    ramdisk_pezik_note_medium_change ( pezik_type );
 }
 
 
@@ -1455,6 +1506,7 @@ static void ramdisk_std_user_drop ( void ) {
     free ( u->memory );
     u->memory = NULL;
     u->connected = RAMDISK_DISCONNECTED;
+    ramdisk_std_note_medium_change ( );
     ramdisk_std_bind_backup ( );
     ramdisk_writers_sync ( );
 }
@@ -1540,6 +1592,7 @@ static void ramdisk_pezik_attach ( int pezik_type ) {
     };
 
     g_ramdisk.pezik [ pezik_type ].connected = RAMDISK_CONNECTED;
+    ramdisk_pezik_note_medium_change ( pezik_type );
 }
 
 
@@ -1576,6 +1629,8 @@ void ramdisk_pezik_connect ( int pezik_type ) {
         ramdisk_pezik_binding_report ( pezik_type, 1 );
     };
     ramdisk_writers_sync ( );
+    /* výslovné připojení (i znovu ze zálohy): souhlas se zahozením vydaný dřív neplatí */
+    ramdisk_pezik_note_medium_change ( pezik_type );
 }
 
 
@@ -1653,6 +1708,9 @@ void ramdisk_pezik_init_presaved ( int pezik_type, int connect, int portmask, in
         ramdisk_pezik_bind_backup ( pezik_type );
         ramdisk_writers_sync ( );
     };
+    /* nastavení zálohy (cesta, se zálohou / bez) provedené: souhlas se
+     * zahozením vydaný dřív neplatí */
+    ramdisk_pezik_note_medium_change ( pezik_type );
 }
 
 
@@ -1704,7 +1762,11 @@ void ramdisk_pezik_load_backup_binding ( int pezik_type, int snap_detached ) {
         g_free ( tmp );
     };
     p->backup_detached = detached;
-    if ( detached != was ) ramdisk_pezik_binding_report ( pezik_type, detached );
+    if ( detached != was ) {
+        ramdisk_pezik_binding_report ( pezik_type, detached );
+        /* obsah znovu ze zálohy nebo záloha odpojená: nový předmět souhlasu */
+        ramdisk_pezik_note_medium_change ( pezik_type );
+    };
 }
 
 
@@ -1891,6 +1953,10 @@ void ramdisc_exit ( void ) {
         };
     };
     for ( i = 0; i < RAMDISK_WRITER_COUNT; i++ ) ramdisk_writer_forget ( i );
+    /* média uvolněná: souhlas se zahozením neplatí pro nic dalšího */
+    ramdisk_std_note_medium_change ( );
+    ramdisk_pezik_note_medium_change ( RAMDISK_PEZIK_68 );
+    ramdisk_pezik_note_medium_change ( RAMDISK_PEZIK_E8 );
     /* převedený soubor typu ROM, který ROM Disk nevyzvedl */
     g_free ( s_legacy_rom_path );
     s_legacy_rom_path = NULL;

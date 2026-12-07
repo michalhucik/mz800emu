@@ -153,6 +153,6 @@ If you want to run the program separately in Windows without the presence of the
 make dist
 ```
 
-All necessary files (binaries, DLLs, docs, locale files) will be copied to the `./dist` directory. The `mz800emu` program is compiled to run without a text console by default.
+All necessary files (binaries, DLLs, docs, locale files, `LICENSE`) will be copied to the `./dist` directory. `make dist` then checks the result: every translation catalog (`locale/<language>/LC_MESSAGES/` with `mz800emu.mo`, `mz1500emu.mo` and `mz700emu.mo`, shared by the PAL and NTSC variants), the `LICENSE` file and all four binaries must be present, otherwise it fails with the missing path. The `mz800emu` program is compiled to run without a text console by default.
 
 If you want to run the program with a text console, create a Windows shortcut to the `mz800emu.exe` file in the `./dist` directory and add the `--console` parameter to the run. Alternatively, you can compile with `make FORCE_CONSOLE=1`.

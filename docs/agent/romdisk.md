@@ -18,12 +18,21 @@ only. User documentation: `docs/en/devices/romdisk.md`.
 | Key (`emu_settings_set` / `_get`) | Values | Effect |
 |-----------------------------------|--------|--------|
 | `ROMDISK/state` | `DISCONNECTED` (default), `CONNECTED`, `UNICARD` | CONNECTED = the image from `ROMDISK/filepath`, read only, on `ROMDISK/base`; refused without a usable file (set `ROMDISK/filepath` first; the state stays); UNICARD = the Unicard 0.37 serves its loader (needs a connected card with that firmware, otherwise refused; loading applies at the next reset) |
-| `ROMDISK/base` | `F8` (default), `A8` | port base of a CONNECTED ROM Disk |
+| `ROMDISK/base` | `F8` (default), `A8` | port base of a CONNECTED ROM Disk; an image with the emulator's loader (`mzf.loader`) is rebuilt from the file for the new base first - when that fails (file gone, MZF not usable) in the CONNECTED state the change returns an error and nothing changes (image, `image_size`, `mzf`, `pointer`, base, INI); in the other states the base changes anyway and the image is rebuilt on connecting; otherwise the pointer is 0. A raw image or an MZF without the loader only moves the ports (no file read, pointer kept). The same base keeps the image and pointer and only stores the base to the INI (a snapshot may have set the base without the INI) |
 | `ROMDISK/filepath` | path | image file, at most 64 KB used, FFh after its end; an MZF (`.mzf`, `.mzt`, `.m12`, or by its header) is converted to a bootable image; a missing, empty or unreadable file or a refused MZF returns an error (the path is kept, the image is empty, a CONNECTED ROM Disk becomes DISCONNECTED) |
 | `ROMDISK/mzf_loader` | bool (default false) | an MZF is converted with the emulator's loader (see below); the image is rebuilt from the file, a file not usable with the new value returns an error and a CONNECTED ROM Disk becomes DISCONNECTED |
 | `UNICARD/boot_srom` | bool | older alias: true = `UNICARD`, false = `DISCONNECTED` when the state is `UNICARD` |
 
-All are refused while an input replay is recorded or played. On 0F8h a
+All are refused while an input replay is recorded or played. An input
+recording stores the image of a CONNECTED ROM Disk as media item `romdisk`
+(always embedded, counted first against the media limit; when it does not
+fit, `emu_replay_record_start` fails with "ROM disk image (N bytes) is too
+large ..."); such a `.mzr` has format version 2 (older builds refuse it).
+Playback uses that image (`emu_media_state` `romdisk.path` = path at
+recording time, `mzf` null) and never reads the host file, also after a
+checkpoint seek or a restart; after the playback the host ROM Disk (image,
+path, state, base, pointer, `mzf_loader`, `UNICARD/boot_srom`) is back and
+the INI is untouched. On 0F8h a
 CONNECTED ROM Disk hides the MZ-1R18 (it stays on 0E9h-0EBh); in the
 UNICARD state the card comes first and the MZ-1R18 after it. Without the
 UNICARD state the Unicard does not touch 0A8h, 0A9h or 0F8h-0FAh.

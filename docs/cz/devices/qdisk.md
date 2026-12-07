@@ -144,7 +144,9 @@ mechanika ukazuje na jiný soubor), zásah se odmítne a obraz i změny zůstano
 GUI ukáže okno **Unsaved changes** s volbou **Eject without saving**,
 **Replace without saving** nebo **Disconnect without saving**; MCP vrátí
 chybu `Unsaved changes: ...` a argument `discard_unsaved: true` změny
-zahodí. Výměna navíc nejdřív ověří, že existující nový soubor jde otevřít;
+zahodí. Volba v okně platí jen pro obraz, který okno ukázalo: když se
+mezitím vymění (i za týž soubor vložený znovu), nic se neprovede (zpráva).
+Výměna navíc nejdřív ověří, že existující nový soubor jde otevřít;
 když ne, mechanika drží dosavadní obraz. Viz README.md, oddíl Jeden soubor,
 jeden zapisovatel.
 

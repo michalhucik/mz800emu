@@ -925,8 +925,10 @@ static char *replay_manifest_to_json(const st_REPLAY_DATA *d)
     json_builder_begin_object(b);
     json_builder_set_member_name(b, "format");
     json_builder_add_string_value(b, REPLAY_FORMAT_ID);
+    /* verze 2 jen se závislostí, kterou starší čtečka nezná (ROM disk) */
     json_builder_set_member_name(b, "version");
-    json_builder_add_int_value(b, REPLAY_FORMAT_VERSION);
+    json_builder_add_int_value(b, replay_data_find_media(d, REPLAY_MEDIA_ROMDISK_SLOT) ? REPLAY_FORMAT_VERSION_ROMDISK
+                                                                                       : REPLAY_FORMAT_VERSION_BASE);
     json_builder_set_member_name(b, "emulator_version");
     json_builder_add_string_value(b, d->emulator_version ? d->emulator_version : "");
     json_builder_set_member_name(b, "platform");
@@ -1059,6 +1061,38 @@ static char *replay_manifest_to_json(const st_REPLAY_DATA *d)
 }
 
 
+/**
+ * @brief Ověří závislost na ROM disku podle verze formátu (viz popis replay_format.h).
+ *
+ * Verze REPLAY_FORMAT_VERSION_ROMDISK: položka REPLAY_MEDIA_ROMDISK_SLOT
+ * musí být a musí být vložená s nejvýš REPLAY_MEDIA_ROMDISK_MAX bajty
+ * (obsah a SHA-256 ověří replay_data_read(), i u prázdného obrazu).
+ * Verze REPLAY_FORMAT_VERSION_BASE ji mít nesmí (starší čtečka by ji
+ * přešla a přehrála záznam s jiným obrazem).
+ * @param d Záznam s načteným seznamem médií a `format_version`.
+ * @param err Výstup chyby (smí být NULL).
+ * @return true = v pořádku.
+ */
+static bool replay_manifest_check_romdisk(const st_REPLAY_DATA *d, char **err)
+{
+    const st_REPLAY_MEDIA *m = replay_data_find_media(d, REPLAY_MEDIA_ROMDISK_SLOT);
+    if (d->format_version < REPLAY_FORMAT_VERSION_ROMDISK)
+    {
+        if (!m) return true;
+        replay_set_err(err, "manifest.json: version %u must not have the media item %s", d->format_version,
+                       REPLAY_MEDIA_ROMDISK_SLOT);
+        return false;
+    };
+    if (!m || !m->data || m->size > REPLAY_MEDIA_ROMDISK_MAX)
+    {
+        replay_set_err(err, "manifest.json: version %u needs the embedded media item %s of at most %u bytes",
+                       d->format_version, REPLAY_MEDIA_ROMDISK_SLOT, REPLAY_MEDIA_ROMDISK_MAX);
+        return false;
+    };
+    return true;
+}
+
+
 /** @brief Načte manifest do @p d. @return true = v pořádku. */
 static bool replay_manifest_from_json(st_REPLAY_DATA *d, const char *text, char **err)
 {
@@ -1086,13 +1120,16 @@ static bool replay_manifest_from_json(st_REPLAY_DATA *d, const char *text, char 
     {
         replay_set_err(err, "manifest.json: not a %s file", REPLAY_FORMAT_ID);
     }
-    else if (!replay_json_get_uint(o, "version", G_MAXUINT32, &v) || v != REPLAY_FORMAT_VERSION)
+    else if (!replay_json_get_uint(o, "version", G_MAXUINT32, &v) || v < REPLAY_FORMAT_VERSION_BASE
+             || v > REPLAY_FORMAT_VERSION_MAX)
     {
-        replay_set_err(err, "manifest.json: unsupported version (expected %d)", REPLAY_FORMAT_VERSION);
+        replay_set_err(err, "manifest.json: unsupported version (this emulator reads versions %d to %d)",
+                       REPLAY_FORMAT_VERSION_BASE, REPLAY_FORMAT_VERSION_MAX);
     }
     else
     {
         ok = true;
+        d->format_version = (uint32_t)v;
         const char *s;
         if ((s = replay_json_get_str(o, "emulator_version"))) d->emulator_version = g_strdup(s);
         if ((s = replay_json_get_str(o, "platform"))) d->platform = g_strdup(s);
@@ -1182,6 +1219,7 @@ static bool replay_manifest_from_json(st_REPLAY_DATA *d, const char *text, char 
                 if (embedded) m->data = (uint8_t *)g_malloc0(1);
             };
         };
+        if (ok) ok = replay_manifest_check_romdisk(d, err);
     };
     g_object_unref(parser);
     return ok;
@@ -1321,6 +1359,18 @@ st_REPLAY_DATA *replay_data_read(const char *path, char **err)
     for (guint i = 0; ok && i < d->media->len; i++)
     {
         st_REPLAY_MEDIA *m = (st_REPLAY_MEDIA *)g_ptr_array_index(d->media, i);
+        if (m->data && m->size == 0 && !strcmp(m->slot, REPLAY_MEDIA_ROMDISK_SLOT))
+        {
+            /* prázdný obraz ROM disku entry nemá: otisk musí být otisk prázdných dat */
+            char empty[REPLAY_HASH_HEX_LEN + 1];
+            replay_sha256_hex((const uint8_t *)"", 0, empty);
+            if (strcmp(empty, m->sha256) != 0)
+            {
+                replay_set_err(err, "media item %s: the hash of the empty image is damaged", m->slot);
+                ok = false;
+            };
+            continue;
+        };
         if (!m->data || m->size == 0) continue; /* prázdné médium entry nemá, značka stačí */
         g_free(m->data);
         m->data = NULL;

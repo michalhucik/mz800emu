@@ -140,7 +140,9 @@ refused and the image and its changes stay in the drive. The GUI shows the
 **Unsaved changes** window (medium, file, error) with the choice **Eject
 without saving** or **Replace without saving**; MCP returns the error
 `Unsaved changes: ...` and the argument `discard_unsaved: true` discards the
-changes. Replacing also checks first that the new file can be opened; when
+changes. The choice in the window applies only to the image the window
+showed: when it is replaced in the meantime (even by the same file inserted
+again), nothing is done (message). Replacing also checks first that the new file can be opened; when
 it cannot, the drive keeps the current image (message). A file that can be
 opened but is not a valid DSK is not caught by this check: the current image
 is saved and the drive stays empty. The MOUNT command of the Unicard does not

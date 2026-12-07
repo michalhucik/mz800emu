@@ -2779,7 +2779,8 @@ eject is refused with an error starting `Unsaved changes:` (medium, file,
 reason) and the image and its changes stay. `discard_unsaved=true` discards
 the changes of this slot's image only and ejects anyway; the result then
 has `"discarded_unsaved": [str]`, the discarded media (`["FDD 0"]`,
-`["Quick Disk"]`; `[]` = nothing was discarded, the changes were saved). The same
+`["Quick Disk"]`; `[]` = nothing was discarded, the changes were saved). The
+changes of the image inserted when the command runs are discarded. The same
 argument and rule apply to `emu_media_insert` over an inserted image (which
 also keeps the image when the new file exists but cannot be opened) and to
 `emu_periph_attach` / `emu_periph_detach` with `kind="qd"`.

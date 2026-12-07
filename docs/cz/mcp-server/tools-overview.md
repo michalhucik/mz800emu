@@ -2681,7 +2681,8 @@ vysunutí se odmítne chybou začínající `Unsaved changes:` (médium, soubor,
 důvod) a obraz i změny zůstanou. `discard_unsaved=true` zahodí jen změny
 obrazu tohoto slotu a obraz vysune; výsledek pak nese
 `"discarded_unsaved": [str]`, seznam zahozených médií (`["FDD 0"]`,
-`["Quick Disk"]`; `[]` = nic se nezahodilo, změny šly uložit). Stejný argument a pravidlo platí pro `emu_media_insert` přes
+`["Quick Disk"]`; `[]` = nic se nezahodilo, změny šly uložit). Zahodí se
+změny obrazu vloženého v okamžiku provedení příkazu. Stejný argument a pravidlo platí pro `emu_media_insert` přes
 vložený obraz (ten navíc nechá obraz v mechanice, když nový soubor existuje,
 ale nejde otevřít) a pro `emu_periph_attach` / `emu_periph_detach`
 s `kind="qd"`.

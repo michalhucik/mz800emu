@@ -15,6 +15,15 @@
  * Pole médií, kazety, RTC a joysticku i sloupec `periph` jsou volitelná:
  * záznam bez nich se načte (formát verze 1 je stejný, jen rozšířený).
  *
+ * Verze formátu (`version`): záznam s připojeným ROM diskem (položka média
+ * REPLAY_MEDIA_ROMDISK_SLOT) se zapisuje jako verze
+ * REPLAY_FORMAT_VERSION_ROMDISK (2), ostatní dál jako verze
+ * REPLAY_FORMAT_VERSION_BASE (1). Emulátor, který zná jen verzi 1 (i vydání
+ * 2.0.7), záznam verze 2 odmítne chybou "unsupported version", takže ho
+ * nepřehraje s jiným obrazem ROM disku. Čtečka přijímá verze 1 i 2: verze 2
+ * musí mít položku ROM disku vloženou (`embedded`) a nejvýš
+ * REPLAY_MEDIA_ROMDISK_MAX bajtů, verze 1 ji mít nesmí.
+ *
  * Čas události je číslo snímku `f` od startu záznamu (f = 0 je okamžik
  * startu) a poloha `at` v rámci snímku:
  *
@@ -47,8 +56,25 @@ extern "C"
 /** @brief Identifikátor formátu v `manifest.json` (`format`). */
 #define REPLAY_FORMAT_ID "mz800emu-replay"
 
-/** @brief Verze formátu v `manifest.json` (`version`); jiná verze se odmítne. */
-#define REPLAY_FORMAT_VERSION 1
+/** @brief Verze formátu záznamu bez ROM disku (`manifest.json` `version`); čte ji i vydání 2.0.7. */
+#define REPLAY_FORMAT_VERSION_BASE 1
+
+/** @brief Verze formátu záznamu s připojeným ROM diskem (povinná položka REPLAY_MEDIA_ROMDISK_SLOT). */
+#define REPLAY_FORMAT_VERSION_ROMDISK 2
+
+/** @brief Nejvyšší verze, kterou čtečka přijme (vyšší i nižší než REPLAY_FORMAT_VERSION_BASE se odmítne). */
+#define REPLAY_FORMAT_VERSION_MAX REPLAY_FORMAT_VERSION_ROMDISK
+
+/** @brief Slot média s obrazem připojeného ROM disku (zapisuje ho jen formát verze 2). */
+#define REPLAY_MEDIA_ROMDISK_SLOT "romdisk"
+
+/**
+ * @brief Nejvyšší délka obrazu ROM disku v záznamu (64 KiB).
+ *
+ * Musí se rovnat ROMDISK_IMAGE_MAX (kontroluje replay_media.c); modul
+ * formátu je jen datový a romdisk.h nezná.
+ */
+#define REPLAY_MEDIA_ROMDISK_MAX 0x10000u
 
 /** @brief Počet sloupců klávesnicové matice 8255 v události `kbd`. */
 #define REPLAY_KBD_COLS 10
@@ -182,7 +208,7 @@ extern "C"
      */
     typedef struct st_REPLAY_MEDIA
     {
-        char *slot;       /**< Slot: `fdc0.N`, `fdc1.N`, `qd`, `ide8.N`, `cmt`, `cmthack.N`. */
+        char *slot;       /**< Slot: `fdc0.N`, `fdc1.N`, `qd`, `ide8.N`, `cmt`, `cmthack.N`, `romdisk`. */
         char *name;       /**< Cesta původního souboru při záznamu (jen pro informaci a jako jméno při přehrání). */
         uint64_t size;    /**< Velikost obsahu v bajtech. */
         char sha256[REPLAY_HASH_HEX_LEN + 1]; /**< SHA-256 obsahu (hex). */
@@ -213,6 +239,7 @@ extern "C"
     typedef struct st_REPLAY_DATA
     {
         char *emulator_version;   /**< Verze emulátoru, který záznam pořídil. */
+        uint32_t format_version;  /**< Verze formátu ze souboru (replay_data_read()); 0 = záznam nevznikl čtením. Zápis verzi určuje sám (podle položky ROM disku). */
         char *platform;           /**< Platforma (`mz700`, `mz800`, `mz1500`). */
         uint32_t screen_ticks;    /**< Takty GDG na snímek (VIDEO_SCREEN_TICKS); musí sedět při přehrání. */
         char *created;            /**< Čas pořízení ISO 8601 (místní čas). */

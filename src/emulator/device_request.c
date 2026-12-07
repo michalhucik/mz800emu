@@ -9,7 +9,9 @@
  * Zásah odmítnutý kvůli neuložitelným změnám média
  * (device_request_refuse_unsaved()) se navíc zapíše jako podklad dialogu
  * "... without saving"; jeho opakování s výslovným zahozením zařadí
- * device_request_submit_discard() (media_unsaved.h).
+ * device_request_submit_discard() (media_unsaved.h). Opakování nese ke
+ * každému médiu generaci vložení z dialogu; poll ji před provedením ověří
+ * (DEVICE_REQ_REJECTED_MEDIA_CHANGED).
  */
 
 #include "device_request.h"
@@ -21,6 +23,7 @@
 #include "replay.h"
 
 #include <glib.h>
+#include <stdio.h>
 #include <string.h>
 
 
@@ -178,8 +181,20 @@ void device_request_poll(void)
         res->name = r->name;
         /* Za záznamu vstupů jen zásah, jehož účinek záznam zachytí jinou
          * cestou (rec_ok); při přehrávání nic. */
+        en_MEDIA_UNSAVED_KIND stale_kind = MEDIA_UNSAVED_KIND_NONE;
+        int stale_index = 0;
         if (replay_is_active() && !(r->rec_ok && g_atomic_int_get(&g_replay_mode) == REPLAY_MODE_RECORDING)) {
             res->status = DEVICE_REQ_REJECTED_REPLAY;
+        } else if (!media_unsaved_allow_current(&r->args.discard, &stale_kind, &stale_index)) {
+            /* Souhlas se zahozením patří vložení, které dialog ukázal; médium
+             * se mezitím vyměnilo (jiný zásah GUI, MCP, snapshot, replay).
+             * Kontrola pod s_state_lock těsně před funkcí: žádná operace nad
+             * žádnou mechanikou, revize stavu ani řez osy (nic se nezměnilo). */
+            char mname[32];
+            media_unsaved_kind_name(stale_kind, stale_index, mname, sizeof(mname));
+            fprintf(stderr, "Device request '%s' not done: %s changed after the unsaved changes dialog, nothing was discarded\n",
+                    r->name, mname);
+            res->status = DEVICE_REQ_REJECTED_MEDIA_CHANGED;
         } else {
             res->status = DEVICE_REQ_DONE;
             /* Účinek zásahu rec_ok zachytí osa historie sama (fakt LINK):
@@ -205,6 +220,9 @@ void device_request_poll(void)
                 u.args = r->args;
                 u.action = (en_MEDIA_UNSAVED_ACTION) s_current_unsaved;
                 (void) media_unsaved_last(&u.error);
+                /* vložení, které dialog ukáže: odmítnutý zásah médium nezměnil
+                 * a s_state_lock pořád držíme, takže ho nikdo jiný vyměnit nestihl */
+                if (u.error.valid) u.generation = media_unsaved_generation(u.error.kind, u.error.index);
                 g_mutex_lock(&s_lock);
                 s_unsaved = u;
                 s_unsaved_pending = true;
@@ -274,7 +292,7 @@ uint32_t device_request_submit_discard(const st_DEVICE_REQ_UNSAVED *u)
     /* zahodit smí jen média, která uživatel v dialogu viděl: dřívější
      * (args.discard odmítnutého zásahu) a médium tohoto odmítnutí */
     st_DEVICE_REQ_ARGS a = u->args;
-    media_unsaved_allow_add(&a.discard, u->error.kind, u->error.index);
+    media_unsaved_allow_add(&a.discard, u->error.kind, u->error.index, u->generation);
     return device_request_enqueue(u->name, u->fn, &a, false, false, true);
 }
 

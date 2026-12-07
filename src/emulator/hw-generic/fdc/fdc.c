@@ -1169,12 +1169,33 @@ int fdc_drive_force_save_to_file(st_FDC *fdc, unsigned drive_id)
 }
 
 /**
+ * @brief Interní: mechanika zavřela nebo vložila obraz, nová generace média.
+ *
+ * Jediné dvě cesty, kterými projde každá změna vloženého obrazu FDD:
+ * fdc_drive_close() (vysunutí, výměna, nové otevření, odpojení, chyba
+ * vložení, ukončení, nasazení a vrácení obrazu replay, MOUNT karty Unicard)
+ * a úspěšné vložení (fdc_mount_dskfile_ex(), fdc_mount_dsk_buffer()).
+ * Souhlas se zahozením (media_unsaved.h) pak platí jen pro vložení, které
+ * dialog ukázal, i když nové vložení má stejnou cestu nebo je pevným
+ * odkazem na týž soubor. Zápis sektoru generaci nemění.
+ *
+ * @param fdc      Řadič.
+ * @param drive_id Mechanika (0..FDC_NUM_DRIVES-1).
+ */
+static void fdc_drive_note_medium_change(const st_FDC *fdc, unsigned drive_id)
+{
+    media_unsaved_generation_bump(MEDIA_UNSAVED_KIND_FDD, FDC_GLOBAL_DRIVE_NO(fdc->index, drive_id));
+}
+
+/**
  * @brief Interní: zavře otevřený handler a vyresetuje mount stav mechaniky.
  *
  * Pokud je `handler_valid != 0`, před close flushne modifikace zpět do
  * souboru (CACHED mode) a zavolá generic_driver_close() (uvolní RAM
  * buffer / file handle). Následně vynuluje filename, geometrii a všechny
  * stavové flagy. UI notifikaci NEVOLÁ - to je odpovědnost volajícího.
+ * Mechanika, která něco držela (handler, `mounted` nebo jméno), dostane
+ * novou generaci média (fdc_drive_note_medium_change()).
  *
  * Idempotentní - opakované volání na již umounted drive je no-op.
  *
@@ -1187,6 +1208,10 @@ static void fdc_drive_close(st_FDC *fdc, unsigned drive_id)
         return;
 
     st_FDDrive *drv = &fdc->drive[drive_id];
+    /* Médium mizí (i obraz, jehož handler už zavřela chyba, nebo jen jméno
+     * a `mounted` ze snapshotu záznamu vstupů): souhlas se zahozením
+     * vydaný pro ně neplatí pro nic, co se vloží potom. */
+    const int had_medium = (drv->handler_valid || drv->mounted || drv->filename[0]) ? 1 : 0;
 
     if (drv->handler_valid)
     {
@@ -1215,6 +1240,8 @@ static void fdc_drive_close(st_FDC *fdc, unsigned drive_id)
     memset(&drv->geometry, 0, sizeof(drv->geometry));
     /* st_HANDLER strukturu nemažeme - po close je její obsah neplatný
      * a další open ji přepíše. */
+    if (had_medium)
+        fdc_drive_note_medium_change(fdc, drive_id);
 }
 
 /**
@@ -1425,6 +1452,8 @@ void fdc_mount_dskfile_ex(st_FDC *fdc, unsigned drive_id, char *filename, unsign
     }
     drv->geometry_valid = 1;
     drv->mounted = 1;
+    /* nové vložení (i téže cesty): dřívější souhlas se zahozením neplatí */
+    fdc_drive_note_medium_change(fdc, drive_id);
 
     /* Úspěšný mount - aktualizuj INI klíč. Při auto-mount z init flow
      * zapisujeme tu samou hodnotu (idempotent), při ručním UI mount
@@ -1603,6 +1632,8 @@ int fdc_mount_dsk_buffer(st_FDC *fdc, unsigned drive_id, const uint8_t *data, si
     }
     drv->geometry_valid = 1;
     drv->mounted = 1;
+    /* nové vložení z paměti (replay): dřívější souhlas se zahozením neplatí */
+    fdc_drive_note_medium_change(fdc, drive_id);
     ui_fdc_set_dsk(drive_id, drv->filename);
     return EXIT_SUCCESS;
 }

@@ -17,7 +17,11 @@
  *   (médium z dialogu); zásah pak běží v režimu media_unsaved_discarding()
  *   a projde;
  * - výchozí fokus navigace je na Cancel;
- * - novější odmítnutí nahradí nevyřízené.
+ * - novější odmítnutí nahradí nevyřízené;
+ * - záznam odmítnutí nese generaci média; když se médium mezi dialogem
+ *   a potvrzením vymění (nová generace), zásah se neprovede
+ *   (DEVICE_REQ_REJECTED_MEDIA_CHANGED) a imgui_device_request_results()
+ *   to ohlásí jednou zprávou s varováním.
  */
 
 #include <stdio.h>
@@ -49,12 +53,21 @@ extern "C" bool imgui_cmt_device_request_result(const st_DEVICE_REQ_RESULT *res)
 extern "C" void imgui_cmt_device_request_capture(const st_DEVICE_REQ_RESULT *res) { (void)res; }
 /** @brief Počet zpráv do okna zpráv (stub imgui_message_create()). */
 static int s_messages = 0;
+/** @brief Druh poslední zprávy (stub imgui_message_create()). */
+static ui_message_type_t s_last_type;
+/** @brief Text poslední zprávy (stub imgui_message_create()). */
+static char s_last_text[512];
 /**
- * @brief Stub okna zpráv: jen počítá zprávy (dialog nesmí přidat další okno).
- * @param type Druh zprávy (nepoužitý).
- * @param message Text zprávy (nepoužitý).
+ * @brief Stub okna zpráv: počítá zprávy a pamatuje si poslední (dialog nesmí přidat další okno).
+ * @param type Druh zprávy.
+ * @param message Text zprávy (zkopíruje se, oříznutý na velikost s_last_text).
  */
-extern "C" void imgui_message_create(ui_message_type_t type, const char *message) { (void)type; (void)message; s_messages++; }
+extern "C" void imgui_message_create(ui_message_type_t type, const char *message)
+{
+    s_messages++;
+    s_last_type = type;
+    snprintf(s_last_text, sizeof(s_last_text), "%s", message ? message : "");
+}
 
 /* ================================================================
  * Testovací zásah
@@ -284,6 +297,40 @@ void test_refusal_record(void)
     TEST_ASSERT_EQUAL_STRING("can't write the file: Permission denied", u.error.reason);
     TEST_ASSERT_FALSE_MESSAGE(media_unsaved_allow_any(&u.args.discard), "the refused request had no discard");
     TEST_ASSERT_TRUE(u.fn == test_request_fn);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(media_unsaved_generation(MEDIA_UNSAVED_KIND_FDD, 1), u.generation,
+                                     "the record carries the generation of the medium");
+}
+
+/**
+ * @brief Médium vyměněné mezi dialogem a potvrzením: zásah se neprovede, GUI to ohlásí.
+ *
+ * Výměnu zastupuje media_unsaved_generation_bump() (jako vložení jiného
+ * obrazu přes MCP). Očekávání: "Eject without saving" zásah zařadí, emu
+ * vlákno ho neprovede (funkce zásahu neběží), výsledek nese
+ * DEVICE_REQ_REJECTED_MEDIA_CHANGED a GUI ukáže jednu zprávu s varováním;
+ * nový dialog se neotevře.
+ */
+void test_medium_changed_after_dialog(void)
+{
+    submit_refused(MEDIA_UNSAVED_ACTION_EJECT);
+    frame();
+    frame();
+    TEST_ASSERT_TRUE(dialog_open());
+    media_unsaved_generation_bump(MEDIA_UNSAVED_KIND_FDD, 1);
+    imgui_media_unsaved_dialog_test_pick(true);
+    frame();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, device_request_pending(), "the request is queued again");
+    device_request_poll();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_calls, "the request function does not run");
+    TEST_ASSERT_EQUAL_INT(0, s_discard_calls);
+    TEST_ASSERT_FALSE_MESSAGE(media_unsaved_discarding(), "no discard mode is left behind");
+    frame();
+    frame();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, s_messages, "one message about the changed medium");
+    TEST_ASSERT_EQUAL_INT(MESSAGE_TYPE_WARNING, s_last_type);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(s_last_text, "medium was changed"), "the message names the cause");
+    TEST_ASSERT_FALSE_MESSAGE(dialog_open(), "no new dialog");
+    TEST_ASSERT_FALSE(imgui_media_unsaved_dialog_pending());
 }
 
 /** @brief Zásah zařazený obvyklou cestou nemá zahození, ani když ho argumenty omylem nesou. */
@@ -292,7 +339,7 @@ void test_submit_clears_discard(void)
     st_DEVICE_REQ_ARGS a;
     device_request_args_set_str(&a, NULL);
     a.i[0] = MEDIA_UNSAVED_ACTION_EJECT;
-    media_unsaved_allow_add(&a.discard, MEDIA_UNSAVED_KIND_FDD, 1);
+    media_unsaved_allow_add(&a.discard, MEDIA_UNSAVED_KIND_FDD, 1, media_unsaved_generation(MEDIA_UNSAVED_KIND_FDD, 1));
     device_request_submit("test_media_unsaved", test_request_fn, &a);
     device_request_poll();
     TEST_ASSERT_EQUAL_INT(0, s_discard_calls);
@@ -309,5 +356,6 @@ int main(void)
     RUN_TEST(test_enter_is_cancel);
     RUN_TEST(test_refusal_record);
     RUN_TEST(test_submit_clears_discard);
+    RUN_TEST(test_medium_changed_after_dialog);
     return UNITY_END();
 }

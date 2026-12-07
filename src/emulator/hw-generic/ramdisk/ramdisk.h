@@ -652,7 +652,10 @@ extern "C" {
      * `(size + 1) * 64 kB` (nově přidané banky vyplní 0FFh jako
      * ramdisk_std_init) a připojenému PEZIKu bez bufferu ho alokuje. Na
      * rozdíl od ramdisk_std_init() a ramdisk_pezik_connect() nečte ani
-     * nezapisuje záložní soubory. Overlay karty se nemění.
+     * nezapisuje záložní soubory. Overlay karty se nemění. MZ-1R18 i oba
+     * Peziky dostanou novou generaci média (media_unsaved_generation_bump()):
+     * snapshot přepsal jejich stav, souhlas se zahozením změn vydaný před
+     * načtením neplatí.
      *
      * @param std_alloc_size Velikost (bank mask), podle které byl buffer
      *        uživatelského média alokovaný před loadem; platí jen při

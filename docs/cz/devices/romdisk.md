@@ -180,7 +180,13 @@ Výplň za programem zavaděč nepotřebuje. Typ MZF jiný než 01h zavaděč sp
 jako strojový kód stejně jako IPL.
 
 Zavaděč čte z báze + 1 (0F9h, s bází 0A8h z 0A9h pro příkaz `EB`); změna
-báze obraz znovu sestaví. Bez volby emulátor MZF delší než 80A5h odmítne
+báze obraz znovu sestaví ze souboru. Když soubor mezitím zmizel nebo ho
+nejde převést, emulátor u připojeného ROM disku chybu ohlásí a změnu báze
+odmítne: ROM Disk zůstane, jak byl (tentýž obraz na původních portech, čtení
+pokračuje z téže pozice). U odpojeného ROM disku se báze změní a obraz se
+sestaví až při připojení.
+Obraz bez převodu a MZF bez zavaděče na bázi nezávisí; změna báze u nich
+jen přesune porty a soubor nečte. Bez volby emulátor MZF delší než 80A5h odmítne
 a v hlášení volbu nabídne. Zapnutí i vypnutí volby obraz znovu načte ze
 souboru; MZF, které s novou volbou nejde použít, připojený ROM Disk odpojí.
 Kontrolní součet dat MZF zavaděč nepočítá (součet hlídá IPL jen u zavaděče).
@@ -220,7 +226,11 @@ souborem": když zvolený soubor nejde použít, zůstane ROM Disk Connected
 s prázdným obrazem (FFh) a v logu je o tom řádek; rozbor v menu ukáže
 "No image".
 
-Za záznamu a přehrávání vstupů ROM Disk měnit nejde.
+Za záznamu a přehrávání vstupů ROM Disk měnit nejde. Záznam vstupů nese
+obraz připojeného ROM disku (nejvýš 64 KB) a přehrání ho nasadí místo
+souboru; po konci přehrání se vrátí obraz, soubor, nastavení i pozice
+čtení z doby před přehráním (viz [Záznam a přehrání vstupů](../replay.md),
+oddíl Média).
 
 Starší snapshot (bez ROM disku) se načte jako dřív: s kartou Unicard
 0.37 a zapnutým zaváděním kartou (dřívější volba `boot_srom`) dostane ROM

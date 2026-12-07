@@ -72,6 +72,7 @@ extern "C" {
 #endif
 
 #include <stdint.h>
+#include <stdbool.h>
 #include <glib.h>
 
 #include "mzarch/mzarch_config.h"
@@ -115,10 +116,16 @@ extern "C" {
      * `image` má ROMDISK_IMAGE_MAX bajtů, za `image_size` jsou FFh;
      * `base` je ROMDISK_BASE_F8 nebo ROMDISK_BASE_A8; `mzf.valid` = 1 jen
      * s obrazem převedeným z MZF. Ve stavu ROMDISK_STATE_CONNECTED je
-     * `image_size` > 0, kromě stavu ze snapshotu s nedostupným souborem.
-     * Paměť i řetězec patří modulu. Obraz se čte ze souboru při volbě
-     * souboru, při startu a při přechodu do stavu ROMDISK_STATE_CONNECTED;
-     * zařízení do souboru nikdy nezapisuje.
+     * `image_size` > 0, kromě dvou výjimek: stav ze snapshotu s nedostupným
+     * souborem a přehrání záznamu vstupů, který nese prázdný připojený
+     * obraz (položka `romdisk` délky 0, romdisk_replay_begin()).
+     * Paměť i řetězec patří modulu; po dobu přehrání záznamu vstupů má
+     * g_romdisk vlastní kopie a obraz i cestu hostitele drží úschova
+     * (romdisk_replay_begin(), romdisk_replay_end()). Obraz se čte ze
+     * souboru při volbě souboru, při startu, při přechodu do stavu
+     * ROMDISK_STATE_CONNECTED a při změně báze obrazu se zavaděčem
+     * (romdisk_set_base()); s obrazem ze záznamu vstupů nikdy. Zařízení do
+     * souboru nikdy nezapisuje.
      */
     typedef struct st_ROMDISK {
         en_ROMDISK_STATE state; /**< Stav zařízení. */
@@ -172,14 +179,33 @@ extern "C" {
     extern int romdisk_set_state ( en_ROMDISK_STATE state );
 
     /**
-     * @brief Nastaví bázi portů (0F8h nebo 0A8h).
+     * @brief Nastaví bázi portů (0F8h nebo 0A8h) jako jedinou operaci.
      *
-     * Obraz s naším zavaděčem (`mzf.loader`) se znovu načte, protože
-     * zavaděč čte z báze + 1.
+     * Obraz s naším zavaděčem (`mzf.loader`) se pro novou bázi sestaví
+     * znovu ze souboru `filepath` (zavaděč čte z báze + 1), a to nejdřív
+     * do vlastní paměti; teprve po úspěchu se pod device_state_lock()
+     * převezme obraz, báze a prvek INI a ukazatel se vynuluje.
+     *
+     * Když soubor nejde otevřít, přečíst nebo převést:
+     * - ve stavu ROMDISK_STATE_CONNECTED se změna odmítne (-2) a zařízení
+     *   zůstane beze změny (obraz, délka, `mzf`, ukazatel, báze, stav,
+     *   mapování portů i INI); chybu se souborem ohlásí baseui_error();
+     * - v ostatních stavech (porty obraz nečtou) se báze i INI změní,
+     *   obraz bude prázdný (jen řádek v logu) a sestaví se při připojení:
+     *   romdisk_set_state() i romdisk_snapshot_apply() prázdný obraz
+     *   načtou ze souboru pro aktuální bázi.
+     *
+     * Surový obraz a MZF bez zavaděče na bázi nezávisí: změní se jen
+     * mapování portů, soubor se nečte a ukazatel zůstane. Stejná báze
+     * obraz ani ukazatel nemění, jen nastaví prvek INI (báze za běhu se od
+     * INI může lišit: snapshot ji nastavuje bez INI). Výslovná volba souboru
+     * (romdisk_set_file()) má vlastní smlouvu.
      * @param base ROMDISK_BASE_F8 nebo ROMDISK_BASE_A8.
-     * @return 0 = nastaveno; -1 = neplatná báze.
-     * @pre Emu vlákno.
-     * @post Prvek INI `[ROMDISK] base` odpovídá bázi.
+     * @return 0 = nastaveno (i stejná báze); -1 = neplatná báze; -2 = ve stavu
+     *         CONNECTED obraz se zavaděčem nejde pro novou bázi sestavit
+     *         (beze změny).
+     * @pre Emu vlákno (jediný zapisovatel g_romdisk).
+     * @post Při 0 prvek INI `[ROMDISK] base` odpovídá bázi; jinak beze změny.
      */
     extern int romdisk_set_base ( unsigned base );
 
@@ -298,6 +324,11 @@ extern "C" {
      * když se volba nebo u obrazu se zavaděčem báze změní, obraz se znovu
      * načte ze souboru (bez hlášení uživateli) a teprve pak se nastaví
      * ukazatel.
+     *
+     * Výjimka: s obrazem nasazeným ze záznamu vstupů (romdisk_replay_begin()
+     * s daty) se soubor nečte nikdy - ani při změně volby nebo báze, ani
+     * při přechodu do CONNECTED; obraz záznamu zůstává (startovní snapshot
+     * i kontrolní bod přehrání).
      * @param state Stav ze snapshotu (neplatný = DISCONNECTED).
      * @param base Báze ze snapshotu (neplatná = 0F8h).
      * @param pointer Ukazatel ze snapshotu.
@@ -305,6 +336,47 @@ extern "C" {
      * @pre Emu vlákno při načítání snapshotu.
      */
     extern void romdisk_snapshot_apply ( unsigned state, unsigned base, unsigned pointer, int mzf_loader );
+
+    /**
+     * @brief Začátek přehrání záznamu vstupů: uschová ROM disk hostitele a nasadí obraz záznamu.
+     *
+     * Uschová obraz hostitele (vlastnictví paměti přejde na úschovu), jeho
+     * délku, údaje `mzf`, cestu, stav, bázi, ukazatel, volbu `mzf_loader`
+     * a volbu karty st_UNICARD.boot_srom. Do g_romdisk dá vlastní obraz
+     * přehrání: s @p data kopii @p size bajtů (zbytek FFh, `mzf` nulové,
+     * cesta = @p name) a romdisk_snapshot_apply() pak soubor nečte; bez
+     * @p data kopii obrazu hostitele (záznam ROM disk nenese, platí
+     * dosavadní chování snapshotu). Stav, bázi, ukazatel a volby nastaví
+     * až startovní snapshot. INI se nemění.
+     *
+     * Volání během přehrání (restart přehrání bez romdisk_replay_end())
+     * úschovu nemění, jen nasadí obraz znovu.
+     * @param data Obraz ze záznamu, NULL = záznam ROM disk nenese.
+     * @param size Délka obrazu (nejvýš ROMDISK_IMAGE_MAX; 0 = prázdný obraz).
+     * @param name Cesta souboru při záznamu (jen pro informaci; NULL = "").
+     * @return 0 = nasazeno; -1 = @p size nad ROMDISK_IMAGE_MAX (beze změny).
+     * @pre Emu vlákno, emulace stojí (replay_media_prepare()).
+     * @post Úschova platí do romdisk_replay_end().
+     */
+    extern int romdisk_replay_begin ( const uint8_t *data, uint32_t size, const char *name );
+
+    /**
+     * @brief Konec přehrání: vrátí ROM disk hostitele z úschovy (romdisk_replay_begin()).
+     *
+     * Vrátí obraz, délku, `mzf`, cestu, stav, bázi, ukazatel, volbu
+     * `mzf_loader` a st_UNICARD.boot_srom hostitele bez zápisu do INI
+     * a bez čtení souboru; obraz přehrání uvolní. Bez úschovy nedělá nic
+     * (každá úschova se vrací a uvolňuje právě jednou).
+     * @pre Emu vlákno, emulace stojí nebo končí (replay_media_restore()).
+     */
+    extern void romdisk_replay_end ( void );
+
+    /**
+     * @brief Je nasazený obraz ze záznamu vstupů (romdisk_replay_begin() s daty)?
+     * @return true = g_romdisk.image je obraz záznamu a soubor se nečte.
+     * @pre Emu vlákno.
+     */
+    extern bool romdisk_replay_deployed ( void );
 
     /**
      * @brief Rozbor obrazu z pohledu IPL pro menu a MCP (romdisk_image_diagnose() nad g_romdisk).

@@ -1880,9 +1880,10 @@ static const char *replay_rec_start(const st_REPLAY_REQ *r, char *errbuf, size_t
     if (freeze_count() > 0) return "Freeze Bytes are active; remove them first";
 #endif
 
-    /* Páska s neuloženými změnami nad limitem médií: odmítnout dřív, než se
-     * startovní snapshot uloží a znovu načte (odmítnutý start nic nemění). */
-    const char *fit = replay_media_check_cmt_fits(errbuf, errsize);
+    /* Obraz ROM disku nebo páska s neuloženými změnami nad limitem médií:
+     * odmítnout dřív, než se startovní snapshot uloží a znovu načte
+     * (odmítnutý start nic nemění). */
+    const char *fit = replay_media_check_fits(errbuf, errsize);
     if (fit) return fit;
 
     /* Kompletní snapshot vždy s RAMdiskem (rozhodnutí 7), pak okamžité

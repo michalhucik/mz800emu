@@ -428,8 +428,7 @@ test-i18n-completeness:
 	@echo ""
 	@echo "=== Translation completeness check ==="
 	@found=0; \
-	for arch in 800 1500; do \
-	    domain="mz$${arch}emu"; \
+	for domain in $(I18N_DOMAINS); do \
 	    for po in $(I18N_LOCALE_DIR)/*/LC_MESSAGES/$${domain}.po; do \
 	        if [ -f "$$po" ]; then \
 	            found=1; \
@@ -489,6 +488,10 @@ compile_commands.json: $(CMAKE_CACHE)
 # ============================================================================
 I18N_LOCALE_DIR := src/locale
 I18N_LANGS      := cs sk ja de it es nl fr pl uk
+# Domény gettext všech emulátorů (src/i18n.h: mz<arch>emu). Varianty MZ-700
+# PAL a NTSC sdílí doménu mz700emu. Seznam používá dist (katalogy do
+# distribuce) a test-i18n-completeness.
+I18N_DOMAINS    := mz700emu mz800emu mz1500emu
 I18N_DOMAIN     := mz$(MZARCH)emu
 MZARCH          ?= 800
 
@@ -621,6 +624,9 @@ DIST_CONFIGURE_FLAGS := \
 
 .PHONY: dist
 dist: i18n-mo-auto
+	@# Katalogy všech domén a jazyků ověřit před dlouhým překladem: chybějící
+	@# překlad je chyba distribuce, ne tiché vynechání.
+	$(QUIET)bash tools/check_dist.sh catalogs $(I18N_LOCALE_DIR) "$(I18N_DOMAINS)" "$(I18N_LANGS)"
 	@echo "=== Building release version in $(DIST_BUILD_DIR) (clean) ==="
 	$(QUIET)rm -rf $(DIST_BUILD_DIR)
 	$(QUIET)$(MZ_CMAKE) $(DIST_CONFIGURE_FLAGS)
@@ -651,15 +657,19 @@ dist: i18n-mo-auto
 	    echo "ERROR: binary of $$t not found in $(DIST_BUILD_DIR)/build-$$t/"; exit 1; \
 	done
 	@echo "Copying locale .mo files"
-	$(QUIET)for target in mz800emu mz1500emu mz700emu-pal mz700emu-ntsc; do \
+	@# Katalog podle domény gettext, ne podle jména binárky: PAL i NTSC
+	@# používají mz700emu.mo. Chybějící katalog nebo chyba kopie recept ukončí.
+	$(QUIET)for domain in $(I18N_DOMAINS); do \
 	    for lang in $(I18N_LANGS); do \
-	        mo="$(I18N_LOCALE_DIR)/$$lang/LC_MESSAGES/$${target}.mo"; \
-	        if [ -f "$$mo" ]; then \
-	            mkdir -p "$(DIST_DIR)/locale/$$lang/LC_MESSAGES"; \
-	            cp -f "$$mo" "$(DIST_DIR)/locale/$$lang/LC_MESSAGES/"; \
-	        fi; \
+	        mo="$(I18N_LOCALE_DIR)/$$lang/LC_MESSAGES/$$domain.mo"; \
+	        dst="$(DIST_DIR)/locale/$$lang/LC_MESSAGES"; \
+	        [ -f "$$mo" ] || { echo "ERROR: missing catalog $$mo"; exit 1; }; \
+	        mkdir -p "$$dst" || { echo "ERROR: cannot create $$dst"; exit 1; }; \
+	        cp -f "$$mo" "$$dst/" || { echo "ERROR: cannot copy $$mo to $$dst"; exit 1; }; \
 	    done; \
 	done
+	@echo "Copying LICENSE"
+	$(QUIET)cp -f LICENSE $(DIST_DIR)/LICENSE
 	@echo "Copying mcp-server/ (Python MCP wrapper)"
 	$(QUIET)mkdir -p $(DIST_DIR)/mcp-server
 	$(QUIET)cp -f mcp-server/mcp_server.py $(DIST_DIR)/mcp-server/
@@ -683,6 +693,9 @@ ifeq ($(MZ_PLATFORM),Windows)
 	        bash tools/collect-dlls.sh "$$bin" "$(DIST_DIR)"; \
 	    done
 endif
+	@echo "Checking distribution contents (tools/check_dist.sh)"
+	$(QUIET)bash tools/check_dist.sh package $(DIST_DIR) $(I18N_LOCALE_DIR) \
+	    "$(I18N_DOMAINS)" "$(I18N_LANGS)" "$(MZ_EMU_TARGETS)" LICENSE
 	@echo ""
 	@echo "Distribution created in $(DIST_DIR)/"
 

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 13:50+0100\n"
+"POT-Creation-Date: 2026-12-07 14:11+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Deutsch\n"
@@ -102,7 +102,7 @@ msgstr ""
 "einlegen, um fortzufahren."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1133
-#: src/emulator/hw-generic/qdisk/qdisk.c:2882
+#: src/emulator/hw-generic/qdisk/qdisk.c:2914
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -120,13 +120,13 @@ msgstr ""
 "eingelegt, das darauf schreiben darf."
 
 #: src/emulator/hw-generic/fdc/fdc.c:1155
-#: src/emulator/hw-generic/qdisk/qdisk.c:2892
+#: src/emulator/hw-generic/qdisk/qdisk.c:2924
 msgid "The image was not saved: another medium writes to its file."
 msgstr ""
 "Das Abbild wurde nicht gespeichert: Ein anderes Medium schreibt in seine "
 "Datei."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1891
+#: src/emulator/hw-generic/fdc/fdc.c:1922
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "DSK-Abbilddatei für FDC%u Laufwerk FD%d auswählen"
@@ -198,16 +198,16 @@ msgstr ""
 "Das Abbild konnte nicht gespeichert werden, daher wurde der Speichermodus "
 "nicht geändert."
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1236
+#: src/emulator/hw-generic/qdisk/qdisk.c:1261
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr ""
 "Vorhandene .MZQ- oder .QDF-Datei auswählen oder neues QD-Image erstellen"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1239
+#: src/emulator/hw-generic/qdisk/qdisk.c:1264
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Verzeichnis als virtuelles Quick Disk einbinden"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:2793
+#: src/emulator/hw-generic/qdisk/qdisk.c:2825
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -299,20 +299,20 @@ msgstr "Benutzer"
 msgid "User Defined ROM"
 msgstr "Benutzerdefiniertes ROM"
 
-#: src/emulator/snapshot/handlers/snap_fdc.c:100
-#: src/emulator/snapshot/handlers/snap_qdisk.c:155
+#: src/emulator/snapshot/handlers/snap_fdc.c:104
+#: src/emulator/snapshot/handlers/snap_qdisk.c:160
 #: src/emulator/snapshot/handlers/snap_romdisk.c:161
 #: src/ui-imgui/debugger/fdc_window.cpp:446
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:932
 msgid "empty"
 msgstr "leer"
 
-#: src/emulator/snapshot/handlers/snap_fdc.c:102
+#: src/emulator/snapshot/handlers/snap_fdc.c:106
 #, c-format
 msgid "FDD %d: %s (now: %s)"
 msgstr "FDD %d: %s (jetzt: %s)"
 
-#: src/emulator/snapshot/handlers/snap_qdisk.c:157
+#: src/emulator/snapshot/handlers/snap_qdisk.c:162
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
 msgstr "Quick Disk: %s (jetzt: %s)"
@@ -21052,7 +21052,7 @@ msgstr "Ersetzen##watch_load_ok"
 msgid "Watch###watch_panel"
 msgstr "Watch###watch_panel"
 
-#: src/ui-imgui/devices/device_request_ui.cpp:55
+#: src/ui-imgui/devices/device_request_ui.cpp:60
 #: src/ui-imgui/topmenu/topmenu.cpp:75
 msgid ""
 "Machine settings cannot be changed while a replay is recorded or played. "
@@ -21060,6 +21060,12 @@ msgid ""
 msgstr ""
 "Die Maschineneinstellungen können während der Aufnahme oder Wiedergabe eines "
 "Replays nicht geändert werden. Stoppen Sie es zuerst im Menü Replay."
+
+#: src/ui-imgui/devices/device_request_ui.cpp:66
+msgid ""
+"The medium was changed after the Unsaved changes dialog was shown, so "
+"nothing was done and no changes were discarded. Try again if needed."
+msgstr "Das Medium wurde nach dem Anzeigen des Dialogs Ungespeicherte Änderungen gewechselt, daher wurde nichts ausgeführt und keine Änderungen wurden verworfen. Wiederholen Sie die Aktion bei Bedarf."
 
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:66
 #, c-format
@@ -24637,7 +24643,10 @@ msgid ""
 "Loaded through the emulator's loader at %04Xh: the IPL loads only the "
 "loader, the loader reads the MZF header to 10F0h and the program to %04Xh "
 "and starts it at %04Xh as after loading from tape."
-msgstr "Geladen über den Lader des Emulators bei %04Xh: Der IPL lädt nur den Lader, der Lader liest den MZF-Header nach 10F0h und das Programm nach %04Xh und startet es bei %04Xh wie nach dem Laden von Kassette."
+msgstr ""
+"Geladen über den Lader des Emulators bei %04Xh: Der IPL lädt nur den Lader, "
+"der Lader liest den MZF-Header nach 10F0h und das Programm nach %04Xh und "
+"startet es bei %04Xh wie nach dem Laden von Kassette."
 
 #: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:180
 msgid ""
@@ -24646,7 +24655,12 @@ msgid ""
 "the loader at 1200h-12A4h or 0CF5Bh-0CFFFh. The 80A5h limit of the IPL "
 "applies only to the loader. A plain ROM disk cartridge has no such loader; "
 "it is code the emulator adds to the image."
-msgstr "Grenzen mit dem Lader: Ladeadresse ab 1000h (oder Lade- und Startadresse beide 0000h), Programmende höchstens 0D000h, und das Programm muss Platz für den Lader bei 1200h-12A4h oder 0CF5Bh-0CFFFh lassen. Die IPL-Grenze 80A5h gilt nur für den Lader. Eine normale ROM-Disk-Kassette hat keinen solchen Lader; es ist Code, den der Emulator dem Abbild hinzufügt."
+msgstr ""
+"Grenzen mit dem Lader: Ladeadresse ab 1000h (oder Lade- und Startadresse "
+"beide 0000h), Programmende höchstens 0D000h, und das Programm muss Platz für "
+"den Lader bei 1200h-12A4h oder 0CF5Bh-0CFFFh lassen. Die IPL-Grenze 80A5h "
+"gilt nur für den Lader. Eine normale ROM-Disk-Kassette hat keinen solchen "
+"Lader; es ist Code, den der Emulator dem Abbild hinzufügt."
 
 #: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:188
 #: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:200
@@ -24741,7 +24755,8 @@ msgstr "0A8h - 0AAh###romdisk_base_a8"
 
 #: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:281
 msgid "Boot MZF as from tape (adds a loader)###romdisk_mzf_loader"
-msgstr "MZF wie von Kassette starten (fügt einen Lader hinzu)###romdisk_mzf_loader"
+msgstr ""
+"MZF wie von Kassette starten (fügt einen Lader hinzu)###romdisk_mzf_loader"
 
 #: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:287
 msgid ""
@@ -24751,7 +24766,13 @@ msgid ""
 "Programs with code in the MZF header and programs longer than 80A5h then run "
 "too. A plain ROM disk cannot do this. Without this option the MZF is "
 "converted as before."
-msgstr "Für eine MZF-Datei: Der Emulator fügt dem ROM-Disk-Abbild einen kurzen Lader hinzu. Der IPL lädt den Lader, und der Lader lädt die MZF wie der IPL von Kassette: den Header nach 10F0h, das Programm an seine Ladeadresse, und startet es. Dann laufen auch Programme mit Code im MZF-Header und Programme länger als 80A5h. Eine normale ROM-Disk kann das nicht. Ohne diese Option wird die MZF wie bisher umgewandelt."
+msgstr ""
+"Für eine MZF-Datei: Der Emulator fügt dem ROM-Disk-Abbild einen kurzen Lader "
+"hinzu. Der IPL lädt den Lader, und der Lader lädt die MZF wie der IPL von "
+"Kassette: den Header nach 10F0h, das Programm an seine Ladeadresse, und "
+"startet es. Dann laufen auch Programme mit Code im MZF-Header und Programme "
+"länger als 80A5h. Eine normale ROM-Disk kann das nicht. Ohne diese Option "
+"wird die MZF wie bisher umgewandelt."
 
 #: src/ui-imgui/topmenu/devices/menu_romdisk.cpp:294
 msgid "ROM Disk File...###romdisk_file"
