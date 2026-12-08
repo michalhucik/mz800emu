@@ -1,3 +1,7 @@
+	
+	
+	2026-12-08 - Released version 2.0.8
+	
 	- Disketa a Quick Disk - Save as... v okně Disk images not saved odmítne i soubor, do kterého emulátor zapisuje: výstupy běžícího zachycení zvuku (events.csv, psg_writes.csv, reference.wav, sdl.wav a capture.json, který vznikne při konci zachycení) a záznam zápisů PSG. Soubor v kartě SD připojené karty Unicard pozná i tehdy, když cesta vede přes odkaz nebo spojení adresářů (junction), nejen podle začátku cesty. Viz README.md, oddíl Ukončení s neuloženými obrazy.
 
 	- BUGFIX: Záznam vstupů - start přehrávání záznamu (.mzr) zavřel obrazy disket a Quick Disku, které byly vložené, a jejich změny v režimu cached, které nešlo zapsat do souboru (soubor jen pro čtení, plný disk), se ztratily (podle kódu i ve verzi 2.0.7). Nově se přehrávání nespustí a emulátor ohlásí chybu Unsaved changes: s médiem, souborem a důvodem; obraz i změny zůstanou. Viz README.md, oddíl Neuložitelné změny.

@@ -1,3 +1,7 @@
+	
+	
+	2026-12-08 - Released version 2.0.8
+	
 	- Floppy and Quick Disk - Save as... in the Disk images not saved window also refuses a file the emulator writes to: the outputs of a running audio capture (events.csv, psg_writes.csv, reference.wav, sdl.wav and capture.json, which is written when the capture ends) and the PSG write log. It recognizes a file in the SD card of a connected Unicard also when the path goes through a link or a directory junction, not only by the start of the path. See README.md, section Quitting with unsaved images.
 
 	- BUGFIX: Input replay - starting a replay playback (.mzr) closed the inserted floppy and Quick Disk images, and their changes in cached mode that could not be written to the file (a read-only file, a full disk) were lost (according to the code also in version 2.0.7). Now the playback does not start and the emulator reports the error Unsaved changes: with the medium, the file and the reason; the image and the changes stay. See README.md, section Unsaved changes.
