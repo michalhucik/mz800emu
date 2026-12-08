@@ -46,29 +46,44 @@
 
 SDL_AudioStream *g_audio_stream = NULL;
 
+/**
+ * @brief Callback SDL streamu: dodá aspoň additional_amount bajtů zvuku.
+ *
+ * Každý iface_audio_wait_for_data() odebere jeden snímek (20 ms při PAL)
+ * a tím pustí emulátor na další snímek - frekvence odebírání snímků je
+ * tedy tempo emulace. SDL volá callback jednou za periodu zařízení a chce
+ * additional_amount bajtů. Snímky se proto odebírají ve smyčce, dokud
+ * požadavek není pokrytý: jeden snímek na zavolání by při periodě delší
+ * než snímek (pipewire/alsa: 1024 vzorků = 23,2 ms) zpomalil emulaci
+ * (20 / 23,2 = 86 %) a SDL by chyběla data (podtečení, výpadky zvuku).
+ * Přebytek posledního snímku si podrží stream a příští additional_amount
+ * je o něj menší, takže dlouhodobě se odebírá přesně tolik, kolik
+ * zařízení přehraje. Rozbor: devdoc/bench-2026-12/README.md.
+ */
 static void SDLCALL sdl3_audio_callback(void *userdata, SDL_AudioStream *astream, int additional_amount, int total_amount)
 {
     (void)userdata;
     (void)total_amount;
 
-    // g_print("%s(%d) - additional_amount: %d\n", __func__, __LINE__, additional_amount);
-
-    if (additional_amount == 0)
+    int remaining = additional_amount;
+    while (remaining > 0)
     {
-        // g_print("%s(%d) - DONE! additional_amount is zero\n", __func__, __LINE__);
-        return;
-    };
+        size_t samples_size = 0;
+        float *samples = iface_audio_wait_for_data(&samples_size);
+        if (samples == NULL)
+        {
+            /* pauza, ukončení nebo chybějící log: dál nic nepřijde */
+            return;
+        };
 
-    size_t samples_size = 0;
-    float *samples = iface_audio_wait_for_data(&samples_size);
-    if (samples == NULL)
-    {
-        // g_print("%s(%d) - DONE! No audio data\n", __func__, __LINE__);
-        return;
+        SDL_PutAudioStreamData(astream, samples, (int)samples_size);
+        g_free(samples); /* alokuje iface_audio_wait_for_data() přes g_malloc0() */
+        if (samples_size == 0)
+        {
+            return; /* prázdný blok by smyčku nikdy neukončil */
+        };
+        remaining -= (int)samples_size;
     };
-
-    SDL_PutAudioStreamData(astream, samples, samples_size);
-    SDL_free(samples);
 }
 
 void iface_audio_lowlevel_pause(void)

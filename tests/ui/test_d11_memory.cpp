@@ -402,6 +402,16 @@ static bool mt_popup_named(const char *part);
 
 /** @brief true = operator delete bloky drží v karanténě místo uvolnění. */
 static bool s_quarantine = false;
+/* Užitečná velikost bloku z malloc: _msize() je jen v MSVCRT/UCRT (Windows),
+ * glibc má malloc_usable_size() (může vrátit víc než požadovanou velikost;
+ * celý blok patří volajícímu, přepsat ho vzorem je tedy v pořádku). */
+#ifdef _WIN32
+#define MT_BLOCK_SIZE(p) _msize(p)
+#else
+#include <malloc.h>
+#define MT_BLOCK_SIZE(p) malloc_usable_size(p)
+#endif
+
 /** @brief Bloky v karanténě. */
 static void *s_q_blocks[MT_QUARANTINE_MAX];
 /** @brief Velikosti bloků v karanténě (_msize). */
@@ -417,7 +427,7 @@ static void mt_release(void *p)
 {
     if (!p) return;
     if (s_quarantine && s_q_count < MT_QUARANTINE_MAX) {
-        const size_t n = _msize(p);
+        const size_t n = MT_BLOCK_SIZE(p);
         memset(p, MT_POISON, n);
         s_q_blocks[s_q_count] = p;
         s_q_sizes[s_q_count] = n;

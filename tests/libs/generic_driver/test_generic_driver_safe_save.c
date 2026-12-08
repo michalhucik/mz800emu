@@ -170,17 +170,18 @@ static void set_readonly ( const char *path, int ro ) {
 }
 
 
-/** @brief Vytvoří pevný odkaz @p link na existující @p target; 1 = vytvořen. */
-static int make_hardlink ( const char *target, const char *link ) {
+/** @brief Vytvoří pevný odkaz @p linkpath na existující @p target; 1 = vytvořen. */
+static int make_hardlink ( const char *target, const char *linkpath ) {
 #ifdef G_OS_WIN32
     gunichar2 *wt = g_utf8_to_utf16 ( target, -1, NULL, NULL, NULL );
-    gunichar2 *wl = g_utf8_to_utf16 ( link, -1, NULL, NULL, NULL );
+    gunichar2 *wl = g_utf8_to_utf16 ( linkpath, -1, NULL, NULL, NULL );
     BOOL ok = CreateHardLinkW ( (LPCWSTR) wl, (LPCWSTR) wt, NULL );
     g_free ( wt );
     g_free ( wl );
     return ok ? 1 : 0;
 #else
-    return ( link ( target, link ) == 0 ) ? 1 : 0;
+    /* parametr se nesmí jmenovat link - zastínil by POSIX link() */
+    return ( link ( target, linkpath ) == 0 ) ? 1 : 0;
 #endif
 }
 

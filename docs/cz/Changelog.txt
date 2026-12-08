@@ -1,3 +1,4 @@
+	- BUGFIX: Zvuk - na Linuxu se zvukovým ovladačem SDL pipewire nebo alsa (například SDL 3.4.2 z Ubuntu 26.04, kde je pipewire výchozí) běžela emulace v okně při normální rychlosti pomaleji než skutečný počítač: při běžném bufferu zvukového zařízení 1024 vzorků na 86 %, s větším bufferem ještě pomaleji (2048 vzorků: 43 %) (i ve verzi 2.0.8). Tempo emulace udává zvukový výstup a emulátor mu na každou žádost o data předal jen jeden snímek zvuku (20 ms), i když zařízení chtělo víc. Nově předá tolik snímků, kolik zařízení žádá, a emulace běží na 100 % s každým ovladačem a velikostí bufferu (ověřeno 512 až 4096 vzorků, ovladače pipewire, pulseaudio a alsa, i pauza a vlastní rychlost). Zvuk může nově zaostávat za obrazem nejvýš o jeden snímek (20 ms) víc než dřív. Obejití pro starší verze: spustit emulátor s proměnnou prostředí SDL_AUDIO_DRIVER=pulseaudio.
 	
 	
 	2026-12-08 - Released version 2.0.8

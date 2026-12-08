@@ -410,18 +410,18 @@ static void stale_consent_same_a(int via_link)
 {
     gsize a_len = 0;
     guint8 *a0 = file_contents(s_dsk, &a_len);
-    char *link = NULL;
+    char *linkpath = NULL; /* ne "link" - zastínil by POSIX link() */
     if (via_link) {
-        link = g_build_filename(s_tmpdir, "a-link.dsk", NULL);
-        g_remove(link);
+        linkpath = g_build_filename(s_tmpdir, "a-link.dsk", NULL);
+        g_remove(linkpath);
 #ifdef G_OS_WIN32
-        gunichar2 *wl = g_utf8_to_utf16(link, -1, NULL, NULL, NULL);
+        gunichar2 *wl = g_utf8_to_utf16(linkpath, -1, NULL, NULL, NULL);
         gunichar2 *wa = g_utf8_to_utf16(s_dsk, -1, NULL, NULL, NULL);
         TEST_ASSERT_TRUE_MESSAGE(CreateHardLinkW((LPCWSTR)wl, (LPCWSTR)wa, NULL), "hard link");
         g_free(wl);
         g_free(wa);
 #else
-        TEST_ASSERT_EQUAL_INT_MESSAGE(0, link(s_dsk, link), "hard link");
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, link(s_dsk, linkpath), "hard link");
 #endif
     }
 
@@ -429,7 +429,7 @@ static void stale_consent_same_a(int via_link)
     refuse_eject_a(&u, 0x200, 0x5A);
     fdc_request_umount(FDC0, 0);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, poll_last().rc, "A is saved and ejected");
-    fdc_request_mount(FDC0, 0, via_link ? link : s_dsk);
+    fdc_request_mount(FDC0, 0, via_link ? linkpath : s_dsk);
     TEST_ASSERT_EQUAL_INT(0, poll_last().rc);
     drive_write(0, 0x300, 0x72);
     set_readonly_attr(s_dsk, 1);
@@ -454,9 +454,9 @@ static void stale_consent_same_a(int via_link)
     now[0x300] = a0[0x300];
     TEST_ASSERT_EQUAL_MEMORY_MESSAGE(a0, now, a_len, "nothing else changed");
     g_free(now);
-    if (link) {
-        g_remove(link);
-        g_free(link);
+    if (linkpath) {
+        g_remove(linkpath);
+        g_free(linkpath);
     }
     g_free(a0);
     /* další testy začínají s čistým A */

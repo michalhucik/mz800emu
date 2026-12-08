@@ -28,6 +28,7 @@
 #include <time.h>
 #include <glib.h>
 #include <glib/gstdio.h>
+#include <unistd.h>     /* F_OK, W_OK pro baseui_tools_file_access() */
 #include <libintl.h>    /* setlocale = libintl_setlocale, stejně jako i18n_init() */
 #include <locale.h>
 
