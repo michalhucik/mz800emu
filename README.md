@@ -3,15 +3,17 @@
 [![Build](https://github.com/michalhucik/mz800emu/actions/workflows/build.yml/badge.svg)](https://github.com/michalhucik/mz800emu/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/michalhucik/mz800emu)](https://github.com/michalhucik/mz800emu/releases/latest)
 
-<img src="ui_resources/mz800emu_logo.png" alt="Sharp MZ-800" width="320" align="right">
+<p align="center">
+  <img src="ui_resources/imgui/images/mz800-photo.png" alt="Sharp MZ-800" title="Sharp MZ-800" width="270">
+  <img src="ui_resources/imgui/images/mz700-photo.png" alt="Sharp MZ-700" title="Sharp MZ-700" width="270">
+  <img src="ui_resources/imgui/images/mz1500-photo.png" alt="Sharp MZ-1500" title="Sharp MZ-1500" width="270">
+</p>
 
 An open-source emulator of the 8-bit Sharp **MZ-800**, **MZ-700** and **MZ-1500** home computers, with a full Z80 debugger and tools for automation.
 
 The emulation is checked against the real machines: the timing of the GDG video chip, wait states, the sound output and many undocumented details were measured with a logic analyzer and an oscilloscope on a real MZ-800, MZ-700 and MZ-1500, and some of them cross-checked with a simulation of the GDG netlist (see [GDG Documented](https://www.ordoz.com/gdg-documented/)).
 
 [Česky](README_cz.md)
-
-<br clear="right">
 
 ## Download
 

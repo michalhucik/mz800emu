@@ -3,15 +3,17 @@
 [![Build](https://github.com/michalhucik/mz800emu/actions/workflows/build.yml/badge.svg)](https://github.com/michalhucik/mz800emu/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/michalhucik/mz800emu)](https://github.com/michalhucik/mz800emu/releases/latest)
 
-<img src="ui_resources/mz800emu_logo.png" alt="Sharp MZ-800" width="320" align="right">
+<p align="center">
+  <img src="ui_resources/imgui/images/mz800-photo.png" alt="Sharp MZ-800" title="Sharp MZ-800" width="270">
+  <img src="ui_resources/imgui/images/mz700-photo.png" alt="Sharp MZ-700" title="Sharp MZ-700" width="270">
+  <img src="ui_resources/imgui/images/mz1500-photo.png" alt="Sharp MZ-1500" title="Sharp MZ-1500" width="270">
+</p>
 
 Open-source emulátor 8bitových počítačů Sharp **MZ-800**, **MZ-700** a **MZ-1500** s plnohodnotným debuggerem Z80 a nástroji pro automatizaci.
 
 Emulace se ověřuje proti skutečným strojům: časování videočipu GDG, wait states, zvukový výstup a řada nedokumentovaných detailů byly změřeny logickým analyzátorem a osciloskopem na skutečných MZ-800, MZ-700 a MZ-1500 a část z nich porovnána se simulací netlistu GDG (viz [GDG Documented](https://www.ordoz.com/gdg-documented/)).
 
 [English](README.md)
-
-<br clear="right">
 
 ## Stažení
 
