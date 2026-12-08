@@ -159,6 +159,17 @@ If the program was successfully compiled, you can run it directly from the termi
 ./mz800emu
 ```
 
+Tool windows can be dragged out of the main window only with the SDL video
+driver `x11`, so the emulator asks for it on Linux; in a Wayland session it
+runs through XWayland. Keep the `xwayland` package installed (Ubuntu installs
+it with the desktop). Without XWayland the emulator falls back to `wayland`
+and the tool windows stay inside the main window. The driver is printed at
+startup (`SDL video driver: ...`); `--video-driver wayland` forces native
+Wayland. Details: `docs/en/README.md`, "Linux: tool windows and Wayland".
+
+SDL3 built from source (step 2b) needs the X11 development packages listed
+there, otherwise it has no `x11` driver.
+
 ## 5) Creating a distribution directory
 
 If you want to prepare a directory with all necessary files for distribution:

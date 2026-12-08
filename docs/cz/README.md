@@ -21,6 +21,26 @@ nečeká, takže výpis se může objevit až za promptem; čistší je přesmě
 souboru, např. `mz800emu --version > version.txt`.
 
 
+## Linux: okna nástrojů a Wayland
+
+Okna nástrojů (debugger, Memory Browser, Virtual CMT, ...) jde vytáhnout
+z hlavního okna jako samostatná okna jen s ovladačem videa SDL `x11`.
+Pod Waylandem knihovna ImGui samostatná okna nepodporuje, protože Wayland
+programu nedovolí okna umisťovat ani zjistit polohu myši mimo vlastní okna;
+okna nástrojů pak zůstanou uvnitř hlavního okna.
+
+Emulátor si proto v Linuxu (a BSD) sám řekne o `x11`; v relaci Wayland
+běží přes XWayland. Když X11 nejde (není XWayland), použije `wayland`.
+Zvolený ovladač vypíše při startu na konzoli (`SDL video driver: x11`).
+Volba `--video-driver` (viz níže) nebo proměnná prostředí `SDL_VIDEO_DRIVER`
+tohle pravidlo přebijí; s `--video-driver wayland` zůstanou okna nástrojů
+v hlavním okně. Běh `--headless` a `--mcp-pipe` se nemění.
+
+Pod XWaylandem (GNOME) se okna X11 umisťují po celých logických bodech
+(při měřítku 200 % po 2 px) a správce oken je nepustí pod horní lištu ani
+zčásti mimo spodní okraj monitoru.
+
+
 ## Mapování klávesnice
 
 Většina kláves je na stejných pozicích jako na MZ-800 - podobně jako v emulátoru od Zdeňka Adlera.
@@ -118,6 +138,7 @@ jsou odmítnuty s chybou - pro vygenerovaný výpis použijte `--help`.
 | `--no-version-check` | - | Skriptované spuštění: při tomto startu se nové verze přes internet nekontrolují, i když by podle periody uložené v `.ini` souboru kontrola byla na řadě; když `.ini` soubor periodu kontroly verzí nemá (první start nebo starší `.ini` soubor), zůstane nevyplněná. Bez volby start s oknem použije výchozí týdně (viz [Kontrola nových verzí](#kontrola-nových-verzí)). Tools -> Version Check funguje jako obvykle. |
 | `--no-first-run-windows` | - | Zastaralá, použijte `--no-version-check` (stejný účinek; zůstává kvůli stávajícím skriptům). |
 | `--headless` | - | Spustit emulátor bez GUI okna a bez audio výstupu. SDL3 video a audio subsystémy běží v no-op módu (žádné SDL okno, žádný audio device se neotevírá). Framebuffer se stále renderuje do paměti (= připraveno pro pozdější MCP frame Resources). Určeno pro CI / batch / subprocess scénáře bez displeje nebo audio zařízení. Proces běží do SIGINT (Ctrl+C), SDL quit eventu nebo podmínky konce automatického běhu (viz níže). Doporučeno kombinovat s `--no-version-check`. |
+| `--video-driver` | `<auto\|x11\|wayland\|...>` | Ovladač videa SDL. `auto` (výchozí): v Linuxu a BSD `x11` (přes XWayland) a záložně `wayland`, protože okna nástrojů jdou vytáhnout z hlavního okna jen s `x11`; jinde výchozí ovladač SDL. Jiná hodnota jde do SDL beze změny (jeden ovladač nebo seznam oddělený čárkami) a přebije proměnnou prostředí `SDL_VIDEO_DRIVER`; když ovladač nejde použít, emulátor skončí s chybou. Viz [Linux: okna nástrojů a Wayland](#linux-okna-nástrojů-a-wayland). |
 | `--maxspeed-bench` | - | Spustit rovnou v MAX SPEED a periodicky (každých 5 s) vypisovat report MAX SPEED benchmarku na konzoli (efektivita %, throughput, FB-FPS, distribuce). Určeno pro headless měření efektivity emulace. Kombinujte s `--headless` a `--run-mzf`. Viz [`maxspeed-benchmark.md`](maxspeed-benchmark.md). |
 | `--speed` | `<procenta\|max>` | Nastavit rychlost emulace při startu: `max` = MAX SPEED (bez synchronizace na reálný čas), celé číslo 1-4000 = vlastní rychlost v procentech (100 = normální). Funguje v okně i v `--headless` (kde jinak emulace běží v reálném čase). Neplatná hodnota = chyba a konec. Při souběhu s `--maxspeed-bench` vyhrává MAX SPEED. |
 | `--mode-switch` | `<700\|800>` | Jen MZ-800: poloha zadního přepínače režimu (SW1) - `700` = MZ-700 mód, `800` = MZ-800 mód. Přepínač čte ROM při spouštění programu. Přepíše hodnotu `[MZ800] mode_switch` z `.ini` (stejně jako menu Rear DIP Switch). Neplatná hodnota = chyba a konec. |

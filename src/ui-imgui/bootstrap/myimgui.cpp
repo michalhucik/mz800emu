@@ -39,6 +39,7 @@ extern "C" void imgui_filechooser_settings_init(void);
 #include "ui-imgui/uikit/ui_scale.h"        /* měřítko UI */
 #include "ui-imgui/uikit/ui_theme.h"        /* vzhled oken (ImGuiStyle z tokenů) */
 #include "ui-imgui/uikit/ui_window.h"       /* ui_viewports_sync_order(), ui_viewports_activate_new() */
+#include "x11_mouse_fix.h"                  /* tah oken ImGui pod X11 */
 
 /** @brief Volba příkazové řádky, která vnutí měřítko monitoru (pro zkoušky). */
 #define MYIMGUI_OPT_UI_DPI_SCALE "--ui-dpi-scale"
@@ -480,6 +481,7 @@ void myimgui_event_cb(SdlAppWindow *win, SDL_Event *event, gpointer user_data)
 
     ImGui::SetCurrentContext(ctx);
     ImGui_ImplSDL3_ProcessEvent(event);
+    x11_mouse_fix_event(event);
     // ImGuiIO &io = ImGui::GetIO();
     // (void)io;
 
@@ -608,6 +610,9 @@ void myimgui_render_cb(SdlAppWindow *win, gpointer user_data)
     };
 
     ImGui_ImplSDL3_NewFrame();
+    /* X11: poloha myši a puštění tlačítek z globálního stavu, dokud je tlačítko stisknuté
+     * (jinak se tah okna nástroje zasekne, když kurzor vyjede z okna). */
+    x11_mouse_fix_new_frame(win->sdl_window);
     /* Změna ručního měřítka UI (menu, konfigurace) se přenáší sem: mimo
      * snímek, tedy i mimo kreslení overlay menu. */
     ui_scale_apply_pending();

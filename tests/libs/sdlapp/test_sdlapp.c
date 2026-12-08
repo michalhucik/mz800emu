@@ -713,6 +713,50 @@ void test_wm_window_count(void)
 }
 
 /* ========================================================================
+ * Volba ovladače videa SDL (sdl3_backend_video_driver_choose)
+ * ======================================================================== */
+
+/** @brief Auto na Linuxu / BSD s X serverem: x11 s Waylandem jako zálohou, bez přednosti před prostředím. */
+static void test_video_driver_auto_unix(void)
+{
+    st_SDL3_BACKEND_VIDEO_DRIVER_CHOICE c = sdl3_backend_video_driver_choose(NULL, FALSE, TRUE, FALSE, TRUE);
+    TEST_ASSERT_EQUAL_STRING("x11,wayland", c.hint);
+    TEST_ASSERT_FALSE(c.override);
+
+    c = sdl3_backend_video_driver_choose("auto", FALSE, TRUE, FALSE, TRUE);
+    TEST_ASSERT_EQUAL_STRING("x11,wayland", c.hint);
+    TEST_ASSERT_FALSE(c.override);
+}
+
+/** @brief Auto nic nenastaví: běh bez okna, jiná platforma, ovladač už zvolený, chybí DISPLAY. */
+static void test_video_driver_auto_none(void)
+{
+    TEST_ASSERT_NULL(sdl3_backend_video_driver_choose(NULL, TRUE, TRUE, FALSE, TRUE).hint);
+    TEST_ASSERT_NULL(sdl3_backend_video_driver_choose(NULL, FALSE, FALSE, FALSE, TRUE).hint);
+    TEST_ASSERT_NULL(sdl3_backend_video_driver_choose(NULL, FALSE, TRUE, TRUE, TRUE).hint);
+    TEST_ASSERT_NULL(sdl3_backend_video_driver_choose(NULL, FALSE, TRUE, FALSE, FALSE).hint);
+    TEST_ASSERT_NULL(sdl3_backend_video_driver_choose("", FALSE, FALSE, FALSE, FALSE).hint);
+}
+
+/** @brief Výslovná volba vyhrává vždy (i nad prostředím a v běhu bez okna) a jde s prioritou override. */
+static void test_video_driver_explicit(void)
+{
+    st_SDL3_BACKEND_VIDEO_DRIVER_CHOICE c = sdl3_backend_video_driver_choose("wayland", FALSE, TRUE, TRUE, TRUE);
+    TEST_ASSERT_EQUAL_STRING("wayland", c.hint);
+    TEST_ASSERT_TRUE(c.override);
+
+    c = sdl3_backend_video_driver_choose("dummy", TRUE, FALSE, FALSE, FALSE);
+    TEST_ASSERT_EQUAL_STRING("dummy", c.hint);
+    TEST_ASSERT_TRUE(c.override);
+}
+
+/** @brief Hint nastavený před sdlapp_new() (tady "dummy" z main()) zůstane, auto ho nepřepíše. */
+static void test_video_driver_keeps_preset_hint(void)
+{
+    TEST_ASSERT_EQUAL_STRING("dummy", SDL_GetCurrentVideoDriver());
+}
+
+/* ========================================================================
  * main — registrace testů
  * ======================================================================== */
 
@@ -784,6 +828,12 @@ int main(void)
 
     /* callback rozběhu hlavní smyčky */
     RUN_TEST(test_run_started_callback);
+
+    /* volba ovladače videa */
+    RUN_TEST(test_video_driver_auto_unix);
+    RUN_TEST(test_video_driver_auto_none);
+    RUN_TEST(test_video_driver_explicit);
+    RUN_TEST(test_video_driver_keeps_preset_hint);
 
     /* regresní */
     RUN_TEST(test_bug1_activate);

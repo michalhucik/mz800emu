@@ -9,6 +9,7 @@
 #include <stdio.h>
 
 #include "../sdlapp_options.h"
+#include "sdl3_backend.h"
 
 /**
  * @brief Vrátí TRUE pokud byl emulátor spuštěn s CLI volbou @c --headless.
@@ -90,6 +91,73 @@ static gboolean sdl3_main_init(void)
     return true;
 }
 
+/** @brief Ovladač videa vyžádaný v auto režimu na Linuxu a BSD (X11 přes XWayland, záloha Wayland). */
+#define SDL3_BACKEND_VIDEO_DRIVER_AUTO_UNIX "x11,wayland"
+
+st_SDL3_BACKEND_VIDEO_DRIVER_CHOICE sdl3_backend_video_driver_choose(const char *requested, gboolean headless,
+                                                                     gboolean unix_desktop, gboolean driver_already_set,
+                                                                     gboolean x11_display_set)
+{
+    st_SDL3_BACKEND_VIDEO_DRIVER_CHOICE choice = {NULL, FALSE};
+
+    if (requested && requested[0] && g_strcmp0(requested, "auto") != 0)
+    {
+        choice.hint = requested;
+        choice.override = TRUE;
+        return choice;
+    };
+
+    if (headless || !unix_desktop || driver_already_set || !x11_display_set)
+    {
+        return choice;
+    };
+
+    choice.hint = SDL3_BACKEND_VIDEO_DRIVER_AUTO_UNIX;
+    return choice;
+}
+
+/** @brief TRUE, když je proměnná prostředí nastavená a neprázdná. */
+static gboolean sdl3_backend_env_set(const char *name)
+{
+    const char *v = g_getenv(name);
+    return (v && v[0]) ? TRUE : FALSE;
+}
+
+/**
+ * @brief Před první inicializací videa požádá SDL o ovladač podle sdl3_backend_video_driver_choose().
+ *
+ * Hodnotu volby --video-driver čte přímo z argv (sdlapp_option_value()), takže pravidlo platí
+ * i v aplikaci, která volbu nemá v seznamu svých voleb (pak jen auto).
+ *
+ * @return Výslovně zadaný ovladač (hodnota --video-driver jiná než "auto"), jinak NULL. Pro hlášení chyby.
+ */
+static const char *sdl3_backend_video_driver_apply(void)
+{
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__DragonFly__)
+    const gboolean unix_desktop = TRUE;
+#else
+    const gboolean unix_desktop = FALSE;
+#endif
+    const char *requested = sdlapp_option_value("--video-driver");
+    /* SDL_GetHint() vrací i hodnotu proměnné SDL_VIDEO_DRIVER; starší SDL_VIDEODRIVER čte SDL zvlášť. */
+    const char *hint_now = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
+    const gboolean driver_already_set = (hint_now && hint_now[0]) || sdl3_backend_env_set("SDL_VIDEODRIVER");
+
+    st_SDL3_BACKEND_VIDEO_DRIVER_CHOICE choice = sdl3_backend_video_driver_choose(
+        requested, sdl3_backend_is_headless(), unix_desktop, driver_already_set, sdl3_backend_env_set("DISPLAY"));
+
+    if (choice.hint)
+    {
+        if (!SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, choice.hint,
+                                     choice.override ? SDL_HINT_OVERRIDE : SDL_HINT_NORMAL))
+        {
+            g_printerr("Can't set SDL video driver hint '%s': %s\n", choice.hint, SDL_GetError());
+        };
+    };
+
+    return choice.override ? choice.hint : NULL;
+}
+
 gboolean sdl3_backend_video_init(void)
 {
     if (!sdl3_main_init())
@@ -110,6 +178,16 @@ gboolean sdl3_backend_video_init(void)
 
     gboolean result;
 
+    /* Ovladač videa se volí jen při první inicializaci video subsystému. Ptáme se SDL_WasInit():
+     * was_init výše je výsledek SDL_InitSubSystem(0), v SDL3 bool, ne maska, takže need_init
+     * obsahuje SDL_INIT_VIDEO i při dalších voláních. */
+    const gboolean first_video_init = (SDL_WasInit(SDL_INIT_VIDEO) == 0) ? TRUE : FALSE;
+    const char *requested_driver = NULL;
+    if (first_video_init)
+    {
+        requested_driver = sdl3_backend_video_driver_apply();
+    };
+
     if (was_init)
     {
         result = SDL_InitSubSystem(need_init);
@@ -121,8 +199,21 @@ gboolean sdl3_backend_video_init(void)
 
     if (!result)
     {
-        g_printerr("Can't initialize SDL VIDEO: %s\n", SDL_GetError());
+        if (requested_driver)
+        {
+            g_printerr("Can't initialize SDL VIDEO with --video-driver %s: %s\n", requested_driver, SDL_GetError());
+        }
+        else
+        {
+            g_printerr("Can't initialize SDL VIDEO: %s\n", SDL_GetError());
+        };
         return FALSE;
+    };
+
+    if (first_video_init)
+    {
+        const char *driver = SDL_GetCurrentVideoDriver();
+        SDL_Log("SDL video driver: %s", driver ? driver : "(none)");
     };
 
     return TRUE;

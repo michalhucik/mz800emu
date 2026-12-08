@@ -316,6 +316,15 @@ static const st_SDLAPP_OPTION_DEF g_known_options[] = {
       "mode. The ROM reads it when starting a program. Overrides the [MZ800] "
       "mode_switch value from the INI. Invalid value = error and exit. Only "
       "available on MZ-800." },
+    /* Ovladač videa SDL (Linux: X11 kvůli oknům nástrojů mimo hlavní okno).
+     * Volbu čte sdl3_backend_video_init() přímo z argv. */
+    { "--video-driver",     SDLAPP_OPTION_VALUE, SDLAPP_OPTVAL_STRING,      NULL,        "<auto|x11|wayland|...>",
+      "SDL video driver. auto (default): on Linux and BSD prefer x11 (XWayland) "
+      "and fall back to wayland, because tool windows can leave the main window "
+      "only with x11; elsewhere the SDL default. Any other value is passed to SDL "
+      "as is (one driver or a comma-separated list) and overrides the "
+      "SDL_VIDEO_DRIVER environment variable; if it fails, the emulator exits "
+      "with an error. With wayland the tool windows stay inside the main window." },
     { "--no-save-ini",      SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,
       "Do not write the .ini file at exit (CLI overrides become session-only)." },
     { "--no-version-check", SDLAPP_OPTION_FLAG,  SDLAPP_OPTVAL_NONE,        NULL,        NULL,

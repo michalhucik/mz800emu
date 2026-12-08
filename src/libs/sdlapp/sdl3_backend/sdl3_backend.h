@@ -35,6 +35,46 @@
 extern "C"
 {
 #endif
+    /**
+     * @brief Rozhodnutí, jaký ovladač videa si u SDL vyžádat.
+     *
+     * Viz sdl3_backend_video_driver_choose().
+     */
+    typedef struct
+    {
+        const char *hint;  /**< hodnota pro SDL_HINT_VIDEO_DRIVER; NULL = nic nenastavovat, rozhodne SDL */
+        gboolean override; /**< TRUE = nastavit s prioritou SDL_HINT_OVERRIDE (přebije proměnnou prostředí) */
+    } st_SDL3_BACKEND_VIDEO_DRIVER_CHOICE;
+
+    /**
+     * @brief Rozhodne, o jaký ovladač videa SDL požádat (čistá funkce, bez SDL a bez prostředí).
+     *
+     * Důvod: backend ImGui pro SDL3 (imgui_impl_sdl3.cpp) zapíná okna nástrojů jako samostatná okna
+     * systému (viewporty) jen u ovladačů windows, cocoa a x11. Pod Waylandem by zůstala uvězněná
+     * v hlavním okně. SDL3 přitom na novějších kompozitorech (s protokolem wp_fifo_manager_v1, např.
+     * GNOME 50) volí Wayland, proto si v Linuxu a BSD řekneme o X11 (XWayland).
+     *
+     * Pravidla v tomto pořadí:
+     *  1. @p requested zadané a jiné než "auto": vrátí ho s override = TRUE (výslovná volba vyhrává
+     *     i nad proměnnou prostředí a platí i v běhu bez okna),
+     *  2. běh bez okna (@p headless): nic,
+     *  3. jiná platforma než Linux / BSD (@p unix_desktop = FALSE): nic,
+     *  4. ovladač už zvolený jinak (proměnná prostředí SDL_VIDEO_DRIVER / SDL_VIDEODRIVER nebo
+     *     SDL_SetHint() aplikace či testu, např. "dummy"): nic,
+     *  5. bez X serveru (proměnná DISPLAY nenastavená): nic, X11 by stejně nešlo,
+     *  6. jinak "x11,wayland" (Wayland jako záloha, když XWayland nenastartuje).
+     *
+     * @param requested Hodnota volby --video-driver, NULL = nezadaná (jako "auto").
+     * @param headless TRUE = běh bez okna (--headless, --mcp-pipe).
+     * @param unix_desktop TRUE = Linux nebo BSD.
+     * @param driver_already_set TRUE = ovladač už určuje proměnná prostředí nebo dříve nastavený hint.
+     * @param x11_display_set TRUE = proměnná DISPLAY je neprázdná.
+     * @return Rozhodnutí; řetězec hint je buď @p requested, nebo statická konstanta.
+     */
+    st_SDL3_BACKEND_VIDEO_DRIVER_CHOICE sdl3_backend_video_driver_choose(const char *requested, gboolean headless,
+                                                                         gboolean unix_desktop, gboolean driver_already_set,
+                                                                         gboolean x11_display_set);
+
     /** @brief Inicializuje SDL3 video subsystém. */
     gboolean sdl3_backend_video_init(void);
 

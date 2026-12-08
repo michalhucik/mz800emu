@@ -13,6 +13,16 @@ mz_add_test(ui-smoke
     LABELS   "ui"
 )
 
+# Oprava tahu oken ImGui pod X11 (wayland-viewports): mapování tlačítek a výběr puštění
+# podle globálního stavu myši. Umělé události do backendu jde ověřit jen ručně v okně X11.
+mz_add_test(ui-x11-mouse-fix
+    TYPE     UI
+    SOURCES  test_x11_mouse_fix.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/bootstrap/x11_mouse_fix.cpp
+    LIBS     mzlib_imgui
+    LABELS   "ui"
+)
+
 # Memory Browser V0 hex MVP - membrowser mutant
 add_subdirectory(membrowser)
 
