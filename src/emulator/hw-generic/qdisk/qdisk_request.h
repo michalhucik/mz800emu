@@ -42,6 +42,20 @@ typedef enum en_QDISK_REQ_CONNECTION {
 uint32_t qdisk_request_set_connection(en_QDISK_REQ_CONNECTION conn);
 
 /**
+ * @brief Jde způsob připojení teď provést?
+ *
+ * Kontrola bez vedlejších účinků, kterou zásah volá dřív, než cokoliv uloží
+ * nebo zahodí (qdisk_save_before_release()): UNICARD potřebuje připojený
+ * Unicard se zavaděčem QD (unicard_qd_loader_available()), ostatní platné
+ * hodnoty projdou vždy. Táž kontrola je na začátku qdisk_apply_connection().
+ *
+ * @param conn Způsob připojení.
+ * @return 0 = jde; -1 = neplatná hodnota, nebo UNICARD bez připojeného Unicardu.
+ * @pre Jako qdisk_apply_connection().
+ */
+int qdisk_connection_check(en_QDISK_REQ_CONNECTION conn);
+
+/**
  * @brief Provede změnu způsobu připojení hned (posloupnost volby v menu).
  *
  * Tělo zásahu qdisk_request_set_connection(); sdílí ho i MCP
@@ -52,7 +66,7 @@ uint32_t qdisk_request_set_connection(en_QDISK_REQ_CONNECTION conn);
  *
  * @param conn Způsob připojení.
  * @return 0 = provedeno; -1 = neplatná hodnota, nebo UNICARD bez
- *         připojeného Unicardu (pak beze změny).
+ *         připojeného Unicardu (pak beze změny; qdisk_connection_check()).
  * @pre Emu vlákno (nebo zastavená emulace) a zámek device_state_lock(),
  *      pokud UI vlákno může současně číst stav mechaniky.
  * @post Při 0 platí `g_qdisk.connected` a `g_qdisk.type` podle @p conn

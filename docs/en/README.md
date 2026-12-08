@@ -515,6 +515,24 @@ is refused and the medium and its changes stay. Replacing an image also
 checks first that the new file can be opened; when it cannot, the drive
 keeps the current image.
 
+Actions that close a medium only as a side effect behave the same way:
+
+- **the Unicard** - connecting a card that takes over the Quick Disk
+  (loading the manager from Quick Disk, not from ROM Disk), disconnecting
+  the card, changing its firmware or SD root while the card holds a floppy
+  image from the SD card with changes. The Unsaved changes window then
+  offers **Change without saving** (**Disconnect without saving** when
+  disconnecting); with Cancel the card stays as it was.
+- **starting a replay playback** (`.mzr`) - the playback does not start and
+  the emulator reports the error `Unsaved changes: ...` with the medium,
+  the file and the reason.
+- **loading a snapshot** that changes the Quick Disk type - nothing is
+  loaded and the emulator reports the error `Unsaved changes: ...`.
+
+Playback and snapshots have no Unsaved changes window: fix the cause (make
+the file writable, free disk space) or eject the image without saving
+first.
+
 The emulator then shows the **Unsaved changes** window: the medium, the
 file and the save error. You can fix the cause (for example make the file
 writable) and repeat the action, or choose **Eject without saving**,
@@ -535,7 +553,7 @@ snapshot), the action is not performed, nothing is discarded and the
 emulator reports it with a message. Repeat the action then.
 
 MCP: `emu_media_eject`, `emu_media_insert`, `emu_periph_attach` and
-`emu_periph_detach` (Quick Disk) without the argument `discard_unsaved`
+`emu_periph_detach` (Quick Disk and the Unicard) without the argument `discard_unsaved`
 refuse such an action with the error `Unsaved changes: ...` naming the
 medium, the file and the reason; with `discard_unsaved: true` they discard
 the changes of the medium the command closes and the result has
@@ -659,9 +677,11 @@ Buttons:
   original file again, so open the saved file yourself. A target is
   refused when it is the original or the recovery copy of a medium, a file
   of another inserted medium (floppy, Quick Disk, RAM disk backup, tape,
-  IDE8 image, printer output), a file in the SD card of a connected
-  Unicard, or a file that Save as of another medium wrote during the same
-  quit.
+  IDE8 image, printer output), a file the emulator writes to (the files of
+  a running audio capture including `capture.json`, the PSG write log), a
+  file in the SD card of a connected Unicard (also when the path goes
+  through a link or a directory junction), or a file that Save as of
+  another medium wrote during the same quit.
 - **Cancel quit** (also Esc) - the emulator does not quit, the media stay
   inserted with their changes and the emulation continues (when quitting
   paused it).

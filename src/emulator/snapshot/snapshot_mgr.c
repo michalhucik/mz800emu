@@ -291,6 +291,8 @@ const char *snapshot_result_to_string(en_SNAPSHOT_RESULT result)
         case SNAPSHOT_ERR_EXTERNAL_REF: return "Missing external reference";
         case SNAPSHOT_ERR_NOT_PAUSED:   return "Emulator is not paused";
         case SNAPSHOT_ERR_REPLAY_ACTIVE: return "Not allowed while recording or playing a replay";
+        case SNAPSHOT_ERR_UNSAVED_MEDIA: return "Unsaved changes: the snapshot would close an inserted disk whose changes cannot be saved; "
+                                                "nothing was loaded. Make the file writable (or free disk space) and try again, or eject the disk without saving first";
         default:                        return "Unknown error";
     }
 }
@@ -631,6 +633,29 @@ static void snapshot_reconcile_end(void)
 }
 
 
+/**
+ * @brief Kontrola před načtením: média, která by handlery zavřely, smí zavřít? (rc-save2 F3)
+ *
+ * Handler Quick Disku zavře vložený obraz, když snapshot mění druh
+ * mechaniky (snap_qdisk_load()); dřív bez kontroly a změny, které nešlo
+ * uložit, se ztratily. Kontrola je uloží předem (snap_qdisk_load_precheck())
+ * a načtení odmítne dřív, než se cokoliv změní. Jiná média handlery
+ * nezavírají (diskety snapshot nemění).
+ * @param io Otevřený snapshot.
+ * @return SNAPSHOT_OK, nebo SNAPSHOT_ERR_UNSAVED_MEDIA (nic se nezměnilo).
+ * @pre Emu vlákno v pauze.
+ */
+static en_SNAPSHOT_RESULT snapshot_load_precheck_media(snapshot_io_t *io)
+{
+#if CFG_HWEXT_HAVE_QDISK
+    return snap_qdisk_load_precheck(io);
+#else
+    (void)io;
+    return SNAPSHOT_OK;
+#endif
+}
+
+
 static en_SNAPSHOT_RESULT snapshot_load_through_io(snapshot_io_t *io)
 {
     /* Revize stavu (state_rev.h, Z5): i načtení, které selže uprostřed,
@@ -661,7 +686,12 @@ static en_SNAPSHOT_RESULT snapshot_load_through_io(snapshot_io_t *io)
         g_free(computed);
     }
 
-    /* 4. Vytvořit kontext */
+    /* 4. Média, která by načtení zavřelo, se nejdřív uloží; když to nejde,
+     * nenačte se nic (rc-save2 F3, dřív se zavřela bez kontroly). */
+    result = snapshot_load_precheck_media(io);
+    if (result != SNAPSHOT_OK) return result;
+
+    /* 5. Vytvořit kontext */
     st_SNAPSHOT_CONTEXT ctx = {
         .io = io,
         .format_version = metadata.format_version,
@@ -669,7 +699,7 @@ static en_SNAPSHOT_RESULT snapshot_load_through_io(snapshot_io_t *io)
         .saving = false
     };
 
-    /* 5. Zavolat load handlery všech registrovaných komponent (priorita).
+    /* 6. Zavolat load handlery všech registrovaných komponent (priorita).
      * Handlery médií (fdc, qdisk) při tom sbírají řádky souhrnné zprávy
      * o tom, čím se vložená média liší od médií ze snapshotu
      * (snapshot_media.h); zpráva se ukáže po handlerech, i když načtení

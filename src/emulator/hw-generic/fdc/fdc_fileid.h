@@ -79,6 +79,23 @@ extern "C"
     extern void fdc_fileid_init(st_FDC_FILEID *id, const char *path);
 
     /**
+     * @brief Zjistí identitu adresáře (jako fdc_fileid_init(), i na Windows).
+     *
+     * fdc_fileid_init() na Windows otevírá CreateFileW bez
+     * FILE_FLAG_BACKUP_SEMANTICS, takže adresář číslo souboru nedostane
+     * a porovnává se jen klíčem cesty. Tato varianta adresář otevře
+     * a jeho identitu (svazek, číslo) zjistí; na POSIX je totožná.
+     * Pozná tak tentýž adresář i přes jiný zápis cesty, spojení
+     * (junction) nebo symbolický odkaz.
+     *
+     * @param id   Výstup (vynulovaná nebo vyčištěná struktura).
+     * @param path Cesta k adresáři (UTF-8); NULL nebo "" = prázdná identita.
+     * @post id je platná identita; uvolnit přes fdc_fileid_clear().
+     * @note Bez zámků; sahá na souborový systém (jedno otevření nebo stat).
+     */
+    extern void fdc_fileid_init_dir(st_FDC_FILEID *id, const char *path);
+
+    /**
      * @brief Doplní číslo souboru identitě, která ho nemá (E25b H1).
      *
      * Identita souboru, který při zjištění ještě neexistoval (záloha RAM

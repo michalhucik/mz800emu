@@ -258,6 +258,23 @@ extern void snap_fdc_register(void);
 
 #if CFG_HWEXT_HAVE_QDISK
 extern void snap_qdisk_register(void);
+
+/**
+ * @brief Před načtením snapshotu uloží obraz Quick Disku, který by načtení zavřelo (rc-save2 F3).
+ *
+ * Snapshot, který mění druh mechaniky (obraz uživatele, obraz karty
+ * Unicard, virtuální), vložený obraz zavře (snap_qdisk_load()). Tato
+ * kontrola běží před handlery všech komponent: změny obrazu ze souboru
+ * uloží (qdisk_save_before_release()); když to nejde, načtení odmítne.
+ * Snapshot záznamu vstupů, obraz přehrávání a obraz bez souboru se
+ * nekontrolují (do souboru nepatří).
+ * @param io Otevřený snapshot (čte jen `devices/qdisk.xml`).
+ * @return SNAPSHOT_OK = smí se načíst (i chybějící nebo nečitelný záznam:
+ *         chybu ohlásí handler), SNAPSHOT_ERR_UNSAVED_MEDIA = změny nejde
+ *         uložit, nic se nezměnilo (řádek na stderr).
+ * @pre Emu vlákno v pauze.
+ */
+extern en_SNAPSHOT_RESULT snap_qdisk_load_precheck(snapshot_io_t *io);
 #endif
 
 #if CFG_HWEXT_HAVE_RAMDISK

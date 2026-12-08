@@ -505,7 +505,8 @@ int generic_driver_save_memory ( st_HANDLER *h, char *filename ) {
 #define GENERIC_DRIVER_RESCUE_CMP_CHUNK 65536u
 /** @brief Nejvyšší pořadové číslo `-N` jména kopie v téže sekundě. */
 #define GENERIC_DRIVER_RESCUE_MAX_SEQ 999
-/** @brief Proměnná prostředí testovacího vložení chyby (generic_driver_test_save_fault()). */
+#ifdef MZ800EMU_TEST_HOOKS
+/** @brief Proměnná prostředí testovacího vložení chyby (generic_driver_test_save_fault()); jen s MZ800EMU_TEST_HOOKS. */
 #define GENERIC_DRIVER_SAVE_FAULT_ENV "MZ800EMU_TEST_SAVE_FAULT"
 
 /**
@@ -516,6 +517,7 @@ static const char *const s_save_fault_env_names[GENERIC_DRIVER_SAVE_PHASE_COUNT]
     "rescue_open", "rescue_write", "rescue_flush", "rescue_sync", "rescue_size", "rescue_close",
     "orig_open", "orig_write", "orig_flush", "orig_sync", "orig_truncate", "orig_close",
 };
+#endif
 
 /**
  * @brief Anglické názvy fází pro stderr a důvod selhání (index = en_GENERIC_DRIVER_SAVE_PHASE).
@@ -577,6 +579,10 @@ static int generic_driver_fault_errno ( int def ) {
  *
  * Hodnota `<fáze>[:<počet>]` (generic_driver_test_save_fault()). Aktivní
  * vložení ohlásí na stderr, neznámou hodnotu také (a ignoruje ji).
+ * Proměnnou čte jen build s definicí `MZ800EMU_TEST_HOOKS` (volba CMake
+ * `MZ_TEST_HOOKS`); bez ní funkce jen označí nastavení za načtené a vložení
+ * chyby zůstane vypnuté (pokud ho nenastavil test přes
+ * generic_driver_test_save_fault()).
  * @note Volá ho jen generic_driver_save_memory_safe(): běžný běh mimo
  *       ukládání proměnnou nečte. Bez zámku: první uložení neběží souběžně
  *       ve dvou vláknech (ukládá emu vlákno, při ukončení vlákno ukončení).
@@ -584,6 +590,7 @@ static int generic_driver_fault_errno ( int def ) {
 static void generic_driver_save_fault_init ( void ) {
     if ( s_save_fault_ready ) return;
     s_save_fault_ready = 1;
+#ifdef MZ800EMU_TEST_HOOKS
     const char *v = getenv ( GENERIC_DRIVER_SAVE_FAULT_ENV );
     if ( !v || !v[0] ) return;
     size_t n = strcspn ( v, ":" );
@@ -596,6 +603,7 @@ static void generic_driver_save_fault_init ( void ) {
         };
     };
     fprintf ( stderr, "generic_driver: unknown %s value '%s', ignored\n", GENERIC_DRIVER_SAVE_FAULT_ENV, v );
+#endif
 }
 
 

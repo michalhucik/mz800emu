@@ -321,6 +321,11 @@ def run_mz1500(exe, tmp):
         emu.close()
 
 
+def _hooks_missing():
+    """True = binárka je sestavená bez testovacích háčků (MZ_TEST_HOOKS=OFF, ctest předá 0)."""
+    return os.environ.get("MZ800EMU_TEST_HOOKS_BUILT", "1") == "0"
+
+
 def main():
     emu_test_proc.install(deadline_s=170)
     exe = _find_exe("mz800emu")
@@ -329,10 +334,14 @@ def main():
         return 77
     tmp = Path(tempfile.mkdtemp(prefix="cg_window_"))
     ok = False
+    skipped = _hooks_missing()
     try:
         for name, fn, e in (("nogui", run_no_gui, exe), ("window", run_window, exe),
                             ("pcg700", run_pcg700, _find_exe("mz700emu-pal")),
                             ("mz1500", run_mz1500, _find_exe("mz1500emu"))):
+            if skipped and name != "nogui":
+                print(f"\n=== {name}: SKIP, built without test hooks (MZ_TEST_HOOKS=OFF) ===")
+                continue
             if e is None:
                 print(f"\n=== {name}: binary not found, skipped ===")
                 continue
@@ -344,6 +353,9 @@ def main():
         print(f"FAIL: {e}")
     finally:
         emu_test_proc.tmpdir_finish(tmp, ok)
+    if ok and skipped:
+        print("\nSKIP: built without test hooks (MZ_TEST_HOOKS=OFF), only the part without the exception ran")
+        return 77
     print("\nRESULT:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 

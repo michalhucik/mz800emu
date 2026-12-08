@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 19:08+0100\n"
+"POT-Creation-Date: 2026-12-07 21:47+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Français\n"
@@ -101,8 +101,8 @@ msgstr ""
 "un autre fichier image que celui dont il a été chargé. Réinsérez l'image "
 "pour continuer."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1210
-#: src/emulator/hw-generic/qdisk/qdisk.c:3029
+#: src/emulator/hw-generic/fdc/fdc.c:1212
+#: src/emulator/hw-generic/qdisk/qdisk.c:3032
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -110,7 +110,7 @@ msgstr ""
 "L'image n'a pas été enregistrée : la carte Unicard la conserve sans la "
 "réécrire (carte SD en lecture seule)."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1221
+#: src/emulator/hw-generic/fdc/fdc.c:1223
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the image is also inserted in FDD %d, "
@@ -119,19 +119,19 @@ msgstr ""
 "Le disque de FDD %d n'a pas été enregistré : l'image est aussi insérée dans "
 "FDD %d, qui peut y écrire."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1232
-#: src/emulator/hw-generic/qdisk/qdisk.c:3039
+#: src/emulator/hw-generic/fdc/fdc.c:1234
+#: src/emulator/hw-generic/qdisk/qdisk.c:3042
 msgid "The image was not saved: another medium writes to its file."
 msgstr ""
 "L'image n'a pas été enregistrée : un autre support écrit dans son fichier."
 
-#: src/emulator/hw-generic/fdc/fdc.c:2031
+#: src/emulator/hw-generic/fdc/fdc.c:2033
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "Sélectionnez le fichier image DSK pour FDC%u lecteur FD%d"
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:112
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:126
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:148
 #, c-format
 msgid "The image file %s cannot be opened. The drive keeps its disk."
 msgstr ""
@@ -154,14 +154,14 @@ msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr "L'image est aussi insérée dans FDD %d, qui peut y écrire."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:190
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:217
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:239
 msgid "Another medium writes to this image file, so it stays write-protected."
 msgstr ""
 "Un autre support écrit dans ce fichier image, il reste donc protégé en "
 "écriture."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:192
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:205
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:227
 msgid ""
 "The drive now refers to a different image file than the one it was loaded "
 "from. Re-insert the image to continue."
@@ -174,14 +174,14 @@ msgid "The image file cannot be opened again."
 msgstr "Le fichier image ne peut pas être rouvert."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:196
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:209
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:231
 msgid "The image could not be saved, so the write protection was not changed."
 msgstr ""
 "L'image n'a pas pu être enregistrée, la protection en écriture n'a donc pas "
 "été modifiée."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:198
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:213
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:235
 msgid ""
 "The image file cannot be opened for writing, so the drive stays write-"
 "protected."
@@ -190,7 +190,7 @@ msgstr ""
 "protégé en écriture."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:239
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:267
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:289
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr ""
 "L'image n'a pas pu être enregistrée, le mode de stockage n'a donc pas été "
@@ -214,7 +214,7 @@ msgstr ""
 "autre fichier image que celui dont il a été chargé. Réinsérez l'image pour "
 "continuer."
 
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:201
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:223
 msgid ""
 "The image file cannot be read again, so the drive stays write-protected."
 msgstr ""
@@ -233,7 +233,20 @@ msgstr ""
 "Le disque RAM n'a pas été modifié : le fichier de sauvegarde ne peut pas "
 "être lu."
 
-#: src/emulator/hw-generic/unicard/unicard.c:2478
+#: src/emulator/hw-generic/unicard/unicard.c:1108
+msgid ""
+"The Unicard card is connected, but it did not take over the Quick Disk: the "
+"disk in the drive has changes that cannot be saved. The disk stays in the "
+"drive. Make its file writable (or eject it without saving) and reset the MZ; "
+"the card then inserts its Quick Disk image."
+msgstr ""
+"La carte Unicard est connectée, mais elle n'a pas repris le Quick Disk : le "
+"disque dans le lecteur contient des modifications qui ne peuvent pas être "
+"enregistrées. Le disque reste dans le lecteur. Rendez son fichier "
+"accessible en écriture (ou éjectez-le sans enregistrer) et réinitialisez le "
+"MZ ; la carte insère alors son image Quick Disk."
+
+#: src/emulator/hw-generic/unicard/unicard.c:2727
 msgid "Select SD root directory for Unicard"
 msgstr "Sélectionner le répertoire racine SD pour Unicard"
 
@@ -1537,7 +1550,7 @@ msgstr "Tronquer"
 
 #: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:454
 #: src/ui-imgui/cmt/cmt_window.cpp:4749
-#: src/ui-imgui/devices/media_exit_dialog.cpp:601
+#: src/ui-imgui/devices/media_exit_dialog.cpp:614
 msgid "Save as..."
 msgstr "Enregistrer sous..."
 
@@ -2687,7 +2700,7 @@ msgstr "Propriétés de la cassette"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
 #: src/ui-imgui/debugger/qdisk_window.cpp:349
-#: src/ui-imgui/devices/media_exit_dialog.cpp:784
+#: src/ui-imgui/devices/media_exit_dialog.cpp:797
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
@@ -21214,36 +21227,36 @@ msgstr ""
 "enregistrées : rien n'a été fait et aucune modification n'a été abandonnée. "
 "Recommencez si nécessaire."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:267
+#: src/ui-imgui/devices/media_exit_dialog.cpp:269
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:69
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:821
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:362
 msgid "Quick Disk"
 msgstr "Quick Disk"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:269
+#: src/ui-imgui/devices/media_exit_dialog.cpp:271
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:66
 #, c-format
 msgid "Floppy drive FDD %d"
 msgstr "Lecteur de disquette FDD %d"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:441
+#: src/ui-imgui/devices/media_exit_dialog.cpp:443
 msgid "Save the image as"
 msgstr "Enregistrer l'image sous"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:563
+#: src/ui-imgui/devices/media_exit_dialog.cpp:576
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:171
 msgid "Unknown error"
 msgstr "Erreur inconnue"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:566
+#: src/ui-imgui/devices/media_exit_dialog.cpp:579
 msgid ""
 "The current image was saved to the file below. Open this file next time."
 msgstr ""
 "L'image actuelle a été enregistrée dans le fichier ci-dessous. Ouvrez ce "
 "fichier la prochaine fois."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:575
+#: src/ui-imgui/devices/media_exit_dialog.cpp:588
 msgid ""
 "The current image is complete in the recovery copy below. Open the copy next "
 "time: the original file may be incomplete."
@@ -21251,7 +21264,7 @@ msgstr ""
 "L'image actuelle est complète dans la copie de récupération ci-dessous. "
 "Ouvrez la copie la prochaine fois : le fichier d'origine peut être incomplet."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:579
+#: src/ui-imgui/devices/media_exit_dialog.cpp:592
 msgid ""
 "The current data could not be saved anywhere. The recovery copy below holds "
 "an older state from an earlier failed save."
@@ -21260,52 +21273,54 @@ msgstr ""
 "récupération ci-dessous contient un état plus ancien issu d'un "
 "enregistrement précédent qui a échoué."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:584
+#: src/ui-imgui/devices/media_exit_dialog.cpp:597
 msgid "The current data could not be saved anywhere and no copy exists."
 msgstr ""
 "Les données actuelles n'ont pu être enregistrées nulle part et aucune copie "
 "n'existe."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:594
+#: src/ui-imgui/devices/media_exit_dialog.cpp:607
 #, c-format
 msgid "Save as failed: %s"
 msgstr "Échec de l'enregistrement sous : %s"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:631
-#: src/ui-imgui/devices/media_exit_dialog.cpp:699
+#: src/ui-imgui/devices/media_exit_dialog.cpp:644
+#: src/ui-imgui/devices/media_exit_dialog.cpp:712
 msgid "Quitting"
 msgstr "Fermeture"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:642
-#: src/ui-imgui/devices/media_exit_dialog.cpp:832
+#: src/ui-imgui/devices/media_exit_dialog.cpp:655
+#: src/ui-imgui/devices/media_exit_dialog.cpp:845
 msgid "Cancel quit"
 msgstr "Annuler la fermeture"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:646
+#: src/ui-imgui/devices/media_exit_dialog.cpp:659
 msgid ""
 "The replay playback could not be stopped, so the emulator cannot save the "
 "disk images and quit yet."
-msgstr "La lecture du replay n'a pas pu être arrêtée : l'émulateur ne peut donc pas encore enregistrer les images disque et quitter."
+msgstr ""
+"La lecture du replay n'a pas pu être arrêtée : l'émulateur ne peut donc pas "
+"encore enregistrer les images disque et quitter."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:650
-#: src/ui-imgui/devices/media_exit_dialog.cpp:836
+#: src/ui-imgui/devices/media_exit_dialog.cpp:663
+#: src/ui-imgui/devices/media_exit_dialog.cpp:849
 msgid "Retry"
 msgstr "Réessayer"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:726
-#: src/ui-imgui/devices/media_exit_dialog.cpp:967
+#: src/ui-imgui/devices/media_exit_dialog.cpp:739
+#: src/ui-imgui/devices/media_exit_dialog.cpp:980
 msgid "Saving disk images..."
 msgstr "Enregistrement des images disque..."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:751
+#: src/ui-imgui/devices/media_exit_dialog.cpp:764
 msgid "Stopping replay playback..."
 msgstr "Arrêt de la lecture du replay..."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:764
+#: src/ui-imgui/devices/media_exit_dialog.cpp:777
 msgid "Disk images not saved"
 msgstr "Images disque non enregistrées"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:778
+#: src/ui-imgui/devices/media_exit_dialog.cpp:791
 msgid ""
 "The emulator could not save these disk images to their files. Choose what to "
 "do before it quits."
@@ -21313,36 +21328,36 @@ msgstr ""
 "L'émulateur n'a pas pu enregistrer ces images disque dans leurs fichiers. "
 "Choisissez quoi faire avant de quitter."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:784
+#: src/ui-imgui/devices/media_exit_dialog.cpp:797
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
 #: src/ui-imgui/message/message_window.cpp:199
 msgid "Error"
 msgstr "Erreur"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:784
+#: src/ui-imgui/devices/media_exit_dialog.cpp:797
 msgid "Data"
 msgstr "Données"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:784
+#: src/ui-imgui/devices/media_exit_dialog.cpp:797
 msgid "Recovery copy"
 msgstr "Copie de récupération"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:784
+#: src/ui-imgui/devices/media_exit_dialog.cpp:797
 msgid "Saved as"
 msgstr "Enregistré sous"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:815
+#: src/ui-imgui/devices/media_exit_dialog.cpp:828
 msgid "All images are saved in other files. Open those files next time."
 msgstr ""
 "Toutes les images sont enregistrées dans d'autres fichiers. Ouvrez ces "
 "fichiers la prochaine fois."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:820
+#: src/ui-imgui/devices/media_exit_dialog.cpp:833
 msgid "Quit anyway loses the changes that have no complete copy."
 msgstr ""
 "Quitter quand même perd les modifications qui n'ont pas de copie complète."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:825
+#: src/ui-imgui/devices/media_exit_dialog.cpp:838
 msgid ""
 "Quit anyway keeps the recovery copies: open them next time instead of the "
 "original files."
@@ -21350,15 +21365,15 @@ msgstr ""
 "Quitter quand même conserve les copies de récupération : ouvrez-les la "
 "prochaine fois à la place des fichiers d'origine."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:835
+#: src/ui-imgui/devices/media_exit_dialog.cpp:848
 msgid "Quit anyway"
 msgstr "Quitter quand même"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:850
+#: src/ui-imgui/devices/media_exit_dialog.cpp:863
 msgid "Quit"
 msgstr "Quitter"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:939
+#: src/ui-imgui/devices/media_exit_dialog.cpp:952
 msgid "Saving the disk image..."
 msgstr "Enregistrement de l'image disque..."
 

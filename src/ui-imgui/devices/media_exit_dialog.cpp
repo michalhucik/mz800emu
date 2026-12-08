@@ -126,10 +126,12 @@ static bool s_dialog_open = false;
  * přetékat přes spodní okraj okna.
  */
 static int s_center_frames = 0;
+#ifdef MZ800EMU_TEST_HOOKS
 /** @brief Soubor příkazu GUI testů (MEDIA_EXIT_DIALOG_TEST_ENV), NULL = vypnuto. */
 static char *s_cmd_file = NULL;
 /** @brief true = proměnná MEDIA_EXIT_DIALOG_TEST_ENV už přečtena. */
 static bool s_cmd_file_read = false;
+#endif
 
 #ifdef MZTEST_HEADLESS
 /** @brief [test] Volba pro příští kreslení dialogu. */
@@ -458,6 +460,9 @@ static void mxd_open_chooser(int item)
 /**
  * @brief Příkaz GUI testu ze souboru MEDIA_EXIT_DIALOG_TEST_ENV (jen při otevřeném dialogu).
  *
+ * Jen v buildu s definicí MZ800EMU_TEST_HOOKS (volba CMake MZ_TEST_HOOKS);
+ * bez ní proměnnou nečte a vždy vrátí false (distribuce za uživatele nevolí).
+ *
  * @param pick Výstup: tlačítko (MXD_PICK_*, MXD_PICK_NONE = nic).
  * @param item Výstup: položka pro saveas.
  * @param path Výstup: cesta pro saveas (g_free volajícího, NULL u jiných příkazů).
@@ -465,6 +470,13 @@ static void mxd_open_chooser(int item)
  */
 static bool mxd_read_command(int *pick, int *item, char **path)
 {
+#ifndef MZ800EMU_TEST_HOOKS
+    /* Build bez testovacích háčků (distribuce): proměnnou nečíst, nic nevolit. */
+    (void)pick;
+    (void)item;
+    (void)path;
+    return false;
+#else
     if (!s_cmd_file_read)
     {
         s_cmd_file_read = true;
@@ -506,6 +518,7 @@ static bool mxd_read_command(int *pick, int *item, char **path)
     fprintf(stderr, "[EXIT] test command '%s'%s\n", text, *pick ? "" : " ignored");
     g_free(text);
     return *pick != 0;
+#endif
 }
 
 

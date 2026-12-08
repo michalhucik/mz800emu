@@ -326,6 +326,17 @@ extern "C"
     extern bool psg_write_log_is_enabled(void);
 
     /**
+     * @brief Cesta souboru, do kterého právě zapisuje write log (rc-save2 F4).
+     *
+     * Pro kontrolu cíle "Save as" při ukončení (media_exit.c): soubor, do
+     * kterého emulátor dál zapisuje, se nesmí přepsat obrazem média.
+     *
+     * @return Kopie cesty (g_strdup(), volající uvolní g_free()), NULL = log vypnutý.
+     * @note Libovolné vlákno (bere mutex logu).
+     */
+    extern char *psg_write_log_dup_path(void);
+
+    /**
      * @brief Vrací počet řádků zapsaných od posledního enable.
      *
      * Pro UI status indikátor. Atomic snapshot; bezpečné z UI vlákna.

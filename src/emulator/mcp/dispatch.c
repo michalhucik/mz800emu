@@ -11575,10 +11575,11 @@ static en_DBGAPI_PERIPH_KIND _parse_periph_kind(const char *s) {
  *   (`warning` jen když je: u připojení karty Unicard, když karta obraz
  *   RAM disku kvůli druhému zapisovateli odmítla nebo RAM disk ustoupil,
  *   E25c K2). Argument `discard_unsaved` (bool, výchozí false): změna
- *   Quick Disku, která by zavřela obraz se změnami, jež nejde uložit, se
- *   bez něj odmítne (chyba "Unsaved changes: ..."), s ním změny zahodí;
+ *   Quick Disku nebo karty Unicard, která by zavřela obraz se změnami, jež
+ *   nejde uložit (Quick Disk, u karty i obrazy karty v mechanikách FDD),
+ *   se bez něj odmítne (chyba "Unsaved changes: ..."), s ním změny zahodí;
  *   s argumentem nese odpověď `discarded_unsaved` (seznam jmen zahozených
- *   médií, jen Quick Disk).
+ *   médií).
  */
 static en_MCP_DISPATCH_RESULT _handle_periph_common(const st_JSONL_MESSAGE *req,
                                                      char **out_response,
@@ -11678,7 +11679,8 @@ static en_MCP_DISPATCH_RESULT _handle_periph_common(const st_JSONL_MESSAGE *req,
                 msg = "Peripheral not available in this build";
                 break;
             case -13:
-                /* Quick Disk: změny obrazu nejde uložit, nic se nezměnilo */
+                /* Quick Disk, karta Unicard: změny obrazu nejde uložit,
+                 * nic se nezměnilo */
                 msg = param.out_warning[0] ? param.out_warning : "Unsaved changes cannot be saved";
                 break;
             default:
@@ -17497,7 +17499,7 @@ en_MCP_DISPATCH_RESULT mcp_dispatch_build_stalled_response(int64_t req_id,
 }
 
 
-#ifndef MZ800EMU_MCP_TEST_BUILD
+#if !defined(MZ800EMU_MCP_TEST_BUILD) && defined(MZ800EMU_TEST_HOOKS)
 /**
  * @brief Testovací háček: jednou pozdrží zpracování vybraného příkazu.
  *
@@ -17508,7 +17510,9 @@ en_MCP_DISPATCH_RESULT mcp_dispatch_build_stalled_response(int64_t req_id,
  * (dbgapi_test_arm_dispatch_stall()) na příslušný dbgapi příkaz; emu
  * vlákno pak uprostřed jeho dispatch spí. Jednorázové. Slouží jen
  * regresnímu testu tests/mcp/test_mcp_busy_stall.py, v běžném provozu
- * proměnné nejsou nastavené a háček nic nedělá.
+ * proměnné nejsou nastavené a háček nic nedělá. Zkompiluje se jen
+ * s volbou MZ_TEST_HOOKS (define MZ800EMU_TEST_HOOKS), distribuční build
+ * ho nemá.
  *
  * @param entry Záznam dispatch tabulky právě zpracovávaného příkazu.
  */
@@ -17602,7 +17606,7 @@ en_MCP_DISPATCH_RESULT mcp_dispatch_request(const st_JSONL_MESSAGE *req,
 
     for (size_t i = 0; g_cmd_map[i].name != NULL; i++) {
         if (strcmp(g_cmd_map[i].name, cmd_name) == 0) {
-#ifndef MZ800EMU_MCP_TEST_BUILD
+#if !defined(MZ800EMU_MCP_TEST_BUILD) && defined(MZ800EMU_TEST_HOOKS)
             _test_hook_maybe_arm_stall(&g_cmd_map[i]);
 #endif
             /* Revize stavu (state_rev.h): nástroje, které mění stav stroje
@@ -17650,7 +17654,7 @@ en_MCP_DISPATCH_RESULT mcp_dispatch_request(const st_JSONL_MESSAGE *req,
                                      MCP_DISPATCH_EMU_ERROR, out_response);
             }
             en_MCP_DISPATCH_RESULT rc = g_cmd_map[i].handler(req, out_response);
-#ifndef MZ800EMU_MCP_TEST_BUILD
+#if !defined(MZ800EMU_MCP_TEST_BUILD) && defined(MZ800EMU_TEST_HOOKS)
             _test_hook_maybe_cfg_save(&g_cmd_map[i]);
 #endif
             if (s_submit_track.rev_failed) {

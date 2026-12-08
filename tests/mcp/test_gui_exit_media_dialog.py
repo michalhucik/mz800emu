@@ -298,7 +298,15 @@ def case_retry(w32, exe, tmp, fails):
         print(gui.text()[-3000:])
 
 
+
+def _hooks_missing():
+    """True = binárka je bez testovacích háčků (MZ800EMU_TEST_HOOKS_BUILT=0 z CMake, volba MZ_TEST_HOOKS OFF)."""
+    return os.environ.get("MZ800EMU_TEST_HOOKS_BUILT", "1") == "0"
+
 def main():
+    if _hooks_missing():
+        print("SKIP: built without test hooks (MZ_TEST_HOOKS=OFF)")
+        return 77
     emu_test_proc.install(deadline_s=170)
     if os.environ.get("MZ_GUI_TESTS") != "1":
         print("SKIP: GUI test (opens a window); set MZ_GUI_TESTS=1 to run")

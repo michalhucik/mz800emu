@@ -674,11 +674,14 @@ static const char *replay_event_from_json(JsonObject *o, st_REPLAY_EVENT *ev, bo
  * @brief Strop součtu dat `unicard_net` pro jedno načtení.
  *
  * REPLAY_UNICARD_NET_LOAD_LIMIT, nebo kladné číslo z proměnné prostředí
- * `MZ800EMU_REPLAY_UNICARD_NET_LOAD_LIMIT` (testy).
+ * `MZ800EMU_REPLAY_UNICARD_NET_LOAD_LIMIT` (testy; jen s volbou
+ * MZ_TEST_HOOKS, define MZ800EMU_TEST_HOOKS, distribuce má vždy
+ * REPLAY_UNICARD_NET_LOAD_LIMIT).
  * @return Strop v bajtech.
  */
 static uint64_t replay_unicard_net_load_limit(void)
 {
+#ifdef MZ800EMU_TEST_HOOKS
     const char *s = g_getenv("MZ800EMU_REPLAY_UNICARD_NET_LOAD_LIMIT");
     if (s && *s)
     {
@@ -686,6 +689,7 @@ static uint64_t replay_unicard_net_load_limit(void)
         guint64 v = g_ascii_strtoull(s, &end, 10);
         if (end && *end == '\0' && v > 0) return v;
     };
+#endif
     return REPLAY_UNICARD_NET_LOAD_LIMIT;
 }
 

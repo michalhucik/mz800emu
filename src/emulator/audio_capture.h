@@ -477,6 +477,21 @@ bool audio_capture_stop(void);
 void audio_capture_get_status(st_AUDIO_CAPTURE_STATUS *out);
 
 /**
+ * @brief Soubory, do kterých běžící zachycení zapisuje (rc-save2 F4).
+ *
+ * Pro kontrolu cíle "Save as" při ukončení (media_exit.c): soubor, do
+ * kterého emulátor dál zapisuje nebo ho při konci zachycení zapíše,
+ * se nesmí přepsat obrazem média. Zvolené výstupy (events.csv,
+ * psg_writes.csv, reference.wav, sdl.wav) a capture.json, který vzniká
+ * při konci zachycení, vždy ve složce zachycení.
+ *
+ * @return Pole úplných cest zakončené NULL (g_strfreev()); prázdné pole,
+ *         když zachycení neběží ani nečeká nebo nemá složku (jen paměť).
+ * @note Libovolné vlákno (bere zámek modulu).
+ */
+char **audio_capture_dup_output_paths(void);
+
+/**
  * @brief Háček: změna výstupní úrovně zvukového kanálu (volá audio_changed()).
  * @param src_id Index kanálu (0 = CTC0, 1..4 = PSG0, 5..8 = PSG1).
  * @param value  Nová hodnota zvukového logu 0..31 (16..30 = výchylka 0,49 stupně value - 15,

@@ -220,13 +220,17 @@ compatibility and does **not** mean the ID is unknown.
   images not saved at exit" (exit code 5, `unsaved_media`). Fix the cause and
   repeat, or pass `discard_unsaved: true`: only the changes of the
   medium the command closes (the slot's drive, the Quick Disk for
-  `periph`) are discarded, stderr gets a line and the result has
+  `periph` kind `qd`, the user's Quick Disk or the card's floppy images for
+  `periph` kind `unicard`) are discarded, stderr gets a line and the result has
   `discarded_unsaved`, the list of discarded media (`["FDD 0"]`,
   `["Quick Disk"]`; `[]` = the changes could be saved after all, nothing
   was lost; the key is present whenever the argument was given). The
   discard applies to the medium inserted when the command runs (an image
   inserted by an earlier command included). `discard_unsaved`
-  that is not a boolean is a parameter error. `emu_media_insert` over an
+  that is not a boolean is a parameter error. Starting a replay playback and loading
+  a snapshot that changes the Quick Disk type are refused the same way
+  (the error contains `Unsaved changes:`, nothing changes); they take no
+  `discard_unsaved` - eject the image first or fix the cause. `emu_media_insert` over an
   inserted image also checks that the new file can be opened; when the
   file exists but cannot be opened, it fails with `... cannot be opened;
   the drive keeps its disk.` and nothing changes (a file that opens but

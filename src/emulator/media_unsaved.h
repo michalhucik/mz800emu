@@ -91,7 +91,7 @@ extern "C"
         MEDIA_UNSAVED_ACTION_EJECT = 0,     /**< Vysunutí obrazu ("Eject without saving"). */
         MEDIA_UNSAVED_ACTION_REPLACE,       /**< Vložení jiného obrazu přes vložený ("Replace without saving"). */
         MEDIA_UNSAVED_ACTION_DISCONNECT,    /**< Odpojení nebo přepnutí zařízení ("Disconnect without saving"). */
-        MEDIA_UNSAVED_ACTION_CHANGE         /**< Změna nastavení RAM disku ("Change without saving"). */
+        MEDIA_UNSAVED_ACTION_CHANGE         /**< Změna nastavení RAM disku, připojení karty Unicard, změna jejího firmwaru nebo SD root ("Change without saving"). */
     } en_MEDIA_UNSAVED_ACTION;
 
     /** @brief Počet čísel médií jednoho druhu (0 až 30, jako bity masky st_MEDIA_UNSAVED_ALLOW). */
@@ -268,13 +268,16 @@ extern "C"
      *
      * Provedený zásah (@p committed) zapíše o každém zahozeném médiu řádek
      * na stderr (médium, soubor, důvod). Odmítnutý zásah nezměnil nic
-     * (fáze 2 neproběhla), proto řádky nepíše a vrátí 0.
+     * (fáze 2 neproběhla), proto řádky nepíše, vrátí příznaky neuložených
+     * změn vynulované přes media_unsaved_discard_clear_updated() u médií,
+     * která zůstala vložená (generace beze změny), a vrátí 0.
      *
      * @param committed true = zásah proběhl (výsledek 0).
      * @return Počet médií, jejichž změny zásah zahodil (0 = nic se neztratilo).
      * @pre Vlákno, které volalo media_unsaved_discard_begin().
      * @post Seznam zahozených médií platí do příštího begin
      *       (media_unsaved_discarded_get()); bez @p committed je prázdný.
+     *       Seznam vynulovaných příznaků je prázdný.
      */
     int media_unsaved_discard_end(bool committed);
 
@@ -286,6 +289,26 @@ extern "C"
      * @return true = položka existuje.
      */
     bool media_unsaved_discarded_get(int i, en_MEDIA_UNSAVED_KIND *kind, int *index);
+
+    /**
+     * @brief Vrátí zahození médií, která zásah nakonec nezavřel (revize rc-save2 R3).
+     *
+     * Kontrola před uvolněním (`*_save_before_release()`) při souhlasu se
+     * zahozením vynuluje příznak změn dřív, než se ví, zda se médium
+     * opravdu zavře. Zásah, který skončí úspěchem, ale médium nechá vložené
+     * (karta Unicard se po změně firmwaru nebo kořene SD znovu nepřipojila
+     * a Quick Disk uživatele nepřevzala), zavolá tuto funkci: médium se
+     * stejnou generací jako při vynulování dostane příznak zpět, vypadne ze
+     * seznamu zahozených (media_unsaved_discarded_get(), MCP
+     * `discarded_unsaved`) a stderr dostane řádek. Zavřené nebo vyměněné
+     * médium (jiná generace) zůstane zahozené.
+     *
+     * @return Počet médií, jejichž změny zůstaly.
+     * @pre Vlákno zásahu; mimo režim zahození nic nedělá (vrátí 0).
+     * @post Volat smí kdykoli během zásahu i opakovaně; vrácená média už
+     *       nejsou v seznamu vynulovaných příznaků.
+     */
+    int media_unsaved_discard_keep_unreleased(void);
 
     /**
      * @brief Běží zásah s výslovným zahozením?
@@ -326,6 +349,29 @@ extern "C"
      * @return true = při výslovném zahození médium změny už zahodilo.
      */
     bool media_unsaved_discarded(en_MEDIA_UNSAVED_KIND kind, int index);
+
+    /**
+     * @brief Zahodí příznak neuložených změn média až do rozhodnutí o zásahu.
+     *
+     * Volá médium po media_unsaved_discard_failed() místo přímého vynulování
+     * svého příznaku (`memspec.updated`): příznak vynuluje hned (zavření
+     * v témže zásahu změny neuloží), ale zapamatuje si médium, jeho generaci
+     * (media_unsaved_generation()) a adresu příznaku. Když zásah skončí
+     * odmítnutím (media_unsaved_discard_end() bez `committed`) a médium je
+     * stále totéž vložení (generace beze změny), příznak vrátí na 1: odmítnutý
+     * zásah nesmí změny tiše zahodit (obraz zůstal vložený a jinak by se při
+     * pozdějším zavření neuložil ani neukázal v dialogu). Médium, které zásah
+     * mezitím zavřel nebo vyměnil (jiná generace), se nevrací.
+     *
+     * @param kind    Médium.
+     * @param index   Číslo média.
+     * @param updated Příznak neuložených změn média (NULL = nic). Musí žít,
+     *                dokud médium drží totéž vložení (struktura mechaniky).
+     * @pre Vlákno zásahu. Mimo zásah se zahozením (media_unsaved_discarding()
+     *      false) jen vynuluje příznak a nic si nepamatuje.
+     * @post `*updated` == 0.
+     */
+    void media_unsaved_discard_clear_updated(en_MEDIA_UNSAVED_KIND kind, int index, int *updated);
 
     /** @brief Podadresář profilu pro náhradní obnovovací kopie médií (media_unsaved_rescue_dir()). */
 #define MEDIA_UNSAVED_RESCUE_SUBDIR "rescue"

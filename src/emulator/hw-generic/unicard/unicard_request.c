@@ -15,11 +15,33 @@
 #include "emulator/mzarch/mzarch_platform.h"
 
 
-/** @brief Zásah: připojení (i[0] 0/1). */
+/**
+ * @brief Výsledek zásahu podle odmítnutí kartou kvůli neuložitelným změnám (rc-save2 F3).
+ *
+ * Karta odmítla uvolnit médium, jehož změny nejde uložit
+ * (unicard_take_refused_unsaved()): zásah se hlásí jako odmítnutý
+ * a GUI nabídne dialog "... without saving" (device_request_refuse_unsaved());
+ * zásah zařazený znovu se souhlasem změny zahodí a proběhne.
+ * @param action MEDIA_UNSAVED_ACTION_DISCONNECT u odpojení karty,
+ *               MEDIA_UNSAVED_ACTION_CHANGE u připojení, změny firmwaru
+ *               a SD root (tlačítko dialogu).
+ * @return 0 = zásah proběhl, -1 = odmítnut kvůli neuložitelným změnám.
+ * @pre Emu vlákno uvnitř funkce zásahu, hned po volání funkce karty.
+ */
+static int unicard_request_unsaved_result(en_MEDIA_UNSAVED_ACTION action)
+{
+    if (!unicard_take_refused_unsaved()) return 0;
+    device_request_refuse_unsaved(action);
+    return -1;
+}
+
+
+/** @brief Zásah: připojení (i[0] 0/1); médium se změnami, které nejde uložit, ho odmítne. */
 static int unicard_request_exec_set_connected(const st_DEVICE_REQ_ARGS *a)
 {
+    (void) unicard_take_refused_unsaved();   /* jen výsledek tohoto zásahu (revize R2) */
     unicard_set_connected(a->i[0] ? UNICARD_CONNECTION_CONNECTED : UNICARD_CONNECTION_DISCONNECTED);
-    return 0;
+    return unicard_request_unsaved_result(a->i[0] ? MEDIA_UNSAVED_ACTION_CHANGE : MEDIA_UNSAVED_ACTION_DISCONNECT);
 }
 
 
@@ -32,13 +54,14 @@ uint32_t unicard_request_set_connected(int connected)
 }
 
 
-/** @brief Zásah: připojení bez kontroly runtime. */
+/** @brief Zásah: připojení bez kontroly runtime (odmítnutí kvůli neuloženým změnám jako u připojení). */
 static int unicard_request_exec_connect_bypass(const st_DEVICE_REQ_ARGS *a)
 {
     (void)a;
+    (void) unicard_take_refused_unsaved();   /* jen výsledek tohoto zásahu (revize R2) */
     unicard_bypass_runtime_check_once();
     unicard_set_connected(UNICARD_CONNECTION_CONNECTED);
-    return 0;
+    return unicard_request_unsaved_result(MEDIA_UNSAVED_ACTION_CHANGE);
 }
 
 
@@ -48,11 +71,12 @@ uint32_t unicard_request_connect_bypass_check(void)
 }
 
 
-/** @brief Zásah: firmware (str identifikátor z registru). */
+/** @brief Zásah: firmware (str identifikátor z registru); odmítnutí kvůli neuloženým změnám jako u připojení. */
 static int unicard_request_exec_set_fw(const st_DEVICE_REQ_ARGS *a)
 {
+    (void) unicard_take_refused_unsaved();   /* jen výsledek tohoto zásahu (revize R2) */
     unicard_set_fw(unicard_fw_find(a->str));
-    return 0;
+    return unicard_request_unsaved_result(MEDIA_UNSAVED_ACTION_CHANGE);
 }
 
 
@@ -196,11 +220,12 @@ uint32_t unicard_request_set_net_rule(const char *key, const char *value)
 }
 
 
-/** @brief Zásah: SD root (str adresář). */
+/** @brief Zásah: SD root (str adresář); odmítnutí kvůli neuloženým změnám jako u připojení. */
 static int unicard_request_exec_set_sd_root(const st_DEVICE_REQ_ARGS *a)
 {
+    (void) unicard_take_refused_unsaved();   /* jen výsledek tohoto zásahu (revize R2) */
     unicard_apply_sd_root(a->str);
-    return 0;
+    return unicard_request_unsaved_result(MEDIA_UNSAVED_ACTION_CHANGE);
 }
 
 
@@ -228,13 +253,14 @@ static int unicard_request_exec_reinit_default(const st_DEVICE_REQ_ARGS *a)
 }
 
 
-/** @brief Zásah: reinicializace pro zvolený firmware a po úspěchu připojení. */
+/** @brief Zásah: reinicializace pro zvolený firmware a po úspěchu připojení (odmítnutí kvůli neuloženým změnám jako u připojení). */
 static int unicard_request_exec_reinit_connect(const st_DEVICE_REQ_ARGS *a)
 {
     (void)a;
+    (void) unicard_take_refused_unsaved();   /* jen výsledek tohoto zásahu (revize R2) */
     if (EXIT_SUCCESS != unicard_reinit_sd_for_current_fw()) return -1;
     unicard_set_connected(UNICARD_CONNECTION_CONNECTED);
-    return 0;
+    return unicard_request_unsaved_result(MEDIA_UNSAVED_ACTION_CHANGE);
 }
 
 

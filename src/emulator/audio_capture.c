@@ -1481,6 +1481,23 @@ bool audio_capture_frame_range(en_AUDIO_CAPTURE_STREAM stream, uint64_t first, u
 }
 
 
+char **audio_capture_dup_output_paths(void)
+{
+    GPtrArray *a = g_ptr_array_new();
+    g_mutex_lock(&s_mutex);
+    if ((s_ac.pending || s_ac.active) && s_ac.dir[0]) {
+        if (s_ac.params.events) g_ptr_array_add(a, g_build_filename(s_ac.dir, "events.csv", NULL));
+        if (s_ac.params.psg_writes) g_ptr_array_add(a, g_build_filename(s_ac.dir, "psg_writes.csv", NULL));
+        if (s_ac.params.reference_wav) g_ptr_array_add(a, g_build_filename(s_ac.dir, "reference.wav", NULL));
+        if (s_ac.params.sdl_wav) g_ptr_array_add(a, g_build_filename(s_ac.dir, "sdl.wav", NULL));
+        g_ptr_array_add(a, g_build_filename(s_ac.dir, "capture.json", NULL));
+    }
+    g_mutex_unlock(&s_mutex);
+    g_ptr_array_add(a, NULL);
+    return (char **) g_ptr_array_free(a, FALSE);
+}
+
+
 void audio_capture_stream_copy_clear(st_AUDIO_CAPTURE_STREAM_COPY *c)
 {
     g_free(c->data);

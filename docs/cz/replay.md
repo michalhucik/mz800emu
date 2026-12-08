@@ -377,6 +377,12 @@ nastavení; vložená páska se vloží znovu od začátku s rychlostmi bloků
 jako před přehráním. Když se soubor pásky během přehrání na disku změnil
 (má jiné bloky), rychlosti se nevrátí a okno Virtual CMT ukáže varování.
 
+Před přehráním emulátor uloží neuložené změny vložených disket a Quick
+Disku do jejich souborů. Když to nejde (soubor jen pro čtení, plný disk),
+přehrávání se nespustí a emulátor ohlásí chybu `Unsaved changes: ...`
+s médiem, souborem a důvodem; obraz i změny zůstanou (viz README.md, oddíl
+Neuložitelné změny).
+
 Uložená média jednoho záznamu mohou mít dohromady nejvýš 64 MB. Větší
 obraz (typicky disk IDE8) se uloží jen jako hash SHA-256 a záznam dostane
 varování; přehrání pak potřebuje vložený stejný obraz (ověří hash, jinak

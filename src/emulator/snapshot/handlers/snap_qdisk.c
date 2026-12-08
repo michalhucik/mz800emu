@@ -231,6 +231,34 @@ static en_SNAPSHOT_RESULT snap_qdisk_save(st_SNAPSHOT_CONTEXT *ctx)
 }
 
 
+en_SNAPSHOT_RESULT snap_qdisk_load_precheck(snapshot_io_t *io)
+{
+    if (!io || snapshot_media_is_replay_load() || g_qdisk.replay_image) return SNAPSHOT_OK;
+    if (!g_qdisk.handler_valid || !g_qdisk.file_backed) return SNAPSHOT_OK;
+    if (!snapshot_io_entry_exists(io, "devices/qdisk.xml")) return SNAPSHOT_OK;
+
+    /* Typ mechaniky ze snapshotu; chybu čtení nebo XML ohlásí až
+     * snap_qdisk_load() (tady by se nic nezměnilo). */
+    char *xml = NULL;
+    if (snapshot_io_read_xml(io, "devices/qdisk.xml", &xml) != SNAPSHOT_OK) return SNAPSHOT_OK;
+    snapshot_xml_reader_t *r = snapshot_xml_reader_new(xml);
+    g_free(xml);
+    if (!r) return SNAPSHOT_OK;
+    unsigned snap_type = g_qdisk.type;
+    if (snapshot_xml_enter_element(r, "qdisk_state")) snapshot_xml_read_uint(r, "type", &snap_type);
+    snapshot_xml_reader_free(r);
+
+    /* stejná podmínka jako zavření v snap_qdisk_load() */
+    const bool kind_changed = (g_qdisk.type != snap_type)
+                              && (snap_qdisk_type_has_image(g_qdisk.type) || snap_qdisk_type_has_image(snap_type));
+    if (!kind_changed) return SNAPSHOT_OK;
+    if (qdisk_save_before_release()) return SNAPSHOT_OK;
+    SNAP_ERR("qdisk", "the snapshot changes the Quick Disk drive type, but the inserted image '%s' has changes "
+             "that cannot be saved; nothing was loaded", g_qdisk.filename);
+    return SNAPSHOT_ERR_UNSAVED_MEDIA;
+}
+
+
 /**
  * @brief Načte stav Quick Disku; vložené médium zůstává beze změny.
  *

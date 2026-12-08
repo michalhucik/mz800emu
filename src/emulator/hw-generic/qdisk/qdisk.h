@@ -513,9 +513,12 @@ extern "C"
      * který obraz zavírá, proto volá tuto funkci dřív: uloží změny
      * (qdisk_sync_drive()) a když to nejde, zásah se odmítne a obraz
      * i změny zůstanou. Při výslovném zahození (media_unsaved_discarding())
-     * mechanika změny, které uložit nejde, zahodí (`memspec.updated` = 0,
-     * řádek na stderr přes media_unsaved_discard_failed()) a zavření je už
-     * neukládá.
+     * mechanika změny, které uložit nejde, zahodí (`memspec.updated` = 0
+     * přes media_unsaved_discard_clear_updated(), řádek na stderr přes
+     * media_unsaved_discard_failed()) a zavření je už neukládá. Když zásah
+     * potom neproběhne (výsledek nenulový) a obraz zůstane vložený,
+     * media_unsaved_discard_end() příznak změn vrátí: odmítnutý zásah
+     * změny nezahodí.
      *
      * @return 1 = obraz smí zavřít (uloženo, nebylo co ukládat, bez obrazu,
      *         zahozeno); 0 = změny nejde uložit, zásah odmítnout (poslední

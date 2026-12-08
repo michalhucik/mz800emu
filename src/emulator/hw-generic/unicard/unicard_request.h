@@ -13,6 +13,14 @@
  * Výsledek reinicializace ohlásí UI podle názvu zásahu
  * (UNICARD_REQUEST_NAME_*) a návratu `rc` (0 = úspěch).
  *
+ * Připojení, odpojení, změna firmwaru a SD root, které by uvolnily médium
+ * se změnami, jež nejde uložit (unicard_take_refused_unsaved()), skončí
+ * `rc` -1 s odmítnutím kvůli neuloženým změnám
+ * (device_request_refuse_unsaved(), dialog "Disconnect without saving" u
+ * odpojení, jinak "Change without saving");
+ * zásah zařazený znovu se souhlasem (device_request_submit_discard())
+ * změny zahodí a proběhne (rc-save2 F3).
+ *
  * Všechny funkce: libovolné vlákno (typicky UI), nečekají na provedení,
  * vrací pořadové číslo zásahu (device_request_submit()), 0 = nezařazeno.
  */

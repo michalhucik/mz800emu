@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 19:08+0100\n"
+"POT-Creation-Date: 2026-12-07 21:47+0100\n"
 "PO-Revision-Date: 2026-03-11 21:00+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -101,8 +101,8 @@ msgstr ""
 "Disk v mechanike FDD %d nebol uložený: mechanika teraz odkazuje na iný súbor "
 "obrazu, než z ktorého bol načítaný. Na pokračovanie vložte obraz znova."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1210
-#: src/emulator/hw-generic/qdisk/qdisk.c:3029
+#: src/emulator/hw-generic/fdc/fdc.c:1212
+#: src/emulator/hw-generic/qdisk/qdisk.c:3032
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -110,7 +110,7 @@ msgstr ""
 "Obraz sa neuložil: drží ho karta Unicard, ktorá ho späť nezapisuje (karta SD "
 "len na čítanie)."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1221
+#: src/emulator/hw-generic/fdc/fdc.c:1223
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the image is also inserted in FDD %d, "
@@ -119,18 +119,18 @@ msgstr ""
 "Disk v mechanike FDD %d nebol uložený: obraz je vložený aj v mechanike FDD "
 "%d, ktorá doň môže zapisovať."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1232
-#: src/emulator/hw-generic/qdisk/qdisk.c:3039
+#: src/emulator/hw-generic/fdc/fdc.c:1234
+#: src/emulator/hw-generic/qdisk/qdisk.c:3042
 msgid "The image was not saved: another medium writes to its file."
 msgstr "Obraz sa neuložil: do jeho súboru zapisuje iné médium."
 
-#: src/emulator/hw-generic/fdc/fdc.c:2031
+#: src/emulator/hw-generic/fdc/fdc.c:2033
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "Vyberte súbor obrazu DSK pre FDC%u mechaniku FD%d"
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:112
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:126
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:148
 #, c-format
 msgid "The image file %s cannot be opened. The drive keeps its disk."
 msgstr "Súbor obrazu %s sa nedá otvoriť. V mechanike zostáva doterajší disk."
@@ -152,14 +152,14 @@ msgid "The image is also inserted in FDD %d, which may write to it."
 msgstr "Obraz je vložený aj v mechanike FDD %d, ktorá doň môže zapisovať."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:190
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:217
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:239
 msgid "Another medium writes to this image file, so it stays write-protected."
 msgstr ""
 "Do tohto súboru obrazu zapisuje iné médium, ochrana proti zápisu preto "
 "zostáva."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:192
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:205
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:227
 msgid ""
 "The drive now refers to a different image file than the one it was loaded "
 "from. Re-insert the image to continue."
@@ -172,12 +172,12 @@ msgid "The image file cannot be opened again."
 msgstr "Súbor obrazu sa nedá znova otvoriť."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:196
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:209
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:231
 msgid "The image could not be saved, so the write protection was not changed."
 msgstr "Obraz sa nedal uložiť, preto sa ochrana proti zápisu nezmenila."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:198
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:213
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:235
 msgid ""
 "The image file cannot be opened for writing, so the drive stays write-"
 "protected."
@@ -186,7 +186,7 @@ msgstr ""
 "proti zápisu."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:239
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:267
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:289
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr "Obraz sa nedal uložiť, preto sa režim ukladania nezmenil."
 
@@ -206,7 +206,7 @@ msgstr ""
 "Quick Disk nebol uložený: mechanika teraz odkazuje na iný súbor obrazu, než "
 "z ktorého bol načítaný. Na pokračovanie vložte obraz znova."
 
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:201
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:223
 msgid ""
 "The image file cannot be read again, so the drive stays write-protected."
 msgstr ""
@@ -222,7 +222,19 @@ msgstr "Do súboru %s už zapisuje iné médium, preto nebol použitý."
 msgid "The RAM disk was not changed: the backup file cannot be read."
 msgstr "RAM disk sa nezmenil: záložný súbor sa nedá prečítať."
 
-#: src/emulator/hw-generic/unicard/unicard.c:2478
+#: src/emulator/hw-generic/unicard/unicard.c:1108
+msgid ""
+"The Unicard card is connected, but it did not take over the Quick Disk: the "
+"disk in the drive has changes that cannot be saved. The disk stays in the "
+"drive. Make its file writable (or eject it without saving) and reset the MZ; "
+"the card then inserts its Quick Disk image."
+msgstr ""
+"Karta Unicard je pripojená, ale Quick Disk neprevzala: disketa v mechanike "
+"má zmeny, ktoré nejde uložiť. Disketa zostáva v mechanike. Povoľte zápis do "
+"jej súboru (alebo ju vysuňte bez uloženia) a resetujte MZ; karta potom "
+"vloží svoj obraz Quick Disku."
+
+#: src/emulator/hw-generic/unicard/unicard.c:2727
 msgid "Select SD root directory for Unicard"
 msgstr "Vyberte koreňový adresár SD pre Unicard"
 
@@ -1464,7 +1476,7 @@ msgstr "Skrátiť"
 
 #: src/ui-imgui/cmt/cmt_fix_mzfsize.cpp:454
 #: src/ui-imgui/cmt/cmt_window.cpp:4749
-#: src/ui-imgui/devices/media_exit_dialog.cpp:601
+#: src/ui-imgui/devices/media_exit_dialog.cpp:614
 msgid "Save as..."
 msgstr "Uložiť ako..."
 
@@ -2590,7 +2602,7 @@ msgstr "Vlastnosti pásky"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:107
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:844
 #: src/ui-imgui/debugger/qdisk_window.cpp:349
-#: src/ui-imgui/devices/media_exit_dialog.cpp:784
+#: src/ui-imgui/devices/media_exit_dialog.cpp:797
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
@@ -20780,35 +20792,35 @@ msgstr ""
 "Médium sa po zobrazení okna Neuložené zmeny vymenilo, preto sa nič "
 "nevykonalo a žiadne zmeny sa nezahodili. V prípade potreby akciu zopakujte."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:267
+#: src/ui-imgui/devices/media_exit_dialog.cpp:269
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:69
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:821
 #: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:362
 msgid "Quick Disk"
 msgstr "Quick Disk"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:269
+#: src/ui-imgui/devices/media_exit_dialog.cpp:271
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:66
 #, c-format
 msgid "Floppy drive FDD %d"
 msgstr "Disketová mechanika FDD %d"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:441
+#: src/ui-imgui/devices/media_exit_dialog.cpp:443
 msgid "Save the image as"
 msgstr "Uložiť obraz ako"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:563
+#: src/ui-imgui/devices/media_exit_dialog.cpp:576
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:171
 msgid "Unknown error"
 msgstr "Neznáma chyba"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:566
+#: src/ui-imgui/devices/media_exit_dialog.cpp:579
 msgid ""
 "The current image was saved to the file below. Open this file next time."
 msgstr ""
 "Aktuálny obraz je uložený v súbore nižšie. Nabudúce otvorte tento súbor."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:575
+#: src/ui-imgui/devices/media_exit_dialog.cpp:588
 msgid ""
 "The current image is complete in the recovery copy below. Open the copy next "
 "time: the original file may be incomplete."
@@ -20816,7 +20828,7 @@ msgstr ""
 "Aktuálny obraz je celý v obnovovacej kópii nižšie. Nabudúce otvorte kópiu: "
 "pôvodný súbor môže byť neúplný."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:579
+#: src/ui-imgui/devices/media_exit_dialog.cpp:592
 msgid ""
 "The current data could not be saved anywhere. The recovery copy below holds "
 "an older state from an earlier failed save."
@@ -20824,50 +20836,52 @@ msgstr ""
 "Aktuálne dáta sa nepodarilo nikam uložiť. Obnovovacia kópia nižšie obsahuje "
 "starší stav z predchádzajúceho neúspešného uloženia."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:584
+#: src/ui-imgui/devices/media_exit_dialog.cpp:597
 msgid "The current data could not be saved anywhere and no copy exists."
 msgstr "Aktuálne dáta sa nepodarilo nikam uložiť a žiadna kópia neexistuje."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:594
+#: src/ui-imgui/devices/media_exit_dialog.cpp:607
 #, c-format
 msgid "Save as failed: %s"
 msgstr "Uloženie ako zlyhalo: %s"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:631
-#: src/ui-imgui/devices/media_exit_dialog.cpp:699
+#: src/ui-imgui/devices/media_exit_dialog.cpp:644
+#: src/ui-imgui/devices/media_exit_dialog.cpp:712
 msgid "Quitting"
 msgstr "Ukončovanie"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:642
-#: src/ui-imgui/devices/media_exit_dialog.cpp:832
+#: src/ui-imgui/devices/media_exit_dialog.cpp:655
+#: src/ui-imgui/devices/media_exit_dialog.cpp:845
 msgid "Cancel quit"
 msgstr "Neukončovať"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:646
+#: src/ui-imgui/devices/media_exit_dialog.cpp:659
 msgid ""
 "The replay playback could not be stopped, so the emulator cannot save the "
 "disk images and quit yet."
-msgstr "Prehrávanie záznamu sa nepodarilo zastaviť, emulátor preto zatiaľ nemôže uložiť obrazy diskov a skončiť."
+msgstr ""
+"Prehrávanie záznamu sa nepodarilo zastaviť, emulátor preto zatiaľ nemôže "
+"uložiť obrazy diskov a skončiť."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:650
-#: src/ui-imgui/devices/media_exit_dialog.cpp:836
+#: src/ui-imgui/devices/media_exit_dialog.cpp:663
+#: src/ui-imgui/devices/media_exit_dialog.cpp:849
 msgid "Retry"
 msgstr "Skúsiť znova"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:726
-#: src/ui-imgui/devices/media_exit_dialog.cpp:967
+#: src/ui-imgui/devices/media_exit_dialog.cpp:739
+#: src/ui-imgui/devices/media_exit_dialog.cpp:980
 msgid "Saving disk images..."
 msgstr "Ukladanie obrazov diskov..."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:751
+#: src/ui-imgui/devices/media_exit_dialog.cpp:764
 msgid "Stopping replay playback..."
 msgstr "Zastavovanie prehrávania záznamu..."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:764
+#: src/ui-imgui/devices/media_exit_dialog.cpp:777
 msgid "Disk images not saved"
 msgstr "Obrazy diskov nie sú uložené"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:778
+#: src/ui-imgui/devices/media_exit_dialog.cpp:791
 msgid ""
 "The emulator could not save these disk images to their files. Choose what to "
 "do before it quits."
@@ -20875,34 +20889,34 @@ msgstr ""
 "Emulátor nemohol uložiť tieto obrazy diskov do ich súborov. Pred ukončením "
 "zvoľte, čo s nimi."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:784
+#: src/ui-imgui/devices/media_exit_dialog.cpp:797
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
 #: src/ui-imgui/message/message_window.cpp:199
 msgid "Error"
 msgstr "Chyba"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:784
+#: src/ui-imgui/devices/media_exit_dialog.cpp:797
 msgid "Data"
 msgstr "Dáta"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:784
+#: src/ui-imgui/devices/media_exit_dialog.cpp:797
 msgid "Recovery copy"
 msgstr "Obnovovacia kópia"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:784
+#: src/ui-imgui/devices/media_exit_dialog.cpp:797
 msgid "Saved as"
 msgstr "Uložené ako"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:815
+#: src/ui-imgui/devices/media_exit_dialog.cpp:828
 msgid "All images are saved in other files. Open those files next time."
 msgstr ""
 "Všetky obrazy sú uložené v iných súboroch. Nabudúce otvorte tieto súbory."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:820
+#: src/ui-imgui/devices/media_exit_dialog.cpp:833
 msgid "Quit anyway loses the changes that have no complete copy."
 msgstr "Napriek tomu ukončiť znamená stratu zmien, ktoré nemajú úplnú kópiu."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:825
+#: src/ui-imgui/devices/media_exit_dialog.cpp:838
 msgid ""
 "Quit anyway keeps the recovery copies: open them next time instead of the "
 "original files."
@@ -20910,15 +20924,15 @@ msgstr ""
 "Napriek tomu ukončiť ponechá obnovovacie kópie: nabudúce ich otvorte "
 "namiesto pôvodných súborov."
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:835
+#: src/ui-imgui/devices/media_exit_dialog.cpp:848
 msgid "Quit anyway"
 msgstr "Napriek tomu ukončiť"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:850
+#: src/ui-imgui/devices/media_exit_dialog.cpp:863
 msgid "Quit"
 msgstr "Ukončiť"
 
-#: src/ui-imgui/devices/media_exit_dialog.cpp:939
+#: src/ui-imgui/devices/media_exit_dialog.cpp:952
 msgid "Saving the disk image..."
 msgstr "Ukladanie obrazu disku..."
 

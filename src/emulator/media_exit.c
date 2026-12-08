@@ -50,6 +50,8 @@
 #endif
 #include "hw-generic/printer/printer.h"
 #include "hw-generic/unicard/unicard.h"
+#include "hw-generic/psg/psg.h"
+#include "audio_capture.h"
 #include "libs/sdlapp/sdlapp_paths.h"
 #include "main.h" /* g_sdlapp (cesty vůči konfiguračnímu adresáři) */
 
@@ -591,6 +593,80 @@ static bool media_exit_path_inside(const char *path, const char *dir)
 
 
 /**
+ * @brief Leží cíl v adresáři @p dir podle identity adresářů (rc-save2 F4)?
+ *
+ * Projde rodičovské adresáře cíle (od nejbližšího ke kořeni, lexikálně
+ * podle g_canonicalize_filename()) a každý porovná s @p dir podle identity
+ * adresáře (fdc_fileid_init_dir(): svazek a číslo, jinak klíč cesty).
+ * Pozná tak kořen i pod jiným zápisem cesty (zkrácené jméno 8.3, jiná
+ * velikost písmen na jiném svazku), přes spojení (junction) nebo
+ * symbolický odkaz na adresář, kde porovnání předpony cesty
+ * (media_exit_path_inside()) selže. Neexistující rodiče se přeskočí.
+ *
+ * @param path Cíl (UTF-8).
+ * @param dir  Adresář (UTF-8), NULL nebo "" = ne.
+ * @return true = některý rodič cíle je týž adresář jako @p dir.
+ * @note Sahá na souborový systém (jedno otevření za každého rodiče).
+ */
+static bool media_exit_path_inside_by_id(const char *path, const char *dir)
+{
+    if (!path || !path[0] || !dir || !dir[0]) return false;
+    st_FDC_FILEID root;
+    memset(&root, 0, sizeof(root));
+    fdc_fileid_init_dir(&root, dir);
+    bool inside = false;
+    gchar *abs = g_canonicalize_filename(path, NULL);
+    gchar *cur = g_path_get_dirname(abs);
+    for (;;) {
+        if (g_file_test(cur, G_FILE_TEST_IS_DIR)) {
+            st_FDC_FILEID id;
+            memset(&id, 0, sizeof(id));
+            fdc_fileid_init_dir(&id, cur);
+            inside = fdc_fileid_same(&id, &root);
+            fdc_fileid_clear(&id);
+            if (inside) break;
+        }
+        gchar *up = g_path_get_dirname(cur);
+        const bool top = (strcmp(up, cur) == 0);
+        g_free(cur);
+        cur = up;
+        if (top) break;
+    }
+    g_free(cur);
+    g_free(abs);
+    fdc_fileid_clear(&root);
+    return inside;
+}
+
+
+/**
+ * @brief Je cíl souborem, do kterého emulátor zapisuje mimo média (rc-save2 F4)?
+ *
+ * Zachycení zvuku (audio_capture_dup_output_paths(): CSV, WAV i capture.json,
+ * který vznikne při konci zachycení) a záznam zápisů PSG
+ * (psg_write_log_dup_path()). Přepis takového souboru obrazem média by
+ * emulátor vzápětí přepsal nebo doplnil (a obraz poškodil).
+ *
+ * @param target Identita cíle.
+ * @return Anglický důvod odmítnutí, nebo NULL.
+ */
+static const char *media_exit_output_collision(const st_FDC_FILEID *target)
+{
+    const char *why = NULL;
+    char **ac = audio_capture_dup_output_paths();
+    for (char **p = ac; p && *p && !why; p++)
+        if (media_exit_same_path(target, *p)) why = "the file is an output file of the running audio capture";
+    g_strfreev(ac);
+    if (!why) {
+        char *log = psg_write_log_dup_path();
+        if (media_exit_same_path(target, log)) why = "the file is the PSG write log of the emulator";
+        g_free(log);
+    }
+    return why;
+}
+
+
+/**
  * @brief Koliduje cíl s cílem dřívějšího úspěšného "Save as" jiného média v témže ukončení?
  *
  * @param target Identita cíle.
@@ -708,7 +784,11 @@ static const char *media_exit_save_as_collision(const st_FDC_FILEID *target, con
 #endif
     if (g_printer.fp && media_exit_same_path(target, g_printer.filename))
         return "the file is the output file of the printer";
-    if (UNICARD_TEST_IS_CONNECTED && media_exit_path_inside(path, unicard_get_sd_root_dirpath()))
+    const char *out_col = media_exit_output_collision(target);
+    if (out_col) return out_col;
+    if (UNICARD_TEST_IS_CONNECTED
+        && (media_exit_path_inside(path, unicard_get_sd_root_dirpath())
+            || media_exit_path_inside_by_id(path, unicard_get_sd_root_dirpath())))
         return "the file is inside the SD card folder of the Unicard (the emulated computer can change it); "
                "choose another folder";
     if (media_exit_saved_to_other(target, kind, index))

@@ -44,10 +44,14 @@
 
 #include "mztest.h"
 
+#include <stdlib.h>     /* _wsystem() */
 #include <string.h>
 
 #include <glib.h>
 #include <glib/gstdio.h>
+#ifndef _WIN32
+#include <unistd.h>     /* symlink() */
+#endif
 
 #include "emulator/emulator.h"
 #include "device_request.h"
@@ -61,6 +65,8 @@
 #include "hw-generic/ide8/ide8.h"
 #include "hw-generic/printer/printer.h"
 #include "hw-generic/unicard/unicard.h"
+#include "hw-generic/psg/psg.h"
+#include "audio_capture.h"
 #include "libs/dsk/dsk_tools.h"
 #include "libs/generic_driver/memory_driver.h"
 #include "libs/sdlapp/sdlapp_paths.h"
@@ -981,6 +987,158 @@ void test_save_as_other_host_files_refused(void)
 }
 
 /**
+ * @brief Výstupy zachycení zvuku a záznam zápisů PSG nejde přepsat obrazem (rc-save2 F4).
+ *
+ * Cílem nesmí být žádný soubor běžícího zachycení (CSV, WAV ani capture.json,
+ * který vznikne až při konci zachycení) ani soubor záznamu zápisů PSG. Po
+ * skončení zachycení a vypnutí záznamu je týž cíl volný.
+ */
+void test_save_as_capture_and_psg_log_refused(void)
+{
+    insert_both_dirty();
+    const uint32_t fgen = media_unsaved_generation(MEDIA_UNSAVED_KIND_FDD, 0);
+    st_MEDIA_EXIT_SAVE_AS sa;
+
+    st_AUDIO_CAPTURE_PARAMS p;
+    audio_capture_params_init(&p);
+    gchar *cap = g_build_filename(s_dir, "cap", NULL);
+    g_strlcpy(p.dir, cap, sizeof(p.dir));
+    p.events = true;
+    p.psg_writes = true;
+    p.reference_wav = false;
+    p.sdl_wav = false;
+    p.memory = false;
+    char err[256] = "";
+    TEST_ASSERT_TRUE_MESSAGE(audio_capture_start(&p, err, sizeof(err)), err);
+    const char *names[] = { "events.csv", "psg_writes.csv", "capture.json" };
+    for (unsigned i = 0; i < G_N_ELEMENTS(names); i++) {
+        gchar *t = g_build_filename(cap, names[i], NULL);
+        TEST_ASSERT_FALSE_MESSAGE(media_exit_save_as(MEDIA_UNSAVED_KIND_FDD, 0, fgen, t, &sa), names[i]);
+        TEST_ASSERT_NOT_NULL_MESSAGE(strstr(sa.reason, "audio capture"), sa.reason);
+        g_free(t);
+    }
+    /* nezvolený výstup kolizí není */
+    gchar *wav = g_build_filename(cap, "reference.wav", NULL);
+    TEST_ASSERT_TRUE_MESSAGE(media_exit_save_as(MEDIA_UNSAVED_KIND_FDD, 0, fgen, wav, &sa), sa.reason);
+    g_free(wav);
+    TEST_ASSERT_TRUE(audio_capture_stop());
+    gchar *json = g_build_filename(cap, "capture.json", NULL);
+    TEST_ASSERT_TRUE_MESSAGE(g_file_test(json, G_FILE_TEST_EXISTS), "capture.json written at the end");
+    media_exit_clear_final();
+    TEST_ASSERT_TRUE_MESSAGE(media_exit_save_as(MEDIA_UNSAVED_KIND_FDD, 0, fgen, json, &sa),
+                             "after the capture ends the file is free");
+    g_free(json);
+    g_free(cap);
+
+    gchar *log = g_build_filename(s_dir, "psg.tsv", NULL);
+    TEST_ASSERT_TRUE(psg_write_log_enable(log));
+    media_exit_clear_final();
+    TEST_ASSERT_FALSE(media_exit_save_as(MEDIA_UNSAVED_KIND_FDD, 0, fgen, log, &sa));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(sa.reason, "PSG write log"), sa.reason);
+    /* jiný zápis téže cesty (velikost písmen, `..`) se pozná taky */
+    gchar *alias = g_build_filename(s_dir, "cap", "..", "psg.tsv", NULL);
+    TEST_ASSERT_FALSE(media_exit_save_as(MEDIA_UNSAVED_KIND_FDD, 0, fgen, alias, &sa));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(sa.reason, "PSG write log"), sa.reason);
+    g_free(alias);
+    psg_write_log_disable();
+    TEST_ASSERT_TRUE_MESSAGE(media_exit_save_as(MEDIA_UNSAVED_KIND_FDD, 0, fgen, log, &sa), sa.reason);
+    g_free(log);
+}
+
+/**
+ * @brief Vytvoří odkaz na adresář (Windows: spojení `mklink /J`, POSIX: symbolický odkaz).
+ * @param link   Nový odkaz.
+ * @param target Existující adresář.
+ * @return true = odkaz vznikl a vede do @p target.
+ */
+static bool make_dir_link(const char *link, const char *target)
+{
+#ifdef _WIN32
+    gchar *wl = g_strdup(link), *wt = g_strdup(target);
+    for (gchar *c = wl; *c; c++) if (*c == '/') *c = '\\';
+    for (gchar *c = wt; *c; c++) if (*c == '/') *c = '\\';
+    /* _wsystem() spouští cmd.exe přímo (bez pomocníka gspawn), cesty v UTF-16 */
+    gchar *cmd = g_strdup_printf("mklink /J \"%s\" \"%s\" >NUL", wl, wt);
+    gunichar2 *wcmd = g_utf8_to_utf16(cmd, -1, NULL, NULL, NULL);
+    const int status = wcmd ? _wsystem((const wchar_t *) wcmd) : -1;
+    g_free(wcmd);
+    g_free(cmd);
+    g_free(wl);
+    g_free(wt);
+    return status == 0 && g_file_test(link, G_FILE_TEST_IS_DIR);
+#else
+    return symlink(target, link) == 0;
+#endif
+}
+
+/**
+ * @brief Kořen SD karty se pozná podle identity adresáře, ne podle předpony cesty (rc-save2 F4).
+ *
+ * Cíl ve spojení (junction) nebo symbolickém odkazu na kořen SD má jinou
+ * cestu než kořen, takže porovnání předpony ho nepozná; rodičovský adresář
+ * cíle je ale tentýž adresář. Odkaz jinam (sourozenec) se neodmítne.
+ */
+void test_save_as_sd_root_by_identity(void)
+{
+    insert_both_dirty();
+    const uint32_t fgen = media_unsaved_generation(MEDIA_UNSAVED_KIND_FDD, 0);
+    st_MEDIA_EXIT_SAVE_AS sa;
+    gchar *saved_root = g_strdup(unicard_get_sd_root_dirpath());
+    const en_UNICARD_CONNECTION saved_conn = g_unicard.connected;
+
+    gchar *root = g_build_filename(s_dir, "sdroot", NULL);
+    gchar *sub = g_build_filename(root, "sub", NULL);
+    gchar *other = g_build_filename(s_dir, "other", NULL);
+    TEST_ASSERT_EQUAL_INT(0, g_mkdir_with_parents(sub, 0755));
+    TEST_ASSERT_EQUAL_INT(0, g_mkdir_with_parents(other, 0755));
+    unicard_set_sd_root_dirpath(root);
+    g_unicard.connected = UNICARD_CONNECTION_CONNECTED;
+
+    gchar *link = g_build_filename(s_dir, "sdlink", NULL);
+    gchar *olink = g_build_filename(s_dir, "otherlink", NULL);
+    TEST_ASSERT_TRUE_MESSAGE(make_dir_link(link, root), "directory link to the SD root");
+    TEST_ASSERT_TRUE_MESSAGE(make_dir_link(olink, other), "directory link elsewhere");
+
+    gchar *t1 = g_build_filename(link, "x.dsk", NULL);
+    TEST_ASSERT_FALSE(media_exit_save_as(MEDIA_UNSAVED_KIND_FDD, 0, fgen, t1, &sa));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(sa.reason, "SD card folder"), sa.reason);
+    TEST_ASSERT_FALSE(g_file_test(t1, G_FILE_TEST_EXISTS));
+    /* vnořený podadresář přes odkaz a nová (neexistující) složka v něm */
+    gchar *t2 = g_build_filename(link, "sub", "new", "y.dsk", NULL);
+    TEST_ASSERT_FALSE(media_exit_save_as(MEDIA_UNSAVED_KIND_FDD, 0, fgen, t2, &sa));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(sa.reason, "SD card folder"), sa.reason);
+    /* odkaz jinam kartě nepatří */
+    gchar *t3 = g_build_filename(olink, "z.dsk", NULL);
+    TEST_ASSERT_TRUE_MESSAGE(media_exit_save_as(MEDIA_UNSAVED_KIND_FDD, 0, fgen, t3, &sa), sa.reason);
+    /* odpojená karta: týž cíl je volný */
+    g_unicard.connected = UNICARD_CONNECTION_DISCONNECTED;
+    media_exit_clear_final();
+    TEST_ASSERT_TRUE_MESSAGE(media_exit_save_as(MEDIA_UNSAVED_KIND_FDD, 0, fgen, t1, &sa), sa.reason);
+
+    g_unicard.connected = saved_conn;
+    unicard_set_sd_root_dirpath(saved_root);
+    /* odkazy pryč dřív, než rm_tree() projde adresáře (nesmí jít do cíle) */
+    g_remove(t1);
+    g_remove(t3);
+#ifdef _WIN32
+    g_rmdir(link);
+    g_rmdir(olink);
+#else
+    g_unlink(link);
+    g_unlink(olink);
+#endif
+    g_free(t1);
+    g_free(t2);
+    g_free(t3);
+    g_free(link);
+    g_free(olink);
+    g_free(sub);
+    g_free(other);
+    g_free(root);
+    g_free(saved_root);
+}
+
+/**
  * @brief Chyba zápisu nebo nahrazení: existující cíl beze změny, nový cíl nevznikne, dočasný soubor nezůstane.
  */
 void test_save_as_fault_keeps_target(void)
@@ -1153,6 +1311,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_final_write_after_decision_failure_reported);
     RUN_TEST(test_save_as_other_host_files_refused);
     RUN_TEST(test_save_as_fault_keeps_target);
+    RUN_TEST(test_save_as_capture_and_psg_log_refused);
+    RUN_TEST(test_save_as_sd_root_by_identity);
     int result = UNITY_END();
 
     g_free(g_sdlapp->paths->cfg_dir);

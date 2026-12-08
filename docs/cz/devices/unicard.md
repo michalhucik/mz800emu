@@ -206,6 +206,26 @@ mechaniku dá kartě načtený snapshot, i kartě, která už připojená byla, 
 Quick Disk nedržela: odpojení karty vrátí mechanice stav z doby před
 načtením.
 
+Karta nezavře obraz s neuloženými změnami, které nejde uložit (soubor jen
+pro čtení, plný disk; viz README.md, oddíl Neuložitelné změny). Připojení
+karty, která převezme Quick Disk, nejdřív uloží změny vašeho obrazu Quick
+Disku; odpojení karty, změna jejího firmwaru a SD root nejdřív uloží změny
+obrazů disket, které karta drží. Když to nejde, zásah se odmítne, karta
+zůstane, jak byla, a okno Unsaved changes nabídne **Change without saving**
+(u odpojení **Disconnect without saving**); MCP `emu_periph_attach`
+a `emu_periph_detach` s `kind: "unicard"` vrátí chybu `Unsaved changes: ...`
+a s `discard_unsaved: true` změny zahodí. Zahodí se jen změny média, které
+zásah opravdu zavře: když se karta po změně firmwaru nebo SD root znovu
+nepřipojí (kontrola běhových souborů), Quick Disk, který zůstal
+v mechanice, si změny ponechá. Obraz Quick Disku karty (`qd.cfg`)
+mechaniku s takovými změnami nepřevezme (zůstane vaše, konzole má o tom
+řádek). Platí to i pro připojení karty, která zavádí manažer z ROM Disku
+a obraz `qd.cfg` vkládá až po zapnutí: karta se připojí (zásah je
+provedený, okno Unsaved changes se neukáže), emulátor to ohlásí zprávou
+a obraz karty vloží až reset MZ, když změny vaší diskety půjde uložit
+(nebo ji vysunete). Příkaz MOUNT do mechaniky karty, jejíž obraz takové změny má,
+skončí chybou.
+
 Když za RAM disku karty změníte MZ-1R18 v menu **Memory Disk** (velikost,
 typ, odpojení), emulátor RAM disk karty nejdřív zapíše na kartu SD a pak
 použije vaše nastavení s vaším záložním souborem; data karty se do něj

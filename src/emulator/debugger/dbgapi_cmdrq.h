@@ -4025,9 +4025,9 @@ typedef struct st_DBGAPI_PERIPH_PARAM
     int                    out_result;           /**< OUT: 0 = OK, jinak chybový kód. */
     const char            *devbus_id;            /**< IN (jen DBGAPI_PERIPH_KIND_DEVBUS): id zařízení devbus; jinak NULL. */
     char                   out_warning[ 1024 + 512 ]; /**< OUT: anglické varování k úspěšnému zásahu, "" = žádné; u připojení karty Unicard, když karta obraz RAM disku kvůli druhému zapisovateli odmítla nebo jeho RAM disk ustoupil (E25c K2). Při -13 popis neuložitelných změn. */
-    uint8_t                discard_unsaved;      /**< IN: jen qd: 1 = změny obrazu, které nejde uložit, zahodit (media_unsaved_discard_begin()); 0 = odmítnout (-13). */
+    uint8_t                discard_unsaved;      /**< IN: jen qd a unicard: 1 = změny obrazu, které nejde uložit, zahodit (media_unsaved_discard_begin(); u unicard Quick Disk uživatele a obrazy karty v FDD, unicard_release_allow()); 0 = odmítnout (-13). */
     uint8_t                out_discarded;        /**< OUT: počet médií, jejichž změny zásah zahodil (jen s discard_unsaved a provedeným zásahem). */
-    char                   out_discarded_names[ 64 ]; /**< OUT: jména zahozených médií oddělená '\n' ("Quick Disk"), "" = žádné. */
+    char                   out_discarded_names[ 64 ]; /**< OUT: jména zahozených médií oddělená '\n' ("Quick Disk", u unicard i "FDD n"), "" = žádné. */
 } st_DBGAPI_PERIPH_PARAM;
 
 

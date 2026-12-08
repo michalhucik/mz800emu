@@ -610,6 +610,8 @@ DIST_DIR := dist
 # generování by stálo desítky sekund. Volby z příkazové řádky FORCE_CONSOLE,
 # FDC_DIAG, RAM_FASTPATH*, NO_DEBUGGER, NO_MCP a NO_MCP_TCP se předávají
 # stejně jako do vývojového buildu; DEBUG se nepředává (vždy Release).
+# Testovací háčky z proměnných prostředí (MZ800EMU_TEST_SAVE_FAULT,
+# MZ800EMU_TEST_EXIT_DIALOG) distribuce nikdy nemá: -DMZ_TEST_HOOKS=OFF.
 DIST_BUILD_DIR := $(BUILD_DIR)/dist
 DIST_CONFIGURE_FLAGS := \
     -S . -B $(DIST_BUILD_DIR) \
@@ -618,6 +620,7 @@ DIST_CONFIGURE_FLAGS := \
     -DMZ_PROJECT_NAME=$(MZ_PROJECT_NAME) \
     $(CMAKE_FORCE_CONSOLE) \
     -DBUILD_TESTING=OFF \
+    -DMZ_TEST_HOOKS=OFF \
     $(filter -DFDC_DIAG=% -DMZ_RAM_FASTPATH=% -DMZ_RAM_FASTPATH_VERIFY=% \
              -DMZ_NO_DEBUGGER=% -DMZ_NO_MCP=% -DMZ_NO_MCP_TCP=% \
              -DCMAKE_MAKE_PROGRAM=%,$(CMAKE_CONFIGURE_FLAGS))

@@ -195,8 +195,10 @@ en_DBGAPI_SUBMIT_STATUS dbgapi_ui_submit_cmd_sync_opts(st_DBGAPI_CMDRQ_QUEUE *qu
  *
  * V produkci se nepoužívá; aktivuje ho jen MCP vrstva na základě
  * proměnných prostředí MZ800EMU_TEST_STALL_MCP_CMD a
- * MZ800EMU_TEST_STALL_MS (viz dispatch.c). Kontrola v dispatch je jedno
- * atomické čtení na příkaz, ne na instrukci.
+ * MZ800EMU_TEST_STALL_MS (viz dispatch.c), a to jen v buildu s volbou
+ * MZ_TEST_HOOKS (makro MZ800EMU_TEST_HOOKS; distribuce bez ní funkci
+ * nevolá). Kontrola v dispatch je jedno atomické čtení na příkaz, ne na
+ * instrukci.
  *
  * @param cmd Příkaz, který se má pozdržet (bez BLOCKING flagu).
  * @param ms  Doba spánku v ms (0 = háček vypnout).

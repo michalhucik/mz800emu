@@ -116,6 +116,11 @@ extern "C"
      * položky dostane přehrání kopii obrazu hostitele. Chyba kteréhokoli
      * dalšího média ROM disk hostitele vrátí spolu s ostatními.
      *
+     * Před výměnou se uloží změny vložených disket a obrazu Quick Disku
+     * ze souboru (fdc_drive_save_before_release(), qdisk_save_before_release());
+     * když některé uložit nejde, přehrávání se nespustí (chyba
+     * "Unsaved changes: ...") a nic se nezmění (rc-save2 F3).
+     *
      * @param d       Přehrávaný záznam.
      * @param errbuf  Buffer pro text chyby (anglicky).
      * @param errsize Velikost bufferu.

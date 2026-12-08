@@ -367,7 +367,9 @@ extern "C" {
      *       v @p fallback_dir).
      * @note Testovací vložení chyby: generic_driver_test_save_fault() nebo
      *       proměnná prostředí `MZ800EMU_TEST_SAVE_FAULT` (čte se jednou při
-     *       prvním volání). Mimo ukládání nic nestojí. Počet selhání se
+     *       prvním volání, jen v buildu s `MZ800EMU_TEST_HOOKS`, tj. volbou
+     *       CMake `MZ_TEST_HOOKS`; distribuce ji nečte). Mimo ukládání nic
+     *       nestojí. Počet selhání se
      *       počítá přes obě kopie: `rescue_write:1` nechá selhat jen kopii
      *       vedle originálu, náhradní uspěje.
      */
@@ -411,7 +413,10 @@ extern "C" {
      * `MZ800EMU_TEST_SAVE_FAULT` (`<fáze>[:<počet>]`, fáze: rescue_open,
      * rescue_write, rescue_flush, rescue_sync, rescue_size, rescue_close,
      * orig_open, orig_write, orig_flush, orig_sync, orig_truncate,
-     * orig_close; bez počtu = pokaždé).
+     * orig_close; bez počtu = pokaždé). Proměnnou prostředí čte jen build
+     * s definicí `MZ800EMU_TEST_HOOKS` (volba CMake `MZ_TEST_HOOKS`, výchozí
+     * zapnutá, `make dist` ji vypíná); tato funkce je v každém buildu, volají
+     * ji jen testy.
      *
      * Počet se počítá přes všechna volání fáze, i přes kopii vedle originálu
      * a kopii v náhradním adresáři v jednom uložení.

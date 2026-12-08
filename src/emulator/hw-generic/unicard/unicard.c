@@ -329,7 +329,45 @@ static const st_UNICARD_FW_DESC* unicard_fw_from_ini ( const char *ini_id, int i
 }
 
 
-void unicard_set_fw ( const st_UNICARD_FW_DESC *fw ) {
+/** @brief Dopředná deklarace (definice u převzetí Quick Disku kartou). */
+static int unicard_qd_user_save_before_take ( void );
+/** @brief Dopředná deklarace (definice u vlastnictví mechanik FDD). */
+static int unicard_card_fdc_save_all ( void );
+/** @brief Dopředná deklarace (definice u převzetí Quick Disku kartou). */
+static int s_unicard_refused_unsaved;
+/** @brief Dopředná deklarace (definice u unicard_set_connected()). */
+static void unicard_set_connected_core ( en_UNICARD_CONNECTION conn );
+
+
+/**
+ * @brief Kontrola před vypnutím a novým zapnutím karty (změna firmwaru nebo kořene SD, rc-save2 F3).
+ *
+ * Vypnutí zavře obrazy karty v mechanikách FDD, nové zapnutí s firmwarem
+ * @p fw, který zavádí přes Quick Disk, převezme Quick Disk uživatele.
+ * Změny obou se uloží předem, aby se karta nevypnula a pak nezůstala
+ * vypnutá (nebo nepřevzala Quick Disk jen napůl).
+ * Převzetí Quick Disku podle `qd.cfg` firmwarem se zavaděčem SROM se tu
+ * nekontroluje: je to samostatný krok po zapnutí (unicard_host_qd_attach()),
+ * jehož odmítnutí zapnutí nezastaví (unicard_set_connected(), revize R1).
+ * @param fw Firmware po novém zapnutí (nesmí být NULL).
+ * @return 1 = smí se pokračovat, 0 = některé médium má změny, které nejde
+ *         uložit (`s_unicard_refused_unsaved` 1, nic se nezměnilo).
+ * @pre Emu vlákno; karta připojená.
+ */
+static int unicard_reconnect_save_before_release ( const st_UNICARD_FW_DESC *fw ) {
+    if ( unicard_card_fdc_save_all ( )
+         && ( ( fw->card_boot_loader && g_unicard.boot_srom ) || unicard_qd_user_save_before_take ( ) ) ) return 1;
+    s_unicard_refused_unsaved = 1;
+    return 0;
+}
+
+
+/**
+ * @brief Změna firmwaru bez úklidu souhlasu se zahozením (unicard_set_fw()).
+ * @param fw Firmware (NULL = nic).
+ * @pre Emu vlákno; `s_unicard_refused_unsaved` vynulovaný volajícím.
+ */
+static void unicard_set_fw_core ( const st_UNICARD_FW_DESC *fw ) {
     if ( fw == NULL ) return;
     /* Firmware, který pro stroj neexistuje, se nevolí. */
     if ( !fw->available_on ( g_mzarch_platform_numeric ) ) {
@@ -344,7 +382,11 @@ void unicard_set_fw ( const st_UNICARD_FW_DESC *fw ) {
      * (otevřené file handles, pending příkaz). */
     int was_connected = UNICARD_TEST_IS_CONNECTED;
     if ( was_connected ) {
-        unicard_set_connected ( UNICARD_CONNECTION_DISCONNECTED );
+        /* vypnutí a nové zapnutí nesmí uvolnit médium se změnami, které
+         * nejde uložit; jinak firmware zůstává (rc-save2 F3) */
+        if ( !unicard_reconnect_save_before_release ( fw ) ) return;
+        unicard_set_connected_core ( UNICARD_CONNECTION_DISCONNECTED );
+        if ( UNICARD_TEST_IS_CONNECTED ) return;
     }
 
     g_unicard.fw = fw;
@@ -356,8 +398,16 @@ void unicard_set_fw ( const st_UNICARD_FW_DESC *fw ) {
     printf ( "INFO: Unicard simulated firmware version set to %s\n", fw->label );
 
     if ( was_connected ) {
-        unicard_set_connected ( UNICARD_CONNECTION_CONNECTED );
+        unicard_set_connected_core ( UNICARD_CONNECTION_CONNECTED );
     }
+}
+
+
+void unicard_set_fw ( const st_UNICARD_FW_DESC *fw ) {
+    s_unicard_refused_unsaved = 0;
+    unicard_set_fw_core ( fw );
+    /* souhlas se zahozením jen pro médium, které se opravdu zavřelo (revize R3) */
+    ( void ) media_unsaved_discard_keep_unreleased ( );
 }
 
 
@@ -716,6 +766,61 @@ static void unicard_host_fdc_release_all ( void );
 
 
 /**
+ * @brief 1 = karta naposledy odmítla změnu kvůli neuložitelným změnám média (unicard_take_refused_unsaved()).
+ *
+ * Nastavují ho jen kontroly, které zásah odmítnou dřív, než se cokoliv
+ * změní: unicard_set_connected() (zapnutí s převzetím Quick Disku, vypnutí)
+ * a unicard_reconnect_save_before_release() (změna firmwaru a kořene SD).
+ * MOUNT firmwaru, reset MZ ani převzetí obrazu `qd.cfg` ho nenastavují
+ * (svůj výsledek hlásí jinak, revize R2). Smaže ho
+ * unicard_take_refused_unsaved() a začátek unicard_set_connected(),
+ * unicard_set_fw() a unicard_apply_sd_root() (i při zásahu beze změny).
+ * Mění se jen v emu vlákně.
+ */
+static int s_unicard_refused_unsaved = 0;
+
+
+int unicard_take_refused_unsaved ( void ) {
+    const int r = s_unicard_refused_unsaved;
+    s_unicard_refused_unsaved = 0;
+    return r;
+}
+
+
+/**
+ * @brief Uloží změny obrazu Quick Disku uživatele, než ho karta převezme (rc-save2 F3).
+ *
+ * Převzetí kartou (qdisk_activate_unicard_boot_loader()) obraz uživatele
+ * zavře. Dřív (i 2.0.7) se zavřel bez kontroly a změny, které nešlo uložit,
+ * se ztratily. Týká se jen obrazu MZ-1F11 (typ IMAGE) ze souboru; zavaděč
+ * a obraz karty jsou DIRECT nebo DISCARD a obraz přehrávání vstupů
+ * (`replay_image`) do souboru nepatří.
+ * @return 1 = karta smí Quick Disk převzít (změny uložené, zahozené se
+ *         souhlasem nebo žádné), 0 = změny nejde uložit (obraz zůstává,
+ *         řádek na stderr; odmítnutí zásahu nastaví volající).
+ * @pre Emu vlákno.
+ */
+static int unicard_qd_user_save_before_take ( void ) {
+    if ( !QDISK_TEST_CONNECTED || !QDISK_TEST_TYPE_IMAGE ) return 1;
+    if ( !g_qdisk.handler_valid || g_qdisk.replay_image ) return 1;
+    if ( qdisk_save_before_release ( ) ) return 1;
+    fprintf ( stderr, "Unicard: the card did not take over the Quick Disk: the disk in the drive has changes that cannot be saved\n" );
+    return 0;
+}
+
+
+/**
+ * @brief 1 = převzetí Quick Disku kartou (unicard_qd_card_take()) se odmítlo od posledního vynulování.
+ *
+ * Nuluje a čte unicard_set_connected() kolem zapnutí firmwaru: obraz
+ * `qd.cfg` firmwaru se zavaděčem SROM se vkládá až během zapnutí
+ * (unicard_host_qd_attach()); jeho odmítnutí zapnutí nezastaví, jen se
+ * ohlásí (revize R1). Mění se jen v emu vlákně.
+ */
+static int s_qd_take_refused = 0;
+
+
+/**
  * @brief Volba Quick Disku uživatele z doby, kdy mechaniku převzala karta (E24 F6).
  *
  * Karta bere Quick Disk (typ UNICARD: zavaděč nebo obraz karty) jen pro
@@ -749,9 +854,18 @@ static int s_qd_user_took;
  * Quick Disk i bez hodnocení zásahu ve větvi SROM). Mechaniku přepne na
  * zavaděč karty (qdisk_activate_unicard_boot_loader(): obraz karty, jinak
  * zavaděč); od té chvíle patří kartě (`s_qd_user_took` 0).
+ *
+ * Obraz uživatele se změnami, které nejde uložit, karta nepřevezme
+ * (unicard_qd_user_save_before_take(); dřív se zavřel bez kontroly):
+ * mechanika i volba uživatele zůstanou beze změny.
+ * @return 1 = převzato, 0 = odmítnuto kvůli neuložitelným změnám.
  * @pre Emu vlákno nebo inicializace; připojená karta.
  */
-static void unicard_qd_card_take ( void ) {
+static int unicard_qd_card_take ( void ) {
+    if ( !unicard_qd_user_save_before_take ( ) ) {
+        s_qd_take_refused = 1;
+        return 0;
+    };
     if ( s_qd_user.valid && !( QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_UNICARD ) ) s_qd_user.valid = 0;
     s_qd_user_took = 0;
     if ( !s_qd_user.valid ) {
@@ -762,6 +876,7 @@ static void unicard_qd_card_take ( void ) {
     qdisk_activate_unicard_boot_loader ( );
     snapshot_config_pin_ini_value ( "QDISK", "mz1f11_type", s_qd_user.type );
     snapshot_config_pin_ini_value ( "QDISK", "mz1f11_connected", s_qd_user.connected );
+    return 1;
 }
 
 
@@ -859,10 +974,35 @@ void unicard_after_snapshot_load ( int prev_card_connected, unsigned qd_connecte
  * byl před převzetím). Zapnutí i vypnutí karty ruší volbu Quick Disku,
  * kterou uživatel kartě vzal (E24 F4).
  *
+ * Média se neuvolní bez uložení (rc-save2 F3): zapnutí, které převezme
+ * Quick Disk, nejdřív uloží změny obrazu uživatele; vypnutí nejdřív uloží
+ * změny obrazů karty v mechanikách FDD. Když uložení nejde (a zásah
+ * nemá souhlas se zahozením, media_unsaved_discard_begin()), karta zůstane
+ * ve stavu, v jakém byla, a unicard_take_refused_unsaved() vrátí 1.
+ * Firmware se zavaděčem SROM převezme Quick Disk podle `qd.cfg` až během
+ * zapnutí (unicard_host_qd_attach()); když obraz uživatele převzít nejde,
+ * zapnutí platí, Quick Disk zůstane uživateli i se změnami (karta ho
+ * převezme při dalším resetu MZ) a emulátor to ohlásí zprávou (revize R1).
+ * Souhlas se zahozením platí jen pro médium, které se opravdu zavřelo
+ * (media_unsaved_discard_keep_unreleased(), revize R3).
+ *
  * @param conn Požadovaný stav; stejný jako dosavadní = nic.
- * @post Jednorázový obchvat kontroly běhových souborů je zrušený.
+ * @post Jednorázový obchvat kontroly běhových souborů je zrušený;
+ *       unicard_take_refused_unsaved() hlásí jen toto volání.
  */
 void unicard_set_connected ( en_UNICARD_CONNECTION conn ) {
+    s_unicard_refused_unsaved = 0;
+    unicard_set_connected_core ( conn );
+    ( void ) media_unsaved_discard_keep_unreleased ( );
+}
+
+
+/**
+ * @brief Připojení nebo odpojení bez úklidu souhlasu se zahozením (unicard_set_connected()).
+ * @param conn Požadovaný stav.
+ * @pre Emu vlákno; `s_unicard_refused_unsaved` vynulovaný volajícím.
+ */
+static void unicard_set_connected_core ( en_UNICARD_CONNECTION conn ) {
 
     if ( g_unicard.connected == conn ) return;
 
@@ -927,6 +1067,15 @@ void unicard_set_connected ( en_UNICARD_CONNECTION conn ) {
                 return;
             }
         };
+        /* Zapnutí, které převezme Quick Disk (zavádění přes Quick Disk, viz
+         * unicard_qd_loader_mode() s nově platným boot_srom), nejdřív uloží
+         * změny obrazu uživatele; když to nejde, karta zůstane vypnutá
+         * a nic se nemění (rc-save2 F3). */
+        if ( ( !g_unicard.fw->card_boot_loader || !g_unicard.boot_srom ) && !unicard_qd_user_save_before_take ( ) ) {
+            s_unicard_refused_unsaved = 1;
+            s_unicard_bypass_runtime_check = 0;
+            return;
+        };
         g_unicard.connected = UNICARD_CONNECTION_CONNECTED;
         /* zapnutí karty: volba zavaděče SROM a skrývání prázdné mechaniky A
          * platí do příštího resetu MZ */
@@ -947,8 +1096,17 @@ void unicard_set_connected ( en_UNICARD_CONNECTION conn ) {
         s_qd_user_took = 0;
         /* odmítnutí obrazu RAM disku platí jen pro toto zapnutí (E25c K2) */
         unicard_ramdisk_refused_set ( NULL );
-        if ( qd_loader ) unicard_qd_card_take ( );
+        s_qd_take_refused = 0;
+        if ( qd_loader ) ( void ) unicard_qd_card_take ( ); /* změny uložené výše */
         g_unicard.fw->connect ( );
+        if ( s_qd_take_refused ) {
+            /* Obraz `qd.cfg` (zavaděč SROM) nepřevzal Quick Disk uživatele se
+             * změnami, které nejde uložit: zapnutí platí (karta je připojená,
+             * zásah se neopakuje), Quick Disk zůstane uživateli a karta ho
+             * převezme při dalším resetu MZ (revize R1). */
+            fprintf ( stderr, "Unicard: the card is connected, but the Quick Disk stays with the user until its changes can be saved\n" );
+            baseui_show_message_tr ( false, N_ ( "The Unicard card is connected, but it did not take over the Quick Disk: the disk in the drive has changes that cannot be saved. The disk stays in the drive. Make its file writable (or eject it without saving) and reset the MZ; the card then inserts its Quick Disk image." ) );
+        };
         if ( !qd_loader ) {
             /* Firmware zavádí manažer sám (vlastní porty karty): Quick Disk
              * zůstává mechanikou podle nastavení (zavaděč z předchozího
@@ -960,6 +1118,15 @@ void unicard_set_connected ( en_UNICARD_CONNECTION conn ) {
             printf ( "INFO: The Unicard device is connected. Press RESET (F12) + Q for boot into Unicard Manager\n" );
         };
     } else {
+        /* Vypnutí vrátí mechaniky FDD uživateli a obrazy karty v nich zavře:
+         * nejdřív uložit jejich změny (režim cached podle nastavení
+         * mechaniky); když to nejde, karta zůstane zapnutá a nic se nemění
+         * (rc-save2 F3; dřív se obrazy zavřely bez kontroly). */
+        if ( !unicard_card_fdc_save_all ( ) ) {
+            s_unicard_refused_unsaved = 1;
+            s_unicard_bypass_runtime_check = 0;
+            return;
+        };
         if ( g_unicard.fw ) g_unicard.fw->disconnect ( ); // pozavirat otevrene deskriptory
         /* mechaniky, které karta drží, i ty, o kterých modul po snapshotu
          * neví (E24 F2) */
@@ -1206,7 +1373,9 @@ void unicard_reset ( void ) {
     g_unicard.fw->reset ( );
     if ( g_unicard.fw->card_boot_loader && ( srom_was != g_unicard.boot_srom_active ) && !unicard_card_qd_path ( ) ) {
         if ( unicard_qd_loader_mode ( ) ) {
-            unicard_qd_card_take ( );
+            /* obraz uživatele se změnami, které nejde uložit, zůstane
+             * uživateli (zpráva na stderr, rc-save2 F3) */
+            ( void ) unicard_qd_card_take ( );
         } else {
             unicard_qdisk_leave_boot_loader ( );
         };
@@ -1876,6 +2045,59 @@ static int unicard_card_fdc_valid ( unsigned drive_id ) {
 
 
 /**
+ * @brief Uloží změny obrazu, který do mechaniky vložila karta, před jeho zavřením (rc-save2 F3).
+ *
+ * Karta obraz vkládá s režimem úložiště podle nastavení mechaniky: v režimu
+ * cached drží změny v paměti a zavření (MOUNT jiného obrazu, UNMOUNT,
+ * vypnutí karty) je ukládá. Dřív se zavřel bez kontroly a změny, které
+ * nešlo uložit, se ztratily. Obraz přehrávání vstupů (`file_backed` 0)
+ * do souboru nepatří.
+ * @param drive_id Mechanika (0..3).
+ * @return 1 = obraz smí zavřít (karta mechaniku nedrží, drží ji prázdnou,
+ *         změny uložené, zahozené se souhlasem nebo žádné), 0 = změny nejde
+ *         uložit (obraz zůstává; odmítnutí zásahu nastaví volající).
+ * @pre Emu vlákno.
+ */
+static int unicard_card_fdc_save_before_release ( unsigned drive_id ) {
+    if ( !unicard_card_fdc_valid ( drive_id ) || !s_card_fdc[drive_id].has_image ) return 1;
+    st_FDC *fdc = s_card_fdc[drive_id].fdc;
+    if ( !fdc->drive[drive_id].file_backed ) return 1;
+    return fdc_drive_save_before_release ( fdc, drive_id ) ? 1 : 0;
+}
+
+
+void unicard_release_allow ( st_MEDIA_UNSAVED_ALLOW *allow ) {
+    if ( !allow ) return;
+    /* Quick Disk uživatele: zapnutí karty ho může převzít */
+    if ( QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_IMAGE && g_qdisk.handler_valid )
+        media_unsaved_allow_add ( allow, MEDIA_UNSAVED_KIND_QD, 0, media_unsaved_generation ( MEDIA_UNSAVED_KIND_QD, 0 ) );
+    /* obrazy karty v mechanikách FDD: vypnutí je zavře */
+    for ( unsigned d = 0; d < FDC_NUM_DRIVES; d++ ) {
+        if ( !unicard_card_fdc_valid ( d ) || !s_card_fdc[d].has_image ) continue;
+        const int no = FDC_GLOBAL_DRIVE_NO ( s_card_fdc[d].fdc->index, d );
+        media_unsaved_allow_add ( allow, MEDIA_UNSAVED_KIND_FDD, no, media_unsaved_generation ( MEDIA_UNSAVED_KIND_FDD, no ) );
+    };
+}
+
+
+/**
+ * @brief Uloží změny všech obrazů, které drží karta (před vypnutím karty).
+ * @return 1 = všechny obrazy karty smí zavřít, 0 = některý má změny, které
+ *         nejde uložit (řádek na stderr; dříve uložené zůstanou uložené).
+ * @pre Emu vlákno.
+ */
+static int unicard_card_fdc_save_all ( void ) {
+    for ( unsigned d = 0; d < FDC_NUM_DRIVES; d++ ) {
+        if ( !unicard_card_fdc_save_before_release ( d ) ) {
+            fprintf ( stderr, "Unicard: the card stays connected: the card disk in FDD %u has changes that cannot be saved\n", d );
+            return 0;
+        };
+    };
+    return 1;
+}
+
+
+/**
  * @brief Vrátí mechaniku, kterou karta drží, uživateli (obraz z INI, jinak prázdná).
  *
  * Řadič je ten, ve kterém karta mechaniku drží, ne aktuální Managed FDC
@@ -1919,9 +2141,13 @@ int unicard_fdc_mount_host ( uint8_t drive_id, const char *host_path ) {
     if ( took_lock ) device_state_lock ( );
     /* Mechanika uživatele (karta ji v tomto řadiči nedrží): vysunutí nebo
      * výměna obrazu kartou nejdřív uloží jeho změny; když to nejde, karta
-     * mechaniku nepřevezme a změny zůstanou (media-unsaved M1). */
+     * mechaniku nepřevezme a změny zůstanou (media-unsaved M1). Totéž
+     * u obrazu, který tam vložila karta (režim cached podle nastavení
+     * mechaniky; rc-save2 F3, dřív se zavřel bez kontroly): mechanika
+     * zůstane beze změny. */
     const int card_holds = ( s_card_fdc[drive_id].fdc == fdc ) && unicard_card_fdc_valid ( drive_id );
-    if ( !card_holds && !fdc_drive_save_before_release ( fdc, drive_id ) ) {
+    if ( card_holds ? !unicard_card_fdc_save_before_release ( drive_id )
+                    : !fdc_drive_save_before_release ( fdc, drive_id ) ) {
         fprintf ( stderr, "Unicard: MOUNT of FDD %u refused: the disk in the drive has changes that cannot be saved\n",
                   (unsigned) drive_id );
         if ( took_lock ) device_state_unlock ( );
@@ -2079,9 +2305,15 @@ int unicard_host_qd_attach ( const char *host_path ) {
          * (stav modulu, snapshot). */
         user_holds = 1;
     } else if ( s_card_qd_path ) {
-        /* INI drží typ a připojení Quick Disku uživatele, ne obraz karty */
-        unicard_qd_card_take ( );
-        unicard_qd_keep_recorded_name ( old );
+        /* INI drží typ a připojení Quick Disku uživatele, ne obraz karty.
+         * Obraz uživatele se změnami, které nejde uložit, karta nepřevezme:
+         * mechanika zůstane uživateli a MOUNT 5 skončí chybou jako při
+         * volbě uživatele (rc-save2 F3). */
+        if ( unicard_qd_card_take ( ) ) {
+            unicard_qd_keep_recorded_name ( old );
+        } else {
+            user_holds = 1;
+        };
     } else if ( had_card_qd ) {
         /* obraz karty skončil: Quick Disk zpět uživateli */
         unicard_qdisk_leave_boot_loader ( );
@@ -2391,7 +2623,12 @@ int unicard_host_ramdisk_attach ( const char *host_path, unsigned mask, int read
 }
 
 
-void unicard_apply_sd_root ( const char *dirpath ) {
+/**
+ * @brief Změna kořene SD bez úklidu souhlasu se zahozením (unicard_apply_sd_root()).
+ * @param dirpath Adresář (NULL nebo "" = nic).
+ * @pre Emu vlákno; `s_unicard_refused_unsaved` vynulovaný volajícím.
+ */
+static void unicard_apply_sd_root_core ( const char *dirpath ) {
     if ( dirpath == NULL || dirpath[0] == 0 ) return;
 
     /* Pokud uživatel vybral stejný adresář jako aktuální root, není co
@@ -2414,7 +2651,11 @@ void unicard_apply_sd_root ( const char *dirpath ) {
      * nový root - příští manuální Connect ho převezme. */
     int was_connected = UNICARD_TEST_IS_CONNECTED;
     if ( was_connected ) {
-        unicard_set_connected ( UNICARD_CONNECTION_DISCONNECTED );
+        /* vypnutí a nové zapnutí nesmí uvolnit médium se změnami, které
+         * nejde uložit; jinak kořen SD zůstává (rc-save2 F3) */
+        if ( !unicard_reconnect_save_before_release ( g_unicard.fw ) ) return;
+        unicard_set_connected_core ( UNICARD_CONNECTION_DISCONNECTED );
+        if ( UNICARD_TEST_IS_CONNECTED ) return;
     }
 
     char *dirdup = g_strdup ( dirpath );
@@ -2438,8 +2679,16 @@ void unicard_apply_sd_root ( const char *dirpath ) {
         if ( needs_init ) {
             g_unicard.fw->runtime_install ( root );
         }
-        unicard_set_connected ( UNICARD_CONNECTION_CONNECTED );
+        unicard_set_connected_core ( UNICARD_CONNECTION_CONNECTED );
     }
+}
+
+
+void unicard_apply_sd_root ( const char *dirpath ) {
+    s_unicard_refused_unsaved = 0;
+    unicard_apply_sd_root_core ( dirpath );
+    /* souhlas se zahozením jen pro médium, které se opravdu zavřelo (revize R3) */
+    ( void ) media_unsaved_discard_keep_unreleased ( );
 }
 
 

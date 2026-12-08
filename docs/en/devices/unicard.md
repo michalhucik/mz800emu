@@ -223,6 +223,28 @@ Disk choice. The same holds when a loaded snapshot gives the drive to the
 card, also to a card that was already connected but did not hold the Quick
 Disk: disconnecting the card gives the drive the state from before the load.
 
+The card does not close an image with unsaved changes that cannot be saved
+(a read-only file, a full disk; see README.md, section Unsaved changes).
+Connecting a card that takes over the Quick Disk first saves the changes of
+your Quick Disk image; disconnecting the card and changing its firmware or
+SD root first save the changes of the floppy images the card holds. When
+that fails, the action is refused, the card stays as it was and the Unsaved
+changes window offers **Change without saving** (**Disconnect without
+saving** when disconnecting); MCP `emu_periph_attach` and
+`emu_periph_detach` with `kind: "unicard"` return the error `Unsaved
+changes: ...` and with `discard_unsaved: true` discard the changes. Only
+the changes of a medium the action really closes are discarded: when the
+card does not connect again after a firmware or SD root change (runtime
+file check), a Quick Disk left in the drive keeps its changes. The
+card's Quick Disk image (`qd.cfg`) does not take over a drive with such
+changes (it stays yours, the console has a line about it). This also holds
+when connecting a card that loads the manager from the ROM Disk and
+inserts the `qd.cfg` image only after it is switched on: the card connects
+(the action is done, no Unsaved changes window), the emulator reports it
+in a message and the card inserts its image at the next MZ reset once the
+changes of your disk can be saved (or you eject it). The MOUNT
+command into a card drive whose image has such changes ends with an error.
+
 When you change the MZ-1R18 in the **Memory Disk** menu (size, type,
 disconnect) while the card's RAM disk is attached, the emulator first writes
 the card's RAM disk to the SD card and then uses your settings with your

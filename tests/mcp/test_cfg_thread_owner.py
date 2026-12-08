@@ -71,6 +71,11 @@ AUDIT_ENV = "MZ800EMU_CFG_THREAD_AUDIT"
 #: Testovací hák: po příkazu toho jména uloží emulátor INI za běhu z hlavního vlákna.
 SAVE_ENV = "MZ800EMU_TEST_CFG_SAVE_MCP_CMD"
 
+
+def _hooks_missing():
+    """True = binárka je sestavená bez testovacích háčků (MZ_TEST_HOOKS=OFF, ctest předá 0)."""
+    return os.environ.get("MZ800EMU_TEST_HOOKS_BUILT", "1") == "0"
+
 #: Klíče prvků vlastníka UI pro settings_get: (klíč, typ v odpovědi, výchozí hodnota).
 UI_KEYS = (
     ("EVENT_VIEWER_WINDOW/window_open", "bool", "false"),
@@ -126,8 +131,12 @@ def _count(rows, thread, kinds, owner):
     return sum(1 for r in rows if r[0] == thread and r[1] in kinds and r[2] == owner)
 
 
-def _check(name, audit, strict, failed):
-    """Vyhodnotí jeden běh; nálezy vypíše a selhání přidá do failed."""
+def _check(name, audit, strict, failed, need_save=True):
+    """Vyhodnotí jeden běh; nálezy vypíše a selhání přidá do failed.
+
+    need_save False = běh nemusí obsahovat uložení (zabitý proces, který
+    by ukládal jen testovacím hákem, a binárka bez háčků).
+    """
     if not audit.is_file():
         failed.append(f"{name}: no audit file (the binary ignores {AUDIT_ENV})")
         return
@@ -150,7 +159,7 @@ def _check(name, audit, strict, failed):
             failed.append(f"{name}: {len(stale)} known violation(s) no longer occur, remove them from KNOWN: {stale!r}")
     # bod 3: záznam musí háčky obou vlastníků obsahovat (po opravě na správných vláknech)
     if not found:
-        if ui_prop == 0 or ui_save == 0 or core_save == 0:
+        if ui_prop == 0 or (need_save and (ui_save == 0 or core_save == 0)):
             failed.append(f"{name}: audit is vacuous (ui prop {ui_prop}, ui save {ui_save}, core save {core_save})")
 
 
@@ -211,11 +220,14 @@ def _settings_session(name, emu, ini, audit, strict, failed):
     text = ini.read_text(encoding="utf-8", errors="replace") if ini.is_file() else ""
     print(f"  {name}: UI key settings_get worst {worst * 1000:.1f} ms; runtime save: core save on emu thread "
           f"{core_other}, ui save on main thread {ui_main}, on a wrong thread {wrong}, INI {ini.stat().st_size if ini.is_file() else 0} B")
-    if core_other == 0 or ui_main == 0:
+    if _hooks_missing():
+        # hák MZ800EMU_TEST_CFG_SAVE_MCP_CMD v binárce bez háčků není
+        print(f"  {name}: SKIP point 5 (runtime save), built without test hooks (MZ_TEST_HOOKS=OFF)")
+    elif core_other == 0 or ui_main == 0:
         bad.append(f"runtime save did not run both phases (core {core_other}, ui {ui_main})")
-    if "custom_fps = 0x3c" not in text.lower():
+    if not _hooks_missing() and "custom_fps = 0x3c" not in text.lower():
         bad.append("INI written at runtime does not hold DISPLAY/custom_fps = 60")
-    if "[EVENT_VIEWER_WINDOW]" not in text or "[CFGMAIN]" not in text:
+    if not _hooks_missing() and ("[EVENT_VIEWER_WINDOW]" not in text or "[CFGMAIN]" not in text):
         bad.append("INI written at runtime lacks UI or core sections")
 
     # bod 4: přístupy k hodnotám na vlákně vlastníka (pravidla 1 a 2 hlídá _check)
@@ -296,7 +308,9 @@ def run(exe, tmp, strict):
             failed.append(f"headless tcp (settings, runtime save): {e}")
         finally:
             emu.close()
-        _check("headless tcp (settings, runtime save, killed)", audit, strict, failed)
+        # zabitý proces ukládá jen hákem MZ800EMU_TEST_CFG_SAVE_MCP_CMD (bez háčků žádné uložení)
+        _check("headless tcp (settings, runtime save, killed)", audit, strict, failed,
+               need_save=not _hooks_missing())
     finally:
         if old is None:
             os.environ.pop(AUDIT_ENV, None)

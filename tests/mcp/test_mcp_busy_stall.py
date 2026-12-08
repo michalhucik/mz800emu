@@ -222,6 +222,11 @@ def run(exe, tmp):
         emu.close()
 
 
+def _hooks_missing():
+    """True = binárka je sestavená bez testovacích háčků (MZ_TEST_HOOKS=OFF, ctest předá 0)."""
+    return os.environ.get("MZ800EMU_TEST_HOOKS_BUILT", "1") == "0"
+
+
 def main():
     # Úklid spuštěných procesů i při selhání, přerušení nebo zabití
     # ctestem; vnitřní limit je kratší než TIMEOUT testu v ctestu.
@@ -229,6 +234,9 @@ def main():
     exe = _find_exe("mz800emu")
     if not exe:
         print("SKIP: mz800emu binary not found")
+        return 77
+    if _hooks_missing():
+        print("SKIP: built without test hooks (MZ_TEST_HOOKS=OFF)")
         return 77
     tmp = Path(tempfile.mkdtemp(prefix="mcp_busy_stall_"))
     try:

@@ -1467,14 +1467,17 @@ static const char *replay_ckpt_refusal(en_REPLAY_CKPT_FIND r, guint idx, uint32_
  * @brief Strop dat sítě karty pro nový záznam nebo osu historie (s_unet_bytes 0).
  *
  * REPLAY_UNICARD_NET_LIMIT, pro testy z proměnné prostředí
- * `MZ800EMU_REPLAY_UNICARD_NET_LIMIT`.
+ * `MZ800EMU_REPLAY_UNICARD_NET_LIMIT` (jen s volbou MZ_TEST_HOOKS, define
+ * MZ800EMU_TEST_HOOKS; distribuce má vždy REPLAY_UNICARD_NET_LIMIT).
  */
 static void replay_unet_limit_reset(void)
 {
     s_unet_bytes = 0;
     s_unet_limit = REPLAY_UNICARD_NET_LIMIT;
+#ifdef MZ800EMU_TEST_HOOKS
     const char *lim = g_getenv("MZ800EMU_REPLAY_UNICARD_NET_LIMIT");
     if (lim && lim[0]) s_unet_limit = g_ascii_strtoull(lim, NULL, 10);
+#endif
 }
 
 

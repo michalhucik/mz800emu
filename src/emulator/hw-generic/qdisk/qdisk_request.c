@@ -34,8 +34,25 @@ void qdisk_switch_to_mz1f11_no_open(void)
 }
 
 
+int qdisk_connection_check(en_QDISK_REQ_CONNECTION conn)
+{
+    switch (conn) {
+        case QDISK_REQ_DISCONNECTED:
+        case QDISK_REQ_MZ1F11:
+        case QDISK_REQ_VIRTUAL:
+            return 0;
+        case QDISK_REQ_UNICARD:
+            /* Unicard se mohl mezi kliknutím a provedením odpojit (zavaděč
+             * na QD mají od E18 všechny firmwary). */
+            return unicard_qd_loader_available() ? 0 : -1;
+    }
+    return -1;
+}
+
+
 int qdisk_apply_connection(en_QDISK_REQ_CONNECTION conn)
 {
+    if (qdisk_connection_check(conn) != 0) return -1;
     switch (conn) {
         case QDISK_REQ_DISCONNECTED:
             qdisk_close();
@@ -52,9 +69,6 @@ int qdisk_apply_connection(en_QDISK_REQ_CONNECTION conn)
             QDISK_SET_TYPE_VIRTUAL();
             return 0;
         case QDISK_REQ_UNICARD:
-            /* Unicard se mohl mezi kliknutím a provedením odpojit (zavaděč
-             * na QD mají od E18 všechny firmwary). */
-            if (!unicard_qd_loader_available()) return -1;
             qdisk_close();
             QDISK_SET_CONNECTED();
             qdisk_activate_unicard_boot_loader();
@@ -87,13 +101,21 @@ static int qdisk_request_refuse_unsaved(en_MEDIA_UNSAVED_ACTION action)
  *
  * Každá volba vložený obraz zavírá (i MZ-1F11, který ho otevře znovu),
  * proto se jeho změny nejdřív uloží (qdisk_save_before_release()); když to
- * nejde, zásah se odmítne s dialogem "Disconnect without saving".
+ * nejde, zásah se odmítne s dialogem "Disconnect without saving". Zda jde
+ * způsob připojení provést (Unicard mezitím odpojený), se ověří ještě před
+ * uložením (qdisk_connection_check()): odmítnutý zásah nesmí nic uložit ani
+ * zahodit.
  * @return 0 = provedeno; -1 = změny nejde uložit nebo Unicard mezitím odpojený.
  */
 static int qdisk_request_exec_set_connection(const st_DEVICE_REQ_ARGS *a)
 {
+    const en_QDISK_REQ_CONNECTION conn = (en_QDISK_REQ_CONNECTION)a->i[0];
+    if (qdisk_connection_check(conn) != 0) {
+        fprintf(stderr, "qdisk: the Quick Disk connection cannot be changed now (the Unicard card is not connected), nothing changed\n");
+        return -1;
+    }
     if (!qdisk_save_before_release()) return qdisk_request_refuse_unsaved(MEDIA_UNSAVED_ACTION_DISCONNECT);
-    return qdisk_apply_connection((en_QDISK_REQ_CONNECTION)a->i[0]);
+    return qdisk_apply_connection(conn);
 }
 
 

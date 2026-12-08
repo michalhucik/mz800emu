@@ -508,6 +508,23 @@ nejde (soubor jen pro čtení, plný disk, mechanika ukazuje na jiný soubor),
 zásah se odmítne a médium i změny zůstanou. Výměna obrazu navíc nejdřív
 ověří, že nový soubor jde otevřít; když ne, mechanika drží dosavadní obraz.
 
+Stejně se chovají i zásahy, které médium zavírají jen mimochodem:
+
+- **karta Unicard** - připojení karty, která převezme Quick Disk (zavádění
+  manažeru z Quick Disku, ne z ROM Disku), odpojení karty, změna jejího
+  firmwaru a SD root, když karta drží obraz diskety ze SD karty se změnami.
+  Okno Unsaved changes pak nabídne **Change without saving** (u odpojení
+  **Disconnect without saving**); při Cancel karta zůstane, jak byla.
+- **start přehrávání záznamu vstupů** (`.mzr`) - přehrávání se nespustí
+  a emulátor ohlásí chybu `Unsaved changes: ...` s médiem, souborem
+  a důvodem.
+- **načtení snapshotu**, který mění typ Quick Disku - nenačte se nic
+  a emulátor ohlásí chybu `Unsaved changes: ...`.
+
+U přehrávání a snapshotu okno Unsaved changes není: odstraňte příčinu
+(povolte zápis do souboru, uvolněte místo), nebo obraz nejdřív vysuňte
+bez uložení.
+
 Emulátor pak ukáže okno **Unsaved changes**: které médium, soubor a chybu
 uložení. Můžete odstranit příčinu (například povolit zápis do souboru)
 a zásah zopakovat, nebo zvolit **Eject without saving**, **Replace without
@@ -526,7 +543,7 @@ načtením snapshotu), zásah se neprovede, nic se nezahodí a emulátor to
 ohlásí zprávou. Zásah pak zopakujte.
 
 MCP: `emu_media_eject`, `emu_media_insert`, `emu_periph_attach`
-a `emu_periph_detach` (Quick Disk) bez argumentu `discard_unsaved` takový
+a `emu_periph_detach` (Quick Disk a karta Unicard) bez argumentu `discard_unsaved` takový
 zásah odmítnou chybou `Unsaved changes: ...` se jménem média, souborem
 a důvodem; s `discard_unsaved: true` zahodí změny média, které příkaz
 zavírá, a výsledek nese `discarded_unsaved`: seznam zahozených médií
@@ -639,9 +656,11 @@ Tlačítka:
   takže uložený soubor otevřete sami. Odmítne se cíl, který je
   originálem nebo obnovovací kopií některého média, souborem jiného
   vloženého média (disketa, Quick Disk, záloha RAM disku, kazeta, obraz
-  IDE8, výstup tiskárny), souborem v kartě SD připojené karty Unicard,
-  nebo souborem, do kterého v tomtéž ukončení uložilo Save as jiné
-  médium.
+  IDE8, výstup tiskárny), souborem, do kterého emulátor zapisuje
+  (soubory běžícího zachycení zvuku včetně `capture.json`, záznam zápisů
+  PSG), souborem v kartě SD připojené karty Unicard (i když cesta vede
+  přes odkaz nebo spojení adresářů), nebo souborem, do kterého v tomtéž
+  ukončení uložilo Save as jiné médium.
 - **Cancel quit** (i Esc) - emulátor neskončí, média zůstanou vložená
   i se změnami a emulace pokračuje (pokud ji pozastavilo ukončení).
 - **Quit anyway** - skončí bez dalšího pokusu o uložení médií, která okno

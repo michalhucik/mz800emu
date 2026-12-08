@@ -49,6 +49,7 @@ extern "C" {
 #include "mzarch/mzarch_config.h"  /* MZ_PLATFORM_SUFFIX per-arch */
 #include "unicard_hostfs.h"
 #include "unicard_fw.h"
+#include "media_unsaved.h"           /* st_MEDIA_UNSAVED_ALLOW */
 
     typedef struct st_UNICARD_RTC {
         uint8_t hour;
@@ -259,10 +260,54 @@ extern "C" {
      * Podrobnosti u definice (unicard.c): zavaděč Quick Disku, kontrola
      * běhových souborů; při odpojení se mechaniky FDD, které karta drží,
      * a Quick Disk vrátí uživateli (E24). Parametr `conn`: požadovaný stav;
-     * stejný jako dosavadní = nic.
+     * stejný jako dosavadní = nic. Médium se změnami, které nejde uložit
+     * (Quick Disk uživatele, který by zapnutí převzalo, obraz karty v FDD,
+     * který by vypnutí zavřelo), zásah odmítne: stav karty zůstane
+     * a unicard_take_refused_unsaved() vrátí 1 (rc-save2 F3). Obraz
+     * `qd.cfg`, který firmware se zavaděčem SROM vkládá až během zapnutí,
+     * zapnutí nezastaví: když Quick Disk uživatele převzít nejde, karta je
+     * připojená, Quick Disk zůstane uživateli a emulátor to ohlásí zprávou
+     * (revize R1). Souhlas se zahozením (media_unsaved_discard_begin())
+     * platí jen pro médium, které zásah opravdu zavřel (revize R3).
      * @pre Emu vlákno nebo inicializace.
      */
     extern void unicard_set_connected ( en_UNICARD_CONNECTION conn );
+
+    /**
+     * @brief Odmítla karta poslední zásah kvůli neuložitelným změnám média? (rc-save2 F3)
+     *
+     * Zapnutí, vypnutí, změna firmwaru nebo kořene SD (unicard_set_connected(),
+     * unicard_set_fw(), unicard_apply_sd_root()) neuvolní médium, jehož
+     * změny nejde uložit: Quick Disk uživatele, který zapnutí převezme,
+     * a obrazy karty v mechanikách FDD, které vypnutí zavře. Zásah pak nic
+     * nezmění. Volající (zásah GUI, příkaz MCP) podle výsledku ukáže dialog
+     * "... without saving" nebo vrátí chybu neuložených změn; podrobnosti
+     * selhání má media_unsaved_last().
+     * Příznak nastavují jen tyto kontroly (ne MOUNT firmwaru, reset MZ ani
+     * vložení obrazu `qd.cfg`) a smaže ho začátek každé z těch tří funkcí,
+     * i když se nic nemění; zásahy GUI a MCP ho navíc mažou před voláním
+     * (revize R2).
+     * @return 1 = odmítnuto kvůli neuložitelným změnám (od posledního volání
+     *         nebo od začátku posledního zásahu), 0 = ne.
+     * @post Příznak je smazaný.
+     * @pre Emu vlákno.
+     */
+    extern int unicard_take_refused_unsaved ( void );
+
+    /**
+     * @brief Přidá média, která by zapnutí nebo vypnutí karty uvolnilo, do seznamu povolených k zahození (rc-save2 F3).
+     *
+     * Pro příkaz MCP `periph_attach` / `periph_detach` kind=unicard
+     * s `discard_unsaved`: Quick Disk uživatele (MZ-1F11 s obrazem; zapnutí
+     * ho může převzít) a obrazy, které karta drží v mechanikách FDD
+     * (vypnutí je zavře), každé s aktuální generací vložení
+     * (media_unsaved_generation()). Jiná média (mechaniky FDD uživatele,
+     * do kterých firmware při zapnutí vkládá obrazy karty) se nepřidají:
+     * jejich neuložitelné změny karta dál odmítne.
+     * @param allow Seznam, do kterého se přidá (NULL = nic).
+     * @pre Emu vlákno.
+     */
+    extern void unicard_release_allow ( st_MEDIA_UNSAVED_ALLOW *allow );
 
     /**
      * @brief Vrátí, který FDC řadič Unicard API spravuje.
@@ -334,7 +379,12 @@ extern "C" {
      * starý kód (legacy_code), zapíše ho do INI `fw_version`.
      *
      * Firmware, který na stroji neexistuje (available_on), se nevolí
-     * (varování, beze změny). NULL = nic.
+     * (varování, beze změny). NULL = nic. Když by vypnutí a nové zapnutí
+     * uvolnilo médium se změnami, které nejde uložit, firmware zůstane
+     * a unicard_take_refused_unsaved() vrátí 1 (rc-save2 F3). Když se karta
+     * po změně znovu nepřipojí (kontrola běhových souborů), médium, které
+     * zůstalo vložené, si změny ponechá i se souhlasem se zahozením
+     * (media_unsaved_discard_keep_unreleased(), revize R3).
      *
      * @param fw Popisovač z registru.
      * @pre Emu vlákno nebo inicializace.
@@ -790,13 +840,16 @@ extern "C" {
      * uložit (fdc_drive_save_before_release()), karta nepřevezme: nic se
      * nezmění, mechanika zůstane uživateli i se změnami a funkce vrátí -1
      * (media-unsaved M1; dřív se změny ztratily). Moduly uc3 pak MOUNT
-     * ukončí chybou jako u chybějící konfigurace jednotky.
+     * ukončí chybou jako u chybějící konfigurace jednotky. Totéž platí
+     * pro obraz, který do mechaniky vložila karta (režim cached podle
+     * nastavení mechaniky): MOUNT jiného obrazu ani vysunutí ho se změnami,
+     * které nejde uložit, nezavře (rc-save2 F3).
      * @param drive_id Mechanika (0..3).
      * @param host_path Úplná cesta k DSK na hostiteli (UTF-8); NULL nebo "" = vysunout.
      * @return 1 = řadič existuje a příkaz se provedl, 0 = Unicard žádný řadič
      *         nespravuje, mechanika mimo 0..3 nebo emulátor končí; -1 =
-     *         mechanika uživatele má změny, které nejde uložit (nic se
-     *         nezměnilo).
+     *         obraz v mechanice (uživatele nebo karty) má změny, které nejde
+     *         uložit (nic se nezměnilo).
      * @pre Emu vlákno.
      */
     extern int unicard_fdc_mount_host ( uint8_t drive_id, const char *host_path );
@@ -834,7 +887,9 @@ extern "C" {
      * dostane obraz karty místo zavaděče, NULL: zase zavaděč (reset MZ ho pak
      * znovu nevkládá, dokud je obraz karty, unicard_reset()); mechaniku, kterou
      * uživatel po převzetí přepnul sám (není typu UNICARD), nechá a výsledek
-     * je 0 (E24b G3). Do historie médií se nezapisuje. Při
+     * je 0 (E24b G3). Obraz uživatele se změnami, které nejde uložit, karta
+     * nepřevezme: zůstane v mechanice a výsledek je 0 (rc-save2 F3; dřív se
+     * zavřel bez kontroly). Do historie médií se nezapisuje. Při
      * přehrání záznamu se zachová jméno obrazu ze záznamu, je-li to tentýž
      * soubor vůči kořeni SD.
      * @param host_path Úplná cesta k obrazu MZQ na hostiteli, NULL = bez obrazu.
@@ -1362,6 +1417,10 @@ extern "C" {
      * odpojí (zavře handly starého rootu), nastaví se nový root, a pokud
      * root nemá runtime `{SD}/unicard/`, vytvoří se; pak se Unicard znovu
      * připojí. Odpojený Unicard jen převezme nový root pro příští Connect.
+     * Když by odpojení a nové připojení uvolnilo médium se změnami, které
+     * nejde uložit, root zůstane a unicard_take_refused_unsaved() vrátí 1
+     * (rc-save2 F3). Médium, které po nepovedeném novém připojení zůstalo
+     * vložené, si změny ponechá i se souhlasem se zahozením (revize R3).
      *
      * @param dirpath Nový root (zkopíruje se; NULL nebo "" = nic).
      * @pre Emu vlákno (zásah device_request): odpojení zavírá soubory,

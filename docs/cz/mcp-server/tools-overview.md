@@ -2685,7 +2685,9 @@ obrazu tohoto slotu a obraz vysune; výsledek pak nese
 změny obrazu vloženého v okamžiku provedení příkazu. Stejný argument a pravidlo platí pro `emu_media_insert` přes
 vložený obraz (ten navíc nechá obraz v mechanice, když nový soubor existuje,
 ale nejde otevřít) a pro `emu_periph_attach` / `emu_periph_detach`
-s `kind="qd"`.
+s `kind="qd"` a `kind="unicard"` (karta, která připojením převezme Quick
+Disk, nebo odpojením zavře obrazy disket, které drží; zahodí se jen změny
+těchto médií).
 
 Obraz v režimu cached se ukládá přes obnovovací kopii (viz
 [README.md](../README.md), oddíl Uložení obrazu diskety a Quick Disku).

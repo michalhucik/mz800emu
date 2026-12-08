@@ -771,9 +771,12 @@ extern "C"
      * funkci dřív: uloží změny (fdc_sync_drive(): CACHED se zapíše, DIRECT
      * fflush(), DISCARD nic) a když to nejde, zásah se odmítne a médium
      * i změny zůstanou. Při výslovném zahození (media_unsaved_discarding())
-     * mechanika změny, které uložit nejde, zahodí (`memspec.updated` = 0,
-     * řádek na stderr přes media_unsaved_discard_failed()) a zavření je už
-     * neukládá.
+     * mechanika změny, které uložit nejde, zahodí (`memspec.updated` = 0
+     * přes media_unsaved_discard_clear_updated(), řádek na stderr přes
+     * media_unsaved_discard_failed()) a zavření je už neukládá. Když zásah
+     * potom neproběhne (výsledek nenulový) a obraz zůstane vložený,
+     * media_unsaved_discard_end() příznak změn vrátí: odmítnutý zásah
+     * změny nezahodí.
      *
      * @param fdc      Řadič (NULL = 1).
      * @param drive_id Mechanika (0..3).

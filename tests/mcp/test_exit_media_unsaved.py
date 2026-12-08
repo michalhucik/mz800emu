@@ -39,7 +39,7 @@ Případy:
 Proces nesmí čekat na UI: každý běh má krátký časový limit. Zabíjí se jen
 vlastní PID. Výstup anglicky.
 
-Exit code: 0 = PASS, 1 = FAIL, 77 = SKIP (binárka nenalezena).
+Exit code: 0 = PASS, 1 = FAIL, 77 = SKIP (binárka nenalezena nebo build bez testovacích háčků).
 """
 
 import json
@@ -351,7 +351,15 @@ def case_pipe_ok(exe, tmp, fails):
     check_saved(case, log, fails)
 
 
+
+def _hooks_missing():
+    """True = binárka je bez testovacích háčků (MZ800EMU_TEST_HOOKS_BUILT=0 z CMake, volba MZ_TEST_HOOKS OFF)."""
+    return os.environ.get("MZ800EMU_TEST_HOOKS_BUILT", "1") == "0"
+
 def main():
+    if _hooks_missing():
+        print("SKIP: built without test hooks (MZ_TEST_HOOKS=OFF)")
+        return 77
     emu_test_proc.install(deadline_s=280)
     exe = _find_exe("mz800emu")
     if exe is None:

@@ -48,7 +48,14 @@ static char *fdc_fileid_make_path_key(const char *path)
 }
 
 
-void fdc_fileid_init(st_FDC_FILEID *id, const char *path)
+/**
+ * @brief Společné zjištění identity souboru nebo adresáře.
+ * @param id   Výstup (viz fdc_fileid_init()).
+ * @param path Cesta (UTF-8), NULL nebo "" = prázdná identita.
+ * @param dir  true = cesta je adresář (na Windows FILE_FLAG_BACKUP_SEMANTICS,
+ *             bez kterého CreateFileW adresář neotevře); false = soubor.
+ */
+static void fdc_fileid_init_ex(st_FDC_FILEID *id, const char *path, bool dir)
 {
     if (!id)
         return;
@@ -65,7 +72,7 @@ void fdc_fileid_init(st_FDC_FILEID *id, const char *path)
         return;
     /* přístup 0 = jen dotaz na metadata; symbolický odkaz se následuje */
     HANDLE h = CreateFileW(wpath, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
-                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+                           OPEN_EXISTING, dir ? FILE_FLAG_BACKUP_SEMANTICS : FILE_ATTRIBUTE_NORMAL, NULL);
     g_free(wpath);
     if (h == INVALID_HANDLE_VALUE)
         return;
@@ -83,6 +90,7 @@ void fdc_fileid_init(st_FDC_FILEID *id, const char *path)
     }
     CloseHandle(h);
 #else
+    (void)dir;
     GStatBuf st;
     if (g_stat(path, &st) == 0 && st.st_ino != 0)
     {
@@ -91,6 +99,18 @@ void fdc_fileid_init(st_FDC_FILEID *id, const char *path)
         id->has_id = 1;
     }
 #endif
+}
+
+
+void fdc_fileid_init(st_FDC_FILEID *id, const char *path)
+{
+    fdc_fileid_init_ex(id, path, false);
+}
+
+
+void fdc_fileid_init_dir(st_FDC_FILEID *id, const char *path)
+{
+    fdc_fileid_init_ex(id, path, true);
 }
 
 

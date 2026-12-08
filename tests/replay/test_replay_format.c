@@ -744,7 +744,9 @@ void test_unicard_net_events(void)
     TEST_ASSERT_TRUE(inputs_fail_with("{\"f\":1,\"at\":\"b\",\"k\":\"unicard_net\",\"e\":\"conn\",\"c\":0,\"v\":0}\n"
                                       "{\"f\":2,\"k\":\"end\"}\n", "invalid \"c\""));
 
-    /* součet dat unicard_net nad stropem načtení (tady snížený na 6 B) soubor odmítne */
+#ifdef MZ800EMU_TEST_HOOKS
+    /* součet dat unicard_net nad stropem načtení (tady snížený na 6 B) soubor odmítne;
+     * snížení z prostředí je jen v sestavení s háčky (MZ_TEST_HOOKS) */
     g_setenv("MZ800EMU_REPLAY_UNICARD_NET_LOAD_LIMIT", "6", TRUE);
     const char *two = "{\"f\":1,\"at\":\"b\",\"k\":\"unicard_net\",\"e\":\"data\",\"c\":1,\"v\":0,\"d\":\"YWJj\"}\n"
                       "{\"f\":1,\"at\":\"b\",\"k\":\"unicard_net\",\"e\":\"data\",\"c\":1,\"v\":0,\"d\":\"ZGVm\"}\n";
@@ -760,6 +762,7 @@ void test_unicard_net_events(void)
     g_free(lerr);
     replay_data_free(lim);
     g_free(at);
+#endif
     g_free(over);
 
     g_free(err);

@@ -52,6 +52,25 @@ static st_MEDIA_UNSAVED_DISCARDED s_list[MEDIA_UNSAVED_DISCARD_MAX];
 /** @brief Počet položek s_list. */
 static int s_list_count = 0;
 
+/**
+ * @brief Příznak neuložených změn vynulovaný zahozením (media_unsaved_discard_clear_updated()).
+ *
+ * Invariant: `updated` ukazuje do struktury média, které mělo při zahození
+ * generaci `generation`; dokud se generace nezměnila, médium drží totéž
+ * vložení a adresa platí.
+ */
+typedef struct st_MEDIA_UNSAVED_CLEARED {
+    en_MEDIA_UNSAVED_KIND kind;       /**< Médium. */
+    int                   index;      /**< Číslo média. */
+    uint32_t              generation; /**< Generace média při vynulování. */
+    int                  *updated;    /**< Vynulovaný příznak (vrátí se na 1 při odmítnutí). */
+} st_MEDIA_UNSAVED_CLEARED;
+
+/** @brief Příznaky vynulované běžícím zásahem (jen vlákno zásahu). */
+static st_MEDIA_UNSAVED_CLEARED s_cleared[MEDIA_UNSAVED_DISCARD_MAX];
+/** @brief Počet položek s_cleared. */
+static int s_cleared_count = 0;
+
 
 void media_unsaved_note(en_MEDIA_UNSAVED_KIND kind, int index, const char *path, const char *fmt, ...)
 {
@@ -131,6 +150,7 @@ void media_unsaved_discard_begin(const st_MEDIA_UNSAVED_ALLOW *allow)
     if (allow) s_allow = *allow;
     else memset(&s_allow, 0, sizeof(s_allow));
     s_list_count = 0;
+    s_cleared_count = 0;
     memset(s_discarded, 0, sizeof(s_discarded));
 }
 
@@ -141,9 +161,22 @@ int media_unsaved_discard_end(bool committed)
     memset(s_discarded, 0, sizeof(s_discarded));
     memset(&s_allow, 0, sizeof(s_allow));
     if (!committed) {
+        /* Odmítnutý zásah: médium, které zůstalo vložené, má své změny dál
+         * (příznak zpět); zavřené nebo vyměněné médium má jinou generaci. */
+        for (int i = 0; i < s_cleared_count; i++) {
+            const st_MEDIA_UNSAVED_CLEARED *c = &s_cleared[i];
+            if (c->updated && c->generation == media_unsaved_generation(c->kind, c->index)) {
+                *c->updated = 1;
+                char name[32];
+                media_unsaved_kind_name(c->kind, c->index, name, sizeof(name));
+                fprintf(stderr, "%s: the request was not done, its unsaved changes are kept\n", name);
+            }
+        }
+        s_cleared_count = 0;
         s_list_count = 0;
         return 0;
     }
+    s_cleared_count = 0;
     for (int i = 0; i < s_list_count; i++) {
         const st_MEDIA_UNSAVED_DISCARDED *d = &s_list[i];
         char name[32];
@@ -152,6 +185,37 @@ int media_unsaved_discard_end(bool committed)
                 name, d->path, d->reason[0] ? ": " : "", d->reason);
     }
     return s_list_count;
+}
+
+
+/** @brief Dopředná deklarace (definice u media_unsaved_discard_failed()). */
+static unsigned media_unsaved_bit(int index);
+
+
+int media_unsaved_discard_keep_unreleased(void)
+{
+    if (!s_discarding) return 0;
+    int kept = 0;
+    int w = 0;
+    for (int i = 0; i < s_cleared_count; i++) {
+        const st_MEDIA_UNSAVED_CLEARED c = s_cleared[i];
+        if (!c.updated || c.generation != media_unsaved_generation(c.kind, c.index)) {
+            s_cleared[w++] = c;     /* médium se zavřelo nebo vyměnilo: zahození platí */
+            continue;
+        }
+        *c.updated = 1;
+        kept++;
+        s_discarded[c.kind] &= ~media_unsaved_bit(c.index);
+        int lw = 0;
+        for (int j = 0; j < s_list_count; j++)
+            if (s_list[j].kind != c.kind || s_list[j].index != c.index) s_list[lw++] = s_list[j];
+        s_list_count = lw;
+        char name[32];
+        media_unsaved_kind_name(c.kind, c.index, name, sizeof(name));
+        fprintf(stderr, "%s: the request did not close the medium, its unsaved changes are kept\n", name);
+    }
+    s_cleared_count = w;
+    return kept;
 }
 
 
@@ -268,6 +332,25 @@ bool media_unsaved_discard_failed(en_MEDIA_UNSAVED_KIND kind, int index, const c
         }
     }
     return true;
+}
+
+
+void media_unsaved_discard_clear_updated(en_MEDIA_UNSAVED_KIND kind, int index, int *updated)
+{
+    if (!updated) return;
+    if (s_discarding && *updated && media_unsaved_slot_valid(kind, index)) {
+        if (s_cleared_count < MEDIA_UNSAVED_DISCARD_MAX) {
+            st_MEDIA_UNSAVED_CLEARED *c = &s_cleared[s_cleared_count++];
+            c->kind = kind;
+            c->index = index;
+            c->generation = media_unsaved_generation(kind, index);
+            c->updated = updated;
+        } else {
+            /* XXX nemá nastat (víc médií než MEDIA_UNSAVED_DISCARD_MAX v jednom zásahu) */
+            fprintf(stderr, "media_unsaved: too many discarded media in one request, the flag of medium %d is not restored if the request fails\n", index);
+        }
+    }
+    *updated = 0;
 }
 
 

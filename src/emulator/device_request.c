@@ -223,6 +223,13 @@ void device_request_poll(void)
             /* řádky o zahození jen u provedeného zásahu (odmítnutý nic nezměnil) */
             if (discarding) (void) media_unsaved_discard_end(res->rc == 0);
             s_current_seq = 0;
+            st_MEDIA_UNSAVED_ERROR last_err;
+            if (s_current_unsaved >= 0 && !media_unsaved_last(&last_err)) {
+                /* XXX odmítnutí bez zaznamenané chyby uložení (nemá nastat):
+                 * dialog by neměl co ukázat, zásah zůstane jen odmítnutý (revize R2) */
+                fprintf(stderr, "device_request: '%s' was refused for unsaved changes, but no save error was recorded\n", r->name);
+                s_current_unsaved = -1;
+            }
             if (s_current_unsaved >= 0) {
                 /* odmítnutí kvůli neuložitelným změnám: podklad dialogu GUI */
                 st_DEVICE_REQ_UNSAVED u;

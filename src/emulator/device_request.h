@@ -286,6 +286,9 @@ void device_request_refuse_unsaved(en_MEDIA_UNSAVED_ACTION action);
 /**
  * @brief Vyzvedne poslední zásah odmítnutý kvůli neuložitelným změnám.
  *
+ * Zveřejní se jen odmítnutí se zaznamenanou chybou uložení
+ * (`out->error.valid` vždy true); odmítnutí bez ní device_request_poll()
+ * jen vypíše na stderr, dialog by neměl co ukázat (revize R2).
  * @param out Výstup (nesmí být NULL).
  * @return true = vyzvednut (záznam se smaže); false = žádný.
  * @note Libovolné vlákno (UI každý snímek).

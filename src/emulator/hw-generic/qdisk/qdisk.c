@@ -2984,9 +2984,12 @@ int qdisk_save_before_release ( void ) {
     if ( media_unsaved_discarded ( MEDIA_UNSAVED_KIND_QD, 0 ) ) return 1;
     if ( qdisk_sync_drive ( ) ) return 1;
     if ( ! media_unsaved_discard_failed ( MEDIA_UNSAVED_KIND_QD, 0, g_qdisk.filename ) ) return 0;
-    /* Výslovné zahození: zavření (qdisk_close()) kopii už neukládá. DIRECT
-     * nemá co zahodit; vyrovnávací paměť stdio zkusí zapsat fclose(). */
-    if ( g_qdisk.handler.type == HANDLER_TYPE_MEMORY ) g_qdisk.handler.spec.memspec.updated = 0;
+    /* Výslovné zahození: zavření (qdisk_close()) kopii už neukládá. Příznak
+     * se vrátí, když zásah nakonec neproběhne a obraz zůstane
+     * (media_unsaved_discard_clear_updated()). DIRECT nemá co zahodit;
+     * vyrovnávací paměť stdio zkusí zapsat fclose(). */
+    if ( g_qdisk.handler.type == HANDLER_TYPE_MEMORY )
+        media_unsaved_discard_clear_updated ( MEDIA_UNSAVED_KIND_QD, 0, &g_qdisk.handler.spec.memspec.updated );
     return 1;
 }
 

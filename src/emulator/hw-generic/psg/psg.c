@@ -73,8 +73,8 @@ st_PSG_MODULE g_psg_module;
  * @brief Stav PSG write log subsystému.
  *
  * Invarianty:
- *   - `enabled == TRUE`  => `fp != NULL`
- *   - `enabled == FALSE` => `fp == NULL` (po disable cleanup)
+ *   - `enabled == TRUE`  => `fp != NULL` a `path != NULL`
+ *   - `enabled == FALSE` => `fp == NULL` a `path == NULL` (po disable cleanup)
  *   - mutex_inited == TRUE je terminální (jednou inicialovaný mutex
  *     se nedealokuje, žije po celou dobu procesu).
  */
@@ -82,12 +82,13 @@ typedef struct st_PSG_WRITE_LOG
 {
     gboolean enabled;        /**< Atomic-read fast-path flag. */
     FILE    *fp;             /**< Otevřený TSV soubor; NULL = uzavřeno. */
+    gchar   *path;           /**< Cesta otevřeného souboru (vlastní modul, g_free); NULL = uzavřeno. */
     GMutex   mutex;          /**< Chrání fp + enabled při write/enable/disable. */
     gsize    mutex_inited;   /**< g_once_init flag (= 1 po inicializaci). */
     unsigned row_count;      /**< Počet řádků zapsaných od posledního enable. */
 } st_PSG_WRITE_LOG;
 
-static st_PSG_WRITE_LOG g_psg_write_log = { FALSE, NULL, { 0 }, 0, 0u };
+static st_PSG_WRITE_LOG g_psg_write_log = { FALSE, NULL, NULL, { 0 }, 0, 0u };
 
 /**
  * @brief Lazy init GMutex (idempotent, thread-safe).
@@ -136,6 +137,8 @@ bool psg_write_log_enable(const char *path)
     }
     g_psg_write_log.enabled = FALSE;
     g_psg_write_log.row_count = 0u;
+    g_free(g_psg_write_log.path);
+    g_psg_write_log.path = NULL;
 
     g_psg_write_log.fp = g_fopen(path, "w");
     if (g_psg_write_log.fp == NULL)
@@ -154,6 +157,7 @@ bool psg_write_log_enable(const char *path)
             g_psg_module.stereo ? 1 : 0);
     fflush(g_psg_write_log.fp);
 
+    g_psg_write_log.path = g_strdup(path);
     g_psg_write_log.enabled = TRUE;
     g_mutex_unlock(&g_psg_write_log.mutex);
     return true;
@@ -176,7 +180,18 @@ void psg_write_log_disable(void)
         fclose(g_psg_write_log.fp);
         g_psg_write_log.fp = NULL;
     }
+    g_free(g_psg_write_log.path);
+    g_psg_write_log.path = NULL;
     g_mutex_unlock(&g_psg_write_log.mutex);
+}
+
+char *psg_write_log_dup_path(void)
+{
+    psg_write_log_ensure_mutex_init();
+    g_mutex_lock(&g_psg_write_log.mutex);
+    char *p = (g_psg_write_log.enabled && g_psg_write_log.path) ? g_strdup(g_psg_write_log.path) : NULL;
+    g_mutex_unlock(&g_psg_write_log.mutex);
+    return p;
 }
 
 bool psg_write_log_is_enabled(void)

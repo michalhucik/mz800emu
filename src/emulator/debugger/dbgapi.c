@@ -2663,6 +2663,23 @@ static void dbgapi_discard_start ( bool discard, en_MEDIA_UNSAVED_KIND kind, int
 
 
 /**
+ * @brief Jako dbgapi_discard_start(), ale pro víc médií najednou (karta Unicard, rc-save2 F3).
+ *
+ * @param discard true = příkaz má `discard_unsaved`.
+ * @param allow   Média, která příkaz zavírá, s generacemi vložení
+ *                (unicard_release_allow()); zkopíruje se.
+ * @post Při @p discard běží režim media_unsaved_discard_begin(); volající
+ *       ho ukončí dbgapi_discard_finish().
+ */
+static void dbgapi_discard_start_allow ( bool discard, const st_MEDIA_UNSAVED_ALLOW *allow )
+{
+    media_unsaved_note_clear ( );
+    if ( !discard ) return;
+    media_unsaved_discard_begin ( allow );
+}
+
+
+/**
  * @brief Ukončí režim zahození příkazu MCP a vyjmenuje zahozená média.
  *
  * @param discard   true = příkaz běžel s dbgapi_discard_start( true, ... ).
@@ -2936,13 +2953,16 @@ static int dbgapi_periph_apply ( st_DBGAPI_PERIPH_PARAM *p, bool attach )
             static const en_QDISK_REQ_CONNECTION conns[] = { QDISK_REQ_MZ1F11, QDISK_REQ_VIRTUAL, QDISK_REQ_UNICARD };
             static const int qtypes[] = { QDISK_TYPE_IMAGE, QDISK_TYPE_VIRTUAL, QDISK_TYPE_UNICARD };
             /* Změna obraz zavře: nejdřív uložit jeho změny, jinak -13
-             * (s discard_unsaved je zahodit, qdisk_save_before_release()). */
+             * (s discard_unsaved je zahodit, qdisk_save_before_release()).
+             * Zda jde připojení provést (Unicard bez zavaděče QD), se ověří
+             * ještě před uložením: odmítnutí (-5) nic neuloží ani nezahodí. */
             if ( attach )
             {
                 int idx = dbgapi_periph_option ( names, p->option_value, 0 );
                 if ( idx < 0 ) return -4;
                 if ( !QDISK_TEST_CONNECTED || (int) g_qdisk.type != qtypes[ idx ] )
                 {
+                    if ( qdisk_connection_check ( conns[ idx ] ) != 0 ) return -5;
                     if ( !qdisk_save_before_release ( ) )
                     {
                         dbgapi_unsaved_refusal ( p->out_warning, sizeof ( p->out_warning ), "switch the Quick Disk drive" );
@@ -3005,14 +3025,29 @@ static int dbgapi_periph_apply ( st_DBGAPI_PERIPH_PARAM *p, bool attach )
         {
             /* Jako volba Connect v menu Unicard (unicard_set_connected()):
              * připojení může zůstat čekat na dialog nesouladu runtime na SD
-             * (kontrola runtime zapnutá), pak -5. Stroj bez modulu
+             * (kontrola runtime zapnutá), pak -5; médium se změnami, které
+             * nejde uložit, pak -13. Stroj bez modulu
              * firmwaru (unicard_available() = 0): karta v sestavě není, -10. */
             if ( attach && !unicard_available ( ) ) return -10;
             en_UNICARD_CONNECTION want = attach ? UNICARD_CONNECTION_CONNECTED : UNICARD_CONNECTION_DISCONNECTED;
             if ( g_unicard.connected != want )
             {
+                /* odmítnutí hlásí jen toto volání (revize R2) */
+                ( void ) unicard_take_refused_unsaved ( );
                 unicard_set_connected ( want );
-                if ( g_unicard.connected != want ) return -5;
+                if ( g_unicard.connected != want )
+                {
+                    /* médium se změnami, které nejde uložit: Quick Disk
+                     * uživatele (zapnutí ho převezme) nebo obraz karty v FDD
+                     * (vypnutí ho zavře); nic se nezměnilo (rc-save2 F3) */
+                    if ( unicard_take_refused_unsaved ( ) )
+                    {
+                        dbgapi_unsaved_refusal ( p->out_warning, sizeof ( p->out_warning ),
+                                                 attach ? "connect the Unicard card" : "disconnect the Unicard card" );
+                        return -13;
+                    };
+                    return -5;
+                };
                 p->out_changed = 1;
             };
             p->out_type = ( g_unicard.fw && g_unicard.fw->id ) ? g_unicard.fw->id : "";
@@ -8274,9 +8309,16 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             };
             device_state_lock ( );
             p->out_warning[ 0 ] = '\0';
-            /* neuložitelné změny Quick Disku: odmítnout, nebo zahodit jen ty
-             * (media_unsaved.h) */
-            dbgapi_discard_start ( p->discard_unsaved != 0, MEDIA_UNSAVED_KIND_QD, 0 );
+            /* neuložitelné změny médií, která zásah zavírá: odmítnout, nebo
+             * zahodit jen ty (media_unsaved.h); Quick Disk, u karty Unicard
+             * i obrazy karty v mechanikách FDD (unicard_release_allow()) */
+            st_MEDIA_UNSAVED_ALLOW allow;
+            memset ( &allow, 0, sizeof ( allow ) );
+            if ( p->kind == DBGAPI_PERIPH_KIND_UNICARD )
+                unicard_release_allow ( &allow );
+            else
+                media_unsaved_allow_add ( &allow, MEDIA_UNSAVED_KIND_QD, 0, media_unsaved_generation ( MEDIA_UNSAVED_KIND_QD, 0 ) );
+            dbgapi_discard_start_allow ( p->discard_unsaved != 0, &allow );
             p->out_result = dbgapi_periph_apply ( p, cmd == DBGAPI_CMD_PERIPH_ATTACH );
             dbgapi_discard_finish ( p->discard_unsaved != 0, p->out_result == 0, &p->out_discarded,
                                     p->out_discarded_names, sizeof ( p->out_discarded_names ) );

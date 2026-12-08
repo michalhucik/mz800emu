@@ -404,6 +404,12 @@ before the playback. When the tape file changed on the disk during the
 playback (its blocks differ), the speeds are not restored and the Virtual
 CMT window shows a warning.
 
+Before the playback the emulator saves the unsaved changes of the inserted
+floppies and Quick Disk to their files. When that fails (a read-only file,
+a full disk), the playback does not start and the emulator reports the
+error `Unsaved changes: ...` with the medium, the file and the reason; the
+image and the changes stay (see README.md, section Unsaved changes).
+
 All stored media of one recording together may have up to 64 MB. A
 larger image (typically an IDE8 disk) is stored only as a SHA-256 hash
 and the recording gets a warning; the playback then needs the same image

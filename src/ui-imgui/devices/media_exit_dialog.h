@@ -68,6 +68,8 @@
  * otevřený a soubor existuje, dialog přečte první řádek, soubor smaže
  * a provede ho: `cancel`, `retry`, `quit` (Quit anyway / Quit) nebo
  * `saveas <číslo položky> <cesta>` (Save as... bez souborového dialogu).
+ * Ovládání je zkompilované jen s definicí MZ800EMU_TEST_HOOKS (volba CMake
+ * MZ_TEST_HOOKS, výchozí zapnutá; `make dist` ji vypíná).
  *
  * @par Vlákna
  * Jen UI vlákno (uvnitř snímku ImGui u imgui_media_exit_dialog(), callback

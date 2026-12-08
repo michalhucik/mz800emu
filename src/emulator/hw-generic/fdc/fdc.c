@@ -1130,9 +1130,11 @@ int fdc_drive_save_before_release(st_FDC *fdc, unsigned drive_id)
     if (!media_unsaved_discard_failed(MEDIA_UNSAVED_KIND_FDD, no, drv->filename))
         return 0;
     /* Výslovné zahození: zavření (fdc_drive_close()) kopii už neukládá.
-     * DIRECT nemá co zahodit; vyrovnávací paměť stdio zkusí zapsat fclose(). */
+     * Příznak se vrátí, když zásah nakonec neproběhne a obraz zůstane
+     * (media_unsaved_discard_clear_updated()). DIRECT nemá co zahodit;
+     * vyrovnávací paměť stdio zkusí zapsat fclose(). */
     if (drv->handler.type == HANDLER_TYPE_MEMORY)
-        drv->handler.spec.memspec.updated = 0;
+        media_unsaved_discard_clear_updated(MEDIA_UNSAVED_KIND_FDD, no, &drv->handler.spec.memspec.updated);
     return 1;
 }
 

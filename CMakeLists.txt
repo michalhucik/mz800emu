@@ -168,6 +168,35 @@ if(MZ_NO_MCP_TCP)
     message(STATUS "  MZ_NO_MCP_TCP: ON (MCP TCP listener disabled)")
 endif()
 
+# ----------------------------------------------------------------------------
+# Testovací háčky z proměnných prostředí (MZ_TEST_HOOKS)
+#
+# Háčky, které podle proměnné prostředí mění chování emulátoru, ukládání
+# médií nebo volí za uživatele: MZ800EMU_TEST_SAVE_FAULT (vložená chyba
+# bezpečného uložení obrazu, generic_driver), MZ800EMU_TEST_EXIT_DIALOG
+# (příkaz pro dialog při ukončení), MZ800EMU_TEST_STALL_MCP_CMD
+# a MZ800EMU_TEST_STALL_MS (zaseknutí emu vlákna v příkazu MCP),
+# MZ800EMU_TEST_CFG_SAVE_MCP_CMD (uložení INI po příkazu MCP),
+# MZ800EMU_TEST_CG_WINDOW_NO_GUI a MZ800EMU_TEST_PCG_WINDOW_NO_GUI (nástroje
+# oken bez okna emulátoru), MZ800EMU_REPLAY_UNICARD_NET_LIMIT
+# a MZ800EMU_REPLAY_UNICARD_NET_LOAD_LIMIT (stropy dat sítě karty v záznamu
+# vstupů). Diagnostické proměnné (MZ800EMU_CFG_THREAD_AUDIT, režim
+# MZ800EMU_NONINTERACTIVE a jeho MZ800EMU_FATAL_*) a volby sítě karty
+# (MZ800EMU_UNICARD_NET*) zůstávají i v distribuci; seznam hlídá
+# tests/tools/test_check_dist.py. Zkompilují se jen s volbou MZ_TEST_HOOKS (globální
+# define MZ800EMU_TEST_HOOKS). Výchozí ON pro vývojový build a testy;
+# `make dist` předává -DMZ_TEST_HOOKS=OFF, takže zapomenutá proměnná
+# v prostředí uživatele distribuční binárku neovlivní. Testy, které háčky
+# potřebují, dostanou stav volby v proměnné MZ800EMU_TEST_HOOKS_BUILT
+# a bez háčků skončí kódem 77 (SKIP).
+# ----------------------------------------------------------------------------
+option(MZ_TEST_HOOKS "Compile environment-driven test hooks (MZ800EMU_TEST_*, MZ800EMU_REPLAY_UNICARD_NET_*LIMIT)" ON)
+if(MZ_TEST_HOOKS)
+    add_compile_definitions(MZ800EMU_TEST_HOOKS)
+else()
+    message(STATUS "  MZ_TEST_HOOKS: OFF (environment-driven test hooks not compiled)")
+endif()
+
 # Default Debug pokud build type není specifikován
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
@@ -286,6 +315,7 @@ message(STATUS "  Force console:     ${MZ_FORCE_CONSOLE}")
 message(STATUS "  Debugger disabled: ${MZ_NO_DEBUGGER}")
 message(STATUS "  MCP disabled:      ${MZ_NO_MCP}")
 message(STATUS "  MCP TCP disabled:  ${MZ_NO_MCP_TCP}")
+message(STATUS "  Test hooks:        ${MZ_TEST_HOOKS}")
 message(STATUS "  Binary dir:        ${CMAKE_BINARY_DIR}")
 message(STATUS "=========================================================")
 message(STATUS "")

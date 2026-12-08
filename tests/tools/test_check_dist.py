@@ -16,6 +16,13 @@ mz<arch>emu), ne podle jména binárky; obě varianty MZ-700 sdílí
      katalog se jménem binárky místo domény (stará chyba) -> 1,
      chybějící i nečekaný katalog ve výpisu; jiný obsah katalogu,
      chybějící nebo jiná ``LICENSE``, chybějící binárka -> 1.
+  4. Testovací háčky: recept ``dist`` konfiguruje s ``-DMZ_TEST_HOOKS=OFF``,
+     CMake volba ``MZ_TEST_HOOKS`` definuje ``MZ800EMU_TEST_HOOKS`` a zdroje
+     čtou ``MZ800EMU_TEST_SAVE_FAULT`` / ``MZ800EMU_TEST_EXIT_DIALOG`` jen
+     uvnitř ``#ifdef MZ800EMU_TEST_HOOKS``.
+  5. Všechny proměnné prostředí ``MZ800EMU_*`` čtené v ``src/`` mimo
+     seznam ``_ENV_KEPT_IN_DIST`` (diagnostika, volby sítě karty) se čtou
+     jen ve větvi překládané s ``MZ800EMU_TEST_HOOKS``.
 
 Skript se spouští v bash z MSYS2 (ve Windows) nebo systémovém; bash
 z System32 (WSL) se nepoužije. Bez bash test skončí kódem 77 (SKIP).
@@ -124,6 +131,128 @@ def test_makefile():
           "dist does not look for catalogs by binary name")
 
 
+def _under_test_hooks(src, pos):
+    """True = pozice @p pos ve zdroji C leží ve větvi, která se překládá jen s MZ800EMU_TEST_HOOKS.
+
+    Prochází direktivy preprocesoru před pozicí (zásobník #if / #ifdef /
+    #ifndef, #else, #endif) a hledá otevřenou větev ``#ifdef
+    MZ800EMU_TEST_HOOKS``, větev ``#else`` k ``#ifndef MZ800EMU_TEST_HOOKS``
+    nebo větev ``#if`` s podmínkou spojenou jen ``&&``, jejíž jeden člen je
+    ``defined(MZ800EMU_TEST_HOOKS)``.
+    """
+    stack = []
+    for line in src[:pos].splitlines():
+        d = line.strip()
+        if d.startswith("#if"):
+            stack.append([d.split(None, 1)[0], d.split(None, 1)[1].strip() if " " in d else "", False])
+        elif d.startswith("#else") or d.startswith("#elif"):
+            if stack:
+                stack[-1][2] = True
+        elif d.startswith("#endif"):
+            if stack:
+                stack.pop()
+    for kind, cond, in_else in stack:
+        if cond == "MZ800EMU_TEST_HOOKS":
+            if (kind == "#ifdef" and not in_else) or (kind == "#ifndef" and in_else):
+                return True
+        if kind == "#if" and not in_else and "||" not in cond:
+            terms = [t.strip() for t in cond.split("&&")]
+            if "defined(MZ800EMU_TEST_HOOKS)" in terms:
+                return True
+    return False
+
+
+#: Proměnné prostředí čtené ve zdrojích, které zůstávají i v distribuci
+#: (diagnostika nebo volby pro uživatele; nemění emulaci, ukládání ani
+#: nevolí za uživatele). Každá další proměnná MZ800EMU_* musí být pod
+#: MZ800EMU_TEST_HOOKS.
+_ENV_KEPT_IN_DIST = {
+    "MZ800EMU_CFG_THREAD_AUDIT",    # záznam přístupů ke konfiguraci do souboru
+    "MZ800EMU_NONINTERACTIVE",      # režim bez dialogů při fatální chybě
+    "MZ800EMU_FATAL_LOG",           # cesta záznamu fatálních chyb
+    "MZ800EMU_FATAL_SELFTEST",      # zkouška režimu (jen se zapnutým MZ800EMU_NONINTERACTIVE)
+    "MZ800EMU_UNICARD_NET",         # režim sítě karty (offline)
+    "MZ800EMU_UNICARD_NET_HOSTS",   # tabulka jmen pro offline režim
+    "MZ800EMU_UNICARD_NET_RATE",    # omezení rychlosti sítě karty
+}
+
+
+def test_all_env_hooks():
+    """Každá proměnná MZ800EMU_* čtená ve zdrojích je buď v _ENV_KEPT_IN_DIST, nebo pod háčky.
+
+    Hledá řetězce ``"MZ800EMU_..."`` v src/ (i v #define jména proměnné)
+    a čtení přes getenv: přímý řetězec v getenv musí ležet ve větvi
+    MZ800EMU_TEST_HOOKS; jméno z #define se kontroluje u každého getenv
+    toho makra.
+    """
+    print("dist: every MZ800EMU_* environment variable outside the kept list is a test hook")
+    found = set()
+    sources = {}
+    for path in sorted((_REPO_ROOT / "src").rglob("*")):
+        if path.suffix not in (".c", ".cpp", ".h", ".hpp") or "libs/imgui" in path.as_posix():
+            continue
+        sources[path.relative_to(_REPO_ROOT).as_posix()] = path.read_text(encoding="utf-8", errors="replace")
+    for rel, src in sources.items():
+        for mm in re.finditer(r'getenv\s*\(\s*"(MZ800EMU_[A-Z0-9_]+)"', src):
+            name = mm.group(1)
+            found.add(name)
+            if name in _ENV_KEPT_IN_DIST:
+                continue
+            check(_under_test_hooks(src, mm.start()),
+                  f"{rel}: {name} is read only when MZ800EMU_TEST_HOOKS is defined")
+        for mm in re.finditer(r'#define\s+([A-Z0-9_]+)\s+"(MZ800EMU_[A-Z0-9_]+)"', src):
+            macro, name = mm.group(1), mm.group(2)
+            found.add(name)
+            if name in _ENV_KEPT_IN_DIST or _under_test_hooks(src, mm.start()):
+                continue
+            # jméno v hlavičce: každé čtení přes makro musí být pod háčky
+            reads = [(r, m2.start()) for r, s2 in sources.items()
+                     for m2 in re.finditer(r"getenv\s*\(\s*" + macro + r"\b", s2)]
+            check(bool(reads) and all(_under_test_hooks(sources[r], p) for r, p in reads),
+                  f"{rel}: {name} (macro {macro}) is read only when MZ800EMU_TEST_HOOKS is defined")
+    for name in ("MZ800EMU_TEST_STALL_MCP_CMD", "MZ800EMU_TEST_STALL_MS", "MZ800EMU_TEST_CFG_SAVE_MCP_CMD",
+                 "MZ800EMU_TEST_CG_WINDOW_NO_GUI", "MZ800EMU_TEST_PCG_WINDOW_NO_GUI",
+                 "MZ800EMU_REPLAY_UNICARD_NET_LIMIT", "MZ800EMU_REPLAY_UNICARD_NET_LOAD_LIMIT"):
+        check(name in found, f"the scan sees {name}")
+
+
+def test_test_hooks():
+    """Distribuce bez testovacích háčků z proměnných prostředí.
+
+    Háčky (MZ800EMU_TEST_SAVE_FAULT, MZ800EMU_TEST_EXIT_DIALOG) jsou jen
+    v buildu s volbou CMake MZ_TEST_HOOKS; recept dist ji vypíná, zdroje
+    čtou proměnné jen ve větvi překládané s MZ800EMU_TEST_HOOKS.
+    """
+    print("dist: environment-driven test hooks")
+    text = (_REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    # Hodnota proměnné včetně pokračovacích řádků (končí zpětným lomítkem).
+    flags = ""
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if re.match(r"DIST_CONFIGURE_FLAGS\s*:=", line):
+            flags = line
+            while flags.endswith("\\") and i + 1 < len(lines):
+                i += 1
+                flags += "\n" + lines[i]
+            break
+    check("-DMZ_TEST_HOOKS=OFF" in flags, "DIST_CONFIGURE_FLAGS passes -DMZ_TEST_HOOKS=OFF")
+    check("-DMZ_TEST_HOOKS=ON" not in text, "Makefile never forces MZ_TEST_HOOKS=ON")
+    dist = re.search(r"^dist:.*?(?=^# -{5})", text, re.M | re.S)
+    body = dist.group(0) if dist else ""
+    check("$(MZ_CMAKE) $(DIST_CONFIGURE_FLAGS)" in body, "dist configures with DIST_CONFIGURE_FLAGS")
+    cm = (_REPO_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+    check(re.search(r"^option\(MZ_TEST_HOOKS\b", cm, re.M) is not None, "CMake option MZ_TEST_HOOKS exists")
+    check(re.search(r"if\(MZ_TEST_HOOKS\)\s*\n\s*add_compile_definitions\(MZ800EMU_TEST_HOOKS\)", cm)
+          is not None, "MZ_TEST_HOOKS defines MZ800EMU_TEST_HOOKS")
+    for rel, macro in (("src/libs/generic_driver/generic_driver.c", "GENERIC_DRIVER_SAVE_FAULT_ENV"),
+                       ("src/ui-imgui/devices/media_exit_dialog.cpp", "MEDIA_EXIT_DIALOG_TEST_ENV")):
+        src = (_REPO_ROOT / rel).read_text(encoding="utf-8")
+        reads = [mm.start() for mm in re.finditer(r"getenv\s*\(\s*" + macro + r"\b", src)]
+        check(bool(reads), f"{rel}: reads the variable {macro}")
+        check(all(_under_test_hooks(src, p) for p in reads),
+              f"{rel}: {macro} is read only when MZ800EMU_TEST_HOOKS is defined")
+
+
 def test_catalogs(tmp):
     print("check_dist.sh catalogs")
     loc = tmp / "locale"
@@ -193,6 +322,8 @@ def test_package(tmp):
 
 def main():
     test_makefile()
+    test_test_hooks()
+    test_all_env_hooks()
     if _BASH is None:
         print("SKIP: bash not found (check_dist.sh not run)")
         return 1 if _failures else 77

@@ -472,8 +472,17 @@ def test_old_recording(exe, tmp, srv):
     check(h_play == h_rec and r_play == r_rec, "3 the older recording plays back with the same hash")
 
 
+def _hooks_missing():
+    """True = binárka je sestavená bez testovacích háčků (MZ_TEST_HOOKS=OFF, ctest předá 0)."""
+    return os.environ.get("MZ800EMU_TEST_HOOKS_BUILT", "1") == "0"
+
+
 def test_limit(exe, tmp, srv):
     print("4 network data limit while recording: outage and warning")
+    if _hooks_missing():
+        # snížený strop z MZ800EMU_REPLAY_UNICARD_NET_LIMIT je jen v binárce s háčky
+        print("  SKIP: built without test hooks (MZ_TEST_HOOKS=OFF)")
+        return
     rec = tmp / "limit.mzr"
     before = srv.accepted
     h_rec, r_rec = record(exe, tmp, "limit", srv.port, rec, frames=50, limit=3)

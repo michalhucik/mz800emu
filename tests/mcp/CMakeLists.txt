@@ -769,6 +769,19 @@ if(Python3_FOUND)
         SKIP_RETURN_CODE 77
     )
 
+    # Testy, které potřebují testovací háčky z proměnných prostředí
+    # (MZ800EMU_TEST_SAVE_FAULT, MZ800EMU_TEST_EXIT_DIALOG,
+    # MZ800EMU_TEST_STALL_*, MZ800EMU_TEST_CFG_SAVE_MCP_CMD,
+    # MZ800EMU_TEST_CG_WINDOW_NO_GUI, MZ800EMU_TEST_PCG_WINDOW_NO_GUI,
+    # MZ800EMU_REPLAY_UNICARD_NET_LIMIT), dostanou stav
+    # volby MZ_TEST_HOOKS v MZ800EMU_TEST_HOOKS_BUILT (1 / 0); s 0 (binárka
+    # bez háčků) skončí 77 (SKIP), ne selháním.
+    if(MZ_TEST_HOOKS)
+        set(MZ_TEST_HOOKS_ENV "MZ800EMU_TEST_HOOKS_BUILT=1")
+    else()
+        set(MZ_TEST_HOOKS_ENV "MZ800EMU_TEST_HOOKS_BUILT=0")
+    endif()
+
     # Uložení diskety přes obnovovací kopii (rc-save E2a) s vloženou chybou
     # z proměnné MZ800EMU_TEST_SAVE_FAULT: chyba originálu nechá kopii shodnou
     # s pamětí a originál bez zkrácení, chyba obou kopií originál nezmění,
@@ -781,6 +794,7 @@ if(Python3_FOUND)
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
     set_tests_properties(mcp_media_safe_save PROPERTIES
+        ENVIRONMENT "${MZ_TEST_HOOKS_ENV}"
         LABELS  "e2e;mcp;pipe;fdc"
         TIMEOUT 180
         SKIP_RETURN_CODE 77
@@ -798,6 +812,7 @@ if(Python3_FOUND)
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
     set_tests_properties(mcp_exit_media_unsaved PROPERTIES
+        ENVIRONMENT "${MZ_TEST_HOOKS_ENV}"
         LABELS  "e2e;mcp;pipe;fdc;automation"
         TIMEOUT 300
         SKIP_RETURN_CODE 77
@@ -852,6 +867,7 @@ if(Python3_FOUND)
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
     set_tests_properties(mcp_cfg_thread_owner PROPERTIES
+        ENVIRONMENT "${MZ_TEST_HOOKS_ENV}"
         LABELS  "e2e;mcp;pipe;cfg"
         TIMEOUT 120
         SKIP_RETURN_CODE 77
@@ -1947,6 +1963,7 @@ if(Python3_FOUND)
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
     set_tests_properties(mcp_mz1500_pcg_window PROPERTIES
+        ENVIRONMENT "${MZ_TEST_HOOKS_ENV}"
         LABELS  "e2e;mcp;pipe"
         TIMEOUT 180
         SKIP_RETURN_CODE 77
@@ -3378,6 +3395,7 @@ if(Python3_FOUND)
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
     set_tests_properties(mcp_busy_stall PROPERTIES
+        ENVIRONMENT "${MZ_TEST_HOOKS_ENV}"
         LABELS  "e2e;mcp;pipe"
         TIMEOUT 150
         SKIP_RETURN_CODE 77
@@ -3444,6 +3462,7 @@ if(Python3_FOUND)
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
     set_tests_properties(mcp_gui_exit_media_unsaved PROPERTIES
+        ENVIRONMENT "${MZ_TEST_HOOKS_ENV}"
         LABELS  "e2e;gui;fdc;automation"
         TIMEOUT 200
         RUN_SERIAL TRUE
@@ -3463,6 +3482,7 @@ if(Python3_FOUND)
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
     set_tests_properties(mcp_gui_exit_media_dialog PROPERTIES
+        ENVIRONMENT "${MZ_TEST_HOOKS_ENV}"
         LABELS  "e2e;gui;fdc"
         TIMEOUT 200
         RUN_SERIAL TRUE
@@ -3549,6 +3569,7 @@ if(Python3_FOUND)
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
     set_tests_properties(mcp_cg_window PROPERTIES
+        ENVIRONMENT "${MZ_TEST_HOOKS_ENV}"
         LABELS  "e2e;mcp;pipe"
         TIMEOUT 180
         SKIP_RETURN_CODE 77

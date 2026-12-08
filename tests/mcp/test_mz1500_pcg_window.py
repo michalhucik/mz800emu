@@ -323,6 +323,11 @@ def run_window(exe):
         emu_test_proc.tmpdir_finish(tmp, ok)
 
 
+def _hooks_missing():
+    """True = binárka je sestavená bez testovacích háčků (MZ_TEST_HOOKS=OFF, ctest předá 0)."""
+    return os.environ.get("MZ800EMU_TEST_HOOKS_BUILT", "1") == "0"
+
+
 def main():
     emu_test_proc.install(deadline_s=170)
     exe = _find_exe("mz1500emu")
@@ -333,6 +338,12 @@ def main():
     other = _find_exe("mz800emu")
     if other is not None:
         ok = run_other_arch(other) and ok
+    if _hooks_missing():
+        if not ok:
+            print("\nRESULT: FAIL")
+            return 1
+        print("\nSKIP: built without test hooks (MZ_TEST_HOOKS=OFF), run_window needs the no-window exception")
+        return 77
     ok = run_window(exe) and ok
     print("\nRESULT:", "PASS" if ok else "FAIL")
     return 0 if ok else 1

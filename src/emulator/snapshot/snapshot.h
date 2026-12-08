@@ -45,6 +45,7 @@ typedef enum en_SNAPSHOT_RESULT {
     SNAPSHOT_ERR_EXTERNAL_REF,    /* Chybí referenční externí soubor */
     SNAPSHOT_ERR_NOT_PAUSED,      /* Emulátor není v pauze */
     SNAPSHOT_ERR_REPLAY_ACTIVE,   /* Načtení odmítnuto: běží záznam nebo přehrávání vstupů (replay) */
+    SNAPSHOT_ERR_UNSAVED_MEDIA,   /* Načtení odmítnuto: zavřelo by médium se změnami, které nejde uložit (nic se nenačetlo, rc-save2 F3) */
 } en_SNAPSHOT_RESULT;
 
 

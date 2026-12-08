@@ -6765,12 +6765,15 @@ async def emu_periph_attach(
     Args:
         kind: Peripheral kind.
         options: Optional ``{"type": str}`` with the variant or unit.
-        discard_unsaved: ``qd`` only. Switching the drive type closes the
-            inserted image and saves its changes first; when they cannot
-            be saved the command is refused with an error starting
-            ``Unsaved changes:`` and nothing changes. ``true`` = discard
-            the Quick Disk's changes; the response then has
-            ``"discarded_unsaved": [str]`` (``["Quick Disk"]`` or ``[]``).
+        discard_unsaved: ``qd`` and ``unicard`` only. Switching the drive
+            type closes the inserted image and saves its changes first;
+            when they cannot be saved the command is refused with an error
+            starting ``Unsaved changes:`` and nothing changes. The same
+            holds for ``unicard``: connecting the card takes over the
+            Quick Disk with its image, disconnecting closes the card's
+            disks in the FDD drives. ``true`` = discard those changes; the
+            response then has ``"discarded_unsaved": [str]``
+            (e.g. ``["Quick Disk"]``, ``["FDD 0"]`` or ``[]``).
 
     Returns:
         JSON ``{"ok": true, "kind": str, "type": str, "changed": bool,
@@ -6811,9 +6814,11 @@ async def emu_periph_detach(
         options: Optional ``{"type": str}`` selecting the unit for
                  ``fdc`` ('fdc0' | 'fdc1') and ``ide8`` ('master' |
                  'slave'); ignored for ``memext`` and ``qd``.
-        discard_unsaved: ``qd`` only, as in ``emu_periph_attach``:
-                 without it, detaching a Quick Disk whose image has changes
-                 that cannot be saved is refused (``Unsaved changes: ...``).
+        discard_unsaved: ``qd`` and ``unicard`` only, as in
+                 ``emu_periph_attach``: without it, detaching a Quick Disk
+                 whose image has changes that cannot be saved, or a Unicard
+                 card whose disk in an FDD drive has such changes, is
+                 refused (``Unsaved changes: ...``).
 
     Returns:
         JSON ``{"ok": true, "kind": str, "type": str, "changed": bool,

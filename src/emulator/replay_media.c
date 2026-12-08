@@ -23,6 +23,7 @@
 #include "hw-generic/romdisk/romdisk.h"
 #endif
 #include "device_request.h"
+#include "media_unsaved.h"
 #include "recent_media/recent_media.h"
 #include <json-glib/json-glib.h>
 
@@ -1065,11 +1066,65 @@ bool replay_media_cmt_execute(en_REPLAY_CMT_OP op, int32_t arg, const char *path
 }
 
 
+/**
+ * @brief Uloží změny vložených disket a Quick Disku, než je přehrávání vymění (rc-save2 F3).
+ *
+ * Přehrávání se seznamem médií zavře každou vloženou disketu a vložený
+ * obraz Quick Disku (nahradí je obrazy záznamu nebo mechaniku vyprázdní)
+ * a po konci přehrání je otevře znovu ze souboru. Dřív se zavřely bez
+ * kontroly a změny, které nešlo uložit, se ztratily (i ve 2.0.7). Obrazy,
+ * které do souboru nepatří (`file_backed` 0: obraz přehrávání při
+ * restartu, obraz z paměti), se nekontrolují.
+ *
+ * Přehrávání nemá dialog se souhlasem se zahozením: odmítne se s chybou,
+ * uživatel médium nejdřív uloží jinam nebo vysune bez uložení.
+ * @param errbuf  Buffer pro text chyby (anglicky).
+ * @param errsize Velikost bufferu.
+ * @return NULL = všechna vložená média smí zavřít; jinak text chyby
+ *         (v @p errbuf), nic se nezměnilo.
+ * @pre Emu vlákno, emulace stojí.
+ */
+static const char *replay_media_save_before_release(char *errbuf, size_t errsize)
+{
+    bool failed = false;
+    const bool took_lock = !device_state_lock_held();
+    if (took_lock) device_state_lock();
+    media_unsaved_note_clear();
+#if CFG_HWEXT_HAVE_FDC
+    for (int f = 0; f < FDC_INSTANCE_COUNT && !failed; f++)
+    {
+        for (int n = 0; n < FDC_NUM_DRIVES && !failed; n++)
+        {
+            const st_FDDrive *drv = &g_fdc[f].drive[n];
+            if (!drv->mounted || !drv->handler_valid || !drv->file_backed) continue;
+            if (!fdc_drive_save_before_release(&g_fdc[f], (unsigned)n)) failed = true;
+        };
+    };
+#endif
+#if CFG_HWEXT_HAVE_QDISK
+    if (!failed && g_qdisk.handler_valid && g_qdisk.file_backed && !qdisk_save_before_release()) failed = true;
+#endif
+    if (took_lock) device_state_unlock();
+    if (!failed) return NULL;
+    st_MEDIA_UNSAVED_ERROR e;
+    (void)media_unsaved_last(&e);
+    char name[32];
+    media_unsaved_kind_name(e.kind, e.index, name, sizeof(name));
+    g_snprintf(errbuf, errsize,
+               "Unsaved changes: %s has changes that cannot be saved to '%s' (%s); the replay was not started. "
+               "Make the file writable (or free disk space) and try again, or eject the disk without saving first.",
+               e.valid ? name : "a medium", e.valid ? e.path : "", (e.valid && e.reason[0]) ? e.reason : "unknown error");
+    fprintf(stderr, "[REPLAY] %s\n", errbuf);
+    return errbuf;
+}
+
+
 const char *replay_media_prepare(const st_REPLAY_DATA *d, char *errbuf, size_t errsize)
 {
     if (!d->media_known) return NULL;
     char slot[REPLAY_SLOT_MAX];
-    const char *err = NULL;
+    const char *err = replay_media_save_before_release(errbuf, errsize);
+    if (err) return err;
     s_prepared = true;
 
 #if CFG_HWEXT_HAVE_ROMDISK

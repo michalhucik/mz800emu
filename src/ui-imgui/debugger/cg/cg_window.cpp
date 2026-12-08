@@ -754,12 +754,15 @@ static void cw_mcp_run(st_MCP_CG_CALL *call)
  * Slouží jen testům v MCP pipe (`--headless`): proměnná prostředí
  * `MZ800EMU_TEST_CG_WINDOW_NO_GUI` = `1` dovolí nástrojům okna (`cg_window_*`) pracovat nad
  * stavem těla okna. Proměnná se čte jednou, při prvním volání (g_once_init_enter()).
+ * Jen s volbou MZ_TEST_HOOKS (define MZ800EMU_TEST_HOOKS); bez ní (distribuce)
+ * je výjimka vždy vypnutá.
  *
  * @return true = výjimka je zapnutá.
  * @pre Vlákno UI.
  */
 static bool cw_mcp_no_gui_allowed(void)
 {
+#ifdef MZ800EMU_TEST_HOOKS
     static gsize s_init = 0;
     static bool s_allowed = false;
     if (g_once_init_enter(&s_init)) {
@@ -768,6 +771,9 @@ static bool cw_mcp_no_gui_allowed(void)
         g_once_init_leave(&s_init, 1);
     }
     return s_allowed;
+#else
+    return false;
+#endif
 }
 
 /**

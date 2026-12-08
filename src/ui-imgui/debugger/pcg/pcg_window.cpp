@@ -307,13 +307,15 @@ extern "C" bool pcg_window_write_palette(const uint8_t palette[8])
  * `MZ800EMU_TEST_PCG_WINDOW_NO_GUI` = `1` dovolí háčku vykonat volání nad stavem těla okna.
  * Okno se bez okna emulátoru nekreslí; otevření a zavření mění jen příznak
  * `g_gui->showPcgEditorWindow` (nulový zástupce MyImGui v bezhlavém režimu). Proměnná se čte
- * jednou, při prvním volání (g_once_init_enter()).
+ * jednou, při prvním volání (g_once_init_enter()). Jen s volbou MZ_TEST_HOOKS (define
+ * MZ800EMU_TEST_HOOKS); bez ní (distribuce) je výjimka vždy vypnutá.
  *
  * @return true = výjimka je zapnutá.
  * @pre Vlákno UI.
  */
 static bool pw_mcp_no_gui_allowed(void)
 {
+#ifdef MZ800EMU_TEST_HOOKS
     static gsize s_init = 0;
     static bool s_allowed = false;
     if (g_once_init_enter(&s_init)) {
@@ -322,6 +324,9 @@ static bool pw_mcp_no_gui_allowed(void)
         g_once_init_leave(&s_init, 1);
     }
     return s_allowed;
+#else
+    return false;
+#endif
 }
 
 /**

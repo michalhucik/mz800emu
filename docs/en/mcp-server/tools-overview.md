@@ -2783,7 +2783,10 @@ has `"discarded_unsaved": [str]`, the discarded media (`["FDD 0"]`,
 changes of the image inserted when the command runs are discarded. The same
 argument and rule apply to `emu_media_insert` over an inserted image (which
 also keeps the image when the new file exists but cannot be opened) and to
-`emu_periph_attach` / `emu_periph_detach` with `kind="qd"`.
+`emu_periph_attach` / `emu_periph_detach` with `kind="qd"` and
+`kind="unicard"` (a card that takes over the Quick Disk when connected or
+closes the floppy images it holds when disconnected; only the changes of
+these media are discarded).
 
 An image in cached mode is saved through a recovery copy (see
 [README.md](../README.md), section Saving a floppy or Quick Disk image).

@@ -373,6 +373,15 @@ mz_add_test(media-safe-save
     LABELS   "emu;peripherals"
 )
 
+# Neuložené změny FDD a Quick Disku se neuvolní bez uložení ani souhlasu
+# (rc-save2): odmítnutý zásah nechá příznak změn (i zásah se zahozením),
+# kontrola proveditelnosti před uložením.
+mz_add_test(media-release-guard
+    TYPE     EMU
+    SOURCES  test_media_release_guard.c
+    LABELS   "emu;peripherals"
+)
+
 # Příprava ukončení (rc-save E2b): poslední pokus o uložení FDD a Quick Disku
 # s vloženou chybou (kopie shodná s pamětí, ztráta, starší kopie, Retry,
 # konečné rozhodnutí), uvolnění po neúspěšné přípravě neuloží znovu a kopii
@@ -587,7 +596,14 @@ if(Python3_FOUND)
                 ${CMAKE_SOURCE_DIR}/tests/mcp/test_unicard_net_replay.py
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     )
+    # strop dat sítě (bod 4) jen v binárce s háčky (MZ_TEST_HOOKS), bez nich SKIP bodu
+    if(MZ_TEST_HOOKS)
+        set(_unet_hooks_env "MZ800EMU_TEST_HOOKS_BUILT=1")
+    else()
+        set(_unet_hooks_env "MZ800EMU_TEST_HOOKS_BUILT=0")
+    endif()
     set_tests_properties(mcp_unicard_net_replay PROPERTIES
+        ENVIRONMENT "${_unet_hooks_env}"
         LABELS  "e2e;mcp;pipe;unicard;replay"
         TIMEOUT 300
     )
