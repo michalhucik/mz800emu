@@ -147,7 +147,11 @@ void display_init(void)
                                          -1);
     cfgelement_set_handlers(elm, (void *)&g_display.framerate_mode, (void *)&g_display.framerate_mode);
 
-    elm = cfgmodule_register_new_element(cmod, "custom_fps", CFGENTYPE_UNSIGNED, DISPLAY_CUSTOM_FPS_DEFAULT);
+    /* CFGENTYPE_UNSIGNED čte za výchozí hodnotou ještě mez dolní a horní; bez nich
+     * si knihovna vezme z proměnných argumentů náhodná čísla (v Linuxu pak čtení
+     * uloženého souboru hlásilo hodnotu mimo rozsah) */
+    elm = cfgmodule_register_new_element(cmod, "custom_fps", CFGENTYPE_UNSIGNED, DISPLAY_CUSTOM_FPS_DEFAULT,
+                                         DISPLAY_CUSTOM_FPS_MIN, DISPLAY_CUSTOM_FPS_MAX);
     cfgelement_set_handlers(elm, (void *)&g_display.custom_fps, (void *)&g_display.custom_fps);
 
     elm = cfgmodule_register_new_element(cmod, "forced_full_screen_redrawing", CFGENTYPE_BOOL, 0);

@@ -245,7 +245,7 @@ size_t mz1500_pcg_query_code_row(const st_PCG_VIEW_ARRANGE *a, const st_MZ1500_P
     if (row_in_rect >= r->rows || r->cols == 0) return pq_end(out, size, 0);
     for (unsigned c = 0; c < r->cols; c++) {
         const int code = mz1500_pcg_view_layout_code_at(a, r->col + c, r->row + row_in_rect);
-        char tok[8];
+        char tok[12];
         if (code < 0 || (unsigned)code < first || (unsigned)code > last) {
             memcpy(tok, "---", 4);
         } else {

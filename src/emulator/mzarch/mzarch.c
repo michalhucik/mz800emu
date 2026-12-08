@@ -415,14 +415,57 @@ static void mzarch_main_dbgapi_dispatch_one(st_DBGAPI_CMDRQ *rq)
  * zruší; ostatní příkazy zůstanou ve frontě do konce operace.
  *
  * @pre Viz mzarch_main_dbgapi_dispatch_one().
- * @post Fronta byla v okamžiku kontroly prázdná. Příkaz zařazený během
- *       drainu se vykoná ještě v tomto volání.
+ * @post Fronta byla v okamžiku kontroly prázdná, nebo čeká reset stroje
+ *       (zbylé příkazy vybere drain příštího snímku, až po resetu). Příkaz
+ *       zařazený během drainu se jinak vykoná ještě v tomto volání.
  */
 /** @brief Příkazy, které drain běžící emulace vybere i během operace kroku zpět (K7). */
 static bool mzarch_main_tt_cmd_allowed(en_DBGAPI_CMD cmd)
 {
     return cmd == DBGAPI_CMD_PAUSE || cmd == DBGAPI_CMD_FORCE_PAUSE;
 }
+
+/**
+ * @brief Čeká reset stroje na provedení (g_mzarch_main.reset_request)?
+ *
+ * Reset vyžádaný za běhu (MCP `reset`, GUI) se provede až na začátku další
+ * iterace hlavní smyčky, tedy za drainem dbgapi.
+ *
+ * @return true = požadavek na reset čeká.
+ * @note Emu vlákno, platforma inicializovaná (zámek existuje).
+ */
+static bool mzarch_main_reset_pending(void)
+{
+    APP_MUTEX_LOCK(g_mzarch_main.reset_request_mutex);
+    const bool pending = g_mzarch_main.reset_request;
+    APP_MUTEX_UNLOCK(g_mzarch_main.reset_request_mutex);
+    return pending;
+}
+
+#ifdef MZ800EMU_TEST_HOOKS
+/**
+ * @brief Testovací háček: po každém příkazu drainu běžící emulace emu vlákno chvíli počká.
+ *
+ * Proměnná prostředí MZ800EMU_TEST_DRAIN_LINGER_MS (čte se jednou) nese
+ * dobu čekání v ms. Další příkaz synchronního klienta pak dorazí do fronty
+ * ještě během téhož drainu, což se jinak stává jen pod zátěží (emu vlákno
+ * po probuzení klienta přijde o procesor). Slouží regresnímu testu
+ * tests/mcp/test_run_after_reset.py; bez proměnné jedno čtení na příkaz.
+ * Zkompiluje se jen s volbou MZ_TEST_HOOKS, distribuční build ho nemá.
+ */
+static void mzarch_main_test_drain_linger(void)
+{
+    static gsize s_init = 0;
+    static int s_ms = 0;
+    if (g_once_init_enter(&s_init))
+    {
+        const char *m = g_getenv("MZ800EMU_TEST_DRAIN_LINGER_MS");
+        if (m && m[0]) s_ms = (int) g_ascii_strtoll(m, NULL, 10);
+        g_once_init_leave(&s_init, 1);
+    };
+    if (s_ms > 0) g_usleep((gulong) s_ms * 1000);
+}
+#endif
 
 static void mzarch_main_dbgapi_drain(void)
 {
@@ -440,11 +483,22 @@ static void mzarch_main_dbgapi_drain(void)
     };
     while (dbgapi_emu_has_pending(&g_dbgapi_cmdrq_queue))
     {
+        /* Čeká-li reset (příkaz `reset` z tohoto drainu, GUI), další příkazy
+         * počkají ve frontě do drainu příštího snímku: reset se provede až
+         * za drainem a příkaz přijatý po něm by ho jinak předběhl. Reset pak
+         * zrušil běh `run` s `frames` spuštěný až po něm (emulace běžela
+         * dál a klient čekal do limitu 120 s); stejně by přepsal registry
+         * nastavené po něm. Stávalo se pod zátěží: emu vlákno po dokončení příkazu
+         * přišlo o procesor a další příkaz klienta stihl tentýž drain. */
+        if (mzarch_main_reset_pending()) break;
         st_DBGAPI_CMDRQ *rq = dbgapi_emu_dequeue(&g_dbgapi_cmdrq_queue);
         if (rq)
         {
             mzarch_main_dbgapi_dispatch_one(rq);
             dbgapi_emu_complete(rq);
+#ifdef MZ800EMU_TEST_HOOKS
+            mzarch_main_test_drain_linger();
+#endif
         };
     };
 }

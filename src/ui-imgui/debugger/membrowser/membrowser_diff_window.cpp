@@ -670,7 +670,7 @@ static void render_region_combo ( mb_diff_source_t *src )
         for ( int i = 0; i < s_diff.regions_count; i++ ) {
             const st_REGION_DESC *r = &s_diff.regions[i];
             const bool selected = ( r->id == cur_id );
-            char item_id[128];
+            char item_id[256];
             std::snprintf ( item_id, sizeof ( item_id ), "%s###mb_diff_region_item_%d", region_descriptor_label ( r ), i );
             if ( ImGui::Selectable ( item_id, selected ) ) {
                 if ( r->kind != src->region_kind || r->sub_id != src->sub_id ) {

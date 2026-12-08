@@ -342,7 +342,7 @@ static void pm_io_err(st_MCP_PCG_WIN_CALL *call, const st_PV_IO_ERR *e, int cont
     switch (e->kind) {
         case PV_IO_READ:
             call->result = MCP_PCG_WIN_FILE_READ;
-            snprintf(call->detail, sizeof(call->detail), "%s", e->msg);
+            snprintf(call->detail, sizeof(call->detail), "%.*s", (int)sizeof(call->detail) - 1, e->msg);
             break;
         case PV_IO_TOO_LARGE:
             call->result = MCP_PCG_WIN_FILE_TOO_LARGE;
@@ -350,7 +350,8 @@ static void pm_io_err(st_MCP_PCG_WIN_CALL *call, const st_PV_IO_ERR *e, int cont
         case PV_IO_WRITE:
             call->result = MCP_PCG_WIN_FILE_WRITE;
             call->detail_code = e->step ? e->step : PV_IO_STEP_WRITE;
-            snprintf(call->detail, sizeof(call->detail), "%s", e->msg[0] ? e->msg : (e->err_no ? g_strerror(e->err_no) : "-"));
+            snprintf(call->detail, sizeof(call->detail), "%.*s", (int)sizeof(call->detail) - 1,
+                     e->msg[0] ? e->msg : (e->err_no ? g_strerror(e->err_no) : "-"));
             break;
         case PV_IO_CONTENT:
             call->result = content_result;
@@ -367,7 +368,7 @@ static void pm_io_err(st_MCP_PCG_WIN_CALL *call, const st_PV_IO_ERR *e, int cont
             break;
         case PV_IO_PNG_UNREADABLE:
             call->result = MCP_PCG_WIN_PNG_UNREADABLE;
-            snprintf(call->detail, sizeof(call->detail), "%s", e->msg);
+            snprintf(call->detail, sizeof(call->detail), "%.*s", (int)sizeof(call->detail) - 1, e->msg);
             break;
         case PV_IO_BLOCKED:
             call->result = pv_canvas_busy() ? MCP_PCG_WIN_CANVAS_BUSY : MCP_PCG_WIN_EDIT_BLOCKED;
@@ -393,7 +394,7 @@ static bool pm_target_ok(st_MCP_PCG_WIN_CALL *call)
 {
     if (!call->act.force && g_file_test(call->act.path, G_FILE_TEST_EXISTS)) {
         call->result = MCP_PCG_WIN_FILE_EXISTS;
-        snprintf(call->detail, sizeof(call->detail), "%s", call->act.path);
+        snprintf(call->detail, sizeof(call->detail), "%.*s", (int)sizeof(call->detail) - 1, call->act.path);
         return false;
     }
     return true;

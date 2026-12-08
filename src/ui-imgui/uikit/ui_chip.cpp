@@ -371,7 +371,7 @@ static void uc_cells_draw(ImDrawList *dl, ImVec2 pos, unsigned value, int bits, 
         s_test_cells[bit] = ImVec4(min.x, min.y, min.x + side, min.y + side);
         if (captions || numbers) {
             UcFont f(false, UI_BIT_CAPTION_FONT);
-            char num[4];
+            char num[12];
             const char *cap = captions ? captions[i] : num;
             if (!captions) snprintf(num, sizeof(num), "%d", bit);
             if (cap && *cap) {

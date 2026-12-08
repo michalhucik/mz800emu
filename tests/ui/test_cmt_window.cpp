@@ -1149,7 +1149,7 @@ static const char *make_many_tape(int n)
 {
     st_TZX_FILE *f = new_tmz();
     for (int i = 0; i < n; i++) {
-        char name[17];
+        char name[24];
         snprintf(name, sizeof(name), "PROGRAM %03d", i + 1);
         add_mzf(f, name, 0x01, 1024, (i == n - 1) ? 0 : 1000);
     }
@@ -2372,7 +2372,7 @@ void test_w3_table_and_properties(void)
     for (int i = 0; i < 5; i++) {
         char nm[16];
         snprintf(nm, sizeof(nm), "num_%d", i);
-        char num[8];
+        char num[12];
         snprintf(num, sizeof(num), "%d", i + 1);
         TEST_ASSERT_EQUAL_STRING(num, w2_text(nm).c_str());
         snprintf(nm, sizeof(nm), "name_%d", i);

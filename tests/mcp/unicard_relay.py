@@ -217,6 +217,11 @@ class Relay:
                 c, _ = srv.accept()
             except OSError:
                 return
+            # Bez Nagleova algoritmu: druhý malý kus dat (rámec hned za rámcem)
+            # by v Linuxu čekal na potvrzení prvního, které příjemce bez
+            # vlastních dat zdrží až o 40 ms; test mezitím odběhne pár snímků
+            # emulátoru (zlomek ms každý) a kartu zastaví dřív, než data dorazí.
+            c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             cl = Client(self, c, transport)
             with self.lock:
                 self.clients.append(cl)

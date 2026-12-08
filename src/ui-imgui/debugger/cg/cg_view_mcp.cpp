@@ -681,14 +681,14 @@ static bool cvm_write_file(st_MCP_CG_CALL *call, const void *data, size_t len, c
     const char *path = call->act.path;
     if (!call->act.force && g_file_test(path, G_FILE_TEST_EXISTS)) {
         call->result = MCP_CG_FILE_EXISTS;
-        snprintf(call->detail, sizeof(call->detail), "%s", path);
+        snprintf(call->detail, sizeof(call->detail), "%.*s", (int)sizeof(call->detail) - 1, path);
         return false;
     }
     int stage = 0, e = 0;
     if (!cv_write_file_raw(path, data, len, &stage, &e)) {
         static const char *const stages[] = {"cannot open the file", "writing failed", "closing failed"};
         call->result = MCP_CG_FILE_WRITE;
-        snprintf(call->detail, sizeof(call->detail), "%s", path);
+        snprintf(call->detail, sizeof(call->detail), "%.*s", (int)sizeof(call->detail) - 1, path);
         snprintf(call->detail2, sizeof(call->detail2), "%s", what);
         snprintf(call->detail3, sizeof(call->detail3), "%s: %s", stages[(stage >= 0 && stage < 3) ? stage : 0], g_strerror(e));
         return false;
@@ -843,12 +843,12 @@ static void cvm_load_chars(st_MCP_CG_CALL *call, const st_CG_SNAPSHOT *live, con
     const int rd = cv_files_read_path(a->path, &data, &len, &err_no);
     if (rd == 2) {
         call->result = MCP_CG_FILE_TOO_LARGE;
-        snprintf(call->detail, sizeof(call->detail), "%s", a->path);
+        snprintf(call->detail, sizeof(call->detail), "%.*s", (int)sizeof(call->detail) - 1, a->path);
         return;
     }
     if (rd != 0) {
         call->result = MCP_CG_FILE_READ;
-        snprintf(call->detail, sizeof(call->detail), "%s", a->path);
+        snprintf(call->detail, sizeof(call->detail), "%.*s", (int)sizeof(call->detail) - 1, a->path);
         snprintf(call->detail2, sizeof(call->detail2), "%s", err_no ? g_strerror(err_no) : "unknown error");
         return;
     }

@@ -3112,7 +3112,7 @@ static void psg_scope_render_logs ( void )
         ImGui::PopFont ( );
 
         /* velikost a řádky vpravo */
-        char size_txt[ 96 ] = "";
+        char size_txt[ 128 ] = "";
         const unsigned rows = psg_scope_log_rows ( i );
         if ( s_log_view.size[ i ][ 0 ] && rows > 0u )
         {

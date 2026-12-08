@@ -11,7 +11,8 @@
  *
  * Prostředí podprocesu (proměnné locale se nejdřív odstraní):
  *  - bez LANG a LC_* (spuštění z Průzkumníka; CRT po setlocale(LC_ALL, "")
- *    v kódové stránce ANSI),
+ *    v kódové stránce ANSI); kontroluje se jen ve Windows, jinde je to
+ *    locale "C" jako poslední případ a jen se vypíše,
  *  - LC_ALL=en_US (CRT v kódové stránce ANSI, LANGUAGE=cs platí),
  *  - LANG=cs_CZ.UTF-8 (CRT v UTF-8, jako shell MSYS2),
  *  - LC_ALL=C: jen výpis, bez kontroly. libintl v locale "C" proměnnou
@@ -197,10 +198,25 @@ void tearDown(void)
 }
 
 
-/** @brief Bez LANG a LC_* (spuštění z Průzkumníka): jazyk cs se načte z adresáře s diakritikou. */
+/**
+ * @brief Bez LANG a LC_* (spuštění z Průzkumníka): jazyk cs se načte z adresáře s diakritikou.
+ *
+ * Jen ve Windows, kde je locale CRT bez proměnných podle systému. Jinde
+ * (Linux) je proces bez LANG a LC_* v locale "C" a platí totéž co pro
+ * LC_ALL=C: libintl LANGUAGE nebere a překlad nevrací (glibc ani po přepnutí
+ * LC_MESSAGES a LC_CTYPE na "C.UTF-8", vyzkoušeno 2026-12-08). Tam jen
+ * výpis; podproces musí doběhnout.
+ */
 void test_i18n_utf8_home_no_locale_env(void)
 {
-    TEST_ASSERT_EQUAL_INT_MESSAGE(S31_CHILD_TRANSLATED, run_child(NULL, NULL), "translated without LANG and LC_*");
+    const int rc = run_child(NULL, NULL);
+#ifdef _WIN32
+    TEST_ASSERT_EQUAL_INT_MESSAGE(S31_CHILD_TRANSLATED, rc, "translated without LANG and LC_*");
+#else
+    TEST_ASSERT_TRUE_MESSAGE(rc == S31_CHILD_TRANSLATED || rc == S31_CHILD_UNTRANSLATED, "the child process ran");
+    printf("  (no LANG, no LC_*: locale \"C\" outside Windows, %s; not checked)\n",
+           rc == S31_CHILD_TRANSLATED ? "translated" : "not translated");
+#endif
 }
 
 /** @brief LC_ALL=en_US (CRT v kódové stránce ANSI): jazyk cs se načte z adresáře s diakritikou. */

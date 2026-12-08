@@ -282,7 +282,7 @@ void version_info_print(FILE *out)
             glib_major_version, glib_minor_version, glib_micro_version);
 
     /* ---- Hostitel ---- */
-    char host[128];
+    char host[256];   /* uname(): tři pole po nejvýš 64 znacích a oddělovače */
     _host_os(host, sizeof(host));
     fprintf(out, "Host OS:      %s\n", host);
 

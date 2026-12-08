@@ -2999,7 +2999,12 @@ int qdisk_check_replace ( const char *new_path ) {
     /* neexistující soubor vložení vytvoří (qdisk_mount_path()); jinak stejné
      * otevření jako vložení (generic_driver_open_*(): g_fopen()) */
     if ( QDISK_ACCESS ( new_path, F_OK ) == -1 ) return 0;
-    FILE *fh = g_fopen ( new_path, "rb" );
+    /* adresář zvlášť: v Linuxu ho fopen() pro čtení otevře (EISDIR vrátí až čtení) */
+    FILE *fh = NULL;
+    if ( g_file_test ( new_path, G_FILE_TEST_IS_DIR ) )
+        errno = EISDIR;
+    else
+        fh = g_fopen ( new_path, "rb" );
     if ( ! fh ) {
         fprintf ( stderr, "qdisk: the image '%s' cannot be opened (%s), the Quick Disk keeps its image\n",
                   new_path, g_strerror ( errno ) );

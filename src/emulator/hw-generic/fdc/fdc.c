@@ -1144,8 +1144,14 @@ int fdc_drive_check_replace(st_FDC *fdc, unsigned drive_id, const char *new_path
         return 0;
     if (!fdc->drive[drive_id].handler_valid)
         return 0;
-    /* stejné otevření jako vložení (generic_driver_open_*(): g_fopen()) */
-    FILE *fh = g_fopen(new_path, "rb");
+    /* stejné otevření jako vložení (generic_driver_open_*(): g_fopen()).
+     * Adresář se zkouší zvlášť: v Linuxu ho fopen() pro čtení otevře (chybu
+     * EISDIR vrátí až čtení), ve Windows ne. */
+    FILE *fh = NULL;
+    if (g_file_test(new_path, G_FILE_TEST_IS_DIR))
+        errno = EISDIR;
+    else
+        fh = g_fopen(new_path, "rb");
     if (!fh)
     {
         fprintf(stderr, "fdc: the image '%s' cannot be opened (%s), FDD %d keeps its image\n",

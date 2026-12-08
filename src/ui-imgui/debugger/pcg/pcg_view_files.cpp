@@ -504,7 +504,7 @@ static void pv_files_open_path(const char *path)
         if (err.kind == PV_IO_TOO_LARGE) {
             pv_files_fail(_("The file is too large for a character set (at most 4 MB)."));
         } else {
-            char reason[400];
+            char reason[sizeof(err.msg) + 160];
             snprintf(reason, sizeof(reason), "%s %s", _("Cannot read the file."), err.msg);
             pv_files_fail(reason);
         }

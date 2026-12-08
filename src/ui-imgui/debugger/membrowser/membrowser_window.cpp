@@ -1609,7 +1609,7 @@ static int sl_build ( MembrowserView *v, const MbFrame *f, MbSlRow *r1, MbSlRow 
     /* jméno režimu bez slova "mode" (S19): je to jméno stroje, nepřekládá se; význam říká bublina */
     const MbSlSeg *mode = sl_add ( r1, UI_COL_TEXT_SECONDARY, false, dmd_tip, "mb.status_mode", "%s",
                                    GDG_MZ800_DMD_TEST_MZ700 ? "MZ-700" : "MZ-800" );
-    if ( mode ) std::snprintf ( s_test_sl_mode, sizeof ( s_test_sl_mode ), "%s", mode->text );
+    if ( mode ) std::snprintf ( s_test_sl_mode, sizeof ( s_test_sl_mode ), "%.*s", (int) sizeof ( s_test_sl_mode ) - 1, mode->text );
     sl_add ( r1, UI_COL_TEXT_SECONDARY, true, dmd_tip, "mb.status_dmd", _( "DMD 0x%02X" ), ( unsigned ) ( g_gdg.regDMD & 0x0F ) );
 #elif MZARCH == 700
     if ( MEMORY_MZ700_MAP_TEST_PROHIBITED ) {

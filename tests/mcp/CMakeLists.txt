@@ -3403,6 +3403,24 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_busy_stall "
                    "(Python ${Python3_VERSION})")
 
+    # run s frames poslaný hned po resetu za běhu doběhne (reset čekající
+    # na provedení zastaví drain dbgapi; háček MZ800EMU_TEST_DRAIN_LINGER_MS
+    # dostane oba příkazy do jednoho drainu). Pipe, žádný TCP port.
+    add_test(
+        NAME    mcp_run_after_reset
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_run_after_reset.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_run_after_reset PROPERTIES
+        ENVIRONMENT "${MZ_TEST_HOOKS_ENV}"
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_run_after_reset "
+                   "(Python ${Python3_VERSION})")
+
     # -----------------------------------------------------------
     # Test 8: GUI bez audio zařízení (video-capture Task 23)
     # -----------------------------------------------------------

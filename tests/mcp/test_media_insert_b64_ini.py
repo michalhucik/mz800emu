@@ -67,13 +67,17 @@ _CMT_B64_ERROR = "bytes_b64 is not supported for the cmt slot"
 
 
 def _with_temp(tmpdir, fn):
-    """Zavolá ``fn()`` s proměnnými TEMP a TMP nastavenými na ``tmpdir``.
+    """Zavolá ``fn()`` s proměnnými TEMP, TMP a TMPDIR nastavenými na ``tmpdir``.
 
     Spuštěný emulátor proměnné zdědí (subprocess bez ``env``), takže
-    dočasný soubor ``mcp-media-*`` vznikne ve složce případu.
+    dočasný soubor ``mcp-media-*`` vznikne ve složce případu. Adresář pro
+    dočasné soubory (``g_get_tmp_dir()``) určuje ve Windows TEMP a TMP,
+    v Linuxu TMPDIR.
     """
-    saved = {k: os.environ.get(k) for k in ("TEMP", "TMP")}
-    os.environ["TEMP"] = os.environ["TMP"] = str(tmpdir)
+    names = ("TEMP", "TMP", "TMPDIR")
+    saved = {k: os.environ.get(k) for k in names}
+    for k in names:
+        os.environ[k] = str(tmpdir)
     try:
         return fn()
     finally:

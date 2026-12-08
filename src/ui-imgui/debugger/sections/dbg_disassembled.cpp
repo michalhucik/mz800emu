@@ -3926,7 +3926,7 @@ static void render_disassembly_table(DisassembledView *self, float height, bool 
                                      bpt_type_label(bp->type),
                                      (bp->name && bp->name[0] && !bp->auto_name) ? " - " : "",
                                      (bp->name && bp->name[0] && !bp->auto_name) ? bp->name : "");
-                            snprintf(s_test_bpt_menu_label, sizeof(s_test_bpt_menu_label), "%s", sub_label);
+                            snprintf(s_test_bpt_menu_label, sizeof(s_test_bpt_menu_label), "%.*s", (int)sizeof(s_test_bpt_menu_label) - 1, sub_label);
                             if (ImGui::BeginMenu(sub_label))
                             {
                                 bool is_eff = breakpoints_is_effectively_enabled(bp_id);

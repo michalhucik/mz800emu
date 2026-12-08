@@ -1288,7 +1288,8 @@ int ramdisk_std_attach_external ( const char *host_path, unsigned mask, int read
     };
     /* N11: krátký obraz je platný (zbytek FFh), chyba I/O ne: dosavadní
      * médium zůstane */
-    ( void ) fread ( mem, 1, need, fp );
+    size_t got = fread ( mem, 1, need, fp );
+    ( void ) got;   /* počet nerozhoduje; chybu čtení pozná ferror() */
     int read_err = ferror ( fp );
     if ( fclose ( fp ) != 0 ) read_err = 1;
     if ( read_err ) {

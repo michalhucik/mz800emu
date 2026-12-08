@@ -893,7 +893,7 @@ static bool uw_slider_core(const char *id_str, float *value, const st_UW_SLIDER 
             char *end = NULL;
             if (s->fmt) (void)strtod(text, &end);
             if (end && end != text) *end = 0;
-            snprintf(s_slider_edit_text, sizeof(s_slider_edit_text), "%s", text);
+            snprintf(s_slider_edit_text, sizeof(s_slider_edit_text), "%.*s", (int)sizeof(s_slider_edit_text) - 1, text);
             editing = true;
             edit_init = true;
             held = false;

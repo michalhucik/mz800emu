@@ -211,6 +211,14 @@ endif
 # Detekce nproc pro paralelní build
 JOBS := $(shell nproc 2>/dev/null || echo 4)
 
+# Cíle tohoto Makefile se nespouštějí souběžně, ani s `make -jN`. Každý cíl
+# volá `cmake --build` nad týmž adresářem $(BUILD_DIR) a překlad paralelizuje
+# sám (-j$(JOBS)). Čtyři souběžné běhy ninja si navzájem přepisovaly společné
+# knihovny (`ranlib: unable to copy file 'build-libs/libmzlib_*.a'`), překlad
+# skončil chybou a poškodil .ninja_log (`ninja: warning: premature end of
+# file; recovering` při každém dalším překladu).
+.NOTPARALLEL:
+
 # ----------------------------------------------------------------------------
 # Default target
 # ----------------------------------------------------------------------------

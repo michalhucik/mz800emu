@@ -552,7 +552,7 @@ void cv_sheet(const st_CG_SNAPSHOT *snap, const st_CG_FONT *f, const st_CG_SHEET
         for (unsigned c = 0; c < cols; c++) {
             const unsigned in_set = c % s->width;
             if (in_set % 4u) continue;
-            char t[8];
+            char t[12];
             snprintf(t, sizeof(t), "+%02X", in_set);
             dl->AddText(ImVec2(smin.x + (float)c * cell, origin.y + floorf((hdr_h - fh) * 0.5f)), hdr_col, t);
         }

@@ -211,6 +211,7 @@ def test_all_env_hooks():
             check(bool(reads) and all(_under_test_hooks(sources[r], p) for r, p in reads),
                   f"{rel}: {name} (macro {macro}) is read only when MZ800EMU_TEST_HOOKS is defined")
     for name in ("MZ800EMU_TEST_STALL_MCP_CMD", "MZ800EMU_TEST_STALL_MS", "MZ800EMU_TEST_CFG_SAVE_MCP_CMD",
+                 "MZ800EMU_TEST_DRAIN_LINGER_MS",
                  "MZ800EMU_TEST_CG_WINDOW_NO_GUI", "MZ800EMU_TEST_PCG_WINDOW_NO_GUI",
                  "MZ800EMU_REPLAY_UNICARD_NET_LIMIT", "MZ800EMU_REPLAY_UNICARD_NET_LOAD_LIMIT"):
         check(name in found, f"the scan sees {name}")

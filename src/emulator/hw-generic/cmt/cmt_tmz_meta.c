@@ -1598,7 +1598,8 @@ int cmttmz_block_convert_profile ( int block_id, const char *profile_id, en_CMTS
         meta_warn ( "Parts of the block that its profile settings do not describe (for example checksums) were rebuilt" );
     }
     if ( rc == EXIT_SUCCESS && lost[0] ) {
-        char text[CMTTMZ_WARNING_SIZE];
+        /* místo na celý seznam i s úvodem; na délku varování zkrátí meta_warn() */
+        char text[CMTTMZ_WARNING_SIZE + TMZ_MZFILE_PROFILE_ID_MAX + 64];
         snprintf ( text, sizeof ( text ), "Settings of profile %s not carried over: %s", old_id[0] ? old_id : "(unknown)", lost );
         meta_warn ( text );
     }

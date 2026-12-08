@@ -176,6 +176,7 @@ endif()
 # bezpečného uložení obrazu, generic_driver), MZ800EMU_TEST_EXIT_DIALOG
 # (příkaz pro dialog při ukončení), MZ800EMU_TEST_STALL_MCP_CMD
 # a MZ800EMU_TEST_STALL_MS (zaseknutí emu vlákna v příkazu MCP),
+# MZ800EMU_TEST_DRAIN_LINGER_MS (čekání emu vlákna po každém příkazu drainu),
 # MZ800EMU_TEST_CFG_SAVE_MCP_CMD (uložení INI po příkazu MCP),
 # MZ800EMU_TEST_CG_WINDOW_NO_GUI a MZ800EMU_TEST_PCG_WINDOW_NO_GUI (nástroje
 # oken bez okna emulátoru), MZ800EMU_REPLAY_UNICARD_NET_LIMIT

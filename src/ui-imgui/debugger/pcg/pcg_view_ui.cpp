@@ -1673,7 +1673,7 @@ static void pv_sheet(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_LAYOUT *lay,
         dl->AddText(ImVec2(origin.x, origin.y + floorf((hdr_h - fh) * 0.5f)), hdr_col, _("Hex"));
         if (!grouped) {
             for (unsigned c = 0; c < l->width; c += 4) {
-                char t[8];
+                char t[12];
                 snprintf(t, sizeof(t), "+%02X", c);
                 dl->AddText(ImVec2(smin.x + (float)c * cell, origin.y + floorf((hdr_h - fh) * 0.5f)), hdr_col, t);
             }
@@ -1684,7 +1684,7 @@ static void pv_sheet(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_LAYOUT *lay,
             int code = -1;
             for (unsigned c = 0; c < l->width && code < 0; c++) code = mz1500_pcg_view_layout_code_at(l, c, r);
             if (code < 0) continue;
-            char t[8];
+            char t[12];
             snprintf(t, sizeof(t), "%03X", (unsigned)code);
             dl->AddText(ImVec2(origin.x, smin.y + (float)r * cell + floorf((cell - fh) * 0.5f)), hdr_col, t);
         }
@@ -1882,7 +1882,7 @@ static void pv_card_selection(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARR
                         }
                     }
                     if (cw >= PCG_PREVIEW_LABEL_MIN_PX) {
-                        char t[8];
+                        char t[12];
                         snprintf(t, sizeof(t), "0x%03X", (unsigned)code);
                         ImGui::PushFont(ui_font_mono(), UI_FONT_SMALL);
                         dl->AddText(ImVec2(a.x + 3.0f, a.y + 2.0f), ui_col(UI_COL_TEXT_SECONDARY), t);
@@ -2051,7 +2051,7 @@ void pv_card_character(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l
         else snprintf(t, sizeof(t), "-");
 #ifdef MZTEST_HEADLESS
         snprintf(s_test.char_field_text, sizeof(s_test.char_field_text), "%s", field_text);
-        snprintf(s_test.char_address_text, sizeof(s_test.char_address_text), "%s", t);
+        snprintf(s_test.char_address_text, sizeof(s_test.char_address_text), "%.*s", (int)sizeof(s_test.char_address_text) - 1, t);
 #endif
         ImGui::PushFont(ui_font_mono(), 0.0f);
         pv_label_control_h(t);
