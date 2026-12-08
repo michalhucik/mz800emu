@@ -35,7 +35,9 @@ uses `wayland`. The chosen driver is printed to the console at startup
 (`SDL video driver: x11`). The `--video-driver` option (see below) or the
 `SDL_VIDEO_DRIVER` environment variable override this rule; with
 `--video-driver wayland` the tool windows stay inside the main window.
-`--headless` and `--mcp-pipe` runs do not change.
+`--headless` and `--mcp-pipe` runs do not change; on a machine without a
+display server (CI, server) they use the driver `dummy`, which 2.0.8 and
+older need set by hand (`SDL_VIDEO_DRIVER=dummy`).
 
 Under XWayland (GNOME) X11 windows are placed on whole logical points (on
 a 200 % scale in 2 px steps) and the window manager does not let them go
@@ -138,7 +140,7 @@ are rejected with an error - use `--help` for a generated listing.
 | `--no-save-ini` | - | Do not write the `.ini` file at exit. CLI overrides become session-only. |
 | `--no-version-check` | - | Scripted launch: no online version check at this start, even when the period saved in the `.ini` file says so; when the `.ini` file has no version check period (the first start or an older `.ini` file), the period stays unset. Without the option a start with a window uses the weekly default (see [Version check](#version-check)). Tools -> Version Check works as usual. |
 | `--no-first-run-windows` | - | Deprecated, use `--no-version-check` (same effect; kept for existing scripts). |
-| `--headless` | - | Run the emulator without a GUI window and without audio output. The SDL3 video and audio subsystems run in no-op mode (no SDL window, no audio device opened). The framebuffer is still rendered into memory (ready for later MCP frame Resources). Intended for CI / batch / subprocess scenarios with no display or audio device available. The process keeps running until SIGINT (Ctrl+C), an SDL quit event or an exit condition of an unattended run (see below). Recommended to combine with `--no-version-check`. |
+| `--headless` | - | Run the emulator without a GUI window and without audio output. The SDL3 video and audio subsystems run in no-op mode (no SDL window, no audio device opened). The framebuffer is still rendered into memory (ready for later MCP frame Resources). Intended for CI / batch / subprocess scenarios with no display or audio device available (on Linux and BSD without a display server the SDL video driver `dummy` is used). The process keeps running until SIGINT (Ctrl+C), an SDL quit event or an exit condition of an unattended run (see below). Recommended to combine with `--no-version-check`. |
 | `--video-driver` | `<auto\|x11\|wayland\|...>` | SDL video driver. `auto` (default): on Linux and BSD `x11` (through XWayland) with `wayland` as a fallback, because tool windows can be dragged out of the main window only with `x11`; elsewhere the SDL default. Any other value is passed to SDL as is (one driver or a comma-separated list) and overrides the `SDL_VIDEO_DRIVER` environment variable; if the driver cannot be used, the emulator exits with an error. See [Linux: tool windows and Wayland](#linux-tool-windows-and-wayland). |
 | `--maxspeed-bench` | - | Start directly in MAX SPEED and periodically (every 5 s) print the MAX SPEED benchmark report to the console (efficiency %, throughput, FB-FPS, distribution). Intended for headless emulation efficiency measurement. Combine with `--headless` and `--run-mzf`. See [`maxspeed-benchmark.md`](maxspeed-benchmark.md). |
 | `--speed` | `<percent\|max>` | Set the emulation speed at start: `max` = MAX SPEED (no real-time pacing), an integer 1-4000 = custom speed in percent (100 = normal). Works in the window and with `--headless` (where emulation otherwise runs in real time). Invalid value = error and exit. Combined with `--maxspeed-bench`, MAX SPEED wins. |

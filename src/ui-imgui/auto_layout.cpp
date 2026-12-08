@@ -128,11 +128,51 @@ static bool al_overlaps_any ( const ImRect &cand,
 }
 
 
+extern "C" int auto_layout_pick_monitor ( const float *mon_xywh, int count,
+                                          float x, float y, float w, float h )
+{
+    if ( !mon_xywh || count <= 0 ) return -1;
+
+    int best = -1;
+    float best_area = 0.0f;
+    for ( int i = 0; i < count; i++ ) {
+        const float *m = &mon_xywh[ i * 4 ];
+        float ix = ImMin ( x + w, m[ 0 ] + m[ 2 ] ) - ImMax ( x, m[ 0 ] );
+        float iy = ImMin ( y + h, m[ 1 ] + m[ 3 ] ) - ImMax ( y, m[ 1 ] );
+        if ( ix <= 0.0f || iy <= 0.0f ) continue;
+        float area = ix * iy;
+        if ( best < 0 || area > best_area ) {
+            best = i;
+            best_area = area;
+        }
+    }
+    if ( best >= 0 ) return best;
+
+    /* Žádný průnik (okno mimo všechny monitory): nejbližší ke středu okna. */
+    const float cx = x + w * 0.5f;
+    const float cy = y + h * 0.5f;
+    float best_d2 = 0.0f;
+    for ( int i = 0; i < count; i++ ) {
+        const float *m = &mon_xywh[ i * 4 ];
+        float dx = ImMax ( ImMax ( m[ 0 ] - cx, 0.0f ), cx - ( m[ 0 ] + m[ 2 ] ) );
+        float dy = ImMax ( ImMax ( m[ 1 ] - cy, 0.0f ), cy - ( m[ 1 ] + m[ 3 ] ) );
+        float d2 = dx * dx + dy * dy;
+        if ( best < 0 || d2 < best_d2 ) {
+            best = i;
+            best_d2 = d2;
+        }
+    }
+    return best;
+}
+
+
 /**
  * @brief Najde volnou pozici pro okno o velikosti (w,h).
  *
- * Reference area = primární fyzický monitor (ne main viewport - viewport
- * je velikost SDL hlavního okna, na 4K monitoru typicky výrazně menší).
+ * Reference area = fyzický monitor, na kterém je hlavní okno (ne main viewport - viewport
+ * je velikost SDL hlavního okna, na 4K monitoru typicky výrazně menší). Do 2026-12 to byl
+ * první monitor ze seznamu ImGui: na systému s více monitory se okno nástroje otevřelo
+ * na jiném monitoru než emulátor.
  * Algoritmus využívá ImGui multi-viewport - okna mohou plout mimo SDL
  * main window do volné plochy monitoru jako samostatná platform okna.
  *
@@ -159,13 +199,25 @@ static ImVec2 al_find_free_slot ( float w, float h,
 {
     ImGuiViewport *vp = ImGui::GetMainViewport ();
 
-    /* Primární monitor - work area (mimo taskbar). Fallback na viewport
+    /* Monitor hlavního okna - work area (mimo taskbar). Fallback na viewport
      * size pokud platform monitors nejsou k dispozici (nemělo by nastat
      * v ImGui multi-viewport módu, jen defenzivně). */
     ImGuiPlatformIO &pio = ImGui::GetPlatformIO ();
     float ml, mt, mr, mb;
+    int mon_idx = -1;
     if ( pio.Monitors.Size > 0 ) {
-        ImGuiPlatformMonitor &mon = pio.Monitors[ 0 ];
+        std::vector<float> mon_xywh ( (size_t) pio.Monitors.Size * 4 );
+        for ( int i = 0; i < pio.Monitors.Size; i++ ) {
+            mon_xywh[ i * 4 + 0 ] = pio.Monitors[ i ].MainPos.x;
+            mon_xywh[ i * 4 + 1 ] = pio.Monitors[ i ].MainPos.y;
+            mon_xywh[ i * 4 + 2 ] = pio.Monitors[ i ].MainSize.x;
+            mon_xywh[ i * 4 + 3 ] = pio.Monitors[ i ].MainSize.y;
+        }
+        mon_idx = auto_layout_pick_monitor ( mon_xywh.data (), pio.Monitors.Size,
+                                             vp->Pos.x, vp->Pos.y, vp->Size.x, vp->Size.y );
+    }
+    if ( mon_idx >= 0 ) {
+        ImGuiPlatformMonitor &mon = pio.Monitors[ mon_idx ];
         ml = mon.WorkPos.x;
         mt = mon.WorkPos.y;
         mr = ml + mon.WorkSize.x;
@@ -176,8 +228,8 @@ static ImVec2 al_find_free_slot ( float w, float h,
         mr = ml + vp->WorkSize.x;
         mb = mt + vp->WorkSize.y;
     }
-    AL_LOG ( "[auto_layout]   monitor area: (%.0f,%.0f) - (%.0f,%.0f)\n",
-             ml, mt, mr, mb );
+    AL_LOG ( "[auto_layout]   monitor %d area: (%.0f,%.0f) - (%.0f,%.0f)\n",
+             mon_idx, ml, mt, mr, mb );
 
     /* SDL emulator main window rect - okna se sem snaží neumísťovat. */
     ImRect vp_rect ( vp->WorkPos,

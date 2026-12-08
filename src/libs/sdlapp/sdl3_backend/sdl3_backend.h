@@ -75,22 +75,53 @@ extern "C"
                                                                          gboolean unix_desktop, gboolean driver_already_set,
                                                                          gboolean x11_display_set);
 
-    /** @brief Inicializuje SDL3 video subsystém. */
+    /**
+     * @brief Náhradní ovladač videa pro běh bez okna, když inicializace videa selže (čistá funkce).
+     *
+     * Běh bez okna (--headless, --mcp-pipe) okno ani OpenGL nepotřebuje, ale hlavní smyčka čte události
+     * SDL, a ty potřebují video subsystém. Na stroji bez zobrazovacího serveru (CI, server) SDL žádný
+     * skutečný ovladač nenajde ("No available video device") a náhradní ovladač "dummy" samo nezkusí:
+     * vezme ho jen tehdy, když je ovladač zadaný přesně jako "dummy".
+     *
+     * @param requested Hodnota volby --video-driver, NULL = nezadaná (jako "auto").
+     * @param headless TRUE = běh bez okna.
+     * @return "dummy" v běhu bez okna, když ovladač nebyl zadaný volbou --video-driver (výslovnou volbu
+     *         nenahrazujeme, uživatel má vidět, že nefunguje); jinak NULL.
+     */
+    const char *sdl3_backend_video_driver_fallback(const char *requested, gboolean headless);
+
+    /**
+     * @brief Inicializuje SDL3 video subsystém (s událostmi).
+     *
+     * Každé volání přičte referenci (SDL_InitSubSystem() počítá reference), proto ke každému úspěšnému
+     * volání patří jedno sdl3_backend_video_quit().
+     */
     gboolean sdl3_backend_video_init(void);
 
     /** @brief Inicializuje SDL3 video subsystém s podporou OpenGL. */
     gboolean sdl3_backend_video_opengl_init(void);
 
-    /** @brief Ukončí SDL3 video subsystém. */
+    /** @brief Ubere jednu referenci video subsystému (pár k sdl3_backend_video_init()). */
     void sdl3_backend_video_quit(void);
 
-    /** @brief Inicializuje SDL3 joystick subsystém. */
+    /**
+     * @brief Inicializuje SDL3 joystick subsystém.
+     *
+     * Už inicializovaný subsystém nechá být (vrátí TRUE). Přičte referenci videa
+     * (sdl3_backend_video_init()), kterou nic neubírá; uvolní ji až sdl3_backend_quit().
+     *
+     * @return TRUE = joystick subsystém běží.
+     */
     gboolean sdl3_backend_joy_init(void);
 
     /** @brief Ukončí SDL3 joystick subsystém. */
     void sdl3_backend_joy_quit(void);
 
-    /** @brief Inicializuje SDL3 audio subsystém. */
+    /**
+     * @brief Inicializuje SDL3 audio subsystém (v běhu bez okna nic).
+     *
+     * Jako u videa přičte každé volání referenci; pár je sdl3_backend_audio_quit().
+     */
     gboolean sdl3_backend_audio_init(void);
 
     /** @brief Ukončí SDL3 audio subsystém. */

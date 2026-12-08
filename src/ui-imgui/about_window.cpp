@@ -624,6 +624,18 @@ void imgui_ShowAboutWindow(bool *p_open)
              CFGMAIN_EMULATOR_VERSION_TAG, build_revision_get_int(), cfgmain_get_build_datetime(), SDL_GetPlatform());
     CenteredText(version);
 
+    /* Verze knihovny SDL za běhu a ovladače videa a zvuku (v tomto pořadí), pro hlášení chyb:
+     * v Linuxu podle ovladače videa (x11 / wayland) jdou nebo nejdou okna nástrojů mimo hlavní
+     * okno a podle ovladače zvuku se lišilo tempo emulace. Názvy ovladačů jsou jména SDL, nepřekládají se. */
+    const int sdl_version = SDL_GetVersion();
+    const char *video_driver = SDL_GetCurrentVideoDriver();
+    const char *audio_driver = SDL_GetCurrentAudioDriver();
+    char sdl_line[128];
+    snprintf(sdl_line, sizeof(sdl_line), "SDL %d.%d.%d (%s, %s)", SDL_VERSIONNUM_MAJOR(sdl_version),
+             SDL_VERSIONNUM_MINOR(sdl_version), SDL_VERSIONNUM_MICRO(sdl_version), video_driver ? video_driver : "-",
+             audio_driver ? audio_driver : "-");
+    CenteredText(sdl_line);
+
     /* Build ze zdrojů repozitáře NAS1 (vývojové buildy): doplnit větev
      * a commit, aby šlo build jednoznačně dohledat. Oficiální (GitHub)
      * a ostatní buildy řádek nemají. Příznak neuložených změn se

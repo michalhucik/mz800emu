@@ -23,6 +23,16 @@ mz_add_test(ui-x11-mouse-fix
     LABELS   "ui"
 )
 
+# Rozmístění oken nástrojů na monitoru hlavního okna (sdl-fixes): výběr monitoru.
+mz_add_test(ui-auto-layout-monitor
+    TYPE     UI
+    SOURCES  test_auto_layout_monitor.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/auto_layout.cpp
+             ${CMAKE_SOURCE_DIR}/src/ui-imgui/uikit/ui_scale.cpp
+    LIBS     mzlib_imgui
+    LABELS   "ui"
+)
+
 # Memory Browser V0 hex MVP - membrowser mutant
 add_subdirectory(membrowser)
 

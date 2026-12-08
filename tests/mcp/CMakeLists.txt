@@ -924,6 +924,21 @@ if(Python3_FOUND)
         SKIP_RETURN_CODE 77
     )
 
+    # Běh bez okna na stroji bez zobrazovacího serveru (Linux, BSD): --headless
+    # i --mcp-pipe zkusí ovladač videa dummy, výslovné --video-driver se
+    # nenahrazuje. Jiná platforma nebo bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_headless_no_display
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_headless_no_display.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_headless_no_display PROPERTIES
+        LABELS  "e2e;mcp;pipe;cli"
+        TIMEOUT 120
+        SKIP_RETURN_CODE 77
+    )
+
     # Quick Disk po přepnutí ze zavaděče Unicard na MZ-1F11 (periph_attach
     # jako volba v menu, S36): vloží obraz z INI a cestu nechá (dřív prázdná
     # mechanika a smazaná cesta), zpět na zavaděč cestu nemění, bez cesty

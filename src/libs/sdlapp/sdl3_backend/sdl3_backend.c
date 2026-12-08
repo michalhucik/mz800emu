@@ -116,6 +116,24 @@ st_SDL3_BACKEND_VIDEO_DRIVER_CHOICE sdl3_backend_video_driver_choose(const char 
     return choice;
 }
 
+/** @brief Náhradní ovladač videa pro běh bez okna. */
+#define SDL3_BACKEND_VIDEO_DRIVER_HEADLESS_FALLBACK "dummy"
+
+const char *sdl3_backend_video_driver_fallback(const char *requested, gboolean headless)
+{
+    if (!headless)
+    {
+        return NULL;
+    };
+
+    if (requested && requested[0] && g_strcmp0(requested, "auto") != 0)
+    {
+        return NULL;
+    };
+
+    return SDL3_BACKEND_VIDEO_DRIVER_HEADLESS_FALLBACK;
+}
+
 /** @brief TRUE, když je proměnná prostředí nastavená a neprázdná. */
 static gboolean sdl3_backend_env_set(const char *name)
 {
@@ -165,22 +183,11 @@ gboolean sdl3_backend_video_init(void)
         return false;
     };
 
-    SDL_InitFlags was_init = SDL_InitSubSystem(0);
-    SDL_InitFlags need_init = 0;
-
-    need_init |= (was_init & SDL_INIT_VIDEO) ? 0 : SDL_INIT_VIDEO;
-    need_init |= (was_init & SDL_INIT_EVENTS) ? 0 : SDL_INIT_EVENTS;
-
-    if (need_init == 0)
-    {
-        return true;
-    };
-
-    gboolean result;
-
-    /* Ovladač videa se volí jen při první inicializaci video subsystému. Ptáme se SDL_WasInit():
-     * was_init výše je výsledek SDL_InitSubSystem(0), v SDL3 bool, ne maska, takže need_init
-     * obsahuje SDL_INIT_VIDEO i při dalších voláních. */
+    /* Každé volání přičte SDL referenci videa a událostí a každé sdl3_backend_video_quit() ji ubere
+     * (SDL_InitSubSystem() a SDL_QuitSubSystem() počítají reference). Volající na tom stojí:
+     * sdlapp_new() i inicializace rozhraní videa volají init, iface_exit() ukončuje video dřív, než
+     * sdlapp_destroy() zničí hlavní okno. Do 2026-12 tu stálo "už inicializované přeskoč" podle
+     * výsledku SDL_InitSubSystem(0), ten je ale v SDL3 bool, ne maska, takže se nepřeskakovalo nikdy. */
     const gboolean first_video_init = (SDL_WasInit(SDL_INIT_VIDEO) == 0) ? TRUE : FALSE;
     const char *requested_driver = NULL;
     if (first_video_init)
@@ -188,13 +195,22 @@ gboolean sdl3_backend_video_init(void)
         requested_driver = sdl3_backend_video_driver_apply();
     };
 
-    if (was_init)
+    gboolean result = SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
+
+    /* Běh bez okna na stroji bez zobrazovacího serveru: zkusit náhradní ovladač. */
+    const char *fallback = NULL;
+    if (!result && first_video_init)
     {
-        result = SDL_InitSubSystem(need_init);
-    }
-    else
+        fallback = sdl3_backend_video_driver_fallback(sdlapp_option_value("--video-driver"),
+                                                      sdl3_backend_is_headless());
+    };
+
+    if (fallback)
     {
-        result = SDL_Init(need_init);
+        g_printerr("SDL video: %s; running without a window, trying the SDL video driver %s\n", SDL_GetError(),
+                   fallback);
+        SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, fallback, SDL_HINT_OVERRIDE);
+        result = SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
     };
 
     if (!result)
@@ -202,6 +218,10 @@ gboolean sdl3_backend_video_init(void)
         if (requested_driver)
         {
             g_printerr("Can't initialize SDL VIDEO with --video-driver %s: %s\n", requested_driver, SDL_GetError());
+        }
+        else if (fallback)
+        {
+            g_printerr("Can't initialize SDL VIDEO with the driver %s: %s\n", fallback, SDL_GetError());
         }
         else
         {
@@ -259,7 +279,9 @@ gboolean sdl3_backend_joy_init(void)
         return true;
     };
 
-    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK))
+    /* SDL_InitSubSystem() vrací v SDL3 true při úspěchu (do 2026-12 tu byla podmínka obráceně:
+     * úspěch se hlásil jako chyba a první inicializace vracela FALSE). */
+    if (!SDL_InitSubSystem(SDL_INIT_JOYSTICK))
     {
         g_printerr("Can't initialize SDL JOYSTICK: %s\n", SDL_GetError());
         return FALSE;
@@ -292,28 +314,21 @@ gboolean sdl3_backend_audio_init(void)
         return TRUE;
     };
 
-    SDL_InitFlags was_init = SDL_InitSubSystem(0);
-    if (was_init & SDL_INIT_AUDIO)
-    {
-        return true;
-    };
+    /* Počítání referencí jako u videa (sdl3_backend_video_init()): každé volání přičte, každé
+     * sdl3_backend_audio_quit() ubere. */
+    const gboolean first_audio_init = (SDL_WasInit(SDL_INIT_AUDIO) == 0) ? TRUE : FALSE;
 
-    gboolean result;
-
-    if (was_init)
-    {
-        result = SDL_InitSubSystem(SDL_INIT_AUDIO);
-    }
-    else
-    {
-        result = SDL_Init(SDL_INIT_AUDIO);
-    };
-
-    if (!result)
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
     {
         g_printerr("Can't initialize SDL AUDIO: %s\n", SDL_GetError());
         return FALSE;
     }
+
+    if (first_audio_init)
+    {
+        const char *driver = SDL_GetCurrentAudioDriver();
+        SDL_Log("SDL audio driver: %s", driver ? driver : "(none)");
+    };
 
     return TRUE;
 }

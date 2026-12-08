@@ -4,8 +4,8 @@
  * Master helper pro všechna okna aplikace (debugger, settings, dialogy, ...).
  * Pokud okno nemá uloženou pozici v imgui.ini (= fresh install nebo user
  * smazal odpovídající [Window][...] sekci), získá pozici přes tento helper.
- * Algoritmus prohledá rectangle aktuálně viditelných ImGui oken na primárním
- * monitoru a najde nejmenší score pozici (viz auto_layout.cpp komentáře).
+ * Algoritmus prohledá rectangle aktuálně viditelných ImGui oken na monitoru
+ * hlavního okna a najde nejmenší score pozici (viz auto_layout.cpp komentáře).
  *
  * Po prvním umístění si ImGui pozici uloží do imgui.ini přes
  * ImGuiCond_FirstUseEver - další start aplikace tedy načte user-modified
@@ -72,6 +72,24 @@ void auto_layout_first_use_portrait(const char *window_name,
  */
 void auto_layout_first_use_near_mouse(const char *window_name,
                                        float pref_w, float pref_h);
+
+
+/**
+ * @brief Vybere monitor, na kterém leží obdélník (hlavní okno), čistá funkce.
+ *
+ * Okna nástrojů se mají rozmisťovat vedle hlavního okna, tedy na jeho monitoru, ne na prvním
+ * monitoru ze seznamu (na systému s více monitory může být hlavní okno jinde).
+ *
+ * Pravidla: monitor s největší plochou průniku; když obdélník žádný monitor neprotíná, monitor
+ * nejbližší ke středu obdélníku; při shodě ten dřívější v seznamu.
+ *
+ * @param mon_xywh  Pole @p count čtveřic x, y, šířka, výška (celé plochy monitorů).
+ * @param count     Počet monitorů.
+ * @param x, y, w, h Obdélník hlavního okna.
+ * @return Index monitoru, nebo -1 při @p count <= 0.
+ */
+int auto_layout_pick_monitor(const float *mon_xywh, int count,
+                             float x, float y, float w, float h);
 
 #ifdef __cplusplus
 }

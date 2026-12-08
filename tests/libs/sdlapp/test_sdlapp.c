@@ -756,6 +756,55 @@ static void test_video_driver_keeps_preset_hint(void)
     TEST_ASSERT_EQUAL_STRING("dummy", SDL_GetCurrentVideoDriver());
 }
 
+/** @brief Náhradní ovladač "dummy" jen v běhu bez okna a jen bez výslovné volby --video-driver. */
+static void test_video_driver_fallback(void)
+{
+    TEST_ASSERT_EQUAL_STRING("dummy", sdl3_backend_video_driver_fallback(NULL, TRUE));
+    TEST_ASSERT_EQUAL_STRING("dummy", sdl3_backend_video_driver_fallback("", TRUE));
+    TEST_ASSERT_EQUAL_STRING("dummy", sdl3_backend_video_driver_fallback("auto", TRUE));
+    TEST_ASSERT_NULL(sdl3_backend_video_driver_fallback("x11", TRUE));
+    TEST_ASSERT_NULL(sdl3_backend_video_driver_fallback(NULL, FALSE));
+    TEST_ASSERT_NULL(sdl3_backend_video_driver_fallback("auto", FALSE));
+}
+
+/* ========================================================================
+ * Inicializace subsystémů (sdl3_backend_*_init / *_quit)
+ * ======================================================================== */
+
+/**
+ * @brief Každé sdl3_backend_video_init() přičte referenci, každé quit ji ubere.
+ *
+ * Na tom stojí ukončení emulátoru: iface_exit() ubírá referenci videa dřív, než sdlapp_destroy()
+ * zničí hlavní okno. Kdyby init už inicializované video přeskočil, první quit by video ukončil
+ * i s okny, která ještě patří sdlapp.
+ */
+static void test_video_init_counts_references(void)
+{
+    TEST_ASSERT_NOT_NULL(g_app);
+    TEST_ASSERT_TRUE(SDL_WasInit(SDL_INIT_VIDEO) != 0);
+
+    TEST_ASSERT_TRUE(sdl3_backend_video_init());
+    sdl3_backend_video_quit();
+
+    /* reference ze setUp() (sdlapp_new()) zůstala, video běží */
+    TEST_ASSERT_TRUE(SDL_WasInit(SDL_INIT_VIDEO) != 0);
+}
+
+/** @brief sdl3_backend_joy_init() při úspěchu vrátí TRUE (dřív vracel FALSE a hlásil chybu). */
+static void test_joy_init_returns_true(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(0, SDL_WasInit(SDL_INIT_JOYSTICK));
+
+    TEST_ASSERT_TRUE(sdl3_backend_joy_init());
+    TEST_ASSERT_TRUE(SDL_WasInit(SDL_INIT_JOYSTICK) != 0);
+
+    /* podruhé už inicializovaný: TRUE beze změny */
+    TEST_ASSERT_TRUE(sdl3_backend_joy_init());
+
+    sdl3_backend_joy_quit();
+    TEST_ASSERT_EQUAL_UINT32(0, SDL_WasInit(SDL_INIT_JOYSTICK));
+}
+
 /* ========================================================================
  * main — registrace testů
  * ======================================================================== */
@@ -834,6 +883,11 @@ int main(void)
     RUN_TEST(test_video_driver_auto_none);
     RUN_TEST(test_video_driver_explicit);
     RUN_TEST(test_video_driver_keeps_preset_hint);
+    RUN_TEST(test_video_driver_fallback);
+
+    /* inicializace subsystémů */
+    RUN_TEST(test_video_init_counts_references);
+    RUN_TEST(test_joy_init_returns_true);
 
     /* regresní */
     RUN_TEST(test_bug1_activate);
