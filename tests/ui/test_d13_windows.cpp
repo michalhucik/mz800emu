@@ -629,6 +629,81 @@ static void test_about_photo_scales(void)
     TEST_ASSERT_TRUE_MESSAGE(widths[2] > 422.0f * 1.5f, msg);
 }
 
+/**
+ * @brief Snímky okna About, dokud se poprvé neukáže.
+ * @param max_frames Nejvýš tolik snímků.
+ * @param[out] size Velikost okna v prvním viditelném snímku (beze změny, když se neukázalo).
+ * @return Pořadí prvního viditelného snímku od 0; -1 = okno se do max_frames neukázalo.
+ * @pre Kontext z dw_context_create(), okno About zapnuté (s_draw_about, s_gui.showAboutWindow).
+ */
+static int dw_about_frames_until_visible(int max_frames, ImVec2 *size)
+{
+    for (int f = 0; f < max_frames; f++) {
+        dw_frame();
+        ImGuiWindow *w = ImGui::FindWindowByName("About MZ-800 Emulator###About MZ-800 Emulator##about_window");
+        if (w && !w->Hidden) {
+            *size = w->Size;
+            return f;
+        }
+    }
+    return -1;
+}
+
+/**
+ * @brief Okno About se ukáže až v konečné velikosti: první viditelný snímek má velikost ustáleného okna.
+ *
+ * Šířka fotky se bere ze šířky textu minulého snímku. Dřív se okno ukázalo
+ * po jediném měřicím snímku, ve kterém měla fotka ještě starou šířku
+ * (při prvním otevření šířku bitmapy, po změně měřítka UI šířku z jiného
+ * měřítka), a v dalším snímku se zvětšilo (ve skutečném běhu při UI 200 %
+ * z výšky 1312 na 1522 px). V Linuxu s ovladačem NVIDIA pod XWaylandem
+ * okno systému takovou změnu velikosti hned po zobrazení nepřevzalo do
+ * kreslicí plochy: obsah byl posunutý nahoru a Close nereagoval, dokud se
+ * okno nepřesunulo. Měřítka 1,0, 1,75 a 1,0 za sebou: každý kontext začíná
+ * se šířkou textu z předchozího (statická proměnná okna kontext přežije).
+ * V každém kontextu ještě zavření a znovuotevření: okno se ukáže nejpozději
+ * ve druhém snímku a v téže velikosti.
+ */
+static void test_about_first_visible_frame_final_size(void)
+{
+    static const float scales[3] = {1.0f, 1.75f, 1.0f};
+    for (int si = 0; si < 3; si++) {
+        ui_scale_set_monitor(scales[si]);
+        ImGuiContext *ctx = dw_context_create();
+        /* plocha 4K: při 1,75 se okno vejde celé (na 1920 x 1040 by ho rám omezil výškou plochy a velikost by se neměnila) */
+        ImGui::GetIO().DisplaySize = ImVec2(3840.0f, 2160.0f);
+        s_use_photo = true;
+        s_draw_about = true;
+        s_gui.showAboutWindow = true;
+        ImVec2 first(0.0f, 0.0f);
+        const int first_frame = dw_about_frames_until_visible(6, &first);
+        dw_frames(6);
+        ImGuiWindow *w = ImGui::FindWindowByName("About MZ-800 Emulator###About MZ-800 Emulator##about_window");
+        TEST_ASSERT_NOT_NULL(w);
+        const ImVec2 stable = w->Size;
+        char msg[240];
+        snprintf(msg, sizeof(msg), "scale %.2f: first visible frame %d, %.1f x %.1f px; settled %.1f x %.1f px", scales[si],
+                 first_frame, first.x, first.y, stable.x, stable.y);
+        TEST_ASSERT_TRUE_MESSAGE(first_frame >= 0, msg);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, stable.x, first.x, msg);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, stable.y, first.y, msg);
+
+        /* zavřít a znovu otevřít v témže kontextu */
+        s_gui.showAboutWindow = false;
+        dw_frames(2);
+        s_gui.showAboutWindow = true;
+        ImVec2 again(0.0f, 0.0f);
+        const int again_frame = dw_about_frames_until_visible(4, &again);
+        snprintf(msg, sizeof(msg), "scale %.2f: reopened window visible in frame %d, %.1f x %.1f px; settled %.1f x %.1f px",
+                 scales[si], again_frame, again.x, again.y, stable.x, stable.y);
+        TEST_ASSERT_TRUE_MESSAGE(again_frame >= 0 && again_frame <= 1, msg);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, stable.x, again.x, msg);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, stable.y, again.y, msg);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, s_errors.count, s_errors.first);
+        dw_context_destroy(ctx);
+    }
+}
+
 /* ================================================================
  * Modály okna Virtual CMT (V278, V279, V280)
  * ================================================================ */
@@ -2357,6 +2432,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_dsk_open_url_failure_keeps_window);
     RUN_TEST(test_about_copyright_year);
     RUN_TEST(test_about_photo_scales);
+    RUN_TEST(test_about_first_visible_frame_final_size);
     RUN_TEST(test_dsk_frame_and_footer);
     RUN_TEST(test_cmt_modals_inside_work_area);
     RUN_TEST(test_mzf_warning_without_cmt_window);

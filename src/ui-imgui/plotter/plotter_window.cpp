@@ -775,7 +775,7 @@ static void plotter_render_statusline(void)
         const float y = floorf(rr.y + (rr.w - rr.y - fs) * 0.5f + (fs - sw) * 0.5f);
         ImDrawList *dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled(ImVec2(x, y), ImVec2(x + sw, y + sw), plotter_color_u32(g_mz1p16.color));
-        dl->AddRect(ImVec2(x, y), ImVec2(x + sw, y + sw), ui_col(UI_COL_BORDER_STRONG), 0.0f, 0, ui_border_px());
+        dl->AddRect(ImVec2(x, y), ImVec2(x + sw, y + sw), ui_col(UI_COL_BORDER_STRONG), 0.0f, ui_border_px());
     }
 }
 

@@ -400,7 +400,7 @@ static void ci_render_card ( const st_CI_TARGET *t )
     const float h = ( bottom - p0.y ) + pad_y;
     dl->ChannelsSetCurrent ( 0 );
     dl->AddRectFilled ( p0, ImVec2 ( p0.x + w, p0.y + h ), ui_col ( UI_COL_CARD ), ui_px ( UI_RADIUS_CARD ) );
-    dl->AddRect ( p0, ImVec2 ( p0.x + w, p0.y + h ), ui_col ( UI_COL_BORDER ), ui_px ( UI_RADIUS_CARD ), 0, ui_border_px ( ) );
+    dl->AddRect ( p0, ImVec2 ( p0.x + w, p0.y + h ), ui_col ( UI_COL_BORDER ), ui_px ( UI_RADIUS_CARD ), ui_border_px ( ));
     dl->ChannelsMerge ( );
     ImGui::SetCursorScreenPos ( p0 );
     ImGui::Dummy ( ImVec2 ( w, h ) );
@@ -479,7 +479,7 @@ static int ci_render_grid ( int encoding_id, bool write_enabled, float avail_h )
             if ( hot ) hovered = b;
 
             dl->AddRectFilled ( p, q, ui_col ( hot ? UI_COL_SELECTED : UI_COL_CARD ), radius );
-            dl->AddRect ( p, q, ui_col ( hot ? UI_COL_ACCENT : UI_COL_BORDER ), radius, 0, ui_border_px ( ) );
+            dl->AddRect ( p, q, ui_col ( hot ? UI_COL_ACCENT : UI_COL_BORDER ), radius, ui_border_px ( ));
             const char *glyph = membrowser_encoding_byte_to_utf8 ( b, encoding_id );
             if ( glyph && glyph[0] ) {
                 const ImVec2 ts = ImGui::CalcTextSize ( glyph );

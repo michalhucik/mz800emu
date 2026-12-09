@@ -90,6 +90,8 @@ void ui_theme_fill_colors(ImVec4 *colors)
     colors[ImGuiCol_FrameBg] = ui_theme_col(UI_COL_RAISED);
     colors[ImGuiCol_FrameBgHovered] = ui_theme_col(UI_COL_BORDER);
     colors[ImGuiCol_FrameBgActive] = ui_theme_mix(UI_COL_RAISED, UI_COL_ACCENT, 0.35f);
+    /* zaškrtnuté políčko (ImGui od 1.92.8): stejné pozadí jako nezaškrtnuté, stav nese značka v akcentu */
+    colors[ImGuiCol_CheckboxSelectedBg] = ui_theme_col(UI_COL_RAISED);
     colors[ImGuiCol_CheckMark] = ui_theme_col(UI_COL_ACCENT);
     colors[ImGuiCol_SliderGrab] = ui_theme_col(UI_COL_ACCENT);
     colors[ImGuiCol_SliderGrabActive] = ui_theme_col(UI_COL_ACCENT_TEXT);
@@ -183,7 +185,8 @@ void ui_theme_apply(float scale)
 
     s.ScaleAllSizes(scale);
 
-    /* tloušťky okrajů ScaleAllSizes() neškáluje: 1 logický pixel na celé pixely, nejméně 1 */
+    /* tloušťky okrajů a čáry oddělovače: 1 logický pixel zaokrouhlený na celé pixely, nejméně 1
+     * (ScaleAllSizes() je od ImGui 1.92.7 škáluje ořezem dolů, 150 % by dalo 1 px místo 2 px) */
     float border = floorf(UI_THEME_BORDER * scale + 0.5f);
     if (border < 1.0f) border = 1.0f;
     s.WindowBorderSize = border;
@@ -192,6 +195,7 @@ void ui_theme_apply(float scale)
     s.FrameBorderSize = border;
     s.TabBarBorderSize = border;
     s.TabBarOverlineSize = border;
+    s.SeparatorSize = border;
 
     /* měřítko písma patří ui_scale_apply_to_imgui(); tady se jen přenáší */
     s.FontSizeBase = cur.FontSizeBase;

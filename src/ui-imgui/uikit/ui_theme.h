@@ -108,8 +108,9 @@ extern "C" {
  * Pokaždé začíná z čerstvého `ImGuiStyle`: zapíše barvy (ui_theme_fill_colors()),
  * rozměry v logických pixelech (UI_THEME_*, zaoblení z UI_RADIUS_CONTROL)
  * a právě jednou zavolá `ScaleAllSizes(scale)`. Opakované volání ani změna
- * měřítka proto rozměry nenásobí. Tloušťky okrajů ScaleAllSizes() neškáluje;
- * nastavují se zvlášť na `scale` zaokrouhlené na celé pixely, nejméně 1.
+ * měřítka proto rozměry nenásobí. Tloušťky okrajů a čáry oddělovače
+ * (`SeparatorSize`) se po ScaleAllSizes() přepisují na `scale` zaokrouhlené
+ * na celé pixely, nejméně 1 (ScaleAllSizes() je od ImGui 1.92.7 ořezává dolů).
  * `WindowRounding` je 0 a `WindowBg` neprůhledné (okna ve vlastních viewportech).
  *
  * Měřítko písma (`FontSizeBase`, `FontScaleMain`, `FontScaleDpi`) funkce

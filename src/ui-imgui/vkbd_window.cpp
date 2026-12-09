@@ -192,7 +192,7 @@ void imgui_vkbd_draw_row(imgui_vkbd_t *vkbd, int x, int y, float scale, bool are
             // Hover efekt
             if (hovered)
             {
-                draw_list->AddRect(p1, p2, IM_COL32(255, 255, 0, 255), 0.0f, 0, ui_px(1.0f));
+                draw_list->AddRect(p1, p2, IM_COL32(255, 255, 0, 255), 0.0f, ui_px(1.0f));
 
                 // Hint s PC ekvivalentem pro "neintuitivně" mapované klávesy
                 // (GRAPH, ALPHA, BLANK, @, ?, LIBRA, ...). Ostatní klávesy

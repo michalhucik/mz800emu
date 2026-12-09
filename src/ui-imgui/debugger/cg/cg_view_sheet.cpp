@@ -479,7 +479,11 @@ void cv_sheet(const st_CG_SNAPSHOT *snap, const st_CG_FONT *f, const st_CG_SHEET
 
         if (ImGui::GetFocusID() == hit_id && ImGui::IsWindowFocused()) cv_sheet_keys(snap, s, cols, rows, hit_id);
 
-        if (tex_ok && v->tex.tex) dl->AddImage((ImTextureID)(intptr_t)v->tex.tex, smin, smax);
+        if (tex_ok && v->tex.tex) {
+            ui_draw_sampler_nearest_begin(dl);
+            dl->AddImage((ImTextureID)(intptr_t)v->tex.tex, smin, smax);
+            ui_draw_sampler_nearest_end(dl);
+        }
 
         /* zvýraznění Differs from reference a Used on screen: netlumený zůstane jen znak, který splní všechny
          * zapnuté podmínky; podmínka, která nemá co ukázat (0 odlišných, 0 použitých znaků, zdroj bez
@@ -539,9 +543,9 @@ void cv_sheet(const st_CG_SNAPSHOT *snap, const st_CG_FONT *f, const st_CG_SHEET
             const ImVec2 a(smin.x + (float)c0 * cell, smin.y + (float)r0 * cell);
             const ImVec2 b(smin.x + (float)(c1 + 1) * cell, smin.y + (float)(r1 + 1) * cell);
             const ImU32 black = IM_COL32(0x00, 0x00, 0x00, 0xFF);
-            dl->AddRect(ImVec2(a.x - 2.5f, a.y - 2.5f), ImVec2(b.x + 2.5f, b.y + 2.5f), black, 0.0f, 0, 1.0f);
-            dl->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_ACCENT), 0.0f, 0, 2.0f);
-            dl->AddRect(ImVec2(a.x + 0.5f, a.y + 0.5f), ImVec2(b.x - 0.5f, b.y - 0.5f), black, 0.0f, 0, 1.0f);
+            dl->AddRect(ImVec2(a.x - 2.5f, a.y - 2.5f), ImVec2(b.x + 2.5f, b.y + 2.5f), black, 0.0f, 1.0f);
+            dl->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_ACCENT), 0.0f, 2.0f);
+            dl->AddRect(ImVec2(a.x + 0.5f, a.y + 0.5f), ImVec2(b.x - 0.5f, b.y - 0.5f), black, 0.0f, 1.0f);
         }
 
         /* hlavičky os: roh "Hex", pořadí v řádku (každý čtvrtý sloupec, u sad vedle sebe pro každou sadu), kódy řádků */
@@ -589,7 +593,7 @@ void cv_sheet(const st_CG_SNAPSHOT *snap, const st_CG_FONT *f, const st_CG_SHEET
     if (v->frozen) {
         const ImVec2 a = ImGui::GetItemRectMin();
         const ImVec2 b = ImGui::GetItemRectMax();
-        ImGui::GetWindowDrawList()->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_AMBER), 0.0f, 0, 2.0f);
+        ImGui::GetWindowDrawList()->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_AMBER), 0.0f, 2.0f);
     }
 #ifdef MZTEST_HEADLESS
     cv_test()->dim_active = dim;
@@ -659,14 +663,18 @@ void cv_mini_sheet(const st_CG_SNAPSHOT *snap, const st_CG_FONT *f, const st_CG_
         v->cur_c = (unsigned)fc;
         v->cur_r = (unsigned)fr;
     }
-    if (tex_ok && v->tex.tex) dl->AddImage((ImTextureID)(intptr_t)v->tex.tex, o, ImVec2(o.x + msz.x, o.y + msz.y));
+    if (tex_ok && v->tex.tex) {
+        ui_draw_sampler_nearest_begin(dl);
+        dl->AddImage((ImTextureID)(intptr_t)v->tex.tex, o, ImVec2(o.x + msz.x, o.y + msz.y));
+        ui_draw_sampler_nearest_end(dl);
+    }
     /* výběr: obrys akcentní barvou s černou linkou jako v archu */
     unsigned c0, r0, c1, r1;
     cv_sel_rect(&c0, &r0, &c1, &r1);
     const ImVec2 a(o.x + (float)c0 * cell, o.y + (float)r0 * cell);
     const ImVec2 b(o.x + (float)(c1 + 1) * cell, o.y + (float)(r1 + 1) * cell);
-    dl->AddRect(ImVec2(a.x - 1.5f, a.y - 1.5f), ImVec2(b.x + 1.5f, b.y + 1.5f), IM_COL32(0x00, 0x00, 0x00, 0xFF), 0.0f, 0, 1.0f);
-    dl->AddRect(a, b, ui_col(UI_COL_ACCENT), 0.0f, 0, 2.0f);
+    dl->AddRect(ImVec2(a.x - 1.5f, a.y - 1.5f), ImVec2(b.x + 1.5f, b.y + 1.5f), IM_COL32(0x00, 0x00, 0x00, 0xFF), 0.0f, 1.0f);
+    dl->AddRect(a, b, ui_col(UI_COL_ACCENT), 0.0f, 2.0f);
 }
 
 #endif /* defined(MZ800EMU_CFG_DEBUGGER_ENABLED) || defined(MZTEST_HEADLESS) */

@@ -329,7 +329,7 @@ static void ppi_render_keyboard_matrix(en_ppi_matrix_view mode)
                     dl->AddRectFilled(ImVec2(mn.x + in, mn.y + in), ImVec2(mx.x - in, mx.y - in), ui_col(UI_COL_GREEN), ui_px(2.0f));
                 }
                 dl->AddRect(ImVec2(mn.x + bw * 0.5f, mn.y + bw * 0.5f), ImVec2(mx.x - bw * 0.5f, mx.y - bw * 0.5f),
-                            ui_col(pressed ? UI_COL_BORDER_STRONG : UI_COL_BORDER), r, 0, bw);
+                            ui_col(pressed ? UI_COL_BORDER_STRONG : UI_COL_BORDER), r, bw);
             }
         }
     }

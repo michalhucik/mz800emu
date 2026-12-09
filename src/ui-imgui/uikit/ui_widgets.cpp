@@ -390,7 +390,7 @@ static bool uw_path_field(const char *id, char *buf, int buf_size, const char *p
         button_bb = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     }
     /* společný okraj přes pole i tlačítko */
-    dl->AddRect(total_bb.Min, total_bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, 0, bw);
+    dl->AddRect(total_bb.Min, total_bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, bw);
 
     ui_layout_pop();
     ImGui::PopID();
@@ -629,7 +629,7 @@ bool ui_segmented(const char *id_str, const char *const *labels, int count, int 
         const float tx = seg.Min.x + (seg.GetWidth() - shown_w) * 0.5f;
         uw_render_text(dl, ImVec2(tx, text_y), inner, label, ui_col(selected ? UI_COL_TEXT : UI_COL_TEXT_SECONDARY));
     }
-    dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, 0, bw);
+    dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, bw);
     return changed;
 }
 
@@ -789,7 +789,7 @@ static bool uw_slider_edit_input(ImGuiWindow *window, ImGuiID id, const ImRect &
         ImGui::PopID();
         ImGui::PopStyleVar(3);
     }
-    window->DrawList->AddRect(box.Min, box.Max, ui_col(UI_COL_ACCENT), ui_px(UI_RADIUS_CONTROL), 0, ui_border_px());
+    window->DrawList->AddRect(box.Min, box.Max, ui_col(UI_COL_ACCENT), ui_px(UI_RADIUS_CONTROL), ui_border_px());
 
     g.NavActivateId = nav_activate_id;
     g.NavActivateFlags = nav_activate_flags;
@@ -987,7 +987,7 @@ static bool uw_slider_core(const char *id_str, float *value, const st_UW_SLIDER 
     const float rounding = ui_px(UI_RADIUS_CONTROL);
     if (!editing) {
         dl->AddRectFilled(box.Min, box.Max, ui_col(UI_COL_CARD), rounding);
-        dl->AddRect(box.Min, box.Max, ui_col(UI_COL_BORDER_STRONG), rounding, 0, ui_border_px());
+        dl->AddRect(box.Min, box.Max, ui_col(UI_COL_BORDER_STRONG), rounding, ui_border_px());
         uw_slider_text(text, sizeof(text), s, v);
         UiMonoFontScope mono;
         const ImVec2 ts = ImGui::CalcTextSize(text);
@@ -1199,7 +1199,7 @@ bool ui_stepper_int_ex(const char *id_str, int *value, int min, int max, int ste
         nv = (int)t;
     }
     /* společný okraj přes pole i tlačítka */
-    dl->AddRect(total_bb.Min, total_bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, 0, bw);
+    dl->AddRect(total_bb.Min, total_bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, bw);
 
     if (range_hint && *range_hint) {
         ImGui::SameLine(0.0f, ui_px(UI_STEPPER_HINT_GAP));
@@ -1721,7 +1721,7 @@ bool ui_icon_toggle(const char *id_str, const char *icon_off, const char *icon_o
     ImGui::RenderNavCursor(bb, id);
     dl->AddRectFilled(bb.Min, bb.Max, ui_col(fill), rounding);
     if (on) dl->AddRectFilled(ImVec2(bb.Min.x + rounding, bb.Max.y - bw - ui_px(UI_ACCENT_LINE_W)), ImVec2(bb.Max.x - rounding, bb.Max.y - bw), ui_col(UI_COL_ACCENT));
-    dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, 0, bw);
+    dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, bw);
 
     const float is = ui_px(UI_ICON_SIZE);
     const ImVec2 ip(floorf(bb.Min.x + (size - is) * 0.5f), floorf(bb.Min.y + (size - is) * 0.5f));
@@ -1731,7 +1731,7 @@ bool ui_icon_toggle(const char *id_str, const char *icon_off, const char *icon_o
         const float q = floorf(is * 0.25f);
         const ImVec2 a(ip.x + q, ip.y + q), b(ip.x + is - q, ip.y + is - q);
         if (on) dl->AddRectFilled(a, b, col);
-        else dl->AddRect(a, b, col, 0.0f, 0, bw);
+        else dl->AddRect(a, b, col, 0.0f, bw);
     }
     ui_tooltip(tooltip);
     return toggled;
@@ -1818,7 +1818,7 @@ void ui_keycap(const char *keys)
     ImGui::ItemSize(ImVec2(w, off + h), line_off);
     if (ImGui::ItemAdd(bb, 0)) {
         ImDrawList *dl = window->DrawList;
-        dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_STRONG), ui_px(UI_KEYCAP_RADIUS), 0, ui_border_px());
+        dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_STRONG), ui_px(UI_KEYCAP_RADIUS), ui_border_px());
         dl->AddText(ImVec2(floorf(bb.Min.x + (w - ts.x) * 0.5f), floorf(bb.Min.y + (h - ts.y) * 0.5f)), ui_col(UI_COL_TEXT_SECONDARY), keys);
     }
     ImGui::PopFont();
@@ -2029,7 +2029,7 @@ bool ui_toggle_chips_ex(const char *id_str, const char *const *labels, bool *sta
         else if (!chip_disabled && hovered) dl->AddRectFilled(bb.Min, bb.Max, ui_col(UI_COL_RAISED), rounding);
         /* zapnutý stav má navíc linku u spodní hrany: je poznat i bez barvy */
         if (on) dl->AddRectFilled(ImVec2(bb.Min.x + rounding, bb.Max.y - bw - line_w), ImVec2(bb.Max.x - rounding, bb.Max.y - bw), ui_col(UI_COL_ACCENT));
-        dl->AddRect(bb.Min, bb.Max, ui_col(on ? UI_COL_ACCENT : UI_COL_BORDER_CONTROL), rounding, 0, bw);
+        dl->AddRect(bb.Min, bb.Max, ui_col(on ? UI_COL_ACCENT : UI_COL_BORDER_CONTROL), rounding, bw);
 
         const char *label = labels[i] ? labels[i] : "";
         const ImVec2 ts = ImGui::CalcTextSize(label, NULL, false);
@@ -2242,7 +2242,7 @@ static bool uw_hex_prefixed(const char *label, unsigned int *value, unsigned int
     const bool changed = uw_num_input(label, value, max, 16, digits, max_chars, input_w);
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(3);
-    dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, 0, ui_border_px());
+    dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, ui_border_px());
     ImGui::EndGroup();
     if (rect) *rect = ImVec4(bb.Min.x, bb.Min.y, bb.Max.x, bb.Max.y);
     return changed;
@@ -2607,6 +2607,24 @@ void ui_table_end(void)
  * Kontrolka a stavový pruh
  * ================================================================ */
 
+void ui_draw_sampler_nearest_begin(ImDrawList *dl)
+{
+    const ImDrawCallback cb = ImGui::GetPlatformIO().DrawCallback_SetSamplerNearest;
+    if (cb != NULL)
+    {
+        dl->AddCallback(cb, NULL);
+    };
+}
+
+void ui_draw_sampler_nearest_end(ImDrawList *dl)
+{
+    const ImDrawCallback cb = ImGui::GetPlatformIO().DrawCallback_SetSamplerLinear;
+    if (cb != NULL)
+    {
+        dl->AddCallback(cb, NULL);
+    };
+}
+
 void ui_led_draw(ImDrawList *dl, ImVec2 min, float d, en_UI_STATUS status)
 {
     const ImVec2 c(min.x + d * 0.5f, min.y + d * 0.5f);
@@ -2657,7 +2675,7 @@ void ui_status_strip(en_UI_STATUS status, const char *label, const char *value)
     ImDrawList *dl = window->DrawList;
     const float rounding = ui_px(UI_RADIUS_CONTROL);
     dl->AddRectFilled(bb.Min, bb.Max, ui_col(UI_COL_CARD), rounding);
-    dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER), rounding, 0, ui_border_px());
+    dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER), rounding, ui_border_px());
 
     const float d = ui_px(UI_LED_SIZE);
     ui_led_draw(dl, ImVec2(bb.Min.x + pad, floorf(bb.Min.y + (h - d) * 0.5f)), d, status);

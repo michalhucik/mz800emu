@@ -217,7 +217,7 @@ void ovl_draw_focus_ring(ImVec2 min, ImVec2 max, float rounding)
 {
     const float w = overlay_px(OVL_FOCUS_W);
     const float d = w * 0.5f;
-    ImGui::GetWindowDrawList()->AddRect(ImVec2(min.x - d, min.y - d), ImVec2(max.x + d, max.y + d), OVL_COL_ACCENT, rounding + d, 0, w);
+    ImGui::GetWindowDrawList()->AddRect(ImVec2(min.x - d, min.y - d), ImVec2(max.x + d, max.y + d), OVL_COL_ACCENT, rounding + d, w);
 }
 
 /**
@@ -329,7 +329,7 @@ bool ovl_draw_icon(ImDrawList *dl, ImVec2 pos, float size, const char *icon, ImU
         const float m = size * 0.22f;
         const float x0 = pos.x + m, x1 = pos.x + size - m, cx = pos.x + size * 0.5f;
         const ImVec2 tri[3] = {ImVec2(cx, pos.y + m), ImVec2(x1, pos.y + size * 0.58f), ImVec2(x0, pos.y + size * 0.58f)};
-        dl->AddPolyline(tri, 3, color, ImDrawFlags_Closed, stroke);
+        dl->AddPolyline(tri, 3, color, stroke, ImDrawFlags_Closed);
         const float yb = pos.y + size - m;
         dl->AddLine(ImVec2(x0, yb), ImVec2(x1, yb), color, stroke);
         return true;
@@ -378,8 +378,7 @@ void ovl_draw_keycap(ImDrawList *dl, ImVec2 pos, const char *text, bool disabled
     const ImVec2 size = ovl_keycap_size(text);
     OvlFontScope font(overlay_font_ui(), OVL_FONT_HINT);
     const ImVec2 ts = ImGui::CalcTextSize(text, NULL, false);
-    dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), disabled ? OVL_COL_BORDER : OVL_COL_BORDER_STRONG, overlay_px(OVL_RADIUS_CHIP), 0,
-                overlay_border_px());
+    dl->AddRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), disabled ? OVL_COL_BORDER : OVL_COL_BORDER_STRONG, overlay_px(OVL_RADIUS_CHIP), overlay_border_px());
     dl->AddText(ImVec2(floorf(pos.x + (size.x - ts.x) * 0.5f), floorf(pos.y + (size.y - ts.y) * 0.5f)), disabled ? OVL_COL_TEXT_DISABLED : OVL_COL_TEXT_SECONDARY,
                 text);
 }
@@ -691,7 +690,7 @@ bool ovl_button_ex(const char *label, const char *icon, const char *keycap, en_O
         if (!disabled && (hovered || held)) dl->AddRectFilled(bb.Min, bb.Max, held ? OVL_COL_PRESSED : OVL_COL_RAISED, rounding);
     } else {
         dl->AddRectFilled(bb.Min, bb.Max, col_bg, rounding);
-        dl->AddRect(bb.Min, bb.Max, col_border, rounding, 0, overlay_border_px());
+        dl->AddRect(bb.Min, bb.Max, col_border, rounding, overlay_border_px());
     }
 
     /* obsah: samotná ikona na střed, jinak vždy zleva se stejným odsazením a štítek vpravo (posudek R07) */
@@ -763,7 +762,7 @@ bool ovl_toggle(const char *id_str, bool *value)
         col_knob = OVL_COL_TEXT_SECONDARY;
     }
     dl->AddRectFilled(bb.Min, bb.Max, col_track, r);
-    dl->AddRect(bb.Min, bb.Max, col_border, r, 0, overlay_border_px());
+    dl->AddRect(bb.Min, bb.Max, col_border, r, overlay_border_px());
     const float knob_r = r - overlay_px(4.0f);
     const float cx = on ? bb.Max.x - r : bb.Min.x + r;
     dl->AddCircleFilled(ImVec2(cx, bb.Min.y + r), knob_r, col_knob);
@@ -911,7 +910,7 @@ bool ovl_segmented_reasons(const char *id_str, const char *const *labels, const 
     ImGui::PopID();
     ImGui::EndGroup();
 
-    dl->AddRect(total_bb.Min, total_bb.Max, all_disabled ? OVL_COL_BORDER_STRONG : OVL_COL_BORDER_CONTROL, rounding, 0, bw);
+    dl->AddRect(total_bb.Min, total_bb.Max, all_disabled ? OVL_COL_BORDER_STRONG : OVL_COL_BORDER_CONTROL, rounding, bw);
     if (focus_index >= 0 && focus_bb.GetWidth() > 0.0f) ovl_draw_focus_ring(focus_bb.Min, focus_bb.Max, rounding);
     if (tip) ovl_tooltip_show(tip);
     return changed;
@@ -1139,7 +1138,7 @@ bool ovl_dropdown(const char *id_str, const st_OVL_DROPDOWN_ITEM *items, int cou
     const float rounding = overlay_px(OVL_RADIUS_CONTROL);
     const ImU32 col_bg = disabled ? OVL_COL_CARD : ((held || open) ? OVL_COL_PRESSED : (hovered ? OVL_COL_SELECTED : OVL_COL_RAISED));
     dl->AddRectFilled(bb.Min, bb.Max, col_bg, rounding);
-    dl->AddRect(bb.Min, bb.Max, disabled ? OVL_COL_BORDER_STRONG : OVL_COL_BORDER_CONTROL, rounding, 0, overlay_border_px());
+    dl->AddRect(bb.Min, bb.Max, disabled ? OVL_COL_BORDER_STRONG : OVL_COL_BORDER_CONTROL, rounding, overlay_border_px());
     const float text_max = w - 2.0f * pad - icon_sz - gap;
     const bool truncated = ovl_render_text(dl, ImVec2(floorf(bb.Min.x + pad), floorf(bb.Min.y + (h - ImGui::GetFontSize()) * 0.5f)), text_max, preview,
                                            preview + strlen(preview), disabled ? OVL_COL_TEXT_DISABLED : OVL_COL_TEXT);
@@ -1398,7 +1397,7 @@ void ovl_status_chip_icon(const char *icon, const char *text, en_OVL_STATUS stat
     ImDrawList *dl = window->DrawList;
     const float rounding = overlay_px(OVL_RADIUS_CHIP);
     if (tinted) dl->AddRectFilled(bb.Min, bb.Max, overlay_color_alpha(col_border, 0.12f), rounding);
-    dl->AddRect(bb.Min, bb.Max, col_border, rounding, 0, overlay_border_px());
+    dl->AddRect(bb.Min, bb.Max, col_border, rounding, overlay_border_px());
 
     OvlFontScope font(overlay_font_ui_bold(), OVL_FONT_HINT);
     float x = bb.Min.x + overlay_px(OVL_CHIP_PAD_X);

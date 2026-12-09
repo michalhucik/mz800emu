@@ -494,8 +494,7 @@ static void cv_toolbar_row1(const st_CG_SNAPSHOT *snap)
     ui_test_mark("cg.freeze");
     if (s_cv.frozen) {
         /* jantarový obrys zapnutého zmrazení */
-        ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ui_col(UI_COL_AMBER), ui_px(UI_RADIUS_CONTROL), 0,
-                                            ui_border_px());
+        ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ui_col(UI_COL_AMBER), ui_px(UI_RADIUS_CONTROL), ui_border_px());
     }
     st_CG_FONT f;
     st_CG_SHEET s;

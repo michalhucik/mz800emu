@@ -349,7 +349,7 @@ static void render_palette_section(const st_GDG_MIRROR_MZ800 *snap)
         {
             const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
             const float bw = floorf(ui_px(2.0f));
-            dl->AddRect(ImVec2(mn.x - 1.0f, mn.y - 1.0f), ImVec2(mx.x + 1.0f, mx.y + 1.0f), ui_col(UI_COL_TEXT), ui_px(2.0f), 0, bw);
+            dl->AddRect(ImVec2(mn.x - 1.0f, mn.y - 1.0f), ImVec2(mx.x + 1.0f, mx.y + 1.0f), ui_col(UI_COL_TEXT), ui_px(2.0f), bw);
             ImGui::PushFont(ui_font_mono(), UI_BIT_CAPTION_FONT);
             const float tw = ImGui::CalcTextSize(slots).x;
             dl->AddText(ImVec2(floorf((mn.x + mx.x - tw) * 0.5f), floorf(mx.y + ui_px(3.0f))), ui_col(UI_COL_TEXT), slots);

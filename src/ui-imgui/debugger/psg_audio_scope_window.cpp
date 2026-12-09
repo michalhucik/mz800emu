@@ -1433,7 +1433,7 @@ static void psg_scope_render_envelope ( unsigned chip, unsigned ch, const char *
     ImDrawList *dl = ImGui::GetWindowDrawList ( );
     const float rounding = ui_px ( 2.0f );
     dl->AddRectFilled ( p0, p1, ui_col ( UI_COL_PANEL ), rounding );
-    dl->AddRect ( p0, p1, ui_col ( UI_COL_BORDER ), rounding, 0, ui_border_px ( ) );
+    dl->AddRect ( p0, p1, ui_col ( UI_COL_BORDER ), rounding, ui_border_px ( ));
 
     if ( r->count == 0u )
     {
@@ -1666,7 +1666,7 @@ static void psg_scope_render_piano_roll ( float roll_h )
     ImDrawList *dl = ImGui::GetWindowDrawList ( );
     const float rounding = ui_px ( 4.0f );
     dl->AddRectFilled ( p0, p1, ui_col ( UI_COL_PANEL ), rounding );
-    dl->AddRect ( p0, p1, ui_col ( UI_COL_BORDER ), rounding, 0, ui_border_px ( ) );
+    dl->AddRect ( p0, p1, ui_col ( UI_COL_BORDER ), rounding, ui_border_px ( ));
 
     if ( !psg_scope_has_notes ( ) )
     {
@@ -1783,7 +1783,7 @@ static void psg_scope_render_piano_roll ( float roll_h )
                     y1 = y0 + ( row_h >= 3.0f ? row_h - 1.0f : row_h );
                 }
                 dl->AddRectFilled ( ImVec2 ( x0, y0 ), ImVec2 ( x1, y1 ), col );
-                if ( active ) dl->AddRect ( ImVec2 ( x0, y0 ), ImVec2 ( x1, y1 ), col_outline, 0.0f, 0, 1.0f );
+                if ( active ) dl->AddRect ( ImVec2 ( x0, y0 ), ImVec2 ( x1, y1 ), col_outline, 0.0f, 1.0f);
                 /* čárky změn hlasitosti; u hrající noty proti poslední změně (konec ještě není) */
                 if ( n->attn_history_count > 0u && x1 - x0 >= 2.0f )
                 {

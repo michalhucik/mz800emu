@@ -1511,7 +1511,7 @@ static bool bpt_addr_field(void)
                                                 ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase | ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(3);
-    window->DrawList->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, 0, ui_border_px());
+    window->DrawList->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, ui_border_px());
     ImGui::EndGroup();
     return enter;
 }

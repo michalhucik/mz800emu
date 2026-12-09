@@ -513,7 +513,11 @@ static void cv_scr_map(const st_CG_SNAPSHOT *snap, ImVec2 size)
 
         if (ImGui::GetFocusID() == hit_id && ImGui::IsWindowFocused()) cv_scr_keys(snap, hit_id);
 
-        if (s_scr.tex.tex) dl->AddImage((ImTextureID)(intptr_t)s_scr.tex.tex, smin, smax);
+        if (s_scr.tex.tex) {
+            ui_draw_sampler_nearest_begin(dl);
+            dl->AddImage((ImTextureID)(intptr_t)s_scr.tex.tex, smin, smax);
+            ui_draw_sampler_nearest_end(dl);
+        }
 
         /* mřížka mezi buňkami od 2x */
         if (o->scr_grid && zoom >= 2) {
@@ -534,7 +538,7 @@ static void cv_scr_map(const st_CG_SNAPSHOT *snap, ImVec2 size)
             for (unsigned i = 0; i < CG_SCREEN_CELLS; i++) {
                 if (!s_scr.occ[i]) continue;
                 const ImVec2 a(smin.x + (float)(i % CG_SCREEN_COLS) * cell, smin.y + (float)(i / CG_SCREEN_COLS) * cell);
-                dl->AddRect(ImVec2(a.x + 0.5f, a.y + 0.5f), ImVec2(a.x + cell - 0.5f, a.y + cell - 0.5f), amber, 0.0f, 0, 1.0f);
+                dl->AddRect(ImVec2(a.x + 0.5f, a.y + 0.5f), ImVec2(a.x + cell - 0.5f, a.y + cell - 0.5f), amber, 0.0f, 1.0f);
             }
         }
 
@@ -543,9 +547,9 @@ static void cv_scr_map(const st_CG_SNAPSHOT *snap, ImVec2 size)
             const ImVec2 a(smin.x + (float)s_scr.cur_col * cell, smin.y + (float)s_scr.cur_row * cell);
             const ImVec2 b(a.x + cell, a.y + cell);
             const ImU32 black = IM_COL32(0x00, 0x00, 0x00, 0xFF);
-            dl->AddRect(ImVec2(a.x - 2.5f, a.y - 2.5f), ImVec2(b.x + 2.5f, b.y + 2.5f), black, 0.0f, 0, 1.0f);
-            dl->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_ACCENT), 0.0f, 0, 2.0f);
-            dl->AddRect(ImVec2(a.x + 0.5f, a.y + 0.5f), ImVec2(b.x - 0.5f, b.y - 0.5f), black, 0.0f, 0, 1.0f);
+            dl->AddRect(ImVec2(a.x - 2.5f, a.y - 2.5f), ImVec2(b.x + 2.5f, b.y + 2.5f), black, 0.0f, 1.0f);
+            dl->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_ACCENT), 0.0f, 2.0f);
+            dl->AddRect(ImVec2(a.x + 0.5f, a.y + 0.5f), ImVec2(b.x - 0.5f, b.y - 0.5f), black, 0.0f, 1.0f);
         }
 
         /* hlavičky os: čísla sloupců a řádků dekadicky po 5 */
@@ -576,7 +580,7 @@ static void cv_scr_map(const st_CG_SNAPSHOT *snap, ImVec2 size)
     if (v->frozen) {
         const ImVec2 a = ImGui::GetItemRectMin();
         const ImVec2 b = ImGui::GetItemRectMax();
-        ImGui::GetWindowDrawList()->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_AMBER), 0.0f, 0, 2.0f);
+        ImGui::GetWindowDrawList()->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_AMBER), 0.0f, 2.0f);
     }
 }
 

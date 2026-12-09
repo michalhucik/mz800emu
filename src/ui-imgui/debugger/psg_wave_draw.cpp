@@ -65,7 +65,7 @@ void psg_wave_draw(ImDrawList *dl, ImVec2 p0, ImVec2 p1, const st_PSG_WAVE_STATE
     const float line_w = ui_px(1.5f);
 
     dl->AddRectFilled(p0, p1, bg_col, ui_px(2.0f));
-    dl->AddRect(p0, p1, border_col, ui_px(2.0f), 0, ui_border_px());
+    dl->AddRect(p0, p1, border_col, ui_px(2.0f), ui_border_px());
 
     const float w = p1.x - p0.x;
     const float h = p1.y - p0.y;
@@ -124,7 +124,7 @@ void psg_wave_draw(ImDrawList *dl, ImVec2 p0, ImVec2 p1, const st_PSG_WAVE_STATE
             pts[idx++] = ImVec2(x_end, y_hi);
             x = x_end;
         }
-        dl->AddPolyline(pts, idx, wave_col, 0, line_w);
+        dl->AddPolyline(pts, idx, wave_col, line_w);
     }
     else /* PSG_CHTYPE_NOISE */
     {

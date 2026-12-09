@@ -8,7 +8,8 @@
  * ImGui::PushFont(NULL, velikost) z tokenů (UI_FONT_SMALL, nadpis
  * ABOUT_TITLE_FONT); měřítko UI přidává ImGui. Fotka stroje má logickou
  * velikost bitmapy krát měřítko UI, nejvýš šířku nejširšího textu okna
- * (ABOUT_PHOTO_*).
+ * (ABOUT_PHOTO_*). Šířka textu je z minulého snímku, proto okno zůstane
+ * skryté, dokud se jeho velikost neustálí (about_hold_until_sized()).
  *
  * Skryté tlačítko (popisek a parametry záměrně zakódované) se ukáže po
  * 4 minutách s otevřeným oknem, jen když INI existuje, nebo při současném
@@ -80,11 +81,19 @@
  * @brief Šířka nejširšího textu okna v minulém snímku (px; 0 = okno se ještě nekreslilo).
  *
  * Fotka se kreslí před většinou textů, proto se šířka bere z minulého
- * snímku; okno s automatickou velikostí se v prvních snímcích ustálí.
+ * snímku. Okno se ukáže, až když se šířka mezi dvěma snímky nezmění
+ * (about_hold_until_sized()).
  */
 static float s_text_max_w_last = 0.0f;
 /** @brief Šířka nejširšího textu v právě kresleném snímku (px). */
 static float s_text_max_w = 0.0f;
+
+/** @brief Nejvýš tolik snímků za sebou čeká okno skryté na ustálení velikosti (pojistka, obvykle stačí jeden). */
+#define ABOUT_SIZE_WAIT_MAX 4
+/** @brief ID okna About v ImGui (0 = okno ještě nevzniklo); k nalezení okna před Begin(). */
+static ImGuiID s_about_window_id = 0;
+/** @brief Kolik snímků za sebou už okno čekalo skryté na ustálení velikosti. */
+static int s_size_wait_frames = 0;
 /** @brief Obdélník fotky v posledním snímku (px obrazovky); platí jen při s_photo_drawn. */
 static ImVec4 s_photo_rect;
 /** @brief Fotka se v posledním snímku kreslila. */
@@ -532,6 +541,77 @@ extern "C" bool about_window_test_photo_rect(float *x0, float *y0, float *x1, fl
     return true;
 }
 
+/**
+ * @brief Před Begin(): okno About, které se znovu otevírá, zůstane první snímek skryté a jen se změří.
+ *
+ * Nové okno ImGui před prvním zobrazením jeden snímek skryje a změří, běžné
+ * okno při znovuotevření ne. Šířka textu z minulého otevření, ze které se
+ * bere šířka fotky, už ale nemusí platit (jiný jazyk nebo měřítko UI);
+ * okno by se pak ukázalo v jedné velikosti a hned v dalším snímku změnilo.
+ * Měřicí snímek zařídí stejně jako ImGui u nového okna, o prodloužení
+ * rozhodne about_hold_until_sized().
+ *
+ * @pre UI vlákno, uvnitř snímku ImGui, před ui_window_begin() okna About.
+ * @post Znovu otevírané okno má HiddenFramesCannotSkipItems = 2 (ImGui ji
+ *       v Begin() nejdřív sníží, okno je tedy skryté právě tento snímek).
+ */
+static void about_hide_reopening_window(void)
+{
+    if (s_about_window_id == 0)
+    {
+        return;
+    };
+    ImGuiWindow *window = ImGui::FindWindowByID(s_about_window_id);
+    if (window != NULL && !window->WasActive)
+    {
+        window->HiddenFramesCannotSkipItems = 2;
+        s_size_wait_frames = 0;
+    };
+}
+
+/**
+ * @brief Na konci snímku: skryté okno About zůstane skryté i v dalším snímku, pokud se mu v něm změní šířka fotky.
+ *
+ * Fotka bere šířku textu z minulého snímku (s_text_max_w_last). Liší-li
+ * se od šířky změřené v tomto snímku, bude okno v dalším snímku jinak
+ * velké (při prvním otevření má fotka v měřicím snímku jen šířku bitmapy,
+ * při UI 200 % tak okno naroste o 210 px). Okno, které je teď skryté
+ * (měřicí snímek), proto počká skryté ještě jeden snímek a okno systému
+ * vznikne rovnou ve výsledné velikosti.
+ *
+ * Proč na tom záleží: v Linuxu s ovladačem NVIDIA (GLX pod XWaylandem,
+ * 580.196.07) kreslicí plocha okna nepřevezme změnu velikosti, která přijde
+ * v prvních snímcích po jeho zobrazení. Obsah se pak kreslí posunutý nahoru,
+ * dole zůstane černý pruh a tlačítka nereagují tam, kde jsou vidět, dokud
+ * se okno nepřesune. Změřeno samostatnou sondou SDL3 + OpenGL bez ImGui
+ * (změna velikosti v 1. a 2. snímku po zobrazení chybná, od 3. snímku
+ * v pořádku); příčina uvnitř ovladače `[neověřeno]`.
+ *
+ * Pojistka: nejvýš ABOUT_SIZE_WAIT_MAX snímků za sebou, pak se okno ukáže
+ * i s neustálenou velikostí.
+ *
+ * @pre Uvnitř okna About (aktuální okno ImGui), před přepisem s_text_max_w_last.
+ * @post Okno je v dalším snímku skryté, právě když je skryté teď, šířka
+ *       fotky se mění a pojistka ještě nedošla.
+ */
+static void about_hold_until_sized(void)
+{
+    ImGuiWindow *window = ImGui::GetCurrentWindow();
+    s_about_window_id = window->ID;
+    if (!window->Hidden)
+    {
+        s_size_wait_frames = 0;
+        return;
+    };
+    const bool width_changes = floorf(s_text_max_w) != floorf(s_text_max_w_last);
+    if (width_changes && s_size_wait_frames < ABOUT_SIZE_WAIT_MAX)
+    {
+        /* ImGui hodnotu v příštím Begin() sníží dřív, než ji použije: 2 = skrytý ještě jeden snímek */
+        window->HiddenFramesCannotSkipItems = 2;
+        s_size_wait_frames++;
+    };
+}
+
 void imgui_ShowAboutWindow(bool *p_open)
 {
     ImGuiWindowFlags flags =
@@ -579,6 +659,7 @@ void imgui_ShowAboutWindow(bool *p_open)
 
     const st_UI_WINDOW_SPEC win_spec = { window_title_text, window_id, 0.0f, 0.0f, 0.0f, 0.0f, flags, UI_WINDOW_PLACE_NONE,
                                          UI_WINDOW_KIND_FORM };
+    about_hide_reopening_window();
     if (!ui_window_begin(&win_spec, p_open))
     {
         ui_window_end();
@@ -724,6 +805,7 @@ void imgui_ShowAboutWindow(bool *p_open)
         *p_open = false;
     };
 
+    about_hold_until_sized();
     s_text_max_w_last = s_text_max_w;
     ui_window_end();
 

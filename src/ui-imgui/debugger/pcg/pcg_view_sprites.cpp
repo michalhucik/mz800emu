@@ -622,7 +622,11 @@ static void pv_spr_view(const st_PCG_SNAPSHOT *snap, const st_PCG_SPRITE *s, con
         pv_wheel_zoom(&pv->opts.spr_zoom, &s_spr.anchor, zoom, hovered, hit_id, smin, cell);
         if (ImGui::GetFocusID() == hit_id && ImGui::IsWindowFocused()) pv_spr_keys(hit_id, s, l);
 
-        if (s_spr.tex.tex) dl->AddImage((ImTextureID)(intptr_t)s_spr.tex.tex, smin, smax);
+        if (s_spr.tex.tex) {
+            ui_draw_sampler_nearest_begin(dl);
+            dl->AddImage((ImTextureID)(intptr_t)s_spr.tex.tex, smin, smax);
+            ui_draw_sampler_nearest_end(dl);
+        }
         /* prázdné buňky barvou pozadí okna (jako prázdná místa archu) */
         for (unsigned y = 0; y < s->h; y++)
             for (unsigned x = 0; x < s->w; x++) {
@@ -657,9 +661,9 @@ static void pv_spr_view(const st_PCG_SNAPSHOT *snap, const st_PCG_SPRITE *s, con
             const ImVec2 a(smin.x + (float)s_spr.cur_x * cell, smin.y + (float)s_spr.cur_y * cell);
             const ImVec2 b(a.x + cell, a.y + cell);
             const ImU32 black = IM_COL32(0x00, 0x00, 0x00, 0xFF);
-            dl->AddRect(ImVec2(a.x - 2.5f, a.y - 2.5f), ImVec2(b.x + 2.5f, b.y + 2.5f), black, 0.0f, 0, 1.0f);
-            dl->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_ACCENT), 0.0f, 0, 2.0f);
-            dl->AddRect(ImVec2(a.x + 0.5f, a.y + 0.5f), ImVec2(b.x - 0.5f, b.y - 0.5f), black, 0.0f, 0, 1.0f);
+            dl->AddRect(ImVec2(a.x - 2.5f, a.y - 2.5f), ImVec2(b.x + 2.5f, b.y + 2.5f), black, 0.0f, 1.0f);
+            dl->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_ACCENT), 0.0f, 2.0f);
+            dl->AddRect(ImVec2(a.x + 0.5f, a.y + 0.5f), ImVec2(b.x - 0.5f, b.y - 0.5f), black, 0.0f, 1.0f);
         }
         ImGui::SetCursorScreenPos(smax);
         ImGui::Dummy(ImVec2(pad, pad));

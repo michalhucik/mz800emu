@@ -858,7 +858,7 @@ static void stack_render_summary(void)
 
     dl->ChannelsSetCurrent(0);
     dl->AddRectFilled(p0, ImVec2(p0.x + w, p0.y + h), ui_col(UI_COL_CARD), ui_px(UI_RADIUS_CARD));
-    dl->AddRect(p0, ImVec2(p0.x + w, p0.y + h), ui_col(UI_COL_BORDER), ui_px(UI_RADIUS_CARD), 0, ui_border_px());
+    dl->AddRect(p0, ImVec2(p0.x + w, p0.y + h), ui_col(UI_COL_BORDER), ui_px(UI_RADIUS_CARD), ui_border_px());
     dl->ChannelsMerge();
     ImGui::SetCursorScreenPos(p0);
     ImGui::Dummy(ImVec2(w, h));
@@ -1516,7 +1516,7 @@ extern "C" void dbg_stack_panel_render_history_plot(float width, float height)
             s_pts[i].x = idx_to_x(i);
             s_pts[i].y = sp_to_y((float)g_stack.history_samples[i].sp);
         };
-        dl->AddPolyline(s_pts, (int)n_pts, ui_col(UI_COL_ACCENT), ImDrawFlags_None, 1.0f);
+        dl->AddPolyline(s_pts, (int)n_pts, ui_col(UI_COL_ACCENT), 1.0f);
     } else {
         float x = idx_to_x(0);
         float y = sp_to_y((float)g_stack.history_samples[0].sp);

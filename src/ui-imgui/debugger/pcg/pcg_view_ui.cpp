@@ -571,7 +571,7 @@ static bool pv_toolbar_row1(const st_PCG_SNAPSHOT *snap, const st_PCG_SNAPSHOT *
         if (s_pv.frozen) {
             /* jantarový obrys zapnutého zmrazení */
             ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ui_col(UI_COL_AMBER), ui_px(UI_RADIUS_CONTROL),
-                                                0, ui_border_px());
+                                                ui_border_px());
         }
     }
     /* sada znaků v souboru: načtení do aktivního režimu (jako editace), uložení snímku, který okno ukazuje */
@@ -1576,7 +1576,9 @@ static void pv_sheet(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_LAYOUT *lay,
 
         /* textura archu (alfa: průhledné body ukazují černou kartu) */
         if (s_pv.tex.tex && !s_pv.sheet_overflow) {
+            ui_draw_sampler_nearest_begin(dl);
             dl->AddImage((ImTextureID)(intptr_t)s_pv.tex.tex, smin, smax);
+            ui_draw_sampler_nearest_end(dl);
         }
 
         /* prázdná místa barvou pozadí okna */
@@ -1661,9 +1663,9 @@ static void pv_sheet(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_LAYOUT *lay,
             const ImVec2 a(smin.x + (float)c0 * cell, smin.y + (float)r0 * cell);
             const ImVec2 b(smin.x + (float)(c1 + 1) * cell, smin.y + (float)(r1 + 1) * cell);
             const ImU32 black = IM_COL32(0x00, 0x00, 0x00, 0xFF);
-            dl->AddRect(ImVec2(a.x - 2.5f, a.y - 2.5f), ImVec2(b.x + 2.5f, b.y + 2.5f), black, 0.0f, 0, 1.0f);
-            dl->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_ACCENT), 0.0f, 0, 2.0f);
-            dl->AddRect(ImVec2(a.x + 0.5f, a.y + 0.5f), ImVec2(b.x - 0.5f, b.y - 0.5f), black, 0.0f, 0, 1.0f);
+            dl->AddRect(ImVec2(a.x - 2.5f, a.y - 2.5f), ImVec2(b.x + 2.5f, b.y + 2.5f), black, 0.0f, 1.0f);
+            dl->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_ACCENT), 0.0f, 2.0f);
+            dl->AddRect(ImVec2(a.x + 0.5f, a.y + 0.5f), ImVec2(b.x - 0.5f, b.y - 0.5f), black, 0.0f, 1.0f);
         }
 
         /* hlavičky os: roh "Hex", přírůstky sloupců (jen při jednom úseku 1 x 1), kód první obsazené pozice řádku */
@@ -1738,7 +1740,7 @@ static void pv_sheet(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_LAYOUT *lay,
     if (s_pv.frozen) {
         const ImVec2 a = ImGui::GetItemRectMin();
         const ImVec2 b = ImGui::GetItemRectMax();
-        ImGui::GetWindowDrawList()->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_AMBER), 0.0f, 0, 2.0f);
+        ImGui::GetWindowDrawList()->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_AMBER), 0.0f, 2.0f);
     }
 }
 

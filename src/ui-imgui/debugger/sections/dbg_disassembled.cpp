@@ -3009,8 +3009,7 @@ static bool dasm_addr_field(DisassembledView *self)
                                                 sizeof(self->header_input_buf), ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(3);
-    window->DrawList->AddRect(bb.Min, bb.Max, ui_col(self->header_input_error ? UI_COL_RED : UI_COL_BORDER_CONTROL), rounding, 0,
-                              ui_border_px());
+    window->DrawList->AddRect(bb.Min, bb.Max, ui_col(self->header_input_error ? UI_COL_RED : UI_COL_BORDER_CONTROL), rounding, ui_border_px());
     ImGui::EndGroup();
     return enter;
 }

@@ -441,12 +441,12 @@ void mhmap_grid_render ( const st_MHMAP_EXPORT_REGION *region,
         dl->AddRect ( ImVec2 ( px0 - ui_px(2.0f), py0 - ui_px(2.0f) ),
                       ImVec2 ( px1 + ui_px(2.0f), py1 + ui_px(2.0f) ),
                       ui_col ( UI_COL_KNOB ),
-                      0.0f, 0, ui_px(2.0f) );
+                      0.0f, ui_px(2.0f));
         /* Vnitřní jantarový rámeček - 2px tlustý, +/-1px přesah. */
         dl->AddRect ( ImVec2 ( px0 - 1.0f, py0 - 1.0f ),
                       ImVec2 ( px1 + 1.0f, py1 + 1.0f ),
                       ui_col ( UI_COL_AMBER ),
-                      0.0f, 0, ui_px(1.0f) );
+                      0.0f, ui_px(1.0f));
     };
 }
 

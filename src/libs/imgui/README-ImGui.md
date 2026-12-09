@@ -2,7 +2,7 @@
 
 https://github.com/ocornut/imgui
 
-Verze: **1.92.6-docking** (upgrade 2026-03-13)
+Verze: **1.92.9b-docking** (upgrade 2026-12-09)
 
 MZ800EMU používá docking branch:
 
@@ -20,5 +20,6 @@ git clone -b docking https://github.com/ocornut/imgui.git
 
 | Datum      | Verze             |
 |------------|-------------------|
+| 2026-12-09 | 1.92.9b-docking   |
 | 2026-03-13 | 1.92.6-docking    |
 | předchozí  | 1.91.9 WIP        |

@@ -1280,7 +1280,7 @@ static void cv_canvas_draw(ImDrawList *dl, const st_CG_SNAPSHOT *snap, const st_
     /* obrys bodu pod myší */
     if (s_cnv.hover_x >= 0 && cg_edit_get(f, cv, s_cnv.hover_x, s_cnv.hover_y) >= 0) {
         const ImVec2 d(o.x + (float)s_cnv.hover_x * fp, o.y + (float)s_cnv.hover_y * fp);
-        dl->AddRect(d, ImVec2(d.x + fp, d.y + fp), ui_col(UI_COL_ACCENT), 0.0f, 0, 2.0f);
+        dl->AddRect(d, ImVec2(d.x + fp, d.y + fp), ui_col(UI_COL_ACCENT), 0.0f, 2.0f);
     }
 }
 
@@ -1392,7 +1392,7 @@ void cv_canvas(const st_CG_SNAPSHOT *snap, const st_CG_SHEET *s, ImVec2 size)
     /* zmrazení: jantarový rámeček kolem plátna jako u archu */
     if (v->frozen) {
         const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-        ImGui::GetWindowDrawList()->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_AMBER), 0.0f, 0, 2.0f);
+        ImGui::GetWindowDrawList()->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_AMBER), 0.0f, 2.0f);
     }
 #ifdef MZTEST_HEADLESS
     st_CG_VIEW_UI_TEST *t = cv_test();

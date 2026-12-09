@@ -1030,7 +1030,7 @@ static void pv_canvas_draw(ImDrawList *dl, const st_PCG_SNAPSHOT *snap, const ui
     /* obrys bodu pod myší */
     if (s_cnv.hover_x >= 0 && mz1500_pcg_edit_get(planes, cv, s_cnv.hover_x, s_cnv.hover_y) != PCG_EDIT_NONE) {
         const ImVec2 d(o.x + (float)s_cnv.hover_x * fp, o.y + (float)s_cnv.hover_y * fp);
-        dl->AddRect(d, ImVec2(d.x + fp, d.y + fp), ui_col(UI_COL_ACCENT), 0.0f, 0, 2.0f);
+        dl->AddRect(d, ImVec2(d.x + fp, d.y + fp), ui_col(UI_COL_ACCENT), 0.0f, 2.0f);
     }
 }
 
@@ -1135,7 +1135,7 @@ int pv_canvas_left(const st_PCG_SNAPSHOT *snap, const st_PCG_VIEW_ARRANGE *l)
     /* zmrazení: jantarový rámeček kolem plátna jako u archu */
     if (pv->frozen) {
         const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-        ImGui::GetWindowDrawList()->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_AMBER), 0.0f, 0, 2.0f);
+        ImGui::GetWindowDrawList()->AddRect(ImVec2(a.x - 1.0f, a.y - 1.0f), ImVec2(b.x + 1.0f, b.y + 1.0f), ui_col(UI_COL_AMBER), 0.0f, 2.0f);
     }
     return notice;
 }
@@ -1176,7 +1176,7 @@ static void pv_card_colors(const st_PCG_SNAPSHOT *snap)
                 dl->AddRectFilled(a, b, IM_COL32((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 0xFF));
             }
             const bool is_a = pv->opts.cnv_color_a == i, is_b = pv->opts.cnv_color_b == i;
-            dl->AddRect(a, b, ui_col(is_a ? UI_COL_ACCENT : UI_COL_BORDER_CONTROL), 0.0f, 0, is_a ? ui_px(2.0f) : 1.0f);
+            dl->AddRect(a, b, ui_col(is_a ? UI_COL_ACCENT : UI_COL_BORDER_CONTROL), 0.0f, is_a ? ui_px(2.0f) : 1.0f);
             char t[8];
             snprintf(t, sizeof(t), "%d%s%s", i, is_a ? " A" : "", is_b ? " B" : "");
             const float tw = ImGui::CalcTextSize(t).x;

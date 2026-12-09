@@ -411,7 +411,7 @@ static float display_note(float x, float y, float max_w)
     if (w > max_w) w = floorf(max_w);
     const ImVec2 p(floorf(x), floorf(y));
     dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), OVL_COL_CARD, overlay_px(OVL_RADIUS_CONTROL));
-    dl->AddRect(p, ImVec2(p.x + w, p.y + h), OVL_COL_BORDER, overlay_px(OVL_RADIUS_CONTROL), 0, overlay_border_px());
+    dl->AddRect(p, ImVec2(p.x + w, p.y + h), OVL_COL_BORDER, overlay_px(OVL_RADIUS_CONTROL), overlay_border_px());
     float tx = p.x + pad;
     if (icon > 0.0f) {
         ovl_draw_icon(dl, ImVec2(tx, floorf(p.y + (h - icon) * 0.5f)), icon, ICON_LC_INFO, OVL_COL_TEXT_SECONDARY);

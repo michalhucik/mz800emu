@@ -940,7 +940,9 @@ static void cv_files_preview_draw(const st_CG_FONT *pf)
     const ImVec2 size(floorf((float)w * scale * us), floorf((float)h * scale * us));
 #ifndef MZTEST_HEADLESS
     if (s_fl.tex.tex) {
+        ui_draw_sampler_nearest_begin(ImGui::GetWindowDrawList());
         ImGui::Image((ImTextureID)(intptr_t)s_fl.tex.tex, size);
+        ui_draw_sampler_nearest_end(ImGui::GetWindowDrawList());
         return;
     }
 #endif

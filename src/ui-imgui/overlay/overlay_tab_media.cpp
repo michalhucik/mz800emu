@@ -758,7 +758,7 @@ static void media_card_cmt(const st_OVERLAY_VIEW *v, const st_MEDIA_METRICS *m, 
             ImGui::SetCursorScreenPos(ImVec2(x, y));
             media_button(transport[i], v, text, true, true, kind, ImVec2(btn, btn), transport_names[i]);
             if (transport[i] == OVL_ACTION_CMT_RECORD && recording && !disabled)
-                dl->AddRect(ImVec2(x, y), ImVec2(x + btn, y + btn), OVL_COL_RED, overlay_px(OVL_RADIUS_CONTROL), 0, overlay_border_px());
+                dl->AddRect(ImVec2(x, y), ImVec2(x + btn, y + btn), OVL_COL_RED, overlay_px(OVL_RADIUS_CONTROL), overlay_border_px());
             x += btn + gap;
         }
         {
@@ -932,7 +932,7 @@ static bool media_chip(int index, const st_OVERLAY_VIEW_RECENT *r, const char *r
     const bool dim = reason != NULL || media_disabled();
     if (dim) hovered = held = pressed = false;
     dl->AddRectFilled(bb.Min, bb.Max, dim ? OVL_COL_CARD : (held ? OVL_COL_PRESSED : (hovered ? OVL_COL_SELECTED : OVL_COL_RAISED)), rounding);
-    dl->AddRect(bb.Min, bb.Max, dim ? OVL_COL_BORDER_STRONG : OVL_COL_BORDER_CONTROL, rounding, 0, overlay_border_px());
+    dl->AddRect(bb.Min, bb.Max, dim ? OVL_COL_BORDER_STRONG : OVL_COL_BORDER_CONTROL, rounding, overlay_border_px());
     float x = bb.Min.x + pad;
     const float icon = floorf(overlay_px(OVL_ICON));
     const char *glyph = (r->kind == OVERLAY_MEDIA_CMT) ? ICON_LC_CASSETTE_TAPE : (r->is_dir ? ICON_LC_FOLDER : ICON_LC_SAVE);

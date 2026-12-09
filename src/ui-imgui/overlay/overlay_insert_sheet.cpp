@@ -779,8 +779,8 @@ static void sheet_filter_field(ImVec2 p, float w, float h, const char *placehold
     ImGui::Dummy(bb.GetSize());
     overlay_test_note_rect("sheet_filter", bb.Min, bb.Max);
     dl->AddRectFilled(bb.Min, bb.Max, OVL_COL_RAISED, rounding);
-    if (has_text) dl->AddRect(bb.Min, bb.Max, OVL_COL_ACCENT, rounding, 0, overlay_px(OVL_FOCUS_W));
-    else dl->AddRect(bb.Min, bb.Max, OVL_COL_BORDER_CONTROL, rounding, 0, overlay_border_px());
+    if (has_text) dl->AddRect(bb.Min, bb.Max, OVL_COL_ACCENT, rounding, overlay_px(OVL_FOCUS_W));
+    else dl->AddRect(bb.Min, bb.Max, OVL_COL_BORDER_CONTROL, rounding, overlay_border_px());
 
     const float cy = floorf(bb.Min.y + h * 0.5f);
     const float icon_sz = floorf(overlay_px(OVL_ICON));

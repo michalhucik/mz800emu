@@ -702,7 +702,7 @@ bool ui_filter_field_ex(const char *id, char *buf, int buf_size, const char *pla
 
     /* neplatný text má červený rámeček v každém stavu pole */
     const ImU32 border = ui_col(error ? UI_COL_RED : (active ? UI_COL_ACCENT : (hovered ? UI_COL_TEXT_SECONDARY : UI_COL_BORDER_CONTROL)));
-    dl->AddRect(bb.Min, bb.Max, border, rounding, 0, ui_border_px());
+    dl->AddRect(bb.Min, bb.Max, border, rounding, ui_border_px());
     s_test_filter_border = border;
     ImGui::PopID();
     /* skupina zabere přesně rám pole */
@@ -780,7 +780,7 @@ int ui_select_all_header(const char *id, size_t selected, size_t total)
         ImGui::RenderNavCursor(bb, iid);
         if (state == 0) {
             dl->AddRectFilled(bmin, bmax, ui_col(hovered && !disabled ? UI_COL_RAISED : UI_COL_CARD), rounding);
-            dl->AddRect(bmin, bmax, ui_col(UI_COL_BORDER_CONTROL), rounding, 0, ui_border_px());
+            dl->AddRect(bmin, bmax, ui_col(UI_COL_BORDER_CONTROL), rounding, ui_border_px());
         } else {
             dl->AddRectFilled(bmin, bmax, ui_col(UI_COL_ACCENT), rounding);
             const ImU32 mark = ui_col(UI_COL_ON_ACCENT);
@@ -1077,7 +1077,7 @@ bool ui_notice_bar(const char *id, const char *text, const char *action, const c
     const ImU32 tint = (amber & ~IM_COL32_A_MASK) | ((ImU32)alpha << IM_COL32_A_SHIFT);
     const float radius = ui_px(UI_RADIUS_CONTROL);
     dl->AddRectFilled(bb.Min, bb.Max, tint, radius);
-    dl->AddRect(bb.Min, bb.Max, amber, radius, 0, ui_border_px());
+    dl->AddRect(bb.Min, bb.Max, amber, radius, ui_border_px());
 
     const float pad = ui_px(UI_NOTICE_BAR_PAD_X);
     const float gap = ui_px(UI_ROW_GAP);
@@ -1630,7 +1630,7 @@ bool ui_group_panel_row(const char *id, const char *name, size_t count, bool sel
             }
         } else {
             dl->AddRectFilled(box_bb.Min, box_bb.Max, ui_col(UI_COL_RAISED), rounding);
-            dl->AddRect(box_bb.Min, box_bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, 0, ui_border_px());
+            dl->AddRect(box_bb.Min, box_bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, ui_border_px());
         }
         x = box_bb.Max.x + ui_px(UI_ROW_GAP);
     }
@@ -1942,7 +1942,7 @@ static bool ut_toggle(const char *label, const char *icon, bool *state, const ch
         else if (hovered) fill = UI_COL_BORDER;
         ImGui::RenderNavCursor(bb, id);
         dl->AddRectFilled(bb.Min, bb.Max, ui_col(fill), rounding);
-        dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, 0, ui_border_px());
+        dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, ui_border_px());
         if (on) {
             /* akcentní linka u spodní hrany uvnitř zaoblení: zapnutý stav je poznat i bez barvy plochy */
             const float lw = ui_px(UI_ACCENT_LINE_W);
@@ -2044,7 +2044,7 @@ static bool ut_icon_square(const char *id, const char *icon, const char *fallbac
         else if (hovered) fill = UI_COL_BORDER;
         ImGui::RenderNavCursor(bb, iid);
         dl->AddRectFilled(bb.Min, bb.Max, ui_col(fill), rounding);
-        dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, 0, ui_border_px());
+        dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, ui_border_px());
         if (on) {
             /* akcentní linka u spodní hrany uvnitř zaoblení, jako ui_toolbar_toggle() */
             const float lw = ui_px(UI_ACCENT_LINE_W);
@@ -2182,7 +2182,7 @@ void ui_record_strip_ex(en_UI_STATUS status, const char *label, const char *info
     ImDrawList *dl = window->DrawList;
     const float rounding = ui_px(UI_RADIUS_CONTROL);
     dl->AddRectFilled(bb.Min, bb.Max, ui_col(UI_COL_CARD), rounding);
-    dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER), rounding, 0, ui_border_px());
+    dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER), rounding, ui_border_px());
 
     /* kontrolka: klid je dutý kroužek (liší se tvarem, ne jen barvou) */
     const float d = ui_px(UI_LED_SIZE);

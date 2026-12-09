@@ -561,7 +561,7 @@ static bool ui_form_button_core(const char *label, const char *icon, en_UI_BUTTO
     ImDrawList *dl = window->DrawList;
     ImGui::RenderNavCursor(bb, id);
     dl->AddRectFilled(bb.Min, bb.Max, ui_col(fill), rounding, flags);
-    if (kind == UI_BUTTON_DEFAULT) dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, flags, ui_border_px());
+    if (kind == UI_BUTTON_DEFAULT) dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER_CONTROL), rounding, ui_border_px(), flags);
 
     const float clip_pad = (w > 2.0f * pad_x + 1.0f) ? ui_px(UI_ROW_GAP * 0.5f) : 0.0f;
     float text_x0 = bb.Min.x + clip_pad;
@@ -651,7 +651,7 @@ bool ui_checkbox(const char *label, bool *value)
     } else {
         const ImU32 fill = (!disabled && held) ? UI_COL_PRESSED : ((!disabled && hovered) ? UI_COL_BORDER : UI_COL_RAISED);
         dl->AddRectFilled(box_min, box_max, ui_col(fill), rounding);
-        dl->AddRect(box_min, box_max, ui_col(UI_COL_BORDER_CONTROL), rounding, 0, ui_border_px());
+        dl->AddRect(box_min, box_max, ui_col(UI_COL_BORDER_CONTROL), rounding, ui_border_px());
     }
 
     if (label_size.x > 0.0f) {

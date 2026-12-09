@@ -1013,6 +1013,38 @@ void ui_led(en_UI_STATUS status);
 void ui_led_draw(ImDrawList *dl, ImVec2 min, float d, en_UI_STATUS status);
 
 /**
+ * @brief Přepne v seznamu kreslení vzorkování textur na nejbližší bod (ostré pixely).
+ *
+ * Renderer ImGui od 1.92.8 vzorkuje textury vlastním samplerem (OpenGL3
+ * přes glBindSampler(), SDLRenderer3 přes SDL_SetTextureScaleMode()), který
+ * má přednost před filtrem nastaveným na textuře (glTexParameteri()
+ * s GL_NEAREST). Textury, které se mají zvětšovat bez vyhlazení (znaky,
+ * obrazovka v editorech CG a PCG), proto musí kreslení obalit dvojicí
+ * ui_draw_sampler_nearest_begin() a ui_draw_sampler_nearest_end().
+ *
+ * Do @p dl vloží příkaz platform_io.DrawCallback_SetSamplerNearest. Když ho
+ * renderer nenabízí (NULL, např. bez backendu v testech), nevloží nic.
+ *
+ * @param dl Seznam kreslení, do kterého se pak kreslí textura.
+ * @pre Uvnitř snímku ImGui, renderer (je-li) inicializovaný.
+ * @post Příkazy vložené do @p dl až do ui_draw_sampler_nearest_end() renderer
+ *       kreslí se vzorkováním nejbližšího bodu.
+ */
+void ui_draw_sampler_nearest_begin(ImDrawList *dl);
+
+/**
+ * @brief Vrátí v seznamu kreslení vzorkování textur na výchozí lineární.
+ *
+ * Párová funkce k ui_draw_sampler_nearest_begin(); vkládá
+ * platform_io.DrawCallback_SetSamplerLinear, když ho renderer nabízí.
+ *
+ * @param dl Týž seznam kreslení jako u ui_draw_sampler_nearest_begin().
+ * @pre Uvnitř snímku ImGui.
+ * @post Další příkazy v @p dl se vzorkují lineárně (výchozí stav rendereru).
+ */
+void ui_draw_sampler_nearest_end(ImDrawList *dl);
+
+/**
  * @brief Stavový pruh ovladače: karta přes zbývající šířku obsahu okna, výška UI_STATUS_STRIP_H.
  *
  * Vlevo kontrolka (jako ui_led()) a za ní @p label polotučně velikostí

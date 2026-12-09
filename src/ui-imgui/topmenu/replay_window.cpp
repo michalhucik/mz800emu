@@ -199,7 +199,7 @@ static void rp_history_timeline(const st_REPLAY_HIST_STATUS *hs, const st_TIMETR
     ImDrawList *dl = ImGui::GetWindowDrawList();
     const float radius = ui_px(UI_RADIUS_CONTROL);
     dl->AddRectFilled(p0, p1, ui_col(UI_COL_CARD), radius);
-    dl->AddRect(p0, p1, ui_col(hovered ? UI_COL_BORDER_STRONG : UI_COL_BORDER), radius, 0, ui_border_px());
+    dl->AddRect(p0, p1, ui_col(hovered ? UI_COL_BORDER_STRONG : UI_COL_BORDER), radius, ui_border_px());
 
     /* úseky os: aktuální osa výplní akcentu, ostatní tlumeně; hranice čárkou */
     const float ty0 = p0.y + h * 0.40f, ty1 = p0.y + h * 0.60f;

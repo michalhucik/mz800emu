@@ -403,16 +403,21 @@ void ui_window_key_consume(int key);
  * poslední aktivace (ImGuiViewportP::LastFocusedStampCount) a podle něj
  * hledá viewport pod myší (imgui.cpp
  * FindHoveredViewportFromPlatformWindowStack()), kdykoli mu ho backend
- * nehlásí (backend SDL3 příznak ImGuiBackendFlags_HasMouseHoveredViewport
- * nenastaví nikdy: imgui_impl_sdl3.cpp čte MouseCanUseGlobalState dřív,
- * než ho spočítá). Podřízené okno ukázané bez aktivace (modál nebo popup,
- * který se nevešel do okna hostitele: ImGuiViewportFlags_NoFocusOnAppearing)
- * razítko při vzniku dostane, ale jakmile systém potom aktivuje rodiče
- * (okno nástroje se právě otevřelo, návrat z jiné aplikace, zavřená
- * nabídka), má rodič razítko novější. V ploše rodiče pak ImGui pokládá za
+ * nehlásí. Backend SDL3 ho hlásí (ImGuiBackendFlags_HasMouseHoveredViewport)
+ * od ImGui 1.92.7 s ovladači videa windows a x11 (seznam
+ * MouseCanUseGlobalState v imgui_impl_sdl3.cpp, mimo macOS), a to ne během
+ * tahu s payloadem drag and drop; do 1.92.6 ho nehlásil nikdy (upstream
+ * #9284). Hledání podle razítek tak platí při tahu s payloadem, pro viewport
+ * s ImGuiViewportFlags_NoInputs a s ostatními ovladači. Podřízené okno
+ * ukázané bez aktivace (modál nebo popup, který se nevešel do okna
+ * hostitele: ImGuiViewportFlags_NoFocusOnAppearing) razítko při vzniku
+ * dostane, ale jakmile systém potom aktivuje rodiče (okno nástroje se právě
+ * otevřelo, návrat z jiné aplikace, zavřená nabídka), má rodič razítko
+ * novější. V ploše rodiče pak ImGui při hledání podle razítek pokládá za
  * viewport pod myší rodiče, okno modálu přestane být oknem pod myší
  * a nereaguje v něm zvýraznění ani bubliny, dokud ho uživatel kliknutím
- * neaktivuje (S16: bubliny zakázaných tlačítek v Analyze recording).
+ * neaktivuje (S16: bubliny zakázaných tlačítek v Analyze recording,
+ * s ImGui 1.92.6).
  *
  * Funkce dá každému viewportu se starším razítkem, než má jeho rodič,
  * razítko nové (od nejníže ležícího, pořadí sourozenců se zachová;

@@ -437,7 +437,7 @@ static void dbg_history_banner_render(void)
     const ImVec2 p1(p0.x + w, p0.y + h);
     const float radius = ui_px(UI_RADIUS_CONTROL);
     dl->AddRectFilled(p0, p1, ui_col(UI_COL_CARD), radius);
-    dl->AddRect(p0, p1, ui_col(UI_COL_BORDER), radius, 0, ui_border_px());
+    dl->AddRect(p0, p1, ui_col(UI_COL_BORDER), radius, ui_border_px());
     dl->AddRectFilled(p0, ImVec2(p0.x + stripe, p1.y), ui_col(UI_COL_ACCENT), radius, ImDrawFlags_RoundCornersLeft);
     const float text_y = one_row ? p0.y + (h - text_h) * 0.5f : p0.y + pad;
     (void)ui_draw_icon(dl, ImVec2(p0.x + stripe + pad, text_y + (h1 - icon) * 0.5f), icon, ICON_LC_HISTORY,
@@ -485,8 +485,7 @@ static void dbg_history_banner_render(void)
     if (ui_button_ex(live_label, UI_BUTTON_DEFAULT, ImVec2(live_w, btn_h), ImDrawFlags_RoundCornersAll))
         (void)dbg_ui_history_resume_live();
     if (paused)
-        dl->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ui_col(UI_COL_ACCENT), radius, 0,
-                    ui_border_px());
+        dl->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ui_col(UI_COL_ACCENT), radius, ui_border_px());
     ImGui::EndDisabled();
     ui_tooltip(_("Drop the history after this point and go on live from here (any change of the machine does the "
                  "same)."));

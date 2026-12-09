@@ -1696,7 +1696,7 @@ static void cw_panel_rect ( ImDrawList *dl, ImVec2 pmin, ImVec2 pmax, ImU32 bord
 {
     const ImGuiStyle &st = ImGui::GetStyle ( );
     dl->AddRectFilled ( pmin, pmax, CMT_TOK_PANEL, st.ChildRounding );
-    dl->AddRect ( pmin, pmax, border, st.ChildRounding, 0, ImMax ( 1.0f, st.ChildBorderSize ) );
+    dl->AddRect ( pmin, pmax, border, st.ChildRounding, ImMax ( 1.0f, st.ChildBorderSize ));
 }
 
 /**
@@ -5759,10 +5759,16 @@ void imgui_cmt_window_test_reset ( void )
     s_cw.rec_scrolled = false;
     s_cw.reset_widths = false;
     s_cw_tc.valid = false;
-    /* nastavení tabulky (šířky, viditelnost) z dřívějšího měřítka nebo testu zahodit */
+    /* nastavení tabulky (šířky, viditelnost) z dřívějšího měřítka nebo testu zahodit; RefScale = 0:
+     * ImGui od 1.92.9 nastaví počáteční šířky v TableUpdateLayout() a teprve po nich přepočítá
+     * šířky na změnu písma (RefScale), takže čerstvé šířky by vynásobil poměrem písma z dřívějšího
+     * měřítka (1.92.6 přepočítával v BeginTable(), před TableSetupColumn()) */
     if ( s_cw.table_id ) {
         ImGuiTable *t = ImGui::TableFindByID ( s_cw.table_id );
-        if ( t ) ImGui::TableResetSettings ( t );
+        if ( t ) {
+            ImGui::TableResetSettings ( t );
+            t->RefScale = 0.0f;
+        }
     }
     const bool def_enabled[CW_COL_COUNT] = { true, true, true, true, false, false, false, false, true, true };
     for ( int c = 0; c < CW_COL_COUNT; c++ ) s_cw.col_enabled[c] = def_enabled[c];

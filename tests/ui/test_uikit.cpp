@@ -1185,14 +1185,16 @@ static bool uk_vp_get_focus(ImGuiViewport *vp)
 static int s_uk_main_platform_handle = 0;
 
 /**
- * @brief Zapne v aktuálním kontextu okna systému jako v aplikaci s backendem SDL3 na Windows, s náhradní obsluhou.
+ * @brief Zapne v aktuálním kontextu okna systému jako s backendem SDL3, který viewport pod myší nehlásí, s náhradní obsluhou.
  *
  * Bez skutečných oken: jeden monitor 6000 x 2000 px, hlavní viewport
- * 1280 x 720 v rohu 0,0. Příznaky backendu jako v aplikaci (výpis běhu
- * 2.0.7+ na Windows): ImGuiBackendFlags_HasParentViewport ano,
- * ImGuiBackendFlags_HasMouseHoveredViewport ne, viewport pod myší tedy
- * ImGui hledá samo podle razítek aktivace. Které okno systému má fokus,
- * určuje s_uk_vp_focused.
+ * 1280 x 720 v rohu 0,0. Příznaky backendu: ImGuiBackendFlags_HasParentViewport
+ * ano, ImGuiBackendFlags_HasMouseHoveredViewport ne, viewport pod myší tedy
+ * ImGui hledá samo podle razítek aktivace. Tak běžela aplikace na Windows
+ * s ImGui do 1.92.6 (výpis běhu 2.0.7+); od 1.92.7 backend SDL3 příznak
+ * s ovladači windows a x11 nastavuje a hledání podle razítek zbývá pro tah
+ * s payloadem drag and drop, viewport s ImGuiViewportFlags_NoInputs
+ * a ostatní ovladače. Které okno systému má fokus, určuje s_uk_vp_focused.
  *
  * @pre Kontext z uk_context_create() před prvním snímkem.
  * @post Snímek testu musí po ImGui::Render() volat ImGui::UpdatePlatformWindows().

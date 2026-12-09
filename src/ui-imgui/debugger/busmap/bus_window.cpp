@@ -667,7 +667,7 @@ void draw_mini(ImDrawList *dl, ImVec2 p, float size, ImU32 col, const char *abbr
     ImVec2 q(p.x + size, p.y + size);
     dl->AddRectFilled(p, q, col, 3.0f);
     if (hatched) draw_hatch(dl, p, q);
-    dl->AddRect(p, q, COL_BORDER, 3.0f, 0, 1.0f);
+    dl->AddRect(p, q, COL_BORDER, 3.0f, 1.0f);
     ImVec2 ts = ImGui::CalcTextSize(abbrev);
     dl->AddText(ImVec2(p.x + (size - ts.x) * 0.5f, p.y + (size - ts.y) * 0.5f), COL_TEXT, abbrev);
 }
@@ -978,7 +978,7 @@ void render_grid(bool mmio, float cell)
             }
             if (mmio && !s->mmio_mapped_now && n) dl->AddRectFilled(a, b, COL_DIM_OVER, 3.0f);
             if (n && !any_present(owners, n)) draw_hatch(dl, a, b);
-            dl->AddRect(a, b, COL_BORDER, 3.0f, 0, 1.0f);
+            dl->AddRect(a, b, COL_BORDER, 3.0f, 1.0f);
 
             /* Zkratka; na šrafované buňce s tmavým stínem, aby ji světlé čáry nerozbily. */
             const char *txt = o ? o->abbrev : ".";
@@ -1005,11 +1005,11 @@ void render_grid(bool mmio, float cell)
             /* Zvýraznění: řádek seznamu pod myší (minulý snímek), hover buňky, výběr. */
             if (g_bus_ui.hover_row_id && o && o->kind == g_bus_ui.hover_row_kind
                 && (o->id == g_bus_ui.hover_row_id || strcmp(o->id, g_bus_ui.hover_row_id) == 0)) {
-                dl->AddRect(a, b, COL_ROW_HILITE, 3.0f, 0, 2.0f);
+                dl->AddRect(a, b, COL_ROW_HILITE, 3.0f, 2.0f);
                 g_bus_ui.hover_cells++;
             }
-            if (sel == addr) dl->AddRect(a, b, COL_SELECT, 3.0f, 0, 2.0f);
-            else if (hovered) dl->AddRect(a, b, COL_HOVER, 3.0f, 0, 1.0f);
+            if (sel == addr) dl->AddRect(a, b, COL_SELECT, 3.0f, 2.0f);
+            else if (hovered) dl->AddRect(a, b, COL_HOVER, 3.0f, 1.0f);
 
             if (hovered) cell_tooltip(addr, mmio, owners, n, flags, idx);
         }
@@ -1574,18 +1574,19 @@ void render_detail(bool mmio)
 /**
  * @brief Výška detailu, stejná ve všech stavech výběru a sledování (R04).
  *
- * Rozbalený: oddělovač (1 px čára v layoutu bez výšky, jen mezera),
- * titulek, 4 řádky textu, řádek peeku a 2 řady tlačítek ve výšce rámečku,
- * 8 mezer. Sbalený: oddělovač a titulek (rámeček + 1 mezera). Bez mezery
- * za poslední řadou. Test hlídá shodu se změřenou výškou v obou stavech.
+ * Rozbalený: oddělovač (čára výšky style.SeparatorSize a mezera; ImGui
+ * od 1.92.7, dřív bez výšky), titulek, 4 řádky textu, řádek peeku a 2 řady
+ * tlačítek ve výšce rámečku, 8 mezer. Sbalený: oddělovač a titulek
+ * (rámeček + 1 mezera). Bez mezery za poslední řadou. Test hlídá shodu se
+ * změřenou výškou v obou stavech.
  * @return Výška v px pro aktuální g_bus_ui.detail_open.
  */
 float detail_height(void)
 {
     const Metrics &m = g_bus_ui.m;
     const ImGuiStyle &st = ImGui::GetStyle();
-    if (!g_bus_ui.detail_open) return m.frame + st.ItemSpacing.y;
-    return m.frame * 4.0f + m.line * 4.0f + st.ItemSpacing.y * 8.0f;
+    if (!g_bus_ui.detail_open) return st.SeparatorSize + m.frame + st.ItemSpacing.y;
+    return st.SeparatorSize + m.frame * 4.0f + m.line * 4.0f + st.ItemSpacing.y * 8.0f;
 }
 
 /**

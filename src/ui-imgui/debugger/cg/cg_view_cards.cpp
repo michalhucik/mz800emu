@@ -645,7 +645,7 @@ static void cv_card_compare(const st_CG_SNAPSHOT *snap, const st_CG_FONT *f, con
                     for (unsigned x = 0; x < 8u; x++)
                         if (cg_glyph_dot(f, (unsigned)first, x, y) != cg_glyph_dot(&rf, 0u, x, y)) {
                             const ImVec2 b(lb.x + (float)x * ps, lb.y + (float)y * ps);
-                            dl->AddRect(b, ImVec2(b.x + ps, b.y + ps), ui_col(UI_COL_AMBER), 0.0f, 0, 2.0f);
+                            dl->AddRect(b, ImVec2(b.x + ps, b.y + ps), ui_col(UI_COL_AMBER), 0.0f, 2.0f);
                         }
                 dl->AddRect(la, ImVec2(la.x + ps * 8.0f, la.y + ps * 8.0f), ui_col(UI_COL_BORDER));
                 dl->AddRect(lb, ImVec2(lb.x + ps * 8.0f, lb.y + ps * 8.0f), ui_col(UI_COL_BORDER));

@@ -304,7 +304,7 @@ static void uc_cell_draw(ImDrawList *dl, ImVec2 min, float side, const char *tex
         text_col = UI_COL_AMBER;
         border_col = UI_COL_AMBER;
     }
-    dl->AddRect(ImVec2(min.x + bw * 0.5f, min.y + bw * 0.5f), ImVec2(max.x - bw * 0.5f, max.y - bw * 0.5f), ui_col(border_col), r, 0, bw);
+    dl->AddRect(ImVec2(min.x + bw * 0.5f, min.y + bw * 0.5f), ImVec2(max.x - bw * 0.5f, max.y - bw * 0.5f), ui_col(border_col), r, bw);
     const ImVec2 ts = ImGui::CalcTextSize(text, NULL, false);
     dl->AddText(ImVec2(floorf(min.x + (side - ts.x) * 0.5f), floorf(min.y + (side - ts.y) * 0.5f)), ui_col(text_col), text);
 }
@@ -770,7 +770,7 @@ void ui_reg_band_end(void)
     }
     const float rounding = ui_px(UI_RADIUS_CARD);
     dl->AddRectFilled(bb.Min, bb.Max, ui_col(UI_COL_CARD), rounding);
-    dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER), rounding, 0, ui_border_px());
+    dl->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER), rounding, ui_border_px());
 
     /* buňky leží svisle tak, aby levá část byla v pásu vystředěná */
     const float left_top = floorf(pos.y + (h - left_h) * 0.5f);
@@ -1003,7 +1003,7 @@ void ui_reg_list_end(void)
     if (t.row > 0) {
         const float rounding = ui_px(UI_RADIUS_CARD);
         window->DrawList->AddRectFilled(bb.Min, bb.Max, ui_col(UI_COL_CARD), rounding);
-        window->DrawList->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER), rounding, 0, ui_border_px());
+        window->DrawList->AddRect(bb.Min, bb.Max, ui_col(UI_COL_BORDER), rounding, ui_border_px());
     }
     t.splitter.Merge(window->DrawList);
     ImGui::PopStyleVar();

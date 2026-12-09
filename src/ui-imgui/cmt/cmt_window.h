@@ -473,7 +473,13 @@ const char *imgui_cmt_window_test_tooltip(void);
  */
 void imgui_cmt_window_test_set_stretch(bool on);
 
-/** @brief Jen testy: vrátí rozvržení, pamatované velikosti a režim počítadla na výchozí stav. */
+/**
+ * @brief Jen testy: vrátí rozvržení, pamatované velikosti a režim počítadla na výchozí stav.
+ *
+ * Nastavení tabulky bloků zahodí (TableResetSettings()) včetně referenční velikosti písma
+ * tabulky (RefScale), aby se počáteční šířky sloupců v dalším snímku nepřepočítaly poměrem
+ * písma z dřívějšího měřítka.
+ */
 void imgui_cmt_window_test_reset(void);
 
 /**

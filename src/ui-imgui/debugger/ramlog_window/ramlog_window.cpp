@@ -454,7 +454,7 @@ static bool rlw_addr_field(const char *id, char *buf, size_t size, bool enter_re
     }
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(3);
-    dl->AddRect(bb.Min, bb.Max, ui_col(active ? UI_COL_ACCENT : (hovered ? UI_COL_TEXT_SECONDARY : UI_COL_BORDER_CONTROL)), rounding, 0, ui_border_px());
+    dl->AddRect(bb.Min, bb.Max, ui_col(active ? UI_COL_ACCENT : (hovered ? UI_COL_TEXT_SECONDARY : UI_COL_BORDER_CONTROL)), rounding, ui_border_px());
     ImGui::PopID();
     ImGui::EndGroup();
     ui_layout_pop();

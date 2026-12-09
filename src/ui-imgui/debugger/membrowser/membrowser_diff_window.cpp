@@ -612,7 +612,7 @@ static void diff_side_badge ( const char *letter, ImU32 token )
     ImDrawList *dl = ImGui::GetWindowDrawList ( );
     const float inset = ui_px ( 2.0f );
     dl->AddRect ( ImVec2 ( p.x + inset, p.y + inset ), ImVec2 ( p.x + s - inset, p.y + s - inset ), ui_col ( token ),
-                  ui_px ( UI_RADIUS_CONTROL ), 0, ui_border_px ( ) * 1.5f );
+                  ui_px ( UI_RADIUS_CONTROL ), ui_border_px ( ) * 1.5f);
     ImGui::PushFont ( ui_font_bold ( ), 0.0f );
     const ImVec2 ts = ImGui::CalcTextSize ( letter );
     dl->AddText ( ImVec2 ( floorf ( p.x + ( s - ts.x ) * 0.5f ), floorf ( p.y + ( s - ts.y ) * 0.5f ) ), ui_col ( token ), letter );
@@ -829,7 +829,7 @@ static void render_summary ( void )
 
     dl->ChannelsSetCurrent ( 0 );
     dl->AddRectFilled ( p0, ImVec2 ( p0.x + w, p0.y + h ), ui_col ( UI_COL_CARD ), ui_px ( UI_RADIUS_CARD ) );
-    dl->AddRect ( p0, ImVec2 ( p0.x + w, p0.y + h ), ui_col ( UI_COL_BORDER ), ui_px ( UI_RADIUS_CARD ), 0, ui_border_px ( ) );
+    dl->AddRect ( p0, ImVec2 ( p0.x + w, p0.y + h ), ui_col ( UI_COL_BORDER ), ui_px ( UI_RADIUS_CARD ), ui_border_px ( ));
     dl->ChannelsMerge ( );
     ImGui::SetCursorScreenPos ( p0 );
     ImGui::Dummy ( ImVec2 ( w, h ) );

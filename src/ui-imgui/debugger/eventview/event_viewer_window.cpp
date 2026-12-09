@@ -3852,7 +3852,7 @@ static void evw_render_strip_visible_canvas_overlay ( ImDrawList *dl,
         canvas_origin.y + (float) ( VIDEO_BEAM_DISPLAY_LAST_ROW    + 1 ) * scale_y );
     dl->AddRect ( disp_min, disp_max,
                    IM_COL32 ( 255, 255, 255, 128 ),
-                   0.0f, 0, 1.0f );
+                   0.0f, 1.0f);
 
     /* Canvas (= active pixel area, bez borderu) - světle šedý
      * polotransparentní rámeček, menší a uvnitř display. */
@@ -3864,7 +3864,7 @@ static void evw_render_strip_visible_canvas_overlay ( ImDrawList *dl,
         canvas_origin.y + (float) ( VIDEO_BEAM_CANVAS_LAST_ROW    + 1 ) * scale_y );
     dl->AddRect ( cv_min, cv_max,
                    IM_COL32 ( 180, 180, 180, 96 ),
-                   0.0f, 0, 1.0f );
+                   0.0f, 1.0f);
 }
 
 
