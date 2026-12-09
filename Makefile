@@ -291,9 +291,16 @@ run: mz800emu
 # sériově 849 s), roste jen zátěž. Testy, které měří reálný čas nebo
 # spotřebu CPU, mají v CMake RUN_SERIAL a běží samy. Sériový běh (ladění
 # testu, který padá jen v souběhu): make test CTEST_JOBS=1.
+#
+# Rychlá a úplná sada (Michal rozhodl 2026-12-09): `make test` vynechá testy
+# s labelem "full" (dlouhé testy, testy pomocných skriptů, opakování na
+# dalších platformách; seznam MZ_FULL_TESTS v tests/CMakeLists.txt).
+# `make test-full` (= make test CTEST_FULL=1) pustí všechny. S CTEST_LABEL
+# nebo CTEST_REGEX se nic nevynechává: kdo filtruje, chce vybrané testy celé.
 # ----------------------------------------------------------------------------
 CTEST_LABEL ?=
 CTEST_REGEX ?=
+CTEST_FULL  ?= 0
 CTEST_JOBS_MAX := 16
 CTEST_JOBS ?= $(shell n=$(JOBS); [ $$n -gt $(CTEST_JOBS_MAX) ] && n=$(CTEST_JOBS_MAX); echo $$n)
 CTEST_ARGS  := --test-dir $(BUILD_DIR) --output-on-failure -j$(CTEST_JOBS)
@@ -302,6 +309,9 @@ ifneq ($(CTEST_LABEL),)
 endif
 ifneq ($(CTEST_REGEX),)
     CTEST_ARGS += -R $(CTEST_REGEX)
+endif
+ifeq ($(CTEST_FULL)$(CTEST_LABEL)$(CTEST_REGEX),0)
+    CTEST_ARGS += -LE full
 endif
 
 # Helper - postavi vsechny testy a spusti CTest.
@@ -364,6 +374,12 @@ test: $(CMAKE_CACHE)
 	$(QUIET)$(MZ_CMAKE) --build $(BUILD_DIR) -j$(JOBS)
 	$(QUIET)for t in $(MZ_EMU_TARGETS); do cp -f $(BUILD_DIR)/build-$$t/$$t* . 2>/dev/null || true; done
 	$(QUIET)$(MZ_TEST_TMP_BEGIN) ctest $(CTEST_ARGS); $(MZ_TEST_TMP_END)
+
+# Úplná sada včetně testů s labelem "full" (před vydáním, nebo když je na to
+# důvod); viz CTEST_FULL výše.
+.PHONY: test-full
+test-full:
+	$(QUIET)$(MAKE) --no-print-directory test CTEST_FULL=1
 
 # ----------------------------------------------------------------------------
 # Kontrola buildu bez debuggeru (make check-nodebugger)
@@ -762,7 +778,8 @@ help:
 	@echo "  QUIET=                       Show full build commands"
 	@echo ""
 	@echo "TESTING (CTest)"
-	@echo "  make test                    Run all tests (build is performed automatically)"
+	@echo "  make test                    Run the fast test set, without tests labeled 'full' (builds first)"
+	@echo "  make test-full               Run all tests, including long ones labeled 'full'"
 	@echo "  make test-<name>             Run a specific test (e.g. test-iasm, test-snapshot-io)"
 	@echo "  make test-standalone         Standalone tests (without emulator core)"
 	@echo "  make test-lib                Library tests (lib + emulator core)"

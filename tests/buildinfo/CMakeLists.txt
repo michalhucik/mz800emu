@@ -86,3 +86,7 @@ if(Python3_FOUND)
 else()
     message(STATUS "  tests/buildinfo: SKIPPED (Python3 interpreter not found)")
 endif()
+
+# Label "full" pro testy tohoto adresáře ze seznamu MZ_FULL_TESTS
+# (tests/CMakeLists.txt); bez Pythonu se tu nic neregistruje a funkce nic nedělá.
+mz_mark_full_tests()
