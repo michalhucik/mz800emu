@@ -13,8 +13,10 @@
  *    Step Back Over (Shift+F8), Step Back Out (Shift+F6), Run Back to
  *    Cursor (Shift+F4); jen v pauze s historií nebo při přehrávání záznamu
  *    (dbg_ui_step_back_available()).
- * 4. Okna: Breakpoints (Alt+B), Memory Browser (Alt+E), Disassembler
- *    (Alt+Shift+D); přepínače, zapnutý stav = okno je otevřené.
+ *
+ * Přepínače oken Breakpoints, Memory Browser a Disassembler nejsou v liště,
+ * ale vpravo ve stavovém řádku okna (dbg_statusline_render() v
+ * debugger_window.cpp): lišta by jinak určovala šířku okna.
  *
  * Řízení emulace jde frontou dbgapi (helpery dbg_ui_* z dbgapi_helpers.h):
  * UI vlákno jen odešle příkaz, vlastní logika je v dispatcheru emu vlákna
@@ -328,29 +330,14 @@ void dbg_iconbar_render(void)
     };
 #undef DBG_BACK_TIP
 
-    ui_toolbar_separator();
-
-    /* Skupina 4: okna. Přepínač ukazuje, zda je okno otevřené; stisk ho
-     * otevře nebo zavře stejně jako dřív (příznak g_gui->show*). */
-    (void)ui_toolbar_icon_toggle("##dbg_breakpoints", ICON_LC_CIRCLE_DOT, "BP", &g_gui->showBreakpointsWindow,
-                                 dbg_iconbar_tip(tip, sizeof(tip), _("Breakpoints window"), "Alt+B"));
-    ui_test_mark("dbg.tb_breakpoints");
-
-    (void)ui_toolbar_icon_toggle("##dbg_memory", ICON_LC_GRID_2X2, "MEM", &g_gui->showMemoryBrowserWindow,
-                                 dbg_iconbar_tip(tip, sizeof(tip), _("Memory Browser window"), "Alt+E"));
-    ui_test_mark("dbg.tb_membrowser");
-
-    (void)ui_toolbar_icon_toggle("##dbg_disasm", ICON_LC_FILE_CODE, "DASM", &g_gui->showDisassemblerWindow,
-                                 dbg_iconbar_tip(tip, sizeof(tip), _("Disassembler window"), "Alt+Shift+D"));
-    ui_test_mark("dbg.tb_disassembler");
-
     ImGui::PopItemFlag();
     ui_toolbar_end();
 }
 
-/** @brief Počet tlačítek lišty (skupiny 1 až 4) a oddělovačů mezi skupinami. */
-#define DBG_ICONBAR_BUTTONS 11
-#define DBG_ICONBAR_SEPARATORS 3
+/** @brief Počet tlačítek lišty (skupiny 1 až 3, dbg_iconbar_render()). */
+#define DBG_ICONBAR_BUTTONS 8
+/** @brief Počet oddělovačů mezi skupinami lišty. */
+#define DBG_ICONBAR_SEPARATORS 2
 
 
 float dbg_iconbar_natural_width(void)

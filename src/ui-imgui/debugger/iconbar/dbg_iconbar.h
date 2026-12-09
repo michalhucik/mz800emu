@@ -6,8 +6,11 @@
  * tlačítek (sdílená nástrojová lišta, ikony Lucide, zkratka v bublině):
  *
  * 1. Řízení emulace: Continue (F5), Pause (Ctrl+F5)
- * 2. Krokování: Step Over (F8), Step Into (F7), Run to Cursor (F4)
- * 3. Okna: Breakpoints (Alt+B), Memory Browser (Alt+E), Disassembler (Alt+Shift+D)
+ * 2. Krokování: Step Over (F8), Step Into (F7), Step Out (F6), Run to Cursor (F4)
+ * 3. Krokování zpět: Step Back (Shift+F7) a nabídka ostatních zpětných příkazů
+ *
+ * Přepínače oken Breakpoints, Memory Browser a Disassembler jsou ve stavovém
+ * řádku okna Debugger (debugger_window.cpp), ne v liště.
  *
  * ----------------------------- License -------------------------------------
  *
@@ -37,11 +40,13 @@
  *
  * Tlačítka volají totéž co dřívější lišta dole: Continue dbg_ui_run(), Pause
  * dbg_ui_pause(), Step Over dbg_ui_step_over(), Step Into dbg_ui_step_into(),
- * Run to Cursor dbg_ui_run_to() na vybraný řádek (g_dbg_ui.selected_addr),
- * přepínače oken obracejí g_gui->showBreakpointsWindow,
- * showMemoryBrowserWindow a showDisassemblerWindow. Krokovací tlačítka jsou
- * povolená jen v pauze, Continue jen v pauze, Pause jen za běhu, Run to
- * Cursor ne s výběrem na PC. Klávesy lišta nečte (dbg_iconbar_step_keys()).
+ * Step Out běh do návratu z rutiny (potřebuje callstack), Run to Cursor
+ * dbg_ui_run_to() na vybraný řádek (g_dbg_ui.selected_addr), Step Back
+ * dbg_ui_step_back() a nabídka zpětných příkazů (Reverse Continue,
+ * dbg_ui_step_back_mode()). Krokovací tlačítka jsou povolená jen v pauze,
+ * Continue jen v pauze, Pause jen za běhu, Run to Cursor ne s výběrem na PC,
+ * zpětné příkazy jen v pauze s dostupnou historií
+ * (dbg_ui_step_back_available()). Klávesy lišta nečte (dbg_iconbar_step_keys()).
  * Tlačítka nejsou kandidáti výchozího fokusu navigace klávesnicí
  * (ImGuiItemFlags_NoNavDefaultFocus); ImGui je ale bere jako náhradu, když
  * jiného kandidáta nenajde - tu zahodí dbg_iconbar_drop_nav_fallback().
@@ -49,8 +54,8 @@
  * @pre UI vlákno, uvnitř okna Debugger mimo jinou nástrojovou lištu.
  * @post Kurzor okna je pod lištou.
  * @note [test] Tlačítka nesou značky ui_test_mark() "dbg.tb_continue", "dbg.tb_pause",
- *       "dbg.tb_step_over", "dbg.tb_step_into", "dbg.tb_run_to", "dbg.tb_breakpoints",
- *       "dbg.tb_membrowser" a "dbg.tb_disassembler".
+ *       "dbg.tb_step_over", "dbg.tb_step_into", "dbg.tb_step_out", "dbg.tb_run_to",
+ *       "dbg.tb_step_back" a "dbg.tb_back_more".
  */
 void dbg_iconbar_render(void);
 
@@ -80,11 +85,13 @@ void dbg_iconbar_drop_nav_fallback(void);
 /**
  * @brief Přirozená šířka lišty ikon (všechna tlačítka a oddělovače) v px.
  *
- * Výchozí šířka okna Debugger se řídí výpisem; od zpětných příkazů (Step
- * Out, nabídka zpětných příkazů) je lišta širší a okno se jí přizpůsobí
- * (imgui_debugger_window()), jinak by skupina oken přetekla za okraj.
- * Počítá ikonová tlačítka (čtverec UI_CONTROL_H), mezery UI_ROW_GAP
- * a oddělovače; bez písma ikon (testy) jsou záložní texty širší.
+ * Výchozí šířka okna Debugger se řídí výpisem; kdyby lišta byla širší,
+ * okno se jí přizpůsobí (imgui_debugger_window()), aby poslední tlačítka
+ * nepřetekla za okraj. Při výchozím měřítku je lišta (8 tlačítek,
+ * 2 oddělovače, 298 logických px) užší než výchozí šířka výpisu; přepínače
+ * oken jsou proto ve stavovém řádku. Počítá ikonová tlačítka (čtverec
+ * UI_CONTROL_H), mezery UI_ROW_GAP a oddělovače; bez písma ikon (testy)
+ * jsou záložní texty širší.
  *
  * @return Šířka v px při aktuálním měřítku.
  * @pre UI vlákno s aktivním kontextem ImGui.

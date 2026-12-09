@@ -21,11 +21,11 @@ Three equivalent paths:
 - **Keyboard shortcut**: `Alt+Shift+D` (pattern matching `Alt+D` for
   the main debug window)
 - **Top menu**: Debugger → Disassembler
-- **Toolbar of the debug window**: the button with a document with code
-  (the last one)
+- **Status line of the debug window**: the toggle with a document with
+  code (on the right, the last one)
 
-The tooltip over the button shows "Disassembler window (Alt+Shift+D)";
-the button looks pressed while the window is open.
+The tooltip over the toggle shows "Disassembler window (Alt+Shift+D)";
+the toggle has a background and a blue line while the window is open.
 
 The default size on first open is 900x540 px (minimum 640x300 px);
 subsequent openings preserve the last size/position stored in the

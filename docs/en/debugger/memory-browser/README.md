@@ -19,7 +19,7 @@ restart. All five windows look and behave the same.
 - **Menu Debugger -> Memory Browser** - main window.
 - **Menu Debugger -> Other memory browsers -> Memory Browser #N** -
   secondary instance.
-- **Toolbar button with a grid** in the main debugger window (looks pressed while the window is open).
+- **Toggle with a grid in the status line** of the main debugger window (on the right; it has a background and a blue line while the window is open).
 
 The default window size is 640 x 620 (logical pixels, they follow the UI
 scale). The smallest width is the one at which a whole row of the hex

@@ -512,12 +512,10 @@ button names the action and its key:
 | Arrow to a bar | Run to Cursor = to the selected row (only in pause, not when the selected row is at `PC`) | `F4` |
 | Arrow up from a dot | Step Back = undo the last step (only in pause, with the step-back history or while a replay plays; see [replay](../replay.md)) | `Shift + F7` |
 | Arrow down (menu) | the other backward commands: Reverse Continue, Step Back Over, Step Back Out, Run Back to Cursor | `Shift + F5`, `F8`, `F6`, `F4` |
-| Circle with a dot | Breakpoints window (opens / closes) | `Alt + B` |
-| Grid | Memory Browser window (opens / closes) | `Alt + E` |
-| Document with code | Disassembler window (opens / closes) | `Alt + Shift + D` |
 
-The three window buttons look pressed (a blue line at the bottom edge)
-while their window is open. A disabled button still shows its tooltip.
+A disabled button still shows its tooltip. The toggles of the
+Breakpoints, Memory Browser and Disassembler windows are in the status
+line.
 
 ### Status line
 
@@ -530,6 +528,18 @@ the tooltip of the left part shows the whole result (for example
 `GAME.mzf was loaded into RAM: 0x1200 to 0x2FFF (7680 bytes), start
 address 0x1200. The program was not started.`); otherwise a text that
 does not fit is shortened and its tooltip shows it whole.
+
+On the right, after a vertical line, there are three small window
+toggles; the tooltip of each names the window and its key:
+
+| Toggle | Window (opens / closes) | Key |
+|--------|-------------------------|-----|
+| Circle with a dot | Breakpoints | `Alt + B` |
+| Grid | Memory Browser | `Alt + E` |
+| Document with code | Disassembler | `Alt + Shift + D` |
+
+The toggle of an open window has a background and a blue line at the
+bottom edge.
 
 ### File menu
 

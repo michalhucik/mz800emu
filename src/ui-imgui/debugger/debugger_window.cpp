@@ -8,10 +8,10 @@
  *
  *  ┌──────────────────────────────────────────────────┐
  *  │ File  Windows  Emulation  Settings               │ ← nabídková lišta (dbg_topmenu.cpp)
- *  │ [>][||] | [F8][F7][F4] | [BP][MEM][DASM]         │ ← lišta ikon (dbg_iconbar.cpp)
+ *  │ [>][||] | [F8][F7][F6][F4] | [Back][v]           │ ← lišta ikon (dbg_iconbar.cpp)
  *  │ (v minulosti historie) In the past ... [Go to end]│ ← pruh historie (dbg_history_banner_render())
  *  │ hlavička výpisu, historie, výpis, šoupátko       │ ← dbg_disassembled.cpp
- *  │ ● Paused | Loaded GAME.MZF: ...                  │ ← stavový řádek
+ *  │ ● Paused | Loaded GAME.MZF: ... | [BP][MEM][DASM]│ ← stavový řádek s přepínači oken
  *  └──────────────────────────────────────────────────┘
  *
  * Rám okna je sdílený ui_window_begin() / ui_window_end(): stabilní ID
@@ -310,15 +310,25 @@ static const char *dbg_window_title(void)
 
 
 /**
- * @brief Stavový řádek okna: stav emulace a výsledek posledního File > Load MZF into RAM.
+ * @brief Stavový řádek okna: stav emulace, výsledek posledního File > Load MZF into RAM a přepínače oken.
  *
  * Vlevo kontrolka a "Paused" (jantarová) nebo "Running" / "Running at max
  * speed" (zelená), za svislou čarou výsledek načtení MZF
  * (dbg_load_mzf_status_text()). Text, který se nevejde, zkrátí
- * ui_statusline_led() výpustkou. Po načtení MZF je v bublině levé části
- * celá hláška výsledku (dbg_load_mzf_detail_text()); úspěch jiný ohlas nemá.
+ * ui_statusline_led_toggles() výpustkou. Po načtení MZF je v bublině levé
+ * části celá hláška výsledku (dbg_load_mzf_detail_text()); úspěch jiný ohlas
+ * nemá.
+ *
+ * Vpravo přepínače oken Breakpoints (Alt+B), Memory Browser (Alt+E)
+ * a Disassembler (Alt+Shift+D): zapnutý = okno je otevřené, stisk ho otevře
+ * nebo zavře (obrací g_gui->showBreakpointsWindow, showMemoryBrowserWindow
+ * a showDisassemblerWindow, jako dřív tlačítka lišty ikon). Ve stavovém
+ * řádku jsou proto, aby výchozí šířku okna neurčovala lišta ikon.
  *
  * @pre Uvnitř okna Debugger, na jeho konci (nad řádkem zbývá ui_statusline_height()).
+ * @post Stisk přepínače obrátí jeho příznak g_gui->show* (okno se otevře nebo zavře v příštím snímku).
+ * @note [test] Přepínače nesou značky ui_test_mark() "dbg.sl_breakpoints",
+ *       "dbg.sl_membrowser" a "dbg.sl_disassembler".
  */
 static void dbg_statusline_render(void)
 {
@@ -330,8 +340,18 @@ static void dbg_statusline_render(void)
         snprintf(left, sizeof(left), "%s  |  %s", state, load);
     else
         snprintf(left, sizeof(left), "%s", state);
+    char tip_bp[128], tip_mem[128], tip_dasm[128];
+    snprintf(tip_bp, sizeof(tip_bp), "%s (%s)", _("Breakpoints window"), "Alt+B");
+    snprintf(tip_mem, sizeof(tip_mem), "%s (%s)", _("Memory Browser window"), "Alt+E");
+    snprintf(tip_dasm, sizeof(tip_dasm), "%s (%s)", _("Disassembler window"), "Alt+Shift+D");
+    /* ikony a záložní texty jako dřívější tlačítka lišty ikon */
+    const st_UI_STATUSLINE_TOGGLE toggles[3] = {
+        { "##dbg_breakpoints", ICON_LC_CIRCLE_DOT, "BP", &g_gui->showBreakpointsWindow, tip_bp, "dbg.sl_breakpoints" },
+        { "##dbg_memory", ICON_LC_GRID_2X2, "MEM", &g_gui->showMemoryBrowserWindow, tip_mem, "dbg.sl_membrowser" },
+        { "##dbg_disasm", ICON_LC_FILE_CODE, "DASM", &g_gui->showDisassemblerWindow, tip_dasm, "dbg.sl_disassembler" },
+    };
     ui_statusline_set_next_left_tooltip(dbg_load_mzf_detail_text());
-    ui_statusline_led(paused ? UI_STATUS_WARN : UI_STATUS_OK, left, UI_STATUS_IDLE, NULL);
+    (void)ui_statusline_led_toggles(paused ? UI_STATUS_WARN : UI_STATUS_OK, left, UI_STATUS_IDLE, toggles, 3);
 }
 
 
@@ -607,7 +627,8 @@ void imgui_debugger_window(bool *p_open)
     spec.id = dbg_window_id();
     spec.w = dbg_disasm_view_compute_default_width(false /* without T-states */) / scale;
     {
-        /* lišta ikon se zpětnými příkazy je širší než výpis: okno podle ní */
+        /* lišta ikon by neměla být širší než výpis (přepínače oken jsou proto ve
+         * stavovém řádku); kdyby byla, okno se jí přizpůsobí, ať tlačítka nepřetečou */
         const float bar_w = (dbg_iconbar_natural_width() + 2.0f * ImGui::GetStyle().WindowPadding.x) / scale;
         if (bar_w > spec.w) spec.w = bar_w;
     }

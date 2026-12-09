@@ -1295,16 +1295,80 @@ void ui_statusline(const char *left, bool left_is_error, const char *right)
     ui_statusline_tone(left, left_is_error ? UI_STATUS_ERROR : UI_STATUS_IDLE, right);
 }
 
-static void ut_statusline(bool has_led, en_UI_STATUS led, const char *left, en_UI_STATUS tone, const char *right);
+static int ut_statusline(bool has_led, en_UI_STATUS led, const char *left, en_UI_STATUS tone, const char *right,
+                         const st_UI_STATUSLINE_TOGGLE *toggles, int count);
 
 void ui_statusline_tone(const char *left, en_UI_STATUS tone, const char *right)
 {
-    ut_statusline(false, UI_STATUS_IDLE, left, tone, right);
+    (void)ut_statusline(false, UI_STATUS_IDLE, left, tone, right, NULL, 0);
 }
 
 void ui_statusline_led(en_UI_STATUS led, const char *left, en_UI_STATUS tone, const char *right)
 {
-    ut_statusline(true, led, left, tone, right);
+    (void)ut_statusline(true, led, left, tone, right, NULL, 0);
+}
+
+int ui_statusline_led_toggles(en_UI_STATUS led, const char *left, en_UI_STATUS tone, const st_UI_STATUSLINE_TOGGLE *toggles, int count)
+{
+    return ut_statusline(true, led, left, tone, NULL, toggles, count);
+}
+
+static ImGuiButtonFlags ut_button_flags(void);
+
+/**
+ * @brief Jeden přepínač stavového řádku (ui_statusline_led_toggles()) na zadané pozici.
+ * @param t    Přepínač; @c t->id a @c t->state nejsou NULL.
+ * @param p    Levý horní roh čtverce.
+ * @param side Strana čtverce v px.
+ * @return true = stisknut (stav @c t->state je už obrácený).
+ * @pre Uvnitř okna; platí základní velikost písma (bublina ji přebírá).
+ * @post Poslední položkou ImGui je přepínač (bublina a značka ui_test_mark() patří jemu).
+ */
+static bool ut_statusline_toggle(const st_UI_STATUSLINE_TOGGLE *t, ImVec2 p, float side)
+{
+    ImGuiWindow *window = ImGui::GetCurrentWindow();
+    ImGui::SetCursorScreenPos(p);
+    const ImRect bb(p, ImVec2(p.x + side, p.y + side));
+    const ImGuiID iid = window->GetID(t->id);
+    ImGui::ItemSize(bb.GetSize());
+    bool pressed = false;
+    if (ImGui::ItemAdd(bb, iid)) {
+        bool hovered = false, held = false;
+        pressed = ImGui::ButtonBehavior(bb, iid, &hovered, &held, ut_button_flags());
+        const bool on = *t->state;
+        ImDrawList *dl = window->DrawList;
+        const float rounding = ui_px(UI_STATUSLINE_TOGGLE_RADIUS);
+        /* vypnutý bez plochy: stavový řádek zůstává klidný, plocha jen pod myší */
+        ImU32 fill = 0;
+        if (held) fill = UI_COL_PRESSED;
+        else if (on) fill = hovered ? UI_COL_BORDER : UI_COL_SELECTED;
+        else if (hovered) fill = UI_COL_RAISED;
+        ImGui::RenderNavCursor(bb, iid);
+        if (fill) dl->AddRectFilled(bb.Min, bb.Max, ui_col(fill), rounding);
+        if (on) {
+            /* akcentní linka u spodní hrany uvnitř zaoblení, jako ui_toolbar_icon_toggle() */
+            const float lw = ui_px(UI_ACCENT_LINE_W);
+            dl->AddRectFilled(ImVec2(bb.Min.x + rounding, bb.Max.y - lw), ImVec2(bb.Max.x - rounding, bb.Max.y), ui_col(UI_COL_ACCENT));
+        }
+        const ImU32 col = ui_col((on || hovered) ? UI_COL_TEXT : UI_COL_TEXT_SECONDARY);
+        if (ut_icon_available(t->icon)) {
+            const float is = ui_px(UI_STATUSLINE_TOGGLE_ICON);
+            ui_draw_icon(dl, ImVec2(floorf(p.x + (side - is) * 0.5f), floorf(p.y + (side - is) * 0.5f)), is, t->icon, col);
+        } else if (t->fallback && *t->fallback) {
+            /* náhradní text malým písmem stavového řádku, oříznutý na čtverec */
+            ImGui::PushFont(NULL, UI_FONT_SMALL);
+            const ImVec2 ts = ImGui::CalcTextSize(t->fallback, NULL, true);
+            dl->PushClipRect(bb.Min, bb.Max, true);
+            dl->AddText(ImVec2(floorf(p.x + (side - ts.x) * 0.5f), floorf(p.y + (side - ts.y) * 0.5f)), col, t->fallback,
+                        ImGui::FindRenderedTextEnd(t->fallback));
+            dl->PopClipRect();
+            ImGui::PopFont();
+        }
+    }
+    if (t->tooltip && *t->tooltip && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) ui_tooltip_show(t->tooltip);
+    if (t->test_mark) ui_test_mark(t->test_mark);
+    if (pressed) *t->state = !*t->state;
+    return pressed;
 }
 
 /**
@@ -1313,9 +1377,13 @@ void ui_statusline_led(en_UI_STATUS led, const char *left, en_UI_STATUS tone, co
  * @param led     Stav kontrolky (jen s @p has_led).
  * @param left    Text vlevo; NULL nebo prázdný = nic.
  * @param tone    Barva levého textu.
- * @param right   Text vpravo; NULL nebo prázdný = nic.
+ * @param right   Text vpravo; NULL nebo prázdný = nic. S přepínači se nekreslí (přepínače mají přednost).
+ * @param toggles Přepínače vpravo (ui_statusline_led_toggles()); NULL = žádné.
+ * @param count   Počet prvků @p toggles.
+ * @return Index stisknutého přepínače, jinak -1.
  */
-static void ut_statusline(bool has_led, en_UI_STATUS led, const char *left, en_UI_STATUS tone, const char *right)
+static int ut_statusline(bool has_led, en_UI_STATUS led, const char *left, en_UI_STATUS tone, const char *right,
+                         const st_UI_STATUSLINE_TOGGLE *toggles, int count)
 {
     ImGuiWindow *window = ImGui::GetCurrentWindow();
     /* vlastní bublina platí jen pro tento řádek */
@@ -1325,7 +1393,9 @@ static void ut_statusline(bool has_led, en_UI_STATUS led, const char *left, en_U
     s_test_status_led = ImRect(0.0f, 0.0f, 0.0f, 0.0f);
     s_test_status_left_x = 0.0f;
     g_strlcpy(s_test_status_left_text, left ? left : "", sizeof(s_test_status_left_text));
-    if (window->SkipItems) return;
+    if (window->SkipItems) return -1;
+    if (!toggles || count < 0) count = 0;
+    if (count > 0) right = NULL;
     ImU32 left_token = UI_COL_TEXT_SECONDARY;
     switch (tone) {
         case UI_STATUS_OK: left_token = UI_COL_GREEN_TEXT; break;
@@ -1356,9 +1426,21 @@ static void ut_statusline(bool has_led, en_UI_STATUS led, const char *left, en_U
         /* plocha pro bublinu: celá výška řádku pod linkou */
         s_statusline_right = ImRect(ImVec2(pos.x + avail - right_w, pos.y + ui_border_px()), ImVec2(pos.x + avail, pos.y + h));
     }
+    /* přepínače vpravo: čtverce, před nimi svislá linka s mezerou UI_ROW_GAP z obou stran */
+    const float tside = ui_px(UI_STATUSLINE_TOGGLE);
+    const float tgap = ui_px(UI_STATUSLINE_TOGGLE_GAP);
+    const float toggles_w = count > 0 ? (float)count * tside + (float)(count - 1) * tgap : 0.0f;
+    const float toggles_x = pos.x + avail - toggles_w;
+    const float sep_x = floorf(toggles_x - ui_px(UI_ROW_GAP) - ui_border_px());
+    if (count > 0) {
+        const float inset = floorf((h - ui_border_px()) * 0.25f);
+        dl->AddRectFilled(ImVec2(sep_x, pos.y + ui_border_px() + inset), ImVec2(sep_x + ui_border_px(), pos.y + h - inset),
+                          ui_col(UI_COL_BORDER));
+    }
     ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y));
     bool truncated = false;
     float left_max = avail - (right_w > 0.0f ? right_w + ui_px(UI_STATUSLINE_GAP) : 0.0f);
+    if (count > 0) left_max = sep_x - ui_px(UI_ROW_GAP) - pos.x;
     float left_x = pos.x;
     if (has_led) {
         /* kontrolka svisle uprostřed řádku pod linkou, text za ní */
@@ -1387,6 +1469,21 @@ static void ut_statusline(bool has_led, en_UI_STATUS led, const char *left, en_U
     } else if (truncated) {
         ut_tooltip(left);
     }
+    int pressed = -1;
+    if (count > 0) {
+        /* jako prvky nástrojové lišty: nejsou výchozím fokusem navigace okna */
+        ImGui::PushItemFlag(ImGuiItemFlags_NoNavDefaultFocus, true);
+        const float ty0 = floorf(pos.y + ui_border_px() + (h - ui_border_px() - tside) * 0.5f);
+        for (int i = 0; i < count; i++) {
+            const st_UI_STATUSLINE_TOGGLE *t = &toggles[i];
+            if (!t->id || !t->state) continue;
+            ImGui::PushID(i);
+            if (ut_statusline_toggle(t, ImVec2(toggles_x + (float)i * (tside + tgap), ty0), tside) && pressed < 0) pressed = i;
+            ImGui::PopID();
+        }
+        ImGui::PopItemFlag();
+    }
+    return pressed;
 }
 
 /** @brief Plochy částí naposledy kresleného ui_statusline_state() (kontrolka, stav, zpráva). */

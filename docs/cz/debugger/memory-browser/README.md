@@ -19,7 +19,7 @@ Všech pět oken vypadá a chová se stejně.
 - **Menu Debugger -> Memory Browser** - main okno.
 - **Menu Debugger -> Other memory browsers -> Memory Browser #N** -
   sekundární instance.
-- **Tlačítko s mřížkou na liště ikon** hlavního okna debuggeru (vypadá stisknuté, když je okno otevřené).
+- **Přepínač s mřížkou ve stavovém řádku** hlavního okna debuggeru (vpravo; když je okno otevřené, má podklad a modrou linku).
 
 Výchozí velikost okna je 640 x 620 (logické pixely, řídí se měřítkem UI).
 Nejmenší šířka je ta, při které se ještě vejde celý řádek hex výpisu

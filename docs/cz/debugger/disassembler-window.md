@@ -20,10 +20,11 @@ Tři ekvivalentní cesty:
 - **Klávesová zkratka**: `Alt+Shift+D` (pattern shoda s `Alt+D` pro
   hlavní debug okno)
 - **Top menu**: Debugger → Disassembler
-- **Lišta ikon debug okna**: tlačítko s dokumentem s kódem (poslední)
+- **Stavový řádek debug okna**: přepínač s dokumentem s kódem (vpravo,
+  poslední)
 
-Tooltip nad tlačítkem zobrazí "Disassembler window (Alt+Shift+D)";
-tlačítko vypadá stisknuté, když je okno otevřené.
+Tooltip nad přepínačem zobrazí "Disassembler window (Alt+Shift+D)";
+přepínač má podklad a modrou linku, když je okno otevřené.
 
 Default velikost při prvním otevření je 900x540 px (nejmenší
 640x300 px); další otevření zachovávají poslední velikost/pozici

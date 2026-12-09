@@ -1059,6 +1059,62 @@ void ui_tool_table_headers_tips(const char *const *tips);
  */
 void ui_statusline_led(en_UI_STATUS led, const char *left, en_UI_STATUS tone, const char *right);
 
+/** @brief Strana čtverce přepínače stavového řádku (ui_statusline_led_toggles()) v logických px. */
+#define UI_STATUSLINE_TOGGLE 20.0f
+/** @brief Strana ikony přepínače stavového řádku v logických px. */
+#define UI_STATUSLINE_TOGGLE_ICON 14.0f
+/** @brief Mezera mezi přepínači stavového řádku v logických px. */
+#define UI_STATUSLINE_TOGGLE_GAP 4.0f
+/** @brief Zaoblení rohů přepínače stavového řádku v logických px. */
+#define UI_STATUSLINE_TOGGLE_RADIUS 4.0f
+
+/**
+ * @brief Jeden přepínač s ikonou ve stavovém řádku (ui_statusline_led_toggles()).
+ *
+ * @invariant @c id a @c state nejsou NULL; @c id je v okně jedinečné a stálé (např. "##dbg_sl_bp").
+ * @note Řetězce i @c state vlastní volající; musí platit po dobu volání ui_statusline_led_toggles().
+ */
+typedef struct {
+    const char *id;        /**< ID prvku ImGui (nekreslí se) */
+    const char *icon;      /**< kód ikony (ICON_LC_*) */
+    const char *fallback;  /**< krátký text místo ikony bez písma ikon; NULL = prázdný přepínač */
+    bool *state;           /**< stav přepínače; stisk ho obrátí */
+    const char *tooltip;   /**< přeložený text bubliny (povinný: přepínač nemá popisek); NULL = bez bubliny */
+    const char *test_mark; /**< [test] jméno značky ui_test_mark(); NULL = bez značky */
+} st_UI_STATUSLINE_TOGGLE;
+
+/**
+ * @brief Stavový řádek jako ui_statusline_led() s řadou malých přepínačů s ikonou vpravo místo pravého textu.
+ *
+ * Pro okno, jehož stavový řádek ukazuje i stav, který jde jedním klikem
+ * přepnout (okno Debugger: otevřená okna Breakpoints, Memory Browser
+ * a Disassembler). Přepínače jsou čtverce UI_STATUSLINE_TOGGLE s ikonou
+ * UI_STATUSLINE_TOGGLE_ICON, mezi sebou UI_STATUSLINE_TOGGLE_GAP, zarovnané
+ * k pravému okraji řádku a svisle uprostřed pod linkou. Před nimi je svislá
+ * linka UI_COL_BORDER (jako mezi stavem a zprávou ui_statusline_state()),
+ * na obou stranách mezera UI_ROW_GAP. Vypnutý přepínač nemá plochu ani
+ * okraj (ikona UI_COL_TEXT_SECONDARY, pod myší plocha UI_COL_RAISED a ikona
+ * UI_COL_TEXT); zapnutý má plochu UI_COL_SELECTED, ikonu UI_COL_TEXT
+ * a akcentní linku u spodní hrany jako ui_toolbar_icon_toggle(). Levý text
+ * dostane šířku, která před linkou zbude, a delší se zkrátí výpustkou
+ * (bublina jako u ui_statusline_led(), i s ui_statusline_set_next_left_tooltip()).
+ *
+ * Přepínače nejsou kandidáti výchozího fokusu navigace
+ * (ImGuiItemFlags_NoNavDefaultFocus, jako prvky nástrojové lišty); Tab
+ * a šipky na ně dojdou.
+ *
+ * @param led    Stav kontrolky.
+ * @param left   Text vlevo; NULL nebo prázdný = jen kontrolka.
+ * @param tone   Barva levého textu (jako u ui_statusline_tone()).
+ * @param toggles Pole přepínačů zleva doprava; NULL = žádné (pak jako ui_statusline_led() bez pravého textu).
+ * @param count  Počet prvků @p toggles (záporný se bere jako 0).
+ * @return Index přepínače, který uživatel v tomto snímku stiskl (jeho stav je už obrácený), jinak -1.
+ * @pre Jako ui_statusline().
+ * @post Stisknutému přepínači se obrátí @c *state; ostatní stavy se nemění.
+ *       ui_statusline_right_hovered() vrací po tomto řádku false (pravý text není).
+ */
+int ui_statusline_led_toggles(en_UI_STATUS led, const char *left, en_UI_STATUS tone, const st_UI_STATUSLINE_TOGGLE *toggles, int count);
+
 /**
  * @brief Dá příštímu stavovému řádku vlastní bublinu levé části místo zkráceného levého textu.
  *

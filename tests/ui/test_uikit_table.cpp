@@ -1284,6 +1284,65 @@ static void test_statusline_led(void)
 }
 
 /**
+ * @brief Stavový řádek s přepínači: čtverce u pravého okraje uprostřed řádku, stisk obrátí stav a vrátí index.
+ */
+static void test_statusline_led_toggles(void)
+{
+    ImGuiContext *ctx = ut_context_create();
+    bool st[3] = { true, false, false };
+    int pressed = -2;
+    auto draw = [&]() {
+        ImGui::Dummy(ImVec2(10.0f, 10.0f));
+        const st_UI_STATUSLINE_TOGGLE t[3] = {
+            { "##ut_sl_a", ICON_LC_CIRCLE_DOT, "A", &st[0], "Toggle A", "ut.sl_a" },
+            { "##ut_sl_b", ICON_LC_GRID_2X2, "B", &st[1], "Toggle B", "ut.sl_b" },
+            { "##ut_sl_c", ICON_LC_FILE_CODE, "C", &st[2], "Toggle C", "ut.sl_c" },
+        };
+        pressed = ui_statusline_led_toggles(UI_STATUS_WARN, "Paused  |  Loaded GAME.MZF: 0x1200-0x3A7F, 10368 B, exec 0x1200",
+                                            UI_STATUS_IDLE, t, 3);
+    };
+    ImGui::GetIO().AddMousePosEvent(-100.0f, -100.0f);
+    for (int s = 0; s < UT_SCALE_COUNT; s++) {
+        ut_set_scale(s);
+        char msg[64];
+        snprintf(msg, sizeof(msg), "scale %d", s);
+        ut_frame(draw);
+        ImGuiWindow *w = ImGui::FindWindowByName("Table###ut_win");
+        TEST_ASSERT_NOT_NULL(w);
+        const ImRect a = ut_rect4(ui_test_rect("ut.sl_a")), b = ut_rect4(ui_test_rect("ut.sl_b")), c = ut_rect4(ui_test_rect("ut.sl_c"));
+        const float side = ui_px(UI_STATUSLINE_TOGGLE);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, side, a.GetWidth(), msg);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, side, c.GetHeight(), msg);
+        /* poslední přepínač končí u pravého okraje obsahu, mezery UI_STATUSLINE_TOGGLE_GAP */
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, w->ContentRegionRect.Max.x, c.Max.x, msg);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, ui_px(UI_STATUSLINE_TOGGLE_GAP), b.Min.x - a.Max.x, msg);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, ui_px(UI_STATUSLINE_TOGGLE_GAP), c.Min.x - b.Max.x, msg);
+        /* svisle uprostřed řádku pod linkou */
+        const float line_mid = w->ContentRegionRect.Max.y - (ui_px(UI_STATUSLINE_H) - ui_border_px()) * 0.5f;
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.5f, line_mid, (b.Min.y + b.Max.y) * 0.5f, msg);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(-1, pressed, msg);
+    }
+    ut_set_scale(0);
+
+    /* stisk prostředního přepínače: jen jeho stav se obrátí, vrací se jeho index */
+    ut_frame(draw);
+    const ImVec2 pb = ut_rect4(ui_test_rect("ut.sl_b")).GetCenter();
+    int seen = -1;
+    auto draw_seen = [&]() {
+        draw();
+        if (pressed >= 0) seen = pressed;
+    };
+    ut_click(pb, draw_seen);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, seen, "a click on the second toggle returns its index");
+    TEST_ASSERT_TRUE_MESSAGE(st[0], "the first toggle keeps its state");
+    TEST_ASSERT_TRUE_MESSAGE(st[1], "the second toggle is switched on");
+    TEST_ASSERT_FALSE_MESSAGE(st[2], "the third toggle keeps its state");
+    ut_click(pb, draw_seen);
+    TEST_ASSERT_FALSE_MESSAGE(st[1], "a second click switches the toggle off");
+    ut_context_destroy(ctx);
+}
+
+/**
  * @brief D14: stavový řádek se stavem a zprávou: kontrolka, stav, zpráva v barvě závažnosti, pravý text; zpráva se zkrátí.
  */
 static void test_statusline_state(void)
@@ -1587,6 +1646,7 @@ int main(void)
     RUN_TEST(test_message_modal_keys);
     RUN_TEST(test_cell_bar_and_header_tips);
     RUN_TEST(test_statusline_led);
+    RUN_TEST(test_statusline_led_toggles);
     RUN_TEST(test_statusline_state);
     RUN_TEST(test_icon_button_styled_no_nav_focus);
     RUN_TEST(test_menubar_right_group);

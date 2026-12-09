@@ -492,12 +492,9 @@ každého tlačítka uvádí akci a její klávesu:
 | Šipka k čárce | Run to Cursor = na vybraný řádek (jen v pauze, ne když vybraný řádek leží na `PC`) | `F4` |
 | Šipka nahoru od tečky | Step Back = vrátit poslední krok (jen v pauze, s historií kroku zpět nebo při přehrávání záznamu; viz [replay](../replay.md)) | `Shift + F7` |
 | Šipka dolů (nabídka) | ostatní zpětné příkazy: Reverse Continue, Step Back Over, Step Back Out, Run Back to Cursor | `Shift + F5`, `F8`, `F6`, `F4` |
-| Kroužek s tečkou | okno Breakpoints (otevře / zavře) | `Alt + B` |
-| Mřížka | okno Memory Browser (otevře / zavře) | `Alt + E` |
-| Dokument s kódem | okno Disassembler (otevře / zavře) | `Alt + Shift + D` |
 
-Tři tlačítka oken vypadají stisknutá (modrá linka u spodní hrany), když
-je jejich okno otevřené. Zakázané tlačítko tooltip ukazuje dál.
+Zakázané tlačítko tooltip ukazuje dál. Přepínače oken Breakpoints,
+Memory Browser a Disassembler jsou ve stavovém řádku.
 
 ### Stavový řádek
 
@@ -510,6 +507,17 @@ tooltip levé části celý výsledek (například `GAME.mzf was loaded into
 RAM: 0x1200 to 0x2FFF (7680 bytes), start address 0x1200. The program
 was not started.`); jinak se text, který se nevejde, zkrátí a celý ho
 ukáže tooltip.
+
+Vpravo za svislou čarou jsou tři malé přepínače oken; tooltip každého
+uvádí okno a jeho klávesu:
+
+| Přepínač | Okno (otevře / zavře) | Klávesa |
+|----------|-----------------------|---------|
+| Kroužek s tečkou | Breakpoints | `Alt + B` |
+| Mřížka | Memory Browser | `Alt + E` |
+| Dokument s kódem | Disassembler | `Alt + Shift + D` |
+
+Přepínač otevřeného okna má podklad a modrou linku u spodní hrany.
 
 ### Nabídka File
 

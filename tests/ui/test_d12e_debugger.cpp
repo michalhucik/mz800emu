@@ -665,9 +665,9 @@ static void test_toolbar_buttons(void)
 
     /* okna: přepínače otevřou a zavřou okno */
     const struct { const char *mark; bool *flag; } win[3] = {
-        { "dbg.tb_breakpoints", &s_gui.showBreakpointsWindow },
-        { "dbg.tb_membrowser", &s_gui.showMemoryBrowserWindow },
-        { "dbg.tb_disassembler", &s_gui.showDisassemblerWindow },
+        { "dbg.sl_breakpoints", &s_gui.showBreakpointsWindow },
+        { "dbg.sl_membrowser", &s_gui.showMemoryBrowserWindow },
+        { "dbg.sl_disassembler", &s_gui.showDisassemblerWindow },
     };
     for (int i = 0; i < 3; i++) {
         de_click_mark(win[i].mark);
@@ -681,8 +681,8 @@ static void test_toolbar_buttons(void)
     g_dbg_ui.selected_addr = 0x1205;
     const struct { const char *mark; const char *part; } tips[9] = {
         { "dbg.tb_continue", "(F5)" },      { "dbg.tb_pause", "(Ctrl+F5)" },        { "dbg.tb_step_over", "(F8)" },
-        { "dbg.tb_step_into", "(F7)" },     { "dbg.tb_run_to", "(F4)" },            { "dbg.tb_breakpoints", "(Alt+B)" },
-        { "dbg.tb_membrowser", "(Alt+E)" }, { "dbg.tb_disassembler", "(Alt+Shift+D)" },
+        { "dbg.tb_step_into", "(F7)" },     { "dbg.tb_run_to", "(F4)" },            { "dbg.sl_breakpoints", "(Alt+B)" },
+        { "dbg.sl_membrowser", "(Alt+E)" }, { "dbg.sl_disassembler", "(Alt+Shift+D)" },
         { "dbg.tb_step_back", "(Shift+F7)" },
     };
     for (int i = 0; i < 9; i++) {
@@ -1342,8 +1342,8 @@ static void test_toolbar_clicks_keep_window_position(void)
     const ImGuiWindow *w = ImGui::FindWindowByName(DE_DEBUGGER_ID);
     TEST_ASSERT_NOT_NULL(w);
     const ImVec2 pos0 = w->Pos;
-    static const char *const clicks[] = { "dbg.tb_step_over", "dbg.tb_step_into", "dbg.tb_breakpoints", "dbg.tb_membrowser",
-                                          "dbg.tb_disassembler", "dbg.tb_disassembler", "dbg.tb_breakpoints", "dbg.tb_membrowser",
+    static const char *const clicks[] = { "dbg.tb_step_over", "dbg.tb_step_into", "dbg.sl_breakpoints", "dbg.sl_membrowser",
+                                          "dbg.sl_disassembler", "dbg.sl_disassembler", "dbg.sl_breakpoints", "dbg.sl_membrowser",
                                           "dbg.tb_continue" };
     for (const char *m : clicks) {
         if (strcmp(m, "dbg.tb_continue") == 0) g_emulator.paused = true;
@@ -1580,7 +1580,7 @@ static void test_d12e_marks_report(void)
            ui_test_rect("de.addr").y - ui_test_rect("dbg.tb_continue").y, ui_statusline_height());
     static const char *const marks[] = { "dbg.menu_file", "dbg.menu_windows", "dbg.menu_emulation", "dbg.menu_settings",
                                          "dbg.tb_continue", "dbg.tb_pause", "dbg.tb_step_over", "dbg.tb_step_into", "dbg.tb_run_to",
-                                         "dbg.tb_breakpoints", "dbg.tb_membrowser", "dbg.tb_disassembler", "de.addr" };
+                                         "dbg.sl_breakpoints", "dbg.sl_membrowser", "dbg.sl_disassembler", "de.addr" };
     for (const char *m : marks) {
         const ImVec4 r = ui_test_rect(m);
         printf("MARK %-20s center %d,%d\n", m, (int)((r.x + r.z) * 0.5f - w->Pos.x), (int)((r.y + r.w) * 0.5f - w->Pos.y));
