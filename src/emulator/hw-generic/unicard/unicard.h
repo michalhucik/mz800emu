@@ -607,6 +607,20 @@ extern "C" {
     extern en_UNICARD_FW_PORT unicard_port_write_ex ( uint16_t addr, uint8_t data );
 
     /**
+     * @brief Prodlouží zápis procesoru na port mimo 50h až 53h, který firmware karty odposlouchává.
+     *
+     * Volá obsluha zápisu na port stroje (mz700_iorq.c, mz1500_iorq.c) u každého
+     * zápisu procesoru. Bez připojené karty, s firmwarem bez `snoop_wait`
+     * (st_UNICARD_FW_DESC) a při přístupu debuggeru (devbus_access_is_debugger())
+     * nedělá nic. Jinak přidá do právě běžícího cyklu I/O tolik čekacích taktů,
+     * kolik vrátí modul firmwaru (z80_add_wait_states(), saturovaná
+     * g_mzarch_main.instruction_wait_tstates).
+     * @param addr Celá adresa portu (A15 až A0).
+     * @pre Emu vlákno, uvnitř cyklu I/O procesoru.
+     */
+    extern void unicard_snoop_write_wait ( uint16_t addr );
+
+    /**
      * @brief Má připojená karta vlastní porty mimo 50h až 53h (firmware s port_read)?
      *
      * Pro přehled vlastníků sběrnice (mz800_bus_owners): které porty to jsou,
@@ -758,7 +772,28 @@ extern "C" {
      */
     extern unsigned unicard_machine_reset_request_count ( void );
 
+    /**
+     * @brief Zápis procesoru na port karty 50h až 53h.
+     *
+     * Předá bajt modulu firmwaru (zrcadla 52h a 53h jen s `mirror_ports`)
+     * a přidá čekací takty karty (st_UNICARD_FW_DESC.port_wait), mimo přístup
+     * debuggeru.
+     * @param port Celá adresa portu.
+     * @param data Bajt.
+     * @pre Emu vlákno, karta připojená.
+     */
     extern void unicard_write_byte ( uint16_t port, uint8_t data );
+
+    /**
+     * @brief Čtení procesoru z portu karty 50h až 53h.
+     *
+     * Bajt vrátí modul firmwaru (zrcadla 52h a 53h jen s `mirror_ports`, jinak
+     * 00h); přidá čekací takty karty (st_UNICARD_FW_DESC.port_wait), mimo
+     * přístup debuggeru.
+     * @param port Celá adresa portu.
+     * @return Bajt na sběrnici.
+     * @pre Emu vlákno, karta připojená.
+     */
     extern uint8_t unicard_read_byte ( uint16_t port );
 
     /**

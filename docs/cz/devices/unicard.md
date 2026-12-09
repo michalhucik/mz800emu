@@ -511,11 +511,62 @@ odmítne a nic nezmění. Zakázaná spojení a překlady hlásí událost
 
 Viz [mcp-server/tools-overview.md](../mcp-server/tools-overview.md).
 
+## Čekací stavy karty
+
+Karta podrží procesor signálem /WAIT, dokud přístup neobslouží. Emulátor to
+modeluje u firmwarů uc3 podle měření vývojáře firmwaru na kartě v MZ-800 PAL
+(průměr přes 65 536 přístupů, takty T navíc proti portu bez zařízení):
+
+| Firmware | IN 50h (stav) | IN 51h (data) | OUT 50h (příkaz) | OUT 51h (data) |
+|----------|---------------|---------------|------------------|----------------|
+| 0.37 | 29,5 | 33,6 | 3,0 | 23,6 |
+| 0.26 | 20,1 | 22,0 | 2,1 | 18,5 |
+
+- Zrcadla 52h a 53h čekají jako 50h a 51h (měřené byly jen 50h a 51h).
+- Skutečná karta odpovídá podle toho, kde právě je ve své hlavní smyčce,
+  takže délka jednotlivých přístupů kolísá. Emulátor dává celé takty a zlomek
+  si sčítá zvlášť pro každý z těchto čtyř druhů přístupu; průměr přes mnoho
+  přístupů tak sedí s tabulkou a přehrání záznamu vstupů i načtení snapshotu
+  dávají stejné délky (součet zlomků je součástí stavu karty).
+- 0.26 je v emulátoru pro MZ-700 a MZ-1500; tam se neměřilo, platí čísla
+  z MZ-800 (hlavní smyčka firmwaru je podle vývojáře stejná).
+- Firmware uc1 přístupy neprodlužuje (neměřeno).
+- Přístup z debuggeru (MCP `emu_io_read` a `emu_io_write`, `port[N]!`
+  v podmínce breakpointu) se neprodlužuje.
+
+Firmware 0.26 na MZ-700 a MZ-1500 navíc prodlouží zápis na porty, které
+odposlouchává (bez karty, s jiným firmwarem a na ostatních portech beze
+změny):
+
+| Stroj | Porty |
+|-------|-------|
+| MZ-700 | CEh, CFh, E0h až E6h, F0h |
+| MZ-1500 | CCh, CEh, CFh, E1h, E3h až E6h, F0h, F1h |
+| oba, když karta při zapnutí přečetla kořen SD | D2h, D3h, D4h, D7h |
+
+- CCh až CFh, E0h až E3h a D2h, D3h, D4h, D7h: +1 T (karta je pouští hned;
+  vývojář firmwaru to změřil s verzí 0.36 na MZ-800).
+- E4h až E6h: +2 T (karta je pouští až po přečtení dat ze sběrnice).
+- F0h až F3h (paleta, na MZ-1500 i PCG): karta je pouští až po přepočtu
+  palety, ještě později; neměřeno, emulátor je neprodlužuje.
+- S firmwarem 0.26 se tyto délky neměřily. +2 T je z měření na MZ-700 PAL
+  s kartou (`OUT (0E4h)` +2 T), které proběhlo s mnohem starším firmwarem
+  karty (verze neznámá); na MZ-1500, také se starším firmwarem, vyšlo
+  `OUT (0E4h)` +1 T.
+- Firmware 0.37 na MZ-800 tyto zápisy neprodlužuje (podle vývojáře od 0.37).
+
 ## Rozdíly proti skutečné kartě
 
 Všechny firmwary:
 
-- Čekací stavy karty (/WAIT) se nemodelují, příkazy jsou hotové hned.
+- Příkazy karty (OPEN, CLOSE, SEEK, zápis bajtu, který zaplní stránku na SD,
+  MOUNT, UNLINK, ...) jsou hotové hned; čekací stavy se modelují jen
+  u jednoho přístupu na port (viz Čekací stavy karty). Skutečná karta drží
+  /WAIT u delších příkazů po dobu práce se SD, což závisí na konkrétní kartě
+  SD a stavu souborového systému. Pro představu z měření vývojáře firmwaru:
+  0.37 OPEN 2,6 až 4,9 ms, CLOSE po zápisu 7 až 48 ms, SEEK daleko ve 100 MB
+  souboru 15 ms, SETCONFIG 24 ms, UNLINK 6,8 ms; 0.26 OPEN 2,6 až 3,7 ms,
+  nejdelší bajt při zápisu 11,7 ms, SEEK daleko 16,7 ms. Uc1 bez měření.
 - Časy, atributy a volné místo jsou z disku počítače; volné místo je
   zmenšené o rezervu `sd_min_free_mb`.
 - Při odpojení karty a ukončení emulátoru se rozpracovaný zápis do souboru
@@ -535,8 +586,9 @@ Firmware uc3 (0.37 a 0.26):
 - INTCALLER vrací vždy 00h (karta v něm hlásí přerušení svého řadiče disket
   a sériové linky; mechaniky karty obsluhuje řadič FDC emulátoru a sériovou
   linku karty emulátor nemá).
-- Hodiny karty: RTCSETD a RTCSETT mění jen posun proti hodinám počítače,
-  který platí do ukončení emulátoru (karta má hodiny zálohované baterií).
+- Hodiny karty: platné datum a čas z RTCSETD a RTCSETT mění jen posun proti
+  hodinám počítače, který platí do ukončení emulátoru (karta má hodiny
+  zálohované baterií).
 - Síť: spojení a překlad jmen dělá počítač (karta nemá v síti vlastní
   adresu). Data ze sítě karta dostává na konci snímku emulace, nejvýš
   o 20 ms později než na kartě.
@@ -608,8 +660,19 @@ Firmware 0.26:
   i obsah své paměti za bufferem parametrů; emulátor pošle stejný počet
   bajtů, ale místo paměti za bufferem 00h (co karta za bufferem má,
   neznáme).
-- RTCSETD a RTCSETT s hodnotou, kterou hodiny neumí (rok mimo 2000 až 2099,
-  měsíc, den nebo hodina mimo rozsah), hodiny nezmění.
+- RTCSETD a RTCSETT hodnoty nekontrolují (kontrola s chybou 2 je od 0.27)
+  a hodiny karty je přijmou jako karta: rok se uloží jako `rok - 20`
+  v jednom bajtu (1980 až 1999 přeteče, RTCGETD pak vrátí 2076 až 2095),
+  den, měsíc a čas jako BCD oříznuté na šířku polí hodin (den 45 -> 05,
+  minuta 99 -> 19); RTCSETD vynuluje den v týdnu. S neplatnou hodnotou
+  (31.02., 32.01., 24:59:58, 23:59:60, ...) hodiny počítají dál jako na kartě
+  (31.02. -> 01.03., 32.01. -> 33.01., 31.13. -> 01.14., 24:59:59 -> 25:00:00,
+  23:59:60 -> 23:59:61): pole přeteče jen ze své poslední platné hodnoty,
+  jinak se zvýší o 1. Změřeno deset takových přechodů; co měřením pokryté
+  není (např. 30.02., desítky větší než šířka pole), je model emulátoru.
+  Neplatný čas se počítá od nastavení podle času počítače (se záznamem vstupů
+  podle emulovaného času) a drží se ve stavu karty (snapshot); den v týdnu
+  žádný příkaz 0.26 nevrací.
 - Výměna strany Quick Disku s cestou obrazu delší než 31 znaků: 0.26 si
   přepíše paměť (chyba opravená ve 0.37), emulátor se chová jako 0.37.
 - RAM disk karty obsluhuje RAM disk MZ-1R18 emulátoru: zápis adresy na

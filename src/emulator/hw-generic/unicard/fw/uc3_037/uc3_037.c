@@ -89,12 +89,66 @@ static int uc3_037_available_on ( int platform_numeric ) {
 static int s_fd0disabled = -1;
 
 
+/**
+ * @brief Změřené čekání karty na portech 50h a 51h v desetinách taktu T (0.37, MZ-800 PAL).
+ *
+ * Průměr T navíc proti portu bez zařízení (13h) přes 65 536 přístupů, měřil
+ * vývojář firmwaru (mail 2026-12-08, program IOWAIT 1.0, přílohy v
+ * emu-experiments `archive/unicard-fw037/research/martin-2026-12-08/`): IN 50h
+ * 29,5, IN 51h 33,6, OUT 50h 3,0, OUT 51h 23,6. Index: (addr & 1) | (is_write << 1).
+ * Zrcadla 52h a 53h jako 50h a 51h [neověřeno: měřené byly jen 50h a 51h;
+ * firmware 52h a 53h obsluhuje stejnou funkcí, `main.c` `IORDPortListAdd`].
+ * Rozptyl jednotlivých přístupů neuveden; emulátor dává celé takty
+ * s akumulátorem zlomku (uc3_037_port_wait()).
+ */
+static const uint16_t c_uc3_037_wait_tenths[4] = {
+    295,    /* IN 50h (stav) */
+    336,    /* IN 51h (data) */
+    30,     /* OUT 50h (příkaz, STSR) */
+    236     /* OUT 51h (data) */
+};
+
+
+/**
+ * @brief Akumulátory zlomku taktu pro čekání karty (desetiny T, 0 až 9), po jednom pro každý druh přístupu.
+ *
+ * Invariant: každá položka < 10. Stav karty: nuluje se při zapnutí karty,
+ * ukládá se do bloku stavu (snapshot, krok zpět, otisk stavu), aby přehrání
+ * záznamu dalo stejné délky přístupů. Jen emu vlákno.
+ */
+static uint8_t s_wait_acc[4];
+
+
+/**
+ * @brief Čekací takty přístupu procesoru na port karty (st_UNICARD_FW_DESC.port_wait).
+ *
+ * Deterministicky: celé takty průměru a k nim jeden takt navíc pokaždé, když
+ * akumulátor desetin daného druhu přístupu přeteče přes 10. Průměr přes N
+ * přístupů se od změřeného liší nejvýš o 1 T / N.
+ * @param addr Port karty (52h a 53h jako 50h a 51h).
+ * @param is_write 1 = OUT, 0 = IN.
+ * @return Celé takty T navíc.
+ */
+static unsigned uc3_037_port_wait ( en_UNICARD_FW_ADDR addr, int is_write ) {
+    const unsigned i = ( (unsigned) addr & 1u ) | ( is_write ? 2u : 0u );
+    unsigned t = c_uc3_037_wait_tenths[i] / 10u;
+    unsigned acc = s_wait_acc[i] + c_uc3_037_wait_tenths[i] % 10u;
+    if ( acc >= 10u ) {
+        acc -= 10u;
+        t++;
+    }
+    s_wait_acc[i] = (uint8_t) acc;
+    return t;
+}
+
+
 /** @brief Připojení karty = zapnutí karty: repozitář, jednotky podle cfg (E4b), zavaděč SROM podle stavu SD, řadič FDC (emu_FDC_Init). */
 static void uc3_037_connect ( void ) {
     uc3_037_repo_power_on ( );
     uc3_037_repo_units_power_on ( );
     uc3_037_srom_power_on ( uc3_037_repo_sd_ready ( ) );
     g_atomic_int_set ( &s_fd0disabled, -1 );
+    memset ( s_wait_acc, 0, sizeof ( s_wait_acc ) );
 }
 
 
@@ -302,14 +356,19 @@ static int uc3_037_runtime_is_mine ( const char *unimgr_dir ) {
  * položky tabulky DNS), 8 od E7b-5 (svazek cloud: - požadavek, rozbor
  * odpovědi, text výpisu a spojení se serverem; v repozitáři fáze CLOUDWAIT,
  * cíl stahování a proud výpisu), 9 od E7b-6 (NTP: text TIMEZONE, server,
- * pokusy, čas pokusu, adresa serveru).
- * Starší bloky (nevydané) se odmítnou a karta dostane stav po zapnutí.
+ * pokusy, čas pokusu, adresa serveru; vydáno ve 2.0.8), 10 od T1 mutantu
+ * unicard-timing (na konci akumulátory čekání karty s_wait_acc).
+ * Blok verze 9 (2.0.8) se načte a akumulátory dostanou 0; starší bloky
+ * (nevydané) se odmítnou a karta dostane stav po zapnutí.
  */
-#define UC3_037_STATE_VERSION   9
+#define UC3_037_STATE_VERSION   10
+
+/** @brief Nejstarší verze bloku stavu, kterou modul ještě načte (vydaná ve 2.0.8). */
+#define UC3_037_STATE_VERSION_MIN   9
 
 
 /**
- * @brief Uloží stav karty: repozitář, síť, zavaděč SROM, `fd0disabled`.
+ * @brief Uloží stav karty: repozitář, síť, zavaděč SROM, `fd0disabled`, akumulátory čekání karty.
  * @param out Výstup.
  */
 static void uc3_037_state_save ( GByteArray *out ) {
@@ -319,6 +378,7 @@ static void uc3_037_state_save ( GByteArray *out ) {
     uc3_037_srom_state_save ( out );
     const int fd0 = g_atomic_int_get ( &s_fd0disabled );
     unicard_state_put_u8 ( out, ( fd0 < 0 ) ? 0xFF : (uint8_t) fd0 );
+    for ( unsigned i = 0; i < 4; i++ ) unicard_state_put_u8 ( out, s_wait_acc[i] );
 }
 
 
@@ -329,6 +389,7 @@ static void uc3_037_power_on_nowrite ( void ) {
     uc3_037_repo_power_on_nowrite ( );
     uc3_037_srom_power_on ( uc3_037_repo_sd_ready ( ) );
     g_atomic_int_set ( &s_fd0disabled, -1 );
+    memset ( s_wait_acc, 0, sizeof ( s_wait_acc ) );
 }
 
 
@@ -348,7 +409,8 @@ static int uc3_037_state_load ( const uint8_t *data, size_t len ) {
     }
     st_UNICARD_STATE_R r;
     unicard_state_reader_init ( &r, data, len );
-    if ( unicard_state_get_u8 ( &r ) != UC3_037_STATE_VERSION ) {
+    const uint8_t version = unicard_state_get_u8 ( &r );
+    if ( ( version < UC3_037_STATE_VERSION_MIN ) || ( version > UC3_037_STATE_VERSION ) ) {
         uc3_037_power_on_nowrite ( );
         return -1;
     }
@@ -358,6 +420,12 @@ static int uc3_037_state_load ( const uint8_t *data, size_t len ) {
         uc3_037_srom_state_load ( &r );
         uint8_t fd0 = unicard_state_get_u8 ( &r );
         g_atomic_int_set ( &s_fd0disabled, ( fd0 == 0xFF ) ? -1 : (int) fd0 );
+        if ( version >= 10 ) {
+            for ( unsigned i = 0; i < 4; i++ ) {
+                const uint8_t a = unicard_state_get_u8 ( &r );
+                s_wait_acc[i] = ( a < 10 ) ? a : 0;
+            }
+        }
     }
     if ( res < 0 || r.err ) {
         uc3_037_power_on_nowrite ( );
@@ -404,4 +472,5 @@ const st_UNICARD_FW_DESC g_unicard_fw_uc3_037 = {
     .qd_wr5b = uc3_037_repo_qd_wr5b,
     .frame = uc3_037_repo_frame,
     .rkey_shell = uc3_037_repo_rkey_shell,
+    .port_wait = uc3_037_port_wait,
 };

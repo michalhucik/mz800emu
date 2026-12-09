@@ -312,6 +312,44 @@ static bool_t g_rtc_set_date;
 static gint64 s_rtc_offset_s;
 
 
+/**
+ * @brief Registry kalendáře RTC STM32F4 karty (RTC_TR a RTC_DR po bajtech, BCD), když drží neplatný čas.
+ *
+ * Firmware 0.26 RTCSETD a RTCSETT nekontroluje (kontrola s chybou 2 je od
+ * 0.27) a RTC čip vše přijme a počítá dál (měření vývojáře firmwaru, mail
+ * 2026-12-08). Platné datum a čas emulátor dál drží jako posun
+ * s_rtc_offset_s proti hodinám hostitele (`raw` = 0); hodnota, kterou kalendář
+ * nemá (31.02., 32.01., 24:59:58, ...), se drží v registrech (`raw` = 1)
+ * a počítá se po sekundách modelem rtc_tick().
+ *
+ * Invarianty pro `raw` = 1: `sec` a `min` jsou bajty TR & 7Fh, `hour` je bajt
+ * TR & 7Fh (bit 6 = PM), `date` bajt DR & 3Fh, `month_wd` bajt 1 registru DR
+ * (bity 0 až 4 měsíc MT/MU, bity 5 až 7 den v týdnu WDU), `year` bajt 2
+ * registru DR; `ref` je čas unicard_read_rtc_utc(), ke kterému registry platí.
+ * Pro `raw` = 0 ostatní položky nemají význam. Hodiny karty jsou zálohované
+ * baterií: zapnutí karty stav nemění (jako s_rtc_offset_s). Jen emu vlákno.
+ */
+static struct {
+    int raw;            /**< 0 = hodiny hostitele + s_rtc_offset_s, 1 = registry níže. */
+    uint8_t sec;        /**< Sekundy (BCD, ST:SU). */
+    uint8_t min;        /**< Minuty (BCD, MNT:MNU). */
+    uint8_t hour;       /**< Hodiny (BCD, HT:HU) a bit 6 PM. */
+    uint8_t date;       /**< Den (BCD, DT:DU). */
+    uint8_t month_wd;   /**< Měsíc (BCD, MT:MU) a den v týdnu v bitech 5 až 7. */
+    uint8_t year;       /**< Rok od 2000 (BCD, YT:YU). */
+    int64_t ref;        /**< unicard_read_rtc_utc() v okamžiku platnosti registrů. */
+} s_rtc;
+
+
+/**
+ * @brief Šel při zapnutí karty otevřít kořen SD (main.c 0.26 `f_opendir(&Dir, "/")`)?
+ *
+ * Kopie vzoru modulu 0.37 (moduly nesdílejí kód). Odvozeno z obsahu SD na
+ * hostiteli při zapnutí karty a při načtení stavu, do bloku stavu se neukládá.
+ */
+static int s_sd_ready = 0;
+
+
 
 /* ------------------------------------------------------------------------
  * Sestavení firmwaru podle stroje (version.h, version.c)
@@ -359,26 +397,186 @@ static GDateTime* rtc_now ( void ) {
 }
 
 
-/** @brief GET_FATTIME karty (diskio.c get_fattime z RTC). @param fd Datum. @param ft Čas. */
-static void rtc_fattime ( uint16_t *fd, uint16_t *ft ) {
-    GDateTime *dt = rtc_now ( );
-    if ( !dt ) {
-        *fd = ( 1 << 5 ) | 1;
-        *ft = 0;
-        return;
+/**
+ * @brief RTC_ByteToBcd2 (stm32f4xx_rtc.c 0.26): převod na BCD bez kontroly.
+ *
+ * Desítky se počítají odečítáním, takže hodnota nad 99 dá desítky nad 9
+ * a horní bity se ztratí převodem na uint8_t (236 -> 76h, 255 -> 95h).
+ * @param v Hodnota.
+ * @return Bajt BCD.
+ */
+static uint8_t rtc_byte_to_bcd2 ( uint8_t v ) {
+    uint8_t hi = 0;
+    while ( v >= 10 ) {
+        hi++;
+        v = (uint8_t) ( v - 10 );
     }
-    int y = g_date_time_get_year ( dt );
-    *fd = (uint16_t) ( ( ( ( y - 1980 ) & 0x7F ) << 9 ) | ( g_date_time_get_month ( dt ) << 5 ) | g_date_time_get_day_of_month ( dt ) );
-    *ft = (uint16_t) ( ( g_date_time_get_hour ( dt ) << 11 ) | ( g_date_time_get_minute ( dt ) << 5 ) | ( g_date_time_get_second ( dt ) >> 1 ) );
-    g_date_time_unref ( dt );
+    return (uint8_t) ( ( hi << 4 ) | v );
 }
 
 
 /**
- * @brief Nastaví hodiny karty na zadané datum a čas (RTC_SetDate / RTC_SetTime).
+ * @brief RTC_Bcd2ToByte (stm32f4xx_rtc.c 0.26): desítky * 10 + jednotky bez kontroly.
+ * @param v Bajt BCD.
+ * @return Hodnota.
+ */
+static uint8_t rtc_bcd2_to_byte ( uint8_t v ) {
+    return (uint8_t) ( ( ( v & 0xF0 ) >> 4 ) * 10 + ( v & 0x0F ) );
+}
+
+
+/**
+ * @brief Přičte 1 k poli BCD (čítač RTC bez přenosu do vyššího pole).
  *
- * Odchylka: emulátor hodiny karty nedrží, mění posun proti hostiteli.
- * Neplatné datum (g_date_time_new vrátí NULL) hodiny nemění.
+ * Jednotky 9 (a hodnoty nad 9, které z RTC_ByteToBcd2 nevzniknou) přejdou na 0
+ * s přenosem do desítek; výsledek se ořízne na šířku pole [neověřeno: chování
+ * čítače, když desítky přetečou šířku pole; tabulka měření to nepokrývá].
+ * @param v Pole BCD.
+ * @param mask Šířka pole (např. 7Fh pro sekundy).
+ * @return Nová hodnota pole.
+ */
+static uint8_t rtc_bcd_inc ( uint8_t v, uint8_t mask ) {
+    uint8_t u = v & 0x0F;
+    uint8_t t = (uint8_t) ( v >> 4 );
+    if ( u >= 9 ) {
+        u = 0;
+        t++;
+    } else {
+        u++;
+    }
+    return (uint8_t) ( ( ( t << 4 ) | u ) & mask );
+}
+
+
+/**
+ * @brief Jedna sekunda kalendáře RTC v registrech s_rtc (model čítače, hypotéza podle měření).
+ *
+ * Nejjednodušší model, který splní všech deset přechodů změřených vývojářem
+ * firmwaru (mail 2026-12-08, 0.26, nastaveno ...:58, čteno o 3 s později):
+ * pole přetéká jen ze své poslední platné hodnoty (sekundy a minuty 59,
+ * hodiny 23, měsíc 12, rok 99), jinak se jen zvýší o 1 v BCD (60 -> 61,
+ * 24 -> 25, 32 -> 33, 00 -> 01, 13 -> 14). Den přetéká na 01 s přenosem do
+ * měsíce, když je 31, nebo 30 v dubnu, červnu, září a listopadu, nebo v únoru
+ * 29, nebo 28 v nepřestupném roce (31.02. -> 01.03., 31.13. -> 01.14.,
+ * 31.00. -> 01.01.). Den v týdnu jde o půlnoci 0 -> 1 (změřeno), 7 -> 1
+ * a ostatní +1 [neověřeno]. Neověřeno je i vše, co tabulka nepokrývá: 30.02.
+ * (model: 31.02.), přestupný rok s neplatnými číslicemi, bit PM ve 24hodinovém
+ * režimu (model ho nechá a nepočítá s ním).
+ */
+static void rtc_tick ( void ) {
+    if ( s_rtc.sec != 0x59 ) {
+        s_rtc.sec = rtc_bcd_inc ( s_rtc.sec, 0x7F );
+        return;
+    }
+    s_rtc.sec = 0x00;
+    if ( s_rtc.min != 0x59 ) {
+        s_rtc.min = rtc_bcd_inc ( s_rtc.min, 0x7F );
+        return;
+    }
+    s_rtc.min = 0x00;
+    const uint8_t pm = s_rtc.hour & 0x40;
+    const uint8_t h = s_rtc.hour & 0x3F;
+    if ( h != 0x23 ) {
+        s_rtc.hour = (uint8_t) ( pm | rtc_bcd_inc ( h, 0x3F ) );
+        return;
+    }
+    s_rtc.hour = pm;
+    /* půlnoc: den v týdnu, den, měsíc, rok */
+    uint8_t wd = (uint8_t) ( ( s_rtc.month_wd >> 5 ) & 0x07 );
+    wd = ( wd >= 7 ) ? 1 : (uint8_t) ( wd + 1 );
+    uint8_t mon = s_rtc.month_wd & 0x1F;
+    const uint8_t d = s_rtc.date & 0x3F;
+    const int leap = ( rtc_bcd2_to_byte ( s_rtc.year ) % 4 ) == 0;
+    const int end = ( d == 0x31 )
+        || ( ( d == 0x30 ) && ( mon == 0x04 || mon == 0x06 || mon == 0x09 || mon == 0x11 ) )
+        || ( ( mon == 0x02 ) && ( ( d == 0x29 ) || ( ( d == 0x28 ) && !leap ) ) );
+    if ( !end ) {
+        s_rtc.date = rtc_bcd_inc ( d, 0x3F );
+    } else {
+        s_rtc.date = 0x01;
+        if ( mon != 0x12 ) {
+            mon = rtc_bcd_inc ( mon, 0x1F );
+        } else {
+            mon = 0x01;
+            s_rtc.year = ( s_rtc.year == 0x99 ) ? 0x00 : rtc_bcd_inc ( s_rtc.year, 0xFF );
+        }
+    }
+    s_rtc.month_wd = (uint8_t) ( ( wd << 5 ) | mon );
+}
+
+
+/**
+ * @brief Aktuální registry RTC karty (RTC_GetTime, RTC_GetDate) do s_rtc.
+ *
+ * `raw` = 1: dopočítá sekundy od `ref` po jedné (rtc_tick()) a posune `ref`;
+ * když čas hostitele (záznam: emulovaný čas) couvl, registry stojí.
+ * `raw` = 0: registry z hodin hostitele + posun (den v týdnu 0 - u platného
+ * času ho emulátor nemodeluje, žádný příkaz 0.26 ho nevrací).
+ * @post Položky sec až year platí pro tuto chvíli.
+ */
+static void rtc_regs_now ( void ) {
+    if ( s_rtc.raw ) {
+        const int64_t now = unicard_read_rtc_utc ( );
+        while ( s_rtc.ref < now ) {
+            rtc_tick ( );
+            s_rtc.ref++;
+        }
+        return;
+    }
+    GDateTime *dt = rtc_now ( );
+    int y = 2000, mo = 1, d = 1, h = 0, mi = 0, se = 0;
+    if ( dt ) {
+        y = g_date_time_get_year ( dt );
+        mo = g_date_time_get_month ( dt );
+        d = g_date_time_get_day_of_month ( dt );
+        h = g_date_time_get_hour ( dt );
+        mi = g_date_time_get_minute ( dt );
+        se = g_date_time_get_second ( dt );
+        g_date_time_unref ( dt );
+    }
+    s_rtc.sec = rtc_byte_to_bcd2 ( (uint8_t) se );
+    s_rtc.min = rtc_byte_to_bcd2 ( (uint8_t) mi );
+    s_rtc.hour = rtc_byte_to_bcd2 ( (uint8_t) h );
+    s_rtc.date = rtc_byte_to_bcd2 ( (uint8_t) d );
+    s_rtc.month_wd = rtc_byte_to_bcd2 ( (uint8_t) mo );
+    /* RTC drží jen rok 00 až 99 (2099 -> 2000); posun může dát i jiné století */
+    s_rtc.year = rtc_byte_to_bcd2 ( (uint8_t) ( ( ( y - 2000 ) % 100 + 100 ) % 100 ) );
+}
+
+
+/**
+ * @brief Hodnoty RTC_GetDate a RTC_GetTime ve formátu BIN (bez kontroly), jak je vidí firmware.
+ * @param out Výstup: [0] den, [1] měsíc, [2] rok od 2000, [3] hodina, [4] minuta, [5] sekunda.
+ */
+static void rtc_get_bin ( uint8_t out[6] ) {
+    rtc_regs_now ( );
+    out[0] = rtc_bcd2_to_byte ( s_rtc.date & 0x3F );
+    out[1] = rtc_bcd2_to_byte ( s_rtc.month_wd & 0x1F );
+    out[2] = rtc_bcd2_to_byte ( s_rtc.year );
+    out[3] = rtc_bcd2_to_byte ( s_rtc.hour & 0x3F );
+    out[4] = rtc_bcd2_to_byte ( s_rtc.min & 0x7F );
+    out[5] = rtc_bcd2_to_byte ( s_rtc.sec & 0x7F );
+}
+
+
+/**
+ * @brief GET_FATTIME karty (diskio.c get_fattime 0.26 z RTC_GetDate a RTC_GetTime).
+ * @param fd Datum. @param ft Čas.
+ */
+static void rtc_fattime ( uint16_t *fd, uint16_t *ft ) {
+    uint8_t v[6];
+    rtc_get_bin ( v );
+    const uint8_t mo = ( v[1] & 0x10 ) ? (uint8_t) ( ( v[1] & 0x0F ) + 10 ) : v[1];
+    *fd = (uint16_t) ( ( ( ( v[2] - 1980 + 2000 ) & 0x7F ) << 9 ) | ( ( mo & 0x0F ) << 5 ) | ( v[0] & 0x1F ) );
+    *ft = (uint16_t) ( ( ( v[3] & 0x1F ) << 11 ) | ( ( v[4] & 0x3F ) << 5 ) | ( ( v[5] & 0x3E ) >> 1 ) );
+}
+
+
+/**
+ * @brief Nastaví posun hodin karty proti hostiteli na zadané platné datum a čas.
+ *
+ * Odchylka: emulátor hodiny karty s platným časem nedrží, mění posun proti
+ * hostiteli. Neplatné datum (g_date_time_new vrátí NULL) posun nemění.
  * @param y Rok. @param mo Měsíc. @param d Den. @param h Hodina. @param mi Minuta. @param s Sekunda.
  */
 static void rtc_set ( int y, int mo, int d, int h, int mi, int s ) {
@@ -777,13 +975,34 @@ static void do_cmdUSARTBPS ( uint8_t cmd_phase ) {
 
 
 /**
- * @brief do_cmdRTCSET 0.26 (RTCSETD, RTCSETT) bez kontroly hodnot.
+ * @brief Jsou registry s_rtc platné datum a čas kalendáře (BCD číslice, rozsahy, den v měsíci)?
+ * @return 1 ano (lze je držet jako posun proti hostiteli), 0 ne.
+ */
+static int rtc_regs_valid ( void ) {
+    const uint8_t f[6] = { s_rtc.sec, s_rtc.min, (uint8_t) ( s_rtc.hour & 0x3F ), (uint8_t) ( s_rtc.date & 0x3F ),
+                           (uint8_t) ( s_rtc.month_wd & 0x1F ), s_rtc.year };
+    for ( unsigned i = 0; i < 6; i++ ) {
+        if ( ( ( f[i] & 0x0F ) > 9 ) || ( ( f[i] >> 4 ) > 9 ) ) return 0;
+    }
+    if ( s_rtc.hour & 0x40 ) return 0;
+    const int se = rtc_bcd2_to_byte ( f[0] ), mi = rtc_bcd2_to_byte ( f[1] ), h = rtc_bcd2_to_byte ( f[2] );
+    const int d = rtc_bcd2_to_byte ( f[3] ), mo = rtc_bcd2_to_byte ( f[4] ), y = 2000 + rtc_bcd2_to_byte ( f[5] );
+    if ( se > 59 || mi > 59 || h > 23 || mo < 1 || mo > 12 || d < 1 ) return 0;
+    return d <= g_date_get_days_in_month ( (GDateMonth) mo, (GDateYear) y );
+}
+
+
+/**
+ * @brief do_cmdRTCSET 0.26 (RTCSETD, RTCSETT) bez kontroly hodnot, jako RTC_SetDate / RTC_SetTime ve formátu BIN.
  *
- * Rok: RTC_Year = bajt + 1980 - 2000 jako uint8_t (rok před 2000 přeteče).
- * Odchylka: hodnoty, které RTC STM32 neumí (rok mimo 2000 až 2099, měsíc,
- * den, hodina mimo rozsah), hodiny v emulátoru nezmění [neověřeno: co RTC
- * s takovým zápisem udělá (StdPeriph převede na BCD bez kontroly)].
- * Výsledek je vždy OK.
+ * Datum: rok `bajt + 1980 - 2000` jako uint8_t (1980 až 1999 přeteče na 236 až
+ * 255), den v týdnu 0; měsíc s bitem 4 StdPeriph upraví na `(m & ~10h) + 0Ah`;
+ * hodnoty jdou přes RTC_ByteToBcd2 a do RTC_DR s maskou 00FFFF3Fh (den 6 bitů,
+ * vyšší bity BCD měsíce padnou do dne v týdnu). Čas: RTC_TR s maskou 007F7F7Fh
+ * (minuta 99 -> 19h). Platný výsledek se drží jako posun proti hostiteli,
+ * neplatný v registrech (s_rtc, rtc_tick()). Ověřeno měřením vývojáře firmwaru
+ * (mail 2026-12-08): rok 1999 -> 2095, 1980 -> 2076, den 45 -> 05, minuta 99 -> 19,
+ * 31.02. čte karta jako 31.02. Výsledek je vždy OK.
  * @param cmd_phase Fáze.
  */
 static void do_cmdRTCSET ( uint8_t cmd_phase ) {
@@ -792,20 +1011,27 @@ static void do_cmdRTCSET ( uint8_t cmd_phase ) {
         InputParams ( cmd_phase, 0 );
     } else {
         MZFrepo.cmd_phase = phsDONE;
-        GDateTime *now = rtc_now ( );
-        if ( now ) {
-            const uint8_t *b = MZFrepo.buf_byte;
-            if ( g_rtc_set_date ) {
-                uint8_t rtc_year = (uint8_t) ( b[2] + 1980 - 2000 );
-                if ( rtc_year <= 99 ) {
-                    rtc_set ( 2000 + rtc_year, b[1], b[0],
-                              g_date_time_get_hour ( now ), g_date_time_get_minute ( now ), g_date_time_get_second ( now ) );
-                }
-            } else if ( ( b[0] < 24 ) && ( b[1] < 60 ) && ( b[2] < 60 ) ) {
-                rtc_set ( g_date_time_get_year ( now ), g_date_time_get_month ( now ), g_date_time_get_day_of_month ( now ),
-                          b[0], b[1], b[2] );
-            }
-            g_date_time_unref ( now );
+        const uint8_t *b = MZFrepo.buf_byte;
+        rtc_regs_now ( );
+        if ( g_rtc_set_date ) {
+            uint8_t mo = b[1];
+            if ( mo & 0x10 ) mo = (uint8_t) ( ( mo & (uint8_t) ~0x10 ) + 0x0A );
+            s_rtc.date = rtc_byte_to_bcd2 ( b[0] ) & 0x3F;
+            s_rtc.month_wd = rtc_byte_to_bcd2 ( mo );       /* RTC_WeekDay 0 */
+            s_rtc.year = rtc_byte_to_bcd2 ( (uint8_t) ( b[2] + 1980 - 2000 ) );
+        } else {
+            s_rtc.hour = rtc_byte_to_bcd2 ( b[0] ) & 0x7F;
+            s_rtc.min = rtc_byte_to_bcd2 ( b[1] ) & 0x7F;
+            s_rtc.sec = rtc_byte_to_bcd2 ( b[2] ) & 0x7F;
+        }
+        if ( rtc_regs_valid ( ) ) {
+            s_rtc.raw = 0;
+            rtc_set ( 2000 + rtc_bcd2_to_byte ( s_rtc.year ), rtc_bcd2_to_byte ( s_rtc.month_wd & 0x1F ),
+                      rtc_bcd2_to_byte ( s_rtc.date ), rtc_bcd2_to_byte ( s_rtc.hour ),
+                      rtc_bcd2_to_byte ( s_rtc.min ), rtc_bcd2_to_byte ( s_rtc.sec ) );
+        } else {
+            s_rtc.raw = 1;
+            s_rtc.ref = unicard_read_rtc_utc ( );
         }
         MZFrepo.sts_err = false;
     }
@@ -2202,26 +2428,17 @@ static void emu_MZFREPO_write ( int i_addroffset, uint8_t io_data ) {
             break;
         case cmdRTCGETD:
         case cmdRTCGETT: {
-            GDateTime *dt = rtc_now ( );
-            int y = 2000, mo = 1, d = 1, h = 0, mi = 0, s = 0;
-            if ( dt ) {
-                y = g_date_time_get_year ( dt );
-                mo = g_date_time_get_month ( dt );
-                d = g_date_time_get_day_of_month ( dt );
-                h = g_date_time_get_hour ( dt );
-                mi = g_date_time_get_minute ( dt );
-                s = g_date_time_get_second ( dt );
-                g_date_time_unref ( dt );
-            }
+            uint8_t v[6];
+            rtc_get_bin ( v );
             if ( MZFrepo.cmd == cmdRTCGETD ) {
-                /* RTC_Year = rok - 2000 (0-99); výstup RTC_Year - 1980 + 2000 */
-                MZFrepo.buf_byte[0] = (uint8_t) d;
-                MZFrepo.buf_byte[1] = (uint8_t) mo;
-                MZFrepo.buf_byte[2] = (uint8_t) ( ( y - 2000 ) - 1980 + 2000 );
+                /* RTC_GetDate BIN; měsíc s bitem 4 jako firmware; výstup RTC_Year - 1980 + 2000 */
+                MZFrepo.buf_byte[0] = v[0];
+                MZFrepo.buf_byte[1] = ( v[1] & 0x10 ) ? (uint8_t) ( ( v[1] & 0x0F ) + 10 ) : v[1];
+                MZFrepo.buf_byte[2] = (uint8_t) ( v[2] - 1980 + 2000 );
             } else {
-                MZFrepo.buf_byte[0] = (uint8_t) h;
-                MZFrepo.buf_byte[1] = (uint8_t) mi;
-                MZFrepo.buf_byte[2] = (uint8_t) s;
+                MZFrepo.buf_byte[0] = v[3];
+                MZFrepo.buf_byte[1] = v[4];
+                MZFrepo.buf_byte[2] = v[5];
             }
             MZFrepo.buf = MZFrepo.buf_byte;
             MZFrepo.buf_count = 3;
@@ -2475,7 +2692,14 @@ static void repo_power_on_init ( void ) {
     MZFrepo.buf = s_flash0;
 
     st_UNICARD_FF_PARAMS par = { FF_MAX_LFN, 852 };
-    unicard_ff_mount ( &g_vol, unicard_get_sd_root_dirpath ( ), &par, rtc_fattime );
+    /* main.c 0.26: `if (!f_opendir(&Dir, "/"))` rozhoduje o odposlechu D2h, D3h, D4h a D7h */
+    s_sd_ready = 0;
+    if ( FR_OK == unicard_ff_mount ( &g_vol, unicard_get_sd_root_dirpath ( ), &par, rtc_fattime ) ) {
+        st_UNICARD_FF_DIR root;
+        memset ( &root, 0, sizeof ( root ) );
+        if ( FR_OK == unicard_ff_opendir ( &g_vol, &root, "/" ) ) s_sd_ready = 1;
+        unicard_ff_closedir ( &root );
+    }
     /* INI_init (sekce [NETWORK]), ETH_filecfg, LwIP_Init, emu_dns_init */
     uc3_026_net_power_on ( &g_vol );
 
@@ -2488,6 +2712,11 @@ static void repo_power_on_init ( void ) {
     MZFrepo.sts_err = true;
     MZFrepo.cmd = cmdRESET;
     do_cmdRESET ( );
+}
+
+
+int uc3_026_repo_sd_ready ( void ) {
+    return s_sd_ready;
 }
 
 
@@ -2783,4 +3012,36 @@ int uc3_026_repo_state_load ( st_UNICARD_STATE_R *r ) {
     s_qdc.nomedia = nomedia;
     if ( r->err ) return -1;
     return missing;
+}
+
+
+void uc3_026_repo_rtc_state_save ( GByteArray *out ) {
+    /* S platným časem (`raw` = 0) jsou registry jen pracovní kopie z posledního
+     * čtení hodin hostitele: do bloku jdou nuly, aby otisk stavu na čase čtení
+     * nezávisel. */
+    const int raw = s_rtc.raw;
+    unicard_state_put_u8 ( out, (uint8_t) raw );
+    unicard_state_put_u8 ( out, raw ? s_rtc.sec : 0 );
+    unicard_state_put_u8 ( out, raw ? s_rtc.min : 0 );
+    unicard_state_put_u8 ( out, raw ? s_rtc.hour : 0 );
+    unicard_state_put_u8 ( out, raw ? s_rtc.date : 0 );
+    unicard_state_put_u8 ( out, raw ? s_rtc.month_wd : 0 );
+    unicard_state_put_u8 ( out, raw ? s_rtc.year : 0 );
+    unicard_state_put_u64 ( out, raw ? (uint64_t) s_rtc.ref : 0 );
+}
+
+
+void uc3_026_repo_rtc_state_load ( st_UNICARD_STATE_R *r ) {
+    if ( !r ) {
+        memset ( &s_rtc, 0, sizeof ( s_rtc ) );
+        return;
+    }
+    s_rtc.raw = unicard_state_get_u8 ( r ) ? 1 : 0;
+    s_rtc.sec = unicard_state_get_u8 ( r );
+    s_rtc.min = unicard_state_get_u8 ( r );
+    s_rtc.hour = unicard_state_get_u8 ( r );
+    s_rtc.date = unicard_state_get_u8 ( r );
+    s_rtc.month_wd = unicard_state_get_u8 ( r );
+    s_rtc.year = unicard_state_get_u8 ( r );
+    s_rtc.ref = (int64_t) unicard_state_get_u64 ( r );
 }

@@ -2028,6 +2028,27 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # Unicard: čekací stavy portů 50h-53h, odposlech v 0.26, RTC 0.26 (pipe)
+    # -----------------------------------------------------------
+    # Podle měření vývojáře firmwaru (mail 2026-12-08): uc3 0.37 a 0.26
+    # prodlužují přístupy na porty karty (průměr přes akumulátor desetin T),
+    # 0.26 na MZ-700 a MZ-1500 prodlužuje odposlouchávané zápisy, RTC 0.26
+    # přijme neplatné hodnoty a počítá s nimi dál.
+    add_test(
+        NAME    mcp_unicard_timing
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_unicard_timing.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_unicard_timing PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_unicard_timing "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # MZ-800: vektor IM 2 bez Z80 PIO = poslední bajt na sběrnici (pipe)
     # -----------------------------------------------------------
     # Ověřovací program tests/data/im2_vector/im2_vector.mzf dal na skutečném

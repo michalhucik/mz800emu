@@ -165,6 +165,27 @@ extern "C" {
      */
     extern int uc3_026_repo_state_load ( st_UNICARD_STATE_R *r );
 
+    /**
+     * @brief Šel při posledním zapnutí karty otevřít kořen SD (main.c 0.26 `f_opendir(&Dir, "/")`)?
+     *
+     * Firmware podle toho odposlouchává zápisy na D2h, D3h, D4h a D7h.
+     * @return 1 ano, 0 ne.
+     */
+    extern int uc3_026_repo_sd_ready ( void );
+
+    /**
+     * @brief Připíše stav RTC karty, když drží neplatný čas (registry kalendáře, od verze bloku 9).
+     * @param out Výstup (připojuje).
+     */
+    extern void uc3_026_repo_rtc_state_save ( GByteArray *out );
+
+    /**
+     * @brief Obnoví stav RTC z bloku (po uc3_026_repo_state_load()).
+     * @param r Kurzor bloku; NULL = blok bez stavu RTC (verze 8, 2.0.8): RTC drží
+     *          platný čas jako posun proti hostiteli.
+     */
+    extern void uc3_026_repo_rtc_state_load ( st_UNICARD_STATE_R *r );
+
 
 #ifdef __cplusplus
 }

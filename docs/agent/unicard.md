@@ -86,6 +86,17 @@ step-back history (`expected_state_rev` and `on_history_change` are refused
 there). Raw JSONL: `unicard_rkey_status`; `unicard_rkey` itself needs codes
 or `clear: true`.
 
+## Wait states and clock (uc3 firmware)
+
+- Port accesses 50h-53h are longer than 11 T (`IN A,(n)` / `OUT (n),A`): 0.37 IN 50h +29.5, IN 51h +33.6,
+  OUT 50h +3.0, OUT 51h +23.6 T; 0.26 +20.1 / +22.0 / +2.1 / +18.5 T (measured averages; the emulator gives whole
+  T states with a fraction accumulator per kind of access, part of the card state). uc1: no wait states.
+- 0.26 on MZ-700 / MZ-1500 lengthens writes to snooped ports: listed ports of CCh-CFh and E0h-E3h, and D2h, D3h,
+  D4h, D7h (only with a readable SD) +1 T, E4h-E6h +2 T, F0h-F3h not modelled; 0.26 itself was not measured. See devices/unicard.md, section Wait states of the card.
+- Debugger accesses (`emu_io_read`, `emu_io_write`, `port[N]!`) are not lengthened.
+- 0.26 RTCSETD / RTCSETT accept invalid values like the card (e.g. 31.02. counts on to 01.03., 23:59:60 to 23:59:61);
+  for exact clock tests record input (`replay_record_start`): the clock then follows emulated time.
+
 ## Recording, snapshots, step back
 
 - The insertion is an input of the machine: an input recording stores it as

@@ -256,6 +256,10 @@ void port_write_cb(z80_t *cpu, uint16_t addr, uint8_t value, void *user_data)
 
     mzarch_main_insideop_iorq();
 
+    /* Karta Unicard s firmwarem, který zápis odposlouchává, ho prodlouží
+     * (uc3 0.26: st_UNICARD_FW_DESC.snoop_wait); bez karty nic. */
+    unicard_snoop_write_wait(addr);
+
     /* trace-suite: pre-set "unconnected" - viz mz800_iorq.c port_write_cb. */
     TRACELOG_IORQ_MARK_UNCONNECTED();
 

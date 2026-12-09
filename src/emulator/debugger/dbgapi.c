@@ -5605,7 +5605,11 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             p->value = g_mz700_cpu_ops.pread ( g_mzarch_main.cpu, p->port, NULL );
             devbus_debugger_access_end ( );
 #else
+            /* Přístup debuggeru: čekací takty karty Unicard (unicard.c,
+             * devbus_access_is_debugger()) se nepřičtou. */
+            devbus_debugger_access_begin ( );
             p->value = port_read_cb ( g_mzarch_main.cpu, p->port, NULL );
+            devbus_debugger_access_end ( );
 #endif
             rq->success = true;
             break;
@@ -5631,7 +5635,11 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             g_mz700_cpu_ops.pwrite ( g_mzarch_main.cpu, p->port, p->value, NULL );
             devbus_debugger_access_end ( );
 #else
+            /* Přístup debuggeru: čekací takty karty Unicard (unicard.c,
+             * devbus_access_is_debugger()) se nepřičtou. */
+            devbus_debugger_access_begin ( );
             port_write_cb ( g_mzarch_main.cpu, p->port, p->value, NULL );
+            devbus_debugger_access_end ( );
 #endif
             rq->success = true;
             break;

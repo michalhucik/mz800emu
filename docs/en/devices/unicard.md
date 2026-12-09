@@ -567,11 +567,71 @@ nothing. Blocked connections and lookups raise the event
 
 See [mcp-server/tools-overview.md](../mcp-server/tools-overview.md).
 
+## Wait states of the card
+
+The card holds the processor with the /WAIT signal until it has served an
+access. The emulator models this for the uc3 firmware after measurements by
+the firmware developer on a card in an MZ-800 PAL (average over 65,536
+accesses, T states more than on a port without a device):
+
+| Firmware | IN 50h (status) | IN 51h (data) | OUT 50h (command) | OUT 51h (data) |
+|----------|-----------------|---------------|-------------------|----------------|
+| 0.37 | 29.5 | 33.6 | 3.0 | 23.6 |
+| 0.26 | 20.1 | 22.0 | 2.1 | 18.5 |
+
+- The mirrors 52h and 53h wait like 50h and 51h (only 50h and 51h were
+  measured).
+- The real card answers depending on where it is in its main loop, so single
+  accesses differ in length. The emulator gives whole T states and adds up
+  the fraction separately for each of these four kinds of access; the
+  average over many accesses matches the table, and playing an input
+  recording or loading a snapshot gives the same lengths (the sum of the
+  fractions is part of the card state).
+- 0.26 is in the emulator for the MZ-700 and MZ-1500; it was not measured
+  there, the MZ-800 numbers apply (the firmware's main loop is the same,
+  according to the developer).
+- The uc1 firmware does not lengthen accesses (not measured).
+- Accesses from the debugger (MCP `emu_io_read` and `emu_io_write`,
+  `port[N]!` in a breakpoint condition) are not lengthened.
+
+On the MZ-700 and MZ-1500 the 0.26 firmware also lengthens writes to the
+ports it listens to (no change without the card, with other firmware and on
+other ports):
+
+| Machine | Ports |
+|---------|-------|
+| MZ-700 | CEh, CFh, E0h to E6h, F0h |
+| MZ-1500 | CCh, CEh, CFh, E1h, E3h to E6h, F0h, F1h |
+| both, when the card could read the SD root at power-on | D2h, D3h, D4h, D7h |
+
+- CCh to CFh, E0h to E3h and D2h, D3h, D4h, D7h: +1 T (the card releases
+  them at once; the firmware developer measured this with version 0.36 on
+  an MZ-800).
+- E4h to E6h: +2 T (the card releases them only after reading the data
+  from the bus).
+- F0h to F3h (palette, on the MZ-1500 also PCG): the card releases them
+  only after recalculating the palette, even later; not measured, the
+  emulator does not lengthen them.
+- These lengths were not measured with the 0.26 firmware. +2 T comes from
+  a measurement on an MZ-700 PAL with the card (`OUT (0E4h)` +2 T) that ran
+  with a much older card firmware (version unknown); on an MZ-1500, also
+  with older firmware, `OUT (0E4h)` gave +1 T.
+- Firmware 0.37 on the MZ-800 does not lengthen these writes (according to
+  the developer, since 0.37).
+
 ## Differences from the real card
 
 All firmware:
 
-- The card's wait states (/WAIT) are not modelled; commands finish at once.
+- Card commands (OPEN, CLOSE, SEEK, writing the byte that fills a page on
+  the SD, MOUNT, UNLINK, ...) finish at once; wait states are modelled only
+  for a single port access (see Wait states of the card). The real card
+  holds /WAIT during longer commands while it works with the SD, which
+  depends on the particular SD card and the state of the file system. For an
+  idea, from the firmware developer's measurements: 0.37 OPEN 2.6 to 4.9 ms,
+  CLOSE after a write 7 to 48 ms, a long SEEK in a 100 MB file 15 ms,
+  SETCONFIG 24 ms, UNLINK 6.8 ms; 0.26 OPEN 2.6 to 3.7 ms, the longest byte
+  of a write 11.7 ms, a long SEEK 16.7 ms. Uc1 not measured.
 - Times, attributes and free space come from the host's disk; the free
   space is reduced by the reserve `sd_min_free_mb`.
 - When the card disconnects and when the emulator exits, a write into a file
@@ -593,9 +653,9 @@ Firmware uc3 (0.37 and 0.26):
 - INTCALLER always returns 00h (the card reports there the interrupts of its
   floppy controller and serial line; the emulator's FDC controller serves the
   card's drives and the emulator has no serial line of the card).
-- The card's clock: RTCSETD and RTCSETT only change an offset against the
-  host's clock, which lasts until the emulator exits (the card has a
-  battery-backed clock).
+- The card's clock: a valid date and time from RTCSETD and RTCSETT only
+  change an offset against the host's clock, which lasts until the emulator
+  exits (the card has a battery-backed clock).
 - Network: the computer makes the connections and resolves the names (the
   card has no address of its own in the network). The card gets data from
   the network at the end of an emulation frame, at most 20 ms later than
@@ -673,8 +733,20 @@ Firmware 0.26:
   and also sends the contents of its memory past the parameter buffer; the
   emulator sends the same number of bytes, but 00h instead of the memory
   past the buffer (what the card has there is not known).
-- RTCSETD and RTCSETT with a value the clock cannot hold (a year outside
-  2000 to 2099, a month, day or hour out of range) do not change the clock.
+- RTCSETD and RTCSETT do not check the values (the check with error 2
+  came in 0.27) and the card's clock takes them as the card does: the year
+  is stored as `year - 20` in one byte (1980 to 1999 overflow, RTCGETD then
+  returns 2076 to 2095), the day, month and time as BCD cut to the width of
+  the clock fields (day 45 -> 05, minute 99 -> 19); RTCSETD clears the day
+  of the week. With an invalid value (31.02., 32.01., 24:59:58, 23:59:60,
+  ...) the clock goes on counting as on the card (31.02. -> 01.03.,
+  32.01. -> 33.01., 31.13. -> 01.14., 24:59:59 -> 25:00:00,
+  23:59:60 -> 23:59:61): a field overflows only from its last valid value,
+  otherwise it goes up by 1. Ten such transitions were measured; what the
+  measurement does not cover (e.g. 30.02., tens beyond the field width) is
+  the emulator's model. An invalid time counts from the setting by the host's
+  clock (with an input recording by the emulated time) and is kept in the
+  card state (snapshot); no 0.26 command returns the day of the week.
 - Changing the Quick Disk side with an image path longer than 31 characters:
   0.26 overwrites its own memory (a bug fixed in 0.37); the emulator behaves
   like 0.37.

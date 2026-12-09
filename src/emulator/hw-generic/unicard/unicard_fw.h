@@ -86,10 +86,10 @@ extern "C" {
      * Invarianty: `id` je v registru jedinečné a skládá se jen z malých
      * písmen, číslic, tečky a pomlčky; všechny ukazatele na funkce kromě
      * `write_ex`, `port_read`, `port_write`, `fdc_hide_drive_a`, `state_save`, `state_load`, `qd_wr5b`, `frame`,
-     * `rkey_shell` a `fallback_loader` jsou neprázdné; `state_save` a `state_load` jsou obě, nebo žádná. Popisovač je konstanta s dobou
+     * `rkey_shell`, `port_wait`, `snoop_wait` a `fallback_loader` jsou neprázdné; `state_save` a `state_load` jsou obě, nebo žádná. Popisovač je konstanta s dobou
      * života programu.
      *
-     * Vlákna: funkce read, write, write_ex, port_read, port_write, state_save, state_load, qd_wr5b, frame, rkey_shell, connect, disconnect, reset a runtime_*
+     * Vlákna: funkce read, write, write_ex, port_read, port_write, state_save, state_load, qd_wr5b, frame, rkey_shell, port_wait, snoop_wait, connect, disconnect, reset a runtime_*
      * volá jen emulátorové vlákno (nebo inicializace před jeho startem);
      * fdc_hide_drive_a i vlákno UI (pod device_state_lock()).
      */
@@ -342,6 +342,36 @@ extern "C" {
          * @return Počet kódů, které ve frontě čekají po operaci.
          */
         unsigned ( *rkey_shell ) ( int clear, const uint8_t *codes, size_t count, size_t *added, unsigned *capacity );
+
+        /**
+         * @brief Čekací takty přístupu procesoru na port karty 50h až 53h (signál /WAIT karty).
+         *
+         * Volitelné (NULL = karta přístup neprodlužuje; uc1 rev.60: neměřeno).
+         * Společná vrstva volá při každém přístupu procesoru na port, který
+         * karta obsluhuje (unicard_read_byte(), unicard_write_byte()), ne při
+         * přístupu debuggeru. Skutečná karta odpovídá podle místa v hlavní
+         * smyčce firmwaru, takže délka kolísá; modul vrací celé takty tak, aby
+         * průměr přes mnoho přístupů seděl se změřeným průměrem (akumulátor
+         * zlomku je stav modulu a patří do `state_save`, aby přehrání záznamu
+         * a snapshot dávaly stejné délky).
+         * @param addr Port karty (zrcadla jen s `mirror_ports`).
+         * @param is_write 1 = zápis (OUT), 0 = čtení (IN).
+         * @return Počet čekacích taktů T navíc proti portu bez zařízení.
+         */
+        unsigned ( *port_wait ) ( en_UNICARD_FW_ADDR addr, int is_write );
+
+        /**
+         * @brief Čekací takty zápisu procesoru na port mimo 50h až 53h, který firmware odposlouchává.
+         *
+         * Volitelné (NULL = odposlech zápis neprodlužuje). Volá ho obsluha
+         * portů stroje (unicard_snoop_write_wait()), jen s připojenou kartou
+         * a ne při přístupu debuggeru. Firmware uc3 0.26 až 0.36 drží /WAIT,
+         * dokud zápis ze seznamu odposlouchávaných portů neobslouží (sdělení
+         * vývojáře firmwaru, mail 2026-12-08).
+         * @param addr Celá adresa portu (A15 až A0).
+         * @return Počet čekacích taktů T navíc (0 = zápis karta neprodlužuje).
+         */
+        unsigned ( *snoop_wait ) ( uint16_t addr );
     } st_UNICARD_FW_DESC;
 
 

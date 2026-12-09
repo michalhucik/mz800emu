@@ -64,6 +64,8 @@
 #include "replay.h"
 #include "emulator/mzarch/mzarch_platform.h"
 #include "mzarch/mzarch.h"
+#include "libs/cpu-z80/z80.h"
+#include "hw-generic/devbus/devbus.h"
 #include "fdc/fdc.h"
 #include "fdc/fdc_fileid.h"
 #if CFG_HWEXT_HAVE_RAMDISK
@@ -1428,6 +1430,46 @@ en_UNICARD_FW_PORT unicard_port_write_ex ( uint16_t addr, uint8_t data ) {
 }
 
 
+/**
+ * @brief Přidá čekací takty karty do právě běžícího cyklu procesoru.
+ *
+ * Stejně jako čekací takt monitorové ROM (mz700_memory.c, mz1500_memory.c):
+ * z80_add_wait_states() a saturovaný součet v
+ * g_mzarch_main.instruction_wait_tstates (trace-suite). Čas GDG se tu
+ * nedorovnává; dorovná ho nejbližší synchronizace uvnitř instrukce nebo konec
+ * instrukce.
+ * @param tstates Počet taktů T (0 = nic).
+ * @pre Emu vlákno, uvnitř cyklu procesoru (ne přístup debuggeru).
+ */
+static void unicard_cpu_wait ( unsigned tstates ) {
+    if ( !tstates || !g_mzarch_main.cpu ) return;
+    z80_add_wait_states ( g_mzarch_main.cpu, (int) tstates );
+    uint64_t sum = (uint64_t) g_mzarch_main.instruction_wait_tstates + tstates;
+    g_mzarch_main.instruction_wait_tstates = ( sum > 0xFFFFFFFFu ) ? 0xFFFFFFFFu : (uint32_t) sum;
+}
+
+
+/**
+ * @brief Čekací takty přístupu na port karty podle modulu firmwaru (port_wait).
+ *
+ * Přístup debuggeru (devbus_access_is_debugger()) se neprodlužuje a stav
+ * akumulátoru modulu nemění.
+ * @param addr Port karty.
+ * @param is_write 1 = zápis, 0 = čtení.
+ */
+static void unicard_port_wait ( en_UNICARD_FW_ADDR addr, int is_write ) {
+    if ( !g_unicard.fw->port_wait || devbus_access_is_debugger ( ) ) return;
+    unicard_cpu_wait ( g_unicard.fw->port_wait ( addr, is_write ) );
+}
+
+
+void unicard_snoop_write_wait ( uint16_t addr ) {
+    if ( !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw || !g_unicard.fw->snoop_wait ) return;
+    if ( devbus_access_is_debugger ( ) ) return;
+    unicard_cpu_wait ( g_unicard.fw->snoop_wait ( addr ) );
+}
+
+
 GByteArray* unicard_state_blob ( void ) {
     if ( !UNICARD_TEST_IS_CONNECTED || !g_unicard.fw || !g_unicard.fw->state_save ) return NULL;
     GByteArray *out = g_byte_array_new ( );
@@ -1560,6 +1602,7 @@ void unicard_write_byte ( uint16_t port, uint8_t data ) {
             } else {
                 g_unicard.fw->write ( (en_UNICARD_FW_ADDR) ( ( port & 0xff ) - 0x50 ), data );
             };
+            unicard_port_wait ( (en_UNICARD_FW_ADDR) ( ( port & 0xff ) - 0x50 ), 1 );
             break;
         default:
             fprintf ( stderr, "%s():%d - Unsupported Unicard port 0x%02x\n", __func__, __LINE__, port );
@@ -1574,11 +1617,13 @@ uint8_t unicard_read_byte ( uint16_t port ) {
         case 0x50:
         case 0x51:
             ret = g_unicard.fw->read ( ( port & 0x01 ) ? UNICARD_FW_ADDR_DATA : UNICARD_FW_ADDR_CMD );
+            unicard_port_wait ( ( port & 0x01 ) ? UNICARD_FW_ADDR_DATA : UNICARD_FW_ADDR_CMD, 0 );
             break;
         case 0x52:
         case 0x53:
             if ( g_unicard.fw->mirror_ports ) {
                 ret = g_unicard.fw->read ( (en_UNICARD_FW_ADDR) ( ( port & 0xff ) - 0x50 ) );
+                unicard_port_wait ( (en_UNICARD_FW_ADDR) ( ( port & 0xff ) - 0x50 ), 0 );
             };
             break;
         default:

@@ -79,10 +79,106 @@ static int uc3_026_available_on ( int platform_numeric ) {
 }
 
 
-/** @brief Připojení karty = zapnutí karty: repozitář, jednotky podle cfg (FDD, Quick Disk, RAM disk). */
+/**
+ * @brief Změřené čekání karty na portech 50h a 51h v desetinách taktu T (0.26, MZ-800 PAL).
+ *
+ * Průměr T navíc proti portu bez zařízení (13h) přes 65 536 přístupů, měřil
+ * vývojář firmwaru na kartě s 0.26 přeloženou ze značky V0.26 pro MZ-800 (mail
+ * 2026-12-08, UCTEST a IOWAIT, přílohy v emu-experiments
+ * `archive/unicard-fw037/research/martin-2026-12-08/`): IN 50h 20,1, IN 51h 22,0,
+ * OUT 50h 2,1, OUT 51h 18,5. Index: (addr & 1) | (is_write << 1).
+ * Emulátor má 0.26 pro MZ-700 a MZ-1500; tam neměřeno, hlavní smyčka je podle
+ * vývojáře stejná [neověřeno]. Zrcadla 52h a 53h jako 50h a 51h [neověřeno:
+ * měřené byly jen 50h a 51h; firmware je obsluhuje stejně, `main.c`
+ * `IORDPortListAdd(4, "\x50\x51\x52\x53")`].
+ */
+static const uint16_t c_uc3_026_wait_tenths[4] = {
+    201,    /* IN 50h (stav) */
+    220,    /* IN 51h (data) */
+    21,     /* OUT 50h (příkaz, STSR) */
+    185     /* OUT 51h (data) */
+};
+
+
+/**
+ * @brief Akumulátory zlomku taktu pro čekání karty (desetiny T, 0 až 9), po jednom pro každý druh přístupu.
+ *
+ * Invariant: každá položka < 10. Stav karty: nuluje se při zapnutí karty,
+ * ukládá se do bloku stavu (snapshot, krok zpět, otisk stavu). Jen emu vlákno.
+ */
+static uint8_t s_wait_acc[4];
+
+
+/**
+ * @brief Čekací takty přístupu procesoru na port karty (st_UNICARD_FW_DESC.port_wait).
+ *
+ * Celé takty průměru a k nim jeden takt navíc pokaždé, když akumulátor desetin
+ * daného druhu přístupu přeteče přes 10. Průměr přes N přístupů se od
+ * změřeného liší nejvýš o 1 T / N.
+ * @param addr Port karty (52h a 53h jako 50h a 51h).
+ * @param is_write 1 = OUT, 0 = IN.
+ * @return Celé takty T navíc.
+ */
+static unsigned uc3_026_port_wait ( en_UNICARD_FW_ADDR addr, int is_write ) {
+    const unsigned i = ( (unsigned) addr & 1u ) | ( is_write ? 2u : 0u );
+    unsigned t = c_uc3_026_wait_tenths[i] / 10u;
+    unsigned acc = s_wait_acc[i] + c_uc3_026_wait_tenths[i] % 10u;
+    if ( acc >= 10u ) {
+        acc -= 10u;
+        t++;
+    }
+    s_wait_acc[i] = (uint8_t) acc;
+    return t;
+}
+
+
+/**
+ * @brief Prodloužení zápisu, který firmware 0.26 odposlouchává (st_UNICARD_FW_DESC.snoop_wait).
+ *
+ * Seznam zápisů (`main.c` 0.26 `0b8374c`, větev STM32F429): MZ-700
+ * (`MZ700_ONLY`) CEh, CFh, E0h až E6h, F0h; MZ-1500 CCh, CEh, CFh, E1h, E3h až
+ * E6h, F0h a F1h (`#ifdef MZ1500`); obojí navíc D2h, D3h, D4h a D7h, když při
+ * zapnutí karty šel otevřít kořen SD (uc3_026_repo_sd_ready()).
+ *
+ * Délky podle vývojáře firmwaru (mail 2026-12-08): dispečer 0.26 až 0.36 zapne
+ * /WAIT první instrukcí a pustí ho až obsluha. Porty ze skupin CCh až CFh,
+ * E0h až E3h a D0h až D7h obsluha pouští hned na začátku: +1 T (změřil
+ * vývojář s 0.36 na MZ-800 na zápisech borderu; pro 0.26 [neověřeno]).
+ * Z D0h až D7h jsou v seznamu jen D2h, D3h, D4h a D7h a jen s čitelnou SD.
+ * E4h až E7h pouští až po přečtení dat ze sběrnice, tedy později: +2 T
+ * [neověřeno pro 0.26]. Číslo je z našeho měření G8 na MZ-700 PAL
+ * (`OUT 0E4h` +2 T, báze `hw-measurement/vysledky.md` oddíl 26), které podle
+ * Michala (2026-12-09) proběhlo s mnohem starším firmwarem karty, ne s 0.26
+ * (verze neznámá); totéž měření na MZ-1500 (`OUT 0E4h` +1 T, oddíl 27) je
+ * jiná verze firmwaru. 0.26 tedy změřená není. F0h až F3h pouští až po
+ * přepočtu palety: neměřeno, nemodeluje se (0 T) [neměřeno].
+ * Ostatní porty ze seznamů firmwaru (např. D8h až DFh řadič FDC karty, A9h
+ * banka RAM disku, F2h) se neprodlužují [neověřeno].
+ * @param addr Celá adresa portu.
+ * @return 0, 1 nebo 2 takty T.
+ */
+static unsigned uc3_026_snoop_wait ( uint16_t addr ) {
+    const uint8_t p = (uint8_t) addr;
+    int listed = 0;
+    if ( g_mzarch_platform_numeric == 700 ) {
+        listed = ( p == 0xCE ) || ( p == 0xCF ) || ( ( p >= 0xE0 ) && ( p <= 0xE6 ) ) || ( p == 0xF0 );
+    } else if ( g_mzarch_platform_numeric == 1500 ) {
+        listed = ( p == 0xCC ) || ( p == 0xCE ) || ( p == 0xCF ) || ( p == 0xE1 )
+            || ( ( p >= 0xE3 ) && ( p <= 0xE6 ) ) || ( p == 0xF0 ) || ( p == 0xF1 );
+    }
+    if ( ( p == 0xD2 || p == 0xD3 || p == 0xD4 || p == 0xD7 ) && uc3_026_repo_sd_ready ( ) ) listed = 1;
+    if ( !listed ) return 0;
+    if ( ( p >= 0xE4 ) && ( p <= 0xE7 ) ) return 2;
+    if ( ( p >= 0xF0 ) && ( p <= 0xF3 ) ) return 0;     /* [neměřeno] */
+    return 1;   /* CCh až CFh, E0h až E3h; D2h, D3h, D4h, D7h jen s čitelnou SD */
+}
+
+
+/** @brief Připojení karty = zapnutí karty: repozitář, jednotky podle cfg (FDD, Quick Disk, RAM disk), akumulátory čekání. */
 static void uc3_026_connect ( void ) {
     uc3_026_repo_power_on ( );
     uc3_026_repo_units_power_on ( );
+    memset ( s_wait_acc, 0, sizeof ( s_wait_acc ) );
 }
 
 
@@ -237,19 +333,27 @@ static uint32_t uc3_026_fallback_loader ( uint8_t *out_buff, uint32_t out_buff_s
  * 6 od E9e (Quick Disk karty bez souboru po neúspěšné výměně a jeho médium),
  * 7 od E5b (DNS bez dns_tmr: tabulka bez termínů vypršení a bez počátku mřížky),
  * 8 od E7b-6 (síť s kabelem: rozhraní lwIP, pool pcb, buffer TCP, tabulka DNS
- * se jmény a adresami).
- * Starší bloky (nevydané) se odmítnou a karta dostane stav po zapnutí.
+ * se jmény a adresami; vydáno ve 2.0.8), 9 od T1 mutantu unicard-timing (na
+ * konci registry RTC s neplatným časem a akumulátory čekání karty).
+ * Blok verze 8 (2.0.8) se načte, RTC drží platný čas jako posun a akumulátory
+ * dostanou 0; starší bloky (nevydané) se odmítnou a karta dostane stav po
+ * zapnutí.
  */
-#define UC3_026_STATE_VERSION   8
+#define UC3_026_STATE_VERSION   9
+
+/** @brief Nejstarší verze bloku stavu, kterou modul ještě načte (vydaná ve 2.0.8). */
+#define UC3_026_STATE_VERSION_MIN   8
 
 
 /**
- * @brief Uloží stav karty (st_UNICARD_FW_DESC.state_save): verze a repozitář.
+ * @brief Uloží stav karty (st_UNICARD_FW_DESC.state_save): verze, repozitář, RTC a akumulátory čekání.
  * @param out Výstup.
  */
 static void uc3_026_state_save ( GByteArray *out ) {
     unicard_state_put_u8 ( out, UC3_026_STATE_VERSION );
     uc3_026_repo_state_save ( out );
+    uc3_026_repo_rtc_state_save ( out );
+    for ( unsigned i = 0; i < 4; i++ ) unicard_state_put_u8 ( out, s_wait_acc[i] );
 }
 
 
@@ -263,6 +367,7 @@ static void uc3_026_state_save ( GByteArray *out ) {
  */
 static int uc3_026_state_load ( const uint8_t *data, size_t len ) {
     uc3_026_repo_power_on_nowrite ( );
+    memset ( s_wait_acc, 0, sizeof ( s_wait_acc ) );
     if ( !data ) {
         uc3_026_net_detach ( );
         return 0;
@@ -270,7 +375,21 @@ static int uc3_026_state_load ( const uint8_t *data, size_t len ) {
     st_UNICARD_STATE_R r;
     unicard_state_reader_init ( &r, data, len );
     int res = -1;
-    if ( unicard_state_get_u8 ( &r ) == UC3_026_STATE_VERSION ) res = uc3_026_repo_state_load ( &r );
+    const uint8_t version = unicard_state_get_u8 ( &r );
+    if ( ( version >= UC3_026_STATE_VERSION_MIN ) && ( version <= UC3_026_STATE_VERSION ) ) {
+        res = uc3_026_repo_state_load ( &r );
+        if ( res >= 0 ) {
+            if ( version >= 9 ) {
+                uc3_026_repo_rtc_state_load ( &r );
+                for ( unsigned i = 0; i < 4; i++ ) {
+                    const uint8_t a = unicard_state_get_u8 ( &r );
+                    s_wait_acc[i] = ( a < 10 ) ? a : 0;
+                }
+            } else {
+                uc3_026_repo_rtc_state_load ( NULL );
+            }
+        }
+    }
     if ( res < 0 || r.err ) {
         uc3_026_repo_power_on_nowrite ( );
         /* stav po zapnutí bez jednotek: druhá mechanika Quick Disk prázdná */
@@ -315,4 +434,6 @@ const st_UNICARD_FW_DESC g_unicard_fw_uc3_026 = {
     .fallback_loader = uc3_026_fallback_loader,
     .qd_wr5b = uc3_026_repo_qd_wr5b,
     .frame = uc3_026_repo_frame,
+    .port_wait = uc3_026_port_wait,
+    .snoop_wait = uc3_026_snoop_wait,
 };
