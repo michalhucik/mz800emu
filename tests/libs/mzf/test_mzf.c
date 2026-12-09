@@ -35,11 +35,14 @@
 
 #include <string.h>
 #include <stdlib.h>
+#include <stdio.h>
+#include <unistd.h>
 
 #include "libs/mzf/mzf.h"
 #include "libs/mzf/mzf_tools.h"
 #include "libs/generic_driver/generic_driver.h"
 #include "libs/generic_driver/memory_driver.h"
+#include "generic_driver/file_driver.h"
 
 
 /* ========================================================================
@@ -570,6 +573,61 @@ static void test_validate_file_size_mismatch ( void ) {
 }
 
 
+/**
+ * @brief Zapíše MZF (hlavička + body_size bajtů těla) do souboru a vrátí jeho cestu.
+ *
+ * Hlavičku zapíše přes mzf_write_header() do paměťového handleru (tím řeší
+ * endianitu) a buffer uloží generic_driver_save_memory().
+ *
+ * @param fsize Hodnota pole fsize v hlavičce
+ * @param body_size Skutečný počet bajtů těla v souboru
+ * @return Cesta ve statickém bufferu (platí do dalšího volání), NULL při chybě
+ */
+static const char* write_test_mzf_file ( uint16_t fsize, uint16_t body_size ) {
+    static char path[64];
+    snprintf ( path, sizeof ( path ), "test_mzf_%d.mzf", (int) getpid () );
+
+    st_HANDLER *h = open_memory_handler ( MZF_HEADER_SIZE + body_size );
+    if ( h == NULL ) return NULL;
+
+    st_MZF_HEADER hdr;
+    create_test_header ( &hdr );
+    hdr.fsize = fsize;
+    if ( EXIT_SUCCESS != mzf_write_header ( h, &hdr ) ) return NULL;
+    if ( EXIT_SUCCESS != generic_driver_save_memory ( h, path ) ) return NULL;
+    return path;
+}
+
+
+/*
+ * Souborový handler (2.1.2, z větve mzdisk 2.0.2, audit M-11): zkrácený
+ * soubor vrátí MZF_ERROR_SIZE_MISMATCH, úplný MZF_OK.
+ */
+static void test_validate_file_handler_size ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+
+    /* fsize 1000, v souboru jen 16 bajtů těla */
+    const char *path = write_test_mzf_file ( 1000, 16 );
+    TEST_ASSERT_NOT_NULL ( path );
+
+    st_HANDLER hf;
+    generic_driver_register_handler ( &hf, HANDLER_TYPE_FILE );
+    TEST_ASSERT_NOT_NULL ( generic_driver_open_file ( &hf, &g_file_driver, (char*) path, FILE_DRIVER_OPMODE_RO ) );
+    TEST_ASSERT_EQUAL_INT ( MZF_ERROR_SIZE_MISMATCH, mzf_file_validate ( &hf ) );
+    generic_driver_close ( &hf );
+    remove ( path );
+
+    /* fsize odpovídá délce těla */
+    path = write_test_mzf_file ( 16, 16 );
+    TEST_ASSERT_NOT_NULL ( path );
+    generic_driver_register_handler ( &hf, HANDLER_TYPE_FILE );
+    TEST_ASSERT_NOT_NULL ( generic_driver_open_file ( &hf, &g_file_driver, (char*) path, FILE_DRIVER_OPMODE_RO ) );
+    TEST_ASSERT_EQUAL_INT ( MZF_OK, mzf_file_validate ( &hf ) );
+    generic_driver_close ( &hf );
+    remove ( path );
+}
+
+
 /* ========================================================================
  * Testy lifecycle API (load / save / free)
  * ======================================================================== */
@@ -738,6 +796,7 @@ int main ( int argc, char *argv[] ) {
     RUN_TEST ( test_validate_header_null );
     RUN_TEST ( test_validate_file_ok );
     RUN_TEST ( test_validate_file_size_mismatch );
+    RUN_TEST ( test_validate_file_handler_size );
 
     /* Lifecycle API */
     RUN_TEST ( test_lifecycle_save_load_roundtrip );

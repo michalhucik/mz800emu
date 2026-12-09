@@ -1,7 +1,7 @@
 /**
  * @file   memory_driver.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.0.2
+ * @version 2.2.0
  * @brief  Implementace paměťového driveru pro generic_driver.
  *
  * Soubor slouží standalone buildu (bez baseui, s definovaným
@@ -21,6 +21,9 @@
  * @par Historie:
  * - 2.0.2: alokace přes makra baseui_tools_mem_* (baseui_compat.h), aby se
  *   v mz800emu používal alokátor baseui; standalone chování beze změny.
+ * - 2.0.4: zápis zvyšuje memspec.change_count.
+ * - 2.2.0: kontrola přetečení uint32_t v offset + count v prepare, read
+ *   a write (z větve mzdisk 2.1.1, audit C-2).
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -77,8 +80,10 @@ static int memory_driver_prepare_static_cb ( st_HANDLER *h, uint32_t offset, voi
     st_DRIVER *d = (st_DRIVER *) h->driver;
     st_HANDLER_MEMSPC *memspec = &h->spec.memspec;
     if ( EXIT_SUCCESS != generic_driver_memory_operation_internal_bootstrap ( h ) ) return EXIT_FAILURE;
-    uint32_t need_size = offset + count_bytes;
     *buffer = NULL;
+    /* Kontrola přetečení uint32_t v součtu offset + count_bytes. */
+    if ( count_bytes > UINT32_MAX - offset ) { d->err = GENERIC_DRIVER_ERROR_SIZE; return EXIT_FAILURE; }
+    uint32_t need_size = offset + count_bytes;
     if ( offset > memspec->size ) { d->err = GENERIC_DRIVER_ERROR_SEEK; return EXIT_FAILURE; }
     if ( need_size > memspec->size ) { d->err = GENERIC_DRIVER_ERROR_SIZE; return EXIT_FAILURE; }
     *buffer = &memspec->ptr[offset];
@@ -111,8 +116,10 @@ static int memory_driver_prepare_realloc_cb ( st_HANDLER *h, uint32_t offset, vo
     st_DRIVER *d = (st_DRIVER *) h->driver;
     st_HANDLER_MEMSPC *memspec = &h->spec.memspec;
     if ( EXIT_SUCCESS != generic_driver_memory_operation_internal_bootstrap ( h ) ) return EXIT_FAILURE;
-    uint32_t need_size = offset + count_bytes;
     *buffer = NULL;
+    /* Kontrola přetečení uint32_t v součtu offset + count_bytes. */
+    if ( count_bytes > UINT32_MAX - offset ) { d->err = GENERIC_DRIVER_ERROR_SIZE; return EXIT_FAILURE; }
+    uint32_t need_size = offset + count_bytes;
     if ( ( offset > memspec->size ) || ( need_size > memspec->size ) ) {
         if ( h->status & HANDLER_STATUS_READ_ONLY ) { h->err = HANDLER_ERROR_WRITE_PROTECTED; return EXIT_FAILURE; }
         uint8_t *new_ptr = baseui_tools_mem_realloc ( memspec->ptr, need_size );
@@ -149,7 +156,8 @@ static int memory_driver_read_cb ( st_HANDLER *h, uint32_t offset, void *buffer,
     *readlen = 0;
     if ( EXIT_SUCCESS != generic_driver_memory_operation_internal_bootstrap ( h ) ) return EXIT_FAILURE;
     if ( offset > memspec->size ) { d->err = GENERIC_DRIVER_ERROR_SEEK; return EXIT_FAILURE; }
-    if ( offset + count_bytes > memspec->size ) { d->err = GENERIC_DRIVER_ERROR_SIZE; return EXIT_FAILURE; }
+    /* Kontrola přetečení uint32_t: count_bytes nesmí být větší než zbytek paměti od offsetu. */
+    if ( count_bytes > memspec->size - offset ) { d->err = GENERIC_DRIVER_ERROR_SIZE; return EXIT_FAILURE; }
     *readlen = count_bytes;
     if ( &memspec->ptr[offset] != buffer ) memmove ( buffer, &memspec->ptr[offset], count_bytes );
     return EXIT_SUCCESS;
@@ -185,7 +193,8 @@ static int memory_driver_write_cb ( st_HANDLER *h, uint32_t offset, void *buffer
     if ( EXIT_SUCCESS != generic_driver_memory_operation_internal_bootstrap ( h ) ) return EXIT_FAILURE;
     if ( h->status & HANDLER_STATUS_READ_ONLY ) { h->err = HANDLER_ERROR_WRITE_PROTECTED; return EXIT_FAILURE; }
     if ( offset > memspec->size ) { d->err = GENERIC_DRIVER_ERROR_SEEK; return EXIT_FAILURE; }
-    if ( offset + count_bytes > memspec->size ) { d->err = GENERIC_DRIVER_ERROR_SIZE; return EXIT_FAILURE; }
+    /* Kontrola přetečení uint32_t: count_bytes nesmí být větší než zbytek paměti od offsetu. */
+    if ( count_bytes > memspec->size - offset ) { d->err = GENERIC_DRIVER_ERROR_SIZE; return EXIT_FAILURE; }
     *writelen = count_bytes;
     if ( &memspec->ptr[offset] != buffer ) {
         memspec->updated = 1;

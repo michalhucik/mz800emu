@@ -1,7 +1,7 @@
 /**
  * @file   generic_driver.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.0.4
+ * @version 2.2.0
  * @brief  Jádrová implementace univerzální I/O abstrakce a volitelné zabudované callbacky.
  *
  * Tato knihovna slouží jako univerzální prostředek pro přístup k datovým blokům.
@@ -24,6 +24,11 @@
  * - 2026-12-07 (2.0.4): generic_driver_save_memory_safe() - existující obraz
  *   média se ukládá přes úplnou obnovovací kopii a přepis bez zkrácení;
  *   generic_driver_save_memory() zůstává pro export do nového souboru.
+ * - 2026-12-09 (2.2.0): spojení s větví mzdisk 2.1.5 - generic_driver_get_size(),
+ *   kontroly přetečení offset + count, výsledků ftell/fread v
+ *   open_memory_from_file a fclose v zabudovaném close_file_cb, NULL po
+ *   alokaci driveru, truncate ve větvi WINDOWS přes _chsize_s(); úplný přehled
+ *   v generic_driver.h.
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -401,23 +406,33 @@ st_HANDLER* generic_driver_open_memory_from_file ( st_HANDLER *handler, st_DRIVE
 
     FILE *fh = generic_driver_utils_file_open ( filename, "rb" );
 
-    uint32_t size = 1;
-
     if ( !fh ) {
         return NULL;
-    } else {
-        fseek ( fh, 0, SEEK_END );
-        size = ftell ( fh );
-        fseek ( fh, 0, SEEK_SET );
     }
+
+    /* Zjištění velikosti souboru přes ftell(). Pokud ftell selže,
+     * vrací -1 (long); bez kontroly by se -1 přetypovalo na uint32_t
+     * jako obrovská hodnota (~4 GB) a následovala masivní alokace
+     * s nespolehlivým fread. */
+    fseek ( fh, 0, SEEK_END );
+    long fsize = ftell ( fh );
+    fseek ( fh, 0, SEEK_SET );
+    if ( fsize < 0 ) {
+        generic_driver_utils_file_close ( fh );
+        return NULL;
+    }
+    uint32_t size = (uint32_t) fsize;
 
     st_HANDLER *h = generic_driver_open_memory ( handler, d, size );
 
     if ( !( ( !h ) || ( d->err ) || ( h->err ) ) ) {
 
-        generic_driver_utils_file_read ( h->spec.memspec.ptr, 1, size, fh );
+        /* Kontrola skutečně přečteného počtu bajtů: fread může vrátit
+         * méně, než se žádalo, bez nastavení ferror (EOF). Bez této
+         * kontroly by zbytek bufferu obsahoval neinicializovaná data. */
+        unsigned int read_bytes = generic_driver_utils_file_read ( h->spec.memspec.ptr, 1, size, fh );
 
-        if ( ferror ( fh ) ) {
+        if ( ferror ( fh ) || read_bytes != size ) {
             /* Chyba čtení — korektně uzavřít paměťový handler, pak uvolnit */
             generic_driver_close ( h );
             if ( handler == NULL ) {
@@ -449,7 +464,7 @@ int generic_driver_flush_file ( st_HANDLER *h ) {
  * generic_driver_save_memory_safe(), která originál nezkracuje předem
  * a před zásahem do něj zapíše úplnou obnovovací kopii.
  * Úspěch jen tehdy, když se zapsal celý blok a fflush() i fclose()
- * proběhly bez chyby (E28 N25): krátký zápis (plný disk, limit velikosti)
+ * proběhly bez chyby: krátký zápis (plný disk, limit velikosti)
  * nebo chyba při dokončení vrátí EXIT_FAILURE. Soubor pak může být
  * zkrácený nebo neúplný.
  *
@@ -1127,7 +1142,7 @@ int generic_driver_save_memory_safe ( st_HANDLER *h, const char *filename, const
         char *fresh = NULL;
         if ( generic_driver_rescue_create ( filename, NULL, ptr, size, &fresh, &ph ) != 0 ) {
             const int err = errno;
-            /* 1b. vedle originálu nejde: náhradní adresář (rozhodnutí 5) */
+            /* 1b. vedle originálu nejde: náhradní adresář */
             if ( fallback_dir && fallback_dir[0] ) {
                 en_GENERIC_DRIVER_SAVE_PHASE fph = GENERIC_DRIVER_SAVE_PHASE_NONE;
                 int ferr = 0;
@@ -1541,11 +1556,14 @@ int generic_driver_truncate_file_cb ( st_HANDLER *h, uint32_t size ) {
     }
 
 #if defined(WINDOWS)
-    if ( EXIT_SUCCESS != fseek ( fh, size, SEEK_SET ) ) {
-        d->err = GENERIC_DRIVER_ERROR_SEEK;
-        return EXIT_FAILURE;
-    }
-    if ( EXIT_SUCCESS != SetEndOfFile ( fh ) ) {
+    /* Audit M-13: `SetEndOfFile()` očekává `HANDLE`, ne `FILE*`.
+     * Správná cesta je `_get_osfhandle(_fileno(fh))` nebo použít
+     * `_chsize_s()` (MSVC CRT) pracující přímo s file descriptorem.
+     * Celá větev je aktivní jen při `#define WINDOWS` který není
+     * v aktuálním buildu používán (MSYS2/MinGW používá POSIX fallback
+     * níže). */
+    fflush ( fh );
+    if ( EXIT_SUCCESS != _chsize_s ( _fileno ( fh ), size ) ) {
         d->err = GENERIC_DRIVER_ERROR_TRUNCATE;
         return EXIT_FAILURE;
     }
@@ -1649,9 +1667,19 @@ int generic_driver_close_file_cb ( st_HANDLER *h ) {
 
     if ( EXIT_SUCCESS != generic_driver_file_operation_internal_bootstrap ( h ) ) return EXIT_FAILURE;
 
-    fclose ( filespec->fh );
+    /* Kontrola fclose (audit M-14): na buffered I/O může selhat při
+     * flush (plný disk, I/O chyba). Doplňuje H-3 fix ve save_memory.
+     * Výsledek propagujeme, ale filespec->fh vždy zneplatníme, aby
+     * se předešlo double-close. */
+    int fclose_ret = fclose ( filespec->fh );
 
     filespec->fh = NULL;
+
+    if ( fclose_ret != 0 ) {
+        d->err = GENERIC_DRIVER_ERROR_WRITE;
+        h->status = HANDLER_STATUS_NOT_READY;
+        return EXIT_FAILURE;
+    }
 
     h->err = HANDLER_ERROR_NONE;
     d->err = GENERIC_DRIVER_ERROR_NONE;
@@ -1671,6 +1699,9 @@ st_DRIVER* generic_driver_file_init ( st_DRIVER *d ) {
 
     if ( d == NULL ) {
         d = generic_driver_utils_mem_alloc0 ( sizeof ( st_DRIVER ) );
+        /* Pokud alokace selhala, nelze pokračovat k setupu (generic_driver_setup
+         * dereferencuje d). */
+        if ( d == NULL ) return NULL;
     }
 
     generic_driver_setup (
@@ -1741,8 +1772,15 @@ int generic_driver_prepare_memory_cb ( st_HANDLER *h, uint32_t offset, void **bu
     }
 #endif
 
-    uint32_t need_size = offset + count_bytes;
     *buffer = NULL;
+
+    /* Kontrola přetečení uint32_t v součtu offset + count_bytes. */
+    if ( count_bytes > UINT32_MAX - offset ) {
+        d->err = GENERIC_DRIVER_ERROR_SIZE;
+        return EXIT_FAILURE;
+    }
+
+    uint32_t need_size = offset + count_bytes;
 
 #ifdef GENERIC_DRIVER_MEMORY_CB_USE_REALLOC
 
@@ -1824,8 +1862,8 @@ int generic_driver_read_memory_cb ( st_HANDLER *h, uint32_t offset, void *buffer
         return EXIT_FAILURE;
     }
 
-    uint32_t need_size = offset + count_bytes;
-    if ( need_size > memspec->size ) {
+    /* Kontrola přetečení uint32_t: count_bytes nesmí být větší než zbytek paměti od offsetu. */
+    if ( count_bytes > memspec->size - offset ) {
         d->err = GENERIC_DRIVER_ERROR_SIZE;
         return EXIT_FAILURE;
     }
@@ -1872,8 +1910,8 @@ int generic_driver_write_memory_cb ( st_HANDLER *h, uint32_t offset, void *buffe
         return EXIT_FAILURE;
     }
 
-    uint32_t need_size = offset + count_bytes;
-    if ( need_size > memspec->size ) {
+    /* Kontrola přetečení uint32_t: count_bytes nesmí být větší než zbytek paměti od offsetu. */
+    if ( count_bytes > memspec->size - offset ) {
         d->err = GENERIC_DRIVER_ERROR_SIZE;
         return EXIT_FAILURE;
     }
@@ -2022,6 +2060,8 @@ st_DRIVER* generic_driver_memory_init ( st_DRIVER *d ) {
 
     if ( d == NULL ) {
         d = generic_driver_utils_mem_alloc0 ( sizeof ( st_DRIVER ) );
+        /* Pokud alokace selhala, nelze pokračovat k setupu. */
+        if ( d == NULL ) return NULL;
     }
 
     generic_driver_setup (
@@ -2038,6 +2078,56 @@ st_DRIVER* generic_driver_memory_init ( st_DRIVER *d ) {
 
 
 #endif /* GENERIC_DRIVER_MEMORY_CB */
+
+
+/** @copydoc generic_driver_get_size */
+int generic_driver_get_size ( st_HANDLER *h, uint32_t *size ) {
+
+    if ( h == NULL || size == NULL ) return EXIT_FAILURE;
+
+    if ( !( h->status & HANDLER_STATUS_READY ) ) return EXIT_FAILURE;
+
+    switch ( h->type ) {
+
+#ifdef GENERIC_DRIVER_FILE
+        case HANDLER_TYPE_FILE: {
+            st_HANDLER_FILESPC *filespec = &h->spec.filespec;
+            if ( filespec->fh == NULL ) return EXIT_FAILURE;
+
+            long current_pos = ftell ( filespec->fh );
+            if ( current_pos < 0 ) return EXIT_FAILURE;
+
+            if ( fseek ( filespec->fh, 0, SEEK_END ) != 0 ) return EXIT_FAILURE;
+
+            long end_pos = ftell ( filespec->fh );
+            if ( end_pos < 0 ) {
+                fseek ( filespec->fh, current_pos, SEEK_SET );
+                return EXIT_FAILURE;
+            }
+
+            /* Obnovení původní pozice */
+            fseek ( filespec->fh, current_pos, SEEK_SET );
+
+            *size = (uint32_t) end_pos;
+            return EXIT_SUCCESS;
+        }
+#endif
+
+#ifdef GENERIC_DRIVER_MEMORY
+        case HANDLER_TYPE_MEMORY: {
+            st_HANDLER_MEMSPC *memspec = &h->spec.memspec;
+            if ( memspec->ptr == NULL ) return EXIT_FAILURE;
+            *size = (uint32_t) memspec->size;
+            return EXIT_SUCCESS;
+        }
+#endif
+
+        default:
+            break;
+    }
+
+    return EXIT_FAILURE;
+}
 
 
 const char* generic_driver_version ( void ) {

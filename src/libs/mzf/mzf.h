@@ -1,7 +1,7 @@
 /**
  * @file   mzf.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.1.1
+ * @version 2.1.2
  * @brief  Veřejné API knihovny pro MZF souborový formát počítačů Sharp MZ.
  *
  * Knihovna pro práci s MZF souborovým formátem počítačů Sharp MZ
@@ -20,6 +20,9 @@
  * @par Changelog:
  * - 2026-03-14: Proběhla kompletní kontrola kódu a refaktorizace. Vytvořeny unit testy.
  * - 2026-11-09: popisy typů souborů 02h-05h podle dokumentace BASICu 1Z-016 (2.1.1)
+ * - 2026-12-09: mzf_file_validate() kontroluje velikost i u souborového handleru
+ *   přes generic_driver_get_size() (audit M-11 z větve mzdisk 2.0.2); spojení
+ *   s větví mzdisk 2.0.x, jejíž 2.0.1 (anglické hlášky) už kopie měla (2.1.2)
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -319,11 +322,18 @@ typedef enum en_MZF_ERROR {
     /**
      * @brief Validace celého MZF souboru přes handler.
      *
-     * Načte hlavičku, provede validaci a u paměťového handleru kontroluje
-     * shodu fsize s reálnou velikostí dat.
+     * Načte hlavičku, provede validaci a zkontroluje, že médium obsahuje aspoň
+     * hlavičku a fsize bajtů těla. Velikost média zjišťuje
+     * generic_driver_get_size() (paměťový i souborový handler; souborový od
+     * 2.1.2). Když velikost zjistit nejde, tato kontrola se přeskočí.
+     * Vyžaduje generic_driver 2.1.0 nebo novější.
      *
      * @param h Otevřený handler s MZF daty
-     * @return MZF_OK při úspěchu, jinak konkrétní chybový kód
+     * @return MZF_OK; MZF_ERROR_IO (hlavičku nejde přečíst), chyba z
+     *         mzf_header_validate(), MZF_ERROR_SIZE_MISMATCH (médium je kratší
+     *         než hlavička + fsize).
+     * @note U souborového handleru se pozice v souboru dočasně mění
+     *       (generic_driver_get_size() ji obnoví).
      */
     extern en_MZF_ERROR mzf_file_validate ( st_HANDLER *h );
 
@@ -383,7 +393,7 @@ typedef enum en_MZF_ERROR {
 #define MZF_UINT8_FNAME(n) ((uint8_t*)&(n))
 
     /** @brief Verze knihovny mzf. */
-#define MZF_VERSION "2.1.1"
+#define MZF_VERSION "2.1.2"
 
     /**
      * @brief Vrátí řetězec s verzí knihovny mzf.

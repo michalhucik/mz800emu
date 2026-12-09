@@ -1,7 +1,7 @@
 /**
  * @file   memory_driver.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.0.2
+ * @version 2.2.0
  * @brief  Paměťový driver pro generic_driver (statická a realloc varianta).
  *
  * Soubor slouží standalone buildu (bez baseui, s definovaným
@@ -21,6 +21,8 @@
  *
  * @par Historie:
  * - 2.0.2: alokace přes makra baseui_tools_mem_* (baseui_compat.h).
+ * - 2.2.0: kontrola přetečení uint32_t v offset + count v prepare, read
+ *   a write (z větve mzdisk 2.1.1, audit C-2); memspec.change_count od 2.0.4.
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)

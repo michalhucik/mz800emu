@@ -1,7 +1,7 @@
 /**
  * @file   mzf.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.1.1
+ * @version 2.1.2
  * @brief  Implementace nízkoúrovňového I/O, validace a lifecycle API pro MZF formát.
  *
  * Implementace nízkoúrovňového I/O, validace a lifecycle API
@@ -10,6 +10,9 @@
  * @par Changelog:
  * - 2026-03-14: Proběhla kompletní kontrola kódu a refaktorizace. Vytvořeny unit testy.
  * - 2026-11-09: popisy typů souborů 02h-05h podle dokumentace BASICu 1Z-016 (2.1.1)
+ * - 2026-12-09: mzf_file_validate() kontroluje velikost i u souborového handleru
+ *   přes generic_driver_get_size() (audit M-11 z větve mzdisk 2.0.2); spojení
+ *   s větví mzdisk 2.0.x, jejíž 2.0.1 (anglické hlášky) už kopie měla (2.1.2)
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -242,13 +245,14 @@ en_MZF_ERROR mzf_file_validate ( st_HANDLER *h ) {
     en_MZF_ERROR err = mzf_header_validate ( &hdr );
     if ( err != MZF_OK ) return err;
 
-    /* Kontrola velikosti — soubor musí obsahovat minimálně header + fsize bajtů.
-     * U paměťového handleru kontrolujeme reálnou velikost bufferu,
-     * u souborového handleru to nelze snadno zjistit — přeskočíme. */
-    if ( h->type == HANDLER_TYPE_MEMORY ) {
-        st_HANDLER_MEMSPC *memspec = &h->spec.memspec;
-        uint32_t expected = MZF_HEADER_SIZE + hdr.fsize;
-        if ( memspec->size < expected ) return MZF_ERROR_SIZE_MISMATCH;
+    /* Kontrola velikosti - médium musí obsahovat aspoň hlavičku a fsize bajtů.
+     * Paměťový handler dá velikost bufferu, souborový délku souboru (od 2.1.2,
+     * audit M-11 z větve mzdisk; dřív se u souboru kontrola přeskakovala).
+     * Když velikost zjistit nejde, kontrola se přeskočí jako dřív. */
+    uint32_t expected = MZF_HEADER_SIZE + hdr.fsize;
+    uint32_t media_size;
+    if ( ( EXIT_SUCCESS == generic_driver_get_size ( h, &media_size ) ) && ( media_size < expected ) ) {
+        return MZF_ERROR_SIZE_MISMATCH;
     }
 
     return MZF_OK;

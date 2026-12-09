@@ -1,14 +1,27 @@
 /**
  * @file   generic_driver.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 2.0.4
+ * @version 2.2.0
  * @brief  Univerzální I/O abstrakce pro práci s datovými bloky (soubory, paměťové buffery).
  *
  * @par Historie:
- * - 2026-11-09: memory_driver přes makra baseui_tools_mem_* (2.0.2)
- * - 2026-11-26: s baseui otevírá soubory g_fopen(), cesta v UTF-8 i na Windows (2.0.3)
+ * Z verze 2.0.0 vznikly dvě větve: 2.1.x v projektu mzdisk (odtud bin2mzf)
+ * a 2.0.x v TapeMZ a emulátoru mz800emu. Verze 2.2.0 obě spojuje.
+ * - 2026-04-15: generic_driver_get_size() (2.1.0, mzdisk)
+ * - 2026-04-19: kontrola přetečení uint32_t v offset + count v paměťových
+ *   callbackách (2.1.1, mzdisk)
+ * - 2026-04-19: kontrola výsledků ftell/fread v open_memory_from_file,
+ *   NULL po alokaci driveru (2.1.2, mzdisk)
+ * - 2026-04-20: výsledek fclose v zabudovaném close_file_cb (2.1.3, mzdisk)
+ * - 2026-04-20: dokumentace vlastnictví filespec.filename (2.1.4, mzdisk)
+ * - 2026-04-20: větev WINDOWS truncate přes _chsize_s() (2.1.5, mzdisk)
+ * - 2026-11-09: memory_driver přes makra baseui_tools_mem_* (2.0.2, TapeMZ)
+ * - 2026-11-26: s baseui otevírá soubory g_fopen(), cesta v UTF-8 i na Windows (2.0.3, mz800emu)
+ * - 2026-12-05: save_memory hlásí neúplný zápis i chybu fflush a fclose,
+ *   generic_driver_flush_file() (2.0.3, mz800emu)
  * - 2026-12-07: generic_driver_save_memory_safe(), obnovovací kopie média s náhradním
- *   adresářem, obnovení smazaného originálu (2.0.4)
+ *   adresářem, obnovení smazaného originálu; memspec.change_count (2.0.4, mz800emu)
+ * - 2026-12-09: spojení větví 2.0.4 a 2.1.5 (2.2.0)
  *
  * Virtualizuje datovou vrstvu — nadřazená vrstva používá vždy stejné API
  * nezávisle na typu úložiště. Obsahuje definice datových typů, enumů,
@@ -147,7 +160,23 @@ extern "C" {
     typedef struct st_HANDLER_FILESPC {
         FILE *fh;                   /**< systémový file pointer */
         en_FILE_DRIVER_OPEN_MODE open_mode; /**< režim otevření souboru */
-        char *filename;             /**< cesta k souboru (handler jen drží ukazatel, nekopíruje) */
+        /**
+         * @brief Cesta k souboru - **handler pouze drží pointer, nekopíruje** (audit M-35).
+         *
+         * Ownership: volající musí zajistit, že řetězec zůstává platný
+         * po celou dobu života handleru. Pokud je zdroj dočasný
+         * (např. std::string z ImGuiFileDialog, stack buffer, ...),
+         * volající musí před předáním do open() buď:
+         *  1) zkopírovat do stabilního bufferu a použít ten, nebo
+         *  2) ihned po open() přepsat `h->spec.filespec.filename`
+         *     ukazatelem na vlastní stabilní kopii (tak to dělá
+         *     `mzdisk_session_open()` v GUI).
+         *
+         * Driver toto kritérium nevynucuje - není kontrolováno při
+         * close. Knihovní uživatelé by měli preferovat fixní char[N]
+         * allocated v sessions/contextech.
+         */
+        char *filename;
     } st_HANDLER_FILESPC;
 
 
@@ -219,7 +248,7 @@ extern "C" {
      * Soubor se otevřením zkrátí, proto se hodí jen pro export do nového
      * souboru (WAV z kazety). Existující obraz média (FDD, Quick Disk) se
      * ukládá přes generic_driver_save_memory_safe().
-     * EXIT_FAILURE i při krátkém zápisu nebo chybě fflush/fclose (E28 N25).
+     * EXIT_FAILURE i při krátkém zápisu nebo chybě fflush/fclose.
      */
     extern int generic_driver_save_memory ( st_HANDLER *h, char *filename );
 
@@ -305,7 +334,7 @@ extern "C" {
     /**
      * @brief Bezpečně uloží paměťový obraz do existujícího souboru přes obnovovací kopii.
      *
-     * Postup (plán rc-save, rozhodnutí 1 až 4):
+     * Postup:
      *  1. **Obnovovací kopie** vedle originálu se jménem
      *     `<jméno bez přípony>.rescue-YYYYMMDD-HHMMSS[-N].<přípona>` (místní
      *     čas; N = 1, 2, ... při kolizi jména). Vytvoří se výhradně jako nový
@@ -442,7 +471,7 @@ extern "C" {
     extern void generic_driver_test_save_fault_errno ( int err );
 
     /**
-     * @brief Dopíše vyrovnávací paměť souborového handleru do souboru (fflush(), E28 N23).
+     * @brief Dopíše vyrovnávací paměť souborového handleru do souboru (fflush()).
      *
      * Médium v režimu DIRECT zapisuje přes `FILE*` s vyrovnávací pamětí
      * stdio: bez dopsání by jiné médium, které soubor převezme, vidělo starý
@@ -483,6 +512,26 @@ extern "C" {
 
     /** @brief Přímé čtení s optimalizací pro paměťový handler (vyhnutí se kopírování). */
     extern int generic_driver_direct_read ( st_HANDLER *h, uint32_t offset, void **buffer, void *work_buffer, uint32_t buffer_size );
+
+    /**
+     * @brief Zjistí velikost média asociovaného s handlerem.
+     *
+     * Pro souborový handler použije fseek(SEEK_END) + ftell() a původní
+     * pozici v souboru obnoví. Pro paměťový handler vrátí memspec.size.
+     *
+     * @param h Handler. Musí být otevřený (HANDLER_STATUS_READY).
+     * @param size Výstup: velikost média v bajtech. Při chybě se nemění.
+     * @return EXIT_SUCCESS při úspěchu, EXIT_FAILURE při NULL parametru,
+     *         nepřipraveném handleru, neznámém typu handleru, NULL
+     *         `fh`/`ptr` nebo chybě fseek/ftell. Chybové kódy handleru
+     *         ani driveru nenastavuje; errno nastavuje jen CRT.
+     *
+     * @note Souborový handler: pozice v souboru se během volání dočasně
+     *       mění, souběžný přístup ke stejnému handleru musí vyloučit
+     *       volající. Velikost nad 4 GB se ořízne na uint32_t.
+     * @since 2.1.0 (větev mzdisk), ve spojené větvi od 2.2.0.
+     */
+    extern int generic_driver_get_size ( st_HANDLER *h, uint32_t *size );
 
     /** @} */
 
@@ -578,7 +627,7 @@ extern "C" {
     }
 
     /** @brief Verze knihovny generic_driver. */
-#define GENERIC_DRIVER_VERSION "2.0.4"
+#define GENERIC_DRIVER_VERSION "2.2.0"
 
     /**
      * @brief Vrátí řetězec s verzí knihovny generic_driver.

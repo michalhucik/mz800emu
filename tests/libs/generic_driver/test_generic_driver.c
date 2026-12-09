@@ -8,6 +8,8 @@
  *          prepare, direct_read), chybové stavy, readonly ochrana,
  *          memory leak prevence, error messages, cesty v UTF-8 s diakritikou
  *          (save_memory, open_memory_from_file) v locale emulátoru i "C".
+ *          Od 2.2.0 i přetečení offset + count v paměťovém driveru
+ *          a generic_driver_get_size().
  *
  * Test vyžaduje emulátorový kontext (memory_driver_init, file_driver_init).
  * Linkuje se s TEST_ALL_OBJS + Unity.
@@ -868,6 +870,157 @@ void test_ppwrite_without_write_cb ( void ) {
 
 
 /* ========================================================================
+ * Testy - přetečení offset + count (2.2.0, z větve mzdisk 2.1.1, audit C-2)
+ *
+ * Počet bajtů UINT32_MAX - 7 s offsetem 8 dá v uint32_t součet 0. Bez
+ * kontroly přetečení by takový požadavek prošel kontrolou "offset + count
+ * > size" a callback by kopíroval téměř 4 GB.
+ * ======================================================================== */
+
+/** @brief Počet bajtů, který s offsetem 8 přeteče uint32_t přesně na 0. */
+#define TEST_GD_OVERFLOW_COUNT ( UINT32_MAX - 7u )
+
+
+/** @brief prepare statického paměťového driveru odmítne přetékající rozsah chybou SIZE */
+void test_memory_prepare_static_overflow ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+
+    st_HANDLER h;
+    generic_driver_register_handler ( &h, HANDLER_TYPE_MEMORY );
+    TEST_ASSERT_NOT_NULL ( generic_driver_open_memory ( &h, &g_memory_driver_static, 16 ) );
+    g_memory_driver_static.err = GENERIC_DRIVER_ERROR_NONE;
+
+    void *buffer = NULL;
+    int ret = generic_driver_prepare ( &h, 8, &buffer, NULL, TEST_GD_OVERFLOW_COUNT );
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, ret );
+    TEST_ASSERT_EQUAL_INT ( GENERIC_DRIVER_ERROR_SIZE, g_memory_driver_static.err );
+    TEST_ASSERT_NULL ( buffer );
+
+    g_memory_driver_static.err = GENERIC_DRIVER_ERROR_NONE;
+    generic_driver_close ( &h );
+}
+
+
+/** @brief prepare realloc paměťového driveru přetékající rozsah odmítne a buffer nezmění */
+void test_memory_prepare_realloc_overflow ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+
+    st_HANDLER h;
+    generic_driver_register_handler ( &h, HANDLER_TYPE_MEMORY );
+    TEST_ASSERT_NOT_NULL ( generic_driver_open_memory ( &h, &g_memory_driver_realloc, 16 ) );
+    g_memory_driver_realloc.err = GENERIC_DRIVER_ERROR_NONE;
+
+    void *buffer = NULL;
+    int ret = generic_driver_prepare ( &h, 8, &buffer, NULL, TEST_GD_OVERFLOW_COUNT );
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, ret );
+    TEST_ASSERT_EQUAL_INT ( GENERIC_DRIVER_ERROR_SIZE, g_memory_driver_realloc.err );
+    TEST_ASSERT_EQUAL_UINT32 ( 16, h.spec.memspec.size );
+
+    g_memory_driver_realloc.err = GENERIC_DRIVER_ERROR_NONE;
+    generic_driver_close ( &h );
+}
+
+
+/**
+ * @brief read_cb a write_cb paměťového driveru odmítnou přetékající rozsah chybou SIZE.
+ *
+ * Volá ppread/ppwrite přímo, aby kontrolu neodbyl už prepare_cb. Bez opravy
+ * by memmove přepsal paměť za bufferem (test by spadl).
+ */
+void test_memory_read_write_overflow ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+
+    st_HANDLER h;
+    generic_driver_register_handler ( &h, HANDLER_TYPE_MEMORY );
+    TEST_ASSERT_NOT_NULL ( generic_driver_open_memory ( &h, &g_memory_driver_static, 16 ) );
+
+    uint8_t buf[16] = { 0 };
+
+    g_memory_driver_static.err = GENERIC_DRIVER_ERROR_NONE;
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, generic_driver_ppread ( &h, 8, buf, TEST_GD_OVERFLOW_COUNT ) );
+    TEST_ASSERT_EQUAL_INT ( GENERIC_DRIVER_ERROR_SIZE, g_memory_driver_static.err );
+
+    g_memory_driver_static.err = GENERIC_DRIVER_ERROR_NONE;
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, generic_driver_ppwrite ( &h, 8, buf, TEST_GD_OVERFLOW_COUNT ) );
+    TEST_ASSERT_EQUAL_INT ( GENERIC_DRIVER_ERROR_SIZE, g_memory_driver_static.err );
+
+    /* Mez: přesně do konce bufferu projde, o bajt dál ne */
+    g_memory_driver_static.err = GENERIC_DRIVER_ERROR_NONE;
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, generic_driver_ppread ( &h, 8, buf, 8 ) );
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, generic_driver_ppread ( &h, 8, buf, 9 ) );
+    TEST_ASSERT_EQUAL_INT ( GENERIC_DRIVER_ERROR_SIZE, g_memory_driver_static.err );
+
+    g_memory_driver_static.err = GENERIC_DRIVER_ERROR_NONE;
+    generic_driver_close ( &h );
+}
+
+
+/* ========================================================================
+ * Testy - generic_driver_get_size() (2.2.0, z větve mzdisk 2.1.0)
+ * ======================================================================== */
+
+/** @brief get_size paměťového handleru vrátí velikost bufferu */
+void test_get_size_memory ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+
+    st_HANDLER h;
+    generic_driver_register_handler ( &h, HANDLER_TYPE_MEMORY );
+    TEST_ASSERT_NOT_NULL ( generic_driver_open_memory ( &h, &g_memory_driver_static, 64 ) );
+
+    uint32_t size = 0;
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, generic_driver_get_size ( &h, &size ) );
+    TEST_ASSERT_EQUAL_UINT32 ( 64, size );
+
+    generic_driver_close ( &h );
+}
+
+
+/** @brief get_size souborového handleru vrátí délku souboru a pozici v souboru vrátí zpět */
+void test_get_size_file_keeps_position ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+
+    uint8_t content[] = { 0x01, 0x02, 0x03, 0x04, 0x05 };
+    char *path = create_tmp_file ( content, sizeof ( content ) );
+
+    st_HANDLER h;
+    generic_driver_register_handler ( &h, HANDLER_TYPE_FILE );
+    TEST_ASSERT_NOT_NULL ( generic_driver_open_file ( &h, &g_file_driver, path, FILE_DRIVER_OPMODE_RO ) );
+
+    TEST_ASSERT_EQUAL_INT ( 0, fseek ( h.spec.filespec.fh, 2, SEEK_SET ) );
+
+    uint32_t size = 0;
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, generic_driver_get_size ( &h, &size ) );
+    TEST_ASSERT_EQUAL_UINT32 ( sizeof ( content ), size );
+    TEST_ASSERT_EQUAL_INT ( 2, (int) ftell ( h.spec.filespec.fh ) );
+
+    generic_driver_close ( &h );
+    remove ( path );
+}
+
+
+/** @brief get_size odmítne NULL parametry a nepřipravený handler, výstup nezmění */
+void test_get_size_errors ( void ) {
+    MZTEST_REQUIRE_LEVEL ( MZTEST_LEVEL_UNIT );
+
+    uint32_t size = 0x12345678u;
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, generic_driver_get_size ( NULL, &size ) );
+
+    st_HANDLER h;
+    generic_driver_register_handler ( &h, HANDLER_TYPE_MEMORY );
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, generic_driver_get_size ( &h, &size ) );
+    TEST_ASSERT_EQUAL_HEX32 ( 0x12345678u, size );
+
+    TEST_ASSERT_NOT_NULL ( generic_driver_open_memory ( &h, &g_memory_driver_static, 8 ) );
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, generic_driver_get_size ( &h, NULL ) );
+    generic_driver_close ( &h );
+
+    /* Po zavření handler není připravený */
+    TEST_ASSERT_EQUAL_INT ( EXIT_FAILURE, generic_driver_get_size ( &h, &size ) );
+    TEST_ASSERT_EQUAL_HEX32 ( 0x12345678u, size );
+}
+
+
+/* ========================================================================
  * main
  * ======================================================================== */
 
@@ -942,6 +1095,16 @@ int main ( int argc, char *argv[] ) {
     /* Chybějící callbacky */
     RUN_TEST ( test_ppread_without_read_cb );
     RUN_TEST ( test_ppwrite_without_write_cb );
+
+    /* Přetečení offset + count (audit C-2) */
+    RUN_TEST ( test_memory_prepare_static_overflow );
+    RUN_TEST ( test_memory_prepare_realloc_overflow );
+    RUN_TEST ( test_memory_read_write_overflow );
+
+    /* generic_driver_get_size() */
+    RUN_TEST ( test_get_size_memory );
+    RUN_TEST ( test_get_size_file_keeps_position );
+    RUN_TEST ( test_get_size_errors );
 
     int result = UNITY_END ();
 

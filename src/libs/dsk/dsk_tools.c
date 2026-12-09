@@ -37,71 +37,6 @@
 #include "libs/generic_driver/generic_driver.h"
 
 
-/**
- * @brief Zjistí velikost média asociovaného s handlerem.
- *
- * Místní náhrada za generic_driver_get_size(), kterou má generic_driver
- * 2.1.x v projektu mzdisk. Kopie generic_driver v emulátoru (větev 2.0.x,
- * přebíraná z tmz-format) tuto funkci nemá a mimo synchronizaci se nemění.
- * Je to jediný rozdíl tohoto souboru proti dsk_tools 3.4.0 z mzdisk.
- *
- * U souborového handleru zjišťuje velikost přes fseek ( SEEK_END ) a
- * ftell() a původní pozici v souboru obnoví. U paměťového handleru
- * vrací memspec.size.
- *
- * @param h Handler. Musí být otevřený (HANDLER_STATUS_READY).
- * @param size Výstup: velikost média v bajtech. Při chybě se nemění.
- * @return EXIT_SUCCESS, nebo EXIT_FAILURE (NULL parametr, handler není
- *         připravený, neznámý typ handleru, chyba fseek/ftell).
- *         Chybové kódy handleru ani driveru nenastavuje.
- */
-static int dsk_tools_get_media_size ( st_HANDLER *h, uint32_t *size ) {
-
-    if ( h == NULL || size == NULL ) return EXIT_FAILURE;
-
-    if ( !( h->status & HANDLER_STATUS_READY ) ) return EXIT_FAILURE;
-
-    switch ( h->type ) {
-
-#ifdef GENERIC_DRIVER_FILE
-        case HANDLER_TYPE_FILE: {
-            st_HANDLER_FILESPC *filespec = &h->spec.filespec;
-            if ( filespec->fh == NULL ) return EXIT_FAILURE;
-
-            long current_pos = ftell ( filespec->fh );
-            if ( current_pos < 0 ) return EXIT_FAILURE;
-
-            if ( fseek ( filespec->fh, 0, SEEK_END ) != 0 ) return EXIT_FAILURE;
-
-            long end_pos = ftell ( filespec->fh );
-
-            /* Obnovení původní pozice */
-            fseek ( filespec->fh, current_pos, SEEK_SET );
-
-            if ( end_pos < 0 ) return EXIT_FAILURE;
-
-            *size = (uint32_t) end_pos;
-            return EXIT_SUCCESS;
-        }
-#endif
-
-#ifdef GENERIC_DRIVER_MEMORY
-        case HANDLER_TYPE_MEMORY: {
-            st_HANDLER_MEMSPC *memspec = &h->spec.memspec;
-            if ( memspec->ptr == NULL ) return EXIT_FAILURE;
-            *size = (uint32_t) memspec->size;
-            return EXIT_SUCCESS;
-        }
-#endif
-
-        default:
-            break;
-    }
-
-    return EXIT_FAILURE;
-}
-
-
 /* Minimální velikost bloku pro I/O operace */
 #define DSK_TOOLS_MIN_SECTOR_SIZE   128
 
@@ -1068,7 +1003,7 @@ st_DSK_DIAG_RESULT* dsk_tools_diagnose ( st_HANDLER *h ) {
 
     /* Zjistit skutečnou velikost souboru/paměti */
     uint32_t file_size = 0;
-    if ( EXIT_SUCCESS == dsk_tools_get_media_size ( h, &file_size ) ) {
+    if ( EXIT_SUCCESS == generic_driver_get_size ( h, &file_size ) ) {
         result->actual_file_size = file_size;
     }
 
@@ -1535,7 +1470,7 @@ int dsk_tools_detect_trailing_data ( st_HANDLER *h, uint32_t *trailing_offset, u
 
     /* Zjistit skutečnou velikost souboru/paměti */
     uint32_t file_size = 0;
-    if ( EXIT_SUCCESS != dsk_tools_get_media_size ( h, &file_size ) ) return EXIT_FAILURE;
+    if ( EXIT_SUCCESS != generic_driver_get_size ( h, &file_size ) ) return EXIT_FAILURE;
 
     /* Zjistit očekávanou velikost z hlavičky */
     st_DSK_SHORT_IMAGE_INFO iinfo;
