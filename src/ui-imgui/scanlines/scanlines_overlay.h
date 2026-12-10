@@ -11,7 +11,9 @@
  * černá) roztažená tak, že na každý řádek framebufferu připadá jedna perioda.
  * Lineární filtrování textury vyhladí hrany čar (na 1/8 řádku), takže ani
  * neceločíselné zvětšení nedá nestejně široké ostré čáry. Intenzitu řídí
- * alfa barvy vrcholů.
+ * alfa barvy vrcholů. Backend OpenGL3 od ImGui 1.92.8 kreslí textury přes
+ * vlastní sampler s okraji GL_CLAMP_TO_EDGE, který by svislé opakování
+ * přebil; vzor se proto kreslí s odpojeným samplerem (callbacky v draw listu).
  *
  * Efekt je jen vrstva zobrazení: framebuffer emulátoru, snímky obrazovky
  * (screenshot_ui) ani nahrávání videa (videorec) se nemění.
@@ -41,7 +43,11 @@
  *
  * @pre Poslední položkou ImGui je obraz emulátoru, roztažený přes celý
  *      framebuffer (VIDEO_DISPLAY_WIDTH x VIDEO_DISPLAY_HEIGHT).
- * @pre Aktivní je OpenGL kontext hlavního okna (renderer SDLAPP_RENDERER_OPENGL).
+ * @pre Aktivní je OpenGL kontext hlavního okna (renderer SDLAPP_RENDERER_OPENGL)
+ *      a draw list okna vykresluje backend ImGui OpenGL3 (callbacky čtou jeho
+ *      ImGui_ImplOpenGL3_RenderState).
+ * @post Do draw listu okna přibude trojice: callback odpojení sampleru, vzor
+ *       a callback vrácení sampleru (při vypnutých scanlines nic).
  */
 void imgui_scanlines_overlay(void);
 

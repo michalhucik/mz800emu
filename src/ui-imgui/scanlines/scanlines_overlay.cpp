@@ -7,9 +7,11 @@
 
 #include <stdint.h>
 #include <glib.h>
+#include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
 
 #include "libs/imgui/imgui.h"
+#include "imgui_impl_opengl3.h"
 
 #include "scanlines_overlay.h"
 #include "emulator/display.h"
@@ -87,6 +89,87 @@ static GLuint scanlines_get_texture(void)
     return tex;
 }
 
+/**
+ * @brief Stav vzorkování pro kreslení vzoru: sampler, který měl renderer připojený před vzorem.
+ *
+ * Backend OpenGL3 od ImGui 1.92.8 kreslí textury přes vlastní sampler
+ * (glBindSampler(), okraje GL_CLAMP_TO_EDGE), který má přednost před
+ * nastavením textury. S ním by svislé GL_REPEAT vzoru neplatilo: za první
+ * periodou by se všude bral poslední (černý) texel a obraz by jen rovnoměrně
+ * ztmavl. Vzor se proto kreslí bez sampleru (platí nastavení textury, jako
+ * v ImGui do 1.92.7) a pak se vrátí sampler, který byl připojený předtím.
+ *
+ * @invariant active == true jen mezi scanlines_sampler_off_cb() a
+ *            scanlines_sampler_restore_cb() v téže obsluze RenderDrawData.
+ */
+typedef struct st_SCANLINES_SAMPLER
+{
+    PFNGLBINDSAMPLERPROC bind_sampler; /**< glBindSampler() z ovladače; NULL = ovladač ji nemá (OpenGL pod 3.3). */
+    bool resolved;                     /**< Ukazatel bind_sampler už je zjištěný. */
+    bool active;                       /**< Sampler je odpojený a čeká na vrácení. */
+    unsigned int saved;                /**< Sampler připojený před vzorem (vrátí se po něm). */
+} st_SCANLINES_SAMPLER;
+
+static st_SCANLINES_SAMPLER s_sampler = {NULL, false, false, 0};
+
+/**
+ * @brief Callback draw listu: odpojí sampler rendereru, vzor se vzorkuje podle nastavení textury.
+ *
+ * Běží při vykreslování (ImGui_ImplOpenGL3_RenderDrawData()), ne při sestavování
+ * UI: přímé volání glBindSampler() při sestavování by backend na začátku
+ * kreslení přepsal. Nedělá nic, když renderer sampler nepoužívá (OpenGL pod
+ * 3.3 nebo jiný renderer než OpenGL3); tam platí nastavení textury i bez toho.
+ *
+ * @param dl  Seznam kreslení (nepoužito).
+ * @param cmd Příkaz callbacku (nepoužito).
+ * @pre Aktivní OpenGL kontext hlavního okna, běží RenderDrawData backendu OpenGL3.
+ * @post Když renderer sampler používá: na jednotce 0 není připojený žádný sampler,
+ *       s_sampler.active == true a s_sampler.saved drží předchozí sampler.
+ */
+static void scanlines_sampler_off_cb(const ImDrawList *dl, const ImDrawCmd *cmd)
+{
+    (void)dl;
+    (void)cmd;
+    ImGui_ImplOpenGL3_RenderState *rs = ImGui_ImplOpenGL3_GetRenderState();
+    if (!rs || !rs->UseBindSampler)
+        return;
+
+    if (!s_sampler.resolved)
+    {
+        s_sampler.bind_sampler = (PFNGLBINDSAMPLERPROC)SDL_GL_GetProcAddress("glBindSampler");
+        s_sampler.resolved = true;
+    };
+    if (!s_sampler.bind_sampler)
+        return;
+
+    s_sampler.saved = rs->CurrentSampler;
+    s_sampler.active = true;
+    s_sampler.bind_sampler(0, 0);
+    rs->CurrentSampler = 0;
+}
+
+/**
+ * @brief Callback draw listu: vrátí sampler odpojený v scanlines_sampler_off_cb().
+ *
+ * @param dl  Seznam kreslení (nepoužito).
+ * @param cmd Příkaz callbacku (nepoužito).
+ * @pre Aktivní OpenGL kontext hlavního okna, běží RenderDrawData backendu OpenGL3.
+ * @post Renderer kreslí dál se stejným samplerem jako před vzorem; s_sampler.active == false.
+ */
+static void scanlines_sampler_restore_cb(const ImDrawList *dl, const ImDrawCmd *cmd)
+{
+    (void)dl;
+    (void)cmd;
+    if (!s_sampler.active)
+        return;
+    s_sampler.active = false;
+
+    ImGui_ImplOpenGL3_RenderState *rs = ImGui_ImplOpenGL3_GetRenderState();
+    s_sampler.bind_sampler(0, s_sampler.saved);
+    if (rs)
+        rs->CurrentSampler = s_sampler.saved;
+}
+
 void imgui_scanlines_overlay(void)
 {
     if (!DISPLAY_TEST_SCANLINES)
@@ -103,7 +186,12 @@ void imgui_scanlines_overlay(void)
     const float v_max = (float)VIDEO_DISPLAY_HEIGHT;
     const int alpha = (g_display.scanlines_intensity * 255 + 50) / 100;
 
-    ImGui::GetWindowDrawList()->AddImage((ImTextureID)(intptr_t)tex, p_min, p_max,
-                                         ImVec2(0.0f, 0.0f), ImVec2(1.0f, v_max),
-                                         IM_COL32(255, 255, 255, alpha));
+    /* Vzor potřebuje svislé GL_REPEAT textury, sampler rendereru by ho přebil
+     * (viz st_SCANLINES_SAMPLER). */
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    dl->AddCallback(scanlines_sampler_off_cb, NULL);
+    dl->AddImage((ImTextureID)(intptr_t)tex, p_min, p_max,
+                 ImVec2(0.0f, 0.0f), ImVec2(1.0f, v_max),
+                 IM_COL32(255, 255, 255, alpha));
+    dl->AddCallback(scanlines_sampler_restore_cb, NULL);
 }
