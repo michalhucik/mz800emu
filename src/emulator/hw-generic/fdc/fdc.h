@@ -402,13 +402,23 @@ extern "C"
      * `cfg_keep` a `force_discard` v st_FDDrive): platí, dokud je obraz
      * vložený, nové otevření (fdc_drive_reopen()) a návrat po přehrání
      * záznamu je zachovají (fdc_drive_mount_attrs()), odpojení je zruší.
-     * FDC_MOUNT_INI_KEEP_ON_FAIL platí jen pro jedno volání.
+     * FDC_MOUNT_INI_KEEP_ON_FAIL, FDC_MOUNT_RO_OVERRIDE a FDC_MOUNT_RO_ON
+     * platí jen pro jedno volání.
+     *
+     * Ochrana z FDC_MOUNT_RO_OVERRIDE se do INI nezapisuje a mechanika si ji
+     * nepamatuje: nové otevření téhož obrazu (fdc_drive_reopen(), změna
+     * ochrany fdc_drive_set_write_protect(), režimu úložiště, konec přehrání)
+     * vezme ochranu zase z INI. Je to stejné omezení jako u Quick Disku
+     * (qdisk_mount_image_keep_cfg()); používá ho jen obraz z dočasného
+     * souboru (MCP `media_insert` s `bytes_b64`).
      */
     typedef enum en_FDC_MOUNT_ATTR
     {
-        FDC_MOUNT_KEEP_CFG = 0x01,        /**< Cesta se nezapíše do INI ani do historie médií; INI se nezmění ani při neúspěchu. Mechanika dostane `cfg_keep`. */
-        FDC_MOUNT_DISCARD = 0x02,         /**< Obraz v režimu DISCARD bez ohledu na INI (zápisy jen v paměti). Mechanika dostane `force_discard`. */
-        FDC_MOUNT_INI_KEEP_ON_FAIL = 0x04 /**< Neúspěšné otevření INI nevyčistí (návrat obrazu, jehož cestu INI drží: vrácení uživateli, konec přehrání). */
+        FDC_MOUNT_KEEP_CFG = 0x01,         /**< Cesta se nezapíše do INI ani do historie médií; INI se nezmění ani při neúspěchu. Mechanika dostane `cfg_keep`. */
+        FDC_MOUNT_DISCARD = 0x02,          /**< Obraz v režimu DISCARD bez ohledu na INI (zápisy jen v paměti). Mechanika dostane `force_discard`. */
+        FDC_MOUNT_INI_KEEP_ON_FAIL = 0x04, /**< Neúspěšné otevření INI nevyčistí (návrat obrazu, jehož cestu INI drží: vrácení uživateli, konec přehrání). */
+        FDC_MOUNT_RO_OVERRIDE = 0x08,      /**< Ochranu uživatele (`user_readonly`) pro toto vložení určí FDC_MOUNT_RO_ON místo INI klíče `<prefix>_fddX_readonly`; INI se nemění. `--fdd-readonly` chrání dál. */
+        FDC_MOUNT_RO_ON = 0x10             /**< S FDC_MOUNT_RO_OVERRIDE: 1 = vložit s ochranou proti zápisu, bez něj (0) bez ochrany uživatele. Bez FDC_MOUNT_RO_OVERRIDE se nebere v úvahu. */
     } en_FDC_MOUNT_ATTR;
 
     /**
@@ -474,7 +484,9 @@ extern "C"
      * @param attrs    bitový součet en_FDC_MOUNT_ATTR
      * @pre Jako fdc_mount_dskfile().
      * @post Úspěch: `mounted == 1`, `cfg_keep` a `force_discard` podle
-     *       @p attrs, INI klíč cesty zapsaný jen bez FDC_MOUNT_KEEP_CFG.
+     *       @p attrs, INI klíč cesty zapsaný jen bez FDC_MOUNT_KEEP_CFG;
+     *       `user_readonly` z INI (nebo s FDC_MOUNT_RO_OVERRIDE
+     *       z FDC_MOUNT_RO_ON), vždy i z `--fdd-readonly`.
      *       Neúspěch: mechanika prázdná, INI klíč vyčištěný jen bez
      *       FDC_MOUNT_KEEP_CFG a FDC_MOUNT_INI_KEEP_ON_FAIL.
      */

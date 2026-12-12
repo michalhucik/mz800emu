@@ -2675,7 +2675,7 @@ auto-eject happens (= equivalent of eject + insert in one step).
 
 ```
 emu_media_insert(slot="fdc0_fd0", path="/disks/cpm.dsk")
-emu_media_insert(slot="fdc1_fd0", path="/disks/data.dsk")
+emu_media_insert(slot="fdc1_fd0", path="/disks/data.dsk", ro=True)
 emu_media_insert(slot="cmt", path="/tapes/game.mzf")
 emu_media_insert(slot="qd", path="/disks/game.mzq", ro=True)
 ```
@@ -2688,7 +2688,8 @@ the same holds for `emu_cmt_open`.
 
 An image inserted with `path` is remembered in the configuration the
 same way as a choice in the GUI: the floppy image
-(`[FDC] wd279x_fdd<n>_dskpath`, `[FDC1] fdc1_fdd<n>_dskpath`), the Quick
+(`[FDC] wd279x_fdd<n>_dskpath`, `[FDC1] fdc1_fdd<n>_dskpath`; with `ro`
+given also `wd279x_fdd<n>_readonly`, `fdc1_fdd<n>_readonly`), the Quick
 Disk image (`[QDISK] mz1f11_std_filepath`, with `mz1f11_type = STANDARD`
 and `mz1f11_write_protected` from `ro`) and the IDE8 image
 (`[IDE8] hdd0_filepath`, `hdd0_connected = 1`). The INI file is written
@@ -2708,8 +2709,8 @@ to the Unicard boot loader keeps `mz1f11_std_filepath`.
 An image inserted with `bytes_b64` is decoded into a temporary file
 (`mcp-media-XXXXXX` in the temporary directory) and does not change the
 configuration: the INI file keeps the image path it had before the
-insertion (for the Quick Disk also `mz1f11_write_protected`; `ro`
-applies to the inserted image only), so the next start inserts the image
+insertion (and the write protection too; `ro` applies to the inserted
+image only), so the next start inserts the image
 from the INI file (the Quick Disk with a connected Unicard: see above).
 The drive is switched to MZ-1F11 the same way as with
 `path` (the INI file then has `mz1f11_type = STANDARD`), but the image
@@ -2732,6 +2733,19 @@ inserted write-protected here to keep the image file safe." (n = 0-3 for
 FDC0, 4-7 for FDC1). `emu_media_state` then shows `ro: true` for the
 slot. Without this case the response has no `warning`. See
 devices/fdc.md, section "The same image in more than one drive".
+
+Slots `fdc0_fd*` and `fdc1_fd*` and `ro`: `ro=True` inserts the floppy
+write-protected, the same as the protection toggle in the menu,
+`ro=False` without protection (with `path` the choice is saved to the
+configuration, with `bytes_b64` it applies to the inserted image only).
+Without `ro` the protection configured for the drive applies. A
+read-only image file, an image also inserted in another drive and a
+drive with `--fdd-readonly` stay protected even with `ro=False`. An image
+inserted with `bytes_b64` takes the protection from the configuration
+again when it is opened again (storage mode or protection changed in the
+menu). Up to and including version 2.0.8 the floppy slots ignored `ro`:
+the floppy was inserted as configured and changes were saved to the
+image file.
 
 Slot `cmt` works like `emu_cmt_open`: the new file is read and checked
 first, so a file that cannot be opened (missing, damaged, unsupported)

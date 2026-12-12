@@ -836,6 +836,21 @@ if(Python3_FOUND)
         SKIP_RETURN_CODE 77
     )
 
+    # media_insert s `ro` u diskety (podnět mz800new-cc 2026-12-11): s `path`
+    # ochrana jako přepínač v menu i v INI, bez `ro` podle INI, s `bytes_b64`
+    # jen pro vložený obraz; chráněná disketa se při vysunutí neuloží.
+    add_test(
+        NAME    mcp_media_insert_fdc_ro
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_media_insert_fdc_ro.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_media_insert_fdc_ro PROPERTIES
+        LABELS  "e2e;mcp;pipe;fdc;cfg"
+        TIMEOUT 180
+        SKIP_RETURN_CODE 77
+    )
+
     # Start bez prodlevy a ukončení hned po startu (S36): první pause po
     # hello odpoví hned (dřív asi 1 s v pipe), shutdown hned po hello, po
     # ping a po 300 ms uloží INI se stejnými sekcemi jako běh s pause (dřív

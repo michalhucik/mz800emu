@@ -7310,11 +7310,29 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                     };
                     /* keep_cfg (bytes_b64, dočasný soubor): cesta v INI se
                      * nemění ani při neúspěchu */
-                    if ( p->keep_cfg )
-                        fdc_mount_dskfile_keep_cfg ( fdc, drive, (char *) p->filepath );
-                    else
-                        fdc_mount_dskfile ( fdc, drive, (char *) p->filepath );
+                    unsigned attrs = p->keep_cfg ? FDC_MOUNT_KEEP_CFG : 0u;
+                    /* Ochrana podle `ro` (jako Quick Disk), jen když ji klient
+                     * zadal; bez ní platí volba mechaniky z INI jako dřív.
+                     * S cestou jako přepínač v menu: volba se zapíše do INI
+                     * a vložení ji odtud převezme, neúspěšné vložení vrátí
+                     * předchozí. S keep_cfg jen pro vložený obraz. */
+                    int prev_ro_cfg = -1;
+                    if ( p->read_only_given )
+                    {
+                        if ( p->keep_cfg )
+                        {
+                            attrs |= FDC_MOUNT_RO_OVERRIDE | ( p->read_only ? FDC_MOUNT_RO_ON : 0u );
+                        }
+                        else
+                        {
+                            prev_ro_cfg = fdc_cfg_get_readonly ( fdc, drive ) ? 1 : 0;
+                            fdc_cfg_set_readonly ( fdc, drive, p->read_only ? 1 : 0 );
+                        };
+                    };
+                    fdc_mount_dskfile_ex ( fdc, drive, (char *) p->filepath, attrs );
                     rc = FDC_TEST_DRIVE_ID_MOUNTED ( fdc, drive ) ? 0 : -3;
+                    if ( rc != 0 && prev_ro_cfg >= 0 )
+                        fdc_cfg_set_readonly ( fdc, drive, prev_ro_cfg );
                     /* tentýž soubor už drží jiná mechanika: obraz je vložený
                      * s ochranou proti zápisu (fdc.h), klient to dostane v out_warning */
                     int shared_with = fdc_drive_take_share_notice ( fdc, drive );

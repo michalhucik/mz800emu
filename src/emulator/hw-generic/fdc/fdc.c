@@ -1478,8 +1478,11 @@ void fdc_mount_dskfile_ex(st_FDC *fdc, unsigned drive_id, char *filename, unsign
         drv->storage_mode = FDC_STORAGE_DISCARD;
 
     /* --fdd-readonly (fdc_cli.h) chrání mechaniku jen pro tento běh, do INI
-     * se nezapisuje. */
-    drv->user_readonly = (fdc_cfg_get_readonly(fdc, drive_id) || fdc_cli_readonly(fdc->index, drive_id)) ? 1 : 0;
+     * se nezapisuje. FDC_MOUNT_RO_OVERRIDE (obraz z dočasného souboru, MCP
+     * `bytes_b64` s `ro`): volba ochrany jen pro toto vložení místo INI. */
+    const int cfg_readonly = (attrs & FDC_MOUNT_RO_OVERRIDE) ? ((attrs & FDC_MOUNT_RO_ON) ? 1 : 0)
+                                                             : fdc_cfg_get_readonly(fdc, drive_id);
+    drv->user_readonly = (cfg_readonly || fdc_cli_readonly(fdc->index, drive_id)) ? 1 : 0;
     drv->fs_readonly = (g_access(drv->filename, W_OK) == 0) ? 0 : 1;
 
     /* Ochrana kvůli sdílení: nové vložení ji dostane, když soubor drží

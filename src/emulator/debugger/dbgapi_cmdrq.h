@@ -3660,8 +3660,18 @@ typedef enum en_DBGAPI_MEDIA_SLOT
  *                     předá tmp file path.
  * @field load_addr    IN: Z80 adresa pro LOAD_BINARY (0-65535). Ignorováno
  *                     pro ostatní CMD.
- * @field read_only    IN: 1 = R/O mount (pokud subsystem podporuje, jinak
- *                     ignorováno).
+ * @field read_only    IN: 1 = R/O mount. Jen INSERT u slotů FDC a QD
+ *                     (ochrana proti zápisu jako přepínač v menu), jinde
+ *                     ignorováno. FDC jen s `read_only_given`: s cestou se
+ *                     volba zapíše do INI (`<prefix>_fddX_readonly`) před
+ *                     vložením a při neúspěchu vložení se vrátí předchozí,
+ *                     s `keep_cfg` platí jen pro vložený obraz
+ *                     (FDC_MOUNT_RO_OVERRIDE, INI beze změny). QD vždy
+ *                     (bez ohledu na `read_only_given`).
+ * @field read_only_given IN: jen INSERT u slotů FDC: 1 = klient `read_only`
+ *                     zadal (MCP `ro`), 0 = ochrana mechaniky podle INI
+ *                     beze změny (chování před opravou). Nulová
+ *                     inicializace = 0.
  * @field keep_cfg     IN: jen INSERT: 1 = `filepath` je dočasný soubor
  *                     (MCP `bytes_b64`), nastavení mechaniky se nemění:
  *                     disketa nezapíše cestu do INI (ani při neúspěchu ji
@@ -3753,6 +3763,7 @@ typedef struct st_DBGAPI_MEDIA_PARAM
     const char          *filepath;
     uint16_t             load_addr;
     uint8_t              read_only;
+    uint8_t              read_only_given;   /**< IN: FDC: `read_only` zadané klientem (popis u struktury). */
     uint8_t              keep_cfg;
     uint8_t              filepath_is_temp;
     uint8_t              out_temp_taken;

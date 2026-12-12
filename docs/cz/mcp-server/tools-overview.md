@@ -2583,7 +2583,7 @@ auto-eject (= ekvivalent eject + insert v jednom kroku).
 
 ```
 emu_media_insert(slot="fdc0_fd0", path="/disks/cpm.dsk")
-emu_media_insert(slot="fdc1_fd0", path="/disks/data.dsk")
+emu_media_insert(slot="fdc1_fd0", path="/disks/data.dsk", ro=True)
 emu_media_insert(slot="cmt", path="/pasky/hra.mzf")
 emu_media_insert(slot="qd", path="/disks/hra.mzq", ro=True)
 ```
@@ -2595,7 +2595,8 @@ INI `[RECENT_MEDIA]`) se vložení přes MCP nezapisuje; totéž platí pro
 `emu_cmt_open`.
 
 Obraz vložený s `path` si konfigurace pamatuje stejně jako výběr v GUI:
-obraz diskety (`[FDC] wd279x_fdd<n>_dskpath`, `[FDC1] fdc1_fdd<n>_dskpath`),
+obraz diskety (`[FDC] wd279x_fdd<n>_dskpath`, `[FDC1] fdc1_fdd<n>_dskpath`;
+se zadaným `ro` i `wd279x_fdd<n>_readonly`, `fdc1_fdd<n>_readonly`),
 obraz Quick Disku (`[QDISK] mz1f11_std_filepath` s `mz1f11_type =
 STANDARD` a `mz1f11_write_protected` podle `ro`) a obraz IDE8
 (`[IDE8] hdd0_filepath`, `hdd0_connected = 1`). Soubor INI se zapíše při
@@ -2613,8 +2614,8 @@ zůstane mechanika prázdná. Přepnutí zpět na zavaděč Unicard
 
 Obraz vložený s `bytes_b64` se dekóduje do dočasného souboru
 (`mcp-media-XXXXXX` v adresáři pro dočasné soubory) a konfiguraci nemění:
-INI si nechá cestu obrazu, kterou mělo před vložením (u Quick Disku
-i `mz1f11_write_protected`; `ro` platí jen pro vložený obraz), takže
+INI si nechá cestu obrazu, kterou mělo před vložením (i ochranu proti
+zápisu; `ro` platí jen pro vložený obraz), takže
 příští start vloží obraz z INI (Quick Disk s připojeným Unicardem viz
 výše). Mechanika se přepne na MZ-1F11 stejně
 jako s `path` (INI pak má `mz1f11_type = STANDARD`), cesta obrazu v INI
@@ -2636,6 +2637,17 @@ write-protected here to keep the image file safe." (n = 0-3 pro FDC0,
 4-7 pro FDC1). `emu_media_state` pak u slotu ukazuje `ro: true`. Jinak
 odpověď `warning` nemá. Viz devices/fdc.md, oddíl "Stejný obraz ve více
 mechanikách".
+
+Sloty `fdc0_fd*` a `fdc1_fd*` a `ro`: `ro=True` vloží disketu chráněnou
+proti zápisu stejně jako přepínač ochrany v menu, `ro=False` bez ochrany
+(s `path` se volba uloží do konfigurace, s `bytes_b64` platí jen pro
+vložený obraz). Bez `ro` platí ochrana, kterou má mechanika nastavenou
+v konfiguraci. Soubor obrazu jen pro čtení, obraz vložený i v jiné
+mechanice a mechanika s `--fdd-readonly` zůstanou chráněné i s
+`ro=False`. Obraz vložený s `bytes_b64` vezme ochranu zase z konfigurace,
+když se znovu otevře (změna režimu úložiště nebo ochrany v menu). Do verze
+2.0.8 včetně sloty disket `ro` nebraly v úvahu: disketa se vložila podle
+konfigurace a změny se ukládaly do souboru obrazu.
 
 Slot `cmt` se chová jako `emu_cmt_open`: nový soubor se nejdřív načte
 a ověří, takže soubor, který nejde otevřít (chybí, je poškozený nebo

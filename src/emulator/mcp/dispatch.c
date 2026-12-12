@@ -10582,8 +10582,12 @@ static bool _obj_discard_unsaved(JsonObject *obj, bool *out, bool *given) {
  *   - `slot` (string, povinný) - "cmt" | "fdc0_fd0".."fdc0_fd3" |
  *     "fdc1_fd0".."fdc1_fd3" | "qd" | "ide8"
  *   - `path` (string) NEBO `bytes_b64` (string) - právě jeden
- *   - `ro` (bool, optional) - R/O mount (informativní, závislé na slotu;
- *     u `qd` nastaví ochranu proti zápisu jako přepínač v menu)
+ *   - `ro` (bool, optional) - ochrana proti zápisu jako přepínač v menu,
+ *     jen sloty `fdc*` a `qd` (u `cmt` a `ide8` bez účinku). S `path` se
+ *     volba uloží do INI, s `bytes_b64` platí jen pro vložený obraz.
+ *     Vynechané `ro`: u `fdc*` ochrana mechaniky podle INI beze změny
+ *     (param.read_only_given = 0), u `qd` jako `false`. Do mz800new
+ *     `147e6b11b` sloty `fdc*` `ro` ignorovaly.
  *
  * Slot `qd`: obraz MZ-1F11; když mechanika není připojená jako MZ-1F11,
  * přepne ji (odpojí zavaděč Unicard) a odpověď nese
@@ -10592,12 +10596,14 @@ static bool _obj_discard_unsaved(JsonObject *obj, bool *out, bool *given) {
  * Volá `DBGAPI_CMD_MEDIA_INSERT`. Slot whitelist validace probíhá zde
  * v dispatch vrstvě před vložením do dbgapi fronty.
  *
- * Nastavení (INI): vložení s `path` zapíše cestu obrazu (disketa, Quick
+ * Nastavení (INI): vložení s `path` zapíše cestu obrazu (disketa a Quick
  * Disk i s ochranou podle `ro`, IDE8) jako výběr v GUI, soubor nastavení
  * se uloží při ukončení. S `bytes_b64` se obsah dekóduje do dočasného
  * souboru `mcp-media-XXXXXX` (_b64_to_tempfile()), param.keep_cfg = 1
  * a nastavení mechaniky zůstane, jaké bylo (příští start vloží obraz
- * z INI); `ro` u Quick Disku platí jen pro vložený obraz. Dočasný soubor
+ * z INI); `ro` u diskety a Quick Disku platí jen pro vložený obraz (nové
+ * otevření obrazu, např. změna režimu úložiště, vezme ochranu zase
+ * z INI). Dočasný soubor
  * dispatch po příkazu smaže, kromě IDE8: ten ho drží otevřený, převezme
  * (param.filepath_is_temp -> out_temp_taken) a smaže sám při vysunutí,
  * vložení jiného obrazu a ukončení.
@@ -10656,7 +10662,8 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
                              MCP_DISPATCH_INVALID_PARAMS, out_response);
     }
     gboolean ro = FALSE;
-    if (json_object_has_member(data_obj, "ro")) {
+    const bool ro_given = json_object_has_member(data_obj, "ro");
+    if (ro_given) {
         ro = json_object_get_boolean_member(data_obj, "ro");
     }
     bool discard = false, discard_given = false;
@@ -10692,6 +10699,8 @@ static en_MCP_DISPATCH_RESULT _handle_media_insert(const st_JSONL_MESSAGE *req,
         .filepath   = target,
         .load_addr  = 0,
         .read_only  = (uint8_t)(ro ? 1 : 0),
+        /* disketa: bez `ro` ochrana z INI beze změny */
+        .read_only_given = (uint8_t)(ro_given ? 1 : 0),
         /* dočasný soubor nesmí do nastavení mechaniky (INI) */
         .keep_cfg   = (uint8_t)(has_b64 ? 1 : 0),
         /* dočasný soubor vytvořil dispatch, slot ho smí převzít */

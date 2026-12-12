@@ -6108,7 +6108,7 @@ async def emu_media_insert(
     slot: str,
     path: str = "",
     bytes_b64: str = "",
-    ro: bool = False,
+    ro: bool | None = None,
     discard_unsaved: bool = False,
     expected_state_rev: NumInt | None = None,
 on_history_change: Optional[str] = None,
@@ -6156,10 +6156,15 @@ on_history_change: Optional[str] = None,
         path: Filesystem path.
         bytes_b64: Inline base64-encoded image (decoded to tmp file;
             not stored in the configuration; not for 'cmt').
-        ro: Read-only mount (informational, honored where supported;
-            for 'qd' it sets write protection like the menu toggle,
-            saved to the configuration with ``path``, only for the
-            inserted image with ``bytes_b64``).
+        ro: Write protection like the menu toggle, for 'fdc*' and
+            'qd' only (no effect for 'cmt' and 'ide8'). Saved to the
+            configuration with ``path``, only for the inserted image
+            with ``bytes_b64`` (opening the image again, e.g. after a
+            storage mode change, takes it from the configuration).
+            Omitted: 'fdc*' keep the drive's configured protection,
+            'qd' is inserted without protection. An image file that is
+            read-only, or already inserted in another drive, stays
+            protected whatever ``ro`` says.
         discard_unsaved: 'fdc*' and 'qd' only. Replacing an inserted
             image saves its changes first; when they cannot be saved
             (read-only file, full disk, image file renamed) the command
@@ -6205,7 +6210,10 @@ on_history_change: Optional[str] = None,
     if has_path == has_b64:
         return json.dumps(
             {"error": "Provide exactly one of: path, bytes_b64"})
-    args = {"slot": slot, "ro": ro}
+    args = {"slot": slot}
+    if ro is not None:
+        # vynechané ro: disketa si nechá ochranu z INI (dispatch read_only_given)
+        args["ro"] = ro
     if discard_unsaved:
         args["discard_unsaved"] = True
     if has_path:
