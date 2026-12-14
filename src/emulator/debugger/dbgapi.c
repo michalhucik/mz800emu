@@ -5674,8 +5674,8 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
         case DBGAPI_CMD_NMI_INJECT:
         {
             /* Force NMI. NMI je nemaskovatelné - vždy se přijme po
-             * dokončení aktuální instrukce, skočí na 0x0066, uloží
-             * IFF1 do IFF2 a vynuluje IFF1. */
+             * dokončení aktuální instrukce, skočí na 0x0066 a vynuluje
+             * IFF1; IFF2 se nemění (RETN z něj IFF1 obnoví). */
             if ( !g_mzarch_main.cpu )
             {
                 rq->success = false;

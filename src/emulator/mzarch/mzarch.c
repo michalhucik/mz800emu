@@ -1155,6 +1155,10 @@ static inline void mzarch_main_process_interrupt(void)
          * Tato adresa odpovídá tomu, co z80_process_interrupt pushne na
          * CPU stack. */
         uint16_t pc_before_int = cpu->pc;
+        /* IM 0: rámec jen tehdy, když dodaná instrukce uložila návratovou
+         * adresu (RST, splněné CALL); viz níže. */
+        uint16_t sp_before_int = cpu->sp;
+        uint16_t ret_before_int = (uint16_t)(cpu->pc + (cpu->halted ? 1 : 0));
         /* Záznam zápisů (ramlog): push návratové adresy při přijetí jde mimo
          * instrukci - zdroj INT_ACK / NMI_ACK, insn_pc = návratová adresa
          * (z HALT o 1 dál, viz z80.c handle_interrupts_internal). */
@@ -1295,8 +1299,19 @@ static inline void mzarch_main_process_interrupt(void)
                 if ( cpu->im == 2 ) {
                     cs_im2_vec = (uint16_t) ( ( (uint16_t) cpu->i << 8 ) | cpu->int_vector );
                 }
-                callstack_on_irq_accept ( pc_before_int, cs_isr_addr,
-                                           cpu->im, cs_im2_vec );
+                /* IM 0 provede instrukci z vektoru: NOP, JP nebo nedokončený
+                 * řetěz prefixů nic neuloží a rámec by byl falešný. Rámec jen
+                 * při jednom uloženém slově = návratové adrese. */
+                bool cs_frame = true;
+                if ( cpu->im == 0 ) {
+                    uint16_t top = (uint16_t) ( memory_read_byte_no_se ( cpu->sp )
+                                   | ( memory_read_byte_no_se ( (uint16_t) ( cpu->sp + 1 ) ) << 8 ) );
+                    cs_frame = ( (uint16_t) ( sp_before_int - cpu->sp ) == 2 )
+                               && ( top == ret_before_int );
+                }
+                if ( cs_frame )
+                    callstack_on_irq_accept ( pc_before_int, cs_isr_addr,
+                                               cpu->im, cs_im2_vec );
             }
 #endif
 

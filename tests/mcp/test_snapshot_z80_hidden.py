@@ -21,7 +21,14 @@ Pro každou binárku v kořeni repa (nebo v ``MZ_EMU_DIR``):
      mapované na 0E000h-0E007h, IM 2 s tabulkou vektorů), zastaví se hned
      po ``EI`` (EI delay = 1), ``snapshot_save``; souvislý běh a běh po
      načtení do resetovaného stroje musí dát stejných 12 kroků
-     (instrukce po EI se vykoná před přijetím INT).
+     (instrukce po EI se vykoná před přijetím INT);
+  4  příznak LD A,I/R a revize: ve snapshotu se nastaví ``ld_a_ir`` = true;
+     s polem ``rev`` se po načtení a novém uložení zachová, bez pole
+     ``rev`` (starší verze, kde příznak mohl viset přes mnoho instrukcí)
+     je false; bez pole ``int_vector_valid`` se platnost vektoru odvodí
+     jako ``int_pending && int_vector != 0`` (čekající INT s 5Ah = true,
+     s 00h = false); ``im0_seq`` (rev 3, nedokončené přijetí v IM 0) se
+     zachová, bez pole a s hodnotou mimo 0 až 2 je 0.
 
 Scénář 3 prochází i na kódu před opravou (přerušení se testuje jen
 v bloku událostí po kroku a po odpauzování jde vždy nejdřív krok), je to
@@ -177,6 +184,106 @@ def case_old_format(emu, snap, tmp):
           f"old snapshot sets reset defaults, keeps total_cycles ({loaded} == {expect})")
 
 
+def _edit_z80_xml(src, dst, fn):
+    """Kopie snapshotu s cpu/z80.xml upraveným funkcí fn (text -> text), bez checksum."""
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "cpu/z80.xml":
+                data = fn(data.decode("utf-8")).encode("utf-8")
+            elif item.filename == "manifest.xml":
+                text = re.sub(r"\s*<checksum[^>]*>.*?</checksum>", "",
+                              data.decode("utf-8"), flags=re.S)
+                data = text.encode("utf-8")
+            zout.writestr(item.filename, data)
+
+
+def _ld_a_ir_in(snap):
+    """Hodnota ld_a_ir v cpu/z80.xml snapshotu (True / False)."""
+    with zipfile.ZipFile(snap) as z:
+        m = re.search(r"<ld_a_ir[^>]*>([^<]*)</ld_a_ir>", z.read("cpu/z80.xml").decode("utf-8"))
+    check(m is not None, "snapshot has ld_a_ir")
+    return m.group(1).strip().lower() in ("1", "true")
+
+
+def case_ld_a_ir_rev(emu, snap, tmp):
+    """Scénář 4: ld_a_ir ze snapshotu bez pole rev se nepřebírá.
+
+    Starší jádro při externí obsluze přerušení příznak LD A,I/R nemazalo,
+    takže ve starém snapshotu mohl viset přes mnoho instrukcí. Příznak přes
+    MCP přečíst nejde, proto test snapshot upraví (ld_a_ir = true, s polem
+    rev a bez něj), načte, znovu uloží a čte příznak z uloženého souboru.
+    """
+    with zipfile.ZipFile(snap) as z:
+        check(re.search(r"<rev[^>]*>3</rev>", z.read("cpu/z80.xml").decode("utf-8")) is not None,
+              "new snapshot has hidden_state rev 3")
+
+    def set_flag(text):
+        return re.sub(r"(<ld_a_ir[^>]*>)[^<]*(</ld_a_ir>)", r"\1true\2", text)
+
+    def set_flag_old(text):
+        return re.sub(r"\s*<rev[^>]*>[^<]*</rev>", "", set_flag(text))
+
+    for name, fn, want in (("rev 3", set_flag, True), ("no rev", set_flag_old, False)):
+        src = tmp / f"ldair-{name.replace(' ', '')}.mzs"
+        out = tmp / f"ldair-{name.replace(' ', '')}-resaved.mzs"
+        _edit_z80_xml(snap, src, fn)
+        check(_ld_a_ir_in(src), f"{name}: edited snapshot has ld_a_ir = true")
+        _dirty(emu)
+        emu.call("snapshot_load", {"path": str(src)})
+        emu.call("snapshot_save", {"path": str(out)})
+        check(_ld_a_ir_in(out) == want, f"{name}: ld_a_ir after load = {want}")
+
+    # Platnost explicitního vektoru (rev 2) se u snapshotu bez pole odvodí
+    # jako int_pending && int_vector != 0. Snapshot má čekající INT s 5Ah.
+    def no_valid(vec):
+        def fn(text):
+            text = re.sub(r"\s*<int_vector_valid[^>]*>[^<]*</int_vector_valid>", "", text)
+            text = re.sub(r"\s*<rev[^>]*>[^<]*</rev>", "", text)
+            return re.sub(r"(<int_vector[^>_]*>)[^<]*(</int_vector>)", rf"\g<1>0x{vec:02X}\g<2>", text)
+        return fn
+
+    for vec, want in ((0x5A, True), (0x00, False)):
+        src = tmp / f"vecvalid-{vec:02X}.mzs"
+        out = tmp / f"vecvalid-{vec:02X}-resaved.mzs"
+        _edit_z80_xml(snap, src, no_valid(vec))
+        with zipfile.ZipFile(src) as z:
+            check(b"int_vector_valid" not in z.read("cpu/z80.xml"),
+                  "old-format copy has no int_vector_valid")
+        _dirty(emu)
+        emu.call("snapshot_load", {"path": str(src)})
+        emu.call("snapshot_save", {"path": str(out)})
+        with zipfile.ZipFile(out) as z:
+            m = re.search(r"<int_vector_valid[^>]*>([^<]*)</int_vector_valid>",
+                          z.read("cpu/z80.xml").decode("utf-8"))
+        got = m is not None and m.group(1).strip().lower() in ("1", "true")
+        check(got == want, f"no int_vector_valid, pending INT vector {vec:02X}h: "
+                           f"valid after load = {want}")
+
+    # im0_seq (rev 3): hodnota 0 až 2 se zachová, chybějící pole a hodnota
+    # mimo rozsah dají 0. Stroj je v pauze, pokračování v IM 0 se neprovede.
+    def im0(value):
+        def fn(text):
+            text = re.sub(r"\s*<im0_seq[^>]*>[^<]*</im0_seq>", "", text)
+            if value is None:
+                return text
+            return text.replace("</hidden_state>",
+                                f"<im0_seq type=\"uint\">{value}</im0_seq></hidden_state>")
+        return fn
+
+    for value, want in ((2, 2), (1, 1), (None, 0), (7, 0)):
+        src = tmp / f"im0seq-{value}.mzs"
+        out = tmp / f"im0seq-{value}-resaved.mzs"
+        _edit_z80_xml(snap, src, im0(value))
+        _dirty(emu)
+        emu.call("snapshot_load", {"path": str(src)})
+        emu.call("snapshot_save", {"path": str(out)})
+        with zipfile.ZipFile(out) as z:
+            m = re.search(r"<im0_seq[^>]*>([^<]*)</im0_seq>", z.read("cpu/z80.xml").decode("utf-8"))
+        got = int(m.group(1)) if m is not None else -1
+        check(got == want, f"im0_seq {value} after load = {want} (got {got})")
+
+
 def _trace(emu, n):
     """n kroků; vrátí (PC, C, D) po každém."""
     out = []
@@ -213,6 +320,7 @@ def run_platform(exe, tmp):
     try:
         case_roundtrip(emu, tmp / "hidden.mzs")
         case_old_format(emu, tmp / "hidden.mzs", tmp)
+        case_ld_a_ir_rev(emu, tmp / "hidden.mzs", tmp)
         case_ei_pending_int(emu, tmp / "ei.mzs")
     finally:
         emu.close()

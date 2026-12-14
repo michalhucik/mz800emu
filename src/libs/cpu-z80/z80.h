@@ -22,7 +22,7 @@
  * - DAA lookup tabulka (2048 záznamů)
  * - Inline prefix handlery
  *
- * @version multi-v0.8
+ * @version multi-v0.9
  */
 
 #ifndef CPU_Z80_H
@@ -106,6 +106,11 @@ typedef void (*z80_intack_cb)(struct z80_s *cpu, void *user_data);
 
 /**
  * @brief Callback pro RETI instrukci - notifikace periferií (daisy chain).
+ *
+ * Volá se jen pro RETI = ED 4D (Z80 PIO sleduje na sběrnici právě tuto
+ * sekvenci). Nedokumentované aliasy ED 5D, 6D, 7D jsou pro CPU RETN:
+ * callback nevolají a iff_change_cb hlásí důvod RETN. Volá se po
+ * IFF1 <- IFF2 a POP, před iff_change_cb.
  * @param cpu Ukazatel na CPU instanci.
  * @param user_data Uživatelská data předaná při registraci callbacku.
  */
@@ -165,8 +170,8 @@ typedef enum {
     Z80_IFF_REASON_DI       = 2,  /**< DI instrukce - IFF1=0, IFF2=0 */
     Z80_IFF_REASON_INT_ACK  = 3,  /**< Maskované INT přijato (IM 0/1/2) - IFF1=0, IFF2=0 */
     Z80_IFF_REASON_NMI_ACK  = 4,  /**< NMI přijato - IFF1=0, IFF2 zachováno */
-    Z80_IFF_REASON_RETI     = 5,  /**< RETI - IFF1 <- IFF2 */
-    Z80_IFF_REASON_RETN     = 6   /**< RETN - IFF1 <- IFF2 */
+    Z80_IFF_REASON_RETI     = 5,  /**< RETI (jen ED 4D) - IFF1 <- IFF2 */
+    Z80_IFF_REASON_RETN     = 6   /**< RETN (ED 45 a aliasy ED 55, 5D, 65, 6D, 75, 7D) - IFF1 <- IFF2 */
 } z80_iff_change_reason_t;
 
 /**
@@ -381,6 +386,21 @@ typedef struct z80_local_cache_s {
  * @invariant mread_cb a mwrite_cb nesmějí být NULL (nastaví se default).
  * @invariant _active_cache je NULL mimo z80_execute().
  */
+/**
+ * @brief Stav nedokončeného přijetí INT v IM 0 (pole z80_t::im0_seq).
+ *
+ * V IM 0 dodá opkód instrukce zdroj přerušení, i bajt za prefixem CB, DD,
+ * ED a FD (změřeno na MZ-800). Řetěz prefixů DD/FD ze zdroje se dělí po
+ * prefixech: přijetí skončí za prefixem a další krok (z80_step,
+ * z80_execute) načte další opkód opět ze zdroje. Hodnota zároveň říká,
+ * odkud se opkód bere.
+ */
+typedef enum {
+    Z80_IM0_SEQ_NONE   = 0, /**< Přijetí v IM 0 neprobíhá, krok bere instrukci z paměti */
+    Z80_IM0_SEQ_BUS    = 1, /**< Další opkód přečte intread_cb (žádost z80_int; na MZ-800 duch sběrnice) */
+    Z80_IM0_SEQ_VECTOR = 2, /**< Další opkód je znovu int_vector (žádost z80_irq, nebo bez intread_cb) */
+} z80_im0_seq_t;
+
 typedef struct z80_s {
     /* Hlavní registrová sada */
     z80_pair_t af, bc, de, hl;
@@ -402,10 +422,12 @@ typedef struct z80_s {
     bool halted;      /**< CPU je v HALT stavu */
     bool int_pending;  /**< Čekající přerušení */
     bool nmi_pending;  /**< Čekající NMI */
-    bool ei_delay;     /**< EI delay: po EI se přerušení odloží o 1 instrukci */
-    bool ld_a_ir;      /**< HW bug: INT po LD A,I/R resetuje PF na 0 */
-    uint8_t   int_vector;   /**< Vektor přerušení (pro IM2) */
+    bool ei_delay;     /**< Odklad maskovaného přerušení o 1 instrukci: po EI a po RETN / RETI, které změní IFF1 z 0 na 1 */
+    bool ld_a_ir;      /**< Poslední instrukce byla LD A,I / LD A,R: přijetí INT hned za ní vynuluje P/V (UM0080, změřeno na MZ-800); maže ho přijetí a začátek další instrukce */
+    uint8_t   int_vector;   /**< Vektor přerušení: před přijetím vektor čekající explicitní žádosti (z80_irq; po z80_int 00h), po přijetí vektor skutečně použitý (IM 0 / IM 2) */
+    bool      int_vector_valid; /**< Čekající žádost nese explicitní vektor (z80_irq, i 00h); false = při přijetí číst vektor callbackem intread_cb. Přijetí ho maže. */
     uint8_t   q;            /**< Interní registr Q: F po instrukci, která zapsala příznaky, jinak 0 (YF/XF u SCF/CCF) */
+    uint8_t   im0_seq;      /**< z80_im0_seq_t: přijetí v IM 0 pokračuje dalším krokem (řetěz DD/FD ze zdroje); mezi tím se nepřijme INT ani NMI */
     /* Počítadlo cyklů */
     uint32_t cycles;        /**< Aktuální T-stavy ve frame */
     uint32_t total_cycles;  /**< Celkový počet T-stavů */
@@ -445,9 +467,10 @@ typedef struct z80_s {
     z80_ret_cb     ret_cb;      /**< Callback pro RET dispatch (callstack pop) */
     void          *ret_data;    /**< User data pro ret_cb */
     int op_tstate;          /**< T-stavy od začátku aktuální instrukce: v callbacku paměti a portu konec probíhajícího přístupu na sběrnici; zahrnuje vnitřní takty před přístupem podle délek M-cyklů Zilog UM0080 (inkrementují ho FETCH/RD/WR/IO a TINT) a čekací takty z80_add_wait_states() */
-    bool external_int_handling; /**< Pokud true, z80_execute() přeskočí automatické zpracování přerušení */
+    bool external_int_handling; /**< true = o přijetí přerušení rozhoduje hostitel (z80_process_interrupt) a jádro žádost samo nepotvrdí; z80_execute() se pak vrátí na první hranici, kde je přijetí možné (viz z80_execute) */
 
-    /** Post-step callback - voláno po každé instrukci (MZ-700 per-line WAIT). */
+    /** Post-step callback - voláno po každé dokončené instrukci (z80_step
+     *  i z80_execute), ne po samotném přijetí přerušení (MZ-700 per-line WAIT). */
     void (*post_step_cb)(struct z80_s *cpu, void *data);
     void *post_step_data;       /**< User data pro post_step_cb */
 
@@ -576,21 +599,51 @@ void z80_reset(z80_t *cpu);
 /**
  * @brief Provedení jedné instrukce.
  *
+ * V interním režimu (external_int_handling = false) může na vstupu přijmout
+ * čekající přerušení; pak provede ještě první instrukci obsluhy a vrátí
+ * součet. Po instrukci zavolá post_step a v interním režimu přijme
+ * přerušení, je-li možné. Odklad po EI (ei_delay) při návratu nemaže, smaže
+ * ho vstup příštího kroku před další instrukcí.
+ *
+ * Při cpu->im0_seq (nedokončené přijetí v IM 0, řetěz prefixů DD/FD ze
+ * zdroje přerušení) krok místo instrukce z paměti zpracuje další prefix
+ * ze zdroje; post_step se nevolá a nic se nepřijme.
+ *
  * @param cpu Ukazatel na CPU instanci.
- * @return Počet T-stavů spotřebovaných instrukcí.
+ * @return Počet T-stavů spotřebovaných instrukcí (včetně WAIT z callbacků
+ *         a post_step a případného přijetí přerušení).
  * @pre cpu != NULL.
+ * @post cpu->wait_cycles == 0.
  */
 int z80_step(z80_t *cpu);
 
 /**
- * @brief Provedení instrukcí po dobu daného počtu T-stavů.
+ * @brief Provedení instrukcí po dobu daného počtu T-stavů (dávka).
  *
- * Hlavní emulační smyčka s optimalizovaným dispatch.
+ * Hranice instrukcí mají stejný průběh jako u opakovaného z80_step():
+ * post_step po každé instrukci, přijetí přerušení na první hranici, kde je
+ * možné (i žádost zadaná z callbacku paměti, I/O nebo post_step během
+ * dávky), odklad po EI a po RETN/RETI právě jedna instrukce i přes konec
+ * dávky. Výsledek tak nezávisí na tom, jak se běh rozdělí do dávek.
+ * Bez čekajících žádostí a bez post_step jde dávka rychlou cestou.
+ *
+ * Při external_int_handling = true jádro žádost samo nepotvrdí: dávka
+ * skončí dřív, než vyčerpá rozpočet, na hranici, kde čeká NMI nebo INT
+ * při IFF1 = 1 bez odkladu. Hostitel pak zavolá z80_process_interrupt()
+ * a pokračuje další dávkou. INT při IFF1 = 0 dávku nepřeruší.
+ *
+ * Po HALT dávka končí (opakovaný fetch HALT je pak jedno volání po 4 T).
+ * Při cpu->im0_seq zpracuje volání jen další prefix ze zdroje IM 0 (jako
+ * z80_step) a vrátí se; dávka skončí i po přijetí v IM 0, které řetěz
+ * prefixů nedokončilo.
  *
  * @param cpu Ukazatel na CPU instanci.
  * @param target_cycles Cílový počet T-stavů k provedení.
- * @return Skutečný počet provedených T-stavů (>= target_cycles).
+ * @return Skutečný počet provedených T-stavů. Bývá >= target_cycles; méně
+ *         po HALT, v externím režimu při čekající přijatelné žádosti a při
+ *         nedokončeném přijetí v IM 0 (cpu->im0_seq).
  * @pre cpu != NULL.
+ * @post cpu->wait_cycles == 0.
  */
 int z80_execute(z80_t *cpu, int target_cycles);
 
@@ -599,7 +652,12 @@ int z80_execute(z80_t *cpu, int target_cycles);
 /**
  * @brief Vyvolání maskovaného přerušení s callbackem pro vektor.
  *
- * Vektor se čte přes intread_cb callback při zpracování.
+ * Vektor se čte přes intread_cb callback až při přijetí (bez callbacku
+ * 00h). Přepíše dosud nepřijatou žádost včetně explicitního vektoru.
+ * V IM 0 je vektor opkód instrukce a intread_cb se volá i pro každý další
+ * opkód ze zdroje (bajt za prefixem CB, DD, ED, FD).
+ *
+ * @post int_pending = true, int_vector = 0, int_vector_valid = false.
  *
  * @param cpu Ukazatel na CPU instanci.
  * @pre cpu != NULL.
@@ -609,9 +667,14 @@ void z80_int(z80_t *cpu);
 /**
  * @brief Vyvolání maskovaného přerušení s explicitním vektorem.
  *
- * Pro zpětnou kompatibilitu - vektor je uložen přímo. IM 0: cíl
- * vector & 0x38, IM 1: ignorován, IM 2: záznam tabulky na adrese
- * (I << 8) | vector (bit 0 se nemaskuje).
+ * Vektor je uložen přímo a při přijetí se intread_cb nevolá, platí to
+ * i pro vektor 00h. IM 0: vektor je opkód instrukce, kterou CPU provede
+ * (RST n skočí na n, 00h je NOP, CDh je CALL s operandy z adresy PC); bajt
+ * za prefixem je znovu vector. IM 1: ignorován. IM 2: záznam tabulky na
+ * adrese (I << 8) | vector (bit 0 se nemaskuje). Přepíše dosud nepřijatou
+ * žádost.
+ *
+ * @post int_pending = true, int_vector = vector, int_vector_valid = true.
  *
  * @param cpu Ukazatel na CPU instanci.
  * @param vector Vektor přerušení (použito v IM0 a IM2).
@@ -768,6 +831,22 @@ void z80_set_call(z80_t *cpu, z80_call_cb fn, void *data);
  */
 void z80_set_ret(z80_t *cpu, z80_ret_cb fn, void *data);
 
+/**
+ * @brief Nastaví callback volaný po každé dokončené instrukci.
+ *
+ * Volá se po instrukci v z80_step() i v z80_execute() (v dávce po každé
+ * instrukci, ne jednou za dávku), před rozhodnutím o přijetí přerušení.
+ * Samotné přijetí přerušení callback nevolá. Callback smí přidat čekací
+ * takty z80_add_wait_states() (započtou se k instrukci právě jednou) a
+ * zadat žádost z80_int() / z80_irq() / z80_nmi() (posoudí se na téže
+ * hranici). Registry čte a mění přes z80_get_reg() / z80_set_reg().
+ * Registrovaný callback vypne rychlou cestu dávky.
+ *
+ * @param cpu Ukazatel na CPU instanci.
+ * @param fn Callback, nebo NULL pro vypnutí.
+ * @param data User data předaná zpět při volání.
+ * @pre cpu != NULL.
+ */
 void z80_set_post_step(z80_t *cpu, void (*fn)(z80_t *cpu, void *data), void *data);
 /** @} */
 
@@ -787,26 +866,44 @@ void z80_add_wait_states(z80_t *cpu, int wait);
  * @brief Okamžité zpracování čekajícího maskovaného přerušení.
  *
  * Pro použití s external_int_handling=true. Emulátor nastaví int_pending
- * přes z80_int(), pak volá tuto funkci pro okamžité zpracování.
+ * přes z80_int(), pak volá tuto funkci pro okamžité zpracování. Zpracuje
+ * i čekající NMI (má přednost).
  *
- * @param cpu Ukazatel na CPU instanci.
+ * Byla-li poslední instrukce LD A,I nebo LD A,R (cpu->ld_a_ir), přijetí
+ * maskovaného přerušení vynuluje P/V (Zilog UM0080; změřeno na MZ-800
+ * 2026-12-13), přijetí NMI P/V nemění. Volání bez přijetí značku nechá,
+ * zanikne na začátku další instrukce v z80_step().
+ *
  * Přístupy na sběrnici při přijetí vidí v cpu->op_tstate konec svého
  * M-cyklu podle Zilog UM0080 (jako přístupy instrukcí): INT (IM 0 s RST,
  * IM 1) 13 T = 7, 3, 3 se zápisy na zásobník v T10 a T13, IM 2 19 T =
  * 7, 3, 3, 3, 3 se zápisy v T10 a T13 a čtením tabulky v T16 a T19, NMI
  * 11 T = 5, 3, 3 se zápisy v T8 a T11. Na MZ-800 rozdělení neměřeno.
  *
+ * IM 0: vektor je opkód libovolné instrukce, přijetí ji provede (změřeno na
+ * MZ-800 2026-12-13, emu-experiments z80-redcode/hwtest/README-im0.md):
+ * opkódy (i bajt za prefixem CB, DD, ED, FD) dodá zdroj přerušení
+ * (intread_cb u z80_int, znovu vektor u z80_irq), operandy se čtou z paměti
+ * na adrese PC a PC se nezvyšuje, takže CALL a RST uloží PC přerušeného
+ * programu. Délka = délka instrukce + 2 T za každý opkód ze zdroje (u bajtu
+ * za prefixem [neověřeno]). Instrukce nastaví Q a smí změnit IFF (EI).
+ * Řetěz DD/FD ze zdroje přijetí nedokončí: zůstane cpu->im0_seq a každý
+ * další z80_step zpracuje jeden prefix; mezi tím tato funkce nic nepřijme
+ * (ani NMI) a vrací 0. Háčky call_cb a cpu_ctrl_event (RST) se pro
+ * instrukci z IM 0 nevolají.
+ *
  * @param cpu Ukazatel na CPU instanci.
  * @return Počet T-stavů spotřebovaných obsluhou včetně čekacích taktů, které
  *         během přijetí přidaly callbacky (z80_add_wait_states()), nebo 0
  *         pokud přerušení nebylo přijato.
  * @pre cpu != NULL; volat mezi instrukcemi (cpu->wait_cycles = 0).
- * @post Pokud přerušení přijato: IFF1=0, IFF2=0, PC nastaven na obslužnou rutinu,
+ * @post Pokud přerušení přijato: IFF1=0, IFF2=0 (v IM 0 je smí změnit dodaná
+ *       instrukce), PC nastaven na obslužnou rutinu (v IM 0 podle instrukce),
  *       cpu->wait_cycles = 0. T-stavy přičteny do cpu->cycles a cpu->total_cycles.
  */
 int z80_process_interrupt(z80_t *cpu);
 
 /** Řetězec verze knihovny. */
-#define CPU_Z80_VERSION "multi-v0.8"
+#define CPU_Z80_VERSION "multi-v0.9"
 
 #endif /* CPU_Z80_H */

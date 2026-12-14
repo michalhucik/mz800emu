@@ -40,6 +40,45 @@ mz_add_test(cpu_z80_ei_delay
     LABELS   "standalone;libs"
 )
 
+# P/V po LD A,I a LD A,R při přijetí přerušení hned na konci instrukce
+# (UM0080; změřeno na MZ-800, emu-experiments z80-redcode/hwtest/), hlavně
+# externí obsluha přerušení emulátoru MZ.
+mz_add_test(cpu_z80_ld_a_ir_int
+    TYPE     STANDALONE
+    SOURCES  test_ld_a_ir_int.c
+    LIBS     mzlib_cpu_z80
+    LABELS   "standalone;libs"
+)
+
+# Hranice instrukcí v dávce z80_execute proti z80_step: odklad po EI,
+# žádost z callbacku, post_step po instrukci, WAIT z post_step jednou
+# (emu-experiments z80-redcode, body 3 a 4).
+mz_add_test(cpu_z80_batch_boundary
+    TYPE     STANDALONE
+    SOURCES  test_batch_boundary.c
+    LIBS     mzlib_cpu_z80
+    LABELS   "standalone;libs"
+)
+
+# Zdroj vektoru maskovaného přerušení: explicitní z80_irq (i 00h) proti
+# čtení ze sběrnice z80_int (emu-experiments z80-redcode, bod 6).
+mz_add_test(cpu_z80_int_vector_source
+    TYPE     STANDALONE
+    SOURCES  test_int_vector_source.c
+    LIBS     mzlib_cpu_z80
+    LABELS   "standalone;libs"
+)
+
+# Přijetí v IM 0 s libovolnou instrukcí z vektoru: opkódy ze zdroje
+# přerušení, operandy z adresy PC bez zvýšení PC, řetěz DD/FD bez konce
+# (emu-experiments z80-redcode, bod 8, měření hwtest/README-im0.md).
+mz_add_test(cpu_z80_im0
+    TYPE     STANDALONE
+    SOURCES  test_im0.c
+    LIBS     mzlib_cpu_z80
+    LABELS   "standalone;libs"
+)
+
 # Pokrývá adresu záznamu tabulky v IM 2 při lichém vektoru: Z80 bit 0 vektoru
 # nemaskuje (bod I1 báze mz800emu/02-rozdily-proti-hw.md). Viz
 # emu-experiments/im2-vector/.

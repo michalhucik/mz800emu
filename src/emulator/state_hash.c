@@ -122,7 +122,16 @@ void state_hash_cpu_bytes(unsigned char *out)
     out[n++] = cpu->iff2;
     out[n++] = cpu->im;
     out[n++] = cpu->halted ? 1 : 0;
-    out[n++] = cpu->int_pending ? 1 : 0;
+    /* Bit 1: int_vector_valid se liší od pravidla staršího jádra
+     * (int_pending && int_vector != 0), prakticky jen z80_irq(cpu, 0x00).
+     * Ve stavech, které starší jádro umělo vytvořit, je bit 0, takže otisky
+     * starších záznamů .mzr zůstanou platné, a otisk přitom stav rozliší.
+     * Bity 2 a 3: im0_seq (nedokončené přijetí v IM 0, z80_im0_seq_t);
+     * starší jádro ho nemělo, tedy 0. */
+    bool valid_old = cpu->int_pending && cpu->int_vector != 0;
+    out[n++] = (unsigned char)((cpu->int_pending ? 1 : 0)
+                               | ((cpu->int_vector_valid != valid_old) ? 2 : 0)
+                               | ((cpu->im0_seq & 3u) << 2));
     out[n++] = cpu->nmi_pending ? 1 : 0;
     out[n++] = cpu->ei_delay ? 1 : 0;
     out[n++] = cpu->ld_a_ir ? 1 : 0;

@@ -4359,8 +4359,9 @@ async def emu_irq_inject(source: str = "manual", vector: NumInt = -1,
 
     Args:
         source: short label for audit logs (default ``"manual"``).
-        vector: IM2 vector byte (0-255); ``-1`` = use default
-                ``intread_cb`` (typical for IM1 / unconnected).
+        vector: IM2 vector byte (0-255), used as is (0 included, the
+                bus is not read); ``-1`` = use default ``intread_cb``
+                (typical for IM1 / unconnected).
         expected_state_rev: perform the command only if the state
             revision still equals this value (``state_rev`` from
             ``emu_get_state`` / ``emu_state_observe``, only while paused);

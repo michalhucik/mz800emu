@@ -23,8 +23,10 @@ available:
 - `cpu->im` - the current IM mode (0 / 1 / 2)
 - `cpu->i` - the I register (= high byte of vector_table_addr)
 - `cpu->int_vector` - the low byte from the peripheral (pushed at
-  INTACK); in IM 0 it is the RST opcode (e.g. 0xFF = RST 38h)
-- `cpu->pc` - ISR jump target
+  INTACK); in IM 0 it is an instruction opcode (usually RST, e.g.
+  0xFF = RST 38h)
+- `cpu->pc` - ISR jump target (in IM 0 the PC after the supplied
+  instruction: for `NOP` the address of the interrupted program)
 
 The pre-dispatch moment has no meaningful context (= only a raised
 mask); the post-dispatch moment has vector + ISR. The consistent
@@ -60,8 +62,9 @@ hidden.
 
 In IM 0 the peripheral pushes a 1-byte opcode onto the bus during
 INTACK. Typically this is a `RST n` opcode (= 0xC7 + n*8 for
-n = 0..7), but technically it can be any other 1-byte opcode (e.g.
-`NOP` or `EI`). The RST mask filters only RST variants; non-RST
+n = 0..7), but it can be the opcode of any other instruction (e.g.
+`NOP`, `EI` or `CALL nn`; the CPU reads the operands from memory at the
+address of the interrupted program). The RST mask filters only RST variants; non-RST
 opcodes never match.
 
 | Bit | RST | Opcode |

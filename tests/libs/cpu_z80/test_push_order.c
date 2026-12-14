@@ -15,7 +15,11 @@
  * Pokrytí (pořadí zápisů z callbacku paměti, obsah paměti po instrukci):
  *   - PUSH BC, PUSH IX, CALL nn, CALL NZ,nn (splněno), RST 38h,
  *   - přijetí NMI, INT v IM 0 (vektor RST 38h), IM 1, IM 2,
- *   - LD (nn),HL a LD (nn),BC (ED 43) zůstávají nižší bajt dřív.
+ *   - LD (nn),HL a LD (nn),BC (ED 43) zůstávají nižší bajt dřív,
+ *   - EX (SP),HL / IX / IY: čtení nižší z SP, vyšší z SP+1, pak zápis
+ *     vyššího bajtu na SP+1 a nižšího na SP (floooh "Z80 instruction timing",
+ *     báze manuals/chip/src/z80/floooh_z80_timing.html, simulace netlistu:
+ *     zápis H na SP+1 v T12-14, L na SP v T15-17). UM0080 pořadí neuvádí.
  *
  * Standalone test - cpu-z80 bez emulátoru, paměť simulovaná v testu.
  */
@@ -42,11 +46,15 @@ static uint8_t g_int_vector;
 typedef struct {
     uint16_t addr;  /**< Adresa. */
     uint8_t value;  /**< Zapsaná hodnota. */
+    int tstate;     /**< cpu->op_tstate v okamžiku zápisu (konec M-cyklu). */
 } write_t;
 
 /** Zápisy od posledního clear_writes(). */
 static write_t g_writes[MAX_WRITES];
 static int g_nwrites;
+
+/** Čekací takty, které callback přidá při prvním zápisu po clear_writes() (0 = žádné). */
+static int g_wait_on_first_write;
 
 
 static uint8_t test_mread(struct z80_s *cpu, uint16_t addr, int m1_state, void *user_data)
@@ -60,12 +68,15 @@ static uint8_t test_mread(struct z80_s *cpu, uint16_t addr, int m1_state, void *
 
 static void test_mwrite(struct z80_s *cpu, uint16_t addr, uint8_t value, void *user_data)
 {
-    (void)cpu;
     (void)user_data;
     g_mem[addr] = value;
     if (g_nwrites < MAX_WRITES) {
         g_writes[g_nwrites].addr = addr;
         g_writes[g_nwrites].value = value;
+        g_writes[g_nwrites].tstate = cpu->op_tstate;
+    }
+    if (g_nwrites == 0 && g_wait_on_first_write > 0) {
+        z80_add_wait_states(cpu, g_wait_on_first_write);
     }
     g_nwrites++;
 }
@@ -104,6 +115,7 @@ void setUp(void)
 {
     memset(g_mem, 0, sizeof(g_mem));
     g_nwrites = 0;
+    g_wait_on_first_write = 0;
     g_int_vector = 0xFF;
     g_cpu = z80_create(test_mread, NULL, test_mwrite, NULL, test_pread, NULL, test_pwrite, NULL,
                        test_intread, NULL);
@@ -326,6 +338,110 @@ void test_ld_nn_bc_low_byte_first(void)
 }
 
 
+/**
+ * @brief Provede EX (SP),rr a ověří pořadí, čas zápisů a výsledek.
+ *
+ * Paměť od SP obsahuje CDh, ABh, registr 1234h. Po instrukci platí
+ * rr = WZ = ABCDh, SP beze změny, na zásobníku 34h, 12h.
+ *
+ * @param prefix  0 pro EX (SP),HL, DDh pro IX, FDh pro IY.
+ * @param sp      Hodnota SP (i FFFFh: vyšší bajt jde na 0000h).
+ * @param wait    Čekací takty přidané při prvním zápisu.
+ * @param t_first Očekávaný op_tstate prvního zápisu.
+ * @param t_second Očekávaný op_tstate druhého zápisu.
+ * @param total   Očekávaná délka instrukce (z80_step).
+ */
+static void run_ex_sp(uint8_t prefix, uint16_t sp, int wait, int t_first, int t_second, int total)
+{
+    const uint16_t sp1 = (uint16_t)(sp + 1);
+    uint16_t pc = 0x2000;
+    if (prefix) g_mem[pc++] = prefix;
+    g_mem[pc] = 0xE3;
+    g_mem[sp] = 0xCD;
+    g_mem[sp1] = 0xAB;
+    z80_set_reg(g_cpu, Z80_REG_PC, 0x2000);
+    z80_set_reg(g_cpu, Z80_REG_SP, sp);
+    z80_reg_t reg = (prefix == 0xDD) ? Z80_REG_IX : (prefix == 0xFD) ? Z80_REG_IY : Z80_REG_HL;
+    z80_set_reg(g_cpu, reg, 0x1234);
+    uint16_t af_before = z80_get_reg(g_cpu, Z80_REG_AF);
+    clear_writes();
+    g_wait_on_first_write = wait;
+
+    int t = z80_step(g_cpu);
+
+    TEST_ASSERT_EQUAL_INT_MESSAGE(2, g_nwrites, "expected exactly two writes");
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(sp1, g_writes[0].addr, "first write must go to SP+1");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x12, g_writes[0].value, "first write must be the high byte");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(t_first, g_writes[0].tstate, "first write T-state");
+    TEST_ASSERT_EQUAL_HEX16_MESSAGE(sp, g_writes[1].addr, "second write must go to SP");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x34, g_writes[1].value, "second write must be the low byte");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(t_second, g_writes[1].tstate, "second write T-state");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(total, t, "instruction length");
+    TEST_ASSERT_EQUAL_HEX16(0xABCD, z80_get_reg(g_cpu, reg));
+    TEST_ASSERT_EQUAL_HEX16(0xABCD, z80_get_reg(g_cpu, Z80_REG_WZ));
+    TEST_ASSERT_EQUAL_HEX16(sp, z80_get_reg(g_cpu, Z80_REG_SP));
+    TEST_ASSERT_EQUAL_HEX16(af_before, z80_get_reg(g_cpu, Z80_REG_AF));
+    TEST_ASSERT_EQUAL_HEX8(0x34, g_mem[sp]);
+    TEST_ASSERT_EQUAL_HEX8(0x12, g_mem[sp1]);
+}
+
+
+/** @test EX (SP),HL: vyšší bajt na SP+1 v T14, nižší na SP v T17, 19 T. */
+void test_ex_sp_hl_high_byte_first(void)
+{
+    run_ex_sp(0x00, 0x8000, 0, 14, 17, 19);
+}
+
+
+/** @test EX (SP),IX: vyšší bajt na SP+1 v T18, nižší na SP v T21, 23 T. */
+void test_ex_sp_ix_high_byte_first(void)
+{
+    run_ex_sp(0xDD, 0x8000, 0, 18, 21, 23);
+}
+
+
+/** @test EX (SP),IY: vyšší bajt na SP+1 v T18, nižší na SP v T21, 23 T. */
+void test_ex_sp_iy_high_byte_first(void)
+{
+    run_ex_sp(0xFD, 0x8000, 0, 18, 21, 23);
+}
+
+
+/** @test EX (SP),HL s lichým SP 7FFFh. */
+void test_ex_sp_hl_odd_sp(void)
+{
+    run_ex_sp(0x00, 0x7FFF, 0, 14, 17, 19);
+}
+
+
+/** @test EX (SP),HL se SP = FFFFh: vyšší bajt jde jako první na 0000h. */
+void test_ex_sp_hl_sp_wrap(void)
+{
+    run_ex_sp(0x00, 0xFFFF, 0, 14, 17, 19);
+}
+
+
+/** @test EX (SP),HL a 2 T čekání při prvním zápisu: druhý zápis T19, celkem 21 T. */
+void test_ex_sp_hl_wait_on_first_write(void)
+{
+    run_ex_sp(0x00, 0x8000, 2, 14, 19, 21);
+    /* Další instrukce (NOP) čekání nezdědí. */
+    g_wait_on_first_write = 0;
+    g_mem[0x2001] = 0x00;
+    TEST_ASSERT_EQUAL_INT(4, z80_step(g_cpu));
+}
+
+
+/** @test EX (SP),IX a EX (SP),IY s 2 T čekání při prvním zápisu: 25 T. */
+void test_ex_sp_idx_wait_on_first_write(void)
+{
+    run_ex_sp(0xDD, 0x8000, 2, 18, 23, 25);
+    tearDown();
+    setUp();
+    run_ex_sp(0xFD, 0x8000, 2, 18, 23, 25);
+}
+
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -340,5 +456,12 @@ int main(void)
     RUN_TEST(test_nmi_high_byte_first);
     RUN_TEST(test_ld_nn_hl_low_byte_first);
     RUN_TEST(test_ld_nn_bc_low_byte_first);
+    RUN_TEST(test_ex_sp_hl_high_byte_first);
+    RUN_TEST(test_ex_sp_ix_high_byte_first);
+    RUN_TEST(test_ex_sp_iy_high_byte_first);
+    RUN_TEST(test_ex_sp_hl_odd_sp);
+    RUN_TEST(test_ex_sp_hl_sp_wrap);
+    RUN_TEST(test_ex_sp_hl_wait_on_first_write);
+    RUN_TEST(test_ex_sp_idx_wait_on_first_write);
     return UNITY_END();
 }

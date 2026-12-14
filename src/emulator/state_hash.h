@@ -83,7 +83,11 @@ extern "C"
      * Pořadí: 13 registrových párů po dvou bajtech little endian (AF, BC,
      * DE, HL, AF', BC', DE', HL', IX, IY, SP, PC, WZ), pak po jednom bajtu
      * I, R, IFF1, IFF2, IM, `halted`, `int_pending`, `nmi_pending`,
-     * `ei_delay`, `ld_a_ir`, `int_vector` a Q (celkem 38 bajtů). Páry se čtou
+     * `ei_delay`, `ld_a_ir`, `int_vector` a Q (celkem 38 bajtů). Bajt
+     * `int_pending` má v bitu 1 příznak, že `int_vector_valid` se liší od
+     * `int_pending && int_vector != 0` (pravidlo staršího jádra) a v bitech
+     * 2 a 3 `im0_seq` (nedokončené přijetí v IM 0); otisky starších záznamů
+     * tak zůstanou platné. Páry se čtou
      * přes z80_get_reg() (platí i během z80_execute()). Čítače `cycles`,
      * `total_cycles` a `wait_cycles` v hashi nejsou: nejsou stavem programu
      * a čas měří samostatně takty GDG.

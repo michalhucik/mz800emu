@@ -1070,8 +1070,8 @@ tento Tool) emituje event s polem `{port, value, cycles}`.
 Force maskable IRQ. Argumenty:
 
 - `source` (string, default `"manual"`) - audit label
-- `vector` (int, -1 nebo 0..255) - IM2 vektor; `-1` použije default
-  vektor z chipu
+- `vector` (int, -1 nebo 0..255) - IM2 vektor, použije se přímo (i 0);
+  `-1` použije default vektor z chipu
 
 Skutečné přijetí IRQ závisí na IFF1 (= pokud `DI`, IRQ se zapamatuje
 a vykoná se po nejbližším `EI`). Vrací
@@ -1080,7 +1080,8 @@ a vykoná se po nejbližším `EI`). Vrací
 ### `emu_nmi_inject` (sensitive)
 
 Force NMI. Bez argumentů. Po dokončení aktuální instrukce CPU
-skočí na 0x0066, uloží IFF1 do IFF2 a vynuluje IFF1. NMI je
+skočí na 0x0066 a vynuluje IFF1; IFF2 se nemění (RETN z něj IFF1
+obnoví). NMI je
 **nemaskovatelné** - vždy se přijme. Vrací `{"injected": true}`.
 
 ### `emu_mem_write_force` (sensitive)

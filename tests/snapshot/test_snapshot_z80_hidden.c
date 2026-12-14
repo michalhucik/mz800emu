@@ -5,7 +5,8 @@
  * (snapshot_save_to_buffer / snapshot_load_from_buffer):
  *   - round-trip všech polí skrytého stavu, která jádro drží mezi
  *     instrukcemi: WZ (MEMPTR), Q, EI delay, čekající INT a NMI, vektor
- *     přerušení, příznak LD A,I/R a total_cycles.
+ *     přerušení a jeho platnost (i explicitní 00h), příznak LD A,I/R
+ *     a total_cycles.
  *
  * Pole se nastavují přímo ve struktuře z80_t, protože Q (v buildech MZ na
  * hranici instrukce vždy 0), vektor přerušení a příznak LD A,I/R přes MCP
@@ -31,7 +32,9 @@ typedef struct {
     bool int_pending;       /**< čekající INT */
     bool nmi_pending;       /**< čekající NMI */
     uint8_t int_vector;     /**< vektor přerušení */
+    bool int_vector_valid;  /**< žádost s explicitním vektorem */
     bool ld_a_ir;           /**< příznak LD A,I/R */
+    uint8_t im0_seq;        /**< nedokončené přijetí v IM 0 (z80_im0_seq_t) */
     uint32_t total_cycles;  /**< celkové T-stavy */
 } st_HIDDEN;
 
@@ -45,7 +48,9 @@ static void hidden_set(const st_HIDDEN *h)
     cpu->int_pending = h->int_pending;
     cpu->nmi_pending = h->nmi_pending;
     cpu->int_vector = h->int_vector;
+    cpu->int_vector_valid = h->int_vector_valid;
     cpu->ld_a_ir = h->ld_a_ir;
+    cpu->im0_seq = h->im0_seq;
     cpu->total_cycles = h->total_cycles;
 }
 
@@ -59,12 +64,14 @@ static void hidden_assert(const st_HIDDEN *h)
     TEST_ASSERT_EQUAL_MESSAGE(h->int_pending, cpu->int_pending, "int_pending");
     TEST_ASSERT_EQUAL_MESSAGE(h->nmi_pending, cpu->nmi_pending, "nmi_pending");
     TEST_ASSERT_EQUAL_HEX8_MESSAGE(h->int_vector, cpu->int_vector, "int_vector");
+    TEST_ASSERT_EQUAL_MESSAGE(h->int_vector_valid, cpu->int_vector_valid, "int_vector_valid");
     TEST_ASSERT_EQUAL_MESSAGE(h->ld_a_ir, cpu->ld_a_ir, "ld_a_ir");
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(h->im0_seq, cpu->im0_seq, "im0_seq");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(h->total_cycles, cpu->total_cycles, "total_cycles");
 }
 
 /** @brief Výchozí skrytý stav (jako po z80_reset), aby test nic nenechal. */
-static const st_HIDDEN s_defaults = { 0, 0, false, false, false, 0, false, 0 };
+static const st_HIDDEN s_defaults = { 0, 0, false, false, false, 0, false, false, 0, 0 };
 
 void setUp(void) { }
 void tearDown(void)
@@ -98,7 +105,9 @@ static void roundtrip(const st_HIDDEN *saved, const st_HIDDEN *dirty)
 void test_z80_hidden_roundtrip_set(void)
 {
     MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
-    const st_HIDDEN saved = { 0x1234, 0xA9, true, true, true, 0x5A, true, 0xFEDCBA98u };
+    /* Explicitní vektor 00h: platnost nejde odvodit z int_vector. */
+    const st_HIDDEN saved = { 0x1234, 0xA9, true, true, true, 0x00, true, true,
+                             Z80_IM0_SEQ_VECTOR, 0xFEDCBA98u };
     roundtrip(&saved, &s_defaults);
 }
 
@@ -106,7 +115,8 @@ void test_z80_hidden_roundtrip_set(void)
 void test_z80_hidden_roundtrip_clear(void)
 {
     MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
-    const st_HIDDEN dirty = { 0xBEEF, 0x28, true, true, true, 0xFF, true, 123456u };
+    const st_HIDDEN dirty = { 0xBEEF, 0x28, true, true, true, 0xFF, true, true,
+                             Z80_IM0_SEQ_BUS, 123456u };
     roundtrip(&s_defaults, &dirty);
 }
 

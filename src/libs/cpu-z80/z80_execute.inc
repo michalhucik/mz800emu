@@ -16,9 +16,35 @@
  *      (WRITEBACK 13 reg) + stack-spilling způsobený vzetím adres registrů
  *      do _lcache. Voláno z80_step() pro per-1 (cycle-accurate) emu smyčku.
  *
+ *   3) Z80_DIRECT_REGS=1, Z80_IM0_FETCH=1 -> z80_execute_im0(): jedna
+ *      instrukce dodaná v IM 0 (viz níže "Instrukce z IM 0"). Volá ji jen
+ *      přijetí INT v IM 0 a pokračování nedokončeného přijetí (im0_seq).
+ *
  * Parametrizace:
- *   Z80_EXEC_FN     - jméno generované funkce (z80_execute_batch / _step)
+ *   Z80_EXEC_FN     - jméno generované funkce (z80_execute_batch / _step / _im0)
  *   Z80_DIRECT_REGS - 0 = cache, 1 = registry přímo v cpu->
+ *   Z80_IM0_FETCH   - 1 = bajty instrukce podle IM 0 (nedefinováno = 0)
+ *
+ * Instrukce z IM 0 (Z80_IM0_FETCH=1), změřeno na MZ-800 (emu-experiments
+ * z80-redcode/hwtest/README-im0.md, 2026-12-13):
+ *   - opkód (první bajt i bajt za prefixem CB, DD, ED, FD) dodá zdroj
+ *     přerušení (im0_source_byte: intread_cb, nebo znovu vektor), ne paměť;
+ *   - operandy (n, nn, d) se čtou běžným čtením paměti z adresy PC a PC se
+ *     nezvyšuje, takže CALL a RST uloží PC přerušeného programu;
+ *   - každé čtení ze zdroje trvá jako M1 + 2 čekací takty (UM0080 to uvádí
+ *     pro první bajt; u bajtu za prefixem [neověřeno]);
+ *   - posunutí d za DD / FD a čtvrtý bajt DD CB d op z adresy PC jsou
+ *     (hypotéza): na MZ-800 se řetěz prefixů z ducha sběrnice nikdy
+ *     neukončí. Řetěz DD/FD ze zdroje se proto dělí po prefixech: krok
+ *     skončí za prefixem a cpu->im0_seq zůstane nastavený, další krok
+ *     pokračuje opět bajtem ze zdroje;
+ *   - post_step ani přijetí přerušení se uvnitř nevolají (instrukce je
+ *     součást přijetí); háčky FIRE_CALL a RST_HOOK mlčí (místo volání
+ *     rPC - 3 neexistuje), rámec callstacku řeší hostitel.
+ * Funkce má místo target_cycles parametr first_op: bajt z cyklu potvrzení
+ * (0 až 255, R už přičetlo přijetí), nebo -1 = pokračování, opkód se
+ * načte ze zdroje. Vrací T-stavy instrukce včetně čekacích taktů a
+ * cpu->cycles mění stejně jako ostatní varianty.
  *
  * Přístupová vrstva (rA..rWZ + AF_VAL/SET_AF/... + WRITEBACK/RELOAD) je
  * jediný rozdíl mezi variantami; všech ~549 míst sahajících na registry
@@ -40,7 +66,17 @@
  * @return Skutečný počet provedených T-stavů.
  * @pre cpu != NULL, z80_init() bylo voláno.
  */
+#if Z80_IM0_FETCH
+int Z80_EXEC_FN(z80_t *cpu, int first_op) {
+    /* Jedna instrukce: NEXT vždy skončí v check_interrupts. */
+    const int target_cycles = 1;
+    /* Čekací takty čtení ze zdroje IM 0 (2 T za každé). */
+    int im0_wait = 0;
+    /* Řetěz DD/FD ze zdroje pokračuje dalším krokem. */
+    bool im0_more = false;
+#else
 HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
+#endif
     /*
      * Lokální cache callback pointerů - eliminuje opakovanou dereferenci
      * cpu->mread_cb na každém rd/wr/FETCH. GCC drží tyto hodnoty
@@ -194,6 +230,14 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
     /* Operandový fetch z PC (3 T-stavy, m1_state=0) - pro čtení operandu v instrukcích */
 #define FETCH() (cpu->op_tstate += 3, _mrd(cpu, rPC++, 0, _mrd_d))
 #endif
+#if Z80_IM0_FETCH
+/* IM 0: opkód ze zdroje přerušení (M1 + 2 čekací takty), operand čtením
+ * paměti z adresy PC bez zvýšení PC (změřeno, viz hlavička). */
+#undef M1_FETCH
+#undef FETCH
+#define M1_FETCH() (cpu->op_tstate += 6, im0_wait += 2, im0_source_byte(cpu))
+#define FETCH()    RD(rPC)
+#endif
 
     /* Vnitřní takty instrukce (bez přístupu na sběrnici) před dalším přístupem.
      * Přístupová makra (M1_FETCH, FETCH, RD, WR, IO_RD, IO_WR) přičítají jen
@@ -225,8 +269,11 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
 #define INC_R() do { rR = (rR & 0x80) | ((rR + 1) & 0x7F); } while(0)
 
     /* Zápis na zásobník: vyšší bajt na SP+1 dřív, pak nižší na SP (Zilog
-     * UM0080 u PUSH qq, PUSH IX/IY, CALL, CALL cc, RST). WR16 (nižší bajt
-     * dřív) zůstává pro LD (nn),rr. */
+     * UM0080 u PUSH qq, PUSH IX/IY, CALL, CALL cc, RST). Stejně zapisuje
+     * EX (SP),HL/IX/IY, u kterého UM0080 pořadí neuvádí: floooh "Z80
+     * instruction timing" (simulace netlistu, báze manuals/chip/src/z80/
+     * floooh_z80_timing.html) ukazuje zápis H na SP+1 v T12-14 a L na SP
+     * v T15-17. WR16 (nižší bajt dřív) zůstává pro LD (nn),rr. */
 #define WR16_STACK(addr, val) do { WR((uint16_t)((addr) + 1), (uint8_t)((val) >> 8)); WR((addr), (uint8_t)((val) & 0xFF)); } while(0)
 
     /* PUSH/POP přes lokální SP a RD16/WR16_STACK makra. Před zápisy na zásobník
@@ -282,6 +329,18 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
 } while(0)
 
     /*
+     * IFF1 <- IFF2 pro RETN a RETI. Při přechodu IFF1 0 -> 1 nastaví
+     * ei_delay: skutečný čip zapíše IFF1 až v M1 následující instrukce
+     * (floooh, simulace netlistu), maskované přerušení se tedy přijme
+     * nejdřív po ní, stejně jako po EI. Při IFF1 už 1 (typicky EI; RETI)
+     * nebo IFF2 = 0 se odklad nemění.
+     */
+#define RET_IFF_RESTORE() do { \
+    if (!cpu->iff1 && cpu->iff2) cpu->ei_delay = true; \
+    cpu->iff1 = cpu->iff2; \
+} while(0)
+
+    /*
      * Fire call_cb (CALL přijat) - volá se v opcode handleru CALL nn /
      * CALL cc,nn před `PUSH(rPC); rPC = addr;`. V okamžiku fire platí:
      *
@@ -296,6 +355,10 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
      *
      * Hot path: jediný NULL ptr check (~0 cycles při call_cb == NULL).
      */
+#if Z80_IM0_FETCH
+/* IM 0: místo volání rPC - 3 neexistuje, volání ohlásí hostitel. */
+#define FIRE_CALL(target_addr) do { (void)(target_addr); } while(0)
+#else
 #define FIRE_CALL(target_addr) do { \
     if (cpu->call_cb) { \
         WRITEBACK(); \
@@ -304,6 +367,7 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
         RELOAD(); \
     } \
 } while(0)
+#endif
 
     /*
      * Fire ret_cb (RET přijat) - volá se v opcode handleru RET / RET cc
@@ -528,7 +592,10 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
     /* Dočasné proměnné pro FETCH16/POP */
     uint8_t tmp_lo, tmp_hi;
     uint16_t tmp16;
+#if !Z80_IM0_FETCH
+    /* T-stavy opakovaného fetch HALT (varianta IM 0 HALT nezpracovává). */
     int cycles;
+#endif
 
     /* Strop řetězu prefixů DD/FD v jednom kroku (viz DDFD_IGNORED). */
 #define DDFD_CHAIN_MAX 64
@@ -575,6 +642,27 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
         &&op_F8, &&op_F9, &&op_FA, &&op_FB, &&op_FC, &&op_FD, &&op_FE, &&op_FF,
     };
 
+    /*
+     * NEXT_NEEDS_CHECK: musí instrukce skončit v check_interrupts?
+     *
+     * Per-step (Z80_DIRECT_REGS=1, target_cycles=1): vždy, každá instrukce
+     * vyčerpá rozpočet. Výraz je beze změny proti dřívějšku, aby se rychlost
+     * z80_step nezměnila.
+     *
+     * Dávka (z80_execute): i když rozpočet zbývá, pokud čeká INT nebo NMI
+     * (i žádost z callbacku paměti nebo I/O během instrukce) nebo je
+     * registrovaný post_step. Hranice instrukce tak má v dávce stejný průběh
+     * jako v z80_step: post_step po každé instrukci, přijetí přerušení na
+     * první hranici, kde je možné. Bez žádostí a háčků zůstává rychlá cesta
+     * (tři čtení z cpu navíc).
+     */
+#if Z80_DIRECT_REGS
+#define NEXT_NEEDS_CHECK() (cycles_executed >= target_cycles)
+#else
+#define NEXT_NEEDS_CHECK() (cycles_executed >= target_cycles \
+    || (cpu->int_pending | cpu->nmi_pending) || cpu->post_step_cb != NULL)
+#endif
+
     /* Dispatch makra pro computed goto */
 #define DISPATCH() do { \
     cpu->op_tstate = 0; \
@@ -585,13 +673,14 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
 
     /*
      * NEXT: lightweight - jen přičte cykly a dispatch další instrukce.
-     * Interrupt handling a post_step jsou ve slow path (check_interrupts label).
+     * Interrupt handling a post_step jsou ve slow path (check_interrupts label),
+     * kam vede NEXT_NEEDS_CHECK().
      */
 #define NEXT(c) do { \
     Q_UPDATE(); \
     cycles_executed += (c) + cpu->wait_cycles; \
     cpu->wait_cycles = 0; \
-    if (__builtin_expect(cycles_executed >= target_cycles, 0)) { \
+    if (__builtin_expect(NEXT_NEEDS_CHECK(), 0)) { \
         cpu->cycles += cycles_executed - last_sync; \
         cpu->total_cycles += cycles_executed - last_sync; \
         last_sync = cycles_executed; \
@@ -600,7 +689,11 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
     DISPATCH(); \
 } while(0)
 
-    /* NEXT_SLOW: pro instrukce co mění interrupt stav (EI, DI, HALT, RETI, RETN) */
+    /* NEXT_SLOW: pro instrukce co mění interrupt stav (EI, DI, HALT, RETI, RETN)
+     * nebo nastavují značku hranice (LD A,I / LD A,R). Vždy vede do
+     * check_interrupts, který značky ei_delay a ld_a_ir smaže, než dávka
+     * pokračuje další instrukcí; rychlá cesta NEXT -> DISPATCH je tedy vidí
+     * vždy smazané. */
 #define NEXT_SLOW(c) do { \
     Q_UPDATE(); \
     cycles_executed += (c) + cpu->wait_cycles; \
@@ -618,7 +711,7 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
     Q_UPDATE(); \
     cycles_executed += (c) + cpu->wait_cycles; \
     cpu->wait_cycles = 0; \
-    if (cycles_executed >= target_cycles) { \
+    if (NEXT_NEEDS_CHECK()) { \
         cpu->cycles += cycles_executed - last_sync; \
         cpu->total_cycles += cycles_executed - last_sync; \
         last_sync = cycles_executed; \
@@ -630,15 +723,23 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
 
 #endif /* USE_COMPUTED_GOTO */
 
+#if Z80_IM0_FETCH
+    /* Vstupní bod IM 0: bajt z cyklu potvrzení (R přičetlo přijetí, M1
+     * s čekacími takty = 6 T), nebo pokračování řetězu ze zdroje. */
+    (void)ddfd_chain;   /* řetěz DD/FD ze zdroje dělí DDFD_IGNORED, ne strop */
+    if (first_op >= 0) {
+        cpu->op_tstate = 6;
+        im0_wait = 2;
+        goto *base_dispatch[first_op];
+    }
+    DISPATCH();
+#else
     /* Vstupní bod: počáteční interrupt check a start dispatch */
     if (!cpu->external_int_handling) {
-        bool ld_a_ir_was = cpu->ld_a_ir;
-        cpu->ld_a_ir = false;
         if (cpu->nmi_pending || (cpu->iff1 && !cpu->ei_delay)) {
             WRITEBACK();
             int int_cyc = handle_interrupts_internal(cpu);
             if (int_cyc > 0) {
-                if (ld_a_ir_was) cpu->af.l &= ~PF;
                 cpu->cycles += int_cyc;
                 cpu->total_cycles += int_cyc;
                 cycles_executed += int_cyc;
@@ -647,10 +748,18 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
             } else {
                 RELOAD();
             }
+            /* Přijetí v IM 0 nedokončilo řetěz prefixů: pokračuje příští
+             * krok (z80_step / z80_execute), ne instrukce z paměti. */
+            if (cpu->im0_seq) goto done;
         }
     }
     /* ei_delay se musí vyčistit vždy - i při external_int_handling */
     cpu->ei_delay = false;
+    /* Značka LD A,I/R platí jen pro hranici hned za touto instrukcí. Tady
+     * začíná další instrukce (nebo opakovaný fetch HALT), takže zaniká, i když
+     * hostitel z80_process_interrupt nezavolal. Přijetí na předchozí hranici
+     * ji už zpracovalo (handle_interrupts_internal). */
+    cpu->ld_a_ir = false;
 
     if (cpu->halted) {
         /* Opakovaný fetch HALT (po 4 T, kvůli refreshi DRAM) je M1 cyklus,
@@ -669,9 +778,27 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
     }
 
     DISPATCH();
+#endif /* Z80_IM0_FETCH */
 
-    /* Slow path: zpracování přerušení, post_step, kontrola halted */
+    /* Slow path: zpracování přerušení, post_step, kontrola halted.
+     *
+     * Hranice po dokončené instrukci. Pořadí: post_step (jednou za instrukci),
+     * přijetí přerušení (interní režim) nebo předání hostiteli (externí
+     * dávka), konec kroku / dávky, jinak pokračování další instrukcí.
+     *
+     * Značky ei_delay a ld_a_ir se mažou JEN při pokračování v téže dávce
+     * (těsně před DISPATCH). Při návratu z jádra přežijí, takže je vidí
+     * hostitel (mzarch_main_process_interrupt: 'iff1 && !ei_delay') i vstupní
+     * kontrola příštího z80_step / z80_execute a smaže je až vstup do jádra
+     * před další instrukcí. Odklad po EI (a po RETN/RETI při IFF1 0 -> 1) je
+     * tak vždy právě jedna instrukce bez ohledu na velikost dávky; dřív ho
+     * dávka mazala i při návratu a INT přijala hned po EI (gun-runner
+     * regrese v2.0.2 byla totéž v per-step). */
 check_interrupts:
+#if Z80_IM0_FETCH
+    /* Instrukce z IM 0 je součást přijetí: bez post_step a přijetí. */
+    goto done;
+#endif
     {
         /* Post-step callback (MZ-700 per-line WAIT) */
         if (cpu->post_step_cb) {
@@ -683,20 +810,19 @@ check_interrupts:
                 cpu->total_cycles += cpu->wait_cycles;
                 cycles_executed += cpu->wait_cycles;
                 last_sync = cycles_executed;
+                /* Započteno: jinak by je přičetl znovu NEXT další instrukce
+                 * (i v příštím z80_step). */
+                cpu->wait_cycles = 0;
             }
             RELOAD();
         }
 
         /* Zpracování přerušení */
         if (!cpu->external_int_handling) {
-            bool ld_a_ir_was = cpu->ld_a_ir;
-            cpu->ld_a_ir = false;
-
             if (cpu->nmi_pending || (cpu->iff1 && !cpu->ei_delay)) {
                 WRITEBACK();
                 int int_cyc = handle_interrupts_internal(cpu);
                 if (int_cyc > 0) {
-                    if (ld_a_ir_was) cpu->af.l &= ~PF;
                     cpu->cycles += int_cyc;
                     cpu->total_cycles += int_cyc;
                     cycles_executed += int_cyc;
@@ -705,26 +831,19 @@ check_interrupts:
                 } else {
                     RELOAD();
                 }
+                if (cpu->im0_seq) goto done;
             }
         }
 #if !Z80_DIRECT_REGS
-        /* BATCH (Z80_DIRECT_REGS=0, veřejné z80_execute): vstupní clear na
-         * začátku z80_execute() běží jen 1x na celou dávku, proto ei_delay
-         * nastavený instrukcí EI uvnitř dávky musí smazat tento epilog-clear,
-         * jinak by zůstal viset přes další instrukce v jednom z80_execute
-         * volání a maskovatelné přerušení by se po EI uvnitř dávky nepřijalo. */
-        cpu->ei_delay = false;
-#else
-        /* PER-STEP (Z80_DIRECT_REGS=1, z80_step) - EI-delay fix (gun-runner):
-         * clear je ZÁMĚRNĚ VYNECHÁN. ei_delay nastavený op_FB (EI) musí PŘEŽÍT
-         * návrat z z80_step(), aby ho mzarch interrupt poll (mzarch_main_process_
-         * interrupt: 'iff1 && !ei_delay') ještě viděl nastavený a přerušení po EI
-         * zablokoval. Vyčistí ho až vstupní clear na začátku PŘÍŠTÍHO z80_step,
-         * PŘED dispatchem instrukce následující po EI -> EI-delay = přesně jedna
-         * instrukce. Replikuje noint_once z80ex jádra (set v EI(), clear na
-         * začátku příštího stepu). Bez tohoto byl interrupt přijat hned po EI:
-         * u sekvence "EI; LD SP,nn" pak push šel na starý zásobník a poškodil
-         * paměť (regrese v2.0.2 - hra Gun Runner se zasekla). */
+        /* Externí dávka: o přijetí rozhoduje hostitel, jádro žádost samo
+         * nepotvrdí. Na první hranici, kde je přijetí možné (NMI, nebo INT
+         * při IFF1 = 1 bez odkladu), vrátí řízení i se zbylým rozpočtem;
+         * hostitel zavolá z80_process_interrupt a dávku spustí znovu. INT při
+         * IFF1 = 0 dávku nepřeruší. (Per-step končí na každé hranici sám.) */
+        else if (cpu->nmi_pending
+                 || (cpu->int_pending && cpu->iff1 && !cpu->ei_delay)) {
+            goto done;
+        }
 #endif
 
         /* HALT - cykly už přičteny v NEXT_SLOW(4) */
@@ -732,12 +851,11 @@ check_interrupts:
 
         if (cycles_executed >= target_cycles) goto done;
 
-        /* INVARIANT (EI-delay lifetime): v per-step variantě (Z80_DIRECT_REGS=1,
-         * target_cycles=1) je tento DISPATCH() nedosažitelný - řádek výše vždy
-         * skočí na 'done' (každá instrukce spotřebuje >=4 T). Používá se jen v
-         * batch. POZOR: kdyby se v per-step na tento DISPATCH v budoucnu dalo
-         * dostat (např. pre-empce / wait state), obešel by vstupní clear ei_delay
-         * a delay po EI by se protáhl na 2 instrukce. */
+        /* Pokračování v téže dávce (v per-step nedosažitelné, každá instrukce
+         * vyčerpá rozpočet 1 T): začíná další instrukce, odklad po EI
+         * i značka LD A,I/R k ní už nepatří. */
+        cpu->ei_delay = false;
+        cpu->ld_a_ir = false;
         DISPATCH();
     }
 
@@ -1180,6 +1298,10 @@ check_interrupts:
      * za RST opcode (= shodné s tím co se push na stack). WRITEBACK/RELOAD
      * sjednocení lokální cache s cpu->pc na dobu callbacku.
      */
+#if Z80_IM0_FETCH
+/* RST z IM 0 není RST z programu; přijetí ohlásí hostitel. */
+#define RST_HOOK(_evt) do { } while (0)
+#else
 #define RST_HOOK(_evt) do { \
     if (cpu->cpu_ctrl_event_cb) { \
         WRITEBACK(); \
@@ -1188,6 +1310,7 @@ check_interrupts:
         RELOAD(); \
     } \
 } while (0)
+#endif
 
     op_C7: RST_HOOK(Z80_CPU_CTRL_RST_00); PUSH(rPC); rPC = 0x00; rWZ = rPC; NEXT(11);
     op_CF: RST_HOOK(Z80_CPU_CTRL_RST_08); PUSH(rPC); rPC = 0x08; rWZ = rPC; NEXT(11);
@@ -1208,8 +1331,9 @@ check_interrupts:
     /* EX DE, HL */
     op_EB: { uint8_t t; t = rD; rD = rH; rH = t; t = rE; rE = rL; rL = t; NEXT(4); }
 
-    /* EX (SP), HL */
-    op_E3: { uint16_t v = RD16(rSP); TINT(1); WR16(rSP, HL_VAL); SET_HL(v); rWZ = v; NEXT(19); }
+    /* EX (SP), HL: čtení L z SP (T7), H z SP+1 (T10), vnitřní takt, zápis
+     * H na SP+1 (T14) a L na SP (T17), dva vnitřní takty (19 T). */
+    op_E3: { uint16_t v = RD16(rSP); TINT(1); WR16_STACK(rSP, HL_VAL); SET_HL(v); rWZ = v; NEXT(19); }
 
     /* JP (HL) */
     op_E9: rPC = HL_VAL; NEXT(4);
@@ -1436,9 +1560,22 @@ check_interrupts:
                 uint8_t t = rA; rA = 0; rA = SUB8(rA, t); NEXT(8);
             }
 
-            /* RETN */
-            case 0x45: case 0x55: case 0x65: case 0x75:
-                cpu->iff1 = cpu->iff2; rPC = POP(); rWZ = rPC;
+            /* RETN a nedokumentované aliasy (ED 55, 5D, 65, 6D, 75, 7D).
+             *
+             * Pro CPU jsou všechny EDxx z této řady stejné (IFF1 <- IFF2, báze
+             * cpu/z80/03-instruction-encoding.md). RETI je jen ED 4D: Z80 PIO
+             * sleduje na sběrnici právě sekvenci ED 4D (báze hw/07-pio-z80.md),
+             * proto aliasy reti_cb nevolají a hlásí důvod RETN.
+             *
+             * Přechod IFF1 0 -> 1 (návrat z NMI s povolenými přerušeními):
+             * IFF1 se nastaví až v M1 následující instrukce (floooh, simulace
+             * netlistu, báze floooh_z80_timing.html), takže maskované
+             * přerušení se přijme až po ní - stejně jako po EI. Model:
+             * ei_delay, který už jádro, hostitel (mzarch), snapshot i otisk
+             * stavu znají. */
+            case 0x45: case 0x55: case 0x5D: case 0x65:
+            case 0x6D: case 0x75: case 0x7D:
+                RET_IFF_RESTORE(); rPC = POP(); rWZ = rPC;
                 if (cpu->iff_change_cb) {
                     WRITEBACK();
                     FIRE_IFF_CHANGE(Z80_IFF_REASON_RETN);
@@ -1446,9 +1583,9 @@ check_interrupts:
                 }
                 NEXT_SLOW(14);
 
-            /* RETI */
-            case 0x4D: case 0x5D: case 0x6D: case 0x7D:
-                cpu->iff1 = cpu->iff2; rPC = POP(); rWZ = rPC;
+            /* RETI (jen ED 4D; odklad po přechodu IFF1 0 -> 1 jako u RETN) */
+            case 0x4D:
+                RET_IFF_RESTORE(); rPC = POP(); rWZ = rPC;
                 if (cpu->reti_cb || cpu->iff_change_cb) {
                     WRITEBACK();
                     if (cpu->reti_cb) cpu->reti_cb(cpu, cpu->reti_data);
@@ -1936,8 +2073,8 @@ check_interrupts:
         } \
         /* POP IX/IY */ \
         case 0xE1: (IDX_W) = POP(); NEXT(14); \
-        /* EX (SP), IX/IY */ \
-        case 0xE3: { uint16_t _t = RD16(rSP); TINT(1); WR16(rSP, (IDX_W)); (IDX_W) = _t; rWZ = _t; NEXT(23); } \
+        /* EX (SP), IX/IY: jako EX (SP),HL o prefix později (zápisy T18, T21) */ \
+        case 0xE3: { uint16_t _t = RD16(rSP); TINT(1); WR16_STACK(rSP, (IDX_W)); (IDX_W) = _t; rWZ = _t; NEXT(23); } \
         /* PUSH IX/IY */ \
         case 0xE5: PUSH((IDX_W)); NEXT(15); \
         /* JP (IX/IY) */ \
@@ -1979,7 +2116,22 @@ check_interrupts:
      * @post Řízení pokračuje obsluhou opkódu op (nebo dalším prefixem
      *       op_DD_chain/op_FD_chain); prefix přičetl 4 T do cycles_executed.
      */
-#if USE_COMPUTED_GOTO
+#if USE_COMPUTED_GOTO && Z80_IM0_FETCH
+    /* IM 0: další DD/FD ze zdroje ukončí krok za prefixem; bajt se vrátí
+     * zdroji (R i čekací takty se odečtou) a příští krok ho načte znovu
+     * (im0_more -> cpu->im0_seq zůstane). PC se nevrací, nezvýšil se. */
+#define DDFD_IGNORED(op) do { \
+    if ((op) == 0xDD || (op) == 0xFD) { \
+        im0_wait -= 2; \
+        rR = (rR & 0x80) | ((rR - 1) & 0x7F); \
+        im0_more = true; \
+        NEXT(4); \
+    } \
+    cycles_executed += 4; \
+    rQ = 0; \
+    goto *base_dispatch[(op)]; \
+} while(0)
+#elif USE_COMPUTED_GOTO
 #define DDFD_IGNORED(op) do { \
     if ((op) == 0xDD || (op) == 0xFD) { \
         if (++ddfd_chain >= DDFD_CHAIN_MAX) { \
@@ -2009,12 +2161,20 @@ check_interrupts:
 #endif
 
     /* DD prefix (IX): vstup z dispatch tabulky začíná nový řetěz prefixů */
+    /* Návěští op_DD_chain / op_FD_chain používá jen DDFD_IGNORED s computed
+     * goto mimo IM 0 (pokračování řetězu ve stejném kroku). */
     op_DD: ddfd_chain = 0;
-    op_DD_chain: DDFD_PREFIX(cpu->ix.w, cpu->ix.h, cpu->ix.l);
+#if USE_COMPUTED_GOTO && !Z80_IM0_FETCH
+    op_DD_chain:
+#endif
+    DDFD_PREFIX(cpu->ix.w, cpu->ix.h, cpu->ix.l);
 
     /* FD prefix (IY) */
     op_FD: ddfd_chain = 0;
-    op_FD_chain: DDFD_PREFIX(cpu->iy.w, cpu->iy.h, cpu->iy.l);
+#if USE_COMPUTED_GOTO && !Z80_IM0_FETCH
+    op_FD_chain:
+#endif
+    DDFD_PREFIX(cpu->iy.w, cpu->iy.h, cpu->iy.l);
 
 #if !USE_COMPUTED_GOTO
 dispatch_switch:
@@ -2029,6 +2189,12 @@ dispatch_switch:
 #endif
 
 done:
+#if Z80_IM0_FETCH
+    /* Čekací takty čtení ze zdroje patří instrukci; řetěz prefixů, který
+     * pokračuje, nechá im0_seq nastavený. */
+    cycles_executed += im0_wait;
+    if (!im0_more) cpu->im0_seq = Z80_IM0_SEQ_NONE;
+#endif
     /* Lokální cache zaniká s návratem - odregistrovat */
     cpu->_active_cache = NULL;
     /* Final sync cyklů co se nahromadily v fast path */
@@ -2095,6 +2261,7 @@ done:
 #undef Q_UPDATE
 #undef NEXT
 #undef NEXT_SLOW
+#undef NEXT_NEEDS_CHECK
 #undef DDFD_PREFIX
 #undef DDFD_IGNORED
 #undef DDFD_CHAIN_MAX

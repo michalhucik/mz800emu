@@ -22,8 +22,9 @@ cyklu. V tom okamžiku jsou dostupné:
 - `cpu->im` - aktuální IM mode (0 / 1 / 2)
 - `cpu->i` - I register (= high byte vector_table_addr)
 - `cpu->int_vector` - low byte z peripheralu (push při INTACK), v IM 0
-  je to RST opcode (např. 0xFF = RST 38h)
-- `cpu->pc` - ISR jump target
+  je to opcode instrukce (obvykle RST, např. 0xFF = RST 38h)
+- `cpu->pc` - ISR jump target (v IM 0 PC po dodané instrukci: u `NOP`
+  adresa přerušeného programu)
 
 Pre-dispatch okamžik nemá smysluplný kontext (= jen raised mask),
 post-dispatch má vector + ISR. Konzistentní semantika "BP fire when
@@ -56,8 +57,9 @@ Po vypnutí IM checkboxu se příslušná sub-sekce skryje.
 | `im0_rst_mask` | bitmask 8 RST opcodů (0 = match-all) |
 
 V IM 0 peripheral push 1-byte opcode na bus při INTACK. Standardně to
-bývá `RST n` opcode (= 0xC7 + n*8 pro n = 0..7), ale technicky to může
-být i jakýkoliv jiný 1-byte opcode (např. `NOP` nebo `EI`). RST mask
+bývá `RST n` opcode (= 0xC7 + n*8 pro n = 0..7), ale může to být
+i opcode jakékoliv jiné instrukce (např. `NOP`, `EI` nebo `CALL nn`;
+operandy procesor čte z paměti na adrese přerušeného programu). RST mask
 filtruje pouze RST varianty, non-RST opcody nikdy nematchují.
 
 | Bit | RST | Opcode |

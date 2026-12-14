@@ -12,9 +12,13 @@
  *   - IM 1 INT ack -> reason=INT_ACK, IFF1=0, IFF2=0
  *   - IM 2 INT ack -> reason=INT_ACK, IFF1=0, IFF2=0
  *   - IM 0 INT ack (RST 38h injected) -> reason=INT_ACK, IFF1=0, IFF2=0
- *   - NMI dispatch -> reason=NMI_ACK, IFF1=0, IFF2=puvodni IFF1
+ *   - NMI dispatch -> reason=NMI_ACK, IFF1=0, IFF2 beze změny
+ *   - vnořené NMI nezmění IFF2 (Sean Young, The Undocumented Z80
+ *     Documented v0.91 kap. 5.3; báze cpu/z80/07-interrupts.md)
  *   - RETN po NMI -> reason=RETN, IFF1<-IFF2
  *   - RETI -> reason=RETI, IFF1<-IFF2
+ *   - reti_cb a reason=RETI jen pro ED 4D; aliasy ED 55, 5D, 65, 6D, 75, 7D
+ *     jsou RETN (Z80 PIO sleduje sekvenci ED 4D, báze hw/07-pio-z80.md)
  *   - z80_reset -> reason=RESET, IFF1=0, IFF2=0 (po nastavenem cb)
  *   - Baseline regression: ei_cb/di_cb/intack_cb/reti_cb/nmi_cb stale fire
  *   - NULL callback hot path = no crash
@@ -495,6 +499,47 @@ void test_RETI_fires_RETI(void)
 
 
 /**
+ * @brief Provede jednu instrukci ED op na 0100h s návratem 2000h na zásobníku.
+ */
+static void run_ed_ret(uint8_t op)
+{
+    g_mem[0x0100] = 0xED; g_mem[0x0101] = op;
+    g_mem[0xF000] = 0x00; g_mem[0xF001] = 0x20;
+    g_cpu->pc = 0x0100;
+    g_cpu->sp = 0xF000;
+    g_cpu->iff1 = 0;
+    g_cpu->iff2 = 1;
+    z80_step(g_cpu);
+    TEST_ASSERT_EQUAL_HEX16(0x2000, g_cpu->pc);
+    TEST_ASSERT_EQUAL_HEX16(0xF002, g_cpu->sp);
+    TEST_ASSERT_EQUAL_UINT8(1, g_cpu->iff1);
+}
+
+/**
+ * @test reti_cb se volá jen pro RETI = ED 4D (reason RETI). Aliasy ED 5D, 6D,
+ *       7D a RETN ED 45, 55, 65, 75 reti_cb nevolají a hlásí reason RETN.
+ *       Jinak by alias uvolnil Z80 PIO, které čeká na sekvenci ED 4D.
+ */
+void test_reti_cb_only_for_ED4D(void)
+{
+    static const uint8_t retn_ops[] = { 0x45, 0x55, 0x5D, 0x65, 0x6D, 0x75, 0x7D };
+
+    run_ed_ret(0x4D);
+    TEST_ASSERT_EQUAL_INT(1, g_track.reti_count);
+    TEST_ASSERT_EQUAL_UINT8(Z80_IFF_REASON_RETI, g_track.last_reason);
+
+    for (size_t k = 0; k < sizeof(retn_ops); k++) {
+        int prev_fire = g_track.fire_count;
+        run_ed_ret(retn_ops[k]);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(1, g_track.reti_count, "alias must not call reti_cb");
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(Z80_IFF_REASON_RETN, g_track.last_reason,
+                                        "alias must report reason RETN");
+        TEST_ASSERT_EQUAL_INT(prev_fire + 1, g_track.fire_count);
+    }
+}
+
+
+/**
  * @test z80_reset fire iff_change_cb s reason=RESET. IFF1=0, IFF2=0.
  *       Reset musi zachovat iff_change_cb (save/restore).
  */
@@ -568,6 +613,81 @@ void test_baseline_callbacks_no_regression(void)
 }
 
 
+/**
+ * @test Vnořené NMI zachová IFF2 a dvě RETN obnoví stav před prvním NMI.
+ *
+ *       Přijetí NMI nuluje jen IFF1, IFF2 se nemění (Sean Young v0.91
+ *       kap. 5.3, měřeno na čipu; báze cpu/z80/07-interrupts.md "Accept NMI").
+ *       Kdyby přijetí kopírovalo IFF1 do IFF2, druhé NMI by IFF2 smazalo
+ *       a RETN by po návratu nechal přerušení zakázaná.
+ *
+ *       Interní obsluha: krok s čekajícím NMI provede přijetí i první
+ *       instrukci obsluhy (NOP na 0066h).
+ */
+void test_nested_NMI_keeps_IFF2(void)
+{
+    g_mem[0x0066] = 0x00;                       /* NOP */
+    g_mem[0x0067] = 0xED; g_mem[0x0068] = 0x45; /* RETN */
+    g_cpu->pc = 0x2000;
+    g_cpu->sp = 0xF000;
+    g_cpu->iff1 = 1;
+    g_cpu->iff2 = 1;
+
+    z80_nmi(g_cpu);
+    TEST_ASSERT_EQUAL_INT(11 + 4, z80_step(g_cpu)); /* NMI + NOP */
+    TEST_ASSERT_EQUAL_HEX16(0x0067, g_cpu->pc);
+    TEST_ASSERT_EQUAL_HEX16(0xEFFE, g_cpu->sp);
+    TEST_ASSERT_EQUAL_HEX8(0x00, g_mem[0xEFFE]);
+    TEST_ASSERT_EQUAL_HEX8(0x20, g_mem[0xEFFF]);
+    TEST_ASSERT_EQUAL_UINT8(0, g_cpu->iff1);
+    TEST_ASSERT_EQUAL_UINT8(1, g_cpu->iff2);
+
+    int prev_fire = g_track.fire_count;
+    z80_nmi(g_cpu);
+    TEST_ASSERT_EQUAL_INT(11 + 4, z80_step(g_cpu)); /* druhé NMI + NOP */
+    TEST_ASSERT_EQUAL_HEX16(0x0067, g_cpu->pc);
+    TEST_ASSERT_EQUAL_HEX16(0xEFFC, g_cpu->sp);
+    TEST_ASSERT_EQUAL_HEX8(0x67, g_mem[0xEFFC]);
+    TEST_ASSERT_EQUAL_HEX8(0x00, g_mem[0xEFFD]);
+    TEST_ASSERT_EQUAL_UINT8(0, g_cpu->iff1);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(1, g_cpu->iff2, "NMI must not change IFF2");
+    /* Notifikace přijetí NMI i bez změny hodnot. */
+    TEST_ASSERT_EQUAL_INT(prev_fire + 1, g_track.fire_count);
+    TEST_ASSERT_EQUAL_UINT8(Z80_IFF_REASON_NMI_ACK, g_track.last_reason);
+
+    TEST_ASSERT_EQUAL_INT(14, z80_step(g_cpu)); /* RETN do 0067h */
+    TEST_ASSERT_EQUAL_HEX16(0x0067, g_cpu->pc);
+    TEST_ASSERT_EQUAL_UINT8(1, g_cpu->iff1);
+    TEST_ASSERT_EQUAL_UINT8(1, g_cpu->iff2);
+    TEST_ASSERT_EQUAL_INT(14, z80_step(g_cpu)); /* RETN do 2000h */
+    TEST_ASSERT_EQUAL_HEX16(0x2000, g_cpu->pc);
+    TEST_ASSERT_EQUAL_HEX16(0xF000, g_cpu->sp);
+    TEST_ASSERT_EQUAL_UINT8(1, g_cpu->iff1);
+    TEST_ASSERT_EQUAL_UINT8(1, g_cpu->iff2);
+}
+
+
+/**
+ * @test NMI při zakázaných přerušeních (po DI) nechá IFF1 = IFF2 = 0
+ *       a RETN je nepovolí.
+ */
+void test_NMI_after_DI_keeps_IFF_zero(void)
+{
+    g_mem[0x0066] = 0xED; g_mem[0x0067] = 0x45; /* RETN */
+    g_cpu->pc = 0x2000;
+    g_cpu->sp = 0xF000;
+    g_cpu->iff1 = 0;
+    g_cpu->iff2 = 0;
+
+    z80_nmi(g_cpu);
+    z80_step(g_cpu); /* NMI + RETN */
+    TEST_ASSERT_EQUAL_HEX16(0x2000, g_cpu->pc);
+    TEST_ASSERT_EQUAL_HEX16(0xF000, g_cpu->sp);
+    TEST_ASSERT_EQUAL_UINT8(0, g_cpu->iff1);
+    TEST_ASSERT_EQUAL_UINT8(0, g_cpu->iff2);
+}
+
+
 /* ===== Unity main ===== */
 
 int main(void)
@@ -581,8 +701,11 @@ int main(void)
     RUN_TEST(test_NMI_ack_fires_NMI_ACK);
     RUN_TEST(test_RETN_fires_RETN);
     RUN_TEST(test_RETI_fires_RETI);
+    RUN_TEST(test_reti_cb_only_for_ED4D);
     RUN_TEST(test_reset_fires_RESET);
     RUN_TEST(test_NULL_cb_no_crash);
     RUN_TEST(test_baseline_callbacks_no_regression);
+    RUN_TEST(test_nested_NMI_keeps_IFF2);
+    RUN_TEST(test_NMI_after_DI_keeps_IFF_zero);
     return UNITY_END();
 }

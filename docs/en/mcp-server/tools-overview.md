@@ -1104,8 +1104,8 @@ subscribes to topic `io_write`, every OUT from the Z80 hot path
 Force maskable IRQ. Args:
 
 - `source` (string, default `"manual"`) - audit label
-- `vector` (int, -1 or 0..255) - IM2 vector; `-1` uses the chip's
-  default vector callback
+- `vector` (int, -1 or 0..255) - IM2 vector, used as is (0 included);
+  `-1` uses the chip's default vector callback
 
 The actual acceptance depends on IFF1 (= when `DI`, the IRQ is
 latched and accepted on the next `EI`). Returns
@@ -1114,7 +1114,8 @@ latched and accepted on the next `EI`). Returns
 ### `emu_nmi_inject` (sensitive)
 
 Force NMI. No args. After the current instruction completes the
-CPU jumps to 0x0066, copies IFF1 to IFF2 and clears IFF1. NMI is
+CPU jumps to 0x0066 and clears IFF1; IFF2 is left unchanged (RETN
+restores IFF1 from it). NMI is
 **non-maskable** - always accepted. Returns `{"injected": true}`.
 
 ### `emu_mem_write_force` (sensitive)

@@ -3014,7 +3014,7 @@ static en_MCP_DISPATCH_RESULT _handle_get_raster_pos(
  *  - `im` (int) - aktuální Interrupt Mode (0/1/2)
  *  - `halted` (bool) - CPU v HALT instrukci
  *  - `int_pending`, `nmi_pending` (bool) - čekající INT/NMI
- *  - `ei_delay` (bool) - EI delay flag (1 instrukce po EI)
+ *  - `ei_delay` (bool) - odklad INT o 1 instrukci (po EI a po RETN / RETI s IFF1 0 -> 1)
  *  - `q` (int) - interní Q registr (F z poslední ALU operace)
  *  - `total_cycles` (int) - kumulativní T-stavy od resetu
  *  - `frame_cycles` (int) - T-stavy v rámci aktuálního snímku
@@ -7761,7 +7761,8 @@ static en_MCP_DISPATCH_RESULT _handle_io_write(const st_JSONL_MESSAGE *req,
  *  - `source` (string, default "manual") - audit label, propaguje se
  *     do dbgapi struktury (zatím jen pro logging, ne enforce).
  *  - `vector` (int, -1 = bez vektoru, jinak 0..255) - explicit IM2
- *     vektor. -1 použije default intread_cb.
+ *     vektor (z80_irq, i 00h; intread_cb se pak nevolá). -1 použije
+ *     default intread_cb (z80_int).
  *
  * Response: `{"injected": true, "source": "...", "vector_used": <int|null>}`.
  *
@@ -7818,7 +7819,7 @@ static en_MCP_DISPATCH_RESULT _handle_irq_inject(const st_JSONL_MESSAGE *req,
  *
  * Bez parametrů. Forward na DBGAPI_CMD_NMI_INJECT - emu vlákno
  * zavolá `z80_nmi()`, čímž po dokončení aktuální instrukce CPU
- * skočí na 0x0066, IFF1 se uloží do IFF2 a IFF1=0.
+ * skočí na 0x0066 a IFF1=0; IFF2 se nemění (RETN z něj IFF1 obnoví).
  *
  * Response: `{"injected": true}`.
  *

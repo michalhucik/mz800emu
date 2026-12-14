@@ -1228,7 +1228,7 @@ typedef struct st_DBGAPI_CPU_FLAGS
     uint8_t halted;        /**< CPU v HALT instrukci (0/1) */
     uint8_t int_pending;   /**< Čekající INT (0/1) */
     uint8_t nmi_pending;   /**< Čekající NMI (0/1) */
-    uint8_t ei_delay;      /**< EI delay flag (po EI 1 instrukce odklad) */
+    uint8_t ei_delay;      /**< Odklad INT o 1 instrukci (po EI a po RETN / RETI s IFF1 0 -> 1) */
     uint8_t q;             /**< Interní Q registr (F z poslední ALU operace) */
     uint32_t total_cycles; /**< Celkové T-stavy od resetu */
     uint32_t cycles;       /**< T-stavy v aktuálním frame */
@@ -4553,7 +4553,7 @@ typedef struct st_DBGAPI_CPU_IRQ_BUS_PARAM
     uint8_t  int_line;        /**< OUT: aktuální stav INT linky (1 = asserted). */
     uint8_t  nmi_line;        /**< OUT: aktuální stav NMI linky (1 = asserted). */
     uint8_t  i_reg;           /**< OUT: Z80 I register. */
-    uint8_t  ei_pending;      /**< OUT: 1 = EI delay slot (1 instruction window). */
+    uint8_t  ei_pending;      /**< OUT: 1 = odklad INT o 1 instrukci (po EI a po RETN / RETI s IFF1 0 -> 1). */
 
     /* Per-platform popis (= statický text per build) */
     char     platform_note[128];  /**< OUT: stručný popis IRQ topologie platformy. */

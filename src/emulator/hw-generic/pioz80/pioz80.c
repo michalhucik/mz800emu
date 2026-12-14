@@ -1290,11 +1290,20 @@ static unsigned dbg_interrupt_ack_ticks = 0;
  * jen poslední bajt přečtený z paměti (neměřeno). Jádro pak vezme záznam
  * tabulky (I << 8) | vektor bez maskování bitu 0.
  *
+ * Volá se při každém potvrzení bez explicitního vektoru, ve všech režimech
+ * IM; v IM 0 i pro další opkódy instrukce (bajt za prefixem, viz jádro
+ * im0_source_byte). Vektor, který PIO položí, šel po datové sběrnici, proto
+ * se stane duchem sběrnice (regDBUS_latch): další potvrzení, kterému už PIO
+ * vektor nedá, přečte tentýž bajt (na MZ-800 duch = poslední bajt na
+ * sběrnici, změřeno; že ho tvoří i cyklus potvrzení, je (hypotéza), MZ-1500
+ * neměřeno).
+ *
  * @param cpu       Instance CPU (využita jen v ladicím výpisu).
  * @param user_data Nepoužito.
  * @return Vektor z PIO, nebo duch sběrnice, když PIO přerušení nežádá.
  * @pre Volá se z emulátorového vlákna při přijetí INT v IM 2.
- * @post Při vlastním přerušení PIO je port ve stavu RECEIVED.
+ * @post Při vlastním přerušení PIO je port ve stavu RECEIVED
+ *       a g_mzarch_main.regDBUS_latch = vrácený vektor.
  */
 uint8_t pioz80_interrupt_ack_im2_cb ( z80_t *cpu, void *user_data ) {
 #if !DBGLEVEL && !defined(MZ800EMU_CFG_DEBUGGER_ENABLED)
@@ -1352,6 +1361,9 @@ uint8_t pioz80_interrupt_ack_im2_cb ( z80_t *cpu, void *user_data ) {
     pioz80_interrupt_manager ( PIOZ80_PORT_EVENT_CPUBUS_INTACK );
 
     pioz80_port_save_input_state ( port );
+
+    /* Vektor šel po datové sběrnici: duch sběrnice pro další cyklus. */
+    g_mzarch_main.regDBUS_latch = port->interrupt_vector;
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
     if ( hwlog_active ) {

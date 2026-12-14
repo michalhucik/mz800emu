@@ -9,7 +9,13 @@ dokumentace slibuje přijetí IRQ při IFF1 a NMI vždy. Ověřuje:
 
   - ``irq_inject`` s vektorem při EI (IM 2) skočí do obsluhy z tabulky,
   - ``nmi_inject`` po přijetí IRQ (IFF1 = 0) skočí na 0066h,
-  - ``irq_inject`` při DI se nepřijme, dokud program neprovede EI.
+  - ``irq_inject`` při DI se nepřijme, dokud program neprovede EI,
+  - ``irq_inject`` s vektorem 00h použije záznam tabulky I:00h, nečte
+    vektor ze sběrnice (dřív jádro bralo vektor 00h jako "číst sběrnici"),
+  - IRQ čekající během obsluhy NMI se po ``RETN`` (IFF1 0 -> 1) přijme až
+    po instrukci za ``RETN``, ne hned po návratu (IFF1 se na čipu zapíše
+    až v M1 následující instrukce; floooh, simulace netlistu, báze
+    floooh_z80_timing.html). Prochází celou cestou hlavní smyčky (mzarch).
 
 Program (MZ-800, RAM 3000h): odmapuje dolní ROM, na 0066h zapíše ``JR $``,
 nastaví IM 2 s tabulkou na 3100h, EI a čeká v ``JR $``. Obsluha IRQ na
@@ -21,6 +27,7 @@ Proces běží izolovaně (dočasný ``--cfg-dir``/``--work-dir``, vlastní INI,
 Exit code: 0 = PASS, 1 = FAIL.
 """
 
+import base64
 import shutil
 import sys
 import tempfile
@@ -57,6 +64,17 @@ PROG_DI_HEX = ("F3"       # 3300h DI
                "18FE")    # 3301h JR $
 #: Smyčka při DI.
 WAIT_DI = 0x3301
+#: Program 3 (3400h): EI, pak 64 x NOP a JP 3401h. NMI přeruší některou
+#: instrukci bloku, obsluha NMI na 0066h si návratovou adresu uloží do HL
+#: (POP HL; PUSH HL) a vrátí se RETN.
+PROG_NOPS = 0x3400
+NOPS_FIRST = 0x3401
+NOPS_JP = NOPS_FIRST + 64
+PROG_NOPS_HEX = "FB" + "00" * 64 + f"C3{NOPS_FIRST & 0xFF:02X}{NOPS_FIRST >> 8:02X}"
+#: Zásobník programu 3 (RAM).
+STACK = 0x3F00
+#: Obsluha NMI: POP HL; PUSH HL; RETN.
+NMI_RETN_HEX = "E1E5ED45"
 
 
 def _pc(emu):
@@ -103,6 +121,54 @@ def case_irq_waits_for_ei(emu):
     check(_pc(emu) == ISR, f"pending IRQ accepted after EI ({_pc(emu):04X}h)")
 
 
+#: Obsluha pro všechny ostatní záznamy tabulky (JR $).
+WRONG_ISR = 0x3500
+
+
+def case_irq_vector_00(emu):
+    """irq_inject s vektorem 00h skočí podle záznamu na 3100h (I = 31h)."""
+    _setup(emu)
+    # Všechny záznamy tabulky na WRONG_ISR, jen záznam 00h na ISR.
+    table = f"{WRONG_ISR & 0xFF:02X}{WRONG_ISR >> 8:02X}" * 129
+    emu.call("mem_write", {"addr": 0x3100, "data_hex": table})
+    emu.call("mem_write", {"addr": 0x3100, "data_hex": f"{ISR & 0xFF:02X}{ISR >> 8:02X}"})
+    emu.call("mem_write", {"addr": WRONG_ISR, "data_hex": "18FE"})
+    # Tabulka (258 B) sahá do 3201h a přepsala obsluhu na 3200h: zpět.
+    emu.call("mem_write", {"addr": ISR, "data_hex": "18FE"})
+    emu.call("irq_inject", {"vector": 0})
+    emu.call("run", {"frames": 1})
+    check(_pc(emu) == ISR, f"IRQ with explicit vector 00h uses table entry 3100h, PC {_pc(emu):04X}h")
+
+
+def case_retn_defers_irq(emu):
+    """IRQ čekající v obsluze NMI se po RETN přijme až po další instrukci."""
+    _setup(emu)
+    emu.call("mem_write", {"addr": PROG_NOPS, "data_hex": PROG_NOPS_HEX})
+    emu.call("mem_write", {"addr": 0x0066, "data_hex": NMI_RETN_HEX})
+    emu.call("set_register", {"reg": "PC", "value": PROG_NOPS})
+    # Po resetu je SP = FFFFh a nahoře ROM: zásobník do RAM.
+    emu.call("set_register", {"reg": "SP", "value": STACK})
+    emu.call("run", {"frames": 1})
+    pc = _pc(emu)
+    check(NOPS_FIRST <= pc <= NOPS_JP, f"program runs in the NOP block ({pc:04X}h)")
+    # NMI má v jádře přednost; IRQ čeká, dokud RETN nevrátí IFF1 = 1.
+    emu.call("nmi_inject")
+    emu.call("irq_inject", {"vector": VECTOR})
+    emu.call("run", {"frames": 1})
+    regs = emu.call("get_registers")
+    check(regs["PC"] == ISR, f"IRQ accepted after NMI and RETN, PC in the handler ({regs['PC']:04X}h)")
+    nmi_ret = regs["HL"]
+    check(NOPS_FIRST <= nmi_ret <= NOPS_JP, f"NMI interrupted the NOP block ({nmi_ret:04X}h)")
+    sp = regs["SP"]
+    check(sp == STACK - 2, f"one return address on the stack (SP {sp:04X}h)")
+    raw = base64.b64decode(emu.call("mem_read", {"addr": sp, "len": 2})["data_b64"])
+    irq_ret = raw[0] | raw[1] << 8
+    want = NOPS_FIRST if nmi_ret == NOPS_JP else nmi_ret + 1
+    check(irq_ret == want,
+          f"IRQ return address {irq_ret:04X}h is one instruction after the NMI return "
+          f"address {nmi_ret:04X}h (expected {want:04X}h)")
+
+
 def main():
     # Úklid spuštěných procesů i při selhání, přerušení nebo zabití
     # ctestem; vnitřní limit je kratší než TIMEOUT testu v ctestu.
@@ -122,6 +188,10 @@ def main():
             case_irq_then_nmi(emu)
             emu.call("reset")
             case_irq_waits_for_ei(emu)
+            emu.call("reset")
+            case_retn_defers_irq(emu)
+            emu.call("reset")
+            case_irq_vector_00(emu)
             ok = True
         finally:
             emu.close()

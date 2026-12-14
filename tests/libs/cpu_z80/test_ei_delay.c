@@ -23,6 +23,11 @@
  * netestuje).
  *
  * ZEXALL netestuje načasování přijetí přerušení, proto je tento test nutný.
+ *
+ * Stejný odklad platí po RETN a RETI, které změní IFF1 z 0 na 1 (návrat z NMI
+ * s povolenými přerušeními): IFF1 se na čipu zapíše až v M1 následující
+ * instrukce (floooh, simulace netlistu, báze floooh_z80_timing.html), takže
+ * maskované přerušení se přijme až po ní. Testy test_ret*_ níže.
  */
 
 #include "unity.h"
@@ -221,12 +226,12 @@ void test_ei_halt(void)
 
 
 /**
- * @test NEGATIVNÍ batch protitest (záměr): ve veřejné batch variantě
- *       (z80_execute) si epilog clear ei_delay PONECHÁVÁ, takže po EI uvnitř
- *       dávky je ei_delay false. Dokumentuje, že fix je čistě per-step a batch
- *       je beze změny.
+ * @test Dávka (z80_execute) končící hned po EI odklad nemaže: vidí ho
+ *       hostitel i vstup příští dávky, takže INT přijde až po instrukci za EI
+ *       stejně jako v z80_step. (Dřív epilog dávky ei_delay mazal a INT
+ *       se přijal hned po EI; podrobné testy v test_batch_boundary.c.)
  */
-void test_batch_keeps_epilog_clear(void)
+void test_batch_keeps_ei_delay_at_end(void)
 {
     g_cpu->external_int_handling = false; /* batch interní cesta */
     g_mem[0x0000] = 0xFB; /* EI */
@@ -234,7 +239,8 @@ void test_batch_keeps_epilog_clear(void)
     g_cpu->pc = 0x0000;
 
     z80_execute(g_cpu, 4); /* batch: vykoná jen EI (4 T) */
-    TEST_ASSERT_FALSE(g_cpu->ei_delay);
+    TEST_ASSERT_TRUE(g_cpu->ei_delay);
+    TEST_ASSERT_FALSE(mzarch_poll());          /* INT deferován */
 }
 
 
@@ -257,6 +263,127 @@ void test_internal_per_step_lifetime(void)
 }
 
 
+/* ===== Odklad po RETN / RETI (IFF1 0 -> 1) ===== */
+
+/**
+ * @brief Připraví stav jako uvnitř obsluhy NMI s povolenými přerušeními:
+ *        IFF1 = 0, IFF2 = ip2, na 0100h instrukce ED op, na zásobníku F000h
+ *        návrat 2000h, na 2000h NOP, NOP; IM 1, na 0038h HALT.
+ */
+static void setup_ret_from_nmi(uint8_t op, uint8_t iff2)
+{
+    g_mem[0x0100] = 0xED;
+    g_mem[0x0101] = op;
+    g_mem[0xF000] = 0x00;
+    g_mem[0xF001] = 0x20;   /* návrat 2000h */
+    g_mem[0x2000] = 0x00;   /* NOP */
+    g_mem[0x2001] = 0x00;   /* NOP */
+    g_mem[0x0038] = 0x76;   /* IM 1: HALT */
+    g_cpu->pc = 0x0100;
+    g_cpu->sp = 0xF000;
+    g_cpu->im = 1;
+    g_cpu->iff1 = 0;
+    g_cpu->iff2 = iff2;
+}
+
+/**
+ * @brief Společné tělo: RETN / RETI / alias s IFF 0/1 a čekajícím INT (externí
+ *        obsluha, poll jako mzarch). INT se nesmí přijmout hned po návratu, ale
+ *        až po instrukci na 2000h; návratová adresa přerušení je 2001h.
+ */
+static void check_ret_defers_int(uint8_t op)
+{
+    setup_ret_from_nmi(op, 1);
+
+    z80_step(g_cpu); /* RETN / RETI */
+    TEST_ASSERT_EQUAL_HEX16(0x2000, g_cpu->pc);
+    TEST_ASSERT_EQUAL_UINT8(1, g_cpu->iff1);
+    TEST_ASSERT_TRUE(g_cpu->ei_delay);
+    TEST_ASSERT_FALSE(mzarch_poll());          /* INT odložen */
+
+    z80_step(g_cpu); /* NOP na 2000h */
+    TEST_ASSERT_FALSE(g_cpu->ei_delay);
+    TEST_ASSERT_TRUE(mzarch_poll());           /* teď přijat */
+    TEST_ASSERT_EQUAL_HEX16(0x0038, g_cpu->pc);
+    TEST_ASSERT_EQUAL_HEX16(0xF000, g_cpu->sp);  /* RETN vzal F000h, přijetí zapsalo zpět */
+    TEST_ASSERT_EQUAL_HEX8(0x01, g_mem[0xF000]); /* návrat 2001h */
+    TEST_ASSERT_EQUAL_HEX8(0x20, g_mem[0xF001]);
+}
+
+/** @test RETN (ED 45) z NMI s IFF2 = 1 odloží INT o jednu instrukci. */
+void test_retn_from_nmi_defers_int(void) { check_ret_defers_int(0x45); }
+
+/** @test RETI (ED 4D) s IFF 0/1 odloží INT o jednu instrukci. */
+void test_reti_from_nmi_defers_int(void) { check_ret_defers_int(0x4D); }
+
+/** @test Nedokumentovaný alias ED 5D (RETN) odloží INT stejně. */
+void test_retn_alias_5d_defers_int(void) { check_ret_defers_int(0x5D); }
+
+/**
+ * @test RETN s IFF2 = 0: IFF1 zůstane 0, odklad se nenastaví (nic se nepovoluje).
+ */
+void test_retn_iff2_zero_no_delay(void)
+{
+    setup_ret_from_nmi(0x45, 0);
+
+    z80_step(g_cpu);
+    TEST_ASSERT_EQUAL_UINT8(0, g_cpu->iff1);
+    TEST_ASSERT_FALSE(g_cpu->ei_delay);
+    TEST_ASSERT_FALSE(mzarch_poll());
+}
+
+/**
+ * @test EI; RETI v obsluze (IFF1 už 1 před RETI): RETI odklad nepřidá, INT
+ *       se přijme hned po RETI (návratová adresa = cíl RETI). Typická obsluha
+ *       maskovaného přerušení se nesmí zpozdit.
+ */
+void test_ei_reti_no_extra_delay(void)
+{
+    g_mem[0x0100] = 0xFB;                        /* EI */
+    g_mem[0x0101] = 0xED; g_mem[0x0102] = 0x4D;  /* RETI */
+    g_mem[0xF000] = 0x00; g_mem[0xF001] = 0x20;  /* návrat 2000h */
+    g_mem[0x0038] = 0x76;
+    g_cpu->pc = 0x0100;
+    g_cpu->sp = 0xF000;
+    g_cpu->im = 1;
+
+    z80_step(g_cpu); /* EI */
+    TEST_ASSERT_FALSE(mzarch_poll());
+    z80_step(g_cpu); /* RETI */
+    TEST_ASSERT_EQUAL_HEX16(0x2000, g_cpu->pc);
+    TEST_ASSERT_FALSE(g_cpu->ei_delay);
+    g_mem[0xF000] = 0xAA; g_mem[0xF001] = 0xAA;  /* ať je vidět zápis přijetí */
+    TEST_ASSERT_TRUE(mzarch_poll());
+    TEST_ASSERT_EQUAL_HEX16(0x0038, g_cpu->pc);
+    TEST_ASSERT_EQUAL_HEX16(0xF000, g_cpu->sp);
+    TEST_ASSERT_EQUAL_HEX8(0x00, g_mem[0xF000]); /* návrat 2000h = cíl RETI */
+    TEST_ASSERT_EQUAL_HEX8(0x20, g_mem[0xF001]);
+}
+
+/**
+ * @test Interní obsluha (external_int_handling = false) per-step: po RETN z NMI
+ *       s čekajícím INT se v kroku RETN přerušení nepřijme, přijme se až na
+ *       konci kroku s instrukcí na 2000h (návrat 2001h).
+ */
+void test_internal_retn_defers_int(void)
+{
+    g_cpu->external_int_handling = false;
+    setup_ret_from_nmi(0x45, 1);
+    z80_int(g_cpu);
+
+    z80_step(g_cpu); /* RETN */
+    TEST_ASSERT_EQUAL_HEX16(0x2000, g_cpu->pc);
+    TEST_ASSERT_EQUAL_UINT8(1, g_cpu->iff1);
+
+    z80_step(g_cpu); /* NOP + přijetí INT na jeho konci */
+    TEST_ASSERT_EQUAL_HEX16(0x0038, g_cpu->pc);
+    TEST_ASSERT_EQUAL_UINT8(0, g_cpu->iff1);
+    TEST_ASSERT_EQUAL_HEX16(0xF000, g_cpu->sp);
+    TEST_ASSERT_EQUAL_HEX8(0x01, g_mem[0xF000]); /* návrat 2001h */
+    TEST_ASSERT_EQUAL_HEX8(0x20, g_mem[0xF001]);
+}
+
+
 /* ===== Unity main ===== */
 
 int main(void)
@@ -266,7 +393,13 @@ int main(void)
     RUN_TEST(test_invariant_ei_delay_lifetime);
     RUN_TEST(test_ei_ei_chain);
     RUN_TEST(test_ei_halt);
-    RUN_TEST(test_batch_keeps_epilog_clear);
+    RUN_TEST(test_batch_keeps_ei_delay_at_end);
     RUN_TEST(test_internal_per_step_lifetime);
+    RUN_TEST(test_retn_from_nmi_defers_int);
+    RUN_TEST(test_reti_from_nmi_defers_int);
+    RUN_TEST(test_retn_alias_5d_defers_int);
+    RUN_TEST(test_retn_iff2_zero_no_delay);
+    RUN_TEST(test_ei_reti_no_extra_delay);
+    RUN_TEST(test_internal_retn_defers_int);
     return UNITY_END();
 }

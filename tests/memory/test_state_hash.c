@@ -154,6 +154,83 @@ void test_state_hash_cpu(void)
 }
 
 
+/**
+ * @brief Platnost explicitního vektoru je v bitu 1 bajtu int_pending (index 32),
+ *        jen když se liší od pravidla staršího jádra (int_pending && int_vector
+ *        != 0). Stavy staršího jádra mají bajt beze změny (otisky starších .mzr).
+ */
+void test_state_hash_cpu_vector_valid(void)
+{
+    z80_t *cpu = g_mzarch_main.cpu;
+    TEST_ASSERT_NOT_NULL(cpu);
+    bool pend = cpu->int_pending, valid = cpu->int_vector_valid;
+    uint8_t vec = cpu->int_vector;
+    unsigned char bytes[STATE_HASH_CPU_BYTES];
+    char h_int[STATE_HASH_HEX_LEN + 1], h_irq0[STATE_HASH_HEX_LEN + 1];
+
+    z80_int(cpu);                       /* čtení sběrnice, vektor 00h */
+    state_hash_cpu_bytes(bytes);
+    TEST_ASSERT_EQUAL_HEX8(0x01, bytes[32]);
+    TEST_ASSERT_TRUE(state_hash_part(STATE_HASH_CPU, h_int));
+
+    z80_irq(cpu, 0x5A);                 /* explicitní nenulový: jako dřív */
+    state_hash_cpu_bytes(bytes);
+    TEST_ASSERT_EQUAL_HEX8(0x01, bytes[32]);
+
+    z80_irq(cpu, 0x00);                 /* explicitní 00h: starší jádro neumělo */
+    state_hash_cpu_bytes(bytes);
+    TEST_ASSERT_EQUAL_HEX8(0x03, bytes[32]);
+    TEST_ASSERT_TRUE(state_hash_part(STATE_HASH_CPU, h_irq0));
+    TEST_ASSERT_TRUE(strcmp(h_int, h_irq0) != 0);
+
+    cpu->int_pending = false;           /* nic nečeká */
+    cpu->int_vector_valid = false;
+    state_hash_cpu_bytes(bytes);
+    TEST_ASSERT_EQUAL_HEX8(0x00, bytes[32]);
+
+    cpu->int_pending = pend;
+    cpu->int_vector_valid = valid;
+    cpu->int_vector = vec;
+}
+
+
+/**
+ * @brief Nedokončené přijetí v IM 0 (im0_seq) je v bitech 2 a 3 bajtu
+ *        int_pending (index 32); bez něj (0) zůstává bajt jako u staršího
+ *        jádra.
+ */
+void test_state_hash_cpu_im0_seq(void)
+{
+    z80_t *cpu = g_mzarch_main.cpu;
+    TEST_ASSERT_NOT_NULL(cpu);
+    bool pend = cpu->int_pending, valid = cpu->int_vector_valid;
+    uint8_t seq = cpu->im0_seq;
+    unsigned char bytes[STATE_HASH_CPU_BYTES];
+    char h0[STATE_HASH_HEX_LEN + 1], h1[STATE_HASH_HEX_LEN + 1];
+
+    cpu->int_pending = false;
+    cpu->int_vector_valid = false;
+    cpu->im0_seq = Z80_IM0_SEQ_NONE;
+    state_hash_cpu_bytes(bytes);
+    TEST_ASSERT_EQUAL_HEX8(0x00, bytes[32]);
+    TEST_ASSERT_TRUE(state_hash_part(STATE_HASH_CPU, h0));
+
+    cpu->im0_seq = Z80_IM0_SEQ_BUS;
+    state_hash_cpu_bytes(bytes);
+    TEST_ASSERT_EQUAL_HEX8(0x04, bytes[32]);
+    TEST_ASSERT_TRUE(state_hash_part(STATE_HASH_CPU, h1));
+    TEST_ASSERT_TRUE(strcmp(h0, h1) != 0);
+
+    cpu->im0_seq = Z80_IM0_SEQ_VECTOR;
+    state_hash_cpu_bytes(bytes);
+    TEST_ASSERT_EQUAL_HEX8(0x08, bytes[32]);
+
+    cpu->int_pending = pend;
+    cpu->int_vector_valid = valid;
+    cpu->im0_seq = seq;
+}
+
+
 int main(int argc, char *argv[])
 {
     mztest_parse_args(argc, argv);
@@ -167,6 +244,8 @@ int main(int argc, char *argv[])
     RUN_TEST(test_state_hash_vram_pcg);
     RUN_TEST(test_state_hash_screen);
     RUN_TEST(test_state_hash_cpu);
+    RUN_TEST(test_state_hash_cpu_vector_valid);
+    RUN_TEST(test_state_hash_cpu_im0_seq);
     int result = UNITY_END();
 
     mztest_teardown();
