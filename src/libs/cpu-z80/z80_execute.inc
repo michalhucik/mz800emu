@@ -728,9 +728,21 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
      * s čekacími takty = 6 T), nebo pokračování řetězu ze zdroje. */
     (void)ddfd_chain;   /* řetěz DD/FD ze zdroje dělí DDFD_IGNORED, ne strop */
     if (first_op >= 0) {
-        cpu->op_tstate = 6;
+        /* Čekací takty z callbacků potvrzení prodlouží M1 přijetí. */
+        cpu->op_tstate = 6 + cpu->wait_cycles;
         im0_wait = 2;
         goto *base_dispatch[first_op];
+    }
+    if (cpu->im0_prefix) {
+        /* Prefix, který předchozí krok už přečetl ze zdroje (DDFD_IGNORED):
+         * provede se bez nového čtení. Čas jeho M1 a R se počítají tady,
+         * předchozí krok je vrátil. */
+        uint8_t _op = cpu->im0_prefix;
+        cpu->im0_prefix = 0;
+        cpu->op_tstate = 6;
+        im0_wait = 2;
+        INC_R();
+        goto *base_dispatch[_op];
     }
     DISPATCH();
 #else
@@ -2117,13 +2129,16 @@ check_interrupts:
      *       op_DD_chain/op_FD_chain); prefix přičetl 4 T do cycles_executed.
      */
 #if USE_COMPUTED_GOTO && Z80_IM0_FETCH
-    /* IM 0: další DD/FD ze zdroje ukončí krok za prefixem; bajt se vrátí
-     * zdroji (R i čekací takty se odečtou) a příští krok ho načte znovu
-     * (im0_more -> cpu->im0_seq zůstane). PC se nevrací, nezvýšil se. */
+    /* IM 0: další DD/FD ze zdroje ukončí krok za prefixem. Bajt je ze zdroje
+     * přečtený, zdroj se znovu nečte: uloží se do cpu->im0_prefix a příští
+     * krok ho provede (im0_more -> cpu->im0_seq zůstane). R i čekací takty
+     * jeho M1 se tady odečtou a příští krok je přičte, takže každý krok
+     * řetězu nese jeden prefix (6 T). PC se nevrací, nezvýšil se. */
 #define DDFD_IGNORED(op) do { \
     if ((op) == 0xDD || (op) == 0xFD) { \
         im0_wait -= 2; \
         rR = (rR & 0x80) | ((rR - 1) & 0x7F); \
+        cpu->im0_prefix = (uint8_t)(op); \
         im0_more = true; \
         NEXT(4); \
     } \

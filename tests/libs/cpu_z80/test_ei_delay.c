@@ -320,6 +320,72 @@ void test_reti_from_nmi_defers_int(void) { check_ret_defers_int(0x4D); }
 void test_retn_alias_5d_defers_int(void) { check_ret_defers_int(0x5D); }
 
 /**
+ * @brief Dvě přímá volání z80_process_interrupt na téže hranici (bez kontroly
+ *        iff1 && !ei_delay jako v mzarch) INT nepustí; odklad trvá až do
+ *        další instrukce. Dřív první neúspěšný dotaz odklad smazal a druhý
+ *        INT přijal před instrukcí na 2000h (návrat 2000h místo 2001h).
+ */
+static void check_repeated_poll_keeps_delay(void)
+{
+    z80_int(g_cpu);
+    TEST_ASSERT_EQUAL_INT(0, z80_process_interrupt(g_cpu));
+    TEST_ASSERT_TRUE(g_cpu->ei_delay);
+    TEST_ASSERT_EQUAL_INT(0, z80_process_interrupt(g_cpu));
+    TEST_ASSERT_TRUE(g_cpu->ei_delay);
+    TEST_ASSERT_TRUE(g_cpu->int_pending);
+
+    z80_step(g_cpu);                           /* NOP na 2000h */
+    TEST_ASSERT_FALSE(g_cpu->ei_delay);
+    TEST_ASSERT_EQUAL_INT(13, z80_process_interrupt(g_cpu));
+    TEST_ASSERT_EQUAL_HEX16(0x0038, g_cpu->pc);
+    TEST_ASSERT_EQUAL_HEX8(0x01, g_mem[(uint16_t)(g_cpu->sp)]);     /* návrat 2001h */
+    TEST_ASSERT_EQUAL_HEX8(0x20, g_mem[(uint16_t)(g_cpu->sp + 1)]);
+}
+
+/** @test Po EI dva přímé dotazy bez instrukce INT nepustí. */
+void test_ei_repeated_poll_keeps_delay(void)
+{
+    g_mem[0x1FFF] = 0xFB;   /* EI */
+    g_mem[0x2000] = 0x00;   /* NOP */
+    g_cpu->pc = 0x1FFF;
+    g_cpu->sp = 0xF000;
+    g_cpu->im = 1;
+    z80_step(g_cpu);        /* EI */
+    TEST_ASSERT_EQUAL_HEX16(0x2000, g_cpu->pc);
+    check_repeated_poll_keeps_delay();
+}
+
+/** @test Po RETN z NMI dva přímé dotazy bez instrukce INT nepustí. */
+void test_retn_repeated_poll_keeps_delay(void)
+{
+    setup_ret_from_nmi(0x45, 1);
+    z80_step(g_cpu);        /* RETN */
+    check_repeated_poll_keeps_delay();
+}
+
+/** @test Po RETI s IFF 0/1 dva přímé dotazy bez instrukce INT nepustí. */
+void test_reti_repeated_poll_keeps_delay(void)
+{
+    setup_ret_from_nmi(0x4D, 1);
+    z80_step(g_cpu);        /* RETI */
+    check_repeated_poll_keeps_delay();
+}
+
+/** @test NMI odklad po EI neblokuje a jeho přijetí odklad smaže. */
+void test_nmi_after_ei_clears_delay(void)
+{
+    g_mem[0x1FFF] = 0xFB;   /* EI */
+    g_cpu->pc = 0x1FFF;
+    g_cpu->sp = 0xF000;
+    z80_step(g_cpu);        /* EI */
+    TEST_ASSERT_TRUE(g_cpu->ei_delay);
+    z80_nmi(g_cpu);
+    TEST_ASSERT_EQUAL_INT(11, z80_process_interrupt(g_cpu));
+    TEST_ASSERT_EQUAL_HEX16(0x0066, g_cpu->pc);
+    TEST_ASSERT_FALSE(g_cpu->ei_delay);
+}
+
+/**
  * @test RETN s IFF2 = 0: IFF1 zůstane 0, odklad se nenastaví (nic se nepovoluje).
  */
 void test_retn_iff2_zero_no_delay(void)
@@ -401,5 +467,9 @@ int main(void)
     RUN_TEST(test_retn_iff2_zero_no_delay);
     RUN_TEST(test_ei_reti_no_extra_delay);
     RUN_TEST(test_internal_retn_defers_int);
+    RUN_TEST(test_ei_repeated_poll_keeps_delay);
+    RUN_TEST(test_retn_repeated_poll_keeps_delay);
+    RUN_TEST(test_reti_repeated_poll_keeps_delay);
+    RUN_TEST(test_nmi_after_ei_clears_delay);
     return UNITY_END();
 }

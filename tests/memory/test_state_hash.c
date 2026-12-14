@@ -231,6 +231,64 @@ void test_state_hash_cpu_im0_seq(void)
 }
 
 
+
+/**
+ * @brief Prefix řetězu IM 0 (im0_prefix) je v bitech 4 a 5 bajtu int_pending
+ *        (index 32); zdroj řetězu im0_vector odlišný od int_vector při
+ *        im0_seq = Z80_IM0_SEQ_VECTOR dá bit 6 a 39. bajt. Ve stavech
+ *        staršího jádra zůstane délka 38 a bajt beze změny.
+ */
+void test_state_hash_cpu_im0_ext(void)
+{
+    z80_t *cpu = g_mzarch_main.cpu;
+    TEST_ASSERT_NOT_NULL(cpu);
+    bool pend = cpu->int_pending, valid = cpu->int_vector_valid;
+    uint8_t seq = cpu->im0_seq, vec = cpu->int_vector;
+    uint8_t ivec = cpu->im0_vector, pfx = cpu->im0_prefix;
+    unsigned char bytes[STATE_HASH_CPU_BYTES];
+    char h_a[STATE_HASH_HEX_LEN + 1], h_b[STATE_HASH_HEX_LEN + 1];
+
+    cpu->int_pending = false;
+    cpu->int_vector_valid = false;
+    cpu->int_vector = 0xDD;
+    cpu->im0_seq = Z80_IM0_SEQ_VECTOR;
+    cpu->im0_vector = 0xDD;             /* zdroj = int_vector: jako starší jádro */
+    cpu->im0_prefix = 0;
+    TEST_ASSERT_EQUAL_size_t(38, state_hash_cpu_bytes(bytes));
+    TEST_ASSERT_EQUAL_HEX8(0x08, bytes[32]);
+
+    cpu->im0_prefix = 0xDD;
+    TEST_ASSERT_EQUAL_size_t(38, state_hash_cpu_bytes(bytes));
+    TEST_ASSERT_EQUAL_HEX8(0x18, bytes[32]);
+    cpu->im0_prefix = 0xFD;
+    TEST_ASSERT_EQUAL_size_t(38, state_hash_cpu_bytes(bytes));
+    TEST_ASSERT_EQUAL_HEX8(0x28, bytes[32]);
+    cpu->im0_prefix = 0;
+
+    /* Nová žádost FFh během řetězu DD: zdroj se liší, 39. bajt = DDh. */
+    cpu->int_pending = true;
+    cpu->int_vector_valid = true;
+    cpu->int_vector = 0xFF;
+    TEST_ASSERT_EQUAL_size_t(39, state_hash_cpu_bytes(bytes));
+    TEST_ASSERT_EQUAL_HEX8(0x49, bytes[32]);
+    TEST_ASSERT_EQUAL_HEX8(0xDD, bytes[38]);
+    TEST_ASSERT_TRUE(state_hash_part(STATE_HASH_CPU, h_a));
+    cpu->im0_vector = 0xCB;
+    TEST_ASSERT_TRUE(state_hash_part(STATE_HASH_CPU, h_b));
+    TEST_ASSERT_TRUE(strcmp(h_a, h_b) != 0);
+
+    /* Bez řetězu zdroj v otisku nehraje roli. */
+    cpu->im0_seq = Z80_IM0_SEQ_NONE;
+    TEST_ASSERT_EQUAL_size_t(38, state_hash_cpu_bytes(bytes));
+
+    cpu->int_pending = pend;
+    cpu->int_vector_valid = valid;
+    cpu->int_vector = vec;
+    cpu->im0_seq = seq;
+    cpu->im0_vector = ivec;
+    cpu->im0_prefix = pfx;
+}
+
 int main(int argc, char *argv[])
 {
     mztest_parse_args(argc, argv);
@@ -246,6 +304,7 @@ int main(int argc, char *argv[])
     RUN_TEST(test_state_hash_cpu);
     RUN_TEST(test_state_hash_cpu_vector_valid);
     RUN_TEST(test_state_hash_cpu_im0_seq);
+    RUN_TEST(test_state_hash_cpu_im0_ext);
     int result = UNITY_END();
 
     mztest_teardown();

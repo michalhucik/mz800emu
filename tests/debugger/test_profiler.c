@@ -418,11 +418,11 @@ void test_profiler_irq_counter ( void )
 
     /* 3x IRQ accept přes callstack API - každý zvedne irq_entries++. */
     g_mzarch_main.cpu->total_cycles = 300;
-    callstack_on_irq_accept ( 0x2000, 0x9000, 1, 0 );
+    callstack_on_irq_accept ( 0x2000, 0x2000, 0x9000, 1, 0 );
     g_mzarch_main.cpu->total_cycles = 310;
-    callstack_on_irq_accept ( 0x2000, 0x9000, 1, 0 );
+    callstack_on_irq_accept ( 0x2000, 0x2000, 0x9000, 1, 0 );
     g_mzarch_main.cpu->total_cycles = 320;
-    callstack_on_irq_accept ( 0x2000, 0x9000, 1, 0 );
+    callstack_on_irq_accept ( 0x2000, 0x2000, 0x9000, 1, 0 );
 
     st_PROF_STATS st;
     profiler_get_stats ( &st );

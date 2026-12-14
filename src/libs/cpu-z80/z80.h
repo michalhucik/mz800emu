@@ -22,7 +22,7 @@
  * - DAA lookup tabulka (2048 záznamů)
  * - Inline prefix handlery
  *
- * @version multi-v0.9
+ * @version multi-v0.10
  */
 
 #ifndef CPU_Z80_H
@@ -398,7 +398,7 @@ typedef struct z80_local_cache_s {
 typedef enum {
     Z80_IM0_SEQ_NONE   = 0, /**< Přijetí v IM 0 neprobíhá, krok bere instrukci z paměti */
     Z80_IM0_SEQ_BUS    = 1, /**< Další opkód přečte intread_cb (žádost z80_int; na MZ-800 duch sběrnice) */
-    Z80_IM0_SEQ_VECTOR = 2, /**< Další opkód je znovu int_vector (žádost z80_irq, nebo bez intread_cb) */
+    Z80_IM0_SEQ_VECTOR = 2, /**< Další opkód je znovu vektor přijaté žádosti im0_vector (žádost z80_irq, nebo bez intread_cb) */
 } z80_im0_seq_t;
 
 typedef struct z80_s {
@@ -428,6 +428,8 @@ typedef struct z80_s {
     bool      int_vector_valid; /**< Čekající žádost nese explicitní vektor (z80_irq, i 00h); false = při přijetí číst vektor callbackem intread_cb. Přijetí ho maže. */
     uint8_t   q;            /**< Interní registr Q: F po instrukci, která zapsala příznaky, jinak 0 (YF/XF u SCF/CCF) */
     uint8_t   im0_seq;      /**< z80_im0_seq_t: přijetí v IM 0 pokračuje dalším krokem (řetěz DD/FD ze zdroje); mezi tím se nepřijme INT ani NMI */
+    uint8_t   im0_vector;   /**< Vektor přijaté žádosti v IM 0 (první opkód instrukce). Při im0_seq == Z80_IM0_SEQ_VECTOR zdroj dalších opkódů řetězu; nová žádost (z80_irq z callbacku nebo mezi kroky) ho nemění, čeká v int_vector na příští přijetí */
+    uint8_t   im0_prefix;   /**< 0, nebo 0DDh / 0FDh: prefix, který řetěz v IM 0 už přečetl ze zdroje a předchozí krok skončil před ním; příští krok ho provede bez nového čtení ze zdroje. Nenulový jen při im0_seq != Z80_IM0_SEQ_NONE */
     /* Počítadlo cyklů */
     uint32_t cycles;        /**< Aktuální T-stavy ve frame */
     uint32_t total_cycles;  /**< Celkový počet T-stavů */
@@ -904,6 +906,6 @@ void z80_add_wait_states(z80_t *cpu, int wait);
 int z80_process_interrupt(z80_t *cpu);
 
 /** Řetězec verze knihovny. */
-#define CPU_Z80_VERSION "multi-v0.9"
+#define CPU_Z80_VERSION "multi-v0.10"
 
 #endif /* CPU_Z80_H */

@@ -89,8 +89,8 @@ bool state_hash_part(en_STATE_HASH_PART part, char *out_hex)
         {
             if (!g_mzarch_main.cpu) return false;
             unsigned char bytes[STATE_HASH_CPU_BYTES];
-            state_hash_cpu_bytes(bytes);
-            state_hash_buffer(bytes, sizeof(bytes), out_hex);
+            size_t len = state_hash_cpu_bytes(bytes);
+            state_hash_buffer(bytes, len, out_hex);
             return true;
         };
 
@@ -101,7 +101,7 @@ bool state_hash_part(en_STATE_HASH_PART part, char *out_hex)
 }
 
 
-void state_hash_cpu_bytes(unsigned char *out)
+size_t state_hash_cpu_bytes(unsigned char *out)
 {
     static const z80_reg_t pairs[] = {
         Z80_REG_AF, Z80_REG_BC, Z80_REG_DE, Z80_REG_HL,
@@ -127,15 +127,26 @@ void state_hash_cpu_bytes(unsigned char *out)
      * Ve stavech, které starší jádro umělo vytvořit, je bit 0, takže otisky
      * starších záznamů .mzr zůstanou platné, a otisk přitom stav rozliší.
      * Bity 2 a 3: im0_seq (nedokončené přijetí v IM 0, z80_im0_seq_t);
-     * starší jádro ho nemělo, tedy 0. */
+     * starší jádro ho nemělo, tedy 0. Bity 4 a 5: prefix řetězu IM 0, který
+     * předchozí krok už přečetl (im0_prefix). Bit 6: zdroj řetězu im0_vector
+     * se liší od int_vector (nová žádost během řetězu); hodnota pak jde do
+     * 39. bajtu. Starší jádro bralo zdroj z int_vector, takže jeho stavy mají
+     * bit 6 nulový a otisk délky 38. */
     bool valid_old = cpu->int_pending && cpu->int_vector != 0;
+    unsigned pfx = (cpu->im0_prefix == 0xDD) ? 1u : (cpu->im0_prefix == 0xFD) ? 2u : 0u;
+    bool vec_split = (cpu->im0_seq == Z80_IM0_SEQ_VECTOR)
+                     && (cpu->im0_vector != cpu->int_vector);
     out[n++] = (unsigned char)((cpu->int_pending ? 1 : 0)
                                | ((cpu->int_vector_valid != valid_old) ? 2 : 0)
-                               | ((cpu->im0_seq & 3u) << 2));
+                               | ((cpu->im0_seq & 3u) << 2)
+                               | (pfx << 4)
+                               | (vec_split ? 0x40 : 0));
     out[n++] = cpu->nmi_pending ? 1 : 0;
     out[n++] = cpu->ei_delay ? 1 : 0;
     out[n++] = cpu->ld_a_ir ? 1 : 0;
     out[n++] = cpu->int_vector;
     out[n++] = cpu->q;
-    g_assert(n == STATE_HASH_CPU_BYTES);
+    if (vec_split) out[n++] = cpu->im0_vector;
+    g_assert(n <= STATE_HASH_CPU_BYTES);
+    return n;
 }

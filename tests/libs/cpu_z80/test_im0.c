@@ -333,24 +333,91 @@ void test_dd_chain_hangs(void)
  *        z 2000h (3434h). Přijetí 6 T, krok 14 + 4 = 18 T, pak hotovo. */
 void test_dd_chain_then_instruction(void)
 {
-    /* Volání: vektor DD, DD (vrácený zdroji), DD (znovu), 21. */
-    const uint8_t s[] = { 0xDD, 0xDD, 0xDD, 0x21 };
-    set_seq(s, 4);
+    /* Volání: vektor DD, DD (prefix pro další krok, znovu se nečte), 21. */
+    const uint8_t s[] = { 0xDD, 0xDD, 0x21 };
+    set_seq(s, 3);
     TEST_ASSERT_EQUAL_INT(6, accept_bus());
     TEST_ASSERT_EQUAL_UINT8(Z80_IM0_SEQ_BUS, g_cpu->im0_seq);
+    TEST_ASSERT_EQUAL_HEX8(0xDD, g_cpu->im0_prefix);
+    TEST_ASSERT_EQUAL_INT(2, g_intread_calls);
     g_rd_n = 0;
     TEST_ASSERT_EQUAL_INT(18, z80_step(g_cpu));
     TEST_ASSERT_EQUAL_UINT8(Z80_IM0_SEQ_NONE, g_cpu->im0_seq);
+    TEST_ASSERT_EQUAL_HEX8(0, g_cpu->im0_prefix);
     TEST_ASSERT_EQUAL_HEX16(0x3434, g_cpu->ix.w);
     TEST_ASSERT_EQUAL_HEX16(0x2000, g_cpu->pc);
     TEST_ASSERT_EQUAL_HEX8(0x13, g_cpu->r);
-    TEST_ASSERT_EQUAL_INT(4, g_intread_calls);
+    TEST_ASSERT_EQUAL_INT(3, g_intread_calls);
     assert_no_m1_reads();
     /* Další krok je zase instrukce z paměti (34h = INC (HL)). */
     g_rd_n = 0;
     z80_step(g_cpu);
     TEST_ASSERT_EQUAL_HEX16(0x2001, g_cpu->pc);
     TEST_ASSERT_EQUAL_INT(1, g_rd_m1[0]);
+}
+
+/** @test Smíšený řetěz DD FD 21 ze zdroje: platí poslední prefix, LD IY,nn
+ *        (3434h), HL i IX beze změny; 6 + 18 = 24 T, tři čtení ze zdroje
+ *        (model, neměřeno). */
+void test_dd_fd_chain_last_prefix(void)
+{
+    const uint8_t s[] = { 0xDD, 0xFD, 0x21 };
+    set_seq(s, 3);
+    g_cpu->hl.w = 0x1111;
+    g_cpu->ix.w = 0x0000;
+    g_cpu->iy.w = 0x2222;
+    TEST_ASSERT_EQUAL_INT(6, accept_bus());
+    TEST_ASSERT_EQUAL_HEX8(0xFD, g_cpu->im0_prefix);
+    TEST_ASSERT_EQUAL_INT(18, z80_step(g_cpu));
+    TEST_ASSERT_EQUAL_UINT8(Z80_IM0_SEQ_NONE, g_cpu->im0_seq);
+    TEST_ASSERT_EQUAL_HEX16(0x3434, g_cpu->iy.w);
+    TEST_ASSERT_EQUAL_HEX16(0x1111, g_cpu->hl.w);
+    TEST_ASSERT_EQUAL_HEX16(0x0000, g_cpu->ix.w);
+    TEST_ASSERT_EQUAL_HEX8(0x13, g_cpu->r);
+    TEST_ASSERT_EQUAL_INT(3, g_intread_calls);
+}
+
+/** Vektor, který zadá intack_irq při potvrzení (-1 = nic). */
+static int g_irq_in_intack;
+
+/** @brief intack_cb: zadá novou explicitní žádost g_irq_in_intack. */
+static void intack_irq(z80_t *c, void *u)
+{
+    (void)u;
+    if (g_irq_in_intack >= 0) z80_irq(c, (uint8_t)g_irq_in_intack);
+    g_irq_in_intack = -1;
+}
+
+/** @test Nová žádost z intack_cb nezmění zdroj přijímané instrukce: vektor
+ *        CB provede CB CB = SET 1,E; žádost FFh čeká na příští přijetí. */
+void test_irq_in_intack_waits(void)
+{
+    z80_set_intack(g_cpu, intack_irq, NULL);
+    g_irq_in_intack = 0xFF;
+    g_cpu->de.l = 0x00;
+    g_cpu->af.h = 0x00;
+    TEST_ASSERT_EQUAL_INT(12, accept_vec(0xCB));
+    TEST_ASSERT_EQUAL_HEX8(0x02, g_cpu->de.l);
+    TEST_ASSERT_EQUAL_HEX8(0x00, g_cpu->af.h);
+    TEST_ASSERT_TRUE(g_cpu->int_pending);
+    TEST_ASSERT_TRUE(g_cpu->int_vector_valid);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, g_cpu->int_vector);
+}
+
+/** @test Nová žádost mezi kroky řetězu DD (explicitní vektor) řetěz nezmění:
+ *        další krok je zase DD (6 T), PC a SP beze změny. */
+void test_irq_between_chain_steps(void)
+{
+    TEST_ASSERT_EQUAL_INT(6, accept_vec(0xDD));
+    TEST_ASSERT_EQUAL_UINT8(Z80_IM0_SEQ_VECTOR, g_cpu->im0_seq);
+    z80_irq(g_cpu, 0xFF);
+    TEST_ASSERT_EQUAL_INT(6, z80_step(g_cpu));
+    TEST_ASSERT_EQUAL_UINT8(Z80_IM0_SEQ_VECTOR, g_cpu->im0_seq);
+    TEST_ASSERT_EQUAL_HEX8(0xDD, g_cpu->im0_vector);
+    TEST_ASSERT_EQUAL_HEX16(0x2000, g_cpu->pc);
+    TEST_ASSERT_EQUAL_HEX16(0xF000, g_cpu->sp);
+    TEST_ASSERT_TRUE(g_cpu->int_pending);
+    TEST_ASSERT_EQUAL_HEX8(0xFF, g_cpu->int_vector);
 }
 
 /** @test Řetěz DD v dávce s interní obsluhou: z80_execute vrátí po přijetí
@@ -505,6 +572,9 @@ int main(void)
     RUN_TEST(test_dd_displacement_from_pc);
     RUN_TEST(test_dd_chain_hangs);
     RUN_TEST(test_dd_chain_then_instruction);
+    RUN_TEST(test_dd_fd_chain_last_prefix);
+    RUN_TEST(test_irq_in_intack_waits);
+    RUN_TEST(test_irq_between_chain_steps);
     RUN_TEST(test_dd_chain_batch_internal);
     RUN_TEST(test_batch_keeps_register_cache);
     RUN_TEST(test_dd_chain_no_post_step);

@@ -560,15 +560,17 @@ void callstack_on_iff_change ( uint8_t reason )
 }
 
 
-void callstack_on_irq_accept ( uint16_t pc_before_irq, uint16_t isr_addr,
-                                uint8_t im_mode, uint16_t im2_vector_addr )
+void callstack_on_irq_accept ( uint16_t return_addr, uint16_t call_site_addr,
+                                uint16_t isr_addr, uint8_t im_mode,
+                                uint16_t im2_vector_addr )
 {
     if ( !g_callstack_active ) return;
 
     st_CALLSTACK_ENTRY e;
     memset ( &e, 0, sizeof ( e ) );
-    e.return_addr      = pc_before_irq;
-    e.call_site_addr   = pc_before_irq;
+    /* Při probuzení z HALT se liší: na zásobníku je adresa za HALT. */
+    e.return_addr      = return_addr;
+    e.call_site_addr   = call_site_addr;
     e.target_addr      = isr_addr;
     if ( g_mzarch_main.cpu ) {
         /* IRQ accept push proběhl uvnitř z80_process_interrupt;
@@ -603,14 +605,14 @@ void callstack_on_irq_accept ( uint16_t pc_before_irq, uint16_t isr_addr,
  * Fáze 1C TODO/SP swap detekce (LD SP,nn / EX (SP),HL / ADD HL,SP atd.):
  * mimo scope V1. Potřebuje opcode classification (cputrack reuse) -
  * až V1.5+ mutant. Statistika sp_swap_count zůstává 0 ve V1. */
-void callstack_on_nmi_accept ( uint16_t pc_before_nmi )
+void callstack_on_nmi_accept ( uint16_t return_addr, uint16_t call_site_addr )
 {
     if ( !g_callstack_active ) return;
 
     st_CALLSTACK_ENTRY e;
     memset ( &e, 0, sizeof ( e ) );
-    e.return_addr      = pc_before_nmi;
-    e.call_site_addr   = pc_before_nmi;
+    e.return_addr      = return_addr;
+    e.call_site_addr   = call_site_addr;
     e.target_addr      = 0x0066;
     if ( g_mzarch_main.cpu ) {
         e.sp_at_entry = (uint16_t) g_mzarch_main.cpu->sp;

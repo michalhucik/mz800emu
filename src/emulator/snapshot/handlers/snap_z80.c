@@ -6,7 +6,7 @@
  * Kromě viditelných registrů ukládá prvek `hidden_state` se stavem, který
  * jádro drží mezi instrukcemi a který ovlivňuje další běh: WZ (MEMPTR),
  * Q, EI delay, čekající INT a NMI, vektor přerušení a jeho platnost, příznak LD A,I/R,
- * nedokončené přijetí v IM 0 (`im0_seq`) a `total_cycles`. Snapshot ze starší verze bez `hidden_state` nastaví
+ * nedokončené přijetí v IM 0 (`im0_seq`, `im0_vector`, `im0_prefix`) a `total_cycles`. Snapshot ze starší verze bez `hidden_state` nastaví
  * skrytý stav na výchozí hodnoty resetu (@ref z80_reset) a `total_cycles`
  * ponechá ze stroje, aby výsledek nezávisel na stavu před načtením.
  *
@@ -40,8 +40,13 @@
  * - 3: navíc `im0_seq` (@ref z80_im0_seq_t: přijetí v IM 0 pokračuje
  *   řetězem prefixů ze zdroje přerušení). Bez pole 0: starší jádro
  *   provádělo v IM 0 jen RST a přijetí vždy dokončilo.
+ * - 4: navíc `im0_vector` (vektor přijetí v IM 0, zdroj řetězu při
+ *   `im0_seq` = 2) a `im0_prefix` (0, DDh nebo FDh: prefix řetězu už
+ *   přečtený ze zdroje). Bez pole `im0_vector` se vezme `int_vector`
+ *   (rev 3 bralo zdroj řetězu odtud), bez `im0_prefix` 0 (rev 3 prefix
+ *   ze zdroje četlo znovu).
  */
-#define SNAP_Z80_HIDDEN_REV 3u
+#define SNAP_Z80_HIDDEN_REV 4u
 
 /**
  * @brief Zapíše prvek `hidden_state` se skrytým stavem Z80.
@@ -62,6 +67,8 @@ static void snap_z80_save_hidden(snapshot_xml_writer_t *w, const z80_t *cpu)
     snapshot_xml_write_bool(w, "int_vector_valid", cpu->int_vector_valid);
     snapshot_xml_write_bool(w, "ld_a_ir", cpu->ld_a_ir);
     snapshot_xml_write_uint(w, "im0_seq", cpu->im0_seq);
+    snapshot_xml_write_hex8(w, "im0_vector", cpu->im0_vector);
+    snapshot_xml_write_hex8(w, "im0_prefix", cpu->im0_prefix);
     snapshot_xml_write_uint(w, "total_cycles", (unsigned)cpu->total_cycles);
     snapshot_xml_close_element(w);
 }
@@ -74,7 +81,9 @@ static void snap_z80_save_hidden(snapshot_xml_writer_t *w, const z80_t *cpu)
  * Q = 0, nic nečeká, vektor 0. Bez pole `rev` se `ld_a_ir` bere jako false,
  * bez pole `int_vector_valid` se odvodí z `int_pending` a `int_vector`
  * (@ref SNAP_Z80_HIDDEN_REV), bez pole `im0_seq` (nebo s hodnotou mimo
- * @ref z80_im0_seq_t) je 0. `total_cycles` zůstane v takovém případě
+ * @ref z80_im0_seq_t) je 0, bez pole `im0_vector` se vezme `int_vector`,
+ * bez pole `im0_prefix` (nebo s hodnotou jinou než 0, DDh, FDh, nebo bez
+ * nedokončeného přijetí) je 0. `total_cycles` zůstane v takovém případě
  * ze stroje (reset by posunul emulovaný čas CPU proti GDG, který snapshot
  * obnovuje zvlášť).
  *
@@ -89,7 +98,8 @@ static void snap_z80_load_hidden(snapshot_xml_reader_t *r, z80_t *cpu)
 {
     bool present = snapshot_xml_enter_element(r, SNAP_Z80_HIDDEN_ELEMENT);
     uint16_t wz = 0;
-    uint8_t q = 0, int_vector = 0;
+    uint8_t q = 0, int_vector = 0, im0_vector = 0, im0_prefix = 0;
+    bool have_im0_vector = false;
     bool ei_delay = false, int_pending = false, nmi_pending = false, ld_a_ir = false;
     bool int_vector_valid = false, have_valid = false;
     unsigned total_cycles = 0, rev = 0, im0_seq = 0;
@@ -106,6 +116,10 @@ static void snap_z80_load_hidden(snapshot_xml_reader_t *r, z80_t *cpu)
         have_valid = snapshot_xml_read_bool(r, "int_vector_valid", &int_vector_valid);
         if (!snapshot_xml_read_uint(r, "im0_seq", &im0_seq)
             || im0_seq > Z80_IM0_SEQ_VECTOR) im0_seq = Z80_IM0_SEQ_NONE;
+        have_im0_vector = snapshot_xml_read_hex8(r, "im0_vector", &im0_vector);
+        if (!snapshot_xml_read_hex8(r, "im0_prefix", &im0_prefix)
+            || (im0_prefix != 0xDD && im0_prefix != 0xFD)
+            || im0_seq == Z80_IM0_SEQ_NONE) im0_prefix = 0;
         if (!snapshot_xml_read_uint(r, "rev", &rev)) rev = 0;
         /* Starší snapshot: příznak mohl viset přes mnoho instrukcí. */
         if (rev < 1) ld_a_ir = false;
@@ -127,6 +141,9 @@ static void snap_z80_load_hidden(snapshot_xml_reader_t *r, z80_t *cpu)
                                        : (int_pending && int_vector != 0);
     cpu->ld_a_ir = ld_a_ir;
     cpu->im0_seq = (uint8_t)im0_seq;
+    /* Snapshot bez pole (rev < 4): zdroj řetězu byl int_vector. */
+    cpu->im0_vector = have_im0_vector ? im0_vector : int_vector;
+    cpu->im0_prefix = im0_prefix;
     if (have_total_cycles) cpu->total_cycles = (uint32_t)total_cycles;
 }
 

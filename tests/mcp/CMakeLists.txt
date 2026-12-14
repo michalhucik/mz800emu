@@ -2833,6 +2833,24 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # Rámce přerušení ve stínovém zásobníku (pipe)
+    # -----------------------------------------------------------
+    # Probuzení z HALT (IM 2, NMI, IM 0 RST): rámec má návrat za HALT
+    # a step_out z obsluhy zastaví za HALT; PUSH BC v IM 0 rámec nevytvoří.
+    add_test(
+        NAME    mcp_callstack_irq_frames
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_callstack_irq_frames.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_callstack_irq_frames PROPERTIES
+        LABELS  "e2e;mcp;pipe"
+        TIMEOUT 120
+    )
+    message(STATUS "  tests/mcp: registered mcp_callstack_irq_frames "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # InsnPC a FrameCycle ve výrazech breakpointů (pipe)
     # -----------------------------------------------------------
     # MEM_W BP s InsnPC zastaví na zápisu dané instrukce, PC je u MEM_W

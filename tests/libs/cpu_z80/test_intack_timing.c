@@ -25,7 +25,8 @@
  * Callback zápisu a čtení vidí v cpu->op_tstate konec svého přístupu (jako
  * u instrukcí, test_mcycle_timing.c). Čekací takty přidané v callbacku
  * (z80_add_wait_states) posunou další přístupy a přičtou se k délce přijetí,
- * kterou vrací z80_process_interrupt().
+ * kterou vrací z80_process_interrupt(). Čekací takty přidané v intack_cb
+ * (cyklus potvrzení) posunou všechny přístupy přijetí.
  *
  * Na skutečném MZ-800 rozdělení M-cyklů přijetí neměřeno `[neověřeno]`;
  * délky 11, 13 a 19 T jsou z UM0080.
@@ -57,6 +58,17 @@ static int g_nacc;
 static int g_wait_on_first_write;
 
 static z80_t *g_cpu;
+
+/** Čekací takty, které intack_cb přidá (0 = žádné). */
+static int g_wait_in_intack;
+
+/** @brief intack_cb: přidá g_wait_in_intack čekacích taktů (jednou). */
+static void test_intack(struct z80_s *cpu, void *user_data)
+{
+    (void)user_data;
+    if (g_wait_in_intack) z80_add_wait_states(cpu, g_wait_in_intack);
+    g_wait_in_intack = 0;
+}
 
 
 static uint8_t test_mread(struct z80_s *cpu, uint16_t addr, int m1_state, void *user_data)
@@ -221,6 +233,35 @@ void test_im2_wait(void)
 }
 
 
+/** @brief Čekací takty z intack_cb prodlouží cyklus potvrzení: IM 1 zápisy
+ *         v T12 a T15, přijetí 15 T. */
+void test_im1_wait_in_intack(void)
+{
+    static const int tst[] = { 12, 15 };
+    z80_set_intack(g_cpu, test_intack, NULL);
+    g_wait_in_intack = 2;
+    g_cpu->im = 1;
+    g_cpu->iff1 = g_cpu->iff2 = 1;
+    z80_irq(g_cpu, 0xFF);
+    TEST_ASSERT_EQUAL_INT(15, z80_process_interrupt(g_cpu));
+    check_accesses("WW", tst, 2);
+}
+
+
+/** @brief Totéž v IM 0 s RST 38h: zápisy v T12 a T15, přijetí 15 T. */
+void test_im0_wait_in_intack(void)
+{
+    static const int tst[] = { 12, 15 };
+    z80_set_intack(g_cpu, test_intack, NULL);
+    g_wait_in_intack = 2;
+    g_cpu->im = 0;
+    g_cpu->iff1 = g_cpu->iff2 = 1;
+    z80_irq(g_cpu, 0xFF);
+    TEST_ASSERT_EQUAL_INT(15, z80_process_interrupt(g_cpu));
+    check_accesses("WW", tst, 2);
+}
+
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -229,5 +270,7 @@ int main(void)
     RUN_TEST(test_im0);
     RUN_TEST(test_im2);
     RUN_TEST(test_im2_wait);
+    RUN_TEST(test_im1_wait_in_intack);
+    RUN_TEST(test_im0_wait_in_intack);
     return UNITY_END();
 }

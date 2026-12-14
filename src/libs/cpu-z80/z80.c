@@ -20,7 +20,7 @@
  * - DAA lookup tabulka (2048 záznamů)
  * - Inline prefix handlery (CB/ED/DD/FD/DDCB/FDCB)
  *
- * @version multi-v0.9
+ * @version multi-v0.10
  */
 
 #include "z80.h"
@@ -404,11 +404,15 @@ int z80_execute_im0(z80_t *cpu, int first_op);
  *
  * Bajt za prefixem (CB, DD, ED, FD) instrukce dodané v IM 0 nepřichází
  * z paměti, ale znovu ze zdroje přerušení (změřeno na MZ-800 2026-12-13,
- * emu-experiments z80-redcode/hwtest/README-im0.md: CB CB = SET 1,E).
+ * emu-experiments archive/z80-redcode/hwtest/README-im0.md: CB CB = SET 1,E).
  * Žádost z80_int čte bajt callbackem intread_cb (na MZ-800 duch sběrnice,
  * po vektoru z PIO tentýž vektor); žádost z80_irq a jádro bez callbacku
- * dodají znovu int_vector (zařízení, které vektor položilo, ho na sběrnici
- * zanechá jako ducha) (hypotéza pro jiné stroje než MZ-800).
+ * dodají znovu vektor přijaté žádosti im0_vector (zařízení, které vektor
+ * položilo, ho na sběrnici zanechá jako ducha) (hypotéza pro jiné stroje
+ * než MZ-800). Nová žádost během instrukce (z80_irq z callbacku přijetí
+ * nebo mezi kroky řetězu) mění jen int_vector a čeká na příští přijetí;
+ * zdroj právě prováděné instrukce nemění. Co by na skutečném stroji
+ * udělalo jiné zařízení, které se ozve uprostřed řetězu, [neověřeno].
  *
  * @param cpu Ukazatel na CPU instanci.
  * @return Opkód.
@@ -418,7 +422,7 @@ int z80_execute_im0(z80_t *cpu, int first_op);
 static inline uint8_t im0_source_byte(z80_t *cpu) {
     if (cpu->im0_seq == Z80_IM0_SEQ_BUS && cpu->intread_cb)
         return cpu->intread_cb(cpu, cpu->intread_data);
-    return cpu->int_vector;
+    return cpu->im0_vector;
 }
 
 /* ========== Computed goto podpora ========== */
@@ -542,12 +546,18 @@ static inline void ld_a_ir_on_accept(z80_t *cpu, bool is_int) {
  * Značka cpu->ld_a_ir (poslední instrukce byla LD A,I nebo LD A,R): při
  * přijetí INT vynuluje P/V (viz ld_a_ir_on_accept), při přijetí NMI P/V
  * nemění. Po každém přijetí značka zaniká; bez přijetí zůstane, aby ji
- * další kontrola na téže hranici instrukcí ještě viděla.
+ * další kontrola na téže hranici instrukcí ještě viděla. Totéž platí pro
+ * odklad cpu->ei_delay (po EI, RETN, RETI): blokuje INT, dotaz bez přijetí
+ * ho nemaže a zanikne se začátkem další instrukce; NMI odklad neblokuje
+ * a jeho přijetí odklad maže.
  *
  * Přístupy přijetí vidí v cpu->op_tstate konec svého M-cyklu podle Zilog
  * UM0080: INT (IM 0 s RST, IM 1) 13 T = 7, 3, 3 se zápisy na zásobník
  * v T10 a T13; IM 2 19 T = 7, 3, 3, 3, 3 se zápisy v T10 a T13 a čtením
- * tabulky v T16 a T19; NMI 11 T = 5, 3, 3 se zápisy v T8 a T11.
+ * tabulky v T16 a T19; NMI 11 T = 5, 3, 3 se zápisy v T8 a T11. Čekací
+ * takty, které přidají callbacky cyklu potvrzení INT (intack_cb,
+ * iff_change_cb, cpu_ctrl_event_cb; z80_add_wait_states), prodlouží cyklus
+ * potvrzení a posunou čas všech dalších přístupů přijetí.
  *
  * IM 0: vektor je opkód instrukce, kterou provede z80_execute_im0 (délka
  * instrukce + 2 T za každý opkód ze zdroje přerušení; operandy z adresy PC,
@@ -578,8 +588,11 @@ static int handle_interrupts_internal(z80_t *cpu) {
     bool ei_blocked = false;
     cpu->ei_delay = false;
 #else
+    /* Odklad po EI / RETN / RETI. Dotaz bez přijetí ho nemaže: zaniká až se
+     * začátkem další instrukce (vstup z80_step / z80_execute), takže ani
+     * opakovaný dotaz na téže hranici (z80_process_interrupt v externím
+     * režimu) INT před další instrukcí nepustí. Přijetí NMI ho maže. */
     bool ei_blocked = cpu->ei_delay;
-    cpu->ei_delay = false;
 #endif
 
     /* NMI má vyšší prioritu.
@@ -598,6 +611,7 @@ static int handle_interrupts_internal(z80_t *cpu) {
         ld_a_ir_on_accept(cpu, false);
         inc_r_on_int_ack(cpu);
         cpu->nmi_pending = false;
+        cpu->ei_delay = false;
         cpu->halted = false;
         cpu->iff1 = 0;
         /* BUG1 fix: během HALT je cpu->pc = X (adresa instrukce HALT, viz
@@ -690,8 +704,9 @@ static int handle_interrupts_internal(z80_t *cpu) {
         /* Cyklus potvrzení INT: zvláštní M1 se dvěma automatickými čekacími
          * takty a vnitřním taktem, 7 T (UM0080: IM 2 19 T = 7, 6, 6). Zápisy
          * na zásobník pak končí v T10 a T13, čtení tabulky IM 2 v T16 a T19.
-         * IM 0 (s RST) i IM 1 mají 13 T = 7, 3, 3. */
-        cpu->op_tstate = 7;
+         * IM 0 (s RST) i IM 1 mají 13 T = 7, 3, 3. Čekací takty z callbacků
+         * výše (na vstupu je wait_cycles 0) cyklus potvrzení prodlouží. */
+        cpu->op_tstate = 7 + cpu->wait_cycles;
 
         switch (cpu->im) {
             case 0: {
@@ -699,6 +714,11 @@ static int handle_interrupts_internal(z80_t *cpu) {
                  * týž zdroj: callback u žádosti z80_int, jinak vektor. */
                 cpu->im0_seq = (uint8_t)((!explicit_vec && cpu->intread_cb)
                                          ? Z80_IM0_SEQ_BUS : Z80_IM0_SEQ_VECTOR);
+                /* Vektor této žádosti; zdroj dalších opkódů při SEQ_VECTOR.
+                 * Nová žádost z callbacku přijetí nebo mezi kroky řetězu ho
+                 * nezmění (čeká v int_vector). */
+                cpu->im0_vector = vec;
+                cpu->im0_prefix = 0;
                 /* z80_execute_im0 přičítá cpu->cycles jako každá varianta;
                  * přijetí vrací T-stavy volajícímu, ten je přičte sám.
                  * Varianta s registry v cpu-> na konci nuluje _active_cache;
@@ -894,6 +914,8 @@ void z80_reset(z80_t *cpu) {
     cpu->ei_delay = false;
     cpu->ld_a_ir = false;
     cpu->im0_seq = Z80_IM0_SEQ_NONE;
+    cpu->im0_vector = 0;
+    cpu->im0_prefix = 0;
     cpu->cycles = 0;
     cpu->total_cycles = 0;
     cpu->wait_cycles = 0;

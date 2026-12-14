@@ -1150,10 +1150,10 @@ static inline void mzarch_main_process_interrupt(void)
         int was_pioz80_pending = (g_pioz80.interrupt == PIOZ80_INTERRUPT_PENDING);
         uint8_t mzarch_irq_mask_before = g_mzarch_main.interrupt;
         /* Callstack: snapshot PC PŘED z80_process_interrupt(). Po
-         * accept se cpu->pc změní na ISR adresu, ale původní PC (= adresa
-         * instrukce na kterou se RETI vrátí) potřebujeme pro push frame.
-         * Tato adresa odpovídá tomu, co z80_process_interrupt pushne na
-         * CPU stack. */
+         * accept se cpu->pc změní na ISR adresu; pc_before_int je místo
+         * přerušení (při HALT adresa instrukce HALT), ret_before_int
+         * níže návratová adresa, kterou CPU uloží na zásobník a kam RETI
+         * vrátí (při HALT adresa za HALT). */
         uint16_t pc_before_int = cpu->pc;
         /* IM 0: rámec jen tehdy, když dodaná instrukce uložila návratovou
          * adresu (RST, splněné CALL); viz níže. */
@@ -1280,9 +1280,10 @@ static inline void mzarch_main_process_interrupt(void)
 
             /* Callstack push pro IRQ entry (Fáze 1C). Volá se po
              * z80_process_interrupt() pokud byl IRQ skutečně přijat
-             * (= interrupt_tstates > 0). pc_before_int byl uložen
-             * před voláním z80_process_interrupt - je to návratová
-             * adresa (= co se pushne na CPU stack a kam RETI vrátí).
+             * (= interrupt_tstates > 0). Návratová adresa rámce je
+             * ret_before_int (= co CPU uloží na zásobník a kam RETI
+             * vrátí; při probuzení z HALT adresa za HALT), místo
+             * přerušení pc_before_int (při HALT adresa HALT).
              * isr_addr = cpu->pc je už nastavené na vstup ISR rutiny.
              * Pro IM 2 počítáme vector table adresu z I:vector. Pro
              * IM 0/1 je im2_vec irelevantní (= 0). Vnitřní gate test
@@ -1290,7 +1291,7 @@ static inline void mzarch_main_process_interrupt(void)
             if ( is_nmi )
             {
                 /* NMI z MCP nmi_inject: rámec CS_KIND_NMI (cíl 0066h). */
-                callstack_on_nmi_accept ( pc_before_int );
+                callstack_on_nmi_accept ( ret_before_int, pc_before_int );
             }
             else
             {
@@ -1299,19 +1300,28 @@ static inline void mzarch_main_process_interrupt(void)
                 if ( cpu->im == 2 ) {
                     cs_im2_vec = (uint16_t) ( ( (uint16_t) cpu->i << 8 ) | cpu->int_vector );
                 }
-                /* IM 0 provede instrukci z vektoru: NOP, JP nebo nedokončený
-                 * řetěz prefixů nic neuloží a rámec by byl falešný. Rámec jen
-                 * při jednom uloženém slově = návratové adrese. */
+                /* IM 0 provede instrukci z vektoru: NOP, JP, PUSH nebo
+                 * nedokončený řetěz prefixů žádné volání nevytvoří a rámec
+                 * by byl falešný. Rámec jen u RST nebo CALL (cpu->im0_vector
+                 * = první opkód přijetí), které uložily jedno slovo =
+                 * návratovou adresu (nesplněné CALL cc nic neuloží).
+                 * Samotná shoda slova na zásobníku nestačí: PUSH BC s BC
+                 * rovným PC by vypadal stejně. */
                 bool cs_frame = true;
                 if ( cpu->im == 0 ) {
+                    uint8_t op = cpu->im0_vector;
+                    bool is_call = ( ( op & 0xC7 ) == 0xC7 )     /* RST p */
+                                   || ( op == 0xCD )             /* CALL nn */
+                                   || ( ( op & 0xC7 ) == 0xC4 ); /* CALL cc,nn */
                     uint16_t top = (uint16_t) ( memory_read_byte_no_se ( cpu->sp )
                                    | ( memory_read_byte_no_se ( (uint16_t) ( cpu->sp + 1 ) ) << 8 ) );
-                    cs_frame = ( (uint16_t) ( sp_before_int - cpu->sp ) == 2 )
+                    cs_frame = is_call
+                               && ( (uint16_t) ( sp_before_int - cpu->sp ) == 2 )
                                && ( top == ret_before_int );
                 }
                 if ( cs_frame )
-                    callstack_on_irq_accept ( pc_before_int, cs_isr_addr,
-                                               cpu->im, cs_im2_vec );
+                    callstack_on_irq_accept ( ret_before_int, pc_before_int,
+                                               cs_isr_addr, cpu->im, cs_im2_vec );
             }
 #endif
 

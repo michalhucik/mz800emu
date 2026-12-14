@@ -35,6 +35,8 @@ typedef struct {
     bool int_vector_valid;  /**< žádost s explicitním vektorem */
     bool ld_a_ir;           /**< příznak LD A,I/R */
     uint8_t im0_seq;        /**< nedokončené přijetí v IM 0 (z80_im0_seq_t) */
+    uint8_t im0_vector;     /**< vektor přijetí v IM 0 (zdroj řetězu) */
+    uint8_t im0_prefix;     /**< prefix řetězu IM 0 přečtený předchozím krokem */
     uint32_t total_cycles;  /**< celkové T-stavy */
 } st_HIDDEN;
 
@@ -51,6 +53,8 @@ static void hidden_set(const st_HIDDEN *h)
     cpu->int_vector_valid = h->int_vector_valid;
     cpu->ld_a_ir = h->ld_a_ir;
     cpu->im0_seq = h->im0_seq;
+    cpu->im0_vector = h->im0_vector;
+    cpu->im0_prefix = h->im0_prefix;
     cpu->total_cycles = h->total_cycles;
 }
 
@@ -67,11 +71,13 @@ static void hidden_assert(const st_HIDDEN *h)
     TEST_ASSERT_EQUAL_MESSAGE(h->int_vector_valid, cpu->int_vector_valid, "int_vector_valid");
     TEST_ASSERT_EQUAL_MESSAGE(h->ld_a_ir, cpu->ld_a_ir, "ld_a_ir");
     TEST_ASSERT_EQUAL_UINT8_MESSAGE(h->im0_seq, cpu->im0_seq, "im0_seq");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(h->im0_vector, cpu->im0_vector, "im0_vector");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(h->im0_prefix, cpu->im0_prefix, "im0_prefix");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(h->total_cycles, cpu->total_cycles, "total_cycles");
 }
 
 /** @brief Výchozí skrytý stav (jako po z80_reset), aby test nic nenechal. */
-static const st_HIDDEN s_defaults = { 0, 0, false, false, false, 0, false, false, 0, 0 };
+static const st_HIDDEN s_defaults = { 0, 0, false, false, false, 0, false, false, 0, 0, 0, 0 };
 
 void setUp(void) { }
 void tearDown(void)
@@ -105,9 +111,10 @@ static void roundtrip(const st_HIDDEN *saved, const st_HIDDEN *dirty)
 void test_z80_hidden_roundtrip_set(void)
 {
     MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
-    /* Explicitní vektor 00h: platnost nejde odvodit z int_vector. */
+    /* Explicitní vektor 00h: platnost nejde odvodit z int_vector. Zdroj
+     * řetězu IM 0 (CBh) se liší od čekajícího vektoru, prefix FDh čeká. */
     const st_HIDDEN saved = { 0x1234, 0xA9, true, true, true, 0x00, true, true,
-                             Z80_IM0_SEQ_VECTOR, 0xFEDCBA98u };
+                             Z80_IM0_SEQ_VECTOR, 0xCB, 0xFD, 0xFEDCBA98u };
     roundtrip(&saved, &s_defaults);
 }
 
@@ -116,7 +123,7 @@ void test_z80_hidden_roundtrip_clear(void)
 {
     MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
     const st_HIDDEN dirty = { 0xBEEF, 0x28, true, true, true, 0xFF, true, true,
-                             Z80_IM0_SEQ_BUS, 123456u };
+                             Z80_IM0_SEQ_BUS, 0x11, 0xDD, 123456u };
     roundtrip(&s_defaults, &dirty);
 }
 

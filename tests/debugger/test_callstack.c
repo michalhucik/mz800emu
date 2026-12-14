@@ -378,7 +378,7 @@ void test_rst_push ( void )
  */
 void test_irq_accept_push_im2 ( void )
 {
-    callstack_on_irq_accept ( 0x4321, 0x9000, 2, 0x3F00 );
+    callstack_on_irq_accept ( 0x4321, 0x4321, 0x9000, 2, 0x3F00 );
 
     st_CALLSTACK_STATS s;
     callstack_get_stats ( &s );
@@ -398,7 +398,7 @@ void test_irq_accept_push_im2 ( void )
 void test_iff_reti_pop ( void )
 {
     /* Push IRQ frame. */
-    callstack_on_irq_accept ( 0x4321, 0x9000, 2, 0x3F00 );
+    callstack_on_irq_accept ( 0x4321, 0x4321, 0x9000, 2, 0x3F00 );
     st_CALLSTACK_STATS s;
     callstack_get_stats ( &s );
     TEST_ASSERT_EQUAL_INT ( 1, s.current_depth );
@@ -437,7 +437,7 @@ void test_gate_off_no_fire ( void )
      * crash. Místo toho testujeme cpu_ctrl + irq_accept (gate check
      * interně). */
     callstack_on_cpu_ctrl_event ( (uint8_t) Z80_CPU_CTRL_RST_28, 0x1234 );
-    callstack_on_irq_accept ( 0x4321, 0x9000, 1, 0 );
+    callstack_on_irq_accept ( 0x4321, 0x4321, 0x9000, 1, 0 );
     callstack_on_iff_change ( (uint8_t) Z80_IFF_REASON_RETI );
 
     st_CALLSTACK_STATS s;

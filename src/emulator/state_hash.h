@@ -74,8 +74,14 @@ extern "C"
      */
     const char *state_hash_part_name(en_STATE_HASH_PART part);
 
-    /** @brief Počet bajtů, které vyplní state_hash_cpu_bytes(). */
-#define STATE_HASH_CPU_BYTES 38
+    /**
+     * @brief Nejvyšší počet bajtů, které vyplní state_hash_cpu_bytes()
+     *        (velikost bufferu).
+     *
+     * Obvykle 38; 39 jen ve stavu, který starší jádro nemělo (viz
+     * state_hash_cpu_bytes()).
+     */
+#define STATE_HASH_CPU_BYTES 39
 
     /**
      * @brief Bajty, ze kterých se počítá hash části `cpu`.
@@ -83,20 +89,26 @@ extern "C"
      * Pořadí: 13 registrových párů po dvou bajtech little endian (AF, BC,
      * DE, HL, AF', BC', DE', HL', IX, IY, SP, PC, WZ), pak po jednom bajtu
      * I, R, IFF1, IFF2, IM, `halted`, `int_pending`, `nmi_pending`,
-     * `ei_delay`, `ld_a_ir`, `int_vector` a Q (celkem 38 bajtů). Bajt
+     * `ei_delay`, `ld_a_ir`, `int_vector` a Q (38 bajtů). Bajt
      * `int_pending` má v bitu 1 příznak, že `int_vector_valid` se liší od
-     * `int_pending && int_vector != 0` (pravidlo staršího jádra) a v bitech
-     * 2 a 3 `im0_seq` (nedokončené přijetí v IM 0); otisky starších záznamů
-     * tak zůstanou platné. Páry se čtou
+     * `int_pending && int_vector != 0` (pravidlo staršího jádra), v bitech
+     * 2 a 3 `im0_seq` (nedokončené přijetí v IM 0), v bitech 4 a 5 prefix
+     * řetězu IM 0 přečtený předchozím krokem (`im0_prefix`: 0 žádný,
+     * 1 DDh, 2 FDh) a v bitu 6 příznak, že přijetí pokračuje vektorem
+     * (`im0_seq` = Z80_IM0_SEQ_VECTOR) a jeho zdroj `im0_vector` se liší
+     * od `int_vector`; jen tehdy následuje 39. bajt `im0_vector`. Ve
+     * stavech, které umělo starší jádro, jsou tyto bity 0 a délka 38, takže
+     * otisky starších záznamů zůstanou platné. Páry se čtou
      * přes z80_get_reg() (platí i během z80_execute()). Čítače `cycles`,
      * `total_cycles` a `wait_cycles` v hashi nejsou: nejsou stavem programu
      * a čas měří samostatně takty GDG.
      *
      * @param[out] out Buffer aspoň STATE_HASH_CPU_BYTES bajtů.
+     * @return Počet zapsaných bajtů (38 nebo 39); hash se počítá jen z nich.
      * @pre Volá se z emu vlákna nebo při stojícím emu vlákně;
      *      `g_mzarch_main.cpu` existuje.
      */
-    void state_hash_cpu_bytes(unsigned char *out);
+    size_t state_hash_cpu_bytes(unsigned char *out);
 
     /**
      * @brief Hash jedné části stavu.

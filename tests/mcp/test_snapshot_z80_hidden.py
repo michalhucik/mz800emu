@@ -28,7 +28,10 @@ Pro každou binárku v kořeni repa (nebo v ``MZ_EMU_DIR``):
      je false; bez pole ``int_vector_valid`` se platnost vektoru odvodí
      jako ``int_pending && int_vector != 0`` (čekající INT s 5Ah = true,
      s 00h = false); ``im0_seq`` (rev 3, nedokončené přijetí v IM 0) se
-     zachová, bez pole a s hodnotou mimo 0 až 2 je 0.
+     zachová, bez pole a s hodnotou mimo 0 až 2 je 0; ``im0_vector``
+     (rev 4) se zachová, bez pole je rovný ``int_vector``; ``im0_prefix``
+     (rev 4) se zachová jen jako DDh nebo FDh při nenulovém ``im0_seq``,
+     jinak (i bez pole) je 0.
 
 Scénář 3 prochází i na kódu před opravou (přerušení se testuje jen
 v bloku událostí po kroku a po odpauzování jde vždy nejdřív krok), je to
@@ -215,8 +218,8 @@ def case_ld_a_ir_rev(emu, snap, tmp):
     rev a bez něj), načte, znovu uloží a čte příznak z uloženého souboru.
     """
     with zipfile.ZipFile(snap) as z:
-        check(re.search(r"<rev[^>]*>3</rev>", z.read("cpu/z80.xml").decode("utf-8")) is not None,
-              "new snapshot has hidden_state rev 3")
+        check(re.search(r"<rev[^>]*>4</rev>", z.read("cpu/z80.xml").decode("utf-8")) is not None,
+              "new snapshot has hidden_state rev 4")
 
     def set_flag(text):
         return re.sub(r"(<ld_a_ir[^>]*>)[^<]*(</ld_a_ir>)", r"\1true\2", text)
@@ -224,7 +227,7 @@ def case_ld_a_ir_rev(emu, snap, tmp):
     def set_flag_old(text):
         return re.sub(r"\s*<rev[^>]*>[^<]*</rev>", "", set_flag(text))
 
-    for name, fn, want in (("rev 3", set_flag, True), ("no rev", set_flag_old, False)):
+    for name, fn, want in (("rev 4", set_flag, True), ("no rev", set_flag_old, False)):
         src = tmp / f"ldair-{name.replace(' ', '')}.mzs"
         out = tmp / f"ldair-{name.replace(' ', '')}-resaved.mzs"
         _edit_z80_xml(snap, src, fn)
@@ -282,6 +285,47 @@ def case_ld_a_ir_rev(emu, snap, tmp):
             m = re.search(r"<im0_seq[^>]*>([^<]*)</im0_seq>", z.read("cpu/z80.xml").decode("utf-8"))
         got = int(m.group(1)) if m is not None else -1
         check(got == want, f"im0_seq {value} after load = {want} (got {got})")
+
+    # im0_vector a im0_prefix (rev 4). Vektor se zachová, bez pole se vezme
+    # int_vector (rev 3 bral zdroj řetězu odtud). Prefix se zachová jen jako
+    # DDh / FDh při nenulovém im0_seq, jinak 0.
+    def tag_re(name):
+        return re.compile(r"\s*<" + name + r"[^>]*>[^<]*</" + name + r">")
+
+    def im0_ext(seq, vector, prefix, int_vector):
+        def fn(text):
+            for name in ("im0_seq", "im0_vector", "im0_prefix", "int_vector"):
+                text = tag_re(name).sub("", text)
+            extra = f"<im0_seq type=\"uint\">{seq}</im0_seq>"
+            extra += f"<int_vector type=\"hex8\">0x{int_vector:02X}</int_vector>"
+            if vector is not None:
+                extra += f"<im0_vector type=\"hex8\">0x{vector:02X}</im0_vector>"
+            if prefix is not None:
+                extra += f"<im0_prefix type=\"hex8\">0x{prefix:02X}</im0_prefix>"
+            return text.replace("</hidden_state>", extra + "</hidden_state>")
+        return fn
+
+    def read_hex(xml, name):
+        m = re.search(r"<" + name + r"[^>]*>([^<]*)</" + name + r">", xml)
+        return int(m.group(1).strip().replace("0x", ""), 16) if m else -1
+
+    for tag, args, want_vec, want_pfx in (
+            ("kept", (2, 0xCB, 0xFD, 0x5A), 0xCB, 0xFD),
+            ("no fields", (2, None, None, 0x5A), 0x5A, 0x00),
+            ("bad prefix", (2, 0xCB, 0x12, 0x5A), 0xCB, 0x00),
+            ("prefix without seq", (0, 0xCB, 0xDD, 0x5A), 0xCB, 0x00)):
+        src = tmp / f"im0ext-{tag.replace(' ', '_')}.mzs"
+        out = tmp / f"im0ext-{tag.replace(' ', '_')}-resaved.mzs"
+        _edit_z80_xml(snap, src, im0_ext(*args))
+        _dirty(emu)
+        emu.call("snapshot_load", {"path": str(src)})
+        emu.call("snapshot_save", {"path": str(out)})
+        with zipfile.ZipFile(out) as z:
+            xml = z.read("cpu/z80.xml").decode("utf-8")
+        got = (read_hex(xml, "im0_vector"), read_hex(xml, "im0_prefix"))
+        check(got == (want_vec, want_pfx),
+              f"im0_vector/im0_prefix {tag}: after load = "
+              f"{want_vec:02X}/{want_pfx:02X} (got {got[0]:02X}/{got[1]:02X})")
 
 
 def _trace(emu, n):

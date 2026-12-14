@@ -522,13 +522,18 @@ void callstack_on_iff_change ( uint8_t reason );
  * Vstupní g_callstack_active gate kontroluje funkce sama (= caller
  * nemusí testovat).
  *
- * @param pc_before_irq    PC instrukce přerušené IRQ accept (= co se pushne).
+ * @param return_addr      Návratová adresa, kterou CPU uložil na zásobník
+ *                         (kam se vrátí RETI). Při probuzení z HALT je to
+ *                         adresa za HALT, jinak PC přerušené instrukce.
+ * @param call_site_addr   Adresa, kde CPU stál při přijetí (PC před
+ *                         přijetím; při HALT adresa instrukce HALT).
  * @param isr_addr         ISR vstupní adresa (target_addr).
  * @param im_mode          IM mode v okamžiku accept (0/1/2).
  * @param im2_vector_addr  Vector adresa (I<<8)|vec - jen pro IM 2 (jinak 0).
  */
-void callstack_on_irq_accept ( uint16_t pc_before_irq, uint16_t isr_addr,
-                                uint8_t im_mode, uint16_t im2_vector_addr );
+void callstack_on_irq_accept ( uint16_t return_addr, uint16_t call_site_addr,
+                                uint16_t isr_addr, uint8_t im_mode,
+                                uint16_t im2_vector_addr );
 
 /**
  * @brief Hook pro NMI accept (volá se z mzarch.c Fáze 1C).
@@ -536,9 +541,12 @@ void callstack_on_irq_accept ( uint16_t pc_before_irq, uint16_t isr_addr,
  * Pushne entry s kind = CS_KIND_NMI, target_addr = 0x0066.
  * Vstupní g_callstack_active gate kontroluje funkce sama.
  *
- * @param pc_before_nmi    PC instrukce přerušené NMI (= co se pushne).
+ * @param return_addr      Návratová adresa uložená na zásobník (kam se
+ *                         vrátí RETN; při HALT adresa za HALT).
+ * @param call_site_addr   Adresa, kde CPU stál při přijetí (při HALT
+ *                         adresa instrukce HALT).
  */
-void callstack_on_nmi_accept ( uint16_t pc_before_nmi );
+void callstack_on_nmi_accept ( uint16_t return_addr, uint16_t call_site_addr );
 
 
 #ifdef __cplusplus

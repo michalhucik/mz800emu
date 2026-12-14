@@ -143,8 +143,8 @@ Sloupce:
 | Sloupec | Význam |
 |---|---|
 | **#** | Depth index. #0 = TOP (aktuální), #N = nejhlubší (nejstarší) frame. |
-| **Return** | Návratová adresa - **kam se vrátí RET** z tohoto frame. Pro CALL = `call_site + 3`, pro RST = `call_site + 1`, pro IRQ/NMI = PC v momentě IRQ accept (= adresa za přerušenou instrukcí). |
-| **Call** | Adresa CALL/RST opcode - **kde** v paměti byla instrukce, která tento frame vytvořila. Pro IRQ frame má stejnou hodnotu jako Return (= IRQ accept proběhl **mezi** instrukcemi). |
+| **Return** | Návratová adresa - **kam se vrátí RET** z tohoto frame. Pro CALL = `call_site + 3`, pro RST = `call_site + 1`, pro IRQ/NMI = adresa, kterou procesor při přijetí uložil na zásobník (= adresa za přerušenou instrukcí; při probuzení z HALT adresa za HALT). |
+| **Call** | Adresa CALL/RST opcode - **kde** v paměti byla instrukce, která tento frame vytvořila. Pro IRQ frame adresa, kde program přijetí zastihlo: stejná hodnota jako Return (= IRQ accept proběhl **mezi** instrukcemi), při probuzení z HALT adresa instrukce HALT (o 1 menší než Return). |
 | **Target** | Cílová adresa volání = **entry rutiny** kam se skočilo. Pro RST `(opcode - 0xC7) / 8 * 8` (= 0x00, 0x08, 0x10, ... 0x38), pro NMI vždy `0x0066`. Pro IM 2 IRQ = adresa načtená z `(I<<8) | vector`. |
 | **Symbol** | Symbol resolvovaný proti `target`. Pokud bez symbolu, `(no symbol)`. |
 | **Kind** | Typ frame (viz tabulka níže). IRQ a NMI jsou modře, syntetický rámec šedě; rámec označený jako divergentní je jantarově se značkou varování (trojúhelník) před druhem. |
@@ -178,7 +178,7 @@ Když tabulka nemá co zobrazit, ukáže okno místo ní text:
 |---|---|
 | **CALL** | Z80 `CALL nn` nebo `CALL cc,nn` - taken. |
 | **RST** | Z80 `RST n` opcode, Target je `n*8` (0x00..0x38). |
-| **IRQ0** | IM 0 IRQ accept - bus latch byte interpretován jako RST 38h v MZ-800. |
+| **IRQ0** | IM 0 IRQ accept - procesor provede instrukci, jejímž opkódem je bajt ze sběrnice; rámec vznikne jen u RST nebo provedeného CALL (instrukce, které uloží návratovou adresu). |
 | **IRQ1** | IM 1 IRQ accept - hardware fixní call na 0x0038. Default MZ-800 ROM ISR. |
 | **IRQ2** | IM 2 IRQ accept - call na adresu načtenou z `(I<<8) | vector`. Tooltip ukazuje IM2 vector. |
 | **NMI** | NMI accept - call na 0x0066. V MZ HW není zdroj NMI signálu. |
