@@ -150,6 +150,11 @@ static const st_DBGAPI_CMD_PROPS s_cmd_props[DBGAPI_CMD_COUNT] = {
     [ DBGAPI_CMD_UNICARD_RKEY ] = { DBGAPI_CMD_KIND_MUTATES, REPLAY_DBG_RECORD },
     /* Jen stav fronty: čtení, v záznamu nic a revize se nezvedne. */
     [ DBGAPI_CMD_UNICARD_RKEY_STATUS ] = { DBGAPI_CMD_KIND_READ, REPLAY_DBG_ALLOW },
+    /* Quick Disk: výpis souborů a uložení kopie do souboru stav stroje ani
+     * vložený obraz nemění: čtení, v záznamu nic. */
+    [ DBGAPI_CMD_QD_DIR ] = { DBGAPI_CMD_KIND_READ, REPLAY_DBG_ALLOW },
+    [ DBGAPI_CMD_QD_SAVE_AS ] = { DBGAPI_CMD_KIND_READ, REPLAY_DBG_ALLOW },
+    [ DBGAPI_CMD_QD_NEW_IMAGE ] = { DBGAPI_CMD_KIND_READ, REPLAY_DBG_ALLOW },
     [ DBGAPI_CMD_GET_SPEED ] = { DBGAPI_CMD_KIND_READ, REPLAY_DBG_ALLOW },
     [ DBGAPI_CMD_SET_SPEED ] = { DBGAPI_CMD_KIND_RUN_CONTROL, REPLAY_DBG_ALLOW },
     [ DBGAPI_CMD_BOOKMARK_ADD ] = { DBGAPI_CMD_KIND_DEBUG_CONFIG, REPLAY_DBG_ALLOW },

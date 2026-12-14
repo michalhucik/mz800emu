@@ -186,8 +186,10 @@
  * cmd_map[]) = 263 + 1 = 264.
  * Stav té fronty bez zásahu (čtení) doplnil unicard_rkey_status (na KONEC
  * cmd_map[]) = 264 + 1 = 265.
+ * Quick Disk doplnil qd_dir, qd_save_as a qd_new_image (na KONEC cmd_map[])
+ * = 265 + 3 = 268.
  */
-#define MCP_EXPECTED_CMD_COUNT 265
+#define MCP_EXPECTED_CMD_COUNT 268
 
 
 /* ====================================================================== */

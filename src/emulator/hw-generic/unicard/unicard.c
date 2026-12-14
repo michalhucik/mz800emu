@@ -61,6 +61,10 @@
 
 #include "ff_result.h"
 #include "unicard.h"
+#include "libs/mzf/mzf.h"
+#include "libs/qd/qd.h"
+#include "libs/qd/qd_dir.h"
+#include "libs/qd/qd_mzq.h"
 #include "replay.h"
 #include "emulator/mzarch/mzarch_platform.h"
 #include "mzarch/mzarch.h"
@@ -421,92 +425,68 @@ int unicard_get_runtime_check_on_connect ( void ) {
 uint32_t unicard_make_mzq_from_mzf ( const uint8_t *mzf_data, uint32_t mzf_size,
                                        uint8_t *out_buff, uint32_t out_buff_size ) {
     if ( !mzf_data || !out_buff ) return 0;
-    if ( mzf_size < 128 ) {
-        fprintf ( stderr, "%s():%d - MZF too small (%u B, need >= 128)\n",
-                  __func__, __LINE__, mzf_size );
+    if ( mzf_size < MZF_HEADER_SIZE ) {
+        fprintf ( stderr, "%s():%d - MZF too small (%u B, need >= %u)\n",
+                  __func__, __LINE__, mzf_size, (unsigned) MZF_HEADER_SIZE );
         return 0;
     }
 
-    /* Standard Sharp MZ MZF header (jak je na disku/CMT/.mzf souboru):
-     *   [0]      ftype
-     *   [1..16]  fname[16]
-     *   [17]     0x0d terminator (nebo 0x00)
-     *   [18..19] size LE (deklarovaná velikost programu v RAM = body
-     *            size, nebo větší pro BSS-style work area)
-     *   [20..21] start LE (load address)
-     *   [22..23] exec LE (entry address; 0x0000 = default na load)
-     *   [24..127] comment (104 B)
-     *
-     * Velikost dat ke vložení do MZQ MZF_BODY bloku musí odpovídat
-     * deklarované size z headeru (= klient čte tolik bajtů). Pokud
-     * fyzický body v MZF souboru je MENŠÍ (časté u SROM-style MZF
-     * s "work area BSS rozšířením"), padding nulami.
-     * Pokud fyzický body je VĚTŠÍ než declared, použijeme menší
-     * z obou - nechceme číst za konec MZF souboru. */
-    uint32_t declared_size = (uint32_t) mzf_data[18] | ( (uint32_t) mzf_data[19] << 8 );
-    uint32_t actual_body   = mzf_size - 128;
-    uint32_t body_size     = ( declared_size > actual_body ) ? declared_size : actual_body;
+    /* Tělo má délku větší z deklarované velikosti a skutečných dat MZF:
+     * klient čte tolik bajtů, kolik říká hlavička (u SROM MZF s pracovní
+     * oblastí za daty doplníme nulami); delší data nezkracujeme. Velikost
+     * v hlavičce zůstává z MZF. */
+    st_MZF_HEADER mzfhdr;
+    memcpy ( &mzfhdr, mzf_data, sizeof ( mzfhdr ) );
+    mzf_header_swap_endianity ( &mzfhdr );
+    uint32_t actual_body = mzf_size - MZF_HEADER_SIZE;
+    uint32_t body_size = ( mzfhdr.fsize > actual_body ) ? mzfhdr.fsize : actual_body;
 
     if ( body_size > 0xFFFF ) {
         fprintf ( stderr, "%s():%d - MZF body too large (%u B, max 65535)\n",
                   __func__, __LINE__, body_size );
         return 0;
     }
-    uint32_t mzq_size = 92 + body_size;
+    /* blok s počtem 8 B (00 16 16 A5, počet, "CRC"), hlavička 10 + 64 B, tělo 10 B + data */
+    uint32_t mzq_size = 8 + ( QD_DIR_MZQ_BLOCK_OVERHEAD + QD_HEADER_SIZE ) + ( QD_DIR_MZQ_BLOCK_OVERHEAD + body_size );
     if ( out_buff_size < mzq_size ) {
         fprintf ( stderr, "%s():%d - output buffer too small (%u B, need %u)\n",
                   __func__, __LINE__, out_buff_size, mzq_size );
         return 0;
     }
 
-    memset ( out_buff, 0, mzq_size );
+    /* hlavička souboru QD (64 B) z hlavičky MZF knihovnou qd: typ a jméno
+     * 17 B beze změny, bajty 12h a 13h nuly, prvních 38 B komentáře */
+    st_QD_FILE_HEADER hdr;
+    uint8_t hdr64[QD_HEADER_SIZE];
+    qd_file_header_from_mzf ( &mzfhdr, QD_CONV_PLAIN, &hdr );
+    qd_file_header_encode ( &hdr, hdr64 );
 
-    /* [0..7] QD_HEADER 8 B */
-    out_buff[0] = 0x00; out_buff[1] = 0x16; out_buff[2] = 0x16; out_buff[3] = 0xa5;
-    out_buff[4] = 0x02;             /* file_blocks_count = 2 (1 file × 2 bloky) */
-    out_buff[5] = 'C'; out_buff[6] = 'R'; out_buff[7] = 'C';  /* placeholder */
+    /* tělo doplněné nulami na body_size */
+    uint8_t *body = NULL;
+    if ( body_size ) {
+        body = (uint8_t*) calloc ( 1, body_size );
+        if ( !body ) return 0;
+        memcpy ( body, &mzf_data[MZF_HEADER_SIZE], actual_body );
+    }
 
-    /* [8..81] MZF_HEAD block 74 B - struktura odlišná od standard MZF
-     * (po fname_end následuje 2-byte unused1 SLOT před size). Pole
-     * proto kopírujeme selektivně, ne raw memcpy 64B z MZF.
-     *
-     * MZQ MZF_HEAD struct vs souborové offsety:
-     *   [8..11]  start_sign            = 00 16 16 a5
-     *   [12]     mzf_header_sign       = 0x00
-     *   [13..14] data_size             = 64 LE
-     *   [15]     mzf_ftype             <- MZF[0]
-     *   [16..31] mzf_fname[16]         <- MZF[1..16]
-     *   [32]     mzf_fname_end         <- MZF[17]
-     *   [33..34] unused1[2]            = 0x00 0x00 (v MZF chybí)
-     *   [35..36] mzf_size              <- MZF[18..19]
-     *   [37..38] mzf_start             <- MZF[20..21]
-     *   [39..40] mzf_exec              <- MZF[22..23]
-     *   [41..78] description[38]       <- MZF[24..61] (prvních 38B comment)
-     *   [79..81] crc[3]                = "CRC" placeholder
-     */
-    out_buff[8] = 0x00; out_buff[9] = 0x16; out_buff[10] = 0x16; out_buff[11] = 0xa5;
-    out_buff[12] = 0x00;            /* mzf_header_sign */
-    out_buff[13] = 0x40; out_buff[14] = 0x00;  /* data_size = 64 LE */
-    memcpy ( &out_buff[15], &mzf_data[0],  18 );  /* ftype + fname + terminator */
-    /* out_buff[33..34] = unused1 - ponecháme 0x00 z memset */
-    memcpy ( &out_buff[35], &mzf_data[18], 6 );   /* size + start + exec */
-    memcpy ( &out_buff[41], &mzf_data[24], 38 );  /* description = comment[0..37] */
-    out_buff[79] = 'C'; out_buff[80] = 'R'; out_buff[81] = 'C';
-
-    /* [82..] MZF_BODY block. data_size = declared size (= co klient
-     * očekává číst). Body data: zkopírujeme actual_body bajtů z MZF
-     * (= co skutečně máme), zbytek nechá memset jako 0 (= padding pro
-     * BSS work area, klient si data za declared end stejně přepíše). */
-    out_buff[82] = 0x00; out_buff[83] = 0x16; out_buff[84] = 0x16; out_buff[85] = 0xa5;
-    out_buff[86] = 0x05;            /* mzf_body_sign */
-    out_buff[87] = (uint8_t) ( body_size & 0xff );
-    out_buff[88] = (uint8_t) ( ( body_size >> 8 ) & 0xff );
-    memcpy ( &out_buff[89], &mzf_data[128], actual_body );
-    /* out_buff[89+actual_body .. 89+body_size-1] = 0 z memset */
-    out_buff[89 + body_size + 0] = 'C';
-    out_buff[89 + body_size + 1] = 'R';
-    out_buff[89 + body_size + 2] = 'C';
-
+    /* blok s počtem 2, hlavička, tělo; konec bloků je text "CRC" jako v každém MZQ */
+    st_QD_WRITER w;
+    st_QD_IMAGE img = { QD_FORMAT_UNKNOWN, NULL, 0 };
+    en_QD_ERROR err = qd_writer_begin ( &w, QD_FORMAT_MZQ, 0 );
+    if ( err == QD_OK ) {
+        qd_writer_count ( &w, QD_MARKER, 2 );
+        qd_writer_block ( &w, QD_MARKER, QD_FLAG_HEADER, hdr64, QD_HEADER_SIZE );
+        qd_writer_block ( &w, QD_MARKER, QD_FLAG_BODY, body, body_size );
+        err = qd_writer_finish ( &w, 0, &img );
+    }
+    free ( body );
+    if ( ( err != QD_OK ) || ( img.size != mzq_size ) ) {
+        fprintf ( stderr, "%s():%d - MZQ build failed: %s\n", __func__, __LINE__, qd_error_string ( err ) );
+        qd_image_free ( &img );
+        return 0;
+    }
+    memcpy ( out_buff, img.data, mzq_size );
+    qd_image_free ( &img );
     return mzq_size;
 }
 
@@ -637,26 +617,27 @@ int unicard_runtime_loader_is ( const char *unimgr_dir, const char *loader_name 
     char *mzfloader_path = g_build_filename ( unimgr_dir, UNICARD_UNIMGR_MZFLOADER_MZQ, NULL );
     int match = 0;
 
-    FILE *fp = baseui_tools_file_open ( mzfloader_path, "rb" );
-    if ( fp ) {
-        uint8_t mzq_head[32];
-        size_t n = fread ( mzq_head, 1, sizeof ( mzq_head ), fp );
-        fclose ( fp );
-
-        /* MZQ struct: bytes 0..7 = QD_HEADER, bytes 8..11 = MZF_HEAD start_sign,
-         * byte 12 = sign, bytes 13..14 = data_size, byte 15 = ftype,
-         * bytes 16..31 = fname[16] (UTF-8/ASCII, ukončené 0x0d). */
-        if ( n == 32 ) {
-            char fname[17];
-            memcpy ( fname, &mzq_head[16], 16 );
-            fname[16] = 0;
-            /* Truncate na 0x0d. */
-            for ( int i = 0; i < 16; i++ ) {
-                if ( fname[i] == 0x0d ) { fname[i] = 0; break; }
+    /* Jméno prvního souboru obrazu podle knihovny qd: obraz rozebraný
+     * jako MZQ, první položka výpisu, jméno nejvýš 16 znaků do první 0Dh
+     * nebo 00h. Zavaděč je jediný soubor obrazu; soubor větší než
+     * největší MZQ zavaděčem není. */
+    gchar *data = NULL;
+    gsize len = 0;
+    if ( g_file_get_contents ( mzfloader_path, &data, &len, NULL ) && ( len <= QD_MZQ_MAX_SIZE ) ) {
+        st_QD_IMAGE img;
+        st_QD_DIR dir;
+        if ( QD_OK == qd_image_from_buffer ( &img, QD_FORMAT_MZQ, (const uint8_t*) data, (uint32_t) len ) ) {
+            if ( ( QD_OK == qd_dir_open ( &img, &dir ) ) && ( dir.n_entries > 0 ) ) {
+                const uint8_t *fn = dir.entries[0].hdr.fname;
+                size_t n = 0;
+                while ( ( n < 16 ) && ( fn[n] != 0x0d ) && ( fn[n] != 0x00 ) ) n++;
+                match = ( ( strlen ( loader_name ) == n ) && ( 0 == memcmp ( fn, loader_name, n ) ) ) ? 1 : 0;
             }
-            match = ( 0 == strcmp ( fname, loader_name ) ) ? 1 : 0;
+            qd_dir_close ( &dir );
+            qd_image_free ( &img );
         }
     }
+    g_free ( data );
     g_free ( mzfloader_path );
     return match;
 }
@@ -2423,6 +2404,48 @@ int unicard_host_qd_aux_state_get ( struct st_UNICARD_STATE_R *r ) {
     };
     return ready;
 }
+
+void unicard_host_qd_aux_track_put ( GByteArray *out ) {
+    st_QDISK_TRACK_IO t;
+    qdisk_aux_track_io_get ( &t );
+    unicard_state_put_u64 ( out, t.tx_time );
+    unicard_state_put_u64 ( out, t.rx_time );
+    unicard_state_put_u8 ( out, t.tx_mode );
+    unicard_state_put_u8 ( out, t.rx_run );
+    unicard_state_put_u16 ( out, t.tx_crc );
+    unicard_state_put_u8 ( out, t.tx_crc_pending );
+    unicard_state_put_u8 ( out, t.tx_sync_next );
+    unicard_state_put_u16 ( out, t.rx_crc );
+    unicard_state_put_u8 ( out, t.rx_last );
+    unicard_state_put_u8 ( out, t.rx_have_last );
+}
+
+
+void unicard_host_qd_aux_track_get ( struct st_UNICARD_STATE_R *r ) {
+    st_QDISK_TRACK_IO t;
+    memset ( &t, 0x00, sizeof ( t ) );
+    int ok = 0;
+    if ( r ) {
+        t.tx_time = unicard_state_get_u64 ( r );
+        t.rx_time = unicard_state_get_u64 ( r );
+        const uint8_t mode = unicard_state_get_u8 ( r );
+        t.tx_mode = ( mode <= QDISK_TX_SYNC ) ? mode : QDISK_TX_OFF;
+        t.rx_run = unicard_state_get_u8 ( r ) ? 1 : 0;
+        t.tx_crc = unicard_state_get_u16 ( r );
+        const uint8_t pend = unicard_state_get_u8 ( r );
+        t.tx_crc_pending = ( pend <= 2 ) ? pend : 0;
+        t.tx_sync_next = unicard_state_get_u8 ( r ) ? 1 : 0;
+        t.rx_crc = unicard_state_get_u16 ( r );
+        t.rx_last = unicard_state_get_u8 ( r );
+        t.rx_have_last = unicard_state_get_u8 ( r ) ? 1 : 0;
+        ok = !r->err;
+    };
+    const bool took_lock = !device_state_lock_held ( );
+    if ( took_lock ) device_state_lock ( );
+    qdisk_aux_track_io_set ( ok ? &t : NULL );
+    if ( took_lock ) device_state_unlock ( );
+}
+
 
 int unicard_host_qd_state_sync ( const char *host_path ) {
     unicard_card_qd_path_set ( host_path );

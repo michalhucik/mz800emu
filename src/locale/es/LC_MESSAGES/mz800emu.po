@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: mz800emu 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 21:47+0100\n"
+"POT-Creation-Date: 2026-12-14 19:48+0100\n"
 "PO-Revision-Date: 2026-03-11 22:00+0100\n"
 "Last-Translator: Claude Code\n"
 "Language-Team: Español\n"
@@ -100,8 +100,8 @@ msgstr ""
 "El disco de FDD %d no se guardó: la unidad apunta ahora a un archivo de "
 "imagen distinto del que se cargó. Vuelve a insertar la imagen para continuar."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1212
-#: src/emulator/hw-generic/qdisk/qdisk.c:3032
+#: src/emulator/hw-generic/fdc/fdc.c:1218
+#: src/emulator/hw-generic/qdisk/qdisk.c:3732
 msgid ""
 "The image was not saved: the Unicard card holds it without writing it back "
 "(read-only SD card)."
@@ -109,7 +109,7 @@ msgstr ""
 "La imagen no se guardó: la tarjeta Unicard la mantiene sin volver a "
 "escribirla (tarjeta SD de solo lectura)."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1223
+#: src/emulator/hw-generic/fdc/fdc.c:1229
 #, c-format
 msgid ""
 "The disk in FDD %d was not saved: the image is also inserted in FDD %d, "
@@ -118,18 +118,18 @@ msgstr ""
 "El disco de FDD %d no se guardó: la imagen también está insertada en FDD %d, "
 "que puede escribir en ella."
 
-#: src/emulator/hw-generic/fdc/fdc.c:1234
-#: src/emulator/hw-generic/qdisk/qdisk.c:3042
+#: src/emulator/hw-generic/fdc/fdc.c:1240
+#: src/emulator/hw-generic/qdisk/qdisk.c:3742
 msgid "The image was not saved: another medium writes to its file."
 msgstr "La imagen no se guardó: otro medio escribe en su archivo."
 
-#: src/emulator/hw-generic/fdc/fdc.c:2033
+#: src/emulator/hw-generic/fdc/fdc.c:2042
 #, c-format
 msgid "Select DSK image file for FDC%u drive FD%d"
 msgstr "Seleccione el archivo de imagen DSK para FDC%u unidad FD%d"
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:112
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:148
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:150
 #, c-format
 msgid "The image file %s cannot be opened. The drive keeps its disk."
 msgstr ""
@@ -153,14 +153,14 @@ msgstr ""
 "La imagen también está insertada en FDD %d, que puede escribir en ella."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:190
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:239
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:335
 msgid "Another medium writes to this image file, so it stays write-protected."
 msgstr ""
 "Otro medio escribe en este archivo de imagen, por lo que sigue protegido "
 "contra escritura."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:192
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:227
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:323
 msgid ""
 "The drive now refers to a different image file than the one it was loaded "
 "from. Re-insert the image to continue."
@@ -173,14 +173,14 @@ msgid "The image file cannot be opened again."
 msgstr "El archivo de imagen no se puede volver a abrir."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:196
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:231
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:327
 msgid "The image could not be saved, so the write protection was not changed."
 msgstr ""
 "No se pudo guardar la imagen, por lo que la protección contra escritura no "
 "se cambió."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:198
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:235
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:331
 msgid ""
 "The image file cannot be opened for writing, so the drive stays write-"
 "protected."
@@ -189,21 +189,21 @@ msgstr ""
 "sigue protegida contra escritura."
 
 #: src/emulator/hw-generic/fdc/fdc_request.c:239
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:289
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:385
 msgid "The image could not be saved, so the storage mode was not changed."
 msgstr ""
 "No se pudo guardar la imagen, por lo que el modo de almacenamiento no se "
 "cambió."
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1301
+#: src/emulator/hw-generic/qdisk/qdisk.c:1570
 msgid "Select an existing .MZQ or .QDF file or create a new QD image"
 msgstr "Seleccionar archivo .MZQ o .QDF existente o crear nueva imagen QD"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:1304
+#: src/emulator/hw-generic/qdisk/qdisk.c:1573
 msgid "Select directory to mount as virtual Quick Disk"
 msgstr "Seleccionar directorio para montar como Quick Disk virtual"
 
-#: src/emulator/hw-generic/qdisk/qdisk.c:2869
+#: src/emulator/hw-generic/qdisk/qdisk.c:3564
 msgid ""
 "The Quick Disk was not saved: the drive now refers to a different image file "
 "than the one it was loaded from. Re-insert the image to continue."
@@ -211,7 +211,50 @@ msgstr ""
 "El Quick Disk no se guardó: la unidad apunta ahora a un archivo de imagen "
 "distinto del que se cargó. Vuelve a insertar la imagen para continuar."
 
-#: src/emulator/hw-generic/qdisk/qdisk_request.c:223
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:191
+msgid "The gap lengths of the QDF track are not kept: the MZQ format has none."
+msgstr ""
+"Las longitudes de los huecos de la pista QDF no se conservan: el formato MZQ "
+"no las tiene."
+
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:196
+#, c-format
+msgid "%u blocks with a bad CRC now have a valid end."
+msgstr "%u bloques con CRC erróneo tienen ahora un final válido."
+
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:200
+msgid "The last block ran past the end of the track and was left out."
+msgstr "El último bloque sobrepasaba el final de la pista y se omitió."
+
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:205
+#, c-format
+msgid "%u non-zero bytes outside blocks were left out."
+msgstr "Se omitieron %u bytes distintos de cero fuera de los bloques."
+
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:209
+msgid "The blocks of the copy differ from the blocks of the image."
+msgstr "Los bloques de la copia difieren de los bloques de la imagen."
+
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:229
+#, c-format
+msgid "Can't save a copy of the Quick Disk image as '%s': %s"
+msgstr "No se puede guardar una copia de la imagen Quick Disk como '%s': %s"
+
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:238
+#, c-format
+msgid ""
+"The copy '%s' was saved. The image was converted from QDF to MZQ when it was "
+"inserted. Differences from the QDF file:%s"
+msgstr ""
+"Se guardó la copia '%s'. La imagen se convirtió de QDF a MZQ al insertarla. "
+"Diferencias con el archivo QDF:%s"
+
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:244
+#, c-format
+msgid "The copy '%s' was saved. Differences from the image in the drive:%s"
+msgstr "Se guardó la copia '%s'. Diferencias con la imagen de la unidad:%s"
+
+#: src/emulator/hw-generic/qdisk/qdisk_request.c:319
 msgid ""
 "The image file cannot be read again, so the drive stays write-protected."
 msgstr ""
@@ -227,20 +270,19 @@ msgstr "Otro medio ya escribe en el archivo %s, por lo que no se ha usado."
 msgid "The RAM disk was not changed: the backup file cannot be read."
 msgstr "El disco RAM no se cambió: no se puede leer el archivo de respaldo."
 
-#: src/emulator/hw-generic/unicard/unicard.c:1108
+#: src/emulator/hw-generic/unicard/unicard.c:1091
 msgid ""
 "The Unicard card is connected, but it did not take over the Quick Disk: the "
 "disk in the drive has changes that cannot be saved. The disk stays in the "
 "drive. Make its file writable (or eject it without saving) and reset the MZ; "
 "the card then inserts its Quick Disk image."
 msgstr ""
-"La tarjeta Unicard está conectada, pero no ha tomado el Quick Disk: el "
-"disco de la unidad tiene cambios que no se pueden guardar. El disco "
-"permanece en la unidad. Haga que su archivo admita escritura (o expúlselo "
-"sin guardar) y reinicie el MZ; la tarjeta insertará entonces su imagen de "
-"Quick Disk."
+"La tarjeta Unicard está conectada, pero no ha tomado el Quick Disk: el disco "
+"de la unidad tiene cambios que no se pueden guardar. El disco permanece en "
+"la unidad. Haga que su archivo admita escritura (o expúlselo sin guardar) y "
+"reinicie el MZ; la tarjeta insertará entonces su imagen de Quick Disk."
 
-#: src/emulator/hw-generic/unicard/unicard.c:2727
+#: src/emulator/hw-generic/unicard/unicard.c:2795
 msgid "Select SD root directory for Unicard"
 msgstr "Seleccionar directorio raíz SD para Unicard"
 
@@ -304,7 +346,7 @@ msgid "User Defined ROM"
 msgstr "ROM definida por el usuario"
 
 #: src/emulator/snapshot/handlers/snap_fdc.c:104
-#: src/emulator/snapshot/handlers/snap_qdisk.c:160
+#: src/emulator/snapshot/handlers/snap_qdisk.c:168
 #: src/emulator/snapshot/handlers/snap_romdisk.c:161
 #: src/ui-imgui/debugger/fdc_window.cpp:446
 #: src/ui-imgui/debugger/sections/dbg_callstack.cpp:932
@@ -316,7 +358,7 @@ msgstr "vacío"
 msgid "FDD %d: %s (now: %s)"
 msgstr "FDD %d: %s (ahora: %s)"
 
-#: src/emulator/snapshot/handlers/snap_qdisk.c:162
+#: src/emulator/snapshot/handlers/snap_qdisk.c:170
 #, c-format
 msgid "Quick Disk: %s (now: %s)"
 msgstr "Quick Disk: %s (ahora: %s)"
@@ -398,92 +440,92 @@ msgstr "Tecla PC: F8"
 msgid "PC key: F9"
 msgstr "Tecla PC: F9"
 
-#: src/ui-imgui/about_window.cpp:432
+#: src/ui-imgui/about_window.cpp:441
 msgid "Come closer, my friend."
 msgstr "Acércate, amigo mío."
 
-#: src/ui-imgui/about_window.cpp:433
+#: src/ui-imgui/about_window.cpp:442
 msgid "Sit down and listen to a tale from ancient times."
 msgstr "Siéntate y escucha un relato de tiempos antiguos."
 
-#: src/ui-imgui/about_window.cpp:434
+#: src/ui-imgui/about_window.cpp:443
 msgid "From a time when data were real zeros and ones,"
 msgstr "De un tiempo en que los datos eran ceros y unos reales,"
 
-#: src/ui-imgui/about_window.cpp:435
+#: src/ui-imgui/about_window.cpp:444
 msgid "and computers were still real computers..."
 msgstr "y las computadoras todavía eran computadoras de verdad..."
 
-#: src/ui-imgui/about_window.cpp:437
+#: src/ui-imgui/about_window.cpp:446
 msgid "A tale of a computer that was born in the land of the rising sun!"
 msgstr "¡Un relato de una computadora que nació en la tierra del sol naciente!"
 
-#: src/ui-imgui/about_window.cpp:551
+#: src/ui-imgui/about_window.cpp:631
 msgid "About MZ-700 Emulator"
 msgstr "Acerca del emulador MZ-700"
 
-#: src/ui-imgui/about_window.cpp:555
+#: src/ui-imgui/about_window.cpp:635
 msgid "About MZ-1500 Emulator"
 msgstr "Acerca del emulador MZ-1500"
 
-#: src/ui-imgui/about_window.cpp:559
+#: src/ui-imgui/about_window.cpp:639
 msgid "About MZ-800 Emulator"
 msgstr "Acerca del emulador MZ-800"
 
-#: src/ui-imgui/about_window.cpp:605
+#: src/ui-imgui/about_window.cpp:686
 msgid "Sharp MZ-700 - Emulator"
 msgstr "Sharp MZ-700 - Emulador"
 
-#: src/ui-imgui/about_window.cpp:608
+#: src/ui-imgui/about_window.cpp:689
 msgid "Sharp MZ-1500 - Emulator"
 msgstr "Sharp MZ-1500 - Emulador"
 
-#: src/ui-imgui/about_window.cpp:611
+#: src/ui-imgui/about_window.cpp:692
 msgid "Sharp MZ-800 - Emulator"
 msgstr "Sharp MZ-800 - Emulador"
 
-#: src/ui-imgui/about_window.cpp:623
+#: src/ui-imgui/about_window.cpp:704
 #, c-format
 msgid "Version: %s %s, Rev.: %d, Build: %s (%s)"
 msgstr "Versión: %s %s, Rev.: %d, Build: %s (%s)"
 
-#: src/ui-imgui/about_window.cpp:633
+#: src/ui-imgui/about_window.cpp:726
 msgid "detached"
 msgstr "HEAD desacoplado"
 
-#: src/ui-imgui/about_window.cpp:640
+#: src/ui-imgui/about_window.cpp:733
 #, c-format
 msgid "Source: NAS1 repository, branch %s, commit %s"
 msgstr "Origen: repositorio NAS1, rama %s, commit %s"
 
-#: src/ui-imgui/about_window.cpp:687
+#: src/ui-imgui/about_window.cpp:780
 #, c-format
 msgid "Email: %s"
 msgstr "Correo electrónico: %s"
 
-#: src/ui-imgui/about_window.cpp:691
+#: src/ui-imgui/about_window.cpp:784
 msgid "Special thanks to"
 msgstr "Agradecimientos especiales a"
 
-#: src/ui-imgui/about_window.cpp:693
+#: src/ui-imgui/about_window.cpp:786
 msgid "and the many other \"Sharp's Men\" who explored and"
 msgstr "y los muchos otros \"Sharp's Men\" que exploraron y"
 
-#: src/ui-imgui/about_window.cpp:694
+#: src/ui-imgui/about_window.cpp:787
 msgid "documented the hidden secrets of the Sharp MZ-800 computer."
 msgstr "documentaron los secretos ocultos de la computadora Sharp MZ-800."
 
-#: src/ui-imgui/about_window.cpp:698
+#: src/ui-imgui/about_window.cpp:791
 msgid "This program comes with absolutely no warranty."
 msgstr "Este programa se distribuye sin ninguna garantía."
 
-#: src/ui-imgui/about_window.cpp:699
+#: src/ui-imgui/about_window.cpp:792
 msgid "See the GNU General Public License, version 3 or later for details."
 msgstr ""
 "Vea la Licencia Pública General de GNU, versión 3 o posterior para más "
 "detalles."
 
-#: src/ui-imgui/about_window.cpp:703 src/ui-imgui/dsk/dsk_create_window.cpp:100
+#: src/ui-imgui/about_window.cpp:796 src/ui-imgui/dsk/dsk_create_window.cpp:100
 #: src/ui-imgui/overlay/overlay.cpp:913 src/ui-imgui/overlay/overlay.cpp:915
 #: src/ui-imgui/overlay/overlay.cpp:978 src/ui-imgui/overlay/overlay.cpp:1113
 #: src/ui-imgui/version_check/imgui_version_check.cpp:405
@@ -847,7 +889,7 @@ msgstr "Control de captura de audio"
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:364
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:409
 #: src/ui-imgui/debugger/menu/dbg_topmenu.cpp:508
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:648
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:652
 #: src/ui-imgui/overlay/overlay_tab_capture.cpp:233
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:209
 #: src/ui-imgui/topmenu/menu_replay.cpp:183
@@ -956,8 +998,8 @@ msgstr "Escriba o pegue el texto que se tecleará en el ordenador emulado"
 #: src/ui-imgui/autotype/autotype_window.cpp:375
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:817
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:675
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1180
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:679
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1184
 msgid "Characters"
 msgstr "Caracteres"
 
@@ -1056,9 +1098,9 @@ msgstr "Error de cuerpo"
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1345
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:1407
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1334
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:705
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:780
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1180
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:709
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:784
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1184
 #: src/ui-imgui/debugger/sections/dbg_stack_panel.cpp:645
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:792
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1013
@@ -1108,8 +1150,8 @@ msgstr "Inicio"
 #: src/ui-imgui/cmt/cmt_window.cpp:2699 src/ui-imgui/cmt/cmt_window.cpp:4286
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:468
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:724
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1180
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:728
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1184
 #: src/ui-imgui/debugger/ramdisk_window.cpp:188
 #: src/ui-imgui/filechooser/headers/CustomImGuiFileDialogConfig.h:133
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:211
@@ -2132,7 +2174,7 @@ msgid "Waiting for motor"
 msgstr "Esperando al motor"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:757
-#: src/ui-imgui/debugger/debugger_window.cpp:326
+#: src/ui-imgui/debugger/debugger_window.cpp:336
 #: src/ui-imgui/overlay/overlay.cpp:970
 #: src/ui-imgui/overlay/overlay_tab_machine.cpp:176
 msgid "Paused"
@@ -2426,7 +2468,7 @@ msgid "Previous block"
 msgstr "Bloque anterior"
 
 #: src/ui-imgui/cmt/cmt_window.cpp:2384
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:243
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:245
 #: src/ui-imgui/overlay/overlay_actions.cpp:1250
 msgid "Pause"
 msgstr "Pausa"
@@ -2673,7 +2715,7 @@ msgstr "Propiedades de la cinta"
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:156
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
 #: src/ui-imgui/snapshot/snapshot_save_dialog.cpp:102
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:430
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:474
 #: src/ui-imgui/topmenu/replay_window.cpp:497
 #: src/ui-imgui/topmenu/replay_window.cpp:503
 msgid "File"
@@ -2688,7 +2730,7 @@ msgstr "Duración total"
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1042
 #: src/ui-imgui/snapshot/snapshot_load_dialog.cpp:205
 msgid "Format"
 msgstr "Formato"
@@ -2716,7 +2758,7 @@ msgstr "Pulso corto (µs)"
 #: src/ui-imgui/cmt/cmt_window.cpp:4300 src/ui-imgui/cmt/cmt_window.cpp:4306
 #: src/ui-imgui/cmt/cmt_window.cpp:4313 src/ui-imgui/cmt/cmt_window.cpp:4322
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1737
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1042
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1016
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1065
 #: src/ui-imgui/rom/rom_settings_window.cpp:249
@@ -2893,7 +2935,7 @@ msgstr "No se pudo cambiar el marcador."
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:587
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:220
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:654
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2206
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2208
 #: src/ui-imgui/debugger/vars/vars_window.cpp:473
 #: src/ui-imgui/debugger/watch/watch_window.cpp:860
 #: src/ui-imgui/plotter/plotter_window.cpp:562
@@ -3114,7 +3156,7 @@ msgstr "Prop.##bm_col_owner"
 #: src/ui-imgui/debugger/breakpoints/bpt_window.cpp:1286
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:389
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1042
 msgid "Label"
 msgstr "Etiqueta"
 
@@ -3124,15 +3166,15 @@ msgstr "Etiqueta"
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1424
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1033
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1035
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1691
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1330
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1333
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2382
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2513
 #: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2011
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:777
 #: src/ui-imgui/debugger/symbols/sym_window.cpp:1014
 #: src/ui-imgui/debugger/watch/watch_window.cpp:554
@@ -3368,7 +3410,7 @@ msgstr "Dirección como"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:672
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:685
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:684
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1704
 #: src/ui-imgui/debugger/ramdisk_window.cpp:201
 #: src/ui-imgui/memext/memext_load_dialog.cpp:135
@@ -3511,7 +3553,7 @@ msgstr "Solo log"
 
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:720
 #: src/ui-imgui/debugger/breakpoints/bpt_edit_panel.cpp:1482
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:914
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:913
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:915
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:940
 #: src/ui-imgui/overlay/overlay_actions.cpp:1271
@@ -4679,7 +4721,7 @@ msgid "refuse"
 msgstr "rechazar"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:330
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1780
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1781
 #: src/ui-imgui/debugger/qdisk_window.cpp:256
 msgid "connected"
 msgstr "conectado"
@@ -4835,14 +4877,14 @@ msgstr "Una lectura devuelve el bus sin excitar: %s 0x%02X"
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:810
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1438
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1452
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1791
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1792
 msgid "constant"
 msgstr "constante"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:810
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1438
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1452
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1791
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1792
 msgid "bus latch"
 msgstr "latch del bus"
 
@@ -4978,7 +5020,7 @@ msgstr "Los chips de la placa se conectan en el menú HW & Devices"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1121
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1228
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1737
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1738
 msgid "Drive"
 msgstr "Driver"
 
@@ -5012,7 +5054,7 @@ msgid "Addresses"
 msgstr "Direcciones"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1212
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1722
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1723
 #: src/ui-imgui/debugger/ppi_window.cpp:482
 msgid "Ports"
 msgstr "Puertos"
@@ -5133,22 +5175,22 @@ msgstr ""
 "modelado; la política de conflicto decide el valor emulado."
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1557
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1635
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1636
 msgid "Show in I/O Ports"
 msgstr "Mostrar en I/O Ports"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1557
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1635
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1636
 msgid "Reset activity"
 msgstr "Restablecer actividad"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1557
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1635
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1636
 msgid "Break on IN"
 msgstr "Detener en IN"
 
 #: src/ui-imgui/debugger/busmap/bus_window.cpp:1557
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1635
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1636
 msgid "Break on OUT"
 msgstr "Detener en OUT"
 
@@ -5173,24 +5215,24 @@ msgstr "Los puntos de interrupción IORQ solo se aplican a puertos"
 msgid "Break on OUT##bus_det_bpw"
 msgstr "Detener en OUT##bus_det_bpw"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1722
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1723
 msgid "MMIO"
 msgstr "MMIO"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1731
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1732
 msgid "Color by"
 msgstr "Colorear por"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1737
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1738
 msgid "Owners"
 msgstr "Propietarios"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1737
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1738
 #: src/ui-imgui/debugger/ioview/io_window.cpp:1338
 msgid "Activity"
 msgstr "Actividad"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1747
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1748
 msgid ""
 "Owners: blue = board chip, green = expansion device; dark and hatched = not "
 "present or not connected; grey = no owner."
@@ -5198,7 +5240,7 @@ msgstr ""
 "Owners: azul = chip de la placa, verde = dispositivo de expansión; oscuro "
 "rayado = ausente o no conectado; gris = sin propietario."
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1748
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1749
 msgid ""
 "Drive: how the owner drives the data bus when read: tri-state, partial (some "
 "bits), open collector, none (write only), not documented (no schematic in "
@@ -5208,7 +5250,7 @@ msgstr ""
 "partial (algunos bits), open collector, none (solo escritura), not "
 "documented (sin esquema en la base de conocimiento)."
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1749
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1750
 msgid ""
 "Activity: grey = no access, green = active, red = hot; the thresholds are "
 "shared with the I/O Ports window:"
@@ -5216,19 +5258,19 @@ msgstr ""
 "Activity: gris = sin acceso, verde = activo, rojo = caliente; los umbrales "
 "se comparten con la ventana I/O Ports:"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1751
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1752
 msgid "active above"
 msgstr "activo por encima de"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1751
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1752
 msgid "hot above"
 msgstr "caliente por encima de"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1754
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1755
 msgid "Track activity##bus_track"
 msgstr "Seguir actividad##bus_track"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1755
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1756
 msgid ""
 "Shared with the I/O Ports window: counts IN / OUT per port, ghost and "
 "conflict accesses (logging CPU callbacks)."
@@ -5236,48 +5278,48 @@ msgstr ""
 "Compartido con la ventana I/O Ports: cuenta IN / OUT por puerto, accesos "
 "fantasma y en conflicto (callbacks de CPU con registro)."
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1780
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1781
 msgid "devices"
 msgstr "dispositivos"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1782
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1783
 msgid "undriven: const"
 msgstr "sin excitar: const."
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1783
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1784
 msgid "policy:"
 msgstr "política:"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1786
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1787
 msgid "Activity tracking:"
 msgstr "Seguimiento de actividad:"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1786
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3033
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1787
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3032
 msgid "on"
 msgstr "activado"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1786
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1787
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3086
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:3109
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3033
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3032
 #: src/ui-imgui/topmenu/replay_window.cpp:523
 msgid "off"
 msgstr "desactivado"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1791
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1792
 msgid "Undriven bits:"
 msgstr "Bits sin excitar:"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1791
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1792
 msgid "now"
 msgstr "ahora"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1792
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1793
 msgid "Conflict policy:"
 msgstr "Política de conflicto:"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:1793
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:1794
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2284
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2766
 #: src/ui-imgui/debugger/eventview/event_viewer_window.cpp:2767
@@ -5292,7 +5334,7 @@ msgstr "Política de conflicto:"
 msgid "Frame"
 msgstr "Frame"
 
-#: src/ui-imgui/debugger/busmap/bus_window.cpp:2020
+#: src/ui-imgui/debugger/busmap/bus_window.cpp:2021
 msgid "Bus Map###bus_map"
 msgstr "Mapa del bus###bus_map"
 
@@ -5311,13 +5353,13 @@ msgstr[1] "Copiados %u caracteres."
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:313
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:319
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1848
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2300
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1850
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2302
 msgid "Selection"
 msgstr "Selección"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:263
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1856
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1858
 msgid "Selection is too large to preview."
 msgstr "La selección es demasiado grande para la vista previa."
 
@@ -5326,7 +5368,7 @@ msgid "Copy bytes##cg_copy_bytes"
 msgstr "Copiar bytes##cg_copy_bytes"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:311
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1908
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1910
 msgid "Copy the bytes of the selected characters (Ctrl+C)"
 msgstr "Copiar los bytes de los caracteres seleccionados (Ctrl+C)"
 
@@ -5341,8 +5383,8 @@ msgstr "Esta fuente no es una región de memoria."
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2008
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2010
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2011
 msgid "Character"
 msgstr "Carácter"
 
@@ -5361,7 +5403,7 @@ msgid "Character set"
 msgstr "Juego de caracteres"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:372
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2011
 msgid "On screen"
 msgstr "En pantalla"
 
@@ -5415,9 +5457,9 @@ msgid "Row"
 msgstr "Fila"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:489
-#: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:551
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1673
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2087
+#: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:555
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1675
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2089
 #: src/ui-imgui/debugger/vars/vars_window.cpp:869
 msgid "Hex"
 msgstr "Hex"
@@ -5461,7 +5503,7 @@ msgstr "Comparar"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:590
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:594
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:994
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:993
 msgid "This source has no CG-ROM counterpart."
 msgstr "Esta fuente no tiene equivalente en la CG-ROM."
 
@@ -5482,7 +5524,7 @@ msgstr[1] "Difiere en %u puntos"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:717
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:719
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:640
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:644
 msgid "Cell"
 msgstr "Celda"
 
@@ -5496,7 +5538,7 @@ msgstr "Atributo"
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:720
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:1152
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
 #: src/ui-imgui/overlay/overlay_tab_display.cpp:262
 msgid "Colors"
 msgstr "Colores"
@@ -5510,7 +5552,7 @@ msgstr "Se dibuja desde"
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:312
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:672
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1951
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1953
 msgid "Palette"
 msgstr "Paleta"
 
@@ -5519,7 +5561,7 @@ msgid "Address when the VRAM is mapped in MZ-700 mode."
 msgstr "Dirección cuando la VRAM está mapeada en el modo MZ-700."
 
 #: src/ui-imgui/debugger/cg/cg_view_cards.cpp:785
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1951
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1953
 msgid "Port 0xF1"
 msgstr "Puerto 0xF1"
 
@@ -5532,8 +5574,8 @@ msgid "Show the character byte of the cell in the Memory Browser"
 msgstr "Mostrar el byte del carácter de la celda en Memory Browser"
 
 #: src/ui-imgui/debugger/cg/cg_view_edit.cpp:231
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1138
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1042
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1140
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1041
 msgid "Character data is not available."
 msgstr "Los datos de caracteres no están disponibles."
 
@@ -5975,7 +6017,7 @@ msgstr "x %d  y %d  %s"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:182
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:223
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:393
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2158
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2160
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:683
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2789
 #: src/ui-imgui/plotter/plotter_window.cpp:494
@@ -5984,7 +6026,7 @@ msgid "File: %s"
 msgstr "Archivo: %s"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:184
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2160
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2162
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:685
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2791
 #: src/ui-imgui/plotter/plotter_window.cpp:496
@@ -5993,14 +6035,14 @@ msgid "System error: %s"
 msgstr "Error del sistema: %s"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:229
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2217
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2219
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2787
 #: src/ui-imgui/plotter/plotter_window.cpp:542
 msgid "Cannot open the file for writing."
 msgstr "No se puede abrir el archivo para escritura."
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:230
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2220
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2222
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2784
 #: src/ui-imgui/plotter/plotter_window.cpp:552
 msgid "Writing to the file failed; the file may be incomplete."
@@ -6008,7 +6050,7 @@ msgstr ""
 "La escritura en el archivo falló; es posible que el archivo esté incompleto."
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:231
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2223
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2225
 #: src/ui-imgui/debugger/psg_audio_scope_window.cpp:2786
 #: src/ui-imgui/plotter/plotter_window.cpp:558
 msgid "Closing the file failed; the data may not be complete on the disk."
@@ -6022,13 +6064,13 @@ msgstr ""
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:464
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:473
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:922
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2358
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2360
 msgid "Export Failed"
 msgstr "Error al exportar"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:251
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:973
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2247
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:977
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2249
 #: src/ui-imgui/plotter/plotter_window.cpp:533
 msgid "The PNG image could not be created."
 msgstr "No se pudo crear la imagen PNG."
@@ -6050,15 +6092,15 @@ msgstr "Todo"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:324
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:525
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1066
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1068
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:707
 msgid "Bit 0 left"
 msgstr "Bit 0 a la izquierda"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:324
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:525
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1066
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:708
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1068
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:707
 msgid "Bit 7 left"
 msgstr "Bit 7 a la izquierda"
 
@@ -6072,21 +6114,21 @@ msgid "Export Characters"
 msgstr "Exportar caracteres"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2297
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2299
 msgid "What"
 msgstr "Qué"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:389
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1005
 msgid "Bit order"
 msgstr "Orden de bits"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:381
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2297
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1042
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2299
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:375
 #: src/ui-imgui/screenshot/screenshot_ui.cpp:609
 msgid "Scale"
@@ -6095,14 +6137,14 @@ msgstr "Escala"
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:370
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:386
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:936
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1038
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2297
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1042
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2299
 #: src/ui-imgui/videorec/videorec_remote_window.cpp:282
 msgid "Options"
 msgstr "Opciones"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:374
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1044
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1048
 msgid "PNG image"
 msgstr "Imagen PNG"
 
@@ -6115,7 +6157,7 @@ msgid "Hex text"
 msgstr "Texto hex"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:379
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2300
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2302
 msgid "Whole sheet"
 msgstr "Hoja completa"
 
@@ -6136,7 +6178,7 @@ msgid "Save...##cg_exp_save"
 msgstr "Guardar...##cg_exp_save"
 
 #: src/ui-imgui/debugger/cg/cg_view_export.cpp:421
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1100
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1104
 msgid "Copied to the clipboard."
 msgstr "Copiado al portapapeles."
 
@@ -6146,7 +6188,7 @@ msgid "There are no characters to export."
 msgstr "No hay caracteres que exportar."
 
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:252
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1306
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1308
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:245
 msgid "The file is empty."
 msgstr "El archivo está vacío."
@@ -6203,7 +6245,7 @@ msgstr ""
 "El punto en %u, %u tiene el color #%06X; solo se permiten blanco y negro."
 
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:445
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1338
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1340
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:584
 msgid "Save characters"
 msgstr "Guardar caracteres"
@@ -6229,7 +6271,7 @@ msgid "From"
 msgstr "Desde"
 
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:480
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1005
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:596
 msgid "Count"
 msgstr "Cantidad"
@@ -6289,7 +6331,7 @@ msgid "Save...##cg_chars_save_ok"
 msgstr "Guardar...##cg_chars_save_ok"
 
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:656
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1140
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1142
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:416
 #, c-format
 msgid "The file is not a PNG image that can be read (%s)."
@@ -6300,9 +6342,9 @@ msgid "The characters already match the file."
 msgstr "Los caracteres ya coinciden con el archivo."
 
 #: src/ui-imgui/debugger/cg/cg_view_files.cpp:682
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1323
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1334
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1335
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1325
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1336
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1337
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:447
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:579
 msgid "Load characters"
@@ -6314,36 +6356,36 @@ msgstr "Cargar caracteres"
 msgid "Characters loaded: %u."
 msgstr "Caracteres cargados: %u."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:957
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:959
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:651
 msgid "Load Characters"
 msgstr "Cargar caracteres"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:994
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:996
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:731
 #: src/ui-imgui/debugger/membrowser/membrowser_window.cpp:1562
 #, c-format
 msgid "%u B"
 msgstr "%u B"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:997
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:999
 #, c-format
 msgid "%u x %u dots = %u characters"
 msgstr "%u x %u puntos = %u caracteres"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1005
 msgid "Read as"
 msgstr "Leer como"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1005
 msgid "Position"
 msgstr "Posición"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1005
 msgid "Take"
 msgstr "Tomar"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1003
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1005
 #: src/ui-imgui/debugger/dasm_window/dasm_window.cpp:633
 #: src/ui-imgui/debugger/membrowser/membrowser_fileio.cpp:598
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:624
@@ -6352,44 +6394,44 @@ msgstr "Tomar"
 msgid "To"
 msgstr "Hasta"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1008
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1010
 msgid "Raw file"
 msgstr "Archivo completo"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1008
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1010
 msgid "MZF body"
 msgstr "Cuerpo MZF"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1027
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1029
 #, c-format
 msgid "Load address 0x%04X, size 0x%04X, start 0x%04X"
 msgstr "Dirección de carga 0x%04X, tamaño 0x%04X, inicio 0x%04X"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1033
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1035
 msgid "Offset in body"
 msgstr "Desplazamiento en el cuerpo"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1074
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1076
 msgid "In file order"
 msgstr "En el orden del archivo"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1074
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1076
 msgid "By display code"
 msgstr "Por código de pantalla"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1114
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1116
 msgid "Preview: if the characters look mirrored, switch the bit order."
 msgstr ""
 "Vista previa: si los caracteres se ven reflejados, cambie el orden de bits."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1120
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1122
 #, c-format
 msgid "%u character will be loaded into %s - %s."
 msgid_plural "%u characters will be loaded into %s - %s."
 msgstr[0] "Se cargará %u carácter en %s - %s."
 msgstr[1] "Se cargarán %u caracteres en %s - %s."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1124
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1126
 #, c-format
 msgid ""
 "The data do not end on a character boundary; the last %u byte is not used."
@@ -6401,26 +6443,26 @@ msgstr[1] ""
 "Los datos no terminan en un límite de carácter; los últimos %u bytes no se "
 "usan."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1168
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1170
 msgid "Cancel##cg_chars_load_cancel"
 msgstr "Cancelar##cg_chars_load_cancel"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1169
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1171
 msgid "Load##cg_chars_load_ok"
 msgstr "Cargar##cg_chars_load_ok"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1295
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1297
 msgid "The file is larger than 4 MB."
 msgstr "El archivo supera los 4 MB."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1300
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1302
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:508
 #: src/ui-imgui/debugger/pcg/pcg_view_project.cpp:595
 msgid "Cannot read the file."
 msgstr "No se puede leer el archivo."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1364
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1365
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1366
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1367
 #: src/ui-imgui/debugger/cg/cg_view_rom.cpp:364
 #: src/ui-imgui/debugger/cg/cg_view_rom.cpp:367
 #: src/ui-imgui/debugger/cg/cg_view_rom.cpp:554
@@ -6429,12 +6471,12 @@ msgstr "No se puede leer el archivo."
 msgid "Save Failed"
 msgstr "Error al guardar"
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1365
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1367
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:740
 msgid "The character set could not be created."
 msgstr "No se pudo crear el juego de caracteres."
 
-#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1378
+#: src/ui-imgui/debugger/cg/cg_view_files.cpp:1380
 #: src/ui-imgui/debugger/pcg/pcg_view_files.cpp:755
 msgid "Load Failed"
 msgstr "Error al cargar"
@@ -6645,16 +6687,16 @@ msgstr ""
 "La capa PCG está activada; el mapa muestra solo la capa de texto (ver PCG "
 "Editor)."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:599
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:603
 msgid "Screen is in MZ-800 mode: there is no text on the screen."
 msgstr "La pantalla está en modo MZ-800: no hay texto en la pantalla."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:599
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1007
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:603
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1006
 msgid "Screen text is not available."
 msgstr "El texto de la pantalla no está disponible."
 
-#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:646
+#: src/ui-imgui/debugger/cg/cg_view_screen.cpp:650
 #, c-format
 msgid "x %u  y %u  %u:%02X"
 msgstr "x %u  y %u  %u:%02X"
@@ -6690,7 +6732,7 @@ msgstr "Dirección 0x%04X"
 msgid "On screen: %d"
 msgstr "En pantalla: %d"
 
-#: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:620
+#: src/ui-imgui/debugger/cg/cg_view_sheet.cpp:624
 #, c-format
 msgid "%s  x %u  y %u"
 msgstr "%s  x %u  y %u"
@@ -6731,9 +6773,9 @@ msgid "Source: %s"
 msgstr "Fuente: %s"
 
 #: src/ui-imgui/debugger/cg/cg_view_ui.cpp:492
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1118
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1117
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:568
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2383
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2385
 msgid "Frozen"
 msgstr "Congelado"
 
@@ -6748,43 +6790,43 @@ msgstr "Congelación"
 msgid "Freeze the view (F)"
 msgstr "Congelar la vista (F)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:502
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:501
 msgid "Export...##cg_export"
 msgstr "Exportar...##cg_export"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:502
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:501
 msgid "Save the characters as a PNG image, ASM source or hex text"
 msgstr "Guardar los caracteres como imagen PNG, código fuente ASM o texto hex"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:587
 #: src/ui-imgui/plotter/plotter_window.cpp:188
 msgid "Black"
 msgstr "Negro"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:587
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2089
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2091
 #: src/ui-imgui/plotter/plotter_window.cpp:191
 msgid "Blue"
 msgstr "Azul"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:587
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2089
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2091
 #: src/ui-imgui/plotter/plotter_window.cpp:189
 msgid "Red"
 msgstr "Rojo"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:587
 msgid "Magenta"
 msgstr "Magenta"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:587
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:251
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1173
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2089
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2091
 #: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:57
 #: src/ui-imgui/overlay/overlay_tab_display.cpp:268
 #: src/ui-imgui/plotter/plotter_window.cpp:190
@@ -6792,40 +6834,40 @@ msgstr "Magenta"
 msgid "Green"
 msgstr "Verde"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:587
 msgid "Cyan"
 msgstr "Cian"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:587
 msgid "Yellow"
 msgstr "Amarillo"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:588
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:587
 #: src/ui-imgui/mz700/devices/kp80/kp80_window.cpp:56
 msgid "White"
 msgstr "Blanco"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:661
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:660
 #: src/ui-imgui/debugger/heatmap/mhmap_window_grid.cpp:409
 #, c-format
 msgid "Region: %s"
 msgstr "Región: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:704
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:703
 msgid "Move by one byte (Ctrl+Left / Ctrl+Right)"
 msgstr "Mover un byte (Ctrl+Left / Ctrl+Right)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:705
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:704
 msgid "Move by one character"
 msgstr "Mover un carácter"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:713
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:712
 msgid "Which bit of a byte is the left dot of the character"
 msgstr "Qué bit de un byte es el punto izquierdo del carácter"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:797
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:835
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:952
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:796
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:834
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:951
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:821
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
@@ -6833,9 +6875,9 @@ msgstr "Qué bit de un byte es el punto izquierdo del carácter"
 msgid "Fit"
 msgstr "Ajustar"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:798
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:837
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:954
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:797
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:836
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:953
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:822
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:287
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:242
@@ -6844,87 +6886,87 @@ msgstr "Ajustar"
 msgid "Zoom: %s"
 msgstr "Zoom: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:802
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:801
 msgid "Grid##cg_cnv_grid"
 msgstr "Cuadrícula##cg_cnv_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:803
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:802
 #: src/ui-imgui/debugger/pcg/pcg_view_edit.cpp:827
 msgid "Lines between dots (from 6 px per dot)"
 msgstr "Líneas entre puntos (desde 6 px por punto)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:805
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:971
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:804
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:970
 #, c-format
 msgid "Ink: %s"
 msgstr "Tinta: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:808
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:975
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:807
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:974
 #, c-format
 msgid "Paper: %s"
 msgstr "Papel: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:835
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:952
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:834
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:951
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:285
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:240
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1161
 msgid "Fit width"
 msgstr "Ajustar al ancho"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:843
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:842
 msgid "Grid##cg_scr_grid"
 msgstr "Cuadrícula##cg_scr_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:845
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:844
 msgid "Lines between cells (from zoom 2x)"
 msgstr "Líneas entre celdas (desde zoom 2x)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:855
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:986
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:854
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:985
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1185
 msgid "Highlight:"
 msgstr "Resaltar:"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:858
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:857
 msgid "Selected characters##cg_scr_hl_sel"
 msgstr "Caracteres seleccionados##cg_scr_hl_sel"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:860
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:859
 msgid "Outline the cells that show a character selected on the sheet"
 msgstr "Contornear las celdas que muestran un carácter seleccionado en la hoja"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:916
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:915
 #, c-format
 msgid "Width: %s"
 msgstr "Ancho: %s"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:937
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:936
 msgid "Sets"
 msgstr "Juegos"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:939
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:938
 msgid "Stacked"
 msgstr "Apilados"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:939
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:938
 msgid "Side by side"
 msgstr "Lado a lado"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:960
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:959
 msgid "Grid##cg_grid"
 msgstr "Cuadrícula##cg_grid"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:961
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:960
 msgid "Lines between characters (from zoom 2x)"
 msgstr "Líneas entre caracteres (desde zoom 2x)"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:991
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:990
 msgid "Differs from reference##cg_hl_differs"
 msgstr "Distinto de la referencia##cg_hl_differs"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:995
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:994
 msgid ""
 "Dim characters that are the same as in the reference chosen on the Compare "
 "card"
@@ -6932,24 +6974,24 @@ msgstr ""
 "Atenuar los caracteres iguales a los de la referencia elegida en la tarjeta "
 "Comparar"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:998
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:997
 msgid "Changed##cg_hl_changed"
 msgstr "Cambiados##cg_hl_changed"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1000
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:999
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1193
 msgid "Mark characters changed in the last frames"
 msgstr "Marcar los caracteres cambiados en los últimos fotogramas"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1004
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1003
 msgid "Used on screen##cg_hl_used"
 msgstr "En pantalla##cg_hl_used"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1008
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1007
 msgid "Dim characters that are not on the screen"
 msgstr "Atenuar los caracteres que no están en la pantalla"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1050
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1049
 msgid ""
 "Screen is in MZ-800 mode: this memory holds picture data; editing changes "
 "the picture."
@@ -6957,13 +6999,13 @@ msgstr ""
 "La pantalla está en modo MZ-800: esta memoria contiene datos de imagen; "
 "editarla cambia la imagen."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1055
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1054
 msgid "PCG-700 display is off: the screen is drawn from the CG-ROM."
 msgstr ""
 "La visualización del PCG-700 está desactivada: la pantalla se dibuja desde "
 "la CG-ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1062
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1061
 msgid ""
 "The MZ-800 never draws from the CG-ROM. An edit shows on the screen after "
 "the CG-ROM is copied to the CG-RAM (cold start, or Copy to CG-RAM). Programs "
@@ -6973,11 +7015,11 @@ msgstr ""
 "después de copiar la CG-ROM a la CG-RAM (arranque en frío, o Copiar a la CG-"
 "RAM). Los programas leen la CG-ROM como datos."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1064
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1063
 msgid "Copy to CG-RAM##cg_notice_copy"
 msgstr "Copiar a la CG-RAM##cg_notice_copy"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1069
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1068
 msgid ""
 "PCG-700 display is on: codes 0x80 to 0xFF are drawn from the PCG-700 RAM, "
 "not from the CG-ROM."
@@ -6985,24 +7027,24 @@ msgstr ""
 "La visualización desde el PCG-700 está activada: los códigos 0x80 a 0xFF se "
 "dibujan desde la RAM del PCG-700, no desde la CG-ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1115
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1114
 #, c-format
 msgid "Blank: %u    Differs: %u    Changed: %u    Used: %u"
 msgstr "Vacíos: %u    Distintos: %u    Cambiados: %u    Usados: %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1117
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1116
 #, c-format
 msgid "Blank: %u    Differs: %u    Changed: %u"
 msgstr "Vacíos: %u    Distintos: %u    Cambiados: %u"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1118
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1117
 #: src/ui-imgui/debugger/heatmap/mhmap_window.cpp:1738
 #: src/ui-imgui/debugger/membrowser/membrowser_diff_window.cpp:706
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2383
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2385
 msgid "Live"
 msgstr "En vivo"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1124
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1123
 #, c-format
 msgid ""
 "The CG-ROM differs from the installed ROM (%s). The edit is lost when a ROM "
@@ -7012,11 +7054,11 @@ msgstr ""
 "vuelve a instalar una ROM o el emulador termina; guárdelo con CG-ROM > "
 "Guardar como ROM."
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1135
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1134
 msgid "CG-ROM modified"
 msgstr "CG-ROM modificada"
 
-#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1203
+#: src/ui-imgui/debugger/cg/cg_view_ui.cpp:1202
 msgid "Character Generator"
 msgstr "Character Generator"
 
@@ -7778,7 +7820,7 @@ msgid "Running, in the past"
 msgstr "En marcha, en el pasado"
 
 #: src/ui-imgui/debugger/dbgapi_helpers.cpp:388
-#: src/ui-imgui/debugger/debugger_window.cpp:326
+#: src/ui-imgui/debugger/debugger_window.cpp:336
 #: src/ui-imgui/version_check/imgui_version_check.cpp:348
 msgid "Running"
 msgstr "En ejecución"
@@ -7833,55 +7875,67 @@ msgstr "Depurador MZ-700 - Disassembly #1"
 msgid "MZ Debugger - Disassembly #1"
 msgstr "Depurador MZ - Disassembly #1"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:326
+#: src/ui-imgui/debugger/debugger_window.cpp:336
 msgid "Running at max speed"
 msgstr "En marcha a velocidad máxima"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:383
+#: src/ui-imgui/debugger/debugger_window.cpp:344
+msgid "Breakpoints window"
+msgstr "Ventana de breakpoints"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:345
+msgid "Memory Browser window"
+msgstr "Ventana del explorador de memoria"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:346
+msgid "Disassembler window"
+msgstr "Ventana del desensamblador"
+
+#: src/ui-imgui/debugger/debugger_window.cpp:403
 #, c-format
 msgid "In the past - changes in a pause ahead: %u"
 msgstr "En el pasado - cambios en una pausa por delante: %u"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:385
+#: src/ui-imgui/debugger/debugger_window.cpp:405
 #, c-format
 msgid "Replaying the history - frames to the end: %u"
 msgstr "Reproduciendo el historial - fotogramas hasta el final: %u"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:387
+#: src/ui-imgui/debugger/debugger_window.cpp:407
 msgid "In the past - at the end of the history"
 msgstr "En el pasado - al final del historial"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:389
+#: src/ui-imgui/debugger/debugger_window.cpp:409
 #, c-format
 msgid "In the past - frames to the end: %u (%llu T)"
 msgstr "En el pasado - fotogramas hasta el final: %u (%llu T)"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:391
+#: src/ui-imgui/debugger/debugger_window.cpp:411
 msgid ""
 "Going forward repeats them. Live keyboard and joystick input is ignored."
 msgstr "Avanzar los repite. El teclado y el joystick en vivo se ignoran."
 
-#: src/ui-imgui/debugger/debugger_window.cpp:392
+#: src/ui-imgui/debugger/debugger_window.cpp:412
 msgid "Live keyboard and joystick input is ignored."
 msgstr "Se ignora la entrada en vivo del teclado y del joystick."
 
-#: src/ui-imgui/debugger/debugger_window.cpp:393
+#: src/ui-imgui/debugger/debugger_window.cpp:413
 #: src/ui-imgui/topmenu/replay_window.cpp:391
 #: src/ui-imgui/topmenu/replay_window.cpp:395
 msgid "Go to end"
 msgstr "Ir al final"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:394
+#: src/ui-imgui/debugger/debugger_window.cpp:414
 #: src/ui-imgui/topmenu/replay_window.cpp:391
 #: src/ui-imgui/topmenu/replay_window.cpp:403
 msgid "Resume live here"
 msgstr "Seguir en vivo desde aquí"
 
-#: src/ui-imgui/debugger/debugger_window.cpp:481
+#: src/ui-imgui/debugger/debugger_window.cpp:501
 msgid "Go back to the end of the history and stay paused there."
 msgstr "Vuelve al final del historial y se queda allí en pausa."
 
-#: src/ui-imgui/debugger/debugger_window.cpp:491
+#: src/ui-imgui/debugger/debugger_window.cpp:510
 msgid ""
 "Drop the history after this point and go on live from here (any change of "
 "the machine does the same)."
@@ -9588,7 +9642,7 @@ msgid "Scroll offset"
 msgstr "Offset de scroll"
 
 #: src/ui-imgui/debugger/gdg_window_mz800.cpp:369
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
 msgid "Index"
 msgstr "Índice"
 
@@ -10278,123 +10332,111 @@ msgstr "Memext"
 msgid "Offset: 0x%0*X (%u)"
 msgstr "Desplazamiento: 0x%0*X (%u)"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:123
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:125
 msgid ""
 "Step Out needs the call stack: switch on Record in the Callstack window."
 msgstr ""
 "Salir de necesita la pila de llamadas: active Record en la ventana Callstack."
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:126
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:128
 msgid "Step Out: there is no routine to leave (the call stack is empty)."
 msgstr ""
 "Salir de: no hay ninguna rutina de la que salir (la pila de llamadas está "
 "vacía)."
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:139
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:141
 msgid "Reverse Continue: no breakpoint is enabled."
 msgstr "Continuar hacia atrás: no hay ningún breakpoint activado."
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:236
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:238
 msgid "Continue"
 msgstr "Continuar"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:237
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:239
 msgid "Continue emulation"
 msgstr "Continuar emulación"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:244
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:246
 #: src/ui-imgui/overlay/overlay_actions.cpp:1268
 msgid "Pause emulation"
 msgstr "Pausar emulación"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:254
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:256
 msgid "Step Over"
 msgstr "Saltar sobre"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:255
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:257
 msgid "Step over CALL/RST/block instructions"
 msgstr "Saltar sobre instrucciones CALL/RST/bloque"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:261
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:263
 msgid "Step Into"
 msgstr "Entrar en"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:262
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:264
 msgid "Execute single instruction"
 msgstr "Ejecutar una sola instrucción"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:269
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:271
 msgid "Run until the current routine returns"
 msgstr "Ejecutar hasta que vuelva la rutina actual"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:277
 #: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:279
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:281
 msgid "Run to cursor address"
 msgstr "Ejecutar hasta la dirección del cursor"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:277
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:279
 msgid "disabled: cursor is at current PC"
 msgstr "deshabilitado: el cursor está en el PC actual"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:280
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:282
 msgid "Run to Cursor"
 msgstr "Ejecutar hasta el cursor"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:298
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:300
 msgid "Step Back"
 msgstr "Paso atrás"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:299
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:301
 msgid "Undo the last instruction step"
 msgstr "Deshacer el último paso de instrucción"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:309
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:311
 msgid "More backward commands"
 msgstr "Más órdenes hacia atrás"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:316
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:318
 msgid "Reverse Continue"
 msgstr "Continuar hacia atrás"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:317
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:319
 msgid "Run back to the last breakpoint hit"
 msgstr "Retroceder hasta el último breakpoint alcanzado"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:318
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:320
 msgid "Step Back Over"
 msgstr "Retroceder sobre"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:320
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:322
 msgid "Step back over the call, DJNZ or block instruction"
 msgstr "Retroceder sobre la llamada, DJNZ o instrucción de bloque"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:321
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:323
 msgid "Step Back Out"
 msgstr "Volver a la llamada"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:323
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:325
 msgid "Go back to the call of the current routine"
 msgstr "Volver a la llamada de la rutina actual"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:324
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:326
 msgid "Run Back to Cursor"
 msgstr "Retroceder hasta el cursor"
 
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:326
+#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:328
 msgid "Go back to the last pass of the cursor address"
 msgstr "Volver al último paso por la dirección del cursor"
-
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:336
-msgid "Breakpoints window"
-msgstr "Ventana de breakpoints"
-
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:340
-msgid "Memory Browser window"
-msgstr "Ventana del explorador de memoria"
-
-#: src/ui-imgui/debugger/iconbar/dbg_iconbar.cpp:344
-msgid "Disassembler window"
-msgstr "Ventana del desensamblador"
 
 #: src/ui-imgui/debugger/ide8_window.cpp:122
 msgid "Selected drive"
@@ -11774,7 +11816,7 @@ msgid "Disassembly #%d"
 msgstr "Disassembly #%d"
 
 #: src/ui-imgui/debugger/ioview/io_window.cpp:2438
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4207
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4206
 msgid "Add to bookmarks"
 msgstr "Añadir a marcadores"
 
@@ -12009,7 +12051,7 @@ msgstr "Añadir anotación"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_annot_dialog.cpp:159
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:298
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
 msgid "Text"
 msgstr "Texto"
 
@@ -13086,7 +13128,7 @@ msgstr "Planos físicos"
 
 #: src/ui-imgui/debugger/membrowser/membrowser_regions.cpp:558
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:298
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
 #: src/ui-imgui/debugger/ramlog_window/ramlog_window.cpp:153
 #: src/ui-imgui/mz700/devices/pcg700/pcg700_ui.cpp:45
 msgid "PCG"
@@ -14705,7 +14747,7 @@ msgstr "Máquina"
 #: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:302
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:254
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1176
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1951
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1953
 msgid "Identity"
 msgstr "Identidad"
 
@@ -15035,48 +15077,48 @@ msgstr ""
 "Se detiene cuando la CPU de la máquina escribe en cualquiera de los 24 bytes "
 "del carácter con un plano PCG mapeado."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:612
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:616
 msgid "The project has no screen."
 msgstr "El proyecto no tiene pantalla."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:636
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:640
 #, c-format
 msgid "x %u  y %u"
 msgstr "x %u  y %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:641
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
 msgid "Priority"
 msgstr "Prioridad"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:645
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:649
 #, c-format
 msgid "0x%02X, set %u"
 msgstr "0x%02X, juego %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:646
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:650
 #, c-format
 msgid "fg %u, bg %u"
 msgstr "primer plano %u, fondo %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:649
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:653
 msgid "PCG layer off"
 msgstr "Capa PCG desactivada"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:649
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:653
 msgid "PCG over text"
 msgstr "PCG sobre el texto"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:649
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:653
 msgid "Text over PCG"
 msgstr "Texto sobre PCG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:768
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1222
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:776
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1226
 #, c-format
 msgid "x %u  y %u  PCG 0x%03X"
 msgstr "x %u  y %u  PCG 0x%03X"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:769
+#: src/ui-imgui/debugger/pcg/pcg_view_screen.cpp:777
 #, c-format
 msgid "x %u  y %u  PCG off"
 msgstr "x %u  y %u  PCG desactivado"
@@ -15129,7 +15171,7 @@ msgid "Move down##pcg_spr_ctx_down"
 msgstr "Mover abajo##pcg_spr_ctx_down"
 
 #: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:465
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1171
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1175
 #, c-format
 msgid "%u x %u"
 msgstr "%u x %u"
@@ -15146,164 +15188,164 @@ msgstr "Duplicar"
 msgid "Delete..."
 msgstr "Eliminar..."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:668
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:672
 #, c-format
 msgid "Cell %d, %d: 0x%03X"
 msgstr "Celda %d, %d: 0x%03X"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:669
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:673
 #, c-format
 msgid "Cell %d, %d: empty"
 msgstr "Celda %d, %d: vacía"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:695
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1175
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:699
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1179
 msgid "No sprite selected."
 msgstr "No hay ningún sprite seleccionado."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:739
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:743
 msgid "Put character##pcg_spr_put"
 msgstr "Poner carácter##pcg_spr_put"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:742
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:746
 msgid "Put the active character of the sheet into the cell (Enter)"
 msgstr "Poner el carácter activo de la hoja en la celda (Enter)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:744
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:748
 msgid "Clear cell##pcg_spr_clear"
 msgstr "Vaciar celda##pcg_spr_clear"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:746
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:750
 msgid "Empty the cell (Delete)"
 msgstr "Vaciar la celda (Delete)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:762
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:766
 msgid "New Sprite"
 msgstr "Nuevo sprite"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:780
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:784
 #: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:913
 msgid "Width"
 msgstr "Ancho"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:780
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:784
 msgid "Height"
 msgstr "Alto"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:785
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:789
 msgid "1 to 31 bytes, no control characters."
 msgstr "De 1 a 31 bytes, sin caracteres de control."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:794
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:798
 msgid "Cancel##pcg_spr_new_cancel"
 msgstr "Cancelar##pcg_spr_new_cancel"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:795
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:799
 msgid "Create##pcg_spr_new_create"
 msgstr "Crear##pcg_spr_new_create"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:825
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:829
 #, c-format
 msgid "Delete the sprite %s?"
 msgstr "¿Eliminar el sprite %s?"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:826
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:830
 msgid "Delete Sprite"
 msgstr "Eliminar sprite"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:826
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:830
 msgid "Delete##pcg_spr_del_ok"
 msgstr "Eliminar##pcg_spr_del_ok"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:953
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2266
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:957
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2268
 msgid "Export PCG characters"
 msgstr "Exportar caracteres PCG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:983
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:987
 msgid "There is nothing to export."
 msgstr "No hay nada que exportar."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1004
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1008
 msgid "Export"
 msgstr "Exportar"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1028
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1032
 #, c-format
 msgid "%u character of the selection"
 msgid_plural "%u characters of the selection"
 msgstr[0] "%u carácter de la selección"
 msgstr[1] "%u caracteres de la selección"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1030
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1034
 #, c-format
 msgid "Sprite %s, %u x %u cells"
 msgstr "Sprite %s, %u x %u celdas"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1044
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1048
 msgid "ASM by character"
 msgstr "ASM por carácter"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1044
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1048
 msgid "ASM by plane"
 msgstr "ASM por plano"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1044
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1048
 msgid "Hex (24 bytes per character)"
 msgstr "Hex (24 bytes por carácter)"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1056
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1060
 #, c-format
 msgid "Label in the source: %s"
 msgstr "Etiqueta en el código fuente: %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1060
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1064
 msgid "Include cell map##pcg_txe_map"
 msgstr "Incluir el mapa de celdas##pcg_txe_map"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1069
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1073
 msgid "Grid##pcg_txe_grid"
 msgstr "Cuadrícula##pcg_txe_grid"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1071
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1075
 msgid "Transparent background##pcg_txe_transp"
 msgstr "Fondo transparente##pcg_txe_transp"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1072
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1076
 msgid "Without it, transparent dots and empty cells are black."
 msgstr ""
 "Sin esta opción, los puntos transparentes y las celdas vacías son negros."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1078
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1082
 msgid "Cancel##pcg_txe_cancel"
 msgstr "Cancelar##pcg_txe_cancel"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1079
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1083
 msgid "Copy##pcg_txe_copy"
 msgstr "Copiar##pcg_txe_copy"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1080
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1084
 msgid "Save...##pcg_txe_save"
 msgstr "Guardar...##pcg_txe_save"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1172
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1176
 msgid "Sprite"
 msgstr "Sprite"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1183
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1187
 #, c-format
 msgid "%u x %u cells"
 msgstr "%u x %u celdas"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1195
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1199
 msgid "Export...##pcg_spr_export"
 msgstr "Exportar...##pcg_spr_export"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1197
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1201
 msgid "Export the sprite as assembler source, hex or a PNG image"
 msgstr "Exportar el sprite como código fuente de ensamblador, hex o imagen PNG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1223
+#: src/ui-imgui/debugger/pcg/pcg_view_sprites.cpp:1227
 #, c-format
 msgid "x %u  y %u  empty"
 msgstr "x %u  y %u  vacía"
@@ -15568,41 +15610,41 @@ msgid_plural "On screen: %u cells"
 msgstr[0] "En pantalla: %u celda"
 msgstr[1] "En pantalla: %u celdas"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1701
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1703
 #, c-format
 msgid "Section %u of %u: from 0x%03X, %s"
 msgstr "Sección %u de %u: desde 0x%03X, %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1907
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1909
 msgid "Copy bytes##pcg_copy_bytes"
 msgstr "Copiar bytes##pcg_copy_bytes"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1914
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1916
 msgid "Show in Memory Browser##pcg_show_mb"
 msgstr "Mostrar en Memory Browser##pcg_show_mb"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1921
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1923
 msgid "New sprite from selection##pcg_sel_new_sprite"
 msgstr "Nuevo sprite desde la selección##pcg_sel_new_sprite"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1924
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1926
 msgid "Selection is larger than 40 x 25."
 msgstr "La selección es mayor que 40 x 25."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1925
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1927
 msgid "Make a sprite from the selected positions"
 msgstr "Crear un sprite a partir de las posiciones seleccionadas"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1928
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1930
 msgid "Export...##pcg_sel_export"
 msgstr "Exportar...##pcg_sel_export"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1935
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1937
 msgid "Export the selected characters as assembler source or hex"
 msgstr ""
 "Exportar los caracteres seleccionados como código fuente de ensamblador o hex"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1979
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1981
 #, c-format
 msgid ""
 "Entry %d -> color %u\n"
@@ -15611,70 +15653,70 @@ msgstr ""
 "Entrada %d -> color %u\n"
 "RGB 0x%06X"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1980
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:1982
 msgid "PCG dots with index 0 are transparent."
 msgstr "Los puntos PCG con índice 0 son transparentes."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2009
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2011
 msgid "Section"
 msgstr "Sección"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2063
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2065
 #, c-format
 msgid "%u cell"
 msgid_plural "%u cells"
 msgstr[0] "%u celda"
 msgstr[1] "%u celdas"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2075
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2077
 #, c-format
 msgid "%u of %u, %s"
 msgstr "%u de %u, %s"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2086
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2088
 msgid "Plane"
 msgstr "Plano"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2281
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2283
 msgid "Export PNG"
 msgstr "Exportar PNG"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2308
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2310
 msgid "Grid##pcg_exp_grid"
 msgstr "Cuadrícula##pcg_exp_grid"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2310
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2312
 msgid "Transparent background##pcg_exp_transp"
 msgstr "Fondo transparente##pcg_exp_transp"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2311
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2313
 msgid "Without it, transparent dots and empty places are black."
 msgstr ""
 "Sin esta opción, los puntos transparentes y los huecos vacíos son negros."
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2315
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2317
 msgid "Cancel##pcg_exp_cancel"
 msgstr "Cancelar##pcg_exp_cancel"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2316
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2318
 msgid "Save...##pcg_exp_save"
 msgstr "Guardar...##pcg_exp_save"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2381
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2383
 #, c-format
 msgid "Defined: %u    Used: %u    Changed: %u"
 msgstr "Definidos: %u    Usados: %u    Cambiados: %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2383
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2385
 msgid "Project"
 msgstr "Proyecto"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2418
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2420
 #, c-format
 msgid "0x%03X  x %u  y %u"
 msgstr "0x%03X  x %u  y %u"
 
-#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2471
+#: src/ui-imgui/debugger/pcg/pcg_view_ui.cpp:2473
 msgid "PCG Editor"
 msgstr "PCG Editor"
 
@@ -16736,7 +16778,7 @@ msgid "Virtual"
 msgstr "Virtual"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:221
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:413
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:457
 #: src/ui-imgui/topmenu/devices/menu_unicard.cpp:647
 msgid "Unicard"
 msgstr "Unicard"
@@ -16789,7 +16831,7 @@ msgstr "Posición del cabezal (bytes)"
 
 #: src/ui-imgui/debugger/qdisk_window.cpp:361
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:299
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:535
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:596
 msgid "Storage mode"
 msgstr "Modo de almacenamiento"
 
@@ -18523,14 +18565,14 @@ msgstr "Clic derecho para el menú contextual."
 msgid "Address or symbol"
 msgstr "Dirección o símbolo"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3057
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3056
 msgid ""
 "Not a hex address or a known symbol name. Hex: 1234, 0x1234, 1234h or #1234."
 msgstr ""
 "No es una dirección hex ni un nombre de símbolo conocido. Hex: 1234, 0x1234, "
 "1234h o #1234."
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3058
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3057
 msgid ""
 "Address (hex: 1234, 0x1234, 1234h or #1234) or symbol name. Enter shows it "
 "at the top of the listing."
@@ -18538,11 +18580,11 @@ msgstr ""
 "Dirección (hex: 1234, 0x1234, 1234h o #1234) o nombre de símbolo. Intro la "
 "muestra arriba en el listado."
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3065
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3064
 msgid "Follow PC"
 msgstr "Seguir PC"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3066
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3065
 msgid ""
 "Keep the program counter (PC) at the top of the listing. Clicking a row or "
 "jumping to an address while the emulation runs switches it off; holding the "
@@ -18552,11 +18594,11 @@ msgstr ""
 "fila o un salto a una dirección con la emulación en marcha lo desactiva; el "
 "deslizador de direcciones sostenido tiene prioridad."
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3083
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3082
 msgid "T-states"
 msgstr "T-states"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3084
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3083
 msgid ""
 "Show the T-states column: clock cycles of the instruction (taken/not taken "
 "for conditional ones)."
@@ -18564,116 +18606,116 @@ msgstr ""
 "Muestra la columna T-states: ciclos de reloj de la instrucción (tomado/no "
 "tomado en las condicionales)."
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3858
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3857
 msgid "Set Breakpoint"
 msgstr "Establecer breakpoint"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3871
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3870
 msgid "Remove Breakpoint"
 msgstr "Quitar breakpoint"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3878
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3877
 msgid "Disable Breakpoint"
 msgstr "Deshabilitar breakpoint"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3883
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3882
 msgid "Enable Breakpoint"
 msgstr "Habilitar breakpoint"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3888
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3887
 msgid "Edit Breakpoint..."
 msgstr "Editar breakpoint..."
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3904
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3903
 #, c-format
 msgid "Show %d Breakpoints at 0x%04X in BP List"
 msgstr "Mostrar %d breakpoints en 0x%04X en la lista BP"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3913
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3912
 msgid "Quick action on..."
 msgstr "Acción rápida en..."
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3933
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3932
 msgid "Disable"
 msgstr "Deshabilitar"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3938
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3937
 msgid "Enable"
 msgstr "Habilitar"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3944
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3943
 msgid "Edit..."
 msgstr "Editar..."
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3949
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3948
 msgid "Remove"
 msgstr "Quitar"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3963
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3962
 msgid "Disable all at this address"
 msgstr "Deshabilitar todos en esta dirección"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3972
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3971
 msgid "Enable all at this address"
 msgstr "Habilitar todos en esta dirección"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3981
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3980
 msgid "Add another Execution Breakpoint"
 msgstr "Añadir otro breakpoint de ejecución"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3992
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:3991
 msgid "Set as PC"
 msgstr "Establecer como PC"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4024
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4023
 msgid "Focus To..."
 msgstr "Enfocar en..."
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4036
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4035
 msgid "Focus to PC"
 msgstr "Enfocar en PC"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4052
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4051
 msgid "Focus to register"
 msgstr "Enfocar en registro"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4158
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4157
 msgid "Show in"
 msgstr "Mostrar en"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4168
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4167
 msgid "Disassembly #1"
 msgstr "Disassembly #1"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4176
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4175
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:113
 #: src/ui-imgui/topmenu/menu_debugger.cpp:177
 #: src/ui-imgui/topmenu/menu_debugger.cpp:476
 msgid "Disassembly #2"
 msgstr "Disassembly #2"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4177
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4176
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:114
 #: src/ui-imgui/topmenu/menu_debugger.cpp:182
 #: src/ui-imgui/topmenu/menu_debugger.cpp:481
 msgid "Disassembly #3"
 msgstr "Disassembly #3"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4178
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4177
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:115
 #: src/ui-imgui/topmenu/menu_debugger.cpp:187
 #: src/ui-imgui/topmenu/menu_debugger.cpp:486
 msgid "Disassembly #4"
 msgstr "Disassembly #4"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4179
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4178
 #: src/ui-imgui/debugger/sections/dbg_extra_disasm.cpp:116
 #: src/ui-imgui/topmenu/menu_debugger.cpp:192
 #: src/ui-imgui/topmenu/menu_debugger.cpp:491
 msgid "Disassembly #5"
 msgstr "Disassembly #5"
 
-#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4225
+#: src/ui-imgui/debugger/sections/dbg_disassembled.cpp:4224
 msgid "Edit row"
 msgstr "Editar fila"
 
@@ -21140,7 +21182,7 @@ msgstr ""
 #: src/ui-imgui/devices/media_exit_dialog.cpp:269
 #: src/ui-imgui/devices/media_unsaved_dialog.cpp:69
 #: src/ui-imgui/overlay/overlay_tab_media.cpp:821
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:362
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:406
 msgid "Quick Disk"
 msgstr "Quick Disk"
 
@@ -22843,17 +22885,17 @@ msgid "Replay Control..."
 msgstr "Control del replay..."
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:376
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:341
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:385
 msgid "The Quick Disk is set to a mapped directory."
 msgstr "Quick Disk está configurado como directorio asignado."
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:376
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:341
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:385
 msgid "The Quick Disk is set to a disk image."
 msgstr "Quick Disk está configurado como imagen de disco."
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:437
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:330
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:374
 #, c-format
 msgid ""
 "Still checking whether the file exists. Try again in a moment:\n"
@@ -22863,7 +22905,7 @@ msgstr ""
 "%s"
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:443
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:336
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:380
 #, c-format
 msgid ""
 "The file no longer exists and was removed from the recent media:\n"
@@ -22874,7 +22916,7 @@ msgstr ""
 
 #: src/ui-imgui/overlay/overlay_insert_sheet.cpp:450
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:245
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:325
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:369
 #, c-format
 msgid ""
 "The file path is too long:\n"
@@ -24143,17 +24185,17 @@ msgid "Read-only (FS write-protected)"
 msgstr "Solo lectura (archivo protegido contra escritura)"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:317
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:557
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:618
 msgid "Cached (sync at reset/umount/exit)"
 msgstr "Cached (sync al reset/desmontar/salir)"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:322
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:562
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:623
 msgid "Direct (write-through to file)"
 msgstr "Direct (escritura directa al archivo)"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:327
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:567
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:628
 msgid "Discard changes (in-RAM, no sync)"
 msgstr "Discard (solo en RAM, sin sincronización)"
 
@@ -24207,7 +24249,7 @@ msgstr "Controlador FD"
 
 #: src/ui-imgui/topmenu/devices/menu_fdcontroller.cpp:449
 #: src/ui-imgui/topmenu/devices/menu_memext.cpp:64
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:364
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:408
 #: src/ui-imgui/topmenu/devices/menu_ramdisk.cpp:90
 msgid "Not Connected"
 msgstr "No conectado"
@@ -24415,27 +24457,27 @@ msgstr "QD: cambios sin guardar en RAM"
 msgid "Quick Disk is in Discard mode and has unsaved RAM changes."
 msgstr "Quick Disk está en modo Discard y tiene cambios sin guardar en RAM."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:204
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:213
 msgid "Create new QD image"
 msgstr "Crear nueva imagen QD"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:204
-msgid "qdimage.mzq"
-msgstr "qdimage.mzq"
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:246
+msgid "Save copy of QD image"
+msgstr "Guardar copia de la imagen QD"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:288
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:332
 msgid "Managed by the Unicard card: the loader image is read-only (Cached)."
 msgstr ""
 "Gestionado por la tarjeta Unicard: la imagen del cargador es de solo lectura "
 "(Cached)."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:290
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:334
 msgid "Managed by the Unicard card: it writes to this image directly (Direct)."
 msgstr ""
 "Gestionado por la tarjeta Unicard: escribe directamente en esta imagen "
 "(Direct)."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:292
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:336
 msgid ""
 "Managed by the Unicard card: read-only SD card, changes stay in memory only "
 "(Discard)."
@@ -24443,97 +24485,121 @@ msgstr ""
 "Gestionado por la tarjeta Unicard: tarjeta SD de solo lectura, los cambios "
 "se quedan solo en memoria (Discard)."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:293
-msgid ""
-"Managed by the Unicard card: a QDF image from qd.cfg is held read-only in "
-"memory (Cached)."
-msgstr ""
-"Gestionado por la tarjeta Unicard: una imagen QDF de qd.cfg se mantiene en "
-"memoria en solo lectura (Cached)."
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:337
+msgid "Managed by the Unicard card: the image is held in memory (Cached)."
+msgstr "Gestionado por la tarjeta Unicard: la imagen se mantiene en memoria (Cached)."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:369
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:413
 msgid "MZ 1F11"
 msgstr "MZ 1F11"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:374
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:418
 msgid "Virtual - Mapped Directory"
 msgstr "Virtual - Directorio mapeado"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:388
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:432
 msgid "Unicard Boot Loader"
 msgstr "Cargador de arranque Unicard"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:401
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:445
 msgid "Empty"
 msgstr "Vacío"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:405
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:449
 msgid "image"
 msgstr "imagen"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:409
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:453
 msgid "directory"
 msgstr "directorio"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:416
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:460
 msgid "QD Drive"
 msgstr "Unidad QD"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:419
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:463
 #, c-format
 msgid " (%s)"
 msgstr " (%s)"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:430
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:474
 msgid "Dir"
 msgstr "Dir"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:437
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:481
 #, c-format
 msgid "%s: %s..."
 msgstr "%s: %s..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:441
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:485
 #, c-format
 msgid "%s: %s"
 msgstr "%s: %s"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:451
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:495
 msgid "Mount Image..."
 msgstr "Montar imagen..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:451
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:495
 msgid "Mount Directory..."
 msgstr "Montar directorio..."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:465
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:509
 msgid "Unmount"
 msgstr "Desmontar"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:484
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:528
 msgid "Write Protected"
 msgstr "Protegido contra escritura"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:500
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:544
 msgid "    [FS R/O]"
 msgstr "    [FS R/O]"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:504
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:548
 msgid ""
 "File on disk is not writable - effective R/O regardless of user setting."
 msgstr ""
 "El archivo en disco no es escribible - efectivamente solo lectura "
 "independientemente del ajuste del usuario."
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:517
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:561
 msgid "Save now"
 msgstr "Guardar ahora"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:581
-msgid "Create New Image..."
-msgstr "Crear nueva imagen..."
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:570
+msgid "Save Copy As"
+msgstr "Guardar copia como"
 
-#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:589
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:572
+msgid "MZQ Image..."
+msgstr "Imagen MZQ..."
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:576
+msgid "QDF Image..."
+msgstr "Imagen QDF..."
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:646
+msgid "Create New Image"
+msgstr "Crear nueva imagen"
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:648
+msgid "Formatted MZQ..."
+msgstr "MZQ formateada..."
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:652
+msgid "Blank MZQ..."
+msgstr "MZQ vacía..."
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:656
+msgid "Formatted QDF..."
+msgstr "QDF formateada..."
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:660
+msgid "Blank QDF..."
+msgstr "QDF vacía..."
+
+#: src/ui-imgui/topmenu/devices/menu_qdisk.cpp:670
 msgid "QDisk State (debugger)..."
 msgstr "Estado QDisk (depurador)..."
 
@@ -26143,19 +26209,19 @@ msgstr "Deseleccionar todas las filas mostradas."
 msgid "Select all shown rows."
 msgstr "Seleccionar todas las filas mostradas."
 
-#: src/ui-imgui/uikit/ui_table_tool.cpp:1781
+#: src/ui-imgui/uikit/ui_table_tool.cpp:1878
 msgid "OK##ui_modal_ok"
 msgstr "OK##ui_modal_ok"
 
-#: src/ui-imgui/uikit/ui_table_tool.cpp:1809
+#: src/ui-imgui/uikit/ui_table_tool.cpp:1906
 msgid "Cancel##ui_modal_cancel"
 msgstr "Cancelar##ui_modal_cancel"
 
-#: src/ui-imgui/uikit/ui_table_tool.cpp:2110
+#: src/ui-imgui/uikit/ui_table_tool.cpp:2207
 msgid "Follow##ui_follow"
 msgstr "Seguir##ui_follow"
 
-#: src/ui-imgui/uikit/ui_table_tool.cpp:2111
+#: src/ui-imgui/uikit/ui_table_tool.cpp:2208
 msgid "Keep the table at the newest row. Scrolling up switches it off."
 msgstr ""
 "Mantiene la tabla en la fila más reciente. Desplazarse hacia arriba lo "
@@ -26665,6 +26731,13 @@ msgstr "Teclado virtual MZ-1500"
 #: src/ui-imgui/vkbd_window.cpp:270
 msgid "MZ-800 Virtual Keyboard"
 msgstr "Teclado virtual MZ-800"
+
+
+#~ msgid "qdimage.mzq"
+#~ msgstr "qdimage.mzq"
+
+#~ msgid "Create New Image..."
+#~ msgstr "Crear nueva imagen..."
 
 #~ msgid ""
 #~ "A ROM disk cartridge with your image file (read only); without a file you "

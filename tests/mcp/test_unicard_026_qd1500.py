@@ -16,7 +16,12 @@ Běh přes MCP pipe (vlastní INI, ``--no-save-ini``, dočasný kořen SD):
      vestavěná mechanika (``get_periph_qd``) beze změny;
   2  snapshot uprostřed čtení: po ``snapshot_load`` čte 74h znovu týž bajt;
   3  bez karty (druhý běh, ``connected = 0``): 74h až 77h nikdo nedekóduje,
-     IN A,(75h) vrátí ducha sběrnice jako nikým nedekódovaný port 71h.
+     IN A,(75h) vrátí ducha sběrnice jako nikým nedekódovaný port 71h;
+  4  obraz QDF (``qd.cfg`` míří na ``/CARD.QDF``; rozšíření emulátoru,
+     firmware karty QDF nezná, etapa E4b qd-lib): stopa za hlavičkou 16 B,
+     data A = první bajt stopy, zápis (vysílač s RTS, A5h) skončí ve stopě
+     blízko začátku, hlavička a délka souboru beze změny; snapshot
+     uprostřed čtení jako v bodě 2.
 
 Na kódu před E9c (``9a10c0bd``) selže bod 1: porty 74h až 77h byly volné.
 Výstup anglicky. Exit code: 0 = PASS, 1 = FAIL, 77 = SKIP (chybí mz1500emu).
@@ -119,6 +124,39 @@ def run(exe, tmp):
         _run_prog(emu, "F3" "DB74" "321140" "18FE")
         again = _ram(emu, 0x4011, 1)[0]
         check(again == first, f"2 after snapshot_load 74h reads the same byte again ({again:02X}h)")
+    finally:
+        emu.close()
+
+    # 4: obraz QDF jako stopa ve druhé mechanice
+    trk = bytes([0x55, 0xAA]) * 40960
+    (sd / "CARD.QDF").write_bytes(b"-QD format-" + bytes([0xFF] * 5) + trk)
+    (sd / "unicard" / "qd.cfg").write_text("/CARD.QDF", encoding="ascii")
+    emu = _start(exe, tmp, "cfg4", 1)
+    try:
+        # motor; IN A,(76h); LD (4000h),A; IN A,(74h); LD (4001h),A;
+        # vysílač s RTS (WR5 A = 0Ah); A5h na 74h; motor vypnout; JR $
+        _run_prog(emu, "F3" + _MOTOR_ON + "DB76" "320040" "DB74" "320140"
+                  "3E05" "D376" "3E0A" "D376" "3EA5" "D374"
+                  "3E05" "D377" "AF" "D377" "18FE")
+        out = _ram(emu, 0x4000, 2)
+        check(out[0] & 0x08, f"4 RR0 of channel A reports the QDF disk (DCD) ({out[0]:02X}h)")
+        check(out[1] == trk[0], f"4 data A at 74h reads the first track byte of CARD.QDF ({out[1]:02X}h)")
+        img = (sd / "CARD.QDF").read_bytes()
+        check(len(img) == 16 + len(trk) and img[:16] == b"-QD format-" + bytes([0xFF] * 5),
+              "4 CARD.QDF keeps its header and length")
+        pos = img.find(b"\xA5", 16)
+        check(17 <= pos < 16 + 64, f"4 the byte written through 74h is near the track start (offset {pos - 16})")
+
+        # snapshot uprostřed čtení
+        _run_prog(emu, "F3" + _MOTOR_ON + "DB74" "320040" "18FE")
+        snap = tmp / "qd74qdf.mzs"
+        emu.call("snapshot_save", {"path": str(snap), "description": "card QDF at 74h"})
+        _run_prog(emu, "F3" "DB74" "321040" "18FE")
+        first = _ram(emu, 0x4010, 1)[0]
+        emu.call("snapshot_load", {"path": str(snap)})
+        _run_prog(emu, "F3" "DB74" "321140" "18FE")
+        again = _ram(emu, 0x4011, 1)[0]
+        check(again == first, f"4 after snapshot_load 74h reads the same track byte again ({first:02X}h, {again:02X}h)")
     finally:
         emu.close()
 

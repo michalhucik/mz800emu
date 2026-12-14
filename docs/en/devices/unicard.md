@@ -181,6 +181,13 @@ the MOUNT command. The emulator inserts them into its own devices:
 | 5 | `qd.cfg` | the Quick Disk (0.37, and 0.26 on the MZ-700); on the MZ-1500 a second Quick Disk drive at ports 74h to 77h beside the built-in one; the card's image is inserted again after every reset |
 | 6, 7 | `emm.cfg`, `sasi.cfg` | the emulator has none; MOUNT only writes the cfg file and reports whether the image exists |
 
+The Quick Disk image in `qd.cfg` can be MZQ or QDF (in both drives, on
+the MZ-1500 also in the second one). The firmware of the real card does
+not know the QDF format; a QDF image is an **emulator extension**. The
+card handles it like an MZQ (writes go straight to the image on the SD
+card), the emulator reads and writes it as a track, see
+[qdisk.md](qdisk.md), section MZQ and QDF images.
+
 Where the card has no image, the device stays as the user set it. The card's
 images do not change the settings in the INI. The second Quick Disk drive on
 the MZ-1500 belongs to the card only: without an image or without the card

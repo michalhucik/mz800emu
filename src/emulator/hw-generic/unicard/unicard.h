@@ -479,7 +479,10 @@ extern "C" {
     /**
      * @brief Nese `mzfloader.mzq` zavaděč daného jména?
      *
-     * Porovnává jméno v hlavičce MZF uvnitř MZQ (bajty 16 až 31, do 0Dh).
+     * Soubor se rozebere knihovnou qd jako obraz MZQ (qd_dir_open()) a porovná
+     * se jméno prvního souboru na disku: nejvýš 16 znaků do první 0Dh nebo 00h.
+     * Soubor, který není obraz MZQ se souborem, nebo je větší než
+     * QD_MZQ_MAX_SIZE, dá 0.
      * @param unimgr_dir Cesta k `{SD}/unicard/`.
      * @param loader_name Jméno zavaděče (např. "SC3SROM").
      * @return 1 ano, 0 ne (i když soubor chybí).
@@ -503,33 +506,33 @@ extern "C" {
     extern int unicard_get_runtime_check_on_connect ( void );
 
     /**
-     * Zabalí MZF data do MZQ (QD image) wrapperu kompatibilního s
-     * Unicard boot loaderem.
+     * @brief Zabalí MZF do obrazu MZQ s jedním souborem (zavaděč karty Unicard).
      *
-     * MZF -> MZQ je lossless ZA cenu truncate description z 90 B
-     * (standardní MZF) na 38 B (kapacita MZQ MZF_HEAD bloku). Bajty
-     * description 38..89 jsou DROP. Pro typický MZF kde description
-     * je padding nulami to neva.
+     * Obraz skládá knihovna qd (zapisovač bloků MZQ, src/libs/qd/qd.h):
+     * blok s počtem 2, blok hlavičky souboru (příznak 00h, 64 B) a blok
+     * těla (příznak 05h); každý blok začíná `00 16 16 A5` a končí textem
+     * `CRC` jako v každém obrazu MZQ (emulace SIO skutečné CRC nečte).
      *
-     * MZQ layout (viz qdisk.h struct st_QDISK_*):
-     *   [0..7]    QD_HEADER 8 B
-     *   [8..81]   MZF_HEAD block 74 B (= 4B sign + 1B + 2B + 64B MZF
-     *             header + 3B "CRC" placeholder)
-     *   [82..]    MZF_BODY block (4B sign + 1B + 2B body_size + body
-     *             + 3B "CRC")
+     * Hlavička souboru vzniká z hlavičky MZF převodem
+     * qd_file_header_from_mzf() bez změny typu: typ a jméno 17 B beze
+     * změny, bajty 12h a 13h nuly, z komentáře MZF jen prvních 38 B
+     * (zbytek se ztratí).
      *
-     * Výsledná velikost MZQ = 92 + body_size bajtů.
+     * Tělo má délku větší z velikosti v hlavičce MZF a skutečné délky dat
+     * za hlavičkou: kratší data se doplní nulami (pracovní oblast za daty
+     * SROM MZF), delší se nezkracují. Velikost v hlavičce souboru zůstává
+     * z MZF.
      *
-     * CRC pole jsou placeholder "CRC" (literální ASCII), ne reálný
-     * checksum - shoduje se se stávajícím konstantním mzfloader.mzq
-     * (= emu/HW na CRC v MZQ nečeká).
+     * Výsledná velikost MZQ = 92 + délka těla bajtů.
      *
-     * @param mzf_data    MZF binární data (128B header + body)
+     * @param mzf_data    MZF binární data (128 B hlavička a data)
      * @param mzf_size    velikost MZF souboru (musí být >= 128)
-     * @param out_buff    výstupní MZQ buffer (caller alokuje)
-     * @param out_buff_size velikost out_buff (musí být >= 92 + body_size)
-     * @return Velikost zapsaného MZQ image (= 92 + body_size).
-     *         0 při chybě (neplatný MZF, malý buffer).
+     * @param out_buff    výstupní MZQ buffer (alokuje volající)
+     * @param out_buff_size velikost out_buff (musí být >= 92 + délka těla)
+     * @return Velikost zapsaného obrazu MZQ (= 92 + délka těla);
+     *         0 při chybě (NULL, MZF kratší než 128 B, tělo nad 65 535 B,
+     *         malý buffer, selhání alokace) - pak se do out_buff nic
+     *         nezapíše a chyba jde na stderr.
      */
     extern uint32_t unicard_make_mzq_from_mzf ( const uint8_t *mzf_data, uint32_t mzf_size,
                                                   uint8_t *out_buff, uint32_t out_buff_size );
@@ -974,6 +977,23 @@ extern "C" {
      * @return 1 = stav byl uložený s obrazem, 0 = bez obrazu nebo chyba čtení (r->err).
      */
     extern int unicard_host_qd_aux_state_get ( struct st_UNICARD_STATE_R *r );
+
+    /**
+     * @brief Zapíše do bloku stavu karty stav stopy QDF druhé mechaniky (qdisk_aux_track_io_get()).
+     *
+     * Rozšíření emulátoru (E4b qd-lib, firmware QDF nezná): 2x u64 času,
+     * režim, pohyb hlavy, CRC vysílače a přijímače a jejich pomocné bajty;
+     * u obrazu MZQ i bez obrazu se zapíše také (pevná délka).
+     * @param out Výstup.
+     */
+    extern void unicard_host_qd_aux_track_put ( GByteArray *out );
+
+    /**
+     * @brief Přečte stav stopy QDF druhé mechaniky (unicard_host_qd_aux_track_put()) a nastaví ho.
+     * @param r Kurzor bloku; NULL = blok bez stavu stopy (starší verze): vynulovat.
+     * @post Při chybě čtení (r->err) se stav stopy vynuluje.
+     */
+    extern void unicard_host_qd_aux_track_get ( struct st_UNICARD_STATE_R *r );
 
     /**
      * @brief Vymění obraz Quick Disku karty v hlavní mechanice (strana obrazu, E9d).

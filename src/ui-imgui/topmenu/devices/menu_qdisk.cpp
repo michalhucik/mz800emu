@@ -177,9 +177,12 @@ void imgui_qdisk_storage_switch_popup(bool *p_open)
 
 /**
  * @brief Callback dialogu "Create New Image": vytvoření zařadí do emu vlákna.
+ *
+ * Druh obrazu (en_QDISK_NEW_IMAGE) nese user_data dialogu
+ * (GINT_TO_POINTER(), qdisk_create_image_kind()).
  * @param fch Dialog (zničí se zde).
  */
-void qdisk_create_image_cb(baseui_fchooser_t *fch)
+static void qdisk_create_image_cb(baseui_fchooser_t *fch)
 {
     if (fch->state != BASEUI_FCHOOSER_STATE_CLOSED_OK)
     {
@@ -191,18 +194,59 @@ void qdisk_create_image_cb(baseui_fchooser_t *fch)
 
     if (filename)
     {
-        qdisk_request_create_image(filename);
+        qdisk_request_create_image_kind(filename, (en_QDISK_NEW_IMAGE) GPOINTER_TO_INT(fch->user_data));
     };
 
     baseui_filechooser_destroy(fch);
 }
 
-void imgui_qdisk_create_image(void)
+/**
+ * @brief Otevře dialog pro uložení nového obrazu Quick Disku daného druhu.
+ *
+ * Přípona a výchozí jméno podle formátu (.mzq, .qdf); vytvoření zařadí
+ * qdisk_create_image_cb() do emu vlákna.
+ * @param kind Druh obrazu.
+ */
+static void imgui_qdisk_create_image_kind(en_QDISK_NEW_IMAGE kind)
 {
-    baseui_fchooser_t *fch = NULL;
+    const bool qdf = (kind == QDISK_NEW_QDF_BLANK) || (kind == QDISK_NEW_QDF_FORMATTED);
+    baseui_fchooser_t *fch = baseui_filechooser_save_file(BASEUI_FCHOOSER_CAT_QDISK, _("Create new QD image"),
+                                                          qdf ? ".qdf" : ".mzq", NULL,
+                                                          qdf ? "qdimage.qdf" : "qdimage.mzq", NULL,
+                                                          qdisk_create_image_cb, GINT_TO_POINTER((int) kind));
 
-    fch = baseui_filechooser_save_file(BASEUI_FCHOOSER_CAT_QDISK, _("Create new QD image"), ".mzq", NULL, _("qdimage.mzq"), NULL, qdisk_create_image_cb, NULL);
+    if (!fch)
+    {
+        fprintf(stderr, "%s(%d): filechooser error\n", __FILE__, __LINE__);
+    };
+}
 
+/**
+ * @brief Callback dialogu "Save Copy As": uložení zařadí do emu vlákna.
+ *
+ * Formát (en_QD_FORMAT) nese user_data dialogu (GINT_TO_POINTER()).
+ * @param fch Dialog (zničí se zde).
+ */
+static void qdisk_save_as_cb(baseui_fchooser_t *fch)
+{
+    if ((fch->state == BASEUI_FCHOOSER_STATE_CLOSED_OK) && fch->selected_filePathName)
+    {
+        qdisk_request_save_as(fch->selected_filePathName, (en_QD_FORMAT) GPOINTER_TO_INT(fch->user_data));
+    };
+    baseui_filechooser_destroy(fch);
+}
+
+/**
+ * @brief Otevře dialog pro uložení kopie obrazu v daném formátu.
+ * @param format QD_FORMAT_MZQ nebo QD_FORMAT_QDF.
+ */
+static void imgui_qdisk_save_as(en_QD_FORMAT format)
+{
+    const bool qdf = (format == QD_FORMAT_QDF);
+    baseui_fchooser_t *fch = baseui_filechooser_save_file(BASEUI_FCHOOSER_CAT_QDISK, _("Save copy of QD image"),
+                                                          qdf ? ".qdf" : ".mzq", NULL,
+                                                          qdf ? "qdimage.qdf" : "qdimage.mzq", NULL,
+                                                          qdisk_save_as_cb, GINT_TO_POINTER((int) format));
     if (!fch)
     {
         fprintf(stderr, "%s(%d): filechooser error\n", __FILE__, __LINE__);
@@ -273,9 +317,9 @@ static bool menu_qdisk_recent_filter(const char *path, void *user)
  * Obojí spravuje karta, volby v menu jsou zašedlé. Text se odvozuje od
  * skutečného média: nejdřív podle zdroje, pak podle režimu, se kterým ho
  * karta vložila (qdisk_open()). Obraz z `qd.cfg` (karta má cestu obrazu,
- * unicard_card_qd_path()): MZQ karta zapisuje přímo (DIRECT), s Read-only
- * SD má kopii v paměti bez zápisu zpět (DISCARD), obraz QDF je vždy kopie
- * v paměti chráněná proti zápisu (CACHED; zápis do QDF emulátor neumí).
+ * unicard_card_qd_path()): MZQ i QDF (stopa, rozšíření emulátoru) karta
+ * zapisuje přímo (DIRECT), s Read-only SD má kopii v paměti bez zápisu
+ * zpět (DISCARD); jiný režim (CACHED) karta nevolí, text je obecný.
  * Bez cesty karty je v mechanice zavaděč (`mzfloader.mzq` nebo náhradní
  * zavaděč firmwaru), kopie jen pro čtení (CACHED).
  * @return Přeložený text (statický řetězec katalogu, neuvolňuje se).
@@ -290,7 +334,7 @@ static const char *menu_qdisk_card_hint(void)
         return _("Managed by the Unicard card: it writes to this image directly (Direct).");
     if (g_qdisk.storage_mode == QDISK_STORAGE_DISCARD)
         return _("Managed by the Unicard card: read-only SD card, changes stay in memory only (Discard).");
-    return _("Managed by the Unicard card: a QDF image from qd.cfg is held read-only in memory (Cached).");
+    return _("Managed by the Unicard card: the image is held in memory (Cached).");
 }
 
 /**
@@ -519,6 +563,23 @@ void imgui_menu_qdisk(void)
             qdisk_request_sync();
         };
 
+        /* Kopie obrazu do nového souboru MZQ nebo QDF (vložený obraz se
+         * nemění); jen MZ-1F11 s vloženým obrazem. */
+        bool save_copy_enabled = QDISK_TEST_CONNECTED && QDISK_TEST_TYPE_IMAGE
+                                 && ((g_qdisk.status & QDSTS_IMG_READY) != 0);
+        if (ImGui::BeginMenu(_L("Save Copy As"), save_copy_enabled))
+        {
+            if (ImGui::MenuItem(_L("MZQ Image..."), NULL))
+            {
+                imgui_qdisk_save_as(QD_FORMAT_MZQ);
+            };
+            if (ImGui::MenuItem(_L("QDF Image..."), NULL))
+            {
+                imgui_qdisk_save_as(QD_FORMAT_QDF);
+            };
+            ImGui::EndMenu();
+        };
+
         /* --- Faze 3: Storage mode submenu ---
          *
          * Persistentni volba CACHED / DIRECT / DISCARD pro IMAGE. VIRTUAL i
@@ -578,9 +639,29 @@ void imgui_menu_qdisk(void)
 
         ImGui::Separator();
 
-        if (ImGui::MenuItem(_L("Create New Image..."), NULL))
+        /* Nový obraz: MZQ nebo QDF, naformátovaný (jako formátování ROM)
+         * nebo prázdný (samé nuly, ROM ho nepřečte, dokud ho program
+         * nenaformátuje). Obraz QDF se vkládá jako stopa a zapisuje se
+         * jako MZQ (od E4b mutanta qd-lib). */
+        if (ImGui::BeginMenu(_L("Create New Image")))
         {
-            imgui_qdisk_create_image();
+            if (ImGui::MenuItem(_L("Formatted MZQ..."), NULL))
+            {
+                imgui_qdisk_create_image_kind(QDISK_NEW_MZQ_FORMATTED);
+            };
+            if (ImGui::MenuItem(_L("Blank MZQ..."), NULL))
+            {
+                imgui_qdisk_create_image_kind(QDISK_NEW_MZQ_BLANK);
+            };
+            if (ImGui::MenuItem(_L("Formatted QDF..."), NULL))
+            {
+                imgui_qdisk_create_image_kind(QDISK_NEW_QDF_FORMATTED);
+            };
+            if (ImGui::MenuItem(_L("Blank QDF..."), NULL))
+            {
+                imgui_qdisk_create_image_kind(QDISK_NEW_QDF_BLANK);
+            };
+            ImGui::EndMenu();
         };
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED

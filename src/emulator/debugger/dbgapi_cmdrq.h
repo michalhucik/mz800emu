@@ -49,6 +49,9 @@
 #include "hw-generic/cmt/cmt_tmz_meta.h"
 #include "mzarch/bootstrap_device.h"
 #include "hw-generic/romdisk/romdisk_image.h"
+#include "libs/qd/qd_qdf.h"
+#include "libs/qd/qd_dir.h"
+#include "libs/mzf/mzf_tools.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -864,6 +867,13 @@ typedef enum en_DBGAPI_CMD
      * kartě plní její shell (KEY); vnější vstup, záznam vstupů ho ukládá. */
     DBGAPI_CMD_UNICARD_RKEY,           /* Vyprázdnit frontu a / nebo vložit kódy (unicard_rkey_shell()) - data_ptr: st_DBGAPI_UNICARD_RKEY_PARAM* */
     DBGAPI_CMD_UNICARD_RKEY_STATUS,    /* Jen stav fronty, bez změny (čtení; clear a codes se nepoužijí) - data_ptr: st_DBGAPI_UNICARD_RKEY_PARAM* */
+
+    /* Quick Disk (knihovna qd): výpis souborů na disku v hlavní mechanice
+     * a uložení kopie obrazu do souboru MZQ nebo QDF. Stav emulovaného
+     * stroje ani vložený obraz nemění. */
+    DBGAPI_CMD_QD_DIR,                 /* Výpis souborů obrazu mechaniky (qd_dir_open()) - data_ptr: st_DBGAPI_QD_DIR_PARAM* */
+    DBGAPI_CMD_QD_SAVE_AS,             /* Kopie obrazu do nového souboru (qdisk_save_image_as()) - data_ptr: st_DBGAPI_QD_SAVE_AS_PARAM* */
+    DBGAPI_CMD_QD_NEW_IMAGE,           /* Nový soubor obrazu MZQ nebo QDF (qdisk_create_image_kind_ex()) - data_ptr: st_DBGAPI_QD_NEW_IMAGE_PARAM* */
 
     /* Zarážka: počet příkazů, sama není příkaz. Nové příkazy patří PŘED
      * ni. Každý příkaz musí mít řádek v tabulce vlastností
@@ -2866,6 +2876,86 @@ typedef struct st_DBGAPI_UNICARD_RKEY_PARAM
     uint16_t queued;                           /**< OUT: kolik kódů ve frontě čeká po operaci. */
     uint16_t capacity;                         /**< OUT: délka fronty firmwaru. */
 } st_DBGAPI_UNICARD_RKEY_PARAM;
+
+
+/**
+ * @brief Jeden soubor ve výpisu DBGAPI_CMD_QD_DIR (podle st_QD_DIR_ENTRY).
+ */
+typedef struct st_DBGAPI_QD_DIR_FILE
+{
+    uint32_t          index;                           /**< pořadí souboru od 0 */
+    st_QD_FILE_HEADER hdr;                             /**< hlavička souboru (vynulovaná s QD_DIR_F_HEADER_KIND) */
+    char              name[MZF_FNAME_UTF8_BUF_SIZE];   /**< jméno do 0Dh, Sharp MZ ASCII (EU) převedené do UTF-8 */
+    uint32_t          body_size;                       /**< délka dat těla (0 bez těla) */
+    uint8_t           body_flag;                       /**< příznak bloku těla */
+    uint16_t          flags;                           /**< QD_DIR_F_* */
+} st_DBGAPI_QD_DIR_FILE;
+
+
+/**
+ * @brief Parametr pro DBGAPI_CMD_QD_DIR: výpis souborů na disku v hlavní mechanice Quick Disku.
+ *
+ * Emu vlákno vezme obraz mechaniky v režimu MZ-1F11 (typ IMAGE) včetně
+ * neuložených změn (qdisk_card_medium_copy(): proud MZQ, nebo soubor QDF
+ * vložený jako stopa, st_QDISK::track) a rozebere ho
+ * knihovnou qd (qd_dir_open(), qd_dir_space()). Bez obrazu nebo při chybě
+ * rozboru je `err` neprázdný a výpis prázdný.
+ *
+ * Vlastnictví: `files` alokuje emu vlákno (g_malloc), uvolní volající g_free().
+ * @invariant `files` != NULL právě když `n_files` > 0.
+ */
+typedef struct st_DBGAPI_QD_DIR_PARAM
+{
+    char      err[160];          /**< OUT: anglický popis, proč výpis není ("" = výpis platí). */
+    int       from_qdf;          /**< OUT: 1 = médium je soubor QDF vložený jako stopa. */
+    uint32_t  size;              /**< OUT: délka obrazu v mechanice (u QDF celý soubor s hlavičkou). */
+    char      filename[1024];    /**< OUT: cesta k vloženému obrazu. */
+    uint8_t   count_invalid;     /**< OUT: počet je lichý nebo větší než QD_COUNT_MAX. */
+    uint32_t  n_protected;       /**< OUT: chráněné bloky za rozsahem počtu. */
+    st_QD_CHECK check;           /**< OUT: kontrola stopy (qd_layout_check()). */
+    int       has_space;         /**< OUT: 1 = `space` platí (qd_dir_space() uspěl). */
+    st_QD_DIR_SPACE space;       /**< OUT: volné místo. */
+    uint32_t  n_files;           /**< OUT: počet souborů. */
+    st_DBGAPI_QD_DIR_FILE *files;/**< OUT: soubory v pořadí na disku (g_malloc). */
+} st_DBGAPI_QD_DIR_PARAM;
+
+
+/**
+ * @brief Parametr pro DBGAPI_CMD_QD_SAVE_AS: kopie obrazu do nového souboru.
+ *
+ * Emu vlákno zavolá qdisk_save_image_as(); výsledek a zprávu o převodu
+ * vrátí v OUT polích (význam jako st_QDISK_SAVE_AS_RESULT).
+ * `rq->success` je true jen při `rc` == 0.
+ */
+typedef struct st_DBGAPI_QD_SAVE_AS_PARAM
+{
+    char     path[1024];        /**< IN: cesta k novému souboru v UTF-8. */
+    int      format;            /**< IN: en_QD_FORMAT (QD_FORMAT_MZQ, QD_FORMAT_QDF). */
+    int      rc;                /**< OUT: en_QDISK_SAVE_AS; 1 = Quick Disk v sestavě není. */
+    char     err[256];          /**< OUT: anglický popis chyby ("" při úspěchu). */
+    uint32_t size;              /**< OUT: bajtů zapsaných do souboru. */
+    int      from_qdf;          /**< OUT: 1 = médium je soubor QDF vložený jako stopa. */
+    int      has_report;        /**< OUT: 1 = `report` platí. */
+    int      lossy;             /**< OUT: 1 = qd_conv_report_lossy(). */
+    st_QD_CONV_REPORT report;   /**< OUT: zpráva o převodu (jen při formátu cíle jiném než formát média). */
+} st_DBGAPI_QD_SAVE_AS_PARAM;
+
+
+/**
+ * @brief Parametr pro DBGAPI_CMD_QD_NEW_IMAGE: nový soubor obrazu Quick Disku.
+ *
+ * Emu vlákno zavolá qdisk_create_image_kind_ex() (bez dialogu); mechanika
+ * ani vložený obraz se nemění, nový obraz se nevkládá.
+ * `rq->success` je true jen při `rc` == 0.
+ */
+typedef struct st_DBGAPI_QD_NEW_IMAGE_PARAM
+{
+    char     path[1024];        /**< IN: cesta k novému souboru v UTF-8. */
+    int      qdf;               /**< IN: 1 = QDF, 0 = MZQ. */
+    int      formatted;         /**< IN: 1 = naformátovaný (jako QF monitoru), 0 = prázdná stopa. */
+    int      rc;                /**< OUT: 0 = vytvořen; -1 = chyba; -2 = soubor používá médium; 1 = Quick Disk v sestavě není. */
+    char     err[256];          /**< OUT: anglický popis chyby ("" při úspěchu). */
+} st_DBGAPI_QD_NEW_IMAGE_PARAM;
 
 
 /**

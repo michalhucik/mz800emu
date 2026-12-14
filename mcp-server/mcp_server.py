@@ -6122,11 +6122,11 @@ on_history_change: Optional[str] = None,
         cmt          - CMT cassette tape (.tmz, .tzx, .mzf, .m12, .mzt, .tap, .wav, .wave)
         fdc0_fd0..3  - WD279x FDC0 (standard, ports 0xD8-0xDF) drive 0..3 (.dsk)
         fdc1_fd0..3  - WD279x FDC1 (secondary, ports 0x58-0x5F) drive 0..3 (.dsk)
-        qd           - MZ-1F11 Quick Disk image (.mzq, or .qdf read only:
-                       a QDF image - header "-QD format-" - is always
-                       inserted write protected whatever ``ro`` says and
-                       the file is never written); the file must
-                       exist. If the drive is not connected as MZ-1F11
+        qd           - MZ-1F11 Quick Disk image (.mzq or .qdf; a file that
+                       starts with "-QD format-" is a QDF, any other an
+                       MZQ: a QDF is a whole track the drive reads and
+                       writes as it is, ``ro`` protects it like an MZQ);
+                       the file must exist. If the drive is not connected as MZ-1F11
                        (default: Unicard boot loader), it is switched like
                        the MZ-1F11 menu choice (Unicard boot loader is
                        disconnected from the QD) and the response has
@@ -6752,7 +6752,7 @@ async def emu_periph_attach(
                  current type). Attaching resets the bank map.
         fdc    - WD279x floppy controller: 'fdc0' (ports 0D8h-0DFh) |
                  'fdc1' (secondary, ports 58h-5Fh).
-        qd     - Quick Disk drive: 'mz1f11' (.MZQ image, .QDF read only) | 'virtual' |
+        qd     - Quick Disk drive: 'mz1f11' (.MZQ or .QDF image) | 'virtual' |
                  'unicard' (Unicard boot loader, needs Unicard).
         ide8   - 8-bit IDE disk: 'master' | 'slave'. Opens the configured
                  disk image (IDE8/hdd0_filepath, hdd1_filepath) and
@@ -6912,6 +6912,124 @@ async def emu_unicard_rkey(codes: list[NumInt] | None = None, clear: bool = Fals
         _with_rev({"codes": codes, "clear": bool(clear)}, expected_state_rev, on_history_change))
     if not resp.get("success", False):
         return json.dumps({"error": resp.get("error", "unicard_rkey failed")})
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_qd_dir() -> str:
+    """List the files on the Quick Disk in the drive (MZ-1F11 image mode).
+
+    Reads the image as the drive holds it, unsaved changes included; nothing
+    changes (a read: nothing is recorded, ``state_rev`` does not change). A
+    QDF image is a track the drive reads and writes as it is; it is listed
+    from that track (``from_qdf``, ``size`` = the whole QDF file).
+
+    Returns:
+        JSON ``{"path": str, "from_qdf": bool, "size": int, "formatted":
+        bool, "count": int, "count_invalid": bool, "files": [{"index",
+        "ftype", "name", "name_raw_hex", "fsize", "fstrt", "fexec",
+        "body_size", "body_flag", "problems": [str]}], "protected_blocks":
+        int, "check": {"blocks", "missing_blocks", "bad_pairs",
+        "extra_blocks", "bad_tails", "extra_bad_tails", "truncated"},
+        "space": {"free_bytes", "max_body", "files_left"} | null}``.
+        ``formatted`` = the track starts with the count block (an unformatted
+        disk has no files). ``count`` = the block count the ROM reads (two
+        blocks per file); ``count_invalid`` = odd or above 254 (protected
+        disks). ``name`` = the name up to 0Dh, Sharp MZ ASCII (European set)
+        in UTF-8; ``name_raw_hex`` = all 17 name bytes unchanged.
+        ``problems``: ``header_kind``, ``header_tail`` (bad CRC),
+        ``body_missing``, ``body_kind`` (body flag not 05h), ``body_tail``,
+        ``size_mismatch`` (header size differs from the body).
+        ``protected_blocks`` = blocks after the counted range (copy
+        protection, leftovers). Or ``{"error": "..."}``: Quick Disk not
+        connected, drive in the virtual or Unicard mode, no image.
+    """
+    resp = await _send_request("qd_dir", {})
+    if not resp.get("success", False):
+        return json.dumps({"error": resp.get("error", "qd_dir failed")})
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_qd_save_as(path: str, format: str) -> str:
+    """Save a copy of the Quick Disk image in the drive as a new MZQ or QDF file.
+
+    The copy holds the image as the drive holds it, unsaved changes included.
+    The inserted image, its file and its unsaved-changes state stay; the
+    drive keeps working with its own file. An existing file at ``path`` is
+    replaced. The file of the inserted image itself is refused (use
+    ``emu_media_eject`` / save for that).
+
+    A copy in the format of the inserted image (``mzq`` of an MZQ image,
+    ``qdf`` of a QDF image) holds the drive's bytes unchanged, ``report``
+    is null. ``mzq`` of a QDF image (``from_qdf``) converts the track, and
+    ``report`` describes the conversion: MZQ keeps no gap lengths, blocks
+    with a bad CRC (``bad_tails``) get a valid end, a block running past
+    the end of the track (``dropped``) and non-zero bytes outside blocks
+    (``stray_bytes``) are left out. ``qdf`` of an MZQ image writes the
+    blocks with canonical gaps and a real CRC-16 (16 + 81 920 bytes); it
+    fails when they do not fit on the track.
+
+    Args:
+        path: The new file, as the emulator process sees it (an absolute
+            path is safest).
+        format: ``"mzq"`` or ``"qdf"``.
+
+    Returns:
+        JSON ``{"path": str, "format": str, "size": int, "from_qdf": bool,
+        "lossy": bool, "report": {"blocks_in", "blocks_out", "dropped",
+        "extra_dropped", "bad_tails", "extra_bad_tails", "raw_blocks",
+        "stray_bytes", "layout_differs"} | null}``. ``lossy`` = the
+        conversion changed what a program on the disk can read (``*_extra``
+        values after the counted range and ``stray_bytes`` do not count).
+        ``report`` is null for a copy in the format of the image. Or
+        ``{"error": "..."}``.
+    """
+    if format not in ("mzq", "qdf"):
+        return json.dumps({"error": 'format must be "mzq" or "qdf"'})
+    if not path:
+        return json.dumps({"error": "path must not be empty"})
+    resp = await _send_request("qd_save_as", {"path": path, "format": format})
+    if not resp.get("success", False):
+        return json.dumps({"error": resp.get("error", "qd_save_as failed")})
+    return json.dumps(_data_or_error(resp))
+
+
+@mcp.tool()
+async def emu_qd_new_image(path: str, format: str = "mzq", formatted: bool = True) -> str:
+    """Create a new Quick Disk image file (MZQ or QDF).
+
+    The file is only written; nothing is inserted into the drive (use
+    ``emu_media_insert`` with ``slot="qd"`` for that). An existing file at
+    ``path`` is replaced. The file of the inserted image and a file another
+    medium (floppy, RAM disk, the second Quick Disk drive of the Unicard)
+    writes to are refused.
+
+    ``formatted=True`` gives a disk as the monitor's QF command formats it
+    (a count block with 0 files); MZQ is then 61 454 bytes of format padded
+    with zeros to 82 958 bytes. ``formatted=False`` gives an empty track
+    that the monitor must format first (QF); a blank QDF can be inserted
+    and formatted like a blank MZQ. MZQ is always 82 958 bytes, QDF
+    16 + 81 920 bytes.
+
+    Args:
+        path: The new file, as the emulator process sees it (an absolute
+            path is safest).
+        format: ``"mzq"`` (default) or ``"qdf"``.
+        formatted: True (default) = formatted, False = blank.
+
+    Returns:
+        JSON ``{"path": str, "format": str, "formatted": bool}`` or
+        ``{"error": "..."}``.
+    """
+    if format not in ("mzq", "qdf"):
+        return json.dumps({"error": 'format must be "mzq" or "qdf"'})
+    if not path:
+        return json.dumps({"error": "path must not be empty"})
+    resp = await _send_request("qd_new_image",
+                               {"path": path, "format": format, "formatted": bool(formatted)})
+    if not resp.get("success", False):
+        return json.dumps({"error": resp.get("error", "qd_new_image failed")})
     return json.dumps(_data_or_error(resp))
 
 

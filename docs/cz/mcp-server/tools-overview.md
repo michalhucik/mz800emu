@@ -129,6 +129,9 @@ dokumentu [Resources overview](resources-overview.md).
 | `emu_media_insert` | **ANO** | Vloží image do slotu (auto-eject pokud již vloženo) |
 | `emu_media_eject` | ne | Vyjme image ze slotu |
 | `emu_media_state` | ne | Snapshot stavu všech 11 slotů (cmt/fdc0_fd0..3/fdc1_fd0..3/qd/ide8) |
+| `emu_qd_dir` | ne | Soubory na Quick Disku v mechanice (i s neuloženými změnami), problémy bloků, volné místo |
+| `emu_qd_save_as` | ano (přepíše soubor) | Kopie disku v mechanice do nového souboru MZQ nebo QDF (se zprávou o převodu); mechanika se nemění |
+| `emu_qd_new_image` | ano (přepíše soubor) | Nový soubor obrazu Quick Disku MZQ nebo QDF, naformátovaný nebo prázdný (nevkládá ho) |
 | `emu_cmt_open` | **ANO** | Otevře soubor pásky (.tmz, .tzx, .mzf, .m12, .mzt, .tap, .wav) do skutečného kazetofonu, volitelně přehraje; soubor, který nejde otevřít, vloženou pásku nechá; varování importu a zahozených neuložených změn v `warning` |
 | `emu_cmt_eject` | **ANO** | Vysune pásku ze skutečného kazetofonu; `warning` při zahození neuložených změn nebo nahrávání |
 | `emu_cmt_play` | **ANO** | Spustí přehrávání pásky (transport PLAY) |
@@ -2662,16 +2665,59 @@ slot ..." a vložená páska se nezmění. Program MZF předaný jako
 `bytes_b64` jde nahrát přes `emu_media_load_mzf` nebo spustit přes
 `emu_media_run_mzf`.
 
-Slot `qd` připojí obraz Quick Disku MZ-1F11 (`.mzq`). Soubor musí
-existovat (nový prázdný obraz vytvoří dialog Quick Disku v GUI).
+Slot `qd` připojí obraz Quick Disku MZ-1F11 (`.mzq` nebo `.qdf`). Soubor
+musí existovat (nový obraz vytvoří `emu_qd_new_image` nebo dialog Quick
+Disku v GUI).
 Pokud mechanika není připojená jako MZ-1F11 (výchozí je zavaděč
 Unicard), přepne ji stejně jako volba MZ-1F11 v menu, tedy odpojí
 zavaděč Unicard v QD; odpověď to oznámí položkou
 `"switched_to_mz1f11": true`. `ro` nastaví ochranu proti zápisu stejně
-jako přepínač v menu (volba se uloží do konfigurace). Slot přijme také
-obraz QDF (`.qdf`, pozná se podle hlavičky `-QD format-`): ten se vloží
-vždy chráněný proti zápisu bez ohledu na `ro` a do souboru se nezapisuje
-(viz dokumentace Quick Disku, oddíl Obrazy QDF).
+jako přepínač v menu (volba se uloží do konfigurace). Obraz QDF (soubor,
+který začíná textem `-QD format-`) se vloží jako stopa, kterou mechanika
+čte i zapisuje tak, jak je; `ro` ho chrání stejně jako MZQ (viz
+dokumentace Quick Disku, oddíl Obrazy MZQ a QDF, a
+`emulator://docs/quickdisk`).
+
+### `emu_qd_dir`
+
+Výpis souborů na Quick Disku v mechanice MZ-1F11 (obraz, ne virtuální
+režim ani zavaděč Unicard), i s neuloženými změnami. Jen čte, nic se
+nezaznamená.
+
+```
+emu_qd_dir()
+```
+
+Vrací `path`, `from_qdf` (obraz je stopa QDF), `size`, `formatted`,
+`count` (počet bloků, který čte ROM), `count_invalid`, `files` (u každého
+`name`, `name_raw_hex`, `ftype`, `fsize`, `fstrt`, `fexec`, `problems`),
+`protected_blocks`, `check` a `space`. Podrobnosti v docstringu nástroje.
+
+### `emu_qd_save_as`
+
+Kopie disku v mechanice do nového souboru, i s neuloženými změnami;
+mechanika dál pracuje se svým souborem. Soubor vloženého obrazu a soubor,
+do kterého zapisuje jiné médium, odmítne.
+
+```
+emu_qd_save_as(path="/disks/kopie.qdf", format="qdf")
+```
+
+Kopie ve formátu vloženého obrazu je bajtová kopie (`report` null), kopie
+v druhém formátu je převod: `report` popíše, co se nezachovalo, `lossy`
+řekne, zda program na kopii přečte něco jiného.
+
+### `emu_qd_new_image`
+
+Nový soubor obrazu; do mechaniky ho nevloží.
+
+```
+emu_qd_new_image(path="/disks/novy.qdf", format="qdf", formatted=True)
+```
+
+`formatted=True` = disk po formátování QF v monitoru ROM MZ-800, jinak
+prázdná stopa k naformátování. MZQ má 82 958 B, QDF 16 + 81 920 B.
+Soubor vloženého obrazu a soubor jiného média odmítne.
 
 ### `emu_media_eject`
 

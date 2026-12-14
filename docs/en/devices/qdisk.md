@@ -5,7 +5,7 @@ ports 0xF4-0xF7. The mz800new emulator supports three modes:
 
 | Mode     | Description                                                                   |
 |----------|-------------------------------------------------------------------------------|
-| IMAGE    | classic .MZQ image of a QD disk (typically 64 kB usable, max ~92 kB)          |
+| IMAGE    | .MZQ or .QDF image of a QD disk (typically 64 kB usable)                      |
 | VIRTUAL  | a directory with .MZF files, dynamically presented as QD content              |
 | UNICARD  | image managed by UNICARD FW (read-only from the emulator's perspective)       |
 
@@ -24,26 +24,85 @@ reports it. Right after the submenu opens, a click may end with the
 message "Still checking whether the file exists. Try again in a moment"
 until the emulator finds out in the background whether the files exist.
 
-## QDF images (read only)
+## MZQ and QDF images
 
-IMAGE mode accepts, besides an .MZQ image, also an image in the QDF format
-(a .qdf file: the header `-QD format-` followed by the recording of the
-disk as the drive read it, with gaps between the blocks). The Mount
-Image... dialog offers both extensions; the format is recognized by the
-header, not by the extension. The emulator converts a QDF image into an
-MZQ image in memory and always inserts it **write protected**: the menu
-shows an orange `[FS R/O]` next to Write Protected and a program that
-writes to the disk gets the write-protect error. The emulator never
-writes to a .qdf file. The checksums of the blocks (CRC-16) are checked
-on insertion; a block with a wrong checksum is loaded too and the
-emulator prints a warning on the standard error output. To write to a
-disk, use an .MZQ image.
+IMAGE mode takes two image formats. The Mount Image... dialog offers both
+extensions; the format is recognized by the content, not by the
+extension: a file starting with the text `-QD format-` is a QDF, any other
+file an MZQ.
+
+| Format | What it holds | How the emulator reads and writes it |
+|--------|---------------|--------------------------------------|
+| MZQ | only the blocks of the disk one after another, no file header: one byte 00h and the sync before each block, the text `CRC` instead of the checksum at the end of a block | as before: a program reads the blocks in order; the file holds no checksum, a read never gives a checksum error |
+| QDF | a 16-byte header (`-QD format-`) followed by the whole track of the disk as the drive read it: gaps, sync, blocks and their checksums (CRC-16), usually 81 920 bytes | as a track: the head moves along it in emulated time, a program reads and writes exactly the bytes under the head |
+
+A QDF image is inserted into the drive as it is and can be written like
+an MZQ image (Write Protected, storage mode, recovery copy, see below).
+This also makes disks usable that cannot be converted to MZQ: disks with
+copy protection (for example a block with the mark 01h) or with blocks
+past the end of what the block count says. The emulator converts and
+adds nothing:
+
+- **Checksums** of the blocks are read by the program from the track. A
+  block with a wrong checksum gives the same error as on a real drive
+  (the ROM monitor reports Hard error).
+- **Gaps** between the blocks are made when writing, by the time of the
+  emulated program, as on a real drive. A disk formatted and written in
+  the emulator therefore need not have gaps as long as a disk read from a
+  real drive.
+- **The end of the track** is the end of the file: past it a program
+  reads 0FFh and a checksum error, a write past the end is dropped.
+
+The track rate is 6.5 MHz / 512 (about 12 695 bytes per second), the same
+on all emulated machines. It has not been measured on a real drive; it
+agrees with the length of the gaps the ROM writes and with QDF images of
+real disks.
 
 A QDF file larger than 331 848 bytes (four times the length of the
-emulated disk plus the header) is not inserted; neither is a QDF image
-without a single block. A new image created by typing a new name in the
-Mount Image... dialog is always an .MZQ image: a new name with the .qdf
-extension is refused with an error message (use .mzq).
+emulated disk plus the header) is not inserted (such a file is not one
+side of a Quick Disk); neither is a file with the header alone and no
+track. An empty track (all zeros) is inserted: it is a disk the program
+must format first (QF in the monitor).
+
+A new image created by typing a new name in the Mount Image... dialog is
+a blank disk: with the name .qdf a blank QDF track, otherwise a blank MZQ
+image. Create New Image makes a formatted disk (next section).
+
+## New image and copy of an image
+
+**Create New Image** in the Quick Disk menu creates a file with a new
+disk; it does not insert it into the drive (insert it with Mount
+Image...).
+
+| Item | Result |
+|------|--------|
+| Formatted MZQ... | a disk as formatted by QF in the MZ-800 ROM monitor (a count block with 0 files), 82 958 bytes |
+| Blank MZQ... | an unformatted disk, 82 958 zero bytes |
+| Formatted QDF... | a formatted disk as a QDF track, 16 + 81 920 bytes |
+| Blank QDF... | an empty QDF track (zeros), 16 + 81 920 bytes |
+
+On an unformatted disk the monitor does not even find an empty directory;
+format it first (QF). The emulator does not overwrite the file of the
+inserted image or a file another medium writes to (a floppy, the RAM
+disk, the second drive of the Unicard card); it refuses such a file with
+an error message.
+
+**Save Copy As** (MZQ Image... or QDF Image...) saves a copy of the
+inserted disk to a new file, unsaved changes included. The drive keeps
+working with its own file, the inserted image does not change. A copy in
+the format of the inserted image is byte for byte the disk in the drive.
+A copy in the other format is a conversion:
+
+- **QDF -> MZQ:** MZQ holds neither gap lengths nor checksums. A block
+  with a wrong checksum gets a valid end; a block running past the end
+  of the track and non-zero bytes outside blocks are left out.
+- **MZQ -> QDF:** the blocks are written with the same gaps as on a
+  formatted disk from Create New Image and with real checksums. When the
+  blocks do not fit on the track, the copy is not saved.
+
+When the copy differs from the disk in the drive, the emulator shows a
+message listing the differences; a difference that would make a program
+read something else from the copy is an error.
 
 ## Quick Disk from the command line
 
@@ -69,12 +128,11 @@ Unicard boot loader as usual.
 
 `--qd-readonly` write-protects the Quick Disk for this run only (like
 Write Protected in the menu, but without writing to the INI); it also
-applies to a medium from the INI and to media inserted later. A `.qdf`
-image is write-protected always.
+applies to a medium from the INI and to media inserted later.
 
 A missing file or directory or `--qd` given twice ends the emulator with
 an error before it starts. An image that cannot be opened (for example a
-QDF image without a block) is an error: in `--headless` the emulator
+QDF image without a track, or too large) is an error: in `--headless` the emulator
 exits with code 3, in the window the emulation stays paused and the error
 goes to the error output (stderr). The options work in all binaries
 (MZ-800, MZ-700, MZ-1500) and with `--mcp-pipe`. Together with
@@ -165,7 +223,8 @@ current image. See README.md, section One file, one writer.
 
 An image in CACHED mode (also Save now) is saved through a recovery copy:
 first it is written completely to a new file
-`<name>.rescue-YYYYMMDD-HHMMSS.mzq` next to the original (when that fails,
+`<name>.rescue-YYYYMMDD-HHMMSS.<extension>` next to the original (the
+extension of the original, `.mzq` or `.qdf`; when that fails,
 to the subdirectory `rescue` of the configuration directory) and only then
 the original is overwritten; after success the copy is deleted. When
 writing the original fails, the copy stays and the error (also in the
@@ -176,9 +235,9 @@ and how to recover the data from the copy see README.md, sections Saving
 a floppy or Quick Disk image, Quitting with unsaved images and Recovering
 data from a recovery copy.
 
-## Read-only 3-state model
+## Read-only model
 
-Effective R/O = `user_readonly || fs_readonly`.
+Effective R/O = `user_readonly || fs_readonly || shared_readonly`.
 
 | Field         | Meaning                                                                |
 |---------------|------------------------------------------------------------------------|
@@ -186,12 +245,16 @@ Effective R/O = `user_readonly || fs_readonly`.
 |               | UI as the "Write Protected" checkbox.                                  |
 | fs_readonly   | Runtime auto-detection: if write access to the file cannot be obtained,|
 |               | it is 1. In the UI signaled by the label "[FS R/O]" below the checkbox.|
+| shared_readonly | Runtime: another medium already writes to the file (a floppy, the   |
+|               | RAM disk, the second drive of the Unicard card); the image is inserted |
+|               | write protected and the emulator says so on the error output. A file  |
+|               | has at most one writer (README.md, section One file, one writer).     |
 | readonly      | Effective value. When it is 1, a write through SIO fails (host sees a |
 |               | write protect error).                                                  |
 
 `fs_readonly` is recomputed on every image open. `user_readonly` is
 changed only by user action via the UI checkbox or by INI on startup.
-On image close, all three are cleared (mount cycle from a clean state).
+On image close, all of them are cleared (mount cycle from a clean state).
 
 Turning Write Protected on for a drive that writes saves its unsaved
 changes (CACHED) first; in Direct mode it flushes the program's writes to
@@ -215,7 +278,10 @@ medium:
 | Loader (`mzfloader.mzq` or the firmware's fallback loader) | yes | Cached |
 | Card image from `unicard/qd.cfg` | no (only a read-only file) | Direct, the card writes to the image |
 | Card image from `unicard/qd.cfg` with **Read-only SD** | no | Discard, changes in memory only |
-| QDF image from `unicard/qd.cfg` | yes (the emulator cannot write QDF) | Cached, a copy in memory; Discard after **Read-only SD** is turned on at run time |
+
+The image from `qd.cfg` can be MZQ or QDF; the card writes a QDF like an
+MZQ. The real card firmware does not know the QDF format, a QDF image in
+`qd.cfg` is an emulator extension (see [unicard.md](unicard.md)).
 
 - The INI values `mz1f11_write_protected` and `mz1f11_storage_mode` are
   **not overwritten** (the user pref for IMAGE mode stays intact)
@@ -256,6 +322,10 @@ Open/close via menu DBG / "QDisk State" (toggle).
 The QD subsystem snapshot saves:
 
 - chip continuity: SIO channel registers, image_position, status
+- for a QDF image the track state: where the head is in emulated time,
+  what the transmitter is writing (gap, sync, data, checksum) and the
+  receive state. A snapshot saved in the middle of reading or writing a
+  QDF goes on byte for byte the same after loading.
 - informational info: `filename`, effective `readonly`
 
 **What is NOT saved:**
@@ -343,7 +413,7 @@ file name from the snapshot so that the playback matches the recording.
 |-------------------------------|---------|----------|-------------------------------------|
 | `mz1f11_connected`            | BOOL    | 0        | QD subsystem enabled                |
 | `mz1f11_type`                 | INT     | 0        | 0=IMAGE, 1=VIRTUAL, 2=UNICARD       |
-| `mz1f11_std_filepath`         | TEXT    | ""       | Path to the .MZQ image              |
-| `mz1f11_virt_dirpath`         | TEXT    | ""       | Path to the directory with .MZF files |
+| `mz1f11_std_filepath`         | TEXT    | ""       | Path to the .MZQ or .QDF image      |
+| `mz1f11_virtual_filepath`     | TEXT    | ""       | Path to the directory with .MZF files |
 | `mz1f11_write_protected`      | BOOL    | 0        | user_readonly                       |
 | `mz1f11_storage_mode`         | TEXT    | "cached" | "cached" / "direct" / "discard"     |

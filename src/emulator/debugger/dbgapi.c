@@ -138,6 +138,10 @@
 #endif
 #if CFG_HWEXT_HAVE_QDISK
 #include "hw-generic/qdisk/qdisk.h"
+#include "libs/qd/qd.h"
+#include "libs/qd/qd_dir.h"
+#include "libs/mzf/mzf.h"
+#include "libs/mzf/mzf_tools.h"
 #include "hw-generic/qdisk/qdisk_request.h"
 #endif
 #include "hw-generic/unicard/unicard.h"
@@ -1218,6 +1222,9 @@ const char *dbgapi_cmd_to_str(en_DBGAPI_CMD cmd)
         case DBGAPI_CMD_REGIONS_WRITE_MULTI:            return "regions_write_multi";
         case DBGAPI_CMD_UNICARD_RKEY:                   return "unicard_rkey";
         case DBGAPI_CMD_UNICARD_RKEY_STATUS:            return "unicard_rkey_status";
+        case DBGAPI_CMD_QD_DIR:                         return "qd_dir";
+        case DBGAPI_CMD_QD_SAVE_AS:                     return "qd_save_as";
+        case DBGAPI_CMD_QD_NEW_IMAGE:                   return "qd_new_image";
         /* mcp-debug-control request 0021 - deterministický frame-bounded run */
         case DBGAPI_CMD_RUN_FRAMES:                     return "run_frames";
     };
@@ -3260,6 +3267,81 @@ static void dbgapi_cmt_load_directly_message ( en_CMT_LOAD_DIRECTLY_REFUSAL why,
     };
 }
 #endif /* MZ800EMU_CFG_MCP_SERVER_ENABLED */
+
+
+#if CFG_HWEXT_HAVE_QDISK
+/**
+ * @brief Vyplní výpis souborů obrazu hlavní mechaniky Quick Disku (DBGAPI_CMD_QD_DIR).
+ *
+ * Kopie obrazu (qdisk_card_medium_copy()) se rozebere knihovnou qd jako
+ * proud MZQ; jména se převedou ze Sharp MZ ASCII (EU) do UTF-8 přes
+ * hlavičku MZF (qd_file_header_to_mzf(), mzf_tools_get_fname_ex()).
+ * @param p Vynulovaný parametr; při chybě vyplní jen `err`.
+ * @pre Emu vlákno.
+ */
+static void dbgapi_qd_dir_fill ( st_DBGAPI_QD_DIR_PARAM *p )
+{
+    if ( g_qdisk.connected != QDISK_CONNECTED )
+    {
+        g_strlcpy ( p->err, "Quick Disk is not connected", sizeof ( p->err ) );
+        return;
+    };
+    if ( g_qdisk.type != QDISK_TYPE_IMAGE )
+    {
+        g_strlcpy ( p->err, "the Quick Disk drive is not in the MZ-1F11 image mode (virtual or Unicard)", sizeof ( p->err ) );
+        return;
+    };
+    uint32_t size = 0;
+    uint8_t *data = qdisk_card_medium_copy ( 0, &size, NULL );
+    if ( !data )
+    {
+        g_strlcpy ( p->err, "the Quick Disk drive has no image", sizeof ( p->err ) );
+        return;
+    };
+    st_QD_IMAGE img;
+    st_QD_DIR dir;
+    /* médium je proud MZQ, nebo soubor QDF vložený jako stopa */
+    en_QD_ERROR err = qd_image_from_buffer ( &img, g_qdisk.track ? QD_FORMAT_QDF : QD_FORMAT_MZQ, data, size );
+    g_free ( data );
+    if ( err == QD_OK )
+    {
+        err = qd_dir_open ( &img, &dir );
+        if ( err != QD_OK ) qd_image_free ( &img );
+    };
+    if ( err != QD_OK )
+    {
+        g_snprintf ( p->err, sizeof ( p->err ), "the Quick Disk image can't be read: %s", qd_error_string ( err ) );
+        return;
+    };
+    p->from_qdf = g_qdisk.track ? 1 : 0;
+    p->size = size;
+    g_strlcpy ( p->filename, g_qdisk.filename, sizeof ( p->filename ) );
+    p->count_invalid = dir.count_invalid;
+    p->n_protected = dir.n_protected;
+    p->check = dir.check;
+    p->has_space = ( QD_OK == qd_dir_space ( &img, size, &p->space ) ) ? 1 : 0;
+    p->n_files = dir.n_entries;
+    if ( dir.n_entries )
+    {
+        p->files = g_new0 ( st_DBGAPI_QD_DIR_FILE, dir.n_entries );
+        for ( uint32_t i = 0; i < dir.n_entries; i++ )
+        {
+            const st_QD_DIR_ENTRY *e = &dir.entries[i];
+            st_DBGAPI_QD_DIR_FILE *f = &p->files[i];
+            f->index = e->index;
+            f->hdr = e->hdr;
+            f->body_size = e->body_size;
+            f->body_flag = e->body_flag;
+            f->flags = e->flags;
+            st_MZF_HEADER mh;
+            qd_file_header_to_mzf ( &e->hdr, &mh );
+            mzf_tools_get_fname_ex ( &mh, f->name, sizeof ( f->name ), MZF_NAME_UTF8_EU );
+        };
+    };
+    qd_dir_close ( &dir );
+    qd_image_free ( &img );
+}
+#endif
 
 
 void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
@@ -10604,6 +10686,83 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
                 p->region_id, p->layout_gen, p->offset, p->data, p->len );
             dbgapi_write_cond_after_region ( p );
             rq->success = ( p->out_count >= 0 );
+            break;
+        }
+
+        case DBGAPI_CMD_QD_DIR:
+        {
+            /* Výpis souborů obrazu hlavní mechaniky Quick Disku (i neuložené
+             * změny) knihovnou qd. */
+            st_DBGAPI_QD_DIR_PARAM *p = (st_DBGAPI_QD_DIR_PARAM *) rq->data_ptr;
+            if ( !p )
+            {
+                rq->success = false;
+                break;
+            };
+            memset ( p, 0, sizeof ( *p ) );
+            rq->success = true;
+#if CFG_HWEXT_HAVE_QDISK
+            dbgapi_qd_dir_fill ( p );
+#else
+            g_strlcpy ( p->err, "Quick Disk is not available in this build", sizeof ( p->err ) );
+#endif
+            break;
+        }
+
+        case DBGAPI_CMD_QD_SAVE_AS:
+        {
+            /* Kopie obrazu do nového souboru MZQ nebo QDF; vložený obraz
+             * zůstává. */
+            st_DBGAPI_QD_SAVE_AS_PARAM *p = (st_DBGAPI_QD_SAVE_AS_PARAM *) rq->data_ptr;
+            if ( !p )
+            {
+                rq->success = false;
+                break;
+            };
+            p->path[ sizeof ( p->path ) - 1 ] = 0x00;
+            p->err[0] = 0x00;
+#if CFG_HWEXT_HAVE_QDISK
+            st_QDISK_SAVE_AS_RESULT res;
+            char *err = NULL;
+            p->rc = qdisk_save_image_as ( p->path, (en_QD_FORMAT) p->format, &res, &err );
+            if ( err ) g_strlcpy ( p->err, err, sizeof ( p->err ) );
+            g_free ( err );
+            p->size = res.size;
+            p->from_qdf = res.from_qdf;
+            p->has_report = res.has_report;
+            p->lossy = res.lossy;
+            p->report = res.report;
+#else
+            p->rc = 1;
+            g_strlcpy ( p->err, "Quick Disk is not available in this build", sizeof ( p->err ) );
+#endif
+            rq->success = ( p->rc == 0 );
+            break;
+        }
+
+        case DBGAPI_CMD_QD_NEW_IMAGE:
+        {
+            /* Nový soubor obrazu MZQ nebo QDF; mechanika se nemění. */
+            st_DBGAPI_QD_NEW_IMAGE_PARAM *p = (st_DBGAPI_QD_NEW_IMAGE_PARAM *) rq->data_ptr;
+            if ( !p )
+            {
+                rq->success = false;
+                break;
+            };
+            p->path[ sizeof ( p->path ) - 1 ] = 0x00;
+            p->err[0] = 0x00;
+#if CFG_HWEXT_HAVE_QDISK
+            char *err = NULL;
+            en_QDISK_NEW_IMAGE kind = p->qdf ? ( p->formatted ? QDISK_NEW_QDF_FORMATTED : QDISK_NEW_QDF_BLANK )
+                                             : ( p->formatted ? QDISK_NEW_MZQ_FORMATTED : QDISK_NEW_MZQ_BLANK );
+            p->rc = qdisk_create_image_kind_ex ( p->path, kind, &err );
+            if ( err ) g_strlcpy ( p->err, err, sizeof ( p->err ) );
+            g_free ( err );
+#else
+            p->rc = 1;
+            g_strlcpy ( p->err, "Quick Disk is not available in this build", sizeof ( p->err ) );
+#endif
+            rq->success = ( p->rc == 0 );
             break;
         }
 

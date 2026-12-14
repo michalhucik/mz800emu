@@ -44,6 +44,8 @@
 
 #ifdef COMPILE_FOR_EMULATOR
 #include "libs/generic_driver/generic_driver.h"
+#include "libs/qd/qd.h"
+#include "libs/qd/qd_qdf.h"
 #include "../fdc/fdc_fileid.h"
 
 /**
@@ -84,6 +86,20 @@ typedef enum en_QDISK_STORAGE_MODE
  *
  */
 #define QDISK_IMAGE_MAX_SIZE (QDISK_FORMAT_SIZE + 84 + 0x1a80)
+
+/**
+ * @brief Druh nového obrazu Quick Disku (qdisk_create_image_kind()).
+ *
+ * Obsah skládá knihovna qd (src/libs/qd/). Obraz MZQ má vždy
+ * QDISK_FORMAT_SIZE bajtů, obraz QDF 16 + 81 920 B.
+ */
+typedef enum en_QDISK_NEW_IMAGE
+{
+    QDISK_NEW_MZQ_BLANK = 0,     /**< MZQ ze samých nul (nenaformátovaný, ROM ho nepřečte, dokud ho program nenaformátuje) */
+    QDISK_NEW_MZQ_FORMATTED,     /**< MZQ naformátovaný jako formátováním ROM MZ-800 (qd_mzq_new_formatted(), 61 454 B), doplněný nulami */
+    QDISK_NEW_QDF_BLANK,         /**< QDF: hlavička a stopa samých nul */
+    QDISK_NEW_QDF_FORMATTED,     /**< QDF: naformátovaná stopa s kanonickými mezerami (qd_qdf_new_formatted()) */
+} en_QDISK_NEW_IMAGE;
 
 #define QDISK_DISCONNECTED 0
 #define QDISK_CONNECTED 1
@@ -160,40 +176,49 @@ typedef enum st_QDISK_VRTSTS
     QDISK_VRTSTS_FORMATING,
 } st_QDISK_VRTSTS;
 
-/* 0x0000 - 0x0007 ( 8 bajtu ) */
-typedef struct st_QDISK_HEADER
-{
-    uint8_t start_sign[4];     /* 0x00, 0x16, 0x16, 0xa5 */
-    uint8_t file_blocks_count; /* pocet pouzitych bloku (resp. pocet souboru * 2) */
-    uint8_t crc[3];            /* C, R, C */
-} st_QDSTRT_BLOCK;
+/* Rozložení bloků obrazu MZQ a QDF (blok s počtem, hlavička souboru 64 B,
+ * tělo) popisuje knihovna qd: src/libs/qd/qd.h (st_QD_FILE_HEADER, zapisovač
+ * bloků) a qd_mzq.h. Emulace SIO čte obraz jen jako proud bajtů. */
 
-/* 0x0008 - 0x00051 ( 10 + 64 = 74 bajtu ) */
-typedef struct st_QDISK_MZF_HEADER
-{
-    uint8_t start_sign[4];   /* 0x00, 0x16, 0x16, 0xa5 */
-    uint8_t mzf_header_sign; /* 0x00 */
-    uint16_t data_size;      /* 0x40, 0x00 - tzn: 64 bajtu */
-    uint8_t mzf_ftype;
-    uint8_t mzf_fname[16];
-    uint8_t mzf_fname_end; /* 0x0d */
-    uint8_t unused1[2];    /* 0x00 */
-    uint16_t mzf_size;
-    uint16_t mzf_start;
-    uint16_t mzf_exec;
-    uint8_t mzf_header_description[38]; /* Prvnich 38 bajtu z mzf description */
-    uint8_t crc[3];                     /* C, R, C */
-} st_QDISK_MZF_HEADER;
+#ifdef COMPILE_FOR_EMULATOR
+/**
+ * @brief Co dělá vysílač SIO (kanál A) nad stopou QDF (st_QDISK::track).
+ *
+ * Plyne z WR5 kanálu A, motoru (WR5 kanálu B bit 7) a vloženého obrazu
+ * (qd_track_tx_mode()). Hlava ve stopě jede s časem jen v režimech
+ * s vysílačem; při čtení se posouvá čtenými bajty.
+ */
+typedef enum en_QDISK_TX_MODE {
+    QDISK_TX_OFF = 0,   /**< vysílač vypnutý (WR5 bit 3 = 0), motor stojí nebo bez obrazu: čas se nesleduje */
+    QDISK_TX_MOVE,      /**< vysílač zapnutý bez RTS a bez BREAK: hlava jede s časem, nic se nepíše */
+    QDISK_TX_BREAK,     /**< BREAK (WR5 bit 4 a bit 3): píšou se nuly podle času */
+    QDISK_TX_SYNC,      /**< vysílač s RTS bez BREAK: data, CRC a v nečinnosti znaky WR6 / WR7 */
+} en_QDISK_TX_MODE;
 
-/* 0x0052 - 0x???? ( 10 + body_size bajtu ) */
-typedef struct st_QDISK_MZF_BODY
-{
-    uint8_t start_sign[4];   /* 0x00, 0x16, 0x16, 0xa5 */
-    uint8_t mzf_body_sign;   /* 0x05 */
-    uint16_t data_size;      /* body_size */
-    uint8_t mzf_body[65535]; /* body [ body_size ] */
-    uint8_t crc[3];          /* C, R, C */
-} st_QDISK_MZF_BODY;
+/**
+ * @brief Stav vysílače a přijímače SIO nad stopou QDF (st_QDISK::tio).
+ *
+ * Časy `tx_time` a `rx_time` jsou v jednotkách osy qd_track_now() (takty
+ * GDG násobené konstantou, aby délka znaku vyšla celým číslem). Invariant:
+ * při `tx_mode` QDISK_TX_OFF pole vysílače nic neznamenají; jinak `tx_time`
+ * je konec posledního znaku, který hlava minula (u BREAK jen počátek
+ * počítání nul). `rx_time` platí jen při `rx_run` != 0 (motor běží, obraz
+ * je vložený a vysílač je vypnutý): hlava je v tu chvíli na začátku bajtu
+ * `image_position`. Snapshot pole nese mimo otisk stavu (snap_qdisk.c).
+ */
+typedef struct st_QDISK_TRACK_IO {
+    uint64_t tx_time;          /**< konec posledního vyslaného (nebo minutého) znaku, osa qd_track_now() */
+    uint64_t rx_time;          /**< kdy byla hlava na začátku bajtu `image_position` při čtení (osa qd_track_now()) */
+    uint8_t tx_mode;           /**< en_QDISK_TX_MODE */
+    uint8_t rx_run;            /**< 1 = hlava jede s časem při čtení (motor, obraz, vysílač vypnutý) */
+    uint8_t tx_crc_pending;    /**< 1 = od resetu CRC vysílače odešla data a CRC ještě ne */
+    uint8_t tx_sync_next;      /**< další znak nečinnosti: 0 = WR6, 1 = WR7 */
+    uint8_t rx_last;           /**< poslední přečtený bajt (do CRC přijímače se započte až s dalším) */
+    uint8_t rx_have_last;      /**< 1 = `rx_last` platí */
+    uint16_t tx_crc;           /**< CRC-16/ARC dat od resetu CRC vysílače (WR0 80h) */
+    uint16_t rx_crc;           /**< CRC-16/ARC přijatých znaků kromě posledního (od WR0 40h) */
+} st_QDISK_TRACK_IO;
+#endif
 
 typedef struct st_QDISK
 {
@@ -216,6 +241,10 @@ typedef struct st_QDISK
     unsigned virt_file_num;
     char virt_saved_filename[QDISK_MZF_FILENAME_LENGTH + 4];
     uint16_t virt_mzfbody_size;
+    /** Virtuální režim: hlavička souboru QD (64 B, QD_HEADER_SIZE v libs/qd/qd.h)
+     *  právě čteného souboru MZF (převod qdisk_virt_prepare_mzf_head()), nebo
+     *  přijatá od počítače při zápisu (převod na MZF při začátku těla). */
+    uint8_t virt_hdr[64];
     FILE *mzf_fp;
 #ifdef COMPILE_FOR_EMULATOR
     char *ui_std_filepath;
@@ -246,13 +275,22 @@ typedef struct st_QDISK
      *  nebo novější úplná kopie; zavření obrazu (qdisk_image_origin_clear()) cestu zapomene a soubor
      *  nechá na disku. Druhá mechanika (qdisk_aux_*) kopii nevede (path NULL). */
     st_GENERIC_DRIVER_RESCUE rescue;
+    /* Režim stopy (etapa E4b qd-lib): médium je celý soubor QDF, hlava jede
+     * po stopě za hlavičkou. Bajt pod hlavou je na `track_base + image_position`,
+     * konec média je `track_len` (místo QDISK_IMAGE_MAX_SIZE u MZQ). Zápis
+     * běží podle času (mezery BREAK, znaky synchronizace, CRC vysílače),
+     * čtení přeskakuje znaky synchronizace a kontroluje CRC ze stopy.
+     * Invariant: track == 0 => track_base == 0, track_len == 0 a tio nulové;
+     * track != 0 jen při handler_valid != 0. */
+    int track;                 /**< 1 = médium je stopa QDF */
+    uint32_t track_base;       /**< offset stopy v médiu (QD_QDF_HEADER_SIZE) */
+    uint32_t track_len;        /**< délka stopy v bajtech (velikost souboru bez hlavičky) */
+    st_QDISK_TRACK_IO tio;     /**< stav vysílače a přijímače nad stopou */
 
     /* Fáze 2 (qdisk-rewrite): 3-state Read-Only model (paralela k FDC).
      *
      *   user_readonly = persistentní user volba (CFGELM "mz1f11_write_protected")
-     *   fs_readonly   = runtime auto-detekce z filesystému (W_OK access);
-     *                   1 také pro obraz QDF (emulátor ho umí jen číst,
-     *                   qdisk_qdf.h)
+     *   fs_readonly   = runtime auto-detekce z filesystému (W_OK access)
      *   shared_readonly = ochrana kvůli sdílení: do souboru už zapisuje jiné
      *                   médium (RAM disk, FDD, druhá mechanika karty; E25 P2,
      *                   mediafile_writer.h); stav běhu, do INI se neukládá
@@ -262,7 +300,7 @@ typedef struct st_QDISK
      * efektivní hodnotu. Pole se přepočítává v qdisk_open_image() a v
      * qdisk_set_write_protected(); v qdisk_close() se vynulují. */
     int user_readonly;         /**< persistentní user pref (mirror CFGELM mz1f11_write_protected) */
-    int fs_readonly;           /**< runtime: soubor nemá W_OK přístup, nebo jde o obraz QDF (jen pro čtení) */
+    int fs_readonly;           /**< runtime: soubor nemá W_OK přístup */
     int shared_readonly;       /**< 1 = soubor obrazu má při vložení jiného zapisovatele (E25 P2); vynuluje zavření obrazu a zrušení ochrany bez jiného zapisovatele */
     int readonly;              /**< efektivní = user_readonly || fs_readonly || shared_readonly */
 
@@ -356,7 +394,94 @@ extern "C"
      * @param value 1 = chránit, 0 = nechránit.
      */
     void qdisk_store_write_protected_pref(int value);
+    /**
+     * @brief Vytvoří nenaformátovaný obraz MZQ (QDISK_NEW_MZQ_BLANK); viz qdisk_create_image_kind().
+     * @param filename Cesta v UTF-8; existující soubor se přepíše.
+     */
     void qdisk_create_image(char *filename);
+    /**
+     * @brief Vytvoří nový obraz Quick Disku daného druhu.
+     *
+     * Obsah složí knihovna qd (en_QDISK_NEW_IMAGE) a zapíše ho do souboru;
+     * existující soubor se přepíše celý. V emulátoru se odmítne soubor
+     * vloženého obrazu a soubor, do kterého zapisuje jiné médium (FDD,
+     * RAM disk, druhá mechanika karty; mediafile_writer_find()); vložený
+     * obraz se nemění.
+     *
+     * @param filename Cesta v UTF-8.
+     * @param kind Druh obrazu.
+     * @return 0 = vytvořen; -1 = chyba (neplatný argument, alokace, zápis);
+     *         -2 = soubor používá médium. V emulátoru chybu ohlásí
+     *         baseui_error() (qdisk_create_image_kind_ex() bez dialogu).
+     * @note Volá se z vlákna emulátoru (qdisk_request_create_image_kind()).
+     */
+    int qdisk_create_image_kind(const char *filename, en_QDISK_NEW_IMAGE kind);
+#ifdef COMPILE_FOR_EMULATOR
+    /**
+     * @brief Jako qdisk_create_image_kind(), ale chybu vrátí textem místo dialogu (MCP qd_new_image).
+     *
+     * @param filename Cesta v UTF-8.
+     * @param kind Druh obrazu.
+     * @param err_text OUT (smí být NULL): při chybě anglický popis (g_free()), jinak NULL.
+     * @return 0 = vytvořen; -1 = chyba (argument, alokace, zápis); -2 = soubor používá médium.
+     * @pre Emu vlákno.
+     * @post Při -2 se soubor nezměnil; při -1 po otevření může zůstat zkrácený.
+     */
+    int qdisk_create_image_kind_ex(const char *filename, en_QDISK_NEW_IMAGE kind, char **err_text);
+#endif
+
+#ifdef COMPILE_FOR_EMULATOR
+    /**
+     * @brief Výsledek uložení kopie obrazu (qdisk_save_image_as()).
+     *
+     * `report` popisuje převod, když se formát cíle liší od formátu média:
+     * MZQ -> QDF (qd_qdf_from_mzq()) nebo stopa QDF -> MZQ (qd_qdf_to_mzq()).
+     * Ve stejném formátu se médium zapíše beze změny, `has_report` je 0
+     * a `report` nulová.
+     */
+    typedef struct st_QDISK_SAVE_AS_RESULT {
+        en_QD_FORMAT format;        /**< formát nového souboru (QD_FORMAT_MZQ, QD_FORMAT_QDF) */
+        uint32_t size;              /**< bajtů zapsaných do souboru */
+        int from_qdf;               /**< 1 = médium v mechanice je stopa QDF (st_QDISK::track) */
+        int has_report;             /**< 1 = `report` platí */
+        int lossy;                  /**< 1 = qd_conv_report_lossy(): převod změnil, co program na disku může přečíst */
+        st_QD_CONV_REPORT report;   /**< zpráva o převodu (viz popis struktury) */
+    } st_QDISK_SAVE_AS_RESULT;
+
+    /** @brief Návratové kódy qdisk_save_image_as(). */
+    typedef enum en_QDISK_SAVE_AS {
+        QDISK_SAVE_AS_OK = 0,           /**< soubor zapsán */
+        QDISK_SAVE_AS_NO_IMAGE = -1,    /**< mechanika nemá obraz (prázdná, virtuální režim, karta Unicard) */
+        QDISK_SAVE_AS_ARG = -2,         /**< neplatná cesta nebo formát */
+        QDISK_SAVE_AS_SAME_FILE = -3,   /**< cesta označuje soubor vloženého obrazu nebo soubor, do kterého zapisuje jiné médium (qdisk_file_in_use_text()) */
+        QDISK_SAVE_AS_CONVERT = -4,     /**< převod selhal (bloky se do stopy QDF nevejdou, médium nejde přečíst jako MZQ nebo QDF) */
+        QDISK_SAVE_AS_WRITE = -5,       /**< soubor nejde zapsat */
+    } en_QDISK_SAVE_AS;
+
+    /**
+     * @brief Uloží kopii obrazu hlavní mechaniky do nového souboru ve zvoleném formátu.
+     *
+     * Obsah se vezme z mechaniky (u obrazu v paměti i neuložené změny,
+     * qdisk_card_medium_copy()); vložený obraz, jeho soubor ani příznak
+     * změn se nemění a mechanika dál pracuje se svým souborem. Cíl ve
+     * formátu média (MZQ, nebo QDF u stopy, st_QDISK::track): obsah beze
+     * změny. Cíl QDF z MZQ: převod qd_qdf_from_mzq() s kanonickými mezerami
+     * a skutečným CRC-16. Cíl MZQ ze stopy QDF: převod qd_qdf_to_mzq()
+     * (bloky ze stopy, doplnění nulami na QDISK_FORMAT_SIZE).
+     * Existující cílový soubor se přepíše (g_file_set_contents(): přes
+     * dočasný soubor, při chybě zůstane původní).
+     *
+     * @param path Cesta k novému souboru v UTF-8 (nesmí označovat soubor vloženého
+     *             obrazu ani soubor, do kterého zapisuje jiné médium: FDD, RAM disk,
+     *             druhá mechanika karty; mediafile_writer_find()).
+     * @param format QD_FORMAT_MZQ nebo QD_FORMAT_QDF.
+     * @param res Výsledek (smí být NULL); vyplní se i při chybě převodu.
+     * @param err_text Při chybě anglický popis pro uživatele (g_free()); smí být NULL.
+     * @return en_QDISK_SAVE_AS.
+     * @pre Vlákno emulátoru nebo pozastavená emulace (čte handler mechaniky).
+     */
+    int qdisk_save_image_as(const char *path, en_QD_FORMAT format, st_QDISK_SAVE_AS_RESULT *res, char **err_text);
+#endif
     void qdisk_activate_unicard_boot_loader(void);
     void qdisk_deactivate_unicard_boot_loader(void);
     int qdisc_get_write_protected(void);
@@ -366,10 +491,10 @@ extern "C"
      * @brief Mount image nebo adresáře virtuálního QD (výběr z dialogu).
      *
      * Image (`is_dir` == 0, typ IMAGE): neexistující soubor se vytvoří
-     * (nový obraz MZQ), pak qdisk_open_image() (cesta do INI). Neexistující
-     * soubor s příponou .qdf se nevytvoří (vznikl by zapisovatelný MZQ
-     * se jménem QDF): chyba přes baseui_error() a návrat -2, mechanika
-     * se nemění. Adresář (`is_dir` != 0, typ VIRTUAL):
+     * (prázdný obraz MZQ, s příponou .qdf prázdná stopa QDF), pak
+     * qdisk_open_image() (cesta do INI). Když nový QDF nejde vytvořit,
+     * hlásí to qdisk_create_image_kind(), návrat -2 a mechanika se nemění.
+     * Adresář (`is_dir` != 0, typ VIRTUAL):
      * qdisk_virt_open_directory(). Obnoví cestu pro menu.
      * Je-li médium po otevření připravené, zapíše cestu do historie
      * naposledy vložených médií (recent_media_add(RECENT_MEDIA_QD)).
@@ -378,7 +503,7 @@ extern "C"
      * @param is_dir 0 = soubor image, jinak adresář.
      * @return 0 = mount proveden (chyby otevření hlásí qdisk sám);
      *         -1 = prázdná cesta nebo typ mechaniky neodpovídá `is_dir`;
-     *         -2 = nový obraz s příponou .qdf (nevytváří se).
+     *         -2 = nový obraz QDF nejde vytvořit.
      * @pre Emu vlákno (zásah device_request) nebo emulace nestojí
      *      uprostřed přístupu na QD.
      */
@@ -633,6 +758,23 @@ extern "C"
      */
     void qdisk_umount_keep_cfg(void);
 
+#ifdef COMPILE_FOR_EMULATOR
+    /**
+     * @brief Srovná stav vysílače a čtení stopy QDF po načtení snapshotu.
+     *
+     * Volá snap_qdisk_load() po obnovení registrů SIO. Bez stavu stopy ve
+     * snapshotu (starší formát nebo otisk) se `tio` vynuluje. Pak se režim
+     * vysílače a pohyb hlavy při čtení přepočtou z registrů a vloženého
+     * média; nový běh vysílače nebo hlavy začne v aktuálním čase GDG.
+     * U obrazu MZQ (`track` == 0) pole `tio` nic neznamenají.
+     *
+     * @param have_tio Nenula = `g_qdisk.tio` je už načtené ze snapshotu.
+     * @pre Emu vlákno; čas GDG (`g_gdg.total_elapsed`) je obnovený.
+     * @post `tio.tx_mode` a `tio.rx_run` odpovídají registrům SIO.
+     */
+    void qdisk_track_io_after_load(int have_tio);
+#endif
+
     /**
      * @brief Stav Z80 SIO a hlavy druhé mechaniky (qdisk_aux_*) pro snapshot zařízení.
      *
@@ -715,9 +857,11 @@ extern "C"
      *
      * Zapisovatelné (bez ochrany proti zápisu), režim DISCARD, `file_backed`
      * = 0: zápisy zůstanou v paměti, do souboru nejdou nikdy. Registry SIO,
-     * poloha hlavy, bity HEAD_HOME a SYNC a součet odchozích dat zůstanou
+     * poloha hlavy, bity HEAD_HOME a SYNC, součet odchozích dat a stav
+     * stopy QDF (`tio`, režim a pohyb hlavy se srovnají s registry) zůstanou
      * (u druhé mechaniky jen, když měla médium; jinak je nastaví volající
-     * přes qdisk_aux_sio_state_set()). Hlavní mechanika musí být připojená.
+     * přes qdisk_aux_sio_state_set()). Médium z paměti začínající hlavičkou
+     * QDF je stopa (qd_track_setup()). Hlavní mechanika musí být připojená.
      * @param aux 0 = hlavní mechanika, jinak druhá.
      * @param data Obsah média (zkopíruje se), nesmí být NULL.
      * @param size Velikost v bajtech (> 0).
@@ -787,10 +931,34 @@ extern "C"
      * @brief Nastaví stav SIO a hlavy druhé mechaniky (načtení snapshotu zařízení).
      *
      * Jen s otevřeným obrazem (qdisk_aux_open() před tím), jinak nic.
-     * Pozice hlavy se omezí na QDISK_IMAGE_MAX_SIZE + 1.
+     * Pozice hlavy se omezí na QDISK_IMAGE_MAX_SIZE + 1. Stav stopy QDF
+     * (`tio`) se vynuluje a vysílač i hlava začnou nový běh v aktuálním
+     * čase; uložený stav stopy nastaví potom qdisk_aux_track_io_set().
      * @param st Stav (qdisk_aux_sio_state_get()).
      */
     void qdisk_aux_sio_state_set(const st_QDISK_SIO_STATE *st);
+
+    /**
+     * @brief Stav stopy QDF druhé mechaniky (snapshot zařízení, E4b).
+     *
+     * Kopie `tio` (čas a režim vysílače, CRC, pohyb hlavy při čtení); časy
+     * jsou na ose qdisk.c a platí s časem GDG ze stejného snapshotu.
+     * U obrazu MZQ pole nic neznamenají, ale ukládají se také.
+     * @param[out] t Výstup.
+     */
+    void qdisk_aux_track_io_get(st_QDISK_TRACK_IO *t);
+
+    /**
+     * @brief Nastaví stav stopy QDF druhé mechaniky (načtení snapshotu zařízení).
+     *
+     * Volá se po qdisk_aux_sio_state_set(). Režim vysílače a pohyb hlavy se
+     * pak srovnají s registry SIO (při rozdílu začne nový běh teď). Bez
+     * otevřeného obrazu nic.
+     * @param t Stav (qdisk_aux_track_io_get()); NULL = vynulovat (blok bez
+     *          stavu stopy).
+     * @pre Emu vlákno; čas GDG je obnovený.
+     */
+    void qdisk_aux_track_io_set(const st_QDISK_TRACK_IO *t);
 #endif
 
 #ifdef __cplusplus

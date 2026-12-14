@@ -116,6 +116,13 @@ mz_add_lib(mzlib_dsk              SOURCES dsk/dsk.c
 mz_add_lib(mzlib_mzf              SOURCES mzf/mzf.c
                                           mzf/mzf_tools.c)
 
+# Quick Disk: obrazy MZQ a QDF (jádro, rozbor stopy, MZQ, QDF, převody, soubory); čisté C nad generic_driver a mzf.
+mz_add_lib(mzlib_qd               SOURCES qd/qd.c
+                                          qd/qd_mzq.c
+                                          qd/qd_qdf.c
+                                          qd/qd_dir.c
+                                  DEPS    mzlib_generic_driver mzlib_mzf)
+
 mz_add_lib(mzlib_mztape           SOURCES mztape/mztape.c
                                   DEPS    mzlib_mzf mzlib_cmt_stream)
 
@@ -282,6 +289,7 @@ target_link_libraries(mz_libs INTERFACE
     mzlib_iasm
     mzlib_dsk
     mzlib_mzf
+    mzlib_qd
     mzlib_mztape
     mzlib_zxtape
     mzlib_tzx

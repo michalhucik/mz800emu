@@ -129,6 +129,9 @@ documented separately in [Resources overview](resources-overview.md).
 | `emu_media_insert` | **YES** | Insert image into slot (auto-eject when already mounted) |
 | `emu_media_eject` | no | Eject image from slot |
 | `emu_media_state` | no | Snapshot of all 11 slots (cmt/fdc0_fd0..3/fdc1_fd0..3/qd/ide8) |
+| `emu_qd_dir` | no | Files on the Quick Disk in the drive (unsaved changes included), block problems, free space |
+| `emu_qd_save_as` | yes (replaces a file) | Copy of the disk in the drive to a new MZQ or QDF file (with a conversion report); the drive does not change |
+| `emu_qd_new_image` | yes (replaces a file) | A new MZQ or QDF Quick Disk image file, formatted or blank (not inserted) |
 | `emu_cmt_open` | **YES** | Open a tape file (.tmz, .tzx, .mzf, .m12, .mzt, .tap, .wav) into the real tape drive, optionally play; a file that cannot be opened leaves the inserted tape; import warnings and discarded unsaved changes in `warning` |
 | `emu_cmt_eject` | **YES** | Eject the tape from the real tape drive; `warning` when unsaved changes or a recording were discarded |
 | `emu_cmt_play` | **YES** | Start tape playback (transport PLAY) |
@@ -2760,17 +2763,61 @@ slot ..." and the inserted tape does not change. An MZF program given as
 `bytes_b64` can be loaded with `emu_media_load_mzf` or started with
 `emu_media_run_mzf`.
 
-Slot `qd` mounts an MZ-1F11 Quick Disk image (`.mzq`). The file must
-exist (the Quick Disk dialog in the GUI creates a new blank image).
+Slot `qd` mounts an MZ-1F11 Quick Disk image (`.mzq` or `.qdf`). The file
+must exist (`emu_qd_new_image` or the Quick Disk dialog in the GUI creates
+a new image).
 If the drive is not connected as MZ-1F11 (the default is the Unicard
 boot loader), it is switched the same way as the MZ-1F11 menu choice,
 which disconnects the Unicard boot loader from the QD; the response
 reports this with `"switched_to_mz1f11": true`. `ro` sets write
 protection the same way as the menu toggle (the choice is saved to
-the configuration). The slot also accepts a QDF image (`.qdf`,
-recognized by the header `-QD format-`): it is always inserted write
-protected whatever `ro` says and the file is never written (see the
-Quick Disk documentation, section QDF images).
+the configuration). A QDF image (a file starting with the text
+`-QD format-`) is inserted as a track the drive reads and writes as it
+is; `ro` protects it like an MZQ (see the Quick Disk documentation,
+section MZQ and QDF images, and `emulator://docs/quickdisk`).
+
+### `emu_qd_dir`
+
+Lists the files on the Quick Disk in the MZ-1F11 drive (an image, not the
+virtual mode or the Unicard loader), unsaved changes included. A read,
+nothing is recorded.
+
+```
+emu_qd_dir()
+```
+
+Returns `path`, `from_qdf` (the image is a QDF track), `size`,
+`formatted`, `count` (the block count the ROM reads), `count_invalid`,
+`files` (each with `name`, `name_raw_hex`, `ftype`, `fsize`, `fstrt`,
+`fexec`, `problems`), `protected_blocks`, `check` and `space`. Details in
+the tool's docstring.
+
+### `emu_qd_save_as`
+
+Copies the disk in the drive to a new file, unsaved changes included; the
+drive keeps working with its own file. The file of the inserted image and
+a file another medium writes to are refused.
+
+```
+emu_qd_save_as(path="/disks/copy.qdf", format="qdf")
+```
+
+A copy in the format of the inserted image is a byte copy (`report`
+null), a copy in the other format is a conversion: `report` says what was
+not kept, `lossy` whether a program reads something else from the copy.
+
+### `emu_qd_new_image`
+
+A new image file; it is not inserted into the drive.
+
+```
+emu_qd_new_image(path="/disks/new.qdf", format="qdf", formatted=True)
+```
+
+`formatted=True` = a disk as formatted by QF in the MZ-800 ROM monitor,
+otherwise a blank track to be formatted. MZQ has 82 958 bytes, QDF
+16 + 81 920 bytes. The file of the inserted image and a file of another
+medium are refused.
 
 ### `emu_media_eject`
 

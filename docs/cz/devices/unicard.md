@@ -168,6 +168,12 @@ Emulátor je vkládá do svých zařízení:
 | 5 | `qd.cfg` | Quick Disk (0.37 a 0.26 na MZ-700); na MZ-1500 druhá mechanika Quick Disk na portech 74h až 77h vedle vestavěné; obraz karty se vloží i po každém resetu |
 | 6, 7 | `emm.cfg`, `sasi.cfg` | emulátor nemá; MOUNT jen zapíše soubor cfg a ohlásí, zda obraz existuje |
 
+Obraz Quick Disku v `qd.cfg` může být MZQ i QDF (v obou mechanikách, na
+MZ-1500 i v druhé). Firmware skutečné karty formát QDF nezná; obraz
+QDF je **rozšíření emulátoru**. Karta s ním zachází jako
+s MZQ (zápis rovnou do obrazu na kartě SD), emulátor ho čte a zapisuje
+jako stopu, viz [qdisk.md](qdisk.md), oddíl Obrazy MZQ a QDF.
+
 Kde karta obraz nemá, zůstane zařízení podle nastavení uživatele.
 Druhá mechanika Quick Disk na MZ-1500 patří jen kartě: bez obrazu nebo bez
 karty porty 74h až 77h nikdo neobsluhuje, vestavěná mechanika (0F4h až 0F7h)

@@ -3299,10 +3299,14 @@ void test_uc3_026_mz_reset_keeps_repo(void)
     TEST_ASSERT_EQUAL_HEX8(1, uc_recv_data());
 }
 
-/* Stav ve snapshotu (blok modulu, od T1 unicard-timing verze 9) přenese i otevřený soubor a pozici;
- * blok verze 8 z 2.0.8 (bez RTC a akumulátorů čekání na konci) se načte také. */
+/* Stav ve snapshotu (blok modulu, od E4b qd-lib verze 10) přenese i otevřený soubor a pozici;
+ * blok verze 9 (bez stavu stopy QDF druhé mechaniky na konci) a blok verze 8 z 2.0.8
+ * (navíc bez RTC a akumulátorů čekání) se načtou také. */
 void test_uc3_026_state_roundtrip(void)
 {
+    /* stav stopy QDF druhé mechaniky na konci bloku od verze 10
+     * (unicard_host_qd_aux_track_put(): 2x u64, 2x u8, u16, 2x u8, u16, 2x u8) */
+    const unsigned track_len = 8 + 8 + 1 + 1 + 2 + 1 + 1 + 2 + 1 + 1;
     create_test_file("st.bin", 300);
     uc_send_cmd(cmdOPEN);
     uc_send_data(0x01);
@@ -3310,13 +3314,18 @@ void test_uc3_026_state_roundtrip(void)
     for (int i = 0; i < 7; i++) (void)uc_recv_data();
     GByteArray *blob = g_byte_array_new();
     TEST_FW_UC3->state_save(blob);
-    TEST_ASSERT_EQUAL_HEX8(9, blob->data[0]);
+    TEST_ASSERT_EQUAL_HEX8(10, blob->data[0]);
     uc_send_cmd(cmdCLOSE);
     TEST_ASSERT_EQUAL_INT(0, TEST_FW_UC3->state_load(blob->data, blob->len));
     TEST_ASSERT_EQUAL_HEX8(7, uc_recv_data());
-    /* verze 8: bez RTC (1 + 6 + 8 bajtů) a akumulátorů (4 bajty) na konci */
+    /* verze 9: bez stavu stopy QDF na konci */
+    blob->data[0] = 9;
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, TEST_FW_UC3->state_load(blob->data, blob->len - track_len),
+                                  "blok verze 9 se načte");
+    TEST_ASSERT_EQUAL_HEX8(7, uc_recv_data());
+    /* verze 8: navíc bez RTC (1 + 6 + 8 bajtů) a akumulátorů (4 bajty) */
     blob->data[0] = 8;
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, TEST_FW_UC3->state_load(blob->data, blob->len - 19),
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, TEST_FW_UC3->state_load(blob->data, blob->len - track_len - 19),
                                   "blok verze 8 (2.0.8) se načte");
     TEST_ASSERT_EQUAL_HEX8(7, uc_recv_data());
     blob->data[0] = 1;

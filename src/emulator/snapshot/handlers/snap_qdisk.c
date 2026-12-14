@@ -69,6 +69,14 @@
  * (media_unsaved_generation_bump()): souhlas se zahozením změn vydaný před
  * načtením pak neplatí (načtení obchází zavření a vložení v qdisk.c).
  *
+ * Stav stopy QDF (`tio`: čas a režim vysílače, CRC vysílače a přijímače,
+ * pohyb hlavy při čtení) nese element `track_io`, jen v plném snapshotu
+ * (ne v otisku `for_hash`: otisky starších záznamů vstupů ho neznají).
+ * Časy jsou na ose qdisk.c (takty GDG násobené konstantou) a platí, protože
+ * snapshot GDG (priorita HW_CORE) obnoví čas dřív. Bez elementu se stav
+ * vynuluje a vysílač i hlava začnou nový běh v čase načtení
+ * (qdisk_track_io_after_load()).
+ *
  * Zpětná kompatibilita: starší snapshot bez polí `readonly` a `filename`
  * projde načtením - `snapshot_xml_read_*` vrátí false a hodnoty mechaniky
  * se nezmění.
@@ -219,6 +227,23 @@ static en_SNAPSHOT_RESULT snap_qdisk_save(st_SNAPSHOT_CONTEXT *ctx)
         snapshot_xml_write_uint(w, "REG_addr", (unsigned)g_qdisk.channel[ch].REG_addr);
 
         snapshot_xml_close_element(w); /* channel_N */
+    }
+
+    /* Stav stopy QDF (popis souboru): mimo otisk stavu */
+    if (!ctx->for_hash) {
+        const st_QDISK_TRACK_IO *t = &g_qdisk.tio;
+        snapshot_xml_open_element(w, "track_io");
+        snapshot_xml_write_uint64(w, "tx_time", t->tx_time);
+        snapshot_xml_write_uint64(w, "rx_time", t->rx_time);
+        snapshot_xml_write_uint(w, "tx_mode", t->tx_mode);
+        snapshot_xml_write_uint(w, "rx_run", t->rx_run);
+        snapshot_xml_write_hex16(w, "tx_crc", t->tx_crc);
+        snapshot_xml_write_uint(w, "tx_crc_pending", t->tx_crc_pending);
+        snapshot_xml_write_uint(w, "tx_sync_next", t->tx_sync_next);
+        snapshot_xml_write_hex16(w, "rx_crc", t->rx_crc);
+        snapshot_xml_write_hex8(w, "rx_last", t->rx_last);
+        snapshot_xml_write_uint(w, "rx_have_last", t->rx_have_last);
+        snapshot_xml_close_element(w); /* track_io */
     }
 
     snapshot_xml_close_element(w); /* qdisk_state */
@@ -412,6 +437,30 @@ static en_SNAPSHOT_RESULT snap_qdisk_load(st_SNAPSHOT_CONTEXT *ctx)
             snapshot_xml_leave_element(r); /* channel_N */
         }
     }
+
+    /* Stav stopy QDF; chybí-li, začne nový běh v čase načtení */
+    bool have_tio = false;
+    if (snapshot_xml_enter_element(r, "track_io")) {
+        st_QDISK_TRACK_IO t;
+        memset(&t, 0, sizeof(t));
+        unsigned u = 0;
+        uint8_t h8 = 0;
+        uint16_t h16 = 0;
+        have_tio = snapshot_xml_read_uint64(r, "tx_time", &t.tx_time)
+                   && snapshot_xml_read_uint64(r, "rx_time", &t.rx_time);
+        if (snapshot_xml_read_uint(r, "tx_mode", &u) && u <= QDISK_TX_SYNC) t.tx_mode = (uint8_t)u;
+        else have_tio = false;
+        if (snapshot_xml_read_uint(r, "rx_run", &u)) t.rx_run = u ? 1 : 0;
+        if (snapshot_xml_read_hex16(r, "tx_crc", &h16)) t.tx_crc = h16;
+        if (snapshot_xml_read_uint(r, "tx_crc_pending", &u) && u <= 2) t.tx_crc_pending = (uint8_t)u;
+        if (snapshot_xml_read_uint(r, "tx_sync_next", &u)) t.tx_sync_next = u ? 1 : 0;
+        if (snapshot_xml_read_hex16(r, "rx_crc", &h16)) t.rx_crc = h16;
+        if (snapshot_xml_read_hex8(r, "rx_last", &h8)) t.rx_last = h8;
+        if (snapshot_xml_read_uint(r, "rx_have_last", &u)) t.rx_have_last = u ? 1 : 0;
+        if (have_tio) g_qdisk.tio = t;
+        snapshot_xml_leave_element(r); /* track_io */
+    }
+    qdisk_track_io_after_load(have_tio);
 
     snapshot_xml_leave_element(r); /* qdisk_state */
     snapshot_xml_reader_free(r);

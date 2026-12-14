@@ -17,6 +17,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <glib.h>
+
 #include "qdisk.h"
 #include "qdisk_request.h"
 #include "device_request.h"
@@ -163,21 +165,115 @@ uint32_t qdisk_request_mount(const char *path, int is_dir)
 }
 
 
-/** @brief Zásah: vytvoření obrazu (str cesta). */
+/** @brief Zásah: vytvoření obrazu (str cesta, i[0] en_QDISK_NEW_IMAGE). */
 static int qdisk_request_exec_create_image(const st_DEVICE_REQ_ARGS *a)
 {
     char path[DEVICE_REQUEST_STR_MAX];
     memcpy(path, a->str, sizeof(path));
-    qdisk_create_image(path);
-    return 0;
+    return qdisk_create_image_kind(path, (en_QDISK_NEW_IMAGE) a->i[0]);
+}
+
+
+/**
+ * @brief Text pro uživatele: v čem se kopie liší od zdroje převodu, kterým vznikla.
+ *
+ * Skládá přeložené věty (baseui_translate()) podle zprávy převodu; u převodu
+ * QDF -> MZQ vždy i větu o mezerách stopy (MZQ délky mezer nenese).
+ * @param res Výsledek uložení s platnou zprávou (has_report).
+ * @return Text (g_free()), "" když není co hlásit.
+ */
+static char *qdisk_request_save_as_notes(const st_QDISK_SAVE_AS_RESULT *res)
+{
+    const st_QD_CONV_REPORT *r = &res->report;
+    GString *s = g_string_new("");
+    if (res->format == QD_FORMAT_MZQ)
+    {
+        g_string_append_printf(s, "\n- %s", baseui_translate(N_("The gap lengths of the QDF track are not kept: the MZQ format has none.")));
+    };
+    if (r->bad_tails + r->extra_bad_tails)
+    {
+        g_string_append_printf(s, "\n- ");
+        g_string_append_printf(s, baseui_translate(N_("%u blocks with a bad CRC now have a valid end.")), r->bad_tails + r->extra_bad_tails);
+    };
+    if (r->dropped + r->extra_dropped)
+    {
+        g_string_append_printf(s, "\n- %s", baseui_translate(N_("The last block ran past the end of the track and was left out.")));
+    };
+    if (r->stray_bytes)
+    {
+        g_string_append_printf(s, "\n- ");
+        g_string_append_printf(s, baseui_translate(N_("%u non-zero bytes outside blocks were left out.")), r->stray_bytes);
+    };
+    if (r->layout_differs)
+    {
+        g_string_append_printf(s, "\n- %s", baseui_translate(N_("The blocks of the copy differ from the blocks of the image.")));
+    };
+    return g_string_free(s, FALSE);
+}
+
+
+/**
+ * @brief Zásah: uložení kopie obrazu (str cesta, i[0] en_QD_FORMAT).
+ *
+ * Chybu a u převodu, který něco nezachoval (vždy u obrazu vloženého
+ * z QDF do MZQ), i výsledek ohlásí uživateli (baseui_show_message_tr()).
+ * @return en_QDISK_SAVE_AS.
+ */
+static int qdisk_request_exec_save_as(const st_DEVICE_REQ_ARGS *a)
+{
+    st_QDISK_SAVE_AS_RESULT res;
+    char *err = NULL;
+    int rc = qdisk_save_image_as(a->str, (en_QD_FORMAT) a->i[0], &res, &err);
+    if (rc != QDISK_SAVE_AS_OK)
+    {
+        baseui_show_message_tr(true, N_("Can't save a copy of the Quick Disk image as '%s': %s"), a->str, err ? err : "");
+    }
+    else if (res.has_report && ((res.format == QD_FORMAT_MZQ) || res.lossy || res.report.stray_bytes
+                                || res.report.extra_dropped || res.report.extra_bad_tails || res.report.layout_differs))
+    {
+        char *notes = qdisk_request_save_as_notes(&res);
+        if (res.format == QD_FORMAT_MZQ)
+        {
+            baseui_show_message_tr(res.lossy ? true : false,
+                                   N_("The copy '%s' was saved. The image was converted from QDF to MZQ when it was inserted. Differences from the QDF file:%s"),
+                                   a->str, notes);
+        }
+        else
+        {
+            baseui_show_message_tr(res.lossy ? true : false,
+                                   N_("The copy '%s' was saved. Differences from the image in the drive:%s"), a->str, notes);
+        };
+        g_free(notes);
+    };
+    g_free(err);
+    return rc;
+}
+
+
+uint32_t qdisk_request_save_as(const char *path, en_QD_FORMAT format)
+{
+    if (!path || !path[0]) return 0;
+    if ((format != QD_FORMAT_MZQ) && (format != QD_FORMAT_QDF)) return 0;
+    st_DEVICE_REQ_ARGS a;
+    if (!device_request_args_set_str(&a, path)) return 0; /* delší cestu neořezávat */
+    a.i[0] = (int) format;
+    return device_request_submit("qdisk_save_as", qdisk_request_exec_save_as, &a);
 }
 
 
 uint32_t qdisk_request_create_image(const char *path)
 {
+    return qdisk_request_create_image_kind(path, QDISK_NEW_MZQ_BLANK);
+}
+
+
+uint32_t qdisk_request_create_image_kind(const char *path, en_QDISK_NEW_IMAGE kind)
+{
     if (!path || !path[0]) return 0;
+    if ((kind < QDISK_NEW_MZQ_BLANK) || (kind > QDISK_NEW_QDF_FORMATTED)) return 0;
     st_DEVICE_REQ_ARGS a;
     if (!device_request_args_set_str(&a, path)) return 0; /* delší cestu neořezávat */
+    a.i[0] = (int) kind;
     return device_request_submit("qdisk_create_image", qdisk_request_exec_create_image, &a);
 }
 

@@ -334,19 +334,21 @@ static uint32_t uc3_026_fallback_loader ( uint8_t *out_buff, uint32_t out_buff_s
  * 7 od E5b (DNS bez dns_tmr: tabulka bez termínů vypršení a bez počátku mřížky),
  * 8 od E7b-6 (síť s kabelem: rozhraní lwIP, pool pcb, buffer TCP, tabulka DNS
  * se jmény a adresami; vydáno ve 2.0.8), 9 od T1 mutantu unicard-timing (na
- * konci registry RTC s neplatným časem a akumulátory čekání karty).
+ * konci registry RTC s neplatným časem a akumulátory čekání karty), 10 od
+ * E4b mutantu qd-lib (na konci stav stopy QDF druhé mechaniky Quick Disk,
+ * unicard_host_qd_aux_track_put()).
  * Blok verze 8 (2.0.8) se načte, RTC drží platný čas jako posun a akumulátory
  * dostanou 0; starší bloky (nevydané) se odmítnou a karta dostane stav po
- * zapnutí.
+ * zapnutí. Blok bez stavu stopy (8 a 9): stav stopy se vynuluje.
  */
-#define UC3_026_STATE_VERSION   9
+#define UC3_026_STATE_VERSION   10
 
 /** @brief Nejstarší verze bloku stavu, kterou modul ještě načte (vydaná ve 2.0.8). */
 #define UC3_026_STATE_VERSION_MIN   8
 
 
 /**
- * @brief Uloží stav karty (st_UNICARD_FW_DESC.state_save): verze, repozitář, RTC a akumulátory čekání.
+ * @brief Uloží stav karty (st_UNICARD_FW_DESC.state_save): verze, repozitář, RTC, akumulátory čekání a stav stopy QDF.
  * @param out Výstup.
  */
 static void uc3_026_state_save ( GByteArray *out ) {
@@ -354,6 +356,7 @@ static void uc3_026_state_save ( GByteArray *out ) {
     uc3_026_repo_state_save ( out );
     uc3_026_repo_rtc_state_save ( out );
     for ( unsigned i = 0; i < 4; i++ ) unicard_state_put_u8 ( out, s_wait_acc[i] );
+    unicard_host_qd_aux_track_put ( out );
 }
 
 
@@ -388,6 +391,8 @@ static int uc3_026_state_load ( const uint8_t *data, size_t len ) {
             } else {
                 uc3_026_repo_rtc_state_load ( NULL );
             }
+            /* stav stopy QDF druhé mechaniky (od verze 10), jinak vynulovat */
+            unicard_host_qd_aux_track_get ( ( version >= 10 ) ? &r : NULL );
         }
     }
     if ( res < 0 || r.err ) {

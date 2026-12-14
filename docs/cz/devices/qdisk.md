@@ -5,7 +5,7 @@ porty 0xF4-0xF7. Emulátor mz800new podporuje tři režimy:
 
 | Režim    | Popis                                                                         |
 |----------|-------------------------------------------------------------------------------|
-| IMAGE    | klasický .MZQ obraz QD diskety (typicky 64 kB užitečně, max ~92 kB)           |
+| IMAGE    | obraz QD diskety .MZQ nebo .QDF (typicky 64 kB užitečně)                      |
 | VIRTUAL  | adresář s .MZF soubory, dynamicky se prezentuje jako QD obsah                 |
 | UNICARD  | image, který spravuje UNICARD FW (read-only z pohledu emulátoru)              |
 
@@ -22,25 +22,81 @@ se odstraní a emulátor to ohlásí. Hned po otevření podnabídky může klik
 skončit zprávou "Still checking whether the file exists. Try again in a
 moment", než emulátor na pozadí zjistí, zda soubory existují.
 
-## Obrazy QDF (jen pro čtení)
+## Obrazy MZQ a QDF
 
-Režim IMAGE přijme vedle obrazu .MZQ také obraz ve formátu QDF (soubor
-.qdf: hlavička `-QD format-` a za ní záznam disku tak, jak ho přečetla
-mechanika, s mezerami mezi bloky). Dialog Mount Image... nabízí obě
-přípony; formát se pozná podle hlavičky, ne podle přípony. Obraz QDF
-emulátor při vložení převede v paměti na obraz MZQ a vloží ho vždy
-**chráněný proti zápisu**: menu ukáže u Write Protected oranžové
-`[FS R/O]` a program, který na disk zapisuje, dostane chybu ochrany
-proti zápisu. Do souboru .qdf emulátor nikdy nezapisuje. Kontrolní součty
-bloků (CRC-16) se při vložení ověřují; blok s chybným součtem se načte
-také a emulátor o něm vypíše varování na standardní chybový výstup. Kdo
-chce na disk zapisovat, potřebuje obraz .MZQ.
+Režim IMAGE bere dva formáty obrazu. Dialog Mount Image... nabízí obě
+přípony; formát se pozná podle obsahu, ne podle přípony: soubor, který
+začíná textem `-QD format-`, je QDF, každý jiný MZQ.
+
+| Formát | Co obsahuje | Jak ho emulátor čte a zapisuje |
+|--------|-------------|--------------------------------|
+| MZQ | jen bloky disku za sebou, bez hlavičky souboru: před každým blokem jeden bajt 00h a synchronizace, na konci bloku místo kontrolního součtu text `CRC` | jako dřív: program čte bloky v pořadí; kontrolní součet v souboru není, chybu součtu čtení nikdy nedá |
+| QDF | hlavička 16 bajtů (`-QD format-`) a za ní celá stopa disku tak, jak ji přečetla mechanika: mezery, synchronizace, bloky i jejich kontrolní součty (CRC-16), obvykle 81 920 bajtů | jako stopu: hlava se po ní posouvá v čase emulace, program čte a zapisuje přesně ty bajty, které leží pod hlavou |
+
+Obraz QDF se do mechaniky vkládá tak, jak je, a jde do něj zapisovat
+stejně jako do obrazu MZQ (Write Protected, režim ukládání, obnovovací
+kopie, viz níže). Tím se dají používat i disky, které se do MZQ převést
+nedají: disky s ochranou proti kopírování (např. blok se značkou 01h)
+nebo s bloky za koncem toho, co ukazuje počet bloků. Emulátor nic
+nepřevádí a nic nedoplňuje:
+
+- **Kontrolní součty** bloků čte program ze stopy. Blok s chybným
+  součtem dá stejnou chybu jako na skutečné mechanice (monitor ROM hlásí
+  Hard error).
+- **Mezery** mezi bloky vznikají při zápisu podle času emulovaného
+  programu, tak jako na skutečné mechanice. Disk naformátovaný a zapsaný
+  v emulátoru proto nemusí mít mezery stejně dlouhé jako disk přečtený ze
+  skutečné mechaniky.
+- **Konec stopy** je konec souboru: za ním čte program 0FFh a chybu
+  kontrolního součtu, zápis za konec se zahodí.
+
+Rychlost stopy je 6,5 MHz / 512 (asi 12 695 bajtů za sekundu), na všech
+emulovaných strojích stejná. Na skutečné mechanice změřená není; sedí
+s délkou mezer, které zapisuje ROM, a s obrazy QDF skutečných disků.
 
 Soubor QDF větší než 331 848 bajtů (čtyřnásobek délky emulovaného disku
-a hlavička) se nevloží, stejně jako obraz QDF bez jediného bloku. Nový
-obraz, který vznikne zadáním nového jména v dialogu Mount Image..., je
-vždy obraz .MZQ: nové jméno s příponou .qdf emulátor odmítne s chybovou
-zprávou (použijte .mzq).
+a hlavička) se nevloží (takový soubor není jedna strana Quick Disku),
+stejně jako soubor se samotnou hlavičkou bez stopy. Prázdná stopa (samé
+nuly) se vloží: je to disk, který program ještě musí naformátovat (QF
+v monitoru).
+
+Nový obraz, který vznikne zadáním nového jména v dialogu Mount Image...,
+je prázdný disk: se jménem .qdf prázdná stopa QDF, jinak prázdný obraz
+MZQ. Naformátovaný disk připraví Create New Image (další oddíl).
+
+## Nový obraz a kopie obrazu
+
+**Create New Image** v menu Quick Disk vytvoří soubor s novým diskem;
+do mechaniky ho nevloží (vložte ho přes Mount Image...).
+
+| Položka | Výsledek |
+|---------|----------|
+| Formatted MZQ... | disk po formátování QF v monitoru ROM MZ-800 (blok s počtem 0 souborů), 82 958 bajtů |
+| Blank MZQ... | nenaformátovaný disk, 82 958 bajtů nul |
+| Formatted QDF... | naformátovaný disk jako stopa QDF, 16 + 81 920 bajtů |
+| Blank QDF... | prázdná stopa QDF (nuly), 16 + 81 920 bajtů |
+
+Na nenaformátovaném disku monitor nenajde ani prázdný adresář; nejdřív ho
+naformátujte (QF). Emulátor nepřepíše soubor vloženého obrazu ani soubor,
+do kterého zapisuje jiné médium (disketa, RAM disk, druhá mechanika
+karty Unicard); takový soubor odmítne s chybovou zprávou.
+
+**Save Copy As** (MZQ Image... nebo QDF Image...) uloží kopii vloženého
+disku do nového souboru, včetně neuložených změn. Mechanika dál pracuje
+se svým souborem, vložený obraz se nemění. Kopie ve stejném formátu, jako
+má vložený obraz, je bajt po bajtu shodná s diskem v mechanice. Kopie
+v druhém formátu je převod:
+
+- **QDF -> MZQ:** MZQ nenese délky mezer ani kontrolní součty. Blok
+  s chybným součtem dostane platný konec; blok, který přetéká konec stopy,
+  a nenulové bajty mimo bloky se vynechají.
+- **MZQ -> QDF:** bloky se zapíšou se stejnými mezerami jako
+  u naformátovaného disku z Create New Image a se skutečnými kontrolními
+  součty. Když se bloky do stopy nevejdou, kopie se neuloží.
+
+Když se kopie od disku v mechanice liší, emulátor ukáže zprávu
+s výčtem rozdílů; rozdíl, kvůli kterému by program na kopii přečetl něco
+jiného, je chyba.
 
 ## Quick Disk z příkazové řádky
 
@@ -65,11 +121,11 @@ jako obvykle.
 
 `--qd-readonly` chrání Quick Disk proti zápisu jen pro tento běh (jako
 Write Protected v menu, ale bez zápisu do INI); platí i pro médium z INI
-a pro média vložená později. Obraz `.qdf` je chráněný vždy.
+a pro média vložená později.
 
 Chybějící soubor nebo adresář nebo `--qd` zadaná dvakrát ukončí emulátor
 chybou ještě před startem. Obraz, který nejde otevřít (např. obraz QDF
-bez bloku), je chyba: v `--headless` emulátor skončí s kódem 3, v okně
+bez stopy nebo příliš velký), je chyba: v `--headless` emulátor skončí s kódem 3, v okně
 emulace zůstane v pauze a chyba jde na chybový výstup (stderr). Volby
 fungují ve všech binárkách (MZ-800, MZ-700, MZ-1500) i s `--mcp-pipe`.
 Spolu s `--run-mzf <soubor> --run-mzf-device qd` najde program spuštěný
@@ -152,7 +208,8 @@ jeden zapisovatel.
 
 Obraz v režimu CACHED (i Save now) se ukládá přes obnovovací kopii:
 nejdřív se celý zapíše do nového souboru
-`<jméno>.rescue-YYYYMMDD-HHMMSS.mzq` vedle originálu (když to nejde, do
+`<jméno>.rescue-YYYYMMDD-HHMMSS.<přípona>` vedle originálu (přípona
+originálu, `.mzq` nebo `.qdf`; když to nejde, do
 podadresáře `rescue` konfiguračního adresáře) a teprve pak se přepíše
 originál; po úspěchu se kopie smaže. Když zápis originálu selže, kopie
 zůstane a chyba (i v okně **Unsaved changes**) uvede její cestu. Při
@@ -162,9 +219,9 @@ Podrobnosti a postup obnovy dat z kopie viz README.md, oddíly Uložení
 obrazu diskety a Quick Disku, Ukončení s neuloženými obrazy a Obnova dat
 z obnovovací kopie.
 
-## Read-Only 3-state model
+## Read-Only model
 
-Effective R/O = `user_readonly || fs_readonly`.
+Effective R/O = `user_readonly || fs_readonly || shared_readonly`.
 
 | Pole          | Význam                                                                 |
 |---------------|------------------------------------------------------------------------|
@@ -172,12 +229,16 @@ Effective R/O = `user_readonly || fs_readonly`.
 |               | jako "Write Protected" checkbox.                                       |
 | fs_readonly   | Runtime auto-detekce: pokud k souboru nelze získat write access, je 1. |
 |               | V UI signalizováno labelem "[FS R/O]" pod checkboxem.                  |
+| shared_readonly | Runtime: do souboru už zapisuje jiné médium (disketa, RAM disk,      |
+|               | druhá mechanika karty Unicard); obraz se vloží chráněný proti zápisu  |
+|               | a emulátor to vypíše na chybový výstup. Jeden soubor má nejvýš        |
+|               | jednoho zapisovatele (README.md, oddíl Jeden soubor, jeden zapisovatel). |
 | readonly      | Effective hodnota. Když je 1, zápis přes SIO selže (host vidí write    |
 |               | protect error).                                                        |
 
 `fs_readonly` se přepočte při každém otevření image. `user_readonly`
 se mění výhradně user akcí přes UI checkbox nebo INI při startu.
-Při zavření image se všechny tři vynulují (mount cycle z čistého stavu).
+Při zavření image se všechny vynulují (mount cycle z čistého stavu).
 
 Zapnutí Write Protected u mechaniky, která zapisuje, nejdřív uloží
 neuložené změny (CACHED), v režimu Direct dopíše zápisy programu do
@@ -199,7 +260,10 @@ V režimu UNICARD určuje ochranu a režim ukládání karta podle média:
 | Zavaděč (`mzfloader.mzq` nebo náhradní zavaděč firmwaru) | ano | Cached |
 | Obraz karty z `unicard/qd.cfg` | ne (jen soubor jen pro čtení) | Direct, karta do obrazu zapisuje |
 | Obraz karty z `unicard/qd.cfg` s **Read-only SD** | ne | Discard, změny jen v paměti |
-| Obraz QDF z `unicard/qd.cfg` | ano (zápis do QDF emulátor neumí) | Cached, kopie v paměti; po zapnutí **Read-only SD** za běhu Discard |
+
+Obraz z `qd.cfg` může být MZQ i QDF; QDF karta zapisuje stejně jako MZQ.
+Skutečný firmware karty formát QDF nezná, obraz QDF v `qd.cfg` je
+rozšíření emulátoru (viz [unicard.md](unicard.md)).
 
 - INI hodnoty `mz1f11_write_protected` a `mz1f11_storage_mode` se
   **nepřepisují** (user pref pro IMAGE režim zůstává intaktní)
@@ -238,6 +302,10 @@ Open/close přes menu DBG / "QDisk State" (toggle).
 Snapshot QD subsystému ukládá:
 
 - chip kontinuita: SIO channel registry, image_position, status
+- u obrazu QDF stav stopy: kde v čase emulace je hlava, co vysílač právě
+  zapisuje (mezera, synchronizace, data, kontrolní součet) a stav příjmu.
+  Snapshot uložený uprostřed čtení nebo zápisu QDF po načtení pokračuje
+  bajt po bajtu stejně.
 - informativní info: `filename`, effective `readonly`
 
 **Co se NEUKLÁDÁ:**
@@ -317,7 +385,7 @@ souboru ze snapshotu, aby přehrání odpovídalo nahrávce.
 |-------------------------------|---------|----------|-------------------------------------|
 | `mz1f11_connected`            | BOOL    | 0        | QD subsystém zapnutý                |
 | `mz1f11_type`                 | INT     | 0        | 0=IMAGE, 1=VIRTUAL, 2=UNICARD       |
-| `mz1f11_std_filepath`         | TEXT    | ""       | Cesta k .MZQ image                  |
-| `mz1f11_virt_dirpath`         | TEXT    | ""       | Cesta k adresáři s .MZF soubory     |
+| `mz1f11_std_filepath`         | TEXT    | ""       | Cesta k obrazu .MZQ nebo .QDF       |
+| `mz1f11_virtual_filepath`     | TEXT    | ""       | Cesta k adresáři s .MZF soubory     |
 | `mz1f11_write_protected`      | BOOL    | 0        | user_readonly                       |
 | `mz1f11_storage_mode`         | TEXT    | "cached" | "cached" / "direct" / "discard"     |

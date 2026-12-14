@@ -10,7 +10,7 @@ vložení obrazu, chybu voleb a vadné QDF; chybějící binárka se přeskočí
      ``media_state`` ukážou obraz chráněný proti zápisu (user_readonly);
      po ukončení je v INI cesta z CLI a ochrana z CLI v INI není
   2  obraz .qdf (syntetický, vyrobí ho test jako mcp_mz1500_qdf): vložený
-     a chráněný vždy (fs_readonly), bez --qd-readonly
+     jako stopa a zapisovatelný (od etapy E4b qd-lib QDF chráněný není)
   3  adresář se souborem MZF: virtuální Quick Disk (typ virtual), cesta
      v INI (mz1f11_virtual_filepath); s ``--qd-readonly`` stav chráněný
   4  ``--no-save-ini``: INI po ukončení beze změny
@@ -20,7 +20,8 @@ vložení obrazu, chybu voleb a vadné QDF; chybějící binárka se přeskočí
      a BC = 0300h
   6  chyby (headless bez MCP): chybějící soubor a ``--qd`` dvakrát = kód 1
      před startem (stejný kód jako ``--fdd`` s chybějícím souborem); QDF bez
-     bloku = kód 3 při startu (stejný kód jako ``--fdd`` s vadným obrazem)
+     stopy (jen hlavička 16 B) = kód 3 při startu (stejný kód jako ``--fdd``
+     s vadným obrazem)
 
 Procesy izolované (dočasný ``--cfg-dir`` / ``--work-dir``, vlastní INI);
 zabíjí se jen vlastní PID. Žádné cizí obrazy, vše vyrábí test. Výstup anglicky.
@@ -180,9 +181,9 @@ def case_image(exe, d):
         qd, _ = _qd(emu)
         check(qd.get("type") == "image" and qd.get("status", 0) & _ST_READY
               and qd.get("image_basename") == "test.qdf"
-              and qd.get("readonly") is True and qd.get("fs_readonly") is True
+              and qd.get("readonly") is False and qd.get("fs_readonly") is False
               and qd.get("user_readonly") is False,
-              f"--qd with a .qdf image: inserted, always write-protected ({qd})")
+              f"--qd with a .qdf image: inserted, writable ({qd})")
     finally:
         emu.close()
 
@@ -258,8 +259,8 @@ def case_errors(exe, d):
     ini.write_text("", encoding="utf-8")
     good = d / "good.mzq"
     good.write_bytes(bytes(_MZQ_SIZE))
-    bad_qdf = d / "noblock.qdf"
-    bad_qdf.write_bytes(b"-QD format-" + bytes([0xFF] * 5) + bytes(81920))
+    bad_qdf = d / "notrack.qdf"
+    bad_qdf.write_bytes(b"-QD format-" + bytes([0xFF] * 5))
     bad_dsk = d / "bad.dsk"
     bad_dsk.write_bytes(b"not a DSK image")
     rc_fdd_missing, _ = _run(exe, d, ini, ["--fdd", f"0={d / 'missing.dsk'}"])

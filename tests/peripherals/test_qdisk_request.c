@@ -8,7 +8,9 @@
  * aktivním replay neprovedou a že neplatné argumenty se nezařadí:
  *  - způsob připojení, ochrana proti zápisu,
  *  - mount adresáře virtuálního QD a umount,
- *  - vytvoření obrazu .MZQ a jeho mount,
+ *  - vytvoření obrazu .MZQ a jeho mount, vytvoření obrazu daného druhu,
+ *  - mount neexistujícího souboru .qdf vytvoří prázdnou stopu QDF (E4b),
+ *  - uložení kopie obrazu (qdisk_request_save_as()),
  *  - přepnutí ze zavaděče Unicard na MZ-1F11 (volba v menu, odpojení
  *    Unicardu) vloží obraz z nastavení a cestu nechá (S36).
  *
@@ -26,6 +28,7 @@
 #include "hw-generic/qdisk/qdisk.h"
 #include "hw-generic/qdisk/qdisk_request.h"
 #include "hw-generic/unicard/unicard.h"
+#include "libs/qd/qd.h"
 
 /** @brief Dočasný adresář testu (zároveň adresář virtuálního QD). */
 static char *s_tmpdir = NULL;
@@ -152,6 +155,87 @@ void test_create_image_in_poll(void)
 
     g_remove(img);
     g_free(img);
+}
+
+
+/**
+ * @brief Mount neexistujícího souboru s příponou .qdf vytvoří prázdný QDF
+ *        (QD_QDF_FILE_SIZE B) a vloží ho jako zapisovatelnou stopu.
+ *
+ * Do E4b mutanta qd-lib mount nový .qdf odmítal (návrat -2), protože
+ * emulátor QDF zapisovat neuměl a nový obraz vznikal jako MZQ.
+ */
+void test_mount_new_qdf_creates_blank_track(void)
+{
+    char *img = g_build_filename(s_tmpdir, "new.qdf", NULL);
+    g_remove(img);
+    g_qdisk.connected = QDISK_CONNECTED;
+    g_qdisk.type = QDISK_TYPE_IMAGE;
+    qdisk_set_write_protected(0);
+
+    TEST_ASSERT_EQUAL_INT(0, qdisk_mount_path(img, 0));
+    TEST_ASSERT_TRUE(g_file_test(img, G_FILE_TEST_IS_REGULAR));
+    gchar *data = NULL;
+    gsize len = 0;
+    TEST_ASSERT_TRUE(g_file_get_contents(img, &data, &len, NULL));
+    TEST_ASSERT_EQUAL_UINT((unsigned) QD_QDF_FILE_SIZE, (unsigned) len);
+    TEST_ASSERT_EQUAL_INT(QD_FORMAT_QDF, qd_detect_format((const uint8_t*) data, (uint32_t) len));
+    g_free(data);
+
+    TEST_ASSERT_TRUE(g_qdisk.status & QDSTS_IMG_READY);
+    TEST_ASSERT_TRUE(g_qdisk.track);
+    TEST_ASSERT_EQUAL_UINT(QD_QDF_TRACK_SIZE, g_qdisk.track_len);
+    TEST_ASSERT_EQUAL_INT(0, g_qdisk.readonly);
+    TEST_ASSERT_EQUAL_STRING(img, g_qdisk.filename);
+
+    qdisk_close();
+    g_remove(img);
+    g_free(img);
+}
+
+
+/**
+ * @brief Vytvoření obrazu daného druhu a uložení kopie proběhnou až v poll;
+ *        neplatný druh a formát se nezařadí.
+ */
+void test_create_kind_and_save_as_in_poll(void)
+{
+    char *img = g_build_filename(s_tmpdir, "kind.qdf", NULL);
+    char *copy = g_build_filename(s_tmpdir, "kind-copy.mzq", NULL);
+    g_remove(img);
+    g_remove(copy);
+
+    TEST_ASSERT_EQUAL_UINT32(0, qdisk_request_create_image_kind(img, (en_QDISK_NEW_IMAGE) 99));
+    TEST_ASSERT_EQUAL_UINT32(0, qdisk_request_save_as(copy, QD_FORMAT_UNKNOWN));
+    TEST_ASSERT_EQUAL_UINT32(0, qdisk_request_save_as("", QD_FORMAT_MZQ));
+
+    qdisk_request_create_image_kind(img, QDISK_NEW_QDF_FORMATTED);
+    TEST_ASSERT_FALSE(g_file_test(img, G_FILE_TEST_EXISTS));
+    device_request_poll();
+    TEST_ASSERT_EQUAL_INT(0, take_one().rc);
+    TEST_ASSERT_TRUE(g_file_test(img, G_FILE_TEST_EXISTS));
+
+    /* bez vloženého obrazu: zásah proběhne a vrátí NO_IMAGE */
+    g_qdisk.connected = QDISK_CONNECTED;
+    g_qdisk.type = QDISK_TYPE_IMAGE;
+    qdisk_close();
+    qdisk_request_save_as(copy, QD_FORMAT_MZQ);
+    device_request_poll();
+    TEST_ASSERT_EQUAL_INT(QDISK_SAVE_AS_NO_IMAGE, take_one().rc);
+
+    TEST_ASSERT_EQUAL_INT(0, qdisk_mount_image_keep_cfg(img, 0, NULL));
+    TEST_ASSERT_TRUE(g_qdisk.status & QDSTS_IMG_READY);
+    qdisk_request_save_as(copy, QD_FORMAT_MZQ);
+    TEST_ASSERT_FALSE(g_file_test(copy, G_FILE_TEST_EXISTS));
+    device_request_poll();
+    TEST_ASSERT_EQUAL_INT(QDISK_SAVE_AS_OK, take_one().rc);
+    TEST_ASSERT_TRUE(g_file_test(copy, G_FILE_TEST_EXISTS));
+
+    qdisk_close();
+    g_remove(img);
+    g_remove(copy);
+    g_free(img);
+    g_free(copy);
 }
 
 
@@ -338,6 +422,8 @@ int main(int argc, char **argv)
     RUN_TEST(test_wp_and_connection_in_poll);
     RUN_TEST(test_virtual_mount_umount_in_poll);
     RUN_TEST(test_create_image_in_poll);
+    RUN_TEST(test_create_kind_and_save_as_in_poll);
+    RUN_TEST(test_mount_new_qdf_creates_blank_track);
     RUN_TEST(test_switch_from_unicard_loader_inserts_cfg_image);
     RUN_TEST(test_switch_from_unicard_loader_to_virtual_keeps_cfg_path);
     RUN_TEST(test_unicard_disconnect_inserts_cfg_image);

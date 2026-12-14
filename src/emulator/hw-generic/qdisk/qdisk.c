@@ -84,7 +84,12 @@
 #include "baseui/baseui_filechooser.h"
 #include "media_writes.h"
 #include "qdisk_request.h"
-#include "qdisk_qdf.h"
+#include "libs/mzf/mzf.h"
+#include "libs/qd/qd.h"
+#include "libs/qd/qd_qdf.h"
+#include "libs/qd/qd_mzq.h"
+#include "hw-generic/gdg/gdgclk.h"
+#include "hw-generic/gdg/gdg.h"     /* gdg_get_total_ticks(): čas zápisu do stopy QDF */
 #include "qdisk_cli.h"
 #include "../mediafile/mediafile_writer.h"
 #include "recent_media/recent_media.h"
@@ -183,17 +188,69 @@ static const char *qdisk_storage_mode_to_string ( en_QDISK_STORAGE_MODE m ) {
  * na disku (zachráněná data), jeho cesta jde na stderr.
  *
  * @post `file_backed` = 0, `replay_image` = 0, `fileid` je prázdná,
- *       `rescue` je nulová.
+ *       `rescue` je nulová, `track` = 0 a stav stopy nulový.
  */
 static void qdisk_image_origin_clear ( void ) {
     g_qdisk.file_backed = 0;
     g_qdisk.replay_image = 0;
+    /* režim stopy patří médiu (qd_track_setup() ho nastaví při vložení) */
+    g_qdisk.track = 0;
+    g_qdisk.track_base = 0;
+    g_qdisk.track_len = 0;
+    memset ( &g_qdisk.tio, 0x00, sizeof ( g_qdisk.tio ) );
     fdc_fileid_clear ( &g_qdisk.fileid );
     if ( generic_driver_rescue_path ( &g_qdisk.rescue ) ) {
         fprintf ( stderr, "qdisk: the complete copy of the Quick Disk image from the last failed save stays in '%s'\n",
                   generic_driver_rescue_path ( &g_qdisk.rescue ) );
     };
     generic_driver_rescue_forget ( &g_qdisk.rescue );
+}
+
+/**
+ * @brief Velikost média vloženého v mechanice (bajty v handleru).
+ * @param q Mechanika.
+ * @return Velikost; 0 bez platného handleru nebo při chybě.
+ */
+static uint32_t qd_medium_size ( st_QDISK *q ) {
+    if ( !q->handler_valid ) return 0;
+    if ( q->handler.type == HANDLER_TYPE_MEMORY ) {
+        const st_HANDLER_MEMSPC *ms = &q->handler.spec.memspec;
+        return ( ms->ptr && ( ms->size <= G_MAXUINT32 ) ) ? ( uint32_t ) ms->size : 0;
+    };
+    FILE *fh = q->handler.spec.filespec.fh;
+    if ( !fh ) return 0;
+    fflush ( fh );
+    if ( 0 != fseek ( fh, 0, SEEK_END ) ) return 0;
+    long len = ftell ( fh );
+    return ( ( len > 0 ) && ( ( unsigned long ) len <= G_MAXUINT32 ) ) ? ( uint32_t ) len : 0;
+}
+
+
+/**
+ * @brief Nastaví režim stopy podle obsahu právě vloženého média (etapa E4b qd-lib).
+ *
+ * Médium, které začíná hlavičkou QDF (qd_detect_format()) a je delší než
+ * ona, je stopa: hlava jede po bajtech za hlavičkou, konec média je konec
+ * souboru (st_QDISK::track). Jinak je to MZQ jako dřív. Volá se po každém
+ * vložení obrazu do kterékoli mechaniky (soubor, paměť, karta Unicard,
+ * přehrání vstupů), takže formát vždy plyne z obsahu, ne z přípony.
+ * Stav vysílače a přijímače stopy se vynuluje.
+ * @param q Mechanika s právě vloženým obrazem (handler_valid != 0), jinak se jen vynuluje.
+ * @post track, track_base, track_len odpovídají obsahu; tio je nulové.
+ */
+static void qd_track_setup ( st_QDISK *q ) {
+    q->track = 0;
+    q->track_base = 0;
+    q->track_len = 0;
+    memset ( &q->tio, 0x00, sizeof ( q->tio ) );
+    uint32_t size = qd_medium_size ( q );
+    if ( size <= QD_QDF_HEADER_SIZE ) return;
+    uint8_t head[ QD_QDF_HEADER_SIZE ];
+    if ( EXIT_SUCCESS != generic_driver_read ( &q->handler, 0, head, sizeof ( head ) ) ) return;
+    if ( QD_FORMAT_QDF != qd_detect_format ( head, sizeof ( head ) ) ) return;
+    q->track = 1;
+    q->track_base = QD_QDF_HEADER_SIZE;
+    q->track_len = size - QD_QDF_HEADER_SIZE;
 }
 #endif
 
@@ -261,6 +318,71 @@ void qdisk_virt_open_mzf_for_read ( const char *dirpath, const char *filename ) 
 }
 
 
+_Static_assert ( sizeof ( ( (st_QDISK*) 0 )->virt_hdr ) == QD_HEADER_SIZE, "virt_hdr must hold a QD file header" );
+
+
+/**
+ * @brief Převede hlavičku otevřeného souboru MZF na hlavičku souboru QD (virtuální režim).
+ *
+ * Čte prvních 128 B souboru g_qdisk.mzf_fp od začátku a výsledek (64 B)
+ * uloží do g_qdisk.virt_hdr. Převod dělá knihovna qd
+ * (qd_file_header_from_mzf() bez změny typu, qd_file_header_encode()):
+ * typ a jméno 17 B beze změny, bajty 12h a 13h nuly, velikost, adresy,
+ * prvních 38 B komentáře. Chybějící bajty krátkého souboru jsou nuly
+ * (chyba se zapíše do ladicího výpisu); bez otevřeného souboru jsou nuly
+ * všechny.
+ *
+ * Vedlejší efekt: pozice v souboru je za přečtenými bajty; tělo čte
+ * qdisk_virt_prepare_mzf_body() od pevného offsetu.
+ */
+static void qdisk_virt_load_header ( void ) {
+    uint8_t raw[MZF_HEADER_SIZE];
+    memset ( raw, 0x00, sizeof ( raw ) );
+    if ( g_qdisk.mzf_fp != NULL ) {
+        unsigned int readlen = 0;
+        if ( FS_LAYER_FR_OK != FS_LAYER_FSEEK ( g_qdisk.mzf_fp, 0 ) ) {
+            DBGPRINTF ( DBGERR, "fseek() error\n" );
+        } else {
+            FS_LAYER_FREAD ( g_qdisk.mzf_fp, raw, sizeof ( raw ), &readlen );
+            if ( sizeof ( raw ) != readlen ) {
+                DBGPRINTF ( DBGERR, "fread() error\n" );
+            };
+        };
+    };
+    st_MZF_HEADER mzfhdr;
+    st_QD_FILE_HEADER hdr;
+    memcpy ( &mzfhdr, raw, sizeof ( mzfhdr ) );
+    mzf_header_swap_endianity ( &mzfhdr );
+    qd_file_header_from_mzf ( &mzfhdr, QD_CONV_PLAIN, &hdr );
+    qd_file_header_encode ( &hdr, g_qdisk.virt_hdr );
+}
+
+
+/**
+ * @brief Zapíše hlavičku MZF z přijaté hlavičky souboru QD (virtuální režim).
+ *
+ * Převod g_qdisk.virt_hdr (64 B od počítače) knihovnou qd
+ * (qd_file_header_decode(), qd_file_header_to_mzf()): typ a jméno 17 B,
+ * velikost, adresy, 38 B komentáře, zbytek hlavičky MZF nuly; bajty 12h
+ * a 13h se do MZF nepřenesou. Zapíše 128 B od začátku souboru
+ * g_qdisk.mzf_fp; za nimi následuje tělo.
+ */
+static void qdisk_virt_store_header ( void ) {
+    st_QD_FILE_HEADER hdr;
+    st_MZF_HEADER mzfhdr;
+    unsigned len;
+    qd_file_header_decode ( g_qdisk.virt_hdr, &hdr );
+    qd_file_header_to_mzf ( &hdr, &mzfhdr );
+    mzf_header_swap_endianity ( &mzfhdr );
+    if ( FS_LAYER_FR_OK != FS_LAYER_FSEEK ( g_qdisk.mzf_fp, 0 ) ) {
+        DBGPRINTF ( DBGERR, "fseek() error\n" );
+    };
+    if ( FS_LAYER_FR_OK != FS_LAYER_FWRITE ( g_qdisk.mzf_fp, (uint8_t*) &mzfhdr, sizeof ( mzfhdr ), &len ) ) {
+        DBGPRINTF ( DBGERR, "fwrite() error\n" );
+    };
+}
+
+
 void qdisk_virt_prepare_mzf_head ( void ) {
 
     qdisk_virt_close_mzf ( );
@@ -316,6 +438,8 @@ void qdisk_virt_prepare_mzf_head ( void ) {
         baseui_error ( "Can't prepare MZF file num '%d'", g_qdisk.virt_file_num );
 #endif        
     }
+
+    qdisk_virt_load_header ( );
 }
 
 
@@ -544,50 +668,237 @@ void qdisk_release ( void ) {
 }
 #endif
 
-#define QDISK_CREATE_BLOCK_SIZE 100
-
-
 void qdisk_create_image ( char *filename ) {
+    ( void ) qdisk_create_image_kind ( filename, QDISK_NEW_MZQ_BLANK );
+}
 
-    FILE *fp;
+
+#ifdef COMPILE_FOR_EMULATOR
+/**
+ * @brief Zjistí, jestli soubor nesmí přepsat nový obraz ani kopie obrazu.
+ *
+ * Soubor vloženého obrazu se nepřepisuje: mechanika ho drží (DIRECT) nebo
+ * do něj ukládá změny; patří do Save / Sync. Stejně soubor, do kterého
+ * zapisuje jiné médium (jeden zapisovatel na soubor, mediafile_writer.h):
+ * FDD, RAM disk nebo druhá mechanika karty. Přepsání by médiu soubor
+ * zkrátilo pod rukama (DIRECT) nebo by médium dál psalo do nahrazeného
+ * souboru (g_file_set_contents() nahrazuje přejmenováním).
+ *
+ * @param path Cesta v UTF-8.
+ * @return NULL = soubor smí vzniknout nebo se přepsat; jinak anglický popis
+ *         důvodu (g_free()).
+ * @pre Emu vlákno (stav médií se čte bez zámku).
+ */
+static char* qdisk_file_in_use_text ( const char *path ) {
+    st_FDC_FILEID tid;
+    memset ( &tid, 0x00, sizeof ( tid ) );
+    fdc_fileid_init ( &tid, path );
+    int same = g_qdisk.file_backed && fdc_fileid_same ( &g_qdisk.fileid, &tid );
+    const char *who = mediafile_writer_find ( &tid, MEDIAFILE_SUBSYS_QDISK );
+    if ( !who && s_qdisk_aux.handler_valid && ( s_qdisk_aux.storage_mode != QDISK_STORAGE_DISCARD )
+         && fdc_fileid_same ( &s_qdisk_aux.fileid, &tid ) ) {
+        who = "the second Quick Disk drive of the card";
+    };
+    fdc_fileid_clear ( &tid );
+    if ( same ) return g_strdup ( "the file is the inserted Quick Disk image" );
+    if ( who ) return g_strdup_printf ( "the file is used by another medium (%s)", who );
+    return NULL;
+}
+#endif
+
+
+int qdisk_create_image_kind ( const char *filename, en_QDISK_NEW_IMAGE kind ) {
+#ifdef COMPILE_FOR_EMULATOR
+    char *err = NULL;
+    int ret = qdisk_create_image_kind_ex ( filename, kind, &err );
+    if ( ret != 0 ) {
+        if ( ( filename != NULL ) && ( filename[0] != 0x00 ) ) {
+            baseui_error ( "Can't create the Quick Disk image '%s': %s", filename, err ? err : "unknown error" );
+        };
+        g_free ( err );
+    };
+    return ret;
+}
+
+
+int qdisk_create_image_kind_ex ( const char *filename, en_QDISK_NEW_IMAGE kind, char **err_text ) {
+    if ( err_text ) *err_text = NULL;
+#define QDISK_CREATE_FAIL( code, ... ) do { if ( err_text ) *err_text = g_strdup_printf ( __VA_ARGS__ ); return ( code ); } while ( 0 )
+#else
+int qdisk_create_image_kind ( const char *filename, en_QDISK_NEW_IMAGE kind ) {
+#define QDISK_CREATE_FAIL( code, ... ) return ( code )
+#endif
+
+
+    if ( ( filename == NULL ) || ( filename[0] == 0x00 ) ) QDISK_CREATE_FAIL ( -1, "invalid file name" );
+#ifdef COMPILE_FOR_EMULATOR
+    {
+        char *busy = qdisk_file_in_use_text ( filename );
+        if ( busy ) {
+            if ( err_text ) *err_text = busy;
+            else g_free ( busy );
+            return -2;
+        };
+    }
+#endif
+
+    st_QD_IMAGE img = { QD_FORMAT_UNKNOWN, NULL, 0 };
+    en_QD_ERROR err;
+    uint32_t pad_to = 0;
+
+    switch ( kind ) {
+        case QDISK_NEW_MZQ_BLANK:
+            err = qd_mzq_new_blank ( &img, QDISK_FORMAT_SIZE );
+            break;
+        case QDISK_NEW_MZQ_FORMATTED:
+            /* jako QF z monitoru na nenaformátovaném obrazu: formát 61 454 B
+             * a za ním nuly do QDISK_FORMAT_SIZE */
+            err = qd_mzq_new_formatted ( &img );
+            pad_to = QDISK_FORMAT_SIZE;
+            break;
+        case QDISK_NEW_QDF_BLANK:
+            err = qd_qdf_new_blank ( &img );
+            break;
+        case QDISK_NEW_QDF_FORMATTED:
+            err = qd_qdf_new_formatted ( &img );
+            break;
+        default:
+            err = QD_ERROR_ARG;
+            break;
+    };
+    if ( err != QD_OK ) {
+        fprintf ( stderr, "%s():%d - can't build a new Quick Disk image: %s\n", __func__, __LINE__, qd_error_string ( err ) );
+        qd_image_free ( &img );
+        QDISK_CREATE_FAIL ( -1, "can't build the image: %s", qd_error_string ( err ) );
+    };
 
     printf ( "\nQuick Disk: create new QD image '%s'\n", filename );
 
+    FILE *fp;
     if ( FS_LAYER_FR_OK != QDISK_FOPEN ( fp, filename, FS_LAYER_FMODE_W ) ) {
         DBGPRINTF ( DBGERR, "fopen()\n" );
-#ifdef COMPILE_FOR_EMULATOR
-        baseui_error ( "Can't create file '%s': %s", filename, strerror ( errno ) );
-#endif
-        return;
+        int e = errno;
+        qd_image_free ( &img );
+        QDISK_CREATE_FAIL ( -1, "can't create the file: %s", strerror ( e ) );
     };
 
-    uint8_t block [ QDISK_CREATE_BLOCK_SIZE ];
-    memset ( &block, 0x00, sizeof ( block ) );
-
-    unsigned i;
-    unsigned len;
-
-    for ( i = QDISK_FORMAT_SIZE; i >= QDISK_CREATE_BLOCK_SIZE; i -= QDISK_CREATE_BLOCK_SIZE ) {
-        if ( FS_LAYER_FR_OK != FS_LAYER_FWRITE ( fp, &block, sizeof ( block ), &len ) ) {
-            DBGPRINTF ( DBGERR, "fwrite() error\n" );
+    int ret = 0;
+    unsigned len = 0;
+    if ( ( FS_LAYER_FR_OK != FS_LAYER_FWRITE ( fp, img.data, img.size, &len ) ) || ( len != img.size ) ) {
+        DBGPRINTF ( DBGERR, "fwrite() error\n" );
+        ret = -1;
+    };
+    /* doplnění nulami na pad_to (MZQ naformátovaný) */
+    if ( ( ret == 0 ) && ( pad_to > img.size ) ) {
+        uint8_t zero [ 256 ];
+        memset ( zero, 0x00, sizeof ( zero ) );
+        uint32_t left = pad_to - img.size;
+        while ( ( ret == 0 ) && left ) {
+            uint32_t n = ( left > sizeof ( zero ) ) ? (uint32_t) sizeof ( zero ) : left;
+            if ( ( FS_LAYER_FR_OK != FS_LAYER_FWRITE ( fp, zero, n, &len ) ) || ( len != n ) ) {
+                DBGPRINTF ( DBGERR, "fwrite() error\n" );
+                ret = -1;
+            };
+            left -= n;
         };
     };
-
-    if ( i ) {
-        if ( FS_LAYER_FR_OK != FS_LAYER_FWRITE ( fp, &block, i, &len ) ) {
-            DBGPRINTF ( DBGERR, "fwrite() error\n" );
-        };
-    };
+    qd_image_free ( &img );
 
     if ( FS_LAYER_FR_OK != FS_LAYER_FSYNC ( fp ) ) {
         DBGPRINTF ( DBGERR, "fsync()\n" );
+        ret = -1;
+    };
+    FS_LAYER_FCLOSE ( fp );
+
+    if ( ret != 0 ) QDISK_CREATE_FAIL ( -1, "can't write the file: %s", strerror ( errno ) );
+    return 0;
+}
+#undef QDISK_CREATE_FAIL
+
+
 #ifdef COMPILE_FOR_EMULATOR
-        baseui_error ( "Can't sync file '%s': %s", filename, strerror ( errno ) );
-#endif        
+int qdisk_save_image_as ( const char *path, en_QD_FORMAT format, st_QDISK_SAVE_AS_RESULT *res, char **err_text ) {
+    st_QDISK_SAVE_AS_RESULT r;
+    memset ( &r, 0x00, sizeof ( r ) );
+    r.format = format;
+    if ( err_text ) *err_text = NULL;
+    int ret = QDISK_SAVE_AS_OK;
+    uint8_t *data = NULL;
+    uint32_t size = 0;
+    st_QD_IMAGE qdf = { QD_FORMAT_UNKNOWN, NULL, 0 };
+    char *msg = NULL;
+
+    if ( ( path == NULL ) || ( path[0] == 0x00 ) || ( ( format != QD_FORMAT_MZQ ) && ( format != QD_FORMAT_QDF ) ) ) {
+        ret = QDISK_SAVE_AS_ARG;
+        msg = g_strdup ( "invalid file name or format" );
+        goto done;
+    };
+    if ( ( g_qdisk.connected != QDISK_CONNECTED ) || ( g_qdisk.type != QDISK_TYPE_IMAGE ) ) {
+        ret = QDISK_SAVE_AS_NO_IMAGE;
+        msg = g_strdup ( "the Quick Disk drive has no image (it is not connected or works in the virtual or Unicard mode)" );
+        goto done;
+    };
+    data = qdisk_card_medium_copy ( 0, &size, NULL );
+    if ( data == NULL ) {
+        ret = QDISK_SAVE_AS_NO_IMAGE;
+        msg = g_strdup ( "the Quick Disk drive has no image" );
+        goto done;
+    };
+    msg = qdisk_file_in_use_text ( path );
+    if ( msg ) {
+        ret = QDISK_SAVE_AS_SAME_FILE;
+        goto done;
     };
 
-    FS_LAYER_FCLOSE ( fp );
+    r.from_qdf = g_qdisk.track ? 1 : 0;
+    const uint8_t *out = data;
+    uint32_t out_size = size;
+    en_QD_FORMAT src_format = r.from_qdf ? QD_FORMAT_QDF : QD_FORMAT_MZQ;
+    if ( format != src_format ) {
+        /* převod MZQ -> QDF nebo stopy QDF -> MZQ (knihovna qd), se zprávou */
+        st_QD_IMAGE src;
+        en_QD_ERROR err = qd_image_from_buffer ( &src, src_format, data, size );
+        if ( err == QD_OK ) {
+            if ( format == QD_FORMAT_QDF ) {
+                err = qd_qdf_from_mzq ( &src, &qdf, &r.report );
+            } else {
+                err = qd_qdf_to_mzq ( &src, QDISK_FORMAT_SIZE, &qdf, &r.report );
+            };
+            qd_image_free ( &src );
+        };
+        r.has_report = 1;
+        r.lossy = ( qd_conv_report_lossy ( &r.report ) == 1 ) ? 1 : 0;
+        if ( err != QD_OK ) {
+            ret = QDISK_SAVE_AS_CONVERT;
+            msg = g_strdup_printf ( "the image can't be converted to %s: %s",
+                                    ( format == QD_FORMAT_QDF ) ? "QDF" : "MZQ", qd_error_string ( err ) );
+            goto done;
+        };
+        out = qdf.data;
+        out_size = qdf.size;
+    };
+
+    GError *gerr = NULL;
+    if ( !g_file_set_contents ( path, (const gchar*) out, (gssize) out_size, &gerr ) ) {
+        ret = QDISK_SAVE_AS_WRITE;
+        msg = g_strdup_printf ( "can't write the file: %s", gerr ? gerr->message : "unknown error" );
+        g_clear_error ( &gerr );
+        goto done;
+    };
+    r.size = out_size;
+    fprintf ( stderr, "qdisk: saved a copy of the Quick Disk image as %s '%s' (%u B)\n",
+              ( format == QD_FORMAT_QDF ) ? "QDF" : "MZQ", path, out_size );
+
+done:
+    if ( msg ) fprintf ( stderr, "qdisk: can't save a copy of the Quick Disk image as '%s': %s\n", path ? path : "", msg );
+    if ( err_text ) *err_text = msg;
+    else g_free ( msg );
+    qd_image_free ( &qdf );
+    g_free ( data );
+    if ( res ) *res = r;
+    return ret;
 }
+#endif
 
 
 void qdisk_virt_open_directory ( char *dirpath ) {
@@ -645,98 +956,63 @@ void qdisk_virt_open_directory ( char *dirpath ) {
 
 #ifdef COMPILE_FOR_EMULATOR
 /**
- * @brief Pozná obraz QDF a převede ho na proud bajtů ve tvaru MZQ (qdisk_qdf.h).
+ * @brief Největší přípustná velikost souboru QDF v bajtech.
  *
- * Přečte prvních QDISK_QDF_HEADER_SIZE bajtů souboru; nezačínají-li textem
- * `-QD format-`, vrátí 0 a nic nealokuje. Jinak zkontroluje velikost
- * souboru (nejvýš qdisk_qdf_max_file_size(QDISK_FORMAT_SIZE), zdůvodnění
- * u QDISK_QDF_MAX_STREAM_FACTOR v qdisk_qdf.h; větší soubor se vůbec
- * nenačte), načte celý soubor, převede ho (doplnění nulami na
- * QDISK_FORMAT_SIZE) a výsledek vrátí v nově alokovaném bufferu. Bloky
- * s vadným CRC se převedou také; jejich počet a první z nich, stejně jako
- * vynechaný useknutý blok, se vypíšou jako varování na stderr (anglicky,
- * stejně jako ostatní hlášení mechaniky).
+ * Soubor QDF nese jednu stranu disku tak, jak ji přečetla mechanika: bajty
+ * bloků i mezery mezi nimi. Známé obrazy mají 16 + 81 920 B (výjimečně
+ * o pár set bajtů víc), stejného řádu jako stopa emulace (QDISK_FORMAT_SIZE,
+ * 82 958 B). Násobek 4 dává rezervu pro záznam s delšími mezerami (jiná
+ * rychlost čtení při pořízení obrazu, `[neověřeno]` - takový obraz neznáme)
+ * a přitom drží načtení celého souboru do paměti pod 0,5 MB. Delší soubor
+ * není jedna strana Quick Disku a odmítne se bez načtení.
+ */
+#define QDISK_QDF_MAX_FILE_SIZE ( QD_QDF_HEADER_SIZE + 4u * QDISK_FORMAT_SIZE )
+
+
+/**
+ * @brief Pozná soubor QDF podle hlavičky a ověří, že ho jde vložit jako stopu.
+ *
+ * Přečte prvních QD_QDF_HEADER_SIZE bajtů souboru; nezačínají-li textem
+ * `-QD format-` (qd_detect_format()), vrátí 0. Jinak zkontroluje velikost:
+ * nejvýš QDISK_QDF_MAX_FILE_SIZE (větší soubor není jedna strana Quick
+ * Disku) a víc než samotná hlavička (stopa musí mít aspoň bajt). Obsah
+ * stopy se nekontroluje: vložit jde i prázdnou stopu (disk k naformátování)
+ * a stopu s vadnými bloky (chyby hlásí emulace SIO podle CRC ve stopě).
  *
  * @param filepath Cesta k souboru v UTF-8.
- * @param out_stream Výstup: buffer s proudem (alokuje g_malloc(), uvolní
- *                   volající g_free()); při návratu 0 nebo -1 je NULL.
- * @param out_size Výstup: velikost proudu v bajtech (0 při návratu 0 a -1).
  * @param out_reason Výstup: při návratu -1 statický anglický text důvodu
  *                   (pro hlášení uživateli), jinak NULL.
- * @return 1 = obraz QDF převeden, 0 = soubor není QDF (nebo nejde otevřít -
- *         chybu pak ohlásí běžné otevření obrazu), -1 = hlavička QDF, ale
- *         soubor je příliš velký, nejde načíst nebo v něm není ani jeden blok.
+ * @return 1 = soubor QDF přípustné velikosti, 0 = soubor není QDF (nebo nejde
+ *         otevřít - chybu pak ohlásí běžné otevření obrazu), -1 = hlavička QDF,
+ *         ale soubor je příliš velký nebo bez stopy.
  * @note Volat z vlákna, které vkládá médium (UI/lifecycle, ne horká cesta).
  */
-static int qdisk_qdf_load_stream ( const char *filepath, uint8_t **out_stream, size_t *out_size,
-                                   const char **out_reason ) {
-    *out_stream = NULL;
-    *out_size = 0;
+static int qdisk_qdf_probe ( const char *filepath, const char **out_reason ) {
     *out_reason = NULL;
 
     FILE *fp = NULL;
     if ( FS_LAYER_FR_OK != QDISK_FOPEN ( fp, filepath, FS_LAYER_FMODE_RO ) ) return 0;
-    uint8_t head[QDISK_QDF_HEADER_SIZE];
+    uint8_t head[QD_QDF_HEADER_SIZE];
     size_t got = fread ( head, 1, sizeof ( head ), fp );
-    if ( !qdisk_qdf_is_qdf ( head, got ) ) {
+    if ( ( got < sizeof ( head ) ) || ( QD_FORMAT_QDF != qd_detect_format ( head, (uint32_t) got ) ) ) {
         fclose ( fp );
         return 0;
     };
-    /* Velikost před načtením celého souboru: ftell() vrací long, soubor nad
-     * 2 GB (nebo chyba) dá -1 a odmítne se také. */
+    /* ftell() vrací long, soubor nad 2 GB (nebo chyba) dá -1 a odmítne se také */
     long fsize = -1;
     if ( 0 == fseek ( fp, 0, SEEK_END ) ) fsize = ftell ( fp );
     fclose ( fp );
-    size_t max_size = qdisk_qdf_max_file_size ( QDISK_FORMAT_SIZE );
-    if ( ( fsize < 0 ) || ( (unsigned long) fsize > max_size ) ) {
+    if ( ( fsize < 0 ) || ( (unsigned long) fsize > QDISK_QDF_MAX_FILE_SIZE ) ) {
         fprintf ( stderr, "qdisk: QDF image '%s' is too large (%ld B, at most %lu B)\n",
-                  filepath, fsize, (unsigned long) max_size );
+                  filepath, fsize, (unsigned long) QDISK_QDF_MAX_FILE_SIZE );
         *out_reason = "the file is too large for a Quick Disk image";
         return -1;
     };
-
-    gchar *data = NULL;
-    gsize len = 0;
-    if ( !g_file_get_contents ( filepath, &data, &len, NULL ) ) {
-        *out_reason = "the file can't be read";
+    if ( (unsigned long) fsize <= QD_QDF_HEADER_SIZE ) {
+        fprintf ( stderr, "qdisk: QDF image '%s' has no track (%ld B)\n", filepath, fsize );
+        *out_reason = "the file has no track after the QDF header";
         return -1;
     };
-    if ( len > max_size ) {
-        /* soubor mezitím narostl */
-        g_free ( data );
-        *out_reason = "the file is too large for a Quick Disk image";
-        return -1;
-    };
-
-    st_QDISK_QDF_INFO info;
-    size_t need = qdisk_qdf_to_stream ( (const uint8_t *) data, len, NULL, 0, QDISK_FORMAT_SIZE, &info );
-    if ( ( need == 0 ) || ( info.blocks == 0 ) ) {
-        fprintf ( stderr, "qdisk: QDF image '%s' contains no block\n", filepath );
-        g_free ( data );
-        *out_reason = "the image contains no block";
-        return -1;
-    };
-    uint8_t *stream = (uint8_t *) g_malloc ( need );
-    size_t n = qdisk_qdf_to_stream ( (const uint8_t *) data, len, stream, need, QDISK_FORMAT_SIZE, &info );
-    g_free ( data );
-    if ( n == 0 ) {
-        g_free ( stream );
-        *out_reason = "the image can't be converted";
-        return -1;
-    };
-
-    if ( info.bad_crc ) {
-        fprintf ( stderr, "qdisk: WARNING: QDF image '%s': %u of %u blocks have a bad CRC (first: block %u); converted anyway\n",
-                  filepath, info.bad_crc, info.blocks, info.first_bad_block );
-    };
-    if ( info.truncated ) {
-        fprintf ( stderr, "qdisk: WARNING: QDF image '%s': the last block runs past the end of the image and was skipped\n",
-                  filepath );
-    };
-    fprintf ( stderr, "qdisk: QDF image '%s': %u blocks, mounted write protected\n", filepath, info.blocks );
-
-    *out_stream = stream;
-    *out_size = n;
     return 1;
 }
 
@@ -775,12 +1051,12 @@ static void qdisk_mount_state_clear ( void ) {
  *
  * @param filepath Cesta k souboru .mzq nebo .qdf. Prázdný string = vyčistit CFGELM
  *                 `mz1f11_std_filepath` a skončit. Obraz QDF (pozná se podle
- *                 hlavičky, ne podle přípony) se převede v paměti
- *                 (qdisk_qdf_load_stream()) a vloží vždy jako CACHED
- *                 a chráněný proti zápisu (fs_readonly = 1); do souboru
- *                 .qdf se nikdy nezapisuje. Když se obraz nevloží (chyba
- *                 QDF nebo otevření), vrátí se ochrana a režim uložení do
- *                 stavu bez obrazu (qdisk_mount_state_clear()).
+ *                 hlavičky, ne podle přípony) se vloží jako stopa
+ *                 (qd_track_setup()) ve stejném režimu uložení a se stejnou
+ *                 ochranou jako MZQ; příliš velký soubor nebo soubor bez
+ *                 stopy se odmítne (qdisk_qdf_probe()). Když se obraz nevloží
+ *                 (chyba QDF nebo otevření), vrátí se ochrana a režim uložení
+ *                 do stavu bez obrazu (qdisk_mount_state_clear()).
  * @param mode_override `(en_QDISK_STORAGE_MODE)` hodnota = force, `-1` =
  *                 default (parse `g_elm_storage_mode` z INI).
  * @param force_user_readonly `0` nebo `1` = force, `-1` = default (čti z
@@ -833,16 +1109,12 @@ static void qdisk_open_image_internal ( const char *filepath,
              * do INI se nezapisuje (jako --fdd-readonly) */
             if ( qdisk_cli_readonly ( ) ) g_qdisk.user_readonly = 1;
 
-            /* Obraz QDF: převést v paměti na proud MZQ (qdisk_qdf.h). Zápis
-             * zpět do QDF emulátor neumí, obraz je proto vždy chráněný proti
-             * zápisu: fs_readonly = 1 (soubor nejde zapisovat ve svém
-             * formátu; okno a menu Quick Disku to ukážou jako [FS R/O]). */
-            uint8_t *qdf_stream = NULL;
-            size_t qdf_stream_size = 0;
+            /* Obraz QDF: vloží se jako soubor (stopa, qd_track_setup() po
+             * otevření); odmítne se jen příliš velký nebo bez stopy. */
             const char *qdf_reason = NULL;
-            int qdf = qdisk_qdf_load_stream ( filepath, &qdf_stream, &qdf_stream_size, &qdf_reason );
+            int qdf = qdisk_qdf_probe ( filepath, &qdf_reason );
 
-            g_qdisk.fs_readonly = ( ( qdf != 0 ) || ( QDISK_ACCESS ( filepath, W_OK ) == -1 ) ) ? 1 : 0;
+            g_qdisk.fs_readonly = ( QDISK_ACCESS ( filepath, W_OK ) == -1 ) ? 1 : 0;
             /* Jeden zapisovatel na soubor (E25 P2, mediafile_writer.h): do
              * souboru už zapisuje jiné médium (RAM disk, FDD, druhá mechanika
              * karty) - obraz se vloží chráněný proti zápisu. */
@@ -886,17 +1158,9 @@ static void qdisk_open_image_internal ( const char *filepath,
             st_DRIVER *driver;
             st_HANDLER *h;
             if ( qdf < 0 ) {
-                /* soubor QDF nejde přečíst nebo převést - chyba níže */
+                /* soubor QDF nejde vložit - chyba níže */
                 driver = &g_memory_driver_static;
                 h = NULL;
-            } else if ( qdf > 0 ) {
-                /* QDF: vždy kopie v paměti (CACHED), do souboru se nezapisuje */
-                g_qdisk.storage_mode = QDISK_STORAGE_CACHED;
-                driver = &g_memory_driver_static;
-                h = generic_driver_open_memory ( &g_qdisk.handler, driver, (uint32_t) qdf_stream_size );
-                if ( ( h != NULL ) && ( driver->err == GENERIC_DRIVER_ERROR_NONE ) && ( g_qdisk.handler.err == HANDLER_ERROR_NONE ) ) {
-                    memcpy ( g_qdisk.handler.spec.memspec.ptr, qdf_stream, qdf_stream_size );
-                };
             } else if ( g_qdisk.storage_mode == QDISK_STORAGE_DIRECT ) {
                 driver = &g_file_driver;
                 en_FILE_DRIVER_OPEN_MODE om = readonly_effective ? FILE_DRIVER_OPMODE_RO : FILE_DRIVER_OPMODE_RW;
@@ -905,7 +1169,6 @@ static void qdisk_open_image_internal ( const char *filepath,
                 driver = &g_memory_driver_static;
                 h = generic_driver_open_memory_from_file ( &g_qdisk.handler, driver, (char*) filepath );
             };
-            g_free ( qdf_stream );
 
             if ( qdf < 0 ) {
                 fprintf ( stderr, "%s(%d): failed to read QDF image '%s': %s\n", __FILE__, __LINE__, filepath, qdf_reason );
@@ -932,6 +1195,10 @@ static void qdisk_open_image_internal ( const char *filepath,
                  * zda `filename` při ukládání pořád označuje tento soubor. */
                 qdisk_image_origin_clear ( );
                 g_qdisk.file_backed = 1;
+                qd_track_setup ( &g_qdisk );
+                if ( g_qdisk.track ) {
+                    fprintf ( stderr, "qdisk: QDF image '%s' inserted as a track of %u B\n", filepath, g_qdisk.track_len );
+                };
                 fdc_fileid_init ( &g_qdisk.fileid, filepath );
                 generic_driver_set_handler_readonly_status ( &g_qdisk.handler, readonly_effective );
                 g_qdisk.status = QDSTS_IMG_READY | QDSTS_HEAD_HOME | read_only_flag;
@@ -1046,6 +1313,7 @@ static void qdisk_open_image_from_buffer_internal ( const uint8_t *data,
 
     g_qdisk.handler_valid = 1;
     qdisk_image_origin_clear ( ); /* obraz z paměti: žádný soubor, ne přehrání vstupů */
+    qd_track_setup ( &g_qdisk );  /* QDF i z paměti jako stopa */
     generic_driver_set_handler_readonly_status ( &g_qdisk.handler, g_qdisk.readonly );
     g_qdisk.status = QDSTS_IMG_READY | QDSTS_HEAD_HOME | read_only_flag;
     /* nové vložení z paměti: dřívější souhlas se zahozením neplatí */
@@ -1194,14 +1462,15 @@ int qdisk_mount_path ( const char *path, int is_dir ) {
 
     if ( !is_dir && ( g_qdisk.type == QDISK_TYPE_IMAGE ) ) {
         if ( ( QDISK_ACCESS ( pathdup, F_OK ) == -1 ) && qdisk_path_is_qdf_name ( pathdup ) ) {
-            /* Nový obraz vzniká ve formátu MZQ (qdisk_create_image()); se
-             * jménem .qdf by vznikl zapisovatelný MZQ, který se tváří jako
-             * QDF. Emulátor QDF zapisovat neumí, proto ho nevytváří. */
-            fprintf ( stderr, "%s(%d): refusing to create a new Quick Disk image '%s' with the .qdf extension\n",
-                      __FILE__, __LINE__, pathdup );
-            baseui_error ( "Can't create '%s': a new Quick Disk image is created in the MZQ format, use the .mzq extension (QDF images can only be read)",
-                           pathdup );
-            rc = -2;
+            /* Nový obraz s příponou .qdf: prázdná stopa QDF (od E4b mutanta
+             * qd-lib se QDF čte i zapisuje jako stopa), jako Create New Image
+             * > Blank QDF. Chybu vytvoření hlásí qdisk_create_image_kind(). */
+            if ( 0 == qdisk_create_image_kind ( pathdup, QDISK_NEW_QDF_BLANK ) ) {
+                qdisk_open_image ( pathdup );
+                ui_qdisk_set_std_path ( cfgelement_get_text_value ( g_elm_std_fp ) );
+            } else {
+                rc = -2;
+            };
         } else {
             if ( QDISK_ACCESS ( pathdup, F_OK ) == -1 ) {
                 /* soubor neexistuje - vyrobime novy */
@@ -1297,7 +1566,8 @@ void qdisk_ui_mount ( void ) {
 
     if ( g_qdisk.type == QDISK_TYPE_IMAGE ) {
         /* Filtr (syntaxe ImGuiFileDialog "popis{.přípona,...}"): obrazy MZQ
-         * i QDF (QDF jen pro čtení), pak jednotlivé přípony. */
+         * i QDF (QDF jako stopa, od E4b i zapisovatelný), pak jednotlivé
+         * přípony. Nové jméno .qdf vytvoří prázdný QDF (qdisk_mount_path()). */
         fch = baseui_filechooser_open_rw_file(BASEUI_FCHOOSER_CAT_QDISK, _("Select an existing .MZQ or .QDF file or create a new QD image"),
                                               "Quick Disk (*.mzq *.qdf){.mzq,.qdf}, .mzq, .qdf", NULL, NULL, cfgelement_get_text_value ( g_elm_std_fp ), qdisk_ui_mount_cb, NULL);
     } else {
@@ -1630,6 +1900,360 @@ void qdisk_init ( void ) {
 
 
 /**
+ * @brief Konec média pro čtení a zápis přes SIO: délka stopy QDF, jinak QDISK_IMAGE_MAX_SIZE.
+ * @param q Mechanika.
+ */
+#ifdef COMPILE_FOR_EMULATOR
+#define QD_MEDIUM_END( q ) ( ( q )->track ? ( q )->track_len : QDISK_IMAGE_MAX_SIZE )
+/** @brief 1 = médium mechaniky je stopa QDF (st_QDISK::track). */
+#define QD_IS_TRACK( q ) ( ( q )->track != 0 )
+/** @brief Offset bajtu pod hlavou v médiu (u stopy QDF za hlavičkou souboru). */
+#define QD_MEDIUM_OFFSET( q ) ( ( q )->track_base + ( q )->image_position )
+#else
+#define QD_MEDIUM_END( q ) ( QDISK_IMAGE_MAX_SIZE )
+#define QD_IS_TRACK( q ) ( 0 )
+#define QD_MEDIUM_OFFSET( q ) ( ( q )->image_position )
+#endif
+
+
+#ifdef COMPILE_FOR_EMULATOR
+/**
+ * @brief Hodiny mechaniky Quick Disk, ze kterých plyne bitová rychlost stopy (Hz).
+ *
+ * 6,5 MHz / 64 = 101 562,5 bit/s, tedy 12 695 B/s (dokumentace VirtuaQD,
+ * rešerše qd-lib `00-RESERSE.md`; báze `hw/15-quick-disk.md` uvádí asi
+ * 100 kbit/s). Mezery ROM s tím sedí na obrazech z atlasu (220 ms = 2 793 B,
+ * v obrazech 2 795 B). Na stroji neměřeno, `[neověřeno]`; pro MZ-1500 se
+ * bere tatáž rychlost (hodiny mechaniky na krystalu počítače nezávisí,
+ * `(hypotéza)`).
+ */
+#define QD_TRACK_CLOCK_HZ 6500000u
+/** @brief Hodin mechaniky na jeden znak stopy (dělič 64 na bit krát 8 bitů). */
+#define QD_TRACK_CLOCKS_PER_BYTE 512u
+
+/**
+ * @brief Hloubka FIFO přijímače Z80 SIO ve znacích.
+ *
+ * Při zapnutém příjmu (WR3 bit 0) přijímač podrží tolik posledních znaků,
+ * i když program chvíli nečte (qd_track_sync()). Zdroj: Zilog UM0081
+ * (Z80 CPU Peripherals User Manual, UM008101-0601), oddíl Data Path, s. 223:
+ * "three 8-bit buffer registers in a FIFO" (báze
+ * `manuals/chip/src/z80/um0081.pdf`). Bez FIFO by ROM ztrácela bajt mezi
+ * @SYNL2 a čtením délky bloku (prodleva asi 1 600 taktů GDG, znak trvá
+ * 1 397).
+ */
+#define QD_TRACK_RX_FIFO 3u
+
+/** @brief Jednotek osy qd_track_now() na jeden takt GDG (qd_track_units()). */
+static uint64_t s_qd_tick_u;
+/** @brief Jednotek osy qd_track_now() na jeden znak stopy (qd_track_units()). */
+static uint64_t s_qd_byte_u;
+
+
+/**
+ * @brief Spočte jednotky osy času stopy (jednou).
+ *
+ * Osa je takty GDG krát s_qd_tick_u; znak trvá s_qd_byte_u jednotek. Obě
+ * čísla jsou GDGCLK_REAL_BASE * 512 a 6 500 000 vydělená největším
+ * společným dělitelem, takže délka znaku je celé číslo a čas se nezaokrouhluje
+ * (MZ-800: takt 8125, znak 11 350 064; osa přeteče po asi 4 letech běhu).
+ */
+static void qd_track_units ( void ) {
+    if ( s_qd_byte_u ) return;
+    uint64_t a = ( uint64_t ) GDGCLK_REAL_BASE * QD_TRACK_CLOCKS_PER_BYTE;
+    uint64_t b = QD_TRACK_CLOCK_HZ;
+    uint64_t x = a, y = b;
+    while ( y ) {
+        uint64_t t = x % y;
+        x = y;
+        y = t;
+    };
+    s_qd_tick_u = b / x;
+    s_qd_byte_u = a / x;
+}
+
+
+/**
+ * @brief Teď na ose času stopy (takty GDG od startu emulátoru, gdg_get_total_ticks()).
+ * @return Čas v jednotkách osy (qd_track_units()).
+ * @pre Emu vlákno.
+ */
+static uint64_t qd_track_now ( void ) {
+    qd_track_units ( );
+    return gdg_get_total_ticks ( ) * s_qd_tick_u;
+}
+
+
+/**
+ * @brief Režim vysílače nad stopou podle registrů SIO, motoru a obrazu.
+ *
+ * Jako zápis obrazu MZQ (qd_disk_writeable(), qd_sio_write()): bez obrazu,
+ * bez motoru (WR5 B bit 7) nebo s vypnutým vysílačem (WR5 A bit 3) se
+ * nevysílá; WR5 A bit 4 je BREAK; bit 1 (RTS) bez BREAK je vysílání
+ * s daty a znaky synchronizace; vysílač bez RTS jen nechá hlavu jet
+ * (hlava se po stopě pohybuje, i když nic nepíše: tak ROM po rozběhu
+ * motoru čeká 160 ms před BREAK a blok s počtem souborů leží za 4 824 B).
+ * Ochrana proti zápisu režim nemění (hlava jede, qd_track_put() nepíše).
+ * @param q Mechanika.
+ * @return en_QDISK_TX_MODE.
+ */
+static en_QDISK_TX_MODE qd_track_tx_mode ( const st_QDISK *q ) {
+    if ( 0 == ( q->status & QDSTS_IMG_READY ) ) return QDISK_TX_OFF;
+    if ( ( q->channel[ QDSIO_CHANNEL_B ].Wreg[ QDSIO_REGADDR_5 ] & 0x80 ) == 0x00 ) return QDISK_TX_OFF;
+    uint8_t wr5 = q->channel[ QDSIO_CHANNEL_A ].Wreg[ QDSIO_REGADDR_5 ];
+    if ( ( wr5 & 0x08 ) == 0x00 ) return QDISK_TX_OFF;
+    if ( wr5 & 0x10 ) return QDISK_TX_BREAK;
+    if ( wr5 & 0x02 ) return QDISK_TX_SYNC;
+    return QDISK_TX_MOVE;
+}
+
+
+/**
+ * @brief Znak pod hlavou při zápisu do stopy: zapíše ho a posune hlavu.
+ *
+ * Za koncem stopy nedělá nic (hlava zůstane na konci). Do média se píše jen
+ * s připraveným, nechráněným obrazem (`write` != 0); jinak hlava jen jede.
+ * Zápis zaznamená qd_note_write().
+ * @param q Mechanika v režimu stopy.
+ * @param value Bajt.
+ * @param write 1 = zapsat, 0 = jen posunout hlavu.
+ */
+static void qd_track_put ( st_QDISK *q, uint8_t value, int write ) {
+    if ( q->image_position >= q->track_len ) return;
+    if ( write && q->handler_valid && ( q->status & QDSTS_IMG_READY ) && !( q->status & QDSTS_IMG_READONLY ) ) {
+        qd_note_write ( q );
+        if ( EXIT_SUCCESS != generic_driver_write ( &q->handler, QD_MEDIUM_OFFSET ( q ), &value, 1 ) ) {
+            DBGPRINTF ( DBGERR, "generic_driver_write() error: %s\n",
+                        generic_driver_error_message ( &q->handler, q->handler.driver ) );
+            baseui_error ( "generic_driver_write error: %s",
+                           generic_driver_error_message ( &q->handler, q->handler.driver ) );
+        };
+    };
+    q->image_position++;
+}
+
+
+/**
+ * @brief Doběh vysílače do okamžiku `now`: znaky, které hlava od posledně minula.
+ *
+ * BREAK: celé znaky nul od `tx_time` (zbytek času zůstane v `tx_time`).
+ * Ostatní režimy: každý znak, který začal před `now` (i rozpracovaný):
+ * nejdřív čekající CRC vysílače (nižší bajt, vyšší bajt; vyšle ho SIO samo,
+ * když po datech nepřijde další bajt), pak znaky nečinnosti WR6 / WR7.
+ * QDISK_TX_MOVE nečinnost nepíše (hlava jen jede), CRC ano. Za koncem stopy
+ * čas běží dál a nic se nepíše; čekající CRC se zahodí.
+ * @param q Mechanika v režimu stopy.
+ * @param now Čas na ose qd_track_now().
+ */
+static void qd_track_tx_catchup ( st_QDISK *q, uint64_t now ) {
+    st_QDISK_TRACK_IO *t = &q->tio;
+    if ( ( t->tx_mode == QDISK_TX_OFF ) || ( t->tx_time >= now ) ) return;
+    qd_track_units ( );
+    uint64_t span = now - t->tx_time;
+    uint64_t chars = span / s_qd_byte_u;
+    if ( ( t->tx_mode != QDISK_TX_BREAK ) && ( span % s_qd_byte_u ) ) chars++;
+    t->tx_time += chars * s_qd_byte_u;
+
+    uint32_t room = ( q->image_position < q->track_len ) ? ( q->track_len - q->image_position ) : 0;
+    uint64_t emit = ( chars < room ) ? chars : room;
+    for ( uint64_t i = 0; i < emit; i++ ) {
+        if ( t->tx_mode == QDISK_TX_BREAK ) {
+            qd_track_put ( q, 0x00, 1 );
+        } else if ( t->tx_crc_pending ) {
+            uint8_t v = ( t->tx_crc_pending == 2 ) ? ( uint8_t ) ( t->tx_crc & 0xff ) : ( uint8_t ) ( t->tx_crc >> 8 );
+            t->tx_crc_pending--;
+            qd_track_put ( q, v, 1 );
+        } else {
+            uint8_t v = q->channel[ QDSIO_CHANNEL_A ].Wreg[ t->tx_sync_next ? QDSIO_REGADDR_7 : QDSIO_REGADDR_6 ];
+            t->tx_sync_next ^= 1;
+            qd_track_put ( q, v, ( t->tx_mode == QDISK_TX_SYNC ) ? 1 : 0 );
+        };
+    };
+    if ( chars > emit ) t->tx_crc_pending = 0;
+}
+
+
+/**
+ * @brief Doběh hlavy stopy do teď (před každou obsluhou portu SIO).
+ *
+ * S vysílačem: qd_track_tx_catchup(). Při čtení (`rx_run`): hlava jede
+ * s časem i bez čtení dat. Znaky, které od `rx_time` celé minula, jsou
+ * pro program ztracené, kromě QD_TRACK_RX_FIFO posledních, které při
+ * zapnutém příjmu (WR3 bit 0) drží FIFO přijímače SIO. S vypnutým příjmem
+ * se ztratí všechny: tak ROM po čekání (@SYNL2 110 ms nebo 2 ms před
+ * hunt, WR3 = 0D0h) nezachytí znaky synchronizace na konci předchozího
+ * bloku, stejně jako na stroji. Čte-li program rychleji než stopa (emulace
+ * hlásí znak v bufferu vždy, RR0 bit 0), polohu určuje čtení
+ * (qd_track_rx_consumed()) a hlava nikdy nezaostává.
+ * @param q Mechanika (u MZQ nic).
+ */
+static void qd_track_sync ( st_QDISK *q ) {
+    if ( !QD_IS_TRACK ( q ) ) return;
+    st_QDISK_TRACK_IO *t = &q->tio;
+    if ( t->tx_mode != QDISK_TX_OFF ) {
+        qd_track_tx_catchup ( q, qd_track_now ( ) );
+    } else if ( t->rx_run ) {
+        uint64_t now = qd_track_now ( );
+        if ( now > t->rx_time ) {
+            uint64_t n = ( now - t->rx_time ) / s_qd_byte_u;
+            /* FIFO přijímače drží poslední znaky, jen když příjem běží */
+            if ( q->channel[ QDSIO_CHANNEL_A ].Wreg[ QDSIO_REGADDR_3 ] & 0x01 ) {
+                n = ( n > QD_TRACK_RX_FIFO ) ? ( n - QD_TRACK_RX_FIFO ) : 0;
+            };
+            if ( n ) {
+                t->rx_time += n * s_qd_byte_u;
+                if ( q->image_position < q->track_len ) {
+                    uint64_t room = q->track_len - q->image_position;
+                    q->image_position += ( uint32_t ) ( ( n < room ) ? n : room );
+                };
+            };
+        };
+    };
+}
+
+
+/**
+ * @brief Čtení posunulo hlavu stopy: od teď jede s časem z nové polohy.
+ * @param q Mechanika v režimu stopy.
+ */
+static void qd_track_rx_consumed ( st_QDISK *q ) {
+    if ( q->tio.rx_run ) q->tio.rx_time = qd_track_now ( );
+}
+
+
+/**
+ * @brief Přepočte režim vysílače a pohyb hlavy při čtení po zápisu do registru SIO.
+ *
+ * Doběh do teď musí proběhnout předem (qd_track_sync()). Nový běh
+ * vysílače (z vypnutého, do BREAK a z BREAK) začíná teď; přechod mezi
+ * vysíláním s RTS a bez něj drží rytmus znaků. Hlava při čtení začne jet
+ * s časem teď (rozběh motoru, konec vysílání).
+ * @param q Mechanika (u MZQ nic).
+ */
+static void qd_track_tx_update ( st_QDISK *q ) {
+    if ( !QD_IS_TRACK ( q ) ) return;
+    st_QDISK_TRACK_IO *t = &q->tio;
+    en_QDISK_TX_MODE mode = qd_track_tx_mode ( q );
+    if ( mode != ( en_QDISK_TX_MODE ) t->tx_mode ) {
+        if ( ( mode != QDISK_TX_OFF ) && ( ( t->tx_mode == QDISK_TX_OFF ) || ( t->tx_mode == QDISK_TX_BREAK ) || ( mode == QDISK_TX_BREAK ) ) ) {
+            t->tx_time = qd_track_now ( );
+            t->tx_sync_next = 0;
+        };
+        t->tx_mode = ( uint8_t ) mode;
+    };
+    uint8_t run = ( ( mode == QDISK_TX_OFF ) && ( q->status & QDSTS_IMG_READY )
+                    && ( q->channel[ QDSIO_CHANNEL_B ].Wreg[ QDSIO_REGADDR_5 ] & 0x80 ) ) ? 1 : 0;
+    if ( run && !t->rx_run ) t->rx_time = qd_track_now ( );
+    t->rx_run = run;
+}
+
+
+/**
+ * @brief Datový bajt vysílače do stopy (zápis do datového registru kanálu A).
+ *
+ * Bez vysílače nic (jako qd_disk_writeable() u MZQ). Bajt jde za poslední
+ * vyslaný znak, nejdřív teď; počítá se do CRC vysílače a po něm čeká CRC
+ * (vyšle ho doběh, když další bajt nepřijde včas).
+ * @param q Mechanika v režimu stopy (doběh do teď proběhl).
+ * @param value Bajt.
+ */
+static void qd_track_tx_data ( st_QDISK *q, uint8_t value ) {
+    st_QDISK_TRACK_IO *t = &q->tio;
+    if ( t->tx_mode == QDISK_TX_OFF ) return;
+    uint64_t now = qd_track_now ( );
+    if ( t->tx_time < now ) t->tx_time = now;
+    qd_track_put ( q, value, 1 );
+    t->tx_time += s_qd_byte_u;
+    t->tx_crc = qd_crc16_update ( t->tx_crc, value );
+    t->tx_crc_pending = 2;
+}
+
+
+/**
+ * @brief Je vysílací buffer stopy volný (RR0 bit 2)?
+ *
+ * Volný, dokud se vysílá nejvýš jeden znak (buffer a posuvný registr SIO):
+ * ROM na tento bit čeká před každým bajtem, takže zapisuje rychlostí stopy.
+ * @param q Mechanika v režimu stopy.
+ * @return 1 = volný.
+ */
+static int qd_track_tx_ready ( const st_QDISK *q ) {
+    if ( q->tio.tx_mode == QDISK_TX_OFF ) return 1;
+    return ( q->tio.tx_time <= qd_track_now ( ) + s_qd_byte_u ) ? 1 : 0;
+}
+
+
+/**
+ * @brief Přijímač stopy přeskočí znaky synchronizace pod hlavou (Sync Character Load Inhibit).
+ *
+ * Volá se při čtení RR0 mimo hunt s WR3 bit 0 a bit 1: znaky shodné s WR6
+ * nebo WR7 se do bufferu nenačtou, hlava zůstane na prvním jiném znaku.
+ * ROM tak za nalezenou synchronizací přeskočí zbytek řady 16h (@SYNL2
+ * zapisuje WR3 = 0C3h, pak 0C9h a čte značku). UM0081 s. 283 (WR3 D1):
+ * "Sync characters preceding the message (leading sync characters) are
+ * not loaded into the receive buffers". Že se porovnává s WR6 i WR7, je
+ * `(hypotéza)`; v ROM jsou oba 16h.
+ * @param q Mechanika v režimu stopy.
+ */
+static void qd_track_rx_skip_sync ( st_QDISK *q ) {
+    const st_QDSIO_CHANNEL *ch = &q->channel[ QDSIO_CHANNEL_A ];
+    if ( !q->handler_valid ) return;
+    while ( q->image_position < q->track_len ) {
+        uint8_t b;
+        if ( EXIT_SUCCESS != generic_driver_read ( &q->handler, QD_MEDIUM_OFFSET ( q ), &b, 1 ) ) return;
+        if ( ( b != ch->Wreg[ QDSIO_REGADDR_6 ] ) && ( b != ch->Wreg[ QDSIO_REGADDR_7 ] ) ) return;
+        q->image_position++;
+    };
+}
+
+
+/**
+ * @brief Přijatý znak do CRC přijímače stopy (při WR3 bit 3, Rx CRC Enable).
+ *
+ * CRC se počítá se zpožděním o jeden znak: RR1 bit 6 hlásí CRC všech
+ * přijatých znaků kromě posledního. UM0081 s. 251: výsledek v RR1 D6
+ * platí se zpožděním ("After D is in the buffer, the CRC Error bit shows
+ * the result of the comparison through character B"). ROM (@QDCRC) po
+ * datech přečte tři bajty (CRC a znak za ním), počká na další znak v
+ * bufferu (RR0 bit 0) a teprve pak čte RR1, tedy výsledek přes druhý bajt
+ * CRC. Emulace hlásí znak v bufferu vždy, proto se zpoždění počítá od
+ * čtení programem; pro postup ROM dává tentýž výsledek, jiné pořadí čtení
+ * se může lišit `(hypotéza)`.
+ * @param q Mechanika v režimu stopy.
+ * @param value Přijatý znak.
+ */
+static void qd_track_rx_byte ( st_QDISK *q, uint8_t value ) {
+    st_QDISK_TRACK_IO *t = &q->tio;
+    if ( ( q->channel[ QDSIO_CHANNEL_A ].Wreg[ QDSIO_REGADDR_3 ] & 0x08 ) == 0x00 ) return;
+    if ( t->rx_have_last ) t->rx_crc = qd_crc16_update ( t->rx_crc, t->rx_last );
+    t->rx_last = value;
+    t->rx_have_last = 1;
+}
+
+
+/**
+ * @brief Srovná stav stopy mechaniky s registry SIO po načtení stavu.
+ * @param q Mechanika (g_qdisk nebo s_qdisk_aux).
+ * @param have_tio Nenula = `q->tio` je načtené; nula = vynulovat.
+ * @post Režim vysílače a pohyb hlavy odpovídají registrům; nový běh začíná teď.
+ */
+static void qd_track_io_after_load ( st_QDISK *q, int have_tio ) {
+    if ( !have_tio ) {
+        memset ( &q->tio, 0, sizeof ( q->tio ) );
+    };
+    /* režim a pohyb hlavy podle registrů ze snapshotu; při rozdílu proti
+     * uloženému režimu začne nový běh teď */
+    qd_track_tx_update ( q );
+}
+
+
+void qdisk_track_io_after_load ( int have_tio ) {
+    qd_track_io_after_load ( &g_qdisk, have_tio );
+}
+#endif
+
+
+/**
  * @brief Přečte další bajt média pod hlavou mechaniky (obraz nebo virtuální disk).
  *
  * Jádro modelu sdílené hlavní (g_qdisk) a druhou mechanikou (qdisk_aux_*).
@@ -1653,8 +2277,8 @@ static uint8_t qd_read_from_drive ( st_QDISK *q ) {
     };
 
 
-    if ( QDISK_IMAGE_MAX_SIZE <= q->image_position ) {
-        if ( QDISK_IMAGE_MAX_SIZE == q->image_position ) q->image_position++;
+    if ( QD_MEDIUM_END ( q ) <= q->image_position ) {
+        if ( QD_MEDIUM_END ( q ) == q->image_position ) q->image_position++;
         return 0xff;
     };
 
@@ -1664,7 +2288,7 @@ static uint8_t qd_read_from_drive ( st_QDISK *q ) {
 #ifdef COMPILE_FOR_EMULATOR
         retval = 0xff;
         if ( q->handler_valid ) {
-            if ( EXIT_SUCCESS != generic_driver_read ( &q->handler, q->image_position, &retval, 1 ) ) {
+            if ( EXIT_SUCCESS != generic_driver_read ( &q->handler, QD_MEDIUM_OFFSET ( q ), &retval, 1 ) ) {
                 DBGPRINTF ( DBGERR, "generic_driver_read() error: %s\n",
                             generic_driver_error_message ( &q->handler, q->handler.driver ) );
                 retval = 0xff;
@@ -1734,28 +2358,9 @@ static uint8_t qd_read_from_drive ( st_QDISK *q ) {
                 retval = 0x40 * ( 6 - q->image_position );
                 q->image_position++;
 
-            } else if ( 24 >= q->image_position ) {
-                /* mzf ftype, fname[16], 0x0d */
-                FS_LAYER_FREAD ( q->mzf_fp, &retval, 1, &readlen );
-
-                if ( 1 != readlen ) {
-                    DBGPRINTF ( DBGERR, "fread() error\n" );
-                };
-
-                q->image_position++;
-
-            } else if ( 26 >= q->image_position ) {
-                /* 2 bajty unused */
-                retval = 0x00;
-                q->image_position++;
-
             } else if ( 70 >= q->image_position ) {
-                /* size, start, exec, comment[38] */
-                FS_LAYER_FREAD ( q->mzf_fp, &retval, 1, &readlen );
-
-                if ( 1 != readlen ) {
-                    DBGPRINTF ( DBGERR, "fread() error\n" );
-                };
+                /* hlavička souboru QD 64 B převedená z MZF (qdisk_virt_load_header()) */
+                retval = q->virt_hdr [ q->image_position - 7 ];
                 q->image_position++;
                 crc_ptr = CRC;
 
@@ -1905,12 +2510,9 @@ static void qd_write_into_drive ( st_QDISK *q, uint8_t value ) {
 
         } else if ( q->virt_status == QDISK_VRTSTS_WR_MZFHEAD ) {
 
-            if ( ( ( q->image_position >= 7 ) && ( q->image_position < 25 ) ) || ( ( q->image_position >= 27 ) && ( q->image_position < 71 ) ) ) {
-
-                if ( FS_LAYER_FR_OK != FS_LAYER_FWRITE ( q->mzf_fp, &value, 1, &len ) ) {
-                    DBGPRINTF ( DBGERR, "fwrite() error\n" );
-                };
-
+            if ( ( q->image_position >= 7 ) && ( q->image_position < 71 ) ) {
+                /* hlavička souboru QD 64 B; do MZF ji zapíše qdisk_virt_store_header() */
+                q->virt_hdr [ q->image_position - 7 ] = value;
             };
             q->image_position++;
 
@@ -1989,6 +2591,13 @@ static uint8_t qd_sio_read ( st_QDISK *q, en_QDSIO_ADDR SIO_addr ) {
     uint8_t retval = 0x00;
 
     st_QDSIO_CHANNEL *channel = &q->channel[ SIO_addr & 0x01 ];
+
+    /* stopa QDF: hlava doběhne do teď (vysílač: mezery, CRC, znaky
+     * synchronizace; čtení: přejeté znaky) */
+#ifdef COMPILE_FOR_EMULATOR
+    qd_track_sync ( q );
+    const unsigned track_pos0 = q->image_position;
+#endif
 
     switch ( SIO_addr ) {
 
@@ -2080,8 +2689,24 @@ static uint8_t qd_sio_read ( st_QDISK *q, en_QDSIO_ADDR SIO_addr ) {
                 };
             };
 
+#ifdef COMPILE_FOR_EMULATOR
+            /* stopa QDF: za synchronizací přijímač zahodí další znaky
+             * synchronizace (WR3 bit 1 bez hunt) */
+            if ( QD_IS_TRACK ( q ) && ( ( channel->Wreg [ QDSIO_REGADDR_3 ] & 0x13 ) == 0x03 )
+                 && ( q->status & QDSTS_IMG_READY )
+                 && ( q->channel[ QDSIO_CHANNEL_B ].Wreg[ QDSIO_REGADDR_5 ] & 0x80 ) ) {
+                qd_track_rx_skip_sync ( q );
+            };
+#endif
+
             channel->Rreg [ QDSIO_REGADDR_0 ] |= 0x01; /* v prijimacim bufferu je alespon jeden bajt */
             channel->Rreg [ QDSIO_REGADDR_0 ] |= 0x04; /* output buffer je prazdny */
+#ifdef COMPILE_FOR_EMULATOR
+            /* stopa QDF: buffer je volný až podle času (zápis rychlostí stopy) */
+            if ( QD_IS_TRACK ( q ) && !qd_track_tx_ready ( q ) ) {
+                channel->Rreg [ QDSIO_REGADDR_0 ] &= ~0x04;
+            };
+#endif
 
             if ( q->status & QDSTS_IMG_READY ) {
                 channel->Rreg [ QDSIO_REGADDR_0 ] |= 0x08; /* DCD 1: disk je pritomen */
@@ -2096,11 +2721,17 @@ static uint8_t qd_sio_read ( st_QDISK *q, en_QDSIO_ADDR SIO_addr ) {
             };
 
             /* pokud jsme prekrocili velikost media, tk zahlasime CRC error */
-            if ( QDISK_IMAGE_MAX_SIZE < q->image_position ) {
+            if ( QD_MEDIUM_END ( q ) < q->image_position ) {
                 channel->Rreg [ QDSIO_REGADDR_1 ] |= 0x40; /* CTS 1: CRC error */
             } else {
                 channel->Rreg [ QDSIO_REGADDR_1 ] &= ~0x40;
             };
+#ifdef COMPILE_FOR_EMULATOR
+            /* stopa QDF: CRC přijatých znaků (kromě posledního) podle stopy */
+            if ( QD_IS_TRACK ( q ) && q->tio.rx_have_last && ( q->tio.rx_crc != 0 ) ) {
+                channel->Rreg [ QDSIO_REGADDR_1 ] |= 0x40;
+            };
+#endif
 
             retval = channel->Rreg [ channel->REG_addr & 0x03 ];
 
@@ -2116,7 +2747,8 @@ static uint8_t qd_sio_read ( st_QDISK *q, en_QDSIO_ADDR SIO_addr ) {
                 channel->Rreg [ QDSIO_REGADDR_0 ] = 0x00;
             };
 
-            if ( ( q->channel[ QDSIO_CHANNEL_A ].Wreg[ QDSIO_REGADDR_5 ] & 0x1a ) == 0x0a ) {
+            /* MZQ: konec bloku jako text "CRC" (stopa QDF vysílá skutečné CRC sama) */
+            if ( !QD_IS_TRACK ( q ) && ( ( q->channel[ QDSIO_CHANNEL_A ].Wreg[ QDSIO_REGADDR_5 ] & 0x1a ) == 0x0a ) ) {
                 if ( q->out_crc16 != 0 ) {
                     qd_write_into_drive ( q, 'C' );
                     qd_write_into_drive ( q, 'R' );
@@ -2138,6 +2770,9 @@ static uint8_t qd_sio_read ( st_QDISK *q, en_QDSIO_ADDR SIO_addr ) {
 
             if ( q->status & QDSTS_IMG_READY ) {
                 retval = qd_read_from_drive ( q );
+#ifdef COMPILE_FOR_EMULATOR
+                if ( QD_IS_TRACK ( q ) ) qd_track_rx_byte ( q, retval );
+#endif
             };
             break;
 
@@ -2147,6 +2782,11 @@ static uint8_t qd_sio_read ( st_QDISK *q, en_QDSIO_ADDR SIO_addr ) {
     };
 
     channel->REG_addr = QDSIO_REGADDR_0;
+
+#ifdef COMPILE_FOR_EMULATOR
+    /* stopa QDF: čtení (hunt, přeskočení synchronizace, data) posunulo hlavu */
+    if ( QD_IS_TRACK ( q ) && ( q->image_position != track_pos0 ) ) qd_track_rx_consumed ( q );
+#endif
 
     return retval;
 }
@@ -2165,6 +2805,11 @@ static void qd_sio_write ( st_QDISK *q, en_QDSIO_ADDR SIO_addr, uint8_t value ) 
 
     st_QDSIO_CHANNEL *channel = &q->channel[ SIO_addr & 0x01 ];
 
+    /* stopa QDF: hlava doběhne do teď ve stavu před zápisem */
+#ifdef COMPILE_FOR_EMULATOR
+    qd_track_sync ( q );
+#endif
+
 
     /* zapis na CTRL [ A / B ] */
     if ( SIO_addr & 0x02 ) {
@@ -2179,7 +2824,20 @@ static void qd_sio_write ( st_QDISK *q, en_QDSIO_ADDR SIO_addr, uint8_t value ) 
             /* reset vypoctu CRC odchozich dat */
             if ( ( value & 0xc0 ) == 0x80 ) {
                 q->out_crc16 = 0;
+#ifdef COMPILE_FOR_EMULATOR
+                if ( channel->name == 'A' ) {
+                    q->tio.tx_crc = 0;
+                    q->tio.tx_crc_pending = 0;
+                };
+#endif
             };
+#ifdef COMPILE_FOR_EMULATOR
+            /* reset kontroly CRC prichozich dat (stopa QDF) */
+            if ( ( ( value & 0xc0 ) == 0x40 ) && ( channel->name == 'A' ) ) {
+                q->tio.rx_crc = 0;
+                q->tio.rx_have_last = 0;
+            };
+#endif
 
             switch ( wr0cmd ) {
 
@@ -2257,6 +2915,9 @@ static void qd_sio_write ( st_QDISK *q, en_QDSIO_ADDR SIO_addr, uint8_t value ) 
 
                         };
 
+                    } else if ( QD_IS_TRACK ( q ) ) {
+                        /* stopa QDF: BREAK a znaky synchronizace píše vysílač podle
+                         * času (qd_track_tx_update() na konci obsluhy) */
                     } else {
 
                         if ( ( channel->Wreg[ QDSIO_REGADDR_5 ] & 0x18 ) == 0x18 ) {
@@ -2300,19 +2961,15 @@ static void qd_sio_write ( st_QDISK *q, en_QDSIO_ADDR SIO_addr, uint8_t value ) 
 #endif
                                             } else {
                                                 baseui_tools_free_filepath ( filepath );
+                                                memset ( q->virt_hdr, 0x00, sizeof ( q->virt_hdr ) );
                                                 q->virt_status = QDISK_VRTSTS_WR_MZFHEAD;
                                             };
 
                                         } else {
                                             q->virt_status = QDISK_VRTSTS_WR_MZFBODY;
 
-                                            unsigned len;
-                                            uint8_t mzf_cmnt[ 104 - 38 ];
-
-                                            memset ( mzf_cmnt, 0x00, sizeof ( mzf_cmnt ) );
-                                            if ( FS_LAYER_FR_OK != FS_LAYER_FWRITE ( q->mzf_fp, mzf_cmnt, sizeof ( mzf_cmnt ), &len ) ) {
-                                                DBGPRINTF ( DBGERR, "fwrite() error\n" );
-                                            };
+                                            /* hlavička MZF z přijaté hlavičky souboru QD, tělo za ní */
+                                            qdisk_virt_store_header ( );
                                         };
 
                                     };
@@ -2339,10 +2996,19 @@ static void qd_sio_write ( st_QDISK *q, en_QDSIO_ADDR SIO_addr, uint8_t value ) 
     } else {
         if ( channel->name == 'A' ) {
             q->out_crc16 ^= value;
+#ifdef COMPILE_FOR_EMULATOR
+            if ( QD_IS_TRACK ( q ) ) {
+                qd_track_tx_data ( q, value );
+            } else
+#endif
             qd_write_into_drive ( q, value );
         };
     };
 
+    /* stopa QDF: nový režim vysílače (WR5, motor, reset kanálu) */
+#ifdef COMPILE_FOR_EMULATOR
+    qd_track_tx_update ( q );
+#endif
 }
 
 
@@ -2459,6 +3125,9 @@ int qdisk_aux_open_ex ( const char *path, int discard ) {
     q->storage_mode = discard ? QDISK_STORAGE_DISCARD : QDISK_STORAGE_DIRECT;
     g_strlcpy ( q->filename, path, sizeof ( q->filename ) );
     q->status = QDSTS_IMG_READY | QDSTS_HEAD_HOME;
+    /* QDF i ve druhé mechanice karty jako stopa (rozšíření emulátoru:
+     * firmware karty QDF nezná, rozhodnutí 2026-12-14) */
+    qd_track_setup ( q );
     return 0;
 }
 
@@ -2540,6 +3209,8 @@ int qdisk_card_open_buffer ( int aux, const uint8_t *data, uint32_t size, const 
     uint32_t pos = q->image_position;
     int bits = q->status & ( QDSTS_HEAD_HOME | QDSTS_IMG_SYNC );
     uint16_t crc = q->out_crc16;
+    /* stav stopy QDF také (u MZQ jsou pole nulová a nový běh začne teď) */
+    st_QDISK_TRACK_IO tio = q->tio;
     if ( aux ) {
         st_QDISK_SIO_STATE st;
         qdisk_aux_sio_state_get ( &st );
@@ -2557,7 +3228,12 @@ int qdisk_card_open_buffer ( int aux, const uint8_t *data, uint32_t size, const 
         q->storage_mode = QDISK_STORAGE_DISCARD;
         g_strlcpy ( q->filename, label ? label : "", sizeof ( q->filename ) );
         q->status = QDSTS_IMG_READY | QDSTS_HEAD_HOME;
-        if ( had ) qdisk_aux_sio_state_set ( &st );
+        qd_track_setup ( q );
+        if ( had ) {
+            qdisk_aux_sio_state_set ( &st );
+            q->tio = tio;
+            qd_track_io_after_load ( q, 1 );
+        };
         return 1;
     };
     if ( g_qdisk.connected != QDISK_CONNECTED ) return 0;
@@ -2566,6 +3242,8 @@ int qdisk_card_open_buffer ( int aux, const uint8_t *data, uint32_t size, const 
     g_qdisk.image_position = pos;
     g_qdisk.status = ( g_qdisk.status & ~( QDSTS_HEAD_HOME | QDSTS_IMG_SYNC ) ) | bits;
     g_qdisk.out_crc16 = crc;
+    g_qdisk.tio = tio;
+    qd_track_io_after_load ( &g_qdisk, 1 );
     return 1;
 }
 
@@ -2616,6 +3294,22 @@ void qdisk_aux_sio_state_set ( const st_QDISK_SIO_STATE *st ) {
     q->status = ( st->status & ( QDSTS_HEAD_HOME | QDSTS_IMG_SYNC ) ) | QDSTS_IMG_READY;
     q->image_position = ( st->image_position > QDISK_IMAGE_MAX_SIZE + 1 ) ? QDISK_IMAGE_MAX_SIZE + 1 : st->image_position;
     q->out_crc16 = st->out_crc16;
+    /* stav stopy QDF nese až qdisk_aux_track_io_set() (verze bloku karty
+     * od E4b); do té doby vysílač a hlava začnou nový běh teď */
+    qd_track_io_after_load ( q, 0 );
+}
+
+
+void qdisk_aux_track_io_get ( st_QDISK_TRACK_IO *t ) {
+    *t = s_qdisk_aux.tio;
+}
+
+
+void qdisk_aux_track_io_set ( const st_QDISK_TRACK_IO *t ) {
+    st_QDISK *q = &s_qdisk_aux;
+    if ( !q->handler_valid ) return;
+    if ( t ) q->tio = *t;
+    qd_track_io_after_load ( q, t ? 1 : 0 );
 }
 #endif /* COMPILE_FOR_EMULATOR */
 
@@ -2778,6 +3472,8 @@ int qdisk_mount_image_buffer ( const uint8_t *data, uint32_t size, int readonly,
     memcpy ( g_qdisk.handler.spec.memspec.ptr, data, size );
     g_qdisk.handler_valid = 1;
     g_qdisk.replay_image = 1;
+    /* starší záznamy nesou proud MZQ převedený při vložení, novější soubor QDF */
+    qd_track_setup ( &g_qdisk );
 
     g_strlcpy ( g_qdisk.filename, label ? label : "replay", sizeof ( g_qdisk.filename ) );
     g_qdisk.storage_mode = QDISK_STORAGE_DISCARD;
@@ -3030,8 +3726,8 @@ int qdisk_drive_force_save_to_file ( void ) {
      * unicard_card_qd_discard()) a ta se na SD nesmí dostat ani na výslovný
      * pokyn (invariant 2). Platí i po vypnutí Read-only SD: přepnutí do
      * DISCARD je jednosměrné (qdisk_card_to_discard()). Kopii CACHED má
-     * karta jen u obrazů jen pro čtení (zavaděč, QDF; E26c S6), ty odmítla
-     * už kontrola ochrany výš. */
+     * karta jen u zavaděče (jen pro čtení; E26c S6, QDF od E4b qd-lib karta
+     * zapisuje jako MZQ), ten odmítla už kontrola ochrany výš. */
     if ( QDISK_TEST_TYPE_UNICARD && g_qdisk.file_backed ) {
         fprintf ( stderr, "Quick Disk: the image '%s' belongs to the Unicard card, not saved\n", g_qdisk.filename );
         baseui_show_message_tr ( 1, N_ ( "The image was not saved: the Unicard card holds it without writing it back (read-only SD card)." ) );

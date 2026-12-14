@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""E2E test obrazu Quick Disku ve formátu QDF na MZ-1500: zavedení a ochrana proti zápisu (MCP pipe).
+"""E2E test obrazu Quick Disku ve formátu QDF na MZ-1500: zavedení ze stopy a ochrana proti zápisu (MCP pipe).
 
 Test si sám vyrobí obraz QDF z vlastního krátkého programu ve strojovém kódu
 (žádná cizí data):
@@ -11,16 +11,18 @@ Test si sám vyrobí obraz QDF z vlastního krátkého programu ve strojovém k�
   Bloky: počet bloků (2), hlavička souboru 64 B (příznak 00h), tělo (příznak 05h).
 
   0  chybné obrazy QDF se nevloží a mechanika po nich nehlásí ochranu ani
-     vložený obraz: soubor větší než mez qdisk_qdf_max_file_size() (platný
-     obraz níže doplněný nulami na 16 + 4 x 82958 + 1 B) a obraz bez jediného
-     bloku
+     vložený obraz: soubor větší než mez QDISK_QDF_MAX_FILE_SIZE v qdisk.c (platný
+     obraz níže doplněný nulami na 16 + 4 x 82958 + 1 B) a soubor bez stopy
+     (jen hlavička 16 B)
   1  obraz se vloží přes MCP media_insert (slot qd, bez žádosti o ochranu);
-     emulátor ho musí ohlásit jako chráněný proti zápisu (get_periph_qd)
-  2  reset, v nabídce IPL klávesa Q: program se zavede a běží (značka 5Ah
-     na 3000h, PC ve smyčce programu)
-  3  vlastní strojový kód zkusí zapsat na disk přes SIO (motor, vysílač,
-     data na port 0F4h); RR0 kanálu A hlásí ochranu (CTS = 0) a soubor .qdf
-     je po ukončení emulátoru bajtově beze změny
+     od etapy E4b qd-lib je QDF stopa a zapisovatelný (get_periph_qd)
+  2  reset, v nabídce IPL klávesa Q: program se zavede ze stopy a běží
+     (značka 5Ah na 3000h, PC ve smyčce programu); čas stopy na MZ-1500
+     vychází z jiného taktu GDG než na MZ-800
+  3  obraz se vloží znovu s ochranou (``ro``); vlastní strojový kód zkusí
+     zapsat na disk přes SIO (motor, vysílač, data na port 0F4h); RR0
+     kanálu A hlásí ochranu (CTS = 0) a soubor .qdf je po ukončení
+     emulátoru bajtově beze změny
 
 Proces běží izolovaně (dočasný --cfg-dir a --work-dir, --no-save-ini); zabíjí se jen
 vlastní PID. Výstup anglicky.
@@ -47,7 +49,7 @@ _MARK = 0x5A
 _PROG = bytes([0x3E, _MARK, 0x32, _MARK_ADDR & 0xFF, _MARK_ADDR >> 8, 0x18, 0xFE])
 #: Adresa smyčky JR $ v zavedeném programu.
 _LOOP = _LOAD + 5
-#: Mez velikosti souboru QDF: 16 + 4 x QDISK_FORMAT_SIZE (qdisk_qdf_max_file_size()).
+#: Mez velikosti souboru QDF: 16 + 4 x QDISK_FORMAT_SIZE (QDISK_QDF_MAX_FILE_SIZE v qdisk.c).
 _QDF_MAX = 16 + 4 * 82958
 #: Program pokusu o zápis přes SIO Quick Disku (porty 0F4h až 0F7h).
 _WR_CODE = 0x2000
@@ -142,13 +144,13 @@ def run(exe):
         emu.call("pause")
         emu.call("set_speed", {"mode": "max"})
 
-        # 0 - chybné obrazy QDF: příliš velký a bez bloku
+        # 0 - chybné obrazy QDF: příliš velký a bez stopy
         big = tmp / "toolarge.qdf"
         good = make_qdf()
         big.write_bytes(good + bytes(_QDF_MAX + 1 - len(good)))   # platné bloky, jen dlouhý
-        empty = tmp / "noblock.qdf"
-        empty.write_bytes(b"-QD format-" + bytes([0xFF] * 5) + bytes(81920))
-        for path, what in ((big, f"QDF larger than {_QDF_MAX} B"), (empty, "QDF without a block")):
+        empty = tmp / "notrack.qdf"
+        empty.write_bytes(b"-QD format-" + bytes([0xFF] * 5))
+        for path, what in ((big, f"QDF larger than {_QDF_MAX} B"), (empty, "QDF without a track")):
             okr, res = _call_result(emu, "media_insert",
                                     {"slot": "qd", "path": str(path).replace("\\", "/"), "ro": False})
             qd = emu.call("get_periph_qd")
@@ -167,7 +169,8 @@ def run(exe):
         qd = emu.call("get_periph_qd")
         print(f"  get_periph_qd: type {qd.get('type')} readonly {qd.get('readonly')} "
               f"user {qd.get('user_readonly')} fs {qd.get('fs_readonly')}")
-        chk(qd.get("readonly") is True, "QDF image is mounted write protected")
+        chk(qd.get("readonly") is False and qd.get("fs_readonly") is False,
+            "QDF image is mounted as a writable track")
 
         # 2 - zavedení z nabídky IPL klávesou Q
         emu.call("reset")
@@ -180,7 +183,10 @@ def run(exe):
         chk(mark == _MARK, f"loaded program ran (marker {mark:02X}, expected {_MARK:02X})")
         chk(pc in (_LOOP, _LOOP + 1), f"CPU is in the program loop (PC {pc:04X}, loop {_LOOP:04X})")
 
-        # 3 - pokus o zápis
+        # 3 - pokus o zápis na obraz vložený s ochranou
+        emu.call("media_insert", {"slot": "qd", "path": str(img).replace("\\", "/"), "ro": True})
+        qd = emu.call("get_periph_qd")
+        chk(qd.get("readonly") is True, "QDF image inserted with ro is write protected")
         code, end = _write_attempt_code()
         emu.call("mem_write", {"addr": _WR_CODE, "data_hex": code.hex()})
         emu.call("set_cpu_flags", {"iff1": False, "iff2": False})

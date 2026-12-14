@@ -545,6 +545,9 @@ static en_MCP_DISPATCH_RESULT _handle_cg_window_set(const st_JSONL_MESSAGE *req,
 static en_MCP_DISPATCH_RESULT _handle_cg_window_action(const st_JSONL_MESSAGE *req, char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_unicard_rkey(const st_JSONL_MESSAGE *req, char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_unicard_rkey_status(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_qd_dir(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_qd_save_as(const st_JSONL_MESSAGE *req, char **out_response);
+static en_MCP_DISPATCH_RESULT _handle_qd_new_image(const st_JSONL_MESSAGE *req, char **out_response);
 static en_MCP_DISPATCH_RESULT _unicard_rkey_submit(int64_t req_id, en_DBGAPI_CMD cmd,
                                                    st_DBGAPI_UNICARD_RKEY_PARAM *p, char **out_response);
 static en_MCP_DISPATCH_RESULT _handle_pcg_chars_write(const st_JSONL_MESSAGE *req,
@@ -1517,6 +1520,11 @@ static const st_MCP_CMD_MAP_ENTRY g_cmd_map[] = {
      * vstup, záznam vstupů ho ukládá. Na KONEC tabulky. */
     { "unicard_rkey",             DBGAPI_CMD_UNICARD_RKEY,            _handle_unicard_rkey             },
     { "unicard_rkey_status",      DBGAPI_CMD_UNICARD_RKEY_STATUS,     _handle_unicard_rkey_status      },
+    /* Quick Disk (knihovna qd): výpis souborů vloženého obrazu a kopie
+     * obrazu do souboru MZQ nebo QDF. Na KONEC tabulky. */
+    { "qd_dir",                   DBGAPI_CMD_QD_DIR,                  _handle_qd_dir                   },
+    { "qd_save_as",               DBGAPI_CMD_QD_SAVE_AS,              _handle_qd_save_as               },
+    { "qd_new_image",             DBGAPI_CMD_QD_NEW_IMAGE,            _handle_qd_new_image             },
     /* sentinel */
     { NULL,              DBGAPI_CMD_NONE,              NULL                  },
 };
@@ -28915,6 +28923,265 @@ static en_MCP_DISPATCH_RESULT _unicard_rkey_submit(int64_t req_id, en_DBGAPI_CMD
 static en_MCP_DISPATCH_RESULT _handle_unicard_rkey_status(const st_JSONL_MESSAGE *req, char **out_response) {
     st_DBGAPI_UNICARD_RKEY_PARAM *p = g_new0(st_DBGAPI_UNICARD_RKEY_PARAM, 1);
     return _unicard_rkey_submit(jsonl_msg_get_req_id(req), DBGAPI_CMD_UNICARD_RKEY_STATUS, p, out_response);
+}
+
+
+/**
+ * @brief Zpráva o převodu obrazu QD jako objekt JSON (st_QD_CONV_REPORT).
+ * @param r Zpráva.
+ * @return Nový objekt (vlastní ho volající).
+ */
+static JsonObject *_qd_conv_report_json(const st_QD_CONV_REPORT *r) {
+    JsonObject *o = json_object_new();
+    json_object_set_int_member(o, "blocks_in", (gint64)r->blocks_in);
+    json_object_set_int_member(o, "blocks_out", (gint64)r->blocks_out);
+    json_object_set_int_member(o, "dropped", (gint64)r->dropped);
+    json_object_set_int_member(o, "extra_dropped", (gint64)r->extra_dropped);
+    json_object_set_int_member(o, "bad_tails", (gint64)r->bad_tails);
+    json_object_set_int_member(o, "extra_bad_tails", (gint64)r->extra_bad_tails);
+    json_object_set_int_member(o, "raw_blocks", (gint64)r->raw_blocks);
+    json_object_set_int_member(o, "stray_bytes", (gint64)r->stray_bytes);
+    json_object_set_boolean_member(o, "layout_differs", r->layout_differs ? TRUE : FALSE);
+    return o;
+}
+
+
+/**
+ * @brief `qd_dir` handler - výpis souborů na disku v mechanice Quick Disku.
+ *
+ * DBGAPI_CMD_QD_DIR: emu vlákno rozebere obraz mechaniky (i neuložené
+ * změny) knihovnou qd (qd_dir_open(), qd_dir_space()); tady se jen skládá
+ * JSON. Parametry žádné.
+ *
+ * Response: `{"path": str, "from_qdf": bool, "size": n, "formatted": bool,
+ * "count": n, "count_invalid": bool, "files": [{"index", "ftype", "name",
+ * "name_raw_hex", "fsize", "fstrt", "fexec", "body_size", "body_flag",
+ * "problems": [str]}], "protected_blocks": n, "check": {...},
+ * "space": {...}|null}`. `name` je jméno do prvního 0Dh převedené ze
+ * Sharp MZ ASCII (EU) do UTF-8, `name_raw_hex` všech 17 bajtů jména beze
+ * změny. `problems` jsou příznaky QD_DIR_F_* (`header_kind`, `header_tail`,
+ * `body_missing`, `body_kind`, `body_tail`, `size_mismatch`). `formatted`
+ * = stopa začíná blokem s počtem; bez něj je výpis prázdný.
+ *
+ * Chyby (EMU_ERROR): Quick Disk není v sestavě nebo není připojený,
+ * mechanika není v režimu MZ-1F11 nebo nemá obraz, obraz nejde rozebrat.
+ *
+ * @param req Požadavek. @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _handle_qd_dir(const st_JSONL_MESSAGE *req, char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    st_DBGAPI_QD_DIR_PARAM *p = g_new0(st_DBGAPI_QD_DIR_PARAM, 1);
+    if (!_submit_dbgapi(DBGAPI_CMD_QD_DIR, p, NULL) || p->err[0]) {
+        char msg[sizeof(p->err)];
+        g_strlcpy(msg, p->err[0] ? p->err : "qd_dir failed", sizeof(msg));
+        g_free(p->files);
+        g_free(p);
+        return _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+    static const struct { uint16_t flag; const char *name; } problems[] = {
+        { QD_DIR_F_HEADER_KIND, "header_kind" }, { QD_DIR_F_HEADER_TAIL, "header_tail" },
+        { QD_DIR_F_BODY_MISSING, "body_missing" }, { QD_DIR_F_BODY_KIND, "body_kind" },
+        { QD_DIR_F_BODY_TAIL, "body_tail" }, { QD_DIR_F_SIZE_MISMATCH, "size_mismatch" },
+    };
+    JsonObject *resp = json_object_new();
+    json_object_set_string_member(resp, "path", p->filename);
+    json_object_set_boolean_member(resp, "from_qdf", p->from_qdf ? TRUE : FALSE);
+    json_object_set_int_member(resp, "size", (gint64)p->size);
+    json_object_set_boolean_member(resp, "formatted", p->check.has_count ? TRUE : FALSE);
+    json_object_set_int_member(resp, "count", (gint64)p->check.count);
+    json_object_set_boolean_member(resp, "count_invalid", p->count_invalid ? TRUE : FALSE);
+    JsonArray *files = json_array_new();
+    for (uint32_t i = 0; i < p->n_files; i++) {
+        const st_DBGAPI_QD_DIR_FILE *e = &p->files[i];
+        JsonObject *f = json_object_new();
+        json_object_set_int_member(f, "index", (gint64)e->index);
+        json_object_set_int_member(f, "ftype", (gint64)e->hdr.ftype);
+        json_object_set_string_member(f, "name", e->name);
+        char raw[2 * sizeof(e->hdr.fname) + 1];
+        for (unsigned k = 0; k < sizeof(e->hdr.fname); k++)
+            g_snprintf(&raw[2 * k], 3, "%02X", e->hdr.fname[k]);
+        json_object_set_string_member(f, "name_raw_hex", raw);
+        json_object_set_int_member(f, "fsize", (gint64)e->hdr.fsize);
+        json_object_set_int_member(f, "fstrt", (gint64)e->hdr.fstrt);
+        json_object_set_int_member(f, "fexec", (gint64)e->hdr.fexec);
+        json_object_set_int_member(f, "body_size", (gint64)e->body_size);
+        json_object_set_int_member(f, "body_flag", (gint64)e->body_flag);
+        JsonArray *pr = json_array_new();
+        for (unsigned k = 0; k < G_N_ELEMENTS(problems); k++)
+            if (e->flags & problems[k].flag) json_array_add_string_element(pr, problems[k].name);
+        json_object_set_array_member(f, "problems", pr);
+        json_array_add_object_element(files, f);
+    }
+    json_object_set_array_member(resp, "files", files);
+    json_object_set_int_member(resp, "protected_blocks", (gint64)p->n_protected);
+    JsonObject *chk = json_object_new();
+    json_object_set_int_member(chk, "blocks", (gint64)p->check.n_blocks);
+    json_object_set_int_member(chk, "missing_blocks", (gint64)p->check.missing_blocks);
+    json_object_set_int_member(chk, "bad_pairs", (gint64)p->check.bad_pairs);
+    json_object_set_int_member(chk, "extra_blocks", (gint64)p->check.extra_blocks);
+    json_object_set_int_member(chk, "bad_tails", (gint64)p->check.bad_tails);
+    json_object_set_int_member(chk, "extra_bad_tails", (gint64)p->check.extra_bad_tails);
+    json_object_set_boolean_member(chk, "truncated", p->check.truncated ? TRUE : FALSE);
+    json_object_set_object_member(resp, "check", chk);
+    if (p->has_space) {
+        JsonObject *so = json_object_new();
+        json_object_set_int_member(so, "free_bytes", (gint64)p->space.free_bytes);
+        json_object_set_int_member(so, "max_body", (gint64)p->space.max_body);
+        json_object_set_int_member(so, "files_left", (gint64)p->space.files_left);
+        json_object_set_object_member(resp, "space", so);
+    } else {
+        json_object_set_null_member(resp, "space");
+    }
+    g_free(p->files);
+    g_free(p);
+    return _ok_response(req_id, resp, out_response);
+}
+
+
+/**
+ * @brief `qd_save_as` handler - kopie obrazu Quick Disku do nového souboru MZQ nebo QDF.
+ *
+ * Parametry: `path` (str, povinná), `format` ("mzq" nebo "qdf", povinný).
+ * DBGAPI_CMD_QD_SAVE_AS a emu vlákno (qdisk_save_image_as()): kopie
+ * i s neuloženými změnami, vložený obraz se nemění; existující soubor se
+ * přepíše.
+ *
+ * Response: `{"path", "format", "size", "from_qdf", "lossy", "report":
+ * {...}|null}`; `report` je převod do druhého formátu (MZQ -> QDF, stopa
+ * QDF -> MZQ), u kopie ve formátu obrazu null; `lossy` = převod změnil, co
+ * program na disku může přečíst (qd_conv_report_lossy()).
+ *
+ * Chyby: neplatné parametry (INVALID_PARAMS); mechanika bez obrazu, cesta
+ * vloženého obrazu, převod nebo zápis selhal (EMU_ERROR, text z jádra).
+ *
+ * @param req Požadavek. @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _handle_qd_save_as(const st_JSONL_MESSAGE *req, char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonNode *data_node = (JsonNode *)jsonl_msg_get_data_node(req);
+    JsonObject *obj = (data_node && json_node_get_node_type(data_node) == JSON_NODE_OBJECT)
+                      ? json_node_get_object(data_node) : NULL;
+    const char *path = NULL;
+    const char *fmt = NULL;
+    if (obj && json_object_has_member(obj, "path")
+        && json_node_get_value_type(json_object_get_member(obj, "path")) == G_TYPE_STRING)
+        path = json_object_get_string_member(obj, "path");
+    if (obj && json_object_has_member(obj, "format")
+        && json_node_get_value_type(json_object_get_member(obj, "format")) == G_TYPE_STRING)
+        fmt = json_object_get_string_member(obj, "format");
+    if (!path || !path[0])
+        return _err_response(req_id, "Invalid parameters: path must be a non-empty string",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    int format;
+    if (fmt && g_ascii_strcasecmp(fmt, "mzq") == 0) format = QD_FORMAT_MZQ;
+    else if (fmt && g_ascii_strcasecmp(fmt, "qdf") == 0) format = QD_FORMAT_QDF;
+    else
+        return _err_response(req_id, "Invalid parameters: format must be \"mzq\" or \"qdf\"",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    st_DBGAPI_QD_SAVE_AS_PARAM *p = g_new0(st_DBGAPI_QD_SAVE_AS_PARAM, 1);
+    if (strlen(path) >= sizeof(p->path)) {
+        g_free(p);
+        return _err_response(req_id, "Invalid parameters: path is too long",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    g_strlcpy(p->path, path, sizeof(p->path));
+    p->format = format;
+    p->rc = 1;
+    if (!_submit_dbgapi(DBGAPI_CMD_QD_SAVE_AS, p, NULL)) {
+        char msg[300];
+        g_snprintf(msg, sizeof(msg), "%s", p->err[0] ? p->err : "qd_save_as failed");
+        g_free(p);
+        return _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+    JsonObject *resp = json_object_new();
+    json_object_set_string_member(resp, "path", p->path);
+    json_object_set_string_member(resp, "format", (format == QD_FORMAT_QDF) ? "qdf" : "mzq");
+    json_object_set_int_member(resp, "size", (gint64)p->size);
+    json_object_set_boolean_member(resp, "from_qdf", p->from_qdf ? TRUE : FALSE);
+    json_object_set_boolean_member(resp, "lossy", p->lossy ? TRUE : FALSE);
+    if (p->has_report) json_object_set_object_member(resp, "report", _qd_conv_report_json(&p->report));
+    else json_object_set_null_member(resp, "report");
+    g_free(p);
+    return _ok_response(req_id, resp, out_response);
+}
+
+
+/**
+ * @brief `qd_new_image` handler - nový soubor obrazu Quick Disku (MZQ nebo QDF).
+ *
+ * Parametry: `path` (str, povinná), `format` ("mzq" nebo "qdf", výchozí
+ * "mzq"), `formatted` (bool, výchozí true: naformátovaný jako příkaz QF
+ * monitoru, false = prázdná stopa). DBGAPI_CMD_QD_NEW_IMAGE a emu vlákno
+ * (qdisk_create_image_kind_ex()); existující soubor se přepíše, obraz se
+ * nevkládá (emu_media_insert).
+ *
+ * Response: `{"path", "format", "formatted"}`.
+ *
+ * Chyby: neplatné parametry (INVALID_PARAMS); soubor vloženého obrazu nebo
+ * soubor, do kterého zapisuje jiné médium, a chyba zápisu (EMU_ERROR, text
+ * z jádra).
+ *
+ * @param req Požadavek. @param out_response Výstup.
+ * @return Výsledek dispatch.
+ */
+static en_MCP_DISPATCH_RESULT _handle_qd_new_image(const st_JSONL_MESSAGE *req, char **out_response) {
+    int64_t req_id = jsonl_msg_get_req_id(req);
+    JsonNode *data_node = (JsonNode *)jsonl_msg_get_data_node(req);
+    JsonObject *obj = (data_node && json_node_get_node_type(data_node) == JSON_NODE_OBJECT)
+                      ? json_node_get_object(data_node) : NULL;
+    const char *path = NULL;
+    const char *fmt = "mzq";
+    gboolean formatted = TRUE;
+    if (obj && json_object_has_member(obj, "path")
+        && json_node_get_value_type(json_object_get_member(obj, "path")) == G_TYPE_STRING)
+        path = json_object_get_string_member(obj, "path");
+    if (obj && json_object_has_member(obj, "format")) {
+        JsonNode *n = json_object_get_member(obj, "format");
+        if (json_node_get_node_type(n) != JSON_NODE_VALUE || json_node_get_value_type(n) != G_TYPE_STRING)
+            fmt = NULL;
+        else
+            fmt = json_node_get_string(n);
+    }
+    if (obj && json_object_has_member(obj, "formatted")) {
+        JsonNode *n = json_object_get_member(obj, "formatted");
+        if (json_node_get_node_type(n) != JSON_NODE_VALUE || json_node_get_value_type(n) != G_TYPE_BOOLEAN)
+            return _err_response(req_id, "Invalid parameters: formatted must be a boolean",
+                                 MCP_DISPATCH_INVALID_PARAMS, out_response);
+        formatted = json_node_get_boolean(n);
+    }
+    if (!path || !path[0])
+        return _err_response(req_id, "Invalid parameters: path must be a non-empty string",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    int qdf;
+    if (fmt && g_ascii_strcasecmp(fmt, "mzq") == 0) qdf = 0;
+    else if (fmt && g_ascii_strcasecmp(fmt, "qdf") == 0) qdf = 1;
+    else
+        return _err_response(req_id, "Invalid parameters: format must be \"mzq\" or \"qdf\"",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    st_DBGAPI_QD_NEW_IMAGE_PARAM *p = g_new0(st_DBGAPI_QD_NEW_IMAGE_PARAM, 1);
+    if (strlen(path) >= sizeof(p->path)) {
+        g_free(p);
+        return _err_response(req_id, "Invalid parameters: path is too long",
+                             MCP_DISPATCH_INVALID_PARAMS, out_response);
+    }
+    g_strlcpy(p->path, path, sizeof(p->path));
+    p->qdf = qdf;
+    p->formatted = formatted ? 1 : 0;
+    p->rc = 1;
+    if (!_submit_dbgapi(DBGAPI_CMD_QD_NEW_IMAGE, p, NULL)) {
+        char msg[300];
+        g_snprintf(msg, sizeof(msg), "%s", p->err[0] ? p->err : "qd_new_image failed");
+        g_free(p);
+        return _err_response(req_id, msg, MCP_DISPATCH_EMU_ERROR, out_response);
+    }
+    JsonObject *resp = json_object_new();
+    json_object_set_string_member(resp, "path", p->path);
+    json_object_set_string_member(resp, "format", qdf ? "qdf" : "mzq");
+    json_object_set_boolean_member(resp, "formatted", formatted);
+    g_free(p);
+    return _ok_response(req_id, resp, out_response);
 }
 
 

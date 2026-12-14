@@ -20,6 +20,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "qdisk.h"  /* en_QDISK_NEW_IMAGE */
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -104,7 +106,7 @@ void qdisk_switch_to_mz1f11_no_open(void);
 uint32_t qdisk_request_mount(const char *path, int is_dir);
 
 /**
- * @brief Zařadí vytvoření prázdného obrazu .MZQ (qdisk_create_image()).
+ * @brief Zařadí vytvoření nenaformátovaného obrazu .MZQ (QDISK_NEW_MZQ_BLANK).
  *
  * Soubor se přepíše; běží v emu vlákně, protože může jít o právě
  * nasazený obraz.
@@ -115,6 +117,35 @@ uint32_t qdisk_request_mount(const char *path, int is_dir);
  *         neořezává se).
  */
 uint32_t qdisk_request_create_image(const char *path);
+
+/**
+ * @brief Zařadí vytvoření nového obrazu daného druhu (qdisk_create_image_kind()).
+ *
+ * Soubor se přepíše; běží v emu vlákně, protože může jít o právě
+ * nasazený obraz.
+ *
+ * @param path Cesta (zkopíruje se; NULL nebo "" = nezařadí se).
+ * @param kind Druh obrazu (MZQ nebo QDF, prázdný nebo naformátovaný).
+ * @return Pořadové číslo zásahu (od 1); 0 = nezařazeno (neplatný argument
+ *         nebo druh, nebo cesta delší než DEVICE_REQUEST_STR_MAX - 1 bajtů:
+ *         neořezává se).
+ */
+uint32_t qdisk_request_create_image_kind(const char *path, en_QDISK_NEW_IMAGE kind);
+
+/**
+ * @brief Zařadí uložení kopie obrazu mechaniky do souboru MZQ nebo QDF (qdisk_save_image_as()).
+ *
+ * V emu vlákně se kopie zapíše; chybu a převod, který něco nezachoval (u obrazu
+ * vloženého z QDF do MZQ vždy: mezery stopy, případně vadné a vynechané bloky
+ * a data mimo bloky), ohlásí uživateli okno se zprávou. Vložený obraz se nemění.
+ *
+ * @param path Cesta k novému souboru (zkopíruje se; NULL nebo "" = nezařadí se).
+ * @param format QD_FORMAT_MZQ nebo QD_FORMAT_QDF.
+ * @return Pořadové číslo zásahu (od 1); 0 = nezařazeno (neplatný argument,
+ *         formát nebo cesta delší než DEVICE_REQUEST_STR_MAX - 1 bajtů).
+ *         Výsledek zásahu (rc) je en_QDISK_SAVE_AS.
+ */
+uint32_t qdisk_request_save_as(const char *path, en_QD_FORMAT format);
 
 /**
  * @brief Zařadí odpojení média (qdisk_umount()).

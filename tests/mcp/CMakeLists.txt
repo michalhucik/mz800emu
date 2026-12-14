@@ -1050,6 +1050,77 @@ if(Python3_FOUND)
     message(STATUS "  tests/mcp: registered mcp_cli_qd "
                    "(Python ${Python3_VERSION})")
 
+    # Virtuální Quick Disk (adresář MZF) pod monitorem ROM MZ-800: zavedení
+    # z IPL, QS do adresáře a výpis QD; soubor MZF z QS se musí shodovat
+    # s hlavičkou a tělem, které totéž QS zapíše do obrazu MZQ. Obrazy
+    # i soubory vyrábí test. mz800emu, pipe.
+    add_test(
+        NAME    mcp_qd_virtual_rom
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_qd_virtual_rom.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_qd_virtual_rom PROPERTIES
+        LABELS  "e2e;mcp;pipe;qd"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_qd_virtual_rom "
+                   "(Python ${Python3_VERSION})")
+
+    # Přístupy monitoru ROM k SIO Quick Disku nad obrazem MZQ (QF, QS, QD, QL):
+    # otisk posloupnosti IN/OUT na porty 0F4h až 0F7h a výsledného obrazu
+    # zaznamenaný před etapou E4b qd-lib (QDF jako stopa) - emulace MZQ se
+    # nesmí změnit. Pipe, bez TCP. Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_qd_sio_mzq
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_qd_sio_mzq.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_qd_sio_mzq PROPERTIES
+        LABELS  "e2e;mcp;pipe;qd"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_qd_sio_mzq "
+                   "(Python ${Python3_VERSION})")
+
+    # Quick Disk: QDF vložený jako stopa (etapa E4b qd-lib). Monitor ROM nad
+    # prázdným QDF (QF, QS, QD, QL), rozbor stopy (mezery, 16h, CRC-16),
+    # výpis knihovny a snapshot uprostřed zápisu. Pipe, bez TCP. Bez binárky
+    # 77 (SKIP).
+    add_test(
+        NAME    mcp_qd_sio_qdf
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_qd_sio_qdf.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_qd_sio_qdf PROPERTIES
+        LABELS  "e2e;mcp;pipe;qd"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_qd_sio_qdf "
+                   "(Python ${Python3_VERSION})")
+
+    # Quick Disk přes knihovnu qd (etapa E4 qd-lib): výpis souborů (qd_dir)
+    # a kopie obrazu do MZQ / QDF (qd_save_as), i obraz vložený z QDF
+    # a ztrátový převod s vadným CRC. Pipe, bez TCP. Bez binárky 77 (SKIP).
+    add_test(
+        NAME    mcp_qd_dir_save_as
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_qd_dir_save_as.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_qd_dir_save_as PROPERTIES
+        LABELS  "e2e;mcp;pipe;qd"
+        TIMEOUT 300
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_qd_dir_save_as "
+                   "(Python ${Python3_VERSION})")
+
     # Snapshot obnoví i čekající GDG událost (GitHub issue #6): stav po
     # snapshot_load přes "špinavý" stroj + run se shoduje s během bez
     # loadu (všechny 4 binárky, fáze s každou čekající GDG událostí);
