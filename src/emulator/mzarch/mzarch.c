@@ -1087,6 +1087,16 @@ void mzarch_main_report_screen_done_underflow(unsigned ticks)
  * vždy, INT jen při IFF1 a mimo instrukci po EI. Linka INT se do jádra
  * předá (z80_int) jen při povolených přerušeních, takže se úrovňový signál
  * nezapamatuje; čekající IRQ z injectu (vlastní vektor) se nepřepisuje.
+ * Linka se nepředá ani tehdy, když jádro INT v tomto okamžiku nepřijme:
+ * - čeká NMI (má přednost): po přijetí NMI se kontrola zopakuje po další
+ *   instrukci, linka se tedy vyhodnotí znovu až podle IFF1 a odkladu po
+ *   RETN; zanikne-li během obsluhy NMI, INT se nepřijme;
+ * - probíhá rozdělená instrukce (cpu->im0_seq: řetěz prefixů ze zdroje IM 0
+ *   nebo řetěz víc než 64 prefixů z paměti), kdy jádro nepřijme nic: kontrola
+ *   se zopakuje po dalším kroku, čekající NMI a IRQ z debuggeru zůstanou
+ *   v jádře.
+ * Uložená linka by jinak v jádře přežila svůj zánik (cpu->int_pending)
+ * a CPU by později vstoupilo do obsluhy přerušení, které už neplatí.
  * Když INT čeká a přerušení jsou zakázaná, kontrola se zopakuje po další
  * instrukci (MZEVENT_BREAK_MZARCH_INTERRUPT). Stejně se odloží žádost linky
  * INT, která přišla méně než MZARCH_INTERRUPT_SETUP_TICKS před koncem
@@ -1110,6 +1120,15 @@ static inline void mzarch_main_process_interrupt(void)
     if (!g_mzarch_main.interrupt && !cpu->nmi_pending && !cpu->int_pending)
         return;
 
+    /* Uprostřed rozdělené instrukce nelze INT ani NMI přijmout.
+     * Linku znovu vzorkujeme po dalším kroku. Požadavky z debuggeru
+     * už čekají v CPU a zůstanou tam. */
+    if (cpu->im0_seq != Z80_IM0_SEQ_NONE)
+    {
+        MZ800_MAIN_SET_EVENT(MZEVENT_BREAK_MZARCH_INTERRUPT, 0);
+        return;
+    }
+
     bool int_enabled = cpu->iff1 && !cpu->ei_delay;
     /* NMI má v jádře přednost; přijetí níže je tedy NMI. */
     bool is_nmi = cpu->nmi_pending;
@@ -1129,7 +1148,9 @@ static inline void mzarch_main_process_interrupt(void)
 
     if (is_nmi || int_enabled)
     {
-        if (g_mzarch_main.interrupt && int_enabled && !cpu->int_pending)
+        /* Při přednostním NMI by z80_int zapamatovalo úroveň HW linky
+         * až do návratu z obsluhy, i kdyby mezitím zanikla. */
+        if (!is_nmi && g_mzarch_main.interrupt && int_enabled && !cpu->int_pending)
             z80_int(cpu);
 
         /* HALT: duch sběrnice je bajt za HALT (cpu->pc = adresa HALT). */
@@ -1346,6 +1367,13 @@ static inline void mzarch_main_process_interrupt(void)
             if (g_gdg.total_elapsed.ticks >= g_mzarch_main.event.ticks)
             {
                 mzarch_main_process_events();
+            };
+
+            /* Po NMI má INT čekat podle stavu linky a odkladu po RETN.
+             * Kontrola má proběhnout i bez další události periferie. */
+            if (is_nmi && (g_mzarch_main.interrupt || cpu->int_pending))
+            {
+                MZ800_MAIN_SET_EVENT(MZEVENT_BREAK_MZARCH_INTERRUPT, 0);
             };
         }
     }

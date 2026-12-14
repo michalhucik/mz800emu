@@ -1124,7 +1124,10 @@ latched and accepted on the next `EI`). Returns
 Force NMI. No args. After the current instruction completes the
 CPU jumps to 0x0066 and clears IFF1; IFF2 is left unchanged (RETN
 restores IFF1 from it). NMI is
-**non-maskable** - always accepted. Returns `{"injected": true}`.
+**non-maskable** - always accepted. An active INT line of a chip
+(CTC2, Z80 PIO, FDC) is not latched because of the NMI: after RETN the
+INT is accepted only if the line is still active. Returns
+`{"injected": true}`.
 
 ### `emu_mem_write_force` (sensitive)
 

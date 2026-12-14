@@ -4401,6 +4401,9 @@ async def emu_nmi_inject(expected_state_rev: NumInt | None = None,
     NMI is non-maskable: after the current instruction completes the
     CPU jumps to 0x0066 and clears IFF1; IFF2 keeps the interrupt enable
     state from before the NMI and a matching RETN copies it back to IFF1.
+    An active INT line of a chip (CTC2, Z80 PIO, FDC) is not latched by
+    the NMI: after RETN the INT is accepted only if the line is still
+    active.
 
     WARNING: Very destructive. NMI cannot be vetoed by software. Pause
     the emulator before injecting.

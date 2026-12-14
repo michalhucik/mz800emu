@@ -1090,7 +1090,9 @@ a vykoná se po nejbližším `EI`). Vrací
 Force NMI. Bez argumentů. Po dokončení aktuální instrukce CPU
 skočí na 0x0066 a vynuluje IFF1; IFF2 se nemění (RETN z něj IFF1
 obnoví). NMI je
-**nemaskovatelné** - vždy se přijme. Vrací `{"injected": true}`.
+**nemaskovatelné** - vždy se přijme. Aktivní linka INT obvodu (CTC2,
+Z80 PIO, FDC) se kvůli NMI nezapamatuje: po RETN se INT přijme jen
+tehdy, když linka stále trvá. Vrací `{"injected": true}`.
 
 ### `emu_mem_write_force` (sensitive)
 

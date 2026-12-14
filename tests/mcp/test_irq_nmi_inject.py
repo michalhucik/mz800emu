@@ -21,6 +21,12 @@ dokumentace slibuje přijetí IRQ při IFF1 a NMI vždy. Ověřuje:
     po instrukci za ``RETN``, ne hned po návratu (IFF1 se na čipu zapíše
     až v M1 následující instrukce; floooh, simulace netlistu, báze
     floooh_z80_timing.html). Prochází celou cestou hlavní smyčky (mzarch).
+  - ``nmi_inject`` při IFF1 = 1 a aktivní lince INT od CTC2 (IM 1): obsluha
+    NMI linku zruší (PC2 = 0) a provede ``RETN``; CPU pak nesmí vstoupit do
+    0038h. Hostitel dřív linku při přednostním NMI uložil do jádra
+    (``z80_int``) a INT se po ``RETN`` přijalo, i když už linka neplatila
+    (i ve 2.0.8; emu-experiments z80-redcode4, nález 1a). Když linka
+    zůstane, INT se po ``RETN`` přijme (nález 1c).
 
 Program (MZ-800, RAM 3000h): odmapuje dolní ROM, na 0066h zapíše ``JR $``,
 nastaví IM 2 s tabulkou na 3100h, EI a čeká v ``JR $``. Obsluha IRQ na
@@ -222,6 +228,63 @@ def case_irq_vector_keeps_pio_pending(emu):
           f"injected IRQ interrupted the EI stub ({raw[2] | raw[3] << 8:04X}h)")
 
 
+#: Program 5 (3800h): RAM na 0000h, DI, IM 1, trvalé INT z CTC2 (CT1 režim 2
+#: N = 2, CT2 režim 0 N = 1, PC2 = 1; porty 8255 a 8253 na 0E000h, vzor
+#: test_pause_int_timing.py), čekání při DI.
+PROG_LINE = 0x3800
+PROG_LINE_HEX = ("D3E0"                                       # OUT (0E0h),A
+                 "F3" "ED56"                                  # DI; IM 1
+                 "3E04" "3203E0"                              # PC2 = 0
+                 "3E74" "3207E0" "3E02" "3205E0" "AF" "3205E0"  # CT1
+                 "3EB0" "3207E0" "3E01" "3206E0" "AF" "3206E0"  # CT2
+                 "3E05" "3203E0"                              # PC2 = 1
+                 "18FE")                                      # JR $
+WAIT_LINE = PROG_LINE + len(PROG_LINE_HEX) // 2 - 2
+#: Obsluha NMI, která zruší linku INT: PC2 = 0; RETN.
+NMI_DROP_HEX = "3E04" "3203E0" "ED45"
+#: Obsluha NMI, která linku nechá: RETN.
+NMI_KEEP_HEX = "ED45"
+
+
+def _nmi_with_line(emu, nmi_hex):
+    """Rozběhne program 5, při aktivní lince CTC2 nastaví IFF1 = 1 a vloží NMI.
+
+    Vrací registry po jednom snímku běhu.
+    """
+    emu.call("pause")
+    emu.call("mem_write", {"addr": PROG_LINE, "data_hex": PROG_LINE_HEX})
+    emu.call("set_register", {"reg": "SP", "value": STACK})
+    emu.call("set_register", {"reg": "PC", "value": PROG_LINE})
+    emu.call("run", {"frames": 3})
+    check(_pc(emu) == WAIT_LINE, f"CTC2 set up, program waits with DI ({_pc(emu):04X}h)")
+    # Obsluhy až po OUT (0E0h),A programu (RAM na 0000h).
+    emu.call("mem_write", {"addr": 0x0038, "data_hex": "18FE"})
+    emu.call("mem_write", {"addr": 0x0066, "data_hex": nmi_hex})
+    # NMI a linka INT čekají na téže hranici, NMI má přednost.
+    emu.call("set_cpu_flags", {"iff1": 1, "iff2": 1})
+    emu.call("nmi_inject")
+    emu.call("run", {"frames": 1})
+    return emu.call("get_registers")
+
+
+def case_nmi_line_drops(emu):
+    """Linka INT zrušená v obsluze NMI se po RETN nepřijme."""
+    regs = _nmi_with_line(emu, NMI_DROP_HEX)
+    check(regs["PC"] == WAIT_LINE and regs["SP"] == STACK,
+          f"no INT after RETN once the NMI handler dropped the CTC2 line: PC {regs['PC']:04X}h, "
+          f"SP {regs['SP']:04X}h (expected {WAIT_LINE:04X}h, {STACK:04X}h; 0038h means the line "
+          f"was latched while the NMI had priority)")
+
+
+def case_nmi_line_kept(emu):
+    """Linka INT, která trvá, se po RETN přijme."""
+    regs = _nmi_with_line(emu, NMI_KEEP_HEX)
+    check(regs["PC"] == 0x0038, f"INT from the held CTC2 line accepted after RETN, PC {regs['PC']:04X}h")
+    raw = base64.b64decode(emu.call("mem_read", {"addr": regs["SP"], "len": 2})["data_b64"])
+    check(regs["SP"] == STACK - 2 and raw[0] | raw[1] << 8 == WAIT_LINE,
+          f"one return address {raw[0] | raw[1] << 8:04X}h on the stack (SP {regs['SP']:04X}h)")
+
+
 def main():
     # Úklid spuštěných procesů i při selhání, přerušení nebo zabití
     # ctestem; vnitřní limit je kratší než TIMEOUT testu v ctestu.
@@ -247,6 +310,10 @@ def main():
             case_irq_vector_00(emu)
             emu.call("reset")
             case_irq_vector_keeps_pio_pending(emu)
+            emu.call("reset")
+            case_nmi_line_drops(emu)
+            emu.call("reset")
+            case_nmi_line_kept(emu)
             ok = True
         finally:
             emu.close()

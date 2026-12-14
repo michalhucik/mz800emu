@@ -898,7 +898,8 @@ void z80_add_wait_states(z80_t *cpu, int wait);
  * M-cyklu podle Zilog UM0080 (jako přístupy instrukcí): INT (IM 0 s RST,
  * IM 1) 13 T = 7, 3, 3 se zápisy na zásobník v T10 a T13, IM 2 19 T =
  * 7, 3, 3, 3, 3 se zápisy v T10 a T13 a čtením tabulky v T16 a T19, NMI
- * 11 T = 5, 3, 3 se zápisy v T8 a T11. Na MZ-800 rozdělení neměřeno.
+ * 11 T = 5, 3, 3 se zápisy v T8 a T11; čekací takty přidané callbacky
+ * přijetí je posunou. Na MZ-800 rozdělení neměřeno.
  *
  * IM 0: vektor je opkód libovolné instrukce, přijetí ji provede (změřeno na
  * MZ-800 2026-12-13, emu-experiments z80-redcode/hwtest/README-im0.md):
@@ -916,10 +917,13 @@ void z80_add_wait_states(z80_t *cpu, int wait);
  * použitý), cpu->int_ack_im (IM při vstupu), cpu->int_ack_explicit (vektor
  * nesla žádost z80_irq) a cpu->int_ack_im0_call. Platí do dalšího přijetí
  * INT a nezávisí na žádosti, kterou mezitím zadá callback (ta čeká
- * v int_pending / int_vector). Callbacky přijetí INT (cpu_ctrl_event
- * HALT_EXIT, intack_cb, iff_change_cb, intread_cb) vidí cpu->op_tstate = 0,
- * začátek cyklu potvrzení (plus čekací takty, které samy přidají, se
- * v op_tstate neprojeví). U řetězu prefixů ze zdroje v IM 0 proběhne čtení
+ * v int_pending / int_vector).
+ * Callbacky přijetí INT (cpu_ctrl_event HALT_EXIT, intack_cb, iff_change_cb,
+ * intread_cb) začínají s cpu->op_tstate = 0, začátek cyklu potvrzení. Čekací
+ * takty, které callback přidá (z80_add_wait_states()), se do op_tstate
+ * přičtou: další callbacky je vidí a přístupy přijetí na sběrnici (zásobník,
+ * tabulka IM 2) se o ně posunou.
+ * U řetězu prefixů ze zdroje v IM 0 proběhne čtení
  * bajtu za prefixem ještě v kroku, který prefix ukončil (vedlejší účinky
  * intread_cb patří tomuto kroku), jeho čas se ale počítá až dalšímu kroku.
  *
