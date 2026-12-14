@@ -437,12 +437,13 @@ static inline uint8_t im0_source_byte(z80_t *cpu) {
 
 
 /*
- * Tělo emulační smyčky je vyčleněné do z80_execute.inc a includované DVAKRÁT
- * (varianta A návrhu A4): jednou jako batch jádro (registrová cache) a jednou
- * jako per-step jádro bez cache (registry přímo v cpu->). Sdílený zdroj =
- * žádná textová duplikace handlerů, žádná diverze při budoucích opravách.
- * Sdílené tabulky (sz53_table aj.) a helpery (handle_interrupts_internal,
- * rd_slow) jsou static na úrovni tohoto TU -> jedna kopie, žádný ODR problém.
+ * Tělo emulační smyčky je vyčleněné do z80_execute.inc a includované
+ * ČTYŘIKRÁT: batch jádro (registrová cache), per-step jádro bez cache
+ * (registry přímo v cpu->), instrukce dodaná v IM 0 a pokračování dlouhého
+ * řetězu prefixů z paměti. Sdílený zdroj = žádná textová duplikace
+ * handlerů, žádná diverze při budoucích opravách. Sdílené tabulky
+ * (sz53_table aj.) a helpery (handle_interrupts_internal, rd_slow) jsou
+ * static na úrovni tohoto TU -> jedna kopie, žádný ODR problém.
  */
 
 /* 1) Batch varianta (původní chování) - volaná z veřejného z80_execute(). */
@@ -471,12 +472,50 @@ static inline uint8_t im0_source_byte(z80_t *cpu) {
 #undef Z80_DIRECT_REGS
 #undef Z80_IM0_FETCH
 
+/* 4) Pokračování dlouhého řetězu prefixů DD/FD z paměti (cpu->im0_seq =
+ *    Z80_IM0_SEQ_MEM) - volané z z80_execute_cont. Vlastní varianta, aby
+ *    vstup per-step jádra zůstal beze změny. */
+#define Z80_MEM_CONT    1
+#define Z80_EXEC_FN     z80_execute_memcont
+#define Z80_DIRECT_REGS 1
+#include "z80_execute.inc"
+#undef Z80_EXEC_FN
+#undef Z80_DIRECT_REGS
+#undef Z80_MEM_CONT
+
+/**
+ * @brief Pokračování rozdělené instrukce (cpu->im0_seq != Z80_IM0_SEQ_NONE).
+ *
+ * Z80_IM0_SEQ_BUS a Z80_IM0_SEQ_VECTOR: další prefix řetězu ze zdroje
+ * přijetí v IM 0 (z80_execute_im0). Z80_IM0_SEQ_MEM: dlouhý řetěz prefixů
+ * z paměti pokračuje bajtem za prefixem cpu->im0_prefix
+ * (z80_execute_memcont); dokončí instrukci, nebo další úsek řetězu.
+ * Mimo rychlou cestu (volá se jen při nastaveném im0_seq), proto noinline:
+ * vstupy z80_step a z80_execute mají jediný test im0_seq jako dřív.
+ *
+ * @param cpu Ukazatel na CPU instanci.
+ * @return T-stavy kroku (rozdíl cpu->total_cycles).
+ * @pre cpu->im0_seq != Z80_IM0_SEQ_NONE, cpu->wait_cycles == 0.
+ * @post Instrukce dokončena (im0_seq = NONE, po ní post_step a případné
+ *       přijetí jako u z80_step), nebo pokračuje dalším krokem.
+ */
+static NOINLINE int z80_execute_cont(z80_t *cpu) {
+    uint32_t before = cpu->total_cycles;
+    if (cpu->im0_seq == Z80_IM0_SEQ_MEM)
+        z80_execute_memcont(cpu, 1);
+    else
+        z80_execute_im0(cpu, -1);
+    return (int)(uint32_t)(cpu->total_cycles - before);
+}
+
 /**
  * @brief Provedení instrukcí po dobu daného počtu T-stavů (veřejné API).
  *
  * Tenký wrapper na batch variantu jádra (z80_execute_batch). Zachovává
  * původní veřejný kontrakt; volající mimo per-1 hot loop (např. ne-cycle-
  * accurate dávkové provádění) používají tuto entry.
+ * Při rozdělené instrukci (cpu->im0_seq) provede jen její další úsek
+ * (z80_execute_cont) a vrátí méně než target_cycles.
  *
  * @param cpu Ukazatel na CPU instanci.
  * @param target_cycles Cílový počet T-stavů.
@@ -484,10 +523,11 @@ static inline uint8_t im0_source_byte(z80_t *cpu) {
  * @pre cpu != NULL, z80_init() bylo voláno.
  */
 HOT int z80_execute(z80_t *cpu, int target_cycles) {
-    /* Nedokončené přijetí v IM 0 (řetěz DD/FD ze zdroje): jeden prefix,
-     * pak návrat (dávka smí vrátit méně než target_cycles). */
+    /* Rozdělená instrukce (řetěz DD/FD ze zdroje IM 0 nebo dlouhý řetěz
+     * z paměti): jeden úsek, pak návrat (dávka smí vrátit méně než
+     * target_cycles). */
     if (__builtin_expect(cpu->im0_seq != Z80_IM0_SEQ_NONE, 0))
-        return z80_execute_im0(cpu, -1);
+        return z80_execute_cont(cpu);
     return z80_execute_batch(cpu, target_cycles);
 }
 
@@ -659,14 +699,20 @@ static int handle_interrupts_internal(z80_t *cpu) {
         inc_r_on_int_ack(cpu);
         cpu->int_pending = false;
         /* Zdroj vektoru přijímané žádosti: explicitní (z80_irq, i 00h), nebo
-         * čtení ze sběrnice (z80_int). Zachytí se před callbacky přijetí, aby
-         * nová žádost z callbacku tuto žádost nezměnila. */
+         * čtení ze sběrnice (z80_int; bez intread_cb 00h podle kontraktu
+         * z80_int). Zachytí se před callbacky přijetí, aby nová žádost
+         * z callbacku tuto žádost nezměnila. */
         bool explicit_vec = cpu->int_vector_valid;
-        uint8_t vec = cpu->int_vector;
+        uint8_t vec = explicit_vec ? cpu->int_vector : 0;
         cpu->int_vector_valid = false;
         cpu->halted = false;
         cpu->iff1 = 0;
         cpu->iff2 = 0;
+        /* Čas pro callbacky přijetí (HALT_EXIT, intack_cb, iff_change_cb,
+         * intread_cb): začátek cyklu potvrzení. Dřív v nich zůstal čas konce
+         * předchozí instrukce. Kdy přesně čip během cyklu potvrzení vzorkuje
+         * sběrnici, kontrakt neurčuje [neověřeno]. */
+        cpu->op_tstate = 0;
 
         /* BUG1 fix: během HALT je cpu->pc = X (adresa instrukce HALT, viz
          * op_76). Před HALT_EXIT eventem i pushem v switch(im) níže ho
@@ -696,10 +742,17 @@ static int handle_interrupts_internal(z80_t *cpu) {
         if (!explicit_vec && cpu->intread_cb) {
             vec = cpu->intread_cb(cpu, cpu->intread_data);
         }
-        /* int_vector po přijetí = vektor skutečně použitý (čte ho hostitel,
-         * debugger a breakpointy). Výjimka: callback přijetí zadal novou
-         * explicitní žádost; ta si svůj vektor nechá. */
-        if (!cpu->int_vector_valid) cpu->int_vector = vec;
+        /* int_vector po přijetí = vektor skutečně použitý (dřívější význam,
+         * drží ho i otisk stavu). Výjimka: callback přijetí zadal novou
+         * žádost (z80_irq i z80_int); ta si svůj vektor nechá. Dřív platila
+         * výjimka jen pro z80_irq a nové z80_int pak převzalo starý vektor. */
+        if (!cpu->int_pending) cpu->int_vector = vec;
+        /* Výsledek přijetí pro hostitele (log, breakpointy, callstack). Na
+         * novou žádost nezávisí. int_ack_im0_call nastaví instrukce z IM 0. */
+        cpu->int_ack_vector = vec;
+        cpu->int_ack_im = cpu->im;
+        cpu->int_ack_explicit = explicit_vec;
+        cpu->int_ack_im0_call = false;
 
         /* Cyklus potvrzení INT: zvláštní M1 se dvěma automatickými čekacími
          * takty a vnitřním taktem, 7 T (UM0080: IM 2 19 T = 7, 6, 6). Zápisy
@@ -916,6 +969,10 @@ void z80_reset(z80_t *cpu) {
     cpu->im0_seq = Z80_IM0_SEQ_NONE;
     cpu->im0_vector = 0;
     cpu->im0_prefix = 0;
+    cpu->int_ack_vector = 0;
+    cpu->int_ack_im = 0;
+    cpu->int_ack_explicit = false;
+    cpu->int_ack_im0_call = false;
     cpu->cycles = 0;
     cpu->total_cycles = 0;
     cpu->wait_cycles = 0;
@@ -1127,12 +1184,11 @@ void z80_add_wait_states(z80_t *cpu, int wait) {
  */
 int z80_step(z80_t *cpu) {
     uint32_t before = cpu->total_cycles;
-    /* Nedokončené přijetí v IM 0: další prefix ze zdroje, ne instrukce
-     * z paměti. */
+    /* Rozdělená instrukce (přijetí v IM 0, dlouhý řetěz prefixů z paměti):
+     * pokračování, ne nová instrukce z paměti. */
     if (__builtin_expect(cpu->im0_seq != Z80_IM0_SEQ_NONE, 0))
-        z80_execute_im0(cpu, -1);
-    else
-        z80_execute_step(cpu, 1);
+        return z80_execute_cont(cpu);
+    z80_execute_step(cpu, 1);
     return (int)(uint32_t)(cpu->total_cycles - before);
 }
 

@@ -10,8 +10,12 @@
  *
  * Krok odpovídá jednomu volání z80_step() v jádře `libs/cpu-z80`:
  * - řetěz prefixů DDh/FDh a instrukce za ním jsou jeden krok (platí poslední
- *   prefix); řetěz má strop 64 prefixů, 65 prefixů za sebou jádro rozdělí
- *   a krok skončí za 64. prefixem (DDFD_CHAIN_MAX v z80_execute.inc),
+ *   prefix); řetěz má v kroku strop: když za 64 prefixy přijde 65., jádro
+ *   ho ještě přečte a krok za ním ukončí (DDFD_CHAIN_MAX v z80_execute.inc,
+ *   cpu->im0_seq = Z80_IM0_SEQ_MEM). Další krok pokračuje bajtem za ním
+ *   s tímto prefixem v cpu->im0_prefix, tedy s prefixem, který v jeho
+ *   bajtech není (coverage_decode_cont()); jeho úsek řetězu má strop 64
+ *   bajtů,
  * - za prefixem DD/FD, který nepatří k instrukci s IX/IY, se provede
  *   následující bajt jako běžný opkód včetně EDh a CBh (prefix se ignoruje),
  * - DD/FD CB d op je vždy instrukce s (IX+d)/(IY+d).
@@ -39,7 +43,12 @@
 extern "C" {
 #endif
 
-/** @brief Nejvyšší počet prefixů DD/FD v jednom kroku (DDFD_CHAIN_MAX jádra). */
+/**
+ * @brief Strop řetězu prefixů DD/FD v kroku (DDFD_CHAIN_MAX jádra).
+ *
+ * Krok s 64 prefixy a instrukcí je celý; 65. prefix za sebou krok ukončí
+ * (krok má 65 bajtů, samé prefixy).
+ */
 #define COVERAGE_DECODE_PREFIX_MAX 64
 
 /** @brief Nejvyšší délka kroku v bajtech (64 prefixů + instrukce o 4 bajtech). */
@@ -68,18 +77,23 @@ typedef enum en_COVERAGE_OUTCOME {
  *
  * @invariant 1 <= `len` <= COVERAGE_DECODE_LEN_MAX.
  * @invariant `prefixes` <= `op_len` <= `len`.
- * @invariant `prefix_split` => `prefixes` == `len` == COVERAGE_DECODE_PREFIX_MAX,
- *            `cond` == COVERAGE_COND_NONE (krok bez instrukce).
+ * @invariant `prefix_split` => `prefixes` == `len` == `op_len`,
+ *            COVERAGE_DECODE_PREFIX_MAX + 1 bez pokračování a
+ *            COVERAGE_DECODE_PREFIX_MAX s ním, `cond` == COVERAGE_COND_NONE
+ *            (krok bez instrukce).
+ * @invariant Délky a `prefixes` počítají jen bajty kroku v paměti; prefix
+ *            pokračování (`cont`) mezi ně nepatří.
  * @invariant `op_last` jen u DD/FD CB d op: opkódem je i poslední bajt
  *            kroku, bajt d mezi nimi je operand.
  * @invariant `cc` má význam jen u COVERAGE_COND_FLAG.
  */
 typedef struct st_COVERAGE_INSN {
     uint8_t len;          /**< Délka kroku v bajtech (prefixy + instrukce). */
-    uint8_t prefixes;     /**< Počet prefixů DD/FD na začátku kroku (0..64). */
+    uint8_t prefixes;     /**< Počet prefixů DD/FD na začátku kroku (0..65). */
     uint8_t op_len;       /**< Počet úvodních bajtů opkódu: prefixy, případně CBh/EDh a opkód. */
     bool op_last;         /**< Poslední bajt kroku je také opkód (DD/FD CB d op). */
-    bool prefix_split;    /**< 65 prefixů za sebou: krok obsahuje jen 64 prefixů. */
+    bool prefix_split;    /**< Krok je úsek řetězu prefixů, který jádro rozdělilo: jen prefixy, instrukce pokračuje dalším krokem. */
+    bool cont;            /**< Krok pokračuje řetězem z předchozího kroku: platí prefix, který v jeho bajtech není. */
     bool halt;            /**< Instrukce HALT (76h, i za ignorovaným prefixem). */
     uint8_t cond;         /**< Druh podmínky (en_COVERAGE_COND). */
     uint8_t cc;           /**< Kód podmínky 0-7: NZ, Z, NC, C, PO, PE, P, M. */
@@ -113,6 +127,30 @@ typedef uint8_t ( *coverage_decode_read_fn ) ( void *ctx, unsigned index );
  *       z libovolného vlákna.
  */
 void coverage_decode ( coverage_decode_read_fn read, void *ctx, st_COVERAGE_INSN *out );
+
+
+/**
+ * @brief Dekóduje krok, který může pokračovat rozděleným řetězem prefixů.
+ *
+ * Jako coverage_decode(), ale s prefixem z předchozího kroku: jádro po
+ * stropu řetězu (COVERAGE_DECODE_PREFIX_MAX) uloží poslední přečtený
+ * prefix do cpu->im0_prefix (cpu->im0_seq = Z80_IM0_SEQ_MEM) a další krok
+ * začne bajtem za ním, jako by prefix stál před bajtem 0. Délky ve
+ * výsledku počítají jen bajty kroku v paměti (bez @p cont_prefix).
+ *
+ * @param read        Čtení bajtu kroku (jako u coverage_decode()).
+ * @param ctx         Kontext pro @p read.
+ * @param cont_prefix 0 = krok nepokračuje (totéž co coverage_decode());
+ *                    0DDh / 0FDh = prefix pokračování.
+ * @param out         Výsledek; `cont` je true právě při nenulovém
+ *                    @p cont_prefix.
+ *
+ * @pre @p read a @p out nejsou NULL; @p cont_prefix je 0, 0DDh nebo 0FDh.
+ * @post @p out splňuje invarianty st_COVERAGE_INSN.
+ * @note Bez vedlejších efektů mimo @p out a volání @p read.
+ */
+void coverage_decode_cont ( coverage_decode_read_fn read, void *ctx, uint8_t cont_prefix,
+                            st_COVERAGE_INSN *out );
 
 
 /**

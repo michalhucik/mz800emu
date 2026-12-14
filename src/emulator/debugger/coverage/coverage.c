@@ -266,7 +266,7 @@ static void cov_detail ( const st_COVERAGE_STEP *s, const st_COVERAGE_INSN *insn
 
     if ( insn->cond != COVERAGE_COND_NONE ) flags |= COVERAGE_F_DECISION;
     if ( insn->halt ) flags |= COVERAGE_F_HALT;
-    if ( insn->prefix_split ) flags |= COVERAGE_F_PREFIX_SPLIT;
+    if ( insn->prefix_split || insn->cont ) flags |= COVERAGE_F_PREFIX_SPLIT;
     if ( s->fallback && *s->fallback ) {
         flags |= COVERAGE_F_FETCH_FALLBACK;
         s_cov.fetch_fallback++;
@@ -329,7 +329,7 @@ void coverage_on_step ( const st_COVERAGE_STEP *s )
     s_cov.prev_pc = s->pc;
 
     st_COVERAGE_INSN insn;
-    coverage_decode ( s->read, s->read_ctx, &insn );
+    coverage_decode_cont ( s->read, s->read_ctx, s->cont_prefix, &insn );
     en_COVERAGE_OUTCOME outcome = coverage_decode_outcome ( &insn, s->pc, s->next_pc, s->f, s->b );
     s_cov.instructions++;
 

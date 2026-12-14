@@ -149,7 +149,13 @@ static void cd_base_cond ( uint8_t op, st_COVERAGE_INSN *out )
 }
 
 
-void coverage_decode ( coverage_decode_read_fn read, void *ctx, st_COVERAGE_INSN *out )
+/**
+ * @brief Dekóduje krok z bajtů od indexu 0 (bez pokračování).
+ * @param read Čtení bajtu.
+ * @param ctx  Kontext pro @p read.
+ * @param out  Výsledek.
+ */
+static void cd_decode ( coverage_decode_read_fn read, void *ctx, st_COVERAGE_INSN *out )
 {
     *out = ( st_COVERAGE_INSN ) { 0 };
 
@@ -159,10 +165,11 @@ void coverage_decode ( coverage_decode_read_fn read, void *ctx, st_COVERAGE_INSN
         p++;
         op = read ( ctx, p );
         if ( p == COVERAGE_DECODE_PREFIX_MAX && ( op == CD_PREFIX_DD || op == CD_PREFIX_FD ) ) {
-            /* 65. prefix: jádro krok rozdělí, bajt se načte znovu v dalším kroku. */
-            out->len = COVERAGE_DECODE_PREFIX_MAX;
-            out->prefixes = COVERAGE_DECODE_PREFIX_MAX;
-            out->op_len = COVERAGE_DECODE_PREFIX_MAX;
+            /* 65. prefix: jádro ho přečte a krok za ním ukončí, další krok
+             * pokračuje bajtem za ním (coverage_decode_cont()). */
+            out->len = COVERAGE_DECODE_PREFIX_MAX + 1;
+            out->prefixes = COVERAGE_DECODE_PREFIX_MAX + 1;
+            out->op_len = COVERAGE_DECODE_PREFIX_MAX + 1;
             out->prefix_split = true;
             return;
         };
@@ -199,6 +206,54 @@ void coverage_decode ( coverage_decode_read_fn read, void *ctx, st_COVERAGE_INSN
     out->op_len = (uint8_t) ( p + 1 );
     out->halt = ( op == CD_OP_HALT );
     cd_base_cond ( op, out );
+}
+
+
+void coverage_decode ( coverage_decode_read_fn read, void *ctx, st_COVERAGE_INSN *out )
+{
+    cd_decode ( read, ctx, out );
+}
+
+
+/** @brief Kontext coverage_decode_cont(): čtení kroku s prefixem pokračování na indexu 0. */
+typedef struct st_CD_CONT {
+    coverage_decode_read_fn read; /**< Čtení bajtů kroku. */
+    void *ctx;                    /**< Kontext pro `read`. */
+    uint8_t prefix;               /**< Prefix pokračování (0DDh / 0FDh). */
+} st_CD_CONT;
+
+
+/**
+ * @brief Čtení pro coverage_decode_cont(): index 0 = prefix, dál bajty kroku o 1 dřív.
+ * @param ctx   st_CD_CONT.
+ * @param index Pozice v řetězu včetně prefixu pokračování.
+ * @return Bajt.
+ */
+static uint8_t cd_read_cont ( void *ctx, unsigned index )
+{
+    const st_CD_CONT *c = (const st_CD_CONT *) ctx;
+    if ( index == 0 ) return c->prefix;
+    return c->read ( c->ctx, index - 1u );
+}
+
+
+void coverage_decode_cont ( coverage_decode_read_fn read, void *ctx, uint8_t cont_prefix,
+                            st_COVERAGE_INSN *out )
+{
+    if ( cont_prefix == 0 ) {
+        cd_decode ( read, ctx, out );
+        return;
+    };
+    /* Jádro pokračuje obsluhou prefixu (z80_execute_memcont) se stropem
+     * řetězu od nuly: dekóduje se řetěz s prefixem před bajtem 0 a délky se
+     * pak vrátí do bajtů kroku. Prefix vždy dá aspoň 1 bajt navíc, takže
+     * délky po odečtení zůstanou >= 1 (len) a >= 0 (prefixes). */
+    st_CD_CONT c = { read, ctx, cont_prefix };
+    cd_decode ( cd_read_cont, &c, out );
+    out->len--;
+    out->prefixes--;
+    out->op_len--;
+    out->cont = true;
 }
 
 

@@ -6,7 +6,8 @@
  * Kromě viditelných registrů ukládá prvek `hidden_state` se stavem, který
  * jádro drží mezi instrukcemi a který ovlivňuje další běh: WZ (MEMPTR),
  * Q, EI delay, čekající INT a NMI, vektor přerušení a jeho platnost, příznak LD A,I/R,
- * nedokončené přijetí v IM 0 (`im0_seq`, `im0_vector`, `im0_prefix`) a `total_cycles`. Snapshot ze starší verze bez `hidden_state` nastaví
+ * nedokončené přijetí v IM 0 nebo rozdělený dlouhý řetěz prefixů z paměti
+ * (`im0_seq`, `im0_vector`, `im0_prefix`) a `total_cycles`. Snapshot ze starší verze bez `hidden_state` nastaví
  * skrytý stav na výchozí hodnoty resetu (@ref z80_reset) a `total_cycles`
  * ponechá ze stroje, aby výsledek nezávisel na stavu před načtením.
  *
@@ -45,8 +46,13 @@
  *   přečtený ze zdroje). Bez pole `im0_vector` se vezme `int_vector`
  *   (rev 3 bralo zdroj řetězu odtud), bez `im0_prefix` 0 (rev 3 prefix
  *   ze zdroje četlo znovu).
+ * - 5: `im0_seq` smí mít hodnotu 3 (Z80_IM0_SEQ_MEM: řetěz víc než 64
+ *   prefixů DD/FD z paměti rozdělený mezi kroky, `im0_prefix` je jeho
+ *   poslední prefix). Pole se nemění; starší snapshot hodnotu 3 nemá
+ *   (starší jádro bajt vracelo a četlo znovu), starší emulátor ji při
+ *   načtení odmítne a vezme 0.
  */
-#define SNAP_Z80_HIDDEN_REV 4u
+#define SNAP_Z80_HIDDEN_REV 5u
 
 /**
  * @brief Zapíše prvek `hidden_state` se skrytým stavem Z80.
@@ -115,7 +121,7 @@ static void snap_z80_load_hidden(snapshot_xml_reader_t *r, z80_t *cpu)
         snapshot_xml_read_bool(r, "ld_a_ir", &ld_a_ir);
         have_valid = snapshot_xml_read_bool(r, "int_vector_valid", &int_vector_valid);
         if (!snapshot_xml_read_uint(r, "im0_seq", &im0_seq)
-            || im0_seq > Z80_IM0_SEQ_VECTOR) im0_seq = Z80_IM0_SEQ_NONE;
+            || im0_seq > Z80_IM0_SEQ_MEM) im0_seq = Z80_IM0_SEQ_NONE;
         have_im0_vector = snapshot_xml_read_hex8(r, "im0_vector", &im0_vector);
         if (!snapshot_xml_read_hex8(r, "im0_prefix", &im0_prefix)
             || (im0_prefix != 0xDD && im0_prefix != 0xFD)

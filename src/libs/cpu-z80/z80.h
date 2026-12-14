@@ -393,12 +393,15 @@ typedef struct z80_local_cache_s {
  * ED a FD (změřeno na MZ-800). Řetěz prefixů DD/FD ze zdroje se dělí po
  * prefixech: přijetí skončí za prefixem a další krok (z80_step,
  * z80_execute) načte další opkód opět ze zdroje. Hodnota zároveň říká,
- * odkud se opkód bere.
+ * odkud se opkód bere. Hodnota Z80_IM0_SEQ_MEM v témže poli drží rozdělený
+ * dlouhý řetěz prefixů z paměti (mimo přijetí přerušení), aby vstup kroku
+ * nepotřeboval další test.
  */
 typedef enum {
-    Z80_IM0_SEQ_NONE   = 0, /**< Přijetí v IM 0 neprobíhá, krok bere instrukci z paměti */
+    Z80_IM0_SEQ_NONE   = 0, /**< Žádná instrukce nepokračuje, krok bere instrukci z paměti */
     Z80_IM0_SEQ_BUS    = 1, /**< Další opkód přečte intread_cb (žádost z80_int; na MZ-800 duch sběrnice) */
     Z80_IM0_SEQ_VECTOR = 2, /**< Další opkód je znovu vektor přijaté žádosti im0_vector (žádost z80_irq, nebo bez intread_cb) */
+    Z80_IM0_SEQ_MEM    = 3, /**< Nejde o IM 0: řetěz prefixů DD/FD z paměti přesáhl strop jednoho kroku. Poslední prefix (im0_prefix) je přečtený i započtený, příští krok pokračuje bajtem za ním z paměti; mezi tím se nepřijme INT ani NMI a nevolá se post_step */
 } z80_im0_seq_t;
 
 typedef struct z80_s {
@@ -424,12 +427,12 @@ typedef struct z80_s {
     bool nmi_pending;  /**< Čekající NMI */
     bool ei_delay;     /**< Odklad maskovaného přerušení o 1 instrukci: po EI a po RETN / RETI, které změní IFF1 z 0 na 1 */
     bool ld_a_ir;      /**< Poslední instrukce byla LD A,I / LD A,R: přijetí INT hned za ní vynuluje P/V (UM0080, změřeno na MZ-800); maže ho přijetí a začátek další instrukce */
-    uint8_t   int_vector;   /**< Vektor přerušení: před přijetím vektor čekající explicitní žádosti (z80_irq; po z80_int 00h), po přijetí vektor skutečně použitý (IM 0 / IM 2) */
+    uint8_t   int_vector;   /**< Vektor přerušení: před přijetím vektor čekající explicitní žádosti (z80_irq; po z80_int 00h), po přijetí vektor skutečně použitý (IM 0 / IM 2), pokud během přijetí nepřišla nová žádost (ta si svůj vektor ponechá). Přijatý vektor spolehlivě nese int_ack_vector */
     bool      int_vector_valid; /**< Čekající žádost nese explicitní vektor (z80_irq, i 00h); false = při přijetí číst vektor callbackem intread_cb. Přijetí ho maže. */
     uint8_t   q;            /**< Interní registr Q: F po instrukci, která zapsala příznaky, jinak 0 (YF/XF u SCF/CCF) */
-    uint8_t   im0_seq;      /**< z80_im0_seq_t: přijetí v IM 0 pokračuje dalším krokem (řetěz DD/FD ze zdroje); mezi tím se nepřijme INT ani NMI */
+    uint8_t   im0_seq;      /**< z80_im0_seq_t: instrukce pokračuje dalším krokem (řetěz DD/FD ze zdroje v IM 0, nebo dlouhý řetěz prefixů z paměti); mezi tím se nepřijme INT ani NMI */
     uint8_t   im0_vector;   /**< Vektor přijaté žádosti v IM 0 (první opkód instrukce). Při im0_seq == Z80_IM0_SEQ_VECTOR zdroj dalších opkódů řetězu; nová žádost (z80_irq z callbacku nebo mezi kroky) ho nemění, čeká v int_vector na příští přijetí */
-    uint8_t   im0_prefix;   /**< 0, nebo 0DDh / 0FDh: prefix, který řetěz v IM 0 už přečetl ze zdroje a předchozí krok skončil před ním; příští krok ho provede bez nového čtení ze zdroje. Nenulový jen při im0_seq != Z80_IM0_SEQ_NONE */
+    uint8_t   im0_prefix;   /**< 0, nebo 0DDh / 0FDh: prefix, který řetěz v IM 0 už přečetl ze zdroje a předchozí krok skončil před ním; příští krok ho provede bez nového čtení ze zdroje. Při Z80_IM0_SEQ_MEM poslední prefix řetězu z paměti, který předchozí krok přečetl i započetl. Nenulový jen při im0_seq != Z80_IM0_SEQ_NONE */
     /* Počítadlo cyklů */
     uint32_t cycles;        /**< Aktuální T-stavy ve frame */
     uint32_t total_cycles;  /**< Celkový počet T-stavů */
@@ -483,6 +486,16 @@ typedef struct z80_s {
      * Mimo z80_execute() musí být NULL.
      */
     z80_local_cache_t *_active_cache;
+
+    /* Výsledek posledního přijetí INT: výstup pro hostitele, platný od
+     * návratu přijetí do dalšího přijetí INT (NMI ho nemění). Snapshot ani
+     * otisk stavu ho neukládají, nejde o stav procesoru. Leží za horkými
+     * poli, aby neposouval jejich offsety (měřeno: uprostřed struktury
+     * zpomalil z80_step asi o 4 %). */
+    uint8_t   int_ack_vector;   /**< Vektor skutečně použitý posledním přijetím INT (opkód v IM 0, záznam tabulky v IM 2; v IM 1 přečtený, ale nepoužitý). Na rozdíl od int_vector ho nová žádost nemění */
+    uint8_t   int_ack_im;       /**< Režim IM při vstupu do posledního přijetí INT (instrukce z IM 0 ho smí změnit, např. ED 5E) */
+    bool      int_ack_explicit; /**< Vektor posledního přijetí INT nesla žádost (z80_irq), intread_cb se nevolal */
+    bool      int_ack_im0_call; /**< Instrukce dodaná posledním přijetím INT v IM 0 uložila návratovou adresu (RST, CALL, provedené CALL cc). U řetězu prefixů přes víc kroků ho nastaví až krok, který instrukci dokončí */
 
 #ifdef MZ800EMU_CFG_RAM_FASTPATH
     /**
@@ -609,7 +622,10 @@ void z80_reset(z80_t *cpu);
  *
  * Při cpu->im0_seq (nedokončené přijetí v IM 0, řetěz prefixů DD/FD ze
  * zdroje přerušení) krok místo instrukce z paměti zpracuje další prefix
- * ze zdroje; post_step se nevolá a nic se nepřijme.
+ * ze zdroje; post_step se nevolá a nic se nepřijme. Při Z80_IM0_SEQ_MEM
+ * (řetěz víc než 64 prefixů DD/FD z paměti, který předchozí krok rozdělil)
+ * krok pokračuje bajtem za posledním prefixem; post_step a přijetí
+ * přerušení přijdou až po dokončení instrukce.
  *
  * @param cpu Ukazatel na CPU instanci.
  * @return Počet T-stavů spotřebovaných instrukcí (včetně WAIT z callbacků
@@ -635,9 +651,11 @@ int z80_step(z80_t *cpu);
  * a pokračuje další dávkou. INT při IFF1 = 0 dávku nepřeruší.
  *
  * Po HALT dávka končí (opakovaný fetch HALT je pak jedno volání po 4 T).
- * Při cpu->im0_seq zpracuje volání jen další prefix ze zdroje IM 0 (jako
- * z80_step) a vrátí se; dávka skončí i po přijetí v IM 0, které řetěz
- * prefixů nedokončilo.
+ * Při cpu->im0_seq zpracuje volání jen další úsek rozdělené instrukce
+ * (prefix ze zdroje IM 0, nebo pokračování dlouhého řetězu prefixů
+ * z paměti, jako z80_step) a vrátí se; dávka skončí i po přijetí v IM 0,
+ * které řetěz prefixů nedokončilo, a po 64 prefixech DD/FD z paměti za
+ * sebou (krok uprostřed instrukce, cpu->im0_seq = Z80_IM0_SEQ_MEM).
  *
  * @param cpu Ukazatel na CPU instanci.
  * @param target_cycles Cílový počet T-stavů k provedení.
@@ -892,7 +910,18 @@ void z80_add_wait_states(z80_t *cpu, int wait);
  * Řetěz DD/FD ze zdroje přijetí nedokončí: zůstane cpu->im0_seq a každý
  * další z80_step zpracuje jeden prefix; mezi tím tato funkce nic nepřijme
  * (ani NMI) a vrací 0. Háčky call_cb a cpu_ctrl_event (RST) se pro
- * instrukci z IM 0 nevolají.
+ * instrukci z IM 0 nevolají; místo nich nastaví cpu->int_ack_im0_call.
+ *
+ * Výsledek přijetí INT pro hostitele: cpu->int_ack_vector (vektor skutečně
+ * použitý), cpu->int_ack_im (IM při vstupu), cpu->int_ack_explicit (vektor
+ * nesla žádost z80_irq) a cpu->int_ack_im0_call. Platí do dalšího přijetí
+ * INT a nezávisí na žádosti, kterou mezitím zadá callback (ta čeká
+ * v int_pending / int_vector). Callbacky přijetí INT (cpu_ctrl_event
+ * HALT_EXIT, intack_cb, iff_change_cb, intread_cb) vidí cpu->op_tstate = 0,
+ * začátek cyklu potvrzení (plus čekací takty, které samy přidají, se
+ * v op_tstate neprojeví). U řetězu prefixů ze zdroje v IM 0 proběhne čtení
+ * bajtu za prefixem ještě v kroku, který prefix ukončil (vedlejší účinky
+ * intread_cb patří tomuto kroku), jeho čas se ale počítá až dalšímu kroku.
  *
  * @param cpu Ukazatel na CPU instanci.
  * @return Počet T-stavů spotřebovaných obsluhou včetně čekacích taktů, které
@@ -906,6 +935,6 @@ void z80_add_wait_states(z80_t *cpu, int wait);
 int z80_process_interrupt(z80_t *cpu);
 
 /** Řetězec verze knihovny. */
-#define CPU_Z80_VERSION "multi-v0.10"
+#define CPU_Z80_VERSION "multi-v0.11"
 
 #endif /* CPU_Z80_H */

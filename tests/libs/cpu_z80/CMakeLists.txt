@@ -177,3 +177,23 @@ mz_add_test(cpu_z80_intack_timing
     LIBS     mzlib_cpu_z80
     LABELS   "standalone;libs"
 )
+
+# Výsledek přijetí INT (int_ack_vector, int_ack_explicit, int_ack_im) nezávislý
+# na nové žádosti z callbacku přijetí, čas op_tstate v callbacích přijetí
+# (emu-experiments z80-redcode3, nálezy 1 a 3b).
+mz_add_test(cpu_z80_int_ack
+    TYPE     STANDALONE
+    SOURCES  test_int_ack.c
+    LIBS     mzlib_cpu_z80
+    LABELS   "standalone;libs"
+)
+
+# Řetěz víc než 64 prefixů DD/FD z paměti zůstane jednou instrukcí: bez
+# přijetí přerušení a post_step uvnitř, M1 každého bajtu jednou
+# (emu-experiments z80-redcode3, nález 3a).
+mz_add_test(cpu_z80_prefix_chain
+    TYPE     STANDALONE
+    SOURCES  test_prefix_chain.c
+    LIBS     mzlib_cpu_z80
+    LABELS   "standalone;libs"
+)

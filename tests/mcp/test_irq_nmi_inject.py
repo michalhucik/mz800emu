@@ -12,6 +12,11 @@ dokumentace slibuje přijetí IRQ při IFF1 a NMI vždy. Ověřuje:
   - ``irq_inject`` při DI se nepřijme, dokud program neprovede EI,
   - ``irq_inject`` s vektorem 00h použije záznam tabulky I:00h, nečte
     vektor ze sběrnice (dřív jádro bralo vektor 00h jako "číst sběrnici"),
+  - ``irq_inject`` s vektorem při čekajícím přerušení Z80 PIO (VBLN na PA5
+    při DI) PIO nepotvrdí: injekce je samostatné virtuální zařízení, PIO
+    dál čeká a jeho obsluha se spustí po EI v obsluze injekce (dřív
+    hostitel po přijetí injekce PIO potvrdil a jeho přerušení se ztratilo,
+    emu-experiments z80-redcode3, nález 2b),
   - IRQ čekající během obsluhy NMI se po ``RETN`` (IFF1 0 -> 1) přijme až
     po instrukci za ``RETN``, ne hned po návratu (IFF1 se na čipu zapíše
     až v M1 následující instrukce; floooh, simulace netlistu, báze
@@ -169,6 +174,54 @@ def case_retn_defers_irq(emu):
           f"address {nmi_ret:04X}h (expected {want:04X}h)")
 
 
+#: Program 4 (3600h): DI, Z80 PIO brána A na přerušení od VBLN (PA5),
+#: vektor 60h, pak čekání při DI. Posloupnost řídicích slov jako ve hrách
+#: (báze hw/07-pio-z80.md: 0CFh režim 3, 3Fh vstupy, 97h ICW s maskou,
+#: 0DFh maska jen PA5).
+PROG_PIO = 0x3600
+PIO_VECTOR = 0x60
+PROG_PIO_HEX = ("F3"                       # DI
+                f"3E{PIO_VECTOR:02X}D3FC"  # vektor brány A
+                "3ECFD3FC"                 # režim 3
+                "3E3FD3FC"                 # PA0 až PA5 vstupy
+                "3E97D3FC"                 # ICW: povoleno, OR, úroveň 0, maska následuje
+                "3EDFD3FC"                 # maska: jen PA5
+                "18FE")                    # JR $
+WAIT_PIO = PROG_PIO + 1 + 4 * 5
+#: EI; JR $ (spuštění čekajících přerušení).
+EI_STUB = 0x3640
+#: Obsluha přerušení PIO (JR $).
+PIO_ISR = 0x3700
+
+
+def case_irq_vector_keeps_pio_pending(emu):
+    """Injekce s vektorem nepotvrdí čekající PIO; PIO se přijme po ní."""
+    _setup(emu)
+    emu.call("mem_write", {"addr": PROG_PIO, "data_hex": PROG_PIO_HEX})
+    emu.call("mem_write", {"addr": EI_STUB, "data_hex": "FB18FE"})
+    emu.call("mem_write", {"addr": 0x3100 + PIO_VECTOR,
+                           "data_hex": f"{PIO_ISR & 0xFF:02X}{PIO_ISR >> 8:02X}"})
+    emu.call("mem_write", {"addr": PIO_ISR, "data_hex": "18FE"})
+    # Obsluha injekce: EI; JR $ (po EI se smí přijmout čekající PIO).
+    emu.call("mem_write", {"addr": ISR, "data_hex": "FB18FE"})
+    emu.call("set_register", {"reg": "SP", "value": STACK})
+    emu.call("set_register", {"reg": "PC", "value": PROG_PIO})
+    # Snímky s VBLN: přerušení PIO čeká, CPU má DI.
+    emu.call("run", {"frames": 3})
+    check(_pc(emu) == WAIT_PIO, f"PIO set up, program waits with DI ({_pc(emu):04X}h)")
+    emu.call("irq_inject", {"vector": VECTOR})
+    emu.call("set_register", {"reg": "PC", "value": EI_STUB})
+    emu.call("run", {"frames": 2})
+    pc = _pc(emu)
+    check(pc == PIO_ISR,
+          f"pending PIO interrupt accepted after the injected one, PC {pc:04X}h "
+          f"(expected {PIO_ISR:04X}h; {ISR + 1:04X}h means the injection acknowledged the PIO)")
+    sp = emu.call("get_registers")["SP"]
+    raw = base64.b64decode(emu.call("mem_read", {"addr": sp, "len": 4})["data_b64"])
+    check(raw[2] | raw[3] << 8 == EI_STUB + 1,
+          f"injected IRQ interrupted the EI stub ({raw[2] | raw[3] << 8:04X}h)")
+
+
 def main():
     # Úklid spuštěných procesů i při selhání, přerušení nebo zabití
     # ctestem; vnitřní limit je kratší než TIMEOUT testu v ctestu.
@@ -192,6 +245,8 @@ def main():
             case_retn_defers_irq(emu)
             emu.call("reset")
             case_irq_vector_00(emu)
+            emu.call("reset")
+            case_irq_vector_keeps_pio_pending(emu)
             ok = True
         finally:
             emu.close()

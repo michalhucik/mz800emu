@@ -545,7 +545,7 @@ void render_table(const st_COVERAGE_SNAPSHOT *s, const st_COVERAGE_ROW *rows, si
         N_("int = first instruction of an interrupt handler, smc = the operand changed,\n"
            "cmt = the CMT hack stepped in, halt = HALT, fallback = a byte was read\n"
            "from memory instead of the CPU fetch, saturated = a counter overflowed,\n"
-           "bus = no physical cell, prefixes = a step of 64 prefixes only,\n"
+           "bus = no physical cell, prefixes = part of a split prefix chain (65+),\n"
            "long = key longer than 4 bytes (shortened)."),
     };
     const char *tips[COV_COL_COUNT_ALL];

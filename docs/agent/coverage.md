@@ -80,7 +80,11 @@ interrupt / NMI handler), `first_epoch`.
 
 - A CPU step is one row: a chain of `DD` / `FD` prefixes and the
   instruction after it are one step (up to 64 prefixes); a lone `DD 00`
-  is one 2-byte step.
+  is one 2-byte step. A longer chain is split by the CPU core: the first
+  step holds 65 prefixes, the next one continues after them with the last
+  prefix (64 more prefixes at most, or the rest of the instruction, e.g.
+  `36 d n` = `LD (IX+d),n`, 3 bytes); both carry the flag `prefix_split`.
+  The interrupt is not accepted inside the chain.
 - Idle HALT (the CPU waiting for an interrupt) is not counted
   (`halt_idle` in the status); the HALT instruction itself is.
 - `branch` decodes the bytes from memory after the step: an instruction

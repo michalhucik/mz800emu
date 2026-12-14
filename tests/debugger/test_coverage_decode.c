@@ -12,6 +12,9 @@
  * - výsledek podmínky (JR/JP/CALL/RET cc pro všech 256 hodnot F, DJNZ,
  *   osm opakujících blokových instrukcí, i za prefixem DD) musí souhlasit
  *   s tím, kam jádro skočilo; past `JR Z,$+2` se vyhodnotí z F.
+ * - řetěz víc než 64 prefixů DD/FD: úseky, které jádro rozdělí, a krok, který
+ *   pokračuje s prefixem z předchozího kroku (coverage_decode_cont()), musí
+ *   posunout PC o délku z dekodéru.
  *
  * @par Licence: GPLv3
  */
@@ -26,6 +29,9 @@
 #include "libs/cpu-z80/z80.h"
 #include "libs/dasm-z80/z80_dasm.h"
 #include "emulator/debugger/coverage/coverage_decode.h"
+
+/** @brief Počet prvků pole. */
+#define G_N_ELEMENTS_TEST( a ) ( sizeof ( a ) / sizeof ( ( a )[ 0 ] ) )
 
 
 /** @brief Adresa, na které testy skládají zkoumaný krok. */
@@ -220,10 +226,55 @@ void test_len_prefix_pairs ( void )
 }
 
 
-/** @brief Strop řetězu: 64 prefixů + NOP je jeden krok, 65 prefixů se rozdělí. */
+/** @brief Čtení pro dekodér od adresy v kontextu (uint16_t *), pro kroky mimo TEST_PC. */
+static uint8_t read_at ( void *ctx, unsigned index )
+{
+    return g_mem[ (uint16_t) ( *(const uint16_t *) ctx + index ) ];
+}
+
+
+/**
+ * @brief Provede řetěz kroků jádra a každý porovná s dekodérem.
+ *
+ * Před každým krokem vezme prefix pokračování ze stavu jádra (jako háček
+ * pokrytí), dekóduje krok od PC a ověří, že jádro posunulo PC o délku
+ * z dekodéru a že úsek bez instrukce (prefix_split) skončil s
+ * cpu->im0_seq == Z80_IM0_SEQ_MEM. Končí krokem, který instrukci dokončí.
+ *
+ * @param lens   Výstup: délky kroků (smí být NULL).
+ * @param max    Nejvýš kroků.
+ * @return Počet kroků.
+ */
+static unsigned run_chain ( unsigned *lens, unsigned max )
+{
+    unsigned n = 0;
+    while ( n < max ) {
+        uint16_t base = g_cpu->pc;
+        uint8_t cont = ( g_cpu->im0_seq == Z80_IM0_SEQ_MEM ) ? g_cpu->im0_prefix : 0;
+        st_COVERAGE_INSN insn;
+        coverage_decode_cont ( read_at, &base, cont, &insn );
+        TEST_ASSERT_EQUAL ( cont != 0, insn.cont );
+        z80_step ( g_cpu );
+        TEST_ASSERT_EQUAL_HEX16 ( (uint16_t) ( base + insn.len ), g_cpu->pc );
+        TEST_ASSERT_EQUAL ( insn.prefix_split, g_cpu->im0_seq == Z80_IM0_SEQ_MEM );
+        if ( lens ) lens[ n ] = insn.len;
+        n++;
+        if ( !insn.prefix_split ) break;
+    };
+    return n;
+}
+
+
+/**
+ * @brief Strop řetězu: 64 prefixů + NOP je jeden krok, 65. prefix krok ukončí.
+ *
+ * Jádro 65. prefix ještě přečte a krok za ním ukončí (65 bajtů); další
+ * krok pokračuje bajtem za ním s tímto prefixem (cpu->im0_prefix), jeho
+ * úsek řetězu má strop 64 bajtů.
+ */
 void test_len_prefix_chain_limit ( void )
 {
-    uint8_t b[ 80 ];
+    uint8_t b[ 220 ];
     memset ( b, 0xDD, sizeof ( b ) );
 
     b[ 64 ] = 0x00;
@@ -233,17 +284,89 @@ void test_len_prefix_chain_limit ( void )
     TEST_ASSERT_EQUAL_UINT8 ( 65, insn.len );
     TEST_ASSERT_EQUAL_UINT8 ( 64, insn.prefixes );
     TEST_ASSERT_FALSE ( insn.prefix_split );
+    TEST_ASSERT_FALSE ( insn.cont );
     z80_step ( g_cpu );
     TEST_ASSERT_EQUAL_HEX16 ( TEST_PC + 65, g_cpu->pc );
 
+    /* 70 prefixů + NOP: úsek 65 prefixů, pak 5 prefixů + NOP s pokračováním. */
     memset ( b, 0xDD, sizeof ( b ) );
-    put_step ( b, 70 );
+    b[ 70 ] = 0x00;
+    put_step ( b, 71 );
     coverage_decode ( read_mem, NULL, &insn );
     TEST_ASSERT_TRUE ( insn.prefix_split );
-    TEST_ASSERT_EQUAL_UINT8 ( 64, insn.len );
+    TEST_ASSERT_EQUAL_UINT8 ( 65, insn.len );
+    TEST_ASSERT_EQUAL_UINT8 ( 65, insn.prefixes );
     TEST_ASSERT_EQUAL_UINT8 ( COVERAGE_COND_NONE, insn.cond );
-    z80_step ( g_cpu );
-    TEST_ASSERT_EQUAL_HEX16 ( TEST_PC + 64, g_cpu->pc );
+    unsigned lens[ 8 ];
+    TEST_ASSERT_EQUAL_UINT ( 2, run_chain ( lens, 8 ) );
+    TEST_ASSERT_EQUAL_UINT ( 65, lens[ 0 ] );
+    TEST_ASSERT_EQUAL_UINT ( 6, lens[ 1 ] );
+
+    /* 200 prefixů + NOP: úseky 65, 64, 64, pak 7 prefixů + NOP. */
+    memset ( b, 0xDD, sizeof ( b ) );
+    b[ 200 ] = 0x00;
+    put_step ( b, 201 );
+    TEST_ASSERT_EQUAL_UINT ( 4, run_chain ( lens, 8 ) );
+    TEST_ASSERT_EQUAL_UINT ( 64, lens[ 1 ] );
+    TEST_ASSERT_EQUAL_UINT ( 64, lens[ 2 ] );
+    TEST_ASSERT_EQUAL_UINT ( 8, lens[ 3 ] );
+
+    /* Úsek přesně na hranici: 129 prefixů + NOP = 65 + 64 + samotný NOP. */
+    memset ( b, 0xFD, sizeof ( b ) );
+    b[ 129 ] = 0x00;
+    put_step ( b, 130 );
+    TEST_ASSERT_EQUAL_UINT ( 3, run_chain ( lens, 8 ) );
+    TEST_ASSERT_EQUAL_UINT ( 1, lens[ 2 ] );
+}
+
+
+/**
+ * @brief Pokračování řetězu: instrukce s IX/IY za hranicí kroku.
+ *
+ * Bajty pokračování bez prefixu by dekodér četl jako jinou instrukci
+ * (36 d n = LD (HL),n o 2 bajtech místo LD (IX+d),n o 3); s prefixem
+ * pokračování musí délka sedět s jádrem. Platí poslední prefix řetězu.
+ */
+void test_len_prefix_chain_continuation ( void )
+{
+    static const uint8_t tails[][ 4 ] = {
+        { 0x36, 0x05, 0x77, 0 },  /* LD (IX+d),n */
+        { 0xCB, 0x05, 0x46, 0 },  /* BIT 0,(IX+d) */
+        { 0x21, 0x34, 0x12, 0 },  /* LD IX,nn */
+        { 0xE5, 0, 0, 0 },        /* PUSH IX */
+        { 0xED, 0xB0, 0, 0 },     /* LDIR (prefix se ignoruje) */
+        { 0x00, 0, 0, 0 },        /* NOP (prefix se ignoruje) */
+    };
+    static const unsigned tail_len[] = { 3, 3, 3, 1, 2, 1 };
+    for ( unsigned prefix = 0; prefix < 2; prefix++ ) {
+        for ( size_t t = 0; t < G_N_ELEMENTS_TEST ( tails ); t++ ) {
+            uint8_t b[ 80 ];
+            /* Řetěz střídá DD a FD; poslední (65.) prefix rozhoduje. */
+            for ( unsigned i = 0; i < 65; i++ ) {
+                b[ i ] = ( ( i + prefix ) & 1 ) ? 0xFD : 0xDD;
+            };
+            memcpy ( &b[ 65 ], tails[ t ], tail_len[ t ] );
+            put_step ( b, 65 + tail_len[ t ] );
+            unsigned lens[ 4 ];
+            TEST_ASSERT_EQUAL_UINT ( 2, run_chain ( lens, 4 ) );
+            TEST_ASSERT_EQUAL_UINT ( 65, lens[ 0 ] );
+            TEST_ASSERT_EQUAL_UINT ( tail_len[ t ], lens[ 1 ] );
+        };
+    };
+
+    /* Bez prefixu pokračování by délka LD (IX+d),n nesouhlasila. */
+    uint8_t tail[ 3 ] = { 0x36, 0x05, 0x77 };
+    st_COVERAGE_INSN insn;
+    coverage_decode_bytes ( tail, 3, &insn );
+    TEST_ASSERT_EQUAL_UINT8 ( 2, insn.len );
+    uint16_t base = 0;
+    memcpy ( g_mem, tail, 3 );
+    coverage_decode_cont ( read_at, &base, 0xDD, &insn );
+    TEST_ASSERT_EQUAL_UINT8 ( 3, insn.len );
+    TEST_ASSERT_EQUAL_UINT8 ( 0, insn.prefixes );
+    TEST_ASSERT_EQUAL_UINT8 ( 1, insn.op_len );
+    TEST_ASSERT_TRUE ( insn.cont );
+    TEST_ASSERT_FALSE ( insn.prefix_split );
 }
 
 
@@ -459,6 +582,7 @@ int main ( void )
     RUN_TEST ( test_len_index_prefix );
     RUN_TEST ( test_len_prefix_pairs );
     RUN_TEST ( test_len_prefix_chain_limit );
+    RUN_TEST ( test_len_prefix_chain_continuation );
     RUN_TEST ( test_op_layout );
     RUN_TEST ( test_outcome_flag_conditions );
     RUN_TEST ( test_outcome_jr_zero_offset );

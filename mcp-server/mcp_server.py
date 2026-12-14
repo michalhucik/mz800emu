@@ -4361,7 +4361,11 @@ async def emu_irq_inject(source: str = "manual", vector: NumInt = -1,
         source: short label for audit logs (default ``"manual"``).
         vector: IM2 vector byte (0-255), used as is (0 included, the
                 bus is not read); ``-1`` = use default ``intread_cb``
-                (typical for IM1 / unconnected).
+                (typical for IM1 / unconnected). An injection with a
+                vector acts as a separate virtual device: a pending Z80
+                PIO interrupt is not acknowledged and stays pending until
+                a later acceptance. With ``-1`` the vector comes from the
+                bus as for a hardware request (a pending PIO supplies it).
         expected_state_rev: perform the command only if the state
             revision still equals this value (``state_rev`` from
             ``emu_get_state`` / ``emu_state_observe``, only while paused);
@@ -4395,8 +4399,8 @@ async def emu_nmi_inject(expected_state_rev: NumInt | None = None,
     """Force a Z80 NMI (non-maskable interrupt).
 
     NMI is non-maskable: after the current instruction completes the
-    CPU jumps to 0x0066, copies IFF1 to IFF2 and clears IFF1. A
-    matching RETN restores IFF1.
+    CPU jumps to 0x0066 and clears IFF1; IFF2 keeps the interrupt enable
+    state from before the NMI and a matching RETN copies it back to IFF1.
 
     WARNING: Very destructive. NMI cannot be vetoed by software. Pause
     the emulator before injecting.

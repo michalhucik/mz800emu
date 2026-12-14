@@ -43,6 +43,7 @@
 #include "hw-generic/gdg/gdg.h" /* gdg_get_total_ticks(): čas načteného stavu pro ramlog */
 #include "debugger/trace/cputrack.h"
 #include "debugger/coverage/coverage.h"
+#include "debugger/coverage/coverage_hook.h"
 #endif
 
 
@@ -785,6 +786,8 @@ static void snapshot_after_components_loaded(void)
     /* Pokrytí kódu: načtení snapshotu (i rewind a seek přehrávání) je
      * nespojitost běhu; data se nemažou, jen se započte. */
     coverage_note_discontinuity();
+    /* Rozdělený řetěz prefixů DD/FD v načteném stavu (z80 im0_seq). */
+    coverage_hook_sync_cpu();
     /* cputrack v3: obnovené registry = synchronizační záznam (i u checkpointu
      * přehrávání mimo dbgapi). */
     cputrack_sync_check();

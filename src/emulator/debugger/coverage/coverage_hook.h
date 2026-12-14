@@ -89,6 +89,20 @@ void coverage_hook_on_instruction ( const st_MZARCH_INSN_INFO *insn );
 /** @brief CMT hack zasáhl během právě vykonávané instrukce (studená cesta). */
 void coverage_hook_note_cmt_trap ( void );
 
+/**
+ * @brief Převezme z jádra stav rozděleného řetězu prefixů po změně stavu CPU.
+ *
+ * Háček po instrukci zná prefix pokračování (cpu->im0_prefix při
+ * cpu->im0_seq == Z80_IM0_SEQ_MEM) jen z předchozího kroku. Po načtení
+ * snapshotu, které stav CPU nahradí, ho musí převzít znovu, jinak by první
+ * krok načteného stavu uprostřed řetězu dekódoval bez prefixu.
+ *
+ * @pre Emu vlákno, mimo instrukci, stav CPU už obnovený.
+ * @post Další krok se dekóduje s prefixem pokračování podle aktuálního
+ *       stavu jádra. Volat lze i při neaktivním pokrytí (jen zápis stavu).
+ */
+void coverage_hook_sync_cpu ( void );
+
 
 /** @brief Spuštění pokrytí z konfigurace (`[COVERAGE] mode`, `--coverage`). */
 typedef enum en_COVERAGE_CFG_MODE {

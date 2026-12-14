@@ -555,6 +555,109 @@ void test_im1_im2_unchanged(void)
     TEST_ASSERT_EQUAL_UINT8(Z80_IM0_SEQ_NONE, g_cpu->im0_seq);
 }
 
+/** @brief Nový výchozí stav uprostřed testu (další případ téhož testu). */
+static void reset_case(void)
+{
+    tearDown();
+    setUp();
+}
+
+/**
+ * @brief Přijetí ze sběrnice s frontou s, vrátí int_ack_im0_call.
+ *
+ * Kontroluje i int_ack_vector (první bajt), int_ack_im (0) a
+ * int_ack_explicit (false); přijetí musí skončit v prvním kroku.
+ */
+static bool ack_call_for(const uint8_t *s, int n)
+{
+    set_seq(s, n);
+    TEST_ASSERT_TRUE(accept_bus() > 0);
+    TEST_ASSERT_EQUAL_UINT8(Z80_IM0_SEQ_NONE, g_cpu->im0_seq);
+    TEST_ASSERT_EQUAL_HEX8(s[0], g_cpu->int_ack_vector);
+    TEST_ASSERT_EQUAL_UINT8(0, g_cpu->int_ack_im);
+    TEST_ASSERT_FALSE(g_cpu->int_ack_explicit);
+    return g_cpu->int_ack_im0_call;
+}
+
+/** @test int_ack_im0_call: RST a CALL i za ignorovaným prefixem ano. */
+void test_ack_call_rst_call_after_prefix(void)
+{
+    const uint8_t rst[] = { 0xC7 }, call[] = { 0xCD };
+    const uint8_t dd_rst[] = { 0xDD, 0xC7 }, fd_call[] = { 0xFD, 0xCD };
+    TEST_ASSERT_TRUE(ack_call_for(rst, 1));
+    reset_case();
+    TEST_ASSERT_TRUE(ack_call_for(call, 1));
+    /* Operandy z PC bez zvýšení: oba bajty z 2000h. */
+    TEST_ASSERT_EQUAL_HEX16(0x3434, g_cpu->pc);
+    reset_case();
+    TEST_ASSERT_TRUE(ack_call_for(dd_rst, 2));
+    TEST_ASSERT_EQUAL_HEX16(0x0000, g_cpu->pc);
+    TEST_ASSERT_EQUAL_HEX8(0x20, g_mem[0xEFFF]);
+    reset_case();
+    TEST_ASSERT_TRUE(ack_call_for(fd_call, 2));
+    TEST_ASSERT_EQUAL_HEX16(0x3434, g_cpu->pc);
+}
+
+/** @test int_ack_im0_call u CALL cc: jen provedené volání. */
+void test_ack_call_conditional(void)
+{
+    const uint8_t dd_callnz[] = { 0xDD, 0xC4 }, callnz[] = { 0xC4 };
+    g_cpu->af.l = 0x00;   /* Z = 0: CALL NZ se provede */
+    TEST_ASSERT_TRUE(ack_call_for(dd_callnz, 2));
+    TEST_ASSERT_EQUAL_HEX16(0xEFFE, g_cpu->sp);
+    reset_case();
+    g_cpu->af.l = 0x40;   /* Z = 1: neprovede se, nic se neuloží */
+    TEST_ASSERT_FALSE(ack_call_for(callnz, 1));
+    TEST_ASSERT_EQUAL_HEX16(0xF000, g_cpu->sp);
+}
+
+/** @test int_ack_im0_call: PUSH s hodnotou PC a NOP volání nejsou. */
+void test_ack_call_push_nop(void)
+{
+    const uint8_t push[] = { 0xDD, 0xC5 }, nop[] = { 0x00 };
+    g_cpu->bc.w = 0x2000;
+    TEST_ASSERT_FALSE(ack_call_for(push, 2));
+    TEST_ASSERT_EQUAL_HEX16(0xEFFE, g_cpu->sp);
+    reset_case();
+    TEST_ASSERT_FALSE(ack_call_for(nop, 1));
+}
+
+/** @test ED 56 / ED 5E z IM 0: int_ack_im zůstane 0, IM se změní, volání ne. */
+void test_ack_im_at_entry(void)
+{
+    const uint8_t im1[] = { 0xED, 0x56 }, im2[] = { 0xED, 0x5E };
+    TEST_ASSERT_FALSE(ack_call_for(im1, 2));
+    TEST_ASSERT_EQUAL_UINT8(1, g_cpu->im);
+    reset_case();
+    TEST_ASSERT_FALSE(ack_call_for(im2, 2));
+    TEST_ASSERT_EQUAL_UINT8(2, g_cpu->im);
+    TEST_ASSERT_EQUAL_HEX16(0xF000, g_cpu->sp);
+}
+
+/** @test Řetěz DD FD CD přes dva kroky: příznak nastaví až krok s CALL. */
+void test_ack_call_chain_sets_on_completion(void)
+{
+    const uint8_t s[] = { 0xDD, 0xFD, 0xCD };
+    set_seq(s, 3);
+    TEST_ASSERT_EQUAL_INT(6, accept_bus());
+    TEST_ASSERT_FALSE(g_cpu->int_ack_im0_call);
+    TEST_ASSERT_EQUAL_UINT8(Z80_IM0_SEQ_BUS, g_cpu->im0_seq);
+    z80_step(g_cpu);
+    TEST_ASSERT_EQUAL_UINT8(Z80_IM0_SEQ_NONE, g_cpu->im0_seq);
+    TEST_ASSERT_TRUE(g_cpu->int_ack_im0_call);
+    TEST_ASSERT_EQUAL_HEX16(0x3434, g_cpu->pc);
+}
+
+/** @test Explicitní vektor: int_ack_vector a int_ack_explicit. */
+void test_ack_explicit_vector(void)
+{
+    TEST_ASSERT_EQUAL_INT(13, accept_vec(0xEF));
+    TEST_ASSERT_EQUAL_HEX8(0xEF, g_cpu->int_ack_vector);
+    TEST_ASSERT_TRUE(g_cpu->int_ack_explicit);
+    TEST_ASSERT_TRUE(g_cpu->int_ack_im0_call);
+    TEST_ASSERT_EQUAL_INT(0, g_intread_calls);
+}
+
 
 int main(void)
 {
@@ -586,5 +689,11 @@ int main(void)
     RUN_TEST(test_ldir_repeat_moves_pc_back);
     RUN_TEST(test_two_instances);
     RUN_TEST(test_im1_im2_unchanged);
+    RUN_TEST(test_ack_call_rst_call_after_prefix);
+    RUN_TEST(test_ack_call_conditional);
+    RUN_TEST(test_ack_call_push_nop);
+    RUN_TEST(test_ack_im_at_entry);
+    RUN_TEST(test_ack_call_chain_sets_on_completion);
+    RUN_TEST(test_ack_explicit_vector);
     return UNITY_END();
 }

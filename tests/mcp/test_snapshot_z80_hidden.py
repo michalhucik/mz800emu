@@ -218,8 +218,8 @@ def case_ld_a_ir_rev(emu, snap, tmp):
     rev a bez něj), načte, znovu uloží a čte příznak z uloženého souboru.
     """
     with zipfile.ZipFile(snap) as z:
-        check(re.search(r"<rev[^>]*>4</rev>", z.read("cpu/z80.xml").decode("utf-8")) is not None,
-              "new snapshot has hidden_state rev 4")
+        check(re.search(r"<rev[^>]*>5</rev>", z.read("cpu/z80.xml").decode("utf-8")) is not None,
+              "new snapshot has hidden_state rev 5")
 
     def set_flag(text):
         return re.sub(r"(<ld_a_ir[^>]*>)[^<]*(</ld_a_ir>)", r"\1true\2", text)
@@ -227,7 +227,7 @@ def case_ld_a_ir_rev(emu, snap, tmp):
     def set_flag_old(text):
         return re.sub(r"\s*<rev[^>]*>[^<]*</rev>", "", set_flag(text))
 
-    for name, fn, want in (("rev 4", set_flag, True), ("no rev", set_flag_old, False)):
+    for name, fn, want in (("rev 5", set_flag, True), ("no rev", set_flag_old, False)):
         src = tmp / f"ldair-{name.replace(' ', '')}.mzs"
         out = tmp / f"ldair-{name.replace(' ', '')}-resaved.mzs"
         _edit_z80_xml(snap, src, fn)

@@ -1155,9 +1155,6 @@ static inline void mzarch_main_process_interrupt(void)
          * níže návratová adresa, kterou CPU uloží na zásobník a kam RETI
          * vrátí (při HALT adresa za HALT). */
         uint16_t pc_before_int = cpu->pc;
-        /* IM 0: rámec jen tehdy, když dodaná instrukce uložila návratovou
-         * adresu (RST, splněné CALL); viz níže. */
-        uint16_t sp_before_int = cpu->sp;
         uint16_t ret_before_int = (uint16_t)(cpu->pc + (cpu->halted ? 1 : 0));
         /* Záznam zápisů (ramlog): push návratové adresy při přijetí jde mimo
          * instrukci - zdroj INT_ACK / NMI_ACK, insn_pc = návratová adresa
@@ -1178,8 +1175,11 @@ static inline void mzarch_main_process_interrupt(void)
         { /* interrupt byl prijat */
             g_mzarch_main.int_ack_count++;
 
-            /* Potvrzení INTACK patří jen přijetí INT, NMI ho nemá. */
-            if (!is_nmi)
+            /* Potvrzení INTACK patří jen přijetí INT, NMI ho nemá. Žádost
+             * s vektorem z injekce debuggeru (z80_irq) je samostatné
+             * virtuální zařízení: čekající přerušení PIO nepotvrdí, to se
+             * přijme při dalším přijetí. */
+            if (!is_nmi && !cpu->int_ack_explicit)
                 pioz80_interrupt_ack();
 
 #ifdef MZ800EMU_CFG_DEBUGGER_ENABLED
@@ -1207,7 +1207,7 @@ static inline void mzarch_main_process_interrupt(void)
              * případě se hook nikdy nevolá, ačkoliv CPU dispatch reálně proběhl.
              *
              * vector_table_addr = (I << 8) | vector, kde vector je hodnota
-             * kterou CPU přečetl z datové sběrnice (cpu->int_vector). Pro PIOZ80
+             * kterou CPU použil (cpu->int_ack_vector). Pro PIOZ80
              * IRQ je to port->interrupt_vector, pro non-PIOZ80 je to "duch
              * sběrnice" (g_mzarch_main.regDBUS_latch = poslední byte na DBUS),
              * protože MZ-800 nemá zařízení dodávající vektor. Bit 0 se
@@ -1220,12 +1220,20 @@ static inline void mzarch_main_process_interrupt(void)
              *  - PIOZ80_PORT_A/B = vektor přišel z PIOZ80 daisy chain
              *  - CTC2 = INT pin tažený CTC2 (vector = duch sběrnice)
              *  - FDC = INT pin tažený FDC kontrolérem
-             *  - VECTOR_BUS_LATCH = jiný / neresolvable zdroj */
-            if (TEST_TRACE_INTLOG_DISPATCH && !is_nmi && cpu->im == 2) {
-                uint16_t vector_table_addr = (uint16_t)(((uint16_t)cpu->i << 8) | cpu->int_vector);
+             *  - VECTOR_BUS_LATCH = jiný / neresolvable zdroj
+             *  - INJECTED = vektor z injekce debuggeru (z80_irq) */
+            /* Vektor, IM a původ bere hook z výsledku přijetí v jádře
+             * (int_ack_*): cpu->int_vector a cpu->im mohla změnit nová
+             * žádost z callbacku, nebo instrukce dodaná v IM 0. */
+            bool pio_supplied = was_pioz80_pending && !cpu->int_ack_explicit;
+            if (TEST_TRACE_INTLOG_DISPATCH && !is_nmi && cpu->int_ack_im == 2) {
+                uint16_t vector_table_addr = (uint16_t)(((uint16_t)cpu->i << 8) | cpu->int_ack_vector);
                 uint16_t isr_addr = cpu->pc;
                 en_INTLOG_SOURCE_CHIP src;
-                if (was_pioz80_pending) {
+                if (cpu->int_ack_explicit) {
+                    /* Vektor z injekce debuggeru, sběrnice se nečetla. */
+                    src = INTLOG_CHIP_INJECTED;
+                } else if (pio_supplied) {
                     /* g_pioz80.interrupt_port_id po CPUBUS_INTACK obsahuje port,
                      * který byl vyhodnocen v pioz80_interrupt_ack_im2_cb. */
                     src = (g_pioz80.interrupt_port_id == PIOZ80_PORT_A)
@@ -1243,7 +1251,7 @@ static inline void mzarch_main_process_interrupt(void)
                 /* PIO_STATE IM2_JUMP - emit jen pokud PIOZ80 byl skutečným
                  * zdrojem dispatchu. Pro non-PIOZ80 IRQ by IM2_JUMP byl
                  * zavádějící ("PIOZ80 jumped" pro CTC IRQ). */
-                if (was_pioz80_pending) {
+                if (pio_supplied) {
                     uint32_t state = INTLOG_STATE_BIT_PIO_IM2_JUMP;
                     if (g_pioz80.interrupt & PIOZ80_INTERRUPT_INT_BIT) state |= INTLOG_STATE_BIT_PIO_READY;
                     if (g_pioz80.port[PIOZ80_PORT_A].icena == PIOZ80_ICENA_ENABLED
@@ -1268,14 +1276,14 @@ static inline void mzarch_main_process_interrupt(void)
             if ( !is_nmi && g_bptmap.per_type_active[ BPTMAP_IDX_IRQ ] ) {
                 uint16_t bp_vector_addr = 0;
                 uint16_t bp_isr_addr = cpu->pc;
-                if ( cpu->im == 2 ) {
-                    bp_vector_addr = (uint16_t) ( ( (uint16_t) cpu->i << 8 ) | cpu->int_vector );
+                if ( cpu->int_ack_im == 2 ) {
+                    bp_vector_addr = (uint16_t) ( ( (uint16_t) cpu->i << 8 ) | cpu->int_ack_vector );
                 };
-                /* V1.5.A8.5: int_vector_byte = raw cpu->int_vector
-                 * (= RST opcode v IM 0, vec byte v IM 2). */
-                breakpoints_enforce_irq ( mzarch_irq_mask_before, cpu->im,
+                /* V1.5.A8.5: int_vector_byte = vektor přijetí (= opkód
+                 * v IM 0, vec byte v IM 2), IM při vstupu do přijetí. */
+                breakpoints_enforce_irq ( mzarch_irq_mask_before, cpu->int_ack_im,
                                            bp_vector_addr, bp_isr_addr,
-                                           cpu->int_vector );
+                                           cpu->int_ack_vector );
             }
 
             /* Callstack push pro IRQ entry (Fáze 1C). Volá se po
@@ -1297,31 +1305,25 @@ static inline void mzarch_main_process_interrupt(void)
             {
                 uint16_t cs_isr_addr = cpu->pc;
                 uint16_t cs_im2_vec = 0;
-                if ( cpu->im == 2 ) {
-                    cs_im2_vec = (uint16_t) ( ( (uint16_t) cpu->i << 8 ) | cpu->int_vector );
+                if ( cpu->int_ack_im == 2 ) {
+                    cs_im2_vec = (uint16_t) ( ( (uint16_t) cpu->i << 8 ) | cpu->int_ack_vector );
                 }
                 /* IM 0 provede instrukci z vektoru: NOP, JP, PUSH nebo
                  * nedokončený řetěz prefixů žádné volání nevytvoří a rámec
-                 * by byl falešný. Rámec jen u RST nebo CALL (cpu->im0_vector
-                 * = první opkód přijetí), které uložily jedno slovo =
-                 * návratovou adresu (nesplněné CALL cc nic neuloží).
-                 * Samotná shoda slova na zásobníku nestačí: PUSH BC s BC
-                 * rovným PC by vypadal stejně. */
+                 * by byl falešný. Rámec jen když jádro ohlásí, že dodaná
+                 * instrukce uložila návratovou adresu (RST, CALL, provedené
+                 * CALL cc; int_ack_im0_call), i za ignorovaným prefixem
+                 * (DD C7). Podle bajtů ani podle zásobníku to rozhodnout
+                 * nejde: PUSH BC s BC rovným PC vypadá stejně. Řetěz prefixů
+                 * přes víc kroků rámec nedostane (instrukci dokončí až další
+                 * krok; se stálým bajtem zdroje na MZ se nedokončí). IM se
+                 * bere při vstupu: ED 56 / ED 5E ho změní. */
                 bool cs_frame = true;
-                if ( cpu->im == 0 ) {
-                    uint8_t op = cpu->im0_vector;
-                    bool is_call = ( ( op & 0xC7 ) == 0xC7 )     /* RST p */
-                                   || ( op == 0xCD )             /* CALL nn */
-                                   || ( ( op & 0xC7 ) == 0xC4 ); /* CALL cc,nn */
-                    uint16_t top = (uint16_t) ( memory_read_byte_no_se ( cpu->sp )
-                                   | ( memory_read_byte_no_se ( (uint16_t) ( cpu->sp + 1 ) ) << 8 ) );
-                    cs_frame = is_call
-                               && ( (uint16_t) ( sp_before_int - cpu->sp ) == 2 )
-                               && ( top == ret_before_int );
-                }
+                if ( cpu->int_ack_im == 0 )
+                    cs_frame = cpu->int_ack_im0_call;
                 if ( cs_frame )
                     callstack_on_irq_accept ( ret_before_int, pc_before_int,
-                                               cs_isr_addr, cpu->im, cs_im2_vec );
+                                               cs_isr_addr, cpu->int_ack_im, cs_im2_vec );
             }
 #endif
 

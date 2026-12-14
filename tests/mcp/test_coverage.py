@@ -22,7 +22,11 @@ Ověřuje:
   9  konfigurace: INI ``[COVERAGE] mode = DETAIL`` spustí sběr při startu,
      ``--coverage`` přebije INI, ``--coverage-save-on-exit`` zapíše CSV
      (relativně k adresáři procesu, ne ``--work-dir``), ``result.json``
-     má objekt ``coverage`` (bez dat ``null``).
+     má objekt ``coverage`` (bez dat ``null``);
+ 10  řetěz 65 prefixů DD před ``LD (IX+d),n``: jádro krok rozdělí
+     (úsek 65 prefixů, ``prefix_split``) a další krok pokračuje
+     s prefixem z předchozího kroku: jednotka na 3046h má délku 3
+     (``LD (IX+5),77h``), ne 2 (``LD (HL),n`` bez prefixu).
 
 Program z rešerše (debug-gaps research/09, sonda cov_probe.py) má
 očekávané hodnoty ověřené prototypem. Procesy izolované (dočasný
@@ -82,6 +86,8 @@ PROG_INT = bytes.fromhex(
     "FB" "210050"
     "71" "23" "7C" "E60F" "F650" "67" "0C" "18F5")
 ISR = bytes.fromhex("14" "FB" "ED4D")
+#: DI; LD IX,5000h; 65x DD (3005h); LD (IX+5),77h (3046h); JR $ (3049h).
+PROG_CHAIN = bytes.fromhex("F3" "DD210050") + bytes([0xDD] * 65) + bytes.fromhex("360577" "18FE")
 #: MZ-700 / MZ-1500: XOR A; JR NZ,+0; JR $.
 PROG_700 = bytes.fromhex("F3" "AF" "2000" "18FE")
 
@@ -166,6 +172,33 @@ def case_detail(emu):
     rows, _ = read_all(emu, ["pc", "key", "exec"], {"pc_from": 0x3037, "pc_to": 0x3037})
     check(sorted(rows) == [[0x3037, "3E01", 1], [0x3037, "3E05", 1]],
           f"full_bytes key: two versions of 3037h ({rows})")
+    emu.call("coverage_stop")
+
+
+def case_prefix_chain(emu):
+    """Scénář 10: řetěz 65 prefixů, úsek a pokračování s prefixem z předchozího kroku."""
+    cols = ["pc", "key", "exec", "flags", "len"]
+    load(emu, PROG_CHAIN)
+    emu.call("mem_write", {"addr": 0x5005, "data_hex": "00"})
+    emu.call("coverage_start", {"level": "detail", "reset": True})
+    emu.call("run_until_addr", {"addr": 0x3049})
+    emu.call("pause")
+    st = emu.call("coverage_status")
+    # Záznam fetch drží jen DEBUGGER_MAX_INSTR_BYTES (4) bajty: úsek 65 prefixů
+    # dočte zbytek z paměti (fetch_fallback 1), pokračování na 3046h ne.
+    check(st["dropped"] == 0 and st["fetch_fallback"] == 1,
+          f"prefix chain: only the 65-byte step reads past the fetch record ({st})")
+    rows, _ = read_all(emu, cols, {"pc_from": 0x3005, "pc_to": 0x3048})
+    u = {r[0]: r for r in rows}
+    seg = u.get(0x3005)
+    check(seg is not None and seg[4] == 65 and "prefix_split" in seg[3],
+          f"first step: 65 prefixes, prefix_split ({seg})")
+    cont = u.get(0x3046)
+    check(cont is not None and cont[1] == "36" and cont[4] == 3 and "prefix_split" in cont[3],
+          f"continuation: LD (IX+5),n is 3 bytes with the prefix of the previous step ({cont})")
+    check(sorted(u) == [0x3005, 0x3046], f"no other unit inside the chain ({sorted(u)})")
+    mem = base64.b64decode(emu.call("mem_read", {"addr": 0x5005, "len": 1})["data_b64"])
+    check(mem == b"\x77", f"LD (IX+5),77h executed ({mem.hex()})")
     emu.call("coverage_stop")
 
 
@@ -352,6 +385,7 @@ def main():
         try:
             case_branch(emu)
             case_detail(emu)
+            case_prefix_chain(emu)
             case_capacity(emu)
             case_int_entry(emu)
             case_paging(emu)

@@ -34,6 +34,32 @@ G_STATIC_ASSERT ( RAMLOG_SPACE_RAM == 0 && RAMLOG_SPACE_VRAM == 1 && RAMLOG_SPAC
 int g_coverage_need_fetch = 0;
 uint16_t g_coverage_pending_flags = 0;
 
+/**
+ * Prefix, s nímž další krok pokračuje rozděleným řetězem prefixů (0 = žádný).
+ * Háček běží až po kroku, stav jádra před krokem si proto drží sám: po
+ * každém kroku a po načtení stavu převezme cpu->im0_prefix, je-li
+ * cpu->im0_seq == Z80_IM0_SEQ_MEM (ch_sync_cpu()).
+ */
+static uint8_t s_ch_cont_prefix = 0;
+/** PC, na kterém pokračování začíná; jinde (kroky mimo háček, zásah do PC) se prefix nepoužije. */
+static uint16_t s_ch_cont_pc = 0;
+
+
+/**
+ * @brief Převezme z jádra prefix pokračování pro další krok.
+ * @pre Emu vlákno, mimo instrukci.
+ */
+static void ch_sync_cpu ( void )
+{
+    const z80_t *cpu = g_mzarch_main.cpu;
+    if ( cpu && cpu->im0_seq == Z80_IM0_SEQ_MEM ) {
+        s_ch_cont_prefix = cpu->im0_prefix;
+        s_ch_cont_pc = cpu->pc;
+    } else {
+        s_ch_cont_prefix = 0;
+    };
+}
+
 
 /** @brief Kontext čtení bajtů kroku. */
 typedef struct st_CH_READ {
@@ -172,6 +198,7 @@ static void ch_apply ( void )
 
 bool coverage_hook_start ( const st_COVERAGE_CONFIG *cfg, bool reset )
 {
+    ch_sync_cpu ( );
     bool ok = coverage_start ( cfg, reset );
     ch_apply ( );
     return ok;
@@ -197,6 +224,7 @@ void coverage_hook_on_instruction ( const st_MZARCH_INSN_INFO *insn )
         .halted = cpu->halted,
         .flags = g_coverage_pending_flags,
         .read_ctx = &ctx,
+        .cont_prefix = ( s_ch_cont_prefix && insn->pc == s_ch_cont_pc ) ? s_ch_cont_prefix : 0,
     };
     g_coverage_pending_flags = 0;
     if ( g_coverage_need_fetch ) {
@@ -207,6 +235,13 @@ void coverage_hook_on_instruction ( const st_MZARCH_INSN_INFO *insn )
         s.read = ch_read_mem;
     };
     coverage_on_step ( &s );
+    ch_sync_cpu ( );
+}
+
+
+void coverage_hook_sync_cpu ( void )
+{
+    ch_sync_cpu ( );
 }
 
 

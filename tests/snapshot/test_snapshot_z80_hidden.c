@@ -127,6 +127,16 @@ void test_z80_hidden_roundtrip_clear(void)
     roundtrip(&s_defaults, &dirty);
 }
 
+/* Rozdělený dlouhý řetěz prefixů z paměti (im0_seq 3, rev 5) s posledním
+ * prefixem DDh se po načtení obnoví. */
+void test_z80_hidden_roundtrip_mem_prefix(void)
+{
+    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
+    const st_HIDDEN saved = { 0x0042, 0x00, false, false, false, 0x00, false, false,
+                             Z80_IM0_SEQ_MEM, 0x00, 0xDD, 4242u };
+    roundtrip(&saved, &s_defaults);
+}
+
 /* === MAIN === */
 
 int main(int argc, char *argv[])
@@ -138,6 +148,7 @@ int main(int argc, char *argv[])
 
     RUN_TEST(test_z80_hidden_roundtrip_set);
     RUN_TEST(test_z80_hidden_roundtrip_clear);
+    RUN_TEST(test_z80_hidden_roundtrip_mem_prefix);
 
     int result = UNITY_END();
     mztest_teardown();

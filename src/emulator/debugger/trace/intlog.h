@@ -74,6 +74,9 @@ typedef enum en_INTLOG_SOURCE_CHIP
     INTLOG_CHIP_VECTOR_BUS_LATCH = 23, /**< IM 2 vector source = bus latch / žádný chip
                                             nedodal vector (CPU vzal záznam (I:duch sběrnice)).
                                             Typicky když IRQ patří chipu bez intread_cb. */
+    INTLOG_CHIP_INJECTED = 24,        /**< IM 2 vektor dodala injekce debuggeru (MCP irq_inject
+                                            s vektorem, z80_irq); žádný chip ani sběrnice ho
+                                            nedodal a čekající PIOZ80 se nepotvrdil. */
 } en_INTLOG_SOURCE_CHIP;
 
 typedef enum en_INTLOG_EDGE

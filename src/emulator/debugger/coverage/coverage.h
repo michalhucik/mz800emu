@@ -100,7 +100,7 @@ typedef enum en_COVERAGE_KEY {
 #define COVERAGE_F_SATURATED      0x0020u /**< Některý čítač jednotky dosáhl 0xFFFFFFFF. */
 #define COVERAGE_F_HALT           0x0040u /**< Instrukce HALT. */
 #define COVERAGE_F_CELL_BUS       0x0080u /**< Buňka není fyzická (grafická VRAM, mapované porty): offset = CPU adresa. */
-#define COVERAGE_F_PREFIX_SPLIT   0x0100u /**< Krok jen z 64 prefixů DD/FD (jádro řetěz rozdělilo). */
+#define COVERAGE_F_PREFIX_SPLIT   0x0100u /**< Krok z řetězu prefixů DD/FD, který jádro rozdělilo (65 a víc prefixů): úsek jen z prefixů, nebo pokračování s prefixem z předchozího kroku. */
 #define COVERAGE_F_KEY_TRUNCATED  0x0200u /**< Opkód nebo krok delší než 4 bajty, klíč obsahuje jen první 4. */
 /** @} */
 
@@ -177,6 +177,7 @@ typedef struct st_COVERAGE_STEP {
     coverage_decode_read_fn read; /**< Čtení bajtů kroku. */
     void *read_ctx;               /**< Kontext pro `read`. */
     bool *fallback;               /**< Výstup čtení: bajt mimo záznam fetch (smí být NULL). */
+    uint8_t cont_prefix;          /**< 0, nebo 0DDh / 0FDh: krok pokračuje rozděleným řetězem prefixů s tímto prefixem (cpu->im0_prefix před krokem, coverage_decode_cont()). */
 } st_COVERAGE_STEP;
 
 

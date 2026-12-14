@@ -9086,13 +9086,14 @@ void dbgapi_emu_dispatch(st_DBGAPI_CMDRQ *rq)
             z80_t *cpu = g_mzarch_main.cpu;
             p->im       = cpu->im;
             p->i_reg    = cpu->i;
-            p->last_vec = cpu->int_vector;
+            /* Vektor posledního přijetí INT (nemění ho čekající žádost). */
+            p->last_vec = cpu->int_ack_vector;
             if ( cpu->im == 2 )
             {
                 p->available = 1;
                 p->isr_addr  =
                     (uint16_t) ( ( (uint16_t) cpu->i << 8 )
-                                 | (uint16_t) cpu->int_vector );
+                                 | (uint16_t) cpu->int_ack_vector );
                 /* Čteme cílovou adresu vektoru z paměti (= 2 bajty LE).
                  * Použijeme debugger_memory_read_byte - bez side effects. */
                 uint8_t lo = debugger_memory_read_byte ( p->isr_addr );

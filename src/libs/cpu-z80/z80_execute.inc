@@ -1,7 +1,7 @@
 /*
- * SDÍLENÉ TĚLO EMULAČNÍ SMYČKY Z80 - dva překlady z jednoho zdroje.
+ * SDÍLENÉ TĚLO EMULAČNÍ SMYČKY Z80 - čtyři překlady z jednoho zdroje.
  *
- * Tento soubor se v z80.c includuje DVAKRÁT (varianta A návrhu A4):
+ * Tento soubor se v z80.c includuje ČTYŘIKRÁT (varianta A návrhu A4):
  *
  *   1) Z80_DIRECT_REGS=0 -> z80_execute_batch() (původní "batch" jádro):
  *      hlavní registry (A,F,B,C,D,E,H,L,PC,SP,WZ,R,Q) jsou lokální proměnné
@@ -20,10 +20,21 @@
  *      instrukce dodaná v IM 0 (viz níže "Instrukce z IM 0"). Volá ji jen
  *      přijetí INT v IM 0 a pokračování nedokončeného přijetí (im0_seq).
  *
+ *   4) Z80_DIRECT_REGS=1, Z80_MEM_CONT=1 -> z80_execute_memcont(): dokončí
+ *      dlouhý řetěz prefixů DD/FD z paměti, který předchozí krok rozdělil
+ *      (cpu->im0_seq = Z80_IM0_SEQ_MEM). Na vstupu místo kontroly přerušení
+ *      a výběru opkódu skočí rovnou na obsluhu bajtu za prefixem
+ *      cpu->im0_prefix; dál se chová jako per-step jádro. Samostatná
+ *      varianta proto, aby per-step jádro nemělo ve vstupu test navíc
+ *      (změřeno: test ve vstupu z80_execute_step zpomalil z80_step asi
+ *      o 10 %).
+ *
  * Parametrizace:
  *   Z80_EXEC_FN     - jméno generované funkce (z80_execute_batch / _step / _im0)
  *   Z80_DIRECT_REGS - 0 = cache, 1 = registry přímo v cpu->
  *   Z80_IM0_FETCH   - 1 = bajty instrukce podle IM 0 (nedefinováno = 0)
+ *   Z80_MEM_CONT    - 1 = vstup pokračuje řetězem prefixů z paměti
+ *                     (nedefinováno = 0)
  *
  * Instrukce z IM 0 (Z80_IM0_FETCH=1), změřeno na MZ-800 (emu-experiments
  * z80-redcode/hwtest/README-im0.md, 2026-12-13):
@@ -39,8 +50,9 @@
  *     skončí za prefixem a cpu->im0_seq zůstane nastavený, další krok
  *     pokračuje opět bajtem ze zdroje;
  *   - post_step ani přijetí přerušení se uvnitř nevolají (instrukce je
- *     součást přijetí); háčky FIRE_CALL a RST_HOOK mlčí (místo volání
- *     rPC - 3 neexistuje), rámec callstacku řeší hostitel.
+ *     součást přijetí); háčky FIRE_CALL a RST_HOOK callbacky nevolají
+ *     (místo volání rPC - 3 neexistuje), jen nastaví cpu->int_ack_im0_call;
+ *     rámec callstacku podle něj řeší hostitel.
  * Funkce má místo target_cycles parametr first_op: bajt z cyklu potvrzení
  * (0 až 255, R už přičetlo přijetí), nebo -1 = pokračování, opkód se
  * načte ze zdroje. Vrací T-stavy instrukce včetně čekacích taktů a
@@ -74,6 +86,9 @@ int Z80_EXEC_FN(z80_t *cpu, int first_op) {
     int im0_wait = 0;
     /* Řetěz DD/FD ze zdroje pokračuje dalším krokem. */
     bool im0_more = false;
+#elif Z80_MEM_CONT
+/* Pokračování řetězu prefixů: mimo rychlou cestu, proto bez HOT. */
+int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
 #else
 HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
 #endif
@@ -356,8 +371,12 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
      * Hot path: jediný NULL ptr check (~0 cycles při call_cb == NULL).
      */
 #if Z80_IM0_FETCH
-/* IM 0: místo volání rPC - 3 neexistuje, volání ohlásí hostitel. */
-#define FIRE_CALL(target_addr) do { (void)(target_addr); } while(0)
+/* IM 0: místo volání rPC - 3 neexistuje, volání ohlásí hostitel podle
+ * příznaku int_ack_im0_call (instrukce uloží návratovou adresu). */
+#define FIRE_CALL(target_addr) do { \
+    (void)(target_addr); \
+    cpu->int_ack_im0_call = true; \
+} while(0)
 #else
 #define FIRE_CALL(target_addr) do { \
     if (cpu->call_cb) { \
@@ -746,6 +765,24 @@ HOT int Z80_EXEC_FN(z80_t *cpu, int target_cycles) {
     }
     DISPATCH();
 #else
+#if Z80_MEM_CONT && USE_COMPUTED_GOTO
+    /* Pokračování řetězu prefixů z paměti (cpu->im0_seq = Z80_IM0_SEQ_MEM,
+     * strop DDFD_CHAIN_MAX v DDFD_IGNORED); volá jen z80_execute_cont.
+     * Prefix cpu->im0_prefix je přečtený (M1, R) i započtený v předchozím
+     * kroku: cycles_executed začíná na -4, protože obsluhy instrukcí za
+     * prefixem jeho 4 T přičítají (last_sync zůstává 0, takže se do
+     * cpu->cycles dostane jen čas po prefixu). Instrukce je pořád táž,
+     * proto bez přijetí přerušení na vstupu a bez mazání ei_delay a ld_a_ir
+     * (smazal je vstup předchozího kroku). */
+    {
+        uint8_t _op = cpu->im0_prefix;
+        cpu->im0_prefix = 0;
+        cpu->im0_seq = Z80_IM0_SEQ_NONE;
+        cycles_executed = -4;
+        cpu->op_tstate = 0;
+        goto *base_dispatch[_op];
+    }
+#endif
     /* Vstupní bod: počáteční interrupt check a start dispatch */
     if (!cpu->external_int_handling) {
         if (cpu->nmi_pending || (cpu->iff1 && !cpu->ei_delay)) {
@@ -1311,8 +1348,9 @@ check_interrupts:
      * sjednocení lokální cache s cpu->pc na dobu callbacku.
      */
 #if Z80_IM0_FETCH
-/* RST z IM 0 není RST z programu; přijetí ohlásí hostitel. */
-#define RST_HOOK(_evt) do { } while (0)
+/* RST z IM 0 není RST z programu; přijetí ohlásí hostitel podle příznaku
+ * int_ack_im0_call (RST uloží návratovou adresu). */
+#define RST_HOOK(_evt) do { cpu->int_ack_im0_call = true; } while (0)
 #else
 #define RST_HOOK(_evt) do { \
     if (cpu->cpu_ctrl_event_cb) { \
@@ -2113,9 +2151,14 @@ check_interrupts:
      * cpu/z80/07-interrupts.md "Po DD a FD prefixu").
      *
      * Řetěz prefixů má v jednom kroku strop DDFD_CHAIN_MAX, aby paměť plná
-     * DDh/FDh nezacyklila krok navždy. Po stropu se krok rozdělí: bajt se
-     * vrátí (rPC--), R za něj se odečte (DISPATCH ho přičte znovu) a krok
-     * skončí za prefixem; ten jeden bajt se tedy načte dvakrát.
+     * DDh/FDh nezacyklila krok navždy. Po stropu se krok rozdělí: krok
+     * skončí za prefixem, který právě přečetl (jeho M1 i 4 T patří tomuto
+     * kroku), bez post_step a bez přijetí přerušení. Prefix čeká
+     * v cpu->im0_prefix s cpu->im0_seq = Z80_IM0_SEQ_MEM a příští krok
+     * (z80_execute_cont) pokračuje bajtem za ním. Hranice instrukce tak
+     * zůstane jediná jako na čipu, kde se INT ani NMI uvnitř řetězu
+     * nepřijme. Dřív se bajt vrátil (rPC--) a četl dvakrát a mezi kroky
+     * se smělo přijmout přerušení.
      *
      * Registr Q se za prefixem nuluje (prefix příznaky nezapisuje), takže
      * SCF/CCF za osamoceným prefixem vidí Q = 0 bez ohledu na instrukci před
@@ -2150,10 +2193,16 @@ check_interrupts:
 #define DDFD_IGNORED(op) do { \
     if ((op) == 0xDD || (op) == 0xFD) { \
         if (++ddfd_chain >= DDFD_CHAIN_MAX) { \
+            /* Strop: krok skončí za tímto prefixem (přečten i se svým M1, \
+             * proto 4 + 4 T) bez post_step a bez přijetí přerušení; \
+             * instrukce pokračuje příštím krokem (Z80_IM0_SEQ_MEM). */ \
             ddfd_chain = 0; \
-            rPC--; \
-            rR = (rR & 0x80) | ((rR - 1) & 0x7F); \
-            NEXT(4); \
+            cpu->im0_prefix = (uint8_t)(op); \
+            cpu->im0_seq = Z80_IM0_SEQ_MEM; \
+            rQ = 0; \
+            cycles_executed += 8 + cpu->wait_cycles; \
+            cpu->wait_cycles = 0; \
+            goto done; \
         } \
         cycles_executed += 4; \
         rQ = 0; \
@@ -2166,7 +2215,10 @@ check_interrupts:
 } while(0)
 #else
     /* Bez computed goto nejde skočit na obsluhu opkódu: krok se rozdělí
-     * jako po stropu řetězu (bajt se načte dvakrát, R se nezdvojí). */
+     * za každým prefixem vrácením bajtu (načte se dvakrát, R se nezdvojí,
+     * mezi kroky se smí přijmout přerušení). Pokračování přes
+     * Z80_IM0_SEQ_MEM tu není; celá varianta bez computed goto je jen
+     * nedokončený zástupce (viz dispatch_switch), GCC a clang ji nepoužijí. */
 #define DDFD_IGNORED(op) do { \
     (void)(op); \
     rPC--; \

@@ -1110,6 +1110,11 @@ Force maskable IRQ. Args:
 - `vector` (int, -1 or 0..255) - IM2 vector, used as is (0 included);
   `-1` uses the chip's default vector callback
 
+An injection with a vector acts as a separate virtual device: a pending
+Z80 PIO interrupt is not acknowledged, it stays pending and is accepted
+at a later acceptance. Without a vector (`-1`) the vector is read from the
+bus as for a device request (a pending PIO supplies it and is acknowledged).
+
 The actual acceptance depends on IFF1 (= when `DI`, the IRQ is
 latched and accepted on the next `EI`). Returns
 `{"injected": true, "source": "...", "vector_used": <int|null>}`.

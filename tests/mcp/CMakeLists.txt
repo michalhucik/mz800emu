@@ -1440,7 +1440,7 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # Pokrytí kódu (coverage) přes MCP: stavy větví všech druhů podmíněných
-    # instrukcí, úroveň detail (samomodifikace, DD 00, kapacita), vstup do
+    # instrukcí, úroveň detail (samomodifikace, DD 00, kapacita, řetěz 65 prefixů), vstup do
     # obsluhy přerušení, stránkování a kurzor, export JSON a CSV, bitová
     # shoda se zapnutým pokrytím, MZ-700 a MZ-1500 (pokud binárky existují).
     add_test(

@@ -1076,6 +1076,11 @@ Force maskable IRQ. Argumenty:
 - `vector` (int, -1 nebo 0..255) - IM2 vektor, použije se přímo (i 0);
   `-1` použije default vektor z chipu
 
+Injekce s vektorem se chová jako samostatné virtuální zařízení: čekající
+přerušení Z80 PIO nepotvrdí, to dál čeká a přijme se při dalším přijetí.
+Bez vektoru (`-1`) se vektor čte ze sběrnice jako u žádosti zařízení
+(čekající PIO ho dodá a potvrdí se).
+
 Skutečné přijetí IRQ závisí na IFF1 (= pokud `DI`, IRQ se zapamatuje
 a vykoná se po nejbližším `EI`). Vrací
 `{"injected": true, "source": "...", "vector_used": <int|null>}`.

@@ -69,6 +69,7 @@ binární dump soubory).
 | `21` | `INTLOG_CHIP_PIOZ80_PORT_A` | PIOZ80 Port A jako celek (pro `IRQ_ACK_IM2` source = "vektor přišel z Portu A") |
 | `22` | `INTLOG_CHIP_PIOZ80_PORT_B` | PIOZ80 Port B jako celek (pro `IRQ_ACK_IM2` source = "vektor přišel z Portu B") |
 | `23` | `INTLOG_CHIP_VECTOR_BUS_LATCH` | IM 2 vector source = bus latch / žádný chip nedodal vector. Pro `IRQ_ACK_IM2` events kdy PIOZ80 nebyl ve stavu PENDING a žádný známý chip (CTC2, FDC) nedrží INT pin. CPU v takovém případě přečte poslední bajt na datové sběrnici a vezme záznam `(I << 8) \| tento bajt`. |
+| `24` | `INTLOG_CHIP_INJECTED` | IM 2 vektor dodala injekce z debuggeru (MCP `irq_inject` s vektorem). Sběrnice se nečte a čekající přerušení PIOZ80 zůstane čekat. |
 
 ### Pole source_pin
 
@@ -146,6 +147,7 @@ isr_addr = (state_bits >> 16) & 0xFFFF
   vektor nedodá nikdo, CPU přečte poslední bajt na datové sběrnici)
 - `19` = `FDC` (FDC stáhl INT, vektor = poslední bajt na sběrnici)
 - `23` = `VECTOR_BUS_LATCH` (jiný / neresolutable zdroj, vektor = poslední bajt na sběrnici)
+- `24` = `INJECTED` (vektor z injekce debuggeru, MCP `irq_inject` s vektorem)
 
 `source_pin` = 0, `edge` = `NONE`.
 
@@ -238,7 +240,7 @@ from pathlib import Path
 
 CHIP_NAMES = {0: "NONE", 1: "CTC2", 2: "PIOZ80", 19: "FDC", 20: "CPU",
               21: "PIOZ80_PORT_A", 22: "PIOZ80_PORT_B",
-              23: "VECTOR_BUS_LATCH"}
+              23: "VECTOR_BUS_LATCH", 24: "INJECTED"}
 EVENT_CLASS_NAMES = {0: "PIN_EDGE", 1: "CPU_INT_STATE",
                      2: "PIO_STATE", 3: "IRQ_ACK_IM2"}
 

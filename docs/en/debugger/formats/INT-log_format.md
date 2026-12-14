@@ -69,6 +69,7 @@ dump files).
 | `21` | `INTLOG_CHIP_PIOZ80_PORT_A` | PIOZ80 Port A as a whole (for `IRQ_ACK_IM2` source = "vector came from Port A") |
 | `22` | `INTLOG_CHIP_PIOZ80_PORT_B` | PIOZ80 Port B as a whole (for `IRQ_ACK_IM2` source = "vector came from Port B") |
 | `23` | `INTLOG_CHIP_VECTOR_BUS_LATCH` | IM 2 vector source = bus latch / no chip supplied a vector. For `IRQ_ACK_IM2` events where PIOZ80 was not in PENDING state and no known chip (CTC2, FDC) holds the INT pin. In that case the CPU reads the last byte left on the data bus and takes entry `(I << 8) \| that byte`. |
+| `24` | `INTLOG_CHIP_INJECTED` | IM 2 vector supplied by a debugger injection (MCP `irq_inject` with a vector). The bus is not read and a pending PIOZ80 interrupt stays pending. |
 
 ### Field source_pin
 
@@ -148,6 +149,7 @@ isr_addr = (state_bits >> 16) & 0xFFFF
   nobody supplies the vector, the CPU reads the last byte on the data bus)
 - `19` = `FDC` (FDC pulled INT, vector = last byte on the bus)
 - `23` = `VECTOR_BUS_LATCH` (other / unresolvable source, vector = last byte on the bus)
+- `24` = `INJECTED` (vector from a debugger injection, MCP `irq_inject` with a vector)
 
 `source_pin` = 0, `edge` = `NONE`.
 
@@ -244,7 +246,7 @@ from pathlib import Path
 
 CHIP_NAMES = {0: "NONE", 1: "CTC2", 2: "PIOZ80", 19: "FDC", 20: "CPU",
               21: "PIOZ80_PORT_A", 22: "PIOZ80_PORT_B",
-              23: "VECTOR_BUS_LATCH"}
+              23: "VECTOR_BUS_LATCH", 24: "INJECTED"}
 EVENT_CLASS_NAMES = {0: "PIN_EDGE", 1: "CPU_INT_STATE",
                      2: "PIO_STATE", 3: "IRQ_ACK_IM2"}
 

@@ -146,6 +146,7 @@ static const char *decode_int_source ( uint8_t src )
         case INTLOG_CHIP_PIOZ80_PORT_A:    return "PIOZ80_PA";
         case INTLOG_CHIP_PIOZ80_PORT_B:    return "PIOZ80_PB";
         case INTLOG_CHIP_VECTOR_BUS_LATCH: return "BUS_LATCH";
+        case INTLOG_CHIP_INJECTED:         return "INJECTED";
         default:                           return NULL;
     }
 }
@@ -1108,6 +1109,8 @@ void eventlog_decode_subtype_short ( uint8_t category, uint8_t subtype,
                     sub_copy ( buf, buf_len, "CTC2" ); return;
                 case INTLOG_CHIP_VECTOR_BUS_LATCH:
                     sub_copy ( buf, buf_len, "BUSLAT" ); return;
+                case INTLOG_CHIP_INJECTED:
+                    sub_copy ( buf, buf_len, "INJECT" ); return;
             }
             break;
 
@@ -1348,6 +1351,8 @@ void eventlog_decode_subtype_full ( uint8_t category, uint8_t subtype,
                     sub_copy ( buf, buf_len, "IM 2 IRQ ack from CTC2" ); return;
                 case INTLOG_CHIP_VECTOR_BUS_LATCH:
                     sub_copy ( buf, buf_len, "IM 2 IRQ ack via floating bus latch" ); return;
+                case INTLOG_CHIP_INJECTED:
+                    sub_copy ( buf, buf_len, "IM 2 IRQ ack with injected vector" ); return;
             }
             break;
 

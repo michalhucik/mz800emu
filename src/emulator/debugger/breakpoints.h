@@ -1313,7 +1313,7 @@ struct st_BP_ACTION;
      * (= (I << 8) | vec) a isr_addr (= cpu->pc po jumpu).
      * Tím získáme možnost filtrovat per IM2 slot nebo per ISR target.
      *
-     * V1.5.A8.5: přidán int_vector_byte parameter (= raw cpu->int_vector
+     * V1.5.A8.5: přidán int_vector_byte parameter (= vektor přijetí cpu->int_ack_vector,
      * byte na bus při INTACK) a IM mode discriminator (im0/im1/im2_enabled
      * + im0_rst_mask). int_vector_byte je v IM 0 RST opcode (např. 0xCF
      * pro RST 08); v IM 2 = vec ze kterého se počítá vector_addr.
@@ -1328,10 +1328,10 @@ struct st_BP_ACTION;
      * nemaskuje); bit 0 lze vynechat režimem MASK s maskou 0xFFFE.
      *
      * @param raised          INT bus mask před dispatch.
-     * @param im_mode         Z80 IM mode (0/1/2) v okamžiku dispatchu.
+     * @param im_mode         Z80 IM mode (0/1/2) při vstupu do přijetí (cpu->int_ack_im).
      * @param vector_addr     IM2 vector table address (jen pro IM 2; jinak 0).
      * @param isr_addr        ISR jump target po dispatch (= cpu->pc).
-     * @param int_vector_byte Raw cpu->int_vector byte (RST opcode v IM 0).
+     * @param int_vector_byte Vektor přijetí cpu->int_ack_vector (opkód v IM 0).
      */
     extern void breakpoints_enforce_irq ( uint8_t raised, uint8_t im_mode,
                                            uint16_t vector_addr, uint16_t isr_addr,

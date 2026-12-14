@@ -126,9 +126,11 @@ size_t state_hash_cpu_bytes(unsigned char *out)
      * (int_pending && int_vector != 0), prakticky jen z80_irq(cpu, 0x00).
      * Ve stavech, které starší jádro umělo vytvořit, je bit 0, takže otisky
      * starších záznamů .mzr zůstanou platné, a otisk přitom stav rozliší.
-     * Bity 2 a 3: im0_seq (nedokončené přijetí v IM 0, z80_im0_seq_t);
+     * Bity 2 a 3: im0_seq (nedokončené přijetí v IM 0, z80_im0_seq_t, nebo
+     * rozdělený dlouhý řetěz prefixů z paměti, hodnota 3);
      * starší jádro ho nemělo, tedy 0. Bity 4 a 5: prefix řetězu IM 0, který
-     * předchozí krok už přečetl (im0_prefix). Bit 6: zdroj řetězu im0_vector
+     * předchozí krok už přečetl (im0_prefix; u hodnoty 3 poslední prefix z
+     * paměti). Bit 6: zdroj řetězu im0_vector
      * se liší od int_vector (nová žádost během řetězu); hodnota pak jde do
      * 39. bajtu. Starší jádro bralo zdroj z int_vector, takže jeho stavy mají
      * bit 6 nulový a otisk délky 38. */
