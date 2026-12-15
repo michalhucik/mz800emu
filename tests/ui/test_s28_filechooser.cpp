@@ -12,7 +12,8 @@
  * - igfd: GetSelectionOrdered() vrací výběr v pořadí klikání, odebrání
  *   a nové přidání souboru ho zařadí na konec, rozsah (Shift) a Ctrl+A
  *   v pořadí, jak dialog soubory zobrazuje; GetSelection() zůstává podle
- *   jména;
+ *   jména; pole File Name po odznačení nese jméno zbylého souboru (bez
+ *   výběru je prázdné) a změna složky výběr smaže;
  * - obal dialogu (baseui_filechooser): otevření jednoho souboru beze změny
  *   (countSelectionMax 1, selected_paths NULL), otevření více souborů
  *   (countSelectionMax 0, selected_paths v pořadí výběru, první položka
@@ -313,6 +314,63 @@ void test_s28_igfd_deselect_reselect(void)
 }
 
 /*
+ * Pole File Name po Ctrl+kliku na vybraný soubor: jméno zbylého (ne odebraného), bez výběru prázdné.
+ */
+void test_s28_igfd_deselect_name_field(void)
+{
+    IGFD::FileDialog d;
+    s28_open(&d, 0);
+    s28_click(&d, "a.mzf", false, false);
+    s28_click(&d, "b.mzf", true, false);
+    s28_click(&d, "b.mzf", true, false);
+    TEST_ASSERT_EQUAL_STRING("a.mzf", s28_names(d.GetSelectionOrdered()).c_str());
+    TEST_ASSERT_EQUAL_STRING("a.mzf", s28_internal(&d).fileManager.fileNameBuffer);
+    s28_click(&d, "a.mzf", true, false);
+    TEST_ASSERT_TRUE(d.GetSelectionOrdered().empty());
+    TEST_ASSERT_EQUAL_STRING("", s28_internal(&d).fileManager.fileNameBuffer);
+    d.Close();
+}
+
+/*
+ * Změna složky smaže výběr: v nové složce je soubor stejného jména (a.mzf), ale vybraný není.
+ */
+void test_s28_igfd_folder_change_clears_selection(void)
+{
+    char *sub = s28_path("sub");
+    char *sub_a = g_build_filename(sub, "a.mzf", NULL);
+    TEST_ASSERT_EQUAL_INT(0, g_mkdir(sub, 0777));
+    TEST_ASSERT_TRUE(g_file_set_contents(sub_a, "y", 1, NULL));
+
+    IGFD::FileDialog d;
+    s28_open(&d, 0);
+    s28_click(&d, "b.mzf", false, false);
+    s28_click(&d, "a.mzf", true, false);
+    IGFD::FileManager &fm = s28_internal(&d).fileManager;
+    ImGui::NewFrame();
+    s28_draw(&d);
+    fm.SetCurrentPath(sub);
+    fm.OpenCurrentPath(s28_internal(&d));
+    ImGui::EndFrame();
+    s28_frame(&d);
+    size_t files = s28_files(&d).size();
+    std::string ordered = s28_names(d.GetSelectionOrdered());
+    std::string by_name = s28_selection_by_name(&d);
+    s28_click(&d, "a.mzf", true, false);
+    std::vector<std::string> picked = d.GetSelectionOrdered();
+    d.Close();
+    g_remove(sub_a);
+    g_rmdir(sub);
+
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(1, (unsigned)files, "the dialog lists sub/a.mzf");
+    TEST_ASSERT_EQUAL_STRING("", ordered.c_str());
+    TEST_ASSERT_EQUAL_STRING("", by_name.c_str());
+    TEST_ASSERT_EQUAL_UINT(1, (unsigned)picked.size());
+    TEST_ASSERT_EQUAL_STRING(sub_a, picked[0].c_str());
+    g_free(sub_a);
+    g_free(sub);
+}
+
+/*
  * Shift rozsah (klik na poslední zobrazený, Shift+klik na první) a Ctrl+A: v pořadí zobrazení.
  */
 void test_s28_igfd_range_display_order(void)
@@ -458,6 +516,8 @@ int main(int argc, char *argv[])
     UNITY_BEGIN();
     RUN_TEST(test_s28_igfd_click_order);
     RUN_TEST(test_s28_igfd_deselect_reselect);
+    RUN_TEST(test_s28_igfd_deselect_name_field);
+    RUN_TEST(test_s28_igfd_folder_change_clears_selection);
     RUN_TEST(test_s28_igfd_range_display_order);
     RUN_TEST(test_s28_fchooser_single_unchanged);
     RUN_TEST(test_s28_fchooser_multi_paths);

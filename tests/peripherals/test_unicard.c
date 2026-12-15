@@ -2875,6 +2875,119 @@ void test_unicard_cmdREADDIR_uc1_dotdot(void)
 }
 
 
+/** @brief Bit EOF (5) stavového bajtu karty, 0 nebo 1. */
+static int uc_eof(void)
+{
+    return (uc_master_status() & UNICARD_STS_EOF) ? 1 : 0;
+}
+
+/* Bit EOF firmwaru uc1 plyne z pozice (rev. 60: fsize == fptr): je 1 hned po
+ * přečtení posledního bajtu, u prázdného souboru hned po otevření, po zápisu
+ * na konec a po SEEK na konec. Přežije uložení a obnovu stavu. Dřív (i 2.0.8)
+ * se nastavil až po čtení za konec. */
+void test_unicard_uc1_eof_by_position(void)
+{
+    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
+    if (!TEST_HAVE_UC1) {
+        TEST_IGNORE_MESSAGE("uc1 firmware jen na MZ-800 (a modul uc1-rev60 v sestavení)");
+        return;
+    }
+    const st_UNICARD_FW_DESC *saved_fw = unicard_get_fw();
+    test_set_fw(TEST_FW_UC1);
+
+    create_test_file("eof5.bin", 5);
+    create_test_file("eof0.bin", 0);
+    uc_send_cmd(cmdRESET);
+
+    uc_send_cmd(cmdOPEN);
+    uc_send_data(FA_READ);
+    uc_send_str("/eof5.bin");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, uc_eof(), "po otevření");
+    for (int i = 0; i < 4; i++) {
+        (void)uc_recv_data();
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, uc_eof(), "před posledním bajtem");
+    }
+    (void)uc_recv_data();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, uc_eof(), "hned po posledním bajtu");
+
+    /* obnova stavu na konci souboru i před ním */
+    GByteArray *end = g_byte_array_new();
+    TEST_FW_UC1->state_save(end);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, uc_recv_data(), "čtení na konci dá 00h");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0, uc_master_status() & UNICARD_STS_ERROR, "čtení na konci bez chyby");
+    TEST_ASSERT_EQUAL_INT(1, uc_eof());
+    GByteArray *past = g_byte_array_new();
+    TEST_FW_UC1->state_save(past);
+
+    uc_seek(0, 4);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, uc_eof(), "SEEK na poslední bajt");
+    TEST_ASSERT_EQUAL_INT(0, TEST_FW_UC1->state_load(end->data, end->len));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, uc_eof(), "obnova na konci");
+    TEST_ASSERT_EQUAL_INT(0, TEST_FW_UC1->state_load(past->data, past->len));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, uc_eof(), "obnova po čtení za konec");
+    g_byte_array_unref(end);
+    g_byte_array_unref(past);
+
+    uc_seek(0, 0);
+    TEST_ASSERT_EQUAL_INT(0, uc_eof());
+    uc_seek(0, 5);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, uc_eof(), "SEEK na konec");
+    uc_send_cmd(cmdCLOSE);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, uc_eof(), "zavřený soubor");
+
+    uc_send_cmd(cmdOPEN);
+    uc_send_data(FA_READ);
+    uc_send_str("/eof0.bin");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, uc_eof(), "prázdný soubor");
+    uc_send_cmd(cmdCLOSE);
+
+    if (saved_fw) test_set_fw(saved_fw);
+}
+
+/* unicard_file_is_eof() při zápisu: velikost se po prvním dotazu drží
+ * v paměti, musí tedy sedět po prodloužení, přepisu uvnitř i zkrácení, se
+ * zapnutou rezervou místa i bez ní. Data v souboru dotazy nezmění. */
+void test_unicard_hostfs_eof_while_writing(void)
+{
+    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
+
+    for (int reserve = 0; reserve < 2; reserve++) {
+        unicard_set_sd_min_free_mb(reserve ? 1 : 0);
+        unicard_sd_set_free_fn(fake_free_hostfs);
+        s_hostfs_fail = 0;
+        hostfs_set_avail((uint64_t)1024 * 1024 * 1024);
+
+        st_UNICARD_FILE f;
+        memset(&f, 0, sizeof(f));
+        char path[] = "/eofw.bin";
+        TEST_ASSERT_EQUAL_INT(FR_OK, unicard_file_open(&f, path, FA_CREATE_ALWAYS | FA_WRITE | FA_READ));
+        TEST_ASSERT_EQUAL_INT_MESSAGE(EXIT_SUCCESS, unicard_file_is_eof(&f), "nový soubor");
+        uint32_t wl = 0;
+        for (int i = 0; i < 20; i++) {
+            uint8_t b = (uint8_t)(i + 1);
+            TEST_ASSERT_EQUAL_INT(FR_OK, unicard_file_write(&f, &b, 1, &wl));
+            TEST_ASSERT_EQUAL_UINT32(1, wl);
+            TEST_ASSERT_EQUAL_INT_MESSAGE(EXIT_SUCCESS, unicard_file_is_eof(&f), "po zápisu na konec");
+        }
+        TEST_ASSERT_EQUAL_INT(FR_OK, unicard_file_seek(&f, 0, 10));
+        TEST_ASSERT_EQUAL_INT(EXIT_FAILURE, unicard_file_is_eof(&f));
+        uint8_t x = 0xee;
+        TEST_ASSERT_EQUAL_INT(FR_OK, unicard_file_write(&f, &x, 1, &wl));
+        TEST_ASSERT_EQUAL_INT_MESSAGE(EXIT_FAILURE, unicard_file_is_eof(&f), "přepis uvnitř");
+        TEST_ASSERT_EQUAL_INT(FR_OK, unicard_file_truncate(&f));
+        TEST_ASSERT_EQUAL_INT_MESSAGE(EXIT_SUCCESS, unicard_file_is_eof(&f), "po zkrácení");
+        unicard_file_close(&f);
+
+        uint8_t buf[64];
+        TEST_ASSERT_EQUAL_size_t(11, read_file_content("eofw.bin", buf, sizeof(buf)));
+        for (int i = 0; i < 10; i++) TEST_ASSERT_EQUAL_HEX8(i + 1, buf[i]);
+        TEST_ASSERT_EQUAL_HEX8(0xee, buf[10]);
+    }
+    unicard_sd_set_free_fn(NULL);
+    unicard_set_sd_min_free_mb(UNICARD_SD_MIN_FREE_MB_DEFAULT);
+}
+
+
 /* ================================================================
  * MAIN
  * ================================================================ */
@@ -3697,6 +3810,8 @@ int main(int argc, char *argv[])
     RUN_TEST(test_unicard_hostfs_write_reserve);
     RUN_TEST(test_unicard_hostfs_reserve_gap_and_truncate);
     RUN_TEST(test_unicard_hostfs_reserve_budget);
+    RUN_TEST(test_unicard_hostfs_eof_while_writing);
+    RUN_TEST(test_unicard_uc1_eof_by_position);
     RUN_TEST(test_unicard_write_existing_FA_WRITE);
     RUN_TEST(test_unicard_write_FA_CREATE_ALWAYS_new);
     RUN_TEST(test_unicard_write_FA_CREATE_ALWAYS_truncate);

@@ -432,6 +432,26 @@ FRESULT unicard_file_read ( st_UNICARD_FILE *file, uint8_t *buff, uint32_t buff_
 }
 
 
+/**
+ * @brief Zjistí velikost otevřeného souboru do `file->size`, pokud ji ještě nezná.
+ *
+ * Konec souboru hledá jen poprvé (fseek vyprázdní buffer stdio, u zápisu po
+ * bajtech by byl každý bajt zápisem na disk), pak velikost platí z paměti.
+ * @param file Soubor s otevřeným `fh`.
+ * @param pos Aktuální pozice (ftell); po návratu 0 je beze změny.
+ * @return 0 = `file->size` platí, -1 = chyba hostitele.
+ */
+static int file_size_known ( st_UNICARD_FILE *file, long pos ) {
+    if ( file->size_valid ) return 0;
+    if ( fseek ( file->fh, 0, SEEK_END ) != 0 ) return -1;
+    long e = ftell ( file->fh );
+    if ( ( fseek ( file->fh, pos, SEEK_SET ) != 0 ) || ( e < 0 ) ) return -1;
+    file->size = (uint64_t) e;
+    file->size_valid = 1;
+    return 0;
+}
+
+
 FRESULT unicard_file_write ( st_UNICARD_FILE *file, const uint8_t *buff, uint32_t buff_size, uint32_t *write_len ) {
     /* Zápis na SD kartu (adresář hostitele) se krokem zpět nevrátí: osa
      * historie končí (replay.h, řez unicard_sd). */
@@ -456,15 +476,7 @@ FRESULT unicard_file_write ( st_UNICARD_FILE *file, const uint8_t *buff, uint32_
     if ( unicard_sd_reserve_bytes ( ) && buff_size ) {
         pos = ftell ( file->fh );
         if ( pos < 0 ) return FR_DISK_ERR;
-        /* konec souboru jen poprvé (fseek vyprázdní buffer stdio, u zápisu
-         * po bajtech by byl každý bajt zápisem na disk), pak z paměti */
-        if ( !file->size_valid ) {
-            if ( fseek ( file->fh, 0, SEEK_END ) != 0 ) return FR_DISK_ERR;
-            long e = ftell ( file->fh );
-            if ( ( e < 0 ) || ( fseek ( file->fh, pos, SEEK_SET ) != 0 ) ) return FR_DISK_ERR;
-            file->size = (uint64_t) e;
-            file->size_valid = 1;
-        };
+        if ( file_size_known ( file, pos ) != 0 ) return FR_DISK_ERR;
         long end = (long) file->size;
         uint64_t fin = (uint64_t) pos + buff_size;
         if ( fin > (uint64_t) end ) {
@@ -475,6 +487,9 @@ FRESULT unicard_file_write ( st_UNICARD_FILE *file, const uint8_t *buff, uint32_
             if ( len < buff_size ) buff_size = (uint32_t) len;
         };
         if ( buff_size == 0 ) return FR_OK;
+    } else if ( file->size_valid ) {
+        /* bez rezervy: velikost, kterou už zná bit EOF, se drží dál */
+        pos = ftell ( file->fh );
     };
 
     int ret = fs_layer_fwrite ( &file->fh, (uint8_t*) buff, buff_size, write_len );
@@ -483,7 +498,7 @@ FRESULT unicard_file_write ( st_UNICARD_FILE *file, const uint8_t *buff, uint32_
         uint64_t fin = (uint64_t) pos + *write_len;
         if ( fin > file->size ) file->size = fin;
     } else {
-        file->size_valid = 0;   /* zápis bez rezervy velikost nesleduje */
+        file->size_valid = 0;
     };
     if ( ret != FS_LAYER_FR_OK ) {
         file->size_valid = 0;
@@ -562,8 +577,9 @@ int unicard_file_is_open ( st_UNICARD_FILE *file ) {
 
 int unicard_file_is_eof ( st_UNICARD_FILE *file ) {
     if ( file->fh == NULL ) return EXIT_FAILURE;
-    if ( feof ( file->fh ) == 0 ) return EXIT_FAILURE;
-    return EXIT_SUCCESS;
+    long pos = ftell ( file->fh );
+    if ( ( pos < 0 ) || ( file_size_known ( file, pos ) != 0 ) ) return EXIT_FAILURE;
+    return ( file->size <= (uint64_t) pos ) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
 
@@ -1056,7 +1072,7 @@ void unicard_file_state_save ( st_UNICARD_FILE *file, GByteArray *out ) {
     if ( !open ) return;
     unicard_state_put_str ( out, file->filepath );
     unicard_state_put_u32 ( out, unicard_file_tell ( file ) );
-    unicard_state_put_u8 ( out, feof ( file->fh ) ? 1 : 0 );
+    unicard_state_put_u8 ( out, ( unicard_file_is_eof ( file ) == EXIT_SUCCESS ) ? 1 : 0 );
 }
 
 
@@ -1066,7 +1082,7 @@ FRESULT unicard_file_state_load ( st_UNICARD_FILE *file, struct st_UNICARD_STATE
     if ( !unicard_state_get_u8 ( r ) ) return r->err ? FR_INT_ERR : FR_OK;
     char *path = unicard_state_get_str ( r );
     uint32_t pos = unicard_state_get_u32 ( r );
-    uint8_t eof = unicard_state_get_u8 ( r );
+    (void) unicard_state_get_u8 ( r );  /* konec souboru: plyne z pozice a velikosti */
     if ( r->err || !path ) {
         g_free ( path );
         return FR_INT_ERR;
@@ -1080,8 +1096,6 @@ FRESULT unicard_file_state_load ( st_UNICARD_FILE *file, struct st_UNICARD_STATE
         return FR_NO_FILE;
     }
     fseek ( fh, (long) pos, SEEK_SET );
-    /* Příznak konce souboru stdio: jen čtení na konci ho nastaví (bez zápisu). */
-    if ( eof ) (void) fgetc ( fh );
     file->fh = fh;
     file->size_valid = 0;
     size_t plen = strlen ( path ) + 1;

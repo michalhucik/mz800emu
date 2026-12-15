@@ -441,7 +441,8 @@ Ctrl+klik přidá soubor do výběru (nebo ho z něj zase odebere), Shift+klik
 vybere rozsah, Ctrl+A všechny soubory. Soubory jdou na pásku v pořadí, v
 jakém jste je klikali; rozsah a Ctrl+A přidají soubory v pořadí, v jakém
 je dialog ukazuje, a soubor odebraný Ctrl+klikem a znovu kliknutý se
-zařadí na konec. S více soubory emulátor složí novou pásku ze všech,
+zařadí na konec. Přechod do jiné složky nebo změna filtru výběr zruší.
+S více soubory emulátor složí novou pásku ze všech,
 jako **New tape** a pak import každého souboru: nejdřív se zeptá na
 probíhající nahrávání a neuložené změny (Cancel nic nezmění), pak
 vloženou pásku vysune a soubory postupně naimportuje. Nová páska nemá

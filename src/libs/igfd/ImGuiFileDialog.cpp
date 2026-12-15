@@ -1858,6 +1858,9 @@ void IGFD::FileManager::OpenCurrentPath(const FileDialogInternal& vFileDialogInt
     showDevices = false;
     ClearComposer();
     ClearFileLists();
+    /* mz800emu: výběr patří vypsané složce; po změně složky nebo filtru by stará jména dostala cestu
+     * nové složky. Kotva Shift+kliku (m_LastSelectedFileName) zůstává, výběr nemění. */
+    m_ClearSelection();
     if (dLGDirectoryMode) {  // directory mode
         SetDefaultFileName(".");
     } else {
@@ -2322,8 +2325,12 @@ void IGFD::FileManager::m_RemoveFileNameInSelection(const std::string& vFileName
     m_SelectedFileNamesOrder.erase(std::remove(m_SelectedFileNamesOrder.begin(), m_SelectedFileNamesOrder.end(), vFileName),
                                    m_SelectedFileNamesOrder.end());
 
-    if (m_SelectedFileNames.size() == 1) {
-        snprintf(fileNameBuffer, MAX_FILE_DIALOG_NAME_BUFFER, "%s", vFileName.c_str());
+    /* mz800emu: pole File Name nese jméno zbylého řádku (původně vFileName, tedy odebraného), bez výběru je
+     * prázdné (původně "0 files Selected", které OK vzalo jako jméno souboru) */
+    if (m_SelectedFileNames.empty()) {
+        IGFD::Utils::ResetBuffer(fileNameBuffer);
+    } else if (m_SelectedFileNames.size() == 1) {
+        snprintf(fileNameBuffer, MAX_FILE_DIALOG_NAME_BUFFER, "%s", m_SelectedFileNames.begin()->c_str());
     } else {
         snprintf(fileNameBuffer, MAX_FILE_DIALOG_NAME_BUFFER, "%zu files Selected", m_SelectedFileNames.size());
     }

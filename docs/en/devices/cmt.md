@@ -473,7 +473,8 @@ several files - Ctrl+click adds a file to the selection (or removes it
 again), Shift+click selects a range, Ctrl+A all files. The files go on
 the tape in the order you clicked them; a range and Ctrl+A add files in
 the order the dialog shows them, and a file removed with Ctrl+click and
-clicked again goes to the end. With several files the emulator makes a
+clicked again goes to the end. Going to another folder or changing the
+filter clears the selection. With several files the emulator makes a
 new tape from all of them, like **New tape** followed by importing each
 file: it first asks about a recording in progress and unsaved changes
 (Cancel changes nothing), then ejects the inserted tape and imports the

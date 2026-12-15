@@ -61,10 +61,11 @@ extern "C" {
      * @brief Otevřený soubor cesty uc1 (soubor hostitele přes stdio).
      *
      * Nulová struktura = zavřený soubor. `size` platí jen s `size_valid` 1:
-     * velikost souboru na disku podle posledního zjištění a vlastních zápisů
-     * (unicard_file_write() se zapnutou rezervou ji drží, aby kvůli kontrole
-     * rezervy nemusel u každého bajtu hledat konec souboru); jiné cesty ji
-     * zneplatní (otevření, zavření, obnova ze snapshotu, zápis bez rezervy).
+     * velikost souboru na disku podle posledního zjištění a vlastních zápisů.
+     * Zjistí ji unicard_file_is_eof() a unicard_file_write() se zapnutou
+     * rezervou, další zápisy ji drží, aby se u každého bajtu nehledal konec
+     * souboru; zneplatní ji otevření, zavření, zkrácení, obnova ze snapshotu
+     * a chyba zápisu.
      */
     typedef struct st_UNICARD_FILE {
         char *filepath;     /**< Cesta na kartě (alokuje baseui_tools_mem_alloc), NULL = zavřeno. */
@@ -158,6 +159,21 @@ extern "C" {
      */
     extern FRESULT unicard_file_truncate ( st_UNICARD_FILE *file );
     extern int unicard_file_is_open ( st_UNICARD_FILE *file );
+
+    /**
+     * @brief Stojí ukazatel na konci souboru (bit 5 stavového bajtu firmwaru uc1)?
+     *
+     * Firmware rev. 60 bit počítá jako `fsize == fptr` (emu_MZFREPO.c), je
+     * tedy 1 hned po přečtení posledního bajtu, po zápisu na konec i u prázdného
+     * souboru, ne až po čtení za konec. Pozice za koncem (fseek ji dovolí,
+     * FatFs při čtení ne) platí také jako konec.
+     *
+     * Poprvé po otevření zjistí velikost souboru přes fseek (pozici vrátí),
+     * dál ji bere z paměti (`size`).
+     * @param file Soubor.
+     * @return EXIT_SUCCESS = na konci; EXIT_FAILURE = před koncem, soubor
+     *         zavřený nebo chyba hostitele.
+     */
     extern int unicard_file_is_eof ( st_UNICARD_FILE *file );
 
     /**
@@ -191,8 +207,9 @@ extern "C" {
     /**
      * @brief Zapíše stav souboru do bloku stavu modulu (snapshot).
      *
-     * Otevřený, cesta relativně ke kořeni SD (`filepath`), pozice a příznak
-     * konce souboru stdio (čtení za konec). Data souboru nezapisuje.
+     * Otevřený, cesta relativně ke kořeni SD (`filepath`), pozice a bit konce
+     * souboru (unicard_file_is_eof(); při obnově se nečte, plyne z pozice).
+     * Data souboru nezapisuje.
      * @param file Soubor.
      * @param out Výstup.
      */
@@ -203,7 +220,7 @@ extern "C" {
      *
      * Dosud otevřený soubor zavře (bez zápisu: hostitelský soubor jen zavře).
      * Uložený otevřený soubor znovu otevře bez zkrácení (`r+b` s FA_WRITE
-     * v `fa_mode`, jinak `rb`), nastaví pozici a příznak konce souboru. Na SD nic
+     * v `fa_mode`, jinak `rb`) a nastaví pozici. Na SD nic
      * nezapíše a osu historie neukončí.
      * @param file Soubor.
      * @param r Kurzor bloku.
