@@ -94,6 +94,8 @@ or `clear: true`.
 - 0.26 on MZ-700 / MZ-1500 lengthens writes to snooped ports: listed ports of CCh-CFh and E0h-E3h, and D2h, D3h,
   D4h, D7h (only with a readable SD) +1 T, E4h-E6h +2 T, F0h-F3h not modelled; 0.26 itself was not measured. See devices/unicard.md, section Wait states of the card.
 - Debugger accesses (`emu_io_read`, `emu_io_write`, `port[N]!`) are not lengthened.
+- uc1 RTCSETD / RTCSETT (60h / 61h, not implemented up to 2.0.8) set an offset against the host clock; out-of-range
+  values add up like in the firmware (31.02.2021 = 03.03.2021), month 0 or above 13 leaves the clock unchanged.
 - 0.26 RTCSETD / RTCSETT accept invalid values like the card (e.g. 31.02. counts on to 01.03., 23:59:60 to 23:59:61);
   for exact clock tests record input (`replay_record_start`): the clock then follows emulated time.
 

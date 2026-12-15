@@ -8,7 +8,8 @@
  * Dále pokrývá WRITE TRACK (formátování stopy) nad místní instancí chipu
  * a mechaniky s paměťovým DSK obrazem: velikost sektoru podle kódu N
  * z ID pole (128 << N) a délku dat sektoru v Sector Info. Multi-blokový
- * WRITE SECTOR přes konec stopy (přechodný RNF s BUSY jako u čtení).
+ * WRITE SECTOR přes konec stopy (přechodný RNF s BUSY jako u čtení), počet
+ * stran obrazu po formátu, ochrana proti zápisu ve statusu a READ ADDRESS.
  *
  * Licence: GPLv3
  */
@@ -262,8 +263,7 @@ static void wt_format_track0 ( uint8_t side, uint8_t sectors, uint8_t n, uint8_t
 /**
  * @brief Naformátuje obě strany stopy 0 a ověří hlavičky i data v obrazu.
  *
- * Formátování zapisuje do hlavičky obrazu dvě strany, proto se formátují
- * obě; obraz s jedinou stranou by diagnostika právem hlásila jako neúplný.
+ * Jednostranný obraz se formátem strany 1 změní na dvoustranný.
  *
  * Kontroluje: konec příkazu (fáze 5), u obou stran počet sektorů a kód N
  * v hlavičce stopy, u každého sektoru kód N a délku dat 128 << N, velikost
@@ -447,6 +447,287 @@ void test_wd279x_write_multi_end_of_track ( void ) {
 }
 
 
+/* ================================================================
+ * WRITE TRACK - počet stran v hlavičce obrazu a ochrana proti zápisu.
+ * ================================================================ */
+
+/** @brief Přečte bajt hlavičky obrazu mechaniky 0. @param offset Offset v obrazu. @return Bajt. */
+static uint8_t wt_header_byte ( uint32_t offset ) {
+    uint8_t v = 0xFF;
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, dsk_read_on_offset ( &s_drives[0].handler, offset, &v, 1 ) );
+    return v;
+}
+
+/**
+ * @brief Formát strany 0 nemění počet stran obrazu; na 2 ho zvedne formát strany 1.
+ *
+ * Ověřuje i to, že přeformátovaný jednostranný obraz je úplný (čistá
+ * diagnostika) a že dvoustranný obraz zůstane po formátu stopy 0 strany 0
+ * dvoustranný.
+ */
+void test_wd279x_write_track_keeps_sides ( void ) {
+    TEST_ASSERT_TRUE ( wt_prepare_drive ( ) );
+    wt_format_track0 ( 0, 9, 2, 0xE5 );
+    TEST_ASSERT_EQUAL_UINT8 ( 1, wt_header_byte ( 0x30 ) );
+    TEST_ASSERT_EQUAL_UINT8 ( 1, wt_header_byte ( 0x31 ) );
+    TEST_ASSERT_EQUAL_UINT8 ( 1, s_drives[0].geometry.sides );
+
+    st_DSK_DIAG_RESULT *diag = dsk_tools_diagnose ( &s_drives[0].handler );
+    TEST_ASSERT_NOT_NULL ( diag );
+    uint16_t flags = diag->image_flags;
+    uint8_t count_tracks = diag->count_tracks;
+    dsk_tools_destroy_diag_result ( diag );
+    TEST_ASSERT_EQUAL_UINT8 ( 1, count_tracks );
+    TEST_ASSERT_EQUAL_HEX16 ( DSK_DIAG_IMAGE_OK, flags );
+
+    wt_format_track0 ( 1, 9, 2, 0xE5 );
+    TEST_ASSERT_EQUAL_UINT8 ( 2, wt_header_byte ( 0x31 ) );
+    TEST_ASSERT_EQUAL_UINT8 ( 2, s_drives[0].geometry.sides );
+
+    wt_format_track0 ( 0, 9, 2, 0xE5 );
+    TEST_ASSERT_EQUAL_UINT8 ( 2, wt_header_byte ( 0x31 ) );
+}
+
+
+/** @brief Pošle chipu příkaz (true-bus). @param cmd Příkaz. */
+static void wm_command ( uint8_t cmd ) {
+    wd279x_write_byte ( &s_chip, FDCPORT_CMDSTS, &cmd );
+}
+
+/**
+ * @brief Disketa jen pro čtení: WRITE TRACK a WRITE SECTOR skončí s bitem S6
+ *        (WRITE PROTECT, ne NOT READY) a obraz se nezmění.
+ */
+void test_wd279x_write_protect_status ( void ) {
+    TEST_ASSERT_TRUE ( wt_prepare_drive ( ) );
+    s_drives[0].readonly = 1;
+    uint8_t tracks = wt_header_byte ( 0x30 );
+    uint8_t tsize = wt_header_byte ( 0x34 );
+
+    wm_command ( 0xF4 );
+    TEST_ASSERT_EQUAL_HEX8 ( WDST_T2_WP, wm_status ( ) );
+    uint16_t i;
+    for ( i = 0; i < 1000; i++ ) {
+        uint8_t v = ( i & 1 ) ? 0xFC : 0xFE;
+        wd279x_write_byte ( &s_chip, FDCPORT_DATA, &v );
+    }
+    TEST_ASSERT_EQUAL_UINT8 ( tracks, wt_header_byte ( 0x30 ) );
+    TEST_ASSERT_EQUAL_UINT8 ( tsize, wt_header_byte ( 0x34 ) );
+
+    s_chip.regSECTOR = 1;
+    wm_command ( 0xA4 );
+    TEST_ASSERT_EQUAL_HEX8 ( WDST_T2_WP, wm_status ( ) );
+
+    /* Prázdná mechanika dál hlásí NOT READY. */
+    s_drives[0].mounted = 0;
+    wm_command ( 0xF4 );
+    TEST_ASSERT_EQUAL_HEX8 ( WDST_NOT_READY, wm_status ( ) );
+    s_drives[0].mounted = 1;
+}
+
+/**
+ * @brief Status typu I hlásí ochranu proti zápisu v S6, i po Force Interrupt
+ *        a hned po přepnutí ochrany za běhu.
+ */
+void test_wd279x_type1_write_protect ( void ) {
+    TEST_ASSERT_TRUE ( wt_prepare_drive ( ) );
+    wm_command ( 0x00 );
+    (void) wm_status ( );       /* první čtení po příkazu typu I: BUSY */
+    TEST_ASSERT_EQUAL_HEX8 ( 0x00, wm_status ( ) & ( WDST_T1_WP | WDST_NOT_READY | WDST_BUSY ) );
+
+    s_drives[0].readonly = 1;
+    TEST_ASSERT_EQUAL_HEX8 ( WDST_T1_WP, wm_status ( ) & ( WDST_T1_WP | WDST_NOT_READY | WDST_BUSY ) );
+    wm_command ( 0xD0 );
+    TEST_ASSERT_EQUAL_HEX8 ( WDST_T1_WP, wm_status ( ) );
+
+    /* IPL ROM MZ-800 (0E5BFh až 0E5E9h): multi-blokové čtení 94h přeruší po
+     * posledním potřebném sektoru příkazem D8h a chce status 00h. Ochranu
+     * ukáže až Force Interrupt bez běžícího příkazu. */
+    s_chip.regSECTOR = 1;
+    wm_command ( 0x94 );
+    uint16_t i;
+    uint8_t v;
+    for ( i = 0; i < 256; i++ ) wd279x_read_byte ( &s_chip, FDCPORT_DATA, &v );
+    wm_command ( 0xD8 );
+    TEST_ASSERT_EQUAL_HEX8 ( 0x00, wm_status ( ) );
+    TEST_ASSERT_EQUAL_HEX8 ( 0x00, wm_status ( ) );
+    wm_command ( 0xD0 );
+    TEST_ASSERT_EQUAL_HEX8 ( WDST_T1_WP, wm_status ( ) );
+
+    s_drives[0].readonly = 0;
+    TEST_ASSERT_EQUAL_HEX8 ( 0x00, wm_status ( ) );
+
+    /* Prázdná mechanika: NOT READY bez WRITE PROTECT. */
+    s_drives[0].readonly = 1;
+    s_drives[0].mounted = 0;
+    TEST_ASSERT_EQUAL_HEX8 ( WDST_NOT_READY, wm_status ( ) );
+    s_drives[0].mounted = 1;
+}
+
+
+/* ================================================================
+ * READ ADDRESS
+ * ================================================================ */
+
+/**
+ * @brief Provede READ ADDRESS a přečte 6 bajtů ID pole.
+ * @param id Výstup, 6 bajtů.
+ */
+static void ra_read ( uint8_t id[6] ) {
+    wm_command ( 0xC0 );
+    TEST_ASSERT_EQUAL_HEX8 ( WDST_BUSY | WDST_T2_DRQ, wm_status ( ) );
+    int i;
+    for ( i = 0; i < 6; i++ ) wd279x_read_byte ( &s_chip, FDCPORT_DATA, &id[i] );
+    TEST_ASSERT_EQUAL_HEX8 ( 0x00, wm_status ( ) );
+}
+
+/**
+ * @brief Bajty v pořadí stopa, strana, sektor, N; opakovaný příkaz projde
+ *        všechna ID pole stopy v pořadí na stopě a začne znovu.
+ *
+ * Čísla sektorů v hlavičce stopy jsou přeházená, takže test odliší pořadí na
+ * stopě od pořadí čísel.
+ */
+void test_wd279x_read_address_sequence ( void ) {
+    static const uint8_t order[4] = { 3, 1, 4, 2 };
+    TEST_ASSERT_TRUE ( wt_prepare_drive ( ) );
+    wt_format_track0 ( 0, 4, 2, 0xE5 );
+    wt_format_track0 ( 1, 4, 2, 0xE5 );
+    uint32_t track1 = 0x100u + (uint32_t) wt_header_byte ( 0x34 ) * 0x100u;
+    int i;
+    for ( i = 0; i < 4; i++ ) {
+        dsk_write_on_offset ( &s_drives[0].handler, track1 + 0x18 + 8u * (uint32_t) i + 2, &order[i], 1 );
+    }
+
+    s_chip.SIDE = 1;
+    uint8_t id[6];
+    for ( i = 0; i < 9; i++ ) {
+        ra_read ( id );
+        TEST_ASSERT_EQUAL_UINT8 ( 0, id[0] );
+        TEST_ASSERT_EQUAL_UINT8 ( 1, id[1] );
+        TEST_ASSERT_EQUAL_UINT8 ( order[i % 4], id[2] );
+        TEST_ASSERT_EQUAL_UINT8 ( 2, id[3] );
+    }
+
+    /* Po přečtení sektoru 4 (3. v pořadí) následuje ID pole sektoru 2. */
+    s_chip.regSECTOR = 4;
+    wm_command ( 0x80 );
+    uint8_t v;
+    for ( i = 0; i < 512; i++ ) wd279x_read_byte ( &s_chip, FDCPORT_DATA, &v );
+    ra_read ( id );
+    TEST_ASSERT_EQUAL_UINT8 ( 2, id[2] );
+
+    /* Druhá strana začíná prvním ID polem. */
+    s_chip.SIDE = 0;
+    ra_read ( id );
+    TEST_ASSERT_EQUAL_UINT8 ( 0, id[1] );
+    TEST_ASSERT_EQUAL_UINT8 ( 1, id[2] );
+}
+
+/**
+ * @brief Vrací se obsah ID pole z obrazu (i když neodpovídá poloze hlavy)
+ *        a číslo stopy z něj se zapíše do registru Sector. Dvě ID pole se
+ *        stejným číslem sektoru příkaz projde obě.
+ */
+void test_wd279x_read_address_id_field ( void ) {
+    TEST_ASSERT_TRUE ( wt_prepare_drive ( ) );
+    wt_format_track0 ( 0, 3, 1, 0xE5 );
+    const uint8_t ids[3][4] = { { 39, 1, 7, 1 }, { 40, 0, 7, 1 }, { 41, 0, 9, 1 } };
+    int i;
+    for ( i = 0; i < 3; i++ ) {
+        dsk_write_on_offset ( &s_drives[0].handler, 0x100u + 0x18 + 8u * (uint32_t) i, ids[i], 4 );
+    }
+    for ( i = 0; i < 6; i++ ) {
+        uint8_t id[6];
+        ra_read ( id );
+        TEST_ASSERT_EQUAL_MEMORY ( ids[i % 3], id, 4 );
+        TEST_ASSERT_EQUAL_UINT8 ( ids[i % 3][0], s_chip.regSECTOR );
+    }
+}
+
+/** @brief Stopa, která v obrazu není: RNF bez přenosu bajtů; prázdná mechanika: NOT READY. */
+void test_wd279x_read_address_errors ( void ) {
+    TEST_ASSERT_TRUE ( wt_prepare_drive ( ) );
+    s_chip.regTRACK = 5;
+    wm_command ( 0xC0 );
+    TEST_ASSERT_EQUAL_HEX8 ( WDST_T2_RNF, wm_status ( ) );
+    TEST_ASSERT_EQUAL_UINT16 ( 0, s_chip.data_counter );
+
+    s_drives[0].mounted = 0;
+    wm_command ( 0xC0 );
+    TEST_ASSERT_EQUAL_HEX8 ( WDST_NOT_READY, wm_status ( ) );
+    s_drives[0].mounted = 1;
+}
+
+
+/* ================================================================
+ * Sektory 1024 B (N = 3).
+ * ================================================================ */
+
+/** @brief Vzorek dat sektoru: liší se i mezi oběma polovinami sektoru 1024 B. */
+static uint8_t big_pattern ( uint16_t i ) {
+    return (uint8_t) ( i * 7u + ( i >> 8 ) * 13u + 1u );
+}
+
+/**
+ * @brief Sektor 1024 B projde WRITE SECTOR, READ SECTOR (i multi-blok) a READ TRACK.
+ *
+ * Emulátor s bufferem 512 B takovou stopu naformátoval, ale každý z těchto
+ * příkazů na ní končil RNF.
+ */
+void test_wd279x_sector_1024_transfer ( void ) {
+    TEST_ASSERT_TRUE ( wt_prepare_drive ( ) );
+    wt_format_track0 ( 0, 5, 3, 0xE5 );
+    wt_format_track0 ( 1, 5, 3, 0xE5 );
+    s_chip.SIDE = 0;
+    uint16_t i;
+    uint8_t v;
+
+    /* WRITE SECTOR 2 */
+    s_chip.regSECTOR = 2;
+    v = 0xA0;
+    wd279x_write_byte ( &s_chip, FDCPORT_CMDSTS, &v );
+    TEST_ASSERT_EQUAL_HEX8 ( WDST_BUSY | WDST_T2_DRQ, wm_status ( ) );
+    for ( i = 0; i < 1024; i++ ) {
+        TEST_ASSERT_EQUAL_UINT16 ( 1024 - i, s_chip.data_counter );
+        v = big_pattern ( i );
+        wd279x_write_byte ( &s_chip, FDCPORT_DATA, &v );
+    }
+    TEST_ASSERT_EQUAL_HEX8 ( 0x00, wm_status ( ) & ( WDST_T2_RNF | WDST_T2_DRQ ) );
+    uint8_t data[1024];
+    TEST_ASSERT_EQUAL_INT ( EXIT_SUCCESS, dsk_read_sector ( &s_drives[0].handler, 0, 2, data ) );
+    for ( i = 0; i < 1024; i++ ) TEST_ASSERT_EQUAL_HEX8 ( big_pattern ( i ), data[i] );
+
+    /* READ SECTOR 2 multi-blokem, pokračuje sektorem 3 (výplň formátu) */
+    s_chip.regSECTOR = 2;
+    v = 0x90;
+    wd279x_write_byte ( &s_chip, FDCPORT_CMDSTS, &v );
+    for ( i = 0; i < 1024; i++ ) {
+        wd279x_read_byte ( &s_chip, FDCPORT_DATA, &v );
+        TEST_ASSERT_EQUAL_HEX8 ( big_pattern ( i ), v );
+    }
+    TEST_ASSERT_EQUAL_UINT8 ( 3, s_chip.regSECTOR );
+    for ( i = 0; i < 1024; i++ ) {
+        wd279x_read_byte ( &s_chip, FDCPORT_DATA, &v );
+        TEST_ASSERT_EQUAL_HEX8 ( 0xE5, v );
+    }
+    v = 0xD0;
+    wd279x_write_byte ( &s_chip, FDCPORT_CMDSTS, &v );
+
+    /* READ TRACK: IAM a 5 bloků (6 bajtů hlavičky + 1024 dat) */
+    v = 0xE0;
+    wd279x_write_byte ( &s_chip, FDCPORT_CMDSTS, &v );
+    TEST_ASSERT_EQUAL_UINT16 ( 1 + 5 * 1030, s_chip.data_counter );
+    for ( i = 0; i < 1 + 5 * 1030; i++ ) {
+        wd279x_read_byte ( &s_chip, FDCPORT_DATA, &v );
+        if ( i >= 1 + 1030 + 6 && i < 1 + 2 * 1030 ) {
+            TEST_ASSERT_EQUAL_HEX8 ( big_pattern ( (uint16_t) ( i - ( 1 + 1030 + 6 ) ) ), v );
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT16 ( 0, s_chip.data_counter );
+}
+
+
 /* === MAIN === */
 
 int main ( int argc, char *argv[] )
@@ -468,6 +749,13 @@ int main ( int argc, char *argv[] )
     RUN_TEST ( test_wd279x_write_track_1024 );
     RUN_TEST ( test_wd279x_write_track_invalid_size_code );
     RUN_TEST ( test_wd279x_write_multi_end_of_track );
+    RUN_TEST ( test_wd279x_write_track_keeps_sides );
+    RUN_TEST ( test_wd279x_write_protect_status );
+    RUN_TEST ( test_wd279x_type1_write_protect );
+    RUN_TEST ( test_wd279x_read_address_sequence );
+    RUN_TEST ( test_wd279x_read_address_id_field );
+    RUN_TEST ( test_wd279x_read_address_errors );
+    RUN_TEST ( test_wd279x_sector_1024_transfer );
 
     int result = UNITY_END ( );
     mztest_teardown ( );

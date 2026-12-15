@@ -129,22 +129,37 @@ static int uc1_rev60_runtime_is_mine ( const char *unimgr_dir ) {
 }
 
 
-/** @brief Verze formátu bloku stavu modulu (první bajt bloku). */
+/** @brief Verze formátu bloku stavu modulu (první bajt bloku): jen repozitář. */
 #define UC1_REV60_STATE_VERSION   1
+
+/** @brief Verze bloku s posunem hodin (u32) mezi bajtem verze a repozitářem. */
+#define UC1_REV60_STATE_VERSION_RTC   2
 
 
 /**
- * @brief Uloží stav karty (st_UNICARD_FW_DESC.state_save): verze a repozitář.
+ * @brief Uloží stav karty (st_UNICARD_FW_DESC.state_save): verze, posun hodin a repozitář.
+ *
+ * Bez nastavených hodin (posun 0) zapíše blok verze 1: je stejný jako ve
+ * vydaných verzích, takže ho načtou a otisky stavu v záznamech vstupů sedí.
  * @param out Výstup.
  */
 static void uc1_rev60_state_save ( GByteArray *out ) {
-    unicard_state_put_u8 ( out, UC1_REV60_STATE_VERSION );
+    const uint32_t rtc_offset = uc1_rev60_repo_rtc_offset ( );
+    if ( rtc_offset != 0 ) {
+        unicard_state_put_u8 ( out, UC1_REV60_STATE_VERSION_RTC );
+        unicard_state_put_u32 ( out, rtc_offset );
+    } else {
+        unicard_state_put_u8 ( out, UC1_REV60_STATE_VERSION );
+    }
     uc1_rev60_repo_state_save ( out );
 }
 
 
 /**
  * @brief Nastaví stav karty podle bloku (st_UNICARD_FW_DESC.state_load).
+ *
+ * Čte verze 1 (hodiny karty = hodiny hostitele) a 2. Bez bloku a s chybným
+ * blokem se posun hodin nemění: hodiny běží dál i po vypnutí karty.
  * @param data Blok, NULL = stav po zapnutí.
  * @param len Délka.
  * @return 0 obnoveno, 1 obnoveno bez chybějícího souboru nebo adresáře, -1 chybný blok (stav po zapnutí).
@@ -155,11 +170,14 @@ static int uc1_rev60_state_load ( const uint8_t *data, size_t len ) {
     st_UNICARD_STATE_R r;
     unicard_state_reader_init ( &r, data, len );
     int res = -1;
-    if ( unicard_state_get_u8 ( &r ) == UC1_REV60_STATE_VERSION ) res = uc1_rev60_repo_state_load ( &r );
+    uint8_t version = unicard_state_get_u8 ( &r );
+    uint32_t rtc_offset = ( version == UC1_REV60_STATE_VERSION_RTC ) ? unicard_state_get_u32 ( &r ) : 0;
+    if ( version == UC1_REV60_STATE_VERSION || version == UC1_REV60_STATE_VERSION_RTC ) res = uc1_rev60_repo_state_load ( &r );
     if ( res < 0 || r.err ) {
         uc1_rev60_repo_power_on_nowrite ( );
         return -1;
     }
+    uc1_rev60_repo_set_rtc_offset ( rtc_offset );
     return res;
 }
 

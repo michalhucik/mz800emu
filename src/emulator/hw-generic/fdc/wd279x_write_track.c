@@ -65,9 +65,8 @@ void do_write_track_setup(st_WD279X *chip, uint8_t command)
         return;
     }
 
-    /* R/O kontrola - WRITE TRACK na write-protected drive odmítneme.
-     * Datasheet má specifický WPRT bit (S6) v Type II/III statusu;
-     * pro jednoduchost vrátíme NOT_READY. */
+    /* Disketa jen pro čtení: příkaz hned skončí s bitem WRITE PROTECT (S6),
+     * stejně jako WRITE SECTOR. */
     struct st_FDDrive *drv = current_drive(chip);
     if (!drv || drv->readonly)
     {
@@ -76,7 +75,7 @@ void do_write_track_setup(st_WD279X *chip, uint8_t command)
                         "(cmd=0x%02X drive=%u readonly=%d)\n",
                 command, chip->MOTOR & 0x03, drv ? drv->readonly : -1);
 #endif
-        chip->regSTATUS = WDST_NOT_READY;
+        chip->regSTATUS = WDST_T2_WP;
         chip->intrq_active = 1;
         return;
     }
@@ -134,13 +133,13 @@ static int write_track_flush(st_WD279X *chip, struct st_FDDrive *drv)
      *   buffer[6] = GAP3 length = 0x4E (default)
      *   buffer[7] = filler = 0xE5 (default)
      *   buffer[8..] = sector ID list (sectors entries)
-     *   buffer[BUFSZ-1] = fill pattern z prvního sektoru data
+     *   buffer[WD279X_BUFFER_BASE_SIZE-1] = fill pattern z prvního sektoru data
      */
     uint8_t side = chip->buffer[1] & 0x01;
     uint8_t track = chip->buffer[0];
     uint8_t sectors = chip->buffer[5];
     uint8_t ssize_code = chip->buffer[4]; /* kód N z ID pole */
-    uint8_t fill_byte = chip->buffer[WD279X_BUFFER_SIZE - 1];
+    uint8_t fill_byte = chip->buffer[WD279X_BUFFER_BASE_SIZE - 1];
 
     if (sectors == 0 || sectors > DSK_MAX_SECTORS || ssize_code > DSK_SECTOR_SIZE_1024)
     {
@@ -408,7 +407,8 @@ static int write_track_flush(st_WD279X *chip, struct st_FDDrive *drv)
  *
  * State machine fází 0..5 (mirror _old_):
  *  - Stage 0: čekání na Index Address Mark (IAM, 0xFC). Po IAM přejde na 1.
- *    Při T=0 a S=0 zapíše Sharp DSK header magic (info pole o tvůrci).
+ *    Při T=0 a S=0 zapíše hlavičku DSK (tvůrce, 0 stop, prázdná tabulka
+ *    velikostí stop); počet stran obrazu se nemění.
  *  - Stage 1: čekání na ID Address Mark (IDAM, 0xFE). Po IDAM init Track-Info
  *    skládání v chip->buffer.
  *  - Stage 2: 4 bytes ID (track, side, sector, size), pak čekání na
@@ -437,20 +437,21 @@ void do_write_track_byte(st_WD279X *chip, uint8_t io_data)
             chip->write_track_stage = 1;
             chip->write_track_counter = 0;
 
-            /* Při T=0 S=0 zapíšeme "Unicard v1.00" identifikační blok
-             * + 204 nul (= zbytek 0x22..0x100 oblasti DSK hlavičky).
-             * Symetrie s _old_ ř. 790-846. */
+            /* Při T=0 S=0 začíná formát diskety: do hlavičky DSK zapíšeme
+             * identifikaci "Unicard v1.00" (0x22..0x2F), počet stop 0
+             * (0x30), velikost stopy 0 (0x32..0x33) a vynulujeme tabulku
+             * velikostí stop. Počet stran (0x31) zůstává podle obrazu; na
+             * 2 ho zvedne až formát strany 1 ve write_track_flush(). */
             if (chip->regTRACK == 0 && (chip->SIDE & 0x01) == 0)
             {
                 struct st_FDDrive *drv = current_drive(chip);
                 if (drv && !drv->readonly)
                 {
-                    /* "Unicard v1.00\0\0" + 0x02 0x00 0x00 = 18 bytes
-                     * (creator string + reserved). Symetrie s _old_ ř. 802. */
-                    static const uint8_t creator[18] = {
+                    uint8_t creator[18] = {
                         'U', 'n', 'i', 'c', 'a', 'r', 'd', ' ', 'v', '1', '.', '0', '0',
-                        0x00, 0x00, 0x02, 0x00, 0x00
+                        0x00, 0x00, 0x01, 0x00, 0x00
                     };
+                    creator[0x31 - 0x22] = (drv->geometry.sides > 1) ? 2 : 1;
                     (void)dsk_write_on_offset(&drv->handler, 0x22, creator, 18);
 
                     /* Vynulování zbytku hlavičky (offset 0x34..0xFF = 204 bytů). */
@@ -509,7 +510,7 @@ void do_write_track_byte(st_WD279X *chip, uint8_t io_data)
             if (chip->write_track_counter == 3)
             {
                 /* Sector ID - uložíme do buffer (sector ID list). */
-                if (chip->buffer_pos < WD279X_BUFFER_SIZE)
+                if (chip->buffer_pos < WD279X_BUFFER_BASE_SIZE)
                 {
                     chip->buffer[chip->buffer_pos++] = io_data;
                 }
@@ -547,7 +548,7 @@ void do_write_track_byte(st_WD279X *chip, uint8_t io_data)
         if (chip->write_track_counter == 1)
         {
             /* První byte = fill pattern (Sharp formát používá uniform fill). */
-            chip->buffer[WD279X_BUFFER_SIZE - 1] = io_data;
+            chip->buffer[WD279X_BUFFER_BASE_SIZE - 1] = io_data;
         }
         if (chip->write_track_counter > chip->data_counter)
         {

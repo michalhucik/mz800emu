@@ -33,6 +33,14 @@ a po odpojení karty se do mechaniky vrátí obraz uživatele (jako u 0.37
 a 0.26, viz níže; s Read-only SD zůstanou zápisy programu jen v paměti).
 Chování 2.0.7 u rezervy vrátí `sd_min_free_mb = 0`.
 
+Příkazy RTCSETD (60h) a RTCSETT (61h) firmware uc1 do verze 2.0.8 včetně
+neznal; nově nastaví datum a čas karty, které pak vrací RTCGETD a RTCGETT.
+Mění se jen posun proti hodinám počítače, ten platí do ukončení emulátoru
+a ukládá se do snapshotu. Hodnoty karta nekontroluje a jen je sečte: 31. 2.
+2021 je 3. 3. 2021, 25 hodin je 1 hodina dalšího dne. Měsíc 0 nebo větší než
+13 nemá na kartě daný výsledek, emulátor hodiny nezmění. Příkaz CHDIR uc1
+s cestou k souboru nově skončí chybou (do verze 2.0.8 ji přijal).
+
 ## Karta SD
 
 Karta SD je adresář, výchozí `SD-mz800`, `SD-mz700` nebo `SD-mz1500` vedle

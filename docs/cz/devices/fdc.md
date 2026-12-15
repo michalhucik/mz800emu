@@ -161,7 +161,9 @@ s jinou mechanikou (viz "Stejný obraz ve více mechanikách").
 | fs_readonly   | Runtime auto-detekce: zjišťuje se přes test write access (W_OK) při    |
 |               | mount. Pokud k souboru nelze získat write access, je 1.                |
 | readonly      | Effective hodnota. Když je 1, chip odmítá WRITE SECTOR / WRITE TRACK   |
-|               | (host vidí write protect status).                                      |
+|               | stavem WRITE PROTECT (bit 6). Stejný bit má i stav po příkazech typu I |
+|               | a po Force Interrupt mimo běžící příkaz, takže program pozná ochranu   |
+|               | i bez zápisu. Force Interrupt uprostřed čtení bit nenastaví.           |
 
 `fs_readonly` se přepočte při každém mount / remount. `user_readonly`
 se mění výhradně user akcí přes UI checkbox nebo INI při startu. Pokud
@@ -392,10 +394,16 @@ obrazy by měly mít korektní hlavičku.
 
 - **Header repair pouze v RAM módech** - v DIRECT módu se DSK hlavičky
   s vadným tsize array neopravují (viz výše).
-- **Velikost sektoru max 512 B** - interní I/O buffer chipu je 512 B
-  (= velikost HD sektoru). Postačí pro SD (256 B) a HD (512 B) sektory
-  standardních MZ-800 formátů. 1024 B sektory nejsou pro MZ-800 běžné
-  a v tomto bufferu by se nevešly.
+- **Velikost sektoru** - 128, 256, 512 a 1024 B, tedy všechny délky, které
+  řadič umí. Verze 2.0.8 a starší sektory 1024 B jen naformátovaly, číst
+  a zapisovat je neuměly. Snapshot uložený uprostřed přenosu takového
+  sektoru starší verze nedočte správně.
+- **READ ADDRESS bez otáčení v čase** - příkaz vrací ID pole v pořadí,
+  v jakém jsou na stopě (stopa, strana, sektor, kód délky N, CRC), každý
+  další příkaz vrátí následující. Kolik sektorů mezi dvěma příkazy
+  skutečně projede pod hlavou, se nemodeluje a bajty CRC jsou 0.
+- **Hustota záznamu se nekontroluje** - port 0DEh (SD/DD) nemá na čtení
+  a zápis vliv; stopu přečte řadič v obou nastaveních.
 - **Mount filename max 1023 znaků** - delší cesta není povolena
   (UI zobrazí "Sorry, filepath is too big").
 - **Timing model není kompletní** - step rate, motor spin-up, head

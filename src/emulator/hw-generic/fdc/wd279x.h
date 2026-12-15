@@ -42,13 +42,18 @@ extern "C"
     struct st_FDDrive;
 
     /**
-     * @brief Velikost interního I/O bufferu chipu.
-     *
-     * 512B = velikost HD sektoru. Postačí pro SD (256B) a HD (512B) sektory
-     * standardních MZ-800 formátů. 1024B sektory nejsou pro MZ-800
-     * běžné - pro ně by buffer nestačil.
+     * @brief Velikost interního I/O bufferu chipu: největší sektor (1024 B, N = 3).
      */
-#define WD279X_BUFFER_SIZE 0x200
+#define WD279X_BUFFER_SIZE 0x400
+
+    /**
+     * @brief Základní část bufferu (sektory do 512 B).
+     *
+     * Snapshot ji ukládá vždy, zbytek jen při přenosu většího sektoru
+     * (wd279x_buffer_ext_active()). WRITE TRACK si své údaje drží jen
+     * v této části, výplň sektoru na jejím posledním bajtu.
+     */
+#define WD279X_BUFFER_BASE_SIZE 0x200
 
     /** @brief Počet mechanik adresovaných chipem (= shoda s fdc.h FDC_NUM_DRIVES). */
 #define WD279X_NUM_DRIVES 4
@@ -154,7 +159,7 @@ extern "C"
         uint8_t DENSITY; /**< DENSITY port (offset 6, 0xDEh). */
         uint8_t EINT;    /**< HD Patch EINT port (offset 7, 0xDFh). */
 
-        uint8_t buffer[WD279X_BUFFER_SIZE]; /**< Interní I/O buffer pro sektor. */
+        uint8_t buffer[WD279X_BUFFER_SIZE]; /**< Interní I/O buffer pro sektor. Část od WD279X_BUFFER_BASE_SIZE se nuluje na začátku každého příkazu. */
         uint16_t buffer_pos;                    /**< Aktuální pozice v bufferu. */
         uint16_t data_counter;                  /**< Zbývajících bajtů pro R/W transfer (0 = idle). */
         uint16_t current_sector_size;           /**< Velikost aktuálně zpracovávaného sektoru v bajtech. */
@@ -168,7 +173,9 @@ extern "C"
         uint8_t pending_busy_status;  /**< 1 = další čtení STATUS vrátí BUSY=1 (one-shot po Type I příkazu, symetrie s _old_ STATUS_SCRIPT case 1). */
         uint8_t pending_drq;          /**< 1 = další čtení STATUS v Type II/III vrátí BUSY only (bez DRQ); až další čtení vrátí BUSY+DRQ. Symetrie s _old_ STATUS_SCRIPT case 2 (multi-block sector transition). CP/M 4.1 race condition se spoléhá na tuto prodlevu. */
         uint8_t pending_rnf_end;      /**< 1 = multi-block R/W narazil na konec stopy (další sektor v pořadí neexistuje). První čtení STATUS vrátí BUSY+RNF (0x11), regSTATUS se pak vyčistí na 0x00. Symetrie s _old_ STATUS_SCRIPT case 4 ("1x BUSY+RNF, next 0x00"). Platí pro READ SECTOR (multi-blok, např. 94h) i WRITE SECTOR (multi-blok, např. B4h). MZ-800 disk BASIC čte adresář multi-blokem a zapisuje soubor po stopách multi-blokem (po každém sektoru čte STATUS a čeká BUSY); spoléhá na to, že RNF na konci stopy je přechodný (BUSY=1, hned poté čisto), NE trvalý "command complete + RNF" - jinak hlásí FD1:Unformat error. */
-        uint8_t positioned_sector;    /**< "Drive head position" - sektor ID na který je hlava aktuálně nastavená. Ekvivalent _old_ drive.SECTOR. Reset na 0 při track NEBO side change, update na READ SECTOR. Použito v READ ADDRESS pro buffer[1] - matchuje _old_ chování. */
+        uint8_t positioned_sector;    /**< "Drive head position" - sektor ID na který je hlava aktuálně nastavená. Ekvivalent _old_ drive.SECTOR. Reset na 0 při track NEBO side change, update na READ SECTOR a READ ADDRESS (číslo sektoru z vráceného ID pole). */
+        uint8_t next_id_pos;          /**< ID pole, které vrátí příští READ ADDRESS: pořadí na stopě od 1. 0 = odvodit z positioned_sector (pole za ním, při 0 první na stopě). Nastavuje READ ADDRESS, nuluje READ SECTOR a změna stopy nebo strany. */
+        uint8_t wp_masked;            /**< 1 = Force Interrupt přerušil běžící příkaz typu II/III na mechanice chráněné proti zápisu: status typu I do dalšího příkazu neukazuje S6 WRITE PROTECT (viz do_force_interrupt()). */
         uint8_t positioned_track;     /**< Posledný track na který se hlava reálně přesunula. Ekvivalent _old_ drive.TRACK. */
         uint8_t positioned_side;      /**< Posledná strana - drive.SIDE equivalent. */
         uint8_t waitForInt;           /**< Throttle čítač pro HD Patch INT generaci (port 0xDFh EINT režim). INT se vystaví až po N po sobě jdoucích check_interrupt voláních. Symetrie s _old_ FDC->waitForInt. */
@@ -204,6 +211,21 @@ extern "C"
         /* TODO (fáze C): timing counters (step rate, spin-up, settling). */
         /* TODO (fáze C): live INDEX pulse timer (oscilace S1). */
     } st_WD279X;
+
+    /**
+     * @brief Nese buffer za hranicí WD279X_BUFFER_BASE_SIZE rozpracovaná data?
+     *
+     * Platí jen při nedokončeném přenosu sektoru 1024 B (READ SECTOR, WRITE
+     * SECTOR, READ TRACK). Jindy obsah druhé části stav stroje neovlivní.
+     *
+     * @param chip ukazatel na strukturu chipu (musí být platný).
+     * @return 1 ano, 0 ne.
+     */
+    static inline int wd279x_buffer_ext_active(const st_WD279X *chip)
+    {
+        const uint16_t sector_bytes = ((chip->regCOMMAND & 0xF0) == 0xE0) ? chip->rt_sector_bytes : chip->current_sector_size;
+        return (chip->data_counter > 0) && (sector_bytes > WD279X_BUFFER_BASE_SIZE);
+    }
 
     /**
      * @brief Inicializace chipu - poweron stav.

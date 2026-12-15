@@ -1,3 +1,15 @@
+	- BUGFIX: FDC - sektory 1024 B šly jen naformátovat, jejich čtení a zápis (READ SECTOR, WRITE SECTOR, READ TRACK) končily chybou "sektor nenalezen" (i ve verzi 2.0.8). Nově fungují všechny délky sektoru, které řadič umí: 128, 256, 512 a 1024 B. Snapshoty a záznamy vstupů z verze 2.0.8 se načítají a přehrávají jako dosud. Viz devices/fdc.md.
+	
+	- BUGFIX: FDC - příkaz READ ADDRESS vracel při opakování stále stejný sektor a bajty v pořadí stopa, sektor, strana, délka (i ve verzi 2.0.8). Nově vrací bajty podle dokumentace řadiče WD279x: stopa, strana, sektor, kód délky N (0 = 128 B až 3 = 1024 B), CRC; každý další příkaz vrátí ID pole následujícího sektoru na stopě a číslo stopy se zapíše do registru Sector. Program tak zjistí pořadí sektorů (prokládání) i jejich počet. Viz devices/fdc.md.
+	
+	- BUGFIX: FDC - disketa chráněná proti zápisu: formátování stopy (WRITE TRACK) hlásilo NOT READY místo WRITE PROTECT a stav po příkazech typu I (RESTORE, SEEK, STEP) a po Force Interrupt mimo běžící příkaz ochranu neukazoval (i ve verzi 2.0.8). Program nově pozná ochranu podle bitu 6 stavového registru i před zápisem.
+	
+	- BUGFIX: FDC - formátování stopy 0 jednostranného obrazu DSK zapsalo do hlavičky obrazu dvě strany (i ve verzi 2.0.8), obraz pak nebyl úplný. Počet stran se nově zvedne, až když program naformátuje stranu 1.
+	
+	- BUGFIX: Unicard - firmware uc1-rev60 neznal příkazy RTCSETD a RTCSETT (i ve verzi 2.0.8). Nově nastaví datum a čas karty, hodiny počítače se nemění; nastavení platí do ukončení emulátoru a ukládá se do snapshotu. Viz devices/unicard.md.
+	
+	- BUGFIX: Unicard - příkaz CHDIR firmwaru uc1-rev60 přijal i cestu k souboru a nastavil ji jako pracovní adresář (i ve verzi 2.0.8); nově skončí chybou jako na kartě.
+	
 	- BUGFIX: Unicard - firmware uc1-rev60 nastavoval bit EOF stavového bajtu karty až po čtení za konec souboru (i ve verzi 2.0.8); skutečný firmware ho má nastavený, jakmile ukazatel stojí na konci, tedy hned po přečtení posledního bajtu, po zápisu na konec a u prázdného souboru. Program, který bajt přečtený těsně před nastavením EOF zahodí, v emulátoru fungoval a na skutečné kartě ztratil poslední bajt každého souboru; nově se to projeví i v emulátoru. Délku souboru je lepší brát z příkazů SIZE a TELL. Firmwary 0.26 a 0.37 se nemění.
 	
 	- BUGFIX: Dialog pro otevření souborů - při výběru více souborů (Open... a Import file... v okně Virtual CMT) zůstal výběr i po přechodu do jiné složky nebo po změně filtru (i ve verzi 2.0.8): potvrzení pak vzalo stará jména s cestou nové složky, tedy neexistující soubory nebo jiné soubory stejného jména. Změna složky nebo filtru nově výběr zruší. Pole File Name po odznačení souboru přes Ctrl+klik ukazuje jméno zbylého souboru místo odebraného a bez výběru je prázdné (dřív "0 files Selected", které se po OK vzalo jako jméno souboru).

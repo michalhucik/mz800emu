@@ -36,6 +36,16 @@ gives the drive back the user's image (as with 0.37 and 0.26, see below;
 with Read-only SD the program's writes stay only in memory).
 `sd_min_free_mb = 0` gives the 2.0.7 behaviour of the reserve.
 
+Up to and including version 2.0.8, firmware uc1 did not know the commands
+RTCSETD (60h) and RTCSETT (61h); now they set the card's date and time, which
+RTCGETD and RTCGETT then return. Only an offset against the host's clock
+changes; it lasts until the emulator exits and is saved in the snapshot. The
+card does not check the values and just adds them up: 31 February 2021 is
+3 March 2021, 25 hours is 1 o'clock of the next day. Month 0 or above 13 has
+no defined result on the card, the emulator leaves the clock unchanged. The
+uc1 command CHDIR with a path to a file now ends with an error (accepted up
+to version 2.0.8).
+
 ## SD card
 
 The SD card is a directory, by default `SD-mz800`, `SD-mz700` or

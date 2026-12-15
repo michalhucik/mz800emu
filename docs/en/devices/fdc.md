@@ -175,7 +175,10 @@ with another drive (see "The same image in more than one drive").
 | fs_readonly   | Runtime auto-detection: determined by a test write access (W_OK) on   |
 |               | mount. If write access to the file cannot be obtained, it is 1.        |
 | readonly      | Effective value. When it is 1, the chip refuses WRITE SECTOR / WRITE  |
-|               | TRACK (host sees write protect status).                                |
+|               | TRACK with the status WRITE PROTECT (bit 6). The status after type I   |
+|               | commands and after Force Interrupt with no command running has the     |
+|               | same bit, so a program can detect the protection without writing.      |
+|               | Force Interrupt in the middle of a read does not set it.               |
 
 `fs_readonly` is recomputed on every mount / remount. `user_readonly`
 is changed only by user action via the UI checkbox or by INI on
@@ -422,10 +425,18 @@ DIRECT mode, DSK images should have a correct header.
 
 - **Header repair only in RAM modes** - in DIRECT mode, DSK headers
   with a broken tsize array are not repaired (see above).
-- **Maximum sector size 512 B** - the chip's internal I/O buffer is
-  512 B (= HD sector size). This is sufficient for SD (256 B) and HD
-  (512 B) sectors of standard MZ-800 formats. 1024 B sectors are not
-  common for MZ-800 and would not fit in this buffer.
+- **Sector size** - 128, 256, 512 and 1024 B, i.e. all the lengths the
+  controller supports. Version 2.0.8 and older only formatted 1024 B
+  sectors and could not read or write them. Older versions cannot finish
+  such a transfer correctly from a snapshot saved in the middle of it.
+- **READ ADDRESS without rotation in time** - the command returns the ID
+  fields in the order they have on the track (track, side, sector, length
+  code N, CRC), each further command returns the next one. How many sectors
+  really pass under the head between two commands is not modeled and the
+  CRC bytes are 0.
+- **The recording density is not checked** - port 0DEh (SD/DD) has no
+  effect on reading and writing; the controller reads a track in both
+  settings.
 - **Maximum mount filename 1023 chars** - longer paths are not allowed
   (UI shows "Sorry, filepath is too big").
 - **Timing model is not complete** - step rate, motor spin-up, head

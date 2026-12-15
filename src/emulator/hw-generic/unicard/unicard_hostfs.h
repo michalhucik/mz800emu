@@ -109,6 +109,14 @@ extern "C" {
 #define UNICARD_AM_DIR  0x10     /* Directory */
 #define UNICARD_AM_ARC  0x20     /* Archive */
 
+    /**
+     * @brief Změní pracovní adresář karty (g_unicard.work_dir).
+     *
+     * @param dirpath Cesta na SD (UTF-8), absolutní nebo relativní k pracovnímu adresáři.
+     * @return FR_OK, nebo FR_NO_PATH: cesta neexistuje, vede mimo SD nebo
+     *         ukazuje na soubor (f_chdir ve FatFs vrací totéž). Při chybě se
+     *         pracovní adresář nezmění.
+     */
     extern FRESULT unicard_chdir ( char *dirpath );
     extern int unicard_get_cwd ( FRESULT *ff_res, char *buff, int buff_size );
 

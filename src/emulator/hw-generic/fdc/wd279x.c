@@ -42,6 +42,7 @@
 #include "wd279x_internal.h"
 #include "fdc.h"
 #include "libs/dsk/dsk.h"
+#include "libs/dsk/dsk_tools.h"
 #include "media_writes.h"
 
 /* Konstanty WDST_*, FDCPORT_* a deklarace helperů (current_drive,
@@ -116,13 +117,13 @@ uint8_t compute_abstrack(struct st_FDDrive *drv, uint8_t track, uint8_t side)
 
 /**
  * @brief Synchronizuje "drive head position" (positioned_track/side) s chip
- *        registry (regTRACK/SIDE). Reset positioned_sector pokud track/side
- *        došlo ke změně. Volá se před Type II/III commandy.
+ *        registry (regTRACK/SIDE). Reset positioned_sector a next_id_pos,
+ *        pokud u track/side došlo ke změně. Volá se před Type II/III commandy.
  *
  * Symetrie s _old_ wd279x_old_set_track() ř. 470: porovnává drive.TRACK
  * s regTRACK a drive.SIDE s FDC->SIDE; pokud se liší, reset drive.SECTOR=0
- * a update cache. Bez tohoto by READ ADDRESS po side-change nesprávně
- * vrátila stale positioned_sector v buffer[1].
+ * a update cache. Bez tohoto by READ ADDRESS po změně strany pokračoval
+ * od polohy na předchozí straně.
  *
  * @return 1 pokud track existuje (= compute_abstrack OK), 0 jinak.
  */
@@ -133,6 +134,7 @@ int set_track_position(st_WD279X *chip, struct st_FDDrive *drv)
         || chip->positioned_side != side)
     {
         chip->positioned_sector = 0;
+        chip->next_id_pos = 0;
         chip->positioned_track = chip->regTRACK;
         chip->positioned_side = side;
     }
@@ -144,14 +146,15 @@ int set_track_position(st_WD279X *chip, struct st_FDDrive *drv)
  * ==================================================================== */
 
 /**
- * @brief Vrátí Type I status s aktualizovanými "live" bity TRACK0 a INDEX.
+ * @brief Vrátí status registr v sémantice příkazů typu I.
  *
- * Bit S2 (TRACK0) je nastaven pokud regTRACK == 0.
- * Bit S1 (INDEX) osciluje - jednoduchá implementace: vrátíme každé Nté
- * čtení status registru INDEX=1, jinak 0. Reálný HW: INDEX je aktivní
- * cca 1-5 ms z 200 ms otáčky (300 RPM 5,25") nebo 60 ms (3,5"). Zde
- * jen krátké "ťuknutí" v sekvenci status čtení, aby případný polling
- * software detekoval hranu.
+ * Základ je regSTATUS (TRACK0 z posledního příkazu typu I, po Force
+ * Interrupt 0). Podle mechaniky se při každém čtení doplní S7 NOT READY
+ * (žádný obraz) a S6 WRITE PROTECT (vložená disketa jen pro čtení; prázdná
+ * mechanika hlásí S6 = 0, stejně tak status po přerušeném příkazu typu
+ * II/III, viz do_force_interrupt()). Bit S1 INDEX se nenastavuje.
+ *
+ * Nemá vedlejší efekty.
  *
  * @param chip ukazatel na chip.
  * @return složený status registr v Type I sémantice.
@@ -166,17 +169,23 @@ static uint8_t build_type1_status(st_WD279X *chip)
      * resetuje regSTATUS = 0 a vrací clean status, NIKOLIV recomputovaný
      * TRACK0 z aktuální polohy hlavy. Sharp ROM tohle clean status očekává.
      *
-     * Pouze NOT_READY je dynamický (drive readiness se zjišťuje live)
-     * a přepisuje sticky hodnotu v regSTATUS.
+     * Dynamické jsou NOT_READY (připravenost mechaniky) a WRITE PROTECT
+     * (ochrana vložené diskety): zjišťují se při každém čtení a přepisují
+     * hodnotu v regSTATUS. Podle datasheetu S6 ve stavu typu I kopíruje
+     * vstup WPRT#.
      *
      * Reference: wd279x_old.c ř. 1594 (default case: `*io_data = ~regSTATUS`
      * bez live computation), ř. 561 (TRACK0 set pouze v do_command po Type I). */
-    status &= (uint8_t)~WDST_NOT_READY;
+    status &= (uint8_t)~(WDST_NOT_READY | WDST_T1_WP);
 
     if (!drive_is_ready(chip))
     {
         /* Drive není ready (žádný DSK obraz). */
         status |= WDST_NOT_READY;
+    }
+    else if (current_drive(chip)->readonly && !chip->wp_masked)
+    {
+        status |= WDST_T1_WP;
     }
 
     return status;
@@ -374,6 +383,7 @@ static int load_sector_into_buffer(st_WD279X *chip, struct st_FDDrive *drv)
     /* Pozice hlavy = sektor co jsme právě načetli. Symetrie s _old_
      * seek_to_sector ř. 234 (`drive.SECTOR = sector`). */
     chip->positioned_sector = chip->regSECTOR;
+    chip->next_id_pos = 0;
 
 #ifdef FDC_DIAG
     /* DIAG trace: loaded sector content (first 8 bytes for identification). */
@@ -518,13 +528,52 @@ static void do_type2(st_WD279X *chip, uint8_t command)
  * ==================================================================== */
 
 /**
+ * @brief Index ID pole, které jako další projede pod hlavou.
+ *
+ * Pořadí na stopě = pořadí Sector Info v hlavičce stopy DSK. Po změně stopy
+ * nebo strany začíná prvním ID polem, po READ SECTOR polem za přečteným
+ * sektorem, po READ ADDRESS polem za tím, které příkaz vrátil. Za posledním
+ * polem pokračuje prvním.
+ *
+ * @param chip ukazatel na chip (po set_track_position()).
+ * @param info hlavička stopy, `info->sectors` v rozsahu 1..DSK_MAX_SECTORS.
+ * @return index do `info->sinfo`.
+ */
+static uint8_t next_id_field_index(const st_WD279X *chip, const st_DSK_TRACK_HEADER_INFO *info)
+{
+    if (chip->next_id_pos != 0)
+    {
+        return (uint8_t)((chip->next_id_pos - 1) % info->sectors);
+    }
+    if (chip->positioned_sector != 0)
+    {
+        for (uint8_t i = 0; i < info->sectors; i++)
+        {
+            if (info->sinfo[i].sector == chip->positioned_sector)
+            {
+                return (uint8_t)((i + 1) % info->sectors);
+            }
+        }
+    }
+    return 0;
+}
+
+/**
  * @brief Provede READ ADDRESS (0xC0..0xCF).
  *
- * Vrátí 6 bajtů ID pole posledního sektoru pod hlavou: Track, Side,
- * Sector, ssize, CRC1, CRC2. Pozn.: WD279x quirk - Track z ID pole se
- * uloží do regSECTOR (ne regTRACK!).
+ * Vrátí 6 bajtů nejbližšího ID pole v pořadí podle datasheetu WD279x: stopa,
+ * strana, číslo sektoru, kód délky N (0 = 128, 1 = 256, 2 = 512, 3 = 1024 B),
+ * CRC1, CRC2. První čtyři bajty jsou ID pole uložené v obrazu DSK. Číslo
+ * stopy z ID pole se zapíše do regSECTOR (datasheet).
  *
- * Pro emulaci: vybereme první sektor stopy (nemáme rotaci simulovanou).
+ * Opakovaný příkaz na téže stopě vrací postupně ID pole dalších sektorů, viz
+ * next_id_field_index(). Otáčení v čase se nemodeluje: mezi dvěma příkazy
+ * hlava vždy mine právě jedno ID pole, ať trvá prodleva jakkoli dlouho.
+ *
+ * Odchylky: CRC1 a CRC2 jsou vždy 0, hustota (port 0DEh) se nekontroluje.
+ *
+ * Chyby: prázdná mechanika = NOT READY; stopa v obrazu není nebo nemá žádný
+ * sektor = RNF. V obou případech se nepřenáší žádný bajt.
  *
  * @param chip ukazatel na chip.
  */
@@ -543,9 +592,7 @@ static void do_read_address(st_WD279X *chip)
         return;
     }
 
-    /* set_track_position: sync drive head position s regTRACK/SIDE.
-     * Reset positioned_sector po track/side změně - matchuje _old_
-     * set_track() volaný v READ ADDRESS path (ř. 685). */
+    /* Poloha hlavy podle regTRACK a SIDE; po změně začíná stopa od začátku. */
     if (!set_track_position(chip, drv))
     {
         chip->regSTATUS = WDST_T2_RNF;
@@ -554,64 +601,29 @@ static void do_read_address(st_WD279X *chip)
     }
 
     uint8_t abstrack = compute_abstrack(drv, chip->regTRACK, chip->SIDE & 0x01);
-    st_DSK_SHORT_TRACK_INFO tinfo;
-    if (EXIT_SUCCESS != dsk_read_short_track_info(&drv->handler, NULL, abstrack, &tinfo))
+    st_DSK_TRACK_HEADER_INFO info;
+    if (EXIT_SUCCESS != dsk_tools_read_track_header_info(&drv->handler, abstrack, &info)
+        || info.sectors == 0 || info.sectors > DSK_MAX_SECTORS)
     {
         chip->regSTATUS = WDST_T2_RNF;
         chip->intrq_active = 1;
         return;
     }
-    if (tinfo.sectors == 0)
-    {
-        chip->regSTATUS = WDST_T2_RNF;
-        chip->intrq_active = 1;
-        return;
-    }
 
-    /* Seek-to-first-sector logic (symetrie s _old_ ř. 691-697):
-     * Pokud nemáme aktuální pozici hlavy (positioned_sector == 0 = po
-     * track change), seekneme na první sektor stopy (sinfo[0]). To
-     * mapuje na _old_ `wd279x_old_seek_to_sector(drive_id, 1)`. */
-    uint8_t sec_id = chip->positioned_sector;
-    uint16_t ssize_bytes = 0;
-    if (sec_id == 0)
-    {
-        sec_id = tinfo.sinfo[0];
-        chip->positioned_sector = sec_id;
-    }
+    uint8_t idx = next_id_field_index(chip, &info);
+    const st_DSK_SECTOR_INFO *id = &info.sinfo[idx];
 
-    /* Najdi velikost sektoru pro positioned_sector. Symetrie s _old_
-     * `drive.sector_size` po seek_to_sector. */
-    for (int i = 0; i < tinfo.sectors; i++)
-    {
-        if (tinfo.sinfo[i] == sec_id)
-        {
-            uint8_t ssize_code = (tinfo.sector_sizes[i] != 0)
-                                   ? tinfo.sector_sizes[i] : tinfo.ssize;
-            ssize_bytes = dsk_decode_sector_size(ssize_code);
-            break;
-        }
-    }
-    if (ssize_bytes == 0)
-    {
-        ssize_bytes = 256; /* fallback */
-    }
+    chip->buffer[0] = id->track;
+    chip->buffer[1] = id->side;
+    chip->buffer[2] = id->sector;
+    /* Nevyplněný kód u sektoru: platí společný kód stopy (stejně jako libs/dsk). */
+    chip->buffer[3] = (id->ssize != 0) ? id->ssize : info.ssize;
+    chip->buffer[4] = 0x00; /* CRC1 - nepočítá se */
+    chip->buffer[5] = 0x00; /* CRC2 - nepočítá se */
 
-    /* Sharp/MB8876A quirk pro READ ADDRESS - symetrie s _old_ ř. 699-707:
-     *   regSECTOR = drive.SECTOR (= positioned_sector)
-     *   buffer[0] = TRACK
-     *   buffer[1] = SECTOR (= positioned_sector, ne první sector ID)
-     *   buffer[2] = SIDE
-     *   buffer[3] = sector_size / 0x100 (raw blocks count, NE WD279x kód)
-     *
-     * Datasheet "track → regSECTOR" NEimplementujeme - _old_ ho nemá. */
-    chip->regSECTOR = sec_id;
-    chip->buffer[0] = chip->regTRACK;
-    chip->buffer[1] = sec_id;
-    chip->buffer[2] = chip->SIDE & 0x01;
-    chip->buffer[3] = (uint8_t)(ssize_bytes / 0x100);
-    chip->buffer[4] = 0x00; /* CRC1 - emulace nedělá CRC */
-    chip->buffer[5] = 0x00; /* CRC2 */
+    chip->regSECTOR = id->track;
+    chip->positioned_sector = id->sector;
+    chip->next_id_pos = (uint8_t)((idx + 1) % info.sectors + 1);
 
     chip->data_counter = 6;
     chip->current_sector_size = 6;
@@ -635,11 +647,21 @@ static void do_read_address(st_WD279X *chip)
  *
  * Direction latch zůstává (přežívá Force Interrupt).
  *
+ * Přerušený běžící příkaz typu II/III: podle datasheetu čip jen shodí BUSY
+ * a ostatní bity nechá, takže S6 ochranu proti zápisu neukazuje (po čtení je
+ * 0). Drží to pole wp_masked. Teprve Force Interrupt bez běžícího příkazu
+ * přepne status na typ I včetně S6. Spoléhá na to IPL ROM MZ-800: po přečtení
+ * posledního sektoru přeruší multi-blokové čtení příkazem 0xD8 a chce status
+ * 0x00, jinak hlásí "FD:Loading error" (0E5DDh až 0E5E9h).
+ *
  * @param chip ukazatel na chip.
  * @param command true-bus hodnota příkazu (0xD0..0xDF).
  */
 static void do_force_interrupt(st_WD279X *chip, uint8_t command)
 {
+    const struct st_FDDrive *drv = current_drive(chip);
+    chip->wp_masked = (chip->status_mode == WD279X_STATUS_MODE_TYPE_II_III
+                       && (chip->regSTATUS & WDST_BUSY) && drv && drv->readonly) ? 1 : 0;
     chip->status_mode = WD279X_STATUS_MODE_TYPE_I;
     chip->data_counter = 0;
     chip->buffer_pos = 0;
@@ -698,12 +720,17 @@ static void do_force_interrupt(st_WD279X *chip, uint8_t command)
  */
 static void dispatch_command(st_WD279X *chip, uint8_t command)
 {
+    /* Druhá část bufferu začíná každým příkazem od nul: zbytek předchozího
+     * sektoru 1024 B se nesmí dostat do snapshotu ani do otisku stavu. */
+    memset(&chip->buffer[WD279X_BUFFER_BASE_SIZE], 0, WD279X_BUFFER_SIZE - WD279X_BUFFER_BASE_SIZE);
+
     /* Force Interrupt může přerušit běžící příkaz - dej ho jako první. */
     if ((command & 0xF0) == 0xD0)
     {
         do_force_interrupt(chip, command);
         return;
     }
+    chip->wp_masked = 0;
 
     /* Reset INTRQ při příjmu non-FORCE příkazu (datasheet: zápis Command
      * resetuje INTRQ). Vyčistíme i pending DRQ flag - ten je vázán na
@@ -791,6 +818,8 @@ void wd279x_reset(st_WD279X *chip)
     chip->pending_rnf_end = 0;
     chip->waitForInt = 0;
     chip->positioned_sector = 0;
+    chip->next_id_pos = 0;
+    chip->wp_masked = 0;
     chip->positioned_track = 0;
     chip->positioned_side = 0;
 

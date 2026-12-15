@@ -7,6 +7,12 @@
  * RNF na konci stopy `pending_rnf_end` a seznamu ID sektorů READ TRACK
  * `rt_sinfo`) a per-drive informace (`mounted`, `readonly`, `filename`).
  *
+ * Buffer chipu je v samostatné položce `fdc_buffer.bin` (512 B). Druhá
+ * polovina bufferu (sektory 1024 B) má položku `fdc_buffer_ext.bin`, která
+ * vzniká jen uprostřed přenosu takového sektoru. Snapshoty a otisky stavu
+ * (hash `periph` záznamu vstupů) tak jinak zůstávají stejné jako ve verzích
+ * s bufferem 512 B; bez položky se druhá polovina při načtení vynuluje.
+ *
  * ## Vložené médium je vlastnost hostitele, ne stavu stroje
  *
  * Načtení obnoví stav řadiče a čipu (registry, poloha hlavy, motor, buffer).
@@ -150,8 +156,20 @@ static void snap_fdc_media_compare(const st_FDC *fdc, unsigned drive, unsigned s
  * Save (always NEW)
  * ============================================================ */
 
+/**
+ * @brief Uloží stav jednoho řadiče.
+ *
+ * @param ctx       snapshot kontext.
+ * @param fdc       řadič.
+ * @param xml_entry název XML položky.
+ * @param buf_entry název položky se základní částí bufferu (512 B).
+ * @param ext_entry název položky s druhou částí bufferu; zapíše se jen při
+ *                  přenosu sektoru 1024 B (wd279x_buffer_ext_active()).
+ * @return SNAPSHOT_OK nebo chyba zápisu.
+ */
 static en_SNAPSHOT_RESULT snap_fdc_save_instance(st_SNAPSHOT_CONTEXT *ctx, st_FDC *fdc,
-                                                 const char *xml_entry, const char *buf_entry)
+                                                 const char *xml_entry, const char *buf_entry,
+                                                 const char *ext_entry)
 {
     snapshot_xml_writer_t *w = snapshot_xml_writer_new();
     snapshot_xml_write_header(w);
@@ -203,6 +221,14 @@ static en_SNAPSHOT_RESULT snap_fdc_save_instance(st_SNAPSHOT_CONTEXT *ctx, st_FD
     snapshot_xml_write_hex8(w, "rt_ssize_code", fdc->wd279x.rt_ssize_code);
     snapshot_xml_write_int(w, "rt_cached_sec_idx", (int)fdc->wd279x.rt_cached_sec_idx);
     snapshot_xml_write_hex8(w, "pending_rnf_end", fdc->wd279x.pending_rnf_end);
+    /* Jen nenulové: jinak je XML (a otisk stavu v záznamu vstupů) stejné jako
+     * ve verzích, které prvky neznají. */
+    if (fdc->wd279x.wp_masked != 0) {
+        snapshot_xml_write_hex8(w, "wp_masked", fdc->wd279x.wp_masked);
+    }
+    if (fdc->wd279x.next_id_pos != 0) {
+        snapshot_xml_write_hex8(w, "next_id_pos", fdc->wd279x.next_id_pos);
+    }
     {
         /* Seznam ID sektorů READ TRACK jako hex řetězec (2 znaky na bajt). */
         char hex[sizeof(fdc->wd279x.rt_sinfo) * 2 + 1];
@@ -235,7 +261,14 @@ static en_SNAPSHOT_RESULT snap_fdc_save_instance(st_SNAPSHOT_CONTEXT *ctx, st_FD
 
     /* Buffer chipu jako binární soubor. */
     res = snapshot_io_write_bin(ctx->io, buf_entry,
-                                fdc->wd279x.buffer, WD279X_BUFFER_SIZE);
+                                fdc->wd279x.buffer, WD279X_BUFFER_BASE_SIZE);
+    if (res != SNAPSHOT_OK) return res;
+
+    if (wd279x_buffer_ext_active(&fdc->wd279x)) {
+        res = snapshot_io_write_bin(ctx->io, ext_entry,
+                                    &fdc->wd279x.buffer[WD279X_BUFFER_BASE_SIZE],
+                                    WD279X_BUFFER_SIZE - WD279X_BUFFER_BASE_SIZE);
+    }
 
     return res;
 }
@@ -247,7 +280,7 @@ static en_SNAPSHOT_RESULT snap_fdc_save_instance(st_SNAPSHOT_CONTEXT *ctx, st_FD
 
 static en_SNAPSHOT_RESULT snap_fdc_load_instance(st_SNAPSHOT_CONTEXT *ctx,
                                                  snapshot_xml_reader_t *r,
-                                                 st_FDC *fdc, const char *buf_entry)
+                                                 st_FDC *fdc, const char *buf_entry, const char *ext_entry)
 {
     /* Předpoklad: caller už vstoupil do <fdc_state>. */
 
@@ -302,6 +335,10 @@ static en_SNAPSHOT_RESULT snap_fdc_load_instance(st_SNAPSHOT_CONTEXT *ctx,
         /* Novější prvky; starší snapshot je nemá -> 0 jako po resetu chipu. */
         fdc->wd279x.pending_rnf_end = 0;
         if (snapshot_xml_read_hex8(r, "pending_rnf_end", &hval8)) fdc->wd279x.pending_rnf_end = hval8;
+        fdc->wd279x.wp_masked = 0;
+        if (snapshot_xml_read_hex8(r, "wp_masked", &hval8)) fdc->wd279x.wp_masked = hval8;
+        fdc->wd279x.next_id_pos = 0;
+        if (snapshot_xml_read_hex8(r, "next_id_pos", &hval8)) fdc->wd279x.next_id_pos = hval8;
         memset(fdc->wd279x.rt_sinfo, 0, sizeof(fdc->wd279x.rt_sinfo));
         {
             char *hex = NULL;
@@ -367,9 +404,20 @@ static en_SNAPSHOT_RESULT snap_fdc_load_instance(st_SNAPSHOT_CONTEXT *ctx,
     if (snapshot_io_entry_exists(ctx->io, buf_entry)) {
         en_SNAPSHOT_RESULT res = snapshot_io_read_bin_into(
             ctx->io, buf_entry,
-            fdc->wd279x.buffer, WD279X_BUFFER_SIZE);
+            fdc->wd279x.buffer, WD279X_BUFFER_BASE_SIZE);
         if (res != SNAPSHOT_OK) {
             SNAP_WARN("fdc", "Cannot load FDC buffer (size mismatch or I/O error)");
+        }
+    }
+
+    /* Druhá část (sektor 1024 B): bez položky nuly, jako na začátku příkazu. */
+    uint8_t *ext = &fdc->wd279x.buffer[WD279X_BUFFER_BASE_SIZE];
+    memset(ext, 0, WD279X_BUFFER_SIZE - WD279X_BUFFER_BASE_SIZE);
+    if (snapshot_io_entry_exists(ctx->io, ext_entry)) {
+        en_SNAPSHOT_RESULT res = snapshot_io_read_bin_into(
+            ctx->io, ext_entry, ext, WD279X_BUFFER_SIZE - WD279X_BUFFER_BASE_SIZE);
+        if (res != SNAPSHOT_OK) {
+            SNAP_WARN("fdc", "Cannot load FDC buffer extension (size mismatch or I/O error)");
         }
     }
 
@@ -385,12 +433,12 @@ static en_SNAPSHOT_RESULT snap_fdc_save(st_SNAPSHOT_CONTEXT *ctx)
 {
     /* FDC0 - historické entry devices/fdc.xml (zpětná kompatibilita 2A). */
     en_SNAPSHOT_RESULT res = snap_fdc_save_instance(
-        ctx, &g_fdc[FDC0], "devices/fdc.xml", "devices/fdc_buffer.bin");
+        ctx, &g_fdc[FDC0], "devices/fdc.xml", "devices/fdc_buffer.bin", "devices/fdc_buffer_ext.bin");
     if (res != SNAPSHOT_OK) return res;
 
     /* FDC1 - nové entry devices/fdc1.xml + devices/fdc1_buffer.bin. */
     res = snap_fdc_save_instance(
-        ctx, &g_fdc[FDC1], "devices/fdc1.xml", "devices/fdc1_buffer.bin");
+        ctx, &g_fdc[FDC1], "devices/fdc1.xml", "devices/fdc1_buffer.bin", "devices/fdc1_buffer_ext.bin");
     return res;
 }
 
@@ -405,10 +453,11 @@ static en_SNAPSHOT_RESULT snap_fdc_save(st_SNAPSHOT_CONTEXT *ctx)
  * @param fdc       cílová instance FDC.
  * @param xml_entry název XML entry (devices/fdc.xml / devices/fdc1.xml).
  * @param buf_entry název binárního buffer entry.
+ * @param ext_entry název volitelného entry s druhou částí bufferu.
  * @return SNAPSHOT_OK nebo chyba parse/IO.
  */
 static en_SNAPSHOT_RESULT snap_fdc_load_one(st_SNAPSHOT_CONTEXT *ctx, st_FDC *fdc,
-                                            const char *xml_entry, const char *buf_entry)
+                                            const char *xml_entry, const char *buf_entry, const char *ext_entry)
 {
     /* FDC entry je volitelný */
     if (!snapshot_io_entry_exists(ctx->io, xml_entry)) {
@@ -455,7 +504,7 @@ static en_SNAPSHOT_RESULT snap_fdc_load_one(st_SNAPSHOT_CONTEXT *ctx, st_FDC *fd
         g_free(impl_attr);
     }
 
-    res = snap_fdc_load_instance(ctx, r, fdc, buf_entry);
+    res = snap_fdc_load_instance(ctx, r, fdc, buf_entry, ext_entry);
 
     snapshot_xml_leave_element(r); /* fdc_state */
     snapshot_xml_reader_free(r);
@@ -482,12 +531,12 @@ static en_SNAPSHOT_RESULT snap_fdc_load(st_SNAPSHOT_CONTEXT *ctx)
 {
     /* FDC0 - historické entry. */
     en_SNAPSHOT_RESULT res = snap_fdc_load_one(
-        ctx, &g_fdc[FDC0], "devices/fdc.xml", "devices/fdc_buffer.bin");
+        ctx, &g_fdc[FDC0], "devices/fdc.xml", "devices/fdc_buffer.bin", "devices/fdc_buffer_ext.bin");
 
     /* FDC1 - nové entry; starý snapshot ho nemá -> FDC1 zůstane default. */
     if (res == SNAPSHOT_OK) {
         res = snap_fdc_load_one(
-            ctx, &g_fdc[FDC1], "devices/fdc1.xml", "devices/fdc1_buffer.bin");
+            ctx, &g_fdc[FDC1], "devices/fdc1.xml", "devices/fdc1_buffer.bin", "devices/fdc1_buffer_ext.bin");
     }
 
     /* Mechaniky s obrazem ze souboru si `readonly` nechaly podle vloženého

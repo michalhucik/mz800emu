@@ -212,7 +212,7 @@ FRESULT unicard_chdir ( char *dirpath ) {
 
     char *full_dirpath_locale = baseui_tools_file_name_locale_from_utf8 ( full_dirpath );
 
-    if ( !g_file_test ( full_dirpath, G_FILE_TEST_EXISTS | G_FILE_TEST_IS_DIR ) ) {
+    if ( !g_file_test ( full_dirpath, G_FILE_TEST_IS_DIR ) ) {
         fprintf ( stderr, "%s():%d - Error: dirpath '%s'\n", __func__, __LINE__, full_dirpath_locale );
         baseui_tools_mem_free ( naked_dirpath );
         baseui_tools_mem_free ( full_dirpath );

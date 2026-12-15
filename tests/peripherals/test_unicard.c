@@ -1822,6 +1822,119 @@ void test_unicard_cmdUTIME_missing(void)
 }
 
 
+/* Hodiny uc1: 3 bajty dotazu RTCGETD nebo RTCGETT. */
+static void uc1_rtc_get(uint8_t cmd, uint8_t out[3])
+{
+    uc_send_cmd(cmd);
+    TEST_ASSERT_EQUAL_HEX8(0x00, uc_master_status() & UNICARD_STS_ERROR);
+    for (int i = 0; i < 3; i++) out[i] = uc_recv_data();
+}
+
+/* Hodiny uc1: RTCSETD nebo RTCSETT; příkaz přijme 3 bajty a skončí bez chyby. */
+static void uc1_rtc_set(uint8_t cmd, uint8_t a, uint8_t b, uint8_t c)
+{
+    uc_send_cmd(cmd);
+    uc_send_data(a);
+    uc_send_data(b);
+    uc_send_data(c);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(0x00, uc_master_status(), "RTCSET: hotovo, bez ERROR");
+}
+
+/* Ověří datum uc1 (d, m, rok - 1980). */
+static void uc1_rtc_expect_date(uint8_t d, uint8_t m, uint8_t y)
+{
+    uint8_t v[3];
+    uc1_rtc_get(cmdRTCGETD, v);
+    TEST_ASSERT_EQUAL_UINT8(d, v[0]);
+    TEST_ASSERT_EQUAL_UINT8(m, v[1]);
+    TEST_ASSERT_EQUAL_UINT8(y, v[2]);
+}
+
+/* RTCSETD (60h) a RTCSETT (61h) uc1 rev. 60: nastavení platí pro další
+ * RTCGETD/T, hodnoty mimo rozsah se sečtou jako ve firmwaru (hal.c
+ * rtc_setdatetime), posun hodin přenese snapshot a blok verze 1 (2.0.8) se
+ * načte s hodinami hostitele. */
+void test_uc1_rtc_set(void)
+{
+    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
+    if (!TEST_HAVE_UC1) TEST_IGNORE_MESSAGE("uc1 is MZ-800 only");
+    test_set_fw(TEST_FW_UC1);
+    uc_send_cmd(cmdRESET);
+
+    GByteArray *v1 = g_byte_array_new();
+    TEST_FW_UC1->state_save(v1);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(1, v1->data[0], "bez nastavených hodin blok verze 1");
+
+    uint8_t v[3];
+    uc1_rtc_set(cmdRTCSETT, 12, 30, 20);
+    uc1_rtc_set(cmdRTCSETD, 29, 2, 40);             /* 29. 2. 2020 */
+    uc1_rtc_expect_date(29, 2, 40);
+    uc1_rtc_get(cmdRTCGETT, v);
+    TEST_ASSERT_EQUAL_UINT8(12, v[0]);
+    TEST_ASSERT_EQUAL_UINT8(30, v[1]);
+    TEST_ASSERT_TRUE_MESSAGE(v[2] >= 20 && v[2] < 40, "RTCSETD čas nemění");
+
+    uc1_rtc_set(cmdRTCSETD, 31, 12, 43);            /* 31. 12. 2023 */
+    uc1_rtc_expect_date(31, 12, 43);
+    uc1_rtc_set(cmdRTCSETD, 1, 1, 0);               /* 1. 1. 1980 */
+    uc1_rtc_expect_date(1, 1, 0);
+    uc1_rtc_set(cmdRTCSETD, 31, 2, 41);             /* 31. 2. 2021 -> 3. 3. */
+    uc1_rtc_expect_date(3, 3, 41);
+    uc1_rtc_set(cmdRTCSETD, 31, 2, 40);             /* 31. 2. 2020 -> 2. 3. */
+    uc1_rtc_expect_date(2, 3, 40);
+    uc1_rtc_set(cmdRTCSETD, 5, 0, 40);              /* měsíc 0: beze změny */
+    uc1_rtc_expect_date(2, 3, 40);
+    uc1_rtc_set(cmdRTCSETD, 31, 12, 41);
+    uc1_rtc_set(cmdRTCSETT, 25, 10, 0);             /* 25 h -> další den 1:10 */
+    uc1_rtc_expect_date(1, 1, 42);
+    uc1_rtc_get(cmdRTCGETT, v);
+    TEST_ASSERT_EQUAL_UINT8(1, v[0]);
+    TEST_ASSERT_EQUAL_UINT8(10, v[1]);
+
+    /* Snapshot: blok verze 2 nese posun; verze 1 = hodiny hostitele. */
+    GByteArray *v2 = g_byte_array_new();
+    TEST_FW_UC1->state_save(v2);
+    TEST_ASSERT_EQUAL_HEX8(2, v2->data[0]);
+    uc1_rtc_set(cmdRTCSETD, 9, 9, 9);
+    TEST_ASSERT_EQUAL_INT(0, TEST_FW_UC1->state_load(v2->data, v2->len));
+    uc1_rtc_expect_date(1, 1, 42);
+    TEST_ASSERT_EQUAL_INT(0, TEST_FW_UC1->state_load(v1->data, v1->len));
+    uc1_rtc_get(cmdRTCGETD, v);
+    TEST_ASSERT_TRUE_MESSAGE(v[2] >= 46, "blok verze 1: rok hostitele");
+    g_byte_array_set_size(v2, 0);
+    TEST_FW_UC1->state_save(v2);
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(1, v2->data[0], "posun po bloku verze 1 je 0");
+
+    g_byte_array_unref(v1);
+    g_byte_array_unref(v2);
+    test_set_fw(TEST_FW_UC3);
+}
+
+/* CHDIR uc1 na soubor skončí s ERROR a pracovní adresář nezmění (f_chdir:
+ * FR_NO_PATH); dřívější emulace soubor přijala. */
+void test_uc1_chdir_to_file(void)
+{
+    MZTEST_REQUIRE_LEVEL(MZTEST_LEVEL_UNIT);
+    if (!TEST_HAVE_UC1) TEST_IGNORE_MESSAGE("uc1 is MZ-800 only");
+    create_test_file("NOTDIR.BIN", 10);
+    char *dir = g_build_filename(s_test_sd_root, "sub", NULL);
+    g_mkdir_with_parents(dir, 0775);
+    g_free(dir);
+
+    test_set_fw(TEST_FW_UC1);
+    uc_send_cmd(cmdRESET);
+    chdir_to_sub_ok();
+    uc_send_cmd(cmdCHDIR);
+    uc_send_str("/NOTDIR.BIN");
+    TEST_ASSERT_EQUAL_HEX8_MESSAGE(UNICARD_STS_ERROR, uc_master_status() & UNICARD_STS_ERROR,
+                                    "CHDIR na soubor musí ERROR");
+    recv_cmdGETCWD_expect("/sub\x0d");
+    uc_send_cmd(cmdCHDIR);
+    uc_send_str("/");
+    test_set_fw(TEST_FW_UC3);
+}
+
+
 /* ================================================================
  * UNIT TESTY - Fáze 6: cmdREADDIR (binární FILINFO output)
  * ================================================================ */
@@ -3828,6 +3941,8 @@ int main(int argc, char *argv[])
     RUN_TEST(test_unicard_cmdCHMOD_missing);
     RUN_TEST(test_unicard_cmdUTIME);
     RUN_TEST(test_unicard_cmdUTIME_missing);
+    RUN_TEST(test_uc1_rtc_set);
+    RUN_TEST(test_uc1_chdir_to_file);
     RUN_TEST(test_unicard_026_p1_p2_status);
     RUN_TEST(test_unicard_cmdREADDIR);
     RUN_TEST(test_unicard_cmdREADDIR_dir_attribute);

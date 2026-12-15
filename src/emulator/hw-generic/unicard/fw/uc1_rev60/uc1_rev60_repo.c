@@ -857,6 +857,135 @@ static void do_cmdUTIME ( en_UNIMGR_CMDSTATE cmd_phase ) {
 }
 
 
+/* ------------------------------------------------------------------------
+ * Hodiny karty (hal.c: rtc_getdatetime, rtc_setdatetime, rtc_setdate, rtc_settime)
+ * ------------------------------------------------------------------------ */
+
+/**
+ * @brief Posun hodin karty proti hodinám hostitele v sekundách, modulo 2^32.
+ *
+ * Nastavují ho RTCSETD a RTCSETT. Odchylka: skutečná karta má čítač RTC
+ * zálohovaný baterií; emulátor drží posun jen za běhu programu (přežije reset
+ * i odpojení karty, ne restart emulátoru).
+ */
+static uint32_t s_rtc_offset_s;
+
+/** @brief Dny před začátkem měsíce v nepřestupném roce (hal.c DaysToMonth). */
+static const uint32_t s_days_to_month[13] = {
+    0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365
+};
+
+
+/**
+ * @brief Převede datum a čas na čítač RTC: sekundy od 1. 1. 1980 (hal.c rtc_setdatetime).
+ *
+ * Hodnoty mimo rozsah se jako ve firmwaru jen sečtou (31. 2. = 3. 3. nebo 2. 3.,
+ * 25 hodin = 1 hodina dalšího dne), počítá se modulo 2^32.
+ * @param rtc Datum a čas, rok od 1980.
+ * @return Hodnota čítače.
+ * @pre rtc->month je 1 až 13.
+ */
+static uint32_t rtc_to_counter ( const st_UNICARD_RTC *rtc ) {
+    const uint32_t year = rtc->year;
+    uint32_t day = 365u * ( year - 1980u ) + s_days_to_month[rtc->month - 1] + ( (uint32_t) rtc->day - 1u );
+    day += ( year - 1977u ) / 4u;
+    if ( ( rtc->month > 2 ) && ( ( year % 4u ) == 0 ) ) day++;
+    return rtc->sec + 60u * rtc->min + 3600u * ( rtc->hour + 24u * day );
+}
+
+
+/**
+ * @brief Převede čítač RTC na datum a čas (hal.c rtc_getdatetime).
+ *
+ * Přestupný je každý čtvrtý rok (i 2100), jako ve firmwaru.
+ * @param counter Sekundy od 1. 1. 1980.
+ * @param rtc Výstup.
+ */
+static void rtc_from_counter ( uint32_t counter, st_UNICARD_RTC *rtc ) {
+    const uint32_t days = counter / 86400u;
+    const uint32_t secs = counter % 86400u;
+    rtc->hour = (uint8_t) ( secs / 3600u );
+    rtc->min = (uint8_t) ( ( secs / 60u ) % 60u );
+    rtc->sec = (uint8_t) ( secs % 60u );
+
+    /* Čtyřletí začíná přestupným rokem (1980): 366 + 3 * 365 dnů. */
+    uint32_t in_cycle = days % 1461u;
+    uint32_t year = 1980u + 4u * ( days / 1461u );
+    if ( in_cycle >= 366u ) {
+        year += 1u + ( in_cycle - 366u ) / 365u;
+        in_cycle = ( in_cycle - 366u ) % 365u;
+    };
+    const uint32_t leap = ( ( year % 4u ) == 0 ) ? 1u : 0u;
+    uint32_t month = 12;
+    while ( in_cycle < s_days_to_month[month - 1] + ( ( month > 2 ) ? leap : 0u ) ) month--;
+    rtc->year = (uint16_t) year;
+    rtc->month = (uint8_t) month;
+    rtc->day = (uint8_t) ( in_cycle - s_days_to_month[month - 1] - ( ( month > 2 ) ? leap : 0u ) + 1u );
+}
+
+
+/**
+ * @brief Datum a čas karty: hodiny hostitele (při záznamu a přehrání vstupů
+ *        emulovaný čas) posunuté o s_rtc_offset_s.
+ * @param rtc Výstup.
+ */
+static void rtc_now ( st_UNICARD_RTC *rtc ) {
+    unicard_read_rtc ( rtc );
+    if ( s_rtc_offset_s != 0 ) rtc_from_counter ( rtc_to_counter ( rtc ) + s_rtc_offset_s, rtc );
+}
+
+
+/**
+ * @brief cmdRTCSETD a cmdRTCSETT - nastavení data nebo času karty (do_cmdRTCSET).
+ *
+ * Vstup: 3 B = D, M, Y-1980 (RTCSETD) nebo H, M, S (RTCSETT). Druhá polovina
+ * údaje (čas, resp. datum) zůstává. Hodnoty se nekontrolují a příkaz vždy
+ * skončí bez chyby. Nastavení mění jen posun s_rtc_offset_s, hodiny hostitele
+ * zůstávají.
+ *
+ * Odchylka: měsíc 0 nebo větší než 13 čte firmware mimo tabulku (výsledek není
+ * daný); emulátor v tom případě hodiny nezmění.
+ * @param cmd_phase UNIMGR_CMDSTATE_START nebo UNIMGR_CMDSTATE_PARAMOK.
+ */
+static void do_cmdRTCSET ( en_UNIMGR_CMDSTATE cmd_phase ) {
+    if ( UNIMGR_CMDSTATE_START == cmd_phase ) {
+        g_unimgr.param_format = "BBB";
+        unimgr_input_params ( cmd_phase, 0 );
+        return;
+    };
+    g_unimgr.cmd_phase = UNIMGR_CMDSTATE_DONE;
+
+    const uint8_t *p = g_unimgr.buf_byte;
+    /* Jedno čtení hodin hostitele: přelom sekundy nesmí posun změnit. */
+    st_UNICARD_RTC host;
+    unicard_read_rtc ( &host );
+    const uint32_t host_counter = rtc_to_counter ( &host );
+    st_UNICARD_RTC rtc;
+    rtc_from_counter ( host_counter + s_rtc_offset_s, &rtc );
+    if ( g_unimgr.cmd == cmdRTCSETD ) {
+        rtc.day = p[0];
+        rtc.month = p[1];
+        rtc.year = (uint16_t) ( 1980 + p[2] );
+    } else {
+        rtc.hour = p[0];
+        rtc.min = p[1];
+        rtc.sec = p[2];
+    };
+    if ( ( rtc.month >= 1 ) && ( rtc.month <= 13 ) ) s_rtc_offset_s = rtc_to_counter ( &rtc ) - host_counter;
+    g_unimgr.sts_err = UNIMGR_STS_OK;
+}
+
+
+uint32_t uc1_rev60_repo_rtc_offset ( void ) {
+    return s_rtc_offset_s;
+}
+
+
+void uc1_rev60_repo_set_rtc_offset ( uint32_t offset_s ) {
+    s_rtc_offset_s = offset_s;
+}
+
+
 /**
  * cmdMKDIR - vytvoří adresář.
  *
@@ -1339,10 +1468,15 @@ static void unimgr_write_CMD ( uint8_t data ) {
             do_cmdTRUNC ( );
             break;
 
+        case cmdRTCSETD:
+        case cmdRTCSETT:
+            do_cmdRTCSET ( UNIMGR_CMDSTATE_START );
+            break;
+
         case cmdRTCGETD:
         case cmdRTCGETT:
 
-            unicard_read_rtc ( &rtc );
+            rtc_now ( &rtc );
             if ( g_unimgr.cmd == cmdRTCGETD ) {
                 g_unimgr.buf_byte[0] = rtc.day;
                 g_unimgr.buf_byte[1] = rtc.month;
@@ -1405,6 +1539,11 @@ static void unimgr_write_param ( uint8_t data ) {
 
         case cmdSEEK:
             do_cmdSEEK ( UNIMGR_CMDSTATE_PARAMOK );
+            break;
+
+        case cmdRTCSETD:
+        case cmdRTCSETT:
+            do_cmdRTCSET ( UNIMGR_CMDSTATE_PARAMOK );
             break;
 
         case cmdMKDIR:

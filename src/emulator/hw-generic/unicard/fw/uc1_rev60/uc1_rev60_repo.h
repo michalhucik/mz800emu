@@ -73,6 +73,18 @@ extern "C" {
 
 
     /**
+     * @brief Posun hodin karty proti hodinám hostitele (RTCSETD, RTCSETT).
+     * @return Sekundy modulo 2^32; 0 = hodiny karty ukazují čas hostitele.
+     */
+    extern uint32_t uc1_rev60_repo_rtc_offset ( void );
+
+    /**
+     * @brief Nastaví posun hodin karty (obnova ze snapshotu).
+     * @param offset_s Sekundy modulo 2^32.
+     */
+    extern void uc1_rev60_repo_set_rtc_offset ( uint32_t offset_s );
+
+    /**
      * @brief Zapíše stav repozitáře do bloku stavu modulu.
      *
      * Rozpracovaný příkaz a fáze, převod SharpASCII, stav, buffery parametrů

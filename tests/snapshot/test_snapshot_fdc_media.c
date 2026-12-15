@@ -20,7 +20,9 @@
  *    kopie z paměti se nezapíše do jiného souboru, než ze kterého byla
  *    načtena (uložení, reset, vysunutí, ukončení),
  *  - obraz nasazený z paměti (přehrání vstupů) si bere pole ze snapshotu
- *    jako dřív a do souboru se nezapíše ani vynuceným uložením.
+ *    jako dřív a do souboru se nezapíše ani vynuceným uložením,
+ *  - rozečtený sektor 1024 B přejde snapshotem celý a jeho zbytek v bufferu
+ *    po dokončení nemění otisk stavu.
  *
  * Licence: GPLv3
  */
@@ -574,6 +576,43 @@ void test_shared_writer_keeps_role(void)
 
 
 /**
+ * @brief Poloha READ ADDRESS a skrytá ochrana po Force Interrupt přejdou snapshotem.
+ *
+ * Nulové hodnoty se do XML nepíšou: otisk stavu bez nich zůstává stejný jako
+ * ve verzích, které prvky neznají, a načtení takového snapshotu je vynuluje.
+ */
+void test_read_address_position_in_snapshot(void)
+{
+    st_WD279X *chip = &g_fdc[FDC0].wd279x;
+    static const char *const names[] = { "fdc" };
+    char h0[65], h1[65];
+    size_t size = 0;
+
+    chip->next_id_pos = 0;
+    chip->wp_masked = 0;
+    TEST_ASSERT_EQUAL_INT(SNAPSHOT_OK, snapshot_hash_components(names, 1, h0, sizeof(h0)));
+    uint8_t *snap_zero = snap_save(&size);
+    size_t size_zero = size;
+
+    chip->next_id_pos = 5;
+    chip->wp_masked = 1;
+    TEST_ASSERT_EQUAL_INT(SNAPSHOT_OK, snapshot_hash_components(names, 1, h1, sizeof(h1)));
+    TEST_ASSERT_TRUE(strcmp(h0, h1) != 0);
+    uint8_t *snap = snap_save(&size);
+
+    snap_load(snap_zero, size_zero);
+    TEST_ASSERT_EQUAL_UINT8(0, chip->next_id_pos);
+    TEST_ASSERT_EQUAL_UINT8(0, chip->wp_masked);
+
+    snap_load(snap, size);
+    TEST_ASSERT_EQUAL_UINT8(5, chip->next_id_pos);
+    TEST_ASSERT_EQUAL_UINT8(1, chip->wp_masked);
+    chip->next_id_pos = 0;
+    chip->wp_masked = 0;
+}
+
+
+/**
  * @brief Obraz z paměti (přehrání vstupů): `readonly` ze snapshotu platí dál a do souboru se nezapíše nic.
  */
 void test_buffer_image_unchanged(void)
@@ -608,6 +647,79 @@ void test_buffer_image_unchanged(void)
 }
 
 
+/** @brief Přečte bajt z datového portu řadiče (hodnota čipu). */
+static uint8_t port_data(st_FDC *fdc)
+{
+    uint8_t bus = 0;
+    fdc_read_byte(fdc, 3, &bus);
+    return (uint8_t)~bus;
+}
+
+
+/**
+ * @brief Snapshot uprostřed čtení sektoru 1024 B nese i druhou polovinu bufferu.
+ *
+ * Mimo přenos se druhá polovina neukládá: její obsah nesmí změnit otisk stavu
+ * a po načtení je vynulovaná (chování starších snapshotů bez této položky).
+ */
+void test_sector_1024_buffer_in_snapshot(void)
+{
+    st_FDC *fdc = &g_fdc[FDC0];
+    st_WD279X *chip = &fdc->wd279x;
+
+    /* obraz 1 stopa, 5 x 1024 B, sektor 1 se vzorkem */
+    st_HANDLER h;
+    memset(&h, 0, sizeof(h));
+    TEST_ASSERT_NOT_NULL(generic_driver_open_memory(&h, &g_memory_driver_realloc, 1024));
+    st_DSK_DESCRIPTION *desc = (st_DSK_DESCRIPTION *)g_malloc0(dsk_tools_compute_description_size(1));
+    desc->tracks = 1;
+    desc->sides = 1;
+    desc->count_rules = 1;
+    dsk_tools_assign_description(desc, 0, 0, 5, DSK_SECTOR_SIZE_1024, DSK_SEC_ORDER_NORMAL, NULL, 0xE5);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, dsk_tools_create_image(&h, desc));
+    g_free(desc);
+    uint8_t pat[1024];
+    for (unsigned i = 0; i < sizeof(pat); i++) pat[i] = (uint8_t)(i * 7 + (i >> 8) * 13 + 1);
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, dsk_write_sector(&h, 0, 1, pat));
+    TEST_ASSERT_EQUAL_INT(EXIT_SUCCESS, fdc_mount_dsk_buffer(fdc, 0, (const uint8_t *)h.spec.memspec.ptr,
+                                                             h.spec.memspec.size, 1, "big"));
+    generic_driver_close(&h);
+
+    port_out(fdc, 4, 0x84);
+    port_out(fdc, 5, 0);
+    port_out(fdc, 0, 0x00);     /* RESTORE: stopa 0 */
+    (void)port_status(fdc);
+    port_out(fdc, 2, 1);
+    port_out(fdc, 0, 0x80);     /* READ SECTOR */
+    TEST_ASSERT_EQUAL_HEX8(ST_BUSY_DRQ, port_status(fdc) & ST_BUSY_DRQ);
+    for (unsigned i = 0; i < 300; i++) TEST_ASSERT_EQUAL_HEX8(pat[i], port_data(fdc));
+
+    size_t size = 0;
+    uint8_t *snap = snap_save(&size);
+    memset(chip->buffer, 0, sizeof(chip->buffer));
+    snap_load(snap, size);
+    for (unsigned i = 300; i < 1024; i++) TEST_ASSERT_EQUAL_HEX8(pat[i], port_data(fdc));
+
+    /* přenos skončil: zbytek v druhé polovině otisk nemění a neuloží se */
+    static const char *const names[] = { "fdc" };
+    char h1[65], h2[65];
+    TEST_ASSERT_EQUAL_INT(0, wd279x_buffer_ext_active(chip));
+    TEST_ASSERT_EQUAL_INT(SNAPSHOT_OK, snapshot_hash_components(names, 1, h1, sizeof(h1)));
+    memset(&chip->buffer[WD279X_BUFFER_BASE_SIZE], 0x77, WD279X_BUFFER_SIZE - WD279X_BUFFER_BASE_SIZE);
+    TEST_ASSERT_EQUAL_INT(SNAPSHOT_OK, snapshot_hash_components(names, 1, h2, sizeof(h2)));
+    TEST_ASSERT_EQUAL_STRING(h1, h2);
+    snap = snap_save(&size);
+    snap_load(snap, size);
+    TEST_ASSERT_EACH_EQUAL_HEX8(0, &chip->buffer[WD279X_BUFFER_BASE_SIZE], WD279X_BUFFER_SIZE - WD279X_BUFFER_BASE_SIZE);
+
+    /* další příkaz začíná s druhou polovinou vynulovanou */
+    chip->buffer[WD279X_BUFFER_SIZE - 1] = 0x77;
+    port_out(fdc, 0, 0xD0);
+    TEST_ASSERT_EQUAL_HEX8(0, chip->buffer[WD279X_BUFFER_SIZE - 1]);
+    fdc_umount_keep_cfg(fdc, 0);
+}
+
+
 int main(int argc, char **argv)
 {
     mztest_parse_args(argc, argv);
@@ -629,7 +741,9 @@ int main(int argc, char **argv)
     RUN_TEST(test_readonly_from_snapshot_keeps_unsaved_changes);
     RUN_TEST(test_readonly_of_inserted_medium_survives);
     RUN_TEST(test_shared_writer_keeps_role);
+    RUN_TEST(test_read_address_position_in_snapshot);
     RUN_TEST(test_buffer_image_unchanged);
+    RUN_TEST(test_sector_1024_buffer_in_snapshot);
     int result = UNITY_END();
 
     g_remove(s_dsk_a);
