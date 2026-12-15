@@ -906,6 +906,8 @@ bool replay_autotype_peek_rest(char *buf, size_t size)
  * Komponenta `devbus` (jen MZ-700, volitelná zařízení) v seznamu je
  * kompatibilní: bez připojeného zařízení nezapíše nic, hash i otisk se
  * proti starším záznamům nemění; s připojeným zařízením zahrnou jeho stav.
+ * Stejně `qdisk`: stav stopy (`track_io`) zapíše do hashe jen se stopou QDF
+ * v mechanice (snap_qdisk.c), hash s obrazem MZQ se nemění.
  */
 static const char *const s_periph_components[] = {
     "mzarch", "ctc8253", "pio8255", "pioz80", "psg", "gdg", "vramctrl", "fdc", "qdisk",

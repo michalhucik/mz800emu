@@ -2736,6 +2736,28 @@ if(Python3_FOUND)
                    "(Python ${Python3_VERSION})")
 
     # -----------------------------------------------------------
+    # Stav stopy QDF v otisku záznamu vstupů (pipe)
+    # -----------------------------------------------------------
+    # Záznam začne uprostřed zápisu na QDF (QS v monitoru ROM), interval
+    # otisků 1 snímek: přehrání i návrat do čtení QD bez rozjetí, změněné
+    # rozpracované CRC ve startovním snapshotu = rozjetí periph hned ve
+    # snímku 0; u MZQ se stav stopy do otisku nezapisuje. Bez binárky 77
+    # (SKIP).
+    add_test(
+        NAME    mcp_replay_qdf
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_replay_qdf.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    )
+    set_tests_properties(mcp_replay_qdf PROPERTIES
+        LABELS  "e2e;mcp;pipe;debugger;replay;qd"
+        TIMEOUT 600
+        SKIP_RETURN_CODE 77
+    )
+    message(STATUS "  tests/mcp: registered mcp_replay_qdf "
+                   "(Python ${Python3_VERSION})")
+
+    # -----------------------------------------------------------
     # Checkpointy záznamu vstupů: rewind a seek přes MCP (pipe)
     # -----------------------------------------------------------
     # Záznam v ROM monitoru s rewindem: zápis po checkpointu zmizí, soubor

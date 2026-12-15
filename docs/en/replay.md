@@ -34,8 +34,9 @@ frames:
 - every N frames (default 50, one second on PAL) a SHA-256 hash of the
   CPU (registers including the hidden Z80 state), the RAM, the MemExt
   RAM, the VRAM, the PCG and the peripherals (CTC 8253, PIO 8255, Z80
-  PIO, PSG, GDG, VRAM controller, floppy and Quick Disk controllers),
-  together with the emulated time.
+  PIO, PSG, GDG, VRAM controller, floppy and Quick Disk controllers,
+  with a QDF image also the track read or write in progress), together
+  with the emulated time. The contents of the disks are not hashed.
 
 All inputs are taken at the boundary of a frame: a key pressed in the
 middle of a frame reaches the emulated computer at the end of that frame,

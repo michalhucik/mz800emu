@@ -62,8 +62,11 @@ emulated time: manifest `rtc_base` (host local time at the start) and
 = 0); the NTP time of card 0.37 (host UTC plus its `TIMEZONE`) comes from
 them, so a playback sets the same card clock. Hashed parts: `cpu` (registers and hidden Z80 state),
 `ram`, `memext`, `vram`, `pcg`, `periph` (CTC, PIO 8255, Z80 PIO, PSG,
-GDG, VRAM controller, floppy and Quick Disk controllers) and the emulated
-time.
+GDG, VRAM controller, floppy and Quick Disk controllers; with a QDF in the
+drive also the track state: head movement, transmitter, CRC in progress)
+and the emulated time. The contents of the disks are not hashed; a Quick
+Disk can be compared with `emu_qd_save_as` at the same frame (before the
+playback ends, then the drive gets its own image back).
 
 Playback works on copies of the media: the program may write to a disk
 or record to tape, the original files and the INI do not change, after

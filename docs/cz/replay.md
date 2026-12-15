@@ -33,7 +33,8 @@ té chvíle ukládá po emulovaných snímcích:
 - každých N snímků (výchozí 50, na PAL jedna sekunda) SHA-256 CPU
   (registry včetně skrytého stavu Z80), RAM, RAM MemExt, VRAM, PCG
   a periferií (CTC 8253, PIO 8255, Z80 PIO, PSG, GDG, řadič VRAM, řadiče
-  disket a Quick Disku) spolu s emulovaným časem.
+  disket a Quick Disku, s obrazem QDF i rozpracovaný zápis a čtení stopy)
+  spolu s emulovaným časem. Obsah disků se nehashuje.
 
 Všechny vstupy se přebírají na hranici snímku: klávesa stisknutá uprostřed
 snímku se do emulovaného počítače dostane na jeho konci, při záznamu

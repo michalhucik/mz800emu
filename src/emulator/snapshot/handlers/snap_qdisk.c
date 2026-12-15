@@ -70,8 +70,14 @@
  * načtením pak neplatí (načtení obchází zavření a vložení v qdisk.c).
  *
  * Stav stopy QDF (`tio`: čas a režim vysílače, CRC vysílače a přijímače,
- * pohyb hlavy při čtení) nese element `track_io`, jen v plném snapshotu
- * (ne v otisku `for_hash`: otisky starších záznamů vstupů ho neznají).
+ * pohyb hlavy při čtení) nese element `track_io`: v plném snapshotu vždy,
+ * v otisku stavu (`for_hash`: část `periph` záznamu vstupů a otisku stroje)
+ * jen se stopou QDF v mechanice (st_QDISK::track). Rozdíl v rozpracovaném
+ * zápisu nebo čtení stopy se tak pozná hned, ne až podle dalšího průběhu
+ * programu. U obrazu MZQ a prázdné mechaniky otisk element nemá, takže
+ * otisky dřívějších záznamů platí dál: verze 2.0.8 a starší převáděly QDF
+ * při vložení na MZQ a stopu v záznamu nemají. Obsah média v otisku není
+ * (jako u disket).
  * Časy jsou na ose qdisk.c (takty GDG násobené konstantou) a platí, protože
  * snapshot GDG (priorita HW_CORE) obnoví čas dřív. Bez elementu se stav
  * vynuluje a vysílač i hlava začnou nový běh v čase načtení
@@ -229,8 +235,8 @@ static en_SNAPSHOT_RESULT snap_qdisk_save(st_SNAPSHOT_CONTEXT *ctx)
         snapshot_xml_close_element(w); /* channel_N */
     }
 
-    /* Stav stopy QDF (popis souboru): mimo otisk stavu */
-    if (!ctx->for_hash) {
+    /* Stav stopy QDF (popis souboru): v otisku stavu jen se stopou v mechanice */
+    if (!ctx->for_hash || g_qdisk.track) {
         const st_QDISK_TRACK_IO *t = &g_qdisk.tio;
         snapshot_xml_open_element(w, "track_io");
         snapshot_xml_write_uint64(w, "tx_time", t->tx_time);
