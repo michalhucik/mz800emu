@@ -1,7 +1,7 @@
 /**
  * @file   qd.c
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 0.4.0
+ * @version 0.4.1
  * @brief  Jádro knihovny qd: obraz v paměti, rozbor stopy, hlavička souboru, zapisovač bloků.
  *
  * Popis formátu a API je v qd.h.
@@ -356,6 +356,143 @@ static uint32_t qd_pattern_end ( const uint8_t *t, uint32_t size, uint32_t m, ui
 }
 
 
+/**
+ * @brief Rozebere blok, jehož značka leží na b->marker_offset.
+ *
+ * Vyplní druh, data, konec a `end`. `gap_start`, `sync_offset`, `gap_clean`
+ * a `post_sync` nemění.
+ *
+ * @param track Stopa.
+ * @param size Délka stopy.
+ * @param format Formát stopy (určuje konec bloku).
+ * @param first 1 = první blok stopy (blok s počtem).
+ * @param raw 1 = konec bloku jiné značky, který nesedí, hledat jako surový blok.
+ * @param b Blok; vstup marker_offset (< size), ostatní pole nulová.
+ * @param declared Výstup: délka dat podle hlavičky bloku před oříznutím na
+ *                 konec stopy (u druhů bez délky totéž co payload_size).
+ */
+static void qd_block_parse ( const uint8_t *track, uint32_t size, en_QD_FORMAT format, int first, int raw, st_QD_BLOCK *b, uint32_t *declared ) {
+    const uint32_t tail_size = ( format == QD_FORMAT_QDF ) ? QD_QDF_TAIL_SIZE : QD_MZQ_TAIL_SIZE;
+    uint32_t q = b->marker_offset;
+    b->marker = track[q];
+    q++;
+
+    if ( first ) {
+        b->kind = QD_BLOCK_COUNT;
+        b->payload_offset = q;
+        b->payload_size = 1;
+        b->tail_offset = q + 1;
+    } else if ( ( q + 1 < size ) && ( track[q] == QD_FORMAT_PATTERN_FIRST ) && ( track[q + 1] == ( uint8_t ) ~QD_FORMAT_PATTERN_FIRST ) ) {
+        int crc_ok;
+        b->kind = QD_BLOCK_PATTERN;
+        b->payload_offset = q;
+        b->tail_offset = qd_pattern_end ( track, size, b->marker_offset, q, format, &crc_ok );
+        b->payload_size = b->tail_offset - q;
+    } else if ( q + 3 > size ) {
+        b->kind = QD_BLOCK_DATA;
+        b->payload_offset = size;
+        b->tail_offset = size;
+    } else {
+        b->flag = track[q];
+        b->payload_size = ( uint32_t ) track[q + 1] | ( ( uint32_t ) track[q + 2] << 8 );
+        b->payload_offset = q + 3;
+        b->tail_offset = b->payload_offset + b->payload_size;
+        if ( ( b->flag == QD_FLAG_HEADER ) && ( b->payload_size == QD_HEADER_SIZE ) ) {
+            b->kind = QD_BLOCK_HEADER;
+        } else if ( b->flag == QD_FLAG_BODY ) {
+            b->kind = QD_BLOCK_BODY;
+        } else {
+            b->kind = QD_BLOCK_DATA;
+        };
+    };
+    *declared = b->payload_size;
+
+    /* konec bloku */
+    int tail_ok = 0;
+    if ( b->tail_offset + tail_size <= size ) {
+        if ( format == QD_FORMAT_QDF ) {
+            b->tail = qd_crc_at ( track, size, b->marker_offset, b->tail_offset ) ? QD_TAIL_CRC_OK : QD_TAIL_CRC_BAD;
+            tail_ok = ( b->tail == QD_TAIL_CRC_OK );
+        } else {
+            b->tail = ( 0 == memcmp ( track + b->tail_offset, QD_MZQ_CRC_TEXT, QD_MZQ_TAIL_SIZE ) ) ? QD_TAIL_TEXT : QD_TAIL_TEXT_BAD;
+            tail_ok = ( b->tail == QD_TAIL_TEXT );
+        };
+    };
+
+    /* jiná značka a konec nesedí: tělo neznámé, konec hledat podle CRC (QDF) nebo textu (MZQ) */
+    if ( raw && !tail_ok && ( b->marker != QD_MARKER ) && ( b->kind != QD_BLOCK_COUNT ) && ( b->kind != QD_BLOCK_PATTERN ) ) {
+        uint32_t e = ( format == QD_FORMAT_QDF ) ? qd_crc_scan ( track, size, b->marker_offset ) : qd_text_scan ( track, size, b->marker_offset );
+        if ( e ) {
+            b->kind = QD_BLOCK_RAW;
+            b->flag = 0;
+            b->payload_offset = b->marker_offset + 1;
+            b->payload_size = e - b->payload_offset;
+            b->tail_offset = e;
+            b->tail = ( format == QD_FORMAT_QDF ) ? QD_TAIL_CRC_OK : QD_TAIL_TEXT;
+            tail_ok = 1;
+        };
+    };
+
+    if ( !tail_ok && ( b->tail_offset + tail_size > size ) ) {
+        if ( b->payload_offset > size ) b->payload_offset = size;
+        if ( b->payload_offset + b->payload_size > size ) b->payload_size = size - b->payload_offset;
+        if ( b->tail_offset > size ) b->tail_offset = size;
+        b->tail = QD_TAIL_MISSING;
+        b->end = size;
+        return;
+    };
+    b->end = b->tail_offset + tail_size;
+}
+
+
+/**
+ * @brief Zjistí, zda hned za řadou 16h za blokem (bez mezery nul) začíná další blok.
+ *
+ * Za řadou 16h může ležet i šum nebo zbytek starého záznamu (za každým
+ * blokem QDF je obvykle 6 x 16h), proto blok musí něco doložit. Uzná se:
+ *
+ * - platný konec; v QDF za CRC navíc 16h nebo konec stopy (jako
+ *   qd_crc_scan()), vzor po formátování jen se značkou 0A5h. V MZQ se
+ *   surový blok (jiná značka, neznámá délka) nehledá: první text `CRC` by
+ *   za šumem našel až konec dalšího bloku a ten by se ztratil,
+ * - i bez platného konce blok se značkou 0A5h, který má tvar hlavičky
+ *   (příznak 00h, délka 64), nebo těla (příznak 05h) s délkou podle hned
+ *   předchozí hlavičky.
+ *
+ * Značka 00h se neuzná nikdy: nuly za řadou 16h jsou mezera a v QDF mají
+ * platné CRC 0.
+ *
+ * @param track Stopa.
+ * @param size Délka stopy.
+ * @param format Formát stopy.
+ * @param prev Předchozí blok.
+ * @param m První bajt za řadou 16h (místo značky).
+ * @return 1 = na m je značka dalšího bloku.
+ */
+static int qd_is_adjacent_block ( const uint8_t *track, uint32_t size, en_QD_FORMAT format, const st_QD_BLOCK *prev, uint32_t m ) {
+    if ( ( m >= size ) || ( track[m] == 0x00 ) ) return 0;
+
+    st_QD_BLOCK b;
+    uint32_t declared;
+    memset ( &b, 0, sizeof ( b ) );
+    b.marker_offset = m;
+    qd_block_parse ( track, size, format, 0, ( format == QD_FORMAT_QDF ), &b, &declared );
+
+    if ( ( b.kind == QD_BLOCK_PATTERN ) && ( b.marker != QD_MARKER ) ) return 0;
+    if ( b.tail == QD_TAIL_TEXT ) return 1;
+    if ( ( b.tail == QD_TAIL_CRC_OK ) && ( ( b.end >= size ) || ( track[b.end] == QD_SYNC ) ) ) return 1;
+
+    if ( b.marker != QD_MARKER ) return 0;
+    if ( b.kind == QD_BLOCK_HEADER ) return 1;
+    if ( ( b.kind == QD_BLOCK_BODY ) && ( prev->kind == QD_BLOCK_HEADER ) && ( prev->payload_size == QD_HEADER_SIZE ) ) {
+        st_QD_FILE_HEADER hdr;
+        qd_file_header_decode ( track + prev->payload_offset, &hdr );
+        return declared == hdr.fsize;
+    };
+    return 0;
+}
+
+
 en_QD_ERROR qd_layout_scan ( const uint8_t *track, uint32_t size, en_QD_FORMAT format, st_QD_LAYOUT *layout ) {
     if ( !layout ) return QD_ERROR_ARG;
     memset ( layout, 0, sizeof ( *layout ) );
@@ -363,24 +500,12 @@ en_QD_ERROR qd_layout_scan ( const uint8_t *track, uint32_t size, en_QD_FORMAT f
     layout->format = format;
     layout->track_size = size;
 
-    const uint32_t tail_size = ( format == QD_FORMAT_QDF ) ? QD_QDF_TAIL_SIZE : QD_MZQ_TAIL_SIZE;
-    uint32_t p = 0;
+    uint32_t gap = 0;   /* začátek úseku před dalším blokem */
+    uint32_t p = 0;     /* odkud se hledá synchronizace */
 
     while ( p < size ) {
         uint32_t s = qd_find_sync ( track, p, size );
         if ( s >= size ) break;
-
-        st_QD_BLOCK b;
-        memset ( &b, 0, sizeof ( b ) );
-        b.gap_start = p;
-        b.sync_offset = s;
-        b.gap_clean = 1;
-        for ( uint32_t i = p; i < s; i++ ) {
-            if ( track[i] != 0x00 ) {
-                b.gap_clean = 0;
-                break;
-            };
-        };
 
         /* Sync Character Load Inhibit: další 16h nejsou data */
         uint32_t q = s;
@@ -388,93 +513,45 @@ en_QD_ERROR qd_layout_scan ( const uint8_t *track, uint32_t size, en_QD_FORMAT f
         if ( q >= size ) break;
 
         if ( qd_is_sync_stub ( track, q, size ) ) {
-            /* synchronizace bez bloku: bajty 16h zůstanou v úseku před dalším blokem */
+            /* synchronizace bez bloku: i s bajty před ní zůstane v úseku před dalším blokem */
             p = q;
             continue;
         };
 
+        st_QD_BLOCK b;
+        uint32_t declared;
+        memset ( &b, 0, sizeof ( b ) );
+        b.gap_start = gap;
+        b.sync_offset = s;
         b.marker_offset = q;
-        b.marker = track[q];
-        q++;
-
-        if ( layout->n_blocks == 0 ) {
-            b.kind = QD_BLOCK_COUNT;
-            b.payload_offset = q;
-            b.payload_size = 1;
-            b.tail_offset = q + 1;
-        } else if ( ( q + 1 < size ) && ( track[q] == QD_FORMAT_PATTERN_FIRST ) && ( track[q + 1] == ( uint8_t ) ~QD_FORMAT_PATTERN_FIRST ) ) {
-            int crc_ok;
-            b.kind = QD_BLOCK_PATTERN;
-            b.payload_offset = q;
-            b.tail_offset = qd_pattern_end ( track, size, b.marker_offset, q, format, &crc_ok );
-            b.payload_size = b.tail_offset - q;
-        } else {
-            if ( q + 3 > size ) {
-                b.kind = QD_BLOCK_DATA;
-                b.payload_offset = size;
-                b.tail_offset = size;
-            } else {
-                b.flag = track[q];
-                b.payload_size = ( uint32_t ) track[q + 1] | ( ( uint32_t ) track[q + 2] << 8 );
-                b.payload_offset = q + 3;
-                b.tail_offset = b.payload_offset + b.payload_size;
-                if ( ( b.flag == QD_FLAG_HEADER ) && ( b.payload_size == QD_HEADER_SIZE ) ) {
-                    b.kind = QD_BLOCK_HEADER;
-                } else if ( b.flag == QD_FLAG_BODY ) {
-                    b.kind = QD_BLOCK_BODY;
-                } else {
-                    b.kind = QD_BLOCK_DATA;
-                };
+        b.gap_clean = 1;
+        for ( uint32_t i = gap; i < s; i++ ) {
+            if ( track[i] != 0x00 ) {
+                b.gap_clean = 0;
+                break;
             };
         };
+        qd_block_parse ( track, size, format, ( layout->n_blocks == 0 ), 1, &b, &declared );
 
-        /* konec bloku */
-        int tail_ok = 0;
-        if ( b.tail_offset + tail_size <= size ) {
-            if ( format == QD_FORMAT_QDF ) {
-                b.tail = qd_crc_at ( track, size, b.marker_offset, b.tail_offset ) ? QD_TAIL_CRC_OK : QD_TAIL_CRC_BAD;
-                tail_ok = ( b.tail == QD_TAIL_CRC_OK );
-            } else {
-                b.tail = ( 0 == memcmp ( track + b.tail_offset, QD_MZQ_CRC_TEXT, QD_MZQ_TAIL_SIZE ) ) ? QD_TAIL_TEXT : QD_TAIL_TEXT_BAD;
-                tail_ok = ( b.tail == QD_TAIL_TEXT );
-            };
-        };
-
-        /* jiná značka a konec nesedí: tělo neznámé, konec hledat podle CRC (QDF) nebo textu (MZQ) */
-        if ( !tail_ok && ( b.marker != QD_MARKER ) && ( b.kind != QD_BLOCK_COUNT ) && ( b.kind != QD_BLOCK_PATTERN ) ) {
-            uint32_t e = ( format == QD_FORMAT_QDF ) ? qd_crc_scan ( track, size, b.marker_offset ) : qd_text_scan ( track, size, b.marker_offset );
-            if ( e ) {
-                b.kind = QD_BLOCK_RAW;
-                b.flag = 0;
-                b.payload_offset = b.marker_offset + 1;
-                b.payload_size = e - b.payload_offset;
-                b.tail_offset = e;
-                b.tail = ( format == QD_FORMAT_QDF ) ? QD_TAIL_CRC_OK : QD_TAIL_TEXT;
-                tail_ok = 1;
-            };
-        };
-
-        if ( !tail_ok && ( b.tail_offset + tail_size > size ) ) {
-            if ( b.payload_offset > size ) b.payload_offset = size;
-            if ( b.payload_offset + b.payload_size > size ) b.payload_size = size - b.payload_offset;
-            if ( b.tail_offset > size ) b.tail_offset = size;
-            b.tail = QD_TAIL_MISSING;
-            b.end = size;
+        if ( b.tail == QD_TAIL_MISSING ) {
             layout->truncated = 1;
             if ( QD_OK != qd_layout_push ( layout, &b ) ) goto alloc_error;
             break;
         };
 
-        b.end = b.tail_offset + tail_size;
         uint32_t e = b.end;
         while ( ( e < size ) && ( track[e] == QD_SYNC ) ) e++;
+        /* blok bez mezery: poslední dva bajty řady 16h jsou jeho synchronizace */
+        if ( ( e - b.end >= 2 ) && qd_is_adjacent_block ( track, size, format, &b, e ) ) e -= 2;
         b.post_sync = e - b.end;
 
         if ( QD_OK != qd_layout_push ( layout, &b ) ) goto alloc_error;
+        gap = e;
         p = e;
     };
 
-    if ( ( layout->n_blocks > 0 ) && ( layout->blocks[0].kind == QD_BLOCK_COUNT ) ) {
+    /* blok s počtem useknutý hned za značkou hodnotu počtu nemá */
+    if ( ( layout->n_blocks > 0 ) && ( layout->blocks[0].payload_offset < size ) ) {
         layout->has_count = 1;
         layout->count = track[layout->blocks[0].payload_offset];
     };

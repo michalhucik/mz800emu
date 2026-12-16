@@ -1755,6 +1755,371 @@ static void test_dir_format_compact ( void ) {
 }
 
 
+/* ========================================================================
+ * Blok bez mezery a useknutý začátek stopy (0.4.1)
+ * ======================================================================== */
+
+/** @brief Druh konce bloku složeného append_block() */
+typedef enum en_TAIL_MODE {
+    TAIL_GOOD = 0,      /**< platný konec */
+    TAIL_BROKEN         /**< poškozený konec (CRC, text `CRC`) */
+} en_TAIL_MODE;
+
+
+/**
+ * @brief Přidá do bufferu bajt opakovaně.
+ * @param t Buffer.
+ * @param p Pozice (posune se).
+ * @param val Hodnota.
+ * @param n Počet.
+ */
+static void append_fill ( uint8_t *t, uint32_t *p, uint8_t val, uint32_t n ) {
+    memset ( t + *p, val, n );
+    *p += n;
+}
+
+
+/**
+ * @brief Přidá do bufferu značku, tělo a konec bloku (bez synchronizace a mezery).
+ * @param t Buffer.
+ * @param p Pozice (posune se).
+ * @param format Formát stopy.
+ * @param marker Značka.
+ * @param body Vše mezi značkou a koncem.
+ * @param len Délka body.
+ * @param mode Platný nebo poškozený konec.
+ */
+static void append_block ( uint8_t *t, uint32_t *p, en_QD_FORMAT format, uint8_t marker, const uint8_t *body, uint32_t len, en_TAIL_MODE mode ) {
+    uint32_t m = *p;
+    t[( *p )++] = marker;
+    memcpy ( t + *p, body, len );
+    *p += len;
+    if ( format == QD_FORMAT_QDF ) {
+        uint16_t crc = qd_crc16 ( t + m, *p - m );
+        if ( mode == TAIL_BROKEN ) crc ^= 0x0101;
+        t[( *p )++] = ( uint8_t ) crc;
+        t[( *p )++] = ( uint8_t ) ( crc >> 8 );
+    } else {
+        memcpy ( t + *p, ( mode == TAIL_BROKEN ) ? "CXC" : "CRC", 3 );
+        *p += 3;
+    };
+}
+
+
+/** @brief Přidá blok s počtem (značka 0A5h) */
+static void append_count ( uint8_t *t, uint32_t *p, en_QD_FORMAT format, uint8_t count ) {
+    append_block ( t, p, format, QD_MARKER, &count, 1, TAIL_GOOD );
+}
+
+
+/** @brief Přidá blok hlavičky souboru (značka 0A5h) */
+static void append_header ( uint8_t *t, uint32_t *p, en_QD_FORMAT format, const char *name, uint16_t fsize ) {
+    uint8_t b[3 + QD_HEADER_SIZE] = { QD_FLAG_HEADER, QD_HEADER_SIZE, 0 };
+    make_header ( b + 3, 1, name, fsize, 0x1200, 0x1200 );
+    append_block ( t, p, format, QD_MARKER, b, sizeof ( b ), TAIL_GOOD );
+}
+
+
+/** @brief Přidá blok těla souboru vyplněný znakem (značka 0A5h, nejvýš 200 B) */
+static void append_body ( uint8_t *t, uint32_t *p, en_QD_FORMAT format, uint8_t fill, uint8_t len, en_TAIL_MODE mode ) {
+    uint8_t b[3 + 200] = { QD_FLAG_BODY, len, 0 };
+    memset ( b + 3, fill, len );
+    append_block ( t, p, format, QD_MARKER, b, 3u + len, mode );
+}
+
+
+/**
+ * @brief Rozebere stopu a ověří invarianty: úseky na sebe navazují a součet
+ *        zbylých bajtů odpovídá nenulovým bajtům mimo bloky a jejich 16h.
+ * @param t Stopa.
+ * @param size Délka.
+ * @param format Formát.
+ * @param l Výstup (uvolní volající).
+ */
+static void scan_checked ( const uint8_t *t, uint32_t size, en_QD_FORMAT format, st_QD_LAYOUT *l ) {
+    TEST_ASSERT_EQUAL_INT ( QD_OK, qd_layout_scan ( t, size, format, l ) );
+    uint32_t at = 0, stray = 0;
+    for ( uint32_t i = 0; i < l->n_blocks; i++ ) {
+        const st_QD_BLOCK *b = &l->blocks[i];
+        TEST_ASSERT_EQUAL_UINT32 ( at, b->gap_start );
+        TEST_ASSERT_TRUE ( b->gap_start <= b->sync_offset );
+        TEST_ASSERT_TRUE ( b->sync_offset + 2 <= b->marker_offset );
+        for ( uint32_t k = b->sync_offset; k < b->marker_offset; k++ ) TEST_ASSERT_EQUAL_HEX8 ( QD_SYNC, t[k] );
+        uint32_t dirty = 0;
+        for ( uint32_t k = at; k < b->sync_offset; k++ ) if ( t[k] ) dirty++;
+        TEST_ASSERT_EQUAL_INT ( dirty ? 0 : 1, b->gap_clean );
+        stray += dirty;
+        at = b->end + b->post_sync;
+        TEST_ASSERT_TRUE ( at <= size );
+    };
+    for ( uint32_t k = at; k < size; k++ ) if ( t[k] ) stray++;
+    TEST_ASSERT_EQUAL_UINT32 ( stray, qd_layout_stray_bytes ( t, l ) );
+}
+
+
+/** @brief Ověří, že soubor má očekávané příznaky a obsah samých `fill` (100 B) */
+static void check_file ( const st_QD_IMAGE *img, const st_QD_DIR *dir, uint32_t index, uint32_t flags, uint8_t fill ) {
+    const uint8_t *data;
+    uint32_t len;
+    TEST_ASSERT_TRUE ( index < dir->n_entries );
+    TEST_ASSERT_EQUAL_HEX32 ( flags, dir->entries[index].flags );
+    TEST_ASSERT_EQUAL_INT ( QD_OK, qd_dir_body ( img, dir, index, &data, &len ) );
+    TEST_ASSERT_EQUAL_UINT32 ( 100, len );
+    for ( uint32_t k = 0; k < len; k++ ) TEST_ASSERT_EQUAL_HEX8 ( fill, data[k] );
+}
+
+
+/**
+ * @brief Blok hned za řadou 16h (bez nul) se najde: čtyři stopy z podnětu
+ *        mzdisku, obsah souborů, setřesení, převod a smazání.
+ */
+static void test_block_without_gap ( void ) {
+    static const en_QD_FORMAT fmts[2] = { QD_FORMAT_MZQ, QD_FORMAT_QDF };
+    for ( int f = 0; f < 2; f++ ) {
+        en_QD_FORMAT fmt = fmts[f];
+        uint32_t after = ( fmt == QD_FORMAT_QDF ) ? QD_SYNC_AFTER : 0;
+        for ( int variant = 0; variant < 4; variant++ ) {
+            /* 0: s mezerou; 1: A bez mezery, B celé; 2: A bez mezery s vadným koncem, jen tělo B; 3: totéž se zdravým A */
+            int with_header_b = ( variant < 2 );
+            en_TAIL_MODE mode = ( variant == 2 ) ? TAIL_BROKEN : TAIL_GOOD;
+            uint8_t buf[2048];
+            memset ( buf, 0, sizeof ( buf ) );
+            uint32_t off = 0;
+            if ( fmt == QD_FORMAT_QDF ) {
+                memcpy ( buf, "-QD format-\xFF\xFF\xFF\xFF\xFF", QD_QDF_HEADER_SIZE );
+                off = QD_QDF_HEADER_SIZE;
+            };
+            uint8_t *t = buf + off;
+            uint32_t p = 20;
+            append_fill ( t, &p, QD_SYNC, 10 );
+            append_count ( t, &p, fmt, with_header_b ? 4 : 2 );
+            append_fill ( t, &p, QD_SYNC, after );
+            p += 20;
+            append_fill ( t, &p, QD_SYNC, 10 );
+            append_header ( t, &p, fmt, "A", 100 );
+            if ( variant == 0 ) p += 20;
+            append_fill ( t, &p, QD_SYNC, 10 );
+            append_body ( t, &p, fmt, 'A', 100, mode );
+            append_fill ( t, &p, QD_SYNC, after );
+            p += 20;
+            append_fill ( t, &p, QD_SYNC, 10 );
+            if ( with_header_b ) {
+                append_header ( t, &p, fmt, "B", 100 );
+                append_fill ( t, &p, QD_SYNC, after );
+                p += 20;
+                append_fill ( t, &p, QD_SYNC, 10 );
+            };
+            append_body ( t, &p, fmt, 'B', 100, TAIL_GOOD );
+            append_fill ( t, &p, QD_SYNC, after );
+            p += 20;
+
+            st_QD_LAYOUT l;
+            scan_checked ( t, p, fmt, &l );
+            TEST_ASSERT_EQUAL_UINT32 ( with_header_b ? 5 : 4, l.n_blocks );
+            TEST_ASSERT_EQUAL_INT ( QD_BLOCK_BODY, l.blocks[2].kind );
+            TEST_ASSERT_EQUAL_UINT32 ( 0, qd_layout_stray_bytes ( t, &l ) );
+            if ( variant ) {
+                /* řada 10 x 16h: poslední dva patří dalšímu bloku, zbytek předchozímu */
+                TEST_ASSERT_EQUAL_UINT32 ( 8, l.blocks[1].post_sync );
+                TEST_ASSERT_EQUAL_UINT32 ( l.blocks[2].gap_start, l.blocks[2].sync_offset );
+            };
+            qd_layout_free ( &l );
+
+            st_QD_IMAGE img;
+            st_QD_DIR dir;
+            TEST_ASSERT_EQUAL_INT ( QD_OK, qd_image_from_buffer ( &img, fmt, buf, off + p ) );
+            uint32_t fl_a = ( variant == 2 ) ? QD_DIR_F_BODY_TAIL : 0;
+            TEST_ASSERT_EQUAL_INT ( QD_OK, qd_dir_open ( &img, &dir ) );
+            check_file ( &img, &dir, 0, fl_a, 'A' );
+            if ( with_header_b ) check_file ( &img, &dir, 1, 0, 'B' );
+            else TEST_ASSERT_EQUAL_UINT32 ( 1, dir.n_protected );
+            qd_dir_close ( &dir );
+
+            /* převod do druhého formátu obsah neztratí */
+            st_QD_IMAGE conv;
+            st_QD_CONV_REPORT r;
+            if ( fmt == QD_FORMAT_QDF ) TEST_ASSERT_EQUAL_INT ( QD_OK, qd_qdf_to_mzq ( &img, 0, &conv, &r ) );
+            else TEST_ASSERT_EQUAL_INT ( QD_OK, qd_qdf_from_mzq ( &img, &conv, &r ) );
+            TEST_ASSERT_EQUAL_UINT32 ( with_header_b ? 5 : 4, r.blocks_out );
+            TEST_ASSERT_EQUAL_INT ( ( variant == 2 ) ? 1 : 0, qd_conv_report_lossy ( &r ) );
+            TEST_ASSERT_EQUAL_INT ( QD_OK, qd_dir_open ( &conv, &dir ) );
+            check_file ( &conv, &dir, 0, 0, 'A' );
+            qd_dir_close ( &dir );
+            qd_image_free ( &conv );
+
+            /* smazání souboru A nechá B celé (QDF: kanonické mezery se do krátké stopy nevejdou) */
+            if ( with_header_b && ( fmt == QD_FORMAT_MZQ ) ) {
+                TEST_ASSERT_EQUAL_INT ( QD_OK, qd_image_from_buffer ( &conv, fmt, buf, sizeof ( buf ) ) );
+                TEST_ASSERT_EQUAL_INT ( QD_OK, qd_dir_delete ( &conv, 0 ) );
+                TEST_ASSERT_EQUAL_INT ( QD_OK, qd_dir_open ( &conv, &dir ) );
+                TEST_ASSERT_EQUAL_UINT32 ( 1, dir.n_entries );
+                check_file ( &conv, &dir, 0, 0, 'B' );
+                qd_dir_close ( &dir );
+                qd_image_free ( &conv );
+            };
+
+            /* setřesení obsah zachová */
+            if ( with_header_b ) {
+                TEST_ASSERT_EQUAL_INT ( QD_OK, qd_dir_compact ( &img, 0 ) );
+                TEST_ASSERT_EQUAL_INT ( QD_OK, qd_dir_open ( &img, &dir ) );
+                TEST_ASSERT_EQUAL_INT ( 1, qd_layout_check ( &dir.layout, &dir.check ) );
+                check_file ( &img, &dir, 0, 0, 'A' );
+                check_file ( &img, &dir, 1, 0, 'B' );
+                qd_dir_close ( &dir );
+            };
+            qd_image_free ( &img );
+        };
+    };
+}
+
+
+/**
+ * @brief Co za řadou 16h blok není: zbytek starého bloku s počtem, šum,
+ *        krátká mezera nul, jediný bajt 16h; další blok se přitom nesmí ztratit.
+ */
+static void test_after_sync_not_block ( void ) {
+    static const en_QD_FORMAT fmts[2] = { QD_FORMAT_MZQ, QD_FORMAT_QDF };
+    for ( int f = 0; f < 2; f++ ) {
+        en_QD_FORMAT fmt = fmts[f];
+        /* případy 0 až 255: zbytek starého bloku s počtem 0 až 255 (po QS zůstane hned za novým);
+         * 256 až 264: krátká mezera 1 až 9 nul; 265 a dál: šum */
+        static const uint8_t junk[5][6] = {
+            { 0x99, 0, 0, 0, 0, 0 },
+            { 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55 },
+            { 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA },
+            { 0xA5, 0x05, 0x02, 0x00, 0x00, 0x00 },
+            { 0xA5, 0x55, 0xAA, 0x55, 0xAA, 0x00 },
+        };
+        for ( int c = 0; c < 256 + 9 + 5; c++ ) {
+            uint8_t t[1024];
+            memset ( t, 0, sizeof ( t ) );
+            uint32_t p = 4;
+            append_fill ( t, &p, QD_SYNC, 10 );
+            append_count ( t, &p, fmt, 2 );
+            append_fill ( t, &p, QD_SYNC, 6 );
+            uint32_t stray = 0;
+            if ( c < 256 ) {
+                uint32_t s = p;
+                append_count ( t, &p, QD_FORMAT_QDF, ( uint8_t ) c );
+                append_fill ( t, &p, QD_SYNC, 6 );
+                for ( uint32_t k = s; k < p; k++ ) if ( t[k] ) stray++;
+                p += 30;
+            } else if ( c < 256 + 9 ) {
+                p += ( uint32_t ) ( c - 255 );
+            } else {
+                const uint8_t *j = junk[c - 265];
+                memcpy ( t + p, j, 6 );
+                for ( uint32_t k = 0; k < 6; k++ ) if ( j[k] ) stray++;
+                p += 6 + 10;
+            };
+            append_fill ( t, &p, QD_SYNC, 10 );
+            append_header ( t, &p, fmt, "A", 100 );
+            append_fill ( t, &p, QD_SYNC, 6 );
+            p += 20;
+            append_fill ( t, &p, QD_SYNC, 10 );
+            append_body ( t, &p, fmt, 'A', 100, TAIL_GOOD );
+            append_fill ( t, &p, QD_SYNC, 6 );
+            p += 100;
+
+            char msg[40];
+            snprintf ( msg, sizeof ( msg ), "format %d case %d", f, c );
+            st_QD_LAYOUT l;
+            scan_checked ( t, p, fmt, &l );
+            TEST_ASSERT_EQUAL_UINT32_MESSAGE ( 3, l.n_blocks, msg );
+            TEST_ASSERT_EQUAL_INT_MESSAGE ( QD_BLOCK_HEADER, l.blocks[1].kind, msg );
+            TEST_ASSERT_EQUAL_INT_MESSAGE ( QD_BLOCK_BODY, l.blocks[2].kind, msg );
+            TEST_ASSERT_EQUAL_UINT32_MESSAGE ( stray, qd_layout_stray_bytes ( t, &l ), msg );
+            TEST_ASSERT_EQUAL_INT_MESSAGE ( stray ? 0 : 1, l.blocks[1].gap_clean, msg );
+            qd_layout_free ( &l );
+        };
+
+        /* jediný bajt 16h synchronizaci nedá */
+        uint8_t t[512];
+        memset ( t, 0, sizeof ( t ) );
+        uint32_t p = 4;
+        append_fill ( t, &p, QD_SYNC, 2 );
+        append_count ( t, &p, fmt, 2 );
+        append_fill ( t, &p, QD_SYNC, 1 );
+        append_header ( t, &p, fmt, "A", 100 );
+        st_QD_LAYOUT l;
+        scan_checked ( t, p + 20, fmt, &l );
+        TEST_ASSERT_EQUAL_UINT32 ( 1, l.n_blocks );
+        TEST_ASSERT_TRUE ( qd_layout_stray_bytes ( t, &l ) > 0 );
+        qd_layout_free ( &l );
+    };
+}
+
+
+/** @brief Blok jiné značky hned za řadou 16h: v QDF ho doloží CRC, v MZQ se nebere. */
+static void test_raw_without_gap ( void ) {
+    uint8_t body[60];
+    for ( unsigned i = 0; i < sizeof ( body ); i++ ) body[i] = ( uint8_t ) ( 0x30 + i );
+    uint8_t t[512];
+    for ( int f = 0; f < 2; f++ ) {
+        en_QD_FORMAT fmt = f ? QD_FORMAT_QDF : QD_FORMAT_MZQ;
+        memset ( t, 0, sizeof ( t ) );
+        uint32_t p = 4;
+        append_fill ( t, &p, QD_SYNC, 10 );
+        append_block ( t, &p, fmt, 0x01, body, 1, TAIL_GOOD );
+        append_fill ( t, &p, QD_SYNC, 6 );
+        append_block ( t, &p, fmt, 0x01, body, sizeof ( body ), TAIL_GOOD );
+        append_fill ( t, &p, QD_SYNC, 6 );
+        p += 30;
+        st_QD_LAYOUT l;
+        scan_checked ( t, p, fmt, &l );
+        if ( fmt == QD_FORMAT_QDF ) {
+            TEST_ASSERT_EQUAL_UINT32 ( 2, l.n_blocks );
+            TEST_ASSERT_EQUAL_INT ( QD_BLOCK_RAW, l.blocks[1].kind );
+            TEST_ASSERT_EQUAL_UINT32 ( sizeof ( body ), l.blocks[1].payload_size );
+            TEST_ASSERT_EQUAL_UINT32 ( 0, qd_layout_stray_bytes ( t, &l ) );
+        } else {
+            TEST_ASSERT_EQUAL_UINT32 ( 1, l.n_blocks );
+            /* přeskočený blok je vidět ve zbylých bajtech: značka, tělo, text CRC a 6 x 16h */
+            TEST_ASSERT_EQUAL_UINT32 ( 1 + sizeof ( body ) + 3 + 6, qd_layout_stray_bytes ( t, &l ) );
+        };
+        qd_layout_free ( &l );
+    };
+}
+
+
+/** @brief Stopa useknutá hned za značkou prvního bloku: počet se za koncem stopy nečte. */
+static void test_count_past_end ( void ) {
+    /* bajt za stopou (02h) nesmí ovlivnit výsledek */
+    const uint8_t t[5] = { 0x16, 0x16, 0xA5, 0x02, 0x00 };
+    static const en_QD_FORMAT fmts[2] = { QD_FORMAT_MZQ, QD_FORMAT_QDF };
+    for ( int f = 0; f < 2; f++ ) {
+        st_QD_LAYOUT l;
+        st_QD_CHECK c;
+        TEST_ASSERT_EQUAL_INT ( QD_OK, qd_layout_scan ( t, 3, fmts[f], &l ) );
+        TEST_ASSERT_EQUAL_UINT32 ( 1, l.n_blocks );
+        TEST_ASSERT_TRUE ( l.truncated );
+        TEST_ASSERT_FALSE ( l.has_count );
+        TEST_ASSERT_EQUAL_UINT8 ( 0, l.count );
+        TEST_ASSERT_EQUAL_INT ( 0, qd_layout_check ( &l, &c ) );
+        TEST_ASSERT_FALSE ( c.has_count );
+        qd_layout_free ( &l );
+
+        /* s bajtem počtu uvnitř stopy platí počet i bez konce bloku */
+        TEST_ASSERT_EQUAL_INT ( QD_OK, qd_layout_scan ( t, 4, fmts[f], &l ) );
+        TEST_ASSERT_TRUE ( l.has_count );
+        TEST_ASSERT_EQUAL_UINT8 ( 2, l.count );
+        TEST_ASSERT_TRUE ( l.truncated );
+        qd_layout_free ( &l );
+    };
+
+    st_QD_IMAGE img;
+    st_QD_DIR dir;
+    st_QD_DIR_SPACE sp;
+    TEST_ASSERT_EQUAL_INT ( QD_OK, qd_image_from_buffer ( &img, QD_FORMAT_MZQ, t, 3 ) );
+    TEST_ASSERT_EQUAL_INT ( QD_OK, qd_dir_open ( &img, &dir ) );
+    TEST_ASSERT_EQUAL_UINT32 ( 0, dir.n_entries );
+    qd_dir_close ( &dir );
+    TEST_ASSERT_EQUAL_INT ( QD_ERROR_NO_COUNT, qd_dir_space ( &img, 0, &sp ) );
+    TEST_ASSERT_EQUAL_INT ( QD_ERROR_NO_COUNT, qd_dir_compact ( &img, 0 ) );
+    qd_image_free ( &img );
+}
+
+
 int main ( void ) {
     mztest_init ();
     UNITY_BEGIN ();
@@ -1798,6 +2163,10 @@ int main ( void ) {
     RUN_TEST ( test_dir_full );
     RUN_TEST ( test_dir_add_over_junk );
     RUN_TEST ( test_dir_format_compact );
+    RUN_TEST ( test_block_without_gap );
+    RUN_TEST ( test_after_sync_not_block );
+    RUN_TEST ( test_raw_without_gap );
+    RUN_TEST ( test_count_past_end );
 
     int result = UNITY_END ();
     mztest_teardown ();

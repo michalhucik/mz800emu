@@ -1,7 +1,7 @@
 /**
  * @file   qd.h
  * @author Michal Hucik <hucik@ordoz.com>
- * @version 0.4.0
+ * @version 0.4.1
  * @brief  Jádro knihovny pro obrazy Quick Disku (MZ-1F11, MZ-1E19, Sharp MZ-700/800/1500).
  *
  * Quick Disk zapisuje na disk jednu spirálovou stopu. Stopa je řada bloků
@@ -40,6 +40,9 @@
  *   qd_gap_before(), qd_layout_stray_bytes()
  * - 2026-12-14: 0.3.0: soubory na disku (qd_dir.h), chyby QD_ERROR_DAMAGED, PROTECTED, EXISTS, NOT_FOUND
  * - 2026-12-14: 0.4.0: qd_crc16_update() veřejná (CRC po bajtech pro emulaci stopy QDF)
+ * - 2026-12-16: 0.4.1: opravy qd_layout_scan(): blok hned za řadou 16h (bez mezery nul) se nepřeskočí;
+ *   bajty před synchronizací bez bloku se počítají do zbylých; počet se nečte za koncem useknuté stopy
+ *   (has_count = 0)
  *
  * @par Licence:
  * GNU General Public License v3 (GPLv3)
@@ -75,7 +78,7 @@ extern "C" {
 
 
 /** @brief Verze knihovny qd */
-#define QD_VERSION "0.4.0"
+#define QD_VERSION "0.4.1"
 
 
 /** @defgroup qd_constants Konstanty formátu
@@ -212,7 +215,7 @@ typedef struct st_QD_BLOCK {
     uint32_t payload_size;      /**< délka dat bloku */
     uint32_t tail_offset;       /**< konec bloku (CRC nebo text `CRC`) */
     uint32_t end;               /**< první bajt za koncem bloku */
-    uint32_t post_sync;         /**< počet bajtů 16h hned za koncem bloku (jen statistika) */
+    uint32_t post_sync;         /**< počet bajtů 16h hned za koncem bloku; když další blok začíná bez mezery, bez posledních dvou (jeho synchronizace) */
     uint8_t marker;             /**< značka (0A5h standardně) */
     uint8_t flag;               /**< příznak (QD_BLOCK_HEADER, BODY, DATA), jinak 0 */
     uint8_t gap_clean;          /**< 1 = úsek gap_start .. sync_offset obsahuje jen 00h */
@@ -225,8 +228,12 @@ typedef struct st_QD_BLOCK {
  *
  * Vlastnictví: pole `blocks` alokuje qd_layout_scan(), uvolní qd_layout_free().
  *
- * Invarianty: `has_count` = 1 právě když `n_blocks > 0` a první blok je
- * QD_BLOCK_COUNT; `count` je pak jeho hodnota.
+ * Invarianty: `has_count` = 1 právě když `n_blocks > 0` (první blok je
+ * vždy QD_BLOCK_COUNT) a bajt s počtem leží ve stopě; `count` je pak jeho
+ * hodnota, jinak 0. Stopa useknutá hned za značkou prvního bloku má tedy
+ * jeden blok, `truncated` = 1 a `has_count` = 0. Úsek před blokem začíná
+ * tam, kde skončil předchozí blok a jeho bajty 16h: `gap_start` ==
+ * předchozí `end + post_sync`, u prvního bloku 0.
  */
 typedef struct st_QD_LAYOUT {
     en_QD_FORMAT format;        /**< formát, podle kterého se rozebíralo */
@@ -234,7 +241,7 @@ typedef struct st_QD_LAYOUT {
     st_QD_BLOCK *blocks;        /**< nalezené bloky v pořadí na stopě */
     uint32_t n_blocks;          /**< počet nalezených bloků */
     uint32_t alloc_blocks;      /**< velikost pole blocks */
-    uint8_t has_count;          /**< první blok je blok s počtem */
+    uint8_t has_count;          /**< stopa má blok s počtem a jeho hodnota leží ve stopě */
     uint8_t count;              /**< hodnota bloku s počtem (2 x počet souborů) */
     uint8_t truncated;          /**< poslední blok přesahuje konec stopy */
     uint8_t reserved;           /**< zarovnání, 0 */
@@ -415,7 +422,13 @@ typedef enum en_QD_CONV {
      * Postup od začátku stopy: hledá první dvojici 16h 16h (kdekoli, i za
      * zbytky starého záznamu), přeskočí další 16h, vezme značku a podle
      * druhu bloku tělo a konec (QDF: CRC-16 od značky, MZQ: 3 B, mají být
-     * text `CRC`). Za blokem přeskočí bajty 16h a hledá dál. První blok
+     * text `CRC`). Za blokem přeskočí bajty 16h a hledá dál. Když hned za
+     * aspoň dvěma takovými 16h (bez mezery nul) začíná další blok, vezme
+     * poslední dvě 16h jako jeho synchronizaci. Takový blok ale musí mít
+     * platný konec (v QDF a za CRC 16h nebo konec stopy), nebo značku 0A5h
+     * a tvar hlavičky či těla s délkou podle předchozí hlavičky; značka 00h
+     * a v MZQ surový blok se tu neuznají. Co podmínku nesplní, zůstane
+     * v úseku před dalším blokem jako zbylé bajty. První blok
      * stopy je vždy blok s počtem. Blok se vzorem pozná podle 55h 0AAh za
      * značkou. Blok s příznakem a délkou, jehož konec nesedí a jehož
      * značka není 0A5h, se hledá znovu jako surový blok (do 64 KB): v QDF
@@ -424,8 +437,9 @@ typedef enum en_QD_CONV {
      * konec nenajde, zůstane jako blok s vadným koncem. Synchronizace, za
      * kterou je 6 nul (nebo nuly do konce stopy) a za nimi ne 16h, blok
      * nezačíná: jde o zbytek přerušeného zápisu (hypotéza), nuly by v QDF měly platné
-     * CRC 0. Hledá se dál za ní a její bajty 16h patří do úseku před
-     * dalším blokem (st_QD_BLOCK::gap_clean, qd_layout_stray_bytes()).
+     * CRC 0. Hledá se dál za ní a její bajty 16h i vše před ní patří do
+     * úseku před dalším blokem (st_QD_BLOCK::gap_clean,
+     * qd_layout_stray_bytes()).
      *
      * @param track Stopa (qd_image_track()).
      * @param size Délka stopy.
